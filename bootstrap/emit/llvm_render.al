@@ -38,7 +38,7 @@ pub struct LlvmRender {
 
     private static fun putU64(out: inout Span<u8>, cur: inout Span<u32>, _ v: u64) {
         if v < 1000 {
-            C11Buf.putU32(inout out, inout cur, v as u32)
+            C11Buf.putU32(&out, &cur, v as u32)
             return
         }
         var buf: Span<u8> = Span<u8>(stack: 24)
@@ -52,61 +52,61 @@ pub struct LlvmRender {
             x = x / 10
         }
         for i in 0..n {
-            C11Buf.putB(inout out, inout cur, buf[n -% 1 -% i])
+            C11Buf.putB(&out, &cur, buf[n -% 1 -% i])
         }
     }
 
     private static fun putRegister(out: inout Span<u8>, cur: inout Span<u32>, _ r: u32) {
         if r >= 0xC000 {
-            C11Buf.putU32(inout out, inout cur, r & 0x3FFF)
+            C11Buf.putU32(&out, &cur, r & 0x3FFF)
             return
         }
         if r >= 0x8000 {
-            C11Buf.putW(inout out, inout cur, 0x7025, len: 2)
-            C11Buf.putU32(inout out, inout cur, r & 0x3FFF)
+            C11Buf.putW(&out, &cur, 0x7025, len: 2)
+            C11Buf.putU32(&out, &cur, r & 0x3FFF)
             return
         }
-        C11Buf.putW(inout out, inout cur, 0x7625, len: 2)
-        C11Buf.putU32(inout out, inout cur, r)
+        C11Buf.putW(&out, &cur, 0x7625, len: 2)
+        C11Buf.putU32(&out, &cur, r)
     }
 
     private static fun putLabel(out: inout Span<u8>, cur: inout Span<u32>, _ l: u32) {
         if l == 0xFFFF_FFFF {
-            C11Buf.putW(inout out, inout cur, 0x7972746E65, len: 5)
+            C11Buf.putW(&out, &cur, 0x7972746E65, len: 5)
             return
         }
-        C11Buf.putB(inout out, inout cur, 76)
-        C11Buf.putU32(inout out, inout cur, l)
+        C11Buf.putB(&out, &cur, 76)
+        C11Buf.putU32(&out, &cur, l)
     }
 
     /// Serializes a nominal `LlvmTy` to its exact LLVM IR type spelling via SWAR `put_w`.
     pub static fun putType(out: inout Span<u8>, cur: inout Span<u32>, _ ty: LlvmTy) {
         switch ty.id {
-            case 0 { C11Buf.putW(inout out, inout cur, 0x64696F76, len: 4) } // void
-            case 1 { C11Buf.putW(inout out, inout cur, 0x3169, len: 2) } // i1
-            case 2 { C11Buf.putW(inout out, inout cur, 0x3869, len: 2) } // i8
-            case 3 { C11Buf.putW(inout out, inout cur, 0x363169, len: 3) } // i16
-            case 4, 14 { C11Buf.putW(inout out, inout cur, 0x323369, len: 3) } // i32
-            case 5, 15 { C11Buf.putW(inout out, inout cur, 0x343669, len: 3) } // i64
-            case 6 { C11Buf.putW(inout out, inout cur, 0x727470, len: 3) } // ptr
-            case 7, 8, 9, 23, 24 { C11Buf.putW(inout out, inout cur, 0x6E6170735F6C6125, len: 8) } // %al_span
-            case 10 { C11Buf.putW(inout out, inout cur, 0x79546D766C4C25, len: 7) } // %LlvmTy
-            case 11 { C11Buf.putW(inout out, inout cur, 0x704F6D766C4C25, len: 7) } // %LlvmOp
-            case 12 { C11Buf.putW(inout out, inout cur, 0x6C61566D766C4C25, len: 8) } // %LlvmVal
-            case 13 { C11Buf.putW(inout out, inout cur, 0x6A626F5F6C6125, len: 7) } // %al_obj
-            case 16, 17 { C11Buf.putW(inout out, inout cur, 0x38323169, len: 4) } // i128
-            case 18 { C11Buf.putW(inout out, inout cur, 0x74616F6C66, len: 5) } // float
-            case 19 { C11Buf.putW(inout out, inout cur, 0x656C62756F64, len: 6) } // double
-            case 20 { LlvmRender.putS("<16 x i8>", inout out, inout cur) }
-            case 21 { LlvmRender.putS("<4 x i32>", inout out, inout cur) }
-            case 22 { LlvmRender.putS("<2 x i64>", inout out, inout cur) }
-            default { C11Buf.putW(inout out, inout cur, 0x343669, len: 3) }
+            case 0 { C11Buf.putW(&out, &cur, 0x64696F76, len: 4) } // void
+            case 1 { C11Buf.putW(&out, &cur, 0x3169, len: 2) } // i1
+            case 2 { C11Buf.putW(&out, &cur, 0x3869, len: 2) } // i8
+            case 3 { C11Buf.putW(&out, &cur, 0x363169, len: 3) } // i16
+            case 4, 14 { C11Buf.putW(&out, &cur, 0x323369, len: 3) } // i32
+            case 5, 15 { C11Buf.putW(&out, &cur, 0x343669, len: 3) } // i64
+            case 6 { C11Buf.putW(&out, &cur, 0x727470, len: 3) } // ptr
+            case 7, 8, 9, 23, 24 { C11Buf.putW(&out, &cur, 0x6E6170735F6C6125, len: 8) } // %al_span
+            case 10 { C11Buf.putW(&out, &cur, 0x79546D766C4C25, len: 7) } // %LlvmTy
+            case 11 { C11Buf.putW(&out, &cur, 0x704F6D766C4C25, len: 7) } // %LlvmOp
+            case 12 { C11Buf.putW(&out, &cur, 0x6C61566D766C4C25, len: 8) } // %LlvmVal
+            case 13 { C11Buf.putW(&out, &cur, 0x6A626F5F6C6125, len: 7) } // %al_obj
+            case 16, 17 { C11Buf.putW(&out, &cur, 0x38323169, len: 4) } // i128
+            case 18 { C11Buf.putW(&out, &cur, 0x74616F6C66, len: 5) } // float
+            case 19 { C11Buf.putW(&out, &cur, 0x656C62756F64, len: 6) } // double
+            case 20 { LlvmRender.putS("<16 x i8>", &out, &cur) }
+            case 21 { LlvmRender.putS("<4 x i32>", &out, &cur) }
+            case 22 { LlvmRender.putS("<2 x i64>", &out, &cur) }
+            default { C11Buf.putW(&out, &cur, 0x343669, len: 3) }
         }
     }
 
     /// Emits the module header (`%al_span`, `%al_obj`, `%LlvmTy`, `%LlvmOp`, `%LlvmVal`, error globals, `llvm.memset`, `UnsafeRawBuffer`, `HeapBuf`).
     pub static fun emitModuleHeader(out: inout Span<u8>, cur: inout Span<u32>) {
-        LlvmRtHeader.emit(inout out, inout cur)
+        LlvmRtHeader.emit(&out, &cur)
     }
 
     private static fun countStringBytes(_ src: Span<u8>, _ tokens: Span<u64>, _ ti: u32) -> usize {
@@ -126,13 +126,13 @@ pub struct LlvmRender {
 
     private static fun emitEscapedByte(_ nb: u8, out: inout Span<u8>, cur: inout Span<u32>) {
         switch nb {
-            case 110 { LlvmRender.putS("\\0A", inout out, inout cur) }
-            case 34 { LlvmRender.putS("\\22", inout out, inout cur) }
-            case 92 { LlvmRender.putS("\\5C", inout out, inout cur) }
-            case 114 { LlvmRender.putS("\\0D", inout out, inout cur) }
-            case 116 { LlvmRender.putS("\\09", inout out, inout cur) }
-            case 48 { LlvmRender.putS("\\00", inout out, inout cur) }
-            default { C11Buf.putB(inout out, inout cur, nb) }
+            case 110 { LlvmRender.putS("\\0A", &out, &cur) }
+            case 34 { LlvmRender.putS("\\22", &out, &cur) }
+            case 92 { LlvmRender.putS("\\5C", &out, &cur) }
+            case 114 { LlvmRender.putS("\\0D", &out, &cur) }
+            case 116 { LlvmRender.putS("\\09", &out, &cur) }
+            case 48 { LlvmRender.putS("\\00", &out, &cur) }
+            default { C11Buf.putB(&out, &cur, nb) }
         }
     }
 
@@ -154,99 +154,99 @@ pub struct LlvmRender {
             let tok: u64 = (ti as usize) < tokens.count ? tokens[ti as usize] : 0
             let off: usize = tokenOffset(tok) +% 1
             let rawLength: usize = tokenLength(tok) >= 2 ? (tokenLength(tok) -% 2) : 0
-            LlvmRender.putS("@.str.", inout out, inout cur)
-            C11Buf.putU32(inout out, inout cur, sid)
-            LlvmRender.putS(" = private unnamed_addr constant [", inout out, inout cur)
-            LlvmRender.putU64(inout out, inout cur, (bcnt +% 1) as u64)
-            LlvmRender.putS(" x i8] c\"", inout out, inout cur)
+            LlvmRender.putS("@.str.", &out, &cur)
+            C11Buf.putU32(&out, &cur, sid)
+            LlvmRender.putS(" = private unnamed_addr constant [", &out, &cur)
+            LlvmRender.putU64(&out, &cur, (bcnt +% 1) as u64)
+            LlvmRender.putS(" x i8] c\"", &out, &cur)
             var j: usize = 0
             for j < rawLength limit rawLength {
                 if off +% j >= src.count {
                     break
                 }
                 if src[off +% j] == 92 && j +% 1 < rawLength {
-                    LlvmRender.emitEscapedByte(src[off +% j +% 1], inout out, inout cur)
+                    LlvmRender.emitEscapedByte(src[off +% j +% 1], &out, &cur)
                     j = j +% 2
-                } else { C11Buf.putB(inout out, inout cur, src[off +% j])
+                } else { C11Buf.putB(&out, &cur, src[off +% j])
                     j = j +% 1 }
             }
-            LlvmRender.putS("\\00\"\n", inout out, inout cur)
+            LlvmRender.putS("\\00\"\n", &out, &cur)
         }
     }
 
     private static fun renderSignedOp(_ code: u32, out: inout Span<u8>, cur: inout Span<u32>) {
         switch code {
-            case 47 { LlvmRender.putS("sdiv ", inout out, inout cur) }
-            case 48 { LlvmRender.putS("srem ", inout out, inout cur) }
-            case 49 { LlvmRender.putS("ashr ", inout out, inout cur) }
-            case 50 { LlvmRender.putS("icmp slt ", inout out, inout cur) }
-            case 51 { LlvmRender.putS("icmp sle ", inout out, inout cur) }
-            case 52 { LlvmRender.putS("icmp sgt ", inout out, inout cur) }
-            default { LlvmRender.putS("icmp sge ", inout out, inout cur) }
+            case 47 { LlvmRender.putS("sdiv ", &out, &cur) }
+            case 48 { LlvmRender.putS("srem ", &out, &cur) }
+            case 49 { LlvmRender.putS("ashr ", &out, &cur) }
+            case 50 { LlvmRender.putS("icmp slt ", &out, &cur) }
+            case 51 { LlvmRender.putS("icmp sle ", &out, &cur) }
+            case 52 { LlvmRender.putS("icmp sgt ", &out, &cur) }
+            default { LlvmRender.putS("icmp sge ", &out, &cur) }
         }
     }
 
     private static fun renderBinaryOrCmp(
         _ op: LlvmOp, _ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32, out: inout Span<u8>, cur: inout Span<u32>
     ) {
-        LlvmRender.putS("  ", inout out, inout cur)
-        LlvmRender.putRegister(inout out, inout cur, dst)
-        LlvmRender.putS(" = ", inout out, inout cur)
+        LlvmRender.putS("  ", &out, &cur)
+        LlvmRender.putRegister(&out, &cur, dst)
+        LlvmRender.putS(" = ", &out, &cur)
         if op.code >= 47 {
-            LlvmRender.renderSignedOp(op.code, inout out, inout cur)
+            LlvmRender.renderSignedOp(op.code, &out, &cur)
         }
         else {
             switch op.code {
-                case 5 { LlvmRender.putS("add ", inout out, inout cur) }
-                case 6 { LlvmRender.putS("sub ", inout out, inout cur) }
-                case 7 { LlvmRender.putS("mul ", inout out, inout cur) }
-                case 8 { LlvmRender.putS("udiv ", inout out, inout cur) }
-                case 9 { LlvmRender.putS("urem ", inout out, inout cur) }
-                case 10 { LlvmRender.putS("and ", inout out, inout cur) }
-                case 11 { LlvmRender.putS("or ", inout out, inout cur) }
-                case 12 { LlvmRender.putS("xor ", inout out, inout cur) }
-                case 13 { LlvmRender.putS("shl ", inout out, inout cur) }
-                case 14 { LlvmRender.putS("lshr ", inout out, inout cur) }
-                case 15 { LlvmRender.putS("icmp eq ", inout out, inout cur) }
-                case 16 { LlvmRender.putS("icmp ne ", inout out, inout cur) }
-                case 17 { LlvmRender.putS("icmp ult ", inout out, inout cur) }
-                case 18 { LlvmRender.putS("icmp ule ", inout out, inout cur) }
-                case 19 { LlvmRender.putS("icmp ugt ", inout out, inout cur) }
-                default { LlvmRender.putS("icmp uge ", inout out, inout cur) }
+                case 5 { LlvmRender.putS("add ", &out, &cur) }
+                case 6 { LlvmRender.putS("sub ", &out, &cur) }
+                case 7 { LlvmRender.putS("mul ", &out, &cur) }
+                case 8 { LlvmRender.putS("udiv ", &out, &cur) }
+                case 9 { LlvmRender.putS("urem ", &out, &cur) }
+                case 10 { LlvmRender.putS("and ", &out, &cur) }
+                case 11 { LlvmRender.putS("or ", &out, &cur) }
+                case 12 { LlvmRender.putS("xor ", &out, &cur) }
+                case 13 { LlvmRender.putS("shl ", &out, &cur) }
+                case 14 { LlvmRender.putS("lshr ", &out, &cur) }
+                case 15 { LlvmRender.putS("icmp eq ", &out, &cur) }
+                case 16 { LlvmRender.putS("icmp ne ", &out, &cur) }
+                case 17 { LlvmRender.putS("icmp ult ", &out, &cur) }
+                case 18 { LlvmRender.putS("icmp ule ", &out, &cur) }
+                case 19 { LlvmRender.putS("icmp ugt ", &out, &cur) }
+                default { LlvmRender.putS("icmp uge ", &out, &cur) }
             }
         }
-        LlvmRender.putType(inout out, inout cur, ty)
-        C11Buf.putB(inout out, inout cur, 32)
-        LlvmRender.putRegister(inout out, inout cur, lhs)
-        LlvmRender.putS(", ", inout out, inout cur)
-        LlvmRender.putRegister(inout out, inout cur, rhs)
-        C11Buf.putB(inout out, inout cur, 10)
+        LlvmRender.putType(&out, &cur, ty)
+        C11Buf.putB(&out, &cur, 32)
+        LlvmRender.putRegister(&out, &cur, lhs)
+        LlvmRender.putS(", ", &out, &cur)
+        LlvmRender.putRegister(&out, &cur, rhs)
+        C11Buf.putB(&out, &cur, 10)
     }
 
     private static fun renderStackSpan(_ spanType: LlvmTy, dst: u32, count: u64, out: inout Span<u8>, cur: inout Span<u32>) {
         let elem: LlvmTy = LlvmTy.spanElement(spanType)
         let bytes: u64 = count *% LlvmTy.spanElementBytes(spanType)
-        LlvmRender.putS("  %sa_", inout out, inout cur)
-        C11Buf.putU32(inout out, inout cur, dst)
-        LlvmRender.putS(" = alloca [", inout out, inout cur)
-        LlvmRender.putU64(inout out, inout cur, count)
-        LlvmRender.putS(" x ", inout out, inout cur)
-        LlvmRender.putType(inout out, inout cur, elem)
-        LlvmRender.putS("]\n  call void @llvm.memset.p0.i64(ptr %sa_", inout out, inout cur)
-        C11Buf.putU32(inout out, inout cur, dst)
-        LlvmRender.putS(", i8 0, i64 ", inout out, inout cur)
-        LlvmRender.putU64(inout out, inout cur, bytes)
-        LlvmRender.putS(", i1 false)\n  %sp_", inout out, inout cur)
-        C11Buf.putU32(inout out, inout cur, dst)
-        LlvmRender.putS(" = insertvalue %al_span undef, ptr %sa_", inout out, inout cur)
-        C11Buf.putU32(inout out, inout cur, dst)
-        LlvmRender.putS(", 0\n  ", inout out, inout cur)
-        LlvmRender.putRegister(inout out, inout cur, dst)
-        LlvmRender.putS(" = insertvalue %al_span %sp_", inout out, inout cur)
-        C11Buf.putU32(inout out, inout cur, dst)
-        LlvmRender.putS(", i64 ", inout out, inout cur)
-        LlvmRender.putU64(inout out, inout cur, count)
-        LlvmRender.putS(", 1\n", inout out, inout cur)
+        LlvmRender.putS("  %sa_", &out, &cur)
+        C11Buf.putU32(&out, &cur, dst)
+        LlvmRender.putS(" = alloca [", &out, &cur)
+        LlvmRender.putU64(&out, &cur, count)
+        LlvmRender.putS(" x ", &out, &cur)
+        LlvmRender.putType(&out, &cur, elem)
+        LlvmRender.putS("]\n  call void @llvm.memset.p0.i64(ptr %sa_", &out, &cur)
+        C11Buf.putU32(&out, &cur, dst)
+        LlvmRender.putS(", i8 0, i64 ", &out, &cur)
+        LlvmRender.putU64(&out, &cur, bytes)
+        LlvmRender.putS(", i1 false)\n  %sp_", &out, &cur)
+        C11Buf.putU32(&out, &cur, dst)
+        LlvmRender.putS(" = insertvalue %al_span undef, ptr %sa_", &out, &cur)
+        C11Buf.putU32(&out, &cur, dst)
+        LlvmRender.putS(", 0\n  ", &out, &cur)
+        LlvmRender.putRegister(&out, &cur, dst)
+        LlvmRender.putS(" = insertvalue %al_span %sp_", &out, &cur)
+        C11Buf.putU32(&out, &cur, dst)
+        LlvmRender.putS(", i64 ", &out, &cur)
+        LlvmRender.putU64(&out, &cur, count)
+        LlvmRender.putS(", 1\n", &out, &cur)
     }
 
     // style:disable:next lint function_body_length -- one statement per line (no ';' separators); straight-line crypto/IR kernel, split tracked
@@ -255,77 +255,77 @@ pub struct LlvmRender {
     ) {
         switch op.code {
             case 1 {
-                LlvmRender.putS("  ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, dst)
-                LlvmRender.putS(" = add ", inout out, inout cur)
-                LlvmRender.putType(inout out, inout cur, ty)
-                LlvmRender.putS(" 0, ", inout out, inout cur)
-                LlvmRender.putU64(inout out, inout cur, aux)
-                C11Buf.putB(inout out, inout cur, 10)
+                LlvmRender.putS("  ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, dst)
+                LlvmRender.putS(" = add ", &out, &cur)
+                LlvmRender.putType(&out, &cur, ty)
+                LlvmRender.putS(" 0, ", &out, &cur)
+                LlvmRender.putU64(&out, &cur, aux)
+                C11Buf.putB(&out, &cur, 10)
             }
             case 2 {
-                LlvmRender.putS("  ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, dst)
-                LlvmRender.putS(" = alloca ", inout out, inout cur)
-                LlvmRender.putType(inout out, inout cur, ty)
-                C11Buf.putB(inout out, inout cur, 10)
+                LlvmRender.putS("  ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, dst)
+                LlvmRender.putS(" = alloca ", &out, &cur)
+                LlvmRender.putType(&out, &cur, ty)
+                C11Buf.putB(&out, &cur, 10)
             }
             case 33 {
-                LlvmRender.putS("  ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, dst)
-                LlvmRender.putS(" = alloca ", inout out, inout cur)
-                LlvmRender.putType(inout out, inout cur, ty)
-                LlvmRender.putS("\n  store ", inout out, inout cur)
-                LlvmRender.putType(inout out, inout cur, ty)
-                LlvmRender.putS(" %p", inout out, inout cur)
-                C11Buf.putU32(inout out, inout cur, lhs)
-                LlvmRender.putS(", ptr ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, dst)
-                C11Buf.putB(inout out, inout cur, 10)
+                LlvmRender.putS("  ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, dst)
+                LlvmRender.putS(" = alloca ", &out, &cur)
+                LlvmRender.putType(&out, &cur, ty)
+                LlvmRender.putS("\n  store ", &out, &cur)
+                LlvmRender.putType(&out, &cur, ty)
+                LlvmRender.putS(" %p", &out, &cur)
+                C11Buf.putU32(&out, &cur, lhs)
+                LlvmRender.putS(", ptr ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, dst)
+                C11Buf.putB(&out, &cur, 10)
             }
             case 3 {
-                LlvmRender.putS("  ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, dst)
-                LlvmRender.putS(" = load ", inout out, inout cur)
-                LlvmRender.putType(inout out, inout cur, ty)
-                LlvmRender.putS(", ptr ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, lhs)
-                C11Buf.putB(inout out, inout cur, 10)
+                LlvmRender.putS("  ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, dst)
+                LlvmRender.putS(" = load ", &out, &cur)
+                LlvmRender.putType(&out, &cur, ty)
+                LlvmRender.putS(", ptr ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, lhs)
+                C11Buf.putB(&out, &cur, 10)
             }
             case 4 {
-                LlvmRender.putS("  store ", inout out, inout cur)
-                LlvmRender.putType(inout out, inout cur, ty)
-                C11Buf.putB(inout out, inout cur, 32)
-                LlvmRender.putRegister(inout out, inout cur, lhs)
-                LlvmRender.putS(", ptr ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, rhs)
-                C11Buf.putB(inout out, inout cur, 10)
+                LlvmRender.putS("  store ", &out, &cur)
+                LlvmRender.putType(&out, &cur, ty)
+                C11Buf.putB(&out, &cur, 32)
+                LlvmRender.putRegister(&out, &cur, lhs)
+                LlvmRender.putS(", ptr ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, rhs)
+                C11Buf.putB(&out, &cur, 10)
             }
             case 21, 22, 54 {
-                LlvmRender.putS("  ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, dst)
-                LlvmRender.putS(op.code == 21 ? " = zext " : (op.code == 54 ? " = sext " : " = trunc "), inout out, inout cur)
-                LlvmRender.putType(inout out, inout cur, LlvmTy.fromIdentifier((aux & 0xFF) as u32))
-                C11Buf.putB(inout out, inout cur, 32)
-                LlvmRender.putRegister(inout out, inout cur, lhs)
-                LlvmRender.putS(" to ", inout out, inout cur)
-                LlvmRender.putType(inout out, inout cur, ty)
-                C11Buf.putB(inout out, inout cur, 10)
+                LlvmRender.putS("  ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, dst)
+                LlvmRender.putS(op.code == 21 ? " = zext " : (op.code == 54 ? " = sext " : " = trunc "), &out, &cur)
+                LlvmRender.putType(&out, &cur, LlvmTy.fromIdentifier((aux & 0xFF) as u32))
+                C11Buf.putB(&out, &cur, 32)
+                LlvmRender.putRegister(&out, &cur, lhs)
+                LlvmRender.putS(" to ", &out, &cur)
+                LlvmRender.putType(&out, &cur, ty)
+                C11Buf.putB(&out, &cur, 10)
             }
             case 23 {
-                LlvmRender.putS("  ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, dst)
-                LlvmRender.putS(" = select i1 ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, aux as u32)
-                LlvmRender.putS(", ", inout out, inout cur)
-                LlvmRender.putType(inout out, inout cur, ty)
-                C11Buf.putB(inout out, inout cur, 32)
-                LlvmRender.putRegister(inout out, inout cur, lhs)
-                LlvmRender.putS(", ", inout out, inout cur)
-                LlvmRender.putType(inout out, inout cur, ty)
-                C11Buf.putB(inout out, inout cur, 32)
-                LlvmRender.putRegister(inout out, inout cur, rhs)
-                C11Buf.putB(inout out, inout cur, 10)
+                LlvmRender.putS("  ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, dst)
+                LlvmRender.putS(" = select i1 ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, aux as u32)
+                LlvmRender.putS(", ", &out, &cur)
+                LlvmRender.putType(&out, &cur, ty)
+                C11Buf.putB(&out, &cur, 32)
+                LlvmRender.putRegister(&out, &cur, lhs)
+                LlvmRender.putS(", ", &out, &cur)
+                LlvmRender.putType(&out, &cur, ty)
+                C11Buf.putB(&out, &cur, 32)
+                LlvmRender.putRegister(&out, &cur, rhs)
+                C11Buf.putB(&out, &cur, 10)
             }
             default {}
         }
@@ -481,25 +481,25 @@ pub struct LlvmRender {
 
     private static fun putCallMemberName(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32, out: inout Span<u8>, cur: inout Span<u32>) {
         if nameToken >= 0xFFFF_E000 && nameToken <= 0xFFFF_EFFF {
-            LlvmRender.putS("init_h", inout out, inout cur)
-            C11Buf.putU32(inout out, inout cur, nameToken & 0x0FFF)
+            LlvmRender.putS("init_h", &out, &cur)
+            C11Buf.putU32(&out, &cur, nameToken & 0x0FFF)
         } else if nameToken >= 0xFFFF_FF80 && nameToken <= 0xFFFF_FF8F {
-            LlvmRender.putS("init_", inout out, inout cur)
-            C11Buf.putU32(inout out, inout cur, nameToken -% 0xFFFF_FF80)
+            LlvmRender.putS("init_", &out, &cur)
+            C11Buf.putU32(&out, &cur, nameToken -% 0xFFFF_FF80)
         } else if nameToken == 0xFFFF_FFDD {
-            LlvmRender.putS("init", inout out, inout cur)
+            LlvmRender.putS("init", &out, &cur)
         }
         else if nameToken == 0xFFFF_FF97 {
-            LlvmRender.putS("fromIntegerLiteral", inout out, inout cur)
+            LlvmRender.putS("fromIntegerLiteral", &out, &cur)
         }
         else if nameToken == 0xFFFF_FF98 {
-            LlvmRender.putS("fromArrayLiteral", inout out, inout cur)
+            LlvmRender.putS("fromArrayLiteral", &out, &cur)
         }
         else if nameToken >= 0xFFFF_FF91 && nameToken <= 0xFFFF_FF96 {
-            C11Buf.putW(inout out, inout cur, 0x5F706F, len: 3)
-            C11Buf.putB(inout out, inout cur, (48 +% (nameToken -% 0xFFFF_FF90)) as u8)
+            C11Buf.putW(&out, &cur, 0x5F706F, len: 3)
+            C11Buf.putB(&out, &cur, (48 +% (nameToken -% 0xFFFF_FF90)) as u8)
         } else {
-            C11Buf.putToken(src, tokens, nameToken, inout out, inout cur)
+            C11Buf.putToken(src, tokens, nameToken, &out, &cur)
         }
     }
 
@@ -527,7 +527,7 @@ pub struct LlvmRender {
                 let len: usize = (fnMap[slot +% 1] & 0xFFFF) as usize
                 for i in 0..len {
                     if off +% i < fnBuf.count {
-                        C11Buf.putB(inout out, inout cur, fnBuf[off +% i])
+                        C11Buf.putB(&out, &cur, fnBuf[off +% i])
                     }
                 }
                 return
@@ -546,102 +546,102 @@ pub struct LlvmRender {
         let ownerToken: u32 = cpool[off]
         let nameToken: u32 = cpool[off +% 1]
         let argc: usize = cpool[off +% 2] as usize
-        LlvmRender.putS("  ", inout out, inout cur)
+        LlvmRender.putS("  ", &out, &cur)
         if !LlvmTy.isEquals(returnType, LlvmTy.voidType()) {
-            LlvmRender.putRegister(inout out, inout cur, dst)
-            LlvmRender.putS(" = ", inout out, inout cur)
+            LlvmRender.putRegister(&out, &cur, dst)
+            LlvmRender.putS(" = ", &out, &cur)
         }
-        LlvmRender.putS("call ", inout out, inout cur)
-        LlvmRender.putType(inout out, inout cur, returnType)
+        LlvmRender.putS("call ", &out, &cur)
+        LlvmRender.putType(&out, &cur, returnType)
         if ownerToken == 0xFFFF_FFDE {
-            C11Buf.putB(inout out, inout cur, 32)
-            LlvmRender.putRegister(inout out, inout cur, nameToken)
+            C11Buf.putB(&out, &cur, 32)
+            LlvmRender.putRegister(&out, &cur, nameToken)
         } else {
-            LlvmRender.putS(" @", inout out, inout cur)
+            LlvmRender.putS(" @", &out, &cur)
             if ownerToken == 0xFFFF_FFDF {
-                LlvmRender.putS(LlvmRender.synthBuiltinName(nameToken), inout out, inout cur)
+                LlvmRender.putS(LlvmRender.synthBuiltinName(nameToken), &out, &cur)
             } else if (ownerToken & Wire.calleeTagMask()) == Wire.calleeTag() {
-                LlvmRender.putHashedCalleeName(ownerToken: ownerToken, nameToken: nameToken, inout out, inout cur)
+                LlvmRender.putHashedCalleeName(ownerToken: ownerToken, nameToken: nameToken, &out, &cur)
             } else {
                 if ownerToken != 0xFFFF_FFFF {
-                    C11Buf.putToken(src, tokens, ownerToken, inout out, inout cur)
-                    LlvmRender.putS("__", inout out, inout cur)
+                    C11Buf.putToken(src, tokens, ownerToken, &out, &cur)
+                    LlvmRender.putS("__", &out, &cur)
                 }
-                LlvmRender.putCallMemberName(src, tokens, nameToken: nameToken, inout out, inout cur)
+                LlvmRender.putCallMemberName(src, tokens, nameToken: nameToken, &out, &cur)
             }
         }
-        C11Buf.putB(inout out, inout cur, 40)
+        C11Buf.putB(&out, &cur, 40)
         for i in 0..argc {
             if i > 0 {
-                LlvmRender.putS(", ", inout out, inout cur)
+                LlvmRender.putS(", ", &out, &cur)
             }
             let slot: usize = off +% 3 +% (i *% 2)
             if slot +% 1 < cpool.count {
-                LlvmRender.putType(inout out, inout cur, LlvmTy.fromIdentifier(cpool[slot +% 1]))
-                C11Buf.putB(inout out, inout cur, 32)
-                LlvmRender.putRegister(inout out, inout cur, cpool[slot])
+                LlvmRender.putType(&out, &cur, LlvmTy.fromIdentifier(cpool[slot +% 1]))
+                C11Buf.putB(&out, &cur, 32)
+                LlvmRender.putRegister(&out, &cur, cpool[slot])
             }
         }
-        LlvmRender.putS(")\n", inout out, inout cur)
+        LlvmRender.putS(")\n", &out, &cur)
     }
 
     // style:disable:next lint function_body_length -- one statement per line (no ';' separators); straight-line crypto/IR kernel, split tracked
     private static fun renderStructOps(_ op: LlvmOp, _ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32, aux: u64, out: inout Span<u8>, cur: inout Span<u32>) {
         switch op.code {
             case 36 {
-                LlvmRender.putS("  ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, dst)
-                LlvmRender.putS(" = insertvalue ", inout out, inout cur)
-                LlvmRender.putType(inout out, inout cur, ty)
-                LlvmRender.putS(" undef, i32 ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, lhs)
-                LlvmRender.putS(", 0\n", inout out, inout cur)
+                LlvmRender.putS("  ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, dst)
+                LlvmRender.putS(" = insertvalue ", &out, &cur)
+                LlvmRender.putType(&out, &cur, ty)
+                LlvmRender.putS(" undef, i32 ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, lhs)
+                LlvmRender.putS(", 0\n", &out, &cur)
             }
             case 37 {
-                LlvmRender.putS("  %st_", inout out, inout cur)
-                C11Buf.putU32(inout out, inout cur, dst)
-                LlvmRender.putS(" = insertvalue %LlvmVal undef, i32 ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, lhs)
-                LlvmRender.putS(", 0\n  ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, dst)
-                LlvmRender.putS(" = insertvalue %LlvmVal %st_", inout out, inout cur)
-                C11Buf.putU32(inout out, inout cur, dst)
-                LlvmRender.putS(", %LlvmTy ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, rhs)
-                LlvmRender.putS(", 1\n", inout out, inout cur)
+                LlvmRender.putS("  %st_", &out, &cur)
+                C11Buf.putU32(&out, &cur, dst)
+                LlvmRender.putS(" = insertvalue %LlvmVal undef, i32 ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, lhs)
+                LlvmRender.putS(", 0\n  ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, dst)
+                LlvmRender.putS(" = insertvalue %LlvmVal %st_", &out, &cur)
+                C11Buf.putU32(&out, &cur, dst)
+                LlvmRender.putS(", %LlvmTy ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, rhs)
+                LlvmRender.putS(", 1\n", &out, &cur)
             }
             case 38 {
-                LlvmRender.putS("  ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, dst)
-                LlvmRender.putS(" = extractvalue ", inout out, inout cur)
-                LlvmRender.putType(inout out, inout cur, ty)
-                C11Buf.putB(inout out, inout cur, 32)
-                LlvmRender.putRegister(inout out, inout cur, lhs)
-                LlvmRender.putS(", ", inout out, inout cur)
-                C11Buf.putU32(inout out, inout cur, rhs)
-                C11Buf.putB(inout out, inout cur, 10)
+                LlvmRender.putS("  ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, dst)
+                LlvmRender.putS(" = extractvalue ", &out, &cur)
+                LlvmRender.putType(&out, &cur, ty)
+                C11Buf.putB(&out, &cur, 32)
+                LlvmRender.putRegister(&out, &cur, lhs)
+                LlvmRender.putS(", ", &out, &cur)
+                C11Buf.putU32(&out, &cur, rhs)
+                C11Buf.putB(&out, &cur, 10)
             }
             case 39 {
-                LlvmRender.putS("  ret ", inout out, inout cur)
-                LlvmRender.putType(inout out, inout cur, ty)
-                LlvmRender.putS(" zeroinitializer\n", inout out, inout cur)
+                LlvmRender.putS("  ret ", &out, &cur)
+                LlvmRender.putType(&out, &cur, ty)
+                LlvmRender.putS(" zeroinitializer\n", &out, &cur)
             }
             case 40 {
-                LlvmRender.putS("  ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, dst)
-                LlvmRender.putS(" = phi ", inout out, inout cur)
-                LlvmRender.putType(inout out, inout cur, ty)
-                LlvmRender.putS(" [ ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, lhs)
-                LlvmRender.putS(", %", inout out, inout cur)
-                LlvmRender.putLabel(inout out, inout cur, (aux & 0xFFFF_FFFF) as u32)
-                LlvmRender.putS(" ], [ ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, rhs)
-                LlvmRender.putS(", %", inout out, inout cur)
-                LlvmRender.putLabel(inout out, inout cur, ((aux >> 32) & 0xFFFF_FFFF) as u32)
-                LlvmRender.putS(" ]\n", inout out, inout cur)
+                LlvmRender.putS("  ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, dst)
+                LlvmRender.putS(" = phi ", &out, &cur)
+                LlvmRender.putType(&out, &cur, ty)
+                LlvmRender.putS(" [ ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, lhs)
+                LlvmRender.putS(", %", &out, &cur)
+                LlvmRender.putLabel(&out, &cur, (aux & 0xFFFF_FFFF) as u32)
+                LlvmRender.putS(" ], [ ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, rhs)
+                LlvmRender.putS(", %", &out, &cur)
+                LlvmRender.putLabel(&out, &cur, ((aux >> 32) & 0xFFFF_FFFF) as u32)
+                LlvmRender.putS(" ]\n", &out, &cur)
             }
-            default { LlvmObjOps.renderObjectOrError(op, ty, dst: dst, lhs: lhs, rhs: rhs, aux: aux, inout out, inout cur) }
+            default { LlvmObjOps.renderObjectOrError(op, ty, dst: dst, lhs: lhs, rhs: rhs, aux: aux, &out, &cur) }
         }
     }
 
@@ -654,7 +654,7 @@ pub struct LlvmRender {
         let flen: usize = tokenLength(ftok)
         for fi in 0..flen {
             if foff +% fi < src.count && src[foff +% fi] != 95 {
-                C11Buf.putB(inout out, inout cur, src[foff +% fi])
+                C11Buf.putB(&out, &cur, src[foff +% fi])
             }
         }
     }
@@ -663,36 +663,36 @@ pub struct LlvmRender {
         _ src: Span<u8>, _ tokens: Span<u64>, _ op: LlvmOp, _ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32, aux: u64,
         out: inout Span<u8>, cur: inout Span<u32>
     ) {
-        LlvmRender.putS("  ", inout out, inout cur)
-        LlvmRender.putRegister(inout out, inout cur, dst)
-        LlvmRender.putS(" = ", inout out, inout cur)
+        LlvmRender.putS("  ", &out, &cur)
+        LlvmRender.putRegister(&out, &cur, dst)
+        LlvmRender.putS(" = ", &out, &cur)
         if op.code == 55 {
-            LlvmRender.putS("fadd ", inout out, inout cur)
-            LlvmRender.putType(inout out, inout cur, ty)
-            LlvmRender.putS(" 0.0, ", inout out, inout cur)
-            LlvmRender.putFloatTokenClean(src, tokens, ti: aux as usize, inout out, inout cur)
-            C11Buf.putB(inout out, inout cur, 10)
+            LlvmRender.putS("fadd ", &out, &cur)
+            LlvmRender.putType(&out, &cur, ty)
+            LlvmRender.putS(" 0.0, ", &out, &cur)
+            LlvmRender.putFloatTokenClean(src, tokens, ti: aux as usize, &out, &cur)
+            C11Buf.putB(&out, &cur, 10)
             return
         }
         if op.code == 67 || op.code == 68 {
             let sub: u64 = (aux >> 8) & 7
             let opS: Str = op.code == 68 ? "bitcast " : (sub == 0 ? "fpext " : (sub == 1 ? "fptrunc " : (sub == 2 ? "fptosi " : (sub == 3 ? "fptoui " : (sub == 4 ? "sitofp " : "uitofp ")))))
-            LlvmRender.putS(opS, inout out, inout cur)
-            LlvmRender.putType(inout out, inout cur, LlvmTy.fromIdentifier((aux & 0xFF) as u32))
-            C11Buf.putB(inout out, inout cur, 32)
-            LlvmRender.putRegister(inout out, inout cur, lhs)
-            LlvmRender.putS(" to ", inout out, inout cur)
-            LlvmRender.putType(inout out, inout cur, ty)
-            C11Buf.putB(inout out, inout cur, 10)
+            LlvmRender.putS(opS, &out, &cur)
+            LlvmRender.putType(&out, &cur, LlvmTy.fromIdentifier((aux & 0xFF) as u32))
+            C11Buf.putB(&out, &cur, 32)
+            LlvmRender.putRegister(&out, &cur, lhs)
+            LlvmRender.putS(" to ", &out, &cur)
+            LlvmRender.putType(&out, &cur, ty)
+            C11Buf.putB(&out, &cur, 10)
             return
         }
-        LlvmRender.putS(LlvmRender.floatBinName(op.code), inout out, inout cur)
-        LlvmRender.putType(inout out, inout cur, ty)
-        C11Buf.putB(inout out, inout cur, 32)
-        LlvmRender.putRegister(inout out, inout cur, lhs)
-        LlvmRender.putS(", ", inout out, inout cur)
-        LlvmRender.putRegister(inout out, inout cur, rhs)
-        C11Buf.putB(inout out, inout cur, 10)
+        LlvmRender.putS(LlvmRender.floatBinName(op.code), &out, &cur)
+        LlvmRender.putType(&out, &cur, ty)
+        C11Buf.putB(&out, &cur, 32)
+        LlvmRender.putRegister(&out, &cur, lhs)
+        LlvmRender.putS(", ", &out, &cur)
+        LlvmRender.putRegister(&out, &cur, rhs)
+        C11Buf.putB(&out, &cur, 10)
     }
 
     private static fun floatBinName(_ code: u32) -> Str {
@@ -724,19 +724,19 @@ pub struct LlvmRender {
     ) {
         let ot: u32 = ((aux >> 32) & 0xFFFF_FFFF) as u32
         let nt: u32 = (aux & 0xFFFF_FFFF) as u32
-        LlvmRender.putS("  ", inout out, inout cur)
-        LlvmRender.putRegister(inout out, inout cur, dst)
-        LlvmRender.putS(" = getelementptr i8, ptr @", inout out, inout cur)
+        LlvmRender.putS("  ", &out, &cur)
+        LlvmRender.putRegister(&out, &cur, dst)
+        LlvmRender.putS(" = getelementptr i8, ptr @", &out, &cur)
         if ot == 0xFFFF_FFDF {
-            LlvmRender.putS(LlvmRender.synthBuiltinName(nt), inout out, inout cur)
+            LlvmRender.putS(LlvmRender.synthBuiltinName(nt), &out, &cur)
         } else {
             if ot != 0xFFFF_FFFF {
-                C11Buf.putToken(src, tokens, ot, inout out, inout cur)
-                LlvmRender.putS("__", inout out, inout cur)
+                C11Buf.putToken(src, tokens, ot, &out, &cur)
+                LlvmRender.putS("__", &out, &cur)
             }
-            C11Buf.putToken(src, tokens, nt, inout out, inout cur)
+            C11Buf.putToken(src, tokens, nt, &out, &cur)
         }
-        LlvmRender.putS(", i64 0\n", inout out, inout cur)
+        LlvmRender.putS(", i64 0\n", &out, &cur)
     }
 
     private static fun renderGepOrCtrl(
@@ -744,52 +744,52 @@ pub struct LlvmRender {
     ) {
         switch op.code {
             case 24 {
-                LlvmRender.putS("  ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, dst)
-                LlvmRender.putS(" = getelementptr inbounds ", inout out, inout cur)
-                LlvmRender.putType(inout out, inout cur, ty)
-                LlvmRender.putS(", ptr ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, lhs)
-                LlvmRender.putS(", i64 ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, rhs)
-                C11Buf.putB(inout out, inout cur, 10)
+                LlvmRender.putS("  ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, dst)
+                LlvmRender.putS(" = getelementptr inbounds ", &out, &cur)
+                LlvmRender.putType(&out, &cur, ty)
+                LlvmRender.putS(", ptr ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, lhs)
+                LlvmRender.putS(", i64 ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, rhs)
+                C11Buf.putB(&out, &cur, 10)
             }
             case 25 {
-                LlvmRender.putS("  ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, dst)
-                LlvmRender.putS(" = extractvalue %al_span ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, lhs)
-                LlvmRender.putS(", ", inout out, inout cur)
-                LlvmRender.putU64(inout out, inout cur, aux)
-                C11Buf.putB(inout out, inout cur, 10)
+                LlvmRender.putS("  ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, dst)
+                LlvmRender.putS(" = extractvalue %al_span ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, lhs)
+                LlvmRender.putS(", ", &out, &cur)
+                LlvmRender.putU64(&out, &cur, aux)
+                C11Buf.putB(&out, &cur, 10)
             }
-            case 27 { LlvmRender.renderStackSpan(ty, dst, aux, inout out, inout cur) }
+            case 27 { LlvmRender.renderStackSpan(ty, dst, aux, &out, &cur) }
             case 28 {
-                LlvmRender.putS("  br label %", inout out, inout cur)
-                LlvmRender.putLabel(inout out, inout cur, dst)
-                C11Buf.putB(inout out, inout cur, 10)
+                LlvmRender.putS("  br label %", &out, &cur)
+                LlvmRender.putLabel(&out, &cur, dst)
+                C11Buf.putB(&out, &cur, 10)
             }
             case 29 {
-                LlvmRender.putS("  br i1 ", inout out, inout cur)
-                LlvmRender.putRegister(inout out, inout cur, lhs)
-                LlvmRender.putS(", label %", inout out, inout cur)
-                LlvmRender.putLabel(inout out, inout cur, dst)
-                LlvmRender.putS(", label %", inout out, inout cur)
-                LlvmRender.putLabel(inout out, inout cur, rhs)
-                C11Buf.putB(inout out, inout cur, 10)
+                LlvmRender.putS("  br i1 ", &out, &cur)
+                LlvmRender.putRegister(&out, &cur, lhs)
+                LlvmRender.putS(", label %", &out, &cur)
+                LlvmRender.putLabel(&out, &cur, dst)
+                LlvmRender.putS(", label %", &out, &cur)
+                LlvmRender.putLabel(&out, &cur, rhs)
+                C11Buf.putB(&out, &cur, 10)
             }
             case 30 {
-                LlvmRender.putLabel(inout out, inout cur, dst)
-                LlvmRender.putS(":\n", inout out, inout cur)
+                LlvmRender.putLabel(&out, &cur, dst)
+                LlvmRender.putS(":\n", &out, &cur)
             }
             case 31 {
-                LlvmRender.putS("  ret ", inout out, inout cur)
-                LlvmRender.putType(inout out, inout cur, ty)
-                C11Buf.putB(inout out, inout cur, 32)
-                LlvmRender.putRegister(inout out, inout cur, lhs)
-                C11Buf.putB(inout out, inout cur, 10)
+                LlvmRender.putS("  ret ", &out, &cur)
+                LlvmRender.putType(&out, &cur, ty)
+                C11Buf.putB(&out, &cur, 32)
+                LlvmRender.putRegister(&out, &cur, lhs)
+                C11Buf.putB(&out, &cur, 10)
             }
-            case 32 { LlvmRender.putS("  ret void\n", inout out, inout cur) }
+            case 32 { LlvmRender.putS("  ret void\n", &out, &cur) }
             default {}
         }
     }
@@ -804,41 +804,41 @@ pub struct LlvmRender {
         let lhs: u32 = LlvmInstPack.instructionLeft(w0)
         let rhs: u32 = LlvmInstPack.instructionRight(w0)
         if op.code == 69 {
-            LlvmRender.renderFnRefOp(src, tokens, dst: dst, aux: aux, inout out, inout cur)
+            LlvmRender.renderFnRefOp(src, tokens, dst: dst, aux: aux, &out, &cur)
             return
         }
         if op.code >= 55 && op.code <= 68 {
-            LlvmRender.renderFloatOp(src, tokens, op, ty, dst: dst, lhs: lhs, rhs: rhs, aux: aux, inout out, inout cur)
+            LlvmRender.renderFloatOp(src, tokens, op, ty, dst: dst, lhs: lhs, rhs: rhs, aux: aux, &out, &cur)
             return
         }
         if LlvmRender.isBinOrCmpOp(op.code) {
-            LlvmRender.renderBinaryOrCmp(op, ty, dst, lhs, rhs, inout out, inout cur)
+            LlvmRender.renderBinaryOrCmp(op, ty, dst, lhs, rhs, &out, &cur)
             return
         }
         if LlvmRender.isMemOrCastOp(op.code) {
-            LlvmRender.renderMemoryOrCast(op, ty, dst, lhs, rhs, aux, inout out, inout cur)
+            LlvmRender.renderMemoryOrCast(op, ty, dst, lhs, rhs, aux, &out, &cur)
             return
         }
         if op.code >= 36 && op.code <= 46 {
-            LlvmRender.renderStructOps(op, ty, dst, lhs, rhs, aux, inout out, inout cur)
+            LlvmRender.renderStructOps(op, ty, dst, lhs, rhs, aux, &out, &cur)
             return
         }
         if op.code == 34 {
-            LlvmRender.renderCall(src, tokens, cpool, returnType: ty, dst: dst, off: lhs as usize, inout out, inout cur)
+            LlvmRender.renderCall(src, tokens, cpool, returnType: ty, dst: dst, off: lhs as usize, &out, &cur)
             return
         }
         if op.code == 35 {
             let bcnt: usize = LlvmRender.countStringBytes(src, tokens, lhs)
-            LlvmRender.putS("  ", inout out, inout cur)
-            LlvmRender.putRegister(inout out, inout cur, dst)
-            LlvmRender.putS(" = getelementptr inbounds [", inout out, inout cur)
-            LlvmRender.putU64(inout out, inout cur, (bcnt +% 1) as u64)
-            LlvmRender.putS(" x i8], ptr @.str.", inout out, inout cur)
-            C11Buf.putU32(inout out, inout cur, rhs)
-            LlvmRender.putS(", i64 0, i64 0\n", inout out, inout cur)
+            LlvmRender.putS("  ", &out, &cur)
+            LlvmRender.putRegister(&out, &cur, dst)
+            LlvmRender.putS(" = getelementptr inbounds [", &out, &cur)
+            LlvmRender.putU64(&out, &cur, (bcnt +% 1) as u64)
+            LlvmRender.putS(" x i8], ptr @.str.", &out, &cur)
+            C11Buf.putU32(&out, &cur, rhs)
+            LlvmRender.putS(", i64 0, i64 0\n", &out, &cur)
             return
         }
-        LlvmRender.renderGepOrCtrl(op, ty, dst: dst, lhs: lhs, rhs: rhs, aux: aux, inout out, inout cur)
+        LlvmRender.renderGepOrCtrl(op, ty, dst: dst, lhs: lhs, rhs: rhs, aux: aux, &out, &cur)
     }
 
     /// Serializes an entire validated `LlvmBuilder` instruction stream `ir[0..inst_cnt*2]` into `out`.
@@ -849,7 +849,7 @@ pub struct LlvmRender {
         for i in 0..instructionCount {
             let base: usize = i *% 2
             if base +% 1 < ir.count {
-                LlvmRender.renderOne(src, tokens, cpool, ir[base], ir[base +% 1], inout out, inout cur)
+                LlvmRender.renderOne(src, tokens, cpool, ir[base], ir[base +% 1], &out, &cur)
             }
         }
     }

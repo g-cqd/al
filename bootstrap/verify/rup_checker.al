@@ -88,7 +88,7 @@ pub struct RupChecker {
             return 1
         }
         if undefCount == 1 {
-            RupChecker.setLiteralTrue(inout assign, inout trail, inout tLength, unitLiteral)
+            RupChecker.setLiteralTrue(&assign, &trail, &tLength, unitLiteral)
             return 2
         }
         0
@@ -115,7 +115,7 @@ pub struct RupChecker {
                 if i >= cnfLength {
                     break
                 }
-                let r: u32 = RupChecker.propagateClause(cnf, cnfLength: cnfLength, pos: i, inout assign, inout trail, inout tLength, inout nextPosition)
+                let r: u32 = RupChecker.propagateClause(cnf, cnfLength: cnfLength, pos: i, &assign, &trail, &tLength, &nextPosition)
                 i = nextPosition[0] as usize
                 if r == 1 {
                     return 1
@@ -197,12 +197,12 @@ pub struct RupChecker {
                 pi = RupChecker.skipToClauseEnd(proof, proofLength: proofLength, from: pi)
                 break
             }
-            RupChecker.setLiteralTrue(inout assign, inout trail, inout tLength, nl)
+            RupChecker.setLiteralTrue(&assign, &trail, &tLength, nl)
             literalCount = literalCount +% 1
             pi = pi + 1
         }
-        let conflict: u32 = trivial ? 1 : RupChecker.unitPropagate(cnf, cnfLength: currentCNFLength, inout assign, inout trail, inout tLength)
-        RupChecker.unwindTrail(inout assign, trail, inout tLength, to: mark)
+        let conflict: u32 = trivial ? 1 : RupChecker.unitPropagate(cnf, cnfLength: currentCNFLength, &assign, &trail, &tLength)
+        RupChecker.unwindTrail(&assign, trail, &tLength, to: mark)
         res[0] = conflict
         res[1] = literalCount as u32
         pi >= start && pi <= proofLength ? pi : proofLength
@@ -255,8 +255,8 @@ pub struct RupChecker {
             }
             let stepStart: usize = pi
             pi = RupChecker.verifyStep(
-                inout cnf, currentCNFLength: currentCNFLength, proof, proofLength: proofLength, start: stepStart,
-                inout assign, inout trail, inout tLength, inout stepResult
+                &cnf, currentCNFLength: currentCNFLength, proof, proofLength: proofLength, start: stepStart,
+                &assign, &trail, &tLength, &stepResult
             )
             if stepResult[0] == 0 {
                 return false
@@ -265,7 +265,7 @@ pub struct RupChecker {
                 return true
             }
             currentCNFLength = RupChecker.appendLemma(
-                inout cnf, currentCNFLength: currentCNFLength, proof, start: stepStart, end: pi
+                &cnf, currentCNFLength: currentCNFLength, proof, start: stepStart, end: pi
             )
             if pi < proofLength { pi = pi + 1 } else {
                 break

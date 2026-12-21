@@ -121,7 +121,7 @@ pub struct HTTP2Codec: Sendable {
 test "H2Codec frame header round-trips, enforces 2^31-1 flow-control cap & RFC 9218 urgency" {
     var b = Span<u8>(capacity: 16)
     let h: HTTP2FrameHeader = HTTP2FrameHeader(length: 16_384, frameType: HTTP2FrameType.headers, flags: 0x05, streamIdentifier: 13)
-    HTTP2Codec.encodeHeader(inout b, at: 0, hdr: h)
+    HTTP2Codec.encodeHeader(&b, at: 0, hdr: h)
     b[5] = b[5] | 0x80 // set reserved R bit; decoder MUST ignore it per RFC 9113 §4.1!
     let d: HTTP2FrameHeader = HTTP2Codec.decodeHeader(b, at: 0)
 

@@ -107,7 +107,7 @@ struct TypeInvariantTests {
             private var head: u64
             invariant { self.head < 64 }
             pub mutating fun escape() {
-                clobber(inout self.head)
+                clobber(&self.head)
             }
         }
         fun clobber(x: inout u64) { x = 99 }

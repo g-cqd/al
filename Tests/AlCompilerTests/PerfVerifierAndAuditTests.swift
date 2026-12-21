@@ -161,7 +161,7 @@ struct PerfVerifierAndAuditTests {
                 pub mutating fun sneakMutate() -> u64 spec { effects no_alloc, no_recursion } {
                     var acc: u64 = 0
                     for i in 0..4 { acc = acc +% i }
-                    let _r: u64 = bump(inout self.x)
+                    let _r: u64 = bump(&self.x)
                     self.y = acc
                     acc
                 }

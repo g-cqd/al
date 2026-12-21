@@ -152,16 +152,16 @@ pub struct QUICWire: Sendable {
 
 test "QuicWire matches RFC 9000 §16 test vectors (37, 15293, 494878333, 151288809941952652) & 3x anti-amplification" {
     var b = Span<u8>(capacity: 16)
-    let l1: usize = QUICWire.encodeVariableInteger(inout b, at: 0, 37)
+    let l1: usize = QUICWire.encodeVariableInteger(&b, at: 0, 37)
     let d1: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(b, at: 0, limit: l1)
 
-    let l2: usize = QUICWire.encodeVariableInteger(inout b, at: 0, 15_293)
+    let l2: usize = QUICWire.encodeVariableInteger(&b, at: 0, 15_293)
     let d2: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(b, at: 0, limit: l2)
 
-    let l4: usize = QUICWire.encodeVariableInteger(inout b, at: 0, 494_878_333)
+    let l4: usize = QUICWire.encodeVariableInteger(&b, at: 0, 494_878_333)
     let d4: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(b, at: 0, limit: l4)
 
-    let l8: usize = QUICWire.encodeVariableInteger(inout b, at: 0, 151_288_809_941_952_652)
+    let l8: usize = QUICWire.encodeVariableInteger(&b, at: 0, 151_288_809_941_952_652)
     let d8: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(b, at: 0, limit: l8)
 
     let amp1: u64 = QUICWire.antiAmplificationAllowance(addressValidated: false, bytesReceived: 1200, bytesSent: 3000, want: 1200)

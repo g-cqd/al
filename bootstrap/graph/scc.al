@@ -113,7 +113,7 @@ pub struct SelfHostGraph {
             indeg[i] = 0
             visited[i] = 0
         }
-        SelfHostGraph.initializeIndegrees(nodeCount2: nodeCount2, rowPointer, colIndex, inout indeg)
+        SelfHostGraph.initializeIndegrees(nodeCount2: nodeCount2, rowPointer, colIndex, &indeg)
 
         var written: usize = 0
         for step in 0..nodeCount2 invariant written <= nodeCount2 && written <= outputOrder.count {
@@ -126,7 +126,7 @@ pub struct SelfHostGraph {
                 outputOrder[written] = nextU as u32
                 written += 1
             }
-            SelfHostGraph.releaseDependents(nextU, rowPointer, colIndex, nodeCount2: nodeCount2, inout indeg)
+            SelfHostGraph.releaseDependents(nextU, rowPointer, colIndex, nodeCount2: nodeCount2, &indeg)
         }
         written
     }
@@ -150,8 +150,8 @@ spec {
         nodeCount2: nodeCount2,
         rowPointer,
         colIndex,
-        inout indeg,
-        inout visited,
-        inout outputOrder
+        &indeg,
+        &visited,
+        &outputOrder
     )
 }

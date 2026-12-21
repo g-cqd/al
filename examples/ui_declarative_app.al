@@ -28,9 +28,9 @@ private fun overviewTab(
         }.frame(height: 92.0)
 
         Section("WORKLOAD", theme: theme) {
-            StepperRow("Completed Tasks", inout tasksDone, min: 0, max: 20, theme: theme)
+            StepperRow("Completed Tasks", &tasksDone, min: 0, max: 20, theme: theme)
             Divider(color: theme.separator)
-            SliderBar("GPU Utilization", inout load, step: 0.1, theme: theme)
+            SliderBar("GPU Utilization", &load, step: 0.1, theme: theme)
             HStack(spacing: 10.0) {
                 PrimaryButton("About Sheet", theme: theme) { showAbout = true }.flex(1.0)
                 DestructiveButton("Reset All", theme: theme) {
@@ -44,11 +44,11 @@ private fun overviewTab(
 
 private fun settingsTab(theme: UITheme, darkMode: inout bool, vsync: inout bool, dense: inout bool) {
     Section("APPEARANCE & ENGINE", theme: theme) {
-        Toggle("Dark Appearance", inout darkMode, theme: theme)
+        Toggle("Dark Appearance", &darkMode, theme: theme)
         Divider(color: theme.separator)
-        Toggle("120 Hz ProMotion VSync", inout vsync, theme: theme)
+        Toggle("120 Hz ProMotion VSync", &vsync, theme: theme)
         Divider(color: theme.separator)
-        Toggle("Compact Spacing", inout dense, theme: theme)
+        Toggle("Compact Spacing", &dense, theme: theme)
     }
 }
 
@@ -80,9 +80,9 @@ spec { effects io<window> } {
                 }.frame(height: 36.0)
 
                 if activeTab == 0 {
-                    overviewTab(theme: theme, inout tasksDone, inout load, inout showAbout)
+                    overviewTab(theme: theme, &tasksDone, &load, &showAbout)
                 } else {
-                    settingsTab(theme: theme, inout darkMode, inout vsync, inout dense)
+                    settingsTab(theme: theme, &darkMode, &vsync, &dense)
                 }
                 Spacer()
             }

@@ -22,8 +22,8 @@ pub struct InvariantVerifier {
         for w in 0..35 {
             exitMut[w] = mutatedFields[w]
         }
-        let dm: bool = InvariantScan.applyDefersLifo(src, tokens, ast, extra, defers, deferCnt: deferCnt, inout exitEnv, inout exitMut)
-        (mutated || dm) ? InvariantPred.checkAllInvariants(src, tokens, ast, extra, structNode: structNode, exitEnv, exitMut, inout rep) : 0
+        let dm: bool = InvariantScan.applyDefersLifo(src, tokens, ast, extra, defers, deferCnt: deferCnt, &exitEnv, &exitMut)
+        (mutated || dm) ? InvariantPred.checkAllInvariants(src, tokens, ast, extra, structNode: structNode, exitEnv, exitMut, &rep) : 0
     }
 
     private static fun handleInitCtorStmt(
@@ -55,7 +55,7 @@ pub struct InvariantVerifier {
         for w in 0..132 {
             snap[w] = mEnv[w]
         }
-        InvariantScan.bindCtorArgs(src, tokens, ast, extra, callN: callN, fHashes, fCnt: fCnt, snap, inout mEnv)
+        InvariantScan.bindCtorArgs(src, tokens, ast, extra, callN: callN, fHashes, fCnt: fCnt, snap, &mEnv)
         true
     }
 
@@ -73,15 +73,15 @@ pub struct InvariantVerifier {
             return 0
         }
         let nameHash: u32 = InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, structNode))
-        if mutatedFields[33] != 0 && InvariantVerifier.handleInitCtorStmt(src, tokens, ast, extra, st: st, nameHash: nameHash, fHashes, fCnt: fCnt, inout mEnv) {
+        if mutatedFields[33] != 0 && InvariantVerifier.handleInitCtorStmt(src, tokens, ast, extra, st: st, nameHash: nameHash, fHashes, fCnt: fCnt, &mEnv) {
             mutatedFields[34] = 1
             return 0
         }
-        if InvariantScan.applyOneStmt(src, tokens, ast, extra, st: st, inout mEnv, inout mutatedFields) {
+        if InvariantScan.applyOneStmt(src, tokens, ast, extra, st: st, &mEnv, &mutatedFields) {
             mutatedFields[34] = 1
         }
         if InvariantScan.hasEarlyExit(ast, extra, node: st, depth: 0) {
-            return InvariantVerifier.checkEarlyExitWithDefers(src, tokens, ast, extra, structNode: structNode, mEnv, mutatedFields, defers, deferCnt: defers[16] as usize, mutated: mutatedFields[34] != 0, inout rep)
+            return InvariantVerifier.checkEarlyExitWithDefers(src, tokens, ast, extra, structNode: structNode, mEnv, mutatedFields, defers, deferCnt: defers[16] as usize, mutated: mutatedFields[34] != 0, &rep)
         }
         0
     }
@@ -99,8 +99,8 @@ pub struct InvariantVerifier {
         mEnv[1] = structNode as u64
         mEnv[2] = fnNode as u64
         mEnv[3] = 0
-        InvariantEval.seedUnsignedParams(src, tokens, ast, extra, fnNode: fnNode, inout mEnv)
-        InvariantEval.applyFnRequires(src, tokens, ast, extra, fnNode: fnNode, inout mEnv)
+        InvariantEval.seedUnsignedParams(src, tokens, ast, extra, fnNode: fnNode, &mEnv)
+        InvariantEval.applyFnRequires(src, tokens, ast, extra, fnNode: fnNode, &mEnv)
         for w in 0..35 {
             mutatedFields[w] = 0
         }
@@ -114,7 +114,7 @@ pub struct InvariantVerifier {
     ) -> u32 {
         var mEnv: Span<u64> = Span<u64>(stack: 132)
         var mutatedFields: Span<u32> = Span<u32>(stack: 35)
-        InvariantVerifier.initMethodState(src, tokens, ast, extra, structNode: structNode, fnNode: fnNode, baseEnv, inout mEnv, inout mutatedFields)
+        InvariantVerifier.initMethodState(src, tokens, ast, extra, structNode: structNode, fnNode: fnNode, baseEnv, &mEnv, &mutatedFields)
         let blk: u32 = AstArena.nodeB(ast, fnNode)
         if blk == 0 || AstArena.nodeKind(ast, blk) != AstKind.block() {
             return mutatedFields[33]
@@ -128,12 +128,12 @@ pub struct InvariantVerifier {
             if off +% i >= extra.count {
                 break
             }
-            errs = errs +% InvariantVerifier.stepMethodStmt(src, tokens, ast, extra, structNode: structNode, st: extra[off +% i], fHashes, fCnt: fCnt, inout mEnv, inout mutatedFields, inout defers, inout rep)
+            errs = errs +% InvariantVerifier.stepMethodStmt(src, tokens, ast, extra, structNode: structNode, st: extra[off +% i], fHashes, fCnt: fCnt, &mEnv, &mutatedFields, &defers, &rep)
         }
-        if InvariantScan.applyDefersLifo(src, tokens, ast, extra, defers, deferCnt: defers[16] as usize, inout mEnv, inout mutatedFields) {
+        if InvariantScan.applyDefersLifo(src, tokens, ast, extra, defers, deferCnt: defers[16] as usize, &mEnv, &mutatedFields) {
             mutatedFields[34] = 1
         }
-        mutatedFields[34] != 0 ? (errs +% InvariantPred.checkAllInvariants(src, tokens, ast, extra, structNode: structNode, mEnv, mutatedFields, inout rep)) : errs
+        mutatedFields[34] != 0 ? (errs +% InvariantPred.checkAllInvariants(src, tokens, ast, extra, structNode: structNode, mEnv, mutatedFields, &rep)) : errs
     }
 
     private static fun initCtorEnv(
@@ -145,8 +145,8 @@ pub struct InvariantVerifier {
         ctxEnv[2] = enclosingFn as u64
         ctxEnv[3] = 0
         if enclosingFn != 0 {
-            InvariantEval.seedUnsignedParams(src, tokens, ast, extra, fnNode: enclosingFn, inout ctxEnv)
-            InvariantEval.applyFnRequires(src, tokens, ast, extra, fnNode: enclosingFn, inout ctxEnv)
+            InvariantEval.seedUnsignedParams(src, tokens, ast, extra, fnNode: enclosingFn, &ctxEnv)
+            InvariantEval.applyFnRequires(src, tokens, ast, extra, fnNode: enclosingFn, &ctxEnv)
         }
         cEnv[0] = 0
         cEnv[1] = structNode as u64
@@ -177,14 +177,14 @@ pub struct InvariantVerifier {
         }
         var ctxEnv: Span<u64> = Span<u64>(stack: 132)
         var cEnv: Span<u64> = Span<u64>(stack: 132)
-        InvariantVerifier.initCtorEnv(src, tokens, ast, extra, structNode: structNode, enclosingFn: enclosingFn, inout ctxEnv, inout cEnv)
+        InvariantVerifier.initCtorEnv(src, tokens, ast, extra, structNode: structNode, enclosingFn: enclosingFn, &ctxEnv, &cEnv)
         var initMut: Span<u32> = Span<u32>(stack: 35)
         for w in 0..35 {
             initMut[w] = 0
         }
         initMut[33] = 1
-        InvariantScan.bindCtorArgs(src, tokens, ast, extra, callN: callN, fHashes, fCnt: fCnt, ctxEnv, inout cEnv)
-        InvariantPred.checkAllInvariants(src, tokens, ast, extra, structNode: structNode, cEnv, initMut, inout rep)
+        InvariantScan.bindCtorArgs(src, tokens, ast, extra, callN: callN, fHashes, fCnt: fCnt, ctxEnv, &cEnv)
+        InvariantPred.checkAllInvariants(src, tokens, ast, extra, structNode: structNode, cEnv, initMut, &rep)
     }
 
     private static fun scanCompositeCtorCalls(
@@ -192,19 +192,19 @@ pub struct InvariantVerifier {
         node: u32, k: u32, depth: u32, _ targetCtx: Span<u32>, rep: inout Span<u32>
     ) -> u32 {
         if k == AstKind.binary() || k == AstKind.doCatchStatement() || k == AstKind.index() {
-            return InvariantVerifier.scanNodeCtorCalls(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth, targetCtx, inout rep)
-            +% InvariantVerifier.scanNodeCtorCalls(src, tokens, ast, extra, node: AstArena.nodeB(ast, node), depth: depth, targetCtx, inout rep)
+            return InvariantVerifier.scanNodeCtorCalls(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth, targetCtx, &rep)
+            +% InvariantVerifier.scanNodeCtorCalls(src, tokens, ast, extra, node: AstArena.nodeB(ast, node), depth: depth, targetCtx, &rep)
         }
         if k == AstKind.ternary() || k == AstKind.switchStatement() {
             let n: usize = k == AstKind.ternary() ? 2 : (AstArena.nodeAux(ast, node) as usize)
-            return InvariantVerifier.scanNodeCtorCalls(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth, targetCtx, inout rep)
-            +% InvariantVerifier.scanRangeCtorCalls(src, tokens, ast, extra, off: AstArena.nodeB(ast, node) as usize, n: n, depth: depth, targetCtx, inout rep)
+            return InvariantVerifier.scanNodeCtorCalls(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth, targetCtx, &rep)
+            +% InvariantVerifier.scanRangeCtorCalls(src, tokens, ast, extra, off: AstArena.nodeB(ast, node) as usize, n: n, depth: depth, targetCtx, &rep)
         }
         if InvariantEnv.isCtorRhsKind(k) {
-            return InvariantVerifier.scanNodeCtorCalls(src, tokens, ast, extra, node: AstArena.nodeB(ast, node), depth: depth, targetCtx, inout rep)
+            return InvariantVerifier.scanNodeCtorCalls(src, tokens, ast, extra, node: AstArena.nodeB(ast, node), depth: depth, targetCtx, &rep)
         }
         if InvariantEnv.isCtorUnaryKind(k) {
-            return InvariantVerifier.scanNodeCtorCalls(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth, targetCtx, inout rep)
+            return InvariantVerifier.scanNodeCtorCalls(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth, targetCtx, &rep)
         }
         0
     }
@@ -220,16 +220,16 @@ pub struct InvariantVerifier {
         if k == AstKind.call() {
             let callee: u32 = AstArena.nodeA(ast, node)
             let isTgt: bool = AstArena.nodeKind(ast, callee) == AstKind.ident() && InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, callee)) == targetCtx[0]
-            let e0: u32 = isTgt ? InvariantVerifier.checkOneCtorCall(src, tokens, ast, extra, callN: node, structNode: targetCtx[1], enclosingFn: targetCtx[2], inout rep) : 0
-            return e0 +% InvariantVerifier.scanRangeCtorCalls(src, tokens, ast, extra, off: AstArena.nodeB(ast, node) as usize, n: AstArena.nodeAux(ast, node) as usize, depth: depth +% 1, targetCtx, inout rep)
+            let e0: u32 = isTgt ? InvariantVerifier.checkOneCtorCall(src, tokens, ast, extra, callN: node, structNode: targetCtx[1], enclosingFn: targetCtx[2], &rep) : 0
+            return e0 +% InvariantVerifier.scanRangeCtorCalls(src, tokens, ast, extra, off: AstArena.nodeB(ast, node) as usize, n: AstArena.nodeAux(ast, node) as usize, depth: depth +% 1, targetCtx, &rep)
         }
         if k == AstKind.block() {
-            return InvariantVerifier.scanRangeCtorCalls(src, tokens, ast, extra, off: AstArena.nodeA(ast, node) as usize, n: AstArena.nodeB(ast, node) as usize, depth: depth +% 1, targetCtx, inout rep)
+            return InvariantVerifier.scanRangeCtorCalls(src, tokens, ast, extra, off: AstArena.nodeA(ast, node) as usize, n: AstArena.nodeB(ast, node) as usize, depth: depth +% 1, targetCtx, &rep)
         }
         if k == AstKind.ifStatement() {
-            return InvariantVerifier.scanRangeCtorCalls(src, tokens, ast, extra, off: AstArena.nodeB(ast, node) as usize, n: 2, depth: depth +% 1, targetCtx, inout rep)
+            return InvariantVerifier.scanRangeCtorCalls(src, tokens, ast, extra, off: AstArena.nodeB(ast, node) as usize, n: 2, depth: depth +% 1, targetCtx, &rep)
         }
-        InvariantVerifier.scanCompositeCtorCalls(src, tokens, ast, extra, node: node, k: k, depth: depth +% 1, targetCtx, inout rep)
+        InvariantVerifier.scanCompositeCtorCalls(src, tokens, ast, extra, node: node, k: k, depth: depth +% 1, targetCtx, &rep)
     }
 
     private static fun scanRangeCtorCalls(
@@ -239,7 +239,7 @@ pub struct InvariantVerifier {
         var errs: u32 = 0
         for i in 0..n {
             if off +% i < extra.count {
-                errs = errs +% InvariantVerifier.scanNodeCtorCalls(src, tokens, ast, extra, node: extra[off +% i], depth: depth, targetCtx, inout rep)
+                errs = errs +% InvariantVerifier.scanNodeCtorCalls(src, tokens, ast, extra, node: extra[off +% i], depth: depth, targetCtx, &rep)
             }
         }
         errs
@@ -256,7 +256,7 @@ pub struct InvariantVerifier {
         let dk: u32 = AstArena.nodeKind(ast, decl)
         if dk == AstKind.funDeclaration() || dk == AstKind.testDeclaration() {
             tCtx[2] = dk == AstKind.funDeclaration() ? decl : 0
-            return InvariantVerifier.scanNodeCtorCalls(src, tokens, ast, extra, node: AstArena.nodeB(ast, decl), depth: 0, tCtx, inout rep)
+            return InvariantVerifier.scanNodeCtorCalls(src, tokens, ast, extra, node: AstArena.nodeB(ast, decl), depth: 0, tCtx, &rep)
         }
         if dk != AstKind.structDeclaration() {
             return 0
@@ -272,11 +272,11 @@ pub struct InvariantVerifier {
             let dm: u32 = extra[dmOff +% j]
             if AstArena.nodeKind(ast, dm) == AstKind.funDeclaration() {
                 if sameOwner && InvariantEnv.isMutSelfOrInit(ast, extra, fnNode: dm) {
-                    errs = errs +% InvariantVerifier.verifyMethodInvariants(src, tokens, ast, extra, structNode: structNode, fnNode: dm, fHashes, fCnt: fCnt, baseEnv, inout rep)
+                    errs = errs +% InvariantVerifier.verifyMethodInvariants(src, tokens, ast, extra, structNode: structNode, fnNode: dm, fHashes, fCnt: fCnt, baseEnv, &rep)
                 }
                 if !(sameOwner && (AstArena.nodeAux(ast, dm) & 16) != 0) {
                     tCtx[2] = dm
-                    errs = errs +% InvariantVerifier.scanNodeCtorCalls(src, tokens, ast, extra, node: AstArena.nodeB(ast, dm), depth: 0, tCtx, inout rep)
+                    errs = errs +% InvariantVerifier.scanNodeCtorCalls(src, tokens, ast, extra, node: AstArena.nodeB(ast, dm), depth: 0, tCtx, &rep)
                 }
             }
         }
@@ -309,7 +309,7 @@ pub struct InvariantVerifier {
                 fHashes[fCnt] = InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, m))
                 fAux[fCnt] = AstArena.nodeAux(ast, m)
                 if InvariantEval.isUnsignedType(src, tokens, ast, typeNode: AstArena.nodeA(ast, m)) {
-                    InvariantEnv.narrowField(inout baseEnv, k: fHashes[fCnt], nLo: 0, nHi: 0, nUb: 2)
+                    InvariantEnv.narrowField(&baseEnv, k: fHashes[fCnt], nLo: 0, nHi: 0, nUb: 2)
                 }
                 fCnt = fCnt +% 1
             } else if mk == AstKind.invariantDeclaration() {
@@ -319,7 +319,7 @@ pub struct InvariantVerifier {
         if !hasInv {
             return 0
         }
-        var errs: u32 = InvariantPred.collectPreds(src, tokens, ast, extra, mOff: mOff, mCnt: mCnt, fHashes, fCnt: fCnt, inout refFlags, inout baseEnv)
+        var errs: u32 = InvariantPred.collectPreds(src, tokens, ast, extra, mOff: mOff, mCnt: mCnt, fHashes, fCnt: fCnt, &refFlags, &baseEnv)
         errs = errs +% InvariantEnv.checkEncapAndSat(fAux, refFlags, fCnt: fCnt, baseEnv)
         if errs != 0 {
             return errs
@@ -328,7 +328,7 @@ pub struct InvariantVerifier {
         let dCnt: usize = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCnt {
             if dOff +% i < extra.count {
-                errs = errs +% InvariantVerifier.checkDeclMethodsAndCtors(src, tokens, ast, extra, decl: extra[dOff +% i], structNode: structNode, fHashes, fCnt: fCnt, baseEnv, inout rep)
+                errs = errs +% InvariantVerifier.checkDeclMethodsAndCtors(src, tokens, ast, extra, decl: extra[dOff +% i], structNode: structNode, fHashes, fCnt: fCnt, baseEnv, &rep)
             }
         }
         errs
@@ -347,7 +347,7 @@ pub struct InvariantVerifier {
             }
             let d: u32 = extra[dOff +% i]
             if AstArena.nodeKind(ast, d) == AstKind.structDeclaration() {
-                errs = errs +% InvariantVerifier.verifyStructAndExtensions(src, tokens, ast, extra, moduleRoot: moduleRoot, structNode: d, inout rep)
+                errs = errs +% InvariantVerifier.verifyStructAndExtensions(src, tokens, ast, extra, moduleRoot: moduleRoot, structNode: d, &rep)
             }
         }
         errs

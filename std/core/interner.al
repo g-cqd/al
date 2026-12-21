@@ -86,7 +86,7 @@ pub struct StringInterner: Sendable {
                 if used > slab.count || len > slab.count - used {
                     return StringInterner.full
                 }
-                let copied: usize = Bytes.copy(key, from: start, inout slab, at: used, count: len)
+                let copied: usize = Bytes.copy(key, from: start, &slab, at: used, count: len)
                 if copied != len {
                     return StringInterner.full
                 }
@@ -152,17 +152,17 @@ test "StringInterner deduplicates symbols and ScratchPool aligns and tracks high
     var slab = Span<u8>(capacity: 128)
     var slots = Span<u64>(capacity: 32)
     var state = Span<usize>(capacity: 2)
-    StringInterner.reset(inout slots, inout state)
+    StringInterner.reset(&slots, &state)
     let a: Span<u8> = "content-type"
     let b: Span<u8> = "host"
-    let id1: usize = StringInterner.intern(inout slab, inout slots, inout state, a, at: 0, length: a.count)
-    let id2: usize = StringInterner.intern(inout slab, inout slots, inout state, b, at: 0, length: b.count)
-    let id3: usize = StringInterner.intern(inout slab, inout slots, inout state, a, at: 0, length: a.count)
+    let id1: usize = StringInterner.intern(&slab, &slots, &state, a, at: 0, length: a.count)
+    let id2: usize = StringInterner.intern(&slab, &slots, &state, b, at: 0, length: b.count)
+    let id3: usize = StringInterner.intern(&slab, &slots, &state, a, at: 0, length: a.count)
     var pState = Span<usize>(capacity: 2)
     pState[0] = 0
     pState[1] = 0
-    let o1: usize = ScratchPool.allocate(inout pState, capacity: 256, bytes: 5, align: 8)
-    let o2: usize = ScratchPool.allocate(inout pState, capacity: 256, bytes: 16, align: 8)
+    let o1: usize = ScratchPool.allocate(&pState, capacity: 256, bytes: 5, align: 8)
+    let o2: usize = ScratchPool.allocate(&pState, capacity: 256, bytes: 16, align: 8)
     id1 != StringInterner.full && id2 != StringInterner.full && id1 != id2 && id1 == id3
         && state[1] == 2 && o1 == 0 && o2 == 8 && pState[1] == 24
 }

@@ -117,9 +117,9 @@ pub struct LatencyHistogram: Sendable {
 test "LatencyHistogram records samples and computes p50/p95/p99/min/max accurately" {
     var buckets = Span<u64>(capacity: 64)
     var summary = Span<u64>(capacity: 4)
-    LatencyHistogram.reset(inout buckets, inout summary)
+    LatencyHistogram.reset(&buckets, &summary)
     for i in 1..101 {
-        LatencyHistogram.record(inout buckets, inout summary, sample: i as u64)
+        LatencyHistogram.record(&buckets, &summary, sample: i as u64)
     }
     let p50: u64 = LatencyHistogram.percentile(buckets, summary, basisPoints: 5000)
     let p99: u64 = LatencyHistogram.percentile(buckets, summary, basisPoints: 9900)

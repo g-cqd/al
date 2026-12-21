@@ -31,11 +31,11 @@ pub struct AxiomTestHarness {
         }
         var toks: Span<u64> = Span<u64>(stack: 512)
         var scratch: Span<u8> = Span<u8>(stack: 16)
-        let _tn: usize = al_lex_tokenize(bytes, inout toks, inout scratch)
+        let _tn: usize = al_lex_tokenize(bytes, &toks, &scratch)
         var ast: Span<u32> = Span<u32>(stack: 1024)
         var extra: Span<u32> = Span<u32>(stack: 512)
         var st: Span<u32> = Span<u32>(stack: 8)
-        let root: u32 = AstModParser.parseModule(bytes, toks, inout ast, inout extra, inout st)
+        let root: u32 = AstModParser.parseModule(bytes, toks, &ast, &extra, &st)
         if st[3] != 0 || root == 0 {
             return 999
         }
@@ -57,7 +57,7 @@ pub struct AxiomTestHarness {
         }
         let preN: u32 = guardFn != 0 ? AxiomTestHarness.extractTailExpr(ast, extra, fnNode: guardFn) : 0
         let predN: u32 = AxiomTestHarness.extractTailExpr(ast, extra, fnNode: lawFn)
-        AxiomLawVerifier.verifyAxiomLaw(bytes, toks, ast, extra, moduleRoot: root, pHashes, pCnt: pCnt, preNode: preN, predNode: predN, inout rep)
+        AxiomLawVerifier.verifyAxiomLaw(bytes, toks, ast, extra, moduleRoot: root, pHashes, pCnt: pCnt, preNode: preN, predNode: predN, &rep)
     }
 }
 
@@ -68,27 +68,27 @@ test "AX-3 self-host: reflexivity, symmetry, transitivity, commutativity, associ
     }
     let okRefl: u32 = AxiomTestHarness.run(
         b"mod t\nfun eq(_ x: u64, _ y: u64) -> bool { x == y }\nfun law(_ a: u64) -> bool { eq(a, a) }\n",
-        hasGuard: false, inout rep
+        hasGuard: false, &rep
     )
     let okSym: u32 = AxiomTestHarness.run(
         b"mod t\nfun eq(_ x: u64, _ y: u64) -> bool { x == y }\nfun law(_ a: u64, _ b: u64) -> bool { eq(a, b) == eq(b, a) }\n",
-        hasGuard: false, inout rep
+        hasGuard: false, &rep
     )
     let okTrans: u32 = AxiomTestHarness.run(
         b"mod t\nfun eq(_ x: u64, _ y: u64) -> bool { x == y }\nfun guard(_ a: u64, _ b: u64, _ c: u64) -> bool { eq(a, b) && eq(b, c) }\nfun law(_ a: u64, _ b: u64, _ c: u64) -> bool { eq(a, c) }\n",
-        hasGuard: true, inout rep
+        hasGuard: true, &rep
     )
     let okComm: u32 = AxiomTestHarness.run(
         b"mod t\nfun add(_ x: u64, _ y: u64) -> u64 { x +% y }\nfun law(_ a: u64, _ b: u64) -> bool { add(a, b) == add(b, a) }\n",
-        hasGuard: false, inout rep
+        hasGuard: false, &rep
     )
     let okAssoc: u32 = AxiomTestHarness.run(
         b"mod t\nfun add(_ x: u64, _ y: u64) -> u64 { x +% y }\nfun law(_ a: u64, _ b: u64, _ c: u64) -> bool { add(add(a, b), c) == add(a, add(b, c)) }\n",
-        hasGuard: false, inout rep
+        hasGuard: false, &rep
     )
     let okHash: u32 = AxiomTestHarness.run(
         b"mod t\nfun eq(_ x: u64, _ y: u64) -> bool { (x & 7) == (y & 7) }\nfun hash(_ x: u64) -> u64 { (x & 7) ^ 5 }\nfun guard(_ a: u64, _ b: u64) -> bool { eq(a, b) }\nfun law(_ a: u64, _ b: u64) -> bool { hash(a) == hash(b) }\n",
-        hasGuard: true, inout rep
+        hasGuard: true, &rep
     )
     okRefl == 0 && okSym == 0 && okTrans == 0 && okComm == 0 && okAssoc == 0 && okHash == 0 && rep[4] == 6
 }
@@ -100,19 +100,19 @@ test "AX-3 self-host: broken symmetry, broken commutativity, broken associativit
     }
     let badSym: u32 = AxiomTestHarness.run(
         b"mod t\nfun eq(_ x: u64, _ y: u64) -> bool { x <= y }\nfun law(_ a: u64, _ b: u64) -> bool { eq(a, b) == eq(b, a) }\n",
-        hasGuard: false, inout rep
+        hasGuard: false, &rep
     )
     let badComm: u32 = AxiomTestHarness.run(
         b"mod t\nfun sub(_ x: u64, _ y: u64) -> u64 { x -% y }\nfun law(_ a: u64, _ b: u64) -> bool { sub(a, b) == sub(b, a) }\n",
-        hasGuard: false, inout rep
+        hasGuard: false, &rep
     )
     let badAssoc: u32 = AxiomTestHarness.run(
         b"mod t\nfun sub(_ x: u64, _ y: u64) -> u64 { x -% y }\nfun law(_ a: u64, _ b: u64, _ c: u64) -> bool { sub(sub(a, b), c) == sub(a, sub(b, c)) }\n",
-        hasGuard: false, inout rep
+        hasGuard: false, &rep
     )
     let badHash: u32 = AxiomTestHarness.run(
         b"mod t\nfun eq(_ x: u64, _ y: u64) -> bool { (x & 7) == (y & 7) }\nfun hash(_ x: u64) -> u64 { x }\nfun guard(_ a: u64, _ b: u64) -> bool { eq(a, b) }\nfun law(_ a: u64, _ b: u64) -> bool { hash(a) == hash(b) }\n",
-        hasGuard: true, inout rep
+        hasGuard: true, &rep
     )
     badSym > 0 && badComm > 0 && badAssoc > 0 && badHash > 0 && rep[4] == 0
 }
@@ -124,15 +124,15 @@ test "AX-3 self-host R1 & purity: vacuous precondition & impure mut/try expressi
     }
     let badVac: u32 = AxiomTestHarness.run(
         b"mod t\nfun guard(_ a: i64) -> bool { a < 5 && a > 10 }\nfun law(_ a: i64) -> bool { a == 999 }\n",
-        hasGuard: true, inout rep
+        hasGuard: true, &rep
     )
     let badTry: u32 = AxiomTestHarness.run(
         b"mod t\nfun f(_ a: u64) -> u64 { a }\nfun law(_ a: u64) -> bool { (try f(a)) == a }\n",
-        hasGuard: false, inout rep
+        hasGuard: false, &rep
     )
     let badMut: u32 = AxiomTestHarness.run(
         b"mod t\nfun f(mut a: u64) -> u64 { a }\nfun law(_ a: u64) -> bool { f(mut a) == a }\n",
-        hasGuard: false, inout rep
+        hasGuard: false, &rep
     )
     badVac > 0 && badTry > 0 && badMut > 0 && rep[4] == 0
 }

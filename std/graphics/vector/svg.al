@@ -97,7 +97,7 @@ pub struct SVGImporter: Sendable {
         var p: u64 = TapeSlot.low(val) as u64
         let end: u64 = p +% (TapeSlot.rangeLength(val) as u64)
         var ok: bool = false
-        let v: f32 = SVGScanner.parseFloat(ptr, inout p, end: end, inout ok)
+        let v: f32 = SVGScanner.parseFloat(ptr, &p, end: end, &ok)
         ok ? v : fallback
     }
 
@@ -155,10 +155,10 @@ pub struct SVGImporter: Sendable {
             var o1: bool = false
             var o2: bool = false
             var o3: bool = false
-            let x: f32 = SVGScanner.parseFloat(ptr, inout p, end: e, inout o0)
-            let y: f32 = SVGScanner.parseFloat(ptr, inout p, end: e, inout o1)
-            let w: f32 = SVGScanner.parseFloat(ptr, inout p, end: e, inout o2)
-            let h: f32 = SVGScanner.parseFloat(ptr, inout p, end: e, inout o3)
+            let x: f32 = SVGScanner.parseFloat(ptr, &p, end: e, &o0)
+            let y: f32 = SVGScanner.parseFloat(ptr, &p, end: e, &o1)
+            let w: f32 = SVGScanner.parseFloat(ptr, &p, end: e, &o2)
+            let h: f32 = SVGScanner.parseFloat(ptr, &p, end: e, &o3)
             if o0 && o1 && o2 && o3 && w > 0.0 && h > 0.0 {
                 out.setMetrics(VectorMetrics(
                         minX: x, minY: y, maxX: x + w, maxY: y + h,

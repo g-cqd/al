@@ -314,7 +314,7 @@ struct LinearOwnershipSoundnessTests {
             pub fun owned(c: consuming Tracked) { c.release() }
             pub fun caller() {
                 var c: Tracked = Tracked(id: 8)
-                throughMut(inout c)
+                throughMut(&c)
                 c.release()
             }
             """

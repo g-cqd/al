@@ -341,20 +341,20 @@ test "HTTP2StreamTable enforces monotonic IDs, per-stream flow control, SETTINGS
     }
 
     var tbl: HTTP2StreamTable = HTTP2StreamTable(capacity: 8, maxConcurrent: 4)
-    let s1: HTTP2StreamResult = tbl.openPeerStream(inout ids, inout states, inout sendWin, inout recvWin, inout urg, inout incr, streamId: 1, endStream: false)
-    let s3: HTTP2StreamResult = tbl.openPeerStream(inout ids, inout states, inout sendWin, inout recvWin, inout urg, inout incr, streamId: 3, endStream: false)
+    let s1: HTTP2StreamResult = tbl.openPeerStream(&ids, &states, &sendWin, &recvWin, &urg, &incr, streamId: 1, endStream: false)
+    let s3: HTTP2StreamResult = tbl.openPeerStream(&ids, &states, &sendWin, &recvWin, &urg, &incr, streamId: 3, endStream: false)
     // Non-monotonic stream ID (1 again) MUST fail PROTOCOL_ERROR!
-    let dupBlocked: HTTP2StreamResult = tbl.openPeerStream(inout ids, inout states, inout sendWin, inout recvWin, inout urg, inout incr, streamId: 1, endStream: false)
+    let dupBlocked: HTTP2StreamResult = tbl.openPeerStream(&ids, &states, &sendWin, &recvWin, &urg, &incr, streamId: 1, endStream: false)
 
     // DATA flow-control deduction + END_STREAM transition to halfClosedRemote
-    let dOk: HTTP2StreamResult = tbl.onReceiveData(inout ids, inout states, inout recvWin, streamId: 1, framePayloadLength: 1000, endStream: true)
+    let dOk: HTTP2StreamResult = tbl.onReceiveData(&ids, &states, &recvWin, streamId: 1, framePayloadLength: 1000, endStream: true)
     // DATA after END_STREAM on halfClosedRemote MUST fail STREAM_CLOSED!
-    let dAfterEnd: HTTP2StreamResult = tbl.onReceiveData(inout ids, inout states, inout recvWin, streamId: 1, framePayloadLength: 10, endStream: false)
+    let dAfterEnd: HTTP2StreamResult = tbl.onReceiveData(&ids, &states, &recvWin, streamId: 1, framePayloadLength: 10, endStream: false)
 
     // RFC 9113 §6.9.2 SETTINGS_INITIAL_WINDOW_SIZE shrink makes stream 3 sendWindow shrink cleanly
-    let shrinkErr: u32 = tbl.applyInitialWindowSize(ids, inout sendWin, newInitialWindow: 1024)
+    let shrinkErr: u32 = tbl.applyInitialWindowSize(ids, &sendWin, newInitialWindow: 1024)
     // Stream WINDOW_UPDATE overflow check past 2^31 - 1
-    let ovfRes: HTTP2StreamResult = tbl.onStreamWindowUpdate(ids, inout sendWin, streamId: 3, increment: 2_147_483_647)
+    let ovfRes: HTTP2StreamResult = tbl.onStreamWindowUpdate(ids, &sendWin, streamId: 3, increment: 2_147_483_647)
 
     // RFC 9218 priority scheduling: stream 3 urgency 1 beats stream 1 urgency 5!
     urg[s1.slot] = 5

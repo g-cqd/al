@@ -128,13 +128,13 @@ pub struct MLKEMNTT: Sendable {
             zetas[i] = MLKEMNTT.powerModuloQ(17, exp: MLKEMNTT.bitReverse7(i as u32))
         }
         var k: usize = 1
-        k = MLKEMNTT.nttLayer(inout f, zetas, half: 128, kStart: k)
-        k = MLKEMNTT.nttLayer(inout f, zetas, half: 64, kStart: k)
-        k = MLKEMNTT.nttLayer(inout f, zetas, half: 32, kStart: k)
-        k = MLKEMNTT.nttLayer(inout f, zetas, half: 16, kStart: k)
-        k = MLKEMNTT.nttLayer(inout f, zetas, half: 8, kStart: k)
-        k = MLKEMNTT.nttLayer(inout f, zetas, half: 4, kStart: k)
-        let _ = MLKEMNTT.nttLayer(inout f, zetas, half: 2, kStart: k)
+        k = MLKEMNTT.nttLayer(&f, zetas, half: 128, kStart: k)
+        k = MLKEMNTT.nttLayer(&f, zetas, half: 64, kStart: k)
+        k = MLKEMNTT.nttLayer(&f, zetas, half: 32, kStart: k)
+        k = MLKEMNTT.nttLayer(&f, zetas, half: 16, kStart: k)
+        k = MLKEMNTT.nttLayer(&f, zetas, half: 8, kStart: k)
+        k = MLKEMNTT.nttLayer(&f, zetas, half: 4, kStart: k)
+        let _ = MLKEMNTT.nttLayer(&f, zetas, half: 2, kStart: k)
     }
 
     /// NIST FIPS 203 Algorithm 10: Full 256-point Inverse NTT in-place over `Z_3329` (scaled by `128^-1 = 3303`).
@@ -149,13 +149,13 @@ pub struct MLKEMNTT: Sendable {
             zetas[i] = MLKEMNTT.powerModuloQ(17, exp: MLKEMNTT.bitReverse7(i as u32))
         }
         var k: usize = 128
-        k = MLKEMNTT.inverseNTTLayer(inout f, zetas, half: 2, kStart: k)
-        k = MLKEMNTT.inverseNTTLayer(inout f, zetas, half: 4, kStart: k)
-        k = MLKEMNTT.inverseNTTLayer(inout f, zetas, half: 8, kStart: k)
-        k = MLKEMNTT.inverseNTTLayer(inout f, zetas, half: 16, kStart: k)
-        k = MLKEMNTT.inverseNTTLayer(inout f, zetas, half: 32, kStart: k)
-        k = MLKEMNTT.inverseNTTLayer(inout f, zetas, half: 64, kStart: k)
-        let _ = MLKEMNTT.inverseNTTLayer(inout f, zetas, half: 128, kStart: k)
+        k = MLKEMNTT.inverseNTTLayer(&f, zetas, half: 2, kStart: k)
+        k = MLKEMNTT.inverseNTTLayer(&f, zetas, half: 4, kStart: k)
+        k = MLKEMNTT.inverseNTTLayer(&f, zetas, half: 8, kStart: k)
+        k = MLKEMNTT.inverseNTTLayer(&f, zetas, half: 16, kStart: k)
+        k = MLKEMNTT.inverseNTTLayer(&f, zetas, half: 32, kStart: k)
+        k = MLKEMNTT.inverseNTTLayer(&f, zetas, half: 64, kStart: k)
+        let _ = MLKEMNTT.inverseNTTLayer(&f, zetas, half: 128, kStart: k)
         for i in 0..256 {
             let raw: u32 = f[i]
             let v: u32 = ConstantTime.select(raw < 3329, raw, 0)
@@ -199,8 +199,8 @@ suite "NIST FIPS 203 ML-KEM Full 256-Point NTT & Negacyclic Ring Multiplication"
             orig[i] = ((i as u32) *% 37 +% 5) % 3329
             work[i] = orig[i]
         }
-        MLKEMNTT.ntt(inout work)
-        MLKEMNTT.inverseNTT(inout work)
+        MLKEMNTT.ntt(&work)
+        MLKEMNTT.inverseNTT(&work)
         var roundTripValid: bool = true
         for i in 0..256 {
             if work[i] != orig[i] {
@@ -222,10 +222,10 @@ suite "NIST FIPS 203 ML-KEM Full 256-Point NTT & Negacyclic Ring Multiplication"
         b[0] = 3
         b[1] = 4
         b[255] = 1
-        MLKEMNTT.ntt(inout a)
-        MLKEMNTT.ntt(inout b)
-        MLKEMNTT.multiplyNTTs(a, b, inout c)
-        MLKEMNTT.inverseNTT(inout c)
+        MLKEMNTT.ntt(&a)
+        MLKEMNTT.ntt(&b)
+        MLKEMNTT.multiplyNTTs(a, b, &c)
+        MLKEMNTT.inverseNTT(&c)
 
         var zerosValid: bool = true
         for i in 3..255 {

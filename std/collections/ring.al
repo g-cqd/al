@@ -172,16 +172,16 @@ test "ByteRing wraps across power-of-2 boundary without loss" {
     var backing = Span<u8>(capacity: 8)
     var ring = ByteRing(capacity: 8)
     let firstSource: Span<u8> = "ABCDEF"
-    let firstWritten: usize = ring.push(inout backing, firstSource, length: firstSource.count)
+    let firstWritten: usize = ring.push(&backing, firstSource, length: firstSource.count)
 
     var firstOutput = Span<u8>(capacity: 4)
-    let firstRead: usize = ring.pop(backing, inout firstOutput, length: 4)
+    let firstRead: usize = ring.pop(backing, &firstOutput, length: 4)
 
     let secondSource: Span<u8> = "abcde"
-    let secondWritten: usize = ring.push(inout backing, secondSource, length: secondSource.count)
+    let secondWritten: usize = ring.push(&backing, secondSource, length: secondSource.count)
 
     var secondOutput = Span<u8>(capacity: 8)
-    let secondRead: usize = ring.pop(backing, inout secondOutput, length: 7)
+    let secondRead: usize = ring.pop(backing, &secondOutput, length: 7)
     ring.reset()
 
     firstWritten == 6 && firstRead == 4 && firstOutput[0] == 65 && firstOutput[3] == 68

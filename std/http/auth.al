@@ -181,13 +181,13 @@ pub struct HTTPAuth: Sendable {
             if o + 3 > out.count {
                 return out.count + 1
             }
-            if !HTTPAuth.decodeQuad(src, at: i, inout out, at: o) {
+            if !HTTPAuth.decodeQuad(src, at: i, &out, at: o) {
                 return out.count + 1
             }
             i = i + 4
             o = o + 3
         }
-        let res: usize = HTTPAuth.decodeTail(src, at: i, rem: e - i, inout out, at: o)
+        let res: usize = HTTPAuth.decodeTail(src, at: i, rem: e - i, &out, at: o)
         res > out.count ? (out.count + 1) : res
     }
 
@@ -264,7 +264,7 @@ pub struct HTTPAuth: Sendable {
             return JWTVerifyResult(status: JWTVerifyStatus.malformedToken, payloadStart: 0, payloadEnd: 0)
         }
         var sigBytes = Span<u8>(capacity: 64)
-        let sigLen: usize = HTTPAuth.base64URLDecode(token, start: dot2 + 1, end: limit, inout sigBytes)
+        let sigLen: usize = HTTPAuth.base64URLDecode(token, start: dot2 + 1, end: limit, &sigBytes)
         if sigLen != 32 {
             return JWTVerifyResult(status: JWTVerifyStatus.invalidSignatureEncoding, payloadStart: 0, payloadEnd: 0)
         }
@@ -285,22 +285,22 @@ test "HTTPAuth extracts Bearer token, round-trips Base64URL, and verifies HS256 
     let ts: usize = HTTPAuth.bearerTokenStart(hdr, start: 0, end: hdr.count)
     let raw: Span<u8> = "{\"sub\":42}"
     var b64 = Span<u8>(capacity: 32)
-    let encLen: usize = HTTPAuth.base64URLEncode(raw, length: raw.count, inout b64)
+    let encLen: usize = HTTPAuth.base64URLEncode(raw, length: raw.count, &b64)
     var dec = Span<u8>(capacity: 32)
-    let decLen: usize = HTTPAuth.base64URLDecode(b64, start: 0, end: encLen, inout dec)
+    let decLen: usize = HTTPAuth.base64URLDecode(b64, start: 0, end: encLen, &dec)
     // Sign a real HS256 JWT: "eyJhbGciOiJIUzI1NiJ9.<b64>.<sig>"
     let prefix: Span<u8> = "eyJhbGciOiJIUzI1NiJ9."
     var tok = Span<u8>(capacity: 128)
-    let _c1: usize = Bytes.copy(prefix, from: 0, inout tok, at: 0, count: prefix.count)
-    let _c2: usize = Bytes.copy(b64, from: 0, inout tok, at: prefix.count, count: encLen)
+    let _c1: usize = Bytes.copy(prefix, from: 0, &tok, at: 0, count: prefix.count)
+    let _c2: usize = Bytes.copy(b64, from: 0, &tok, at: prefix.count, count: encLen)
     let signingLen: usize = prefix.count + encLen
     let secret: Span<u8> = "twelve-dollar-secret"
     var mac = Span<u8>(capacity: 32)
-    HMACSHA256.mac(secret, keyLength: secret.count, tok[0..signingLen], messageLength: signingLen, inout mac)
+    HMACSHA256.mac(secret, keyLength: secret.count, tok[0..signingLen], messageLength: signingLen, &mac)
     tok[signingLen] = 46
     var sigEnc = Span<u8>(capacity: 64)
-    let sigEncLen: usize = HTTPAuth.base64URLEncode(mac, length: 32, inout sigEnc)
-    let _c3: usize = Bytes.copy(sigEnc, from: 0, inout tok, at: signingLen + 1, count: sigEncLen)
+    let sigEncLen: usize = HTTPAuth.base64URLEncode(mac, length: 32, &sigEnc)
+    let _c3: usize = Bytes.copy(sigEnc, from: 0, &tok, at: signingLen + 1, count: sigEncLen)
     let totalLen: usize = signingLen + 1 + sigEncLen
     let okRes: JWTVerifyResult = HTTPAuth.verifyHS256(tok, start: 0, end: totalLen, secret: secret)
     tok[totalLen - 1] = tok[totalLen - 1] == 65 ? 66 : 65

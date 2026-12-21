@@ -412,7 +412,7 @@ pub struct SemInstBuf {
             if idx < activeAsyncHandles.count {
                 let h: u32 = activeAsyncHandles[idx]
                 let id: u32 = SemInstBuf.append(
-                    inout words, inout countOut, op: SemOp.opAsyncJoin(), qualifiers: 0, flags: 0,
+                    &words, &countOut, op: SemOp.opAsyncJoin(), qualifiers: 0, flags: 0,
                     typeID: SemType.typeVoid(), arg0: h, arg1: 0
                 )
                 if id != 0xFFFF_FFFF {
@@ -425,7 +425,7 @@ pub struct SemInstBuf {
             if idx < activeDefers.count {
                 let d: u32 = activeDefers[idx]
                 let id: u32 = SemInstBuf.append(
-                    inout words, inout countOut, op: SemOp.opDeferEdge(), qualifiers: 0, flags: 0,
+                    &words, &countOut, op: SemOp.opDeferEdge(), qualifiers: 0, flags: 0,
                     typeID: SemType.typeVoid(), arg0: d, arg1: 0
                 )
                 if id != 0xFFFF_FFFF {

@@ -189,11 +189,11 @@ pub struct YAML: Sendable {
         requires key.count <= 1_000_000_000 && value.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        var o: usize = JSONBuilder.indent(inout out, at: cursor, depth: depth)
-        o = JSONBuilder.raw(inout out, at: o, key)
-        o = JSONBuilder.raw(inout out, at: o, ": ")
-        o = JSONBuilder.raw(inout out, at: o, value)
-        JSONBuilder.byte(inout out, at: o, 10)
+        var o: usize = JSONBuilder.indent(&out, at: cursor, depth: depth)
+        o = JSONBuilder.raw(&out, at: o, key)
+        o = JSONBuilder.raw(&out, at: o, ": ")
+        o = JSONBuilder.raw(&out, at: o, value)
+        JSONBuilder.byte(&out, at: o, 10)
     }
 }
 
@@ -207,7 +207,7 @@ test "YAML parses document markers, indented mappings, sequence items, comments 
     let tabBad: Span<u8> = "\tkey: 1\n"
     let bad: YAMLEntry = YAML.nextEntry(tabBad, from: 0, end: tabBad.count)
     var out = Span<u8>(capacity: 64)
-    let w: usize = YAML.writeMapping(inout out, at: 0, depth: 1, "port", "8080")
+    let w: usize = YAML.writeMapping(&out, at: 0, depth: 1, "port", "8080")
     e1.kind == YAMLLineKind.documentMarker
         && e2.kind == YAMLLineKind.mapping && e2.indent == 0 && e2.valueStart == e2.valueEnd
         && e3.kind == YAMLLineKind.mapping && e3.indent == 2 && Bytes.equals(doc, at: e3.valueStart, len: e3.valueEnd - e3.valueStart, "8080")

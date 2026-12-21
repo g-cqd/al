@@ -67,9 +67,9 @@ struct TLS13QuicHttp3AndWebSocketTests {
                 qBad[2] = 0xDF
                 var meta = Span<u32>(capacity: 40)
                 var arena = Span<u8>(capacity: 256)
-                let qSignRej: bool = !QPACKCodec.decodeFieldSection(qBad, length: 3, maxHeaderListSize: 4096, inout meta, inout arena).ok
+                let qSignRej: bool = !QPACKCodec.decodeFieldSection(qBad, length: 3, maxHeaderListSize: 4096, &meta, &arena).ok
                 qBad[1] = 0x00
-                let q31: QPACKDecodeResult = QPACKCodec.decodeFieldSection(qBad, length: 3, maxHeaderListSize: 4096, inout meta, inout arena)
+                let q31: QPACKDecodeResult = QPACKCodec.decodeFieldSection(qBad, length: 3, maxHeaderListSize: 4096, &meta, &arena)
                 let q31Ok: bool = q31.ok && q31.headerCount == 1 && meta[3] == 17 && arena[meta[2] as usize] == 103
 
                 // #2: TLS 1.3 unsupported cipher suite 0x1302 MUST return 0 (never silently fall back to ChaCha20!)
@@ -78,22 +78,22 @@ struct TLS13QuicHttp3AndWebSocketTests {
                 var rec = Span<u8>(capacity: 128)
                 for i in 0..32 { key[i] = 1 }
                 for i in 0..12 { iv[i] = 2 }
-                let badCipherSeal: usize = TLS13RecordLayer.sealRecord(0x1302, key, iv, seq: 0, contentType: 23, "hi", ptLen: 2, inout rec)
+                let badCipherSeal: usize = TLS13RecordLayer.sealRecord(0x1302, key, iv, seq: 0, contentType: 23, "hi", ptLen: 2, &rec)
 
                 // #3: HTTP/3 verify200Response rejects fake `x-fake: 200` AND truncated DATA frame
                 var fakeH3 = Span<u8>(capacity: 64)
                 var qFake = Span<u8>(capacity: 32)
-                var qPos: usize = QPACKCodec.encodePrefixZero(inout qFake, at: 0)
-                qPos = qPos +% QPACKCodec.encodeStaticNameLiteral(inout qFake, at: qPos, staticIndex: 0, value: "200", useHuffman: false)
-                let hLen: usize = HTTP3Codec.encodeFrameHeader(inout fakeH3, at: 0, frameType: HTTP3FrameType.headers, payloadLength: qPos as u64)
+                var qPos: usize = QPACKCodec.encodePrefixZero(&qFake, at: 0)
+                qPos = qPos +% QPACKCodec.encodeStaticNameLiteral(&qFake, at: qPos, staticIndex: 0, value: "200", useHuffman: false)
+                let hLen: usize = HTTP3Codec.encodeFrameHeader(&fakeH3, at: 0, frameType: HTTP3FrameType.headers, payloadLength: qPos as u64)
                 for i in 0..qPos { fakeH3[hLen +% i] = qFake[i] }
-                let dLen: usize = HTTP3Codec.encodeFrameHeader(inout fakeH3, at: hLen +% qPos, frameType: HTTP3FrameType.data, payloadLength: 17)
+                let dLen: usize = HTTP3Codec.encodeFrameHeader(&fakeH3, at: hLen +% qPos, frameType: HTTP3FrameType.data, payloadLength: 17)
                 let h3SpoofRej: bool = !HTTP3Exchange.verify200Response(fakeH3, length: hLen +% qPos +% dLen, expectedBodyLength: 17)
 
                 // #4: SSE bare CR splits lines ("a\\rb" -> "data: a\\ndata: b\\n\\n" == 17 bytes) & CRLF splits once
                 var sseOut = Span<u8>(capacity: 1024)
-                let crLen: usize = SSECodec.encodeEvent(inout sseOut, "", eventLen: 0, "", idLen: 0, "a\\rb", dataLen: 3)
-                let crlfLen: usize = SSECodec.encodeEvent(inout sseOut, "", eventLen: 0, "", idLen: 0, "a\\r\\nb", dataLen: 4)
+                let crLen: usize = SSECodec.encodeEvent(&sseOut, "", eventLen: 0, "", idLen: 0, "a\\rb", dataLen: 3)
+                let crlfLen: usize = SSECodec.encodeEvent(&sseOut, "", eventLen: 0, "", idLen: 0, "a\\r\\nb", dataLen: 4)
                 let sseOk: bool = crLen == 17 && crlfLen == 17
 
                 // #5: WebSocket rejects illegal 1-byte Close frame (RFC 6455 §5.5.1)
@@ -109,12 +109,12 @@ struct TLS13QuicHttp3AndWebSocketTests {
                 var cIv = Span<u8>(capacity: 12)
                 var cHp = Span<u8>(capacity: 16)
                 for i in 0..8 { dcid[i] = i as u8 }
-                QUICPacket.deriveInitialKeys(dcid, dcidLen: 8, forClient: true, inout cKey, inout cIv, inout cHp)
+                QUICPacket.deriveInitialKeys(dcid, dcidLen: 8, forClient: true, &cKey, &cIv, &cHp)
                 var pkt = Span<u8>(capacity: 64)
                 var dec = Span<u8>(capacity: 1500)
-                let pLen: usize = QUICPacket.protectShortPacket(cKey, cIv, cHp, dcid, dcidLen: 8, packetNumber: 1, "abcd", payloadLen: 4, inout pkt)
+                let pLen: usize = QUICPacket.protectShortPacket(cKey, cIv, cHp, dcid, dcidLen: 8, packetNumber: 1, "abcd", payloadLen: 4, &pkt)
                 pkt[0] = pkt[0] ^ 0x04 // flip protected Key Phase bit -> decrypted Key Phase becomes 1!
-                let kpRej: bool = !QUICPacket.unprotectShortPacket(cKey, cIv, cHp, dcidLen: 8, pkt, packetLen: pLen, inout dec).ok
+                let kpRej: bool = !QUICPacket.unprotectShortPacket(cKey, cIv, cHp, dcidLen: 8, pkt, packetLen: pLen, &dec).ok
 
                 qSignRej && q31Ok && badCipherSeal == 0 && h3SpoofRej && sseOk && wsCloseRej && kpRej
             }
@@ -158,7 +158,7 @@ struct TLS13QuicHttp3AndWebSocketTests {
                     let _ = try wf.writeString("0123456789abcdef", len: 16)
                     let rf: File = try File.openRead(path: "\(scratchPath)")
                     defer { rf.release() }
-                    let oobRead: bool = do { let _ = try rf.readInto(inout small4, len: 16)
+                    let oobRead: bool = do { let _ = try rf.readInto(&small4, len: 16)
                         false } catch _ { true }
                     oobWrite && oobRead
                 } catch _ { false }
@@ -169,7 +169,7 @@ struct TLS13QuicHttp3AndWebSocketTests {
                     false
                 } catch _ { true }
 
-                let csprngBlocked: bool = do { try CSPRNG.fill(inout small4, length: 64)
+                let csprngBlocked: bool = do { try CSPRNG.fill(&small4, length: 64)
                     false } catch _ { true }
 
                 let tcpOobBlocked: bool = do {
@@ -192,14 +192,14 @@ struct TLS13QuicHttp3AndWebSocketTests {
                         var tinyChanges = Span<u8>(capacity: 8)
                         var tinyEvents = Span<u8>(capacity: 8)
                         do {
-                            let _ = try kq.pollBatch(tinyChanges, changeCount: 1, inout tinyEvents, maximumEvents: 1, timeoutMilliseconds: 0)
+                            let _ = try kq.pollBatch(tinyChanges, changeCount: 1, &tinyEvents, maximumEvents: 1, timeoutMilliseconds: 0)
                             false
                         } catch _ { true }
                     } catch _ { false }
                 }
 
                 var tag = Span<u8>(capacity: 32)
-                let argonBadVar: bool = Argon2.hash("pw", "saltsalt", "", "", memoryKib: 32, passes: 1, lanes: 1, variant: 99, threads: 1, inout tag) == -1
+                let argonBadVar: bool = Argon2.hash("pw", "saltsalt", "", "", memoryKib: 32, passes: 1, lanes: 1, variant: 99, threads: 1, &tag) == -1
 
                 fileChecks && symBlocked && csprngBlocked && tcpOobBlocked && kqOobBlocked && argonBadVar
             }

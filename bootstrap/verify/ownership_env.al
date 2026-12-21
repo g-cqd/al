@@ -139,7 +139,7 @@ pub struct OwnershipEnv {
 
     /// Records one ownership error at token `tok` and prints `al-pure-check: line N: message 'name'` to stderr.
     pub static fun failAt(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32, code: u32, state: inout Span<u32>) {
-        OwnershipEnv.fail(inout state)
+        OwnershipEnv.fail(&state)
         if (tok as usize) >= tokens.count {
             return
         }
@@ -169,7 +169,7 @@ pub struct OwnershipEnv {
     ) {
         let n: usize = state[0] as usize
         if n >= names.count || n >= flagTable.count || n >= owners.count {
-            OwnershipEnv.fail(inout state)
+            OwnershipEnv.fail(&state)
             return
         }
         names[n] = OwnershipEnv.nameHash(src, tokens, tok: tok)

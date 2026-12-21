@@ -132,10 +132,10 @@ struct StdlibUIDeclarativeAppTests {
         suite "adversarial declarative UI & pipeline invariants" {
             test "i64.min, NaN controls, DisplayList hash skip, hierarchical opacity, ScrollView, and TextField" {
                 var small = Span<u8>(capacity: 4)
-                let smallN: usize = ComponentFormat.signed64(42, inout small)
+                let smallN: usize = ComponentFormat.signed64(42, &small)
 
                 var minBuf = Span<u8>(capacity: 24)
-                let minN: usize = ComponentFormat.signed64(-9_223_372_036_854_775_807 -% 1, inout minBuf)
+                let minN: usize = ComponentFormat.signed64(-9_223_372_036_854_775_807 -% 1, &minBuf)
 
                 let nanVal: f32 = 0.0 / 0.0
                 let infVal: f32 = 1.0 / 0.0
@@ -150,8 +150,8 @@ struct StdlibUIDeclarativeAppTests {
                         Divider(color: theme.separator, thickness: nanVal)
                         ProgressBar(nanVal, tint: theme.accent, track: theme.track, height: infVal)
                         TextPercent(infVal)
-                        SliderBar("Hostile", inout sliderVal, step: nanVal, theme: theme)
-                        StepperRow("Step", inout stepVal, min: -10, max: 10, step: 0, theme: theme)
+                        SliderBar("Hostile", &sliderVal, step: nanVal, theme: theme)
+                        StepperRow("Step", &stepVal, min: -10, max: 10, step: 0, theme: theme)
                     }.padding(10.0)
                 }
 
@@ -187,7 +187,7 @@ struct StdlibUIDeclarativeAppTests {
                 let _n1: u32 = renderScene(scene) {
                     VStack(spacing: 6.0) {
                         TextField("Search", buf, id: 701, theme: theme)
-                        ScrollView(inout scrollY, contentHeight: 400.0, viewportHeight: 100.0, id: 901, theme: theme) {
+                        ScrollView(&scrollY, contentHeight: 400.0, viewportHeight: 100.0, id: 901, theme: theme) {
                             ListRow("Alpha", theme: theme) {}
                         }.frame(height: 100.0)
                     }

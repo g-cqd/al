@@ -191,10 +191,10 @@ pub struct ProtoTextFormat: Sendable {
         requires cursor <= out.count + 1 && out.count <= 1_000_000_000 && name.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        var o: usize = JSONBuilder.raw(inout out, at: cursor, name)
-        o = JSONBuilder.raw(inout out, at: o, ": ")
-        o = JSONBuilder.int64(inout out, at: o, value)
-        JSONBuilder.byte(inout out, at: o, 10)
+        var o: usize = JSONBuilder.raw(&out, at: cursor, name)
+        o = JSONBuilder.raw(&out, at: o, ": ")
+        o = JSONBuilder.int64(&out, at: o, value)
+        JSONBuilder.byte(&out, at: o, 10)
     }
 
     /// Emits `fieldName: "<escaped>"\n` in canonical protobuf text format.
@@ -205,10 +205,10 @@ pub struct ProtoTextFormat: Sendable {
         requires cursor <= out.count + 1 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        var o: usize = JSONBuilder.raw(inout out, at: cursor, name)
-        o = JSONBuilder.raw(inout out, at: o, ": ")
-        o = JSONBuilder.string(inout out, at: o, value, length: n)
-        JSONBuilder.byte(inout out, at: o, 10)
+        var o: usize = JSONBuilder.raw(&out, at: cursor, name)
+        o = JSONBuilder.raw(&out, at: o, ": ")
+        o = JSONBuilder.string(&out, at: o, value, length: n)
+        JSONBuilder.byte(&out, at: o, 10)
     }
 
     private static fun isFixed64Type(_ dt: u32) -> bool
@@ -256,9 +256,9 @@ test "ProtoTextFormat tokenizes textproto with comments, emits fields, and valid
     let t5: ProtoTextToken = ProtoTextFormat.nextToken(src, from: t4.end, end: src.count)
     let t6: ProtoTextToken = ProtoTextFormat.nextToken(src, from: t5.end, end: src.count)
     var out = Span<u8>(capacity: 64)
-    var o: usize = ProtoTextFormat.writeIntField(inout out, at: 0, "id", value: 42)
+    var o: usize = ProtoTextFormat.writeIntField(&out, at: 0, "id", value: 42)
     let hi: Span<u8> = "hi"
-    o = ProtoTextFormat.writeStringField(inout out, at: o, "name", hi, length: 2)
+    o = ProtoTextFormat.writeStringField(&out, at: o, "name", hi, length: 2)
     let want: Span<u8> = "id: 42\nname: \"hi\"\n"
     t1.kind == ProtoTextTokenKind.identifier && t2.kind == ProtoTextTokenKind.punctuation
         && t3.kind == ProtoTextTokenKind.number && t4.kind == ProtoTextTokenKind.identifier

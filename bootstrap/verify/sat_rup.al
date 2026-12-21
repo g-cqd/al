@@ -80,8 +80,8 @@ pub struct MiniSat {
         if depth > 32 {
             return 2
         }
-        if RupChecker.unitPropagate(cnf, cnfLength: cnfLength, inout assign, inout trail, inout tLength) != 0 {
-            MiniSat.recordConflictClause(decisionLiterals, depth: depth, inout proof, inout pLength)
+        if RupChecker.unitPropagate(cnf, cnfLength: cnfLength, &assign, &trail, &tLength) != 0 {
+            MiniSat.recordConflictClause(decisionLiterals, depth: depth, &proof, &pLength)
             return 0
         }
         let pick: usize = MiniSat.pickUnassigned(assign, numberVariables: numberVariables)
@@ -93,29 +93,29 @@ pub struct MiniSat {
         if depth < decisionLiterals.count {
             decisionLiterals[depth] = (pick as u32) << 1
         }
-        MiniSat.pushDecision(inout assign, inout trail, inout tLength, v: pick, val: 1)
+        MiniSat.pushDecision(&assign, &trail, &tLength, v: pick, val: 1)
         let r1: u32 = MiniSat.dpll(
-            cnf, cnfLength: cnfLength, numberVariables: numberVariables, inout assign, inout trail, inout tLength,
-            inout decisionLiterals, inout proof, inout pLength, depth: depth +% 1
+            cnf, cnfLength: cnfLength, numberVariables: numberVariables, &assign, &trail, &tLength,
+            &decisionLiterals, &proof, &pLength, depth: depth +% 1
         )
         if r1 != 0 {
             return r1
         }
-        MiniSat.unwind(inout assign, trail, inout tLength, to: mark)
+        MiniSat.unwind(&assign, trail, &tLength, to: mark)
 
         if depth < decisionLiterals.count {
             decisionLiterals[depth] = ((pick as u32) << 1) | 1
         }
-        MiniSat.pushDecision(inout assign, inout trail, inout tLength, v: pick, val: 2)
+        MiniSat.pushDecision(&assign, &trail, &tLength, v: pick, val: 2)
         let r2: u32 = MiniSat.dpll(
-            cnf, cnfLength: cnfLength, numberVariables: numberVariables, inout assign, inout trail, inout tLength,
-            inout decisionLiterals, inout proof, inout pLength, depth: depth +% 1
+            cnf, cnfLength: cnfLength, numberVariables: numberVariables, &assign, &trail, &tLength,
+            &decisionLiterals, &proof, &pLength, depth: depth +% 1
         )
         if r2 != 0 {
             return r2
         }
-        MiniSat.unwind(inout assign, trail, inout tLength, to: mark)
-        MiniSat.recordConflictClause(decisionLiterals, depth: depth, inout proof, inout pLength)
+        MiniSat.unwind(&assign, trail, &tLength, to: mark)
+        MiniSat.recordConflictClause(decisionLiterals, depth: depth, &proof, &pLength)
         0
     }
 
@@ -131,8 +131,8 @@ pub struct MiniSat {
         tLength[0] = 0
         pLength[0] = 0
         MiniSat.dpll(
-            cnf, cnfLength: cnfLength, numberVariables: numberVariables, inout assign, inout trail, inout tLength,
-            inout decisionLiterals, inout proof, inout pLength, depth: 0
+            cnf, cnfLength: cnfLength, numberVariables: numberVariables, &assign, &trail, &tLength,
+            &decisionLiterals, &proof, &pLength, depth: 0
         )
     }
 }
@@ -186,10 +186,10 @@ pub struct BvVerify {
         let nb: u32 = pb | 1
         let po: u32 = dst << 1
         let no: u32 = po | 1
-        BvVerify.pushC3(inout cnf, inout n, na, nb, no)
-        BvVerify.pushC3(inout cnf, inout n, pa, pb, no)
-        BvVerify.pushC3(inout cnf, inout n, pa, nb, po)
-        BvVerify.pushC3(inout cnf, inout n, na, pb, po)
+        BvVerify.pushC3(&cnf, &n, na, nb, no)
+        BvVerify.pushC3(&cnf, &n, pa, pb, no)
+        BvVerify.pushC3(&cnf, &n, pa, nb, po)
+        BvVerify.pushC3(&cnf, &n, na, pb, po)
     }
 
     private static fun proveOneLane(
@@ -199,9 +199,9 @@ pub struct BvVerify {
             return false
         }
         cn[0] = 0
-        BvVerify.encXor(inout cnf, inout cn, a: 1, b: 2, dst: 3)
-        BvVerify.encXor(inout cnf, inout cn, a: 3, b: 2, dst: 4)
-        BvVerify.encXor(inout cnf, inout cn, a: 4, b: 1, dst: 5)
+        BvVerify.encXor(&cnf, &cn, a: 1, b: 2, dst: 3)
+        BvVerify.encXor(&cnf, &cn, a: 3, b: 2, dst: 4)
+        BvVerify.encXor(&cnf, &cn, a: 4, b: 1, dst: 5)
         let p1: usize = cn[0] as usize
         if p1 < 120 {
             cnf[p1] = 10
@@ -209,10 +209,10 @@ pub struct BvVerify {
             cn[0] = (p1 +% 2) as u32
         }
         let clen: usize = (cn[0] as usize) < 128 ? (cn[0] as usize) : 0
-        let sat: u32 = MiniSat.solveWithRUP(cnf, cnfLength: clen, numberVariables: 5, inout proof, inout plen)
+        let sat: u32 = MiniSat.solveWithRUP(cnf, cnfLength: clen, numberVariables: 5, &proof, &plen)
         let prlen: usize = (plen[0] as usize) < 128 ? (plen[0] as usize) : 0
         let rupValid: bool = RupChecker.verifyRUPProof(
-            inout cnf, origLength: clen, proof, proofLength: prlen, numberVariables: 5
+            &cnf, origLength: clen, proof, proofLength: prlen, numberVariables: 5
         )
         sat == 0 && rupValid
     }
@@ -228,7 +228,7 @@ pub struct BvVerify {
         var plen: Span<u32> = Span<u32>(stack: 2)
         for lane in 0..64 {
             let _l: usize = lane
-            if !BvVerify.proveOneLane(inout cnf, inout cn, inout proof, inout plen) {
+            if !BvVerify.proveOneLane(&cnf, &cn, &proof, &plen) {
                 allValid = false
             }
         }
@@ -247,5 +247,5 @@ test "SH8: pure-al RupChecker rejects forged proof on SAT formula" {
     cnf[1] = 0
     var forged: Span<u32> = Span<u32>(stack: 4)
     forged[0] = 0
-    !RupChecker.verifyRUPProof(inout cnf, origLength: 2, forged, proofLength: 1, numberVariables: 1)
+    !RupChecker.verifyRUPProof(&cnf, origLength: 2, forged, proofLength: 1, numberVariables: 1)
 }

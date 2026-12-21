@@ -115,7 +115,7 @@ struct TypeInvariantHardeningTests {
         pub struct Outer {
             private var inner: Inner
             invariant { self.inner.x < 10 }
-            pub mutating fun escape() { clobber(inout self.inner.x) }
+            pub mutating fun escape() { clobber(&self.inner.x) }
         }
         fun clobber(v: inout u32) { v = 99 }
         """
@@ -135,7 +135,7 @@ struct TypeInvariantHardeningTests {
     func testFormalHardening() throws {
         for (label, src) in [
             ("RingF float static let", Self.constFloatStructSrc),
-            ("corruptOther(inout other)", Self.corruptOtherSrc),
+            ("corruptOther(&other)", Self.corruptOtherSrc),
             ("sneakViaMethod", Self.sneakMethodSrc),
             ("sneakViaFree", Self.sneakFreeSrc),
             ("nested Outer(Inner(99))", Self.nestedCtorSrc)

@@ -30,8 +30,8 @@ struct ConcurrencyAndThrowSafetyTests {
             }
             pub fun main() -> i32 {
                 var m: Mutex<u64> = Mutex<u64>(41)
-                let r1: u64 = earlyReturn(inout m, true)
-                let caught: u64 = do { try earlyThrow(inout m) } catch _ { 7 }
+                let r1: u64 = earlyReturn(&m, true)
+                let caught: u64 = do { try earlyThrow(&m) } catch _ { 7 }
                 // If either earlyReturn or earlyThrow failed to unlock, this next withLock would deadlock!
                 let r2: u64 = m.withLock { val in val +% 1 }
                 (r1 == 99 && caught == 7 && r2 == 42) ? 0 : 1

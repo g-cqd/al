@@ -40,12 +40,12 @@ pub struct OwnershipCheck {
         let b: u32 = OwnershipEnv.find(src, tokens, tok: tok, names, state)
         if b != OwnershipEnv.notFound() {
             if (flags[b as usize] & OwnershipEnv.consumedFlag()) != 0 {
-                OwnershipEnv.failAt(src, tokens, tok: tok, code: OwnershipEnv.codeConsumed(), inout state)
+                OwnershipEnv.failAt(src, tokens, tok: tok, code: OwnershipEnv.codeConsumed(), &state)
             }
             return
         }
         if !OwnershipCheck.isGlobalName(src, tokens, syms, tok: tok, state) {
-            OwnershipEnv.failAt(src, tokens, tok: tok, code: OwnershipEnv.codeUnbound(), inout state)
+            OwnershipEnv.failAt(src, tokens, tok: tok, code: OwnershipEnv.codeUnbound(), &state)
         }
     }
 
@@ -69,7 +69,7 @@ pub struct OwnershipCheck {
         _ names: Span<u64>, flags: inout Span<u32>, _ owners: Span<u32>, state: inout Span<u32>, depth: u32
     ) {
         let sub: u32 = AstArena.nodeA(ast, node)
-        OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, sub, names, inout flags, owners, inout state, depth: depth +% 1)
+        OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, sub, names, &flags, owners, &state, depth: depth +% 1)
         if !OwnershipCheck.isConsumeWord(src, tokens, tok: AstArena.nodeToken(ast, node)) {
             return
         }
@@ -79,7 +79,7 @@ pub struct OwnershipCheck {
         }
         let rootTok: u32 = AstArena.nodeToken(ast, root)
         let b: u32 = OwnershipEnv.find(src, tokens, tok: rootTok, names, state)
-        OwnershipLinear.consume(src, tokens, b: b, tok: rootTok, inout flags, inout state)
+        OwnershipLinear.consume(src, tokens, b: b, tok: rootTok, &flags, &state)
     }
 
     /// Walks the two arms of a ternary as alternative paths (a consume on either one is a consume after it).
@@ -87,7 +87,7 @@ pub struct OwnershipCheck {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, node: u32,
         _ names: Span<u64>, flags: inout Span<u32>, _ owners: Span<u32>, state: inout Span<u32>, depth: u32
     ) {
-        OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeA(ast, node), names, inout flags, owners, inout state, depth: depth +% 1)
+        OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeA(ast, node), names, &flags, owners, &state, depth: depth +% 1)
         let pair: usize = AstArena.nodeB(ast, node) as usize
         if pair +% 1 >= extra.count {
             return
@@ -95,13 +95,13 @@ pub struct OwnershipCheck {
         let n: usize = state[0] as usize
         var base: Span<u32> = Span<u32>(stack: 256)
         var thenFlags: Span<u32> = Span<u32>(stack: 256)
-        OwnershipEnv.snapshot(flags, count: n, inout base)
-        OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, extra[pair], names, inout flags, owners, inout state, depth: depth +% 1)
-        OwnershipEnv.snapshot(flags, count: n, inout thenFlags)
-        OwnershipEnv.restore(inout flags, count: n, base)
-        OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, extra[pair +% 1], names, inout flags, owners, inout state, depth: depth +% 1)
-        OwnershipLinear.reportBranchMismatch(src, tokens, count: n, thenFlags, flags, inout state)
-        OwnershipEnv.mergeConsumed(inout flags, count: n, thenFlags)
+        OwnershipEnv.snapshot(flags, count: n, &base)
+        OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, extra[pair], names, &flags, owners, &state, depth: depth +% 1)
+        OwnershipEnv.snapshot(flags, count: n, &thenFlags)
+        OwnershipEnv.restore(&flags, count: n, base)
+        OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, extra[pair +% 1], names, &flags, owners, &state, depth: depth +% 1)
+        OwnershipLinear.reportBranchMismatch(src, tokens, count: n, thenFlags, flags, &state)
+        OwnershipEnv.mergeConsumed(&flags, count: n, thenFlags)
     }
 
     /// Walks `count` expression nodes listed at `extra[offset...]` (call arguments are unwrapped).
@@ -117,7 +117,7 @@ pub struct OwnershipCheck {
             if AstArena.nodeKind(ast, e) == AstKind.callArgument() {
                 e = AstArena.nodeA(ast, e)
             }
-            OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, e, names, inout flags, owners, inout state, depth: depth +% 1)
+            OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, e, names, &flags, owners, &state, depth: depth +% 1)
         }
     }
 
@@ -131,22 +131,22 @@ pub struct OwnershipCheck {
         }
         let k: u32 = AstArena.nodeKind(ast, node)
         if k == AstKind.ident() {
-            OwnershipCheck.readIdent(src, tokens, ast, syms, node: node, names, flags, inout state)
+            OwnershipCheck.readIdent(src, tokens, ast, syms, node: node, names, flags, &state)
         } else if k == AstKind.call() {
-            OwnershipCheck.walkCall(src, tokens, ast, extra, syms, node, names, inout flags, owners, inout state, depth: depth)
+            OwnershipCheck.walkCall(src, tokens, ast, extra, syms, node, names, &flags, owners, &state, depth: depth)
         } else if k == AstKind.tryExpression() {
-            OwnershipCheck.consumeOperand(src, tokens, ast, extra, syms, node: node, names, inout flags, owners, inout state, depth: depth)
+            OwnershipCheck.consumeOperand(src, tokens, ast, extra, syms, node: node, names, &flags, owners, &state, depth: depth)
         } else if k == AstKind.ternary() {
-            OwnershipCheck.walkTernary(src, tokens, ast, extra, syms, node: node, names, inout flags, owners, inout state, depth: depth)
+            OwnershipCheck.walkTernary(src, tokens, ast, extra, syms, node: node, names, &flags, owners, &state, depth: depth)
         } else if k == AstKind.intLiteral() && AstArena.nodeAux(ast, node) == Wire.unsupportedExpressionAux() {
-            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, node), code: OwnershipEnv.codeUnsupported(), inout state)
+            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, node), code: OwnershipEnv.codeUnsupported(), &state)
         } else if k == AstKind.structLiteral() {
-            OwnershipCheck.walkList(src, tokens, ast, extra, syms, offset: AstArena.nodeA(ast, node) as usize, count: AstArena.nodeAux(ast, node) as usize, names, inout flags, owners, inout state, depth: depth)
-            OwnershipCheck.moveLinearArguments(src, tokens, ast, extra, node, names, inout flags, inout state)
+            OwnershipCheck.walkList(src, tokens, ast, extra, syms, offset: AstArena.nodeA(ast, node) as usize, count: AstArena.nodeAux(ast, node) as usize, names, &flags, owners, &state, depth: depth)
+            OwnershipCheck.moveLinearArguments(src, tokens, ast, extra, node, names, &flags, &state)
         } else if k == AstKind.tupleLiteral() {
-            OwnershipCheck.walkList(src, tokens, ast, extra, syms, offset: AstArena.nodeA(ast, node) as usize, count: AstArena.nodeAux(ast, node) as usize, names, inout flags, owners, inout state, depth: depth)
+            OwnershipCheck.walkList(src, tokens, ast, extra, syms, offset: AstArena.nodeA(ast, node) as usize, count: AstArena.nodeAux(ast, node) as usize, names, &flags, owners, &state, depth: depth)
         } else {
-            OwnershipCheck.walkChildren(src, tokens, ast, extra, syms, node, names, inout flags, owners, inout state, depth: depth)
+            OwnershipCheck.walkChildren(src, tokens, ast, extra, syms, node, names, &flags, owners, &state, depth: depth)
         }
     }
 
@@ -168,13 +168,13 @@ pub struct OwnershipCheck {
     ) {
         let k: u32 = AstArena.nodeKind(ast, node)
         if OwnershipCheck.hasFirstOperand(k) || k == AstKind.sliceExpression() {
-            OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeA(ast, node), names, inout flags, owners, inout state, depth: depth +% 1)
+            OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeA(ast, node), names, &flags, owners, &state, depth: depth +% 1)
         }
         if OwnershipCheck.hasSecondOperand(k) {
-            OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeB(ast, node), names, inout flags, owners, inout state, depth: depth +% 1)
+            OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeB(ast, node), names, &flags, owners, &state, depth: depth +% 1)
         }
         if k == AstKind.sliceExpression() {
-            OwnershipCheck.walkList(src, tokens, ast, extra, syms, offset: AstArena.nodeB(ast, node) as usize, count: 2, names, inout flags, owners, inout state, depth: depth)
+            OwnershipCheck.walkList(src, tokens, ast, extra, syms, offset: AstArena.nodeB(ast, node) as usize, count: 2, names, &flags, owners, &state, depth: depth)
         }
     }
 
@@ -185,20 +185,20 @@ pub struct OwnershipCheck {
     ) {
         let root: u32 = OwnershipEnv.placeRoot(ast, lhs)
         if root != lhs {
-            OwnershipCheck.walkPlaceIndices(src, tokens, ast, extra, syms, lhs: lhs, names, inout flags, owners, inout state)
+            OwnershipCheck.walkPlaceIndices(src, tokens, ast, extra, syms, lhs: lhs, names, &flags, owners, &state)
         }
         let b: u32 = root != 0 ? OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, root), names, state) : OwnershipEnv.notFound()
         let rootTok: u32 = root != 0 ? AstArena.nodeToken(ast, root) : AstArena.nodeToken(ast, lhs)
         if b == OwnershipEnv.notFound() || (flags[b as usize] & OwnershipEnv.mutableFlag()) == 0 {
-            OwnershipEnv.failAt(src, tokens, tok: rootTok, code: OwnershipEnv.codeImmutable(), inout state)
+            OwnershipEnv.failAt(src, tokens, tok: rootTok, code: OwnershipEnv.codeImmutable(), &state)
             return
         }
         let consumed: bool = (flags[b as usize] & OwnershipEnv.consumedFlag()) != 0
         if reinit && root == lhs {
-            OwnershipLinear.rejectOverwrite(src, tokens, b: b, tok: rootTok, flags, inout state)
+            OwnershipLinear.rejectOverwrite(src, tokens, b: b, tok: rootTok, flags, &state)
             flags[b as usize] = flags[b as usize] & ~OwnershipEnv.consumedFlag()
         } else if consumed {
-            OwnershipEnv.failAt(src, tokens, tok: rootTok, code: OwnershipEnv.codeConsumed(), inout state)
+            OwnershipEnv.failAt(src, tokens, tok: rootTok, code: OwnershipEnv.codeConsumed(), &state)
         }
     }
 
@@ -209,7 +209,7 @@ pub struct OwnershipCheck {
         var cur: u32 = lhs
         for AstArena.nodeKind(ast, cur) == AstKind.member() || AstArena.nodeKind(ast, cur) == AstKind.index() limit 16 {
             if AstArena.nodeKind(ast, cur) == AstKind.index() {
-                OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeB(ast, cur), names, inout flags, owners, inout state, depth: 1)
+                OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeB(ast, cur), names, &flags, owners, &state, depth: 1)
             }
             cur = AstArena.nodeA(ast, cur)
         }
@@ -244,7 +244,7 @@ pub struct OwnershipCheck {
         }
         let b: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, root), names, state)
         if b != OwnershipEnv.notFound() && (flags[b as usize] & OwnershipLinear.linearFlag()) != 0 {
-            OwnershipLinear.consume(src, tokens, b: b, tok: AstArena.nodeToken(ast, root), inout flags, inout state)
+            OwnershipLinear.consume(src, tokens, b: b, tok: AstArena.nodeToken(ast, root), &flags, &state)
         }
     }
 
@@ -257,16 +257,16 @@ pub struct OwnershipCheck {
     ) {
         let b: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, root), names, state)
         if b == OwnershipEnv.notFound() || !OwnershipEnv.isWritable(flags[b as usize]) {
-            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, root), code: OwnershipEnv.codeImmutable(), inout state)
+            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, root), code: OwnershipEnv.codeImmutable(), &state)
             return
         }
         let h: u64 = names[b as usize]
         if OwnershipCheck.isRoot(h, roots, count: rootCount[0] as usize) {
-            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, root), code: OwnershipEnv.codeExclusive(), inout state)
+            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, root), code: OwnershipEnv.codeExclusive(), &state)
         }
-        OwnershipCheck.appendRoot(h, inout roots, inout rootCount, slot: 0)
+        OwnershipCheck.appendRoot(h, &roots, &rootCount, slot: 0)
         if exclusiveOfReads && (flags[b as usize] & OwnershipEnv.spanFlag()) == 0 {
-            OwnershipCheck.appendRoot(h, inout readRoots, inout rootCount, slot: 1)
+            OwnershipCheck.appendRoot(h, &readRoots, &rootCount, slot: 1)
         }
     }
 
@@ -339,18 +339,18 @@ pub struct OwnershipCheck {
         rootCount[1] = 0
         let callee: u32 = AstArena.nodeA(ast, node)
         if AstArena.nodeKind(ast, callee) == AstKind.ident() {
-            OwnershipCheck.readIdent(src, tokens, ast, syms, node: callee, names, flags, inout state)
+            OwnershipCheck.readIdent(src, tokens, ast, syms, node: callee, names, flags, &state)
         }
         var readsReceiver: bool = false
         var method: u32 = OwnershipEnv.notFound()
         var receiverRoot: u32 = 0
         if AstArena.nodeKind(ast, callee) == AstKind.member() {
             let root: u32 = OwnershipEnv.placeRoot(ast, AstArena.nodeA(ast, callee))
-            OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeA(ast, callee), names, inout flags, owners, inout state, depth: depth +% 1)
+            OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeA(ast, callee), names, &flags, owners, &state, depth: depth +% 1)
             method = OwnershipCheck.receiverMethod(src, tokens, ast, syms, callee: callee, root: root, names, owners, state)
             receiverRoot = root
             if OwnershipCheck.isMutatingMethod(syms, method) {
-                OwnershipCheck.exclusiveAccess(src, tokens, ast, root: root, names, flags, inout roots, inout readRoots, inout rootCount, inout state, exclusiveOfReads: false)
+                OwnershipCheck.exclusiveAccess(src, tokens, ast, root: root, names, flags, &roots, &readRoots, &rootCount, &state, exclusiveOfReads: false)
             } else {
                 readsReceiver = true
             }
@@ -362,16 +362,16 @@ pub struct OwnershipCheck {
             }
             let arg: u32 = extra[off +% i]
             let v: u32 = AstArena.nodeKind(ast, arg) == AstKind.callArgument() ? AstArena.nodeA(ast, arg) : arg
-            OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, v, names, inout flags, owners, inout state, depth: depth +% 1)
+            OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, v, names, &flags, owners, &state, depth: depth +% 1)
             let root: u32 = OwnershipEnv.placeRoot(ast, v)
             if OwnershipCheck.isMutArgument(ast, arg) && root != 0 {
-                OwnershipCheck.exclusiveAccess(src, tokens, ast, root: root, names, flags, inout roots, inout readRoots, inout rootCount, inout state, exclusiveOfReads: true)
+                OwnershipCheck.exclusiveAccess(src, tokens, ast, root: root, names, flags, &roots, &readRoots, &rootCount, &state, exclusiveOfReads: true)
             }
         }
-        OwnershipCheck.rejectSharedReads(src, tokens, ast, extra, node, readsReceiver: readsReceiver, readRoots, count: rootCount[1] as usize, inout state)
-        OwnershipCheck.consumeReceiverIfLinear(src, tokens, ast, syms, method: method, root: receiverRoot, names, inout flags, inout state)
+        OwnershipCheck.rejectSharedReads(src, tokens, ast, extra, node, readsReceiver: readsReceiver, readRoots, count: rootCount[1] as usize, &state)
+        OwnershipCheck.consumeReceiverIfLinear(src, tokens, ast, syms, method: method, root: receiverRoot, names, &flags, &state)
         if OwnershipCheck.isConstructorCall(src, tokens, ast, callee: callee) {
-            OwnershipCheck.moveLinearArguments(src, tokens, ast, extra, node, names, inout flags, inout state)
+            OwnershipCheck.moveLinearArguments(src, tokens, ast, extra, node, names, &flags, &state)
         }
     }
 
@@ -398,7 +398,7 @@ pub struct OwnershipCheck {
             }
             let arg: u32 = extra[off +% i]
             let v: u32 = AstArena.nodeKind(ast, arg) == AstKind.callArgument() ? AstArena.nodeA(ast, arg) : arg
-            OwnershipLinear.moveIfLinear(src, tokens, ast, node: v, names, inout flags, inout state)
+            OwnershipLinear.moveIfLinear(src, tokens, ast, node: v, names, &flags, &state)
         }
     }
 
@@ -412,7 +412,7 @@ pub struct OwnershipCheck {
         }
         let callee: u32 = AstArena.nodeA(ast, node)
         if readsReceiver && OwnershipCheck.mentions(src, tokens, ast, extra, AstArena.nodeA(ast, callee), roots, count: count, depth: 0) {
-            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, callee), code: OwnershipEnv.codeExclusive(), inout state)
+            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, callee), code: OwnershipEnv.codeExclusive(), &state)
         }
         let off: usize = AstArena.nodeB(ast, node) as usize
         for i in 0..(AstArena.nodeAux(ast, node) as usize) {
@@ -421,7 +421,7 @@ pub struct OwnershipCheck {
             }
             let arg: u32 = extra[off +% i]
             if !OwnershipCheck.isMutArgument(ast, arg) && OwnershipCheck.mentions(src, tokens, ast, extra, arg, roots, count: count, depth: 0) {
-                OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, callee), code: OwnershipEnv.codeExclusive(), inout state)
+                OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, callee), code: OwnershipEnv.codeExclusive(), &state)
             }
         }
     }

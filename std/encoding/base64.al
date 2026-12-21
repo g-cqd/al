@@ -86,7 +86,7 @@ pub struct Base64: Sendable {
         ? Simd16<u8>.make(119, 120, 121, 122, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 45, 95)
         : Simd16<u8>.make(119, 120, 121, 122, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 43, 47)
         let res: Simd16<u8> = r0 | r1 | r2 | lut3.tbl(idx.sub(Simd16<u8>.splat(48)))
-        res.store(inout out, at: o)
+        res.store(&out, at: o)
     }
 
     /// Decodes 16 Base64 ASCII bytes at `src[i..i+16]` into 12 bytes at `out[o..o+16]`; returns `false` on bad char.
@@ -120,7 +120,7 @@ pub struct Base64: Sendable {
         let b3: Simd16<u8> = v.tbl(Simd16<u8>.make(255, 2, 255, 255, 6, 255, 255, 10, 255, 255, 14, 255, 255, 255, 255, 255)).shr(2)
         let b4: Simd16<u8> = v.tbl(Simd16<u8>.make(255, 255, 2, 255, 255, 6, 255, 255, 10, 255, 255, 14, 255, 255, 255, 255)).shl(6)
         let res: Simd16<u8> = b0 | b1 | b2 | b3 | b4 | v.tbl(Simd16<u8>.make(255, 255, 3, 255, 255, 7, 255, 255, 11, 255, 255, 15, 255, 255, 255, 255))
-        res.store(inout out, at: o)
+        res.store(&out, at: o)
         true
     }
 
@@ -135,7 +135,7 @@ pub struct Base64: Sendable {
         for i + 16 <= count && o + 16 <= out.count
         invariant i <= count && o <= 2 * count && 4 *% i == 3 *% o
         limit count - i {
-            Base64.encodeSimdChunk(src, at: i, inout out, outAt: o, url: url)
+            Base64.encodeSimdChunk(src, at: i, &out, outAt: o, url: url)
             i += 12
             o += 16
         }
@@ -256,13 +256,13 @@ pub struct Base64: Sendable {
         for i + 20 <= count && o + 16 <= exactOut
         invariant i < count && i % 4 == 0 && o <= exactOut && o == (i / 4) * 3
         limit count - i {
-            if !Base64.decodeSimdChunk(src, at: i, inout out, outAt: o, url: url) {
+            if !Base64.decodeSimdChunk(src, at: i, &out, outAt: o, url: url) {
                 throw .badCharacter
             }
             i += 16
             o += 12
         }
-        try Base64.decodeTail(src, from: i, len: count, inout out, outOffset: o, finalPad: finalPad, url: url)
+        try Base64.decodeTail(src, from: i, len: count, &out, outOffset: o, finalPad: finalPad, url: url)
     }
 }
 
@@ -344,8 +344,8 @@ suite "RFC 4648 Base64 and hex" {
         var dec = Span<u8>(capacity: 6)
         var ok: bool = true
         for n in 0..7 {
-            let e: usize = Base64.encode(src, len: n, inout enc, url: false)
-            let d: usize = try Base64.decode(enc, len: e, inout dec, url: false)
+            let e: usize = Base64.encode(src, len: n, &enc, url: false)
+            let d: usize = try Base64.decode(enc, len: e, &dec, url: false)
             if e != Base64.encodedLength(n) || d != n {
                 ok = false
             }
@@ -361,10 +361,10 @@ suite "RFC 4648 Base64 and hex" {
         }
         var bigEnc = Span<u8>(capacity: 92)
         var bigDec = Span<u8>(capacity: 65)
-        let beStd: usize = Base64.encode(big, len: 65, inout bigEnc, url: false)
-        let bdStd: usize = try Base64.decode(bigEnc, len: beStd, inout bigDec, url: false)
-        let beUrl: usize = Base64.encode(big, len: 65, inout bigEnc, url: true)
-        let bdUrl: usize = try Base64.decode(bigEnc, len: beUrl, inout bigDec, url: true)
+        let beStd: usize = Base64.encode(big, len: 65, &bigEnc, url: false)
+        let bdStd: usize = try Base64.decode(bigEnc, len: beStd, &bigDec, url: false)
+        let beUrl: usize = Base64.encode(big, len: 65, &bigEnc, url: true)
+        let bdUrl: usize = try Base64.decode(bigEnc, len: beUrl, &bigDec, url: true)
         if bdStd != 65 || bdUrl != 65 {
             ok = false
         }
@@ -373,7 +373,7 @@ suite "RFC 4648 Base64 and hex" {
                 ok = false
             }
         }
-        let e4: usize = Base64.encode(src, len: 4, inout enc, url: false)
+        let e4: usize = Base64.encode(src, len: 4, &enc, url: false)
         ok && e4 == 8 && enc[0] == 90 && enc[1] == 109 && enc[2] == 57 && enc[3] == 118
             && enc[4] == 89 && enc[5] == 103 && enc[6] == 61 && enc[7] == 61
     }
@@ -383,15 +383,15 @@ suite "RFC 4648 Base64 and hex" {
         let badSimd: Span<u8> = "QUJDREVGR0hJSktMTU5PUFFSU1R!VWXYZ"
         var out = Span<u8>(capacity: 32)
         let r1: bool = do {
-            let _n: usize = try Base64.decode(bad, len: 4, inout out, url: false)
+            let _n: usize = try Base64.decode(bad, len: 4, &out, url: false)
             false
         } catch _ { true }
         let r2: bool = do {
-            let _n: usize = try Base64.decode(badSimd, len: 32, inout out, url: false)
+            let _n: usize = try Base64.decode(badSimd, len: 32, &out, url: false)
             false
         } catch _ { true }
         let r3: bool = do {
-            let _n: usize = try Base64.decode(bad, len: 3, inout out, url: false)
+            let _n: usize = try Base64.decode(bad, len: 3, &out, url: false)
             false
         } catch _ { true }
         r1 && r2 && r3
@@ -400,12 +400,12 @@ suite "RFC 4648 Base64 and hex" {
     throws test "hex round trip and rejects non-hex digits" {
         let src: Span<u8> = [0, 171, 255]
         var enc = Span<u8>(capacity: 6)
-        Hex.encode(src, len: 3, inout enc)
+        Hex.encode(src, len: 3, &enc)
         var dec = Span<u8>(capacity: 3)
-        let n: usize = try Hex.decode(enc, len: 6, inout dec)
+        let n: usize = try Hex.decode(enc, len: 6, &dec)
         enc[2] = 120
         let rejected: bool = do {
-            let _m: usize = try Hex.decode(enc, len: 6, inout dec)
+            let _m: usize = try Hex.decode(enc, len: 6, &dec)
             false
         } catch _ { true }
         n == 3 && dec[1] == 171 && dec[2] == 255 && enc[0] == 48 && enc[3] == 98 && rejected

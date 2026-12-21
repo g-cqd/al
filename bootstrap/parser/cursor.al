@@ -108,10 +108,10 @@ spec {
     requires meta.count >= 6 && tokens.count <= 1_000_000_000
 } {
     if tokenKind(currentToken(tokens, meta)) == expected {
-        let _ok: u64 = advanceToken(tokens, inout meta)
+        let _ok: u64 = advanceToken(tokens, &meta)
         return true
     }
-    failHere(inout meta)
+    failHere(&meta)
     false
 }
 
@@ -125,7 +125,7 @@ spec {
         if tokenKind(currentToken(tokens, meta)) != 40 {
             break
         }
-        let _s: u64 = advanceToken(tokens, inout meta)
+        let _s: u64 = advanceToken(tokens, &meta)
     }
 }
 

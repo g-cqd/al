@@ -87,10 +87,10 @@ pub struct ProtocolAxiomVerifier {
             let si: usize = ProtocolAxiomVerifier.sourceParam(t: t, i: i, pKinds)
             if pKinds[i] == 3 {
                 for j in 0..fCnt {
-                    AxiomEnv.push(inout env, h: AxiomEnv.fieldKey(v: pHashes[i], f: fHashes[j]), v: ProtocolAxiomVerifier.pointValue(kind: fKinds[j], t: t, param: si, field: j))
+                    AxiomEnv.push(&env, h: AxiomEnv.fieldKey(v: pHashes[i], f: fHashes[j]), v: ProtocolAxiomVerifier.pointValue(kind: fKinds[j], t: t, param: si, field: j))
                 }
             } else {
-                AxiomEnv.push(inout env, h: pHashes[i], v: ProtocolAxiomVerifier.pointValue(kind: pKinds[i], t: t, param: si, field: 0))
+                AxiomEnv.push(&env, h: pHashes[i], v: ProtocolAxiomVerifier.pointValue(kind: pKinds[i], t: t, param: si, field: 0))
             }
         }
     }
@@ -104,7 +104,7 @@ pub struct ProtocolAxiomVerifier {
         ok[0] = 1
         let guardNode: u32 = extra[meta +% 2]
         if guardNode != 0 {
-            let gv: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: guardNode, env, depth: 0, inout ok)
+            let gv: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: guardNode, env, depth: 0, &ok)
             if ok[0] == 0 {
                 stats[1] = stats[1] +% 1
             }
@@ -119,7 +119,7 @@ pub struct ProtocolAxiomVerifier {
             if predOff +% k >= extra.count {
                 break
             }
-            let pv: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: extra[predOff +% k], env, depth: 0, inout ok)
+            let pv: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: extra[predOff +% k], env, depth: 0, &ok)
             if ok[0] == 0 || pv == 0 {
                 stats[1] = stats[1] +% 1
                 return
@@ -173,11 +173,11 @@ pub struct ProtocolAxiomVerifier {
         var pHashes: Span<u32> = Span<u32>(stack: 4)
         var fKinds: Span<u32> = Span<u32>(stack: 6)
         var fHashes: Span<u32> = Span<u32>(stack: 6)
-        let fCnt: usize = ProtocolAxiomVerifier.recordFields(src, tokens, ast, extra, structNode: structNode, inout fKinds, inout fHashes)
+        let fCnt: usize = ProtocolAxiomVerifier.recordFields(src, tokens, ast, extra, structNode: structNode, &fKinds, &fHashes)
         if pCnt == 0 || pCnt > 4 {
             return 1
         }
-        if !ProtocolAxiomVerifier.classifyParams(src, tokens, ast, extra, pOff: pOff, pCnt: pCnt, fCnt: fCnt, inout pKinds, inout pHashes) {
+        if !ProtocolAxiomVerifier.classifyParams(src, tokens, ast, extra, pOff: pOff, pCnt: pCnt, fCnt: fCnt, &pKinds, &pHashes) {
             return (rep.count >= 6 && rep[5] >= 2) ? 1 : 0
         }
         var env: Span<u64> = Span<u64>(stack: 64)
@@ -185,8 +185,8 @@ pub struct ProtocolAxiomVerifier {
         stats[0] = 0
         stats[1] = 0
         for t in 0..512 {
-            ProtocolAxiomVerifier.bindPoint(t: t, pCnt: pCnt, pHashes, pKinds, fCnt: fCnt, fKinds, fHashes, structNode: structNode, inout env)
-            ProtocolAxiomVerifier.checkPoint(src, tokens, ast, extra, moduleRoot: moduleRoot, meta: meta, env, inout stats)
+            ProtocolAxiomVerifier.bindPoint(t: t, pCnt: pCnt, pHashes, pKinds, fCnt: fCnt, fKinds, fHashes, structNode: structNode, &env)
+            ProtocolAxiomVerifier.checkPoint(src, tokens, ast, extra, moduleRoot: moduleRoot, meta: meta, env, &stats)
         }
         if stats[0] == 0 {
             return 1
@@ -272,7 +272,7 @@ pub struct ProtocolAxiomVerifier {
         var errs: u32 = 0
         for k in 0..aCnt {
             if aOff +% k < extra.count {
-                errs = errs +% ProtocolAxiomVerifier.verifyAxiom(src, tokens, ast, extra, moduleRoot: moduleRoot, structNode: primary, axNode: extra[aOff +% k], inout rep)
+                errs = errs +% ProtocolAxiomVerifier.verifyAxiom(src, tokens, ast, extra, moduleRoot: moduleRoot, structNode: primary, axNode: extra[aOff +% k], &rep)
             }
         }
         errs
@@ -296,7 +296,7 @@ pub struct ProtocolAxiomVerifier {
                 let mCnt: usize = AstArena.nodeB(ast, d) as usize
                 for j in 0..mCnt {
                     if mOff +% j < extra.count && AstArena.nodeKind(ast, extra[mOff +% j]) == AstKind.conformanceDeclaration() {
-                        errs = errs +% ProtocolAxiomVerifier.verifyConformance(src, tokens, ast, extra, moduleRoot: moduleRoot, structNode: d, confNode: extra[mOff +% j], inout rep)
+                        errs = errs +% ProtocolAxiomVerifier.verifyConformance(src, tokens, ast, extra, moduleRoot: moduleRoot, structNode: d, confNode: extra[mOff +% j], &rep)
                     }
                 }
             }

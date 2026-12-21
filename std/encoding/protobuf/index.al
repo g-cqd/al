@@ -124,7 +124,7 @@ pub struct ProtoIndex: Sendable {
                 return ((WireStatus.unexpectedEndGroup as u64) << 32) | (count as u64)
             }
             if tagWire == WireType.startGroup {
-                let extent: u64 = ProtoIndex.groupExtent(buf, opened: tagNumber, start: position, end: limit, depth: 0, maxDepth: maxDepth, inout stack)
+                let extent: u64 = ProtoIndex.groupExtent(buf, opened: tagNumber, start: position, end: limit, depth: 0, maxDepth: maxDepth, &stack)
                 let status: u32 = (extent >> 32) as u32
                 if status != WireStatus.ok {
                     return ((status as u64) << 32) | (count as u64)
@@ -191,7 +191,7 @@ test "ProtoIndex indexes every wire type, repeated fields and a group, in wire o
         0x21, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x2B, 0x08, 0x01, 0x2C, 0x08, 0x01]
     var entries = Span<u64>(capacity: 64)
     var stack = Span<u32>(capacity: 8)
-    let r: u64 = ProtoIndex.index(msg, start: 0, end: msg.count, inout entries, inout stack, maxDepth: 4)
+    let r: u64 = ProtoIndex.index(msg, start: 0, end: msg.count, &entries, &stack, maxDepth: 4)
     var ok: bool = (r >> 32) == 0 && (r & 0xFFFF_FFFF) == 6
     ok = ok && (entries[0] & 0xFFFF_FFFF) == 1 && (entries[0] >> 32) == 0 && entries[1] == 150
     ok = ok && (entries[4] & 0xFFFF_FFFF) == 2 && (entries[4] >> 32) == 2 && entries[6] == 5 && entries[7] == 12
@@ -212,14 +212,14 @@ test "ProtoIndex refuses stray/mismatched/unterminated groups, overrunning lengt
     let wire6: Span<u8> = [0x0E, 0x00]
     let truncatedFixed: Span<u8> = [0x0D, 0x01, 0x02]
     let nested: Span<u8> = [0x0B, 0x13, 0x1B, 0x1C, 0x14, 0x0C]
-    var ok: bool = (ProtoIndex.index(strayEnd, start: 0, end: 1, inout entries, inout stack, maxDepth: 4) >> 32) == WireStatus.unexpectedEndGroup as u64
-    ok = ok && (ProtoIndex.index(mismatch, start: 0, end: 2, inout entries, inout stack, maxDepth: 4) >> 32) != 0
-    ok = ok && (ProtoIndex.index(unterminated, start: 0, end: 3, inout entries, inout stack, maxDepth: 4) >> 32) != 0
-    ok = ok && (ProtoIndex.index(overrun, start: 0, end: 4, inout entries, inout stack, maxDepth: 4) >> 32) == WireStatus.lengthOutOfBounds as u64
-    ok = ok && (ProtoIndex.index(tagZero, start: 0, end: 2, inout entries, inout stack, maxDepth: 4) >> 32) == WireStatus.invalidTag as u64
-    ok = ok && (ProtoIndex.index(wire6, start: 0, end: 2, inout entries, inout stack, maxDepth: 4) >> 32) == WireStatus.invalidWireType as u64
-    ok = ok && (ProtoIndex.index(truncatedFixed, start: 0, end: 3, inout entries, inout stack, maxDepth: 4) >> 32) == WireStatus.truncated as u64
+    var ok: bool = (ProtoIndex.index(strayEnd, start: 0, end: 1, &entries, &stack, maxDepth: 4) >> 32) == WireStatus.unexpectedEndGroup as u64
+    ok = ok && (ProtoIndex.index(mismatch, start: 0, end: 2, &entries, &stack, maxDepth: 4) >> 32) != 0
+    ok = ok && (ProtoIndex.index(unterminated, start: 0, end: 3, &entries, &stack, maxDepth: 4) >> 32) != 0
+    ok = ok && (ProtoIndex.index(overrun, start: 0, end: 4, &entries, &stack, maxDepth: 4) >> 32) == WireStatus.lengthOutOfBounds as u64
+    ok = ok && (ProtoIndex.index(tagZero, start: 0, end: 2, &entries, &stack, maxDepth: 4) >> 32) == WireStatus.invalidTag as u64
+    ok = ok && (ProtoIndex.index(wire6, start: 0, end: 2, &entries, &stack, maxDepth: 4) >> 32) == WireStatus.invalidWireType as u64
+    ok = ok && (ProtoIndex.index(truncatedFixed, start: 0, end: 3, &entries, &stack, maxDepth: 4) >> 32) == WireStatus.truncated as u64
     // groups 1 > 2 > 3 nest three deep: allowed at maxDepth 3, refused at 2
-    ok = ok && (ProtoIndex.index(nested, start: 0, end: 6, inout entries, inout stack, maxDepth: 3) >> 32) == 0
-    ok && (ProtoIndex.index(nested, start: 0, end: 6, inout entries, inout stack, maxDepth: 2) >> 32) == WireStatus.depthExceeded as u64
+    ok = ok && (ProtoIndex.index(nested, start: 0, end: 6, &entries, &stack, maxDepth: 3) >> 32) == 0
+    ok && (ProtoIndex.index(nested, start: 0, end: 6, &entries, &stack, maxDepth: 2) >> 32) == WireStatus.depthExceeded as u64
 }

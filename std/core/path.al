@@ -85,7 +85,7 @@ pub struct PathOps: Sendable {
             }
             if i == n || path[i] == 47 {
                 let segLen: usize = i - segStart
-                o = PathOps.applySegment(path, segStart: segStart, segLen: segLen, abs: abs, inout out, at: o)
+                o = PathOps.applySegment(path, segStart: segStart, segLen: segLen, abs: abs, &out, at: o)
                 if o > out.count {
                     return out.count + 1
                 }
@@ -140,7 +140,7 @@ pub struct PathOps: Sendable {
         if segLen > out.count - cur {
             return out.count + 1
         }
-        let copied: usize = Bytes.copy(path, from: segStart, inout out, at: cur, count: segLen)
+        let copied: usize = Bytes.copy(path, from: segStart, &out, at: cur, count: segLen)
         copied == segLen ? (cur + copied) : (out.count + 1)
     }
 
@@ -181,14 +181,14 @@ pub struct PathOps: Sendable {
 test "PathOps normalizes paths, detects traversal, extracts basename/ext, and computes exact edit distance" {
     var out = Span<u8>(capacity: 64)
     let raw: Span<u8> = "/usr//local/./bin/../lib/libal.so"
-    let n: usize = PathOps.normalize(raw, length: raw.count, inout out)
+    let n: usize = PathOps.normalize(raw, length: raw.count, &out)
     let want: Span<u8> = "/usr/local/lib/libal.so"
     let base: usize = PathOps.basenameStart(out, length: n)
     let ext: usize = PathOps.extensionStart(out, length: n)
     var row = Span<u32>(capacity: 16)
     let s1: Span<u8> = "kitten"
     let s2: Span<u8> = "sitting"
-    let dist: u32 = PathOps.editDistance(s1, aLen: s1.count, s2, bLen: s2.count, inout row)
+    let dist: u32 = PathOps.editDistance(s1, aLen: s1.count, s2, bLen: s2.count, &row)
     n == want.count && Bytes.equals(out, at: 0, len: n, want)
         && Bytes.equals(out, at: base, len: n - base, "libal.so")
         && Bytes.equals(out, at: ext, len: n - ext, "so")

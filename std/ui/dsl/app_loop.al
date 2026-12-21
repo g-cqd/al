@@ -107,14 +107,14 @@ pub struct UIAppLoop: Sendable {
             }
             if event.kind == EventKind.keyDown {
                 let keep: bool = UIAppLoop.handleKeyEvent(
-                    scene: scene, code: event.keyCode, mods: event.modifiers, inout needsDraw, onKey: onKey
+                    scene: scene, code: event.keyCode, mods: event.modifiers, &needsDraw, onKey: onKey
                 )
                 if !keep {
                     return false
                 }
             } else {
                 UIAppLoop.dispatchPointer(
-                    event: event, scene: scene, inout hoveredID, inout pressedID, inout triggeredID, inout needsDraw
+                    event: event, scene: scene, &hoveredID, &pressedID, &triggeredID, &needsDraw
                 )
             }
             event = surface.pollEvent()
@@ -213,11 +213,11 @@ pub struct UIAppLoop: Sendable {
             let first: UIEvent = surface.waitEventLive(timeoutSeconds: waitSec) {
                 UIAppLoop.renderFrameWithAtlas(
                     surface, scene, dl, atlas, clearRGBA: clearRGBA, hoveredID: hoveredID, pressedID: pressedID,
-                    inout triggeredID, inout lastHash, synchronous: true, body
+                    &triggeredID, &lastHash, synchronous: true, body
                 )
             }
             running = UIAppLoop.drainEvents(
-                surface, scene, firstEvent: first, inout hoveredID, inout pressedID, inout triggeredID, inout needsDraw,
+                surface, scene, firstEvent: first, &hoveredID, &pressedID, &triggeredID, &needsDraw,
                 onKey: onKey
             )
             if running && (animating || needsDraw) {
@@ -228,7 +228,7 @@ pub struct UIAppLoop: Sendable {
                 }
                 UIAppLoop.renderFrameWithAtlas(
                     surface, scene, dl, atlas, clearRGBA: clearRGBA, hoveredID: hoveredID, pressedID: pressedID,
-                    inout triggeredID, inout lastHash, synchronous: false, body
+                    &triggeredID, &lastHash, synchronous: false, body
                 )
                 needsDraw = false
             }
@@ -261,11 +261,11 @@ pub struct UIAppLoop: Sendable {
             let first: UIEvent = surface.waitEventLive(timeoutSeconds: waitSec) {
                 UIAppLoop.renderFrameBitmap(
                     surface, scene, dl, clearRGBA: clearRGBA, hoveredID: hoveredID, pressedID: pressedID,
-                    inout triggeredID, inout lastHash, synchronous: true, body
+                    &triggeredID, &lastHash, synchronous: true, body
                 )
             }
             running = UIAppLoop.drainEvents(
-                surface, scene, firstEvent: first, inout hoveredID, inout pressedID, inout triggeredID, inout needsDraw,
+                surface, scene, firstEvent: first, &hoveredID, &pressedID, &triggeredID, &needsDraw,
                 onKey: onKey
             )
             if running && (animating || needsDraw) {
@@ -276,7 +276,7 @@ pub struct UIAppLoop: Sendable {
                 }
                 UIAppLoop.renderFrameBitmap(
                     surface, scene, dl, clearRGBA: clearRGBA, hoveredID: hoveredID, pressedID: pressedID,
-                    inout triggeredID, inout lastHash, synchronous: false, body
+                    &triggeredID, &lastHash, synchronous: false, body
                 )
                 needsDraw = false
             }

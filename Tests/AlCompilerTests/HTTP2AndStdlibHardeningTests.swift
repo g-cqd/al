@@ -64,28 +64,28 @@ struct HTTP2AndStdlibHardeningTests {
                 let smuggleHost: Span<u8> = "a\\r\\nX-Inject: 1"
                 let emptyBody: Span<u8> = ""
                 let badPathWritten: usize = HTTP1Serializer.writeClientRequest(
-                    inout out, method: HTTPMethod.get, smugglePath, pathLength: smugglePath.count,
+                    &out, method: HTTPMethod.get, smugglePath, pathLength: smugglePath.count,
                     hostOk, hostLength: hostOk.count, emptyBody, bodyLength: 0
                 )
                 let badHostWritten: usize = HTTP1Serializer.writeClientRequest(
-                    inout out, method: HTTPMethod.get, "/ok", pathLength: 3,
+                    &out, method: HTTPMethod.get, "/ok", pathLength: 3,
                     smuggleHost, hostLength: smuggleHost.count, emptyBody, bodyLength: 0
                 )
                 let goodWritten: usize = HTTP1Serializer.writeClientRequest(
-                    inout out, method: HTTPMethod.get, "/ok", pathLength: 3,
+                    &out, method: HTTPMethod.get, "/ok", pathLength: 3,
                     hostOk, hostLength: hostOk.count, emptyBody, bodyLength: 0
                 )
 
                 var hdrOut = Span<u64>(capacity: 32)
                 let lim: HTTPLimits = HTTPLimits.defaults
                 let r204: Span<u8> = "HTTP/1.1 204 No Content\\r\\n\\r\\n"
-                let h204: HTTP1ResponseHead = HTTP1Parser.parseResponse(r204, length: r204.count, limits: lim, inout hdrOut)
+                let h204: HTTP1ResponseHead = HTTP1Parser.parseResponse(r204, length: r204.count, limits: lim, &hdrOut)
                 let r304: Span<u8> = "HTTP/1.1 304 Not Modified\\r\\nContent-Length: 50\\r\\n\\r\\n"
-                let h304: HTTP1ResponseHead = HTTP1Parser.parseResponse(r304, length: r304.count, limits: lim, inout hdrOut)
+                let h304: HTTP1ResponseHead = HTTP1Parser.parseResponse(r304, length: r304.count, limits: lim, &hdrOut)
                 let r999: Span<u8> = "HTTP/1.1 999Evil\\r\\n\\r\\n"
-                let h999: HTTP1ResponseHead = HTTP1Parser.parseResponse(r999, length: r999.count, limits: lim, inout hdrOut)
+                let h999: HTTP1ResponseHead = HTTP1Parser.parseResponse(r999, length: r999.count, limits: lim, &hdrOut)
                 let r10Te: Span<u8> = "HTTP/1.0 200 OK\\r\\nTransfer-Encoding: chunked\\r\\n\\r\\n"
-                let h10Te: HTTP1ResponseHead = HTTP1Parser.parseResponse(r10Te, length: r10Te.count, limits: lim, inout hdrOut)
+                let h10Te: HTTP1ResponseHead = HTTP1Parser.parseResponse(r10Te, length: r10Te.count, limits: lim, &hdrOut)
 
                 let ftpReq: Span<u8> = "ftp://evil.com/path good.com"
                 let ftpBlocked: bool = !FieldValidation.absoluteTargetMatchesHost(
@@ -121,22 +121,22 @@ struct HTTP2AndStdlibHardeningTests {
                 out[2] = 0xCC
                 out[3] = 0xDD
                 // "QQ==" decodes to 1 byte 'A' (0x41) — out[1] and out[2] MUST remain untouched!
-                let n1: usize = do { try Base64.decode("QQ==", len: 4, inout out, url: false) } catch _ { 99 }
+                let n1: usize = do { try Base64.decode("QQ==", len: 4, &out, url: false) } catch _ { 99 }
                 let untouched: bool = n1 == 1 && out[0] == 65 && out[1] == 0xBB && out[2] == 0xCC
 
                 // Exact-sized 1-byte output span MUST succeed for "QQ=="
                 var exact1 = Span<u8>(capacity: 1)
-                let nExact: usize = do { try Base64.decode("QQ==", len: 4, inout exact1, url: false) } catch _ { 99 }
+                let nExact: usize = do { try Base64.decode("QQ==", len: 4, &exact1, url: false) } catch _ { 99 }
 
                 // Non-canonical "AB==" (non-zero lower 4 bits of 'B' = 1) MUST throw .badCharacter!
                 let badPad2: bool = do {
-                    let _ = try Base64.decode("AB==", len: 4, inout out, url: false)
+                    let _ = try Base64.decode("AB==", len: 4, &out, url: false)
                     false
                 } catch _ { true }
 
                 // Non-canonical "AAB=" (non-zero lower 2 bits of 'B' = 1) MUST throw .badCharacter!
                 let badPad1: bool = do {
-                    let _ = try Base64.decode("AAB=", len: 4, inout out, url: false)
+                    let _ = try Base64.decode("AAB=", len: 4, &out, url: false)
                     false
                 } catch _ { true }
 
@@ -222,17 +222,17 @@ struct HTTP2AndStdlibHardeningTests {
                 var bytes = Span<u8>(capacity: 64)
                 var arena = Span<u8>(capacity: 64)
                 for i in 0..64 { arena[i] = 65 }
-                var cur: usize = HPACKStore.insertDynamicEntry(inout tbl, inout sizes, inout meta, inout bytes, dynByteCursor: 0, arena: arena, nameOffset: 0, nameLength: 10, valueOffset: 10, valueLength: 10)
-                cur = HPACKStore.insertDynamicEntry(inout tbl, inout sizes, inout meta, inout bytes, dynByteCursor: cur, arena: arena, nameOffset: 0, nameLength: 10, valueOffset: 10, valueLength: 10)
-                cur = HPACKStore.insertDynamicEntry(inout tbl, inout sizes, inout meta, inout bytes, dynByteCursor: cur, arena: arena, nameOffset: 0, nameLength: 10, valueOffset: 10, valueLength: 10)
+                var cur: usize = HPACKStore.insertDynamicEntry(&tbl, &sizes, &meta, &bytes, dynByteCursor: 0, arena: arena, nameOffset: 0, nameLength: 10, valueOffset: 10, valueLength: 10)
+                cur = HPACKStore.insertDynamicEntry(&tbl, &sizes, &meta, &bytes, dynByteCursor: cur, arena: arena, nameOffset: 0, nameLength: 10, valueOffset: 10, valueLength: 10)
+                cur = HPACKStore.insertDynamicEntry(&tbl, &sizes, &meta, &bytes, dynByteCursor: cur, arena: arena, nameOffset: 0, nameLength: 10, valueOffset: 10, valueLength: 10)
                 for i in 0..15 { arena[i] = 68 }
-                cur = HPACKStore.insertDynamicEntry(inout tbl, inout sizes, inout meta, inout bytes, dynByteCursor: cur, arena: arena, nameOffset: 0, nameLength: 5, valueOffset: 5, valueLength: 10)
+                cur = HPACKStore.insertDynamicEntry(&tbl, &sizes, &meta, &bytes, dynByteCursor: cur, arena: arena, nameOffset: 0, nameLength: 5, valueOffset: 5, valueLength: 10)
                 for i in 0..15 { arena[i] = 69 }
-                cur = HPACKStore.insertDynamicEntry(inout tbl, inout sizes, inout meta, inout bytes, dynByteCursor: cur, arena: arena, nameOffset: 0, nameLength: 5, valueOffset: 5, valueLength: 10)
+                cur = HPACKStore.insertDynamicEntry(&tbl, &sizes, &meta, &bytes, dynByteCursor: cur, arena: arena, nameOffset: 0, nameLength: 5, valueOffset: 5, valueLength: 10)
                 for i in 0..40 { arena[i] = 88 }
-                cur = HPACKStore.insertDynamicEntry(inout tbl, inout sizes, inout meta, inout bytes, dynByteCursor: cur, arena: arena, nameOffset: 0, nameLength: 20, valueOffset: 20, valueLength: 20)
+                cur = HPACKStore.insertDynamicEntry(&tbl, &sizes, &meta, &bytes, dynByteCursor: cur, arena: arena, nameOffset: 0, nameLength: 20, valueOffset: 20, valueLength: 20)
                 var outTmp = Span<u8>(capacity: 64)
-                let wrapSafe: bool = !HPACKStore.writeTableField(63, wantValue: false, tbl, meta, bytes, inout outTmp, at: 0).ok
+                let wrapSafe: bool = !HPACKStore.writeTableField(63, wantValue: false, tbl, meta, bytes, &outTmp, at: 0).ok
 
                 var tbl2: HPACKDynamicTable = HPACKDynamicTable(capacity: 16, maximumBytes: 4096)
                 var sizes2 = Span<u32>(capacity: 16)
@@ -241,15 +241,15 @@ struct HTTP2AndStdlibHardeningTests {
                 var hdrMeta = Span<u32>(capacity: 80)
                 var decArena = Span<u8>(capacity: 256)
                 var w1 = Span<u8>(capacity: 64)
-                var p1: usize = HPACKEncoder.encodeLiteralNewName(inout w1, at: 0, mode: 0, name: "aaaa", value: "1111", useHuffman: false)
-                p1 = p1 +% HPACKEncoder.encodeLiteralNewName(inout w1, at: p1, mode: 0, name: "bbbb", value: "2222", useHuffman: false)
+                var p1: usize = HPACKEncoder.encodeLiteralNewName(&w1, at: 0, mode: 0, name: "aaaa", value: "1111", useHuffman: false)
+                p1 = p1 +% HPACKEncoder.encodeLiteralNewName(&w1, at: p1, mode: 0, name: "bbbb", value: "2222", useHuffman: false)
                 let lim1: HPACKDecodeLimits = HPACKDecodeLimits(wireLength: p1, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0)
-                let r1: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(w1, lim1, inout tbl2, inout sizes2, inout meta2, inout bytes2, inout hdrMeta, inout decArena)
+                let r1: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(w1, lim1, &tbl2, &sizes2, &meta2, &bytes2, &hdrMeta, &decArena)
                 var w2 = Span<u8>(capacity: 16)
-                var p2: usize = HPACK.encodeInteger(inout w2, at: 0, prefixByte: 0x20, prefixBits: 5, value: 50)
-                p2 = p2 +% HPACKEncoder.encodeIndexed(inout w2, at: p2, index: 62)
+                var p2: usize = HPACK.encodeInteger(&w2, at: 0, prefixByte: 0x20, prefixBits: 5, value: 50)
+                p2 = p2 +% HPACKEncoder.encodeIndexed(&w2, at: p2, index: 62)
                 let lim2: HPACKDecodeLimits = HPACKDecodeLimits(wireLength: p2, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: r1.dynByteCursor)
-                let r2: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(w2, lim2, inout tbl2, inout sizes2, inout meta2, inout bytes2, inout hdrMeta, inout decArena)
+                let r2: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(w2, lim2, &tbl2, &sizes2, &meta2, &bytes2, &hdrMeta, &decArena)
                 wrapSafe && r1.ok && r2.ok && tbl2.usedBytes == 40 && r2.headerCount == 1 && decArena[hdrMeta[0] as usize] == 98
             }
             """
@@ -272,12 +272,12 @@ struct HTTP2AndStdlibHardeningTests {
             test "RT-17 #3-#5: client response HEADERS, PUSH_PROMISE reject & H2 smuggling reject" {
                 var cli: HTTP2Connection = HTTP2Connection(isServer: false, maxConcurrentStreams: 64, maxResetsAllowed: 8)
                 var fBuf = Span<u8>(capacity: 32)
-                HTTP2Codec.encodeHeader(inout fBuf, at: 0, hdr: HTTP2FrameHeader(length: 1, frameType: HTTP2FrameType.headers, flags: HTTP2Flags.endHeaders, streamIdentifier: 1))
+                HTTP2Codec.encodeHeader(&fBuf, at: 0, hdr: HTTP2FrameHeader(length: 1, frameType: HTTP2FrameType.headers, flags: HTTP2Flags.endHeaders, streamIdentifier: 1))
                 fBuf[9] = 0x88
                 let clientHeadersOk: bool = cli.validateIncomingFrame(fBuf, at: 0, available: 10).ok
 
                 var srv: HTTP2Connection = HTTP2Connection(isServer: true, maxConcurrentStreams: 64, maxResetsAllowed: 8)
-                HTTP2Codec.encodeHeader(inout fBuf, at: 0, hdr: HTTP2FrameHeader(length: 5, frameType: HTTP2FrameType.pushPromise, flags: 0, streamIdentifier: 1))
+                HTTP2Codec.encodeHeader(&fBuf, at: 0, hdr: HTTP2FrameHeader(length: 5, frameType: HTTP2FrameType.pushPromise, flags: 0, streamIdentifier: 1))
                 let pushCheck: HTTP2FrameCheck = srv.validateIncomingFrame(fBuf, at: 0, available: 14)
                 let pushBlocked: bool = !pushCheck.ok && pushCheck.errorCode == HTTP2ErrorCode.protocolError
 

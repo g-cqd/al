@@ -110,7 +110,7 @@ suite "Family 1 Slice P2: static, mutating/consuming, implicit self, inout & con
 
     test "consuming fun, consuming/borrowing params, inout args and consume operands" {
         var total: i64 = 1
-        addInto(inout total, 41)
+        addInto(&total, 41)
         expect(total == 42)
         var c: Counter = Counter.make(start: 3)
         c.bump(by: 4)
@@ -154,9 +154,9 @@ suite "Family 1 Slice P2: static, mutating/consuming, implicit self, inout & con
         h.reset()
         expect(h.room.celsius == 0 && h.mode == 1)
         var total: i64 = 0
-        addInto(inout h.room.celsius, 7)
-        addInto(inout h.mode, 1)
-        addInto(inout total, h.mode)
+        addInto(&h.room.celsius, 7)
+        addInto(&h.mode, 1)
+        addInto(&total, h.mode)
         expect(h.room.celsius == 7 && h.mode == 2 && total == 2)
     }
 }

@@ -3,7 +3,7 @@ import AlParse
 import Foundation
 import Testing
 
-@Suite("Family 1 exclusivity: mutating/consuming receivers vs inout arguments (RT-64)")
+@Suite("Family 1 exclusivity: mutating/consuming receivers vs &x arguments (RT-64)")
 struct Family1ExclusivityTests {
     private static let source = """
         mod p_rt64_receiver_alias
@@ -30,11 +30,11 @@ struct Family1ExclusivityTests {
     }
 
     @Test(
-        "an inout argument rooted at a mutating or consuming receiver is an overlapping access",
+        "an &x argument rooted at a mutating or consuming receiver is an overlapping access",
         arguments: [
-            "c.absorb(inout c.n)",
-            "c.legacy(inout c.n)",
-            "let r: i32 = c.take(inout c.n)"
+            "c.absorb(&c.n)",
+            "c.legacy(&c.n)",
+            "let r: i32 = c.take(&c.n)"
         ]
     )
     func rejectsReceiverArgumentAliasing(call: String) throws {
@@ -42,12 +42,12 @@ struct Family1ExclusivityTests {
         #expect(messages.contains { $0.contains("exclusivity violation") }, "diagnostics: \(messages)")
     }
 
-    @Test("a disjoint inout argument stays valid")
+    @Test("a disjoint &x argument stays valid")
     func acceptsDisjointAccesses() throws {
         let messages = try diagnostics(
             """
             var y: i32 = 0
-                c.absorb(inout y)
+                c.absorb(&y)
             """
         )
         #expect(messages.isEmpty, "diagnostics: \(messages)")
@@ -76,7 +76,7 @@ struct Family1ExclusivityTests {
                 pub fun f() -> i32 {
                     var c: C = C(n: C.origin())
                     c.tick()
-                    c.absorb(inout c)
+                    c.absorb(&c)
                     c.value()
                 }
                 """
@@ -87,7 +87,7 @@ struct Family1ExclusivityTests {
         #expect(messages.contains { $0.contains("exclusivity violation") }, "diagnostics: \(messages)")
     }
 
-    @Test("'inout' and 'consume' are ownership prefixes only before an identifier on the same line")
+    @Test("call-site &x works cleanly, 'consume' is contextual, and legacy call-site 'inout x' is rejected")
     func ownershipPrefixesAreContextual() throws {
         let checked = Checker.check(
             try Parser.parse(
@@ -99,13 +99,30 @@ struct Family1ExclusivityTests {
                 pub fun f() -> i64 {
                     let inout: i64 = 3
                     var x: i64 = id(inout)
-                    bump(inout x)
+                    bump(&x)
                     x +% consume()
                 }
                 """
             )
         )
         #expect(checked.isValid, "diagnostics: \(checked.diagnostics)")
+
+        // Legacy call-site `inout x` must be rejected with a clear fix-it pointing to `&x`.
+        let legacyCall = """
+            mod p_rt64_legacy_inout
+            pub fun bump(_ v: inout i64) { v = v +% 1 }
+            pub fun f() -> i64 {
+                var x: i64 = 1
+                bump(inout x)
+                x
+            }
+            """
+        do {
+            _ = try Parser.parse(legacyCall)
+            Issue.record("expected call-site 'inout x' to be rejected")
+        } catch let err {
+            #expect(err.message.contains("write '&x'"), "unexpected error: \(err.message)")
+        }
     }
 
     private func conformanceMessages(_ members: String) throws -> [String] {

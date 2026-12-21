@@ -99,14 +99,14 @@ pub struct CheckedMath: Sendable {
 suite "Zero-Cost Typed throws(E), throw, try, do/catch & defer(on_error)" {
     throws test "Typed throws(MathError) happy path propagates cleanly without firing defer(on_error)" {
         var stats: Span<u64> = [0, 0]
-        let q: u64 = try CheckedMath.divideTwice(100, by: 5, then: 2, inout stats)
+        let q: u64 = try CheckedMath.divideTwice(100, by: 5, then: 2, &stats)
         q == 10 && stats[0] == 1 && stats[1] == 0
     }
 
     test "do { ... } catch err catches typed MathError payloads and triggers defer(on_error)" {
         var stats: Span<u64> = [0, 0]
         let divideErrorCode: i32 = do {
-            let _v: u64 = try CheckedMath.divideTwice(100, by: 0, then: 2, inout stats)
+            let _v: u64 = try CheckedMath.divideTwice(100, by: 0, then: 2, &stats)
             0
         } catch err {
             err.code()

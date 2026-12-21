@@ -232,12 +232,12 @@ pub struct SemOwnCheck {
             return esc
         }
 
-        let cons: u32 = SemOwnCheck.applyConsumeOrCleanup(inout linearState, lim: lim, op: op, arg0: arg0)
+        let cons: u32 = SemOwnCheck.applyConsumeOrCleanup(&linearState, lim: lim, op: op, arg0: arg0)
         if cons != 0 {
             return cons
         }
 
-        SemOwnCheck.checkExitLeaks(inout linearState, lim: lim, op: op, arg0: arg0)
+        SemOwnCheck.checkExitLeaks(&linearState, lim: lim, op: op, arg0: arg0)
     }
 
     /// Verifies linear ownership, `local` non-escape, and `async` capture safety across `words[0..instCount)`.
@@ -264,7 +264,7 @@ pub struct SemOwnCheck {
         }
 
         for i in 0..lim {
-            let err: u32 = SemOwnCheck.checkInstStep(words, lim: lim, at: i, inout linearState)
+            let err: u32 = SemOwnCheck.checkInstStep(words, lim: lim, at: i, &linearState)
             if err != 0 {
                 diagOut[0] = err
                 diagOut[1] = i as u32

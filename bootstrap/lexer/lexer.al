@@ -16,7 +16,7 @@ spec {
     if start + hashes < src.count && src[start + hashes] == 0x22 {
         meta[0] = 29
         meta[1] = 4
-        return scanStringEnd(src, start: start, prefixLength: 0, hashes: hashes, inout meta)
+        return scanStringEnd(src, start: start, prefixLength: 0, hashes: hashes, &meta)
     }
     meta[0] = 43
     start + 1
@@ -109,20 +109,20 @@ spec {
 } {
     let b: u8 = src[start]
     if b == 0x23 {
-        return scanHashOrRaw(src, from: start, inout meta)
+        return scanHashOrRaw(src, from: start, &meta)
     }
     if b == 0x22 {
         meta[0] = 29
-        return scanStringEnd(src, start: start, prefixLength: 0, hashes: 0, inout meta)
+        return scanStringEnd(src, start: start, prefixLength: 0, hashes: 0, &meta)
     }
     if b == 0x27 {
         meta[0] = 28
-        return scanCharEnd(src, from: start, inout meta)
+        return scanCharEnd(src, from: start, &meta)
     }
     if b == 0x60 {
-        return scanBacktickIdentifier(src, from: start, inout meta)
+        return scanBacktickIdentifier(src, from: start, &meta)
     }
-    scanKeypathOrTag(src, from: start, inout meta)
+    scanKeypathOrTag(src, from: start, &meta)
 }
 
 /// Scans an identifier starting at `start`, returning its end offset via 1-load `asciiClass` LUT loop.
@@ -153,7 +153,7 @@ spec {
         if start + 1 + hashes < n && src[start + 1 + hashes] == 0x22 {
             meta[0] = 30
             meta[1] = hashes > 0 ? 4 : 0
-            return scanStringEnd(src, start: start, prefixLength: 1, hashes: hashes, inout meta)
+            return scanStringEnd(src, start: start, prefixLength: 1, hashes: hashes, &meta)
         }
     }
     let end: usize = scanIdentEnd(src, from: start)
@@ -184,7 +184,7 @@ spec {
         meta[0] = isGe ? 51 : 46
         return isGe ? start + 2 : start + 1
     }
-    scanOpcodeEnd(src, from: start, inout meta)
+    scanOpcodeEnd(src, from: start, &meta)
 }
 
 /// Skips a `//` line comment starting at `start`.
@@ -222,7 +222,7 @@ spec {
             return skipLineComment(src, from: i)
         }
         if src[i + 1] == 0x2A {
-            return skipBlockComment(src, from: i, inout nl)
+            return skipBlockComment(src, from: i, &nl)
         }
     }
     i
@@ -242,7 +242,7 @@ spec {
             i = i + 4
             continue
         }
-        let next: usize = stepTrivia(src, at: i, inout nl)
+        let next: usize = stepTrivia(src, at: i, &nl)
         if next == i {
             return i
         }
@@ -272,7 +272,7 @@ pub struct AlLexer {
         requires src.count <= 1_000_000_000 && out.count <= 1_000_000_000 && scratch.count >= 2
         ensures result <= out.count
     } {
-        al_lex_tokenize(src, inout out, inout scratch)
+        al_lex_tokenize(src, &out, &scratch)
     }
 }
 
@@ -286,14 +286,14 @@ spec {
     var meta: Span<u8> = Span<u8>(stack: 2)
     var end: usize = start + 1
     if cls == 0 {
-        end = scanIdentifierOrByteString(src, from: start, inout meta)
+        end = scanIdentifierOrByteString(src, from: start, &meta)
     }
     else if cls == 1 {
-        end = scanNumberEnd(src, from: start, inout meta)
+        end = scanNumberEnd(src, from: start, &meta)
     }
     else {
-        let specialEnd: usize = scanLiteral(src, from: start, inout meta)
-        end = specialEnd != 0 ? specialEnd : scanDotGtOrOpcode(src, from: start, inout meta)
+        let specialEnd: usize = scanLiteral(src, from: start, &meta)
+        end = specialEnd != 0 ? specialEnd : scanDotGtOrOpcode(src, from: start, &meta)
     }
     ((meta[0] as u64) << 56) | (((meta[1] & 0x0F) as u64) << 52) | ((end as u64) & 0xFFFFFFFF)
 }
@@ -334,7 +334,7 @@ spec {
         }
     }
     var nl: Span<u8> = Span<u8>(stack: 2)
-    let nextI: usize = skipTrivia(src, from: start, inout nl)
+    let nextI: usize = skipTrivia(src, from: start, &nl)
     let nlBit: u64 = nl[0] != 0 ? (1 as u64) << 56 : 0
     let unclosedBit: u64 = nl[1] != 0 ? (1 as u64) << 52 : 0
     nlBit | unclosedBit | ((nextI as u64) & 0xFFFFFFFF)
@@ -347,8 +347,8 @@ spec {
     requires count <= out.count && out.count <= 1_000_000_000 && start <= end && end <= total
     ensures result <= out.count
 } {
-    let c1: usize = appendPackedToken(inout out, count: count, kind: 86, flags: sawNl ? 1 : 0, offset: start, length: end - start)
-    appendPackedToken(inout out, count: c1, kind: 0, flags: 0, offset: total, length: 0)
+    let c1: usize = appendPackedToken(&out, count: count, kind: 86, flags: sawNl ? 1 : 0, offset: start, length: end - start)
+    appendPackedToken(&out, count: c1, kind: 0, flags: 0, offset: total, length: 0)
 }
 
 /// Entry point: tokenizes UTF-8 `src` into packed 64-bit tokens in `out`, returning count (with EOF).
@@ -374,11 +374,11 @@ spec {
             let nextI: usize = (tr & 0xFFFFFFFF) as usize
             sawNl = ((tr >> 56) & 1) != 0
             if ((tr >> 52) & 1) != 0 {
-                return emitUnclosedComment(inout out, count: count, sawNl: sawNl, start: triviaStart, end: nextI, total: n)
+                return emitUnclosedComment(&out, count: count, sawNl: sawNl, start: triviaStart, end: nextI, total: n)
             }
             i = nextI
             if i >= n {
-                return appendPackedToken(inout out, count: count, kind: 0, flags: sawNl ? 1 : 0, offset: n, length: 0)
+                return appendPackedToken(&out, count: count, kind: 0, flags: sawNl ? 1 : 0, offset: n, length: 0)
             }
             b = src[i]
             cls = asciiClass(b)
@@ -386,10 +386,10 @@ spec {
         let tok: u64 = scanAnyTokenPacked(src, from: i, byte: b, cls: cls)
         let end: usize = (tok & 0xFFFFFFFF) as usize
         let flags: u8 = (sawNl ? 1 : 0) | ((firstToken2 || i > triviaStart) ? 0 : 2) | (((tok >> 52) & 0x0F) as u8)
-        count = appendPackedToken(inout out, count: count, kind: ((tok >> 56) & 0xFF) as u8, flags: flags, offset: i, length: end - i)
+        count = appendPackedToken(&out, count: count, kind: ((tok >> 56) & 0xFF) as u8, flags: flags, offset: i, length: end - i)
         i = end
         firstToken2 = false
     }
 
-    appendPackedToken(inout out, count: count, kind: 0, flags: 0, offset: n, length: 0)
+    appendPackedToken(&out, count: count, kind: 0, flags: 0, offset: n, length: 0)
 }

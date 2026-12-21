@@ -163,8 +163,8 @@ pub struct WebSocket: Sendable {
             combined[24 + i] = guid[i]
         }
         var sha = Span<u8>(capacity: 20)
-        WebSocket.sha1Short(combined, length: 60, inout sha)
-        Base64.encode(sha, len: 20, inout acceptOut28, url: false)
+        WebSocket.sha1Short(combined, length: 60, &sha)
+        Base64.encode(sha, len: 20, &acceptOut28, url: false)
     }
 
     private static fun failFrame() -> WebSocketFrame spec { effects no_alloc, no_recursion } {
@@ -294,7 +294,7 @@ test "WebSocket matches official RFC 6455 §1.3 Sec-WebSocket-Accept vector & en
     let key: Span<u8> = "dGhlIHNhbXBsZSBub25jZQ=="
     let expected: Span<u8> = "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
     var accept = Span<u8>(capacity: 28)
-    let aLen: usize = WebSocket.computeAcceptKey(key, length: 24, inout accept)
+    let aLen: usize = WebSocket.computeAcceptKey(key, length: 24, &accept)
     var acceptOk: bool = aLen == 28
     for i in 0..28 {
         if accept[i] != expected[i] {
@@ -311,9 +311,9 @@ test "WebSocket matches official RFC 6455 §1.3 Sec-WebSocket-Accept vector & en
     let msg: Span<u8> = "Hello-WS!"
     var wire = Span<u8>(capacity: 64)
     var decoded = Span<u8>(capacity: 64)
-    let wLen: usize = WebSocket.encodeFrame(inout wire, fin: true, opcode: WebSocketOpcode.text, masked: true, maskKey, msg, payLen: msg.count)
+    let wLen: usize = WebSocket.encodeFrame(&wire, fin: true, opcode: WebSocketOpcode.text, masked: true, maskKey, msg, payLen: msg.count)
     let f: WebSocketFrame = WebSocket.decodeFrame(wire, available: wLen, expectMasked: true, maxPayload: 4096)
-    WebSocket.applyMask(wire, at: f.payloadOffset, length: f.payloadLength, wire, at: f.maskOffset, inout decoded)
+    WebSocket.applyMask(wire, at: f.payloadOffset, length: f.payloadLength, wire, at: f.maskOffset, &decoded)
     var msgOk: bool = f.ok && f.fin && f.opcode == 1 && f.payloadLength == 9
     for i in 0..9 {
         if decoded[i] != msg[i] {

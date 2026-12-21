@@ -308,8 +308,8 @@ pub struct CalcFormat {
             out[pos] = 45
             pos += 1
         }
-        pos = CalcFormat.writeIntDigits(mag / 1_000_000, inout out, at: pos)
-        CalcFormat.writeFracDigits(mag % 1_000_000, forceDot: forceDot, minFrac: minFrac, inout out, at: pos)
+        pos = CalcFormat.writeIntDigits(mag / 1_000_000, &out, at: pos)
+        CalcFormat.writeFracDigits(mag % 1_000_000, forceDot: forceDot, minFrac: minFrac, &out, at: pos)
     }
 }
 
@@ -346,7 +346,7 @@ suite "examples.calc_engine arithmetic, decimals, percent, repeated equals, and 
         c.press(2)
         c.press(15)
         var buf = Span<u8>(capacity: 24)
-        let n: usize = CalcFormat.format(c.value, forceDot: false, minFrac: 0, inout buf)
+        let n: usize = CalcFormat.format(c.value, forceDot: false, minFrac: 0, &buf)
         let fmtOk: bool = n == 3 && buf[0] == 48 && buf[1] == 46 && buf[2] == 51
         expect(addOk)
         expect(mulOk)

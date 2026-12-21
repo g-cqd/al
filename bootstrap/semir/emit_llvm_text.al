@@ -33,7 +33,7 @@ pub struct SemLlvmText {
         requires out.count <= 2_000_000 && cur.count >= 1
     } {
         if val == 0 {
-            SemLlvmText.putByte(inout out, inout cur, 48)
+            SemLlvmText.putByte(&out, &cur, 48)
             return
         }
         var digits: Span<u8> = Span<u8>(stack: 24)
@@ -47,7 +47,7 @@ pub struct SemLlvmText {
         for i in 0..n {
             let idx: usize = n - 1 - i
             if idx < 24 {
-                SemLlvmText.putByte(inout out, inout cur, digits[idx])
+                SemLlvmText.putByte(&out, &cur, digits[idx])
             }
         }
     }
@@ -57,9 +57,9 @@ pub struct SemLlvmText {
         effects no_alloc, no_recursion
         requires out.count <= 2_000_000 && cur.count >= 1
     } {
-        SemLlvmText.putByte(inout out, inout cur, a)
-        SemLlvmText.putByte(inout out, inout cur, b)
-        SemLlvmText.putByte(inout out, inout cur, c)
+        SemLlvmText.putByte(&out, &cur, a)
+        SemLlvmText.putByte(&out, &cur, b)
+        SemLlvmText.putByte(&out, &cur, c)
     }
 
     private static fun putLit4(out: inout Span<u8>, cur: inout Span<u32>, _ a: u8, _ b: u8, _ c: u8, _ d: u8)
@@ -67,8 +67,8 @@ pub struct SemLlvmText {
         effects no_alloc, no_recursion
         requires out.count <= 2_000_000 && cur.count >= 1
     } {
-        SemLlvmText.putLit3(inout out, inout cur, a, b, c)
-        SemLlvmText.putByte(inout out, inout cur, d)
+        SemLlvmText.putLit3(&out, &cur, a, b, c)
+        SemLlvmText.putByte(&out, &cur, d)
     }
 
     private static fun putLit5(out: inout Span<u8>, cur: inout Span<u32>, _ a: u8, _ b: u8, _ c: u8, _ d: u8, _ e: u8)
@@ -76,8 +76,8 @@ pub struct SemLlvmText {
         effects no_alloc, no_recursion
         requires out.count <= 2_000_000 && cur.count >= 1
     } {
-        SemLlvmText.putLit4(inout out, inout cur, a, b, c, d)
-        SemLlvmText.putByte(inout out, inout cur, e)
+        SemLlvmText.putLit4(&out, &cur, a, b, c, d)
+        SemLlvmText.putByte(&out, &cur, e)
     }
 
     /// Formats the LLVM integer type name (`i1`/`i8`/`i16`/`i32`/`i64`) for `bitWidth`.
@@ -86,8 +86,8 @@ pub struct SemLlvmText {
         effects no_alloc, no_recursion
         requires out.count <= 2_000_000 && cur.count >= 1
     } {
-        SemLlvmText.putByte(inout out, inout cur, 105) // 'i'
-        SemLlvmText.putU64(inout out, inout cur, bitWidth as u64)
+        SemLlvmText.putByte(&out, &cur, 105) // 'i'
+        SemLlvmText.putU64(&out, &cur, bitWidth as u64)
     }
 
     private static fun putOpMnemonic(out: inout Span<u8>, cur: inout Span<u32>, op: u32)
@@ -96,39 +96,39 @@ pub struct SemLlvmText {
         requires out.count <= 2_000_000 && cur.count >= 1
     } {
         if op == SemLlvmOp.add() {
-            SemLlvmText.putLit3(inout out, inout cur, 97, 100, 100) // add
+            SemLlvmText.putLit3(&out, &cur, 97, 100, 100) // add
             return
         }
         if op == SemLlvmOp.sub() {
-            SemLlvmText.putLit3(inout out, inout cur, 115, 117, 98) // sub
+            SemLlvmText.putLit3(&out, &cur, 115, 117, 98) // sub
             return
         }
         if op == SemLlvmOp.mul() {
-            SemLlvmText.putLit3(inout out, inout cur, 109, 117, 108) // mul
+            SemLlvmText.putLit3(&out, &cur, 109, 117, 108) // mul
             return
         }
         if op == SemLlvmOp.udiv() {
-            SemLlvmText.putLit4(inout out, inout cur, 117, 100, 105, 118) // udiv
+            SemLlvmText.putLit4(&out, &cur, 117, 100, 105, 118) // udiv
             return
         }
         if op == SemLlvmOp.bitOr() {
-            SemLlvmText.putByte(inout out, inout cur, 111)
-            SemLlvmText.putByte(inout out, inout cur, 114)
+            SemLlvmText.putByte(&out, &cur, 111)
+            SemLlvmText.putByte(&out, &cur, 114)
             return
         }
         if op == SemLlvmOp.lshr() {
-            SemLlvmText.putLit4(inout out, inout cur, 108, 115, 104, 114) // lshr
+            SemLlvmText.putLit4(&out, &cur, 108, 115, 104, 114) // lshr
             return
         }
         if op == SemLlvmOp.zext() {
-            SemLlvmText.putLit4(inout out, inout cur, 122, 101, 120, 116) // zext
+            SemLlvmText.putLit4(&out, &cur, 122, 101, 120, 116) // zext
             return
         }
         if op == SemLlvmOp.gep() {
-            SemLlvmText.putLit3(inout out, inout cur, 103, 101, 116)
-            SemLlvmText.putLit4(inout out, inout cur, 101, 108, 101, 109)
-            SemLlvmText.putLit3(inout out, inout cur, 101, 110, 116)
-            SemLlvmText.putLit3(inout out, inout cur, 112, 116, 114)
+            SemLlvmText.putLit3(&out, &cur, 103, 101, 116)
+            SemLlvmText.putLit4(&out, &cur, 101, 108, 101, 109)
+            SemLlvmText.putLit3(&out, &cur, 101, 110, 116)
+            SemLlvmText.putLit3(&out, &cur, 112, 116, 114)
         }
     }
 
@@ -141,27 +141,27 @@ pub struct SemLlvmText {
     } {
         let op: u32 = SemLlvmEmit.readOp(irOut, at: idx)
         let f: u16 = SemLlvmEmit.readFlags(irOut, at: idx)
-        SemLlvmText.putOpMnemonic(inout out, inout cur, op: op)
+        SemLlvmText.putOpMnemonic(&out, &cur, op: op)
         if (f & SemLlvmOp.irFlagNuw()) != 0 {
-            SemLlvmText.putLit4(inout out, inout cur, 32, 110, 117, 119) // " nuw"
+            SemLlvmText.putLit4(&out, &cur, 32, 110, 117, 119) // " nuw"
         }
         if (f & SemLlvmOp.irFlagNsw()) != 0 {
-            SemLlvmText.putLit4(inout out, inout cur, 32, 110, 115, 119) // " nsw"
+            SemLlvmText.putLit4(&out, &cur, 32, 110, 115, 119) // " nsw"
         }
         if (f & SemLlvmOp.irFlagExact()) != 0 {
-            SemLlvmText.putByte(inout out, inout cur, 32)
-            SemLlvmText.putLit5(inout out, inout cur, 101, 120, 97, 99, 116) // " exact"
+            SemLlvmText.putByte(&out, &cur, 32)
+            SemLlvmText.putLit5(&out, &cur, 101, 120, 97, 99, 116) // " exact"
         }
         if (f & SemLlvmOp.irFlagNneg()) != 0 {
-            SemLlvmText.putLit5(inout out, inout cur, 32, 110, 110, 101, 103) // " nneg"
+            SemLlvmText.putLit5(&out, &cur, 32, 110, 110, 101, 103) // " nneg"
         }
         if (f & SemLlvmOp.irFlagDisjoint()) != 0 {
-            SemLlvmText.putLit4(inout out, inout cur, 32, 100, 105, 115)
-            SemLlvmText.putLit5(inout out, inout cur, 106, 111, 105, 110, 116) // " disjoint"
+            SemLlvmText.putLit4(&out, &cur, 32, 100, 105, 115)
+            SemLlvmText.putLit5(&out, &cur, 106, 111, 105, 110, 116) // " disjoint"
         }
         if (f & SemLlvmOp.irFlagInbounds()) != 0 {
-            SemLlvmText.putLit4(inout out, inout cur, 32, 105, 110, 98)
-            SemLlvmText.putLit5(inout out, inout cur, 111, 117, 110, 100, 115) // " inbounds"
+            SemLlvmText.putLit4(&out, &cur, 32, 105, 110, 98)
+            SemLlvmText.putLit5(&out, &cur, 111, 117, 110, 100, 115) // " inbounds"
         }
     }
 
@@ -178,17 +178,17 @@ pub struct SemLlvmText {
             return false
         }
         let upper: u64 = SemProofFacts.llvmRangeUpper(hi: hi, bitWidth: bitWidth)
-        SemLlvmText.putByte(inout out, inout cur, 33) // '!'
-        SemLlvmText.putByte(inout out, inout cur, 123) // '{'
-        SemLlvmText.putIntType(inout out, inout cur, bitWidth: bitWidth)
-        SemLlvmText.putByte(inout out, inout cur, 32)
-        SemLlvmText.putU64(inout out, inout cur, lo)
-        SemLlvmText.putByte(inout out, inout cur, 44) // ','
-        SemLlvmText.putByte(inout out, inout cur, 32)
-        SemLlvmText.putIntType(inout out, inout cur, bitWidth: bitWidth)
-        SemLlvmText.putByte(inout out, inout cur, 32)
-        SemLlvmText.putU64(inout out, inout cur, upper)
-        SemLlvmText.putByte(inout out, inout cur, 125) // '}'
+        SemLlvmText.putByte(&out, &cur, 33) // '!'
+        SemLlvmText.putByte(&out, &cur, 123) // '{'
+        SemLlvmText.putIntType(&out, &cur, bitWidth: bitWidth)
+        SemLlvmText.putByte(&out, &cur, 32)
+        SemLlvmText.putU64(&out, &cur, lo)
+        SemLlvmText.putByte(&out, &cur, 44) // ','
+        SemLlvmText.putByte(&out, &cur, 32)
+        SemLlvmText.putIntType(&out, &cur, bitWidth: bitWidth)
+        SemLlvmText.putByte(&out, &cur, 32)
+        SemLlvmText.putU64(&out, &cur, upper)
+        SemLlvmText.putByte(&out, &cur, 125) // '}'
         true
     }
 }

@@ -39,10 +39,10 @@ pub struct AstProtocolParser {
             if k == 46 && angle > 0 {
                 angle = angle -% 1
             }
-            let _t: u32 = AstArena.bump(tokens, inout st)
+            let _t: u32 = AstArena.bump(tokens, &st)
             if AstProtocolParser.shouldRecordConformance(inWhere: inWhere, angle: angle, prevKind: k, nextKind: tokenKind(AstArena.cur(tokens, st))) && n < members.count {
-                let pTok: u32 = AstArena.bump(tokens, inout st)
-                members[n] = AstArena.alloc(inout ast, inout st, kind: AstKind.conformanceDeclaration(), aux: 0, tok: pTok, a: 0, b: 0)
+                let pTok: u32 = AstArena.bump(tokens, &st)
+                members[n] = AstArena.alloc(&ast, &st, kind: AstKind.conformanceDeclaration(), aux: 0, tok: pTok, a: 0, b: 0)
                 n = n +% 1
             }
         }
@@ -51,7 +51,7 @@ pub struct AstProtocolParser {
 
     /// Skips one requirement (`fun f(self) -> T`, `type A`, ...) up to the next member at depth 0.
     private static fun skipRequirement(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) {
-        let _first: u32 = AstArena.bump(tokens, inout st)
+        let _first: u32 = AstArena.bump(tokens, &st)
         var depth: u32 = 0
         for tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
             let cur: u64 = AstArena.cur(tokens, st)
@@ -65,7 +65,7 @@ pub struct AstProtocolParser {
             if (k == 34 || k == 36) && depth > 0 {
                 depth = depth -% 1
             }
-            let _t: u32 = AstArena.bump(tokens, inout st)
+            let _t: u32 = AstArena.bump(tokens, &st)
         }
     }
 
@@ -74,109 +74,109 @@ pub struct AstProtocolParser {
         var params: Span<u32> = Span<u32>(stack: 8)
         var n: usize = 0
         if tokenKind(AstArena.cur(tokens, st)) == 35 {
-            let _lp: u32 = AstArena.bump(tokens, inout st)
+            let _lp: u32 = AstArena.bump(tokens, &st)
         }
         for tokenKind(AstArena.cur(tokens, st)) == 25 limit 8 {
-            var nameTok: u32 = AstArena.bump(tokens, inout st)
+            var nameTok: u32 = AstArena.bump(tokens, &st)
             if tokenKind(AstArena.cur(tokens, st)) == 25 {
-                nameTok = AstArena.bump(tokens, inout st)
+                nameTok = AstArena.bump(tokens, &st)
             }
             if tokenKind(AstArena.cur(tokens, st)) == 41 {
-                let _cl: u32 = AstArena.bump(tokens, inout st)
+                let _cl: u32 = AstArena.bump(tokens, &st)
             }
-            let ty: u32 = AstExprParser.parseType(src, tokens, inout ast, inout st)
+            let ty: u32 = AstExprParser.parseType(src, tokens, &ast, &st)
             if n < params.count {
-                params[n] = AstArena.alloc(inout ast, inout st, kind: AstKind.parameterDeclaration(), aux: 0, tok: nameTok, a: ty, b: nameTok)
+                params[n] = AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration(), aux: 0, tok: nameTok, a: ty, b: nameTok)
                 n = n +% 1
             }
-            if tokenKind(AstArena.cur(tokens, st)) == 39 { let _cm: u32 = AstArena.bump(tokens, inout st) } else {
+            if tokenKind(AstArena.cur(tokens, st)) == 39 { let _cm: u32 = AstArena.bump(tokens, &st) } else {
                 break
             }
         }
         if tokenKind(AstArena.cur(tokens, st)) == 36 {
-            let _rp: u32 = AstArena.bump(tokens, inout st)
+            let _rp: u32 = AstArena.bump(tokens, &st)
         }
         st[7] = n as u32
-        AstArena.commitList(inout extra, inout st, params, count: n)
+        AstArena.commitList(&extra, &st, params, count: n)
     }
 
     private static fun parsePredicates(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         var preds: Span<u32> = Span<u32>(stack: 16)
         var n: usize = 0
         if tokenKind(AstArena.cur(tokens, st)) == 33 {
-            let _lb: u32 = AstArena.bump(tokens, inout st)
+            let _lb: u32 = AstArena.bump(tokens, &st)
         }
         for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 32 {
             let before: u32 = st[0]
             if tokenKind(AstArena.cur(tokens, st)) != 40 {
-                let pred: u32 = AstExprParser.parseExpression(src, tokens, inout ast, inout extra, inout st)
+                let pred: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
                 if pred != 0 && n < preds.count {
                     preds[n] = pred
                     n = n +% 1
                 }
             }
             if tokenKind(AstArena.cur(tokens, st)) == 40 || st[0] == before {
-                let _adv: u32 = AstArena.bump(tokens, inout st)
+                let _adv: u32 = AstArena.bump(tokens, &st)
             }
         }
         if tokenKind(AstArena.cur(tokens, st)) == 34 {
-            let _rb: u32 = AstArena.bump(tokens, inout st)
+            let _rb: u32 = AstArena.bump(tokens, &st)
         }
         st[7] = n as u32
-        AstArena.commitList(inout extra, inout st, preds, count: n)
+        AstArena.commitList(&extra, &st, preds, count: n)
     }
 
     private static fun parseAxiom(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
-        let _kw: u32 = AstArena.bump(tokens, inout st)
-        let nameTok: u32 = AstArena.bump(tokens, inout st)
-        let pOff: u32 = AstProtocolParser.parseAxiomParams(src, tokens, inout ast, inout extra, inout st)
+        let _kw: u32 = AstArena.bump(tokens, &st)
+        let nameTok: u32 = AstArena.bump(tokens, &st)
+        let pOff: u32 = AstProtocolParser.parseAxiomParams(src, tokens, &ast, &extra, &st)
         let pCnt: u32 = st[7]
         var guardNode: u32 = 0
         if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x6572656877, len: 5) {
-            let _wh: u32 = AstArena.bump(tokens, inout st)
+            let _wh: u32 = AstArena.bump(tokens, &st)
             let savedNoTrail: u32 = st[5]
             st[5] = 1
-            guardNode = AstExprParser.parseExpression(src, tokens, inout ast, inout extra, inout st)
+            guardNode = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
             st[5] = savedNoTrail
         }
-        let predOff: u32 = AstProtocolParser.parsePredicates(src, tokens, inout ast, inout extra, inout st)
+        let predOff: u32 = AstProtocolParser.parsePredicates(src, tokens, &ast, &extra, &st)
         let predCnt: u32 = st[7]
         let meta: u32 = st[2]
-        AstArena.pushExtra(inout extra, inout st, pOff)
-        AstArena.pushExtra(inout extra, inout st, pCnt)
-        AstArena.pushExtra(inout extra, inout st, guardNode)
-        AstArena.pushExtra(inout extra, inout st, predOff)
-        AstArena.pushExtra(inout extra, inout st, predCnt)
-        AstArena.alloc(inout ast, inout st, kind: AstKind.axiomDeclaration(), aux: 0, tok: nameTok, a: meta, b: 0)
+        AstArena.pushExtra(&extra, &st, pOff)
+        AstArena.pushExtra(&extra, &st, pCnt)
+        AstArena.pushExtra(&extra, &st, guardNode)
+        AstArena.pushExtra(&extra, &st, predOff)
+        AstArena.pushExtra(&extra, &st, predCnt)
+        AstArena.alloc(&ast, &st, kind: AstKind.axiomDeclaration(), aux: 0, tok: nameTok, a: meta, b: 0)
     }
 
     /// Parses `protocol Name [: Parents] { ... }` keeping only its axioms.
     pub static fun parseProtocol(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
-        let _kw: u32 = AstArena.bump(tokens, inout st)
-        let nameTok: u32 = AstArena.bump(tokens, inout st)
+        let _kw: u32 = AstArena.bump(tokens, &st)
+        let nameTok: u32 = AstArena.bump(tokens, &st)
         for tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
-            let _t: u32 = AstArena.bump(tokens, inout st)
+            let _t: u32 = AstArena.bump(tokens, &st)
         }
         if tokenKind(AstArena.cur(tokens, st)) == 33 {
-            let _lb: u32 = AstArena.bump(tokens, inout st)
+            let _lb: u32 = AstArena.bump(tokens, &st)
         }
         var members: Span<u32> = Span<u32>(stack: 32)
         var n: usize = 0
         for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 128 {
             if AstProtocolParser.isAxiomWord(src, AstArena.cur(tokens, st)) {
-                let ax: u32 = AstProtocolParser.parseAxiom(src, tokens, inout ast, inout extra, inout st)
+                let ax: u32 = AstProtocolParser.parseAxiom(src, tokens, &ast, &extra, &st)
                 if n < members.count {
                     members[n] = ax
                     n = n +% 1
                 }
             } else {
-                AstProtocolParser.skipRequirement(src, tokens, inout st)
+                AstProtocolParser.skipRequirement(src, tokens, &st)
             }
         }
         if tokenKind(AstArena.cur(tokens, st)) == 34 {
-            let _rb: u32 = AstArena.bump(tokens, inout st)
+            let _rb: u32 = AstArena.bump(tokens, &st)
         }
-        let off: u32 = AstArena.commitList(inout extra, inout st, members, count: n)
-        AstArena.alloc(inout ast, inout st, kind: AstKind.protocolDeclaration(), aux: 0, tok: nameTok, a: off, b: n as u32)
+        let off: u32 = AstArena.commitList(&extra, &st, members, count: n)
+        AstArena.alloc(&ast, &st, kind: AstKind.protocolDeclaration(), aux: 0, tok: nameTok, a: off, b: n as u32)
     }
 }

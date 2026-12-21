@@ -132,7 +132,7 @@ struct AuditRemediationTests {
                 if dst.count > 0 && src.count > 0 { dst[0] = src[0] }
             }
             pub fun bad(buf: inout Span<u8>) {
-                copyPart(inout buf, buf[0..4])
+                copyPart(&buf, buf[0..4])
             }
             """
         let checked = Checker.check(try Parser.parse(src))

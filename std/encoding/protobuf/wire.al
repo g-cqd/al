@@ -232,7 +232,7 @@ pub struct ProtoWire: Sendable {
         if number == 0 || number > ProtoWire.maximumFieldNumber || wireType > 5 {
             return position
         }
-        ProtoWire.putVarint(inout out, at: position, (((number as u64) << 3) | (wireType as u64)))
+        ProtoWire.putVarint(&out, at: position, (((number as u64) << 3) | (wireType as u64)))
     }
 
     /// Reads a tag as a packed word `(status << 48) | (consumed << 40) | (wireType << 32) | fieldNumber` (scalar contract, usable across
@@ -286,7 +286,7 @@ pub struct ProtoWire: Sendable {
         if position + 4 > out.count {
             return position
         }
-        Endian.storeLE32(inout out, at: position, value)
+        Endian.storeLE32(&out, at: position, value)
     }
 
     /// Appends `value` as 8 little-endian bytes; returns the new cursor (unchanged if it does not fit).
@@ -299,7 +299,7 @@ pub struct ProtoWire: Sendable {
         if position + 8 > out.count {
             return position
         }
-        Endian.storeLE64(inout out, at: position, value)
+        Endian.storeLE64(&out, at: position, value)
     }
 
     // MARK: Length-delimited
@@ -352,11 +352,11 @@ pub struct ProtoWire: Sendable {
         requires position <= out.count && out.count <= 1_000_000_000 && n <= payload.count && payload.count <= 1_000_000_000
         ensures result >= position && result <= out.count
     } {
-        let afterTag: usize = ProtoWire.putTag(inout out, at: position, number: number, wireType: WireType.lengthDelimited)
+        let afterTag: usize = ProtoWire.putTag(&out, at: position, number: number, wireType: WireType.lengthDelimited)
         if afterTag == position {
             return position
         }
-        let afterLength: usize = ProtoWire.putVarint(inout out, at: afterTag, n as u64)
+        let afterLength: usize = ProtoWire.putVarint(&out, at: afterTag, n as u64)
         if afterLength == afterTag || afterLength + n > out.count {
             return position
         }
@@ -369,9 +369,9 @@ pub struct ProtoWire: Sendable {
 
 test "varints: minimal encode, ten-byte maximum, non-minimal accepted, eleventh byte / tenth byte > 1 / truncation refused" {
     var out = Span<u8>(capacity: 32)
-    var ok: bool = ProtoWire.putVarint(inout out, at: 0, 0) == 1 && out[0] == 0
-    ok = ok && ProtoWire.putVarint(inout out, at: 0, 300) == 2 && out[0] == 0xAC && out[1] == 0x02
-    let end: usize = ProtoWire.putVarint(inout out, at: 0, 18_446_744_073_709_551_615)
+    var ok: bool = ProtoWire.putVarint(&out, at: 0, 0) == 1 && out[0] == 0
+    ok = ok && ProtoWire.putVarint(&out, at: 0, 300) == 2 && out[0] == 0xAC && out[1] == 0x02
+    let end: usize = ProtoWire.putVarint(&out, at: 0, 18_446_744_073_709_551_615)
     ok = ok && end == 10 && out[8] == 0xFF && out[9] == 0x01 && ProtoWire.varintSize(18_446_744_073_709_551_615) == 10
     ok = ok && ProtoWire.varintSize(127) == 1 && ProtoWire.varintSize(128) == 2 && ProtoWire.varintSize(0x7FFF_FFFF_FFFF_FFFF) == 9
     let r: VarintResult = ProtoWire.readVarint(out, at: 0, end: 10)
@@ -386,7 +386,7 @@ test "varints: minimal encode, ten-byte maximum, non-minimal accepted, eleventh 
     ok = ok && ProtoWire.readVarint(eleven, at: 0, end: 11).status == WireStatus.malformedVarint
     ok = ok && ProtoWire.readVarint(cut, at: 0, end: 2).status == WireStatus.truncated && ProtoWire.readVarint(cut, at: 0, end: 0).status == WireStatus.truncated
     var tiny = Span<u8>(capacity: 1)
-    ok && ProtoWire.putVarint(inout tiny, at: 0, 300) == 0
+    ok && ProtoWire.putVarint(&tiny, at: 0, 300) == 0
 }
 
 test "zig-zag round-trips at the extremes and matches the spec table" {
@@ -406,11 +406,11 @@ test "zig-zag round-trips at the extremes and matches the spec table" {
 
 test "tags: field/wire packing, field 0, wire types 6-7 and over-long tags are refused; fixed-width and length-delimited writers" {
     var out = Span<u8>(capacity: 64)
-    var ok: bool = ProtoWire.putTag(inout out, at: 0, number: 1, wireType: WireType.varint) == 1 && out[0] == 0x08
-    ok = ok && ProtoWire.putTag(inout out, at: 0, number: 2, wireType: WireType.lengthDelimited) == 1 && out[0] == 0x12
-    ok = ok && ProtoWire.putTag(inout out, at: 0, number: 0, wireType: 0) == 0 && ProtoWire.putTag(inout out, at: 0, number: 536_870_912, wireType: 0) == 0
-    ok = ok && ProtoWire.putTag(inout out, at: 0, number: 5, wireType: 7) == 0
-    ok = ok && ProtoWire.putTag(inout out, at: 0, number: 536_870_911, wireType: WireType.fixed32) == 5
+    var ok: bool = ProtoWire.putTag(&out, at: 0, number: 1, wireType: WireType.varint) == 1 && out[0] == 0x08
+    ok = ok && ProtoWire.putTag(&out, at: 0, number: 2, wireType: WireType.lengthDelimited) == 1 && out[0] == 0x12
+    ok = ok && ProtoWire.putTag(&out, at: 0, number: 0, wireType: 0) == 0 && ProtoWire.putTag(&out, at: 0, number: 536_870_912, wireType: 0) == 0
+    ok = ok && ProtoWire.putTag(&out, at: 0, number: 5, wireType: 7) == 0
+    ok = ok && ProtoWire.putTag(&out, at: 0, number: 536_870_911, wireType: WireType.fixed32) == 5
     let t: TagResult = ProtoWire.readTag(out, at: 0, end: 5)
     ok = ok && t.status == WireStatus.ok && t.number == 536_870_911 && t.wireType == WireType.fixed32 && t.consumed == 5
     let zero: Span<u8> = [0x00]
@@ -422,13 +422,13 @@ test "tags: field/wire packing, field 0, wire types 6-7 and over-long tags are r
     ok = ok && ProtoWire.readTag(wire6, at: 0, end: 1).status == WireStatus.invalidWireType && ProtoWire.readTag(wire7, at: 0, end: 1).status == WireStatus.invalidWireType
     ok = ok && ProtoWire.readTag(long, at: 0, end: 6).status == WireStatus.invalidTag && ProtoWire.readTag(over32, at: 0, end: 5).status == WireStatus.invalidTag
     var fx = Span<u8>(capacity: 16)
-    ok = ok && ProtoWire.putFixed32(inout fx, at: 0, 0x0102_0304) == 4 && fx[0] == 4 && fx[3] == 1
-    ok = ok && ProtoWire.putFixed64(inout fx, at: 4, 0x0102_0304_0506_0708) == 12 && fx[4] == 8 && fx[11] == 1
+    ok = ok && ProtoWire.putFixed32(&fx, at: 0, 0x0102_0304) == 4 && fx[0] == 4 && fx[3] == 1
+    ok = ok && ProtoWire.putFixed64(&fx, at: 4, 0x0102_0304_0506_0708) == 12 && fx[4] == 8 && fx[11] == 1
     var small = Span<u8>(capacity: 3)
-    ok = ok && ProtoWire.putFixed32(inout small, at: 0, 1) == 0
+    ok = ok && ProtoWire.putFixed32(&small, at: 0, 1) == 0
     let payload: Span<u8> = "testing"
     var ld = Span<u8>(capacity: 32)
-    let e: usize = ProtoWire.putLengthDelimited(inout ld, at: 0, number: 2, payload, length: payload.count)
+    let e: usize = ProtoWire.putLengthDelimited(&ld, at: 0, number: 2, payload, length: payload.count)
     ok = ok && e == 9 && ld[0] == 0x12 && ld[1] == 7 && ld[2] == 116
     let span: u64 = ProtoWire.payloadSpan(ld, at: 1, end: e)
     ok = ok && (span >> 32) == 2 && (span & 0xFFFF_FFFF) == 9

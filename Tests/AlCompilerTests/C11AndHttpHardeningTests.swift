@@ -122,13 +122,13 @@ struct C11AndHttpHardeningTests {
                 // 1. Bare LF in chunk extension MUST be rejected (no HTTP/1.1 request smuggling)!
                 var dst: Span<u8> = Span<u8>(stack: 64)
                 let smuggle: Span<u8> = "5;x\\nSMUG\\r\\nHello\\r\\n0\\r\\n\\r\\n"
-                let r1: ChunkDecodeResult = ChunkedCodec.decode(smuggle, length: smuggle.count, inout dst, maximumBody: 64)
+                let r1: ChunkDecodeResult = ChunkedCodec.decode(smuggle, length: smuggle.count, &dst, maximumBody: 64)
                 if r1.status != HTTPError.invalidChunk { return 1 }
 
                 // 2. Destination buffer smaller than decoded payload MUST return bodyTooLarge (never silent truncation)!
                 var tiny4: Span<u8> = Span<u8>(stack: 4)
                 let valid2: Span<u8> = "5\\r\\nHello\\r\\n6\\r\\n World\\r\\n0\\r\\n\\r\\n"
-                let r2: ChunkDecodeResult = ChunkedCodec.decode(valid2, length: valid2.count, inout tiny4, maximumBody: 1024)
+                let r2: ChunkDecodeResult = ChunkedCodec.decode(valid2, length: valid2.count, &tiny4, maximumBody: 1024)
                 if r2.status != HTTPError.bodyTooLarge { return 2 }
 
                 // 3. HTTP1Parser.isH2CPreface MUST verify all 24 exact bytes!
@@ -163,11 +163,11 @@ struct C11AndHttpHardeningTests {
                 var ctrl: Span<u64> = Span<u64>(stack: 12)
                 var wheel: Span<u32> = Span<u32>(capacity: 49_408)
                 var changes: Span<u8> = Span<u8>(stack: 4096)
-                ConnectionSlab.initialize(inout meta, inout ctrl, inout wheel, slots: 4, ingressFileDescriptor: 99, nowNanoseconds: 1_000_000_000, headerTimeoutNanoseconds: 200_000_000)
-                let s0: usize = ConnectionSlab.allocateSlot(inout meta, inout ctrl, inout wheel, inout changes, slots: 4, fileDescriptor: 999, nowNanoseconds: 1_000_000_000)
+                ConnectionSlab.initialize(&meta, &ctrl, &wheel, slots: 4, ingressFileDescriptor: 99, nowNanoseconds: 1_000_000_000, headerTimeoutNanoseconds: 200_000_000)
+                let s0: usize = ConnectionSlab.allocateSlot(&meta, &ctrl, &wheel, &changes, slots: 4, fileDescriptor: 999, nowNanoseconds: 1_000_000_000)
                 ctrl[4] = 1
                 ctrl[5] = 128
-                ConnectionSlab.closeSlot(inout meta, inout ctrl, inout wheel, inout changes, slot: s0)
+                ConnectionSlab.closeSlot(&meta, &ctrl, &wheel, &changes, slot: s0)
                 if ctrl[4] != 1 { return 7 }
                 0
             }

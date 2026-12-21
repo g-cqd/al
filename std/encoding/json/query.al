@@ -47,7 +47,7 @@ pub struct JSONQuery: Sendable {
             }
             return 1
         }
-        let decoded: usize = JSONString.unescape(buf, start: start, end: start + length, inout scratch)
+        let decoded: usize = JSONString.unescape(buf, start: start, end: start + length, &scratch)
         if decoded > scratch.count {
             return 2
         }
@@ -85,7 +85,7 @@ pub struct JSONQuery: Sendable {
             if i + 1 >= tape.count {
                 return found
             }
-            if JSONQuery.keyEquals(buf, tape[i], token, tokenLength, inout scratch) == 1 {
+            if JSONQuery.keyEquals(buf, tape[i], token, tokenLength, &scratch) == 1 {
                 found = i + 1
             }
             let following: usize = TapeSlot.next(after: (i + 1) as u64, tape[i + 1]) as usize
@@ -216,7 +216,7 @@ pub struct JSONQuery: Sendable {
             let kind: u64 = TapeSlot.tag(tape[node])
             var next: usize = JSONQuery.none
             if kind == 5 {
-                next = JSONQuery.member(buf, tape, object: node, tokenBuf, length: length, inout keyBuf)
+                next = JSONQuery.member(buf, tape, object: node, tokenBuf, length: length, &keyBuf)
                 if next == JSONQuery.none {
                     // distinguish "absent" from "a key was longer than the scratch": retry with the real needed size is the caller's job
                     var tooBig: bool = false
@@ -354,7 +354,7 @@ test "JSONQuery resolves RFC 6901 pointers: ~0 ~1 escapes, escaped keys, duplica
     var stack = Span<u32>(capacity: 16)
     var scratch = Span<u8>(capacity: 128)
     let doc: Span<u8> = "{\"a/b\":1,\"m~n\":2,\"k\\u0065y\":3,\"dup\":10,\"dup\":20,\"arr\":[5,6,7],\"\":9}"
-    let r: u64 = JSONTape.parse(doc, length: doc.count, inout tape, inout stack, maxDepth: 8)
+    let r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 8)
     var ok: bool = (r >> 32) == 0
     let slash: Span<u8> = "/a~1b"
     let tilde: Span<u8> = "/m~0n"
@@ -362,20 +362,20 @@ test "JSONQuery resolves RFC 6901 pointers: ~0 ~1 escapes, escaped keys, duplica
     let dup: Span<u8> = "/dup"
     let element: Span<u8> = "/arr/2"
     let emptyKey: Span<u8> = "/"
-    var q: u64 = JSONQuery.pointer(doc, tape, slash, length: slash.count, inout scratch)
+    var q: u64 = JSONQuery.pointer(doc, tape, slash, length: slash.count, &scratch)
     ok = ok && (q >> 32) == 0 && JSONQuery.integerValue(doc, tape, index: (q & 0xFFFF_FFFF) as usize) == 1
-    q = JSONQuery.pointer(doc, tape, tilde, length: tilde.count, inout scratch)
+    q = JSONQuery.pointer(doc, tape, tilde, length: tilde.count, &scratch)
     ok = ok && (q >> 32) == 0 && JSONQuery.integerValue(doc, tape, index: (q & 0xFFFF_FFFF) as usize) == 2
-    q = JSONQuery.pointer(doc, tape, escapedKey, length: escapedKey.count, inout scratch)
+    q = JSONQuery.pointer(doc, tape, escapedKey, length: escapedKey.count, &scratch)
     ok = ok && (q >> 32) == 0 && JSONQuery.integerValue(doc, tape, index: (q & 0xFFFF_FFFF) as usize) == 3
-    q = JSONQuery.pointer(doc, tape, dup, length: dup.count, inout scratch)
+    q = JSONQuery.pointer(doc, tape, dup, length: dup.count, &scratch)
     ok = ok && (q >> 32) == 0 && JSONQuery.integerValue(doc, tape, index: (q & 0xFFFF_FFFF) as usize) == 20
-    q = JSONQuery.pointer(doc, tape, element, length: element.count, inout scratch)
+    q = JSONQuery.pointer(doc, tape, element, length: element.count, &scratch)
     ok = ok && (q >> 32) == 0 && JSONQuery.integerValue(doc, tape, index: (q & 0xFFFF_FFFF) as usize) == 7
-    q = JSONQuery.pointer(doc, tape, emptyKey, length: emptyKey.count, inout scratch)
+    q = JSONQuery.pointer(doc, tape, emptyKey, length: emptyKey.count, &scratch)
     ok = ok && (q >> 32) == 0 && JSONQuery.integerValue(doc, tape, index: (q & 0xFFFF_FFFF) as usize) == 9
     let whole: Span<u8> = ""
-    q = JSONQuery.pointer(doc, tape, whole, length: 0, inout scratch)
+    q = JSONQuery.pointer(doc, tape, whole, length: 0, &scratch)
     ok = ok && q == 0
     let leadingZero: Span<u8> = "/arr/01"
     let plus: Span<u8> = "/arr/+1"
@@ -383,19 +383,19 @@ test "JSONQuery resolves RFC 6901 pointers: ~0 ~1 escapes, escaped keys, duplica
     let beyond: Span<u8> = "/arr/3"
     let noSlash: Span<u8> = "arr"
     let missing: Span<u8> = "/nope"
-    ok = ok && (JSONQuery.pointer(doc, tape, leadingZero, length: leadingZero.count, inout scratch) >> 32) == JSONQueryStatus.notFound as u64
-    ok = ok && (JSONQuery.pointer(doc, tape, plus, length: plus.count, inout scratch) >> 32) == JSONQueryStatus.notFound as u64
-    ok = ok && (JSONQuery.pointer(doc, tape, dash, length: dash.count, inout scratch) >> 32) == JSONQueryStatus.notFound as u64
-    ok = ok && (JSONQuery.pointer(doc, tape, beyond, length: beyond.count, inout scratch) >> 32) == JSONQueryStatus.notFound as u64
-    ok = ok && (JSONQuery.pointer(doc, tape, noSlash, length: noSlash.count, inout scratch) >> 32) == JSONQueryStatus.invalidSyntax as u64
-    ok && (JSONQuery.pointer(doc, tape, missing, length: missing.count, inout scratch) >> 32) == JSONQueryStatus.notFound as u64
+    ok = ok && (JSONQuery.pointer(doc, tape, leadingZero, length: leadingZero.count, &scratch) >> 32) == JSONQueryStatus.notFound as u64
+    ok = ok && (JSONQuery.pointer(doc, tape, plus, length: plus.count, &scratch) >> 32) == JSONQueryStatus.notFound as u64
+    ok = ok && (JSONQuery.pointer(doc, tape, dash, length: dash.count, &scratch) >> 32) == JSONQueryStatus.notFound as u64
+    ok = ok && (JSONQuery.pointer(doc, tape, beyond, length: beyond.count, &scratch) >> 32) == JSONQueryStatus.notFound as u64
+    ok = ok && (JSONQuery.pointer(doc, tape, noSlash, length: noSlash.count, &scratch) >> 32) == JSONQueryStatus.invalidSyntax as u64
+    ok && (JSONQuery.pointer(doc, tape, missing, length: missing.count, &scratch) >> 32) == JSONQueryStatus.notFound as u64
 }
 
 test "JSONQuery reads integers exactly at the Int64 boundaries and refuses fractions, exponents and overflow" {
     var tape = Span<u64>(capacity: 32)
     var stack = Span<u32>(capacity: 8)
     let doc: Span<u8> = "[9223372036854775807,-9223372036854775808,9223372036854775808,-9223372036854775809,1.5,1e3,-0,0,12]"
-    let r: u64 = JSONTape.parse(doc, length: doc.count, inout tape, inout stack, maxDepth: 4)
+    let r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 4)
     var ok: bool = (r >> 32) == 0
     ok = ok && JSONQuery.integerStatus(doc, tape, index: 1) == 0 && JSONQuery.integerValue(doc, tape, index: 1) == 9_223_372_036_854_775_807
     ok = ok && JSONQuery.integerStatus(doc, tape, index: 2) == 0 && JSONQuery.integerValue(doc, tape, index: 2) == -9_223_372_036_854_775_807 - 1

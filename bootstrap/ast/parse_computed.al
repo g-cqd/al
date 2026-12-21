@@ -36,11 +36,11 @@ pub struct AstComputedParser {
     private static fun parseVis(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
         var f: u32 = 0
         if tokenKind(AstArena.cur(tokens, st)) == 3 {
-            let _p: u32 = AstArena.bump(tokens, inout st)
+            let _p: u32 = AstArena.bump(tokens, &st)
             f = 1
         }
         if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x65746176697270, len: 7) {
-            let _pr: u32 = AstArena.bump(tokens, inout st)
+            let _pr: u32 = AstArena.bump(tokens, &st)
             f = f | 8
         }
         f
@@ -58,13 +58,13 @@ pub struct AstComputedParser {
         ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, _ params: Span<u32>, pCount: usize,
         returnType: u32, nameToken: u32, aux: u32, body: u32
     ) -> u32 {
-        let pOffset: u32 = AstArena.commitList(inout extra, inout st, params, count: pCount)
+        let pOffset: u32 = AstArena.commitList(&extra, &st, params, count: pCount)
         let metadataOffset: u32 = st[2]
-        AstArena.pushExtra(inout extra, inout st, pOffset)
-        AstArena.pushExtra(inout extra, inout st, pCount as u32)
-        AstArena.pushExtra(inout extra, inout st, returnType)
-        AstArena.pushExtra(inout extra, inout st, 0)
-        AstArena.alloc(inout ast, inout st, kind: AstKind.funDeclaration(), aux: aux, tok: nameToken, a: metadataOffset, b: body)
+        AstArena.pushExtra(&extra, &st, pOffset)
+        AstArena.pushExtra(&extra, &st, pCount as u32)
+        AstArena.pushExtra(&extra, &st, returnType)
+        AstArena.pushExtra(&extra, &st, 0)
+        AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration(), aux: aux, tok: nameToken, a: metadataOffset, b: body)
     }
 
     /// Parses a getter body at the cursor (`{`) into `fun name(self) -> T` (no receiver when `isStatic`).
@@ -74,16 +74,16 @@ pub struct AstComputedParser {
     ) -> u32 {
         let selfTok: u32 = AstFamily1.findSelfToken(src, tokens, from: st[0])
         if isStatic && selfTok != 0xFFFF_FFFF {
-            AstArena.fail(inout st)
+            AstArena.fail(&st)
         }
         var params: Span<u32> = Span<u32>(stack: 2)
         var pCount: usize = 0
         if !isStatic {
-            params[0] = AstFamily1.allocReceiver(inout ast, inout st, mode: 2, owned: false, selfToken: selfTok, keywordToken: keywordToken)
+            params[0] = AstFamily1.allocReceiver(&ast, &st, mode: 2, owned: false, selfToken: selfTok, keywordToken: keywordToken)
             pCount = 1
         }
-        let body: u32 = AstStmtParser.parseBlock(src, tokens, inout ast, inout extra, inout st)
-        AstComputedParser.allocFun(inout ast, inout extra, inout st, params, pCount: pCount, returnType: typeNode, nameToken: nameToken, aux: flags | Wire.funGetterFlag(), body: body)
+        let body: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
+        AstComputedParser.allocFun(&ast, &extra, &st, params, pCount: pCount, returnType: typeNode, nameToken: nameToken, aux: flags | Wire.funGetterFlag(), body: body)
     }
 
     /// Parses `set { ... }` / `set(name) { ... }` (cursor after `set`) into `fun name(mut self, _ newValue: T)`.
@@ -93,22 +93,22 @@ pub struct AstComputedParser {
     ) -> u32 {
         var valueTok: u32 = 0xFFFF_FFFF
         if tokenKind(AstArena.cur(tokens, st)) == 35 {
-            let _lp: u32 = AstArena.bump(tokens, inout st)
-            valueTok = AstArena.bump(tokens, inout st)
+            let _lp: u32 = AstArena.bump(tokens, &st)
+            valueTok = AstArena.bump(tokens, &st)
             if tokenKind(AstArena.cur(tokens, st)) != 36 {
-                AstArena.fail(inout st)
+                AstArena.fail(&st)
             }
-            let _rp: u32 = AstArena.bump(tokens, inout st)
+            let _rp: u32 = AstArena.bump(tokens, &st)
         } else {
             valueTok = AstFamily1.findNewValueToken(src, tokens, from: st[0])
         }
         let selfTok: u32 = AstFamily1.findSelfToken(src, tokens, from: st[0])
         var params: Span<u32> = Span<u32>(stack: 2)
-        params[0] = AstFamily1.allocReceiver(inout ast, inout st, mode: 3, owned: false, selfToken: selfTok, keywordToken: setToken)
+        params[0] = AstFamily1.allocReceiver(&ast, &st, mode: 3, owned: false, selfToken: selfTok, keywordToken: setToken)
         let vTok: u32 = valueTok != 0xFFFF_FFFF ? valueTok : setToken
-        params[1] = AstArena.alloc(inout ast, inout st, kind: AstKind.parameterDeclaration(), aux: 0, tok: vTok, a: typeNode, b: 0xFFFF_FFFF)
-        let body: u32 = AstStmtParser.parseBlock(src, tokens, inout ast, inout extra, inout st)
-        AstComputedParser.allocFun(inout ast, inout extra, inout st, params, pCount: 2, returnType: 0, nameToken: nameToken, aux: flags | Wire.funSetterFlag(), body: body)
+        params[1] = AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration(), aux: 0, tok: vTok, a: typeNode, b: 0xFFFF_FFFF)
+        let body: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
+        AstComputedParser.allocFun(&ast, &extra, &st, params, pCount: 2, returnType: 0, nameToken: nameToken, aux: flags | Wire.funSetterFlag(), body: body)
     }
 
     /// Parses `{ get { ... } set(v) { ... } }` (either order, `set` optional, `get` required); the getter is
@@ -117,28 +117,28 @@ pub struct AstComputedParser {
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>,
         nameToken: u32, typeNode: u32, flags: u32, members: inout Span<u32>, at n: usize
     ) -> usize {
-        let _lb: u32 = AstArena.bump(tokens, inout st)
+        let _lb: u32 = AstArena.bump(tokens, &st)
         var getter: u32 = 0
         var setter: u32 = 0
         for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 4 {
-            let accTok: u32 = AstArena.bump(tokens, inout st)
+            let accTok: u32 = AstArena.bump(tokens, &st)
             let t: u64 = tokens[accTok as usize]
             if AstComputedParser.isGetWord(src, t) && getter == 0 {
-                getter = AstComputedParser.parseGetter(src, tokens, inout ast, inout extra, inout st, nameToken: nameToken, typeNode: typeNode, flags: flags, keywordToken: accTok, isStatic: false)
+                getter = AstComputedParser.parseGetter(src, tokens, &ast, &extra, &st, nameToken: nameToken, typeNode: typeNode, flags: flags, keywordToken: accTok, isStatic: false)
             } else if AstComputedParser.isSetWord(src, t) && setter == 0 {
-                setter = AstComputedParser.parseSetter(src, tokens, inout ast, inout extra, inout st, nameToken: nameToken, typeNode: typeNode, flags: flags, setToken: accTok)
+                setter = AstComputedParser.parseSetter(src, tokens, &ast, &extra, &st, nameToken: nameToken, typeNode: typeNode, flags: flags, setToken: accTok)
             } else {
-                AstArena.fail(inout st)
+                AstArena.fail(&st)
                 break
             }
         }
         if getter == 0 {
-            AstArena.fail(inout st)
+            AstArena.fail(&st)
         }
         if tokenKind(AstArena.cur(tokens, st)) == 34 {
-            let _rb: u32 = AstArena.bump(tokens, inout st)
+            let _rb: u32 = AstArena.bump(tokens, &st)
         }
-        AstComputedParser.push(inout members, at: AstComputedParser.push(inout members, at: n, getter), setter)
+        AstComputedParser.push(&members, at: AstComputedParser.push(&members, at: n, getter), setter)
     }
 
     private static fun sameText(_ src: Span<u8>, _ tokens: Span<u64>, _ a: u32, _ b: u32) -> bool {
@@ -191,7 +191,7 @@ pub struct AstComputedParser {
         for i in 0..n {
             for j in 0..n {
                 if i != j && AstComputedParser.clashes(src, tokens, ast, members, i: i, j: j) {
-                    AstArena.fail(inout st)
+                    AstArena.fail(&st)
                 }
             }
         }
@@ -202,20 +202,20 @@ pub struct AstComputedParser {
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>,
         members: inout Span<u32>, at n: usize
     ) -> usize {
-        let flags: u32 = AstComputedParser.parseVis(src, tokens, inout st)
-        let varToken: u32 = AstArena.bump(tokens, inout st)
-        let nameToken: u32 = AstArena.bump(tokens, inout st)
-        let _colon: u32 = AstArena.bump(tokens, inout st)
-        let typeNode: u32 = AstExprParser.parseType(src, tokens, inout ast, inout st)
+        let flags: u32 = AstComputedParser.parseVis(src, tokens, &st)
+        let varToken: u32 = AstArena.bump(tokens, &st)
+        let nameToken: u32 = AstArena.bump(tokens, &st)
+        let _colon: u32 = AstArena.bump(tokens, &st)
+        let typeNode: u32 = AstExprParser.parseType(src, tokens, &ast, &st)
         if tokenKind(AstArena.cur(tokens, st)) != 33 {
-            AstArena.fail(inout st)
+            AstArena.fail(&st)
             return n
         }
         if AstComputedParser.isAccessorList(src, tokens, st) {
-            return AstComputedParser.parseAccessors(src, tokens, inout ast, inout extra, inout st, nameToken: nameToken, typeNode: typeNode, flags: flags, inout members, at: n)
+            return AstComputedParser.parseAccessors(src, tokens, &ast, &extra, &st, nameToken: nameToken, typeNode: typeNode, flags: flags, &members, at: n)
         }
-        let getter: u32 = AstComputedParser.parseGetter(src, tokens, inout ast, inout extra, inout st, nameToken: nameToken, typeNode: typeNode, flags: flags, keywordToken: varToken, isStatic: false)
-        AstComputedParser.push(inout members, at: n, getter)
+        let getter: u32 = AstComputedParser.parseGetter(src, tokens, &ast, &extra, &st, nameToken: nameToken, typeNode: typeNode, flags: flags, keywordToken: varToken, isStatic: false)
+        AstComputedParser.push(&members, at: n, getter)
     }
 
     /// Parses `static var name: T { ... }` / `{ get { ... } }` (cursor at `var`, after `static`) into a receiver-less
@@ -223,22 +223,22 @@ pub struct AstComputedParser {
     pub static fun parseStatic(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, flags: u32
     ) -> u32 {
-        let varToken: u32 = AstArena.bump(tokens, inout st)
-        let nameToken: u32 = AstArena.bump(tokens, inout st)
+        let varToken: u32 = AstArena.bump(tokens, &st)
+        let nameToken: u32 = AstArena.bump(tokens, &st)
         if tokenKind(AstArena.cur(tokens, st)) != 41 {
-            AstArena.fail(inout st)
+            AstArena.fail(&st)
             return 0
         }
-        let _colon: u32 = AstArena.bump(tokens, inout st)
-        let typeNode: u32 = AstExprParser.parseType(src, tokens, inout ast, inout st)
+        let _colon: u32 = AstArena.bump(tokens, &st)
+        let typeNode: u32 = AstExprParser.parseType(src, tokens, &ast, &st)
         if tokenKind(AstArena.cur(tokens, st)) != 33 {
-            AstArena.fail(inout st)
+            AstArena.fail(&st)
             return 0
         }
         if !AstComputedParser.isAccessorList(src, tokens, st) {
-            return AstComputedParser.parseGetter(src, tokens, inout ast, inout extra, inout st, nameToken: nameToken, typeNode: typeNode, flags: flags, keywordToken: varToken, isStatic: true)
+            return AstComputedParser.parseGetter(src, tokens, &ast, &extra, &st, nameToken: nameToken, typeNode: typeNode, flags: flags, keywordToken: varToken, isStatic: true)
         }
-        AstComputedParser.parseStaticGetOnly(src, tokens, inout ast, inout extra, inout st, nameToken: nameToken, typeNode: typeNode, flags: flags)
+        AstComputedParser.parseStaticGetOnly(src, tokens, &ast, &extra, &st, nameToken: nameToken, typeNode: typeNode, flags: flags)
     }
 
     /// Parses `{ get { ... } }` for a `static var` (a type property has no storage to set, so `set` is rejected).
@@ -246,18 +246,18 @@ pub struct AstComputedParser {
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>,
         nameToken: u32, typeNode: u32, flags: u32
     ) -> u32 {
-        let _lb: u32 = AstArena.bump(tokens, inout st)
-        let getTok: u32 = AstArena.bump(tokens, inout st)
+        let _lb: u32 = AstArena.bump(tokens, &st)
+        let getTok: u32 = AstArena.bump(tokens, &st)
         if !AstComputedParser.isGetWord(src, tokens[getTok as usize]) || tokenKind(AstArena.cur(tokens, st)) != 33 {
-            AstArena.fail(inout st)
+            AstArena.fail(&st)
             return 0
         }
-        let getter: u32 = AstComputedParser.parseGetter(src, tokens, inout ast, inout extra, inout st, nameToken: nameToken, typeNode: typeNode, flags: flags, keywordToken: getTok, isStatic: true)
+        let getter: u32 = AstComputedParser.parseGetter(src, tokens, &ast, &extra, &st, nameToken: nameToken, typeNode: typeNode, flags: flags, keywordToken: getTok, isStatic: true)
         if tokenKind(AstArena.cur(tokens, st)) != 34 {
-            AstArena.fail(inout st)
+            AstArena.fail(&st)
             return 0
         }
-        let _rb: u32 = AstArena.bump(tokens, inout st)
+        let _rb: u32 = AstArena.bump(tokens, &st)
         getter
     }
 }

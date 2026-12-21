@@ -155,7 +155,7 @@ pub struct PureCache {
         let nextLen: usize = tl +% 1
         st[1] = st[1] +% 1
         if nextLen == 64 {
-            PureCache.compressBlock(inout h, tail, at: 0, k, inout w)
+            PureCache.compressBlock(&h, tail, at: 0, k, &w)
             st[0] = 0
         } else {
             st[0] = nextLen as u64
@@ -165,9 +165,9 @@ pub struct PureCache {
     private static fun absorbDomainPrefix(_ path: Str, h: inout Span<u32>, tail: inout Span<u8>, st: inout Span<u64>, _ k: Span<u32>, w: inout Span<u32>) {
         let dom: Str = "al-pure-obj-v1"
         for i in 0..14 {
-            PureCache.absorbByte(unsafe { UnsafeRawBuffer.stringByte(dom, at: i as u64) }, inout h, inout tail, inout st, k, inout w)
+            PureCache.absorbByte(unsafe { UnsafeRawBuffer.stringByte(dom, at: i as u64) }, &h, &tail, &st, k, &w)
         }
-        PureCache.absorbByte(0, inout h, inout tail, inout st, k, inout w)
+        PureCache.absorbByte(0, &h, &tail, &st, k, &w)
         let n: usize = PureFS.strLength(path)
         var base: usize = 0
         for i in 0..n {
@@ -176,9 +176,9 @@ pub struct PureCache {
             }
         }
         for i in base..n {
-            PureCache.absorbByte(unsafe { UnsafeRawBuffer.stringByte(path, at: i as u64) }, inout h, inout tail, inout st, k, inout w)
+            PureCache.absorbByte(unsafe { UnsafeRawBuffer.stringByte(path, at: i as u64) }, &h, &tail, &st, k, &w)
         }
-        PureCache.absorbByte(0, inout h, inout tail, inout st, k, inout w)
+        PureCache.absorbByte(0, &h, &tail, &st, k, &w)
     }
 
     private static fun digestToHex(_ h: Span<u32>, hexOut: inout Span<u8>) {
@@ -199,7 +199,7 @@ pub struct PureCache {
             for i in p..64 {
                 tail[i] = 0
             }
-            PureCache.compressBlock(inout h, tail, at: 0, k, inout w)
+            PureCache.compressBlock(&h, tail, at: 0, k, &w)
             p = 0
         }
         for i in p..56 {
@@ -209,7 +209,7 @@ pub struct PureCache {
         for i in 0..8 {
             tail[56 +% i] = ((bitLen >> ((56 -% i *% 8) as u64)) & 0xFF) as u8
         }
-        PureCache.compressBlock(inout h, tail, at: 0, k, inout w)
+        PureCache.compressBlock(&h, tail, at: 0, k, &w)
     }
 
     /// Computes FIPS 180-4 SHA-256 hex digest of `data[0..dataLen]` into `hexOut[0..64]`.
@@ -218,20 +218,20 @@ pub struct PureCache {
         var k: Span<u32> = Span<u32>(stack: 64)
         var w: Span<u32> = Span<u32>(stack: 64)
         var tail: Span<u8> = Span<u8>(stack: 64)
-        PureCache.initH(inout h)
-        PureCache.initKPart1(inout k)
-        PureCache.initKPart2(inout k)
+        PureCache.initH(&h)
+        PureCache.initKPart1(&k)
+        PureCache.initKPart2(&k)
         var off: usize = 0
         for off +% 64 <= dataLen limit 65536 {
-            PureCache.compressBlock(inout h, data, at: off, k, inout w)
+            PureCache.compressBlock(&h, data, at: off, k, &w)
             off = off +% 64
         }
         let rem: usize = dataLen -% off
         for i in 0..rem {
             tail[i] = data[off +% i]
         }
-        PureCache.finalizeSha256(inout h, inout tail, tailLen: rem, totalBytes: dataLen as u64, k, inout w)
-        PureCache.digestToHex(h, inout hexOut)
+        PureCache.finalizeSha256(&h, &tail, tailLen: rem, totalBytes: dataLen as u64, k, &w)
+        PureCache.digestToHex(h, &hexOut)
     }
 
     private static fun openDirNoFollowFlags() -> i32 {
@@ -276,10 +276,10 @@ pub struct PureCache {
         var tail: Span<u8> = Span<u8>(stack: 64)
         var st: Span<u64> = Span<u64>(stack: 2)
         var ioBuf: Span<u8> = Span<u8>.allocate(count: 4096)
-        PureCache.initH(inout h)
-        PureCache.initKPart1(inout k)
-        PureCache.initKPart2(inout k)
-        PureCache.absorbDomainPrefix(path, inout h, inout tail, inout st, k, inout w)
+        PureCache.initH(&h)
+        PureCache.initKPart1(&k)
+        PureCache.initKPart2(&k)
+        PureCache.absorbDomainPrefix(path, &h, &tail, &st, k, &w)
         var fileBytes: u64 = 0
         var ok: bool = true
         for _iter in 0..65536 {
@@ -295,7 +295,7 @@ pub struct PureCache {
             let got: usize = nu as usize
             fileBytes = fileBytes +% (got as u64)
             for bi in 0..got {
-                PureCache.absorbByte(ioBuf[bi], inout h, inout tail, inout st, k, inout w)
+                PureCache.absorbByte(ioBuf[bi], &h, &tail, &st, k, &w)
             }
         }
         let _cl: i32 = close(fd)
@@ -303,8 +303,8 @@ pub struct PureCache {
         if !ok || fileBytes == 0 {
             return false
         }
-        PureCache.finalizeSha256(inout h, inout tail, tailLen: st[0] as usize, totalBytes: st[1], k, inout w)
-        PureCache.digestToHex(h, inout hexOut)
+        PureCache.finalizeSha256(&h, &tail, tailLen: st[0] as usize, totalBytes: st[1], k, &w)
+        PureCache.digestToHex(h, &hexOut)
         true
     }
 
@@ -317,17 +317,17 @@ pub struct PureCache {
                 p = p +% 1
             }
         }
-        let _s: usize = PureFS.copyStr(".sha256", inout outPath, at: p)
+        let _s: usize = PureFS.copyStr(".sha256", &outPath, at: p)
     }
 
     /// Writes key-bound `<objPath>.sha256` with `O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW` (`1793`) & `0o600` (`384`).
     pub static fun writeObjectSidecar(_ objPath: Str) -> bool {
         var hex: Span<u8> = Span<u8>(stack: 64)
-        if !PureCache.hashFileKeyBoundNoFollow(objPath, inout hex) {
+        if !PureCache.hashFileKeyBoundNoFollow(objPath, &hex) {
             return false
         }
         var sidePath: Span<u8> = Span<u8>(stack: 528)
-        PureCache.buildSidecarPath(objPath, inout sidePath)
+        PureCache.buildSidecarPath(objPath, &sidePath)
         let _u: i32 = unlink(sidePath.ptr)
         let fd: i32 = open(sidePath.ptr, PureCache.openWriteCreateNoFollowFlags(), 384)
         if (fd as u32) >= 0x8000_0000 {
@@ -342,11 +342,11 @@ pub struct PureCache {
     /// Returns `true` iff `objPath` and `<objPath>.sha256` are non-symlink regular files with matching key-bound SHA-256.
     pub static fun verifyCachedObject(_ objPath: Str) -> bool {
         var computed: Span<u8> = Span<u8>(stack: 64)
-        if !PureCache.hashFileKeyBoundNoFollow(objPath, inout computed) {
+        if !PureCache.hashFileKeyBoundNoFollow(objPath, &computed) {
             return false
         }
         var sidePath: Span<u8> = Span<u8>(stack: 528)
-        PureCache.buildSidecarPath(objPath, inout sidePath)
+        PureCache.buildSidecarPath(objPath, &sidePath)
         let fd: i32 = open(sidePath.ptr, PureCache.openReadNoFollowFlags(), 0)
         if (fd as u32) >= 0x8000_0000 {
             return false
@@ -371,7 +371,7 @@ test "PureCache scalar SHA-256 matches FIPS 180-4 NIST abc vector" {
     msg[1] = 98
     msg[2] = 99
     var hex: Span<u8> = Span<u8>(stack: 64)
-    PureCache.sha256HexBytes(msg, dataLen: 3, inout hex)
+    PureCache.sha256HexBytes(msg, dataLen: 3, &hex)
     hex[0] == 98 && hex[1] == 97 && hex[2] == 55 && hex[3] == 56
         && hex[60] == 49 && hex[61] == 53 && hex[62] == 97 && hex[63] == 100
 }

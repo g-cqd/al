@@ -204,10 +204,10 @@ pub struct HTTP2HeaderValidator: Sendable {
         if st.seenRegular {
             return false
         }
-        if HTTP2HeaderValidator.validateMethodOrScheme(arena, nOff: nOff, nLen: nLen, vOff: vOff, vLen: vLen, inout st) {
+        if HTTP2HeaderValidator.validateMethodOrScheme(arena, nOff: nOff, nLen: nLen, vOff: vOff, vLen: vLen, &st) {
             return true
         }
-        HTTP2HeaderValidator.validatePathOrAuthority(arena, nOff: nOff, nLen: nLen, vOff: vOff, vLen: vLen, inout st)
+        HTTP2HeaderValidator.validatePathOrAuthority(arena, nOff: nOff, nLen: nLen, vOff: vOff, vLen: vLen, &st)
     }
 
     private static fun validateContentLength(_ arena: Span<u8>, vOff: usize, vLen: usize, st: inout HTTP2PseudoState) -> bool
@@ -220,7 +220,7 @@ pub struct HTTP2HeaderValidator: Sendable {
         }
         var parsed = Span<u64>(capacity: 1)
         parsed[0] = 0
-        if !HeaderCodec.parseContentLength(arena, offset: vOff, length: vLen, inout parsed) {
+        if !HeaderCodec.parseContentLength(arena, offset: vOff, length: vLen, &parsed) {
             return false
         }
         if st.seenCL && st.contentLength != parsed[0] {
@@ -241,7 +241,7 @@ pub struct HTTP2HeaderValidator: Sendable {
             return HTTP2HeaderValidator.bytesEqual(arena, at: vOff, length: vLen, "trailers")
         }
         if HTTP2HeaderValidator.bytesEqual(arena, at: nOff, length: nLen, "content-length") {
-            return HTTP2HeaderValidator.validateContentLength(arena, vOff: vOff, vLen: vLen, inout st)
+            return HTTP2HeaderValidator.validateContentLength(arena, vOff: vOff, vLen: vLen, &st)
         }
         if HTTP2HeaderValidator.bytesEqual(arena, at: nOff, length: nLen, "host") {
             if st.seenHost || vLen > 4_096 || !FieldValidation.isValidHost(arena, offset: vOff, length: vLen) {
@@ -268,7 +268,7 @@ pub struct HTTP2HeaderValidator: Sendable {
         if HTTP2HeaderValidator.isForbiddenConnectionHeader(arena, at: nOff, length: nLen) {
             return false
         }
-        HTTP2HeaderValidator.validateSpecialRegular(arena, nOff: nOff, nLen: nLen, vOff: vOff, vLen: vLen, inout st)
+        HTTP2HeaderValidator.validateSpecialRegular(arena, nOff: nOff, nLen: nLen, vOff: vOff, vLen: vLen, &st)
     }
 
     private static fun validateField(_ arena: Span<u8>, nOff: usize, nLen: usize, vOff: usize, vLen: usize, st: inout HTTP2PseudoState) -> bool
@@ -283,9 +283,9 @@ pub struct HTTP2HeaderValidator: Sendable {
             return false
         }
         if arena[nOff] == 58 {
-            return HTTP2HeaderValidator.validatePseudo(arena, nOff: nOff, nLen: nLen, vOff: vOff, vLen: vLen, inout st)
+            return HTTP2HeaderValidator.validatePseudo(arena, nOff: nOff, nLen: nLen, vOff: vOff, vLen: vLen, &st)
         }
-        HTTP2HeaderValidator.validateRegular(arena, nOff: nOff, nLen: nLen, vOff: vOff, vLen: vLen, inout st)
+        HTTP2HeaderValidator.validateRegular(arena, nOff: nOff, nLen: nLen, vOff: vOff, vLen: vLen, &st)
     }
 
     private static fun checkFinalPseudoState(_ st: HTTP2PseudoState, _ arena: Span<u8>) -> bool
@@ -314,7 +314,7 @@ pub struct HTTP2HeaderValidator: Sendable {
             let base: usize = i * 5
             let ok: bool = HTTP2HeaderValidator.validateField(
                 arena, nOff: headerMeta[base] as usize, nLen: headerMeta[base + 1] as usize,
-                vOff: headerMeta[base + 2] as usize, vLen: headerMeta[base + 3] as usize, inout st
+                vOff: headerMeta[base + 2] as usize, vLen: headerMeta[base + 3] as usize, &st
             )
             if !ok {
                 return false

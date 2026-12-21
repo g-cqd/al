@@ -46,7 +46,7 @@ struct LLVMArchAndCryptoOptTests {
                 var s: Simd16<u8> = Simd16<u8>.load(pt, at: 0)
                 s = s.aese(k0).aesmc().aese(k1).aesmc().aese(k2).aesmc().aese(k3).aesmc().aese(k4).aesmc()
                 s = s.aese(k5).aesmc().aese(k6).aesmc().aese(k7).aesmc().aese(k8).aesmc().aese(k9).xor(k10)
-                s.store(inout ct, at: 0)
+                s.store(&ct, at: 0)
             }
             pub fun aesDec(_ ct: Span<u8>, pt: inout Span<u8>)
             spec { effects constant_time, no_alloc, no_recursion
@@ -65,15 +65,15 @@ struct LLVMArchAndCryptoOptTests {
                 var s: Simd16<u8> = Simd16<u8>.load(ct, at: 0)
                 s = s.aesd(k10).aesimc().aesd(k9).aesimc().aesd(k8).aesimc().aesd(k7).aesimc().aesd(k6).aesimc()
                 s = s.aesd(k5).aesimc().aesd(k4).aesimc().aesd(k3).aesimc().aesd(k2).aesimc().aesd(k1).xor(k0)
-                s.store(inout pt, at: 0)
+                s.store(&pt, at: 0)
             }
             pub fun main() -> i32 spec { effects no_alloc, no_recursion } {
                 let pt: Span<u8> = [0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff]
                 var ct = Span<u8>(capacity: 16)
                 var rt = Span<u8>(capacity: 16)
-                aesEnc(pt, inout ct)
+                aesEnc(pt, &ct)
                 if ct[0] != 0x69 || ct[1] != 0xc4 || ct[14] != 0xc5 || ct[15] != 0x5a { return 1 }
-                aesDec(ct, inout rt)
+                aesDec(ct, &rt)
                 for i in 0..16 { if rt[i] != pt[i] { return 2 } }
                 0
             }
@@ -134,7 +134,7 @@ struct LLVMArchAndCryptoOptTests {
                 effects no_alloc, no_recursion
                 requires n >= 16 && a.count >= n && dst.count >= n && (n & 3) == 0
             } {
-                innerKernel(a, inout dst, n)
+                innerKernel(a, &dst, n)
             }
 
             pub fun callsNative(_ x: i64) -> i64
@@ -198,8 +198,8 @@ struct LLVMArchAndCryptoOptTests {
                 let lens: Span<usize> = [0, 1, 63, 64, 65, 255, 256, 257, 320, 513]
                 for li in 0..10 {
                     let n: usize = lens[li]
-                    ChaCha20.xorStream(key, counter: 1, nonce, inp, len: n, inout o1)
-                    ChaCha20.xorStreamSimd(key, counter: 1, nonce, inp, len: n, inout o2)
+                    ChaCha20.xorStream(key, counter: 1, nonce, inp, len: n, &o1)
+                    ChaCha20.xorStreamSimd(key, counter: 1, nonce, inp, len: n, &o2)
                     for j in 0..n { if o1[j] != o2[j] { return (li + 1) as i32 } }
                 }
                 0
@@ -383,7 +383,7 @@ struct LLVMLtoAndRT6Tests {
             spec { effects no_alloc, no_recursion
                 requires out.count == 16 } {
                 var alias: Span<u8> = out
-                if alias.count >= 16 { Simd16<u8>.splat(77).store(inout alias, at: 0) }
+                if alias.count >= 16 { Simd16<u8>.splat(77).store(&alias, at: 0) }
                 0
             }
             """

@@ -119,9 +119,9 @@ struct GvarExecutor {
             return 0
         }
         var pos: u64 = instOff +% 2 +% (BigEndian.readU16(buf, len, instOff) as u64)
-        GlyfDecoder.decodeGlyfFlags(buf, len, inout pos, nPts: nPts, flags: work.flags)
-        GlyfDecoder.decodeGlyfAxis(buf, len, inout pos, nPts: nPts, flags: work.flags, outArr: work.origX, bits: 0x1002)
-        GlyfDecoder.decodeGlyfAxis(buf, len, inout pos, nPts: nPts, flags: work.flags, outArr: work.origY, bits: 0x2004)
+        GlyfDecoder.decodeGlyfFlags(buf, len, &pos, nPts: nPts, flags: work.flags)
+        GlyfDecoder.decodeGlyfAxis(buf, len, &pos, nPts: nPts, flags: work.flags, outArr: work.origX, bits: 0x1002)
+        GlyfDecoder.decodeGlyfAxis(buf, len, &pos, nPts: nPts, flags: work.flags, outArr: work.origY, bits: 0x2004)
         nPts
     }
 
@@ -164,15 +164,15 @@ struct GvarExecutor {
         var curD: u64 = dStart
         let ptCnt: u32 = hasPriv
         ? GvarKernel.decodePackedPoints(
-            sl.buf, sl.len, inout curD, endOff: dEnd, outPts: self.privPts, maxOut: self.totalPts
+            sl.buf, sl.len, &curD, endOff: dEnd, outPts: self.privPts, maxOut: self.totalPts
         )
         : sl.shPtCnt
         let nDel: u32 = ptCnt == 0 ? self.totalPts : ptCnt
         GvarKernel.decodePackedDeltas(
-            sl.buf, sl.len, inout curD, endOff: dEnd, count: nDel, outDeltas: self.rawDX, maxOut: self.totalPts
+            sl.buf, sl.len, &curD, endOff: dEnd, count: nDel, outDeltas: self.rawDX, maxOut: self.totalPts
         )
         GvarKernel.decodePackedDeltas(
-            sl.buf, sl.len, inout curD, endOff: dEnd, count: nDel, outDeltas: self.rawDY, maxOut: self.totalPts
+            sl.buf, sl.len, &curD, endOff: dEnd, count: nDel, outDeltas: self.rawDY, maxOut: self.totalPts
         )
         let ptBuf: u64 = hasPriv ? self.privPts : self.sharedPts
         self.scatterAndAccum(ptCnt: ptCnt, nDel: nDel, ptBuf: ptBuf, work: work, scalar: scalar)
@@ -239,7 +239,7 @@ pub struct VariableGlyphOutline: Sendable {
         }
         let shCnt: u32 = (tvRaw & 0x8000) != 0
         ? GvarKernel.decodePackedPoints(
-            sl.buf, sl.len, inout serPos, endOff: sl.gdEnd, outPts: ws.sharedPts, maxOut: tp
+            sl.buf, sl.len, &serPos, endOff: sl.gdEnd, outPts: ws.sharedPts, maxOut: tp
         )
         : 0
         let active: GvarSlice = GvarSlice(
@@ -251,7 +251,7 @@ pub struct VariableGlyphOutline: Sendable {
             if hdrPos +% 4 > sl.gdEnd {
                 break
             }
-            ws.stepTupleHeader(active, inout hdrPos, inout serPos, work: work, coords: coords, coordCount: coordCount)
+            ws.stepTupleHeader(active, &hdrPos, &serPos, work: work, coords: coords, coordCount: coordCount)
         }
     }
 

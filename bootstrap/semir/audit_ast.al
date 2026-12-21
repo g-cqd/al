@@ -116,7 +116,7 @@ pub struct SemAstAudit {
         let vt: u8 = SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeB(ast, st), depth: 0)
         let dq: u8 = SemAstAudit.extractTypeQual(ast, typeNode: AstArena.nodeA(ast, st))
         let h: u32 = SemAstAudit.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, st))
-        SemAstAudit.recordTaint(inout tbl, h: h, m: (vt | dq) & 3)
+        SemAstAudit.recordTaint(&tbl, h: h, m: (vt | dq) & 3)
         SemAstAudit.taintMismatchErrs(valTaint: vt, allowedQual: dq)
     }
 
@@ -133,7 +133,7 @@ pub struct SemAstAudit {
         } else if sk == 18 && (SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, st), depth: 0) & 5) != 0 {
             errs = errs +% 1
         }
-        errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, inout tbl, retQual: retQual, blk: AstArena.nodeB(ast, st), depth: depth +% 1)
+        errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, &tbl, retQual: retQual, blk: AstArena.nodeB(ast, st), depth: depth +% 1)
     }
 
     private static fun auditSwitchIfc(
@@ -145,7 +145,7 @@ pub struct SemAstAudit {
         let aCnt: usize = AstArena.nodeAux(ast, st) as usize
         for j in 0..aCnt {
             if aOff +% j < extra.count {
-                errs = errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, inout tbl, retQual: retQual, blk: AstArena.nodeB(ast, extra[aOff +% j]), depth: depth +% 1)
+                errs = errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, &tbl, retQual: retQual, blk: AstArena.nodeB(ast, extra[aOff +% j]), depth: depth +% 1)
             }
         }
         errs
@@ -156,16 +156,16 @@ pub struct SemAstAudit {
         tbl: inout Span<u32>, retQual: u8, st: u32, sk: u32, depth: u32
     ) -> usize {
         if sk == 15 {
-            return SemAstAudit.auditSwitchIfc(src, tokens, ast, extra, inout tbl, retQual: retQual, st: st, depth: depth)
+            return SemAstAudit.auditSwitchIfc(src, tokens, ast, extra, &tbl, retQual: retQual, st: st, depth: depth)
         }
         if sk != 14 {
-            return SemAstAudit.auditLoopIfc(src, tokens, ast, extra, inout tbl, retQual: retQual, st: st, sk: sk, depth: depth)
+            return SemAstAudit.auditLoopIfc(src, tokens, ast, extra, &tbl, retQual: retQual, st: st, sk: sk, depth: depth)
         }
         var errs: usize = (SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, st), depth: 0) & 5) != 0 ? 1 : 0
         let pair: usize = AstArena.nodeB(ast, st) as usize
         if pair +% 1 < extra.count {
-            errs = errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, inout tbl, retQual: retQual, blk: extra[pair], depth: depth +% 1)
-            errs = errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, inout tbl, retQual: retQual, blk: extra[pair +% 1], depth: depth +% 1)
+            errs = errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, &tbl, retQual: retQual, blk: extra[pair], depth: depth +% 1)
+            errs = errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, &tbl, retQual: retQual, blk: extra[pair +% 1], depth: depth +% 1)
         }
         errs
     }
@@ -176,7 +176,7 @@ pub struct SemAstAudit {
     ) -> usize {
         let sk: u32 = AstArena.nodeKind(ast, st)
         if sk == 11 || sk == 12 {
-            return SemAstAudit.auditBindIfc(src, tokens, ast, extra, inout tbl, st: st)
+            return SemAstAudit.auditBindIfc(src, tokens, ast, extra, &tbl, st: st)
         }
         if sk == 13 {
             let vt: u8 = SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeB(ast, st), depth: 0)
@@ -184,7 +184,7 @@ pub struct SemAstAudit {
             return SemAstAudit.taintMismatchErrs(valTaint: vt, allowedQual: lt)
         }
         if SemAstAudit.isControlStmt(sk) {
-            return SemAstAudit.auditControlIfc(src, tokens, ast, extra, inout tbl, retQual: retQual, st: st, sk: sk, depth: depth)
+            return SemAstAudit.auditControlIfc(src, tokens, ast, extra, &tbl, retQual: retQual, st: st, sk: sk, depth: depth)
         }
         if sk == 19 || sk == 22 {
             let et: u8 = SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, st), depth: 0)
@@ -211,7 +211,7 @@ pub struct SemAstAudit {
             if off +% i >= extra.count {
                 break
             }
-            errs = errs +% SemAstAudit.auditStmtIfc(src, tokens, ast, extra, inout tbl, retQual: retQual, st: extra[off +% i], isLast: i +% 1 == n, depth: depth)
+            errs = errs +% SemAstAudit.auditStmtIfc(src, tokens, ast, extra, &tbl, retQual: retQual, st: extra[off +% i], isLast: i +% 1 == n, depth: depth)
         }
         errs
     }
@@ -303,7 +303,7 @@ pub struct SemAstAudit {
                 }
                 depth = depth -% 1
             } else if sawOpen && k == 25 {
-                cur = SemAstAudit.recordCallIfKnown(src, tokens, tokIdx: i, fnHashes, fnCount: fnCount, inout colIdx, cur: cur)
+                cur = SemAstAudit.recordCallIfKnown(src, tokens, tokIdx: i, fnHashes, fnCount: fnCount, &colIdx, cur: cur)
             }
         }
         cur

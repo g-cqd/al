@@ -107,7 +107,7 @@ pub struct GvarKernel: Sendable {
                 if read >= total {
                     break
                 }
-                prevPt = prevPt +% GvarKernel.readPointStep(buf, len, inout pos, endOff: endOff, is16: is16)
+                prevPt = prevPt +% GvarKernel.readPointStep(buf, len, &pos, endOff: endOff, is16: is16)
                 if read < maxOut {
                     UnsafeRawBuffer.store<u32>(outPts, at: read as u64, prevPt)
                 }
@@ -148,7 +148,7 @@ pub struct GvarKernel: Sendable {
                 if idx >= count {
                     break
                 }
-                let val: i32 = GvarKernel.readOneDelta(buf, len, inout pos, endOff: endOff, isZero: isZero, is16: is16)
+                let val: i32 = GvarKernel.readOneDelta(buf, len, &pos, endOff: endOff, isZero: isZero, is16: is16)
                 if idx < maxOut {
                     UnsafeRawBuffer.store<i32>(outDeltas, at: idx as u64, val)
                 }

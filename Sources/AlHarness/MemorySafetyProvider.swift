@@ -178,7 +178,7 @@ public struct MemorySafetyProvider: CheckProvider {
             """
             draft mod harness.probe_alias
             pub fun bump(_ a: inout u64, _ b: inout u64) { a = a +% 1\n b = b +% 2 }
-            pub fun bad() -> u64 { var x: u64 = 1\n bump(inout x, inout x)\n x }
+            pub fun bad() -> u64 { var x: u64 = 1\n bump(&x, &x)\n x }
             """
         ),
         (

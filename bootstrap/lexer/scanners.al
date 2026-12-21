@@ -165,7 +165,7 @@ spec {
     for i < n invariant i > start && i <= n limit n - i {
         let ch: u8 = src[i]
         if ch == 0x5C {
-            i = stepStringEscape(src, at: i, hashes: hashes, inout meta)
+            i = stepStringEscape(src, at: i, hashes: hashes, &meta)
             continue
         }
         if ch == 0x22 && matchesCloseDelimiter(src, at: i, qCount: qCount, hashes: hashes) {
@@ -328,7 +328,7 @@ spec {
     let b1: u8 = start + 1 < n ? src[start + 1] : 0
     let b2: u8 = start + 2 < n ? src[start + 2] : 0
     let b3: u8 = start + 3 < n ? src[start + 3] : 0
-    let multi: usize = multiCharOpcodeLength(b0, b1, b2, b3, inout kindOutput)
+    let multi: usize = multiCharOpcodeLength(b0, b1, b2, b3, &kindOutput)
     if multi != 0 && start + multi <= n {
         return start + multi
     }

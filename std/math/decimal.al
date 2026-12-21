@@ -259,9 +259,9 @@ suite "Exact Financial Decimal64 & Double-Entry Ledger Conservation" {
         let q: u32 = Decimal64.splitShare(100_00, parts: 3)
         let r: u32 = Decimal64.splitRemainder(100_00, parts: 3)
         var hd1: Hasher = Hasher(k0: 7, k1: 9)
-        d.hash(into: inout hd1)
+        d.hash(into: &hd1)
         var hd2: Hasher = Hasher(k0: 7, k1: 9)
-        d.hash(into: inout hd2)
+        d.hash(into: &hd2)
         Decimal64.scale() == 10_000
             && s == 130_000
             && decimalSum == 13

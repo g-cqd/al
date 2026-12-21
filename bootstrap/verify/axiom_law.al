@@ -38,7 +38,7 @@ pub struct AxiomLawVerifier {
         var ok: Span<u32> = Span<u32>(stack: 1)
         ok[0] = 1
         if preNode != 0 {
-            let preV: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: preNode, env, depth: 0, inout ok)
+            let preV: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: preNode, env, depth: 0, &ok)
             if ok[0] == 0 {
                 stats[1] = stats[1] +% 1
                 return
@@ -48,7 +48,7 @@ pub struct AxiomLawVerifier {
             }
         }
         stats[0] = stats[0] +% 1
-        let pV: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: predNode, env, depth: 0, inout ok)
+        let pV: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: predNode, env, depth: 0, &ok)
         if ok[0] == 0 || pV == 0 {
             stats[1] = stats[1] +% 1
         }
@@ -64,7 +64,7 @@ pub struct AxiomLawVerifier {
         env[2] = pHashes[0] as u64
         for i in 0..9 {
             env[3] = AxiomLawVerifier.edgeValue(i)
-            AxiomLawVerifier.testOnePoint(src, tokens, ast, extra, moduleRoot: moduleRoot, preNode: preNode, predNode: predNode, env, inout stats)
+            AxiomLawVerifier.testOnePoint(src, tokens, ast, extra, moduleRoot: moduleRoot, preNode: preNode, predNode: predNode, env, &stats)
         }
     }
 
@@ -81,7 +81,7 @@ pub struct AxiomLawVerifier {
             env[3] = AxiomLawVerifier.edgeValue(i)
             for j in 0..9 {
                 env[5] = AxiomLawVerifier.edgeValue(j)
-                AxiomLawVerifier.testOnePoint(src, tokens, ast, extra, moduleRoot: moduleRoot, preNode: preNode, predNode: predNode, env, inout stats)
+                AxiomLawVerifier.testOnePoint(src, tokens, ast, extra, moduleRoot: moduleRoot, preNode: preNode, predNode: predNode, env, &stats)
             }
         }
     }
@@ -102,7 +102,7 @@ pub struct AxiomLawVerifier {
                 env[5] = AxiomLawVerifier.edgeValue(j)
                 for k in 0..7 {
                     env[7] = AxiomLawVerifier.edgeValue(k)
-                    AxiomLawVerifier.testOnePoint(src, tokens, ast, extra, moduleRoot: moduleRoot, preNode: preNode, predNode: predNode, env, inout stats)
+                    AxiomLawVerifier.testOnePoint(src, tokens, ast, extra, moduleRoot: moduleRoot, preNode: preNode, predNode: predNode, env, &stats)
                 }
             }
         }
@@ -113,14 +113,14 @@ pub struct AxiomLawVerifier {
         moduleRoot: u32, _ pHashes: Span<u32>, pCnt: usize, preNode: u32, predNode: u32, stats: inout Span<u32>
     ) {
         if pCnt == 1 {
-            AxiomLawVerifier.runGrid1(src, tokens, ast, extra, moduleRoot: moduleRoot, pHashes, preNode: preNode, predNode: predNode, inout stats)
+            AxiomLawVerifier.runGrid1(src, tokens, ast, extra, moduleRoot: moduleRoot, pHashes, preNode: preNode, predNode: predNode, &stats)
             return
         }
         if pCnt == 2 {
-            AxiomLawVerifier.runGrid2(src, tokens, ast, extra, moduleRoot: moduleRoot, pHashes, preNode: preNode, predNode: predNode, inout stats)
+            AxiomLawVerifier.runGrid2(src, tokens, ast, extra, moduleRoot: moduleRoot, pHashes, preNode: preNode, predNode: predNode, &stats)
             return
         }
-        AxiomLawVerifier.runGrid3(src, tokens, ast, extra, moduleRoot: moduleRoot, pHashes, preNode: preNode, predNode: predNode, inout stats)
+        AxiomLawVerifier.runGrid3(src, tokens, ast, extra, moduleRoot: moduleRoot, pHashes, preNode: preNode, predNode: predNode, &stats)
     }
 
     /// Checks a 1-, 2-, or 3-parameter relational `axiom` on the boundary grid (`0` = no counterexample, `> 0` = impure/vacuous/refuted).
@@ -139,7 +139,7 @@ pub struct AxiomLawVerifier {
         var stats: Span<u32> = Span<u32>(stack: 2)
         stats[0] = 0
         stats[1] = 0
-        AxiomLawVerifier.runGrid(src, tokens, ast, extra, moduleRoot: moduleRoot, pHashes, pCnt: pCnt, preNode: preNode, predNode: predNode, inout stats)
+        AxiomLawVerifier.runGrid(src, tokens, ast, extra, moduleRoot: moduleRoot, pHashes, pCnt: pCnt, preNode: preNode, predNode: predNode, &stats)
         // R1 Non-Vacuity: precondition must be satisfied by at least one point!
         if stats[0] == 0 {
             return 1

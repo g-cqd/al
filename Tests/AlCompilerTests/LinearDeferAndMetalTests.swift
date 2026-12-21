@@ -106,8 +106,8 @@ struct LinearDeferAndMetalTests {
                 a[0] = 0
                 var b: Span<u64> = Span<u64>(stack: 1)
                 b[0] = 0
-                let r1: u64 = trace(early: false, inout a)
-                let r2: u64 = trace(early: true, inout b)
+                let r1: u64 = trace(early: false, &a)
+                let r2: u64 = trace(early: true, &b)
                 r1 == 20 && a[0] == 123 && r2 == 10 && b[0] == 123
             }
             """

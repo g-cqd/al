@@ -122,8 +122,8 @@ pub struct PureCapiRt {
 
     /// Loads all 95 LLVM C-API symbols from `lib` into `api[0..95]`. Returns `false` if any is missing.
     pub static fun loadApi(_ lib: Str, api: inout Span<u64>) -> bool {
-        PureCapiRt.loadPart1(lib, inout api)
-        PureCapiRt.loadPart2(lib, inout api)
+        PureCapiRt.loadPart1(lib, &api)
+        PureCapiRt.loadPart2(lib, &api)
         for i in 0..95 {
             if api[i] == 0 {
                 return false
@@ -644,7 +644,7 @@ pub struct PureCapiRt {
         var tps: Span<u64> = Span<u64>(stack: 10)
         var cargs: Span<u64> = Span<u64>(stack: 10)
         var nm: Span<u8> = Span<u8>(stack: 24)
-        let _cp: usize = PureFS.copyStr("UnsafeRawBuffer__call0", inout nm, at: 0)
+        let _cp: usize = PureFS.copyStr("UnsafeRawBuffer__call0", &nm, at: 0)
         for ar in 0..8 {
             nm[21] = (48 +% ar) as u8
             wps[0] = ct[6]
@@ -871,7 +871,7 @@ pub struct PureCapiRt {
     /// Initializes all LLVM types, globals, and internal runtime helper functions in `modVal`.
     /// `shardMode`: `0` = monolithic, `1` = shard 0 (defines global err state), `2` = shard >0 (extern err state).
     pub static fun initModule(_ api: Span<u64>, ctx: u64, modVal: u64, shardMode: u32, ct: inout Span<u64>) {
-        PureCapiRt.initBaseTypes(api, ctx: ctx, modVal: modVal, shardMode: shardMode, inout ct)
+        PureCapiRt.initBaseTypes(api, ctx: ctx, modVal: modVal, shardMode: shardMode, &ct)
         PureCapiRt.initRawBufCore(api, ct)
         PureCapiRt.initRawBufExt(api, ct)
         PureCapiRt.initHeapBuf(api, ct)
@@ -939,7 +939,7 @@ pub struct PureCapiRt {
         var pass: u64 = PureCapiRt.c3(api[24], ct[4], 0, 0)
         var tname: Span<u8> = Span<u8>(stack: 32)
         for t in 0..(totalTests as usize) {
-            PureCapiRt.formatTestName(testId: t as u32, inout tname)
+            PureCapiRt.formatTestName(testId: t as u32, &tname)
             let tfn: u64 = PureCapiRt.c2(api[11], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(tname.ptr) })
             if tfn == 0 {
                 continue

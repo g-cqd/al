@@ -102,7 +102,7 @@ suite "Atomic file replacement" {
 
         let rf: File = try File.openRead(path: target)
         var buf = Span<u8>(capacity: 16)
-        let n: i64 = try rf.readInto(inout buf, len: 16)
+        let n: i64 = try rf.readInto(&buf, len: 16)
         let stagingRemoved: bool = do {
             let _probe: File = try File.openRead(path: staging)
             false
@@ -135,7 +135,7 @@ suite "Atomic file replacement" {
 
         let rf: File = try File.openRead(path: target)
         var buf = Span<u8>(capacity: 16)
-        let n: i64 = try rf.readInto(inout buf, len: 16)
+        let n: i64 = try rf.readInto(&buf, len: 16)
         n == 4 && buf[0] == 107 && buf[3] == 112
     }
 }

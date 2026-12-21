@@ -275,7 +275,7 @@ pub struct ChunkedCodec: Sendable {
         }
         ChunkedCodec.finishChunkHeader(
             source, from: position, limit: limit, accumulator: accumulator,
-            inout sizeOutput, inout nextOffsetOutput
+            &sizeOutput, &nextOffsetOutput
         )
     }
 
@@ -289,7 +289,7 @@ pub struct ChunkedCodec: Sendable {
         requires dataStart <= 1_000_000 && lengthOutput <= 1_000_000 && chunkSizeUsize <= 1_000_000
         requires source.count <= 1_000_000_000 && destination.count <= 1_000_000_000
     } {
-        let _copied: usize = Bytes.copy(source, from: dataStart, inout destination, at: lengthOutput, count: chunkSizeUsize)
+        let _copied: usize = Bytes.copy(source, from: dataStart, &destination, at: lengthOutput, count: chunkSizeUsize)
     }
 
     private static fun finishZeroChunk(
@@ -351,7 +351,7 @@ pub struct ChunkedCodec: Sendable {
         for position < n
         invariant position <= n && lengthOutput <= 1_000_000
         limit (n -% position) +% 1 {
-            let resultCode: u32 = ChunkedCodec.parseChunkSize(source, from: position, limit: n, inout sizeBox, inout nextOffsetBox)
+            let resultCode: u32 = ChunkedCodec.parseChunkSize(source, from: position, limit: n, &sizeBox, &nextOffsetBox)
             if resultCode != HTTPError.ok {
                 return ChunkDecodeResult(status: resultCode, written: lengthOutput, consumed: position)
             }
@@ -372,7 +372,7 @@ pub struct ChunkedCodec: Sendable {
             }
             let chunkSizeUsize: usize = csz as usize
             if chunkSizeUsize <= 1_000_000 && lengthOutput +% chunkSizeUsize <= 1_000_000 && dataStart +% chunkSizeUsize +% 2 <= n && dataStart +% chunkSizeUsize +% 2 > position {
-                ChunkedCodec.copyChunkBytes(source, from: dataStart, inout destination, at: lengthOutput, length: chunkSizeUsize)
+                ChunkedCodec.copyChunkBytes(source, from: dataStart, &destination, at: lengthOutput, length: chunkSizeUsize)
                 lengthOutput = lengthOutput +% chunkSizeUsize
                 position = dataStart +% chunkSizeUsize +% 2
             } else {
@@ -413,7 +413,7 @@ test "ChunkedCodec decodes multi-chunk HTTP/1.1 body and rejects malformed trail
     s[24]=13
     s[25]=10
     var destination = Span<u8>(capacity: 32)
-    let r: ChunkDecodeResult = ChunkedCodec.decode(s, length: 26, inout destination, maximumBody: 1024)
+    let r: ChunkDecodeResult = ChunkedCodec.decode(s, length: 26, &destination, maximumBody: 1024)
     r.status == HTTPError.ok && r.written == 11 && r.consumed == 26
         && destination[0] == 72 && destination[5] == 32 && destination[10] == 100
 }
@@ -425,10 +425,10 @@ test "regression: chunk-ext grammar (RFC 9112 §7.1.1) — BWS accepted, control
     let quoted: Span<u8> = "1;a=\"q;\\\"x\"\r\nx\r\n0\r\n\r\n"
     let bare: Span<u8> = "1;a;b\r\nx\r\n0\r\n\r\n"
     let withTrailer: Span<u8> = "1\r\nx\r\n0\r\nX-T: v\r\nY: w\r\n\r\n"
-    let r1: ChunkDecodeResult = ChunkedCodec.decode(spaced, length: spaced.count, inout dst, maximumBody: 1000)
-    let r2: ChunkDecodeResult = ChunkedCodec.decode(quoted, length: quoted.count, inout dst, maximumBody: 1000)
-    let r3: ChunkDecodeResult = ChunkedCodec.decode(bare, length: bare.count, inout dst, maximumBody: 1000)
-    let r4: ChunkDecodeResult = ChunkedCodec.decode(withTrailer, length: withTrailer.count, inout dst, maximumBody: 1000)
+    let r1: ChunkDecodeResult = ChunkedCodec.decode(spaced, length: spaced.count, &dst, maximumBody: 1000)
+    let r2: ChunkDecodeResult = ChunkedCodec.decode(quoted, length: quoted.count, &dst, maximumBody: 1000)
+    let r3: ChunkDecodeResult = ChunkedCodec.decode(bare, length: bare.count, &dst, maximumBody: 1000)
+    let r4: ChunkDecodeResult = ChunkedCodec.decode(withTrailer, length: withTrailer.count, &dst, maximumBody: 1000)
     ok = ok && r1.status == HTTPError.ok && r1.written == 1 && r2.status == HTTPError.ok && r3.status == HTTPError.ok
     ok = ok && r4.status == HTTPError.ok && r4.written == 1 && r4.consumed == withTrailer.count && dst[0] == 120
     let emptyName: Span<u8> = "1;\r\nx\r\n0\r\n\r\n"
@@ -441,14 +441,14 @@ test "regression: chunk-ext grammar (RFC 9112 §7.1.1) — BWS accepted, control
     let foldedTrailer: Span<u8> = "1\r\nx\r\n0\r\nX: a\r\n b\r\n\r\n"
     let bareLFTrailer: Span<u8> = "1\r\nx\r\n0\r\nX: a\n\r\n"
     let incompleteTrailer: Span<u8> = "1\r\nx\r\n0\r\nX: a\r\n"
-    ok = ok && ChunkedCodec.decode(emptyName, length: emptyName.count, inout dst, maximumBody: 1000).status != HTTPError.ok
-    ok = ok && ChunkedCodec.decode(noName, length: noName.count, inout dst, maximumBody: 1000).status != HTTPError.ok
-    ok = ok && ChunkedCodec.decode(noValue, length: noValue.count, inout dst, maximumBody: 1000).status != HTTPError.ok
-    ok = ok && ChunkedCodec.decode(unterminated, length: unterminated.count, inout dst, maximumBody: 1000).status != HTTPError.ok
-    ok = ok && ChunkedCodec.decode(dangling, length: dangling.count, inout dst, maximumBody: 1000).status != HTTPError.ok
-    ok = ok && ChunkedCodec.decode(trailingBWS, length: trailingBWS.count, inout dst, maximumBody: 1000).status != HTTPError.ok
-    ok = ok && ChunkedCodec.decode(badTrailer, length: badTrailer.count, inout dst, maximumBody: 1000).status == HTTPError.invalidChunk
-    ok = ok && ChunkedCodec.decode(foldedTrailer, length: foldedTrailer.count, inout dst, maximumBody: 1000).status == HTTPError.invalidChunk
-    ok = ok && ChunkedCodec.decode(bareLFTrailer, length: bareLFTrailer.count, inout dst, maximumBody: 1000).status == HTTPError.invalidChunk
-    ok && ChunkedCodec.decode(incompleteTrailer, length: incompleteTrailer.count, inout dst, maximumBody: 1000).status == HTTPError.incomplete
+    ok = ok && ChunkedCodec.decode(emptyName, length: emptyName.count, &dst, maximumBody: 1000).status != HTTPError.ok
+    ok = ok && ChunkedCodec.decode(noName, length: noName.count, &dst, maximumBody: 1000).status != HTTPError.ok
+    ok = ok && ChunkedCodec.decode(noValue, length: noValue.count, &dst, maximumBody: 1000).status != HTTPError.ok
+    ok = ok && ChunkedCodec.decode(unterminated, length: unterminated.count, &dst, maximumBody: 1000).status != HTTPError.ok
+    ok = ok && ChunkedCodec.decode(dangling, length: dangling.count, &dst, maximumBody: 1000).status != HTTPError.ok
+    ok = ok && ChunkedCodec.decode(trailingBWS, length: trailingBWS.count, &dst, maximumBody: 1000).status != HTTPError.ok
+    ok = ok && ChunkedCodec.decode(badTrailer, length: badTrailer.count, &dst, maximumBody: 1000).status == HTTPError.invalidChunk
+    ok = ok && ChunkedCodec.decode(foldedTrailer, length: foldedTrailer.count, &dst, maximumBody: 1000).status == HTTPError.invalidChunk
+    ok = ok && ChunkedCodec.decode(bareLFTrailer, length: bareLFTrailer.count, &dst, maximumBody: 1000).status == HTTPError.invalidChunk
+    ok && ChunkedCodec.decode(incompleteTrailer, length: incompleteTrailer.count, &dst, maximumBody: 1000).status == HTTPError.incomplete
 }

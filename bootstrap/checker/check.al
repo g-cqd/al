@@ -156,7 +156,7 @@ pub struct ModuleChecker {
             return 1
         }
         if hasSpec && j + 1 < n && tokenKind(tokens[j + 1]) == 33 {
-            return ModuleChecker.auditSpecEffects(src, tokens, at: j + 1, policy: policy, inout divideFlag)
+            return ModuleChecker.auditSpecEffects(src, tokens, at: j + 1, policy: policy, &divideFlag)
         }
         0
     }
@@ -244,13 +244,13 @@ pub struct ModuleChecker {
                 at: i,
                 policy: meta[0],
                 isSeam: meta[1],
-                inout state,
+                &state,
             )
             if functionError != 0 {
                 return functionError
             }
         }
-        ModuleChecker.enterSpecIfNeeded(src, tokens, at: i, inout state)
+        ModuleChecker.enterSpecIfNeeded(src, tokens, at: i, &state)
         let isLoopKw: bool = k == 16 || isWord(src, tokens[i], expected: 0x656c696877, expectedLength: 5)
         if isLoopKw && meta[0] >= 1 && state[3] == 0 && !ModuleChecker.hasLoopLimit(src, tokens, at: i) {
             return 6
@@ -292,7 +292,7 @@ pub struct ModuleChecker {
                 }
                 continue
             }
-            let stepError: u64 = ModuleChecker.checkStep(src, tokens, at: i, meta, inout state)
+            let stepError: u64 = ModuleChecker.checkStep(src, tokens, at: i, meta, &state)
             if stepError != 0 {
                 return stepError
             }
@@ -309,5 +309,5 @@ spec {
     requires meta.count >= 2 && state.count >= 4
     ensures result <= 6
 } {
-    ModuleChecker.check(src, tokens, meta, inout state)
+    ModuleChecker.check(src, tokens, meta, &state)
 }

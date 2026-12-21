@@ -165,17 +165,17 @@ test "ChaseLevDeque C11 seq_cst atomic LIFO pop + atomic-ring CAS FIFO steal + l
     var topAtom: Atomic<u64> = Atomic<u64>(0)
     var botAtom: Atomic<u64> = Atomic<u64>(0)
     var out = Span<u64>(stack: 1)
-    let p1: bool = unsafe { ChaseLevDeque.pushLocal(inout ring, inout topAtom, inout botAtom, taskID: 101) }
-    let p2: bool = unsafe { ChaseLevDeque.pushLocal(inout ring, inout topAtom, inout botAtom, taskID: 202) }
-    let p3: bool = unsafe { ChaseLevDeque.pushLocal(inout ring, inout topAtom, inout botAtom, taskID: 303) }
-    let s1: bool = unsafe { ChaseLevDeque.stealFifo(ring, inout topAtom, inout botAtom, inout out) }
+    let p1: bool = unsafe { ChaseLevDeque.pushLocal(&ring, &topAtom, &botAtom, taskID: 101) }
+    let p2: bool = unsafe { ChaseLevDeque.pushLocal(&ring, &topAtom, &botAtom, taskID: 202) }
+    let p3: bool = unsafe { ChaseLevDeque.pushLocal(&ring, &topAtom, &botAtom, taskID: 303) }
+    let s1: bool = unsafe { ChaseLevDeque.stealFifo(ring, &topAtom, &botAtom, &out) }
     let vSteal: u64 = out[0]
-    let l1: bool = unsafe { ChaseLevDeque.popLocal(ring, inout topAtom, inout botAtom, inout out) }
+    let l1: bool = unsafe { ChaseLevDeque.popLocal(ring, &topAtom, &botAtom, &out) }
     let vPop1: u64 = out[0]
-    let l2: bool = unsafe { ChaseLevDeque.popLocal(ring, inout topAtom, inout botAtom, inout out) }
+    let l2: bool = unsafe { ChaseLevDeque.popLocal(ring, &topAtom, &botAtom, &out) }
     let vPop2: u64 = out[0]
-    let l3: bool = unsafe { ChaseLevDeque.popLocal(ring, inout topAtom, inout botAtom, inout out) }
-    let s2: bool = unsafe { ChaseLevDeque.stealFifo(ring, inout topAtom, inout botAtom, inout out) }
+    let l3: bool = unsafe { ChaseLevDeque.popLocal(ring, &topAtom, &botAtom, &out) }
+    let s2: bool = unsafe { ChaseLevDeque.stealFifo(ring, &topAtom, &botAtom, &out) }
     let vic: usize = ChaseLevDeque.pickVictim(selfID: 3, attempt: 0, workerCount: 4)
     p1 && p2 && p3 && s1 && vSteal == 101 && l1 && vPop1 == 303 && l2 && vPop2 == 202 && !l3 && !s2 && vic == 0
 }

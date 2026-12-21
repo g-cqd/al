@@ -243,7 +243,7 @@ pub struct HTMLScriptEscape: Sendable {
     /// ```
     pub static fun escapeScript(_ source: Str) -> MarkupBuffer {
         var len: u64 = 0
-        let raw: u64 = unsafe { HTMLScriptEscape.copyStr(source, inout len) }
+        let raw: u64 = unsafe { HTMLScriptEscape.copyStr(source, &len) }
         if raw == 0 {
             return MarkupBuffer.create(capacity: 64)
         }
@@ -298,7 +298,7 @@ pub struct HTMLScriptEscape: Sendable {
     /// ```
     pub static fun escapeStyle(_ css: Str) -> MarkupBuffer {
         var len: u64 = 0
-        let raw: u64 = unsafe { HTMLScriptEscape.copyStr(css, inout len) }
+        let raw: u64 = unsafe { HTMLScriptEscape.copyStr(css, &len) }
         if raw == 0 {
             return MarkupBuffer.create(capacity: 64)
         }

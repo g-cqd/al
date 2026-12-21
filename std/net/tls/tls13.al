@@ -94,8 +94,8 @@ pub struct TLS13Schedule: Sendable {
         labelIV[0] = 105
         labelIV[1] = 118 // "iv"
         var emptyContext = Span<u8>(capacity: 1)
-        HKDFSHA256.expandLabel(trafficSecret, labelKey, labelLength: 3, emptyContext, contextLength: 0, inout key32, outputLength: 32)
-        HKDFSHA256.expandLabel(trafficSecret, labelIV, labelLength: 2, emptyContext, contextLength: 0, inout iv12, outputLength: 12)
+        HKDFSHA256.expandLabel(trafficSecret, labelKey, labelLength: 3, emptyContext, contextLength: 0, &key32, outputLength: 32)
+        HKDFSHA256.expandLabel(trafficSecret, labelIV, labelLength: 2, emptyContext, contextLength: 0, &iv12, outputLength: 12)
     }
 }
 
@@ -106,12 +106,12 @@ test "Tls13Schedule derives traffic key/IV via HKDF-Expand-Label, builds RFC 844
     }
     var key32 = Span<u8>(capacity: 32)
     var iv12 = Span<u8>(capacity: 12)
-    TLS13Schedule.deriveChaChaKeyAndIV(sec, inout key32, inout iv12)
+    TLS13Schedule.deriveChaChaKeyAndIV(sec, &key32, &iv12)
 
     var n0 = Span<u8>(capacity: 12)
     var n1 = Span<u8>(capacity: 12)
-    TLS13Schedule.buildRecordNonce(iv12, seq: 0, inout n0)
-    TLS13Schedule.buildRecordNonce(iv12, seq: 1, inout n1)
+    TLS13Schedule.buildRecordNonce(iv12, seq: 0, &n0)
+    TLS13Schedule.buildRecordNonce(iv12, seq: 1, &n1)
 
     let cv: VerifiedCertVerify = VerifiedCertVerify(transcriptTag: 0xCAFE)
     let fin: VerifiedFinishedMac = VerifiedFinishedMac(epoch: 1)

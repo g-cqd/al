@@ -81,8 +81,8 @@ pub struct ProtoFrames: Sendable {
             return out.count + 1
         }
         out[cursor] = compressed ? 1 : 0
-        let _next: usize = Endian.storeBE32(inout out, at: cursor + 1, payloadLen as u32)
-        let copied: usize = Bytes.copy(payload, from: 0, inout out, at: cursor + 5, count: payloadLen)
+        let _next: usize = Endian.storeBE32(&out, at: cursor + 1, payloadLen as u32)
+        let copied: usize = Bytes.copy(payload, from: 0, &out, at: cursor + 5, count: payloadLen)
         copied == payloadLen ? (cursor + 5 + copied) : (out.count + 1)
     }
 
@@ -130,11 +130,11 @@ pub struct ProtoFrames: Sendable {
         if cursor > out.count {
             return out.count + 1
         }
-        let afterLen: usize = ProtoWire.putVarint(inout out, at: cursor, value: payloadLen as u64)
+        let afterLen: usize = ProtoWire.putVarint(&out, at: cursor, value: payloadLen as u64)
         if afterLen == cursor || afterLen > out.count || payloadLen > out.count - afterLen {
             return out.count + 1
         }
-        let copied: usize = Bytes.copy(payload, from: 0, inout out, at: afterLen, count: payloadLen)
+        let copied: usize = Bytes.copy(payload, from: 0, &out, at: afterLen, count: payloadLen)
         copied == payloadLen ? (afterLen + copied) : (out.count + 1)
     }
 
@@ -150,20 +150,20 @@ pub struct ProtoFrames: Sendable {
         if cursor > out.count {
             return out.count + 1
         }
-        let afterTag: usize = ProtoWire.putTag(inout out, at: cursor, fieldNumber: fieldNumber, wireType: WireType.lengthDelimited)
+        let afterTag: usize = ProtoWire.putTag(&out, at: cursor, fieldNumber: fieldNumber, wireType: WireType.lengthDelimited)
         if afterTag == cursor || afterTag > out.count {
             return out.count + 1
         }
-        ProtoFrames.writeDelimited(inout out, at: afterTag, body, length: bodyLen)
+        ProtoFrames.writeDelimited(&out, at: afterTag, body, length: bodyLen)
     }
 }
 
 test "ProtoFrames round-trips gRPC and varint-delimited frames and rejects bad flags / oversized / truncated frames" {
     var out = Span<u8>(capacity: 64)
     let payload: Span<u8> = [0x08, 0x96, 0x01]
-    let gEnd: usize = ProtoFrames.writeGRPC(inout out, at: 0, compressed: true, payload, length: 3)
+    let gEnd: usize = ProtoFrames.writeGRPC(&out, at: 0, compressed: true, payload, length: 3)
     let gf: ProtoFrame = ProtoFrames.readGRPC(out, at: 0, end: gEnd, maxFrameBytes: 1024)
-    let dEnd: usize = ProtoFrames.writeDelimited(inout out, at: gEnd, payload, length: 3)
+    let dEnd: usize = ProtoFrames.writeDelimited(&out, at: gEnd, payload, length: 3)
     let df: ProtoFrame = ProtoFrames.readDelimited(out, at: gEnd, end: dEnd, maxFrameBytes: 1024)
     let badFlag: Span<u8> = [0x02, 0x00, 0x00, 0x00, 0x00]
     let bf: ProtoFrame = ProtoFrames.readGRPC(badFlag, at: 0, end: 5, maxFrameBytes: 1024)

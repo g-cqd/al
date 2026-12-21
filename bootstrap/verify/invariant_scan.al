@@ -22,7 +22,7 @@ pub struct InvariantScan {
     ) {
         for i in 0..n {
             if off +% i < extra.count {
-                InvariantScan.scanFields(src, tokens, ast, extra, node: extra[off +% i], depth: depth, fHashes, fCnt: fCnt, inout refFlags)
+                InvariantScan.scanFields(src, tokens, ast, extra, node: extra[off +% i], depth: depth, fHashes, fCnt: fCnt, &refFlags)
             }
         }
     }
@@ -40,13 +40,13 @@ pub struct InvariantScan {
             let h: u32 = k == AstKind.member()
             ? InvariantEnv.selfFieldHash(src, tokens, ast, node: node)
             : InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, node))
-            InvariantScan.markHash(fHashes, fCnt: fCnt, h: h, inout refFlags)
+            InvariantScan.markHash(fHashes, fCnt: fCnt, h: h, &refFlags)
             if k == AstKind.member() {
-                InvariantScan.scanFields(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth +% 1, fHashes, fCnt: fCnt, inout refFlags)
+                InvariantScan.scanFields(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth +% 1, fHashes, fCnt: fCnt, &refFlags)
             }
             return
         }
-        InvariantScan.scanComposite(src, tokens, ast, extra, node: node, k: k, depth: depth +% 1, fHashes, fCnt: fCnt, inout refFlags)
+        InvariantScan.scanComposite(src, tokens, ast, extra, node: node, k: k, depth: depth +% 1, fHashes, fCnt: fCnt, &refFlags)
     }
 
     private static fun scanComposite(
@@ -54,15 +54,15 @@ pub struct InvariantScan {
         node: u32, k: u32, depth: u32, _ fHashes: Span<u32>, fCnt: usize, refFlags: inout Span<u32>
     ) {
         if k == AstKind.binary() || k == AstKind.index() {
-            InvariantScan.scanFields(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth, fHashes, fCnt: fCnt, inout refFlags)
-            InvariantScan.scanFields(src, tokens, ast, extra, node: AstArena.nodeB(ast, node), depth: depth, fHashes, fCnt: fCnt, inout refFlags)
+            InvariantScan.scanFields(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth, fHashes, fCnt: fCnt, &refFlags)
+            InvariantScan.scanFields(src, tokens, ast, extra, node: AstArena.nodeB(ast, node), depth: depth, fHashes, fCnt: fCnt, &refFlags)
         } else if k == AstKind.unary() || k == AstKind.castExpression() || k == AstKind.callArgument() {
-            InvariantScan.scanFields(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth, fHashes, fCnt: fCnt, inout refFlags)
+            InvariantScan.scanFields(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth, fHashes, fCnt: fCnt, &refFlags)
         } else if k == AstKind.ternary() {
-            InvariantScan.scanFields(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth, fHashes, fCnt: fCnt, inout refFlags)
-            InvariantScan.scanList(src, tokens, ast, extra, off: AstArena.nodeB(ast, node) as usize, n: 2, depth: depth, fHashes, fCnt: fCnt, inout refFlags)
+            InvariantScan.scanFields(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth, fHashes, fCnt: fCnt, &refFlags)
+            InvariantScan.scanList(src, tokens, ast, extra, off: AstArena.nodeB(ast, node) as usize, n: 2, depth: depth, fHashes, fCnt: fCnt, &refFlags)
         } else if k == AstKind.call() {
-            InvariantScan.scanList(src, tokens, ast, extra, off: AstArena.nodeB(ast, node) as usize, n: AstArena.nodeAux(ast, node) as usize, depth: depth, fHashes, fCnt: fCnt, inout refFlags)
+            InvariantScan.scanList(src, tokens, ast, extra, off: AstArena.nodeB(ast, node) as usize, n: AstArena.nodeAux(ast, node) as usize, depth: depth, fHashes, fCnt: fCnt, &refFlags)
         }
     }
 
@@ -138,14 +138,14 @@ pub struct InvariantScan {
 
     private static fun havocAssign(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, lhs: u32, env: inout Span<u64>, mutatedFields: inout Span<u32>) -> bool {
         if InvariantEnv.isSelfIdent(src, tokens, ast, node: lhs) {
-            InvariantEnv.havocAllFields(inout env)
-            InvariantScan.recordMutated(inout mutatedFields, fh: 0, all: true)
+            InvariantEnv.havocAllFields(&env)
+            InvariantScan.recordMutated(&mutatedFields, fh: 0, all: true)
             return true
         }
         let fh: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: lhs)
         if fh != 0 {
-            InvariantEnv.bindField(inout env, k: fh, lo: 0, hi: 0, ub: 3)
-            InvariantScan.recordMutated(inout mutatedFields, fh: fh, all: false)
+            InvariantEnv.bindField(&env, k: fh, lo: 0, hi: 0, ub: 3)
+            InvariantScan.recordMutated(&mutatedFields, fh: fh, all: false)
         }
         fh != 0
     }
@@ -154,7 +154,7 @@ pub struct InvariantScan {
         if AstArena.nodeKind(ast, argNode) != AstKind.callArgument() || AstArena.nodeAux(ast, argNode) == 0 {
             return false
         }
-        InvariantScan.havocAssign(src, tokens, ast, lhs: AstArena.nodeA(ast, argNode), inout env, inout mutatedFields)
+        InvariantScan.havocAssign(src, tokens, ast, lhs: AstArena.nodeA(ast, argNode), &env, &mutatedFields)
     }
 
     private static fun havocCallArgs(
@@ -168,10 +168,10 @@ pub struct InvariantScan {
                 break
             }
             let argN: u32 = extra[aOff +% i]
-            if InvariantScan.havocMutArg(src, tokens, ast, argNode: argN, inout env, inout mutatedFields) {
+            if InvariantScan.havocMutArg(src, tokens, ast, argNode: argN, &env, &mutatedFields) {
                 m = true
             }
-            if InvariantScan.havocSubBlock(src, tokens, ast, extra, node: AstArena.nodeA(ast, argN), depth: depth, inout env, inout mutatedFields) {
+            if InvariantScan.havocSubBlock(src, tokens, ast, extra, node: AstArena.nodeA(ast, argN), depth: depth, &env, &mutatedFields) {
                 m = true
             }
         }
@@ -183,7 +183,7 @@ pub struct InvariantScan {
     ) -> bool {
         var m: bool = false
         for i in 0..n {
-            if off +% i < extra.count && InvariantScan.havocSubBlock(src, tokens, ast, extra, node: extra[off +% i], depth: depth, inout env, inout mutatedFields) {
+            if off +% i < extra.count && InvariantScan.havocSubBlock(src, tokens, ast, extra, node: extra[off +% i], depth: depth, &env, &mutatedFields) {
                 m = true
             }
         }
@@ -194,10 +194,10 @@ pub struct InvariantScan {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32, k: u32, depth: u32, env: inout Span<u64>, mutatedFields: inout Span<u32>
     ) -> bool {
         if InvariantEnv.isLoopOrCase(k) || k == AstKind.letStatement() || k == AstKind.variableStatement() {
-            return InvariantScan.havocSubBlock(src, tokens, ast, extra, node: AstArena.nodeB(ast, node), depth: depth, inout env, inout mutatedFields)
+            return InvariantScan.havocSubBlock(src, tokens, ast, extra, node: AstArena.nodeB(ast, node), depth: depth, &env, &mutatedFields)
         }
         if k == AstKind.expressionStatement() || k == AstKind.returnStatement() || k == AstKind.deferStatement() {
-            return InvariantScan.havocSubBlock(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth, inout env, inout mutatedFields)
+            return InvariantScan.havocSubBlock(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth, &env, &mutatedFields)
         }
         false
     }
@@ -211,21 +211,21 @@ pub struct InvariantScan {
         }
         let k: u32 = AstArena.nodeKind(ast, node)
         if k == AstKind.assignStatement() {
-            return InvariantScan.havocAssign(src, tokens, ast, lhs: AstArena.nodeA(ast, node), inout env, inout mutatedFields)
+            return InvariantScan.havocAssign(src, tokens, ast, lhs: AstArena.nodeA(ast, node), &env, &mutatedFields)
         }
         if k == AstKind.call() {
-            return InvariantScan.havocCallArgs(src, tokens, ast, extra, callN: node, depth: depth +% 1, inout env, inout mutatedFields)
+            return InvariantScan.havocCallArgs(src, tokens, ast, extra, callN: node, depth: depth +% 1, &env, &mutatedFields)
         }
         if k == AstKind.block() {
-            return InvariantScan.havocRange(src, tokens, ast, extra, off: AstArena.nodeA(ast, node) as usize, n: AstArena.nodeB(ast, node) as usize, depth: depth +% 1, inout env, inout mutatedFields)
+            return InvariantScan.havocRange(src, tokens, ast, extra, off: AstArena.nodeA(ast, node) as usize, n: AstArena.nodeB(ast, node) as usize, depth: depth +% 1, &env, &mutatedFields)
         }
         if k == AstKind.ifStatement() {
-            return InvariantScan.havocRange(src, tokens, ast, extra, off: AstArena.nodeB(ast, node) as usize, n: 2, depth: depth +% 1, inout env, inout mutatedFields)
+            return InvariantScan.havocRange(src, tokens, ast, extra, off: AstArena.nodeB(ast, node) as usize, n: 2, depth: depth +% 1, &env, &mutatedFields)
         }
         if k == AstKind.switchStatement() {
-            return InvariantScan.havocRange(src, tokens, ast, extra, off: AstArena.nodeB(ast, node) as usize, n: AstArena.nodeAux(ast, node) as usize, depth: depth +% 1, inout env, inout mutatedFields)
+            return InvariantScan.havocRange(src, tokens, ast, extra, off: AstArena.nodeB(ast, node) as usize, n: AstArena.nodeAux(ast, node) as usize, depth: depth +% 1, &env, &mutatedFields)
         }
-        InvariantScan.havocChildStmt(src, tokens, ast, extra, node: node, k: k, depth: depth +% 1, inout env, inout mutatedFields)
+        InvariantScan.havocChildStmt(src, tokens, ast, extra, node: node, k: k, depth: depth +% 1, &env, &mutatedFields)
     }
 
     /// Returns `true` iff `node` contains an early `return` or `throw`.
@@ -274,8 +274,8 @@ pub struct InvariantScan {
             let lblTok: u32 = AstArena.nodeToken(ast, argN)
             let fh: u32 = lblTok != 0 ? InvariantEnv.hashTok(src, tokens, lblTok -% 1) : (i < fCnt ? fHashes[i] : 0)
             if fh != 0 {
-                InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: AstArena.nodeA(ast, argN), ctxEnv, inout ev, depth: 0)
-                InvariantEnv.bindField(inout cEnv, k: fh, lo: ev[0] as i64, hi: ev[1] as i64, ub: ev[2] as u32)
+                InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: AstArena.nodeA(ast, argN), ctxEnv, &ev, depth: 0)
+                InvariantEnv.bindField(&cEnv, k: fh, lo: ev[0] as i64, hi: ev[1] as i64, ub: ev[2] as u32)
             }
         }
     }
@@ -292,9 +292,9 @@ pub struct InvariantScan {
         let thenBlk: u32 = extra[pair]
         let elseBlk: u32 = extra[pair +% 1]
         if elseBlk == 0 {
-            let tm0: bool = InvariantScan.havocSubBlock(src, tokens, ast, extra, node: thenBlk, depth: 0, inout env, inout mutatedFields)
+            let tm0: bool = InvariantScan.havocSubBlock(src, tokens, ast, extra, node: thenBlk, depth: 0, &env, &mutatedFields)
             if !tm0 && InvariantScan.hasEarlyExit(ast, extra, node: thenBlk, depth: 0) {
-                InvariantEval.applyGuardNegation(src, tokens, ast, cond: cond, inout env)
+                InvariantEval.applyGuardNegation(src, tokens, ast, cond: cond, &env)
             }
             return tm0
         }
@@ -304,12 +304,12 @@ pub struct InvariantScan {
             tEnv[w] = env[w]
             eEnv[w] = env[w]
         }
-        InvariantEval.applyGuardCond(src, tokens, ast, cond: cond, negate: false, inout tEnv)
-        InvariantEval.applyGuardCond(src, tokens, ast, cond: cond, negate: true, inout eEnv)
-        let tm: bool = InvariantScan.applyBlockStmts(src, tokens, ast, extra, blk: thenBlk, inout tEnv, inout mutatedFields)
-        let em: bool = InvariantScan.applyBlockStmts(src, tokens, ast, extra, blk: elseBlk, inout eEnv, inout mutatedFields)
+        InvariantEval.applyGuardCond(src, tokens, ast, cond: cond, negate: false, &tEnv)
+        InvariantEval.applyGuardCond(src, tokens, ast, cond: cond, negate: true, &eEnv)
+        let tm: bool = InvariantScan.applyBlockStmts(src, tokens, ast, extra, blk: thenBlk, &tEnv, &mutatedFields)
+        let em: bool = InvariantScan.applyBlockStmts(src, tokens, ast, extra, blk: elseBlk, &eEnv, &mutatedFields)
         if tm || em {
-            InvariantEval.joinEnvs(inout env, tEnv, eEnv)
+            InvariantEval.joinEnvs(&env, tEnv, eEnv)
         }
         tm || em
     }
@@ -322,13 +322,13 @@ pub struct InvariantScan {
             return false
         }
         if AstArena.nodeKind(ast, blk) != AstKind.block() {
-            return InvariantScan.applyOneStmt(src, tokens, ast, extra, st: blk, inout env, inout mutatedFields)
+            return InvariantScan.applyOneStmt(src, tokens, ast, extra, st: blk, &env, &mutatedFields)
         }
         let off: usize = AstArena.nodeA(ast, blk) as usize
         let n: usize = AstArena.nodeB(ast, blk) as usize
         var m: bool = false
         for i in 0..n {
-            if off +% i < extra.count && InvariantScan.applyOneStmt(src, tokens, ast, extra, st: extra[off +% i], inout env, inout mutatedFields) {
+            if off +% i < extra.count && InvariantScan.applyOneStmt(src, tokens, ast, extra, st: extra[off +% i], &env, &mutatedFields) {
                 m = true
             }
         }
@@ -341,7 +341,7 @@ pub struct InvariantScan {
         }
         let rop: u32 = AstArena.nodeAux(ast, rhs)
         var oneL: Span<u64> = Span<u64>(stack: 2)
-        if !InvariantEnv.evalIntLit(src, tokens, ast, node: AstArena.nodeB(ast, rhs), inout oneL) || oneL[0] != 1 {
+        if !InvariantEnv.evalIntLit(src, tokens, ast, node: AstArena.nodeB(ast, rhs), &oneL) || oneL[0] != 1 {
             return
         }
         if rop == 52 || rop == 57 {
@@ -359,20 +359,20 @@ pub struct InvariantScan {
         let rhs: u32 = AstArena.nodeB(ast, st)
         if aop == 47 {
             var ev: Span<u64> = Span<u64>(stack: 4)
-            InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: rhs, env, inout ev, depth: 0)
-            InvariantEnv.bindField(inout env, k: fh, lo: ev[0] as i64, hi: ev[1] as i64, ub: ev[2] as u32)
-            InvariantScan.recordUnitStep(src, tokens, ast, fh: fh, rhs: rhs, inout env)
+            InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: rhs, env, &ev, depth: 0)
+            InvariantEnv.bindField(&env, k: fh, lo: ev[0] as i64, hi: ev[1] as i64, ub: ev[2] as u32)
+            InvariantScan.recordUnitStep(src, tokens, ast, fh: fh, rhs: rhs, &env)
             return
         }
         let b: usize = aop == 77 ? InvariantEnv.findField(env, k: fh) : 0xFFFF_FFFF
         var rv: Span<u64> = Span<u64>(stack: 4)
         if b != 0xFFFF_FFFF {
-            InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: rhs, env, inout rv, depth: 0)
+            InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: rhs, env, &rv, depth: 0)
         }
         if b != 0xFFFF_FFFF && (env[b +% 3] & 3) == 0 && (rv[2] & 3) == 0 {
-            InvariantEnv.bindField(inout env, k: fh, lo: (env[b +% 1] as i64) +% (rv[0] as i64), hi: (env[b +% 2] as i64) +% (rv[1] as i64), ub: 0)
+            InvariantEnv.bindField(&env, k: fh, lo: (env[b +% 1] as i64) +% (rv[0] as i64), hi: (env[b +% 2] as i64) +% (rv[1] as i64), ub: 0)
         } else {
-            InvariantEnv.bindField(inout env, k: fh, lo: 0, hi: 0, ub: 3)
+            InvariantEnv.bindField(&env, k: fh, lo: 0, hi: 0, ub: 3)
         }
     }
 
@@ -382,10 +382,10 @@ pub struct InvariantScan {
         let rhs: u32 = AstArena.nodeB(ast, st)
         if rhs != 0 {
             var ev: Span<u64> = Span<u64>(stack: 4)
-            InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: rhs, env, inout ev, depth: 0)
-            InvariantEnv.bindField(inout env, k: InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, st)) ^ 0xA5A5_5A5A, lo: ev[0] as i64, hi: ev[1] as i64, ub: ev[2] as u32)
+            InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: rhs, env, &ev, depth: 0)
+            InvariantEnv.bindField(&env, k: InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, st)) ^ 0xA5A5_5A5A, lo: ev[0] as i64, hi: ev[1] as i64, ub: ev[2] as u32)
         }
-        InvariantScan.havocSubBlock(src, tokens, ast, extra, node: rhs, depth: 0, inout env, inout mutatedFields)
+        InvariantScan.havocSubBlock(src, tokens, ast, extra, node: rhs, depth: 0, &env, &mutatedFields)
     }
 
     /// Applies one top-level statement (`let`, `if/else`, `self.f = expr`, `self = ...`, or nested havoc) to `env`.
@@ -394,26 +394,26 @@ pub struct InvariantScan {
     ) -> bool {
         let k: u32 = AstArena.nodeKind(ast, st)
         if k == AstKind.ifStatement() {
-            return InvariantScan.applyIfStmt(src, tokens, ast, extra, st: st, inout env, inout mutatedFields)
+            return InvariantScan.applyIfStmt(src, tokens, ast, extra, st: st, &env, &mutatedFields)
         }
         if k == AstKind.letStatement() || k == AstKind.variableStatement() {
-            return InvariantScan.applyLocalDecl(src, tokens, ast, extra, st: st, inout env, inout mutatedFields)
+            return InvariantScan.applyLocalDecl(src, tokens, ast, extra, st: st, &env, &mutatedFields)
         }
         if k != AstKind.assignStatement() {
-            return InvariantScan.havocSubBlock(src, tokens, ast, extra, node: st, depth: 0, inout env, inout mutatedFields)
+            return InvariantScan.havocSubBlock(src, tokens, ast, extra, node: st, depth: 0, &env, &mutatedFields)
         }
         let lhs: u32 = AstArena.nodeA(ast, st)
         if InvariantEnv.isSelfIdent(src, tokens, ast, node: lhs) {
-            InvariantEnv.havocAllFields(inout env)
-            InvariantScan.recordMutated(inout mutatedFields, fh: 0, all: true)
+            InvariantEnv.havocAllFields(&env)
+            InvariantScan.recordMutated(&mutatedFields, fh: 0, all: true)
             return true
         }
         let fh: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: lhs)
         if fh == 0 {
             return false
         }
-        InvariantScan.recordMutated(inout mutatedFields, fh: fh, all: false)
-        InvariantScan.applyFieldAssign(src, tokens, ast, extra, st: st, fh: fh, inout env)
+        InvariantScan.recordMutated(&mutatedFields, fh: fh, all: false)
+        InvariantScan.applyFieldAssign(src, tokens, ast, extra, st: st, fh: fh, &env)
         true
     }
 
@@ -426,7 +426,7 @@ pub struct InvariantScan {
         var d: usize = deferCnt
         for d > 0 limit 16 {
             d = d -% 1
-            if InvariantScan.havocSubBlock(src, tokens, ast, extra, node: AstArena.nodeA(ast, defers[d]), depth: 0, inout env, inout mutatedFields) {
+            if InvariantScan.havocSubBlock(src, tokens, ast, extra, node: AstArena.nodeA(ast, defers[d]), depth: 0, &env, &mutatedFields) {
                 m = true
             }
         }

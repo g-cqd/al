@@ -148,9 +148,9 @@ suite "Civil calendar" {
         let before: CivilDate = [1969, 12, 31]
         let roundTrip: CivilDate = CivilDate(days: 11016)
         var h1: Hasher = Hasher(k0: 1, k1: 2)
-        roundTrip.hash(into: inout h1)
+        roundTrip.hash(into: &h1)
         var h2: Hasher = Hasher(k0: 1, k1: 2)
-        leap.hash(into: inout h2)
+        leap.hash(into: &h2)
         epoch.toDays() == 0 && leap.toDays() == 11016 && year2038.toDays() == 24855 && before.toDays() == -1
             && roundTrip == leap && h1.finalize() == h2.finalize()
             && before < epoch && epoch < leap && leap < year2038

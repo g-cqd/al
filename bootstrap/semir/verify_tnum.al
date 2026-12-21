@@ -37,7 +37,7 @@ pub struct SemTnum {
         effects no_alloc, no_recursion
         requires id < 250_000 && (id * 4) + 4 <= slots.count
     } {
-        SemTnum.store(inout slots, at: id, lo: c, hi: c, value: c, mask: 0)
+        SemTnum.store(&slots, at: id, lo: c, hi: c, value: c, mask: 0)
     }
 
     /// Writes top/unknown 64-bit value (`[0, u64.max], value = 0, mask = u64.max`) into `slots[id]`.
@@ -46,7 +46,7 @@ pub struct SemTnum {
         effects no_alloc, no_recursion
         requires id < 250_000 && (id * 4) + 4 <= slots.count
     } {
-        SemTnum.store(inout slots, at: id, lo: 0, hi: 0xFFFF_FFFF_FFFF_FFFF, value: 0, mask: 0xFFFF_FFFF_FFFF_FFFF)
+        SemTnum.store(&slots, at: id, lo: 0, hi: 0xFFFF_FFFF_FFFF_FFFF, value: 0, mask: 0xFFFF_FFFF_FFFF_FFFF)
     }
 
     /// Exact CGO 2022 carry-chain `tnum_add` unknown-mask: `(chi | mA | mB)`.
@@ -102,7 +102,7 @@ pub struct SemTnum {
         let tightLo: u64 = rawLo >= newVal ? rawLo : newVal
         let maxTnum: u64 = newVal | newMask
         let tightHi: u64 = rawHi <= maxTnum ? rawHi : maxTnum
-        SemTnum.store(inout slots, at: dst, lo: tightLo, hi: tightHi, value: newVal, mask: newMask)
+        SemTnum.store(&slots, at: dst, lo: tightLo, hi: tightHi, value: newVal, mask: newMask)
     }
 
     /// `Interval ∩ tnum` subtraction `dst = a - b` (exact borrow chain + sound non-underflow interval).
@@ -130,7 +130,7 @@ pub struct SemTnum {
         let tightLo: u64 = rawLo >= newVal ? rawLo : newVal
         let maxTnum: u64 = newVal | newMask
         let tightHi: u64 = rawHi <= maxTnum ? rawHi : maxTnum
-        SemTnum.store(inout slots, at: dst, lo: tightLo, hi: tightHi, value: newVal, mask: newMask)
+        SemTnum.store(&slots, at: dst, lo: tightLo, hi: tightHi, value: newVal, mask: newMask)
     }
 
     /// `Interval ∩ tnum` bitwise AND `dst = a & b`.
@@ -153,7 +153,7 @@ pub struct SemTnum {
         let minHi: u64 = hiA <= hiB ? hiA : hiB
         let maxTnum: u64 = newVal | newMask
         let tightHi: u64 = minHi <= maxTnum ? minHi : maxTnum
-        SemTnum.store(inout slots, at: dst, lo: newVal, hi: tightHi, value: newVal, mask: newMask)
+        SemTnum.store(&slots, at: dst, lo: newVal, hi: tightHi, value: newVal, mask: newMask)
     }
 
     /// `Interval ∩ tnum` bitwise OR `dst = a | b`.
@@ -175,7 +175,7 @@ pub struct SemTnum {
         let newMask: u64 = (mA | mB) & ~newVal
         let maxLo: u64 = loA >= loB ? loA : loB
         let tightLo: u64 = maxLo >= newVal ? maxLo : newVal
-        SemTnum.store(inout slots, at: dst, lo: tightLo, hi: newVal | newMask, value: newVal, mask: newMask)
+        SemTnum.store(&slots, at: dst, lo: tightLo, hi: newVal | newMask, value: newVal, mask: newMask)
     }
 
     /// `Interval ∩ tnum` logical right shift by constant `shift < 64`.
@@ -190,7 +190,7 @@ pub struct SemTnum {
         let hi: u64 = slots[ba + 1] >> shift
         let val: u64 = slots[ba + 2] >> shift
         let msk: u64 = slots[ba + 3] >> shift
-        SemTnum.store(inout slots, at: dst, lo: lo, hi: hi, value: val, mask: msk)
+        SemTnum.store(&slots, at: dst, lo: lo, hi: hi, value: val, mask: msk)
     }
 
     /// Lattice join `dst = a ⊔ b` (sound over-approximation of both branches).
@@ -214,7 +214,7 @@ pub struct SemTnum {
         let newVal: u64 = vA & ~newMask
         let newLo: u64 = loA <= loB ? loA : loB
         let newHi: u64 = hiA >= hiB ? hiA : hiB
-        SemTnum.store(inout slots, at: dst, lo: newLo, hi: newHi, value: newVal, mask: newMask)
+        SemTnum.store(&slots, at: dst, lo: newLo, hi: newHi, value: newVal, mask: newMask)
     }
 
     /// Lattice meet `dst = a ⊓ b` (tightens interval & known bits; yields empty `lo > hi` on contradiction!).
@@ -236,7 +236,7 @@ pub struct SemTnum {
         let mB: u64 = slots[bb + 3]
         let bothKnown: u64 = (~mA) & (~mB)
         if ((vA ^ vB) & bothKnown) != 0 {
-            SemTnum.store(inout slots, at: dst, lo: 1, hi: 0, value: 0, mask: 0)
+            SemTnum.store(&slots, at: dst, lo: 1, hi: 0, value: 0, mask: 0)
             return
         }
         let newMask: u64 = mA & mB
@@ -246,7 +246,7 @@ pub struct SemTnum {
         let tightLo: u64 = rawLo >= newVal ? rawLo : newVal
         let maxTnum: u64 = newVal | newMask
         let tightHi: u64 = rawHi <= maxTnum ? rawHi : maxTnum
-        SemTnum.store(inout slots, at: dst, lo: tightLo, hi: tightHi, value: newVal, mask: newMask)
+        SemTnum.store(&slots, at: dst, lo: tightLo, hi: tightHi, value: newVal, mask: newMask)
     }
 
     /// O(1) proof that every concrete `x ∈ a, y ∈ b` satisfies `x < y` (`hiA < loB`).

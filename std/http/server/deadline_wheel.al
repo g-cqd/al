@@ -77,7 +77,7 @@ pub struct DeadlineWheel: Sendable {
         if wheel[o + 2] == (bucket as u32) {
             return
         }
-        DeadlineWheel.disarm(inout wheel, slot: slot)
+        DeadlineWheel.disarm(&wheel, slot: slot)
         let oldHead: u32 = wheel[bucket]
         wheel[o] = DeadlineWheel.none
         wheel[o + 1] = oldHead
@@ -137,23 +137,23 @@ pub struct AdmissionGate: Sendable {
 
 test "DeadlineWheel arms/disarms O(1) cohorts & AdmissionGate enforces 87.5% hysteresis watermark" {
     var wheel = Span<u32>(capacity: 49_408)
-    DeadlineWheel.initialize(inout wheel, slots: 8)
+    DeadlineWheel.initialize(&wheel, slots: 8)
     let bucket: usize = DeadlineWheel.bucketFor(1_000_000_000)
-    DeadlineWheel.arm(inout wheel, slot: 2, deadlineNanoseconds: 1_000_000_000)
-    DeadlineWheel.arm(inout wheel, slot: 5, deadlineNanoseconds: 1_020_000_000)
+    DeadlineWheel.arm(&wheel, slot: 2, deadlineNanoseconds: 1_000_000_000)
+    DeadlineWheel.arm(&wheel, slot: 5, deadlineNanoseconds: 1_020_000_000)
     let armedValid: bool = wheel[bucket] == 5 && wheel[256 + 15 + 1] == 2 && wheel[256 + 6] == 5
-    DeadlineWheel.disarm(inout wheel, slot: 5)
+    DeadlineWheel.disarm(&wheel, slot: 5)
     let disarmedValid: bool = wheel[bucket] == 2 && wheel[256 + 6] == DeadlineWheel.none
 
     var gate = Span<u64>(capacity: 4)
-    AdmissionGate.initialize(inout gate, capacity: 8)
+    AdmissionGate.initialize(&gate, capacity: 8)
     var saturationEdges: u32 = 0
     for _ in 0..8 {
-        if AdmissionGate.onAdmit(inout gate) {
+        if AdmissionGate.onAdmit(&gate) {
             saturationEdges = saturationEdges +% 1
         }
     }
-    let resumeAtSeven: bool = AdmissionGate.onRelease(inout gate)
-    let noDouble: bool = !AdmissionGate.onRelease(inout gate)
+    let resumeAtSeven: bool = AdmissionGate.onRelease(&gate)
+    let noDouble: bool = !AdmissionGate.onRelease(&gate)
     armedValid && disarmedValid && saturationEdges == 1 && resumeAtSeven && noDouble
 }

@@ -31,12 +31,12 @@ struct ReceiverExclusivityTests {
                     into
                 }
             }
-            pub fun mutFieldOfReceiver(c: inout Buffer) -> u64 { c.absorb(inout c.n) }
-            pub fun mutReceiverItself(c: inout Buffer) -> u64 { c.absorbAll(inout c) }
+            pub fun mutFieldOfReceiver(c: inout Buffer) -> u64 { c.absorb(&c.n) }
+            pub fun mutReceiverItself(c: inout Buffer) -> u64 { c.absorbAll(&c) }
             pub fun lendsItsOwnSpan(c: inout Buffer) -> u64 { c.fill(from: c.data) }
-            pub fun writesWhileReading(c: inout Buffer) -> u64 { c.peek(into: inout c.n) }
+            pub fun writesWhileReading(c: inout Buffer) -> u64 { c.peek(into: &c.n) }
             pub fun copiesAScalarFirst(c: inout Buffer) -> u64 { c.add(c.n) }
-            pub fun anotherValue(c: inout Buffer, d: inout Buffer) -> u64 { c.absorbAll(inout d) }
+            pub fun anotherValue(c: inout Buffer, d: inout Buffer) -> u64 { c.absorbAll(&d) }
             """
         let diagnostics = Checker.check(try Parser.parse(source)).diagnostics
         func messages(_ name: String) -> [String] { diagnostics.filter { $0.functionName == name }.map(\.message) }
@@ -75,12 +75,12 @@ struct ReceiverExclusivityTests {
             }
             pub fun argumentCaptured() -> i32 {
                 var v: i32 = 1
-                bump(inout v, { v = 100 })
+                bump(&v, { v = 100 })
                 v
             }
             pub fun readThroughTheClosure() -> i32 {
                 var v: i32 = 1
-                bump(inout v, { let w: i32 = v })
+                bump(&v, { let w: i32 = v })
                 v
             }
             pub fun closureMadeEarlier() -> i32 {

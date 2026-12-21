@@ -44,8 +44,8 @@ pub struct PureCli {
             }
             if count < pathOffs.count {
                 pathOffs[count] = pOff as u32
-                pOff = PureFS.copyStr(arg, inout pathPool, at: pOff)
-                let slen: usize = PureFS.readFileInto(arg, inout srcPool, at: sOff)
+                pOff = PureFS.copyStr(arg, &pathPool, at: pOff)
+                let slen: usize = PureFS.readFileInto(arg, &srcPool, at: sOff)
                 if slen == 0xFFFF_FFFF {
                     PureFS.printStr("al-pure: cannot read: ")
                     PureFS.printStr(arg)
@@ -92,7 +92,7 @@ pub struct PureCli {
             var tokS: Span<u64> = tokPool[tUsed..(tUsed +% tCap)]
             var astS: Span<u32> = astPool[aUsed..(aUsed +% aCap)]
             var extS: Span<u32> = extPool[eUsed..(eUsed +% eCap)]
-            fileMeta[mBase +% 6] = Al1Driver.parseOnly(srcPool[sOff..(sOff +% sLen)], fileIdentifier: idx as u32, inout tokS, inout scratch, inout astS, inout extS, inout st, inout syms, inout symSt)
+            fileMeta[mBase +% 6] = Al1Driver.parseOnly(srcPool[sOff..(sOff +% sLen)], fileIdentifier: idx as u32, &tokS, &scratch, &astS, &extS, &st, &syms, &symSt)
             fileMeta[mBase +% 7] = st[0]
             if st[3] != 0 {
                 PureFS.printStr("al-pure: parse error in file #")
@@ -117,7 +117,7 @@ pub struct PureCli {
             let _sc: u32 = SemaTable.indexModule(
                 srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))],
                 astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))], extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))],
-                moduleRoot: fileMeta[mBase +% 6], fileIdentifier: idx as u32, inout syms, inout symSt
+                moduleRoot: fileMeta[mBase +% 6], fileIdentifier: idx as u32, &syms, &symSt
             )
         }
         let sc: u32 = symSt[0]
@@ -133,7 +133,7 @@ pub struct PureCli {
                 SemaTable.refreshStructLayouts(
                     srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))],
                     astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))], extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))],
-                    moduleRoot: fileMeta[mBase +% 6], symCount: sc, markCycles: pass == 2, inout syms
+                    moduleRoot: fileMeta[mBase +% 6], symCount: sc, markCycles: pass == 2, &syms
                 )
             }
         }
@@ -187,7 +187,7 @@ pub struct PureCli {
             let sLen: usize = srcMeta[fi *% 2 +% 1] as usize
             let tO: usize = fileMeta[mBase] as usize
             let tC: usize = fileMeta[mBase +% 1] as usize
-            SemPipeline.auditSourceCapabilities(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], inout counts)
+            SemPipeline.auditSourceCapabilities(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], &counts)
         }
         PureFS.printStr(isDoc ? "al-pure-doc: " : "al-pure-audit: ")
         PureFS.printU32(fileCount as u32)
@@ -227,7 +227,7 @@ pub struct PureCli {
             let aO: usize = fileMeta[mBase +% 2] as usize
             let eO: usize = fileMeta[mBase +% 4] as usize
             rep[7] = idx as u32
-            let _c: u32 = al1_check_module(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% fileMeta[mBase +% 1] as usize)], astPool[aO..(aO +% fileMeta[mBase +% 3] as usize)], extPool[eO..(eO +% fileMeta[mBase +% 5] as usize)], syms, symCnt, fileMeta[mBase +% 6], inout rep)
+            let _c: u32 = al1_check_module(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% fileMeta[mBase +% 1] as usize)], astPool[aO..(aO +% fileMeta[mBase +% 3] as usize)], extPool[eO..(eO +% fileMeta[mBase +% 5] as usize)], syms, symCnt, fileMeta[mBase +% 6], &rep)
         }
         if rep[2] != 0 {
             PureFS.printStr("al-pure-check: ")
@@ -258,10 +258,10 @@ pub struct PureCli {
                 rep[7] = idx as u32
             }
             if isVerify {
-                let _v: u32 = al1_verify_module(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], inout rep)
+                let _v: u32 = al1_verify_module(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &rep)
             }
             else {
-                let _c: u32 = al1_check_module(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], inout rep)
+                let _c: u32 = al1_check_module(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &rep)
             }
         }
         PureFS.printStr(isVerify ? "al-pure-verify: " : "al-pure-check: ")
@@ -337,7 +337,7 @@ pub struct PureCli {
             bcur[7] = (modeCode == 8 && idx +% 1 == fileCount) ? 1 : 0
             bcur[11] = idx as u32
             var bSlice: Span<u64> = binPool[bUsed..binPool.count]
-            let wCnt: usize = al1_emit_llvm_bin(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], inout bSlice, inout bcur)
+            let wCnt: usize = al1_emit_llvm_bin(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &bSlice, &bcur)
             binMeta[idx *% 2] = bUsed as u32
             binMeta[idx *% 2 +% 1] = wCnt as u32
             bUsed = bUsed +% wCnt
@@ -354,7 +354,7 @@ pub struct PureCli {
         cacheStats[2] = bcur[3]
         var rc: i32 = 0
         if modeCode == 7 && fileCount >= 6 && !singleThread {
-            rc = PurePar.buildParallel(optLevel: optLevel, outPath, cacheDir, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, inout cacheStats)
+            rc = PurePar.buildParallel(optLevel: optLevel, outPath, cacheDir, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, &cacheStats)
         } else {
             rc = PureLlvm.executeMonolithic(kind: PureCli.kindForMode(modeCode), optLevel: optLevel | targetBits, outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: bcur[3])
         }
@@ -393,7 +393,7 @@ pub struct PureCli {
                 let eC: usize = fileMeta[mBase +% 5] as usize
                 bcur[0] = 0
                 var bSlice: Span<u64> = binPool[bUsed..binPool.count]
-                bUsed = bUsed +% al1_emit_llvm_bin(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], inout bSlice, inout bcur)
+                bUsed = bUsed +% al1_emit_llvm_bin(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &bSlice, &bcur)
             }
             wordsSink = wordsSink +% (bUsed as u64)
         }
@@ -430,7 +430,7 @@ pub struct PureCli {
                 let subLblH: u32 = SemaTable.paramLabelsHash16(src, toks, ast, ext, pOffset: pOff, pCount: subP as usize)
                 let ah: u64 = SemaTable.overloadQualHash(src, toks, ownerPrefix: pref, nameToken: fnTok, pCount: subP, allLblHash: subLblH)
                 let aKey: u64 = (ah & 0xFFFF_FFFF_FFFF) | 0x0001_0000_0000_0000
-                PureCli.putFnMapEntry(key: aKey, start: start, len: len, inout fnMap)
+                PureCli.putFnMapEntry(key: aKey, start: start, len: len, &fnMap)
             }
             k = k +% 1
         }
@@ -460,14 +460,14 @@ pub struct PureCli {
         let pCnt: usize = mOff +% 1 < ext.count ? (ext[mOff +% 1] as usize) : 0
         let ovTag: u32 = SemaTable.methodOverloadTagForDecl(src, toks, ast, ext, syms, symCount: symCnt, ownerToken: ownerTok, functionNode: fnNode, pOffset: pOff, pCount: pCnt)
         let start: u32 = fnCur[0]
-        C11Buf.putToken(src, toks, ownerTok, inout fnBuf, inout fnCur)
-        C11Buf.putW(inout fnBuf, inout fnCur, 0x5F5F, len: 2)
-        C11Buf.putToken(src, toks, fnTok, inout fnBuf, inout fnCur)
+        C11Buf.putToken(src, toks, ownerTok, &fnBuf, &fnCur)
+        C11Buf.putW(&fnBuf, &fnCur, 0x5F5F, len: 2)
+        C11Buf.putToken(src, toks, fnTok, &fnBuf, &fnCur)
         if ovTag != 0 {
-            C11Buf.putW(inout fnBuf, inout fnCur, 0x766F5F, len: 3)
+            C11Buf.putW(&fnBuf, &fnCur, 0x766F5F, len: 3)
             for i in 0..3 {
                 let nib: u32 = (ovTag >> ((8 -% (i *% 4)) as u32)) & 0xF
-                C11Buf.putB(inout fnBuf, inout fnCur, (nib < 10 ? (48 +% nib) : (87 +% nib)) as u8)
+                C11Buf.putB(&fnBuf, &fnCur, (nib < 10 ? (48 +% nib) : (87 +% nib)) as u8)
             }
         }
         let len: u32 = fnCur[0] -% start
@@ -479,10 +479,10 @@ pub struct PureCli {
         )
         : SemaTable.qualHash(src, toks, ownerToken: ownerTok, nameToken: fnTok)
         let key: u64 = (rawH & 0xFFFF_FFFF_FFFF) | 0x0001_0000_0000_0000
-        PureCli.putFnMapEntry(key: key, start: start, len: len, inout fnMap)
+        PureCli.putFnMapEntry(key: key, start: start, len: len, &fnMap)
         if ovTag != 0 {
             PureCli.recordOverloadAliasesInMap(
-                src, toks, ast, ext, ownerTok: ownerTok, fnNode: fnNode, start: start, len: len, inout fnMap
+                src, toks, ast, ext, ownerTok: ownerTok, fnNode: fnNode, start: start, len: len, &fnMap
             )
         }
     }
@@ -506,7 +506,7 @@ pub struct PureCli {
                 let mCnt: usize = AstArena.nodeB(ast, d) as usize
                 for mi in 0..mCnt {
                     if mOff +% mi < ext.count && AstArena.nodeKind(ast, ext[mOff +% mi]) == AstKind.funDeclaration() {
-                        PureCli.recordMethodName(src, toks, ast, ext, syms, symCnt: symCnt, ownerTok: oTok, fnNode: ext[mOff +% mi], inout fnMap, inout fnBuf, inout fnCur)
+                        PureCli.recordMethodName(src, toks, ast, ext, syms, symCnt: symCnt, ownerTok: oTok, fnNode: ext[mOff +% mi], &fnMap, &fnBuf, &fnCur)
                     }
                 }
             }
@@ -530,7 +530,7 @@ pub struct PureCli {
             PureCli.indexOneFileMethodNames(
                 srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))],
                 astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))], extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))],
-                syms, symCnt: symCnt, modRoot: fileMeta[mBase +% 6], inout fnMap, inout fnBuf, inout fnCur
+                syms, symCnt: symCnt, modRoot: fileMeta[mBase +% 6], &fnMap, &fnBuf, &fnCur
             )
         }
     }
@@ -541,7 +541,7 @@ pub struct PureCli {
         _ syms: Span<u64>, fnMap: inout Span<u64>, fnBuf: inout Span<u8>, bcur: inout Span<u32>
     ) {
         var fnCur: Span<u32> = Span<u32>(stack: 2)
-        PureCli.indexTextMethodNames(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, inout fnMap, inout fnBuf, inout fnCur)
+        PureCli.indexTextMethodNames(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, &fnMap, &fnBuf, &fnCur)
         let mAddr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(fnMap.ptr) }
         let bAddr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(fnBuf.ptr) }
         bcur[12] = (mAddr & 0xFFFF_FFFF) as u32
@@ -586,10 +586,10 @@ pub struct PureCli {
         let symCnt: u32 = fileMeta[4103]
         bcur[10] = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0)
         if !isC11 {
-            PureCli.setupTextFnMap(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, inout fnMap, inout fnBuf, inout bcur)
+            PureCli.setupTextFnMap(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, &fnMap, &fnBuf, &bcur)
         }
         if isC11 {
-            al_emit_c11_prelude(inout pout, inout pcur)
+            al_emit_c11_prelude(&pout, &pcur)
         }
         for idx in 0..fileCount {
             let fi: usize = order[idx] as usize
@@ -603,11 +603,11 @@ pub struct PureCli {
             let eO: usize = fileMeta[mBase +% 4] as usize
             let eC: usize = fileMeta[mBase +% 5] as usize
             if isC11 {
-                al1_emit_both(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], fileMeta[mBase +% 6], inout pout, inout pcur, inout bout, inout bcur)
+                al1_emit_both(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], fileMeta[mBase +% 6], &pout, &pcur, &bout, &bcur)
             }
             else {
                 bcur[11] = idx as u32
-                let _em: usize = al1_emit_llvm(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], inout bout, inout bcur)
+                let _em: usize = al1_emit_llvm(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &bout, &bcur)
             }
         }
         let rc: i32 = PureCli.finishEmitText(t0: t0, isC11: isC11, outPath: outPath, fileCount: fileCount, pout, pcur, bout, bcur)
@@ -628,7 +628,7 @@ pub struct PureCli {
         var fileMeta: Span<u32> = Span<u32>.allocate(count: 4128)
         var syms: Span<u64> = Span<u64>.allocate(count: 40_960)
         var symSt: Span<u32> = Span<u32>(stack: 4)
-        let ok: bool = PureCli.parseAllFiles(fileCount: fileCount, order, srcPool, srcMeta, inout tokPool, inout astPool, inout extPool, inout fileMeta, inout syms, inout symSt)
+        let ok: bool = PureCli.parseAllFiles(fileCount: fileCount, order, srcPool, srcMeta, &tokPool, &astPool, &extPool, &fileMeta, &syms, &symSt)
         let cAddr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(cacheDir) }
         let symsAddr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(syms.ptr) }
         fileMeta[4098] = (cAddr & 0xFFFF_FFFF) as u32
@@ -808,15 +808,15 @@ pub struct PureCli {
             return 1
         }
         var parsed: Span<u64> = Span<u64>(stack: 8)
-        PureCli.parseCliArgs(argc: argc, argv, modeCode: modeCode, inout parsed)
+        PureCli.parseCliArgs(argc: argc, argv, modeCode: modeCode, &parsed)
         var pathPool: Span<u8> = Span<u8>.allocate(count: 65_536)
         var pathOffs: Span<u32> = Span<u32>(stack: 512)
         var srcPool: Span<u8> = Span<u8>.allocate(count: 8_388_608)
         var srcMeta: Span<u32> = Span<u32>(stack: 1024)
         var order: Span<u32> = Span<u32>(stack: 512)
         let nFiles: usize = parsed[0] != 0
-        ? PureFS.discoverGraph(unsafe { UnsafeRawBuffer.u64ToPointer(parsed[4]) }, inout pathPool, inout pathOffs, inout srcPool, inout srcMeta, inout order)
-        : PureCli.loadExplicitFiles(argc: argc, argv, firstArg: 2, inout pathPool, inout pathOffs, inout srcPool, inout srcMeta, inout order)
+        ? PureFS.discoverGraph(unsafe { UnsafeRawBuffer.u64ToPointer(parsed[4]) }, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
+        : PureCli.loadExplicitFiles(argc: argc, argv, firstArg: 2, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
         if nFiles == 0 {
             pathPool.deallocate()
             srcPool.deallocate()

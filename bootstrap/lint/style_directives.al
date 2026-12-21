@@ -251,7 +251,7 @@ pub struct AlStyleDirectives {
                 if bit == 0 {
                     return 0
                 }
-                AlStyleDirectives.applyRuleBit(bit, inout acc)
+                AlStyleDirectives.applyRuleBit(bit, &acc)
                 i = endW
             }
         }
@@ -398,7 +398,7 @@ pub struct AlStyleDirectives {
         let action: u32 = ((packed >> 32) & 0xFF) as u32
         let hasReason: bool = ((packed >> 40) & 1) != 0
         let missingReason: u32 = (action == 1 || action == 3 || action == 4 || action == 5) && !hasReason ? 0x1_0000 : 0
-        (AlStyleDirectives.stepLineDirectivesAt(packed, inout st, offset: offset) & 0x2_FFFF) | missingReason
+        (AlStyleDirectives.stepLineDirectivesAt(packed, &st, offset: offset) & 0x2_FFFF) | missingReason
     }
 }
 

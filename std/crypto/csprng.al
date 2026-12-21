@@ -25,7 +25,7 @@ pub struct CSPRNG: Sendable {
         if length == 0 {
             return
         }
-        if getentropy(inout output, length) != 0 {
+        if getentropy(&output, length) != 0 {
             throw .entropyFailed
         }
     }
@@ -34,7 +34,7 @@ pub struct CSPRNG: Sendable {
     pub static fun nextU64() throws(RandomError) -> u64
     spec { effects no_alloc, no_recursion } {
         var bytes = Span<u8>(capacity: 8)
-        try CSPRNG.fill(inout bytes, length: 8)
+        try CSPRNG.fill(&bytes, length: 8)
         (bytes[0] as u64) | ((bytes[1] as u64) << 8) | ((bytes[2] as u64) << 16) | ((bytes[3] as u64) << 24) |
         ((bytes[4] as u64) << 32) | ((bytes[5] as u64) << 40) | ((bytes[6] as u64) << 48) | ((bytes[7] as u64) << 56)
     }
@@ -44,7 +44,7 @@ test "CSPRNG.fill generates non-zero entropy bytes" {
     var buffer = Span<u8>(capacity: 32)
     var succeeded: bool = false
     do {
-        try CSPRNG.fill(inout buffer, length: 32)
+        try CSPRNG.fill(&buffer, length: 32)
         var accumulator: u8 = 0
         for index in 0..32 {
             accumulator = accumulator | buffer[index]

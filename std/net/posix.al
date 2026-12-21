@@ -77,7 +77,7 @@ pub struct POSIXNet: Sendable {
     spec { effects no_alloc, no_recursion } {
         var bound = Span<u8>(capacity: 16)
         var boundLength: Span<u32> = [16]
-        let _result: i32 = getsockname(fileDescriptor, inout bound, inout boundLength)
+        let _result: i32 = getsockname(fileDescriptor, &bound, &boundLength)
         POSIXNet.decodePort(bound)
     }
 
@@ -108,7 +108,7 @@ pub struct POSIXNet: Sendable {
     pub static fun bindLoopbackFileDescriptor(_ fileDescriptor: i32, port: u16) -> i32
     spec { effects no_alloc, no_recursion } {
         var address = Span<u8>(capacity: 16)
-        POSIXNet.encodeLoopback(inout address, port: port)
+        POSIXNet.encodeLoopback(&address, port: port)
         bind(fileDescriptor, address, 16)
     }
 
@@ -116,7 +116,7 @@ pub struct POSIXNet: Sendable {
     pub static fun connectLoopbackFileDescriptor(_ fileDescriptor: i32, port: u16) -> i32
     spec { effects no_alloc, no_recursion } {
         var address = Span<u8>(capacity: 16)
-        POSIXNet.encodeLoopback(inout address, port: port)
+        POSIXNet.encodeLoopback(&address, port: port)
         connect(fileDescriptor, address, 16)
     }
 
@@ -137,7 +137,7 @@ pub struct POSIXNet: Sendable {
             return -1
         }
         var peerLength: Span<u32> = [16]
-        accept(listenFileDescriptor, inout peerAddress, inout peerLength)
+        accept(listenFileDescriptor, &peerAddress, &peerLength)
     }
 
     /// Sends `buffer[0..length)` over `fileDescriptor` (blocking).
@@ -173,7 +173,7 @@ pub struct POSIXNet: Sendable {
         if length > buffer.count {
             return -1
         }
-        recv(fileDescriptor, inout buffer, length, 0)
+        recv(fileDescriptor, &buffer, length, 0)
     }
 
     /// Receives up to `length` bytes into `buffer[0..length)` from `fileDescriptor` without blocking (`MSG_DONTWAIT`).
@@ -185,7 +185,7 @@ pub struct POSIXNet: Sendable {
         if length > buffer.count {
             return -1
         }
-        recv(fileDescriptor, inout buffer, length, POSIXNet.messageDontWait)
+        recv(fileDescriptor, &buffer, length, POSIXNet.messageDontWait)
     }
 
     /// Half-closes the write side (`SHUT_WR = 1`) for RFC 9112 §9.6 graceful tear-down.
@@ -207,6 +207,6 @@ pub struct POSIXNet: Sendable {
 
 test "POSIXNet loopback sockaddr encode/decode round-trip" {
     var address = Span<u8>(capacity: 16)
-    POSIXNet.encodeLoopback(inout address, port: 8080)
+    POSIXNet.encodeLoopback(&address, port: 8080)
     POSIXNet.decodePort(address) == 8080 && address[4] == 127 && address[7] == 1
 }

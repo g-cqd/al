@@ -11,14 +11,14 @@ pub struct AstParseExt {
         if tokenKind(AstArena.cur(tokens, st)) != 33 {
             return
         }
-        let _lb: u32 = AstArena.bump(tokens, inout st)
+        let _lb: u32 = AstArena.bump(tokens, &st)
         var d: u32 = 1
         for d > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 512 {
             let k: u8 = tokenKind(AstArena.cur(tokens, st))
             if k == 33 { d = d +% 1 } else if k == 34 {
                 d = d -% 1
             }
-            let _x: u32 = AstArena.bump(tokens, inout st)
+            let _x: u32 = AstArena.bump(tokens, &st)
         }
     }
 
@@ -27,14 +27,14 @@ pub struct AstParseExt {
         if tokenKind(AstArena.cur(tokens, st)) != 45 {
             return
         }
-        let _lt: u32 = AstArena.bump(tokens, inout st)
+        let _lt: u32 = AstArena.bump(tokens, &st)
         var d: usize = 1
         for d > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 32 {
             let k: u8 = tokenKind(AstArena.cur(tokens, st))
             if k == 45 { d = d +% 1 } else if k == 46 {
                 d = d -% 1
             }
-            let _g: u32 = AstArena.bump(tokens, inout st)
+            let _g: u32 = AstArena.bump(tokens, &st)
         }
     }
 
@@ -43,14 +43,14 @@ pub struct AstParseExt {
         if tokenKind(AstArena.cur(tokens, st)) != openKind {
             return
         }
-        let _o: u32 = AstArena.bump(tokens, inout st)
+        let _o: u32 = AstArena.bump(tokens, &st)
         var d: usize = 1
         for d > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
             let k: u8 = tokenKind(AstArena.cur(tokens, st))
             if k == openKind { d = d +% 1 } else if k == closeKind {
                 d = d -% 1
             }
-            let _s: u32 = AstArena.bump(tokens, inout st)
+            let _s: u32 = AstArena.bump(tokens, &st)
         }
     }
 
@@ -94,41 +94,41 @@ pub struct AstParseExt {
     /// Skips a single `type Alias = Target` associated type declaration inside a struct/protocol.
     pub static fun skipTypeAliasLine(_ tokens: Span<u64>, st: inout Span<u32>) {
         for tokenKind(AstArena.cur(tokens, st)) != 0 && !tokenNewline(AstArena.peek(tokens, st, 1)) limit 16 {
-            let _s: u32 = AstArena.bump(tokens, inout st)
+            let _s: u32 = AstArena.bump(tokens, &st)
         }
-        let _last: u32 = AstArena.bump(tokens, inout st)
+        let _last: u32 = AstArena.bump(tokens, &st)
     }
 
     /// Skips a `do { ... } catch err { ... }` expression cleanly.
     pub static fun skipDoCatchExpr(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
-        let dt: u32 = AstArena.bump(tokens, inout st)
-        AstParseExt.skipBraced(tokens, inout st)
+        let dt: u32 = AstArena.bump(tokens, &st)
+        AstParseExt.skipBraced(tokens, &st)
         if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x6863746163, len: 5) {
-            let _c: u32 = AstArena.bump(tokens, inout st)
+            let _c: u32 = AstArena.bump(tokens, &st)
             if tokenKind(AstArena.cur(tokens, st)) == 25 {
-                let _ev: u32 = AstArena.bump(tokens, inout st)
+                let _ev: u32 = AstArena.bump(tokens, &st)
             }
-            AstParseExt.skipBraced(tokens, inout st)
+            AstParseExt.skipBraced(tokens, &st)
         }
         dt
     }
 
     /// Skips an inline `if cond { ... } else { ... }` or `switch x { ... }` expression.
     pub static fun skipControlExpr(_ tokens: Span<u64>, st: inout Span<u32>, _ k: u8) -> u32 {
-        let kt: u32 = AstArena.bump(tokens, inout st)
+        let kt: u32 = AstArena.bump(tokens, &st)
         for tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
-            let _s: u32 = AstArena.bump(tokens, inout st)
+            let _s: u32 = AstArena.bump(tokens, &st)
         }
-        AstParseExt.skipBraced(tokens, inout st)
+        AstParseExt.skipBraced(tokens, &st)
         if k == 14 {
             for tokenKind(AstArena.cur(tokens, st)) == 15 limit 16 {
-                let _el: u32 = AstArena.bump(tokens, inout st)
+                let _el: u32 = AstArena.bump(tokens, &st)
                 if tokenKind(AstArena.cur(tokens, st)) == 14 {
                     for tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
-                        let _s2: u32 = AstArena.bump(tokens, inout st)
+                        let _s2: u32 = AstArena.bump(tokens, &st)
                     }
                 }
-                AstParseExt.skipBraced(tokens, inout st)
+                AstParseExt.skipBraced(tokens, &st)
             }
         }
         kt
@@ -171,7 +171,7 @@ pub struct AstParseExt {
         if tokenKind(AstArena.cur(tokens, st)) != 33 {
             return 0
         }
-        let _o: u32 = AstArena.bump(tokens, inout st)
+        let _o: u32 = AstArena.bump(tokens, &st)
         var depth: u32 = 1
         var flags: u32 = 0
         for depth > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit tokens.count {
@@ -186,7 +186,7 @@ pub struct AstParseExt {
             else if AstArena.tokenIsWord(src, cur, 0x636F6C6C615F6F6E, len: 8) {
                 flags = flags | 256
             }
-            let _x: u32 = AstArena.bump(tokens, inout st)
+            let _x: u32 = AstArena.bump(tokens, &st)
         }
         flags
     }

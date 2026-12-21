@@ -21,20 +21,20 @@ struct TypedThrowsTests {
                 x *% 3
             }
             pub fun wrapper(_ x: u32, log: inout Span<u64>) throws(ParseErr) -> u32 {
-                let v: u32 = try parse_code(x, inout log)
+                let v: u32 = try parse_code(x, &log)
                 v +% 1
             }
             throws test "happy path skips defer(on_error) and returns unwrapped u32" {
                 var log: Span<u64> = Span<u64>(stack: 1)
                 log[0] = 0
-                let v: u32 = try wrapper(10, inout log)
+                let v: u32 = try wrapper(10, &log)
                 v == 31 && log[0] == 2
             }
             test "do/catch catches typed ParseErr payload and fires both defer(on_error) and defer (12)" {
                 var log: Span<u64> = Span<u64>(stack: 1)
                 log[0] = 0
                 let caught: u32 = do {
-                    let _v: u32 = try wrapper(250, inout log)
+                    let _v: u32 = try wrapper(250, &log)
                     0
                 } catch err {
                     switch err {

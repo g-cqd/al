@@ -282,14 +282,14 @@ done <<'OWNBAD'
     let c: C = C(v: 1)\n    c.v = 2
     q.bump()
     q.v = 2
-    let x: i64 = 1\n    addInto(inout x, 1)
-    var x: i64 = 1\n    sw(inout x, inout x)
-    var x: i64 = 1\n    addInto(inout x, x)
+    let x: i64 = 1\n    addInto(&x, 1)
+    var x: i64 = 1\n    sw(&x, &x)
+    var x: i64 = 1\n    addInto(&x, x)
     var c: C = C(v: 1)\n    let a: i64 = eat(consume c)\n    let b: i64 = eat(consume c)
     var c: C = C(v: 1)\n    let a: i64 = eat(consume c)\n    let b: i64 = c.v
     var c: C = C(v: 1)\n    if p > 0 { let a: i64 = eat(consume c) }\n    let b: i64 = c.read()
     var c: C = C(v: 1)\n    for i in 0..3 { let a: i64 = eat(consume c) }
-    var s: Span<u32> = Span<u32>(stack: 4)\n    put2(inout s, inout s)
+    var s: Span<u32> = Span<u32>(stack: 4)\n    put2(&s, &s)
     undefinedThing = 3
     var x: i64 = 1\n    addInto(mut x, 1)
     var c: C = C(v: 1)\n    let a: i64 = eat(move c)
@@ -335,12 +335,12 @@ while IFS= read -r good; do
     exit 1
   fi
 done <<'OWNGOOD'
-    var x: i64 = 1\n    x = 2\n    addInto(inout x, 1)
+    var x: i64 = 1\n    x = 2\n    addInto(&x, 1)
     var c: C = C(v: 1)\n    c.bump()\n    c.v = 5\n    let a: i64 = eat(consume c)\n    c = C(v: 2)\n    let b: i64 = c.read()
     var c: C = C(v: 1)\n    if p > 0 { let a: i64 = eat(consume c) } else { let b: i64 = eat(consume c) }
-    var a: i64 = 1\n    var b: i64 = 2\n    sw(inout a, inout b)
-    var s: Span<u32> = Span<u32>(stack: 4)\n    put(inout s, s[1])
-    var c: C = C(v: 1)\n    addInto(inout c.v, 2)\n    let l: L = L(v: c.v)\n    let a: i64 = l.close()
+    var a: i64 = 1\n    var b: i64 = 2\n    sw(&a, &b)
+    var s: Span<u32> = Span<u32>(stack: 4)\n    put(&s, s[1])
+    var c: C = C(v: 1)\n    addInto(&c.v, 2)\n    let l: L = L(v: c.v)\n    let a: i64 = l.close()
     let l: L = L(v: 1)\n    let u: L = l\n    let a: i64 = eatL(consume u)
     let l: L = L(v: 1)\n    if p > 0 { return l.close() }\n    let a: i64 = l.close()
     let l: L = L(v: 1)\n    if p > 0 { let a: i64 = l.close() } else { let b: i64 = eatL(consume l) }

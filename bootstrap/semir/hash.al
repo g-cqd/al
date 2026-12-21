@@ -66,13 +66,13 @@ pub struct SemHash {
         effects no_alloc, no_recursion
         requires outDigest.count >= 2 && paramCount <= 256
     } {
-        SemHash.initState(inout outDigest, domainTag: 0x5349_474E_5F56_3100)
-        SemHash.absorbWord(inout outDigest, nameHash)
-        SemHash.absorbWord(inout outDigest, (returnType as u64) | ((paramCount as u64) << 32))
-        SemHash.absorbWord(inout outDigest, effectMask)
+        SemHash.initState(&outDigest, domainTag: 0x5349_474E_5F56_3100)
+        SemHash.absorbWord(&outDigest, nameHash)
+        SemHash.absorbWord(&outDigest, (returnType as u64) | ((paramCount as u64) << 32))
+        SemHash.absorbWord(&outDigest, effectMask)
         for i in 0..paramCount {
             if i < paramTypes.count {
-                SemHash.absorbWord(inout outDigest, (paramTypes[i] as u64) ^ ((i as u64) << 32))
+                SemHash.absorbWord(&outDigest, (paramTypes[i] as u64) ^ ((i as u64) << 32))
             }
         }
     }
@@ -91,10 +91,10 @@ pub struct SemHash {
         requires sigDigest.count >= 2 && outDigest.count >= 2
         requires words.count <= 2_000_000 && startInst <= 1_000_000 && instCount <= 1_000_000
     } {
-        SemHash.initState(inout outDigest, domainTag: 0x424F_4459_5F56_3100)
-        SemHash.absorbWord(inout outDigest, sigDigest[0])
-        SemHash.absorbWord(inout outDigest, sigDigest[1])
-        SemHash.absorbWord(inout outDigest, instCount as u64)
+        SemHash.initState(&outDigest, domainTag: 0x424F_4459_5F56_3100)
+        SemHash.absorbWord(&outDigest, sigDigest[0])
+        SemHash.absorbWord(&outDigest, sigDigest[1])
+        SemHash.absorbWord(&outDigest, instCount as u64)
         let cap: usize = words.count >> 1
         for k in 0..instCount {
             let idx: usize = startInst + k
@@ -102,8 +102,8 @@ pub struct SemHash {
                 break
             }
             let base: usize = idx << 1
-            SemHash.absorbWord(inout outDigest, words[base])
-            SemHash.absorbWord(inout outDigest, words[base + 1])
+            SemHash.absorbWord(&outDigest, words[base])
+            SemHash.absorbWord(&outDigest, words[base + 1])
         }
     }
 

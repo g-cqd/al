@@ -147,20 +147,20 @@ pub struct HTTP2FrameEncoder: Sendable {
         requires offset <= 1_000_000 && offset + 32 <= out.count && maxFrameSize >= 16_384 && maxFrameSize <= 16_777_215
     } {
         if isAck {
-            HTTP2Codec.encodeHeader(inout out, at: offset, hdr: HTTP2FrameHeader(length: 0, frameType: HTTP2FrameType.settings, flags: HTTP2Flags.ack, streamIdentifier: 0))
+            HTTP2Codec.encodeHeader(&out, at: offset, hdr: HTTP2FrameHeader(length: 0, frameType: HTTP2FrameType.settings, flags: HTTP2Flags.ack, streamIdentifier: 0))
             return 9
         }
-        HTTP2Codec.encodeHeader(inout out, at: offset, hdr: HTTP2FrameHeader(length: 18, frameType: HTTP2FrameType.settings, flags: 0, streamIdentifier: 0))
+        HTTP2Codec.encodeHeader(&out, at: offset, hdr: HTTP2FrameHeader(length: 18, frameType: HTTP2FrameType.settings, flags: 0, streamIdentifier: 0))
         let p: usize = offset +% 9
         out[p] = 0
         out[p + 1] = 3
-        HTTP2FrameEncoder.writeBe32(inout out, at: p + 2, value: maxConcurrentStreams)
+        HTTP2FrameEncoder.writeBe32(&out, at: p + 2, value: maxConcurrentStreams)
         out[p + 6] = 0
         out[p + 7] = 4
-        HTTP2FrameEncoder.writeBe32(inout out, at: p + 8, value: initialWindowSize)
+        HTTP2FrameEncoder.writeBe32(&out, at: p + 8, value: initialWindowSize)
         out[p + 12] = 0
         out[p + 13] = 5
-        HTTP2FrameEncoder.writeBe32(inout out, at: p + 14, value: maxFrameSize)
+        HTTP2FrameEncoder.writeBe32(&out, at: p + 14, value: maxFrameSize)
         27
     }
 
@@ -171,7 +171,7 @@ pub struct HTTP2FrameEncoder: Sendable {
         requires offset <= 1_000_000 && offset + 17 <= out.count && dataOffset <= 1_000_000 && dataOffset + 8 <= opaqueData.count
         ensures result == 17
     } {
-        HTTP2Codec.encodeHeader(inout out, at: offset, hdr: HTTP2FrameHeader(length: 8, frameType: HTTP2FrameType.ping, flags: isAck ? HTTP2Flags.ack : 0, streamIdentifier: 0))
+        HTTP2Codec.encodeHeader(&out, at: offset, hdr: HTTP2FrameHeader(length: 8, frameType: HTTP2FrameType.ping, flags: isAck ? HTTP2Flags.ack : 0, streamIdentifier: 0))
         for i in 0..8 {
             out[offset +% 9 +% i] = opaqueData[dataOffset +% i]
         }
@@ -185,8 +185,8 @@ pub struct HTTP2FrameEncoder: Sendable {
         requires offset <= 1_000_000 && offset + 13 <= out.count && streamId <= 2_147_483_647 && increment >= 1 && increment <= 2_147_483_647
         ensures result == 13
     } {
-        HTTP2Codec.encodeHeader(inout out, at: offset, hdr: HTTP2FrameHeader(length: 4, frameType: HTTP2FrameType.windowUpdate, flags: 0, streamIdentifier: streamId))
-        HTTP2FrameEncoder.writeBe32(inout out, at: offset + 9, value: increment & 0x7FFF_FFFF)
+        HTTP2Codec.encodeHeader(&out, at: offset, hdr: HTTP2FrameHeader(length: 4, frameType: HTTP2FrameType.windowUpdate, flags: 0, streamIdentifier: streamId))
+        HTTP2FrameEncoder.writeBe32(&out, at: offset + 9, value: increment & 0x7FFF_FFFF)
         13
     }
 
@@ -197,8 +197,8 @@ pub struct HTTP2FrameEncoder: Sendable {
         requires offset <= 1_000_000 && offset + 13 <= out.count && streamId >= 1 && streamId <= 2_147_483_647
         ensures result == 13
     } {
-        HTTP2Codec.encodeHeader(inout out, at: offset, hdr: HTTP2FrameHeader(length: 4, frameType: HTTP2FrameType.resetStream, flags: 0, streamIdentifier: streamId))
-        HTTP2FrameEncoder.writeBe32(inout out, at: offset + 9, value: errorCode)
+        HTTP2Codec.encodeHeader(&out, at: offset, hdr: HTTP2FrameHeader(length: 4, frameType: HTTP2FrameType.resetStream, flags: 0, streamIdentifier: streamId))
+        HTTP2FrameEncoder.writeBe32(&out, at: offset + 9, value: errorCode)
         13
     }
 
@@ -209,17 +209,17 @@ pub struct HTTP2FrameEncoder: Sendable {
         requires offset <= 1_000_000 && offset + 17 <= out.count && lastStreamId <= 2_147_483_647
         ensures result == 17
     } {
-        HTTP2Codec.encodeHeader(inout out, at: offset, hdr: HTTP2FrameHeader(length: 8, frameType: HTTP2FrameType.goaway, flags: 0, streamIdentifier: 0))
-        HTTP2FrameEncoder.writeBe32(inout out, at: offset + 9, value: lastStreamId & 0x7FFF_FFFF)
-        HTTP2FrameEncoder.writeBe32(inout out, at: offset + 13, value: errorCode)
+        HTTP2Codec.encodeHeader(&out, at: offset, hdr: HTTP2FrameHeader(length: 8, frameType: HTTP2FrameType.goaway, flags: 0, streamIdentifier: 0))
+        HTTP2FrameEncoder.writeBe32(&out, at: offset + 9, value: lastStreamId & 0x7FFF_FFFF)
+        HTTP2FrameEncoder.writeBe32(&out, at: offset + 13, value: errorCode)
         17
     }
 }
 
 test "HTTP2FrameEncoder encodes preface, SETTINGS, PING, WINDOW_UPDATE, RST_STREAM & GOAWAY accurately" {
     var buf = Span<u8>(capacity: 64)
-    let pLen: usize = HTTP2FrameEncoder.writeClientPreface(inout buf)
+    let pLen: usize = HTTP2FrameEncoder.writeClientPreface(&buf)
     let pOk: bool = pLen == 24 && HTTP2FrameEncoder.isClientPreface(buf, length: 24)
-    let gLen: usize = HTTP2FrameEncoder.encodeGoaway(inout buf, at: 0, lastStreamId: 7, errorCode: HTTP2ErrorCode.enhanceYourCalm)
+    let gLen: usize = HTTP2FrameEncoder.encodeGoaway(&buf, at: 0, lastStreamId: 7, errorCode: HTTP2ErrorCode.enhanceYourCalm)
     pOk && gLen == 17 && HTTP2FrameEncoder.readBe31(buf, at: 9) == 7 && buf[16] == 0x0b
 }

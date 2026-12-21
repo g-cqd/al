@@ -29,16 +29,16 @@ pub struct SemAstLower {
     } {
         let valExpr: u32 = SemExprLower.readA(ast, stmtID)
         let rv: u32 = valExpr != 0
-        ? SemExprLower.lowerIterative(ast, rootNode: valExpr, locals, localCount: localCount, inout words, inout instCount)
+        ? SemExprLower.lowerIterative(ast, rootNode: valExpr, locals, localCount: localCount, &words, &instCount)
         : 0
         var emptyAsync: Span<u32> = Span<u32>(stack: 1)
         let _ed: usize = SemInstBuf.emitExitEdges(
-            inout words, inout instCount, emptyAsync, asyncCount: 0, defers, deferCount: deferCount
+            &words, &instCount, emptyAsync, asyncCount: 0, defers, deferCount: deferCount
         )
         let exitOp: u8 = isThrow ? SemOp.opThrow() : SemOp.opRet()
         let w0: u64 = SemInstBuf.readWord0(words, id: rv)
         SemInstBuf.append(
-            inout words, inout instCount, op: exitOp, qualifiers: SemInstBuf.unpackQualifiers(w0), flags: 0,
+            &words, &instCount, op: exitOp, qualifiers: SemInstBuf.unpackQualifiers(w0), flags: 0,
             typeID: SemInstBuf.unpackTypeID(w0), arg0: rv, arg1: 0
         )
     }
@@ -58,7 +58,7 @@ pub struct SemAstLower {
     } {
         let lhsNode: u32 = SemExprLower.readA(ast, stmtID)
         let rhsNode: u32 = SemExprLower.readB(ast, stmtID)
-        let rhsVal: u32 = SemExprLower.lowerIterative(ast, rootNode: rhsNode, locals, localCount: localCount, inout words, inout instCount)
+        let rhsVal: u32 = SemExprLower.lowerIterative(ast, rootNode: rhsNode, locals, localCount: localCount, &words, &instCount)
         if rhsVal == 0xFFFF_FFFF {
             return 0xFFFF_FFFF
         }
@@ -73,10 +73,10 @@ pub struct SemAstLower {
         let w0R: u64 = SemInstBuf.readWord0(words, id: rhsVal)
         let storeOp: u8 = lhsKind == SemLowerKind.index() ? SemOp.opStoreSpan() : SemOp.opStoreField()
         let arg0Val: u32 = lhsKind == SemLowerKind.index()
-        ? SemExprLower.lowerIterative(ast, rootNode: SemExprLower.readB(ast, lhsNode), locals, localCount: localCount, inout words, inout instCount)
+        ? SemExprLower.lowerIterative(ast, rootNode: SemExprLower.readB(ast, lhsNode), locals, localCount: localCount, &words, &instCount)
         : lhsKey
         SemInstBuf.append(
-            inout words, inout instCount, op: storeOp, qualifiers: dstQual, flags: 0,
+            &words, &instCount, op: storeOp, qualifiers: dstQual, flags: 0,
             typeID: SemInstBuf.unpackTypeID(w0R), arg0: arg0Val, arg1: rhsVal
         )
     }
@@ -101,9 +101,9 @@ pub struct SemAstLower {
         let curLoc: usize = (localCountOut[0] as usize) <= 256 ? (localCountOut[0] as usize) : 256
         if sk == SemLowerKind.letStmt() || sk == SemLowerKind.varStmt() {
             let ssaID: u32 = SemExprLower.lowerIterative(
-                ast, rootNode: SemExprLower.readB(ast, sid), locals, localCount: curLoc, inout words, inout instCount
+                ast, rootNode: SemExprLower.readB(ast, sid), locals, localCount: curLoc, &words, &instCount
             )
-            let _ok: bool = SemExprLower.bindLocal(inout locals, inout localCountOut, key: SemExprLower.readTok(ast, sid), ssaID: ssaID)
+            let _ok: bool = SemExprLower.bindLocal(&locals, &localCountOut, key: SemExprLower.readTok(ast, sid), ssaID: ssaID)
             return ssaID
         }
         if sk == SemLowerKind.deferStmt() {
@@ -119,14 +119,14 @@ pub struct SemAstLower {
             deferState[1] = 1
             return SemAstLower.lowerReturnOrThrow(
                 ast, stmtID: sid, isThrow: sk == SemLowerKind.throwStmt(),
-                locals, localCount: curLoc, defers, deferCount: dc, inout words, inout instCount
+                locals, localCount: curLoc, defers, deferCount: dc, &words, &instCount
             )
         }
         if sk == SemLowerKind.assignStmt() {
-            return SemAstLower.lowerAssign(ast, stmtID: sid, locals, localCount: curLoc, inout words, inout instCount)
+            return SemAstLower.lowerAssign(ast, stmtID: sid, locals, localCount: curLoc, &words, &instCount)
         }
         if sk == SemLowerKind.exprStmt() {
-            return SemExprLower.lowerIterative(ast, rootNode: SemExprLower.readA(ast, sid), locals, localCount: curLoc, inout words, inout instCount)
+            return SemExprLower.lowerIterative(ast, rootNode: SemExprLower.readA(ast, sid), locals, localCount: curLoc, &words, &instCount)
         }
         0xFFFF_FFFF
     }
@@ -150,7 +150,7 @@ pub struct SemAstLower {
         requires locals.count <= 2_000_000 && localCountOut.count >= 1
         requires words.count <= 2_000_000 && instCount.count >= 1
     } {
-        let _beg: bool = SemInstBuf.beginBlock(inout blocks, blockID: blockID, instCount)
+        let _beg: bool = SemInstBuf.beginBlock(&blocks, blockID: blockID, instCount)
         let stmtOff: usize = SemExprLower.readA(ast, blockNode) as usize
         let rawCnt: usize = SemExprLower.readB(ast, blockNode) as usize
         let stmtCnt: usize = rawCnt <= 128 ? rawCnt : 128
@@ -165,8 +165,8 @@ pub struct SemAstLower {
         for i in 0..stmtCnt {
             if deferState[1] == 0 && stmtOff + i < extra.count {
                 let outID: u32 = SemAstLower.lowerSingleStmt(
-                    ast, sid: extra[stmtOff + i], inout locals, inout localCountOut,
-                    inout defers, inout deferState, inout words, inout instCount
+                    ast, sid: extra[stmtOff + i], &locals, &localCountOut,
+                    &defers, &deferState, &words, &instCount
                 )
                 if outID != 0xFFFF_FFFF {
                     lastVal = outID
@@ -176,10 +176,10 @@ pub struct SemAstLower {
         let dc: usize = (deferState[0] as usize) <= 32 ? (deferState[0] as usize) : 32
         if deferState[1] == 0 && dc > 0 {
             let _ed2: usize = SemInstBuf.emitExitEdges(
-                inout words, inout instCount, emptyAsync, asyncCount: 0, defers, deferCount: dc
+                &words, &instCount, emptyAsync, asyncCount: 0, defers, deferCount: dc
             )
         }
-        let _end: bool = SemInstBuf.endBlock(inout blocks, blockID: blockID, instCount)
+        let _end: bool = SemInstBuf.endBlock(&blocks, blockID: blockID, instCount)
         lastVal
     }
 }

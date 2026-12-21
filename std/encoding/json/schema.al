@@ -97,7 +97,7 @@ pub struct JSONSchema: Sendable {
         if s > buf.count || n > buf.count - s {
             return false
         }
-        let dec: usize = JSONString.unescape(buf, start: s, end: s + n, inout scratch)
+        let dec: usize = JSONString.unescape(buf, start: s, end: s + n, &scratch)
         if dec > scratch.count {
             return false
         }
@@ -161,7 +161,7 @@ pub struct JSONSchema: Sendable {
         if object >= tape.count || TapeSlot.tag(tape[object]) != 5 {
             return true
         }
-        JSONQuery.member(buf, tape, object: object, key, length: key.count, inout scratch) != JSONQuery.none
+        JSONQuery.member(buf, tape, object: object, key, length: key.count, &scratch) != JSONQuery.none
     }
 
     /// Validates `enum` membership against a parsed JSON array schema (`enumTape[0]` must be an array of scalars).
@@ -185,7 +185,7 @@ pub struct JSONSchema: Sendable {
             if i >= enumTape.count {
                 return false
             }
-            if JSONPatch.scalarsEqual(docBuf, aSlot: docTape[index], enumBuf, bSlot: enumTape[i], inout scratch) {
+            if JSONPatch.scalarsEqual(docBuf, aSlot: docTape[index], enumBuf, bSlot: enumTape[i], &scratch) {
                 return true
             }
             let next: usize = TapeSlot.next(after: i as u64, enumTape[i]) as usize
@@ -204,20 +204,20 @@ test "JSONSchema validates type, string code-point length, exact number range, b
     var stack = Span<u32>(capacity: 16)
     var scratch = Span<u8>(capacity: 128)
     let doc: Span<u8> = "{\"role\":\"admin\",\"score\":9.5,\"name\":\"caf\\u00e9\",\"tags\":[1,2]}"
-    let _r: u64 = JSONTape.parse(doc, length: doc.count, inout tape, inout stack, maxDepth: 8)
+    let _r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 8)
     let enumDoc: Span<u8> = "[\"user\",\"admin\"]"
-    let _re: u64 = JSONTape.parse(enumDoc, length: enumDoc.count, inout enumTape, inout stack, maxDepth: 4)
-    let roleNode: usize = JSONQuery.member(doc, tape, object: 0, "role", length: 4, inout scratch)
-    let scoreNode: usize = JSONQuery.member(doc, tape, object: 0, "score", length: 5, inout scratch)
-    let nameNode: usize = JSONQuery.member(doc, tape, object: 0, "name", length: 4, inout scratch)
-    let tagsNode: usize = JSONQuery.member(doc, tape, object: 0, "tags", length: 4, inout scratch)
+    let _re: u64 = JSONTape.parse(enumDoc, length: enumDoc.count, &enumTape, &stack, maxDepth: 4)
+    let roleNode: usize = JSONQuery.member(doc, tape, object: 0, "role", length: 4, &scratch)
+    let scoreNode: usize = JSONQuery.member(doc, tape, object: 0, "score", length: 5, &scratch)
+    let nameNode: usize = JSONQuery.member(doc, tape, object: 0, "name", length: 4, &scratch)
+    let tagsNode: usize = JSONQuery.member(doc, tape, object: 0, "tags", length: 4, &scratch)
     JSONSchema.checkType(doc, tape, index: 0, mask: SchemaTypeMask.object)
         && JSONSchema.checkType(doc, tape, index: scoreNode, mask: SchemaTypeMask.number)
         && !JSONSchema.checkType(doc, tape, index: scoreNode, mask: SchemaTypeMask.integer)
-        && JSONSchema.checkStringLength(doc, tape, index: nameNode, minLen: 4, maxLen: 4, inout scratch)
+        && JSONSchema.checkStringLength(doc, tape, index: nameNode, minLen: 4, maxLen: 4, &scratch)
         && JSONSchema.checkNumberRange(doc, tape, index: scoreNode, "0", hasMin: true, exclusiveMin: true, "10", hasMax: true, exclusiveMax: false)
         && JSONSchema.checkContainerBounds(tape, index: tagsNode, expectedTag: 6, minCount: 1, maxCount: 5)
-        && JSONSchema.checkRequired(doc, tape, object: 0, "role", inout scratch)
-        && !JSONSchema.checkRequired(doc, tape, object: 0, "missing", inout scratch)
-        && JSONSchema.checkScalarEnum(doc, tape, index: roleNode, enumDoc, enumTape, inout scratch)
+        && JSONSchema.checkRequired(doc, tape, object: 0, "role", &scratch)
+        && !JSONSchema.checkRequired(doc, tape, object: 0, "missing", &scratch)
+        && JSONSchema.checkScalarEnum(doc, tape, index: roleNode, enumDoc, enumTape, &scratch)
 }

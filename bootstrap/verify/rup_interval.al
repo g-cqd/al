@@ -53,19 +53,19 @@ pub struct RupIntervalCert {
             let outV: u32 = (tmpBase +% (bit as u32)) << 1
             if bit == 0 {
                 if bBit == 1 {
-                    RupIntervalCert.pushClause2(inout cnf, inout n, outV, xv)
-                    RupIntervalCert.pushClause2(inout cnf, inout n, outV ^ 1, xv ^ 1)
+                    RupIntervalCert.pushClause2(&cnf, &n, outV, xv)
+                    RupIntervalCert.pushClause2(&cnf, &n, outV ^ 1, xv ^ 1)
                 } else {
-                    RupIntervalCert.pushUnit(inout cnf, inout n, outV ^ 1)
+                    RupIntervalCert.pushUnit(&cnf, &n, outV ^ 1)
                 }
             } else if bBit == 1 {
-                RupIntervalCert.pushClause2(inout cnf, inout n, outV, xv)
-                RupIntervalCert.pushClause2(inout cnf, inout n, outV, prevLit ^ 1)
-                RupIntervalCert.pushClause3(inout cnf, inout n, outV ^ 1, xv ^ 1, prevLit)
+                RupIntervalCert.pushClause2(&cnf, &n, outV, xv)
+                RupIntervalCert.pushClause2(&cnf, &n, outV, prevLit ^ 1)
+                RupIntervalCert.pushClause3(&cnf, &n, outV ^ 1, xv ^ 1, prevLit)
             } else {
-                RupIntervalCert.pushClause2(inout cnf, inout n, outV ^ 1, xv ^ 1)
-                RupIntervalCert.pushClause2(inout cnf, inout n, outV ^ 1, prevLit)
-                RupIntervalCert.pushClause3(inout cnf, inout n, outV, xv, prevLit ^ 1)
+                RupIntervalCert.pushClause2(&cnf, &n, outV ^ 1, xv ^ 1)
+                RupIntervalCert.pushClause2(&cnf, &n, outV ^ 1, prevLit)
+                RupIntervalCert.pushClause3(&cnf, &n, outV, xv, prevLit ^ 1)
             }
             prevLit = outV
         }
@@ -78,7 +78,7 @@ pub struct RupIntervalCert {
         for bit in 0..4 {
             let xv: u32 = (xBase +% (bit as u32)) << 1
             let tBit: u32 = (target >> (bit as u32)) & 1
-            RupIntervalCert.pushClause2(inout cnf, inout n, outLit ^ 1, tBit == 1 ? xv : (xv ^ 1))
+            RupIntervalCert.pushClause2(&cnf, &n, outLit ^ 1, tBit == 1 ? xv : (xv ^ 1))
         }
         let p: usize = n[0] as usize
         if p +% 6 <= cnf.count {
@@ -105,18 +105,18 @@ pub struct RupIntervalCert {
 
     private static fun assertNegatedObligation(cnf: inout Span<u32>, n: inout Span<u32>, op: u32, rC: u32) -> bool {
         if op == 45 || op == 51 {
-            let ltC: u32 = RupIntervalCert.encodeUlt4(inout cnf, inout n, xBase: 1, bound: rC, tmpBase: 13)
-            RupIntervalCert.pushUnit(inout cnf, inout n, op == 45 ? (ltC ^ 1) : ltC)
+            let ltC: u32 = RupIntervalCert.encodeUlt4(&cnf, &n, xBase: 1, bound: rC, tmpBase: 13)
+            RupIntervalCert.pushUnit(&cnf, &n, op == 45 ? (ltC ^ 1) : ltC)
             return true
         }
         if op == 50 || op == 46 {
-            let ltC1: u32 = RupIntervalCert.encodeUlt4(inout cnf, inout n, xBase: 1, bound: rC +% 1, tmpBase: 13)
-            RupIntervalCert.pushUnit(inout cnf, inout n, op == 50 ? (ltC1 ^ 1) : ltC1)
+            let ltC1: u32 = RupIntervalCert.encodeUlt4(&cnf, &n, xBase: 1, bound: rC +% 1, tmpBase: 13)
+            RupIntervalCert.pushUnit(&cnf, &n, op == 50 ? (ltC1 ^ 1) : ltC1)
             return true
         }
         if op == 48 || op == 49 {
-            let eqC: u32 = RupIntervalCert.encodeEq4(inout cnf, inout n, xBase: 1, target: rC, outVar: 17)
-            RupIntervalCert.pushUnit(inout cnf, inout n, op == 48 ? (eqC ^ 1) : eqC)
+            let eqC: u32 = RupIntervalCert.encodeEq4(&cnf, &n, xBase: 1, target: rC, outVar: 17)
+            RupIntervalCert.pushUnit(&cnf, &n, op == 48 ? (eqC ^ 1) : eqC)
             return true
         }
         false
@@ -127,14 +127,14 @@ pub struct RupIntervalCert {
             return false
         }
         pLen[0] = 0
-        if MiniSat.solveWithRUP(cnf, cnfLength: origLen, numberVariables: 17, inout proof, inout pLen) != 0 {
+        if MiniSat.solveWithRUP(cnf, cnfLength: origLen, numberVariables: 17, &proof, &pLen) != 0 {
             return false
         }
         let pCnt: usize = pLen[0] as usize
         if pCnt == 0 || pCnt > 192 {
             return false
         }
-        RupChecker.verifyRUPProof(inout cnf, origLength: origLen, proof, proofLength: pCnt, numberVariables: 17)
+        RupChecker.verifyRUPProof(&cnf, origLength: origLen, proof, proofLength: pCnt, numberVariables: 17)
     }
 
     private static fun buildAndSolve(op: u32, rLo: u32, rHi: u32, rC: u32, cnf: inout Span<u32>, n: inout Span<u32>, proof: inout Span<u32>, pLen: inout Span<u32>) -> bool {
@@ -142,14 +142,14 @@ pub struct RupIntervalCert {
             return false
         }
         n[0] = 0
-        let ltLo: u32 = RupIntervalCert.encodeUlt4(inout cnf, inout n, xBase: 1, bound: rLo, tmpBase: 5)
-        let ltHi1: u32 = RupIntervalCert.encodeUlt4(inout cnf, inout n, xBase: 1, bound: rHi +% 1, tmpBase: 9)
-        RupIntervalCert.pushUnit(inout cnf, inout n, ltLo ^ 1)
-        RupIntervalCert.pushUnit(inout cnf, inout n, ltHi1)
-        if !RupIntervalCert.assertNegatedObligation(inout cnf, inout n, op: op, rC: rC) {
+        let ltLo: u32 = RupIntervalCert.encodeUlt4(&cnf, &n, xBase: 1, bound: rLo, tmpBase: 5)
+        let ltHi1: u32 = RupIntervalCert.encodeUlt4(&cnf, &n, xBase: 1, bound: rHi +% 1, tmpBase: 9)
+        RupIntervalCert.pushUnit(&cnf, &n, ltLo ^ 1)
+        RupIntervalCert.pushUnit(&cnf, &n, ltHi1)
+        if !RupIntervalCert.assertNegatedObligation(&cnf, &n, op: op, rC: rC) {
             return false
         }
-        RupIntervalCert.solveAndVerify(inout cnf, origLen: n[0] as usize, inout proof, inout pLen)
+        RupIntervalCert.solveAndVerify(&cnf, origLen: n[0] as usize, &proof, &pLen)
     }
 
     /// Certifies via real 17-variable 4-bit bit-blasted DIMACS CNF + `MiniSat.solveWithRUP` + `RupChecker.verifyRUPProof`
@@ -159,11 +159,11 @@ pub struct RupIntervalCert {
             return false
         }
         var ranks: Span<u32> = Span<u32>(stack: 4)
-        RupIntervalCert.mapRanks(xLo: xLo, xHi: xHi, c: c, inout ranks)
+        RupIntervalCert.mapRanks(xLo: xLo, xHi: xHi, c: c, &ranks)
         var cnf: Span<u32> = Span<u32>(stack: 192)
         var n: Span<u32> = Span<u32>(stack: 2)
         var proof: Span<u32> = Span<u32>(stack: 192)
         var pLen: Span<u32> = Span<u32>(stack: 2)
-        RupIntervalCert.buildAndSolve(op: op, rLo: ranks[0], rHi: ranks[1], rC: ranks[2], inout cnf, inout n, inout proof, inout pLen)
+        RupIntervalCert.buildAndSolve(op: op, rLo: ranks[0], rHi: ranks[1], rC: ranks[2], &cnf, &n, &proof, &pLen)
     }
 }

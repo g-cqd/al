@@ -25,8 +25,8 @@ pub linear struct DecodedSecret {
             return DecodedSecret(buffer: 0, byteLength: 0)
         }
         var plain = Span<u8>(capacity: count)
-        ObfuscatedString.decodeLayer(encoded, inout plain, key: key)
-        let ptr: u64 = unsafe { DecodedSecret.copyAndWipeSpan(inout plain, count: count) }
+        ObfuscatedString.decodeLayer(encoded, &plain, key: key)
+        let ptr: u64 = unsafe { DecodedSecret.copyAndWipeSpan(&plain, count: count) }
         DecodedSecret(buffer: ptr, byteLength: ptr == 0 ? 0 : (count as u32))
     }
 
@@ -37,22 +37,22 @@ pub linear struct DecodedSecret {
             return DecodedSecret(buffer: 0, byteLength: 0)
         }
         var plain = Span<u8>(capacity: count)
-        ObfuscatedString.decodeLayered(encoded, inout plain, key1: key1, key2: key2)
-        let ptr: u64 = unsafe { DecodedSecret.copyAndWipeSpan(inout plain, count: count) }
+        ObfuscatedString.decodeLayered(encoded, &plain, key1: key1, key2: key2)
+        let ptr: u64 = unsafe { DecodedSecret.copyAndWipeSpan(&plain, count: count) }
         DecodedSecret(buffer: ptr, byteLength: ptr == 0 ? 0 : (count as u32))
     }
 
     private static fun copyAndWipeSpan(plain: inout Span<u8>, count: usize) -> u64 spec { effects unsafe } {
         let ptr: u64 = UnsafeRawBuffer.alloc(bytes: (count as u64) + 1)
         if ptr == 0 {
-            ConstantTime.wipe(inout plain)
+            ConstantTime.wipe(&plain)
             return 0
         }
         for i in 0..count {
             UnsafeRawBuffer.store<u8>(ptr, at: i as u64, plain[i])
         }
         UnsafeRawBuffer.store<u8>(ptr, at: count as u64, 0)
-        ConstantTime.wipe(inout plain)
+        ConstantTime.wipe(&plain)
         ptr
     }
 
@@ -120,7 +120,7 @@ pub struct ObfuscatedString: Sendable {
             return
         }
         var perm = Span<u32>(capacity: count)
-        ObfuscatedString.buildPermutation(inout perm, count: count, key: key)
+        ObfuscatedString.buildPermutation(&perm, count: count, key: key)
         var stream: SplitMix64 = SplitMix64(seed: key ^ 0x5A5A_5A5A_5A5A_5A5A)
         for i in 0..count {
             let srcIdx: usize = (perm[i] as usize) < count ? (perm[i] as usize) : 0
@@ -136,7 +136,7 @@ pub struct ObfuscatedString: Sendable {
             return
         }
         var perm = Span<u32>(capacity: count)
-        ObfuscatedString.buildPermutation(inout perm, count: count, key: key)
+        ObfuscatedString.buildPermutation(&perm, count: count, key: key)
         var stream: SplitMix64 = SplitMix64(seed: key ^ 0x5A5A_5A5A_5A5A_5A5A)
         for i in 0..count {
             let outIdx: usize = (perm[i] as usize) < count ? (perm[i] as usize) : 0
@@ -152,9 +152,9 @@ pub struct ObfuscatedString: Sendable {
             return
         }
         var mid = Span<u8>(capacity: count)
-        ObfuscatedString.encodeLayer(plain, inout mid, key: key1)
-        ObfuscatedString.encodeLayer(mid, inout dst, key: key2)
-        ConstantTime.wipe(inout mid)
+        ObfuscatedString.encodeLayer(plain, &mid, key: key1)
+        ObfuscatedString.encodeLayer(mid, &dst, key: key2)
+        ConstantTime.wipe(&mid)
     }
 
     /// Decodes a 2-layer payload (`key2` then `key1`, matching `SI.v(bytes, [key1, key2])`).
@@ -165,9 +165,9 @@ pub struct ObfuscatedString: Sendable {
             return
         }
         var mid = Span<u8>(capacity: count)
-        ObfuscatedString.decodeLayer(encoded, inout mid, key: key2)
-        ObfuscatedString.decodeLayer(mid, inout dst, key: key1)
-        ConstantTime.wipe(inout mid)
+        ObfuscatedString.decodeLayer(encoded, &mid, key: key2)
+        ObfuscatedString.decodeLayer(mid, &dst, key: key1)
+        ConstantTime.wipe(&mid)
     }
 }
 
@@ -188,13 +188,13 @@ suite "al.std.crypto.obfuscation wire-compatible SplitMix64 + linear DecodedSecr
         let k2: u64 = 0xFEDC_BA98_7654_3210
         var enc1 = Span<u8>(capacity: 8)
         var dec1 = Span<u8>(capacity: 8)
-        ObfuscatedString.encodeLayer(plain, inout enc1, key: k1)
-        ObfuscatedString.decodeLayer(enc1, inout dec1, key: k1)
+        ObfuscatedString.encodeLayer(plain, &enc1, key: k1)
+        ObfuscatedString.decodeLayer(enc1, &dec1, key: k1)
 
         var enc2 = Span<u8>(capacity: 8)
         var dec2 = Span<u8>(capacity: 8)
-        ObfuscatedString.encodeLayered(plain, inout enc2, key1: k1, key2: k2)
-        ObfuscatedString.decodeLayered(enc2, inout dec2, key1: k1, key2: k2)
+        ObfuscatedString.encodeLayered(plain, &enc2, key1: k1, key2: k2)
+        ObfuscatedString.decodeLayered(enc2, &dec2, key1: k1, key2: k2)
 
         let sec: DecodedSecret = DecodedSecret.decodeLayered(enc2, key1: k1, key2: k2)
         let secOk: bool = sec.isValid() && sec.byteLength == 8 && sec.byteAt(0) == 78 && sec.byteAt(7) == 119

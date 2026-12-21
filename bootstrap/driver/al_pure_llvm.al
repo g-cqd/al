@@ -206,13 +206,13 @@ pub struct PureLlvm {
         _ binPool: Span<u64>, _ binMeta: Span<u32>
     ) -> u64 {
         var api: Span<u64> = Span<u64>(stack: 96)
-        if !PureCapiRt.loadApi(lib, inout api) {
+        if !PureCapiRt.loadApi(lib, &api) {
             PureFS.printStr("al-pure-llvm: C-API symbol load failed\n")
             return 0
         }
         let modVal: u64 = unsafe { UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(api[0]), unsafe { UnsafeRawBuffer.pointerToU64("al_pure_bin") }, ctx) }
         var ct: Span<u64> = Span<u64>(stack: 32)
-        PureCapiRt.initModule(api, ctx: ctx, modVal: modVal, shardMode: cfg[3] | ((cfg[5] & 12) << 2), inout ct)
+        PureCapiRt.initModule(api, ctx: ctx, modVal: modVal, shardMode: cfg[3] | ((cfg[5] & 12) << 2), &ct)
         var fnMap: Span<u64> = Span<u64>.allocate(count: 8192)
         ct[31] = unsafe { UnsafeRawBuffer.pointerToU64(fnMap.ptr) }
         let fileCount: usize = cfg[0] as usize
@@ -244,7 +244,7 @@ pub struct PureLlvm {
             let tC: usize = fileMeta[mBase +% 1] as usize
             let bO: usize = binMeta[idx *% 2] as usize
             let bW: usize = binMeta[idx *% 2 +% 1] as usize
-            PureCapiOps.emitFileBodies(api, inout ct, srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], binPool[bO..(bO +% bW)], renameMain: renameMain, inout vregs, inout bbs, inout cpool, inout phis)
+            PureCapiOps.emitFileBodies(api, &ct, srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], binPool[bO..(bO +% bW)], renameMain: renameMain, &vregs, &bbs, &cpool, &phis)
         }
         vregs.deallocate()
         bbs.deallocate()
@@ -487,7 +487,7 @@ pub struct PureLlvm {
         PureLlvm.initTarget(lib, targetCode: (optLevel >> 5) & 3)
         let isJit: bool = kind == 2 || kind == 3
         var tscSlot: Span<u64> = Span<u64>(stack: 2)
-        let ctx: u64 = PureLlvm.allocMonolithicCtx(lib, isJit: isJit, inout tscSlot)
+        let ctx: u64 = PureLlvm.allocMonolithicCtx(lib, isJit: isJit, &tscSlot)
         let preTsc: u64 = tscSlot[0]
         var cfg: Span<u32> = Span<u32>(stack: 8)
         cfg[0] = fileCount as u32
@@ -509,7 +509,7 @@ pub struct PureLlvm {
         var objBuf: Span<u8> = Span<u8>(stack: 512)
         var targetObj: Str = outPath
         if kind == 1 {
-            PureLlvm.writeTempObjPath(outPath, inout objBuf)
+            PureLlvm.writeTempObjPath(outPath, &objBuf)
             targetObj = objBuf.ptr
         }
         let orc: i32 = PureLlvm.emitModToObj(lib, modVal: modVal, optLevel: optLevel, targetObj)

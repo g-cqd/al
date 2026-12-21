@@ -149,9 +149,9 @@ pub struct IOURingCodec: Sendable {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 64 <= out.count && out.count <= 1_000_000_000
     } {
-        IOURingCodec.zeroSQE(inout out, at: offset)
+        IOURingCodec.zeroSQE(&out, at: offset)
         out[offset] = IOURingABI.opNop
-        let _u: usize = Endian.storeLE64(inout out, at: offset + 32, userData)
+        let _u: usize = Endian.storeLE64(&out, at: offset + 32, userData)
     }
 
     /// Encodes a 64-byte `IORING_OP_POLL_ADD` SQE into `out[offset..offset + 64)`.
@@ -161,11 +161,11 @@ pub struct IOURingCodec: Sendable {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 64 <= out.count && out.count <= 1_000_000_000 && fd >= 0
     } {
-        IOURingCodec.zeroSQE(inout out, at: offset)
+        IOURingCodec.zeroSQE(&out, at: offset)
         out[offset] = IOURingABI.opPollAdd
-        let _f: usize = Endian.storeLE32(inout out, at: offset + 4, fd as u32)
-        let _m: usize = Endian.storeLE32(inout out, at: offset + 28, events & 0xBFFF_FFFF)
-        let _u: usize = Endian.storeLE64(inout out, at: offset + 32, userData)
+        let _f: usize = Endian.storeLE32(&out, at: offset + 4, fd as u32)
+        let _m: usize = Endian.storeLE32(&out, at: offset + 28, events & 0xBFFF_FFFF)
+        let _u: usize = Endian.storeLE64(&out, at: offset + 32, userData)
     }
 
     /// Encodes a 64-byte `IORING_OP_ASYNC_CANCEL` SQE cancelling `targetUserData` into `out[offset..offset + 64)`.
@@ -174,10 +174,10 @@ pub struct IOURingCodec: Sendable {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 64 <= out.count && out.count <= 1_000_000_000
     } {
-        IOURingCodec.zeroSQE(inout out, at: offset)
+        IOURingCodec.zeroSQE(&out, at: offset)
         out[offset] = IOURingABI.opAsyncCancel
-        let _a: usize = Endian.storeLE64(inout out, at: offset + 16, targetUserData)
-        let _u: usize = Endian.storeLE64(inout out, at: offset + 32, userData)
+        let _a: usize = Endian.storeLE64(&out, at: offset + 16, targetUserData)
+        let _u: usize = Endian.storeLE64(&out, at: offset + 32, userData)
     }
 
     /// Decodes a 16-byte `struct io_uring_cqe` at `buf[offset..offset + 16)`.
@@ -207,13 +207,13 @@ pub struct IOURingCodec: Sendable {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 64 <= out.count && out.count <= 1_000_000_000 && fd >= 0
     } {
-        IOURingCodec.zeroSQE(inout out, at: offset)
+        IOURingCodec.zeroSQE(&out, at: offset)
         out[offset] = IOURingABI.opRecv
         out[offset + 1] = IOURingABI.sqeBufferSelect
-        IOURingCodec.storeLE16(inout out, at: offset + 2, multishot ? IOURingABI.recvMultishot : 0)
-        let _f: usize = Endian.storeLE32(inout out, at: offset + 4, fd as u32)
-        let _u: usize = Endian.storeLE64(inout out, at: offset + 32, userData)
-        IOURingCodec.storeLE16(inout out, at: offset + 40, bgid)
+        IOURingCodec.storeLE16(&out, at: offset + 2, multishot ? IOURingABI.recvMultishot : 0)
+        let _f: usize = Endian.storeLE32(&out, at: offset + 4, fd as u32)
+        let _u: usize = Endian.storeLE64(&out, at: offset + 32, userData)
+        IOURingCodec.storeLE16(&out, at: offset + 40, bgid)
     }
 
     /// Extracts the provided-buffer ID (`0..65535`) from CQE `flags` when `IORING_CQE_F_BUFFER` is set, or `0xFFFF_FFFF`.
@@ -262,10 +262,10 @@ pub struct IOURingCodec: Sendable {
             return false
         }
         let off: usize = slotIndex * 16
-        let _a: usize = Endian.storeLE64(inout ringOut, at: off, addr)
-        let _l: usize = Endian.storeLE32(inout ringOut, at: off + 8, length)
-        IOURingCodec.storeLE16(inout ringOut, at: off + 12, bid as u16)
-        IOURingCodec.storeLE16(inout ringOut, at: off + 14, 0)
+        let _a: usize = Endian.storeLE64(&ringOut, at: off, addr)
+        let _l: usize = Endian.storeLE32(&ringOut, at: off + 8, length)
+        IOURingCodec.storeLE16(&ringOut, at: off + 12, bid as u16)
+        IOURingCodec.storeLE16(&ringOut, at: off + 14, 0)
         ownership[bid as usize] = 1
         true
     }
@@ -274,11 +274,11 @@ pub struct IOURingCodec: Sendable {
 test "IOURingCodec encodes 64B SQEs, decodes 16B CQEs, handles u32 ring wrap-around, and enforces PBUF_RING ownership" {
     var sqe = Span<u8>(capacity: 64)
     let tag: u64 = IOURingCodec.packPollTag(generation: 7, fd: 42)
-    IOURingCodec.encodePollAddSQE(inout sqe, at: 0, fd: 42, events: 0x4000_0001, userData: tag)
+    IOURingCodec.encodePollAddSQE(&sqe, at: 0, fd: 42, events: 0x4000_0001, userData: tag)
     var cqeBuf = Span<u8>(capacity: 16)
-    let _a: usize = Endian.storeLE64(inout cqeBuf, at: 0, tag)
-    let _b: usize = Endian.storeLE32(inout cqeBuf, at: 8, 1)
-    let _c: usize = Endian.storeLE32(inout cqeBuf, at: 12, (3 << 16) | IOURingABI.cqeFlagBuffer | IOURingABI.cqeFlagMore)
+    let _a: usize = Endian.storeLE64(&cqeBuf, at: 0, tag)
+    let _b: usize = Endian.storeLE32(&cqeBuf, at: 8, 1)
+    let _c: usize = Endian.storeLE32(&cqeBuf, at: 12, (3 << 16) | IOURingABI.cqeFlagBuffer | IOURingABI.cqeFlagMore)
     let cqe: IOURingCQE = IOURingCodec.decodeCQE(cqeBuf, at: 0)
     // Wrapping ring index test across u32::MAX -> 0 boundary
     let wrapSpace: bool = IOURingCodec.sqHasSpace(sqHead: 0xFFFF_FFFE, sqTail: 1, sqEntries: 4)
@@ -291,12 +291,12 @@ test "IOURingCodec encodes 64B SQEs, decodes 16B CQEs, handles u32 ring wrap-aro
     }
     var pbufRing = Span<u8>(capacity: 128)
     let bid: u32 = IOURingCodec.cqeBufferID(cqe.flags)
-    let take1: bool = IOURingCodec.pbufTakeFromCQE(inout own, entries: 8, bid: bid)
-    let take2: bool = IOURingCodec.pbufTakeFromCQE(inout own, entries: 8, bid: bid)
-    let rec1: bool = IOURingCodec.pbufRecycle(inout own, entries: 8, bid: bid, inout pbufRing, slotIndex: 3, addr: 0x1000, length: 4096)
-    let rec2: bool = IOURingCodec.pbufRecycle(inout own, entries: 8, bid: bid, inout pbufRing, slotIndex: 3, addr: 0x1000, length: 4096)
+    let take1: bool = IOURingCodec.pbufTakeFromCQE(&own, entries: 8, bid: bid)
+    let take2: bool = IOURingCodec.pbufTakeFromCQE(&own, entries: 8, bid: bid)
+    let rec1: bool = IOURingCodec.pbufRecycle(&own, entries: 8, bid: bid, &pbufRing, slotIndex: 3, addr: 0x1000, length: 4096)
+    let rec2: bool = IOURingCodec.pbufRecycle(&own, entries: 8, bid: bid, &pbufRing, slotIndex: 3, addr: 0x1000, length: 4096)
     var recvSqe = Span<u8>(capacity: 64)
-    IOURingCodec.encodeRecvProvidedSQE(inout recvSqe, at: 0, fd: 9, bgid: 2, multishot: true, userData: 99)
+    IOURingCodec.encodeRecvProvidedSQE(&recvSqe, at: 0, fd: 9, bgid: 2, multishot: true, userData: 99)
     sqe[0] == IOURingABI.opPollAdd
         && Endian.loadLE32(sqe, at: 4) == 42
         && Endian.loadLE32(sqe, at: 28) == 1

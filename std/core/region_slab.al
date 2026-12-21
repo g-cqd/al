@@ -185,7 +185,7 @@ pub struct RegionSlab {
         self.allocBitmap = self.allocBitmap & (~mask)
         if self.isSecretRegion {
             self.quarantineBitmap = self.quarantineBitmap | mask
-            ConstantTime.wipe(inout payload)
+            ConstantTime.wipe(&payload)
         }
         self.liveCount = self.liveCount - 1
         consume token.discharge()
@@ -218,7 +218,7 @@ suite "RegionSlab StarMalloc+DisLog Hardening" {
         var slotBuf = Span<u8>(stack: 8)
         slotBuf[0] = 0xAA
         slotBuf[7] = 0x55
-        slab.reclaim(consume tok, payload: inout slotBuf)
+        slab.reclaim(consume tok, payload: &slotBuf)
         let quarantinedAfterFree: bool = !slab.isSlotAvailable(3)
         slab.flushQuarantine()
         let availableAfterFlush: bool = slab.isSlotAvailable(3)

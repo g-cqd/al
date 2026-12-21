@@ -292,7 +292,7 @@ struct ConcurrencyIsolationSoundnessTests {
                 }
                 {
                     let before: u64 = self.count
-                    await self.pause(inout other)
+                    await self.pause(&other)
                     self.count == before
                 }
                 pub mutating fun withoutAwait() -> bool

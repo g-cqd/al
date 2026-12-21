@@ -313,7 +313,7 @@ struct RedTeamSecondOrderTests {
             pub fun mutArgBypass() -> u8 {
                 var s: String = "0123456789ABCDEF"
                 let v: Span<u8> = s.utf8
-                growIt(inout s)
+                growIt(&s)
                 v[8]
             }
             pub fun fnParamMismatch() -> u64 {

@@ -49,9 +49,9 @@ struct AuditRemediationH3Tests {
             }
             pub fun main() -> i32 {
                 var n: i32 = 5
-                incScalar(inout n, by: 37)
+                incScalar(&n, by: 37)
                 var c: Counter = Counter(value: 32)
-                bumpStruct(inout c)
+                bumpStruct(&c)
                 if n == 42 && c.value == 42 { 0 } else { 1 }
             }
             """

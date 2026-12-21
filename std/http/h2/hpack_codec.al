@@ -94,7 +94,7 @@ pub struct HPACKCodec: Sendable {
         let idx: u32 = idxRes.value as u32
         cur.pos = cur.pos +% idxRes.consumed
         let nameStart: usize = cur.arenaUsed
-        let nr: HPACKHuffmanResult = HPACKStore.writeTableField(idx, wantValue: false, dynTable, dynMeta, dynBytes, inout arena, at: nameStart)
+        let nr: HPACKHuffmanResult = HPACKStore.writeTableField(idx, wantValue: false, dynTable, dynMeta, dynBytes, &arena, at: nameStart)
         if !nr.ok {
             return false
         }
@@ -102,13 +102,13 @@ pub struct HPACKCodec: Sendable {
         if valStart > arena.count || valStart > 1_000_000 {
             return false
         }
-        let vr: HPACKHuffmanResult = HPACKStore.writeTableField(idx, wantValue: true, dynTable, dynMeta, dynBytes, inout arena, at: valStart)
+        let vr: HPACKHuffmanResult = HPACKStore.writeTableField(idx, wantValue: true, dynTable, dynMeta, dynBytes, &arena, at: valStart)
         if !vr.ok {
             return false
         }
         HPACKCodec.recordHeader(
-            inout cur, nameStart: nameStart, nameLen: nr.written, valStart: valStart, valLen: vr.written,
-            neverIndexed: false, maxHeaderListSize: lim.maxHeaderListSize, inout outHeaderMeta
+            &cur, nameStart: nameStart, nameLen: nr.written, valStart: valStart, valLen: vr.written,
+            neverIndexed: false, maxHeaderListSize: lim.maxHeaderListSize, &outHeaderMeta
         )
     }
 
@@ -130,14 +130,14 @@ pub struct HPACKCodec: Sendable {
         }
         cur.pos = cur.pos +% nIdxRes.consumed
         if nIdxRes.value == 0 {
-            let ns: HPACKStringResult = HPACKStore.decodeString(wire, at: cur.pos, limit: wireLength, inout arena, at: cur.arenaUsed)
+            let ns: HPACKStringResult = HPACKStore.decodeString(wire, at: cur.pos, limit: wireLength, &arena, at: cur.arenaUsed)
             if !ns.ok || ns.consumed > wireLength -% cur.pos {
                 return HPACKHuffmanResult(ok: false, written: 0)
             }
             cur.pos = cur.pos +% ns.consumed
             return HPACKHuffmanResult(ok: true, written: ns.written)
         }
-        HPACKStore.writeTableField(nIdxRes.value as u32, wantValue: false, dynTable, dynMeta, dynBytes, inout arena, at: cur.arenaUsed)
+        HPACKStore.writeTableField(nIdxRes.value as u32, wantValue: false, dynTable, dynMeta, dynBytes, &arena, at: cur.arenaUsed)
     }
 
     private static fun decodeLiteralField(
@@ -159,26 +159,26 @@ pub struct HPACKCodec: Sendable {
         let nameStart: usize = cur.arenaUsed
         let pBits: u8 = isIncremental ? 6 : 4
         let nr: HPACKHuffmanResult = HPACKCodec.decodeLiteralName(
-            wire, wireLength: lim.wireLength, prefixBits: pBits, dynTable, dynMeta, dynBytes, inout cur, inout arena
+            wire, wireLength: lim.wireLength, prefixBits: pBits, dynTable, dynMeta, dynBytes, &cur, &arena
         )
         let valStart: usize = nameStart +% nr.written
         if !nr.ok || nr.written > 65_536 || valStart > arena.count || valStart > 1_000_000 {
             return false
         }
-        let vr: HPACKHuffmanResult = HPACKCodec.decodeVal(wire, lim, valStart: valStart, inout cur, inout arena)
+        let vr: HPACKHuffmanResult = HPACKCodec.decodeVal(wire, lim, valStart: valStart, &cur, &arena)
         if !vr.ok || vr.written > 65_536 || valStart +% vr.written > arena.count {
             return false
         }
         let recorded: bool = HPACKCodec.recordHeader(
-            inout cur, nameStart: nameStart, nameLen: nr.written, valStart: valStart, valLen: vr.written,
-            neverIndexed: isNeverIndexed, maxHeaderListSize: lim.maxHeaderListSize, inout outHeaderMeta
+            &cur, nameStart: nameStart, nameLen: nr.written, valStart: valStart, valLen: vr.written,
+            neverIndexed: isNeverIndexed, maxHeaderListSize: lim.maxHeaderListSize, &outHeaderMeta
         )
         if !recorded {
             return false
         }
         if isIncremental {
             cur.dynByteCursor = HPACKStore.insertDynamicEntry(
-                inout dynTable, inout dynSizes, inout dynMeta, inout dynBytes, dynByteCursor: cur.dynByteCursor,
+                &dynTable, &dynSizes, &dynMeta, &dynBytes, dynByteCursor: cur.dynByteCursor,
                 arena: arena, nameOffset: nameStart, nameLength: nr.written, valueOffset: valStart, valueLength: vr.written
             )
         }
@@ -193,7 +193,7 @@ pub struct HPACKCodec: Sendable {
         if cur.pos > lim.wireLength {
             return HPACKHuffmanResult(ok: false, written: 0)
         }
-        let vs: HPACKStringResult = HPACKStore.decodeString(wire, at: cur.pos, limit: lim.wireLength, inout arena, at: valStart)
+        let vs: HPACKStringResult = HPACKStore.decodeString(wire, at: cur.pos, limit: lim.wireLength, &arena, at: valStart)
         if !vs.ok || vs.consumed > lim.wireLength -% cur.pos {
             return HPACKHuffmanResult(ok: false, written: 0)
         }
@@ -213,7 +213,7 @@ pub struct HPACKCodec: Sendable {
     } {
         let lead: u8 = wire[cur.pos]
         if (lead & 0xE0) == 0x20 {
-            return HPACKCodec.applyTableUpdate(wire, lim, inout dynTable, dynSizes, inout cur)
+            return HPACKCodec.applyTableUpdate(wire, lim, &dynTable, dynSizes, &cur)
         }
         cur.seenHeader = true
         if !HPACKCodec.checkDynInvariants(dynTable, dynSizes, dynMeta) {
@@ -223,9 +223,9 @@ pub struct HPACKCodec: Sendable {
             return false
         }
         if (lead & 0x80) != 0 {
-            return HPACKCodec.decodeIndexedField(wire, lim, dynTable, dynMeta, dynBytes, inout cur, inout outHeaderMeta, inout arena)
+            return HPACKCodec.decodeIndexedField(wire, lim, dynTable, dynMeta, dynBytes, &cur, &outHeaderMeta, &arena)
         }
-        HPACKCodec.decodeLiteralField(wire, lim, inout dynTable, inout dynSizes, inout dynMeta, inout dynBytes, inout cur, inout outHeaderMeta, inout arena)
+        HPACKCodec.decodeLiteralField(wire, lim, &dynTable, &dynSizes, &dynMeta, &dynBytes, &cur, &outHeaderMeta, &arena)
     }
 
     private static fun checkDynInvariants(_ t: HPACKDynamicTable, _ sizes: Span<u32>, _ meta: Span<u32>) -> bool
@@ -291,7 +291,7 @@ pub struct HPACKCodec: Sendable {
             if cur.pos >= lim.wireLength {
                 break
             }
-            if !HPACKCodec.decodeStep(wire, lim, inout dynTable, inout dynSizes, inout dynMeta, inout dynBytes, inout cur, inout outHeaderMeta, inout arena) {
+            if !HPACKCodec.decodeStep(wire, lim, &dynTable, &dynSizes, &dynMeta, &dynBytes, &cur, &outHeaderMeta, &arena) {
                 return HPACKCodec.fail(cur.dynByteCursor)
             }
         }
@@ -307,11 +307,11 @@ pub struct HPACKCodec: Sendable {
 
 test "HPACKCodec decodes RFC 7541 Appendix C.4.1 Huffman GET request, indexes into dynamic table & blocks HPACK bombs" {
     var wire = Span<u8>(capacity: 64)
-    var wPos: usize = HPACKEncoder.encodeIndexed(inout wire, at: 0, index: 2)
-    wPos = wPos +% HPACKEncoder.encodeIndexed(inout wire, at: wPos, index: 6)
-    wPos = wPos +% HPACKEncoder.encodeIndexed(inout wire, at: wPos, index: 4)
-    wPos = wPos +% HPACKEncoder.encodeLiteralIndexedName(inout wire, at: wPos, mode: 0, nameIndex: 1, value: "www.example.com", useHuffman: true)
-    wPos = wPos +% HPACKEncoder.encodeIndexed(inout wire, at: wPos, index: 62)
+    var wPos: usize = HPACKEncoder.encodeIndexed(&wire, at: 0, index: 2)
+    wPos = wPos +% HPACKEncoder.encodeIndexed(&wire, at: wPos, index: 6)
+    wPos = wPos +% HPACKEncoder.encodeIndexed(&wire, at: wPos, index: 4)
+    wPos = wPos +% HPACKEncoder.encodeLiteralIndexedName(&wire, at: wPos, mode: 0, nameIndex: 1, value: "www.example.com", useHuffman: true)
+    wPos = wPos +% HPACKEncoder.encodeIndexed(&wire, at: wPos, index: 62)
 
     var dynTable: HPACKDynamicTable = HPACKDynamicTable(capacity: 16, maximumBytes: 4096)
     var dynSizes = Span<u32>(capacity: 16)
@@ -320,19 +320,19 @@ test "HPACKCodec decodes RFC 7541 Appendix C.4.1 Huffman GET request, indexes in
     var headerMeta = Span<u32>(capacity: 80)
     var arena = Span<u8>(capacity: 512)
     let limOk: HPACKDecodeLimits = HPACKDecodeLimits(wireLength: wPos, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0)
-    let res: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(wire, limOk, inout dynTable, inout dynSizes, inout dynMeta, inout dynBytes, inout headerMeta, inout arena)
+    let res: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(wire, limOk, &dynTable, &dynSizes, &dynMeta, &dynBytes, &headerMeta, &arena)
     let h4ValOff: usize = headerMeta[4 * 5 + 2] as usize
     let authValOk: bool = headerMeta[4 * 5 + 1] == 10 && headerMeta[4 * 5 + 3] == 15
         && arena[h4ValOff] == 119 && arena[h4ValOff + 4] == 101 && arena[h4ValOff + 14] == 109
     var dynTable2: HPACKDynamicTable = HPACKDynamicTable(capacity: 16, maximumBytes: 4096)
-    let bombBlocked: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(wire, HPACKDecodeLimits(wireLength: wPos, protocolMaxTableSize: 4096, maxHeaderListSize: 128, dynByteCursorIn: 0), inout dynTable2, inout dynSizes, inout dynMeta, inout dynBytes, inout headerMeta, inout arena)
+    let bombBlocked: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(wire, HPACKDecodeLimits(wireLength: wPos, protocolMaxTableSize: 4096, maxHeaderListSize: 128, dynByteCursorIn: 0), &dynTable2, &dynSizes, &dynMeta, &dynBytes, &headerMeta, &arena)
     var badUpd = Span<u8>(capacity: 8)
     badUpd[0] = 0x82
     badUpd[1] = 0x20
-    let badUpdRes: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(badUpd, HPACKDecodeLimits(wireLength: 2, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0), inout dynTable2, inout dynSizes, inout dynMeta, inout dynBytes, inout headerMeta, inout arena)
+    let badUpdRes: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(badUpd, HPACKDecodeLimits(wireLength: 2, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0), &dynTable2, &dynSizes, &dynMeta, &dynBytes, &headerMeta, &arena)
     var overUpd = Span<u8>(capacity: 8)
-    let overLen: usize = HPACK.encodeInteger(inout overUpd, at: 0, prefixByte: 0x20, prefixBits: 5, value: 8192)
-    let overUpdRes: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(overUpd, HPACKDecodeLimits(wireLength: overLen, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0), inout dynTable2, inout dynSizes, inout dynMeta, inout dynBytes, inout headerMeta, inout arena)
+    let overLen: usize = HPACK.encodeInteger(&overUpd, at: 0, prefixByte: 0x20, prefixBits: 5, value: 8192)
+    let overUpdRes: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(overUpd, HPACKDecodeLimits(wireLength: overLen, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0), &dynTable2, &dynSizes, &dynMeta, &dynBytes, &headerMeta, &arena)
     res.ok && res.headerCount == 5 && authValOk && !bombBlocked.ok && !badUpdRes.ok && !overUpdRes.ok
 }
 
@@ -356,8 +356,8 @@ test "regression: at most two dynamic table size updates per block, only before 
     var late = Span<u8>(capacity: 8)
     late[0] = 0x82
     late[1] = 0x20
-    let ok2: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(two, HPACKDecodeLimits(wireLength: 4, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0), inout dynTable, inout dynSizes, inout dynMeta, inout dynBytes, inout headerMeta, inout arena)
-    let bad3: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(three, HPACKDecodeLimits(wireLength: 4, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0), inout dynTable, inout dynSizes, inout dynMeta, inout dynBytes, inout headerMeta, inout arena)
-    let badLate: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(late, HPACKDecodeLimits(wireLength: 2, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0), inout dynTable, inout dynSizes, inout dynMeta, inout dynBytes, inout headerMeta, inout arena)
+    let ok2: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(two, HPACKDecodeLimits(wireLength: 4, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0), &dynTable, &dynSizes, &dynMeta, &dynBytes, &headerMeta, &arena)
+    let bad3: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(three, HPACKDecodeLimits(wireLength: 4, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0), &dynTable, &dynSizes, &dynMeta, &dynBytes, &headerMeta, &arena)
+    let badLate: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(late, HPACKDecodeLimits(wireLength: 2, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0), &dynTable, &dynSizes, &dynMeta, &dynBytes, &headerMeta, &arena)
     ok2.ok && ok2.headerCount == 1 && !bad3.ok && !badLate.ok
 }

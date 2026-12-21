@@ -182,7 +182,7 @@ pub struct SemCtDmpAudit {
         let s1: bool = SemProofFacts.arg1IsSsa(op) && a1 < i && SemProofFacts.bitTest(secBits, at: a1)
         let tainted: bool = !SemType.canBranchOrIndex(SemInstBuf.unpackQualifiers(w0)) || s0 || s1
         if tainted {
-            SemProofFacts.bitSet(inout secBits, at: i)
+            SemProofFacts.bitSet(&secBits, at: i)
         }
         tainted
     }
@@ -208,7 +208,7 @@ pub struct SemCtDmpAudit {
         }
         var errs: usize = 0
         for i in 0..instCount invariant errs <= i {
-            let tainted: bool = i < 1024 ? SemCtDmpAudit.stepTaint(inout secBits, words, at: i) : false
+            let tainted: bool = i < 1024 ? SemCtDmpAudit.stepTaint(&secBits, words, at: i) : false
             var code: u32 = SemCtDmpAudit.auditInst(words, at: i, isConstantTimeFn: isConstantTimeFn)
             if code == 0 && tainted {
                 let flags: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: i as u32))
@@ -241,7 +241,7 @@ pub struct SemCtDmpAudit {
         ensures result <= instCount
     } {
         SemCtDmpAudit.auditFunctionWithCt(
-            words, instCount: instCount, isConstantTimeFn: false, inout diagCodes, inout diagInsts
+            words, instCount: instCount, isConstantTimeFn: false, &diagCodes, &diagInsts
         )
     }
 }

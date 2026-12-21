@@ -30,7 +30,7 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
 
     private static fun hashKey(_ key: K, seed0: u64, seed1: u64) -> u64 {
         var hasher: Hasher = Hasher(k0: seed0, k1: seed1)
-        key.hash(into: inout hasher)
+        key.hash(into: &hasher)
         hasher.finalize()
     }
 
@@ -84,10 +84,10 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
         let kp: u64 = base +% Dictionary<K, V>.keysOffset(bucketCount)
         let vp: u64 = base +% Dictionary<K, V>.valuesOffset(bucketCount)
         var seed = Span<u8>(capacity: 16)
-        SwissLayout.fillRandomSeed(inout seed, fallbackAddr: base)
+        SwissLayout.fillRandomSeed(&seed, fallbackAddr: base)
         let s0: u64 = SwissLayout.seedLo(seed)
         let s1: u64 = SwissLayout.seedHi(seed)
-        ConstantTime.wipe(inout seed)
+        ConstantTime.wipe(&seed)
         Dictionary<K, V>(ctrlPtr: base, keysPtr: kp, valuesPtr: vp, bucketMask: bucketCount - 1, entryCount: 0, tombstoneCount: 0, seed0: s0, seed1: s1, hasSeed: true)
     }
 
@@ -248,10 +248,10 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
         var nextSeed1: u64 = self.seed1
         if !self.hasSeed {
             var seed = Span<u8>(capacity: 16)
-            SwissLayout.fillRandomSeed(inout seed, fallbackAddr: ncp)
+            SwissLayout.fillRandomSeed(&seed, fallbackAddr: ncp)
             nextSeed0 = SwissLayout.seedLo(seed)
             nextSeed1 = SwissLayout.seedHi(seed)
-            ConstantTime.wipe(inout seed)
+            ConstantTime.wipe(&seed)
         }
         self.rehashInto(nkp, nvp, ncp, oldCapacity: oldCapacity, newMask: newMask, seed0: nextSeed0, seed1: nextSeed1)
         if self.ctrlPtr != 0 {

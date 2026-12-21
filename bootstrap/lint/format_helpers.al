@@ -323,9 +323,9 @@ pub struct FormatHelpers {
                     i += 1
                 }
             } else if st[bcSlot] != 0 {
-                i = FormatHelpers.stepMultilineInBlock(src, at: i, to: hi, inout st, bcSlot: bcSlot)
+                i = FormatHelpers.stepMultilineInBlock(src, at: i, to: hi, &st, bcSlot: bcSlot)
             } else {
-                i = FormatHelpers.stepMultilineNormal(src, at: i, to: hi, inout st, tqSlot: tqSlot, bcSlot: bcSlot)
+                i = FormatHelpers.stepMultilineNormal(src, at: i, to: hi, &st, tqSlot: tqSlot, bcSlot: bcSlot)
             }
         }
     }
@@ -525,7 +525,7 @@ pub struct FormatHelpers {
             }
             return k + 1
         }
-        st[0] != 0 ? k + 1 : FormatHelpers.stepVoidPrefixTopLevel(src, lo: lo, at: k, to: limitIdx, inout st)
+        st[0] != 0 ? k + 1 : FormatHelpers.stepVoidPrefixTopLevel(src, lo: lo, at: k, to: limitIdx, &st)
     }
 
     /// Returns `true` iff `src[i..hi)` is a function's own redundant `-> void` return clause —
@@ -550,7 +550,7 @@ pub struct FormatHelpers {
         var st: Span<usize> = [startParenDepth <= 64 ? startParenDepth : 64, 0, 0]
         var k: usize = lo
         for k < i invariant k >= lo && k <= i limit i - k {
-            k = FormatHelpers.stepVoidPrefixScan(src, lo: lo, at: k, to: i, inout st)
+            k = FormatHelpers.stepVoidPrefixScan(src, lo: lo, at: k, to: i, &st)
         }
         st[0] == 0 && st[2] == 0
     }
@@ -576,7 +576,7 @@ pub struct FormatHelpers {
         if nxt >= hi || prev == 0 || prev == 40 || prev == 91 || prev == 32 {
             return pos
         }
-        FormatHelpers.shouldDropSpace(src[nxt]) ? pos : FormatHelpers.emitByte(inout out, at: pos, 32)
+        FormatHelpers.shouldDropSpace(src[nxt]) ? pos : FormatHelpers.emitByte(&out, at: pos, 32)
     }
 
     /// Returns `true` when `src[lo..hi)` begins with `///` (doc comment) or `pub ` (public declaration).
@@ -709,12 +709,12 @@ pub struct FormatHelpers {
         var pos: usize = startPos
         let nb: u8 = i + 1 < hi ? src[i + 1] : 0
         if c == 123 && FormatHelpers.shouldSpaceBrace(prev, nb) {
-            pos = FormatHelpers.emitByte(inout out, at: pos, 32)
+            pos = FormatHelpers.emitByte(&out, at: pos, 32)
         }
-        pos = FormatHelpers.emitByte(inout out, at: pos, c)
+        pos = FormatHelpers.emitByte(&out, at: pos, c)
         let addAfterComma: bool = c == 44 && i + 1 < hi && !FormatHelpers.isHorizSpace(nb) && nb != 41 && nb != 93 && nb != 125
         if addAfterComma {
-            pos = FormatHelpers.emitByte(inout out, at: pos, 32)
+            pos = FormatHelpers.emitByte(&out, at: pos, 32)
         }
         pos
     }
@@ -764,11 +764,11 @@ pub struct FormatHelpers {
         for i < hi invariant i >= lo && i <= hi && pos <= 900_000_000 limit hi - i {
             let endSkip: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
             if endSkip > i {
-                pos = FormatHelpers.clampPos(FormatHelpers.emitRange(src, from: i, to: endSkip, inout out, at: pos))
+                pos = FormatHelpers.clampPos(FormatHelpers.emitRange(src, from: i, to: endSkip, &out, at: pos))
                 prev = src[endSkip - 1]
                 i = endSkip
             } else if FormatHelpers.isHorizSpace(src[i]) {
-                let np: usize = FormatHelpers.emitSpacedSpace(src, at: i, to: hi, prev: prev, inout out, at: pos)
+                let np: usize = FormatHelpers.emitSpacedSpace(src, at: i, to: hi, prev: prev, &out, at: pos)
                 if np > pos {
                     prev = 32
                 }
@@ -782,7 +782,7 @@ pub struct FormatHelpers {
                 i = FormatHelpers.skipRedundantVoid(src, at: i, to: hi)
             } else {
                 let c: u8 = src[i]
-                let np: usize = FormatHelpers.emitCodeByte(src, at: i, to: hi, prev: prev, stripComma: stripComma, inout out, at: pos)
+                let np: usize = FormatHelpers.emitCodeByte(src, at: i, to: hi, prev: prev, stripComma: stripComma, &out, at: pos)
                 prev = FormatHelpers.nextPrevAfterCode(c, oldPos: pos, newPos: np)
                 pos = FormatHelpers.clampPos(np)
                 i += 1
@@ -848,7 +848,7 @@ pub struct FormatHelpers {
         requires src.count <= 200_000_000 && count <= 64 && count <= starts.count && count <= ends.count
         requires startPos <= 500_000_000
     } {
-        FormatHelpers.sortRangePairs(src, inout starts, inout ends, count: count)
+        FormatHelpers.sortRangePairs(src, &starts, &ends, count: count)
         var pos: usize = startPos
         var prevLo: usize = 0
         var prevHi: usize = 0
@@ -860,9 +860,9 @@ pub struct FormatHelpers {
             let pHi: usize = (prevHi <= src.count && prevHi >= pLo) ? prevHi : pLo
             let isDup: bool = hasPrev && FormatHelpers.compareRanges(src, pLo, pHi, lo, hi) == 0
             if !isDup && pos <= 500_000_000 {
-                pos = FormatHelpers.emitSpacedCode(src, from: lo, to: hi, inout out, at: pos, codeFlags: 0)
+                pos = FormatHelpers.emitSpacedCode(src, from: lo, to: hi, &out, at: pos, codeFlags: 0)
                 if pos <= 1_000_000_000 {
-                    pos = FormatHelpers.emitByte(inout out, at: pos, 10)
+                    pos = FormatHelpers.emitByte(&out, at: pos, 10)
                 }
                 prevLo = lo
                 prevHi = hi

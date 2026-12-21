@@ -64,7 +64,7 @@ pub struct ColorMix: Sendable {
 
     private static fun adjustHue(h1: inout f32, h2: inout f32, method: u32) {
         if method == HueMethod.shorter || method == HueMethod.longer {
-            ColorMix.adjustArc(inout h1, inout h2, longer: method == HueMethod.longer)
+            ColorMix.adjustArc(&h1, &h2, longer: method == HueMethod.longer)
         } else if method == HueMethod.increasing && h2 < h1 {
             h2 = h2 + 360.0
         } else if method == HueMethod.decreasing && h1 < h2 {
@@ -86,7 +86,7 @@ pub struct ColorMix: Sendable {
         }
         var h1: f32 = c1.h
         var h2: f32 = c2.h
-        ColorMix.adjustHue(inout h1, inout h2, method: method)
+        ColorMix.adjustHue(&h1, &h2, method: method)
         let raw: f32 = h1 + (h2 - h1) * t
         raw - FloatMath.floor(raw / 360.0) * 360.0
     }

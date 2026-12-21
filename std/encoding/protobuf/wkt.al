@@ -98,7 +98,7 @@ pub struct ProtoWKT: Sendable {
             return 0
         }
         var res = Span<i64>(capacity: 2)
-        let p: usize = ProtoWKT.parseFractionDigits(buf, at: start + 1, end: limit, inout res)
+        let p: usize = ProtoWKT.parseFractionDigits(buf, at: start + 1, end: limit, &res)
         if res[0] < 0 || res[0] > 999_999_999 || res[1] <= 0 || res[1] > 9 {
             return -1
         }
@@ -186,7 +186,7 @@ pub struct ProtoWKT: Sendable {
         out[0] = year
         out[1] = month
         out[2] = day
-        ProtoWKT.parseClockParts(buf, inout out)
+        ProtoWKT.parseClockParts(buf, &out)
     }
 
     private static fun isValidCivil(_ ymd: Span<i64>) -> bool
@@ -215,7 +215,7 @@ pub struct ProtoWKT: Sendable {
         requires parts[3] >= 0 && parts[3] <= 23 && parts[4] >= 0 && parts[4] <= 59 && parts[5] >= 0 && parts[5] <= 59
     } {
         var nextPos = Span<usize>(capacity: 1)
-        let nanos: i64 = ProtoWKT.parseFraction(buf, at: 19, end: n, inout nextPos)
+        let nanos: i64 = ProtoWKT.parseFraction(buf, at: 19, end: n, &nextPos)
         if nanos < 0 || nanos > 999_999_999 || nextPos[0] >= n {
             return ProtoWKT.failTime()
         }
@@ -254,7 +254,7 @@ pub struct ProtoWKT: Sendable {
             return ProtoWKT.failTime()
         }
         var parts = Span<i64>(capacity: 6)
-        if !ProtoWKT.parseDateParts(buf, inout parts) {
+        if !ProtoWKT.parseDateParts(buf, &parts) {
             return ProtoWKT.failTime()
         }
         if !ProtoWKT.isValidCivil(parts) || !ProtoWKT.isValidClock(parts) {
@@ -293,11 +293,11 @@ pub struct ProtoWKT: Sendable {
         let end: usize = n - 1
         let neg: bool = buf[0] == 45
         var nextPos = Span<usize>(capacity: 1)
-        let whole: i64 = ProtoWKT.parseWholeSeconds(buf, from: neg ? 1 : 0, end: end, inout nextPos)
+        let whole: i64 = ProtoWKT.parseWholeSeconds(buf, from: neg ? 1 : 0, end: end, &nextPos)
         if whole < 0 || whole > ProtoWKT.maxDurationSeconds || nextPos[0] > end {
             return ProtoWKT.failTime()
         }
-        let nanos: i64 = ProtoWKT.parseFraction(buf, at: nextPos[0], end: end, inout nextPos)
+        let nanos: i64 = ProtoWKT.parseFraction(buf, at: nextPos[0], end: end, &nextPos)
         if nanos < 0 || nanos > 999_999_999 || nextPos[0] != end {
             return ProtoWKT.failTime()
         }
@@ -332,17 +332,17 @@ pub struct ProtoWKT: Sendable {
         if nanos == 0 {
             return cursor
         }
-        let o: usize = JSONBuilder.byte(inout out, at: cursor, 46)
+        let o: usize = JSONBuilder.byte(&out, at: cursor, 46)
         if o > out.count {
             return out.count + 1
         }
         if nanos % 1_000_000 == 0 {
-            return ProtoWKT.putPadded(inout out, at: o, value: (nanos / 1_000_000) as i64, digits: 3)
+            return ProtoWKT.putPadded(&out, at: o, value: (nanos / 1_000_000) as i64, digits: 3)
         }
         if nanos % 1_000 == 0 {
-            return ProtoWKT.putPadded(inout out, at: o, value: (nanos / 1_000) as i64, digits: 6)
+            return ProtoWKT.putPadded(&out, at: o, value: (nanos / 1_000) as i64, digits: 6)
         }
-        ProtoWKT.putPadded(inout out, at: o, value: nanos as i64, digits: 9)
+        ProtoWKT.putPadded(&out, at: o, value: nanos as i64, digits: 9)
     }
 
     private static fun formatDateClock(out: inout Span<u8>, _ ymd: Span<i64>, rem: i64) -> usize
@@ -352,17 +352,17 @@ pub struct ProtoWKT: Sendable {
         requires rem >= 0 && rem < 86_400 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        var o: usize = ProtoWKT.putPadded(inout out, at: 0, value: ymd[0], digits: 4)
-        o = JSONBuilder.byte(inout out, at: o, 45)
-        o = ProtoWKT.putPadded(inout out, at: o, value: ymd[1], digits: 2)
-        o = JSONBuilder.byte(inout out, at: o, 45)
-        o = ProtoWKT.putPadded(inout out, at: o, value: ymd[2], digits: 2)
-        o = JSONBuilder.byte(inout out, at: o, 84)
-        o = ProtoWKT.putPadded(inout out, at: o, value: rem / 3600, digits: 2)
-        o = JSONBuilder.byte(inout out, at: o, 58)
-        o = ProtoWKT.putPadded(inout out, at: o, value: (rem / 60) % 60, digits: 2)
-        o = JSONBuilder.byte(inout out, at: o, 58)
-        let end: usize = ProtoWKT.putPadded(inout out, at: o, value: rem % 60, digits: 2)
+        var o: usize = ProtoWKT.putPadded(&out, at: 0, value: ymd[0], digits: 4)
+        o = JSONBuilder.byte(&out, at: o, 45)
+        o = ProtoWKT.putPadded(&out, at: o, value: ymd[1], digits: 2)
+        o = JSONBuilder.byte(&out, at: o, 45)
+        o = ProtoWKT.putPadded(&out, at: o, value: ymd[2], digits: 2)
+        o = JSONBuilder.byte(&out, at: o, 84)
+        o = ProtoWKT.putPadded(&out, at: o, value: rem / 3600, digits: 2)
+        o = JSONBuilder.byte(&out, at: o, 58)
+        o = ProtoWKT.putPadded(&out, at: o, value: (rem / 60) % 60, digits: 2)
+        o = JSONBuilder.byte(&out, at: o, 58)
+        let end: usize = ProtoWKT.putPadded(&out, at: o, value: rem % 60, digits: 2)
         end > out.count ? (out.count + 1) : end
     }
 
@@ -381,15 +381,15 @@ pub struct ProtoWKT: Sendable {
         if !ProtoWKT.isValidCivil(ymd) {
             return out.count + 1
         }
-        var o: usize = ProtoWKT.formatDateClock(inout out, ymd, rem: rem)
+        var o: usize = ProtoWKT.formatDateClock(&out, ymd, rem: rem)
         if o > out.count {
             return out.count + 1
         }
-        o = ProtoWKT.formatNanos(inout out, at: o, nanos: nanos)
+        o = ProtoWKT.formatNanos(&out, at: o, nanos: nanos)
         if o > out.count {
             return out.count + 1
         }
-        JSONBuilder.byte(inout out, at: o, 90)
+        JSONBuilder.byte(&out, at: o, 90)
     }
 
     /// Formats `google.protobuf.Timestamp` as canonical UTC RFC 3339 (`YYYY-MM-DDTHH:MM:SS[.fff|.ffffff|.fffffffff]Z`).
@@ -411,7 +411,7 @@ pub struct ProtoWKT: Sendable {
         if days < -719_468 || days > 3_000_000 || rem < 0 || rem >= 86_400 {
             return out.count + 1
         }
-        ProtoWKT.formatCheckedTimestamp(days: days, rem: rem, nanos: nanos, inout out)
+        ProtoWKT.formatCheckedTimestamp(days: days, rem: rem, nanos: nanos, &out)
     }
 }
 
@@ -419,7 +419,7 @@ test "ProtoWKT round-trips RFC 3339 Timestamps and Duration at epoch, leap year,
     let ts: Span<u8> = "2024-02-29T23:59:59.123Z"
     let parsed: ProtoTime = ProtoWKT.parseTimestamp(ts, length: ts.count)
     var out = Span<u8>(capacity: 64)
-    let n: usize = ProtoWKT.formatTimestamp(seconds: parsed.seconds, nanos: parsed.nanos, inout out)
+    let n: usize = ProtoWKT.formatTimestamp(seconds: parsed.seconds, nanos: parsed.nanos, &out)
     let dur: Span<u8> = "-12.5s"
     let pd: ProtoTime = ProtoWKT.parseDuration(dur, length: dur.count)
     let bad: Span<u8> = "2023-02-29T00:00:00Z"

@@ -266,7 +266,7 @@ pub struct HeaderCodec: Sendable {
                     e = e - 1
                 }
                 var one = Span<u64>(capacity: 1)
-                if !HeaderCodec.parseContentLength(buffer, offset: offset + s, length: e - s, inout one) {
+                if !HeaderCodec.parseContentLength(buffer, offset: offset + s, length: e - s, &one) {
                     return false
                 }
                 if have && one[0] != value {
@@ -321,7 +321,7 @@ test "HeaderCodec classifies hot headers & parses strict Content-Length" {
     let h2: Span<u8> = "Transfer-Encoding"
     let contentLengthText: Span<u8> = "12345"
     var contentLength = Span<u64>(capacity: 1)
-    let contentLengthValid: bool = HeaderCodec.parseContentLength(contentLengthText, offset: 0, length: 5, inout contentLength) && contentLength[0] == 12_345
+    let contentLengthValid: bool = HeaderCodec.parseContentLength(contentLengthText, offset: 0, length: 5, &contentLength) && contentLength[0] == 12_345
     let firstIdentifierValid: bool = HeaderCodec.classifyName(h1, offset: 0, length: 14) == KnownHeader.contentLength
     let secondIdentifierValid: bool = HeaderCodec.classifyName(h2, offset: 0, length: 17) == KnownHeader.transferEncoding
     contentLengthValid && firstIdentifierValid && secondIdentifierValid

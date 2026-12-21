@@ -92,7 +92,7 @@ pub struct URLRules: Sendable {
     ) -> bool {
         var clean: Span<u8> = Span<u8>(stack: 256)
         var sawLongColon: bool = false
-        let rawN: usize = URLRules.normalizeURLSlice(doc, valSlot, from: start, to: end, inout clean, inout sawLongColon)
+        let rawN: usize = URLRules.normalizeURLSlice(doc, valSlot, from: start, to: end, &clean, &sawLongColon)
         if sawLongColon {
             return false
         }
@@ -170,7 +170,7 @@ pub struct URLRules: Sendable {
         }
         let uStart: u32 = pos
         var hitCap: bool = false
-        let uEnd: u32 = URLRules.scanURLToken(doc, valSlot, inout pos, len: len, inout hitCap)
+        let uEnd: u32 = URLRules.scanURLToken(doc, valSlot, &pos, len: len, &hitCap)
         if hitCap {
             return false
         }
@@ -189,7 +189,7 @@ pub struct URLRules: Sendable {
         let len: u32 = doc.rangeSafeLength(valSlot)
         var pos: u32 = 0
         for pos < len limit 256 {
-            if !URLRules.nextSrcsetCandidate(doc, valSlot, inout pos, len: len, allowDataImages: allowDataImages) {
+            if !URLRules.nextSrcsetCandidate(doc, valSlot, &pos, len: len, allowDataImages: allowDataImages) {
                 return false
             }
         }

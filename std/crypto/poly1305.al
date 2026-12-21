@@ -161,7 +161,7 @@ pub struct Poly1305: Sendable {
         let pad: Simd2<u64> = Simd2<u64>.load(key, at: 16)
         let sumLo: u128 = lo +% (pad.lane(0) as u128)
         let sumHi: u64 = ((hi as u64) +% pad.lane(1)) +% ((sumLo >> 64) as u64)
-        Simd2<u64>.make(sumLo as u64, sumHi).store(inout tag, at: 0)
+        Simd2<u64>.make(sumLo as u64, sumHi).store(&tag, at: 0)
     }
 
     /// Computes RFC 8439 Poly1305 16-byte MAC over `msg[0..count]` using 32-byte `key`.
@@ -176,9 +176,9 @@ pub struct Poly1305: Sendable {
         h[0] = 0
         h[1] = 0
         h[2] = 0
-        Poly1305.initializeKey(key, inout r)
+        Poly1305.initializeKey(key, &r)
         let fullBlocks: usize = count >> 4
-        Poly1305.feedFullBlocks(inout h, r, msg, fullBlocks: fullBlocks)
+        Poly1305.feedFullBlocks(&h, r, msg, fullBlocks: fullBlocks)
         let tailOff: usize = fullBlocks << 4
         if tailOff < count {
             var blk = Span<u8>(capacity: 16)
@@ -191,12 +191,12 @@ pub struct Poly1305: Sendable {
             }
             blk[rem] = 1
             let tv: Simd2<u64> = Simd2<u64>.load(blk, at: 0)
-            Poly1305.processWords(inout h, r, tv.lane(0), tv.lane(1), hibit: 0)
-            ConstantTime.wipe(inout blk)
+            Poly1305.processWords(&h, r, tv.lane(0), tv.lane(1), hibit: 0)
+            ConstantTime.wipe(&blk)
         }
-        Poly1305.finalize(inout h, key, inout tag)
-        ConstantTime.wipe(inout r)
-        ConstantTime.wipe(inout h)
+        Poly1305.finalize(&h, key, &tag)
+        ConstantTime.wipe(&r)
+        ConstantTime.wipe(&h)
     }
 
     /// Feeds `data[0..length)` zero-padded to a 16-byte boundary with `hibit = 1<<40` (RFC 8439 §2.8 AEAD).
@@ -206,7 +206,7 @@ pub struct Poly1305: Sendable {
         requires h.count >= 3 && r.count >= 5 && length <= data.count && length <= 1_000_000_000
     } {
         let fullBlocks: usize = length >> 4
-        Poly1305.feedFullBlocks(inout h, r, data, fullBlocks: fullBlocks)
+        Poly1305.feedFullBlocks(&h, r, data, fullBlocks: fullBlocks)
         let tailOff: usize = fullBlocks << 4
         if tailOff < length {
             var blk = Span<u8>(capacity: 16)
@@ -218,8 +218,8 @@ pub struct Poly1305: Sendable {
                 blk[i] = data[tailOff + i]
             }
             let tv: Simd2<u64> = Simd2<u64>.load(blk, at: 0)
-            Poly1305.processWords(inout h, r, tv.lane(0), tv.lane(1), hibit: (1 as u64) << 40)
-            ConstantTime.wipe(inout blk)
+            Poly1305.processWords(&h, r, tv.lane(0), tv.lane(1), hibit: (1 as u64) << 40)
+            ConstantTime.wipe(&blk)
         }
     }
 
@@ -241,13 +241,13 @@ pub struct Poly1305: Sendable {
         h[0] = 0
         h[1] = 0
         h[2] = 0
-        Poly1305.initializeKey(key, inout r)
-        Poly1305.feedPadded16(inout h, r, aad, length: aadN)
-        Poly1305.feedPadded16(inout h, r, ct, length: constantTimeN)
-        Poly1305.processWords(inout h, r, aadN as u64, constantTimeN as u64, hibit: (1 as u64) << 40)
-        Poly1305.finalize(inout h, key, inout tag)
-        ConstantTime.wipe(inout r)
-        ConstantTime.wipe(inout h)
+        Poly1305.initializeKey(key, &r)
+        Poly1305.feedPadded16(&h, r, aad, length: aadN)
+        Poly1305.feedPadded16(&h, r, ct, length: constantTimeN)
+        Poly1305.processWords(&h, r, aadN as u64, constantTimeN as u64, hibit: (1 as u64) << 40)
+        Poly1305.finalize(&h, key, &tag)
+        ConstantTime.wipe(&r)
+        ConstantTime.wipe(&h)
     }
 }
 
@@ -269,10 +269,10 @@ pub struct ChaCha20Poly1305: Sendable {
         requires ptN <= pt.count && ptN <= ct.count && ptN <= 1_000_000_000 && tag.count >= 16
     } {
         var otk = Span<u8>(capacity: 64)
-        ChaCha20.block(key, counter: 0, nonce: nonce, inout otk)
-        ChaCha20.xorStreamSimd(key, counter: 1, nonce: nonce, input: pt, len: ptN, inout ct)
-        Poly1305.macAEAD(otk, aad: aad, associatedDataLength: aadN, ct: ct, ciphertextLength: ptN, inout tag)
-        ConstantTime.wipe(inout otk)
+        ChaCha20.block(key, counter: 0, nonce: nonce, &otk)
+        ChaCha20.xorStreamSimd(key, counter: 1, nonce: nonce, input: pt, len: ptN, &ct)
+        Poly1305.macAEAD(otk, aad: aad, associatedDataLength: aadN, ct: ct, ciphertextLength: ptN, &tag)
+        ConstantTime.wipe(&otk)
     }
 
     /// Constant-time authenticates `tag` over `(aad, ct)` and decrypts `ct[0..constantTimeN]` into `pt`.
@@ -293,22 +293,22 @@ pub struct ChaCha20Poly1305: Sendable {
     } {
         var otk = Span<u8>(capacity: 64)
         var expected = Span<u8>(capacity: 16)
-        ChaCha20.block(key, counter: 0, nonce: nonce, inout otk)
+        ChaCha20.block(key, counter: 0, nonce: nonce, &otk)
         Poly1305.macAEAD(
-            otk, aad: aad, associatedDataLength: aadN, ct: ct, ciphertextLength: constantTimeN, inout expected
+            otk, aad: aad, associatedDataLength: aadN, ct: ct, ciphertextLength: constantTimeN, &expected
         )
         var t16 = Span<u8>(capacity: 16)
         for i in 0..16 {
             t16[i] = tag[i]
         }
         let ok: bool = ConstantTime.equalBytes(expected, t16)
-        ChaCha20.xorStreamSimd(key, counter: 1, nonce: nonce, input: ct, len: constantTimeN, inout pt)
+        ChaCha20.xorStreamSimd(key, counter: 1, nonce: nonce, input: ct, len: constantTimeN, &pt)
         for i in 0..constantTimeN {
             pt[i] = ConstantTime.select(ok, pt[i] as u32, 0 as u32) as u8
         }
-        ConstantTime.wipe(inout otk)
-        ConstantTime.wipe(inout expected)
-        ConstantTime.wipe(inout t16)
+        ConstantTime.wipe(&otk)
+        ConstantTime.wipe(&expected)
+        ConstantTime.wipe(&t16)
         ok
     }
 }
@@ -323,7 +323,7 @@ suite "RFC 8439 Poly1305 & ChaCha20-Poly1305 AEAD Official Vectors" {
         ]
         let msg: Span<u8> = "Cryptographic Forum Research Group"
         var tag = Span<u8>(capacity: 16)
-        Poly1305.mac(key, msg, len: msg.count, inout tag)
+        Poly1305.mac(key, msg, len: msg.count, &tag)
         Poly1305.tagBytes() == 16 && Poly1305.keyBytes() == 32
             && tag[0] == 0xa8 && tag[1] == 0x06 && tag[2] == 0x1d && tag[3] == 0xc1
             && tag[4] == 0x30 && tag[5] == 0x51 && tag[6] == 0x36 && tag[7] == 0xc6
@@ -344,10 +344,10 @@ suite "RFC 8439 Poly1305 & ChaCha20-Poly1305 AEAD Official Vectors" {
         var tag = Span<u8>(capacity: 16)
         var dec = Span<u8>(capacity: 114)
         ChaCha20Poly1305.seal(
-            key, nonce: nonce, aad: aad, associatedDataLength: 12, pt: pt, plaintextLength: 114, inout ct, inout tag
+            key, nonce: nonce, aad: aad, associatedDataLength: 12, pt: pt, plaintextLength: 114, &ct, &tag
         )
         let ok: bool = ChaCha20Poly1305.open(
-            key, nonce: nonce, aad: aad, associatedDataLength: 12, ct: ct, ciphertextLength: 114, tag: tag, inout dec
+            key, nonce: nonce, aad: aad, associatedDataLength: 12, ct: ct, ciphertextLength: 114, tag: tag, &dec
         )
         let tagValid: bool = tag[0] == 0x1a && tag[1] == 0xe1 && tag[2] == 0x0b && tag[3] == 0x59
             && tag[12] == 0xd0 && tag[13] == 0x60 && tag[14] == 0x06 && tag[15] == 0x91
@@ -355,7 +355,7 @@ suite "RFC 8439 Poly1305 & ChaCha20-Poly1305 AEAD Official Vectors" {
         let roundTripValid: bool = dec[0] == pt[0] && dec[50] == pt[50] && dec[113] == pt[113]
         ct[17] = ct[17] ^ 1
         let bad: bool = ChaCha20Poly1305.open(
-            key, nonce: nonce, aad: aad, associatedDataLength: 12, ct: ct, ciphertextLength: 114, tag: tag, inout dec
+            key, nonce: nonce, aad: aad, associatedDataLength: 12, ct: ct, ciphertextLength: 114, tag: tag, &dec
         )
         ok && tagValid && constantTimeValid && roundTripValid && !bad && dec[0] == 0 && dec[113] == 0
     }

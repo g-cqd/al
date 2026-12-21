@@ -174,13 +174,13 @@ struct Family1PropertyPlaceTests {
                 pub struct O {
                     pub var k: i64
                     pub var r: R
-                    pub mutating fun grow() { addInto(inout self.r.w, 2) }
+                    pub mutating fun grow() { addInto(&self.r.w, 2) }
                 }
                 pub fun addInto(_ t: inout i64, _ d: i64) { t = t +% d }
-                test "nested inout fields" {
+                test "nested &fields" {
                     var o: O = O(k: 3, r: R(w: 10))
-                    addInto(inout o.r.w, 5)
-                    addInto(inout o.k, 1)
+                    addInto(&o.r.w, 5)
+                    addInto(&o.k, 1)
                     o.grow()
                     o.r.w == 17 && o.k == 4
                 }

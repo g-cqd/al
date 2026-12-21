@@ -196,8 +196,8 @@ struct VerificationAndGenericsTests {
                 msg[2] = 99
                 var d1: Span<u8> = Span<u8>(stack: 32)
                 var d2: Span<u8> = Span<u8>(stack: 32)
-                Blake2b.hash(msg, count: 3, inout d1, digestLength: 32)
-                Blake2b.hash(msg, count: 3, inout d2, digestLength: 32)
+                Blake2b.hash(msg, count: 3, &d1, digestLength: 32)
+                Blake2b.hash(msg, count: 3, &d2, digestLength: 32)
                 ConstantTime.equalBytes(d1, d2)
             }
 

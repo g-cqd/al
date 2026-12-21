@@ -126,7 +126,7 @@ test "Http09 enforces opt-in gate, parses GET /index and rejects HTTP/1.1 line" 
     path[4]=101
     path[5]=120 // "/index"
     var request = Span<u8>(capacity: 32)
-    let responseLength: usize = HTTP09.writeClientRequest(path, pathLength: 6, inout request)
+    let responseLength: usize = HTTP09.writeClientRequest(path, pathLength: 6, &request)
 
     let denied: H09Request = HTTP09.parseRequest(request, length: responseLength, allowHTTP09: false, maximumLine: 1024)
     let parsed: H09Request = HTTP09.parseRequest(request, length: responseLength, allowHTTP09: true, maximumLine: 1024)

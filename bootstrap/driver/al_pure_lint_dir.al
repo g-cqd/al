@@ -265,7 +265,7 @@ pub struct PureLintDir {
         var sawCode: bool = false
         for i < hi limit 8192 {
             if lex[0] != 0 || lex[1] > 0 {
-                i = PureLintDir.stepInTripleOrBlock(src, at: i, to: hi, inout lex)
+                i = PureLintDir.stepInTripleOrBlock(src, at: i, to: hi, &lex)
             } else if PureLintDir.isPairAt(src, at: i, to: hi, 47, 47) {
                 return sawCode ? hi : i
             } else if PureLintDir.isPairAt(src, at: i, to: hi, 47, 42) {
@@ -324,8 +324,8 @@ pub struct PureLintDir {
                 if targetByte >= lineStart && targetByte <= pos {
                     return (curSup & ruleBit) != 0
                 }
-                let cmtAt: usize = PureLintDir.scanLineComment(src, from: lineStart, to: pos, inout lex)
-                PureLintDir.stepFunctionMask(src, lineStart: lineStart, pos: pos, cmtAt: cmtAt, inout state)
+                let cmtAt: usize = PureLintDir.scanLineComment(src, from: lineStart, to: pos, &lex)
+                PureLintDir.stepFunctionMask(src, lineStart: lineStart, pos: pos, cmtAt: cmtAt, &state)
                 if pos == src.count {
                     break
                 }
@@ -343,7 +343,7 @@ pub struct PureLintDir {
         var pos: usize = 0
         for pos <= src.count limit 2_097_152 {
             if pos == src.count || src[pos] == 10 {
-                let cmtAt: usize = PureLintDir.scanLineComment(src, from: lineStart, to: pos, inout lex)
+                let cmtAt: usize = PureLintDir.scanLineComment(src, from: lineStart, to: pos, &lex)
                 let d: u64 = cmtAt < pos ? PureLintDir.parseLineDirective(src, from: cmtAt, to: pos) : 0
                 if d != 0 {
                     let m: u64 = d & 63

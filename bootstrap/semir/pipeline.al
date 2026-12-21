@@ -49,7 +49,7 @@ pub struct SemPipeline {
         proof[2] = 1
         proof[3] = 2
         proof[4] = 0
-        SemLratChecker.verifyLratProof(inout cnf, origCnfLength: 4, inout offsets, proof, proofLength: 5, numVariables: 2)
+        SemLratChecker.verifyLratProof(&cnf, origCnfLength: 4, &offsets, proof, proofLength: 5, numVariables: 2)
     }
 
     pub static fun extractTypeQual(_ ast: Span<u32>, typeNode: u32) -> u8 {
@@ -59,14 +59,14 @@ pub struct SemPipeline {
         SemAstAudit.hashIdentTok(src, tokens, tokIdx: tokIdx)
     }
     pub static fun recordTaint(tbl: inout Span<u32>, h: u32, m: u8) {
-        SemAstAudit.recordTaint(inout tbl, h: h, m: m)
+        SemAstAudit.recordTaint(&tbl, h: h, m: m)
     }
 
     pub static fun auditBlockIfc(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         tbl: inout Span<u32>, retQual: u8, blk: u32, depth: u32
     ) -> usize {
-        SemAstAudit.auditBlockIfc(src, tokens, ast, extra, inout tbl, retQual: retQual, blk: blk, depth: depth)
+        SemAstAudit.auditBlockIfc(src, tokens, ast, extra, &tbl, retQual: retQual, blk: blk, depth: depth)
     }
 
     /// Runs `SemIfcCheck`, `SemOwnCheck`, `SemVerifyPass` (sound `storeUnknown` init), `SemCtDmpAudit`,
@@ -82,40 +82,40 @@ pub struct SemPipeline {
             return 0
         }
         var ifcDiag: Span<u32> = Span<u32>(stack: 4)
-        let ifcErr: u32 = SemIfcCheck.checkFunction(words, instCount: nInst, retQual: retQual, inout ifcDiag)
+        let ifcErr: u32 = SemIfcCheck.checkFunction(words, instCount: nInst, retQual: retQual, &ifcDiag)
 
         var ownState: Span<u8> = Span<u8>(stack: 128)
         var ownDiag: Span<u32> = Span<u32>(stack: 4)
-        let ownErr: u32 = SemOwnCheck.checkFunction(words, instCount: nInst, inout ownState, inout ownDiag)
+        let ownErr: u32 = SemOwnCheck.checkFunction(words, instCount: nInst, &ownState, &ownDiag)
 
         var absBuf: Span<u64> = Span<u64>(stack: 512)
         var penLt: Span<u64> = Span<u64>(stack: 64)
         var penLe: Span<u64> = Span<u64>(stack: 64)
         for s in 0..nInst {
-            SemTnum.storeUnknown(inout absBuf, at: s)
+            SemTnum.storeUnknown(&absBuf, at: s)
         }
-        SemPentagon.clear(inout penLt, inout penLe)
-        let promoted: u32 = SemVerifyPass.runPass(inout words, instCount: nInst, inout absBuf, penLt, penLe)
+        SemPentagon.clear(&penLt, &penLe)
+        let promoted: u32 = SemVerifyPass.runPass(&words, instCount: nInst, &absBuf, penLt, penLe)
 
         var dCodes: Span<u32> = Span<u32>(stack: 16)
         var dInsts: Span<u32> = Span<u32>(stack: 16)
-        let ctErrs: usize = SemCtDmpAudit.auditFunction(words, instCount: nInst, inout dCodes, inout dInsts)
+        let ctErrs: usize = SemCtDmpAudit.auditFunction(words, instCount: nInst, &dCodes, &dInsts)
 
         var paramTys: Span<u32> = Span<u32>(stack: 1)
         var sigDig: Span<u64> = Span<u64>(stack: 2)
         var bodyDig: Span<u64> = Span<u64>(stack: 2)
-        SemHash.hashSignature(nameHash: nameHash, returnType: SemType.typeU64(), paramTys, paramCount: 0, effectMask: 0, inout sigDig)
-        SemHash.hashBody(sigDig, words, startInst: 0, instCount: nInst, inout bodyDig)
+        SemHash.hashSignature(nameHash: nameHash, returnType: SemType.typeU64(), paramTys, paramCount: 0, effectMask: 0, &sigDig)
+        SemHash.hashBody(sigDig, words, startInst: 0, instCount: nInst, &bodyDig)
 
         var irOut: Span<u64> = Span<u64>(stack: 512)
         var irCnt: Span<u32> = Span<u32>(stack: 1)
         irCnt[0] = 0
-        let llvmChecks: usize = SemLlvmEmit.emitFunction(words, instCount: nInst, inout irOut, inout irCnt)
+        let llvmChecks: usize = SemLlvmEmit.emitFunction(words, instCount: nInst, &irOut, &irCnt)
 
         var c11Out: Span<u8> = Span<u8>(stack: 1024)
         var c11Cur: Span<u32> = Span<u32>(stack: 1)
         c11Cur[0] = 0
-        let _c11Checks: usize = SemC11Emit.emitFunction(words, instCount: nInst, inout c11Out, inout c11Cur)
+        let _c11Checks: usize = SemC11Emit.emitFunction(words, instCount: nInst, &c11Out, &c11Cur)
 
         let totalErrs: usize = (ifcErr != 0 ? 1 : 0) +% (ownErr != 0 ? 1 : 0) +% ctErrs
         if statsOut.count >= 5 {
@@ -150,7 +150,7 @@ pub struct SemPipeline {
         var cur: usize = 0
         rowPtr[0] = 0
         for i in 0..fnCount {
-            cur = SemAstAudit.scanBodyCalls(src, tokens, ast, bodyNode: AstArena.nodeB(ast, fnNodes[i]), fnHashes, fnCount: fnCount, inout colIdx, edgeCursor: cur)
+            cur = SemAstAudit.scanBodyCalls(src, tokens, ast, bodyNode: AstArena.nodeB(ast, fnNodes[i]), fnHashes, fnCount: fnCount, &colIdx, edgeCursor: cur)
             rowPtr[i +% 1] = cur as u32
         }
         SemPipeline.auditModuleEffects(fnCount: fnCount, rowPtr, colIdx, declEff, dirEff)
@@ -174,7 +174,7 @@ pub struct SemPipeline {
         var diag: Span<u32> = Span<u32>(stack: 4)
         SemEffectCheck.checkModuleEffects(
             fnCount: fnCount, rowPtr, colIdx, declared, direct,
-            inout actual, inout indeg, inout visited, inout topoOrder, inout diag
+            &actual, &indeg, &visited, &topoOrder, &diag
         )
     }
 
@@ -211,12 +211,12 @@ test "SemPipeline runs IFC, ownership, effects, 4-tier verify, LRAT, hash & LLVM
     var words: Span<u64> = Span<u64>(stack: 32)
     var cnt: Span<u32> = Span<u32>(stack: 1)
     cnt[0] = 0
-    let c0: u32 = SemInstBuf.append(inout words, inout cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 10, arg1: 0)
-    let c1: u32 = SemInstBuf.append(inout words, inout cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 20, arg1: 0)
-    let sum: u32 = SemInstBuf.append(inout words, inout cnt, op: SemOp.opAddChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: c0, arg1: c1)
-    let _ret: u32 = SemInstBuf.append(inout words, inout cnt, op: SemOp.opRet(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: sum, arg1: 0)
+    let c0: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 10, arg1: 0)
+    let c1: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 20, arg1: 0)
+    let sum: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opAddChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: c0, arg1: c1)
+    let _ret: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opRet(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: sum, arg1: 0)
     var stats: Span<u32> = Span<u32>(stack: 8)
-    let errs: usize = SemPipeline.runOnWords(inout words, nInst: 4, retQual: 0, nameHash: 42, inout stats)
+    let errs: usize = SemPipeline.runOnWords(&words, nInst: 4, retQual: 0, nameHash: 42, &stats)
     var rowPtr: Span<u32> = Span<u32>(stack: 3)
     rowPtr[0] = 0
     rowPtr[1] = 1

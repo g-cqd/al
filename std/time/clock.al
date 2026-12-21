@@ -12,7 +12,7 @@ pub struct Clock: Sendable {
     spec { effects no_alloc, no_recursion } {
         var ts = Span<u64>(capacity: 2)
         let clockId: i32 = Target.os == .linux ? 1 : 8
-        if clock_gettime(clockId, inout ts) != 0 {
+        if clock_gettime(clockId, &ts) != 0 {
             return 0
         }
         (ts[0] *% 1_000_000_000) +% ts[1]
@@ -103,20 +103,20 @@ pub struct Clock: Sendable {
         let year64: u64 = month <= 2 ? (baseYear +% 1) : baseYear
         let year: u32 = year64 as u32
 
-        Clock.writeWeekday(inout output, at: 0, weekday)
+        Clock.writeWeekday(&output, at: 0, weekday)
         output[3] = 44
         output[4] = 32
-        Clock.writeTwoDigits(inout output, at: 5, day)
+        Clock.writeTwoDigits(&output, at: 5, day)
         output[7] = 32
-        Clock.writeMonth(inout output, at: 8, month)
+        Clock.writeMonth(&output, at: 8, month)
         output[11] = 32
-        Clock.writeFourDigits(inout output, at: 12, year)
+        Clock.writeFourDigits(&output, at: 12, year)
         output[16] = 32
-        Clock.writeTwoDigits(inout output, at: 17, hour)
+        Clock.writeTwoDigits(&output, at: 17, hour)
         output[19] = 58
-        Clock.writeTwoDigits(inout output, at: 20, minute)
+        Clock.writeTwoDigits(&output, at: 20, minute)
         output[22] = 58
-        Clock.writeTwoDigits(inout output, at: 23, second)
+        Clock.writeTwoDigits(&output, at: 23, second)
         let suffix: Span<u8> = " GMT"
         for index in 0..4 {
             output[25 + index] = suffix[index]
@@ -127,7 +127,7 @@ pub struct Clock: Sendable {
 
 test "Clock.formatIMFFixdate formats Unix epoch and RFC 9110 example date exactly" {
     var epochBuffer = Span<u8>(capacity: 32)
-    let epochLength: usize = Clock.formatIMFFixdate(0, inout epochBuffer)
+    let epochLength: usize = Clock.formatIMFFixdate(0, &epochBuffer)
     let expectedEpoch: Span<u8> = "Thu, 01 Jan 1970 00:00:00 GMT"
     var epochMatches: bool = epochLength == 29
     for index in 0..29 {
@@ -137,7 +137,7 @@ test "Clock.formatIMFFixdate formats Unix epoch and RFC 9110 example date exactl
     }
 
     var sampleBuffer = Span<u8>(capacity: 32)
-    let sampleLength: usize = Clock.formatIMFFixdate(784_111_777, inout sampleBuffer)
+    let sampleLength: usize = Clock.formatIMFFixdate(784_111_777, &sampleBuffer)
     let expectedSample: Span<u8> = "Sun, 06 Nov 1994 08:49:37 GMT"
     var sampleMatches: bool = sampleLength == 29
     for index in 0..29 {

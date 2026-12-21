@@ -77,10 +77,10 @@ struct HigherOrderAndGenericFnTests {
                 xs[1] = 2
                 xs[2] = 3
                 xs[3] = 4
-                map_u64(inout xs, { x in x *% 2 +% 1 })   // [3, 5, 7, 9]
+                map_u64(&xs, { x in x *% 2 +% 1 })   // [3, 5, 7, 9]
                 let big: usize = filter_count_u64(xs, { x in x >= 6 }) // 2 (7, 9)
                 let total: u64 = fold_u64(xs, initial: 0, { a, b in a +% b }) // 24
-                map_u64(inout xs, triple) // [9, 15, 21, 27]
+                map_u64(&xs, triple) // [9, 15, 21, 27]
                 big == 2 && total == 24 && xs[0] == 9 && xs[3] == 27
             }
             """
@@ -112,7 +112,7 @@ struct HigherOrderAndGenericFnTests {
                 xs[3] = 4
                 let scale: u64 = 10
                 let bias: u64 = 1
-                transform_all(inout xs, { x in x *% scale +% bias }) // [11, 21, 31, 41]
+                transform_all(&xs, { x in x *% scale +% bias }) // [11, 21, 31, 41]
                 var total: u64 = 0
                 apply_each(xs, { v in total = total +% v })
                 total == 104 && xs[0] == 11 && xs[3] == 41

@@ -105,10 +105,10 @@ pub struct X25519: Sendable {
         h3 = h3 & m
         h4 = h4 +% c
         h4 = h4 & m
-        X25519.storeLE64(inout out, at: 0, h0 | (h1 << 51))
-        X25519.storeLE64(inout out, at: 8, (h1 >> 13) | (h2 << 38))
-        X25519.storeLE64(inout out, at: 16, (h2 >> 26) | (h3 << 25))
-        X25519.storeLE64(inout out, at: 24, (h3 >> 39) | (h4 << 12))
+        X25519.storeLE64(&out, at: 0, h0 | (h1 << 51))
+        X25519.storeLE64(&out, at: 8, (h1 >> 13) | (h2 << 38))
+        X25519.storeLE64(&out, at: 16, (h2 >> 26) | (h3 << 25))
+        X25519.storeLE64(&out, at: 24, (h3 >> 39) | (h4 << 12))
     }
 
     /// Constant-time `feAdd(a, b)` unrolled over 5 limbs (zero loop-variable `csdb` barriers!).
@@ -277,7 +277,7 @@ pub struct X25519: Sendable {
         cur[3] = a[3]
         cur[4] = a[4]
         for _ in 0..rounds {
-            X25519.feSquare(cur, inout nxt)
+            X25519.feSquare(cur, &nxt)
             cur[0] = nxt[0]
             cur[1] = nxt[1]
             cur[2] = nxt[2]
@@ -289,8 +289,8 @@ pub struct X25519: Sendable {
         out[2] = cur[2]
         out[3] = cur[3]
         out[4] = cur[4]
-        ConstantTime.wipe(inout cur)
-        ConstantTime.wipe(inout nxt)
+        ConstantTime.wipe(&cur)
+        ConstantTime.wipe(&nxt)
     }
 
     /// Constant-time modular inversion `z^(p - 2) = z^(2^255 - 21) mod p` via standard 254-sq + 11-mul addition chain.
@@ -310,38 +310,38 @@ pub struct X25519: Sendable {
         var z2p50 = Span<u64>(capacity: 5)
         var z2p100 = Span<u64>(capacity: 5)
 
-        X25519.feSquare(z, inout z2)
-        X25519.feSquareN(z2, rounds: 2, inout t0)
-        X25519.feMul(t0, z, inout z9)
-        X25519.feMul(z9, z2, inout z11)
-        X25519.feSquare(z11, inout t0)
-        X25519.feMul(t0, z9, inout z2p5)
-        X25519.feSquareN(z2p5, rounds: 5, inout t0)
-        X25519.feMul(t0, z2p5, inout z2p10)
-        X25519.feSquareN(z2p10, rounds: 10, inout t0)
-        X25519.feMul(t0, z2p10, inout z2p20)
-        X25519.feSquareN(z2p20, rounds: 20, inout t0)
-        X25519.feMul(t0, z2p20, inout t1)
-        X25519.feSquareN(t1, rounds: 10, inout t0)
-        X25519.feMul(t0, z2p10, inout z2p50)
-        X25519.feSquareN(z2p50, rounds: 50, inout t0)
-        X25519.feMul(t0, z2p50, inout z2p100)
-        X25519.feSquareN(z2p100, rounds: 100, inout t0)
-        X25519.feMul(t0, z2p100, inout t1)
-        X25519.feSquareN(t1, rounds: 50, inout t0)
-        X25519.feMul(t0, z2p50, inout t1)
-        X25519.feSquareN(t1, rounds: 5, inout t0)
-        X25519.feMul(t0, z11, inout out)
-        ConstantTime.wipe(inout z2)
-        ConstantTime.wipe(inout z9)
-        ConstantTime.wipe(inout z11)
-        ConstantTime.wipe(inout t0)
-        ConstantTime.wipe(inout t1)
-        ConstantTime.wipe(inout z2p5)
-        ConstantTime.wipe(inout z2p10)
-        ConstantTime.wipe(inout z2p20)
-        ConstantTime.wipe(inout z2p50)
-        ConstantTime.wipe(inout z2p100)
+        X25519.feSquare(z, &z2)
+        X25519.feSquareN(z2, rounds: 2, &t0)
+        X25519.feMul(t0, z, &z9)
+        X25519.feMul(z9, z2, &z11)
+        X25519.feSquare(z11, &t0)
+        X25519.feMul(t0, z9, &z2p5)
+        X25519.feSquareN(z2p5, rounds: 5, &t0)
+        X25519.feMul(t0, z2p5, &z2p10)
+        X25519.feSquareN(z2p10, rounds: 10, &t0)
+        X25519.feMul(t0, z2p10, &z2p20)
+        X25519.feSquareN(z2p20, rounds: 20, &t0)
+        X25519.feMul(t0, z2p20, &t1)
+        X25519.feSquareN(t1, rounds: 10, &t0)
+        X25519.feMul(t0, z2p10, &z2p50)
+        X25519.feSquareN(z2p50, rounds: 50, &t0)
+        X25519.feMul(t0, z2p50, &z2p100)
+        X25519.feSquareN(z2p100, rounds: 100, &t0)
+        X25519.feMul(t0, z2p100, &t1)
+        X25519.feSquareN(t1, rounds: 50, &t0)
+        X25519.feMul(t0, z2p50, &t1)
+        X25519.feSquareN(t1, rounds: 5, &t0)
+        X25519.feMul(t0, z11, &out)
+        ConstantTime.wipe(&z2)
+        ConstantTime.wipe(&z9)
+        ConstantTime.wipe(&z11)
+        ConstantTime.wipe(&t0)
+        ConstantTime.wipe(&t1)
+        ConstantTime.wipe(&z2p5)
+        ConstantTime.wipe(&z2p10)
+        ConstantTime.wipe(&z2p20)
+        ConstantTime.wipe(&z2p50)
+        ConstantTime.wipe(&z2p100)
     }
 
     /// Unrolled 5-limb constant-time `cswap` (zero dynamic-index `csdb` barriers!).
@@ -383,34 +383,34 @@ pub struct X25519: Sendable {
         var da = Span<u64>(capacity: 5)
         var cb = Span<u64>(capacity: 5)
         var tmp = Span<u64>(capacity: 5)
-        X25519.feAdd(x2, z2, inout a)
-        X25519.feSquare(a, inout aa)
-        X25519.feSub(x2, z2, inout b)
-        X25519.feSquare(b, inout bb)
-        X25519.feSub(aa, bb, inout e)
-        X25519.feAdd(x3, z3, inout c)
-        X25519.feSub(x3, z3, inout d)
-        X25519.feMul(d, a, inout da)
-        X25519.feMul(c, b, inout cb)
-        X25519.feAdd(da, cb, inout tmp)
-        X25519.feSquare(tmp, inout x3)
-        X25519.feSub(da, cb, inout tmp)
-        X25519.feSquare(tmp, inout d)
-        X25519.feMul(x1, d, inout z3)
-        X25519.feMul(aa, bb, inout x2)
-        X25519.feMulA24(e, inout tmp)
-        X25519.feAdd(aa, tmp, inout d)
-        X25519.feMul(e, d, inout z2)
-        ConstantTime.wipe(inout a)
-        ConstantTime.wipe(inout aa)
-        ConstantTime.wipe(inout b)
-        ConstantTime.wipe(inout bb)
-        ConstantTime.wipe(inout e)
-        ConstantTime.wipe(inout c)
-        ConstantTime.wipe(inout d)
-        ConstantTime.wipe(inout da)
-        ConstantTime.wipe(inout cb)
-        ConstantTime.wipe(inout tmp)
+        X25519.feAdd(x2, z2, &a)
+        X25519.feSquare(a, &aa)
+        X25519.feSub(x2, z2, &b)
+        X25519.feSquare(b, &bb)
+        X25519.feSub(aa, bb, &e)
+        X25519.feAdd(x3, z3, &c)
+        X25519.feSub(x3, z3, &d)
+        X25519.feMul(d, a, &da)
+        X25519.feMul(c, b, &cb)
+        X25519.feAdd(da, cb, &tmp)
+        X25519.feSquare(tmp, &x3)
+        X25519.feSub(da, cb, &tmp)
+        X25519.feSquare(tmp, &d)
+        X25519.feMul(x1, d, &z3)
+        X25519.feMul(aa, bb, &x2)
+        X25519.feMulA24(e, &tmp)
+        X25519.feAdd(aa, tmp, &d)
+        X25519.feMul(e, d, &z2)
+        ConstantTime.wipe(&a)
+        ConstantTime.wipe(&aa)
+        ConstantTime.wipe(&b)
+        ConstantTime.wipe(&bb)
+        ConstantTime.wipe(&e)
+        ConstantTime.wipe(&c)
+        ConstantTime.wipe(&d)
+        ConstantTime.wipe(&da)
+        ConstantTime.wipe(&cb)
+        ConstantTime.wipe(&tmp)
     }
 
     /// Computes RFC 7748 X25519 scalar multiplication `out32 = X25519(scalar32, uCoord32)`.
@@ -432,7 +432,7 @@ pub struct X25519: Sendable {
         let kw1: u64 = X25519.loadLE64(k, at: 8)
         let kw2: u64 = X25519.loadLE64(k, at: 16)
         let kw3: u64 = X25519.loadLE64(k, at: 24)
-        ConstantTime.wipe(inout k)
+        ConstantTime.wipe(&k)
 
         var x1 = Span<u64>(capacity: 5)
         var x2 = Span<u64>(capacity: 5)
@@ -440,7 +440,7 @@ pub struct X25519: Sendable {
         var x3 = Span<u64>(capacity: 5)
         var z3 = Span<u64>(capacity: 5)
         var tmp = Span<u64>(capacity: 5)
-        X25519.decodeU(uCoord32, inout x1)
+        X25519.decodeU(uCoord32, &x1)
         for i in 0..5 {
             x2[i] = 0
             z2[i] = 0
@@ -456,25 +456,25 @@ pub struct X25519: Sendable {
             let w: u64 = t >= 192 ? kw3 : (t >= 128 ? kw2 : (t >= 64 ? kw1 : kw0))
             let kt: u64 = (w >> ((t & 63) as u64)) & 1
             swap = swap ^ kt
-            X25519.cswap(swap, inout x2, inout x3)
-            X25519.cswap(swap, inout z2, inout z3)
+            X25519.cswap(swap, &x2, &x3)
+            X25519.cswap(swap, &z2, &z3)
             swap = kt
-            X25519.ladderStep(x1, inout x2, inout z2, inout x3, inout z3)
+            X25519.ladderStep(x1, &x2, &z2, &x3, &z3)
         }
-        X25519.cswap(swap, inout x2, inout x3)
-        X25519.cswap(swap, inout z2, inout z3)
+        X25519.cswap(swap, &x2, &x3)
+        X25519.cswap(swap, &z2, &z3)
 
         var z2Inv = Span<u64>(capacity: 5)
-        X25519.feInvert(z2, inout z2Inv)
-        X25519.feMul(x2, z2Inv, inout tmp)
-        X25519.encodeField(tmp, inout out32)
-        ConstantTime.wipe(inout x1)
-        ConstantTime.wipe(inout x2)
-        ConstantTime.wipe(inout z2)
-        ConstantTime.wipe(inout x3)
-        ConstantTime.wipe(inout z3)
-        ConstantTime.wipe(inout tmp)
-        ConstantTime.wipe(inout z2Inv)
+        X25519.feInvert(z2, &z2Inv)
+        X25519.feMul(x2, z2Inv, &tmp)
+        X25519.encodeField(tmp, &out32)
+        ConstantTime.wipe(&x1)
+        ConstantTime.wipe(&x2)
+        ConstantTime.wipe(&z2)
+        ConstantTime.wipe(&x3)
+        ConstantTime.wipe(&z3)
+        ConstantTime.wipe(&tmp)
+        ConstantTime.wipe(&z2Inv)
         var acc: u8 = 0
         for i in 0..32 {
             acc = acc | out32[i]
@@ -493,7 +493,7 @@ pub struct X25519: Sendable {
             base[i] = 0
         }
         base[0] = 9
-        X25519.scalarMult(privateKey32, base, inout pubOut32)
+        X25519.scalarMult(privateKey32, base, &pubOut32)
     }
 }
 
@@ -572,10 +572,10 @@ test "X25519 matches official RFC 7748 §6.1 Alice/Bob keypair & shared secret v
     var bobPub = Span<u8>(capacity: 32)
     var ssAlice = Span<u8>(capacity: 32)
     var ssBob = Span<u8>(capacity: 32)
-    let okA: bool = X25519.publicKey(alicePriv, inout alicePub)
-    let okB: bool = X25519.publicKey(bobPriv, inout bobPub)
-    let okSA: bool = X25519.scalarMult(alicePriv, bobPub, inout ssAlice)
-    let okSB: bool = X25519.scalarMult(bobPriv, alicePub, inout ssBob)
+    let okA: bool = X25519.publicKey(alicePriv, &alicePub)
+    let okB: bool = X25519.publicKey(bobPriv, &bobPub)
+    let okSA: bool = X25519.scalarMult(alicePriv, bobPub, &ssAlice)
+    let okSB: bool = X25519.scalarMult(bobPriv, alicePub, &ssBob)
 
     // Expected Alice pub: 8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a
     // Expected Bob pub:   de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f
@@ -592,7 +592,7 @@ test "X25519 matches official RFC 7748 §6.1 Alice/Bob keypair & shared secret v
     for i in 0..32 {
         zeroPt[i] = 0
     }
-    let lowOrderRejected: bool = !X25519.scalarMult(alicePriv, zeroPt, inout badOut)
+    let lowOrderRejected: bool = !X25519.scalarMult(alicePriv, zeroPt, &badOut)
 
     okA && okB && okSA && okSB && alicePubOk && bobPubOk && sharedOk && lowOrderRejected
 }

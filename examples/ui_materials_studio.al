@@ -349,7 +349,7 @@ private fun handleEvent(_ ev: UIEvent, _ win: CPUWindow, st: inout StudioState, 
         return false
     }
     if ev.kind == EventKind.pointerDown {
-        if handleClick(inout st, x: ev.x, y: ev.y) {
+        if handleClick(&st, x: ev.x, y: ev.y) {
             win.setWindowStyle(makeWindowStyle(st.winPreset, blurIdx: st.blurPreset))
             return true
         }
@@ -394,13 +394,13 @@ spec { effects io<window> } {
     var needsDraw: bool = true
     for running && win.isOpen() limit 3_600_000 {
         let ev: UIEvent = win.waitEventLive(timeoutSeconds: st.needsRetinaSettle ? 0.04 : 0.25) {
-            renderLive(win, dl, atlas, cf, cache, inout st, liveResize: true)
+            renderLive(win, dl, atlas, cf, cache, &st, liveResize: true)
         }
-        if handleEvent(ev, win, inout st, inout running) {
+        if handleEvent(ev, win, &st, &running) {
             needsDraw = true
         }
         if needsDraw {
-            renderLive(win, dl, atlas, cf, cache, inout st, liveResize: false)
+            renderLive(win, dl, atlas, cf, cache, &st, liveResize: false)
             needsDraw = false
         }
     }

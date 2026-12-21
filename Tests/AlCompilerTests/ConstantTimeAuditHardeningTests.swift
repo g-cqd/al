@@ -95,7 +95,7 @@ struct ConstantTimeAuditHardeningTests {
                 effects constant_time, no_alloc, no_recursion
                 requires key.count >= 32 && nonce.count >= 12 && inp.count >= 128 && out.count >= 128
             } {
-                ChaCha20.xorStream(key, counter: 0xFFFF_FFFF, nonce, inp, len: 128, inout out)
+                ChaCha20.xorStream(key, counter: 0xFFFF_FFFF, nonce, inp, len: 128, &out)
             }
             """
         let wrapChecked = Checker.check(ModuleLoader.resolve(try Parser.parse(wrapSrc), searchRoots: [root.path]))

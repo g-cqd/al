@@ -111,7 +111,7 @@ pub linear struct File: Releasable {
         if len > buf.count {
             throw .readFailed
         }
-        let n: i64 = read(self.fd, inout buf, len)
+        let n: i64 = read(self.fd, &buf, len)
         if n < 0 {
             throw .readFailed
         }
@@ -241,7 +241,7 @@ suite "FileSystem Protocol (Linear File + Typed throws(IOError) & InMemoryFileSy
 
         let rf: File = try File.openRead(path: path)
         var buf = Span<u8>(capacity: 32)
-        let nread: i64 = try rf.readInto(inout buf, len: 13)
+        let nread: i64 = try rf.readInto(&buf, len: 13)
 
         let missingCaught: bool = do {
             let _bad: File = try File.openRead(path: "/nonexistent/al-path-should-fail")

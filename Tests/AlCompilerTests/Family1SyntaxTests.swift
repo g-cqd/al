@@ -72,7 +72,7 @@ struct Family1SyntaxTests {
                 var c: Counter = Counter.zero
                 expect(c.current == 0)
                 expect(c.doubled == 0)
-                let after: i64 = incrementTwice(inout c)
+                let after: i64 = incrementTwice(&c)
                 expect(after == 2)
                 expect(c.current == 2)
                 c.doubled = 40

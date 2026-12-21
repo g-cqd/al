@@ -43,15 +43,15 @@ pub struct Al1Driver {
         syms: inout Span<u64>,
         symbolState: inout Span<u32>
     ) -> u32 {
-        let tn: usize = al_lex_tokenize(src, inout toks, inout scratch)
+        let tn: usize = al_lex_tokenize(src, &toks, &scratch)
         if tn == 0 {
             return 0
         }
-        let root: u32 = AstModParser.parseModule(src, toks, inout ast, inout extra, inout st)
+        let root: u32 = AstModParser.parseModule(src, toks, &ast, &extra, &st)
         if st.count >= 4 && st[3] != 0 {
             return 0
         }
-        SemaTable.preRegisterModuleTypes(src, toks, ast, extra, moduleRoot: root, fileIdentifier: fileIdentifier, inout syms, inout symbolState)
+        SemaTable.preRegisterModuleTypes(src, toks, ast, extra, moduleRoot: root, fileIdentifier: fileIdentifier, &syms, &symbolState)
         root
     }
 
@@ -68,16 +68,16 @@ pub struct Al1Driver {
         syms: inout Span<u64>,
         symbolState: inout Span<u32>
     ) -> u32 {
-        let tn: usize = al_lex_tokenize(src, inout toks, inout scratch)
+        let tn: usize = al_lex_tokenize(src, &toks, &scratch)
         if tn == 0 {
             return 0
         }
-        let root: u32 = AstModParser.parseModule(src, toks, inout ast, inout extra, inout st)
+        let root: u32 = AstModParser.parseModule(src, toks, &ast, &extra, &st)
         if st.count >= 4 && st[3] != 0 {
             return 0
         }
         let _sc: u32 = SemaTable.indexModule(
-            src, toks, ast, extra, moduleRoot: root, fileIdentifier: fileIdentifier, inout syms, inout symbolState
+            src, toks, ast, extra, moduleRoot: root, fileIdentifier: fileIdentifier, &syms, &symbolState
         )
         root
     }
@@ -99,10 +99,10 @@ pub struct Al1Driver {
             return
         }
         C11AstEmit.emitModulePass(
-            src, toks, ast, extra, moduleRoot: moduleRoot, prototypeOnly: true, inout prototypeOutput, inout pcur
+            src, toks, ast, extra, moduleRoot: moduleRoot, prototypeOnly: true, &prototypeOutput, &pcur
         )
         C11AstEmit.emitModulePass(
-            src, toks, ast, extra, moduleRoot: moduleRoot, prototypeOnly: false, inout bodyOutput, inout bcur
+            src, toks, ast, extra, moduleRoot: moduleRoot, prototypeOnly: false, &bodyOutput, &bcur
         )
     }
 }
@@ -120,7 +120,7 @@ pub fun al1_parse_and_index(
     symbolState: inout Span<u32>
 ) -> u32 {
     Al1Driver.parseAndIndex(
-        src, fileIdentifier: fileIdentifier, inout toks, inout scratch, inout ast, inout extra, inout st, inout syms, inout symbolState
+        src, fileIdentifier: fileIdentifier, &toks, &scratch, &ast, &extra, &st, &syms, &symbolState
     )
 }
 
@@ -137,7 +137,7 @@ pub fun al1_emit_both(
     bcur: inout Span<u32>
 ) {
     Al1Driver.emitBoth(
-        src, toks, ast, extra, moduleRoot: moduleRoot, inout prototypeOutput, inout pcur, inout bodyOutput, inout bcur
+        src, toks, ast, extra, moduleRoot: moduleRoot, &prototypeOutput, &pcur, &bodyOutput, &bcur
     )
 }
 
@@ -153,7 +153,7 @@ pub fun al1_emit_llvm(
     out: inout Span<u8>,
     cur: inout Span<u32>
 ) -> usize {
-    LlvmAstLower.emitModule(src, toks, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, inout out, inout cur)
+    LlvmAstLower.emitModule(src, toks, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, &out, &cur)
 }
 
 /// Exported pure-`al` C-ABI zero-text binary typed-IR packer entrypoint (SH16).
@@ -168,7 +168,7 @@ pub fun al1_emit_llvm_bin(
     binaryOutput: inout Span<u64>,
     cur: inout Span<u32>
 ) -> usize {
-    LlvmBinEmit.emitModuleBinary(src, toks, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, inout binaryOutput, inout cur)
+    LlvmBinEmit.emitModuleBinary(src, toks, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, &binaryOutput, &cur)
 }
 
 /// Exported pure-`al` C-ABI `use`-import extractor entrypoint (SH10).
@@ -179,7 +179,7 @@ pub fun al1_extract_imports(
     out: inout Span<u8>,
     cur: inout Span<u32>
 ) -> u32 {
-    ImportScanner.extractImports(src, inout toks, inout scratch, inout out, inout cur)
+    ImportScanner.extractImports(src, &toks, &scratch, &out, &cur)
 }
 
 /// Exported pure-`al` C-ABI Kahn topological sort entrypoint (SH10).
@@ -192,7 +192,7 @@ pub fun al1_topo_sort(
     outputOrder: inout Span<u32>
 ) -> usize {
     SelfHostGraph.kahnTopoSort(
-        nodeCount2: nodeCount2, rowPointer, colIndex, inout indeg, inout visited, inout outputOrder
+        nodeCount2: nodeCount2, rowPointer, colIndex, &indeg, &visited, &outputOrder
     )
 }
 
@@ -207,7 +207,7 @@ pub fun al1_check_module(
     moduleRoot: u32,
     rep: inout Span<u32>
 ) -> u32 {
-    SelfHostCheck.checkModule(src, toks, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, inout rep)
+    SelfHostCheck.checkModule(src, toks, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, &rep)
 }
 
 /// Exported pure-`al` C-ABI RUP-certified verifier entrypoint (`al3 verify`, SH18).
@@ -221,5 +221,5 @@ pub fun al1_verify_module(
     moduleRoot: u32,
     rep: inout Span<u32>
 ) -> u32 {
-    SelfHostCheck.verifyModule2(src, toks, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, inout rep)
+    SelfHostCheck.verifyModule2(src, toks, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, &rep)
 }

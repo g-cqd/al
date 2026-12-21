@@ -18,10 +18,10 @@ pub struct ImportScanner {
         _ src: Span<u8>, _ tok: u64, isFirst: bool, out: inout Span<u8>, cur: inout Span<u32>
     ) {
         if isFirst && AstArena.tokenIsWord(src, tok, 0x647473, len: 3) {
-            C11Buf.putW(inout out, inout cur, 0x647473, len: 3) // "std"
+            C11Buf.putW(&out, &cur, 0x647473, len: 3) // "std"
             return
         }
-        C11Buf.putSlice(src, off: tokenOffset(tok), len: tokenLength(tok), inout out, inout cur)
+        C11Buf.putSlice(src, off: tokenOffset(tok), len: tokenLength(tok), &out, &cur)
     }
 
     private static fun scanOneUse(
@@ -38,9 +38,9 @@ pub struct ImportScanner {
                 break
             }
             if emitted > 0 { // '/'
-                C11Buf.putB(inout out, inout cur, 47)
+                C11Buf.putB(&out, &cur, 47)
             }
-            ImportScanner.emitSegment(src, tokens[i], isFirst: emitted == 0, inout out, inout cur)
+            ImportScanner.emitSegment(src, tokens[i], isFirst: emitted == 0, &out, &cur)
             emitted = emitted +% 1
             i = i +% 1
             if i >= tn || tokenKind(tokens[i]) != 42 {
@@ -49,7 +49,7 @@ pub struct ImportScanner {
             i = i +% 1
         }
         if emitted > 0 { // ".al\n"
-            C11Buf.putW(inout out, inout cur, 0x0A6C612E, len: 4)
+            C11Buf.putW(&out, &cur, 0x0A6C612E, len: 4)
         }
         i
     }
@@ -60,7 +60,7 @@ pub struct ImportScanner {
         _ src: Span<u8>, toks: inout Span<u64>, scratch: inout Span<u8>,
         out: inout Span<u8>, cur: inout Span<u32>
     ) -> u32 {
-        let tn: usize = al_lex_tokenize(src, inout toks, inout scratch)
+        let tn: usize = al_lex_tokenize(src, &toks, &scratch)
         if tn == 0 || cur.count == 0 {
             return 0
         }
@@ -83,7 +83,7 @@ pub struct ImportScanner {
                 i = i +% 1
             } else if depth == 0 && k == 2 {
                 let before: u32 = cur[0]
-                i = ImportScanner.scanOneUse(src, toks, startI: i +% 1, tn: tn, inout out, inout cur)
+                i = ImportScanner.scanOneUse(src, toks, startI: i +% 1, tn: tn, &out, &cur)
                 if cur[0] > before {
                     cnt = cnt +% 1
                 }

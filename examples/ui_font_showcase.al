@@ -52,9 +52,9 @@ private fun activeFontTitle(_ activeFont: i32) -> Str {
 private fun showcaseBody(activeFont: inout i32, fontChanged: inout bool) {
     VStack(spacing: 14.0) {
         HStack(spacing: 10.0) {
-            fontTab("SF Pro", index: 0, inout activeFont, inout fontChanged)
-            fontTab("SF Rounded", index: 1, inout activeFont, inout fontChanged)
-            fontTab("Inter", index: 2, inout activeFont, inout fontChanged)
+            fontTab("SF Pro", index: 0, &activeFont, &fontChanged)
+            fontTab("SF Rounded", index: 1, &activeFont, &fontChanged)
+            fontTab("Inter", index: 2, &activeFont, &fontChanged)
         }.frame(height: 36.0)
 
         Card(spacing: 8.0) {
@@ -146,13 +146,13 @@ private fun drawShowcase(
     let bScale: f32 = window.backingScale()
     bindSelectedAtlas(activeFont, scene, sf, sfR, inter, bScale: bScale)
     scene.setInteraction(hoveredID: hoveredID, pressedID: pressedID, triggeredID: triggeredID)
-    let _n1: u32 = renderScene(scene) { showcaseBody(inout activeFont, inout fontChanged) }
+    let _n1: u32 = renderScene(scene) { showcaseBody(&activeFont, &fontChanged) }
     if triggeredID != 0 || fontChanged {
         triggeredID = 0
         fontChanged = false
         bindSelectedAtlas(activeFont, scene, sf, sfR, inter, bScale: bScale)
         scene.setInteraction(hoveredID: hoveredID, pressedID: pressedID, triggeredID: 0)
-        let _n2: u32 = renderScene(scene) { showcaseBody(inout activeFont, inout fontChanged) }
+        let _n2: u32 = renderScene(scene) { showcaseBody(&activeFont, &fontChanged) }
     }
     let _laid: u32 = UISceneEngine.layout(scene, size: size)
     let _drawn: u32 = UISceneEngine.paint(scene, displayList, size: size)
@@ -238,7 +238,7 @@ spec { effects io<window> } {
         var event: UIEvent = window.waitEventLive(timeoutSeconds: 0.25) {
             drawShowcase(
                 window, scene, displayList, sfAtlas, sfRounded, interAtlas,
-                inout activeFont, inout fontChanged, hoveredID: hoveredID, pressedID: pressedID, inout triggeredID
+                &activeFont, &fontChanged, hoveredID: hoveredID, pressedID: pressedID, &triggeredID
             )
         }
         for _ in 0..32 {
@@ -247,7 +247,7 @@ spec { effects io<window> } {
             }
             needsDraw = true
             running = handleShowcaseEvent(
-                event: event, scene: scene, inout hoveredID, inout pressedID, inout triggeredID
+                event: event, scene: scene, &hoveredID, &pressedID, &triggeredID
             )
             if !running {
                 break
@@ -257,7 +257,7 @@ spec { effects io<window> } {
         if needsDraw {
             drawShowcase(
                 window, scene, displayList, sfAtlas, sfRounded, interAtlas,
-                inout activeFont, inout fontChanged, hoveredID: hoveredID, pressedID: pressedID, inout triggeredID
+                &activeFont, &fontChanged, hoveredID: hoveredID, pressedID: pressedID, &triggeredID
             )
             needsDraw = false
         }

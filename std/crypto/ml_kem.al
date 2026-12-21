@@ -167,8 +167,8 @@ suite "NIST FIPS 203 ML-KEM Constant-Time Modular Ring Arithmetic" {
             pa[i] = ((i as u32) *% 13) % 3329
             pb[i] = ((i as u32) *% 29 +% 100) % 3329
         }
-        MLKEM.polyAdd(pa, pb, inout psum)
-        MLKEM.polySubtract(psum, pb, inout back)
+        MLKEM.polyAdd(pa, pb, &psum)
+        MLKEM.polySubtract(psum, pb, &back)
         var polyValid: bool = true
         for i in 0..256 {
             if back[i] != pa[i] {

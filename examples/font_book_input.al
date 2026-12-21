@@ -56,7 +56,7 @@ pub struct FontBookInput {
         let n: u32 = idx.familyCount()
         var nameBuf = Span<u8>(capacity: 64)
         for i in 0..(n as usize) {
-            if FontBookInput.isArial(nameBuf, len: idx.familyName(i as u32, inout nameBuf)) {
+            if FontBookInput.isArial(nameBuf, len: idx.familyName(i as u32, &nameBuf)) {
                 return i as u32
             }
         }
@@ -73,7 +73,7 @@ pub struct FontBookInput {
         let fc: u32 = idx.faceCount(familyIdx: familyIdx)
         var buf = Span<u8>(capacity: 48)
         for i in 0..(fc as usize) {
-            if FontBookInput.isRegular(buf, len: idx.faceStyleName(familyIdx: familyIdx, faceIdx: i as u32, inout buf)) {
+            if FontBookInput.isRegular(buf, len: idx.faceStyleName(familyIdx: familyIdx, faceIdx: i as u32, &buf)) {
                 return i as u32
             }
         }
@@ -126,7 +126,7 @@ pub struct FontBookInput {
         var px: f32 = FontBookLayout.sidebarW() + 58.0
         var styBuf = Span<u8>(capacity: 48)
         for i in 0..(fc <= 10 ? (fc as usize) : 10) {
-            let sl: usize = idx.faceStyleName(familyIdx: st.familyIdx, faceIdx: i as u32, inout styBuf)
+            let sl: usize = idx.faceStyleName(familyIdx: st.familyIdx, faceIdx: i as u32, &styBuf)
             let pillW: f32 = FloatMath.clamp((sl as f32) * 7.2 + 22.0, lower: 58.0, upper: 150.0)
             if px + pillW > w - 120.0 {
                 break
@@ -148,18 +148,18 @@ pub struct FontBookInput {
     private static fun handleTab1Down(_ cov: UnicodeCoverage, st: inout FontBookState, rig: inout ScrollRig, x: f32, y: f32, w: f32, h: f32) {
         if FontBookLayout.minimapRect(w, h).contains(x: x, y: y) {
             st.draggingMinimap = true
-            FontBookInput.scrubMinimap(cov, inout st, inout rig, y: y, w: w, h: h)
+            FontBookInput.scrubMinimap(cov, &st, &rig, y: y, w: w, h: h)
             return
         }
         if FontBookLayout.gridRect(w, h).contains(x: x, y: y) {
-            FontBookInput.startDrag(inout st, pane: 3, y: y)
+            FontBookInput.startDrag(&st, pane: 3, y: y)
         }
     }
 
     /// Handles pointer press across sidebar, segmented control, style pills, minimap, and scrollable content.
     pub static fun onPointerDown(_ idx: SystemFontIndex, _ cov: UnicodeCoverage, st: inout FontBookState, rig: inout ScrollRig, x: f32, y: f32, w: f32, h: f32) -> bool {
         if x < FontBookLayout.sidebarW() && y >= 43.0 {
-            FontBookInput.startDrag(inout st, pane: 1, y: y)
+            FontBookInput.startDrag(&st, pane: 1, y: y)
             return false
         }
         let seg: Rect = FontBookLayout.segRect(w)
@@ -177,10 +177,10 @@ pub struct FontBookInput {
             return true
         }
         if st.activeTab == 0 && y >= FontBookLayout.headerH() {
-            FontBookInput.startDrag(inout st, pane: 2, y: y)
+            FontBookInput.startDrag(&st, pane: 2, y: y)
         }
         else if st.activeTab == 1 {
-            FontBookInput.handleTab1Down(cov, inout st, inout rig, x: x, y: y, w: w, h: h)
+            FontBookInput.handleTab1Down(cov, &st, &rig, x: x, y: y, w: w, h: h)
         }
         false
     }
@@ -247,13 +247,13 @@ pub struct FontBookInput {
         st.draggingContent = 0
         st.dragMoved = false
         if pane == 1 {
-            return FontBookInput.releaseSidebar(idx, inout st, inout rig, y: y, h: h, moved: moved)
+            return FontBookInput.releaseSidebar(idx, &st, &rig, y: y, h: h, moved: moved)
         }
         if pane == 2 && moved {
             let viewH: f32 = FloatMath.max(h - FontBookLayout.headerH(), 120.0)
             rig.sample.endDrag(maxScroll: FloatMath.max(FontBookViews.sampleContentHeight(st) - viewH, 0.0), viewportExtent: viewH)
         } else if pane == 3 {
-            FontBookInput.releaseGrid(cov, inout st, inout rig, x: x, y: y, w: w, h: h, moved: moved)
+            FontBookInput.releaseGrid(cov, &st, &rig, x: x, y: y, w: w, h: h, moved: moved)
         }
         false
     }

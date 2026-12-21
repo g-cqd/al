@@ -169,7 +169,7 @@ pub struct CloneKernel {
                 }
                 let mid: usize = lo +% width <= n ? (lo +% width) : n
                 let hi: usize = mid +% width <= n ? (mid +% width) : n
-                CloneKernel.mergeRuns(lo: lo, mid: mid, hi: hi, step: step, n: n, rank, inout sa, inout tmp)
+                CloneKernel.mergeRuns(lo: lo, mid: mid, hi: hi, step: step, n: n, rank, &sa, &tmp)
                 lo = hi
             }
             width = width *% 2
@@ -224,8 +224,8 @@ pub struct CloneKernel {
             if step >= n {
                 break
             }
-            CloneKernel.mergeSortSuffixArray(n: n, step: step, rank, inout sa, inout tmp)
-            let classes: u32 = CloneKernel.rerankSuffixArray(n: n, step: step, sa, inout rank, inout tmp)
+            CloneKernel.mergeSortSuffixArray(n: n, step: step, rank, &sa, &tmp)
+            let classes: u32 = CloneKernel.rerankSuffixArray(n: n, step: step, sa, &rank, &tmp)
             if (classes as usize) >= n {
                 break
             }
@@ -335,8 +335,8 @@ pub struct CloneKernel {
         if n < minimumTokens *% 2 {
             return 0
         }
-        CloneKernel.buildSuffixArray(ids, n: n, inout sa, inout rank, inout tmp)
-        CloneKernel.buildLongestCommonPrefix(ids, sa, n: n, inout rank, inout lcp)
+        CloneKernel.buildSuffixArray(ids, n: n, &sa, &rank, &tmp)
+        CloneKernel.buildLongestCommonPrefix(ids, sa, n: n, &rank, &lcp)
         var outputPosition: usize = 0
         var outputCount: usize = 0
         for i in 0..n {
@@ -370,7 +370,7 @@ spec {
     effects no_alloc, no_recursion
     requires count <= tokens.count && count <= outputIdentifiers.count && count <= 65_536
 } {
-    CloneKernel.normalizeTokens(src, tokens, count: count, mode: mode, inout outputIdentifiers)
+    CloneKernel.normalizeTokens(src, tokens, count: count, mode: mode, &outputIdentifiers)
 }
 
 /// C-ABI entry point: Suffix Array + Kasai LCP + `RepetitionRatio` maximal clone pair finder.
@@ -389,7 +389,7 @@ spec {
     requires n <= 65_536 && n <= ids.count && n <= sa.count && n <= rank.count && n <= tmp.count && n <= lcp.count
     requires minimumTokens >= 4 && outputTriples.count >= 3
 } {
-    CloneKernel.findClonePairs(ids, n: n, minimumTokens: minimumTokens, inout sa, inout rank, inout tmp, inout lcp, inout outputTriples)
+    CloneKernel.findClonePairs(ids, n: n, minimumTokens: minimumTokens, &sa, &rank, &tmp, &lcp, &outputTriples)
 }
 
 test "CloneKernel finds exact & near clones via Suffix Array + Kasai LCP and filters repetitive tables" {
@@ -400,6 +400,6 @@ test "CloneKernel finds exact & near clones via Suffix Array + Kasai LCP and fil
     var tmp: Span<u32> = Span<u32>(stack: 18)
     var lcp: Span<u32> = Span<u32>(stack: 18)
     var out: Span<u32> = Span<u32>(stack: 18)
-    let cnt: usize = al_clone_find_pairs(ids, n: 18, minimumTokens: 8, inout sa, inout rank, inout tmp, inout lcp, inout out)
+    let cnt: usize = al_clone_find_pairs(ids, n: 18, minimumTokens: 8, &sa, &rank, &tmp, &lcp, &out)
     cnt == 1 && out[0] == 0 && out[1] == 10 && out[2] == 8
 }

@@ -353,7 +353,7 @@ pub struct MarkupCodec: Sendable {
             }
             cp = 0xFFFD
         }
-        if !MarkupCodec.emitUTF8(dst, inout pos, cap: cap, cp: cp) {
+        if !MarkupCodec.emitUTF8(dst, &pos, cap: cap, cp: cp) {
             throw .capacityExceeded(start as u32)
         }
     }

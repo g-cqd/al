@@ -195,7 +195,7 @@ struct StructFieldSoundnessTests {
                 ensures result == 10
             } {
                 var p: Pair = Pair(a: 10, b: 10)
-                overwrite(inout p)
+                overwrite(&p)
                 p.a
             }
             pub fun mutSelfLie() -> u64
@@ -303,8 +303,8 @@ struct StructFieldSoundnessTests {
             spec {
                 effects no_alloc, no_recursion
             } {
-                advance(inout c)
-                advance(inout c)
+                advance(&c)
+                advance(&c)
             }
             fun advanceLoop(c: inout Cursor, _ n: u64)
             spec {
@@ -321,8 +321,8 @@ struct StructFieldSoundnessTests {
                 ensures result == 7
             } {
                 var c: Cursor = Cursor(pos: 0, count: 7)
-                advanceTwice(inout c)
-                advanceLoop(inout c, 3)
+                advanceTwice(&c)
+                advanceLoop(&c, 3)
                 c.count
             }
             pub fun frameLie() -> u64
@@ -331,7 +331,7 @@ struct StructFieldSoundnessTests {
                 ensures result == 0
             } {
                 var c: Cursor = Cursor(pos: 0, count: 7)
-                advanceLoop(inout c, 3)
+                advanceLoop(&c, 3)
                 c.pos
             }
             pub fun nestedLie() -> u64

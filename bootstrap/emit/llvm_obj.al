@@ -108,7 +108,7 @@ pub struct LlvmObjOps {
             return false
         }
         let meta: u32 = LlvmObjOps.fnPtrReturnMeta(src, tokens, ast, syms, typeN: tn, bst)
-        LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, pn), pVal, ownerToken: meta, inout lvars, inout bst)
+        LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, pn), pVal, ownerToken: meta, &lvars, &bst)
         true
     }
 
@@ -120,7 +120,7 @@ pub struct LlvmObjOps {
         if baseTy.id == 13 || baseTy.id == 6 || LlvmTy.isSpan(baseTy) {
             return false
         }
-        LlvmObjOps.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, pn), pVal, valueType: baseTy, ownerToken: 0xFFFF_FFFF, inout lvars, inout bst)
+        LlvmObjOps.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, pn), pVal, valueType: baseTy, ownerToken: 0xFFFF_FFFF, &lvars, &bst)
         true
     }
 
@@ -134,9 +134,9 @@ pub struct LlvmObjOps {
         if (aux & 1) != 0 || (aux & Wire.paramOwnedFlag()) == 0 {
             return false
         }
-        let slot: LlvmVal = LlvmBuilder.alloca(inout ir, inout bst, pVal.ty)
-        LlvmBuilder.store(inout ir, inout bst, pVal, into: slot, ty: pVal.ty)
-        LlvmObjOps.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, pn), slot, valueType: pVal.ty, ownerToken: ownerToken, inout lvars, inout bst)
+        let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, pVal.ty)
+        LlvmBuilder.store(&ir, &bst, pVal, into: slot, ty: pVal.ty)
+        LlvmObjOps.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, pn), slot, valueType: pVal.ty, ownerToken: ownerToken, &lvars, &bst)
         true
     }
 
@@ -147,21 +147,21 @@ pub struct LlvmObjOps {
     ) {
         let paux: u32 = AstArena.nodeAux(ast, pn) & 3
         let pVal: LlvmVal = LlvmBuilder.parameterSSA(parameterIndex: paramIdx, pty)
-        if paux == 1 && pty.id == 6 && LlvmObjOps.bindMutScalarParam(src, tokens, ast, syms, pn: pn, pVal: pVal, inout lvars, inout bst) {
+        if paux == 1 && pty.id == 6 && LlvmObjOps.bindMutScalarParam(src, tokens, ast, syms, pn: pn, pVal: pVal, &lvars, &bst) {
             return
         }
-        if LlvmObjOps.bindFnPtrParam(src, tokens, ast, syms, pn: pn, pVal: pVal, inout lvars, inout bst) {
+        if LlvmObjOps.bindFnPtrParam(src, tokens, ast, syms, pn: pn, pVal: pVal, &lvars, &bst) {
             return
         }
         let pOtok: u32 = LlvmObjOps.parameterOwnerToken(ast, pn, pty: pty, ownerToken: ownerToken)
-        if LlvmObjOps.bindOwnedReceiver(src, tokens, ast, pn: pn, pVal: pVal, ownerToken: pOtok, inout lvars, inout ir, inout bst) {
+        if LlvmObjOps.bindOwnedReceiver(src, tokens, ast, pn: pn, pVal: pVal, ownerToken: pOtok, &lvars, &ir, &bst) {
             return
         }
-        LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, pn), pVal, ownerToken: pOtok, inout lvars, inout bst)
+        LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, pn), pVal, ownerToken: pOtok, &lvars, &bst)
         if pOtok != 0xFFFF_FFFF && (pOtok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[pOtok as usize], 0x63696D6F7441, len: 6) {
             let aw: u32 = LlvmObjOps.atomicWidthCode(src, tokens, ast, typeNode: AstArena.nodeA(ast, pn), initNode: 0)
             if aw == 1 {
-                LlvmObjOps.markLastLvarAtomic32(inout lvars, bst)
+                LlvmObjOps.markLastLvarAtomic32(&lvars, bst)
             }
             else if aw == 2 && bst.count >= 32 {
                 bst[31] = bst[31] +% 1
@@ -310,50 +310,50 @@ pub struct LlvmObjOps {
 
     /// Emits a zero-copy `Span<u8>` (`%al_span { ptr @.str.<id>, i64 count }`) from a string literal.
     pub static fun stringSpanConst(ir: inout Span<u64>, bst: inout Span<u32>, stringToken: u32, stringIdentifier: u32, count: u64) -> LlvmVal {
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
         if bst.count >= 28 {
             bst[27] = 1
         }
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.stringSpan(), LlvmTy.spanU8(), dst: r, lhs: stringToken, rhs: stringIdentifier, aux: count)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.stringSpan(), LlvmTy.spanU8(), dst: r, lhs: stringToken, rhs: stringIdentifier, aux: count)
         LlvmVal(reg: r, ty: LlvmTy.spanU8())
     }
 
     /// Emits a zero-copy sub-span (`{ gep(span.ptr, lo), new_len }`) preserving the span element type.
     pub static fun spanSlice(ir: inout Span<u64>, bst: inout Span<u32>, _ sp: LlvmVal, lo: LlvmVal, newLength: LlvmVal) -> LlvmVal {
-        let lo64: LlvmVal = LlvmBuilder.coerce(inout ir, inout bst, lo, to: LlvmTy.i64())
-        let len64: LlvmVal = LlvmBuilder.coerce(inout ir, inout bst, newLength, to: LlvmTy.i64())
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.spanSlice(), sp.ty, dst: r, lhs: sp.reg, rhs: lo64.reg, aux: len64.reg as u64)
+        let lo64: LlvmVal = LlvmBuilder.coerce(&ir, &bst, lo, to: LlvmTy.i64())
+        let len64: LlvmVal = LlvmBuilder.coerce(&ir, &bst, newLength, to: LlvmTy.i64())
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.spanSlice(), sp.ty, dst: r, lhs: sp.reg, rhs: lo64.reg, aux: len64.reg as u64)
         LlvmVal(reg: r, ty: sp.ty)
     }
 
     /// Creates a zero-initialized universal user value struct (`%al_obj = [8 x i64]`).
     pub static fun objectZero(ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.objectZero(), LlvmTy.userObject(), dst: r, lhs: 0, rhs: 0, aux: 0)
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.objectZero(), LlvmTy.userObject(), dst: r, lhs: 0, rhs: 0, aux: 0)
         LlvmVal(reg: r, ty: LlvmTy.userObject())
     }
 
     private static fun packFieldWord(ir: inout Span<u64>, bst: inout Span<u32>, _ val: LlvmVal) -> LlvmVal {
         if val.ty.id == 18 {
-            let b32: LlvmVal = LlvmBuilder.bitcast(inout ir, inout bst, val, to: LlvmTy.i32())
-            return LlvmBuilder.coerce(inout ir, inout bst, b32, to: LlvmTy.i64())
+            let b32: LlvmVal = LlvmBuilder.bitcast(&ir, &bst, val, to: LlvmTy.i32())
+            return LlvmBuilder.coerce(&ir, &bst, b32, to: LlvmTy.i64())
         }
         if val.ty.id == 19 {
-            return LlvmBuilder.bitcast(inout ir, inout bst, val, to: LlvmTy.i64())
+            return LlvmBuilder.bitcast(&ir, &bst, val, to: LlvmTy.i64())
         }
-        LlvmBuilder.coerce(inout ir, inout bst, val, to: LlvmTy.i64())
+        LlvmBuilder.coerce(&ir, &bst, val, to: LlvmTy.i64())
     }
 
     private static fun unpackFieldWord(ir: inout Span<u64>, bst: inout Span<u32>, _ word: LlvmVal, fieldType: LlvmTy) -> LlvmVal {
         if fieldType.id == 18 {
-            let b32: LlvmVal = LlvmBuilder.coerce(inout ir, inout bst, word, to: LlvmTy.i32())
-            return LlvmBuilder.bitcast(inout ir, inout bst, b32, to: LlvmTy.f32())
+            let b32: LlvmVal = LlvmBuilder.coerce(&ir, &bst, word, to: LlvmTy.i32())
+            return LlvmBuilder.bitcast(&ir, &bst, b32, to: LlvmTy.f32())
         }
         if fieldType.id == 19 {
-            return LlvmBuilder.bitcast(inout ir, inout bst, word, to: LlvmTy.f64())
+            return LlvmBuilder.bitcast(&ir, &bst, word, to: LlvmTy.f64())
         }
-        LlvmBuilder.coerce(inout ir, inout bst, word, to: fieldType)
+        LlvmBuilder.coerce(&ir, &bst, word, to: fieldType)
     }
 
     /// Inserts scalar field `val` (widened/bitcast to `i64`) into slot `field_idx` (`0..31`) of `%al_obj`.
@@ -365,9 +365,9 @@ pub struct LlvmObjOps {
             }
             return obj
         }
-        let v64: LlvmVal = LlvmObjOps.packFieldWord(inout ir, inout bst, val)
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.objectSet(), LlvmTy.userObject(), dst: r, lhs: obj.reg, rhs: v64.reg, aux: fieldIndex as u64)
+        let v64: LlvmVal = LlvmObjOps.packFieldWord(&ir, &bst, val)
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.objectSet(), LlvmTy.userObject(), dst: r, lhs: obj.reg, rhs: v64.reg, aux: fieldIndex as u64)
         LlvmVal(reg: r, ty: LlvmTy.userObject())
     }
 
@@ -378,17 +378,17 @@ pub struct LlvmObjOps {
             if bst.count >= 32 {
                 bst[31] = bst[31] +% 1
             }
-            return LlvmBuilder.iconst(inout ir, inout bst, fieldType, 0)
+            return LlvmBuilder.iconst(&ir, &bst, fieldType, 0)
         }
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.objectGet(), LlvmTy.i64(), dst: r, lhs: obj.reg, rhs: fieldIndex, aux: 0)
-        LlvmObjOps.unpackFieldWord(inout ir, inout bst, LlvmVal(reg: r, ty: LlvmTy.i64()), fieldType: fieldType)
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.objectGet(), LlvmTy.i64(), dst: r, lhs: obj.reg, rhs: fieldIndex, aux: 0)
+        LlvmObjOps.unpackFieldWord(&ir, &bst, LlvmVal(reg: r, ty: LlvmTy.i64()), fieldType: fieldType)
     }
 
     /// Inserts scalar or nested user-struct (`width >= 1`) field `val` into flattened slot range `[fieldIndex ..< fieldIndex + width)` of `%al_obj`.
     pub static fun objectSetRange(ir: inout Span<u64>, bst: inout Span<u32>, _ obj: LlvmVal, fieldIndex: u32, width: u32, _ val: LlvmVal) -> LlvmVal {
         if val.ty.id != 13 {
-            return LlvmObjOps.objectSet(inout ir, inout bst, obj, fieldIndex: fieldIndex, val)
+            return LlvmObjOps.objectSet(&ir, &bst, obj, fieldIndex: fieldIndex, val)
         }
         let w: u32 = width > 0 ? width : 1
         if fieldIndex +% w > 32 {
@@ -399,10 +399,10 @@ pub struct LlvmObjOps {
         }
         var curReg: u32 = obj.reg
         for k in 0..(w as usize) {
-            let wr: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-            LlvmBuilder.push(inout ir, inout bst, LlvmOp.objectGet(), LlvmTy.i64(), dst: wr, lhs: val.reg, rhs: k as u32, aux: 0)
-            let nr: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-            LlvmBuilder.push(inout ir, inout bst, LlvmOp.objectSet(), LlvmTy.userObject(), dst: nr, lhs: curReg, rhs: wr, aux: (fieldIndex +% (k as u32)) as u64)
+            let wr: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.objectGet(), LlvmTy.i64(), dst: wr, lhs: val.reg, rhs: k as u32, aux: 0)
+            let nr: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.objectSet(), LlvmTy.userObject(), dst: nr, lhs: curReg, rhs: wr, aux: (fieldIndex +% (k as u32)) as u64)
             curReg = nr
         }
         LlvmVal(reg: curReg, ty: LlvmTy.userObject())
@@ -411,21 +411,21 @@ pub struct LlvmObjOps {
     /// Extracts scalar or nested user-struct (`width >= 1`) field from flattened slot range `[fieldIndex ..< fieldIndex + width)` of `%al_obj`.
     pub static fun objectGetRange(ir: inout Span<u64>, bst: inout Span<u32>, _ obj: LlvmVal, fieldIndex: u32, width: u32, fieldType: LlvmTy) -> LlvmVal {
         if fieldType.id != 13 {
-            return LlvmObjOps.objectGet(inout ir, inout bst, obj, fieldIndex: fieldIndex, fieldType: fieldType)
+            return LlvmObjOps.objectGet(&ir, &bst, obj, fieldIndex: fieldIndex, fieldType: fieldType)
         }
         let w: u32 = width > 0 ? width : 1
         if fieldIndex +% w > 32 {
             if bst.count >= 32 {
                 bst[31] = bst[31] +% 1
             }
-            return LlvmObjOps.objectZero(inout ir, inout bst)
+            return LlvmObjOps.objectZero(&ir, &bst)
         }
-        var curReg: u32 = LlvmObjOps.objectZero(inout ir, inout bst).reg
+        var curReg: u32 = LlvmObjOps.objectZero(&ir, &bst).reg
         for k in 0..(w as usize) {
-            let wr: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-            LlvmBuilder.push(inout ir, inout bst, LlvmOp.objectGet(), LlvmTy.i64(), dst: wr, lhs: obj.reg, rhs: fieldIndex +% (k as u32), aux: 0)
-            let nr: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-            LlvmBuilder.push(inout ir, inout bst, LlvmOp.objectSet(), LlvmTy.userObject(), dst: nr, lhs: curReg, rhs: wr, aux: k as u64)
+            let wr: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.objectGet(), LlvmTy.i64(), dst: wr, lhs: obj.reg, rhs: fieldIndex +% (k as u32), aux: 0)
+            let nr: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.objectSet(), LlvmTy.userObject(), dst: nr, lhs: curReg, rhs: wr, aux: k as u64)
             curReg = nr
         }
         LlvmVal(reg: curReg, ty: LlvmTy.userObject())
@@ -437,10 +437,10 @@ pub struct LlvmObjOps {
             return
         }
         if isInit {
-            LlvmBuilder.ret(inout ir, inout bst, LlvmBuilder.load(inout ir, inout bst, initSelf, LlvmTy.userObject()), expected: expected)
+            LlvmBuilder.ret(&ir, &bst, LlvmBuilder.load(&ir, &bst, initSelf, LlvmTy.userObject()), expected: expected)
         }
         else {
-            LlvmBuilder.returnDefault(inout ir, inout bst, expected: expected)
+            LlvmBuilder.returnDefault(&ir, &bst, expected: expected)
         }
     }
 
@@ -449,8 +449,8 @@ pub struct LlvmObjOps {
         if bst.count >= 23 {
             bst[22] = 1
         }
-        let slot: LlvmVal = LlvmBuilder.alloca(inout ir, inout bst, LlvmTy.userObject())
-        LlvmBuilder.store(inout ir, inout bst, LlvmObjOps.objectZero(inout ir, inout bst), into: slot, ty: LlvmTy.userObject())
+        let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
+        LlvmBuilder.store(&ir, &bst, LlvmObjOps.objectZero(&ir, &bst), into: slot, ty: LlvmTy.userObject())
         var h: u64 = 14_695_981_039_346_656_037
         h = (h ^ 0x73) *% 1_099_511_628_211
         h = (h ^ 0x65) *% 1_099_511_628_211
@@ -469,27 +469,27 @@ pub struct LlvmObjOps {
 
     /// Emits typed `throw err_val`: records error code & flag, then returns default value.
     pub static fun emitThrow(ir: inout Span<u64>, bst: inout Span<u32>, _ errorValue: LlvmVal, returnType: LlvmTy) {
-        let e64: LlvmVal = LlvmBuilder.coerce(inout ir, inout bst, errorValue, to: LlvmTy.i64())
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.errorOpcode(), LlvmTy.voidType(), dst: 0, lhs: e64.reg, rhs: 0, aux: 0)
-        LlvmBuilder.returnDefault(inout ir, inout bst, expected: returnType)
+        let e64: LlvmVal = LlvmBuilder.coerce(&ir, &bst, errorValue, to: LlvmTy.i64())
+        LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode(), LlvmTy.voidType(), dst: 0, lhs: e64.reg, rhs: 0, aux: 0)
+        LlvmBuilder.returnDefault(&ir, &bst, expected: returnType)
     }
 
     /// Loads current typed-throws error flag (`i1`).
     pub static fun checkError(ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.errorOpcode(), LlvmTy.i1(), dst: r, lhs: 0, rhs: 0, aux: 1)
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode(), LlvmTy.i1(), dst: r, lhs: 0, rhs: 0, aux: 1)
         LlvmVal(reg: r, ty: LlvmTy.i1())
     }
 
     /// Clears typed-throws error flag (`store i1 false, ptr @__al_err_flag`).
     pub static fun clearError(ir: inout Span<u64>, bst: inout Span<u32>) {
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.errorOpcode(), LlvmTy.voidType(), dst: 0, lhs: 0, rhs: 0, aux: 2)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode(), LlvmTy.voidType(), dst: 0, lhs: 0, rhs: 0, aux: 2)
     }
 
     /// Loads thrown error value (`i64`) inside a `catch` block.
     pub static fun loadError(ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.errorOpcode(), LlvmTy.i64(), dst: r, lhs: 0, rhs: 0, aux: 3)
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode(), LlvmTy.i64(), dst: r, lhs: 0, rhs: 0, aux: 3)
         LlvmVal(reg: r, ty: LlvmTy.i64())
     }
 
@@ -516,16 +516,16 @@ pub struct LlvmObjOps {
 
     private static fun putRegister(out: inout Span<u8>, cur: inout Span<u32>, _ r: u32) {
         if r >= 0xC000 {
-            C11Buf.putU32(inout out, inout cur, r & 0x3FFF)
+            C11Buf.putU32(&out, &cur, r & 0x3FFF)
             return
         }
         if r >= 0x8000 {
-            C11Buf.putW(inout out, inout cur, 0x7025, len: 2)
-            C11Buf.putU32(inout out, inout cur, r & 0x3FFF)
+            C11Buf.putW(&out, &cur, 0x7025, len: 2)
+            C11Buf.putU32(&out, &cur, r & 0x3FFF)
             return
         }
-        C11Buf.putW(inout out, inout cur, 0x7625, len: 2)
-        C11Buf.putU32(inout out, inout cur, r)
+        C11Buf.putW(&out, &cur, 0x7625, len: 2)
+        C11Buf.putU32(&out, &cur, r)
     }
 
     /// Renders opcodes `41..46` (`obj_zero`, `obj_set`, `obj_get`, `err_op`, `str_span`, `span_slice`) to textual LLVM IR.
@@ -534,68 +534,68 @@ pub struct LlvmObjOps {
     ) {
         switch op.code {
             case 41 {
-                LlvmObjOps.putS("  ", inout out, inout cur)
-                LlvmObjOps.putRegister(inout out, inout cur, dst)
-                LlvmObjOps.putS(" = insertvalue %al_obj zeroinitializer, i64 0, 0\n", inout out, inout cur)
+                LlvmObjOps.putS("  ", &out, &cur)
+                LlvmObjOps.putRegister(&out, &cur, dst)
+                LlvmObjOps.putS(" = insertvalue %al_obj zeroinitializer, i64 0, 0\n", &out, &cur)
             }
             case 42 {
-                LlvmObjOps.putS("  ", inout out, inout cur)
-                LlvmObjOps.putRegister(inout out, inout cur, dst)
-                LlvmObjOps.putS(" = insertvalue %al_obj ", inout out, inout cur)
-                LlvmObjOps.putRegister(inout out, inout cur, lhs)
-                LlvmObjOps.putS(", i64 ", inout out, inout cur)
-                LlvmObjOps.putRegister(inout out, inout cur, rhs)
-                LlvmObjOps.putS(", ", inout out, inout cur)
-                C11Buf.putU32(inout out, inout cur, aux as u32)
-                C11Buf.putB(inout out, inout cur, 10)
+                LlvmObjOps.putS("  ", &out, &cur)
+                LlvmObjOps.putRegister(&out, &cur, dst)
+                LlvmObjOps.putS(" = insertvalue %al_obj ", &out, &cur)
+                LlvmObjOps.putRegister(&out, &cur, lhs)
+                LlvmObjOps.putS(", i64 ", &out, &cur)
+                LlvmObjOps.putRegister(&out, &cur, rhs)
+                LlvmObjOps.putS(", ", &out, &cur)
+                C11Buf.putU32(&out, &cur, aux as u32)
+                C11Buf.putB(&out, &cur, 10)
             }
             case 43 {
-                LlvmObjOps.putS("  ", inout out, inout cur)
-                LlvmObjOps.putRegister(inout out, inout cur, dst)
-                LlvmObjOps.putS(" = extractvalue %al_obj ", inout out, inout cur)
-                LlvmObjOps.putRegister(inout out, inout cur, lhs)
-                LlvmObjOps.putS(", ", inout out, inout cur)
-                C11Buf.putU32(inout out, inout cur, rhs)
-                C11Buf.putB(inout out, inout cur, 10)
+                LlvmObjOps.putS("  ", &out, &cur)
+                LlvmObjOps.putRegister(&out, &cur, dst)
+                LlvmObjOps.putS(" = extractvalue %al_obj ", &out, &cur)
+                LlvmObjOps.putRegister(&out, &cur, lhs)
+                LlvmObjOps.putS(", ", &out, &cur)
+                C11Buf.putU32(&out, &cur, rhs)
+                C11Buf.putB(&out, &cur, 10)
             }
-            case 44 { LlvmObjOps.renderErrorOpcode(dst: dst, lhs: lhs, aux: aux, inout out, inout cur) }
+            case 44 { LlvmObjOps.renderErrorOpcode(dst: dst, lhs: lhs, aux: aux, &out, &cur) }
             case 45 {
-                LlvmObjOps.putS("  %ss_", inout out, inout cur)
-                C11Buf.putU32(inout out, inout cur, dst)
-                LlvmObjOps.putS(" = insertvalue %al_span undef, ptr @.str.", inout out, inout cur)
-                C11Buf.putU32(inout out, inout cur, rhs)
-                LlvmObjOps.putS(", 0\n  ", inout out, inout cur)
-                LlvmObjOps.putRegister(inout out, inout cur, dst)
-                LlvmObjOps.putS(" = insertvalue %al_span %ss_", inout out, inout cur)
-                C11Buf.putU32(inout out, inout cur, dst)
-                LlvmObjOps.putS(", i64 ", inout out, inout cur)
-                C11Buf.putU32(inout out, inout cur, aux as u32)
-                LlvmObjOps.putS(", 1\n", inout out, inout cur)
+                LlvmObjOps.putS("  %ss_", &out, &cur)
+                C11Buf.putU32(&out, &cur, dst)
+                LlvmObjOps.putS(" = insertvalue %al_span undef, ptr @.str.", &out, &cur)
+                C11Buf.putU32(&out, &cur, rhs)
+                LlvmObjOps.putS(", 0\n  ", &out, &cur)
+                LlvmObjOps.putRegister(&out, &cur, dst)
+                LlvmObjOps.putS(" = insertvalue %al_span %ss_", &out, &cur)
+                C11Buf.putU32(&out, &cur, dst)
+                LlvmObjOps.putS(", i64 ", &out, &cur)
+                C11Buf.putU32(&out, &cur, aux as u32)
+                LlvmObjOps.putS(", 1\n", &out, &cur)
             }
             case 46 {
-                LlvmObjOps.putS("  %slp_", inout out, inout cur)
-                C11Buf.putU32(inout out, inout cur, dst)
-                LlvmObjOps.putS(" = extractvalue %al_span ", inout out, inout cur)
-                LlvmObjOps.putRegister(inout out, inout cur, lhs)
-                LlvmObjOps.putS(", 0\n  %slg_", inout out, inout cur)
-                C11Buf.putU32(inout out, inout cur, dst)
-                LlvmObjOps.putS(" = getelementptr inbounds ", inout out, inout cur)
-                LlvmObjOps.putS(ty.id == 9 ? "i64" : (ty.id == 8 ? "i32" : "i8"), inout out, inout cur)
-                LlvmObjOps.putS(", ptr %slp_", inout out, inout cur)
-                C11Buf.putU32(inout out, inout cur, dst)
-                LlvmObjOps.putS(", i64 ", inout out, inout cur)
-                LlvmObjOps.putRegister(inout out, inout cur, rhs)
-                LlvmObjOps.putS("\n  %sls_", inout out, inout cur)
-                C11Buf.putU32(inout out, inout cur, dst)
-                LlvmObjOps.putS(" = insertvalue %al_span undef, ptr %slg_", inout out, inout cur)
-                C11Buf.putU32(inout out, inout cur, dst)
-                LlvmObjOps.putS(", 0\n  ", inout out, inout cur)
-                LlvmObjOps.putRegister(inout out, inout cur, dst)
-                LlvmObjOps.putS(" = insertvalue %al_span %sls_", inout out, inout cur)
-                C11Buf.putU32(inout out, inout cur, dst)
-                LlvmObjOps.putS(", i64 ", inout out, inout cur)
-                LlvmObjOps.putRegister(inout out, inout cur, aux as u32)
-                LlvmObjOps.putS(", 1\n", inout out, inout cur)
+                LlvmObjOps.putS("  %slp_", &out, &cur)
+                C11Buf.putU32(&out, &cur, dst)
+                LlvmObjOps.putS(" = extractvalue %al_span ", &out, &cur)
+                LlvmObjOps.putRegister(&out, &cur, lhs)
+                LlvmObjOps.putS(", 0\n  %slg_", &out, &cur)
+                C11Buf.putU32(&out, &cur, dst)
+                LlvmObjOps.putS(" = getelementptr inbounds ", &out, &cur)
+                LlvmObjOps.putS(ty.id == 9 ? "i64" : (ty.id == 8 ? "i32" : "i8"), &out, &cur)
+                LlvmObjOps.putS(", ptr %slp_", &out, &cur)
+                C11Buf.putU32(&out, &cur, dst)
+                LlvmObjOps.putS(", i64 ", &out, &cur)
+                LlvmObjOps.putRegister(&out, &cur, rhs)
+                LlvmObjOps.putS("\n  %sls_", &out, &cur)
+                C11Buf.putU32(&out, &cur, dst)
+                LlvmObjOps.putS(" = insertvalue %al_span undef, ptr %slg_", &out, &cur)
+                C11Buf.putU32(&out, &cur, dst)
+                LlvmObjOps.putS(", 0\n  ", &out, &cur)
+                LlvmObjOps.putRegister(&out, &cur, dst)
+                LlvmObjOps.putS(" = insertvalue %al_span %sls_", &out, &cur)
+                C11Buf.putU32(&out, &cur, dst)
+                LlvmObjOps.putS(", i64 ", &out, &cur)
+                LlvmObjOps.putRegister(&out, &cur, aux as u32)
+                LlvmObjOps.putS(", 1\n", &out, &cur)
             }
             default {}
         }
@@ -619,21 +619,21 @@ pub struct LlvmObjOps {
                 }
             }
         }
-        C11Buf.putW(inout out, inout cur, 0x206572616C636564, len: 8)
-        LlvmObjOps.putTypeQuick(inout out, inout cur, returnType)
-        C11Buf.putW(inout out, inout cur, 0x4020, len: 2)
-        C11Buf.putToken(src, tokens, functionToken, inout out, inout cur)
-        C11Buf.putB(inout out, inout cur, 40)
+        C11Buf.putW(&out, &cur, 0x206572616C636564, len: 8)
+        LlvmObjOps.putTypeQuick(&out, &cur, returnType)
+        C11Buf.putW(&out, &cur, 0x4020, len: 2)
+        C11Buf.putToken(src, tokens, functionToken, &out, &cur)
+        C11Buf.putB(&out, &cur, 40)
         for i in 0..pCount {
             if i > 0 {
-                C11Buf.putW(inout out, inout cur, 0x202C, len: 2)
+                C11Buf.putW(&out, &cur, 0x202C, len: 2)
             }
             if pOffset +% i < extra.count {
                 let rawTy: LlvmTy = LlvmObjOps.parameterLLVMType(src, tokens, ast, extra[pOffset +% i])
-                LlvmObjOps.putTypeQuick(inout out, inout cur, LlvmTy.isSpan(rawTy) ? LlvmTy.pointerType() : rawTy)
+                LlvmObjOps.putTypeQuick(&out, &cur, LlvmTy.isSpan(rawTy) ? LlvmTy.pointerType() : rawTy)
             }
         }
-        C11Buf.putW(inout out, inout cur, 0x0A29, len: 2)
+        C11Buf.putW(&out, &cur, 0x0A29, len: 2)
     }
 
     private static fun putFunHeaderName(
@@ -644,29 +644,29 @@ pub struct LlvmObjOps {
         let fAux: u32 = AstArena.nodeAux(ast, functionNode)
         let opCode: u32 = (fAux >> 5) & 7
         if opCode != 0 {
-            C11Buf.putW(inout out, inout cur, 0x5F706F, len: 3)
-            C11Buf.putB(inout out, inout cur, (48 +% opCode) as u8)
+            C11Buf.putW(&out, &cur, 0x5F706F, len: 3)
+            C11Buf.putB(&out, &cur, (48 +% opCode) as u8)
             return
         }
         if (fAux & 16) != 0 && pCount < 16 {
             let lblTok: u32 = (pCount > 0 && pOffset < extra.count) ? AstArena.nodeB(ast, extra[pOffset]) : 0xFFFF_FFFF
             let st: u32 = SemaTable.initSynthToken(src, tokens, pCount: pCount as u32, firstLabelTok: lblTok)
-            C11Buf.putW(inout out, inout cur, 0x5F74696E69, len: 5)
+            C11Buf.putW(&out, &cur, 0x5F74696E69, len: 5)
             if st >= 0xFFFF_E000 && st <= 0xFFFF_EFFF {
-                C11Buf.putB(inout out, inout cur, 104)
-                C11Buf.putU32(inout out, inout cur, st & 0x0FFF)
+                C11Buf.putB(&out, &cur, 104)
+                C11Buf.putU32(&out, &cur, st & 0x0FFF)
             } else {
-                C11Buf.putU32(inout out, inout cur, pCount as u32)
+                C11Buf.putU32(&out, &cur, pCount as u32)
             }
             return
         }
         let ovTag: u32 = SemaTable.methodOverloadTagForDecl(src, tokens, ast, extra, syms, symCount: symbolCount, ownerToken: ownerToken, functionNode: functionNode, pOffset: pOffset, pCount: pCount)
-        C11Buf.putToken(src, tokens, AstArena.nodeToken(ast, functionNode), inout out, inout cur)
+        C11Buf.putToken(src, tokens, AstArena.nodeToken(ast, functionNode), &out, &cur)
         if ovTag != 0 {
-            C11Buf.putW(inout out, inout cur, 0x766F5F, len: 3)
+            C11Buf.putW(&out, &cur, 0x766F5F, len: 3)
             for i in 0..3 {
                 let nib: u32 = (ovTag >> ((8 -% (i *% 4)) as u32)) & 0xF
-                C11Buf.putB(inout out, inout cur, (nib < 10 ? (48 +% nib) : (87 +% nib)) as u8)
+                C11Buf.putB(&out, &cur, (nib < 10 ? (48 +% nib) : (87 +% nib)) as u8)
             }
         }
     }
@@ -680,58 +680,58 @@ pub struct LlvmObjOps {
     ) {
         let returnType: LlvmTy = LlvmTy.fromIdentifier(bst[24])
         let symbolCount: u32 = bst[25]
-        C11Buf.putW(inout out, inout cur, 0x20656E69666564, len: 7)
+        C11Buf.putW(&out, &cur, 0x20656E69666564, len: 7)
         if ownerToken != 0xFFFF_FFFF {
-            C11Buf.putW(inout out, inout cur, 0x6C616E7265746E69, len: 8)
-            C11Buf.putB(inout out, inout cur, 32)
+            C11Buf.putW(&out, &cur, 0x6C616E7265746E69, len: 8)
+            C11Buf.putB(&out, &cur, 32)
         }
-        LlvmObjOps.putTypeQuick(inout out, inout cur, returnType)
-        C11Buf.putW(inout out, inout cur, 0x4020, len: 2)
+        LlvmObjOps.putTypeQuick(&out, &cur, returnType)
+        C11Buf.putW(&out, &cur, 0x4020, len: 2)
         if ownerToken != 0xFFFF_FFFF {
-            C11Buf.putToken(src, tokens, ownerToken, inout out, inout cur)
-            C11Buf.putW(inout out, inout cur, 0x5F5F, len: 2)
+            C11Buf.putToken(src, tokens, ownerToken, &out, &cur)
+            C11Buf.putW(&out, &cur, 0x5F5F, len: 2)
         }
-        LlvmObjOps.putFunHeaderName(src, tokens, ast, extra, syms, symbolCount: symbolCount, ownerToken: ownerToken, functionNode: functionNode, pOffset: pOffset, pCount: pCount, inout out, inout cur)
-        C11Buf.putB(inout out, inout cur, 40)
+        LlvmObjOps.putFunHeaderName(src, tokens, ast, extra, syms, symbolCount: symbolCount, ownerToken: ownerToken, functionNode: functionNode, pOffset: pOffset, pCount: pCount, &out, &cur)
+        C11Buf.putB(&out, &cur, 40)
         for i in 0..pCount {
             if i > 0 {
-                C11Buf.putW(inout out, inout cur, 0x202C, len: 2)
+                C11Buf.putW(&out, &cur, 0x202C, len: 2)
             }
             if pOffset +% i < extra.count {
                 let pty: LlvmTy = LlvmObjOps.parameterLLVMTypeWithSyms(
                     src, tokens, ast, syms, symbolCount: symbolCount, ownerToken: ownerToken, extra[pOffset +% i]
                 )
-                LlvmObjOps.putTypeQuick(inout out, inout cur, pty)
-                C11Buf.putW(inout out, inout cur, 0x702520, len: 3)
-                C11Buf.putU32(inout out, inout cur, i as u32)
+                LlvmObjOps.putTypeQuick(&out, &cur, pty)
+                C11Buf.putW(&out, &cur, 0x702520, len: 3)
+                C11Buf.putU32(&out, &cur, i as u32)
             }
         }
-        C11Buf.putW(inout out, inout cur, 0x6E756F6E2029, len: 6)
-        C11Buf.putW(inout out, inout cur, 0x0A7B20646E6977, len: 7)
-        C11Buf.putW(inout out, inout cur, 0x0A3A7972746E65, len: 7)
+        C11Buf.putW(&out, &cur, 0x6E756F6E2029, len: 6)
+        C11Buf.putW(&out, &cur, 0x0A7B20646E6977, len: 7)
+        C11Buf.putW(&out, &cur, 0x0A3A7972746E65, len: 7)
     }
 
     private static fun putTypeQuick(out: inout Span<u8>, cur: inout Span<u32>, _ ty: LlvmTy) {
         switch ty.id {
-            case 0 { C11Buf.putW(inout out, inout cur, 0x64696F76, len: 4) }
-            case 1 { C11Buf.putW(inout out, inout cur, 0x3169, len: 2) }
-            case 2 { C11Buf.putW(inout out, inout cur, 0x3869, len: 2) }
-            case 3 { C11Buf.putW(inout out, inout cur, 0x363169, len: 3) }
-            case 4, 14 { C11Buf.putW(inout out, inout cur, 0x323369, len: 3) }
-            case 5, 15 { C11Buf.putW(inout out, inout cur, 0x343669, len: 3) }
-            case 6 { C11Buf.putW(inout out, inout cur, 0x727470, len: 3) }
-            case 7, 8, 9, 23, 24 { C11Buf.putW(inout out, inout cur, 0x6E6170735F6C6125, len: 8) }
-            case 10 { C11Buf.putW(inout out, inout cur, 0x79546D766C4C25, len: 7) }
-            case 11 { C11Buf.putW(inout out, inout cur, 0x704F6D766C4C25, len: 7) }
-            case 12 { C11Buf.putW(inout out, inout cur, 0x6C61566D766C4C25, len: 8) }
-            case 13 { C11Buf.putW(inout out, inout cur, 0x6A626F5F6C6125, len: 7) }
-            case 16, 17 { C11Buf.putW(inout out, inout cur, 0x38323169, len: 4) }
-            case 18 { C11Buf.putW(inout out, inout cur, 0x74616F6C66, len: 5) }
-            case 19 { C11Buf.putW(inout out, inout cur, 0x656C62756F64, len: 6) }
-            case 20 { LlvmObjOps.putS("<16 x i8>", inout out, inout cur) }
-            case 21 { LlvmObjOps.putS("<4 x i32>", inout out, inout cur) }
-            case 22 { LlvmObjOps.putS("<2 x i64>", inout out, inout cur) }
-            default { C11Buf.putW(inout out, inout cur, 0x343669, len: 3) }
+            case 0 { C11Buf.putW(&out, &cur, 0x64696F76, len: 4) }
+            case 1 { C11Buf.putW(&out, &cur, 0x3169, len: 2) }
+            case 2 { C11Buf.putW(&out, &cur, 0x3869, len: 2) }
+            case 3 { C11Buf.putW(&out, &cur, 0x363169, len: 3) }
+            case 4, 14 { C11Buf.putW(&out, &cur, 0x323369, len: 3) }
+            case 5, 15 { C11Buf.putW(&out, &cur, 0x343669, len: 3) }
+            case 6 { C11Buf.putW(&out, &cur, 0x727470, len: 3) }
+            case 7, 8, 9, 23, 24 { C11Buf.putW(&out, &cur, 0x6E6170735F6C6125, len: 8) }
+            case 10 { C11Buf.putW(&out, &cur, 0x79546D766C4C25, len: 7) }
+            case 11 { C11Buf.putW(&out, &cur, 0x704F6D766C4C25, len: 7) }
+            case 12 { C11Buf.putW(&out, &cur, 0x6C61566D766C4C25, len: 8) }
+            case 13 { C11Buf.putW(&out, &cur, 0x6A626F5F6C6125, len: 7) }
+            case 16, 17 { C11Buf.putW(&out, &cur, 0x38323169, len: 4) }
+            case 18 { C11Buf.putW(&out, &cur, 0x74616F6C66, len: 5) }
+            case 19 { C11Buf.putW(&out, &cur, 0x656C62756F64, len: 6) }
+            case 20 { LlvmObjOps.putS("<16 x i8>", &out, &cur) }
+            case 21 { LlvmObjOps.putS("<4 x i32>", &out, &cur) }
+            case 22 { LlvmObjOps.putS("<2 x i64>", &out, &cur) }
+            default { C11Buf.putW(&out, &cur, 0x343669, len: 3) }
         }
     }
 
@@ -776,9 +776,9 @@ pub struct LlvmObjOps {
             if bst.count >= 32 {
                 bst[31] = bst[31] +% 1
             }
-            return LlvmBuilder.stackSpan(inout ir, inout bst, spanType: sty, count: 0)
+            return LlvmBuilder.stackSpan(&ir, &bst, spanType: sty, count: 0)
         }
-        LlvmBuilder.stackSpan(inout ir, inout bst, spanType: sty, count: LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, argumentE)))
+        LlvmBuilder.stackSpan(&ir, &bst, spanType: sty, count: LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, argumentE)))
     }
 
     /// Lowers `let [a, b, ...rest] = sp` partial iterable decomposition into SSA element loads + zero-copy sub-span.
@@ -795,13 +795,13 @@ pub struct LlvmObjOps {
             let lim: usize = pcnt < 8 ? pcnt : 8
             for i in 0..lim {
                 if off +% i < extra.count {
-                    let ev: LlvmVal = LlvmObjOps.objectGet(inout ir, inout bst, sp, fieldIndex: i as u32, fieldType: LlvmTy.i64())
+                    let ev: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, sp, fieldIndex: i as u32, fieldType: LlvmTy.i64())
                     if isVar {
-                        let slot: LlvmVal = LlvmBuilder.alloca(inout ir, inout bst, LlvmTy.i64())
-                        LlvmObjOps.lvarBindOwner(src, tokens, extra[off +% i], slot, LlvmTy.i64(), ownerToken: 0xFFFF_FFFF, inout lvars, inout bst)
-                        LlvmBuilder.store(inout ir, inout bst, ev, into: slot, ty: LlvmTy.i64())
+                        let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64())
+                        LlvmObjOps.lvarBindOwner(src, tokens, extra[off +% i], slot, LlvmTy.i64(), ownerToken: 0xFFFF_FFFF, &lvars, &bst)
+                        LlvmBuilder.store(&ir, &bst, ev, into: slot, ty: LlvmTy.i64())
                     } else {
-                        LlvmObjOps.lvarBindSSAOwner(src, tokens, extra[off +% i], ev, ownerToken: 0xFFFF_FFFF, inout lvars, inout bst)
+                        LlvmObjOps.lvarBindSSAOwner(src, tokens, extra[off +% i], ev, ownerToken: 0xFFFF_FFFF, &lvars, &bst)
                     }
                 }
             }
@@ -809,35 +809,35 @@ pub struct LlvmObjOps {
         }
         for i in 0..pcnt {
             if off +% i < extra.count {
-                let ev: LlvmVal = LlvmBuilder.loadSpan(inout ir, inout bst, sp, LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), i as u64))
-                LlvmObjOps.lvarBindSSAOwner(src, tokens, extra[off +% i], ev, ownerToken: 0xFFFF_FFFF, inout lvars, inout bst)
+                let ev: LlvmVal = LlvmBuilder.loadSpan(&ir, &bst, sp, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), i as u64))
+                LlvmObjOps.lvarBindSSAOwner(src, tokens, extra[off +% i], ev, ownerToken: 0xFFFF_FFFF, &lvars, &bst)
             }
         }
         if hasRest && off +% pcnt < extra.count {
-            let lo: LlvmVal = LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), pcnt as u64)
-            let nlen: LlvmVal = LlvmBuilder.binop(inout ir, inout bst, LlvmOp.sub(), LlvmBuilder.spanLength(inout ir, inout bst, sp), lo)
-            let sub: LlvmVal = LlvmObjOps.spanSlice(inout ir, inout bst, sp, lo: lo, newLength: nlen)
-            LlvmObjOps.lvarBindSSAOwner(src, tokens, extra[off +% pcnt], sub, ownerToken: 0xFFFF_FFFF, inout lvars, inout bst)
+            let lo: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), pcnt as u64)
+            let nlen: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.sub(), LlvmBuilder.spanLength(&ir, &bst, sp), lo)
+            let sub: LlvmVal = LlvmObjOps.spanSlice(&ir, &bst, sp, lo: lo, newLength: nlen)
+            LlvmObjOps.lvarBindSSAOwner(src, tokens, extra[off +% pcnt], sub, ownerToken: 0xFFFF_FFFF, &lvars, &bst)
         }
     }
 
     private static fun renderErrorOpcode(dst: u32, lhs: u32, aux: u64, out: inout Span<u8>, cur: inout Span<u32>) {
         switch aux {
             case 0 {
-                LlvmObjOps.putS("  store i64 ", inout out, inout cur)
-                LlvmObjOps.putRegister(inout out, inout cur, lhs)
-                LlvmObjOps.putS(", ptr @__al_err_val\n  store i1 true, ptr @__al_err_flag\n", inout out, inout cur)
+                LlvmObjOps.putS("  store i64 ", &out, &cur)
+                LlvmObjOps.putRegister(&out, &cur, lhs)
+                LlvmObjOps.putS(", ptr @__al_err_val\n  store i1 true, ptr @__al_err_flag\n", &out, &cur)
             }
             case 1 {
-                LlvmObjOps.putS("  ", inout out, inout cur)
-                LlvmObjOps.putRegister(inout out, inout cur, dst)
-                LlvmObjOps.putS(" = load i1, ptr @__al_err_flag\n", inout out, inout cur)
+                LlvmObjOps.putS("  ", &out, &cur)
+                LlvmObjOps.putRegister(&out, &cur, dst)
+                LlvmObjOps.putS(" = load i1, ptr @__al_err_flag\n", &out, &cur)
             }
-            case 2 { LlvmObjOps.putS("  store i1 false, ptr @__al_err_flag\n", inout out, inout cur) }
+            case 2 { LlvmObjOps.putS("  store i1 false, ptr @__al_err_flag\n", &out, &cur) }
             default {
-                LlvmObjOps.putS("  ", inout out, inout cur)
-                LlvmObjOps.putRegister(inout out, inout cur, dst)
-                LlvmObjOps.putS(" = load i64, ptr @__al_err_val\n", inout out, inout cur)
+                LlvmObjOps.putS("  ", &out, &cur)
+                LlvmObjOps.putRegister(&out, &cur, dst)
+                LlvmObjOps.putS(" = load i64, ptr @__al_err_val\n", &out, &cur)
             }
         }
     }

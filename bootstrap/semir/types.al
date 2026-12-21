@@ -289,7 +289,7 @@ pub struct SemType {
             aux: mutFlag,
             payload: elementType
         )
-        SemType.internType(inout table, inout countOut, entry: entry)
+        SemType.internType(&table, &countOut, entry: entry)
     }
 
     /// Interns a `local struct` type, unconditionally enforcing `qualLocal` (`bit 3`) in the descriptor.
@@ -311,6 +311,6 @@ pub struct SemType {
             aux: fieldCount,
             payload: symbolID
         )
-        SemType.internType(inout table, inout countOut, entry: entry)
+        SemType.internType(&table, &countOut, entry: entry)
     }
 }

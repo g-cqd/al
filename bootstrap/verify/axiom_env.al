@@ -74,8 +74,8 @@ pub struct AxiomEnv {
             let m: u32 = extra[mOff +% j]
             if AstArena.nodeKind(ast, m) == AstKind.fieldDeclaration() {
                 let fh: u32 = AxiomEnv.hashTok(src, tokens, ti: AstArena.nodeToken(ast, m))
-                if AxiomEnv.lookup(env, h: AxiomEnv.fieldKey(v: from, f: fh), inout tmp) {
-                    AxiomEnv.push(inout dst, h: AxiomEnv.fieldKey(v: to, f: fh), v: tmp[0])
+                if AxiomEnv.lookup(env, h: AxiomEnv.fieldKey(v: from, f: fh), &tmp) {
+                    AxiomEnv.push(&dst, h: AxiomEnv.fieldKey(v: to, f: fh), v: tmp[0])
                     copied = true
                 }
             }

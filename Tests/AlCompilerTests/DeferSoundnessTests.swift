@@ -110,13 +110,13 @@ private enum DeferSoundnessSources {
         suite "RT-10-12 soundness, heap span & closure in defer" {
             test "exactSpec, heapWithDeferReturn, and closureInsideDefer all execute cleanly" {
                 var a: u64 = 0
-                let _r1: u64 = exactSpec(true, inout a)
+                let _r1: u64 = exactSpec(true, &a)
                 var b: u64 = 0
-                let _r2: u64 = exactSpec(false, inout b)
+                let _r2: u64 = exactSpec(false, &b)
                 let h1: i32 = heapWithDeferReturn(true)
                 let h2: i32 = heapWithDeferReturn(false)
                 var cOut: i32 = 0
-                let cRet: i32 = closureInsideDefer(inout cOut)
+                let cRet: i32 = closureInsideDefer(&cOut)
                 a == 1 && b == 99 && h1 == 42 && h2 == 42 && cRet == 1 && cOut == 21
             }
         }

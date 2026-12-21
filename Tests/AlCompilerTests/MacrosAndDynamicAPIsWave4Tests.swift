@@ -296,9 +296,9 @@ struct MacrosAndDynamicAPIsWave4Tests {
                 let b = Coord(x: 3, y: 4)
                 let c = Coord(x: 3, y: 5)
                 var h1 = Hasher(k0: 1, k1: 2)
-                a.hash(into: inout h1)
+                a.hash(into: &h1)
                 var h2 = Hasher(k0: 1, k1: 2)
-                b.hash(into: inout h2)
+                b.hash(into: &h2)
                 let eqOk: bool = (a == b) && (a != c) && (h1.finalize() == h2.finalize())
 
                 let both: NetFlags = NetFlags.tcp.union(NetFlags.tls)

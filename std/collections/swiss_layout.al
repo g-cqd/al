@@ -60,7 +60,7 @@ pub struct SwissLayout: Sendable {
     pub static fun fillRandomSeed(seedOut: inout Span<u8>, fallbackAddr: u64) {
         var ok: bool = false
         do {
-            try CSPRNG.fill(inout seedOut, length: 16)
+            try CSPRNG.fill(&seedOut, length: 16)
             ok = true
         } catch _ {
             ok = false

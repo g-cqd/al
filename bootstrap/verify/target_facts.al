@@ -218,7 +218,7 @@ pub struct TargetFactsEval {
             if armOffset +% i >= extra.count {
                 break
             }
-            if !TargetFactsEval.scanTargetSwitchArm(src, tokens, ast, extra, fk: fk, active: active, arm: extra[armOffset +% i], isLast: i +% 1 == armN, inout state) {
+            if !TargetFactsEval.scanTargetSwitchArm(src, tokens, ast, extra, fk: fk, active: active, arm: extra[armOffset +% i], isLast: i +% 1 == armN, &state) {
                 return 0
             }
         }

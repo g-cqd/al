@@ -168,7 +168,7 @@ pub struct AstArena {
         let start: u32 = st[2]
         let hi: usize = count <= tmp.count ? count : tmp.count
         for i in 0..hi {
-            AstArena.pushExtra(inout extra, inout st, tmp[i])
+            AstArena.pushExtra(&extra, &st, tmp[i])
         }
         start
     }
@@ -258,9 +258,9 @@ pub struct AstArena {
 test "AstArena packs headers, allocates stride-4 nodes & matches ASCII words" {
     var ast: Span<u32> = Span<u32>(stack: 64)
     var st: Span<u32> = Span<u32>(stack: 8)
-    AstArena.initializeState(inout st)
-    let id1: u32 = AstArena.alloc(inout ast, inout st, kind: AstKind.intLiteral(), aux: 7, tok: 3, a: 10, b: 20)
-    let id2: u32 = AstArena.alloc(inout ast, inout st, kind: AstKind.binary(), aux: 52, tok: 4, a: id1, b: 99)
+    AstArena.initializeState(&st)
+    let id1: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 7, tok: 3, a: 10, b: 20)
+    let id2: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary(), aux: 52, tok: 4, a: id1, b: 99)
     let ok1: bool = id1 == 1 && AstArena.nodeKind(ast, id1) == 30 && AstArena.nodeAux(ast, id1) == 7
     let ok2: bool = id2 == 2 && AstArena.nodeA(ast, id2) == 1 && AstArena.nodeB(ast, id2) == 99
     ok1 && ok2

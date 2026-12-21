@@ -162,8 +162,8 @@ suite "Branded BumpArena, Rooted<T> & LIFO defer Cleanup" {
 
         var traceNorm: Span<u64> = [0]
         var traceEarly: Span<u64> = [0]
-        let sumNorm: u64 = BumpArena.runScopedBump(earlyExit: false, inout traceNorm)
-        let sumEarly: u64 = BumpArena.runScopedBump(earlyExit: true, inout traceEarly)
+        let sumNorm: u64 = BumpArena.runScopedBump(earlyExit: false, &traceNorm)
+        let sumEarly: u64 = BumpArena.runScopedBump(earlyExit: true, &traceEarly)
 
         o0 == 0 && o1 == 8 && o2 == 0 && rooted.get() == 777
             && sumNorm == 100 && traceNorm[0] == 12

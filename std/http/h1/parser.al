@@ -212,7 +212,7 @@ pub struct HTTP1Parser: Sendable {
             metadata[k] = 0
         }
         let headerResultCode: u32 = HTTP1Scanner.parseHeaders(
-            buffer, from: lineFeed + 1, limit: headerLimit, limits: limits, inout headersOutput, inout metadata
+            buffer, from: lineFeed + 1, limit: headerLimit, limits: limits, &headersOutput, &metadata
         )
         if headerResultCode != HTTPError.ok {
             let code: u32 = (headerResultCode == HTTPError.incomplete && n > maximumHeader) ? HTTPError.headersTooLarge : headerResultCode
@@ -269,9 +269,9 @@ pub struct HTTP1Parser: Sendable {
         requires n <= buffer.count && n <= 990_000
     } {
         if n < 2 || buffer[0] != 13 || buffer[1] != 10 {
-            return HTTP1Parser.parseRequestCore(buffer, length: n, limits: limits, inout headersOutput)
+            return HTTP1Parser.parseRequestCore(buffer, length: n, limits: limits, &headersOutput)
         }
-        let inner: HTTP1RequestHead = HTTP1Parser.parseRequestCore(buffer[2..n], length: n - 2, limits: limits, inout headersOutput)
+        let inner: HTTP1RequestHead = HTTP1Parser.parseRequestCore(buffer[2..n], length: n - 2, limits: limits, &headersOutput)
         if inner.status != HTTPError.ok {
             return inner
         }
@@ -321,7 +321,7 @@ pub struct HTTP1Parser: Sendable {
             return HTTP1Parser.errorRequest(HTTPError.invalidRequestLine)
         }
         HTTP1Parser.parseHTTP1AfterLine(
-            buffer, length: n, lineFeed: lineFeed, firstSpace: firstSpace, secondSpace: secondSpace, lineEnd: lineEnd, limits: limits, inout headersOutput
+            buffer, length: n, lineFeed: lineFeed, firstSpace: firstSpace, secondSpace: secondSpace, lineEnd: lineEnd, limits: limits, &headersOutput
         )
     }
 
@@ -422,7 +422,7 @@ pub struct HTTP1Parser: Sendable {
             metadata[k] = 0
         }
         let headerResultCode: u32 = HTTP1Scanner.parseHeaders(
-            buffer, from: lineFeed + 1, limit: limit, limits: limits, inout headersOutput, inout metadata
+            buffer, from: lineFeed + 1, limit: limit, limits: limits, &headersOutput, &metadata
         )
         if headerResultCode != HTTPError.ok {
             return HTTP1Parser.errorResponse(headerResultCode)
@@ -492,7 +492,7 @@ test "H1Parser parses HTTP/1.1 GET, rejects missing Host, CL+TE smuggling & dete
     b[54]=10
 
     var headers = Span<u64>(capacity: 32)
-    let request: HTTP1RequestHead = HTTP1Parser.parseRequest(b, length: 55, limits: HTTPLimits.defaults, inout headers)
+    let request: HTTP1RequestHead = HTTP1Parser.parseRequest(b, length: 55, limits: HTTPLimits.defaults, &headers)
 
     var nohost = Span<u8>(capacity: 32)
     for i in 0..25 {
@@ -500,7 +500,7 @@ test "H1Parser parses HTTP/1.1 GET, rejects missing Host, CL+TE smuggling & dete
     }
     nohost[25] = 13
     nohost[26] = 10
-    let invalidHeader: HTTP1RequestHead = HTTP1Parser.parseRequest(nohost, length: 27, limits: HTTPLimits.defaults, inout headers)
+    let invalidHeader: HTTP1RequestHead = HTTP1Parser.parseRequest(nohost, length: 27, limits: HTTPLimits.defaults, &headers)
 
     request.status == HTTPError.ok && request.version == HTTPVersion.http11 && request.method == HTTPMethod.get
         && request.pathOffset == 4 && request.pathLength == 10 && request.headerCount == 2
@@ -531,29 +531,29 @@ test "regression: request-head conformance (RFC 9112 §2.2/§2.3/§3.2, RFC 9110
     let clSame: Span<u8> = "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 5, 5\r\n\r\n"
     let clDiff: Span<u8> = "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 5, 6\r\n\r\n"
     let clEmptyElement: Span<u8> = "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 5,\r\n\r\n"
-    let rPropfind: HTTP1RequestHead = HTTP1Parser.parseRequest(propfind, length: propfind.count, limits: lim, inout h)
-    let rLower: HTTP1RequestHead = HTTP1Parser.parseRequest(lower, length: lower.count, limits: lim, inout h)
-    let rLong: HTTP1RequestHead = HTTP1Parser.parseRequest(longMethod, length: longMethod.count, limits: lim, inout h)
-    let rBad: HTTP1RequestHead = HTTP1Parser.parseRequest(badMethod, length: badMethod.count, limits: lim, inout h)
-    let r12: HTTP1RequestHead = HTTP1Parser.parseRequest(v12, length: v12.count, limits: lim, inout h)
-    let r12NoHost: HTTP1RequestHead = HTTP1Parser.parseRequest(v12NoHost, length: v12NoHost.count, limits: lim, inout h)
-    let r20: HTTP1RequestHead = HTTP1Parser.parseRequest(v20, length: v20.count, limits: lim, inout h)
-    let r11x: HTTP1RequestHead = HTTP1Parser.parseRequest(v11x, length: v11x.count, limits: lim, inout h)
-    let rEmptyHost: HTTP1RequestHead = HTTP1Parser.parseRequest(emptyHost, length: emptyHost.count, limits: lim, inout h)
-    let rFragment: HTTP1RequestHead = HTTP1Parser.parseRequest(fragment, length: fragment.count, limits: lim, inout h)
-    let rLeading: HTTP1RequestHead = HTTP1Parser.parseRequest(leading, length: leading.count, limits: lim, inout h)
+    let rPropfind: HTTP1RequestHead = HTTP1Parser.parseRequest(propfind, length: propfind.count, limits: lim, &h)
+    let rLower: HTTP1RequestHead = HTTP1Parser.parseRequest(lower, length: lower.count, limits: lim, &h)
+    let rLong: HTTP1RequestHead = HTTP1Parser.parseRequest(longMethod, length: longMethod.count, limits: lim, &h)
+    let rBad: HTTP1RequestHead = HTTP1Parser.parseRequest(badMethod, length: badMethod.count, limits: lim, &h)
+    let r12: HTTP1RequestHead = HTTP1Parser.parseRequest(v12, length: v12.count, limits: lim, &h)
+    let r12NoHost: HTTP1RequestHead = HTTP1Parser.parseRequest(v12NoHost, length: v12NoHost.count, limits: lim, &h)
+    let r20: HTTP1RequestHead = HTTP1Parser.parseRequest(v20, length: v20.count, limits: lim, &h)
+    let r11x: HTTP1RequestHead = HTTP1Parser.parseRequest(v11x, length: v11x.count, limits: lim, &h)
+    let rEmptyHost: HTTP1RequestHead = HTTP1Parser.parseRequest(emptyHost, length: emptyHost.count, limits: lim, &h)
+    let rFragment: HTTP1RequestHead = HTTP1Parser.parseRequest(fragment, length: fragment.count, limits: lim, &h)
+    let rLeading: HTTP1RequestHead = HTTP1Parser.parseRequest(leading, length: leading.count, limits: lim, &h)
     let leadingNameOffset: usize = (h[0] & 0xF_FFFF) as usize
     let leadingValueOffset: usize = ((h[1] >> 32) & 0xF_FFFF) as usize
-    let rTwo: HTTP1RequestHead = HTTP1Parser.parseRequest(twoLeading, length: twoLeading.count, limits: lim, inout h)
-    let rTeComma: HTTP1RequestHead = HTTP1Parser.parseRequest(teComma, length: teComma.count, limits: lim, inout h)
-    let rTeLead: HTTP1RequestHead = HTTP1Parser.parseRequest(teLeadingComma, length: teLeadingComma.count, limits: lim, inout h)
-    let rTeGzip: HTTP1RequestHead = HTTP1Parser.parseRequest(teGzip, length: teGzip.count, limits: lim, inout h)
-    let rTeTwice: HTTP1RequestHead = HTTP1Parser.parseRequest(teTwice, length: teTwice.count, limits: lim, inout h)
+    let rTwo: HTTP1RequestHead = HTTP1Parser.parseRequest(twoLeading, length: twoLeading.count, limits: lim, &h)
+    let rTeComma: HTTP1RequestHead = HTTP1Parser.parseRequest(teComma, length: teComma.count, limits: lim, &h)
+    let rTeLead: HTTP1RequestHead = HTTP1Parser.parseRequest(teLeadingComma, length: teLeadingComma.count, limits: lim, &h)
+    let rTeGzip: HTTP1RequestHead = HTTP1Parser.parseRequest(teGzip, length: teGzip.count, limits: lim, &h)
+    let rTeTwice: HTTP1RequestHead = HTTP1Parser.parseRequest(teTwice, length: teTwice.count, limits: lim, &h)
     let dupHost10: Span<u8> = "GET / HTTP/1.0\r\nHost: a\r\nHost: a\r\n\r\n"
-    let rDup10: HTTP1RequestHead = HTTP1Parser.parseRequest(dupHost10, length: dupHost10.count, limits: lim, inout h)
-    let rClSame: HTTP1RequestHead = HTTP1Parser.parseRequest(clSame, length: clSame.count, limits: lim, inout h)
-    let rClDiff: HTTP1RequestHead = HTTP1Parser.parseRequest(clDiff, length: clDiff.count, limits: lim, inout h)
-    let rClEmpty: HTTP1RequestHead = HTTP1Parser.parseRequest(clEmptyElement, length: clEmptyElement.count, limits: lim, inout h)
+    let rDup10: HTTP1RequestHead = HTTP1Parser.parseRequest(dupHost10, length: dupHost10.count, limits: lim, &h)
+    let rClSame: HTTP1RequestHead = HTTP1Parser.parseRequest(clSame, length: clSame.count, limits: lim, &h)
+    let rClDiff: HTTP1RequestHead = HTTP1Parser.parseRequest(clDiff, length: clDiff.count, limits: lim, &h)
+    let rClEmpty: HTTP1RequestHead = HTTP1Parser.parseRequest(clEmptyElement, length: clEmptyElement.count, limits: lim, &h)
     var forms: bool = true
     let goodForms: Span<u8> = "GET /x HTTP/1.1\r\nHost: a\r\n\r\n"
     let absolute: Span<u8> = "GET ftp://a/x HTTP/1.1\r\nHost: a\r\n\r\n"
@@ -569,20 +569,20 @@ test "regression: request-head conformance (RFC 9112 §2.2/§2.3/§3.2, RFC 9110
     let badScheme: Span<u8> = "GET htt%p://a/x HTTP/1.1\r\nHost: a\r\n\r\n"
     let digitScheme: Span<u8> = "GET 1tp://a/x HTTP/1.1\r\nHost: a\r\n\r\n"
     let mismatchFtp: Span<u8> = "GET ftp://evil/x HTTP/1.1\r\nHost: a\r\n\r\n"
-    forms = forms && HTTP1Parser.parseRequest(goodForms, length: goodForms.count, limits: lim, inout h).status == HTTPError.ok
-    forms = forms && HTTP1Parser.parseRequest(absolute, length: absolute.count, limits: lim, inout h).status == HTTPError.ok
-    forms = forms && HTTP1Parser.parseRequest(optionsStar, length: optionsStar.count, limits: lim, inout h).status == HTTPError.ok
-    forms = forms && HTTP1Parser.parseRequest(connect, length: connect.count, limits: lim, inout h).status == HTTPError.ok
-    forms = forms && HTTP1Parser.parseRequest(emptyAuthority, length: emptyAuthority.count, limits: lim, inout h).status == HTTPError.ok
-    forms = forms && HTTP1Parser.parseRequest(noSlash, length: noSlash.count, limits: lim, inout h).status == HTTPError.invalidTarget
-    forms = forms && HTTP1Parser.parseRequest(getStar, length: getStar.count, limits: lim, inout h).status == HTTPError.invalidTarget
-    forms = forms && HTTP1Parser.parseRequest(getAuthority, length: getAuthority.count, limits: lim, inout h).status == HTTPError.invalidTarget
-    forms = forms && HTTP1Parser.parseRequest(connectPath, length: connectPath.count, limits: lim, inout h).status == HTTPError.invalidTarget
-    forms = forms && HTTP1Parser.parseRequest(connectNoPort, length: connectNoPort.count, limits: lim, inout h).status == HTTPError.invalidTarget
-    forms = forms && HTTP1Parser.parseRequest(connectAbsolute, length: connectAbsolute.count, limits: lim, inout h).status == HTTPError.invalidTarget
-    forms = forms && HTTP1Parser.parseRequest(badScheme, length: badScheme.count, limits: lim, inout h).status == HTTPError.invalidTarget
-    forms = forms && HTTP1Parser.parseRequest(digitScheme, length: digitScheme.count, limits: lim, inout h).status == HTTPError.invalidTarget
-    forms = forms && HTTP1Parser.parseRequest(mismatchFtp, length: mismatchFtp.count, limits: lim, inout h).status == HTTPError.invalidHost
+    forms = forms && HTTP1Parser.parseRequest(goodForms, length: goodForms.count, limits: lim, &h).status == HTTPError.ok
+    forms = forms && HTTP1Parser.parseRequest(absolute, length: absolute.count, limits: lim, &h).status == HTTPError.ok
+    forms = forms && HTTP1Parser.parseRequest(optionsStar, length: optionsStar.count, limits: lim, &h).status == HTTPError.ok
+    forms = forms && HTTP1Parser.parseRequest(connect, length: connect.count, limits: lim, &h).status == HTTPError.ok
+    forms = forms && HTTP1Parser.parseRequest(emptyAuthority, length: emptyAuthority.count, limits: lim, &h).status == HTTPError.ok
+    forms = forms && HTTP1Parser.parseRequest(noSlash, length: noSlash.count, limits: lim, &h).status == HTTPError.invalidTarget
+    forms = forms && HTTP1Parser.parseRequest(getStar, length: getStar.count, limits: lim, &h).status == HTTPError.invalidTarget
+    forms = forms && HTTP1Parser.parseRequest(getAuthority, length: getAuthority.count, limits: lim, &h).status == HTTPError.invalidTarget
+    forms = forms && HTTP1Parser.parseRequest(connectPath, length: connectPath.count, limits: lim, &h).status == HTTPError.invalidTarget
+    forms = forms && HTTP1Parser.parseRequest(connectNoPort, length: connectNoPort.count, limits: lim, &h).status == HTTPError.invalidTarget
+    forms = forms && HTTP1Parser.parseRequest(connectAbsolute, length: connectAbsolute.count, limits: lim, &h).status == HTTPError.invalidTarget
+    forms = forms && HTTP1Parser.parseRequest(badScheme, length: badScheme.count, limits: lim, &h).status == HTTPError.invalidTarget
+    forms = forms && HTTP1Parser.parseRequest(digitScheme, length: digitScheme.count, limits: lim, &h).status == HTTPError.invalidTarget
+    forms = forms && HTTP1Parser.parseRequest(mismatchFtp, length: mismatchFtp.count, limits: lim, &h).status == HTTPError.invalidHost
     var ok: bool = rPropfind.status == HTTPError.ok && rPropfind.method == HTTPMethod.unknown && rLower.status == HTTPError.ok && rLower.method == HTTPMethod.unknown
     ok = ok && rLong.status == HTTPError.ok && rLong.method == HTTPMethod.unknown && rBad.status == HTTPError.invalidRequestLine
     ok = ok && r12.status == HTTPError.ok && r12.version == HTTPVersion.http11 && r12NoHost.status == HTTPError.invalidHost

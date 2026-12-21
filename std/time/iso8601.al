@@ -42,17 +42,17 @@ pub struct RFC3339: Sendable {
         let days: i64 = rawDays < -719528 ? -719528 : (rawDays > 2932896 ? 2932896 : rawDays)
         let timeOfDay: i32 = RFC3339.clamp(seconds -% days *% 86400, 86399)
         let date: CivilDate = CivilDate(days: days)
-        RFC3339.writeFourDigits(inout output, at: position, RFC3339.clamp(date.year, 9999))
+        RFC3339.writeFourDigits(&output, at: position, RFC3339.clamp(date.year, 9999))
         output[position + 4] = 45
-        RFC3339.writeTwoDigits(inout output, at: position + 5, RFC3339.clamp(date.month as i64, 12))
+        RFC3339.writeTwoDigits(&output, at: position + 5, RFC3339.clamp(date.month as i64, 12))
         output[position + 7] = 45
-        RFC3339.writeTwoDigits(inout output, at: position + 8, RFC3339.clamp(date.day as i64, 31))
+        RFC3339.writeTwoDigits(&output, at: position + 8, RFC3339.clamp(date.day as i64, 31))
         output[position + 10] = 84
-        RFC3339.writeTwoDigits(inout output, at: position + 11, timeOfDay / 3600)
+        RFC3339.writeTwoDigits(&output, at: position + 11, timeOfDay / 3600)
         output[position + 13] = 58
-        RFC3339.writeTwoDigits(inout output, at: position + 14, (timeOfDay / 60) % 60)
+        RFC3339.writeTwoDigits(&output, at: position + 14, (timeOfDay / 60) % 60)
         output[position + 16] = 58
-        RFC3339.writeTwoDigits(inout output, at: position + 17, timeOfDay % 60)
+        RFC3339.writeTwoDigits(&output, at: position + 17, timeOfDay % 60)
         output[position + 19] = 90
         20
     }
@@ -80,8 +80,8 @@ pub struct RFC3339: Sendable {
         effects no_alloc, no_recursion
         requires position <= output.count && output.count - position >= 4 && value >= 0 && value < 10000
     } {
-        RFC3339.writeTwoDigits(inout output, at: position, value / 100)
-        RFC3339.writeTwoDigits(inout output, at: position + 2, value % 100)
+        RFC3339.writeTwoDigits(&output, at: position, value / 100)
+        RFC3339.writeTwoDigits(&output, at: position + 2, value % 100)
     }
 
     /// Value of the `digitCount` decimal digits at `source[position..]`.
@@ -226,9 +226,9 @@ pub struct RFC3339: Sendable {
 suite "RFC 3339" {
     test "format known instants" {
         var output = Span<u8>(capacity: 20)
-        let written: usize = RFC3339.format(1797178520, inout output, at: 0)
+        let written: usize = RFC3339.format(1797178520, &output, at: 0)
         var epoch = Span<u8>(capacity: 20)
-        let _epochWritten: usize = RFC3339.format(-1, inout epoch, at: 0)
+        let _epochWritten: usize = RFC3339.format(-1, &epoch, at: 0)
         let expected: Span<u8> = "2026-12-13T16:15:20Z"
         let expectedEpoch: Span<u8> = "1969-12-31T23:59:59Z"
         var matches: bool = written == 20
@@ -243,7 +243,7 @@ suite "RFC 3339" {
     throws test "parse round trips format and honours offsets and fractions" {
         var buffer = Span<u8>(capacity: 32)
         let sampleSeconds: i64 = 1797178520
-        let _written: usize = RFC3339.format(sampleSeconds, inout buffer, at: 0)
+        let _written: usize = RFC3339.format(sampleSeconds, &buffer, at: 0)
         let parsed: i64 = try RFC3339.parse(buffer, length: 20)
         let offsetSample: Span<u8> = "2026-12-13T17:15:20.987+01:00"
         let shifted: i64 = try RFC3339.parse(offsetSample, length: offsetSample.count)

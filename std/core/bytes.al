@@ -90,15 +90,15 @@ pub struct Bytes: Sendable {
             let w1: u64 = Endian.loadLE64(source, at: start + i + 8)
             let w2: u64 = Endian.loadLE64(source, at: start + i + 16)
             let w3: u64 = Endian.loadLE64(source, at: start + i + 24)
-            let _a: usize = Endian.storeLE64(inout destination, at: position + i, w0)
-            let _b: usize = Endian.storeLE64(inout destination, at: position + i + 8, w1)
-            let _c: usize = Endian.storeLE64(inout destination, at: position + i + 16, w2)
-            let _d: usize = Endian.storeLE64(inout destination, at: position + i + 24, w3)
+            let _a: usize = Endian.storeLE64(&destination, at: position + i, w0)
+            let _b: usize = Endian.storeLE64(&destination, at: position + i + 8, w1)
+            let _c: usize = Endian.storeLE64(&destination, at: position + i + 16, w2)
+            let _d: usize = Endian.storeLE64(&destination, at: position + i + 24, w3)
             i = i + 32
         }
         for i + 8 <= n invariant i <= n && start + n <= source.count && position + n <= destination.count limit n - i + 1 {
             let word: u64 = Endian.loadLE64(source, at: start + i)
-            let _next: usize = Endian.storeLE64(inout destination, at: position + i, word)
+            let _next: usize = Endian.storeLE64(&destination, at: position + i, word)
             i = i + 8
         }
         for i < n invariant i <= n && start + n <= source.count && position + n <= destination.count limit n - i + 1 {
@@ -217,13 +217,13 @@ test "Bytes compares, appends and converts decimals with exact bounds" {
     ok = ok && Bytes.hasPrefix(abc, at: 2, len: 4, "cd") && !Bytes.hasPrefix(abc, at: 2, len: 1, "cd")
     ok = ok && Bytes.indexOf(abc, 100, at: 0, len: 6) == 3 && Bytes.indexOf(abc, 122, at: 0, len: 6) == 6
     var out = Span<u8>(capacity: 64)
-    var p: usize = Bytes.put(inout out, at: 0, "n=")
-    p = Bytes.putDecimal(inout out, at: p, 18_446_744_073_709_551_615)
+    var p: usize = Bytes.put(&out, at: 0, "n=")
+    p = Bytes.putDecimal(&out, at: p, 18_446_744_073_709_551_615)
     ok = ok && p == 22 && out[2] == 49 && out[21] == 53
-    let z: usize = Bytes.putDecimal(inout out, at: 22, 0)
+    let z: usize = Bytes.putDecimal(&out, at: 22, 0)
     ok = ok && z == 23 && out[22] == 48
     var tiny = Span<u8>(capacity: 10)
-    ok = ok && Bytes.putDecimal(inout tiny, at: 0, 5) == 0 && Bytes.put(inout tiny, at: 8, "abc") == 8
+    ok = ok && Bytes.putDecimal(&tiny, at: 0, 5) == 0 && Bytes.put(&tiny, at: 8, "abc") == 8
     let max: Span<u8> = "18446744073709551615"
     let over: Span<u8> = "18446744073709551616"
     let junk: Span<u8> = "12a"
@@ -238,17 +238,17 @@ test "Bytes.copy copies 32 bytes per step (four words), clamps to both spans and
         src[i] = (i as u8) + 1
     }
     var dst = Span<u8>(capacity: 40)
-    var ok: bool = Bytes.copy(src, from: 3, inout dst, at: 5, count: 21) == 21
+    var ok: bool = Bytes.copy(src, from: 3, &dst, at: 5, count: 21) == 21
     for i in 0..21 {
         ok = ok && dst[5 + i] == src[3 + i]
     }
     ok = ok && dst[4] == 0 && dst[26] == 0
-    ok = ok && Bytes.copy(src, from: 30, inout dst, at: 0, count: 100) == 10
-    ok = ok && Bytes.copy(src, from: 0, inout dst, at: 35, count: 100) == 5 && dst[39] == 5
-    ok = ok && Bytes.copy(src, from: 41, inout dst, at: 0, count: 4) == 0 && Bytes.copy(src, from: 0, inout dst, at: 41, count: 4) == 0
+    ok = ok && Bytes.copy(src, from: 30, &dst, at: 0, count: 100) == 10
+    ok = ok && Bytes.copy(src, from: 0, &dst, at: 35, count: 100) == 5 && dst[39] == 5
+    ok = ok && Bytes.copy(src, from: 41, &dst, at: 0, count: 4) == 0 && Bytes.copy(src, from: 0, &dst, at: 41, count: 4) == 0
     for len in 0..20 {
         var d2 = Span<u8>(capacity: 24)
-        ok = ok && Bytes.copy(src, from: 1, inout d2, at: 2, count: len) == len
+        ok = ok && Bytes.copy(src, from: 1, &d2, at: 2, count: len) == len
         for k in 0..len {
             ok = ok && d2[2 + k] == src[1 + k]
         }

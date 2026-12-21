@@ -80,7 +80,7 @@ pub struct HTMLExtractor: Sendable {
                 break
             }
             top = idx
-            HTMLExtractor.emitNewlineIfNeeded(inout needSpace, hasContent: hasContent, into: out)
+            HTMLExtractor.emitNewlineIfNeeded(&needSpace, hasContent: hasContent, into: out)
         }
     }
 
@@ -92,7 +92,7 @@ pub struct HTMLExtractor: Sendable {
         let k: u8 = tree.kind(cur)
         if k == MarkupNodeKind.text {
             HTMLExtractor.appendCollapsedText(
-                doc, doc.slot(tree.tokenSlot(cur)), inout needSpace, inout hasContent, into: out
+                doc, doc.slot(tree.tokenSlot(cur)), &needSpace, &hasContent, into: out
             )
             return tree.nextPreorder(after: cur, within: 0)
         }
@@ -104,7 +104,7 @@ pub struct HTMLExtractor: Sendable {
             return tree.nextAfterSubtree(skipping: cur, within: 0)
         }
         if HTMLExtractor.isBlockTag(doc, name) {
-            HTMLExtractor.emitNewlineIfNeeded(inout needSpace, hasContent: hasContent, into: out)
+            HTMLExtractor.emitNewlineIfNeeded(&needSpace, hasContent: hasContent, into: out)
             if !HTMLRules.isVoidTag(doc, name) && blockTop < 256 {
                 blockStack[blockTop] = tree.depth(cur)
                 blockTop = blockTop +% 1
@@ -132,12 +132,12 @@ pub struct HTMLExtractor: Sendable {
                 break
             }
             HTMLExtractor.unwindBlocks(
-                blockStack, inout blockTop, untilDepth: tree.depth(cur),
-                inout needSpace, hasContent: hasContent, into: out
+                blockStack, &blockTop, untilDepth: tree.depth(cur),
+                &needSpace, hasContent: hasContent, into: out
             )
             cur = HTMLExtractor.stepNode(
-                doc, tree, cur: cur, inout blockStack, inout blockTop,
-                inout needSpace, inout hasContent, into: out
+                doc, tree, cur: cur, &blockStack, &blockTop,
+                &needSpace, &hasContent, into: out
             )
         }
         if out.didOverflow() {

@@ -148,7 +148,7 @@ pub struct HTTP1Scanner: Sendable {
             }
             case 2 {
                 var parsedContentLength = Span<u64>(capacity: 1)
-                if !HeaderCodec.parseContentLengthList(buffer, offset: valueOffset, length: valueLength, inout parsedContentLength) {
+                if !HeaderCodec.parseContentLengthList(buffer, offset: valueOffset, length: valueLength, &parsedContentLength) {
                     return HTTPError.invalidContentLength
                 }
                 if metadata[2] > 0 && metadata[4] != parsedContentLength[0] {
@@ -206,7 +206,7 @@ pub struct HTTP1Scanner: Sendable {
             )
         }
         let knownIdentifier: u8 = HeaderCodec.classifyName(buffer, offset: position, length: nameLength)
-        HTTP1Scanner.updateKnownHeader(buffer, knownIdentifier: knownIdentifier, valueOffset: valueStart, valueLength: valueLength, inout metadata)
+        HTTP1Scanner.updateKnownHeader(buffer, knownIdentifier: knownIdentifier, valueOffset: valueStart, valueLength: valueLength, &metadata)
     }
 
     /// Parses RFC 9112 header section starting at `start` into SoA `headers_out` and `meta[0..9)`.
@@ -247,7 +247,7 @@ pub struct HTTP1Scanner: Sendable {
                 return HTTPError.tooManyHeaders
             }
             let resultCode: u32 = HTTP1Scanner.parseSingleHeader(
-                buffer, position: position, lineEnd: lineEnd, index: headerCount, inout headersOutput, inout metadata
+                buffer, position: position, lineEnd: lineEnd, index: headerCount, &headersOutput, &metadata
             )
             if resultCode != HTTPError.ok {
                 return resultCode

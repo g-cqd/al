@@ -121,7 +121,7 @@ pub struct InvariantEnv {
     pub static fun narrowField(env: inout Span<u64>, k: u32, nLo: i64, nHi: i64, nUb: u32) {
         let b: usize = InvariantEnv.findField(env, k: k)
         if b == 0xFFFF_FFFF {
-            InvariantEnv.bindField(inout env, k: k, lo: nLo, hi: nHi, ub: nUb)
+            InvariantEnv.bindField(&env, k: k, lo: nLo, hi: nHi, ub: nUb)
             return
         }
         if (nUb & 1) == 0 && ((env[b +% 3] & 1) != 0 || nLo > (env[b +% 1] as i64)) {
@@ -142,11 +142,11 @@ pub struct InvariantEnv {
             return 1
         }
         switch op {
-            case 48 { InvariantEnv.narrowField(inout env, k: fh, nLo: c, nHi: c, nUb: 0) }
-            case 51 { InvariantEnv.narrowField(inout env, k: fh, nLo: c, nHi: 0, nUb: 2) }
-            case 46 { InvariantEnv.narrowField(inout env, k: fh, nLo: c +% 1, nHi: 0, nUb: 2) }
-            case 50 { InvariantEnv.narrowField(inout env, k: fh, nLo: 0, nHi: c, nUb: 1) }
-            case 45 { InvariantEnv.narrowField(inout env, k: fh, nLo: 0, nHi: c -% 1, nUb: 1) }
+            case 48 { InvariantEnv.narrowField(&env, k: fh, nLo: c, nHi: c, nUb: 0) }
+            case 51 { InvariantEnv.narrowField(&env, k: fh, nLo: c, nHi: 0, nUb: 2) }
+            case 46 { InvariantEnv.narrowField(&env, k: fh, nLo: c +% 1, nHi: 0, nUb: 2) }
+            case 50 { InvariantEnv.narrowField(&env, k: fh, nLo: 0, nHi: c, nUb: 1) }
+            case 45 { InvariantEnv.narrowField(&env, k: fh, nLo: 0, nHi: c -% 1, nUb: 1) }
             default {}
         }
         0
@@ -156,12 +156,12 @@ pub struct InvariantEnv {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, op: u32, lhs: u32, rhs: u32, out: inout Span<u64>
     ) -> u32 {
         let fhL: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: lhs)
-        if fhL != 0 && InvariantEnv.evalIntLit(src, tokens, ast, node: rhs, inout out) {
+        if fhL != 0 && InvariantEnv.evalIntLit(src, tokens, ast, node: rhs, &out) {
             out[1] = op as u64
             return fhL
         }
         let fhR: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: rhs)
-        if fhR != 0 && InvariantEnv.evalIntLit(src, tokens, ast, node: lhs, inout out) {
+        if fhR != 0 && InvariantEnv.evalIntLit(src, tokens, ast, node: lhs, &out) {
             out[1] = InvariantEnv.flipCmp(op) as u64
             return fhR
         }
@@ -300,10 +300,10 @@ pub struct InvariantEnv {
 
     pub static fun recordFieldRel(edges: inout Span<u32>, fhL: u32, fhR: u32, op: u32) -> u32 {
         if op == 45 || op == 50 {
-            return InvariantEnv.recordRelEdge(inout edges, loH: fhL, hiH: fhR, strict: op == 45 ? 1 : 0)
+            return InvariantEnv.recordRelEdge(&edges, loH: fhL, hiH: fhR, strict: op == 45 ? 1 : 0)
         }
         if op == 46 || op == 51 {
-            return InvariantEnv.recordRelEdge(inout edges, loH: fhR, hiH: fhL, strict: op == 46 ? 1 : 0)
+            return InvariantEnv.recordRelEdge(&edges, loH: fhR, hiH: fhL, strict: op == 46 ? 1 : 0)
         }
         (op == 49 && fhL == fhR) ? 1 : 0
     }

@@ -70,10 +70,17 @@ pub struct AstFamily1 {
         AstFamily1.isBorrowingWord(src, tok) ? 2 : 0
     }
 
-    /// Returns `true` iff a call-site argument starts with `inout <name>` (exclusive access, like `mut x`).
-    pub static fun isInoutArgument(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>) -> bool {
+    /// Returns `true` iff a call-site argument starts with `&<name>` (exclusive access).
+    pub static fun isExclusiveArgument(_ tokens: Span<u64>, _ st: Span<u32>) -> bool {
         let next: u64 = AstArena.peek(tokens, st, 1)
-        AstFamily1.isInoutWord(src, AstArena.cur(tokens, st)) && tokenKind(next) == 25 && !tokenNewline(next)
+        tokenKind(AstArena.cur(tokens, st)) == 65 && tokenKind(next) == 25 && !tokenNewline(next)
+    }
+
+    /// Returns `true` iff a call-site argument uses the retired `inout <name>` or `mut <name>` spelling.
+    pub static fun isLegacyCallArgument(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>) -> bool {
+        let cur: u64 = AstArena.cur(tokens, st)
+        let next: u64 = AstArena.peek(tokens, st, 1)
+        (tokenKind(cur) == 13 || AstFamily1.isInoutWord(src, cur)) && tokenKind(next) == 25 && !tokenNewline(next)
     }
 
     /// Returns `true` iff the parameter at the cursor starts with a legacy spelling: `mut`, `move` or `self`
@@ -87,11 +94,6 @@ pub struct AstFamily1 {
             return true
         }
         AstFamily1.isMoveWord(src, t) && tokenKind(AstArena.peek(tokens, st, 1)) == 25 && tokenKind(AstArena.peek(tokens, st, 2)) == 41
-    }
-
-    /// Returns `true` iff a call-site argument starts with `inout` (exclusive access).
-    pub static fun isExclusiveArgument(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>) -> bool {
-        AstFamily1.isInoutArgument(src, tokens, st)
     }
 
     /// Returns `true` iff the cursor is at `consume <operand>` (ownership transfer, lowered like `move`).
@@ -219,7 +221,7 @@ pub struct AstFamily1 {
     /// (a keyword can never collide with a user binding).
     pub static fun allocReceiver(ast: inout Span<u32>, st: inout Span<u32>, mode: u32, owned: bool, selfToken: u32, keywordToken: u32) -> u32 {
         let tok: u32 = selfToken != 0xFFFF_FFFF ? selfToken : keywordToken
-        AstArena.alloc(inout ast, inout st, kind: AstKind.parameterDeclaration(), aux: mode | (owned ? Wire.paramOwnedFlag() : 0), tok: tok, a: 0, b: tok)
+        AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration(), aux: mode | (owned ? Wire.paramOwnedFlag() : 0), tok: tok, a: 0, b: tok)
     }
 
     /// Resolves the receiver to synthesize for `fun` at cursor (`(`), failing on invalid Family 1 combinations.
@@ -231,11 +233,11 @@ pub struct AstFamily1 {
         let selfTok: u32 = AstFamily1.findSelfToken(src, tokens, from: st[0])
         selfBox[0] = selfTok
         if explicit {
-            AstArena.fail(inout st)
+            AstArena.fail(&st)
         }
         if isStatic {
             if selfTok != 0xFFFF_FFFF {
-                AstArena.fail(inout st)
+                AstArena.fail(&st)
             }
             return 0
         }

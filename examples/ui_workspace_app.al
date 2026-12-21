@@ -91,7 +91,7 @@ private fun notesScrollList(theme: UITheme, query: TextBuffer, selected: inout i
         return
     }
     let contentH: f32 = (matches as f32) * 62.0
-    ScrollView(inout scrollY, contentHeight: contentH, viewportHeight: 230.0, id: 900, theme: theme) {
+    ScrollView(&scrollY, contentHeight: contentH, viewportHeight: 230.0, id: 900, theme: theme) {
         for i in 0..8 {
             let idx: i32 = i as i32
             if noteMatches(query, idx) {
@@ -149,7 +149,7 @@ spec { effects io<window> } {
                     Text("LIVE SEARCH").font(size: 11.0).tracking(0.8).foregroundColor(theme.mutedText)
                     TextField("Type to filter...", query, id: 700, theme: theme)
                     Spacer()
-                    Toggle("Dark Mode", inout darkMode, theme: theme)
+                    Toggle("Dark Mode", &darkMode, theme: theme)
                 }, detail: {
                     Toolbar(
                         section == 0 ? "Architecture Notes" : "Pipeline Inspector",
@@ -161,10 +161,10 @@ spec { effects io<window> } {
                     }
                     VStack(spacing: 12.0) {
                         if section == 0 {
-                            notesScrollList(theme: theme, query: query, inout selected, inout scrollY)
-                            inspectorPanel(theme: theme, selected: selected, darkMode: darkMode, inout showReset)
+                            notesScrollList(theme: theme, query: query, &selected, &scrollY)
+                            inspectorPanel(theme: theme, selected: selected, darkMode: darkMode, &showReset)
                         } else {
-                            inspectorPanel(theme: theme, selected: selected, darkMode: darkMode, inout showReset)
+                            inspectorPanel(theme: theme, selected: selected, darkMode: darkMode, &showReset)
                             EmptyState(
                                 "Multi-Platform Ready",
                                 subtitle: "macOS Metal live; Linux Wayland/Vulkan shares DisplayList",

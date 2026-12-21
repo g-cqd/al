@@ -130,19 +130,19 @@ pub struct AlStyleConfig {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && kLo <= kHi && kHi <= src.count && cfg.count >= 16
     } {
-        if AlStyleConfig.applyFormatBoolKey(src, kLo, kHi, bVal: bVal, inout cfg) {
+        if AlStyleConfig.applyFormatBoolKey(src, kLo, kHi, bVal: bVal, &cfg) {
             return
         }
         if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "check_indentation") {
-            AlStyleConfig.setFlagBit(inout cfg, bit: 32, enabled: bVal)
+            AlStyleConfig.setFlagBit(&cfg, bit: 32, enabled: bVal)
             return
         }
         if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "strip_void_return") {
-            AlStyleConfig.setFlagBit(inout cfg, bit: 64, enabled: bVal)
+            AlStyleConfig.setFlagBit(&cfg, bit: 64, enabled: bVal)
             return
         }
         if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_trailing_comma") {
-            AlStyleConfig.setFlagBit(inout cfg, bit: 128, enabled: bVal)
+            AlStyleConfig.setFlagBit(&cfg, bit: 128, enabled: bVal)
             return
         }
         if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "strict") {
@@ -160,25 +160,25 @@ pub struct AlStyleConfig {
         requires src.count <= 200_000_000 && kLo <= kHi && kHi <= src.count && cfg.count >= 16
     } {
         if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "sort_imports") {
-            AlStyleConfig.setFlagBit(inout cfg, bit: 1, enabled: bVal)
+            AlStyleConfig.setFlagBit(&cfg, bit: 1, enabled: bVal)
             return true
         }
         if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_trailing_semicolon")
             || AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_semicolons")
         {
-            AlStyleConfig.setFlagBit(inout cfg, bit: 2, enabled: bVal)
+            AlStyleConfig.setFlagBit(&cfg, bit: 2, enabled: bVal)
             return true
         }
         if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_blank_around_braces") {
-            AlStyleConfig.setFlagBit(inout cfg, bit: 4, enabled: bVal)
+            AlStyleConfig.setFlagBit(&cfg, bit: 4, enabled: bVal)
             return true
         }
         if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_trailing_whitespace") {
-            AlStyleConfig.setFlagBit(inout cfg, bit: 8, enabled: bVal)
+            AlStyleConfig.setFlagBit(&cfg, bit: 8, enabled: bVal)
             return true
         }
         if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "trailing_newline") {
-            AlStyleConfig.setFlagBit(inout cfg, bit: 16, enabled: bVal)
+            AlStyleConfig.setFlagBit(&cfg, bit: 16, enabled: bVal)
             return true
         }
         false
@@ -218,8 +218,8 @@ pub struct AlStyleConfig {
             return
         }
         let uVal: u32 = AlStyleConfig.parseUint(src, from: vLo, to: tHi)
-        if !AlStyleConfig.applyIntKey(src, tLo, kHi, val: uVal, inout cfg) {
-            AlStyleConfig.applyBoolKey(src, tLo, kHi, bVal: AlStyleConfig.parseBool(src, from: vLo, to: tHi), inout cfg)
+        if !AlStyleConfig.applyIntKey(src, tLo, kHi, val: uVal, &cfg) {
+            AlStyleConfig.applyBoolKey(src, tLo, kHi, bVal: AlStyleConfig.parseBool(src, from: vLo, to: tHi), &cfg)
         }
     }
 
@@ -232,7 +232,7 @@ pub struct AlStyleConfig {
         var cur: usize = 0
         for cur < src.count invariant cur <= src.count limit src.count - cur {
             let lineEnd: usize = AlStyleConfig.findChar(src, from: cur, to: src.count, target: 10)
-            AlStyleConfig.parseConfigLine(src, from: cur, to: lineEnd, inout cfg)
+            AlStyleConfig.parseConfigLine(src, from: cur, to: lineEnd, &cfg)
             cur = lineEnd < src.count ? lineEnd + 1 : src.count
         }
     }

@@ -24,14 +24,14 @@ pub struct HPACKEncoder: Sendable {
         let doHuff: bool = useHuffman && huffLen < length
         let payloadLen: usize = doHuff ? huffLen : length
         let intBytes: usize = HPACK.encodeInteger(
-            inout out, at: outOffset, prefixByte: doHuff ? 0x80 : 0x00, prefixBits: 7, value: payloadLen as u64
+            &out, at: outOffset, prefixByte: doHuff ? 0x80 : 0x00, prefixBits: 7, value: payloadLen as u64
         )
         let dataOff: usize = outOffset +% intBytes
         if dataOff > 1_000_000 || dataOff > out.count || payloadLen > (out.count -% dataOff) {
             return 0
         }
         if doHuff {
-            let er: HPACKHuffmanResult = HPACKHuffman.encode(src, at: srcOffset, length: length, inout out, at: dataOff)
+            let er: HPACKHuffmanResult = HPACKHuffman.encode(src, at: srcOffset, length: length, &out, at: dataOff)
             return er.ok ? (intBytes +% er.written) : 0
         }
         for i in 0..length {
@@ -46,7 +46,7 @@ pub struct HPACKEncoder: Sendable {
         effects no_alloc, no_recursion
         requires index >= 1 && index <= 268_435_455 && offset <= 1_000_000 && offset + 8 <= out.count
     } {
-        HPACK.encodeInteger(inout out, at: offset, prefixByte: 0x80, prefixBits: 7, value: index as u64)
+        HPACK.encodeInteger(&out, at: offset, prefixByte: 0x80, prefixBits: 7, value: index as u64)
     }
 
     /// Encodes a Literal Header Field with Indexed Name (`mode`: `0`=incremental, `1`=without, `2`=never).
@@ -65,14 +65,14 @@ pub struct HPACKEncoder: Sendable {
     } {
         let pByte: u8 = mode == 0 ? 0x40 : (mode == 2 ? 0x10 : 0x00)
         let nBytes: usize = HPACK.encodeInteger(
-            inout out, at: offset, prefixByte: pByte, prefixBits: mode == 0 ? 6 : 4, value: nameIndex as u64
+            &out, at: offset, prefixByte: pByte, prefixBits: mode == 0 ? 6 : 4, value: nameIndex as u64
         )
         let valOff: usize = offset +% nBytes
         if valOff > 900_000 || valOff + 8 > out.count {
             return 0
         }
         let vBytes: usize = HPACKEncoder.encodeString(
-            value, at: 0, length: value.count, useHuffman: useHuffman, inout out, at: valOff
+            value, at: 0, length: value.count, useHuffman: useHuffman, &out, at: valOff
         )
         vBytes == 0 ? 0 : (nBytes +% vBytes)
     }
@@ -92,7 +92,7 @@ pub struct HPACKEncoder: Sendable {
     } {
         out[offset] = mode == 0 ? 0x40 : (mode == 2 ? 0x10 : 0x00)
         let nBytes: usize = HPACKEncoder.encodeString(
-            name, at: 0, length: name.count, useHuffman: useHuffman, inout out, at: offset +% 1
+            name, at: 0, length: name.count, useHuffman: useHuffman, &out, at: offset +% 1
         )
         if nBytes == 0 {
             return 0
@@ -102,7 +102,7 @@ pub struct HPACKEncoder: Sendable {
             return 0
         }
         let vBytes: usize = HPACKEncoder.encodeString(
-            value, at: 0, length: value.count, useHuffman: useHuffman, inout out, at: valOff
+            value, at: 0, length: value.count, useHuffman: useHuffman, &out, at: valOff
         )
         vBytes == 0 ? 0 : (1 +% nBytes +% vBytes)
     }
@@ -110,9 +110,9 @@ pub struct HPACKEncoder: Sendable {
 
 test "HPACKEncoder encodes indexed and Huffman literal fields matching RFC 7541 Appendix C.4.1" {
     var wire = Span<u8>(capacity: 64)
-    let w1: usize = HPACKEncoder.encodeIndexed(inout wire, at: 0, index: 2)
+    let w1: usize = HPACKEncoder.encodeIndexed(&wire, at: 0, index: 2)
     let w2: usize = HPACKEncoder.encodeLiteralIndexedName(
-        inout wire, at: w1, mode: 0, nameIndex: 1, value: "www.example.com", useHuffman: true
+        &wire, at: w1, mode: 0, nameIndex: 1, value: "www.example.com", useHuffman: true
     )
     w1 == 1 && wire[0] == 0x82 && w2 == 14 && wire[1] == 0x41 && wire[2] == 0x8C && wire[3] == 0xF1
 }

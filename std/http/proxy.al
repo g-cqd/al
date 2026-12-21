@@ -237,21 +237,21 @@ pub struct HTTPProxy: Sendable {
         if cursor > out.count {
             return out.count + 1
         }
-        var o: usize = Bytes.put(inout out, at: cursor, "m=")
+        var o: usize = Bytes.put(&out, at: cursor, "m=")
         if o > out.count {
             return out.count + 1
         }
-        o = Bytes.putDecimal(inout out, at: o, methodLen)
-        o = Bytes.put(inout out, at: o, ";t=")
+        o = Bytes.putDecimal(&out, at: o, methodLen)
+        o = Bytes.put(&out, at: o, ";t=")
         if o > out.count {
             return out.count + 1
         }
-        o = Bytes.putDecimal(inout out, at: o, targetLen)
-        o = Bytes.put(inout out, at: o, ";b=")
+        o = Bytes.putDecimal(&out, at: o, targetLen)
+        o = Bytes.put(&out, at: o, ";b=")
         if o > out.count {
             return out.count + 1
         }
-        Bytes.putDecimal(inout out, at: o, bodyLen)
+        Bytes.putDecimal(&out, at: o, bodyLen)
     }
 }
 
@@ -263,7 +263,7 @@ test "HTTPProxy identifies hop-by-hop headers, negotiates Accept-Encoding, enfor
     let ctOk: Span<u8> = "Application/JSON; charset=utf-8"
     let ctSmuggle: Span<u8> = "application/json, text/plain"
     var syncBuf = Span<u8>(capacity: 64)
-    let sn: usize = HTTPProxy.writeRequestSyncDigest(inout syncBuf, at: 0, methodLen: 4, targetLen: 6, bodyLen: 128)
+    let sn: usize = HTTPProxy.writeRequestSyncDigest(&syncBuf, at: 0, methodLen: 4, targetLen: 6, bodyLen: 128)
     HTTPProxy.isHopByHopHeader(h1, start: 0, length: h1.count)
         && !HTTPProxy.isHopByHopHeader(h2, start: 0, length: h2.count)
         && (mask & ContentCodingMask.zstd) == 0

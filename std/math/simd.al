@@ -64,7 +64,7 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
         let v4b: Simd4<u32> = Simd4<u32>.splat(5)
         let v4sum: Simd4<u32> = v4a.add(v4b)
         var out4 = Span<u32>(capacity: 4)
-        v4sum.store(inout out4, at: 0)
+        v4sum.store(&out4, at: 0)
         let reloaded: Simd4<u32> = Simd4<u32>.load(out4, at: 0)
         let wordsA: Span<u64> = [10, 11, 12, 13]
         let wordsB: Span<u64> = [3, 4, 5, 6]
@@ -80,7 +80,7 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
         // fma: [2.5, 4.5, 6.5, 8.5] => sum = 22.0
         let fmaResult: Simd4<f32> = a.fma(b, c)
         var buf = Span<f32>(capacity: 4)
-        fmaResult.store(inout buf, at: 0)
+        fmaResult.store(&buf, at: 0)
         let reloaded: Simd4<f32> = Simd4<f32>.load(buf, at: 0)
         reloaded.lane(0) == 2.5 && reloaded.lane(3) == 8.5 && reloaded.reduce_add() == 22.0
     }

@@ -209,14 +209,14 @@ pub struct SemExprLower {
         if kind == SemLowerKind.intLit() {
             let tok: u32 = SemExprLower.readTok(ast, nodeID)
             return SemInstBuf.append(
-                inout words, inout instCount, op: SemOp.opConst(), qualifiers: 0, flags: 0,
+                &words, &instCount, op: SemOp.opConst(), qualifiers: 0, flags: 0,
                 typeID: SemType.typeU64(), arg0: tok, arg1: 0
             )
         }
         if kind == SemLowerKind.boolLit() {
             let bval: u32 = SemExprLower.readAux(ast, nodeID)
             return SemInstBuf.append(
-                inout words, inout instCount, op: SemOp.opConst(), qualifiers: 0, flags: 0,
+                &words, &instCount, op: SemOp.opConst(), qualifiers: 0, flags: 0,
                 typeID: SemType.typeBool(), arg0: bval, arg1: 0
             )
         }
@@ -227,7 +227,7 @@ pub struct SemExprLower {
                 return found
             }
             return SemInstBuf.append(
-                inout words, inout instCount, op: SemOp.opParam(), qualifiers: 0, flags: 0,
+                &words, &instCount, op: SemOp.opParam(), qualifiers: 0, flags: 0,
                 typeID: SemType.typeU64(), arg0: key, arg1: 0
             )
         }
@@ -258,26 +258,26 @@ pub struct SemExprLower {
                 return 0xFFFF_FFFF
             }
             return SemInstBuf.append(
-                inout words, inout instCount, op: op, qualifiers: joinedQ, flags: 0,
+                &words, &instCount, op: op, qualifiers: joinedQ, flags: 0,
                 typeID: SemInstBuf.unpackTypeID(w0L), arg0: lhsVal, arg1: rhsVal
             )
         }
         if kind == SemLowerKind.index() {
             return SemInstBuf.append(
-                inout words, inout instCount, op: SemOp.opLoadSpan(), qualifiers: joinedQ, flags: 0,
+                &words, &instCount, op: SemOp.opLoadSpan(), qualifiers: joinedQ, flags: 0,
                 typeID: SemType.typeU64(), arg0: lhsVal, arg1: rhsVal
             )
         }
         if kind == SemLowerKind.member() {
             return SemInstBuf.append(
-                inout words, inout instCount, op: SemOp.opLoadField(), qualifiers: qL, flags: 0,
+                &words, &instCount, op: SemOp.opLoadField(), qualifiers: qL, flags: 0,
                 typeID: SemType.typeU64(), arg0: lhsVal, arg1: SemExprLower.readTok(ast, nodeID)
             )
         }
         if kind == SemLowerKind.call() {
             // Propagate callee/argument qualifiers onto opCall so IFC never loses taint across calls!
             return SemInstBuf.append(
-                inout words, inout instCount, op: SemOp.opCall(), qualifiers: joinedQ, flags: 0,
+                &words, &instCount, op: SemOp.opCall(), qualifiers: joinedQ, flags: 0,
                 typeID: SemType.typeU64(), arg0: lhsVal, arg1: SemExprLower.readAux(ast, nodeID)
             )
         }
@@ -331,9 +331,9 @@ pub struct SemExprLower {
             vspBox[0] = (vsp - 1) as u64
         }
         if isBin || isUn {
-            return SemExprLower.emitCompositeNode(ast, nodeID: nid, kind: kind, lhsVal: lhsV, rhsVal: rhsV, inout words, inout instCount)
+            return SemExprLower.emitCompositeNode(ast, nodeID: nid, kind: kind, lhsVal: lhsV, rhsVal: rhsV, &words, &instCount)
         }
-        SemExprLower.emitLeafNode(ast, nodeID: nid, kind: kind, locals, localCount: localCount, inout words, inout instCount)
+        SemExprLower.emitLeafNode(ast, nodeID: nid, kind: kind, locals, localCount: localCount, &words, &instCount)
     }
 
     private static fun pushChildFrame(
@@ -385,20 +385,20 @@ pub struct SemExprLower {
         let isUn: bool = SemExprLower.isUnaryChildKind(kind)
         if st == 0 && (isBin || isUn) {
             stateStack[top] = isBin ? 1 : 2
-            let nextSp: usize = SemExprLower.pushChildFrame(inout nodeStack, inout stateStack, sp: sp, child: SemExprLower.readA(ast, nid))
+            let nextSp: usize = SemExprLower.pushChildFrame(&nodeStack, &stateStack, sp: sp, child: SemExprLower.readA(ast, nid))
             spBox[0] = nextSp as u64
             return nextSp > sp
         }
         if st == 1 && isBin {
             stateStack[top] = 2
-            let nextSp: usize = SemExprLower.pushChildFrame(inout nodeStack, inout stateStack, sp: sp, child: SemExprLower.readB(ast, nid))
+            let nextSp: usize = SemExprLower.pushChildFrame(&nodeStack, &stateStack, sp: sp, child: SemExprLower.readB(ast, nid))
             spBox[0] = nextSp as u64
             return nextSp > sp
         }
         spBox[0] = top as u64
         let outID: u32 = SemExprLower.emitReducedNode(
             ast, nid: nid, kind: kind, isBin: isBin, isUn: isUn,
-            valStack, inout vspBox, locals, localCount: localCount, inout words, inout instCount
+            valStack, &vspBox, locals, localCount: localCount, &words, &instCount
         )
         let curVsp: usize = vspBox[0] as usize
         if outID == 0xFFFF_FFFF || curVsp >= 64 {
@@ -435,8 +435,8 @@ pub struct SemExprLower {
 
         for spBox[0] > 0 limit 256 {
             if !SemExprLower.stepLowerFrame(
-                ast, locals, localCount: localCount, inout nodeStack, inout stateStack,
-                inout valStack, inout spBox, inout vspBox, inout words, inout instCount
+                ast, locals, localCount: localCount, &nodeStack, &stateStack,
+                &valStack, &spBox, &vspBox, &words, &instCount
             ) { return 0xFFFF_FFFF }
         }
         if spBox[0] != 0 {

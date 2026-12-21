@@ -168,7 +168,7 @@ pub struct MarkupLexer: Sendable {
             return
         }
         try MarkupCodec.expandEntity(
-            st.ptr, start: cur +% 1, end: semi, dst: dst, inout outPos, cap: scCap, strict: st.opts.strictXML
+            st.ptr, start: cur +% 1, end: semi, dst: dst, &outPos, cap: scCap, strict: st.opts.strictXML
         )
         cur = semi +% 1
     }
@@ -179,7 +179,7 @@ pub struct MarkupLexer: Sendable {
     spec { effects unsafe } {
         let b: u8 = UnsafeRawBuffer.load<u8>(st.ptr, at: cur)
         if b == 38 {
-            try MarkupLexer.decodeAmpersand(st, inout cur, end: end, dst: dst, inout outPos, scCap: scCap)
+            try MarkupLexer.decodeAmpersand(st, &cur, end: end, dst: dst, &outPos, scCap: scCap)
             return
         }
         if !isAttr && MarkupLexer.isIllegalCDataEnd(st, at: cur, end: end) {
@@ -220,7 +220,7 @@ pub struct MarkupLexer: Sendable {
         var cur: u64 = start
         for cur < end limit 16_777_216 {
             try MarkupLexer.stepDecodeByte(
-                st, inout cur, end: end, dst: dst, inout outPos, scCap: scCap, isAttr: isAttr
+                st, &cur, end: end, dst: dst, &outPos, scCap: scCap, isAttr: isAttr
             )
         }
         if cur < end {
@@ -294,7 +294,7 @@ pub struct MarkupLexer: Sendable {
             }
             let b: u8 = UnsafeRawBuffer.load<u8>(st.ptr, at: pos)
             pos = pos +% 1
-            if try MarkupLexer.stepDoctypeByte(b: b, inout quote, inout depth) {
+            if try MarkupLexer.stepDoctypeByte(b: b, &quote, &depth) {
                 return
             }
         }
@@ -351,7 +351,7 @@ pub struct MarkupLexer: Sendable {
             throw .expected(p as u32)
         }
         p = p +% keyLen
-        try MarkupLexer.readDeclQuoted(st.ptr, inout p, end: endIdx)
+        try MarkupLexer.readDeclQuoted(st.ptr, &p, end: endIdx)
     }
 
     /// Validates an XML 1.0 declaration (`version="1.0"`, optional `encoding="UTF-8"`, optional `standalone`).
@@ -360,7 +360,7 @@ pub struct MarkupLexer: Sendable {
         var p: u64 = ByteScan.skipSpaces(st.ptr, from: dataStart, to: endIdx)
         let p0: u64 = p
         let ver: u64 = try MarkupLexer.readDeclField(
-            st, inout p, endIdx: endIdx, key: "version", keyLen: 7, mustSpace: false, prev: p0
+            st, &p, endIdx: endIdx, key: "version", keyLen: 7, mustSpace: false, prev: p0
         )
         if !MarkupCodec.eqBytes(st.ptr, start: ver >> 32, end: ver & 0xFFFF_FFFF, "1.0") {
             throw .expected((ver >> 32) as u32)
@@ -369,7 +369,7 @@ pub struct MarkupLexer: Sendable {
         p = ByteScan.skipSpaces(st.ptr, from: p, to: endIdx)
         if p < endIdx && st.matches(at: p, "encoding") {
             let enc: u64 = try MarkupLexer.readDeclField(
-                st, inout p, endIdx: endIdx, key: "encoding", keyLen: 8, mustSpace: true, prev: prev
+                st, &p, endIdx: endIdx, key: "encoding", keyLen: 8, mustSpace: true, prev: prev
             )
             if !MarkupCodec.eqLowerASCII(st.ptr, start: enc >> 32, end: enc & 0xFFFF_FFFF, "utf-8") {
                 throw .unsupportedEncoding((enc >> 32) as u32)
@@ -379,7 +379,7 @@ pub struct MarkupLexer: Sendable {
         }
         if p < endIdx && st.matches(at: p, "standalone") {
             let sa: u64 = try MarkupLexer.readDeclField(
-                st, inout p, endIdx: endIdx, key: "standalone", keyLen: 10, mustSpace: true, prev: prev
+                st, &p, endIdx: endIdx, key: "standalone", keyLen: 10, mustSpace: true, prev: prev
             )
             let okSA: bool = MarkupCodec.eqBytes(st.ptr, start: sa >> 32, end: sa & 0xFFFF_FFFF, "yes")
                 || MarkupCodec.eqBytes(st.ptr, start: sa >> 32, end: sa & 0xFFFF_FFFF, "no")
@@ -396,13 +396,13 @@ pub struct MarkupLexer: Sendable {
     /// Reads one quoted (or HTML unquoted) attribute value using `Simd16<u8>` scanning.
     pub static fun readAttrValue(_ st: MarkupParseState, _ doc: MarkupDocument, pos: inout u64) throws(MarkupError) -> u64
     spec { effects unsafe } {
-        let _sp: bool = st.skipSpaces(inout pos)
+        let _sp: bool = st.skipSpaces(&pos)
         if pos >= st.len {
             throw .expected(pos as u32)
         }
         let q: u8 = UnsafeRawBuffer.load<u8>(st.ptr, at: pos)
         if q == 34 || q == 39 {
-            return try MarkupLexer.readQuotedValue(st, doc, inout pos, q: q)
+            return try MarkupLexer.readQuotedValue(st, doc, &pos, q: q)
         }
         if st.opts.strictXML {
             throw .expected(pos as u32)

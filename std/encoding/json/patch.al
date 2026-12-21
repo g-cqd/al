@@ -48,8 +48,8 @@ pub struct JSONPatch: Sendable {
         if bStart > bBuf.count || bLen > bBuf.count - bStart {
             return false
         }
-        let na: usize = JSONString.unescape(aBuf, start: aStart, end: aStart + aLen, inout sa)
-        let nb: usize = JSONString.unescape(bBuf, start: bStart, end: bStart + bLen, inout sb)
+        let na: usize = JSONString.unescape(aBuf, start: aStart, end: aStart + aLen, &sa)
+        let nb: usize = JSONString.unescape(bBuf, start: bStart, end: bStart + bLen, &sb)
         if na > sa.count || nb > sb.count || na != nb {
             return false
         }
@@ -80,7 +80,7 @@ pub struct JSONPatch: Sendable {
             return true
         }
         if ta == 4 {
-            return JSONPatch.unescapedEquals(aBuf, aSlot: aSlot, bBuf, bSlot: bSlot, inout scratch)
+            return JSONPatch.unescapedEquals(aBuf, aSlot: aSlot, bBuf, bSlot: bSlot, &scratch)
         }
         if ta == 3 {
             let aStart: usize = TapeSlot.low(aSlot) as usize
@@ -119,14 +119,14 @@ pub struct JSONPatch: Sendable {
             if cursor > out.count || n > out.count - cursor {
                 return out.count + 1
             }
-            let copied: usize = Bytes.copy(buf, from: s, inout out, at: cursor, count: n)
+            let copied: usize = Bytes.copy(buf, from: s, &out, at: cursor, count: n)
             return copied == n ? (cursor + copied) : (out.count + 1)
         }
-        let dec: usize = JSONString.unescape(buf, start: s, end: s + n, inout scratch)
+        let dec: usize = JSONString.unescape(buf, start: s, end: s + n, &scratch)
         if dec > scratch.count {
             return out.count + 1
         }
-        JSONBuilder.string(inout out, at: cursor, scratch, length: dec)
+        JSONBuilder.string(&out, at: cursor, scratch, length: dec)
     }
 
     private static fun copySubtreeRaw(
@@ -146,16 +146,16 @@ pub struct JSONPatch: Sendable {
         let slot: u64 = tape[node]
         let tag: u64 = TapeSlot.tag(slot)
         if tag == 0 {
-            return JSONBuilder.nullValue(inout out, at: cursor)
+            return JSONBuilder.nullValue(&out, at: cursor)
         }
         if tag == 1 {
-            return JSONBuilder.boolean(inout out, at: cursor, false)
+            return JSONBuilder.boolean(&out, at: cursor, false)
         }
         if tag == 2 {
-            return JSONBuilder.boolean(inout out, at: cursor, true)
+            return JSONBuilder.boolean(&out, at: cursor, true)
         }
         if tag == 3 || tag == 4 {
-            return JSONPatch.copyNumberOrString(buf, slot: slot, inout out, at: cursor, inout scratch)
+            return JSONPatch.copyNumberOrString(buf, slot: slot, &out, at: cursor, &scratch)
         }
         out.count + 1
     }
@@ -174,10 +174,10 @@ pub struct JSONPatch: Sendable {
         requires cursor <= out.count + 1 && out.count <= 1_000_000_000 && subBuf.count <= 1_000_000_000 && firstFlag.count >= 1
         ensures result <= out.count + 1
     } {
-        var o: usize = firstFlag[0] != 0 ? JSONBuilder.byte(inout out, at: cursor, 44) : cursor
-        o = JSONBuilder.string(inout out, at: o, keyBuf, length: keyLen)
-        o = JSONBuilder.byte(inout out, at: o, 58)
-        o = JSONPatch.copySubtreeRaw(valBuf, valTape, node: valNode, inout out, at: o, inout subBuf)
+        var o: usize = firstFlag[0] != 0 ? JSONBuilder.byte(&out, at: cursor, 44) : cursor
+        o = JSONBuilder.string(&out, at: o, keyBuf, length: keyLen)
+        o = JSONBuilder.byte(&out, at: o, 58)
+        o = JSONPatch.copySubtreeRaw(valBuf, valTape, node: valNode, &out, at: o, &subBuf)
         if o <= out.count {
             firstFlag[0] = 1
         }
@@ -195,7 +195,7 @@ pub struct JSONPatch: Sendable {
         if s > buf.count || n > buf.count - s {
             return out.count + 1
         }
-        JSONString.unescape(buf, start: s, end: s + n, inout out)
+        JSONString.unescape(buf, start: s, end: s + n, &out)
     }
 
     private static fun emitTargetRemainder(
@@ -223,12 +223,12 @@ pub struct JSONPatch: Sendable {
             if k + 1 >= targetTape.count {
                 break
             }
-            let kLen: usize = JSONPatch.decodeSlotKey(targetBuf, slot: targetTape[k], inout keyBuf)
+            let kLen: usize = JSONPatch.decodeSlotKey(targetBuf, slot: targetTape[k], &keyBuf)
             if kLen > keyBuf.count {
                 return out.count + 1
             }
-            if JSONQuery.member(patchBuf, patchTape, object: patchObj, keyBuf, length: kLen, inout subBuf) == JSONQuery.none {
-                o = JSONPatch.emitMemberPair(keyBuf, keyLen: kLen, targetBuf, targetTape, valNode: k + 1, inout out, at: o, inout subBuf, inout firstFlag)
+            if JSONQuery.member(patchBuf, patchTape, object: patchObj, keyBuf, length: kLen, &subBuf) == JSONQuery.none {
+                o = JSONPatch.emitMemberPair(keyBuf, keyLen: kLen, targetBuf, targetTape, valNode: k + 1, &out, at: o, &subBuf, &firstFlag)
                 if o > out.count {
                     return out.count + 1
                 }
@@ -265,11 +265,11 @@ pub struct JSONPatch: Sendable {
                 break
             }
             if TapeSlot.tag(patchTape[k + 1]) != 0 {
-                let kLen: usize = JSONPatch.decodeSlotKey(patchBuf, slot: patchTape[k], inout keyBuf)
+                let kLen: usize = JSONPatch.decodeSlotKey(patchBuf, slot: patchTape[k], &keyBuf)
                 if kLen > keyBuf.count {
                     return out.count + 1
                 }
-                o = JSONPatch.emitMemberPair(keyBuf, keyLen: kLen, patchBuf, patchTape, valNode: k + 1, inout out, at: o, inout subBuf, inout firstFlag)
+                o = JSONPatch.emitMemberPair(keyBuf, keyLen: kLen, patchBuf, patchTape, valNode: k + 1, &out, at: o, &subBuf, &firstFlag)
                 if o > out.count {
                     return out.count + 1
                 }
@@ -303,22 +303,22 @@ pub struct JSONPatch: Sendable {
             return out.count + 1
         }
         if TapeSlot.tag(patchTape[0]) != 5 {
-            return JSONPatch.copySubtreeRaw(patchBuf, patchTape, node: 0, inout out, at: 0, inout scratch)
+            return JSONPatch.copySubtreeRaw(patchBuf, patchTape, node: 0, &out, at: 0, &scratch)
         }
-        var o: usize = JSONBuilder.byte(inout out, at: 0, 123)
+        var o: usize = JSONBuilder.byte(&out, at: 0, 123)
         var firstFlag = Span<u32>(capacity: 1)
         firstFlag[0] = 0
         if targetCount > 0 && TapeSlot.tag(targetTape[0]) == 5 {
-            o = JSONPatch.emitTargetRemainder(targetBuf, targetTape, targetObj: 0, patchBuf, patchTape, patchObj: 0, inout out, at: o, inout scratch, inout firstFlag)
+            o = JSONPatch.emitTargetRemainder(targetBuf, targetTape, targetObj: 0, patchBuf, patchTape, patchObj: 0, &out, at: o, &scratch, &firstFlag)
             if o > out.count {
                 return out.count + 1
             }
         }
-        o = JSONPatch.emitPatchAdditions(patchBuf, patchTape, patchObj: 0, inout out, at: o, inout scratch, inout firstFlag)
+        o = JSONPatch.emitPatchAdditions(patchBuf, patchTape, patchObj: 0, &out, at: o, &scratch, &firstFlag)
         if o > out.count {
             return out.count + 1
         }
-        JSONBuilder.byte(inout out, at: o, 125)
+        JSONBuilder.byte(&out, at: o, 125)
     }
 
     /// Evaluates an RFC 6902 `test` operation at JSON Pointer `path` comparing against scalar `expectedBuf`/`expectedTape[0]`.
@@ -335,7 +335,7 @@ pub struct JSONPatch: Sendable {
         requires docTape.count <= 1_000_000 && expectedTape.count >= 1 && expectedTape.count <= 1_000_000
         requires scratch.count <= 1_000_000_000
     } {
-        let q: u64 = JSONQuery.pointer(docBuf, docTape, path, length: pathLength, inout scratch)
+        let q: u64 = JSONQuery.pointer(docBuf, docTape, path, length: pathLength, &scratch)
         let qStatus: u32 = (q >> 32) as u32
         if qStatus == JSONQueryStatus.invalidSyntax {
             return JSONPatchStatus.invalidOperation
@@ -350,7 +350,7 @@ pub struct JSONPatch: Sendable {
         if node >= docTape.count {
             return JSONPatchStatus.pathNotFound
         }
-        JSONPatch.scalarsEqual(docBuf, aSlot: docTape[node], expectedBuf, bSlot: expectedTape[0], inout scratch)
+        JSONPatch.scalarsEqual(docBuf, aSlot: docTape[node], expectedBuf, bSlot: expectedTape[0], &scratch)
         ? JSONPatchStatus.ok : JSONPatchStatus.testFailed
     }
 }
@@ -363,14 +363,14 @@ test "JSONPatch evaluates RFC 7396 merge patch (delete null, replace, add) and R
     var out = Span<u8>(capacity: 128)
     let target: Span<u8> = "{\"a\":\"b\",\"c\":\"d\"}"
     let patch: Span<u8> = "{\"a\":\"z\",\"c\":null,\"e\":1}"
-    let rt: u64 = JSONTape.parse(target, length: target.count, inout tTape, inout stack, maxDepth: 4)
-    let rp: u64 = JSONTape.parse(patch, length: patch.count, inout pTape, inout stack, maxDepth: 4)
-    let n: usize = JSONPatch.mergePatchFlat(target, tTape, targetCount: (rt & 0xFFFF_FFFF) as usize, patch, pTape, patchCount: (rp & 0xFFFF_FFFF) as usize, inout out, inout scratch)
+    let rt: u64 = JSONTape.parse(target, length: target.count, &tTape, &stack, maxDepth: 4)
+    let rp: u64 = JSONTape.parse(patch, length: patch.count, &pTape, &stack, maxDepth: 4)
+    let n: usize = JSONPatch.mergePatchFlat(target, tTape, targetCount: (rt & 0xFFFF_FFFF) as usize, patch, pTape, patchCount: (rp & 0xFFFF_FFFF) as usize, &out, &scratch)
     let want: Span<u8> = "{\"a\":\"z\",\"e\":1}"
     var eTape = Span<u64>(capacity: 8)
     let exp: Span<u8> = "\"b\""
-    let _re: u64 = JSONTape.parse(exp, length: exp.count, inout eTape, inout stack, maxDepth: 4)
+    let _re: u64 = JSONTape.parse(exp, length: exp.count, &eTape, &stack, maxDepth: 4)
     let pth: Span<u8> = "/a"
-    let tOk: u32 = JSONPatch.testScalar(target, tTape, pth, pathLength: 2, exp, eTape, inout scratch)
+    let tOk: u32 = JSONPatch.testScalar(target, tTape, pth, pathLength: 2, exp, eTape, &scratch)
     n == want.count && Bytes.equals(out, at: 0, len: n, want) && tOk == JSONPatchStatus.ok
 }

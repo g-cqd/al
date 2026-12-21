@@ -40,7 +40,7 @@ pub struct InvariantEval {
             let pn: u32 = extra[pOff +% i]
             if InvariantEval.isUnsignedType(src, tokens, ast, typeNode: AstArena.nodeA(ast, pn)) {
                 let lk: u32 = InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, pn)) ^ 0xA5A5_5A5A
-                InvariantEnv.narrowField(inout env, k: lk, nLo: 0, nHi: 0, nUb: 2)
+                InvariantEnv.narrowField(&env, k: lk, nLo: 0, nHi: 0, nUb: 2)
             }
         }
     }
@@ -61,7 +61,7 @@ pub struct InvariantEval {
         let cCnt: usize = AstArena.nodeB(ast, specNode) as usize
         for i in 0..cCnt {
             if cOff +% i < extra.count && AstArena.nodeAux(ast, extra[cOff +% i]) == 0 {
-                InvariantEval.applyCondToEnv(src, tokens, ast, cond: AstArena.nodeA(ast, extra[cOff +% i]), negate: false, inout env, depth: 0)
+                InvariantEval.applyCondToEnv(src, tokens, ast, cond: AstArena.nodeA(ast, extra[cOff +% i]), negate: false, &env, depth: 0)
             }
         }
     }
@@ -70,14 +70,14 @@ pub struct InvariantEval {
     pub static fun applyGuardCond(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, cond: u32, negate: bool, env: inout Span<u64>
     ) {
-        InvariantEval.applyCondToEnv(src, tokens, ast, cond: cond, negate: negate, inout env, depth: 0)
+        InvariantEval.applyCondToEnv(src, tokens, ast, cond: cond, negate: negate, &env, depth: 0)
     }
 
     /// Applies `!cond` after a pure early-return guard (`if cond { return ... }`).
     pub static fun applyGuardNegation(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, cond: u32, env: inout Span<u64>
     ) {
-        InvariantEval.applyCondToEnv(src, tokens, ast, cond: cond, negate: true, inout env, depth: 0)
+        InvariantEval.applyCondToEnv(src, tokens, ast, cond: cond, negate: true, &env, depth: 0)
         if AstArena.nodeKind(ast, cond) != AstKind.binary() || AstArena.nodeAux(ast, cond) != 46 {
             return
         }
@@ -107,9 +107,9 @@ pub struct InvariantEval {
                 let tHi: i64 = tEnv[b +% 2] as i64
                 let eLo: i64 = eEnv[eb +% 1] as i64
                 let eHi: i64 = eEnv[eb +% 2] as i64
-                InvariantEnv.bindField(inout env, k: k, lo: tLo < eLo ? tLo : eLo, hi: tHi > eHi ? tHi : eHi, ub: (tEnv[b +% 3] | eEnv[eb +% 3]) as u32)
+                InvariantEnv.bindField(&env, k: k, lo: tLo < eLo ? tLo : eLo, hi: tHi > eHi ? tHi : eHi, ub: (tEnv[b +% 3] | eEnv[eb +% 3]) as u32)
             } else {
-                InvariantEnv.bindField(inout env, k: k, lo: 0, hi: 0, ub: 3)
+                InvariantEnv.bindField(&env, k: k, lo: 0, hi: 0, ub: 3)
             }
         }
     }
@@ -135,7 +135,7 @@ pub struct InvariantEval {
             return false
         }
         var lit: Span<u64> = Span<u64>(stack: 2)
-        if !InvariantEnv.evalIntLit(src, tokens, ast, node: AstArena.nodeB(ast, cond), inout lit) || lit[0] != 0 {
+        if !InvariantEnv.evalIntLit(src, tokens, ast, node: AstArena.nodeB(ast, cond), &lit) || lit[0] != 0 {
             return false
         }
         let lhs: u32 = AstArena.nodeA(ast, cond)
@@ -144,7 +144,7 @@ pub struct InvariantEval {
         : InvariantEnv.selfFieldHash(src, tokens, ast, node: lhs)
         let b: usize = key != 0 ? InvariantEnv.findField(env, k: key) : 0xFFFF_FFFF
         if b != 0xFFFF_FFFF && (env[b +% 3] & 1) == 0 && (env[b +% 1] as i64) >= 0 {
-            InvariantEnv.narrowField(inout env, k: key, nLo: 1, nHi: 0, nUb: 2)
+            InvariantEnv.narrowField(&env, k: key, nLo: 1, nHi: 0, nUb: 2)
             return true
         }
         false
@@ -160,7 +160,7 @@ pub struct InvariantEval {
         let bR: usize = InvariantEnv.findField(env, k: fhR)
         if bR != 0xFFFF_FFFF && (env[bR +% 3] & 2) == 0 {
             let hiR: i64 = env[bR +% 2] as i64
-            InvariantEnv.narrowField(inout env, k: fh, nLo: 0, nHi: effOp == 45 ? hiR -% 1 : hiR, nUb: 1)
+            InvariantEnv.narrowField(&env, k: fh, nLo: 0, nHi: effOp == 45 ? hiR -% 1 : hiR, nUb: 1)
         }
     }
 
@@ -168,16 +168,16 @@ pub struct InvariantEval {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, lhs: u32, rhs: u32, effOp: u32, env: inout Span<u64>
     ) -> bool {
         var lit: Span<u64> = Span<u64>(stack: 2)
-        if !InvariantEnv.evalIntLit(src, tokens, ast, node: rhs, inout lit) {
+        if !InvariantEnv.evalIntLit(src, tokens, ast, node: rhs, &lit) {
             return false
         }
         if AstArena.nodeKind(ast, lhs) == AstKind.ident() {
-            let _e: u32 = InvariantEnv.narrowByOp(inout env, fh: InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, lhs)) ^ 0xA5A5_5A5A, op: effOp, c: lit[0] as i64)
+            let _e: u32 = InvariantEnv.narrowByOp(&env, fh: InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, lhs)) ^ 0xA5A5_5A5A, op: effOp, c: lit[0] as i64)
             return true
         }
         let fh: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: lhs)
         if fh != 0 {
-            let _e: u32 = InvariantEnv.narrowByOp(inout env, fh: fh, op: effOp, c: lit[0] as i64)
+            let _e: u32 = InvariantEnv.narrowByOp(&env, fh: fh, op: effOp, c: lit[0] as i64)
             return true
         }
         false
@@ -193,21 +193,21 @@ pub struct InvariantEval {
         let lhs: u32 = AstArena.nodeA(ast, cond)
         let rhs: u32 = AstArena.nodeB(ast, cond)
         if op == 66 && !negate {
-            InvariantEval.applyCondToEnv(src, tokens, ast, cond: lhs, negate: false, inout env, depth: depth +% 1)
-            InvariantEval.applyCondToEnv(src, tokens, ast, cond: rhs, negate: false, inout env, depth: depth +% 1)
+            InvariantEval.applyCondToEnv(src, tokens, ast, cond: lhs, negate: false, &env, depth: depth +% 1)
+            InvariantEval.applyCondToEnv(src, tokens, ast, cond: rhs, negate: false, &env, depth: depth +% 1)
             return
         }
-        if InvariantEval.applyNotEqualZeroGuard(src, tokens, ast, cond: cond, negate: negate, inout env) {
+        if InvariantEval.applyNotEqualZeroGuard(src, tokens, ast, cond: cond, negate: negate, &env) {
             return
         }
         let effOp: u32 = negate ? InvariantEval.invertCmp(op) : op
         if effOp == 0 {
             return
         }
-        if InvariantEval.applyLiteralGuard(src, tokens, ast, lhs: lhs, rhs: rhs, effOp: effOp, inout env) {
+        if InvariantEval.applyLiteralGuard(src, tokens, ast, lhs: lhs, rhs: rhs, effOp: effOp, &env) {
             return
         }
-        InvariantEval.narrowFieldRel(src, tokens, ast, fh: InvariantEnv.selfFieldHash(src, tokens, ast, node: lhs), rhs: rhs, effOp: effOp, inout env)
+        InvariantEval.narrowFieldRel(src, tokens, ast, fh: InvariantEnv.selfFieldHash(src, tokens, ast, node: lhs), rhs: rhs, effOp: effOp, &env)
     }
 
     private static fun loadEnvSlot(_ env: Span<u64>, k: u32, out: inout Span<u64>) {
@@ -231,7 +231,7 @@ pub struct InvariantEval {
             return
         }
         var lit: Span<u64> = Span<u64>(stack: 2)
-        if InvariantEnv.evalIntLit(src, tokens, ast, node: node, inout lit) {
+        if InvariantEnv.evalIntLit(src, tokens, ast, node: node, &lit) {
             out[0] = lit[0]
             out[1] = lit[0]
             out[2] = 0
@@ -239,17 +239,17 @@ pub struct InvariantEval {
         }
         let k: u32 = AstArena.nodeKind(ast, node)
         if k == AstKind.ident() {
-            InvariantEval.loadEnvSlot(env, k: InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, node)) ^ 0xA5A5_5A5A, inout out)
+            InvariantEval.loadEnvSlot(env, k: InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, node)) ^ 0xA5A5_5A5A, &out)
             return
         }
         if k == AstKind.member() {
             let fh: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: node)
             if fh != 0 {
-                InvariantEval.loadEnvSlot(env, k: fh, inout out)
+                InvariantEval.loadEnvSlot(env, k: fh, &out)
             }
             return
         }
-        InvariantEval.evalCompositeBound(src, tokens, ast, extra, node: node, k: k, env, inout out, depth: depth)
+        InvariantEval.evalCompositeBound(src, tokens, ast, extra, node: node, k: k, env, &out, depth: depth)
     }
 
     private static fun evalCompositeBound(
@@ -257,13 +257,13 @@ pub struct InvariantEval {
         node: u32, k: u32, _ env: Span<u64>, out: inout Span<u64>, depth: u32
     ) {
         if k == AstKind.castExpression() {
-            InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), env, inout out, depth: depth +% 1)
+            InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), env, &out, depth: depth +% 1)
         } else if k == AstKind.ternary() {
-            InvariantEval.evalTernaryBound(src, tokens, ast, extra, node: node, env, inout out, depth: depth)
+            InvariantEval.evalTernaryBound(src, tokens, ast, extra, node: node, env, &out, depth: depth)
         } else if k == AstKind.call() {
-            InvariantEval.evalCalleeEnsuresBound(src, tokens, ast, extra, callN: node, env, inout out)
+            InvariantEval.evalCalleeEnsuresBound(src, tokens, ast, extra, callN: node, env, &out)
         } else if k == AstKind.binary() {
-            InvariantEval.evalBinaryBound(src, tokens, ast, extra, node: node, env, inout out, depth: depth)
+            InvariantEval.evalBinaryBound(src, tokens, ast, extra, node: node, env, &out, depth: depth)
         }
     }
 
@@ -282,12 +282,12 @@ pub struct InvariantEval {
             tEnv[w] = env[w]
             eEnv[w] = env[w]
         }
-        InvariantEval.applyCondToEnv(src, tokens, ast, cond: cond, negate: false, inout tEnv, depth: 0)
-        InvariantEval.applyCondToEnv(src, tokens, ast, cond: cond, negate: true, inout eEnv, depth: 0)
+        InvariantEval.applyCondToEnv(src, tokens, ast, cond: cond, negate: false, &tEnv, depth: 0)
+        InvariantEval.applyCondToEnv(src, tokens, ast, cond: cond, negate: true, &eEnv, depth: 0)
         var tv: Span<u64> = Span<u64>(stack: 4)
         var ev: Span<u64> = Span<u64>(stack: 4)
-        InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: extra[pair], tEnv, inout tv, depth: depth +% 1)
-        InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: extra[pair +% 1], eEnv, inout ev, depth: depth +% 1)
+        InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: extra[pair], tEnv, &tv, depth: depth +% 1)
+        InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: extra[pair +% 1], eEnv, &ev, depth: depth +% 1)
         let tLo: i64 = tv[0] as i64
         let tHi: i64 = tv[1] as i64
         let eLo: i64 = ev[0] as i64
@@ -306,10 +306,10 @@ pub struct InvariantEval {
         tmpEnv[0] = 0
         for ci in 0..cCnt {
             if cOff +% ci < extra.count && AstArena.nodeAux(ast, extra[cOff +% ci]) == 1 {
-                InvariantEval.applyCondToEnv(src, tokens, ast, cond: AstArena.nodeA(ast, extra[cOff +% ci]), negate: false, inout tmpEnv, depth: 0)
+                InvariantEval.applyCondToEnv(src, tokens, ast, cond: AstArena.nodeA(ast, extra[cOff +% ci]), negate: false, &tmpEnv, depth: 0)
             }
         }
-        InvariantEval.loadEnvSlot(tmpEnv, k: 0x0A37_7624 ^ 0xA5A5_5A5A, inout out)
+        InvariantEval.loadEnvSlot(tmpEnv, k: 0x0A37_7624 ^ 0xA5A5_5A5A, &out)
     }
 
     private static fun evalCalleeEnsuresBound(
@@ -339,7 +339,7 @@ pub struct InvariantEval {
             {
                 let metaOff: usize = AstArena.nodeA(ast, m) as usize
                 if metaOff +% 3 < extra.count && extra[metaOff +% 3] != 0 {
-                    InvariantEval.readEnsuresResult(src, tokens, ast, extra, specNode: extra[metaOff +% 3], inout out)
+                    InvariantEval.readEnsuresResult(src, tokens, ast, extra, specNode: extra[metaOff +% 3], &out)
                 }
                 return
             }
@@ -363,8 +363,8 @@ pub struct InvariantEval {
         }
         var lv: Span<u64> = Span<u64>(stack: 4)
         var rv: Span<u64> = Span<u64>(stack: 4)
-        InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), env, inout lv, depth: depth +% 1)
-        InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: AstArena.nodeB(ast, node), env, inout rv, depth: depth +% 1)
+        InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), env, &lv, depth: depth +% 1)
+        InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: AstArena.nodeB(ast, node), env, &rv, depth: depth +% 1)
         if (lv[2] | rv[2]) != 0 {
             return
         }

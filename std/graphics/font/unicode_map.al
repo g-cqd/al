@@ -185,7 +185,7 @@ pub linear struct UnicodeCoverage {
 suite "Pure-al System Font Discovery & Full-Unicode Minimap Coverage" {
     throws test "discovers macOS Typefaces & computes full-Unicode coverage + 256-bucket minimap" {
         var hex = Span<u8>(capacity: 12)
-        let hl: usize = FontDraw.formatCodePoint(0x2192, inout hex)
+        let hl: usize = FontDraw.formatCodePoint(0x2192, &hex)
         if Target.os != .macOS {
             return hl == 6 && hex[0] == 85 && hex[2] == 50
         }

@@ -77,12 +77,12 @@ pub struct TLS13RecordLayer: Sendable {
             inner[i] = plaintext[i]
         }
         inner[ptLen] = contentType
-        TLS13Schedule.buildRecordNonce(iv12, seq: seq, inout nonce)
+        TLS13Schedule.buildRecordNonce(iv12, seq: seq, &nonce)
 
         if isAES {
-            AES128GCM.seal(key, nonce, aad, aadLen: 5, inner, ptLen: innerLen, inout ct, inout tag)
+            AES128GCM.seal(key, nonce, aad, aadLen: 5, inner, ptLen: innerLen, &ct, &tag)
         } else {
-            ChaCha20Poly1305.seal(key, nonce, aad, aadLen: 5, inner, plaintextLen: innerLen, inout ct, inout tag)
+            ChaCha20Poly1305.seal(key, nonce, aad, aadLen: 5, inner, plaintextLen: innerLen, &ct, &tag)
         }
         for i in 0..innerLen {
             outRecord[5 +% i] = ct[i]
@@ -90,8 +90,8 @@ pub struct TLS13RecordLayer: Sendable {
         for i in 0..16 {
             outRecord[5 +% innerLen +% i] = tag[i]
         }
-        ConstantTime.wipe(inout inner)
-        ConstantTime.wipe(inout nonce)
+        ConstantTime.wipe(&inner)
+        ConstantTime.wipe(&nonce)
         5 +% cipherLen
     }
 
@@ -175,21 +175,21 @@ pub struct TLS13RecordLayer: Sendable {
         for i in 0..16 {
             tag[i] = record[5 +% innerLen +% i]
         }
-        TLS13Schedule.buildRecordNonce(iv12, seq: seq, inout nonce)
+        TLS13Schedule.buildRecordNonce(iv12, seq: seq, &nonce)
 
         let authOk: bool = isAES
-        ? AES128GCM.open(key, nonce, aad, aadLen: 5, ct, ctLen: innerLen, tag, inout inner)
-        : ChaCha20Poly1305.open(key, nonce, aad, aadLen: 5, ct, ciphertextLen: innerLen, tag, inout inner)
-        ConstantTime.wipe(inout nonce)
+        ? AES128GCM.open(key, nonce, aad, aadLen: 5, ct, ctLen: innerLen, tag, &inner)
+        : ChaCha20Poly1305.open(key, nonce, aad, aadLen: 5, ct, ciphertextLen: innerLen, tag, &inner)
+        ConstantTime.wipe(&nonce)
         if !authOk {
             for i in 0..innerLen {
                 plaintextOut[i] = 0
             }
-            ConstantTime.wipe(inout inner)
+            ConstantTime.wipe(&inner)
             return TLS13RecordOpenResult(ok: false, contentType: 0, plaintextLength: 0)
         }
-        let res: TLS13RecordOpenResult = TLS13RecordLayer.stripInnerPadding(inner, innerLen: innerLen, inout plaintextOut)
-        ConstantTime.wipe(inout inner)
+        let res: TLS13RecordOpenResult = TLS13RecordLayer.stripInnerPadding(inner, innerLen: innerLen, &plaintextOut)
+        ConstantTime.wipe(&inner)
         res
     }
 }
@@ -207,16 +207,16 @@ test "TLS13RecordLayer seals and opens AES-128-GCM and ChaCha20-Poly1305 records
     var ptOut = Span<u8>(capacity: 16_624)
     let msg: Span<u8> = "GET /record HTTP/1.1\r\n"
 
-    let aesLen: usize = TLS13RecordLayer.sealRecord(TLS13Constants.aes128GcmSha256, key, iv, seq: 0, contentType: TLS13Constants.contentApplicationData, msg, ptLen: msg.count, inout rec)
-    let aesOpen: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.aes128GcmSha256, key, iv, seq: 0, rec, recordLen: aesLen, inout ptOut)
+    let aesLen: usize = TLS13RecordLayer.sealRecord(TLS13Constants.aes128GcmSha256, key, iv, seq: 0, contentType: TLS13Constants.contentApplicationData, msg, ptLen: msg.count, &rec)
+    let aesOpen: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.aes128GcmSha256, key, iv, seq: 0, rec, recordLen: aesLen, &ptOut)
     let aesOk: bool = aesOpen.ok && aesOpen.contentType == 23 && aesOpen.plaintextLength == msg.count && ptOut[0] == 71
 
-    let ccLen: usize = TLS13RecordLayer.sealRecord(TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 1, contentType: TLS13Constants.contentApplicationData, msg, ptLen: msg.count, inout rec)
-    let ccOpen: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 1, rec, recordLen: ccLen, inout ptOut)
-    let wrongSeq: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 2, rec, recordLen: ccLen, inout ptOut)
+    let ccLen: usize = TLS13RecordLayer.sealRecord(TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 1, contentType: TLS13Constants.contentApplicationData, msg, ptLen: msg.count, &rec)
+    let ccOpen: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 1, rec, recordLen: ccLen, &ptOut)
+    let wrongSeq: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 2, rec, recordLen: ccLen, &ptOut)
     rec[6] = rec[6] ^ 0xFF
-    let tampered: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 1, rec, recordLen: ccLen, inout ptOut)
-    let badSuite: usize = TLS13RecordLayer.sealRecord(0x1302, key, iv, seq: 0, contentType: TLS13Constants.contentApplicationData, msg, ptLen: msg.count, inout rec)
+    let tampered: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 1, rec, recordLen: ccLen, &ptOut)
+    let badSuite: usize = TLS13RecordLayer.sealRecord(0x1302, key, iv, seq: 0, contentType: TLS13Constants.contentApplicationData, msg, ptLen: msg.count, &rec)
 
     aesLen > 0 && aesOk && ccOpen.ok && ccOpen.plaintextLength == msg.count && !wrongSeq.ok && !tampered.ok && badSuite == 0
 }

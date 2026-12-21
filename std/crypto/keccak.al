@@ -133,10 +133,10 @@ pub struct Keccak: CryptographicDigest, Sendable {
         var b = Span<u64>(capacity: 25)
         var c = Span<u64>(capacity: 5)
         for i in 0..24 {
-            Keccak.round(inout a, inout b, inout c, rc: Keccak.roundConstant(i))
+            Keccak.round(&a, &b, &c, rc: Keccak.roundConstant(i))
         }
-        ConstantTime.wipe(inout b)
-        ConstantTime.wipe(inout c)
+        ConstantTime.wipe(&b)
+        ConstantTime.wipe(&c)
     }
 
     /// XORs `byte` into byte position `pos` (`< 200`) of the little-endian lane state.
@@ -172,16 +172,16 @@ pub struct Keccak: CryptographicDigest, Sendable {
         }
         var pos: usize = 0
         for i in 0..count invariant pos < rate {
-            Keccak.xorByte(inout a, at: pos, msg[i])
+            Keccak.xorByte(&a, at: pos, msg[i])
             pos += 1
             if pos >= rate {
-                Keccak.permute(inout a)
+                Keccak.permute(&a)
                 pos = 0
             }
         }
-        Keccak.xorByte(inout a, at: pos, pad)
-        Keccak.xorByte(inout a, at: rate - 1, 0x80)
-        Keccak.permute(inout a)
+        Keccak.xorByte(&a, at: pos, pad)
+        Keccak.xorByte(&a, at: rate - 1, 0x80)
+        Keccak.permute(&a)
         var o: usize = 0
         for o < outputLength
         invariant o <= outputLength
@@ -193,10 +193,10 @@ pub struct Keccak: CryptographicDigest, Sendable {
             }
             o += take
             if o < outputLength {
-                Keccak.permute(inout a)
+                Keccak.permute(&a)
             }
         }
-        ConstantTime.wipe(inout a)
+        ConstantTime.wipe(&a)
     }
 
     /// SHA3-256 (FIPS 202): 32-byte digest of `msg[0..len]` into `out[0..32]`.
@@ -205,7 +205,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
         effects no_alloc, no_recursion
         requires count <= msg.count && count <= 1_000_000_000 && out.count >= 32
     } {
-        Keccak.sponge(msg, len: count, rate: 136, pad: 0x06, inout out, outputLength: 32)
+        Keccak.sponge(msg, len: count, rate: 136, pad: 0x06, &out, outputLength: 32)
     }
 
     /// SHA3-512 (FIPS 202): 64-byte digest of `msg[0..len]` into `out[0..64]`.
@@ -214,7 +214,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
         effects no_alloc, no_recursion
         requires count <= msg.count && count <= 1_000_000_000 && out.count >= 64
     } {
-        Keccak.sponge(msg, len: count, rate: 72, pad: 0x06, inout out, outputLength: 64)
+        Keccak.sponge(msg, len: count, rate: 72, pad: 0x06, &out, outputLength: 64)
     }
 
     /// SHAKE128 (FIPS 202): `out_len` bytes of output for `msg[0..len]`.
@@ -224,7 +224,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
         requires count <= msg.count && count <= 1_000_000_000
         requires outputLength <= out.count && outputLength <= 1_000_000_000
     } {
-        Keccak.sponge(msg, len: count, rate: 168, pad: 0x1f, inout out, outputLength: outputLength)
+        Keccak.sponge(msg, len: count, rate: 168, pad: 0x1f, &out, outputLength: outputLength)
     }
 
     /// SHAKE256 (FIPS 202): `out_len` bytes of output for `msg[0..len]`.
@@ -234,7 +234,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
         requires count <= msg.count && count <= 1_000_000_000
         requires outputLength <= out.count && outputLength <= 1_000_000_000
     } {
-        Keccak.sponge(msg, len: count, rate: 136, pad: 0x1f, inout out, outputLength: outputLength)
+        Keccak.sponge(msg, len: count, rate: 136, pad: 0x1f, &out, outputLength: outputLength)
     }
 }
 
@@ -243,8 +243,8 @@ suite "FIPS 202 SHA-3 and SHAKE known answers" {
         let msg: Span<u8> = "abc"
         var d0 = Span<u8>(capacity: 32)
         var d1 = Span<u8>(capacity: 32)
-        Keccak.sha3Digest256(msg, len: 0, inout d0)
-        Keccak.sha3Digest256(msg, len: 3, inout d1)
+        Keccak.sha3Digest256(msg, len: 0, &d0)
+        Keccak.sha3Digest256(msg, len: 3, &d1)
         // a7ffc6f8...8434a and 3a985da7...431532
         d0[0] == 0xa7 && d0[1] == 0xff && d0[30] == 0x43 && d0[31] == 0x4a
             && d1[0] == 0x3a && d1[1] == 0x98 && d1[30] == 0x15 && d1[31] == 0x32
@@ -262,9 +262,9 @@ suite "FIPS 202 SHA-3 and SHAKE known answers" {
         var d200 = Span<u8>(capacity: 32)
         var d136 = Span<u8>(capacity: 32)
         var d300 = Span<u8>(capacity: 32)
-        Keccak.sha3Digest256(a3, len: 200, inout d200)
-        Keccak.sha3Digest256(pat, len: 136, inout d136)
-        Keccak.sha3Digest256(pat, len: 300, inout d300)
+        Keccak.sha3Digest256(a3, len: 200, &d200)
+        Keccak.sha3Digest256(pat, len: 136, &d136)
+        Keccak.sha3Digest256(pat, len: 300, &d300)
         // 79f38ade...31787, 743bd32e...35cc45, 064af340...d61879
         d200[0] == 0x79 && d200[1] == 0xf3 && d200[31] == 0x87
             && d136[0] == 0x74 && d136[1] == 0x3b && d136[31] == 0x45
@@ -274,7 +274,7 @@ suite "FIPS 202 SHA-3 and SHAKE known answers" {
     test "SHA3-512 of 'abc'" {
         let msg: Span<u8> = "abc"
         var d = Span<u8>(capacity: 64)
-        Keccak.sha3Digest512(msg, len: 3, inout d)
+        Keccak.sha3Digest512(msg, len: 3, &d)
         // b751850b...4eec53f0
         d[0] == 0xb7 && d[1] == 0x51 && d[62] == 0x53 && d[63] == 0xf0
     }
@@ -283,14 +283,14 @@ suite "FIPS 202 SHA-3 and SHAKE known answers" {
         var empty = Span<u8>(capacity: 1)
         var s128 = Span<u8>(capacity: 32)
         var s256 = Span<u8>(capacity: 64)
-        Keccak.shake128(empty, len: 0, inout s128, outputLength: 32)
-        Keccak.shake256(empty, len: 0, inout s256, outputLength: 64)
+        Keccak.shake128(empty, len: 0, &s128, outputLength: 32)
+        Keccak.shake256(empty, len: 0, &s256, outputLength: 64)
         var pat = Span<u8>(capacity: 300)
         for i in 0..300 {
             pat[i] = ((i * 7 + 3) & 0xff) as u8
         }
         var long = Span<u8>(capacity: 200)
-        Keccak.shake128(pat, len: 300, inout long, outputLength: 200)
+        Keccak.shake128(pat, len: 300, &long, outputLength: 200)
         // 7f9c2ba4...66ef26, 46b9dd2b...b7c4be, e1fe170e...b8a3c5ea
         s128[0] == 0x7f && s128[1] == 0x9c && s128[31] == 0x26
             && s256[0] == 0x46 && s256[1] == 0xb9 && s256[63] == 0xbe

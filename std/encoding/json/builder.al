@@ -45,15 +45,15 @@ pub struct JSONBuilder: Sendable {
         requires n <= src.count && src.count <= 1_000_000_000 && cursor <= out.count + 1 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        var o: usize = JSONBuilder.byte(inout out, at: cursor, 34)
+        var o: usize = JSONBuilder.byte(&out, at: cursor, 34)
         if o > out.count {
             return out.count + 1
         }
-        o = JSONString.appendEscaped(inout out, at: o, src, length: n)
+        o = JSONString.appendEscaped(&out, at: o, src, length: n)
         if o > out.count {
             return out.count + 1
         }
-        JSONBuilder.byte(inout out, at: o, 34)
+        JSONBuilder.byte(&out, at: o, 34)
     }
 
     /// Appends an object key `"key":` (optionally prefixed with `,` when `comma` is true).
@@ -63,9 +63,9 @@ pub struct JSONBuilder: Sendable {
         requires name.count <= 1_000_000_000 && cursor <= out.count + 1 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        var o: usize = comma ? JSONBuilder.byte(inout out, at: cursor, 44) : cursor
-        o = JSONBuilder.string(inout out, at: o, name, length: name.count)
-        JSONBuilder.byte(inout out, at: o, 58)
+        var o: usize = comma ? JSONBuilder.byte(&out, at: cursor, 44) : cursor
+        o = JSONBuilder.string(&out, at: o, name, length: name.count)
+        JSONBuilder.byte(&out, at: o, 58)
     }
 
     /// Appends an unsigned 64-bit decimal integer.
@@ -78,7 +78,7 @@ pub struct JSONBuilder: Sendable {
         if cursor > out.count {
             return out.count + 1
         }
-        let next: usize = Bytes.putDecimal(inout out, at: cursor, value)
+        let next: usize = Bytes.putDecimal(&out, at: cursor, value)
         next == cursor ? (out.count + 1) : next
     }
 
@@ -90,14 +90,14 @@ pub struct JSONBuilder: Sendable {
         ensures result <= out.count + 1
     } {
         if value >= 0 {
-            return JSONBuilder.uint64(inout out, at: cursor, value as u64)
+            return JSONBuilder.uint64(&out, at: cursor, value as u64)
         }
-        var o: usize = JSONBuilder.byte(inout out, at: cursor, 45)
+        var o: usize = JSONBuilder.byte(&out, at: cursor, 45)
         if o > out.count {
             return out.count + 1
         }
         let mag: u64 = value == (-9_223_372_036_854_775_807 - 1) ? 9_223_372_036_854_775_808 : ((0 - value) as u64)
-        JSONBuilder.uint64(inout out, at: o, mag)
+        JSONBuilder.uint64(&out, at: o, mag)
     }
 
     /// Appends JSON boolean `true` or `false`.
@@ -108,9 +108,9 @@ pub struct JSONBuilder: Sendable {
         ensures result <= out.count + 1
     } {
         if value {
-            return JSONBuilder.raw(inout out, at: cursor, "true")
+            return JSONBuilder.raw(&out, at: cursor, "true")
         }
-        JSONBuilder.raw(inout out, at: cursor, "false")
+        JSONBuilder.raw(&out, at: cursor, "false")
     }
 
     /// Appends JSON `null`.
@@ -120,7 +120,7 @@ pub struct JSONBuilder: Sendable {
         requires cursor <= out.count + 1 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        JSONBuilder.raw(inout out, at: cursor, "null")
+        JSONBuilder.raw(&out, at: cursor, "null")
     }
 
     /// Appends indentation (`2 * depth` spaces) for pretty-printed JSON.
@@ -169,15 +169,15 @@ pub struct JSONBuilder: Sendable {
 test "JSONBuilder serializes objects, strings, integers, booleans, nulls and splits NDJSON" {
     var out = Span<u8>(capacity: 128)
     var o: usize = 0
-    o = JSONBuilder.byte(inout out, at: o, 123)
-    o = JSONBuilder.key(inout out, at: o, "id", comma: false)
-    o = JSONBuilder.int64(inout out, at: o, -42)
-    o = JSONBuilder.key(inout out, at: o, "ok", comma: true)
-    o = JSONBuilder.boolean(inout out, at: o, true)
-    o = JSONBuilder.key(inout out, at: o, "msg", comma: true)
+    o = JSONBuilder.byte(&out, at: o, 123)
+    o = JSONBuilder.key(&out, at: o, "id", comma: false)
+    o = JSONBuilder.int64(&out, at: o, -42)
+    o = JSONBuilder.key(&out, at: o, "ok", comma: true)
+    o = JSONBuilder.boolean(&out, at: o, true)
+    o = JSONBuilder.key(&out, at: o, "msg", comma: true)
     let txt: Span<u8> = "hi\n\"!"
-    o = JSONBuilder.string(inout out, at: o, txt, length: txt.count)
-    o = JSONBuilder.byte(inout out, at: o, 125)
+    o = JSONBuilder.string(&out, at: o, txt, length: txt.count)
+    o = JSONBuilder.byte(&out, at: o, 125)
     let want: Span<u8> = "{\"id\":-42,\"ok\":true,\"msg\":\"hi\\n\\\"!\"}"
     let nd: Span<u8> = "{\"a\":1}\r\n\n{\"b\":2}\n"
     let l1: u64 = JSONBuilder.nextNDJSONLine(nd, from: 0, end: nd.count)

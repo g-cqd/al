@@ -241,7 +241,7 @@ extension Parser {
             }
             var mode: ParamMode = .borrow
             try rejectLegacyArgumentMode()
-            if current.kind == .kwMut || isOwnershipPrefix("inout") {
+            if current.kind == .amp {
                 mode = .mut
                 advance()
             } else if isIdent("move") || isOwnershipPrefix("consume") {
@@ -492,10 +492,13 @@ extension Parser {
 }
 
 extension Parser {
-    /// `mut x` / `move x` arguments are spelled `inout x` / `consume x`.
+    /// Call-site exclusive arguments are spelled `&x` (not `mut x` or `inout x`), and ownership transfer is `consume x`.
     func rejectLegacyArgumentMode() throws(ParseError) {
         if current.kind == .kwMut {
-            throw ParseError(message: "'mut' was renamed: write 'inout x'", offset: current.offset)
+            throw ParseError(message: "'mut' was renamed: write '&x'", offset: current.offset)
+        }
+        if isOwnershipPrefix("inout") {
+            throw ParseError(message: "'inout' at call sites was replaced by '&': write '&x'", offset: current.offset)
         }
         if isIdent("move") {
             throw ParseError(message: "'move' was renamed: write 'consume x'", offset: current.offset)

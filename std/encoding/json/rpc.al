@@ -75,7 +75,7 @@ pub struct JSONRPC: Sendable {
         if TapeSlot.flags(tape[node]) == 0 {
             return Bytes.equals(buf, at: start, len: len, "2.0")
         }
-        let dec: usize = JSONString.unescape(buf, start: start, end: start + len, inout scratch)
+        let dec: usize = JSONString.unescape(buf, start: start, end: start + len, &scratch)
         dec <= scratch.count && Bytes.equals(scratch, at: 0, len: dec, "2.0")
     }
 
@@ -108,7 +108,7 @@ pub struct JSONRPC: Sendable {
         if methodNode >= tape.count || TapeSlot.tag(tape[methodNode]) != 4 {
             return JSONRPC.invalidEnvelope()
         }
-        let paramsNode: usize = JSONQuery.member(buf, tape, object: 0, "params", length: 6, inout scratch)
+        let paramsNode: usize = JSONQuery.member(buf, tape, object: 0, "params", length: 6, &scratch)
         if paramsNode != JSONRPC.absent && paramsNode < tape.count {
             let ptag: u64 = TapeSlot.tag(tape[paramsNode])
             if ptag != 5 && ptag != 6 {
@@ -141,8 +141,8 @@ pub struct JSONRPC: Sendable {
         if idTag != 0 && !JSONRPC.isValidID(buf, tape, node: idNode) {
             return JSONRPC.invalidEnvelope()
         }
-        let resNode: usize = JSONQuery.member(buf, tape, object: 0, "result", length: 6, inout scratch)
-        let errNode: usize = JSONQuery.member(buf, tape, object: 0, "error", length: 5, inout scratch)
+        let resNode: usize = JSONQuery.member(buf, tape, object: 0, "result", length: 6, &scratch)
+        let errNode: usize = JSONQuery.member(buf, tape, object: 0, "error", length: 5, &scratch)
         if resNode != JSONRPC.absent && errNode != JSONRPC.absent {
             return JSONRPC.invalidEnvelope()
         }
@@ -164,16 +164,16 @@ pub struct JSONRPC: Sendable {
         if count == 0 || TapeSlot.tag(tape[0]) != 5 {
             return JSONRPC.invalidEnvelope()
         }
-        let ver: usize = JSONQuery.member(buf, tape, object: 0, "jsonrpc", length: 7, inout scratch)
-        if !JSONRPC.isValidVersion(buf, tape, node: ver, inout scratch) {
+        let ver: usize = JSONQuery.member(buf, tape, object: 0, "jsonrpc", length: 7, &scratch)
+        if !JSONRPC.isValidVersion(buf, tape, node: ver, &scratch) {
             return JSONRPC.invalidEnvelope()
         }
-        let idNode: usize = JSONQuery.member(buf, tape, object: 0, "id", length: 2, inout scratch)
-        let methodNode: usize = JSONQuery.member(buf, tape, object: 0, "method", length: 6, inout scratch)
+        let idNode: usize = JSONQuery.member(buf, tape, object: 0, "id", length: 2, &scratch)
+        let methodNode: usize = JSONQuery.member(buf, tape, object: 0, "method", length: 6, &scratch)
         if methodNode != JSONRPC.absent {
-            return JSONRPC.classifyMethodMessage(buf, tape, methodNode: methodNode, idNode: idNode, inout scratch)
+            return JSONRPC.classifyMethodMessage(buf, tape, methodNode: methodNode, idNode: idNode, &scratch)
         }
-        JSONRPC.classifyResponse(buf, tape, idNode: idNode, inout scratch)
+        JSONRPC.classifyResponse(buf, tape, idNode: idNode, &scratch)
     }
 
     /// Writes a JSON-RPC 2.0 error response `{"jsonrpc":"2.0","id":<id|null>,"error":{"code":<code>,"message":"<msg>"}}`.
@@ -184,13 +184,13 @@ pub struct JSONRPC: Sendable {
         requires out.count <= 1_000_000_000 && message.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        var o: usize = JSONBuilder.raw(inout out, at: 0, "{\"jsonrpc\":\"2.0\",\"id\":")
-        o = hasID ? JSONBuilder.int64(inout out, at: o, id) : JSONBuilder.nullValue(inout out, at: o)
-        o = JSONBuilder.raw(inout out, at: o, ",\"error\":{\"code\":")
-        o = JSONBuilder.int64(inout out, at: o, code)
-        o = JSONBuilder.raw(inout out, at: o, ",\"message\":")
-        o = JSONBuilder.string(inout out, at: o, message, length: message.count)
-        JSONBuilder.raw(inout out, at: o, "}}")
+        var o: usize = JSONBuilder.raw(&out, at: 0, "{\"jsonrpc\":\"2.0\",\"id\":")
+        o = hasID ? JSONBuilder.int64(&out, at: o, id) : JSONBuilder.nullValue(&out, at: o)
+        o = JSONBuilder.raw(&out, at: o, ",\"error\":{\"code\":")
+        o = JSONBuilder.int64(&out, at: o, code)
+        o = JSONBuilder.raw(&out, at: o, ",\"message\":")
+        o = JSONBuilder.string(&out, at: o, message, length: message.count)
+        JSONBuilder.raw(&out, at: o, "}}")
     }
 
     /// Writes an LSP/MCP `Content-Length: <bodyLen>\r\n\r\n<body>` frame into `out`; returns total bytes or `out.count + 1`.
@@ -200,13 +200,13 @@ pub struct JSONRPC: Sendable {
         requires bodyLen <= body.count && body.count <= 1_000_000_000 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        var o: usize = JSONBuilder.raw(inout out, at: 0, "Content-Length: ")
-        o = JSONBuilder.uint64(inout out, at: o, bodyLen as u64)
-        o = JSONBuilder.raw(inout out, at: o, "\r\n\r\n")
+        var o: usize = JSONBuilder.raw(&out, at: 0, "Content-Length: ")
+        o = JSONBuilder.uint64(&out, at: o, bodyLen as u64)
+        o = JSONBuilder.raw(&out, at: o, "\r\n\r\n")
         if o > out.count || bodyLen > out.count - o {
             return out.count + 1
         }
-        let copied: usize = Bytes.copy(body, from: 0, inout out, at: o, count: bodyLen)
+        let copied: usize = Bytes.copy(body, from: 0, &out, at: o, count: bodyLen)
         copied == bodyLen ? (o + copied) : (out.count + 1)
     }
 }
@@ -216,16 +216,16 @@ test "JSONRPC classifies request, notification, result/error responses and rejec
     var stack = Span<u32>(capacity: 16)
     var scratch = Span<u8>(capacity: 64)
     let req: Span<u8> = "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\",\"params\":{}}"
-    let r1: u64 = JSONTape.parse(req, length: req.count, inout tape, inout stack, maxDepth: 8)
-    let e1: JSONRPCEnvelope = JSONRPC.classify(req, tape, count: (r1 & 0xFFFF_FFFF) as usize, inout scratch)
+    let r1: u64 = JSONTape.parse(req, length: req.count, &tape, &stack, maxDepth: 8)
+    let e1: JSONRPCEnvelope = JSONRPC.classify(req, tape, count: (r1 & 0xFFFF_FFFF) as usize, &scratch)
     let notif: Span<u8> = "{\"jsonrpc\":\"2.0\",\"method\":\"initialized\"}"
-    let r2: u64 = JSONTape.parse(notif, length: notif.count, inout tape, inout stack, maxDepth: 8)
-    let e2: JSONRPCEnvelope = JSONRPC.classify(notif, tape, count: (r2 & 0xFFFF_FFFF) as usize, inout scratch)
+    let r2: u64 = JSONTape.parse(notif, length: notif.count, &tape, &stack, maxDepth: 8)
+    let e2: JSONRPCEnvelope = JSONRPC.classify(notif, tape, count: (r2 & 0xFFFF_FFFF) as usize, &scratch)
     let bad: Span<u8> = "{\"jsonrpc\":\"1.0\",\"id\":1,\"method\":\"x\"}"
-    let r3: u64 = JSONTape.parse(bad, length: bad.count, inout tape, inout stack, maxDepth: 8)
-    let e3: JSONRPCEnvelope = JSONRPC.classify(bad, tape, count: (r3 & 0xFFFF_FFFF) as usize, inout scratch)
+    let r3: u64 = JSONTape.parse(bad, length: bad.count, &tape, &stack, maxDepth: 8)
+    let e3: JSONRPCEnvelope = JSONRPC.classify(bad, tape, count: (r3 & 0xFFFF_FFFF) as usize, &scratch)
     var errBuf = Span<u8>(capacity: 128)
-    let errLen: usize = JSONRPC.writeError(inout errBuf, id: 7, hasID: true, code: JSONRPCErrorCode.methodNotFound, message: "nope")
+    let errLen: usize = JSONRPC.writeError(&errBuf, id: 7, hasID: true, code: JSONRPCErrorCode.methodNotFound, message: "nope")
     let wantErr: Span<u8> = "{\"jsonrpc\":\"2.0\",\"id\":7,\"error\":{\"code\":-32601,\"message\":\"nope\"}}"
     e1.kind == JSONRPCKind.request && e1.payloadNode != 0xFFFF_FFFF
         && e2.kind == JSONRPCKind.notification

@@ -195,18 +195,18 @@ pub struct HPACKDynamicTable {
 
 test "Hpack prefix integer matches RFC 7541 C.1.1/C.1.2 (10 & 1337) and dynamic table evicts cleanly" {
     var b = Span<u8>(capacity: 16)
-    let w1: usize = HPACK.encodeInteger(inout b, at: 0, prefixByte: 0x80, prefixBits: 5, value: 10)
+    let w1: usize = HPACK.encodeInteger(&b, at: 0, prefixByte: 0x80, prefixBits: 5, value: 10)
     let d1: HPACKIntegerResult = HPACK.decodeInteger(b, at: 0, limit: w1, prefixBits: 5)
 
     // RFC 7541 C.1.2: 1337 with 5-bit prefix -> 0x1F, 0x9A, 0x0A (3 bytes)
-    let w2: usize = HPACK.encodeInteger(inout b, at: 0, prefixByte: 0x00, prefixBits: 5, value: 1337)
+    let w2: usize = HPACK.encodeInteger(&b, at: 0, prefixByte: 0x00, prefixBits: 5, value: 1337)
     let d2: HPACKIntegerResult = HPACK.decodeInteger(b, at: 0, limit: w2, prefixBits: 5)
 
     var sizes = Span<u32>(capacity: 8)
     var tbl: HPACKDynamicTable = HPACKDynamicTable(capacity: 8, maximumBytes: 128)
-    let ins1: bool = tbl.insert(inout sizes, entrySize: 64)
-    let ins2: bool = tbl.insert(inout sizes, entrySize: 64)
-    let ins3: bool = tbl.insert(inout sizes, entrySize: 64) // must evict oldest -> used_bytes == 128!
+    let ins1: bool = tbl.insert(&sizes, entrySize: 64)
+    let ins2: bool = tbl.insert(&sizes, entrySize: 64)
+    let ins3: bool = tbl.insert(&sizes, entrySize: 64) // must evict oldest -> used_bytes == 128!
 
     w1 == 1 && d1.ok && d1.value == 10
         && w2 == 3 && b[0] == 0x1F && b[1] == 0x9A && b[2] == 0x0A && d2.ok && d2.value == 1337

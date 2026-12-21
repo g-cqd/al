@@ -74,9 +74,9 @@ pub struct QUICPacket: Sendable {
         requires secret32.count >= 32 && key16.count >= 16 && iv12.count >= 12 && hp16.count >= 16
     } {
         var emptyCtx = Span<u8>(capacity: 1)
-        HKDFSHA256.expandLabel(secret32, "quic key", labelLength: 8, emptyCtx, contextLength: 0, inout key16, outputLength: 16)
-        HKDFSHA256.expandLabel(secret32, "quic iv", labelLength: 7, emptyCtx, contextLength: 0, inout iv12, outputLength: 12)
-        HKDFSHA256.expandLabel(secret32, "quic hp", labelLength: 7, emptyCtx, contextLength: 0, inout hp16, outputLength: 16)
+        HKDFSHA256.expandLabel(secret32, "quic key", labelLength: 8, emptyCtx, contextLength: 0, &key16, outputLength: 16)
+        HKDFSHA256.expandLabel(secret32, "quic iv", labelLength: 7, emptyCtx, contextLength: 0, &iv12, outputLength: 12)
+        HKDFSHA256.expandLabel(secret32, "quic hp", labelLength: 7, emptyCtx, contextLength: 0, &hp16, outputLength: 16)
     }
 
     /// RFC 9001 §5.2 / Appendix A.1: derives client or server Initial traffic secret (`32B`) + `(key16, iv12, hp16)` from DCID.
@@ -92,16 +92,16 @@ pub struct QUICPacket: Sendable {
         var initSecret = Span<u8>(capacity: 32)
         var dirSecret = Span<u8>(capacity: 32)
         var emptyCtx = Span<u8>(capacity: 1)
-        QUICPacket.writeV1Salt(inout salt)
-        HKDFSHA256.extract(salt, saltLength: 20, dcid, inputKeyMaterialLength: dcidLen, inout initSecret)
+        QUICPacket.writeV1Salt(&salt)
+        HKDFSHA256.extract(salt, saltLength: 20, dcid, inputKeyMaterialLength: dcidLen, &initSecret)
         if forClient {
-            HKDFSHA256.expandLabel(initSecret, "client in", labelLength: 9, emptyCtx, contextLength: 0, inout dirSecret, outputLength: 32)
+            HKDFSHA256.expandLabel(initSecret, "client in", labelLength: 9, emptyCtx, contextLength: 0, &dirSecret, outputLength: 32)
         } else {
-            HKDFSHA256.expandLabel(initSecret, "server in", labelLength: 9, emptyCtx, contextLength: 0, inout dirSecret, outputLength: 32)
+            HKDFSHA256.expandLabel(initSecret, "server in", labelLength: 9, emptyCtx, contextLength: 0, &dirSecret, outputLength: 32)
         }
-        QUICPacket.derivePacketKeys(dirSecret, inout key16, inout iv12, inout hp16)
-        ConstantTime.wipe(inout initSecret)
-        ConstantTime.wipe(inout dirSecret)
+        QUICPacket.derivePacketKeys(dirSecret, &key16, &iv12, &hp16)
+        ConstantTime.wipe(&initSecret)
+        ConstantTime.wipe(&dirSecret)
     }
 
     /// RFC 9001 §5.4.1 AES-128-ECB Header Protection mask (`mask5 = AES_ECB(hpKey16, sample16)[0..5)`).
@@ -112,13 +112,13 @@ pub struct QUICPacket: Sendable {
     } {
         var rk = Span<u8>(capacity: 176)
         var full = Span<u8>(capacity: 16)
-        AES128GCM.expandKey(hpKey16, inout rk)
-        AES128GCM.encryptBlock(rk, sample16, inout full)
+        AES128GCM.expandKey(hpKey16, &rk)
+        AES128GCM.encryptBlock(rk, sample16, &full)
         for i in 0..5 {
             mask5[i] = full[i]
         }
-        ConstantTime.wipe(inout rk)
-        ConstantTime.wipe(inout full)
+        ConstantTime.wipe(&rk)
+        ConstantTime.wipe(&full)
     }
 
     /// Protects one RFC 9000 §17.3 Short-Header (`1-RTT`) QUIC packet with 4-byte packet number, AES-128-GCM AEAD,
@@ -156,8 +156,8 @@ pub struct QUICPacket: Sendable {
         for i in 0..hdrLen {
             aad[i] = outPacket[i]
         }
-        TLS13Schedule.buildRecordNonce(iv12, seq: packetNumber, inout nonce)
-        AES128GCM.seal(key16, nonce, aad, aadLen: hdrLen, payload, ptLen: payloadLen, inout ct, inout tag)
+        TLS13Schedule.buildRecordNonce(iv12, seq: packetNumber, &nonce)
+        AES128GCM.seal(key16, nonce, aad, aadLen: hdrLen, payload, ptLen: payloadLen, &ct, &tag)
         for i in 0..payloadLen {
             outPacket[hdrLen +% i] = ct[i]
         }
@@ -171,12 +171,12 @@ pub struct QUICPacket: Sendable {
         for i in 0..16 {
             sample[i] = outPacket[hdrLen +% i]
         }
-        QUICPacket.headerProtectionMask(hpKey16, sample, inout mask)
+        QUICPacket.headerProtectionMask(hpKey16, sample, &mask)
         outPacket[0] = outPacket[0] ^ (mask[0] & 0x1F)
         for i in 0..4 {
             outPacket[pnOff +% i] = outPacket[pnOff +% i] ^ mask[1 +% i]
         }
-        ConstantTime.wipe(inout nonce)
+        ConstantTime.wipe(&nonce)
         hdrLen +% payloadLen +% 16
     }
 
@@ -202,7 +202,7 @@ pub struct QUICPacket: Sendable {
         for i in 0..16 {
             sample[i] = packet[sampleOff +% i]
         }
-        QUICPacket.headerProtectionMask(hpKey16, sample, inout mask)
+        QUICPacket.headerProtectionMask(hpKey16, sample, &mask)
 
         let clearFirst: u8 = packet[0] ^ (mask[0] & 0x1F)
         let pnLen: usize = ((clearFirst & 0x03) as usize) +% 1
@@ -237,9 +237,9 @@ pub struct QUICPacket: Sendable {
         for i in 0..16 {
             tag[i] = packet[hdrLen +% ctLen +% i]
         }
-        TLS13Schedule.buildRecordNonce(iv12, seq: pn, inout nonce)
-        let ok: bool = AES128GCM.open(key16, nonce, aad, aadLen: hdrLen, ct, ctLen: ctLen, tag, inout payloadOut)
-        ConstantTime.wipe(inout nonce)
+        TLS13Schedule.buildRecordNonce(iv12, seq: pn, &nonce)
+        let ok: bool = AES128GCM.open(key16, nonce, aad, aadLen: hdrLen, ct, ctLen: ctLen, tag, &payloadOut)
+        ConstantTime.wipe(&nonce)
         ok ? QUICPacketOpenResult(ok: true, packetNumber: pn, payloadLength: ctLen)
         : QUICPacketOpenResult(ok: false, packetNumber: 0, payloadLength: 0)
     }
@@ -256,9 +256,9 @@ pub struct QUICPacket: Sendable {
     } {
         out[offset] = fin ? 0x0F : 0x0E // 0x08 | OFF(0x04) | LEN(0x02) | FIN(0x01)
         var p: usize = offset +% 1
-        p = p +% QUICWire.encodeVariableInteger(inout out, at: p, streamId)
-        p = p +% QUICWire.encodeVariableInteger(inout out, at: p, streamOffset)
-        p = p +% QUICWire.encodeVariableInteger(inout out, at: p, dataLen as u64)
+        p = p +% QUICWire.encodeVariableInteger(&out, at: p, streamId)
+        p = p +% QUICWire.encodeVariableInteger(&out, at: p, streamOffset)
+        p = p +% QUICWire.encodeVariableInteger(&out, at: p, dataLen as u64)
         for i in 0..dataLen {
             out[p +% i] = data[i]
         }
@@ -320,7 +320,7 @@ test "QUICPacket matches official RFC 9001 Appendix A.1 Initial keys & protects/
     var cKey = Span<u8>(capacity: 16)
     var cIv = Span<u8>(capacity: 12)
     var cHp = Span<u8>(capacity: 16)
-    QUICPacket.deriveInitialKeys(dcid, dcidLen: 8, forClient: true, inout cKey, inout cIv, inout cHp)
+    QUICPacket.deriveInitialKeys(dcid, dcidLen: 8, forClient: true, &cKey, &cIv, &cHp)
     // RFC 9001 A.1 Client Initial key: 1f369613dd76d5467730efcbe3b1a22d
     // RFC 9001 A.1 Client Initial iv:  fa044b2f42a3fd3b46fb255c
     // RFC 9001 A.1 Client Initial hp:  9f50449e04a0e810283a1e9933adedd2
@@ -331,21 +331,21 @@ test "QUICPacket matches official RFC 9001 Appendix A.1 Initial keys & protects/
     // Protect + unprotect Short-Header 1-RTT packet carrying a STREAM frame
     var frameBuf = Span<u8>(capacity: 128)
     let data: Span<u8> = "hello-quic-v1!"
-    let fLen: usize = QUICPacket.encodeStreamFrame(inout frameBuf, at: 0, streamId: 4, streamOffset: 0, data, dataLen: data.count, fin: true)
+    let fLen: usize = QUICPacket.encodeStreamFrame(&frameBuf, at: 0, streamId: 4, streamOffset: 0, data, dataLen: data.count, fin: true)
     var pkt = Span<u8>(capacity: 256)
-    let pLen: usize = QUICPacket.protectShortPacket(cKey, cIv, cHp, dcid, dcidLen: 8, packetNumber: 42, frameBuf, payloadLen: fLen, inout pkt)
+    let pLen: usize = QUICPacket.protectShortPacket(cKey, cIv, cHp, dcid, dcidLen: 8, packetNumber: 42, frameBuf, payloadLen: fLen, &pkt)
     var decPayload = Span<u8>(capacity: 1500)
-    let opened: QUICPacketOpenResult = QUICPacket.unprotectShortPacket(cKey, cIv, cHp, dcidLen: 8, pkt, packetLen: pLen, inout decPayload)
+    let opened: QUICPacketOpenResult = QUICPacket.unprotectShortPacket(cKey, cIv, cHp, dcidLen: 8, pkt, packetLen: pLen, &decPayload)
     let sf: QUICStreamFrameResult = QUICPacket.decodeStreamFrame(decPayload, at: 0, limit: opened.payloadLength)
     let firstByteOk: bool = sf.ok && sf.streamId == 4 && sf.fin && sf.dataLength == 14 && decPayload[sf.dataStart] == 104
 
     // RFC 9001 §6.6: at the AES-GCM confidentiality limit the packet is refused (key update required).
     var limitPkt = Span<u8>(capacity: 256)
-    let atLimit: usize = QUICPacket.protectShortPacket(cKey, cIv, cHp, dcid, dcidLen: 8, packetNumber: 8_388_608, frameBuf, payloadLen: fLen, inout limitPkt)
+    let atLimit: usize = QUICPacket.protectShortPacket(cKey, cIv, cHp, dcid, dcidLen: 8, packetNumber: 8_388_608, frameBuf, payloadLen: fLen, &limitPkt)
 
     // Tampered packet MUST fail authentication and wipe decPayload!
     pkt[pLen - 1] = pkt[pLen - 1] ^ 1
-    let badOpen: QUICPacketOpenResult = QUICPacket.unprotectShortPacket(cKey, cIv, cHp, dcidLen: 8, pkt, packetLen: pLen, inout decPayload)
+    let badOpen: QUICPacketOpenResult = QUICPacket.unprotectShortPacket(cKey, cIv, cHp, dcidLen: 8, pkt, packetLen: pLen, &decPayload)
 
     keyOk && ivOk && hpOk && opened.ok && opened.packetNumber == 42 && firstByteOk && !badOpen.ok && decPayload[0] == 0 && atLimit == 0
 }

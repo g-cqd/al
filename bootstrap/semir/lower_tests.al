@@ -44,21 +44,21 @@ test "SH-2 iterative AST -> SemIR lowerer builds typed SSA, LIFO defer exit edge
     astCnt[0] = 1
     var extra: Span<u32> = Span<u32>(stack: 32)
 
-    let c10: u32 = SemLowerTestHelpers.pushNode(inout ast, inout astCnt, kind: SemLowerKind.intLit(), aux: 0, tok: 10, a: 0, b: 0)
-    let c20: u32 = SemLowerTestHelpers.pushNode(inout ast, inout astCnt, kind: SemLowerKind.intLit(), aux: 0, tok: 20, a: 0, b: 0)
-    let letA: u32 = SemLowerTestHelpers.pushNode(inout ast, inout astCnt, kind: SemLowerKind.letStmt(), aux: 0, tok: 100, a: 0, b: c10)
-    let letB: u32 = SemLowerTestHelpers.pushNode(inout ast, inout astCnt, kind: SemLowerKind.letStmt(), aux: 0, tok: 101, a: 0, b: c20)
-    let defS: u32 = SemLowerTestHelpers.pushNode(inout ast, inout astCnt, kind: SemLowerKind.deferStmt(), aux: 0, tok: 0, a: 77, b: 0)
-    let refA: u32 = SemLowerTestHelpers.pushNode(inout ast, inout astCnt, kind: SemLowerKind.ident(), aux: 0, tok: 100, a: 0, b: 0)
-    let refB: u32 = SemLowerTestHelpers.pushNode(inout ast, inout astCnt, kind: SemLowerKind.ident(), aux: 0, tok: 101, a: 0, b: 0)
-    let sumExpr: u32 = SemLowerTestHelpers.pushNode(inout ast, inout astCnt, kind: SemLowerKind.binary(), aux: 52, tok: 0, a: refA, b: refB)
-    let retS: u32 = SemLowerTestHelpers.pushNode(inout ast, inout astCnt, kind: SemLowerKind.returnStmt(), aux: 0, tok: 0, a: sumExpr, b: 0)
+    let c10: u32 = SemLowerTestHelpers.pushNode(&ast, &astCnt, kind: SemLowerKind.intLit(), aux: 0, tok: 10, a: 0, b: 0)
+    let c20: u32 = SemLowerTestHelpers.pushNode(&ast, &astCnt, kind: SemLowerKind.intLit(), aux: 0, tok: 20, a: 0, b: 0)
+    let letA: u32 = SemLowerTestHelpers.pushNode(&ast, &astCnt, kind: SemLowerKind.letStmt(), aux: 0, tok: 100, a: 0, b: c10)
+    let letB: u32 = SemLowerTestHelpers.pushNode(&ast, &astCnt, kind: SemLowerKind.letStmt(), aux: 0, tok: 101, a: 0, b: c20)
+    let defS: u32 = SemLowerTestHelpers.pushNode(&ast, &astCnt, kind: SemLowerKind.deferStmt(), aux: 0, tok: 0, a: 77, b: 0)
+    let refA: u32 = SemLowerTestHelpers.pushNode(&ast, &astCnt, kind: SemLowerKind.ident(), aux: 0, tok: 100, a: 0, b: 0)
+    let refB: u32 = SemLowerTestHelpers.pushNode(&ast, &astCnt, kind: SemLowerKind.ident(), aux: 0, tok: 101, a: 0, b: 0)
+    let sumExpr: u32 = SemLowerTestHelpers.pushNode(&ast, &astCnt, kind: SemLowerKind.binary(), aux: 52, tok: 0, a: refA, b: refB)
+    let retS: u32 = SemLowerTestHelpers.pushNode(&ast, &astCnt, kind: SemLowerKind.returnStmt(), aux: 0, tok: 0, a: sumExpr, b: 0)
 
     extra[0] = letA
     extra[1] = letB
     extra[2] = defS
     extra[3] = retS
-    let blk: u32 = SemLowerTestHelpers.pushNode(inout ast, inout astCnt, kind: SemLowerKind.block(), aux: 4, tok: 0, a: 0, b: 4)
+    let blk: u32 = SemLowerTestHelpers.pushNode(&ast, &astCnt, kind: SemLowerKind.block(), aux: 4, tok: 0, a: 0, b: 4)
 
     var locals: Span<u32> = Span<u32>(stack: 64)
     var localCnt: Span<u32> = Span<u32>(stack: 1)
@@ -67,7 +67,7 @@ test "SH-2 iterative AST -> SemIR lowerer builds typed SSA, LIFO defer exit edge
     var instCnt: Span<u32> = Span<u32>(stack: 1)
 
     let lastID: u32 = SemAstLower.lowerBlock(
-        ast, extra, blockNode: blk, inout locals, inout localCnt, inout blocks, blockID: 0, inout words, inout instCnt
+        ast, extra, blockNode: blk, &locals, &localCnt, &blocks, blockID: 0, &words, &instCnt
     )
     // Expect 5 SemIR instructions: [0]=const 10, [1]=const 20, [2]=addChecked(0,1), [3]=deferEdge(77), [4]=ret(2)
     let total: u32 = instCnt[0]
@@ -77,12 +77,12 @@ test "SH-2 iterative AST -> SemIR lowerer builds typed SSA, LIFO defer exit edge
     let opRet: u8 = SemInstBuf.unpackOp(SemInstBuf.readWord0(words, id: 4))
 
     var ifcDiag: Span<u32> = Span<u32>(stack: 4)
-    let ifcErr: u32 = SemIfcCheck.checkFunction(words, instCount: total as usize, retQual: 0, inout ifcDiag)
+    let ifcErr: u32 = SemIfcCheck.checkFunction(words, instCount: total as usize, retQual: 0, &ifcDiag)
     var absBuf: Span<u64> = Span<u64>(stack: 128)
     var penLt: Span<u64> = Span<u64>(stack: 64)
     var penLe: Span<u64> = Span<u64>(stack: 64)
     let promoted: usize = SemVerifyPass.runPass(
-        inout words, instCount: total as usize, inout absBuf, inout penLt, inout penLe
+        &words, instCount: total as usize, &absBuf, &penLt, &penLe
     )
     let addFlags: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: 2))
     let overflowProved: bool = (addFlags & SemOp.flagOverflowProven()) != 0

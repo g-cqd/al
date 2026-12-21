@@ -76,10 +76,10 @@ pub struct LEB128: Sendable {
 suite "LEB128" {
     throws test "known encodings and round trips" {
         var buf = Span<u8>(capacity: 32)
-        let n0: usize = LEB128.encodeU64(0, inout buf, at: 0)
-        let n1: usize = LEB128.encodeU64(624485, inout buf, at: 1) // DWARF example: e5 8e 26
+        let n0: usize = LEB128.encodeU64(0, &buf, at: 0)
+        let n1: usize = LEB128.encodeU64(624485, &buf, at: 1) // DWARF example: e5 8e 26
         let maximumAt: usize = 1 + n1
-        let n2: usize = LEB128.encodeU64(0xFFFFFFFFFFFFFFFF, inout buf, at: maximumAt)
+        let n2: usize = LEB128.encodeU64(0xFFFFFFFFFFFFFFFF, &buf, at: maximumAt)
         let a: LEB128Value = try LEB128.decodeU64(buf, at: 0, len: 32)
         let b: LEB128Value = try LEB128.decodeU64(buf, at: 1, len: 32)
         let c: LEB128Value = try LEB128.decodeU64(buf, at: maximumAt, len: 32)

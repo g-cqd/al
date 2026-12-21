@@ -31,7 +31,7 @@ pub struct UDP: Sendable {
         effects no_alloc, no_recursion
         requires address.count >= 16
     } {
-        POSIXNet.encodeLoopback(inout address, port: port)
+        POSIXNet.encodeLoopback(&address, port: port)
     }
 
     /// Decodes the host-order UDP port from a `sockaddr_in` buffer.
@@ -85,7 +85,7 @@ pub linear struct UDPSocket: Releasable {
             throw .sendFailed
         }
         var destination = Span<u8>(capacity: 16)
-        POSIXNet.encodeLoopback(inout destination, port: peerPort)
+        POSIXNet.encodeLoopback(&destination, port: peerPort)
         let sentCount: i64 = sendto(self.fileDescriptor, buffer, length, 0, destination, 16)
         if sentCount < 0 {
             throw .sendFailed
@@ -103,7 +103,7 @@ pub linear struct UDPSocket: Releasable {
             return -1
         }
         var destination = Span<u8>(capacity: 16)
-        POSIXNet.encodeLoopback(inout destination, port: peerPort)
+        POSIXNet.encodeLoopback(&destination, port: peerPort)
         sendto(self.fileDescriptor, buffer, length, POSIXNet.messageDontWait, destination, 16)
     }
 
@@ -117,7 +117,7 @@ pub linear struct UDPSocket: Releasable {
             throw .receiveFailed
         }
         var peerLength: Span<u32> = [16]
-        let receivedCount: i64 = recvfrom(self.fileDescriptor, inout buffer, length, 0, inout peerAddress, inout peerLength)
+        let receivedCount: i64 = recvfrom(self.fileDescriptor, &buffer, length, 0, &peerAddress, &peerLength)
         if receivedCount < 0 {
             throw .receiveFailed
         }
@@ -140,7 +140,7 @@ test "UDPSocket loopback datagram round-trip with SO_REUSEPORT" {
 
         var receiveBuffer = Span<u8>(capacity: 16)
         var peerAddress = Span<u8>(capacity: 16)
-        let receivedCount: i64 = try server.receiveFrom(inout receiveBuffer, length: 16, inout peerAddress)
+        let receivedCount: i64 = try server.receiveFrom(&receiveBuffer, length: 16, &peerAddress)
         let peerPort: u16 = UDP.decodePort(peerAddress)
 
         succeeded = sentCount == 4 && receivedCount == 4 && peerPort == client.port()

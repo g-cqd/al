@@ -139,15 +139,15 @@ pub struct JSONNumber: Sendable {
         state[0] = 0
         state[1] = 0
         state[2] = 0
-        var p: usize = JSONNumber.scanIntDigits(buf, from: start + (neg as usize), end: limit, inout state)
+        var p: usize = JSONNumber.scanIntDigits(buf, from: start + (neg as usize), end: limit, &state)
         if p < limit && buf[p] == 46 {
-            p = JSONNumber.scanFraction(buf, from: p + 1, end: limit, inout state)
+            p = JSONNumber.scanFraction(buf, from: p + 1, end: limit, &state)
         }
         var exp: i64 = state[1]
         if p < limit && (buf[p] == 101 || buf[p] == 69) {
             exp = JSONNumber.addExponent(base: exp, parsed: JSONNumber.parseExpValue(buf, from: p + 1, end: limit))
         }
-        JSONNumber.normalizeInto(inout out, neg: neg, mantissa: state[0], exp: exp, trunc: state[2])
+        JSONNumber.normalizeInto(&out, neg: neg, mantissa: state[0], exp: exp, trunc: state[2])
         true
     }
 
@@ -160,10 +160,10 @@ pub struct JSONNumber: Sendable {
     } {
         var a = Span<i64>(capacity: 4)
         var b = Span<i64>(capacity: 4)
-        if !JSONNumber.decompose(aBuf, start: aStart, end: aEnd, inout a) {
+        if !JSONNumber.decompose(aBuf, start: aStart, end: aEnd, &a) {
             return false
         }
-        if !JSONNumber.decompose(bBuf, start: bStart, end: bEnd, inout b) {
+        if !JSONNumber.decompose(bBuf, start: bStart, end: bEnd, &b) {
             return false
         }
         a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == 0 && b[3] == 0
@@ -259,10 +259,10 @@ pub struct JSONNumber: Sendable {
     } {
         var a = Span<i64>(capacity: 4)
         var b = Span<i64>(capacity: 4)
-        if !JSONNumber.decompose(aBuf, start: aStart, end: aEnd, inout a) {
+        if !JSONNumber.decompose(aBuf, start: aStart, end: aEnd, &a) {
             return 0
         }
-        if !JSONNumber.decompose(bBuf, start: bStart, end: bEnd, inout b) {
+        if !JSONNumber.decompose(bBuf, start: bStart, end: bEnd, &b) {
             return 0
         }
         if a[1] <= 0 && b[1] <= 0 {

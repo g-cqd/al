@@ -327,7 +327,7 @@ pub fun TextField(
     }
     let hasText: bool = buffer.length() > 0
     var viewBuf = Span<u8>(capacity: 260)
-    let count: usize = buffer.renderBytes(inout viewBuf, showCaret: focused)
+    let count: usize = buffer.renderBytes(&viewBuf, showCaret: focused)
     let ring: u32 = focused ? theme.accent : theme.cardBorder
     let ringW: f32 = focused ? 2.0 : 1.0
     ZStack {

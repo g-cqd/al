@@ -76,7 +76,7 @@ pub linear struct SystemFontIndex {
             return 0
         }
         let b: u64 = (familyIdx as u64) * 4
-        self.copyStr(off: unsafe { UnsafeRawBuffer.load<u32>(self.families, at: b) }, len: unsafe { UnsafeRawBuffer.load<u32>(self.families, at: b + 1) }, inout out)
+        self.copyStr(off: unsafe { UnsafeRawBuffer.load<u32>(self.families, at: b) }, len: unsafe { UnsafeRawBuffer.load<u32>(self.families, at: b + 1) }, &out)
     }
 
     private fun resolveFontIndex(familyIdx: u32, faceIdx: u32) -> u32 {
@@ -99,7 +99,7 @@ pub linear struct SystemFontIndex {
             return 0
         }
         let b: u64 = (fi as u64) * 8
-        self.copyStr(off: unsafe { UnsafeRawBuffer.load<u32>(self.fonts, at: b + 3) }, len: unsafe { UnsafeRawBuffer.load<u32>(self.fonts, at: b + 4) }, inout out)
+        self.copyStr(off: unsafe { UnsafeRawBuffer.load<u32>(self.fonts, at: b + 3) }, len: unsafe { UnsafeRawBuffer.load<u32>(self.fonts, at: b + 4) }, &out)
     }
 
     /// Memory-maps the `.ttf` file for `(familyIdx, faceIdx)` as a zero-copy `FontData`.

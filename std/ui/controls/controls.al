@@ -258,7 +258,7 @@ suite "al.std.ui.controls.controls workspace components and ScrollView" {
                         Toolbar("Workspace", subtitle: "Pure-al Metal", theme: theme) {
                             Badge("120 Hz", tint: theme.success)
                         }
-                        ScrollView(inout scrollY, contentHeight: 600.0, viewportHeight: 200.0, id: 900, theme: theme) {
+                        ScrollView(&scrollY, contentHeight: 600.0, viewportHeight: 200.0, id: 900, theme: theme) {
                             ListRow("First Note", subtitle: "Declarative GPU UI", selected: true, theme: theme) {}
                             ListRow("Second Note", subtitle: "4-bin subpixel SF Pro", theme: theme) {}
                         }.frame(height: 200.0)

@@ -55,7 +55,7 @@ pub struct ComponentFormat: Sendable {
 /// Zero-allocation declarative signed integer text label (`TextInt(count, size: 28.0)`).
 pub fun TextInt(_ value: i64, size: f32 = 16.0) -> View {
     var buf = Span<u8>(capacity: 24)
-    let n: usize = ComponentFormat.signed64(value, inout buf)
+    let n: usize = ComponentFormat.signed64(value, &buf)
     TextBytes(buf, count: n).font(size: size)
 }
 
@@ -64,7 +64,7 @@ pub fun TextPercent(_ fraction: f32, size: f32 = 14.0) -> View {
     let clamped: f32 = FloatMath.clamp(FloatMath.sanitize(fraction, fallback: 0.0), lower: 0.0, upper: 1.0)
     let pct: i64 = FloatMath.roundToInt32(clamped * 100.0) as i64
     var buf = Span<u8>(capacity: 24)
-    let n: usize = ComponentFormat.signed64(pct, inout buf)
+    let n: usize = ComponentFormat.signed64(pct, &buf)
     if n < buf.count {
         buf[n] = 37
         return TextBytes(buf, count: n + 1).font(size: size)
@@ -320,10 +320,10 @@ suite "al.std.ui.controls.components SwiftUI-grade declarative kit" {
             ZStack {
                 VStack(spacing: 12.0) {
                     Section("CONTROLS", theme: theme) {
-                        Toggle("Dark Mode", inout darkOn, theme: theme, id: 401)
+                        Toggle("Dark Mode", &darkOn, theme: theme, id: 401)
                         Divider(color: theme.separator)
-                        StepperRow("Count", inout count, min: 0, max: 20, theme: theme)
-                        SliderBar("Load", inout progress, theme: theme)
+                        StepperRow("Count", &count, min: 0, max: 20, theme: theme)
+                        SliderBar("Load", &progress, theme: theme)
                     }
                     HStack(spacing: 10.0) {
                         StatCard("ITEMS", value: count, tint: theme.accent, theme: theme).flex(1.0)
@@ -338,7 +338,7 @@ suite "al.std.ui.controls.components SwiftUI-grade declarative kit" {
         let laid: u32 = UISceneEngine.layout(scene, size: Size(width: 480.0, height: 420.0))
         let drawn: u32 = UISceneEngine.paint(scene, dl, size: Size(width: 480.0, height: 420.0))
         scene.setInteraction(hoveredID: 401, pressedID: 0, triggeredID: 401)
-        let _n2: u32 = renderScene(scene) { Toggle("Dark Mode", inout darkOn, theme: theme, id: 401) }
+        let _n2: u32 = renderScene(scene) { Toggle("Dark Mode", &darkOn, theme: theme, id: 401) }
         n1 > 15 && laid == n1 && drawn > 5 && !darkOn
     }
 }

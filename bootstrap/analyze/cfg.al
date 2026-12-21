@@ -231,7 +231,7 @@ pub struct CfgAnalysis {
                     heldOut[b] = heldOutValue
                     changed = true
                 }
-                if CfgAnalysis.propagateHeldSuccessors(b: b, blockCount: blockCount, heldOutValue: heldOutValue, successorOffsets, successorColumns, inout heldIn) {
+                if CfgAnalysis.propagateHeldSuccessors(b: b, blockCount: blockCount, heldOutValue: heldOutValue, successorOffsets, successorColumns, &heldIn) {
                     changed = true
                 }
             }
@@ -263,7 +263,7 @@ spec {
     requires blockCount <= 4_096 && blockCount + 1 <= predecessorOffsets.count
     requires blockCount <= rpoOrder.count && blockCount <= rpoPositions.count && blockCount <= idom.count
 } {
-    CfgAnalysis.computeImmediateDominators(blockCount: blockCount, predecessorOffsets, predecessorColumns, rpoOrder, rpoPositions, inout idom)
+    CfgAnalysis.computeImmediateDominators(blockCount: blockCount, predecessorOffsets, predecessorColumns, rpoOrder, rpoPositions, &idom)
 }
 
 /// C-ABI entry point: backward 64-slot bitvector liveness for `dead-store` analysis.
@@ -282,7 +282,7 @@ spec {
     requires blockCount <= useMasks.count && blockCount <= definitionMasks.count
     requires blockCount <= liveIn.count && blockCount <= liveOut.count
 } {
-    CfgAnalysis.computeLiveness(blockCount: blockCount, successorOffsets, successorColumns, useMasks, definitionMasks, inout liveIn, inout liveOut)
+    CfgAnalysis.computeLiveness(blockCount: blockCount, successorOffsets, successorColumns, useMasks, definitionMasks, &liveIn, &liveOut)
 }
 
 /// C-ABI entry point: forward 64-slot `HeldBitSet` may-hold dataflow for `native-handle-leak`.
@@ -302,7 +302,7 @@ spec {
     requires blockCount <= generateMasks.count && blockCount <= killMasks.count && blockCount <= exitFlags.count
     requires blockCount <= heldIn.count && blockCount <= heldOut.count
 } {
-    CfgAnalysis.computeHeldExits(blockCount: blockCount, successorOffsets, successorColumns, generateMasks, killMasks, exitFlags, inout heldIn, inout heldOut)
+    CfgAnalysis.computeHeldExits(blockCount: blockCount, successorOffsets, successorColumns, generateMasks, killMasks, exitFlags, &heldIn, &heldOut)
 }
 
 test "CfgAnalysis computes diamond dominators, backward liveness & HeldBitSet leak-on-exit" {
@@ -314,7 +314,7 @@ test "CfgAnalysis computes diamond dominators, backward liveness & HeldBitSet le
     var rpoOrder: Span<u32> = [0, 1, 2, 3]
     var rpoPositions: Span<u32> = [0, 1, 2, 3]
     var idom: Span<u32> = Span<u32>(stack: 4)
-    let _di: u32 = al_cfg_dominators(blockCount: 4, predecessorOffsets, predecessorColumns, rpoOrder, rpoPositions, inout idom)
+    let _di: u32 = al_cfg_dominators(blockCount: 4, predecessorOffsets, predecessorColumns, rpoOrder, rpoPositions, &idom)
     let dominatorsValid: bool = idom[0] == 0 && idom[1] == 0 && idom[2] == 0 && idom[3] == 0
 
     // Liveness: bb0 defs var0 (bit 1) & var1 (bit 2); bb1 uses var0; bb3 uses nothing -> var1 is dead!
@@ -322,7 +322,7 @@ test "CfgAnalysis computes diamond dominators, backward liveness & HeldBitSet le
     var definitionMasks: Span<u64> = [3, 0, 0, 0]
     var lin: Span<u64> = Span<u64>(stack: 4)
     var lout: Span<u64> = Span<u64>(stack: 4)
-    let _li: u32 = al_cfg_liveness(blockCount: 4, successorOffsets, successorColumns, useMasks, definitionMasks, inout lin, inout lout)
+    let _li: u32 = al_cfg_liveness(blockCount: 4, successorOffsets, successorColumns, useMasks, definitionMasks, &lin, &lout)
     let livenessValid: bool = lout[0] == 1 && lin[1] == 1 && lout[1] == 0
 
     // HeldBitSet: bb0 acquires fd0 (bit 1) & fd1 (bit 2); bb1 closes both (kill=3); bb2 closes only fd0 (kill=1)
@@ -332,6 +332,6 @@ test "CfgAnalysis computes diamond dominators, backward liveness & HeldBitSet le
     var exits: Span<u8> = [0, 0, 0, 1]
     var hin: Span<u64> = Span<u64>(stack: 4)
     var hout: Span<u64> = Span<u64>(stack: 4)
-    let leaked: u64 = al_cfg_held_exits(blockCount: 4, successorOffsets, successorColumns, generateMasks, killMasks, exits, inout hin, inout hout)
+    let leaked: u64 = al_cfg_held_exits(blockCount: 4, successorOffsets, successorColumns, generateMasks, killMasks, exits, &hin, &hout)
     dominatorsValid && livenessValid && leaked == 2
 }

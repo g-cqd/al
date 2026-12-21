@@ -94,8 +94,8 @@ pub struct PurePar {
             pathBuf[p +% 1] = 97
             pathBuf[p +% 2] = 108
             pathBuf[p +% 3] = 95
-            p = PurePar.putHex64(h0, inout pathBuf, at: p +% 4)
-            p = PurePar.putHex64(h1, inout pathBuf, at: p)
+            p = PurePar.putHex64(h0, &pathBuf, at: p +% 4)
+            p = PurePar.putHex64(h1, &pathBuf, at: p)
             pathBuf[p] = 46
             pathBuf[p +% 1] = 111
             pathBuf[p +% 2] = 0
@@ -288,10 +288,10 @@ pub struct PurePar {
         var threads: Span<u64> = Span<u64>(stack: 16)
         for s in 0..numShards {
             if shardState[s] == 0 {
-                PurePar.fillTask(inout tasks, base: s *% 16, libAddr: unsafe { UnsafeRawBuffer.pointerToU64(lib) }, fileCount: fileCount, fStart: bounds[s], fEnd: bounds[s +% 1], shardMode: s == 0 ? 1 : 2, optLevel: optLevel, totalTests: totalTests, sharedPtrs, objPathAddr: objPtrs[s])
+                PurePar.fillTask(&tasks, base: s *% 16, libAddr: unsafe { UnsafeRawBuffer.pointerToU64(lib) }, fileCount: fileCount, fStart: bounds[s], fEnd: bounds[s +% 1], shardMode: s == 0 ? 1 : 2, optLevel: optLevel, totalTests: totalTests, sharedPtrs, objPathAddr: objPtrs[s])
             }
         }
-        PurePar.dispatchMisses(numShards: numShards, shardState, workerFn, inout tasks, inout threads)
+        PurePar.dispatchMisses(numShards: numShards, shardState, workerFn, &tasks, &threads)
     }
 
     private static fun prepareShardPaths(
@@ -312,10 +312,10 @@ pub struct PurePar {
                 hcfg[1] = s == 0 ? 1 : 2
                 hcfg[4] = bounds[s]
                 hcfg[5] = bounds[s +% 1]
-                PurePar.computeShardHash(hcfg, order, srcPool, srcMeta, binPool, binMeta, apiH, inout shH)
-                PurePar.writeCachedPath(cacheDir, h0: shH[0], h1: shH[1], inout pathBuf, at: pOff)
+                PurePar.computeShardHash(hcfg, order, srcPool, srcMeta, binPool, binMeta, apiH, &shH)
+                PurePar.writeCachedPath(cacheDir, h0: shH[0], h1: shH[1], &pathBuf, at: pOff)
             } else {
-                PurePar.writeTempShardPath(outExe, shardIdx: s, inout pathBuf, at: pOff)
+                PurePar.writeTempShardPath(outExe, shardIdx: s, &pathBuf, at: pOff)
             }
             let objSlice: Span<u8> = pathBuf[pOff..(pOff +% 512)]
             objPtrs[s] = unsafe { UnsafeRawBuffer.pointerToU64(objSlice.ptr) }
@@ -369,12 +369,12 @@ pub struct PurePar {
         }
         let numShards: usize = PurePar.chooseShardCount(fileCount: fileCount)
         var bounds: Span<u32> = Span<u32>(stack: 16)
-        PurePar.partitionByWeight(binMeta, fileCount: fileCount, numShards: numShards, inout bounds)
+        PurePar.partitionByWeight(binMeta, fileCount: fileCount, numShards: numShards, &bounds)
         let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(unsafe { UnsafeRawBuffer.u64ToPointer((fileMeta[4100] as u64) | ((fileMeta[4101] as u64) << 32)) }, 40_960) }
         var apiH: Span<u64> = Span<u64>(stack: 2)
         var hcfg: Span<u32> = Span<u32>(stack: 8)
         if hasCache {
-            PurePar.hashApiTable(syms, inout apiH)
+            PurePar.hashApiTable(syms, &apiH)
         }
         var sharedPtrs: Span<u64> = Span<u64>(stack: 8)
         sharedPtrs[0] = unsafe { UnsafeRawBuffer.pointerToU64(order.ptr) }
@@ -390,7 +390,7 @@ pub struct PurePar {
         hcfg[0] = optLevel
         hcfg[2] = totalTests
         hcfg[3] = fileCount as u32
-        let hits: u32 = PurePar.prepareShardPaths(numShards: numShards, hasCache: hasCache, outExe, cacheDir, bounds, sharedPtrs, inout hcfg, apiH, inout pathBuf, inout objPtrs, inout shardState)
+        let hits: u32 = PurePar.prepareShardPaths(numShards: numShards, hasCache: hasCache, outExe, cacheDir, bounds, sharedPtrs, &hcfg, apiH, &pathBuf, &objPtrs, &shardState)
         let anyErr: i32 = (hits as usize) < numShards
         ? PurePar.compileAndStampShards(numShards: numShards, optLevel: optLevel, fileCount: fileCount, totalTests: totalTests, hasCache: hasCache, bounds, shardState, sharedPtrs, objPtrs, workerFn)
         : 0

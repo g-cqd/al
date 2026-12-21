@@ -56,7 +56,7 @@ pub struct OwnershipLinear {
             return
         }
         if (flags[b as usize] & OwnershipLinear.borrowedFlag()) != 0 {
-            OwnershipEnv.failAt(src, tokens, tok: tok, code: OwnershipEnv.codeLinearBorrowed(), inout state)
+            OwnershipEnv.failAt(src, tokens, tok: tok, code: OwnershipEnv.codeLinearBorrowed(), &state)
         }
         flags[b as usize] = flags[b as usize] | OwnershipEnv.consumedFlag()
     }
@@ -69,7 +69,7 @@ pub struct OwnershipLinear {
         let tok: u32 = AstArena.nodeToken(ast, node)
         let b: u32 = OwnershipEnv.find(src, tokens, tok: tok, names, state)
         if b != OwnershipEnv.notFound() && (flags[b as usize] & OwnershipLinear.linearFlag()) != 0 {
-            OwnershipLinear.consume(src, tokens, b: b, tok: tok, inout flags, inout state)
+            OwnershipLinear.consume(src, tokens, b: b, tok: tok, &flags, &state)
         }
     }
 
@@ -79,7 +79,7 @@ pub struct OwnershipLinear {
         var i: usize = from
         for i < end limit flags.count {
             if OwnershipLinear.isOwnedLive(flags[i]) {
-                OwnershipEnv.failAt(src, tokens, tok: OwnershipEnv.declToken(flags[i]), code: OwnershipEnv.codeLinearLeak(), inout state)
+                OwnershipEnv.failAt(src, tokens, tok: OwnershipEnv.declToken(flags[i]), code: OwnershipEnv.codeLinearLeak(), &state)
             }
             i = i +% 1
         }
@@ -91,7 +91,7 @@ pub struct OwnershipLinear {
         for i in 0..n {
             let isLinear: bool = (a[i] & OwnershipLinear.linearFlag()) != 0
             if isLinear && ((a[i] ^ b[i]) & OwnershipEnv.consumedFlag()) != 0 {
-                OwnershipEnv.failAt(src, tokens, tok: OwnershipEnv.declToken(a[i]), code: OwnershipEnv.codeLinearBranches(), inout state)
+                OwnershipEnv.failAt(src, tokens, tok: OwnershipEnv.declToken(a[i]), code: OwnershipEnv.codeLinearBranches(), &state)
             }
         }
     }
@@ -100,14 +100,14 @@ pub struct OwnershipLinear {
     pub static fun rejectShadowing(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32, _ names: Span<u64>, _ flags: Span<u32>, state: inout Span<u32>) {
         let b: u32 = OwnershipEnv.find(src, tokens, tok: tok, names, state)
         if b != OwnershipEnv.notFound() && OwnershipLinear.isOwnedLive(flags[b as usize]) {
-            OwnershipEnv.failAt(src, tokens, tok: tok, code: OwnershipEnv.codeLinearShadow(), inout state)
+            OwnershipEnv.failAt(src, tokens, tok: tok, code: OwnershipEnv.codeLinearShadow(), &state)
         }
     }
 
     /// Rejects `x = v` while the linear `x` still owns a value (it would be dropped without being consumed).
     pub static fun rejectOverwrite(_ src: Span<u8>, _ tokens: Span<u64>, b: u32, tok: u32, _ flags: Span<u32>, state: inout Span<u32>) {
         if b != OwnershipEnv.notFound() && OwnershipLinear.isOwnedLive(flags[b as usize]) {
-            OwnershipEnv.failAt(src, tokens, tok: tok, code: OwnershipEnv.codeLinearOverwrite(), inout state)
+            OwnershipEnv.failAt(src, tokens, tok: tok, code: OwnershipEnv.codeLinearOverwrite(), &state)
         }
     }
 
@@ -121,7 +121,7 @@ pub struct OwnershipLinear {
         }
         let owner: u32 = OwnershipEnv.ownerToken(ast, typeNode: 0, initNode: exprNode)
         if owner != 0xFFFF_FFFF && OwnershipLinear.linearFlagFor(src, tokens, syms, owner: owner, state) != 0 {
-            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, exprNode), code: OwnershipEnv.codeLinearLeak(), inout state)
+            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, exprNode), code: OwnershipEnv.codeLinearLeak(), &state)
         }
     }
 
@@ -156,7 +156,7 @@ pub struct OwnershipLinear {
             }
             let fOwner: u32 = AstArena.nodeToken(ast, typeNode)
             if OwnershipLinear.linearFlagFor(src, tokens, syms, owner: fOwner, state) != 0 {
-                OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, m), code: OwnershipEnv.codeLinearLeak(), inout state)
+                OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, m), code: OwnershipEnv.codeLinearLeak(), &state)
             }
         }
         state[1]

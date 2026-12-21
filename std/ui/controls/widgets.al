@@ -248,12 +248,12 @@ suite "al.std.ui.controls.widgets DisclosureGroup, SegmentedPicker, Chip, Toast,
         let n: u32 = renderScene(scene) {
             ZStack {
                 VStack(spacing: 10.0) {
-                    SegmentedPicker("All", "GPU", "Text", inout seg, theme: theme)
+                    SegmentedPicker("All", "GPU", "Text", &seg, theme: theme)
                     HStack(spacing: 6.0) {
                         Chip("Metal", selected: true, theme: theme) {}
                         KeyBadge("Cmd+K", theme: theme)
                     }
-                    DisclosureGroup("Inspector", inout open, theme: theme, id: 601) {
+                    DisclosureGroup("Inspector", &open, theme: theme, id: 601) {
                         MetricBar("Frame", fraction: 0.25, detail: "0.4 ms", theme: theme)
                     }
                     CodeBlock("app.al", "UIApp.run(title: \"App\") {", "  Text(\"Hello\")", "}", theme: theme)

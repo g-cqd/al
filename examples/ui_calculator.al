@@ -76,15 +76,15 @@ private fun opButton(_ label: Str, opCode: u32, action: i32, engine: inout CalcE
 
 private fun displayBezel(engine: CalcEngine, glow: f32) {
     var subBuf = Span<u8>(capacity: 24)
-    let subN: usize = CalcFormat.format(engine.accumulator, forceDot: false, minFrac: 0, inout subBuf)
+    let subN: usize = CalcFormat.format(engine.accumulator, forceDot: false, minFrac: 0, &subBuf)
     var valBuf = Span<u8>(capacity: 24)
     let valN: usize = engine.hasError
-    ? CalcFormat.format(0.0 / 0.0, forceDot: false, minFrac: 0, inout valBuf)
+    ? CalcFormat.format(0.0 / 0.0, forceDot: false, minFrac: 0, &valBuf)
     : CalcFormat.format(
         engine.value,
         forceDot: engine.entering && engine.hasDot,
         minFrac: engine.entering ? engine.fracDigits : 0,
-        inout valBuf
+        &valBuf
     )
     let valPt: f32 = valN <= 8 ? 50.0 : (valN <= 11 ? 38.0 : 28.0)
 
@@ -118,37 +118,37 @@ private fun calculatorBody(engine: inout CalcEngine, pulse: inout Spring, glow: 
         displayBezel(engine: engine, glow: glow)
 
         HStack(spacing: 10.0) {
-            utilButton(engine.entering ? "C" : "AC", size: 22.0, action: 16, inout engine)
-            utilButton("±", size: 24.0, action: 17, inout engine)
-            utilButton("%", size: 22.0, action: 18, inout engine)
-            opButton("÷", opCode: 4, action: 14, inout engine, inout pulse)
+            utilButton(engine.entering ? "C" : "AC", size: 22.0, action: 16, &engine)
+            utilButton("±", size: 24.0, action: 17, &engine)
+            utilButton("%", size: 22.0, action: 18, &engine)
+            opButton("÷", opCode: 4, action: 14, &engine, &pulse)
         }.flex(1.0)
 
         HStack(spacing: 10.0) {
-            digitButton("7", action: 7, flex: 1.0, inout engine)
-            digitButton("8", action: 8, flex: 1.0, inout engine)
-            digitButton("9", action: 9, flex: 1.0, inout engine)
-            opButton("×", opCode: 3, action: 13, inout engine, inout pulse)
+            digitButton("7", action: 7, flex: 1.0, &engine)
+            digitButton("8", action: 8, flex: 1.0, &engine)
+            digitButton("9", action: 9, flex: 1.0, &engine)
+            opButton("×", opCode: 3, action: 13, &engine, &pulse)
         }.flex(1.0)
 
         HStack(spacing: 10.0) {
-            digitButton("4", action: 4, flex: 1.0, inout engine)
-            digitButton("5", action: 5, flex: 1.0, inout engine)
-            digitButton("6", action: 6, flex: 1.0, inout engine)
-            opButton("−", opCode: 2, action: 12, inout engine, inout pulse)
+            digitButton("4", action: 4, flex: 1.0, &engine)
+            digitButton("5", action: 5, flex: 1.0, &engine)
+            digitButton("6", action: 6, flex: 1.0, &engine)
+            opButton("−", opCode: 2, action: 12, &engine, &pulse)
         }.flex(1.0)
 
         HStack(spacing: 10.0) {
-            digitButton("1", action: 1, flex: 1.0, inout engine)
-            digitButton("2", action: 2, flex: 1.0, inout engine)
-            digitButton("3", action: 3, flex: 1.0, inout engine)
-            opButton("+", opCode: 1, action: 11, inout engine, inout pulse)
+            digitButton("1", action: 1, flex: 1.0, &engine)
+            digitButton("2", action: 2, flex: 1.0, &engine)
+            digitButton("3", action: 3, flex: 1.0, &engine)
+            opButton("+", opCode: 1, action: 11, &engine, &pulse)
         }.flex(1.0)
 
         HStack(spacing: 10.0) {
-            digitButton("0", action: 0, flex: 2.14, inout engine)
-            digitButton(".", action: 10, flex: 1.0, inout engine)
-            opButton("=", opCode: 0, action: 15, inout engine, inout pulse)
+            digitButton("0", action: 0, flex: 2.14, &engine)
+            digitButton(".", action: 10, flex: 1.0, &engine)
+            opButton("=", opCode: 0, action: 15, &engine, &pulse)
         }.flex(1.0)
     }
         .padding(16.0)
@@ -233,11 +233,11 @@ private fun drawFrame(
     let size: Size = window.contentSize()
     scene.setFontAtlas(fontAtlas, backingScale: window.backingScale())
     scene.setInteraction(hoveredID: hoveredID, pressedID: pressedID, triggeredID: triggeredID)
-    let _n1: u32 = renderScene(scene) { calculatorBody(inout engine, inout pulse, glow: glow) }
+    let _n1: u32 = renderScene(scene) { calculatorBody(&engine, &pulse, glow: glow) }
     if triggeredID != 0 {
         triggeredID = 0
         scene.setInteraction(hoveredID: hoveredID, pressedID: pressedID, triggeredID: 0)
-        let _n2: u32 = renderScene(scene) { calculatorBody(inout engine, inout pulse, glow: glow) }
+        let _n2: u32 = renderScene(scene) { calculatorBody(&engine, &pulse, glow: glow) }
     }
     let _laid: u32 = UISceneEngine.layout(scene, size: size)
     let _drawn: u32 = UISceneEngine.paint(scene, displayList, size: size)
@@ -281,7 +281,7 @@ spec { effects io<window> } {
         var event: UIEvent = window.waitEventLive(timeoutSeconds: animating ? 0.008 : 0.25) {
             drawFrame(
                 window, scene, displayList, fontAtlas,
-                inout engine, inout pulse, hoveredID: hoveredID, pressedID: pressedID, inout triggeredID, glow: 0.0
+                &engine, &pulse, hoveredID: hoveredID, pressedID: pressedID, &triggeredID, glow: 0.0
             )
         }
         for _ in 0..32 {
@@ -290,7 +290,7 @@ spec { effects io<window> } {
             }
             needsDraw = true
             running = handleEvent(
-                event: event, scene: scene, inout engine, inout pulse, inout hoveredID, inout pressedID, inout triggeredID
+                event: event, scene: scene, &engine, &pulse, &hoveredID, &pressedID, &triggeredID
             )
             if !running {
                 break
@@ -301,7 +301,7 @@ spec { effects io<window> } {
             let glow: f32 = pulse.step(deltaTime: 0.016)
             drawFrame(
                 window, scene, displayList, fontAtlas,
-                inout engine, inout pulse, hoveredID: hoveredID, pressedID: pressedID, inout triggeredID, glow: glow
+                &engine, &pulse, hoveredID: hoveredID, pressedID: pressedID, &triggeredID, glow: glow
             )
             needsDraw = false
         }

@@ -565,7 +565,7 @@ pub struct SemaTable {
             return
         }
         let fk: u64 = SemaTable.defaultFactoryKey(fnKey, defSlot)
-        SemaTable.registerEntry(fk, returnType: SemaTable.symbolReturnType(syms, cs), parameterCount: 0, flags: 0x80, fileIdentifier: 0, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: calleeH, inout syms, inout symbolState)
+        SemaTable.registerEntry(fk, returnType: SemaTable.symbolReturnType(syms, cs), parameterCount: 0, flags: 0x80, fileIdentifier: 0, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: calleeH, &syms, &symbolState)
     }
 
     private static fun packOneDefaultSlot(
@@ -580,9 +580,9 @@ pub struct SemaTable {
         let defSlotKey: u64 = SemaTable.defaultFactoryKey(fnKey, defSlot)
         if defSlot >= 6 {
             let extraPacked: u64 = (pv & 0xFFFF_FFFF) | ((lh & 0xFFFF) << 32) | (((pv >> 32) & 3) << 48)
-            SemaTable.registerEntry(defSlotKey, returnType: 0, parameterCount: 0, flags: 0x81, fileIdentifier: 0, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: extraPacked, inout syms, inout symbolState)
+            SemaTable.registerEntry(defSlotKey, returnType: 0, parameterCount: 0, flags: 0x81, fileIdentifier: 0, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: extraPacked, &syms, &symbolState)
             if (pv & 0x2_0000_0000) != 0 {
-                SemaTable.registerDefaultFactoryCall(src, tokens, ast, fnKey: fnKey, pn: pn, rel: rel, defSlot: defSlot +% 16, inout syms, inout symbolState)
+                SemaTable.registerDefaultFactoryCall(src, tokens, ast, fnKey: fnKey, pn: pn, rel: rel, defSlot: defSlot +% 16, &syms, &symbolState)
             }
             return
         }
@@ -599,7 +599,7 @@ pub struct SemaTable {
             out[4] = out[4] | ((1 as u64) << ((32 +% defSlot) as u64))
         }
         if (pv & 0x2_0000_0000) != 0 {
-            SemaTable.registerDefaultFactoryCall(src, tokens, ast, fnKey: fnKey, pn: pn, rel: rel, defSlot: defSlot, inout syms, inout symbolState)
+            SemaTable.registerDefaultFactoryCall(src, tokens, ast, fnKey: fnKey, pn: pn, rel: rel, defSlot: defSlot, &syms, &symbolState)
         }
     }
 
@@ -634,7 +634,7 @@ pub struct SemaTable {
             if (AstArena.nodeAux(ast, pn) & 4) != 0 {
                 seenDef = true
                 if defSlot < 12 {
-                    SemaTable.packOneDefaultSlot(src, tokens, ast, fnKey: fnKey, ownerToken: ownerToken, pn: pn, paramTy: SemaTable.unpackedParamTy(packedParams, i), defSlot: defSlot, inout syms, inout symbolState, inout out)
+                    SemaTable.packOneDefaultSlot(src, tokens, ast, fnKey: fnKey, ownerToken: ownerToken, pn: pn, paramTy: SemaTable.unpackedParamTy(packedParams, i), defSlot: defSlot, &syms, &symbolState, &out)
                     defMask = defMask | ((1 as u64) << (i as u64))
                     defSlot = defSlot +% 1
                 }
@@ -989,7 +989,7 @@ pub struct SemaTable {
         }
         syms[sbase +% 9] = meta9
         if ownerToken != 0xFFFF_FFFF {
-            SemaTable.registerDotConstAlias(src, tokens, nameToken: AstArena.nodeToken(ast, functionNode), sbase: sbase, stride: stride, inout syms, inout symbolState)
+            SemaTable.registerDotConstAlias(src, tokens, nameToken: AstArena.nodeToken(ast, functionNode), sbase: sbase, stride: stride, &syms, &symbolState)
         }
     }
 
@@ -1018,7 +1018,7 @@ pub struct SemaTable {
         let returnType: u32 = (fAux & 16) != 0 ? SemaTy.typeUser() : SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolState[0], extra[metadataOffset +% 2])
         let stride: usize = SemaTable.symStride(syms)
         var packed: Span<u64> = Span<u64>(stack: 2)
-        SemaTable.packParams(pOffset, pCount, src, tokens, ast, extra, syms, symCount: symbolState[0], ownerToken: ownerToken, stride: stride, isNative: (fAux & 2) != 0, inout packed)
+        SemaTable.packParams(pOffset, pCount, src, tokens, ast, extra, syms, symCount: symbolState[0], ownerToken: ownerToken, stride: stride, isNative: (fAux & 2) != 0, &packed)
 
         let nameToken: u32 = AstArena.nodeToken(ast, functionNode)
         let firstLbl: u32 = (pCount > 0 && pOffset < extra.count) ? AstArena.nodeB(ast, extra[pOffset]) : 0xFFFF_FFFF
@@ -1059,7 +1059,7 @@ pub struct SemaTable {
         fm[7] = pCount
         fm[8] = firstLbl
         fm[9] = defCnt
-        SemaTable.finishFunExtra(src, tokens, ast, extra, packed, fm, functionNode: functionNode, sbase: sbase, stride: stride, inout syms, inout symbolState)
+        SemaTable.finishFunExtra(src, tokens, ast, extra, packed, fm, functionNode: functionNode, sbase: sbase, stride: stride, &syms, &symbolState)
     }
 
     private static fun finishFunExtra(
@@ -1068,22 +1068,22 @@ pub struct SemaTable {
         syms: inout Span<u64>, symbolState: inout Span<u32>
     ) {
         if (meta[4] & 0x800) != 0 {
-            SemaTable.storeConstantMeta(src, tokens, ast, extra, functionNode: functionNode, retTypeNode: meta[5], meta, sbase: sbase, stride: stride, inout syms, inout symbolState)
+            SemaTable.storeConstantMeta(src, tokens, ast, extra, functionNode: functionNode, retTypeNode: meta[5], meta, sbase: sbase, stride: stride, &syms, &symbolState)
             return
         }
-        SemaTable.storeDefaults(meta[6] as usize, meta[7], src, tokens, ast, extra, packed, ownerToken: meta[1], sbase: sbase, stride: stride, inout syms, inout symbolState)
-        SemaTable.markComputedAccessor(fAux: meta[4], sbase: sbase, stride: stride, inout syms)
+        SemaTable.storeDefaults(meta[6] as usize, meta[7], src, tokens, ast, extra, packed, ownerToken: meta[1], sbase: sbase, stride: stride, &syms, &symbolState)
+        SemaTable.markComputedAccessor(fAux: meta[4], sbase: sbase, stride: stride, &syms)
         if meta[7] > 0 && (meta[6] as usize) < extra.count {
-            SemaTable.markOwnedReceiver(receiverAux: AstArena.nodeAux(ast, extra[meta[6] as usize]), sbase: sbase, stride: stride, inout syms)
+            SemaTable.markOwnedReceiver(receiverAux: AstArena.nodeAux(ast, extra[meta[6] as usize]), sbase: sbase, stride: stride, &syms)
         }
         if meta[9] == 0 && meta[0] == SemaTy.typeUser() && meta[5] != 0 && stride >= 10 && sbase +% 8 < syms.count {
             let rt: u32 = AstArena.nodeToken(ast, meta[5])
             let effRt: u32 = ((rt as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[rt as usize], 0x666C6553, len: 4)) ? meta[1] : rt
             syms[sbase +% 8] = (effRt as u64) | ((meta[2] as u64) << 32)
         }
-        SemaTable.registerParamEnumOwners(meta[6] as usize, meta[7], fnKey: syms[sbase], src, tokens, ast, extra, fileIdentifier: meta[2], inout syms, inout symbolState)
-        SemaTable.registerOverloadDefaultAliases(src, tokens, ast, extra, meta, functionNode: functionNode, sbase: sbase, stride: stride, inout syms, inout symbolState)
-        SemaTable.registerInitAliases(src, tokens, ast, extra, meta, sbase: sbase, stride: stride, inout syms, inout symbolState)
+        SemaTable.registerParamEnumOwners(meta[6] as usize, meta[7], fnKey: syms[sbase], src, tokens, ast, extra, fileIdentifier: meta[2], &syms, &symbolState)
+        SemaTable.registerOverloadDefaultAliases(src, tokens, ast, extra, meta, functionNode: functionNode, sbase: sbase, stride: stride, &syms, &symbolState)
+        SemaTable.registerInitAliases(src, tokens, ast, extra, meta, sbase: sbase, stride: stride, &syms, &symbolState)
     }
 
     /// Computes the 64-bit FNV-1a lookup key `"#ov:<aliasKey>"` mapping an overload default-arity alias to its primary symbol key.
@@ -1107,7 +1107,7 @@ pub struct SemaTable {
         syms[ab] = aKey
         symbolState[0] = symbolState[0] +% 1
         let tk: u64 = SemaTable.overloadAliasTargetKey(aKey)
-        SemaTable.registerEntry(tk, returnType: 0, parameterCount: 0, flags: 0x80, fileIdentifier: 0, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: syms[sbase], inout syms, inout symbolState)
+        SemaTable.registerEntry(tk, returnType: 0, parameterCount: 0, flags: 0x80, fileIdentifier: 0, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: syms[sbase], &syms, &symbolState)
     }
 
     private static fun registerOverloadDefaultAliases(
@@ -1133,7 +1133,7 @@ pub struct SemaTable {
                 let subP: u32 = pCount -% k
                 let subLblH: u32 = SemaTable.paramLabelsHash16(src, tokens, ast, extra, pOffset: meta[6] as usize, pCount: subP as usize)
                 let ah: u64 = SemaTable.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameTok, pCount: subP, allLblHash: subLblH)
-                SemaTable.insertSymAlias(aKey: ah != 0 ? ah : 1, sbase: sbase, stride: stride, inout syms, inout symbolState)
+                SemaTable.insertSymAlias(aKey: ah != 0 ? ah : 1, sbase: sbase, stride: stride, &syms, &symbolState)
             }
             k = k +% 1
         }
@@ -1163,7 +1163,7 @@ pub struct SemaTable {
                 let epKey: u64 = SemaTable.paramEnumPrefixKey(fnKey, i)
                 let prefH: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: AstArena.nodeToken(ast, ptn))
                 if prefH != 0 {
-                    SemaTable.registerEntry(epKey, returnType: SemaTy.typeU32(), parameterCount: 0, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: prefH, inout syms, inout symbolState)
+                    SemaTable.registerEntry(epKey, returnType: SemaTy.typeU32(), parameterCount: 0, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: prefH, &syms, &symbolState)
                 }
             }
         }
@@ -1184,7 +1184,7 @@ pub struct SemaTable {
             syms[ab] = aKey
             symbolState[0] = symbolState[0] +% 1
             let tk: u64 = SemaTable.overloadAliasTargetKey(aKey)
-            SemaTable.registerEntry(tk, returnType: 0, parameterCount: 0, flags: 0x80, fileIdentifier: 0, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: syms[sbase], inout syms, inout symbolState)
+            SemaTable.registerEntry(tk, returnType: 0, parameterCount: 0, flags: 0x80, fileIdentifier: 0, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: syms[sbase], &syms, &symbolState)
         }
     }
 
@@ -1203,13 +1203,13 @@ pub struct SemaTable {
         var altA: u32 = minA
         for altA < pCount limit 8 {
             if altA == 0 {
-                SemaTable.insertInitAlias(src, tokens, ownerToken: meta[1], altA: 0, firstLabelTok: 0xFFFF_FFFF, sbase: sbase, stride: stride, inout syms, inout symbolState)
+                SemaTable.insertInitAlias(src, tokens, ownerToken: meta[1], altA: 0, firstLabelTok: 0xFFFF_FFFF, sbase: sbase, stride: stride, &syms, &symbolState)
             } else {
                 let maxStart: u32 = minA == 0 ? (pCount -% altA) : 0
                 var si: u32 = 0
                 for si <= maxStart limit 8 {
                     let lblTok: u32 = (pOffset +% (si as usize) < extra.count) ? AstArena.nodeB(ast, extra[pOffset +% (si as usize)]) : 0xFFFF_FFFF
-                    SemaTable.insertInitAlias(src, tokens, ownerToken: meta[1], altA: altA, firstLabelTok: lblTok, sbase: sbase, stride: stride, inout syms, inout symbolState)
+                    SemaTable.insertInitAlias(src, tokens, ownerToken: meta[1], altA: altA, firstLabelTok: lblTok, sbase: sbase, stride: stride, &syms, &symbolState)
                     si = si +% 1
                 }
             }
@@ -1304,7 +1304,7 @@ pub struct SemaTable {
             let m: u32 = extra[mOffset +% j]
             let mk: u32 = AstArena.nodeKind(ast, m)
             if mk == AstKind.funDeclaration() {
-                SemaTable.registerFun(src, tokens, ast, extra, functionNode: m, ownerToken: stateToken, fileIdentifier: fileIdentifier, inout syms, inout symbolState)
+                SemaTable.registerFun(src, tokens, ast, extra, functionNode: m, ownerToken: stateToken, fileIdentifier: fileIdentifier, &syms, &symbolState)
             } else if mk == AstKind.fieldDeclaration() {
                 let ftok: u32 = AstArena.nodeToken(ast, m)
                 let ftn: u32 = AstArena.nodeA(ast, m)
@@ -1319,14 +1319,14 @@ pub struct SemaTable {
                 let fh: u64 = SemaTable.qualHash(src, tokens, ownerToken: stateToken, nameToken: ftok)
                 let fvis: u32 = (AstArena.nodeAux(ast, m) & 8) != 0 ? 8 : 0
                 let fEnumPref: u64 = SemaTable.fieldTypeOwnerPrefix(src, tokens, ast, syms, symCount: symbolState[0], ftn: ftn, fty: fty, stateToken: stateToken)
-                SemaTable.registerEntry(fh, returnType: fty, parameterCount: wordOff, flags: 0x40 | fvis, fileIdentifier: fileIdentifier, ownerToken: stateToken, node: m, nameToken: ftok, packed: fEnumPref, inout syms, inout symbolState)
-                SemaTable.storeFieldWidth(fh, symCount: symbolState[0], width: fw, inout syms)
+                SemaTable.registerEntry(fh, returnType: fty, parameterCount: wordOff, flags: 0x40 | fvis, fileIdentifier: fileIdentifier, ownerToken: stateToken, node: m, nameToken: ftok, packed: fEnumPref, &syms, &symbolState)
+                SemaTable.storeFieldWidth(fh, symCount: symbolState[0], width: fw, &syms)
                 fidx = fidx +% 1
                 wordOff = wordOff +% fw
             }
         }
         let sh: u64 = SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: stateToken)
-        SemaTable.registerEntry(sh, returnType: SemaTy.typeUser(), parameterCount: fidx, flags: 0x20, fileIdentifier: fileIdentifier, ownerToken: stateToken, node: stateNode, nameToken: stateToken, packed: packedFtys, inout syms, inout symbolState)
+        SemaTable.registerEntry(sh, returnType: SemaTy.typeUser(), parameterCount: fidx, flags: 0x20, fileIdentifier: fileIdentifier, ownerToken: stateToken, node: stateNode, nameToken: stateToken, packed: packedFtys, &syms, &symbolState)
         let stride: usize = SemaTable.symStride(syms)
         let sidx: u32 = stride >= 10 ? SemaTable.lookup(syms, symbolCount: symbolState[0], sh) : 0xFFFF_FFFF
         if sidx != 0xFFFF_FFFF {
@@ -1359,7 +1359,7 @@ pub struct SemaTable {
         let cOffset: usize = AstArena.nodeA(ast, enNode) as usize
         let cCount: usize = AstArena.nodeB(ast, enNode) as usize
         let eh: u64 = SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: enToken)
-        SemaTable.registerEntry(eh, returnType: SemaTy.typeU32(), parameterCount: cCount as u32, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: enNode, nameToken: enToken, packed: 0, inout syms, inout symbolState)
+        SemaTable.registerEntry(eh, returnType: SemaTy.typeU32(), parameterCount: cCount as u32, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: enNode, nameToken: enToken, packed: 0, &syms, &symbolState)
         var cidx: u32 = 0
         for j in 0..cCount {
             if cOffset +% j >= extra.count {
@@ -1367,16 +1367,16 @@ pub struct SemaTable {
             }
             let cn: u32 = extra[cOffset +% j]
             if AstArena.nodeKind(ast, cn) == AstKind.funDeclaration() {
-                SemaTable.registerFun(src, tokens, ast, extra, functionNode: cn, ownerToken: enToken, fileIdentifier: fileIdentifier, inout syms, inout symbolState)
+                SemaTable.registerFun(src, tokens, ast, extra, functionNode: cn, ownerToken: enToken, fileIdentifier: fileIdentifier, &syms, &symbolState)
             } else {
                 let ctok: u32 = AstArena.nodeToken(ast, cn)
                 let cval: u32 = SemaTable.enumCaseRawVal(src, tokens, ast, cn: cn, fallback: cidx)
                 let ch: u64 = SemaTable.qualHash(src, tokens, ownerToken: enToken, nameToken: ctok)
-                SemaTable.registerEntry(ch, returnType: SemaTy.typeU32(), parameterCount: cval, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: cn, nameToken: ctok, packed: 0, inout syms, inout symbolState)
+                SemaTable.registerEntry(ch, returnType: SemaTy.typeU32(), parameterCount: cval, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: cn, nameToken: ctok, packed: 0, &syms, &symbolState)
                 let dh: u64 = SemaTable.dotHash(src, tokens, nameToken: ctok)
                 let prevDot: u32 = SemaTable.lookup(syms, symbolCount: symbolState[0], dh)
                 if prevDot == 0xFFFF_FFFF {
-                    SemaTable.registerEntry(dh, returnType: SemaTy.typeU32(), parameterCount: cval, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: cn, nameToken: ctok, packed: 0, inout syms, inout symbolState)
+                    SemaTable.registerEntry(dh, returnType: SemaTy.typeU32(), parameterCount: cval, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: cn, nameToken: ctok, packed: 0, &syms, &symbolState)
                 } else {
                     let pBase: usize = (prevDot as usize) *% SemaTable.symStride(syms)
                     if pBase +% 9 < syms.count && (SemaTable.symbolFlags(syms, prevDot) != 0x80 || SemaTable.symbolParameterCount(syms, prevDot) != cval) {
@@ -1432,7 +1432,7 @@ pub struct SemaTable {
                     packedOffs = packedOffs | (((wordOff & 0xFF) as u64) << sh)
                     packedWids = packedWids | (((fw & 0xFF) as u64) << sh)
                 }
-                SemaTable.updateFieldSlotMeta(src, tokens, stateToken: stateToken, ftok: AstArena.nodeToken(ast, m), wordOff: wordOff, fw: fw, symCount: symCount, stride: stride, inout syms)
+                SemaTable.updateFieldSlotMeta(src, tokens, stateToken: stateToken, ftok: AstArena.nodeToken(ast, m), wordOff: wordOff, fw: fw, symCount: symCount, stride: stride, &syms)
                 fidx = fidx +% 1
                 wordOff = wordOff +% fw
             }
@@ -1466,7 +1466,7 @@ pub struct SemaTable {
             }
             let d: u32 = extra[dOff +% i]
             if AstArena.nodeKind(ast, d) == AstKind.structDeclaration() {
-                SemaTable.refreshOneStruct(src, tokens, ast, extra, stateNode: d, symCount: symCount, markCycles: markCycles, inout syms)
+                SemaTable.refreshOneStruct(src, tokens, ast, extra, stateNode: d, symCount: symCount, markCycles: markCycles, &syms)
             }
         }
     }
@@ -1479,7 +1479,7 @@ pub struct SemaTable {
     ) {
         let dOff: usize = AstArena.nodeA(ast, moduleRoot) as usize
         let dCnt: usize = AstArena.nodeB(ast, moduleRoot) as usize
-        SemaTable.preRegisterTypes(src, tokens, ast, extra, dOff: dOff, dCnt: dCnt, fileIdentifier: fileIdentifier, inout syms, inout symbolState)
+        SemaTable.preRegisterTypes(src, tokens, ast, extra, dOff: dOff, dCnt: dCnt, fileIdentifier: fileIdentifier, &syms, &symbolState)
     }
 
     private static fun preRegisterTypes(
@@ -1498,7 +1498,7 @@ pub struct SemaTable {
                 let fl: u32 = dk == AstKind.enumDeclaration() ? 0x80 : 0x20
                 let rt: u32 = dk == AstKind.enumDeclaration() ? SemaTy.typeU32() : SemaTy.typeUser()
                 if SemaTable.lookup(syms, symbolCount: symbolState[0], h) == 0xFFFF_FFFF {
-                    SemaTable.registerEntry(h, returnType: rt, parameterCount: 0, flags: fl, fileIdentifier: fileIdentifier, ownerToken: tok, node: d, nameToken: tok, packed: 0, inout syms, inout symbolState)
+                    SemaTable.registerEntry(h, returnType: rt, parameterCount: 0, flags: fl, fileIdentifier: fileIdentifier, ownerToken: tok, node: d, nameToken: tok, packed: 0, &syms, &symbolState)
                 }
             }
         }
@@ -1518,7 +1518,7 @@ pub struct SemaTable {
     ) -> u32 {
         let declarationOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize
         let declarationCount: usize = AstArena.nodeB(ast, moduleRoot) as usize
-        SemaTable.preRegisterTypes(src, tokens, ast, extra, dOff: declarationOffset, dCnt: declarationCount, fileIdentifier: fileIdentifier, inout syms, inout symbolState)
+        SemaTable.preRegisterTypes(src, tokens, ast, extra, dOff: declarationOffset, dCnt: declarationCount, fileIdentifier: fileIdentifier, &syms, &symbolState)
         for i in 0..declarationCount {
             if declarationOffset +% i >= extra.count {
                 break
@@ -1527,19 +1527,19 @@ pub struct SemaTable {
             let dk: u32 = AstArena.nodeKind(ast, d)
             if dk == AstKind.funDeclaration() {
                 SemaTable.registerFun(
-                    src, tokens, ast, extra, functionNode: d, ownerToken: 0xFFFF_FFFF, fileIdentifier: fileIdentifier, inout syms, inout symbolState
+                    src, tokens, ast, extra, functionNode: d, ownerToken: 0xFFFF_FFFF, fileIdentifier: fileIdentifier, &syms, &symbolState
                 )
             } else if dk == AstKind.structDeclaration() {
-                SemaTable.indexStruct(src, tokens, ast, extra, stateNode: d, fileIdentifier: fileIdentifier, inout syms, inout symbolState)
+                SemaTable.indexStruct(src, tokens, ast, extra, stateNode: d, fileIdentifier: fileIdentifier, &syms, &symbolState)
             } else if dk == AstKind.enumDeclaration() {
-                SemaTable.indexEnum(src, tokens, ast, extra, enNode: d, fileIdentifier: fileIdentifier, inout syms, inout symbolState)
+                SemaTable.indexEnum(src, tokens, ast, extra, enNode: d, fileIdentifier: fileIdentifier, &syms, &symbolState)
             }
         }
         let sc: u32 = symbolState.count > 0 ? symbolState[0] : 0
         for _ in 0..5 {
-            SemaTable.refreshStructLayouts(src, tokens, ast, extra, moduleRoot: moduleRoot, symCount: sc, markCycles: false, inout syms)
+            SemaTable.refreshStructLayouts(src, tokens, ast, extra, moduleRoot: moduleRoot, symCount: sc, markCycles: false, &syms)
         }
-        SemaTable.refreshStructLayouts(src, tokens, ast, extra, moduleRoot: moduleRoot, symCount: sc, markCycles: true, inout syms)
+        SemaTable.refreshStructLayouts(src, tokens, ast, extra, moduleRoot: moduleRoot, symCount: sc, markCycles: true, &syms)
         sc
     }
 
@@ -1928,7 +1928,7 @@ pub fun al_sema_index_module(
     syms: inout Span<u64>,
     symbolState: inout Span<u32>
 ) -> u32 {
-    SemaTable.indexModule(src, tokens, ast, extra, moduleRoot: moduleRoot, fileIdentifier: fileIdentifier, inout syms, inout symbolState)
+    SemaTable.indexModule(src, tokens, ast, extra, moduleRoot: moduleRoot, fileIdentifier: fileIdentifier, &syms, &symbolState)
 }
 
 test "SemaTable packs metadata & resolves primitive and Span<T> types" {

@@ -79,8 +79,8 @@ pub struct Endian: Sendable {
         requires position <= 1_000_000_000 && position + 8 <= out.count && out.count <= 1_000_000_000
         ensures result == position + 8
     } {
-        let _a: usize = Endian.storeLE32(inout out, at: position, (value & 0xFFFF_FFFF) as u32)
-        let _b: usize = Endian.storeLE32(inout out, at: position + 4, (value >> 32) as u32)
+        let _a: usize = Endian.storeLE32(&out, at: position, (value & 0xFFFF_FFFF) as u32)
+        let _b: usize = Endian.storeLE32(&out, at: position + 4, (value >> 32) as u32)
         position + 8
     }
 
@@ -113,10 +113,10 @@ pub struct Endian: Sendable {
 
 test "Endian load/store round-trip in both byte orders" {
     var b = Span<u8>(capacity: 16)
-    let end: usize = Endian.storeLE64(inout b, at: 0, 0x0102_0304_0506_0708)
+    let end: usize = Endian.storeLE64(&b, at: 0, 0x0102_0304_0506_0708)
     let le: bool = end == 8 && b[0] == 8 && b[7] == 1 && Endian.loadLE64(b, at: 0) == 0x0102_0304_0506_0708 && Endian.loadLE32(b, at: 0) == 0x0506_0708 && Endian.loadLE16(b, at: 6) == 0x0102
-    let _e: usize = Endian.storeBE32(inout b, at: 8, 0xDEAD_BEEF)
+    let _e: usize = Endian.storeBE32(&b, at: 8, 0xDEAD_BEEF)
     let be: bool = b[8] == 0xDE && b[11] == 0xEF && Endian.loadBE32(b, at: 8) == 0xDEAD_BEEF && Endian.loadBE16(b, at: 8) == 0xDEAD && Endian.loadBE64(b, at: 4) == 0x0403_0201_DEAD_BEEF
-    let _f: usize = Endian.storeBE16(inout b, at: 0, 0x1234)
+    let _f: usize = Endian.storeBE16(&b, at: 0, 0x1234)
     le && be && b[0] == 0x12 && b[1] == 0x34
 }

@@ -170,8 +170,8 @@ pub struct SHA256: CryptographicDigest, Sendable {
         effects constant_time, no_alloc, no_recursion
         requires k.count >= 64
     } {
-        SHA256.initializeConstantsLow(inout k)
-        SHA256.initializeConstantsHigh(inout k)
+        SHA256.initializeConstantsLow(&k)
+        SHA256.initializeConstantsHigh(&k)
     }
 
     // style:disable:next lint function_body_length -- one statement per line (no ';' separators); straight-line crypto/IR kernel, split tracked
@@ -221,7 +221,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
         h[5] = h[5] +% f
         h[6] = h[6] +% g
         h[7] = h[7] +% hh
-        ConstantTime.wipe(inout w)
+        ConstantTime.wipe(&w)
     }
 
     private static fun padAndFinalize(
@@ -249,16 +249,16 @@ pub struct SHA256: CryptographicDigest, Sendable {
         }
         blk[rem] = 0x80
         if rem >= 56 {
-            SHA256.compressBlock(inout h, blk, k)
+            SHA256.compressBlock(&h, blk, k)
             for i in 0..64 {
                 blk[i] = 0
             }
         }
         let bitLength: u64 = (totalLength as u64) *% 8
-        SHA256.storeBE32(inout blk, at: 56, ((bitLength >> 32) & 0xFFFFFFFF) as u32)
-        SHA256.storeBE32(inout blk, at: 60, (bitLength & 0xFFFFFFFF) as u32)
-        SHA256.compressBlock(inout h, blk, k)
-        ConstantTime.wipe(inout blk)
+        SHA256.storeBE32(&blk, at: 56, ((bitLength >> 32) & 0xFFFFFFFF) as u32)
+        SHA256.storeBE32(&blk, at: 60, (bitLength & 0xFFFFFFFF) as u32)
+        SHA256.compressBlock(&h, blk, k)
+        ConstantTime.wipe(&blk)
     }
 
     /// Computes the FIPS 180-4 SHA-256 digest of `msg[0..total_len)` into `out[0..32)`.
@@ -275,7 +275,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
             0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
         ]
         var k = Span<u32>(capacity: 64)
-        SHA256.initializeConstants(inout k)
+        SHA256.initializeConstants(&k)
         var blk = Span<u8>(capacity: 64)
         var off: usize = 0
         for off + 64 <= totalLength limit totalLength - off invariant off <= totalLength {
@@ -284,15 +284,15 @@ pub struct SHA256: CryptographicDigest, Sendable {
                     blk[i] = msg[off + i]
                 }
             }
-            SHA256.compressBlock(inout h, blk, k)
+            SHA256.compressBlock(&h, blk, k)
             off += 64
         }
-        SHA256.padAndFinalize(msg, totalLength: totalLength, startOffset: off, inout h, k)
+        SHA256.padAndFinalize(msg, totalLength: totalLength, startOffset: off, &h, k)
         for i in 0..8 {
-            SHA256.storeBE32(inout out, at: i * 4, h[i])
+            SHA256.storeBE32(&out, at: i * 4, h[i])
         }
-        ConstantTime.wipe(inout blk)
-        ConstantTime.wipe(inout h)
+        ConstantTime.wipe(&blk)
+        ConstantTime.wipe(&h)
     }
 
     /// Compresses one 64-byte block `blk[0..64)` into `h[0..8)` using hardware ARMv8
@@ -390,8 +390,8 @@ pub struct SHA256: CryptographicDigest, Sendable {
         p = ab
         ab = ab.sha256h(ef, t)
         ef = ef.sha256h2(p, t)
-        ab.add(h0).store(inout h, at: 0)
-        ef.add(h1).store(inout h, at: 4)
+        ab.add(h0).store(&h, at: 0)
+        ef.add(h1).store(&h, at: 4)
     }
 
     /// Computes the FIPS 180-4 SHA-256 digest of `msg[0..totalLength)` into `out[0..32)` using
@@ -410,16 +410,16 @@ pub struct SHA256: CryptographicDigest, Sendable {
             0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
         ]
         var k = Span<u32>(capacity: 64)
-        SHA256.initializeConstants(inout k)
+        SHA256.initializeConstants(&k)
         var off: usize = 0
         for off + 64 <= totalLength limit totalLength - off invariant off <= totalLength {
-            SHA256.compressBlockSimd(inout h, msg[off..(off + 64)], k)
+            SHA256.compressBlockSimd(&h, msg[off..(off + 64)], k)
             off += 64
         }
-        SHA256.padAndFinalize(msg, totalLength: totalLength, startOffset: off, inout h, k)
-        Simd4<u32>.load(h, at: 0).bswap().store(inout out, at: 0)
-        Simd4<u32>.load(h, at: 4).bswap().store(inout out, at: 16)
-        ConstantTime.wipe(inout h)
+        SHA256.padAndFinalize(msg, totalLength: totalLength, startOffset: off, &h, k)
+        Simd4<u32>.load(h, at: 0).bswap().store(&out, at: 0)
+        Simd4<u32>.load(h, at: 4).bswap().store(&out, at: 16)
+        ConstantTime.wipe(&h)
     }
 }
 
@@ -428,9 +428,9 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
         var msg = Span<u8>(capacity: 1)
         var digest = Span<u8>(capacity: 32)
         var tmp = Span<u8>(capacity: 4)
-        SHA256.storeBE32(inout tmp, at: 0, 0x12345678)
+        SHA256.storeBE32(&tmp, at: 0, 0x12345678)
         let rt: u32 = SHA256.loadBE32(tmp, at: 0)
-        SHA256.hash(msg, len: 0, inout digest)
+        SHA256.hash(msg, len: 0, &digest)
         SHA256.digestByteCount() == 32 && SHA256.blockByteCount() == 64
             && SHA256.rotr(0x80000001, by: 1) == 0xc0000000
             && SHA256.ch(0xFF00FF00, 0x12345678, 0x9ABCDEF0) == 0x12BC56F0
@@ -443,7 +443,7 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
     test "SHA-256 \"abc\" matches ba7816bf8f01cfea...15ad" {
         let msg: Span<u8> = "abc"
         var digest = Span<u8>(capacity: 32)
-        SHA256.hash(msg, len: 3, inout digest)
+        SHA256.hash(msg, len: 3, &digest)
         digest[0] == 0xba && digest[1] == 0x78 && digest[2] == 0x16 && digest[3] == 0xbf
             && digest[4] == 0x8f && digest[5] == 0x01 && digest[6] == 0xcf && digest[7] == 0xea
             && digest[30] == 0x15 && digest[31] == 0xad
@@ -457,7 +457,7 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
             msg[i] = unsafe { UnsafeRawBuffer.stringByte(s, at: i) }
         }
         var digest = Span<u8>(capacity: 32)
-        SHA256.hash(msg, len: 56, inout digest)
+        SHA256.hash(msg, len: 56, &digest)
         digest[0] == 0x24 && digest[1] == 0x8d && digest[2] == 0x6a && digest[3] == 0x61
             && digest[4] == 0xd2 && digest[5] == 0x06 && digest[6] == 0x38 && digest[7] == 0xb8
             && digest[30] == 0x06 && digest[31] == 0xc1

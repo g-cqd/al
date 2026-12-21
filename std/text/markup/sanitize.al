@@ -145,13 +145,13 @@ pub struct HTMLSanitizer: Sendable {
             if cur == MarkupNodeID.none {
                 break
             }
-            HTMLSanitizer.closeUnwound(doc, tree, closeStack, inout closeTop, untilDepth: tree.depth(cur), into: out)
+            HTMLSanitizer.closeUnwound(doc, tree, closeStack, &closeTop, untilDepth: tree.depth(cur), into: out)
             cur = HTMLSanitizer.visitNode(
                 doc, tree, cur: cur, root: root, allowDataImages: allowDataImages,
-                inout closeStack, inout closeTop, into: out
+                &closeStack, &closeTop, into: out
             )
         }
-        HTMLSanitizer.closeUnwound(doc, tree, closeStack, inout closeTop, untilDepth: 0, into: out)
+        HTMLSanitizer.closeUnwound(doc, tree, closeStack, &closeTop, untilDepth: 0, into: out)
         if out.didOverflow() {
             out.clear()
         }

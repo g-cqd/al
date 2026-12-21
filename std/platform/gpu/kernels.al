@@ -49,9 +49,9 @@ suite "GPUKernels" {
             a[i] = (i as u32) + 1
             b[i] = ((i as u32) + 1) * 10
         }
-        GPUKernels.vectorAddU32(a, b, inout out)
+        GPUKernels.vectorAddU32(a, b, &out)
         let addValid: bool = out[0] == 11 && out[3] == 44
-        GPUKernels.fmaU32(a, b, scale: 3, inout out)
+        GPUKernels.fmaU32(a, b, scale: 3, &out)
         addValid && out[0] == 13 && out[3] == 52
     }
 }

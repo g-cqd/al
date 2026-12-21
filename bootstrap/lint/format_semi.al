@@ -62,7 +62,7 @@ pub struct FormatSemi {
                 i = nxt
             }
             else {
-                FormatSemi.applyDelimiterByte(src[i], inout state)
+                FormatSemi.applyDelimiterByte(src[i], &state)
                 i += 1
             }
         }
@@ -165,7 +165,7 @@ pub struct FormatSemi {
                     }
                     i += 1
                 } else if c == 123 && pDepth == 0 {
-                    let closeIdx: usize = FormatSemi.scanMatchingBraceWithSemi(src, openIdx: i, to: hi, inout foundSemi)
+                    let closeIdx: usize = FormatSemi.scanMatchingBraceWithSemi(src, openIdx: i, to: hi, &foundSemi)
                     if closeIdx >= hi {
                         return false
                     }
@@ -224,7 +224,7 @@ pub struct FormatSemi {
             state[0] -= 1
         }
         if lo < hi {
-            FormatSemi.updateDepths(src, from: lo, to: hi, inout state)
+            FormatSemi.updateDepths(src, from: lo, to: hi, &state)
         }
         if appendOpen && state[0] < 64 {
             state[0] += 1
@@ -242,18 +242,18 @@ pub struct FormatSemi {
         var didEmit: bool = emitted
         if appendOpen {
             if didEmit {
-                pos = FormatSemi.clampPos(FormatHelpers.emitByte(inout out, at: pos, 32))
+                pos = FormatSemi.clampPos(FormatHelpers.emitByte(&out, at: pos, 32))
             }
-            pos = FormatSemi.clampPos(FormatHelpers.emitByte(inout out, at: pos, 123))
+            pos = FormatSemi.clampPos(FormatHelpers.emitByte(&out, at: pos, 123))
             didEmit = true
         }
         if withCmt {
             if didEmit {
-                pos = FormatSemi.clampPos(FormatHelpers.emitByte(inout out, at: pos, 32))
+                pos = FormatSemi.clampPos(FormatHelpers.emitByte(&out, at: pos, 32))
             }
-            pos = FormatSemi.clampPos(FormatHelpers.emitRange(src, from: cmtAt, to: tHi, inout out, at: pos))
+            pos = FormatSemi.clampPos(FormatHelpers.emitRange(src, from: cmtAt, to: tHi, &out, at: pos))
         }
-        FormatSemi.clampPos(FormatHelpers.emitByte(inout out, at: pos, 10))
+        FormatSemi.clampPos(FormatHelpers.emitByte(&out, at: pos, 10))
     }
     private static fun emitOneSegment(_ src: Span<u8>, from lo: usize, to hi: usize, segFlags: usize, cmtAt: usize, tHi: usize, state: inout Span<usize>, indentWidth: usize, cFlags: u32, out: inout Span<u8>, at startPos: usize) -> usize
     spec {
@@ -270,22 +270,22 @@ pub struct FormatSemi {
             return startPos
         }
         let spaces: usize = FormatSemi.computeSegSpaces(src, from: lo, to: hi, leadClose: leadClose, state, indentWidth: indentWidth)
-        var pos: usize = FormatSemi.clampPos(FormatHelpers.emitSpaces(inout out, at: startPos, count: spaces))
+        var pos: usize = FormatSemi.clampPos(FormatHelpers.emitSpaces(&out, at: startPos, count: spaces))
         var emitted: bool = false
         if leadClose {
-            pos = FormatSemi.clampPos(FormatHelpers.emitByte(inout out, at: pos, 125))
+            pos = FormatSemi.clampPos(FormatHelpers.emitByte(&out, at: pos, 125))
             emitted = true
             if hasCode {
-                pos = FormatSemi.clampPos(FormatHelpers.emitByte(inout out, at: pos, 32))
+                pos = FormatSemi.clampPos(FormatHelpers.emitByte(&out, at: pos, 32))
             }
         }
         if hasCode {
             let segFlagsWithDepth: u32 = (cFlags & 0xFF) | (((state[1] <= 64 ? state[1] : 64) as u32) << 8)
-            pos = FormatSemi.clampPos(FormatHelpers.emitSpacedCode(src, from: lo, to: hi, inout out, at: pos, codeFlags: segFlagsWithDepth))
+            pos = FormatSemi.clampPos(FormatHelpers.emitSpacedCode(src, from: lo, to: hi, &out, at: pos, codeFlags: segFlagsWithDepth))
             emitted = true
         }
-        pos = FormatSemi.emitSegTail(src, appendOpen: appendOpen, withCmt: withCmt, emitted: emitted, cmtAt: cmtAt, tHi: tHi, inout out, at: pos)
-        FormatSemi.updateSegState(src, from: lo, to: hi, leadClose: leadClose, appendOpen: appendOpen, inout state)
+        pos = FormatSemi.emitSegTail(src, appendOpen: appendOpen, withCmt: withCmt, emitted: emitted, cmtAt: cmtAt, tHi: tHi, &out, at: pos)
+        FormatSemi.updateSegState(src, from: lo, to: hi, leadClose: leadClose, appendOpen: appendOpen, &state)
         pos
     }
     private static fun pushItem(stLo: inout Span<usize>, stHi: inout Span<usize>, stFl: inout Span<usize>, at sp: usize, lo: usize, hi: usize, fl: usize) -> usize
@@ -312,17 +312,17 @@ pub struct FormatSemi {
         let rHi: usize = FormatHelpers.trimEnd(src, from: rLo, to: hi)
         var nsp: usize = sp
         if lLo < lHi && rLo < rHi {
-            nsp = FormatSemi.pushItem(inout stLo, inout stHi, inout stFl, at: nsp, lo: rLo, hi: rHi, fl: fl & 6)
-            return FormatSemi.pushItem(inout stLo, inout stHi, inout stFl, at: nsp, lo: lLo, hi: lHi, fl: fl & 1)
+            nsp = FormatSemi.pushItem(&stLo, &stHi, &stFl, at: nsp, lo: rLo, hi: rHi, fl: fl & 6)
+            return FormatSemi.pushItem(&stLo, &stHi, &stFl, at: nsp, lo: lLo, hi: lHi, fl: fl & 1)
         }
         if lLo < lHi {
-            return FormatSemi.pushItem(inout stLo, inout stHi, inout stFl, at: nsp, lo: lLo, hi: lHi, fl: fl)
+            return FormatSemi.pushItem(&stLo, &stHi, &stFl, at: nsp, lo: lLo, hi: lHi, fl: fl)
         }
         if rLo < rHi {
-            return FormatSemi.pushItem(inout stLo, inout stHi, inout stFl, at: nsp, lo: rLo, hi: rHi, fl: fl)
+            return FormatSemi.pushItem(&stLo, &stHi, &stFl, at: nsp, lo: rLo, hi: rHi, fl: fl)
         }
         if (fl & 7) != 0 {
-            return FormatSemi.pushItem(inout stLo, inout stHi, inout stFl, at: nsp, lo: lo, hi: lo, fl: fl)
+            return FormatSemi.pushItem(&stLo, &stHi, &stFl, at: nsp, lo: lo, hi: lo, fl: fl)
         }
         nsp
     }
@@ -339,11 +339,11 @@ pub struct FormatSemi {
         let inHi: usize = FormatHelpers.trimEnd(src, from: inLo, to: closeIdx)
         let restLo: usize = FormatHelpers.trimStart(src, from: closeIdx + 1, to: hi)
         let restHi: usize = FormatHelpers.trimEnd(src, from: restLo, to: hi)
-        var nsp: usize = FormatSemi.pushItem(inout stLo, inout stHi, inout stFl, at: sp, lo: restLo, hi: restHi, fl: 1 | (fl & 6))
+        var nsp: usize = FormatSemi.pushItem(&stLo, &stHi, &stFl, at: sp, lo: restLo, hi: restHi, fl: 1 | (fl & 6))
         if inLo < inHi {
-            nsp = FormatSemi.pushItem(inout stLo, inout stHi, inout stFl, at: nsp, lo: inLo, hi: inHi, fl: 0)
+            nsp = FormatSemi.pushItem(&stLo, &stHi, &stFl, at: nsp, lo: inLo, hi: inHi, fl: 0)
         }
-        FormatSemi.pushItem(inout stLo, inout stHi, inout stFl, at: nsp, lo: headLo, hi: headHi, fl: (fl & 1) | 2)
+        FormatSemi.pushItem(&stLo, &stHi, &stFl, at: nsp, lo: headLo, hi: headHi, fl: (fl & 1) | 2)
     }
     private static fun canExplodeBrace(_ src: Span<u8>, from lo: usize, to hi: usize, steps: usize, sp: usize, pair: inout Span<usize>) -> bool
     spec {
@@ -354,7 +354,7 @@ pub struct FormatSemi {
         if steps >= 248 || sp > 29 {
             return false
         }
-        if !FormatSemi.findBalancedSemiBrace(src, from: lo, to: hi, inout pair) {
+        if !FormatSemi.findBalancedSemiBrace(src, from: lo, to: hi, &pair) {
             return false
         }
         pair[0] >= lo && pair[0] < pair[1] && pair[1] < hi
@@ -373,7 +373,7 @@ pub struct FormatSemi {
             let lo: usize = FormatSemi.clampIdx(stLo[sp], cap: src.count)
             let rawHi: usize = FormatSemi.clampIdx(stHi[sp], cap: src.count)
             let hi: usize = rawHi >= lo ? rawHi : lo
-            pos = FormatSemi.emitOneSegment(src, from: lo, to: hi, segFlags: stFl[sp], cmtAt: cmtAt, tHi: tHi, inout state, indentWidth: indentWidth, cFlags: cFlags, inout out, at: pos)
+            pos = FormatSemi.emitOneSegment(src, from: lo, to: hi, segFlags: stFl[sp], cmtAt: cmtAt, tHi: tHi, &state, indentWidth: indentWidth, cFlags: cFlags, &out, at: pos)
         }
         pos
     }
@@ -393,7 +393,7 @@ pub struct FormatSemi {
         var stHi: Span<usize> = Span<u64>(stack: 32)
         var stFl: Span<usize> = Span<u64>(stack: 32)
         var pair: Span<usize> = [0, 0]
-        var sp: usize = FormatSemi.pushItem(inout stLo, inout stHi, inout stFl, at: 0, lo: tLo, hi: rawCodeHi, fl: cmtAt < tHi ? 4 : 0)
+        var sp: usize = FormatSemi.pushItem(&stLo, &stHi, &stFl, at: 0, lo: tLo, hi: rawCodeHi, fl: cmtAt < tHi ? 4 : 0)
         var pos: usize = startPos
         var steps: usize = 0
         for sp > 0 && steps < 256 invariant sp <= 32 && steps <= 256 && pos <= 500_000_000 limit 256 - steps {
@@ -405,13 +405,13 @@ pub struct FormatSemi {
             let fl: usize = stFl[sp]
             let semiAt: usize = (steps < 250 && sp <= 30) ? FormatSemi.findTopLevelSemi(src, from: lo, to: hi) : hi
             if semiAt < hi {
-                sp = FormatSemi.tryPushSemiSplit(src, from: lo, to: hi, fl: fl, semiAt: semiAt, inout stLo, inout stHi, inout stFl, sp: sp)
-            } else if FormatSemi.canExplodeBrace(src, from: lo, to: hi, steps: steps, sp: sp, inout pair) {
-                sp = FormatSemi.pushBraceExplosion(src, from: lo, to: hi, fl: fl, openIdx: pair[0], closeIdx: pair[1], inout stLo, inout stHi, inout stFl, sp: sp)
+                sp = FormatSemi.tryPushSemiSplit(src, from: lo, to: hi, fl: fl, semiAt: semiAt, &stLo, &stHi, &stFl, sp: sp)
+            } else if FormatSemi.canExplodeBrace(src, from: lo, to: hi, steps: steps, sp: sp, &pair) {
+                sp = FormatSemi.pushBraceExplosion(src, from: lo, to: hi, fl: fl, openIdx: pair[0], closeIdx: pair[1], &stLo, &stHi, &stFl, sp: sp)
             } else {
-                pos = FormatSemi.emitOneSegment(src, from: lo, to: hi, segFlags: fl, cmtAt: cmtAt, tHi: tHi, inout state, indentWidth: indentWidth, cFlags: cFlags, inout out, at: pos)
+                pos = FormatSemi.emitOneSegment(src, from: lo, to: hi, segFlags: fl, cmtAt: cmtAt, tHi: tHi, &state, indentWidth: indentWidth, cFlags: cFlags, &out, at: pos)
             }
         }
-        FormatSemi.drainStack(src, stLo, stHi, stFl, count: sp, cmtAt: cmtAt, tHi: tHi, inout state, indentWidth: indentWidth, cFlags: cFlags, inout out, at: pos)
+        FormatSemi.drainStack(src, stLo, stHi, stFl, count: sp, cmtAt: cmtAt, tHi: tHi, &state, indentWidth: indentWidth, cFlags: cFlags, &out, at: pos)
     }
 }

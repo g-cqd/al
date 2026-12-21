@@ -90,7 +90,7 @@ pub linear struct TCPStream: Releasable {
         if length > buffer.count {
             throw .receiveFailed
         }
-        let received: i64 = POSIXNet.receiveSpan(self.fileDescriptor, inout buffer, length: length)
+        let received: i64 = POSIXNet.receiveSpan(self.fileDescriptor, &buffer, length: length)
         if received < 0 {
             throw .receiveFailed
         }
@@ -139,7 +139,7 @@ pub linear struct TCPListener: Releasable {
             throw .acceptFailed
         }
         var peerAddress = Span<u8>(capacity: 16)
-        let serverFileDescriptor: i32 = POSIXNet.acceptPeer(self.fileDescriptor, inout peerAddress)
+        let serverFileDescriptor: i32 = POSIXNet.acceptPeer(self.fileDescriptor, &peerAddress)
         if serverFileDescriptor < 0 {
             throw .acceptFailed
         }
@@ -183,7 +183,7 @@ pub struct TCP: SocketTransport, Sendable {
         pollDescriptor[2] = ((descriptorBits >> 16) & 0xFF) as u8
         pollDescriptor[3] = ((descriptorBits >> 24) & 0xFF) as u8
         pollDescriptor[4] = 1
-        let ready: i32 = poll(inout pollDescriptor, 1, 1000)
+        let ready: i32 = poll(&pollDescriptor, 1, 1000)
         if ready < 0 {
             throw .kqueueFailed
         }
@@ -276,7 +276,7 @@ suite "SocketTransport Protocol (Linear TCPListener/TCPStream + throws(NetError)
         let sentCount: i64 = try client.sendString("al-tcp-ok!", length: 10)
         let ready: bool = try server.waitReadable()
         var receiveBuffer = Span<u8>(capacity: 32)
-        let receivedCount: i64 = try server.receiveInto(inout receiveBuffer, length: 10)
+        let receivedCount: i64 = try server.receiveInto(&receiveBuffer, length: 10)
 
         processIdentifier > 0 && listener.rawFileDescriptor() >= 0 && client.rawFileDescriptor() >= 0
             && listener.port() > 0 && sentCount == 10 && ready && receivedCount == 10

@@ -198,10 +198,10 @@ pub struct TOML: Sendable {
         requires cursor <= out.count + 1 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        var o: usize = JSONBuilder.raw(inout out, at: cursor, key)
-        o = JSONBuilder.raw(inout out, at: o, " = ")
-        o = JSONBuilder.string(inout out, at: o, value, length: n)
-        JSONBuilder.byte(inout out, at: o, 10)
+        var o: usize = JSONBuilder.raw(&out, at: cursor, key)
+        o = JSONBuilder.raw(&out, at: o, " = ")
+        o = JSONBuilder.string(&out, at: o, value, length: n)
+        JSONBuilder.byte(&out, at: o, 10)
     }
 }
 
@@ -213,7 +213,7 @@ test "TOML scans table headers, array-of-tables, key=value with inline comments 
     let e4: TOMLEntry = TOML.nextEntry(doc, from: e3.nextOffset, end: doc.count)
     var out = Span<u8>(capacity: 64)
     let val: Span<u8> = "w1"
-    let w: usize = TOML.writeStringEntry(inout out, at: 0, "name", val, length: 2)
+    let w: usize = TOML.writeStringEntry(&out, at: 0, "name", val, length: 2)
     e1.kind == TOMLLineKind.table && Bytes.equals(doc, at: e1.keyStart, len: e1.keyEnd - e1.keyStart, "server")
         && e2.kind == TOMLLineKind.keyValue && Bytes.equals(doc, at: e2.valueStart, len: e2.valueEnd - e2.valueStart, "8080")
         && e3.kind == TOMLLineKind.arrayTable && Bytes.equals(doc, at: e3.keyStart, len: e3.keyEnd - e3.keyStart, "workers")

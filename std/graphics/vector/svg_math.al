@@ -122,7 +122,7 @@ pub struct SVGAttrParser: Sendable {
     pub static fun parseColor(_ ptr: u64, start: u64, end: u64, fallback: u32) -> u32
     spec { effects unsafe } {
         var pos: u64 = start
-        SVGScanner.skipSep(ptr, inout pos, end: end)
+        SVGScanner.skipSep(ptr, &pos, end: end)
         let stop: u64 = SVGAttrParser.trimEnd(ptr, start: pos, end: end)
         if pos >= stop {
             return fallback
@@ -217,7 +217,7 @@ pub struct SVGAttrParser: Sendable {
 
     private static fun parseOneTransform(_ ptr: u64, pos: inout u64, end: u64) -> SVGMatrix
     spec { effects unsafe } {
-        SVGScanner.skipSep(ptr, inout pos, end: end)
+        SVGScanner.skipSep(ptr, &pos, end: end)
         if pos >= end {
             return SVGMatrix.identity()
         }
@@ -234,19 +234,19 @@ pub struct SVGAttrParser: Sendable {
         }
         let kind: u32 = SVGAttrParser.transformKind(ptr, start: nameStart, end: nameEnd)
         var ok: bool = false
-        let v0: f32 = SVGScanner.parseFloat(ptr, inout pos, end: end, inout ok)
+        let v0: f32 = SVGScanner.parseFloat(ptr, &pos, end: end, &ok)
         var mask: u32 = ok ? 1 : 0
-        let v1: f32 = SVGScanner.parseFloat(ptr, inout pos, end: end, inout ok)
+        let v1: f32 = SVGScanner.parseFloat(ptr, &pos, end: end, &ok)
         if ok {
             mask = mask | 2
         }
-        let v2: f32 = SVGScanner.parseFloat(ptr, inout pos, end: end, inout ok)
+        let v2: f32 = SVGScanner.parseFloat(ptr, &pos, end: end, &ok)
         if ok {
             mask = mask | 4
         }
-        let v3: f32 = SVGScanner.parseFloat(ptr, inout pos, end: end, inout ok)
-        let v4: f32 = SVGScanner.parseFloat(ptr, inout pos, end: end, inout ok)
-        let v5: f32 = SVGScanner.parseFloat(ptr, inout pos, end: end, inout ok)
+        let v3: f32 = SVGScanner.parseFloat(ptr, &pos, end: end, &ok)
+        let v4: f32 = SVGScanner.parseFloat(ptr, &pos, end: end, &ok)
+        let v5: f32 = SVGScanner.parseFloat(ptr, &pos, end: end, &ok)
         if ok {
             mask = mask | 32
         }
@@ -266,12 +266,12 @@ pub struct SVGAttrParser: Sendable {
         var acc: SVGMatrix = SVGMatrix.identity()
         var pos: u64 = start
         for _ in 0..16 {
-            SVGScanner.skipSep(ptr, inout pos, end: end)
+            SVGScanner.skipSep(ptr, &pos, end: end)
             if pos >= end {
                 break
             }
             let prev: u64 = pos
-            acc = acc.concat(SVGAttrParser.parseOneTransform(ptr, inout pos, end: end))
+            acc = acc.concat(SVGAttrParser.parseOneTransform(ptr, &pos, end: end))
             if pos <= prev {
                 break
             }
@@ -337,7 +337,7 @@ pub struct SVGScanner: Sendable {
             expVal = expVal *% 10 +% ((db - 48) as i32)
             pos = pos +% 1
         }
-        SVGScanner.drainDigits(ptr, inout pos, end: end)
+        SVGScanner.drainDigits(ptr, &pos, end: end)
         sign *% (expVal > 38 ? 38 : expVal)
     }
 
@@ -359,14 +359,14 @@ pub struct SVGScanner: Sendable {
             ok = true
             pos = pos +% 1
         }
-        SVGScanner.drainDigits(ptr, inout pos, end: end)
+        SVGScanner.drainDigits(ptr, &pos, end: end)
         frac
     }
 
     /// Parses one signed SVG floating-point number (with optional exponent), advancing `pos`.
     pub static fun parseFloat(_ ptr: u64, pos: inout u64, end: u64, ok: inout bool) -> f32
     spec { effects unsafe } {
-        SVGScanner.skipSep(ptr, inout pos, end: end)
+        SVGScanner.skipSep(ptr, &pos, end: end)
         ok = false
         if pos >= end {
             return 0.0
@@ -389,12 +389,12 @@ pub struct SVGScanner: Sendable {
             ok = true
             pos = pos +% 1
         }
-        SVGScanner.drainDigits(ptr, inout pos, end: end)
-        val = val + SVGScanner.readFraction(ptr, inout pos, end: end, inout ok)
+        SVGScanner.drainDigits(ptr, &pos, end: end)
+        val = val + SVGScanner.readFraction(ptr, &pos, end: end, &ok)
         if !ok {
             return 0.0
         }
-        let exp: i32 = SVGScanner.readExponent(ptr, inout pos, end: end)
+        let exp: i32 = SVGScanner.readExponent(ptr, &pos, end: end)
         if exp != 0 {
             let sc: f32 = FloatMath.pow(10.0, (exp < 0 ? (0 -% exp) : exp) as f32)
             val = exp < 0 ? (val / FloatMath.max(sc, 1.0)) : (val * sc)
@@ -405,7 +405,7 @@ pub struct SVGScanner: Sendable {
     /// Parses one SVG arc boolean flag (`'0'` or `'1'`, tightly packed without spaces per SVG 1.1).
     pub static fun parseArcFlag(_ ptr: u64, pos: inout u64, end: u64, ok: inout bool) -> bool
     spec { effects unsafe } {
-        SVGScanner.skipSep(ptr, inout pos, end: end)
+        SVGScanner.skipSep(ptr, &pos, end: end)
         ok = false
         if pos >= end {
             return false

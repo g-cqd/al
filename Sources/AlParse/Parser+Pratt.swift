@@ -29,7 +29,7 @@ extension Parser {
         var binarySteps = 0
 
         parseOperand: while true {
-            pushPrefixFrames(into: &opStack)
+            try pushPrefixFrames(into: &opStack)
             lhs = try parsePostfix()
 
             while true {
@@ -105,7 +105,7 @@ extension Parser {
 
         while true {
             if needOperand {
-                pushPrefixFrames(into: &opStack)
+                try pushPrefixFrames(into: &opStack)
                 lhs = try parsePostfix()
                 needOperand = false
             }
@@ -196,7 +196,7 @@ extension Parser {
         return nil
     }
 
-    private mutating func pushPrefixFrames(into opStack: inout [ExprOpFrame]) {
+    private mutating func pushPrefixFrames(into opStack: inout [ExprOpFrame]) throws(ParseError) {
         while true {
             if current.kind == .lParen {
                 advance()
@@ -208,7 +208,7 @@ extension Parser {
                 opStack.append(.lparen(elements: [], currentLabel: lbl))
                 continue
             }
-            if let frame = nextPrefixOpFrame() {
+            if let frame = try nextPrefixOpFrame() {
                 opStack.append(frame)
                 continue
             }
@@ -216,7 +216,7 @@ extension Parser {
         }
     }
 
-    private mutating func nextPrefixOpFrame() -> ExprOpFrame? {
+    private mutating func nextPrefixOpFrame() throws(ParseError) -> ExprOpFrame? {
         switch current.kind {
             case .minus:
                 advance()
@@ -227,10 +227,15 @@ extension Parser {
             case .tilde:
                 advance()
                 return .unary(.bitNot)
+            case .amp:
+                advance()
+                return .mutWrap
             default:
                 if isOwnershipPrefix("inout") {
-                    advance()
-                    return .mutWrap
+                    throw ParseError(
+                        message: "'inout' at call sites was replaced by '&': write '&x'",
+                        offset: current.offset
+                    )
                 }
                 if isOwnershipPrefix("consume") {
                     advance()

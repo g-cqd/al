@@ -167,7 +167,7 @@ struct InstitutionalAssuranceTests {
             pub fun copy_into(_ src: Span<u8>, dst: inout Span<u8>) {}
             pub fun bad(_ n: usize) {
                 var buf: Span<u8> = Span<u8>(stack: 16)
-                copy_into(buf, inout buf)
+                copy_into(buf, &buf)
             }
             """
         let aliasChecked = Checker.check(try Parser.parse(aliasSrc))

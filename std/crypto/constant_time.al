@@ -85,8 +85,8 @@ suite "Hardware Timing-Safety (PSTATE.DIT, CSDB, Volatile Wipe & ConstantTime.eq
         b[31] = b[31] ^ 1
         let eq2: bool = ConstantTime.equalBytes(a, b)
 
-        ConstantTime.wipe(inout a)
-        ConstantTime.wipe(inout b)
+        ConstantTime.wipe(&a)
+        ConstantTime.wipe(&b)
         var wiped: bool = true
         for i in 0..32 {
             if a[i] != 0 || b[i] != 0 {

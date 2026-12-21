@@ -127,7 +127,7 @@ test "ProtoFields: last occurrence wins, wire type is reported, absent is none" 
     let msg: Span<u8> = [0x08, 0x05, 0x12, 0x03, 0x01, 0x02, 0x03, 0x08, 0x09, 0x1D, 0x01, 0x00, 0x00, 0x00]
     var entries = Span<u64>(capacity: 32)
     var stack = Span<u32>(capacity: 8)
-    let r: u64 = ProtoIndex.index(msg, start: 0, end: msg.count, inout entries, inout stack, maxDepth: 4)
+    let r: u64 = ProtoIndex.index(msg, start: 0, end: msg.count, &entries, &stack, maxDepth: 4)
     let count: usize = (r & 0xFFFF_FFFF) as usize
     var ok: bool = (r >> 32) == 0 && count == 4
     let one: usize = ProtoFields.last(entries, count: count, number: 1)
@@ -136,24 +136,24 @@ test "ProtoFields: last occurrence wins, wire type is reported, absent is none" 
     ok = ok && two == 1 && ProtoFields.wireType(entries, index: two) == 2
     ok = ok && ProtoFields.last(entries, count: count, number: 77) == ProtoFields.none
     var out = Span<u64>(capacity: 8)
-    let packed: u64 = ProtoFields.readPackedVarints(msg, start: ProtoFields.payloadStart(entries, index: two), end: ProtoFields.payloadEnd(entries, index: two), inout out)
+    let packed: u64 = ProtoFields.readPackedVarints(msg, start: ProtoFields.payloadStart(entries, index: two), end: ProtoFields.payloadEnd(entries, index: two), &out)
     ok && (packed >> 32) == 0 && (packed & 0xFFFF_FFFF) == 3 && out[0] == 1 && out[1] == 2 && out[2] == 3
 }
 
 test "ProtoFields packed decoding: truncated run, full output, int32/sint widths, fixed words" {
     var out = Span<u64>(capacity: 4)
     let cut: Span<u8> = [0x01, 0x80]
-    let run: u64 = ProtoFields.readPackedVarints(cut, start: 0, end: 2, inout out)
+    let run: u64 = ProtoFields.readPackedVarints(cut, start: 0, end: 2, &out)
     var ok: bool = (run >> 32) == WireStatus.truncated as u64 && (run & 0xFFFF_FFFF) == 1 && out[0] == 1
     let five: Span<u8> = [1, 2, 3, 4, 5]
-    let full: u64 = ProtoFields.readPackedVarints(five, start: 0, end: 5, inout out)
+    let full: u64 = ProtoFields.readPackedVarints(five, start: 0, end: 5, &out)
     ok = ok && (full >> 32) == WireStatus.indexFull as u64 && (full & 0xFFFF_FFFF) == 4
     ok = ok && ProtoFields.asInt32(0xFFFF_FFFF) == -1 && ProtoFields.asInt32(0x1_0000_0005) == 5 && ProtoFields.asInt32(0xFFFF_FFFF_FFFF_FFFF) == -1
     ok = ok && ProtoFields.asSint32(3) == -2 && ProtoFields.asSint32(0x1_0000_0002) == 1 && ProtoFields.asSint64(0xFFFF_FFFF_FFFF_FFFF) == -9_223_372_036_854_775_807 - 1
     let words: Span<u8> = [1, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF]
-    let w: u64 = ProtoFields.readPackedWords(words, start: 0, end: 8, width: 4, inout out)
+    let w: u64 = ProtoFields.readPackedWords(words, start: 0, end: 8, width: 4, &out)
     ok = ok && (w >> 32) == 0 && (w & 0xFFFF_FFFF) == 2 && out[0] == 1 && out[1] == 0xFFFF_FFFF
-    let w8: u64 = ProtoFields.readPackedWords(words, start: 0, end: 8, width: 8, inout out)
+    let w8: u64 = ProtoFields.readPackedWords(words, start: 0, end: 8, width: 8, &out)
     ok = ok && (w8 & 0xFFFF_FFFF) == 1 && out[0] == 0xFFFF_FFFF_0000_0001
-    ok && (ProtoFields.readPackedWords(words, start: 0, end: 7, width: 4, inout out) >> 32) == WireStatus.truncated as u64
+    ok && (ProtoFields.readPackedWords(words, start: 0, end: 7, width: 4, &out) >> 32) == WireStatus.truncated as u64
 }

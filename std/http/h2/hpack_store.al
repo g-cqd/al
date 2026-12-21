@@ -67,7 +67,7 @@ pub struct HPACKStore: Sendable {
         }
         let totalConsumed: usize = lenRes.consumed +% strLen
         if isHuffman {
-            let hRes: HPACKHuffmanResult = HPACKHuffman.decode(wire, at: dataStart, length: strLen, inout arena, at: arenaOffset)
+            let hRes: HPACKHuffmanResult = HPACKHuffman.decode(wire, at: dataStart, length: strLen, &arena, at: arenaOffset)
             return hRes.ok
             ? HPACKStringResult(ok: true, consumed: totalConsumed, written: hRes.written)
             : HPACKStringResult(ok: false, consumed: 0, written: 0)
@@ -99,8 +99,8 @@ pub struct HPACKStore: Sendable {
     } {
         if idx <= 61 {
             return wantValue
-            ? HPACKStaticTable.writeValue(idx, inout arena, at: dstOff)
-            : HPACKStaticTable.writeName(idx, inout arena, at: dstOff)
+            ? HPACKStaticTable.writeValue(idx, &arena, at: dstOff)
+            : HPACKStaticTable.writeName(idx, &arena, at: dstOff)
         }
         let dynOffset: usize = (idx -% 62) as usize
         if dynOffset >= (dynTable.tail -% dynTable.head) {
@@ -113,7 +113,7 @@ pub struct HPACKStore: Sendable {
         if dOff > 1_000_000 || dLen > 65_536 || dOff +% dLen > dynBytes.count {
             return HPACKHuffmanResult(ok: false, written: 0)
         }
-        let ok: bool = HPACKStore.copyRange(dynBytes, from: dOff, length: dLen, inout arena, at: dstOff)
+        let ok: bool = HPACKStore.copyRange(dynBytes, from: dOff, length: dLen, &arena, at: dstOff)
         HPACKHuffmanResult(ok: ok, written: ok ? dLen : 0)
     }
 
@@ -185,12 +185,12 @@ pub struct HPACKStore: Sendable {
             return 0
         }
         let slotBefore: usize = RingMath.slot(dynTable.tail, capacity: dynTable.capacity)
-        if !dynTable.insert(inout dynSizes, entrySize: (nameLength as u32) +% (valueLength as u32) +% 32) {
+        if !dynTable.insert(&dynSizes, entrySize: (nameLength as u32) +% (valueLength as u32) +% 32) {
             return 0
         }
         let writeOff: usize = dynByteCursor > (dynBytes.count -% totalLen) ? 0 : dynByteCursor
         let writeEnd: usize = writeOff +% totalLen
-        HPACKStore.evictOverlapping(inout dynTable, dynSizes, dynMeta, writeOff: writeOff, writeEnd: writeEnd)
+        HPACKStore.evictOverlapping(&dynTable, dynSizes, dynMeta, writeOff: writeOff, writeEnd: writeEnd)
         for i in 0..nameLength {
             dynBytes[writeOff +% i] = arena[nameOffset +% i]
         }
@@ -218,11 +218,11 @@ test "HPACKStore inserts dynamic entry and reads back name & value cleanly" {
         arena[i] = src[i]
     }
     let nextCur: usize = HPACKStore.insertDynamicEntry(
-        inout tbl, inout sizes, inout meta, inout bytes, dynByteCursor: 0,
+        &tbl, &sizes, &meta, &bytes, dynByteCursor: 0,
         arena: arena, nameOffset: 0, nameLength: 5, valueOffset: 5, valueLength: 5
     )
     var out = Span<u8>(capacity: 32)
-    let nr: HPACKHuffmanResult = HPACKStore.writeTableField(62, wantValue: false, tbl, meta, bytes, inout out, at: 0)
-    let vr: HPACKHuffmanResult = HPACKStore.writeTableField(62, wantValue: true, tbl, meta, bytes, inout out, at: 8)
+    let nr: HPACKHuffmanResult = HPACKStore.writeTableField(62, wantValue: false, tbl, meta, bytes, &out, at: 0)
+    let vr: HPACKHuffmanResult = HPACKStore.writeTableField(62, wantValue: true, tbl, meta, bytes, &out, at: 8)
     nextCur == 10 && nr.ok && nr.written == 5 && vr.ok && vr.written == 5 && out[0] == 120 && out[8] == 104
 }

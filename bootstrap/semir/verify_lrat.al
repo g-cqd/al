@@ -70,7 +70,7 @@ pub struct SemLratChecker {
             return 1
         }
         if undefCount == 1 {
-            SemLratChecker.assignLit(inout assign, inout trail, inout trailLength, unitLit)
+            SemLratChecker.assignLit(&assign, &trail, &trailLength, unitLit)
             return 2
         }
         0
@@ -123,7 +123,7 @@ pub struct SemLratChecker {
             if RupChecker.literalValue(assign, nl) == 2 {
                 trivial = 1
             } else {
-                SemLratChecker.assignLit(inout assign, inout trail, inout trailLength, nl)
+                SemLratChecker.assignLit(&assign, &trail, &trailLength, nl)
             }
             litCount = litCount +% 1
             pi = pi + 1
@@ -153,7 +153,7 @@ pub struct SemLratChecker {
         if off == 0xFFFF_FFFF || (off as usize) >= cnf.count {
             return 0
         }
-        SemLratChecker.checkHintClause(cnf, offset: off as usize, inout assign, inout trail, inout trailLength)
+        SemLratChecker.checkHintClause(cnf, offset: off as usize, &assign, &trail, &trailLength)
     }
 
     private static fun replayHints(
@@ -183,7 +183,7 @@ pub struct SemLratChecker {
             pi = pi + 1
             if conflict == 0 {
                 let r: u32 = SemLratChecker.evalHintByCid(
-                    cnf, clauseOffsets, cid: cid, inout assign, inout trail, inout trailLength
+                    cnf, clauseOffsets, cid: cid, &assign, &trail, &trailLength
                 )
                 if r == 1 {
                     conflict = 1
@@ -264,14 +264,14 @@ pub struct SemLratChecker {
             let litStart: usize = pi
             let mark: u32 = trailLength[0]
             let litEnd: usize = SemLratChecker.assumeNegatedLemma(
-                proof, proofLength: proofLength, from: litStart, inout assign, inout trail, inout trailLength, inout litInfo
+                proof, proofLength: proofLength, from: litStart, &assign, &trail, &trailLength, &litInfo
             )
             let hintStart: usize = litEnd < proofLength ? (litEnd + 1) : proofLength
             let hintEnd: usize = SemLratChecker.replayHints(
                 cnf, clauseOffsets, proof, proofLength: proofLength, from: hintStart,
-                inout assign, inout trail, inout trailLength, inout conflictOut
+                &assign, &trail, &trailLength, &conflictOut
             )
-            SemLratChecker.unwindAssign(inout assign, trail, inout trailLength, to: mark)
+            SemLratChecker.unwindAssign(&assign, trail, &trailLength, to: mark)
             if litInfo[1] == 0 && conflictOut[0] == 0 {
                 return false
             }
@@ -279,7 +279,7 @@ pub struct SemLratChecker {
                 return true
             }
             cnfCur = SemLratChecker.appendDerivedClause(
-                inout cnf, inout clauseOffsets, cnfCursor: cnfCur, newCid: newCid, proof, litStart: litStart, litEnd: litEnd
+                &cnf, &clauseOffsets, cnfCursor: cnfCur, newCid: newCid, proof, litStart: litStart, litEnd: litEnd
             )
             pi = hintEnd < proofLength ? (hintEnd + 1) : proofLength
         }

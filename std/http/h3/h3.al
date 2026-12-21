@@ -52,8 +52,8 @@ pub struct HTTP3Codec: Sendable {
         requires frameType <= 4_611_686_018_427_387_903 && payloadLength <= 4_611_686_018_427_387_903
         ensures result >= 2 && result <= 16
     } {
-        let n1: usize = QUICWire.encodeVariableInteger(inout out, at: offset, frameType)
-        let n2: usize = QUICWire.encodeVariableInteger(inout out, at: offset + n1, payloadLength)
+        let n1: usize = QUICWire.encodeVariableInteger(&out, at: offset, frameType)
+        let n2: usize = QUICWire.encodeVariableInteger(&out, at: offset + n1, payloadLength)
         n1 + n2
     }
 
@@ -86,7 +86,7 @@ pub struct HTTP3Codec: Sendable {
 
 test "H3Codec frame header round-trips, detects RFC 9114 GREASE frames & enforces QPACK blocked-stream cap" {
     var b = Span<u8>(capacity: 32)
-    let w: usize = HTTP3Codec.encodeFrameHeader(inout b, at: 0, frameType: HTTP3FrameType.headers, payloadLength: 2048)
+    let w: usize = HTTP3Codec.encodeFrameHeader(&b, at: 0, frameType: HTTP3FrameType.headers, payloadLength: 2048)
     let d: HTTP3FrameHeader = HTTP3Codec.decodeFrameHeader(b, at: 0, limit: w)
 
     let headerValid: bool = w == 3 && d.ok && d.frameType == HTTP3FrameType.headers && d.payloadLength == 2048 && d.headerBytes == 3

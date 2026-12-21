@@ -88,8 +88,8 @@ pub struct LlvmBuilder {
         if bits > 0 && eff < 16384 {
             return LlvmVal(reg: 0xC000 | (eff as u32), ty: ty)
         }
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.iconst(), ty, dst: r, lhs: 0, rhs: 0, aux: eff)
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.iconst(), ty, dst: r, lhs: 0, rhs: 0, aux: eff)
         LlvmVal(reg: r, ty: ty)
     }
 
@@ -106,15 +106,15 @@ pub struct LlvmBuilder {
 
     /// Emits a typed IEEE-754 floating-point constant from source token `tok` (`f32` or `f64`).
     pub static fun fconst(ir: inout Span<u64>, bst: inout Span<u32>, _ ty: LlvmTy, tok: u32) -> LlvmVal {
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.fconst(), ty, dst: r, lhs: 0, rhs: 0, aux: tok as u64)
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.fconst(), ty, dst: r, lhs: 0, rhs: 0, aux: tok as u64)
         LlvmVal(reg: r, ty: ty)
     }
 
     /// Emits a raw bitcast (e.g. `f32 <-> i32`, `f64 <-> i64`) for struct slot packing.
     pub static fun bitcast(ir: inout Span<u64>, bst: inout Span<u32>, _ val: LlvmVal, to target: LlvmTy) -> LlvmVal {
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.bitcast(), target, dst: r, lhs: val.reg, rhs: 0, aux: val.ty.id as u64)
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.bitcast(), target, dst: r, lhs: val.reg, rhs: 0, aux: val.ty.id as u64)
         LlvmVal(reg: r, ty: target)
     }
 
@@ -133,8 +133,8 @@ pub struct LlvmBuilder {
 
     private static fun coerceFloat(ir: inout Span<u64>, bst: inout Span<u32>, _ val: LlvmVal, to target: LlvmTy) -> LlvmVal {
         let sub: u64 = LlvmBuilder.fpCastSubop(val.ty, target)
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.fpCast(), target, dst: r, lhs: val.reg, rhs: 0, aux: (val.ty.id as u64) | (sub << 8))
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.fpCast(), target, dst: r, lhs: val.reg, rhs: 0, aux: (val.ty.id as u64) | (sub << 8))
         LlvmVal(reg: r, ty: target)
     }
 
@@ -144,7 +144,7 @@ pub struct LlvmBuilder {
             return val
         }
         if LlvmTy.isFloat(val.ty) || LlvmTy.isFloat(target) {
-            return LlvmBuilder.coerceFloat(inout ir, inout bst, val, to: target)
+            return LlvmBuilder.coerceFloat(&ir, &bst, val, to: target)
         }
         let sourceB: u32 = LlvmTy.intBits(val.ty)
         let destinationB: u32 = LlvmTy.intBits(target)
@@ -160,21 +160,21 @@ pub struct LlvmBuilder {
         if val.reg >= 0xC000 {
             return LlvmBuilder.foldImmCoerce(val.reg, destinationB: destinationB, target)
         }
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
         if destinationB > sourceB {
-            LlvmBuilder.push(inout ir, inout bst, LlvmTy.isSigned(val.ty) ? LlvmOp.sext() : LlvmOp.zext(), target, dst: r, lhs: val.reg, rhs: 0, aux: val.ty.id as u64)
+            LlvmBuilder.push(&ir, &bst, LlvmTy.isSigned(val.ty) ? LlvmOp.sext() : LlvmOp.zext(), target, dst: r, lhs: val.reg, rhs: 0, aux: val.ty.id as u64)
         } else if LlvmTy.isEquals(target, LlvmTy.i1()) {
-            LlvmBuilder.push(inout ir, inout bst, LlvmOp.icmpNotEquals(), val.ty, dst: r, lhs: val.reg, rhs: 0xC000, aux: 0)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.icmpNotEquals(), val.ty, dst: r, lhs: val.reg, rhs: 0xC000, aux: 0)
         } else {
-            LlvmBuilder.push(inout ir, inout bst, LlvmOp.trunc(), target, dst: r, lhs: val.reg, rhs: 0, aux: val.ty.id as u64)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.trunc(), target, dst: r, lhs: val.reg, rhs: 0, aux: val.ty.id as u64)
         }
         LlvmVal(reg: r, ty: target)
     }
 
     /// Allocates a stack slot of type `ty`, returning a typed `LlvmTy.ptr_ty()` handle.
     pub static fun alloca(ir: inout Span<u64>, bst: inout Span<u32>, _ ty: LlvmTy) -> LlvmVal {
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.alloca(), ty, dst: r, lhs: 0, rhs: 0, aux: 0)
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.alloca(), ty, dst: r, lhs: 0, rhs: 0, aux: 0)
         LlvmVal(reg: r, ty: LlvmTy.pointerType())
     }
 
@@ -183,8 +183,8 @@ pub struct LlvmBuilder {
         if !LlvmTy.isEquals(ptr.ty, LlvmTy.pointerType()) && bst.count >= 5 {
             bst[4] = bst[4] +% 1
         }
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.load(), ty, dst: r, lhs: ptr.reg, rhs: 0, aux: 0)
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.load(), ty, dst: r, lhs: ptr.reg, rhs: 0, aux: 0)
         LlvmVal(reg: r, ty: ty)
     }
 
@@ -193,8 +193,8 @@ pub struct LlvmBuilder {
         if !LlvmTy.isEquals(ptr.ty, LlvmTy.pointerType()) && bst.count >= 5 {
             bst[4] = bst[4] +% 1
         }
-        let typedV: LlvmVal = LlvmBuilder.coerce(inout ir, inout bst, val, to: ty)
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.store(), ty, dst: 0, lhs: typedV.reg, rhs: ptr.reg, aux: 0)
+        let typedV: LlvmVal = LlvmBuilder.coerce(&ir, &bst, val, to: ty)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.store(), ty, dst: 0, lhs: typedV.reg, rhs: ptr.reg, aux: 0)
     }
 
     private static fun pow2Shift(_ k: u32) -> u32 {
@@ -222,15 +222,15 @@ pub struct LlvmBuilder {
     pub static fun binop(ir: inout Span<u64>, bst: inout Span<u32>, _ op: LlvmOp, _ lhs: LlvmVal, _ rhs: LlvmVal) -> LlvmVal {
         let common: LlvmTy = LlvmBuilder.binCommonType(lhs, rhs)
         if LlvmTy.isFloat(common) {
-            let a: LlvmVal = LlvmBuilder.coerce(inout ir, inout bst, lhs, to: common)
-            let b: LlvmVal = LlvmBuilder.coerce(inout ir, inout bst, rhs, to: common)
-            let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-            LlvmBuilder.push(inout ir, inout bst, LlvmOp.floatVariant(op), common, dst: r, lhs: a.reg, rhs: b.reg, aux: 0)
+            let a: LlvmVal = LlvmBuilder.coerce(&ir, &bst, lhs, to: common)
+            let b: LlvmVal = LlvmBuilder.coerce(&ir, &bst, rhs, to: common)
+            let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.floatVariant(op), common, dst: r, lhs: a.reg, rhs: b.reg, aux: 0)
             return LlvmVal(reg: r, ty: common)
         }
         let effOp: LlvmOp = LlvmTy.isSigned(common) ? LlvmOp.signedVariant(op) : op
-        let a: LlvmVal = LlvmBuilder.coerce(inout ir, inout bst, lhs, to: common)
-        let b: LlvmVal = LlvmBuilder.coerce(inout ir, inout bst, rhs, to: common)
+        let a: LlvmVal = LlvmBuilder.coerce(&ir, &bst, lhs, to: common)
+        let b: LlvmVal = LlvmBuilder.coerce(&ir, &bst, rhs, to: common)
         if b.reg == 0xC000 && (LlvmBuilder.isZeroIdentifierOpcode(effOp.code) || effOp.code == 49) {
             return a
         }
@@ -241,13 +241,13 @@ pub struct LlvmBuilder {
             }
             let sh: u32 = LlvmBuilder.pow2Shift(k)
             if sh != 0 {
-                let r2: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-                LlvmBuilder.push(inout ir, inout bst, LlvmOp.shl(), common, dst: r2, lhs: a.reg, rhs: 0xC000 | sh, aux: 0)
+                let r2: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+                LlvmBuilder.push(&ir, &bst, LlvmOp.shl(), common, dst: r2, lhs: a.reg, rhs: 0xC000 | sh, aux: 0)
                 return LlvmVal(reg: r2, ty: common)
             }
         }
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-        LlvmBuilder.push(inout ir, inout bst, effOp, common, dst: r, lhs: a.reg, rhs: b.reg, aux: 0)
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, effOp, common, dst: r, lhs: a.reg, rhs: b.reg, aux: 0)
         LlvmVal(reg: r, ty: common)
     }
 
@@ -255,25 +255,25 @@ pub struct LlvmBuilder {
     pub static fun icmp(ir: inout Span<u64>, bst: inout Span<u32>, _ op: LlvmOp, _ lhs: LlvmVal, _ rhs: LlvmVal) -> LlvmVal {
         let common: LlvmTy = LlvmBuilder.binCommonType(lhs, rhs)
         let effOp: LlvmOp = LlvmTy.isFloat(common) ? LlvmOp.floatVariant(op) : (LlvmTy.isSigned(common) ? LlvmOp.signedVariant(op) : op)
-        let a: LlvmVal = LlvmBuilder.coerce(inout ir, inout bst, lhs, to: common)
-        let b: LlvmVal = LlvmBuilder.coerce(inout ir, inout bst, rhs, to: common)
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-        LlvmBuilder.push(inout ir, inout bst, effOp, common, dst: r, lhs: a.reg, rhs: b.reg, aux: 0)
+        let a: LlvmVal = LlvmBuilder.coerce(&ir, &bst, lhs, to: common)
+        let b: LlvmVal = LlvmBuilder.coerce(&ir, &bst, rhs, to: common)
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, effOp, common, dst: r, lhs: a.reg, rhs: b.reg, aux: 0)
         LlvmVal(reg: r, ty: LlvmTy.i1())
     }
 
     /// Emits zero-initialized stack-backed `%al_span` (`StackBuf.alloc*(count)`).
     pub static fun stackSpan(ir: inout Span<u64>, bst: inout Span<u32>, spanType: LlvmTy, count: u64) -> LlvmVal {
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.stackSpan(), spanType, dst: r, lhs: 0, rhs: 0, aux: count)
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.stackSpan(), spanType, dst: r, lhs: 0, rhs: 0, aux: count)
         LlvmVal(reg: r, ty: spanType)
     }
 
     /// Extracts `.count` (`LlvmTy.i64()`) from a typed `Span<T>`.
     /// Extracts raw data pointer (`LlvmTy.ptr_ty()`) from a `%al_span`.
     pub static fun spanPointer(ir: inout Span<u64>, bst: inout Span<u32>, _ span: LlvmVal) -> LlvmVal {
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.extractValue(), LlvmTy.pointerType(), dst: r, lhs: span.reg, rhs: 0, aux: 0)
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.extractValue(), LlvmTy.pointerType(), dst: r, lhs: span.reg, rhs: 0, aux: 0)
         LlvmVal(reg: r, ty: LlvmTy.pointerType())
     }
 
@@ -281,8 +281,8 @@ pub struct LlvmBuilder {
         if LlvmTy.isEquals(LlvmTy.spanElement(span.ty), LlvmTy.voidType()) && bst.count >= 5 {
             bst[4] = bst[4] +% 1
         }
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.extractValue(), LlvmTy.i64(), dst: r, lhs: span.reg, rhs: 0, aux: 1)
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.extractValue(), LlvmTy.i64(), dst: r, lhs: span.reg, rhs: 0, aux: 1)
         LlvmVal(reg: r, ty: LlvmTy.i64())
     }
 
@@ -292,34 +292,34 @@ pub struct LlvmBuilder {
         if LlvmTy.isEquals(elementType, LlvmTy.voidType()) && bst.count >= 5 {
             bst[4] = bst[4] +% 1
         }
-        let idx64: LlvmVal = LlvmBuilder.coerce(inout ir, inout bst, idx, to: LlvmTy.i64())
-        let spLen: LlvmVal = LlvmBuilder.spanLength(inout ir, inout bst, span)
-        let baseP: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.extractValue(), LlvmTy.pointerType(), dst: baseP, lhs: span.reg, rhs: 0, aux: 0)
-        let gep: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.gep(), elementType, dst: gep, lhs: baseP, rhs: idx64.reg, aux: spLen.reg as u64)
+        let idx64: LlvmVal = LlvmBuilder.coerce(&ir, &bst, idx, to: LlvmTy.i64())
+        let spLen: LlvmVal = LlvmBuilder.spanLength(&ir, &bst, span)
+        let baseP: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.extractValue(), LlvmTy.pointerType(), dst: baseP, lhs: span.reg, rhs: 0, aux: 0)
+        let gep: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.gep(), elementType, dst: gep, lhs: baseP, rhs: idx64.reg, aux: spLen.reg as u64)
         LlvmVal(reg: gep, ty: LlvmTy.pointerType())
     }
 
     /// Loads `span[idx]` returning its exact element type (`i8`, `i32`, or `i64`)!
     pub static fun loadSpan(ir: inout Span<u64>, bst: inout Span<u32>, _ span: LlvmVal, _ idx: LlvmVal) -> LlvmVal {
         let elementType: LlvmTy = LlvmTy.spanElement(span.ty)
-        let ep: LlvmVal = LlvmBuilder.spanElementPointer(inout ir, inout bst, span, idx)
-        LlvmBuilder.load(inout ir, inout bst, ep, elementType)
+        let ep: LlvmVal = LlvmBuilder.spanElementPointer(&ir, &bst, span, idx)
+        LlvmBuilder.load(&ir, &bst, ep, elementType)
     }
 
     /// Stores `val` (strictly coerced to `span`'s exact element type) into `span[idx]`.
     pub static fun storeSpan(ir: inout Span<u64>, bst: inout Span<u32>, _ span: LlvmVal, _ idx: LlvmVal, _ val: LlvmVal) {
         let elementType: LlvmTy = LlvmTy.spanElement(span.ty)
-        let ep: LlvmVal = LlvmBuilder.spanElementPointer(inout ir, inout bst, span, idx)
-        LlvmBuilder.store(inout ir, inout bst, val, into: ep, ty: elementType)
+        let ep: LlvmVal = LlvmBuilder.spanElementPointer(&ir, &bst, span, idx)
+        LlvmBuilder.store(&ir, &bst, val, into: ep, ty: elementType)
     }
 
     pub static fun br(ir: inout Span<u64>, bst: inout Span<u32>, to lbl: u32) {
         if bst[3] != 0 {
             return
         }
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.br(), LlvmTy.voidType(), dst: lbl, lhs: 0, rhs: 0, aux: 0)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.br(), LlvmTy.voidType(), dst: lbl, lhs: 0, rhs: 0, aux: 0)
         bst[3] = 1
     }
 
@@ -327,13 +327,13 @@ pub struct LlvmBuilder {
         if bst[3] != 0 {
             return
         }
-        let c1: LlvmVal = LlvmBuilder.coerce(inout ir, inout bst, cond, to: LlvmTy.i1())
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.conditionBranch(), LlvmTy.voidType(), dst: thenL, lhs: c1.reg, rhs: elseL, aux: 0)
+        let c1: LlvmVal = LlvmBuilder.coerce(&ir, &bst, cond, to: LlvmTy.i1())
+        LlvmBuilder.push(&ir, &bst, LlvmOp.conditionBranch(), LlvmTy.voidType(), dst: thenL, lhs: c1.reg, rhs: elseL, aux: 0)
         bst[3] = 1
     }
 
     pub static fun label(ir: inout Span<u64>, bst: inout Span<u32>, _ lbl: u32) {
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.label(), LlvmTy.voidType(), dst: lbl, lhs: 0, rhs: 0, aux: 0)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.label(), LlvmTy.voidType(), dst: lbl, lhs: 0, rhs: 0, aux: 0)
         bst[3] = 0
         if bst.count >= 30 {
             bst[29] = lbl
@@ -345,9 +345,9 @@ pub struct LlvmBuilder {
         ir: inout Span<u64>, bst: inout Span<u32>, ty: LlvmTy,
         valueA: LlvmVal, labelA: u32, valueB: LlvmVal, labelB: u32
     ) -> LlvmVal {
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
         let aux: u64 = (labelA as u64) | ((labelB as u64) << 32)
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.phi2(), ty, dst: r, lhs: valueA.reg, rhs: valueB.reg, aux: aux)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.phi2(), ty, dst: r, lhs: valueA.reg, rhs: valueB.reg, aux: aux)
         LlvmVal(reg: r, ty: ty)
     }
 
@@ -356,10 +356,10 @@ pub struct LlvmBuilder {
             return
         }
         if LlvmTy.isEquals(expected, LlvmTy.voidType()) {
-            LlvmBuilder.push(inout ir, inout bst, LlvmOp.returnVoid(), LlvmTy.voidType(), dst: 0, lhs: 0, rhs: 0, aux: 0)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.returnVoid(), LlvmTy.voidType(), dst: 0, lhs: 0, rhs: 0, aux: 0)
         } else {
-            let typedV: LlvmVal = LlvmBuilder.coerce(inout ir, inout bst, val, to: expected)
-            LlvmBuilder.push(inout ir, inout bst, LlvmOp.ret(), expected, dst: 0, lhs: typedV.reg, rhs: 0, aux: 0)
+            let typedV: LlvmVal = LlvmBuilder.coerce(&ir, &bst, val, to: expected)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.ret(), expected, dst: 0, lhs: typedV.reg, rhs: 0, aux: 0)
         }
         bst[3] = 1
     }
@@ -368,7 +368,7 @@ pub struct LlvmBuilder {
         if bst[3] != 0 {
             return
         }
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.returnVoid(), LlvmTy.voidType(), dst: 0, lhs: 0, rhs: 0, aux: 0)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.returnVoid(), LlvmTy.voidType(), dst: 0, lhs: 0, rhs: 0, aux: 0)
         bst[3] = 1
     }
 
@@ -378,26 +378,26 @@ pub struct LlvmBuilder {
             return
         }
         if LlvmTy.isEquals(expected, LlvmTy.voidType()) {
-            LlvmBuilder.returnVoid(inout ir, inout bst)
+            LlvmBuilder.returnVoid(&ir, &bst)
             return
         }
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.returnZero(), expected, dst: 0, lhs: 0, rhs: 0, aux: 0)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.returnZero(), expected, dst: 0, lhs: 0, rhs: 0, aux: 0)
         bst[3] = 1
     }
 
     /// Constructs a 1-field nominal value struct (`%LlvmTy` or `%LlvmOp`) with field 0 coerced to `LlvmTy.i32()`.
     pub static fun makeStruct1(ir: inout Span<u64>, bst: inout Span<u32>, structType: LlvmTy, _ f0: LlvmVal) -> LlvmVal {
-        let v0: LlvmVal = LlvmBuilder.coerce(inout ir, inout bst, f0, to: LlvmTy.i32())
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.structNew1(), structType, dst: r, lhs: v0.reg, rhs: 0, aux: 0)
+        let v0: LlvmVal = LlvmBuilder.coerce(&ir, &bst, f0, to: LlvmTy.i32())
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.structNew1(), structType, dst: r, lhs: v0.reg, rhs: 0, aux: 0)
         LlvmVal(reg: r, ty: structType)
     }
 
     /// Constructs a 2-field nominal `%LlvmVal { reg: i32, ty: %LlvmTy }` struct.
     pub static fun makeStruct2(ir: inout Span<u64>, bst: inout Span<u32>, _ f0: LlvmVal, _ f1: LlvmVal) -> LlvmVal {
-        let v0: LlvmVal = LlvmBuilder.coerce(inout ir, inout bst, f0, to: LlvmTy.i32())
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.structNew2(), LlvmTy.llvmValue(), dst: r, lhs: v0.reg, rhs: f1.reg, aux: 0)
+        let v0: LlvmVal = LlvmBuilder.coerce(&ir, &bst, f0, to: LlvmTy.i32())
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.structNew2(), LlvmTy.llvmValue(), dst: r, lhs: v0.reg, rhs: f1.reg, aux: 0)
         LlvmVal(reg: r, ty: LlvmTy.llvmValue())
     }
 
@@ -405,26 +405,26 @@ pub struct LlvmBuilder {
     pub static fun getField(
         ir: inout Span<u64>, bst: inout Span<u32>, _ base: LlvmVal, fieldIndex: u32, fieldType: LlvmTy
     ) -> LlvmVal {
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.fieldGet(), base.ty, dst: r, lhs: base.reg, rhs: fieldIndex, aux: fieldType.id as u64)
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.fieldGet(), base.ty, dst: r, lhs: base.reg, rhs: fieldIndex, aux: fieldType.id as u64)
         LlvmVal(reg: r, ty: fieldType)
     }
 
     /// Emits a typed string-literal pointer (`LlvmTy.ptr_ty()`) referencing token `str_tok` and global ID `str_id`.
     pub static fun stringConst(ir: inout Span<u64>, bst: inout Span<u32>, stringToken: u32, stringIdentifier: u32) -> LlvmVal {
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
         if bst.count >= 28 {
             bst[27] = 1
         }
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.stringLiteral(), LlvmTy.pointerType(), dst: r, lhs: stringToken, rhs: stringIdentifier, aux: 0)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.stringLiteral(), LlvmTy.pointerType(), dst: r, lhs: stringToken, rhs: stringIdentifier, aux: 0)
         LlvmVal(reg: r, ty: LlvmTy.pointerType())
     }
 
     /// Emits a typed function-pointer reference (`LlvmTy.pointerType()`) to `@owner__name` (or `@name` if `ownerToken == 0xFFFF_FFFF`).
     pub static fun fnRef(ir: inout Span<u64>, bst: inout Span<u32>, ownerToken: u32, nameToken: u32) -> LlvmVal {
-        let r: u32 = LlvmBuilder.nextVirtualRegister(inout bst)
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
         let packed: u64 = ((ownerToken as u64) << 32) | (nameToken as u64)
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.fnRef(), LlvmTy.pointerType(), dst: r, lhs: 0, rhs: 0, aux: packed)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.fnRef(), LlvmTy.pointerType(), dst: r, lhs: 0, rhs: 0, aux: packed)
         LlvmVal(reg: r, ty: LlvmTy.pointerType())
     }
 
@@ -450,8 +450,8 @@ pub struct LlvmBuilder {
             bst[6] = (off +% need) as u32
         }
         let isVoid: bool = LlvmTy.isEquals(returnType, LlvmTy.voidType())
-        let r: u32 = isVoid ? 0 : LlvmBuilder.nextVirtualRegister(inout bst)
-        LlvmBuilder.push(inout ir, inout bst, LlvmOp.callOpcode(), returnType, dst: r, lhs: off as u32, rhs: argc as u32, aux: 0)
+        let r: u32 = isVoid ? 0 : LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.callOpcode(), returnType, dst: r, lhs: off as u32, rhs: argc as u32, aux: 0)
         LlvmVal(reg: r, ty: returnType)
     }
 
@@ -483,14 +483,14 @@ pub struct LlvmBuilder {
     pub static fun emitBreak(ir: inout Span<u64>, bst: inout Span<u32>) {
         if bst.count >= 24 && bst[7] > 0 {
             let endL: u32 = bst[8 +% (((bst[7] -% 1) as usize) *% 2) +% 1]
-            LlvmBuilder.br(inout ir, inout bst, to: endL)
+            LlvmBuilder.br(&ir, &bst, to: endL)
         }
     }
 
     pub static fun emitContinue(ir: inout Span<u64>, bst: inout Span<u32>) {
         if bst.count >= 24 && bst[7] > 0 {
             let contL: u32 = bst[8 +% (((bst[7] -% 1) as usize) *% 2)]
-            LlvmBuilder.br(inout ir, inout bst, to: contL)
+            LlvmBuilder.br(&ir, &bst, to: contL)
         }
     }
 }
@@ -498,14 +498,14 @@ pub struct LlvmBuilder {
 test "LlvmBuilder validates types, auto-coerces i8->i32->i64 & builds Span GEP/Load with 0 type errors" {
     var ir: Span<u64> = Span<u64>(stack: 128)
     var bst: Span<u32> = Span<u32>(stack: 8)
-    LlvmBuilder.initialize(inout bst)
-    let sp: LlvmVal = LlvmBuilder.stackSpan(inout ir, inout bst, spanType: LlvmTy.spanU8(), count: 16)
-    let idx: LlvmVal = LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i32(), 3)
-    let v8: LlvmVal = LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i8(), 42)
-    LlvmBuilder.storeSpan(inout ir, inout bst, sp, idx, v8)
-    let loaded: LlvmVal = LlvmBuilder.loadSpan(inout ir, inout bst, sp, idx)
-    let c100: LlvmVal = LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), 100)
-    let widened: LlvmVal = LlvmBuilder.binop(inout ir, inout bst, LlvmOp.add(), loaded, c100)
-    LlvmBuilder.ret(inout ir, inout bst, widened, expected: LlvmTy.i64())
+    LlvmBuilder.initialize(&bst)
+    let sp: LlvmVal = LlvmBuilder.stackSpan(&ir, &bst, spanType: LlvmTy.spanU8(), count: 16)
+    let idx: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), 3)
+    let v8: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i8(), 42)
+    LlvmBuilder.storeSpan(&ir, &bst, sp, idx, v8)
+    let loaded: LlvmVal = LlvmBuilder.loadSpan(&ir, &bst, sp, idx)
+    let c100: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 100)
+    let widened: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.add(), loaded, c100)
+    LlvmBuilder.ret(&ir, &bst, widened, expected: LlvmTy.i64())
     bst[4] == 0 && LlvmTy.isEquals(loaded.ty, LlvmTy.i8()) && LlvmTy.isEquals(widened.ty, LlvmTy.i64()) && bst[0] >= 8
 }

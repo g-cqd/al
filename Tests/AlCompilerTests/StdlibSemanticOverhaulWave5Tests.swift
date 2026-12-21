@@ -28,7 +28,7 @@ struct StdlibSemanticOverhaulWave5Tests {
                 var tape: Span<u64> = Span<u64>(stack: 16)
                 var stk: Span<u32> = Span<u32>(stack: 8)
                 let srcJson: Str = "[1,2,3]"
-                let jsonOk: bool = (JSONTape.parse(srcJson.utf8, length: 7, inout tape, inout stk, maxDepth: 8) & 1) == 0
+                let jsonOk: bool = (JSONTape.parse(srcJson.utf8, length: 7, &tape, &stk, maxDepth: 8) & 1) == 0
                 if d.isValid() && secs == -62167219200 && perms.contains(FilePermissions.read)
                     && n.isPowerOfTwo() && slabOk && jsonOk
                 { 0 } else { 1 }

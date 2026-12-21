@@ -57,21 +57,21 @@ pub struct QPACKCodec: Sendable {
         requires off <= 1_000_000 && off <= out.count
     } {
         switch idx {
-            case 0 { QPACKCodec.copyLiteral(":authority", inout out, at: off) }
-            case 1 { QPACKCodec.copyLiteral(":path", inout out, at: off) }
-            case 4 { QPACKCodec.copyLiteral("content-length", inout out, at: off) }
-            case 5 { QPACKCodec.copyLiteral("cookie", inout out, at: off) }
-            case 6 { QPACKCodec.copyLiteral("date", inout out, at: off) }
-            case 15, 16, 17, 18, 19, 20, 21 { QPACKCodec.copyLiteral(":method", inout out, at: off) }
-            case 22, 23 { QPACKCodec.copyLiteral(":scheme", inout out, at: off) }
-            case 24, 25, 26, 27, 28, 63, 64, 65, 66, 67, 68, 69, 70, 71 { QPACKCodec.copyLiteral(":status", inout out, at: off) }
-            case 29, 30 { QPACKCodec.copyLiteral("accept", inout out, at: off) }
-            case 31 { QPACKCodec.copyLiteral("accept-encoding", inout out, at: off) }
-            case 36, 37, 38, 39, 40, 41 { QPACKCodec.copyLiteral("cache-control", inout out, at: off) }
-            case 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54 { QPACKCodec.copyLiteral("content-type", inout out, at: off) }
-            case 84 { QPACKCodec.copyLiteral("authorization", inout out, at: off) }
-            case 92 { QPACKCodec.copyLiteral("server", inout out, at: off) }
-            case 95 { QPACKCodec.copyLiteral("user-agent", inout out, at: off) }
+            case 0 { QPACKCodec.copyLiteral(":authority", &out, at: off) }
+            case 1 { QPACKCodec.copyLiteral(":path", &out, at: off) }
+            case 4 { QPACKCodec.copyLiteral("content-length", &out, at: off) }
+            case 5 { QPACKCodec.copyLiteral("cookie", &out, at: off) }
+            case 6 { QPACKCodec.copyLiteral("date", &out, at: off) }
+            case 15, 16, 17, 18, 19, 20, 21 { QPACKCodec.copyLiteral(":method", &out, at: off) }
+            case 22, 23 { QPACKCodec.copyLiteral(":scheme", &out, at: off) }
+            case 24, 25, 26, 27, 28, 63, 64, 65, 66, 67, 68, 69, 70, 71 { QPACKCodec.copyLiteral(":status", &out, at: off) }
+            case 29, 30 { QPACKCodec.copyLiteral("accept", &out, at: off) }
+            case 31 { QPACKCodec.copyLiteral("accept-encoding", &out, at: off) }
+            case 36, 37, 38, 39, 40, 41 { QPACKCodec.copyLiteral("cache-control", &out, at: off) }
+            case 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54 { QPACKCodec.copyLiteral("content-type", &out, at: off) }
+            case 84 { QPACKCodec.copyLiteral("authorization", &out, at: off) }
+            case 92 { QPACKCodec.copyLiteral("server", &out, at: off) }
+            case 95 { QPACKCodec.copyLiteral("user-agent", &out, at: off) }
             default { HPACKHuffmanResult(ok: false, written: 0) }
         }
     }
@@ -83,31 +83,31 @@ pub struct QPACKCodec: Sendable {
     } {
         switch idx {
             case 0, 5, 6 { HPACKHuffmanResult(ok: true, written: 0) }
-            case 1 { QPACKCodec.copyLiteral("/", inout out, at: off) }
-            case 4 { QPACKCodec.copyLiteral("0", inout out, at: off) }
-            case 15 { QPACKCodec.copyLiteral("CONNECT", inout out, at: off) }
-            case 16 { QPACKCodec.copyLiteral("DELETE", inout out, at: off) }
-            case 17 { QPACKCodec.copyLiteral("GET", inout out, at: off) }
-            case 18 { QPACKCodec.copyLiteral("HEAD", inout out, at: off) }
-            case 19 { QPACKCodec.copyLiteral("OPTIONS", inout out, at: off) }
-            case 20 { QPACKCodec.copyLiteral("POST", inout out, at: off) }
-            case 21 { QPACKCodec.copyLiteral("PUT", inout out, at: off) }
-            case 22 { QPACKCodec.copyLiteral("http", inout out, at: off) }
-            case 23 { QPACKCodec.copyLiteral("https", inout out, at: off) }
-            case 24 { QPACKCodec.copyLiteral("103", inout out, at: off) }
-            case 25 { QPACKCodec.copyLiteral("200", inout out, at: off) }
-            case 26 { QPACKCodec.copyLiteral("304", inout out, at: off) }
-            case 27 { QPACKCodec.copyLiteral("404", inout out, at: off) }
-            case 28 { QPACKCodec.copyLiteral("503", inout out, at: off) }
-            case 29 { QPACKCodec.copyLiteral("*/*", inout out, at: off) }
-            case 30 { QPACKCodec.copyLiteral("application/dns-message", inout out, at: off) }
-            case 31 { QPACKCodec.copyLiteral("gzip, deflate, br", inout out, at: off) }
-            case 36 { QPACKCodec.copyLiteral("max-age=0", inout out, at: off) }
-            case 37 { QPACKCodec.copyLiteral("max-age=2592000", inout out, at: off) }
-            case 38 { QPACKCodec.copyLiteral("max-age=604800", inout out, at: off) }
-            case 39 { QPACKCodec.copyLiteral("no-cache", inout out, at: off) }
-            case 40 { QPACKCodec.copyLiteral("no-store", inout out, at: off) }
-            case 41 { QPACKCodec.copyLiteral("public, max-age=31536000", inout out, at: off) }
+            case 1 { QPACKCodec.copyLiteral("/", &out, at: off) }
+            case 4 { QPACKCodec.copyLiteral("0", &out, at: off) }
+            case 15 { QPACKCodec.copyLiteral("CONNECT", &out, at: off) }
+            case 16 { QPACKCodec.copyLiteral("DELETE", &out, at: off) }
+            case 17 { QPACKCodec.copyLiteral("GET", &out, at: off) }
+            case 18 { QPACKCodec.copyLiteral("HEAD", &out, at: off) }
+            case 19 { QPACKCodec.copyLiteral("OPTIONS", &out, at: off) }
+            case 20 { QPACKCodec.copyLiteral("POST", &out, at: off) }
+            case 21 { QPACKCodec.copyLiteral("PUT", &out, at: off) }
+            case 22 { QPACKCodec.copyLiteral("http", &out, at: off) }
+            case 23 { QPACKCodec.copyLiteral("https", &out, at: off) }
+            case 24 { QPACKCodec.copyLiteral("103", &out, at: off) }
+            case 25 { QPACKCodec.copyLiteral("200", &out, at: off) }
+            case 26 { QPACKCodec.copyLiteral("304", &out, at: off) }
+            case 27 { QPACKCodec.copyLiteral("404", &out, at: off) }
+            case 28 { QPACKCodec.copyLiteral("503", &out, at: off) }
+            case 29 { QPACKCodec.copyLiteral("*/*", &out, at: off) }
+            case 30 { QPACKCodec.copyLiteral("application/dns-message", &out, at: off) }
+            case 31 { QPACKCodec.copyLiteral("gzip, deflate, br", &out, at: off) }
+            case 36 { QPACKCodec.copyLiteral("max-age=0", &out, at: off) }
+            case 37 { QPACKCodec.copyLiteral("max-age=2592000", &out, at: off) }
+            case 38 { QPACKCodec.copyLiteral("max-age=604800", &out, at: off) }
+            case 39 { QPACKCodec.copyLiteral("no-cache", &out, at: off) }
+            case 40 { QPACKCodec.copyLiteral("no-store", &out, at: off) }
+            case 41 { QPACKCodec.copyLiteral("public, max-age=31536000", &out, at: off) }
             default { HPACKHuffmanResult(ok: false, written: 0) }
         }
     }
@@ -118,26 +118,26 @@ pub struct QPACKCodec: Sendable {
         requires off <= 1_000_000 && off <= out.count
     } {
         switch idx {
-            case 44 { QPACKCodec.copyLiteral("application/dns-message", inout out, at: off) }
-            case 45 { QPACKCodec.copyLiteral("application/javascript", inout out, at: off) }
-            case 46 { QPACKCodec.copyLiteral("application/json", inout out, at: off) }
-            case 47 { QPACKCodec.copyLiteral("application/x-www-form-urlencoded", inout out, at: off) }
-            case 48 { QPACKCodec.copyLiteral("image/gif", inout out, at: off) }
-            case 49 { QPACKCodec.copyLiteral("image/jpeg", inout out, at: off) }
-            case 50 { QPACKCodec.copyLiteral("image/png", inout out, at: off) }
-            case 51 { QPACKCodec.copyLiteral("text/css", inout out, at: off) }
-            case 52 { QPACKCodec.copyLiteral("text/html; charset=utf-8", inout out, at: off) }
-            case 53 { QPACKCodec.copyLiteral("text/plain", inout out, at: off) }
-            case 54 { QPACKCodec.copyLiteral("text/plain;charset=utf-8", inout out, at: off) }
-            case 63 { QPACKCodec.copyLiteral("100", inout out, at: off) }
-            case 64 { QPACKCodec.copyLiteral("204", inout out, at: off) }
-            case 65 { QPACKCodec.copyLiteral("206", inout out, at: off) }
-            case 66 { QPACKCodec.copyLiteral("302", inout out, at: off) }
-            case 67 { QPACKCodec.copyLiteral("400", inout out, at: off) }
-            case 68 { QPACKCodec.copyLiteral("403", inout out, at: off) }
-            case 69 { QPACKCodec.copyLiteral("421", inout out, at: off) }
-            case 70 { QPACKCodec.copyLiteral("425", inout out, at: off) }
-            case 71 { QPACKCodec.copyLiteral("500", inout out, at: off) }
+            case 44 { QPACKCodec.copyLiteral("application/dns-message", &out, at: off) }
+            case 45 { QPACKCodec.copyLiteral("application/javascript", &out, at: off) }
+            case 46 { QPACKCodec.copyLiteral("application/json", &out, at: off) }
+            case 47 { QPACKCodec.copyLiteral("application/x-www-form-urlencoded", &out, at: off) }
+            case 48 { QPACKCodec.copyLiteral("image/gif", &out, at: off) }
+            case 49 { QPACKCodec.copyLiteral("image/jpeg", &out, at: off) }
+            case 50 { QPACKCodec.copyLiteral("image/png", &out, at: off) }
+            case 51 { QPACKCodec.copyLiteral("text/css", &out, at: off) }
+            case 52 { QPACKCodec.copyLiteral("text/html; charset=utf-8", &out, at: off) }
+            case 53 { QPACKCodec.copyLiteral("text/plain", &out, at: off) }
+            case 54 { QPACKCodec.copyLiteral("text/plain;charset=utf-8", &out, at: off) }
+            case 63 { QPACKCodec.copyLiteral("100", &out, at: off) }
+            case 64 { QPACKCodec.copyLiteral("204", &out, at: off) }
+            case 65 { QPACKCodec.copyLiteral("206", &out, at: off) }
+            case 66 { QPACKCodec.copyLiteral("302", &out, at: off) }
+            case 67 { QPACKCodec.copyLiteral("400", &out, at: off) }
+            case 68 { QPACKCodec.copyLiteral("403", &out, at: off) }
+            case 69 { QPACKCodec.copyLiteral("421", &out, at: off) }
+            case 70 { QPACKCodec.copyLiteral("425", &out, at: off) }
+            case 71 { QPACKCodec.copyLiteral("500", &out, at: off) }
             case 84, 92, 95 { HPACKHuffmanResult(ok: true, written: 0) }
             default { HPACKHuffmanResult(ok: false, written: 0) }
         }
@@ -150,8 +150,8 @@ pub struct QPACKCodec: Sendable {
         requires off <= 1_000_000 && off <= out.count
     } {
         idx <= 41
-        ? QPACKCodec.writeStaticValueLow(idx, inout out, at: off)
-        : QPACKCodec.writeStaticValueHigh(idx, inout out, at: off)
+        ? QPACKCodec.writeStaticValueLow(idx, &out, at: off)
+        : QPACKCodec.writeStaticValueHigh(idx, &out, at: off)
     }
 
     /// Writes the 2-byte zero-dynamic-table QPACK Field Section Prefix (`RIC=0, DeltaBase=0`).
@@ -172,7 +172,7 @@ pub struct QPACKCodec: Sendable {
         effects no_alloc, no_recursion
         requires staticIndex <= 98 && offset <= 1_000_000 && offset + 8 <= out.count
     } {
-        HPACK.encodeInteger(inout out, at: offset, prefixByte: 0xC0, prefixBits: 6, value: staticIndex as u64)
+        HPACK.encodeInteger(&out, at: offset, prefixByte: 0xC0, prefixBits: 6, value: staticIndex as u64)
     }
 
     /// Encodes a Literal Field Line with Static Name Reference (`§4.5.4`, `01N1xxxx`, 4-bit name index + Huffman/raw value).
@@ -183,12 +183,12 @@ pub struct QPACKCodec: Sendable {
         effects no_alloc, no_recursion
         requires staticIndex <= 98 && value.count <= 65_536 && offset <= 800_000 && offset + 16 <= out.count
     } {
-        let nBytes: usize = HPACK.encodeInteger(inout out, at: offset, prefixByte: 0x50, prefixBits: 4, value: staticIndex as u64)
+        let nBytes: usize = HPACK.encodeInteger(&out, at: offset, prefixByte: 0x50, prefixBits: 4, value: staticIndex as u64)
         let valOff: usize = offset +% nBytes
         if valOff > 900_000 || valOff + 8 > out.count {
             return 0
         }
-        let vBytes: usize = HPACKEncoder.encodeString(value, at: 0, length: value.count, useHuffman: useHuffman, inout out, at: valOff)
+        let vBytes: usize = HPACKEncoder.encodeString(value, at: 0, length: value.count, useHuffman: useHuffman, &out, at: valOff)
         vBytes == 0 ? 0 : (nBytes +% vBytes)
     }
 
@@ -233,16 +233,16 @@ pub struct QPACKCodec: Sendable {
         }
         cur.pos = cur.pos +% ir.consumed
         let nStart: usize = cur.arenaUsed
-        let nr: HPACKHuffmanResult = QPACKCodec.writeStaticName(ir.value as u32, inout arena, at: nStart)
+        let nr: HPACKHuffmanResult = QPACKCodec.writeStaticName(ir.value as u32, &arena, at: nStart)
         let vStart: usize = nStart +% nr.written
         if !nr.ok || vStart > arena.count || vStart > 1_000_000 {
             return false
         }
-        let vr: HPACKHuffmanResult = QPACKCodec.writeStaticValue(ir.value as u32, inout arena, at: vStart)
+        let vr: HPACKHuffmanResult = QPACKCodec.writeStaticValue(ir.value as u32, &arena, at: vStart)
         if !vr.ok {
             return false
         }
-        QPACKCodec.recordField(inout cur, nameStart: nStart, nameLen: nr.written, valStart: vStart, valLen: vr.written, maxHeaderListSize: maxList, inout outMeta)
+        QPACKCodec.recordField(&cur, nameStart: nStart, nameLen: nr.written, valStart: vStart, valLen: vr.written, maxHeaderListSize: maxList, &outMeta)
     }
 
     private static fun decodeLiteralStaticName(
@@ -262,17 +262,17 @@ pub struct QPACKCodec: Sendable {
         }
         cur.pos = cur.pos +% ir.consumed
         let nStart: usize = cur.arenaUsed
-        let nr: HPACKHuffmanResult = QPACKCodec.writeStaticName(ir.value as u32, inout arena, at: nStart)
+        let nr: HPACKHuffmanResult = QPACKCodec.writeStaticName(ir.value as u32, &arena, at: nStart)
         let vStart: usize = nStart +% nr.written
         if !nr.ok || vStart > arena.count || vStart > 1_000_000 || cur.pos > wireLen {
             return false
         }
-        let vr: HPACKStringResult = HPACKStore.decodeString(wire, at: cur.pos, limit: wireLen, inout arena, at: vStart)
+        let vr: HPACKStringResult = HPACKStore.decodeString(wire, at: cur.pos, limit: wireLen, &arena, at: vStart)
         if !vr.ok || vr.consumed > wireLen -% cur.pos {
             return false
         }
         cur.pos = cur.pos +% vr.consumed
-        QPACKCodec.recordField(inout cur, nameStart: nStart, nameLen: nr.written, valStart: vStart, valLen: vr.written, maxHeaderListSize: maxList, inout outMeta)
+        QPACKCodec.recordField(&cur, nameStart: nStart, nameLen: nr.written, valStart: vStart, valLen: vr.written, maxHeaderListSize: maxList, &outMeta)
     }
 
     private static fun decodeRawOrHuffName(_ wire: Span<u8>, wireLen: usize, cur: inout QPACKCursor, arena: inout Span<u8>) -> HPACKHuffmanResult
@@ -293,7 +293,7 @@ pub struct QPACKCodec: Sendable {
         }
         cur.pos = nWireStart +% nWireLen
         if isHuff {
-            return HPACKHuffman.decode(wire, at: nWireStart, length: nWireLen, inout arena, at: cur.arenaUsed)
+            return HPACKHuffman.decode(wire, at: nWireStart, length: nWireLen, &arena, at: cur.arenaUsed)
         }
         if nWireLen > (arena.count -% cur.arenaUsed) {
             return HPACKHuffmanResult(ok: false, written: 0)
@@ -313,17 +313,17 @@ pub struct QPACKCodec: Sendable {
         requires cur.arenaUsed <= 1_000_000 && cur.arenaUsed <= arena.count && cur.headerCount < outMeta.count / 5 && outMeta.count <= 65_536
     } {
         let nStart: usize = cur.arenaUsed
-        let nr: HPACKHuffmanResult = QPACKCodec.decodeRawOrHuffName(wire, wireLen: wireLen, inout cur, inout arena)
+        let nr: HPACKHuffmanResult = QPACKCodec.decodeRawOrHuffName(wire, wireLen: wireLen, &cur, &arena)
         let vStart: usize = nStart +% nr.written
         if !nr.ok || vStart > arena.count || vStart > 1_000_000 || cur.pos > wireLen {
             return false
         }
-        let vr: HPACKStringResult = HPACKStore.decodeString(wire, at: cur.pos, limit: wireLen, inout arena, at: vStart)
+        let vr: HPACKStringResult = HPACKStore.decodeString(wire, at: cur.pos, limit: wireLen, &arena, at: vStart)
         if !vr.ok || vr.consumed > wireLen -% cur.pos {
             return false
         }
         cur.pos = cur.pos +% vr.consumed
-        QPACKCodec.recordField(inout cur, nameStart: nStart, nameLen: nr.written, valStart: vStart, valLen: vr.written, maxHeaderListSize: maxList, inout outMeta)
+        QPACKCodec.recordField(&cur, nameStart: nStart, nameLen: nr.written, valStart: vStart, valLen: vr.written, maxHeaderListSize: maxList, &outMeta)
     }
 
     private static fun decodeFieldLine(
@@ -336,13 +336,13 @@ pub struct QPACKCodec: Sendable {
     } {
         let lead: u8 = wire[cur.pos]
         if (lead & 0x80) != 0 {
-            return QPACKCodec.decodeIndexedStatic(wire, wireLen: wireLen, maxList: maxList, inout cur, inout outMeta, inout arena)
+            return QPACKCodec.decodeIndexedStatic(wire, wireLen: wireLen, maxList: maxList, &cur, &outMeta, &arena)
         }
         if (lead & 0xC0) == 0x40 {
-            return QPACKCodec.decodeLiteralStaticName(wire, wireLen: wireLen, maxList: maxList, inout cur, inout outMeta, inout arena)
+            return QPACKCodec.decodeLiteralStaticName(wire, wireLen: wireLen, maxList: maxList, &cur, &outMeta, &arena)
         }
         if (lead & 0xE0) == 0x20 {
-            return QPACKCodec.decodeLiteralNameVal(wire, wireLen: wireLen, maxList: maxList, inout cur, inout outMeta, inout arena)
+            return QPACKCodec.decodeLiteralNameVal(wire, wireLen: wireLen, maxList: maxList, &cur, &outMeta, &arena)
         }
         false
     }
@@ -368,7 +368,7 @@ pub struct QPACKCodec: Sendable {
             if cur.headerCount >= maxHeaders || cur.arenaUsed > 1_000_000 || cur.arenaUsed > arena.count {
                 return QPACKDecodeResult(ok: false, headerCount: 0, arenaUsed: 0, headerListBytes: 0)
             }
-            if !QPACKCodec.decodeFieldLine(wire, wireLen: wireLen, maxList: maxHeaderListSize, inout cur, inout outMeta, inout arena) {
+            if !QPACKCodec.decodeFieldLine(wire, wireLen: wireLen, maxList: maxHeaderListSize, &cur, &outMeta, &arena) {
                 return QPACKDecodeResult(ok: false, headerCount: 0, arenaUsed: 0, headerListBytes: 0)
             }
         }
@@ -381,18 +381,18 @@ pub struct QPACKCodec: Sendable {
 
 test "QPACKCodec encodes & decodes RFC 9204 static + Huffman literal request and blocks non-zero RIC & header bombs" {
     var wire = Span<u8>(capacity: 64)
-    var p: usize = QPACKCodec.encodePrefixZero(inout wire, at: 0)
-    p = p +% QPACKCodec.encodeStaticIndexed(inout wire, at: p, staticIndex: 17) // :method: GET
-    p = p +% QPACKCodec.encodeStaticIndexed(inout wire, at: p, staticIndex: 23) // :scheme: https
-    p = p +% QPACKCodec.encodeStaticIndexed(inout wire, at: p, staticIndex: 1) // :path: /
-    p = p +% QPACKCodec.encodeStaticNameLiteral(inout wire, at: p, staticIndex: 0, value: "quic.example.com", useHuffman: true)
+    var p: usize = QPACKCodec.encodePrefixZero(&wire, at: 0)
+    p = p +% QPACKCodec.encodeStaticIndexed(&wire, at: p, staticIndex: 17) // :method: GET
+    p = p +% QPACKCodec.encodeStaticIndexed(&wire, at: p, staticIndex: 23) // :scheme: https
+    p = p +% QPACKCodec.encodeStaticIndexed(&wire, at: p, staticIndex: 1) // :path: /
+    p = p +% QPACKCodec.encodeStaticNameLiteral(&wire, at: p, staticIndex: 0, value: "quic.example.com", useHuffman: true)
 
     var meta = Span<u32>(capacity: 40)
     var arena = Span<u8>(capacity: 256)
-    let res: QPACKDecodeResult = QPACKCodec.decodeFieldSection(wire, length: p, maxHeaderListSize: 4096, inout meta, inout arena)
-    let bomb: QPACKDecodeResult = QPACKCodec.decodeFieldSection(wire, length: p, maxHeaderListSize: 64, inout meta, inout arena)
+    let res: QPACKDecodeResult = QPACKCodec.decodeFieldSection(wire, length: p, maxHeaderListSize: 4096, &meta, &arena)
+    let bomb: QPACKDecodeResult = QPACKCodec.decodeFieldSection(wire, length: p, maxHeaderListSize: 64, &meta, &arena)
     wire[0] = 1 // Non-zero Required Insert Count MUST fail when dynamic table disabled!
-    let badRic: QPACKDecodeResult = QPACKCodec.decodeFieldSection(wire, length: p, maxHeaderListSize: 4096, inout meta, inout arena)
+    let badRic: QPACKDecodeResult = QPACKCodec.decodeFieldSection(wire, length: p, maxHeaderListSize: 4096, &meta, &arena)
 
     res.ok && res.headerCount == 4 && meta[3 * 5 + 3] == 16 && !bomb.ok && !badRic.ok
 }

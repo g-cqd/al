@@ -230,7 +230,7 @@ pub struct SemLlvmEmit {
         effects no_alloc, no_recursion
         requires irOut.count <= 2_000_000 && irCount.count >= 1
     } {
-        SemLlvmEmit.pushInstFlags(inout irOut, inout irCount, op: op, ty: ty, irFlags: 0, dst: dst, a: a, b: b)
+        SemLlvmEmit.pushInstFlags(&irOut, &irCount, op: op, ty: ty, irFlags: 0, dst: dst, a: a, b: b)
     }
 
     /// Unpacks the LLVM opcode from binary IR slot `idx`.
@@ -314,7 +314,7 @@ pub struct SemLlvmEmit {
     } {
         if allowProofs && (semFlags & SemOp.flagOverflowProven()) != 0 {
             let f: u16 = SemLlvmEmit.arithIrFlags(semFlags: semFlags, allowOpt: allowOpt)
-            let _ok1: bool = SemLlvmEmit.pushInstFlags(inout irOut, inout irCount, op: llvmOp, ty: llvmTy, irFlags: f, dst: dst, a: a, b: b)
+            let _ok1: bool = SemLlvmEmit.pushInstFlags(&irOut, &irCount, op: llvmOp, ty: llvmTy, irFlags: f, dst: dst, a: a, b: b)
             return 0
         }
         let ovfOp: u32 = llvmOp == SemLlvmOp.add()
@@ -326,11 +326,11 @@ pub struct SemLlvmEmit {
         nextReg[0] = trapLbl +% 1
         let okLbl: u32 = nextReg[0]
         nextReg[0] = okLbl +% 1
-        let _ov: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: ovfOp, ty: llvmTy, dst: dst, a: a, b: b)
-        let _b: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.condBr(), ty: 0, dst: ovfFlag, a: trapLbl, b: okLbl)
-        let _lt: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.label(), ty: 0, dst: trapLbl, a: 0, b: 0)
-        let _tr: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.trapOp(), ty: 0, dst: 0, a: 0, b: 0)
-        let _lo: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.label(), ty: 0, dst: okLbl, a: 0, b: 0)
+        let _ov: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: ovfOp, ty: llvmTy, dst: dst, a: a, b: b)
+        let _b: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.condBr(), ty: 0, dst: ovfFlag, a: trapLbl, b: okLbl)
+        let _lt: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.label(), ty: 0, dst: trapLbl, a: 0, b: 0)
+        let _tr: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.trapOp(), ty: 0, dst: 0, a: 0, b: 0)
+        let _lo: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.label(), ty: 0, dst: okLbl, a: 0, b: 0)
         1
     }
 
@@ -346,7 +346,7 @@ pub struct SemLlvmEmit {
         let exactF: u16 = (allowOpt && (semFlags & SemOp.flagExact()) != 0) ? SemLlvmOp.irFlagExact() : 0
         if allowProofs && (semFlags & SemOp.flagNonZero()) != 0 {
             let _ok: bool = SemLlvmEmit.pushInstFlags(
-                inout irOut, inout irCount, op: SemLlvmOp.udiv(), ty: llvmTy, irFlags: exactF, dst: dst, a: a, b: b
+                &irOut, &irCount, op: SemLlvmOp.udiv(), ty: llvmTy, irFlags: exactF, dst: dst, a: a, b: b
             )
             return 0
         }
@@ -358,14 +358,14 @@ pub struct SemLlvmEmit {
         nextReg[0] = okLbl +% 1
         let trapLbl: u32 = nextReg[0]
         nextReg[0] = trapLbl +% 1
-        let _z: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.iconst(), ty: llvmTy, dst: zeroR, a: 0, b: 0)
-        let _c: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.icmpNe(), ty: 1, dst: cmpR, a: b, b: zeroR)
-        let _br: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.condBr(), ty: 0, dst: cmpR, a: okLbl, b: trapLbl)
-        let _lt: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.label(), ty: 0, dst: trapLbl, a: 0, b: 0)
-        let _tr: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.trapOp(), ty: 0, dst: 0, a: 0, b: 0)
-        let _lo: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.label(), ty: 0, dst: okLbl, a: 0, b: 0)
+        let _z: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.iconst(), ty: llvmTy, dst: zeroR, a: 0, b: 0)
+        let _c: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.icmpNe(), ty: 1, dst: cmpR, a: b, b: zeroR)
+        let _br: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.condBr(), ty: 0, dst: cmpR, a: okLbl, b: trapLbl)
+        let _lt: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.label(), ty: 0, dst: trapLbl, a: 0, b: 0)
+        let _tr: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.trapOp(), ty: 0, dst: 0, a: 0, b: 0)
+        let _lo: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.label(), ty: 0, dst: okLbl, a: 0, b: 0)
         let _d: bool = SemLlvmEmit.pushInstFlags(
-            inout irOut, inout irCount, op: SemLlvmOp.udiv(), ty: llvmTy, irFlags: exactF, dst: dst, a: a, b: b
+            &irOut, &irCount, op: SemLlvmOp.udiv(), ty: llvmTy, irFlags: exactF, dst: dst, a: a, b: b
         )
         1
     }
@@ -387,9 +387,9 @@ pub struct SemLlvmEmit {
             nextReg[0] = mask64 +% 1
             let mskR: u32 = nextReg[0]
             nextReg[0] = mskR +% 1
-            let _c: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.icmpUlt(), ty: 1, dst: cmpR, a: idxReg, b: baseOrLen)
-            let _x: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.sext(), ty: 5, dst: mask64, a: cmpR, b: 0)
-            let _m: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.bitAnd(), ty: 5, dst: mskR, a: idxReg, b: mask64)
+            let _c: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.icmpUlt(), ty: 1, dst: cmpR, a: idxReg, b: baseOrLen)
+            let _x: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.sext(), ty: 5, dst: mask64, a: cmpR, b: 0)
+            let _m: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.bitAnd(), ty: 5, dst: mskR, a: idxReg, b: mask64)
             effIdxOut[0] = mskR
             return 1
         }
@@ -400,11 +400,11 @@ pub struct SemLlvmEmit {
             nextReg[0] = okLbl +% 1
             let trapLbl: u32 = nextReg[0]
             nextReg[0] = trapLbl +% 1
-            let _c: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.icmpUlt(), ty: 1, dst: cmpR, a: idxReg, b: baseOrLen)
-            let _b: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.condBr(), ty: 0, dst: cmpR, a: okLbl, b: trapLbl)
-            let _lt: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.label(), ty: 0, dst: trapLbl, a: 0, b: 0)
-            let _tr: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.trapOp(), ty: 0, dst: 0, a: 0, b: 0)
-            let _lo: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.label(), ty: 0, dst: okLbl, a: 0, b: 0)
+            let _c: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.icmpUlt(), ty: 1, dst: cmpR, a: idxReg, b: baseOrLen)
+            let _b: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.condBr(), ty: 0, dst: cmpR, a: okLbl, b: trapLbl)
+            let _lt: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.label(), ty: 0, dst: trapLbl, a: 0, b: 0)
+            let _tr: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.trapOp(), ty: 0, dst: 0, a: 0, b: 0)
+            let _lo: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.label(), ty: 0, dst: okLbl, a: 0, b: 0)
             return 1
         }
         0
@@ -422,8 +422,8 @@ pub struct SemLlvmEmit {
     } {
         var effIdx: Span<u32> = Span<u32>(stack: 1)
         let checksEmitted: u32 = SemLlvmEmit.emitBoundsOrCtGuard(
-            inout irOut, inout irCount, inout nextReg, baseOrLen: baseOrLen,
-            idxReg: isStore ? baseOrLen : idxOrVal, flags: flags, allowProofs: allowProofs, inout effIdx
+            &irOut, &irCount, &nextReg, baseOrLen: baseOrLen,
+            idxReg: isStore ? baseOrLen : idxOrVal, flags: flags, allowProofs: allowProofs, &effIdx
         )
         let gepR: u32 = nextReg[0]
         nextReg[0] = gepR +% 1
@@ -431,12 +431,12 @@ pub struct SemLlvmEmit {
         ? SemLlvmOp.irFlagInbounds()
         : 0
         let _g: bool = SemLlvmEmit.pushInstFlags(
-            inout irOut, inout irCount, op: SemLlvmOp.gep(), ty: 6, irFlags: inbF, dst: gepR, a: baseOrLen, b: effIdx[0]
+            &irOut, &irCount, op: SemLlvmOp.gep(), ty: 6, irFlags: inbF, dst: gepR, a: baseOrLen, b: effIdx[0]
         )
         if isStore {
-            let _st: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.store(), ty: llvmTy, dst: 0, a: idxOrVal, b: gepR)
+            let _st: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.store(), ty: llvmTy, dst: 0, a: idxOrVal, b: gepR)
         } else {
-            let _ld: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.load(), ty: llvmTy, dst: dst, a: gepR, b: 0)
+            let _ld: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.load(), ty: llvmTy, dst: dst, a: gepR, b: 0)
         }
         checksEmitted
     }
@@ -450,17 +450,17 @@ pub struct SemLlvmEmit {
     } {
         if op == SemOp.opOr() {
             let f: u16 = (allowOpt && (flags & SemOp.flagDisjoint()) != 0) ? SemLlvmOp.irFlagDisjoint() : 0
-            let _ok: bool = SemLlvmEmit.pushInstFlags(inout irOut, inout irCount, op: SemLlvmOp.bitOr(), ty: ty, irFlags: f, dst: dst, a: a, b: b)
+            let _ok: bool = SemLlvmEmit.pushInstFlags(&irOut, &irCount, op: SemLlvmOp.bitOr(), ty: ty, irFlags: f, dst: dst, a: a, b: b)
             return true
         }
         if op == SemOp.opLshr() {
             let f: u16 = (allowOpt && (flags & SemOp.flagExact()) != 0) ? SemLlvmOp.irFlagExact() : 0
-            let _ok: bool = SemLlvmEmit.pushInstFlags(inout irOut, inout irCount, op: SemLlvmOp.lshr(), ty: ty, irFlags: f, dst: dst, a: a, b: b)
+            let _ok: bool = SemLlvmEmit.pushInstFlags(&irOut, &irCount, op: SemLlvmOp.lshr(), ty: ty, irFlags: f, dst: dst, a: a, b: b)
             return true
         }
         if op == SemOp.opZext() {
             let f: u16 = (allowOpt && (flags & SemOp.flagNneg()) != 0) ? SemLlvmOp.irFlagNneg() : 0
-            let _ok: bool = SemLlvmEmit.pushInstFlags(inout irOut, inout irCount, op: SemLlvmOp.zext(), ty: ty, irFlags: f, dst: dst, a: a, b: 0)
+            let _ok: bool = SemLlvmEmit.pushInstFlags(&irOut, &irCount, op: SemLlvmOp.zext(), ty: ty, irFlags: f, dst: dst, a: a, b: 0)
             return true
         }
         false
@@ -475,18 +475,18 @@ pub struct SemLlvmEmit {
         requires irOut.count <= 2_000_000 && irCount.count >= 1
     } {
         if op == SemOp.opConst() {
-            let _ok: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.iconst(), ty: ty, dst: dst, a: a, b: 0)
+            let _ok: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.iconst(), ty: ty, dst: dst, a: a, b: 0)
             return true
         }
         if op == SemOp.opParam() {
-            let _ok: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.paramBind(), ty: ty, dst: dst, a: a, b: 0)
+            let _ok: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.paramBind(), ty: ty, dst: dst, a: a, b: 0)
             return true
         }
         if op == SemOp.opAddWrap() {
-            let _ok: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.add(), ty: ty, dst: dst, a: a, b: b)
+            let _ok: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.add(), ty: ty, dst: dst, a: a, b: b)
             return true
         }
-        SemLlvmEmit.emitProofBitwiseOrCast(inout irOut, inout irCount, op: op, ty: ty, dst: dst, a: a, b: b, flags: flags, allowOpt: allowOpt)
+        SemLlvmEmit.emitProofBitwiseOrCast(&irOut, &irCount, op: op, ty: ty, dst: dst, a: a, b: b, flags: flags, allowOpt: allowOpt)
     }
 
     private static fun emitOneInst(
@@ -510,7 +510,7 @@ pub struct SemLlvmEmit {
         // Hard AX-1 CT gate: NEVER emit UB-assuming LLVM flags on secret or constant_time instructions!
         let allowOpt: bool = allowProofs && !isConstantTimeFn && !isSecret
 
-        if SemLlvmEmit.emitSimpleValueOp(inout irOut, inout irCount, op: op, ty: ty, dst: dst, a: a, b: b, flags: flags, allowOpt: allowOpt) {
+        if SemLlvmEmit.emitSimpleValueOp(&irOut, &irCount, op: op, ty: ty, dst: dst, a: a, b: b, flags: flags, allowOpt: allowOpt) {
             return 0
         }
         if op == SemOp.opAddChecked() || op == SemOp.opSubChecked() || op == SemOp.opMulChecked() {
@@ -518,23 +518,23 @@ pub struct SemLlvmEmit {
             ? SemLlvmOp.add()
             : (op == SemOp.opSubChecked() ? SemLlvmOp.sub() : SemLlvmOp.mul())
             return SemLlvmEmit.emitCheckedArith(
-                inout irOut, inout irCount, inout nextReg, llvmOp: llvmOp, llvmTy: ty, dst: dst, a: a, b: b,
+                &irOut, &irCount, &nextReg, llvmOp: llvmOp, llvmTy: ty, dst: dst, a: a, b: b,
                 semFlags: flags, allowProofs: allowProofs, allowOpt: allowOpt
             )
         }
         if op == SemOp.opUdiv() {
             return SemLlvmEmit.emitUdivChecked(
-                inout irOut, inout irCount, inout nextReg, llvmTy: ty, dst: dst, a: a, b: b,
+                &irOut, &irCount, &nextReg, llvmTy: ty, dst: dst, a: a, b: b,
                 semFlags: flags, allowProofs: allowProofs, allowOpt: allowOpt
             )
         }
         if op == SemOp.opLoadSpan() || op == SemOp.opStoreSpan() {
             return SemLlvmEmit.emitSpanAccess(
-                inout irOut, inout irCount, inout nextReg, llvmTy: ty, dst: dst, baseOrLen: a, idxOrVal: b,
+                &irOut, &irCount, &nextReg, llvmTy: ty, dst: dst, baseOrLen: a, idxOrVal: b,
                 flags: flags, allowProofs: allowProofs, allowOpt: allowOpt, isStore: op == SemOp.opStoreSpan()
             )
         }
-        SemLlvmEmit.emitControlOrMem(inout irOut, inout irCount, op: op, ty: ty, dst: dst, a: a, b: b)
+        SemLlvmEmit.emitControlOrMem(&irOut, &irCount, op: op, ty: ty, dst: dst, a: a, b: b)
         0
     }
 
@@ -552,33 +552,33 @@ pub struct SemLlvmEmit {
         requires irOut.count <= 2_000_000 && irCount.count >= 1
     } {
         if op == SemOp.opStoreField() {
-            let _ok: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.store(), ty: ty, dst: 0, a: b, b: a)
+            let _ok: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.store(), ty: ty, dst: 0, a: b, b: a)
             return
         }
         if op == SemOp.opLoadField() {
-            let _ok: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.fieldGet(), ty: ty, dst: dst, a: a, b: b)
+            let _ok: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.fieldGet(), ty: ty, dst: dst, a: a, b: b)
             return
         }
         if op == SemOp.opMove() {
-            let _ok: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.add(), ty: ty, dst: dst, a: a, b: 0)
+            let _ok: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.add(), ty: ty, dst: dst, a: a, b: 0)
             return
         }
         if SemLlvmEmit.isCallLikeOp(op) {
-            let _ok: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.callOp(), ty: ty, dst: dst, a: a, b: b)
+            let _ok: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.callOp(), ty: ty, dst: dst, a: a, b: b)
             return
         }
         if op == SemOp.opBranch() {
-            let _ok: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.br(), ty: 0, dst: 0, a: a, b: 0)
+            let _ok: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.br(), ty: 0, dst: 0, a: a, b: 0)
             return
         }
         if op == SemOp.opCondBr() {
             let thenBlk: u32 = (b >> 16) & 0xFFFF
             let elseBlk: u32 = b & 0xFFFF
-            let _ok: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.condBr(), ty: 0, dst: a, a: thenBlk, b: elseBlk)
+            let _ok: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.condBr(), ty: 0, dst: a, a: thenBlk, b: elseBlk)
             return
         }
         if op == SemOp.opRet() || op == SemOp.opThrow() {
-            let _ok: bool = SemLlvmEmit.pushInst(inout irOut, inout irCount, op: SemLlvmOp.ret(), ty: ty, dst: 0, a: a, b: 0)
+            let _ok: bool = SemLlvmEmit.pushInst(&irOut, &irCount, op: SemLlvmOp.ret(), ty: ty, dst: 0, a: a, b: 0)
         }
     }
 
@@ -631,12 +631,12 @@ pub struct SemLlvmEmit {
             let w0: u64 = SemInstBuf.readWord0(words, id: i as u32)
             let w1: u64 = SemInstBuf.readWord1(words, id: i as u32)
             let tainted: bool = SemLlvmEmit.updateSecretBit(
-                inout secBits, at: i, op: SemInstBuf.unpackOp(w0), qual: SemInstBuf.unpackQualifiers(w0) & 15,
+                &secBits, at: i, op: SemInstBuf.unpackOp(w0), qual: SemInstBuf.unpackQualifiers(w0) & 15,
                 a: SemInstBuf.unpackArg0(w1) as usize, b: SemInstBuf.unpackArg1(w1) as usize
             )
             let emitted: u32 = SemLlvmEmit.emitOneInst(
                 words, at: i, allowProofs: proofsEnabled, isConstantTimeFn: isConstantTimeFn,
-                isSecret: tainted, inout irOut, inout irCount, inout nextReg
+                isSecret: tainted, &irOut, &irCount, &nextReg
             )
             runtimeChecks = runtimeChecks + (emitted as usize)
         }
@@ -657,7 +657,7 @@ pub struct SemLlvmEmit {
         ensures result <= instCount
     } {
         SemLlvmEmit.emitFunctionWithOptions(
-            words, instCount: instCount, proofsEnabled: true, isConstantTimeFn: false, inout irOut, inout irCount
+            words, instCount: instCount, proofsEnabled: true, isConstantTimeFn: false, &irOut, &irCount
         )
     }
 }

@@ -39,7 +39,7 @@ pub struct SSECodec: Sendable {
         requires startOff + 16 + (dataLen * 7) <= out.count
         ensures result <= out.count
     } {
-        var p: usize = SSECodec.writeLiteral(inout out, at: startOff, "data: ")
+        var p: usize = SSECodec.writeLiteral(&out, at: startOff, "data: ")
         let limit: usize = out.count -% 16
         var prevCR: bool = false
         for i in 0..dataLen {
@@ -56,7 +56,7 @@ pub struct SSECodec: Sendable {
                 out[p] = 10
                 p = p +% 1
                 if p <= limit && p <= 950_000 {
-                    p = SSECodec.writeLiteral(inout out, at: p, "data: ")
+                    p = SSECodec.writeLiteral(&out, at: p, "data: ")
                 }
             } else {
                 prevCR = false
@@ -90,7 +90,7 @@ pub struct SSECodec: Sendable {
         }
         var p: usize = 0
         if eventLen > 0 {
-            p = SSECodec.writeLiteral(inout out, at: p, "event: ")
+            p = SSECodec.writeLiteral(&out, at: p, "event: ")
             for i in 0..eventLen {
                 out[p + i] = eventName[i]
             }
@@ -99,7 +99,7 @@ pub struct SSECodec: Sendable {
             p = p + 1
         }
         if idLen > 0 {
-            p = SSECodec.writeLiteral(inout out, at: p, "id: ")
+            p = SSECodec.writeLiteral(&out, at: p, "id: ")
             for i in 0..idLen {
                 out[p + i] = eventId[i]
             }
@@ -107,7 +107,7 @@ pub struct SSECodec: Sendable {
             out[p] = 10
             p = p + 1
         }
-        SSECodec.writeDataLines(inout out, at: p, data, dataLen: dataLen)
+        SSECodec.writeDataLines(&out, at: p, data, dataLen: dataLen)
     }
 }
 
@@ -251,8 +251,8 @@ pub struct SeamDrainCoordinator {
 
 test "SSECodec prevents injection & splits multiline data; SupervisionTree & SeamDrainCoordinator enforce OTP/reload invariants" {
     var out = Span<u8>(capacity: 512)
-    let w1: usize = SSECodec.encodeEvent(inout out, "update", eventLen: 6, "42", idLen: 2, "line1\nline2", dataLen: 11)
-    let injRej: usize = SSECodec.encodeEvent(inout out, "bad\nevent", eventLen: 9, "1", idLen: 1, "x", dataLen: 1)
+    let w1: usize = SSECodec.encodeEvent(&out, "update", eventLen: 6, "42", idLen: 2, "line1\nline2", dataLen: 11)
+    let injRej: usize = SSECodec.encodeEvent(&out, "bad\nevent", eventLen: 9, "1", idLen: 1, "x", dataLen: 1)
 
     var rfo: SupervisionTree = SupervisionTree(strategy: SupervisionStrategy.restForOne, childCount: 4, maxRestarts: 2, periodNs: 1000, nowNs: 0)
     let m1: u64 = rfo.restartMaskOnCrash(failedChild: 1, nowNs: 10)

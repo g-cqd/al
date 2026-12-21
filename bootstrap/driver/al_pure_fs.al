@@ -222,7 +222,7 @@ pub struct PureFS {
         }
         let pOff: usize = counts[1] as usize
         pathOffs[n] = pOff as u32
-        counts[1] = PureFS.copyStr(candidate, inout pathPool, at: pOff) as u32
+        counts[1] = PureFS.copyStr(candidate, &pathPool, at: pOff) as u32
         counts[0] = (n +% 1) as u32
         n
     }
@@ -234,7 +234,7 @@ pub struct PureFS {
     ) {
         var icur: Span<u32> = Span<u32>(stack: 4)
         icur[0] = 0
-        let _ic: u32 = al1_extract_imports(src, inout toks, inout scratch, inout impBuf, inout icur)
+        let _ic: u32 = al1_extract_imports(src, &toks, &scratch, &impBuf, &icur)
         let ilen: usize = icur[0] as usize
         var p: usize = 0
         var cand: Span<u8> = Span<u8>(stack: 256)
@@ -244,8 +244,8 @@ pub struct PureFS {
                 e = e +% 1
             }
             if e > p {
-                let _cn: usize = PureFS.copyImportLine(impBuf, start: p, end: e, inout cand)
-                let depIdx: usize = PureFS.findOrAddPath(cand.ptr, inout pathPool, inout pathOffs, inout counts)
+                let _cn: usize = PureFS.copyImportLine(impBuf, start: p, end: e, &cand)
+                let depIdx: usize = PureFS.findOrAddPath(cand.ptr, &pathPool, &pathOffs, &counts)
                 let ec: usize = counts[2] as usize
                 if depIdx != 0xFFFF_FFFF && depIdx != fileIdx && ec < edgeFrom.count {
                     edgeFrom[ec] = depIdx as u32
@@ -285,7 +285,7 @@ pub struct PureFS {
                 cur[u] = (pos +% 1) as u32
             }
         }
-        al1_topo_sort(nodeCount, rowPtr, colIdx, inout indeg, inout visited, inout order)
+        al1_topo_sort(nodeCount, rowPtr, colIdx, &indeg, &visited, &order)
     }
 
     /// Discovers all transitive imports from `entryPath` in pure `al`, reads every file into `srcPool`,
@@ -295,7 +295,7 @@ pub struct PureFS {
         srcPool: inout Span<u8>, srcMeta: inout Span<u32>, order: inout Span<u32>
     ) -> usize {
         var counts: Span<u32> = Span<u32>(stack: 4) // [nodeCount, pathPoolUsed, edgeCount, srcPoolUsed]
-        let _root: usize = PureFS.findOrAddPath(entryPath, inout pathPool, inout pathOffs, inout counts)
+        let _root: usize = PureFS.findOrAddPath(entryPath, &pathPool, &pathOffs, &counts)
         var toks: Span<u64> = Span<u64>.allocate(count: 65536)
         var scratch: Span<u8> = Span<u8>.allocate(count: 32)
         var impBuf: Span<u8> = Span<u8>.allocate(count: 4096)
@@ -306,7 +306,7 @@ pub struct PureFS {
             let pOff: usize = pathOffs[i] as usize
             let pSlice: Span<u8> = pathPool[pOff..pathPool.count]
             let sOff: usize = counts[3] as usize
-            let sLen: usize = PureFS.readFileInto(pSlice.ptr, inout srcPool, at: sOff)
+            let sLen: usize = PureFS.readFileInto(pSlice.ptr, &srcPool, at: sOff)
             if sLen == 0xFFFF_FFFF {
                 PureFS.printStr("al-pure: cannot read: ")
                 PureFS.printStr(pSlice.ptr)
@@ -322,11 +322,11 @@ pub struct PureFS {
             srcMeta[i *% 2 +% 1] = sLen as u32
             counts[3] = (sOff +% sLen) as u32
             let srcSlice: Span<u8> = srcPool[sOff..(sOff +% sLen)]
-            PureFS.scanImportsForFile(fileIdx: i, srcSlice, inout toks, inout scratch, inout impBuf, inout pathPool, inout pathOffs, inout counts, inout edgeFrom, inout edgeTo)
+            PureFS.scanImportsForFile(fileIdx: i, srcSlice, &toks, &scratch, &impBuf, &pathPool, &pathOffs, &counts, &edgeFrom, &edgeTo)
             i = i +% 1
         }
         let n: usize = counts[0] as usize
-        let sorted: usize = PureFS.topoSortEdges(nodeCount: n, edgeCount: counts[2] as usize, edgeFrom, edgeTo, inout order)
+        let sorted: usize = PureFS.topoSortEdges(nodeCount: n, edgeCount: counts[2] as usize, edgeFrom, edgeTo, &order)
         toks.deallocate()
         scratch.deallocate()
         impBuf.deallocate()

@@ -136,10 +136,10 @@ suite "al.std.ui.core.layout single-pass VStack and HStack placement" {
             widths,
             heights,
             count: 3,
-            inout outX,
-            inout outY,
-            inout outWidth,
-            inout outHeight
+            &outX,
+            &outY,
+            &outWidth,
+            &outHeight
         )
         totalHeight == 106.0
             && outX[0] == 110.0

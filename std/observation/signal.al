@@ -258,7 +258,7 @@ pub struct ReactiveEngine: Sendable {
                 evals += 1
                 if SignalFlags.shouldPropagate(oldValue: oldValue, newValue: nextValue) {
                     ReactiveEngine.escalateDependents(
-                        changedIdentifier: i, count: count, ops, dependencyA, dependencyB, inout states
+                        changedIdentifier: i, count: count, ops, dependencyA, dependencyB, &states
                     )
                 }
             } else if st == 1 {
@@ -301,17 +301,17 @@ suite "Alien-Signals 4-Color Push-Pull Reactive Engine" {
         var states: Span<u8> = [0, 0, 0, 0]
 
         // 1. No-op write (x = 2 -> 2): equality cutoff triggers 0 propagations & 0 evals!
-        let ch0: bool = try ReactiveEngine.pushSource(sourceIdentifier: 0, newValue: 2, count: 4, ops, dependencyA, dependencyB, inout vals, inout states)
-        let ev0: usize = ReactiveEngine.flush(count: 4, ops, dependencyA, dependencyB, ks, inout vals, inout states)
+        let ch0: bool = try ReactiveEngine.pushSource(sourceIdentifier: 0, newValue: 2, count: 4, ops, dependencyA, dependencyB, &vals, &states)
+        let ev0: usize = ReactiveEngine.flush(count: 4, ops, dependencyA, dependencyB, ks, &vals, &states)
 
         // 2. Write x = 3: node 1 recomputes (still 0!), EQUALITY CUTOFF skips node 2! Only nodes 1 & 3 eval (2 evals, NOT 3!)
-        let ch1: bool = try ReactiveEngine.pushSource(sourceIdentifier: 0, newValue: 3, count: 4, ops, dependencyA, dependencyB, inout vals, inout states)
-        let ev1: usize = ReactiveEngine.flush(count: 4, ops, dependencyA, dependencyB, ks, inout vals, inout states)
+        let ch1: bool = try ReactiveEngine.pushSource(sourceIdentifier: 0, newValue: 3, count: 4, ops, dependencyA, dependencyB, &vals, &states)
+        let ev1: usize = ReactiveEngine.flush(count: 4, ops, dependencyA, dependencyB, ks, &vals, &states)
         let v3After3: i64 = vals[3]
 
         // 3. Write x = 0: node 1 flips 0 -> 1, escalates node 2 (0 -> 100), node 3 computes 0 + 100 = 100 (3 evals, glitch-free!)
-        let ch2: bool = try ReactiveEngine.pushSource(sourceIdentifier: 0, newValue: 0, count: 4, ops, dependencyA, dependencyB, inout vals, inout states)
-        let ev2: usize = ReactiveEngine.flush(count: 4, ops, dependencyA, dependencyB, ks, inout vals, inout states)
+        let ch2: bool = try ReactiveEngine.pushSource(sourceIdentifier: 0, newValue: 0, count: 4, ops, dependencyA, dependencyB, &vals, &states)
+        let ev2: usize = ReactiveEngine.flush(count: 4, ops, dependencyA, dependencyB, ks, &vals, &states)
 
         !ch0 && ev0 == 0
             && ch1 && ev1 == 2 && v3After3 == 3

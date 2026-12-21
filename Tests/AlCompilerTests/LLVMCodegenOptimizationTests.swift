@@ -258,8 +258,8 @@ struct LLVMCodegenOptimizationTests {
                 nonce[7] = 0x4a
                 var outScalar = Span<u8>(capacity: 64)
                 var outSimd = Span<u8>(capacity: 64)
-                ChaCha20.block(key, counter: 1, nonce, inout outScalar)
-                ChaCha20.blockSimd(key, counter: 1, nonce, inout outSimd)
+                ChaCha20.block(key, counter: 1, nonce, &outScalar)
+                ChaCha20.blockSimd(key, counter: 1, nonce, &outSimd)
                 var matchAll: bool = true
                 for i in 0..64 { if outScalar[i] != outSimd[i] { matchAll = false } }
                 (okTbl && okRot && matchAll) ? 0 : 1
@@ -384,7 +384,7 @@ struct LLVMSimdSafetyAndRT3Tests {
             pub fun smash32() -> u64 spec { effects no_alloc, no_recursion } {
                 var buf16: Span<u8> = Span<u8>(stack: 16)
                 let v: Simd4<u64> = Simd4<u64>.splat(0x4141_4141_4141_4141)
-                (true ? v : v).store(inout buf16, at: 0)
+                (true ? v : v).store(&buf16, at: 0)
                 0
             }
             """
@@ -407,7 +407,7 @@ struct LLVMSimdSafetyAndRT3Tests {
             spec { effects constant_time, no_alloc, no_recursion
                 requires buf.count >= 4096 && secIdx <= 4000 } {
                 let v: Simd4<u32> = Simd4<u32>.splat(1)
-                v.store(inout buf, at: secIdx)
+                v.store(&buf, at: secIdx)
             }
             """
         #expect(!Checker.check(try Parser.parse(secretIdxStore)).isValid)
@@ -478,15 +478,15 @@ struct LLVMSimdSafetyAndRT3Tests {
                 var d1 = Span<u8>(capacity: 32)
                 var d2 = Span<u8>(capacity: 32)
                 let abc: Span<u8> = "abc"
-                SHA256.hash(abc, len: 3, inout d1)
-                SHA256.hashSimd(abc, len: 3, inout d2)
+                SHA256.hash(abc, len: 3, &d1)
+                SHA256.hashSimd(abc, len: 3, &d2)
                 for i in 0..32 { if d1[i] != d2[i] { return 1 } }
                 if d2[0] != 0xba || d2[31] != 0xad { return 2 }
 
                 var m = Span<u8>(capacity: 256)
                 for i in 0..256 { m[i] = ((i * 53 + 11) & 0xFF) as u8 }
-                SHA256.hash(m, len: 256, inout d1)
-                SHA256.hashSimd(m, len: 256, inout d2)
+                SHA256.hash(m, len: 256, &d1)
+                SHA256.hashSimd(m, len: 256, &d2)
                 for i in 0..32 { if d1[i] != d2[i] { return 3 } }
                 0
             }

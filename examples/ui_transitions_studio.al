@@ -193,7 +193,7 @@ spec { effects io<window> } {
     for running && win.isOpen() limit 3_600_000 {
         let timeout: f64 = state.isAnimating() ? win.frameInterval() : 0.25
         let ev: UIEvent = win.waitEventLive(timeoutSeconds: timeout) { return }
-        if handleStudioEvent(ev, inout state, inout running) {
+        if handleStudioEvent(ev, &state, &running) {
             dirty = true
         }
         if state.step(deltaTime: dtStep) {

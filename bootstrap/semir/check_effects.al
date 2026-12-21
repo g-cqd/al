@@ -208,13 +208,13 @@ pub struct SemEffectCheck {
         }
 
         for _pass in 0..fnCount {
-            if !SemEffectCheck.propagateStep(fnCount: fnCount, rowPtr, colIdx, inout actualEffects) {
+            if !SemEffectCheck.propagateStep(fnCount: fnCount, rowPtr, colIdx, &actualEffects) {
                 break
             }
         }
 
         let sorted: usize = SelfHostGraph.kahnTopoSort(
-            nodeCount2: fnCount, rowPtr, colIdx, inout indeg, inout visited, inout topoOrder
+            nodeCount2: fnCount, rowPtr, colIdx, &indeg, &visited, &topoOrder
         )
         let isDag: bool = SelfHostGraph.isDag(visited: sorted, nodeCount2: fnCount)
 

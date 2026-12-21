@@ -212,14 +212,14 @@ pub struct HPACKHuffman: Sendable {
 test "HPACKHuffman matches RFC 7541 Appendix C.4.1/C.4.2 vectors and rejects bad padding & EOS" {
     let plain: Span<u8> = "www.example.com"
     var encoded = Span<u8>(capacity: 32)
-    let er: HPACKHuffmanResult = HPACKHuffman.encode(plain, at: 0, length: 15, inout encoded, at: 0)
+    let er: HPACKHuffmanResult = HPACKHuffman.encode(plain, at: 0, length: 15, &encoded, at: 0)
     let expectedVec: bool = er.ok && er.written == 12
         && encoded[0] == 0xf1 && encoded[1] == 0xe3 && encoded[2] == 0xc2 && encoded[3] == 0xe5
         && encoded[4] == 0xf2 && encoded[5] == 0x3a && encoded[6] == 0x6b && encoded[7] == 0xa0
         && encoded[8] == 0xab && encoded[9] == 0x90 && encoded[10] == 0xf4 && encoded[11] == 0xff
 
     var decoded = Span<u8>(capacity: 32)
-    let dr: HPACKHuffmanResult = HPACKHuffman.decode(encoded, at: 0, length: 12, inout decoded, at: 0)
+    let dr: HPACKHuffmanResult = HPACKHuffman.decode(encoded, at: 0, length: 12, &decoded, at: 0)
     var roundTripOk: bool = dr.ok && dr.written == 15
     for i in 0..15 {
         if decoded[i] != plain[i] {
@@ -228,16 +228,16 @@ test "HPACKHuffman matches RFC 7541 Appendix C.4.1/C.4.2 vectors and rejects bad
     }
 
     encoded[11] = 0xfe
-    let badPad: HPACKHuffmanResult = HPACKHuffman.decode(encoded, at: 0, length: 12, inout decoded, at: 0)
+    let badPad: HPACKHuffmanResult = HPACKHuffman.decode(encoded, at: 0, length: 12, &decoded, at: 0)
     var overlong = Span<u8>(capacity: 2)
     overlong[0] = 0xff
-    let badOverlong: HPACKHuffmanResult = HPACKHuffman.decode(overlong, at: 0, length: 1, inout decoded, at: 0)
+    let badOverlong: HPACKHuffmanResult = HPACKHuffman.decode(overlong, at: 0, length: 1, &decoded, at: 0)
     var eosWire = Span<u8>(capacity: 4)
     eosWire[0] = 0xff
     eosWire[1] = 0xff
     eosWire[2] = 0xff
     eosWire[3] = 0xff
-    let badEos: HPACKHuffmanResult = HPACKHuffman.decode(eosWire, at: 0, length: 4, inout decoded, at: 0)
+    let badEos: HPACKHuffmanResult = HPACKHuffman.decode(eosWire, at: 0, length: 4, &decoded, at: 0)
 
     expectedVec && roundTripOk && !badPad.ok && !badOverlong.ok && !badEos.ok
 }
