@@ -51,6 +51,7 @@ pub struct LlvmBuilderCore {
         }
         if bst.count >= 184 {
             bst[82] = 0
+            bst[83] = 0
             bst[180] = 0
         }
     }

@@ -26,6 +26,13 @@ fun pickVerdict(a: bool, b: bool) -> Span<u8> {
     a ? "FASTER" : (b ? "SLOWER" : "NO_CHANGE")
 }
 
+pub struct Counter {
+    pub let count: u64
+    pub fun doubled() -> u64 { self.count *% 2 }
+}
+
+fun tripleVal(_ x: i64) -> i64 { x *% 3 }
+
 suite "SH32 — Typed Pointers (*T + let/var/inout) + Coalescing + Span<u8> Reassignment" {
     test "Typed pointer *T read/write with let/var/inout, span.rawPtr, *p, p[i], *void, & u64 <-> *T coalescing" {
         var inBuf: Span<u32> = [10, 20, 30, 40]
@@ -81,5 +88,34 @@ suite "SH32 — Typed Pointers (*T + let/var/inout) + Coalescing + Span<u8> Reas
         expect(v1.count == 6 && v1 == "FASTER")
         expect(v2.count == 6 && v2 == "SLOWER")
         expect(v3.count == 9 && v3 == "NO_CHANGE")
+    }
+
+    test "*u16, *i16, *i8 pointer stride & sign extension + method/function calls inside string interpolation" {
+        var bytes = Span<u8>(stack: 16)
+        for i in 0..16 {
+            bytes[i] = i as u8
+        }
+        let base: u64 = bytes.rawPtr
+        let p16: *u16 = base
+        // Little-endian bytes[2..3] = [0x02, 0x03] => 0x0302 == 770!
+        expect((p16[0] as u64) == 0x0100 && (p16[1] as u64) == 0x0302)
+        var w16: *u16 = base
+        w16[2] = 0xCAFE
+        w16[2] += 1
+        expect((p16[2] as u64) == 0xCAFF && bytes[4] == 0xFF && bytes[5] == 0xCA)
+
+        var s16: *i16 = base
+        s16[3] = -1234
+        let v16 = s16[3] as i64
+        expect(v16 == -1234)
+
+        var s8: *i8 = base
+        s8[15] = -42
+        let v8 = s8[15] as i64
+        expect(v8 == -42)
+
+        let c = Counter(count: 21)
+        let msg: Span<u8> = "d=\(c.doubled()),t=\(tripleVal(7))"
+        expect(msg == "d=42,t=21")
     }
 }

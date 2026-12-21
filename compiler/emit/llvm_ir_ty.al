@@ -35,14 +35,16 @@ pub struct LlvmTy {
 
     pub static fun fromIdentifier(_ raw: u32) -> LlvmTy { LlvmTy(id: raw) }
     pub static fun isEquals(_ a: LlvmTy, _ b: LlvmTy) -> bool { a.id == b.id }
-    pub static fun isSigned(_ ty: LlvmTy) -> bool { ty.id == 14 || ty.id == 15 || ty.id == 17 }
+    pub static fun si8() -> LlvmTy { LlvmTy(id: 28) }
+    pub static fun si16() -> LlvmTy { LlvmTy(id: 29) }
+    pub static fun isSigned(_ ty: LlvmTy) -> bool { ty.id == 14 || ty.id == 15 || ty.id == 17 || ty.id == 28 || ty.id == 29 }
     pub static fun spanF32() -> LlvmTy { LlvmTy(id: 23) }
     pub static fun spanF64() -> LlvmTy { LlvmTy(id: 24) }
     pub static fun spanI32() -> LlvmTy { LlvmTy(id: 25) }
     pub static fun spanI64() -> LlvmTy { LlvmTy(id: 26) }
     pub static fun spanObj() -> LlvmTy { LlvmTy(id: 27) }
     pub static fun isTypedPtr(_ ty: LlvmTy) -> bool {
-        ty.id >= 30 && ty.id <= 36
+        ty.id >= 30 && ty.id <= 39
     }
     pub static fun isAnyPtr(_ ty: LlvmTy) -> bool {
         ty.id == 6 || LlvmTy.isTypedPtr(ty)
@@ -57,6 +59,9 @@ pub struct LlvmTy {
             case 4 { LlvmTy.si64() }
             case 5 { LlvmTy.f32() }
             case 6 { LlvmTy.f64() }
+            case 7 { LlvmTy.i16() }
+            case 8 { LlvmTy.si16() }
+            case 9 { LlvmTy.si8() }
             default { LlvmTy.i8() }
         }
     }
@@ -103,9 +108,9 @@ pub struct LlvmTy {
         ba >= bb ? LlvmTy.widerPick(a, bits: ba, isSigned: sgn) : LlvmTy.widerPick(b, bits: bb, isSigned: sgn)
     }
 
-    /// Maps compact `SemaTy` code (`0..36`) to nominal `LlvmTy` (preserving signedness, `u128`/`i128`, `f32`/`f64`, `*T`).
+    /// Maps compact `SemaTy` code (`0..41`) to nominal `LlvmTy` (preserving signedness, `i8`/`i16`, `u128`/`i128`, `f32`/`f64`, `*T`).
     pub static fun fromSema(_ st: u32) -> LlvmTy {
-        if st >= 30 && st <= 36 {
+        if st >= 30 && st <= 39 {
             return LlvmTy(id: st)
         }
         switch st {
@@ -113,6 +118,8 @@ pub struct LlvmTy {
             case 1 { return LlvmTy.i1() }
             case 2 { return LlvmTy.i8() }
             case 3 { return LlvmTy.i16() }
+            case 40 { return LlvmTy.si8() }
+            case 41 { return LlvmTy.si16() }
             case 4 { return LlvmTy.i32() }
             case 6 { return LlvmTy.si32() }
             case 5, 8 { return LlvmTy.i64() }
@@ -146,8 +153,8 @@ pub struct LlvmTy {
     pub static fun intBits(_ ty: LlvmTy) -> u32 {
         switch ty.id {
             case 1 { 1 }
-            case 2 { 8 }
-            case 3 { 16 }
+            case 2, 28 { 8 }
+            case 3, 29 { 16 }
             case 4, 14 { 32 }
             case 5, 15 { 64 }
             case 16, 17 { 128 }

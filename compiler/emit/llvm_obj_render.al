@@ -237,15 +237,15 @@ pub struct LlvmObjRender {
     }
 
     pub static fun putTypeQuick(out: inout Span<u8>, cur: inout Span<u32>, _ ty: LlvmTy) {
-        if ty.id >= 30 && ty.id <= 36 {
+        if ty.id >= 30 && ty.id <= 39 {
             C11Buf.putW(&out, &cur, 0x727470, len: 3)
             return
         }
         switch ty.id {
             case 0 { C11Buf.putW(&out, &cur, 0x64696F76, len: 4) }
             case 1 { C11Buf.putW(&out, &cur, 0x3169, len: 2) }
-            case 2 { C11Buf.putW(&out, &cur, 0x3869, len: 2) }
-            case 3 { C11Buf.putW(&out, &cur, 0x363169, len: 3) }
+            case 2, 28 { C11Buf.putW(&out, &cur, 0x3869, len: 2) }
+            case 3, 29 { C11Buf.putW(&out, &cur, 0x363169, len: 3) }
             case 4, 14 { C11Buf.putW(&out, &cur, 0x323369, len: 3) }
             case 5, 15 { C11Buf.putW(&out, &cur, 0x343669, len: 3) }
             case 6 { C11Buf.putW(&out, &cur, 0x727470, len: 3) }

@@ -6,6 +6,8 @@ pub struct SemaTy {
     pub static fun typeBool() -> u32 { 1 }
     pub static fun typeU8() -> u32 { 2 }
     pub static fun typeU16() -> u32 { 3 }
+    pub static fun typeI8() -> u32 { 40 }
+    pub static fun typeI16() -> u32 { 41 }
     pub static fun typeU32() -> u32 { 4 }
     pub static fun typeU64() -> u32 { 5 }
     pub static fun typeI32() -> u32 { 6 }

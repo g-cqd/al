@@ -191,6 +191,8 @@ pub struct C11Buf {
                 C11Buf.putW(&out, &cur, 0x6E6170735F6C61, len: 7)
                 C11Buf.putW(&out, &cur, 0x3436755F, len: 4) // _u64 (usize)
             }
+            case 40 { C11Buf.putW(&out, &cur, 0x745F38746E69, len: 6) } // int8_t
+            case 41 { C11Buf.putW(&out, &cur, 0x745F3631746E69, len: 7) } // int16_t
             default {
                 C11Buf.putW(&out, &cur, 0x3436746E6975, len: 6)
                 C11Buf.putW(&out, &cur, 0x745F, len: 2)
@@ -263,7 +265,7 @@ pub struct C11Buf {
         out: inout Span<u8>, cur: inout Span<u32>
     ) -> u32 {
         let ty: u32 = SemaTable.resolveType(src, tokens, ast, typeNode)
-        if ty >= 13 && ty != 23 && ty != 24 && typeNode != 0 {
+        if ty >= 13 && ty != 23 && ty != 24 && ty != 40 && ty != 41 && typeNode != 0 {
             C11Buf.putToken(src, tokens, AstArena.nodeToken(ast, typeNode), &out, &cur)
         } else {
             C11Buf.putCType(&out, &cur, ty == 0 ? SemaTy.typeVoid() : ty)

@@ -82,15 +82,15 @@ pub struct LlvmRenderNames {
 
     /// Serializes a nominal `LlvmTy` to its exact LLVM IR type spelling via SWAR `put_w`.
     pub static fun putType(out: inout Span<u8>, cur: inout Span<u32>, _ ty: LlvmTy) {
-        if ty.id >= 30 && ty.id <= 36 {
+        if ty.id >= 30 && ty.id <= 39 {
             C11Buf.putW(&out, &cur, 0x727470, len: 3)
             return
         }
         switch ty.id {
             case 0 { C11Buf.putW(&out, &cur, 0x64696F76, len: 4) } // void
             case 1 { C11Buf.putW(&out, &cur, 0x3169, len: 2) } // i1
-            case 2 { C11Buf.putW(&out, &cur, 0x3869, len: 2) } // i8
-            case 3 { C11Buf.putW(&out, &cur, 0x363169, len: 3) } // i16
+            case 2, 28 { C11Buf.putW(&out, &cur, 0x3869, len: 2) } // i8
+            case 3, 29 { C11Buf.putW(&out, &cur, 0x363169, len: 3) } // i16
             case 4, 14 { C11Buf.putW(&out, &cur, 0x323369, len: 3) } // i32
             case 5, 15 { C11Buf.putW(&out, &cur, 0x343669, len: 3) } // i64
             case 6 { C11Buf.putW(&out, &cur, 0x727470, len: 3) } // ptr

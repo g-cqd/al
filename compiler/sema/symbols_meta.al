@@ -61,15 +61,18 @@ pub struct SemaMeta {
         }
     }
 
-    /// Maps a pointee `SemaTy` code to its typed pointer `*T` code (`30..36`).
+    /// Maps a pointee `SemaTy` code to its typed pointer `*T` code (`30..39`).
     private static fun resolvePointerType(_ inner: u32) -> u32 {
         switch inner {
+            case 3 { 37 }
             case 4 { 31 }
             case 5, 8 { 32 }
             case 6 { 33 }
             case 7 { 34 }
             case 19 { 35 }
             case 20 { 36 }
+            case 40 { 39 }
+            case 41 { 38 }
             default { 30 }
         }
     }
@@ -95,6 +98,8 @@ pub struct SemaMeta {
             case 0x6C6F6F62 { SemaTy.typeBool() } // bool
             case 0x3875 { SemaTy.typeU8() } // u8
             case 0x363175 { SemaTy.typeU16() } // u16
+            case 0x3869 { SemaTy.typeI8() } // i8
+            case 0x363169 { SemaTy.typeI16() } // i16
             case 0x323375 { SemaTy.typeU32() } // u32
             case 0x343675 { SemaTy.typeU64() } // u64
             case 0x323369 { SemaTy.typeI32() } // i32

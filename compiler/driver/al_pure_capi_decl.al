@@ -327,7 +327,7 @@ pub struct PureCapiDecl {
     }
 
     pub static fun scalarAlign(_ tid: u32) -> u64 {
-        (tid == 5 || tid == 6 || tid == 15 || (tid >= 30 && tid <= 36)) ? 8 : ((tid == 4 || tid == 14) ? 4 : (tid == 3 ? 2 : 1))
+        (tid == 5 || tid == 6 || tid == 15 || (tid >= 30 && tid <= 39)) ? 8 : ((tid == 4 || tid == 14) ? 4 : ((tid == 3 || tid == 29) ? 2 : 1))
     }
 
     /// Hoists a static `alloca` (`count == 0`) or fixed-size `arrayAlloca` (`count > 0`) into the function's

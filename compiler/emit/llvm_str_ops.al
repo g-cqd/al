@@ -446,7 +446,7 @@ pub struct LlvmStrOps {
             at[1] = LlvmTy.f64().id
             return LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF4D, ar, at, argc: 2, returnType: LlvmTy.spanU8())
         }
-        let isSigned: bool = v.ty.id == 14 || v.ty.id == 15
+        let isSigned: bool = LlvmTy.isSigned(v.ty)
         let iv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, v, to: isSigned ? LlvmTy.si64() : LlvmTy.i64())
         ar[1] = iv.reg
         at[1] = LlvmTy.i64().id

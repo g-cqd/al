@@ -417,7 +417,10 @@ pub struct LlvmExprLower {
         var sSt = Span<u32>(stack: 8)
         AstArena.initializeState(&sSt)
         sSt[0] = tokens.count as u32
+        let prevInterp: u32 = bst.count >= 84 ? bst[83] : 0
+        if bst.count >= 84 { bst[83] = 1 }
         let ev: LlvmVal = LlvmExprLower.lower(src, merged, sAst, sExt, syms, symbolCount: bst[25], lvars, AstExprParser.parseExpression(src, merged, &sAst, &sExt, &sSt), &ir, &bst, &cpool)
+        if bst.count >= 84 { bst[83] = prevInterp }
         merged.deallocate()
         ev
     }
@@ -448,10 +451,7 @@ pub struct LlvmExprLower {
             case 31 { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), AstArena.nodeAux(ast, node) != 0 ? 1 : 0) }
             case 32 {
                 let ti: u32 = AstArena.nodeToken(ast, node)
-                if (ti as usize) < tokens.count && StringDecode.hasInterpolation(src, tokens[ti as usize]) {
-                    return LlvmExprLower.lowerInterpLiteral(src, tokens, syms, lvars, litTokIdx: ti, &ir, &bst, &cpool)
-                }
-                return LlvmExprEmit2.emitStringConstAtom(ast, node: node, &ir, &bst)
+                return ((ti as usize) < tokens.count && StringDecode.hasInterpolation(src, tokens[ti as usize])) ? LlvmExprLower.lowerInterpLiteral(src, tokens, syms, lvars, litTokIdx: ti, &ir, &bst, &cpool) : LlvmExprEmit2.emitStringConstAtom(ast, node: node, &ir, &bst)
             }
             case 33 { return LlvmExprEmit2.emitCharConstAtom(src, tokens, ast, node: node, &ir, &bst) }
             case 34 { return LlvmExprP2.lowerIdent(src, tokens, ast, syms, symbolCount: symbolCount, lvars, node, &ir, &bst, &cpool) }
@@ -487,8 +487,7 @@ pub struct LlvmExprLower {
                 if cnt > 8 && bst.count >= 32 { bst[31] = bst[31] +% 1 }
                 var cfg = Span<usize>(stack: 4)
                 LlvmStrOps.packEvalCfg(off: AstArena.nodeA(ast, node) as usize, cnt: cnt <= 8 ? cnt : 8, maxN: 8, unwrap: 0, &cfg)
-                let rn: usize = LlvmExprLower.evalPackedList(src, tokens, ast, extra, syms, lvars, cfg, &pk, &ir, &bst, &cpool)
-                return LlvmExprEmit2.emitTupleObj(pk[0..8], pk[8..16], lim: rn, &ir, &bst)
+                return LlvmExprEmit2.emitTupleObj(pk[0..8], pk[8..16], lim: LlvmExprLower.evalPackedList(src, tokens, ast, extra, syms, lvars, cfg, &pk, &ir, &bst, &cpool), &ir, &bst)
             }
             case 54 { return LlvmBuilder.fnRef(&ir, &bst, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF40) }
             default { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0) }

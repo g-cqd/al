@@ -94,6 +94,10 @@ pub struct LlvmExprP5 {
         isDotFactory ? bst[21] : rawOwner
     }
 
+    private static fun shouldUseCalleeHash(effH: u64, symIdx: u32, ovH: u64, crossH: u64, _ bst: Span<u32>) -> bool {
+        effH != 0 && symIdx != 0xFFFF_FFFF && (ovH != 0 || crossH != 0 || (bst.count >= 84 && bst[83] != 0))
+    }
+
     pub static fun resolveCalleeTarget(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, _ bst: Span<u32>,
@@ -106,11 +110,12 @@ pub struct LlvmExprP5 {
         ? LlvmExprP1.inferMemberBasePrefix(src, tokens, ast, extra, syms, lvars, bst, recvN: AstArena.nodeA(ast, callee), depth: 0)
         : 0
         let crossH: u64 = recvPref != 0 ? SemaTable.qualHashFromPrefix(recvPref, src, tokens, nameToken: nameToken) : 0
-        let baseSym: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, crossH != 0 ? crossH : SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: nameToken))
+        let qh: u64 = crossH != 0 ? crossH : SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: nameToken)
+        let baseSym: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, qh)
         let ovH: u64 = LlvmExprP5.tryResolveOverloadTarget(src, tokens, ast, extra, syms, symbolCount: symbolCount, ownerToken: ownerToken, ownerPref: recvPref, nameToken: nameToken, node: node, hasRecv: isInst)
-        let effH: u64 = ovH != 0 ? ovH : crossH
+        let effH: u64 = ovH != 0 ? ovH : qh
         let symIdx: u32 = ovH != 0 ? SemaTable.lookup(syms, symbolCount: symbolCount, ovH) : baseSym
-        let useH: bool = effH != 0 && symIdx != 0xFFFF_FFFF
+        let useH: bool = LlvmExprP5.shouldUseCalleeHash(effH: effH, symIdx: symIdx, ovH: ovH, crossH: crossH, bst)
         out[0] = ownerToken
         out[1] = symIdx
         out[2] = useH ? (Wire.calleeTag() | ((effH & Wire.calleeKeyMask()) as u32)) : ownerToken
