@@ -158,6 +158,14 @@ pub struct LlvmBinEmit {
         LlvmObjOps.bindFunctionParam(src, tokens, ast, syms, pn: pn, paramIdx: idx as u32, pty: pty, ownerToken: ownerToken, inout lvars, inout ir, inout bst)
     }
 
+    private static fun setThrowsType(_ ast: Span<u32>, _ extra: Span<u32>, metadataOffset: usize, bst: inout Span<u32>) {
+        if bst.count < 82 {
+            return
+        }
+        let throwsN: u32 = metadataOffset +% 4 < extra.count ? extra[metadataOffset +% 4] : 0
+        bst[80] = throwsN != 0 ? AstArena.nodeToken(ast, throwsN) : 0xFFFF_FFFF
+    }
+
     private static fun packOneFunction(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, functionNode: u32,
@@ -180,6 +188,7 @@ pub struct LlvmBinEmit {
         LlvmBuilder.initialize(inout bst)
         bst[24] = returnType.id
         bst[26] = cur.count >= 10 ? cur[9] : 0
+        LlvmBinEmit.setThrowsType(ast, extra, metadataOffset: metadataOffset, inout bst)
         LlvmBinEmit.checkConstDecl(src, tokens, ast, extra, syms, ownerToken: ownerToken, functionNode: functionNode, inout bst)
         var packed: Span<u64> = Span<u64>(stack: 2)
         LlvmBinEmit.checkTargetReserved(src, tokens, tok: AstArena.nodeToken(ast, functionNode), inout bst)
@@ -316,6 +325,19 @@ pub struct LlvmBinEmit {
         LlvmBinEmit.writeRecord(w0, w1, w2, 0, 0, ir, cpool, inout binaryOutput, inout cur)
     }
 
+    private static fun validateStructDecl(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, stateNode: u32, _ bst: Span<u32>, cur: inout Span<u32>) {
+        let stTok: u32 = AstArena.nodeToken(ast, stateNode)
+        if (stTok as usize) < tokens.count && TargetFactsEval.isTargetWord(src, tokens[stTok as usize]) && cur.count >= 9 {
+            cur[8] = cur[8] +% 1
+        }
+        if AstArena.nodeKind(ast, stateNode) == AstKind.structDeclaration() {
+            let ss: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: stTok))
+            if ss != 0xFFFF_FFFF && SemaTable.symbolStructHasCycle(syms, ss) && cur.count >= 9 {
+                cur[8] = cur[8] +% 1
+            }
+        }
+    }
+
     private static fun packStructFunctions(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, stateNode: u32,
@@ -325,16 +347,7 @@ pub struct LlvmBinEmit {
         if bst.count >= 29 {
             bst[28] = AstArena.nodeToken(ast, stateNode)
         }
-        let stTok: u32 = AstArena.nodeToken(ast, stateNode)
-        if (stTok as usize) < tokens.count && TargetFactsEval.isTargetWord(src, tokens[stTok as usize]) && cur.count >= 9 {
-            cur[8] = cur[8] +% 1
-        }
-        if AstArena.nodeKind(ast, stateNode) == AstKind.structDeclaration() {
-            let ss: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, stateNode)))
-            if ss != 0xFFFF_FFFF && SemaTable.symbolStructHasCycle(syms, ss) && cur.count >= 9 {
-                cur[8] = cur[8] +% 1
-            }
-        }
+        LlvmBinEmit.validateStructDecl(src, tokens, ast, syms, stateNode: stateNode, bst, inout cur)
         let mOffset: usize = AstArena.nodeA(ast, stateNode) as usize
         let mCount: usize = AstArena.nodeB(ast, stateNode) as usize
         for j in 0..mCount {
@@ -350,7 +363,7 @@ pub struct LlvmBinEmit {
         _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, binaryOutput: inout Span<u64>, cur: inout Span<u32>
     ) -> usize {
         var ir: Span<u64> = Span<u64>(stack: 4096)
-        var bst: Span<u32> = Span<u32>(stack: 80)
+        var bst: Span<u32> = Span<u32>(stack: 84)
         var lvars: Span<u64> = Span<u64>(stack: 256)
         var cpool: Span<u32> = Span<u32>(stack: 1024)
         bst[25] = symbolCount

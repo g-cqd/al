@@ -62,6 +62,34 @@ pub struct SemaTable {
     pub static fun metadataFileIdentifier(_ m: u64) -> u32 { ((m >> 24) & 0xFF) as u32 }
     pub static fun metadataOwnerToken(_ m: u64) -> u32 { ((m >> 32) & 0xFFFF_FFFF) as u32 }
 
+    /// Resolves a primitive scalar type name token (`u32`, `u64`, `i64`, `f32`, `f64`, etc.) or `0` if user type.
+    pub static fun resolvePrimitiveToken(_ src: Span<u8>, _ tok: u64) -> u32 {
+        let len: usize = tokenLength(tok)
+        let off: usize = tokenOffset(tok)
+        if len == 0 || len > 5 || off +% len > src.count {
+            return 0
+        }
+        var w: u64 = 0
+        for i in 0..len {
+            w = w | ((src[off +% i] as u64) << ((i *% 8) as u64))
+        }
+        switch w {
+            case 0x6C6F6F62 { SemaTy.typeBool() }
+            case 0x3875 { SemaTy.typeU8() }
+            case 0x363175 { SemaTy.typeU16() }
+            case 0x323375 { SemaTy.typeU32() }
+            case 0x343675 { SemaTy.typeU64() }
+            case 0x3869 { SemaTy.typeU8() }
+            case 0x363169 { SemaTy.typeU16() }
+            case 0x323369 { SemaTy.typeI32() }
+            case 0x343669 { SemaTy.typeI64() }
+            case 0x657A697375 { SemaTy.typeUsize() }
+            case 0x323366 { SemaTy.typeF32() }
+            case 0x343666 { SemaTy.typeF64() }
+            default { 0 }
+        }
+    }
+
     /// Resolves a primitive or `Span<T>` `AstKind.type_ref()` node in O(1) via packed SWAR matching.
     pub static fun resolveType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ typeNode: u32) -> u32 {
         if typeNode == 0 {
@@ -858,7 +886,10 @@ pub struct SemaTable {
         }
         if ownerToken != 0xFFFF_FFFF {
             let ex: u32 = SemaTable.lookup(syms, symbolCount: symCount, baseH)
-            if ex != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, ex) & 0xC0) == 0 {
+            if ex != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, ex) & 0x80) == 0 {
+                // Both method overloads AND methods sharing a name with a stored field (e.g., `WindowGroup.renderer`
+                // field + `fun renderer(_ mode: RendererMode) -> WindowGroup` fluent builder) take their overload key
+                // so the field entry at `Owner.name` is never clobbered!
                 let pref: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: ownerToken)
                 return SemaTable.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameToken, pCount: pCount, allLblHash: allLblHash)
             }

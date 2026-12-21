@@ -102,19 +102,49 @@ pub struct LlvmAstLower {
         LlvmBuilder.label(inout ir, inout bst, lend)
     }
 
+    private static fun bindSwitchArmPayload(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        patN: u32, scrut: LlvmVal, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
+    ) {
+        if AstArena.nodeKind(ast, patN) != AstKind.call() {
+            return
+        }
+        let aCnt: usize = AstArena.nodeAux(ast, patN) as usize
+        let aOff: usize = AstArena.nodeB(ast, patN) as usize
+        for ai in 0..aCnt {
+            if aOff +% ai >= extra.count {
+                break
+            }
+            let argN: u32 = extra[aOff +% ai]
+            let valN: u32 = AstArena.nodeKind(ast, argN) == AstKind.callArgument() ? AstArena.nodeA(ast, argN) : argN
+            if AstArena.nodeKind(ast, valN) == AstKind.ident() {
+                let pv: LlvmVal = scrut.ty.id == 13
+                ? LlvmObjOps.objectGet(inout ir, inout bst, scrut, fieldIndex: (ai +% 1) as u32, fieldType: LlvmTy.i64())
+                : LlvmBuilder.coerce(inout ir, inout bst, scrut, to: LlvmTy.i64())
+                LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, valN), pv, ownerToken: 0xFFFF_FFFF, inout lvars, inout bst)
+            }
+        }
+    }
+
     private static fun lowerSwitchPattern(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ lvars: Span<u64>, patN: u32, scrutOwner: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let pk: u32 = AstArena.nodeKind(ast, patN)
-        let isDot: bool = (pk == AstKind.ident() && AstArena.nodeAux(ast, patN) == 1)
-            || (pk == AstKind.member() && AstArena.nodeA(ast, patN) == 0)
+        // Enum payload pattern `case .ok(val)` parses as `.call(callee: .ident(aux: 1, tok: ok), args: [val])`!
+        let targetNode: u32 = pk == AstKind.call() ? AstArena.nodeA(ast, patN) : patN
+        let tk: u32 = AstArena.nodeKind(ast, targetNode)
+        let isDot: bool = (tk == AstKind.ident() && AstArena.nodeAux(ast, targetNode) == 1)
+            || (tk == AstKind.member() && AstArena.nodeA(ast, targetNode) == 0)
         if isDot && scrutOwner != 0xFFFF_FFFF {
-            let es: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: scrutOwner, nameToken: AstArena.nodeToken(ast, patN)))
+            let es: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: scrutOwner, nameToken: AstArena.nodeToken(ast, targetNode)))
             if es != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, es) == 0x80 {
                 return LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i32(), SemaTable.symbolParameterCount(syms, es) as u64)
             }
+        }
+        if pk == AstKind.call() && isDot {
+            return LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, targetNode, inout ir, inout bst, inout cpool)
         }
         LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, patN, inout ir, inout bst, inout cpool)
     }
@@ -139,12 +169,38 @@ pub struct LlvmAstLower {
         ftn != 0 ? AstArena.nodeToken(ast, ftn) : 0xFFFF_FFFF
     }
 
+    /// Scans the current module (`bst[23]`) for its single local `enum` declaration (e.g. `NetError` in `std/net/tcp.al`),
+    /// returning its name token if unique — used as fallback enum owner for untyped `catch error` / `.sendFailed` switches!
+    private static fun findSingleLocalEnumTok(_ ast: Span<u32>, _ extra: Span<u32>, _ bst: Span<u32>) -> u32 {
+        let modRoot: u32 = bst.count >= 24 ? bst[23] : 0
+        if modRoot == 0 {
+            return 0xFFFF_FFFF
+        }
+        let dOff: usize = AstArena.nodeA(ast, modRoot) as usize
+        let dCnt: usize = AstArena.nodeB(ast, modRoot) as usize
+        var found: u32 = 0xFFFF_FFFF
+        for i in 0..dCnt {
+            if dOff +% i >= extra.count {
+                break
+            }
+            let d: u32 = extra[dOff +% i]
+            if AstArena.nodeKind(ast, d) == AstKind.enumDeclaration() {
+                if found != 0xFFFF_FFFF {
+                    return 0xFFFF_FFFF
+                }
+                found = AstArena.nodeToken(ast, d)
+            }
+        }
+        found
+    }
+
     private static fun resolveScrutOwner(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, scrutN: u32, _ bst: Span<u32>
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, scrutN: u32, _ bst: Span<u32>
     ) -> u32 {
         let sk: u32 = AstArena.nodeKind(ast, scrutN)
         if sk == AstKind.ident() {
-            return LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, scrutN), lvars, bst)
+            let lo: u32 = LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, scrutN), lvars, bst)
+            return lo != 0xFFFF_FFFF ? lo : LlvmAstLower.findSingleLocalEnumTok(ast, extra, bst)
         }
         if sk == AstKind.member() {
             return LlvmAstLower.resolveMemberFieldOwner(src, tokens, ast, syms, lvars, scrutN: scrutN, bst)
@@ -172,7 +228,7 @@ pub struct LlvmAstLower {
             LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, inout lvars, chosen, tailReturn: tailReturn, inout ir, inout bst, inout cpool)
             return
         }
-        let scrutOwner: u32 = LlvmAstLower.resolveScrutOwner(src, tokens, ast, syms, lvars, scrutN: scrutN, bst)
+        let scrutOwner: u32 = LlvmAstLower.resolveScrutOwner(src, tokens, ast, extra, syms, lvars, scrutN: scrutN, bst)
         let scrut: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, scrutN, inout ir, inout bst, inout cpool)
         let lEnd: u32 = LlvmBuilder.nextLabel(inout bst)
         for i in 0..armN {
@@ -201,7 +257,14 @@ pub struct LlvmAstLower {
             }
             LlvmBuilder.conditionBranch(inout ir, inout bst, LlvmBuilder.load(inout ir, inout bst, mSlot, LlvmTy.i1()), thenL: lHit, elseL: lNext)
             LlvmBuilder.label(inout ir, inout bst, lHit)
+            let savedScope: u32 = bst[5]
+            for j2 in 0..pn {
+                if poff +% j2 < extra.count {
+                    LlvmAstLower.bindSwitchArmPayload(src, tokens, ast, extra, patN: extra[poff +% j2], scrut: scrut, inout lvars, inout ir, inout bst)
+                }
+            }
             LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, inout lvars, AstArena.nodeB(ast, arm), tailReturn: tailReturn, inout ir, inout bst, inout cpool)
+            bst[5] = savedScope
             LlvmBuilder.br(inout ir, inout bst, to: lEnd)
             LlvmBuilder.label(inout ir, inout bst, lNext)
         }
@@ -487,7 +550,7 @@ pub struct LlvmAstLower {
     ) {
         let scrutN: u32 = AstArena.nodeA(ast, swNode)
         let savedSO: u32 = bst[20]
-        bst[20] = LlvmAstLower.resolveScrutOwner(src, tokens, ast, syms, lvars, scrutN: scrutN, bst)
+        bst[20] = LlvmAstLower.resolveScrutOwner(src, tokens, ast, extra, syms, lvars, scrutN: scrutN, bst)
         let scrut: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, scrutN, inout ir, inout bst, inout cpool)
         let armOffset: usize = AstArena.nodeB(ast, swNode) as usize
         let armN: usize = AstArena.nodeAux(ast, swNode) as usize
@@ -760,7 +823,14 @@ pub struct LlvmAstLower {
         _ syms: Span<u64>, lvars: inout Span<u64>, _ node: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) {
+        let prevExp: u32 = bst.count >= 22 ? bst[21] : 0xFFFF_FFFF
+        if bst.count >= 82 && bst[80] != 0xFFFF_FFFF {
+            bst[21] = bst[80]
+        }
         let ev: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, node), inout ir, inout bst, inout cpool)
+        if bst.count >= 22 {
+            bst[21] = prevExp
+        }
         let catchTag: u32 = bst.count >= 31 ? bst[30] : 0
         let fromD: u32 = (catchTag != 0 && bst.count >= 64) ? bst[57] : 0
         LlvmAstLower.runDefers(src, tokens, ast, extra, syms, inout lvars, fromDepth: fromD, isError: true, inout ir, inout bst, inout cpool)
@@ -970,6 +1040,14 @@ pub struct LlvmAstLower {
         ((AstArena.nodeAux(ast, functionNode) & 16) == 0 && retTypeNode != 0) ? AstArena.nodeToken(ast, retTypeNode) : 0xFFFF_FFFF
     }
 
+    private static fun setThrowsType(_ ast: Span<u32>, _ extra: Span<u32>, metadataOffset: usize, bst: inout Span<u32>) {
+        if bst.count < 82 {
+            return
+        }
+        let throwsN: u32 = metadataOffset +% 4 < extra.count ? extra[metadataOffset +% 4] : 0
+        bst[80] = throwsN != 0 ? AstArena.nodeToken(ast, throwsN) : 0xFFFF_FFFF
+    }
+
     private static fun emitOneFunction(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, functionNode: u32,
@@ -994,6 +1072,7 @@ pub struct LlvmAstLower {
         LlvmBuilder.initialize(inout bst)
         bst[24] = returnType.id
         bst[26] = cur.count >= 10 ? cur[9] : 0
+        LlvmAstLower.setThrowsType(ast, extra, metadataOffset: metadataOffset, inout bst)
         for i in 0..pCount {
             if pOffset +% i < extra.count {
                 let pn: u32 = extra[pOffset +% i]
@@ -1100,10 +1179,11 @@ pub struct LlvmAstLower {
             LlvmRender.emitModuleHeader(inout out, inout cur)
         }
         var ir: Span<u64> = Span<u64>(stack: 4096)
-        var bst: Span<u32> = Span<u32>(stack: 80)
+        var bst: Span<u32> = Span<u32>(stack: 84)
         var lvars: Span<u64> = Span<u64>(stack: 256)
         var cpool: Span<u32> = Span<u32>(stack: 1024)
         bst[25] = symbolCount
+        bst[23] = moduleRoot
         bst[79] = cur.count >= 11 ? cur[10] : 0
         bst[78] = cur.count >= 12 ? cur[11] : 0
         let dOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize

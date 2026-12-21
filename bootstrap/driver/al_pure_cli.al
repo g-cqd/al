@@ -750,7 +750,7 @@ pub struct PureCli {
     }
 
     private static fun isAutoDefault(_ modeCode: u32) -> u64 {
-        modeCode == 1 || modeCode == 2 || modeCode == 3 ? 1 : 0
+        modeCode == 1 || modeCode == 2 || modeCode == 3 || modeCode == 4 || modeCode == 5 ? 1 : 0
     }
 
     private static fun parseCliArgs(argc: i32, _ argv: Str, modeCode: u32, parsed: inout Span<u64>) {

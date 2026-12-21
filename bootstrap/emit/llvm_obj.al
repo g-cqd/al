@@ -51,12 +51,25 @@ pub struct LlvmObjOps {
 
     /// Resolves a parameter's exact `LlvmTy` (`self` -> `i32` for enum or `%al_obj` for struct, `mut self` / `mut UserStruct` / `mut scalar` -> `ptr`).
     /// Resolves parameter LLVM type consulting `syms` so enum parameters & enum `self` lower to `i32`.
+    private static fun resolveSelfTypeForOwner(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symbolCount: u32, ownerToken: u32
+    ) -> LlvmTy {
+        if ownerToken != 0xFFFF_FFFF && (ownerToken as usize) < tokens.count {
+            let t: u64 = tokens[ownerToken as usize]
+            let prim: u32 = SemaTable.resolvePrimitiveToken(src, t)
+            if prim != 0 {
+                return LlvmTy.fromSema(prim)
+            }
+        }
+        SemaTable.isEnumOwner(src, tokens, syms, symCount: symbolCount, ownerToken: ownerToken) ? LlvmTy.i32() : LlvmTy.userObject()
+    }
+
     pub static fun parameterLLVMTypeWithSyms(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, ownerToken: u32, _ pn: u32
     ) -> LlvmTy {
         let paux: u32 = AstArena.nodeAux(ast, pn) & 3
         if paux == 2 {
-            return SemaTable.isEnumOwner(src, tokens, syms, symCount: symbolCount, ownerToken: ownerToken) ? LlvmTy.i32() : LlvmTy.userObject()
+            return LlvmObjOps.resolveSelfTypeForOwner(src, tokens, syms, symbolCount: symbolCount, ownerToken: ownerToken)
         }
         if paux == 3 {
             return LlvmTy.pointerType()

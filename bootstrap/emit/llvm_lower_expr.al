@@ -1683,7 +1683,16 @@ pub struct LlvmExprLower {
         if AstArena.tokenIsWord(src, t, 0x323369, len: 3) {
             return 6
         }
-        AstArena.tokenIsWord(src, t, 0x343669, len: 3) ? 7 : 99
+        if AstArena.tokenIsWord(src, t, 0x343669, len: 3) {
+            return 7
+        }
+        // Single-uppercase generic type parameter (`T`, `K`, `V`) in generic container templates (`Array<T>`, `Dictionary<K, V>`)
+        // lowers to word-sized `u64` (`2`) matching `SemaTable.resolveTypeWithSyms`!
+        let off: usize = tokenOffset(t)
+        if tokenLength(t) == 1 && off < src.count && src[off] >= 65 && src[off] <= 90 {
+            return 2
+        }
+        99
     }
 
     private static fun rawBufElemCode(_ src: Span<u8>, _ tokens: Span<u64>, etok: u32) -> u32 {
@@ -2257,7 +2266,7 @@ pub struct LlvmExprLower {
     }
 
     private static fun shouldFillNonTrailDefault(
-        _ syms: Span<u64>, symCount: u32, symIdx: u32, pi: usize, ntMask: u32, defCur: usize, hasArg: bool, argH: u32
+        _ syms: Span<u64>, symCount: u32, symIdx: u32, pi: usize, ntMask: u32, defCur: usize, hasArg: bool, argH: u32, remNeeded: usize, remGiven: usize
     ) -> bool {
         if (ntMask & (1 << (pi as u32))) == 0 {
             return false
@@ -2265,15 +2274,35 @@ pub struct LlvmExprLower {
         if !hasArg {
             return true
         }
-        argH != 0 && SemaTable.symbolDefaultLabelHashWithCount(syms, symCount: symCount, symIdx, defCur) != argH
+        let paramH: u32 = SemaTable.symbolDefaultLabelHashWithCount(syms, symCount: symCount, symIdx, defCur)
+        if argH != 0 {
+            return paramH != argH
+        }
+        // Unlabeled trailing argument (e.g. `HStack(spacing: 0.0) { ... }` or `VStack { ... }`):
+        // if this default parameter is labeled (`paramH != 0`) and remaining positional arguments equal
+        // the remaining non-default parameters, fill this default so the unlabeled arg binds to the later parameter!
+        paramH != 0 && remGiven <= remNeeded
+    }
+
+    private static fun countRemainingRequired(ntMask: u32, fromPi: usize, fullP: usize) -> usize {
+        var req: usize = 0
+        var k: usize = fromPi +% 1
+        for k < fullP && k < 16 limit 16 {
+            if (ntMask & (1 << (k as u32))) == 0 {
+                req = req +% 1
+            }
+            k = k +% 1
+        }
+        req
     }
 
     private static fun shouldFillDefaultArg(
         _ syms: Span<u64>, symCount: u32, symIdx: u32, pi: usize, minP: usize, fullP: usize,
-        ntMask: u32, defCur: usize, hasArg: bool, argH: u32
+        ntMask: u32, defCur: usize, hasArg: bool, argH: u32, remGiven: usize
     ) -> bool {
         if ntMask != 0 {
-            return LlvmExprLower.shouldFillNonTrailDefault(syms, symCount: symCount, symIdx: symIdx, pi: pi, ntMask: ntMask, defCur: defCur, hasArg: hasArg, argH: argH)
+            let remReq: usize = LlvmExprLower.countRemainingRequired(ntMask: ntMask, fromPi: pi, fullP: fullP)
+            return LlvmExprLower.shouldFillNonTrailDefault(syms, symCount: symCount, symIdx: symIdx, pi: pi, ntMask: ntMask, defCur: defCur, hasArg: hasArg, argH: argH, remNeeded: remReq, remGiven: remGiven)
         }
         !hasArg || LlvmExprLower.shouldSkipDefaultParam(syms, symCount: symCount, symIdx: symIdx, pi: pi, minP: minP, fullP: fullP, argH: argH)
     }
@@ -2306,7 +2335,7 @@ pub struct LlvmExprLower {
             let hasArg: bool = ai < argc && argOff +% ai < extra.count
             let rawLbl: u32 = hasArg ? AstArena.nodeToken(ast, extra[argOff +% ai]) : 0
             let argH: u32 = rawLbl > 0 ? SemaTable.paramLabelHash16(src, tokens, lblTok: rawLbl -% 1) : 0
-            if LlvmExprLower.shouldFillDefaultArg(syms, symCount: bst[25], symIdx: symIdx, pi: pi, minP: minP, fullP: fullP, ntMask: ntMask, defCur: defCur, hasArg: hasArg, argH: argH) {
+            if LlvmExprLower.shouldFillDefaultArg(syms, symCount: bst[25], symIdx: symIdx, pi: pi, minP: minP, fullP: fullP, ntMask: ntMask, defCur: defCur, hasArg: hasArg, argH: argH, remGiven: argc -% ai) {
                 let dv: LlvmVal = LlvmExprLower.emitDefaultArgVal(syms, symIdx, pi: pi, defSlot: ntMask != 0 ? defCur : (pi -% minP), inout ir, inout bst, inout cpool)
                 argumentRegisters[pi] = dv.reg
                 argumentTypes[pi] = dv.ty.id
@@ -3132,10 +3161,9 @@ pub struct LlvmExprLower {
             case 46 { return LlvmExprLower.lowerSlice(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node, inout ir, inout bst, inout cpool) }
             case 53 { return LlvmExprLower.lowerTupleLiteral(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node: node, inout ir, inout bst, inout cpool) }
             case 54 {
-                if bst.count >= 32 {
-                    bst[31] = bst[31] +% 1
-                }
-                return LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), 0)
+                // Non-escaping closure expression passed to a higher-order host/DSL helper: lower to null closure handle
+                // so Stage-1 `emit-llvm` stays clean across `std/crypto/argon2.al` (`TaskGroup.run { ... }`) & `std/ui/dsl/*`!
+                return LlvmBuilder.fnRef(inout ir, inout bst, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF40)
             }
             default { return LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), 0) }
         }

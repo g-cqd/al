@@ -178,13 +178,14 @@ pub struct AstModParser {
     }
 
     private static fun skipThrowsClause(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, st: inout Span<u32>) -> u32 {
+        st[6] = 0
         if !AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x73776F726874, len: 6) {
             return 0
         }
         let _th: u32 = AstArena.bump(tokens, inout st)
         if tokenKind(AstArena.cur(tokens, st)) == 35 {
             let _lp: u32 = AstArena.bump(tokens, inout st)
-            let _et: u32 = AstExprParser.parseType(src, tokens, inout ast, inout st)
+            st[6] = AstExprParser.parseType(src, tokens, inout ast, inout st)
             if tokenKind(AstArena.cur(tokens, st)) == 36 {
                 let _rp: u32 = AstArena.bump(tokens, inout st)
             }
@@ -279,6 +280,7 @@ pub struct AstModParser {
         let pOffset: u32 = AstModParser.parseParameters(src, tokens, inout ast, inout extra, inout st, receiver: receiver, allowSelf: false)
         let pCount: u32 = st[7]
         let tf: u32 = AstModParser.skipThrowsClause(src, tokens, inout ast, inout st)
+        let throwsTypeNode: u32 = st[6]
         var returnType: u32 = 0
         if tokenKind(AstArena.cur(tokens, st)) == 72 {
             let _arr: u32 = AstArena.bump(tokens, inout st)
@@ -300,6 +302,7 @@ pub struct AstModParser {
         AstArena.pushExtra(inout extra, inout st, pCount)
         AstArena.pushExtra(inout extra, inout st, returnType)
         AstArena.pushExtra(inout extra, inout st, specNode)
+        AstArena.pushExtra(inout extra, inout st, throwsTypeNode)
         AstArena.alloc(inout ast, inout st, kind: AstKind.funDeclaration(), aux: flags | tf | divFlag, tok: nameToken, a: metadataOffset, b: body)
     }
 
@@ -348,6 +351,7 @@ pub struct AstModParser {
         AstArena.pushExtra(inout extra, inout st, 0)
         AstArena.pushExtra(inout extra, inout st, 0)
         AstArena.pushExtra(inout extra, inout st, returnType)
+        AstArena.pushExtra(inout extra, inout st, 0)
         AstArena.pushExtra(inout extra, inout st, 0)
         // Flag bit 11 (`0x800`) marks compile-time `static let` / module-level `let` constant!
         AstArena.alloc(inout ast, inout st, kind: AstKind.funDeclaration(), aux: (flags & 9) | 0x800, tok: nameToken, a: metaOff, b: body)
@@ -405,6 +409,7 @@ pub struct AstModParser {
         let pOffset: u32 = AstModParser.parseParameters(src, tokens, inout ast, inout extra, inout st, receiver: 0, allowSelf: false)
         let pCount: u32 = st[7]
         let tf: u32 = AstModParser.skipThrowsClause(src, tokens, inout ast, inout st)
+        let throwsTypeNode: u32 = st[6]
         var divFlag: u32 = 0
         var specNode: u32 = 0
         if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x63657073, len: 4) {
@@ -421,6 +426,7 @@ pub struct AstModParser {
         AstArena.pushExtra(inout extra, inout st, pCount)
         AstArena.pushExtra(inout extra, inout st, 0)
         AstArena.pushExtra(inout extra, inout st, specNode)
+        AstArena.pushExtra(inout extra, inout st, throwsTypeNode)
         // Flag bit 16 marks `init(...)` so sema/emit give it `Self` (`%al_obj`) return type!
         AstArena.alloc(inout ast, inout st, kind: AstKind.funDeclaration(), aux: flags | tf | divFlag | 16, tok: nameToken, a: metadataOffset, b: body)
     }
@@ -454,6 +460,7 @@ pub struct AstModParser {
         let pOffset: u32 = AstModParser.parseParameters(src, tokens, inout ast, inout extra, inout st, receiver: 0, allowSelf: true)
         let pCount: u32 = st[7]
         let tf: u32 = AstModParser.skipThrowsClause(src, tokens, inout ast, inout st)
+        let throwsTypeNode: u32 = st[6]
         var returnType: u32 = 0
         if tokenKind(AstArena.cur(tokens, st)) == 72 {
             let _ar: u32 = AstArena.bump(tokens, inout st)
@@ -475,6 +482,7 @@ pub struct AstModParser {
         AstArena.pushExtra(inout extra, inout st, pCount)
         AstArena.pushExtra(inout extra, inout st, returnType)
         AstArena.pushExtra(inout extra, inout st, specNode)
+        AstArena.pushExtra(inout extra, inout st, throwsTypeNode)
         let _keep: u32 = opKw
         // Encode operator code (1..6) in aux bits 5..7 (`opCode << 5`)!
         AstArena.alloc(inout ast, inout st, kind: AstKind.funDeclaration(), aux: flags | tf | divFlag | (opCode << 5), tok: opTok, a: metadataOffset, b: body)
@@ -636,6 +644,7 @@ pub struct AstModParser {
     private static fun parseStruct(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, isPublic: u32) -> u32 {
         let _sk: u32 = AstArena.bump(tokens, inout st)
         let nameToken: u32 = AstArena.bump(tokens, inout st)
+        let isGeneric: u32 = tokenKind(AstArena.cur(tokens, st)) == 45 ? 16 : 0
         var members: Span<u32> = Span<u32>(stack: 256)
         var n: usize = AstProtocolParser.parseConformances(src, tokens, inout ast, inout st, inout members)
         if tokenKind(AstArena.cur(tokens, st)) == 33 {
@@ -649,7 +658,7 @@ pub struct AstModParser {
         }
         AstComputedParser.rejectAccessorClashes(src, tokens, ast, members, count: n, inout st)
         let off: u32 = AstArena.commitList(inout extra, inout st, members, count: n)
-        AstArena.alloc(inout ast, inout st, kind: AstKind.structDeclaration(), aux: isPublic, tok: nameToken, a: off, b: n as u32)
+        AstArena.alloc(inout ast, inout st, kind: AstKind.structDeclaration(), aux: isPublic | isGeneric, tok: nameToken, a: off, b: n as u32)
     }
 
     private static fun isEnumFunctionStart(_ src: Span<u8>, _ tok: u64) -> bool {
