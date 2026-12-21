@@ -130,6 +130,9 @@ pub struct LlvmExprLower {
         if baseN == 0 {
             return LlvmExprP1.lowerImplicitEnum(src, tokens, syms, symbolCount: symbolCount, etok: mtok, &ir, &bst, &cpool)
         }
+        if AstArena.nodeKind(ast, baseN) == AstKind.stringLiteral() && (mtok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[mtok as usize], 0x38667475, len: 4) {
+            return LlvmExprEmit2.emitStringSpanLit(src, tokens, ast, initializeN: baseN, &ir, &bst)
+        }
         let btok: u32 = LlvmExprP1.resolveSelfType(src, tokens, bst, tok: AstArena.nodeToken(ast, baseN))
         let stv: LlvmVal = LlvmExprEmit.tryLowerStaticMember(src, tokens, ast, syms, symbolCount: symbolCount, baseN: baseN, btok: btok, mtok: mtok, &ir, &bst, &cpool)
         if stv.ty.id != 0 { return stv }

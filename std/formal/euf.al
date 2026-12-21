@@ -71,8 +71,8 @@ pub struct Rational: Sendable {
 
     /// Returns `-1` if `a < b`, `0` if `a == b`, `1` if `a > b`.
     pub static fun cmp(_ a: Rational, _ b: Rational) -> i32 {
-        let lhs: i128 = (a.num as i128) *% (b.den as i128)
-        let rhs: i128 = (b.num as i128) *% (a.den as i128)
+        let lhs: i64 = a.num *% b.den
+        let rhs: i64 = b.num *% a.den
         lhs < rhs ? -1 : (lhs > rhs ? 1 : 0)
     }
 

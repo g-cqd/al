@@ -118,12 +118,14 @@ pub struct SimplexSolver: Sendable {
             let r: Rational = Rational(num: numBuf[frac], den: denBuf[frac])
             let fl: i64 = Rational.floorInt(r)
             let cl: i64 = Rational.ceilInt(r)
-            if fl >= curLo[frac] {
+            let loBound: i64 = curLo[frac]
+            let hiBound: i64 = curHi[frac]
+            if fl >= loBound {
                 sp = SimplexSolver.pushBox(
                     nVars: nVars, curLo, curHi, frac: frac, newBound: fl, isUpper: true, sp: sp, &stackLo, &stackHi
                 )
             }
-            if cl <= curHi[frac] {
+            if cl <= hiBound {
                 sp = SimplexSolver.pushBox(
                     nVars: nVars, curLo, curHi, frac: frac, newBound: cl, isUpper: false, sp: sp, &stackLo, &stackHi
                 )

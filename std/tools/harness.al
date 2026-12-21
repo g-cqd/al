@@ -37,6 +37,17 @@ pub struct DudectStats: Sendable {
         outStats[2] = n > 1.0 ? (m2 / (n - 1.0)) : 0.0
     }
 
+    private static fun approxSqrt64(_ x: f64) -> f64 {
+        if x <= 0.0 {
+            return 0.0
+        }
+        var g: f64 = x > 1.0 ? x : 1.0
+        for _step in 0..16 {
+            g = 0.5 * (g + x / g)
+        }
+        g
+    }
+
     /// Computes absolute Welch's `|t|` between `classA[0..nA)` and `classB[0..nB)` excluding samples `> capValue`.
     pub static fun welchAbsT(
         _ classA: Span<f64>,
@@ -57,7 +68,7 @@ pub struct DudectStats: Sendable {
             let diff: f64 = stA[1] - stB[1]
             return diff == 0.0 ? 0.0 : 1000000.0
         }
-        let raw: f64 = (stA[1] - stB[1]) / Math.sqrt64(seSq)
+        let raw: f64 = (stA[1] - stB[1]) / DudectStats.approxSqrt64(seSq)
         raw < 0.0 ? (0.0 - raw) : raw
     }
 

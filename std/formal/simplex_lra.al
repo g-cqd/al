@@ -30,9 +30,10 @@ pub struct SimplexLra: Sendable {
     ) {
         let total: usize = nVars +% nRows
         for i in 0..nVars {
-            valN[i] = loVal[i] > -1_000_000_000 ? loVal[i] : 0
+            let lv: i64 = loVal[i]
+            valN[i] = lv > -1_000_000_000 ? lv : 0
             valD[i] = 1
-            loN[i] = loVal[i]
+            loN[i] = lv
             hiN[i] = hiVal[i]
         }
         for r in 0..nRows {
@@ -242,7 +243,8 @@ pub struct SimplexLra: Sendable {
                 return false
             }
             let bv: usize = basicVar[badRow]
-            let target: Rational = Rational.fromInt(dirOut[0] > 0 ? loN[bv] : hiN[bv])
+            let dir: i32 = dirOut[0]
+            let target: Rational = Rational.fromInt(dir > 0 ? loN[bv] : hiN[bv])
             SimplexLra.updateValuesAndPivot(
                 row: badRow, enter: enter, target: target, nRows: nRows, total: total,
                 &basicVar, &isBasic, &tabN, &tabD, &valN, &valD

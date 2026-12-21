@@ -116,21 +116,25 @@ pub struct LspEngine: Sendable {
     }
 
     /// Computes a span-free FNV-1a 64-bit hash over `src`, collapsing whitespace runs (`' '`, `'\t'`, `'\n'`, `'\r'`)
-    /// so blank-line shifts never thrash the incremental verification cache (`AL-BUG-25`).
+    /// and ignoring leading/trailing whitespace so blank-line shifts never thrash the cache (`AL-BUG-25`).
     pub static fun hashSpanFree(_ src: Span<u8>) -> u64 {
         var h: u64 = 0xCBF2_9CE4_8422_2325
-        var inWs: bool = true
+        var needSpace: bool = false
+        var sawToken: bool = false
         for i in 0..src.count {
             let b: u8 = src[i]
             let isWs: bool = b == 32 || b == 9 || b == 10 || b == 13
             if isWs {
-                if !inWs {
-                    h = (h ^ 32) *% 0x0000_0100_0000_01B3
-                    inWs = true
+                if sawToken {
+                    needSpace = true
                 }
             } else {
+                if needSpace {
+                    h = (h ^ 32) *% 0x0000_0100_0000_01B3
+                    needSpace = false
+                }
                 h = (h ^ (b as u64)) *% 0x0000_0100_0000_01B3
-                inWs = false
+                sawToken = true
             }
         }
         h

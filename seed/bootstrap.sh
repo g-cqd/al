@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Zero-Swift reproducible bootstrap of the pure-`al` compiler from `seed/al_seed.c.gz`.
+# Requires ONLY a POSIX C11 compiler (`cc` / `clang` / `gcc`), `gzip`, and `libLLVM`.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+CC="${CC:-cc}"
+OUT="${1:-$ROOT/build/al}"
+CLI_ENTRY="bootstrap/driver/al_pure_cli.al"
+if [ ! -f "$CLI_ENTRY" ] && [ -f "compiler/driver/al_pure_cli.al" ]; then
+    CLI_ENTRY="compiler/driver/al_pure_cli.al"
+fi
+
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/al-seed-boot.XXXXXX")"
+trap 'rm -rf "$TMP"' EXIT
+
+echo "=== [1/4] Verifying seed/al_seed.c.gz SHA-256 ==="
+gzip -dc seed/al_seed.c.gz > "$TMP/al_seed.c"
+EXPECTED="$(awk '{print $1}' seed/al_seed.sha256)"
+ACTUAL="$(shasum -a 256 "$TMP/al_seed.c" | awk '{print $1}')"
+if [ "$ACTUAL" != "$EXPECTED" ]; then
+    echo "FAIL: seed/al_seed.c SHA-256 mismatch (expected $EXPECTED, got $ACTUAL)" >&2
+    exit 1
+fi
+echo "OK: seed/al_seed.c SHA-256 = $ACTUAL"
+
+echo "=== [2/4] Compiling Stage-0 seed with $CC -std=c11 -O2 ==="
+"$CC" -std=c11 -O2 -Wall -Wextra -Werror \
+    -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare -Wno-type-limits \
+    "$TMP/al_seed.c" -lm -o "$TMP/al_seed"
+
+echo "=== [3/4] Stage-0 seed compiles pure-al Stage-1 -> Stage-2 ==="
+mkdir -p "$(dirname "$OUT")"
+"$TMP/al_seed" build -O3 --auto "$CLI_ENTRY" -o "$TMP/al_stage1"
+"$TMP/al_stage1" build -O3 --auto "$CLI_ENTRY" -o "$OUT"
+
+echo "=== [4/4] Checking Stage-1 == Stage-2 bit-identical object fixed point ==="
+"$TMP/al_seed" build-obj -O3 --auto "$CLI_ENTRY" -o "$TMP/stage1.o"
+"$OUT" build-obj -O3 --auto "$CLI_ENTRY" -o "$TMP/stage2.o"
+H1="$(shasum -a 256 "$TMP/stage1.o" | awk '{print $1}')"
+H2="$(shasum -a 256 "$TMP/stage2.o" | awk '{print $1}')"
+echo "SHA-256(stage1.o) = $H1"
+echo "SHA-256(stage2.o) = $H2"
+if [ "$H1" != "$H2" ]; then
+    echo "FAIL: Stage-1 != Stage-2 fixed point mismatch!" >&2
+    exit 1
+fi
+echo "PASS: Bootstrapped pure-al compiler -> $OUT (ZERO Swift, bit-identical SHA-256 $H2)"
