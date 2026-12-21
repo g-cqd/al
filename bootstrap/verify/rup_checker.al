@@ -174,6 +174,26 @@ pub struct RupChecker {
         lit >= 2 && v > 0 && v <= numberVariables
     }
 
+    private static fun stepConflictCode(
+        invalid: bool,
+        terminated: bool,
+        trivial: bool,
+        _ cnf: Span<u32>,
+        currentCNFLength: usize,
+        assign: inout Span<u8>,
+        trail: inout Span<u32>,
+        tLength: inout Span<u32>
+    ) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires currentCNFLength <= 1_000_000_000 && tLength.count >= 1
+    } {
+        if invalid || !terminated {
+            return 0
+        }
+        trivial ? 2 : RupChecker.unitPropagate(cnf, cnfLength: currentCNFLength, &assign, &trail, &tLength)
+    }
+
     private static fun verifyStep(
         cnf: inout Span<u32>,
         currentCNFLength: usize,
@@ -216,8 +236,17 @@ pub struct RupChecker {
             literalCount = literalCount +% 1
             pi = pi + 1
         }
-        let terminated: bool = !invalid && pi < proofLength && pi < proof.count && proof[pi] == 0
-        let conflict: u32 = !terminated ? 0 : (trivial ? 2 : RupChecker.unitPropagate(cnf, cnfLength: currentCNFLength, &assign, &trail, &tLength))
+        let terminated: bool = pi < proofLength && pi < proof.count && proof[pi] == 0
+        let conflict: u32 = RupChecker.stepConflictCode(
+            invalid: invalid,
+            terminated: terminated,
+            trivial: trivial,
+            cnf,
+            currentCNFLength: currentCNFLength,
+            &assign,
+            &trail,
+            &tLength
+        )
         RupChecker.unwindTrail(&assign, trail, &tLength, to: mark)
         res[0] = conflict
         res[1] = literalCount as u32

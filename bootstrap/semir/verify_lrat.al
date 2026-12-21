@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted hardened LRAT UNSAT checker (CRIT-06)
 /// Formally verified O(|P|) linear-time LRAT UNSAT proof certificate checker (`proven`).
 ///
 /// Unlike RUP (which searches all clauses during unit propagation), LRAT carries explicit clause-ID
@@ -258,6 +259,65 @@ pub struct SemLratChecker {
         cur + 1
     }
 
+    private static fun verifyOneLratStep(
+        cnf: inout Span<u32>,
+        clauseOffsets: inout Span<u32>,
+        _ proof: Span<u32>,
+        proofLength: usize,
+        numVariables: usize,
+        assign: inout Span<u8>,
+        trail: inout Span<u32>,
+        trailLength: inout Span<u32>,
+        stepState: inout Span<usize>
+    ) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires cnf.count <= 1_000_000 && proofLength <= 1_000_000 && trailLength.count >= 1
+        requires stepState.count >= 2 && stepState[0] <= proofLength && stepState[1] <= 1_000_000
+        ensures stepState[0] <= proofLength && stepState[1] <= 1_000_000
+    } {
+        var litInfo: Span<u32> = Span<u32>(stack: 4)
+        var conflictOut: Span<u32> = Span<u32>(stack: 2)
+        let pi0: usize = stepState[0]
+        if pi0 >= proof.count || pi0 >= proofLength {
+            return 0
+        }
+        let newCid: usize = proof[pi0] as usize
+        let litStart: usize = pi0 + 1
+        let mark: u32 = trailLength[0]
+        let litEnd: usize = SemLratChecker.assumeNegatedLemma(
+            proof, proofLength: proofLength, from: litStart, numVariables: numVariables,
+            &assign, &trail, &trailLength, &litInfo
+        )
+        if litInfo[2] != 0 {
+            SemLratChecker.unwindAssign(&assign, trail, &trailLength, to: mark)
+            return 0
+        }
+        let hintStart: usize = litEnd < proofLength ? (litEnd + 1) : proofLength
+        let hintEnd: usize = SemLratChecker.replayHints(
+            cnf, clauseOffsets, proof, proofLength: proofLength, from: hintStart,
+            &assign, &trail, &trailLength, &conflictOut
+        )
+        SemLratChecker.unwindAssign(&assign, trail, &trailLength, to: mark)
+        if litInfo[1] == 0 && conflictOut[0] == 0 {
+            return 0
+        }
+        if litInfo[0] == 0 {
+            return 2
+        }
+        if litInfo[1] == 0 {
+            let nextCur: usize = SemLratChecker.appendDerivedClause(
+                &cnf, &clauseOffsets, cnfCursor: stepState[1], newCid: newCid, proof, litStart: litStart, litEnd: litEnd
+            )
+            if nextCur == 0xFFFF_FFFF || nextCur > 1_000_000 {
+                return 0
+            }
+            stepState[1] = nextCur
+        }
+        stepState[0] = hintEnd < proofLength ? (hintEnd + 1) : proofLength
+        1
+    }
+
     /// Verifies an LRAT UNSAT proof certificate in strictly linear O(|proof|) time.
     /// Returns `true` iff every step's explicit hint chain reaches conflict and derives `⊥`.
     pub static fun verifyLratProof(
@@ -278,50 +338,24 @@ pub struct SemLratChecker {
         var assign: Span<u8> = Span<u8>(stack: 512)
         var trail: Span<u32> = Span<u32>(stack: 512)
         var trailLength: Span<u32> = Span<u32>(stack: 2)
-        var litInfo: Span<u32> = Span<u32>(stack: 4)
-        var conflictOut: Span<u32> = Span<u32>(stack: 2)
+        var stepState: Span<usize> = Span<usize>(stack: 2)
         trailLength[0] = 0
-        var cnfCur: usize = origCnfLength
-        var pi: usize = 0
-
-        for _step in 0..proofLength invariant pi <= proofLength && cnfCur <= 1_000_000 {
-            if pi >= proofLength || pi >= proof.count {
+        stepState[0] = 0
+        stepState[1] = origCnfLength
+        for _step in 0..proofLength invariant stepState[0] <= proofLength && stepState[1] <= 1_000_000 {
+            if stepState[0] >= proofLength || stepState[0] >= proof.count {
                 break
             }
-            let newCid: usize = proof[pi] as usize
-            pi = pi + 1
-            let litStart: usize = pi
-            let mark: u32 = trailLength[0]
-            let litEnd: usize = SemLratChecker.assumeNegatedLemma(
-                proof, proofLength: proofLength, from: litStart, numVariables: numVariables,
-                &assign, &trail, &trailLength, &litInfo
+            let r: u32 = SemLratChecker.verifyOneLratStep(
+                &cnf, &clauseOffsets, proof, proofLength: proofLength, numVariables: numVariables,
+                &assign, &trail, &trailLength, &stepState
             )
-            if litInfo[2] != 0 {
-                SemLratChecker.unwindAssign(&assign, trail, &trailLength, to: mark)
+            if r == 0 {
                 return false
             }
-            let hintStart: usize = litEnd < proofLength ? (litEnd + 1) : proofLength
-            let hintEnd: usize = SemLratChecker.replayHints(
-                cnf, clauseOffsets, proof, proofLength: proofLength, from: hintStart,
-                &assign, &trail, &trailLength, &conflictOut
-            )
-            SemLratChecker.unwindAssign(&assign, trail, &trailLength, to: mark)
-            if litInfo[1] == 0 && conflictOut[0] == 0 {
-                return false
-            }
-            if litInfo[0] == 0 {
+            if r == 2 {
                 return true
             }
-            if litInfo[1] == 0 {
-                let nextCur: usize = SemLratChecker.appendDerivedClause(
-                    &cnf, &clauseOffsets, cnfCursor: cnfCur, newCid: newCid, proof, litStart: litStart, litEnd: litEnd
-                )
-                if nextCur == 0xFFFF_FFFF {
-                    return false
-                }
-                cnfCur = nextCur
-            }
-            pi = hintEnd < proofLength ? (hintEnd + 1) : proofLength
         }
         false
     }

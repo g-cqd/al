@@ -31,6 +31,10 @@ extension AlDocIndexer {
         )
         var out: [RawSymbol] = []
         for decl in mod.declarations {
+            if case .function(let fn) = decl, fn.target != nil, fn.target != .scalar {
+                // Skip target-specialized duplicate bodies (`target(neon|avx2|avx512)`); document the portable `target(scalar)` signature once!
+                continue
+            }
             extractDecl(decl, ctx: ctx, into: &out)
         }
         return out

@@ -1,5 +1,5 @@
-internal import FormalSAT
-internal import FormalSupport
+internal import AlCheck
+internal import AlParse
 
 /// Vacuity checks. A verifier that assumes an unsatisfiable fact proves every later obligation, so each fact the
 /// verifier takes on trust must be satisfiable where it is assumed: the function's own `requires`, and the
@@ -51,15 +51,12 @@ extension Verifier {
         let digest = ProofCache.sha256Hex(script)
         let cacheKey = "\(ProofCache.schemaVersion)::sat-ok::\(script.utf8.count)::\(digest)"
         if ProofCache.shared.lookup(cacheKey) == .proven { return false }
-        var budget = Budget()
-        guard let results = try? SMTSolver.run(source: script, budget: &budget), let first = results.first else {
-            return false
-        }
-        if first == .sat {
+        let res = invokePureAlSMT(script: script, certifyRUP: false, stepBudget: 200_000)
+        if res.code == 1 {
             ProofCache.shared.store(.proven, for: cacheKey)
             return false
         }
-        return first == .unsat
+        return res.code == 0
     }
 
     private static func isUnsatisfiable(_ context: SlicedContext, asserting formula: String = "true") -> Bool {

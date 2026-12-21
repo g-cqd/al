@@ -199,7 +199,57 @@ pub struct SmtParser: Sendable {
         v
     }
 
-    /// Allocates one 6-word node in `nodes` and returns its node ID (`0xFFFF_FFFF` on overflow).
+    private static fun isCommutativeKind(_ k: u32) -> bool {
+        k == 5 || k == 6 || k == 7 || k == 9 || k == 10 || k == 14 || k == 15 || k == 16 || k == 17 || k == 19
+    }
+
+    private static fun findExistingNode(
+        _ nodes: Span<u32>,
+        count: usize,
+        kind: u32,
+        sort: u32,
+        a: u32,
+        b: u32,
+        c: u32,
+        d: u32
+    ) -> u32 {
+        let scanStart: usize = count > 1024 ? (count -% 1024) : 0
+        for i in scanStart..count {
+            let base: usize = i *% 6
+            if nodes[base] == kind && nodes[base +% 1] == sort && nodes[base +% 2] == a
+                && nodes[base +% 3] == b && nodes[base +% 4] == c && nodes[base +% 5] == d
+            {
+                return i as u32
+            }
+        }
+        0xFFFF_FFFF
+    }
+
+    /// Canonicalizes `bvugt`/`bvuge`/`bvsgt`/`bvsge` -> `bvult`/`bvule`/`bvslt`/`bvsle` with swapped operands,
+    /// AND rewrites `bvule(a, b)` -> `not(bvult(b, a))`, `bvsle(a, b)` -> `not(bvslt(b, a))` so equivalent
+    /// inequalities share the exact same SAT literal via hash-consing!
+    private static fun canonicalizeOrder(
+        nodes: inout Span<u32>,
+        st: inout Span<u32>,
+        kind: u32,
+        a: u32,
+        b: u32
+    ) -> u32 {
+        if kind == 28 || kind == 32 {
+            // bvule(a, b) == !bvult(b, a); bvsle(a, b) == !bvslt(b, a)
+            let inner: u32 = SmtParser.addNode(&nodes, &st, kind: kind -% 1, sort: 0, a: b, b: a, c: 0, d: 0)
+            return SmtParser.addNode(&nodes, &st, kind: 4, sort: 0, a: inner, b: 0, c: 0, d: 0)
+        }
+        if kind == 29 || kind == 33 {
+            // bvugt(a, b) == bvult(b, a); bvsgt(a, b) == bvslt(b, a)
+            return SmtParser.addNode(&nodes, &st, kind: kind -% 2, sort: 0, a: b, b: a, c: 0, d: 0)
+        }
+        // bvuge(a, b) == !bvult(a, b); bvsge(a, b) == !bvslt(a, b)
+        let inner: u32 = SmtParser.addNode(&nodes, &st, kind: kind -% 3, sort: 0, a: a, b: b, c: 0, d: 0)
+        SmtParser.addNode(&nodes, &st, kind: 4, sort: 0, a: inner, b: 0, c: 0, d: 0)
+    }
+
+    /// Allocates (or structurally hash-conses) one 6-word node in `nodes`, returning its DAG ID (`0xFFFF_FFFF` on overflow).
     pub static fun addNode(
         nodes: inout Span<u32>,
         st: inout Span<u32>,
@@ -210,7 +260,20 @@ pub struct SmtParser: Sendable {
         c: u32,
         d: u32
     ) -> u32 {
+        if kind == 28 || kind == 29 || kind == 30 || kind == 32 || kind == 33 || kind == 34 {
+            return SmtParser.canonicalizeOrder(&nodes, &st, kind: kind, a: a, b: b)
+        }
+        var na: u32 = a
+        var nb: u32 = b
+        if SmtParser.isCommutativeKind(kind) && na > nb {
+            na = b
+            nb = a
+        }
         let id: usize = st[0] as usize
+        let existing: u32 = SmtParser.findExistingNode(nodes, count: id, kind: kind, sort: sort, a: na, b: nb, c: c, d: d)
+        if existing != 0xFFFF_FFFF {
+            return existing
+        }
         let base: usize = id *% 6
         if base +% 6 > nodes.count {
             st[4] = 1
@@ -218,8 +281,8 @@ pub struct SmtParser: Sendable {
         }
         nodes[base] = kind
         nodes[base +% 1] = sort
-        nodes[base +% 2] = a
-        nodes[base +% 3] = b
+        nodes[base +% 2] = na
+        nodes[base +% 3] = nb
         nodes[base +% 4] = c
         nodes[base +% 5] = d
         st[0] = (id +% 1) as u32
@@ -478,6 +541,35 @@ pub struct SmtParser: Sendable {
         SmtParser.nodeSort(nodes, a)
     }
 
+    private static fun parseAsConst(
+        _ src: Span<u8>,
+        srcLen: usize,
+        p: inout Span<usize>,
+        syms: inout Span<u32>,
+        symVal: inout Span<u32>,
+        nodes: inout Span<u32>,
+        argsPool: inout Span<u32>,
+        st: inout Span<u32>,
+        depth: u32
+    ) -> u32 {
+        // Already consumed `(` `(` `as`; expect `const <ArraySort> ) <defaultVal> )`
+        var tok: Span<usize> = [0, 0]
+        let _ck: u32 = SmtParser.nextTok(src, srcLen: srcLen, &p, &tok)
+        if !SmtParser.sliceEq(src, off: tok[0], len: tok[1], "const") {
+            st[4] = 1
+            return 0xFFFF_FFFF
+        }
+        let arrSort: u32 = SmtParser.parseSort(src, srcLen: srcLen, &p)
+        let _rp1: u32 = SmtParser.nextTok(src, srcLen: srcLen, &p, &tok)
+        let defVal: u32 = SmtParser.parseExpr(src, srcLen: srcLen, &p, &syms, &symVal, &nodes, &argsPool, &st, depth: depth +% 1)
+        let _rp2: u32 = SmtParser.nextTok(src, srcLen: srcLen, &p, &tok)
+        if arrSort == 0xFFFF_FFFF || defVal == 0xFFFF_FFFF {
+            st[4] = 1
+            return 0xFFFF_FFFF
+        }
+        SmtParser.addNode(&nodes, &st, kind: 42, sort: arrSort, a: defVal, b: 0, c: 0, d: 0)
+    }
+
     private static fun parseIndexedOp(
         _ src: Span<u8>,
         srcLen: usize,
@@ -489,9 +581,12 @@ pub struct SmtParser: Sendable {
         st: inout Span<u32>,
         depth: u32
     ) -> u32 {
-        // Already consumed `(` and `(`; expect `_ <op> <n1> [n2] ) <arg> )`
+        // Already consumed `(` and `(`; expect `_ <op> <n1> [n2] ) <arg> )` OR `as const <sort> ) <val> )`
         var tok: Span<usize> = [0, 0]
         let _u: u32 = SmtParser.nextTok(src, srcLen: srcLen, &p, &tok)
+        if SmtParser.sliceEq(src, off: tok[0], len: tok[1], "as") {
+            return SmtParser.parseAsConst(src, srcLen: srcLen, &p, &syms, &symVal, &nodes, &argsPool, &st, depth: depth)
+        }
         if !SmtParser.sliceEq(src, off: tok[0], len: tok[1], "_") {
             st[4] = 1
             return 0xFFFF_FFFF
@@ -527,6 +622,33 @@ pub struct SmtParser: Sendable {
         0xFFFF_FFFF
     }
 
+    private static fun parseDecU128(_ src: Span<u8>, off: usize, len: usize, outHiLo: inout Span<u64>) {
+        var lo: u64 = 0
+        var hi: u64 = 0
+        for i in 0..len {
+            if off +% i >= src.count {
+                break
+            }
+            let b: u8 = src[off +% i]
+            if b >= 48 && b <= 57 {
+                // (hi, lo) = (hi, lo) * 10 + digit via exact 64-bit split multiplication
+                let lo2: u64 = lo << 1
+                let c2: u64 = lo >> 63
+                let lo8: u64 = lo << 3
+                let c8: u64 = lo >> 61
+                let sumLo: u64 = lo8 +% lo2
+                let cSum: u64 = sumLo < lo8 ? 1 : 0
+                let d: u64 = (b -% 48) as u64
+                let newLo: u64 = sumLo +% d
+                let cD: u64 = newLo < sumLo ? 1 : 0
+                hi = (hi *% 10) +% c8 +% c2 +% cSum +% cD
+                lo = newLo
+            }
+        }
+        outHiLo[0] = hi
+        outHiLo[1] = lo
+    }
+
     private static fun parseBvIndexedConst(
         _ src: Span<u8>,
         srcLen: usize,
@@ -545,13 +667,21 @@ pub struct SmtParser: Sendable {
             st[4] = 1
             return 0xFFFF_FFFF
         }
-        let val: u64 = SmtParser.parseDecU64(src, off: bvOff +% 2, len: bvLen -% 2)
         if w <= 64 {
+            let val: u64 = SmtParser.parseDecU64(src, off: bvOff +% 2, len: bvLen -% 2)
             return SmtParser.addBvConst64(&nodes, &st, width: w, val: val)
         }
-        let hiN: u32 = SmtParser.addBvConst64(&nodes, &st, width: w -% 64, val: 0)
-        let loN: u32 = SmtParser.addBvConst64(&nodes, &st, width: 64, val: val)
-        SmtParser.addNode(&nodes, &st, kind: 35, sort: w, a: hiN, b: loN, c: 0, d: 0)
+        var hl: Span<u64> = [0, 0]
+        SmtParser.parseDecU128(src, off: bvOff +% 2, len: bvLen -% 2, &hl)
+        let loN: u32 = SmtParser.addBvConst64(&nodes, &st, width: 64, val: hl[1])
+        if w <= 128 {
+            let hiN: u32 = SmtParser.addBvConst64(&nodes, &st, width: w -% 64, val: hl[0])
+            return SmtParser.addNode(&nodes, &st, kind: 35, sort: w, a: hiN, b: loN, c: 0, d: 0)
+        }
+        let midN: u32 = SmtParser.addBvConst64(&nodes, &st, width: 64, val: hl[0])
+        let lo128: u32 = SmtParser.addNode(&nodes, &st, kind: 35, sort: 128, a: midN, b: loN, c: 0, d: 0)
+        let topN: u32 = SmtParser.addBvConst64(&nodes, &st, width: w -% 128, val: 0)
+        SmtParser.addNode(&nodes, &st, kind: 35, sort: w, a: topN, b: lo128, c: 0, d: 0)
     }
 
     private static fun parseLetExpr(

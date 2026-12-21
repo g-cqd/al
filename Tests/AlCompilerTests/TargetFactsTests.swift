@@ -19,6 +19,7 @@ struct TargetFactsTests {
                 case .macOS { 1 }
                 case .iOS { 2 }
                 case .linux { 3 }
+                case .wasm { 4 }
             }
         }
         pub fun family() -> u64 {

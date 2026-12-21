@@ -83,10 +83,16 @@ extension LLVMEmitter {
             } else if ir.platform == .linuxArm64 {
                 ir.emit("call void asm sideeffect \"csdb\", \"~{memory}\"()")
             } else if ir.platform == .iosArm64Simulator {
-                // Frontier C6: Apple Silicon supports ARMv8.5 `sb` (stops PHT branch + value speculation, unlike bare `csdb`).
-                ir.emit("call void asm sideeffect \"sb\\0Amsr dit, $0\", \"r,~{memory}\"(i64 \(ditTok))")
+                // Apple Simulator libSystem omits `timingsafe_enable_if_supported`; toggle ARMv8.4 PSTATE.DIT directly.
+                // `csdb` works on every arm64 iOS/macOS target (including generic `-target arm64-apple-ios18.0` without `+sb`).
+                ir.emit("call void asm sideeffect \"csdb\\0Amsr dit, $0\", \"r,~{memory}\"(i64 \(ditTok))")
+            } else if ir.platform == .darwinArm64 {
+                // Apple Silicon macOS supports ARMv8.5 `sb` (stops PHT branch + value speculation) alongside `csdb`.
+                ir.emit("call void asm sideeffect \"csdb\", \"~{memory}\"()")
+                ir.emit("call void asm sideeffect \".inst 0xd50330ff\", \"~{memory}\"()")
+                ir.emit("call void @timingsafe_restore_if_supported(i64 \(ditTok))")
             } else {
-                ir.emit("call void asm sideeffect \"sb\", \"~{memory}\"()")
+                ir.emit("call void asm sideeffect \"csdb\", \"~{memory}\"()")
                 ir.emit("call void @timingsafe_restore_if_supported(i64 \(ditTok))")
             }
         }

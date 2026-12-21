@@ -1,7 +1,5 @@
 internal import AlCheck
 internal import AlParse
-internal import FormalSAT
-internal import FormalSupport
 
 /// Formal `QF_BV` verification of `struct` and `actor` `invariant { ... }` blocks (AX-2, RT-AX-2P2).
 ///
@@ -78,14 +76,7 @@ extension Verifier {
             if !ctx.assumptions.isEmpty { script += ctx.assumptions.joined(separator: "\n") + "\n" }
             script += "(assert \(conj))\n(check-sat)\n"
 
-            var budget = Budget()
-            let sat: Bool
-            do {
-                let res = try SMTSolver.run(source: script, budget: &budget)
-                sat = (res.first == .sat)
-            } catch {
-                sat = false
-            }
+            let sat = invokePureAlSMT(script: script, certifyRUP: false, stepBudget: 200_000).code == 1
             let digest = ProofCache.sha256Hex("\(targetCacheKey)::\(script)")
             receipts.append(
                 FunctionProofReceipt(

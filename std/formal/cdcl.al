@@ -240,7 +240,7 @@ pub struct CdclEngine {
         wArena: inout Span<u32>
     ) {
         var curW: u32 = curW0
-        for _rem in 0..65_536 {
+        for _rem in 0..262_144 {
             if curW == 0 {
                 break
             }
@@ -357,7 +357,7 @@ pub struct CdclEngine {
         vData: inout Span<u32>,
         st: inout Span<u32>
     ) -> u32 {
-        for _p in 0..65_536 {
+        for _p in 0..262_144 {
             let head: usize = st[1] as usize
             if head >= (st[0] as usize) || ((head << 3) | 6) >= vData.count {
                 return 0xFFFF_FFFF
@@ -371,7 +371,7 @@ pub struct CdclEngine {
             }
             var curW: u32 = wHead[flIdx]
             wHead[flIdx] = 0
-            for _w in 0..65_536 {
+            for _w in 0..262_144 {
                 if curW == 0 {
                     break
                 }
@@ -404,7 +404,7 @@ pub struct CdclEngine {
         let limOff: usize = ((targetLevel as usize) << 3) | 7
         let targetTrail: usize = limOff < vData.count ? (vData[limOff] as usize) : 0
         var tLen: usize = st[0] as usize
-        for _u in 0..65_536 {
+        for _u in 0..262_144 {
             if tLen <= targetTrail || tLen == 0 {
                 break
             }
@@ -587,10 +587,10 @@ pub struct CdclEngine {
         var cid: u32 = conflictCid
         var skipVar: u32 = 0
         var tIdx: usize = st[0] as usize
-        for _res in 0..65_536 {
+        for _res in 0..262_144 {
             CdclEngine.scanResolveClause(cid: cid, skipVar: skipVar, cLits, cMeta, &vData, &learnt, &st)
             var nextLit: u32 = 0
-            for _tw in 0..65_536 {
+            for _tw in 0..262_144 {
                 if tIdx == 0 {
                     break
                 }
@@ -682,17 +682,57 @@ pub struct CdclEngine {
         kept
     }
 
+    private static fun compactLearntClauses(
+        origClauses: usize,
+        totalC: usize,
+        cLits: inout Span<u32>,
+        cMeta: inout Span<u32>
+    ) -> u64 {
+        var writeCid: usize = origClauses
+        var writeLit: usize = origClauses > 0
+        ? ((cMeta[((origClauses -% 1) << 2)] as usize) +% (cMeta[((origClauses -% 1) << 2) | 1] as usize))
+        : 0
+        for cid in origClauses..totalC {
+            let cOff: usize = cid << 2
+            if (cOff | 2) >= cMeta.count {
+                break
+            }
+            let len: usize = cMeta[cOff | 1] as usize
+            if len < 2 {
+                continue
+            }
+            let base: usize = cMeta[cOff] as usize
+            let lbd: u32 = cMeta[cOff | 2]
+            if base != writeLit && base +% len <= cLits.count && writeLit +% len <= cLits.count {
+                for k in 0..len {
+                    cLits[writeLit +% k] = cLits[base +% k]
+                }
+            }
+            let wOff: usize = writeCid << 2
+            cMeta[wOff] = writeLit as u32
+            cMeta[wOff | 1] = len as u32
+            cMeta[wOff | 2] = lbd
+            writeLit = writeLit +% len
+            writeCid = writeCid +% 1
+        }
+        ((writeCid as u64) << 32) | (writeLit as u64)
+    }
+
     @inline(never)
     private static fun reduceDatabase(
         origClauses: usize,
-        _ cLits: Span<u32>,
+        cLits: inout Span<u32>,
         cMeta: inout Span<u32>,
         wHead: inout Span<u32>,
         wArena: inout Span<u32>,
         st: inout Span<u32>
     ) {
         let totalC: usize = st[3] as usize
-        let kept: u32 = CdclEngine.reduceClausePass(origClauses: origClauses, totalC: totalC, &cMeta)
+        let _kept: u32 = CdclEngine.reduceClausePass(origClauses: origClauses, totalC: totalC, &cMeta)
+        let packed: u64 = CdclEngine.compactLearntClauses(origClauses: origClauses, totalC: totalC, &cLits, &cMeta)
+        let writeCid: usize = (packed >> 32) as usize
+        st[3] = writeCid as u32
+        st[8] = (packed & 0xFFFF_FFFF) as u32
         let litSlots: usize = st[12] as usize
         for li in 0..litSlots {
             if li < wHead.count {
@@ -700,7 +740,7 @@ pub struct CdclEngine {
             }
         }
         st[4] = 0
-        for cid in 0..totalC {
+        for cid in 0..writeCid {
             let cOff: usize = cid << 2
             if (cOff | 1) >= cMeta.count {
                 break
@@ -714,7 +754,7 @@ pub struct CdclEngine {
             CdclEngine.addWatch(lit: cLits[base], taggedCid: tagged, blocker: cLits[base +% 1], &wHead, &wArena, &st)
             CdclEngine.addWatch(lit: cLits[base +% 1], taggedCid: tagged, blocker: cLits[base], &wHead, &wArena, &st)
         }
-        st[10] = kept
+        st[10] = (writeCid -% origClauses) as u32
     }
 
     private static fun pickDecisionVar(
@@ -722,7 +762,7 @@ pub struct CdclEngine {
         vData: inout Span<u32>,
         st: inout Span<u32>
     ) -> u32 {
-        for _pop in 0..65_536 {
+        for _pop in 0..262_144 {
             let sz: usize = st[5] as usize
             if sz == 0 {
                 return 0
@@ -782,7 +822,7 @@ pub struct CdclEngine {
         st: inout Span<u32>
     ) -> u32 {
         var pos: usize = 0
-        for _cl in 0..32_768 {
+        for _cl in 0..1_048_576 {
             if pos >= cnfLen {
                 break
             }
@@ -828,6 +868,7 @@ pub struct CdclEngine {
     }
 
     private static fun applyLearntClause(
+        origClauses: usize,
         lCount: usize,
         lbd: u32,
         _ learnt: Span<u32>,
@@ -849,7 +890,15 @@ pub struct CdclEngine {
         }
         let newCid: u32 = CdclEngine.addLearntClause(learnt, lCount: lCount, lbd: lbd, &cLits, &cMeta, &wHead, &wArena, &st)
         if newCid == 0xFFFF_FFFF {
-            return 2
+            // Arena full: restart to level 0, compact clause database, and retry once!
+            CdclEngine.backtrackTo(targetLevel: 0, &vBytes, &vData, &st)
+            CdclEngine.reduceDatabase(origClauses: origClauses, &cLits, &cMeta, &wHead, &wArena, &st)
+            let retryCid: u32 = CdclEngine.addLearntClause(learnt, lCount: lCount, lbd: lbd, &cLits, &cMeta, &wHead, &wArena, &st)
+            if retryCid == 0xFFFF_FFFF {
+                return 2
+            }
+            st[10] = st[10] +% 1
+            return 3
         }
         st[10] = st[10] +% 1
         let _ok: bool = CdclEngine.enqueue(learnt[0], reasonCid: newCid +% 1, &vBytes, &vData, &st)
@@ -894,7 +943,7 @@ pub struct CdclEngine {
         var restartCount: u32 = 1
         var nextRestart: u32 = CdclEngine.luby(1) *% 100
         var learntLimit: u32 = 1500
-        let loopCap: usize = (maxConflicts as usize) *% 4 +% 1024
+        let loopCap: usize = (maxConflicts as usize) *% 16 +% 4096
         for _iter in 0..loopCap {
             let confl: u32 = CdclEngine.propagate(&cLits, cMeta, &wHead, &wArena, &vBytes, &vData, &st)
             if confl == 0xFFFF_FFFF {
@@ -918,7 +967,7 @@ pub struct CdclEngine {
             let lbd: u32 = CdclEngine.computeLbd(learnt, lCount: lCount, vData, &lbdMark, &st)
             CdclEngine.appendRup(learnt, cLen: lCount, &outRup, &st)
             CdclEngine.backtrackTo(targetLevel: btLevel, &vBytes, &vData, &st)
-            let applied: u32 = CdclEngine.applyLearntClause(lCount: lCount, lbd: lbd, learnt, &cLits, &cMeta, &wHead, &wArena, &vBytes, &vData, &outRup, &st)
+            let applied: u32 = CdclEngine.applyLearntClause(origClauses: origClauses, lCount: lCount, lbd: lbd, learnt, &cLits, &cMeta, &wHead, &wArena, &vBytes, &vData, &outRup, &st)
             if applied != 3 {
                 return applied
             }
@@ -927,7 +976,7 @@ pub struct CdclEngine {
                 nextRestart = conflicts +% (CdclEngine.luby(restartCount) *% 100)
                 CdclEngine.backtrackTo(targetLevel: 0, &vBytes, &vData, &st)
                 if st[10] >= learntLimit {
-                    CdclEngine.reduceDatabase(origClauses: origClauses, cLits, &cMeta, &wHead, &wArena, &st)
+                    CdclEngine.reduceDatabase(origClauses: origClauses, &cLits, &cMeta, &wHead, &wArena, &st)
                     learntLimit = learntLimit +% (learntLimit >> 2) +% 250
                 }
             }
@@ -940,9 +989,11 @@ pub struct CdclEngine {
     /// word count in `outRupLen[0]` when `outRupLen.count > 0`.
     /// Returns `0` = UNSAT, `1` = SAT (assignment in `outValues[1..numVars]`), `2` = budget exhausted.
     private static fun clampArenaSize(_ need: usize) -> usize {
-        need < 4096 ? 4096 : (need > 1_048_576 ? 1_048_576 : need)
+        need < 4096 ? 4096 : (need > 4_194_304 ? 4_194_304 : need)
     }
 
+    /// Solves `cnf[0..cnfLen)` via 2WL CDCL with VSIDS, LBD `reduceDB`, phase saving, and Luby restarts,
+    /// recording every learned clause into `outRup[0..outRupLen[0])` for independent RUP UNSAT verification.
     pub static fun solveWithRup(
         _ cnf: Span<u32>,
         cnfLen: usize,
@@ -952,13 +1003,13 @@ pub struct CdclEngine {
         outRup: inout Span<u32>,
         outRupLen: inout Span<usize>
     ) -> u32 {
-        if numVars == 0 || numVars > 65_535 || numVars +% 1 > outValues.count {
+        if numVars == 0 || numVars > 262_140 || numVars +% 1 > outValues.count {
             return 2
         }
         let litSlots: usize = (numVars +% 2) *% 2
-        let litsCap: usize = CdclEngine.clampArenaSize(cnfLen *% 8 +% 4096)
-        let metaCap: usize = litsCap / 2
-        let watchCap: usize = litsCap
+        let litsCap: usize = CdclEngine.clampArenaSize(cnfLen *% 8 +% 8192)
+        let metaCap: usize = litsCap
+        let watchCap: usize = litsCap *% 2
         var cLits: Span<u32> = Span<u32>.allocate(count: litsCap)
         var cMeta: Span<u32> = Span<u32>.allocate(count: metaCap)
         var wHead: Span<u32> = Span<u32>.allocate(count: litSlots)
@@ -1017,8 +1068,8 @@ pub struct CdclEngine {
         maxConflicts: u32,
         outValues: inout Span<u8>
     ) -> u32 {
-        var noRup: Span<u32> = []
-        var noLen: Span<usize> = []
+        var noRup: Span<u32> = Span<u32>(stack: 2)
+        var noLen: Span<usize> = Span<usize>(stack: 2)
         CdclEngine.solveWithRup(cnf, cnfLen: cnfLen, numVars: numVars, maxConflicts: maxConflicts, &outValues, &noRup, &noLen)
     }
 }

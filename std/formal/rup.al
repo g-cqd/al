@@ -224,7 +224,7 @@ pub struct RupChecker: Sendable {
         }
         let numVars: usize = st[2]
         var pos: usize = 0
-        for _cl in 0..65_536 {
+        for _cl in 0..524_288 {
             if pos >= cnfLen {
                 return true
             }
@@ -289,7 +289,7 @@ pub struct RupChecker: Sendable {
         st: inout Span<usize>
     ) -> bool {
         var pos: usize = 0
-        for _step in 0..65_536 {
+        for _step in 0..524_288 {
             if pos >= rupLen {
                 return false
             }
@@ -322,7 +322,7 @@ pub struct RupChecker: Sendable {
         rupLen: usize,
         numVars: usize
     ) -> bool {
-        if numVars == 0 || numVars > 65_535 || rupLen > rup.count || cnfLen > cnf.count {
+        if numVars == 0 || numVars > 262_140 || rupLen > rup.count || cnfLen > cnf.count {
             return false
         }
         let totalWords: usize = cnfLen +% rupLen +% 32

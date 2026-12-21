@@ -24,7 +24,15 @@ extension CEmitter {
             return out + "\n"
         }
         let exprStr = emitExpr(expr, isCT: ctx.isCT, structNames: ctx.structNames, varTypes: ctx.varTypes)
-        return "\(indent)return \(ctx.isCT ? ctReturnWrap(exprStr, retType: ctx.retType) : exprStr);\n"
+        let retVal = ctx.isCT ? ctReturnWrap(exprStr, retType: ctx.retType) : exprStr
+        if ctx.deferredBlocks.isEmpty {
+            return "\(indent)return \(retVal);\n"
+        }
+        let retCType = cType(ctx.retType)
+        var out = "\(indent){ const \(retCType) __al_ret = \(retVal);\n"
+        out += emitDeferredBlocks(ctx.deferredBlocks[...], indent: indent + "    ", ctx: ctx)
+        out += "\(indent)    return __al_ret; }\n"
+        return out
     }
 
     static func emitStmt(_ stmt: Stmt, indent: String, ctx: EmitContext) -> String {
@@ -70,9 +78,20 @@ extension CEmitter {
                 let vStr = emitExpr(val, isCT: ctx.isCT, structNames: ctx.structNames, varTypes: ctx.varTypes)
                 return "\(indent)\(target).ptr[\(iStr)] = \(vStr);\n"
             case .returnStmt(let expr):
-                guard let expr else { return "\(indent)return;\n" }
+                guard let expr else {
+                    if ctx.deferredBlocks.isEmpty { return "\(indent)return;\n" }
+                    return emitDeferredBlocks(ctx.deferredBlocks[...], indent: indent, ctx: ctx) + "\(indent)return;\n"
+                }
                 let s = emitExpr(expr, isCT: ctx.isCT, structNames: ctx.structNames, varTypes: ctx.varTypes)
-                return "\(indent)return \(ctx.isCT ? ctReturnWrap(s, retType: ctx.retType) : s);\n"
+                let retVal = ctx.isCT ? ctReturnWrap(s, retType: ctx.retType) : s
+                if ctx.deferredBlocks.isEmpty {
+                    return "\(indent)return \(retVal);\n"
+                }
+                let retCType = cType(ctx.retType)
+                var out = "\(indent){ const \(retCType) __al_ret = \(retVal);\n"
+                out += emitDeferredBlocks(ctx.deferredBlocks[...], indent: indent + "    ", ctx: ctx)
+                out += "\(indent)    return __al_ret; }\n"
+                return out
             case .breakStmt: return "\(indent)break;\n"
             case .continueStmt: return "\(indent)continue;\n"
             case .forRange(let loop): return emitForRange(loop, indent: indent, ctx: ctx)
@@ -276,6 +295,9 @@ extension CEmitter {
             }
             return out + "\n"
         }
+        if case .switchExpr(let subject, let arms) = expr {
+            return emitSwitch(subject: subject, arms: arms, indent: indent, isReturn: false, ctx: ctx)
+        }
         return "\(indent)\(emitExpr(expr, isCT: ctx.isCT, structNames: ctx.structNames, varTypes: ctx.varTypes));\n"
     }
 
@@ -304,6 +326,16 @@ extension CEmitter {
         indent: String,
         ctx: EmitContext
     ) -> String {
+        emitSwitch(subject: subject, arms: arms, indent: indent, isReturn: true, ctx: ctx)
+    }
+
+    private static func emitSwitch(
+        subject: Expr,
+        arms: [SwitchArm],
+        indent: String,
+        isReturn: Bool,
+        ctx: EmitContext
+    ) -> String {
         let sub = emitExpr(subject, isCT: ctx.isCT, structNames: ctx.structNames, varTypes: ctx.varTypes)
         var out = "\(indent)switch (\(sub)) {\n"
         for arm in arms {
@@ -320,7 +352,12 @@ extension CEmitter {
                     }
                 }
             }
-            out += emitBlock(arm.body, indent: indent + "        ", isReturn: true, ctx: ctx)
+            out += "\(indent)    {\n"
+            out += emitBlock(arm.body, indent: indent + "        ", isReturn: isReturn, ctx: ctx)
+            if !isReturn {
+                out += "\(indent)        break;\n"
+            }
+            out += "\(indent)    }\n"
         }
         return out + "\(indent)}\n"
     }

@@ -62,6 +62,10 @@ public enum Checker {
         /// Root backing-buffer provenance for every derived `Span` binding (`var s1 = buf[0..4]` -> `["buf"]`),
         /// preventing simultaneous overlapping `&s1, &s2` aliasing (`CRIT-02`) and stack-`Span` escape (`CRIT-05`).
         var spanBackingRoots: [String: Set<String>] = [:]
+        /// Sub-slice range metadata for derived `Span` bindings (`s = base[lo..hi]` -> `(base, lo, hi)`),
+        /// allowing provably disjoint halves (`scratch[0..half]` & `scratch[half..scratch.count]`) to coexist safely
+        /// while still rejecting overlapping aliases (`buf[0..4]` & `buf[0..4]`) (`CRIT-02`).
+        var spanSliceRanges: [String: (root: String, lo: String, hi: String)] = [:]
         /// Bindings whose backing storage is stack-allocated (`Span<T>(stack: N)` or slice/alias thereof).
         var stackBackedSpans: Set<String> = []
         /// Outer mutable non-thread-safe bindings forbidden from being captured inside `TaskGroup.run` / `async let`.

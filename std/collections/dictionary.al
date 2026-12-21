@@ -270,11 +270,19 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
         )
     }
 
-    /// Inserts or updates `key -> value` in a single SIMD probe (zero double-hashing!),
-    /// auto-rehashing at 87.5% SwissTable load and trapping fail-closed on OOM (`MED-10`).
+    /// Inserts or updates `key -> value`, updating existing keys in place without spurious rehash at 87.5% load
+    /// and trapping fail-closed on OOM (`MED-10`).
     pub mutating fun set(_ key: K, _ value: V) {
         let bucketCount: usize = self.ctrlPtr == 0 ? 0 : (self.bucketMask +% 1)
-        if bucketCount == 0 || (self.entryCount +% self.tombstoneCount +% 1) *% 8 >= bucketCount *% 7 {
+        let loadFull: bool = bucketCount == 0 || (self.entryCount +% self.tombstoneCount +% 1) *% 8 >= bucketCount *% 7
+        if loadFull {
+            if bucketCount > 0 {
+                let existing: usize = self.lookupSlot(key)
+                if existing < bucketCount {
+                    unsafe { UnsafeRawBuffer.store<V>(self.valuesPtr, at: existing as u64, value) }
+                    return
+                }
+            }
             self.grow()
         }
         if self.ctrlPtr == 0 {

@@ -484,5 +484,23 @@ extension Checker {
         } else {
             ctx.stackBackedSpans.remove(binding)
         }
+        if case .slice(let base, let lo, let hi, false) = val,
+            let root = rootBindingName(of: base)
+        {
+            let loKey = lo.map(sliceBoundKey) ?? "0"
+            let hiKey = hi.map(sliceBoundKey) ?? "\(root).count"
+            ctx.spanSliceRanges[binding] = (root: root, lo: loKey, hi: hiKey)
+        } else {
+            ctx.spanSliceRanges.removeValue(forKey: binding)
+        }
+    }
+
+    private static func sliceBoundKey(_ expr: Expr) -> String {
+        switch expr {
+            case .ident(let n): return n
+            case .intLit(let v): return "\(v)"
+            case .member(.ident(let b), let f): return "\(b).\(f)"
+            default: return "\(expr)"
+        }
     }
 }

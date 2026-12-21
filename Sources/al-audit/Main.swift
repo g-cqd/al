@@ -137,7 +137,7 @@ struct AlAuditMain {
     private static func printUsage() {
         writeStderr(
             """
-            al-audit — elaborator-free kernel auditor (links ONLY CAlBootstrap SHA-256, AemiFormal/FormalSAT, AemiJSON)
+            al-audit — elaborator-free kernel auditor (links ONLY pure-al CAlBootstrap SHA-256 + SmtSolver + RupChecker, and AemiJSON)
             Commands:
               al-audit verify-smt <file.smt2>... [--max-steps N]
               al-audit diff --baseline <base.json> <candidate.json> [--allow-spec-hash-change]

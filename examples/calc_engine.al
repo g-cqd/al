@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted UI calculator state machine
 /// Headless decimal calculator state machine & clean decimal formatter for `examples/ui_calculator.al`.
 ///
 /// Action IDs: `0..9` digits, `10` `.`, `11..14` `+ - * /`, `15` `=`, `16` `AC/C`,

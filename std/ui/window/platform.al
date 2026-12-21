@@ -171,7 +171,7 @@ pub struct PlatformRuntime: Sendable {
         switch Target.os {
             case .macOS { .macOSMetalAppKit }
             case .iOS { .macOSMetalAppKit }
-            case .linux { .linuxWaylandVulkan }
+            default { .linuxWaylandVulkan }
         }
     }
 

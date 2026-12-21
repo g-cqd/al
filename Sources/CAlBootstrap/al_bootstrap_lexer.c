@@ -1,11 +1,16 @@
 /* GENERATED FROM PURE al SOURCES BY CEmitter.emitBundle — DO NOT EDIT BY HAND */
 #include "al_bootstrap_lexer.h"
+#include <stdlib.h>
 #if defined(__GNUC__) || defined(__clang__)
 #define AL_INTERNAL static inline __attribute__((unused))
 #else
 #define AL_INTERNAL static inline
 #endif
 
+AL_INTERNAL al_span_u8 al_heap_alloc_u8(size_t n) { return (al_span_u8){ .ptr = (uint8_t *)calloc(n ? n : 1u, 1u), .count = n }; }
+AL_INTERNAL al_span_u32 al_heap_alloc_u32(size_t n) { return (al_span_u32){ .ptr = (uint32_t *)calloc(n ? n : 1u, sizeof(uint32_t)), .count = n }; }
+AL_INTERNAL al_span_u64 al_heap_alloc_u64(size_t n) { return (al_span_u64){ .ptr = (uint64_t *)calloc(n ? n : 1u, sizeof(uint64_t)), .count = n }; }
+AL_INTERNAL al_span_usize al_heap_alloc_usize(size_t n) { return (al_span_usize){ .ptr = (size_t *)calloc(n ? n : 1u, sizeof(size_t)), .count = n }; }
 AL_INTERNAL uint64_t packToken(uint8_t kind, uint8_t flags, size_t offset, size_t length);
 AL_INTERNAL bool isIdentifierStart(uint8_t b);
 AL_INTERNAL bool isDigit(uint8_t b);
@@ -243,6 +248,161 @@ AL_INTERNAL void SelfHostSha256__initHash(al_span_u32 h);
 AL_INTERNAL void SelfHostSha256__hashBytes(al_span_u8 msg, size_t totalLen, al_span_u8 outDigest);
 AL_INTERNAL uint8_t SelfHostSha256__nibbleHex(uint8_t nib);
 AL_INTERNAL void SelfHostSha256__hashHex(al_span_u8 msg, size_t totalLen, al_span_u8 outHex);
+AL_INTERNAL size_t RupChecker__litVar(uint32_t lit);
+AL_INTERNAL uint8_t RupChecker__litVal(al_span_u8 vals, uint32_t lit);
+AL_INTERNAL uint32_t RupChecker__assignLit(al_span_u8 vals, al_span_u32 trail, al_span_usize st, uint32_t lit);
+AL_INTERNAL void RupChecker__unwindTrail(al_span_u8 vals, al_span_u32 trail, al_span_usize st, size_t mark);
+AL_INTERNAL bool RupChecker__validateClauseLits(al_span_u32 buf, size_t from, size_t to, size_t numVars);
+AL_INTERNAL uint32_t RupChecker__evalIndexedClause(al_span_u32 db, size_t start, size_t end, al_span_u8 vals, al_span_u32 trail, al_span_usize st);
+AL_INTERNAL bool RupChecker__watchSkipsClause(al_span_u32 db, al_span_u32 meta, al_span_u8 vals, size_t ci);
+AL_INTERNAL uint32_t RupChecker__propagateIndexed(al_span_u32 db, al_span_u32 meta, al_span_u8 vals, al_span_u32 trail, al_span_usize st);
+AL_INTERNAL bool RupChecker__appendIndexedClause(al_span_u32 src, size_t from, size_t to, al_span_u32 db, al_span_u32 meta, al_span_usize st);
+AL_INTERNAL size_t RupChecker__scanClauseEnd(al_span_u32 buf, size_t from, size_t limit);
+AL_INTERNAL bool RupChecker__loadOriginalCnf(al_span_u32 cnf, size_t cnfLen, al_span_u32 db, al_span_u32 meta, al_span_usize st);
+AL_INTERNAL uint32_t RupChecker__checkRupStep(al_span_u32 db, al_span_u32 meta, al_span_u32 rup, size_t start, size_t end, al_span_u8 vals, al_span_u32 trail, al_span_usize st);
+AL_INTERNAL bool RupChecker__runProofLoop(al_span_u32 rup, size_t rupLen, al_span_u32 db, al_span_u32 meta, al_span_u8 vals, al_span_u32 trail, al_span_usize st);
+AL_INTERNAL bool RupChecker__verifyUnsat(al_span_u32 cnf, size_t cnfLen, al_span_u32 rup, size_t rupLen, size_t numVars);
+AL_INTERNAL uint32_t CdclEngine__luby(uint32_t idx);
+AL_INTERNAL uint8_t CdclEngine__litVal(al_span_u8 vBytes, uint32_t lit);
+AL_INTERNAL void CdclEngine__addWatch(uint32_t lit, uint32_t taggedCid, uint32_t blocker, al_span_u32 wHead, al_span_u32 wArena, al_span_u32 st);
+AL_INTERNAL void CdclEngine__heapSiftUp(size_t idx0, al_span_u32 vData);
+AL_INTERNAL size_t CdclEngine__heapBestChild(size_t i, size_t hLen, al_span_u32 vData);
+AL_INTERNAL void CdclEngine__heapSiftDown(size_t idx0, size_t hLen, al_span_u32 vData);
+AL_INTERNAL void CdclEngine__heapInsert(uint32_t v, al_span_u32 vData, al_span_u32 st);
+AL_INTERNAL void CdclEngine__bumpVar(uint32_t v, al_span_u32 vData, al_span_u32 st);
+AL_INTERNAL bool CdclEngine__enqueue(uint32_t lit, uint32_t reasonCid, al_span_u8 vBytes, al_span_u32 vData, al_span_u32 st);
+AL_INTERNAL void CdclEngine__reattachWatches(uint32_t curW0, size_t flIdx, al_span_u32 wHead, al_span_u32 wArena);
+AL_INTERNAL bool CdclEngine__findReplacementWatch(size_t base, size_t len, uint32_t falseLit, uint32_t curW, al_span_u32 cLits, al_span_u8 vBytes, al_span_u32 wHead, al_span_u32 wArena);
+AL_INTERNAL uint32_t CdclEngine__inspectClauseWatch(uint32_t curW, size_t flIdx, uint32_t falseLit, al_span_u32 cLits, al_span_u32 cMeta, al_span_u32 wHead, al_span_u32 wArena, al_span_u8 vBytes, al_span_u32 vData, al_span_u32 st);
+AL_INTERNAL uint32_t CdclEngine__propagate(al_span_u32 cLits, al_span_u32 cMeta, al_span_u32 wHead, al_span_u32 wArena, al_span_u8 vBytes, al_span_u32 vData, al_span_u32 st);
+AL_INTERNAL void CdclEngine__backtrackTo(uint32_t targetLevel, al_span_u8 vBytes, al_span_u32 vData, al_span_u32 st);
+AL_INTERNAL bool CdclEngine__isRedundantLit(uint32_t reasonCid, uint32_t skipVar, al_span_u32 cLits, al_span_u32 cMeta, al_span_u32 vData, uint32_t epoch);
+AL_INTERNAL size_t CdclEngine__minimizeLearnt(size_t lCount0, al_span_u32 cLits, al_span_u32 cMeta, al_span_u32 vData, uint32_t epoch, al_span_u32 learnt);
+AL_INTERNAL uint32_t CdclEngine__computeLbd(al_span_u32 learnt, size_t lCount, al_span_u32 vData, al_span_u32 lbdMark, al_span_u32 st);
+AL_INTERNAL uint32_t CdclEngine__placeSecondWatch(size_t lCount, al_span_u32 vData, al_span_u32 learnt);
+AL_INTERNAL void CdclEngine__scanResolveClause(uint32_t cid, uint32_t skipVar, al_span_u32 cLits, al_span_u32 cMeta, al_span_u32 vData, al_span_u32 learnt, al_span_u32 st);
+AL_INTERNAL uint64_t CdclEngine__analyze1UIP(uint32_t conflictCid, al_span_u32 cLits, al_span_u32 cMeta, al_span_u32 vData, al_span_u32 learnt, al_span_u32 st);
+AL_INTERNAL uint32_t CdclEngine__addLearntClause(al_span_u32 learnt, size_t lCount, uint32_t lbd, al_span_u32 cLits, al_span_u32 cMeta, al_span_u32 wHead, al_span_u32 wArena, al_span_u32 st);
+AL_INTERNAL uint32_t CdclEngine__reduceClausePass(size_t origClauses, size_t totalC, al_span_u32 cMeta);
+AL_INTERNAL uint64_t CdclEngine__compactLearntClauses(size_t origClauses, size_t totalC, al_span_u32 cLits, al_span_u32 cMeta);
+AL_INTERNAL void CdclEngine__reduceDatabase(size_t origClauses, al_span_u32 cLits, al_span_u32 cMeta, al_span_u32 wHead, al_span_u32 wArena, al_span_u32 st);
+AL_INTERNAL uint32_t CdclEngine__pickDecisionVar(al_span_u8 vBytes, al_span_u32 vData, al_span_u32 st);
+AL_INTERNAL void CdclEngine__appendRup(al_span_u32 clause, size_t cLen, al_span_u32 outRup, al_span_u32 st);
+AL_INTERNAL uint32_t CdclEngine__loadCnf(al_span_u32 cnf, size_t cnfLen, al_span_u32 cLits, al_span_u32 cMeta, al_span_u32 wHead, al_span_u32 wArena, al_span_u8 vBytes, al_span_u32 vData, al_span_u32 st);
+AL_INTERNAL uint32_t CdclEngine__applyLearntClause(size_t origClauses, size_t lCount, uint32_t lbd, al_span_u32 learnt, al_span_u32 cLits, al_span_u32 cMeta, al_span_u32 wHead, al_span_u32 wArena, al_span_u8 vBytes, al_span_u32 vData, al_span_u32 outRup, al_span_u32 st);
+AL_INTERNAL uint32_t CdclEngine__decideNext(al_span_u8 vBytes, al_span_u32 vData, al_span_u32 st);
+AL_INTERNAL uint32_t CdclEngine__runSearchLoop(size_t origClauses, uint32_t maxConflicts, al_span_u32 cLits, al_span_u32 cMeta, al_span_u32 wHead, al_span_u32 wArena, al_span_u8 vBytes, al_span_u32 vData, al_span_u32 learnt, al_span_u32 lbdMark, al_span_u32 outRup, al_span_u32 st);
+AL_INTERNAL size_t CdclEngine__clampArenaSize(size_t need);
+AL_INTERNAL uint32_t CdclEngine__solveWithRup(al_span_u32 cnf, size_t cnfLen, size_t numVars, uint32_t maxConflicts, al_span_u8 outValues, al_span_u32 outRup, al_span_usize outRupLen);
+AL_INTERNAL uint32_t CdclEngine__solve(al_span_u32 cnf, size_t cnfLen, size_t numVars, uint32_t maxConflicts, al_span_u8 outValues);
+AL_INTERNAL bool SmtParser__sliceEq(al_span_u8 src, size_t off, size_t len, al_span_u8 bytes);
+AL_INTERNAL bool SmtParser__isSpace(uint8_t b);
+AL_INTERNAL bool SmtParser__isAtomChar(uint8_t b);
+AL_INTERNAL void SmtParser__skipWs(al_span_u8 src, size_t srcLen, al_span_usize p);
+AL_INTERNAL size_t SmtParser__scanQuotedAtom(al_span_u8 src, size_t srcLen, size_t pos);
+AL_INTERNAL size_t SmtParser__scanPlainAtom(al_span_u8 src, size_t srcLen, size_t pos);
+AL_INTERNAL uint32_t SmtParser__nextTok(al_span_u8 src, size_t srcLen, al_span_usize p, al_span_usize tok);
+AL_INTERNAL uint32_t SmtParser__peekKind(al_span_u8 src, size_t srcLen, al_span_usize p);
+AL_INTERNAL bool SmtParser__skipSexpr(al_span_u8 src, size_t srcLen, al_span_usize p);
+AL_INTERNAL uint64_t SmtParser__parseDecU64(al_span_u8 src, size_t off, size_t len);
+AL_INTERNAL uint64_t SmtParser__hexNibble(uint8_t b);
+AL_INTERNAL uint64_t SmtParser__parseHexU64(al_span_u8 src, size_t off, size_t len);
+AL_INTERNAL uint64_t SmtParser__parseBinU64(al_span_u8 src, size_t off, size_t len);
+AL_INTERNAL bool SmtParser__isCommutativeKind(uint32_t k);
+AL_INTERNAL uint32_t SmtParser__findExistingNode(al_span_u32 nodes, size_t count, uint32_t kind, uint32_t sort, uint32_t a, uint32_t b, uint32_t c, uint32_t d);
+AL_INTERNAL uint32_t SmtParser__canonicalizeOrder(al_span_u32 nodes, al_span_u32 st, uint32_t kind, uint32_t a, uint32_t b);
+AL_INTERNAL uint32_t SmtParser__addNode(al_span_u32 nodes, al_span_u32 st, uint32_t kind, uint32_t sort, uint32_t a, uint32_t b, uint32_t c, uint32_t d);
+AL_INTERNAL uint32_t SmtParser__addBvConst64(al_span_u32 nodes, al_span_u32 st, uint32_t width, uint64_t val);
+AL_INTERNAL uint32_t SmtParser__addSymbol(al_span_u32 syms, al_span_u32 st, size_t off, size_t len, uint32_t sort, uint32_t flags);
+AL_INTERNAL uint32_t SmtParser__lookupSymbol(al_span_u8 src, al_span_u32 syms, size_t symCount, size_t off, size_t len);
+AL_INTERNAL uint32_t SmtParser__parseSort(al_span_u8 src, size_t srcLen, al_span_usize p);
+AL_INTERNAL uint32_t SmtParser__opCodeBool(al_span_u8 src, size_t off, size_t len);
+AL_INTERNAL uint32_t SmtParser__opCodeBvBit(al_span_u8 src, size_t off, size_t len);
+AL_INTERNAL uint32_t SmtParser__opCodeBvArith(al_span_u8 src, size_t off, size_t len);
+AL_INTERNAL uint32_t SmtParser__opCodeBvCmp(al_span_u8 src, size_t off, size_t len);
+AL_INTERNAL uint32_t SmtParser__opCodeArr(al_span_u8 src, size_t off, size_t len);
+AL_INTERNAL uint32_t SmtParser__matchOpCode(al_span_u8 src, size_t off, size_t len);
+AL_INTERNAL uint32_t SmtParser__parseBitLiteral(al_span_u8 src, size_t off, size_t len, al_span_u32 nodes, al_span_u32 st);
+AL_INTERNAL uint32_t SmtParser__parseAtomExpr(al_span_u8 src, size_t off, size_t len, al_span_u32 syms, al_span_u32 symVal, al_span_u32 nodes, al_span_u32 st);
+AL_INTERNAL uint32_t SmtParser__nodeSort(al_span_u32 nodes, uint32_t id);
+AL_INTERNAL uint32_t SmtParser__resultSortOf(uint32_t op, al_span_u32 nodes, uint32_t a, uint32_t b);
+AL_INTERNAL uint32_t SmtParser__parseAsConst(al_span_u8 src, size_t srcLen, al_span_usize p, al_span_u32 syms, al_span_u32 symVal, al_span_u32 nodes, al_span_u32 argsPool, al_span_u32 st, uint32_t depth);
+AL_INTERNAL uint32_t SmtParser__parseIndexedOp(al_span_u8 src, size_t srcLen, al_span_usize p, al_span_u32 syms, al_span_u32 symVal, al_span_u32 nodes, al_span_u32 argsPool, al_span_u32 st, uint32_t depth);
+AL_INTERNAL void SmtParser__parseDecU128(al_span_u8 src, size_t off, size_t len, al_span_u64 outHiLo);
+AL_INTERNAL uint32_t SmtParser__parseBvIndexedConst(al_span_u8 src, size_t srcLen, al_span_usize p, al_span_u32 nodes, al_span_u32 st);
+AL_INTERNAL uint32_t SmtParser__parseLetExpr(al_span_u8 src, size_t srcLen, al_span_usize p, al_span_u32 syms, al_span_u32 symVal, al_span_u32 nodes, al_span_u32 argsPool, al_span_u32 st, uint32_t depth);
+AL_INTERNAL uint32_t SmtParser__foldNaryOp(uint32_t op, al_span_u32 argIds, size_t argc, al_span_u32 nodes, al_span_u32 st);
+AL_INTERNAL uint32_t SmtParser__parseUfCall(al_span_u8 src, size_t hOff, size_t hLen, al_span_u32 argIds, size_t argc, al_span_u32 syms, al_span_u32 nodes, al_span_u32 argsPool, al_span_u32 st);
+AL_INTERNAL size_t SmtParser__parseCallArgs(al_span_u8 src, size_t srcLen, al_span_usize p, al_span_u32 syms, al_span_u32 symVal, al_span_u32 nodes, al_span_u32 argsPool, al_span_u32 argIds, al_span_u32 st, uint32_t depth);
+AL_INTERNAL uint32_t SmtParser__parseCallList(al_span_u8 src, size_t srcLen, al_span_usize p, al_span_u32 syms, al_span_u32 symVal, al_span_u32 nodes, al_span_u32 argsPool, al_span_u32 st, uint32_t depth);
+AL_INTERNAL uint32_t SmtParser__parseExpr(al_span_u8 src, size_t srcLen, al_span_usize p, al_span_u32 syms, al_span_u32 symVal, al_span_u32 nodes, al_span_u32 argsPool, al_span_u32 st, uint32_t depth);
+AL_INTERNAL bool SmtParser__skipCommandRest(al_span_u8 src, size_t srcLen, al_span_usize p);
+AL_INTERNAL bool SmtParser__parseDeclareCmd(al_span_u8 src, size_t srcLen, bool isFun, al_span_usize p, al_span_u32 syms, al_span_u32 st);
+AL_INTERNAL bool SmtParser__parseCommand(al_span_u8 src, size_t srcLen, al_span_usize p, al_span_u32 syms, al_span_u32 symVal, al_span_u32 nodes, al_span_u32 argsPool, al_span_u32 asserts, al_span_u32 st);
+AL_INTERNAL bool SmtParser__parseScript(al_span_u8 src, size_t srcLen, al_span_u32 syms, al_span_u32 symVal, al_span_u32 nodes, al_span_u32 argsPool, al_span_u32 asserts, al_span_u32 st);
+AL_INTERNAL uint32_t SmtBlast__litTrue(void);
+AL_INTERNAL uint32_t SmtBlast__litFalse(void);
+AL_INTERNAL uint32_t SmtBlast__freshVar(al_span_u32 bs);
+AL_INTERNAL size_t SmtBlast__allocBits(size_t width, al_span_u32 bs);
+AL_INTERNAL void SmtBlast__addClause1(uint32_t a, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL void SmtBlast__addClause2(uint32_t a, uint32_t b, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL void SmtBlast__addClause3(uint32_t a, uint32_t b, uint32_t c, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL void SmtBlast__addClause4(uint32_t a, uint32_t b, uint32_t c, uint32_t d, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL uint32_t SmtBlast__gateAnd(uint32_t a, uint32_t b, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL uint32_t SmtBlast__gateOr(uint32_t a, uint32_t b, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL uint32_t SmtBlast__gateXor(uint32_t a, uint32_t b, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL uint32_t SmtBlast__gateEq(uint32_t a, uint32_t b, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL uint32_t SmtBlast__gateIte(uint32_t c, uint32_t t, uint32_t e, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL uint32_t SmtBlast__bvEq(al_span_u32 bitPool, size_t aOff, size_t bOff, size_t w, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL size_t SmtBlast__bvIte(al_span_u32 bitPool, uint32_t cond, size_t tOff, size_t eOff, size_t w, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL size_t SmtBlast__bvAddWithCarry(al_span_u32 bitPool, size_t aOff, size_t bOff, size_t w, uint32_t carryIn, al_span_u32 carryOut, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL uint32_t SmtBlast__fullAdderSum(uint32_t a, uint32_t b, uint32_t c, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL uint32_t SmtBlast__fullAdderCarry(uint32_t a, uint32_t b, uint32_t c, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL size_t SmtBlast__bvSub(al_span_u32 bitPool, size_t aOff, size_t bOff, size_t w, al_span_u32 carryOut, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL size_t SmtBlast__bvNeg(al_span_u32 bitPool, size_t aOff, size_t w, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL uint32_t SmtBlast__bvUlt(al_span_u32 bitPool, size_t aOff, size_t bOff, size_t w, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL uint32_t SmtBlast__bvSlt(al_span_u32 bitPool, size_t aOff, size_t bOff, size_t w, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL size_t SmtBlast__countNonZeroBits(al_span_u32 bitPool, size_t off, size_t w);
+AL_INTERNAL size_t SmtBlast__bvMul(al_span_u32 bitPool, size_t aOff, size_t bOff, size_t w, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL void SmtBlast__barrelShiftStep(al_span_u32 cur, size_t w, size_t step, uint32_t sb, uint32_t dir, uint32_t fillBit, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL size_t SmtBlast__bvShift(al_span_u32 bitPool, size_t aOff, size_t bOff, size_t w, uint32_t dir, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL uint32_t SmtBlast__fullAdderBit(uint32_t a, uint32_t b, uint32_t carry, al_span_u32 outCarry, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL size_t SmtBlast__bvUdivRem(al_span_u32 bitPool, size_t aOff, size_t bOff, size_t w, bool wantRem, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL size_t SmtBlast__bvSdivRem(al_span_u32 bitPool, size_t aOff, size_t bOff, size_t w, bool wantRem, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL uint32_t SmtSolver__nodeKind(al_span_u32 nodes, uint32_t id);
+AL_INTERNAL uint32_t SmtSolver__nodeSort(al_span_u32 nodes, uint32_t id);
+AL_INTERNAL uint32_t SmtSolver__nodeA(al_span_u32 nodes, uint32_t id);
+AL_INTERNAL uint32_t SmtSolver__nodeB(al_span_u32 nodes, uint32_t id);
+AL_INTERNAL uint32_t SmtSolver__nodeC(al_span_u32 nodes, uint32_t id);
+AL_INTERNAL uint32_t SmtSolver__nodeD(al_span_u32 nodes, uint32_t id);
+AL_INTERNAL size_t SmtSolver__ensureSymBits(uint32_t sid, uint32_t sort, al_span_u32 work, al_span_u32 bitPool, al_span_u32 bs);
+AL_INTERNAL size_t SmtSolver__blastConst(al_span_u32 nodes, uint32_t id, al_span_u32 bitPool, al_span_u32 bs);
+AL_INTERNAL size_t SmtSolver__blastBoolOp(uint32_t kind, al_span_usize ops, uint32_t aSort, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL size_t SmtSolver__blastBvBitwise(uint32_t kind, size_t aOff, size_t bOff, size_t w, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL size_t SmtSolver__blastBvCmp(uint32_t kind, size_t aOff, size_t bOff, size_t w, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL size_t SmtSolver__blastBvArith(uint32_t kind, size_t aOff, size_t bOff, size_t w, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL size_t SmtSolver__blastBvStruct(uint32_t kind, al_span_u32 nodes, uint32_t id, size_t aOff, size_t bOff, al_span_u32 bitPool, al_span_u32 bs);
+AL_INTERNAL size_t SmtSolver__recordBaseArrayRead(uint32_t arrSymId, size_t idxOff, size_t idxW, size_t elemW, al_span_u32 work, al_span_u32 bitPool, al_span_u32 bs);
+AL_INTERNAL size_t SmtSolver__blastSelect(al_span_u32 nodes, uint32_t arrNode, size_t idxOff, al_span_u32 work, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs, uint32_t depth);
+AL_INTERNAL size_t SmtSolver__blastUfNode(al_span_u32 nodes, uint32_t id, al_span_u32 work, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs, uint32_t depth);
+AL_INTERNAL bool SmtSolver__isBitwiseKind(uint32_t k);
+AL_INTERNAL size_t SmtSolver__blastCompound(al_span_u32 nodes, uint32_t id, al_span_usize ops, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL bool SmtSolver__hasSecondOperand(uint32_t kind);
+AL_INTERNAL size_t SmtSolver__blastOperatorNode(al_span_u32 nodes, uint32_t id, uint32_t kind, al_span_u32 work, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs, uint32_t depth);
+AL_INTERNAL size_t SmtSolver__blastNode(al_span_u32 nodes, uint32_t id, al_span_u32 work, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs, uint32_t depth);
+AL_INTERNAL bool SmtSolver__bitsAreDistinctConst(al_span_u32 bitPool, size_t aOff, size_t bOff, size_t w);
+AL_INTERNAL void SmtSolver__emitArrayAckermann(al_span_u32 work, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL void SmtSolver__emitUfAckermann(al_span_u32 nodes, al_span_u32 work, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL bool SmtSolver__evalBitValue(al_span_u8 satVals, uint32_t lit);
+AL_INTERNAL void SmtSolver__extractModel(al_span_u32 syms, size_t symCount, al_span_u32 work, size_t symBitsBase, al_span_u32 bitPool, al_span_u8 satVals, al_span_u64 outModelVals);
+AL_INTERNAL uint32_t SmtSolver__solveBlastedCnf(al_span_u32 cnf, al_span_u32 syms, size_t symCount, al_span_u32 work, al_span_u32 bitPool, al_span_u32 bs, uint32_t maxConflicts, bool certifyRup, al_span_u64 outModelVals, al_span_u32 outStats);
+AL_INTERNAL bool SmtSolver__tryRegisterAlias(al_span_u32 nodes, uint32_t id, al_span_u32 work, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs);
+AL_INTERNAL bool SmtSolver__assertNegatedRoot(al_span_u32 nodes, uint32_t inner, al_span_u32 work, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs, uint32_t depth);
+AL_INTERNAL void SmtSolver__assertRoot(al_span_u32 nodes, uint32_t id, al_span_u32 work, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs, uint32_t depth);
+AL_INTERNAL uint32_t SmtSolver__blastAndSolve(al_span_u32 nodes, al_span_u32 argsPool, al_span_u32 syms, al_span_u32 asserts, al_span_u32 pSt, uint32_t maxConflicts, bool certifyRup, al_span_u64 outModelVals, al_span_u32 outStats);
+AL_INTERNAL void SmtSolver__copySymMeta(al_span_u32 syms, size_t symCount, al_span_u32 outSymMeta);
+AL_INTERNAL uint32_t SmtSolver__checkScriptWithMeta(al_span_u8 src, size_t srcLen, uint32_t maxConflicts, bool certifyRup, al_span_u64 outModelVals, al_span_u32 outSymMeta, al_span_u32 outStats);
+AL_INTERNAL uint32_t SmtSolver__checkScript(al_span_u8 src, size_t srcLen, uint32_t maxConflicts, bool certifyRup, al_span_u64 outModelVals, al_span_u32 outStats);
 
 AL_INTERNAL uint64_t packToken(uint8_t kind, uint8_t flags, size_t offset, size_t length) {
     const uint64_t clamped = (((length > 1048575)) ? (1048575) : (((uint64_t)(length))));
@@ -281,16 +441,26 @@ AL_INTERNAL uint8_t asciiClass(uint8_t b) {
     }
     switch (b) {
         case 32:
+        {
             return 128;
+        }
         case 10:
+        {
             return 129;
+        }
         case 9:
         case 13:
+        {
             return 130;
+        }
         case 47:
+        {
             return 131;
+        }
         default:
+        {
             return 64;
+        }
     }
 }
 
@@ -306,15 +476,25 @@ AL_INTERNAL uint8_t classifyKeywordLen2(al_span_u8 src, size_t start) {
     const uint32_t w = (((uint32_t)(src.ptr[start])) | (((uint32_t)(src.ptr[(start + 1)])) << 8));
     switch (w) {
         case 26217:
+        {
             return 14;
+        }
         case 28265:
+        {
             return 20;
+        }
         case 29537:
+        {
             return 21;
+        }
         case 29545:
+        {
             return 22;
+        }
         default:
+        {
             return 25;
+        }
     }
 }
 
@@ -322,23 +502,41 @@ AL_INTERNAL uint8_t classifyKeywordLen3(al_span_u8 src, size_t start) {
     const uint32_t w = ((((uint32_t)(src.ptr[start])) | (((uint32_t)(src.ptr[(start + 1)])) << 8)) | (((uint32_t)(src.ptr[(start + 2)])) << 16));
     switch (w) {
         case 6582125:
+        {
             return 1;
+        }
         case 6648693:
+        {
             return 2;
+        }
         case 6452592:
+        {
             return 3;
+        }
         case 7239014:
+        {
             return 4;
+        }
         case 7628140:
+        {
             return 11;
+        }
         case 7496054:
+        {
             return 12;
+        }
         case 7632237:
+        {
             return 13;
+        }
         case 7499622:
+        {
             return 16;
+        }
         default:
+        {
             return 25;
+        }
     }
 }
 
@@ -346,19 +544,33 @@ AL_INTERNAL uint8_t classifyKeywordLen4(al_span_u8 src, size_t start) {
     const uint32_t w = (((((uint32_t)(src.ptr[start])) | (((uint32_t)(src.ptr[(start + 1)])) << 8)) | (((uint32_t)(src.ptr[(start + 2)])) << 16)) | (((uint32_t)(src.ptr[(start + 3)])) << 24));
     switch (w) {
         case 1701869940:
+        {
             return 5;
+        }
         case 1836412517:
+        {
             return 7;
+        }
         case 1702060387:
+        {
             return 8;
+        }
         case 1702063205:
+        {
             return 15;
+        }
         case 1752459639:
+        {
             return 19;
+        }
         case 1702195828:
+        {
             return 23;
+        }
         default:
+        {
             return 25;
+        }
     }
 }
 
@@ -404,13 +616,21 @@ AL_INTERNAL uint8_t classifyKeywordSWAR(al_span_u8 src, size_t start, size_t len
     }
     switch (length) {
         case 2:
+        {
             return classifyKeywordLen2(src, start);
+        }
         case 3:
+        {
             return classifyKeywordLen3(src, start);
+        }
         case 4:
+        {
             return classifyKeywordLen4(src, start);
+        }
         default:
+        {
             return classifyKeywordLong(src, start, length);
+        }
     }
 }
 
@@ -418,109 +638,203 @@ AL_INTERNAL uint8_t twoCharOpcode(uint8_t b0, uint8_t b1) {
     const uint16_t pair = ((((uint16_t)(b0)) << 8) | ((uint16_t)(b1)));
     switch (pair) {
         case 15677:
+        {
             return 48;
+        }
         case 8509:
+        {
             return 49;
+        }
         case 15421:
+        {
             return 50;
+        }
         case 11582:
+        {
             return 72;
+        }
         case 15678:
+        {
             return 73;
+        }
         case 9766:
+        {
             return 66;
+        }
         case 31868:
+        {
             return 68;
+        }
         case 16191:
+        {
             return 78;
+        }
         case 11045:
+        {
             return 57;
+        }
         case 11557:
+        {
             return 58;
+        }
         case 10789:
+        {
             return 59;
+        }
         case 11132:
+        {
             return 60;
+        }
         case 11644:
+        {
             return 61;
+        }
         case 10876:
+        {
             return 62;
+        }
         case 11050:
+        {
             return 63;
+        }
         case 24106:
+        {
             return 64;
+        }
         case 11069:
+        {
             return 79;
+        }
         case 11581:
+        {
             return 80;
+        }
         case 10813:
+        {
             return 81;
+        }
         case 31805:
+        {
             return 82;
+        }
         case 9789:
+        {
             return 83;
+        }
         case 24125:
+        {
             return 84;
+        }
         default:
+        {
             return 0;
+        }
     }
 }
 
 AL_INTERNAL uint8_t singleDelimiterKind(uint8_t b) {
     switch (b) {
         case 123:
+        {
             return 33;
+        }
         case 125:
+        {
             return 34;
+        }
         case 40:
+        {
             return 35;
+        }
         case 41:
+        {
             return 36;
+        }
         case 91:
+        {
             return 37;
+        }
         case 93:
+        {
             return 38;
+        }
         case 44:
+        {
             return 39;
+        }
         case 59:
+        {
             return 40;
+        }
         case 58:
+        {
             return 41;
+        }
         default:
+        {
             return 0;
+        }
     }
 }
 
 AL_INTERNAL uint8_t oneCharOpcode(uint8_t b) {
     switch (b) {
         case 60:
+        {
             return 45;
+        }
         case 61:
+        {
             return 47;
+        }
         case 43:
+        {
             return 52;
+        }
         case 45:
+        {
             return 53;
+        }
         case 42:
+        {
             return 54;
+        }
         case 47:
+        {
             return 55;
+        }
         case 37:
+        {
             return 56;
+        }
         case 38:
+        {
             return 65;
+        }
         case 124:
+        {
             return 67;
+        }
         case 94:
+        {
             return 69;
+        }
         case 126:
+        {
             return 70;
+        }
         case 33:
+        {
             return 71;
+        }
         case 63:
+        {
             return 44;
+        }
         default:
+        {
             return 86;
+        }
     }
 }
 
@@ -745,14 +1059,20 @@ AL_INTERNAL size_t multiCharOpcodeLength(uint8_t b0, uint8_t b1, uint8_t b2, uin
     const uint32_t pack3 = (pack4 >> 8);
     switch (pack3) {
         case 4013374:
+        {
             kindOutput.ptr[0] = 74;
             return 3;
+        }
         case 3948606:
         case 3943230:
+        {
             kindOutput.ptr[0] = 85;
             return 3;
+        }
         default:
+        {
             return 0;
+        }
     }
 }
 
@@ -3467,22 +3787,32 @@ AL_INTERNAL bool CloneKernel__isPreservedIdentifier(al_span_u8 src, size_t off, 
         case 3551605:
         case 3289973:
         case 3421813:
+        {
             return true;
+        }
         case 14441:
         case 3551593:
         case 3289961:
         case 3421801:
+        {
             return true;
+        }
         case 435845428085:
         case 1819242338:
         case 1718379891:
         case 1851879507:
+        {
             return true;
+        }
         case 7382880193140061267:
         case 28839375838209352:
+        {
             return true;
+        }
         default:
+        {
             return false;
+        }
     }
 }
 
@@ -3959,5 +4289,3517 @@ void al_sha256_bytes(al_span_u8 msg, size_t totalLen, al_span_u8 outDigest) {
 
 void al_sha256_hex(al_span_u8 msg, size_t totalLen, al_span_u8 outHex) {
     SelfHostSha256__hashHex(msg, totalLen, outHex);
+}
+
+AL_INTERNAL size_t RupChecker__litVar(uint32_t lit) {
+    return ((size_t)((lit >> 1)));
+}
+
+AL_INTERNAL uint8_t RupChecker__litVal(al_span_u8 vals, uint32_t lit) {
+    const size_t v = RupChecker__litVar(lit);
+    if ((v == 0) || (v >= vals.count)) {
+        return 0;
+    }
+    const uint8_t s = vals.ptr[v];
+    if (s == 0) {
+        return 0;
+    }
+    const bool neg = ((lit & 1) != 0);
+    if (neg) {
+        if (s == 2) {
+            return 1;
+        } else {
+            return 2;
+        }
+    } else {
+        return s;
+    }
+}
+
+AL_INTERNAL uint32_t RupChecker__assignLit(al_span_u8 vals, al_span_u32 trail, al_span_usize st, uint32_t lit) {
+    const size_t numVars = st.ptr[2];
+    const size_t v = RupChecker__litVar(lit);
+    if ((((lit < 2) || (v == 0)) || (v > numVars)) || (v >= vals.count)) {
+        return 3;
+    }
+    const uint8_t want = ((((lit & 1) == 0)) ? (1) : (2));
+    const uint8_t cur = vals.ptr[v];
+    if (cur == 0) {
+        vals.ptr[v] = want;
+        const size_t tl = st.ptr[3];
+        if (tl < trail.count) {
+            trail.ptr[tl] = ((uint32_t)(v));
+            st.ptr[3] = (tl + 1);
+        }
+        return 1;
+    }
+    if (cur == want) {
+        return 0;
+    } else {
+        return 2;
+    }
+}
+
+AL_INTERNAL void RupChecker__unwindTrail(al_span_u8 vals, al_span_u32 trail, al_span_usize st, size_t mark) {
+    size_t tl = st.ptr[3];
+    for (size_t _u = 0; _u < 65536; ++_u) {
+        if (tl <= mark) {
+            break;
+        }
+        tl = (tl - 1);
+        if (tl < trail.count) {
+            const size_t v = ((size_t)(trail.ptr[tl]));
+            if (v < vals.count) {
+                vals.ptr[v] = 0;
+            }
+        }
+    }
+    st.ptr[3] = mark;
+}
+
+AL_INTERNAL bool RupChecker__validateClauseLits(al_span_u32 buf, size_t from, size_t to, size_t numVars) {
+    if ((to > buf.count) || (from > to)) {
+        return false;
+    }
+    for (size_t k = from; k < to; ++k) {
+        const uint32_t lit = buf.ptr[k];
+        const size_t v = RupChecker__litVar(lit);
+        if (((lit < 2) || (v == 0)) || (v > numVars)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+AL_INTERNAL uint32_t RupChecker__evalIndexedClause(al_span_u32 db, size_t start, size_t end, al_span_u8 vals, al_span_u32 trail, al_span_usize st) {
+    uint32_t unassigned = 0;
+    uint32_t unitLit = 0;
+    for (size_t p = start; p < end; ++p) {
+        if (p >= db.count) {
+            return 3;
+        }
+        const uint32_t lit = db.ptr[p];
+        const uint8_t lv = RupChecker__litVal(vals, lit);
+        if (lv == 1) {
+            return 0;
+        }
+        if (lv == 0) {
+            unassigned = (unassigned + 1);
+            if (unassigned >= 2) {
+                return 0;
+            }
+            unitLit = lit;
+        }
+    }
+    if (unassigned == 0) {
+        return 2;
+    } else {
+        return RupChecker__assignLit(vals, trail, st, unitLit);
+    }
+}
+
+AL_INTERNAL bool RupChecker__watchSkipsClause(al_span_u32 db, al_span_u32 meta, al_span_u8 vals, size_t ci) {
+    const size_t base = (ci * 4);
+    const size_t s = ((size_t)(meta.ptr[base]));
+    const size_t e = ((size_t)(meta.ptr[(base + 1)]));
+    const size_t p0 = ((size_t)(meta.ptr[(base + 2)]));
+    const uint8_t v0 = (((p0 < db.count)) ? (RupChecker__litVal(vals, db.ptr[p0])) : (2));
+    if (v0 == 1) {
+        return true;
+    }
+    if ((e - s) >= 2) {
+        const size_t p1 = ((size_t)(meta.ptr[(base + 3)]));
+        const uint8_t v1 = (((p1 < db.count)) ? (RupChecker__litVal(vals, db.ptr[p1])) : (2));
+        return ((v1 == 1) || (((v0 == 0) && (v1 == 0)) && (p0 != p1)));
+    }
+    return false;
+}
+
+AL_INTERNAL uint32_t RupChecker__propagateIndexed(al_span_u32 db, al_span_u32 meta, al_span_u8 vals, al_span_u32 trail, al_span_usize st) {
+    const size_t numClauses = st.ptr[1];
+    for (size_t _fix = 0; _fix < 4096; ++_fix) {
+        bool changed = false;
+        for (size_t ci = 0; ci < numClauses; ++ci) {
+            const size_t base = (ci * 4);
+            const size_t s = ((size_t)(meta.ptr[base]));
+            const size_t e = ((size_t)(meta.ptr[(base + 1)]));
+            if (s >= e) {
+                return 2;
+            }
+            if (RupChecker__watchSkipsClause(db, meta, vals, ci)) {
+                continue;
+            }
+            const uint32_t r = RupChecker__evalIndexedClause(db, s, e, vals, trail, st);
+            if ((r == 2) || (r == 3)) {
+                return r;
+            }
+            if (r == 1) {
+                changed = true;
+            }
+        }
+        if ((!(changed))) {
+            return 0;
+        }
+    }
+    return 0;
+}
+
+AL_INTERNAL bool RupChecker__appendIndexedClause(al_span_u32 src, size_t from, size_t to, al_span_u32 db, al_span_u32 meta, al_span_usize st) {
+    const size_t len = (to - from);
+    const size_t dPos = st.ptr[0];
+    const size_t ci = st.ptr[1];
+    const size_t base = (ci * 4);
+    if (((base + 4) > meta.count) || (((dPos + len) + 1) > db.count)) {
+        return false;
+    }
+    for (size_t k = from; k < to; ++k) {
+        db.ptr[(dPos + (k - from))] = src.ptr[k];
+    }
+    db.ptr[(dPos + len)] = 0;
+    meta.ptr[base] = ((uint32_t)(dPos));
+    meta.ptr[(base + 1)] = ((uint32_t)((dPos + len)));
+    meta.ptr[(base + 2)] = ((uint32_t)(dPos));
+    meta.ptr[(base + 3)] = ((uint32_t)((((len >= 2)) ? ((dPos + 1)) : (dPos))));
+    st.ptr[0] = ((dPos + len) + 1);
+    st.ptr[1] = (ci + 1);
+    return true;
+}
+
+AL_INTERNAL size_t RupChecker__scanClauseEnd(al_span_u32 buf, size_t from, size_t limit) {
+    size_t pos = from;
+    for (size_t _l = 0; _l < 4096; ++_l) {
+        if ((pos >= limit) || (pos >= buf.count)) {
+            return 4294967295ULL;
+        }
+        const uint32_t lit = buf.ptr[pos];
+        pos = (pos + 1);
+        if (lit == 0) {
+            return pos;
+        }
+    }
+    return 4294967295ULL;
+}
+
+AL_INTERNAL bool RupChecker__loadOriginalCnf(al_span_u32 cnf, size_t cnfLen, al_span_u32 db, al_span_u32 meta, al_span_usize st) {
+    if (cnfLen > cnf.count) {
+        return false;
+    }
+    const size_t numVars = st.ptr[2];
+    size_t pos = 0;
+    for (size_t _cl = 0; _cl < 524288; ++_cl) {
+        if (pos >= cnfLen) {
+            return true;
+        }
+        const size_t nextP = RupChecker__scanClauseEnd(cnf, pos, cnfLen);
+        if (nextP == 4294967295ULL) {
+            return false;
+        }
+        const size_t end = (nextP - 1);
+        if ((!(RupChecker__validateClauseLits(cnf, pos, end, numVars)))) {
+            return false;
+        }
+        if ((!(RupChecker__appendIndexedClause(cnf, pos, end, db, meta, st)))) {
+            return false;
+        }
+        pos = nextP;
+    }
+    return (pos >= cnfLen);
+}
+
+AL_INTERNAL uint32_t RupChecker__checkRupStep(al_span_u32 db, al_span_u32 meta, al_span_u32 rup, size_t start, size_t end, al_span_u8 vals, al_span_u32 trail, al_span_usize st) {
+    if ((!(RupChecker__validateClauseLits(rup, start, end, st.ptr[2])))) {
+        return 0;
+    }
+    const size_t mark = st.ptr[3];
+    bool tautology = false;
+    for (size_t k = start; k < end; ++k) {
+        const uint32_t ar = RupChecker__assignLit(vals, trail, st, (rup.ptr[k] ^ 1));
+        if (ar == 3) {
+            RupChecker__unwindTrail(vals, trail, st, mark);
+            return 0;
+        }
+        if (ar == 2) {
+            tautology = true;
+        }
+    }
+    if (tautology) {
+        RupChecker__unwindTrail(vals, trail, st, mark);
+        return 2;
+    }
+    const uint32_t pr = RupChecker__propagateIndexed(db, meta, vals, trail, st);
+    RupChecker__unwindTrail(vals, trail, st, mark);
+    if (pr == 2) {
+        return 1;
+    } else {
+        return 0;
+    }
+}
+
+AL_INTERNAL bool RupChecker__runProofLoop(al_span_u32 rup, size_t rupLen, al_span_u32 db, al_span_u32 meta, al_span_u8 vals, al_span_u32 trail, al_span_usize st) {
+    size_t pos = 0;
+    for (size_t _step = 0; _step < 524288; ++_step) {
+        if (pos >= rupLen) {
+            return false;
+        }
+        const size_t nextP = RupChecker__scanClauseEnd(rup, pos, rupLen);
+        if (nextP == 4294967295ULL) {
+            return false;
+        }
+        const size_t end = (nextP - 1);
+        const uint32_t ok = RupChecker__checkRupStep(db, meta, rup, pos, end, vals, trail, st);
+        if (ok == 0) {
+            return false;
+        }
+        if (end == pos) {
+            return true;
+        }
+        if ((ok == 1) && (!(RupChecker__appendIndexedClause(rup, pos, end, db, meta, st)))) {
+            return false;
+        }
+        pos = nextP;
+    }
+    return false;
+}
+
+AL_INTERNAL bool RupChecker__verifyUnsat(al_span_u32 cnf, size_t cnfLen, al_span_u32 rup, size_t rupLen, size_t numVars) {
+    if ((((numVars == 0) || (numVars > 262140)) || (rupLen > rup.count)) || (cnfLen > cnf.count)) {
+        return false;
+    }
+    const size_t totalWords = ((cnfLen + rupLen) + 32);
+    const size_t maxClauses = ((totalWords / 2) + 64);
+    al_span_u32 db = al_heap_alloc_u32((size_t)(totalWords));
+    al_span_u32 meta = al_heap_alloc_u32((size_t)((maxClauses * 4)));
+    al_span_u8 vals = al_heap_alloc_u8((size_t)((numVars + 2)));
+    al_span_u32 trail = al_heap_alloc_u32((size_t)((numVars + 2)));
+    size_t __al_stack_st[4] = { 0 };
+    al_span_usize st = { .ptr = __al_stack_st, .count = 4u };
+    st.ptr[0] = 0;
+    st.ptr[1] = 0;
+    st.ptr[2] = numVars;
+    st.ptr[3] = 0;
+    if ((!(RupChecker__loadOriginalCnf(cnf, cnfLen, db, meta, st)))) {
+        { const bool __al_ret = false;
+            free((db).ptr);
+            free((meta).ptr);
+            free((vals).ptr);
+            free((trail).ptr);
+            return __al_ret; }
+    }
+    { const bool __al_ret = RupChecker__runProofLoop(rup, rupLen, db, meta, vals, trail, st);
+        free((db).ptr);
+        free((meta).ptr);
+        free((vals).ptr);
+        free((trail).ptr);
+        return __al_ret; }
+}
+
+AL_INTERNAL uint32_t CdclEngine__luby(uint32_t idx) {
+    uint32_t k = 1;
+    uint32_t size = 1;
+    uint32_t i = (((idx == 0)) ? (1) : (idx));
+    for (size_t _step = 0; _step < 32; ++_step) {
+        if (size >= i) {
+            break;
+        }
+        k = (k + 1);
+        size = ((size << 1) + 1);
+    }
+    for (size_t _step = 0; _step < 32; ++_step) {
+        if (size == i) {
+            const uint32_t sh = ((((k > 1) && (k <= 31))) ? ((k - 1)) : (0));
+            return (1 << sh);
+        }
+        const uint32_t half = ((size - 1) >> 1);
+        if (i > half) {
+            i = (i - half);
+        }
+        size = half;
+        if (k <= 1) {
+            break;
+        }
+        k = (k - 1);
+    }
+    return 1;
+}
+
+AL_INTERNAL uint8_t CdclEngine__litVal(al_span_u8 vBytes, uint32_t lit) {
+    const size_t off = (((size_t)((lit >> 1))) << 1);
+    if (off >= vBytes.count) {
+        return 0;
+    }
+    const uint8_t a = vBytes.ptr[off];
+    if (a == 0) {
+        return 0;
+    }
+    if ((lit & 1) == 0) {
+        return a;
+    } else {
+        if (a == 1) {
+            return 2;
+        } else {
+            return 1;
+        }
+    }
+}
+
+AL_INTERNAL void CdclEngine__addWatch(uint32_t lit, uint32_t taggedCid, uint32_t blocker, al_span_u32 wHead, al_span_u32 wArena, al_span_u32 st) {
+    const size_t wi = ((size_t)(st.ptr[4]));
+    const size_t wOff = (wi << 2);
+    const size_t li = ((size_t)(lit));
+    if (((wOff + 3) >= wArena.count) || (li >= wHead.count)) {
+        return;
+    }
+    wArena.ptr[wOff] = wHead.ptr[li];
+    wArena.ptr[(wOff | 1)] = taggedCid;
+    wArena.ptr[(wOff | 2)] = blocker;
+    wHead.ptr[li] = ((uint32_t)((wi + 1)));
+    st.ptr[4] = ((uint32_t)((wi + 1)));
+}
+
+AL_INTERNAL void CdclEngine__heapSiftUp(size_t idx0, al_span_u32 vData) {
+    size_t i = idx0;
+    if (((i << 3) | 5) >= vData.count) {
+        return;
+    }
+    const uint32_t v = vData.ptr[((i << 3) | 5)];
+    const size_t vOff = (((size_t)(v)) << 3);
+    const uint32_t av = ((((vOff | 3) < vData.count)) ? (vData.ptr[(vOff | 3)]) : (0));
+    for (size_t _step = 0; _step < 32; ++_step) {
+        if (i == 0) {
+            break;
+        }
+        const size_t p = ((i - 1) >> 1);
+        const uint32_t pv = vData.ptr[((p << 3) | 5)];
+        const size_t pOff = (((size_t)(pv)) << 3);
+        const uint32_t ap = ((((pOff | 3) < vData.count)) ? (vData.ptr[(pOff | 3)]) : (0));
+        if (ap >= av) {
+            break;
+        }
+        vData.ptr[((i << 3) | 5)] = pv;
+        if ((pOff | 4) < vData.count) {
+            vData.ptr[(pOff | 4)] = ((uint32_t)((i + 1)));
+        }
+        i = p;
+    }
+    vData.ptr[((i << 3) | 5)] = v;
+    if ((vOff | 4) < vData.count) {
+        vData.ptr[(vOff | 4)] = ((uint32_t)((i + 1)));
+    }
+}
+
+AL_INTERNAL size_t CdclEngine__heapBestChild(size_t i, size_t hLen, al_span_u32 vData) {
+    const size_t l = ((i << 1) + 1);
+    const size_t r = (l + 1);
+    if ((r >= hLen) || (((r << 3) | 5) >= vData.count)) {
+        return l;
+    }
+    const size_t vl = (((size_t)(vData.ptr[((l << 3) | 5)])) << 3);
+    const size_t vr = (((size_t)(vData.ptr[((r << 3) | 5)])) << 3);
+    const uint32_t al = ((((vl | 3) < vData.count)) ? (vData.ptr[(vl | 3)]) : (0));
+    const uint32_t ar = ((((vr | 3) < vData.count)) ? (vData.ptr[(vr | 3)]) : (0));
+    if (ar > al) {
+        return r;
+    } else {
+        return l;
+    }
+}
+
+AL_INTERNAL void CdclEngine__heapSiftDown(size_t idx0, size_t hLen, al_span_u32 vData) {
+    size_t i = idx0;
+    if ((i >= hLen) || (((i << 3) | 5) >= vData.count)) {
+        return;
+    }
+    const uint32_t v = vData.ptr[((i << 3) | 5)];
+    const size_t vOff = (((size_t)(v)) << 3);
+    const uint32_t av = ((((vOff | 3) < vData.count)) ? (vData.ptr[(vOff | 3)]) : (0));
+    for (size_t _step = 0; _step < 32; ++_step) {
+        const size_t l = ((i << 1) + 1);
+        if ((l >= hLen) || (((l << 3) | 5) >= vData.count)) {
+            break;
+        }
+        const size_t best = CdclEngine__heapBestChild(i, hLen, vData);
+        const uint32_t bv = vData.ptr[((best << 3) | 5)];
+        const size_t bOff = (((size_t)(bv)) << 3);
+        const uint32_t ab = ((((bOff | 3) < vData.count)) ? (vData.ptr[(bOff | 3)]) : (0));
+        if (av >= ab) {
+            break;
+        }
+        vData.ptr[((i << 3) | 5)] = bv;
+        if ((bOff | 4) < vData.count) {
+            vData.ptr[(bOff | 4)] = ((uint32_t)((i + 1)));
+        }
+        i = best;
+    }
+    vData.ptr[((i << 3) | 5)] = v;
+    if ((vOff | 4) < vData.count) {
+        vData.ptr[(vOff | 4)] = ((uint32_t)((i + 1)));
+    }
+}
+
+AL_INTERNAL void CdclEngine__heapInsert(uint32_t v, al_span_u32 vData, al_span_u32 st) {
+    const size_t vOff = (((size_t)(v)) << 3);
+    if (((vOff | 4) >= vData.count) || (vData.ptr[(vOff | 4)] != 0)) {
+        return;
+    }
+    const size_t sz = ((size_t)(st.ptr[5]));
+    if (((sz << 3) | 5) >= vData.count) {
+        return;
+    }
+    vData.ptr[((sz << 3) | 5)] = v;
+    vData.ptr[(vOff | 4)] = ((uint32_t)((sz + 1)));
+    st.ptr[5] = ((uint32_t)((sz + 1)));
+    CdclEngine__heapSiftUp(sz, vData);
+}
+
+AL_INTERNAL void CdclEngine__bumpVar(uint32_t v, al_span_u32 vData, al_span_u32 st) {
+    const size_t vOff = (((size_t)(v)) << 3);
+    if ((vOff | 4) >= vData.count) {
+        return;
+    }
+    const uint32_t inc = st.ptr[6];
+    const uint32_t nv = (vData.ptr[(vOff | 3)] + inc);
+    vData.ptr[(vOff | 3)] = nv;
+    if (nv >= 1073741824) {
+        const size_t numVars = ((size_t)(st.ptr[11]));
+        for (size_t i = 1; i < (numVars + 1); ++i) {
+            const size_t off = ((i << 3) | 3);
+            if (off < vData.count) {
+                vData.ptr[off] = (vData.ptr[off] >> 12);
+            }
+        }
+        st.ptr[6] = ((((inc >> 12) == 0)) ? (1) : ((inc >> 12)));
+    }
+    const uint32_t hp = vData.ptr[(vOff | 4)];
+    if (hp != 0) {
+        CdclEngine__heapSiftUp(((size_t)((hp - 1))), vData);
+    }
+}
+
+AL_INTERNAL bool CdclEngine__enqueue(uint32_t lit, uint32_t reasonCid, al_span_u8 vBytes, al_span_u32 vData, al_span_u32 st) {
+    const size_t v = ((size_t)((lit >> 1)));
+    const size_t bOff = (v << 1);
+    if ((v == 0) || ((bOff | 1) >= vBytes.count)) {
+        return false;
+    }
+    const uint8_t want = ((((lit & 1) == 0)) ? (1) : (2));
+    const uint8_t cur = vBytes.ptr[bOff];
+    if (cur != 0) {
+        return (cur == want);
+    }
+    vBytes.ptr[bOff] = want;
+    vBytes.ptr[(bOff | 1)] = want;
+    const size_t vOff = (v << 3);
+    if ((vOff | 1) < vData.count) {
+        vData.ptr[vOff] = st.ptr[2];
+        vData.ptr[(vOff | 1)] = reasonCid;
+    }
+    const size_t tLen = ((size_t)(st.ptr[0]));
+    if (((tLen << 3) | 6) < vData.count) {
+        vData.ptr[((tLen << 3) | 6)] = lit;
+        st.ptr[0] = ((uint32_t)((tLen + 1)));
+    }
+    return true;
+}
+
+AL_INTERNAL void CdclEngine__reattachWatches(uint32_t curW0, size_t flIdx, al_span_u32 wHead, al_span_u32 wArena) {
+    uint32_t curW = curW0;
+    for (size_t _rem = 0; _rem < 262144; ++_rem) {
+        if (curW == 0) {
+            break;
+        }
+        const size_t wOff = (((size_t)((curW - 1))) << 2);
+        if (wOff >= wArena.count) {
+            break;
+        }
+        const uint32_t nxt = wArena.ptr[wOff];
+        wArena.ptr[wOff] = wHead.ptr[flIdx];
+        wHead.ptr[flIdx] = curW;
+        curW = nxt;
+    }
+}
+
+AL_INTERNAL bool CdclEngine__findReplacementWatch(size_t base, size_t len, uint32_t falseLit, uint32_t curW, al_span_u32 cLits, al_span_u8 vBytes, al_span_u32 wHead, al_span_u32 wArena) {
+    const uint32_t first = cLits.ptr[base];
+    const size_t wOff = (((size_t)((curW - 1))) << 2);
+    for (size_t k = 2; k < len; ++k) {
+        const uint32_t cand = cLits.ptr[(base + k)];
+        if (CdclEngine__litVal(vBytes, cand) != 2) {
+            cLits.ptr[(base + 1)] = cand;
+            cLits.ptr[(base + k)] = falseLit;
+            const size_t ci2 = ((size_t)(cand));
+            if ((ci2 < wHead.count) && ((wOff | 2) < wArena.count)) {
+                wArena.ptr[(wOff | 2)] = first;
+                wArena.ptr[wOff] = wHead.ptr[ci2];
+                wHead.ptr[ci2] = curW;
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+AL_INTERNAL uint32_t CdclEngine__inspectClauseWatch(uint32_t curW, size_t flIdx, uint32_t falseLit, al_span_u32 cLits, al_span_u32 cMeta, al_span_u32 wHead, al_span_u32 wArena, al_span_u8 vBytes, al_span_u32 vData, al_span_u32 st) {
+    const size_t wOff = (((size_t)((curW - 1))) << 2);
+    const uint32_t tagged = wArena.ptr[(wOff | 1)];
+    const uint32_t blocker = wArena.ptr[(wOff | 2)];
+    const uint32_t cid = (tagged >> 1);
+    const uint8_t bv = CdclEngine__litVal(vBytes, blocker);
+    if (bv == 1) {
+        wArena.ptr[wOff] = wHead.ptr[flIdx];
+        wHead.ptr[flIdx] = curW;
+        return 4294967295ULL;
+    }
+    if ((tagged & 1) != 0) {
+        wArena.ptr[wOff] = wHead.ptr[flIdx];
+        wHead.ptr[flIdx] = curW;
+        if (bv == 2) {
+            return cid;
+        }
+        const bool _ok = CdclEngine__enqueue(blocker, (cid + 1), vBytes, vData, st);
+        (void)_ok;
+        return 4294967295ULL;
+    }
+    const size_t cOff = (((size_t)(cid)) << 2);
+    if ((cOff | 1) >= cMeta.count) {
+        return 4294967295ULL;
+    }
+    const size_t base = ((size_t)(cMeta.ptr[cOff]));
+    const size_t len = ((size_t)(cMeta.ptr[(cOff | 1)]));
+    if ((len < 2) || ((base + len) > cLits.count)) {
+        return 4294967295ULL;
+    }
+    if (cLits.ptr[base] == falseLit) {
+        cLits.ptr[base] = cLits.ptr[(base + 1)];
+        cLits.ptr[(base + 1)] = falseLit;
+    }
+    const uint32_t first = cLits.ptr[base];
+    if (CdclEngine__litVal(vBytes, first) == 1) {
+        wArena.ptr[(wOff | 2)] = first;
+        wArena.ptr[wOff] = wHead.ptr[flIdx];
+        wHead.ptr[flIdx] = curW;
+        return 4294967295ULL;
+    }
+    if (CdclEngine__findReplacementWatch(base, len, falseLit, curW, cLits, vBytes, wHead, wArena)) {
+        return 4294967295ULL;
+    }
+    wArena.ptr[(wOff | 2)] = first;
+    wArena.ptr[wOff] = wHead.ptr[flIdx];
+    wHead.ptr[flIdx] = curW;
+    if (CdclEngine__litVal(vBytes, first) == 2) {
+        return cid;
+    }
+    const bool _ok2 = CdclEngine__enqueue(first, (cid + 1), vBytes, vData, st);
+    (void)_ok2;
+    return 4294967295ULL;
+}
+
+AL_INTERNAL uint32_t CdclEngine__propagate(al_span_u32 cLits, al_span_u32 cMeta, al_span_u32 wHead, al_span_u32 wArena, al_span_u8 vBytes, al_span_u32 vData, al_span_u32 st) {
+    for (size_t _p = 0; _p < 262144; ++_p) {
+        const size_t head = ((size_t)(st.ptr[1]));
+        if ((head >= ((size_t)(st.ptr[0]))) || (((head << 3) | 6) >= vData.count)) {
+            return 4294967295ULL;
+        }
+        const uint32_t p = vData.ptr[((head << 3) | 6)];
+        st.ptr[1] = ((uint32_t)((head + 1)));
+        const uint32_t falseLit = (p ^ 1);
+        const size_t flIdx = ((size_t)(falseLit));
+        if (flIdx >= wHead.count) {
+            continue;
+        }
+        uint32_t curW = wHead.ptr[flIdx];
+        wHead.ptr[flIdx] = 0;
+        for (size_t _w = 0; _w < 262144; ++_w) {
+            if (curW == 0) {
+                break;
+            }
+            const size_t wOff = (((size_t)((curW - 1))) << 2);
+            if ((wOff | 2) >= wArena.count) {
+                break;
+            }
+            const uint32_t nextW = wArena.ptr[wOff];
+            const uint32_t confl = CdclEngine__inspectClauseWatch(curW, flIdx, falseLit, cLits, cMeta, wHead, wArena, vBytes, vData, st);
+            curW = nextW;
+            if (confl != 4294967295ULL) {
+                CdclEngine__reattachWatches(curW, flIdx, wHead, wArena);
+                st.ptr[1] = st.ptr[0];
+                return confl;
+            }
+        }
+    }
+    return 4294967295ULL;
+}
+
+AL_INTERNAL void CdclEngine__backtrackTo(uint32_t targetLevel, al_span_u8 vBytes, al_span_u32 vData, al_span_u32 st) {
+    if (st.ptr[2] <= targetLevel) {
+        return;
+    }
+    const size_t limOff = ((((size_t)(targetLevel)) << 3) | 7);
+    const size_t targetTrail = (((limOff < vData.count)) ? (((size_t)(vData.ptr[limOff]))) : (0));
+    size_t tLen = ((size_t)(st.ptr[0]));
+    for (size_t _u = 0; _u < 262144; ++_u) {
+        if ((tLen <= targetTrail) || (tLen == 0)) {
+            break;
+        }
+        tLen -= 1;
+        if (((tLen << 3) | 6) < vData.count) {
+            const uint32_t v = (vData.ptr[((tLen << 3) | 6)] >> 1);
+            const size_t bOff = (((size_t)(v)) << 1);
+            if (bOff < vBytes.count) {
+                vBytes.ptr[bOff] = 0;
+            }
+            const size_t rOff = ((((size_t)(v)) << 3) | 1);
+            if (rOff < vData.count) {
+                vData.ptr[rOff] = 0;
+            }
+            CdclEngine__heapInsert(v, vData, st);
+        }
+    }
+    st.ptr[0] = ((uint32_t)(tLen));
+    st.ptr[1] = ((uint32_t)(tLen));
+    st.ptr[2] = targetLevel;
+}
+
+AL_INTERNAL bool CdclEngine__isRedundantLit(uint32_t reasonCid, uint32_t skipVar, al_span_u32 cLits, al_span_u32 cMeta, al_span_u32 vData, uint32_t epoch) {
+    const size_t cOff = (((size_t)(reasonCid)) << 2);
+    if ((cOff | 1) >= cMeta.count) {
+        return false;
+    }
+    const size_t base = ((size_t)(cMeta.ptr[cOff]));
+    const size_t len = ((size_t)(cMeta.ptr[(cOff | 1)]));
+    for (size_t k = 0; k < len; ++k) {
+        if ((base + k) >= cLits.count) {
+            break;
+        }
+        const uint32_t v = (cLits.ptr[(base + k)] >> 1);
+        if (v == skipVar) {
+            continue;
+        }
+        const size_t vOff = (((size_t)(v)) << 3);
+        if ((((vOff | 2) < vData.count) && (vData.ptr[vOff] > 0)) && (vData.ptr[(vOff | 2)] != epoch)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+AL_INTERNAL size_t CdclEngine__minimizeLearnt(size_t lCount0, al_span_u32 cLits, al_span_u32 cMeta, al_span_u32 vData, uint32_t epoch, al_span_u32 learnt) {
+    if (lCount0 <= 2) {
+        return lCount0;
+    }
+    size_t writeIdx = 1;
+    for (size_t i = 1; i < lCount0; ++i) {
+        const uint32_t lit = learnt.ptr[i];
+        const uint32_t v = (lit >> 1);
+        const size_t rOff = ((((size_t)(v)) << 3) | 1);
+        const uint32_t r = (((rOff < vData.count)) ? (vData.ptr[rOff]) : (0));
+        if ((r != 0) && CdclEngine__isRedundantLit((r - 1), v, cLits, cMeta, vData, epoch)) {
+            continue;
+        }
+        learnt.ptr[writeIdx] = lit;
+        writeIdx = (writeIdx + 1);
+    }
+    return writeIdx;
+}
+
+AL_INTERNAL uint32_t CdclEngine__computeLbd(al_span_u32 learnt, size_t lCount, al_span_u32 vData, al_span_u32 lbdMark, al_span_u32 st) {
+    const uint32_t markEpoch = (st.ptr[9] + 1);
+    st.ptr[9] = markEpoch;
+    uint32_t lbd = 0;
+    for (size_t i = 0; i < lCount; ++i) {
+        const size_t vOff = (((size_t)((learnt.ptr[i] >> 1))) << 3);
+        const size_t lv = (((vOff < vData.count)) ? (((size_t)(vData.ptr[vOff]))) : (0));
+        if ((lv < lbdMark.count) && (lbdMark.ptr[lv] != markEpoch)) {
+            lbdMark.ptr[lv] = markEpoch;
+            lbd = (lbd + 1);
+        }
+    }
+    return lbd;
+}
+
+AL_INTERNAL uint32_t CdclEngine__placeSecondWatch(size_t lCount, al_span_u32 vData, al_span_u32 learnt) {
+    if (lCount < 2) {
+        return 0;
+    }
+    size_t bestIdx = 1;
+    const size_t v1Off = (((size_t)((learnt.ptr[1] >> 1))) << 3);
+    uint32_t btLevel = (((v1Off < vData.count)) ? (vData.ptr[v1Off]) : (0));
+    for (size_t i = 2; i < lCount; ++i) {
+        const size_t viOff = (((size_t)((learnt.ptr[i] >> 1))) << 3);
+        const uint32_t lv = (((viOff < vData.count)) ? (vData.ptr[viOff]) : (0));
+        if (lv > btLevel) {
+            btLevel = lv;
+            bestIdx = i;
+        }
+    }
+    if (bestIdx != 1) {
+        const uint32_t tmp = learnt.ptr[1];
+        learnt.ptr[1] = learnt.ptr[bestIdx];
+        learnt.ptr[bestIdx] = tmp;
+    }
+    return btLevel;
+}
+
+AL_INTERNAL void CdclEngine__scanResolveClause(uint32_t cid, uint32_t skipVar, al_span_u32 cLits, al_span_u32 cMeta, al_span_u32 vData, al_span_u32 learnt, al_span_u32 st) {
+    const size_t cOff = (((size_t)(cid)) << 2);
+    if ((cOff | 1) >= cMeta.count) {
+        return;
+    }
+    const size_t base = ((size_t)(cMeta.ptr[cOff]));
+    const size_t len = ((size_t)(cMeta.ptr[(cOff | 1)]));
+    const uint32_t epoch = st.ptr[7];
+    const uint32_t curLvl = st.ptr[2];
+    for (size_t k = 0; k < len; ++k) {
+        if ((base + k) >= cLits.count) {
+            break;
+        }
+        const uint32_t q = cLits.ptr[(base + k)];
+        const uint32_t qv = (q >> 1);
+        const size_t qOff = (((size_t)(qv)) << 3);
+        if ((qv == skipVar) || ((qOff | 2) >= vData.count)) {
+            continue;
+        }
+        const uint32_t ql = vData.ptr[qOff];
+        if ((vData.ptr[(qOff | 2)] != epoch) && (ql > 0)) {
+            vData.ptr[(qOff | 2)] = epoch;
+            CdclEngine__bumpVar(qv, vData, st);
+            if (ql >= curLvl) {
+                st.ptr[14] = (st.ptr[14] + 1);
+            } else {
+                if (((size_t)(st.ptr[15])) < learnt.count) {
+                    learnt.ptr[((size_t)(st.ptr[15]))] = q;
+                    st.ptr[15] = (st.ptr[15] + 1);
+                }
+            }
+        }
+    }
+}
+
+AL_INTERNAL uint64_t CdclEngine__analyze1UIP(uint32_t conflictCid, al_span_u32 cLits, al_span_u32 cMeta, al_span_u32 vData, al_span_u32 learnt, al_span_u32 st) {
+    const uint32_t epoch = (st.ptr[7] + 1);
+    st.ptr[7] = epoch;
+    st.ptr[14] = 0;
+    st.ptr[15] = 1;
+    uint32_t cid = conflictCid;
+    uint32_t skipVar = 0;
+    size_t tIdx = ((size_t)(st.ptr[0]));
+    for (size_t _res = 0; _res < 262144; ++_res) {
+        CdclEngine__scanResolveClause(cid, skipVar, cLits, cMeta, vData, learnt, st);
+        uint32_t nextLit = 0;
+        for (size_t _tw = 0; _tw < 262144; ++_tw) {
+            if (tIdx == 0) {
+                break;
+            }
+            tIdx -= 1;
+            if (((tIdx << 3) | 6) < vData.count) {
+                const uint32_t tl = vData.ptr[((tIdx << 3) | 6)];
+                const size_t tOff = (((size_t)((tl >> 1))) << 3);
+                if (((tOff | 2) < vData.count) && (vData.ptr[(tOff | 2)] == epoch)) {
+                    nextLit = tl;
+                    break;
+                }
+            }
+        }
+        const size_t nOff = (((size_t)((nextLit >> 1))) << 3);
+        if ((nOff | 2) < vData.count) {
+            vData.ptr[(nOff | 2)] = 0;
+        }
+        skipVar = (nextLit >> 1);
+        if (st.ptr[14] <= 1) {
+            learnt.ptr[0] = (nextLit ^ 1);
+            break;
+        }
+        st.ptr[14] = (st.ptr[14] - 1);
+        const uint32_t r = ((((nOff | 1) < vData.count)) ? (vData.ptr[(nOff | 1)]) : (0));
+        if (r == 0) {
+            learnt.ptr[0] = (nextLit ^ 1);
+            break;
+        }
+        cid = (r - 1);
+    }
+    const size_t lCount = CdclEngine__minimizeLearnt(((size_t)(st.ptr[15])), cLits, cMeta, vData, epoch, learnt);
+    const uint32_t btLevel = CdclEngine__placeSecondWatch(lCount, vData, learnt);
+    const uint32_t oldInc = st.ptr[6];
+    st.ptr[6] = ((oldInc + (oldInc >> 4)) + 1);
+    return ((((uint64_t)(btLevel)) << 32) | ((uint64_t)(lCount)));
+}
+
+AL_INTERNAL uint32_t CdclEngine__addLearntClause(al_span_u32 learnt, size_t lCount, uint32_t lbd, al_span_u32 cLits, al_span_u32 cMeta, al_span_u32 wHead, al_span_u32 wArena, al_span_u32 st) {
+    const size_t cid = ((size_t)(st.ptr[3]));
+    const size_t cOff = (cid << 2);
+    const size_t litPos = ((size_t)(st.ptr[8]));
+    if (((cOff | 2) >= cMeta.count) || ((litPos + lCount) > cLits.count)) {
+        return 4294967295ULL;
+    }
+    cMeta.ptr[cOff] = ((uint32_t)(litPos));
+    cMeta.ptr[(cOff | 1)] = ((uint32_t)(lCount));
+    cMeta.ptr[(cOff | 2)] = lbd;
+    for (size_t i = 0; i < lCount; ++i) {
+        cLits.ptr[(litPos + i)] = learnt.ptr[i];
+    }
+    st.ptr[3] = ((uint32_t)((cid + 1)));
+    st.ptr[8] = ((uint32_t)((litPos + lCount)));
+    if (lCount >= 2) {
+        const uint32_t tagged = ((((uint32_t)(cid)) << 1) | (((lCount == 2)) ? (1) : (0)));
+        CdclEngine__addWatch(learnt.ptr[0], tagged, learnt.ptr[1], wHead, wArena, st);
+        CdclEngine__addWatch(learnt.ptr[1], tagged, learnt.ptr[0], wHead, wArena, st);
+    }
+    return ((uint32_t)(cid));
+}
+
+AL_INTERNAL uint32_t CdclEngine__reduceClausePass(size_t origClauses, size_t totalC, al_span_u32 cMeta) {
+    uint32_t kept = 0;
+    for (size_t cid = origClauses; cid < totalC; ++cid) {
+        const size_t cOff = (cid << 2);
+        if ((cOff | 2) >= cMeta.count) {
+            break;
+        }
+        const uint32_t len = cMeta.ptr[(cOff | 1)];
+        const uint32_t lbd = cMeta.ptr[(cOff | 2)];
+        if (((len <= 2) || (lbd <= 2)) || ((lbd <= 4) && ((cid & 1) == 0))) {
+            kept = (kept + 1);
+        } else {
+            cMeta.ptr[(cOff | 1)] = 0;
+        }
+    }
+    return kept;
+}
+
+AL_INTERNAL uint64_t CdclEngine__compactLearntClauses(size_t origClauses, size_t totalC, al_span_u32 cLits, al_span_u32 cMeta) {
+    size_t writeCid = origClauses;
+    size_t writeLit = (((origClauses > 0)) ? ((((size_t)(cMeta.ptr[((origClauses - 1) << 2)])) + ((size_t)(cMeta.ptr[(((origClauses - 1) << 2) | 1)])))) : (0));
+    for (size_t cid = origClauses; cid < totalC; ++cid) {
+        const size_t cOff = (cid << 2);
+        if ((cOff | 2) >= cMeta.count) {
+            break;
+        }
+        const size_t len = ((size_t)(cMeta.ptr[(cOff | 1)]));
+        if (len < 2) {
+            continue;
+        }
+        const size_t base = ((size_t)(cMeta.ptr[cOff]));
+        const uint32_t lbd = cMeta.ptr[(cOff | 2)];
+        if (((base != writeLit) && ((base + len) <= cLits.count)) && ((writeLit + len) <= cLits.count)) {
+            for (size_t k = 0; k < len; ++k) {
+                cLits.ptr[(writeLit + k)] = cLits.ptr[(base + k)];
+            }
+        }
+        const size_t wOff = (writeCid << 2);
+        cMeta.ptr[wOff] = ((uint32_t)(writeLit));
+        cMeta.ptr[(wOff | 1)] = ((uint32_t)(len));
+        cMeta.ptr[(wOff | 2)] = lbd;
+        writeLit = (writeLit + len);
+        writeCid = (writeCid + 1);
+    }
+    return ((((uint64_t)(writeCid)) << 32) | ((uint64_t)(writeLit)));
+}
+
+AL_INTERNAL void CdclEngine__reduceDatabase(size_t origClauses, al_span_u32 cLits, al_span_u32 cMeta, al_span_u32 wHead, al_span_u32 wArena, al_span_u32 st) {
+    const size_t totalC = ((size_t)(st.ptr[3]));
+    const uint32_t _kept = CdclEngine__reduceClausePass(origClauses, totalC, cMeta);
+    (void)_kept;
+    const uint64_t packed = CdclEngine__compactLearntClauses(origClauses, totalC, cLits, cMeta);
+    const size_t writeCid = ((size_t)((packed >> 32)));
+    st.ptr[3] = ((uint32_t)(writeCid));
+    st.ptr[8] = ((uint32_t)((packed & 4294967295ULL)));
+    const size_t litSlots = ((size_t)(st.ptr[12]));
+    for (size_t li = 0; li < litSlots; ++li) {
+        if (li < wHead.count) {
+            wHead.ptr[li] = 0;
+        }
+    }
+    st.ptr[4] = 0;
+    for (size_t cid = 0; cid < writeCid; ++cid) {
+        const size_t cOff = (cid << 2);
+        if ((cOff | 1) >= cMeta.count) {
+            break;
+        }
+        const size_t len = ((size_t)(cMeta.ptr[(cOff | 1)]));
+        const size_t base = ((size_t)(cMeta.ptr[cOff]));
+        if ((len < 2) || ((base + 1) >= cLits.count)) {
+            continue;
+        }
+        const uint32_t tagged = ((((uint32_t)(cid)) << 1) | (((len == 2)) ? (1) : (0)));
+        CdclEngine__addWatch(cLits.ptr[base], tagged, cLits.ptr[(base + 1)], wHead, wArena, st);
+        CdclEngine__addWatch(cLits.ptr[(base + 1)], tagged, cLits.ptr[base], wHead, wArena, st);
+    }
+    st.ptr[10] = ((uint32_t)((writeCid - origClauses)));
+}
+
+AL_INTERNAL uint32_t CdclEngine__pickDecisionVar(al_span_u8 vBytes, al_span_u32 vData, al_span_u32 st) {
+    for (size_t _pop = 0; _pop < 262144; ++_pop) {
+        const size_t sz = ((size_t)(st.ptr[5]));
+        if (sz == 0) {
+            return 0;
+        }
+        const uint32_t top = vData.ptr[5];
+        const size_t newSz = (sz - 1);
+        st.ptr[5] = ((uint32_t)(newSz));
+        const size_t tOff = (((size_t)(top)) << 3);
+        if ((tOff | 4) < vData.count) {
+            vData.ptr[(tOff | 4)] = 0;
+        }
+        if (newSz > 0) {
+            const uint32_t last = vData.ptr[((newSz << 3) | 5)];
+            vData.ptr[5] = last;
+            const size_t lOff = (((size_t)(last)) << 3);
+            if ((lOff | 4) < vData.count) {
+                vData.ptr[(lOff | 4)] = 1;
+            }
+            CdclEngine__heapSiftDown(0, newSz, vData);
+        }
+        const size_t bOff = (((size_t)(top)) << 1);
+        if ((bOff < vBytes.count) && (vBytes.ptr[bOff] == 0)) {
+            return top;
+        }
+    }
+    return 0;
+}
+
+AL_INTERNAL void CdclEngine__appendRup(al_span_u32 clause, size_t cLen, al_span_u32 outRup, al_span_u32 st) {
+    const size_t p = ((size_t)(st.ptr[13]));
+    if ((outRup.count == 0) || (((p + cLen) + 1) > outRup.count)) {
+        return;
+    }
+    for (size_t i = 0; i < cLen; ++i) {
+        outRup.ptr[(p + i)] = clause.ptr[i];
+    }
+    outRup.ptr[(p + cLen)] = 0;
+    st.ptr[13] = ((uint32_t)(((p + cLen) + 1)));
+}
+
+AL_INTERNAL uint32_t CdclEngine__loadCnf(al_span_u32 cnf, size_t cnfLen, al_span_u32 cLits, al_span_u32 cMeta, al_span_u32 wHead, al_span_u32 wArena, al_span_u8 vBytes, al_span_u32 vData, al_span_u32 st) {
+    size_t pos = 0;
+    for (size_t _cl = 0; _cl < 1048576; ++_cl) {
+        if (pos >= cnfLen) {
+            break;
+        }
+        size_t len = 0;
+        const size_t startPos = ((size_t)(st.ptr[8]));
+        for (size_t _l = 0; _l < 4096; ++_l) {
+            if (pos >= cnfLen) {
+                break;
+            }
+            const uint32_t lit = cnf.ptr[pos];
+            pos = (pos + 1);
+            if (lit == 0) {
+                break;
+            }
+            if ((startPos + len) < cLits.count) {
+                cLits.ptr[(startPos + len)] = lit;
+                len = (len + 1);
+            }
+        }
+        if (len == 0) {
+            return 0;
+        }
+        if (len == 1) {
+            if ((!(CdclEngine__enqueue(cLits.ptr[startPos], 0, vBytes, vData, st)))) {
+                return 0;
+            }
+        } else {
+            const size_t cid = ((size_t)(st.ptr[3]));
+            const size_t cOff = (cid << 2);
+            if ((cOff | 1) >= cMeta.count) {
+                return 2;
+            }
+            cMeta.ptr[cOff] = ((uint32_t)(startPos));
+            cMeta.ptr[(cOff | 1)] = ((uint32_t)(len));
+            st.ptr[3] = ((uint32_t)((cid + 1)));
+            st.ptr[8] = ((uint32_t)((startPos + len)));
+            const uint32_t tagged = ((((uint32_t)(cid)) << 1) | (((len == 2)) ? (1) : (0)));
+            CdclEngine__addWatch(cLits.ptr[startPos], tagged, cLits.ptr[(startPos + 1)], wHead, wArena, st);
+            CdclEngine__addWatch(cLits.ptr[(startPos + 1)], tagged, cLits.ptr[startPos], wHead, wArena, st);
+        }
+    }
+    return 1;
+}
+
+AL_INTERNAL uint32_t CdclEngine__applyLearntClause(size_t origClauses, size_t lCount, uint32_t lbd, al_span_u32 learnt, al_span_u32 cLits, al_span_u32 cMeta, al_span_u32 wHead, al_span_u32 wArena, al_span_u8 vBytes, al_span_u32 vData, al_span_u32 outRup, al_span_u32 st) {
+    if (lCount == 1) {
+        if ((!(CdclEngine__enqueue(learnt.ptr[0], 0, vBytes, vData, st)))) {
+            CdclEngine__appendRup(learnt, 0, outRup, st);
+            return 0;
+        }
+        return 3;
+    }
+    const uint32_t newCid = CdclEngine__addLearntClause(learnt, lCount, lbd, cLits, cMeta, wHead, wArena, st);
+    if (newCid == 4294967295ULL) {
+        CdclEngine__backtrackTo(0, vBytes, vData, st);
+        CdclEngine__reduceDatabase(origClauses, cLits, cMeta, wHead, wArena, st);
+        const uint32_t retryCid = CdclEngine__addLearntClause(learnt, lCount, lbd, cLits, cMeta, wHead, wArena, st);
+        if (retryCid == 4294967295ULL) {
+            return 2;
+        }
+        st.ptr[10] = (st.ptr[10] + 1);
+        return 3;
+    }
+    st.ptr[10] = (st.ptr[10] + 1);
+    const bool _ok = CdclEngine__enqueue(learnt.ptr[0], (newCid + 1), vBytes, vData, st);
+    (void)_ok;
+    return 3;
+}
+
+AL_INTERNAL uint32_t CdclEngine__decideNext(al_span_u8 vBytes, al_span_u32 vData, al_span_u32 st) {
+    const uint32_t nextV = CdclEngine__pickDecisionVar(vBytes, vData, st);
+    if (nextV == 0) {
+        return 1;
+    }
+    const size_t curLvl = ((size_t)(st.ptr[2]));
+    if (((curLvl << 3) | 7) >= vData.count) {
+        return 2;
+    }
+    vData.ptr[((curLvl << 3) | 7)] = st.ptr[0];
+    st.ptr[2] = ((uint32_t)((curLvl + 1)));
+    const uint32_t negBit = (((vBytes.ptr[((((size_t)(nextV)) << 1) | 1)] == 1)) ? (0) : (1));
+    const bool _ok = CdclEngine__enqueue(((nextV << 1) | negBit), 0, vBytes, vData, st);
+    (void)_ok;
+    return 3;
+}
+
+AL_INTERNAL uint32_t CdclEngine__runSearchLoop(size_t origClauses, uint32_t maxConflicts, al_span_u32 cLits, al_span_u32 cMeta, al_span_u32 wHead, al_span_u32 wArena, al_span_u8 vBytes, al_span_u32 vData, al_span_u32 learnt, al_span_u32 lbdMark, al_span_u32 outRup, al_span_u32 st) {
+    uint32_t conflicts = 0;
+    uint32_t restartCount = 1;
+    uint32_t nextRestart = (CdclEngine__luby(1) * 100);
+    uint32_t learntLimit = 1500;
+    const size_t loopCap = ((((size_t)(maxConflicts)) * 16) + 4096);
+    for (size_t _iter = 0; _iter < loopCap; ++_iter) {
+        const uint32_t confl = CdclEngine__propagate(cLits, cMeta, wHead, wArena, vBytes, vData, st);
+        if (confl == 4294967295ULL) {
+            const uint32_t d = CdclEngine__decideNext(vBytes, vData, st);
+            if (d != 3) {
+                return d;
+            }
+            continue;
+        }
+        if (st.ptr[2] == 0) {
+            CdclEngine__appendRup(learnt, 0, outRup, st);
+            return 0;
+        }
+        conflicts = (conflicts + 1);
+        if (conflicts >= maxConflicts) {
+            return 2;
+        }
+        const uint64_t packed = CdclEngine__analyze1UIP(confl, cLits, cMeta, vData, learnt, st);
+        const uint32_t btLevel = ((uint32_t)((packed >> 32)));
+        const size_t lCount = ((size_t)((packed & 4294967295ULL)));
+        const uint32_t lbd = CdclEngine__computeLbd(learnt, lCount, vData, lbdMark, st);
+        CdclEngine__appendRup(learnt, lCount, outRup, st);
+        CdclEngine__backtrackTo(btLevel, vBytes, vData, st);
+        const uint32_t applied = CdclEngine__applyLearntClause(origClauses, lCount, lbd, learnt, cLits, cMeta, wHead, wArena, vBytes, vData, outRup, st);
+        if (applied != 3) {
+            return applied;
+        }
+        if (conflicts >= nextRestart) {
+            restartCount = (restartCount + 1);
+            nextRestart = (conflicts + (CdclEngine__luby(restartCount) * 100));
+            CdclEngine__backtrackTo(0, vBytes, vData, st);
+            if (st.ptr[10] >= learntLimit) {
+                CdclEngine__reduceDatabase(origClauses, cLits, cMeta, wHead, wArena, st);
+                learntLimit = ((learntLimit + (learntLimit >> 2)) + 250);
+            }
+        }
+    }
+    return 2;
+}
+
+AL_INTERNAL size_t CdclEngine__clampArenaSize(size_t need) {
+    if (need < 4096) {
+        return 4096;
+    } else {
+        if (need > 4194304) {
+            return 4194304;
+        } else {
+            return need;
+        }
+    }
+}
+
+AL_INTERNAL uint32_t CdclEngine__solveWithRup(al_span_u32 cnf, size_t cnfLen, size_t numVars, uint32_t maxConflicts, al_span_u8 outValues, al_span_u32 outRup, al_span_usize outRupLen) {
+    if (((numVars == 0) || (numVars > 262140)) || ((numVars + 1) > outValues.count)) {
+        return 2;
+    }
+    const size_t litSlots = ((numVars + 2) * 2);
+    const size_t litsCap = CdclEngine__clampArenaSize(((cnfLen * 8) + 8192));
+    const size_t metaCap = litsCap;
+    const size_t watchCap = (litsCap * 2);
+    al_span_u32 cLits = al_heap_alloc_u32((size_t)(litsCap));
+    al_span_u32 cMeta = al_heap_alloc_u32((size_t)(metaCap));
+    al_span_u32 wHead = al_heap_alloc_u32((size_t)(litSlots));
+    al_span_u32 wArena = al_heap_alloc_u32((size_t)(watchCap));
+    al_span_u8 vBytes = al_heap_alloc_u8((size_t)(((numVars + 2) << 1)));
+    al_span_u32 vData = al_heap_alloc_u32((size_t)(((numVars + 2) << 3)));
+    al_span_u32 learnt = al_heap_alloc_u32((size_t)((numVars + 2)));
+    al_span_u32 lbdMark = al_heap_alloc_u32((size_t)((numVars + 2)));
+    uint32_t __al_stack_st[16] = { 0 };
+    al_span_u32 st = { .ptr = __al_stack_st, .count = 16u };
+    st.ptr[0] = 0;
+    st.ptr[1] = 0;
+    st.ptr[2] = 0;
+    st.ptr[3] = 0;
+    st.ptr[4] = 0;
+    st.ptr[5] = 0;
+    st.ptr[6] = 16;
+    st.ptr[7] = 1;
+    st.ptr[8] = 0;
+    st.ptr[9] = 1;
+    st.ptr[10] = 0;
+    st.ptr[11] = ((uint32_t)(numVars));
+    st.ptr[12] = ((uint32_t)(litSlots));
+    st.ptr[13] = 0;
+    st.ptr[14] = 0;
+    st.ptr[15] = 0;
+    for (size_t i = 0; i < (numVars + 1); ++i) {
+        vBytes.ptr[(i << 1)] = 0;
+        vBytes.ptr[((i << 1) | 1)] = 2;
+        vData.ptr[((i << 3) | 3)] = 16;
+    }
+    for (size_t v = 1; v < (numVars + 1); ++v) {
+        CdclEngine__heapInsert(((uint32_t)(v)), vData, st);
+    }
+    const uint32_t loaded = CdclEngine__loadCnf(cnf, cnfLen, cLits, cMeta, wHead, wArena, vBytes, vData, st);
+    if (loaded != 1) {
+        if (loaded == 0) {
+            CdclEngine__appendRup(learnt, 0, outRup, st);
+        }
+        if (outRupLen.count > 0) {
+            outRupLen.ptr[0] = ((size_t)(st.ptr[13]));
+        }
+        { const uint32_t __al_ret = loaded;
+            free((cLits).ptr);
+            free((cMeta).ptr);
+            free((wHead).ptr);
+            free((wArena).ptr);
+            free((vBytes).ptr);
+            free((vData).ptr);
+            free((learnt).ptr);
+            free((lbdMark).ptr);
+            return __al_ret; }
+    }
+    const uint32_t res = CdclEngine__runSearchLoop(((size_t)(st.ptr[3])), maxConflicts, cLits, cMeta, wHead, wArena, vBytes, vData, learnt, lbdMark, outRup, st);
+    if (res == 1) {
+        for (size_t v = 1; v < (numVars + 1); ++v) {
+            outValues.ptr[v] = vBytes.ptr[(v << 1)];
+        }
+    }
+    if (outRupLen.count > 0) {
+        outRupLen.ptr[0] = ((size_t)(st.ptr[13]));
+    }
+    { const uint32_t __al_ret = res;
+        free((cLits).ptr);
+        free((cMeta).ptr);
+        free((wHead).ptr);
+        free((wArena).ptr);
+        free((vBytes).ptr);
+        free((vData).ptr);
+        free((learnt).ptr);
+        free((lbdMark).ptr);
+        return __al_ret; }
+}
+
+AL_INTERNAL uint32_t CdclEngine__solve(al_span_u32 cnf, size_t cnfLen, size_t numVars, uint32_t maxConflicts, al_span_u8 outValues) {
+    uint32_t __al_stack_noRup[2] = { 0 };
+    al_span_u32 noRup = { .ptr = __al_stack_noRup, .count = 2u };
+    size_t __al_stack_noLen[2] = { 0 };
+    al_span_usize noLen = { .ptr = __al_stack_noLen, .count = 2u };
+    return CdclEngine__solveWithRup(cnf, cnfLen, numVars, maxConflicts, outValues, noRup, noLen);
+}
+
+AL_INTERNAL bool SmtParser__sliceEq(al_span_u8 src, size_t off, size_t len, al_span_u8 bytes) {
+    if ((len != bytes.count) || ((off + len) > src.count)) {
+        return false;
+    }
+    for (size_t i = 0; i < len; ++i) {
+        if (src.ptr[(off + i)] != bytes.ptr[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+AL_INTERNAL bool SmtParser__isSpace(uint8_t b) {
+    return ((((b == 32) || (b == 9)) || (b == 10)) || (b == 13));
+}
+
+AL_INTERNAL bool SmtParser__isAtomChar(uint8_t b) {
+    return ((((!(SmtParser__isSpace(b))) && (b != 40)) && (b != 41)) && (b != 59));
+}
+
+AL_INTERNAL void SmtParser__skipWs(al_span_u8 src, size_t srcLen, al_span_usize p) {
+    size_t pos = p.ptr[0];
+    for (size_t _w = 0; _w < 1048576; ++_w) {
+        if ((pos >= srcLen) || (pos >= src.count)) {
+            break;
+        }
+        const uint8_t b = src.ptr[pos];
+        if (SmtParser__isSpace(b)) {
+            pos = (pos + 1);
+        } else {
+            if (b == 59) {
+                for (size_t _c = 0; _c < 65536; ++_c) {
+                    if ((pos >= srcLen) || (pos >= src.count)) {
+                        break;
+                    }
+                    const uint8_t cb = src.ptr[pos];
+                    pos = (pos + 1);
+                    if (cb == 10) {
+                        break;
+                    }
+                }
+            } else {
+                break;
+            }
+        }
+    }
+    p.ptr[0] = pos;
+}
+
+AL_INTERNAL size_t SmtParser__scanQuotedAtom(al_span_u8 src, size_t srcLen, size_t pos) {
+    size_t cur = (pos + 1);
+    for (size_t _q = 0; _q < 4096; ++_q) {
+        if ((cur >= srcLen) || (cur >= src.count)) {
+            break;
+        }
+        if (src.ptr[cur] == 124) {
+            return (cur + 1);
+        }
+        cur = (cur + 1);
+    }
+    return cur;
+}
+
+AL_INTERNAL size_t SmtParser__scanPlainAtom(al_span_u8 src, size_t srcLen, size_t pos) {
+    size_t cur = pos;
+    for (size_t _a = 0; _a < 4096; ++_a) {
+        if (((cur >= srcLen) || (cur >= src.count)) || (!(SmtParser__isAtomChar(src.ptr[cur])))) {
+            break;
+        }
+        cur = (cur + 1);
+    }
+    return cur;
+}
+
+AL_INTERNAL uint32_t SmtParser__nextTok(al_span_u8 src, size_t srcLen, al_span_usize p, al_span_usize tok) {
+    SmtParser__skipWs(src, srcLen, p);
+    const size_t pos = p.ptr[0];
+    if ((pos >= srcLen) || (pos >= src.count)) {
+        tok.ptr[0] = pos;
+        tok.ptr[1] = 0;
+        return 0;
+    }
+    const uint8_t b = src.ptr[pos];
+    if ((b == 40) || (b == 41)) {
+        tok.ptr[0] = pos;
+        tok.ptr[1] = 1;
+        p.ptr[0] = (pos + 1);
+        return (((b == 40)) ? (1) : (2));
+    }
+    const size_t end = (((b == 124)) ? (SmtParser__scanQuotedAtom(src, srcLen, pos)) : (SmtParser__scanPlainAtom(src, srcLen, pos)));
+    tok.ptr[0] = pos;
+    tok.ptr[1] = (end - pos);
+    p.ptr[0] = end;
+    return 3;
+}
+
+AL_INTERNAL uint32_t SmtParser__peekKind(al_span_u8 src, size_t srcLen, al_span_usize p) {
+    size_t __al_stack_tmpP[1] = { 0 };
+    al_span_usize tmpP = { .ptr = __al_stack_tmpP, .count = 1u };
+    tmpP.ptr[0] = p.ptr[0];
+    size_t __al_stack_tmpT[2] = { 0 };
+    al_span_usize tmpT = { .ptr = __al_stack_tmpT, .count = 2u };
+    tmpT.ptr[0] = 0;
+    tmpT.ptr[1] = 0;
+    return SmtParser__nextTok(src, srcLen, tmpP, tmpT);
+}
+
+AL_INTERNAL bool SmtParser__skipSexpr(al_span_u8 src, size_t srcLen, al_span_usize p) {
+    size_t __al_stack_tok[2] = { 0 };
+    al_span_usize tok = { .ptr = __al_stack_tok, .count = 2u };
+    tok.ptr[0] = 0;
+    tok.ptr[1] = 0;
+    const uint32_t k = SmtParser__nextTok(src, srcLen, p, tok);
+    if ((k == 0) || (k == 2)) {
+        return false;
+    }
+    if (k == 3) {
+        return true;
+    }
+    uint32_t depth = 1;
+    for (size_t _s = 0; _s < 1048576; ++_s) {
+        const uint32_t nk = SmtParser__nextTok(src, srcLen, p, tok);
+        if (nk == 0) {
+            return false;
+        }
+        if (nk == 1) {
+            depth = (depth + 1);
+        } else {
+            if (nk == 2) {
+                depth = (depth - 1);
+                if (depth == 0) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+AL_INTERNAL uint64_t SmtParser__parseDecU64(al_span_u8 src, size_t off, size_t len) {
+    uint64_t v = 0;
+    for (size_t i = 0; i < len; ++i) {
+        if ((off + i) >= src.count) {
+            break;
+        }
+        const uint8_t b = src.ptr[(off + i)];
+        if ((b >= 48) && (b <= 57)) {
+            v = ((v * 10) + ((uint64_t)((b - 48))));
+        }
+    }
+    return v;
+}
+
+AL_INTERNAL uint64_t SmtParser__hexNibble(uint8_t b) {
+    if ((b >= 48) && (b <= 57)) {
+        return ((uint64_t)((b - 48)));
+    }
+    if ((b >= 97) && (b <= 102)) {
+        return ((uint64_t)((b - 87)));
+    }
+    if ((b >= 65) && (b <= 70)) {
+        return ((uint64_t)((b - 55)));
+    }
+    return 0;
+}
+
+AL_INTERNAL uint64_t SmtParser__parseHexU64(al_span_u8 src, size_t off, size_t len) {
+    uint64_t v = 0;
+    for (size_t i = 0; i < len; ++i) {
+        if ((off + i) >= src.count) {
+            break;
+        }
+        v = ((v << 4) | SmtParser__hexNibble(src.ptr[(off + i)]));
+    }
+    return v;
+}
+
+AL_INTERNAL uint64_t SmtParser__parseBinU64(al_span_u8 src, size_t off, size_t len) {
+    uint64_t v = 0;
+    for (size_t i = 0; i < len; ++i) {
+        if ((off + i) >= src.count) {
+            break;
+        }
+        v = ((v << 1) | (((src.ptr[(off + i)] == 49)) ? (1) : (0)));
+    }
+    return v;
+}
+
+AL_INTERNAL bool SmtParser__isCommutativeKind(uint32_t k) {
+    return ((((((((((k == 5) || (k == 6)) || (k == 7)) || (k == 9)) || (k == 10)) || (k == 14)) || (k == 15)) || (k == 16)) || (k == 17)) || (k == 19));
+}
+
+AL_INTERNAL uint32_t SmtParser__findExistingNode(al_span_u32 nodes, size_t count, uint32_t kind, uint32_t sort, uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
+    const size_t scanStart = (((count > 1024)) ? ((count - 1024)) : (0));
+    for (size_t i = scanStart; i < count; ++i) {
+        const size_t base = (i * 6);
+        if ((((((nodes.ptr[base] == kind) && (nodes.ptr[(base + 1)] == sort)) && (nodes.ptr[(base + 2)] == a)) && (nodes.ptr[(base + 3)] == b)) && (nodes.ptr[(base + 4)] == c)) && (nodes.ptr[(base + 5)] == d)) {
+            return ((uint32_t)(i));
+        }
+    }
+    return 4294967295ULL;
+}
+
+AL_INTERNAL uint32_t SmtParser__canonicalizeOrder(al_span_u32 nodes, al_span_u32 st, uint32_t kind, uint32_t a, uint32_t b) {
+    if ((kind == 28) || (kind == 32)) {
+        const uint32_t inner = SmtParser__addNode(nodes, st, (kind - 1), 0, b, a, 0, 0);
+        return SmtParser__addNode(nodes, st, 4, 0, inner, 0, 0, 0);
+    }
+    if ((kind == 29) || (kind == 33)) {
+        return SmtParser__addNode(nodes, st, (kind - 2), 0, b, a, 0, 0);
+    }
+    const uint32_t inner = SmtParser__addNode(nodes, st, (kind - 3), 0, a, b, 0, 0);
+    return SmtParser__addNode(nodes, st, 4, 0, inner, 0, 0, 0);
+}
+
+AL_INTERNAL uint32_t SmtParser__addNode(al_span_u32 nodes, al_span_u32 st, uint32_t kind, uint32_t sort, uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
+    if ((((((kind == 28) || (kind == 29)) || (kind == 30)) || (kind == 32)) || (kind == 33)) || (kind == 34)) {
+        return SmtParser__canonicalizeOrder(nodes, st, kind, a, b);
+    }
+    uint32_t na = a;
+    uint32_t nb = b;
+    if (SmtParser__isCommutativeKind(kind) && (na > nb)) {
+        na = b;
+        nb = a;
+    }
+    const size_t id = ((size_t)(st.ptr[0]));
+    const uint32_t existing = SmtParser__findExistingNode(nodes, id, kind, sort, na, nb, c, d);
+    if (existing != 4294967295ULL) {
+        return existing;
+    }
+    const size_t base = (id * 6);
+    if ((base + 6) > nodes.count) {
+        st.ptr[4] = 1;
+        return 4294967295ULL;
+    }
+    nodes.ptr[base] = kind;
+    nodes.ptr[(base + 1)] = sort;
+    nodes.ptr[(base + 2)] = na;
+    nodes.ptr[(base + 3)] = nb;
+    nodes.ptr[(base + 4)] = c;
+    nodes.ptr[(base + 5)] = d;
+    st.ptr[0] = ((uint32_t)((id + 1)));
+    return ((uint32_t)(id));
+}
+
+AL_INTERNAL uint32_t SmtParser__addBvConst64(al_span_u32 nodes, al_span_u32 st, uint32_t width, uint64_t val) {
+    const uint32_t lo = ((uint32_t)((val & 4294967295ULL)));
+    const uint32_t hi = ((uint32_t)(((val >> 32) & 4294967295ULL)));
+    return SmtParser__addNode(nodes, st, 2, width, lo, hi, 0, 0);
+}
+
+AL_INTERNAL uint32_t SmtParser__addSymbol(al_span_u32 syms, al_span_u32 st, size_t off, size_t len, uint32_t sort, uint32_t flags) {
+    const size_t id = ((size_t)(st.ptr[1]));
+    const size_t base = (id * 4);
+    if ((base + 4) > syms.count) {
+        st.ptr[4] = 1;
+        return 4294967295ULL;
+    }
+    syms.ptr[base] = ((uint32_t)(off));
+    syms.ptr[(base + 1)] = ((uint32_t)(len));
+    syms.ptr[(base + 2)] = sort;
+    syms.ptr[(base + 3)] = flags;
+    st.ptr[1] = ((uint32_t)((id + 1)));
+    return ((uint32_t)(id));
+}
+
+AL_INTERNAL uint32_t SmtParser__lookupSymbol(al_span_u8 src, al_span_u32 syms, size_t symCount, size_t off, size_t len) {
+    size_t i = symCount;
+    for (size_t _s = 0; _s < 8192; ++_s) {
+        if (i == 0) {
+            break;
+        }
+        i = (i - 1);
+        const size_t base = (i * 4);
+        if (((base + 4) <= syms.count) && (((size_t)(syms.ptr[(base + 1)])) == len)) {
+            const size_t sOff = ((size_t)(syms.ptr[base]));
+            bool same = true;
+            for (size_t k = 0; k < len; ++k) {
+                if ((((sOff + k) >= src.count) || ((off + k) >= src.count)) || (src.ptr[(sOff + k)] != src.ptr[(off + k)])) {
+                    same = false;
+                    break;
+                }
+            }
+            if (same) {
+                return ((uint32_t)(i));
+            }
+        }
+    }
+    return 4294967295ULL;
+}
+
+AL_INTERNAL uint32_t SmtParser__parseSort(al_span_u8 src, size_t srcLen, al_span_usize p) {
+    size_t __al_stack_tok[2] = { 0 };
+    al_span_usize tok = { .ptr = __al_stack_tok, .count = 2u };
+    tok.ptr[0] = 0;
+    tok.ptr[1] = 0;
+    const uint32_t k = SmtParser__nextTok(src, srcLen, p, tok);
+    if (k == 3) {
+        if (SmtParser__sliceEq(src, tok.ptr[0], tok.ptr[1], (al_span_u8){ .ptr = (uint8_t *)"Bool", .count = 4u })) {
+            return 0;
+        }
+        return 4294967295ULL;
+    }
+    if (k != 1) {
+        return 4294967295ULL;
+    }
+    const uint32_t hk = SmtParser__nextTok(src, srcLen, p, tok);
+    if (hk != 3) {
+        return 4294967295ULL;
+    }
+    if (SmtParser__sliceEq(src, tok.ptr[0], tok.ptr[1], (al_span_u8){ .ptr = (uint8_t *)"_", .count = 1u })) {
+        const uint32_t _bv = SmtParser__nextTok(src, srcLen, p, tok);
+        (void)_bv;
+        const uint32_t _wk = SmtParser__nextTok(src, srcLen, p, tok);
+        (void)_wk;
+        const uint32_t w = ((uint32_t)(SmtParser__parseDecU64(src, tok.ptr[0], tok.ptr[1])));
+        const uint32_t _rp = SmtParser__nextTok(src, srcLen, p, tok);
+        (void)_rp;
+        return w;
+    }
+    if (SmtParser__sliceEq(src, tok.ptr[0], tok.ptr[1], (al_span_u8){ .ptr = (uint8_t *)"Array", .count = 5u })) {
+        const uint32_t idxSort = SmtParser__parseSort(src, srcLen, p);
+        const uint32_t elemSort = SmtParser__parseSort(src, srcLen, p);
+        const uint32_t _rp = SmtParser__nextTok(src, srcLen, p, tok);
+        (void)_rp;
+        if ((idxSort == 4294967295ULL) || (elemSort == 4294967295ULL)) {
+            return 4294967295ULL;
+        }
+        return ((65536 | ((idxSort & 255) << 8)) | (elemSort & 255));
+    }
+    return 4294967295ULL;
+}
+
+AL_INTERNAL uint32_t SmtParser__opCodeBool(al_span_u8 src, size_t off, size_t len) {
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"not", .count = 3u })) {
+        return 4;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"and", .count = 3u })) {
+        return 5;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"or", .count = 2u })) {
+        return 6;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"xor", .count = 3u })) {
+        return 7;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"=>", .count = 2u })) {
+        return 8;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"=", .count = 1u })) {
+        return 9;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"distinct", .count = 8u })) {
+        return 10;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"ite", .count = 3u })) {
+        return 11;
+    }
+    return 0;
+}
+
+AL_INTERNAL uint32_t SmtParser__opCodeBvBit(al_span_u8 src, size_t off, size_t len) {
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"bvnot", .count = 5u })) {
+        return 12;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"bvneg", .count = 5u })) {
+        return 13;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"bvand", .count = 5u })) {
+        return 14;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"bvor", .count = 4u })) {
+        return 15;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"bvxor", .count = 5u })) {
+        return 16;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"bvshl", .count = 5u })) {
+        return 24;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"bvlshr", .count = 6u })) {
+        return 25;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"bvashr", .count = 6u })) {
+        return 26;
+    }
+    return 0;
+}
+
+AL_INTERNAL uint32_t SmtParser__opCodeBvArith(al_span_u8 src, size_t off, size_t len) {
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"bvadd", .count = 5u })) {
+        return 17;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"bvsub", .count = 5u })) {
+        return 18;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"bvmul", .count = 5u })) {
+        return 19;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"bvudiv", .count = 6u })) {
+        return 20;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"bvurem", .count = 6u })) {
+        return 21;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"bvsdiv", .count = 6u })) {
+        return 22;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"bvsrem", .count = 6u })) {
+        return 23;
+    }
+    return 0;
+}
+
+AL_INTERNAL uint32_t SmtParser__opCodeBvCmp(al_span_u8 src, size_t off, size_t len) {
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"bvult", .count = 5u })) {
+        return 27;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"bvule", .count = 5u })) {
+        return 28;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"bvugt", .count = 5u })) {
+        return 29;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"bvuge", .count = 5u })) {
+        return 30;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"bvslt", .count = 5u })) {
+        return 31;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"bvsle", .count = 5u })) {
+        return 32;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"bvsgt", .count = 5u })) {
+        return 33;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"bvsge", .count = 5u })) {
+        return 34;
+    }
+    return 0;
+}
+
+AL_INTERNAL uint32_t SmtParser__opCodeArr(al_span_u8 src, size_t off, size_t len) {
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"concat", .count = 6u })) {
+        return 35;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"select", .count = 6u })) {
+        return 39;
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"store", .count = 5u })) {
+        return 40;
+    }
+    return 0;
+}
+
+AL_INTERNAL uint32_t SmtParser__matchOpCode(al_span_u8 src, size_t off, size_t len) {
+    const uint32_t a = SmtParser__opCodeBool(src, off, len);
+    if (a != 0) {
+        return a;
+    }
+    const uint32_t b = SmtParser__opCodeBvBit(src, off, len);
+    if (b != 0) {
+        return b;
+    }
+    const uint32_t c = SmtParser__opCodeBvArith(src, off, len);
+    if (c != 0) {
+        return c;
+    }
+    const uint32_t d = SmtParser__opCodeBvCmp(src, off, len);
+    if (d != 0) {
+        return d;
+    } else {
+        return SmtParser__opCodeArr(src, off, len);
+    }
+}
+
+AL_INTERNAL uint32_t SmtParser__parseBitLiteral(al_span_u8 src, size_t off, size_t len, al_span_u32 nodes, al_span_u32 st) {
+    if ((len >= 2) && (src.ptr[off] == 35)) {
+        if (src.ptr[(off + 1)] == 98) {
+            const size_t bits = (len - 2);
+            if (bits <= 64) {
+                const uint64_t v = SmtParser__parseBinU64(src, (off + 2), bits);
+                return SmtParser__addBvConst64(nodes, st, ((uint32_t)(bits)), v);
+            }
+            const size_t hiBits = (bits - 64);
+            const uint32_t hiN = SmtParser__addBvConst64(nodes, st, ((uint32_t)(hiBits)), SmtParser__parseBinU64(src, (off + 2), hiBits));
+            const uint32_t loN = SmtParser__addBvConst64(nodes, st, 64, SmtParser__parseBinU64(src, ((off + 2) + hiBits), 64));
+            return SmtParser__addNode(nodes, st, 35, ((uint32_t)(bits)), hiN, loN, 0, 0);
+        }
+        if (src.ptr[(off + 1)] == 120) {
+            const size_t nibs = (len - 2);
+            const size_t bits = (nibs * 4);
+            if (bits <= 64) {
+                const uint64_t v = SmtParser__parseHexU64(src, (off + 2), nibs);
+                return SmtParser__addBvConst64(nodes, st, ((uint32_t)(bits)), v);
+            }
+            const size_t hiNibs = (nibs - 16);
+            const uint32_t hiN = SmtParser__addBvConst64(nodes, st, ((uint32_t)((hiNibs * 4))), SmtParser__parseHexU64(src, (off + 2), hiNibs));
+            const uint32_t loN = SmtParser__addBvConst64(nodes, st, 64, SmtParser__parseHexU64(src, ((off + 2) + hiNibs), 16));
+            return SmtParser__addNode(nodes, st, 35, ((uint32_t)(bits)), hiN, loN, 0, 0);
+        }
+    }
+    return 4294967295ULL;
+}
+
+AL_INTERNAL uint32_t SmtParser__parseAtomExpr(al_span_u8 src, size_t off, size_t len, al_span_u32 syms, al_span_u32 symVal, al_span_u32 nodes, al_span_u32 st) {
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"true", .count = 4u })) {
+        return SmtParser__addNode(nodes, st, 1, 0, 1, 0, 0, 0);
+    }
+    if (SmtParser__sliceEq(src, off, len, (al_span_u8){ .ptr = (uint8_t *)"false", .count = 5u })) {
+        return SmtParser__addNode(nodes, st, 1, 0, 0, 0, 0, 0);
+    }
+    const uint32_t litNode = SmtParser__parseBitLiteral(src, off, len, nodes, st);
+    if (litNode != 4294967295ULL) {
+        return litNode;
+    }
+    const uint32_t sid = SmtParser__lookupSymbol(src, syms, ((size_t)(st.ptr[1])), off, len);
+    if (sid == 4294967295ULL) {
+        st.ptr[4] = 1;
+        return 4294967295ULL;
+    }
+    const size_t base = (((size_t)(sid)) * 4);
+    if (syms.ptr[(base + 3)] == 1) {
+        return symVal.ptr[((size_t)(sid))];
+    }
+    return SmtParser__addNode(nodes, st, 3, syms.ptr[(base + 2)], sid, 0, 0, 0);
+}
+
+AL_INTERNAL uint32_t SmtParser__nodeSort(al_span_u32 nodes, uint32_t id) {
+    const size_t idx = ((((size_t)(id)) * 6) + 1);
+    if (idx < nodes.count) {
+        return nodes.ptr[idx];
+    } else {
+        return 0;
+    }
+}
+
+AL_INTERNAL uint32_t SmtParser__resultSortOf(uint32_t op, al_span_u32 nodes, uint32_t a, uint32_t b) {
+    if ((op <= 10) || ((op >= 27) && (op <= 34))) {
+        return 0;
+    }
+    if (op == 11) {
+        return SmtParser__nodeSort(nodes, b);
+    }
+    if (op == 35) {
+        return (SmtParser__nodeSort(nodes, a) + SmtParser__nodeSort(nodes, b));
+    }
+    if (op == 39) {
+        return (SmtParser__nodeSort(nodes, a) & 255);
+    }
+    return SmtParser__nodeSort(nodes, a);
+}
+
+AL_INTERNAL uint32_t SmtParser__parseAsConst(al_span_u8 src, size_t srcLen, al_span_usize p, al_span_u32 syms, al_span_u32 symVal, al_span_u32 nodes, al_span_u32 argsPool, al_span_u32 st, uint32_t depth) {
+    size_t __al_stack_tok[2] = { 0 };
+    al_span_usize tok = { .ptr = __al_stack_tok, .count = 2u };
+    tok.ptr[0] = 0;
+    tok.ptr[1] = 0;
+    const uint32_t _ck = SmtParser__nextTok(src, srcLen, p, tok);
+    (void)_ck;
+    if ((!(SmtParser__sliceEq(src, tok.ptr[0], tok.ptr[1], (al_span_u8){ .ptr = (uint8_t *)"const", .count = 5u })))) {
+        st.ptr[4] = 1;
+        return 4294967295ULL;
+    }
+    const uint32_t arrSort = SmtParser__parseSort(src, srcLen, p);
+    const uint32_t _rp1 = SmtParser__nextTok(src, srcLen, p, tok);
+    (void)_rp1;
+    const uint32_t defVal = SmtParser__parseExpr(src, srcLen, p, syms, symVal, nodes, argsPool, st, (depth + 1));
+    const uint32_t _rp2 = SmtParser__nextTok(src, srcLen, p, tok);
+    (void)_rp2;
+    if ((arrSort == 4294967295ULL) || (defVal == 4294967295ULL)) {
+        st.ptr[4] = 1;
+        return 4294967295ULL;
+    }
+    return SmtParser__addNode(nodes, st, 42, arrSort, defVal, 0, 0, 0);
+}
+
+AL_INTERNAL uint32_t SmtParser__parseIndexedOp(al_span_u8 src, size_t srcLen, al_span_usize p, al_span_u32 syms, al_span_u32 symVal, al_span_u32 nodes, al_span_u32 argsPool, al_span_u32 st, uint32_t depth) {
+    size_t __al_stack_tok[2] = { 0 };
+    al_span_usize tok = { .ptr = __al_stack_tok, .count = 2u };
+    tok.ptr[0] = 0;
+    tok.ptr[1] = 0;
+    const uint32_t _u = SmtParser__nextTok(src, srcLen, p, tok);
+    (void)_u;
+    if (SmtParser__sliceEq(src, tok.ptr[0], tok.ptr[1], (al_span_u8){ .ptr = (uint8_t *)"as", .count = 2u })) {
+        return SmtParser__parseAsConst(src, srcLen, p, syms, symVal, nodes, argsPool, st, depth);
+    }
+    if ((!(SmtParser__sliceEq(src, tok.ptr[0], tok.ptr[1], (al_span_u8){ .ptr = (uint8_t *)"_", .count = 1u })))) {
+        st.ptr[4] = 1;
+        return 4294967295ULL;
+    }
+    const uint32_t _ok = SmtParser__nextTok(src, srcLen, p, tok);
+    (void)_ok;
+    const size_t opOff = tok.ptr[0];
+    const size_t opLen = tok.ptr[1];
+    const uint32_t _n1k = SmtParser__nextTok(src, srcLen, p, tok);
+    (void)_n1k;
+    const uint32_t n1 = ((uint32_t)(SmtParser__parseDecU64(src, tok.ptr[0], tok.ptr[1])));
+    uint32_t n2 = 0;
+    if (SmtParser__sliceEq(src, opOff, opLen, (al_span_u8){ .ptr = (uint8_t *)"extract", .count = 7u })) {
+        const uint32_t _n2k = SmtParser__nextTok(src, srcLen, p, tok);
+        (void)_n2k;
+        n2 = ((uint32_t)(SmtParser__parseDecU64(src, tok.ptr[0], tok.ptr[1])));
+    }
+    const uint32_t _rp1 = SmtParser__nextTok(src, srcLen, p, tok);
+    (void)_rp1;
+    const uint32_t arg = SmtParser__parseExpr(src, srcLen, p, syms, symVal, nodes, argsPool, st, (depth + 1));
+    const uint32_t _rp2 = SmtParser__nextTok(src, srcLen, p, tok);
+    (void)_rp2;
+    if (arg == 4294967295ULL) {
+        return 4294967295ULL;
+    }
+    const uint32_t argW = nodes.ptr[((((size_t)(arg)) * 6) + 1)];
+    if (SmtParser__sliceEq(src, opOff, opLen, (al_span_u8){ .ptr = (uint8_t *)"extract", .count = 7u })) {
+        const uint32_t outW = (((n1 >= n2)) ? (((n1 - n2) + 1)) : (1));
+        return SmtParser__addNode(nodes, st, 36, outW, arg, 0, n1, n2);
+    }
+    if (SmtParser__sliceEq(src, opOff, opLen, (al_span_u8){ .ptr = (uint8_t *)"zero_extend", .count = 11u })) {
+        return SmtParser__addNode(nodes, st, 37, (argW + n1), arg, 0, n1, 0);
+    }
+    if (SmtParser__sliceEq(src, opOff, opLen, (al_span_u8){ .ptr = (uint8_t *)"sign_extend", .count = 11u })) {
+        return SmtParser__addNode(nodes, st, 38, (argW + n1), arg, 0, n1, 0);
+    }
+    st.ptr[4] = 1;
+    return 4294967295ULL;
+}
+
+AL_INTERNAL void SmtParser__parseDecU128(al_span_u8 src, size_t off, size_t len, al_span_u64 outHiLo) {
+    uint64_t lo = 0;
+    uint64_t hi = 0;
+    for (size_t i = 0; i < len; ++i) {
+        if ((off + i) >= src.count) {
+            break;
+        }
+        const uint8_t b = src.ptr[(off + i)];
+        if ((b >= 48) && (b <= 57)) {
+            const uint64_t lo2 = (lo << 1);
+            const uint64_t c2 = (lo >> 63);
+            const uint64_t lo8 = (lo << 3);
+            const uint64_t c8 = (lo >> 61);
+            const uint64_t sumLo = (lo8 + lo2);
+            const uint64_t cSum = (((sumLo < lo8)) ? (1) : (0));
+            const uint64_t d = ((uint64_t)((b - 48)));
+            const uint64_t newLo = (sumLo + d);
+            const uint64_t cD = (((newLo < sumLo)) ? (1) : (0));
+            hi = (((((hi * 10) + c8) + c2) + cSum) + cD);
+            lo = newLo;
+        }
+    }
+    outHiLo.ptr[0] = hi;
+    outHiLo.ptr[1] = lo;
+}
+
+AL_INTERNAL uint32_t SmtParser__parseBvIndexedConst(al_span_u8 src, size_t srcLen, al_span_usize p, al_span_u32 nodes, al_span_u32 st) {
+    size_t __al_stack_tok[2] = { 0 };
+    al_span_usize tok = { .ptr = __al_stack_tok, .count = 2u };
+    tok.ptr[0] = 0;
+    tok.ptr[1] = 0;
+    const uint32_t _bvk = SmtParser__nextTok(src, srcLen, p, tok);
+    (void)_bvk;
+    const size_t bvOff = tok.ptr[0];
+    const size_t bvLen = tok.ptr[1];
+    const uint32_t _wk = SmtParser__nextTok(src, srcLen, p, tok);
+    (void)_wk;
+    const uint32_t w = ((uint32_t)(SmtParser__parseDecU64(src, tok.ptr[0], tok.ptr[1])));
+    const uint32_t _rp = SmtParser__nextTok(src, srcLen, p, tok);
+    (void)_rp;
+    if (((bvLen < 3) || (src.ptr[bvOff] != 98)) || (src.ptr[(bvOff + 1)] != 118)) {
+        st.ptr[4] = 1;
+        return 4294967295ULL;
+    }
+    if (w <= 64) {
+        const uint64_t val = SmtParser__parseDecU64(src, (bvOff + 2), (bvLen - 2));
+        return SmtParser__addBvConst64(nodes, st, w, val);
+    }
+    uint64_t __al_stack_hl[2] = { 0 };
+    al_span_u64 hl = { .ptr = __al_stack_hl, .count = 2u };
+    hl.ptr[0] = 0;
+    hl.ptr[1] = 0;
+    SmtParser__parseDecU128(src, (bvOff + 2), (bvLen - 2), hl);
+    const uint32_t loN = SmtParser__addBvConst64(nodes, st, 64, hl.ptr[1]);
+    if (w <= 128) {
+        const uint32_t hiN = SmtParser__addBvConst64(nodes, st, (w - 64), hl.ptr[0]);
+        return SmtParser__addNode(nodes, st, 35, w, hiN, loN, 0, 0);
+    }
+    const uint32_t midN = SmtParser__addBvConst64(nodes, st, 64, hl.ptr[0]);
+    const uint32_t lo128 = SmtParser__addNode(nodes, st, 35, 128, midN, loN, 0, 0);
+    const uint32_t topN = SmtParser__addBvConst64(nodes, st, (w - 128), 0);
+    return SmtParser__addNode(nodes, st, 35, w, topN, lo128, 0, 0);
+}
+
+AL_INTERNAL uint32_t SmtParser__parseLetExpr(al_span_u8 src, size_t srcLen, al_span_usize p, al_span_u32 syms, al_span_u32 symVal, al_span_u32 nodes, al_span_u32 argsPool, al_span_u32 st, uint32_t depth) {
+    size_t __al_stack_tok[2] = { 0 };
+    al_span_usize tok = { .ptr = __al_stack_tok, .count = 2u };
+    tok.ptr[0] = 0;
+    tok.ptr[1] = 0;
+    const uint32_t savedSyms = st.ptr[1];
+    const uint32_t _lp = SmtParser__nextTok(src, srcLen, p, tok);
+    (void)_lp;
+    for (size_t _b = 0; _b < 256; ++_b) {
+        const uint32_t pk = SmtParser__peekKind(src, srcLen, p);
+        if ((pk == 2) || (pk == 0)) {
+            const uint32_t _rp = SmtParser__nextTok(src, srcLen, p, tok);
+            (void)_rp;
+            break;
+        }
+        const uint32_t _blp = SmtParser__nextTok(src, srcLen, p, tok);
+        (void)_blp;
+        const uint32_t _nk = SmtParser__nextTok(src, srcLen, p, tok);
+        (void)_nk;
+        const size_t nOff = tok.ptr[0];
+        const size_t nLen = tok.ptr[1];
+        const uint32_t valNode = SmtParser__parseExpr(src, srcLen, p, syms, symVal, nodes, argsPool, st, (depth + 1));
+        const uint32_t _brp = SmtParser__nextTok(src, srcLen, p, tok);
+        (void)_brp;
+        if (valNode == 4294967295ULL) {
+            return 4294967295ULL;
+        }
+        const uint32_t vSort = nodes.ptr[((((size_t)(valNode)) * 6) + 1)];
+        const uint32_t sid = SmtParser__addSymbol(syms, st, nOff, nLen, vSort, 1);
+        if ((sid != 4294967295ULL) && (((size_t)(sid)) < symVal.count)) {
+            symVal.ptr[((size_t)(sid))] = valNode;
+        }
+    }
+    const uint32_t body = SmtParser__parseExpr(src, srcLen, p, syms, symVal, nodes, argsPool, st, (depth + 1));
+    const uint32_t _rp = SmtParser__nextTok(src, srcLen, p, tok);
+    (void)_rp;
+    st.ptr[1] = savedSyms;
+    return body;
+}
+
+AL_INTERNAL uint32_t SmtParser__foldNaryOp(uint32_t op, al_span_u32 argIds, size_t argc, al_span_u32 nodes, al_span_u32 st) {
+    if (argc == 0) {
+        return SmtParser__addNode(nodes, st, 1, 0, (((op == 5)) ? (1) : (0)), 0, 0, 0);
+    }
+    if (argc == 1) {
+        if (((op != 4) && (op != 12)) && (op != 13)) {
+            return argIds.ptr[0];
+        }
+        const uint32_t s = SmtParser__resultSortOf(op, nodes, argIds.ptr[0], 0);
+        return SmtParser__addNode(nodes, st, op, s, argIds.ptr[0], 0, 0, 0);
+    }
+    if ((op == 11) || (op == 40)) {
+        const uint32_t s = SmtParser__resultSortOf(op, nodes, argIds.ptr[0], argIds.ptr[1]);
+        return SmtParser__addNode(nodes, st, op, s, argIds.ptr[0], argIds.ptr[1], (((argc >= 3)) ? (argIds.ptr[2]) : (0)), 0);
+    }
+    uint32_t acc = argIds.ptr[0];
+    for (size_t i = 1; i < argc; ++i) {
+        const uint32_t s = SmtParser__resultSortOf(op, nodes, acc, argIds.ptr[i]);
+        acc = SmtParser__addNode(nodes, st, op, s, acc, argIds.ptr[i], 0, 0);
+        if (acc == 4294967295ULL) {
+            return 4294967295ULL;
+        }
+    }
+    return acc;
+}
+
+AL_INTERNAL uint32_t SmtParser__parseUfCall(al_span_u8 src, size_t hOff, size_t hLen, al_span_u32 argIds, size_t argc, al_span_u32 syms, al_span_u32 nodes, al_span_u32 argsPool, al_span_u32 st) {
+    const uint32_t sid = SmtParser__lookupSymbol(src, syms, ((size_t)(st.ptr[1])), hOff, hLen);
+    const size_t argStart = ((size_t)(st.ptr[3]));
+    if ((sid == 4294967295ULL) || ((argStart + argc) > argsPool.count)) {
+        st.ptr[4] = 1;
+        return 4294967295ULL;
+    }
+    for (size_t i = 0; i < argc; ++i) {
+        argsPool.ptr[(argStart + i)] = argIds.ptr[i];
+    }
+    st.ptr[3] = ((uint32_t)((argStart + argc)));
+    const uint32_t retSort = syms.ptr[((((size_t)(sid)) * 4) + 2)];
+    return SmtParser__addNode(nodes, st, 41, retSort, sid, ((uint32_t)(argStart)), ((uint32_t)(argc)), 0);
+}
+
+AL_INTERNAL size_t SmtParser__parseCallArgs(al_span_u8 src, size_t srcLen, al_span_usize p, al_span_u32 syms, al_span_u32 symVal, al_span_u32 nodes, al_span_u32 argsPool, al_span_u32 argIds, al_span_u32 st, uint32_t depth) {
+    size_t __al_stack_tok[2] = { 0 };
+    al_span_usize tok = { .ptr = __al_stack_tok, .count = 2u };
+    tok.ptr[0] = 0;
+    tok.ptr[1] = 0;
+    size_t argc = 0;
+    for (size_t _a = 0; _a < 64; ++_a) {
+        const uint32_t npk = SmtParser__peekKind(src, srcLen, p);
+        if ((npk == 2) || (npk == 0)) {
+            const uint32_t _rp = SmtParser__nextTok(src, srcLen, p, tok);
+            (void)_rp;
+            break;
+        }
+        const uint32_t ch = SmtParser__parseExpr(src, srcLen, p, syms, symVal, nodes, argsPool, st, (depth + 1));
+        if (ch == 4294967295ULL) {
+            return 4294967295ULL;
+        }
+        if (argc < argIds.count) {
+            argIds.ptr[argc] = ch;
+            argc = (argc + 1);
+        }
+    }
+    return argc;
+}
+
+AL_INTERNAL uint32_t SmtParser__parseCallList(al_span_u8 src, size_t srcLen, al_span_usize p, al_span_u32 syms, al_span_u32 symVal, al_span_u32 nodes, al_span_u32 argsPool, al_span_u32 st, uint32_t depth) {
+    size_t __al_stack_tok[2] = { 0 };
+    al_span_usize tok = { .ptr = __al_stack_tok, .count = 2u };
+    tok.ptr[0] = 0;
+    tok.ptr[1] = 0;
+    if (SmtParser__peekKind(src, srcLen, p) == 1) {
+        const uint32_t _lp2 = SmtParser__nextTok(src, srcLen, p, tok);
+        (void)_lp2;
+        return SmtParser__parseIndexedOp(src, srcLen, p, syms, symVal, nodes, argsPool, st, depth);
+    }
+    if (SmtParser__nextTok(src, srcLen, p, tok) != 3) {
+        st.ptr[4] = 1;
+        return 4294967295ULL;
+    }
+    const size_t hOff = tok.ptr[0];
+    const size_t hLen = tok.ptr[1];
+    if (SmtParser__sliceEq(src, hOff, hLen, (al_span_u8){ .ptr = (uint8_t *)"_", .count = 1u })) {
+        return SmtParser__parseBvIndexedConst(src, srcLen, p, nodes, st);
+    }
+    if (SmtParser__sliceEq(src, hOff, hLen, (al_span_u8){ .ptr = (uint8_t *)"let", .count = 3u })) {
+        return SmtParser__parseLetExpr(src, srcLen, p, syms, symVal, nodes, argsPool, st, depth);
+    }
+    uint32_t __al_stack_argIds[64] = { 0 };
+    al_span_u32 argIds = { .ptr = __al_stack_argIds, .count = 64u };
+    const size_t argc = SmtParser__parseCallArgs(src, srcLen, p, syms, symVal, nodes, argsPool, argIds, st, depth);
+    if (argc == 4294967295ULL) {
+        return 4294967295ULL;
+    }
+    const uint32_t op = SmtParser__matchOpCode(src, hOff, hLen);
+    if (op != 0) {
+        return SmtParser__foldNaryOp(op, argIds, argc, nodes, st);
+    } else {
+        return SmtParser__parseUfCall(src, hOff, hLen, argIds, argc, syms, nodes, argsPool, st);
+    }
+}
+
+AL_INTERNAL uint32_t SmtParser__parseExpr(al_span_u8 src, size_t srcLen, al_span_usize p, al_span_u32 syms, al_span_u32 symVal, al_span_u32 nodes, al_span_u32 argsPool, al_span_u32 st, uint32_t depth) {
+    if ((depth > 256) || (st.ptr[4] != 0)) {
+        st.ptr[4] = 1;
+        return 4294967295ULL;
+    }
+    size_t __al_stack_tok[2] = { 0 };
+    al_span_usize tok = { .ptr = __al_stack_tok, .count = 2u };
+    tok.ptr[0] = 0;
+    tok.ptr[1] = 0;
+    const uint32_t k = SmtParser__nextTok(src, srcLen, p, tok);
+    if (k == 3) {
+        return SmtParser__parseAtomExpr(src, tok.ptr[0], tok.ptr[1], syms, symVal, nodes, st);
+    }
+    if (k == 1) {
+        return SmtParser__parseCallList(src, srcLen, p, syms, symVal, nodes, argsPool, st, depth);
+    }
+    st.ptr[4] = 1;
+    return 4294967295ULL;
+}
+
+AL_INTERNAL bool SmtParser__skipCommandRest(al_span_u8 src, size_t srcLen, al_span_usize p) {
+    size_t __al_stack_tok[2] = { 0 };
+    al_span_usize tok = { .ptr = __al_stack_tok, .count = 2u };
+    tok.ptr[0] = 0;
+    tok.ptr[1] = 0;
+    for (size_t _sk = 0; _sk < 256; ++_sk) {
+        const uint32_t pk = SmtParser__peekKind(src, srcLen, p);
+        if (pk == 2) {
+            const uint32_t _rp = SmtParser__nextTok(src, srcLen, p, tok);
+            (void)_rp;
+            return true;
+        }
+        if ((pk == 0) || (!(SmtParser__skipSexpr(src, srcLen, p)))) {
+            return false;
+        }
+    }
+    return false;
+}
+
+AL_INTERNAL bool SmtParser__parseDeclareCmd(al_span_u8 src, size_t srcLen, bool isFun, al_span_usize p, al_span_u32 syms, al_span_u32 st) {
+    size_t __al_stack_tok[2] = { 0 };
+    al_span_usize tok = { .ptr = __al_stack_tok, .count = 2u };
+    tok.ptr[0] = 0;
+    tok.ptr[1] = 0;
+    const uint32_t _nk = SmtParser__nextTok(src, srcLen, p, tok);
+    (void)_nk;
+    const size_t nOff = tok.ptr[0];
+    const size_t nLen = tok.ptr[1];
+    if (isFun && (!(SmtParser__skipSexpr(src, srcLen, p)))) {
+        return false;
+    }
+    const uint32_t sort = SmtParser__parseSort(src, srcLen, p);
+    const uint32_t _rp = SmtParser__nextTok(src, srcLen, p, tok);
+    (void)_rp;
+    if (sort == 4294967295ULL) {
+        return false;
+    }
+    const uint32_t _s = SmtParser__addSymbol(syms, st, nOff, nLen, sort, ((isFun) ? (2) : (0)));
+    (void)_s;
+    return (st.ptr[4] == 0);
+}
+
+AL_INTERNAL bool SmtParser__parseCommand(al_span_u8 src, size_t srcLen, al_span_usize p, al_span_u32 syms, al_span_u32 symVal, al_span_u32 nodes, al_span_u32 argsPool, al_span_u32 asserts, al_span_u32 st) {
+    size_t __al_stack_tok[2] = { 0 };
+    al_span_usize tok = { .ptr = __al_stack_tok, .count = 2u };
+    tok.ptr[0] = 0;
+    tok.ptr[1] = 0;
+    if (SmtParser__nextTok(src, srcLen, p, tok) != 3) {
+        return false;
+    }
+    const size_t hOff = tok.ptr[0];
+    const size_t hLen = tok.ptr[1];
+    if (SmtParser__sliceEq(src, hOff, hLen, (al_span_u8){ .ptr = (uint8_t *)"declare-const", .count = 13u })) {
+        return SmtParser__parseDeclareCmd(src, srcLen, false, p, syms, st);
+    }
+    if (SmtParser__sliceEq(src, hOff, hLen, (al_span_u8){ .ptr = (uint8_t *)"declare-fun", .count = 11u })) {
+        return SmtParser__parseDeclareCmd(src, srcLen, true, p, syms, st);
+    }
+    if (SmtParser__sliceEq(src, hOff, hLen, (al_span_u8){ .ptr = (uint8_t *)"assert", .count = 6u })) {
+        const uint32_t root = SmtParser__parseExpr(src, srcLen, p, syms, symVal, nodes, argsPool, st, 0);
+        const uint32_t _rp = SmtParser__nextTok(src, srcLen, p, tok);
+        (void)_rp;
+        const size_t ac = ((size_t)(st.ptr[2]));
+        if ((root == 4294967295ULL) || (ac >= asserts.count)) {
+            return false;
+        }
+        asserts.ptr[ac] = root;
+        st.ptr[2] = ((uint32_t)((ac + 1)));
+        return (st.ptr[4] == 0);
+    }
+    return SmtParser__skipCommandRest(src, srcLen, p);
+}
+
+AL_INTERNAL bool SmtParser__parseScript(al_span_u8 src, size_t srcLen, al_span_u32 syms, al_span_u32 symVal, al_span_u32 nodes, al_span_u32 argsPool, al_span_u32 asserts, al_span_u32 st) {
+    size_t __al_stack_p[1] = { 0 };
+    al_span_usize p = { .ptr = __al_stack_p, .count = 1u };
+    p.ptr[0] = 0;
+    size_t __al_stack_tok[2] = { 0 };
+    al_span_usize tok = { .ptr = __al_stack_tok, .count = 2u };
+    tok.ptr[0] = 0;
+    tok.ptr[1] = 0;
+    for (size_t _cmd = 0; _cmd < 8192; ++_cmd) {
+        const uint32_t k = SmtParser__nextTok(src, srcLen, p, tok);
+        if (k == 0) {
+            return (st.ptr[4] == 0);
+        }
+        if (k != 1) {
+            st.ptr[4] = 1;
+            return false;
+        }
+        if ((!(SmtParser__parseCommand(src, srcLen, p, syms, symVal, nodes, argsPool, asserts, st)))) {
+            st.ptr[4] = 1;
+            return false;
+        }
+    }
+    return (st.ptr[4] == 0);
+}
+
+AL_INTERNAL uint32_t SmtBlast__litTrue(void) {
+    return 2;
+}
+
+AL_INTERNAL uint32_t SmtBlast__litFalse(void) {
+    return 3;
+}
+
+AL_INTERNAL uint32_t SmtBlast__freshVar(al_span_u32 bs) {
+    const uint32_t v = (bs.ptr[0] + 1);
+    if (v >= 262140) {
+        bs.ptr[3] = 1;
+        return 1;
+    }
+    bs.ptr[0] = v;
+    return (v << 1);
+}
+
+AL_INTERNAL size_t SmtBlast__allocBits(size_t width, al_span_u32 bs) {
+    const size_t off = ((size_t)(bs.ptr[2]));
+    bs.ptr[2] = ((uint32_t)((off + width)));
+    return off;
+}
+
+AL_INTERNAL void SmtBlast__addClause1(uint32_t a, al_span_u32 cnf, al_span_u32 bs) {
+    const size_t p = ((size_t)(bs.ptr[1]));
+    if ((p + 2) > cnf.count) {
+        bs.ptr[3] = 1;
+        return;
+    }
+    cnf.ptr[p] = a;
+    cnf.ptr[(p + 1)] = 0;
+    bs.ptr[1] = ((uint32_t)((p + 2)));
+}
+
+AL_INTERNAL void SmtBlast__addClause2(uint32_t a, uint32_t b, al_span_u32 cnf, al_span_u32 bs) {
+    const size_t p = ((size_t)(bs.ptr[1]));
+    if ((p + 3) > cnf.count) {
+        bs.ptr[3] = 1;
+        return;
+    }
+    cnf.ptr[p] = a;
+    cnf.ptr[(p + 1)] = b;
+    cnf.ptr[(p + 2)] = 0;
+    bs.ptr[1] = ((uint32_t)((p + 3)));
+}
+
+AL_INTERNAL void SmtBlast__addClause3(uint32_t a, uint32_t b, uint32_t c, al_span_u32 cnf, al_span_u32 bs) {
+    const size_t p = ((size_t)(bs.ptr[1]));
+    if ((p + 4) > cnf.count) {
+        bs.ptr[3] = 1;
+        return;
+    }
+    cnf.ptr[p] = a;
+    cnf.ptr[(p + 1)] = b;
+    cnf.ptr[(p + 2)] = c;
+    cnf.ptr[(p + 3)] = 0;
+    bs.ptr[1] = ((uint32_t)((p + 4)));
+}
+
+AL_INTERNAL void SmtBlast__addClause4(uint32_t a, uint32_t b, uint32_t c, uint32_t d, al_span_u32 cnf, al_span_u32 bs) {
+    const size_t p = ((size_t)(bs.ptr[1]));
+    if ((p + 5) > cnf.count) {
+        bs.ptr[3] = 1;
+        return;
+    }
+    cnf.ptr[p] = a;
+    cnf.ptr[(p + 1)] = b;
+    cnf.ptr[(p + 2)] = c;
+    cnf.ptr[(p + 3)] = d;
+    cnf.ptr[(p + 4)] = 0;
+    bs.ptr[1] = ((uint32_t)((p + 5)));
+}
+
+AL_INTERNAL uint32_t SmtBlast__gateAnd(uint32_t a, uint32_t b, al_span_u32 cnf, al_span_u32 bs) {
+    if (((a == 3) || (b == 3)) || (a == (b ^ 1))) {
+        return 3;
+    }
+    if (a == 2) {
+        return b;
+    }
+    if ((b == 2) || (a == b)) {
+        return a;
+    }
+    const uint32_t z = SmtBlast__freshVar(bs);
+    SmtBlast__addClause2((z ^ 1), a, cnf, bs);
+    SmtBlast__addClause2((z ^ 1), b, cnf, bs);
+    SmtBlast__addClause3(z, (a ^ 1), (b ^ 1), cnf, bs);
+    return z;
+}
+
+AL_INTERNAL uint32_t SmtBlast__gateOr(uint32_t a, uint32_t b, al_span_u32 cnf, al_span_u32 bs) {
+    return (SmtBlast__gateAnd((a ^ 1), (b ^ 1), cnf, bs) ^ 1);
+}
+
+AL_INTERNAL uint32_t SmtBlast__gateXor(uint32_t a, uint32_t b, al_span_u32 cnf, al_span_u32 bs) {
+    if (a == 3) {
+        return b;
+    }
+    if (b == 3) {
+        return a;
+    }
+    if (a == 2) {
+        return (b ^ 1);
+    }
+    if (b == 2) {
+        return (a ^ 1);
+    }
+    if (a == b) {
+        return 3;
+    }
+    if (a == (b ^ 1)) {
+        return 2;
+    }
+    const uint32_t z = SmtBlast__freshVar(bs);
+    SmtBlast__addClause3((z ^ 1), (a ^ 1), (b ^ 1), cnf, bs);
+    SmtBlast__addClause3((z ^ 1), a, b, cnf, bs);
+    SmtBlast__addClause3(z, (a ^ 1), b, cnf, bs);
+    SmtBlast__addClause3(z, a, (b ^ 1), cnf, bs);
+    return z;
+}
+
+AL_INTERNAL uint32_t SmtBlast__gateEq(uint32_t a, uint32_t b, al_span_u32 cnf, al_span_u32 bs) {
+    return (SmtBlast__gateXor(a, b, cnf, bs) ^ 1);
+}
+
+AL_INTERNAL uint32_t SmtBlast__gateIte(uint32_t c, uint32_t t, uint32_t e, al_span_u32 cnf, al_span_u32 bs) {
+    if ((c == 2) || (t == e)) {
+        return t;
+    }
+    if (c == 3) {
+        return e;
+    }
+    if ((t == 2) && (e == 3)) {
+        return c;
+    }
+    if ((t == 3) && (e == 2)) {
+        return (c ^ 1);
+    }
+    const uint32_t z = SmtBlast__freshVar(bs);
+    SmtBlast__addClause3((c ^ 1), (t ^ 1), z, cnf, bs);
+    SmtBlast__addClause3((c ^ 1), t, (z ^ 1), cnf, bs);
+    SmtBlast__addClause3(c, (e ^ 1), z, cnf, bs);
+    SmtBlast__addClause3(c, e, (z ^ 1), cnf, bs);
+    return z;
+}
+
+AL_INTERNAL uint32_t SmtBlast__bvEq(al_span_u32 bitPool, size_t aOff, size_t bOff, size_t w, al_span_u32 cnf, al_span_u32 bs) {
+    if (aOff == bOff) {
+        return 2;
+    }
+    uint32_t acc = 2;
+    for (size_t i = 0; i < w; ++i) {
+        const uint32_t eq = SmtBlast__gateEq(bitPool.ptr[(aOff + i)], bitPool.ptr[(bOff + i)], cnf, bs);
+        acc = SmtBlast__gateAnd(acc, eq, cnf, bs);
+    }
+    return acc;
+}
+
+AL_INTERNAL size_t SmtBlast__bvIte(al_span_u32 bitPool, uint32_t cond, size_t tOff, size_t eOff, size_t w, al_span_u32 cnf, al_span_u32 bs) {
+    if (cond == 2) {
+        return tOff;
+    }
+    if (cond == 3) {
+        return eOff;
+    }
+    const size_t out = SmtBlast__allocBits(w, bs);
+    if ((out + w) > bitPool.count) {
+        bs.ptr[3] = 1;
+        return 0;
+    }
+    for (size_t i = 0; i < w; ++i) {
+        bitPool.ptr[(out + i)] = SmtBlast__gateIte(cond, bitPool.ptr[(tOff + i)], bitPool.ptr[(eOff + i)], cnf, bs);
+    }
+    return out;
+}
+
+AL_INTERNAL size_t SmtBlast__bvAddWithCarry(al_span_u32 bitPool, size_t aOff, size_t bOff, size_t w, uint32_t carryIn, al_span_u32 carryOut, al_span_u32 cnf, al_span_u32 bs) {
+    const size_t out = SmtBlast__allocBits(w, bs);
+    if ((out + w) > bitPool.count) {
+        bs.ptr[3] = 1;
+        return 0;
+    }
+    uint32_t carry = carryIn;
+    for (size_t i = 0; i < w; ++i) {
+        const uint32_t a = bitPool.ptr[(aOff + i)];
+        const uint32_t b = bitPool.ptr[(bOff + i)];
+        if (carry == 3) {
+            bitPool.ptr[(out + i)] = SmtBlast__gateXor(a, b, cnf, bs);
+            carry = SmtBlast__gateAnd(a, b, cnf, bs);
+        } else {
+            if (carry == 2) {
+                bitPool.ptr[(out + i)] = (SmtBlast__gateXor(a, b, cnf, bs) ^ 1);
+                carry = SmtBlast__gateOr(a, b, cnf, bs);
+            } else {
+                if (a == 3) {
+                    bitPool.ptr[(out + i)] = SmtBlast__gateXor(b, carry, cnf, bs);
+                    carry = SmtBlast__gateAnd(b, carry, cnf, bs);
+                } else {
+                    if (b == 3) {
+                        bitPool.ptr[(out + i)] = SmtBlast__gateXor(a, carry, cnf, bs);
+                        carry = SmtBlast__gateAnd(a, carry, cnf, bs);
+                    } else {
+                        bitPool.ptr[(out + i)] = SmtBlast__fullAdderSum(a, b, carry, cnf, bs);
+                        carry = SmtBlast__fullAdderCarry(a, b, carry, cnf, bs);
+                    }
+                }
+            }
+        }
+    }
+    carryOut.ptr[0] = carry;
+    return out;
+}
+
+AL_INTERNAL uint32_t SmtBlast__fullAdderSum(uint32_t a, uint32_t b, uint32_t c, al_span_u32 cnf, al_span_u32 bs) {
+    const uint32_t s = SmtBlast__freshVar(bs);
+    SmtBlast__addClause4((a ^ 1), (b ^ 1), (c ^ 1), s, cnf, bs);
+    SmtBlast__addClause4((a ^ 1), b, c, s, cnf, bs);
+    SmtBlast__addClause4(a, (b ^ 1), c, s, cnf, bs);
+    SmtBlast__addClause4(a, b, (c ^ 1), s, cnf, bs);
+    SmtBlast__addClause4(a, b, c, (s ^ 1), cnf, bs);
+    SmtBlast__addClause4((a ^ 1), (b ^ 1), c, (s ^ 1), cnf, bs);
+    SmtBlast__addClause4((a ^ 1), b, (c ^ 1), (s ^ 1), cnf, bs);
+    SmtBlast__addClause4(a, (b ^ 1), (c ^ 1), (s ^ 1), cnf, bs);
+    return s;
+}
+
+AL_INTERNAL uint32_t SmtBlast__fullAdderCarry(uint32_t a, uint32_t b, uint32_t c, al_span_u32 cnf, al_span_u32 bs) {
+    const uint32_t m = SmtBlast__freshVar(bs);
+    SmtBlast__addClause3((a ^ 1), (b ^ 1), m, cnf, bs);
+    SmtBlast__addClause3((a ^ 1), (c ^ 1), m, cnf, bs);
+    SmtBlast__addClause3((b ^ 1), (c ^ 1), m, cnf, bs);
+    SmtBlast__addClause3(a, b, (m ^ 1), cnf, bs);
+    SmtBlast__addClause3(a, c, (m ^ 1), cnf, bs);
+    SmtBlast__addClause3(b, c, (m ^ 1), cnf, bs);
+    return m;
+}
+
+AL_INTERNAL size_t SmtBlast__bvSub(al_span_u32 bitPool, size_t aOff, size_t bOff, size_t w, al_span_u32 carryOut, al_span_u32 cnf, al_span_u32 bs) {
+    const size_t out = SmtBlast__allocBits(w, bs);
+    if ((out + w) > bitPool.count) {
+        bs.ptr[3] = 1;
+        return 0;
+    }
+    uint32_t carry = 2;
+    for (size_t i = 0; i < w; ++i) {
+        const uint32_t a = bitPool.ptr[(aOff + i)];
+        const uint32_t bn = (bitPool.ptr[(bOff + i)] ^ 1);
+        if (carry == 2) {
+            bitPool.ptr[(out + i)] = (SmtBlast__gateXor(a, bn, cnf, bs) ^ 1);
+            carry = SmtBlast__gateOr(a, bn, cnf, bs);
+        } else {
+            if (carry == 3) {
+                bitPool.ptr[(out + i)] = SmtBlast__gateXor(a, bn, cnf, bs);
+                carry = SmtBlast__gateAnd(a, bn, cnf, bs);
+            } else {
+                bitPool.ptr[(out + i)] = SmtBlast__fullAdderSum(a, bn, carry, cnf, bs);
+                carry = SmtBlast__fullAdderCarry(a, bn, carry, cnf, bs);
+            }
+        }
+    }
+    carryOut.ptr[0] = carry;
+    return out;
+}
+
+AL_INTERNAL size_t SmtBlast__bvNeg(al_span_u32 bitPool, size_t aOff, size_t w, al_span_u32 cnf, al_span_u32 bs) {
+    const size_t out = SmtBlast__allocBits(w, bs);
+    if ((out + w) > bitPool.count) {
+        bs.ptr[3] = 1;
+        return 0;
+    }
+    uint32_t carry = 2;
+    for (size_t i = 0; i < w; ++i) {
+        const uint32_t an = (bitPool.ptr[(aOff + i)] ^ 1);
+        bitPool.ptr[(out + i)] = SmtBlast__gateXor(an, carry, cnf, bs);
+        carry = SmtBlast__gateAnd(an, carry, cnf, bs);
+    }
+    return out;
+}
+
+AL_INTERNAL uint32_t SmtBlast__bvUlt(al_span_u32 bitPool, size_t aOff, size_t bOff, size_t w, al_span_u32 cnf, al_span_u32 bs) {
+    if (aOff == bOff) {
+        return 3;
+    }
+    uint32_t lt = 3;
+    for (size_t i = 0; i < w; ++i) {
+        const uint32_t an = (bitPool.ptr[(aOff + i)] ^ 1);
+        const uint32_t b = bitPool.ptr[(bOff + i)];
+        if (lt == 3) {
+            lt = SmtBlast__gateAnd(an, b, cnf, bs);
+        } else {
+            if (lt == 2) {
+                lt = SmtBlast__gateOr(an, b, cnf, bs);
+            } else {
+                if (an == 3) {
+                    lt = SmtBlast__gateAnd(b, lt, cnf, bs);
+                } else {
+                    if (an == 2) {
+                        lt = SmtBlast__gateOr(b, lt, cnf, bs);
+                    } else {
+                        if (b == 3) {
+                            lt = SmtBlast__gateAnd(an, lt, cnf, bs);
+                        } else {
+                            if (b == 2) {
+                                lt = SmtBlast__gateOr(an, lt, cnf, bs);
+                            } else {
+                                if (an == b) {
+                                    lt = an;
+                                } else {
+                                    if (an == (b ^ 1)) {
+                                    } else {
+                                        lt = SmtBlast__fullAdderCarry(an, b, lt, cnf, bs);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return lt;
+}
+
+AL_INTERNAL uint32_t SmtBlast__bvSlt(al_span_u32 bitPool, size_t aOff, size_t bOff, size_t w, al_span_u32 cnf, al_span_u32 bs) {
+    if (aOff == bOff) {
+        return 3;
+    }
+    uint32_t lt = 3;
+    for (size_t i = 0; i < w; ++i) {
+        const uint32_t flip = ((((i + 1) == w)) ? (1) : (0));
+        const uint32_t an = ((bitPool.ptr[(aOff + i)] ^ flip) ^ 1);
+        const uint32_t b = (bitPool.ptr[(bOff + i)] ^ flip);
+        if (lt == 3) {
+            lt = SmtBlast__gateAnd(an, b, cnf, bs);
+        } else {
+            if (lt == 2) {
+                lt = SmtBlast__gateOr(an, b, cnf, bs);
+            } else {
+                if (an == 3) {
+                    lt = SmtBlast__gateAnd(b, lt, cnf, bs);
+                } else {
+                    if (an == 2) {
+                        lt = SmtBlast__gateOr(b, lt, cnf, bs);
+                    } else {
+                        if (b == 3) {
+                            lt = SmtBlast__gateAnd(an, lt, cnf, bs);
+                        } else {
+                            if (b == 2) {
+                                lt = SmtBlast__gateOr(an, lt, cnf, bs);
+                            } else {
+                                if (an == b) {
+                                    lt = an;
+                                } else {
+                                    if (an == (b ^ 1)) {
+                                    } else {
+                                        lt = SmtBlast__fullAdderCarry(an, b, lt, cnf, bs);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return lt;
+}
+
+AL_INTERNAL size_t SmtBlast__countNonZeroBits(al_span_u32 bitPool, size_t off, size_t w) {
+    size_t c = 0;
+    for (size_t i = 0; i < w; ++i) {
+        if (bitPool.ptr[(off + i)] != 3) {
+            c = (c + 1);
+        }
+    }
+    return c;
+}
+
+AL_INTERNAL size_t SmtBlast__bvMul(al_span_u32 bitPool, size_t aOff, size_t bOff, size_t w, al_span_u32 cnf, al_span_u32 bs) {
+    if (w > 260) {
+        bs.ptr[3] = 1;
+        return 0;
+    }
+    const size_t aNz = SmtBlast__countNonZeroBits(bitPool, aOff, w);
+    const size_t bNz = SmtBlast__countNonZeroBits(bitPool, bOff, w);
+    const size_t lhsOff = (((aNz < bNz)) ? (bOff) : (aOff));
+    const size_t rhsOff = (((aNz < bNz)) ? (aOff) : (bOff));
+    uint32_t __al_stack_acc[264] = { 0 };
+    al_span_u32 acc = { .ptr = __al_stack_acc, .count = 264u };
+    for (size_t i = 0; i < w; ++i) {
+        acc.ptr[i] = 3;
+    }
+    for (size_t i = 0; i < w; ++i) {
+        const uint32_t bi = bitPool.ptr[(rhsOff + i)];
+        if (bi == 3) {
+            continue;
+        }
+        uint32_t carry = 3;
+        for (size_t j = 0; j < (w - i); ++j) {
+            const size_t k = (i + j);
+            const uint32_t pp = SmtBlast__gateAnd(bitPool.ptr[(lhsOff + j)], bi, cnf, bs);
+            if ((pp == 3) && (carry == 3)) {
+                continue;
+            }
+            const uint32_t cur = acc.ptr[k];
+            const uint32_t ax = SmtBlast__gateXor(cur, pp, cnf, bs);
+            acc.ptr[k] = SmtBlast__gateXor(ax, carry, cnf, bs);
+            const uint32_t ab = SmtBlast__gateAnd(cur, pp, cnf, bs);
+            const uint32_t ac = SmtBlast__gateAnd(ax, carry, cnf, bs);
+            carry = SmtBlast__gateOr(ab, ac, cnf, bs);
+        }
+    }
+    const size_t out = SmtBlast__allocBits(w, bs);
+    if ((out + w) > bitPool.count) {
+        bs.ptr[3] = 1;
+        return 0;
+    }
+    for (size_t i = 0; i < w; ++i) {
+        bitPool.ptr[(out + i)] = acc.ptr[i];
+    }
+    return out;
+}
+
+AL_INTERNAL void SmtBlast__barrelShiftStep(al_span_u32 cur, size_t w, size_t step, uint32_t sb, uint32_t dir, uint32_t fillBit, al_span_u32 cnf, al_span_u32 bs) {
+    if (w > 260) {
+        bs.ptr[3] = 1;
+        return;
+    }
+    uint32_t __al_stack_nxt[264] = { 0 };
+    al_span_u32 nxt = { .ptr = __al_stack_nxt, .count = 264u };
+    for (size_t i = 0; i < w; ++i) {
+        const uint32_t srcLit = (((dir == 0)) ? ((((i >= step)) ? (cur.ptr[(i - step)]) : (3))) : (((((i + step) < w)) ? (cur.ptr[(i + step)]) : (fillBit))));
+        nxt.ptr[i] = SmtBlast__gateIte(sb, srcLit, cur.ptr[i], cnf, bs);
+    }
+    for (size_t i = 0; i < w; ++i) {
+        cur.ptr[i] = nxt.ptr[i];
+    }
+}
+
+AL_INTERNAL size_t SmtBlast__bvShift(al_span_u32 bitPool, size_t aOff, size_t bOff, size_t w, uint32_t dir, al_span_u32 cnf, al_span_u32 bs) {
+    if (w > 260) {
+        bs.ptr[3] = 1;
+        return 0;
+    }
+    uint32_t __al_stack_cur[264] = { 0 };
+    al_span_u32 cur = { .ptr = __al_stack_cur, .count = 264u };
+    for (size_t i = 0; i < w; ++i) {
+        cur.ptr[i] = bitPool.ptr[(aOff + i)];
+    }
+    const uint32_t fillBit = (((dir == 2)) ? (bitPool.ptr[((aOff + w) - 1)]) : (3));
+    size_t step = 1;
+    size_t logIdx = 0;
+    for (size_t _k = 0; _k < 9; ++_k) {
+        if ((step >= w) || (logIdx >= w)) {
+            break;
+        }
+        const uint32_t sb = bitPool.ptr[(bOff + logIdx)];
+        if (sb != 3) {
+            SmtBlast__barrelShiftStep(cur, w, step, sb, dir, fillBit, cnf, bs);
+        }
+        step = (step << 1);
+        logIdx = (logIdx + 1);
+    }
+    uint32_t over = 3;
+    for (size_t k = logIdx; k < w; ++k) {
+        over = SmtBlast__gateOr(over, bitPool.ptr[(bOff + k)], cnf, bs);
+    }
+    const size_t out = SmtBlast__allocBits(w, bs);
+    if ((out + w) > bitPool.count) {
+        bs.ptr[3] = 1;
+        return 0;
+    }
+    for (size_t i = 0; i < w; ++i) {
+        bitPool.ptr[(out + i)] = SmtBlast__gateIte(over, fillBit, cur.ptr[i], cnf, bs);
+    }
+    return out;
+}
+
+AL_INTERNAL uint32_t SmtBlast__fullAdderBit(uint32_t a, uint32_t b, uint32_t carry, al_span_u32 outCarry, al_span_u32 cnf, al_span_u32 bs) {
+    if (carry == 2) {
+        outCarry.ptr[0] = SmtBlast__gateOr(a, b, cnf, bs);
+        return (SmtBlast__gateXor(a, b, cnf, bs) ^ 1);
+    }
+    if (carry == 3) {
+        outCarry.ptr[0] = SmtBlast__gateAnd(a, b, cnf, bs);
+        return SmtBlast__gateXor(a, b, cnf, bs);
+    }
+    if (a == 3) {
+        outCarry.ptr[0] = SmtBlast__gateAnd(b, carry, cnf, bs);
+        return SmtBlast__gateXor(b, carry, cnf, bs);
+    }
+    if (b == 3) {
+        outCarry.ptr[0] = SmtBlast__gateAnd(a, carry, cnf, bs);
+        return SmtBlast__gateXor(a, carry, cnf, bs);
+    }
+    outCarry.ptr[0] = SmtBlast__fullAdderCarry(a, b, carry, cnf, bs);
+    return SmtBlast__fullAdderSum(a, b, carry, cnf, bs);
+}
+
+AL_INTERNAL size_t SmtBlast__bvUdivRem(al_span_u32 bitPool, size_t aOff, size_t bOff, size_t w, bool wantRem, al_span_u32 cnf, al_span_u32 bs) {
+    if (w > 260) {
+        bs.ptr[3] = 1;
+        return 0;
+    }
+    uint32_t __al_stack_rem[264] = { 0 };
+    al_span_u32 rem = { .ptr = __al_stack_rem, .count = 264u };
+    uint32_t __al_stack_quo[264] = { 0 };
+    al_span_u32 quo = { .ptr = __al_stack_quo, .count = 264u };
+    uint32_t __al_stack_diff[264] = { 0 };
+    al_span_u32 diff = { .ptr = __al_stack_diff, .count = 264u };
+    uint32_t __al_stack_cSlot[1] = { 0 };
+    al_span_u32 cSlot = { .ptr = __al_stack_cSlot, .count = 1u };
+    cSlot.ptr[0] = 0;
+    for (size_t i = 0; i < w; ++i) {
+        rem.ptr[i] = 3;
+        quo.ptr[i] = 3;
+    }
+    for (size_t step = 0; step < w; ++step) {
+        const size_t bitIdx = ((w - 1) - step);
+        size_t j = (w - 1);
+        for (size_t _sh = 0; _sh < 264; ++_sh) {
+            if (j == 0) {
+                break;
+            }
+            rem.ptr[j] = rem.ptr[(j - 1)];
+            j = (j - 1);
+        }
+        rem.ptr[0] = bitPool.ptr[(aOff + bitIdx)];
+        cSlot.ptr[0] = 2;
+        for (size_t i = 0; i < w; ++i) {
+            diff.ptr[i] = SmtBlast__fullAdderBit(rem.ptr[i], (bitPool.ptr[(bOff + i)] ^ 1), cSlot.ptr[0], cSlot, cnf, bs);
+        }
+        quo.ptr[bitIdx] = cSlot.ptr[0];
+        for (size_t i = 0; i < w; ++i) {
+            rem.ptr[i] = SmtBlast__gateIte(cSlot.ptr[0], diff.ptr[i], rem.ptr[i], cnf, bs);
+        }
+    }
+    const size_t out = SmtBlast__allocBits(w, bs);
+    if ((out + w) > bitPool.count) {
+        bs.ptr[3] = 1;
+        return 0;
+    }
+    for (size_t i = 0; i < w; ++i) {
+        bitPool.ptr[(out + i)] = ((wantRem) ? (rem.ptr[i]) : (quo.ptr[i]));
+    }
+    return out;
+}
+
+AL_INTERNAL size_t SmtBlast__bvSdivRem(al_span_u32 bitPool, size_t aOff, size_t bOff, size_t w, bool wantRem, al_span_u32 cnf, al_span_u32 bs) {
+    const uint32_t signA = bitPool.ptr[((aOff + w) - 1)];
+    const uint32_t signB = bitPool.ptr[((bOff + w) - 1)];
+    const size_t negA = SmtBlast__bvNeg(bitPool, aOff, w, cnf, bs);
+    const size_t negB = SmtBlast__bvNeg(bitPool, bOff, w, cnf, bs);
+    const size_t absA = SmtBlast__bvIte(bitPool, signA, negA, aOff, w, cnf, bs);
+    const size_t absB = SmtBlast__bvIte(bitPool, signB, negB, bOff, w, cnf, bs);
+    const size_t mag = SmtBlast__bvUdivRem(bitPool, absA, absB, w, wantRem, cnf, bs);
+    const size_t negMag = SmtBlast__bvNeg(bitPool, mag, w, cnf, bs);
+    if (wantRem) {
+        return SmtBlast__bvIte(bitPool, signA, negMag, mag, w, cnf, bs);
+    }
+    uint32_t bNonZero = 3;
+    for (size_t i = 0; i < w; ++i) {
+        bNonZero = SmtBlast__gateOr(bNonZero, bitPool.ptr[(bOff + i)], cnf, bs);
+    }
+    const uint32_t negRes = SmtBlast__gateAnd(bNonZero, SmtBlast__gateXor(signA, signB, cnf, bs), cnf, bs);
+    const size_t signedQ = SmtBlast__bvIte(bitPool, negRes, negMag, mag, w, cnf, bs);
+    const uint32_t div0Neg = SmtBlast__gateAnd((bNonZero ^ 1), signA, cnf, bs);
+    const size_t oneOff = SmtBlast__allocBits(w, bs);
+    if ((oneOff + w) > bitPool.count) {
+        bs.ptr[3] = 1;
+        return 0;
+    }
+    for (size_t i = 0; i < w; ++i) {
+        bitPool.ptr[(oneOff + i)] = (((i == 0)) ? (2) : (3));
+    }
+    return SmtBlast__bvIte(bitPool, div0Neg, oneOff, signedQ, w, cnf, bs);
+}
+
+AL_INTERNAL uint32_t SmtSolver__nodeKind(al_span_u32 nodes, uint32_t id) {
+    return nodes.ptr[(((size_t)(id)) * 6)];
+}
+
+AL_INTERNAL uint32_t SmtSolver__nodeSort(al_span_u32 nodes, uint32_t id) {
+    return nodes.ptr[((((size_t)(id)) * 6) + 1)];
+}
+
+AL_INTERNAL uint32_t SmtSolver__nodeA(al_span_u32 nodes, uint32_t id) {
+    return nodes.ptr[((((size_t)(id)) * 6) + 2)];
+}
+
+AL_INTERNAL uint32_t SmtSolver__nodeB(al_span_u32 nodes, uint32_t id) {
+    return nodes.ptr[((((size_t)(id)) * 6) + 3)];
+}
+
+AL_INTERNAL uint32_t SmtSolver__nodeC(al_span_u32 nodes, uint32_t id) {
+    return nodes.ptr[((((size_t)(id)) * 6) + 4)];
+}
+
+AL_INTERNAL uint32_t SmtSolver__nodeD(al_span_u32 nodes, uint32_t id) {
+    return nodes.ptr[((((size_t)(id)) * 6) + 5)];
+}
+
+AL_INTERNAL size_t SmtSolver__ensureSymBits(uint32_t sid, uint32_t sort, al_span_u32 work, al_span_u32 bitPool, al_span_u32 bs) {
+    const size_t slot = (((size_t)(bs.ptr[7])) + ((size_t)(sid)));
+    if ((slot < work.count) && (work.ptr[slot] != 4294967295ULL)) {
+        return ((size_t)(work.ptr[slot]));
+    }
+    const size_t w = (((sort == 0)) ? (1) : (((size_t)(sort))));
+    const size_t off = SmtBlast__allocBits(w, bs);
+    if ((off + w) > bitPool.count) {
+        bs.ptr[3] = 1;
+        return 0;
+    }
+    for (size_t i = 0; i < w; ++i) {
+        bitPool.ptr[(off + i)] = SmtBlast__freshVar(bs);
+    }
+    if (slot < work.count) {
+        work.ptr[slot] = ((uint32_t)(off));
+    }
+    return off;
+}
+
+AL_INTERNAL size_t SmtSolver__blastConst(al_span_u32 nodes, uint32_t id, al_span_u32 bitPool, al_span_u32 bs) {
+    const uint32_t k = SmtSolver__nodeKind(nodes, id);
+    const uint32_t sort = SmtSolver__nodeSort(nodes, id);
+    if (k == 1) {
+        const size_t off = SmtBlast__allocBits(1, bs);
+        if (off < bitPool.count) {
+            bitPool.ptr[off] = (((SmtSolver__nodeA(nodes, id) != 0)) ? (2) : (3));
+        }
+        return off;
+    }
+    const size_t w = ((size_t)(sort));
+    const size_t off = SmtBlast__allocBits(w, bs);
+    if ((off + w) > bitPool.count) {
+        bs.ptr[3] = 1;
+        return 0;
+    }
+    const uint32_t lo = SmtSolver__nodeA(nodes, id);
+    const uint32_t hi = SmtSolver__nodeB(nodes, id);
+    for (size_t i = 0; i < w; ++i) {
+        const uint32_t bit = (((i < 32)) ? (((lo >> ((uint32_t)(i))) & 1)) : ((((i < 64)) ? (((hi >> ((uint32_t)((i - 32)))) & 1)) : (0))));
+        bitPool.ptr[(off + i)] = (((bit != 0)) ? (2) : (3));
+    }
+    return off;
+}
+
+AL_INTERNAL size_t SmtSolver__blastBoolOp(uint32_t kind, al_span_usize ops, uint32_t aSort, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs) {
+    const uint32_t aLit = bitPool.ptr[ops.ptr[0]];
+    const uint32_t bLit = bitPool.ptr[ops.ptr[1]];
+    const size_t w = (((aSort == 0)) ? (1) : (((size_t)(aSort))));
+    uint32_t resLit = 3;
+    switch (kind) {
+        case 4:
+        {
+            resLit = (aLit ^ 1);
+            break;
+        }
+        case 5:
+        {
+            resLit = SmtBlast__gateAnd(aLit, bLit, cnf, bs);
+            break;
+        }
+        case 6:
+        {
+            resLit = SmtBlast__gateOr(aLit, bLit, cnf, bs);
+            break;
+        }
+        case 7:
+        {
+            resLit = SmtBlast__gateXor(aLit, bLit, cnf, bs);
+            break;
+        }
+        case 8:
+        {
+            resLit = SmtBlast__gateOr((aLit ^ 1), bLit, cnf, bs);
+            break;
+        }
+        case 9:
+        {
+            resLit = SmtBlast__bvEq(bitPool, ops.ptr[0], ops.ptr[1], w, cnf, bs);
+            break;
+        }
+        case 10:
+        {
+            resLit = (SmtBlast__bvEq(bitPool, ops.ptr[0], ops.ptr[1], w, cnf, bs) ^ 1);
+            break;
+        }
+        default:
+        {
+            resLit = SmtBlast__gateIte(aLit, bLit, bitPool.ptr[ops.ptr[2]], cnf, bs);
+            break;
+        }
+    }
+    const size_t out = SmtBlast__allocBits(1, bs);
+    if (out < bitPool.count) {
+        bitPool.ptr[out] = resLit;
+    }
+    return out;
+}
+
+AL_INTERNAL size_t SmtSolver__blastBvBitwise(uint32_t kind, size_t aOff, size_t bOff, size_t w, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs) {
+    const size_t out = SmtBlast__allocBits(w, bs);
+    if ((out + w) > bitPool.count) {
+        bs.ptr[3] = 1;
+        return 0;
+    }
+    for (size_t i = 0; i < w; ++i) {
+        const uint32_t a = bitPool.ptr[(aOff + i)];
+        if (kind == 12) {
+            bitPool.ptr[(out + i)] = (a ^ 1);
+        } else {
+            if (kind == 14) {
+                bitPool.ptr[(out + i)] = SmtBlast__gateAnd(a, bitPool.ptr[(bOff + i)], cnf, bs);
+            } else {
+                if (kind == 15) {
+                    bitPool.ptr[(out + i)] = SmtBlast__gateOr(a, bitPool.ptr[(bOff + i)], cnf, bs);
+                } else {
+                    bitPool.ptr[(out + i)] = SmtBlast__gateXor(a, bitPool.ptr[(bOff + i)], cnf, bs);
+                }
+            }
+        }
+    }
+    return out;
+}
+
+AL_INTERNAL size_t SmtSolver__blastBvCmp(uint32_t kind, size_t aOff, size_t bOff, size_t w, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs) {
+    uint32_t r = 3;
+    switch (kind) {
+        case 27:
+        {
+            r = SmtBlast__bvUlt(bitPool, aOff, bOff, w, cnf, bs);
+            break;
+        }
+        case 28:
+        {
+            r = (SmtBlast__bvUlt(bitPool, bOff, aOff, w, cnf, bs) ^ 1);
+            break;
+        }
+        case 29:
+        {
+            r = SmtBlast__bvUlt(bitPool, bOff, aOff, w, cnf, bs);
+            break;
+        }
+        case 30:
+        {
+            r = (SmtBlast__bvUlt(bitPool, aOff, bOff, w, cnf, bs) ^ 1);
+            break;
+        }
+        case 31:
+        {
+            r = SmtBlast__bvSlt(bitPool, aOff, bOff, w, cnf, bs);
+            break;
+        }
+        case 32:
+        {
+            r = (SmtBlast__bvSlt(bitPool, bOff, aOff, w, cnf, bs) ^ 1);
+            break;
+        }
+        case 33:
+        {
+            r = SmtBlast__bvSlt(bitPool, bOff, aOff, w, cnf, bs);
+            break;
+        }
+        default:
+        {
+            r = (SmtBlast__bvSlt(bitPool, aOff, bOff, w, cnf, bs) ^ 1);
+            break;
+        }
+    }
+    const size_t out = SmtBlast__allocBits(1, bs);
+    if (out < bitPool.count) {
+        bitPool.ptr[out] = r;
+    }
+    return out;
+}
+
+AL_INTERNAL size_t SmtSolver__blastBvArith(uint32_t kind, size_t aOff, size_t bOff, size_t w, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs) {
+    uint32_t __al_stack_cout[1] = { 0 };
+    al_span_u32 cout = { .ptr = __al_stack_cout, .count = 1u };
+    cout.ptr[0] = 0;
+    switch (kind) {
+        case 13:
+        {
+            return SmtBlast__bvNeg(bitPool, aOff, w, cnf, bs);
+        }
+        case 17:
+        {
+            return SmtBlast__bvAddWithCarry(bitPool, aOff, bOff, w, 3, cout, cnf, bs);
+        }
+        case 18:
+        {
+            return SmtBlast__bvSub(bitPool, aOff, bOff, w, cout, cnf, bs);
+        }
+        case 19:
+        {
+            return SmtBlast__bvMul(bitPool, aOff, bOff, w, cnf, bs);
+        }
+        case 20:
+        {
+            return SmtBlast__bvUdivRem(bitPool, aOff, bOff, w, false, cnf, bs);
+        }
+        case 21:
+        {
+            return SmtBlast__bvUdivRem(bitPool, aOff, bOff, w, true, cnf, bs);
+        }
+        case 22:
+        {
+            return SmtBlast__bvSdivRem(bitPool, aOff, bOff, w, false, cnf, bs);
+        }
+        case 23:
+        {
+            return SmtBlast__bvSdivRem(bitPool, aOff, bOff, w, true, cnf, bs);
+        }
+        default:
+        {
+            return SmtBlast__bvShift(bitPool, aOff, bOff, w, (kind - 24), cnf, bs);
+        }
+    }
+}
+
+AL_INTERNAL size_t SmtSolver__blastBvStruct(uint32_t kind, al_span_u32 nodes, uint32_t id, size_t aOff, size_t bOff, al_span_u32 bitPool, al_span_u32 bs) {
+    const size_t outW = ((size_t)(SmtSolver__nodeSort(nodes, id)));
+    const size_t out = SmtBlast__allocBits(outW, bs);
+    if ((out + outW) > bitPool.count) {
+        bs.ptr[3] = 1;
+        return 0;
+    }
+    if (kind == 35) {
+        const size_t wb = ((size_t)(SmtSolver__nodeSort(nodes, SmtSolver__nodeB(nodes, id))));
+        const size_t wa = ((size_t)(SmtSolver__nodeSort(nodes, SmtSolver__nodeA(nodes, id))));
+        for (size_t i = 0; i < wb; ++i) {
+            bitPool.ptr[(out + i)] = bitPool.ptr[(bOff + i)];
+        }
+        for (size_t i = 0; i < wa; ++i) {
+            bitPool.ptr[((out + wb) + i)] = bitPool.ptr[(aOff + i)];
+        }
+        return out;
+    }
+    if (kind == 36) {
+        const size_t lo = ((size_t)(SmtSolver__nodeD(nodes, id)));
+        for (size_t i = 0; i < outW; ++i) {
+            bitPool.ptr[(out + i)] = bitPool.ptr[((aOff + lo) + i)];
+        }
+        return out;
+    }
+    const size_t aw = ((size_t)(SmtSolver__nodeSort(nodes, SmtSolver__nodeA(nodes, id))));
+    const uint32_t fill = ((((kind == 38) && (aw > 0))) ? (bitPool.ptr[((aOff + aw) - 1)]) : (3));
+    for (size_t i = 0; i < outW; ++i) {
+        bitPool.ptr[(out + i)] = (((i < aw)) ? (bitPool.ptr[(aOff + i)]) : (fill));
+    }
+    return out;
+}
+
+AL_INTERNAL size_t SmtSolver__recordBaseArrayRead(uint32_t arrSymId, size_t idxOff, size_t idxW, size_t elemW, al_span_u32 work, al_span_u32 bitPool, al_span_u32 bs) {
+    const size_t resOff = SmtBlast__allocBits(elemW, bs);
+    if ((resOff + elemW) > bitPool.count) {
+        bs.ptr[3] = 1;
+        return 0;
+    }
+    for (size_t i = 0; i < elemW; ++i) {
+        bitPool.ptr[(resOff + i)] = SmtBlast__freshVar(bs);
+    }
+    const size_t rIdx = ((size_t)(bs.ptr[4]));
+    const size_t base = (((size_t)(bs.ptr[8])) + (rIdx * 5));
+    if ((base + 5) <= work.count) {
+        work.ptr[base] = arrSymId;
+        work.ptr[(base + 1)] = ((uint32_t)(idxOff));
+        work.ptr[(base + 2)] = ((uint32_t)(idxW));
+        work.ptr[(base + 3)] = ((uint32_t)(resOff));
+        work.ptr[(base + 4)] = ((uint32_t)(elemW));
+        bs.ptr[4] = ((uint32_t)((rIdx + 1)));
+    }
+    return resOff;
+}
+
+AL_INTERNAL size_t SmtSolver__blastSelect(al_span_u32 nodes, uint32_t arrNode, size_t idxOff, al_span_u32 work, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs, uint32_t depth) {
+    if ((depth > 128) || (bs.ptr[3] != 0)) {
+        bs.ptr[3] = 1;
+        return 0;
+    }
+    const uint32_t ak = SmtSolver__nodeKind(nodes, arrNode);
+    if (ak == 3) {
+        const size_t aliasSlot = (((size_t)(bs.ptr[7])) + ((size_t)(SmtSolver__nodeA(nodes, arrNode))));
+        if ((aliasSlot < work.count) && (work.ptr[aliasSlot] != 4294967295ULL)) {
+            return SmtSolver__blastSelect(nodes, work.ptr[aliasSlot], idxOff, work, bitPool, cnf, bs, (depth + 1));
+        }
+    }
+    if (ak == 42) {
+        return SmtSolver__blastNode(nodes, SmtSolver__nodeA(nodes, arrNode), work, bitPool, cnf, bs, (depth + 1));
+    }
+    const uint32_t arrSort = SmtSolver__nodeSort(nodes, arrNode);
+    const size_t idxW = ((size_t)(((arrSort >> 8) & 255)));
+    const size_t elemW = ((size_t)((arrSort & 255)));
+    if (ak == 40) {
+        const size_t wIdxOff = SmtSolver__blastNode(nodes, SmtSolver__nodeB(nodes, arrNode), work, bitPool, cnf, bs, (depth + 1));
+        const size_t wValOff = SmtSolver__blastNode(nodes, SmtSolver__nodeC(nodes, arrNode), work, bitPool, cnf, bs, (depth + 1));
+        const uint32_t sameIdx = SmtBlast__bvEq(bitPool, wIdxOff, idxOff, idxW, cnf, bs);
+        if (sameIdx == 2) {
+            return wValOff;
+        }
+        const size_t prevOff = SmtSolver__blastSelect(nodes, SmtSolver__nodeA(nodes, arrNode), idxOff, work, bitPool, cnf, bs, (depth + 1));
+        return SmtBlast__bvIte(bitPool, sameIdx, wValOff, prevOff, elemW, cnf, bs);
+    }
+    if (ak == 11) {
+        const size_t cOff = SmtSolver__blastNode(nodes, SmtSolver__nodeA(nodes, arrNode), work, bitPool, cnf, bs, (depth + 1));
+        const size_t tOff = SmtSolver__blastSelect(nodes, SmtSolver__nodeB(nodes, arrNode), idxOff, work, bitPool, cnf, bs, (depth + 1));
+        const size_t eOff = SmtSolver__blastSelect(nodes, SmtSolver__nodeC(nodes, arrNode), idxOff, work, bitPool, cnf, bs, (depth + 1));
+        return SmtBlast__bvIte(bitPool, bitPool.ptr[cOff], tOff, eOff, elemW, cnf, bs);
+    }
+    return SmtSolver__recordBaseArrayRead(SmtSolver__nodeA(nodes, arrNode), idxOff, idxW, elemW, work, bitPool, bs);
+}
+
+AL_INTERNAL size_t SmtSolver__blastUfNode(al_span_u32 nodes, uint32_t id, al_span_u32 work, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs, uint32_t depth) {
+    const size_t argBase = (((size_t)(bs.ptr[10])) + ((size_t)(SmtSolver__nodeB(nodes, id))));
+    const size_t argc = ((size_t)(SmtSolver__nodeC(nodes, id)));
+    for (size_t i = 0; i < argc; ++i) {
+        const uint32_t argNode = work.ptr[(argBase + i)];
+        const size_t _a = SmtSolver__blastNode(nodes, argNode, work, bitPool, cnf, bs, (depth + 1));
+        (void)_a;
+    }
+    const uint32_t retSort = SmtSolver__nodeSort(nodes, id);
+    const size_t w = (((retSort == 0)) ? (1) : (((size_t)(retSort))));
+    const size_t resOff = SmtBlast__allocBits(w, bs);
+    if ((resOff + w) > bitPool.count) {
+        bs.ptr[3] = 1;
+        return 0;
+    }
+    for (size_t i = 0; i < w; ++i) {
+        bitPool.ptr[(resOff + i)] = SmtBlast__freshVar(bs);
+    }
+    const size_t uIdx = ((size_t)(bs.ptr[5]));
+    const size_t base = (((size_t)(bs.ptr[9])) + (uIdx * 4));
+    if ((base + 4) <= work.count) {
+        work.ptr[base] = id;
+        work.ptr[(base + 1)] = ((uint32_t)(resOff));
+        work.ptr[(base + 2)] = ((uint32_t)(w));
+        work.ptr[(base + 3)] = SmtSolver__nodeA(nodes, id);
+        bs.ptr[5] = ((uint32_t)((uIdx + 1)));
+    }
+    return resOff;
+}
+
+AL_INTERNAL bool SmtSolver__isBitwiseKind(uint32_t k) {
+    return ((((k == 12) || (k == 14)) || (k == 15)) || (k == 16));
+}
+
+AL_INTERNAL size_t SmtSolver__blastCompound(al_span_u32 nodes, uint32_t id, al_span_usize ops, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs) {
+    const uint32_t kind = SmtSolver__nodeKind(nodes, id);
+    const uint32_t sort = SmtSolver__nodeSort(nodes, id);
+    if (((kind == 11) && (sort > 0)) && (sort < 65536)) {
+        return SmtBlast__bvIte(bitPool, bitPool.ptr[ops.ptr[0]], ops.ptr[1], ops.ptr[2], ((size_t)(sort)), cnf, bs);
+    }
+    if (kind <= 11) {
+        const uint32_t aSort = SmtSolver__nodeSort(nodes, SmtSolver__nodeA(nodes, id));
+        return SmtSolver__blastBoolOp(kind, ops, aSort, bitPool, cnf, bs);
+    }
+    if (SmtSolver__isBitwiseKind(kind)) {
+        return SmtSolver__blastBvBitwise(kind, ops.ptr[0], ops.ptr[1], ((size_t)(sort)), bitPool, cnf, bs);
+    }
+    if (kind <= 26) {
+        return SmtSolver__blastBvArith(kind, ops.ptr[0], ops.ptr[1], ((size_t)(sort)), bitPool, cnf, bs);
+    }
+    if (kind <= 34) {
+        const size_t aw = ((size_t)(SmtSolver__nodeSort(nodes, SmtSolver__nodeA(nodes, id))));
+        return SmtSolver__blastBvCmp(kind, ops.ptr[0], ops.ptr[1], aw, bitPool, cnf, bs);
+    }
+    return SmtSolver__blastBvStruct(kind, nodes, id, ops.ptr[0], ops.ptr[1], bitPool, bs);
+}
+
+AL_INTERNAL bool SmtSolver__hasSecondOperand(uint32_t kind) {
+    return ((((((kind != 4) && (kind != 12)) && (kind != 13)) && (kind != 36)) && (kind != 37)) && (kind != 38));
+}
+
+AL_INTERNAL size_t SmtSolver__blastOperatorNode(al_span_u32 nodes, uint32_t id, uint32_t kind, al_span_u32 work, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs, uint32_t depth) {
+    size_t __al_stack_ops[3] = { 0 };
+    al_span_usize ops = { .ptr = __al_stack_ops, .count = 3u };
+    ops.ptr[0] = 0;
+    ops.ptr[1] = 0;
+    ops.ptr[2] = 0;
+    ops.ptr[0] = SmtSolver__blastNode(nodes, SmtSolver__nodeA(nodes, id), work, bitPool, cnf, bs, (depth + 1));
+    if (SmtSolver__hasSecondOperand(kind)) {
+        ops.ptr[1] = SmtSolver__blastNode(nodes, SmtSolver__nodeB(nodes, id), work, bitPool, cnf, bs, (depth + 1));
+    }
+    if (kind == 11) {
+        ops.ptr[2] = SmtSolver__blastNode(nodes, SmtSolver__nodeC(nodes, id), work, bitPool, cnf, bs, (depth + 1));
+    }
+    return SmtSolver__blastCompound(nodes, id, ops, bitPool, cnf, bs);
+}
+
+AL_INTERNAL size_t SmtSolver__blastNode(al_span_u32 nodes, uint32_t id, al_span_u32 work, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs, uint32_t depth) {
+    const size_t memoSlot = (((size_t)(bs.ptr[6])) + ((size_t)(id)));
+    if (((bs.ptr[3] != 0) || (depth > 256)) || (memoSlot >= work.count)) {
+        bs.ptr[3] = 1;
+        return 0;
+    }
+    if (work.ptr[memoSlot] != 4294967295ULL) {
+        return ((size_t)(work.ptr[memoSlot]));
+    }
+    const uint32_t kind = SmtSolver__nodeKind(nodes, id);
+    size_t resOff = 0;
+    if ((kind == 1) || (kind == 2)) {
+        resOff = SmtSolver__blastConst(nodes, id, bitPool, bs);
+    } else {
+        if (kind == 3) {
+            resOff = SmtSolver__ensureSymBits(SmtSolver__nodeA(nodes, id), SmtSolver__nodeSort(nodes, id), work, bitPool, bs);
+        } else {
+            if (kind == 39) {
+                const size_t idxOff = SmtSolver__blastNode(nodes, SmtSolver__nodeB(nodes, id), work, bitPool, cnf, bs, (depth + 1));
+                resOff = SmtSolver__blastSelect(nodes, SmtSolver__nodeA(nodes, id), idxOff, work, bitPool, cnf, bs, (depth + 1));
+            } else {
+                if (kind == 41) {
+                    resOff = SmtSolver__blastUfNode(nodes, id, work, bitPool, cnf, bs, depth);
+                } else {
+                    resOff = SmtSolver__blastOperatorNode(nodes, id, kind, work, bitPool, cnf, bs, depth);
+                }
+            }
+        }
+    }
+    work.ptr[memoSlot] = ((uint32_t)(resOff));
+    return resOff;
+}
+
+AL_INTERNAL bool SmtSolver__bitsAreDistinctConst(al_span_u32 bitPool, size_t aOff, size_t bOff, size_t w) {
+    for (size_t i = 0; i < w; ++i) {
+        const uint32_t a = bitPool.ptr[(aOff + i)];
+        const uint32_t b = bitPool.ptr[(bOff + i)];
+        if (((a == 2) && (b == 3)) || ((a == 3) && (b == 2))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+AL_INTERNAL void SmtSolver__emitArrayAckermann(al_span_u32 work, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs) {
+    const size_t rc = ((size_t)(bs.ptr[4]));
+    const size_t rBase = ((size_t)(bs.ptr[8]));
+    for (size_t i = 0; i < rc; ++i) {
+        for (size_t j = (i + 1); j < rc; ++j) {
+            const size_t bi = (rBase + (i * 5));
+            const size_t bj = (rBase + (j * 5));
+            if ((work.ptr[bi] == work.ptr[bj]) && (work.ptr[(bi + 2)] == work.ptr[(bj + 2)])) {
+                const size_t aOff = ((size_t)(work.ptr[(bi + 1)]));
+                const size_t bOff = ((size_t)(work.ptr[(bj + 1)]));
+                const size_t idxW = ((size_t)(work.ptr[(bi + 2)]));
+                if (SmtSolver__bitsAreDistinctConst(bitPool, aOff, bOff, idxW)) {
+                    continue;
+                }
+                const uint32_t idxEq = SmtBlast__bvEq(bitPool, aOff, bOff, idxW, cnf, bs);
+                const uint32_t valEq = SmtBlast__bvEq(bitPool, ((size_t)(work.ptr[(bi + 3)])), ((size_t)(work.ptr[(bj + 3)])), ((size_t)(work.ptr[(bi + 4)])), cnf, bs);
+                SmtBlast__addClause2((idxEq ^ 1), valEq, cnf, bs);
+            }
+        }
+    }
+}
+
+AL_INTERNAL void SmtSolver__emitUfAckermann(al_span_u32 nodes, al_span_u32 work, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs) {
+    const size_t uc = ((size_t)(bs.ptr[5]));
+    const size_t uBase = ((size_t)(bs.ptr[9]));
+    const size_t mBase = ((size_t)(bs.ptr[6]));
+    const size_t aBase = ((size_t)(bs.ptr[10]));
+    for (size_t i = 0; i < uc; ++i) {
+        for (size_t j = (i + 1); j < uc; ++j) {
+            const size_t bi = (uBase + (i * 4));
+            const size_t bj = (uBase + (j * 4));
+            const uint32_t ni = work.ptr[bi];
+            const uint32_t nj = work.ptr[bj];
+            const size_t argc = ((size_t)(SmtSolver__nodeC(nodes, ni)));
+            if ((work.ptr[(bi + 3)] == work.ptr[(bj + 3)]) && (argc == ((size_t)(SmtSolver__nodeC(nodes, nj))))) {
+                uint32_t allEq = 2;
+                const size_t si = (aBase + ((size_t)(SmtSolver__nodeB(nodes, ni))));
+                const size_t sj = (aBase + ((size_t)(SmtSolver__nodeB(nodes, nj))));
+                for (size_t k = 0; k < argc; ++k) {
+                    const uint32_t ai = work.ptr[(si + k)];
+                    const uint32_t aj = work.ptr[(sj + k)];
+                    const uint32_t aw = SmtSolver__nodeSort(nodes, ai);
+                    const uint32_t eq = SmtBlast__bvEq(bitPool, ((size_t)(work.ptr[(mBase + ((size_t)(ai)))])), ((size_t)(work.ptr[(mBase + ((size_t)(aj)))])), (((aw == 0)) ? (1) : (((size_t)(aw)))), cnf, bs);
+                    allEq = SmtBlast__gateAnd(allEq, eq, cnf, bs);
+                }
+                const uint32_t valEq = SmtBlast__bvEq(bitPool, ((size_t)(work.ptr[(bi + 1)])), ((size_t)(work.ptr[(bj + 1)])), ((size_t)(work.ptr[(bi + 2)])), cnf, bs);
+                SmtBlast__addClause2((allEq ^ 1), valEq, cnf, bs);
+            }
+        }
+    }
+}
+
+AL_INTERNAL bool SmtSolver__evalBitValue(al_span_u8 satVals, uint32_t lit) {
+    const size_t v = ((size_t)((lit >> 1)));
+    return ((v < satVals.count) && (satVals.ptr[v] == ((((lit & 1) == 0)) ? (1) : (2))));
+}
+
+AL_INTERNAL void SmtSolver__extractModel(al_span_u32 syms, size_t symCount, al_span_u32 work, size_t symBitsBase, al_span_u32 bitPool, al_span_u8 satVals, al_span_u64 outModelVals) {
+    for (size_t sid = 0; sid < symCount; ++sid) {
+        if (sid >= outModelVals.count) {
+            break;
+        }
+        const uint32_t off = work.ptr[(symBitsBase + sid)];
+        const uint32_t sort = syms.ptr[((sid * 4) + 2)];
+        if ((off == 4294967295ULL) || (sort >= 65536)) {
+            outModelVals.ptr[sid] = 0;
+            continue;
+        }
+        const size_t w = (((sort == 0)) ? (1) : ((((sort > 64)) ? (64) : (((size_t)(sort))))));
+        uint64_t val = 0;
+        for (size_t i = 0; i < w; ++i) {
+            if (SmtSolver__evalBitValue(satVals, bitPool.ptr[(((size_t)(off)) + i)])) {
+                val = (val | (1 << ((uint64_t)(i))));
+            }
+        }
+        outModelVals.ptr[sid] = val;
+    }
+}
+
+AL_INTERNAL uint32_t SmtSolver__solveBlastedCnf(al_span_u32 cnf, al_span_u32 syms, size_t symCount, al_span_u32 work, al_span_u32 bitPool, al_span_u32 bs, uint32_t maxConflicts, bool certifyRup, al_span_u64 outModelVals, al_span_u32 outStats) {
+    const size_t numVars = ((size_t)(bs.ptr[0]));
+    const size_t cnfLen = ((size_t)(bs.ptr[1]));
+    al_span_u8 satVals = al_heap_alloc_u8((size_t)((numVars + 4)));
+    al_span_u32 rupBuf = al_heap_alloc_u32((size_t)(((certifyRup) ? (524288) : (16))));
+    size_t __al_stack_rupLen[1] = { 0 };
+    al_span_usize rupLen = { .ptr = __al_stack_rupLen, .count = 1u };
+    rupLen.ptr[0] = 0;
+    const uint32_t r = CdclEngine__solveWithRup(cnf, cnfLen, numVars, maxConflicts, satVals, rupBuf, rupLen);
+    if (outStats.count >= 4) {
+        outStats.ptr[0] = ((uint32_t)(numVars));
+        outStats.ptr[1] = ((uint32_t)(rupLen.ptr[0]));
+        outStats.ptr[2] = ((uint32_t)(symCount));
+        outStats.ptr[3] = ((uint32_t)(cnfLen));
+    } else {
+        if (outStats.count >= 2) {
+            outStats.ptr[0] = ((uint32_t)(numVars));
+            outStats.ptr[1] = ((uint32_t)(rupLen.ptr[0]));
+        }
+    }
+    if (r == 1) {
+        SmtSolver__extractModel(syms, symCount, work, ((size_t)(bs.ptr[7])), bitPool, satVals, outModelVals);
+        { const uint32_t __al_ret = 1;
+            free((satVals).ptr);
+            free((rupBuf).ptr);
+            return __al_ret; }
+    }
+    if ((r == 0) && certifyRup) {
+        { const uint32_t __al_ret = ((RupChecker__verifyUnsat(cnf, cnfLen, rupBuf, rupLen.ptr[0], numVars)) ? (0) : (3));
+            free((satVals).ptr);
+            free((rupBuf).ptr);
+            return __al_ret; }
+    }
+    { const uint32_t __al_ret = r;
+        free((satVals).ptr);
+        free((rupBuf).ptr);
+        return __al_ret; }
+}
+
+AL_INTERNAL bool SmtSolver__tryRegisterAlias(al_span_u32 nodes, uint32_t id, al_span_u32 work, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs) {
+    if (SmtSolver__nodeKind(nodes, id) != 9) {
+        return false;
+    }
+    const uint32_t lhs = SmtSolver__nodeA(nodes, id);
+    const uint32_t rhs = SmtSolver__nodeB(nodes, id);
+    uint32_t varNode = 4294967295ULL;
+    uint32_t valNode = 4294967295ULL;
+    if (SmtSolver__nodeKind(nodes, lhs) == 3) {
+        varNode = lhs;
+        valNode = rhs;
+    } else {
+        if (SmtSolver__nodeKind(nodes, rhs) == 3) {
+            varNode = rhs;
+            valNode = lhs;
+        } else {
+            return false;
+        }
+    }
+    const size_t sid = ((size_t)(SmtSolver__nodeA(nodes, varNode)));
+    const size_t slot = (((size_t)(bs.ptr[7])) + sid);
+    if ((slot >= work.count) || (work.ptr[slot] != 4294967295ULL)) {
+        return false;
+    }
+    const uint32_t aSort = SmtSolver__nodeSort(nodes, varNode);
+    if (aSort >= 65536) {
+        work.ptr[slot] = valNode;
+        return true;
+    }
+    const size_t rhsOff = SmtSolver__blastNode(nodes, valNode, work, bitPool, cnf, bs, 0);
+    if ((bs.ptr[3] == 0) && (work.ptr[slot] == 4294967295ULL)) {
+        work.ptr[slot] = ((uint32_t)(rhsOff));
+        return true;
+    }
+    return false;
+}
+
+AL_INTERNAL bool SmtSolver__assertNegatedRoot(al_span_u32 nodes, uint32_t inner, al_span_u32 work, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs, uint32_t depth) {
+    const uint32_t ik = SmtSolver__nodeKind(nodes, inner);
+    if (ik == 8) {
+        SmtSolver__assertRoot(nodes, SmtSolver__nodeA(nodes, inner), work, bitPool, cnf, bs, (depth + 1));
+        const size_t bOff = SmtSolver__blastNode(nodes, SmtSolver__nodeB(nodes, inner), work, bitPool, cnf, bs, 0);
+        if (bs.ptr[3] == 0) {
+            SmtBlast__addClause1((bitPool.ptr[bOff] ^ 1), cnf, bs);
+        }
+        return true;
+    }
+    if (ik == 6) {
+        const size_t aOff = SmtSolver__blastNode(nodes, SmtSolver__nodeA(nodes, inner), work, bitPool, cnf, bs, 0);
+        const size_t bOff = SmtSolver__blastNode(nodes, SmtSolver__nodeB(nodes, inner), work, bitPool, cnf, bs, 0);
+        if (bs.ptr[3] == 0) {
+            SmtBlast__addClause1((bitPool.ptr[aOff] ^ 1), cnf, bs);
+            SmtBlast__addClause1((bitPool.ptr[bOff] ^ 1), cnf, bs);
+        }
+        return true;
+    }
+    return false;
+}
+
+AL_INTERNAL void SmtSolver__assertRoot(al_span_u32 nodes, uint32_t id, al_span_u32 work, al_span_u32 bitPool, al_span_u32 cnf, al_span_u32 bs, uint32_t depth) {
+    if ((bs.ptr[3] != 0) || (depth > 64)) {
+        return;
+    }
+    const uint32_t kind = SmtSolver__nodeKind(nodes, id);
+    if (kind == 5) {
+        SmtSolver__assertRoot(nodes, SmtSolver__nodeA(nodes, id), work, bitPool, cnf, bs, (depth + 1));
+        SmtSolver__assertRoot(nodes, SmtSolver__nodeB(nodes, id), work, bitPool, cnf, bs, (depth + 1));
+        return;
+    }
+    if ((kind == 4) && SmtSolver__assertNegatedRoot(nodes, SmtSolver__nodeA(nodes, id), work, bitPool, cnf, bs, depth)) {
+        return;
+    }
+    if (SmtSolver__tryRegisterAlias(nodes, id, work, bitPool, cnf, bs)) {
+        return;
+    }
+    const size_t rootOff = SmtSolver__blastNode(nodes, id, work, bitPool, cnf, bs, 0);
+    if (bs.ptr[3] == 0) {
+        SmtBlast__addClause1(bitPool.ptr[rootOff], cnf, bs);
+    }
+}
+
+AL_INTERNAL uint32_t SmtSolver__blastAndSolve(al_span_u32 nodes, al_span_u32 argsPool, al_span_u32 syms, al_span_u32 asserts, al_span_u32 pSt, uint32_t maxConflicts, bool certifyRup, al_span_u64 outModelVals, al_span_u32 outStats) {
+    const size_t nodeCount = ((size_t)(pSt.ptr[0]));
+    const size_t symCount = ((size_t)(pSt.ptr[1]));
+    const size_t assertCount = ((size_t)(pSt.ptr[2]));
+    const size_t argsCount = ((size_t)(pSt.ptr[3]));
+    const size_t memoBase = 0;
+    const size_t symBitsBase = (nodeCount + 4);
+    const size_t arrBase = ((symBitsBase + symCount) + 4);
+    const size_t ufBase = (arrBase + 2048);
+    const size_t argsBase = (ufBase + 2048);
+    al_span_u32 work = al_heap_alloc_u32((size_t)(((argsBase + argsCount) + 16)));
+    al_span_u32 bitPool = al_heap_alloc_u32((size_t)(524288));
+    al_span_u32 cnf = al_heap_alloc_u32((size_t)(2097152));
+    for (size_t i = 0; i < arrBase; ++i) {
+        work.ptr[i] = 4294967295ULL;
+    }
+    for (size_t i = 0; i < argsCount; ++i) {
+        work.ptr[(argsBase + i)] = argsPool.ptr[i];
+    }
+    uint32_t __al_stack_bs[11] = { 0 };
+    al_span_u32 bs = { .ptr = __al_stack_bs, .count = 11u };
+    bs.ptr[0] = 1;
+    bs.ptr[1] = 0;
+    bs.ptr[2] = 0;
+    bs.ptr[3] = 0;
+    bs.ptr[4] = 0;
+    bs.ptr[5] = 0;
+    bs.ptr[6] = ((uint32_t)(memoBase));
+    bs.ptr[7] = ((uint32_t)(symBitsBase));
+    bs.ptr[8] = ((uint32_t)(arrBase));
+    bs.ptr[9] = ((uint32_t)(ufBase));
+    bs.ptr[10] = ((uint32_t)(argsBase));
+    SmtBlast__addClause1(2, cnf, bs);
+    for (size_t i = 0; i < assertCount; ++i) {
+        SmtSolver__assertRoot(nodes, asserts.ptr[i], work, bitPool, cnf, bs, 0);
+        if (bs.ptr[3] != 0) {
+            { const uint32_t __al_ret = 2;
+                free((work).ptr);
+                free((bitPool).ptr);
+                free((cnf).ptr);
+                return __al_ret; }
+        }
+    }
+    SmtSolver__emitArrayAckermann(work, bitPool, cnf, bs);
+    SmtSolver__emitUfAckermann(nodes, work, bitPool, cnf, bs);
+    if (bs.ptr[3] != 0) {
+        { const uint32_t __al_ret = 2;
+            free((work).ptr);
+            free((bitPool).ptr);
+            free((cnf).ptr);
+            return __al_ret; }
+    }
+    { const uint32_t __al_ret = SmtSolver__solveBlastedCnf(cnf, syms, symCount, work, bitPool, bs, maxConflicts, certifyRup, outModelVals, outStats);
+        free((work).ptr);
+        free((bitPool).ptr);
+        free((cnf).ptr);
+        return __al_ret; }
+}
+
+AL_INTERNAL void SmtSolver__copySymMeta(al_span_u32 syms, size_t symCount, al_span_u32 outSymMeta) {
+    for (size_t i = 0; i < symCount; ++i) {
+        const size_t sBase = (i * 4);
+        const size_t dBase = (i * 3);
+        if (((dBase + 3) > outSymMeta.count) || ((sBase + 3) >= syms.count)) {
+            break;
+        }
+        outSymMeta.ptr[dBase] = syms.ptr[sBase];
+        outSymMeta.ptr[(dBase + 1)] = syms.ptr[(sBase + 1)];
+        outSymMeta.ptr[(dBase + 2)] = syms.ptr[(sBase + 2)];
+    }
+}
+
+AL_INTERNAL uint32_t SmtSolver__checkScriptWithMeta(al_span_u8 src, size_t srcLen, uint32_t maxConflicts, bool certifyRup, al_span_u64 outModelVals, al_span_u32 outSymMeta, al_span_u32 outStats) {
+    al_span_u32 syms = al_heap_alloc_u32((size_t)(4096));
+    al_span_u32 symVal = al_heap_alloc_u32((size_t)(1024));
+    al_span_u32 nodes = al_heap_alloc_u32((size_t)(65536));
+    al_span_u32 argsPool = al_heap_alloc_u32((size_t)(8192));
+    al_span_u32 asserts = al_heap_alloc_u32((size_t)(2048));
+    uint32_t __al_stack_pSt[5] = { 0 };
+    al_span_u32 pSt = { .ptr = __al_stack_pSt, .count = 5u };
+    pSt.ptr[0] = 0;
+    pSt.ptr[1] = 0;
+    pSt.ptr[2] = 0;
+    pSt.ptr[3] = 0;
+    pSt.ptr[4] = 0;
+    if ((!(SmtParser__parseScript(src, srcLen, syms, symVal, nodes, argsPool, asserts, pSt)))) {
+        { const uint32_t __al_ret = 2;
+            free((syms).ptr);
+            free((symVal).ptr);
+            free((nodes).ptr);
+            free((argsPool).ptr);
+            free((asserts).ptr);
+            return __al_ret; }
+    }
+    SmtSolver__copySymMeta(syms, ((size_t)(pSt.ptr[1])), outSymMeta);
+    { const uint32_t __al_ret = SmtSolver__blastAndSolve(nodes, argsPool, syms, asserts, pSt, maxConflicts, certifyRup, outModelVals, outStats);
+        free((syms).ptr);
+        free((symVal).ptr);
+        free((nodes).ptr);
+        free((argsPool).ptr);
+        free((asserts).ptr);
+        return __al_ret; }
+}
+
+AL_INTERNAL uint32_t SmtSolver__checkScript(al_span_u8 src, size_t srcLen, uint32_t maxConflicts, bool certifyRup, al_span_u64 outModelVals, al_span_u32 outStats) {
+    uint32_t __al_stack_dummyMeta[4] = { 0 };
+    al_span_u32 dummyMeta = { .ptr = __al_stack_dummyMeta, .count = 4u };
+    return SmtSolver__checkScriptWithMeta(src, srcLen, maxConflicts, certifyRup, outModelVals, dummyMeta, outStats);
+}
+
+uint32_t al_smt_check_certified(al_span_u8 src, size_t srcLen, uint32_t maxConflicts, uint32_t certifyRup, al_span_u64 outModelVals, al_span_u32 outSymMeta, al_span_u32 outStats) {
+    return SmtSolver__checkScriptWithMeta(src, srcLen, maxConflicts, (certifyRup != 0), outModelVals, outSymMeta, outStats);
 }
 

@@ -1,15 +1,83 @@
 internal import AlCheck
 internal import AlParse
-internal import FormalSAT
-internal import FormalSupport
+internal import CAlBootstrap
+internal import Foundation
 
-/// SMT script rendering, deterministic step-budget execution, and counterexample model extraction.
+/// SMT script rendering, deterministic step-budget execution, and counterexample model extraction
+/// backed 100% by pure-`al` `std/formal/smt_solver.al` (`CAlBootstrap.al_smt_check_certified`).
+/// Zero external `AemiFormal` / `FormalSAT` / `FormalSupport` dependency!
 extension Verifier {
     struct SMTRunOutcome: Sendable {
         let status: VerificationStatus
         let certified: Bool
         let stepsUsed: Int
         let counterexampleModel: [String: String]
+    }
+
+    struct PureSmtOutcome: Sendable {
+        /// `0` = UNSAT, `1` = SAT, `2` = UNKNOWN/ERROR, `3` = RUP_FAILED
+        let code: UInt32
+        let numVars: Int
+        let rupSteps: Int
+        let model: [String: String]
+    }
+
+    /// Invokes our compiled pure-`al` `QF_ABV` + `EUF` + RUP-certified SMT solver in `CAlBootstrap`.
+    static func invokePureAlSMT(
+        script: String,
+        certifyRUP: Bool,
+        stepBudget: Int
+    ) -> PureSmtOutcome {
+        let maxConflicts = UInt32(clamping: max(1_000, min(stepBudget, 500_000)))
+        var srcBytes = Array(script.utf8)
+        if srcBytes.isEmpty { srcBytes = [0] }
+        let srcLen = script.utf8.count
+        var modelVals = [UInt64](repeating: 0, count: 1024)
+        var symMeta = [UInt32](repeating: 0, count: 1024 * 3)
+        var stats = [UInt32](repeating: 0, count: 4)
+        let code: UInt32 = srcBytes.withUnsafeMutableBufferPointer { sPtr in
+            modelVals.withUnsafeMutableBufferPointer { mPtr in
+                symMeta.withUnsafeMutableBufferPointer { metaPtr in
+                    stats.withUnsafeMutableBufferPointer { stPtr in
+                        al_smt_check_certified(
+                            al_span_u8(ptr: sPtr.baseAddress, count: srcLen),
+                            srcLen,
+                            maxConflicts,
+                            certifyRUP ? 1 : 0,
+                            al_span_u64(ptr: mPtr.baseAddress, count: mPtr.count),
+                            al_span_u32(ptr: metaPtr.baseAddress, count: metaPtr.count),
+                            al_span_u32(ptr: stPtr.baseAddress, count: stPtr.count)
+                        )
+                    }
+                }
+            }
+        }
+        var model: [String: String] = [:]
+        if code == 1 {
+            let symCount = min(Int(stats[2]), 1024)
+            model.reserveCapacity(min(symCount, 32))
+            for i in 0 ..< symCount {
+                let off = Int(symMeta[i * 3])
+                let len = Int(symMeta[i * 3 + 1])
+                let sort = symMeta[i * 3 + 2]
+                guard sort < 0x10000, off + len <= srcLen else { continue }
+                let rawName = String(decoding: srcBytes[off ..< (off + len)], as: UTF8.self)
+                if rawName.hasPrefix("__al_t") || rawName.hasPrefix("_tmp") { continue }
+                let displayName = rawName.hasPrefix("p_") ? String(rawName.dropFirst(2)) : rawName
+                if sort == 0 {
+                    model[displayName] = modelVals[i] != 0 ? "true" : "false"
+                } else {
+                    model[displayName] = "\(modelVals[i])"
+                }
+                if model.count >= 32 { break }
+            }
+        }
+        return PureSmtOutcome(
+            code: code,
+            numVars: Int(stats[0]),
+            rupSteps: Int(stats[1]),
+            model: model
+        )
     }
 
     static func buildScript(ctx: SMTContext, negatedFormula: String) -> String {
@@ -34,69 +102,35 @@ extension Verifier {
     ) -> SMTRunOutcome {
         let digest = ProofCache.sha256Hex(script)
         let cacheKey =
-            "\(ProofCache.schemaVersion)::fast::\(targetCacheKey)::\(script.utf8.count)::\(digest)::\(obligationName)"
+            "\(ProofCache.schemaVersion)::pure::\(targetCacheKey)::\(script.utf8.count)::\(digest)::\(obligationName)"
         // Never serve cached proofs when `--certify-rup` is requested: every certified verification must
-        // re-run `SMTSolver.checkCertified` and independently check a live RUP proof trace (F1).
+        // re-run `al_smt_check_certified` and independently check a live RUP proof trace (F1).
         if !certifyRUP, let cached = ProofCache.shared.lookup(cacheKey), cached == .proven {
             return SMTRunOutcome(status: cached, certified: false, stepsUsed: 0, counterexampleModel: [:])
         }
-        var budget = Budget(maxSteps: stepBudget)
+        let res = invokePureAlSMT(script: script, certifyRUP: certifyRUP, stepBudget: stepBudget)
         let status: VerificationStatus
         var certified = false
         var model: [String: String] = [:]
-        do {
-            if certifyRUP {
-                let res = try SMTSolver.checkCertified(source: script, budget: &budget)
-                if res.result == .unsat {
-                    if let cert = res.certificate, cert.verifiedByRUP {
-                        status = .proven
-                        certified = true
-                    } else if res.certificate == nil {
-                        status = .solverError("no RUP proof certificate was produced for '\(obligationName)'")
-                    } else {
-                        status = .solverError("RUP proof certificate rejected by RUPChecker for '\(obligationName)'")
-                    }
-                } else {
-                    status = .counterexampleFound(obligation: obligationName)
-                    model = formatModel(res.model)
-                }
-            } else {
-                let parsed = try SMTLibParser.parse(script, budget: &budget)
-                let res = try SMTSolver.checkModel(script: parsed, budget: &budget)
-                if res.result == .unsat {
-                    status = .proven
-                } else {
-                    status = .counterexampleFound(obligation: obligationName)
-                    model = formatModel(res.model)
-                }
-            }
-        } catch {
-            status = .solverError(String(describing: error))
+        switch res.code {
+            case 0:
+                status = .proven
+                certified = certifyRUP
+            case 1:
+                status = .counterexampleFound(obligation: obligationName)
+                model = res.model
+            case 3:
+                status = .solverError("RUP proof certificate rejected by pure-al RupChecker for '\(obligationName)'")
+            default:
+                status = .solverError("pure-al SmtSolver returned unknown/budget-exceeded for '\(obligationName)'")
         }
         if !certifyRUP && status == .proven { ProofCache.shared.store(status, for: cacheKey) }
         return SMTRunOutcome(
             status: status,
             certified: certified,
-            stepsUsed: budget.stepsUsed,
+            stepsUsed: res.numVars + res.rupSteps,
             counterexampleModel: model
         )
-    }
-
-    private static func formatModel(_ raw: [String: SMTModelValue]) -> [String: String] {
-        var out: [String: String] = [:]
-        out.reserveCapacity(min(raw.count, 32))
-        for key in raw.keys.sorted() {
-            if key.hasPrefix("__al_t") || key.hasPrefix("_tmp") { continue }
-            guard let val = raw[key] else { continue }
-            let displayName = key.hasPrefix("p_") ? String(key.dropFirst(2)) : key
-            if let u = val.unsignedInt64 {
-                out[displayName] = "\(u)"
-            } else {
-                out[displayName] = val.smtLiteral
-            }
-            if out.count >= 32 { break }
-        }
-        return out
     }
 
     static func fnv1aHex(_ text: String) -> String { ProofCache.sha256Hex(text) }

@@ -28,6 +28,7 @@ size_t al_clone_normalize_tokens(al_span_u8 src, al_span_u64 tokens, size_t coun
 size_t al_clone_find_pairs(al_span_u32 ids, size_t n, size_t minimumTokens, al_span_u32 sa, al_span_u32 rank, al_span_u32 tmp, al_span_u32 lcp, al_span_u32 outputTriples);
 void al_sha256_bytes(al_span_u8 msg, size_t totalLen, al_span_u8 outDigest);
 void al_sha256_hex(al_span_u8 msg, size_t totalLen, al_span_u8 outHex);
+uint32_t al_smt_check_certified(al_span_u8 src, size_t srcLen, uint32_t maxConflicts, uint32_t certifyRup, al_span_u64 outModelVals, al_span_u32 outSymMeta, al_span_u32 outStats);
 
 #ifdef __cplusplus
 }

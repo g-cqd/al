@@ -126,6 +126,7 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
         UnsafeRawBuffer.makeSpan<u8>(UnsafeRawBuffer.u64ToPointer(self.dataPtr), byteLen)
     }
 
+    /// Consumes this linear `Array<T>` and frees its backing heap buffer.
     pub consuming fun release() {
         if self.dataPtr != 0 {
             unsafe { UnsafeRawBuffer.free(self.dataPtr) }

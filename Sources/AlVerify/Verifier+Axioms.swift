@@ -1,7 +1,5 @@
 internal import AlCheck
 internal import AlParse
-internal import FormalSAT
-internal import FormalSupport
 
 /// Formal 2-safety / k-safety `QF_BV` + RUP verification of relational protocol `axiom`s (AX-3).
 extension Verifier {
@@ -174,8 +172,7 @@ extension Verifier {
         if !ctx.decls.isEmpty { satScript += ctx.decls.joined(separator: "\n") + "\n" }
         if !ctx.assumptions.isEmpty { satScript += ctx.assumptions.joined(separator: "\n") + "\n" }
         satScript += "(check-sat)\n"
-        var budget = Budget()
-        let preSat = (try? SMTSolver.run(source: satScript, budget: &budget).first) == .sat
+        let preSat = invokePureAlSMT(script: satScript, certifyRUP: false, stepBudget: 200_000).code == 1
         guard !preSat else { return nil }
         return FunctionProofReceipt(
             functionName: qualName,

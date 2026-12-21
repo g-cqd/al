@@ -22,7 +22,12 @@ extension AlCLI {
         "bootstrap/analyze/cfg.al",
         "bootstrap/analyze/deadcode.al",
         "bootstrap/analyze/clones.al",
-        "bootstrap/crypto/sha256.al"
+        "bootstrap/crypto/sha256.al",
+        "std/formal/cdcl.al",
+        "std/formal/rup.al",
+        "std/formal/smt_parser.al",
+        "std/formal/smt_blast.al",
+        "std/formal/smt_solver.al"
     ]
 
     static let selfHostSeedPublicSymbols = [
@@ -41,7 +46,8 @@ extension AlCLI {
         "al_clone_normalize_tokens",
         "al_clone_find_pairs",
         "al_sha256_bytes",
-        "al_sha256_hex"
+        "al_sha256_hex",
+        "al_smt_check_certified"
     ]
 
     static func runSelfHostCommand(_ args: [String]) {
@@ -130,8 +136,14 @@ extension AlCLI {
         let root = locateBootstrapRoot()
         do {
             let modules = try selfHostSeedFiles.map { rel -> CheckedModule in
-                let src = try String(contentsOfFile: "\(root)/\(rel)", encoding: .utf8)
-                return Checker.check(try Parser.parse(src))
+                let fullPath = "\(root)/\(rel)"
+                let src = try String(contentsOfFile: fullPath, encoding: .utf8)
+                let parsed = try Parser.parse(src)
+                let resolved =
+                    parsed.imports.isEmpty
+                    ? parsed
+                    : ModuleLoader.resolve(parsed, filePath: fullPath, searchRoots: [root])
+                return Checker.check(resolved)
             }
             let bundle = CEmitter.emitBundle(
                 modules,

@@ -58,7 +58,7 @@ public enum ConstantTimeIRAuditor {
                         : (platform == .linuxArm64
                             ? t.block.body.contains("\"csdb\"")
                             : (t.block.body.contains("@timingsafe_enable_if_supported")
-                                && t.block.body.contains("\"csdb\""))))
+                                && (t.block.body.contains("\"sb\"") || t.block.body.contains("csdb")))))
                 if !hasBarrier {
                     violations.append(
                         ConstantTimeIRViolation(

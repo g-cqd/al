@@ -146,7 +146,7 @@ pub struct NativeKit: Sendable {
         let base: UIEnvironment = switch Target.os {
             case .macOS { UIEnvironment.desktopDark().withColorScheme(colorScheme) }
             case .iOS { UIEnvironment.mobileDefault(colorScheme: colorScheme) }
-            case .linux { UIEnvironment.desktopDark().withColorScheme(colorScheme) }
+            default { UIEnvironment.desktopDark().withColorScheme(colorScheme) }
         }
         base
             .withDisplay(scale: displayScale, refreshRateHz: refreshRateHz, gamut: .displayP3)

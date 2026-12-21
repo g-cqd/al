@@ -3,9 +3,20 @@ internal import AlParse
 /// Overlapping accesses within one call: an argument passed as `mut` cannot be used by another argument,
 /// including distinct slice bindings derived from the same backing `Span` buffer (`CRIT-02`).
 extension Checker {
+    private static func slicesAreProvablyDisjoint(_ aName: String?, _ bName: String?, ctx: FunctionContext) -> Bool {
+        guard let a = aName, let b = bName,
+            let ra = ctx.spanSliceRanges[a], let rb = ctx.spanSliceRanges[b],
+            ra.root == rb.root
+        else { return false }
+        if ra.hi == rb.lo || rb.hi == ra.lo { return true }
+        if let aHi = Int64(ra.hi), let bLo = Int64(rb.lo), aHi <= bLo { return true }
+        if let bHi = Int64(rb.hi), let aLo = Int64(ra.lo), bHi <= aLo { return true }
+        return false
+    }
+
     static func checkCallArgumentExclusivity(_ args: [CallArg], ctx: inout FunctionContext) {
-        var seenArgIdents: Set<String> = []
-        var seenMutIdents: Set<String> = []
+        var seenArgEntries: [(root: String, argName: String?)] = []
+        var seenMutEntries: [(root: String, argName: String?)] = []
         for arg in args {
             let rootName = rootBindingName(of: arg.value)
             let isMutArg: Bool
@@ -27,21 +38,27 @@ extension Checker {
                     continue
                 }
                 checkWritableBacking(rootName, what: "mutably borrow", ctx: &ctx)
-                if let conflict = backingSet.first(where: { seenArgIdents.contains($0) || seenMutIdents.contains($0) })
-                {
+                let conflict = (seenArgEntries + seenMutEntries)
+                    .first { entry in
+                        backingSet.contains(entry.root) && !slicesAreProvablyDisjoint(rootName, entry.argName, ctx: ctx)
+                    }
+                if let conflict {
                     ctx.error(
-                        "exclusivity violation: 'mut \(rootName)' aliases backing buffer '\(conflict)' used by another argument in the same call"
+                        "exclusivity violation: 'mut \(rootName)' aliases backing buffer '\(conflict.root)' used by another argument in the same call"
                     )
                 }
-                seenMutIdents.formUnion(backingSet)
+                for b in backingSet { seenMutEntries.append((root: b, argName: rootName)) }
             } else if !backingSet.isEmpty {
-                if let conflict = backingSet.first(where: { seenMutIdents.contains($0) }) {
-                    let display = rootName ?? conflict
+                let conflict = seenMutEntries.first { entry in
+                    backingSet.contains(entry.root) && !slicesAreProvablyDisjoint(rootName, entry.argName, ctx: ctx)
+                }
+                if let conflict {
+                    let display = rootName ?? conflict.root
                     ctx.error(
-                        "exclusivity violation: '\(display)' aliases backing buffer '\(conflict)' while borrowed as 'mut' in the same call"
+                        "exclusivity violation: '\(display)' aliases backing buffer '\(conflict.root)' while borrowed as 'mut' in the same call"
                     )
                 }
-                seenArgIdents.formUnion(backingSet)
+                for b in backingSet { seenArgEntries.append((root: b, argName: rootName)) }
             }
         }
     }

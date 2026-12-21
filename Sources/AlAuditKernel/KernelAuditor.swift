@@ -1,13 +1,11 @@
 internal import AemiJSON
 internal import CAlBootstrap
-internal import FormalSAT
-internal import FormalSupport
 public import Foundation
 
 /// Elaborator-free, cache-free kernel auditor.
 ///
-/// Links **only** `CAlBootstrap` (pure-`al` FIPS 180-4 SHA-256), `FormalSAT`/`FormalSupport`,
-/// and `AemiJSON` (zero `AlParse`, `AlCheck`, `AlEmitLLVM`, `ProofCache`, or `AemiDigest`).
+/// Links **only** `CAlBootstrap` (pure-`al` FIPS 180-4 SHA-256 + pure-`al` `QF_ABV` `SmtSolver` + `RupChecker`)
+/// and `AemiJSON` (zero `AlParse`, `AlCheck`, `AlEmitLLVM`, `ProofCache`, `AemiDigest`, or `AemiFormal`).
 public enum KernelAuditor {
     /// FIPS 180-4 SHA-256 lowercase hex digest backed directly by FormalSAT-proven pure-`al`
     /// `bootstrap/crypto/sha256.al` (`CAlBootstrap.al_sha256_hex`).
@@ -39,41 +37,63 @@ public enum KernelAuditor {
         stepBudget: Int = 5_000_000
     ) -> ObligationAuditOutcome {
         let digest = sha256Hex(source)
-        var budget = Budget(maxSteps: stepBudget)
-        do {
-            let certified = try SMTSolver.checkCertified(source: source, budget: &budget)
-            switch certified.result {
-                case .unsat:
-                    let rupOK = certified.certificate?.verifiedByRUP ?? false
-                    let steps = certified.certificate?.proofStepCount ?? 0
-                    let detail =
-                        rupOK
-                        ? "unsat+rup_verified (budget_steps=\(budget.stepsUsed), rup_steps=\(steps))"
-                        : "unsat_without_rup_certificate"
-                    return ObligationAuditOutcome(
-                        path: path,
-                        smtSha256: digest,
-                        unsat: true,
-                        rupVerified: rupOK,
-                        detail: detail
-                    )
-                case .sat:
-                    return ObligationAuditOutcome(
-                        path: path,
-                        smtSha256: digest,
-                        unsat: false,
-                        rupVerified: false,
-                        detail: "counterexample_sat (model_vars=\(certified.model.count))"
-                    )
+        let maxConflicts = UInt32(clamping: max(1_000, min(stepBudget, 500_000)))
+        var srcBytes = Array(source.utf8)
+        if srcBytes.isEmpty { srcBytes = [0] }
+        let srcLen = source.utf8.count
+        var modelVals = [UInt64](repeating: 0, count: 1024)
+        var symMeta = [UInt32](repeating: 0, count: 1024 * 3)
+        var stats = [UInt32](repeating: 0, count: 4)
+        let code: UInt32 = srcBytes.withUnsafeMutableBufferPointer { sPtr in
+            modelVals.withUnsafeMutableBufferPointer { mPtr in
+                symMeta.withUnsafeMutableBufferPointer { metaPtr in
+                    stats.withUnsafeMutableBufferPointer { stPtr in
+                        al_smt_check_certified(
+                            al_span_u8(ptr: sPtr.baseAddress, count: srcLen),
+                            srcLen,
+                            maxConflicts,
+                            1,
+                            al_span_u64(ptr: mPtr.baseAddress, count: mPtr.count),
+                            al_span_u32(ptr: metaPtr.baseAddress, count: metaPtr.count),
+                            al_span_u32(ptr: stPtr.baseAddress, count: stPtr.count)
+                        )
+                    }
+                }
             }
-        } catch {
-            return ObligationAuditOutcome(
-                path: path,
-                smtSha256: digest,
-                unsat: false,
-                rupVerified: false,
-                detail: "solver_error:\(error)"
-            )
+        }
+        switch code {
+            case 0:
+                return ObligationAuditOutcome(
+                    path: path,
+                    smtSha256: digest,
+                    unsat: true,
+                    rupVerified: true,
+                    detail: "unsat+rup_verified (vars=\(stats[0]), rup_words=\(stats[1]))"
+                )
+            case 1:
+                return ObligationAuditOutcome(
+                    path: path,
+                    smtSha256: digest,
+                    unsat: false,
+                    rupVerified: false,
+                    detail: "counterexample_sat (model_vars=\(stats[2]))"
+                )
+            case 3:
+                return ObligationAuditOutcome(
+                    path: path,
+                    smtSha256: digest,
+                    unsat: true,
+                    rupVerified: false,
+                    detail: "rup_certificate_rejected"
+                )
+            default:
+                return ObligationAuditOutcome(
+                    path: path,
+                    smtSha256: digest,
+                    unsat: false,
+                    rupVerified: false,
+                    detail: "solver_error:unknown_or_budget_exceeded"
+                )
         }
     }
 

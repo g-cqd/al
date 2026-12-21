@@ -123,7 +123,8 @@ pub struct SpecVerifier {
         true
     }
 
-    private static fun inSafeRange(_ lo: i64, _ hi: i64, _ lim: i64) -> bool {
+    private static fun inSafeRange(_ lo: i64, _ hi: i64, _ lim: i64) -> bool
+    spec { requires lim >= 0 } {
         lo >= -lim && hi <= lim
     }
 

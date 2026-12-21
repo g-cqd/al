@@ -10,6 +10,7 @@ public enum CEmitter {
         var varTypes: [String: AlType]
         let fnReturnTypes: [String: AlType]
         let structLayouts: [String: StructLayout]
+        var deferredBlocks: [BlockExpr] = []
     }
 
     private static let preamble = """
@@ -178,8 +179,12 @@ public enum CEmitter {
     ) -> String {
         var out = ""
         var cur = ctx
+        let entryDeferDepth = cur.deferredBlocks.count
         for stmt in block.statements {
             switch stmt {
+                case .deferStmt(let onError, _, let db):
+                    if !onError { cur.deferredBlocks.append(db) }
+                    continue
                 case .letBind(let n, let ty?, _), .varBind(let n, let ty?, _):
                     cur.varTypes[n] = resolveCTypeExpr(ty)
                 case .letBind(let n, nil, let val), .varBind(let n, nil, let val):
@@ -191,6 +196,25 @@ public enum CEmitter {
         }
         if let trailing = block.trailingExpr {
             out += emitTrailing(trailing, indent: indent, isReturn: isReturn, ctx: cur)
+            if !isReturn && cur.deferredBlocks.count > entryDeferDepth {
+                out += emitDeferredBlocks(cur.deferredBlocks[entryDeferDepth...], indent: indent, ctx: cur)
+            }
+        } else if cur.deferredBlocks.count > entryDeferDepth {
+            out += emitDeferredBlocks(cur.deferredBlocks[entryDeferDepth...], indent: indent, ctx: cur)
+        }
+        return out
+    }
+
+    static func emitDeferredBlocks(
+        _ blocks: ArraySlice<BlockExpr>,
+        indent: String,
+        ctx: EmitContext
+    ) -> String {
+        var out = ""
+        var innerCtx = ctx
+        innerCtx.deferredBlocks = []
+        for db in blocks.reversed() {
+            out += emitBlock(db, indent: indent, isReturn: false, ctx: innerCtx)
         }
         return out
     }

@@ -262,7 +262,7 @@ pub struct C11Buf {
         out: inout Span<u8>, cur: inout Span<u32>
     ) -> u32 {
         let ty: u32 = SemaTable.resolveType(src, tokens, ast, typeNode)
-        if ty >= 13 && typeNode != 0 {
+        if ty >= 13 && ty != 23 && ty != 24 && typeNode != 0 {
             C11Buf.putToken(src, tokens, AstArena.nodeToken(ast, typeNode), &out, &cur)
         } else {
             C11Buf.putCType(&out, &cur, ty == 0 ? SemaTy.typeVoid() : ty)

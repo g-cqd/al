@@ -226,7 +226,7 @@ pub struct LlvmRender {
     /// Pass 1 helper: emits hoisted `alloca` lines in `entry:` for `op == 2`, `op == 33`, and `op == 27`.
     private static fun renderHoistedAlloca(_ word0: u64, _ word1: u64, out: inout Span<u8>, cur: inout Span<u32>) {
         let opCode: u32 = (word0 & 0xFF) as u32
-        let ty: LlvmTy = LlvmTy(code: ((word0 >> 8) & 0xFF) as u32)
+        let ty: LlvmTy = LlvmTy.fromIdentifier(((word0 >> 8) & 0xFF) as u32)
         let dst: u32 = ((word0 >> 16) & 0xFFFF) as u32
         if opCode == 2 || opCode == 33 {
             LlvmRender.putS("  ", &out, &cur)

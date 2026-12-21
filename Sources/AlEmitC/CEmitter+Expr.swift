@@ -218,6 +218,18 @@ extension CEmitter {
         structNames: Set<String>,
         varTypes: [String: AlType]
     ) -> String {
+        if case .member(.ident("HeapBuf"), let m) = callee, let first = args.first {
+            let a0 = emitExpr(first.value, isCT: isCT, structNames: structNames, varTypes: varTypes)
+            switch m {
+                case "alloc": return "al_heap_alloc_u8((size_t)(\(a0)))"
+                case "alloc_u32": return "al_heap_alloc_u32((size_t)(\(a0)))"
+                case "alloc_u64": return "al_heap_alloc_u64((size_t)(\(a0)))"
+                case "alloc_usize": return "al_heap_alloc_usize((size_t)(\(a0)))"
+                case "free", "free_u32", "free_u64", "free_usize":
+                    return "free((\(a0)).ptr)"
+                default: break
+            }
+        }
         if case .member(.ident("Bits"), let m) = callee {
             return emitCBitsIntrinsic(method: m, args: args, isCT: isCT, structNames: structNames, varTypes: varTypes)
         }

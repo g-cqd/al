@@ -31,12 +31,13 @@ extension CEmitter {
         publicSymbols: Set<String> = []
     ) -> (header: String, source: String) {
         var structNames: Set<String> = []
+        var seenNames: Set<String> = []
         var items: [BundleItem] = []
         for checked in modules {
             for decl in checked.module.declarations {
                 switch decl {
                     case .function(let fn) where !fn.isNative:
-                        if let sig = checked.functionTypes[fn.name] {
+                        if seenNames.insert(fn.name).inserted, let sig = checked.functionTypes[fn.name] {
                             let exp = publicSymbols.isEmpty || publicSymbols.contains(fn.name)
                             items.append(BundleItem(cName: fn.name, fn: fn, sig: sig, exported: exp))
                         }
@@ -44,8 +45,8 @@ extension CEmitter {
                         structNames.insert(s.name)
                         for m in s.methods where !m.isNative {
                             let q = "\(s.name).\(m.name)"
-                            if let sig = checked.functionTypes[q] {
-                                let cName = "\(s.name)__\(m.name)"
+                            let cName = "\(s.name)__\(m.name)"
+                            if seenNames.insert(cName).inserted, let sig = checked.functionTypes[q] {
                                 let exp = publicSymbols.isEmpty || publicSymbols.contains(cName)
                                 items.append(BundleItem(cName: cName, fn: m, sig: sig, exported: exp))
                             }
@@ -70,9 +71,17 @@ extension CEmitter {
 
         var source = "/* GENERATED FROM PURE al SOURCES BY CEmitter.emitBundle — DO NOT EDIT BY HAND */\n"
         source += "#include \"\(headerName)\"\n"
+        source += "#include <stdlib.h>\n"
         source += "#if defined(__GNUC__) || defined(__clang__)\n"
         source += "#define AL_INTERNAL static inline __attribute__((unused))\n"
         source += "#else\n#define AL_INTERNAL static inline\n#endif\n\n"
+        source += """
+            AL_INTERNAL al_span_u8 al_heap_alloc_u8(size_t n) { return (al_span_u8){ .ptr = (uint8_t *)calloc(n ? n : 1u, 1u), .count = n }; }
+            AL_INTERNAL al_span_u32 al_heap_alloc_u32(size_t n) { return (al_span_u32){ .ptr = (uint32_t *)calloc(n ? n : 1u, sizeof(uint32_t)), .count = n }; }
+            AL_INTERNAL al_span_u64 al_heap_alloc_u64(size_t n) { return (al_span_u64){ .ptr = (uint64_t *)calloc(n ? n : 1u, sizeof(uint64_t)), .count = n }; }
+            AL_INTERNAL al_span_usize al_heap_alloc_usize(size_t n) { return (al_span_usize){ .ptr = (size_t *)calloc(n ? n : 1u, sizeof(size_t)), .count = n }; }
+
+            """
         if !internalProtos.isEmpty {
             source += internalProtos + "\n"
         }
@@ -85,8 +94,14 @@ extension CEmitter {
                 item.fn.body,
                 indent: "    ",
                 isReturn: item.sig.returnType != .void,
-                isCT: isCT,
-                structNames: structNames
+                ctx: EmitContext(
+                    isCT: isCT,
+                    structNames: structNames,
+                    retType: item.sig.returnType,
+                    varTypes: [:],
+                    fnReturnTypes: [:],
+                    structLayouts: [:]
+                )
             )
             source += "}\n\n"
         }

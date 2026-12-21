@@ -464,6 +464,8 @@ pub struct LlvmAstLower {
                     let v: LlvmVal = LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: AstArena.nodeA(ast, stN), ty: targetTy, &ir, &bst, &cpool)
                     LlvmBuilder.store(&ir, &bst, v, into: slot, ty: targetTy)
                     LlvmAstLower.flushTryDefers(src, tokens, ast, extra, syms, &lvars, &ir, &bst, &cpool)
+                } else if i +% 1 == cnt && AstArena.nodeKind(ast, stN) == AstKind.switchStatement() {
+                    LlvmAstLower.lowerRuntimeSwitchIntoSlot(src, tokens, ast, extra, syms, &lvars, swNode: stN, slot: slot, ty: targetTy, &ir, &bst, &cpool)
                 } else {
                     LlvmAstLower.lowerStatement(src, tokens, ast, extra, syms, &lvars, stN, tailReturn: false, &ir, &bst, &cpool)
                 }

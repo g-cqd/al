@@ -12,24 +12,20 @@ let strictSettings: [SwiftSetting] = [
 ]
 
 let packageRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-let localFamilyFormal = packageRoot.appendingPathComponent("../family/AemiFormal").standardizedFileURL.path
 let localFamilyLSP = packageRoot.appendingPathComponent("../family/AemiLSP").standardizedFileURL.path
 let localFamilyContracts = packageRoot.appendingPathComponent("../family/Contracts").standardizedFileURL.path
 let useLocalFamily =
     ProcessInfo.processInfo.environment["AL_USE_REMOTE_DEPS"] != "1"
-    && FileManager.default.fileExists(atPath: localFamilyFormal)
     && FileManager.default.fileExists(atPath: localFamilyLSP)
     && FileManager.default.fileExists(atPath: localFamilyContracts)
 
 let packageDependencies: [Package.Dependency] =
     (useLocalFamily
         ? [
-            .package(path: "../family/AemiFormal"),
             .package(path: "../family/AemiLSP"),
             .package(path: "../family/Contracts")
         ]
         : [
-            .package(url: "https://github.com/g-cqd/AemiFormal.git", from: "1.1.20"),
             .package(url: "https://github.com/g-cqd/AemiLSP.git", from: "0.1.3"),
             .package(url: "https://github.com/g-cqd/Contracts.git", from: "0.2.8")
         ])
@@ -130,9 +126,7 @@ let package = Package(
                 "AlCheck",
                 "AlProcess",
                 .product(name: "Contracts", package: "Contracts"),
-                .product(name: "AemiJSON", package: "AemiJSON"),
-                .product(name: "FormalSAT", package: "AemiFormal"),
-                .product(name: "FormalSupport", package: "AemiFormal")
+                .product(name: "AemiJSON", package: "AemiJSON")
             ],
             swiftSettings: strictSettings
         ),
@@ -312,8 +306,6 @@ let package = Package(
             name: "AlAuditKernel",
             dependencies: [
                 "CAlBootstrap",
-                .product(name: "FormalSAT", package: "AemiFormal"),
-                .product(name: "FormalSupport", package: "AemiFormal"),
                 .product(name: "AemiJSON", package: "AemiJSON")
             ],
             swiftSettings: strictSettings
@@ -341,9 +333,7 @@ let package = Package(
                 "AlLink",
                 "AlPackage",
                 .product(name: "AemiJSON", package: "AemiJSON"),
-                .product(name: "AemiTOML", package: "AemiHMMML"),
-                .product(name: "FormalSAT", package: "AemiFormal"),
-                .product(name: "FormalSupport", package: "AemiFormal")
+                .product(name: "AemiTOML", package: "AemiHMMML")
             ],
             swiftSettings: strictSettings
         ),

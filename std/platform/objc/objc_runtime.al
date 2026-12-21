@@ -159,7 +159,7 @@ pub struct ObjCRuntime: Sendable {
         let rtldDefault: u64 = switch Target.os {
             case .macOS { 0xFFFF_FFFF_FFFF_FFFE }
             case .iOS { 0xFFFF_FFFF_FFFF_FFFE }
-            case .linux { 0 }
+            default { 0 }
         }
         dlsym(rtldDefault, secret.cStringAddress())
     }

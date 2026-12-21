@@ -113,11 +113,20 @@ extension Verifier {
         let lowered = lowerExpr(inner, env: env, ctx: &ctx, hint: hint)
         switch op {
             case .neg:
-                if innerTy.isSignedInt, case .intLit = inner {
-                    // Literal negative constants like `-1` / `-128` are folded directly.
-                } else if innerTy.isSignedInt, let width = innerTy.portableBitWidth {
-                    let minVal = "(concat #b1 (_ bv0 \(width - 1)))"
-                    ctx.addSafety(name: "signed_neg_no_overflow", condition: "(not (= \(lowered) \(minVal)))")
+                if innerTy.isSignedInt {
+                    switch inner {
+                        case .intLit, .bigIntLit:
+                            // Literal negative constants like `-1`, `-9223372036854775808` (`i64.min`), `-170141183460469231731687303715884105728` (`i128.min`) are literal syntax, not runtime negation!
+                            break
+                        default:
+                            if let width = innerTy.portableBitWidth {
+                                let minVal = "(concat #b1 (_ bv0 \(width - 1)))"
+                                ctx.addSafety(
+                                    name: "signed_neg_no_overflow",
+                                    condition: "(not (= \(lowered) \(minVal)))"
+                                )
+                            }
+                    }
                 }
                 return "(bvneg \(lowered))"
             case .not: return "(not \(lowered))"

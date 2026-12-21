@@ -1,12 +1,5 @@
-/// First-class portable 128-bit hardware SIMD vectors (`Simd2<u64>`, `Simd4<u32>`, `Simd4<f32>` FMA, `Simd16<u8>`) lowering to NEON, SHA3, AVX2, and WASM `v128`.
+/// First-class portable 128-bit hardware SIMD vectors (`Simd2<u64>`, `Simd4<u32>`, `Simd4<f32>` FMA, `Simd16<u8>`).
 mod al.std.math.simd
-
-/// Portable 128-bit hardware SIMD vector helpers (`Simd2<u64>`, `Simd4<u32>`, `Simd16<u8>`).
-///
-/// Lowers directly to native LLVM vectors:
-///   - Apple Silicon: NEON (`UMULL.2D`, `ADD.2D`, `EXT.16B`, `ZIP1`/`ZIP2`) + ARMv8.2 SHA3 (`XAR`, `EOR3`)
-///   - x86-64: SSE4 / AVX2 (`VPMULUDQ`, `VPADDD`, `VPXORD`)
-///   - WebAssembly: `v128` SIMD
 
 /// Verified dual-body `target(scalar)` + `target(neon)` + `target(avx2)` + `target(avx512)`
 /// 64-bit mixing kernel (proven QF_BV bit-equivalent across all targets).
@@ -16,18 +9,21 @@ spec { effects no_alloc, no_recursion } {
     (x ^ y) +% (x & y)
 }
 
+/// ARM64 NEON specialization of `mixU64` (proven QF_BV bit-equivalent to `target(scalar)`).
 target(neon)
 pub fun mixU64(_ x: u64, _ y: u64) -> u64
 spec { effects no_alloc, no_recursion } {
     (y ^ x) +% (y & x)
 }
 
+/// x86-64 AVX2 specialization of `mixU64` (proven QF_BV bit-equivalent to `target(scalar)`).
 target(avx2)
 pub fun mixU64(_ x: u64, _ y: u64) -> u64
 spec { effects no_alloc, no_recursion } {
     (x & y) +% (x ^ y)
 }
 
+/// x86-64 AVX-512 specialization of `mixU64` (proven QF_BV bit-equivalent to `target(scalar)`).
 target(avx512)
 pub fun mixU64(_ x: u64, _ y: u64) -> u64
 spec { effects no_alloc, no_recursion } {
@@ -70,6 +66,8 @@ pub fun xorFoldBytes(_ data: Span<u8>) -> u8 {
     acc
 }
 
+/// Portable 128-bit hardware SIMD vector helpers (`Simd2<u64>`, `Simd4<u32>`, `Simd16<u8>`).
+/// Lowers directly to native NEON / SHA3 / AVX2 / WASM `v128` vector instructions.
 pub struct SIMDOperations: Sendable {
     /// Vectorized `u64` XOR-accumulate over 2-lane `Simd2<u64>` pairs.
     pub static fun xorSumU64(_ a: Span<u64>, _ b: Span<u64>) -> u64

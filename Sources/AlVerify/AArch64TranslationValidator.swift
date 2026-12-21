@@ -1,13 +1,10 @@
-internal import FormalSAT
-internal import FormalSupport
-
 /// Bounded AArch64 instruction-sequence translation validator modeled on
 /// **Translation Validation for LLVM’s AArch64 Backend** (Berger et al., OOPSLA 2025) and
 /// **Minotaur** (Liu, Mada & Regehr, OOPSLA 2024).
 ///
 /// Lifts straight-line 64-bit AArch64 instruction words (`ADD`/`SUB`/`MUL`/`AND`/`ORR`/`EOR`/
 /// `LSLV`/`LSRV`/`MOVZ`/`MOVK`/`RET`) back into `QF_BV` SMT-LIB2 bitvector equations and proves
-/// via `AemiFormal.SMTSolver.checkCertified` (+ `RUPChecker`!) that the emitted machine code
+/// via our pure-`al` `SmtSolver` + `RupChecker` (`CAlBootstrap.al_smt_check_certified`) that the emitted machine code
 /// computes the exact same bitvector result in `x0` as a reference `QF_BV` specification!
 public struct AArch64ValidationReport: Sendable, Equatable {
     public let verified: Bool
@@ -73,31 +70,36 @@ public enum AArch64TranslationValidator {
         if !asserts.isEmpty { script += asserts.joined(separator: "\n") + "\n" }
         script += "(assert (not (= \(finalX0) \(specFormula))))\n(check-sat)\n"
 
-        var budget = Budget(maxSteps: stepBudget)
-        do {
-            let res = try SMTSolver.checkCertified(source: script, budget: &budget)
-            if res.result == .unsat {
-                let rup = res.certificate?.verifiedByRUP ?? false
+        let res = Verifier.invokePureAlSMT(script: script, certifyRUP: true, stepBudget: stepBudget)
+        switch res.code {
+            case 0:
                 return AArch64ValidationReport(
                     verified: true,
-                    rupCertified: rup,
+                    rupCertified: true,
                     instructionsLifted: lifted,
-                    detail: rup ? "unsat+rup_verified (steps=\(budget.stepsUsed))" : "unsat_no_rup"
+                    detail: "unsat+rup_verified (vars=\(res.numVars), rup_words=\(res.rupSteps))"
                 )
-            }
-            return AArch64ValidationReport(
-                verified: false,
-                rupCertified: false,
-                instructionsLifted: lifted,
-                detail: "counterexample_sat (model_vars=\(res.model.count))"
-            )
-        } catch {
-            return AArch64ValidationReport(
-                verified: false,
-                rupCertified: false,
-                instructionsLifted: lifted,
-                detail: "solver_error:\(error)"
-            )
+            case 1:
+                return AArch64ValidationReport(
+                    verified: false,
+                    rupCertified: false,
+                    instructionsLifted: lifted,
+                    detail: "counterexample_sat (model_vars=\(res.model.count))"
+                )
+            case 3:
+                return AArch64ValidationReport(
+                    verified: false,
+                    rupCertified: false,
+                    instructionsLifted: lifted,
+                    detail: "rup_certificate_rejected"
+                )
+            default:
+                return AArch64ValidationReport(
+                    verified: false,
+                    rupCertified: false,
+                    instructionsLifted: lifted,
+                    detail: "solver_error:unknown_or_budget_exceeded"
+                )
         }
     }
 

@@ -166,7 +166,7 @@ pub struct PlatformKit: Sendable {
         switch Target.os {
             case .macOS { .appKit }
             case .iOS { .uiKit }
-            case .linux { .wayland }
+            default { .wayland }
         }
     }
 

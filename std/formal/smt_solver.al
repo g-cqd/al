@@ -225,6 +225,34 @@ pub struct SmtSolver: Sendable {
         out
     }
 
+    private static fun recordBaseArrayRead(
+        arrSymId: u32,
+        idxOff: usize,
+        idxW: usize,
+        elemW: usize,
+        work: inout Span<u32>,
+        bitPool: inout Span<u32>,
+        bs: inout Span<u32>
+    ) -> usize {
+        let resOff: usize = SmtBlast.allocBits(width: elemW, &bs)
+        if resOff +% elemW > bitPool.count {
+            bs[3] = 1
+            return 0
+        }
+        for i in 0..elemW { bitPool[resOff +% i] = SmtBlast.freshVar(&bs) }
+        let rIdx: usize = bs[4] as usize
+        let base: usize = (bs[8] as usize) +% (rIdx *% 5)
+        if base +% 5 <= work.count {
+            work[base] = arrSymId
+            work[base +% 1] = idxOff as u32
+            work[base +% 2] = idxW as u32
+            work[base +% 3] = resOff as u32
+            work[base +% 4] = elemW as u32
+            bs[4] = (rIdx +% 1) as u32
+        }
+        resOff
+    }
+
     /// Recursively eliminates `select(store(arr, wIdx, wVal), rIdx)` and `select(ite(c, a1, a2), rIdx)`.
     private static fun blastSelect(
         _ nodes: Span<u32>,
@@ -240,10 +268,19 @@ pub struct SmtSolver: Sendable {
             bs[3] = 1
             return 0
         }
+        let ak: u32 = SmtSolver.nodeKind(nodes, arrNode)
+        if ak == 3 {
+            let aliasSlot: usize = (bs[7] as usize) +% (SmtSolver.nodeA(nodes, arrNode) as usize)
+            if aliasSlot < work.count && work[aliasSlot] != 0xFFFF_FFFF {
+                return SmtSolver.blastSelect(nodes, arrNode: work[aliasSlot], idxOff: idxOff, &work, &bitPool, &cnf, &bs, depth: depth +% 1)
+            }
+        }
+        if ak == 42 {
+            return SmtSolver.blastNode(nodes, id: SmtSolver.nodeA(nodes, arrNode), &work, &bitPool, &cnf, &bs, depth: depth +% 1)
+        }
         let arrSort: u32 = SmtSolver.nodeSort(nodes, arrNode)
         let idxW: usize = ((arrSort >> 8) & 0xFF) as usize
         let elemW: usize = (arrSort & 0xFF) as usize
-        let ak: u32 = SmtSolver.nodeKind(nodes, arrNode)
         if ak == 40 {
             let wIdxOff: usize = SmtSolver.blastNode(nodes, id: SmtSolver.nodeB(nodes, arrNode), &work, &bitPool, &cnf, &bs, depth: depth +% 1)
             let wValOff: usize = SmtSolver.blastNode(nodes, id: SmtSolver.nodeC(nodes, arrNode), &work, &bitPool, &cnf, &bs, depth: depth +% 1)
@@ -258,23 +295,7 @@ pub struct SmtSolver: Sendable {
             let eOff: usize = SmtSolver.blastSelect(nodes, arrNode: SmtSolver.nodeC(nodes, arrNode), idxOff: idxOff, &work, &bitPool, &cnf, &bs, depth: depth +% 1)
             return SmtBlast.bvIte(&bitPool, cond: bitPool[cOff], tOff: tOff, eOff: eOff, w: elemW, &cnf, &bs)
         }
-        let resOff: usize = SmtBlast.allocBits(width: elemW, &bs)
-        if resOff +% elemW > bitPool.count {
-            bs[3] = 1
-            return 0
-        }
-        for i in 0..elemW { bitPool[resOff +% i] = SmtBlast.freshVar(&bs) }
-        let rIdx: usize = bs[4] as usize
-        let base: usize = (bs[8] as usize) +% (rIdx *% 5)
-        if base +% 5 <= work.count {
-            work[base] = SmtSolver.nodeA(nodes, arrNode)
-            work[base +% 1] = idxOff as u32
-            work[base +% 2] = idxW as u32
-            work[base +% 3] = resOff as u32
-            work[base +% 4] = elemW as u32
-            bs[4] = (rIdx +% 1) as u32
-        }
-        resOff
+        SmtSolver.recordBaseArrayRead(arrSymId: SmtSolver.nodeA(nodes, arrNode), idxOff: idxOff, idxW: idxW, elemW: elemW, &work, &bitPool, &bs)
     }
 
     private static fun blastUfNode(
@@ -406,6 +427,17 @@ pub struct SmtSolver: Sendable {
         resOff
     }
 
+    private static fun bitsAreDistinctConst(_ bitPool: Span<u32>, aOff: usize, bOff: usize, w: usize) -> bool {
+        for i in 0..w {
+            let a: u32 = bitPool[aOff +% i]
+            let b: u32 = bitPool[bOff +% i]
+            if (a == 2 && b == 3) || (a == 3 && b == 2) {
+                return true
+            }
+        }
+        false
+    }
+
     private static fun emitArrayAckermann(
         _ work: Span<u32>,
         _ bitPool: Span<u32>,
@@ -419,7 +451,13 @@ pub struct SmtSolver: Sendable {
                 let bi: usize = rBase +% (i *% 5)
                 let bj: usize = rBase +% (j *% 5)
                 if work[bi] == work[bj] && work[bi +% 2] == work[bj +% 2] {
-                    let idxEq: u32 = SmtBlast.bvEq(bitPool, aOff: work[bi +% 1] as usize, bOff: work[bj +% 1] as usize, w: work[bi +% 2] as usize, &cnf, &bs)
+                    let aOff: usize = work[bi +% 1] as usize
+                    let bOff: usize = work[bj +% 1] as usize
+                    let idxW: usize = work[bi +% 2] as usize
+                    if SmtSolver.bitsAreDistinctConst(bitPool, aOff: aOff, bOff: bOff, w: idxW) {
+                        continue
+                    }
+                    let idxEq: u32 = SmtBlast.bvEq(bitPool, aOff: aOff, bOff: bOff, w: idxW, &cnf, &bs)
                     let valEq: u32 = SmtBlast.bvEq(bitPool, aOff: work[bi +% 3] as usize, bOff: work[bj +% 3] as usize, w: work[bi +% 4] as usize, &cnf, &bs)
                     SmtBlast.addClause2(idxEq ^ 1, valEq, &cnf, &bs)
                 }
@@ -511,14 +549,19 @@ pub struct SmtSolver: Sendable {
         let numVars: usize = bs[0] as usize
         let cnfLen: usize = bs[1] as usize
         var satVals: Span<u8> = Span<u8>.allocate(count: numVars +% 4)
-        var rupBuf: Span<u32> = Span<u32>.allocate(count: certifyRup ? 262_144 : 16)
+        var rupBuf: Span<u32> = Span<u32>.allocate(count: certifyRup ? 524_288 : 16)
         defer {
             satVals.deallocate()
             rupBuf.deallocate()
         }
         var rupLen: Span<usize> = [0]
         let r: u32 = CdclEngine.solveWithRup(cnf, cnfLen: cnfLen, numVars: numVars, maxConflicts: maxConflicts, &satVals, &rupBuf, &rupLen)
-        if outStats.count >= 2 {
+        if outStats.count >= 4 {
+            outStats[0] = numVars as u32
+            outStats[1] = rupLen[0] as u32
+            outStats[2] = symCount as u32
+            outStats[3] = cnfLen as u32
+        } else if outStats.count >= 2 {
             outStats[0] = numVars as u32
             outStats[1] = rupLen[0] as u32
         }
@@ -530,6 +573,113 @@ pub struct SmtSolver: Sendable {
             return RupChecker.verifyUnsat(cnf, cnfLen: cnfLen, rupBuf, rupLen: rupLen[0], numVars: numVars) ? 0 : 3
         }
         r
+    }
+
+    /// Substitutes a top-level bitvector/bool alias `(= var rhs)` directly into `work[symBitsBase + sid]`
+    /// BEFORE blasting, eliminating `64` redundant Tseitin equality gates (`256` clauses) per `let`/`SSA` variable!
+    private static fun tryRegisterAlias(
+        _ nodes: Span<u32>,
+        id: u32,
+        work: inout Span<u32>,
+        bitPool: inout Span<u32>,
+        cnf: inout Span<u32>,
+        bs: inout Span<u32>
+    ) -> bool {
+        if SmtSolver.nodeKind(nodes, id) != 9 {
+            return false
+        }
+        let lhs: u32 = SmtSolver.nodeA(nodes, id)
+        let rhs: u32 = SmtSolver.nodeB(nodes, id)
+        var varNode: u32 = 0xFFFF_FFFF
+        var valNode: u32 = 0xFFFF_FFFF
+        if SmtSolver.nodeKind(nodes, lhs) == 3 {
+            varNode = lhs
+            valNode = rhs
+        } else if SmtSolver.nodeKind(nodes, rhs) == 3 {
+            varNode = rhs
+            valNode = lhs
+        } else {
+            return false
+        }
+        let sid: usize = SmtSolver.nodeA(nodes, varNode) as usize
+        let slot: usize = (bs[7] as usize) +% sid
+        if slot >= work.count || work[slot] != 0xFFFF_FFFF {
+            return false
+        }
+        let aSort: u32 = SmtSolver.nodeSort(nodes, varNode)
+        if aSort >= 0x10000 {
+            work[slot] = valNode
+            return true
+        }
+        // Only alias if valNode does not transitively reference `varNode` (all SSA definitions & constant preconditions are acyclic!).
+        let rhsOff: usize = SmtSolver.blastNode(nodes, id: valNode, &work, &bitPool, &cnf, &bs, depth: 0)
+        if bs[3] == 0 && work[slot] == 0xFFFF_FFFF {
+            work[slot] = rhsOff as u32
+            return true
+        }
+        false
+    }
+
+    private static fun assertNegatedRoot(
+        _ nodes: Span<u32>,
+        inner: u32,
+        work: inout Span<u32>,
+        bitPool: inout Span<u32>,
+        cnf: inout Span<u32>,
+        bs: inout Span<u32>,
+        depth: u32
+    ) -> bool {
+        let ik: u32 = SmtSolver.nodeKind(nodes, inner)
+        if ik == 8 {
+            SmtSolver.assertRoot(nodes, id: SmtSolver.nodeA(nodes, inner), &work, &bitPool, &cnf, &bs, depth: depth +% 1)
+            let bOff: usize = SmtSolver.blastNode(nodes, id: SmtSolver.nodeB(nodes, inner), &work, &bitPool, &cnf, &bs, depth: 0)
+            if bs[3] == 0 {
+                SmtBlast.addClause1(bitPool[bOff] ^ 1, &cnf, &bs)
+            }
+            return true
+        }
+        if ik == 6 {
+            let aOff: usize = SmtSolver.blastNode(nodes, id: SmtSolver.nodeA(nodes, inner), &work, &bitPool, &cnf, &bs, depth: 0)
+            let bOff: usize = SmtSolver.blastNode(nodes, id: SmtSolver.nodeB(nodes, inner), &work, &bitPool, &cnf, &bs, depth: 0)
+            if bs[3] == 0 {
+                SmtBlast.addClause1(bitPool[aOff] ^ 1, &cnf, &bs)
+                SmtBlast.addClause1(bitPool[bOff] ^ 1, &cnf, &bs)
+            }
+            return true
+        }
+        false
+    }
+
+    /// Splits a top-level conjunction `(and A B)` into separate unit assertions so `CdclEngine`
+    /// gets unit clauses directly and avoids deep Tseitin conjunction trees.
+    private static fun assertRoot(
+        _ nodes: Span<u32>,
+        id: u32,
+        work: inout Span<u32>,
+        bitPool: inout Span<u32>,
+        cnf: inout Span<u32>,
+        bs: inout Span<u32>,
+        depth: u32
+    ) {
+        if bs[3] != 0 || depth > 64 {
+            return
+        }
+        let kind: u32 = SmtSolver.nodeKind(nodes, id)
+        if kind == 5 {
+            SmtSolver.assertRoot(nodes, id: SmtSolver.nodeA(nodes, id), &work, &bitPool, &cnf, &bs, depth: depth +% 1)
+            SmtSolver.assertRoot(nodes, id: SmtSolver.nodeB(nodes, id), &work, &bitPool, &cnf, &bs, depth: depth +% 1)
+            return
+        }
+        if kind == 4 && SmtSolver.assertNegatedRoot(nodes, inner: SmtSolver.nodeA(nodes, id), &work, &bitPool, &cnf, &bs, depth: depth) {
+            return
+        }
+        if SmtSolver.tryRegisterAlias(nodes, id: id, &work, &bitPool, &cnf, &bs) {
+            return
+        }
+        let rootOff: usize = SmtSolver.blastNode(nodes, id: id, &work, &bitPool, &cnf, &bs, depth: 0)
+        if bs[3] == 0 {
+            SmtBlast.addClause1(bitPool[rootOff], &cnf, &bs)
+        }
     }
 
     private static fun blastAndSolve(
@@ -553,8 +703,8 @@ pub struct SmtSolver: Sendable {
         let ufBase: usize = arrBase +% 2048
         let argsBase: usize = ufBase +% 2048
         var work: Span<u32> = Span<u32>.allocate(count: argsBase +% argsCount +% 16)
-        var bitPool: Span<u32> = Span<u32>.allocate(count: 131_072)
-        var cnf: Span<u32> = Span<u32>.allocate(count: 524_288)
+        var bitPool: Span<u32> = Span<u32>.allocate(count: 524_288)
+        var cnf: Span<u32> = Span<u32>.allocate(count: 2_097_152)
         defer {
             work.deallocate()
             bitPool.deallocate()
@@ -565,9 +715,8 @@ pub struct SmtSolver: Sendable {
         var bs: Span<u32> = [1, 0, 0, 0, 0, 0, memoBase as u32, symBitsBase as u32, arrBase as u32, ufBase as u32, argsBase as u32]
         SmtBlast.addClause1(2, &cnf, &bs)
         for i in 0..assertCount {
-            let rootOff: usize = SmtSolver.blastNode(nodes, id: asserts[i], &work, &bitPool, &cnf, &bs, depth: 0)
+            SmtSolver.assertRoot(nodes, id: asserts[i], &work, &bitPool, &cnf, &bs, depth: 0)
             if bs[3] != 0 { return 2 }
-            SmtBlast.addClause1(bitPool[rootOff], &cnf, &bs)
         }
         SmtSolver.emitArrayAckermann(work, bitPool, &cnf, &bs)
         SmtSolver.emitUfAckermann(nodes, work, bitPool, &cnf, &bs)
@@ -575,15 +724,28 @@ pub struct SmtSolver: Sendable {
         SmtSolver.solveBlastedCnf(cnf, syms, symCount: symCount, work, bitPool, bs, maxConflicts: maxConflicts, certifyRup: certifyRup, &outModelVals, &outStats)
     }
 
-    /// Parses and solves an SMT-LIB2 `QF_ABV` + `EUF` script `src[0..srcLen)`.
-    /// Returns: `0` = `UNSAT` (and RUP-certified when `certifyRup == true`), `1` = `SAT` (model written to `outModelVals`),
-    /// `2` = `UNKNOWN` / parse error / budget exceeded, `3` = `RUP_FAILED`.
-    pub static fun checkScript(
+    private static fun copySymMeta(_ syms: Span<u32>, symCount: usize, outSymMeta: inout Span<u32>) {
+        for i in 0..symCount {
+            let sBase: usize = i *% 4
+            let dBase: usize = i *% 3
+            if dBase +% 3 > outSymMeta.count || sBase +% 3 >= syms.count {
+                break
+            }
+            outSymMeta[dBase] = syms[sBase]
+            outSymMeta[dBase +% 1] = syms[sBase +% 1]
+            outSymMeta[dBase +% 2] = syms[sBase +% 2]
+        }
+    }
+
+    /// Parses and solves an SMT-LIB2 `QF_ABV` + `EUF` script `src[0..srcLen)`, also returning symbol metadata
+    /// `(off, len, sort)` triples in `outSymMeta` for concrete counterexample formatting.
+    pub static fun checkScriptWithMeta(
         _ src: Span<u8>,
         srcLen: usize,
         maxConflicts: u32,
         certifyRup: bool,
         outModelVals: inout Span<u64>,
+        outSymMeta: inout Span<u32>,
         outStats: inout Span<u32>
     ) -> u32 {
         var syms: Span<u32> = Span<u32>.allocate(count: 4096)
@@ -602,8 +764,47 @@ pub struct SmtSolver: Sendable {
         if !SmtParser.parseScript(src, srcLen: srcLen, &syms, &symVal, &nodes, &argsPool, &asserts, &pSt) {
             return 2
         }
+        SmtSolver.copySymMeta(syms, symCount: pSt[1] as usize, &outSymMeta)
         SmtSolver.blastAndSolve(nodes, argsPool, syms, asserts, pSt, maxConflicts: maxConflicts, certifyRup: certifyRup, &outModelVals, &outStats)
     }
+
+    /// Parses and solves an SMT-LIB2 `QF_ABV` + `EUF` script `src[0..srcLen)`.
+    /// Returns: `0` = `UNSAT` (and RUP-certified when `certifyRup == true`), `1` = `SAT` (model written to `outModelVals`),
+    /// `2` = `UNKNOWN` / parse error / budget exceeded, `3` = `RUP_FAILED`.
+    pub static fun checkScript(
+        _ src: Span<u8>,
+        srcLen: usize,
+        maxConflicts: u32,
+        certifyRup: bool,
+        outModelVals: inout Span<u64>,
+        outStats: inout Span<u32>
+    ) -> u32 {
+        var dummyMeta: Span<u32> = Span<u32>(stack: 4)
+        SmtSolver.checkScriptWithMeta(src, srcLen: srcLen, maxConflicts: maxConflicts, certifyRup: certifyRup, &outModelVals, &dummyMeta, &outStats)
+    }
+}
+
+/// Top-level C-ABI bootstrap entry point for Stage-0 `AlVerify` & `AlAuditKernel` (`CAlBootstrap`):
+/// solves an SMT-LIB2 `QF_ABV` + `EUF` script with optional independent RUP UNSAT certification.
+/// Returns: `0` = UNSAT (RUP-verified when `certifyRup != 0`), `1` = SAT, `2` = UNKNOWN/ERROR, `3` = RUP_FAILED.
+pub fun al_smt_check_certified(
+    _ src: Span<u8>,
+    srcLen: usize,
+    maxConflicts: u32,
+    certifyRup: u32,
+    outModelVals: inout Span<u64>,
+    outSymMeta: inout Span<u32>,
+    outStats: inout Span<u32>
+) -> u32 {
+    SmtSolver.checkScriptWithMeta(
+        src,
+        srcLen: srcLen,
+        maxConflicts: maxConflicts,
+        certifyRup: certifyRup != 0,
+        &outModelVals,
+        &outSymMeta,
+        &outStats
+    )
 }
 
 suite "std.formal.smt_solver — Pure-al QF_ABV + EUF + RUP-Certified SMT-LIB2 Solver" {
@@ -639,5 +840,14 @@ suite "std.formal.smt_solver — Pure-al QF_ABV + EUF + RUP-Certified SMT-LIB2 S
         var stats: Span<u32> = [0, 0]
         let r: u32 = SmtSolver.checkScript(divScript, srcLen: divScript.count, maxConflicts: 100_000, certifyRup: true, &model, &stats)
         r == 0
+    }
+
+    test "proves ((as const (Array ...)) 0) constant array read-over-write and C-ABI al_smt_check_certified" {
+        let script: Span<u8> = "(set-logic QF_ABV)\n(declare-const i (_ BitVec 8))\n(assert (not (= (select (store ((as const (Array (_ BitVec 8) (_ BitVec 8))) (_ bv0 8)) (_ bv3 8) (_ bv42 8)) (_ bv5 8)) (_ bv0 8))))\n(check-sat)\n"
+        var model: Span<u64> = Span<u64>(stack: 8)
+        var symMeta: Span<u32> = Span<u32>(stack: 24)
+        var stats: Span<u32> = [0, 0, 0, 0]
+        let r: u32 = al_smt_check_certified(script, srcLen: script.count, maxConflicts: 100_000, certifyRup: 1, &model, &symMeta, &stats)
+        r == 0 && stats[2] == 1
     }
 }

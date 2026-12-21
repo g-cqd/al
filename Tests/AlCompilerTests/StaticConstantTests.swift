@@ -354,7 +354,7 @@ struct StaticConstantTests {
             pub fun main() -> u64 {
                 Size.unit.w = 5
                 let a: u64 = Size.unit.grow()
-                bump(inout Size.unit)
+                bump(&Size.unit)
                 limit = 4
                 var copy: Size = Size.unit
                 copy.w = 7

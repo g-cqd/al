@@ -1,7 +1,5 @@
 public import AlCheck
 public import AlParse
-internal import FormalSAT
-internal import FormalSupport
 internal import Foundation
 internal import Synchronization
 

@@ -387,13 +387,16 @@ pub struct LlvmBinEmit {
 
     private static fun packTopDecl(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, dOffset: usize, dCount: usize, d: u32, tgtCode: u32,
+        _ syms: Span<u64>, d: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, lvars: inout Span<u64>, cpool: inout Span<u32>,
         binaryOutput: inout Span<u64>, cur: inout Span<u32>
     ) {
         let dk: u32 = AstArena.nodeKind(ast, d)
+        let moduleRoot: u32 = bst[23]
+        let dOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCount: usize = AstArena.nodeB(ast, moduleRoot) as usize
         if dk == AstKind.funDeclaration() {
-            if LlvmBinEmit.shouldEmitTargetVariant(src, tokens, ast, extra, dOffset: dOffset, dCount: dCount, fnNode: d, targetCode: tgtCode) {
+            if LlvmBinEmit.shouldEmitTargetVariant(src, tokens, ast, extra, dOffset: dOffset, dCount: dCount, fnNode: d, targetCode: bst[79] & 3) {
                 bst[28] = 0xFFFF_FFFF
                 LlvmBinEmit.packOneFunction(src, tokens, ast, extra, syms, functionNode: d, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
             }
@@ -423,12 +426,11 @@ pub struct LlvmBinEmit {
         }
         let dOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize
         let dCount: usize = AstArena.nodeB(ast, moduleRoot) as usize
-        let tgtCode: u32 = bst[79] & 3
         for i in 0..dCount {
             if dOffset +% i >= extra.count {
                 break
             }
-            LlvmBinEmit.packTopDecl(src, tokens, ast, extra, syms, dOffset: dOffset, dCount: dCount, d: extra[dOffset +% i], tgtCode: tgtCode, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
+            LlvmBinEmit.packTopDecl(src, tokens, ast, extra, syms, d: extra[dOffset +% i], &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
         }
         cur.count > 0 ? (cur[0] as usize) : 0
     }
