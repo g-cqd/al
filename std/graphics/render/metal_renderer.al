@@ -13,10 +13,26 @@ use al.std.time.clock
 
 /// Internal Metal `MTLBinaryArchive` disk PSO cache helper (Impeller/GPUI-style warm start).
 struct MetalArchiveCache {
+    /// Resolves a user-private Metal binary-archive URL inside `NSCachesDirectory` (`0700`),
+    /// never using world-writable `/tmp/` (`AL-SEC-33`).
+    private static fun privateArchiveUrl() -> ObjCObject
+    spec { effects unsafe } {
+        let fm: ObjCObject = ObjCRuntime.lookupClass("NSFileManager", image: .foundation).send0("defaultManager")
+        if fm.isNull() {
+            return ObjCObject.null()
+        }
+        // NSCachesDirectory = 13, NSUserDomainMask = 1, create = YES (1)
+        let cachesUrl: ObjCObject = fm.send2UInt("URLsForDirectory:inDomains:", 13, 1)
+            .send0("firstObject")
+        if cachesUrl.isNull() {
+            return ObjCObject.null()
+        }
+        cachesUrl.send1("URLByAppendingPathComponent:", ObjCRuntime.nsString("al_ui_pso_v5.metallib"))
+    }
+
     static fun attachOrSave(device: ObjCObject, descriptor: ObjCObject) -> ObjCObject
     spec { effects unsafe } {
-        let url: ObjCObject = ObjCRuntime.lookupClass("NSURL", image: .foundation)
-            .send1Object("fileURLWithPath:", ObjCRuntime.nsString("/tmp/al_ui_pso_v5.metallib"))
+        let url: ObjCObject = MetalArchiveCache.privateArchiveUrl()
         let archDesc: ObjCObject = ObjCRuntime.lookupClass("MTLBinaryArchiveDescriptor", image: .metal).allocInit()
         if url.isNull() || archDesc.isNull() {
             archDesc.releaseObject()

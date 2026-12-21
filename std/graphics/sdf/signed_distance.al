@@ -24,7 +24,11 @@ pub struct SignedDistance: Sendable {
     }
 
     /// Cubic Hermite smoothstep interpolation across `[edge0, edge1]`.
+    /// Guards degenerate `edge1 <= edge0` so zero division / `NaN` can never occur (`AL-BUG-34`).
     pub static fun smoothstep(_ edge0: f32, _ edge1: f32, _ x: f32) -> f32 {
+        if edge1 <= edge0 {
+            return x < edge0 ? 0.0 : 1.0
+        }
         let t: f32 = FloatMath.clamp((x - edge0) / (edge1 - edge0), lower: 0.0, upper: 1.0)
         t * t * (3.0 - 2.0 * t)
     }
