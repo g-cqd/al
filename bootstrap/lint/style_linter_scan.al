@@ -2,6 +2,7 @@
 proven mod al.bootstrap.lint.style_linter_scan
 
 use bootstrap.lint.format_helpers
+use bootstrap.lint.format_helpers_emit
 use bootstrap.lint.style_directives
 
 /// Pure-`al` unified style & static linter (`AlStyleLinter`), driven by shared `cfg[0..16)`.
@@ -147,7 +148,7 @@ pub struct AlStyleScan {
             if nxt > i {
                 i = nxt
             }
-            else if FormatHelpers.isReturnVoidAt(src, from: lo, at: i, to: hi, startParenDepth: startParenDepth) {
+            else if FormatEmit.isReturnVoidAt(src, from: lo, at: i, to: hi, startParenDepth: startParenDepth) {
                 return true
             }
             else {

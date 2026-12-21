@@ -14,6 +14,7 @@ use bootstrap.emit.llvm_computed
 use bootstrap.emit.llvm_ir_ty
 use bootstrap.emit.llvm_lower_expr
 use bootstrap.emit.llvm_obj
+use bootstrap.emit.llvm_obj_render
 use bootstrap.emit.llvm_render
 use bootstrap.parser.cursor
 use bootstrap.sema.symbols
@@ -859,7 +860,7 @@ pub struct LlvmAstLower {
             case 47 { LlvmAstLower.lowerForIn(src, tokens, ast, extra, syms, &lvars, node, &ir, &bst, &cpool) }
             case 48 {
                 let sp: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool)
-                LlvmObjOps.lowerDecompStatement(src, tokens, ast, extra, sp, node, &lvars, &ir, &bst)
+                LlvmObjRender.lowerDecompStatement(src, tokens, ast, extra, sp, node, &lvars, &ir, &bst)
             }
             case 20 {
                 LlvmAstLower.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: LlvmBuilder.currentLoopDeferDepth(bst), isError: false, &ir, &bst, &cpool)
@@ -1066,7 +1067,7 @@ pub struct LlvmAstLower {
         let returnType: LlvmTy = (AstArena.nodeAux(ast, functionNode) & 16) != 0 ? LlvmTy.userObject() : LlvmTy.fromSema(SemaTable.resolveType(src, tokens, ast, extra[metadataOffset +% 2]))
         if body == 0 {
             if (AstArena.nodeAux(ast, functionNode) & 2) != 0 {
-                LlvmObjOps.renderExternDeclaration(src, tokens, ast, extra, functionNode: functionNode, pOffset: pOffset, pCount: pCount, returnType: returnType, &out, &cur)
+                LlvmObjRender.renderExternDeclaration(src, tokens, ast, extra, functionNode: functionNode, pOffset: pOffset, pCount: pCount, returnType: returnType, &out, &cur)
             }
             return
         }
@@ -1092,7 +1093,7 @@ pub struct LlvmAstLower {
         if bst.count >= 28 && bst[27] != 0 {
             LlvmRender.renderStringGlobals(src, tokens, ir, instructionCount: bst[0] as usize, &out, &cur)
         }
-        LlvmObjOps.renderFunctionHeader(src, tokens, ast, extra, syms, bst, functionNode: functionNode, ownerToken: ownerToken, pOffset: pOffset, pCount: pCount, &out, &cur)
+        LlvmObjRender.renderFunctionHeader(src, tokens, ast, extra, syms, bst, functionNode: functionNode, ownerToken: ownerToken, pOffset: pOffset, pCount: pCount, &out, &cur)
         LlvmRender.renderBody(src, tokens, ir, cpool, instructionCount: bst[0] as usize, &out, &cur)
         C11Buf.putW(&out, &cur, 0x0A0A7D, len: 3)
     }

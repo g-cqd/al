@@ -3,6 +3,7 @@
 proven mod al.bootstrap.lint.format_semi
 
 use bootstrap.lint.format_helpers
+use bootstrap.lint.format_helpers_emit
 
 /// Non-recursive `;` statement splitter (`FormatSemi`): splits top-level `;` and explodes same-line `{ a; b }`
 /// blocks while preserving strings, `"""..."""`, `/* ... */`, and trailing `//` comments.
@@ -281,7 +282,7 @@ pub struct FormatSemi {
         }
         if hasCode {
             let segFlagsWithDepth: u32 = (cFlags & 0xFF) | (((state[1] <= 64 ? state[1] : 64) as u32) << 8)
-            pos = FormatSemi.clampPos(FormatHelpers.emitSpacedCode(src, from: lo, to: hi, &out, at: pos, codeFlags: segFlagsWithDepth))
+            pos = FormatSemi.clampPos(FormatEmit.emitSpacedCode(src, from: lo, to: hi, &out, at: pos, codeFlags: segFlagsWithDepth))
             emitted = true
         }
         pos = FormatSemi.emitSegTail(src, appendOpen: appendOpen, withCmt: withCmt, emitted: emitted, cmtAt: cmtAt, tHi: tHi, &out, at: pos)

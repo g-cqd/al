@@ -5,6 +5,7 @@ proven mod al.bootstrap.lint.style_linter
 use al.bootstrap.lint.style_linter_scan
 
 use bootstrap.lint.format_helpers
+use bootstrap.lint.format_helpers_emit
 use bootstrap.lint.style_directives
 
 /// Pure-`al` unified style & static linter (`AlStyleLinter`), driven by shared `cfg[0..16)`.
@@ -93,7 +94,7 @@ pub struct AlStyleLinter {
         AlStyleLinter.checkOneLineFlagRule((flags & 8) != 0 && tHi < cleanHi, lineNo: lineNo, code: 7, suppressMask: sup, &diagLines, &diagCodes, &dCount)
         AlStyleLinter.checkOneLineFlagRule(hasSemi, lineNo: lineNo, code: 10, suppressMask: sup, &diagLines, &diagCodes, &dCount)
         AlStyleLinter.checkOneLineFlagRule((flags & 64) != 0 && AlStyleScan.lineHasRedundantVoid(src, from: tLo, to: codeHi, startParenDepth: st[20]), lineNo: lineNo, code: 11, suppressMask: sup, &diagLines, &diagCodes, &dCount)
-        AlStyleLinter.checkOneLineFlagRule((flags & 128) != 0 && FormatHelpers.lineHasTrailingComma(src, from: tLo, to: codeHi), lineNo: lineNo, code: 14, suppressMask: sup, &diagLines, &diagCodes, &dCount)
+        AlStyleLinter.checkOneLineFlagRule((flags & 128) != 0 && FormatEmit.lineHasTrailingComma(src, from: tLo, to: codeHi), lineNo: lineNo, code: 14, suppressMask: sup, &diagLines, &diagCodes, &dCount)
         AlStyleLinter.checkOneLineFlagRule(cmtAt < tHi && AlStyleScan.lineHasTodoComment(src, from: cmtAt, to: tHi), lineNo: lineNo, code: 15, suppressMask: sup, &diagLines, &diagCodes, &dCount)
     }
 
@@ -226,11 +227,11 @@ pub struct AlStyleLinter {
         requires src.count <= 200_000_000 && tLo <= codeHi && codeHi <= tHi && tHi <= src.count
         requires st.count >= 18 && diagLines.count == diagCodes.count && dCount.count >= 1
     } {
-        let isPub: bool = codeHi > tLo && FormatHelpers.startsWithPubDecl(src, from: tLo, to: codeHi)
+        let isPub: bool = codeHi > tLo && FormatEmit.startsWithPubDecl(src, from: tLo, to: codeHi)
         AlStyleLinter.checkOneLineFlagRule(reqDocs && isPub && st[16] == 0, lineNo: lineNo, code: 17, suppressMask: effMask, &diagLines, &diagCodes, &dCount)
-        if codeHi == tLo && FormatHelpers.startsWithDocComment(src, from: tLo, to: tHi) {
+        if codeHi == tLo && FormatEmit.startsWithDocComment(src, from: tLo, to: tHi) {
             st[16] = 1
-        } else if codeHi > tLo && !FormatHelpers.isStandaloneModifierLine(src, from: tLo, to: codeHi) {
+        } else if codeHi > tLo && !FormatEmit.isStandaloneModifierLine(src, from: tLo, to: codeHi) {
             st[16] = 0
         }
     }
@@ -245,7 +246,7 @@ pub struct AlStyleLinter {
         requires src.count <= 200_000_000 && tLo <= codeHi && codeHi <= src.count
         requires st.count >= 18 && diagLines.count == diagCodes.count && dCount.count >= 1
     } {
-        let isClose: bool = codeHi > tLo && FormatHelpers.isClosingDelim(src[tLo])
+        let isClose: bool = codeHi > tLo && FormatEmit.isClosingDelim(src[tLo])
         let prevLine: u32 = lineNo > 1 ? lineNo - 1 : 1
         AlStyleLinter.checkOneLineFlagRule(checkComma && st[17] != 0 && isClose, lineNo: prevLine, code: 14, suppressMask: effMask, &diagLines, &diagCodes, &dCount)
         if codeHi > tLo {

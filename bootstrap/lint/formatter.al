@@ -2,6 +2,7 @@
 proven mod al.bootstrap.lint.formatter
 
 use bootstrap.lint.format_helpers
+use bootstrap.lint.format_helpers_emit
 use bootstrap.lint.format_semi
 use bootstrap.lint.style_directives
 
@@ -117,7 +118,7 @@ pub struct AlFormatter {
         state[6] = 1
         state[5] = 0
         let safeCnt: usize = cnt <= 64 ? cnt : 64
-        AlFormatter.clampPos(FormatHelpers.emitSortedImports(src, &impStarts, &impEnds, count: safeCnt, &out, at: startPos))
+        AlFormatter.clampPos(FormatEmit.emitSortedImports(src, &impStarts, &impEnds, count: safeCnt, &out, at: startPos))
     }
 
     private static fun formatNormalLine(_ src: Span<u8>, from tLo: usize, to tHi: usize, state: inout Span<usize>, indentWidth: usize, flags: u32, out: inout Span<u8>, at startPos: usize) -> usize
@@ -138,7 +139,7 @@ pub struct AlFormatter {
         let pDepthBits: u32 = ((state[1] <= 64 ? state[1] : 64) as u32) << 8
         let cFlags: u32 = baseFlags | pDepthBits
         if codeHi > tLo {
-            pos = AlFormatter.clampPos(FormatHelpers.emitSpacedCode(src, from: tLo, to: codeHi, &out, at: pos, codeFlags: cFlags))
+            pos = AlFormatter.clampPos(FormatEmit.emitSpacedCode(src, from: tLo, to: codeHi, &out, at: pos, codeFlags: cFlags))
             if cmtAt < tHi {
                 pos = AlFormatter.clampPos(FormatHelpers.emitByte(&out, at: pos, 32))
             }

@@ -12,6 +12,7 @@ use bootstrap.emit.llvm_builder
 use bootstrap.emit.llvm_computed
 use bootstrap.emit.llvm_ir_ty
 use bootstrap.emit.llvm_obj
+use bootstrap.emit.llvm_obj_render
 use bootstrap.emit.llvm_rt_hdr
 use bootstrap.parser.cursor
 use bootstrap.sema.symbols
@@ -2475,7 +2476,7 @@ pub struct LlvmExprLower {
         let isHeap: bool = LlvmExprLower.isHeapSpanLabel(src, tokens, ast, labelTok: labelTok, argExpr: AstArena.nodeA(ast, argWrapper))
         let isMapped: bool = (labelTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[labelTok as usize], 0x64657070616D, len: 6)
         if !isHeap && !isMapped {
-            return LlvmObjOps.lowerSpanCtor(src, tokens, ast, extra, node, &ir, &bst)
+            return LlvmObjRender.lowerSpanCtor(src, tokens, ast, extra, node, &ir, &bst)
         }
         let sty: LlvmTy = LlvmExprLower.spanElemType(src, tokens, etok: AstArena.nodeToken(ast, node))
         let argVal: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, argWrapper), &ir, &bst, &cpool), to: LlvmTy.i64())

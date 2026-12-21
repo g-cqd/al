@@ -8,6 +8,7 @@
 proven mod bootstrap.semir.emit_llvm_text
 
 use bootstrap.semir.emit_llvm
+use bootstrap.semir.emit_llvm_op
 use bootstrap.semir.inst
 use bootstrap.semir.types
 use bootstrap.semir.verify_facts

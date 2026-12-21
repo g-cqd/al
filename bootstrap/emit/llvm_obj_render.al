@@ -1,0 +1,370 @@
+// style:disable:file lint file_length -- Object/error IR text renderer helpers (<= 500 lines).
+/// Strongly-Typed General User Struct (`%al_obj`), Enum & Typed `throws` Builders/Renderers (SH17).
+///
+/// Extends `LlvmBuilder` and `LlvmRender` with zero-string-concatenation typed opcodes:
+/// - `41` (`obj_zero`), `42` (`obj_set`), `43` (`obj_get`): universal `[8 x i64]` value-struct ops
+/// - `44` (`err_op`): typed `throws`/`try`/`throw`/`do-catch` global error channel ops
+mod bootstrap.emit.llvm_obj_render
+
+use bootstrap.emit.llvm_obj
+
+use bootstrap.abi.wire
+use bootstrap.ast.arena
+use bootstrap.ast.parse_family1
+use bootstrap.emit.c11_buf
+use bootstrap.emit.llvm_builder
+use bootstrap.emit.llvm_ir_ty
+use bootstrap.parser.cursor
+use bootstrap.sema.symbols
+
+/// Typed builder & renderer helpers for general user structs (`%al_obj`) and typed `throws`.
+pub struct LlvmObjRender {
+    pub static fun putS(_ s: Str, out: inout Span<u8>, cur: inout Span<u32>) {
+        if cur.count == 0 {
+            return
+        }
+        var pos: usize = cur[0] as usize
+        let cap: usize = out.count
+        var i: usize = 0
+        for i < 256 limit 256 {
+            let b: u8 = unsafe { UnsafeRawBuffer.stringByte(s, at: i) }
+            if b == 0 {
+                break
+            }
+            if pos < cap {
+                out[pos] = b
+                pos = pos +% 1
+            }
+            i = i +% 1
+        }
+        cur[0] = pos as u32
+    }
+
+    pub static fun putRegister(out: inout Span<u8>, cur: inout Span<u32>, _ r: u32) {
+        if r >= 0xC000 {
+            C11Buf.putU32(&out, &cur, r & 0x3FFF)
+            return
+        }
+        if r >= 0x8000 {
+            C11Buf.putW(&out, &cur, 0x7025, len: 2)
+            C11Buf.putU32(&out, &cur, r & 0x3FFF)
+            return
+        }
+        C11Buf.putW(&out, &cur, 0x7625, len: 2)
+        C11Buf.putU32(&out, &cur, r)
+    }
+
+    /// Renders opcodes `41..46` (`obj_zero`, `obj_set`, `obj_get`, `err_op`, `str_span`, `span_slice`) to textual LLVM IR.
+    pub static fun renderObjectOrError(
+        _ op: LlvmOp, _ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32, aux: u64, out: inout Span<u8>, cur: inout Span<u32>
+    ) {
+        switch op.code {
+            case 41 {
+                LlvmObjRender.putS("  ", &out, &cur)
+                LlvmObjRender.putRegister(&out, &cur, dst)
+                LlvmObjRender.putS(" = insertvalue %al_obj zeroinitializer, i64 0, 0\n", &out, &cur)
+            }
+            case 42 {
+                LlvmObjRender.putS("  ", &out, &cur)
+                LlvmObjRender.putRegister(&out, &cur, dst)
+                LlvmObjRender.putS(" = insertvalue %al_obj ", &out, &cur)
+                LlvmObjRender.putRegister(&out, &cur, lhs)
+                LlvmObjRender.putS(", i64 ", &out, &cur)
+                LlvmObjRender.putRegister(&out, &cur, rhs)
+                LlvmObjRender.putS(", ", &out, &cur)
+                C11Buf.putU32(&out, &cur, aux as u32)
+                C11Buf.putB(&out, &cur, 10)
+            }
+            case 43 {
+                LlvmObjRender.putS("  ", &out, &cur)
+                LlvmObjRender.putRegister(&out, &cur, dst)
+                LlvmObjRender.putS(" = extractvalue %al_obj ", &out, &cur)
+                LlvmObjRender.putRegister(&out, &cur, lhs)
+                LlvmObjRender.putS(", ", &out, &cur)
+                C11Buf.putU32(&out, &cur, rhs)
+                C11Buf.putB(&out, &cur, 10)
+            }
+            case 44 { LlvmObjRender.renderErrorOpcode(dst: dst, lhs: lhs, aux: aux, &out, &cur) }
+            case 45 {
+                LlvmObjRender.putS("  %ss_", &out, &cur)
+                C11Buf.putU32(&out, &cur, dst)
+                LlvmObjRender.putS(" = insertvalue %al_span undef, ptr @.str.", &out, &cur)
+                C11Buf.putU32(&out, &cur, rhs)
+                LlvmObjRender.putS(", 0\n  ", &out, &cur)
+                LlvmObjRender.putRegister(&out, &cur, dst)
+                LlvmObjRender.putS(" = insertvalue %al_span %ss_", &out, &cur)
+                C11Buf.putU32(&out, &cur, dst)
+                LlvmObjRender.putS(", i64 ", &out, &cur)
+                C11Buf.putU32(&out, &cur, aux as u32)
+                LlvmObjRender.putS(", 1\n", &out, &cur)
+            }
+            case 46 {
+                LlvmObjRender.putS("  %slp_", &out, &cur)
+                C11Buf.putU32(&out, &cur, dst)
+                LlvmObjRender.putS(" = extractvalue %al_span ", &out, &cur)
+                LlvmObjRender.putRegister(&out, &cur, lhs)
+                LlvmObjRender.putS(", 0\n  %slg_", &out, &cur)
+                C11Buf.putU32(&out, &cur, dst)
+                LlvmObjRender.putS(" = getelementptr inbounds ", &out, &cur)
+                LlvmObjRender.putS(ty.id == 9 ? "i64" : (ty.id == 8 ? "i32" : "i8"), &out, &cur)
+                LlvmObjRender.putS(", ptr %slp_", &out, &cur)
+                C11Buf.putU32(&out, &cur, dst)
+                LlvmObjRender.putS(", i64 ", &out, &cur)
+                LlvmObjRender.putRegister(&out, &cur, rhs)
+                LlvmObjRender.putS("\n  %sls_", &out, &cur)
+                C11Buf.putU32(&out, &cur, dst)
+                LlvmObjRender.putS(" = insertvalue %al_span undef, ptr %slg_", &out, &cur)
+                C11Buf.putU32(&out, &cur, dst)
+                LlvmObjRender.putS(", 0\n  ", &out, &cur)
+                LlvmObjRender.putRegister(&out, &cur, dst)
+                LlvmObjRender.putS(" = insertvalue %al_span %sls_", &out, &cur)
+                C11Buf.putU32(&out, &cur, dst)
+                LlvmObjRender.putS(", i64 ", &out, &cur)
+                LlvmObjRender.putRegister(&out, &cur, aux as u32)
+                LlvmObjRender.putS(", 1\n", &out, &cur)
+            }
+            default {}
+        }
+    }
+
+    /// Emits `declare <ret> @name(<param_tys>)\n` for `native fun` C-ABI externs (deduped via `cur[10..32]`).
+    pub static fun renderExternDeclaration(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        functionNode: u32, pOffset: usize, pCount: usize, returnType: LlvmTy, out: inout Span<u8>, cur: inout Span<u32>
+    ) {
+        let functionToken: u32 = AstArena.nodeToken(ast, functionNode)
+        if cur.count >= 32 && (functionToken as usize) < tokens.count {
+            let h: u32 = (AstArena.tokenHash(src, tokens[functionToken as usize]) as u32) | 1
+            for k in 10..32 {
+                if cur[k] == h {
+                    return
+                }
+                if cur[k] == 0 {
+                    cur[k] = h
+                    break
+                }
+            }
+        }
+        C11Buf.putW(&out, &cur, 0x206572616C636564, len: 8)
+        LlvmObjRender.putTypeQuick(&out, &cur, returnType)
+        C11Buf.putW(&out, &cur, 0x4020, len: 2)
+        C11Buf.putToken(src, tokens, functionToken, &out, &cur)
+        C11Buf.putB(&out, &cur, 40)
+        for i in 0..pCount {
+            if i > 0 {
+                C11Buf.putW(&out, &cur, 0x202C, len: 2)
+            }
+            if pOffset +% i < extra.count {
+                let rawTy: LlvmTy = LlvmObjOps.parameterLLVMType(src, tokens, ast, extra[pOffset +% i])
+                LlvmObjRender.putTypeQuick(&out, &cur, LlvmTy.isSpan(rawTy) ? LlvmTy.pointerType() : rawTy)
+            }
+        }
+        C11Buf.putW(&out, &cur, 0x0A29, len: 2)
+    }
+
+    pub static fun putFunHeaderName(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, symbolCount: u32, ownerToken: u32,
+        functionNode: u32, pOffset: usize, pCount: usize, out: inout Span<u8>, cur: inout Span<u32>
+    ) {
+        let fAux: u32 = AstArena.nodeAux(ast, functionNode)
+        let opCode: u32 = (fAux >> 5) & 7
+        if opCode != 0 {
+            C11Buf.putW(&out, &cur, 0x5F706F, len: 3)
+            C11Buf.putB(&out, &cur, (48 +% opCode) as u8)
+            return
+        }
+        if (fAux & 16) != 0 && pCount < 16 {
+            let lblTok: u32 = (pCount > 0 && pOffset < extra.count) ? AstArena.nodeB(ast, extra[pOffset]) : 0xFFFF_FFFF
+            let st: u32 = SemaTable.initSynthToken(src, tokens, pCount: pCount as u32, firstLabelTok: lblTok)
+            C11Buf.putW(&out, &cur, 0x5F74696E69, len: 5)
+            if st >= 0xFFFF_E000 && st <= 0xFFFF_EFFF {
+                C11Buf.putB(&out, &cur, 104)
+                C11Buf.putU32(&out, &cur, st & 0x0FFF)
+            } else {
+                C11Buf.putU32(&out, &cur, pCount as u32)
+            }
+            return
+        }
+        let ovTag: u32 = SemaTable.methodOverloadTagForDecl(src, tokens, ast, extra, syms, symCount: symbolCount, ownerToken: ownerToken, functionNode: functionNode, pOffset: pOffset, pCount: pCount)
+        C11Buf.putToken(src, tokens, AstArena.nodeToken(ast, functionNode), &out, &cur)
+        if ovTag != 0 {
+            C11Buf.putW(&out, &cur, 0x766F5F, len: 3)
+            for i in 0..3 {
+                let nib: u32 = (ovTag >> ((8 -% (i *% 4)) as u32)) & 0xF
+                C11Buf.putB(&out, &cur, (nib < 10 ? (48 +% nib) : (87 +% nib)) as u8)
+            }
+        }
+    }
+
+    /// Emits `define [internal] <ret> @[Owner__]name(<params>) nounwind {\nentry:\n`.
+    pub static fun renderFunctionHeader(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ bst: Span<u32>,
+        functionNode: u32, ownerToken: u32, pOffset: usize, pCount: usize,
+        out: inout Span<u8>, cur: inout Span<u32>
+    ) {
+        let returnType: LlvmTy = LlvmTy.fromIdentifier(bst[24])
+        let symbolCount: u32 = bst[25]
+        C11Buf.putW(&out, &cur, 0x20656E69666564, len: 7)
+        if ownerToken != 0xFFFF_FFFF {
+            C11Buf.putW(&out, &cur, 0x6C616E7265746E69, len: 8)
+            C11Buf.putB(&out, &cur, 32)
+        }
+        LlvmObjRender.putTypeQuick(&out, &cur, returnType)
+        C11Buf.putW(&out, &cur, 0x4020, len: 2)
+        if ownerToken != 0xFFFF_FFFF {
+            C11Buf.putToken(src, tokens, ownerToken, &out, &cur)
+            C11Buf.putW(&out, &cur, 0x5F5F, len: 2)
+        }
+        LlvmObjRender.putFunHeaderName(src, tokens, ast, extra, syms, symbolCount: symbolCount, ownerToken: ownerToken, functionNode: functionNode, pOffset: pOffset, pCount: pCount, &out, &cur)
+        C11Buf.putB(&out, &cur, 40)
+        for i in 0..pCount {
+            if i > 0 {
+                C11Buf.putW(&out, &cur, 0x202C, len: 2)
+            }
+            if pOffset +% i < extra.count {
+                let pty: LlvmTy = LlvmObjOps.parameterLLVMTypeWithSyms(
+                    src, tokens, ast, syms, symbolCount: symbolCount, ownerToken: ownerToken, extra[pOffset +% i]
+                )
+                LlvmObjRender.putTypeQuick(&out, &cur, pty)
+                C11Buf.putW(&out, &cur, 0x702520, len: 3)
+                C11Buf.putU32(&out, &cur, i as u32)
+            }
+        }
+        C11Buf.putW(&out, &cur, 0x6E756F6E2029, len: 6)
+        C11Buf.putW(&out, &cur, 0x0A7B20646E6977, len: 7)
+        C11Buf.putW(&out, &cur, 0x0A3A7972746E65, len: 7)
+    }
+
+    pub static fun putTypeQuick(out: inout Span<u8>, cur: inout Span<u32>, _ ty: LlvmTy) {
+        switch ty.id {
+            case 0 { C11Buf.putW(&out, &cur, 0x64696F76, len: 4) }
+            case 1 { C11Buf.putW(&out, &cur, 0x3169, len: 2) }
+            case 2 { C11Buf.putW(&out, &cur, 0x3869, len: 2) }
+            case 3 { C11Buf.putW(&out, &cur, 0x363169, len: 3) }
+            case 4, 14 { C11Buf.putW(&out, &cur, 0x323369, len: 3) }
+            case 5, 15 { C11Buf.putW(&out, &cur, 0x343669, len: 3) }
+            case 6 { C11Buf.putW(&out, &cur, 0x727470, len: 3) }
+            case 7, 8, 9, 23, 24 { C11Buf.putW(&out, &cur, 0x6E6170735F6C6125, len: 8) }
+            case 10 { C11Buf.putW(&out, &cur, 0x79546D766C4C25, len: 7) }
+            case 11 { C11Buf.putW(&out, &cur, 0x704F6D766C4C25, len: 7) }
+            case 12 { C11Buf.putW(&out, &cur, 0x6C61566D766C4C25, len: 8) }
+            case 13 { C11Buf.putW(&out, &cur, 0x6A626F5F6C6125, len: 7) }
+            case 16, 17 { C11Buf.putW(&out, &cur, 0x38323169, len: 4) }
+            case 18 { C11Buf.putW(&out, &cur, 0x74616F6C66, len: 5) }
+            case 19 { C11Buf.putW(&out, &cur, 0x656C62756F64, len: 6) }
+            case 20 { LlvmObjRender.putS("<16 x i8>", &out, &cur) }
+            case 21 { LlvmObjRender.putS("<4 x i32>", &out, &cur) }
+            case 22 { LlvmObjRender.putS("<2 x i64>", &out, &cur) }
+            default { C11Buf.putW(&out, &cur, 0x343669, len: 3) }
+        }
+    }
+
+    pub static fun isSpan64Elem(_ src: Span<u8>, _ tok: u64) -> bool {
+        AstArena.tokenIsWord(src, tok, 0x343675, len: 3)
+            || AstArena.tokenIsWord(src, tok, 0x343669, len: 3)
+            || AstArena.tokenIsWord(src, tok, 0x657A697375, len: 5)
+    }
+
+    pub static fun isSpan32Elem(_ src: Span<u8>, _ tok: u64) -> bool {
+        AstArena.tokenIsWord(src, tok, 0x323375, len: 3)
+            || AstArena.tokenIsWord(src, tok, 0x323369, len: 3)
+    }
+
+    pub static fun spanCtorTypeId(_ src: Span<u8>, _ tokens: Span<u64>, etok: u32) -> u32 {
+        if (etok as usize) >= tokens.count {
+            return 7
+        }
+        let tok: u64 = tokens[etok as usize]
+        if AstArena.tokenIsWord(src, tok, 0x323366, len: 3) {
+            return 23
+        }
+        if AstArena.tokenIsWord(src, tok, 0x343666, len: 3) {
+            return 24
+        }
+        if LlvmObjRender.isSpan64Elem(src, tok) {
+            return 9
+        }
+        LlvmObjRender.isSpan32Elem(src, tok) ? 8 : 7
+    }
+
+    /// Lowers `Span<T>(capacity: N)` to a zero-initialized stack-backed `%al_span`.
+    pub static fun lowerSpanCtor(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ node: u32, ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        let etok: u32 = AstArena.nodeToken(ast, node)
+        let argumentOffset: usize = AstArena.nodeB(ast, node) as usize
+        let sty: LlvmTy = LlvmTy.fromIdentifier(LlvmObjRender.spanCtorTypeId(src, tokens, etok: etok))
+        let argumentE: u32 = argumentOffset < extra.count ? AstArena.nodeA(ast, extra[argumentOffset]) : 0
+        if AstArena.nodeKind(ast, argumentE) != AstKind.intLiteral() {
+            if bst.count >= 32 {
+                bst[31] = bst[31] +% 1
+            }
+            return LlvmBuilder.stackSpan(&ir, &bst, spanType: sty, count: 0)
+        }
+        LlvmBuilder.stackSpan(&ir, &bst, spanType: sty, count: LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, argumentE)))
+    }
+
+    /// Lowers `let [a, b, ...rest] = sp` partial iterable decomposition into SSA element loads + zero-copy sub-span.
+    pub static fun lowerDecompStatement(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ sp: LlvmVal, _ node: u32, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
+    ) {
+        let aux: u32 = AstArena.nodeAux(ast, node)
+        let pcnt: usize = (aux & 0xFF) as usize
+        let hasRest: bool = ((aux >> 8) & 1) != 0
+        let isVar: bool = ((aux >> 9) & 1) != 0
+        let off: usize = AstArena.nodeB(ast, node) as usize
+        if sp.ty.id == 13 {
+            let lim: usize = pcnt < 8 ? pcnt : 8
+            for i in 0..lim {
+                if off +% i < extra.count {
+                    let ev: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, sp, fieldIndex: i as u32, fieldType: LlvmTy.i64())
+                    if isVar {
+                        let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64())
+                        LlvmObjOps.lvarBindOwner(src, tokens, extra[off +% i], slot, LlvmTy.i64(), ownerToken: 0xFFFF_FFFF, &lvars, &bst)
+                        LlvmBuilder.store(&ir, &bst, ev, into: slot, ty: LlvmTy.i64())
+                    } else {
+                        LlvmObjOps.lvarBindSSAOwner(src, tokens, extra[off +% i], ev, ownerToken: 0xFFFF_FFFF, &lvars, &bst)
+                    }
+                }
+            }
+            return
+        }
+        for i in 0..pcnt {
+            if off +% i < extra.count {
+                let ev: LlvmVal = LlvmBuilder.loadSpan(&ir, &bst, sp, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), i as u64))
+                LlvmObjOps.lvarBindSSAOwner(src, tokens, extra[off +% i], ev, ownerToken: 0xFFFF_FFFF, &lvars, &bst)
+            }
+        }
+        if hasRest && off +% pcnt < extra.count {
+            let lo: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), pcnt as u64)
+            let nlen: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.sub(), LlvmBuilder.spanLength(&ir, &bst, sp), lo)
+            let sub: LlvmVal = LlvmObjOps.spanSlice(&ir, &bst, sp, lo: lo, newLength: nlen)
+            LlvmObjOps.lvarBindSSAOwner(src, tokens, extra[off +% pcnt], sub, ownerToken: 0xFFFF_FFFF, &lvars, &bst)
+        }
+    }
+
+    pub static fun renderErrorOpcode(dst: u32, lhs: u32, aux: u64, out: inout Span<u8>, cur: inout Span<u32>) {
+        switch aux {
+            case 0 {
+                LlvmObjRender.putS("  store i64 ", &out, &cur)
+                LlvmObjRender.putRegister(&out, &cur, lhs)
+                LlvmObjRender.putS(", ptr @__al_err_val\n  store i1 true, ptr @__al_err_flag\n", &out, &cur)
+            }
+            case 1 {
+                LlvmObjRender.putS("  ", &out, &cur)
+                LlvmObjRender.putRegister(&out, &cur, dst)
+                LlvmObjRender.putS(" = load i1, ptr @__al_err_flag\n", &out, &cur)
+            }
+            case 2 { LlvmObjRender.putS("  store i1 false, ptr @__al_err_flag\n", &out, &cur) }
+            default {
+                LlvmObjRender.putS("  ", &out, &cur)
+                LlvmObjRender.putRegister(&out, &cur, dst)
+                LlvmObjRender.putS(" = load i64, ptr @__al_err_val\n", &out, &cur)
+            }
+        }
+    }
+}

@@ -4,6 +4,7 @@ proven mod bootstrap.semir.emit_tests
 use bootstrap.semir.emit_c11
 use bootstrap.semir.emit_ct_audit
 use bootstrap.semir.emit_llvm
+use bootstrap.semir.emit_llvm_op
 use bootstrap.semir.emit_llvm_text
 use bootstrap.semir.inst
 use bootstrap.semir.types
