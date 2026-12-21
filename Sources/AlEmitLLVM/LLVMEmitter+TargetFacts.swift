@@ -48,6 +48,14 @@ extension LLVMEmitter.TargetPlatform {
                     minimumOS: minimumOS,
                     isDebug: isDebug
                 )
+            case .wasm32:
+                return TargetFacts(
+                    os: .wasm,
+                    arch: .wasm32,
+                    environment: .device,
+                    minimumOS: minimumOS,
+                    isDebug: isDebug
+                )
         }
     }
 
@@ -57,6 +65,7 @@ extension LLVMEmitter.TargetPlatform {
             case .macOS: return .darwinArm64
             case .iOS: return facts.environment == .simulator ? .iosArm64Simulator : .iosArm64
             case .linux: return facts.arch == .arm64 ? .linuxArm64 : .linuxX86_64
+            case .wasm: return .wasm32
         }
     }
 }

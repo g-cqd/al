@@ -353,15 +353,16 @@ extension LLVMEmitter {
         } else {
             elemBytes = 1
         }
+        let szTy = LLVMEmitter.usizeIR
         let wipePtr: String
         let rawLen: String
         if slot.isPointer, case .span = slot.type.unwrappedSecret {
             let loaded = ir.fresh("wsp")
             let p = ir.fresh("wsp_ptr")
             let l = ir.fresh("wsp_len")
-            ir.emit("\(loaded) = load { ptr, i64 }, ptr \(slot.irName)")
-            ir.emit("\(p) = extractvalue { ptr, i64 } \(loaded), 0")
-            ir.emit("\(l) = extractvalue { ptr, i64 } \(loaded), 1")
+            ir.emit("\(loaded) = load \(LLVMEmitter.spanAggIR), ptr \(slot.irName)")
+            ir.emit("\(p) = extractvalue \(LLVMEmitter.spanAggIR) \(loaded), 0")
+            ir.emit("\(l) = extractvalue \(LLVMEmitter.spanAggIR) \(loaded), 1")
             wipePtr = p
             rawLen = l
         } else {
@@ -373,11 +374,13 @@ extension LLVMEmitter {
             byteCount = rawLen
         } else {
             let scaled = ir.fresh("wipe_bytes")
-            ir.emit("\(scaled) = mul i64 \(rawLen), \(elemBytes)")
+            ir.emit("\(scaled) = mul \(szTy) \(rawLen), \(elemBytes)")
             byteCount = scaled
         }
-        ir.emit("call void @llvm.memset.p0.i64(ptr \(wipePtr), i8 0, i64 \(byteCount), i1 true)")
-        ir.emit("call void asm sideeffect \"\", \"r,~{memory}\"(ptr \(wipePtr))")
+        ir.emit("call void @llvm.memset.p0.\(szTy)(ptr \(wipePtr), i8 0, \(szTy) \(byteCount), i1 true)")
+        if !ir.platform.isWasm32 {
+            ir.emit("call void asm sideeffect \"\", \"r,~{memory}\"(ptr \(wipePtr))")
+        }
     }
 
     static func emitConstantTimeIntrinsic(method: String, args: [CallArg], into ir: inout IRBuilder) -> String? {
@@ -457,9 +460,9 @@ extension LLVMEmitter {
             let loaded = ir.fresh("hsp")
             let p = ir.fresh("hsp_ptr")
             let l = ir.fresh("hsp_len")
-            ir.emit("\(loaded) = load { ptr, i64 }, ptr \(slot.irName)")
-            ir.emit("\(p) = extractvalue { ptr, i64 } \(loaded), 0")
-            ir.emit("\(l) = extractvalue { ptr, i64 } \(loaded), 1")
+            ir.emit("\(loaded) = load \(LLVMEmitter.spanAggIR), ptr \(slot.irName)")
+            ir.emit("\(p) = extractvalue \(LLVMEmitter.spanAggIR) \(loaded), 0")
+            ir.emit("\(l) = extractvalue \(LLVMEmitter.spanAggIR) \(loaded), 1")
             heapPtr = p
             heapLen = l
         } else {

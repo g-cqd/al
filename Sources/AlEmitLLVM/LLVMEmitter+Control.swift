@@ -290,7 +290,9 @@ extension LLVMEmitter {
             let ptr = ir.fresh("\(name)_buf")
             ir.emit("\(ptr) = alloca [\(cap) x \(spec.irTy)], align 16")
             ir.runtime.needsVolatileMemset = true
-            ir.emit("call void @llvm.memset.p0.i64(ptr align 16 \(ptr), i8 0, i64 \(cap * spec.stride), i1 false)")
+            ir.emit(
+                "call void @llvm.memset.p0.\(LLVMEmitter.usizeIR)(ptr align 16 \(ptr), i8 0, \(LLVMEmitter.usizeIR) \(cap * spec.stride), i1 false)"
+            )
             ir.locals[name] = LocalSlot(irName: ptr, type: .span(spec.elem), isPointer: false, lenName: "\(cap)")
             return true
         }
@@ -336,12 +338,13 @@ extension LLVMEmitter {
             let rawCount = emitExpr(first, hint: .usize, into: &ir)
             let count64 = coerceValue(rawCount, from: inferExprType(first, ir: ir, hint: .usize), to: .usize, into: &ir)
             let ptr = ir.fresh("\(name)_hbuf")
+            let szTy = LLVMEmitter.usizeIR
             if ir.checkLeaks {
                 ir.runtime.needsTestRuntime = true
                 ir.runtime.needsTestLeakCheck = true
                 ir.emit("\(ptr) = call ptr @__al_test_alloc(i64 \(count64), i64 \(spec.bytes))")
             } else {
-                ir.emit("\(ptr) = call ptr @calloc(i64 \(count64), i64 \(spec.bytes))")
+                ir.emit("\(ptr) = call ptr @calloc(\(szTy) \(count64), \(szTy) \(spec.bytes))")
             }
             // calloc returns null when it cannot allocate (or when count * size overflows): trap, so a span
             // never pairs a null base with a non-zero length.
@@ -364,7 +367,7 @@ extension LLVMEmitter {
         let empty = ir.fresh("alloc_empty")
         let ok = ir.fresh("alloc_ok")
         ir.emit("\(succeeded) = icmp ne ptr \(ptr), \(failure)")
-        ir.emit("\(empty) = icmp eq i64 \(count), 0")
+        ir.emit("\(empty) = icmp eq \(LLVMEmitter.usizeIR) \(count), 0")
         ir.emit("\(ok) = or i1 \(empty), \(succeeded)")
         emitTrapGuard(cond: ok, into: &ir)
     }
@@ -373,7 +376,7 @@ extension LLVMEmitter {
         guard let slot = ir.locals[target], slot.isPointer else { return }
         if case .span(let elemTy) = slot.type.unwrappedSecret {
             let agg = emitSpanAggregate(val, expectedElemType: elemTy, into: &ir)
-            ir.emit("store { ptr, i64 } \(agg), ptr \(slot.irName)")
+            ir.emit("store \(LLVMEmitter.spanAggIR) \(agg), ptr \(slot.irName)")
             return
         }
         let tyStr = llvmType(slot.type, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
@@ -506,7 +509,7 @@ extension LLVMEmitter {
         }
         if case .span(let elemTy) = curFieldType.unwrappedSecret {
             let agg = emitSpanAggregate(val, expectedElemType: elemTy, into: &ir)
-            ir.emit("store { ptr, i64 } \(agg), ptr \(curPtr)")
+            ir.emit("store \(LLVMEmitter.spanAggIR) \(agg), ptr \(curPtr)")
             return
         }
         let fIR = llvmFieldType(curFieldType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)

@@ -87,7 +87,7 @@ extension AlCLI {
         let debugPath: String? = args.contains("--debug") ? filePath : nil
 
         switch target {
-            case "llvm", "llvm-ios", "llvm-ios-sim", "llvm-linux":
+            case "llvm", "llvm-ios", "llvm-ios-sim", "llvm-linux", "llvm-wasm32", "wasm32":
                 let ir = emitLLVMTarget(
                     checked,
                     target: target,
@@ -124,7 +124,7 @@ extension AlCLI {
                 try emitAcceleratorTarget(checked, target: target, args: args, outPath: outPath)
             default:
                 writeStderr(
-                    "al: unknown target '\(target)' (expected llvm|llvm-ios|llvm-ios-sim|llvm-linux|c|metal-air|metal-air-ios|metallib|metallib-ios|agx2|agx2-ios|agx3|agx3-ios|ane-mil|ane-hwx)\n"
+                    "al: unknown target '\(target)' (expected llvm|llvm-ios|llvm-ios-sim|llvm-linux|llvm-wasm32|wasm32|c|metal-air|metal-air-ios|metallib|metallib-ios|agx2|agx2-ios|agx3|agx3-ios|ane-mil|ane-hwx)\n"
                 )
                 exit(1)
         }
@@ -210,6 +210,8 @@ extension AlCLI {
                     TargetFacts(os: .iOS, arch: .arm64, environment: .simulator, isDebug: isDebug)
                 case "llvm-linux":
                     TargetFacts(os: .linux, arch: .x86_64, environment: .device, isDebug: isDebug)
+                case "llvm-wasm32", "wasm32":
+                    TargetFacts(os: .wasm, arch: .wasm32, environment: .device, isDebug: isDebug)
                 case "llvm", "metal-air", "metallib", "agx2", "agx3", "ane-mil", "ane-hwx":
                     TargetFacts(
                         os: TargetFacts.host.os,
@@ -279,6 +281,7 @@ extension AlCLI {
                 case "llvm-ios": .iosArm64
                 case "llvm-ios-sim": .iosArm64Simulator
                 case "llvm-linux": .linuxX86_64
+                case "llvm-wasm32", "wasm32": .wasm32
                 default: .host
             }
         let minOSMap = parseMinOSOverrides(args)

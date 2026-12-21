@@ -398,7 +398,7 @@ extension LLVMEmitter {
                 let (pName, lName) = ("%\(param.name).ptr", "%\(param.name).count")
                 let mutAttr = param.mode == .mut ? "" : " readonly"
                 paramDecls.append("ptr\(capAttr)\(mutAttr) \(pName)")
-                paramDecls.append("i64 noundef \(lName)")
+                paramDecls.append("\(LLVMEmitter.usizeIR) noundef \(lName)")
                 ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: false, lenName: lName)
             } else if param.mode == .mut {
                 let pName = "%\(param.name)"

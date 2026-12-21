@@ -7,9 +7,13 @@ internal import Foundation
 public enum LLVMEmitter {
     /// Target OS/architecture ABI for Lane-2 LLVM IR emission.
     public enum TargetPlatform: Sendable, Equatable {
-        case darwinArm64, iosArm64, iosArm64Simulator, linuxX86_64, linuxArm64
+        case darwinArm64, iosArm64, iosArm64Simulator, linuxX86_64, linuxArm64, wasm32
 
         public var isLinux: Bool { self == .linuxX86_64 || self == .linuxArm64 }
+        public var isWasm32: Bool { self == .wasm32 }
+        var usizeBits: Int { isWasm32 ? 32 : 64 }
+        var usizeIR: String { isWasm32 ? "i32" : "i64" }
+        var spanAggIR: String { "{ ptr, \(usizeIR) }" }
 
         public static var host: TargetPlatform {
             #if os(Linux)
@@ -164,7 +168,44 @@ public enum LLVMEmitter {
         }
     }
 
+    /// Active pointer/`usize` bit width for the current synchronous `emit` call (`64` on 64-bit, `32` on `.wasm32`).
+    @TaskLocal static var activePointerBits: Int = 64
+    static var usizeIR: String { activePointerBits == 32 ? "i32" : "i64" }
+    static var spanAggIR: String { "{ ptr, \(usizeIR) }" }
+
     public static func emit(
+        _ checked: CheckedModule,
+        externalSignatures: [String: FunctionSignature] = [:],
+        platform: TargetPlatform = .host,
+        minimumOS: TargetFacts.OSVersion? = nil,
+        weakNativeFunctions: Set<String> = [],
+        debugSourcePath: String? = nil,
+        sanitizeThread: Bool = false,
+        forTestRunner: Bool = false,
+        checkLeaks: Bool = false,
+        provenInvariantTypes: Set<String> = [],
+        wholeProgram: Bool = false,
+        splitSecretsForDMP: Bool = false
+    ) -> String {
+        Self.$activePointerBits.withValue(platform.usizeBits) {
+            emitScoped(
+                checked,
+                externalSignatures: externalSignatures,
+                platform: platform,
+                minimumOS: minimumOS,
+                weakNativeFunctions: weakNativeFunctions,
+                debugSourcePath: debugSourcePath,
+                sanitizeThread: sanitizeThread,
+                forTestRunner: forTestRunner,
+                checkLeaks: checkLeaks,
+                provenInvariantTypes: provenInvariantTypes,
+                wholeProgram: wholeProgram,
+                splitSecretsForDMP: splitSecretsForDMP
+            )
+        }
+    }
+
+    private static func emitScoped(
         _ checked: CheckedModule,
         externalSignatures: [String: FunctionSignature] = [:],
         platform: TargetPlatform = .host,

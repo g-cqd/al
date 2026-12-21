@@ -584,4 +584,41 @@ struct LLVMSimdSafetyAndRT3Tests {
         #expect(ir.contains("!prof !9"))
         #expect(ir.contains("!9 = !{!\"branch_weights\", i32 2000, i32 1}"))
     }
+
+    @Test("Phase 10B: --target wasm32 emits native wasm32 datalayout and i32 usize / Span.count")
+    func phase10BWasm32NativeUsize32() throws {
+        let src = """
+            safe mod test.wasm32_native
+            pub fun sumBoard(_ grid: Span<u8>) -> u32
+            spec { requires grid.count >= 81 } {
+                var acc: u32 = 0
+                for pos in 0..81 {
+                    acc = acc +% (grid[pos] as u32)
+                }
+                acc
+            }
+            pub fun sliceLen(_ buf: Span<u8>, lo: usize, hi: usize) -> usize
+            spec { requires lo <= hi && hi <= buf.count } {
+                let sub: Span<u8> = buf[lo..hi]
+                sub.count
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "diagnostics: \(checked.diagnostics)")
+        let report = Verifier.verify(checked)
+        #expect(report.allProven, "receipts: \(report.receipts)")
+        let ir = LLVMEmitter.emit(checked, platform: .wasm32)
+        #expect(ir.contains("target triple = \"wasm32-unknown-unknown\""))
+        #expect(
+            ir.contains("target datalayout = \"e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-i128:128-n32:64-S128-ni:1:10:20\"")
+        )
+        #expect(ir.contains("define noundef i32 @sumBoard(ptr nocapture readonly %grid.ptr, i32 noundef %grid.count)"))
+        #expect(
+            ir.contains(
+                "define noundef i32 @sliceLen(ptr nocapture readonly %buf.ptr, i32 noundef %buf.count, i32 noundef %lo, i32 noundef %hi)"
+            )
+        )
+        #expect(!ir.contains("alloca i64"))
+        #expect(!ir.contains("icmp ult i64"))
+    }
 }

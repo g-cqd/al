@@ -10,13 +10,15 @@ public struct TargetFacts: Sendable, Equatable, Hashable {
         case macOS = "macos"
         case iOS = "ios"
         case linux = "linux"
+        case wasm = "wasm"
 
-        /// Parses a case-insensitive OS identifier (`macos`, `ios`, `linux`).
+        /// Parses a case-insensitive OS identifier (`macos`, `ios`, `linux`, `wasm`).
         public static func parse(_ raw: String) -> OperatingSystem? {
             switch raw.lowercased() {
                 case "macos", "macosx", "darwin": return .macOS
                 case "ios": return .iOS
                 case "linux": return .linux
+                case "wasm", "wasm32": return .wasm
                 default: return nil
             }
         }
@@ -101,7 +103,7 @@ public struct TargetFacts: Sendable, Equatable, Hashable {
         switch os {
             case .macOS: return OSVersion(major: 15, minor: 0, patch: 0)
             case .iOS: return OSVersion(major: 18, minor: 0, patch: 0)
-            case .linux: return OSVersion(major: 0, minor: 0, patch: 0)
+            case .linux, .wasm: return OSVersion(major: 0, minor: 0, patch: 0)
         }
     }
 
@@ -183,6 +185,8 @@ public struct TargetFacts: Sendable, Equatable, Hashable {
             case .linux:
                 let archStr = arch == .arm64 ? "aarch64" : "x86_64"
                 return "\(archStr)-unknown-linux-gnu"
+            case .wasm:
+                return "wasm32-unknown-unknown"
         }
     }
 

@@ -15,8 +15,8 @@ extension LLVMEmitter {
         }
         let sp1 = ir.fresh("sp")
         let sp2 = ir.fresh("sp")
-        ir.emit("\(sp1) = insertvalue { ptr, i64 } undef, ptr \(sPtr), 0")
-        ir.emit("\(sp2) = insertvalue { ptr, i64 } \(sp1), i64 \(sLen), 1")
+        ir.emit("\(sp1) = insertvalue \(LLVMEmitter.spanAggIR) undef, ptr \(sPtr), 0")
+        ir.emit("\(sp2) = insertvalue \(LLVMEmitter.spanAggIR) \(sp1), \(LLVMEmitter.usizeIR) \(sLen), 1")
         return sp2
     }
 
@@ -34,9 +34,9 @@ extension LLVMEmitter {
                     let loaded = ir.fresh("vsp")
                     let p = ir.fresh("vsp_ptr")
                     let l = ir.fresh("vsp_len")
-                    ir.emit("\(loaded) = load { ptr, i64 }, ptr \(slot.irName)")
-                    ir.emit("\(p) = extractvalue { ptr, i64 } \(loaded), 0")
-                    ir.emit("\(l) = extractvalue { ptr, i64 } \(loaded), 1")
+                    ir.emit("\(loaded) = load \(LLVMEmitter.spanAggIR), ptr \(slot.irName)")
+                    ir.emit("\(p) = extractvalue \(LLVMEmitter.spanAggIR) \(loaded), 0")
+                    ir.emit("\(l) = extractvalue \(LLVMEmitter.spanAggIR) \(loaded), 1")
                     return (p, l, elemTy)
                 }
                 return (slot.irName, slot.lenName ?? "0", elemTy)
@@ -133,8 +133,8 @@ extension LLVMEmitter {
         into ir: inout IRBuilder
     ) -> (ptr: String, len: String, elemTy: AlType)? {
         let slot = ir.fresh("if_sp")
-        ir.emit("\(slot) = alloca { ptr, i64 }")
-        ir.emit("store { ptr, i64 } zeroinitializer, ptr \(slot)")
+        ir.emit("\(slot) = alloca \(LLVMEmitter.spanAggIR)")
+        ir.emit("store \(LLVMEmitter.spanAggIR) zeroinitializer, ptr \(slot)")
         let condVal = emitExpr(cond, hint: .bool, into: &ir)
         let thenLbl = ir.freshLabel("sp_then")
         let elseLbl = ir.freshLabel("sp_else")
@@ -151,9 +151,9 @@ extension LLVMEmitter {
                 resolvedElem = tElem
                 let a1 = ir.fresh("sp")
                 let a2 = ir.fresh("sp")
-                ir.emit("\(a1) = insertvalue { ptr, i64 } undef, ptr \(tp), 0")
-                ir.emit("\(a2) = insertvalue { ptr, i64 } \(a1), i64 \(tl), 1")
-                ir.emit("store { ptr, i64 } \(a2), ptr \(slot)")
+                ir.emit("\(a1) = insertvalue \(LLVMEmitter.spanAggIR) undef, ptr \(tp), 0")
+                ir.emit("\(a2) = insertvalue \(LLVMEmitter.spanAggIR) \(a1), \(LLVMEmitter.usizeIR) \(tl), 1")
+                ir.emit("store \(LLVMEmitter.spanAggIR) \(a2), ptr \(slot)")
             }
             ir.emitTerminator("br label %\(mergeLbl)")
         }
@@ -167,9 +167,9 @@ extension LLVMEmitter {
                 resolvedElem = eElem
                 let b1 = ir.fresh("sp")
                 let b2 = ir.fresh("sp")
-                ir.emit("\(b1) = insertvalue { ptr, i64 } undef, ptr \(ep), 0")
-                ir.emit("\(b2) = insertvalue { ptr, i64 } \(b1), i64 \(el), 1")
-                ir.emit("store { ptr, i64 } \(b2), ptr \(slot)")
+                ir.emit("\(b1) = insertvalue \(LLVMEmitter.spanAggIR) undef, ptr \(ep), 0")
+                ir.emit("\(b2) = insertvalue \(LLVMEmitter.spanAggIR) \(b1), \(LLVMEmitter.usizeIR) \(el), 1")
+                ir.emit("store \(LLVMEmitter.spanAggIR) \(b2), ptr \(slot)")
             }
             ir.emitTerminator("br label %\(mergeLbl)")
         }
@@ -178,9 +178,9 @@ extension LLVMEmitter {
         let loaded = ir.fresh("if_spv")
         let p = ir.fresh("sp_ptr")
         let l = ir.fresh("sp_len")
-        ir.emit("\(loaded) = load { ptr, i64 }, ptr \(slot)")
-        ir.emit("\(p) = extractvalue { ptr, i64 } \(loaded), 0")
-        ir.emit("\(l) = extractvalue { ptr, i64 } \(loaded), 1")
+        ir.emit("\(loaded) = load \(LLVMEmitter.spanAggIR), ptr \(slot)")
+        ir.emit("\(p) = extractvalue \(LLVMEmitter.spanAggIR) \(loaded), 0")
+        ir.emit("\(l) = extractvalue \(LLVMEmitter.spanAggIR) \(loaded), 1")
         return (p, l, resolvedElem)
     }
 
@@ -278,8 +278,8 @@ extension LLVMEmitter {
         into ir: inout IRBuilder
     ) -> (ptr: String, len: String, elemTy: AlType)? {
         let slot = ir.fresh("sw_sp")
-        ir.emit("\(slot) = alloca { ptr, i64 }")
-        ir.emit("store { ptr, i64 } zeroinitializer, ptr \(slot)")
+        ir.emit("\(slot) = alloca \(LLVMEmitter.spanAggIR)")
+        ir.emit("store \(LLVMEmitter.spanAggIR) zeroinitializer, ptr \(slot)")
         let disc = emitSwitchSpanMatchTag(subject: subject, into: &ir)
         let endLbl = ir.freshLabel("swsp_end")
         var resolvedElem = expectedElemType ?? .u8
@@ -312,9 +312,9 @@ extension LLVMEmitter {
                     resolvedElem = aElem
                     let a1 = ir.fresh("sp")
                     let a2 = ir.fresh("sp")
-                    ir.emit("\(a1) = insertvalue { ptr, i64 } undef, ptr \(ap), 0")
-                    ir.emit("\(a2) = insertvalue { ptr, i64 } \(a1), i64 \(al), 1")
-                    ir.emit("store { ptr, i64 } \(a2), ptr \(slot)")
+                    ir.emit("\(a1) = insertvalue \(LLVMEmitter.spanAggIR) undef, ptr \(ap), 0")
+                    ir.emit("\(a2) = insertvalue \(LLVMEmitter.spanAggIR) \(a1), \(LLVMEmitter.usizeIR) \(al), 1")
+                    ir.emit("store \(LLVMEmitter.spanAggIR) \(a2), ptr \(slot)")
                 }
                 ir.emitTerminator("br label %\(endLbl)")
             }
@@ -326,9 +326,9 @@ extension LLVMEmitter {
         let loaded = ir.fresh("sw_spv")
         let p = ir.fresh("sp_ptr")
         let l = ir.fresh("sp_len")
-        ir.emit("\(loaded) = load { ptr, i64 }, ptr \(slot)")
-        ir.emit("\(p) = extractvalue { ptr, i64 } \(loaded), 0")
-        ir.emit("\(l) = extractvalue { ptr, i64 } \(loaded), 1")
+        ir.emit("\(loaded) = load \(LLVMEmitter.spanAggIR), ptr \(slot)")
+        ir.emit("\(p) = extractvalue \(LLVMEmitter.spanAggIR) \(loaded), 0")
+        ir.emit("\(l) = extractvalue \(LLVMEmitter.spanAggIR) \(loaded), 1")
         return (p, l, resolvedElem)
     }
 
@@ -350,7 +350,7 @@ extension LLVMEmitter {
                 let gep = ir.fresh("spf_p")
                 let loaded = ir.fresh("spf_v")
                 ir.emit("\(gep) = getelementptr inbounds %struct.\(owner), ptr \(slot.irName), i32 0, i32 \(idx)")
-                ir.emit("\(loaded) = load { ptr, i64 }, ptr \(gep)")
+                ir.emit("\(loaded) = load \(LLVMEmitter.spanAggIR), ptr \(gep)")
                 spanAgg = loaded
             } else {
                 let ext = ir.fresh("spf_v")
@@ -365,8 +365,8 @@ extension LLVMEmitter {
         }
         let p = ir.fresh("sp_ptr")
         let l = ir.fresh("sp_len")
-        ir.emit("\(p) = extractvalue { ptr, i64 } \(spanAgg), 0")
-        ir.emit("\(l) = extractvalue { ptr, i64 } \(spanAgg), 1")
+        ir.emit("\(p) = extractvalue \(LLVMEmitter.spanAggIR) \(spanAgg), 0")
+        ir.emit("\(l) = extractvalue \(LLVMEmitter.spanAggIR) \(spanAgg), 1")
         return (p, l, elemTy)
     }
 
@@ -410,10 +410,11 @@ extension LLVMEmitter {
         } else {
             rawHi = baseLen
         }
+        let idxTy = LLVMEmitter.usizeIR
         let effHi: String
         if inclusive {
             let inc = ir.fresh("slice_hi")
-            ir.emit("\(inc) = add i64 \(rawHi), 1")
+            ir.emit("\(inc) = add \(idxTy) \(rawHi), 1")
             effHi = inc
         } else {
             effHi = rawHi
@@ -422,8 +423,8 @@ extension LLVMEmitter {
             let ordOk = ir.fresh("slice_ord")
             let hiOk = ir.fresh("slice_bnd")
             let bothOk = ir.fresh("slice_ok")
-            ir.emit("\(ordOk) = icmp ule i64 \(loVal), \(effHi)")
-            ir.emit("\(hiOk) = icmp ule i64 \(effHi), \(baseLen)")
+            ir.emit("\(ordOk) = icmp ule \(idxTy) \(loVal), \(effHi)")
+            ir.emit("\(hiOk) = icmp ule \(idxTy) \(effHi), \(baseLen)")
             ir.emit("\(bothOk) = and i1 \(ordOk), \(hiOk)")
             emitTrapGuard(cond: bothOk, into: &ir)
         }
@@ -433,13 +434,13 @@ extension LLVMEmitter {
             let hiOk = ir.fresh("slh_shi")
             let ok = ir.fresh("slh_sok")
             let maskedLo = ir.fresh("slh_idx")
-            ir.emit("\(ordOk) = icmp ule i64 \(loVal), \(effHi)")
-            ir.emit("\(hiOk) = icmp ule i64 \(effHi), \(baseLen)")
+            ir.emit("\(ordOk) = icmp ule \(idxTy) \(loVal), \(effHi)")
+            ir.emit("\(hiOk) = icmp ule \(idxTy) \(effHi), \(baseLen)")
             ir.emit("\(ok) = and i1 \(ordOk), \(hiOk)")
-            ir.emit("\(maskedLo) = select i1 \(ok), i64 \(loVal), i64 0")
+            ir.emit("\(maskedLo) = select i1 \(ok), \(idxTy) \(loVal), \(idxTy) 0")
             if ir.platform == .linuxX86_64 {
                 ir.emit("call void asm sideeffect \"lfence\", \"\"()")
-            } else {
+            } else if !ir.platform.isWasm32 {
                 ir.emit("call void asm sideeffect \"csdb\", \"\"()")
             }
             effLo = maskedLo
@@ -447,8 +448,8 @@ extension LLVMEmitter {
         let elemStr = llvmType(elemTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         let newPtr = ir.fresh("slice_ptr")
         let newLen = ir.fresh("slice_len")
-        ir.emit("\(newPtr) = getelementptr inbounds \(elemStr), ptr \(basePtr), i64 \(effLo)")
-        ir.emit("\(newLen) = sub i64 \(effHi), \(effLo)")
+        ir.emit("\(newPtr) = getelementptr inbounds \(elemStr), ptr \(basePtr), \(idxTy) \(effLo)")
+        ir.emit("\(newLen) = sub \(idxTy) \(effHi), \(effLo)")
         return (newPtr, newLen, elemTy)
     }
 }

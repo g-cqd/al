@@ -99,7 +99,7 @@ extension LLVMEmitter {
                 let (sPtr, sLen, _) = emitSpanPair(arg.value, expectedElemType: elemTy, into: &ir)
             {
                 argPieces.append("ptr \(sPtr)")
-                if !isNative { argPieces.append("i64 \(sLen)") }
+                if !isNative { argPieces.append("\(LLVMEmitter.usizeIR) \(sLen)") }
                 if let paramNames, pIdx < paramNames.count {
                     bound[paramNames[pIdx]] = LocalSlot(irName: sPtr, type: pTy, isPointer: false, lenName: sLen)
                 }

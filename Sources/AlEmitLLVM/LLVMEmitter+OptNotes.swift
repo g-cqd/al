@@ -147,7 +147,7 @@ extension LLVMEmitter {
                         )
                     )
                 }
-            } else if !arches.contains(.neon) {
+            } else if !platform.isWasm32 && !arches.contains(.neon) {
                 notes.append(
                     OptimizationDeclineNote(
                         functionName: base,

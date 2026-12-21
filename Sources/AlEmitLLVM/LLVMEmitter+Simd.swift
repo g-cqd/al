@@ -65,15 +65,16 @@ extension LLVMEmitter {
                 let elemBytes = max(bitWidth(spanElemTy) / 8, 1)
                 let vecBytes = spec.lanes * max(bitWidth(spec.elem) / 8, 1)
                 let neededElems = max((vecBytes + elemBytes - 1) / elemBytes, 1)
+                let idxTy = LLVMEmitter.usizeIR
                 var effIdx = idx
                 if ir.emitRuntimeChecks {
                     let hasCap = ir.fresh("vld_cap")
                     let maxOff = ir.fresh("vld_max")
                     let inRange = ir.fresh("vld_in")
                     let ok = ir.fresh("vld_ok")
-                    ir.emit("\(hasCap) = icmp uge i64 \(bufLen), \(neededElems)")
-                    ir.emit("\(maxOff) = sub i64 \(bufLen), \(neededElems)")
-                    ir.emit("\(inRange) = icmp ule i64 \(effIdx), \(maxOff)")
+                    ir.emit("\(hasCap) = icmp uge \(idxTy) \(bufLen), \(neededElems)")
+                    ir.emit("\(maxOff) = sub \(idxTy) \(bufLen), \(neededElems)")
+                    ir.emit("\(inRange) = icmp ule \(idxTy) \(effIdx), \(maxOff)")
                     ir.emit("\(ok) = and i1 \(hasCap), \(inRange)")
                     emitTrapGuard(cond: ok, into: &ir)
                 }
@@ -83,14 +84,14 @@ extension LLVMEmitter {
                     let inRange = ir.fresh("slh_vin")
                     let ok = ir.fresh("slh_vok")
                     let maskedIdx = ir.fresh("slh_idx")
-                    ir.emit("\(hasCap) = icmp uge i64 \(bufLen), \(neededElems)")
-                    ir.emit("\(maxOff) = sub i64 \(bufLen), \(neededElems)")
-                    ir.emit("\(inRange) = icmp ule i64 \(effIdx), \(maxOff)")
+                    ir.emit("\(hasCap) = icmp uge \(idxTy) \(bufLen), \(neededElems)")
+                    ir.emit("\(maxOff) = sub \(idxTy) \(bufLen), \(neededElems)")
+                    ir.emit("\(inRange) = icmp ule \(idxTy) \(effIdx), \(maxOff)")
                     ir.emit("\(ok) = and i1 \(hasCap), \(inRange)")
-                    ir.emit("\(maskedIdx) = select i1 \(ok), i64 \(effIdx), i64 0")
+                    ir.emit("\(maskedIdx) = select i1 \(ok), \(idxTy) \(effIdx), \(idxTy) 0")
                     if ir.platform == .linuxX86_64 {
                         ir.emit("call void asm sideeffect \"lfence\", \"\"()")
-                    } else {
+                    } else if !ir.platform.isWasm32 {
                         ir.emit("call void asm sideeffect \"csdb\", \"\"()")
                     }
                     effIdx = maskedIdx
@@ -101,7 +102,7 @@ extension LLVMEmitter {
                 let align =
                     exprMayBeUnalignedSpan(args[0].value, ir: ir)
                     ? 1 : elemBytes
-                ir.emit("\(gep) = getelementptr inbounds \(ptrElemTy), ptr \(bufPtr), i64 \(effIdx)")
+                ir.emit("\(gep) = getelementptr inbounds \(ptrElemTy), ptr \(bufPtr), \(idxTy) \(effIdx)")
                 ir.emit("\(loaded) = load \(vTy), ptr \(gep), align \(align)")
                 return loaded
             default:
@@ -168,14 +169,15 @@ extension LLVMEmitter {
                 let elemBytes = max(bitWidth(spanElemTy) / 8, 1)
                 let vecBytes = op.lanes * max(bitWidth(op.elem) / 8, 1)
                 let neededElems = max((vecBytes + elemBytes - 1) / elemBytes, 1)
+                let idxTy = LLVMEmitter.usizeIR
                 if ir.emitRuntimeChecks {
                     let hasCap = ir.fresh("vst_cap")
                     let maxOff = ir.fresh("vst_max")
                     let inRange = ir.fresh("vst_in")
                     let ok = ir.fresh("vst_ok")
-                    ir.emit("\(hasCap) = icmp uge i64 \(bufLen), \(neededElems)")
-                    ir.emit("\(maxOff) = sub i64 \(bufLen), \(neededElems)")
-                    ir.emit("\(inRange) = icmp ule i64 \(idx), \(maxOff)")
+                    ir.emit("\(hasCap) = icmp uge \(idxTy) \(bufLen), \(neededElems)")
+                    ir.emit("\(maxOff) = sub \(idxTy) \(bufLen), \(neededElems)")
+                    ir.emit("\(inRange) = icmp ule \(idxTy) \(idx), \(maxOff)")
                     ir.emit("\(ok) = and i1 \(hasCap), \(inRange)")
                     emitTrapGuard(cond: ok, into: &ir)
                 }
@@ -184,7 +186,7 @@ extension LLVMEmitter {
                 let align =
                     exprMayBeUnalignedSpan(targetExpr, ir: ir)
                     ? 1 : elemBytes
-                ir.emit("\(gep) = getelementptr inbounds \(ptrElemTy), ptr \(bufPtr), i64 \(idx)")
+                ir.emit("\(gep) = getelementptr inbounds \(ptrElemTy), ptr \(bufPtr), \(idxTy) \(idx)")
                 ir.emit("store \(op.vTy) \(op.lhs), ptr \(gep), align \(align)")
                 return "0"
             case "lane":

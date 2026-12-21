@@ -151,7 +151,7 @@ extension LLVMEmitter {
         layouts: [String: StructLayout] = [:],
         enumLayouts: [String: EnumLayout] = [:]
     ) -> String {
-        if case .span = type.unwrappedSecret { return "{ ptr, i64 }" }
+        if case .span = type.unwrappedSecret { return LLVMEmitter.spanAggIR }
         return llvmType(type, layouts: layouts, enumLayouts: enumLayouts)
     }
 
@@ -193,7 +193,7 @@ extension LLVMEmitter {
             let okCond = ir.fresh("al_guard")
             ir.emit("\(rem) = and i64 \(addrInt), \(reqAlign - 1)")
             ir.emit("\(isAligned) = icmp eq i64 \(rem), 0")
-            ir.emit("\(isEmpty) = icmp eq i64 \(lenVal), 0")
+            ir.emit("\(isEmpty) = icmp eq \(LLVMEmitter.usizeIR) \(lenVal), 0")
             ir.emit("\(okCond) = or i1 \(isEmpty), \(isAligned)")
             emitTrapGuard(cond: okCond, into: &ir)
         }
@@ -230,8 +230,8 @@ extension LLVMEmitter {
         let agg = emitExpr(expr, hint: .span(elemTy), into: &ir)
         let p = ir.fresh("csp_ptr")
         let l = ir.fresh("csp_len")
-        ir.emit("\(p) = extractvalue { ptr, i64 } \(agg), 0")
-        ir.emit("\(l) = extractvalue { ptr, i64 } \(agg), 1")
+        ir.emit("\(p) = extractvalue \(LLVMEmitter.spanAggIR) \(agg), 0")
+        ir.emit("\(l) = extractvalue \(LLVMEmitter.spanAggIR) \(agg), 1")
         return (p, l, elemTy)
     }
 
@@ -261,9 +261,9 @@ extension LLVMEmitter {
             let loaded = ir.fresh("sp_ld")
             let p = ir.fresh("sp_ptr")
             let l = ir.fresh("sp_len")
-            ir.emit("\(loaded) = load { ptr, i64 }, ptr \(slot.irName)")
-            ir.emit("\(p) = extractvalue { ptr, i64 } \(loaded), 0")
-            ir.emit("\(l) = extractvalue { ptr, i64 } \(loaded), 1")
+            ir.emit("\(loaded) = load \(LLVMEmitter.spanAggIR), ptr \(slot.irName)")
+            ir.emit("\(p) = extractvalue \(LLVMEmitter.spanAggIR) \(loaded), 0")
+            ir.emit("\(l) = extractvalue \(LLVMEmitter.spanAggIR) \(loaded), 1")
             return (p, l)
         }
         return (slot.irName, slot.lenName ?? "0")
@@ -279,10 +279,10 @@ extension LLVMEmitter {
         let slot = ir.fresh("\(name)_sp")
         let a1 = ir.fresh("sp")
         let a2 = ir.fresh("sp")
-        ir.emit("\(slot) = alloca { ptr, i64 }")
-        ir.emit("\(a1) = insertvalue { ptr, i64 } undef, ptr \(ptr), 0")
-        ir.emit("\(a2) = insertvalue { ptr, i64 } \(a1), i64 \(len), 1")
-        ir.emit("store { ptr, i64 } \(a2), ptr \(slot)")
+        ir.emit("\(slot) = alloca \(LLVMEmitter.spanAggIR)")
+        ir.emit("\(a1) = insertvalue \(LLVMEmitter.spanAggIR) undef, ptr \(ptr), 0")
+        ir.emit("\(a2) = insertvalue \(LLVMEmitter.spanAggIR) \(a1), \(LLVMEmitter.usizeIR) \(len), 1")
+        ir.emit("store \(LLVMEmitter.spanAggIR) \(a2), ptr \(slot)")
         ir.locals[name] = LocalSlot(irName: slot, type: .span(elemTy), isPointer: true, lenName: nil)
     }
 
@@ -307,18 +307,19 @@ extension LLVMEmitter {
             baseLen = pair.len
             elemTy = pair.elemTy
         }
+        let idxTy = LLVMEmitter.usizeIR
         let idxRaw = emitExpr(idx, hint: .usize, into: &ir)
-        let idx64 = coerceValue(idxRaw, from: inferExprType(idx, ir: ir, hint: .usize), to: .usize, into: &ir)
+        let idxVal = coerceValue(idxRaw, from: inferExprType(idx, ir: ir, hint: .usize), to: .usize, into: &ir)
         if ir.emitRuntimeChecks, let lenName = baseLen {
             let inBounds = ir.fresh("oob_ok")
-            ir.emit("\(inBounds) = icmp ult i64 \(idx64), \(lenName)")
+            ir.emit("\(inBounds) = icmp ult \(idxTy) \(idxVal), \(lenName)")
             emitTrapGuard(cond: inBounds, into: &ir)
         }
         let valRaw = emitExpr(val, hint: elemTy, into: &ir)
         let valCoerced = coerceValue(valRaw, from: inferExprType(val, ir: ir, hint: elemTy), to: elemTy, into: &ir)
         let elemStr = llvmType(elemTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         let gep = ir.fresh("gep")
-        ir.emit("\(gep) = getelementptr inbounds \(elemStr), ptr \(basePtr), i64 \(idx64)")
+        ir.emit("\(gep) = getelementptr inbounds \(elemStr), ptr \(basePtr), \(idxTy) \(idxVal)")
         if shouldSplitSecretWord(elemTy, ir: ir) {
             let align = ir.unalignedSpans.contains(target) ? 1 : 8
             emitSplitSecretStore64(value: valCoerced, gep: gep, align: align, into: &ir)

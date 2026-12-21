@@ -93,9 +93,9 @@ extension LLVMEmitter {
             } else if case .span = ty.unwrappedSecret {
                 let (pName, lName) = ("%\(p.name).ptr", "%\(p.name).count")
                 paramDecls.append("ptr \(pName)")
-                paramDecls.append("i64 \(lName)")
+                paramDecls.append("\(LLVMEmitter.usizeIR) \(lName)")
                 callArgs.append("ptr \(pName)")
-                callArgs.append("i64 \(lName)")
+                callArgs.append("\(LLVMEmitter.usizeIR) \(lName)")
             } else if p.mode == .mut {
                 paramDecls.append("ptr %\(p.name)")
                 callArgs.append("ptr %\(p.name)")
@@ -116,6 +116,8 @@ extension LLVMEmitter {
                 return emitDirectTailDispatch(callSig, callee: variants[.neon]?.name ?? scalar.name)
             case .linuxX86_64:
                 return emitX86CpuidDispatcher(callSig, scalar: scalar, variants: variants)
+            case .wasm32:
+                return emitDirectTailDispatch(callSig, callee: scalar.name)
         }
     }
 

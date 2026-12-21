@@ -154,16 +154,17 @@ extension LLVMEmitter {
             to: .usize,
             into: &ir
         )
+        let idxTy = LLVMEmitter.usizeIR
         let effHi: String
         if inclusive {
             let h = ir.fresh("rng_hi")
-            ir.emit("\(h) = add i64 \(hiVal), 1")
+            ir.emit("\(h) = add \(idxTy) \(hiVal), 1")
             effHi = h
         } else {
             effHi = hiVal
         }
         let len = ir.fresh("rng_len")
-        ir.emit("\(len) = sub i64 \(effHi), \(loVal)")
+        ir.emit("\(len) = sub \(idxTy) \(effHi), \(loVal)")
         return len
     }
 
@@ -178,11 +179,12 @@ extension LLVMEmitter {
 
     private static func emitIndex(base: Expr, idx: Expr, into ir: inout IRBuilder) -> String {
         guard let (basePtr, baseLen, elemTy) = emitSpanPair(base, into: &ir) else { return "0" }
+        let idxTy = LLVMEmitter.usizeIR
         let idxRaw = emitExpr(idx, hint: .usize, into: &ir)
-        var idx64 = coerceValue(idxRaw, from: inferExprType(idx, ir: ir, hint: .usize), to: .usize, into: &ir)
+        var idxVal = coerceValue(idxRaw, from: inferExprType(idx, ir: ir, hint: .usize), to: .usize, into: &ir)
         if ir.emitRuntimeChecks {
             let inBounds = ir.fresh("oob_ok")
-            ir.emit("\(inBounds) = icmp ult i64 \(idx64), \(baseLen)")
+            ir.emit("\(inBounds) = icmp ult \(idxTy) \(idxVal), \(baseLen)")
             emitTrapGuard(cond: inBounds, into: &ir)
         }
         if !ir.isConstantTime {
@@ -193,18 +195,18 @@ extension LLVMEmitter {
             // are masked to `[0, len)` and serialized (`csdb` without `"~{memory}"` clobber so LLVM promotes registers).
             let inRange = ir.fresh("slh_in")
             let maskedIdx = ir.fresh("slh_idx")
-            ir.emit("\(inRange) = icmp ult i64 \(idx64), \(baseLen)")
-            ir.emit("\(maskedIdx) = select i1 \(inRange), i64 \(idx64), i64 0")
+            ir.emit("\(inRange) = icmp ult \(idxTy) \(idxVal), \(baseLen)")
+            ir.emit("\(maskedIdx) = select i1 \(inRange), \(idxTy) \(idxVal), \(idxTy) 0")
             if ir.platform == .linuxX86_64 {
                 ir.emit("call void asm sideeffect \"lfence\", \"\"()")
-            } else {
+            } else if !ir.platform.isWasm32 {
                 ir.emit("call void asm sideeffect \"csdb\", \"\"()")
             }
-            idx64 = maskedIdx
+            idxVal = maskedIdx
         }
         let elemStr = llvmType(elemTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         let gep = ir.fresh("gep")
-        ir.emit("\(gep) = getelementptr inbounds \(elemStr), ptr \(basePtr), i64 \(idx64)")
+        ir.emit("\(gep) = getelementptr inbounds \(elemStr), ptr \(basePtr), \(idxTy) \(idxVal)")
         if shouldSplitSecretWord(elemTy, ir: ir) {
             let align = exprMayBeUnalignedSpan(base, ir: ir) ? 1 : 8
             return emitSplitSecretLoad64(gep: gep, align: align, into: &ir)

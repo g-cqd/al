@@ -72,7 +72,8 @@ extension LLVMEmitter {
             case .u8: return "i8"
             case .u16: return "i16"
             case .u32, .i32: return "i32"
-            case .u64, .i64, .usize: return "i64"
+            case .u64, .i64: return "i64"
+            case .usize: return LLVMEmitter.usizeIR
             case .u128, .i128: return "i128"
             case .f32: return "float"
             case .f64: return "double"
@@ -96,7 +97,8 @@ extension LLVMEmitter {
             case .u8: return 8
             case .u16: return 16
             case .u32, .i32, .f32: return 32
-            case .u64, .i64, .usize, .f64: return 64
+            case .u64, .i64, .f64: return 64
+            case .usize: return LLVMEmitter.activePointerBits
             case .u128, .i128: return 128
             default: return 64
         }
@@ -227,7 +229,7 @@ extension LLVMEmitter {
         enumLayouts: [String: EnumLayout]
     ) -> String {
         if case .span = ty.unwrappedSecret {
-            return "{ ptr, i64 }"
+            return LLVMEmitter.spanAggIR
         }
         return llvmType(ty, layouts: layouts, enumLayouts: enumLayouts)
     }
@@ -268,8 +270,8 @@ extension LLVMEmitter {
                 {
                     let sp1 = ir.fresh("sp")
                     let sp2 = ir.fresh("sp")
-                    ir.emit("\(sp1) = insertvalue { ptr, i64 } undef, ptr \(sPtr), 0")
-                    ir.emit("\(sp2) = insertvalue { ptr, i64 } \(sp1), i64 \(sLen), 1")
+                    ir.emit("\(sp1) = insertvalue \(LLVMEmitter.spanAggIR) undef, ptr \(sPtr), 0")
+                    ir.emit("\(sp2) = insertvalue \(LLVMEmitter.spanAggIR) \(sp1), \(LLVMEmitter.usizeIR) \(sLen), 1")
                     fieldVal = sp2
                 } else {
                     fieldVal = "zeroinitializer"
@@ -422,7 +424,7 @@ extension LLVMEmitter {
         // Span fields in `local struct` are `{ ptr, i64 }` — store BOTH pointer AND length!
         if case .span(let elemTy) = fType.unwrappedSecret {
             let agg = emitSpanAggregate(val, expectedElemType: elemTy, into: &ir)
-            ir.emit("store { ptr, i64 } \(agg), ptr \(gep)")
+            ir.emit("store \(LLVMEmitter.spanAggIR) \(agg), ptr \(gep)")
             return
         }
 

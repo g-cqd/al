@@ -4,13 +4,14 @@ internal import AlParse
 /// Loop (`forRange`, `forCond`), branch (`if`), and `switch` control-flow lowering for LLVM IR.
 extension LLVMEmitter {
     static func emitForRange(_ loop: ForRangeStmt, retType: AlType, into ir: inout IRBuilder) {
+        let idxTy = LLVMEmitter.usizeIR
         let iSlot = ir.fresh("i_slot")
-        ir.emit("\(iSlot) = alloca i64")
-        // Bounds are `usize`: narrower ones (`0..p.n` with `n: u32`) are widened to the `i64` induction variable,
+        ir.emit("\(iSlot) = alloca \(idxTy)")
+        // Bounds are `usize`: narrower ones (`0..p.n` with `n: u32`) are widened to the target `usize` induction variable,
         // and a signed bound is a checked conversion that traps when negative (never a silently empty loop).
         let startVal = emitRangeBound(loop.start, into: &ir)
         let endVal = emitRangeBound(loop.end, into: &ir)
-        ir.emit("store i64 \(startVal), ptr \(iSlot)")
+        ir.emit("store \(idxTy) \(startVal), ptr \(iSlot)")
         ir.locals[loop.binding] = LocalSlot(irName: iSlot, type: .usize, isPointer: true, lenName: nil)
 
         let headLbl = ir.freshLabel("for_head")
@@ -21,9 +22,9 @@ extension LLVMEmitter {
         ir.emitTerminator("br label %\(headLbl)")
         ir.label(headLbl)
         let curI = ir.fresh("i")
-        ir.emit("\(curI) = load i64, ptr \(iSlot)")
+        ir.emit("\(curI) = load \(idxTy), ptr \(iSlot)")
         let cmp = ir.fresh("cmp")
-        ir.emit("\(cmp) = icmp \(loop.inclusive ? "ule" : "ult") i64 \(curI), \(endVal)")
+        ir.emit("\(cmp) = icmp \(loop.inclusive ? "ule" : "ult") \(idxTy) \(curI), \(endVal)")
         ir.emitTerminator("br i1 \(cmp), label %\(bodyLbl), label %\(exitLbl)")
 
         ir.label(bodyLbl)
@@ -35,17 +36,17 @@ extension LLVMEmitter {
         ir.label(stepLbl)
         let cur2 = ir.fresh("i")
         let inc = ir.fresh("inc")
-        ir.emit("\(cur2) = load i64, ptr \(iSlot)")
+        ir.emit("\(cur2) = load \(idxTy), ptr \(iSlot)")
         if loop.inclusive {
-            // `..=` stops after `end`: leave before `end + 1` wraps (`10..=u64.max` would otherwise loop forever).
+            // `..=` stops after `end`: leave before `end + 1` wraps (`10..=usize.max` would otherwise loop forever).
             let atEnd = ir.fresh("at_end")
             let stepOn = ir.freshLabel("for_step_on")
-            ir.emit("\(atEnd) = icmp eq i64 \(cur2), \(endVal)")
+            ir.emit("\(atEnd) = icmp eq \(idxTy) \(cur2), \(endVal)")
             ir.emitTerminator("br i1 \(atEnd), label %\(exitLbl), label %\(stepOn)")
             ir.label(stepOn)
         }
-        ir.emit("\(inc) = add nuw i64 \(cur2), 1")
-        ir.emit("store i64 \(inc), ptr \(iSlot)")
+        ir.emit("\(inc) = add nuw \(idxTy) \(cur2), 1")
+        ir.emit("store \(idxTy) \(inc), ptr \(iSlot)")
         ir.emitTerminator("br label %\(headLbl)")
 
         ir.label(exitLbl)

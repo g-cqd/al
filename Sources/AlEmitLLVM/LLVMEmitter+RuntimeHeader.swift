@@ -117,22 +117,23 @@ extension LLVMEmitter {
         platform: TargetPlatform,
         sanitizeThread: Bool
     ) -> String {
+        let szTy = platform.usizeIR
         var out = ""
         if reqs.needsHeapAlloc || reqs.needsRealloc {
             out +=
-                "declare noalias ptr @calloc(i64 noundef, i64 noundef) nounwind\ndeclare void @free(ptr nocapture) nounwind\n\n"
+                "declare noalias ptr @calloc(\(szTy) noundef, \(szTy) noundef) nounwind\ndeclare void @free(ptr nocapture) nounwind\n\n"
         }
-        if reqs.needsRealloc { out += "declare ptr @realloc(ptr nocapture, i64 noundef) nounwind\n\n" }
+        if reqs.needsRealloc { out += "declare ptr @realloc(ptr nocapture, \(szTy) noundef) nounwind\n\n" }
         if reqs.needsMmap {
             out +=
-                "declare ptr @mmap(ptr, i64 noundef, i32 noundef, i32 noundef, i32 noundef, i64 noundef) nounwind\ndeclare i32 @munmap(ptr, i64 noundef) nounwind\n\n"
+                "declare ptr @mmap(ptr, \(szTy) noundef, i32 noundef, i32 noundef, i32 noundef, i64 noundef) nounwind\ndeclare i32 @munmap(ptr, \(szTy) noundef) nounwind\n\n"
         }
         if reqs.needsTimingSafe {
             out +=
                 "declare i64 @timingsafe_enable_if_supported()\ndeclare void @timingsafe_restore_if_supported(i64)\n\n"
         }
         if reqs.needsVolatileMemset {
-            out += "declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)\n\n"
+            out += "declare void @llvm.memset.p0.\(szTy)(ptr nocapture writeonly, i8, \(szTy), i1 immarg)\n\n"
         }
         if !reqs.bitIntrinsics.isEmpty {
             for decl in reqs.bitIntrinsics.sorted() {
