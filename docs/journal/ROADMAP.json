@@ -131,6 +131,16 @@
       "exit_criteria": "Zero Sources/ or Package.swift compiler code, 3-Compiler Wheeler DDC (Apple Clang == LLVM Clang == GCC == Stage-2 pure-al) bit-identical SHA-256, 0 .al files > 500 lines, scripts/gate.sh all 7 steps green (workflows, journal, bootstrap, ddc, lint, selfhost 130+ ORC LLJIT suites, 44/44 al_tests/run_all.sh).",
       "entries": ["J-019"],
       "studies": ["S-01", "S-06", "S-07", "S-08", "S-10", "S-21"]
+    },
+    {
+      "id": "P9",
+      "name": "Phase 9 — DX Compiler Wave (P0 RAII, P2 Strings/Interpolation, P3 *T Typed Pointers, Type/Cast Coalescing & Payload Throws)",
+      "window": "2026-12-21",
+      "status": "shipped",
+      "objective": "Ship deterministic LIFO RAII (Span + Releasable linear structs), multiline/raw/char/interpolated strings + ExpressibleByStringLiteral, simplified *T + let/var/inout typed pointers (u8..f64, i8/i16/u16, *void) with u64<->*T coalescing & redundant_type_cast lint, Span<UserStruct>, struct-init & test-block ownership checking, and payload-enum throws/do-catch + Apple ARM64 variadic POSIX open/fcntl/ioctl.",
+      "exit_criteria": "3-Compiler Wheeler DDC bit-identical fixed point green, 123 compiler files 0 lint violations (including redundant_type_cast bit 64) & 0 files >500L, sh27..sh33 + std/{formal/dpor,core/error,io/file,io/atomic_file} PASS, 317/317 al_tests/run_all.sh PASS, scripts/gate.sh all 7 steps green.",
+      "entries": ["J-020"],
+      "studies": ["S-01", "S-06", "S-08", "S-10", "S-21"]
     }
   ]
 }
