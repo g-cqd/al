@@ -110,6 +110,7 @@ SUITES=(
     compiler/verify/rup_checker.al
     compiler/verify/rup_interval.al
     compiler/verify/simd_dfa_synth.al
+    compiler/verify/spec_verify_env.al
     compiler/verify/spec_verify_eval.al
     compiler/verify/target_facts.al
     compiler/analyze/cfg.al
@@ -291,24 +292,34 @@ SUITES=(
     std/crypto/siphash.al
     std/crypto/x25519.al
     std/diagnostics/analyzer.al
+    std/diagnostics/arcleak.al
+    std/diagnostics/deadwood.al
+    std/diagnostics/dolly.al
     std/diagnostics/sarif.al
     std/encoding/base64.al
     std/encoding/binary/verified_view.al
     std/encoding/csv.al
+    std/encoding/front_matter.al
     std/encoding/json/builder.al
     std/encoding/json/codec.al
     std/encoding/json/json_tests.al
+    std/encoding/json/jsonpath.al
     std/encoding/json/number.al
     std/encoding/json/patch.al
     std/encoding/json/query.al
     std/encoding/json/rpc.al
     std/encoding/json/schema.al
     std/encoding/json/writer.al
+    std/encoding/kdl.al
     std/encoding/leb128.al
+    std/encoding/lisp.al
+    std/encoding/lisp_scan.al
     std/encoding/protobuf/codec.al
     std/encoding/protobuf/fields.al
     std/encoding/protobuf/frames.al
     std/encoding/protobuf/index.al
+    std/encoding/protobuf/json.al
+    std/encoding/protobuf/schema.al
     std/encoding/protobuf/text_format.al
     std/encoding/protobuf/wire.al
     std/encoding/toml.al
@@ -316,6 +327,7 @@ SUITES=(
     std/formal/cdcl.al
     std/formal/cdcl_heap.al
     std/formal/cdcl_t.al
+    std/formal/contracts.al
     std/formal/euf.al
     std/formal/fingerprint_set.al
     std/formal/ic3.al
@@ -410,6 +422,7 @@ SUITES=(
     std/testing/simulator.al
     std/testing/task_spy.al
     std/text/ascii.al
+    std/text/diff.al
     std/text/markup/escape.al
     std/text/markup/extract.al
     std/text/markup/parser.al
@@ -427,6 +440,7 @@ SUITES=(
     std/tools/lsp.al
     std/tools/mutate.al
     std/tools/pkg.al
+    std/tools/search.al
     std/ui/core/concentric.al
     std/ui/core/input.al
     std/ui/core/interaction.al

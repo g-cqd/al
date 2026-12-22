@@ -82,6 +82,36 @@ pub struct SemAstAudit {
         cT | armsT | ((cT & 1) != 0 ? 4 : 0)
     }
 
+    private static fun binaryOrIndexTaint(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ tbl: Span<u32>, node: u32, k: u32, depth: u32
+    ) -> u8 {
+        let aT: u8 = SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, node), depth: depth +% 1)
+        let bT: u8 = SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeB(ast, node), depth: depth +% 1)
+        let op: u32 = AstArena.nodeAux(ast, node)
+        let isSecretDivRem: bool = k == 36 && (op == 55 || op == 56) && (((aT | bT) & 1) != 0)
+        aT | bT | ((k == 39 && (bT & 1) != 0) || isSecretDivRem ? 4 : 0)
+    }
+
+    private static fun callArgTaint(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ tbl: Span<u32>, node: u32, depth: u32
+    ) -> u8 {
+        let callee: u32 = AstArena.nodeA(ast, node)
+        let nameTok: u32 = AstArena.nodeToken(ast, callee)
+        if (nameTok as usize) < tokens.count && AstArena.tokenMatches(src, tokens[nameTok as usize], b"declassify") {
+            return 0
+        }
+        let off = AstArena.nodeB(ast, node) as usize
+        let argc = AstArena.nodeAux(ast, node) as usize
+        var acc: u8 = 0
+        for i in 0..argc {
+            if off +% i >= extra.count {
+                break
+            }
+            acc |= SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, extra[off +% i]), depth: depth +% 1)
+        }
+        acc
+    }
+
     private static fun exprTaint(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ tbl: Span<u32>, node: u32, depth: u32
     ) -> u8 {
@@ -95,10 +125,11 @@ pub struct SemAstAudit {
         if k == 37 {
             return SemAstAudit.ternaryTaint(src, tokens, ast, extra, tbl, node: node, depth: depth)
         }
+        if k == 38 {
+            return SemAstAudit.callArgTaint(src, tokens, ast, extra, tbl, node: node, depth: depth)
+        }
         if k == 36 || k == 39 {
-            let aT: u8 = SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, node), depth: depth +% 1)
-            let bT: u8 = SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeB(ast, node), depth: depth +% 1)
-            return aT | bT | ((k == 39 && (bT & 1) != 0) ? 4 : 0)
+            return SemAstAudit.binaryOrIndexTaint(src, tokens, ast, extra, tbl, node: node, k: k, depth: depth)
         }
         SemAstAudit.isUnaryKind(k) ? SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, node), depth: depth +% 1) : 0
     }
@@ -216,7 +247,26 @@ pub struct SemAstAudit {
         errs
     }
 
-    /// Detects whether a function body token range contains a `HeapBuf` allocation (`effAlloc = 16`).
+    private static fun isSpanHeapAllocTok(_ src: Span<u8>, _ tokens: Span<u64>, at i: usize) -> bool {
+        let t: u64 = tokens[i]
+        if AstArena.tokenIsWord(src, t, 0x66754270616548, len: 7) || AstArena.tokenIsWord(src, t, 0x657461636F6C6C61, len: 8) {
+            return true
+        }
+        // Match `Span<...>(capacity: ...)` / `Span<...>(mapped: ...)` without false-positiving on a parameter/field named `capacity`.
+        if AstArena.tokenMatches(src, t, b"Span") && i +% 6 < tokens.count && tokenKind(tokens[i +% 1]) == 45 {
+            var j: usize = i +% 2
+            for j +% 2 < tokens.count && tokenKind(tokens[j]) != 46 limit 8 {
+                j +%= 1
+            }
+            if j +% 2 < tokens.count && tokenKind(tokens[j]) == 46 && tokenKind(tokens[j +% 1]) == 35 {
+                let lbl: u64 = tokens[j +% 2]
+                return AstArena.tokenMatches(src, lbl, b"capacity") || AstArena.tokenMatches(src, lbl, b"mapped")
+            }
+        }
+        false
+    }
+
+    /// Detects whether a function body token range contains a heap allocation (`HeapBuf`, `allocate`, `Span<T>(capacity:|mapped:)`).
     pub static fun bodyDirectEffectMask(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, bodyNode: u32) -> u64 {
         if bodyNode == 0 {
             return 0
@@ -228,8 +278,7 @@ pub struct SemAstAudit {
         var depth: u32 = 0
         var sawOpen = false
         for i in startTok..tokens.count {
-            let t: u64 = tokens[i]
-            let k: u8 = tokenKind(t)
+            let k: u8 = tokenKind(tokens[i])
             if k == 0 {
                 break
             }
@@ -242,41 +291,57 @@ pub struct SemAstAudit {
                     break
                 }
                 depth -%= 1
-            } else if sawOpen && (AstArena.tokenIsWord(src, t, 0x66754270616548, len: 7) || AstArena.tokenIsWord(src, t, 0x657461636F6C6C61, len: 8)) {
+            }
+            else if sawOpen && SemAstAudit.isSpanHeapAllocTok(src, tokens, at: i) {
                 return SemEffectCheck.effAlloc()
             }
         }
         0
     }
 
-    private static fun lookupFnByHash(_ fnHashes: Span<u32>, fnCount: usize, h: u32) -> usize {
-        for i in 0..fnCount {
-            if i < fnHashes.count && fnHashes[i] == h {
-                return i
-            }
+    private static fun resolveCallOwner(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: usize, callerOwner: u32) -> u32 {
+        if tokIdx < 2 || tokenKind(tokens[tokIdx -% 1]) != 42 {
+            return 0
         }
-        fnCount
+        let prev: u64 = tokens[tokIdx -% 2]
+        if tokenKind(prev) == 36 || tokenKind(prev) == 38 {
+            return 0xFFFF_FFFE
+        }
+        if tokenKind(prev) == 25 && !AstArena.tokenMatches(src, prev, b"self") && !AstArena.tokenMatches(src, prev, b"Self") {
+            return SemAstAudit.hashIdentTok(src, tokens, tokIdx: (tokIdx -% 2) as u32)
+        }
+        callerOwner
     }
 
     private static fun recordCallIfKnown(
         _ src: Span<u8>, _ tokens: Span<u64>, tokIdx: usize,
-        _ fnHashes: Span<u32>, fnCount: usize, colIdx: inout Span<u32>, cur: usize
+        _ fnHashes: Span<u32>, _ fnOwners: Span<u32>, fnCount: usize, callerIdx: usize, colIdx: inout Span<u32>, cur: usize
     ) -> usize {
         if tokIdx +% 1 >= tokens.count || tokenKind(tokens[tokIdx +% 1]) != 35 {
             return cur
         }
-        let target: usize = SemAstAudit.lookupFnByHash(fnHashes, fnCount: fnCount, h: SemAstAudit.hashIdentTok(src, tokens, tokIdx: tokIdx as u32))
-        if target < fnCount && cur < colIdx.count {
-            colIdx[cur] = target as u32
-            return cur +% 1
+        let callerOwner: u32 = callerIdx < fnOwners.count ? fnOwners[callerIdx] : 0
+        let reqOwner: u32 = SemAstAudit.resolveCallOwner(src, tokens, tokIdx: tokIdx, callerOwner: callerOwner)
+        if reqOwner == 0xFFFF_FFFE {
+            return cur
+        }
+        let mh: u32 = SemAstAudit.hashIdentTok(src, tokens, tokIdx: tokIdx as u32)
+        for t in 0..fnCount {
+            if t < fnHashes.count && fnHashes[t] == mh && fnOwners[t] == reqOwner {
+                if cur < colIdx.count {
+                    colIdx[cur] = t as u32
+                    return cur +% 1
+                }
+                return cur
+            }
         }
         cur
     }
 
-    /// Scans `bodyNode`'s token slice for direct function calls into `fnHashes[0..fnCount]`.
+    /// Scans `bodyNode`'s token slice for direct function/method calls into `(fnHashes, fnOwners)[0..fnCount]`.
     pub static fun scanBodyCalls(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, bodyNode: u32,
-        _ fnHashes: Span<u32>, fnCount: usize, colIdx: inout Span<u32>, edgeCursor: usize
+        _ fnHashes: Span<u32>, _ fnOwners: Span<u32>, fnCount: usize, callerIdx: usize, colIdx: inout Span<u32>, edgeCursor: usize
     ) -> usize {
         if bodyNode == 0 {
             return edgeCursor
@@ -302,8 +367,9 @@ pub struct SemAstAudit {
                     break
                 }
                 depth -%= 1
-            } else if sawOpen && k == 25 {
-                cur = SemAstAudit.recordCallIfKnown(src, tokens, tokIdx: i, fnHashes, fnCount: fnCount, &colIdx, cur: cur)
+            }
+            else if sawOpen && k == 25 {
+                cur = SemAstAudit.recordCallIfKnown(src, tokens, tokIdx: i, fnHashes, fnOwners, fnCount: fnCount, callerIdx: callerIdx, &colIdx, cur: cur)
             }
         }
         cur
@@ -317,7 +383,8 @@ test "SemAstAudit scans empty body node with zero edges recorded" {
     toks[1] = (34 as u64) << 56
     toks[2] = 0
     var ast = Span<u32>(stack: 16)
-    var fnHashes = Span<u64>(stack: 4)
+    var fnHashes = Span<u32>(stack: 4)
+    var fnOwners = Span<u32>(stack: 4)
     var colIdx = Span<u32>(stack: 4)
-    expect(SemAstAudit.scanBodyCalls(src, toks, ast, bodyNode: 0, fnHashes, fnCount: 0, &colIdx, edgeCursor: 0) == 0)
+    expect(SemAstAudit.scanBodyCalls(src, toks, ast, bodyNode: 0, fnHashes, fnOwners, fnCount: 0, callerIdx: 0, &colIdx, edgeCursor: 0) == 0)
 }

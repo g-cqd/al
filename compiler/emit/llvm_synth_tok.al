@@ -11,11 +11,14 @@ use compiler.sema.symbols
 
 /// Stateless synthetic-token and literal-constructor hash helpers.
 pub struct LlvmSynthTok {
-    /// Folds `len` bytes of ASCII string `s` into FNV-1a hash `h`.
-    pub static fun hashSuffixBytes(_ h: u64, _ s: Str, len: usize) -> u64 {
-        var acc: u64 = h
-        for i in 0..len {
-            acc = (acc ^ (unsafe { UnsafeRawBuffer.stringByte(s, i) } as u64)) *% 1_099_511_628_211
+    /// Folds every byte of `bytes` into FNV-1a hash `h` (using the FNV-1a offset basis when `h == 0`).
+    pub static fun hashSuffixBytes(_ h: u64, _ bytes: Span<u8>) -> u64
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        var acc: u64 = h != 0 ? h : 14_695_981_039_346_656_037
+        for i in 0..bytes.count {
+            acc = (acc ^ (bytes[i] as u64)) *% 1_099_511_628_211
         }
         acc
     }
@@ -40,19 +43,15 @@ pub struct LlvmSynthTok {
     pub static fun literalCtorHash(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, isArray: bool) -> u64 {
         let h: u64 = LlvmSynthTok.hashOwnerPrefix(src, tokens, ownerToken: ownerToken)
         if isArray {
-            return LlvmSynthTok.hashSuffixBytes(h, "fromArrayLiteral", len: 16)
+            return LlvmSynthTok.hashSuffixBytes(h, b"fromArrayLiteral")
         }
-        LlvmSynthTok.hashSuffixBytes(h, "fromIntegerLiteral", len: 18)
+        LlvmSynthTok.hashSuffixBytes(h, b"fromIntegerLiteral")
     }
 
     /// Returns the synthetic initializer token for `litKind` (`0=integerLiteral`, `1=arrayLiteral`, `2=booleanLiteral`).
     pub static fun initLiteralSynthTokByKind(litKind: u32) -> u32 {
-        var h: u64 = 14_695_981_039_346_656_037 ^ 1
-        let s: Str = litKind == 1 ? "arrayLiteral" : (litKind == 2 ? "booleanLiteral" : "integerLiteral")
-        let n: usize = litKind == 1 ? 12 : 14
-        for i in 0..n {
-            h = (h ^ (unsafe { UnsafeRawBuffer.stringByte(s, i) } as u64)) *% 1_099_511_628_211
-        }
+        let label: Span<u8> = litKind == 1 ? b"arrayLiteral" : (litKind == 2 ? b"booleanLiteral" : b"integerLiteral")
+        let h: u64 = LlvmSynthTok.hashSuffixBytes(14_695_981_039_346_656_037 ^ 1, label)
         0xFFFF_E000 | ((((h ^ (h >> 32)) ^ (h >> 16)) & 0x0FFF) as u32)
     }
 
@@ -65,12 +64,12 @@ pub struct LlvmSynthTok {
     pub static fun initLiteralCtorHashByKind(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, litKind: u32) -> u64 {
         let h: u64 = LlvmSynthTok.hashOwnerPrefix(src, tokens, ownerToken: ownerToken)
         if litKind == 1 {
-            return LlvmSynthTok.hashSuffixBytes(h, "init#1:arrayLiteral", len: 19)
+            return LlvmSynthTok.hashSuffixBytes(h, b"init#1:arrayLiteral")
         }
         if litKind == 2 {
-            return LlvmSynthTok.hashSuffixBytes(h, "init#1:booleanLiteral", len: 21)
+            return LlvmSynthTok.hashSuffixBytes(h, b"init#1:booleanLiteral")
         }
-        LlvmSynthTok.hashSuffixBytes(h, "init#1:integerLiteral", len: 21)
+        LlvmSynthTok.hashSuffixBytes(h, b"init#1:integerLiteral")
     }
 
     /// Computes the qualified hash for array or integer `init` literal constructors.

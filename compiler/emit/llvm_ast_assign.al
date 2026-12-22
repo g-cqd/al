@@ -254,6 +254,16 @@ pub struct LlvmAstAssign {
         if ty.id == 13 {
             return otokPre != 0xFFFF_FFFF ? otokPre : LlvmAstAssign.resolveInitOwner(src, tokens, ast, typeN: typeN, initializeN: initializeN)
         }
+        if ty.id == 27 {
+            if typeN != 0 && AstArena.nodeA(ast, typeN) != 0 {
+                return AstArena.nodeToken(ast, AstArena.nodeA(ast, typeN))
+            }
+            if initializeN != 0 && AstArena.nodeKind(ast, initializeN) == AstKind.call() {
+                let et: u32 = AstArena.nodeToken(ast, initializeN)
+                return et != 0 ? et : 0xFFFF_FFFF
+            }
+            return 0xFFFF_FFFF
+        }
         if ty.id == 4 {
             return typeN != 0 ? AstArena.nodeToken(ast, typeN) : LlvmAstAssign.resolveInitOwner(src, tokens, ast, typeN: 0, initializeN: initializeN)
         }

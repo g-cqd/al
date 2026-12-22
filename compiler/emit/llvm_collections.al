@@ -1,12 +1,13 @@
 /// Pure-`al` collection lowering helpers (`Array<T>`/`[T]`, `Dictionary<K,V>`/`[K:V]`, `String`,
 /// user-defined `subscript`, spread literals `[...s]`, `hello.utf8`, `for x in col`, `Array(s)`, `String(a)`).
-mod compiler.emit.llvm_collections
+proven mod compiler.emit.llvm_collections
 
 use compiler.abi.wire
 use compiler.ast.arena
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
+use compiler.emit.llvm_synth_tok
 use compiler.sema.symbols
 
 pub struct LlvmCollections {
@@ -18,13 +19,9 @@ pub struct LlvmCollections {
     pub static fun dictPrefixHash() -> u64 { 0xD482_C29F_3369_5161 }
     pub static fun stringPrefixHash() -> u64 { 0xA66F_D16D_CBF7_AB62 }
 
-    /// Computes FNV-1a hash of `prefix` + ASCII word `name`.
-    pub static fun hashSuffix(_ prefix: u64, _ name: Str, len: usize) -> u64 {
-        var h: u64 = prefix != 0 ? prefix : 14_695_981_039_346_656_037
-        for i in 0..len {
-            h = (h ^ (unsafe { UnsafeRawBuffer.stringByte(name, i) } as u64)) *% 1_099_511_628_211
-        }
-        h
+    /// Computes FNV-1a hash of `prefix` + byte slice `name`.
+    pub static fun hashSuffix(_ prefix: u64, _ name: Span<u8>) -> u64 {
+        LlvmSynthTok.hashSuffixBytes(prefix, name)
     }
 
     /// Calls a compiled function directly via its 48-bit `Wire.calleeTag()` hash key.
@@ -95,7 +92,7 @@ pub struct LlvmCollections {
         _ syms: Span<u64>, ownerPref: u64, base: LlvmVal, idx: LlvmVal,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        let key: u64 = LlvmCollections.hashSuffix(ownerPref, "subscript_get", len: 13)
+        let key: u64 = LlvmCollections.hashSuffix(ownerPref, b"subscript_get")
         let sym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], key)
         if sym == 0xFFFF_FFFF {
             return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
@@ -118,7 +115,7 @@ pub struct LlvmCollections {
         _ syms: Span<u64>, ownerPref: u64, basePtrReg: u32, idx: LlvmVal, val: LlvmVal,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) {
-        let key: u64 = LlvmCollections.hashSuffix(ownerPref, "subscript_set", len: 13)
+        let key: u64 = LlvmCollections.hashSuffix(ownerPref, b"subscript_set")
         let sym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], key)
         if sym == 0xFFFF_FFFF {
             return
@@ -193,7 +190,7 @@ pub struct LlvmCollections {
             var ct = Span<u32>(stack: 1)
             ca[0] = srcPtr.reg
             ct[0] = srcPtr.ty.id
-            lenV = LlvmCollections.callHash(LlvmCollections.hashSuffix(srcPref, "count", len: 5), ca, ct, argc: 1, retTy: LlvmTy.i64(), &ir, &bst, &cpool)
+            lenV = LlvmCollections.callHash(LlvmCollections.hashSuffix(srcPref, b"count"), ca, ct, argc: 1, retTy: LlvmTy.i64(), &ir, &bst, &cpool)
         } else {
             return
         }
@@ -261,8 +258,8 @@ pub struct LlvmCollections {
         if colPref == 0 {
             return false
         }
-        let cntKey: u64 = LlvmCollections.hashSuffix(colPref, "count", len: 5)
-        let subKey: u64 = LlvmCollections.hashSuffix(colPref, "subscript_get", len: 13)
+        let cntKey: u64 = LlvmCollections.hashSuffix(colPref, b"count")
+        let subKey: u64 = LlvmCollections.hashSuffix(colPref, b"subscript_get")
         if SemaTable.lookup(syms, symbolCount: bst[25], cntKey) == 0xFFFF_FFFF || SemaTable.lookup(syms, symbolCount: bst[25], subKey) == 0xFFFF_FFFF {
             return false
         }

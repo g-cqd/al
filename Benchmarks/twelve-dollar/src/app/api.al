@@ -1,4 +1,4 @@
-// style:disable:file function_length,cyclomatic_complexity,parameter_count -- zero-alloc benchmark HTTP handler passing pre-sliced scratch arenas
+// style:disable:file parameter_count -- zero-alloc HTTP handler passing pre-sliced scratch arenas
 safe mod src.app.api
 
 use al.std.core.bytes
@@ -263,40 +263,23 @@ pub struct Api {
         Api.respond(&tx, at: start, version: version, keepAlive: keepAlive, status: already ? 200 : 201, out, bodyLength: n, date29)
     }
 
-    private static fun createPost(_ rx: Span<u8>, _ info: Span<u64>, _ ctx: Span<u64>, userId: i64, nameLength: usize, version: u64, keepAlive: bool, _ date29: Span<u8>, tx: inout Span<u8>, at start: usize, out: inout Span<u8>, tmp: inout Span<u8>, bodyBuf: inout Span<u8>, _ nameBuf: Span<u8>) -> usize {
-        let bodyOff = info[5] as usize
-        let bodyLen = info[6] as usize
-        var tape = Span<u64>(capacity: 64)
-        var stack = Span<u32>(capacity: 16)
-        let pr: u64 = bodyLen > 0 ? JSONTape.parse(rx[bodyOff..(bodyOff + bodyLen)], length: bodyLen, &tape, &stack, maxDepth: 8) : ((JSONStatus.invalid as u64) << 32)
-        if (pr >> 32) != JSONStatus.ok {
-            let m: Span<u8> = "malformed JSON body"
-            return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 400, m, date29, &out)
-        }
-        let bodySlice: Span<u8> = rx[bodyOff..(bodyOff + bodyLen)]
-        let bodyNode: usize = TapeSlot.tag(tape[0]) == 5 ? JSONQuery.member(bodySlice, tape, object: 0, "body", length: 4, &tmp) : JSONQuery.none
-        let required: Span<u8> = "body is required"
-        if bodyNode == JSONQuery.none || TapeSlot.tag(tape[bodyNode]) != 4 {
-            return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 400, required, date29, &out)
-        }
-        let bStart = TapeSlot.low(tape[bodyNode]) as usize
-        let bLen = TapeSlot.length(tape[bodyNode]) as usize
-        let rawLen: usize = JSONString.unescape(bodySlice, start: bStart, end: bStart + bLen, &bodyBuf)
-        if rawLen > bodyBuf.count {
-            let m: Span<u8> = "body must be at most 500 characters"
-            return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 400, m, date29, &out)
-        }
-        // trim ASCII whitespace
+    private static fun isAsciiWs(_ b: u8) -> bool {
+        b == 32 || b == 9 || b == 10 || b == 13
+    }
+
+    private static fun trimAndCountPostBody(
+        _ bodyBuf: Span<u8>, rawLen: usize, bounds: inout Span<usize>
+    ) -> u32 {
         var s: usize = 0
         var e: usize = rawLen
-        for s < e && (bodyBuf[s] == 32 || bodyBuf[s] == 9 || bodyBuf[s] == 10 || bodyBuf[s] == 13) limit e - s {
+        for s < e && Api.isAsciiWs(bodyBuf[s]) limit e - s {
             s = s + 1
         }
-        for e > s && (bodyBuf[e - 1] == 32 || bodyBuf[e - 1] == 9 || bodyBuf[e - 1] == 10 || bodyBuf[e - 1] == 13) limit e - s {
+        for e > s && Api.isAsciiWs(bodyBuf[e - 1]) limit e - s {
             e = e - 1
         }
         if e == s {
-            return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 400, required, date29, &out)
+            return 2
         }
         var chars: usize = 0
         for i in s..e {
@@ -305,47 +288,151 @@ pub struct Api {
             }
         }
         if chars > 500 {
-            let m: Span<u8> = "body must be at most 500 characters"
-            return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 400, m, date29, &out)
+            return 3
         }
+        bounds[0] = s
+        bounds[1] = e
+        0
+    }
+
+    /// Parses JSON `{"body": "..."}`, trims ASCII whitespace, validates `1..=500` UTF-8 codepoints.
+    /// Returns `0` = ok (`bounds[0..2]` = `[s, e]`), `1` = malformed JSON, `2` = required, `3` = too long.
+    private static fun extractPostBody(
+        _ rx: Span<u8>, bodyOff: usize, bodyLen: usize,
+        tmp: inout Span<u8>, bodyBuf: inout Span<u8>, bounds: inout Span<usize>
+    ) -> u32 {
+        var tape = Span<u64>(stack: 64)
+        var stack = Span<u32>(stack: 16)
+        let pr: u64 = bodyLen > 0 ? JSONTape.parse(rx[bodyOff..(bodyOff + bodyLen)], length: bodyLen, &tape, &stack, maxDepth: 8) : ((JSONStatus.invalid as u64) << 32)
+        if (pr >> 32) != JSONStatus.ok {
+            return 1
+        }
+        let bodySlice: Span<u8> = rx[bodyOff..(bodyOff + bodyLen)]
+        let bodyNode: usize = TapeSlot.tag(tape[0]) == 5 ? JSONQuery.member(bodySlice, tape, object: 0, "body", length: 4, &tmp) : JSONQuery.none
+        if bodyNode == JSONQuery.none || TapeSlot.tag(tape[bodyNode]) != 4 {
+            return 2
+        }
+        let bStart = TapeSlot.low(tape[bodyNode]) as usize
+        let bLen = TapeSlot.length(tape[bodyNode]) as usize
+        let rawLen: usize = JSONString.unescape(bodySlice, start: bStart, end: bStart + bLen, &bodyBuf)
+        if rawLen > bodyBuf.count {
+            return 3
+        }
+        Api.trimAndCountPostBody(bodyBuf, rawLen: rawLen, &bounds)
+    }
+
+    private static fun createPost(
+        _ rx: Span<u8>, _ info: Span<u64>, _ ctx: Span<u64>, userId: i64, nameLength: usize,
+        version: u64, keepAlive: bool, _ date29: Span<u8>, tx: inout Span<u8>, at start: usize,
+        out: inout Span<u8>, tmp: inout Span<u8>, bodyBuf: inout Span<u8>, _ nameBuf: Span<u8>
+    ) -> usize {
+        var bounds = Span<usize>(stack: 2)
+        let rc: u32 = Api.extractPostBody(rx, bodyOff: info[5] as usize, bodyLen: info[6] as usize, &tmp, &bodyBuf, &bounds)
+        if rc != 0 {
+            let msg: Span<u8> = rc == 1 ? "malformed JSON body" : (rc == 2 ? "body is required" : "body must be at most 500 characters")
+            return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 400, msg, date29, &out)
+        }
+        let s: usize = bounds[0]
+        let e: usize = bounds[1]
         let trimmed: Span<u8> = bodyBuf[s..e]
         let ins: u64 = ctx[3]
         Sqlite.bindInt(ins, index: 1, userId)
         Sqlite.bindText(ins, index: 2, trimmed, n: e - s)
         if Sqlite.step(ins) != Sqlite.rowCode {
             Sqlite.reset(ins)
-            let m: Span<u8> = "internal server error"
-            return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 500, m, date29, &out)
+            return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 500, "internal server error", date29, &out)
         }
-        let a: Span<u8> = "{\"post\":{\"id\":"
-        let b: Span<u8> = ",\"body\":\""
-        let c: Span<u8> = "\",\"created_at\":\""
-        let d: Span<u8> = "\",\"author\":\""
-        let f: Span<u8> = "\",\"like_count\":0}}"
-        var n: usize = AppBytes.put(&out, at: 0, a)
+        var n: usize = AppBytes.put(&out, at: 0, "{\"post\":{\"id\":")
         n = AppBytes.putInt(&out, at: n, Sqlite.columnInt(ins, col: 0))
-        n = AppBytes.put(&out, at: n, b)
+        n = AppBytes.put(&out, at: n, ",\"body\":\"")
         n = JSONString.appendEscaped(&out, at: n, trimmed, length: e - s)
-        n = AppBytes.put(&out, at: n, c)
+        n = AppBytes.put(&out, at: n, "\",\"created_at\":\"")
         n = Api.putText(&out, at: n, ins, col: 1, &tmp)
         Sqlite.reset(ins)
-        n = AppBytes.put(&out, at: n, d)
+        n = AppBytes.put(&out, at: n, "\",\"author\":\"")
         n = JSONString.appendEscaped(&out, at: n, nameBuf, length: nameLength)
-        n = AppBytes.put(&out, at: n, f)
+        n = AppBytes.put(&out, at: n, "\",\"like_count\":0}}")
         Api.respond(&tx, at: start, version: version, keepAlive: keepAlive, status: 201, out, bodyLength: n, date29)
     }
 
+    private static fun authenticate(
+        _ rx: Span<u8>, _ headers: Span<u64>, headerCount: usize, _ secret: Span<u8>,
+        jwtWork: inout Span<u8>, nameBuf: inout Span<u8>
+    ) -> AuthResult {
+        let loc: u64 = Api.findAuthorization(rx, headers, count: headerCount)
+        if loc == 0xFFFF_FFFF_FFFF_FFFF {
+            return AuthResult(code: 1, userId: 0, nameLength: 0)
+        }
+        Jwt.verify(rx, off: (loc >> 32) as usize, len: (loc & 0xFFFF_FFFF) as usize, secret, &jwtWork, &nameBuf)
+    }
+
+    private static fun handlePostSubroute(
+        _ rx: Span<u8>, _ info: Span<u64>, _ headers: Span<u64>, _ ctx: Span<u64>, _ secret: Span<u8>,
+        pathOff: usize, pathLen: usize, _ date29: Span<u8>, tx: inout Span<u8>, at start: usize,
+        out: inout Span<u8>, tmp: inout Span<u8>, jwtWork: inout Span<u8>, nameBuf: inout Span<u8>
+    ) -> usize {
+        let version: u64 = info[3]
+        let keepAlive: bool = info[4] != 0
+        var slash: usize = pathLen
+        for i in 7..pathLen {
+            if rx[pathOff + i] == 47 {
+                slash = i
+                break
+            }
+        }
+        if slash == pathLen && info[0] == (HTTPMethod.get as u64) {
+            let id: i64 = AppBytes.parsePositive(rx, off: pathOff + 7, len: pathLen - 7)
+            if id < 0 {
+                return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 400, "invalid post id", date29, &out)
+            }
+            return Api.getPost(ctx, id: id, version: version, keepAlive: keepAlive, date29, &tx, at: start, &out, &tmp)
+        }
+        if slash < pathLen && info[0] == (HTTPMethod.post as u64) && AppBytes.equals(rx, off: pathOff + slash, len: pathLen - slash, "/like") {
+            let ar: AuthResult = Api.authenticate(rx, headers, headerCount: info[7] as usize, secret, &jwtWork, &nameBuf)
+            if ar.code != 0 {
+                return Api.authFailure(ar.code, version: version, keepAlive: keepAlive, date29, &tx, at: start, &out)
+            }
+            let id: i64 = AppBytes.parsePositive(rx, off: pathOff + 7, len: slash - 7)
+            if id < 0 {
+                return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 400, "invalid post id", date29, &out)
+            }
+            return Api.like(ctx, id: id, userId: ar.userId, version: version, keepAlive: keepAlive, date29, &tx, at: start, &out)
+        }
+        Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 404, "not found", date29, &out)
+    }
+
+    private static fun handlePostsRoute(
+        _ rx: Span<u8>, _ info: Span<u64>, _ headers: Span<u64>, _ ctx: Span<u64>, _ secret: Span<u8>,
+        pathOff: usize, pathLen: usize, _ date29: Span<u8>, tx: inout Span<u8>, at start: usize,
+        out: inout Span<u8>, tmp: inout Span<u8>, bodyBuf: inout Span<u8>, jwtWork: inout Span<u8>, nameBuf: inout Span<u8>
+    ) -> usize {
+        let version: u64 = info[3]
+        let keepAlive: bool = info[4] != 0
+        if pathLen == 6 && info[0] == (HTTPMethod.post as u64) {
+            let ar: AuthResult = Api.authenticate(rx, headers, headerCount: info[7] as usize, secret, &jwtWork, &nameBuf)
+            if ar.code != 0 {
+                return Api.authFailure(ar.code, version: version, keepAlive: keepAlive, date29, &tx, at: start, &out)
+            }
+            return Api.createPost(rx, info, ctx, userId: ar.userId, nameLength: ar.nameLength, version: version, keepAlive: keepAlive, date29, &tx, at: start, &out, &tmp, &bodyBuf, nameBuf)
+        }
+        if pathLen > 7 && rx[pathOff + 6] == 47 {
+            return Api.handlePostSubroute(rx, info, headers, ctx, secret, pathOff: pathOff, pathLen: pathLen, date29, &tx, at: start, &out, &tmp, &jwtWork, &nameBuf)
+        }
+        Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 404, "not found", date29, &out)
+    }
+
     /// Handles one parsed request; writes the full HTTP response at `tx[at..)` and returns the new cursor.
-    pub static fun handle(_ rx: Span<u8>, _ info: Span<u64>, _ headers: Span<u64>, _ ctx: Span<u64>, _ secret: Span<u8>, work: inout Span<u8>, _ date29: Span<u8>, tx: inout Span<u8>, at start: usize) -> usize {
+    pub static fun handle(
+        _ rx: Span<u8>, _ info: Span<u64>, _ headers: Span<u64>, _ ctx: Span<u64>, _ secret: Span<u8>,
+        work: inout Span<u8>, _ date29: Span<u8>, tx: inout Span<u8>, at start: usize
+    ) -> usize {
         var out: Span<u8> = work[0..24_576]
         var tmp: Span<u8> = work[24_576..28_672]
         var bodyBuf: Span<u8> = work[28_672..36_864]
         var nameBuf: Span<u8> = work[36_864..37_120]
         var jwtWork: Span<u8> = work[37_120..38_144]
-        let method: u64 = info[0]
         let version: u64 = info[3]
         let keepAlive: bool = info[4] != 0
-        // path without query
         let pathOff = info[1] as usize
         var pathLen = info[2] as usize
         for i in 0..pathLen {
@@ -354,72 +441,16 @@ pub struct Api {
                 break
             }
         }
-        let isGet: bool = method == (HTTPMethod.get as u64)
-        let isPost: bool = method == (HTTPMethod.post as u64)
-        let notFound: Span<u8> = "not found"
-        let badId: Span<u8> = "invalid post id"
+        let isGet: bool = info[0] == (HTTPMethod.get as u64)
         if isGet && AppBytes.equals(rx, off: pathOff, len: pathLen, "/feed") {
             return Api.feed(ctx, version: version, keepAlive: keepAlive, date29, &tx, at: start, &out, &tmp)
         }
         if isGet && AppBytes.equals(rx, off: pathOff, len: pathLen, "/health") {
             return Api.health(ctx, version: version, keepAlive: keepAlive, date29, &tx, at: start, &out)
         }
-        let prefix: Span<u8> = "/posts"
-        if !AppBytes.hasPrefix(rx, off: pathOff, len: pathLen, prefix) {
-            return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 404, notFound, date29, &out)
+        if !AppBytes.hasPrefix(rx, off: pathOff, len: pathLen, "/posts") {
+            return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 404, "not found", date29, &out)
         }
-        if pathLen == 6 && isPost {
-            // POST /posts — auth first
-            let loc: u64 = Api.findAuthorization(rx, headers, count: info[7] as usize)
-            var code: u32 = 1
-            var userId: i64 = 0
-            var nameLength: usize = 0
-            if loc != 0xFFFF_FFFF_FFFF_FFFF {
-                let r: AuthResult = Jwt.verify(rx, off: (loc >> 32) as usize, len: (loc & 0xFFFF_FFFF) as usize, secret, &jwtWork, &nameBuf)
-                code = r.code
-                userId = r.userId
-                nameLength = r.nameLength
-            }
-            if code != 0 {
-                return Api.authFailure(code, version: version, keepAlive: keepAlive, date29, &tx, at: start, &out)
-            }
-            return Api.createPost(rx, info, ctx, userId: userId, nameLength: nameLength, version: version, keepAlive: keepAlive, date29, &tx, at: start, &out, &tmp, &bodyBuf, nameBuf)
-        }
-        if pathLen > 7 && rx[pathOff + 6] == 47 {
-            // /posts/<id> or /posts/<id>/like
-            var slash: usize = pathLen
-            for i in 7..pathLen {
-                if rx[pathOff + i] == 47 {
-                    slash = i
-                    break
-                }
-            }
-            if slash == pathLen && isGet {
-                let id: i64 = AppBytes.parsePositive(rx, off: pathOff + 7, len: pathLen - 7)
-                if id < 0 {
-                    return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 400, badId, date29, &out)
-                }
-                return Api.getPost(ctx, id: id, version: version, keepAlive: keepAlive, date29, &tx, at: start, &out, &tmp)
-            }
-            if slash < pathLen && isPost && AppBytes.equals(rx, off: pathOff + slash, len: pathLen - slash, "/like") {
-                let loc: u64 = Api.findAuthorization(rx, headers, count: info[7] as usize)
-                var code: u32 = 1
-                var userId: i64 = 0
-                if loc != 0xFFFF_FFFF_FFFF_FFFF {
-                    let r: AuthResult = Jwt.verify(rx, off: (loc >> 32) as usize, len: (loc & 0xFFFF_FFFF) as usize, secret, &jwtWork, &nameBuf)
-                    code = r.code
-                    userId = r.userId
-                }
-                if code != 0 {
-                    return Api.authFailure(code, version: version, keepAlive: keepAlive, date29, &tx, at: start, &out)
-                }
-                let id: i64 = AppBytes.parsePositive(rx, off: pathOff + 7, len: slash - 7)
-                if id < 0 {
-                    return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 400, badId, date29, &out)
-                }
-                return Api.like(ctx, id: id, userId: userId, version: version, keepAlive: keepAlive, date29, &tx, at: start, &out)
-            }
-        }
-        Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 404, notFound, date29, &out)
+        Api.handlePostsRoute(rx, info, headers, ctx, secret, pathOff: pathOff, pathLen: pathLen, date29, &tx, at: start, &out, &tmp, &bodyBuf, &jwtWork, &nameBuf)
     }
 }

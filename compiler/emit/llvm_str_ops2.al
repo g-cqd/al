@@ -2,7 +2,7 @@
 /// - `\(val, fixed: N)` inline precision formatting (`@__al_interp_f64_fixed`)
 /// - `+` string concatenation (`"a" + "/" + "b"`, `sub + "/bar"`, `sp1 + sp2`)
 /// - `+=` on `StringBuilder` / appendable structs (`sb += "hello"`, `sb += "n=\(n)"`, `sb += sub`)
-mod compiler.emit.llvm_str_ops2
+proven mod compiler.emit.llvm_str_ops2
 
 use compiler.abi.wire
 use compiler.ast.arena
@@ -10,6 +10,7 @@ use compiler.emit.llvm_builder
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_str_ops
+use compiler.emit.llvm_synth_tok
 use compiler.emit.string_decode
 use compiler.sema.symbols
 
@@ -83,16 +84,8 @@ pub struct LlvmStrOps2 {
         LlvmStrOps.interpAppendVal(acc: acc1, v: r, &ir, &bst, &cpool)
     }
 
-    private static fun hashOwnerMethod(_ ownerPrefix: u64, _ name: Str, len: usize) -> u64 {
-        var h: u64 = ownerPrefix
-        for i in 0..len {
-            h = (h ^ (unsafe { UnsafeRawBuffer.stringByte(name, i) } as u64)) *% 1_099_511_628_211
-        }
-        h
-    }
-
     /// Lowers `sb += rhs` on any mutable object local whose type defines `mutating fun append(_ bytes: Span<u8>)`
-    /// or `mutating fun appendSubstring(_ s: Substring)` (e.g., `StringBuilder`!).
+    /// or `mutating fun appendSubstring(_ s: Substring)` (e.g., `StringBuilder`).
     /// Returns `true` if handled.
     pub static fun tryEmitBuilderPlusEq(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
@@ -109,8 +102,8 @@ pub struct LlvmStrOps2 {
         let pfx: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: otok)
         let useSub: bool = v.ty.id == 13
         let mh: u64 = useSub
-        ? LlvmStrOps2.hashOwnerMethod(pfx, "appendSubstring", len: 15)
-        : LlvmStrOps2.hashOwnerMethod(pfx, "append", len: 6)
+        ? LlvmSynthTok.hashSuffixBytes(pfx, b"appendSubstring")
+        : LlvmSynthTok.hashSuffixBytes(pfx, b"append")
         let symIdx: u32 = SemaTable.lookup(syms, symbolCount: bst[25], mh)
         if symIdx == 0xFFFF_FFFF {
             return false

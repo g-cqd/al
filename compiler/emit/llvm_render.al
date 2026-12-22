@@ -116,7 +116,36 @@ pub struct LlvmRender {
         LlvmRenderNames.putS(", 1\n", &out, &cur)
     }
 
-    // style:disable:next lint function_body_length -- one statement per line (no ';' separators); straight-line crypto/IR kernel, split tracked
+    private static fun renderCastOrSelect(
+        _ op: LlvmOp, _ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32, aux: u64, out: inout Span<u8>, cur: inout Span<u32>
+    ) {
+        if op.code == 23 {
+            LlvmRenderNames.putS("  ", &out, &cur)
+            LlvmRenderNames.putRegister(&out, &cur, dst)
+            LlvmRenderNames.putS(" = select i1 ", &out, &cur)
+            LlvmRenderNames.putRegister(&out, &cur, aux as u32)
+            LlvmRenderNames.putS(", ", &out, &cur)
+            LlvmRenderNames.putType(&out, &cur, ty)
+            C11Buf.putB(&out, &cur, 32)
+            LlvmRenderNames.putRegister(&out, &cur, lhs)
+            LlvmRenderNames.putS(", ", &out, &cur)
+            LlvmRenderNames.putType(&out, &cur, ty)
+            C11Buf.putB(&out, &cur, 32)
+            LlvmRenderNames.putRegister(&out, &cur, rhs)
+            C11Buf.putB(&out, &cur, 10)
+            return
+        }
+        LlvmRenderNames.putS("  ", &out, &cur)
+        LlvmRenderNames.putRegister(&out, &cur, dst)
+        LlvmRenderNames.putS(op.code == 21 ? " = zext " : (op.code == 54 ? " = sext " : " = trunc "), &out, &cur)
+        LlvmRenderNames.putType(&out, &cur, LlvmTy.fromIdentifier((aux & 0xFF) as u32))
+        C11Buf.putB(&out, &cur, 32)
+        LlvmRenderNames.putRegister(&out, &cur, lhs)
+        LlvmRenderNames.putS(" to ", &out, &cur)
+        LlvmRenderNames.putType(&out, &cur, ty)
+        C11Buf.putB(&out, &cur, 10)
+    }
+
     private static fun renderMemoryOrCast(
         _ op: LlvmOp, _ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32, aux: u64, out: inout Span<u8>, cur: inout Span<u32>
     ) {
@@ -130,9 +159,7 @@ pub struct LlvmRender {
                 LlvmRenderNames.putU64(&out, &cur, aux)
                 C11Buf.putB(&out, &cur, 10)
             }
-            case 2 {
-                // Hoisted into `entry:` block by `renderBody` pass 1.
-            }
+            case 2 {}
             case 33 {
                 LlvmRenderNames.putS("  store ", &out, &cur)
                 LlvmRenderNames.putType(&out, &cur, ty)
@@ -160,32 +187,7 @@ pub struct LlvmRender {
                 LlvmRenderNames.putRegister(&out, &cur, rhs)
                 C11Buf.putB(&out, &cur, 10)
             }
-            case 21, 22, 54 {
-                LlvmRenderNames.putS("  ", &out, &cur)
-                LlvmRenderNames.putRegister(&out, &cur, dst)
-                LlvmRenderNames.putS(op.code == 21 ? " = zext " : (op.code == 54 ? " = sext " : " = trunc "), &out, &cur)
-                LlvmRenderNames.putType(&out, &cur, LlvmTy.fromIdentifier((aux & 0xFF) as u32))
-                C11Buf.putB(&out, &cur, 32)
-                LlvmRenderNames.putRegister(&out, &cur, lhs)
-                LlvmRenderNames.putS(" to ", &out, &cur)
-                LlvmRenderNames.putType(&out, &cur, ty)
-                C11Buf.putB(&out, &cur, 10)
-            }
-            case 23 {
-                LlvmRenderNames.putS("  ", &out, &cur)
-                LlvmRenderNames.putRegister(&out, &cur, dst)
-                LlvmRenderNames.putS(" = select i1 ", &out, &cur)
-                LlvmRenderNames.putRegister(&out, &cur, aux as u32)
-                LlvmRenderNames.putS(", ", &out, &cur)
-                LlvmRenderNames.putType(&out, &cur, ty)
-                C11Buf.putB(&out, &cur, 32)
-                LlvmRenderNames.putRegister(&out, &cur, lhs)
-                LlvmRenderNames.putS(", ", &out, &cur)
-                LlvmRenderNames.putType(&out, &cur, ty)
-                C11Buf.putB(&out, &cur, 32)
-                LlvmRenderNames.putRegister(&out, &cur, rhs)
-                C11Buf.putB(&out, &cur, 10)
-            }
+            case 21, 22, 23, 54 { LlvmRender.renderCastOrSelect(op, ty, dst: dst, lhs: lhs, rhs: rhs, aux: aux, &out, &cur) }
             default {}
         }
     }
@@ -263,7 +265,6 @@ pub struct LlvmRender {
         (code >= 5 && code <= 20) || (code >= 47 && code <= 53)
     }
 
-    // style:disable:next lint function_body_length -- one statement per line (no ';' separators); straight-line crypto/IR kernel, split tracked
     private static fun renderFnRefOp(
         _ src: Span<u8>, _ tokens: Span<u64>, dst: u32, aux: u64, out: inout Span<u8>, cur: inout Span<u32>
     ) {

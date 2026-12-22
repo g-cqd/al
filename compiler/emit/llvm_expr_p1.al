@@ -262,6 +262,9 @@ pub struct LlvmExprP1 {
         if k == AstKind.ternary() {
             return LlvmExprP1.inferTernaryOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: exprNode, depth: depth)
         }
+        if k == AstKind.index() || k == AstKind.sliceExpression() {
+            return LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeA(ast, exprNode), depth: depth +% 1)
+        }
         if k == AstKind.member() {
             let baseN: u32 = AstArena.nodeA(ast, exprNode)
             let bPfx: u64 = LlvmExprP1.inferMemberBasePrefix(src, tokens, ast, extra, syms, lvars, bst, recvN: baseN, depth: depth +% 1)
@@ -339,7 +342,9 @@ pub struct LlvmExprP1 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
         _ base: LlvmVal, baseN: u32, btok: u32, mtok: u32, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
-        let otok: u32 = LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst)
+        let otok: u32 = AstArena.nodeKind(ast, baseN) == AstKind.ident()
+        ? LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst)
+        : 0xFFFF_FFFF
         let fHash: u64 = (otok != 0xFFFF_FFFF && (otok as usize) < tokens.count)
         ? SemaTable.qualHash(src, tokens, ownerToken: otok, nameToken: mtok)
         : SemaTable.qualHashFromPrefix(LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: baseN, depth: 0), src, tokens, nameToken: mtok)

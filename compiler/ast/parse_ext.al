@@ -277,7 +277,8 @@ pub struct AstParseExt {
         }
         if ak == 2 && tokenKind(cur) == 26 {
             let tag: u32 = AstParseExt.parseSmallDec(src, cur)
-            return tag > 0 ? ((tag & 0xFF) << 8) : 0
+            // Bit 5 (`32`) marks an invalid `@field(N)` (`N == 0` or `N > 255`) within the 16-bit AST `aux` field.
+            return (tag > 0 && tag <= 255) ? (tag << 8) : 32
         }
         0
     }

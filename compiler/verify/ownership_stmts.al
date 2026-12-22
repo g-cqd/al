@@ -144,6 +144,7 @@ pub struct OwnershipStmts {
             }
             let stmtNode: u32 = extra[off +% i]
             if AstArena.nodeKind(ast, stmtNode) == AstKind.deferStatement() {
+                OwnershipLinear.rejectDeferReturn(src, tokens, ast, extra, blk: AstArena.nodeA(ast, stmtNode), depth: 0, &state)
                 OwnershipStmts.pushDefer(ast, stmtNode: stmtNode, &state)
                 continue
             }

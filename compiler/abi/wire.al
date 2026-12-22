@@ -25,6 +25,8 @@ pub struct Wire {
     pub static fun funAccessorMask() -> u32 { 0x6000 }
     /// Function `aux`: shift for `target(scalar|neon|avx2|avx512|other)` code (bits 12..14 on free functions `ownerToken == 0xFFFF_FFFF`).
     pub static fun funTargetShift() -> u32 { 12 }
+    /// Function `aux`: `effects no_recursion` flag (bit 15 = `0x8000`, disjoint from bits 0..14).
+    pub static fun funNoRecursionFlag() -> u32 { 0x8000 }
     /// Function `aux`: `effects div` flag (bit 9 = `512`, disjoint from operator code bits 5..7).
     pub static fun funDivFlag() -> u32 { 512 }
 

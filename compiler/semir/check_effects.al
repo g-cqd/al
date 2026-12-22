@@ -178,9 +178,80 @@ pub struct SemEffectCheck {
         0
     }
 
+    private static fun hasRecursiveCallee(
+        u: usize, fnCount: usize, _ rowPtr: Span<u32>, _ colIdx: Span<u32>, _ visited: Span<u8>
+    ) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires u < fnCount && fnCount <= 4_096 && fnCount <= visited.count
+    } {
+        if u + 1 >= rowPtr.count {
+            return false
+        }
+        let start = rowPtr[u] as usize
+        let end = rowPtr[u + 1] as usize
+        if start > end || end > colIdx.count {
+            return false
+        }
+        for e in start..end {
+            let v = colIdx[e] as usize
+            if v < fnCount && (v == u || visited[v] == 0) {
+                return true
+            }
+        }
+        false
+    }
+
+    private static fun propagateCycleReachStep(
+        fnCount: usize, _ rowPtr: Span<u32>, _ colIdx: Span<u32>, reachesCycle: inout Span<u8>
+    ) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires fnCount <= 4_096 && fnCount <= reachesCycle.count
+    } {
+        var changed = false
+        for u in 0..fnCount {
+            if reachesCycle[u] != 0 || u + 1 >= rowPtr.count {
+                continue
+            }
+            let start = rowPtr[u] as usize
+            let end = rowPtr[u + 1] as usize
+            if start > end || end > colIdx.count {
+                continue
+            }
+            for e in start..end {
+                let v = colIdx[e] as usize
+                if v < fnCount && reachesCycle[v] != 0 {
+                    reachesCycle[u] = 1
+                    changed = true
+                    break
+                }
+            }
+        }
+        changed
+    }
+
+    private static fun markCycleAndAncestors(
+        fnCount: usize, _ rowPtr: Span<u32>, _ colIdx: Span<u32>,
+        _ visited: Span<u8>, reachesCycle: inout Span<u8>
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires fnCount <= 4_096 && fnCount <= visited.count && fnCount <= reachesCycle.count
+    } {
+        for u in 0..fnCount {
+            reachesCycle[u] = SemEffectCheck.hasRecursiveCallee(u: u, fnCount: fnCount, rowPtr, colIdx, visited) ? 1 : 0
+        }
+        for _pass in 0..fnCount {
+            if !SemEffectCheck.propagateCycleReachStep(fnCount: fnCount, rowPtr, colIdx, &reachesCycle) {
+                break
+            }
+        }
+    }
+
     /// Verifies transitive effect contracts across all `fnCount` functions in a CSR call graph
-    /// (`rowPtr[0..fnCount]`, `colIdx`). Uses `SelfHostGraph.kahnTopoSort` to detect cycles (nodes
-    /// with `visited[u] == 0` after Kahn's sort lie on or depend on a recursion cycle).
+    /// (`rowPtr[0..fnCount]`, `colIdx`). Uses `SelfHostGraph.kahnTopoSort` + reachability so only
+    /// functions on or calling a recursion cycle are flagged under `effects no_recursion`.
     /// Writes `(diagCode, offendingFnID)` into `diagOut[0..2]` and returns `diagCode` (`0` = clean).
     pub static fun checkModuleEffects(
         fnCount: usize,
@@ -217,9 +288,13 @@ pub struct SemEffectCheck {
             nodeCount2: fnCount, rowPtr, colIdx, &indeg, &visited, &topoOrder
         )
         let isDag: bool = SelfHostGraph.isDag(visited: sorted, nodeCount2: fnCount)
+        var reachesCycle = Span<u8>(stack: 64)
+        if !isDag && fnCount <= 64 {
+            SemEffectCheck.markCycleAndAncestors(fnCount: fnCount, rowPtr, colIdx, visited, &reachesCycle)
+        }
 
         for u in 0..fnCount {
-            let inCycle: bool = !isDag && visited[u] == 0
+            let inCycle: bool = !isDag && (fnCount <= 64 ? reachesCycle[u] != 0 : visited[u] == 0)
             let ctBad: bool = SemEffectCheck.violatesConstantTime(
                 u: u, fnCount: fnCount, rowPtr, colIdx, declaredEffects
             )

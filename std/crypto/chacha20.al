@@ -171,11 +171,40 @@ pub struct ChaCha20: Sendable {
         }
         ConstantTime.wipe(&ks)
     }
+    private static fun doubleRoundSimd(
+        r0: inout Simd4<u32>, r1: inout Simd4<u32>, r2: inout Simd4<u32>, r3: inout Simd4<u32>
+    )
+    spec {
+        effects constant_time, no_alloc, no_recursion
+    } {
+        r0 = r0.add(r1)
+        r3 = r3.xor(r0).rotl(16)
+        r2 = r2.add(r3)
+        r1 = r1.xor(r2).rotl(12)
+        r0 = r0.add(r1)
+        r3 = r3.xor(r0).rotl(8)
+        r2 = r2.add(r3)
+        r1 = r1.xor(r2).rotl(7)
+        r1 = r1.rotate_lanes(1)
+        r2 = r2.rotate_lanes(2)
+        r3 = r3.rotate_lanes(3)
+        r0 = r0.add(r1)
+        r3 = r3.xor(r0).rotl(16)
+        r2 = r2.add(r3)
+        r1 = r1.xor(r2).rotl(12)
+        r0 = r0.add(r1)
+        r3 = r3.xor(r0).rotl(8)
+        r2 = r2.add(r3)
+        r1 = r1.xor(r2).rotl(7)
+        r1 = r1.rotate_lanes(3)
+        r2 = r2.rotate_lanes(2)
+        r3 = r3.rotate_lanes(1)
+    }
+
     /// Generates one 64-byte RFC 8439 ChaCha20 keystream block for `(key, counter, nonce)` using
-    /// 4×128-bit `Simd4<u32>` NEON/AVX2/WASM vector registers (~420 MB/s on Apple Silicon).
+    /// 4x128-bit `Simd4<u32>` NEON/AVX2/WASM vector registers (~420 MB/s on Apple Silicon).
     ///
     /// @req(RFC-8439)
-    // style:disable:next lint function_body_length -- one statement per line (no ';' separators); straight-line crypto/IR kernel, split tracked
     pub static fun blockSimd(_ key: Span<u8>, counter: u32, _ nonce: Span<u8>, out: inout Span<u8>)
     spec {
         effects constant_time, no_alloc, no_recursion
@@ -195,28 +224,7 @@ pub struct ChaCha20: Sendable {
         var r2: Simd4<u32> = s2
         var r3: Simd4<u32> = s3
         for _r in 0..10 {
-            r0 = r0.add(r1)
-            r3 = r3.xor(r0).rotl(16)
-            r2 = r2.add(r3)
-            r1 = r1.xor(r2).rotl(12)
-            r0 = r0.add(r1)
-            r3 = r3.xor(r0).rotl(8)
-            r2 = r2.add(r3)
-            r1 = r1.xor(r2).rotl(7)
-            r1 = r1.rotate_lanes(1)
-            r2 = r2.rotate_lanes(2)
-            r3 = r3.rotate_lanes(3)
-            r0 = r0.add(r1)
-            r3 = r3.xor(r0).rotl(16)
-            r2 = r2.add(r3)
-            r1 = r1.xor(r2).rotl(12)
-            r0 = r0.add(r1)
-            r3 = r3.xor(r0).rotl(8)
-            r2 = r2.add(r3)
-            r1 = r1.xor(r2).rotl(7)
-            r1 = r1.rotate_lanes(3)
-            r2 = r2.rotate_lanes(2)
-            r3 = r3.rotate_lanes(1)
+            ChaCha20.doubleRoundSimd(&r0, &r1, &r2, &r3)
         }
         r0.add(s0).store(&out, at: 0)
         r1.add(s1).store(&out, at: 16)
@@ -224,7 +232,22 @@ pub struct ChaCha20: Sendable {
         r3.add(s3).store(&out, at: 48)
     }
 
-    // style:disable:next lint function_body_length -- one statement per line (no ';' separators); straight-line crypto/IR kernel, split tracked
+    private static fun xorBlockOutSimd(
+        _ inBlk: Span<u8>, inOff: usize,
+        _ v0: Simd4<u32>, _ v1: Simd4<u32>, _ v2: Simd4<u32>, _ v3: Simd4<u32>,
+        out: inout Span<u8>, at outOff: usize
+    )
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires inOff <= 1_000_000_000 && inOff + 64 <= inBlk.count
+        requires outOff <= 1_000_000_000 && outOff + 64 <= out.count
+    } {
+        Simd4<u32>.load(inBlk, at: inOff).xor(v0).store(&out, at: outOff)
+        Simd4<u32>.load(inBlk, at: inOff + 16).xor(v1).store(&out, at: outOff + 16)
+        Simd4<u32>.load(inBlk, at: inOff + 32).xor(v2).store(&out, at: outOff + 32)
+        Simd4<u32>.load(inBlk, at: inOff + 48).xor(v3).store(&out, at: outOff + 48)
+    }
+
     private static fun xorBlocks4Simd(
         _ key: Span<u8>, ctr: u32, n0: u32, n1: u32, n2: u32,
         _ inBlk: Span<u8>, out: inout Span<u8>, at off: usize
@@ -257,118 +280,55 @@ pub struct ChaCha20: Sendable {
         var d2: Simd4<u32> = s2
         var d3: Simd4<u32> = d3i
         for _r in 0..10 {
-            a0 = a0.add(a1)
-            b0 = b0.add(b1)
-            c0 = c0.add(c1)
-            d0 = d0.add(d1)
-            a3 = a3.xor(a0).rotl(16)
-            b3 = b3.xor(b0).rotl(16)
-            c3 = c3.xor(c0).rotl(16)
-            d3 = d3.xor(d0).rotl(16)
-            a2 = a2.add(a3)
-            b2 = b2.add(b3)
-            c2 = c2.add(c3)
-            d2 = d2.add(d3)
-            a1 = a1.xor(a2).rotl(12)
-            b1 = b1.xor(b2).rotl(12)
-            c1 = c1.xor(c2).rotl(12)
-            d1 = d1.xor(d2).rotl(12)
-            a0 = a0.add(a1)
-            b0 = b0.add(b1)
-            c0 = c0.add(c1)
-            d0 = d0.add(d1)
-            a3 = a3.xor(a0).rotl(8)
-            b3 = b3.xor(b0).rotl(8)
-            c3 = c3.xor(c0).rotl(8)
-            d3 = d3.xor(d0).rotl(8)
-            a2 = a2.add(a3)
-            b2 = b2.add(b3)
-            c2 = c2.add(c3)
-            d2 = d2.add(d3)
-            a1 = a1.xor(a2).rotl(7)
-            b1 = b1.xor(b2).rotl(7)
-            c1 = c1.xor(c2).rotl(7)
-            d1 = d1.xor(d2).rotl(7)
-            a1 = a1.rotate_lanes(1)
-            a2 = a2.rotate_lanes(2)
-            a3 = a3.rotate_lanes(3)
-            b1 = b1.rotate_lanes(1)
-            b2 = b2.rotate_lanes(2)
-            b3 = b3.rotate_lanes(3)
-            c1 = c1.rotate_lanes(1)
-            c2 = c2.rotate_lanes(2)
-            c3 = c3.rotate_lanes(3)
-            d1 = d1.rotate_lanes(1)
-            d2 = d2.rotate_lanes(2)
-            d3 = d3.rotate_lanes(3)
-            a0 = a0.add(a1)
-            b0 = b0.add(b1)
-            c0 = c0.add(c1)
-            d0 = d0.add(d1)
-            a3 = a3.xor(a0).rotl(16)
-            b3 = b3.xor(b0).rotl(16)
-            c3 = c3.xor(c0).rotl(16)
-            d3 = d3.xor(d0).rotl(16)
-            a2 = a2.add(a3)
-            b2 = b2.add(b3)
-            c2 = c2.add(c3)
-            d2 = d2.add(d3)
-            a1 = a1.xor(a2).rotl(12)
-            b1 = b1.xor(b2).rotl(12)
-            c1 = c1.xor(c2).rotl(12)
-            d1 = d1.xor(d2).rotl(12)
-            a0 = a0.add(a1)
-            b0 = b0.add(b1)
-            c0 = c0.add(c1)
-            d0 = d0.add(d1)
-            a3 = a3.xor(a0).rotl(8)
-            b3 = b3.xor(b0).rotl(8)
-            c3 = c3.xor(c0).rotl(8)
-            d3 = d3.xor(d0).rotl(8)
-            a2 = a2.add(a3)
-            b2 = b2.add(b3)
-            c2 = c2.add(c3)
-            d2 = d2.add(d3)
-            a1 = a1.xor(a2).rotl(7)
-            b1 = b1.xor(b2).rotl(7)
-            c1 = c1.xor(c2).rotl(7)
-            d1 = d1.xor(d2).rotl(7)
-            a1 = a1.rotate_lanes(3)
-            a2 = a2.rotate_lanes(2)
-            a3 = a3.rotate_lanes(1)
-            b1 = b1.rotate_lanes(3)
-            b2 = b2.rotate_lanes(2)
-            b3 = b3.rotate_lanes(1)
-            c1 = c1.rotate_lanes(3)
-            c2 = c2.rotate_lanes(2)
-            c3 = c3.rotate_lanes(1)
-            d1 = d1.rotate_lanes(3)
-            d2 = d2.rotate_lanes(2)
-            d3 = d3.rotate_lanes(1)
+            ChaCha20.doubleRoundSimd(&a0, &a1, &a2, &a3)
+            ChaCha20.doubleRoundSimd(&b0, &b1, &b2, &b3)
+            ChaCha20.doubleRoundSimd(&c0, &c1, &c2, &c3)
+            ChaCha20.doubleRoundSimd(&d0, &d1, &d2, &d3)
         }
-        Simd4<u32>.load(inBlk, at: 0).xor(a0.add(s0)).store(&out, at: off)
-        Simd4<u32>.load(inBlk, at: 16).xor(a1.add(s1)).store(&out, at: off + 16)
-        Simd4<u32>.load(inBlk, at: 32).xor(a2.add(s2)).store(&out, at: off + 32)
-        Simd4<u32>.load(inBlk, at: 48).xor(a3.add(a3i)).store(&out, at: off + 48)
-        Simd4<u32>.load(inBlk, at: 64).xor(b0.add(s0)).store(&out, at: off + 64)
-        Simd4<u32>.load(inBlk, at: 80).xor(b1.add(s1)).store(&out, at: off + 80)
-        Simd4<u32>.load(inBlk, at: 96).xor(b2.add(s2)).store(&out, at: off + 96)
-        Simd4<u32>.load(inBlk, at: 112).xor(b3.add(b3i)).store(&out, at: off + 112)
-        Simd4<u32>.load(inBlk, at: 128).xor(c0.add(s0)).store(&out, at: off + 128)
-        Simd4<u32>.load(inBlk, at: 144).xor(c1.add(s1)).store(&out, at: off + 144)
-        Simd4<u32>.load(inBlk, at: 160).xor(c2.add(s2)).store(&out, at: off + 160)
-        Simd4<u32>.load(inBlk, at: 176).xor(c3.add(c3i)).store(&out, at: off + 176)
-        Simd4<u32>.load(inBlk, at: 192).xor(d0.add(s0)).store(&out, at: off + 192)
-        Simd4<u32>.load(inBlk, at: 208).xor(d1.add(s1)).store(&out, at: off + 208)
-        Simd4<u32>.load(inBlk, at: 224).xor(d2.add(s2)).store(&out, at: off + 224)
-        Simd4<u32>.load(inBlk, at: 240).xor(d3.add(d3i)).store(&out, at: off + 240)
+        ChaCha20.xorBlockOutSimd(inBlk, inOff: 0, a0.add(s0), a1.add(s1), a2.add(s2), a3.add(a3i), &out, at: off)
+        ChaCha20.xorBlockOutSimd(inBlk, inOff: 64, b0.add(s0), b1.add(s1), b2.add(s2), b3.add(b3i), &out, at: off + 64)
+        ChaCha20.xorBlockOutSimd(inBlk, inOff: 128, c0.add(s0), c1.add(s1), c2.add(s2), c3.add(c3i), &out, at: off + 128)
+        ChaCha20.xorBlockOutSimd(inBlk, inOff: 192, d0.add(s0), d1.add(s1), d2.add(s2), d3.add(d3i), &out, at: off + 192)
     }
 
-    /// High-throughput 4-block interleaved `Simd4<u32>` NEON/AVX2/WASM RFC 8439 ChaCha20 XOR stream
-    /// (`>1.2 GB/s` on Apple Silicon — saturates all 4 NEON pipes + single CT slice barrier per 256B).
+    private static fun xorTailSimd(
+        _ key: Span<u8>, counter: u32, _ nonce: Span<u8>,
+        _ input: Span<u8>, startOff: usize, len n: usize, out: inout Span<u8>
+    )
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires key.count >= 32 && nonce.count >= 12
+        requires startOff <= n && n <= input.count && n <= out.count && n <= 1_000_000_000
+    } {
+        var off: usize = startOff
+        var ctr: u32 = counter
+        var ks = Span<u8>(stack: 64)
+        for off + 64 <= n limit n - off invariant off <= n {
+            ChaCha20.blockSimd(key, counter: ctr, nonce, &ks)
+            ChaCha20.xorBlockOutSimd(
+                input, inOff: off,
+                Simd4<u32>.load(ks, at: 0), Simd4<u32>.load(ks, at: 16),
+                Simd4<u32>.load(ks, at: 32), Simd4<u32>.load(ks, at: 48),
+                &out, at: off
+            )
+            off += 64
+            ctr +%= 1
+        }
+        if off < n {
+            ChaCha20.blockSimd(key, counter: ctr, nonce, &ks)
+            let rem: usize = n - off
+            for i in 0..rem {
+                if off + i < input.count && off + i < out.count && i < 64 {
+                    out[off + i] = input[off + i] ^ ks[i]
+                }
+            }
+        }
+        ConstantTime.wipe(&ks)
+    }
+
+    /// High-throughput 4-block interleaved `Simd4<u32>` NEON/AVX2/WASM RFC 8439 ChaCha20 XOR stream.
     ///
     /// @req(RFC-8439)
-    // style:disable:next lint function_body_length -- one statement per line (no ';' separators); straight-line crypto/IR kernel, split tracked
     pub static fun xorStreamSimd(
         _ key: Span<u8>,
         counter: u32,
@@ -391,31 +351,9 @@ pub struct ChaCha20: Sendable {
         for off + 256 <= n limit n - off invariant off <= n {
             ChaCha20.xorBlocks4Simd(key, ctr: ctr, n0: n0, n1: n1, n2: n2, input[off..(off + 256)], &out, at: off)
             off += 256
-            ctr = ctr +% 4
+            ctr +%= 4
         }
-        for off + 64 <= n limit n - off invariant off <= n {
-            let inBlk: Span<u8> = input[off..(off + 64)]
-            var ks = Span<u8>(stack: 64)
-            ChaCha20.blockSimd(key, counter: ctr, nonce, &ks)
-            Simd4<u32>.load(inBlk, at: 0).xor(Simd4<u32>.load(ks, at: 0)).store(&out, at: off)
-            Simd4<u32>.load(inBlk, at: 16).xor(Simd4<u32>.load(ks, at: 16)).store(&out, at: off + 16)
-            Simd4<u32>.load(inBlk, at: 32).xor(Simd4<u32>.load(ks, at: 32)).store(&out, at: off + 32)
-            Simd4<u32>.load(inBlk, at: 48).xor(Simd4<u32>.load(ks, at: 48)).store(&out, at: off + 48)
-            ConstantTime.wipe(&ks)
-            off += 64
-            ctr = ctr +% 1
-        }
-        if off < n {
-            var ks = Span<u8>(stack: 64)
-            ChaCha20.blockSimd(key, counter: ctr, nonce, &ks)
-            let rem: usize = n - off
-            for i in 0..rem {
-                if off + i < input.count && off + i < out.count && i < 64 {
-                    out[off + i] = input[off + i] ^ ks[i]
-                }
-            }
-            ConstantTime.wipe(&ks)
-        }
+        ChaCha20.xorTailSimd(key, counter: ctr, nonce, input, startOff: off, len: n, &out)
     }
 }
 

@@ -1,6 +1,6 @@
 /// Regression suite for structured concurrency (`async let` / `await` via POSIX `pthread_create` + `pthread_join`):
 /// verifies concurrent execution, capture of scalars/spans/atomics, idempotent repeated `await`, and RAII scope-exit join on early return.
-safe mod compiler.tests.sh34_async_let
+proven mod compiler.tests.sh34_async_let
 
 use al.std.concurrency.atomic
 

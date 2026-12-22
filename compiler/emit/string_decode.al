@@ -1,5 +1,5 @@
 /// Shared pure-`al` string-literal & interpolation scanner/decoder (`compiler/emit/string_decode.al`).
-mod compiler.emit.string_decode
+proven mod compiler.emit.string_decode
 
 use compiler.lexer.lexer
 use compiler.lexer.scanners
@@ -343,12 +343,12 @@ pub struct StringDecode {
 
     private static fun parseFixedDecimal(_ src: Span<u8>, from p0: usize, end: usize) -> i32 {
         var p: usize = StringDecode.skipWs(src, from: p0, end: end)
-        let kw: Str = "fixed"
-        if p +% 5 > end {
+        let kw: Span<u8> = b"fixed"
+        if p +% 5 > end || p +% 5 > src.count {
             return -1
         }
         for k in 0..5 {
-            if src[p +% k] != unsafe { UnsafeRawBuffer.stringByte(kw, k) } {
+            if src[p +% k] != kw[k] {
                 return -1
             }
         }

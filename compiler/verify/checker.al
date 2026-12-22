@@ -197,8 +197,9 @@ pub struct SelfHostCheck {
                 let m: u32 = extra[mOffset +% j]
                 SelfHostCheck.checkConstIfNeeded(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, ownerToken: ownerTok, functionNode: m, &rep)
                 SelfHostCheck.checkOneFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: m, ownerToken: ownerTok, &rep)
-                if idx < fnNodes.count {
+                if idx < 64 && 64 +% idx < fnNodes.count {
                     fnNodes[idx] = m
+                    fnNodes[64 +% idx] = ownerTok
                     idx +%= 1
                 }
             }
@@ -233,8 +234,9 @@ pub struct SelfHostCheck {
         if dk == AstKind.funDeclaration() {
             SelfHostCheck.checkConstIfNeeded(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, ownerToken: 0xFFFF_FFFF, functionNode: decl, &rep)
             SelfHostCheck.checkOneFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: decl, ownerToken: 0xFFFF_FFFF, &rep)
-            if fnIdx < fnNodes.count {
+            if fnIdx < 64 && 64 +% fnIdx < fnNodes.count {
                 fnNodes[fnIdx] = decl
+                fnNodes[64 +% fnIdx] = 0xFFFF_FFFF
                 return fnIdx +% 1
             }
             return fnIdx
@@ -265,7 +267,7 @@ pub struct SelfHostCheck {
         if rep.count >= 3 {
             rep[2] = rep[2] +% SelfHostCheck.countInvalidTokens(tokens)
         }
-        var fnNodes = Span<u32>(stack: 64)
+        var fnNodes = Span<u32>(stack: 128)
         var fnIdx: usize = 0
         let dOffset = AstArena.nodeA(ast, moduleRoot) as usize
         let dCount = AstArena.nodeB(ast, moduleRoot) as usize
@@ -275,7 +277,7 @@ pub struct SelfHostCheck {
             }
             fnIdx = SelfHostCheck.checkModuleDecl(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, decl: extra[dOffset +% i], &rep, &fnNodes, fnIdx: fnIdx)
         }
-        if fnIdx > 0 && SemPipeline.auditModuleCallGraphEffects(src, tokens, ast, fnNodes, fnCount: fnIdx) != 0 && rep.count >= 3 {
+        if fnIdx > 0 && SemPipeline.auditModuleCallGraphEffects(src, tokens, ast, fnNodes[0..64], fnNodes[64..128], fnCount: fnIdx) != 0 && rep.count >= 3 {
             rep[2] +%= 1
         }
         rep.count >= 3 ? rep[2] : 0

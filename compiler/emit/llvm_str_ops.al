@@ -4,7 +4,7 @@
 /// - `Str` (`ty.id == 6`, NUL-terminated `ptr`)
 /// - `Span<u8>` (`ty.id == 7`, `%al_span { ptr, i64 }`)
 /// - `Substring` (`ty.id == 13`, `%al_obj` `{ address: u64, count: usize }`, identified by owner name `"Substring"`)
-mod compiler.emit.llvm_str_ops
+proven mod compiler.emit.llvm_str_ops
 
 use compiler.abi.wire
 use compiler.ast.arena
@@ -12,6 +12,7 @@ use compiler.emit.llvm_builder
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_raii
+use compiler.emit.llvm_synth_tok
 use compiler.emit.string_decode
 use compiler.parser.cursor
 use compiler.sema.symbols
@@ -42,25 +43,17 @@ pub struct LlvmStrOps {
         lo == 0x6E69727473627553 && src[off +% 8] == 103
     }
 
-    /// Computes `FNV1a("Owner.init_h<hex>")` for `init(stringLiteral:)` matching `PureCapiDecl.fnMapPut`!
+    /// Computes `FNV1a("Owner.init_h<hex>")` for `init(stringLiteral:)` matching `PureCapiFnMap.fnMapPut`.
     /// When `ownerToken != 0xFFFF_FFFF` (same file), emits direct `(ownerToken, 0xFFFF_E000 | tag)`;
     /// when `ownerToken == 0xFFFF_FFFF` (cross-module struct field), emits hashed `fnMap` callee.
     pub static fun stringLiteralInitSynthTok() -> u32 {
-        var h: u64 = 14_695_981_039_346_656_037 ^ 1
-        let s: Str = "stringLiteral"
-        for i in 0..13 {
-            h = (h ^ (unsafe { UnsafeRawBuffer.stringByte(s, i) } as u64)) *% 1_099_511_628_211
-        }
+        let h: u64 = LlvmSynthTok.hashSuffixBytes(14_695_981_039_346_656_037 ^ 1, b"stringLiteral")
         0xFFFF_E000 | ((((h ^ (h >> 32)) ^ (h >> 16)) & 0x0FFF) as u32)
     }
 
     private static fun stringLiteralFnMapHash(_ ownerPrefix: u64) -> u64 {
         let tag: u32 = LlvmStrOps.stringLiteralInitSynthTok() & 0x0FFF
-        var h: u64 = ownerPrefix
-        let pfx: Str = "init_h"
-        for i in 0..6 {
-            h = (h ^ (unsafe { UnsafeRawBuffer.stringByte(pfx, i) } as u64)) *% 1_099_511_628_211
-        }
+        var h: u64 = LlvmSynthTok.hashSuffixBytes(ownerPrefix, b"init_h")
         for i in 0..3 {
             let nib: u32 = (tag >> ((8 -% (i *% 4)) as u32)) & 0xF
             let ch = (nib < 10 ? (48 +% nib) : (87 +% nib)) as u64
@@ -71,12 +64,7 @@ pub struct LlvmStrOps {
 
     /// Computes `FNV1a("Owner.init#1:stringLiteral")` from an `ownerPrefixHash` (`"Owner."`).
     pub static fun stringLiteralInitHash(_ ownerPrefix: u64) -> u64 {
-        var h: u64 = ownerPrefix
-        let s: Str = "init#1:stringLiteral"
-        for i in 0..20 {
-            h = (h ^ (unsafe { UnsafeRawBuffer.stringByte(s, i) } as u64)) *% 1_099_511_628_211
-        }
-        h
+        LlvmSynthTok.hashSuffixBytes(ownerPrefix, b"init#1:stringLiteral")
     }
 
     /// Looks up `init(stringLiteral:)` for `ownerPrefix` (`"Owner."`) and emits a call passing either

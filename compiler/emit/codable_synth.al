@@ -106,7 +106,11 @@ pub struct CodableSynth {
             if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration() {
                 continue
             }
-            let rawTag: u32 = (AstArena.nodeAux(ast, m) >> 8) & 0xFF
+            let fAux: u32 = AstArena.nodeAux(ast, m)
+            guard (fAux & 32) == 0 else {
+                return false
+            }
+            let rawTag: u32 = (fAux >> 8) & 0xFF
             let tag: u32 = rawTag != 0 ? rawTag : nextTag
             guard tag > 0 && tag <= 255 else {
                 return false

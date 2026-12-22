@@ -198,6 +198,11 @@ pub struct LlvmLvar {
         if pty.id == 13 || pty.id == 4 || (paux == 1 && pty.id == 6) {
             return AstArena.nodeToken(ast, AstArena.nodeA(ast, pn))
         }
+        if pty.id == 27 {
+            let tn: u32 = AstArena.nodeA(ast, pn)
+            let inner: u32 = tn != 0 ? AstArena.nodeA(ast, tn) : 0
+            return inner != 0 ? AstArena.nodeToken(ast, inner) : 0xFFFF_FFFF
+        }
         0xFFFF_FFFF
     }
 

@@ -173,7 +173,7 @@ pub struct SemaOverload {
         if (resolvedTy >= 10 && resolvedTy <= 12) || (resolvedTy >= 21 && resolvedTy <= 24) || resolvedTy == 28 {
             return true
         }
-        if typeNode == 0 {
+        if typeNode == 0 || (AstArena.nodeAux(ast, typeNode) & 2) != 0 {
             return true
         }
         let ti = AstArena.nodeToken(ast, typeNode) as usize

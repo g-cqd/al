@@ -358,7 +358,7 @@ pub struct ConnectionSlab: Sendable {
         resultBox[2]
     }
 
-    /// O(expired in elapsed 50 ms buckets) `DeadlineWheel` advance — evicts Slowloris with `408` + `SHUT_WR`!
+    /// O(expired in elapsed 50 ms buckets) `DeadlineWheel` advance — evicts Slowloris with `408` + `SHUT_WR`.
     pub static fun advanceWheel(metadata: inout Span<u64>, control: inout Span<u64>, wheel: inout Span<u32>, changes: inout Span<u8>, slots: usize, _ dateHeader: Span<u8>, nowNanoseconds: u64) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -373,7 +373,7 @@ pub struct ConnectionSlab: Sendable {
         let steps: usize = diff <= 256 ? (diff as usize) : 256
         control[6] = currentTick
         var closed: u32 = 0
-        var timeoutResponse = Span<u8>(capacity: 256)
+        var timeoutResponse = Span<u8>(stack: 256)
         var responseLength: usize = 0
         for stepIndex in 1..(steps + 1) {
             let bucket = ((lastTick +% (stepIndex as u64)) & 255) as usize

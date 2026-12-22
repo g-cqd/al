@@ -3,7 +3,7 @@
 /// Resolves types (`u8`..`usize`, `bool`, `void`, `Str`, `Span<T>`) and indexes all top-level
 /// functions and `struct` static methods into a flat L1-resident `Span<u64>` symbol table
 /// (stride-4 words per symbol: `[name_hash, meta, node_and_file, packed_param_types]`).
-mod compiler.sema.symbols_defaults
+proven mod compiler.sema.symbols_defaults
 
 use compiler.sema.symbols_meta
 use compiler.sema.symbols_ty
@@ -413,9 +413,9 @@ pub struct SemaDefaults {
             h = (h ^ 0x2E) *% 1_099_511_628_211
         }
         if opCode == 7 || opCode == 8 {
-            let nm: Str = opCode == 7 ? "subscript_get" : "subscript_set"
+            let nm: Span<u8> = opCode == 7 ? b"subscript_get" : b"subscript_set"
             for i in 0..13 {
-                h = (h ^ (unsafe { UnsafeRawBuffer.stringByte(nm, i) } as u64)) *% 1_099_511_628_211
+                h = (h ^ (nm[i] as u64)) *% 1_099_511_628_211
             }
             return h
         }

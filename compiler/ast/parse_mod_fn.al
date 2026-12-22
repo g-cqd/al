@@ -229,28 +229,7 @@ pub struct AstModFn {
         lo == 0x746E6174736E6F63 && hi == 0x656D69745F
     }
 
-    pub static fun parseSpecStep(
-        _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>,
-        st: inout Span<u32>, clauses: inout Span<u32>, cntBox: inout Span<u32>
-    ) -> u32 {
-        let cur: u64 = AstArena.cur(tokens, st)
-        if AstModFn.isSpecClauseKw(src, cur) {
-            var isEns: u32 = tokenLength(cur) == 7 ? 1 : 0
-            let kwTok: u32 = AstArena.bump(tokens, &st)
-            let exprN: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
-            if tokenKind(AstArena.cur(tokens, st)) == 48 && (st[0] as usize) +% 1 < tokens.count && tokenKind(tokens[(st[0] as usize) +% 1]) == 46 {
-                let _e1: u32 = AstArena.bump(tokens, &st)
-                let _e2: u32 = AstArena.bump(tokens, &st)
-                let _rhs: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
-                isEns = 2
-            }
-            let cnt = cntBox[0] as usize
-            if exprN != 0 && cnt < clauses.count {
-                clauses[cnt] = AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement(), aux: isEns, tok: kwTok, a: exprN, b: 0)
-                cntBox[0] = (cnt +% 1) as u32
-            }
-            return 0
-        }
+    private static fun parseSpecEffectFlag(_ src: Span<u8>, _ tokens: Span<u64>, cur: u64, st: inout Span<u32>) -> u32 {
         if AstArena.tokenIsWord(src, cur, 0x766964, len: 3) {
             let _d: u32 = AstArena.bump(tokens, &st)
             return Wire.funDivFlag()
@@ -258,6 +237,10 @@ pub struct AstModFn {
         if AstArena.tokenIsWord(src, cur, 0x636F6C6C615F6F6E, len: 8) {
             let _na: u32 = AstArena.bump(tokens, &st)
             return 256
+        }
+        if AstArena.tokenMatches(src, cur, b"no_recursion") {
+            let _nr: u32 = AstArena.bump(tokens, &st)
+            return Wire.funNoRecursionFlag()
         }
         if AstModFn.isConstantTimeWord(src, cur) {
             let _ct: u32 = AstArena.bump(tokens, &st)
@@ -268,6 +251,31 @@ pub struct AstModFn {
         }
         else {
             let _x: u32 = AstArena.bump(tokens, &st)
+        }
+        0
+    }
+
+    pub static fun parseSpecStep(
+        _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>,
+        st: inout Span<u32>, clauses: inout Span<u32>, cntBox: inout Span<u32>
+    ) -> u32 {
+        let cur: u64 = AstArena.cur(tokens, st)
+        if !AstModFn.isSpecClauseKw(src, cur) {
+            return AstModFn.parseSpecEffectFlag(src, tokens, cur: cur, &st)
+        }
+        var isEns: u32 = tokenLength(cur) == 7 ? 1 : 0
+        let kwTok: u32 = AstArena.bump(tokens, &st)
+        let exprN: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
+        if tokenKind(AstArena.cur(tokens, st)) == 48 && (st[0] as usize) +% 1 < tokens.count && tokenKind(tokens[(st[0] as usize) +% 1]) == 46 {
+            let _e1: u32 = AstArena.bump(tokens, &st)
+            let _e2: u32 = AstArena.bump(tokens, &st)
+            let _rhs: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
+            isEns = 2
+        }
+        let cnt = cntBox[0] as usize
+        if exprN != 0 && cnt < clauses.count {
+            clauses[cnt] = AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement(), aux: isEns, tok: kwTok, a: exprN, b: 0)
+            cntBox[0] = (cnt +% 1) as u32
         }
         0
     }

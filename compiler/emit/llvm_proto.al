@@ -1,11 +1,12 @@
 /// Protocol default method monomorphization, `Self` substitution, and primitive receiver prefix helpers.
-mod compiler.emit.llvm_proto
+proven mod compiler.emit.llvm_proto
 
 use compiler.abi.wire
 use compiler.ast.arena
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
+use compiler.emit.llvm_synth_tok
 use compiler.sema.symbols
 use compiler.sema.symbols_proto
 
@@ -94,15 +95,6 @@ pub struct LlvmProto {
         SemaProto.taggedQualHash(src, tokens, ownerPrefix: pref, nameToken: nameToken, tag: SemaProto.opaqueSpecTag(argPref))
     }
 
-    /// Computes FNV-1a hash of `prefix` + ASCII word `name` (used for `.makeIterator` and `.next` in `for x in seq`).
-    private static fun hashSuffix(_ prefix: u64, _ name: Str, len: usize) -> u64 {
-        var h: u64 = prefix != 0 ? prefix : 14_695_981_039_346_656_037
-        for i in 0..len {
-            h = (h ^ (unsafe { UnsafeRawBuffer.stringByte(name, i) } as u64)) *% 1_099_511_628_211
-        }
-        h
-    }
-
     /// Lowers `for v in seq` over any `Sequence`/`IteratorProtocol` struct (`makeIterator()` -> `mutating fun next() -> Element?`).
     pub static fun lowerSequenceForIn(
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>,
@@ -113,7 +105,7 @@ pub struct LlvmProto {
         if seqPref == 0 {
             return false
         }
-        let mkKey: u64 = LlvmProto.hashSuffix(seqPref, "makeIterator", len: 12)
+        let mkKey: u64 = LlvmSynthTok.hashSuffixBytes(seqPref, b"makeIterator")
         let mkSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], mkKey)
         if mkSym == 0xFFFF_FFFF {
             return false
@@ -122,7 +114,7 @@ pub struct LlvmProto {
         if itPref == 0 {
             return false
         }
-        let nxKey: u64 = LlvmProto.hashSuffix(itPref, "next", len: 4)
+        let nxKey: u64 = LlvmSynthTok.hashSuffixBytes(itPref, b"next")
         let nxSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], nxKey)
         if nxSym == 0xFFFF_FFFF {
             return false

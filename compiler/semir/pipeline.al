@@ -11,6 +11,7 @@
 ///   7. `SemHash` (128-bit declaration signature + body digest) + `SemLlvmEmit` / `SemC11Emit`
 proven mod compiler.semir.pipeline
 
+use compiler.abi.wire
 use compiler.ast.arena
 use compiler.lexer.token
 use compiler.semir.audit_ast
@@ -128,21 +129,26 @@ pub struct SemPipeline {
         totalErrs
     }
 
-    /// Builds a CSR call graph across `fnNodes[0..fnCount]` and runs transitive Kahn-SCC `SemEffectCheck`!
+    /// Builds a CSR call graph across `fnNodes[0..fnCount]` and runs transitive Kahn-SCC `SemEffectCheck`.
     pub static fun auditModuleCallGraphEffects(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
-        _ fnNodes: Span<u32>, fnCount: usize
+        _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize
     ) -> u32 {
         if fnCount == 0 || fnCount > 64 {
             return 0
         }
         var fnHashes = Span<u32>(stack: 64)
+        var fnOwners = Span<u32>(stack: 64)
         var declEff = Span<u64>(stack: 64)
         var dirEff = Span<u64>(stack: 64)
         for i in 0..fnCount {
             let fnNode: u32 = fnNodes[i]
+            let fAux: u32 = AstArena.nodeAux(ast, fnNode)
             fnHashes[i] = SemAstAudit.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, fnNode))
-            declEff[i] = (AstArena.nodeAux(ast, fnNode) & 256) != 0 ? 1 : 0
+            let ot: u32 = i < fnOwnerToks.count ? fnOwnerToks[i] : 0xFFFF_FFFF
+            fnOwners[i] = ot != 0xFFFF_FFFF ? SemAstAudit.hashIdentTok(src, tokens, tokIdx: ot) : 0
+            declEff[i] = ((fAux & 256) != 0 ? SemEffectCheck.effNoAlloc() : 0)
+            | ((fAux & Wire.funNoRecursionFlag()) != 0 ? SemEffectCheck.effNoRecursion() : 0)
             dirEff[i] = SemAstAudit.bodyDirectEffectMask(src, tokens, ast, bodyNode: AstArena.nodeB(ast, fnNode))
         }
         var rowPtr = Span<u32>(stack: 65)
@@ -150,7 +156,7 @@ pub struct SemPipeline {
         var cur: usize = 0
         rowPtr[0] = 0
         for i in 0..fnCount {
-            cur = SemAstAudit.scanBodyCalls(src, tokens, ast, bodyNode: AstArena.nodeB(ast, fnNodes[i]), fnHashes, fnCount: fnCount, &colIdx, edgeCursor: cur)
+            cur = SemAstAudit.scanBodyCalls(src, tokens, ast, bodyNode: AstArena.nodeB(ast, fnNodes[i]), fnHashes, fnOwners, fnCount: fnCount, callerIdx: i, &colIdx, edgeCursor: cur)
             rowPtr[i +% 1] = cur as u32
         }
         SemPipeline.auditModuleEffects(fnCount: fnCount, rowPtr, colIdx, declEff, dirEff)

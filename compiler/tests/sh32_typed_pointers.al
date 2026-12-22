@@ -1,6 +1,6 @@
 /// Regression suite for Option B typed pointers (`*T` with `let`/`var`/`inout`, `*void`, `span.rawPtr`, `*p`, `*p = v`, `p[i]`, `p[i] = v`, `p[i] += v`),
 /// `let/var p: *T = u64` & `let/var a: u64 = p` coalescing, plus `var s: Span<u8>` reassignment and nested ternary string literals.
-safe mod compiler.tests.sh32_typed_pointers
+proven mod compiler.tests.sh32_typed_pointers
 
 use al.std.text.substring
 

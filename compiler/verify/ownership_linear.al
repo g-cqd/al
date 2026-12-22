@@ -10,6 +10,7 @@ proven mod compiler.verify.ownership_linear
 use compiler.ast.arena
 use compiler.parser.cursor
 use compiler.sema.symbols
+use compiler.sema.symbols_meta
 use compiler.verify.ownership_env
 
 /// Linear bookkeeping over the `OwnershipEnv` tables.
@@ -32,17 +33,41 @@ pub struct OwnershipLinear {
         OwnershipLinear.isAutoReleased(src, tokens, syms, owner: owner, state) ? 0 : OwnershipLinear.linearFlag()
     }
 
-    private static fun isAutoReleased(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, owner: u32, _ state: Span<u32>) -> bool {
-        var h: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: owner)
-        if h == 0 {
+    private static fun hasAutoReleaseByPrefix(_ syms: Span<u64>, prefixHash: u64, symCount: u32) -> bool {
+        if prefixHash == 0 {
             return false
         }
+        var h: u64 = prefixHash
         let word: u64 = 0x6573_6165_6C65_72
         for i in 0..7 {
             h = (h ^ ((word >> ((i as u64) *% 8)) & 0xFF)) *% 1_099_511_628_211
         }
-        let r: u32 = SemaTable.lookup(syms, symbolCount: state[2], h)
+        let r: u32 = SemaTable.lookup(syms, symbolCount: symCount, h)
         r != 0xFFFF_FFFF && SemaTable.symbolConsumesReceiver(syms, r) && SemaTable.symbolParameterCount(syms, r) == 1
+    }
+
+    private static fun isAutoReleased(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, owner: u32, _ state: Span<u32>) -> bool {
+        OwnershipLinear.hasAutoReleaseByPrefix(syms, prefixHash: SemaTable.ownerPrefixHash(src, tokens, ownerToken: owner), symCount: state[2])
+    }
+
+    private static fun isLinearByPrefix(_ syms: Span<u64>, prefixHash: u64, symCount: u32) -> bool {
+        if prefixHash == 0 || OwnershipLinear.hasAutoReleaseByPrefix(syms, prefixHash: prefixHash, symCount: symCount) {
+            return false
+        }
+        let stride: usize = SemaMeta.symStride(syms)
+        let slots: usize = syms.count / stride
+        let lim: usize = slots <= 4096 ? slots : 4096
+        for i in 0..lim {
+            let b: usize = i *% stride
+            if b +% 1 >= syms.count {
+                break
+            }
+            let k: u64 = syms[b]
+            if k != 0 && SemaTable.symbolIsLinearType(syms, i as u32) && ((k ^ 0x2E) *% 1_099_511_628_211) == prefixHash {
+                return true
+            }
+        }
+        false
     }
 
     /// Returns `true` iff binding flags `f` hold a linear value this scope still owns.
@@ -111,7 +136,59 @@ pub struct OwnershipLinear {
         }
     }
 
-    /// Rejects an expression statement that discards a newly-constructed linear value (e.g. `L(v: 1)`).
+    private static fun callReturnsLinear(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, exprNode: u32, _ state: Span<u32>) -> bool {
+        if AstArena.nodeKind(ast, exprNode) != AstKind.call() {
+            return false
+        }
+        let callee: u32 = AstArena.nodeA(ast, exprNode)
+        let ck: u32 = AstArena.nodeKind(ast, callee)
+        var s: u32 = 0xFFFF_FFFF
+        if ck == AstKind.ident() {
+            s = SemaTable.lookup(syms, symbolCount: state[2], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, callee)))
+        }
+        else if ck == AstKind.member() && AstArena.nodeKind(ast, AstArena.nodeA(ast, callee)) == AstKind.ident() {
+            s = SemaTable.lookup(syms, symbolCount: state[2], SemaTable.qualHash(src, tokens, ownerToken: AstArena.nodeToken(ast, AstArena.nodeA(ast, callee)), nameToken: AstArena.nodeToken(ast, callee)))
+        }
+        if s == 0xFFFF_FFFF {
+            return false
+        }
+        let rh: u64 = SemaTable.symbolReturnOwnerHash(syms, s)
+        rh != 0 && OwnershipLinear.isLinearByPrefix(syms, prefixHash: rh, symCount: state[2])
+    }
+
+    /// Rejects any `return` statement inside a `defer` body (`SR-03`: control-flow escape out of `defer`).
+    pub static fun rejectDeferReturn(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        blk: u32, depth: u32, state: inout Span<u32>
+    ) {
+        if blk == 0 || depth > 16 {
+            return
+        }
+        let k: u32 = AstArena.nodeKind(ast, blk)
+        if k == AstKind.returnStatement() {
+            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, blk), code: OwnershipEnv.codeLinearLeak(), &state)
+            return
+        }
+        if k == AstKind.block() {
+            let off = AstArena.nodeA(ast, blk) as usize
+            let cnt = AstArena.nodeB(ast, blk) as usize
+            for i in 0..cnt {
+                if off +% i < extra.count {
+                    OwnershipLinear.rejectDeferReturn(src, tokens, ast, extra, blk: extra[off +% i], depth: depth +% 1, &state)
+                }
+            }
+            return
+        }
+        if k == AstKind.ifStatement() {
+            let pair = AstArena.nodeB(ast, blk) as usize
+            if pair +% 1 < extra.count {
+                OwnershipLinear.rejectDeferReturn(src, tokens, ast, extra, blk: extra[pair], depth: depth +% 1, &state)
+                OwnershipLinear.rejectDeferReturn(src, tokens, ast, extra, blk: extra[pair +% 1], depth: depth +% 1, &state)
+            }
+        }
+    }
+
+    /// Rejects an expression statement that discards a newly-constructed or returned linear value (e.g. `L(v: 1)` or `make()`).
     pub static fun rejectDiscardedLinearExpr(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
         exprNode: u32, state: inout Span<u32>
@@ -120,7 +197,9 @@ pub struct OwnershipLinear {
             return
         }
         let owner: u32 = OwnershipEnv.ownerToken(ast, typeNode: 0, initNode: exprNode)
-        if owner != 0xFFFF_FFFF && OwnershipLinear.linearFlagFor(src, tokens, syms, owner: owner, state) != 0 {
+        let isLin: bool = (owner != 0xFFFF_FFFF && OwnershipLinear.linearFlagFor(src, tokens, syms, owner: owner, state) != 0)
+            || OwnershipLinear.callReturnsLinear(src, tokens, ast, syms, exprNode: exprNode, state)
+        if isLin {
             OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, exprNode), code: OwnershipEnv.codeLinearLeak(), &state)
         }
     }

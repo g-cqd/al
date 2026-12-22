@@ -366,22 +366,27 @@ pub struct InvariantScan {
         }
     }
 
+    private static fun isValidCompoundTarget(aop: u32, b: usize, _ env: Span<u64>, _ rv: Span<u64>) -> bool {
+        (aop == 79 || aop == 92 || aop == 80 || aop == 93) && b != 0xFFFF_FFFF && (env[b +% 3] & 3) == 0 && (rv[2] & 3) == 0
+    }
+
     private static fun applyCompoundField(
         aop: u32, fh: u32, b: usize, _ rv: Span<u64>, env: inout Span<u64>
     ) {
-        let isAdd: bool = aop == 79 || aop == 92
-        let isSub: bool = aop == 80 || aop == 93
-        guard (isAdd || isSub) && b != 0xFFFF_FFFF && (env[b +% 3] & 3) == 0 && (rv[2] & 3) == 0 else {
+        guard InvariantScan.isValidCompoundTarget(aop: aop, b: b, env, rv) else {
             InvariantEnv.bindField(&env, k: fh, lo: 0, hi: 0, ub: 3)
             return
         }
+        let isAdd: bool = aop == 79 || aop == 92
         let aLo = env[b +% 1] as i64
         let aHi = env[b +% 2] as i64
         let bLo = rv[0] as i64
         let bHi = rv[1] as i64
-        let lo: i64 = isAdd ? (aLo +% bLo) : (aLo -% bHi)
-        let hi: i64 = isAdd ? (aHi +% bHi) : (aHi -% bLo)
-        InvariantEnv.bindField(&env, k: fh, lo: lo, hi: hi, ub: 0)
+        if aop == 93 && aLo < bHi {
+            InvariantEnv.bindField(&env, k: fh, lo: 0, hi: 0, ub: 3)
+            return
+        }
+        InvariantEnv.bindField(&env, k: fh, lo: isAdd ? (aLo +% bLo) : (aLo -% bHi), hi: isAdd ? (aHi +% bHi) : (aHi -% bLo), ub: 0)
         if bLo == 1 && bHi == 1 {
             env[3] = ((fh as u64) << 32) | (isAdd ? 1 : 2)
         }

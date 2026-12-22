@@ -324,8 +324,21 @@ pub struct PureCliTools {
         totalErrs == 0 ? 0 : 1
     }
 
+    private static fun isConcurrencyToken(_ srcSlice: Span<u8>, tk: u64) -> bool {
+        let kind = ((tk >> 56) & 0xFF) as u32
+        if kind != 25 && kind != 26 && kind != 90 {
+            return false
+        }
+        AstArena.tokenIsWord(srcSlice, tk, 0x636E797361, len: 5)
+            || AstArena.tokenMatches(srcSlice, tk, b"extern")
+            || AstArena.tokenIsLongWord(srcSlice, tk, 0x756F72476B736154, 0x70, len: 9)
+            || AstArena.tokenIsLongWord(srcSlice, tk, 0x6F69746361676973, 0x6E, len: 9)
+            || AstArena.tokenIsLongWord(srcSlice, tk, 0x5F64616572687470, 0x657461657263, len: 14)
+            || AstArena.tokenIsLongWord(srcSlice, tk, 0x6863746170736964, 0x636E7973615F, len: 14)
+    }
+
     /// Sound single-thread escape check for `--whole-program` atomic demotion (Breakthrough C):
-    /// returns `true` iff ANY module in the closed graph references `async`, `TaskGroup`, or `pthread_create`.
+    /// returns `true` iff ANY module in the closed graph references `async`, `extern`, `TaskGroup`, or `pthread_create`.
     pub static fun hasConcurrentThreadSpawn(
         fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>,
         _ tokPool: Span<u64>, _ fileMeta: Span<u32>
@@ -342,17 +355,8 @@ pub struct PureCliTools {
                 if tO +% k >= tokPool.count {
                     break
                 }
-                let tk: u64 = tokPool[tO +% k]
-                let kind = ((tk >> 56) & 0xFF) as u32
-                if kind == 25 || kind == 26 || kind == 90 {
-                    if AstArena.tokenIsWord(srcSlice, tk, 0x636E797361, len: 5)
-                        || AstArena.tokenIsLongWord(srcSlice, tk, 0x756F72476B736154, 0x70, len: 9)
-                        || AstArena.tokenIsLongWord(srcSlice, tk, 0x6F69746361676973, 0x6E, len: 9)
-                        || AstArena.tokenIsLongWord(srcSlice, tk, 0x5F64616572687470, 0x657461657263, len: 14)
-                        || AstArena.tokenIsLongWord(srcSlice, tk, 0x6863746170736964, 0x636E7973615F, len: 14)
-                    {
-                        return true
-                    }
+                if PureCliTools.isConcurrencyToken(srcSlice, tk: tokPool[tO +% k]) {
+                    return true
                 }
             }
         }

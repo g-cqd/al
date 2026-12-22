@@ -3,7 +3,7 @@
 /// Handles chained call/struct owner inference, struct binary operators, optional `nil` comparisons,
 /// identifier lookup, numeric/noop literal lowering, and 8-byte GEP scalar field fast-paths.
 /// Pure synthetic-token and literal-constructor hashing live in `compiler.emit.llvm_synth_tok`.
-mod compiler.emit.llvm_expr_p2
+proven mod compiler.emit.llvm_expr_p2
 
 use compiler.abi.wire
 use compiler.ast.arena

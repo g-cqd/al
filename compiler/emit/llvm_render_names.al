@@ -280,7 +280,23 @@ pub struct LlvmRenderNames {
         LlvmRenderNames.putS(")\n", &out, &cur)
     }
 
-    // style:disable:next lint function_body_length -- one statement per line (no ';' separators); straight-line crypto/IR kernel, split tracked
+    private static fun renderPhi(_ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32, aux: u64, out: inout Span<u8>, cur: inout Span<u32>) {
+        LlvmRenderNames.putS("  ", &out, &cur)
+        LlvmRenderNames.putRegister(&out, &cur, dst)
+        LlvmRenderNames.putS(" = phi ", &out, &cur)
+        LlvmRenderNames.putType(&out, &cur, ty)
+        LlvmRenderNames.putS(" [ ", &out, &cur)
+        LlvmRenderNames.putRegister(&out, &cur, lhs)
+        LlvmRenderNames.putS(", %", &out, &cur)
+        LlvmRenderNames.putLabel(&out, &cur, (aux & 0xFFFF_FFFF) as u32)
+        LlvmRenderNames.putS(" ], [ ", &out, &cur)
+        LlvmRenderNames.putRegister(&out, &cur, rhs)
+        LlvmRenderNames.putS(", %", &out, &cur)
+        LlvmRenderNames.putLabel(&out, &cur, ((aux >> 32) & 0xFFFF_FFFF) as u32)
+        LlvmRenderNames.putS(" ]\n", &out, &cur)
+    }
+
+    /// Renders struct construction, field extraction, default return, and PHI nodes.
     pub static fun renderStructOps(_ op: LlvmOp, _ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32, aux: u64, out: inout Span<u8>, cur: inout Span<u32>) {
         switch op.code {
             case 36 {
@@ -321,21 +337,7 @@ pub struct LlvmRenderNames {
                 LlvmRenderNames.putType(&out, &cur, ty)
                 LlvmRenderNames.putS(" zeroinitializer\n", &out, &cur)
             }
-            case 40 {
-                LlvmRenderNames.putS("  ", &out, &cur)
-                LlvmRenderNames.putRegister(&out, &cur, dst)
-                LlvmRenderNames.putS(" = phi ", &out, &cur)
-                LlvmRenderNames.putType(&out, &cur, ty)
-                LlvmRenderNames.putS(" [ ", &out, &cur)
-                LlvmRenderNames.putRegister(&out, &cur, lhs)
-                LlvmRenderNames.putS(", %", &out, &cur)
-                LlvmRenderNames.putLabel(&out, &cur, (aux & 0xFFFF_FFFF) as u32)
-                LlvmRenderNames.putS(" ], [ ", &out, &cur)
-                LlvmRenderNames.putRegister(&out, &cur, rhs)
-                LlvmRenderNames.putS(", %", &out, &cur)
-                LlvmRenderNames.putLabel(&out, &cur, ((aux >> 32) & 0xFFFF_FFFF) as u32)
-                LlvmRenderNames.putS(" ]\n", &out, &cur)
-            }
+            case 40 { LlvmRenderNames.renderPhi(ty, dst: dst, lhs: lhs, rhs: rhs, aux: aux, &out, &cur) }
             default { LlvmObjRender.renderObjectOrError(op, ty, dst: dst, lhs: lhs, rhs: rhs, aux: aux, &out, &cur) }
         }
     }

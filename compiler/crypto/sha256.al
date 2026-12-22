@@ -112,7 +112,23 @@ pub struct SelfHostSha256: Sendable {
         k[63] = 0xc67178f2
     }
 
-    // style:disable:next lint function_body_length -- straight-line FIPS 180-4 64-round compression
+    private static fun expandSchedule(_ buf: Span<u8>, at base: usize, w: inout Span<u32>)
+    spec {
+        effects no_alloc, no_recursion
+        requires w.count >= 64 && base <= 1_000_000_000 && base + 64 <= buf.count
+    } {
+        for i in 0..16 {
+            w[i] = SelfHostSha256.loadBe32(buf, at: base + i * 4)
+        }
+        for i in 16..64 {
+            let w15: u32 = w[i - 15]
+            let w2: u32 = w[i - 2]
+            let s0: u32 = SelfHostSha256.rotr(w15, by: 7) ^ SelfHostSha256.rotr(w15, by: 18) ^ (w15 >> 3)
+            let s1: u32 = SelfHostSha256.rotr(w2, by: 17) ^ SelfHostSha256.rotr(w2, by: 19) ^ (w2 >> 10)
+            w[i] = w[i - 16] +% s0 +% w[i - 7] +% s1
+        }
+    }
+
     private static fun compressAt(
         h: inout Span<u32>,
         _ buf: Span<u8>,
@@ -125,20 +141,7 @@ pub struct SelfHostSha256: Sendable {
         requires h.count >= 8 && k.count >= 64 && w.count >= 64
         requires base <= 1_000_000_000 && base + 64 <= buf.count
     } {
-        for i in 0..16 {
-            w[i] = SelfHostSha256.loadBe32(buf, at: base + i * 4)
-        }
-        for i in 16..64 {
-            let w15: u32 = w[i - 15]
-            let w2: u32 = w[i - 2]
-            let s0: u32 = SelfHostSha256.rotr(w15, by: 7)
-            ^ SelfHostSha256.rotr(w15, by: 18)
-            ^ (w15 >> 3)
-            let s1: u32 = SelfHostSha256.rotr(w2, by: 17)
-            ^ SelfHostSha256.rotr(w2, by: 19)
-            ^ (w2 >> 10)
-            w[i] = w[i - 16] +% s0 +% w[i - 7] +% s1
-        }
+        SelfHostSha256.expandSchedule(buf, at: base, &w)
         var a: u32 = h[0]
         var b: u32 = h[1]
         var c: u32 = h[2]
@@ -148,16 +151,10 @@ pub struct SelfHostSha256: Sendable {
         var g: u32 = h[6]
         var hh: u32 = h[7]
         for i in 0..64 {
-            let sig1: u32 = SelfHostSha256.rotr(e, by: 6)
-            ^ SelfHostSha256.rotr(e, by: 11)
-            ^ SelfHostSha256.rotr(e, by: 25)
-            let ch: u32 = (e & f) ^ ((~e) & g)
-            let temp1: u32 = hh +% sig1 +% ch +% k[i] +% w[i]
-            let sig0: u32 = SelfHostSha256.rotr(a, by: 2)
-            ^ SelfHostSha256.rotr(a, by: 13)
-            ^ SelfHostSha256.rotr(a, by: 22)
-            let maj: u32 = (a & b) ^ (a & c) ^ (b & c)
-            let temp2: u32 = sig0 +% maj
+            let sig1: u32 = SelfHostSha256.rotr(e, by: 6) ^ SelfHostSha256.rotr(e, by: 11) ^ SelfHostSha256.rotr(e, by: 25)
+            let temp1: u32 = hh +% sig1 +% ((e & f) ^ ((~e) & g)) +% k[i] +% w[i]
+            let sig0: u32 = SelfHostSha256.rotr(a, by: 2) ^ SelfHostSha256.rotr(a, by: 13) ^ SelfHostSha256.rotr(a, by: 22)
+            let temp2: u32 = sig0 +% ((a & b) ^ (a & c) ^ (b & c))
             hh = g
             g = f
             f = e

@@ -173,13 +173,11 @@ pub struct SHA256: CryptographicDigest, Sendable {
         SHA256.initializeConstantsHigh(&k)
     }
 
-    // style:disable:next lint function_body_length -- one statement per line (no ';' separators); straight-line crypto/IR kernel, split tracked
-    private static fun compressBlock(h: inout Span<u32>, _ block: Span<u8>, _ k: Span<u32>)
+    private static fun expandSchedule(_ block: Span<u8>, w: inout Span<u32>)
     spec {
         effects constant_time, no_alloc, no_recursion
-        requires h.count >= 8 && block.count >= 64 && k.count >= 64
+        requires block.count >= 64 && w.count >= 64
     } {
-        var w = Span<u32>(stack: 64)
         for i in 0..16 {
             w[i] = SHA256.loadBE32(block, at: i * 4)
         }
@@ -190,6 +188,15 @@ pub struct SHA256: CryptographicDigest, Sendable {
             let s1: u32 = SHA256.rotr(w2, by: 17) ^ SHA256.rotr(w2, by: 19) ^ (w2 >> 10)
             w[i] = w[i - 16] +% s0 +% w[i - 7] +% s1
         }
+    }
+
+    private static fun compressBlock(h: inout Span<u32>, _ block: Span<u8>, _ k: Span<u32>)
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires h.count >= 8 && block.count >= 64 && k.count >= 64
+    } {
+        var w = Span<u32>(stack: 64)
+        SHA256.expandSchedule(block, &w)
         var a: u32 = h[0]
         var b: u32 = h[1]
         var c: u32 = h[2]
@@ -212,14 +219,14 @@ pub struct SHA256: CryptographicDigest, Sendable {
             b = a
             a = temp1 +% temp2
         }
-        h[0] = h[0] +% a
-        h[1] = h[1] +% b
-        h[2] = h[2] +% c
-        h[3] = h[3] +% d
-        h[4] = h[4] +% e
-        h[5] = h[5] +% f
-        h[6] = h[6] +% g
-        h[7] = h[7] +% hh
+        h[0] +%= a
+        h[1] +%= b
+        h[2] +%= c
+        h[3] +%= d
+        h[4] +%= e
+        h[5] +%= f
+        h[6] +%= g
+        h[7] +%= hh
         ConstantTime.wipe(&w)
     }
 
@@ -299,7 +306,6 @@ pub struct SHA256: CryptographicDigest, Sendable {
     /// (and bit-exact constant-time LLVM IR helpers on non-ARM64 targets).
     ///
     /// @req(FIPS-180-4)
-    // style:disable:next lint function_body_length -- one statement per line (no ';' separators); straight-line crypto/IR kernel, split tracked
     private static fun compressBlockSimd(h: inout Span<u32>, _ blk: Span<u8>, _ k: Span<u32>)
     spec {
         effects constant_time, no_alloc, no_recursion
@@ -313,68 +319,31 @@ pub struct SHA256: CryptographicDigest, Sendable {
         var w1 = Simd4<u32>.load(blk, at: 16).bswap()
         var w2 = Simd4<u32>.load(blk, at: 32).bswap()
         var w3 = Simd4<u32>.load(blk, at: 48).bswap()
-        var t: Simd4<u32> = w0.add(Simd4<u32>.load(k, at: 0))
+        for q in 0..3 {
+            let base: usize = q * 16
+            var t: Simd4<u32> = w0.add(Simd4<u32>.load(k, at: base))
+            var p: Simd4<u32> = ab
+            ab = ab.sha256h(ef, t)
+            ef = ef.sha256h2(p, t)
+            w0 = w0.sha256su0(w1).sha256su1(w2, w3)
+            t = w1.add(Simd4<u32>.load(k, at: base + 4))
+            p = ab
+            ab = ab.sha256h(ef, t)
+            ef = ef.sha256h2(p, t)
+            w1 = w1.sha256su0(w2).sha256su1(w3, w0)
+            t = w2.add(Simd4<u32>.load(k, at: base + 8))
+            p = ab
+            ab = ab.sha256h(ef, t)
+            ef = ef.sha256h2(p, t)
+            w2 = w2.sha256su0(w3).sha256su1(w0, w1)
+            t = w3.add(Simd4<u32>.load(k, at: base + 12))
+            p = ab
+            ab = ab.sha256h(ef, t)
+            ef = ef.sha256h2(p, t)
+            w3 = w3.sha256su0(w0).sha256su1(w1, w2)
+        }
+        var t: Simd4<u32> = w0.add(Simd4<u32>.load(k, at: 48))
         var p: Simd4<u32> = ab
-        ab = ab.sha256h(ef, t)
-        ef = ef.sha256h2(p, t)
-        w0 = w0.sha256su0(w1).sha256su1(w2, w3)
-        t = w1.add(Simd4<u32>.load(k, at: 4))
-        p = ab
-        ab = ab.sha256h(ef, t)
-        ef = ef.sha256h2(p, t)
-        w1 = w1.sha256su0(w2).sha256su1(w3, w0)
-        t = w2.add(Simd4<u32>.load(k, at: 8))
-        p = ab
-        ab = ab.sha256h(ef, t)
-        ef = ef.sha256h2(p, t)
-        w2 = w2.sha256su0(w3).sha256su1(w0, w1)
-        t = w3.add(Simd4<u32>.load(k, at: 12))
-        p = ab
-        ab = ab.sha256h(ef, t)
-        ef = ef.sha256h2(p, t)
-        w3 = w3.sha256su0(w0).sha256su1(w1, w2)
-        t = w0.add(Simd4<u32>.load(k, at: 16))
-        p = ab
-        ab = ab.sha256h(ef, t)
-        ef = ef.sha256h2(p, t)
-        w0 = w0.sha256su0(w1).sha256su1(w2, w3)
-        t = w1.add(Simd4<u32>.load(k, at: 20))
-        p = ab
-        ab = ab.sha256h(ef, t)
-        ef = ef.sha256h2(p, t)
-        w1 = w1.sha256su0(w2).sha256su1(w3, w0)
-        t = w2.add(Simd4<u32>.load(k, at: 24))
-        p = ab
-        ab = ab.sha256h(ef, t)
-        ef = ef.sha256h2(p, t)
-        w2 = w2.sha256su0(w3).sha256su1(w0, w1)
-        t = w3.add(Simd4<u32>.load(k, at: 28))
-        p = ab
-        ab = ab.sha256h(ef, t)
-        ef = ef.sha256h2(p, t)
-        w3 = w3.sha256su0(w0).sha256su1(w1, w2)
-        t = w0.add(Simd4<u32>.load(k, at: 32))
-        p = ab
-        ab = ab.sha256h(ef, t)
-        ef = ef.sha256h2(p, t)
-        w0 = w0.sha256su0(w1).sha256su1(w2, w3)
-        t = w1.add(Simd4<u32>.load(k, at: 36))
-        p = ab
-        ab = ab.sha256h(ef, t)
-        ef = ef.sha256h2(p, t)
-        w1 = w1.sha256su0(w2).sha256su1(w3, w0)
-        t = w2.add(Simd4<u32>.load(k, at: 40))
-        p = ab
-        ab = ab.sha256h(ef, t)
-        ef = ef.sha256h2(p, t)
-        w2 = w2.sha256su0(w3).sha256su1(w0, w1)
-        t = w3.add(Simd4<u32>.load(k, at: 44))
-        p = ab
-        ab = ab.sha256h(ef, t)
-        ef = ef.sha256h2(p, t)
-        w3 = w3.sha256su0(w0).sha256su1(w1, w2)
-        t = w0.add(Simd4<u32>.load(k, at: 48))
-        p = ab
         ab = ab.sha256h(ef, t)
         ef = ef.sha256h2(p, t)
         t = w1.add(Simd4<u32>.load(k, at: 52))
