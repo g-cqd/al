@@ -65,7 +65,8 @@ pub fun safeRatio(_ a: u64, _ b: u64) -> u64 {
 `al` gives you clean, deterministic cleanup and rollback on scope exit:
 
 1. **`defer { ... }`** — executes in reverse LIFO order on **every** exit (normal return or `throw`).
-2. **`defer(on_error) { ... }`** (also accepted as `defer on_error { ... }`) — executes **only** when the enclosing scope exits via `throw`:
+2. **`defer(on_error) { ... }`** (also accepted as `defer on_error { ... }`) — executes **only** when the enclosing scope exits via `throw`.
+3. **`defer { err in ... }`** — executes on error exit and binds `err` to the exact thrown error value:
 
 ```al
 pub fun trackedDivide(_ a: u64, by b: u64, counters: inout Span<u64>) throws(MathError) -> u64
@@ -77,8 +78,6 @@ spec {
     try divide(a, by: b)
 }
 ```
-
-*(Note: optional error-binding `defer { error in ... }` is tracked in `docs/IMPLEMENTATION_GAPS.md`.)*
 
 ## Testing Throwing Code
 

@@ -12,7 +12,7 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | Command | Usage | Description |
 | --- | --- | --- |
 | `al run` | `al run [--auto] <file.al>` | Type-checks, compiles via in-process LLVM 23 ORC LLJIT, and executes `main()` |
-| `al test` / `al jit` | `al test [--auto] [--filter <pat>] <file_or_dir>` | Runs `suite`/`test` blocks (`expect`, `require`, `expectTrap`) natively via ORC LLJIT |
+| `al test` / `al jit` | `al test [--auto] [--filter <pat>] [--timeout <ms>] [--check-leaks] <file_or_dir>` | Runs `suite`/`test` blocks (`expect`, `require`, `expectTrap`) natively via ORC LLJIT |
 | `al check` | `al check [--auto] <file_or_dir>` | Runs parser, type checker, ownership checker, and effect/policy checks |
 | `al verify` | `al verify [--auto] [--certify-rup] <file_or_dir>` | Runs built-in spec, invariant, protocol-axiom, and SAT/RUP verification |
 | `al build` | `al build [-O0\|-O1\|-O2\|-O3] [--auto] <file.al> -o <bin>` | Direct zero-text parallel `LLVMBuild*` + `ld_prime` native binary build |
@@ -35,11 +35,14 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `al leaks` | `al leaks [--auto] <file_or_dir>` | Static leak & ownership-escape analyzer (`std/diagnostics/arcleak.al`) |
 | `al search` | `al search [--query <pat>] <file_or_dir>` | Fast AST/symbol search across `.al` sources (`std/tools/search.al`) |
 | `al doc` | `al doc [--auto] <file_or_dir> [-o <out.md>]` | Extracts public API documentation summary and Markdown output |
-| `al audit` | `al audit [--auto] <file_or_dir>` | Runs security & trust-boundary audit checks |
+| `al audit` | `al audit [--auto] [--strict-ct] [--export-smt] <file_or_dir>` | Runs security, constant-time, and trust-boundary audit checks |
+| `al coverage` | `al coverage [--auto] <file_or_dir>` | Reports function, spec, and test coverage across modules |
+| `al obligations` | `al obligations [--auto] <file_or_dir>` | Inventories `requires`, `ensures`, `invariant`, and `axiom` formal obligations |
 | `al cert-ct` | `al cert-ct <object.o>` | Post-RA machine-code constant-time certification on compiled ARM64/x86-64 objects |
 | `al sarif` | `al sarif [--auto] <file_or_dir> [-o <out.sarif>]` | Emits SARIF static analysis diagnostics |
 | `al mutate` | `al mutate [--auto] <file.al>` | Runs mutation testing against your `suite`/`test` coverage |
-| `al pkg` | `al pkg [--auto] <file.al>` | Resolves and lists package module sources |
+| `al pkg` | `al pkg <init\|check\|build\|tree\|sbom> [path]` | Package manifest, dependency tree, build, and SBOM workflows |
+| `al dev` | `al dev <file.al>` | Fast single-pass TPDE development runner |
 | `al bench` | `al bench <file.al>` | Runs pure-`al` microbenchmarks |
 | `al bench-suite` | `al bench-suite` | Runs the built-in compiler and stdlib benchmark suite |
 | `al lsp` | `al lsp` | Starts the built-in Language Server Protocol server over stdio |
@@ -63,6 +66,9 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `--opt-notes` | `build`, `build-obj` | Prints LLVM optimization pass diagnostics |
 | `-i`, `--in-place`, `--check` | `format` | Formats files in-place (`-i`/`--in-place`) or verifies formatting without writing (`--check`) |
 | `--filter <pat>` | `test` | Runs only tests whose name contains `<pat>` |
+| `--timeout <ms>` | `test` | Sets per-test execution timeout in milliseconds |
+| `--check-leaks` | `test` | Checks for unfreed arenas/allocations after test execution |
+| `--strict-ct` / `--export-smt` | `audit` | Enforces strict constant-time audit checks or exports SMT obligations |
 | `--single-thread` | `build`, `check`, `verify`, `test` | Disables parallel module compilation workers |
 | `--allow-legacy-naming` | `lint` | Permits legacy C-ABI `snake_case` wrapper names during lint |
 
@@ -85,6 +91,6 @@ For textual LLVM IR or portable ANSI C11, use the dedicated `al emit-llvm` and `
 | `compiler/selfhost_verify.sh` | `bash compiler/selfhost_verify.sh` | Full pure-`al` `compiler/` self-host, RUP proofs, cross-target & ORC LLJIT gate |
 | `conformance/run-all.sh` | `bash conformance/run-all.sh` | Pure-`al` conformance gate across 21 core wire/protocol modules (ZERO Swift) |
 
-> **Planned CLI Additions:** Remaining subcommands and flags being wired into `al_pure_cli.al` — including `al pkg <init|check|build|tree|sbom>`, `al dev`, `al coverage`, `al obligations`, `al test --filter`, `--timeout`, `--check-leaks`, `--sanitize=thread`, and `al doc --check` — are tracked in `docs/IMPLEMENTATION_GAPS.md`.
+> **Planned CLI Additions:** Remaining flags tracked in `docs/IMPLEMENTATION_GAPS.md` include `al test --sanitize=thread`, `al doc --check`, and cross-target `--all-targets`/`--min-os`/`--debug`/`--no-proof-cache`.
 
 See also: [Language Reference](/reference/02-language-reference/) and [Official Style Guide](/style-guide/).

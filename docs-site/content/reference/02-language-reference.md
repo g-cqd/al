@@ -54,8 +54,9 @@ Compile-time synthesis expands into plain `al` code before verification and code
 | Form | Syntax | Status / Meaning |
 | --- | --- | --- |
 | Value & schema derives | `@derive(Equatable, Hashable, Codable, Observable)` | **Shipped:** synthesizes structural equality, hashing, field-keyed `Codable` (`@field(N)`), and inline dirty-mask observation (`@ObservationIgnored`) |
+| Hygienic declarative macros | `macro sq(x) = x *% x` | **Shipped:** hygienic expression-macro expansion (`compiler/emit/macro_expand.al`) |
 | Property wrappers | `@propertyWrapper` | **Shipped:** backing storage & `wrappedValue` lowering |
-| Planned macros & DSLs | `macro name(a) = expr`, `macro fun`, `@resultBuilder`, `@OptionSet`, `@CaseIterable`, `@dynamicMemberLookup` | **Tracked in `docs/IMPLEMENTATION_GAPS.md`:** syntax parses in `al check`; runtime expansion/lowering is in progress |
+| Planned macros & DSLs | `macro fun`, `@resultBuilder`, `@OptionSet`, `@CaseIterable`, `@dynamicMemberLookup` | **Tracked in `docs/IMPLEMENTATION_GAPS.md`:** syntax parses in `al check`; runtime expansion/lowering is in progress |
 
 ## Receivers, Parameter Modes & Computed Properties
 

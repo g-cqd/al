@@ -13,12 +13,14 @@ Pass `--auto` to any `al` command to automatically discover and load transitive 
 
 ```sh
 al resolve --auto src/app.al     # Print the resolved transitive import graph
-al pkg --auto src/app.al         # List resolved package module sources
+al pkg init                      # Scaffold a new package manifest
+al pkg tree src/app.al           # Print resolved package dependency tree
+al pkg check src/app.al          # Verify package manifest & modules
+al pkg build src/app.al          # Build package targets
+al pkg sbom src/app.al           # Emit CycloneDX/SPDX package SBOM
 al check --auto src/app.al       # Type-check the module and all transitive imports
 al build -O3 --auto src/app.al -o build/app
 ```
-
-*(Note: full `al.toml` manifest workflows — `al pkg init`, `al pkg check`, `al pkg build`, `al pkg tree`, and `al pkg sbom` backed by `std/tools/pkg.al` — are tracked in `docs/IMPLEMENTATION_GAPS.md`.)*
 
 ## Built-In Testing (`suite`, `test`, `expect`, `require`)
 
@@ -51,11 +53,12 @@ Run tests directly via ORC LLJIT:
 ```sh
 al test --auto src/app.al                     # Run every test in src/app.al with transitive imports
 al test --auto --filter "ring" src/app.al     # Run only tests whose name matches "ring"
+al test --auto --timeout 5000 --check-leaks src/app.al  # Enforce timeout and leak checks
 al test --auto std/math/checked.al            # Run a single stdlib module's test suite
 al mutate --auto src/app.al                   # Run mutation testing against your test suite
 ```
 
-*(Note: `--timeout`, `--check-leaks`, and `--sanitize=thread` are tracked in `docs/IMPLEMENTATION_GAPS.md`.)*
+*(Note: `--sanitize=thread` is tracked in `docs/IMPLEMENTATION_GAPS.md`.)*
 
 ## Single-Source Documentation (`al doc`)
 

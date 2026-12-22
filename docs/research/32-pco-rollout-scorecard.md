@@ -17,7 +17,7 @@ Measured on Apple M2 Pro (macOS 27.2, `arm64`, LLVM 23.1.4) via `scripts/bench_p
 | Metric | Wave 0 Baseline (`bf6cb2e4`) | Checkpoint 1 (`568b52f9`, 5/9) | Checkpoint 2 (`7eb612bd` / `322dd798`, **14/14**) | Total Verified Delta |
 | --- | ---: | ---: | ---: | --- |
 | **Red-TDD SOTA/PCO Waves (`--strict`)** | `0 GREEN / 9 RED` (`10/10`) | `5 GREEN / 4 RED` (`15/15`) | **`14 GREEN-DONE / 0 RED-TODO` (`30/30` PASS!)** | **ALL 14 WAVES LOCKED GREEN** |
-| **Adversarial Soundness Suite** | `124/124` (`14` gaps) | `135/135` (`3` gaps) | **`136/136` PASS (`2` gaps left out of 37!)** | **`12` soundness gaps closed & promoted** |
+| **Adversarial Soundness Suite** | `124/124` (`14` gaps) | `135/135` (`3` gaps) | **`139/139` PASS (`0` gaps left — all `37/37` CLOSED on `fd98ca77`!)** | **ALL 37 SOUNDNESS GAPS CLOSED** |
 | **`build/al-bench` `__text` (`-O3` / `--lto=thin`)** | `122,976 B` (`148` trap br = `10.4%`) | `63,760 B` (`79` trap br = `6.2%`) | **`63,760 B` (`-O3`) / `61,328 B` (`--lto=thin`, `451 ms`)** | **`-50.1%` smaller `__text`**, **`-46.6%` trap branches** |
 | **`build/al` (`227+` compiler modules) `brk` & trap %** | `1,028,632 B` (`274` `brk`, `7.3%` trap br) | `1,040,140 B` (`235` `brk`, `7.0%`) | **`1,076,604 B` (`241` `brk`, `6.9%` trap br)** | **`-12.0%` `brk` traps** despite 14 new passes + `spec_safety` |
 | `Benchmarks/cross_lang/bench.al` `LOG` (`32 MiB`) | `23.04 ms` | `22.43 ms` | **`22.53 ms` (`1.49 GB/s`)** | **Beats Zig (`23.07 ms`) & Go (`23.73 ms`)** |
@@ -51,9 +51,9 @@ Measured on Apple M2 Pro (macOS 27.2, `arm64`, LLVM 23.1.4) via `scripts/bench_p
 
 | Wave | Theory Optimization Family | Red-TDD Fixture | Structural IR / Target Gate | Mandatory Soundness Guard | Status |
 | --- | --- | --- | --- | --- | --- |
-| **W15** | **`T4c`: Runtime Power-of-Two `invariant` (`x % cap → x & (cap - 1)`)** | `fixtures/verify/pco/15_pow2_mod_mask.al` | Runtime `x % cap` with `requires cap > 0 && (cap & (cap - 1)) == 0` emits `and` (`0` `urem`), **`4.78×`** ceiling | `TheoryOpt` + `CT-6` secret guard | `[PENDING PUSH]` |
-| **W16** | **`T2a`: Galois-Domain `(a + b) % m` → Conditional Subtract** | `fixtures/verify/pco/16_galois_add_mod.al` | `requires a < m && b < m` lowers `(a + b) % m` to `select` (`0` `urem`), **`2.95×`** ceiling | `TheoryOpt` + overflow-freedom check | `[RED-TODO]` |
-| **W17** | **`U5`: 2-Adic Hensel Inverse Odd Divisibility (`x % d == 0`)** | `fixtures/verify/pco/17_hensel_divisibility.al` | Constant/proven odd `d` divisibility emits `mul + icmp ule` (`0` `urem`), **`1.82×`** ceiling | `AlgebraOpt` exact inverse witness | `[RED-TODO]` |
+| **W15** | **`T4c`: Runtime Power-of-Two `invariant` (`x % cap → x & (cap - 1)`)** | `fixtures/verify/pco/15_pow2_invariant_mod.al` | Runtime `x % cap` with `requires cap > 0 && (cap & (cap - 1)) == 0` emits `and` (**`0` `urem`**), **`4.78×`** ceiling | `TheoryOpt` + `CT-6` secret guard | **`[GREEN-DONE]`** (`fd98ca77`) |
+| **W16** | **`T2a`: Galois-Domain `(a + b) % m` → Conditional Subtract** | `fixtures/verify/pco/16_galois_bounded_mod.al` | `requires a < m && b < m` lowers `(a + b) % m` to `select` (`0` `urem`), **`2.95×`** ceiling | `TheoryOpt` + overflow-freedom check | `[RED-TODO]` |
+| **W17** | **`U5`: 2-Adic Hensel Inverse Odd Divisibility (`x % d == 0`)** | `fixtures/verify/pco/17_hensel_divisible.al` | Constant/proven odd `d` divisibility emits `mul + icmp ule` (`0` `urem`), **`1.82×`** ceiling | `AlgebraOpt` exact inverse witness | `[RED-TODO]` |
 | **W18** | **`T3`: 128-Bit ASCII Bitset Predicate (`(c < 64 ? lo : hi) >> ...`)** | `fixtures/verify/pco/18_ascii_bitset_pred.al` | Multi-range ASCII classification across `< 64` and `>= 64` lowers to branchless bitset test, **`2.02×`** ceiling | `TheoryOpt` + `CT-6` safe | `[RED-TODO]` |
 
 ---

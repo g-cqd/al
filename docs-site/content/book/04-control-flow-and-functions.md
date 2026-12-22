@@ -116,7 +116,7 @@ pub fun processBuffer(bytes: usize) spec { effects unsafe } {
 }
 ```
 
-2. **Error-only `defer(on_error) { ... }`** — executes only when the enclosing throwing scope exits via `throw`:
+2. **Error-only `defer(on_error) { ... }` and error-inspecting `defer { err in ... }`** — execute rollback logic only when the enclosing throwing scope exits via `throw` (with `defer { err in ... }` binding the exact thrown error value):
 
 ```al
 pub fun commitStep(_ shouldFail: bool, log: inout Span<u32>) throws(StepError) {
@@ -125,7 +125,5 @@ pub fun commitStep(_ shouldFail: bool, log: inout Span<u32>) throws(StepError) {
     if shouldFail { throw .aborted }
 }
 ```
-
-*(Note: error-binding `defer { error in ... }` is tracked in `docs/IMPLEMENTATION_GAPS.md`.)*
 
 3. **Automatic Linear Auto-Release:** Any `linear struct` implementing `pub consuming fun release()` (or `pub async consuming fun release()`) is released automatically in reverse LIFO order at scope exit — you do **not** need manual `defer { x.release() }` boilerplate!
