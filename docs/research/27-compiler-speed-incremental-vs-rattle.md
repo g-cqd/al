@@ -6,21 +6,21 @@
 
 ---
 
-## 1. Head-to-Head Scorecard: Baseline → Phase S1+S2 → Phase S3 vs `anthropics/rattle` Claims
+## 1. Head-to-Head Scorecard: Baseline → Phase S1+S2 → Phase S3 → Phase S4 vs `anthropics/rattle` Claims
 
-*(Measured on Apple M2 Pro 10-core macOS via `bash scripts/bench_compiler.sh` against the 126-module ~35k LOC self-hosted compiler graph)*
+*(Measured on Apple M2 Pro 10-core macOS via `bash scripts/bench_compiler.sh` against the self-hosted compiler graph — grown from 124 to **135 modules**, ~37k LOC!)*
 
-| Claim / Workload | `anthropics/rattle` (2026) | `al` Baseline (`d479af8f`) | `al` S1+S2 (`3f94c49e`) | **`al` Phase S3 (`a00bb261`)** | Total Speedup vs Baseline |
+| Claim / Workload | `anthropics/rattle` (2026) | `al` Baseline (`d479af8f`, 124f) | `al` S3 (`a00bb261`, 126f) | **`al` Phase S4 (`9ee6f3f5`, 135f)** | Total Speedup vs Baseline |
 |---|---|---|---|---|---|
-| **Self-host `-O3` bootstrap** | 4–6 hours (12 cores, 32 GiB) | `995 ms` (`1.2 MB`) | `974 ms` (`846 KB`) | **`~1.0–1.1 s`** (`854 KB`, 3-compiler DDC) | **>10,000× faster than Rattle** |
-| **Formal verification** | Minutes–hours (AnTT, 14 GiB) | `53.52 ms` (274 RUP) | `44.71 ms` (275 RUP) | **`13.19–14.58 ms`** (276 RUP proofs!) | **3.67×–4.06×** (**>10,000× vs Rattle**) |
-| **Static `al lint` (126 files)** | N/A | `30.23 ms` | `26.48 ms` | **`10.69–10.99 ms`** (`541` repo files: `149 ms`) | **2.75×–2.83×** |
-| **Type + ownership `al check`** | `--unproved` is memory-UNSAFE! | `43.86 ms` | `33.76 ms` (RSS `-47%`) | **`12.14–12.92 ms`** (**100% memory-safe!**) | **3.39×–3.61×** |
-| **Cold `-O0` (126 files)** | Hundreds of ms | `237.38 ms` | `162.03 ms` | **`136.58–171.18 ms`** | **1.39×–1.74×** |
-| **Incremental no-op (`-O0`/`-O2`)** | `< 100 ms` claim | `154.88 ms` (`8/8`) | `61.36 ms` (`125/125`) | **`21.44–27.49 ms`** (`126/126` HIT!) | **5.63×–7.22×** (**~4× faster than Rattle**) |
-| **Incremental 1-line comment edit** | `< 100 ms` claim | `214.19 ms` (`7/8`) | `63.50 ms` (`125/125`) | **`24.80–28.84 ms`** (`126/126` HIT!) | **7.43×–8.64×** (**~4× faster than Rattle**) |
-| **Incremental 1-line body edit (`-O0`)** | `< 100 ms` (`--unproved`, **UNSAFE**) | `248.33 ms` (`0/8` bust) | `115.35 ms` (`124/125`) | **`76.54–81.71 ms`** (`125/126` HIT, **SAFE!**) | **3.04×–3.24×** (**BEATS Rattle `<100ms` & SAFE!**) |
-| **Incremental 1-line body edit (`-O2`)** | N/A (O3 slow) | `960.72 ms` (`0/8` bust) | `155.81 ms` (`124/125`) | **`120.84–155.29 ms`** (`125/126` HIT!) | **6.19×–7.95×** |
+| **Self-host `-O3` bootstrap** | 4–6 hours (12 cores, 32 GiB) | `995 ms` (`1.2 MB`) | `~1.0 s` (`854 KB`) | **`1.01 s`** (135 files, 3-compiler DDC) | **>10,000× faster than Rattle** |
+| **Formal verification** | Minutes–hours (AnTT, 14 GiB) | `53.52 ms` (274 RUP) | `14.58 ms` (276 RUP) | **`16.05 ms`** (280+ RUP proofs, 135f) | **3.33×** (**>10,000× vs Rattle**) |
+| **Static `al lint` (compiler)** | N/A | `30.23 ms` | `10.99 ms` | **`11.37 ms`** (`545` repo files: `118 ms`) | **2.66×** |
+| **Type + ownership `al check`** | `--unproved` is memory-UNSAFE! | `43.86 ms` | `12.92 ms` | **`13.63 ms`** (**100% memory-safe!**) | **3.22×** |
+| **Cold `-O0` (compiler)** | Hundreds of ms | `237.38 ms` | `136.58–171.18 ms` | **`141.69 ms`** (135 files!) | **1.68×** |
+| **Incremental no-op (`-O0`/`-O2`)** | `< 100 ms` claim | `154.88 ms` (`8/8`) | `21.44–27.49 ms` (`126/126`) | **`30.54–32.76 ms`** (`135/135` HIT!) | **4.73×–5.07×** (**3× faster than Rattle**) |
+| **Incremental 1-line comment edit** | `< 100 ms` claim | `214.19 ms` (`7/8`) | `24.80–28.84 ms` (`126/126`) | **`33.63 ms`** (`135/135` HIT!) | **6.37×** (**3× faster than Rattle**) |
+| **Incremental 1-line body edit (`-O0`)** | `< 100 ms` (`--unproved`, **UNSAFE**) | `248.33 ms` (`0/8` bust) | `76.54–81.71 ms` (`125/126`) | **`72.47–74.32 ms`** (`134/135` HIT, **SAFE!**) | **3.34×–3.43×** (**BEATS Rattle `<100ms` & SAFE!**) |
+| **Incremental 1-line body edit (`-O2`)** | N/A (O3 slow) | `960.72 ms` (`0/8` bust) | `120.84–155.29 ms` (`125/126`) | **`110.24–116.28 ms`** (`134/135` HIT!) | **8.26×–8.71×** (`Warmup -O2`: **`-184 ms`**!) |
 | **Cache soundness & RSS** | 21/31 AnTT `⊥` via stale cache | `23,920 KiB` RSS | `12,656 KiB` (`-47%`) | **`11/11` adversarial soundness PASS** | Zero stale-cache miscompilations |
 
 ### Formally-Verified (`proven mod`) Runtime `-O3` Throughput (Apple M2 Pro, Zero C/Swift/Clang)
@@ -87,4 +87,4 @@ Every millisecond of the `155 ms` no-op / `253 ms` 1-line-edit incremental build
 | **S0** | `thread-13` | `scripts/bench_compiler.sh` + `scripts/test_inc_cache_soundness.sh` + this blueprint (`eda16f51`, `a315b50b`) | **DONE** — Automated scorecard & 11-case soundness gate |
 | **S1+S2** | `main` | Conditional macOS UI link (`-lSystem`), body/comment-invariant per-module `.o` cache, `.alkey` link-skip, 64KB SHA-256, compacted AST/tok pools, `-O3 --single-thread` bootstrap (`3f94c49e`) | **DONE** — No-op **`61 ms`**, 1-line `-O0` **`115 ms`**, 1-line `-O2` **`152 ms` (`6.17×`!)**, RSS **`-47%`**, `11/11` cache soundness PASS |
 | **S3** | `main` | Zero-lex `ImportScanner` + 8-core parallel front-end (`parseOnly`, `lint`, `check`, `verify`, `emit_llvm_bin`, `prepareUnits` SHA-256) (`a00bb261`) | **DONE** — `lint` **`11 ms`**, `check` **`12 ms`**, `verify` **`13–15 ms`**, no-op **`21–27 ms`**, 1-line `-O0` **`76–82 ms` (BEATS Rattle `<100ms` & SAFE!)**, 1-line `-O2` **`121–138 ms`**, `11/11` soundness PASS |
-| **S4 (Optional)** | `main` + `thread-13` | Sub-`50 ms` 1-file incremental (`al --daemon` warm `libLLVM` avoiding `13 ms` `dlopen`, ThinLTO / cross-shard inlining, single-thread atomic demotion benchmarks) | Optional further headroom beyond Rattle |
+| **S4** | `main` | Pre-verify `pruneDeadModuleFns` (strips ~120 internal RT helpers & ~2,600 decls), reusable per-worker `TargetMachine`, concurrent `libLLVM.dylib` preload (`9ee6f3f5`) | **DONE** — 1-line `-O0` **`72–74 ms`**, 1-line `-O2` **`110–116 ms` (`8.7×` faster!)**, warmup `-O2` **`817–851 ms` (`-184 ms`)**, `11/11` soundness PASS |
