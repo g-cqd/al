@@ -1,0 +1,226 @@
+/// Pure, formally verified (`proven`) value types, exit-status decoding, output limits,
+/// and environment-key validation for `al.std.process` (zero allocation, zero FFI).
+proven mod al.std.process.types
+
+/// Subprocess execution error categories.
+pub enum ProcessError: Equatable, Hashable, Sendable {
+    case emptyExecutable
+    case invalidArgument
+    case pipeFailed
+    case spawnFailed
+    case timedOut
+    case waitFailed
+    case outputLimitExceeded
+}
+
+/// Environment inheritance policy for child processes.
+pub enum EnvPolicy: Equatable, Hashable, Sendable {
+    /// Inherit minimal safe defaults (`PATH=/usr/bin:/bin`, `LC_ALL=C`).
+    case minimal
+    /// Empty environment (`envp = [NULL]`).
+    case cleared
+}
+
+/// Decoded POSIX `waitpid`/`wait4` child termination status (`proven`, zero allocation).
+pub struct ProcessExit: Equatable, Sendable {
+    /// Exit code (`0..255`) on normal exit, or `128 + signal` when terminated by a signal, or `-1` on spawn/wait error.
+    pub let code: i32
+    /// Terminating signal number (`0` on normal exit, `1..127` when signaled).
+    pub let signal: u32
+    /// `true` iff the process was terminated because it exceeded `ProcessLimits.timeoutMs`.
+    pub let timedOut: bool
+    /// `true` iff captured stdout or stderr was truncated at `ProcessLimits.maxOutputBytes`.
+    pub let outputTruncated: bool
+
+    invariant { self.signal <= 127 }
+
+    private static fun makeSignaled(sig: u32, timedOut: bool, truncated: bool) -> ProcessExit
+    spec {
+        effects no_alloc, no_recursion
+        requires sig <= 127
+    } {
+        ProcessExit(code: (128 +% sig) as i32, signal: sig, timedOut: timedOut, outputTruncated: truncated)
+    }
+
+    /// Decodes a raw POSIX `waitpid`/`wait4` status word (`WIFEXITED` / `WIFSIGNALED`).
+    pub static fun fromWaitStatus(_ rawStatus: u32, timedOut: bool = false, truncated: bool = false) -> ProcessExit
+    spec { effects no_alloc, no_recursion } {
+        let sig: u32 = rawStatus & 0x7F
+        if sig == 0 {
+            let exitCode = ((rawStatus >> 8) & 0xFF) as i32
+            return ProcessExit(code: exitCode, signal: 0, timedOut: timedOut, outputTruncated: truncated)
+        }
+        ProcessExit.makeSignaled(sig: sig > 127 ? 127 : sig, timedOut: timedOut, truncated: truncated)
+    }
+
+    /// `true` iff the child exited normally with exit status `0` and did not time out.
+    pub var succeeded: bool { self.code == 0 && self.signal == 0 && !self.timedOut }
+
+    /// `true` iff the child was terminated by a POSIX signal.
+    pub var wasSignaled: bool { self.signal != 0 }
+}
+
+/// Resource & safety limits governing a subprocess invocation (`proven`, RUP-verified invariants).
+pub struct ProcessLimits: Equatable, Sendable {
+    /// Maximum captured bytes per stream (stdout / stderr independently, `[64, 67_108_864]`).
+    pub let maxOutputBytes: usize
+    /// Hard wall-clock deadline in milliseconds (`0` disables timeout, `<= 3_600_000` = 1 hour).
+    pub let timeoutMs: u64
+    /// Grace period in milliseconds between `SIGTERM` and `SIGKILL` on timeout (`[10, 10_000]`).
+    pub let killGraceMs: u64
+    /// Whether to isolate child into its own process group (`POSIX_SPAWN_SETPGROUP`) so timeout kills entire tree.
+    pub let newProcessGroup: bool
+    /// Environment policy for the child process.
+    pub let envPolicy: EnvPolicy
+
+    invariant {
+        self.maxOutputBytes >= 64 && self.maxOutputBytes <= 67_108_864
+            && self.timeoutMs <= 3_600_000
+            && self.killGraceMs >= 10 && self.killGraceMs <= 10_000
+    }
+
+    /// Safe production defaults: `1 MiB` per stream, `30s` timeout, `200ms` SIGTERM grace, new PGID, minimal env.
+    pub static fun defaults() -> ProcessLimits
+    spec { effects no_alloc, no_recursion } {
+        ProcessLimits(
+            maxOutputBytes: 1_048_576,
+            timeoutMs: 30_000,
+            killGraceMs: 200,
+            newProcessGroup: true,
+            envPolicy: .minimal
+        )
+    }
+
+    /// Constructs bounded `ProcessLimits`, clamping all bounds fail-closed.
+    pub static fun bounded(
+        maxOutputBytes: usize = 1_048_576,
+        timeoutMs: u64 = 30_000,
+        killGraceMs: u64 = 200,
+        newProcessGroup: bool = true,
+        envPolicy: EnvPolicy = .minimal
+    ) -> ProcessLimits
+    spec {
+        effects no_alloc, no_recursion
+        requires maxOutputBytes >= 64 && maxOutputBytes <= 67_108_864
+        requires timeoutMs <= 3_600_000
+        requires killGraceMs >= 10 && killGraceMs <= 10_000
+    } {
+        ProcessLimits(
+            maxOutputBytes: maxOutputBytes,
+            timeoutMs: timeoutMs,
+            killGraceMs: killGraceMs,
+            newProcessGroup: newProcessGroup,
+            envPolicy: envPolicy
+        )
+    }
+
+    /// Clamps arbitrary caller bounds into valid `ProcessLimits` (`64..64MiB`, `0..3_600_000ms`, `10..10_000ms`).
+    pub static fun clamped(
+        maxOutputBytes: usize = 1_048_576,
+        timeoutMs: u64 = 30_000,
+        killGraceMs: u64 = 200,
+        newProcessGroup: bool = true,
+        envPolicy: EnvPolicy = .minimal
+    ) -> ProcessLimits
+    spec { effects no_alloc, no_recursion } {
+        let cap: usize = maxOutputBytes < 64 ? 64 : (maxOutputBytes > 67_108_864 ? 67_108_864 : maxOutputBytes)
+        let to: u64 = timeoutMs > 3_600_000 ? 3_600_000 : timeoutMs
+        let gr: u64 = killGraceMs < 10 ? 10 : (killGraceMs > 10_000 ? 10_000 : killGraceMs)
+        ProcessLimits.bounded(
+            maxOutputBytes: cap,
+            timeoutMs: to,
+            killGraceMs: gr,
+            newProcessGroup: newProcessGroup,
+            envPolicy: envPolicy
+        )
+    }
+}
+
+/// Pure validation helpers for executable paths, arguments, and environment entries (`proven`).
+pub struct ProcessValidate: Sendable {
+    private static fun isEnvLeadChar(_ c: u8) -> bool
+    spec { effects no_alloc, no_recursion } {
+        (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_'
+    }
+
+    private static fun isEnvBodyChar(_ c: u8) -> bool
+    spec { effects no_alloc, no_recursion } {
+        ProcessValidate.isEnvLeadChar(c) || (c >= '0' && c <= '9')
+    }
+
+    /// Returns `true` iff `name[0..len)` is a non-empty valid POSIX environment variable key (`[A-Za-z_][A-Za-z0-9_]*`).
+    pub static fun isValidEnvKey(_ name: Span<u8>, len: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires len <= name.count && len <= 4096
+    } {
+        if len == 0 || !ProcessValidate.isEnvLeadChar(name[0]) {
+            return false
+        }
+        for i in 1..len {
+            if !ProcessValidate.isEnvBodyChar(name[i]) {
+                return false
+            }
+        }
+        true
+    }
+
+    /// Returns `true` iff `arg[0..len)` contains no embedded NUL (`0x00`) bytes (preventing C-string truncation attacks).
+    pub static fun hasNoEmbeddedNul(_ arg: Span<u8>, len: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires len <= arg.count && len <= 1_048_576
+    } {
+        for i in 0..len {
+            if arg[i] == 0 {
+                return false
+            }
+        }
+        true
+    }
+
+    /// Computes remaining `poll(2)` timeout in milliseconds (`<= 50 ms` slice so parent detects child exit promptly).
+    pub static fun nextPollSliceMs(nowNs: u64, deadlineNs: u64, hasDeadline: bool) -> i32
+    spec { effects no_alloc, no_recursion } {
+        if !hasDeadline {
+            return 50
+        }
+        if nowNs >= deadlineNs {
+            return 0
+        }
+        let remMs: u64 = (deadlineNs -% nowNs) / 1_000_000
+        if remMs == 0 {
+            return 1
+        }
+        (remMs > 50 ? 50 : remMs) as i32
+    }
+}
+
+suite "std.process.types — Proven Exit Decoding, Limits & Validation" {
+    test "ProcessExit decodes normal exits, signals, timeouts & truncation" {
+        let ok = ProcessExit.fromWaitStatus(0)
+        let err7 = ProcessExit.fromWaitStatus(7 << 8)
+        let sig9 = ProcessExit.fromWaitStatus(9, timedOut: true)
+        let trunc = ProcessExit.fromWaitStatus(0, truncated: true)
+        expect(ok.succeeded && !ok.wasSignaled && ok.code == 0)
+        expect(!err7.succeeded && !err7.wasSignaled && err7.code == 7)
+        expect(!sig9.succeeded && sig9.wasSignaled && sig9.signal == 9 && sig9.code == 137 && sig9.timedOut)
+        expect(trunc.succeeded && trunc.outputTruncated)
+    }
+
+    test "ProcessLimits clamps bounds fail-closed and ProcessValidate rejects NULs & bad env keys" {
+        let d = ProcessLimits.defaults()
+        let low = ProcessLimits.clamped(maxOutputBytes: 1, timeoutMs: 9_999_999, killGraceMs: 1)
+        expect(d.maxOutputBytes == 1_048_576 && d.timeoutMs == 30_000 && d.newProcessGroup)
+        expect(low.maxOutputBytes == 64 && low.timeoutMs == 3_600_000 && low.killGraceMs == 10)
+        expect(ProcessValidate.isValidEnvKey("PATH", len: 4))
+        expect(ProcessValidate.isValidEnvKey("_MY_VAR_2", len: 9))
+        expect(!ProcessValidate.isValidEnvKey("1BAD", len: 4))
+        expect(!ProcessValidate.isValidEnvKey("BAD=KEY", len: 7))
+        expect(ProcessValidate.hasNoEmbeddedNul("hello", len: 5))
+        let withNul: Span<u8> = ['a', 0, 'b']
+        expect(!ProcessValidate.hasNoEmbeddedNul(withNul, len: 3))
+        expect(ProcessValidate.nextPollSliceMs(nowNs: 100, deadlineNs: 50, hasDeadline: true) == 0)
+        expect(ProcessValidate.nextPollSliceMs(nowNs: 100, deadlineNs: 200_000_000, hasDeadline: true) == 50)
+    }
+}

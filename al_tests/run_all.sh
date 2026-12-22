@@ -118,6 +118,10 @@ SUITES=(
     std/core/error.al
     std/io/file.al
     std/io/atomic_file.al
+    std/io/path.al
+    std/process/posix.al
+    std/process/process.al
+    std/process/types.al
     std/http/client.al
     examples/http-server/src/lib.al
     std/testing/clock.al
@@ -208,6 +212,7 @@ SUITES=(
     std/diagnostics/analyzer.al
     std/diagnostics/sarif.al
     std/encoding/base64.al
+    std/encoding/binary/verified_view.al
     std/encoding/csv.al
     std/encoding/json/builder.al
     std/encoding/json/json_tests.al
