@@ -1,7 +1,7 @@
 /// Bridge connecting layered `VectorOutline` sources (OpenType variable fonts, SVG 1.1, and
 /// SF Symbols templates) directly into `SymbolTransition` (`Replace`, `MagicReplace`, `DrawOn`/`DrawOff`)
 /// and zero-alloc `VectorMorph` (`al.std.ui.motion.symbol_outline_bridge`).
-mod al.std.ui.motion.symbol_outline_bridge
+proven mod al.std.ui.motion.symbol_outline_bridge
 
 use al.std.graphics.vector.svg
 use al.std.graphics.vector.vector_morph
@@ -55,12 +55,16 @@ pub struct SymbolOutlineBridge: Sendable {
     }
 
     /// Returns the number of distinct motion groups (`>= 1`) referenced across all layers of `outline`.
-    pub static fun motionGroupCount(_ outline: VectorOutline) -> u32 {
+    pub static fun motionGroupCount(_ outline: VectorOutline) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result >= 1
+    } {
         let lc = outline.layerCount() as usize
         var maxGrp: u32 = 0
         for i in 0..lc {
             let grp = outline.layer(i as u32).motionGroup as u32
-            if grp > maxGrp {
+            if grp > maxGrp && grp < 0xFFFF_FFFF {
                 maxGrp = grp
             }
         }
@@ -126,7 +130,10 @@ suite "al.std.ui.motion.symbol_outline_bridge VectorOutline -> SymbolTransition 
     test "MagicReplace matches SVG layers by idHash and DrawOn trims stroke centerline by motionGroup" {
         let fromO = VectorOutline(maxPoints: 128, maxContours: 16, maxLayers: 8)
         let toO = VectorOutline(maxPoints: 128, maxContours: 16, maxLayers: 8)
-        let morphed = VectorOutline(maxPoints: 128, maxContours: 16, maxLayers: 8)
+        defer {
+            toO.release()
+            fromO.release()
+        }
         let sA: Str = "<svg><circle id='b' cx='8' cy='12' r='4'/></svg>"
         let sB: Str = "<svg><circle id='b' cx='16' cy='12' r='6'/><line fill='none' stroke='red' x2='9' y2='9'/></svg>"
         let okA: bool = SVGImporter.parseString(sA, into: fromO)

@@ -4,7 +4,7 @@
 /// Replaces raw Objective-C integer constants (`NSWindowStyleMask`, `NSVisualEffectMaterial`,
 /// `UIBlurEffectStyle`, `NSCursor`, `NSHapticFeedbackPattern`) with safe, exhaustive `al` enums
 /// usable directly through the SwiftUI-like DSL.
-mod al.std.ui.window.platform_kit
+proven mod al.std.ui.window.platform_kit
 
 use al.std.graphics.render.window_style
 use al.std.math.float_math
@@ -213,7 +213,11 @@ pub struct PlatformKit: Sendable {
     }
 
     /// Maps `MaterialStyle` to the exact UIKit `UIBlurEffect.Style` raw value (iOS 13+).
-    pub static fun uiKitBlurEffectStyle(_ style: MaterialStyle) -> u32 {
+    pub static fun uiKitBlurEffectStyle(_ style: MaterialStyle) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result <= 15
+    } {
         switch style {
             case .none { 0 }
             case .ultraThin { 11 }
@@ -230,7 +234,11 @@ pub struct PlatformKit: Sendable {
     }
 
     /// Compiles strongly-typed `WindowChromeStyle` + `resizable` into an exact AppKit `NSWindow.StyleMask`.
-    pub static fun appKitStyleMask(_ chrome: WindowChromeStyle, resizable: bool = true) -> u64 {
+    pub static fun appKitStyleMask(_ chrome: WindowChromeStyle, resizable: bool = true) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        ensures result <= 65_535
+    } {
         let resBit: u64 = resizable ? 8 : 0
         switch chrome {
             case .automatic { 1 | 2 | 4 | resBit }

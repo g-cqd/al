@@ -143,7 +143,7 @@ pub struct EufSolver: Sendable {
             if undoLen[0] <= mark {
                 break
             }
-            undoLen[0] = undoLen[0] -% 1
+            undoLen[0] -%= 1
             let c: u32 = undoChild[undoLen[0]]
             if (c as usize) < parent.count {
                 parent[c as usize] = c

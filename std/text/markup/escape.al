@@ -170,7 +170,7 @@ pub linear struct MarkupBuffer {
             if unsafe { np[i] } == 0 {
                 break
             }
-            nLen = nLen +% 1
+            nLen +%= 1
         }
         let total: u64 = self.byteCount()
         if nLen == 0 {
@@ -224,7 +224,7 @@ pub struct HTMLScriptEscape: Sendable {
         var i: u64 = start
         for i < end limit 1_048_576 {
             dst.pushByte(sp[i])
-            i = i +% 1
+            i +%= 1
         }
     }
 
@@ -236,7 +236,7 @@ pub struct HTMLScriptEscape: Sendable {
             if sp[i] == 0 {
                 break
             }
-            len = len +% 1
+            len +%= 1
         }
         if sp[len] != 0 {
             return 0

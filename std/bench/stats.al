@@ -82,7 +82,7 @@ pub struct BenchStats: Sendable {
     /// Deterministic SplitMix64 step advancing `state` and returning an avalanched `u64`.
     pub static fun nextRandom(state: inout u64) -> u64
     spec { effects no_alloc, no_recursion } {
-        state = state +% 0x9E3779B97F4A7C15
+        state +%= 0x9E3779B97F4A7C15
         let z1: u64 = (state ^ (state >> 30)) *% 0xBF58476D1CE4E5B9
         let z2: u64 = (z1 ^ (z1 >> 27)) *% 0x94D049BB133111EB
         z2 ^ (z2 >> 31)
@@ -108,10 +108,10 @@ pub struct BenchStats: Sendable {
                         break
                     }
                     values[j] = values[j -% gap]
-                    j = j -% gap
+                    j -%= gap
                 }
                 values[j] = temp
-                i = i +% 1
+                i +%= 1
             }
             gap = gap / 2
         }
@@ -211,9 +211,9 @@ pub struct BenchStats: Sendable {
         for i in 0..count {
             let x: f64 = sorted[i]
             if x < sevLo || x > sevHi {
-                severe = severe +% 1
+                severe +%= 1
             } else if x < mildLo || x > mildHi {
-                mild = mild +% 1
+                mild +%= 1
             }
         }
         outCounts[0] = mild

@@ -38,7 +38,7 @@ pub struct LatencyHistogram: Sendable {
             if v <= 1 {
                 break
             }
-            v = v >> 1
+            v >>= 1
             if b < 62 {
                 b = b + 1
             }

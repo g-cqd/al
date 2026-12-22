@@ -115,7 +115,7 @@ pub struct SVGAttrParser: Sendable {
             if !SVGScanner.isSep(p[e -% 1]) {
                 break
             }
-            e = e -% 1
+            e -%= 1
         }
         e
     }
@@ -229,10 +229,10 @@ pub struct SVGAttrParser: Sendable {
         for pos < end limit 32 {
             if p[pos] == '(' {
                 nameEnd = pos
-                pos = pos +% 1
+                pos +%= 1
                 break
             }
-            pos = pos +% 1
+            pos +%= 1
         }
         let kind: u32 = SVGAttrParser.transformKind(ptr, start: nameStart, end: nameEnd)
         var ok = false
@@ -240,21 +240,21 @@ pub struct SVGAttrParser: Sendable {
         var mask: u32 = ok ? 1 : 0
         let v1: f32 = SVGScanner.parseFloat(ptr, &pos, end: end, &ok)
         if ok {
-            mask = mask | 2
+            mask |= 2
         }
         let v2: f32 = SVGScanner.parseFloat(ptr, &pos, end: end, &ok)
         if ok {
-            mask = mask | 4
+            mask |= 4
         }
         let v3: f32 = SVGScanner.parseFloat(ptr, &pos, end: end, &ok)
         let v4: f32 = SVGScanner.parseFloat(ptr, &pos, end: end, &ok)
         let v5: f32 = SVGScanner.parseFloat(ptr, &pos, end: end, &ok)
         if ok {
-            mask = mask | 32
+            mask |= 32
         }
         for pos < end limit 32 {
             let b: u8 = p[pos]
-            pos = pos +% 1
+            pos +%= 1
             if b == ')' {
                 break
             }
@@ -297,7 +297,7 @@ pub struct SVGScanner: Sendable {
             if !SVGScanner.isSep(p[pos]) {
                 break
             }
-            pos = pos +% 1
+            pos +%= 1
         }
     }
 
@@ -308,7 +308,7 @@ pub struct SVGScanner: Sendable {
             if !SVGScanner.isDigit(p[pos]) {
                 break
             }
-            pos = pos +% 1
+            pos +%= 1
         }
     }
 
@@ -322,15 +322,15 @@ pub struct SVGScanner: Sendable {
         if eb != 'e' && eb != 'E' {
             return 0
         }
-        pos = pos +% 1
+        pos +%= 1
         var sign: i32 = 1
         if pos < end {
             let sb: u8 = p[pos]
             if sb == '-' {
                 sign = -1
-                pos = pos +% 1
+                pos +%= 1
             } else if sb == '+' {
-                pos = pos +% 1
+                pos +%= 1
             }
         }
         var expVal: i32 = 0
@@ -340,7 +340,7 @@ pub struct SVGScanner: Sendable {
                 break
             }
             expVal = expVal *% 10 +% ((db - '0') as i32)
-            pos = pos +% 1
+            pos +%= 1
         }
         SVGScanner.drainDigits(ptr, &pos, end: end)
         sign *% (expVal > 38 ? 38 : expVal)
@@ -352,7 +352,7 @@ pub struct SVGScanner: Sendable {
         if pos >= end || p[pos] != '.' {
             return 0.0
         }
-        pos = pos +% 1
+        pos +%= 1
         var frac: f32 = 0.0
         var scale: f32 = 0.1
         for pos < end limit 16 {
@@ -363,7 +363,7 @@ pub struct SVGScanner: Sendable {
             frac = frac + ((b - '0') as f32) * scale
             scale = scale * 0.1
             ok = true
-            pos = pos +% 1
+            pos +%= 1
         }
         SVGScanner.drainDigits(ptr, &pos, end: end)
         frac
@@ -382,9 +382,9 @@ pub struct SVGScanner: Sendable {
         let first: u8 = p[pos]
         if first == '-' {
             sign = -1.0
-            pos = pos +% 1
+            pos +%= 1
         } else if first == '+' {
-            pos = pos +% 1
+            pos +%= 1
         }
         var val: f32 = 0.0
         for pos < end limit 32 {
@@ -394,7 +394,7 @@ pub struct SVGScanner: Sendable {
             }
             val = val * 10.0 + ((b - '0') as f32)
             ok = true
-            pos = pos +% 1
+            pos +%= 1
         }
         SVGScanner.drainDigits(ptr, &pos, end: end)
         val = val + SVGScanner.readFraction(ptr, &pos, end: end, &ok)
@@ -420,7 +420,7 @@ pub struct SVGScanner: Sendable {
         let b: u8 = (ptr as *u8)[pos]
         if b == '0' || b == '1' {
             ok = true
-            pos = pos +% 1
+            pos +%= 1
             return b == '1'
         }
         false

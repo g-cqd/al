@@ -17,7 +17,7 @@ pub struct OpenTypeGPOS: Sendable {
         var c: u64 = 0
         for _ in 0..8 {
             c = c +% ((x & 1) as u64)
-            x = x >> 1
+            x >>= 1
         }
         c
     }

@@ -154,10 +154,10 @@ pub struct IeeeFp: Sendable {
             exp = -126
         }
         if IeeeFp.shouldRoundUp(sign: sign, lsb: (sig & 1) as u32, gBit: gBit, sticky: sticky, rm: rm) {
-            sig = sig +% 1
+            sig +%= 1
             if sig == 0x100_0000 {
                 sig = 0x80_0000
-                exp = exp +% 1
+                exp +%= 1
             }
         }
         IeeeFp.encodeNormalizedF32(sign: sign, exp: exp, sig: sig, rm: rm)
@@ -200,21 +200,21 @@ pub struct IeeeFp: Sendable {
             if (sa & 0x80_0000) != 0 {
                 break
             }
-            sa = sa << 1
-            exp = exp -% 1
+            sa <<= 1
+            exp -%= 1
         }
         for _n2 in 0..24 {
             if (sb & 0x80_0000) != 0 {
                 break
             }
-            sb = sb << 1
-            exp = exp -% 1
+            sb <<= 1
+            exp -%= 1
         }
         var prod: u64 = sa *% sb
         var shift: u64 = 23
         if (prod & (1 << 47)) != 0 {
             shift = 24
-            exp = exp +% 1
+            exp +%= 1
         }
         let sig: u64 = prod >> shift
         let gBit = ((prod >> (shift -% 1)) & 1) as u32

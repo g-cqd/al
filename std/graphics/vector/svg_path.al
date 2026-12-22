@@ -303,7 +303,7 @@ pub struct SVGPathParser: Sendable {
             let ch: u8 = (ptr as *u8)[pos]
             if (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') {
                 cmd = ch
-                pos = pos +% 1
+                pos +%= 1
             } else if cmd == 0 {
                 break
             }

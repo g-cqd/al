@@ -277,7 +277,7 @@ pub struct SVGImporter: Sendable {
                     unsafe { SVGImporter.parseViewBox(doc, tok: tok, into: dest) }
                 } else if doc.rangeEquals(nameSlot, "g") {
                     let nextSt: SVGGroupState = unsafe { SVGImporter.inheritState(doc, tok: tok, parent: stack.loadAt(curIdx)) }
-                    trueDepth = trueDepth +% 1
+                    trueDepth +%= 1
                     if trueDepth < 128 {
                         unsafe { stack.storeAt(trueDepth, nextSt) }
                     }

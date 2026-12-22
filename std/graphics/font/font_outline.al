@@ -30,11 +30,11 @@ pub struct TrueTypeOutline: Sendable {
             let f = flags[idx] as u32
             if (f & shortMask) != 0 {
                 let d = BigEndian.readU8(buf, len, off) as i32
-                off = off +% 1
+                off +%= 1
                 acc = (f & sameMask) != 0 ? (acc +% d) : (acc -% d)
             } else if (f & sameMask) == 0 {
-                acc = acc +% BigEndian.readI16(buf, len, off)
-                off = off +% 2
+                acc +%= BigEndian.readI16(buf, len, off)
+                off +%= 2
             }
             coords[idx] = acc as f32
         }
@@ -48,12 +48,12 @@ pub struct TrueTypeOutline: Sendable {
         var pIdx: u32 = 0
         for pIdx < nPts limit 16_384 {
             let flag: u32 = BigEndian.readU8(buf, len, off)
-            off = off +% 1
+            off +%= 1
             flags[pIdx as u64] = flag as u8
             pIdx += 1
             if (flag & 8) != 0 {
                 let rep: u32 = BigEndian.readU8(buf, len, off)
-                off = off +% 1
+                off +%= 1
                 var r: u32 = 0
                 for r < rep && pIdx < nPts limit 256 {
                     flags[pIdx as u64] = flag as u8
@@ -72,7 +72,7 @@ pub struct TrueTypeOutline: Sendable {
         var lastPt: u32 = 0
         for c in 0..nContours {
             let ep: u32 = BigEndian.readU16(buf, flen, off)
-            off = off +% 2
+            off +%= 2
             if ep >= maxPts || (c > 0 && ep < lastPt) {
                 return 0
             }
@@ -151,7 +151,7 @@ pub struct TrueTypeOutline: Sendable {
             }
             let flags: u32 = BigEndian.readU16(buf, flen, off)
             let compGlyph: u32 = BigEndian.readU16(buf, flen, off +% 2)
-            off = off +% 4
+            off +%= 4
             let words: bool = (flags & 1) != 0
             let dx: f32 = words
             ? (BigEndian.readI16(buf, flen, off) as f32)
@@ -161,7 +161,7 @@ pub struct TrueTypeOutline: Sendable {
             : TrueTypeOutline.readSignedByte(buf, flen, off +% 1)
             off = off +% (words ? 4 : 2)
             let extra: u64 = (flags & 8) != 0 ? 2 : ((flags & 64) != 0 ? 4 : ((flags & 128) != 0 ? 8 : 0))
-            off = off +% extra
+            off +%= extra
             let useXY: bool = (flags & 2) != 0
             count = TrueTypeOutline.extractSimple(
                 face,

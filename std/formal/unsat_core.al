@@ -23,7 +23,7 @@ pub struct IncrementalSat: Sendable {
             for k in s..e {
                 if pos < dst.count {
                     dst[pos] = clauses[k]
-                    pos = pos +% 1
+                    pos +%= 1
                 }
             }
         }
@@ -77,7 +77,7 @@ pub struct IncrementalSat: Sendable {
                 clauses, starts, ends, numAssertions: activeCount, outCoreMask, &buf
             )
             if CdclEngine.solve(buf, cnfLen: subLen, numVars: numVars, maxConflicts: 40_000, &model) == 0 {
-                coreSize = coreSize -% 1
+                coreSize -%= 1
             } else {
                 outCoreMask[i] = 1
             }

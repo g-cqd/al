@@ -54,8 +54,8 @@ pub struct LratChecker: Sendable {
             if ar == 2 {
                 info[1] = 1
             }
-            info[0] = info[0] +% 1
-            p = p +% 1
+            info[0] +%= 1
+            p +%= 1
         }
         info[2] = 1
         p <= proofLen ? p : proofLen
@@ -103,7 +103,7 @@ pub struct LratChecker: Sendable {
             if r == 2 {
                 outStatus[0] = 1
             }
-            p = p +% 1
+            p +%= 1
         }
         outStatus[1] = 1
         p <= proofLen ? p : proofLen
@@ -126,7 +126,7 @@ pub struct LratChecker: Sendable {
                 return proofLen
             }
             let cid = proof[p] as usize
-            p = p +% 1
+            p +%= 1
             if cid == 0 {
                 return p <= proofLen ? p : proofLen
             }

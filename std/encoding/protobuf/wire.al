@@ -135,7 +135,7 @@ pub struct ProtoWire: Sendable {
         var rest: u64 = value
         for i in 0..size {
             let low = (rest & 0x7F) as u8
-            rest = rest >> 7
+            rest >>= 7
             out[position + i] = (i + 1 < size) ? (low | 0x80) : low
         }
         position + size

@@ -231,7 +231,7 @@ pub struct HTTPServer: Sendable {
                 break
             }
             transmitPosition = nextTransmit
-            served = served +% 1
+            served +%= 1
             if metadata[1] != 0 {
                 resultOutput[3] = 1
                 break

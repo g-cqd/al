@@ -4,7 +4,7 @@
 /// Unifies AppKit (`NSAppearance`, `NSWorkspace` accessibility, `NSScreen`), UIKit (`UITraitCollection`,
 /// safe area insets, Dynamic Type), and NSKit display traits into one immutable value propagated
 /// cleanly through declarative scenes and transitions.
-mod al.std.ui.dsl.environment
+proven mod al.std.ui.dsl.environment
 
 use al.std.math.float_math
 use al.std.ui.core.theme

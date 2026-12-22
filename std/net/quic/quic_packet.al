@@ -173,7 +173,7 @@ pub struct QUICPacket: Sendable {
         QUICPacket.headerProtectionMask(hpKey16, sample, &mask)
         outPacket[0] = outPacket[0] ^ (mask[0] & 0x1F)
         for i in 0..4 {
-            outPacket[pnOff +% i] = outPacket[pnOff +% i] ^ mask[1 +% i]
+            outPacket[pnOff +% i] ^= mask[1 +% i]
         }
         ConstantTime.wipe(&nonce)
         hdrLen +% payloadLen +% 16
@@ -341,9 +341,9 @@ pub struct QUICPacket: Sendable {
     } {
         out[offset] = fin ? 0x0F : 0x0E // 0x08 | OFF(0x04) | LEN(0x02) | FIN(0x01)
         var p: usize = offset +% 1
-        p = p +% QUICWire.encodeVariableInteger(&out, at: p, streamId)
-        p = p +% QUICWire.encodeVariableInteger(&out, at: p, streamOffset)
-        p = p +% QUICWire.encodeVariableInteger(&out, at: p, dataLen as u64)
+        p +%= QUICWire.encodeVariableInteger(&out, at: p, streamId)
+        p +%= QUICWire.encodeVariableInteger(&out, at: p, streamOffset)
+        p +%= QUICWire.encodeVariableInteger(&out, at: p, dataLen as u64)
         for i in 0..dataLen {
             out[p +% i] = data[i]
         }
@@ -368,7 +368,7 @@ pub struct QUICPacket: Sendable {
         if !sid.ok || sid.consumed > limit -% p {
             return QUICStreamFrameResult(ok: false, streamId: 0, offset: 0, dataStart: 0, dataLength: 0, fin: false, consumed: 0)
         }
-        p = p +% sid.consumed
+        p +%= sid.consumed
         var sOff: u64 = 0
         if (fType & 0x04) != 0 {
             let offR: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(buf, at: p, limit: limit)
@@ -376,7 +376,7 @@ pub struct QUICPacket: Sendable {
                 return QUICStreamFrameResult(ok: false, streamId: 0, offset: 0, dataStart: 0, dataLength: 0, fin: false, consumed: 0)
             }
             sOff = offR.value
-            p = p +% offR.consumed
+            p +%= offR.consumed
         }
         var dLen: usize = limit -% p
         if (fType & 0x02) != 0 {
@@ -385,7 +385,7 @@ pub struct QUICPacket: Sendable {
                 return QUICStreamFrameResult(ok: false, streamId: 0, offset: 0, dataStart: 0, dataLength: 0, fin: false, consumed: 0)
             }
             dLen = lenR.value as usize
-            p = p +% lenR.consumed
+            p +%= lenR.consumed
         }
         QUICStreamFrameResult(ok: true, streamId: sid.value, offset: sOff, dataStart: p, dataLength: dLen, fin: (fType & 0x01) != 0, consumed: (p +% dLen) -% offset)
     }
@@ -444,7 +444,7 @@ test "QUICPacket matches official RFC 9001 Appendix A.1 Initial keys & protects/
     let atLimit: usize = QUICPacket.protectShortPacket(cKey, cIv, cHp, dcid, dcidLen: 8, packetNumber: 8_388_608, frameBuf, payloadLen: fLen, &limitPkt)
 
     // Tampered packet MUST fail authentication and wipe decPayload!
-    pkt[pLen - 1] = pkt[pLen - 1] ^ 1
+    pkt[pLen - 1] ^= 1
     let badOpen: QUICPacketOpenResult = QUICPacket.unprotectShortPacket(cKey, cIv, cHp, dcidLen: 8, pkt, packetLen: pLen, &decPayload)
 
     expect(keyOk)

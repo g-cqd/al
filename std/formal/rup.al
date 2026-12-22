@@ -60,7 +60,7 @@ pub struct RupChecker: Sendable {
             if tl <= mark {
                 break
             }
-            tl = tl -% 1
+            tl -%= 1
             if tl < trail.count {
                 let v = trail[tl] as usize
                 if v < vals.count {
@@ -105,7 +105,7 @@ pub struct RupChecker: Sendable {
                 return 0
             }
             if lv == 0 {
-                unassigned = unassigned +% 1
+                unassigned +%= 1
                 if unassigned >= 2 {
                     return 0
                 }
@@ -203,7 +203,7 @@ pub struct RupChecker: Sendable {
                 return 0xFFFF_FFFF
             }
             let lit: u32 = buf[pos]
-            pos = pos +% 1
+            pos +%= 1
             if lit == 0 {
                 return pos
             }

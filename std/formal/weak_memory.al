@@ -147,7 +147,7 @@ pub struct WeakMemoryChecker: Sendable {
             }
             if WeakMemoryAxioms.checkCoherenceAndFr(ev, n: n, rf, coRank, hb, &coMat, &frMat)
                 && WeakMemoryAxioms.checkSeqCstAcyclic(ev, n: n, hb, coMat, frMat, &scMat) {
-                outStats[0] = outStats[0] +% 1
+                outStats[0] +%= 1
                 WeakMemoryChecker.recordOutcome(ev, n: n, rf, numRegs: numRegs, &outOutcomes, &outStats)
             }
             if !WeakMemoryChecker.advanceCoOdometer(numLocs: numLocs, locCnt, &perms) {
@@ -192,12 +192,12 @@ pub struct WeakMemoryChecker: Sendable {
                 let loc = ev[i *% 6 +% 2] as usize
                 if loc < numLocs && candCnt[loc] < 16 {
                     cands[loc *% 16 +% candCnt[loc]] = i as u32
-                    candCnt[loc] = candCnt[loc] +% 1
+                    candCnt[loc] +%= 1
                 }
             }
             if WeakMemoryAxioms.isRead(ev[i *% 6 +% 1]) && readCnt < 32 {
                 reads[readCnt] = i as u32
-                readCnt = readCnt +% 1
+                readCnt +%= 1
             }
         }
         readCnt
@@ -213,7 +213,7 @@ pub struct WeakMemoryChecker: Sendable {
         for k in 0..readCnt {
             let loc = ev[(reads[k] as usize) *% 6 +% 2] as usize
             if rfChoice[k] +% 1 < candCnt[loc] {
-                rfChoice[k] = rfChoice[k] +% 1
+                rfChoice[k] +%= 1
                 return true
             }
             rfChoice[k] = 0

@@ -22,7 +22,7 @@ pub struct StringInterner: Sendable {
         var h: u64 = 0xCBF2_9CE4_8422_2325
         for i in 0..len {
             h = h ^ (buf[start + i] as u64)
-            h = h *% 0x0000_0100_0000_01B3
+            h *%= 0x0000_0100_0000_01B3
         }
         h
     }

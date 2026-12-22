@@ -39,7 +39,7 @@ struct WordSet {
                 break
             }
             if b == ' ' {
-                i = i +% 1
+                i +%= 1
                 continue
             }
             let start: u64 = i
@@ -48,7 +48,7 @@ struct WordSet {
                 if c == 0 || c == ' ' {
                     break
                 }
-                i = i +% 1
+                i +%= 1
             }
             if WordSet.wordMatches(doc, slot, slotLen: slotLen, list, start: start, len: i -% start) {
                 return true

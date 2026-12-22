@@ -97,7 +97,7 @@ pub struct FontAtlasStore: Sendable {
         hdr[18] = 0
         hdr[19] = 0
         hdr[20] = ah
-        hdr[7] = hdr[7] +% 1
+        hdr[7] +%= 1
     }
 
     /// Ensures `(codePoint, pixelSize)` for `fontSlot` (`0` primary, `1` preview) is cached in `header`.
@@ -201,7 +201,7 @@ pub struct FontAtlasStore: Sendable {
         if found == 0xFFFF_FFFF {
             return 0xFFFF_FFFF
         }
-        hdr[18] = hdr[18] +% 1
+        hdr[18] +%= 1
         let scale: f32 = (pixelSize as f32) / (face.unitsPerEm as f32)
         let b: u64 = (found as u64) * 8
         var tabF: *f32 = hdr[1]
@@ -247,7 +247,7 @@ pub struct FontAtlasStore: Sendable {
         tU[slotBase + 4] = gh
         tF[slotBase + 5] = x0
         tF[slotBase + 6] = y1
-        hdr[7] = hdr[7] +% 1
+        hdr[7] +%= 1
     }
 }
 

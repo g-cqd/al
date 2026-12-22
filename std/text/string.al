@@ -98,7 +98,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         let raw = text as *u8
         var n: usize = 0
         for unsafe { raw[n] } != 0 limit 1_000_000 {
-            n = n +% 1
+            n +%= 1
         }
         if n <= 16 {
             var s = String(dataPtr: 0, byteCount: 0, byteCapacity: String.ssoHeader(n))
@@ -303,7 +303,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         }
         var p: *u8 = self.dataPtr
         unsafe { p[self.byteCount] = byte }
-        self.byteCount = self.byteCount +% 1
+        self.byteCount +%= 1
         unsafe { p[self.byteCount] = 0 }
     }
 
@@ -315,7 +315,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
             if unsafe { raw[actual] } == 0 {
                 break
             }
-            actual = actual +% 1
+            actual +%= 1
         }
         try self.ensureCapacity(extra: actual)
         if self.isInline() {
@@ -330,7 +330,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         for i in 0..actual {
             unsafe { p[self.byteCount +% i] = raw[i] }
         }
-        self.byteCount = self.byteCount +% actual
+        self.byteCount +%= actual
         unsafe { p[self.byteCount] = 0 }
     }
 
@@ -381,7 +381,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         let n: usize = self.count()
         for i in 0..n {
             if self[i] == delimiter {
-                parts = parts +% 1
+                parts +%= 1
             }
         }
         parts
@@ -443,7 +443,7 @@ suite "First-Class 24-Byte SSO UTF-8 String" {
         var commas: usize = 0
         for ch in s {
             if ch == ',' {
-                commas = commas +% 1
+                commas +%= 1
             }
         }
         var reserved = String(capacity: 64)

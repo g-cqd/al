@@ -3,7 +3,7 @@
 /// Powered by `RenderSurface` (`al.std.ui.window.render_backend`), so every declarative `UIApp` seamlessly
 /// supports BOTH Metal GPU and 100% Pure-CPU backends, hardware WindowServer Liquid Glass / Vibrancy /
 /// Blur transparency, 120 Hz ProMotion timing, and RenderBox-style identical-frame GPU/CPU skipping.
-mod al.std.ui.dsl.app_loop
+proven mod al.std.ui.dsl.app_loop
 
 use al.std.graphics.font.font_raster
 use al.std.graphics.render.metal_renderer

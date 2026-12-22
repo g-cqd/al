@@ -20,11 +20,11 @@ pub struct GlyfDecoder: Sendable {
             let f: u8 = flg[p]
             if (f & shortBit) != 0 {
                 let d = BigEndian.readU8(buf, len, pos) as i32
-                pos = pos +% 1
+                pos +%= 1
                 cur = cur + ((f & sameBit) != 0 ? d : (0 - d))
             } else if (f & sameBit) == 0 {
                 cur = cur + BigEndian.readI16(buf, len, pos)
-                pos = pos +% 2
+                pos +%= 2
             }
             dst[p] = cur as f32
         }
@@ -37,18 +37,18 @@ pub struct GlyfDecoder: Sendable {
         var i: u32 = 0
         for i < nPts && pos < len limit 4096 {
             let flg = BigEndian.readU8(buf, len, pos) as u8
-            pos = pos +% 1
+            pos +%= 1
             dst[i as u64] = flg
-            i = i +% 1
+            i +%= 1
             if (flg & 8) != 0 && pos < len {
                 let rep: u32 = BigEndian.readU8(buf, len, pos)
-                pos = pos +% 1
+                pos +%= 1
                 for _ in 0..(rep as usize) {
                     if i >= nPts {
                         break
                     }
                     dst[i as u64] = flg
-                    i = i +% 1
+                    i +%= 1
                 }
             }
         }
@@ -70,11 +70,11 @@ pub struct GvarKernel: Sendable {
     spec { effects unsafe } {
         if is16 {
             let v: u32 = pos +% 2 <= endOff ? BigEndian.readU16(buf, len, pos) : 0
-            pos = pos +% 2
+            pos +%= 2
             return v
         }
         let v: u32 = pos < endOff ? BigEndian.readU8(buf, len, pos) : 0
-        pos = pos +% 1
+        pos +%= 1
         v
     }
 
@@ -87,14 +87,14 @@ pub struct GvarKernel: Sendable {
             return 0
         }
         let b0: u32 = BigEndian.readU8(buf, len, pos)
-        pos = pos +% 1
+        pos +%= 1
         var total: u32 = b0
         if (b0 & 0x80) != 0 {
             if pos >= endOff {
                 return 0
             }
             total = ((b0 & 0x7F) << 8) | BigEndian.readU8(buf, len, pos)
-            pos = pos +% 1
+            pos +%= 1
         }
         if total == 0 {
             return 0
@@ -104,18 +104,18 @@ pub struct GvarKernel: Sendable {
         var prevPt: u32 = 0
         for read < total && pos < endOff limit 4096 {
             let ctrl: u32 = BigEndian.readU8(buf, len, pos)
-            pos = pos +% 1
+            pos +%= 1
             let is16: bool = (ctrl & 0x80) != 0
             let runLen: u32 = (ctrl & 0x7F) +% 1
             for _ in 0..(runLen as usize) {
                 if read >= total {
                     break
                 }
-                prevPt = prevPt +% GvarKernel.readPointStep(buf, len, &pos, endOff: endOff, is16: is16)
+                prevPt +%= GvarKernel.readPointStep(buf, len, &pos, endOff: endOff, is16: is16)
                 if read < maxOut {
                     pts[read as u64] = prevPt
                 }
-                read = read +% 1
+                read +%= 1
             }
         }
         read <= maxOut ? read : maxOut
@@ -128,11 +128,11 @@ pub struct GvarKernel: Sendable {
         }
         if is16 {
             let v: i32 = pos +% 2 <= endOff ? BigEndian.readI16(buf, len, pos) : 0
-            pos = pos +% 2
+            pos +%= 2
             return v
         }
         let b: u32 = pos < endOff ? BigEndian.readU8(buf, len, pos) : 0
-        pos = pos +% 1
+        pos +%= 1
         b >= 128 ? ((b as i32) - 256) : (b as i32)
     }
 
@@ -145,7 +145,7 @@ pub struct GvarKernel: Sendable {
         var idx: u32 = 0
         for idx < count && pos < endOff limit 4096 {
             let ctrl: u32 = BigEndian.readU8(buf, len, pos)
-            pos = pos +% 1
+            pos +%= 1
             let runLen: u32 = (ctrl & 0x3F) +% 1
             let isZero: bool = (ctrl & 0x80) != 0
             let is16: bool = !isZero && (ctrl & 0x40) != 0
@@ -157,7 +157,7 @@ pub struct GvarKernel: Sendable {
                 if idx < maxOut {
                     del[idx as u64] = val
                 }
-                idx = idx +% 1
+                idx +%= 1
             }
         }
     }
@@ -214,7 +214,7 @@ pub struct GvarKernel: Sendable {
                 if firstT == 0xFFFF_FFFF {
                     firstT = p
                 }
-                count = count +% 1
+                count +%= 1
             }
         }
         ((firstT as u64) << 32) | (count as u64)

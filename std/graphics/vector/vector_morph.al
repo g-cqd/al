@@ -1,6 +1,6 @@
 /// Zero-allocation topology verification, per-layer bounds/centroid, and point-for-point
 /// outline morphing (`al.std.graphics.vector.vector_morph`) over `VectorOutline`.
-mod al.std.graphics.vector.vector_morph
+proven mod al.std.graphics.vector.vector_morph
 
 use al.std.graphics.vector.vector_outline
 use al.std.graphics.vector.vector_types
@@ -49,7 +49,8 @@ pub struct VectorMorph: Sendable {
     }
 
     /// Returns `true` when `a` and `b` share identical layer, contour, and point topology.
-    pub static fun isCompatible(_ a: VectorOutline, _ b: VectorOutline) -> bool {
+    pub static fun isCompatible(_ a: VectorOutline, _ b: VectorOutline) -> bool
+    spec { effects no_alloc, no_recursion } {
         if a.pointCount() != b.pointCount() || a.contourCount() != b.contourCount()
             || a.layerCount() != b.layerCount() { return false }
         let cc = a.contourCount() as usize

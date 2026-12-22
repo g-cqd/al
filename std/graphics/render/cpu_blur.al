@@ -51,7 +51,7 @@ pub struct CPUBlur: Sendable {
                 sR = sR +% ((p >> 24) & 255)
                 sG = sG +% ((p >> 16) & 255)
                 sB = sB +% ((p >> 8) & 255)
-                k = k +% 1
+                k +%= 1
             }
             for x in 0..(w as usize) {
                 dst[rowOff +% (x as u64)] = CPUBlur.packRgbFixed(sR: sR, sG: sG, sB: sB, inv16: inv16)
@@ -92,7 +92,7 @@ pub struct CPUBlur: Sendable {
                 acc[bx +% 1] = acc[bx +% 1] +% ((p >> 16) & 255)
                 acc[bx +% 2] = acc[bx +% 2] +% ((p >> 8) & 255)
             }
-            k = k +% 1
+            k +%= 1
         }
         for y in 0..(h as usize) {
             let dstRow: u64 = (y as u64) *% w64

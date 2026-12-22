@@ -195,9 +195,9 @@ pub struct TestClock: ControllableClock {
     /// Instance method: records a sleeper parking on this clock (`counted: false` for harness timers).
     pub mutating fun parkSleeper(counted: bool) -> u64
     spec { ensures result >= self.registrations } {
-        self.liveSleepers = self.liveSleepers +% 1
+        self.liveSleepers +%= 1
         if !counted {
-            self.untrackedSleepers = self.untrackedSleepers +% 1
+            self.untrackedSleepers +%= 1
         }
         self.registrations = TestClock.noteRegistration(self.registrations, counted: counted)
         self.registrations

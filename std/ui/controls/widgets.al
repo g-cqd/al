@@ -3,7 +3,7 @@
 ///
 /// Built purely on `al.std.ui.{dsl,view,theme,components,controls,text_field}` with zero heap
 /// allocations per frame, crisp SF Pro HIG sizing, and `NaN` hardening.
-mod al.std.ui.controls.widgets
+proven mod al.std.ui.controls.widgets
 
 use al.std.graphics.render.render
 use al.std.math.float_math

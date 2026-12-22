@@ -34,9 +34,9 @@ pub struct ProtoEncoder: Sendable {
         ProtoEncoder(pos: 0, overflowed: false)
     }
 
-    private mutating fun advanceOrFail(_ nextPos: usize, cap: usize) -> bool
+    private mutating fun advanceOrFail(_ nextPos: usize, minNext: usize, cap: usize) -> bool
     spec { effects no_alloc, no_recursion } {
-        if self.overflowed || nextPos > cap {
+        if self.overflowed || nextPos <= minNext || nextPos > cap {
             self.overflowed = true
             return false
         }
@@ -55,12 +55,12 @@ pub struct ProtoEncoder: Sendable {
             return false
         }
         let p1: usize = ProtoWire.putTag(&out, at: self.pos, number: field, wireType: WireType.varint)
-        if p1 > out.count {
+        if p1 <= self.pos || p1 > out.count {
             self.overflowed = true
             return false
         }
         let p2: usize = ProtoWire.putVarint(&out, at: p1, value)
-        self.advanceOrFail(p2, cap: out.count)
+        self.advanceOrFail(p2, minNext: p1, cap: out.count)
     }
 
     /// Writes a ZigZag-encoded signed 64-bit `sint64` field.
@@ -92,12 +92,12 @@ pub struct ProtoEncoder: Sendable {
             return false
         }
         let p1: usize = ProtoWire.putTag(&out, at: self.pos, number: field, wireType: WireType.fixed32)
-        if p1 > out.count {
+        if p1 <= self.pos || p1 > out.count {
             self.overflowed = true
             return false
         }
         let p2: usize = ProtoWire.putFixed32(&out, at: p1, value)
-        self.advanceOrFail(p2, cap: out.count)
+        self.advanceOrFail(p2, minNext: p1, cap: out.count)
     }
 
     /// Writes a 64-bit little-endian `fixed64` field.
@@ -111,12 +111,12 @@ pub struct ProtoEncoder: Sendable {
             return false
         }
         let p1: usize = ProtoWire.putTag(&out, at: self.pos, number: field, wireType: WireType.fixed64)
-        if p1 > out.count {
+        if p1 <= self.pos || p1 > out.count {
             self.overflowed = true
             return false
         }
         let p2: usize = ProtoWire.putFixed64(&out, at: p1, value)
-        self.advanceOrFail(p2, cap: out.count)
+        self.advanceOrFail(p2, minNext: p1, cap: out.count)
     }
 
     /// Writes a length-delimited `bytes` or `string` field.
@@ -130,7 +130,7 @@ pub struct ProtoEncoder: Sendable {
             return false
         }
         let p2: usize = ProtoWire.putLengthDelimited(&out, at: self.pos, number: field, bytes, length: bytes.count)
-        self.advanceOrFail(p2, cap: out.count)
+        self.advanceOrFail(p2, minNext: self.pos, cap: out.count)
     }
 }
 
@@ -251,5 +251,22 @@ suite "std.encoding.protobuf.codec — Ergonomic ProtoEncoder & ProtoCodec" {
         let sl: ProtoBytesSlice = ProtoCodec.getBytes(buf, length: enc.pos, field: 5)
         expect(sl.ok && sl.length == 8 && buf[sl.start] == 'a' && buf[sl.end -% 1] == 'o')
         expect(!ProtoCodec.getBytes(buf, length: enc.pos, field: 99).ok)
+    }
+
+    test "handles fixed32, boundary sint64 values & fail-closed buffer overflow latch" {
+        var buf = Span<u8>(stack: 32)
+        var enc = ProtoEncoder.begin()
+        expect(enc.putSInt64(&buf, field: 1, -1))
+        expect(enc.putSInt64(&buf, field: 2, 0))
+        expect(enc.putFixed32(&buf, field: 3, 0xDEAD_BEEF))
+        expect(!enc.overflowed && enc.pos > 0)
+        expect(ProtoCodec.getSInt64(buf, length: enc.pos, field: 1, fallback: 99) == -1)
+        expect(ProtoCodec.getSInt64(buf, length: enc.pos, field: 2, fallback: 99) == 0)
+
+        var tiny = Span<u8>(stack: 4)
+        var ov = ProtoEncoder.begin()
+        expect(!ov.putFixed64(&tiny, field: 1, 0x1122_3344_5566_7788))
+        expect(ov.overflowed)
+        expect(!ov.putBool(&tiny, field: 2, true))
     }
 }

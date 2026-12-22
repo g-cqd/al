@@ -141,7 +141,7 @@ pub struct CPUMaterialRenderer: Sendable {
             let c0: u32 = CPUBlur.fastMix(blur[r0 +% (cx0 as u64)], blur[r0 +% (cx1 as u64)], tx)
             let c1: u32 = CPUBlur.fastMix(blur[r1 +% (cx0 as u64)], blur[r1 +% (cx1 as u64)], tx)
             dst[rowBase +% ((p.rx0 +% (x as u32)) as u64)] = CPUBlur.fastMix(c0, c1, ty)
-            fx256 = fx256 +% p.stepX256
+            fx256 +%= p.stepX256
         }
     }
 

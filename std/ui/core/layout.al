@@ -1,6 +1,6 @@
 /// Clean-room SwiftUI-style single-pass layout engine (`ProposedSize`, `StackLayout`) for `al.std.ui`:
 /// zero exponential multi-pass layout thrash, NaN-safe, and bounded stack placement.
-mod al.std.ui.core.layout
+proven mod al.std.ui.core.layout
 
 use al.std.graphics.render.protocols
 use al.std.math.float_math
@@ -69,7 +69,8 @@ pub struct StackLayout: Sendable {
         outY: inout Span<f32>,
         outWidth: inout Span<f32>,
         outHeight: inout Span<f32>
-    ) -> f32 {
+    ) -> f32
+    spec { effects no_alloc, no_recursion } {
         let n: usize = count <= 256 ? count : 256
         if n > childWidths.count || n > childHeights.count || n > outX.count || n > outY.count
             || n > outWidth.count || n > outHeight.count
@@ -102,7 +103,8 @@ pub struct StackLayout: Sendable {
         outY: inout Span<f32>,
         outWidth: inout Span<f32>,
         outHeight: inout Span<f32>
-    ) -> f32 {
+    ) -> f32
+    spec { effects no_alloc, no_recursion } {
         let n: usize = count <= 256 ? count : 256
         if n > childWidths.count || n > childHeights.count || n > outX.count || n > outY.count
             || n > outWidth.count || n > outHeight.count
@@ -125,13 +127,13 @@ pub struct StackLayout: Sendable {
 }
 
 suite "al.std.ui.core.layout single-pass VStack and HStack placement" {
-    test "places centered VStack accurately" {
-        var widths = Span<f32>(capacity: 3)
-        var heights = Span<f32>(capacity: 3)
-        var outX = Span<f32>(capacity: 3)
-        var outY = Span<f32>(capacity: 3)
-        var outWidth = Span<f32>(capacity: 3)
-        var outHeight = Span<f32>(capacity: 3)
+    test "places centered VStack, trailing HStack, and clamps ProposedSize insets" {
+        var widths = Span<f32>(stack: 3)
+        var heights = Span<f32>(stack: 3)
+        var outX = Span<f32>(stack: 3)
+        var outY = Span<f32>(stack: 3)
+        var outWidth = Span<f32>(stack: 3)
+        var outHeight = Span<f32>(stack: 3)
         widths[0] = 100.0
         widths[1] = 200.0
         widths[2] = 50.0
@@ -150,11 +152,21 @@ suite "al.std.ui.core.layout single-pass VStack and HStack placement" {
             &outWidth,
             &outHeight
         )
-        expect(totalHeight == 106.0)
-        expect(outX[0] == 110.0)
-        expect(outY[0] == 20.0)
-        expect(outX[1] == 60.0)
-        expect(outY[1] == 48.0)
-        expect(outY[2] == 86.0)
+        expect(totalHeight == 106.0 && outX[0] == 110.0 && outY[0] == 20.0 && outX[1] == 60.0 && outY[1] == 48.0 && outY[2] == 86.0)
+        let totalWidth: f32 = StackLayout.placeHStack(
+            bounds: Rect(x: 0.0, y: 0.0, width: 500.0, height: 100.0),
+            spacing: 10.0,
+            alignment: .trailing,
+            widths,
+            heights,
+            count: 3,
+            &outX,
+            &outY,
+            &outWidth,
+            &outHeight
+        )
+        let insetProp: ProposedSize = ProposedSize(width: 100.0, height: 60.0).inset(dx: 10.0, dy: 50.0)
+        expect(totalWidth == 370.0 && outX[0] == 0.0 && outY[0] == 80.0 && outX[1] == 110.0 && outY[2] == 60.0)
+        expect(insetProp.width == 80.0 && insetProp.height == 0.0 && insetProp.isEmpty)
     }
 }

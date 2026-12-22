@@ -332,12 +332,12 @@ pub struct FieldValidation: Sendable {
         var tokenStart: usize = 0
         for i in 0..n invariant tokenStart <= i {
             if buffer[offset + i] == ',' {
-                flags = flags | FieldValidation.classifyTrimmedConnection(buffer, offset: offset, from: tokenStart, to: i)
+                flags |= FieldValidation.classifyTrimmedConnection(buffer, offset: offset, from: tokenStart, to: i)
                 tokenStart = i + 1
             }
         }
         if tokenStart < n {
-            flags = flags | FieldValidation.classifyTrimmedConnection(buffer, offset: offset, from: tokenStart, to: n)
+            flags |= FieldValidation.classifyTrimmedConnection(buffer, offset: offset, from: tokenStart, to: n)
         }
         flags
     }

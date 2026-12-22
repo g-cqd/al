@@ -33,14 +33,14 @@ pub struct SmtLexer: Sendable {
             }
             let b: u8 = src[pos]
             if SmtLexer.isSpace(b) {
-                pos = pos +% 1
+                pos +%= 1
             } else if b == ';' {
                 for _c in 0..65_536 {
                     if pos >= srcLen || pos >= src.count {
                         break
                     }
                     let cb: u8 = src[pos]
-                    pos = pos +% 1
+                    pos +%= 1
                     if cb == '\n' {
                         break
                     }
@@ -61,7 +61,7 @@ pub struct SmtLexer: Sendable {
             if src[cur] == '|' {
                 return cur +% 1
             }
-            cur = cur +% 1
+            cur +%= 1
         }
         cur
     }
@@ -72,7 +72,7 @@ pub struct SmtLexer: Sendable {
             if cur >= srcLen || cur >= src.count || !SmtLexer.isAtomChar(src[cur]) {
                 break
             }
-            cur = cur +% 1
+            cur +%= 1
         }
         cur
     }
@@ -131,9 +131,9 @@ pub struct SmtLexer: Sendable {
                 return false
             }
             if nk == 1 {
-                depth = depth +% 1
+                depth +%= 1
             } else if nk == 2 {
-                depth = depth -% 1
+                depth -%= 1
                 if depth == 0 {
                     return true
                 }

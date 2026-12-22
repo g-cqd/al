@@ -55,7 +55,7 @@ pub struct SmtBlast: Sendable {
         var c: usize = 0
         for i in 0..w {
             if bitPool[off +% i] != 3 {
-                c = c +% 1
+                c +%= 1
             }
         }
         c
@@ -168,8 +168,8 @@ pub struct SmtBlast: Sendable {
             if sb != 3 {
                 SmtBlast.barrelShiftStep(&cur, w: w, step: step, sb: sb, dir: dir, fillBit: fillBit, &cnf, &bs)
             }
-            step = step << 1
-            logIdx = logIdx +% 1
+            step <<= 1
+            logIdx +%= 1
         }
         // Any shift bit >= logIdx forces full saturation (`0` for shl/lshr, sign bit for ashr).
         var over: u32 = 3

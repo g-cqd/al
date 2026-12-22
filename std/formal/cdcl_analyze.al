@@ -58,7 +58,7 @@ pub struct CdclAnalyze: Sendable {
                 continue
             }
             learnt[writeIdx] = lit
-            writeIdx = writeIdx +% 1
+            writeIdx +%= 1
         }
         writeIdx
     }
@@ -79,7 +79,7 @@ pub struct CdclAnalyze: Sendable {
             let lv: usize = vOff < vData.count ? (vData[vOff] as usize) : 0
             if lv < lbdMark.count && lbdMark[lv] != markEpoch {
                 lbdMark[lv] = markEpoch
-                lbd = lbd +% 1
+                lbd +%= 1
             }
         }
         lbd
@@ -146,10 +146,10 @@ pub struct CdclAnalyze: Sendable {
                 vData[qOff | 2] = epoch
                 CdclHeap.bumpVar(v: qv, &vData, &st)
                 if ql >= curLvl {
-                    st[14] = st[14] +% 1
+                    st[14] +%= 1
                 } else if (st[15] as usize) < learnt.count {
                     learnt[st[15] as usize] = q
-                    st[15] = st[15] +% 1
+                    st[15] +%= 1
                 }
             }
         }
@@ -197,7 +197,7 @@ pub struct CdclAnalyze: Sendable {
                 learnt[0] = nextLit ^ 1
                 break
             }
-            st[14] = st[14] -% 1
+            st[14] -%= 1
             let r: u32 = (nOff | 1) < vData.count ? vData[nOff | 1] : 0
             if r == 0 {
                 learnt[0] = nextLit ^ 1
@@ -260,7 +260,7 @@ pub struct CdclAnalyze: Sendable {
             let len: u32 = cMeta[cOff | 1]
             let lbd: u32 = cMeta[cOff | 2]
             if len <= 2 || lbd <= 2 || (lbd <= 4 && (cid & 1) == 0) {
-                kept = kept +% 1
+                kept +%= 1
             } else {
                 cMeta[cOff | 1] = 0
             }
@@ -299,8 +299,8 @@ pub struct CdclAnalyze: Sendable {
             cMeta[wOff] = writeLit as u32
             cMeta[wOff | 1] = len as u32
             cMeta[wOff | 2] = lbd
-            writeLit = writeLit +% len
-            writeCid = writeCid +% 1
+            writeLit +%= len
+            writeCid +%= 1
         }
         ((writeCid as u64) << 32) | (writeLit as u64)
     }

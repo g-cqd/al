@@ -75,7 +75,7 @@ pub linear struct StringBuilder: ExpressibleByStringLiteral {
         }
         var newCap: usize = self.capacityBytes > 0 ? self.capacityBytes : 64
         while newCap < self.lengthBytes +% extra && newCap < 67_108_864 limit 32 {
-            newCap = newCap *% 2
+            newCap *%= 2
         }
         if newCap < self.lengthBytes +% extra {
             self.overflowed = true
@@ -99,7 +99,7 @@ pub linear struct StringBuilder: ExpressibleByStringLiteral {
         unsafe {
             var dst: *u8 = self.bufferAddr
             dst[self.lengthBytes] = b
-            self.lengthBytes = self.lengthBytes +% 1
+            self.lengthBytes +%= 1
             dst[self.lengthBytes] = 0
         }
     }
@@ -161,11 +161,11 @@ pub linear struct StringBuilder: ExpressibleByStringLiteral {
         while v > 0 && n < 24 limit 24 {
             digits[n] = ('0' +% (v % 10) as u8)
             v = v / 10
-            n = n +% 1
+            n +%= 1
         }
         var k: usize = n
         while k > 0 limit 24 {
-            k = k -% 1
+            k -%= 1
             self.appendByte(digits[k])
         }
     }
@@ -191,7 +191,7 @@ pub linear struct StringBuilder: ExpressibleByStringLiteral {
         }
         var scale: u64 = 1
         for _ in 0..(d as usize) {
-            scale = scale *% 10
+            scale *%= 10
         }
         let scaled = ((v * (scale as f64)) + 0.5) as u64
         self.appendU64(scaled / scale)

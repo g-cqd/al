@@ -264,7 +264,7 @@ pub struct MarkupCodec: Sendable {
             if p[pos] != '0' {
                 break
             }
-            pos = pos +% 1
+            pos +%= 1
         }
         pos
     }
@@ -292,7 +292,7 @@ pub struct MarkupCodec: Sendable {
             if acc > 0x10_FFFF {
                 return 0
             }
-            pos = pos +% 1
+            pos +%= 1
         }
         MarkupCodec.isAllowedXMLChar(acc) ? acc : 0
     }
@@ -305,7 +305,7 @@ pub struct MarkupCodec: Sendable {
                 return false
             }
             out[pos] = cp as u8
-            pos = pos +% 1
+            pos +%= 1
             return true
         }
         if cp < 0x800 {
@@ -314,7 +314,7 @@ pub struct MarkupCodec: Sendable {
             }
             out[pos] = (0xC0 | (cp >> 6)) as u8
             out[pos +% 1] = (0x80 | (cp & 0x3F)) as u8
-            pos = pos +% 2
+            pos +%= 2
             return true
         }
         if cp < 0x1_0000 {
@@ -324,7 +324,7 @@ pub struct MarkupCodec: Sendable {
             out[pos] = (0xE0 | (cp >> 12)) as u8
             out[pos +% 1] = (0x80 | ((cp >> 6) & 0x3F)) as u8
             out[pos +% 2] = (0x80 | (cp & 0x3F)) as u8
-            pos = pos +% 3
+            pos +%= 3
             return true
         }
         if pos +% 4 > cap {
@@ -334,7 +334,7 @@ pub struct MarkupCodec: Sendable {
         out[pos +% 1] = (0x80 | ((cp >> 12) & 0x3F)) as u8
         out[pos +% 2] = (0x80 | ((cp >> 6) & 0x3F)) as u8
         out[pos +% 3] = (0x80 | (cp & 0x3F)) as u8
-        pos = pos +% 4
+        pos +%= 4
         true
     }
 

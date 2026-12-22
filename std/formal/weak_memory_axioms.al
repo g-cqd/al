@@ -315,7 +315,7 @@ pub struct WeakMemoryAxioms: Sendable {
             if i == 0 {
                 break
             }
-            i = i -% 1
+            i -%= 1
         }
         if !found {
             return false
@@ -325,7 +325,7 @@ pub struct WeakMemoryAxioms: Sendable {
             if arr[j] > arr[i] {
                 break
             }
-            j = j -% 1
+            j -%= 1
         }
         let tmp: u32 = arr[i]
         arr[i] = arr[j]
@@ -339,8 +339,8 @@ pub struct WeakMemoryAxioms: Sendable {
             let t2: u32 = arr[lo]
             arr[lo] = arr[hi]
             arr[hi] = t2
-            lo = lo +% 1
-            hi = hi -% 1
+            lo +%= 1
+            hi -%= 1
         }
         true
     }
@@ -354,7 +354,7 @@ suite "WeakMemoryAxioms Permutation Enumeration & Acyclicity" {
             if !WeakMemoryAxioms.nextPermutation(&arr, len: 3) {
                 break
             }
-            count = count +% 1
+            count +%= 1
         }
         expect(count == 6)
         expect(arr[0] == 2 && arr[1] == 1 && arr[2] == 0)

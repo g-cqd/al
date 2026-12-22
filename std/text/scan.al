@@ -97,7 +97,7 @@ pub struct ByteScan: Sendable {
             if m != 0 {
                 return p +% (Bits.trailingZeros32(m) as u64)
             }
-            p = p +% 16
+            p +%= 16
         }
         if end -% p >= 16 {
             return p
@@ -107,7 +107,7 @@ pub struct ByteScan: Sendable {
             if bytes[p] == needle {
                 return p
             }
-            p = p +% 1
+            p +%= 1
         }
         end
     }
@@ -127,7 +127,7 @@ pub struct ByteScan: Sendable {
             if m != 0 {
                 return p +% (Bits.trailingZeros32(m) as u64)
             }
-            p = p +% 16
+            p +%= 16
         }
         if end -% p >= 16 {
             return p
@@ -138,7 +138,7 @@ pub struct ByteScan: Sendable {
             if b == n0 || b == n1 {
                 return p
             }
-            p = p +% 1
+            p +%= 1
         }
         end
     }
@@ -162,7 +162,7 @@ pub struct ByteScan: Sendable {
             if m != 0 {
                 return p +% (Bits.trailingZeros32(m) as u64)
             }
-            p = p +% 16
+            p +%= 16
         }
         if end -% p >= 16 {
             return p
@@ -173,7 +173,7 @@ pub struct ByteScan: Sendable {
             if b == n0 || b == n1 || b == n2 || b == n3 {
                 return p
             }
-            p = p +% 1
+            p +%= 1
         }
         end
     }
@@ -197,7 +197,7 @@ pub struct ByteScan: Sendable {
             if nonWs != 0 {
                 return p +% (Bits.trailingZeros32(nonWs) as u64)
             }
-            p = p +% 16
+            p +%= 16
         }
         if end -% p >= 16 {
             return p
@@ -208,7 +208,7 @@ pub struct ByteScan: Sendable {
             if b != ' ' && b != '\t' && b != '\n' && b != '\r' {
                 return p
             }
-            p = p +% 1
+            p +%= 1
         }
         end
     }
@@ -233,7 +233,7 @@ pub struct ByteScan: Sendable {
             if badMask != 0 {
                 return p +% (Bits.trailingZeros32(badMask) as u64)
             }
-            p = p +% 16
+            p +%= 16
         }
         if end -% p >= 16 {
             return p
@@ -244,7 +244,7 @@ pub struct ByteScan: Sendable {
             if b < 0x20 || b >= 0x80 {
                 return p
             }
-            p = p +% 1
+            p +%= 1
         }
         end
     }

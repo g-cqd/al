@@ -153,7 +153,7 @@ pub struct FontVariation: Sendable {
             return normalized
         }
         let count = BigEndian.readU16(buf, len, pos) as usize
-        pos = pos +% 2
+        pos +%= 2
         if count < 2 || count > 256 || pos +% (count as u64) *% 4 > endOff {
             return normalized
         }

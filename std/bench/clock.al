@@ -126,7 +126,7 @@ suite "BenchClock & Cluster Pinning" {
         let t0: u64 = BenchClock.nowNanoseconds()
         var acc: u64 = 0
         for i in 0..1000 {
-            acc = acc +% BenchClock.blackHoleU64(i as u64)
+            acc +%= BenchClock.blackHoleU64(i as u64)
         }
         let t1: u64 = BenchClock.nowNanoseconds()
         let res: u64 = BenchClock.probeResolutionNanoseconds()

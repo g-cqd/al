@@ -126,59 +126,65 @@ extend u32: FixedWidthInteger, UnsignedInteger {
     }
     /// Returns the number of leading zero bits (`0..32`).
     pub fun leadingZeroBitCount() -> u32
-    spec { effects no_alloc, no_recursion } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures result <= 32
+    } {
         if self == 0 {
             return 32
         }
         var x: u32 = self
         var n: u32 = 0
         if (x & 0xFFFF_0000) == 0 {
-            n = n +% 16
-            x = x << 16
+            n +%= 16
+            x <<= 16
         }
         if (x & 0xFF00_0000) == 0 {
-            n = n +% 8
-            x = x << 8
+            n +%= 8
+            x <<= 8
         }
         if (x & 0xF000_0000) == 0 {
-            n = n +% 4
-            x = x << 4
+            n +%= 4
+            x <<= 4
         }
         if (x & 0xC000_0000) == 0 {
-            n = n +% 2
-            x = x << 2
+            n +%= 2
+            x <<= 2
         }
         if (x & 0x8000_0000) == 0 {
-            n = n +% 1
+            n +%= 1
         }
         n
     }
     /// Returns the number of trailing zero bits (`0..32`).
     pub fun trailingZeroBitCount() -> u32
-    spec { effects no_alloc, no_recursion } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures result <= 32
+    } {
         if self == 0 {
             return 32
         }
         var x: u32 = self
         var n: u32 = 0
         if (x & 0x0000_FFFF) == 0 {
-            n = n +% 16
-            x = x >> 16
+            n +%= 16
+            x >>= 16
         }
         if (x & 0x0000_00FF) == 0 {
-            n = n +% 8
-            x = x >> 8
+            n +%= 8
+            x >>= 8
         }
         if (x & 0x0000_000F) == 0 {
-            n = n +% 4
-            x = x >> 4
+            n +%= 4
+            x >>= 4
         }
         if (x & 0x0000_0003) == 0 {
-            n = n +% 2
-            x = x >> 2
+            n +%= 2
+            x >>= 2
         }
         if (x & 0x0000_0001) == 0 {
-            n = n +% 1
+            n +%= 1
         }
         n
     }

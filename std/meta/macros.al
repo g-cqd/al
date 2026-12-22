@@ -121,7 +121,7 @@ pub struct MacroExpander: Sendable {
                 return false
             }
             let b: u8 = body[i]
-            i = i +% 1
+            i +%= 1
             if escaped {
                 escaped = false
             } else if b == '\\' {
@@ -148,14 +148,14 @@ pub struct MacroExpander: Sendable {
                 break
             }
             if !isBlock && body[i] == '\n' {
-                i = i +% 1
+                i +%= 1
                 break
             }
             if isBlock && body[i] == '*' && i +% 1 < body.count && body[i +% 1] == '/' {
-                i = i +% 2
+                i +%= 2
                 break
             }
-            i = i +% 1
+            i +%= 1
         }
         nextOut[0] = i
         MacroExpander.emitBytes(body, off: start, len: i -% start, &out, &pos)
@@ -243,7 +243,7 @@ pub struct MacroExpander: Sendable {
                     if i >= body.count || !MacroExpander.isIdentChar(body[i]) {
                         break
                     }
-                    i = i +% 1
+                    i +%= 1
                 }
                 let ok: bool = MacroExpander.expandIdentAt(
                     body, start: start, idLen: i -% start, afterDot: prevDot[0] != 0,

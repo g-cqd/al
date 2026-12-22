@@ -110,7 +110,7 @@ pub struct AdmissionGate: Sendable {
         effects no_alloc, no_recursion
         requires gate.count >= 4
     } {
-        gate[0] = gate[0] +% 1
+        gate[0] +%= 1
         if gate[3] == 0 && gate[0] >= gate[1] {
             gate[3] = 1
             return true
@@ -125,7 +125,7 @@ pub struct AdmissionGate: Sendable {
         requires gate.count >= 4
     } {
         if gate[0] > 0 {
-            gate[0] = gate[0] -% 1
+            gate[0] -%= 1
         }
         if gate[3] != 0 && gate[0] <= gate[2] {
             gate[3] = 0
@@ -150,7 +150,7 @@ test "DeadlineWheel arms/disarms O(1) cohorts & AdmissionGate enforces 87.5% hys
     var saturationEdges: u32 = 0
     for _ in 0..8 {
         if AdmissionGate.onAdmit(&gate) {
-            saturationEdges = saturationEdges +% 1
+            saturationEdges +%= 1
         }
     }
     let resumeAtSeven: bool = AdmissionGate.onRelease(&gate)

@@ -75,7 +75,7 @@ pub struct ArgCursor: Sendable {
             return Substring.empty
         }
         let s: Substring = self.at(self.index)
-        self.index = self.index +% 1
+        self.index +%= 1
         s
     }
 
@@ -86,7 +86,7 @@ pub struct ArgCursor: Sendable {
         }
         if self.peek() == "--" {
             self.pastTerminator = true
-            self.index = self.index +% 1
+            self.index +%= 1
             return true
         }
         false
@@ -102,7 +102,7 @@ pub struct ArgCursor: Sendable {
         let hitLong: bool = longName.count > 0 && cur == longName
         let hitShort: bool = shortName.count > 0 && cur == shortName
         if hitLong || hitShort {
-            self.index = self.index +% 1
+            self.index +%= 1
             return true
         }
         false
@@ -123,7 +123,7 @@ pub struct ArgCursor: Sendable {
         // Case 1: `--key=value`
         if longName.count > 0 && cur.hasPrefix(longName) && cur.count > longName.count && cur.byteAt(longName.count) == '=' {
             matched[0] = 1
-            self.index = self.index +% 1
+            self.index +%= 1
             return cur.dropFirst(longName.count +% 1)
         }
         // Case 2: `--key value` or `-k value`
@@ -131,7 +131,7 @@ pub struct ArgCursor: Sendable {
         let hitShort: bool = shortName.count > 0 && cur == shortName
         if hitLong || hitShort {
             matched[0] = 1
-            self.index = self.index +% 1
+            self.index +%= 1
             if !self.isAtEnd {
                 return self.next()
             }

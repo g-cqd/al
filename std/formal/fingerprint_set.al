@@ -42,7 +42,7 @@ pub struct FingerprintSet {
             if power >= n || power >= 0x4000_0000_0000 {
                 break
             }
-            power = power << 1
+            power <<= 1
         }
         power < 16 ? 16 : power
     }
@@ -87,7 +87,7 @@ pub struct FingerprintSet {
                 let idx: usize = (groupStart +% lane) & mask
                 return idx << 1
             }
-            jump = jump +% 16
+            jump +%= 16
             groupStart = (groupStart +% jump) & mask
         }
         0
@@ -143,7 +143,7 @@ suite "std.formal.fingerprint_set — SwissTable Simd16 128-bit FingerprintSet" 
             let lo: u64 = k *% 0x9E37_79B9_7F4A_7C15
             let hi: u64 = (k ^ (k >> 17)) *% 0xBF58_476D_1CE4_E5B9
             if FingerprintSet.insert(&ctrl, &slots, cap: cap, lo: lo, hi: hi) {
-                uniqueCount = uniqueCount +% 1
+                uniqueCount +%= 1
             }
             require(!FingerprintSet.insert(&ctrl, &slots, cap: cap, lo: lo, hi: hi))
         }

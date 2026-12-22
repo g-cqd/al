@@ -35,13 +35,13 @@ pub struct CdclEngine: Sendable {
                     break
                 }
                 let lit: u32 = cnf[pos]
-                pos = pos +% 1
+                pos +%= 1
                 if lit == 0 {
                     break
                 }
                 if startPos +% len < cLits.count {
                     cLits[startPos +% len] = lit
-                    len = len +% 1
+                    len +%= 1
                 }
             }
             if len == 0 {
@@ -99,10 +99,10 @@ pub struct CdclEngine: Sendable {
             if retryCid == 0xFFFF_FFFF {
                 return 2
             }
-            st[10] = st[10] +% 1
+            st[10] +%= 1
             return 3
         }
-        st[10] = st[10] +% 1
+        st[10] +%= 1
         let _ok: bool = CdclHeap.enqueue(learnt[0], reasonCid: newCid +% 1, &vBytes, &vData, &st)
         3
     }
@@ -159,7 +159,7 @@ pub struct CdclEngine: Sendable {
                 CdclHeap.appendRup(learnt, cLen: 0, &outRup, &st)
                 return 0
             }
-            conflicts = conflicts +% 1
+            conflicts +%= 1
             if conflicts >= maxConflicts {
                 return 2
             }
@@ -174,7 +174,7 @@ pub struct CdclEngine: Sendable {
                 return applied
             }
             if conflicts >= nextRestart {
-                restartCount = restartCount +% 1
+                restartCount +%= 1
                 nextRestart = conflicts +% (CdclHeap.luby(restartCount) *% 100)
                 CdclBcp.backtrackTo(targetLevel: 0, &vBytes, &vData, &st)
                 if st[10] >= learntLimit {
@@ -274,10 +274,10 @@ suite "std.formal.cdcl — SOTA 2-Watched-Literal CDCL + 1-UIP + VSIDS + Phase S
             for h in 0..5 {
                 let v = ((p *% 5) +% h +% 1) as u32
                 cnf[pos] = v << 1
-                pos = pos +% 1
+                pos +%= 1
             }
             cnf[pos] = 0
-            pos = pos +% 1
+            pos +%= 1
         }
         for h in 0..5 {
             for p1 in 0..6 {
@@ -287,7 +287,7 @@ suite "std.formal.cdcl — SOTA 2-Watched-Literal CDCL + 1-UIP + VSIDS + Phase S
                     cnf[pos] = (v1 << 1) | 1
                     cnf[pos +% 1] = (v2 << 1) | 1
                     cnf[pos +% 2] = 0
-                    pos = pos +% 3
+                    pos +%= 3
                 }
             }
         }
@@ -303,10 +303,10 @@ suite "std.formal.cdcl — SOTA 2-Watched-Literal CDCL + 1-UIP + VSIDS + Phase S
             for h in 0..4 {
                 let v = ((p *% 4) +% h +% 1) as u32
                 cnf[pos] = v << 1
-                pos = pos +% 1
+                pos +%= 1
             }
             cnf[pos] = 0
-            pos = pos +% 1
+            pos +%= 1
         }
         for h in 0..4 {
             for p1 in 0..5 {
@@ -316,7 +316,7 @@ suite "std.formal.cdcl — SOTA 2-Watched-Literal CDCL + 1-UIP + VSIDS + Phase S
                     cnf[pos] = (v1 << 1) | 1
                     cnf[pos +% 1] = (v2 << 1) | 1
                     cnf[pos +% 2] = 0
-                    pos = pos +% 3
+                    pos +%= 3
                 }
             }
         }

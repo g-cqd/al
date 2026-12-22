@@ -49,7 +49,7 @@ pub struct HTTP1Scanner: Sendable {
             if buffer[i] == needle {
                 return i
             }
-            i = i +% 1
+            i +%= 1
         }
         limit
     }
@@ -93,7 +93,7 @@ pub struct HTTP1Scanner: Sendable {
             if b != ' ' && b != '\t' {
                 return p
             }
-            p = p +% 1
+            p +%= 1
         }
         end
     }
@@ -146,7 +146,7 @@ pub struct HTTP1Scanner: Sendable {
                 if !FieldValidation.isValidHost(buffer, offset: valueOffset, length: valueLength) {
                     return HTTPError.invalidHost
                 }
-                metadata[1] = metadata[1] +% 1
+                metadata[1] +%= 1
                 metadata[7] = valueOffset as u64
                 metadata[8] = valueLength as u64
             }
@@ -158,17 +158,17 @@ pub struct HTTP1Scanner: Sendable {
                 if metadata[2] > 0 && metadata[4] != parsedContentLength[0] {
                     return HTTPError.duplicateContentLength
                 }
-                metadata[2] = metadata[2] +% 1
+                metadata[2] +%= 1
                 metadata[4] = parsedContentLength[0]
             }
             case 3 {
                 if metadata[3] > 0 || !HeaderCodec.isChunkedOnly(buffer, offset: valueOffset, length: valueLength) {
                     return HTTPError.unsupportedTransferEncoding
                 }
-                metadata[3] = metadata[3] +% 1
+                metadata[3] +%= 1
             }
             case 4 {
-                metadata[5] = metadata[5] | FieldValidation.scanConnectionFlags(buffer, offset: valueOffset, length: valueLength)
+                metadata[5] |= FieldValidation.scanConnectionFlags(buffer, offset: valueOffset, length: valueLength)
             }
             default {}
         }
@@ -256,7 +256,7 @@ pub struct HTTP1Scanner: Sendable {
             if resultCode != HTTPError.ok {
                 return resultCode
             }
-            headerCount = headerCount +% 1
+            headerCount +%= 1
             position = lineFeed +% 1
         }
         HTTPError.incomplete

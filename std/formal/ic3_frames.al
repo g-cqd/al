@@ -155,7 +155,7 @@ pub struct Ic3Frames: Sendable {
             if v < model.count && n < outCube.count {
                 let lit: u32 = ((v as u32) << 1) | (model[v] == 1 ? 0 : 1)
                 outCube[n] = lit
-                n = n +% 1
+                n +%= 1
             }
         }
         n
@@ -298,7 +298,7 @@ pub struct Ic3Frames: Sendable {
                 if ok {
                     fMeta[mOff +% 2] = (lvl +% 1) as u32
                 } else {
-                    remainingAtLvl = remainingAtLvl +% 1
+                    remainingAtLvl +%= 1
                 }
             }
             if remainingAtLvl == 0 {

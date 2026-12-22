@@ -17,8 +17,10 @@ use al.std.text.substring
 /// Streaming RFC 8259 JSON encoder backed by a RAII `StringBuilder` (auto-comma tracking via depth bitset).
 pub linear struct JSONEncoder {
     pub var out: StringBuilder
-    var depth: u32
-    var hasItemMask: u64
+    private var depth: u32
+    private var hasItemMask: u64
+
+    invariant { self.depth <= 64 }
 
     /// Creates a new JSON encoder with `capacity` initial bytes.
     pub init(capacity: usize = 256) {
@@ -41,7 +43,7 @@ pub linear struct JSONEncoder {
         if (self.hasItemMask & bit) != 0 {
             self.out.appendByte(',')
         } else {
-            self.hasItemMask = self.hasItemMask | bit
+            self.hasItemMask |= bit
         }
     }
 
@@ -50,15 +52,15 @@ pub linear struct JSONEncoder {
         self.out.appendByte(openByte)
         if self.depth < 64 {
             let bit: u64 = (1 as u64) << (self.depth as u64)
-            self.hasItemMask = self.hasItemMask & (~bit)
-            self.depth = self.depth +% 1
+            self.hasItemMask &= ~bit
         }
+        let next: u32 = self.depth < 64 ? (self.depth +% 1) : 64
+        self.depth = next
     }
 
     private mutating fun popContainer(_ closeByte: u8) {
-        if self.depth > 0 {
-            self.depth = self.depth -% 1
-        }
+        let prev: u32 = self.depth > 0 ? (self.depth -% 1) : 0
+        self.depth = prev
         self.out.appendByte(closeByte)
     }
 
@@ -125,9 +127,10 @@ pub linear struct JSONEncoder {
         self.out.appendByte('{')
         if self.depth < 64 {
             let bit: u64 = (1 as u64) << (self.depth as u64)
-            self.hasItemMask = self.hasItemMask & (~bit)
-            self.depth = self.depth +% 1
+            self.hasItemMask &= ~bit
         }
+        let next: u32 = self.depth < 64 ? (self.depth +% 1) : 64
+        self.depth = next
     }
 
     /// Emits a named nested array header `"key":[` (pair with `endArray()`).
@@ -136,9 +139,10 @@ pub linear struct JSONEncoder {
         self.out.appendByte('[')
         if self.depth < 64 {
             let bit: u64 = (1 as u64) << (self.depth as u64)
-            self.hasItemMask = self.hasItemMask & (~bit)
-            self.depth = self.depth +% 1
+            self.hasItemMask &= ~bit
         }
+        let next: u32 = self.depth < 64 ? (self.depth +% 1) : 64
+        self.depth = next
     }
 
     /// Appends a signed integer element to the current JSON array.
@@ -270,5 +274,23 @@ suite "std.encoding.json.codec — Ergonomic JSONEncoder & JSONCodec Pointer Que
         var strBuf = Span<u8>(stack: 64)
         let n: usize = JSONCodec.pointerString(expected, "/meta/arch", &strBuf)
         expect(n == 5 && strBuf[0] == 'a' && strBuf[4] == '4')
+        enc.release()
+    }
+
+    test "encodes empty containers, null, u64 & escaped strings cleanly" {
+        var enc = JSONEncoder(capacity: 128)
+        enc.beginObject()
+        enc.fieldNull("opt")
+        enc.fieldU64("count", 123_456)
+        enc.fieldString("quote", "a\"b\\c")
+        enc.beginFieldArray("empty")
+        enc.endArray()
+        enc.endObject()
+
+        let expected: Span<u8> = #"{"opt":null,"count":123456,"quote":"a\"b\\c","empty":[]}"#
+        expect(enc.asSubstring() == expected)
+        expect(JSONCodec.pointerI64(expected, "/count", fallback: -1) == 123_456)
+        expect(JSONCodec.pointerI64(expected, "/missing", fallback: -7) == -7)
+        enc.release()
     }
 }

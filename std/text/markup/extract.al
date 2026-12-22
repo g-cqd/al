@@ -107,7 +107,7 @@ pub struct HTMLExtractor: Sendable {
             HTMLExtractor.emitNewlineIfNeeded(&needSpace, hasContent: hasContent, into: out)
             if !HTMLRules.isVoidTag(doc, name) && blockTop < 256 {
                 blockStack[blockTop] = tree.depth(cur)
-                blockTop = blockTop +% 1
+                blockTop +%= 1
             }
         }
         tree.nextPreorder(after: cur, within: 0)

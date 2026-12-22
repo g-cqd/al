@@ -113,7 +113,7 @@ pub struct LratOps: Sendable {
                 return 0
             }
             let lit: u32 = cnf[pos]
-            pos = pos +% 1
+            pos +%= 1
             if lit == 0 {
                 break
             }
@@ -122,7 +122,7 @@ pub struct LratOps: Sendable {
                 return 0
             }
             if lv == 0 {
-                unassignedCnt = unassignedCnt +% 1
+                unassignedCnt +%= 1
                 unitLit = lit
                 if unassignedCnt > 1 {
                     return 0
@@ -154,7 +154,7 @@ pub struct LratOps: Sendable {
             if pos >= origCnfLen {
                 return cid
             }
-            cid = cid +% 1
+            cid +%= 1
             if cid >= offsets.count {
                 return 0xFFFF_FFFF
             }
@@ -165,7 +165,7 @@ pub struct LratOps: Sendable {
                     return 0xFFFF_FFFF
                 }
                 let lit: u32 = cnf[pos]
-                pos = pos +% 1
+                pos +%= 1
                 if lit == 0 {
                     foundEnd = true
                     break

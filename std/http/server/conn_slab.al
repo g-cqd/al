@@ -136,7 +136,7 @@ pub struct ConnectionSlab: Sendable {
             &changes, &control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterRead,
             flags: Reactor.eventAdd | Reactor.eventEnable, udata: (s as u64) +% 10
         )
-        control[1] = control[1] +% 1
+        control[1] +%= 1
         if control[4] == 0 && control[1] >= control[2] {
             if ConnectionSlab.toggleIngressRead(&control, &changes, flags: Reactor.eventDisable) {
                 control[4] = 1
@@ -167,7 +167,7 @@ pub struct ConnectionSlab: Sendable {
         metadata[b + 7] = control[0]
         control[0] = slot as u64
         if control[1] > 0 {
-            control[1] = control[1] -% 1
+            control[1] -%= 1
         }
         ConnectionSlab.maybeReenableIngress(&control, &changes)
     }
@@ -209,7 +209,7 @@ pub struct ConnectionSlab: Sendable {
             metadata[b + 3] = 0
             if (metadata[b + 5] & 2) != 0 {
                 if ConnectionSlab.queueChange(&changes, &control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterWrite, flags: Reactor.eventDelete, udata: 0) {
-                    metadata[b + 5] = metadata[b + 5] & 0xFFFF_FFFF_FFFF_FFFD
+                    metadata[b + 5] &= 0xFFFF_FFFF_FFFF_FFFD
                 }
             }
             if (metadata[b + 5] & 1) != 0 {
@@ -220,7 +220,7 @@ pub struct ConnectionSlab: Sendable {
                 &changes, &control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterWrite,
                 flags: Reactor.eventAdd | Reactor.eventEnable, udata: (slot as u64) +% 10
             ) {
-                metadata[b + 5] = metadata[b + 5] | 2
+                metadata[b + 5] |= 2
             }
         }
     }
@@ -263,7 +263,7 @@ pub struct ConnectionSlab: Sendable {
         let b: usize = slot *% 8
         metadata[b + 1] = newReceiveLength as u64
         metadata[b + 3] = newTransmitLength as u64
-        metadata[b + 6] = metadata[b + 6] +% served
+        metadata[b + 6] +%= served
         if closeBits != 0 || control[11] != 0 || metadata[b + 6] >= control[10] {
             metadata[b + 5] = metadata[b + 5] | 1 | closeBits
         }
@@ -390,10 +390,10 @@ pub struct ConnectionSlab: Sendable {
                         if responseLength <= timeoutResponse.count {
                             let _w: i64 = Reactor.sendNonblocking(fileDescriptor, timeoutResponse, length: responseLength)
                         }
-                        metadata[b + 5] = metadata[b + 5] | 8
+                        metadata[b + 5] |= 8
                     }
                     ConnectionSlab.closeSlot(&metadata, &control, &wheel, &changes, slot: s)
-                    closed = closed +% 1
+                    closed +%= 1
                 }
                 currentSlot = next
             }

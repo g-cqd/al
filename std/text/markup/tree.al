@@ -380,7 +380,7 @@ suite "al.std.text.markup.tree flat Arena DOM and namespace tracking" {
                 if cur == MarkupNodeID.none {
                     break
                 }
-                visited = visited +% 1
+                visited +%= 1
                 cur = tree.nextPreorder(after: cur, within: 0)
             }
             expect(body != MarkupNodeID.none)

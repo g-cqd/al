@@ -101,7 +101,7 @@ pub struct SimplexSolver: Sendable {
             if sp == 0 {
                 return false
             }
-            sp = sp -% 1
+            sp -%= 1
             SimplexSolver.popBox(nVars: nVars, sp: sp, stackLo, stackHi, &curLo, &curHi)
             if !SimplexLra.checkLra(nVars: nVars, nRows: nRows, matA, rhsB, curLo, curHi, &numBuf, &denBuf) {
                 continue

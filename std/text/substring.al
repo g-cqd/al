@@ -69,7 +69,7 @@ pub struct Substring: Sendable, ExpressibleByStringLiteral {
             if bytes[n] == 0 {
                 break
             }
-            n = n +% 1
+            n +%= 1
         }
         Substring(address: base, count: n)
     }
@@ -124,11 +124,11 @@ pub struct Substring: Sendable, ExpressibleByStringLiteral {
     spec { effects no_alloc, no_recursion } {
         var lo: usize = 0
         while lo < self.count && Substring.isAsciiSpace(self.byteAt(lo)) limit 65_536 {
-            lo = lo +% 1
+            lo +%= 1
         }
         var hi: usize = self.count
         while hi > lo && Substring.isAsciiSpace(self.byteAt(hi -% 1)) limit 65_536 {
-            hi = hi -% 1
+            hi -%= 1
         }
         self.slice(from: lo, to: hi)
     }
@@ -212,7 +212,7 @@ pub struct Substring: Sendable, ExpressibleByStringLiteral {
                 break
             }
             out[c] = self.byteAt(i)
-            c = c +% 1
+            c +%= 1
         }
         c
     }

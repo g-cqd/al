@@ -58,7 +58,7 @@ pub struct HTTP1Serializer: Sendable {
         limit 20 - cnt {
             tmp[cnt] = '0' +% ((x % 10) as u8)
             x = x / 10
-            cnt = cnt +% 1
+            cnt +%= 1
         }
         for i in 0..cnt {
             if position +% i < out.count && (cnt -% 1 -% i) < tmp.count {

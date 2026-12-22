@@ -38,8 +38,8 @@ pub fun xorFoldBytes(_ data: Span<u8>) -> u8 {
     var acc: u8 = 0
     var i: usize = 0
     for i < data.count limit data.count {
-        acc = acc ^ data[i]
-        i = i +% 1
+        acc ^= data[i]
+        i +%= 1
     }
     acc
 }
@@ -51,17 +51,17 @@ pub fun xorFoldBytes(_ data: Span<u8>) -> u8 {
     var i: usize = 0
     for i +% 16 <= data.count limit data.count {
         vec = vec.xor(Simd16<u8>.load(data, at: i))
-        i = i +% 16
+        i +%= 16
     }
     var acc: u8 = 0
     var lane = Span<u8>(stack: 16)
     vec.store(&lane, at: 0)
     for k in 0..16 {
-        acc = acc ^ lane[k]
+        acc ^= lane[k]
     }
     for i < data.count limit 16 {
-        acc = acc ^ data[i]
-        i = i +% 1
+        acc ^= data[i]
+        i +%= 1
     }
     acc
 }
@@ -163,7 +163,7 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
         for i in 0..53 {
             let v = ((i *% 73 +% 19) & 0xFF) as u8
             buf[i] = v
-            expected = expected ^ v
+            expected ^= v
         }
         expect(xorFoldBytes(buf) == expected)
     }

@@ -381,10 +381,10 @@ pub struct QPACKCodec: Sendable {
 test "QPACKCodec encodes & decodes RFC 9204 static + Huffman literal request and blocks non-zero RIC & header bombs" {
     var wire = Span<u8>(capacity: 64)
     var p: usize = QPACKCodec.encodePrefixZero(&wire, at: 0)
-    p = p +% QPACKCodec.encodeStaticIndexed(&wire, at: p, staticIndex: 17) // :method: GET
-    p = p +% QPACKCodec.encodeStaticIndexed(&wire, at: p, staticIndex: 23) // :scheme: https
-    p = p +% QPACKCodec.encodeStaticIndexed(&wire, at: p, staticIndex: 1) // :path: /
-    p = p +% QPACKCodec.encodeStaticNameLiteral(&wire, at: p, staticIndex: 0, value: "quic.example.com", useHuffman: true)
+    p +%= QPACKCodec.encodeStaticIndexed(&wire, at: p, staticIndex: 17) // :method: GET
+    p +%= QPACKCodec.encodeStaticIndexed(&wire, at: p, staticIndex: 23) // :scheme: https
+    p +%= QPACKCodec.encodeStaticIndexed(&wire, at: p, staticIndex: 1) // :path: /
+    p +%= QPACKCodec.encodeStaticNameLiteral(&wire, at: p, staticIndex: 0, value: "quic.example.com", useHuffman: true)
 
     var meta = Span<u32>(capacity: 40)
     var arena = Span<u8>(capacity: 256)

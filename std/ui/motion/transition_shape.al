@@ -1,6 +1,6 @@
 /// Overshoot-safe shape interpolation, analytic SDF parameter/field-blend morphing, and
 /// smooth-minimum liquid merge/split (`al.std.ui.motion.transition_shape`) — primary type `ShapeMorph`.
-mod al.std.ui.motion.transition_shape
+proven mod al.std.ui.motion.transition_shape
 
 use al.std.graphics.render.protocols
 use al.std.graphics.sdf.sdf
@@ -153,11 +153,23 @@ pub struct ShapeDescriptor: Animatable, Sendable {
 /// Liquid Glass container transition modes matching Apple `GlassEffectTransition` (macOS 26 / iOS 26).
 pub struct GlassTransitionMode: Sendable {
     /// No geometry morph; immediate identity swap (`0`).
-    pub static fun identity() -> u32 { 0 }
+    pub static fun identity() -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 0
+    } { 0 }
     /// Continuous SDF morph / liquid merge between matched shapes (`1`).
-    pub static fun matchedGeometry() -> u32 { 1 }
+    pub static fun matchedGeometry() -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 1
+    } { 1 }
     /// Materialize in place with soft scale + opacity settle (`2`).
-    pub static fun materialize() -> u32 { 2 }
+    pub static fun materialize() -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 2
+    } { 2 }
 }
 
 /// Shape-aware SDF transition evaluator supporting parameter morph, cross-family field blend,

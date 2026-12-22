@@ -78,7 +78,7 @@ pub struct SatSolver {
             if ev == 1 {
                 sat = true
             } else if ev == 0 {
-                unassignedCount = unassignedCount +% 1
+                unassignedCount +%= 1
                 unitLit = lit
             }
         }

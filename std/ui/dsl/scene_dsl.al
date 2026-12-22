@@ -4,7 +4,7 @@
 /// Unifies AppKit, UIKit, and NSKit window/material/backdrop capabilities behind an ergonomic,
 /// strongly-typed builder (`WindowGroup("Title").defaultSize(...).liquidGlass(.regular).run { ... }`)
 /// with zero raw `u64` pointers, zero magic numbers, and `100%` safe-module ergonomics.
-mod al.std.ui.dsl.scene_dsl
+proven mod al.std.ui.dsl.scene_dsl
 
 use al.std.graphics.font.font_io
 use al.std.graphics.render.render

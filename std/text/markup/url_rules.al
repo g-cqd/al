@@ -61,14 +61,14 @@ pub struct URLRules: Sendable {
         var idx: u32 = start
         for idx < end limit 65_536 {
             let b: u8 = doc.rangeByte(valSlot, at: idx)
-            idx = idx +% 1
+            idx +%= 1
             if b <= 0x20 || b == 0x7F {
                 continue
             }
             let low: u8 = (b >= 'A' && b <= 'Z') ? (b + 32) : b
             if n < 256 {
                 clean[n] = low
-                n = n +% 1
+                n +%= 1
             } else {
                 if low == '/' || low == '?' || low == '#' {
                     break
@@ -148,7 +148,7 @@ pub struct URLRules: Sendable {
                 }
                 dataCommas = dataCommas - 1
             }
-            pos = pos +% 1
+            pos +%= 1
         }
         if pos < len {
             hitCap = true
@@ -164,7 +164,7 @@ pub struct URLRules: Sendable {
             if !URLRules.isHTMLSpace(b) && b != ',' {
                 break
             }
-            pos = pos +% 1
+            pos +%= 1
         }
         if pos >= len {
             return true
@@ -177,7 +177,7 @@ pub struct URLRules: Sendable {
         }
         for pos < len limit 4096 {
             let hit: bool = doc.rangeByte(valSlot, at: pos) == ','
-            pos = pos +% 1
+            pos +%= 1
             if hit {
                 break
             }

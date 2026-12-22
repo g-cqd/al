@@ -19,7 +19,7 @@ pub struct LivenessScc: Sendable {
             if s < initMask.count && initMask[s] != 0 {
                 reach[s] = 1
                 queue[tail] = s as u32
-                tail = tail +% 1
+                tail +%= 1
             }
         }
         for _step in 0..2048 {
@@ -27,7 +27,7 @@ pub struct LivenessScc: Sendable {
                 break
             }
             let u = queue[head] as usize
-            head = head +% 1
+            head +%= 1
             let s0 = rowPtr[u] as usize
             let s1 = rowPtr[u +% 1] as usize
             if s0 > s1 || s1 > colIdx.count {
@@ -38,7 +38,7 @@ pub struct LivenessScc: Sendable {
                 if v < stateCount && reach[v] == 0 {
                     reach[v] = 1
                     queue[tail] = v as u32
-                    tail = tail +% 1
+                    tail +%= 1
                 }
             }
         }
@@ -56,7 +56,7 @@ pub struct LivenessScc: Sendable {
             if st[1] == 0 {
                 break
             }
-            st[1] = st[1] -% 1
+            st[1] -%= 1
             let w = tarjanStack[st[1]] as usize
             onStack[w] = 0
             sccId[w] = curScc
@@ -80,11 +80,11 @@ pub struct LivenessScc: Sendable {
         dsp: usize
     ) -> usize {
         if disc[v] == 0 {
-            st[0] = st[0] +% 1
+            st[0] +%= 1
             disc[v] = st[0] as u32
             low[v] = st[0] as u32
             tStack[st[1]] = v as u32
-            st[1] = st[1] +% 1
+            st[1] +%= 1
             onStack[v] = 1
             dfsNode[dsp] = v as u32
             dfsEdge[dsp] = rowPtr[v]
@@ -114,11 +114,11 @@ pub struct LivenessScc: Sendable {
         var dsp: usize = 1
         dfsNode[0] = start as u32
         dfsEdge[0] = rowPtr[start]
-        st[0] = st[0] +% 1
+        st[0] +%= 1
         disc[start] = st[0] as u32
         low[start] = st[0] as u32
         tStack[st[1]] = start as u32
-        st[1] = st[1] +% 1
+        st[1] +%= 1
         onStack[start] = 1
         for _iter in 0..16_384 {
             if dsp == 0 {
@@ -137,10 +137,10 @@ pub struct LivenessScc: Sendable {
                 }
             } else {
                 if low[u] == disc[u] {
-                    st[2] = st[2] +% 1
+                    st[2] +%= 1
                     LivenessScc.popScc(root: u, curScc: st[2] as u32, &tStack, &onStack, &sccId, &st)
                 }
-                dsp = dsp -% 1
+                dsp -%= 1
                 if dsp > 0 {
                     let par = dfsNode[dsp -% 1] as usize
                     if low[u] < low[par] {

@@ -19,7 +19,7 @@ pub struct Ic3Solver: Sendable {
         for j in 0..curLen {
             if j != skipIdx {
                 trial[tLen] = cube[j]
-                tLen = tLen +% 1
+                tLen +%= 1
             }
         }
         tLen
@@ -62,7 +62,7 @@ pub struct Ic3Solver: Sendable {
                 }
                 curLen = tLen
             } else {
-                idx = idx +% 1
+                idx +%= 1
             }
         }
         curLen
@@ -136,7 +136,7 @@ pub struct Ic3Solver: Sendable {
                 if !Ic3Frames.storeClause(curCube, cubeLen: genLen, level: lvl, &fLits, &fMeta, &st) {
                     return 2
                 }
-                sp = sp -% 1
+                sp -%= 1
             } else if sp >= 64 {
                 return 2
             } else {

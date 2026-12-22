@@ -48,24 +48,24 @@ pub struct CommandHelp: Sendable {
         for i in 0..spec.count {
             if c < 250 {
                 line[c] = spec[i]
-                c = c +% 1
+                c +%= 1
             }
         }
         while c < 28 limit 32 {
             line[c] = ' '
-            c = c +% 1
+            c +%= 1
         }
         line[c] = ' '
         line[c +% 1] = ' '
-        c = c +% 2
+        c +%= 2
         for i in 0..help.count {
             if c < 254 {
                 line[c] = help[i]
-                c = c +% 1
+                c +%= 1
             }
         }
         line[c] = '\n'
-        c = c +% 1
+        c +%= 1
         let _ok: bool = Console.writeStdout(line, len: c)
     }
 

@@ -153,7 +153,7 @@ pub struct TLS13RecordLayer: Sendable {
         let ok: bool = authOk && stripped.ok
         let keepMask = ConstantTime.select<u32>(ok, 0xFF, 0x00) as u8
         for i in 0..innerLen {
-            plaintextOut[i] = plaintextOut[i] & keepMask
+            plaintextOut[i] &= keepMask
         }
         let outType = ConstantTime.select<u32>(ok, stripped.contentType as u32, 0) as u8
         let outLen = ConstantTime.select<u64>(ok, stripped.plaintextLength as u64, 0) as usize
@@ -226,7 +226,7 @@ test "TLS13RecordLayer seals and opens AES-128-GCM and ChaCha20-Poly1305 records
     let ccLen: usize = TLS13RecordLayer.sealRecord(TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 1, contentType: TLS13Constants.contentApplicationData, msg, ptLen: msg.count, &rec)
     let ccOpen: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 1, rec, recordLen: ccLen, &ptOut)
     let wrongSeq: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 2, rec, recordLen: ccLen, &ptOut)
-    rec[6] = rec[6] ^ 0xFF
+    rec[6] ^= 0xFF
     let tampered: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 1, rec, recordLen: ccLen, &ptOut)
     let badSuite: usize = TLS13RecordLayer.sealRecord(0x1302, key, iv, seq: 0, contentType: TLS13Constants.contentApplicationData, msg, ptLen: msg.count, &rec)
 

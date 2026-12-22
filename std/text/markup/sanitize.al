@@ -126,7 +126,7 @@ pub struct HTMLSanitizer: Sendable {
             HTMLSanitizer.emitOpenTag(doc, tok: tok, nameSlot: nameSlot, allowDataImages: allowDataImages, into: out)
             if !HTMLRules.isVoidTag(doc, nameSlot) && closeTop < 256 {
                 closeStack[closeTop] = cur
-                closeTop = closeTop +% 1
+                closeTop +%= 1
             }
         }
         tree.nextPreorder(after: cur, within: root)

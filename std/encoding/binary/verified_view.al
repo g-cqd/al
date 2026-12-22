@@ -338,7 +338,7 @@ pub struct BinaryViewWriter: Sendable {
         out[e +% 3] = 0
         BinaryViewWriter.writeLE32(&out, at: e +% 4, off as u32)
         BinaryViewWriter.writeLE32(&out, at: e +% 8, len as u32)
-        self.fieldCount = self.fieldCount +% 1
+        self.fieldCount +%= 1
         true
     }
 

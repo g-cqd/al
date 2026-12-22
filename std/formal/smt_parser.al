@@ -179,7 +179,7 @@ pub struct SmtParser: Sendable {
             }
             if argc < argIds.count {
                 argIds[argc] = ch
-                argc = argc +% 1
+                argc +%= 1
             }
         }
         argc

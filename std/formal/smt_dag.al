@@ -142,7 +142,7 @@ pub struct SmtDag: Sendable {
             if i == 0 {
                 break
             }
-            i = i -% 1
+            i -%= 1
             let base: usize = i *% 4
             if base +% 4 <= syms.count && (syms[base +% 1] as usize) == len {
                 let sOff = syms[base] as usize

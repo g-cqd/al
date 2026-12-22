@@ -74,7 +74,7 @@ pub struct BenchBaseline: Sendable {
         while i < len && data[i] >= '0' && data[i] <= '9' limit 16 {
             frac = frac + ((data[i] -% '0') as f64) * scale
             scale = scale * 0.1
-            i = i +% 1
+            i +%= 1
         }
         frac
     }
@@ -83,17 +83,17 @@ pub struct BenchBaseline: Sendable {
     spec { effects no_alloc, no_recursion } {
         var i: usize = start
         while i < len && (data[i] == ' ' || data[i] == ':' || data[i] == '\t') limit 32 {
-            i = i +% 1
+            i +%= 1
         }
         var neg: bool = false
         if i < len && data[i] == '-' {
             neg = true
-            i = i +% 1
+            i +%= 1
         }
         var whole: f64 = 0.0
         while i < len && data[i] >= '0' && data[i] <= '9' limit 32 {
             whole = whole * 10.0 + ((data[i] -% '0') as f64)
-            i = i +% 1
+            i +%= 1
         }
         let frac: f64 = (i < len && data[i] == '.')
             ? BenchBaseline.parseFracAt(data, len: len, start: i +% 1)
@@ -124,7 +124,7 @@ pub struct BenchBaseline: Sendable {
                     return BenchBaseline.parseNumberAt(data, len: lim, start: i +% key.count +% 2)
                 }
             }
-            i = i +% 1
+            i +%= 1
         }
         fallback
     }

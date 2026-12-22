@@ -214,7 +214,7 @@ pub struct UISceneEngine: Sendable {
                 continue
             }
             dl.pushClip(Rect(x: cx0, y: cy0, width: cx1 - cx0, height: cy1 - cy0))
-            drawn = drawn +% unsafe { UISceneEngine.paintNode(header, i, dl, rect: Rect(x: fx, y: fy, width: fw, height: fh)) }
+            drawn +%= unsafe { UISceneEngine.paintNode(header, i, dl, rect: Rect(x: fx, y: fy, width: fw, height: fh)) }
             dl.popClip()
         }
         drawn

@@ -30,7 +30,7 @@ pub struct TrueTypeRasterizer: Sendable {
                 let rf: f32 = FloatMath.clamp((cf + 1.0) - (pL + pR) * 0.5, lower: 0.0, upper: 1.0)
                 TrueTypeRasterizer.addPixelArea(&scanBuf, col: col as u64, area: sdy * rf, signedDy: sdy)
             }
-            col = col +% 1
+            col +%= 1
         }
     }
 

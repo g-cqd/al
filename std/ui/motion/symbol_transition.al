@@ -1,7 +1,7 @@
 /// Symbol-aware layered animation transitions (`Replace`, `MagicReplace`, `DrawOn`, `DrawOff`),
 /// reduced-motion collapse, velocity-preserving interruption, and automatic `0%` CPU settle
 /// (`al.std.ui.motion.symbol_transition`) — primary type `SymbolTransition`.
-mod al.std.ui.motion.symbol_transition
+proven mod al.std.ui.motion.symbol_transition
 
 use al.std.math.float_math
 use al.std.math.geometry
@@ -254,7 +254,11 @@ pub struct SymbolTransition {
     }
 
     /// Returns `true` when two layers share a non-zero semantic identity eligible for `MagicReplace`.
-    pub static fun canMagicMatch(_ from: SymbolLayerRef, _ to: SymbolLayerRef) -> bool {
+    pub static fun canMagicMatch(_ from: SymbolLayerRef, _ to: SymbolLayerRef) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (from.layerId != 0 && from.layerId == to.layerId)
+    } {
         from.layerId != 0 && from.layerId == to.layerId
     }
 }

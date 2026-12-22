@@ -54,14 +54,14 @@ pub struct SSECodec: Sendable {
             if b == '\r' || b == '\n' {
                 prevCR = b == '\r'
                 out[p] = '\n'
-                p = p +% 1
+                p +%= 1
                 if p <= limit && p <= 950_000 {
                     p = SSECodec.writeLiteral(&out, at: p, "data: ")
                 }
             } else {
                 prevCR = false
                 out[p] = b
-                p = p +% 1
+                p +%= 1
             }
         }
         if p > out.count || 2 > out.count -% p {
@@ -179,8 +179,8 @@ pub struct SupervisionTree {
         if self.windowCount >= self.maxRestarts {
             return 0
         }
-        self.windowCount = self.windowCount +% 1
-        self.totalRestarts = self.totalRestarts +% 1
+        self.windowCount +%= 1
+        self.totalRestarts +%= 1
         let allMask: u64 = self.childCount == 64 ? 0xFFFF_FFFF_FFFF_FFFF : (((1 as u64) << (self.childCount as u64)) -% 1)
         if self.strategy == SupervisionStrategy.oneForOne {
             return (1 as u64) << (failedChild as u64)
@@ -220,7 +220,7 @@ pub struct SeamDrainCoordinator {
         effects no_alloc, no_recursion
         ensures result == self.activeGeneration
     } {
-        self.activeInFlight = self.activeInFlight +% 1
+        self.activeInFlight +%= 1
         self.activeGeneration
     }
 
@@ -229,12 +229,12 @@ pub struct SeamDrainCoordinator {
     spec { effects no_alloc, no_recursion } {
         if generation == self.activeGeneration {
             if self.activeInFlight > 0 {
-                self.activeInFlight = self.activeInFlight -% 1
+                self.activeInFlight -%= 1
             }
             return false
         }
         if generation == self.drainingGeneration && self.drainingInFlight > 0 {
-            self.drainingInFlight = self.drainingInFlight -% 1
+            self.drainingInFlight -%= 1
             return self.drainingInFlight == 0
         }
         false
@@ -248,7 +248,7 @@ pub struct SeamDrainCoordinator {
         }
         self.drainingGeneration = self.activeGeneration
         self.drainingInFlight = self.activeInFlight
-        self.activeGeneration = self.activeGeneration +% 1
+        self.activeGeneration +%= 1
         self.activeInFlight = 0
         true
     }

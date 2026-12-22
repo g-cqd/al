@@ -18,14 +18,14 @@ pub struct HTTP3Exchange: Sendable {
     } {
         var qpack = Span<u8>(stack: 384)
         var qPos: usize = QPACKCodec.encodePrefixZero(&qpack, at: 0)
-        qPos = qPos +% QPACKCodec.encodeStaticIndexed(&qpack, at: qPos, staticIndex: 17) // :method: GET
-        qPos = qPos +% QPACKCodec.encodeStaticIndexed(&qpack, at: qPos, staticIndex: 23) // :scheme: https
-        qPos = qPos +% QPACKCodec.encodeStaticIndexed(&qpack, at: qPos, staticIndex: 1) // :path: /
+        qPos +%= QPACKCodec.encodeStaticIndexed(&qpack, at: qPos, staticIndex: 17) // :method: GET
+        qPos +%= QPACKCodec.encodeStaticIndexed(&qpack, at: qPos, staticIndex: 23) // :scheme: https
+        qPos +%= QPACKCodec.encodeStaticIndexed(&qpack, at: qPos, staticIndex: 1) // :path: /
         let wAuth: usize = QPACKCodec.encodeStaticNameLiteral(&qpack, at: qPos, staticIndex: 0, value: authority, useHuffman: true)
         if wAuth == 0 || qPos +% wAuth > 384 {
             return 0
         }
-        qPos = qPos +% wAuth
+        qPos +%= wAuth
         let hBytes: usize = HTTP3Codec.encodeFrameHeader(&out, at: 0, frameType: HTTP3FrameType.headers, payloadLength: qPos as u64)
         for i in 0..qPos {
             out[hBytes +% i] = qpack[i]
@@ -41,15 +41,15 @@ pub struct HTTP3Exchange: Sendable {
     } {
         var qpack = Span<u8>(stack: 32)
         var qPos: usize = QPACKCodec.encodePrefixZero(&qpack, at: 0)
-        qPos = qPos +% QPACKCodec.encodeStaticIndexed(&qpack, at: qPos, staticIndex: 25) // :status: 200
-        qPos = qPos +% QPACKCodec.encodeStaticIndexed(&qpack, at: qPos, staticIndex: 54) // content-type: text/plain;charset=utf-8
+        qPos +%= QPACKCodec.encodeStaticIndexed(&qpack, at: qPos, staticIndex: 25) // :status: 200
+        qPos +%= QPACKCodec.encodeStaticIndexed(&qpack, at: qPos, staticIndex: 54) // content-type: text/plain;charset=utf-8
         let hBytes: usize = HTTP3Codec.encodeFrameHeader(&out, at: 0, frameType: HTTP3FrameType.headers, payloadLength: qPos as u64)
         for i in 0..qPos {
             out[hBytes +% i] = qpack[i]
         }
         var pos: usize = hBytes +% qPos
         let dBytes: usize = HTTP3Codec.encodeFrameHeader(&out, at: pos, frameType: HTTP3FrameType.data, payloadLength: body.count as u64)
-        pos = pos +% dBytes
+        pos +%= dBytes
         for i in 0..body.count {
             out[pos +% i] = body[i]
         }

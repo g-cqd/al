@@ -182,7 +182,7 @@ pub linear struct SystemFontIndex {
                 break
             }
             unsafe { dst[n] = b }
-            n = n +% 1
+            n +%= 1
         }
         for i in 0..32 {
             let b: u8 = unsafe { suf[i] }
@@ -190,7 +190,7 @@ pub linear struct SystemFontIndex {
                 break
             }
             unsafe { dst[n] = b }
-            n = n +% 1
+            n +%= 1
         }
         self.scanDirRaw(dirBuf, len: n)
     }
@@ -318,7 +318,7 @@ pub linear struct SystemFontIndex {
             fnts[fb + 5] = famIdx
             fnts[fb + 6] = fams[famB + 2]
             fams[famB + 2] = fCount
-            fams[famB + 3] = fams[famB + 3] +% 1
+            fams[famB + 3] +%= 1
             cnts[0] = fCount +% 1
         }
     }

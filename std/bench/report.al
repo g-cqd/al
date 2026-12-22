@@ -17,7 +17,7 @@ pub struct BenchReport: Sendable {
                 break
             }
             out[cur] = text[i]
-            cur = cur +% 1
+            cur +%= 1
         }
         cur
     }
@@ -38,17 +38,17 @@ pub struct BenchReport: Sendable {
         while v > 0 && n < 24 limit 24 {
             digits[n] = '0' +% ((v % 10) as u8)
             v = v / 10
-            n = n +% 1
+            n +%= 1
         }
         var cur: usize = pos
         var k: usize = n
         while k > 0 limit 24 {
-            k = k -% 1
+            k -%= 1
             if cur >= out.count || k >= 24 {
                 break
             }
             out[cur] = digits[k]
-            cur = cur +% 1
+            cur +%= 1
         }
         cur
     }
@@ -69,11 +69,11 @@ pub struct BenchReport: Sendable {
         cur = BenchReport.writeBytes(&out, pos: cur, ".")
         if cur < out.count {
             out[cur] = '0' +% ((frac / 10) as u8)
-            cur = cur +% 1
+            cur +%= 1
         }
         if cur < out.count {
             out[cur] = '0' +% ((frac % 10) as u8)
-            cur = cur +% 1
+            cur +%= 1
         }
         cur
     }
@@ -137,7 +137,7 @@ pub struct BenchReport: Sendable {
             }
             let level: usize = maxVal > 0 ? (((counts[i] *% 7) / maxVal) as usize) : 0
             out[c] = glyphs[level < 8 ? level : 7]
-            c = c +% 1
+            c +%= 1
         }
         c
     }

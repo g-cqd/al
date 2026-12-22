@@ -203,7 +203,7 @@ spec { effects io<window> } {
             let barValue: f32 = barSpring.step(deltaTime: 0.016)
             renderScene(displayList, size: window.contentSize(), counter: counter, barFill: barValue, hoverIndex: hoverIndex, frame: frame)
             let _presented: bool = window.present(displayList)
-            frame = frame +% 1
+            frame +%= 1
             needsDraw = false
         }
     }

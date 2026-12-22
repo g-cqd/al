@@ -96,9 +96,9 @@ pub linear struct UnicodeCoverage {
                     if firstPtr[b] == 0xFFFF_FFFF {
                         firstPtr[b] = total
                     }
-                    total = total +% 1
+                    total +%= 1
                 }
-                c = c +% 1
+                c +%= 1
             }
             stPtr[0] = total
             stPtr[1] = maxD

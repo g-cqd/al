@@ -275,7 +275,7 @@ pub linear struct TextBuffer {
             if unsafe { np[i] } == 0 {
                 break
             }
-            nLen = nLen +% 1
+            nLen +%= 1
         }
         if nLen == 0 {
             return true
@@ -319,7 +319,7 @@ pub linear struct TextBuffer {
             if unsafe { hp[i] } == 0 {
                 break
             }
-            hLen = hLen +% 1
+            hLen +%= 1
         }
         if qLen > hLen {
             return false

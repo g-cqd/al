@@ -276,7 +276,7 @@ pub struct IOURingCodec: Sendable {
         if idx >= entries || ownership[idx] != 2 || (cqeFlags & IOURingABI.cqeFlagMore) != 0 {
             return false
         }
-        epochs[idx] = epochs[idx] +% 1
+        epochs[idx] +%= 1
         ownership[idx] = 0
         true
     }
@@ -325,9 +325,9 @@ pub struct IOURingCodec: Sendable {
         if !IOURingCodec.pbufRecycle(&ownership, entries: entries, bid: bid, &ringOut, slotIndex: slotIndex, addr: addr, length: length) {
             return false
         }
-        epochs[idx] = epochs[idx] +% 1
+        epochs[idx] +%= 1
         // Release-order publication of the new PBUF_RING tail after descriptor writes complete.
-        ringTail[0] = ringTail[0] +% 1
+        ringTail[0] +%= 1
         true
     }
 

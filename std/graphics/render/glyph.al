@@ -271,12 +271,12 @@ pub struct GlyphAtlas: Sendable {
             for magnitude > 0 && digitCount < 20 limit 24 {
                 digits[digitCount] = '0' +% ((magnitude % 10) as u8)
                 magnitude = magnitude / 10
-                digitCount = digitCount +% 1
+                digitCount +%= 1
             }
         }
         var remaining: usize = digitCount
         for remaining > 0 limit 24 {
-            remaining = remaining -% 1
+            remaining -%= 1
             let byte: u8 = digits[remaining]
             let atlasX: u32 = ((byte as u32) & 15) * 8
             let atlasY: u32 = ((byte as u32) >> 4) * 8

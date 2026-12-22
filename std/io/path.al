@@ -38,7 +38,7 @@ pub struct Path: Sendable {
     } {
         var n: usize = len
         for n > 1 && path[n -% 1] == '/' limit 1_048_576 {
-            n = n -% 1
+            n -%= 1
         }
         n
     }
@@ -243,22 +243,22 @@ pub struct Glob: Sendable {
                 break
             }
             if pi < patLen && (pattern[pi] == '?' || pattern[pi] == text[ti]) {
-                pi = pi +% 1
-                ti = ti +% 1
+                pi +%= 1
+                ti +%= 1
             } else if pi < patLen && pattern[pi] == '*' {
                 starPi = pi
                 starTi = ti
-                pi = pi +% 1
+                pi +%= 1
             } else if starPi != 0xFFFF_FFFF {
                 pi = starPi +% 1
-                starTi = starTi +% 1
+                starTi +%= 1
                 ti = starTi
             } else {
                 return false
             }
         }
         for pi < patLen && pattern[pi] == '*' limit 4096 {
-            pi = pi +% 1
+            pi +%= 1
         }
         pi == patLen && ti == textLen
     }
@@ -300,5 +300,26 @@ suite "std.io.path — Proven POSIX Path & Glob Matcher" {
         expect(Glob.matches(pat1, patLen: pat1.count, txt1, textLen: txt1.count))
         expect(Glob.matches(pat2, patLen: pat2.count, txt2, textLen: txt2.count))
         expect(!Glob.matches(pat2, patLen: pat2.count, txt3, textLen: txt3.count))
+    }
+
+    test "Glob backtracking & joinConfined NUL / dot-segment edge cases" {
+        var nulPath = Span<u8>(stack: 4)
+        nulPath[0] = 'a'
+        nulPath[1] = 0
+        nulPath[2] = 'b'
+        nulPath[3] = 'c'
+        var out = Span<u8>(stack: 64)
+        expect(Path.joinConfined("/srv", rootLen: 4, nulPath, childLen: 4, &out) == 0)
+        expect(Path.joinConfined("/srv", rootLen: 4, "sub/..", childLen: 6, &out) == 0)
+
+        let empty: Span<u8> = ""
+        let stars: Span<u8> = "***"
+        let multi: Span<u8> = "*alpha*beta*.al"
+        let hit: Span<u8> = "x_alpha_mid_beta_end.al"
+        let miss: Span<u8> = "x_alpha_mid_beta_end.rs"
+        expect(Glob.matches(empty, patLen: 0, empty, textLen: 0))
+        expect(Glob.matches(stars, patLen: 3, empty, textLen: 0))
+        expect(Glob.matches(multi, patLen: multi.count, hit, textLen: hit.count))
+        expect(!Glob.matches(multi, patLen: multi.count, miss, textLen: miss.count))
     }
 }

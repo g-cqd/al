@@ -186,7 +186,7 @@ struct GvarExecutor {
     spec { effects unsafe } {
         let dSz = BigEndian.readU16(sl.buf, sl.len, hdrPos) as u64
         let tIdx: u32 = BigEndian.readU16(sl.buf, sl.len, hdrPos +% 2)
-        hdrPos = hdrPos +% 4
+        hdrPos +%= 4
         let emb: bool = (tIdx & 0x8000) != 0
         let inter: bool = (tIdx & 0x4000) != 0
         let priv: bool = (tIdx & 0x2000) != 0

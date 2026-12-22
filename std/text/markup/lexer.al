@@ -68,7 +68,7 @@ pub struct MarkupParseState {
             if self.matches(at: p, lit) {
                 return p
             }
-            p = p +% 1
+            p +%= 1
         }
         0xFFFF_FFFF_FFFF_FFFF
     }
@@ -168,8 +168,8 @@ pub struct MarkupLexer: Sendable {
             }
             var out: *u8 = dst
             out[outPos] = '&'
-            outPos = outPos +% 1
-            cur = cur +% 1
+            outPos +%= 1
+            cur +%= 1
             return
         }
         try MarkupCodec.expandEntity(
@@ -197,15 +197,15 @@ pub struct MarkupLexer: Sendable {
         }
         if b == '\r' {
             out[outPos] = isAttr ? ' ' : '\n'
-            outPos = outPos +% 1
+            outPos +%= 1
             if cur +% 1 < end && src[cur +% 1] == '\n' {
-                cur = cur +% 1
+                cur +%= 1
             }
         } else {
             out[outPos] = (isAttr && (b == '\n' || b == '\t')) ? ' ' : b
-            outPos = outPos +% 1
+            outPos +%= 1
         }
-        cur = cur +% 1
+        cur +%= 1
     }
 
     /// Zero-copy `Simd16<u8>` fast path: returns raw source slice when unchanged, else decodes once into `scratch`.
@@ -244,12 +244,12 @@ pub struct MarkupLexer: Sendable {
         if pos >= st.len || !MarkupCodec.isNameStart(src[pos]) {
             throw .expected(pos as u32)
         }
-        pos = pos +% 1
+        pos +%= 1
         for pos < st.len limit 256 {
             if !MarkupCodec.isNameByte(src[pos]) {
                 break
             }
-            pos = pos +% 1
+            pos +%= 1
         }
         if pos < st.len && MarkupCodec.isNameByte(src[pos]) {
             throw .capacityExceeded(pos as u32)
@@ -269,10 +269,10 @@ pub struct MarkupLexer: Sendable {
             return false
         }
         if b == '[' {
-            depth = depth +% 1
+            depth +%= 1
         }
         if b == ']' {
-            depth = depth -% 1
+            depth -%= 1
             if depth < 0 {
                 throw .expected(0)
             }
@@ -301,7 +301,7 @@ pub struct MarkupLexer: Sendable {
                 continue
             }
             let b: u8 = src[pos]
-            pos = pos +% 1
+            pos +%= 1
             if try MarkupLexer.stepDoctypeByte(b: b, &quote, &depth) {
                 return
             }
@@ -313,7 +313,7 @@ pub struct MarkupLexer: Sendable {
         _ st: MarkupParseState, _ doc: MarkupDocument, pos: inout u64, q: u8
     ) throws(MarkupError) -> u64
     spec { effects unsafe } {
-        pos = pos +% 1
+        pos +%= 1
         let vStart: u64 = pos
         let stop: u64 = st.opts.strictXML
         ? ByteScan.findAny2(st.ptr, from: vStart, to: st.len, q, '<')
@@ -359,7 +359,7 @@ pub struct MarkupLexer: Sendable {
         if (mustSpace && p == prev) || !st.matches(at: p, key) {
             throw .expected(p as u32)
         }
-        p = p +% keyLen
+        p +%= keyLen
         try MarkupLexer.readDeclQuoted(st.ptr, &p, end: endIdx)
     }
 
@@ -423,7 +423,7 @@ pub struct MarkupLexer: Sendable {
             if MarkupCodec.isSpace(b) || b == '>' || b == '/' {
                 break
             }
-            pos = pos +% 1
+            pos +%= 1
         }
         try MarkupLexer.decodeRange(st, doc, tag: MarkupTag.value(), start: uStart, end: pos, isAttr: true)
     }

@@ -59,7 +59,7 @@ pub struct Expect: Sendable {
             if data[idx] != 0 {
                 return false
             }
-            idx = idx +% 1
+            idx +%= 1
         }
         true
     }
@@ -76,7 +76,7 @@ pub struct Expect: Sendable {
             if data[start +% idx] != suffix[idx] {
                 return false
             }
-            idx = idx +% 1
+            idx +%= 1
         }
         true
     }
@@ -92,7 +92,7 @@ pub struct Expect: Sendable {
             if left[idx] != right[idx] {
                 return false
             }
-            idx = idx +% 1
+            idx +%= 1
         }
         true
     }

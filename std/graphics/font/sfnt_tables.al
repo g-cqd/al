@@ -124,7 +124,7 @@ pub struct FontTables: Sendable {
             if subLen < 6 {
                 break
             }
-            pos = pos +% subLen
+            pos +%= subLen
         }
         0
     }

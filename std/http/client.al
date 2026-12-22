@@ -182,7 +182,7 @@ serialized async test "HTTPClient.getHTTP09 and HTTPClient.requestHTTP1 execute 
                     )
                     if wn > 0 && wn <= tx.count {
                         let _w: i64 = Reactor.sendSpan(sfd, tx, length: wn)
-                        count = count +% 1
+                        count +%= 1
                     }
                     Reactor.closeFileDescriptor(sfd)
                 }

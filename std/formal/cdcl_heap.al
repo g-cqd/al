@@ -15,7 +15,7 @@ pub struct CdclHeap: Sendable {
             if size >= i {
                 break
             }
-            k = k +% 1
+            k +%= 1
             size = (size << 1) +% 1
         }
         for _step in 0..32 {
@@ -25,13 +25,13 @@ pub struct CdclHeap: Sendable {
             }
             let half: u32 = (size -% 1) >> 1
             if i > half {
-                i = i -% half
+                i -%= half
             }
             size = half
             if k <= 1 {
                 break
             }
-            k = k -% 1
+            k -%= 1
         }
         1
     }
@@ -180,7 +180,7 @@ pub struct CdclHeap: Sendable {
             for i in 1..(numVars +% 1) {
                 let off: usize = (i << 3) | 3
                 if off < vData.count {
-                    vData[off] = vData[off] >> 12
+                    vData[off] >>= 12
                 }
             }
             st[6] = (inc >> 12) == 0 ? 1 : (inc >> 12)

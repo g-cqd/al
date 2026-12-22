@@ -85,7 +85,7 @@ pub struct MacroSandboxVM: Sendable {
             return false
         }
         stack[sp[0] -% 2] = res
-        sp[0] = sp[0] -% 1
+        sp[0] -%= 1
         true
     }
 
@@ -110,7 +110,7 @@ pub struct MacroSandboxVM: Sendable {
                 return false
             }
             stack[sp[0]] = imm as i64
-            sp[0] = sp[0] +% 1
+            sp[0] +%= 1
             return true
         }
         if op == 2 {
@@ -119,7 +119,7 @@ pub struct MacroSandboxVM: Sendable {
                 return false
             }
             stack[sp[0]] = args[slot]
-            sp[0] = sp[0] +% 1
+            sp[0] +%= 1
             return true
         }
         if op == 17 {
@@ -129,7 +129,7 @@ pub struct MacroSandboxVM: Sendable {
         if sp[0] < 1 {
             return false
         }
-        sp[0] = sp[0] -% 1
+        sp[0] -%= 1
         if stack[sp[0]] == 0 {
             pc[0] = imm as usize
         }
@@ -163,7 +163,7 @@ pub struct MacroSandboxVM: Sendable {
                 return false
             }
             let op: u64 = code[pc[0]]
-            pc[0] = pc[0] +% 1
+            pc[0] +%= 1
             if op == 19 {
                 if sp[0] < 1 {
                     return false

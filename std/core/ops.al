@@ -51,19 +51,19 @@ pub struct Hasher: Sendable {
     spec {
         effects no_alloc, no_recursion
     } {
-        self.v0 = self.v0 +% self.v1
+        self.v0 +%= self.v1
         self.v1 = Hasher.rotl64(self.v1, 13)
-        self.v1 = self.v1 ^ self.v0
+        self.v1 ^= self.v0
         self.v0 = Hasher.rotl64(self.v0, 32)
-        self.v2 = self.v2 +% self.v3
+        self.v2 +%= self.v3
         self.v3 = Hasher.rotl64(self.v3, 16)
-        self.v3 = self.v3 ^ self.v2
-        self.v0 = self.v0 +% self.v3
+        self.v3 ^= self.v2
+        self.v0 +%= self.v3
         self.v3 = Hasher.rotl64(self.v3, 21)
-        self.v3 = self.v3 ^ self.v0
-        self.v2 = self.v2 +% self.v1
+        self.v3 ^= self.v0
+        self.v2 +%= self.v1
         self.v1 = Hasher.rotl64(self.v1, 17)
-        self.v1 = self.v1 ^ self.v2
+        self.v1 ^= self.v2
         self.v2 = Hasher.rotl64(self.v2, 32)
     }
 
@@ -71,9 +71,9 @@ pub struct Hasher: Sendable {
     spec {
         effects no_alloc, no_recursion
     } {
-        self.v3 = self.v3 ^ word
+        self.v3 ^= word
         self.sipRound()
-        self.v0 = self.v0 ^ word
+        self.v0 ^= word
     }
 
     /// Feeds a single byte (`u8`) into the SipHash-1-3 stream.
@@ -85,7 +85,7 @@ pub struct Hasher: Sendable {
         let shift: u64 = (count as u64) * 8
         self.pending = self.pending | ((value as u64) << shift)
         let nextCount: u32 = count + 1
-        self.totalBytes = self.totalBytes +% 1
+        self.totalBytes +%= 1
         if nextCount == 8 {
             self.absorbWord(self.pending)
             self.pending = 0
@@ -103,14 +103,14 @@ pub struct Hasher: Sendable {
         let count: u32 = self.pendingBytes & 7
         if count == 0 {
             self.absorbWord(value)
-            self.totalBytes = self.totalBytes +% 8
+            self.totalBytes +%= 8
             return
         }
         let shift: u64 = (count as u64) * 8
         let word: u64 = self.pending | (value << shift)
         self.absorbWord(word)
         self.pending = value >> (64 - shift)
-        self.totalBytes = self.totalBytes +% 8
+        self.totalBytes +%= 8
     }
 
     /// Feeds a signed 64-bit integer into the hash stream.
@@ -176,7 +176,7 @@ pub struct Hasher: Sendable {
             invariant off <= bytes.count
             limit bytes.count - off {
                 self.absorbWord(SipHash.loadLE64(bytes, at: off))
-                self.totalBytes = self.totalBytes +% 8
+                self.totalBytes +%= 8
                 off += 8
             }
         }
@@ -192,7 +192,7 @@ pub struct Hasher: Sendable {
     } {
         let last: u64 = self.pending | ((self.totalBytes & 0xFF) << 56)
         self.absorbWord(last)
-        self.v2 = self.v2 ^ 0xff
+        self.v2 ^= 0xff
         self.sipRound()
         self.sipRound()
         self.sipRound()

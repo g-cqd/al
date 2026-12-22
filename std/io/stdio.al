@@ -77,9 +77,9 @@ pub struct FDStream: Sendable {
             let rc: i64 = write(fd, ptr, total -% written)
             if rc > 0 {
                 written = written +% (rc as usize)
-                retries = retries +% 1
+                retries +%= 1
             } else if rc < 0 && FDStream.lastErrno() == FDStream.eintrCode {
-                retries = retries +% 1
+                retries +%= 1
             } else {
                 return false
             }
@@ -93,7 +93,7 @@ pub struct FDStream: Sendable {
         let src = text as *u8
         var total: usize = 0
         while unsafe { src[total] } != 0 limit 1_048_576 {
-            total = total +% 1
+            total +%= 1
         }
         var written: usize = 0
         var retries: usize = 0
@@ -103,9 +103,9 @@ pub struct FDStream: Sendable {
             let rc: i64 = write(fd, ptr, total -% written)
             if rc > 0 {
                 written = written +% (rc as usize)
-                retries = retries +% 1
+                retries +%= 1
             } else if rc < 0 && FDStream.lastErrno() == FDStream.eintrCode {
-                retries = retries +% 1
+                retries +%= 1
             } else {
                 return false
             }
@@ -149,12 +149,12 @@ pub struct FDStream: Sendable {
             let b: u8 = one[0]
             if b == '\n' {
                 if len > 0 && out[len -% 1] == '\r' {
-                    len = len -% 1
+                    len -%= 1
                 }
                 return len
             }
             out[len] = b
-            len = len +% 1
+            len +%= 1
         }
         len
     }
@@ -253,7 +253,7 @@ pub struct BufWriter: Sendable {
         while v > 0 && n < 24 limit 24 {
             rev[n] = '0' +% ((v % 10) as u8)
             v = v / 10
-            n = n +% 1
+            n +%= 1
         }
         for i in 0..n {
             tmp[i] = rev[n -% 1 -% i]

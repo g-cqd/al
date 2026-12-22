@@ -97,7 +97,7 @@ pub linear struct Framebuffer {
         let commandCount = displayList.count() as usize
         var shaded: u64 = 0
         for index in 0..commandCount {
-            shaded = shaded +% self.drawCommand(displayList, index as u32, damage: damage, scale: safeScale)
+            shaded +%= self.drawCommand(displayList, index as u32, damage: damage, scale: safeScale)
         }
         shaded
     }
@@ -179,11 +179,11 @@ pub linear struct Framebuffer {
                     let normAng: f32 = ang < 0.0 ? (ang + 6.2831853) : ang
                     let col: u32 = (sweep > 0.001 && normAng <= sweep) ? c0 : c1
                     self.set(px as u32, py as u32, SignedDistance.blend(col, cov, self.get(px as u32, py as u32)))
-                    count = count +% 1
+                    count +%= 1
                 }
-                px = px +% 1
+                px +%= 1
             }
-            py = py +% 1
+            py +%= 1
         }
         count
     }
@@ -216,16 +216,16 @@ pub linear struct Framebuffer {
                 let d2: f32 = dx * dx + dy2
                 if d2 <= rIn2 {
                     unsafe { Framebuffer.writePixelFast(&pix, off: rowBase +% (px as u64), rowCol: rowCol, opaque: rowOpaque) }
-                    count = count +% 1
+                    count +%= 1
                 } else if d2 <= rOut2 {
                     let cov: f32 = FloatMath.clamp(0.5 - (FloatMath.sqrt(d2) - r), lower: 0.0, upper: 1.0)
                     let off: u64 = rowBase +% (px as u64)
                     unsafe { pix[off] = SignedDistance.blend(rowCol, cov, pix[off]) }
-                    count = count +% 1
+                    count +%= 1
                 }
-                px = px +% 1
+                px +%= 1
             }
-            py = py +% 1
+            py +%= 1
         }
         count
     }
@@ -250,8 +250,8 @@ pub linear struct Framebuffer {
                     pix[off] = SignedDistance.blend(rowCol, cov, pix[off])
                 }
             }
-            count = count +% 1
-            px = px +% 1
+            count +%= 1
+            px +%= 1
         }
         count
     }
@@ -279,8 +279,8 @@ pub linear struct Framebuffer {
         for py < y1 limit 16_384 {
             let fy: f32 = (py as f32) + 0.5 - (s.y + s.halfH)
             let rowCol: u32 = op == 5 ? SignedDistance.mixColor(s.c0, s.c1, FloatMath.clamp(((py as f32) + 0.5 - s.y) / FloatMath.max(h, 1.0), lower: 0.0, upper: 1.0)) : s.c0
-            count = count +% unsafe { Framebuffer.shadeRowPixels(&pix, rowBase: (py as u64) *% (self.width as u64), s, x0: bounds.x, x1: x1, fy: fy, rowCol: rowCol) }
-            py = py +% 1
+            count +%= unsafe { Framebuffer.shadeRowPixels(&pix, rowBase: (py as u64) *% (self.width as u64), s, x0: bounds.x, x1: x1, fy: fy, rowCol: rowCol) }
+            py +%= 1
         }
         count
     }
@@ -325,11 +325,11 @@ pub linear struct Framebuffer {
                 let u: f32 = ((px as f32) - x) / w
                 if Framebuffer.sampleGlyphBit(bits: bits, u: u, v: v, sourceW: sourceW, sourceH: sourceH) {
                     self.set(px as u32, py as u32, SignedDistance.blend(color, 1.0, self.get(px as u32, py as u32)))
-                    count = count +% 1
+                    count +%= 1
                 }
-                px = px +% 1
+                px +%= 1
             }
-            py = py +% 1
+            py +%= 1
         }
         count
     }

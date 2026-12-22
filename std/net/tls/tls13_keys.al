@@ -179,7 +179,7 @@ test "TLS13KeySchedule + TLS13RecordLayer run full X25519MLKEM768 key schedule, 
     var finMac = Span<u8>(capacity: 32)
     TLS13KeySchedule.computeFinishedMac(srvHsSec, transcript, &finMac)
     let finOk: bool = TLS13KeySchedule.verifyFinishedMac(srvHsSec, transcript, finMac)
-    finMac[0] = finMac[0] ^ 1
+    finMac[0] ^= 1
     let badFinRejected: bool = !TLS13KeySchedule.verifyFinishedMac(srvHsSec, transcript, finMac)
 
     TLS13KeySchedule.deriveMasterSecret(hs, &master)
@@ -203,7 +203,7 @@ test "TLS13KeySchedule + TLS13RecordLayer run full X25519MLKEM768 key schedule, 
     let ccLen: usize = TLS13RecordLayer.sealRecord(TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 0, contentType: TLS13Constants.contentApplicationData, msg, ptLen: msg.count, &rec)
     let ccOpen: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 0, rec, recordLen: ccLen, &ptOut)
     // Tampered record byte MUST fail authentication!
-    rec[6] = rec[6] ^ 0xFF
+    rec[6] ^= 0xFF
     let tamperFail: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 0, rec, recordLen: ccLen, &ptOut)
 
     expect(kOk)

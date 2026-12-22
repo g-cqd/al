@@ -152,15 +152,15 @@ pub struct BenchRunner: Sendable {
             let t0: u64 = BenchClock.nowNanoseconds()
             var k: u64 = 0
             while k < iters limit 67_108_864 {
-                sink = sink ^ BenchClock.blackHoleU64(BenchKernels.step(kernelId))
-                k = k +% 1
+                sink ^= BenchClock.blackHoleU64(BenchKernels.step(kernelId))
+                k +%= 1
             }
             let elapsed: u64 = BenchClock.nowNanoseconds() -% t0
             let _keep: u64 = BenchClock.blackHoleU64(sink)
             if elapsed >= minRoundNs || iters >= BenchRunner.maxBatchIterations {
                 return iters
             }
-            iters = iters *% 2
+            iters *%= 2
         }
         iters
     }
@@ -175,8 +175,8 @@ pub struct BenchRunner: Sendable {
         let before: ResourceSnapshot = HardwareCounters.capture()
         var k: u64 = 0
         while k < iters limit 67_108_864 {
-            sink = sink ^ BenchClock.blackHoleU64(BenchKernels.step(kernelId))
-            k = k +% 1
+            sink ^= BenchClock.blackHoleU64(BenchKernels.step(kernelId))
+            k +%= 1
         }
         let after: ResourceSnapshot = HardwareCounters.capture()
         let a1: AllocSnapshot = AllocTracker.captureRuntime()

@@ -42,9 +42,9 @@ pub struct HdrHistogram: Sendable {
             if v <= 1 {
                 break
             }
-            v = v >> 1
+            v >>= 1
             if msb < 63 {
-                msb = msb +% 1
+                msb +%= 1
             }
         }
         let shift: u64 = msb >= 3 ? (msb -% 3) : 0
@@ -120,7 +120,7 @@ pub struct HdrHistogram: Sendable {
                 break
             }
             HdrHistogram.record(&buckets, &meta, value: missing)
-            missing = missing -% expectedInterval
+            missing -%= expectedInterval
         }
     }
 

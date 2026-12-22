@@ -51,7 +51,7 @@ pub struct ChunkedCodec: Sendable {
     } {
         var p: usize = start
         for p < limit && (source[p] == ' ' || source[p] == '\t') invariant p >= start && p <= limit limit (limit -% p) +% 1 {
-            p = p +% 1
+            p +%= 1
         }
         p
     }
@@ -64,7 +64,7 @@ pub struct ChunkedCodec: Sendable {
     } {
         var p: usize = start
         for p < limit && ChunkedCodec.isTokenByte(source[p]) invariant p >= start && p <= limit limit (limit -% p) +% 1 {
-            p = p +% 1
+            p +%= 1
         }
         p
     }
@@ -90,9 +90,9 @@ pub struct ChunkedCodec: Sendable {
                 if !(q == '\t' || (q >= ' ' && q <= '~') || q >= 0x80) {
                     return limit +% 1
                 }
-                p = p +% 2
+                p +%= 2
             } else if c == '\t' || c == ' ' || c == '!' || (c >= '#' && c <= '[') || (c >= ']' && c <= '~') || c >= 0x80 {
-                p = p +% 1
+                p +%= 1
             } else {
                 return limit +% 1
             }
@@ -167,7 +167,7 @@ pub struct ChunkedCodec: Sendable {
             if !(c == '\t' || (c >= ' ' && c <= '~') || c >= 0x80) {
                 return false
             }
-            p = p +% 1
+            p +%= 1
         }
         true
     }
@@ -196,7 +196,7 @@ pub struct ChunkedCodec: Sendable {
                 if source[e] == '\n' {
                     return ((HTTPError.invalidChunk as u64) << 32) | (p as u64)
                 }
-                e = e +% 1
+                e +%= 1
             }
             if e +% 1 >= limit || e >= limit {
                 return ((HTTPError.incomplete as u64) << 32) | (p as u64)
@@ -267,8 +267,8 @@ pub struct ChunkedCodec: Sendable {
                 return HTTPError.invalidChunk
             }
             accumulator = (accumulator << 4) | (d as u64)
-            digits = digits +% 1
-            position = position +% 1
+            digits +%= 1
+            position +%= 1
         }
         if digits == 0 || position > limit {
             return HTTPError.invalidChunk
@@ -373,7 +373,7 @@ pub struct ChunkedCodec: Sendable {
             let chunkSizeUsize = csz as usize
             if chunkSizeUsize <= 1_000_000 && lengthOutput +% chunkSizeUsize <= 1_000_000 && dataStart +% chunkSizeUsize +% 2 <= n && dataStart +% chunkSizeUsize +% 2 > position {
                 ChunkedCodec.copyChunkBytes(source, from: dataStart, &destination, at: lengthOutput, length: chunkSizeUsize)
-                lengthOutput = lengthOutput +% chunkSizeUsize
+                lengthOutput +%= chunkSizeUsize
                 position = dataStart +% chunkSizeUsize +% 2
             } else {
                 return ChunkDecodeResult(status: HTTPError.bodyTooLarge, written: lengthOutput, consumed: position)

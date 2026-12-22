@@ -8,7 +8,7 @@
 /// - `PrimaryButton`, `SecondaryButton`, `DestructiveButton`, `TabButton`
 /// - `Toggle`, `ProgressBar`, `StepperRow`, `SliderBar`
 /// - `Section`, `Sheet` (deterministic Z-ordered modal overlay)
-mod al.std.ui.controls.components
+proven mod al.std.ui.controls.components
 
 use al.std.graphics.render.render
 use al.std.math.float_math
@@ -22,7 +22,8 @@ use al.std.ui.dsl.view
 /// Internal zero-allocation numeric formatting helpers for declarative UI components.
 pub struct ComponentFormat: Sendable {
     /// Formats signed 64-bit integer `value` into `out` (`>= 24` bytes) safely (handles `i64.min`).
-    pub static fun signed64(_ value: i64, out: inout Span<u8>) -> usize {
+    pub static fun signed64(_ value: i64, out: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion } {
         if out.count < 24 {
             return 0
         }
@@ -32,7 +33,7 @@ pub struct ComponentFormat: Sendable {
             out[0] = '-'
             pos = 1
         }
-        var rev = Span<u8>(capacity: 22)
+        var rev = Span<u8>(stack: 22)
         var n: usize = 0
         if mag == 0 {
             rev[0] = '0'
@@ -54,7 +55,7 @@ pub struct ComponentFormat: Sendable {
 
 /// Zero-allocation declarative signed integer text label (`TextInt(count, size: 28.0)`).
 pub fun TextInt(_ value: i64, size: f32 = 16.0) -> View {
-    var buf = Span<u8>(capacity: 24)
+    var buf = Span<u8>(stack: 24)
     let n: usize = ComponentFormat.signed64(value, &buf)
     TextBytes(buf, count: n).font(size: size)
 }
@@ -63,7 +64,7 @@ pub fun TextInt(_ value: i64, size: f32 = 16.0) -> View {
 pub fun TextPercent(_ fraction: f32, size: f32 = 14.0) -> View {
     let clamped: f32 = FloatMath.clamp(FloatMath.sanitize(fraction, fallback: 0.0), lower: 0.0, upper: 1.0)
     let pct = FloatMath.roundToInt32(clamped * 100.0) as i64
-    var buf = Span<u8>(capacity: 24)
+    var buf = Span<u8>(stack: 24)
     let n: usize = ComponentFormat.signed64(pct, &buf)
     if n < buf.count {
         buf[n] = '%'

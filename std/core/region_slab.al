@@ -172,7 +172,7 @@ pub struct RegionSlab {
         ensures result.generation == self.generation
     } {
         let mask: u64 = 1 << (slot as u64)
-        self.allocBitmap = self.allocBitmap | mask
+        self.allocBitmap |= mask
         self.liveCount = self.liveCount + 1
         SlabToken(
             ownerRegionId: self.ownerRegionId,
@@ -199,7 +199,7 @@ pub struct RegionSlab {
         let mask: u64 = 1 << (token.slotIndex as u64)
         self.allocBitmap = self.allocBitmap & (~mask)
         if self.isSecretRegion {
-            self.quarantineBitmap = self.quarantineBitmap | mask
+            self.quarantineBitmap |= mask
             ConstantTime.wipe(&payload)
         }
         self.liveCount = self.liveCount - 1

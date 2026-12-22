@@ -65,10 +65,10 @@ pub struct CheckedMath: Sendable {
         requires stats.count >= 2
     } {
         defer {
-            stats[0] = stats[0] +% 1
+            stats[0] +%= 1
         }
         defer(on_error) {
-            stats[1] = stats[1] +% 1
+            stats[1] +%= 1
         }
         if b == 0 || c == 0 {
             throw .divisionByZero

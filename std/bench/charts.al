@@ -68,7 +68,7 @@ pub struct BenchCharts: Sendable {
             let stars: usize = filled == 0 ? 1 : (filled <= width ? filled : width)
             sb.appendRepeated('#', count: stars)
             sb.appendByte('\n')
-            rows = rows +% 1
+            rows +%= 1
         }
         sb.copyInto(&out, at: pos)
     }

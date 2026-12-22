@@ -169,7 +169,7 @@ pub struct HTTPProxy: Sendable {
         var segStart: usize = start
         for i in start..(limit + 1) invariant segStart >= start && segStart <= i {
             if i == limit || header[i] == ',' {
-                mask = mask | HTTPProxy.parseCodingItem(header, start: segStart, end: i)
+                mask |= HTTPProxy.parseCodingItem(header, start: segStart, end: i)
                 segStart = i + 1
             }
         }

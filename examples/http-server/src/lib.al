@@ -36,7 +36,7 @@ pub struct ExampleHTTPServer {
                     )
                     if written > 0 && written <= transmitBuffer.count {
                         let _sent: i64 = try connection.sendBytes(transmitBuffer, length: written)
-                        served = served +% 1
+                        served +%= 1
                     }
                 }
             }

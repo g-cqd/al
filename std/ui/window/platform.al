@@ -3,7 +3,7 @@
 /// Unifies macOS Metal GPU, 100% Pure-CPU (`CPUWindow`), hardware WindowServer materials
 /// (`WindowStyle.liquidGlass`, `.material`, `.translucentColor`), and Linux Wayland/Vulkan capabilities
 /// behind one zero-boilerplate declarative `WindowSpec`.
-mod al.std.ui.window.platform
+proven mod al.std.ui.window.platform
 
 use al.std.graphics.font.font_io
 use al.std.graphics.render.window_style
@@ -159,7 +159,11 @@ pub struct FrameMetrics: Sendable {
     pub let lastNodeCount: u32
 
     /// Returns an empty zero-initialized metrics snapshot.
-    pub static fun zero() -> FrameMetrics {
+    pub static fun zero() -> FrameMetrics
+    spec {
+        effects no_alloc, no_recursion
+        ensures result.presentedFrames == 0 && result.skippedFrames == 0 && result.lastCommandCount == 0 && result.lastNodeCount == 0
+    } {
         FrameMetrics(presentedFrames: 0, skippedFrames: 0, lastCommandCount: 0, lastNodeCount: 0)
     }
 }

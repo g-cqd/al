@@ -63,7 +63,7 @@ pub struct ConcurrencyChecker {
             for j in (i +% 1)..count {
                 let b: TraceEvent = events[j]
                 if !b.isSuspension && a.actorId != b.actorId && a.resourceId == b.resourceId && (a.isWrite || b.isWrite) {
-                    conflicts = conflicts +% 1
+                    conflicts +%= 1
                 }
             }
         }

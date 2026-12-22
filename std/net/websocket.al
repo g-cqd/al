@@ -127,11 +127,11 @@ pub struct WebSocket: Sendable {
                 b = a
                 a = tmp
             }
-            h0 = h0 +% a
-            h1 = h1 +% b
-            h2 = h2 +% c
-            h3 = h3 +% d
-            h4 = h4 +% e
+            h0 +%= a
+            h1 +%= b
+            h2 +%= c
+            h3 +%= d
+            h4 +%= e
         }
         var hs = Span<u32>(stack: 5)
         hs[0] = h0
@@ -274,7 +274,7 @@ pub struct WebSocket: Sendable {
             for i in 0..4 {
                 out[p +% i] = maskKey4[i]
             }
-            p = p +% 4
+            p +%= 4
             for i in 0..payLen {
                 out[p +% i] = payload[i] ^ maskKey4[i & 3]
             }
@@ -323,7 +323,7 @@ test "WebSocket matches official RFC 6455 §1.3 Sec-WebSocket-Accept vector & en
 
     // Security rejections: unmasked client frame, non-zero RSV1, fragmented PING (FIN=0)
     let unmaskedRej: bool = !WebSocket.decodeFrame(wire, available: wLen, expectMasked: false, maxPayload: 4096).ok
-    wire[0] = wire[0] | 0x40 // RSV1 = 1
+    wire[0] |= 0x40 // RSV1 = 1
     let rsvRej: bool = !WebSocket.decodeFrame(wire, available: wLen, expectMasked: true, maxPayload: 4096).ok
     var badPing = Span<u8>(capacity: 8)
     badPing[0] = 0x09

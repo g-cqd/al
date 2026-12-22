@@ -36,7 +36,7 @@ pub struct LEB128: Sendable {
         var n: usize = 0
         for n < 10 invariant n <= 9 || v == 0 limit 10 - n {
             let low = (v & 127) as u8
-            v = v >> 7
+            v >>= 7
             if v == 0 || n == 9 {
                 out[pos + n] = low
                 return n + 1

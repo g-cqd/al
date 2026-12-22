@@ -315,6 +315,71 @@ else
     fail "12. al expand @derive(Codable, Observable) failed: $out_obs"
 fi
 
+# 13. Wave 1: Zero-step auto @derive(Codable, Observable) + proven compound ops (+%=/-%=/<<=/>>=) + b"..."
+cat > "$TMP/wave1_auto.al" <<'AL'
+proven mod wave1_auto
+use al.std.encoding.json.codec
+use al.std.encoding.protobuf.codec
+use al.std.ui.core.observation
+
+@derive(Codable, Observable)
+pub struct MetricPoint {
+    @field(1) pub var value: u64
+    @field(2) pub let enabled: bool
+    @ObservationIgnored pub var scratch: u64
+}
+
+pub fun wrapShiftStep(x: u64) -> u64
+spec {
+    effects no_alloc, no_recursion
+    requires x <= 1000
+    ensures result <= 2048
+} {
+    var v: u64 = x
+    v +%= 10
+    v -%= 2
+    v <<= 1
+    v >>= 1
+    v
+}
+
+test "zero-step auto @derive(Codable, Observable) + wrapping/shift compound ops + b-string" {
+    var pt = MetricPoint(value: 5, enabled: true, scratch: 9)
+    var reg = ObservationRegistrar()
+    reg.beginTracking()
+    let v0: u64 = pt.getValue(&reg)
+    let mask: u64 = reg.endTracking()
+    pt.setValue(5, &reg)
+    let vNoop: u64 = reg.currentVersion()
+    pt.setValue(wrapShiftStep(x: 34), &reg)
+    let dirty: u64 = reg.consumeDirty()
+    var enc = JSONEncoder(capacity: 128)
+    pt.encodeJson(&enc)
+    let expected: Span<u8> = b"{\"value\":42,\"enabled\":true,\"scratch\":9}"
+    let jsonOk: bool = enc.asSubstring() == expected
+    enc.release()
+    var pbuf = Span<u8>(stack: 64)
+    let plen: usize = pt.encodeProto(&pbuf)
+    var bits: u64 = 1
+    bits <<= 3
+    bits |= 2
+    bits ^= 1
+    bits &= 15
+    bits *%= 2
+    expect(v0 == 5 && vNoop == 0 && reg.currentVersion() == 1 && dirty == mask)
+    expect(MetricPoint.trackedFieldCount() == 2 && jsonOk)
+    expect(plen > 0 && ProtoCodec.getVarint(pbuf, length: plen, field: 1) == 42)
+    expect(bits == 22 && wrapShiftStep(x: 100) == 108)
+}
+AL
+if (cd "$ROOT" && "$AL_BIN" lint "$TMP/wave1_auto.al" >/dev/null 2>&1 \
+    && "$AL_BIN" verify --auto "$TMP/wave1_auto.al" >/dev/null 2>&1 \
+    && "$AL_BIN" test --auto "$TMP/wave1_auto.al" >/dev/null 2>&1); then
+    ok "13. Zero-step auto @derive(Codable, Observable) + proven +%=/-%=/<<=/>>= + b\"...\" pass live!"
+else
+    fail "13. Wave 1 auto-derive / compound ops / b-string failed lint/verify/test"
+fi
+
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]

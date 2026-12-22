@@ -58,8 +58,8 @@ pub struct SupervisorBudget {
         if self.windowCount >= self.maximumRestarts {
             return false
         }
-        self.windowCount = self.windowCount +% 1
-        self.totalRestarts = self.totalRestarts +% 1
+        self.windowCount +%= 1
+        self.totalRestarts +%= 1
         true
     }
 
@@ -108,7 +108,7 @@ pub struct ReactorQuantum {
         if self.activeConnections >= self.maximumConnections {
             return false
         }
-        self.activeConnections = self.activeConnections +% 1
+        self.activeConnections +%= 1
         true
     }
 
@@ -120,7 +120,7 @@ pub struct ReactorQuantum {
         ensures self.activeConnections <= self.maximumConnections
     } {
         if self.activeConnections > 0 {
-            self.activeConnections = self.activeConnections -% 1
+            self.activeConnections -%= 1
         }
     }
 }

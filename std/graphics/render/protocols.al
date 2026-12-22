@@ -3,7 +3,7 @@
 ///
 /// Uses `some ShapeStyle` opaque parameter syntax so callers write `RoundedRectangle(radius: 16.0).fill(ColorStyle(...))`
 /// without explicit type arguments, while decoupling geometry (`Shape`) from paint (`PaintDescriptor`).
-safe mod al.std.graphics.render.protocols
+proven mod al.std.graphics.render.protocols
 
 /// Edge selector for SwiftUI-style `.padding(.horizontal, 12.0)` / `.padding(.all, 16.0)`.
 pub enum EdgeSet {
@@ -32,12 +32,20 @@ pub struct PaintDescriptor: Sendable {
     pub let blur: f32
 
     /// Constructs a solid-color `PaintDescriptor` for `rgba`.
-    pub static fun solid(_ rgba: u32) -> PaintDescriptor {
+    pub static fun solid(_ rgba: u32) -> PaintDescriptor
+    spec {
+        effects no_alloc, no_recursion
+        ensures result.kind == 1 && result.color0 == rgba && result.color1 == rgba
+    } {
         PaintDescriptor(kind: 1, color0: rgba, color1: rgba, blur: 0.0)
     }
 
     /// Constructs a vertical linear-gradient `PaintDescriptor` from `top` to `bottom`.
-    pub static fun gradient(top: u32, bottom: u32) -> PaintDescriptor {
+    pub static fun gradient(top: u32, bottom: u32) -> PaintDescriptor
+    spec {
+        effects no_alloc, no_recursion
+        ensures result.kind == 5 && result.color0 == top && result.color1 == bottom
+    } {
         PaintDescriptor(kind: 5, color0: top, color1: bottom, blur: 0.0)
     }
 }
@@ -54,7 +62,11 @@ pub struct ColorStyle: ShapeStyle, Sendable {
     pub let rgba: u32
 
     /// Resolves to a solid `PaintDescriptor` independent of `darkMode`.
-    pub fun resolvePaint(darkMode: bool) -> PaintDescriptor {
+    pub fun resolvePaint(darkMode: bool) -> PaintDescriptor
+    spec {
+        effects no_alloc, no_recursion
+        ensures result.kind == 1 && result.color0 == self.rgba
+    } {
         let _unused: bool = darkMode
         PaintDescriptor.solid(self.rgba)
     }
@@ -68,7 +80,11 @@ pub struct LinearGradientStyle: ShapeStyle, Sendable {
     pub let bottom: u32
 
     /// Resolves to a vertical linear-gradient `PaintDescriptor`.
-    pub fun resolvePaint(darkMode: bool) -> PaintDescriptor {
+    pub fun resolvePaint(darkMode: bool) -> PaintDescriptor
+    spec {
+        effects no_alloc, no_recursion
+        ensures result.kind == 5 && result.color0 == self.top && result.color1 == self.bottom
+    } {
         let _unused: bool = darkMode
         PaintDescriptor.gradient(top: self.top, bottom: self.bottom)
     }
@@ -82,7 +98,11 @@ pub struct AdaptiveStyle: ShapeStyle, Sendable {
     pub let darkRGBA: u32
 
     /// Resolves to `darkRGBA` when `darkMode` is `true`, else `lightRGBA`.
-    pub fun resolvePaint(darkMode: bool) -> PaintDescriptor {
+    pub fun resolvePaint(darkMode: bool) -> PaintDescriptor
+    spec {
+        effects no_alloc, no_recursion
+        ensures result.kind == 1 && result.color0 == (darkMode ? self.darkRGBA : self.lightRGBA)
+    } {
         PaintDescriptor.solid(darkMode ? self.darkRGBA : self.lightRGBA)
     }
 }
@@ -124,12 +144,18 @@ pub struct RoundedRectangle: InsettableShape, Sendable {
     pub let continuous: bool = true
 
     /// Returns `2` for continuous squircle corners or `1` for circular corners.
-    pub fun sdfKind() -> u32 { self.continuous ? 2 : 1 }
+    pub fun sdfKind() -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 1 || result == 2
+    } { self.continuous ? 2 : 1 }
     /// Returns `self.radius`.
-    pub fun cornerRadius() -> f32 { self.radius }
+    pub fun cornerRadius() -> f32
+    spec { effects no_alloc, no_recursion } { self.radius }
 
     /// Returns a `RoundedRectangle` with radius reduced by `amount` (clamped at `0.0`).
-    pub fun inset(_ amount: f32) -> RoundedRectangle {
+    pub fun inset(_ amount: f32) -> RoundedRectangle
+    spec { effects no_alloc, no_recursion } {
         let nextRadius: f32 = self.radius > amount ? self.radius - amount : 0.0
         RoundedRectangle(radius: nextRadius, continuous: self.continuous)
     }
@@ -176,8 +202,13 @@ suite "al.std.graphics.render.protocols ShapeStyle, InsettableShape, and Environ
         let inset: RoundedRectangle = rect.insetTwice(3.0)
         let accent = AccentColorKey()
         let filled: FilledShape = inset.fill(ColorStyle(rgba: accent.defaultValue()), darkMode: true)
+        let gradPaint: PaintDescriptor = LinearGradientStyle(top: 0x1122_33FF, bottom: 0x4455_66FF).resolvePaint(darkMode: false)
+        let adapt = AdaptiveStyle(lightRGBA: 0xFFFF_FFFF, darkRGBA: 0x0000_00FF)
+        let lightP: PaintDescriptor = adapt.resolvePaint(darkMode: false)
+        let darkP: PaintDescriptor = adapt.resolvePaint(darkMode: true)
         expect(inset.radius == 14.0)
-        expect(filled.sdfKind == 2)
-        expect(filled.paint.color0 == 0x0A84_FFFF)
+        expect(filled.sdfKind == 2 && filled.paint.kind == 1 && filled.paint.color0 == 0x0A84_FFFF)
+        expect(gradPaint.kind == 5 && gradPaint.color0 == 0x1122_33FF && gradPaint.color1 == 0x4455_66FF)
+        expect(lightP.color0 == 0xFFFF_FFFF && darkP.color0 == 0x0000_00FF)
     }
 }

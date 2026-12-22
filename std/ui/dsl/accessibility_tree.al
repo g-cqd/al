@@ -209,13 +209,13 @@ pub linear struct AccessibilityTree {
             let hitID: u32 = unsafe { UISceneStore.loadU32(hdr, idx, UIColumn.hitID) }
             var traitsRaw: u32 = 0
             if (flags & 2) != 0 {
-                traitsRaw = traitsRaw | AccessibilityTraits.disabled.rawValue
+                traitsRaw |= AccessibilityTraits.disabled.rawValue
             }
             if (flags & 16) != 0 || kind == UINodeKind.spacer {
-                traitsRaw = traitsRaw | AccessibilityTraits.hidden.rawValue
+                traitsRaw |= AccessibilityTraits.hidden.rawValue
             }
             if kind == UINodeKind.gauge {
-                traitsRaw = traitsRaw | AccessibilityTraits.updatesFrequently.rawValue
+                traitsRaw |= AccessibilityTraits.updatesFrequently.rawValue
             }
             if parent < idx {
                 let pTraits: u32 = unsafe { du[(parent as u64) * AccessibilityTree.strideWords + 3] }

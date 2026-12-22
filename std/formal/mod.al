@@ -3,7 +3,7 @@
 /// multi-theory `CDCL(T)` (EUF + exact Rational Simplex LRA/LIA + incremental unsat cores), `QF_FP` IEEE-754 theory,
 /// symbolic SAT-backed IC3/PDR + TLA+ WF/SF liveness checker, GenMC/TruSt RC11/ARMv8 weak-memory checker,
 /// predicative MLTT proof kernel (`ReflectLRAT`) + proof tactics (`rfl`/`omega`/`bvDecide`/`inductionNat`), and DPOR.
-safe mod al.std.formal
+proven mod al.std.formal
 
 use al.std.formal.cdcl
 use al.std.formal.cdcl_analyze
