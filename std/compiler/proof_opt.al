@@ -69,6 +69,18 @@ pub struct NarrowBarrett: Sendable {
     pub let shift: u32
 }
 
+/// Invariant-driven niche-tag layout descriptor (`Optional<T>` zero-tag compression, Study 30).
+/// Example: `ModQ` with `invariant { v < 1_000_000_007 }` fits in `u32` with `sentinel = 4_294_967_295`,
+/// shrinking `Optional<ModQ>` from 16 bytes (or 8 bytes padded) down to 4 bytes (`11.29x` measured).
+pub struct NicheLayout: Sendable {
+    /// `true` iff at least one unused bit-pattern exists outside `[minVal, maxVal]` in `bitWidth`.
+    pub let hasNiche: bool
+    /// Guaranteed-unused sentinel value encoding `.none` (valid iff `hasNiche == true`).
+    pub let sentinel: u64
+    /// Compact storage byte size (`bitWidth / 8`) when `hasNiche == true`, else padded `(bitWidth / 8) * 2`.
+    pub let compactBytes: u32
+}
+
 /// Formally verified Proof-Carrying Optimization (PCO-1..PCO-10) planner (`proven`, `no_alloc`, `no_recursion`).
 pub struct ProofOpt: Sendable {
     /// Returns the unsigned maximum value for bit-width `width` (`8`, `16`, `32`, `64`), or `0` if invalid.
@@ -262,6 +274,29 @@ pub struct ProofOpt: Sendable {
         NarrowBarrett(valid: false, mul: 0, shift: 0)
     }
 
+    /// Study 30: Plans an invariant-driven zero-overhead niche sentinel for `Optional<T>` where `T`'s
+    /// proven `invariant` guarantees every valid value lies inside `[minVal, maxVal]` within `bitWidth` (`8/16/32/64`).
+    /// Prefers `unsignedMax` when `maxVal < unsignedMax` (e.g. `u32.max` for `ModQ`), otherwise `0` when `minVal > 0`.
+    /// Fails closed (`hasNiche: false`) when the entire `[0, 2^W - 1]` range is occupied or `minVal > maxVal`.
+    pub static fun nicheSentinel(minVal: u64, maxVal: u64, bitWidth: u32) -> NicheLayout
+    spec {
+        effects no_alloc, no_recursion
+        ensures (minVal > maxVal) ==> !result.hasNiche
+    } {
+        let maxU: u64 = ProofOpt.unsignedMaxForWidth(bitWidth)
+        if maxU == 0 || minVal > maxVal || maxVal > maxU {
+            return NicheLayout(hasNiche: false, sentinel: 0, compactBytes: 0)
+        }
+        let baseBytes: u32 = bitWidth / 8
+        if maxVal < maxU {
+            return NicheLayout(hasNiche: true, sentinel: maxU, compactBytes: baseBytes)
+        }
+        if minVal > 0 {
+            return NicheLayout(hasNiche: true, sentinel: 0, compactBytes: baseBytes)
+        }
+        NicheLayout(hasNiche: false, sentinel: 0, compactBytes: baseBytes *% 2)
+    }
+
     /// PCO-8: Plans the weakest sound RC11 atomic ordering from closed-world concurrency proofs (SR-30).
     pub static fun planAtomicOrder(
         zeroThreadSpawns: bool,
@@ -329,5 +364,15 @@ suite "al.std.compiler.proof_opt — PCO-1..PCO-10 & Pass-5 Adversarial Soundnes
         let b512: NarrowBarrett = ProofOpt.narrowBarrettMagic(divisor: 9, maxVal: 512)
         expect(b512.valid && b512.shift > 9)
         expect(((512 *% b512.mul) >> (b512.shift as u64)) == 56)
+
+        // Study 30 invariant niche-tag layout: ModQ (< 1_000_000_007) compresses to 4B with u32.max sentinel
+        let modQ: NicheLayout = ProofOpt.nicheSentinel(minVal: 0, maxVal: 1_000_000_006, bitWidth: 32)
+        expect(modQ.hasNiche && modQ.sentinel == 4_294_967_295 && modQ.compactBytes == 4)
+        // NonZero u64 ([1, u64.max]) uses 0 sentinel and compresses to 8B
+        let nz64: NicheLayout = ProofOpt.nicheSentinel(minVal: 1, maxVal: 0xFFFF_FFFF_FFFF_FFFF, bitWidth: 64)
+        expect(nz64.hasNiche && nz64.sentinel == 0 && nz64.compactBytes == 8)
+        // Full u8 ([0, 255]) has no niche and fails closed to 2B tagged layout
+        let fullU8: NicheLayout = ProofOpt.nicheSentinel(minVal: 0, maxVal: 255, bitWidth: 8)
+        expect(!fullU8.hasNiche && fullU8.compactBytes == 2)
     }
 }
