@@ -151,6 +151,16 @@
       "exit_criteria": "3-Compiler Wheeler DDC bit-identical fixed point green, 126 compiler files 0 lint violations & 0 files >500L, 332/332 al_tests/run_all.sh PASS, 11/11 test_inc_cache_soundness.sh PASS, 1-line memory-safe -O0 rebuild <100ms (76ms), al verify <20ms (13ms), scripts/gate.sh all 7 steps green.",
       "entries": ["J-021"],
       "studies": ["S-01", "S-06", "S-08", "S-10", "S-21"]
+    },
+    {
+      "id": "P11",
+      "name": "Phase 11 — 100% Repo Coverage (344/344 Suites, 12/12 Examples): Simd4<f32>, Protocol Monomorphization, Mutex/TaskGroup, & Collections",
+      "window": "2026-12-23",
+      "status": "shipped",
+      "objective": "Unlock every remaining test-bearing file across std/ and examples/ (332 -> 344/344 = 100%) and all 11 native macOS/CLI executable examples without breaking the 500-line ceiling, 0-lint discipline, or 3-Compiler Wheeler DDC fixed point.",
+      "exit_criteria": "3-Compiler Wheeler DDC bit-identical fixed point green, 130 compiler files 0 lint violations & 0 files >500L, 344/344 al_tests/run_all.sh PASS (0 unverified test files repo-wide), 12/12 test_examples_build.sh PASS, 11/11 test_inc_cache_soundness.sh PASS, scripts/gate.sh all 7 steps green.",
+      "entries": ["J-022"],
+      "studies": ["S-01", "S-06", "S-08", "S-10", "S-21"]
     }
   ]
 }
