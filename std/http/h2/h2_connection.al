@@ -50,11 +50,15 @@ pub struct HTTP2Connection {
     /// Cumulative `RST_STREAM` frames observed (Rapid Reset CVE-2023-44487 guard).
     pub var resetCount: u32
     /// Maximum permitted `RST_STREAM` frames before emitting `ENHANCE_YOUR_CALM`.
-    pub var maxResetsAllowed: u32
+    pub let maxResetsAllowed: u32
     /// Whether this endpoint has transmitted a `GOAWAY` frame.
     pub var goawaySent: bool
     /// Whether a peer `GOAWAY` frame has been received.
     pub var goawayReceived: bool
+
+    invariant {
+        self.maxResetsAllowed >= 1 && self.maxResetsAllowed <= 10_000
+    }
 
     private static fun fail(_ code: u32, conn: bool) -> HTTP2FrameCheck spec { effects no_alloc, no_recursion } {
         HTTP2FrameCheck(ok: false, errorCode: code, isConnectionError: conn, payloadStart: 0, payloadLength: 0)

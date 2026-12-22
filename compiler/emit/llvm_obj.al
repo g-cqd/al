@@ -3,7 +3,7 @@
 /// Extends `LlvmBuilder` and `LlvmRender` with zero-string-concatenation typed opcodes:
 /// - `41` (`obj_zero`), `42` (`obj_set`), `43` (`obj_get`): universal `[8 x i64]` value-struct ops
 /// - `44` (`err_op`): typed `throws`/`try`/`throw`/`do-catch` global error channel ops
-mod compiler.emit.llvm_obj
+proven mod compiler.emit.llvm_obj
 
 use compiler.abi.wire
 use compiler.ast.arena

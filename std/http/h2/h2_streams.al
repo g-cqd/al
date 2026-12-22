@@ -38,17 +38,21 @@ pub struct HTTP2StreamResult: Sendable {
 /// - `incrementalFlags: Span<u8>` (`0` = FIFO, `1` = incremental round-robin)
 pub struct HTTP2StreamTable {
     /// Maximum number of stream slots in the caller's parallel SoA arrays.
-    pub var capacity: usize
+    pub let capacity: usize
     /// Number of currently open or half-closed streams.
     pub var activeCount: u32
     /// Enforced `SETTINGS_MAX_CONCURRENT_STREAMS` ceiling.
-    pub var maxConcurrent: u32
+    pub let maxConcurrent: u32
     /// Initial outbound flow-control window assigned to newly opened streams.
     pub var initialSendWindow: u32
     /// Initial inbound flow-control window assigned to newly opened streams.
     pub var initialRecvWindow: u32
     /// Highest peer-initiated stream ID accepted so far.
     pub var lastPeerStreamId: u32
+
+    invariant {
+        self.capacity >= 1 && self.capacity <= 1024 && self.maxConcurrent >= 1
+    }
 
     /// Initializes a stream table with RFC 9113 default windows (`65535`).
     pub init(capacity: usize, maxConcurrent: u32)

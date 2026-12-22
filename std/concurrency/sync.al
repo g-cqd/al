@@ -178,6 +178,10 @@ pub struct Semaphore {
 pub struct Barrier: Sendable {
     let parties: u32
 
+    invariant {
+        self.parties >= 1
+    }
+
     /// Records one arriving thread, wrapping to `0` when all `parties` have arrived.
     pub static fun arrive(_ arrived: u32, parties: u32) -> u32
     spec {

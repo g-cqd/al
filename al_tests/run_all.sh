@@ -13,19 +13,32 @@ fi
 SUITES=(
     al_tests/core_lang_test.al
     al_tests/formal_and_security_test.al
+    compiler/abi/wire.al
     compiler/analyze/clones.al
     compiler/ast/arena.al
     compiler/crypto/sha256.al
     compiler/driver/al_pure_cache.al
+    compiler/emit/c11_expr_ops.al
     compiler/emit/llvm_builder.al
+    compiler/emit/llvm_builder_core.al
     compiler/emit/llvm_ir_ty.al
+    compiler/graph/imports.al
+    compiler/lint/style_config.al
+    compiler/parser/cursor.al
     compiler/sema/symbols_query.al
+    compiler/sema/symbols_ty.al
+    compiler/semir/check_ifc.al
     compiler/semir/check_tests.al
     compiler/semir/emit_tests.al
+    compiler/semir/hash.al
     compiler/semir/lower_tests.al
     compiler/semir/pipeline.al
     compiler/semir/tests.al
+    compiler/semir/verify_pentagon.al
     compiler/semir/verify_tests.al
+    compiler/verify/axiom_env.al
+    compiler/verify/rup_interval.al
+    compiler/verify/target_facts.al
     compiler/tests/sh17_structs_enums_throws.al
     compiler/tests/sh19_slices_forin_decomp.al
     compiler/tests/sh22_test_assertions.al

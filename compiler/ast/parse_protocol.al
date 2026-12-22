@@ -5,7 +5,7 @@
 ///   (tok = axiom name, a = metadata offset `[paramOff, paramCount, guard, predOff, predCount]`).
 ///   Requirements are skipped: their bodies live on the conforming types.
 /// - Each protocol named after `:` in a struct header becomes a `conformanceDeclaration` member (tok = protocol).
-mod compiler.ast.parse_protocol
+proven mod compiler.ast.parse_protocol
 
 use compiler.ast.arena
 use compiler.ast.parse_expr

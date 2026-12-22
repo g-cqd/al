@@ -4,7 +4,7 @@
 /// `for cond`, `break`/`continue`, compound assigns, `return`, and inline `test` blocks strictly
 /// into nominal `LlvmBuilder` SSA IR, then serializes via `LlvmRender`.
 /// `bst[24]=ret_ty_id`, `bst[25]=sym_cnt`.
-mod compiler.emit.llvm_ast_helpers
+proven mod compiler.emit.llvm_ast_helpers
 
 use compiler.ast.arena
 use compiler.emit.c11_buf
@@ -405,5 +405,4 @@ pub struct LlvmAstHelpers {
         outRegs[1] = iv.reg
         true
     }
-
 }

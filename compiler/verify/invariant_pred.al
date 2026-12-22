@@ -1,5 +1,5 @@
 /// Pure-`al` Self-Hosted Type Representation `invariant { ... }` Predicate Checker (AX-2).
-mod compiler.verify.invariant_pred
+proven mod compiler.verify.invariant_pred
 
 use compiler.ast.arena
 use compiler.verify.invariant_env

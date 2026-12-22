@@ -1,5 +1,5 @@
 /// Self-hosted AX-3: `protocol` axioms checked on `struct` conformances, parsed from real source.
-mod compiler.verify.protocol_axiom_tests
+proven mod compiler.verify.protocol_axiom_tests
 
 use compiler.ast.arena
 use compiler.ast.parse_mod

@@ -171,3 +171,24 @@ pub struct SemIfcCheck {
         0
     }
 }
+
+test "SemIfcCheck allows public control/index flow and rejects secret branches & secret span indices" {
+    var words = Span<u64>(stack: 8)
+    var diag = Span<u32>(stack: 2)
+    // Inst 0: secret value; Inst 1: condBr on inst 0 -> must reject with diagSecretBranch (1)
+    words[0] = SemInstBuf.packWord0(op: SemOp.opParam(), qualifiers: SemType.qualSecret(), flags: 0, typeID: SemType.typeU64())
+    words[1] = 0
+    words[2] = SemInstBuf.packWord0(op: SemOp.opCondBr(), qualifiers: 0, flags: 0, typeID: SemType.typeVoid())
+    words[3] = SemInstBuf.packWord1(arg0: 0, arg1: 0)
+    expect(SemIfcCheck.checkFunction(words, instCount: 2, retQual: 0, &diag) == SemIfcCheck.diagSecretBranch())
+    expect(diag[1] == 1)
+
+    // Inst 1: loadSpan with secret index (arg1 = 0) -> must reject with diagSecretIndex (2)
+    words[2] = SemInstBuf.packWord0(op: SemOp.opLoadSpan(), qualifiers: 0, flags: 0, typeID: SemType.typeU8())
+    words[3] = SemInstBuf.packWord1(arg0: 1, arg1: 0)
+    expect(SemIfcCheck.checkFunction(words, instCount: 2, retQual: 0, &diag) == SemIfcCheck.diagSecretIndex())
+
+    // Inst 0 made public -> clean (0)
+    words[0] = SemInstBuf.packWord0(op: SemOp.opParam(), qualifiers: 0, flags: 0, typeID: SemType.typeU64())
+    expect(SemIfcCheck.checkFunction(words, instCount: 2, retQual: 0, &diag) == SemIfcCheck.diagOk())
+}

@@ -1,6 +1,6 @@
 /// Leaf IR emitters for pre-evaluated expression arguments (SIMD, ConstantTime, Atomic, RawBuf,
 /// Span, Init/Memberwise, Member, Try, NilCoalesce, ShortCircuit, Unary, Binary) used by [[LlvmExprLower]].
-mod compiler.emit.llvm_expr_emit
+proven mod compiler.emit.llvm_expr_emit
 
 use compiler.ast.arena
 use compiler.emit.llvm_builder

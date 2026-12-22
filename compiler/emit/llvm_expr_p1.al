@@ -3,7 +3,7 @@
 /// Lowers expressions (`int`/`hex`/`bool`, unary, binary, short-circuit `&&`/`||`, ternary,
 /// `StackBuf.alloc*`, `Span<T>` indexing & `.count`, `as` casts, and `SemaTable`-typed direct/struct calls)
 /// strictly into nominal `LlvmVal`/`LlvmTy`/`LlvmOp` records via `LlvmBuilder`.
-mod compiler.emit.llvm_expr_p1
+proven mod compiler.emit.llvm_expr_p1
 
 use compiler.abi.wire
 use compiler.ast.arena

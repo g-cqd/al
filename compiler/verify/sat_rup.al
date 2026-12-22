@@ -1,5 +1,5 @@
 /// Pure-`al` Zero-Allocation SAT Solver & Certified BV Verifier (SH8), backed by `proven` `RupChecker`.
-mod compiler.verify.sat_rup
+proven mod compiler.verify.sat_rup
 
 use compiler.verify.rup_checker
 

@@ -1,5 +1,5 @@
 /// Pure-`al` Stage-1 C11 statement & block emitter over the flat SoA `AstArena` (SH3/SH6).
-mod compiler.emit.c11_stmt
+proven mod compiler.emit.c11_stmt
 
 use compiler.ast.arena
 use compiler.emit.c11_buf
@@ -171,8 +171,8 @@ pub struct C11StmtEmit {
         let callee: u32 = AstArena.nodeA(ast, initNode)
         let ck: u32 = AstArena.nodeKind(ast, callee)
         let typeTok: u32 = ck == AstKind.ident()
-            ? AstArena.nodeToken(ast, callee)
-            : (ck == AstKind.member() ? AstArena.nodeToken(ast, AstArena.nodeA(ast, callee)) : 0xFFFF_FFFF)
+        ? AstArena.nodeToken(ast, callee)
+        : (ck == AstKind.member() ? AstArena.nodeToken(ast, AstArena.nodeA(ast, callee)) : 0xFFFF_FFFF)
         if (typeTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[typeTok as usize], 0x6E617053, len: 4) {
             return C11StmtEmit.emitInferredSpanType(src, tokens, etok: AstArena.nodeToken(ast, initNode), &out, &cur)
         }

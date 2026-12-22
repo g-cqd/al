@@ -1,6 +1,6 @@
 /// Post-lowering facade helpers (`lowerTypedInitWithOwner`, `lowerComputedSetOnPath`, `lowerStructLiteralInit`)
 /// layered cleanly ABOVE `LlvmExprLower` (`bootstrap/emit/llvm_expr_init.al`).
-mod compiler.emit.llvm_expr_init
+proven mod compiler.emit.llvm_expr_init
 
 use compiler.ast.arena
 use compiler.emit.llvm_builder

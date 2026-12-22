@@ -1,5 +1,5 @@
 /// Self-hosted AST traversal helpers (field scan, mutation havoc, early-exit & branch tracking) for AX-2.
-mod compiler.verify.invariant_scan
+proven mod compiler.verify.invariant_scan
 
 use compiler.ast.arena
 use compiler.verify.invariant_env

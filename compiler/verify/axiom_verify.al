@@ -4,7 +4,7 @@
 /// - Rejects impure axiom expressions (`try`, `mut` call arguments, statements, unknown calls).
 /// - Inlines pure module/struct helper functions (1- or 2-arg) directly from the parsed `AstArena`.
 /// - Relational grid search & R1 non-vacuity live in `bootstrap.verify.axiom_law`.
-mod compiler.verify.axiom_verify
+proven mod compiler.verify.axiom_verify
 
 use compiler.ast.arena
 use compiler.emit.llvm_obj

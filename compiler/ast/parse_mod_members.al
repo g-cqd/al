@@ -2,7 +2,7 @@
 ///
 /// Parses complete `.al` modules (`mod`, `use`, `struct`, `enum`, `pub`/`private`/`native` `fun`,
 /// `throws(E)`, `spec { ... }`, `suite`/`test`) into the flat SoA `AstArena`.
-mod compiler.ast.parse_mod_members
+proven mod compiler.ast.parse_mod_members
 
 use compiler.ast.parse_mod_fn
 
@@ -488,5 +488,4 @@ pub struct AstModMembers {
         let payloadFlag: u32 = AstModMembers.enumHasPayloadCase(ast, cases, count: n)
         AstArena.alloc(&ast, &st, kind: AstKind.enumDeclaration(), aux: isPublic | payloadFlag, tok: nameToken, a: off, b: n as u32)
     }
-
 }

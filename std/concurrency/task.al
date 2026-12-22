@@ -83,6 +83,10 @@ pub struct TaskGroup<T> {
     var inFlight: u32
     let maximumChildren: u32
 
+    invariant {
+        self.inFlight <= self.maximumChildren
+    }
+
     /// Accounts for spawning one child task up to `max_children`.
     pub static fun spawn(_ inFlight: u32, maximumChildren: u32) -> u32
     spec {

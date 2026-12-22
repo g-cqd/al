@@ -2,7 +2,7 @@
 ///
 /// Single-parse per file: lexes & parses each `.al` module ONCE into the flat SoA `AstArena`,
 /// indexes its symbols into `SemaTable`, and emits both forward prototypes and C11 definitions.
-mod compiler.driver.al1_driver
+proven mod compiler.driver.al1_driver
 
 use compiler.ast.arena
 use compiler.ast.parse_expr

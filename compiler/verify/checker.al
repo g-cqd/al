@@ -6,7 +6,7 @@
 /// - `SelfHostCheck.verify_module`: generates bit-blasted CNF obligations for parsed functions,
 ///   proves UNSAT via `MiniSat.solve_with_rup`, and independently certifies every proof via
 ///   `RupChecker.verify_proof` (removing the SAT solver from the Trusted Computing Base).
-mod compiler.verify.checker
+proven mod compiler.verify.checker
 
 use compiler.verify.checker_walk
 
@@ -245,8 +245,8 @@ pub struct SelfHostCheck {
             return fnIdx
         }
         SelfHostCheck.isContainerDecl(dk)
-            ? SelfHostCheck.checkStructMethods(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, structNode: decl, &rep, &fnNodes, fnIdx: fnIdx)
-            : fnIdx
+        ? SelfHostCheck.checkStructMethods(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, structNode: decl, &rep, &fnNodes, fnIdx: fnIdx)
+        : fnIdx
     }
 
     /// Semantically checks all declarations in `mod_root`, updating `rep`:

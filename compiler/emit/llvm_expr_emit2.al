@@ -1,5 +1,5 @@
 /// Post-evaluation call/control/operator leaf emitters (Part 2) for [[LlvmExprLower]] (`<= 350` lines).
-mod compiler.emit.llvm_expr_emit2
+proven mod compiler.emit.llvm_expr_emit2
 
 use compiler.ast.arena
 use compiler.emit.llvm_builder
@@ -488,5 +488,4 @@ pub struct LlvmExprEmit2 {
         at[pi] = zv.ty.id
         true
     }
-
 }

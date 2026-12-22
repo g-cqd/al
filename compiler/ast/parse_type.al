@@ -5,7 +5,7 @@
 /// - Primary: int/bool/str/char literals, identifiers, `(expr)`, `Type { field: val }`
 /// - Postfix: calls with labeled/mut args, indexing `a[i]`, member `a.b`, casts `x as T`
 /// - Unary: `-`, `!`, `~`; Binary: full precedence + adjacent `<<`/`>>`; Ternary `c ? t : e`
-mod compiler.ast.parse_type
+proven mod compiler.ast.parse_type
 
 use compiler.abi.wire
 use compiler.ast.arena
@@ -213,5 +213,4 @@ pub struct AstTypeParser {
         }
         0
     }
-
 }

@@ -3,7 +3,7 @@
 /// Finds default `funDeclaration` bodies inside `protocol P { ... }` and `extend P { ... }`
 /// in `moduleRoot` and registers monomorphized symbol entries onto each conforming concrete
 /// type `struct S: P` or `extend T: P` (skipping methods already overridden on `S`/`T`).
-mod compiler.sema.symbols_proto
+proven mod compiler.sema.symbols_proto
 
 use compiler.ast.arena
 use compiler.sema.symbols_meta

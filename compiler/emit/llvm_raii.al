@@ -23,7 +23,7 @@
 /// - `bst[164 + r]` (`r = 0..15`): `nameHashLo32` for fast binding disarm matching.
 /// - `bst[180]`: last lowered `Span` heap-kind tag (`0` = none, `1` = `heap`/`capacity`, `2` = `mapped`, `3` = `mapped64`).
 /// - Total `bst` size: `184` words (`Span<u32>(stack: 184)`).
-mod compiler.emit.llvm_raii
+proven mod compiler.emit.llvm_raii
 
 use compiler.abi.wire
 use compiler.ast.arena

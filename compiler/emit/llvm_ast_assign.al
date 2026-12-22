@@ -1,5 +1,5 @@
 /// Strongly-Typed AST -> `LlvmBuilder` Statement & Assignment Lowering (`bst[24]=ret_ty_id`, `bst[25]=sym_cnt`).
-mod compiler.emit.llvm_ast_assign
+proven mod compiler.emit.llvm_ast_assign
 
 use compiler.ast.arena
 use compiler.emit.c11_buf

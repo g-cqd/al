@@ -237,3 +237,15 @@ pub struct AlStyleConfig {
         }
     }
 }
+
+test "AlStyleConfig parses TOML integer/bool keys, comments, and section headers" {
+    var cfg = Span<u32>(stack: 16)
+    cfg[0] = 4
+    cfg[1] = 120
+    cfg[3] = 500
+    cfg[9] = 0
+    let toml: Span<u8> = "[rules]\n# comment\nindent_width = 2\nline_length = 100\nsort_imports = true\nstrict = true\n"
+    AlStyleConfig.parseToml(toml, &cfg)
+    expect(cfg[0] == 2 && cfg[1] == 100 && cfg[3] == 500)
+    expect((cfg[9] & 1) != 0 && cfg[10] == 1)
+}

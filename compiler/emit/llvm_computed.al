@@ -4,7 +4,7 @@
 /// `Owner.name` key: the getter as `name(self) -> T` (`name() -> T` when `static`), the setter as
 /// `name(mut self, _ newValue: T)`. A method of the same name therefore keeps its own symbol (as in Stage-0 and
 /// Swift). Calls go through the hashed-callee encoding so the binary and text IR paths resolve them like overloads.
-mod compiler.emit.llvm_computed
+proven mod compiler.emit.llvm_computed
 
 use compiler.abi.wire
 use compiler.emit.llvm_builder

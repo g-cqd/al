@@ -3,7 +3,7 @@
 /// Emits all expressions in the `bootstrap/` language subset into strict `-std=c11 -Wall -Wextra -Werror`
 /// C11: literals, identifiers, `Span` indexing (`s.ptr[i]`), `.count`, `Struct.fn` -> `Struct__fn`,
 /// `StackBuf.alloc*` compound literals, casts, unary/binary/wrapping ops, and ternary `?:`.
-mod compiler.emit.c11_expr
+proven mod compiler.emit.c11_expr
 
 use compiler.emit.c11_expr_ops
 

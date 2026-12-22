@@ -117,3 +117,29 @@ pub struct SemHash {
         lhs[0] == rhs[0] && lhs[1] == rhs[1]
     }
 }
+
+test "SemHash 128-bit signature & body digests are deterministic and avalanche on 1-bit changes" {
+    var pt = Span<u32>(stack: 2)
+    pt[0] = 4
+    pt[1] = 5
+    var s1 = Span<u64>(stack: 2)
+    var s2 = Span<u64>(stack: 2)
+    var s3 = Span<u64>(stack: 2)
+    SemHash.hashSignature(nameHash: 0x1234, returnType: 5, pt, paramCount: 2, effectMask: 1, &s1)
+    SemHash.hashSignature(nameHash: 0x1234, returnType: 5, pt, paramCount: 2, effectMask: 1, &s2)
+    SemHash.hashSignature(nameHash: 0x1234, returnType: 5, pt, paramCount: 2, effectMask: 3, &s3)
+    expect(SemHash.digestsEqual(s1, s2))
+    expect(!SemHash.digestsEqual(s1, s3))
+
+    var words = Span<u64>(stack: 4)
+    words[0] = 0xAA01
+    words[1] = 0xBB02
+    words[2] = 0xCC03
+    words[3] = 0xDD04
+    var b1 = Span<u64>(stack: 2)
+    var b2 = Span<u64>(stack: 2)
+    SemHash.hashBody(s1, words, startInst: 0, instCount: 2, &b1)
+    words[3] = words[3] ^ 1
+    SemHash.hashBody(s1, words, startInst: 0, instCount: 2, &b2)
+    expect(!SemHash.digestsEqual(b1, b2))
+}

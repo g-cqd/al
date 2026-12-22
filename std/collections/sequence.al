@@ -6,7 +6,7 @@
 /// and `RandomAccessCollection`. Custom types conforming to `Sequence`, `Collection`, or `SpanIterable`
 /// automatically work with `for elem in coll`, subscript indexing `coll[i]`, slicing `coll[lo..hi]`,
 /// and partial iterable decomposition `let [first, ...remaining] = coll`.
-mod al.std.collections.sequence
+proven mod al.std.collections.sequence
 
 /// Stateful single-pass cursor yielding elements of a `Sequence` until `next()` returns `nil`.
 pub protocol IteratorProtocol<Element> {

@@ -2,7 +2,7 @@
 ///
 /// Zero heap allocations: writes directly into caller-provided `mut out: Span<u8>` using
 /// `mut cur: Span<u32>` (`cur[0] = byte_pos`, `cur[1] = indent`, `cur[2] = tmp_id`).
-mod compiler.emit.c11_buf
+proven mod compiler.emit.c11_buf
 
 use compiler.parser.cursor
 use compiler.sema.symbols

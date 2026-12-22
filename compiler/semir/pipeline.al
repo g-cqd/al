@@ -9,7 +9,7 @@
 ///   5. `SemCtDmpAudit` (Apple Silicon M1/M2 DMP `< (1 << 52)` + Blade CT secret load/store audit)
 ///   6. `SemLratChecker` (O(|P|) linear-time LRAT UNSAT proof verification)
 ///   7. `SemHash` (128-bit declaration signature + body digest) + `SemLlvmEmit` / `SemC11Emit`
-mod compiler.semir.pipeline
+proven mod compiler.semir.pipeline
 
 use compiler.ast.arena
 use compiler.lexer.token

@@ -10,7 +10,7 @@
 /// - A law that fails at some point, an impure law, or a `where` guard no point satisfies (R1) is an error.
 /// - Parameters or fields outside `u64`/`i64`/`usize`/`bool` cannot be modelled yet: an error in `proven`
 ///   modules (fail closed), skipped elsewhere.
-mod compiler.verify.protocol_axioms
+proven mod compiler.verify.protocol_axioms
 
 use compiler.ast.arena
 use compiler.lexer.token

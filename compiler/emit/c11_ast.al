@@ -1,5 +1,5 @@
 /// Pure-`al` Stage-1/2 C11 declaration, struct, test & module emitter over `AstArena` (SH3/SH6).
-mod compiler.emit.c11_ast
+proven mod compiler.emit.c11_ast
 
 use compiler.ast.arena
 use compiler.emit.c11_buf

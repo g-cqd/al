@@ -9,7 +9,7 @@
 ///   the parent function!
 /// - `await name` (`LlvmExprP2.lowerIdent` when `si` has bit `0x20000` set!) calls `@__al_async_join(handle, ctx) -> i64`
 ///   once, caching the joined result in an entry alloca so repeated reads or RAII cleanup never double-join!
-mod compiler.emit.llvm_async
+proven mod compiler.emit.llvm_async
 
 use compiler.ast.arena
 use compiler.emit.llvm_builder

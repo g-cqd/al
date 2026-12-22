@@ -2,7 +2,7 @@
 ///
 /// Parses complete `.al` modules (`mod`, `use`, `struct`, `enum`, `pub`/`private`/`native` `fun`,
 /// `throws(E)`, `spec { ... }`, `suite`/`test`) into the flat SoA `AstArena`.
-mod compiler.ast.parse_mod_fn
+proven mod compiler.ast.parse_mod_fn
 
 use compiler.abi.wire
 use compiler.ast.arena
@@ -350,5 +350,4 @@ pub struct AstModFn {
             let _t: u32 = AstArena.bump(tokens, &st)
         }
     }
-
 }

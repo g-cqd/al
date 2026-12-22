@@ -2,7 +2,7 @@
 ///
 /// A scalar binds `hash(name)`; a record (a `Self`-typed value) binds one entry per field under
 /// `fieldKey(hash(name), hash(field))`. `env[1]` is the conforming struct whose fields and methods are in scope.
-mod compiler.verify.axiom_env
+proven mod compiler.verify.axiom_env
 
 use compiler.ast.arena
 use compiler.lexer.token
@@ -82,4 +82,19 @@ pub struct AxiomEnv {
         }
         copied
     }
+}
+
+test "AxiomEnv pushes/looks up bindings and creates high-bit-tagged distinct field keys" {
+    var env = Span<u64>(stack: 16)
+    env[0] = 0
+    env[1] = 0
+    AxiomEnv.push(&env, h: 101, v: 42)
+    AxiomEnv.push(&env, h: 202, v: 99)
+    var out = Span<u64>(stack: 1)
+    expect(AxiomEnv.lookup(env, h: 101, &out) && out[0] == 42)
+    expect(AxiomEnv.lookup(env, h: 202, &out) && out[0] == 99)
+    expect(!AxiomEnv.lookup(env, h: 303, &out))
+    let fk1: u32 = AxiomEnv.fieldKey(v: 10, f: 1)
+    let fk2: u32 = AxiomEnv.fieldKey(v: 10, f: 2)
+    expect((fk1 & 0x8000_0000) != 0 && fk1 != fk2)
 }

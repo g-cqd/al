@@ -5,7 +5,7 @@
 ///
 /// Hunts relational counterexamples across `0, 1, 2, 7, 63, 255, u64.max (-1), i64.max, i64.min` per parameter,
 /// failing closed on evaluation errors, and rejects `where` preconditions satisfied by zero grid points.
-mod compiler.verify.axiom_law
+proven mod compiler.verify.axiom_law
 
 use compiler.verify.axiom_verify
 

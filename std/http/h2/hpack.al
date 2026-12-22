@@ -118,6 +118,10 @@ pub struct HPACKDynamicTable {
     /// Current dynamic table maximum size in octets.
     pub var maximumBytes: u32
 
+    invariant {
+        self.capacity > 0 && (self.capacity & (self.capacity -% 1)) == 0
+    }
+
     /// Initializes an empty circular HPACK dynamic table with power-of-two `capacity` and `maximumBytes` budget.
     pub init(capacity: usize, maximumBytes: u32)
     spec {

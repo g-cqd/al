@@ -1,5 +1,5 @@
 /// Sound bitwise-disjointness & relational step-guard checkers for self-hosted AX-2 `invariant { ... }` proofs.
-mod compiler.verify.invariant_rel
+proven mod compiler.verify.invariant_rel
 
 use compiler.ast.arena
 use compiler.verify.invariant_env

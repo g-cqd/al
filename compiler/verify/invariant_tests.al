@@ -1,5 +1,5 @@
 /// Self-hosted AX-2 `invariant { ... }` parser & formal verifier test suite (positive + adversarial).
-mod compiler.verify.invariant_tests
+proven mod compiler.verify.invariant_tests
 
 use compiler.ast.arena
 use compiler.ast.parse_mod

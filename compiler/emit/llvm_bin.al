@@ -4,7 +4,7 @@
 /// compact binary function records (`ir: Span<u64>` + `cpool: Span<u32>`) straight into `bin_out`
 /// for direct `LLVMBuild*` C-API materialization in `libLLVM.dylib` — ZERO `.ll` text formatting,
 /// ZERO `put_s`, ZERO `put_u32`, ZERO `LLVMParseIRInContext2` parsing!
-mod compiler.emit.llvm_bin
+proven mod compiler.emit.llvm_bin
 
 use compiler.ast.arena
 use compiler.ast.parse_stmt

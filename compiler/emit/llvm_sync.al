@@ -1,6 +1,6 @@
 /// Hardware `Mutex<T>.withLock { val in ... }` (Darwin `os_unfair_lock`) and multi-threaded
 /// `TaskGroup<T>.run(workers: N) { wid in ... }` (POSIX pthreads) zero-allocation closure lowering.
-mod compiler.emit.llvm_sync
+proven mod compiler.emit.llvm_sync
 
 use compiler.ast.arena
 use compiler.emit.llvm_async

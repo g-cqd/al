@@ -3,7 +3,7 @@
 /// Parses `let`, `var`, assignments (`=`, `+=`, `-=`, `*=`, `|=`, `&=`, `^=`), `if`/`else`,
 /// `switch`/`case`/`default`, `for i in a..b`, `for cond [invariant ...] [limit ...]`,
 /// `return`, `break`, `continue`, and expression statements into the flat SoA `AstArena`.
-mod compiler.ast.parse_stmt
+proven mod compiler.ast.parse_stmt
 
 use compiler.ast.arena
 use compiler.ast.parse_expr

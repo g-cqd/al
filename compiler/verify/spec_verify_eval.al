@@ -13,7 +13,7 @@
 /// Packed environment `env: Span<u64>` (132 words):
 ///   `env[0]` = variable count `n` (`0..31`)
 ///   slot `i` at `4 + i * 4`: `[keyHash, lo, hi, unboundedFlags]` (`0=bounded, 1=loUnb, 2=hiUnb, 3=bothUnb`)
-mod compiler.verify.spec_verify_eval
+proven mod compiler.verify.spec_verify_eval
 
 use compiler.ast.arena
 use compiler.emit.llvm_obj
@@ -347,5 +347,4 @@ pub struct SpecEval {
         }
         SpecEval.applyOneRequireCmp(src, tokens, ast, op: op, lhs: lhs, rhs: rhs, &env)
     }
-
 }

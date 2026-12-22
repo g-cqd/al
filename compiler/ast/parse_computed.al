@@ -6,7 +6,7 @@
 /// - setter `set { ... }` / `set(v) { ... }` -> `fun name(mut self, _ newValue: T)` (aux `Wire.funSetterFlag`), registered as the
 ///   2-parameter overload of `name`
 /// - `static var name: T { ... }` -> `static fun name() -> T` (aux `Wire.funGetterFlag`, no receiver, no setter)
-mod compiler.ast.parse_computed
+proven mod compiler.ast.parse_computed
 
 use compiler.abi.wire
 use compiler.ast.arena

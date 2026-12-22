@@ -4,7 +4,7 @@
 /// - `ast`: stride-4 words per node `[kind | (aux << 16), tok_idx, a, b]` (node `0` = `NONE`).
 /// - `extra`: flat `u32` child/arg/param index pool referenced by `(start, count)` in `(a, b)`.
 /// - `st`: 8-word parser state `[0=tok_pos, 1=node_cnt, 2=extra_cnt, 3=err_tok, 4=depth, 5=flags, 6=tmp0, 7=tmp1]`.
-mod compiler.ast.arena
+proven mod compiler.ast.arena
 
 use compiler.parser.cursor
 

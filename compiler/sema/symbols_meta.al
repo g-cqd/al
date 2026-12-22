@@ -3,7 +3,7 @@
 /// Resolves types (`u8`..`usize`, `bool`, `void`, `Str`, `Span<T>`) and indexes all top-level
 /// functions and `struct` static methods into a flat L1-resident `Span<u64>` symbol table
 /// (stride-4 words per symbol: `[name_hash, meta, node_and_file, packed_param_types]`).
-mod compiler.sema.symbols_meta
+proven mod compiler.sema.symbols_meta
 
 use compiler.sema.symbols_ty
 
@@ -483,5 +483,4 @@ pub struct SemaMeta {
         let sm: u64 = isNeg ? ((0 -% mant) & 0x00FF_FFFF) : (mant & 0x00FF_FFFF)
         ((sm << 8) | ((exp10 as u64) & 0xFF)) | 0x1_0000_0000
     }
-
 }

@@ -7,7 +7,7 @@
 /// - `bit 8` (`256`): `isDebug = true` (when `-O0` or `--debug`)
 /// - `bit 9` (`512`): `os = .iOS`
 /// - `bit 10` (`1024`): `environment = .simulator`
-mod compiler.verify.target_facts
+proven mod compiler.verify.target_facts
 
 use compiler.ast.arena
 use compiler.parser.cursor
@@ -227,4 +227,13 @@ pub struct TargetFactsEval {
         }
         state[2] != 0 ? state[2] : state[3]
     }
+}
+
+test "TargetFactsEval resolves macOS/arm64, Linux/x86_64, wasm32 32-bit pointerBits, iOS simulator, and isDebug" {
+    expect(TargetFactsEval.activeCase(1, targetCode: 0) == 1 && TargetFactsEval.activeCase(2, targetCode: 0) == 1)
+    expect(TargetFactsEval.activeCase(1, targetCode: 1) == 3 && TargetFactsEval.activeCase(2, targetCode: 1) == 2)
+    expect(TargetFactsEval.activeCase(2, targetCode: 2) == 3)
+    expect(TargetFactsEval.activeCase(1, targetCode: 512) == 2 && TargetFactsEval.activeCase(3, targetCode: 1024) == 2)
+    expect(TargetFactsEval.activeScalar(4, targetCode: 0) == 64 && TargetFactsEval.activeScalar(4, targetCode: 2) == 32)
+    expect(TargetFactsEval.activeScalar(5, targetCode: 0) == 0 && TargetFactsEval.activeScalar(5, targetCode: 256) == 1)
 }

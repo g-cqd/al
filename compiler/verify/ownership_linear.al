@@ -5,7 +5,7 @@
 /// - a borrowed linear parameter can't be consumed; an owned one must be;
 /// - every non-exiting branch must agree on whether it consumed it;
 /// - assigning over it, or declaring a name that hides it, while it is still owned is an error.
-mod compiler.verify.ownership_linear
+proven mod compiler.verify.ownership_linear
 
 use compiler.ast.arena
 use compiler.parser.cursor

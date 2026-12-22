@@ -1,5 +1,5 @@
 /// Self-hosted AX-3 relational protocol axiom verifier test suite (positive + adversarial refutations).
-mod compiler.verify.axiom_tests
+proven mod compiler.verify.axiom_tests
 
 use compiler.ast.arena
 use compiler.ast.parse_mod

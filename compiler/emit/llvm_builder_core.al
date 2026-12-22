@@ -1,5 +1,5 @@
 /// Core SSA builder state, instruction push, constants, and type coercion for [[LlvmBuilder]].
-mod compiler.emit.llvm_builder_core
+proven mod compiler.emit.llvm_builder_core
 
 use compiler.emit.llvm_ir_ty
 
@@ -158,6 +158,16 @@ pub struct LlvmBuilderCore {
         }
         LlvmBuilderCore.coerceIntWidth(&ir, &bst, val, sourceB: sourceB, destinationB: destinationB, to: target)
     }
+}
 
-    /// Allocates a stack slot of type `ty`, returning a typed `LlvmTy.ptr_ty()` handle.
+test "LlvmBuilderCore initializes state, packs small inline iconst with zero IR, and emits large iconst" {
+    var ir = Span<u64>(stack: 16)
+    var bst = Span<u32>(stack: 32)
+    LlvmBuilderCore.initialize(&bst)
+    expect(bst[0] == 0 && bst[1] == 1 && bst[2] == 0)
+    let small: LlvmVal = LlvmBuilderCore.iconst(&ir, &bst, LlvmTy.i64(), 42)
+    expect(bst[0] == 0 && small.reg == (0xC000 | 42))
+    let big: LlvmVal = LlvmBuilderCore.iconst(&ir, &bst, LlvmTy.i64(), 100_000)
+    expect(bst[0] == 1 && big.ty.id == LlvmTy.i64().id)
+    expect(LlvmBuilderCore.nextLabel(&bst) == 0 && LlvmBuilderCore.nextLabel(&bst) == 1)
 }

@@ -6,7 +6,7 @@
 ///
 /// Spans passed around: `names` / `flags` / `owners` (see `OwnershipEnv`) and `state`: `[0]` binding count,
 /// `[1]` errors, `[2]` symbol count, `[3]` enclosing type token.
-mod compiler.verify.ownership
+proven mod compiler.verify.ownership
 
 use compiler.abi.wire
 use compiler.ast.arena

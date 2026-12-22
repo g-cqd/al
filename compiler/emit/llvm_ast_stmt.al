@@ -4,7 +4,7 @@
 /// `for cond`, `break`/`continue`, compound assigns, `return`, and inline `test` blocks strictly
 /// into nominal `LlvmBuilder` SSA IR, then serializes via `LlvmRender`.
 /// `bst[24]=ret_ty_id`, `bst[25]=sym_cnt`.
-mod compiler.emit.llvm_ast_stmt
+proven mod compiler.emit.llvm_ast_stmt
 
 use compiler.emit.llvm_ast_assign
 use compiler.emit.llvm_ast_helpers
@@ -495,5 +495,4 @@ pub struct LlvmAstStmt {
         if bst[3] == 0 { LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: savedDefers, isError: false, &ir, &bst, &cpool) }
         LlvmRaii.restoreScope(savedDefers: savedDefers, savedRaii: savedRaii, &bst)
     }
-
 }

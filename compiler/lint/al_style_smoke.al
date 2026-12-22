@@ -1,5 +1,5 @@
 /// Pure-`al` `al-style` (`AlFormatter` + `AlStyleLinter` + `AlStyleConfig`) End-to-End Integration Suite.
-mod test.al_style
+proven mod test.al_style
 
 use compiler.lint.format_helpers
 use compiler.lint.formatter

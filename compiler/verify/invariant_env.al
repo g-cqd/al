@@ -1,5 +1,5 @@
 /// Self-hosted field-interval environment and constant/relational bound predicates for AX-2 (RT-AX-2P1).
-mod compiler.verify.invariant_env
+proven mod compiler.verify.invariant_env
 
 use compiler.ast.arena
 use compiler.emit.llvm_obj

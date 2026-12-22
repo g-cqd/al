@@ -1,7 +1,7 @@
 /// The values the pure-`al` compiler's stages agree on: bit layouts of node and parameter `aux` words, bits of the symbol
 /// table's word 9, and the tag of a hashed callee. Every producer and consumer names them here, so a layout change is one
 /// edit and a diff, never a search for raw literals.
-mod compiler.abi.wire
+proven mod compiler.abi.wire
 
 /// Layout constants shared across `ast`, `sema`, `emit` and `verify`. They are zero-argument `static fun`s, the form the
 /// C11 emitter lowers (a `static let` would be a function value there).
@@ -55,4 +55,15 @@ pub struct Wire {
     pub static fun calleeTagMask() -> u32 { 0xFFFF_0000 }
     /// Selects the key half of a hashed callee's owner-token word.
     pub static fun calleeKeyMask() -> u32 { 0xFFFF }
+}
+
+test "Wire ABI bit layouts are disjoint and cover full 32-bit callee words" {
+    expect((Wire.paramModeMask() & Wire.paramOwnedFlag()) == 0)
+    expect((Wire.funGetterFlag() & Wire.funSetterFlag()) == 0)
+    expect((Wire.funGetterFlag() | Wire.funSetterFlag()) == Wire.funAccessorMask())
+    expect((Wire.funDivFlag() & Wire.funAccessorMask()) == 0)
+    expect((Wire.structLinearFlag() & Wire.structGenericFlag()) == 0)
+    expect((Wire.calleeTagMask() | Wire.calleeKeyMask()) == 0xFFFF_FFFF)
+    expect((Wire.calleeTag() & Wire.calleeTagMask()) == Wire.calleeTag())
+    expect(Wire.symGetterBit() < Wire.symSetterBit() && Wire.symSetterBit() < Wire.symOpaqueParamBit())
 }

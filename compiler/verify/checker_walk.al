@@ -6,7 +6,7 @@
 /// - `SelfHostCheck.verify_module`: generates bit-blasted CNF obligations for parsed functions,
 ///   proves UNSAT via `MiniSat.solve_with_rup`, and independently certifies every proof via
 ///   `RupChecker.verify_proof` (removing the SAT solver from the Trusted Computing Base).
-mod compiler.verify.checker_walk
+proven mod compiler.verify.checker_walk
 
 use compiler.ast.arena
 use compiler.emit.llvm_obj

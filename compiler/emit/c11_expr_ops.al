@@ -3,7 +3,7 @@
 /// Emits all expressions in the `bootstrap/` language subset into strict `-std=c11 -Wall -Wextra -Werror`
 /// C11: literals, identifiers, `Span` indexing (`s.ptr[i]`), `.count`, `Struct.fn` -> `Struct__fn`,
 /// `StackBuf.alloc*` compound literals, casts, unary/binary/wrapping ops, and ternary `?:`.
-mod compiler.emit.c11_expr_ops
+proven mod compiler.emit.c11_expr_ops
 
 use compiler.ast.arena
 use compiler.emit.c11_buf
@@ -136,5 +136,15 @@ pub struct C11ExprOps {
             C11Buf.putW(&out, &cur, 0x38755F, len: 3)
         }
     }
+}
 
+test "C11ExprOps emits exact C11 binary comparison, shift, and logical operators" {
+    var out = Span<u8>(stack: 32)
+    var cur = Span<u32>(stack: 1)
+    cur[0] = 0
+    C11ExprOps.emitBinaryOpcode(48, &out, &cur)
+    C11ExprOps.emitBinaryOpcode(90, &out, &cur)
+    C11ExprOps.emitBinaryOpcode(66, &out, &cur)
+    expect(cur[0] == 12)
+    expect(out[1] == '=' && out[2] == '=' && out[5] == '<' && out[6] == '<' && out[9] == '&' && out[10] == '&')
 }

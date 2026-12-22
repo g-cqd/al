@@ -4,7 +4,7 @@
 /// zero-lex pass (skipping `//` comments, `"..."` strings, and nested `{...}` blocks) and writes
 /// newline-delimited relative `.al` file paths (`al.std.x` -> `std/x.al`, `a.b.c` -> `a/b/c.al`)
 /// into `out[0..cur[0])` without heap allocation or redundant tokenization.
-mod compiler.graph.imports
+proven mod compiler.graph.imports
 
 use compiler.emit.c11_buf
 
@@ -160,4 +160,14 @@ pub struct ImportScanner {
         }
         cnt[0]
     }
+}
+
+test "ImportScanner extracts top-level use paths and ignores commented or brace-nested use" {
+    let src: Span<u8> = "mod demo\n// use ignored.mod\nuse al.std.core.ops\nuse compiler.abi.wire\npub fun f() {\n    use nested.nope\n}\n"
+    var toks = Span<u64>(stack: 4)
+    var scratch = Span<u8>(stack: 4)
+    var out = Span<u8>(stack: 256)
+    var cur = Span<u32>(stack: 1)
+    let n: u32 = ImportScanner.extractImports(src, &toks, &scratch, &out, &cur)
+    expect(n == 2 && cur[0] > 0)
 }

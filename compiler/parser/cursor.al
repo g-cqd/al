@@ -197,3 +197,20 @@ spec {
     }
     p8 == 0x6e61697261766e69 && src[off + 8] == 0x74
 }
+
+test "Cursor token unpackers and word matchers round-trip packed 64-bit tokens" {
+    let src: Span<u8> = "invariant foo"
+    let tok0: u64 = ((25 as u64) << 56) | ((3 as u64) << 52) | ((9 as u64) << 32) | 0
+    let tok1: u64 = ((25 as u64) << 56) | ((0 as u64) << 52) | ((3 as u64) << 32) | 10
+    expect(tokenKind(tok0) == 25 && tokenFlags(tok0) == 3 && tokenLength(tok0) == 9 && tokenOffset(tok0) == 0)
+    expect(tokenNewline(tok0) && tokenAdjacent(tok0))
+    expect(isWordInvariant(src, tok0) && !isWordInvariant(src, tok1))
+    expect(isWord(src, tok1, expected: 0x6F6F66, expectedLength: 3))
+    var toks = Span<u64>(stack: 2)
+    toks[0] = tok0
+    toks[1] = tok1
+    var meta = Span<u64>(stack: 6)
+    meta[4] = 0
+    expect(currentToken(toks, meta) == tok0 && peekToken(toks, meta, offset: 1) == tok1)
+    expect(peekToken(toks, meta, offset: 2) == 0)
+}

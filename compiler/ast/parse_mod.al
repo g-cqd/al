@@ -2,7 +2,7 @@
 ///
 /// Parses complete `.al` modules (`mod`, `use`, `struct`, `enum`, `pub`/`private`/`native` `fun`,
 /// `throws(E)`, `spec { ... }`, `suite`/`test`) into the flat SoA `AstArena`.
-mod compiler.ast.parse_mod
+proven mod compiler.ast.parse_mod
 
 use compiler.ast.parse_mod_fn
 use compiler.ast.parse_mod_members

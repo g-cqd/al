@@ -1,5 +1,5 @@
 /// Primitive and built-in semantic type IDs for Stage-1 (`bootstrap/sema/symbols_ty.al`).
-mod compiler.sema.symbols_ty
+proven mod compiler.sema.symbols_ty
 
 pub struct SemaTy {
     pub static fun typeVoid() -> u32 { 0 }
@@ -35,6 +35,15 @@ pub struct SemaTy {
     pub static fun typeSpanI16() -> u32 { 44 }
     pub static fun typeSpanI8() -> u32 { 45 }
     pub static fun typeUser() -> u32 { 16 }
+}
+
+test "SemaTy assigns distinct type IDs across scalars, signed/unsigned spans, and SIMD vectors" {
+    expect(SemaTy.typeVoid() == 0 && SemaTy.typeBool() != SemaTy.typeU8())
+    expect(SemaTy.typeI8() != SemaTy.typeU8() && SemaTy.typeI16() != SemaTy.typeU16())
+    expect(SemaTy.typeI32() != SemaTy.typeU32() && SemaTy.typeI64() != SemaTy.typeU64())
+    expect(SemaTy.typeSpanU8() != SemaTy.typeSpanI8() && SemaTy.typeSpanU16() != SemaTy.typeSpanI16())
+    expect(SemaTy.typeSpanU32() != SemaTy.typeSpanI32() && SemaTy.typeSpanU64() != SemaTy.typeSpanI64())
+    expect(SemaTy.typeSimd16() != SemaTy.typeSimd4() && SemaTy.typeSimd4() != SemaTy.typeSimd4F32())
 }
 
 /// Flat stride-4 symbol & type table operating over `AstArena` nodes.

@@ -2,7 +2,7 @@
 ///
 /// Validates B2 invariants: rejects forbidden `Span`/`Secret` constant types, duplicate/enum/static-fn
 /// name clashes, non-constant calls inside constant initializers, and direct/mutual constant cycles.
-mod compiler.verify.const_check
+proven mod compiler.verify.const_check
 
 use compiler.ast.arena
 use compiler.parser.cursor

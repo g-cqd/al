@@ -1,5 +1,5 @@
 /// SSA instruction builder for Stage-1 LLVM IR (`bootstrap/emit/llvm_builder.al`).
-mod compiler.emit.llvm_builder
+proven mod compiler.emit.llvm_builder
 
 use compiler.emit.llvm_builder_core
 use compiler.emit.llvm_ir_ty

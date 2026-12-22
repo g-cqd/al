@@ -1,5 +1,5 @@
 /// Statement walker of the pure-`al` ownership checker (Family 1 Slice P2c): bindings, assignments, branches, loops.
-mod compiler.verify.ownership_stmts
+proven mod compiler.verify.ownership_stmts
 
 use compiler.abi.wire
 use compiler.ast.arena

@@ -3,7 +3,7 @@
 /// Resolves types (`u8`..`usize`, `bool`, `void`, `Str`, `Span<T>`) and indexes all top-level
 /// functions and `struct` static methods into a flat L1-resident `Span<u64>` symbol table
 /// (stride-4 words per symbol: `[name_hash, meta, node_and_file, packed_param_types]`).
-mod compiler.sema.symbols
+proven mod compiler.sema.symbols
 
 use compiler.sema.symbols_defaults
 use compiler.sema.symbols_index

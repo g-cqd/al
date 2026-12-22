@@ -1,5 +1,5 @@
 /// Sound expression interval & spec-precondition evaluator for self-hosted AX-2 `invariant { ... }` proofs.
-mod compiler.verify.invariant_eval
+proven mod compiler.verify.invariant_eval
 
 use compiler.ast.arena
 use compiler.lexer.token

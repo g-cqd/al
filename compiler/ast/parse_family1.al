@@ -6,7 +6,7 @@
 /// - `1`: implicit borrowing `self` on every non-static member `fun`
 /// - `2`: `consuming fun` (owned `self`, parameter aux `2`)
 /// - `3`: `mutating fun` (exclusive `inout self`, parameter aux `3`)
-mod compiler.ast.parse_family1
+proven mod compiler.ast.parse_family1
 
 use compiler.abi.wire
 use compiler.ast.arena

@@ -128,3 +128,19 @@ pub struct SemPentagon {
         false
     }
 }
+
+test "SemPentagon proves transitive a <= b < c <= d ==> a < d and rejects reverse/self strict bounds" {
+    var lt = Span<u64>(stack: 64)
+    var le = Span<u64>(stack: 64)
+    SemPentagon.clear(&lt, &le)
+    SemPentagon.addLe(&le, a: 1, b: 2)
+    SemPentagon.addLt(&lt, &le, a: 2, b: 3)
+    SemPentagon.addLe(&le, a: 3, b: 4)
+    expect(SemPentagon.provesLe(le, a: 1, b: 1))
+    expect(SemPentagon.provesLe(le, a: 1, b: 4))
+    expect(SemPentagon.provesLt(lt, le, a: 1, b: 4))
+    expect(SemPentagon.provesLt(lt, le, a: 1, b: 3))
+    expect(!SemPentagon.provesLt(lt, le, a: 1, b: 2))
+    expect(!SemPentagon.provesLt(lt, le, a: 4, b: 1))
+    expect(!SemPentagon.provesLt(lt, le, a: 2, b: 2))
+}

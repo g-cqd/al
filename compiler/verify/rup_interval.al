@@ -4,7 +4,7 @@
 /// 17-variable DIMACS CNF formula over a 4-bit unsigned comparator circuit (order-isomorphic for ANY
 /// 64-bit signed triple `(xLo, xHi, c)`), solves it with `MiniSat.solveWithRUP`, and independently
 /// certifies the RUP proof via `RupChecker.verifyRUPProof` — zero hardcoded tautologies!
-mod compiler.verify.rup_interval
+proven mod compiler.verify.rup_interval
 
 use compiler.verify.rup_checker
 use compiler.verify.sat_rup
@@ -166,4 +166,15 @@ pub struct RupIntervalCert {
         var pLen = Span<u32>(stack: 2)
         RupIntervalCert.buildAndSolve(op: op, rLo: ranks[0], rHi: ranks[1], rC: ranks[2], &cnf, &n, &proof, &pLen)
     }
+}
+
+test "RupIntervalCert certifies valid interval bounds via MiniSat+RUP and rejects counterexamples" {
+    expect(RupIntervalCert.certifyBound(op: 45, xLo: 0, xHi: 9, c: 10))
+    expect(!RupIntervalCert.certifyBound(op: 45, xLo: 0, xHi: 10, c: 10))
+    expect(RupIntervalCert.certifyBound(op: 50, xLo: -100, xHi: 10, c: 10))
+    expect(RupIntervalCert.certifyBound(op: 51, xLo: 5, xHi: 500, c: 5))
+    expect(RupIntervalCert.certifyBound(op: 48, xLo: 42, xHi: 42, c: 42))
+    expect(!RupIntervalCert.certifyBound(op: 48, xLo: 41, xHi: 42, c: 42))
+    expect(RupIntervalCert.certifyBound(op: 49, xLo: 1, xHi: 100, c: 0))
+    expect(!RupIntervalCert.certifyBound(op: 45, xLo: 10, xHi: 5, c: 20))
 }

@@ -3,7 +3,7 @@
 /// Zero string concatenation and zero untyped magic integers in IR construction:
 /// `LlvmTy`, `LlvmOp`, and `LlvmVal` are distinct nominal value types checked by the compiler.
 /// Every instruction packs losslessly into a flat L1-resident SoA `Span<u64>` (stride-2).
-mod compiler.emit.llvm_ir_ty
+proven mod compiler.emit.llvm_ir_ty
 
 /// Nominal strongly-typed LLVM IR value type (cannot be confused with `LlvmOp` or raw `u32`).
 pub struct LlvmTy {
