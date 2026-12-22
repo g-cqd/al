@@ -64,7 +64,7 @@ pub struct HTTPClient: Sendable {
         defer {
             Reactor.closeFileDescriptor(fileDescriptor)
         }
-        var transmitBuffer = Span<u8>(capacity: 4_096)
+        var transmitBuffer = Span<u8>(stack: 4_096)
         let n: usize = HTTP1Serializer.writeClientRequest(
             &transmitBuffer, method: method, path, pathLength: plen, host, hostLength: hostLength, body, bodyLength: bodyLength
         )
@@ -74,7 +74,7 @@ pub struct HTTPClient: Sendable {
             return ClientResponse(status: HTTPError.incomplete, httpStatus: 0, bodyOffset: 0, bodyLength: 0)
         }
         let receivedCount: usize = (got as usize) <= receiveBuffer.count ? (got as usize) : receiveBuffer.count
-        var headers = Span<u64>(capacity: 64)
+        var headers = Span<u64>(stack: 64)
         let head: HTTP1ResponseHead = HTTP1Parser.parseResponse(
             receiveBuffer, length: receivedCount, limits: HTTPLimits.defaults, &headers
         )
