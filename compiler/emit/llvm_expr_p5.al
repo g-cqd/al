@@ -20,6 +20,7 @@ use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_proto
 use compiler.emit.llvm_rt_hdr
 use compiler.emit.llvm_str_ops
+use compiler.emit.llvm_sync
 use compiler.parser.cursor
 use compiler.sema.symbols
 use compiler.verify.target_facts
@@ -353,15 +354,10 @@ pub struct LlvmExprP5 {
     }
 
     pub static fun wasHandledByInstanceDispatch(_ src: Span<u8>, _ tokens: Span<u64>, sv: LlvmVal, rtk: u32, symbolIndex: u32, ownerToken: u32, nameToken: u32) -> bool {
-        if sv.ty.id == 0 || LlvmExprP5.isLaneDispatch(src, tokens, sv: sv, symbolIndex: symbolIndex, nameToken: nameToken) {
-            return true
-        }
-        if LlvmExprP3.isAtomicOwner(src, tokens, ownerToken: ownerToken) && LlvmExprP2.synthAtomicMethodToken(src, tokens, nameToken: nameToken) != 0 {
-            return true
-        }
-        if sv.ty.id == 1 && rtk == 0 && symbolIndex == 0xFFFF_FFFF {
-            return true
-        }
+        if sv.ty.id == 0 || LlvmExprP5.isLaneDispatch(src, tokens, sv: sv, symbolIndex: symbolIndex, nameToken: nameToken) { return true }
+        if (LlvmExprP3.isAtomicOwner(src, tokens, ownerToken: ownerToken) && LlvmExprP2.synthAtomicMethodToken(src, tokens, nameToken: nameToken) != 0)
+            || LlvmSync.isMutexWithLock(src, tokens, ownerToken: ownerToken, nameToken: nameToken) { return true }
+        if sv.ty.id == 1 && rtk == 0 && symbolIndex == 0xFFFF_FFFF { return true }
         LlvmExprP5.wasHandledBySimdDispatch(src, tokens, sv: sv, nameToken: nameToken)
     }
 

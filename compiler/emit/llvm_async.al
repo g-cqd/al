@@ -132,7 +132,7 @@ pub struct LlvmAsync {
     }
 
     /// Packs all capturable `lvars[0..lvarN)` into a 256B `ctx` frame starting at word 2.
-    private static fun packCapturesIntoCtx(
+    pub static fun packCapturesIntoCtx(
         _ lvars: Span<u64>, lvarN: usize, ctx: LlvmVal,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> u32 {

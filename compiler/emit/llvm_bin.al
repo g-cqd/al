@@ -17,6 +17,7 @@ use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_proto
+use compiler.emit.llvm_sync
 use compiler.sema.symbols
 use compiler.sema.symbols_proto
 use compiler.verify.const_check
@@ -194,31 +195,30 @@ pub struct LlvmBinEmit {
         bst[254] = 0
     }
 
-    private static fun packOneClosureThunk(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, _ parentLvars: Span<u64>, clsId: u32, lbTok: u32, snapN: usize, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>) {
+    private static fun packOneClosureThunk(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, _ parentLvars: Span<u64>, _ meta: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>) {
+        var wLvars = Span<u64>(stack: 256)
+        LlvmBuilder.initialize(&bst)
+        bst[26] = cur.count >= 10 ? cur[9] : 0
+        let parseStart: u32 = LlvmSync.prepareClosureThunkPrologue(src, tokens, parentLvars, meta, &wLvars, &ir, &bst, &cpool)
         var cAst = Span<u32>(stack: 4096)
         var cExt = Span<u32>(stack: 2048)
         var cSt = Span<u32>(stack: 8)
         AstArena.initializeState(&cSt)
-        cSt[0] = lbTok
+        cSt[0] = parseStart
         let blkN: u32 = AstStmtParser.parseBlock(src, tokens, &cAst, &cExt, &cSt)
-        var wLvars = Span<u64>(stack: 256)
-        LlvmBuilder.initialize(&bst)
-        bst[24] = LlvmTy.voidType().id
-        bst[26] = cur.count >= 10 ? cur[9] : 0
-        let ctxPtr: LlvmVal = LlvmAsync.loadClosureEnv(clsId: clsId, &ir, &bst, &cpool)
-        LlvmAsync.unpackCapturesIntoWorker(parentLvars, snapCount: snapN, ctxParam: ctxPtr, &wLvars, &ir, &bst, &cpool)
-        LlvmAstLower.lowerBlock(src, tokens, cAst, cExt, syms, &wLvars, blkN, tailReturn: false, &ir, &bst, &cpool)
-        if bst[3] == 0 { LlvmBuilder.returnDefault(&ir, &bst, expected: LlvmTy.voidType()) }
+        LlvmAstLower.lowerBlock(src, tokens, cAst, cExt, syms, &wLvars, blkN, tailReturn: meta[2] == LlvmSync.withLockTag(), &ir, &bst, &cpool)
+        var sig = Span<u64>(stack: 3)
+        LlvmSync.finishClosureThunkEpilogue(tag: meta[2], &ir, &bst, &cpool, &sig)
         LlvmBinEmit.flushMeta(bst, &cur)
-        let w0: u64 = LlvmBinEmit.packHeader(flags: 17, returnIdentifier: LlvmTy.voidType().id, pCount: 0, testIdentifier: clsId)
-        LlvmBinEmit.writeRecord(w0, 0xFFFF_FFFF_FFFF_FFFF, (bst[0] as u64) | ((bst[6] as u64) << 32), 0, 0, ir, cpool, &binaryOutput, &cur)
+        let w0: u64 = LlvmBinEmit.packHeader(flags: 17, returnIdentifier: sig[0] as u32, pCount: sig[1] as usize, testIdentifier: meta[0])
+        LlvmBinEmit.writeRecord(w0, 0xFFFF_FFFF_FFFF_FFFF, (bst[0] as u64) | ((bst[6] as u64) << 32), sig[2], 0, ir, cpool, &binaryOutput, &cur)
         LlvmBinEmit.packPendingAsyncThunks(src, tokens, cAst, cExt, syms, wLvars, &ir, &bst, &cpool, &binaryOutput, &cur)
     }
 
     private static fun packOneAsyncThunk(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ parentLvars: Span<u64>, _ qMeta: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>) {
         let qb: usize = (qMeta[64] as usize) *% 4
-        if (qMeta[qb +% 2] & 0x8000_0000) != 0 {
-            LlvmBinEmit.packOneClosureThunk(src, tokens, syms, parentLvars, clsId: qMeta[qb], lbTok: qMeta[qb +% 1], snapN: qMeta[qb +% 3] as usize, &ir, &bst, &cpool, &binaryOutput, &cur)
+        if (qMeta[qb +% 2] & 0xE000_0000) != 0 {
+            LlvmBinEmit.packOneClosureThunk(src, tokens, syms, parentLvars, qMeta[qb..(qb +% 4)], &ir, &bst, &cpool, &binaryOutput, &cur)
             return
         }
         let retTy = LlvmTy.fromIdentifier(qMeta[qb +% 2])

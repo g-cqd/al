@@ -216,7 +216,22 @@ pub struct PureCapiNames {
         if pos +% n < out.count { out[pos +% n] = 0 }
     }
 
+    private static fun synthWideAndSyncName(_ nameTok: u32) -> Str {
+        switch nameTok {
+            case 0xFFFF_FF37 { "__al_uadd_sat_i128" }
+            case 0xFFFF_FF38 { "__al_usub_sat_i128" }
+            case 0xFFFF_FF39 { "__al_sadd_sat_i128" }
+            case 0xFFFF_FF3A { "__al_ssub_sat_i128" }
+            case 0xFFFF_FF3B { "__al_umul_sat_i128" }
+            case 0xFFFF_FF3C { "__al_smul_sat_i128" }
+            case 0xFFFF_FF3D { "os_unfair_lock_lock" }
+            case 0xFFFF_FF3E { "os_unfair_lock_unlock" }
+            default { "__al_tg_run" }
+        }
+    }
+
     private static fun synthAsyncName(_ nameTok: u32) -> Str {
+        if nameTok >= 0xFFFF_FF37 { return PureCapiNames.synthWideAndSyncName(nameTok) }
         switch nameTok {
             case 0xFFFF_FF30 { "__al_async_alloc" }
             case 0xFFFF_FF31 { "__al_async_spawn" }
@@ -224,13 +239,7 @@ pub struct PureCapiNames {
             case 0xFFFF_FF33 { "__al_async_span" }
             case 0xFFFF_FF34 { "__al_async_drop" }
             case 0xFFFF_FF35 { "__al_cls_set" }
-            case 0xFFFF_FF36 { "__al_cls_get" }
-            case 0xFFFF_FF37 { "__al_uadd_sat_i128" }
-            case 0xFFFF_FF38 { "__al_usub_sat_i128" }
-            case 0xFFFF_FF39 { "__al_sadd_sat_i128" }
-            case 0xFFFF_FF3A { "__al_ssub_sat_i128" }
-            case 0xFFFF_FF3B { "__al_umul_sat_i128" }
-            default { "__al_smul_sat_i128" }
+            default { "__al_cls_get" }
         }
     }
 
@@ -263,7 +272,7 @@ pub struct PureCapiNames {
 
     pub static fun synthModernOrAtomicName(_ nameTok: u32) -> Str {
         if nameTok <= 0xFFFF_FF2F { return PureCapiNames.synthSimd4ExtName(nameTok) }
-        if nameTok <= 0xFFFF_FF3C { return PureCapiNames.synthAsyncName(nameTok) }
+        if nameTok <= 0xFFFF_FF3F { return PureCapiNames.synthAsyncName(nameTok) }
         if nameTok <= 0xFFFF_FF4F { return PureCapiNames.synthMisc4xName(nameTok) }
         if nameTok <= 0xFFFF_FF59 { return PureCapiNames.synthAtomicName(nameTok) }
         if nameTok <= 0xFFFF_FF6F { return PureCapiNames.synthModernSpellingName(nameTok) }

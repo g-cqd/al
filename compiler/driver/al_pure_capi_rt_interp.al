@@ -217,6 +217,118 @@ pub struct PureCapiRtInterp {
         let _rd: u64 = PureCapiRtCore.c1(api[56], b)
     }
 
+    private static fun emitTgJoinAndFree(
+        _ api: Span<u64>, _ ct: Span<u64>, tgF: u64, nArg: u64, buf: u64, iSlot: u64,
+        bbJC: u64, bbDone: u64, pjTy: u64, pjFn: u64, frTy: u64, frFn: u64
+    ) {
+        let empty: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        let b: u64 = ct[19]
+        var ca = Span<u64>(stack: 2)
+        let c0: u64 = PureCapiRtCore.c3(api[24], ct[5], 0, 0)
+        let c1: u64 = PureCapiRtCore.c3(api[24], ct[5], 1, 0)
+        let c3: u64 = PureCapiRtCore.c3(api[24], ct[5], 3, 0)
+        let bbJL: u64 = PureCapiRtCore.c3(api[4], ct[17], tgF, unsafe { UnsafeRawBuffer.pointerToU64("tg_jl") })
+        let bbJB: u64 = PureCapiRtCore.c3(api[4], ct[17], tgF, unsafe { UnsafeRawBuffer.pointerToU64("tg_jb") })
+        let bbJJ: u64 = PureCapiRtCore.c3(api[4], ct[17], tgF, unsafe { UnsafeRawBuffer.pointerToU64("tg_jj") })
+        let bbJN: u64 = PureCapiRtCore.c3(api[4], ct[17], tgF, unsafe { UnsafeRawBuffer.pointerToU64("tg_jn") })
+        let bbFr: u64 = PureCapiRtCore.c3(api[4], ct[17], tgF, unsafe { UnsafeRawBuffer.pointerToU64("tg_fr") })
+        let _p5: u64 = PureCapiRtCore.c2(api[3], b, bbJC)
+        let _si2: u64 = PureCapiRtCore.c3(api[34], b, c0, iSlot)
+        let _br6: u64 = PureCapiRtCore.c2(api[53], b, bbJL)
+        let _p6: u64 = PureCapiRtCore.c2(api[3], b, bbJL)
+        let iv1: u64 = PureCapiRtCore.c4(api[33], b, ct[5], iSlot, empty)
+        let _br7: u64 = PureCapiRtCore.c4(api[54], b, PureCapiRtCore.c5(api[45], b, 36, iv1, nArg, empty), bbJB, bbFr)
+        let _p7: u64 = PureCapiRtCore.c2(api[3], b, bbJB)
+        ca[0] = PureCapiRtCore.c4(api[37], b, iv1, c3, empty)
+        let jtP: u64 = PureCapiRtCore.c6(api[50], b, ct[5], buf, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, empty)
+        let tidV: u64 = PureCapiRtCore.c4(api[33], b, ct[5], jtP, empty)
+        let _br8: u64 = PureCapiRtCore.c4(api[54], b, PureCapiRtCore.c5(api[45], b, 33, tidV, c0, empty), bbJJ, bbJN)
+        let _p8: u64 = PureCapiRtCore.c2(api[3], b, bbJJ)
+        ca[0] = tidV
+        ca[1] = PureCapiRtCore.c1(api[25], ct[6])
+        let _jr: u64 = PureCapiRtCore.c6(api[57], b, pjTy, pjFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, empty)
+        let _br9: u64 = PureCapiRtCore.c2(api[53], b, bbJN)
+        let _p9: u64 = PureCapiRtCore.c2(api[3], b, bbJN)
+        let _si3: u64 = PureCapiRtCore.c3(api[34], b, PureCapiRtCore.c4(api[35], b, iv1, c1, empty), iSlot)
+        let _br10: u64 = PureCapiRtCore.c2(api[53], b, bbJL)
+        let _p10: u64 = PureCapiRtCore.c2(api[3], b, bbFr)
+        ca[0] = buf
+        let _fr: u64 = PureCapiRtCore.c6(api[57], b, frTy, frFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, empty)
+        let _br11: u64 = PureCapiRtCore.c2(api[53], b, bbDone)
+        let _p11: u64 = PureCapiRtCore.c2(api[3], b, bbDone)
+        let _rd: u64 = PureCapiRtCore.c1(api[56], b)
+    }
+
+    /// Declares Darwin `os_unfair_lock_{lock,unlock}` and emits POSIX pthread `__al_tg_run(i64 %n, ptr %fn, ptr %cap)`.
+    private static fun emitTaskGroupRuntime(
+        _ api: Span<u64>, _ ct: Span<u64>, calTy: u64, calFn: u64, frTy: u64, frFn: u64,
+        pcTy: u64, pcFn: u64, pjTy: u64, pjFn: u64
+    ) {
+        let empty: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        let b: u64 = ct[19]
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
+        ps[0] = ct[6]
+        let lkTy: u64 = PureCapiRtCore.c4(api[13], ct[0], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0)
+        let _lk0: u64 = PureCapiRtCore.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("os_unfair_lock_lock") }, lkTy)
+        let _lk1: u64 = PureCapiRtCore.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("os_unfair_lock_unlock") }, lkTy)
+        let fnTy: u64 = PureCapiRtCore.c4(api[13], ct[6], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0)
+        ps[0] = ct[5]
+        ps[1] = ct[6]
+        ps[2] = ct[6]
+        let tgF: u64 = PureCapiRtCore.defineInternalFn(api, ct, "__al_tg_run", fty: PureCapiRtCore.c4(api[13], ct[0], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 3, 0))
+        let nArg: u64 = PureCapiRtCore.c2(api[5], tgF, 0)
+        let fnArg: u64 = PureCapiRtCore.c2(api[5], tgF, 1)
+        let capArg: u64 = PureCapiRtCore.c2(api[5], tgF, 2)
+        let c0: u64 = PureCapiRtCore.c3(api[24], ct[5], 0, 0)
+        let c1: u64 = PureCapiRtCore.c3(api[24], ct[5], 1, 0)
+        let c2: u64 = PureCapiRtCore.c3(api[24], ct[5], 2, 0)
+        let c3: u64 = PureCapiRtCore.c3(api[24], ct[5], 3, 0)
+        let bbAlloc: u64 = PureCapiRtCore.c3(api[4], ct[17], tgF, unsafe { UnsafeRawBuffer.pointerToU64("tg_al") })
+        let bbDone: u64 = PureCapiRtCore.c3(api[4], ct[17], tgF, unsafe { UnsafeRawBuffer.pointerToU64("tg_dn") })
+        let _br0: u64 = PureCapiRtCore.c4(api[54], b, PureCapiRtCore.c5(api[45], b, 38, nArg, c0, empty), bbAlloc, bbDone)
+        let _p0: u64 = PureCapiRtCore.c2(api[3], b, bbAlloc)
+        ca[0] = nArg
+        ca[1] = PureCapiRtCore.c3(api[24], ct[5], 24, 0)
+        let buf: u64 = PureCapiRtCore.c6(api[57], b, calTy, calFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, empty)
+        let iSlot: u64 = PureCapiRtCore.c3(api[31], b, ct[5], empty)
+        let _si0: u64 = PureCapiRtCore.c3(api[34], b, c0, iSlot)
+        let bbSC: u64 = PureCapiRtCore.c3(api[4], ct[17], tgF, unsafe { UnsafeRawBuffer.pointerToU64("tg_sc") })
+        let bbSB: u64 = PureCapiRtCore.c3(api[4], ct[17], tgF, unsafe { UnsafeRawBuffer.pointerToU64("tg_sb") })
+        let bbSF: u64 = PureCapiRtCore.c3(api[4], ct[17], tgF, unsafe { UnsafeRawBuffer.pointerToU64("tg_sf") })
+        let bbSN: u64 = PureCapiRtCore.c3(api[4], ct[17], tgF, unsafe { UnsafeRawBuffer.pointerToU64("tg_sn") })
+        let bbJC: u64 = PureCapiRtCore.c3(api[4], ct[17], tgF, unsafe { UnsafeRawBuffer.pointerToU64("tg_jc") })
+        let _br1: u64 = PureCapiRtCore.c4(api[54], b, PureCapiRtCore.c5(api[45], b, 33, buf, PureCapiRtCore.c1(api[25], ct[6]), empty), bbSC, bbDone)
+        let _p1: u64 = PureCapiRtCore.c2(api[3], b, bbSC)
+        let iv0: u64 = PureCapiRtCore.c4(api[33], b, ct[5], iSlot, empty)
+        let _br2: u64 = PureCapiRtCore.c4(api[54], b, PureCapiRtCore.c5(api[45], b, 36, iv0, nArg, empty), bbSB, bbJC)
+        let _p2: u64 = PureCapiRtCore.c2(api[3], b, bbSB)
+        let base0: u64 = PureCapiRtCore.c4(api[37], b, iv0, c3, empty)
+        ca[0] = base0
+        let tidP: u64 = PureCapiRtCore.c6(api[50], b, ct[5], buf, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, empty)
+        ca[0] = PureCapiRtCore.c4(api[35], b, base0, c1, empty)
+        let argP: u64 = PureCapiRtCore.c6(api[50], b, ct[5], buf, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, empty)
+        ca[0] = PureCapiRtCore.c4(api[35], b, base0, c2, empty)
+        let widP: u64 = PureCapiRtCore.c6(api[50], b, ct[5], buf, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, empty)
+        let _st0: u64 = PureCapiRtCore.c3(api[34], b, capArg, argP)
+        let _st1: u64 = PureCapiRtCore.c3(api[34], b, iv0, widP)
+        ca[0] = tidP
+        ca[1] = PureCapiRtCore.c1(api[25], ct[6])
+        ca[2] = fnArg
+        ca[3] = argP
+        let rc: u64 = PureCapiRtCore.c6(api[57], b, pcTy, pcFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 4, empty)
+        let _br3: u64 = PureCapiRtCore.c4(api[54], b, PureCapiRtCore.c5(api[45], b, 32, rc, PureCapiRtCore.c3(api[24], ct[4], 0, 0), empty), bbSN, bbSF)
+        let _p3: u64 = PureCapiRtCore.c2(api[3], b, bbSF)
+        let _st2: u64 = PureCapiRtCore.c3(api[34], b, c0, tidP)
+        ca[0] = argP
+        let _inl: u64 = PureCapiRtCore.c6(api[57], b, fnTy, fnArg, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, empty)
+        let _br4: u64 = PureCapiRtCore.c2(api[53], b, bbSN)
+        let _p4: u64 = PureCapiRtCore.c2(api[3], b, bbSN)
+        let _si1: u64 = PureCapiRtCore.c3(api[34], b, PureCapiRtCore.c4(api[35], b, iv0, c1, empty), iSlot)
+        let _br5: u64 = PureCapiRtCore.c2(api[53], b, bbSC)
+        PureCapiRtInterp.emitTgJoinAndFree(api, ct, tgF: tgF, nArg: nArg, buf: buf, iSlot: iSlot, bbJC: bbJC, bbDone: bbDone, pjTy: pjTy, pjFn: pjFn, frTy: frTy, frFn: frFn)
+    }
+
     /// Emits POSIX pthread structured-concurrency helpers (`__al_async_alloc`, `__al_async_spawn`, `__al_async_join`, `__al_async_drop`, `__al_async_span`).
     private static fun emitAsyncRuntime(_ api: Span<u64>, _ ct: Span<u64>, calTy: u64, calFn: u64, frTy: u64, frFn: u64) {
         let empty: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
@@ -259,6 +371,7 @@ pub struct PureCapiRtInterp {
         let _rs: u64 = PureCapiRtCore.c1(api[56], b)
 
         PureCapiRtInterp.emitAsyncJoinAndDrop(api, ct, pjTy: pjTy, pjFn: pjFn, frTy: frTy, frFn: frFn)
+        PureCapiRtInterp.emitTaskGroupRuntime(api, ct, calTy: calTy, calFn: calFn, frTy: frTy, frFn: frFn, pcTy: pcTy, pcFn: pcFn, pjTy: pjTy, pjFn: pjFn)
 
         ps[0] = ct[6]
         ps[1] = ct[5]

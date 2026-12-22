@@ -65,6 +65,8 @@ SUITES=(
     std/core/numeric.al
     std/core/floating_point.al
     std/graphics/render/protocols.al
+    std/concurrency/sync.al
+    std/concurrency/task.al
     examples/log-indexer/src/lib.al
     compiler/tests/sh26_nested_scopes.al
     compiler/tests/sh28_string_escapes.al
