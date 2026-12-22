@@ -402,3 +402,13 @@ spec {
 } {
     AlStyleDirectives.parseComment(src, from: cmtAt, to: hi, isTrailing: isTrailing)
 }
+
+test "AlStyleDirectives parses inline ignore/disable rules and flags missing -- reason" {
+    let withReason: Span<u8> = "// style:ignore:this lint line_length -- table"
+    let p1: u64 = al_style_parse_comment(withReason, cmtAt: 0, hi: withReason.count, isTrailing: true)
+    expect(((p1 >> 32) & 0xFF) == 4 && ((p1 >> 40) & 1) == 1 && (p1 & 0xFFFF_FFFF) != 0)
+    var st = Span<usize>(stack: 4)
+    let noReason: Span<u8> = "// style:ignore:next lint line_length"
+    let mask: u32 = AlStyleDirectives.parseAndStep(noReason, from: 0, to: noReason.count, isTrailing: false, &st, offset: 0)
+    expect((mask & 0x1_0000) != 0)
+}

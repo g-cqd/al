@@ -329,3 +329,13 @@ pub struct SemProofFacts {
         bits[w] = bits[w] | ((1 as u64) << ((idx & 63) as u64))
     }
 }
+
+test "SemProofFacts bitset, SSA operand classifiers, and LLVM range helpers agree" {
+    var bits = Span<u64>(stack: 16)
+    expect(!SemProofFacts.bitTest(bits, at: 73))
+    SemProofFacts.bitSet(&bits, at: 73)
+    expect(SemProofFacts.bitTest(bits, at: 73) && !SemProofFacts.bitTest(bits, at: 74))
+    expect(!SemProofFacts.arg0IsSsa(1) && !SemProofFacts.arg0IsSsa(2) && SemProofFacts.arg0IsSsa(3))
+    expect(SemProofFacts.arg1IsSsa(3) && !SemProofFacts.arg1IsSsa(1))
+    expect(SemProofFacts.isValidLlvmRange(lo: 0, hi: 9, bitWidth: 64) && SemProofFacts.llvmRangeUpper(hi: 9, bitWidth: 64) == 10)
+}

@@ -25,6 +25,7 @@ SUITES=(
     compiler/emit/llvm_computed.al
     compiler/emit/llvm_ir_ty.al
     compiler/emit/llvm_raii.al
+    compiler/emit/llvm_sync.al
     compiler/emit/llvm_wide128.al
     compiler/graph/imports.al
     compiler/graph/scc.al
@@ -34,7 +35,9 @@ SUITES=(
     compiler/lint/format_helpers.al
     compiler/lint/formatter.al
     compiler/lint/style_config.al
+    compiler/lint/style_directives.al
     compiler/lint/style_linter.al
+    compiler/lint/style_linter_scan.al
     compiler/parser/cursor.al
     compiler/sema/symbols.al
     compiler/sema/symbols_query.al
@@ -43,18 +46,24 @@ SUITES=(
     compiler/semir/check_ifc.al
     compiler/semir/check_ownership.al
     compiler/semir/check_tests.al
+    compiler/semir/emit_c11.al
     compiler/semir/emit_ct_audit.al
+    compiler/semir/emit_llvm_op.al
+    compiler/semir/emit_llvm_text.al
     compiler/semir/emit_tests.al
     compiler/semir/hash.al
     compiler/semir/lower_tests.al
     compiler/semir/pipeline.al
     compiler/semir/tests.al
     compiler/semir/types.al
+    compiler/semir/verify_facts.al
     compiler/semir/verify_lrat.al
     compiler/semir/verify_pentagon.al
     compiler/semir/verify_tests.al
     compiler/semir/verify_tnum.al
     compiler/verify/axiom_env.al
+    compiler/verify/invariant_env.al
+    compiler/verify/invariant_rel.al
     compiler/verify/rup_checker.al
     compiler/verify/rup_interval.al
     compiler/verify/target_facts.al

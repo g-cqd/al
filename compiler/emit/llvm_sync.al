@@ -178,3 +178,19 @@ pub struct LlvmSync {
         outSig[2] = 0
     }
 }
+
+test "LlvmSync produces expected thunk signatures for withLock, TaskGroup, and plain closures" {
+    var ir = Span<u64>(stack: 32)
+    var bst = Span<u32>(stack: 32)
+    var cpool = Span<u32>(stack: 16)
+    var sig = Span<u64>(stack: 4)
+    LlvmBuilder.initialize(&bst)
+    LlvmSync.finishClosureThunkEpilogue(tag: LlvmSync.withLockTag(), &ir, &bst, &cpool, &sig)
+    expect(sig[0] == (LlvmTy.i64().id as u64) && sig[1] == 2)
+    LlvmBuilder.initialize(&bst)
+    LlvmSync.finishClosureThunkEpilogue(tag: LlvmSync.taskGroupTag(), &ir, &bst, &cpool, &sig)
+    expect(sig[0] == (LlvmTy.pointerType().id as u64) && sig[1] == 1)
+    LlvmBuilder.initialize(&bst)
+    LlvmSync.finishClosureThunkEpilogue(tag: 0, &ir, &bst, &cpool, &sig)
+    expect(sig[0] == (LlvmTy.voidType().id as u64) && sig[1] == 0)
+}

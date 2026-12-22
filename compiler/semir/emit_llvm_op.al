@@ -289,5 +289,14 @@ pub struct SemLlvmBuf {
         let base: usize = idx << 1
         base + 1 < irOut.count ? ((irOut[base + 1] >> 32) as u32) : 0
     }
+}
 
+test "SemLlvmBuf round-trips instruction opcode, flags, type, dst, and operands" {
+    var buf = Span<u64>(stack: 8)
+    var cnt: Span<u32> = [0]
+    let ok: bool = SemLlvmBuf.pushInstFlags(&buf, &cnt, op: SemLlvmOp.add(), ty: 5, irFlags: SemLlvmOp.irFlagNuw(), dst: 7, a: 2, b: 3)
+    expect(ok && cnt[0] == 1)
+    expect(SemLlvmBuf.readOp(buf, at: 0) == SemLlvmOp.add() && SemLlvmBuf.readFlags(buf, at: 0) == SemLlvmOp.irFlagNuw())
+    expect(SemLlvmBuf.readType(buf, at: 0) == 5 && SemLlvmBuf.readDst(buf, at: 0) == 7)
+    expect(SemLlvmBuf.readArg0(buf, at: 0) == 2 && SemLlvmBuf.readArg1(buf, at: 0) == 3)
 }

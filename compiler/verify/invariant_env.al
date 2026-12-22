@@ -318,3 +318,12 @@ pub struct InvariantEnv {
             || k == AstKind.assignStatement() || InvariantEnv.isLoopOrCase(k)
     }
 }
+
+test "InvariantEnv records relational edges and classifies constructor statement kinds" {
+    var edges = Span<u32>(stack: 32)
+    edges[0] = 0
+    expect(InvariantEnv.recordFieldRel(&edges, fhL: 10, fhR: 20, op: 45) == 0 && edges[0] == 1)
+    expect(InvariantEnv.recordFieldRel(&edges, fhL: 10, fhR: 10, op: 49) == 1)
+    expect(InvariantEnv.isCtorUnaryKind(AstKind.returnStatement()) && !InvariantEnv.isCtorUnaryKind(AstKind.letStatement()))
+    expect(InvariantEnv.isCtorRhsKind(AstKind.letStatement()) && InvariantEnv.isCtorRhsKind(AstKind.assignStatement()))
+}

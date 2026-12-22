@@ -193,3 +193,13 @@ pub struct SemLlvmText {
         true
     }
 }
+
+test "SemLlvmText formats AX-1 instruction flags and legal LLVM !range metadata" {
+    var out = Span<u8>(stack: 64)
+    var cur: Span<u32> = [0]
+    SemLlvmText.formatRangeMetadata(lo: 0, hi: 254, bitWidth: 8, &out, &cur)
+    expect(cur[0] > 8 && out[0] == '!' && out[1] == '{' && out[cur[0] as usize - 1] == '}')
+    var cur2: Span<u32> = [0]
+    expect(!SemLlvmText.formatRangeMetadata(lo: 0, hi: 255, bitWidth: 8, &out, &cur2))
+    expect(cur2[0] == 0)
+}

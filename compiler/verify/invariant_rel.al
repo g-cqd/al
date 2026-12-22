@@ -252,3 +252,10 @@ pub struct InvariantRel {
         b1 != 0xFFFF_FFFF && b2 != 0xFFFF_FFFF && InvariantRel.isExactShiftedByOne(env, b1: b1, b2: b2)
     }
 }
+
+test "InvariantRel proves 0 <= nonNegativeField and rejects negative or non-zero lhs" {
+    var env: Span<u64> = [1, 0, 0, 0, 2, 0, 100, 0, 0, 0, 0, 0]
+    expect(InvariantRel.isZeroLeNonNeg(env, b1: 0, b2: 4))
+    env[1] = 1
+    expect(!InvariantRel.isZeroLeNonNeg(env, b1: 0, b2: 4))
+}

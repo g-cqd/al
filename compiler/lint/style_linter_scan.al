@@ -239,5 +239,14 @@ pub struct AlStyleScan {
             }
         }
     }
+}
 
+test "AlStyleScan tracks nested brace & paren depth while ignoring string literals" {
+    var st = Span<usize>(stack: 21)
+    let code: Span<u8> = "if (a) { let s = \"}}}\"; f(1, [2]) }"
+    AlStyleScan.updateBraceDepth(code, from: 0, to: code.count, &st)
+    expect(st[0] == 0 && st[20] == 0)
+    let openLine: Span<u8> = "fun foo(a: u64 {"
+    AlStyleScan.updateBraceDepth(openLine, from: 0, to: openLine.count, &st)
+    expect(st[0] == 1 && st[20] == 1)
 }
