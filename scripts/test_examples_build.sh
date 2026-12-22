@@ -16,6 +16,7 @@ fi
 
 EXAMPLES=(
     examples/hello-project/src/lib.al
+    examples/stdlib_parity_demo.al
     examples/ui_mini_counter.al
     examples/ui_calculator.al
     examples/ui_command_studio.al
@@ -51,13 +52,23 @@ for ex in "${EXAMPLES[@]}"; do
 done
 popd >/dev/null
 
-# Execute non-GUI CLI example to verify runtime output too.
+# Execute non-GUI CLI examples to verify runtime output too.
 if [[ -x "$TMP/hello_project" ]]; then
     if "$TMP/hello_project" | grep -q "midpoint(3_000_000_000, 4_000_000_000)     = 3500000000"; then
         printf "  [PASS] %-36s (runtime output verified)\n" "examples/hello-project (exec)"
         PASS=$((PASS + 1))
     else
         printf "  [FAIL] %-36s (unexpected runtime output)\n" "examples/hello-project (exec)"
+        FAIL=$((FAIL + 1))
+    fi
+fi
+
+if [[ -x "$TMP/stdlib_parity_demo" ]]; then
+    if "$TMP/stdlib_parity_demo" | grep -q "stdlib_parity_demo: ALL PASS"; then
+        printf "  [PASS] %-36s (runtime output verified)\n" "examples/stdlib_parity_demo (exec)"
+        PASS=$((PASS + 1))
+    else
+        printf "  [FAIL] %-36s (unexpected runtime output)\n" "examples/stdlib_parity_demo (exec)"
         FAIL=$((FAIL + 1))
     fi
 fi

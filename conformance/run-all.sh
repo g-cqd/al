@@ -38,12 +38,14 @@ FAILED=0
 PASSED=0
 echo "=== Pure-al Conformance Gate ($AL) ==="
 for f in "${FILES[@]}"; do
-    if (cd "$ROOT" && "$AL" verify --auto "$f" >/dev/null 2>&1) \
-        && (cd "$ROOT" && "$AL" test --auto "$f" >/dev/null 2>&1); then
+    out=""
+    if out="$(cd "$ROOT" && "$AL" verify --auto "$f" 2>&1)" \
+        && out="$(cd "$ROOT" && "$AL" test --auto "$f" 2>&1)"; then
         printf "  [PASS] %s\n" "$f"
         PASSED=$((PASSED + 1))
     else
         printf "  [FAIL] %s\n" "$f" >&2
+        printf '%s\n' "$out" | head -n 6 | sed 's/^/         /' >&2
         FAILED=$((FAILED + 1))
     fi
 done
