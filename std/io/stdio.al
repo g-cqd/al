@@ -30,7 +30,10 @@ pub struct FDStream: Sendable {
     /// Reads the calling thread's current POSIX `errno` (`__error()` on Darwin, `__errno_location()` on Linux).
     pub static fun lastErrno() -> i32
     spec { effects no_alloc, no_recursion } {
-        let addr: u64 = Target.os == .linux ? __errno_location() : __error()
+        let addr: u64 = switch Target.os {
+            case .linux { __errno_location() }
+            default { __error() }
+        }
         addr == 0 ? 0 : unsafe { *(addr as *i32) }
     }
 
