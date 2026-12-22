@@ -15,6 +15,7 @@ use compiler.ast.arena
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_ir_ty
 use compiler.parser.cursor
+use compiler.sema.symbols
 
 /// Pure stateless Proof-Carrying Optimization decision passes over flat stride-2 LLVM IR streams.
 pub struct LlvmPco {
@@ -316,6 +317,22 @@ pub struct LlvmPco {
         false
     }
 
+    /// Returns `true` when `functionNode` qualifies for the zero-global register `throws(E)` ABI (`%al_throw`).
+    pub static fun isRegThrowsFn(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, symCount: u32, metadataOffset: usize, retId: u32
+    ) -> bool {
+        let throwsN: u32 = metadataOffset +% 4 < extra.count ? extra[metadataOffset +% 4] : 0
+        if throwsN == 0 {
+            return false
+        }
+        let isScalarRet: bool = retId == 0 || (retId >= 1 && retId <= 5) || retId == 14 || retId == 15 || retId == 28 || retId == 29
+        if !isScalarRet {
+            return false
+        }
+        SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symCount, throwsN) != SemaTy.typeUser()
+    }
+
     /// Computes a 32-bit FNV-1a hash of identifier token `tokIdx` for spec upper-bound matching.
     pub static fun hashIdentTok(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32) -> u32 {
         if (tokIdx as usize) >= tokens.count {
@@ -355,6 +372,54 @@ pub struct LlvmPco {
             }
         }
         v
+    }
+
+    private static fun isConstZeroInt(_ ast: Span<u32>, _ src: Span<u8>, _ tokens: Span<u64>, node: u32) -> bool {
+        node != 0 && AstArena.nodeKind(ast, node) == AstKind.intLiteral() && AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, node) as usize], b"0")
+    }
+
+    private static fun isSameIdentPair(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, aN: u32, bN: u32) -> bool {
+        if AstArena.nodeKind(ast, aN) != AstKind.ident() || AstArena.nodeKind(ast, bN) != AstKind.ident() {
+            return false
+        }
+        let ha: u32 = LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, aN))
+        ha != 0 && ha == LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, bN))
+    }
+
+    private static fun foldZeroId(op: u32, l: LlvmVal, r: LlvmVal, rZero: bool, lZero: bool) -> LlvmVal {
+        if (op == 52 || op == 57 || op == 67 || op == 69) && (rZero || lZero) {
+            return rZero ? l : r
+        }
+        ((op == 53 || op == 58) && rZero) ? l : LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
+    private static fun foldZeroOrSelfId(op: u32, l: LlvmVal, r: LlvmVal, rZero: bool, lZero: bool, sameId: bool, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        let zv: LlvmVal = LlvmPco.foldZeroId(op: op, l: l, r: r, rZero: rZero, lZero: lZero)
+        if zv.ty.id != 0 {
+            return zv
+        }
+        if sameId && (op == 69 || op == 53 || op == 58) {
+            return LlvmBuilder.iconst(&ir, &bst, l.ty, 0)
+        }
+        (sameId && (op == 65 || op == 67)) ? l : LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
+    /// Pre-LLVM E-graph algebraic/bitwise identity folding (`x +% 0 -> x`, `x ^ 0 -> x`, `x ^ x -> 0`, `x & x -> x`, `x | 0 -> x`).
+    /// Strictly disabled inside `effects constant_time` (`isCtFn`) to preserve CT-6 secret firewall.
+    pub static fun tryFoldEgraphIdentity(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, op: u32, node: u32, l: LlvmVal, r: LlvmVal,
+        isCtFn: bool, ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        if isCtFn || l.ty.id == 0 || l.ty.id != r.ty.id || (l.ty.id > 5 && !LlvmTy.isSigned(l.ty)) {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        let aN: u32 = AstArena.nodeA(ast, node)
+        let bN: u32 = AstArena.nodeB(ast, node)
+        LlvmPco.foldZeroOrSelfId(
+            op: op, l: l, r: r, rZero: LlvmPco.isConstZeroInt(ast, src, tokens, node: bN),
+            lZero: LlvmPco.isConstZeroInt(ast, src, tokens, node: aN), sameId: LlvmPco.isSameIdentPair(src, tokens, ast, aN: aN, bN: bN),
+            &ir, &bst
+        )
     }
 
     /// Lowers unsigned `lhs / divisor` to `(lhs * m) >> s` when `lhs` has a proven `requires` upper bound in `bst[200..208]`.

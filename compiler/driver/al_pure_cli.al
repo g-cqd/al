@@ -15,6 +15,7 @@ use compiler.driver.al_pure_script
 use compiler.driver.al_pure_tools
 use compiler.lint.linter
 use compiler.semir.pipeline
+use compiler.verify.trust_boundary
 
 /// Pure-`al` CLI orchestrator driving the 35-module self-hosted compiler without any C shim.
 pub struct PureCli {
@@ -215,6 +216,9 @@ pub struct PureCli {
     ) -> i32 {
         var rep = Span<u32>(stack: 8)
         PureCli.dispatchCheckOrVerify(subMode: isVerify ? 1 : 0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symCnt, &rep)
+        if isVerify {
+            rep[2] +%= TrustBoundary.checkProvenImports(fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
+        }
         PureFS.printStr(isVerify ? "al-pure-verify: " : "al-pure-check: ")
         PureFS.printU32(fileCount as u32)
         PureFS.printStr(" files | ")
@@ -237,11 +241,12 @@ pub struct PureCli {
         rep[2] == 0 ? 0 : 4
     }
 
-    private static fun printBuildBanner(modeCode: u32, fileCount: usize, _ outPath: Str, optLevel: u32, _ cacheStats: Span<u32>, t0: u64) {
+    private static fun printBuildBanner(modeCode: u32, fileCount: usize, _ outPath: Str, optLevel: u32, optFlags: u32, _ cacheStats: Span<u32>, t0: u64) {
         if modeCode != 6 && modeCode != 7 {
             return
         }
-        PureFS.printStr(modeCode == 6 ? "al-pure-build-obj (ZERO Swift/C/text/clang): " : "al-pure-build (ZERO Swift/C/text/clang, parallel LLVMBuild* + ld_prime): ")
+        let tag: Str = (optFlags & 262_144) != 0 ? "al-pure-build (TPDE --fast single-pass dev backend): " : ((optFlags & 32_768) != 0 ? "al-pure-build (ThinLTO --lto=thin + LLVMBuild* + ld_prime): " : (modeCode == 6 ? "al-pure-build-obj (ZERO Swift/C/text/clang): " : "al-pure-build (ZERO Swift/C/text/clang, parallel LLVMBuild* + ld_prime): "))
+        PureFS.printStr(tag)
         PureFS.printU32(fileCount as u32)
         PureFS.printStr(" files -> ")
         PureFS.printStr(outPath)
@@ -326,13 +331,15 @@ pub struct PureCli {
         var cacheStats = Span<u32>(stack: 4)
         cacheStats[2] = bcur[3]
         var rc: i32 = 0
+        let sotaBits: u32 = optFlags & 491_520
+        let passSpec: u32 = optLevel | targetBits | demoteBits | dmpBits | sotaBits
         if PureCliAux.useParallelShards(modeCode: modeCode, fileCount: fileCount, optFlags: optFlags) {
-            rc = PurePar.buildParallel(optLevel: optLevel | targetBits | demoteBits | dmpBits, outPath, cacheDir, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, &cacheStats)
+            rc = PurePar.buildParallel(optLevel: passSpec, outPath, cacheDir, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, &cacheStats)
         } else {
-            rc = PureLlvm.executeMonolithic(kind: PureCliAux.kindForMode(modeCode), optLevel: optLevel | targetBits | demoteBits | dmpBits, outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: bcur[3])
+            rc = PureLlvm.executeMonolithic(kind: PureCliAux.kindForMode(modeCode), optLevel: passSpec, outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: bcur[3])
         }
         if rc == 0 {
-            PureCli.printBuildBanner(modeCode: modeCode, fileCount: fileCount, outPath, optLevel: optLevel, cacheStats, t0: t0)
+            PureCli.printBuildBanner(modeCode: modeCode, fileCount: fileCount, outPath, optLevel: optLevel, optFlags: optFlags, cacheStats, t0: t0)
             rc = PureCliTools.maybeCertCt(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath)
         }
         binPool.deallocate()

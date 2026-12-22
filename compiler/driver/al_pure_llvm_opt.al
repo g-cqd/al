@@ -237,6 +237,44 @@ pub struct PureLlvmOpt {
         PureLlvmOpt.setAttr(ops, ctx: ctx, fnVal: endFn, "alwaysinline", len: 12, add: true)
     }
 
+    /// Maps SOTA optimization pipeline flags (`--lto=thin`, `--pgo-gen`, `--pgo-use`, `--fast`) into CLI flag bits.
+    pub static fun parseSotaFlag(_ arg: Str, curFlags: u32) -> u32 {
+        if PureFS.strEquals(arg, "--lto=thin") {
+            return curFlags | 32_768
+        }
+        if PureFS.strEquals(arg, "--pgo-gen") {
+            return curFlags | 65_536
+        }
+        if PureFS.strEquals(arg, "--pgo-use") {
+            return curFlags | 131_072
+        }
+        if PureFS.strEquals(arg, "--fast") {
+            return (curFlags & 0xFFFF_FFF8) | 262_144
+        }
+        curFlags
+    }
+
+    /// Returns `true` when `arg` is a SOTA pipeline flag (`--lto=thin`, `--pgo-gen`, `--pgo-use`, `--fast`).
+    pub static fun isSotaFlag(_ arg: Str) -> bool {
+        PureFS.strEquals(arg, "--lto=thin") || PureFS.strEquals(arg, "--pgo-gen")
+            || PureFS.strEquals(arg, "--pgo-use") || PureFS.strEquals(arg, "--fast")
+    }
+
+    /// Maps optimization level + SOTA pipeline flags (`32768=ThinLTO`, `65536=PGO-gen`, `262144=TPDE-fast`) to LLVM PassBuilder string.
+    pub static fun optPassForSpec(_ optSpec: u32) -> Str {
+        let level: u32 = optSpec & 7
+        if (optSpec & 262_144) != 0 {
+            return ""
+        }
+        if (optSpec & 65_536) != 0 {
+            return level >= 3 ? "pgo-instr-gen,instrprof,default<O3>" : "pgo-instr-gen,instrprof,default<O2>"
+        }
+        if (optSpec & 32_768) != 0 {
+            return level >= 3 ? "thinlto-pre-link<O3>" : "thinlto-pre-link<O2>"
+        }
+        PureLlvmOpt.optPassForLevel(level)
+    }
+
     /// Maps optimization level (`0..3`) to the LLVM New Pass Manager pipeline string.
     pub static fun optPassForLevel(_ optLevel: u32) -> Str {
         switch optLevel {

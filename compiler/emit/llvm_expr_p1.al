@@ -100,7 +100,8 @@ pub struct LlvmExprP1 {
         var ar = Span<u32>(stack: 1)
         var at = Span<u32>(stack: 1)
         let rty = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, symIdx))
-        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ownerToken, nameToken: nameToken, ar, at, argc: 0, returnType: rty)
+        let effTy: LlvmTy = rty.id == 13 ? LlvmTy.fromIdentifier(SemaTable.symbolCompactReturnTyId(syms, symCount: bst[25], symIdx)) : rty
+        LlvmObjOps.unpackCompactToObj(&ir, &bst, LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ownerToken, nameToken: nameToken, ar, at, argc: 0, returnType: effTy))
     }
 
     pub static fun lowerImplicitEnum(

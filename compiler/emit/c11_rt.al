@@ -3,7 +3,7 @@
 /// Emits strict `-std=c11 -Wall -Wextra -Werror` inline helpers for hardware timing-safety
 /// (`PSTATE.DIT` on ARM64, `volatile` wipe, branchless `select_*`, `barrier`), `HeapBuf`, and
 /// `_Thread_local` zero-heap typed error propagation (`_al_err_flag` / `_al_err_code`).
-mod compiler.emit.c11_rt
+proven mod compiler.emit.c11_rt
 
 use compiler.emit.c11_buf
 

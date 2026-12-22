@@ -85,7 +85,9 @@ pub struct LlvmCallLower {
             cm[5] = node
             let nArgs: usize = LlvmExprLower.collectCallArgs(src, tokens, ast, extra, syms, lvars, &cm, &ar, &at, &ir, &bst, &cpool)
             let itok: u32 = LlvmExprEmit2.resolveInitTok(src, tokens, ast, extra, syms, initSym: initSym, node: node, nArgs: nArgs)
-            return LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: nameToken, nameToken: itok, ar, at, argc: nArgs, returnType: LlvmTy.userObject())
+            let cRetId: u32 = SemaTable.compactObjTyByPrefix(syms, symCount: bst[25], ownerPrefHash: SemaTable.ownerPrefixHash(src, tokens, ownerToken: nameToken))
+            let rawInit: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: nameToken, nameToken: itok, ar, at, argc: nArgs, returnType: LlvmTy.fromIdentifier(cRetId))
+            return LlvmObjOps.unpackCompactToObj(&ir, &bst, rawInit)
         }
         let convK: u32 = LlvmCollections.convCtorKind(src, tokens, ast, extra, nameToken: nameToken, argOff: argOff, argc: argc)
         if convK != 0 {
@@ -230,6 +232,45 @@ pub struct LlvmCallLower {
         LlvmCallLower.lowerSpecialCallTail(src, tokens, ast, extra, syms, lvars, rtk: rtk, node: node, &ir, &bst, &cpool)
     }
 
+    private static fun unpackRegThrowResult(
+        isRegThrow: bool, rawRes: LlvmVal, retId: u32, ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        if !isRegThrow {
+            if bst.count >= 214 {
+                bst[211] = 0
+            }
+            return rawRes
+        }
+        let val64: LlvmVal = LlvmBuilder.getField(&ir, &bst, rawRes, fieldIndex: 0, fieldType: LlvmTy.i64())
+        let err64: LlvmVal = LlvmBuilder.getField(&ir, &bst, rawRes, fieldIndex: 1, fieldType: LlvmTy.i64())
+        let isErr: LlvmVal = LlvmBuilder.getField(&ir, &bst, rawRes, fieldIndex: 2, fieldType: LlvmTy.i1())
+        if bst.count >= 214 {
+            bst[211] = 1
+            bst[212] = err64.reg
+            bst[213] = isErr.reg
+        }
+        retId == 0 ? LlvmVal(reg: 0, ty: LlvmTy.voidType()) : LlvmBuilder.coerce(&ir, &bst, val64, to: LlvmTy.fromIdentifier(retId))
+    }
+
+    private static fun unpackCallResult(
+        isRegThrow: bool, callRetId: u32, rawRes: LlvmVal, retId: u32, ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        if !isRegThrow && callRetId >= 45 && callRetId <= 48 {
+            if bst.count >= 214 {
+                bst[211] = 0
+            }
+            return LlvmObjOps.unpackCompactToObj(&ir, &bst, rawRes)
+        }
+        LlvmCallLower.unpackRegThrowResult(isRegThrow: isRegThrow, rawRes: rawRes, retId: retId, &ir, &bst)
+    }
+
+    private static fun effectiveCallRetId(_ syms: Span<u64>, symCount: u32, symIdx: u32, isRegThrow: bool, retId: u32) -> u32 {
+        if isRegThrow {
+            return LlvmTy.regThrow().id
+        }
+        (retId == 13 && symIdx != 0xFFFF_FFFF) ? SemaTable.symbolCompactReturnTyId(syms, symCount: symCount, symIdx) : retId
+    }
+
     private static fun lowerCallResolved(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ lvars: Span<u64>, _ tgt: Span<u32>, rtk: u32, node: u32,
@@ -266,9 +307,11 @@ pub struct LlvmCallLower {
             cm[4] = 1
         }
         let nArgs: usize = LlvmExprLower.collectCallArgs(src, tokens, ast, extra, syms, lvars, &cm, &ar, &at, &ir, &bst, &cpool)
-        let callRes: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: tgt[2], nameToken: tgt[3], ar, at, argc: nArgs, returnType: LlvmTy.fromIdentifier(retId))
+        let isRegThrowCall: bool = cm[0] != 0xFFFF_FFFF && SemaTable.symbolUsesRegThrows(syms, cm[0])
+        let callRetId: u32 = LlvmCallLower.effectiveCallRetId(syms, symCount: bst[25], symIdx: cm[0], isRegThrow: isRegThrowCall, retId: retId)
+        let rawRes: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: tgt[2], nameToken: tgt[3], ar, at, argc: nArgs, returnType: LlvmTy.fromIdentifier(callRetId))
         LlvmExprEmit2.finishCallWriteBacks(src, tokens, ast, syms, lvars, callee: callee, cm, &ir, &bst)
-        callRes
+        LlvmCallLower.unpackCallResult(isRegThrow: isRegThrowCall, callRetId: callRetId, rawRes: rawRes, retId: retId, &ir, &bst)
     }
 
     private static fun lowerCtorOrSpanCall(

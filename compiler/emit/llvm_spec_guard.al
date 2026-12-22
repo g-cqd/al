@@ -54,6 +54,26 @@ pub struct LlvmSpecGuard {
         (rawK == 0xFFFF_FFFF || (opKind == 45 && rawK == 0)) ? 0xFFFF_FFFF : (opKind == 45 ? (rawK -% 1) : rawK)
     }
 
+    private static fun recordEnsuresRange(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, exprN: u32, isCtFn: bool, bst: inout Span<u32>
+    ) {
+        if isCtFn || bst.count < 216 || exprN == 0 || AstArena.nodeKind(ast, exprN) != AstKind.binary() {
+            return
+        }
+        let opKind: u8 = tokenKind(tokens[AstArena.nodeToken(ast, exprN) as usize])
+        let lhs: u32 = AstArena.nodeA(ast, exprN)
+        if (opKind != 50 && opKind != 45) || AstArena.nodeKind(ast, lhs) != AstKind.ident() {
+            return
+        }
+        if !AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, lhs) as usize], b"result") {
+            return
+        }
+        let maxK: u32 = LlvmSpecGuard.parseBoundRhs(src, tokens, ast, exprN: exprN, opKind: opKind)
+        if maxK != 0xFFFF_FFFF {
+            bst[215] = maxK +% 1
+        }
+    }
+
     private static fun recordUpperBound(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, exprN: u32, isCtFn: bool, bst: inout Span<u32>
     ) {
@@ -188,6 +208,8 @@ pub struct LlvmSpecGuard {
             let cl: u32 = extra[sOff +% i]
             if AstArena.nodeKind(ast, cl) == AstKind.expressionStatement() && AstArena.nodeAux(ast, cl) == 0 {
                 LlvmSpecGuard.emitConj(src, tokens, ast, extra, syms, lvars, exprN: AstArena.nodeA(ast, cl), isCtFn: isCtFn, depth: 0, &ir, &bst, &cpool)
+            } else if AstArena.nodeKind(ast, cl) == AstKind.expressionStatement() && AstArena.nodeAux(ast, cl) == 1 {
+                LlvmSpecGuard.recordEnsuresRange(src, tokens, ast, exprN: AstArena.nodeA(ast, cl), isCtFn: isCtFn, &bst)
             }
         }
     }

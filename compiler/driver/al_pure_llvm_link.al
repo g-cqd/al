@@ -83,6 +83,10 @@ pub struct PureLlvmLink {
     }
 
     pub static fun linkLinuxMulti(_ objPtrs: Span<u64>, lim: usize, _ outExe: Str) -> i32 {
+        PureLlvmLink.linkLinuxMultiWithFlags(objPtrs, lim: lim, outExe, linkFlags: 0)
+    }
+
+    pub static fun linkLinuxMultiWithFlags(_ objPtrs: Span<u64>, lim: usize, _ outExe: Str, linkFlags: u32) -> i32 {
         var args = Span<u64>(stack: 32)
         var listPath = Span<u8>(stack: 528)
         var atPath = Span<u8>(stack: 532)
@@ -93,6 +97,10 @@ pub struct PureLlvmLink {
         args[3] = unsafe { UnsafeRawBuffer.pointerToU64("-o") }
         args[4] = unsafe { UnsafeRawBuffer.pointerToU64(outExe) }
         var aIdx: usize = 5
+        if (linkFlags & 2) != 0 {
+            args[aIdx] = unsafe { UnsafeRawBuffer.pointerToU64("-fprofile-instr-generate") }
+            aIdx +%= 1
+        }
         if lim > 16 && PureLlvmLink.writeObjListFile(objPtrs, objCount: lim, outExe, &listPath) {
             useList = true
             atPath[0] = 64
@@ -117,6 +125,28 @@ pub struct PureLlvmLink {
         rc == 0 ? 0 : (rc < 0 ? 30 : 31)
     }
 
+    private static fun pathReadable(_ p: Str) -> bool {
+        let fd: i32 = open(p, 0, 0)
+        if (fd as u32) < 0x8000_0000 {
+            let _c: i32 = close(fd)
+            return true
+        }
+        false
+    }
+
+    private static fun findMacOSProfileRt() -> Str {
+        let p0: Str = "/opt/homebrew/opt/llvm/lib/clang/23/lib/darwin/libclang_rt.profile_osx.a"
+        if PureLlvmLink.pathReadable(p0) {
+            return p0
+        }
+        let p1: Str = "/Library/Developer/CommandLineTools/usr/lib/clang/21/lib/darwin/libclang_rt.profile_osx.a"
+        if PureLlvmLink.pathReadable(p1) {
+            return p1
+        }
+        let p2: Str = "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/lib/darwin/libclang_rt.profile_osx.a"
+        PureLlvmLink.pathReadable(p2) ? p2 : ""
+    }
+
     private static fun appendMacUIFrameworks(args: inout Span<u64>, at idx: usize) -> usize {
         args[idx] = unsafe { UnsafeRawBuffer.pointerToU64("-lobjc") }
         args[idx +% 1] = unsafe { UnsafeRawBuffer.pointerToU64("-framework") }
@@ -135,7 +165,7 @@ pub struct PureLlvmLink {
     /// omitting them for non-UI builds saves ~59 ms per `/usr/bin/ld` invocation Uses `-filelist` for `objCount > 16`.
     pub static fun linkMachOMultiWithFlags(_ objPtrs: Span<u64>, objCount: usize, _ outExe: Str, linkFlags: u32) -> i32 {
         if Target.os == .linux {
-            return PureLlvmLink.linkLinuxMulti(objPtrs, lim: objCount, outExe)
+            return PureLlvmLink.linkLinuxMultiWithFlags(objPtrs, lim: objCount, outExe, linkFlags: linkFlags)
         }
         var args = Span<u64>(stack: 48)
         let sdk: Str = PureLlvmLink.findMacOSSdk()
@@ -151,6 +181,13 @@ pub struct PureLlvmLink {
         args[9] = unsafe { UnsafeRawBuffer.pointerToU64("-lSystem") }
         args[10] = unsafe { UnsafeRawBuffer.pointerToU64("-dead_strip") }
         var aIdx: usize = (linkFlags & 1) != 0 ? PureLlvmLink.appendMacUIFrameworks(&args, at: 11) : 11
+        if (linkFlags & 2) != 0 {
+            let prt: Str = PureLlvmLink.findMacOSProfileRt()
+            if PureFS.strLength(prt) > 0 {
+                args[aIdx] = unsafe { UnsafeRawBuffer.pointerToU64(prt) }
+                aIdx +%= 1
+            }
+        }
         args[aIdx] = unsafe { UnsafeRawBuffer.pointerToU64("-o") }
         args[aIdx +% 1] = unsafe { UnsafeRawBuffer.pointerToU64(outExe) }
         aIdx +%= 2

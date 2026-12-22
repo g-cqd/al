@@ -6,6 +6,7 @@
 proven mod compiler.sema.symbols_proto
 
 use compiler.ast.arena
+use compiler.sema.symbols_defaults
 use compiler.sema.symbols_meta
 
 pub struct SemaProto {
@@ -252,6 +253,28 @@ pub struct SemaProto {
             }
         }
         h
+    }
+    /// Returns `true` when `tok` names a builtin collection/string/optional struct that stays `%al_obj`.
+    pub static fun isBuiltinFullObjStruct(_ src: Span<u8>, tok: u64) -> bool {
+        AstArena.tokenMatches(src, tok, b"Array") || AstArena.tokenMatches(src, tok, b"Dictionary")
+            || AstArena.tokenMatches(src, tok, b"String") || AstArena.tokenMatches(src, tok, b"Substring")
+            || AstArena.tokenMatches(src, tok, b"Optional") || AstArena.tokenMatches(src, tok, b"Any")
+    }
+
+    /// Stores the struct's `ownerPrefixHash` in word 8 of its existing struct symbol (zero extra symbol slots!)
+    /// when it is eligible for compact register struct ABI (`1..4` words, non-builtin).
+    pub static fun stampStructPrefixHash(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, stateNode: u32, stateToken: u32,
+        sidx: u32, stride: usize, syms: inout Span<u64>
+    ) {
+        if sidx == 0xFFFF_FFFF || stride < 10 || (AstArena.nodeAux(ast, stateNode) & 32) != 0 {
+            return
+        }
+        let sb: usize = (sidx as usize) *% stride
+        if sb +% 8 >= syms.count || (stateToken as usize) >= tokens.count || SemaProto.isBuiltinFullObjStruct(src, tokens[stateToken as usize]) {
+            return
+        }
+        syms[sb +% 8] = SemaMeta.ownerPrefixHash(src, tokens, ownerToken: stateToken)
     }
 }
 

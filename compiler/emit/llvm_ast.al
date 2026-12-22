@@ -38,12 +38,19 @@ pub struct LlvmAstLower {
         ((AstArena.nodeAux(ast, functionNode) & 16) == 0 && retTypeNode != 0) ? AstArena.nodeToken(ast, retTypeNode) : 0xFFFF_FFFF
     }
 
-    private static fun setThrowsType(_ ast: Span<u32>, _ extra: Span<u32>, metadataOffset: usize, bst: inout Span<u32>) {
+    private static fun setThrowsType(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, functionNode: u32, ownerToken: u32, metadataOffset: usize, retId: u32, bst: inout Span<u32>
+    ) {
         if bst.count < 82 {
             return
         }
         let throwsN: u32 = metadataOffset +% 4 < extra.count ? extra[metadataOffset +% 4] : 0
         bst[80] = throwsN != 0 ? AstArena.nodeToken(ast, throwsN) : 0xFFFF_FFFF
+        if bst.count >= 215 {
+            bst[210] = LlvmPco.isRegThrowsFn(src, tokens, ast, extra, syms, symCount: bst[25], metadataOffset: metadataOffset, retId: retId) ? 1 : 0
+            bst[214] = (bst[210] == 0 && retId == 13) ? LlvmObjOps.compactReturnTyForFn(src, tokens, ast, extra, syms, symCount: bst[25], functionNode: functionNode, ownerToken: ownerToken, retId: retId) : 0
+        }
     }
 
     private static fun recordFnMemClass(_ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32, body: u32, _ ir: Span<u64>, _ cpool: Span<u32>, bst: inout Span<u32>) {
@@ -79,7 +86,7 @@ pub struct LlvmAstLower {
         LlvmBuilder.initialize(&bst)
         bst[24] = returnType.id
         bst[26] = cur.count >= 10 ? cur[9] : 0
-        LlvmAstLower.setThrowsType(ast, extra, metadataOffset: metadataOffset, &bst)
+        LlvmAstLower.setThrowsType(src, tokens, ast, extra, syms, functionNode: functionNode, ownerToken: ownerToken, metadataOffset: metadataOffset, retId: returnType.id, &bst)
         for i in 0..pCount {
             if pOffset +% i < extra.count {
                 let pn: u32 = extra[pOffset +% i]

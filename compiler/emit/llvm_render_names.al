@@ -3,7 +3,7 @@
 /// The ONLY place in the pure-`al` LLVM backend that writes textual LLVM IR: walks a validated,
 /// type-checked `ir: Span<u64>` instruction stream produced by `LlvmBuilder` and serializes it
 /// cleanly to standard LLVM IR text (`.ll`) — swappable 1:1 with `libLLVM-C` / binary bitcode.
-mod compiler.emit.llvm_render_names
+proven mod compiler.emit.llvm_render_names
 
 use compiler.abi.wire
 use compiler.driver.al_pure_capi_synth
@@ -107,6 +107,11 @@ pub struct LlvmRenderNames {
             case 21 { LlvmRenderNames.putS("<4 x i32>", &out, &cur) }
             case 22 { LlvmRenderNames.putS("<2 x i64>", &out, &cur) }
             case 40 { LlvmRenderNames.putS("<4 x float>", &out, &cur) }
+            case 44 { LlvmRenderNames.putS("%al_throw", &out, &cur) }
+            case 45 { LlvmRenderNames.putS("%al_reg1", &out, &cur) }
+            case 46 { LlvmRenderNames.putS("%al_reg2", &out, &cur) }
+            case 47 { LlvmRenderNames.putS("%al_reg3", &out, &cur) }
+            case 48 { LlvmRenderNames.putS("%al_reg4", &out, &cur) }
             default { C11Buf.putW(&out, &cur, 0x343669, len: 3) }
         }
     }
@@ -297,10 +302,32 @@ pub struct LlvmRenderNames {
         LlvmRenderNames.putS(" ]\n", &out, &cur)
     }
 
+    private static fun renderRegThrowPack(dst: u32, lhs: u32, rhs: u32, aux: u64, out: inout Span<u8>, cur: inout Span<u32>) {
+        LlvmRenderNames.putS("  %rt0_", &out, &cur)
+        C11Buf.putU32(&out, &cur, dst)
+        LlvmRenderNames.putS(" = insertvalue %al_throw undef, i64 ", &out, &cur)
+        LlvmRenderNames.putRegister(&out, &cur, lhs)
+        LlvmRenderNames.putS(", 0\n  %rt1_", &out, &cur)
+        C11Buf.putU32(&out, &cur, dst)
+        LlvmRenderNames.putS(" = insertvalue %al_throw %rt0_", &out, &cur)
+        C11Buf.putU32(&out, &cur, dst)
+        LlvmRenderNames.putS(", i64 ", &out, &cur)
+        LlvmRenderNames.putRegister(&out, &cur, rhs)
+        LlvmRenderNames.putS(", 1\n  ", &out, &cur)
+        LlvmRenderNames.putRegister(&out, &cur, dst)
+        LlvmRenderNames.putS(" = insertvalue %al_throw %rt1_", &out, &cur)
+        C11Buf.putU32(&out, &cur, dst)
+        LlvmRenderNames.putS((aux & 1) != 0 ? ", i1 true, 2\n" : ", i1 false, 2\n", &out, &cur)
+    }
+
     /// Renders struct construction, field extraction, default return, and PHI nodes.
     pub static fun renderStructOps(_ op: LlvmOp, _ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32, aux: u64, out: inout Span<u8>, cur: inout Span<u32>) {
         switch op.code {
             case 36 {
+                if ty.id == 44 {
+                    LlvmRenderNames.renderRegThrowPack(dst: dst, lhs: lhs, rhs: rhs, aux: aux, &out, &cur)
+                    return
+                }
                 LlvmRenderNames.putS("  ", &out, &cur)
                 LlvmRenderNames.putRegister(&out, &cur, dst)
                 LlvmRenderNames.putS(" = insertvalue ", &out, &cur)

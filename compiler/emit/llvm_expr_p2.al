@@ -120,11 +120,12 @@ pub struct LlvmExprP2 {
         0xFFFF_FFFF
     }
 
-    /// Resolves the LLVM return type for a struct binary operator symbol `h`.
+    /// Resolves the LLVM return type for a struct binary operator symbol `h` (compact `%al_obj1..4` when eligible).
     pub static fun structOpReturnType(_ syms: Span<u64>, symCount: u32, h: u64, opCode: u32) -> LlvmTy {
         let symIdx: u32 = SemaTable.lookup(syms, symbolCount: symCount, h)
         if symIdx != 0xFFFF_FFFF {
-            return LlvmTy.fromSema(SemaTable.symbolReturnType(syms, symIdx))
+            let rt: LlvmTy = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, symIdx))
+            return rt.id == 13 ? LlvmTy.fromIdentifier(SemaTable.symbolCompactReturnTyId(syms, symCount: symCount, symIdx)) : rt
         }
         opCode <= 2 ? LlvmTy.i1() : LlvmTy.userObject()
     }
@@ -173,7 +174,8 @@ pub struct LlvmExprP2 {
         var at = Span<u32>(stack: 1)
         ar[0] = iv.reg
         at[0] = iv.ty.id
-        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ownerToken, nameToken: tokOut[0], ar, at, argc: 1, returnType: LlvmTy.userObject())
+        let cRetId: u32 = SemaTable.compactObjTyByPrefix(syms, symCount: bst[25], ownerPrefHash: SemaTable.ownerPrefixHash(src, tokens, ownerToken: ownerToken))
+        LlvmObjOps.unpackCompactToObj(&ir, &bst, LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ownerToken, nameToken: tokOut[0], ar, at, argc: 1, returnType: LlvmTy.fromIdentifier(cRetId)))
     }
 
     private static fun coerceOpRecv(_ syms: Span<u64>, _ bst: Span<u32>, opH: u64, _ val: LlvmVal, ir: inout Span<u64>, bstMut: inout Span<u32>) -> LlvmVal {
@@ -214,7 +216,7 @@ pub struct LlvmExprP2 {
         at[0] = first.ty.id
         ar[1] = second.reg
         at[1] = second.ty.id
-        let res: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: otok, nameToken: 0xFFFF_FF90 +% opCode, ar, at, argc: 2, returnType: retTy)
+        let res: LlvmVal = LlvmObjOps.unpackCompactToObj(&ir, &bst, LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: otok, nameToken: 0xFFFF_FF90 +% opCode, ar, at, argc: 2, returnType: retTy))
         if !LlvmExprP1.isNegatedStructOp(op) {
             return res
         }

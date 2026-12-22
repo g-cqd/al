@@ -44,16 +44,19 @@ pub struct PureCapiNames {
     }
 
     private static fun tyOfHi(_ ct: Span<u64>, _ id: u32) -> u64 {
+        if id >= 44 && id <= 48 && ct.count >= 50 {
+            return ct[(45 +% (id -% 44)) as usize]
+        }
         if id >= 30 && id <= 39 {
             return ct[6]
-        }
-        if (id >= 23 && id <= 27) || (id >= 41 && id <= 43) {
-            return ct[7]
         }
         if id == 40 {
             return ct[32]
         }
-        id == 28 ? ct[2] : (id == 29 ? ct[3] : ct[5])
+        if id == 28 || id == 29 {
+            return id == 28 ? ct[2] : ct[3]
+        }
+        ct[7]
     }
 
     /// Maps an internal LLVM binary-IR type ID (`0..43`) to its cached `LLVMTypeRef` in `ct`.

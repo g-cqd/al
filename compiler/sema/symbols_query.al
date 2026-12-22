@@ -9,6 +9,7 @@ use compiler.sema.symbols_defaults
 use compiler.sema.symbols_index
 use compiler.sema.symbols_meta
 use compiler.sema.symbols_overload
+use compiler.sema.symbols_proto
 use compiler.sema.symbols_ty
 
 use compiler.abi.wire
@@ -197,6 +198,60 @@ pub struct SemaQuery {
         }
         let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
         wordIdx < syms.count && ((syms[wordIdx] >> Wire.symLocalTypeBit()) & 1) != 0
+    }
+
+    /// Returns `true` iff function symbol `symbolIndex` uses the zero-global register `throws(E)` ABI (`%al_throw`).
+    pub static fun symbolUsesRegThrows(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
+        let stride: usize = SemaMeta.symStride(syms)
+        if stride < 10 || symbolIndex == 0xFFFF_FFFF {
+            return false
+        }
+        let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
+        wordIdx < syms.count && ((syms[wordIdx] >> Wire.symRegThrowsBit()) & 1) != 0
+    }
+
+    /// Returns the compact register struct return type (`%al_reg1..4`, IDs `45..48`) for struct symbol `ownerPrefHash`
+    /// (`"Owner."`) by checking its struct symbol's flattened word width (`1..4`) directly (zero extra symbol entries!).
+    pub static fun compactObjTyByName(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, nameTok: u32) -> u32 {
+        if nameTok == 0xFFFF_FFFF || (nameTok as usize) >= tokens.count || SemaProto.isBuiltinFullObjStruct(src, tokens[nameTok as usize]) {
+            return 13
+        }
+        let ss: u32 = SemaMeta.lookup(syms, symbolCount: symCount, SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: nameTok))
+        if ss == 0xFFFF_FFFF || SemaMeta.symbolFlags(syms, ss) != 0x20 {
+            return 13
+        }
+        let w: u32 = SemaIndex.symbolStructWordWidth(syms, ss)
+        (w >= 1 && w <= 4) ? (44 +% w) : 13
+    }
+
+    /// Returns the compact register struct return type (`%al_reg1..4`, IDs `45..48`) for struct symbol `ownerPrefHash`
+    /// (`"Owner."`) by scanning `syms` word 3/5 (`flags == 0x20` struct symbols store word width in word 5).
+    pub static fun compactObjTyByPrefix(_ syms: Span<u64>, symCount: u32, ownerPrefHash: u64) -> u32 {
+        if ownerPrefHash == 0 || symCount == 0 {
+            return 13
+        }
+        let stride: usize = SemaMeta.symStride(syms)
+        if stride < 10 {
+            return 13
+        }
+        let slots: usize = syms.count / stride
+        for i in 0..slots {
+            let b: usize = i *% stride
+            if syms[b] != 0 && SemaMeta.metadataFlags(syms[b +% 1]) == 0x20 && syms[b +% 8] == ownerPrefHash {
+                let w = (syms[b +% 5] & 0xFFFF_FFFF) as u32
+                return (w >= 1 && w <= 4) ? (44 +% w) : 13
+            }
+        }
+        13
+    }
+
+    /// Returns the compact register struct return type (`%al_obj1..4` -> `45..48`, else `13`) for a function symbol.
+    pub static fun symbolCompactReturnTyId(_ syms: Span<u64>, symCount: u32, _ symbolIndex: u32) -> u32 {
+        if symbolIndex == 0xFFFF_FFFF || SemaDefaults.symbolReturnType(syms, symbolIndex) != SemaTy.typeUser() {
+            return 13
+        }
+        let pref: u64 = SemaQuery.symbolReturnOwnerHash(syms, symbolIndex)
+        SemaQuery.compactObjTyByPrefix(syms, symCount: symCount, ownerPrefHash: pref)
     }
 
     /// Returns `true` iff symbol `symbolIndex` is a computed-property getter (`var name: T { ... }`).

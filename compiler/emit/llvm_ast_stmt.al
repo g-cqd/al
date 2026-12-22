@@ -20,6 +20,7 @@ use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
+use compiler.emit.llvm_pco_monoid
 use compiler.emit.llvm_proto
 use compiler.emit.llvm_raii
 use compiler.emit.llvm_render
@@ -130,7 +131,64 @@ pub struct LlvmAstStmt {
         LlvmBuilder.br(&ir, &bst, to: meta[3])
         LlvmBuilder.label(&ir, &bst, meta[3])
     }
+    private static fun stepMonoidLane(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
+        _ ctx: Span<u32>, offset: u64, laneReg: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) {
+        let ivSlot = LlvmVal(reg: ctx[0], ty: LlvmTy.pointerType())
+        let ivBase = LlvmVal(reg: ctx[1], ty: LlvmTy.i64())
+        let curIdx: LlvmVal = offset == 0 ? ivBase : LlvmBuilder.binopNuw(&ir, &bst, ivBase, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), offset))
+        LlvmBuilder.store(&ir, &bst, curIdx, into: ivSlot, ty: LlvmTy.i64())
+        let elem: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, ctx[3], &ir, &bst, &cpool), to: LlvmTy.i64())
+        let laneSlot = LlvmVal(reg: laneReg, ty: LlvmTy.pointerType())
+        let next: LlvmVal = LlvmPcoMonoid.emitCall2(fnTok: ctx[2], LlvmBuilder.load(&ir, &bst, laneSlot, LlvmTy.i64()), elem, &ir, &bst, &cpool)
+        LlvmBuilder.store(&ir, &bst, next, into: laneSlot, ty: LlvmTy.i64())
+    }
+
+    private static fun tryLowerForRange4Way(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
+        lvars: inout Span<u64>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> bool {
+        var info = Span<u32>(stack: 4)
+        if !LlvmPcoMonoid.matchAssociativeForLoop(src, tokens, ast, extra, node: node, isCtFn: bst.count >= 82 && bst[81] != 0, &info) {
+            return false
+        }
+        let accFound: LlvmVal = LlvmExprLower.lvarFind(src, tokens, info[0], lvars, bst)
+        if accFound.reg == 0xFFFF_FFFF || accFound.ty.id != 5 {
+            return false
+        }
+        let accPtr = LlvmVal(reg: accFound.reg & 0xFFFF, ty: LlvmTy.pointerType())
+        let hi: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, info[3], &ir, &bst, &cpool), to: LlvmTy.i64())
+        let ivSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64())
+        LlvmExprLower.lvarBind(src, tokens, AstArena.nodeToken(ast, node), ivSlot, LlvmTy.i64(), &lvars, &bst)
+        var lanes = Span<u32>(stack: 4)
+        var lm = Span<u32>(stack: 5)
+        LlvmPcoMonoid.emitPrologue(ivSlot: ivSlot, hi: hi, accPtr: accPtr, &lanes, &lm, &ir, &bst)
+        var ctx = Span<u32>(stack: 4)
+        ctx[0] = ivSlot.reg
+        ctx[1] = lm[3]
+        ctx[2] = info[1]
+        ctx[3] = info[2]
+        for k in 0..4 {
+            LlvmAstStmt.stepMonoidLane(src, tokens, ast, extra, syms, lvars, ctx, offset: k as u64, laneReg: lanes[k], &ir, &bst, &cpool)
+        }
+        LlvmBuilder.store(&ir, &bst, LlvmVal(reg: lm[4], ty: LlvmTy.i64()), into: ivSlot, ty: LlvmTy.i64())
+        LlvmBuilder.br(&ir, &bst, to: lm[0])
+        LlvmBuilder.label(&ir, &bst, lm[2])
+        var tm = Span<u32>(stack: 4)
+        LlvmPcoMonoid.emitTreeMergeAndTailHead(ivSlot: ivSlot, hi: hi, accPtr: accPtr, lanes, fnTok: info[1], &tm, &ir, &bst, &cpool)
+        ctx[1] = tm[3]
+        LlvmAstStmt.stepMonoidLane(src, tokens, ast, extra, syms, lvars, ctx, offset: 0, laneReg: accPtr.reg, &ir, &bst, &cpool)
+        LlvmBuilder.store(&ir, &bst, LlvmBuilder.binopNuw(&ir, &bst, LlvmVal(reg: tm[3], ty: LlvmTy.i64()), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1)), into: ivSlot, ty: LlvmTy.i64())
+        LlvmBuilder.br(&ir, &bst, to: tm[0])
+        LlvmBuilder.label(&ir, &bst, tm[2])
+        true
+    }
+
     private static fun lowerForRange(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, _ node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
+        if LlvmAstStmt.tryLowerForRange4Way(src, tokens, ast, extra, syms, &lvars, node: node, &ir, &bst, &cpool) {
+            return
+        }
         var labels = Span<u32>(stack: 3)
         var regs = Span<u32>(stack: 3)
         LlvmAstHelpers.lowerForRangeInit(src, tokens, ast, extra, syms, &lvars, node, &ir, &bst, &cpool, &labels, &regs)

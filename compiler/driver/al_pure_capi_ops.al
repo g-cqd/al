@@ -191,6 +191,20 @@ pub struct PureCapiOps {
         0
     }
 
+    private static fun lowerStructNew1(
+        _ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ vregs: Span<u64>, tyId: u32, lhs: u32, rhs: u32, aux: u64
+    ) -> u64 {
+        let b: u64 = ct[19]
+        let ty: u64 = PureCapiNames.tyOf(ct, tyId)
+        let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        if tyId == 44 {
+            let s0: u64 = PureCapiNames.c5(api[52], b, PureCapiNames.c1(api[26], ty), PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, 5), 0, em)
+            let s1: u64 = PureCapiNames.c5(api[52], b, s0, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, rhs, 5), 1, em)
+            return PureCapiNames.c5(api[52], b, s1, PureCapiNames.c3(api[24], ct[1], aux & 1, 0), 2, em)
+        }
+        PureCapiNames.c5(api[52], b, PureCapiNames.c1(api[26], ty), PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, 4), 0, em)
+    }
+
     private static fun lowerSpanOrObj(
         _ api: Span<u64>, ct: inout Span<u64>, _ src: Span<u8>, _ toks: Span<u64>,
         fnVal: u64, _ vregs: Span<u64>, bbs: inout Span<u64>, op: u32, tyId: u32, lhs: u32, rhs: u32, aux: u64
@@ -199,7 +213,6 @@ pub struct PureCapiOps {
             return PureCapiOps.lowerSpanOps(api, &ct, src, toks, fnVal, vregs, &bbs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux)
         }
         let b: u64 = ct[19]
-        let ty: u64 = PureCapiNames.tyOf(ct, tyId)
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         if op == 35 {
             return (lhs & 0xFFFF_0000) == 0xFFFF_0000
@@ -207,7 +220,7 @@ pub struct PureCapiOps {
             : PureCapiDecl.makeStrGlobal(api, ct, src, toks, ti: lhs, sid: rhs)
         }
         if op == 36 {
-            return PureCapiNames.c5(api[52], b, PureCapiNames.c1(api[26], ty), PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, 4), 0, em)
+            return PureCapiOps.lowerStructNew1(api, ct, fnVal, vregs, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux)
         }
         if op == 37 {
             let s0: u64 = PureCapiNames.c5(api[52], b, PureCapiNames.c1(api[26], ct[12]), PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, 4), 0, em)
@@ -217,20 +230,20 @@ pub struct PureCapiOps {
             return PureCapiNames.c4(api[51], b, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, tyId), rhs as u64, em)
         }
         if op == 41 {
-            return PureCapiOps.objInitConst(api, ct, aux: aux)
+            return PureCapiOps.objInitConst(api, ct, tyId: tyId, aux: aux)
         }
         if op == 42 {
-            return PureCapiNames.c5(api[52], b, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, 13), PureCapiDecl.resolveOp(api, ct, fnVal, vregs, rhs, 5), aux, em)
+            return PureCapiNames.c5(api[52], b, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, tyId), PureCapiDecl.resolveOp(api, ct, fnVal, vregs, rhs, 5), aux, em)
         }
         if op == 43 {
-            return PureCapiNames.c4(api[51], b, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, 13), rhs as u64, em)
+            return PureCapiNames.c4(api[51], b, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, PureCapiOps.resolveObjExtractTy(aux)), rhs as u64, em)
         }
         0
     }
 
-    private static fun objInitConst(_ api: Span<u64>, _ ct: Span<u64>, aux: u64) -> u64 {
-        PureCapiNames.c1(aux != 0 ? api[26] : api[25], ct[13])
-    }
+    private static fun resolveObjExtractTy(_ aux: u64) -> u32 { (aux >= 45 && aux <= 48) ? (aux as u32) : 13 }
+
+    private static fun objInitConst(_ api: Span<u64>, _ ct: Span<u64>, tyId: u32, aux: u64) -> u64 { PureCapiNames.c1(aux != 0 ? api[26] : api[25], PureCapiNames.tyOf(ct, tyId)) }
 
     private static fun lowerErrOp(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ vregs: Span<u64>, tyId: u32, lhs: u32, aux: u64) -> u64 {
         let b: u64 = ct[19]

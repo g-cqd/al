@@ -3,7 +3,7 @@
 /// Runs zero-overhead byte pre-scan (`@derive(`) on loaded source files during compile/check/verify/test/run
 /// modes and appends synthesized `extend <Struct>` methods directly into `srcPool` so `@derive(...)` works
 /// natively without a manual `al expand` step Fails closed on duplicate `@field(N)` or `> 64` observable fields.
-proven mod compiler.driver.al_pure_derive
+mod compiler.driver.al_pure_derive
 
 use compiler.ast.parse_mod
 use compiler.driver.al_pure_fs

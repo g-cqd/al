@@ -104,6 +104,16 @@ pub struct LlvmBuilder {
         LlvmVal(reg: r, ty: common)
     }
 
+    /// Emits a signed no-wrap addition (`add nsw`) after proving non-overflow and CT-6 non-secret status.
+    pub static fun binopNsw(ir: inout Span<u64>, bst: inout Span<u32>, _ lhs: LlvmVal, _ rhs: LlvmVal) -> LlvmVal {
+        let common: LlvmTy = LlvmBuilder.binCommonType(lhs, rhs)
+        let a: LlvmVal = LlvmBuilderCore.coerce(&ir, &bst, lhs, to: common)
+        let b: LlvmVal = LlvmBuilderCore.coerce(&ir, &bst, rhs, to: common)
+        let r: u32 = LlvmBuilderCore.nextVirtualRegister(&bst)
+        LlvmBuilderCore.push(&ir, &bst, LlvmOp.add(), common, dst: r, lhs: a.reg, rhs: b.reg, aux: 2)
+        LlvmVal(reg: r, ty: common)
+    }
+
     /// Emits a type-checked comparison (signed/unsigned integer or IEEE-754 ordered float), returning `i1`.
     pub static fun icmp(ir: inout Span<u64>, bst: inout Span<u32>, _ op: LlvmOp, _ lhs: LlvmVal, _ rhs: LlvmVal) -> LlvmVal {
         let common: LlvmTy = LlvmBuilder.binCommonType(lhs, rhs)
@@ -222,22 +232,68 @@ pub struct LlvmBuilder {
         LlvmVal(reg: r, ty: ty)
     }
 
+    /// Packs a zero-global register `throws(E)` return aggregate `{ val64, err64, isErr }` (`%al_throw`).
+    pub static fun packRegThrow(ir: inout Span<u64>, bst: inout Span<u32>, _ val64: LlvmVal, _ err64: LlvmVal, isErr: bool) -> LlvmVal {
+        let r: u32 = LlvmBuilderCore.nextVirtualRegister(&bst)
+        LlvmBuilderCore.push(&ir, &bst, LlvmOp.structNew1(), LlvmTy.regThrow(), dst: r, lhs: val64.reg, rhs: err64.reg, aux: isErr ? 1 : 0)
+        LlvmVal(reg: r, ty: LlvmTy.regThrow())
+    }
+
+    private static fun packCompactReturn(ir: inout Span<u64>, bst: inout Span<u32>, _ obj: LlvmVal, compactTyId: u32) -> LlvmVal {
+        let w = (compactTyId -% 44) as usize
+        let cty = LlvmTy.fromIdentifier(compactTyId)
+        var curReg: u32 = LlvmBuilderCore.nextVirtualRegister(&bst)
+        LlvmBuilderCore.push(&ir, &bst, LlvmOp.objectZero(), cty, dst: curReg, lhs: 0, rhs: 0, aux: 1)
+        for k in 0..w {
+            let wr: u32 = LlvmBuilderCore.nextVirtualRegister(&bst)
+            LlvmBuilderCore.push(&ir, &bst, LlvmOp.objectGet(), LlvmTy.i64(), dst: wr, lhs: obj.reg, rhs: k as u32, aux: 0)
+            let nr: u32 = LlvmBuilderCore.nextVirtualRegister(&bst)
+            LlvmBuilderCore.push(&ir, &bst, LlvmOp.objectSet(), cty, dst: nr, lhs: curReg, rhs: wr, aux: k as u64)
+            curReg = nr
+        }
+        LlvmVal(reg: curReg, ty: cty)
+    }
+
+    private static fun emitValueReturn(ir: inout Span<u64>, bst: inout Span<u32>, _ val: LlvmVal, expected: LlvmTy) {
+        let rv: LlvmVal = (val.ty.id == 6 && expected.id == 13) ? LlvmBuilder.load(&ir, &bst, val, LlvmTy.userObject()) : val
+        let cId: u32 = (expected.id == 13 && bst.count >= 215 && bst[214] >= 45 && bst[214] <= 48) ? bst[214] : 0
+        if cId != 0 {
+            let cv: LlvmVal = LlvmBuilder.packCompactReturn(&ir, &bst, rv, compactTyId: cId)
+            LlvmBuilderCore.push(&ir, &bst, LlvmOp.ret(), LlvmTy.fromIdentifier(cId), dst: 0, lhs: cv.reg, rhs: 0, aux: 0)
+        } else {
+            let typedV: LlvmVal = LlvmBuilderCore.coerce(&ir, &bst, rv, to: expected)
+            LlvmBuilderCore.push(&ir, &bst, LlvmOp.ret(), expected, dst: 0, lhs: typedV.reg, rhs: 0, aux: 0)
+        }
+    }
+
     pub static fun ret(ir: inout Span<u64>, bst: inout Span<u32>, _ val: LlvmVal, expected: LlvmTy) {
         if bst[3] != 0 {
+            return
+        }
+        if bst.count >= 211 && bst[210] != 0 {
+            let v64: LlvmVal = expected.id == 0 ? LlvmBuilderCore.iconst(&ir, &bst, LlvmTy.i64(), 0) : LlvmBuilderCore.coerce(&ir, &bst, val, to: LlvmTy.i64())
+            let packed: LlvmVal = LlvmBuilder.packRegThrow(&ir, &bst, v64, LlvmBuilderCore.iconst(&ir, &bst, LlvmTy.i64(), 0), isErr: false)
+            LlvmBuilderCore.push(&ir, &bst, LlvmOp.ret(), LlvmTy.regThrow(), dst: 0, lhs: packed.reg, rhs: 0, aux: 0)
+            bst[3] = 1
             return
         }
         if LlvmTy.isEquals(expected, LlvmTy.voidType()) {
             LlvmBuilderCore.push(&ir, &bst, LlvmOp.returnVoid(), LlvmTy.voidType(), dst: 0, lhs: 0, rhs: 0, aux: 0)
         } else {
-            let rv: LlvmVal = (val.ty.id == 6 && expected.id == 13) ? LlvmBuilder.load(&ir, &bst, val, LlvmTy.userObject()) : val
-            let typedV: LlvmVal = LlvmBuilderCore.coerce(&ir, &bst, rv, to: expected)
-            LlvmBuilderCore.push(&ir, &bst, LlvmOp.ret(), expected, dst: 0, lhs: typedV.reg, rhs: 0, aux: 0)
+            LlvmBuilder.emitValueReturn(&ir, &bst, val, expected: expected)
         }
         bst[3] = 1
     }
 
     pub static fun returnVoid(ir: inout Span<u64>, bst: inout Span<u32>) {
         if bst[3] != 0 {
+            return
+        }
+        if bst.count >= 211 && bst[210] != 0 {
+            let z0: LlvmVal = LlvmBuilderCore.iconst(&ir, &bst, LlvmTy.i64(), 0)
+            let packed: LlvmVal = LlvmBuilder.packRegThrow(&ir, &bst, z0, z0, isErr: false)
+            LlvmBuilderCore.push(&ir, &bst, LlvmOp.ret(), LlvmTy.regThrow(), dst: 0, lhs: packed.reg, rhs: 0, aux: 0)
+            bst[3] = 1
             return
         }
         LlvmBuilderCore.push(&ir, &bst, LlvmOp.returnVoid(), LlvmTy.voidType(), dst: 0, lhs: 0, rhs: 0, aux: 0)
@@ -249,11 +305,17 @@ pub struct LlvmBuilder {
         if bst[3] != 0 {
             return
         }
+        if bst.count >= 211 && bst[210] != 0 {
+            LlvmBuilderCore.push(&ir, &bst, LlvmOp.returnZero(), LlvmTy.regThrow(), dst: 0, lhs: 0, rhs: 0, aux: 0)
+            bst[3] = 1
+            return
+        }
         if LlvmTy.isEquals(expected, LlvmTy.voidType()) {
             LlvmBuilder.returnVoid(&ir, &bst)
             return
         }
-        LlvmBuilderCore.push(&ir, &bst, LlvmOp.returnZero(), expected, dst: 0, lhs: 0, rhs: 0, aux: 0)
+        let effTy: LlvmTy = (expected.id == 13 && bst.count >= 215 && bst[214] >= 45 && bst[214] <= 48) ? LlvmTy.fromIdentifier(bst[214]) : expected
+        LlvmBuilderCore.push(&ir, &bst, LlvmOp.returnZero(), effTy, dst: 0, lhs: 0, rhs: 0, aux: 0)
         bst[3] = 1
     }
 

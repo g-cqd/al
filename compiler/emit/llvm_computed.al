@@ -9,6 +9,7 @@ proven mod compiler.emit.llvm_computed
 use compiler.abi.wire
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_ir_ty
+use compiler.emit.llvm_obj
 use compiler.sema.symbols
 
 /// Getter / setter resolution and call emission for computed properties.
@@ -57,14 +58,17 @@ pub struct LlvmComputedOps {
         ar[0] = value.reg
         at[0] = value.ty.id
         let rty = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, sym))
-        LlvmComputedOps.hashedCall(&ir, &bst, &cpool, key: key, ar, at, argc: 1, returnType: rty)
+        let effTy: LlvmTy = rty.id == 13 ? LlvmTy.fromIdentifier(SemaTable.symbolCompactReturnTyId(syms, symCount: bst[25], sym)) : rty
+        LlvmObjOps.unpackCompactToObj(&ir, &bst, LlvmComputedOps.hashedCall(&ir, &bst, &cpool, key: key, ar, at, argc: 1, returnType: effTy))
     }
 
     /// Calls the receiver-less getter of a `static var` (symbol `sym`, key `key`).
     pub static fun emitStaticGetter(ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, _ syms: Span<u64>, sym: u32, key: u64) -> LlvmVal {
         var ar = Span<u32>(stack: 1)
         var at = Span<u32>(stack: 1)
-        LlvmComputedOps.hashedCall(&ir, &bst, &cpool, key: key, ar, at, argc: 0, returnType: LlvmTy.fromSema(SemaTable.symbolReturnType(syms, sym)))
+        let rty = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, sym))
+        let effTy: LlvmTy = rty.id == 13 ? LlvmTy.fromIdentifier(SemaTable.symbolCompactReturnTyId(syms, symCount: bst[25], sym)) : rty
+        LlvmObjOps.unpackCompactToObj(&ir, &bst, LlvmComputedOps.hashedCall(&ir, &bst, &cpool, key: key, ar, at, argc: 0, returnType: effTy))
     }
 
     /// Calls setter `setSym` (key `setKey`) with the receiver pointer `ptr` and the new value `v`.

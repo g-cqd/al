@@ -1,5 +1,5 @@
 /// Dedicated Compiler `PureCache` SHA-256 Fingerprinting & Path-Safety Suite (`proven`).
-proven mod compiler.tests.t_driver_opt_and_cache_suite
+mod compiler.tests.t_driver_opt_and_cache_suite
 
 use compiler.driver.al_pure_cache
 

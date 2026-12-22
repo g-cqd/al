@@ -271,6 +271,61 @@ pub struct LlvmObjOps {
         tmp
     }
 
+    /// Packs an internal `%al_obj` (`[64 x i64]`) into a compact exact-size register struct `%al_obj1..4` (`tyId 45..48`).
+    pub static fun packObjToCompact(ir: inout Span<u64>, bst: inout Span<u32>, _ obj: LlvmVal, compactTyId: u32) -> LlvmVal {
+        let w = (compactTyId -% 44) as usize
+        let cty = LlvmTy.fromIdentifier(compactTyId)
+        var curReg: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.objectZero(), cty, dst: curReg, lhs: 0, rhs: 0, aux: 1)
+        for k in 0..w {
+            let wr: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.objectGet(), LlvmTy.i64(), dst: wr, lhs: obj.reg, rhs: k as u32, aux: 0)
+            let nr: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.objectSet(), cty, dst: nr, lhs: curReg, rhs: wr, aux: k as u64)
+            curReg = nr
+        }
+        LlvmVal(reg: curReg, ty: cty)
+    }
+
+    /// Unpacks a compact exact-size register struct `%al_obj1..4` (`tyId 45..48`) back into `%al_obj` for local lowering.
+    pub static fun unpackCompactToObj(ir: inout Span<u64>, bst: inout Span<u32>, _ compact: LlvmVal) -> LlvmVal {
+        if compact.ty.id < 45 || compact.ty.id > 48 {
+            return compact
+        }
+        let w = (compact.ty.id -% 44) as usize
+        var curReg: u32 = LlvmObjOps.objectUndef(&ir, &bst).reg
+        for k in 0..w {
+            let wr: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.objectGet(), LlvmTy.i64(), dst: wr, lhs: compact.reg, rhs: k as u32, aux: compact.ty.id as u64)
+            let nr: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.objectSet(), LlvmTy.userObject(), dst: nr, lhs: curReg, rhs: wr, aux: k as u64)
+            curReg = nr
+        }
+        LlvmVal(reg: curReg, ty: LlvmTy.userObject())
+    }
+
+    /// Resolves the compact register struct return type (`45..48` for `%al_obj1..4`, else `13`) for a function declaration.
+    pub static fun compactReturnTyForFn(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, symCount: u32, functionNode: u32, ownerToken: u32, retId: u32
+    ) -> u32 {
+        if retId != 13 {
+            return retId
+        }
+        let isInit: bool = (AstArena.nodeAux(ast, functionNode) & 16) != 0
+        let mOff = AstArena.nodeA(ast, functionNode) as usize
+        let rtNode: u32 = mOff +% 2 < extra.count ? extra[mOff +% 2] : 0
+        var retTok: u32 = isInit ? ownerToken : (rtNode != 0 ? AstArena.nodeToken(ast, rtNode) : 0xFFFF_FFFF)
+        if !isInit && (retTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[retTok as usize], 0x666C6553, len: 4) {
+            retTok = ownerToken
+        }
+        if retTok == 0xFFFF_FFFF {
+            return 13
+        }
+        let pref: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: retTok)
+        SemaTable.compactObjTyByPrefix(syms, symCount: symCount, ownerPrefHash: pref)
+    }
+
     /// Returns `true` when `tyId` fits inside one 64-bit scalar word.
     pub static fun isSingleWordScalar(_ tyId: u32) -> bool {
         tyId != 13 && tyId != 16 && tyId != 17 && !LlvmTy.isSpan(LlvmTy.fromIdentifier(tyId))
@@ -334,8 +389,24 @@ pub struct LlvmObjOps {
         LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode(), ev.ty, dst: 0, lhs: ev.reg, rhs: 0, aux: 0)
     }
 
-    /// Stores `errorValue` and emits a default return for `throw`.
+    /// Emits a register-ABI throw return (`ret %al_throw { 0, err64, true }`) without touching global `@__al_err_flag`.
+    pub static fun emitRegThrowRet(ir: inout Span<u64>, bst: inout Span<u32>, _ errVal: LlvmVal) {
+        if bst[3] != 0 {
+            return
+        }
+        let z0: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
+        let e64: LlvmVal = LlvmBuilder.coerce(&ir, &bst, errVal, to: LlvmTy.i64())
+        let packed: LlvmVal = LlvmBuilder.packRegThrow(&ir, &bst, z0, e64, isErr: true)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.ret(), LlvmTy.regThrow(), dst: 0, lhs: packed.reg, rhs: 0, aux: 0)
+        bst[3] = 1
+    }
+
+    /// Stores `errorValue` and emits a default return for `throw` (uses register `%al_throw` when `bst[210] != 0`).
     pub static fun emitThrow(ir: inout Span<u64>, bst: inout Span<u32>, _ errorValue: LlvmVal, returnType: LlvmTy) {
+        if bst.count >= 211 && bst[210] != 0 {
+            LlvmObjOps.emitRegThrowRet(&ir, &bst, errorValue)
+            return
+        }
         LlvmObjOps.storeError(&ir, &bst, errorValue)
         LlvmBuilder.returnDefault(&ir, &bst, expected: returnType)
     }

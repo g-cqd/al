@@ -112,6 +112,7 @@ SUITES=(
     compiler/verify/simd_dfa_synth.al
     compiler/verify/spec_safety.al
     compiler/verify/spec_verify_env.al
+    compiler/verify/trust_boundary.al
     compiler/verify/spec_verify_eval.al
     compiler/verify/target_facts.al
     compiler/analyze/cfg.al
@@ -144,6 +145,7 @@ SUITES=(
     compiler/emit/llvm_render.al
     compiler/emit/llvm_obj_render.al
     compiler/emit/llvm_pco.al
+    compiler/emit/llvm_pco_monoid.al
     compiler/emit/llvm_spec_guard.al
     compiler/emit/llvm_str_ops2.al
     compiler/emit/string_decode.al
@@ -249,11 +251,16 @@ SUITES=(
     std/bench/stats.al
     std/bench/stats_compare.al
     std/collections/ring.al
+    std/compiler/algebra_opt.al
+    std/compiler/bsota_opt.al
+    std/compiler/combinatorics_opt.al
     std/compiler/egraph.al
     std/compiler/metal_emit.al
     std/compiler/pco_lower.al
     std/compiler/proof_abi.al
     std/compiler/proof_opt.al
+    std/compiler/sota_pipeline.al
+    std/compiler/theory_opt.al
     std/compiler/tpde_arm64.al
     std/compiler/tpde_obj.al
     std/compiler/tpde_x86_64.al
@@ -276,6 +283,7 @@ SUITES=(
     std/core/lazy.al
     std/core/metrics.al
     std/core/niche_pack.al
+    std/core/radix_search.al
     std/core/ops.al
     std/core/path.al
     std/core/protocols.al
@@ -441,6 +449,7 @@ SUITES=(
     std/text/diff.al
     std/text/glob.al
     std/text/interner.al
+    std/text/keyword_mph.al
     std/text/log_scan.al
     std/text/markup/entities.al
     std/text/markup/escape.al

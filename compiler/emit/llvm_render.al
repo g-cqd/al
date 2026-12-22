@@ -44,7 +44,7 @@ pub struct LlvmRender {
         }
         else {
             switch op.code {
-                case 5 { LlvmRenderNames.putS(aux == 1 ? "add nuw " : "add ", &out, &cur) }
+                case 5 { LlvmRenderNames.putS(aux == 1 ? "add nuw " : (aux == 2 ? "add nsw " : "add "), &out, &cur) }
                 case 6 { LlvmRenderNames.putS("sub ", &out, &cur) }
                 case 7 { LlvmRenderNames.putS("mul ", &out, &cur) }
                 case 8 { LlvmRenderNames.putS("udiv ", &out, &cur) }

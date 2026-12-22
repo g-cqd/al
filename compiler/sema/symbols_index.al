@@ -169,6 +169,7 @@ pub struct SemaIndex {
             syms[sb +% 6] = packedOffs
             syms[sb +% 7] = packedWids
         }
+        SemaProto.stampStructPrefixHash(src, tokens, ast, stateNode: stateNode, stateToken: stateToken, sidx: sidx, stride: stride, &syms)
         let sAux: u32 = AstArena.nodeAux(ast, stateNode)
         if sb +% 9 < syms.count {
             if defFields > 0 {

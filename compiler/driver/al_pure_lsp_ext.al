@@ -1,5 +1,5 @@
 /// LSP 3.17 Extended Handlers (`al lsp 1.3`): cross-file `use` definition/hover, `completion`, `rename`, `codeLens`, `formatting`.
-proven mod compiler.driver.al_pure_lsp_ext
+mod compiler.driver.al_pure_lsp_ext
 
 use compiler.driver.al_pure_fs
 use compiler.driver.al_pure_lsp_util

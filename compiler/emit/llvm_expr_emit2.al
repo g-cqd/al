@@ -218,18 +218,28 @@ pub struct LlvmExprEmit2 {
     }
 
     /// Emits a non-short-circuit binary operator from pre-evaluated `(lRaw, rRaw)`.
+    private static fun tryEmitNoWrapAdd(l: LlvmVal, r: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        if l.ty.id >= 2 && l.ty.id <= 5 && r.ty.id >= 2 && r.ty.id <= 5 {
+            return LlvmBuilder.binopNuw(&ir, &bst, l, r)
+        }
+        (LlvmTy.isSigned(l.ty) && LlvmTy.isSigned(r.ty) && l.ty.id != 17 && r.ty.id != 17)
+        ? LlvmBuilder.binopNsw(&ir, &bst, l, r)
+        : LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
     private static fun tryEmitPcoBinOp(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, op: u32, node: u32, l: LlvmVal, r: LlvmVal,
         ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
-        let isUnsignedPair: bool = l.ty.id >= 2 && l.ty.id <= 5 && r.ty.id >= 2 && r.ty.id <= 5
-        if op == 52 && isUnsignedPair && (bst.count < 82 || bst[81] == 0) {
-            return LlvmBuilder.binopNuw(&ir, &bst, l, r)
+        let isCt: bool = bst.count >= 82 && bst[81] != 0
+        let egV: LlvmVal = LlvmPco.tryFoldEgraphIdentity(src, tokens, ast, op: op, node: node, l: l, r: r, isCtFn: isCt, &ir, &bst)
+        if egV.ty.id != 0 {
+            return egV
         }
-        if op == 55 {
-            return LlvmPco.tryEmitNarrowBarrett(src, tokens, ast, node: node, l: l, &ir, &bst)
+        if op == 52 && !isCt {
+            return LlvmExprEmit2.tryEmitNoWrapAdd(l: l, r: r, &ir, &bst)
         }
-        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        op == 55 ? LlvmPco.tryEmitNarrowBarrett(src, tokens, ast, node: node, l: l, &ir, &bst) : LlvmVal(reg: 0, ty: LlvmTy.voidType())
     }
 
     pub static fun finishBinaryOp(

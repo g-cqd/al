@@ -473,6 +473,4 @@ pub struct SemaDefaults {
         let tag = (((h ^ (h >> 32)) ^ (h >> 16)) & 0xFFFF) as u32
         tag != 0 ? tag : 1
     }
-
-    /// Computes FNV-1a hash of `Owner.name_ov<hex3>` matching `PureCapiOps.fnQualHash48` for overloaded methods.
 }

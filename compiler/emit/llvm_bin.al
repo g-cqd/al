@@ -12,6 +12,7 @@ use compiler.emit.llvm_expr_init
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
 use compiler.emit.llvm_obj
+use compiler.emit.llvm_pco
 use compiler.emit.llvm_proto
 use compiler.emit.llvm_spec_guard
 use compiler.emit.llvm_sync
@@ -52,12 +53,19 @@ pub struct LlvmBinEmit {
         LlvmObjOps.bindFunctionParam(src, tokens, ast, syms, pn: pn, paramIdx: idx as u32, pty: pty, ownerToken: ownerToken, &lvars, &ir, &bst)
     }
 
-    private static fun setThrowsType(_ ast: Span<u32>, _ extra: Span<u32>, metadataOffset: usize, bst: inout Span<u32>) {
+    private static fun setThrowsType(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, functionNode: u32, ownerToken: u32, metadataOffset: usize, retId: u32, bst: inout Span<u32>
+    ) {
         if bst.count < 82 {
             return
         }
         let throwsN: u32 = metadataOffset +% 4 < extra.count ? extra[metadataOffset +% 4] : 0
         bst[80] = throwsN != 0 ? AstArena.nodeToken(ast, throwsN) : 0xFFFF_FFFF
+        if bst.count >= 215 {
+            bst[210] = LlvmPco.isRegThrowsFn(src, tokens, ast, extra, syms, symCount: bst[25], metadataOffset: metadataOffset, retId: retId) ? 1 : 0
+            bst[214] = (bst[210] == 0 && retId == 13) ? LlvmObjOps.compactReturnTyForFn(src, tokens, ast, extra, syms, symCount: bst[25], functionNode: functionNode, ownerToken: ownerToken, retId: retId) : 0
+        }
     }
 
     private static fun needsOpaqueSpecs(_ ast: Span<u32>, _ extra: Span<u32>, _ bst: Span<u32>, pOffset: usize, pCount: usize) -> bool {
@@ -150,6 +158,13 @@ pub struct LlvmBinEmit {
         }
     }
 
+    private static fun effectiveRetId(_ bst: Span<u32>, _ retId: u32) -> u32 {
+        if bst.count >= 211 && bst[210] != 0 {
+            return LlvmTy.regThrow().id
+        }
+        (retId == 13 && bst.count >= 215 && bst[214] >= 45 && bst[214] <= 48) ? bst[214] : retId
+    }
+
     private static fun activeSpecTag(_ bst: Span<u32>) -> u32 {
         bst.count >= 255 ? bst[254] : 0
     }
@@ -175,7 +190,7 @@ pub struct LlvmBinEmit {
         LlvmBuilder.initialize(&bst)
         bst[24] = returnType.id
         bst[26] = cur.count >= 10 ? cur[9] : 0
-        LlvmBinEmit.setThrowsType(ast, extra, metadataOffset: metadataOffset, &bst)
+        LlvmBinEmit.setThrowsType(src, tokens, ast, extra, syms, functionNode: functionNode, ownerToken: ownerToken, metadataOffset: metadataOffset, retId: returnType.id, &bst)
         LlvmBinEmit.checkConstDecl(src, tokens, ast, extra, syms, ownerToken: ownerToken, functionNode: functionNode, &bst)
         var packed = Span<u64>(stack: 2)
         LlvmBinEmit.checkTargetReserved(src, tokens, tok: AstArena.nodeToken(ast, functionNode), &bst)
@@ -196,7 +211,7 @@ pub struct LlvmBinEmit {
         LlvmObjOps.emitInitOrDefaultReturn(&ir, &bst, isInit: isInit, initSelf: initSelf, expected: returnType)
         LlvmBinPack.flushMeta(bst, &cur)
         let emitNameTok: u32 = LlvmBinPack.emitFunNameToken(src, tokens, ast, extra, syms, symCount: bst[25], ownerToken: ownerToken, functionNode: functionNode, pOffset: pOffset, pCount: pCount, specTag: LlvmBinEmit.activeSpecTag(bst))
-        let w0: u64 = LlvmBinPack.packHeader(flags: LlvmBinPack.packFnFlags(ast, extra, functionNode: functionNode, ownerToken: ownerToken, pOffset: pOffset, pCount: pCount), returnIdentifier: returnType.id, pCount: pCount, testIdentifier: 0)
+        let w0: u64 = LlvmBinPack.packHeader(flags: LlvmBinPack.packFnFlags(ast, extra, functionNode: functionNode, ownerToken: ownerToken, pOffset: pOffset, pCount: pCount), returnIdentifier: LlvmBinEmit.effectiveRetId(bst, returnType.id), pCount: pCount, testIdentifier: 0)
         let emitOwnerTok: u32 = LlvmProto.packedOwnerToken(ownerToken: ownerToken, bst)
         LlvmBinPack.writeRecord(w0, (emitOwnerTok as u64) | ((emitNameTok as u64) << 32), (bst[0] as u64) | ((bst[6] as u64) << 32), packed[0], packed[1], ir, cpool, &binaryOutput, &cur)
         LlvmBinEmit.packPendingAsyncThunks(src, tokens, ast, extra, syms, lvars, &ir, &bst, &cpool, &binaryOutput, &cur)

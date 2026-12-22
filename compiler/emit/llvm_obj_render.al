@@ -3,7 +3,7 @@
 /// Extends `LlvmBuilder` and `LlvmRender` with zero-string-concatenation typed opcodes:
 /// - `41` (`obj_zero`), `42` (`obj_set`), `43` (`obj_get`): universal `[8 x i64]` value-struct ops
 /// - `44` (`err_op`): typed `throws`/`try`/`throw`/`do-catch` global error channel ops
-mod compiler.emit.llvm_obj_render
+proven mod compiler.emit.llvm_obj_render
 
 use compiler.emit.llvm_obj
 
@@ -61,12 +61,16 @@ pub struct LlvmObjRender {
             case 41 {
                 LlvmObjRender.putS("  ", &out, &cur)
                 LlvmObjRender.putRegister(&out, &cur, dst)
-                LlvmObjRender.putS(aux != 0 ? " = insertvalue %al_obj undef, i64 0, 0\n" : " = insertvalue %al_obj zeroinitializer, i64 0, 0\n", &out, &cur)
+                LlvmObjRender.putS(" = insertvalue ", &out, &cur)
+                LlvmObjRender.putTypeQuick(&out, &cur, ty)
+                LlvmObjRender.putS(aux != 0 ? " undef, i64 0, 0\n" : " zeroinitializer, i64 0, 0\n", &out, &cur)
             }
             case 42 {
                 LlvmObjRender.putS("  ", &out, &cur)
                 LlvmObjRender.putRegister(&out, &cur, dst)
-                LlvmObjRender.putS(" = insertvalue %al_obj ", &out, &cur)
+                LlvmObjRender.putS(" = insertvalue ", &out, &cur)
+                LlvmObjRender.putTypeQuick(&out, &cur, ty)
+                C11Buf.putB(&out, &cur, 32)
                 LlvmObjRender.putRegister(&out, &cur, lhs)
                 LlvmObjRender.putS(", i64 ", &out, &cur)
                 LlvmObjRender.putRegister(&out, &cur, rhs)
@@ -77,7 +81,9 @@ pub struct LlvmObjRender {
             case 43 {
                 LlvmObjRender.putS("  ", &out, &cur)
                 LlvmObjRender.putRegister(&out, &cur, dst)
-                LlvmObjRender.putS(" = extractvalue %al_obj ", &out, &cur)
+                LlvmObjRender.putS(" = extractvalue ", &out, &cur)
+                LlvmObjRender.putTypeQuick(&out, &cur, aux >= 45 && aux <= 48 ? LlvmTy.fromIdentifier(aux as u32) : LlvmTy.userObject())
+                C11Buf.putB(&out, &cur, 32)
                 LlvmObjRender.putRegister(&out, &cur, lhs)
                 LlvmObjRender.putS(", ", &out, &cur)
                 C11Buf.putU32(&out, &cur, rhs)
@@ -196,6 +202,14 @@ pub struct LlvmObjRender {
         }
     }
 
+    private static fun effectiveHeaderReturnType(_ bst: Span<u32>) -> LlvmTy {
+        if bst.count >= 211 && bst[210] != 0 {
+            return LlvmTy.regThrow()
+        }
+        let id: u32 = (bst.count >= 215 && bst[214] >= 45 && bst[214] <= 48) ? bst[214] : bst[24]
+        LlvmTy.fromIdentifier(id)
+    }
+
     /// Emits `define [internal] <ret> @[Owner__]name(<params>) nounwind {\nentry:\n`.
     pub static fun renderFunctionHeader(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -203,12 +217,17 @@ pub struct LlvmObjRender {
         functionNode: u32, ownerToken: u32, pOffset: usize, pCount: usize,
         out: inout Span<u8>, cur: inout Span<u32>
     ) {
-        let returnType = LlvmTy.fromIdentifier(bst[24])
+        let returnType: LlvmTy = LlvmObjRender.effectiveHeaderReturnType(bst)
         let symbolCount: u32 = bst[25]
         C11Buf.putW(&out, &cur, 0x20656E69666564, len: 7)
         if ownerToken != 0xFFFF_FFFF {
             C11Buf.putW(&out, &cur, 0x6C616E7265746E69, len: 8)
             C11Buf.putB(&out, &cur, 32)
+        }
+        if bst.count >= 216 && bst[215] > 0 && returnType.id == 5 {
+            LlvmObjRender.putS("range(i64 0, ", &out, &cur)
+            C11Buf.putU32(&out, &cur, bst[215])
+            LlvmObjRender.putS(") ", &out, &cur)
         }
         LlvmObjRender.putTypeQuick(&out, &cur, returnType)
         C11Buf.putW(&out, &cur, 0x4020, len: 2)
@@ -266,6 +285,11 @@ pub struct LlvmObjRender {
             case 21 { LlvmObjRender.putS("<4 x i32>", &out, &cur) }
             case 22 { LlvmObjRender.putS("<2 x i64>", &out, &cur) }
             case 40 { LlvmObjRender.putS("<4 x float>", &out, &cur) }
+            case 44 { LlvmObjRender.putS("%al_throw", &out, &cur) }
+            case 45 { LlvmObjRender.putS("%al_reg1", &out, &cur) }
+            case 46 { LlvmObjRender.putS("%al_reg2", &out, &cur) }
+            case 47 { LlvmObjRender.putS("%al_reg3", &out, &cur) }
+            case 48 { LlvmObjRender.putS("%al_reg4", &out, &cur) }
             default { C11Buf.putW(&out, &cur, 0x343669, len: 3) }
         }
     }

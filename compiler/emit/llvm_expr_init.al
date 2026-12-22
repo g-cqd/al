@@ -79,7 +79,8 @@ pub struct LlvmExprInit {
         var at = Span<u32>(stack: 1)
         ar[0] = argVal.reg
         at[0] = argVal.ty.id
-        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ownerToken, nameToken: tokOut[0], ar, at, argc: 1, returnType: LlvmTy.userObject())
+        let cRetId: u32 = SemaTable.compactObjTyByPrefix(syms, symCount: bst[25], ownerPrefHash: SemaTable.ownerPrefixHash(src, tokens, ownerToken: ownerToken))
+        LlvmObjOps.unpackCompactToObj(&ir, &bst, LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ownerToken, nameToken: tokOut[0], ar, at, argc: 1, returnType: LlvmTy.fromIdentifier(cRetId)))
     }
 
     private static fun tryLowerStructSpecialInit(

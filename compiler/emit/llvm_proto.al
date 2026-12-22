@@ -126,7 +126,8 @@ pub struct LlvmProto {
         at[0] = seqPtr.ty.id
         let mkO: u32 = Wire.calleeTag() | ((mkKey & Wire.calleeKeyMask()) as u32)
         let mkN = ((mkKey >> 16) & 0xFFFF_FFFF) as u32
-        let itVal: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: mkO, nameToken: mkN, ar, at, argc: 1, returnType: LlvmTy.userObject())
+        let mkRetId: u32 = mkSym != 0xFFFF_FFFF ? SemaTable.symbolCompactReturnTyId(syms, symCount: bst[25], mkSym) : 13
+        let itVal: LlvmVal = LlvmObjOps.unpackCompactToObj(&ir, &bst, LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: mkO, nameToken: mkN, ar, at, argc: 1, returnType: LlvmTy.fromIdentifier(mkRetId)))
         let itSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
         LlvmBuilder.store(&ir, &bst, itVal, into: itSlot, ty: LlvmTy.userObject())
         let lc: u32 = LlvmBuilder.nextLabel(&bst)
@@ -139,7 +140,8 @@ pub struct LlvmProto {
         at[0] = LlvmTy.pointerType().id
         let nxO: u32 = Wire.calleeTag() | ((nxKey & Wire.calleeKeyMask()) as u32)
         let nxN = ((nxKey >> 16) & 0xFFFF_FFFF) as u32
-        let optVal: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: nxO, nameToken: nxN, ar, at, argc: 1, returnType: LlvmTy.userObject())
+        let nxRetId: u32 = nxSym != 0xFFFF_FFFF ? SemaTable.symbolCompactReturnTyId(syms, symCount: bst[25], nxSym) : 13
+        let optVal: LlvmVal = LlvmObjOps.unpackCompactToObj(&ir, &bst, LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: nxO, nameToken: nxN, ar, at, argc: 1, returnType: LlvmTy.fromIdentifier(nxRetId)))
         let tagV: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, optVal, fieldIndex: 0, fieldType: LlvmTy.i64())
         let hasV: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpNotEquals(), tagV, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0))
         LlvmBuilder.conditionBranch(&ir, &bst, hasV, thenL: lb, elseL: le)

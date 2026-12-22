@@ -88,13 +88,14 @@ pub struct LlvmStrOps {
             var at = Span<u32>(stack: 1)
             ar[0] = argV.reg
             at[0] = argV.ty.id
+            let cRetId: u32 = SemaTable.compactObjTyByPrefix(syms, symCount: bst[25], ownerPrefHash: ownerPrefix)
             if ownerToken != 0xFFFF_FFFF {
-                return LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ownerToken, nameToken: LlvmStrOps.stringLiteralInitSynthTok(), ar, at, argc: 1, returnType: LlvmTy.userObject())
+                return LlvmObjOps.unpackCompactToObj(&ir, &bst, LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ownerToken, nameToken: LlvmStrOps.stringLiteralInitSynthTok(), ar, at, argc: 1, returnType: LlvmTy.fromIdentifier(cRetId)))
             }
             let fh: u64 = LlvmStrOps.stringLiteralFnMapHash(ownerPrefix)
             let ot: u32 = Wire.calleeTag() | ((fh & Wire.calleeKeyMask()) as u32)
             let nt = ((fh >> 16) & 0xFFFF_FFFF) as u32
-            return LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ot, nameToken: nt, ar, at, argc: 1, returnType: LlvmTy.userObject())
+            return LlvmObjOps.unpackCompactToObj(&ir, &bst, LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ot, nameToken: nt, ar, at, argc: 1, returnType: LlvmTy.fromIdentifier(cRetId)))
         }
         if LlvmStrOps.isSubstringPrefixHash(ownerPrefix) {
             return LlvmStrOps.emitSubstringLit(src, tokens, ast, litNode: litNode, &ir, &bst, &cpool)

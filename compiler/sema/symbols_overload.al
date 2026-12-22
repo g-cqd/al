@@ -418,10 +418,11 @@ pub struct SemaOverload {
 
     /// Marks a method whose receiver is owned (`consuming fun` / `move self`: param aux mode `2` with bit `0x8000`) in
     /// `syms[sbase+9]` bit 44, so callers can end the receiver's lifetime.
-    /// Registers the declared `throws(E)` error type of `functionNode` at synthetic slot `15` so `do/catch` binds `err` with exact type (`%al_obj` vs `i64`) and owner.
+    /// Registers the declared `throws(E)` error type of `functionNode` at synthetic slot `15` and marks
+    /// `Wire.symRegThrowsBit()` when eligible for zero-global register `throws(E)` ABI (`%al_throw`).
     private static fun registerThrowsErrorOwner(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        functionNode: u32, fnKey: u64, fileIdentifier: u32,
+        functionNode: u32, retSemaTy: u32, fnKey: u64, fileIdentifier: u32, sbase: usize, stride: usize,
         syms: inout Span<u64>, symbolState: inout Span<u32>
     ) {
         let metaOff = AstArena.nodeA(ast, functionNode) as usize
@@ -431,6 +432,10 @@ pub struct SemaOverload {
         }
         let errTok: u32 = AstArena.nodeToken(ast, throwsN)
         let errTy: u32 = SemaMeta.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolState[0], throwsN)
+        let isScalarRet: bool = retSemaTy == SemaTy.typeVoid() || (retSemaTy >= 1 && retSemaTy <= 10) || retSemaTy == 40 || retSemaTy == 41
+        if isScalarRet && errTy != SemaTy.typeUser() && stride >= 10 && sbase +% 9 < syms.count {
+            syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << Wire.symRegThrowsBit())
+        }
         let epKey: u64 = SemaOverload.paramEnumPrefixKey(fnKey, 15)
         let prefH: u64 = SemaMeta.ownerPrefixHash(src, tokens, ownerToken: errTok)
         SemaDefaults.registerEntry(epKey, returnType: errTy, parameterCount: 0, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: errTok, node: 0, nameToken: 0, packed: prefH, &syms, &symbolState)
@@ -466,7 +471,7 @@ pub struct SemaOverload {
             syms[sbase +% 8] = (effRt as u64) | ((meta[2] as u64) << 32)
         }
         SemaOverload.registerParamEnumOwners(meta[6] as usize, meta[7], fnKey: syms[sbase], src, tokens, ast, extra, fileIdentifier: meta[2], &syms, &symbolState)
-        SemaOverload.registerThrowsErrorOwner(src, tokens, ast, extra, functionNode: functionNode, fnKey: syms[sbase], fileIdentifier: meta[2], &syms, &symbolState)
+        SemaOverload.registerThrowsErrorOwner(src, tokens, ast, extra, functionNode: functionNode, retSemaTy: meta[0], fnKey: syms[sbase], fileIdentifier: meta[2], sbase: sbase, stride: stride, &syms, &symbolState)
         SemaOverload.registerOverloadDefaultAliases(src, tokens, ast, extra, meta, functionNode: functionNode, sbase: sbase, stride: stride, &syms, &symbolState)
         SemaOverload.registerInitAliases(src, tokens, ast, extra, meta, sbase: sbase, stride: stride, &syms, &symbolState)
     }

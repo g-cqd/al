@@ -9,6 +9,7 @@ use compiler.driver.al_pure_fs
 use compiler.driver.al_pure_lint_dir
 use compiler.driver.al_pure_llvm
 use compiler.driver.al_pure_llvm_link
+use compiler.driver.al_pure_llvm_opt
 use compiler.driver.al_pure_par
 use compiler.driver.al_pure_tools
 use compiler.lint.linter
@@ -58,7 +59,7 @@ pub struct PureCliAux {
     }
 
     pub static fun useParallelShards(modeCode: u32, fileCount: usize, optFlags: u32) -> bool {
-        modeCode == 7 && fileCount >= 16 && (optFlags & 8) == 0 && (optFlags & 256) == 0
+        modeCode == 7 && fileCount >= 16 && (optFlags & 8) == 0 && (optFlags & 256) == 0 && (optFlags & 491_520) == 0
     }
 
     pub static fun isOptLevelFlag(_ arg: Str) -> bool {
@@ -71,6 +72,7 @@ pub struct PureCliAux {
             || PureFS.strEquals(arg, "--split-secrets-dmp") || PureFS.strEquals(arg, "--certify-rup")
             || PureFS.strEquals(arg, "--check") || PureFS.strEquals(arg, "-i")
             || PureFS.strEquals(arg, "--in-place") || PureFS.strEquals(arg, "--cert-ct")
+            || PureLlvmOpt.isSotaFlag(arg)
     }
 
     pub static fun isFlag(_ arg: Str) -> bool {
@@ -361,7 +363,7 @@ pub struct PureCliAux {
         if PureFS.strEquals(arg, "--cert-ct") {
             return curFlags | 16_384
         }
-        curFlags
+        PureLlvmOpt.parseSotaFlag(arg, curFlags: curFlags)
     }
 
     pub static fun parseOptFlag(_ arg: Str, curFlags: u32) -> u32 {

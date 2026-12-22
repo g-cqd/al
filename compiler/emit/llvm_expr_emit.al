@@ -303,34 +303,87 @@ pub struct LlvmExprEmit {
         LlvmExprEmit.emitTryBranch(v: v, &ir, &bst)
     }
 
-    /// Emits `try expr` error-propagation branch from pre-evaluated `v`.
-    pub static fun emitTryBranch(v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        let err: LlvmVal = LlvmObjOps.checkError(&ir, &bst)
-        let lError: u32 = LlvmBuilder.nextLabel(&bst)
+    private static fun emitRegErrSpillBranch(
+        v: LlvmVal, err: LlvmVal, errReg: u32, catchTag: u32, hasPendingDefer: bool,
+        ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        let lStore: u32 = LlvmBuilder.nextLabel(&bst)
         let lValid: u32 = LlvmBuilder.nextLabel(&bst)
-        let catchTag: u32 = bst.count >= 31 ? bst[30] : 0
-        let hasPendingDefer: bool = bst.count >= 80 && bst[32] > (catchTag != 0 ? bst[57] : 0)
+        LlvmBuilder.conditionBranch(&ir, &bst, err, thenL: lStore, elseL: lValid)
+        LlvmBuilder.label(&ir, &bst, lStore)
+        LlvmObjOps.storeError(&ir, &bst, LlvmVal(reg: errReg, ty: LlvmTy.i64()))
         if hasPendingDefer {
             let cnt = bst[58] as usize
-            if cnt >= 16 {
-                if bst.count >= 32 {
-                    bst[31] = bst[31] +% 1
-                }
-                return v
+            let lErr: u32 = LlvmBuilder.nextLabel(&bst)
+            if cnt < 16 {
+                bst[59 +% cnt] = lErr
+                bst[58] = (cnt +% 1) as u32
+                LlvmBuilder.br(&ir, &bst, to: lErr)
+            } else {
+                bst[31] = bst[31] +% 1
+                LlvmBuilder.br(&ir, &bst, to: lValid)
             }
-            LlvmBuilder.conditionBranch(&ir, &bst, err, thenL: lError, elseL: lValid)
-            bst[59 +% cnt] = lError
-            bst[58] = (cnt +% 1) as u32
-            LlvmBuilder.label(&ir, &bst, lValid)
-            return v
-        }
-        LlvmBuilder.conditionBranch(&ir, &bst, err, thenL: catchTag != 0 ? (catchTag -% 1) : lError, elseL: lValid)
-        if catchTag == 0 {
-            LlvmBuilder.label(&ir, &bst, lError)
+        } else if catchTag != 0 {
+            LlvmBuilder.br(&ir, &bst, to: catchTag -% 1)
+        } else {
             LlvmBuilder.returnDefault(&ir, &bst, expected: LlvmTy.fromIdentifier(bst[24]))
         }
         LlvmBuilder.label(&ir, &bst, lValid)
         v
+    }
+
+    private static fun emitDeferTryBranch(v: LlvmVal, err: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        let lError: u32 = LlvmBuilder.nextLabel(&bst)
+        let lValid: u32 = LlvmBuilder.nextLabel(&bst)
+        let cnt = bst[58] as usize
+        if cnt >= 16 {
+            bst[31] = bst[31] +% 1
+            return v
+        }
+        LlvmBuilder.conditionBranch(&ir, &bst, err, thenL: lError, elseL: lValid)
+        bst[59 +% cnt] = lError
+        bst[58] = (cnt +% 1) as u32
+        LlvmBuilder.label(&ir, &bst, lValid)
+        v
+    }
+
+    private static fun emitDirectTryBranch(v: LlvmVal, err: LlvmVal, useRegErr: bool, errReg: u32, catchTag: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        let lError: u32 = LlvmBuilder.nextLabel(&bst)
+        let lValid: u32 = LlvmBuilder.nextLabel(&bst)
+        LlvmBuilder.conditionBranch(&ir, &bst, err, thenL: catchTag != 0 ? (catchTag -% 1) : lError, elseL: lValid)
+        if catchTag == 0 {
+            LlvmBuilder.label(&ir, &bst, lError)
+            if useRegErr {
+                LlvmObjOps.emitRegThrowRet(&ir, &bst, LlvmVal(reg: errReg, ty: LlvmTy.i64()))
+            } else {
+                LlvmBuilder.returnDefault(&ir, &bst, expected: LlvmTy.fromIdentifier(bst[24]))
+            }
+        }
+        LlvmBuilder.label(&ir, &bst, lValid)
+        v
+    }
+
+    private static fun shouldSpillRegErr(useRegErr: bool, hasPendingDefer: bool, catchTag: u32, _ bst: Span<u32>) -> bool {
+        useRegErr && (hasPendingDefer || catchTag != 0 || bst[210] == 0)
+    }
+
+    /// Emits `try expr` error-propagation branch from pre-evaluated `v` (zero-global when `bst[211] != 0`).
+    pub static fun emitTryBranch(v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        let useRegErr: bool = bst.count >= 214 && bst[211] != 0
+        let errReg: u32 = useRegErr ? bst[212] : 0
+        let err: LlvmVal = useRegErr ? LlvmVal(reg: bst[213], ty: LlvmTy.i1()) : LlvmObjOps.checkError(&ir, &bst)
+        if bst.count >= 214 {
+            bst[211] = 0
+        }
+        let catchTag: u32 = bst.count >= 31 ? bst[30] : 0
+        let hasPendingDefer: bool = bst.count >= 80 && bst[32] > (catchTag != 0 ? bst[57] : 0)
+        if LlvmExprEmit.shouldSpillRegErr(useRegErr: useRegErr, hasPendingDefer: hasPendingDefer, catchTag: catchTag, bst) {
+            return LlvmExprEmit.emitRegErrSpillBranch(v: v, err: err, errReg: errReg, catchTag: catchTag, hasPendingDefer: hasPendingDefer, &ir, &bst)
+        }
+        if hasPendingDefer {
+            return LlvmExprEmit.emitDeferTryBranch(v: v, err: err, &ir, &bst)
+        }
+        LlvmExprEmit.emitDirectTryBranch(v: v, err: err, useRegErr: useRegErr, errReg: errReg, catchTag: catchTag, &ir, &bst)
     }
 
     /// Emits unary operator (`-`, `*` typed-pointer deref, `~`, `!`) from pre-evaluated operand `sub`.

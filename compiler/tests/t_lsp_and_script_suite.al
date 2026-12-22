@@ -1,5 +1,5 @@
 /// Dedicated Pure Compiler Unit Test Suite for `al lsp 1.3`, `al doc`/`al mutate` & `al -e`/`#!/usr/bin/env al` Scripting (`proven`).
-proven mod compiler.tests.t_lsp_and_script_suite
+mod compiler.tests.t_lsp_and_script_suite
 
 use compiler.driver.al_pure_dev_tools
 use compiler.driver.al_pure_lsp_ext

@@ -72,6 +72,7 @@ pub struct PureCapiRtCore {
         api[116] = PureCapiRtCore.sym(lib, "LLVMCreateStringAttribute")
         api[117] = PureCapiRtCore.sym(lib, "LLVMSetFunctionCallConv")
         api[118] = PureCapiRtCore.sym(lib, "LLVMSetInstructionCallConv")
+        api[119] = PureCapiRtCore.sym(lib, "LLVMBuildNSWAdd")
     }
 
     pub static fun loadPart2(_ lib: Str, api: inout Span<u64>) {
@@ -275,6 +276,19 @@ pub struct PureCapiRtCore {
         let ncK: u64 = capK != 0 ? capK : PureCapiRtCore.c2(api[7], unsafe { UnsafeRawBuffer.pointerToU64("nocapture") }, 9)
         ct[41] = ncK != 0 ? PureCapiRtCore.c3(api[8], ctx, ncK, 0) : 0
         ct[42] = mk != 0 ? PureCapiRtCore.c3(api[8], ctx, mk, 13) : 0
+        if ct.count >= 50 {
+            let rt: u64 = PureCapiRtCore.c2(api[21], ctx, unsafe { UnsafeRawBuffer.pointerToU64("al_throw") })
+            var f3 = Span<u64>(stack: 4)
+            f3[0] = ct[5]
+            f3[1] = ct[5]
+            f3[2] = ct[1]
+            let _sr: u64 = PureCapiRtCore.c4(api[22], rt, unsafe { UnsafeRawBuffer.pointerToU64(f3.ptr) }, 3, 0)
+            ct[45] = rt
+            ct[46] = PureCapiRtCore.c2(api[23], ct[5], 1)
+            ct[47] = PureCapiRtCore.c2(api[23], ct[5], 2)
+            ct[48] = PureCapiRtCore.c2(api[23], ct[5], 3)
+            ct[49] = PureCapiRtCore.c2(api[23], ct[5], 4)
+        }
     }
 
     private static fun initProfAndInlineMeta(_ api: Span<u64>, ctx: u64, ct: inout Span<u64>) {

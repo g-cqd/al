@@ -4,7 +4,7 @@
 /// `8` linear, `16` borrowed linear; bits `8..31`: the declaring token), and
 /// `owners[i]` (type name token, or `0xFFFF_FFFF`). `state[0]` is the entry count, `state[1]` the error count.
 /// Scopes are restored by truncating the count; branch merges OR the consumed bits.
-mod compiler.verify.ownership_env
+proven mod compiler.verify.ownership_env
 
 use compiler.ast.arena
 use compiler.parser.cursor

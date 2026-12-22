@@ -449,12 +449,17 @@ pub struct LlvmExprP4 {
         }
         let ch: u64 = SemaTable.symbolPackedWord(syms, dfSym)
         let rTy = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, dfSym))
+        let tgtSym: u32 = rTy.id == 13 ? SemaTable.lookup(syms, symbolCount: bst[25], ch) : 0xFFFF_FFFF
+        let effTy: LlvmTy = tgtSym != 0xFFFF_FFFF ? LlvmTy.fromIdentifier(SemaTable.symbolCompactReturnTyId(syms, symCount: bst[25], tgtSym)) : rTy
         let emptyA = Span<u32>(stack: 1)
-        let callV: LlvmVal = LlvmBuilder.callDirect(
-            &ir, &bst, &cpool,
-            ownerToken: Wire.calleeTag() | ((ch & Wire.calleeKeyMask()) as u32),
-            nameToken: ((ch >> 16) & 0xFFFF_FFFF) as u32,
-            emptyA, emptyA, argc: 0, returnType: rTy
+        let callV: LlvmVal = LlvmObjOps.unpackCompactToObj(
+            &ir, &bst,
+            LlvmBuilder.callDirect(
+                &ir, &bst, &cpool,
+                ownerToken: Wire.calleeTag() | ((ch & Wire.calleeKeyMask()) as u32),
+                nameToken: ((ch >> 16) & 0xFFFF_FFFF) as u32,
+                emptyA, emptyA, argc: 0, returnType: effTy
+            )
         )
         LlvmBuilder.coerce(&ir, &bst, callV, to: expTy)
     }

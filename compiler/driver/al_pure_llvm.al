@@ -179,7 +179,7 @@ pub struct PureLlvm {
         var errSlot = Span<u64>(stack: 2)
         let _st: u64 = unsafe { UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(wCtx[3]), modVal, wCtx[1]) }
         let _sd: u64 = unsafe { UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(wCtx[4]), modVal, wCtx[2]) }
-        if !PureLlvmOpt.runOptPasses(lib, modVal: modVal, tmVal: wCtx[0], optLevel: level, PureLlvmOpt.optPassForLevel(level)) {
+        if !PureLlvmOpt.runOptPasses(lib, modVal: modVal, tmVal: wCtx[0], optLevel: level, PureLlvmOpt.optPassForSpec(optLevel)) {
             return 23
         }
         let erc: u64 = unsafe { UnsafeRawBuffer.call5(UnsafeRawBuffer.u64ToPointer(wCtx[5]), wCtx[0], modVal, unsafe { UnsafeRawBuffer.pointerToU64(outObj) }, 1, unsafe { UnsafeRawBuffer.pointerToU64(errSlot.ptr) }) }
@@ -193,7 +193,7 @@ pub struct PureLlvm {
         _ binPool: Span<u64>, _ binMeta: Span<u32>
     ) -> u64 {
         let modVal: u64 = unsafe { UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(api[0]), unsafe { UnsafeRawBuffer.pointerToU64("al_pure_bin") }, ctx) }
-        var ct = Span<u64>(stack: 48)
+        var ct = Span<u64>(stack: 56)
         PureCapiRt.initModule(api, ctx: ctx, modVal: modVal, shardMode: cfg[3] | ((cfg[5] & 12) << 2) | ((cfg[5] & 16) << 2) | ((cfg[5] & 32) << 2), &ct)
         var fnMap = Span<u64>.allocate(count: 8192)
         ct[31] = unsafe { UnsafeRawBuffer.pointerToU64(fnMap.ptr) }
@@ -439,7 +439,8 @@ pub struct PureLlvm {
         }
         var objPtrs = Span<u64>(stack: 2)
         objPtrs[0] = unsafe { UnsafeRawBuffer.pointerToU64(targetObj) }
-        let linkFlags: u32 = fileMeta.count > 8201 ? fileMeta[8201] : 0
+        let pgoFlag: u32 = (optLevel & 65_536) != 0 ? 2 : 0
+        let linkFlags: u32 = (fileMeta.count > 8201 ? fileMeta[8201] : 0) | pgoFlag
         let lrc: i32 = PureLlvmLink.linkMachOMultiWithFlags(objPtrs, objCount: 1, outPath, linkFlags: linkFlags)
         let _u: i32 = unlink(targetObj)
         lrc

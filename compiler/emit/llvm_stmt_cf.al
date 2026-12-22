@@ -276,12 +276,13 @@ pub struct LlvmStmtCf {
         LlvmBuilder.label(&ir, &bst, meta[2])
     }
 
-    /// Emits the terminator for a `try`-defer cleanup stub (branches to `catch` or returns default value).
+    /// Emits the terminator for a `try`-defer cleanup stub (branches to `catch` or returns error).
     pub static fun finishTryDeferStub(catchTag: u32, ir: inout Span<u64>, bst: inout Span<u32>) {
         if catchTag != 0 {
             LlvmBuilder.br(&ir, &bst, to: catchTag -% 1)
-        }
-        else {
+        } else if bst.count >= 211 && bst[210] != 0 {
+            LlvmObjOps.emitRegThrowRet(&ir, &bst, LlvmObjOps.loadError(&ir, &bst))
+        } else {
             LlvmBuilder.returnDefault(&ir, &bst, expected: LlvmTy.fromIdentifier(bst[24]))
         }
     }

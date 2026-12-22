@@ -314,6 +314,9 @@ pub struct PureCapiDecl {
         if op == 5 && aux == 1 && api.count >= 116 && api[115] != 0 {
             return api[115]
         }
+        if op == 5 && aux == 2 && api.count >= 120 && api[119] != 0 {
+            return api[119]
+        }
         api[op >= 47 ? ((17 +% op) as usize) : ((30 +% op) as usize)]
     }
 

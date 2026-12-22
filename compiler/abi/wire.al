@@ -56,6 +56,10 @@ pub struct Wire {
     pub static fun symMutatingSelfBit() -> u64 { 52 }
     /// Symbol table word 9, bit 56: the struct is `local` (non-escaping; disjoint from bits 48..55 `defFields`).
     pub static fun symLocalTypeBit() -> u64 { 56 }
+    /// Symbol table word 9, bit 57: function uses zero-global register `throws(E)` ABI (`{ i64, i64, i1 }`).
+    pub static fun symRegThrowsBit() -> u64 { 57 }
+    /// Symbol table word 9, bits 58..60: compact register struct return word count (`1..4` -> `%al_obj1..4`, `0` -> `%al_obj`).
+    pub static fun symCompactRetShift() -> u64 { 58 }
 
     /// A hashed callee is an owner-token word whose high half is this tag and whose low half is the low 16 bits of its key.
     pub static fun calleeTag() -> u32 { 0xFFFE_0000 }

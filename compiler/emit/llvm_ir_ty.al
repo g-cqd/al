@@ -33,6 +33,16 @@ pub struct LlvmTy {
     pub static fun simd4() -> LlvmTy { LlvmTy(id: 21) }
     pub static fun simd2() -> LlvmTy { LlvmTy(id: 22) }
     pub static fun simd4F32() -> LlvmTy { LlvmTy(id: 40) }
+    /// Zero-global register `throws(E)` return aggregate `{ i64, i64, i1 }` (`val, err, isErr`).
+    pub static fun regThrow() -> LlvmTy { LlvmTy(id: 44) }
+    /// Compact exact-size register struct `[1 x i64]` (`8 B`, W7).
+    pub static fun obj1() -> LlvmTy { LlvmTy(id: 45) }
+    /// Compact exact-size register struct `[2 x i64]` (`16 B`, W4).
+    pub static fun obj2() -> LlvmTy { LlvmTy(id: 46) }
+    /// Compact exact-size register struct `[3 x i64]` (`24 B`).
+    pub static fun obj3() -> LlvmTy { LlvmTy(id: 47) }
+    /// Compact exact-size register struct `[4 x i64]` (`32 B`).
+    pub static fun obj4() -> LlvmTy { LlvmTy(id: 48) }
 
     pub static fun fromIdentifier(_ raw: u32) -> LlvmTy { LlvmTy(id: raw) }
     pub static fun isEquals(_ a: LlvmTy, _ b: LlvmTy) -> bool { a.id == b.id }
