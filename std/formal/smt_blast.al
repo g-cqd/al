@@ -191,12 +191,8 @@ pub struct SmtBlast: Sendable {
 
 suite "std.formal.smt_blast — Arbitrary-Width QF_BV Tseitin Bit-Blaster" {
     test "encodes 8-bit add/mul/div/shift gates without overflow" {
-        var cnf = Span<u32>.allocate(count: 8192)
-        var bitPool = Span<u32>.allocate(count: 4096)
-        defer {
-            cnf.deallocate()
-            bitPool.deallocate()
-        }
+        var cnf = Span<u32>(capacity: 8192)
+        var bitPool = Span<u32>(capacity: 4096)
         var bs: Span<u32> = [1, 0, 0, 0]
         SmtGates.addClause1(2, &cnf, &bs)
         let aOff: usize = SmtGates.allocBits(width: 8, &bs)

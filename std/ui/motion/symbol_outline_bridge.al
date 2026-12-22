@@ -75,8 +75,8 @@ pub struct SymbolOutlineBridge: Sendable {
     /// - `Replace`: evaluates incoming layer spring pose with `motionGroup` stagger.
     ///
     /// ```al
-    /// let fromO: VectorOutline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4)
-    /// let toO: VectorOutline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4)
+    /// let fromO = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4)
+    /// let toO = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4)
     /// let ok1: bool = SVGImporter.parseString(
     ///     "<svg viewBox=\"0 0 24 24\"><circle id=\"dot\" cx=\"6\" cy=\"12\" r=\"4\"/></svg>",
     ///     into: fromO
@@ -85,7 +85,7 @@ pub struct SymbolOutlineBridge: Sendable {
     ///     "<svg viewBox=\"0 0 24 24\"><circle id=\"dot\" cx=\"18\" cy=\"12\" r=\"4\"/></svg>",
     ///     into: toO
     /// )
-    /// var tr: SymbolTransition = SymbolTransition(effect: SymbolEffectKind.magicReplace)
+    /// var tr = SymbolTransition(effect: SymbolEffectKind.magicReplace)
     /// let _stepped: bool = tr.step(deltaTime: 0.1)
     /// let pose: LayerTransitionPose = SymbolOutlineBridge.evaluateIncomingLayer(
     ///     transition: tr, from: fromO, to: toO, toLayerIdx: 0

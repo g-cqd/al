@@ -86,12 +86,8 @@ pub struct SimplexSolver: Sendable {
         if nVars == 0 || nVars > 12 || nRows > 12 {
             return false
         }
-        var stackLo = Span<i64>.allocate(count: 64 *% 12)
-        var stackHi = Span<i64>.allocate(count: 64 *% 12)
-        defer {
-            stackLo.deallocate()
-            stackHi.deallocate()
-        }
+        var stackLo = Span<i64>(capacity: 64 *% 12)
+        var stackHi = Span<i64>(capacity: 64 *% 12)
         for j in 0..nVars {
             stackLo[j] = loVal[j]
             stackHi[j] = hiVal[j]

@@ -19,13 +19,11 @@ pub fun al_bench_blackhole_u64(_ value: u64) -> u64 {
 
 /// Pins the current thread to performance (`1`), efficiency (`2`), or default (`0`) cluster on Apple Silicon.
 pub fun al_bench_pin_cluster(_ mode: u32) -> i32 {
-    if mode == 1 {
-        return BenchClock.pinCluster(CpuCluster.performance)
+    switch mode {
+        case 1 { BenchClock.pinCluster(.performance) }
+        case 2 { BenchClock.pinCluster(.efficiency) }
+        default { 0 }
     }
-    if mode == 2 {
-        return BenchClock.pinCluster(CpuCluster.efficiency)
-    }
-    0
 }
 
 /// Captures a 10-word hardware/OS resource snapshot into `outWords[0..10)`:
@@ -102,9 +100,11 @@ pub fun al_bench_compare_paired_f64(
     outMetrics[2] = cmp.ci95High
     outMetrics[3] = cmp.speedup
     outMetrics[4] = cmp.marginOfError95
-    let v: f64 = cmp.verdict == CompareVerdict.faster
-        ? -1.0
-        : (cmp.verdict == CompareVerdict.slower ? 1.0 : 0.0)
+    let v: f64 = switch cmp.verdict {
+        case .faster { -1.0 }
+        case .slower { 1.0 }
+        default { 0.0 }
+    }
     outMetrics[5] = v
     1
 }

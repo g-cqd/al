@@ -135,12 +135,8 @@ pub struct FingerprintSet {
 suite "std.formal.fingerprint_set — SwissTable Simd16 128-bit FingerprintSet" {
     test "inserts, deduplicates, and probes 2048 128-bit state fingerprints via Simd16" {
         let cap: usize = FingerprintSet.nextPowerOfTwo(4096)
-        var ctrl = Span<u8>.allocate(count: cap +% 16)
-        var slots = Span<u64>.allocate(count: cap << 1)
-        defer {
-            ctrl.deallocate()
-            slots.deallocate()
-        }
+        var ctrl = Span<u8>(capacity: cap +% 16)
+        var slots = Span<u64>(capacity: cap << 1)
         var uniqueCount: usize = 0
         for i in 0..2048 {
             let k: u64 = (i as u64) +% 1

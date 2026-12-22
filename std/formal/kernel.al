@@ -298,8 +298,7 @@ pub struct MlttKernel: Sendable {
 
 suite "std.formal.kernel — Predicative MLTT Dependent Proof Kernel & ReflectLRAT" {
     test "strictly predicative universes accept Type_0 : Type_1, NatRec proves 2+3=5 & ReflectLRAT verifies LRAT" {
-        var nodes = Span<u32>.allocate(count: 8192)
-        defer { nodes.deallocate() }
+        var nodes = Span<u32>(capacity: 8192)
         var meta: Span<u32> = [0, 0]
         var ctx = Span<u32>(stack: 32)
         MlttKernel.initArena(maxNodes: 2048, &meta)

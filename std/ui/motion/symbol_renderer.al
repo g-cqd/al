@@ -227,13 +227,13 @@ pub linear struct SymbolRenderer {
     /// `fromOutline` and `toOutline` straight onto `fb` with zero heap allocations.
     ///
     /// ```al
-    /// let fromO: VectorOutline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4)
-    /// let toO: VectorOutline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4)
-    /// let renderer: SymbolRenderer = SymbolRenderer(maxTileSize: 64)
-    /// let fb: Framebuffer = Framebuffer(width: 64, height: 64)
+    /// let fromO = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4)
+    /// let toO = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4)
+    /// let renderer = SymbolRenderer(maxTileSize: 64)
+    /// let fb = Framebuffer(width: 64, height: 64)
     /// let ok1: bool = SVGImporter.parseString("<svg viewBox=\"0 0 24 24\"><circle id=\"a\" cx=\"12\" cy=\"12\" r=\"8\"/></svg>", into: fromO)
     /// let ok2: bool = SVGImporter.parseString("<svg viewBox=\"0 0 24 24\"><rect id=\"a\" x=\"4\" y=\"4\" width=\"16\" height=\"16\"/></svg>", into: toO)
-    /// var tr: SymbolTransition = SymbolTransition(effect: SymbolEffectKind.magicReplace)
+    /// var tr = SymbolTransition(effect: SymbolEffectKind.magicReplace)
     /// let _a: bool = tr.step(deltaTime: 0.12)
     /// let px: u64 = renderer.drawTransition(transition: tr, from: fromO, to: toO, destRect: Rect(x: 8.0, y: 8.0, width: 48.0, height: 48.0), colorRGBA: 0x0A84_FFFF, into: fb)
     /// ok1 && ok2 && px > 50

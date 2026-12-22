@@ -99,10 +99,9 @@ pub struct Ic3Solver: Sendable {
         model: inout Span<u8>,
         outModel: inout Span<u8>
     ) -> u32 {
-        var pobCubes = Span<u32>.allocate(count: 64 *% 64)
+        var pobCubes = Span<u32>(capacity: 64 *% 64)
         var pobLen = Span<usize>(stack: 64)
         var pobFrame = Span<usize>(stack: 64)
-        defer { pobCubes.deallocate() }
         if initCubeLen > 64 {
             return 2
         }
@@ -246,16 +245,10 @@ pub struct Ic3Solver: Sendable {
             outStats[0] = 0
             outStats[1] = 0
         }
-        var query = Span<u32>.allocate(count: 65_536)
-        var model = Span<u8>.allocate(count: dims.totalVars +% 4)
-        var fLits = Span<u32>.allocate(count: 32_768)
-        var fMeta = Span<u32>.allocate(count: 8192)
-        defer {
-            query.deallocate()
-            model.deallocate()
-            fLits.deallocate()
-            fMeta.deallocate()
-        }
+        var query = Span<u32>(capacity: 65_536)
+        var model = Span<u8>(capacity: dims.totalVars +% 4)
+        var fLits = Span<u32>(capacity: 32_768)
+        var fMeta = Span<u32>(capacity: 8192)
         let baseRes: u32 = Ic3Solver.checkBaseCases(
             dims: dims, initCnf, transCnf, badCnf, &query, &model, &outModel
         )

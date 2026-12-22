@@ -13,7 +13,7 @@ pub enum CompareVerdict: u32 {
     case slower = 2
 
     /// Returns `true` when a statistically significant change was detected.
-    pub var isSignificant: bool { self != CompareVerdict.noChange }
+    pub var isSignificant: bool { self != .noChange }
 }
 
 /// Paired bootstrap comparison (`candidate / baseline`) across interleaved A/B rounds.
@@ -64,7 +64,7 @@ pub struct BenchCompare: Sendable {
         if n == 0 {
             return PairedComparison(
                 rounds: 0, ratioMedian: 1.0, ci95Low: 1.0, ci95High: 1.0,
-                ci99Low: 1.0, ci99High: 1.0, verdict: CompareVerdict.noChange
+                ci99Low: 1.0, ci99High: 1.0, verdict: .noChange
             )
         }
         var ratios = Span<f64>(capacity: n)
@@ -80,9 +80,7 @@ pub struct BenchCompare: Sendable {
         let med: f64 = BenchStats.quantileSorted(sorted, count: n, q: 0.5)
         var ci = Span<f64>(stack: 4)
         BenchStats.bootstrapMedianCI(ratios, count: n, resamples: bootstrapResamples, seed: seed, &ci)
-        let verdict: CompareVerdict = ci[1] < 1.0
-        ? CompareVerdict.faster
-        : (ci[0] > 1.0 ? CompareVerdict.slower : CompareVerdict.noChange)
+        let verdict: CompareVerdict = ci[1] < 1.0 ? .faster : (ci[0] > 1.0 ? .slower : .noChange)
         PairedComparison(
             rounds: n,
             ratioMedian: med,
@@ -116,7 +114,7 @@ suite "BenchCompare Paired A/B Bootstrap" {
         let cmpFast: PairedComparison = BenchCompare.comparePaired(
             baseline: base, candidate: fast, count: 11, bootstrapResamples: 400, seed: 7
         )
-        expect(cmpFast.verdict == CompareVerdict.faster)
+        expect(cmpFast.verdict == .faster)
         expect(cmpFast.verdict.isSignificant)
         expect(cmpFast.isSignificant95 && cmpFast.isSignificant99)
         expect(cmpFast.ratioMedian > 0.49 && cmpFast.ratioMedian < 0.51)
@@ -126,13 +124,13 @@ suite "BenchCompare Paired A/B Bootstrap" {
         let cmpSame: PairedComparison = BenchCompare.comparePaired(
             baseline: base, candidate: same, count: 11, bootstrapResamples: 400, seed: 7
         )
-        expect(cmpSame.verdict == CompareVerdict.noChange)
+        expect(cmpSame.verdict == .noChange)
         expect(!cmpSame.isSignificant95)
 
         let cmpSlow: PairedComparison = BenchCompare.comparePaired(
             baseline: fast, candidate: base, count: 11, bootstrapResamples: 400, seed: 7
         )
-        expect(cmpSlow.verdict == CompareVerdict.slower)
+        expect(cmpSlow.verdict == .slower)
         expect(BenchCompare.failsRegressionGate(cmpSlow, maxRegressionPct: 5.0))
     }
 }

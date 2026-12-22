@@ -47,8 +47,7 @@ pub struct IncrementalSat: Sendable {
         for i in 0..activeCount {
             mask[i] = 1
         }
-        var buf = Span<u32>.allocate(count: 32_768)
-        defer { buf.deallocate() }
+        var buf = Span<u32>(capacity: 32_768)
         let len: usize = IncrementalSat.buildSubsetCnf(
             clauses, starts, ends, numAssertions: activeCount, mask, &buf
         )
@@ -100,12 +99,8 @@ pub struct IncrementalSat: Sendable {
         if activeCount == 0 || activeCount > 128 || activeCount > outCoreMask.count {
             return 0
         }
-        var buf = Span<u32>.allocate(count: 32_768)
-        var model = Span<u8>.allocate(count: numVars +% 4)
-        defer {
-            buf.deallocate()
-            model.deallocate()
-        }
+        var buf = Span<u32>(capacity: 32_768)
+        var model = Span<u8>(capacity: numVars +% 4)
         IncrementalSat.fillMask(n: activeCount, val: 1, &outCoreMask)
         let fullLen: usize = IncrementalSat.buildSubsetCnf(
             clauses, starts, ends, numAssertions: activeCount, outCoreMask, &buf

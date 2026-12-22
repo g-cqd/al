@@ -212,24 +212,14 @@ pub struct CdclEngine: Sendable {
         let litsCap: usize = CdclEngine.clampArenaSize(cnfLen *% 8 +% 8192)
         let metaCap: usize = litsCap
         let watchCap: usize = litsCap *% 2
-        var cLits = Span<u32>.allocate(count: litsCap)
-        var cMeta = Span<u32>.allocate(count: metaCap)
-        var wHead = Span<u32>.allocate(count: litSlots)
-        var wArena = Span<u32>.allocate(count: watchCap)
-        var vBytes = Span<u8>.allocate(count: (numVars +% 2) << 1)
-        var vData = Span<u32>.allocate(count: (numVars +% 2) << 3)
-        var learnt = Span<u32>.allocate(count: numVars +% 2)
-        var lbdMark = Span<u32>.allocate(count: numVars +% 2)
-        defer {
-            cLits.deallocate()
-            cMeta.deallocate()
-            wHead.deallocate()
-            wArena.deallocate()
-            vBytes.deallocate()
-            vData.deallocate()
-            learnt.deallocate()
-            lbdMark.deallocate()
-        }
+        var cLits = Span<u32>(capacity: litsCap)
+        var cMeta = Span<u32>(capacity: metaCap)
+        var wHead = Span<u32>(capacity: litSlots)
+        var wArena = Span<u32>(capacity: watchCap)
+        var vBytes = Span<u8>(capacity: (numVars +% 2) << 1)
+        var vData = Span<u32>(capacity: (numVars +% 2) << 3)
+        var learnt = Span<u32>(capacity: numVars +% 2)
+        var lbdMark = Span<u32>(capacity: numVars +% 2)
         var st: Span<u32> = [0, 0, 0, 0, 0, 0, 16, 1, 0, 1, 0, numVars as u32, litSlots as u32, 0, 0, 0]
         for i in 0..(numVars +% 1) {
             vBytes[i << 1] = 0

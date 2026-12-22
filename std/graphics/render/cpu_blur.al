@@ -81,10 +81,7 @@ pub struct CPUBlur: Sendable {
         let maxY: i32 = (h as i32) - 1
         let wu = w as usize
         let w64 = w as u64
-        var acc = Span<u32>.allocate(count: wu *% 3)
-        defer {
-            acc.deallocate()
-        }
+        var acc = Span<u32>(capacity: wu *% 3)
         var k: i32 = 0 - rad
         for k <= rad limit 64 {
             let rowOff: u64 = CPUBlur.clampIndex(k, maxVal: maxY) *% w64

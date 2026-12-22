@@ -108,8 +108,7 @@ pub struct Tactics: Sendable {
 
 suite "std.formal.tactics — Kernel-Checked Proof Tactics (rfl, inductionNat, omega, bvDecide)" {
     test "rfl and inductionNat produce MlttKernel-verified proof terms" {
-        var nodes = Span<u32>.allocate(count: 8192)
-        defer { nodes.deallocate() }
+        var nodes = Span<u32>(capacity: 8192)
         var meta: Span<u32> = [0, 0]
         var ctx = Span<u32>(stack: 32)
         MlttKernel.initArena(maxNodes: 2048, &meta)

@@ -326,16 +326,10 @@ pub struct RupChecker: Sendable {
         }
         let totalWords: usize = cnfLen +% rupLen +% 32
         let maxClauses: usize = (totalWords / 2) +% 64
-        var db = Span<u32>.allocate(count: totalWords)
-        var meta = Span<u32>.allocate(count: maxClauses *% 4)
-        var vals = Span<u8>.allocate(count: numVars +% 2)
-        var trail = Span<u32>.allocate(count: numVars +% 2)
-        defer {
-            db.deallocate()
-            meta.deallocate()
-            vals.deallocate()
-            trail.deallocate()
-        }
+        var db = Span<u32>(capacity: totalWords)
+        var meta = Span<u32>(capacity: maxClauses *% 4)
+        var vals = Span<u8>(capacity: numVars +% 2)
+        var trail = Span<u32>(capacity: numVars +% 2)
         // st: [0]=dbLen, [1]=numClauses, [2]=numVars, [3]=trailLen
         var st: Span<usize> = [0, 0, numVars, 0]
         if !RupChecker.loadOriginalCnf(cnf, cnfLen: cnfLen, &db, &meta, &st) {

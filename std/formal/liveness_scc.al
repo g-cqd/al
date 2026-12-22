@@ -11,8 +11,7 @@ pub struct LivenessScc: Sendable {
         _ initMask: Span<u8>,
         reach: inout Span<u8>
     ) {
-        var queue = Span<u32>.allocate(count: stateCount +% 4)
-        defer { queue.deallocate() }
+        var queue = Span<u32>(capacity: stateCount +% 4)
         var head: usize = 0
         var tail: usize = 0
         for s in 0..stateCount {
@@ -110,12 +109,8 @@ pub struct LivenessScc: Sendable {
         sccId: inout Span<u32>,
         st: inout Span<usize>
     ) {
-        var dfsNode = Span<u32>.allocate(count: stateCount +% 2)
-        var dfsEdge = Span<u32>.allocate(count: stateCount +% 2)
-        defer {
-            dfsNode.deallocate()
-            dfsEdge.deallocate()
-        }
+        var dfsNode = Span<u32>(capacity: stateCount +% 2)
+        var dfsEdge = Span<u32>(capacity: stateCount +% 2)
         var dsp: usize = 1
         dfsNode[0] = start as u32
         dfsEdge[0] = rowPtr[start]
@@ -164,16 +159,10 @@ pub struct LivenessScc: Sendable {
         _ active: Span<u8>,
         sccId: inout Span<u32>
     ) -> u32 {
-        var disc = Span<u32>.allocate(count: stateCount +% 2)
-        var low = Span<u32>.allocate(count: stateCount +% 2)
-        var onStack = Span<u8>.allocate(count: stateCount +% 2)
-        var tStack = Span<u32>.allocate(count: stateCount +% 2)
-        defer {
-            disc.deallocate()
-            low.deallocate()
-            onStack.deallocate()
-            tStack.deallocate()
-        }
+        var disc = Span<u32>(capacity: stateCount +% 2)
+        var low = Span<u32>(capacity: stateCount +% 2)
+        var onStack = Span<u8>(capacity: stateCount +% 2)
+        var tStack = Span<u32>(capacity: stateCount +% 2)
         for i in 0..stateCount {
             disc[i] = 0
             low[i] = 0

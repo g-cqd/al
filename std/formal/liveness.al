@@ -189,14 +189,9 @@ pub struct LivenessChecker: Sendable {
         if outWitness.count > 0 {
             outWitness[0] = 0
         }
-        var reach = Span<u8>.allocate(count: stateCount +% 2)
-        var sccId = Span<u32>.allocate(count: stateCount +% 2)
-        var active = Span<u8>.allocate(count: stateCount +% 2)
-        defer {
-            reach.deallocate()
-            sccId.deallocate()
-            active.deallocate()
-        }
+        var reach = Span<u8>(capacity: stateCount +% 2)
+        var sccId = Span<u32>(capacity: stateCount +% 2)
+        var active = Span<u8>(capacity: stateCount +% 2)
         LivenessScc.markReachable(stateCount: stateCount, rowPtr, colIdx, initMask, &reach)
         for s in 0..stateCount {
             active[s] = (reach[s] != 0 && goodMask[s] == 0) ? 1 : 0
