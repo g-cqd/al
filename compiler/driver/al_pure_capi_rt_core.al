@@ -50,6 +50,9 @@ pub struct PureCapiRtCore {
         api[28] = PureCapiRtCore.sym(lib, "LLVMSetInitializer")
         api[29] = PureCapiRtCore.sym(lib, "LLVMSetGlobalConstant")
         api[30] = PureCapiRtCore.sym(lib, "LLVMConstStringInContext2")
+        if api[30] == 0 {
+            api[30] = PureCapiRtCore.sym(lib, "LLVMConstStringInContext")
+        }
         api[31] = PureCapiRtCore.sym(lib, "LLVMBuildAlloca")
     }
 
@@ -145,12 +148,15 @@ pub struct PureCapiRtCore {
         PureCapiRtCore.loadPart2Tail(lib, &api)
     }
 
-    /// Loads all 115 LLVM C-API symbols from `lib` into `api[0..115]`. Returns `false` if any is missing.
+    /// Loads all 116 LLVM C-API symbols from `lib` into `api[0..116]`. Returns `false` if any is missing.
     pub static fun loadApi(_ lib: Str, api: inout Span<u64>) -> bool {
         PureCapiRtCore.loadPart1(lib, &api)
         PureCapiRtCore.loadPart2(lib, &api)
         for i in 0..116 {
             if api[i] == 0 {
+                PureFS.printStr("al-pure-llvm: missing LLVM C-API slot #")
+                PureFS.printU32(i as u32)
+                PureFS.printStr("\n")
                 return false
             }
         }

@@ -298,6 +298,7 @@ SUITES=(
     std/diagnostics/sarif.al
     std/encoding/base64.al
     std/encoding/binary/verified_view.al
+    std/encoding/config_lines.al
     std/encoding/csv.al
     std/encoding/front_matter.al
     std/encoding/json/builder.al
@@ -353,6 +354,7 @@ SUITES=(
     std/formal/weak_memory_axioms.al
     std/formal/witness.al
     std/graphics/render/apca.al
+    std/graphics/render/color_mix.al
     std/graphics/render/color_science.al
     std/graphics/render/glyph.al
     std/graphics/render/material.al
@@ -427,7 +429,9 @@ SUITES=(
     std/testing/task_spy.al
     std/text/ascii.al
     std/text/diff.al
+    std/text/markup/entities.al
     std/text/markup/escape.al
+    std/text/markup/xml_writer.al
     std/text/markup/extract.al
     std/text/markup/parser.al
     std/text/markup/sanitize.al
