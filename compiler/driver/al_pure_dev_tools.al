@@ -1,14 +1,12 @@
-/// Real Pure-`al` Developer CLI Tools (`al doc`, `al mutate`, `al lsp`) — Breakthrough Rounds I & M (`t341` / `t345`).
-///
-/// - `al doc [--auto] [-o out.md] <files...>`: extracts `///` doc comments + `pub` signatures to Markdown.
-/// - `al mutate [--auto] <files...>`: MutDafny-style spec-clause (`requires`/`ensures`/`invariant`) & operator
-///   mutation-site census + spec-strength coverage report.
-/// - `al lsp`: delegates to `PureLsp.run()` (LSP 3.17 JSON-RPC stdio server).
+/// Real Pure-`al` Developer CLI Tools (`al doc` Markdown & searchable HTML, executable `al mutate`, `al lsp 1.3`).
 mod compiler.driver.al_pure_dev_tools
 
 use compiler.ast.arena
+use compiler.ast.parse_mod
 use compiler.driver.al_pure_fs
 use compiler.driver.al_pure_lsp
+use compiler.lexer.lexer
+use compiler.verify.spec_verify
 
 pub struct PureDevTools {
     private static fun putBytes(_ s: Str, out: inout Span<u8>, pos: inout Span<usize>) {
@@ -21,6 +19,21 @@ pub struct PureDevTools {
         for i < hi && i < src.count && pos[0] < out.count limit 4096 {
             out[pos[0]] = src[i]
             pos[0] = pos[0] +% 1
+            i = i +% 1
+        }
+    }
+
+    private static fun putHtmlEsc(_ src: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) {
+        var i: usize = lo
+        for i < hi && i < src.count && pos[0] +% 6 < out.count limit 4096 {
+            let b: u8 = src[i]
+            if b == '<' { PureDevTools.putBytes("&lt;", &out, &pos) }
+            else if b == '>' { PureDevTools.putBytes("&gt;", &out, &pos) }
+            else if b == '&' { PureDevTools.putBytes("&amp;", &out, &pos) }
+            else {
+                out[pos[0]] = b
+                pos[0] = pos[0] +% 1
+            }
             i = i +% 1
         }
     }
@@ -45,8 +58,21 @@ pub struct PureDevTools {
         true
     }
 
+    /// Returns `true` when `path` ends with `.html` (triggers searchable HTML5 API site generation).
+    pub static fun isHtmlPath(_ path: Str) -> bool {
+        let n: usize = PureFS.strLength(path)
+        if n < 5 { return false }
+        unsafe {
+            UnsafeRawBuffer.stringByte(path, at: (n -% 5) as u64) == '.'
+                && UnsafeRawBuffer.stringByte(path, at: (n -% 4) as u64) == 'h'
+                && UnsafeRawBuffer.stringByte(path, at: (n -% 3) as u64) == 't'
+                && UnsafeRawBuffer.stringByte(path, at: (n -% 2) as u64) == 'm'
+                && UnsafeRawBuffer.stringByte(path, at: (n -% 1) as u64) == 'l'
+        }
+    }
+
     private static fun scanDocFile(
-        _ src: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>, stats: inout Span<u32>
+        _ src: Span<u8>, isHtml: bool, out: inout Span<u8>, pos: inout Span<usize>, stats: inout Span<u32>
     ) {
         var cur: usize = 0
         var prevDoc = false
@@ -55,16 +81,28 @@ pub struct PureDevTools {
             let lo: usize = PureDevTools.trimLeft(src, from: cur, to: eol)
             if PureDevTools.startsWith(src, at: lo, to: eol, "///", len: 3) {
                 prevDoc = true
-                PureDevTools.putBytes("> ", &out, &pos)
                 let dLo: usize = PureDevTools.trimLeft(src, from: lo +% 3, to: eol)
-                PureDevTools.putRange(src, lo: dLo, hi: eol, &out, &pos)
-                PureDevTools.putBytes("\n", &out, &pos)
+                if isHtml {
+                    PureDevTools.putBytes("<p class=\"doc\">", &out, &pos)
+                    PureDevTools.putHtmlEsc(src, lo: dLo, hi: eol, &out, &pos)
+                    PureDevTools.putBytes("</p>\n", &out, &pos)
+                } else {
+                    PureDevTools.putBytes("> ", &out, &pos)
+                    PureDevTools.putRange(src, lo: dLo, hi: eol, &out, &pos)
+                    PureDevTools.putBytes("\n", &out, &pos)
+                }
             } else if PureDevTools.startsWith(src, at: lo, to: eol, "pub ", len: 4) {
                 stats[0] = stats[0] +% 1
                 if prevDoc { stats[1] = stats[1] +% 1 }
-                PureDevTools.putBytes("- `", &out, &pos)
-                PureDevTools.putRange(src, lo: lo, hi: eol, &out, &pos)
-                PureDevTools.putBytes("`\n", &out, &pos)
+                if isHtml {
+                    PureDevTools.putBytes("<div class=\"item\"><code>", &out, &pos)
+                    PureDevTools.putHtmlEsc(src, lo: lo, hi: eol, &out, &pos)
+                    PureDevTools.putBytes("</code></div>\n", &out, &pos)
+                } else {
+                    PureDevTools.putBytes("- `", &out, &pos)
+                    PureDevTools.putRange(src, lo: lo, hi: eol, &out, &pos)
+                    PureDevTools.putBytes("`\n", &out, &pos)
+                }
                 prevDoc = false
             } else if lo < eol {
                 prevDoc = false
@@ -73,7 +111,15 @@ pub struct PureDevTools {
         }
     }
 
-    /// Runs `al doc [--auto] [-o out.md] <files...>` extracting `///` + `pub` Markdown documentation.
+    private static fun emitDocHeader(isHtml: bool, out: inout Span<u8>, pos: inout Span<usize>) {
+        if !isHtml {
+            PureDevTools.putBytes("# al API Documentation\n\n", &out, &pos)
+            return
+        }
+        PureDevTools.putBytes("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>al API Docs</title><style>body{font-family:system-ui,sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem;background:#0e1116;color:#e6edf3}input{width:100%;padding:.6rem;font-size:1rem;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:6px}.item{padding:.4rem .6rem;margin:.3rem 0;background:#161b22;border-radius:4px}code{color:#79c0ff}.doc{color:#8b949e;margin:.2rem 0 .2rem .6rem}</style></head><body><h1>al API Documentation</h1><input id=\"q\" placeholder=\"Search symbols...\" oninput=\"const s=this.value.toLowerCase();document.querySelectorAll('.item').forEach(e=>e.style.display=e.textContent.toLowerCase().includes(s)?'':'none')\">\n", &out, &pos)
+    }
+
+    /// Runs `al doc [--auto] [-o out.md|out.html] <files...>` extracting `///` + `pub` docs.
     pub static fun runDoc(
         t0: u64, outPath: Str, fileCount: usize, _ order: Span<u32>,
         _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>
@@ -82,27 +128,27 @@ pub struct PureDevTools {
         var pos = Span<usize>(stack: 1)
         pos[0] = 0
         var stats = Span<u32>(stack: 4)
-        PureDevTools.putBytes("# al API Documentation\n\n", &out, &pos)
+        let isHtml: bool = PureDevTools.isHtmlPath(outPath)
+        PureDevTools.emitDocHeader(isHtml: isHtml, &out, &pos)
         for idx in 0..fileCount {
             let fi = order[idx] as usize
             let pOff = pathOffs[fi] as usize
             let sOff = srcMeta[fi *% 2] as usize
             let sLen = srcMeta[fi *% 2 +% 1] as usize
-            PureDevTools.putBytes("## ", &out, &pos)
+            PureDevTools.putBytes(isHtml ? "<section><h2>" : "## ", &out, &pos)
             var pi: usize = pOff
             for pi < pathPool.count && pathPool[pi] != 0 && pos[0] < out.count limit 512 {
                 out[pos[0]] = pathPool[pi]
                 pos[0] = pos[0] +% 1
                 pi = pi +% 1
             }
-            PureDevTools.putBytes("\n\n", &out, &pos)
-            PureDevTools.scanDocFile(srcPool[sOff..(sOff +% sLen)], &out, &pos, &stats)
-            PureDevTools.putBytes("\n", &out, &pos)
+            PureDevTools.putBytes(isHtml ? "</h2>\n" : "\n\n", &out, &pos)
+            PureDevTools.scanDocFile(srcPool[sOff..(sOff +% sLen)], isHtml: isHtml, &out, &pos, &stats)
+            PureDevTools.putBytes(isHtml ? "</section>\n" : "\n", &out, &pos)
         }
+        if isHtml { PureDevTools.putBytes("</body></html>\n", &out, &pos) }
         let hasOut: bool = PureFS.strLength(outPath) > 0 && !PureFS.strEquals(outPath, "a.out")
-        if hasOut {
-            let _ok: bool = PureFS.writeFile(outPath, out, byteCount: pos[0])
-        }
+        if hasOut { let _ok: bool = PureFS.writeFile(outPath, out, byteCount: pos[0]) }
         PureFS.printStr("al-pure-doc: ")
         PureFS.printU32(fileCount as u32)
         PureFS.printStr(" files | ")
@@ -111,7 +157,7 @@ pub struct PureDevTools {
         PureFS.printU32(stats[1])
         PureFS.printStr(" documented, ")
         PureFS.printU32(pos[0] as u32)
-        PureFS.printStr(" B md, ")
+        PureFS.printStr(isHtml ? " B html, " : " B md, ")
         PureFS.printMs(PureFS.nowNs() -% t0)
         PureFS.printStr(")\n")
         0
@@ -126,7 +172,6 @@ pub struct PureDevTools {
     }
 
     private static fun scanMutateFile(_ src: Span<u8>, _ toks: Span<u64>, stats: inout Span<u32>) {
-        // stats: [0]=requires, [1]=ensures, [2]=invariants, [3]=opSites, [4]=provenMods, [5]=specBlocks
         for i in 0..toks.count {
             let tk: u64 = toks[i]
             let kind = ((tk >> 56) & 0xFF) as u32
@@ -138,12 +183,53 @@ pub struct PureDevTools {
         }
     }
 
-    /// Runs `al mutate [--auto] <files...>` — MutDafny spec-clause & operator mutation census (Breakthrough M).
+    private static fun mutateOpByte(_ kind: u32) -> u8 {
+        if kind == 45 || kind == 50 { return '>' }
+        if kind == 46 || kind == 51 { return '<' }
+        if kind == 48 { return '!' }
+        if kind == 49 { return '=' }
+        if kind == 52 { return '-' }
+        if kind == 53 { return '+' }
+        0
+    }
+
+    /// Mutates one comparison/equality operator byte in-place (`==`<->`!=`, `<`<->`>`) and runs `SpecVerifier` to score kills.
+    pub static fun executeSpecMutants(_ src: Span<u8>, _ toks: Span<u64>, maxMutants: usize, outCounts: inout Span<u32>) {
+        if src.count == 0 || src.count > 65_536 { return }
+        var mutBuf = Span<u8>(heap: 65_536)
+        for i in 0..src.count { mutBuf[i] = src[i] }
+        var mToks = Span<u64>(heap: 16_384)
+        var scratch = Span<u8>(heap: 4096)
+        var ast = Span<u32>(heap: 32_768)
+        var extra = Span<u32>(heap: 32_768)
+        var st = Span<u32>(stack: 16)
+        var rep = Span<u32>(stack: 16)
+        var tested: usize = 0
+        for i in 0..toks.count {
+            if tested >= maxMutants { break }
+            let tk: u64 = toks[i]
+            let repl: u8 = PureDevTools.mutateOpByte(((tk >> 56) & 0xFF) as u32)
+            let off = (tk & 0xFFFF_FFFF) as usize
+            if repl == 0 || off >= src.count { continue }
+            let orig: u8 = mutBuf[off]
+            mutBuf[off] = repl
+            let tn: usize = al_lex_tokenize(mutBuf[0..src.count], &mToks, &scratch)
+            let root: u32 = AstModParser.parseModule(mutBuf[0..src.count], mToks[0..tn], &ast, &extra, &st)
+            let killed: bool = root == 0 || st[3] != 0 || SpecVerifier.verifyModuleSpecs(mutBuf[0..src.count], mToks[0..tn], ast, extra, moduleRoot: root, &rep) > 0
+            mutBuf[off] = orig
+            tested = tested +% 1
+            outCounts[0] = outCounts[0] +% 1
+            if killed { outCounts[1] = outCounts[1] +% 1 }
+        }
+    }
+
+    /// Runs `al mutate [--auto] <files...>` — MutDafny spec-clause census + live FormalSAT mutation kill-score.
     pub static fun runMutate(
         t0: u64, fileCount: usize, _ order: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>
     ) -> i32 {
         var stats = Span<u32>(stack: 6)
+        var execStats = Span<u32>(stack: 2)
         for idx in 0..fileCount {
             let fi = order[idx] as usize
             let mBase: usize = idx *% 8
@@ -151,7 +237,13 @@ pub struct PureDevTools {
             let sLen = srcMeta[fi *% 2 +% 1] as usize
             let tO = fileMeta[mBase] as usize
             let tC = fileMeta[mBase +% 1] as usize
-            PureDevTools.scanMutateFile(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], &stats)
+            let fSrc: Span<u8> = srcPool[sOff..(sOff +% sLen)]
+            let fToks: Span<u64> = tokPool[tO..(tO +% tC)]
+            let beforeSpecs: u32 = stats[5]
+            PureDevTools.scanMutateFile(fSrc, fToks, &stats)
+            if stats[5] > beforeSpecs && execStats[0] < 12 {
+                PureDevTools.executeSpecMutants(fSrc, fToks, maxMutants: (12 -% (execStats[0] as usize)), &execStats)
+            }
         }
         PureFS.printStr("al-pure-mutate: ")
         PureFS.printU32(fileCount as u32)
@@ -167,7 +259,11 @@ pub struct PureDevTools {
         PureFS.printU32(stats[2])
         PureFS.printStr(" invariants), ")
         PureFS.printU32(stats[3])
-        PureFS.printStr(" op-mutants (")
+        PureFS.printStr(" op-mutants, executed ")
+        PureFS.printU32(execStats[1])
+        PureFS.printStr("/")
+        PureFS.printU32(execStats[0])
+        PureFS.printStr(" killed (")
         PureFS.printMs(PureFS.nowNs() -% t0)
         PureFS.printStr(")\n")
         0
@@ -177,4 +273,15 @@ pub struct PureDevTools {
     pub static fun runLsp() -> i32 {
         PureLsp.run()
     }
+}
+
+test "PureDevTools detects HTML output paths and executes FormalSAT spec-clause mutants" {
+    expect(PureDevTools.isHtmlPath("docs/api.html") && !PureDevTools.isHtmlPath("docs/api.md"))
+    let src: Span<u8> = b"proven mod m\npub fun one() -> u64 spec { ensures result == 1 } { 1 }\n"
+    var toks = Span<u64>(stack: 128)
+    var scratch = Span<u8>(stack: 16)
+    let tn: usize = al_lex_tokenize(src, &toks, &scratch)
+    var counts = Span<u32>(stack: 2)
+    PureDevTools.executeSpecMutants(src, toks[0..tn], maxMutants: 4, &counts)
+    expect(counts[0] >= 1 && counts[1] >= 1)
 }

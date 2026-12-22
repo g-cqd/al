@@ -1,8 +1,4 @@
-/// Real Pure-`al` LSP 3.17 JSON-RPC Stdio Server (`t345`):
-/// - `initialize` / `shutdown` / `exit`
-/// - `textDocument/didOpen` & `didChange`: live `Al1Driver.lexAndParseOnly` syntax errors + `AlStyleLinter` diagnostics
-/// - `textDocument/documentSymbol`: extracts `struct`/`enum`/`protocol`/`fun` names, LSP `SymbolKind`, and line ranges
-/// - `textDocument/hover`: resolves identifier at `(line, character)` and returns its declaration signature + `///` docs
+/// Real Pure-`al` LSP 3.17 JSON-RPC Stdio Server (`al lsp 1.3`).
 mod compiler.driver.al_pure_lsp
 
 use compiler.ast.parse_mod
@@ -381,6 +377,7 @@ pub struct PureLsp {
             }
             cur = eol < docLen ? (eol +% 1) : docLen
         }
+        if PureLspExt.lookupImportedSymbol(id: id, isHover: true, doc, docLen: docLen, wLo: wSpan[0], wHi: wSpan[1]) { return }
         PureLsp.sendIdReply(id: id, "{\"contents\":{\"kind\":\"markdown\",\"value\":\"**al-pure-lsp**: verified pure-al module\"}}")
     }
 
@@ -409,12 +406,44 @@ pub struct PureLsp {
             cur = eol < docLen ? (eol +% 1) : docLen
             ln = ln +% 1
         }
+        if PureLspExt.lookupImportedSymbol(id: id, isHover: false, doc, docLen: docLen, wLo: wSpan[0], wHi: wSpan[1]) { return }
         PureLspExt.sendDefinitionResult(id: id, uriBuf, uriLen: uriLen, found: false, defLine: 0, defStartCh: 0, defEndCh: 0)
+    }
+
+    private static fun dispatchLsp13(
+        id: u32, _ body: Span<u8>, len: usize, _ docBuf: Span<u8>, docLen: usize, _ uriBuf: Span<u8>, uriLen: usize
+    ) -> bool {
+        if PureLsp.findSubstr(body, len: len, "textDocument/completion", plen: 23) != 0xFFFF_FFFF {
+            let ln: u32 = PureLsp.extractJsonU32(body, len: len, "\"line\"", klen: 6)
+            let ch: u32 = PureLsp.extractJsonU32(body, len: len, "\"character\"", klen: 11)
+            var ws = Span<usize>(stack: 2)
+            let ok: bool = PureLsp.findWordAtPos(docBuf, docLen: docLen, targetLine: ln, targetChar: ch, &ws)
+            PureLspExt.handleCompletion(id: id, docBuf, docLen: docLen, pLo: ok ? ws[0] : 0, pHi: ok ? ws[1] : 0)
+            return true
+        }
+        if PureLsp.findSubstr(body, len: len, "textDocument/rename", plen: 19) != 0xFFFF_FFFF {
+            let ln: u32 = PureLsp.extractJsonU32(body, len: len, "\"line\"", klen: 6)
+            let ch: u32 = PureLsp.extractJsonU32(body, len: len, "\"character\"", klen: 11)
+            var ws = Span<usize>(stack: 2)
+            var ns = Span<usize>(stack: 2)
+            if PureLsp.findWordAtPos(docBuf, docLen: docLen, targetLine: ln, targetChar: ch, &ws)
+                && PureLsp.findJsonStringVal(body, len: len, "\"newName\"", klen: 9, &ns)
+            {
+                PureLspExt.handleRename(id: id, docBuf, docLen: docLen, uriBuf, uriLen: uriLen, wLo: ws[0], wHi: ws[1], body, newLo: ns[0], newHi: ns[1])
+            } else { PureLsp.sendIdReply(id: id, "null") }
+            return true
+        }
+        if PureLsp.findSubstr(body, len: len, "textDocument/codeLens", plen: 21) != 0xFFFF_FFFF {
+            PureLspExt.handleCodeLens(id: id, docBuf, docLen: docLen)
+            return true
+        }
+        false
     }
 
     private static fun dispatchRequest(
         id: u32, _ body: Span<u8>, len: usize, _ docBuf: Span<u8>, docLen: usize, _ uriBuf: Span<u8>, uriLen: usize
     ) {
+        if PureLsp.dispatchLsp13(id: id, body, len: len, docBuf, docLen: docLen, uriBuf, uriLen: uriLen) { return }
         if PureLsp.findSubstr(body, len: len, "textDocument/hover", plen: 18) != 0xFFFF_FFFF {
             PureLsp.handleHover(id: id, body, reqLen: len, docBuf, docLen: docLen)
         } else if PureLsp.findSubstr(body, len: len, "textDocument/definition", plen: 23) != 0xFFFF_FFFF {
@@ -434,7 +463,7 @@ pub struct PureLsp {
     ) -> bool {
         let id: u32 = PureLsp.extractJsonU32(body, len: len, "\"id\"", klen: 4)
         if PureLsp.findSubstr(body, len: len, "\"initialize\"", plen: 12) != 0xFFFF_FFFF {
-            PureLsp.sendIdReply(id: id, "{\"capabilities\":{\"textDocumentSync\":1,\"hoverProvider\":true,\"definitionProvider\":true,\"documentFormattingProvider\":true,\"documentSymbolProvider\":true},\"serverInfo\":{\"name\":\"al-pure-lsp\",\"version\":\"1.2\"}}")
+            PureLsp.sendIdReply(id: id, "{\"capabilities\":{\"textDocumentSync\":1,\"hoverProvider\":true,\"definitionProvider\":true,\"completionProvider\":{\"triggerCharacters\":[\".\",\":\"]},\"renameProvider\":true,\"codeLensProvider\":{\"resolveProvider\":false},\"documentFormattingProvider\":true,\"documentSymbolProvider\":true},\"serverInfo\":{\"name\":\"al-pure-lsp\",\"version\":\"1.3\"}}")
             return true
         }
         if PureLsp.findSubstr(body, len: len, "\"shutdown\"", plen: 10) != 0xFFFF_FFFF {

@@ -103,6 +103,7 @@ SUITES=(
     compiler/analyze/deadcode.al
     compiler/ast/parse_mod.al
     compiler/driver/al_pure_cli_aux.al
+    compiler/driver/al_pure_dev_tools.al
     compiler/driver/al_pure_fe_par.al
     compiler/driver/al_pure_fs.al
     compiler/driver/al_pure_lint_dir.al
