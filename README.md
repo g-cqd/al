@@ -132,15 +132,15 @@ Read [`CONTRIBUTING.md`](CONTRIBUTING.md), [`AGENTS.md`](AGENTS.md), [`docs/STYL
 
 Bundled in CI ([`.github/workflows/benchmarks.yml`](.github/workflows/benchmarks.yml) & [`.github/workflows/ci.yml`](.github/workflows/ci.yml)) and driven by **`al-bench`** (`std/bench/cli.al`). Every language runs identical algorithms on identical SplitMix64-seeded datasets with **100% bit-exact 64-bit checksum parity enforced**.
 
-### Real-World Systems Workloads — Apple M2 Pro (macOS 27.2, `arm64`, `-O3`)
+### Real-World Systems Workloads — Apple M2 Pro (macOS 27.2, `arm64`, all 7 compilers verified `--require-all`)
 
-| Real-World Workload | `al` (`proven mod`) | C (`clang -O3`) | C++ (`clang++ -O3`) | Rust (`rustc -O3`) | Go (`1.27.3`) | Swift (`6.4 -O -wmo`) | Zig (`-OReleaseFast`) |
+| Real-World Workload | `al` (`proven mod`) | C (`clang -O3`) | C++ (`clang++ -O3`) | Rust (`rustc -O3`) | Go (`1.27.3`) | Zig (`0.17.1`) | Swift (`6.4 -O -wmo`) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **HTTP Log Triage** (32 MiB, 524k lines + 5xx) | **23.04 ms** (1.46 GB/s) | 22.87 ms (1.47 GB/s) | 19.97 ms (1.68 GB/s) | 19.94 ms (1.68 GB/s) | 23.70 ms (1.42 GB/s) | 20.19 ms (1.66 GB/s) | Run in CI |
-| **JSON Structural Scan** (16 MiB stateful) | **16.81 ms** (998.1 MB/s) | 17.56 ms (955.3 MB/s) | 17.07 ms (982.8 MB/s) | 16.27 ms (1,031.5 MB/s) | 28.07 ms (597.6 MB/s) | 14.75 ms (1,137.3 MB/s) | Run in CI |
-| **Streaming FNV-1a Digest** (32 MiB) | **40.02 ms** (0.84 GB/s) | 39.61 ms (0.85 GB/s) | 39.38 ms (0.85 GB/s) | 40.28 ms (0.83 GB/s) | 39.95 ms (0.84 GB/s) | 39.87 ms (0.84 GB/s) | Run in CI |
-| **Time-Series Binary Search** (2M queries) | **106.84 ms** (18.7 Mq/s) | 97.63 ms (20.5 Mq/s) | 97.93 ms (20.4 Mq/s) | 106.16 ms (18.8 Mq/s) | 232.68 ms (8.6 Mq/s) | 98.65 ms (20.3 Mq/s) | Run in CI |
-| **End-to-End Suite (`al-bench cmd`, 95% CI)** | **1,515.9 ms** (**67.0 MiB** RSS) | 1,401.0 ms (67.0 MiB, `0.97x`) | 1,441.3 ms (67.0 MiB, `0.92x`) | 1,500.2 ms (67.2 MiB, `0.99x`) | 2,632.2 ms (70.2 MiB, `1.70x`) | 1,488.1 ms (70.9 MiB, `0.98x`) | Run in CI |
+| **HTTP Log Triage** (32 MiB, 524k lines + 5xx) | **22.43 ms** (1.50 GB/s) | 22.41 ms (1.50 GB/s) | 19.62 ms (1.71 GB/s) | 20.03 ms (1.67 GB/s) | 24.50 ms (1.37 GB/s) | 23.30 ms (1.44 GB/s) | 19.75 ms (1.70 GB/s) |
+| **JSON Structural Scan** (16 MiB stateful) | **16.30 ms** (1,029.6 MB/s) | 17.30 ms (969.8 MB/s) | 17.01 ms (986.5 MB/s) | 16.91 ms (992.3 MB/s) | 28.00 ms (599.2 MB/s) | 17.40 ms (964.1 MB/s) | 14.40 ms (1,164.9 MB/s) |
+| **Streaming FNV-1a Digest** (32 MiB) | **39.00 ms** (0.86 GB/s) | 39.75 ms (0.84 GB/s) | 39.20 ms (0.86 GB/s) | 39.98 ms (0.84 GB/s) | 39.61 ms (0.85 GB/s) | 39.46 ms (0.85 GB/s) | 40.32 ms (0.83 GB/s) |
+| **Time-Series Binary Search** (2M queries) | **108.10 ms** (18.5 Mq/s) | 98.97 ms (20.2 Mq/s) | 98.50 ms (20.3 Mq/s) | 112.33 ms (17.8 Mq/s) | 233.41 ms (8.6 Mq/s) | 99.12 ms (20.2 Mq/s) | 99.11 ms (20.2 Mq/s) |
+| **End-to-End Suite (`al-bench cmd`, 95% CI)** | **1,519.1 ms** (**67.0 MiB** RSS) | 1,462.5 ms (67.0 MiB, `0.97x`) | 1,415.5 ms (67.0 MiB, `0.94x`) | 1,503.2 ms (67.2 MiB, `0.96x`) | 2,613.8 ms (70.3 MiB, `1.71x`) | 1,461.0 ms (67.1 MiB, `0.95x`) | 1,489.7 ms (70.9 MiB, `0.98x`) |
 
 ### Explicit Hardware SIMD & Constant-Time Crypto Highlights (Apple Silicon, `-O3`)
 

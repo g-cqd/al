@@ -1,9 +1,24 @@
 const std = @import("std");
+const builtin = @import("builtin");
 
 const LOG_BYTES: usize = 33_554_432;
 const JSON_BYTES: usize = 16_777_216;
 const TS_COUNT: usize = 262_144;
 const QUERY_COUNT: usize = 2_000_000;
+
+const Timespec = extern struct {
+    tv_sec: isize,
+    tv_nsec: isize,
+};
+
+extern "c" fn clock_gettime(clk_id: c_int, tp: *Timespec) c_int;
+
+inline fn nowNs() u64 {
+    var ts: Timespec = .{ .tv_sec = 0, .tv_nsec = 0 };
+    const clk_id: c_int = if (builtin.os.tag == .macos) 8 else 1;
+    _ = clock_gettime(clk_id, &ts);
+    return @as(u64, @intCast(ts.tv_sec)) *% 1_000_000_000 +% @as(u64, @intCast(ts.tv_nsec));
+}
 
 inline fn splitmix64(state: *u64) u64 {
     state.* +%= 0x9E37_79B9_7F4A_7C15;
@@ -136,39 +151,38 @@ pub fn main() !void {
         q.* = min_t + (splitmix64(&st) % span);
     }
 
-    var timer = try std.time.Timer.start();
     var s: [7]u64 = undefined;
     var chk: u64 = 0;
 
     chk = scanLogs(log_buf, 99);
     for (&s, 0..) |*slot, r| {
-        timer.reset();
+        const t0 = nowNs();
         chk ^= scanLogs(log_buf, @as(u64, r));
-        slot.* = timer.read();
+        slot.* = nowNs() -% t0;
     }
     std.debug.print("LOG_NS={d} LOG_CHK={d}\n", .{ median7(&s), chk });
 
     chk = scanJson(json_buf, 99);
     for (&s, 0..) |*slot, r| {
-        timer.reset();
+        const t0 = nowNs();
         chk ^= scanJson(json_buf, @as(u64, r));
-        slot.* = timer.read();
+        slot.* = nowNs() -% t0;
     }
     std.debug.print("JSON_NS={d} JSON_CHK={d}\n", .{ median7(&s), chk });
 
     chk = fnv1a64(log_buf, 99);
     for (&s, 0..) |*slot, r| {
-        timer.reset();
+        const t0 = nowNs();
         chk ^= fnv1a64(log_buf, @as(u64, r));
-        slot.* = timer.read();
+        slot.* = nowNs() -% t0;
     }
     std.debug.print("HASH_NS={d} HASH_CHK={d}\n", .{ median7(&s), chk });
 
     chk = queryTimestamps(ts, queries, 99);
     for (&s, 0..) |*slot, r| {
-        timer.reset();
+        const t0 = nowNs();
         chk ^= queryTimestamps(ts, queries, @as(u64, r));
-        slot.* = timer.read();
+        slot.* = nowNs() -% t0;
     }
     std.debug.print("TS_NS={d} TS_CHK={d}\n", .{ median7(&s), chk });
 }

@@ -104,7 +104,7 @@ def compile_languages(
         (
             "Zig",
             "zig",
-            ["zig", "build-exe", "-OReleaseFast", "-mcpu=native", str(bench_dir / "bench.zig"), f"-femit-bin={tmp / 'bench_zig'}"],
+            ["zig", "build-exe", "-lc", "-OReleaseFast", "-mcpu=native", str(bench_dir / "bench.zig"), f"-femit-bin={tmp / 'bench_zig'}"],
             ["zig", "version"],
         ),
         (

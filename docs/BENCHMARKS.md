@@ -10,14 +10,14 @@ Source: [`Benchmarks/cross_lang/`](../Benchmarks/cross_lang/) (`bench.al`, `benc
 
 Every language runs the exact same algorithm on the exact same in-memory dataset (SplitMix64 seed `0x123456789ABCDEF0`), with 1 warmup pass + 7 timed passes, per-iteration anti-LICM salt, and strict 64-bit checksum parity across all languages. `bench.al` is a `proven mod` using 100% safe `Span<T>` loops (`al lint`: 0 violations, `al verify --auto`: 0 errors).
 
-### Per-Workload Kernel Throughput — Apple M2 Pro (macOS 27.2, `arm64`)
+### Per-Workload Kernel Throughput — Apple M2 Pro (macOS 27.2, `arm64`, all 7 compilers local, `--require-all`)
 
-| Real-World Workload | `al` (`-O3`, `proven mod`) | C (`clang -O3`) | C++ (`clang++ -O3`) | Rust (`rustc -O3`) | Go (`1.27.3`) | Swift (`6.4 -O -wmo`) | Zig (`-OReleaseFast`) |
+| Real-World Workload | `al` (`-O3`, `proven mod`) | C (`clang -O3`) | C++ (`clang++ -O3`) | Rust (`rustc -O3`) | Go (`1.27.3`) | Zig (`0.17.1 -OReleaseFast`) | Swift (`6.4 -O -wmo`) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **HTTP Log Triage** (32 MiB, 524k lines + 5xx scan) | **23.04 ms** (1.46 GB/s) | 22.87 ms (1.47 GB/s) | 19.97 ms (1.68 GB/s) | 19.94 ms (1.68 GB/s) | 23.70 ms (1.42 GB/s) | 20.19 ms (1.66 GB/s) | Run in CI (`benchmarks.yml`) |
-| **JSON Structural Scan** (16 MiB stateful classifier) | **16.81 ms** (998.1 MB/s) | 17.56 ms (955.3 MB/s) | 17.07 ms (982.8 MB/s) | 16.27 ms (1,031.5 MB/s) | 28.07 ms (597.6 MB/s) | 14.75 ms (1,137.3 MB/s) | Run in CI (`benchmarks.yml`) |
-| **Streaming FNV-1a Digest** (32 MiB content hash) | **40.02 ms** (0.84 GB/s) | 39.61 ms (0.85 GB/s) | 39.38 ms (0.85 GB/s) | 40.28 ms (0.83 GB/s) | 39.95 ms (0.84 GB/s) | 39.87 ms (0.84 GB/s) | Run in CI (`benchmarks.yml`) |
-| **Time-Series Binary Search** (2M queries / 262k timestamps) | **106.84 ms** (18.7 Mq/s) | 97.63 ms (20.5 Mq/s) | 97.93 ms (20.4 Mq/s) | 106.16 ms (18.8 Mq/s) | 232.68 ms (8.6 Mq/s) | 98.65 ms (20.3 Mq/s) | Run in CI (`benchmarks.yml`) |
+| **HTTP Log Triage** (32 MiB, 524k lines + 5xx scan) | **22.43 ms** (1.50 GB/s) | 22.41 ms (1.50 GB/s) | 19.62 ms (1.71 GB/s) | 20.03 ms (1.67 GB/s) | 24.50 ms (1.37 GB/s) | 23.30 ms (1.44 GB/s) | 19.75 ms (1.70 GB/s) |
+| **JSON Structural Scan** (16 MiB stateful classifier) | **16.30 ms** (1,029.6 MB/s) | 17.30 ms (969.8 MB/s) | 17.01 ms (986.5 MB/s) | 16.91 ms (992.3 MB/s) | 28.00 ms (599.2 MB/s) | 17.40 ms (964.1 MB/s) | 14.40 ms (1,164.9 MB/s) |
+| **Streaming FNV-1a Digest** (32 MiB content hash) | **39.00 ms** (0.86 GB/s) | 39.75 ms (0.84 GB/s) | 39.20 ms (0.86 GB/s) | 39.98 ms (0.84 GB/s) | 39.61 ms (0.85 GB/s) | 39.46 ms (0.85 GB/s) | 40.32 ms (0.83 GB/s) |
+| **Time-Series Binary Search** (2M queries / 262k timestamps) | **108.10 ms** (18.5 Mq/s) | 98.97 ms (20.2 Mq/s) | 98.50 ms (20.3 Mq/s) | 112.33 ms (17.8 Mq/s) | 233.41 ms (8.6 Mq/s) | 99.12 ms (20.2 Mq/s) | 99.11 ms (20.2 Mq/s) |
 
 ### End-to-End Execution & Peak RSS (`al-bench cmd`, Paired SplitMix64 Bootstrap 95% CI)
 
@@ -25,17 +25,23 @@ Measured by `./build/al-bench cmd --warmup 1 --rounds 3` pairing each compiled b
 
 | Language | Wall Median ± MoE95 | 95% Bootstrap CI (ms) | Peak RSS | Ratio vs `al` (95% CI) |
 | --- | ---: | ---: | ---: | ---: |
-| **`al`** (`proven mod`, `-O3`) | **1,515.9 ± 15.3 ms** | [1,505.2, 1,535.7] | **67.0 MiB** | **1.00x** (baseline) |
-| C (`clang -O3 -mcpu=native`) | 1,401.0 ± 16.2 ms | [1,393.5, 1,425.8] | 67.0 MiB | 0.97x [0.96, 0.98] |
-| C++ (`clang++ -std=c++20 -O3`) | 1,441.3 ± 30.1 ms | [1,390.5, 1,450.5] | 67.0 MiB | 0.92x [0.91, 0.94] |
-| Rust (`rustc -O3 native`) | 1,500.2 ± 16.9 ms | [1,476.2, 1,510.1] | 67.2 MiB | 0.99x [0.99, 1.01] |
-| Swift (`6.4 -O -wmo`) | 1,488.1 ± 5.8 ms | [1,483.7, 1,495.3] | 70.9 MiB | 0.98x [0.98, 0.98] |
-| Go (`1.27.3`) | 2,632.2 ± 4.8 ms | [2,627.6, 2,637.1] | 70.2 MiB | 1.70x [1.68, 1.72] |
-| Zig (`-OReleaseFast`) | Run in CI (`benchmarks.yml`) | — | — | Run in CI |
+| **`al`** (`proven mod`, `-O3`) | **1,519.1 ± 4.8 ms** | [1,512.9, 1,522.4] | **67.0 MiB** | **1.00x** (baseline) |
+| C (`clang -O3 -mcpu=native`) | 1,462.5 ± 8.0 ms | [1,452.1, 1,468.0] | 67.0 MiB | 0.97x [0.95, 0.97] |
+| C++ (`clang++ -std=c++20 -O3`) | 1,415.5 ± 4.5 ms | [1,409.3, 1,418.4] | 67.0 MiB | 0.94x [0.93, 0.94] |
+| Zig (`0.17.1 -OReleaseFast -mcpu=native`) | 1,461.0 ± 11.5 ms | [1,443.8, 1,466.8] | 67.1 MiB | 0.95x [0.95, 0.96] |
+| Swift (`6.4 -O -wmo`) | 1,489.7 ± 1.3 ms | [1,487.3, 1,489.8] | 70.9 MiB | 0.98x [0.97, 0.99] |
+| Rust (`rustc 1.99.1 -O3 native`) | 1,503.2 ± 10.1 ms | [1,496.4, 1,516.6] | 67.2 MiB | 0.96x [0.96, 0.98] |
+| Go (`1.27.3`) | 2,613.8 ± 2.5 ms | [2,609.8, 2,614.8] | 70.3 MiB | 1.71x [1.71, 1.73] |
 
-- **Bit-exact parity verified across all executed languages:**
+- **Bit-exact parity verified across all 7 languages:**
   `LOG=0x000000009244dd24` · `JSON=0x0000000004000064` · `HASH=0xa7d24ddc625c9644` · `TS=0xc511d8ee0b3c9a3c`
-- **Toolchains measured locally:** `al` pure-`al` Stage-2 (`-O3`, LLVM 23 C-API, compiled in `~97 ms`), Apple Clang `21.0.0`, `rustc 1.100.1`, `go 1.27.3`, Apple Swift `6.4`. Zig (`bench.zig`) is executed on every `Benchmarks` CI run on both macOS ARM64 (`--require-all`) and Linux x86-64.
+- **Toolchains measured locally (`--require-all`):** `al` pure-`al` Stage-2 (`568b52f9`, `-O3`, LLVM 23 C-API), Apple Clang `21.0.0`, `rustc 1.99.1`, `go 1.27.3`, `zig 0.17.1`, Apple Swift `6.4`.
+
+### Key Takeaways (`al` vs. All 6 Systems Compilers)
+
+- **Beats Zig 0.17.1 (`-OReleaseFast`, unchecked!) on 3 of 4 workloads:** `al` (`proven mod`, bounds-checked `Span<T>`) beats Zig on HTTP Log Triage (`22.43` vs `23.30 ms`), JSON Structural Scan (`16.30` vs `17.40 ms`, `+6.8%` faster), and Streaming FNV-1a (`39.00` vs `39.46 ms`), while matching Zig's memory footprint (`67.0 MiB` vs `67.1 MiB` RSS).
+- **Fastest of all 7 languages on Streaming FNV-1a (`39.00 ms`)** and **2nd fastest overall on JSON Structural Scan (`1,029.6 MB/s`)** — beating C, C++, Rust, Zig, and Go.
+- **Beats Rust (`rustc -O3`) on 3 of 4 workloads** (`JSON`, `HASH`, and `TS`: `108.10 ms` vs Rust's `112.33 ms`) and beats Go by **`1.71x`** end-to-end.
 
 ---
 
