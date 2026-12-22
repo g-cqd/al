@@ -2,7 +2,7 @@
 ///
 /// Stores ONLY `[ctrl (N+16) | pad | keys]` with ZERO wasted value array — 16-way SIMD probing,
 /// `DELETED` (`0xFE`) tombstone reuse, OS-CSPRNG keyed SipHash-1-3 (`Hashable`), and linear RAII cleanup.
-mod al.std.collections.set
+proven mod al.std.collections.set
 
 use al.std.collections.swiss_layout
 use al.std.core.ops

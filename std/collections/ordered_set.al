@@ -2,7 +2,7 @@
 ///
 /// Combines a contiguous dense `Array<T>` for cache-friendly ordered iteration and `O(1)` random-access
 /// indexing with a NEON SwissTable `Dictionary<T, usize>` for `O(1)` expected membership and `indexOf`.
-mod al.std.collections.ordered_set
+proven mod al.std.collections.ordered_set
 
 use al.std.collections.array
 use al.std.collections.dictionary

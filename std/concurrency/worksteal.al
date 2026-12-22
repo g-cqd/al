@@ -11,7 +11,7 @@
 ///   (`top == nextBot`) arbitrate via `seq_cst` `top.compareExchange(expected: top, desired: top +% 1)` (`CASAL`).
 /// - **Thief-thread `stealFifo`:** `seq_cst` `top.load(ordering: .sequentiallyConsistent)` -> `acquire` `bottom.load()` ->
 ///   atomic speculative load of `ring[top & mask]` -> `seq_cst` `top.compare_exchange` (`CASAL`).
-mod al.std.concurrency.worksteal
+proven mod al.std.concurrency.worksteal
 
 use al.std.concurrency.atomic
 

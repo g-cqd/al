@@ -3,7 +3,7 @@
 /// Supports zero-allocation lazy construction via `let a = [u8]()`, literal initialization
 /// `var nums: [u64] = [10, 20, 30]`, `for x in nums`, subscript read/write `nums[i]` / `nums[i] = v`,
 /// automatic geometric growth via `realloc`, and automatic RAII linear cleanup at scope exit.
-mod al.std.collections.array
+proven mod al.std.collections.array
 
 use al.std.collections.sequence
 use al.std.core.literals

@@ -10,6 +10,33 @@ use compiler.sema.symbols
 use compiler.verify.ownership_stmts
 use compiler.verify.spec_verify
 
+/// Verified bounded counter exercising one-armed `if`, `guard ... else`, `+%=`, and `-%=` under a struct `invariant`.
+pub struct VerifiedBoundedCounter {
+    private var depth: u32
+    invariant { self.depth <= 64 }
+
+    pub init() { VerifiedBoundedCounter(depth: 0) }
+    pub fun currentDepth() -> u32 { self.depth }
+    pub mutating fun pushIf() {
+        if self.depth < 64 { self.depth +%= 1 }
+    }
+    pub mutating fun pushGuard() {
+        guard self.depth < 64 else { return }
+        self.depth +%= 1
+    }
+    pub mutating fun popIf() {
+        if self.depth > 0 { self.depth -%= 1 }
+    }
+}
+
+test "VerifiedBoundedCounter certifies one-armed if, guard-else & +%=/-%= under RUP struct invariant" {
+    var c = VerifiedBoundedCounter()
+    c.pushIf()
+    c.pushGuard()
+    c.popIf()
+    expect(c.currentDepth() == 1)
+}
+
 test "SpecVerifier proves valid contracts and refutes broken postconditions" {
     let good: Span<u8> = b"proven mod m\npub fun one() -> u64 spec { ensures result == 1 } { 1 }\n"
     var toks = Span<u64>(stack: 128)

@@ -4,7 +4,7 @@
 /// Uses SplitMix64 Fisher-Yates byte permutation (`key ^ 0xA5A5...`) combined with SplitMix64
 /// keystream XOR (`key ^ 0x5A5A...`), supporting both single-key (`standard`) and multi-key
 /// (`layered`) encodings plus linear `DecodedSecret` with mandatory constant-time zeroization.
-mod al.std.crypto.obfuscation
+proven mod al.std.crypto.obfuscation
 
 use al.std.crypto.constant_time
 use al.std.testing.property

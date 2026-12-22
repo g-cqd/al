@@ -279,23 +279,32 @@ pub struct InvariantScan {
         }
     }
 
+    private static fun applyEarlyExitGuard(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        cond: u32, blk: u32, negate: bool, env: inout Span<u64>, mutatedFields: inout Span<u32>
+    ) -> bool {
+        let mut0: bool = InvariantScan.havocSubBlock(src, tokens, ast, extra, node: blk, depth: 0, &env, &mutatedFields)
+        if !mut0 {
+            if negate { InvariantEval.applyGuardNegation(src, tokens, ast, cond: cond, &env) }
+            else { InvariantEval.applyGuardCond(src, tokens, ast, cond: cond, negate: false, &env) }
+        }
+        mut0
+    }
+
     private static fun applyIfStmt(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         st: u32, env: inout Span<u64>, mutatedFields: inout Span<u32>
     ) -> bool {
         let pair = AstArena.nodeB(ast, st) as usize
-        if pair +% 1 >= extra.count {
-            return false
-        }
+        guard pair +% 1 < extra.count else { return false }
         let cond: u32 = AstArena.nodeA(ast, st)
         let thenBlk: u32 = extra[pair]
         let elseBlk: u32 = extra[pair +% 1]
-        if elseBlk == 0 {
-            let tm0: bool = InvariantScan.havocSubBlock(src, tokens, ast, extra, node: thenBlk, depth: 0, &env, &mutatedFields)
-            if !tm0 && InvariantScan.hasEarlyExit(ast, extra, node: thenBlk, depth: 0) {
-                InvariantEval.applyGuardNegation(src, tokens, ast, cond: cond, &env)
-            }
-            return tm0
+        if thenBlk == 0 && elseBlk != 0 && InvariantScan.hasEarlyExit(ast, extra, node: elseBlk, depth: 0) {
+            return InvariantScan.applyEarlyExitGuard(src, tokens, ast, extra, cond: cond, blk: elseBlk, negate: false, &env, &mutatedFields)
+        }
+        if elseBlk == 0 && InvariantScan.hasEarlyExit(ast, extra, node: thenBlk, depth: 0) {
+            return InvariantScan.applyEarlyExitGuard(src, tokens, ast, extra, cond: cond, blk: thenBlk, negate: true, &env, &mutatedFields)
         }
         var tEnv = Span<u64>(stack: 132)
         var eEnv = Span<u64>(stack: 132)
@@ -306,10 +315,8 @@ pub struct InvariantScan {
         InvariantEval.applyGuardCond(src, tokens, ast, cond: cond, negate: false, &tEnv)
         InvariantEval.applyGuardCond(src, tokens, ast, cond: cond, negate: true, &eEnv)
         let tm: bool = InvariantScan.applyBlockStmts(src, tokens, ast, extra, blk: thenBlk, &tEnv, &mutatedFields)
-        let em: bool = InvariantScan.applyBlockStmts(src, tokens, ast, extra, blk: elseBlk, &eEnv, &mutatedFields)
-        if tm || em {
-            InvariantEval.joinEnvs(&env, tEnv, eEnv)
-        }
+        let em: bool = elseBlk != 0 ? InvariantScan.applyBlockStmts(src, tokens, ast, extra, blk: elseBlk, &eEnv, &mutatedFields) : false
+        if tm || em { InvariantEval.joinEnvs(&env, tEnv, eEnv) }
         tm || em
     }
 
@@ -351,6 +358,27 @@ pub struct InvariantScan {
         }
     }
 
+    private static fun applyCompoundField(
+        aop: u32, fh: u32, b: usize, _ rv: Span<u64>, env: inout Span<u64>
+    ) {
+        let isAdd: bool = aop == 79 || aop == 92
+        let isSub: bool = aop == 80 || aop == 93
+        guard (isAdd || isSub) && b != 0xFFFF_FFFF && (env[b +% 3] & 3) == 0 && (rv[2] & 3) == 0 else {
+            InvariantEnv.bindField(&env, k: fh, lo: 0, hi: 0, ub: 3)
+            return
+        }
+        let aLo = env[b +% 1] as i64
+        let aHi = env[b +% 2] as i64
+        let bLo = rv[0] as i64
+        let bHi = rv[1] as i64
+        let lo: i64 = isAdd ? (aLo +% bLo) : (aLo -% bHi)
+        let hi: i64 = isAdd ? (aHi +% bHi) : (aHi -% bLo)
+        InvariantEnv.bindField(&env, k: fh, lo: lo, hi: hi, ub: 0)
+        if bLo == 1 && bHi == 1 {
+            env[3] = ((fh as u64) << 32) | (isAdd ? 1 : 2)
+        }
+    }
+
     private static fun applyFieldAssign(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, st: u32, fh: u32, env: inout Span<u64>
     ) {
@@ -363,16 +391,12 @@ pub struct InvariantScan {
             InvariantScan.recordUnitStep(src, tokens, ast, fh: fh, rhs: rhs, &env)
             return
         }
-        let b: usize = aop == 77 ? InvariantEnv.findField(env, k: fh) : 0xFFFF_FFFF
+        let b: usize = InvariantEnv.findField(env, k: fh)
         var rv = Span<u64>(stack: 4)
         if b != 0xFFFF_FFFF {
             InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: rhs, env, &rv, depth: 0)
         }
-        if b != 0xFFFF_FFFF && (env[b +% 3] & 3) == 0 && (rv[2] & 3) == 0 {
-            InvariantEnv.bindField(&env, k: fh, lo: (env[b +% 1] as i64) +% (rv[0] as i64), hi: (env[b +% 2] as i64) +% (rv[1] as i64), ub: 0)
-        } else {
-            InvariantEnv.bindField(&env, k: fh, lo: 0, hi: 0, ub: 3)
-        }
+        InvariantScan.applyCompoundField(aop: aop, fh: fh, b: b, rv, &env)
     }
 
     private static fun applyLocalDecl(

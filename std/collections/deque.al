@@ -3,7 +3,7 @@
 /// Provides amortized `O(1)` `pushFront`, `pushBack`, `popFront`, `popBack`, and `O(1)`
 /// random-access indexing (`deque[i]`) using branch-free power-of-2 bitmasking (`RingMath`)
 /// with automatic geometric growth and RAII linear cleanup (`Releasable`).
-mod al.std.collections.deque
+proven mod al.std.collections.deque
 
 use al.std.collections.ring
 use al.std.core.ops

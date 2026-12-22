@@ -182,31 +182,40 @@ pub struct InvariantEval {
         false
     }
 
-    private static fun applyCondToEnv(
+    private static fun applyBinaryCond(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, cond: u32, negate: bool, env: inout Span<u64>, depth: u32
     ) {
-        if cond == 0 || depth > 6 || AstArena.nodeKind(ast, cond) != AstKind.binary() {
-            return
-        }
         let op: u32 = AstArena.nodeAux(ast, cond)
         let lhs: u32 = AstArena.nodeA(ast, cond)
         let rhs: u32 = AstArena.nodeB(ast, cond)
-        if op == 66 && !negate {
-            InvariantEval.applyCondToEnv(src, tokens, ast, cond: lhs, negate: false, &env, depth: depth +% 1)
-            InvariantEval.applyCondToEnv(src, tokens, ast, cond: rhs, negate: false, &env, depth: depth +% 1)
+        if (op == 66 && !negate) || (op == 67 && negate) {
+            InvariantEval.applyCondToEnv(src, tokens, ast, cond: lhs, negate: negate, &env, depth: depth +% 1)
+            InvariantEval.applyCondToEnv(src, tokens, ast, cond: rhs, negate: negate, &env, depth: depth +% 1)
             return
         }
         if InvariantEval.applyNotEqualZeroGuard(src, tokens, ast, cond: cond, negate: negate, &env) {
             return
         }
         let effOp: u32 = negate ? InvariantEval.invertCmp(op) : op
-        if effOp == 0 {
-            return
-        }
+        guard effOp != 0 else { return }
         if InvariantEval.applyLiteralGuard(src, tokens, ast, lhs: lhs, rhs: rhs, effOp: effOp, &env) {
             return
         }
         InvariantEval.narrowFieldRel(src, tokens, ast, fh: InvariantEnv.selfFieldHash(src, tokens, ast, node: lhs), rhs: rhs, effOp: effOp, &env)
+    }
+
+    private static fun applyCondToEnv(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, cond: u32, negate: bool, env: inout Span<u64>, depth: u32
+    ) {
+        guard cond != 0 && depth <= 6 else { return }
+        let ck: u32 = AstArena.nodeKind(ast, cond)
+        if ck == AstKind.unary() && AstArena.nodeAux(ast, cond) == 71 {
+            InvariantEval.applyCondToEnv(src, tokens, ast, cond: AstArena.nodeA(ast, cond), negate: !negate, &env, depth: depth +% 1)
+            return
+        }
+        if ck == AstKind.binary() {
+            InvariantEval.applyBinaryCond(src, tokens, ast, cond: cond, negate: negate, &env, depth: depth)
+        }
     }
 
     private static fun loadEnvSlot(_ env: Span<u64>, k: u32, out: inout Span<u64>) {

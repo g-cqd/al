@@ -1,5 +1,5 @@
 /// Shared SwissTable layout, alignment, control-byte, and OS-CSPRNG seed helpers for `Dictionary<K, V>`.
-mod al.std.collections.swiss_layout
+proven mod al.std.collections.swiss_layout
 
 use al.std.crypto.csprng
 use al.std.crypto.siphash

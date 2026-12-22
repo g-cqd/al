@@ -1,7 +1,7 @@
 /// `Simd16<u8>` Single-Allocation SwissTable generic hash map (`Dictionary<K, V>`, sugar `[K: V]`).
 /// Single contiguous allocation `[ctrl (N+16) | pad | keys | pad | values]` with 16-way SIMD probing,
 /// `DELETED` (`0xFE`) tombstone reuse, tombstone-reclaiming rehash, and OS-CSPRNG keyed SipHash-1-3 (`Hashable`).
-mod al.std.collections.dictionary
+proven mod al.std.collections.dictionary
 
 use al.std.collections.swiss_layout
 use al.std.core.literals
