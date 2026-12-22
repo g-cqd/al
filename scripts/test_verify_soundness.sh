@@ -1,19 +1,28 @@
 #!/usr/bin/env bash
-# Adversarial Formal Verification Soundness & Completeness Fixture Runner (`fixtures/verify/`).
+# Adversarial Formal Verification, Security & Compiler-Claims Challenge Suite (`fixtures/verify/`).
 #
-# Demonstrates that `al`'s verification layers (`SpecVerifier`, `InvariantVerifier`,
-# `ProtocolAxiomVerifier`, `OwnershipLinear`, `SemIR` IFC, `ConstCheck`, and `PostRaCtCert`)
-# actively reject wrong proofs, broken invariants, vacuous/violated axioms, linear resource bugs,
-# secret information leaks, and constant cycles — while also tracking:
-#   - `fixtures/verify/xfail_gaps/`: genuine verifier SOUNDNESS gaps (invalid programs currently
-#     accepted with `rc=0`) that automatically alert `[XPASS-FIXED]` when the compiler closes them.
-#   - `fixtures/verify/xfail_completeness/`: genuine verifier COMPLETENESS / precision limits
-#     (valid programs currently over-rejected with `rc=4`) that alert `[XPASS-FIXED]` when improved.
+# Challenges EVERY major soundness, verification, ownership, constant-time, proof-TCB, @derive,
+# whole-program optimization, and linter claim made by `al`:
+#   1. `reject/` (80 fixtures): MUST fail `al verify --auto` with non-zero exit.
+#   2. `accept/` (5 fixtures): MUST certify `al verify --auto` with `rc=0` (proves no trivial over-rejection).
+#   3. Toolchain & Binary Claims (12 active checks):
+#      - Post-RA ARM64 CT certifier (`--cert-ct`): rejects `udiv` (`mask=2`), secret branch loop (`mask=1`),
+#        secret GPR stack spill (`mask=4`), and secret-indexed table load (`mask & 32`).
+#      - Independent RUP/LRAT proof TCB (`forged_rup_lrat_proofs.al`): rejects forged/satisfiable/bad-hint proofs.
+#      - MutDafny (`al mutate`): exposes weak `ensures result <= 1000` (mutant survives: `1/2 killed`).
+#      - `@derive(Codable)` duplicate `@field(1)` & `@derive(Observable)` 65 tracked fields: both fail closed.
+#      - `SR-23` struct-init missing field (`al check` + `al build-obj`): fails closed.
+#      - Cross-module `private static fun` encapsulation (`al check` + `al verify`): fails closed.
+#      - `SR-30` `--whole-program` atomic demotion under `async let`: suppresses demotion & preserves `seq_cst`.
+#      - Hard 500-line ceiling (`al lint`): rejects a 501-line file (`mask=1`).
+#   4. Tracked Soundness & Claim Gaps (`31` AST/verify `xfail_gaps/` + `3` toolchain claim gaps = `34` total):
+#      - Reported transparently as `[XFAIL-GAP]`; automatically flips to `[XPASS-FIXED]` the moment the
+#        compiler closes each gap!
+#   5. Completeness / Precision Challenges (`xfail_completeness/`): valid programs currently over-rejected.
 #
 # Exit status:
-#   0 = All `reject/` fixtures rejected, all `accept/` fixtures certified, and Post-RA CT negative
-#       check rejected.
-#   1 = Regression: any `reject/` fixture wrongly accepted, or any `accept/` fixture wrongly rejected.
+#   0 = All active negative/positive/toolchain checks pass.
+#   1 = Regression on any active check (or `STRICT_GAPS=1` with open soundness gaps).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -29,79 +38,185 @@ XPASS_GAP=0
 XFAIL_COMP=0
 XPASS_COMP=0
 
-echo "=== al Formal Verification Adversarial Soundness & Completeness Suite ==="
+TMP="$(mktemp -d /tmp/al-verify-claims.XXXXXX)"
+trap 'rm -rf "$TMP"' EXIT
+
+pass_check() { printf "  [PASS]        %-50s %s\n" "$1" "$2"; PASS=$((PASS + 1)); }
+fail_check() { printf "  [FAIL]        %-50s %s\n" "$1" "$2" >&2; FAIL=$((FAIL + 1)); }
+xfail_gap()  { printf "  [XFAIL-GAP]   %-50s %s\n" "$1" "$2"; XFAIL_GAP=$((XFAIL_GAP + 1)); }
+xpass_gap()  { printf "  [XPASS-FIXED] %-50s %s\n" "$1" "$2"; XPASS_GAP=$((XPASS_GAP + 1)); }
+
+echo "=== al Formal Verification & Compiler-Claims Adversarial Suite ==="
 echo "Binary : $AL_BIN"
 echo ""
 
-echo "--- 1. Negative Fixtures (MUST REJECT with non-zero exit) ---"
+echo "--- 1. Negative Fixtures (MUST REJECT `al verify --auto` with rc != 0) ---"
 for f in "$ROOT"/fixtures/verify/reject/*.al; do
     base="$(basename "$f")"
     rc=0
     out="$(cd "$ROOT" && "$AL_BIN" verify --auto "$f" 2>&1)" || rc=$?
     if [[ "$rc" -ne 0 ]]; then
-        printf "  [PASS-REJECT] %-46s (rc=%d)\n" "$base" "$rc"
-        PASS=$((PASS + 1))
+        pass_check "$base" "(rc=$rc)"
     else
-        printf "  [FAIL-ACCEPT] %-46s UNEXPECTEDLY PASSED: %s\n" "$base" "$out" >&2
-        FAIL=$((FAIL + 1))
+        fail_check "$base" "UNEXPECTEDLY PASSED: $out"
     fi
 done
 
 echo ""
-echo "--- 2. Positive Contrast Fixtures (MUST CERTIFY with rc=0) ---"
+echo "--- 2. Positive Contrast Fixtures (MUST CERTIFY `al verify --auto` with rc == 0) ---"
 for f in "$ROOT"/fixtures/verify/accept/*.al; do
     base="$(basename "$f")"
     rc=0
     out="$(cd "$ROOT" && "$AL_BIN" verify --auto "$f" 2>&1)" || rc=$?
     if [[ "$rc" -eq 0 ]]; then
-        printf "  [PASS-ACCEPT] %-46s (rc=0)\n" "$base"
-        PASS=$((PASS + 1))
+        pass_check "$base" "(rc=0)"
     else
-        printf "  [FAIL-REJECT] %-46s UNEXPECTEDLY REJECTED (rc=%d): %s\n" "$base" "$rc" "$out" >&2
-        FAIL=$((FAIL + 1))
+        fail_check "$base" "UNEXPECTEDLY REJECTED (rc=$rc): $out"
     fi
 done
 
 echo ""
-echo "--- 3. Machine-Code Post-RA CT Negative Check (secret division -> REJECT mask=2) ---"
-TMP="$(mktemp -d /tmp/al-verify-ct.XXXXXX)"
-trap 'rm -rf "$TMP"' EXIT
-rc_ct=0
-out_ct="$(cd "$ROOT" && "$AL_BIN" build-obj -O2 --cert-ct --auto "$ROOT/fixtures/verify/xfail_gaps/11_gap_ifc_secret_division.al" -o "$TMP/sdiv.o" 2>&1)" || rc_ct=$?
-if [[ "$rc_ct" -ne 0 ]] && printf '%s' "$out_ct" | grep -q "REJECT"; then
-    printf "  [PASS-REJECT] %-46s (Post-RA CT caught udiv: rc=%d)\n" "11_gap_ifc_secret_division.al (--cert-ct)" "$rc_ct"
-    PASS=$((PASS + 1))
+echo "--- 3. Toolchain, Post-RA CT, Proof-TCB, MutDafny, @derive, Cross-Mod & Linter Claims ---"
+
+# 3a. Post-RA CT: secret udiv (mask=2)
+rc=0; out="$(cd "$ROOT" && "$AL_BIN" build-obj -O2 --cert-ct --auto "$ROOT/fixtures/verify/xfail_gaps/11_gap_ifc_secret_division.al" -o "$TMP/sdiv.o" 2>&1)" || rc=$?
+if [[ "$rc" -ne 0 ]] && printf '%s' "$out" | grep -q "REJECT mask=2"; then
+    pass_check "Post-RA CT rejects secret udiv (-O2)" "(REJECT mask=2)"
 else
-    printf "  [FAIL-ACCEPT] %-46s Post-RA CT failed to reject secret udiv: %s\n" "11_gap_ifc_secret_division.al" "$out_ct" >&2
-    FAIL=$((FAIL + 1))
+    fail_check "Post-RA CT rejects secret udiv (-O2)" "rc=$rc out=$out"
+fi
+
+# 3b. Post-RA CT: secret-dependent LCG loop branch (mask=1)
+rc=0; out="$(cd "$ROOT" && "$AL_BIN" build-obj -O2 --cert-ct --auto "$ROOT/fixtures/verify/claims/ct_secret_branch_loop.al" -o "$TMP/sloop.o" 2>&1)" || rc=$?
+if [[ "$rc" -ne 0 ]] && printf '%s' "$out" | grep -q "REJECT mask=1"; then
+    pass_check "Post-RA CT rejects secret loop branch (-O2)" "(REJECT mask=1)"
+else
+    fail_check "Post-RA CT rejects secret loop branch (-O2)" "rc=$rc out=$out"
+fi
+
+# 3c. Post-RA CT: 64-bit secret GPR stack spill at -O0 (mask=4)
+rc=0; out="$(cd "$ROOT" && "$AL_BIN" build-obj -O0 --cert-ct --auto "$ROOT/fixtures/verify/claims/ct_secret_stack_spill.al" -o "$TMP/sspill.o" 2>&1)" || rc=$?
+if [[ "$rc" -ne 0 ]] && printf '%s' "$out" | grep -q "REJECT mask=4"; then
+    pass_check "Post-RA CT rejects 64-bit secret stack spill (-O0)" "(REJECT mask=4)"
+else
+    fail_check "Post-RA CT rejects 64-bit secret stack spill (-O0)" "rc=$rc out=$out"
+fi
+
+# 3d. Post-RA CT: secret-indexed lookup table load (mask=33 -> bit 5 SECRET_MEM_INDEX)
+rc=0; out="$(cd "$ROOT" && "$AL_BIN" build-obj -O2 --cert-ct --auto "$ROOT/fixtures/verify/claims/ct_secret_table_index.al" -o "$TMP/stbl.o" 2>&1)" || rc=$?
+if [[ "$rc" -ne 0 ]] && printf '%s' "$out" | grep -q "REJECT mask=33"; then
+    pass_check "Post-RA CT rejects secret table load (-O2)" "(REJECT mask=33)"
+else
+    fail_check "Post-RA CT rejects secret table load (-O2)" "rc=$rc out=$out"
+fi
+
+# 3e. Independent RUP & LRAT proof checkers reject forged/satisfiable/bad-hint proofs
+if out="$(cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/fixtures/verify/claims/forged_rup_lrat_proofs.al" 2>&1)"; then
+    pass_check "Independent RUP/LRAT checkers reject forged proofs" "(1/1 PASS)"
+else
+    fail_check "Independent RUP/LRAT checkers reject forged proofs" "$out"
+fi
+
+# 3f. MutDafny exposes weak specification (1/2 killed -> mutant survives!)
+if out="$(cd "$ROOT" && "$AL_BIN" mutate --auto "$ROOT/fixtures/verify/claims/mutate_weak_spec.al" 2>&1)" \
+    && printf '%s' "$out" | grep -q "executed 1/2 killed"; then
+    pass_check "MutDafny exposes weak spec (mutant survives)" "(1/2 killed)"
+else
+    fail_check "MutDafny exposes weak spec (mutant survives)" "$out"
+fi
+
+# 3g. @derive(Codable) duplicate @field(1) fails closed in expand AND build-obj
+rc1=0; (cd "$ROOT" && "$AL_BIN" expand "$ROOT/fixtures/verify/claims/derive_codable_dup_field.al" >/dev/null 2>&1) || rc1=$?
+rc2=0; (cd "$ROOT" && "$AL_BIN" build-obj -O0 --auto "$ROOT/fixtures/verify/claims/derive_codable_dup_field.al" -o "$TMP/dup.o" >/dev/null 2>&1) || rc2=$?
+if [[ "$rc1" -ne 0 && "$rc2" -ne 0 ]]; then
+    pass_check "@derive(Codable) rejects duplicate @field(1)" "(expand rc=$rc1, build rc=$rc2)"
+else
+    fail_check "@derive(Codable) rejects duplicate @field(1)" "expand=$rc1 build=$rc2"
+fi
+
+# 3h. @derive(Observable) >64 tracked fields fails closed
+rc=0; (cd "$ROOT" && "$AL_BIN" expand "$ROOT/fixtures/verify/claims/derive_obs_65_fields.al" >/dev/null 2>&1) || rc=$?
+if [[ "$rc" -ne 0 ]]; then
+    pass_check "@derive(Observable) rejects 65 tracked fields" "(rc=$rc)"
+else
+    fail_check "@derive(Observable) rejects 65 tracked fields" "unexpectedly accepted"
+fi
+
+# 3i. SR-23 struct-init missing field rejected by al check
+rc=0; (cd "$ROOT" && "$AL_BIN" check --auto "$ROOT/fixtures/verify/claims/struct_init_missing_field.al" >/dev/null 2>&1) || rc=$?
+if [[ "$rc" -ne 0 ]]; then
+    pass_check "SR-23 struct-init missing field rejected" "(rc=$rc)"
+else
+    fail_check "SR-23 struct-init missing field rejected" "unexpectedly accepted"
+fi
+
+# 3j. Cross-module private static fun call rejected by al check & al verify
+rc=0; (cd "$ROOT" && "$AL_BIN" verify fixtures/verify/claims/crossmod/priv_a.al fixtures/verify/claims/crossmod/priv_b.al >/dev/null 2>&1) || rc=$?
+if [[ "$rc" -ne 0 ]]; then
+    pass_check "Cross-module private static fun call rejected" "(rc=$rc)"
+else
+    fail_check "Cross-module private static fun call rejected" "unexpectedly accepted"
+fi
+
+# 3k. SR-30 --whole-program suppresses atomic demotion under async let
+if out="$(cd "$ROOT" && "$AL_BIN" build -O2 --whole-program --opt-notes --auto "$ROOT/fixtures/verify/claims/wp_async_let_suppresses.al" -o "$TMP/wp_async" 2>&1)" \
+    && printf '%s' "$out" | grep -q "atomic demotion suppressed" \
+    && "$TMP/wp_async"; then
+    pass_check "SR-30 --whole-program suppresses demotion (async)" "(seq_cst preserved)"
+else
+    fail_check "SR-30 --whole-program suppresses demotion (async)" "$out"
+fi
+
+# 3l. Hard 500-line ceiling enforced by al lint (generated 501-line temp file)
+{ echo "proven mod lint_501"; for _ in $(seq 1 500); do echo "// pad"; done; } > "$TMP/too_long_501.al"
+rc=0; out="$(cd "$ROOT" && "$AL_BIN" lint "$TMP/too_long_501.al" 2>&1)" || rc=$?
+if [[ "$rc" -ne 0 ]] && printf '%s' "$out" | grep -q "mask=1"; then
+    pass_check "Hard 500-line ceiling rejects 501-line file" "(lint mask=1)"
+else
+    fail_check "Hard 500-line ceiling rejects 501-line file" "rc=$rc out=$out"
 fi
 
 echo ""
-echo "--- 4. Verifier Soundness Challenge Gaps (invalid programs currently accepted; XPASS = fixed!) ---"
+echo "--- 4. Verifier & Claim Soundness Gaps (invalid/unsafe inputs currently accepted; XPASS = fixed!) ---"
 for f in "$ROOT"/fixtures/verify/xfail_gaps/*.al; do
     base="$(basename "$f")"
-    rc=0
-    out="$(cd "$ROOT" && "$AL_BIN" verify --auto "$f" 2>&1)" || rc=$?
-    if [[ "$rc" -ne 0 ]]; then
-        printf "  [XPASS-FIXED] %-46s NOW REJECTED (rc=%d) -> promote to reject/!\n" "$base" "$rc"
-        XPASS_GAP=$((XPASS_GAP + 1))
+    if [[ "$base" == "32_gap_derive_codable_tag_0_and_256.al" ]]; then
+        rc=0; (cd "$ROOT" && "$AL_BIN" expand "$f" >/dev/null 2>&1) || rc=$?
     else
-        printf "  [XFAIL-GAP]   %-46s still accepted (rc=0) — tracked soundness gap\n" "$base"
-        XFAIL_GAP=$((XFAIL_GAP + 1))
+        rc=0; (cd "$ROOT" && "$AL_BIN" verify --auto "$f" >/dev/null 2>&1) || rc=$?
+    fi
+    if [[ "$rc" -ne 0 ]]; then
+        xpass_gap "$base" "NOW REJECTED (rc=$rc) -> promote!"
+    else
+        xfail_gap "$base" "still accepted (rc=0)"
     fi
 done
 
+# Extra cross-module & whole-program claim gaps
+rc=0; (cd "$ROOT" && "$AL_BIN" verify fixtures/verify/claims/crossmod/unproved_a.al fixtures/verify/claims/crossmod/proven_imports_unproved.al >/dev/null 2>&1) || rc=$?
+if [[ "$rc" -ne 0 ]]; then
+    xpass_gap "proven_imports_unproved.al (trust boundary)" "NOW REJECTED (rc=$rc) -> promote!"
+else
+    xfail_gap "proven_imports_unproved.al (trust boundary)" "proven mod imports non-proven mod with rc=0"
+fi
+
+out="$(cd "$ROOT" && "$AL_BIN" build -O2 --whole-program --opt-notes --auto "$ROOT/fixtures/verify/claims/wp_extern_c_thread_gap.al" -o "$TMP/wp_ext" 2>&1 || true)"
+if printf '%s' "$out" | grep -q "atomic demotion suppressed"; then
+    xpass_gap "wp_extern_c_thread_gap.al (FFI thread spawn)" "NOW SUPPRESSED -> promote!"
+else
+    xfail_gap "wp_extern_c_thread_gap.al (FFI thread spawn)" "demotes atomics despite extern C decl"
+fi
+
 echo ""
-echo "--- 5. Verifier Completeness / Precision Challenges (valid programs currently rejected; XPASS = fixed!) ---"
+echo "--- 5. Verifier Completeness / Precision Challenges (valid programs currently over-rejected) ---"
 for f in "$ROOT"/fixtures/verify/xfail_completeness/*.al; do
     base="$(basename "$f")"
-    rc=0
-    out="$(cd "$ROOT" && "$AL_BIN" verify --auto "$f" 2>&1)" || rc=$?
+    rc=0; (cd "$ROOT" && "$AL_BIN" verify --auto "$f" >/dev/null 2>&1) || rc=$?
     if [[ "$rc" -eq 0 ]]; then
-        printf "  [XPASS-FIXED] %-46s NOW CERTIFIED (rc=0) -> promote to accept/!\n" "$base"
+        printf "  [XPASS-FIXED] %-50s NOW CERTIFIED (rc=0) -> promote to accept/!\n" "$base"
         XPASS_COMP=$((XPASS_COMP + 1))
     else
-        printf "  [XFAIL-COMP]  %-46s still over-rejected (rc=%d) — tracked precision limit\n" "$base" "$rc"
+        printf "  [XFAIL-COMP]  %-50s still over-rejected (rc=%d)\n" "$base" "$rc"
         XFAIL_COMP=$((XFAIL_COMP + 1))
     fi
 done

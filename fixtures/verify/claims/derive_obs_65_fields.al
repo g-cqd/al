@@ -1,0 +1,71 @@
+/// Claim fixture (`@derive(Observable)`): exceeding the 64-bit observation mask (65 tracked `var` fields) MUST fail closed.
+proven mod fixtures.verify.claims.derive_obs_65_fields
+
+@derive(Observable)
+pub struct TooManyTracked {
+    pub var f0: u64
+    pub var f1: u64
+    pub var f2: u64
+    pub var f3: u64
+    pub var f4: u64
+    pub var f5: u64
+    pub var f6: u64
+    pub var f7: u64
+    pub var f8: u64
+    pub var f9: u64
+    pub var f10: u64
+    pub var f11: u64
+    pub var f12: u64
+    pub var f13: u64
+    pub var f14: u64
+    pub var f15: u64
+    pub var f16: u64
+    pub var f17: u64
+    pub var f18: u64
+    pub var f19: u64
+    pub var f20: u64
+    pub var f21: u64
+    pub var f22: u64
+    pub var f23: u64
+    pub var f24: u64
+    pub var f25: u64
+    pub var f26: u64
+    pub var f27: u64
+    pub var f28: u64
+    pub var f29: u64
+    pub var f30: u64
+    pub var f31: u64
+    pub var f32: u64
+    pub var f33: u64
+    pub var f34: u64
+    pub var f35: u64
+    pub var f36: u64
+    pub var f37: u64
+    pub var f38: u64
+    pub var f39: u64
+    pub var f40: u64
+    pub var f41: u64
+    pub var f42: u64
+    pub var f43: u64
+    pub var f44: u64
+    pub var f45: u64
+    pub var f46: u64
+    pub var f47: u64
+    pub var f48: u64
+    pub var f49: u64
+    pub var f50: u64
+    pub var f51: u64
+    pub var f52: u64
+    pub var f53: u64
+    pub var f54: u64
+    pub var f55: u64
+    pub var f56: u64
+    pub var f57: u64
+    pub var f58: u64
+    pub var f59: u64
+    pub var f60: u64
+    pub var f61: u64
+    pub var f62: u64
+    pub var f63: u64
+    pub var f64: u64
+}
