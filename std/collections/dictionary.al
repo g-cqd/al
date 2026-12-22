@@ -320,6 +320,13 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
         nil
     }
 
+    /// Looks up `key` in `O(1)`, returning `fallback` when absent.
+    pub fun getOr(_ key: K, fallback: V) -> V {
+        if self.ctrlPtr == 0 { return fallback }
+        let slot: usize = self.lookupSlot(key)
+        slot < (self.bucketMask +% 1) ? unsafe { UnsafeRawBuffer.load<V>(self.valuesPtr, at: slot as u64) } : fallback
+    }
+
     /// Removes `key` if present, marking its slot `DELETED` (`0xFE`) and returning the previous value (`nil` if absent).
     pub mutating fun remove(_ key: K) -> V? {
         if self.ctrlPtr == 0 {

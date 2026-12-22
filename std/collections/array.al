@@ -69,6 +69,25 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
         unsafe { UnsafeRawBuffer.store<T>(self.dataPtr, at: index as u64, value) }
     }
 
+    /// Reads element at `index`; traps cleanly on out-of-bounds.
+    pub fun get(_ index: usize) -> T {
+        if index >= self.elementCount || self.dataPtr == 0 { unsafe { UnsafeRawBuffer.trap() } }
+        unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: index as u64) }
+    }
+
+    /// Writes `value` at `index`; traps cleanly on out-of-bounds.
+    pub mutating fun set(_ index: usize, _ value: T) {
+        if index >= self.elementCount || self.dataPtr == 0 { unsafe { UnsafeRawBuffer.trap() } }
+        unsafe { UnsafeRawBuffer.store<T>(self.dataPtr, at: index as u64, value) }
+    }
+
+    /// Removes and returns the final element, or `fallback` if empty.
+    pub mutating fun popOr(_ fallback: T) -> T {
+        if self.elementCount == 0 || self.dataPtr == 0 { return fallback }
+        self.elementCount = self.elementCount -% 1
+        unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: self.elementCount as u64) }
+    }
+
     private mutating fun grow() {
         if self.elementCapacity >= 0x1FFF_FFFF_FFFF_FFFF {
             return

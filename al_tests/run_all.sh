@@ -175,7 +175,14 @@ SUITES=(
     std/collections/swiss_layout.al
     std/collections/sequence.al
     std/collections/array.al
+    std/collections/bitset.al
+    std/collections/btree.al
+    std/collections/deque.al
     std/collections/dictionary.al
+    std/collections/heap.al
+    std/collections/ordered_dictionary.al
+    std/collections/ordered_set.al
+    std/collections/set.al
     std/text/string.al
     std/core/numeric.al
     std/core/floating_point.al

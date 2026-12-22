@@ -1,7 +1,15 @@
-/// Semantic umbrella module for `al.std.collections` — exposes `Sequence`, `Collection`, `Array`, `Dictionary`, and `ByteRing`.
+/// Semantic umbrella module for `al.std.collections` — exposes `Sequence`, `Collection`, `Array`, `Dictionary`,
+/// `ByteRing`, `Deque`, `BitSet`, `Set`, `OrderedSet`, `OrderedDictionary`, `MinHeap`/`MinMaxHeap`, and `BTreeMap`/`BTreeSet`.
 safe mod al.std.collections
 
 use al.std.collections.array
+use al.std.collections.bitset
+use al.std.collections.btree
+use al.std.collections.deque
 use al.std.collections.dictionary
+use al.std.collections.heap
+use al.std.collections.ordered_dictionary
+use al.std.collections.ordered_set
 use al.std.collections.ring
 use al.std.collections.sequence
+use al.std.collections.set
