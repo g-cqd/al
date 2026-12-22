@@ -216,6 +216,52 @@ else
     fail "9. --whole-program multi-thread suppression failed: $out"
 fi
 
+# 10. al -e instant ORC LLJIT scripting + shebang script mode (zero mod/fun main boilerplate!)
+cat > "$TMP/shebang_demo.al" <<'AL'
+#!/usr/bin/env al
+use al.std.io.path
+let p: Span<u8> = "std/process/process.al"
+let ext: PathSlice = Path.extension(p, len: p.count)
+Console.println("script-ok:\(ext.length)")
+AL
+if out_e="$(cd "$ROOT" && "$AL_BIN" -e 'Console.println("eval-ok:\(21 *% 2)")' 2>&1)" \
+    && printf '%s' "$out_e" | grep -q "eval-ok:42" \
+    && out_s="$(cd "$ROOT" && "$AL_BIN" "$TMP/shebang_demo.al" 2>&1)" \
+    && printf '%s' "$out_s" | grep -q "script-ok:2"; then
+    ok "10. al -e instant ORC LLJIT scripting & #!/usr/bin/env al shebang script mode"
+else
+    fail "10. scripting mode failed: eval=$out_e script=$out_s"
+fi
+
+# 11. al expand synthesizes @derive(Codable) JSON+Proto codecs & rejects duplicate @field(N) tags
+cat > "$TMP/codable_ok.al" <<'AL'
+mod codable_ok
+@derive(Codable)
+pub struct Event {
+    @field(1) pub let id: u64
+    @field(2) pub let ok: bool
+}
+AL
+cat > "$TMP/codable_dup.al" <<'AL'
+mod codable_dup
+@derive(Codable)
+pub struct BadEvent {
+    @field(1) pub let a: u64
+    @field(1) pub let b: u64
+}
+AL
+rc_dup=0
+out_dup="$(cd "$ROOT" && "$AL_BIN" expand "$TMP/codable_dup.al" 2>&1)" || rc_dup=$?
+if out_ok="$(cd "$ROOT" && "$AL_BIN" expand "$TMP/codable_ok.al" -o "$TMP/codable_ok.gen.al" 2>&1)" \
+    && printf '%s' "$out_ok" | grep -q "@derive(Codable), 0 errors" \
+    && grep -q "encodeJson" "$TMP/codable_ok.gen.al" \
+    && grep -q "encodeProto" "$TMP/codable_ok.gen.al" \
+    && [[ "$rc_dup" -ne 0 ]]; then
+    ok "11. al expand synthesizes @derive(Codable) JSON+Proto & rejects duplicate @field(N)"
+else
+    fail "11. al expand @derive(Codable) failed: ok=$out_ok dup_rc=$rc_dup dup=$out_dup"
+fi
+
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]

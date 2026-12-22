@@ -17,12 +17,17 @@ cat > "$TMP/rt_bench.al" <<'AL'
 mod rt_bench
 
 use al.std.bench.clock
+use al.std.collections.bitset
+use al.std.collections.btree
+use al.std.collections.deque
 use al.std.collections.dictionary
+use al.std.collections.heap
 use al.std.concurrency.atomic
 use al.std.concurrency.task
 use al.std.crypto.chacha20
 use al.std.crypto.sha256
 use al.std.encoding.base64
+use al.std.encoding.binary.verified_view
 use al.std.encoding.json.json
 use al.std.http.h1.parser
 use al.std.http.types
@@ -163,12 +168,92 @@ private fun benchComputeAndCrypto(_ raw: Span<u8>) -> u64 {
     sink
 }
 
+private fun benchStage4And6() -> u64 {
+    var sink: u64 = 0
+
+    // Stage 4: Deque<u64> pushBack + popFront ring throughput
+    var dq = Deque<u64>()
+    for k in 0..512 { dq.pushBack(k as u64) }
+    let dqIters: usize = 20_000_000
+    let t0: u64 = BenchClock.nowNanoseconds()
+    for i in 0..dqIters {
+        dq.pushBack(i as u64)
+        sink = sink +% dq.popFrontOr(0)
+    }
+    let dtDq: u64 = BenchClock.nowNanoseconds() -% t0
+    let dqMops: f64 = ((2.0 * (dqIters as f64)) / 1_000_000.0) / ((dtDq as f64) / 1_000_000_000.0)
+    dq.release()
+
+    // Stage 4: BitSet256 hardware popcount/ctz bit-set iteration (mutate 1 bit/iter so LLVM can't hoist constant!)
+    var bs = BitSet256()
+    for b in 0..256 {
+        if (b % 3) == 0 { bs.insert(b) }
+    }
+    let bsIters: usize = 5_000_000
+    let t1: u64 = BenchClock.nowNanoseconds()
+    for i in 0..bsIters {
+        let bit: usize = i & 255
+        if (i & 1) == 0 { bs.insert(bit) } else { bs.remove(bit) }
+        sink = sink +% (bs.count() as u64) +% (bs.nextSetBit(from: (i & 191)) as u64)
+    }
+    let dtBs: u64 = BenchClock.nowNanoseconds() -% t1
+    let bsMops: f64 = ((2.0 * (bsIters as f64)) / 1_000_000.0) / ((dtBs as f64) / 1_000_000_000.0)
+
+    // Stage 4: BTreeMap (128B Apple Silicon cache-line nodes) lookup throughput
+    var bt = BTreeMap()
+    for k in 0..1024 { bt.set((k as u64) *% 3, (k as u64) *% 11) }
+    let btIters: usize = 5_000_000
+    let t2: u64 = BenchClock.nowNanoseconds()
+    for i in 0..btIters {
+        sink = sink +% bt.getOr(((i & 1023) as u64) *% 3, fallback: 0)
+    }
+    let dtBt: u64 = BenchClock.nowNanoseconds() -% t2
+    let btMops: f64 = ((btIters as f64) / 1_000_000.0) / ((dtBt as f64) / 1_000_000_000.0)
+    bt.release()
+
+    // Stage 4: 4-ary MinHeap insert+popMin throughput
+    var hp = MinHeap()
+    for k in 0..512 { hp.insert((512 -% k) as u64) }
+    let hpIters: usize = 2_000_000
+    let t3: u64 = BenchClock.nowNanoseconds()
+    for i in 0..hpIters {
+        hp.insert(((i *% 2_654_435_761) & 1023) as u64)
+        sink = sink +% hp.popMinOr(0)
+    }
+    let dtHp: u64 = BenchClock.nowNanoseconds() -% t3
+    let hpMops: f64 = ((2.0 * (hpIters as f64)) / 1_000_000.0) / ((dtHp as f64) / 1_000_000_000.0)
+    hp.release()
+
+    // Stage 6B: VerifiedView zero-copy O(1) field read throughput
+    var frame = Span<u8>(stack: 128)
+    var vw = BinaryViewWriter.begin(maxFields: 2)
+    let _u: bool = vw.putU64(&frame, tag: 1, 0xCAFE_BABE_1234_5678)
+    let _s: bool = vw.putBytes(&frame, tag: 2, "zero-copy-view")
+    let fLen: usize = vw.finish(&frame)
+    let view: VerifiedView = VerifiedView.validate(frame, length: fLen)
+    let vvIters: usize = 20_000_000
+    let t4: u64 = BenchClock.nowNanoseconds()
+    for _ in 0..vvIters {
+        sink = sink +% view.readU64(frame, index: 0)
+    }
+    let dtVv: u64 = BenchClock.nowNanoseconds() -% t4
+    let vvMops: f64 = ((vvIters as f64) / 1_000_000.0) / ((dtVv as f64) / 1_000_000_000.0)
+
+    Console.println("  Deque<u64> push+pop (-O3)       : \(dqMops, fixed: 1) M ops/s")
+    Console.println("  BitSet256 popcnt+ctz (-O3)      : \(bsMops, fixed: 1) M ops/s")
+    Console.println("  BTreeMap 128B lookup (-O3)      : \(btMops, fixed: 1) M ops/s")
+    Console.println("  4-ary MinHeap push+pop (-O3)    : \(hpMops, fixed: 1) M ops/s")
+    Console.println("  VerifiedView O(1) readU64 (-O3) : \(vvMops, fixed: 1) M ops/s")
+    sink
+}
+
 pub fun main() -> i32 {
     var raw = Span<u8>(capacity: 4096)
     for i in 0..4096 { raw[i] = ((i *% 37 +% 13) & 0xFF) as u8 }
     let s1: u64 = benchCodecs(raw)
     let s2: u64 = benchComputeAndCrypto(raw)
-    BenchClock.blackHoleU64(s1 +% s2) == 0 ? 1 : 0
+    let s3: u64 = benchStage4And6()
+    BenchClock.blackHoleU64(s1 +% s2 +% s3) == 0 ? 1 : 0
 }
 AL
 

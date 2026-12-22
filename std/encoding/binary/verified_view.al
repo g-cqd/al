@@ -35,10 +35,10 @@ pub struct BinaryFieldKind: Sendable {
 
 /// Validation status codes returned by `VerifiedView.validate`.
 pub enum BinaryViewStatus: Equatable, Hashable, Sendable {
-    case ok
-    case tooShort
-    case badMagic
-    case badVersion
+    case valid
+    case frameTooShort
+    case invalidMagic
+    case invalidVersion
     case lengthMismatch
     case tooManyFields
     case badChecksum
@@ -69,7 +69,7 @@ pub struct VerifiedView: Equatable, Sendable {
     invariant { self.fieldCount <= 4096 }
 
     /// `true` iff the underlying frame passed all structural, alignment, overlap, and checksum checks.
-    pub var isValid: bool { self.status == .ok }
+    pub var isValid: bool { self.status == .valid }
 
     private static fun fail(_ status: BinaryViewStatus) -> VerifiedView
     spec { effects no_alloc, no_recursion } {
@@ -81,7 +81,7 @@ pub struct VerifiedView: Equatable, Sendable {
         effects no_alloc, no_recursion
         requires fieldCount <= 4096 && payloadStart <= totalBytes
     } {
-        VerifiedView(status: .ok, fieldCount: fieldCount, totalBytes: totalBytes, payloadStart: payloadStart)
+        VerifiedView(status: .valid, fieldCount: fieldCount, totalBytes: totalBytes, payloadStart: payloadStart)
     }
 
     /// Reads little-endian `u16` from `buf[at..at+2)`.
@@ -150,7 +150,7 @@ pub struct VerifiedView: Equatable, Sendable {
         if off > totalBytes || len > totalBytes -% off {
             return .outOfBounds
         }
-        .ok
+        .valid
     }
 
     private static fun validateHeader(_ buf: Span<u8>, length: usize) -> BinaryViewStatus
@@ -159,13 +159,13 @@ pub struct VerifiedView: Equatable, Sendable {
         requires length <= buf.count && length <= 67_108_864
     } {
         if length < 16 {
-            return .tooShort
+            return .frameTooShort
         }
         if VerifiedView.readLE32(buf, at: 0) != 0x3156_4C41 {
-            return .badMagic
+            return .invalidMagic
         }
         if VerifiedView.readLE16(buf, at: 4) != 1 {
-            return .badVersion
+            return .invalidVersion
         }
         let fieldCount = VerifiedView.readLE16(buf, at: 6) as usize
         let total = VerifiedView.readLE32(buf, at: 8) as usize
@@ -182,7 +182,7 @@ pub struct VerifiedView: Equatable, Sendable {
         if VerifiedView.frameChecksum(buf, totalBytes: total) != VerifiedView.readLE32(buf, at: 12) {
             return .badChecksum
         }
-        .ok
+        .valid
     }
 
     /// Performs single-pass `O(N)` validation of an untrusted binary frame in `buf[0..length)`.
@@ -192,7 +192,7 @@ pub struct VerifiedView: Equatable, Sendable {
         requires length <= buf.count && length <= 67_108_864
     } {
         let hst: BinaryViewStatus = VerifiedView.validateHeader(buf, length: length)
-        if hst != .ok {
+        if hst != .valid {
             return VerifiedView.fail(hst)
         }
         let fieldCount = VerifiedView.readLE16(buf, at: 6) as usize
@@ -210,7 +210,7 @@ pub struct VerifiedView: Equatable, Sendable {
             let st: BinaryViewStatus = VerifiedView.validateEntry(
                 kind: kind, off: off, len: len, minOff: cursor, totalBytes: total
             )
-            if st != .ok {
+            if st != .valid {
                 return VerifiedView.fail(st)
             }
             cursor = off +% len
@@ -455,8 +455,8 @@ suite "std.encoding.binary.verified_view — Zero-Copy Aligned Verified Binary F
         let badSum: VerifiedView = VerifiedView.validate(buf, length: frameLen)
         expect(!badSum.isValid)
         expect(badSum.status == .badChecksum)
-        expect(VerifiedView.validate(buf, length: 8).status == .tooShort)
+        expect(VerifiedView.validate(buf, length: 8).status == .frameTooShort)
         buf[0] = 0
-        expect(VerifiedView.validate(buf, length: frameLen).status == .badMagic)
+        expect(VerifiedView.validate(buf, length: frameLen).status == .invalidMagic)
     }
 }
