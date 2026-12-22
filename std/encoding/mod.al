@@ -1,10 +1,17 @@
-/// Semantic umbrella module for `al.std.encoding` — exposes `JSON`, `Protobuf`, `TOML`, `YAML`, `CSV`, `Base64`, and `LEB128`.
+/// Semantic umbrella module for `al.std.encoding` — exposes `JSON`, `Protobuf`, `TOML`, `YAML`,
+/// `KDL`, `FrontMatter`, `ConfigLines`, `Lisp`, `CSV`, `Base64`, `Binary` (`VerifiedView`), and `LEB128`.
 proven mod al.std.encoding
 
 use al.std.encoding.base64
+use al.std.encoding.binary
+use al.std.encoding.config_lines
 use al.std.encoding.csv
+use al.std.encoding.front_matter
 use al.std.encoding.json
+use al.std.encoding.kdl
 use al.std.encoding.leb128
+use al.std.encoding.lisp
+use al.std.encoding.lisp_fmt
 use al.std.encoding.protobuf
 use al.std.encoding.toml
 use al.std.encoding.yaml
