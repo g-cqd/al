@@ -59,4 +59,11 @@ suite "al_tests.core_lang — Pure-al Core Language & Ownership Soundness" {
         expect(sliceSum == 23)
         expect(swOk)
     }
+
+    test "SR-28: Span(capacity: N) with N > 4096 routes safely to RAII heap (12 MB > 8 MB stack)" {
+        var huge = Span<u32>(capacity: 3_000_000)
+        huge[0] = 0xCAFE_BABE
+        huge[2_999_999] = 0xDEAD_BEEF
+        expect(huge.count == 3_000_000 && huge[0] == 0xCAFE_BABE && huge[2_999_999] == 0xDEAD_BEEF)
+    }
 }

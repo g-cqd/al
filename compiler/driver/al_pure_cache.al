@@ -289,7 +289,7 @@ pub struct PureCache {
         var w = Span<u32>(stack: 64)
         var tail = Span<u8>(stack: 64)
         var st = Span<u64>(stack: 2)
-        var ioBuf = Span<u8>.allocate(count: 65_536)
+        var ioBuf = Span<u8>(heap: 65_536)
         PureCache.initH(&h)
         PureCache.initKPart1(&k)
         PureCache.initKPart2(&k)
@@ -309,7 +309,6 @@ pub struct PureCache {
             PureCache.absorbChunk(ioBuf, got: got, &h, &tail, &st, k, &w)
         }
         let _cl: i32 = close(fd)
-        ioBuf.deallocate()
         if !ok || fileBytes == 0 { return false }
         PureCache.finalizeSha256(&h, &tail, tailLen: st[0] as usize, totalBytes: st[1], k, &w)
         PureCache.digestToHex(h, &hexOut)

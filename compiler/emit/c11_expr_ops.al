@@ -102,7 +102,22 @@ pub struct C11ExprOps {
         0
     }
 
-    pub static fun spanCtorMode(_ src: Span<u8>, _ tokens: Span<u64>, rawLbl: u32, forceHeap: bool) -> u32 {
+    private static fun parseSmallDec(_ src: Span<u8>, _ tok: u64) -> u64 {
+        let off = (tok & 0xFFFF_FFFF) as usize
+        let len = ((tok >> 32) & 0xF_FFFF) as usize
+        var v: u64 = 0
+        for i in 0..len {
+            if off +% i >= src.count { break }
+            let b: u8 = src[off +% i]
+            if b == '_' { continue }
+            if b < '0' || b > '9' { return 5000 }
+            v = v *% 10 +% ((b -% '0') as u64)
+            if v > 4096 { return v }
+        }
+        v
+    }
+
+    pub static fun spanCtorMode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, rawLbl: u32, countExpr: u32, forceHeap: bool) -> u32 {
         if forceHeap {
             return 1
         }
@@ -110,10 +125,21 @@ pub struct C11ExprOps {
         if (lblTok as usize) >= tokens.count {
             return 0
         }
-        if AstArena.tokenIsWord(src, tokens[lblTok as usize], 0x70616568, len: 4) {
+        let lt: u64 = tokens[lblTok as usize]
+        if AstArena.tokenIsWord(src, lt, 0x70616568, len: 4) {
             return 1
         }
-        AstArena.tokenIsWord(src, tokens[lblTok as usize], 0x64657070616D, len: 6) ? 2 : 0
+        if AstArena.tokenIsWord(src, lt, 0x64657070616D, len: 6) {
+            return 2
+        }
+        if AstArena.tokenIsWord(src, lt, 0x7974696361706163, len: 8) {
+            if AstArena.nodeKind(ast, countExpr) != AstKind.intLiteral() {
+                return 1
+            }
+            let ct: u32 = AstArena.nodeToken(ast, countExpr)
+            return ((ct as usize) >= tokens.count || C11ExprOps.parseSmallDec(src, tokens[ct as usize]) > 4096) ? 1 : 0
+        }
+        0
     }
 
     pub static fun putRawBufElemSuffix(isMk: bool, ek: u32, out: inout Span<u8>, cur: inout Span<u32>) {

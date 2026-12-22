@@ -179,17 +179,17 @@ pub struct SemLlvmText {
             return false
         }
         let upper: u64 = SemProofFacts.llvmRangeUpper(hi: hi, bitWidth: bitWidth)
-        SemLlvmText.putByte(&out, &cur, 33) // '!'
-        SemLlvmText.putByte(&out, &cur, 123) // '{'
+        SemLlvmText.putByte(&out, &cur, '!')
+        SemLlvmText.putByte(&out, &cur, '{')
         SemLlvmText.putIntType(&out, &cur, bitWidth: bitWidth)
-        SemLlvmText.putByte(&out, &cur, 32)
+        SemLlvmText.putByte(&out, &cur, ' ')
         SemLlvmText.putU64(&out, &cur, lo)
-        SemLlvmText.putByte(&out, &cur, 44) // ','
-        SemLlvmText.putByte(&out, &cur, 32)
+        SemLlvmText.putByte(&out, &cur, ',')
+        SemLlvmText.putByte(&out, &cur, ' ')
         SemLlvmText.putIntType(&out, &cur, bitWidth: bitWidth)
-        SemLlvmText.putByte(&out, &cur, 32)
+        SemLlvmText.putByte(&out, &cur, ' ')
         SemLlvmText.putU64(&out, &cur, upper)
-        SemLlvmText.putByte(&out, &cur, 125) // '}'
+        SemLlvmText.putByte(&out, &cur, '}')
         true
     }
 }

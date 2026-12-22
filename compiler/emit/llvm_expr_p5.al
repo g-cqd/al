@@ -187,7 +187,10 @@ pub struct LlvmExprP5 {
         if AstArena.tokenIsWord(src, lt, 0x70616568, len: 4) {
             return true
         }
-        AstArena.tokenIsWord(src, lt, 0x7974696361706163, len: 8) && AstArena.nodeKind(ast, argExpr) != AstKind.intLiteral()
+        if !AstArena.tokenIsWord(src, lt, 0x7974696361706163, len: 8) {
+            return false
+        }
+        AstArena.nodeKind(ast, argExpr) != AstKind.intLiteral() || LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, argExpr)) > 4096
     }
 
     pub static fun isStructFieldLabel(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, ownerToken: u32, argWrap: u32) -> bool {

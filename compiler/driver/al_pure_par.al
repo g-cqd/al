@@ -171,7 +171,7 @@ pub struct PurePar {
             unitMeta[ub +% 2] = 0
             unitMeta[ub +% 3] = 0
         }
-        var unitHashes = Span<u64>.allocate(count: (numUnits +% 1) *% 2)
+        var unitHashes = Span<u64>(heap: (numUnits +% 1) *% 2)
         var strPair = Span<u64>(stack: 2)
         strPair[0] = unsafe { UnsafeRawBuffer.pointerToU64(cacheDir) }
         strPair[1] = unsafe { UnsafeRawBuffer.pointerToU64(outExe) }
@@ -207,7 +207,6 @@ pub struct PurePar {
                 manifestH[3] = PurePar.mixB(manifestH[3], h1 +% (u as u64))
             }
         }
-        unitHashes.deallocate()
         hits
     }
 
@@ -381,9 +380,9 @@ pub struct PurePar {
         sharedPtrs[4] = unsafe { UnsafeRawBuffer.pointerToU64(fileMeta.ptr) }
         sharedPtrs[5] = unsafe { UnsafeRawBuffer.pointerToU64(binPool.ptr) }
         sharedPtrs[6] = unsafe { UnsafeRawBuffer.pointerToU64(binMeta.ptr) }
-        var pathBuf = Span<u8>.allocate(count: (numUnits +% 1) *% 256)
-        var objPtrs = Span<u64>.allocate(count: numUnits +% 1)
-        var unitMeta = Span<u64>.allocate(count: (numUnits +% 1) *% 4)
+        var pathBuf = Span<u8>(heap: (numUnits +% 1) *% 256)
+        var objPtrs = Span<u64>(heap: numUnits +% 1)
+        var unitMeta = Span<u64>(heap: (numUnits +% 1) *% 4)
         var hcfg = Span<u32>(stack: 8)
         hcfg[0] = optLevel
         hcfg[2] = totalTests
@@ -400,11 +399,7 @@ pub struct PurePar {
         let anyErr: i32 = misses > 0 ? PurePar.compileMissedUnits(numUnits: numUnits, numMisses: misses, optLevel: optLevel, fileCount: fileCount, totalTests: totalTests, hasCache: hasCache, sharedPtrs, &unitMeta, workerFn) : 0
         cacheStats[0] = hits
         cacheStats[1] = numUnits as u32
-        let lrc: i32 = PurePar.finalizeAndLink(anyErr: anyErr, hasCache: hasCache, misses: misses, numUnits: numUnits, linkFlags: linkFlags, manifestH, objPtrs, outExe)
-        pathBuf.deallocate()
-        objPtrs.deallocate()
-        unitMeta.deallocate()
-        lrc
+        PurePar.finalizeAndLink(anyErr: anyErr, hasCache: hasCache, misses: misses, numUnits: numUnits, linkFlags: linkFlags, manifestH, objPtrs, outExe)
     }
 }
 

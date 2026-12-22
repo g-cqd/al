@@ -7,13 +7,13 @@ pub struct FormatHelpers {
     pub static fun isHorizSpace(_ b: u8) -> bool
     spec {
         effects no_alloc, no_recursion
-        ensures result == (b == 32 || b == 9)
-    } { b == 32 || b == 9 }
+        ensures result == (b == ' ' || b == '\t')
+    } { b == ' ' || b == '\t' }
 
     /// Returns `true` for ASCII identifier/number characters (`A-Z`, `a-z`, `0-9`, `_`).
     pub static fun isWordByte(_ b: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || (b >= 48 && b <= 57) || b == 95
+        (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '_'
     }
 
     /// Writes one byte into `out[pos]` if in bounds, returning `pos + 1` (never traps on small buffers).
@@ -85,7 +85,7 @@ pub struct FormatHelpers {
         ensures result >= lo && result <= hi
     } {
         var e: usize = hi
-        for e > lo && (src[e - 1] == 32 || src[e - 1] == 9 || src[e - 1] == 13)
+        for e > lo && (src[e - 1] == ' ' || src[e - 1] == '\t' || src[e - 1] == '\r')
         invariant e >= lo && e <= hi limit e - lo
         { e -= 1 }
         e
@@ -382,7 +382,7 @@ pub struct FormatHelpers {
         ensures result <= hi - lo
     } {
         var i: usize = lo
-        for i < hi && (src[i] == 125 || src[i] == 41 || src[i] == 93) invariant i >= lo && i <= hi limit hi - i {
+        for i < hi && (src[i] == '}' || src[i] == ')' || src[i] == ']') invariant i >= lo && i <= hi limit hi - i {
             i += 1
         }
         i - lo
@@ -399,10 +399,10 @@ pub struct FormatHelpers {
         }
         let c0: u8 = src[lo]
         let c1: u8 = src[lo + 1]
-        if (c0 == 38 && c1 == 38) || (c0 == 124 && c1 == 124) {
+        if (c0 == '&' && c1 == '&') || (c0 == '|' && c1 == '|') {
             return true
         }
-        c0 == 46 && c1 != 46 && FormatHelpers.isWordByte(c1)
+        c0 == '.' && c1 != '.' && FormatHelpers.isWordByte(c1)
     }
 }
 

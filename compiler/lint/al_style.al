@@ -282,14 +282,8 @@ pub struct AlStyleCLI {
         var cfg = Span<u32>(stack: 16)
         var fileCfg = Span<u32>(stack: 16)
         AlStyleLinter.fillDefaultConfig(&cfg)
-        var inBuf = Span<u8>.allocate(count: 2_097_152)
-        defer {
-            inBuf.deallocate()
-        }
-        var outBuf = Span<u8>.allocate(count: 4_194_304)
-        defer {
-            outBuf.deallocate()
-        }
+        var inBuf = Span<u8>(heap: 2_097_152)
+        var outBuf = Span<u8>(heap: 4_194_304)
         var dLines = Span<u32>(stack: 512)
         var dCodes = Span<u32>(stack: 512)
         AlStyleCLI.loadConfigIfPresent(".al-style.toml", &cfg, &inBuf)

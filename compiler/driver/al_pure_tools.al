@@ -61,7 +61,7 @@ pub struct PureCliTools {
         fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>
     ) -> i32 {
-        var out = Span<u8>.allocate(count: 131_072)
+        var out = Span<u8>(heap: 131_072)
         var pos = Span<usize>(stack: 1)
         pos[0] = 0
         PureCliTools.pushSlice("{\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"al\"}},\"results\":[", &out, &pos)
@@ -94,7 +94,6 @@ pub struct PureCliTools {
             out[pos[0]] = 0
         }
         PureFS.printStr(out.ptr)
-        out.deallocate()
         emitted == 0 ? 0 : 1
     }
 
@@ -162,7 +161,7 @@ pub struct PureCliTools {
         let inPlace: bool = (optFlags & 8192) != 0 || !checkOnly
         var cfg = Span<u32>(stack: 16)
         PureCliTools.initDefaultFormatCfg(&cfg)
-        var outBuf = Span<u8>.allocate(count: 262_144)
+        var outBuf = Span<u8>(heap: 262_144)
         var changed: u32 = 0
         for idx in 0..fileCount {
             let fi = order[idx] as usize
@@ -183,7 +182,6 @@ pub struct PureCliTools {
                 }
             }
         }
-        outBuf.deallocate()
         PureFS.printStr("al-pure-format: ")
         PureFS.printU32(fileCount as u32)
         PureFS.printStr(" files | ")

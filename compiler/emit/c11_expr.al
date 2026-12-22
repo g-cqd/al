@@ -138,9 +138,9 @@ pub struct C11ExprEmit {
     ) {
         let argOff = AstArena.nodeB(ast, node) as usize
         let argWrap: u32 = argOff < extra.count ? extra[argOff] : 0
-        let mode: u32 = C11ExprOps.spanCtorMode(src, tokens, rawLbl: AstArena.nodeToken(ast, argWrap), forceHeap: forceHeap)
-        let ek: u32 = C11ExprOps.c11SpanElemKind(src, tokens, etok: AstArena.nodeToken(ast, node))
         let countExpr: u32 = AstArena.nodeA(ast, argWrap)
+        let mode: u32 = C11ExprOps.spanCtorMode(src, tokens, ast, rawLbl: AstArena.nodeToken(ast, argWrap), countExpr: countExpr, forceHeap: forceHeap)
+        let ek: u32 = C11ExprOps.c11SpanElemKind(src, tokens, etok: AstArena.nodeToken(ast, node))
         if mode != 0 {
             C11ExprEmit.emitHeapOrMappedCall(src, tokens, ast, extra, countExpr: countExpr, ek: ek, isMapped: mode == 2, &out, &cur)
             return
