@@ -105,21 +105,30 @@ pub struct CodableSynth {
     private static fun emitJsonEncodeField(
         _ src: Span<u8>, fTok: u64, tk: u32, out: inout Span<u8>, pos: inout Span<usize>
     ) {
-        CodableSynth.putStr("        enc.putKey(b\"", &out, &pos)
-        CodableSynth.putTok(src, fTok, &out, &pos)
-        CodableSynth.putStr("\", &out)\n        ", &out, &pos)
         if tk == 1 {
-            CodableSynth.putStr("enc.putBool(self.", &out, &pos)
+            CodableSynth.putStr("        enc.fieldBool(b\"", &out, &pos)
             CodableSynth.putTok(src, fTok, &out, &pos)
-            CodableSynth.putStr(", &out)\n", &out, &pos)
+            CodableSynth.putStr("\", self.", &out, &pos)
+            CodableSynth.putTok(src, fTok, &out, &pos)
+            CodableSynth.putStr(")\n", &out, &pos)
         } else if tk == 4 {
-            CodableSynth.putStr("enc.putString(self.", &out, &pos)
+            CodableSynth.putStr("        enc.fieldString(b\"", &out, &pos)
             CodableSynth.putTok(src, fTok, &out, &pos)
-            CodableSynth.putStr(", &out)\n", &out, &pos)
+            CodableSynth.putStr("\", self.", &out, &pos)
+            CodableSynth.putTok(src, fTok, &out, &pos)
+            CodableSynth.putStr(")\n", &out, &pos)
+        } else if tk == 3 {
+            CodableSynth.putStr("        enc.fieldU64(b\"", &out, &pos)
+            CodableSynth.putTok(src, fTok, &out, &pos)
+            CodableSynth.putStr("\", self.", &out, &pos)
+            CodableSynth.putTok(src, fTok, &out, &pos)
+            CodableSynth.putStr(" as u64)\n", &out, &pos)
         } else {
-            CodableSynth.putStr("enc.putI64(self.", &out, &pos)
+            CodableSynth.putStr("        enc.fieldI64(b\"", &out, &pos)
             CodableSynth.putTok(src, fTok, &out, &pos)
-            CodableSynth.putStr(" as i64, &out)\n", &out, &pos)
+            CodableSynth.putStr("\", self.", &out, &pos)
+            CodableSynth.putTok(src, fTok, &out, &pos)
+            CodableSynth.putStr(" as i64)\n", &out, &pos)
         }
     }
 
@@ -127,20 +136,28 @@ pub struct CodableSynth {
         _ src: Span<u8>, fTok: u64, tag: u32, tk: u32, out: inout Span<u8>, pos: inout Span<usize>
     ) {
         if tk == 1 {
-            CodableSynth.putStr("        enc.putBool(field: ", &out, &pos)
+            CodableSynth.putStr("        let _p", &out, &pos)
+            CodableSynth.putU32(tag, &out, &pos)
+            CodableSynth.putStr(": bool = enc.putBool(&out, field: ", &out, &pos)
         } else if tk == 2 {
-            CodableSynth.putStr("        enc.putSInt64(field: ", &out, &pos)
+            CodableSynth.putStr("        let _p", &out, &pos)
+            CodableSynth.putU32(tag, &out, &pos)
+            CodableSynth.putStr(": bool = enc.putSInt64(&out, field: ", &out, &pos)
         } else if tk == 4 {
-            CodableSynth.putStr("        enc.putBytes(field: ", &out, &pos)
+            CodableSynth.putStr("        let _p", &out, &pos)
+            CodableSynth.putU32(tag, &out, &pos)
+            CodableSynth.putStr(": bool = enc.putBytes(&out, field: ", &out, &pos)
         } else {
-            CodableSynth.putStr("        enc.putVarint(field: ", &out, &pos)
+            CodableSynth.putStr("        let _p", &out, &pos)
+            CodableSynth.putU32(tag, &out, &pos)
+            CodableSynth.putStr(": bool = enc.putVarint(&out, field: ", &out, &pos)
         }
         CodableSynth.putU32(tag, &out, &pos)
         CodableSynth.putStr(", self.", &out, &pos)
         CodableSynth.putTok(src, fTok, &out, &pos)
         if tk == 3 { CodableSynth.putStr(" as u64", &out, &pos) }
         else if tk == 2 { CodableSynth.putStr(" as i64", &out, &pos) }
-        CodableSynth.putStr(", &out)\n", &out, &pos)
+        CodableSynth.putStr(")\n", &out, &pos)
     }
 
     private static fun emitStructCodecs(
@@ -150,21 +167,21 @@ pub struct CodableSynth {
     ) {
         CodableSynth.putStr("extend ", &out, &pos)
         CodableSynth.putTok(src, structTok, &out, &pos)
-        CodableSynth.putStr(" {\n    pub fun encodeJson(out: inout Span<u8>) -> usize {\n        var enc = JSONEncoder()\n        enc.beginObject(&out)\n", &out, &pos)
+        CodableSynth.putStr(" {\n    pub fun encodeJson(enc: inout JSONEncoder) {\n        enc.beginObject()\n", &out, &pos)
         for i in 0..fCount {
             let fn0: u32 = fNodes[i]
             let fTok: u64 = tokens[AstArena.nodeToken(ast, fn0) as usize]
             let tk: u32 = CodableSynth.fieldTypeKind(src, tokens, ast, typeNode: AstArena.nodeA(ast, fn0))
             CodableSynth.emitJsonEncodeField(src, fTok: fTok, tk: tk, &out, &pos)
         }
-        CodableSynth.putStr("        enc.endObject(&out)\n        enc.written()\n    }\n\n    pub fun encodeProto(out: inout Span<u8>) -> usize {\n        var enc = ProtoEncoder()\n", &out, &pos)
+        CodableSynth.putStr("        enc.endObject()\n    }\n\n    pub fun encodeProto(out: inout Span<u8>) -> usize {\n        var enc: ProtoEncoder = ProtoEncoder.begin()\n", &out, &pos)
         for i in 0..fCount {
             let fn0: u32 = fNodes[i]
             let fTok: u64 = tokens[AstArena.nodeToken(ast, fn0) as usize]
             let tk: u32 = CodableSynth.fieldTypeKind(src, tokens, ast, typeNode: AstArena.nodeA(ast, fn0))
             CodableSynth.emitProtoEncodeField(src, fTok: fTok, tag: fTags[i], tk: tk, &out, &pos)
         }
-        CodableSynth.putStr("        enc.written()\n    }\n}\n", &out, &pos)
+        CodableSynth.putStr("        enc.overflowed ? 0 : enc.pos\n    }\n}\n", &out, &pos)
     }
 
     /// Synthesizes all `@derive(Codable)` structs in `moduleRoot`.

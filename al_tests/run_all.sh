@@ -115,6 +115,7 @@ SUITES=(
     compiler/emit/c11_rt.al
     compiler/emit/c11_stmt.al
     compiler/emit/codable_synth.al
+    compiler/emit/observable_synth.al
     compiler/emit/llvm_ast.al
     compiler/emit/llvm_ast_helpers.al
     compiler/emit/llvm_async.al
@@ -427,6 +428,7 @@ SUITES=(
     std/text/utf8_decoder.al
     std/ui/core/arena.al
     std/ui/core/layout_cache.al
+    std/ui/core/observation.al
     std/graphics/render/window_style.al
     examples/calc_engine.al
     std/bench/cli_format.al

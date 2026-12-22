@@ -8,6 +8,7 @@ use compiler.driver.al_pure_dev_tools
 use compiler.driver.al_pure_fs
 use compiler.driver.al_pure_lint_dir
 use compiler.emit.codable_synth
+use compiler.emit.observable_synth
 use compiler.lint.format_helpers
 use compiler.lint.formatter
 use compiler.semir.pipeline
@@ -258,7 +259,7 @@ pub struct PureCliTools {
         PureCliTools.runExpand(t0: t0, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
     }
 
-    /// Runs `al expand [--auto] [-o out.al] <files...>` — synthesizes `@derive(Codable)` JSON & Protobuf codecs.
+    /// Runs `al expand [--auto] [-o out.al] <files...>` — synthesizes `@derive(Codable)` & `@derive(Observable)`.
     pub static fun runExpand(
         t0: u64, outPath: Str, fileCount: usize, _ order: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>
@@ -266,7 +267,8 @@ pub struct PureCliTools {
         var out = Span<u8>(heap: 262_144)
         var pos = Span<usize>(stack: 1)
         pos[0] = 0
-        var stats = Span<u32>(stack: 2)
+        var codStats = Span<u32>(stack: 2)
+        var obsStats = Span<u32>(stack: 2)
         var ast = Span<u32>(heap: 65_536)
         var extra = Span<u32>(heap: 65_536)
         var st = Span<u32>(stack: 16)
@@ -281,22 +283,26 @@ pub struct PureCliTools {
             let fToks: Span<u64> = tokPool[tO..(tO +% tC)]
             let root: u32 = AstModParser.parseModule(fSrc, fToks, &ast, &extra, &st)
             if root != 0 && st[3] == 0 {
-                CodableSynth.synthesizeModule(fSrc, fToks, ast, extra, moduleRoot: root, &out, &pos, &stats)
+                CodableSynth.synthesizeModule(fSrc, fToks, ast, extra, moduleRoot: root, &out, &pos, &codStats)
+                ObservableSynth.synthesizeModule(fSrc, fToks, ast, extra, moduleRoot: root, &out, &pos, &obsStats)
             }
         }
         let hasOut: bool = PureFS.strLength(outPath) > 0 && !PureFS.strEquals(outPath, "a.out")
         if hasOut && pos[0] > 0 { let _ok: bool = PureFS.writeFile(outPath, out, byteCount: pos[0]) }
         else if pos[0] > 0 { let _w: bool = PureFS.writeAll(1, out, byteCount: pos[0]) }
+        let totalErrs: u32 = codStats[1] +% obsStats[1]
         PureFS.printStr("al-pure-expand: ")
         PureFS.printU32(fileCount as u32)
         PureFS.printStr(" files | ")
-        PureFS.printU32(stats[0])
+        PureFS.printU32(obsStats[0])
+        PureFS.printStr(" @derive(Observable), ")
+        PureFS.printU32(codStats[0])
         PureFS.printStr(" @derive(Codable), ")
-        PureFS.printU32(stats[1])
+        PureFS.printU32(totalErrs)
         PureFS.printStr(" errors (")
         PureFS.printMs(PureFS.nowNs() -% t0)
         PureFS.printStr(")\n")
-        stats[1] == 0 ? 0 : 1
+        totalErrs == 0 ? 0 : 1
     }
 
     /// Sound single-thread escape check for `--whole-program` atomic demotion (Breakthrough C):
