@@ -17,8 +17,9 @@ A dense, scannable reference for `al`'s type system, operators, keywords, formal
 | `f32`, `f64` | 4, 8 B | IEEE 754 binary32 / binary64 floating-point numbers |
 | `bool` | 1 B | Boolean (`true` or `false`); required by `if`, `while`, `&&`, `||` |
 | `void` | 0 B | Empty return type (omitted in idiomatic signatures) |
-| `Str` | 16 B | Immutable UTF-8 string slice (compile-time `.count` on string literals; use `Span<u8>` / `String` for dynamic buffers) |
-| `Span<T>` | 16 B | Borrowed contiguous slice `(ptr, count)` with bounds-checked `xs[i]` |
+| `Str` | 8 B | Immutable NUL-terminated UTF-8 string slice (compile-time `.count`, native `==`/`!=` & `switch`, `"\(expr)"` interpolation, `#"..."#` raw & `"""..."""` multiline strings) |
+| `Span<T>` | 16 B | Borrowed contiguous slice `(ptr, count)` with bounds-checked `xs[i]` and `.rawPtr` (`*T`) |
+| `*T`, `*void` | 8 B | Typed raw pointers (`let p: *T` read-only, `var p: *T` / `inout *T` writable; deref `*p` & index `p[i]` inside `unsafe { ... }`) |
 
 ## Operators
 
@@ -70,7 +71,7 @@ A member `fun` of a struct, enum, actor, `extend` or protocol receives `self` im
 | `static fun f()` | none; `self` is an error | `T.f()` |
 | `init(...)` | builds `Self` | `T(...)` |
 
-Parameters are borrowed by default. Write the mode after the colon: `_ x: inout T` (exclusive, writable by the callee; the call site says `inout x`), `_ x: consuming T` (ownership transfers; the call site says `consume x`), `_ x: borrowing T` (explicit default).
+Parameters are borrowed by default. Write the mode after the colon: `_ x: inout T` (exclusive, writable by the callee; the call site says `&x`), `_ x: consuming T` (ownership transfers; the call site says `consume x`), `_ x: borrowing T` (explicit default).
 
 Operators and subscripts keep an explicit `self` parameter (`operator fun ==(self, _ other: Self) -> bool`, `subscript(mut self, _ index: usize, _ value: T)`), since they have no implicit receiver.
 
@@ -112,7 +113,8 @@ Computed properties are members without storage: `var area: f32 { self.width * s
 
 | Intrinsic / Module | Purpose |
 | --- | --- |
-| `UnsafeRawBuffer` (`alloc`, `free`, `load<T>`, `store<T>`, `stringByte`) | Checked-effect raw memory operations (`effects unsafe` / `unsafe { ... }`) |
+| `al.std.core.literals` (`ExpressibleByStringLiteral`, `ExpressibleByIntegerLiteral`, `ExpressibleByBooleanLiteral`) | Protocol-dispatched literal construction across `String`, `Substring`, `StringBuilder`, `Span<u8>`, and user types |
+| `UnsafeRawBuffer` (`alloc`, `realloc`, `free`) & typed `*T` pointers | Checked-effect raw memory operations (`effects unsafe` / `unsafe { ... }`) |
 | `Simd2<f64>`, `Simd4<f32>`, `Simd16<u8>` (`al.std.intrinsics.simd`) | Portable hardware SIMD lanes (NEON / SSE / AVX / WASM) |
 | `Atomic<T>` (`al.std.concurrency.atomic`) | Hardware atomic load, store, fetch-add, compare-exchange |
 | `ConstantTime` (`al.std.crypto.constant_time`) | Side-channel-free select, compare, and `barrier` zeroization |

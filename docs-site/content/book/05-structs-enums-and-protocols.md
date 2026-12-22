@@ -9,7 +9,7 @@ Data modeling in `al` centers on value-typed `struct`s, deterministic `linear st
 
 ## Value Structs and `mutating fun`
 
-Regular `struct` values are copied on assignment and passed immutably. A method receives `self` implicitly and borrows it; write `mutating fun` for a method that changes `self`, or an `inout` parameter (`_ x: inout T`, called as `inout x`) for a value the caller lends for writing:
+Regular `struct` values are copied on assignment and passed immutably. A method receives `self` implicitly and borrows it; write `mutating fun` for a method that changes `self`, or an `inout` parameter (`_ x: inout T`, called as `&x`) for a value the caller lends for writing:
 
 ```al
 pub struct SpringState {

@@ -194,7 +194,7 @@
       "patterns": [
         {
           "name": "keyword.control.al",
-          "match": "\\b(if|else|guard|for|while|switch|case|default|return|break|continue|defer|do|try|throw|catch|with|await|in|as|is)\\b"
+          "match": "\\b(if|else|guard|for|while|switch|case|default|return|break|continue|defer|do|try|throw|catch|with|async|await|in|as|is)\\b"
         },
         {
           "name": "keyword.declaration.al",
@@ -212,7 +212,7 @@
     },
     "primitive-types": {
       "name": "storage.type.primitive.al",
-      "match": "\\b(u(1|2|4|7|8|16|24|31|32|64|128)|i(8|16|32|64|128)|f(16|32|64)|usize|isize|bool|char|void|never|Str|Sendable|RawAddress|Span|Vec|Atomic|RegionSlab|SlabToken)\\b"
+      "match": "\\b(u(1|2|4|7|8|16|24|31|32|64|128)|i(8|16|32|64|128)|f(16|32|64)|usize|isize|bool|char|void|never|Str|String|Substring|StringBuilder|Array|Dictionary|Sendable|RawAddress|Span|Vec|Atomic|Mutex|Semaphore|TaskGroup|RegionSlab|SlabToken)\\b"
     },
     "types": {
       "name": "entity.name.type.al",

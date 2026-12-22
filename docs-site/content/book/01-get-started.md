@@ -9,16 +9,16 @@ part: "Welcome to al"
 
 ## 1. Install the `al` CLI
 
-Build `al` from source with Swift 6.4+ on macOS or Linux:
+`al` is 100% self-hosted (zero Swift, zero C compiler source). Bootstrap `build/al` directly from the verified Wheeler DDC seed on macOS or Linux:
 
 ```sh
 git clone https://github.com/g-cqd/al.git
 cd al
-swift build -c release --product al
-.build/release/al --help
+bash seed/bootstrap.sh build/al
+./build/al --help
 ```
 
-Add `.build/release` to your `PATH` (or symlink `.build/release/al` to `~/.local/bin/al`) so you can run `al` from any directory.
+Copy or symlink `build/al` to `~/.local/bin/al` so you can run `al` from any directory.
 
 ## 2. Write Your First File
 

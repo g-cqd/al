@@ -48,7 +48,7 @@
       { "command": "al.optNotes", "title": "al: Show Optimization-Decline Notes (--opt-notes)" },
       { "command": "al.auditFile", "title": "al: Audit Trust Boundaries & Spec Mutations" },
       { "command": "al.lintFile", "title": "al: Lint Complexity & Style (al lint)" },
-      { "command": "al.formatFile", "title": "al: Format Current File (al style --write)" },
+      { "command": "al.formatFile", "title": "al: Format Current File (al format -i)" },
       { "command": "al.checkFile", "title": "al: Check Current File" },
       { "command": "al.buildArm64", "title": "al: Disassemble ARM64 + NEON" },
       { "command": "al.buildX64", "title": "al: Disassemble x86-64 + AVX2" },
@@ -83,7 +83,7 @@
         "al.executablePath": {
           "type": "string",
           "default": "al",
-          "description": "Path to the `al` compiler binary (or leave as `al` / `swift run --package-path ~/Developer/al al`)."
+          "description": "Path to the pure-al compiler binary (defaults to `~/.local/bin/al`, `<workspace>/build/al`, or `al` on `PATH`)."
         },
         "al.verifyOnSave": {
           "type": "boolean",

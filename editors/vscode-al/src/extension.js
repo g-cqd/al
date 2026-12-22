@@ -10,7 +10,7 @@ const { VerificationBadgeController } = require("./verificationBadges");
 let lspClient = null;
 
 /**
- * Resolves the `al` compiler invocation from configuration or local Swift build.
+ * Resolves the pure-`al` compiler invocation from configuration, `~/.local/bin/al`, or `<workspace>/build/al`.
  */
 function resolveAlCommand() {
   const cfg = vscode.workspace.getConfiguration("al");
@@ -18,21 +18,17 @@ function resolveAlCommand() {
   if (configured && configured !== "al") {
     return { bin: configured, prefixArgs: [] };
   }
+  const folders = vscode.workspace.workspaceFolders || [];
+  for (const folder of folders) {
+    const localBuilt = path.join(folder.uri.fsPath, "build", "al");
+    if (fs.existsSync(localBuilt)) {
+      return { bin: localBuilt, prefixArgs: [] };
+    }
+  }
   const home = process.env.HOME || "";
   const localBin = path.join(home, ".local", "bin", "al");
   if (home && fs.existsSync(localBin)) {
     return { bin: localBin, prefixArgs: [] };
-  }
-  const folders = vscode.workspace.workspaceFolders || [];
-  for (const folder of folders) {
-    const debugBin = path.join(folder.uri.fsPath, ".build", "debug", "al");
-    if (fs.existsSync(debugBin)) {
-      return { bin: debugBin, prefixArgs: [] };
-    }
-    const pkgSwift = path.join(folder.uri.fsPath, "Package.swift");
-    if (fs.existsSync(pkgSwift) && fs.readFileSync(pkgSwift, "utf8").includes('name: "al"')) {
-      return { bin: "swift", prefixArgs: ["run", "--package-path", folder.uri.fsPath, "al"] };
-    }
   }
   return { bin: "al", prefixArgs: [] };
 }
@@ -403,19 +399,19 @@ function activate(context) {
       }
     }),
     vscode.tasks.registerTaskProvider("al", new AlTaskProvider()),
-    registerFileCmd("al.runFile", (f) => ["run", f]),
-    registerFileCmd("al.testFile", (f) => ["test", f]),
-    registerFileCmd("al.verifyFile", (f) => ["verify", f]),
-    registerFileCmd("al.verifyReport", (f) => ["verify", f, "--no-proof-cache", "--report", "-"]),
-    registerFileCmd("al.optNotes", (f) => ["build", f, "--target", "llvm", "--opt-notes", "--whole-program"]),
-    registerFileCmd("al.auditFile", (f) => ["audit", f, "--sendable"]),
-    registerFileCmd("al.lintFile", (f) => ["lint", f]),
-    registerFileCmd("al.formatFile", (f) => ["style", "--write", f]),
-    registerFileCmd("al.checkFile", (f) => ["check", f]),
-    registerFileCmd("al.buildArm64", (f) => ["build", f, "--target", "arm64"]),
-    registerFileCmd("al.buildX64", (f) => ["build", f, "--target", "x86_64"]),
-    registerFileCmd("al.buildLLVM", (f) => ["build", f, "--target", "llvm"]),
-    registerFileCmd("al.buildWasm", (f) => ["build", f, "--target", "wasm", "-o", f.replace(/\.al$/, ".wasm")]),
+    registerFileCmd("al.runFile", (f) => ["run", "--auto", f]),
+    registerFileCmd("al.testFile", (f) => ["test", "--auto", f]),
+    registerFileCmd("al.verifyFile", (f) => ["verify", "--auto", f]),
+    registerFileCmd("al.verifyReport", (f) => ["verify", "--auto", f]),
+    registerFileCmd("al.optNotes", (f) => ["build", "-O2", "--auto", f]),
+    registerFileCmd("al.auditFile", (f) => ["verify", "--auto", f]),
+    registerFileCmd("al.lintFile", (f) => ["lint", "--auto", f]),
+    registerFileCmd("al.formatFile", (f) => ["format", "-i", f]),
+    registerFileCmd("al.checkFile", (f) => ["check", "--auto", f]),
+    registerFileCmd("al.buildArm64", (f) => ["build-obj", "-O2", "--auto", f]),
+    registerFileCmd("al.buildX64", (f) => ["build-obj", "--target", "x86_64", "-O2", "--auto", f]),
+    registerFileCmd("al.buildLLVM", (f) => ["emit-llvm", "--auto", f]),
+    registerFileCmd("al.buildWasm", (f) => ["build-obj", "--target", "wasm32", "-O3", "--auto", f, "-o", f.replace(/\.al$/, ".o")]),
     vscode.commands.registerCommand("al.buildPackage", async () => {
       const doc = activeAlDocument();
       if (!doc) return;
