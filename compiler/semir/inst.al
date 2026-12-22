@@ -435,3 +435,15 @@ pub struct SemInstBuf {
         emitted
     }
 }
+
+test "SemInstBuf appends instructions and emits async-join before defer edges in LIFO order" {
+    var words = Span<u64>(stack: 16)
+    var cnt: Span<u32> = [0]
+    let ah: Span<u32> = [1, 2]
+    let df: Span<u32> = [3]
+    let n: usize = SemInstBuf.emitExitEdges(&words, &cnt, ah, asyncCount: 2, df, deferCount: 1)
+    expect(n == 3 && cnt[0] == 3)
+    expect(SemInstBuf.unpackOp(words[0]) == SemOp.opAsyncJoin() && SemInstBuf.unpackArg0(words[1]) == 2)
+    expect(SemInstBuf.unpackOp(words[2]) == SemOp.opAsyncJoin() && SemInstBuf.unpackArg0(words[3]) == 1)
+    expect(SemInstBuf.unpackOp(words[4]) == SemOp.opDeferEdge() && SemInstBuf.unpackArg0(words[5]) == 3)
+}

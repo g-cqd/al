@@ -191,3 +191,17 @@ pub struct AstParseExt {
         flags
     }
 }
+
+test "AstParseExt skips braced spec blocks and detects div (512) and no_alloc (256) flags" {
+    let src: Span<u8> = "{ effects div, no_alloc }"
+    var toks = Span<u64>(stack: 6)
+    toks[0] = ((33 as u64) << 56) | ((1 as u64) << 32) | 0
+    toks[1] = ((25 as u64) << 56) | ((7 as u64) << 32) | 2
+    toks[2] = ((25 as u64) << 56) | ((3 as u64) << 32) | 10
+    toks[3] = ((25 as u64) << 56) | ((8 as u64) << 32) | 15
+    toks[4] = ((34 as u64) << 56) | ((1 as u64) << 32) | 24
+    toks[5] = 0
+    var st = Span<u32>(stack: 8)
+    let flags: u32 = AstParseExt.skipSpecAndScanDiv(src, toks, &st)
+    expect(flags == (512 | 256) && st[0] == 5)
+}

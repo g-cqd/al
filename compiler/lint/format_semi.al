@@ -406,3 +406,14 @@ pub struct FormatSemi {
         FormatSemi.drainStack(src, stLo, stHi, stFl, count: sp, cmtAt: cmtAt, tHi: tHi, &state, indentWidth: indentWidth, cFlags: cFlags, &out, at: pos)
     }
 }
+
+test "FormatSemi finds top-level semicolons and splits semicolon-separated statements cleanly" {
+    let line: Span<u8> = "let a = 1; let b = 2"
+    expect(FormatSemi.findTopLevelSemi(line, from: 0, to: line.count) == 9)
+    let quoted: Span<u8> = "let s = \"a;b\""
+    expect(FormatSemi.findTopLevelSemi(quoted, from: 0, to: quoted.count) == quoted.count)
+    var state = Span<usize>(stack: 10)
+    var out = Span<u8>(stack: 128)
+    let endPos: usize = FormatSemi.emitSplitSemiLine(line, tLo: 0, rawCodeHi: line.count, cmtAt: line.count, tHi: line.count, &state, indentWidth: 4, cFlags: 127, &out, at: 0)
+    expect(endPos >= line.count && endPos <= 128)
+}

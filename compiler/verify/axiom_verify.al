@@ -388,3 +388,20 @@ pub struct AxiomVerifier {
         0
     }
 }
+
+test "AxiomVerifier evaluates integer, boolean, and binary arithmetic expressions deterministically" {
+    let src: Span<u8> = "7 5"
+    var toks = Span<u64>(stack: 2)
+    toks[0] = ((26 as u64) << 56) | ((1 as u64) << 32) | 0
+    toks[1] = ((26 as u64) << 56) | ((1 as u64) << 32) | 2
+    var ast = Span<u32>(stack: 32)
+    var extra = Span<u32>(stack: 4)
+    var st = Span<u32>(stack: 8)
+    st[1] = 1
+    let n7: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 0, a: 0, b: 0)
+    let n5: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 1, a: 0, b: 0)
+    let sumN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary(), aux: 52, tok: 0, a: n7, b: n5)
+    let env = Span<u64>(stack: 4)
+    var ok: Span<u32> = [1]
+    expect(AxiomVerifier.evalExpr(src, toks, ast, extra, moduleRoot: 0, node: sumN, env, depth: 0, &ok) == 12 && ok[0] == 1)
+}

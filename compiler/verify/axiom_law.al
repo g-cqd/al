@@ -153,3 +153,15 @@ pub struct AxiomLawVerifier {
         0
     }
 }
+
+test "AxiomLawVerifier rejects missing predicate or out-of-range parameter counts" {
+    let src: Span<u8> = "x"
+    var toks = Span<u64>(stack: 2)
+    var ast = Span<u32>(stack: 16)
+    var extra = Span<u32>(stack: 8)
+    var ph = Span<u32>(stack: 4)
+    var rep = Span<u32>(stack: 6)
+    expect(AxiomLawVerifier.verifyAxiomLaw(src, toks, ast, extra, moduleRoot: 0, ph, pCnt: 0, preNode: 0, predNode: 1, &rep) == 1)
+    expect(AxiomLawVerifier.verifyAxiomLaw(src, toks, ast, extra, moduleRoot: 0, ph, pCnt: 4, preNode: 0, predNode: 1, &rep) == 1)
+    expect(AxiomLawVerifier.verifyAxiomLaw(src, toks, ast, extra, moduleRoot: 0, ph, pCnt: 1, preNode: 0, predNode: 0, &rep) == 1)
+}

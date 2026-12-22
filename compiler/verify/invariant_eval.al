@@ -379,3 +379,24 @@ pub struct InvariantEval {
         out[2] = 0
     }
 }
+
+test "InvariantEval computes exact linear interval sums and differences on integer literals" {
+    let src: Span<u8> = "10 3"
+    var toks = Span<u64>(stack: 2)
+    toks[0] = ((26 as u64) << 56) | ((2 as u64) << 32) | 0
+    toks[1] = ((26 as u64) << 56) | ((1 as u64) << 32) | 3
+    var ast = Span<u32>(stack: 32)
+    var extra = Span<u32>(stack: 4)
+    var st = Span<u32>(stack: 8)
+    st[1] = 1
+    let n10: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 0, a: 0, b: 0)
+    let n3: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 1, a: 0, b: 0)
+    let addN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary(), aux: 52, tok: 0, a: n10, b: n3)
+    let subN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary(), aux: 53, tok: 0, a: n10, b: n3)
+    var env = Span<u64>(stack: 8)
+    var out = Span<u64>(stack: 4)
+    InvariantEval.evalBoundExpr(src, toks, ast, extra, node: addN, env, &out, depth: 0)
+    expect(out[2] == 0 && (out[0] as i64) == 13 && (out[1] as i64) == 13)
+    InvariantEval.evalBoundExpr(src, toks, ast, extra, node: subN, env, &out, depth: 0)
+    expect(out[2] == 0 && (out[0] as i64) == 7 && (out[1] as i64) == 7)
+}

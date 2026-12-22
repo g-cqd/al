@@ -214,3 +214,17 @@ pub struct AstTypeParser {
         0
     }
 }
+
+test "AstTypeParser recognizes exclusive & prefix and flags legacy inout argument prefix" {
+    let src: Span<u8> = "&x inout y"
+    var toks = Span<u64>(stack: 5)
+    toks[0] = ((65 as u64) << 56) | ((1 as u64) << 32) | 0
+    toks[1] = ((25 as u64) << 56) | ((1 as u64) << 32) | 1
+    toks[2] = ((25 as u64) << 56) | ((5 as u64) << 32) | 3
+    toks[3] = ((25 as u64) << 56) | ((1 as u64) << 32) | 9
+    toks[4] = 0
+    var st = Span<u32>(stack: 8)
+    expect(AstTypeParser.parseExclusiveArgPrefix(src, toks, &st) == 1 && st[3] == 0 && st[0] == 1)
+    st[0] = 2
+    expect(AstTypeParser.parseExclusiveArgPrefix(src, toks, &st) == 1 && st[3] != 0)
+}

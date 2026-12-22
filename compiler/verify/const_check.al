@@ -228,3 +228,23 @@ pub struct ConstCheck {
         ConstCheck.checkExpr(src, tokens, ast, extra, syms, ctx, exprNode: AstArena.nodeA(ast, extra[boff]), targetKey: key, depth: 0)
     }
 }
+
+test "ConstCheck treats non-const functions as valid and validates literal-returning const decls" {
+    let src: Span<u8> = "K 42"
+    var toks = Span<u64>(stack: 2)
+    toks[0] = ((25 as u64) << 56) | ((1 as u64) << 32) | 0
+    toks[1] = ((26 as u64) << 56) | ((2 as u64) << 32) | 2
+    var ast = Span<u32>(stack: 32)
+    var extra = Span<u32>(stack: 8)
+    var syms = Span<u64>(stack: 8)
+    var st = Span<u32>(stack: 8)
+    st[1] = 1
+    let plainFn: u32 = AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration(), aux: 0, tok: 0, a: 0, b: 0)
+    expect(ConstCheck.isValidConstant(src, toks, ast, extra, syms, symCount: 0, moduleRoot: 0, ownerToken: 0xFFFF_FFFF, functionNode: plainFn))
+    let litN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 1, a: 0, b: 0)
+    let esN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement(), aux: 0, tok: 1, a: litN, b: 0)
+    extra[0] = esN
+    let blkN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.block(), aux: 0, tok: 0, a: 0, b: 1)
+    let constFn: u32 = AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration(), aux: 0x800, tok: 0, a: 0, b: blkN)
+    expect(ConstCheck.isValidConstant(src, toks, ast, extra, syms, symCount: 0, moduleRoot: 0, ownerToken: 0xFFFF_FFFF, functionNode: constFn))
+}

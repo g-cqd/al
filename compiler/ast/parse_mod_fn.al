@@ -351,3 +351,16 @@ pub struct AstModFn {
         }
     }
 }
+
+test "AstModFn skipParens advances past balanced nested parentheses" {
+    var toks = Span<u64>(stack: 6)
+    toks[0] = (35 as u64) << 56
+    toks[1] = (35 as u64) << 56
+    toks[2] = (36 as u64) << 56
+    toks[3] = (36 as u64) << 56
+    toks[4] = (25 as u64) << 56
+    toks[5] = 0
+    var st = Span<u32>(stack: 8)
+    AstModFn.skipParens(toks, &st)
+    expect(st[0] == 4)
+}

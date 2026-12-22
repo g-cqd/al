@@ -285,3 +285,19 @@ pub struct AstProtocolParser {
         AstArena.alloc(&ast, &st, kind: AstKind.protocolDeclaration(), aux: 0, tok: nameTok, a: off, b: n as u32)
     }
 }
+
+test "AstProtocolParser parses an empty protocol declaration with its name token" {
+    let src: Span<u8> = "protocol Empty { }"
+    var toks = Span<u64>(stack: 5)
+    toks[0] = ((25 as u64) << 56) | ((8 as u64) << 32) | 0
+    toks[1] = ((25 as u64) << 56) | ((5 as u64) << 32) | 9
+    toks[2] = ((33 as u64) << 56) | ((1 as u64) << 32) | 15
+    toks[3] = ((34 as u64) << 56) | ((1 as u64) << 32) | 17
+    toks[4] = 0
+    var ast = Span<u32>(stack: 32)
+    var extra = Span<u32>(stack: 8)
+    var st = Span<u32>(stack: 8)
+    st[1] = 1
+    let p: u32 = AstProtocolParser.parseProtocol(src, toks, &ast, &extra, &st)
+    expect(AstArena.nodeKind(ast, p) == AstKind.protocolDeclaration() && AstArena.nodeToken(ast, p) == 1 && st[0] == 4)
+}

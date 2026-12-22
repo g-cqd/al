@@ -208,3 +208,17 @@ pub struct SemaProto {
         h
     }
 }
+
+test "SemaProto genericSpecQualHash distinguishes different type args and member names" {
+    let src: Span<u8> = "Box u32 u64 get set"
+    var toks = Span<u64>(stack: 5)
+    toks[0] = ((25 as u64) << 56) | ((3 as u64) << 32) | 0
+    toks[1] = ((25 as u64) << 56) | ((3 as u64) << 32) | 4
+    toks[2] = ((25 as u64) << 56) | ((3 as u64) << 32) | 8
+    toks[3] = ((25 as u64) << 56) | ((3 as u64) << 32) | 12
+    toks[4] = ((25 as u64) << 56) | ((3 as u64) << 32) | 16
+    let h1: u64 = SemaProto.genericSpecQualHash(src, toks, ownerTok: 0, argTok: 1, nameTok: 3)
+    let h2: u64 = SemaProto.genericSpecQualHash(src, toks, ownerTok: 0, argTok: 2, nameTok: 3)
+    let h3: u64 = SemaProto.genericSpecQualHash(src, toks, ownerTok: 0, argTok: 1, nameTok: 4)
+    expect(h1 != 0 && h1 != h2 && h1 != h3 && h2 != h3)
+}

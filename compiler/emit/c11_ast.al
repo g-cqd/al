@@ -329,3 +329,20 @@ pub fun al_emit_c11_module_pass(
 ) {
     C11AstEmit.emitModulePass(src, tokens, ast, extra, moduleRoot: moduleRoot, prototypeOnly: prototypeOnly != 0, &out, &cur)
 }
+
+test "C11AstEmit emits valid ANSI C11 prelude and handles empty module pass cleanly" {
+    var out = Span<u8>(heap: 16_384)
+    var cur = Span<u32>(stack: 8)
+    al_emit_c11_prelude(&out, &cur)
+    expect(cur[0] > 500 && out[0] == '#')
+    let src: Span<u8> = "mod m"
+    var toks = Span<u64>(stack: 2)
+    var ast = Span<u32>(stack: 16)
+    var extra = Span<u32>(stack: 4)
+    var st = Span<u32>(stack: 8)
+    st[1] = 1
+    let root: u32 = AstArena.alloc(&ast, &st, kind: AstKind.moduleNode(), aux: 0, tok: 0, a: 0, b: 0)
+    let before: u32 = cur[0]
+    al_emit_c11_module_pass(src, toks, ast, extra, moduleRoot: root, prototypeOnly: 1, &out, &cur)
+    expect(cur[0] == before)
+}

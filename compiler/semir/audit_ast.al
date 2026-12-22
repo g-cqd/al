@@ -309,3 +309,15 @@ pub struct SemAstAudit {
         cur
     }
 }
+
+test "SemAstAudit scans empty body node with zero edges recorded" {
+    let src: Span<u8> = "{ }"
+    var toks = Span<u64>(stack: 3)
+    toks[0] = (33 as u64) << 56
+    toks[1] = (34 as u64) << 56
+    toks[2] = 0
+    var ast = Span<u32>(stack: 16)
+    var fnHashes = Span<u64>(stack: 4)
+    var colIdx = Span<u32>(stack: 4)
+    expect(SemAstAudit.scanBodyCalls(src, toks, ast, bodyNode: 0, fnHashes, fnCount: 0, &colIdx, edgeCursor: 0) == 0)
+}

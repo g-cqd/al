@@ -311,3 +311,14 @@ spec {
 } {
     ModuleChecker.check(src, tokens, meta, &state)
 }
+
+test "ModuleChecker accepts a clean token stream with zero diagnostics" {
+    let src: Span<u8> = "mod demo"
+    var toks = Span<u64>(stack: 3)
+    toks[0] = ((1 as u64) << 56) | ((3 as u64) << 32) | 0
+    toks[1] = ((25 as u64) << 56) | ((4 as u64) << 32) | 4
+    toks[2] = 0
+    let meta: Span<u64> = [0, 3]
+    var st = Span<u8>(stack: 4)
+    expect(al_check_module(src, toks, meta, &st) == 0)
+}

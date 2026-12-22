@@ -445,3 +445,18 @@ pub struct SemLlvmEmit {
         )
     }
 }
+
+test "SemLlvmEmit elides runtime check when flagOverflowProven is set on public add" {
+    var words = Span<u64>(stack: 6)
+    words[0] = SemInstBuf.packWord0(op: SemOp.opParam(), qualifiers: 0, flags: 0, typeID: SemType.typeU64())
+    words[1] = 0
+    words[2] = SemInstBuf.packWord0(op: SemOp.opAddChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU64())
+    words[3] = SemInstBuf.packWord1(arg0: 0, arg1: 0)
+    var irOut = Span<u64>(stack: 32)
+    var irCnt: Span<u32> = [0]
+    let rUnproven: usize = SemLlvmEmit.emitFunction(words, instCount: 2, &irOut, &irCnt)
+    words[2] = SemInstBuf.packWord0(op: SemOp.opAddChecked(), qualifiers: 0, flags: SemOp.flagOverflowProven(), typeID: SemType.typeU64())
+    irCnt[0] = 0
+    let rProven: usize = SemLlvmEmit.emitFunction(words, instCount: 2, &irOut, &irCnt)
+    expect(rUnproven == 1 && rProven == 0)
+}

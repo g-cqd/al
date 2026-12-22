@@ -187,3 +187,14 @@ pub struct InvariantPred {
         errs
     }
 }
+
+test "InvariantPred collects empty member list with zero errors" {
+    let src: Span<u8> = "x"
+    var toks = Span<u64>(stack: 2)
+    var ast = Span<u32>(stack: 16)
+    var extra = Span<u32>(stack: 4)
+    var fHashes = Span<u32>(stack: 4)
+    var refFlags = Span<u32>(stack: 4)
+    var baseEnv = Span<u64>(stack: 16)
+    expect(InvariantPred.collectPreds(src, toks, ast, extra, mOff: 0, mCnt: 0, fHashes, fCnt: 0, &refFlags, &baseEnv) == 0)
+}

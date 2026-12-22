@@ -306,3 +306,17 @@ pub struct SelfHostCheck {
         1
     }
 }
+
+test "SelfHostCheck verifies an empty module with RUP+LRAT self-check passing" {
+    let src: Span<u8> = "mod m"
+    var toks = Span<u64>(stack: 4)
+    var ast = Span<u32>(stack: 16)
+    var extra = Span<u32>(stack: 4)
+    var syms = Span<u64>(stack: 8)
+    var st = Span<u32>(stack: 8)
+    st[1] = 1
+    let root: u32 = AstArena.alloc(&ast, &st, kind: AstKind.moduleNode(), aux: 0, tok: 0, a: 0, b: 0)
+    var rep = Span<u32>(stack: 8)
+    expect(SelfHostCheck.verifyModule2(src, toks, ast, extra, syms, symbolCount: 0, moduleRoot: root, &rep) == 0)
+    expect(rep[2] == 0 && rep[3] == 1)
+}

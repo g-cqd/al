@@ -162,3 +162,16 @@ pub struct OwnershipLinear {
         state[1]
     }
 }
+
+test "OwnershipLinear accepts empty non-linear struct with zero linear fields" {
+    let src: Span<u8> = "Point"
+    var toks = Span<u64>(stack: 2)
+    toks[0] = ((25 as u64) << 56) | ((5 as u64) << 32) | 0
+    var ast = Span<u32>(stack: 16)
+    var extra = Span<u32>(stack: 4)
+    var syms = Span<u64>(stack: 8)
+    var st = Span<u32>(stack: 8)
+    st[1] = 1
+    let sn: u32 = AstArena.alloc(&ast, &st, kind: AstKind.structDeclaration(), aux: 0, tok: 0, a: 0, b: 0)
+    expect(OwnershipLinear.checkStructLinearFields(src, toks, ast, extra, syms, symbolCount: 0, structNode: sn) == 0)
+}

@@ -261,3 +261,20 @@ pub struct AstComputedParser {
         getter
     }
 }
+
+test "AstComputedParser detects get/set accessor lists and rejects non-accessor blocks" {
+    let src: Span<u8> = "{ get { 1 } } { 1 }"
+    var toks = Span<u64>(stack: 8)
+    toks[0] = ((33 as u64) << 56) | ((1 as u64) << 32) | 0
+    toks[1] = ((25 as u64) << 56) | ((3 as u64) << 32) | 2
+    toks[2] = ((33 as u64) << 56) | ((1 as u64) << 32) | 6
+    toks[3] = ((26 as u64) << 56) | ((1 as u64) << 32) | 8
+    toks[4] = ((34 as u64) << 56) | ((1 as u64) << 32) | 10
+    toks[5] = ((34 as u64) << 56) | ((1 as u64) << 32) | 12
+    toks[6] = ((33 as u64) << 56) | ((1 as u64) << 32) | 14
+    toks[7] = ((26 as u64) << 56) | ((1 as u64) << 32) | 16
+    var st = Span<u32>(stack: 8)
+    expect(AstComputedParser.isAccessorList(src, toks, st))
+    st[0] = 6
+    expect(!AstComputedParser.isAccessorList(src, toks, st))
+}

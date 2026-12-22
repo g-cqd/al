@@ -183,3 +183,16 @@ pub struct SemAstLower {
         lastVal
     }
 }
+
+test "SemAstLower lowers an empty block cleanly and closes the basic block" {
+    var ast = Span<u32>(stack: 16)
+    ast[4] = 10
+    var extra = Span<u32>(stack: 4)
+    var locals = Span<u32>(stack: 8)
+    var lcnt: Span<u32> = [0]
+    var blocks = Span<u64>(stack: 8)
+    var words = Span<u64>(stack: 16)
+    var icnt: Span<u32> = [0]
+    let res: u32 = SemAstLower.lowerBlock(ast, extra, blockNode: 1, &locals, &lcnt, &blocks, blockID: 0, &words, &icnt)
+    expect(res == 0xFFFF_FFFF && icnt[0] == 0)
+}

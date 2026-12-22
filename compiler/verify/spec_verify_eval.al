@@ -348,3 +348,25 @@ pub struct SpecEval {
         SpecEval.applyOneRequireCmp(src, tokens, ast, op: op, lhs: lhs, rhs: rhs, &env)
     }
 }
+
+test "SpecEval narrows variable bounds from requires x >= 10 && x < 20" {
+    let src: Span<u8> = "x 10 20"
+    var toks = Span<u64>(stack: 3)
+    toks[0] = ((25 as u64) << 56) | ((1 as u64) << 32) | 0
+    toks[1] = ((26 as u64) << 56) | ((2 as u64) << 32) | 2
+    toks[2] = ((26 as u64) << 56) | ((2 as u64) << 32) | 5
+    var ast = Span<u32>(stack: 48)
+    var st = Span<u32>(stack: 8)
+    st[1] = 1
+    let vx: u32 = AstArena.alloc(&ast, &st, kind: AstKind.ident(), aux: 0, tok: 0, a: 0, b: 0)
+    let c10: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 1, a: 0, b: 0)
+    let c20: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 2, a: 0, b: 0)
+    let ge: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary(), aux: 51, tok: 0, a: vx, b: c10)
+    let lt: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary(), aux: 45, tok: 0, a: vx, b: c20)
+    let conj: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary(), aux: 66, tok: 0, a: ge, b: lt)
+    var env = Span<u64>(stack: 32)
+    SpecEval.applyRequires(src, toks, ast, exprN: conj, depth: 0, &env)
+    let k: u32 = SpecEval.hashTok(src, toks, 0)
+    let idx: usize = SpecEval.findVar(env, k: k)
+    expect(idx != 0xFFFF_FFFF && (env[idx +% 1] as i64) == 10 && (env[idx +% 2] as i64) == 19)
+}

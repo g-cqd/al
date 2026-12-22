@@ -248,3 +248,15 @@ pub struct AstFamily1 {
         selfMode == 1 ? 2 : 0
     }
 }
+
+test "AstFamily1 synthesizes borrowing/mutating/consuming receiver parameters with proper Wire flags" {
+    var ast = Span<u32>(stack: 32)
+    var st = Span<u32>(stack: 8)
+    st[1] = 1
+    let rBor: u32 = AstFamily1.allocReceiver(&ast, &st, mode: 2, owned: false, selfToken: 5, keywordToken: 1)
+    let rMut: u32 = AstFamily1.allocReceiver(&ast, &st, mode: 3, owned: false, selfToken: 0xFFFF_FFFF, keywordToken: 2)
+    let rOwn: u32 = AstFamily1.allocReceiver(&ast, &st, mode: 2, owned: true, selfToken: 7, keywordToken: 3)
+    expect(AstArena.nodeToken(ast, rBor) == 5 && AstArena.nodeAux(ast, rBor) == 2)
+    expect(AstArena.nodeToken(ast, rMut) == 2 && AstArena.nodeAux(ast, rMut) == 3)
+    expect((AstArena.nodeAux(ast, rOwn) & Wire.paramOwnedFlag()) != 0)
+}

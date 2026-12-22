@@ -352,3 +352,15 @@ pub struct InvariantVerifier {
         errs
     }
 }
+
+test "InvariantVerifier returns zero errors on module without struct invariants" {
+    let src: Span<u8> = "mod m"
+    var toks = Span<u64>(stack: 2)
+    var ast = Span<u32>(stack: 16)
+    var extra = Span<u32>(stack: 4)
+    var st = Span<u32>(stack: 8)
+    st[1] = 1
+    let root: u32 = AstArena.alloc(&ast, &st, kind: AstKind.moduleNode(), aux: 0, tok: 0, a: 0, b: 0)
+    var rep = Span<u32>(stack: 6)
+    expect(InvariantVerifier.verifyModuleInvariants(src, toks, ast, extra, moduleRoot: root, &rep) == 0)
+}

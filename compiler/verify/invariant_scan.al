@@ -432,3 +432,14 @@ pub struct InvariantScan {
         m
     }
 }
+
+test "InvariantScan returns false for empty defer list without mutating environment" {
+    let src: Span<u8> = "x"
+    var toks = Span<u64>(stack: 2)
+    var ast = Span<u32>(stack: 16)
+    var extra = Span<u32>(stack: 4)
+    var defers = Span<u32>(stack: 4)
+    var env = Span<u64>(stack: 8)
+    var mutF = Span<u32>(stack: 4)
+    expect(!InvariantScan.applyDefersLifo(src, toks, ast, extra, defers, deferCnt: 0, &env, &mutF))
+}

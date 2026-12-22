@@ -240,3 +240,19 @@ pub fun al1_verify_module(
 ) -> u32 {
     SelfHostCheck.verifyModule2(src, toks, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, &rep)
 }
+
+test "Al1Driver lexes, parses, indexes, and RUP-verifies a valid pure-al module end-to-end" {
+    let src: Span<u8> = "proven mod demo\npub fun inc(_ x: u64) -> u64\nspec { effects no_alloc, no_recursion }\n{ x +% 1 }\n"
+    var toks = Span<u64>(stack: 128)
+    var scratch = Span<u8>(stack: 32)
+    var ast = Span<u32>(stack: 512)
+    var extra = Span<u32>(stack: 256)
+    var syms = Span<u64>(stack: 256)
+    var st = Span<u32>(stack: 16)
+    var symCnt = Span<u32>(stack: 2)
+    let root: u32 = Al1Driver.parseAndIndex(src, fileIdentifier: 0, &toks, &scratch, &ast, &extra, &st, &syms, &symCnt)
+    expect(root != 0 && st[3] == 0 && symCnt[0] >= 1)
+    var rep = Span<u32>(stack: 8)
+    expect(al1_verify_module(src, toks, ast, extra, syms, symbolCount: symCnt[0], moduleRoot: root, &rep) == 0)
+    expect(rep[3] >= 1)
+}

@@ -308,3 +308,22 @@ pub struct SelfHostCheckWalk {
         }
     }
 }
+
+test "SelfHostCheckWalk handles empty block and SR-27 non-block else-if statement dispatch safely" {
+    let src: Span<u8> = "x"
+    var toks = Span<u64>(stack: 2)
+    var ast = Span<u32>(stack: 24)
+    var extra = Span<u32>(stack: 8)
+    var syms = Span<u64>(stack: 8)
+    var lkeys = Span<u32>(stack: 4)
+    var lowners = Span<u32>(stack: 4)
+    var lcnt = Span<u32>(stack: 1)
+    var rep = Span<u32>(stack: 8)
+    var st = Span<u32>(stack: 8)
+    st[1] = 1
+    let emptyBlk: u32 = AstArena.alloc(&ast, &st, kind: AstKind.block(), aux: 0, tok: 0, a: 0, b: 0)
+    SelfHostCheckWalk.checkBlockWalk(src, toks, ast, extra, syms, symbolCount: 0, &lkeys, &lowners, &lcnt, blk: emptyBlk, depth: 0, &rep)
+    let nonBlk: u32 = AstArena.alloc(&ast, &st, kind: AstKind.returnStatement(), aux: 0, tok: 0, a: 0, b: 0)
+    SelfHostCheckWalk.checkBlockWalk(src, toks, ast, extra, syms, symbolCount: 0, &lkeys, &lowners, &lcnt, blk: nonBlk, depth: 0, &rep)
+    expect(rep[2] == 0)
+}

@@ -16,8 +16,17 @@ SUITES=(
     compiler/abi/wire.al
     compiler/analyze/clones.al
     compiler/ast/arena.al
+    compiler/ast/parse_computed.al
+    compiler/ast/parse_ext.al
+    compiler/ast/parse_family1.al
+    compiler/ast/parse_mod_fn.al
+    compiler/ast/parse_protocol.al
+    compiler/ast/parse_type.al
+    compiler/checker/check.al
     compiler/crypto/sha256.al
+    compiler/driver/al1_driver.al
     compiler/driver/al_pure_cache.al
+    compiler/emit/c11_ast.al
     compiler/emit/c11_buf.al
     compiler/emit/c11_expr_ops.al
     compiler/emit/llvm_builder.al
@@ -33,6 +42,7 @@ SUITES=(
     compiler/lexer/scanners.al
     compiler/lexer/token.al
     compiler/lint/format_helpers.al
+    compiler/lint/format_semi.al
     compiler/lint/formatter.al
     compiler/lint/style_config.al
     compiler/lint/style_directives.al
@@ -40,36 +50,54 @@ SUITES=(
     compiler/lint/style_linter_scan.al
     compiler/parser/cursor.al
     compiler/sema/symbols.al
+    compiler/sema/symbols_proto.al
     compiler/sema/symbols_query.al
     compiler/sema/symbols_ty.al
+    compiler/semir/audit_ast.al
     compiler/semir/check_effects.al
     compiler/semir/check_ifc.al
     compiler/semir/check_ownership.al
     compiler/semir/check_tests.al
     compiler/semir/emit_c11.al
     compiler/semir/emit_ct_audit.al
+    compiler/semir/emit_llvm.al
     compiler/semir/emit_llvm_op.al
     compiler/semir/emit_llvm_text.al
     compiler/semir/emit_tests.al
     compiler/semir/hash.al
+    compiler/semir/inst.al
+    compiler/semir/lower_ast.al
     compiler/semir/lower_tests.al
     compiler/semir/pipeline.al
     compiler/semir/tests.al
     compiler/semir/types.al
     compiler/semir/verify_facts.al
     compiler/semir/verify_lrat.al
+    compiler/semir/verify_pass.al
     compiler/semir/verify_pentagon.al
     compiler/semir/verify_tests.al
     compiler/semir/verify_tnum.al
     compiler/verify/axiom_env.al
+    compiler/verify/axiom_law.al
+    compiler/verify/axiom_verify.al
+    compiler/verify/checker.al
+    compiler/verify/checker_walk.al
+    compiler/verify/const_check.al
     compiler/verify/invariant_env.al
+    compiler/verify/invariant_eval.al
+    compiler/verify/invariant_pred.al
     compiler/verify/invariant_rel.al
+    compiler/verify/invariant_scan.al
+    compiler/verify/invariant_verify.al
     compiler/verify/layout_synth.al
+    compiler/verify/ownership_linear.al
     compiler/verify/post_ra_ct.al
     compiler/verify/proof_token.al
+    compiler/verify/protocol_axioms.al
     compiler/verify/rup_checker.al
     compiler/verify/rup_interval.al
     compiler/verify/simd_dfa_synth.al
+    compiler/verify/spec_verify_eval.al
     compiler/verify/target_facts.al
     compiler/tests/sh17_structs_enums_throws.al
     compiler/tests/sh19_slices_forin_decomp.al
