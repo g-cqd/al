@@ -2,6 +2,7 @@
 proven mod al.std.encoding.json
 
 use al.std.encoding.json.builder
+use al.std.encoding.json.codec
 use al.std.encoding.json.json
 use al.std.encoding.json.number
 use al.std.encoding.json.patch

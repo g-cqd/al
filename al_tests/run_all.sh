@@ -256,6 +256,7 @@ SUITES=(
     std/encoding/json/schema.al
     std/encoding/json/writer.al
     std/encoding/leb128.al
+    std/encoding/protobuf/codec.al
     std/encoding/protobuf/fields.al
     std/encoding/protobuf/frames.al
     std/encoding/protobuf/index.al
@@ -452,6 +453,7 @@ SUITES=(
     examples/hello-project/deps/math-kit/src/lib.al
     examples/hello-project/src/lib.al
     examples/log-indexer/deps/scanner/src/lib.al
+    examples/scripts/repo_audit.al
     examples/scan_stop.al
     std/core/literals.al
     std/ui/core/paint.al
