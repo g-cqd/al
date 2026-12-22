@@ -276,6 +276,9 @@ pub struct PureCapiNames {
         if nameTok <= 0xFFFF_FF4F { return PureCapiNames.synthMisc4xName(nameTok) }
         if nameTok <= 0xFFFF_FF59 { return PureCapiNames.synthAtomicName(nameTok) }
         if nameTok <= 0xFFFF_FF6F { return PureCapiNames.synthModernSpellingName(nameTok) }
+        if nameTok == 0xFFFF_FF96 { return "ConstantTime__select_u8" }
+        if nameTok == 0xFFFF_FF97 { return "ConstantTime__select_u32" }
+        if nameTok == 0xFFFF_FF98 { return "ConstantTime__select_u64" }
         nameTok == 0xFFFF_FF99 ? "UnsafeRawBuffer__u64ToPointer" : (nameTok == 0xFFFF_FF9A ? "ConstantTime__wipe_bytes" : "")
     }
 
@@ -459,5 +462,4 @@ pub struct PureCapiNames {
             let _c: usize = PureFS.copyStr("__al_jit_user_main", &out, at: 0)
         }
     }
-
 }

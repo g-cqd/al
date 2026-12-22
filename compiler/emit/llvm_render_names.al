@@ -292,7 +292,7 @@ pub struct LlvmRenderNames {
         if nameToken >= 0xFFFF_FF30 && nameToken <= 0xFFFF_FF4F { return LlvmRenderNames.synthMisc4xName(nameToken) }
         if nameToken >= 0xFFFF_FF50 && nameToken <= 0xFFFF_FF59 { return LlvmRenderNames.synthAtomicName(nameToken) }
         if nameToken >= 0xFFFF_FF60 && nameToken <= 0xFFFF_FF6F { return LlvmRenderNames.synthModernSpellingName(nameToken) }
-        nameToken == 0xFFFF_FF99 ? "UnsafeRawBuffer__u64ToPointer" : (nameToken == 0xFFFF_FF9A ? "ConstantTime__wipe_bytes" : "")
+        LlvmRtHeader.synthCtOrPtrName(nameToken)
     }
 
     pub static fun synthBuiltinName(_ nameToken: u32) -> Str {
@@ -490,5 +490,4 @@ pub struct LlvmRenderNames {
             default { LlvmObjRender.renderObjectOrError(op, ty, dst: dst, lhs: lhs, rhs: rhs, aux: aux, &out, &cur) }
         }
     }
-
 }

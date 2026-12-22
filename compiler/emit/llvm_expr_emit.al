@@ -19,13 +19,39 @@ use compiler.sema.symbols
 use compiler.verify.target_facts
 
 pub struct LlvmExprEmit {
-    /// Emits `ConstantTime.select(cond, a, b)` from pre-evaluated arguments.
+    /// Emits CT-6 branchless `ConstantTime.select(cond, a, b)` via opaque inline-asm `csel`/`cmovne`
+    /// (`ConstantTime__select_u8/u32/u64`), preventing LLVM `SelectOptimize` from reintroducing secret branches!
     pub static fun emitCtSelect(
         condRaw: LlvmVal, aV: LlvmVal, bRaw: LlvmVal,
-        ir: inout Span<u64>, bst: inout Span<u32>
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let condV: LlvmVal = LlvmBuilder.coerce(&ir, &bst, condRaw, to: LlvmTy.i1())
         let bV: LlvmVal = LlvmBuilder.coerce(&ir, &bst, bRaw, to: aV.ty)
+        let id: u32 = aV.ty.id
+        var nt: u32 = 0
+        var cty: LlvmTy = aV.ty
+        if id == 2 || id == 36 {
+            nt = 0xFFFF_FF96
+            cty = LlvmTy.i8()
+        } else if id == 4 || id == 25 {
+            nt = 0xFFFF_FF97
+            cty = LlvmTy.i32()
+        } else if id == 5 || id == 24 {
+            nt = 0xFFFF_FF98
+            cty = LlvmTy.i64()
+        }
+        if nt != 0 {
+            var ar = Span<u32>(stack: 3)
+            var at = Span<u32>(stack: 3)
+            ar[0] = condV.reg
+            at[0] = LlvmTy.i1().id
+            ar[1] = aV.reg
+            at[1] = cty.id
+            ar[2] = bV.reg
+            at[2] = cty.id
+            let res: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: nt, ar, at, argc: 3, returnType: cty)
+            return LlvmVal(reg: res.reg, ty: aV.ty)
+        }
         let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
         LlvmBuilder.push(&ir, &bst, LlvmOp.selectOpcode(), aV.ty, dst: r, lhs: aV.reg, rhs: bV.reg, aux: condV.reg as u64)
         LlvmVal(reg: r, ty: aV.ty)

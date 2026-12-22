@@ -64,7 +64,7 @@ pub struct LlvmRtHeader {
         LlvmRtHeader.putS("define internal i32 @ConstantTime__select_u32(i1 %c, i32 %a, i32 %b) {\nentry:\n  %cw = zext i1 %c to i32\n  %r = call i32 asm sideeffect \"cmp $1, #0\\0Acsel $0, $2, $3, ne\", \"=&r,r,r,r,~{cc}\"(i32 %cw, i32 %a, i32 %b)\n  ret i32 %r\n}\n", &out, &cur)
         LlvmRtHeader.putS("define internal i64 @ConstantTime__select_u64(i1 %c, i64 %a, i64 %b) {\nentry:\n  %cw = zext i1 %c to i64\n  %r = call i64 asm sideeffect \"cmp $1, #0\\0Acsel $0, $2, $3, ne\", \"=&r,r,r,r,~{cc}\"(i64 %cw, i64 %a, i64 %b)\n  ret i64 %r\n}\n", &out, &cur)
         LlvmRtHeader.putS("declare i64 @timingsafe_enable_if_supported()\ndeclare void @timingsafe_restore_if_supported(i64)\ndefine internal i64 @ConstantTime__begin_timing_safe() {\nentry:\n  %t = call i64 @timingsafe_enable_if_supported()\n  ret i64 %t\n}\ndefine internal i64 @ConstantTime__beginTimingSafe() {\nentry:\n  %t = call i64 @timingsafe_enable_if_supported()\n  ret i64 %t\n}\ndefine internal void @ConstantTime__end_timing_safe(i64 %p) {\nentry:\n  call void asm sideeffect \"csdb\", \"~{memory}\"()\n  call void @timingsafe_restore_if_supported(i64 %p)\n  ret void\n}\ndefine internal void @ConstantTime__endTimingSafe(i64 %p) {\nentry:\n  call void asm sideeffect \"csdb\", \"~{memory}\"()\n  call void @timingsafe_restore_if_supported(i64 %p)\n  ret void\n}\n", &out, &cur)
-        LlvmRtHeader.putS("define internal i1 @ConstantTime__is_dit_enabled() {\nentry:\n  %d = call i64 asm sideeffect \"mrs $0, s3_3_c4_c2_5\", \"=r\"()\n  %m = and i64 %d, 16777216\n  %r = icmp ne i64 %m, 0\n  ret i1 %r\n}\ndefine internal i1 @ConstantTime__isDITEnabled() {\nentry:\n  %d = call i64 asm sideeffect \"mrs $0, s3_3_c4_c2_5\", \"=r\"()\n  %m = and i64 %d, 16777216\n  %r = icmp ne i64 %m, 0\n  ret i1 %r\n}\n", &out, &cur)
+        LlvmRtHeader.putS("define internal i1 @ConstantTime__is_dit_enabled() {\nentry:\n  %d = call i64 asm sideeffect \"mrs $0, s3_3_c4_c2_5\", \"=r\"()\n  %m = and i64 %d, 16777216\n  %r = icmp ne i64 %m, 0\n  ret i1 %r\n}\ndefine internal i1 @ConstantTime__isDITEnabled() {\nentry:\n  %d = call i64 asm sideeffect \"mrs $0, s3_3_c4_c2_5\", \"=r\"()\n  %m = and i64 %d, 16777216\n  %r = icmp ne i64 %m, 0\n  ret i1 %r\n}\ndefine internal void @ConstantTime__specBarrier() {\nentry:\n  call void asm sideeffect \".inst 0xd50330ff\", \"~{memory}\"()\n  ret void\n}\n", &out, &cur)
         LlvmRtHeader.putS("declare i32 @llvm.cttz.i32(i32, i1)\ndefine internal i32 @Bits__trailingZeros32(i32 %x) {\nentry:\n  %r = call i32 @llvm.cttz.i32(i32 %x, i1 false)\n  ret i32 %r\n}\ndeclare i64 @llvm.cttz.i64(i64, i1)\ndefine internal i64 @Bits__trailingZeros64(i64 %x) {\nentry:\n  %r = call i64 @llvm.cttz.i64(i64 %x, i1 false)\n  ret i64 %r\n}\ndeclare i32 @llvm.ctlz.i32(i32, i1)\ndefine internal i32 @Bits__leadingZeros32(i32 %x) {\nentry:\n  %r = call i32 @llvm.ctlz.i32(i32 %x, i1 false)\n  ret i32 %r\n}\ndeclare i64 @llvm.ctlz.i64(i64, i1)\ndefine internal i64 @Bits__leadingZeros64(i64 %x) {\nentry:\n  %r = call i64 @llvm.ctlz.i64(i64 %x, i1 false)\n  ret i64 %r\n}\ndeclare i32 @llvm.ctpop.i32(i32)\ndefine internal i32 @Bits__popcount32(i32 %x) {\nentry:\n  %r = call i32 @llvm.ctpop.i32(i32 %x)\n  ret i32 %r\n}\ndeclare i64 @llvm.ctpop.i64(i64)\ndefine internal i64 @Bits__popcount64(i64 %x) {\nentry:\n  %r = call i64 @llvm.ctpop.i64(i64 %x)\n  ret i64 %r\n}\ndeclare float @llvm.sqrt.f32(float)\ndefine internal float @Math__sqrt32(float %x) {\nentry:\n  %r = call float @llvm.sqrt.f32(float %x)\n  ret float %r\n}\ndeclare double @llvm.sqrt.f64(double)\ndefine internal double @Math__sqrt64(double %x) {\nentry:\n  %r = call double @llvm.sqrt.f64(double %x)\n  ret double %r\n}\n", &out, &cur)
         LlvmRtHeader.putS("define internal <16 x i8> @Simd16__splat(i8 %x) alwaysinline nounwind {\nentry:\n  %v0 = insertelement <16 x i8> undef, i8 %x, i32 0\n  %v = shufflevector <16 x i8> %v0, <16 x i8> undef, <16 x i32> zeroinitializer\n  ret <16 x i8> %v\n}\n", &out, &cur)
         LlvmRtHeader.putS("define internal <16 x i8> @Simd16__load(%al_span %s, i64 %i) alwaysinline nounwind {\nentry:\n  %n = extractvalue %al_span %s, 1\n  %r1 = icmp ule i64 %i, %n\n  %rem = sub i64 %n, %i\n  %r2 = icmp uge i64 %rem, 16\n  %ok = and i1 %r1, %r2\n  br i1 %ok, label %good, label %bad\nbad:\n  call void @llvm.trap()\n  unreachable\ngood:\n  %b = extractvalue %al_span %s, 0\n  %p = getelementptr inbounds i8, ptr %b, i64 %i\n  %v = load <16 x i8>, ptr %p, align 1\n  ret <16 x i8> %v\n}\n", &out, &cur)
@@ -202,17 +202,16 @@ pub struct LlvmRtHeader {
         let mo: usize = tokenOffset(mt)
         let ml: usize = tokenLength(mt)
         let m0: u8 = mo < src.count ? src[mo] : 0
-        if m0 == 101 || m0 == 119 {
-            return 0
+        switch m0 {
+            case 'e', 'w' { 0 }
+            case 'i' { 1 }
+            case 'b' { ml == 7 ? 4 : 5 }
+            default {
+                if m0 == 's' && ml == 11 { return 0 }
+                let last: u8 = ml > 0 && mo +% ml -% 1 < src.count ? src[mo +% ml -% 1] : 0
+                last == '8' ? 2 : (last == '2' ? 4 : 5)
+            }
         }
-        if m0 == 105 {
-            return 1
-        }
-        if m0 == 98 {
-            return ml == 7 ? 4 : 5
-        }
-        let last: u8 = ml > 0 && mo +% ml -% 1 < src.count ? src[mo +% ml -% 1] : 0
-        last == 56 ? 2 : (last == 50 ? 4 : 5)
     }
 
     private static fun isLoadSimd16(_ src: Span<u8>, _ mt: u64) -> bool {
@@ -457,6 +456,17 @@ pub struct LlvmRtHeader {
             case 0xFFFF_FF27 { "Simd4F32__add" }
             case 0xFFFF_FF28 { "Simd4F32__sub" }
             default { "Simd4F32__mul" }
+        }
+    }
+
+    pub static fun synthCtOrPtrName(_ nameToken: u32) -> Str {
+        switch nameToken {
+            case 0xFFFF_FF96 { "ConstantTime__select_u8" }
+            case 0xFFFF_FF97 { "ConstantTime__select_u32" }
+            case 0xFFFF_FF98 { "ConstantTime__select_u64" }
+            case 0xFFFF_FF99 { "UnsafeRawBuffer__u64ToPointer" }
+            case 0xFFFF_FF9A { "ConstantTime__wipe_bytes" }
+            default { "" }
         }
     }
 }

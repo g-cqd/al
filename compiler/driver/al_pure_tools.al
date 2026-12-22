@@ -7,6 +7,7 @@ use compiler.driver.al_pure_lint_dir
 use compiler.lint.format_helpers
 use compiler.lint.formatter
 use compiler.semir.pipeline
+use compiler.verify.post_ra_ct
 
 /// Pure-`al` CLI ecosystem subcommand dispatcher (Workstream 3).
 pub struct PureCliTools {
@@ -264,5 +265,37 @@ pub struct PureCliTools {
         PureFS.printMs(PureFS.nowNs() -% t0)
         PureFS.printStr(")\n")
         0
+    }
+
+    /// Runs `al cert-ct <binary-or-obj.o>` — standalone O(N) Post-RA ARM64 Mach-O/ELF64 CT+Blade+DMP certifier.
+    pub static fun runCertCt(t0: u64, _ path: Str) -> i32 {
+        var buf = Span<u8>(heap: 8_388_608)
+        let n: usize = PureFS.readFileInto(path, &buf, at: 0)
+        if n == 0xFFFF_FFFF || n == 0 {
+            PureFS.printStr("al-pure-cert-ct: cannot read binary: ")
+            PureFS.printStr(path)
+            PureFS.printStr("\n")
+            return 2
+        }
+        var stats = Span<u32>(stack: 6)
+        let mask: u32 = PostRaCtCert.certifyBinary(buf[0..n], secretGprMask: 0xFF, secretVecMask: 0xFF, requireBarrier: true, requireDit: true, &stats)
+        PureFS.printStr("al-pure-cert-ct: ")
+        PureFS.printStr(path)
+        PureFS.printStr(mask == 0 ? " | CERTIFIED (" : " | REJECT mask=")
+        if mask != 0 {
+            PureFS.printU32(mask)
+            PureFS.printStr(" (")
+        }
+        PureFS.printU32(stats[0])
+        PureFS.printStr(" insns, ")
+        PureFS.printU32(stats[4])
+        PureFS.printStr(" barriers, ")
+        PureFS.printU32(stats[5])
+        PureFS.printStr(" dit, ")
+        PureFS.printU32(stats[1] +% stats[2] +% stats[3])
+        PureFS.printStr(" violations, ")
+        PureFS.printMs(PureFS.nowNs() -% t0)
+        PureFS.printStr(")\n")
+        mask == 0 ? 0 : 1
     }
 }

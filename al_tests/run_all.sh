@@ -64,6 +64,7 @@ SUITES=(
     compiler/verify/axiom_env.al
     compiler/verify/invariant_env.al
     compiler/verify/invariant_rel.al
+    compiler/verify/post_ra_ct.al
     compiler/verify/rup_checker.al
     compiler/verify/rup_interval.al
     compiler/verify/target_facts.al

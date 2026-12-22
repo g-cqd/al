@@ -79,11 +79,10 @@ pub struct PureCapiRt {
         }
     }
 
-    private static fun initConstantTime(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
+    private static fun initConstantTimeBarrier(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
-        var ps = Span<u64>(stack: 4)
-        var ca = Span<u64>(stack: 4)
-        // ConstantTime__barrier(i32) -> i32 via opaque inline asm ("", "=r,0") on native targets
+        var ps = Span<u64>(stack: 2)
+        var ca = Span<u64>(stack: 2)
         ps[0] = ct[4]
         let bTy: u64 = PureCapiRtCore.c4(api[13], ct[4], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0)
         let bf: u64 = PureCapiRtCore.defineInternalFn(api, ct, "ConstantTime__barrier", fty: bTy)
@@ -94,6 +93,20 @@ pub struct PureCapiRt {
             ca[0] = PureCapiRtCore.c2(api[5], bf, 0)
             let _rb: u64 = PureCapiRtCore.c2(api[55], ct[19], PureCapiRtCore.c6(api[57], ct[19], bTy, barAsm, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, em))
         }
+        let vTy: u64 = PureCapiRtCore.c4(api[13], ct[0], 0, 0, 0)
+        let sbAsm: u64 = PureCapiRtCore.c5(api[90], vTy, unsafe { UnsafeRawBuffer.pointerToU64(targetCode == 1 ? "lfence" : ".inst 0xd50330ff") }, unsafe { UnsafeRawBuffer.pointerToU64("~{memory}") }, 1, 0)
+        let _sbf: u64 = PureCapiRtCore.defineInternalFn(api, ct, "ConstantTime__specBarrier", fty: vTy)
+        if targetCode != 2 {
+            let _sbc: u64 = PureCapiRtCore.c6(api[57], ct[19], vTy, sbAsm, 0, 0, em)
+        }
+        let _sbr: u64 = PureCapiRtCore.c1(api[56], ct[19])
+    }
+
+    private static fun initConstantTime(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
+        let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
+        PureCapiRt.initConstantTimeBarrier(api, ct, targetCode: targetCode)
         PureCapiRt.initConstantTimeSelects(api, ct, targetCode: targetCode)
         // Target-aware timing-safe / DIT / CSDB helpers
         let tsEnTy: u64 = PureCapiRtCore.c4(api[13], ct[5], 0, 0, 0)

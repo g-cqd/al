@@ -34,6 +34,7 @@ pub struct C11RtEmit {
         C11RtEmit.putString("AL_FN uint64_t ConstantTime__select_u64(bool c, uint64_t a, uint64_t b) { uint64_t m = -(uint64_t)(c != 0); return (a & m) | (b & ~m); }\n", &out, &cur)
         C11RtEmit.putString("AL_FN uint8_t ConstantTime__select_u8(bool c, uint8_t a, uint8_t b) { uint8_t m = (uint8_t)-(int)(c != 0); return (uint8_t)((a & m) | (b & (uint8_t)~m)); }\n", &out, &cur)
         C11RtEmit.putString("AL_FN uint32_t ConstantTime__barrier(uint32_t x) { __asm__ volatile(\"\" : \"+r\"(x) : : \"memory\"); return x; }\n", &out, &cur)
+        C11RtEmit.putString("AL_FN void ConstantTime__specBarrier(void) {\n#if defined(__aarch64__)\n  __asm__ volatile(\".inst 0xd50330ff\" ::: \"memory\");\n#elif defined(__x86_64__)\n  __asm__ volatile(\"lfence\" ::: \"memory\");\n#endif\n}\n", &out, &cur)
         // Hardware ARM64 PSTATE.DIT timing-safety toggles + volatile secret wipe
         C11RtEmit.putString("AL_FN uint64_t ConstantTime__begin_timing_safe(void) {\n#if defined(__aarch64__)\n  uint64_t prev = 0; __asm__ volatile(\"mrs %0, S3_3_C4_C2_5\\nmsr S3_3_C4_C2_5, #1\\nisb\" : \"=r\"(prev) :: \"memory\"); return prev;\n#else\n  return 0;\n#endif\n}\n", &out, &cur)
         C11RtEmit.putString("AL_FN void ConstantTime__end_timing_safe(uint64_t prev) {\n#if defined(__aarch64__)\n  __asm__ volatile(\"msr S3_3_C4_C2_5, %0\\nisb\" :: \"r\"(prev) : \"memory\");\n#else\n  (void)prev;\n#endif\n}\n", &out, &cur)

@@ -428,6 +428,9 @@ pub struct PureCli {
         if argc >= 2 && PureFS.strEquals(unsafe { UnsafeRawBuffer.argvAt(argv, 1) }, "bench-suite") {
             return PureCliAux.dispatchBenchSuite(argc: argc, argv)
         }
+        if argc >= 3 && PureFS.strEquals(unsafe { UnsafeRawBuffer.argvAt(argv, 1) }, "cert-ct") {
+            return PureCliTools.runCertCt(t0: t0, unsafe { UnsafeRawBuffer.argvAt(argv, 2) })
+        }
         if argc < 3 {
             PureFS.printStr("usage: al_pure <resolve|lint|check|verify|audit|doc|sarif|pkg|expand|mutate|test|jit|run|build|build-obj|emit-llvm|emit-c|bench|bench-suite> [--auto] [-O0..-O3] [-o out] <files...>\n")
             return 1
