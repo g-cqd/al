@@ -110,9 +110,11 @@ pub struct BenchReport: Sendable {
         label: Span<u8>,
         _ cmp: PairedComparison
     ) -> usize {
-        let verdict: Span<u8> = cmp.verdict == CompareVerdict.faster
-            ? "FASTER"
-            : (cmp.verdict == CompareVerdict.slower ? "SLOWER" : "NO_CHANGE")
+        let verdict: Span<u8> = switch cmp.verdict {
+            case .faster { "FASTER" }
+            case .slower { "SLOWER" }
+            default { "NO_CHANGE" }
+        }
         let line: Span<u8> = "\(label): ratio=\(cmp.ratioMedian, fixed: 2) [\(cmp.ci95Low, fixed: 2), \(cmp.ci95High, fixed: 2)] (\(cmp.speedup, fixed: 2)x) -> \(verdict)"
         Substring.fromSpan(line).copyInto(&out, at: pos)
     }
@@ -156,7 +158,7 @@ suite "BenchReport Formatting & Sparklines" {
         let cmpFast = PairedComparison(
             rounds: 5, ratioMedian: 0.50,
             ci95Low: 0.45, ci95High: 0.55, ci99Low: 0.40, ci99High: 0.60,
-            verdict: CompareVerdict.faster
+            verdict: .faster
         )
         var cmpBuf = Span<u8>(capacity: 128)
         let nCmp: usize = BenchReport.formatCompareLine(&cmpBuf, pos: 0, label: "time", cmpFast)

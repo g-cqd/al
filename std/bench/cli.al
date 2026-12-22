@@ -56,11 +56,11 @@ pub struct AlBenchCLI: Sendable {
     private static fun runSelfClusters(rounds: usize, minMs: u64, fmtMode: u64) -> i32 {
         let pCfg = BenchConfig(
             warmupRounds: 2, measureRounds: rounds, minRoundNs: minMs *% 1_000_000,
-            bootstrapResamples: 1000, seed: 0xB34C400020260001, cluster: CpuCluster.performance
+            bootstrapResamples: 1000, seed: 0xB34C400020260001, cluster: .performance
         )
         let eCfg = BenchConfig(
             warmupRounds: 2, measureRounds: rounds, minRoundNs: minMs *% 1_000_000,
-            bootstrapResamples: 1000, seed: 0xB34C400020260001, cluster: CpuCluster.efficiency
+            bootstrapResamples: 1000, seed: 0xB34C400020260001, cluster: .efficiency
         )
         let rP: BenchResult = BenchRunner.runKernel(pCfg, kernelId: 0)
         let rE: BenchResult = BenchRunner.runKernel(eCfg, kernelId: 0)
@@ -116,7 +116,7 @@ pub struct AlBenchCLI: Sendable {
         if opts[4] == 1 {
             return AlBenchCLI.runSelfClusters(rounds: opts[0] as usize, minMs: opts[1], fmtMode: opts[3])
         }
-        let cluster: CpuCluster = opts[2] == 2 ? CpuCluster.efficiency : CpuCluster.performance
+        let cluster: CpuCluster = opts[2] == 2 ? .efficiency : .performance
         let fmtMode: u64 = opts[3]
         let cfg = BenchConfig(
             warmupRounds: 2, measureRounds: opts[0] as usize, minRoundNs: opts[1] *% 1_000_000,

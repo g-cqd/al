@@ -277,14 +277,14 @@ pub linear struct MenuBar {
 
     /// Populates canonical desktop shortcuts (`Quit ⌘Q`, `Close ⌘W`, `Undo ⌘Z`, `Redo ⇧⌘Z`, `Copy ⌘C`, `Paste ⌘V`, `Select All ⌘A`).
     pub fun populateStandardDesktop() {
-        let _q: u32 = self.addItem(menu: CommandMenu.app, actionID: MenuAction.quit, shortcut: KeyboardShortcut.quit, role: MenuRole.destructive, enabled: true, checked: false)
-        let _w: u32 = self.addItem(menu: CommandMenu.window, actionID: MenuAction.closeWindow, shortcut: KeyboardShortcut.closeWindow, role: MenuRole.standard, enabled: true, checked: false)
-        let _u: u32 = self.addItem(menu: CommandMenu.edit, actionID: MenuAction.undo, shortcut: KeyboardShortcut.undo, role: MenuRole.standard, enabled: true, checked: false)
-        let _r: u32 = self.addItem(menu: CommandMenu.edit, actionID: MenuAction.redo, shortcut: KeyboardShortcut.redo, role: MenuRole.standard, enabled: true, checked: false)
+        let _q: u32 = self.addItem(menu: CommandMenu.app, actionID: MenuAction.quit, shortcut: KeyboardShortcut.quit, role: .destructive, enabled: true, checked: false)
+        let _w: u32 = self.addItem(menu: CommandMenu.window, actionID: MenuAction.closeWindow, shortcut: KeyboardShortcut.closeWindow, role: .standard, enabled: true, checked: false)
+        let _u: u32 = self.addItem(menu: CommandMenu.edit, actionID: MenuAction.undo, shortcut: KeyboardShortcut.undo, role: .standard, enabled: true, checked: false)
+        let _r: u32 = self.addItem(menu: CommandMenu.edit, actionID: MenuAction.redo, shortcut: KeyboardShortcut.redo, role: .standard, enabled: true, checked: false)
         let _s: u32 = self.addSeparator(menu: CommandMenu.edit)
-        let _c: u32 = self.addItem(menu: CommandMenu.edit, actionID: MenuAction.copy, shortcut: KeyboardShortcut.copy, role: MenuRole.standard, enabled: true, checked: false)
-        let _p: u32 = self.addItem(menu: CommandMenu.edit, actionID: MenuAction.paste, shortcut: KeyboardShortcut.paste, role: MenuRole.standard, enabled: true, checked: false)
-        let _a: u32 = self.addItem(menu: CommandMenu.edit, actionID: MenuAction.selectAll, shortcut: KeyboardShortcut.selectAll, role: MenuRole.standard, enabled: true, checked: false)
+        let _c: u32 = self.addItem(menu: CommandMenu.edit, actionID: MenuAction.copy, shortcut: KeyboardShortcut.copy, role: .standard, enabled: true, checked: false)
+        let _p: u32 = self.addItem(menu: CommandMenu.edit, actionID: MenuAction.paste, shortcut: KeyboardShortcut.paste, role: .standard, enabled: true, checked: false)
+        let _a: u32 = self.addItem(menu: CommandMenu.edit, actionID: MenuAction.selectAll, shortcut: KeyboardShortcut.selectAll, role: .standard, enabled: true, checked: false)
     }
 
     private static fun appendNativeItem(

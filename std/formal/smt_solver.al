@@ -24,12 +24,8 @@ pub struct SmtSolver: Sendable {
     ) -> u32 {
         let numVars = bs[0] as usize
         let cnfLen = bs[1] as usize
-        var satVals = Span<u8>.allocate(count: numVars +% 4)
-        var rupBuf = Span<u32>.allocate(count: certifyRup ? 524_288 : 16)
-        defer {
-            satVals.deallocate()
-            rupBuf.deallocate()
-        }
+        var satVals = Span<u8>(capacity: numVars +% 4)
+        var rupBuf = Span<u32>(capacity: certifyRup ? 524_288 : 16)
         var rupLen: Span<usize> = [0]
         let r: u32 = CdclEngine.solveWithRup(cnf, cnfLen: cnfLen, numVars: numVars, maxConflicts: maxConflicts, &satVals, &rupBuf, &rupLen)
         if outStats.count >= 4 {
@@ -178,14 +174,9 @@ pub struct SmtSolver: Sendable {
         let arrBase: usize = symBitsBase +% symCount +% 4
         let ufBase: usize = arrBase +% 2048
         let argsBase: usize = ufBase +% 2048
-        var work = Span<u32>.allocate(count: argsBase +% argsCount +% 16)
-        var bitPool = Span<u32>.allocate(count: 524_288)
-        var cnf = Span<u32>.allocate(count: 2_097_152)
-        defer {
-            work.deallocate()
-            bitPool.deallocate()
-            cnf.deallocate()
-        }
+        var work = Span<u32>(capacity: argsBase +% argsCount +% 16)
+        var bitPool = Span<u32>(heap: 524_288)
+        var cnf = Span<u32>(heap: 2_097_152)
         for i in 0..arrBase { work[i] = 0xFFFF_FFFF }
         for i in 0..argsCount { work[argsBase +% i] = argsPool[i] }
         var bs: Span<u32> = [1, 0, 0, 0, 0, 0, memoBase as u32, symBitsBase as u32, arrBase as u32, ufBase as u32, argsBase as u32]
@@ -224,18 +215,11 @@ pub struct SmtSolver: Sendable {
         outSymMeta: inout Span<u32>,
         outStats: inout Span<u32>
     ) -> u32 {
-        var syms = Span<u32>.allocate(count: 4096)
-        var symVal = Span<u32>.allocate(count: 1024)
-        var nodes = Span<u32>.allocate(count: 65_536)
-        var argsPool = Span<u32>.allocate(count: 8192)
-        var asserts = Span<u32>.allocate(count: 2048)
-        defer {
-            syms.deallocate()
-            symVal.deallocate()
-            nodes.deallocate()
-            argsPool.deallocate()
-            asserts.deallocate()
-        }
+        var syms = Span<u32>(capacity: 4096)
+        var symVal = Span<u32>(capacity: 1024)
+        var nodes = Span<u32>(heap: 65_536)
+        var argsPool = Span<u32>(heap: 8192)
+        var asserts = Span<u32>(capacity: 2048)
         var pSt: Span<u32> = [0, 0, 0, 0, 0]
         if !SmtParser.parseScript(src, srcLen: srcLen, &syms, &symVal, &nodes, &argsPool, &asserts, &pSt) {
             return 2
