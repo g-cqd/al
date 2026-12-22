@@ -143,7 +143,11 @@ pub linear struct UnicodeCoverage {
             var lastValid: u32 = 0
             for i in 0..256 {
                 let v: u32 = firsts[i]
-                if v != 0xFFFF_FFFF { lastValid = v } else { firsts[i] = lastValid }
+                if v != 0xFFFF_FFFF {
+                    lastValid = v
+                } else {
+                    firsts[i] = lastValid
+                }
             }
         }
     }

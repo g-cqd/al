@@ -93,7 +93,9 @@ pub struct JSONTapeWriter: Sendable {
                 if sp >= stack.count {
                     return out.count + 1
                 }
-                if tag == 5 { o = JSONTapeWriter.emit(&out, at: o, "{") } else {
+                if tag == 5 {
+                    o = JSONTapeWriter.emit(&out, at: o, "{")
+                } else {
                     o = JSONTapeWriter.emit(&out, at: o, "[")
                 }
                 stack[sp] = JSONTapeWriter.frame(tag == 5, TapeSlot.low(slot))

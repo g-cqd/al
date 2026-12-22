@@ -273,7 +273,9 @@ pub struct SmoothScrollAxis {
         let hi: f32 = FloatMath.max(maxScroll, 0.0)
         let prev: f32 = self.position
         let _ve: f32 = viewportExtent
-        if self.mode == 1 { self.tickCatesCoast(safeDt: safeDt, hi: hi) } else {
+        if self.mode == 1 {
+            self.tickCatesCoast(safeDt: safeDt, hi: hi)
+        } else {
             self.tickSpring(safeDt: safeDt, hi: hi)
         }
         FloatMath.abs(self.position - prev) > 0.01 || self.mode != 0

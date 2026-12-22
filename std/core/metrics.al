@@ -102,7 +102,9 @@ pub struct LatencyHistogram: Sendable {
         var seen: u64 = 0
         for i in 0..64 {
             let c: u64 = buckets[i]
-            if c <= 0xFFFF_FFFF_FFFF_FFFF - seen { seen = seen + c } else {
+            if c <= 0xFFFF_FFFF_FFFF_FFFF - seen {
+                seen = seen + c
+            } else {
                 seen = 0xFFFF_FFFF_FFFF_FFFF
             }
             if seen >= target {

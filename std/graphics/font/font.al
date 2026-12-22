@@ -162,7 +162,9 @@ pub linear struct FontFace {
         for lo < hi limit 24 {
             let mid: u64 = (lo +% hi) / 2
             let endChar: u32 = unsafe { BigEndian.readU32(self.buffer, self.length, base +% mid *% 12 +% 4) }
-            if endChar < cp { lo = mid +% 1 } else {
+            if endChar < cp {
+                lo = mid +% 1
+            } else {
                 hi = mid
             }
         }
@@ -194,7 +196,9 @@ pub linear struct FontFace {
         for lo < hi limit 20 {
             let mid: u64 = (lo +% hi) / 2
             let e: u32 = unsafe { BigEndian.readU16(self.buffer, self.length, ends +% mid *% 2) }
-            if e < codePoint { lo = mid +% 1 } else {
+            if e < codePoint {
+                lo = mid +% 1
+            } else {
                 hi = mid
             }
         }
@@ -234,7 +238,9 @@ pub linear struct FontFace {
         for lo < hi limit 20 {
             let mid: u64 = (lo +% hi) / 2
             let pair: u32 = unsafe { BigEndian.readU32(self.buffer, self.length, base +% mid *% 6) }
-            if pair < target { lo = mid +% 1 } else {
+            if pair < target {
+                lo = mid +% 1
+            } else {
                 hi = mid
             }
         }

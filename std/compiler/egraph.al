@@ -7,12 +7,19 @@ proven mod al.std.compiler.egraph
 
 /// E-node opcode constants for pure-`al` equality saturation.
 pub struct EOp: Sendable {
+    /// Constant integer leaf e-node (`0`).
     pub static fun constVal() -> u32 { 0 }
+    /// Symbolic variable leaf e-node (`1`).
     pub static fun symVar() -> u32 { 1 }
+    /// Wrapping addition e-node (`2`).
     pub static fun add() -> u32 { 2 }
+    /// Wrapping subtraction e-node (`3`).
     pub static fun sub() -> u32 { 3 }
+    /// Wrapping multiplication e-node (`4`).
     pub static fun mul() -> u32 { 4 }
+    /// Logical shift-left e-node (`5`).
     pub static fun shl() -> u32 { 5 }
+    /// Bitwise XOR e-node (`6`).
     pub static fun bitXor() -> u32 { 6 }
 }
 

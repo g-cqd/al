@@ -9,13 +9,20 @@ proven mod al.std.compiler.metal_emit
 
 /// GPU uniformity & barrier scope lattice constants (`AL-SEC-05`).
 pub struct GpuLattice: Sendable {
+    /// Value uniform across the entire threadgroup (`0`).
     pub static fun uniform() -> u32 { 0 }
+    /// Value uniform within a single SIMD group (`1`).
     pub static fun simdUniform() -> u32 { 1 }
+    /// Value that may vary per thread (`2`).
     pub static fun divergent() -> u32 { 2 }
 
+    /// No memory synchronization scope (`0`).
     pub static fun scopeNone() -> u32 { 0 }
+    /// SIMD-group-wide synchronization scope (`1`).
     pub static fun scopeSimdgroup() -> u32 { 1 }
+    /// Threadgroup-wide synchronization scope (`2`).
     pub static fun scopeThreadgroup() -> u32 { 2 }
+    /// Device-wide synchronization scope (`3`).
     pub static fun scopeDevice() -> u32 { 3 }
 
     /// Lattice join `a ⊔ b` for uniformity propagation through expressions & local bindings.

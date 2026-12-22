@@ -199,7 +199,9 @@ pub struct OKLCH: Sendable {
         for _ in 0..16 {
             let mid: f32 = 0.5 * (lo + hi)
             let cand: OKLab = OKLCH(l: self.l, c: mid, h: self.h).toOKLab()
-            if cand.inSRGBGamut() { lo = mid } else {
+            if cand.inSRGBGamut() {
+                lo = mid
+            } else {
                 hi = mid
             }
         }

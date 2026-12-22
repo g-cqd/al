@@ -7,36 +7,66 @@ proven mod al.std.compiler.wasm_emit
 
 /// Canonical WebAssembly value types & MVP/SIMD128 opcode constants.
 pub struct WasmOp: Sendable {
+    /// WebAssembly `i32` value type tag (`0x7F`).
     pub static fun valI32() -> u8 { 0x7F }
+    /// WebAssembly `i64` value type tag (`0x7E`).
     pub static fun valI64() -> u8 { 0x7E }
+    /// WebAssembly `f32` value type tag (`0x7D`).
     pub static fun valF32() -> u8 { 0x7D }
+    /// WebAssembly `f64` value type tag (`0x7C`).
     pub static fun valF64() -> u8 { 0x7C }
+    /// WebAssembly 128-bit SIMD `v128` value type tag (`0x7B`).
     pub static fun valV128() -> u8 { 0x7B }
 
+    /// Block / function terminator opcode `end` (`0x0B`).
     pub static fun endOp() -> u8 { 0x0B }
+    /// Local variable read opcode `local.get` (`0x20`).
     pub static fun localGet() -> u8 { 0x20 }
+    /// 32-bit integer constant opcode `i32.const` (`0x41`).
     pub static fun i32Const() -> u8 { 0x41 }
+    /// 64-bit integer constant opcode `i64.const` (`0x42`).
     pub static fun i64Const() -> u8 { 0x42 }
+    /// 32-bit integer addition opcode `i32.add` (`0x6A`).
     pub static fun i32Add() -> u8 { 0x6A }
+    /// 32-bit integer subtraction opcode `i32.sub` (`0x6B`).
     pub static fun i32Sub() -> u8 { 0x6B }
+    /// 32-bit integer multiplication opcode `i32.mul` (`0x6C`).
     pub static fun i32Mul() -> u8 { 0x6C }
+    /// 32-bit arithmetic right-shift opcode `i32.shr_s` (`0x75`).
     pub static fun i32ShrS() -> u8 { 0x75 }
+    /// 32-bit logical right-shift opcode `i32.shr_u` (`0x76`).
     pub static fun i32ShrU() -> u8 { 0x76 }
+    /// 64-bit equality comparison opcode `i64.eq` (`0x51`).
     pub static fun i64Eq() -> u8 { 0x51 }
+    /// 64-bit signed less-than opcode `i64.lt_s` (`0x53`).
     pub static fun i64LtS() -> u8 { 0x53 }
+    /// 64-bit unsigned less-than opcode `i64.lt_u` (`0x54`).
     pub static fun i64LtU() -> u8 { 0x54 }
+    /// 64-bit signed greater-than opcode `i64.gt_s` (`0x55`).
     pub static fun i64GtS() -> u8 { 0x55 }
+    /// 64-bit unsigned greater-than opcode `i64.gt_u` (`0x56`).
     pub static fun i64GtU() -> u8 { 0x56 }
+    /// 64-bit integer addition opcode `i64.add` (`0x7C`).
     pub static fun i64Add() -> u8 { 0x7C }
+    /// 64-bit integer subtraction opcode `i64.sub` (`0x7D`).
     pub static fun i64Sub() -> u8 { 0x7D }
+    /// 64-bit integer multiplication opcode `i64.mul` (`0x7E`).
     pub static fun i64Mul() -> u8 { 0x7E }
+    /// 64-bit signed division opcode `i64.div_s` (`0x7F`).
     pub static fun i64DivS() -> u8 { 0x7F }
+    /// 64-bit unsigned division opcode `i64.div_u` (`0x80`).
     pub static fun i64DivU() -> u8 { 0x80 }
+    /// 64-bit shift-left opcode `i64.shl` (`0x86`).
     pub static fun i64Shl() -> u8 { 0x86 }
+    /// 64-bit arithmetic right-shift opcode `i64.shr_s` (`0x87`).
     pub static fun i64ShrS() -> u8 { 0x87 }
+    /// 64-bit logical right-shift opcode `i64.shr_u` (`0x88`).
     pub static fun i64ShrU() -> u8 { 0x88 }
+    /// SIMD128 instruction prefix byte (`0xFD`).
     pub static fun simdPrefix() -> u8 { 0xFD }
+    /// SIMD128 `i32x4.add` sub-opcode (`0xAE`).
     pub static fun simdI32x4Add() -> u32 { 0xAE }
+    /// SIMD128 `v128.xor` sub-opcode (`0x51`).
     pub static fun simdV128Xor() -> u32 { 0x51 }
 }
 

@@ -110,7 +110,9 @@ pub struct YAML: Sendable {
             if inQuote == 0 && c == ':' && (p + 1 == limit || buf[p + 1] == ' ' || buf[p + 1] == '\t') {
                 return p
             }
-            if inQuote == 0 && (c == '"' || c == '\'') { inQuote = c } else if c == inQuote {
+            if inQuote == 0 && (c == '"' || c == '\'') {
+                inQuote = c
+            } else if c == inQuote {
                 inQuote = 0
             }
             p += 1

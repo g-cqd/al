@@ -151,7 +151,9 @@ pub struct TOML: Sendable {
             if inQuote == 0 && c == '=' {
                 break
             }
-            if inQuote == 0 && (c == '"' || c == '\'') { inQuote = c } else if c == inQuote {
+            if inQuote == 0 && (c == '"' || c == '\'') {
+                inQuote = c
+            } else if c == inQuote {
                 inQuote = 0
             }
             eq += 1

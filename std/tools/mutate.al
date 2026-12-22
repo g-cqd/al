@@ -9,16 +9,61 @@ proven mod al.std.tools.mutate
 
 /// SMT solver status & mutation verdict constants.
 pub struct MutVerdict: Sendable {
-    pub static fun smtProven() -> u32 { 1 }
-    pub static fun smtRefuted() -> u32 { 2 }
-    pub static fun smtUnknownOrTimeout() -> u32 { 3 }
+    /// SMT solver proved the verification condition holds (`1`).
+    pub static fun smtProven() -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 1
+    } { 1 }
+    /// SMT solver produced a counterexample refuting the verification condition (`2`).
+    pub static fun smtRefuted() -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 2
+    } { 2 }
+    /// SMT solver timed out or returned unknown (`3`).
+    pub static fun smtUnknownOrTimeout() -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 3
+    } { 3 }
 
-    pub static fun survived() -> u32 { 0 }
-    pub static fun killedByProof() -> u32 { 1 }
-    pub static fun killedByTest() -> u32 { 2 }
-    pub static fun killedByBoth() -> u32 { 3 }
-    pub static fun provenEquivalent() -> u32 { 4 }
-    pub static fun uncoveredTimeout() -> u32 { 5 }
+    /// Mutant survived both proofs and runtime tests (`0`).
+    pub static fun survived() -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 0
+    } { 0 }
+    /// Mutant was rejected by formal verification (`1`).
+    pub static fun killedByProof() -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 1
+    } { 1 }
+    /// Mutant was caught by a failing runtime test (`2`).
+    pub static fun killedByTest() -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 2
+    } { 2 }
+    /// Mutant was rejected by both formal verification and runtime tests (`3`).
+    pub static fun killedByBoth() -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 3
+    } { 3 }
+    /// Mutant was proven semantically equivalent to the original program (`4`).
+    pub static fun provenEquivalent() -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 4
+    } { 4 }
+    /// Mutant remained uncovered due to solver timeout (`5`).
+    pub static fun uncoveredTimeout() -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 5
+    } { 5 }
 }
 
 /// Pure-`al` sound proof-gated mutation testing oracle (`AL-SEC-41` / `AL-SEC-42`).
