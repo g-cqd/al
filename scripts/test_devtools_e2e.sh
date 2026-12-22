@@ -529,6 +529,28 @@ else
     fail "16. RUP implication / De Morgan || soundness failed (rc_imp=$rc_imp)"
 fi
 
+# 17. Native code-intelligence & style CLI subcommands (al deadcode, clones, leaks, search, style)
+cat > "$TMP/analyze_probe.al" <<'AL'
+proven mod analyze_probe
+private fun deadHelper() -> u64 { 42 }
+pub fun liveEntry() -> u64 { 1 }
+AL
+if out_dc="$(cd "$ROOT" && "$AL_BIN" deadcode "$TMP/analyze_probe.al" 2>&1)" \
+    && printf '%s' "$out_dc" | grep -q "deadHelper" \
+    && printf '%s' "$out_dc" | grep -q "1 unreferenced private decls" \
+    && out_cl="$(cd "$ROOT" && "$AL_BIN" clones "$ROOT/std/tools/pkg.al" 2>&1)" \
+    && printf '%s' "$out_cl" | grep -q "al-pure-clones:" \
+    && out_lk="$(cd "$ROOT" && "$AL_BIN" leaks "$ROOT/std/tools/pkg.al" 2>&1)" \
+    && printf '%s' "$out_lk" | grep -q "al-pure-leaks:" \
+    && out_sr="$(cd "$ROOT" && "$AL_BIN" search -o SemVer "$ROOT/std/tools/pkg.al" 2>&1)" \
+    && printf '%s' "$out_sr" | grep -q "SemVer" \
+    && out_st="$(cd "$ROOT" && "$AL_BIN" style "$ROOT/std/tools/pkg.al" 2>&1)" \
+    && printf '%s' "$out_st" | grep -q "al-pure-format:"; then
+    ok "17. Native analyzer CLI (deadcode, clones, leaks, search, style) passes live!"
+else
+    fail "17. Native analyzer CLI failed: dc=$out_dc cl=$out_cl lk=$out_lk sr=$out_sr st=$out_st"
+fi
+
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]

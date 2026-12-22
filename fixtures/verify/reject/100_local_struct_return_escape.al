@@ -1,7 +1,7 @@
-/// Adversarial Soundness Gap #31: `local struct` escaping via function return value.
+/// Negative fixture #100 (promoted from Gap #31, fixed in 35e82758): `local struct` escaping via function return value.
 /// Spec rule: `local struct` is non-escaping and must never be returned from a function.
-/// Current verifier accepts this (`rc=0`) — must be rejected (`rc=4`).
-proven mod fixtures.verify.xfail_gaps.local_struct_return_escape
+/// Must be rejected (`rc=4`) by ownership escape checker.
+proven mod fixtures.verify.reject.local_struct_return_escape
 
 pub local struct BorrowedView {
     pub let ptr: u64
