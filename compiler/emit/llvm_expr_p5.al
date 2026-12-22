@@ -110,11 +110,15 @@ pub struct LlvmExprP5 {
         _ info: Span<u32>, recvPref: u64
     ) -> u64 {
         let opqParam: u32 = LlvmProto.symOpaqueParamIndex(syms, symIdx: info[0])
-        if opqParam == 0xFFFF_FFFF { return 0 }
+        if opqParam == 0xFFFF_FFFF {
+            return 0
+        }
         let ai: usize = info[4] != 0 ? (opqParam > 0 ? ((opqParam -% 1) as usize) : 0) : (opqParam as usize)
         let argOff = AstArena.nodeB(ast, info[3]) as usize
         let argc = AstArena.nodeAux(ast, info[3]) as usize
-        if ai >= argc || argOff +% ai >= extra.count { return 0 }
+        if ai >= argc || argOff +% ai >= extra.count {
+            return 0
+        }
         let argPref: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeA(ast, extra[argOff +% ai]), depth: 0)
         LlvmProto.opaqueCallHash(src, tokens, ownerToken: info[1], ownerPref: recvPref, nameToken: info[2], argPref: argPref)
     }
@@ -358,10 +362,16 @@ pub struct LlvmExprP5 {
     }
 
     pub static fun wasHandledByInstanceDispatch(_ src: Span<u8>, _ tokens: Span<u64>, sv: LlvmVal, rtk: u32, symbolIndex: u32, ownerToken: u32, nameToken: u32) -> bool {
-        if sv.ty.id == 0 || LlvmExprP5.isLaneDispatch(src, tokens, sv: sv, symbolIndex: symbolIndex, nameToken: nameToken) { return true }
+        if sv.ty.id == 0 || LlvmExprP5.isLaneDispatch(src, tokens, sv: sv, symbolIndex: symbolIndex, nameToken: nameToken) {
+            return true
+        }
         if (LlvmExprP3.isAtomicOwner(src, tokens, ownerToken: ownerToken) && LlvmExprP2.synthAtomicMethodToken(src, tokens, nameToken: nameToken) != 0)
-            || LlvmSync.isMutexWithLock(src, tokens, ownerToken: ownerToken, nameToken: nameToken) { return true }
-        if sv.ty.id == 1 && rtk == 0 && symbolIndex == 0xFFFF_FFFF { return true }
+            || LlvmSync.isMutexWithLock(src, tokens, ownerToken: ownerToken, nameToken: nameToken) {
+            return true
+        }
+        if sv.ty.id == 1 && rtk == 0 && symbolIndex == 0xFFFF_FFFF {
+            return true
+        }
         LlvmExprP5.wasHandledBySimdDispatch(src, tokens, sv: sv, nameToken: nameToken)
     }
 
@@ -404,50 +414,6 @@ pub struct LlvmExprP5 {
         }
         let recvPfx: u64 = LlvmExprP1.inferMemberBasePrefix(src, tokens, ast, extra, syms, lvars, bst, recvN: AstArena.nodeA(ast, callee), depth: 0)
         recvPfx != 0 ? SemaTable.qualHashFromPrefix(recvPfx, src, tokens, nameToken: nameToken) : 0
-    }
-
-    pub static fun isIntOrNegIntLiteral(_ ast: Span<u32>, _ node: u32) -> bool {
-        let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.intLiteral() {
-            return true
-        }
-        k == AstKind.unary() && AstArena.nodeAux(ast, node) == 53 && AstArena.nodeKind(ast, AstArena.nodeA(ast, node)) == AstKind.intLiteral()
-    }
-
-    pub static fun lowerF64LiteralInit(_ ast: Span<u32>, initializeN: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        let ik: u32 = AstArena.nodeKind(ast, initializeN)
-        if ik == AstKind.intLiteral() && AstArena.nodeAux(ast, initializeN) == 1 {
-            return LlvmBuilder.fconst(&ir, &bst, LlvmTy.f64(), tok: AstArena.nodeToken(ast, initializeN))
-        }
-        if ik == AstKind.unary() && AstArena.nodeAux(ast, initializeN) == 53 {
-            let subN: u32 = AstArena.nodeA(ast, initializeN)
-            if AstArena.nodeKind(ast, subN) == AstKind.intLiteral() && AstArena.nodeAux(ast, subN) == 1 {
-                let fv: LlvmVal = LlvmBuilder.fconst(&ir, &bst, LlvmTy.f64(), tok: AstArena.nodeToken(ast, subN))
-                let z: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), to: LlvmTy.f64())
-                return LlvmBuilder.binop(&ir, &bst, LlvmOp.sub(), z, fv)
-            }
-        }
-        LlvmVal(reg: 0, ty: LlvmTy.voidType())
-    }
-
-    pub static fun lowerDotStructConstInit(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
-        initializeN: u32, ownerToken: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) -> LlvmVal {
-        if !LlvmExprP5.isImplicitEnumCall(ast, callee: initializeN) {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
-        }
-        let dtok: u32 = AstArena.nodeToken(ast, initializeN)
-        let sgKey: u64 = LlvmComputedOps.getterKey(src, tokens, ownerPrefix: SemaTable.ownerPrefixHash(src, tokens, ownerToken: ownerToken), nameToken: dtok, isStatic: true)
-        let sg: u32 = LlvmComputedOps.getterSymbol(syms, symbolCount: bst[25], key: sgKey)
-        if sg != 0xFFFF_FFFF {
-            return LlvmComputedOps.emitStaticGetter(&ir, &bst, &cpool, syms, sym: sg, key: sgKey)
-        }
-        let cs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: dtok))
-        if cs != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, cs) {
-            return LlvmExprP1.lowerConstCall(syms, ownerToken: ownerToken, nameToken: dtok, symIdx: cs, &ir, &bst, &cpool)
-        }
-        LlvmVal(reg: 0, ty: LlvmTy.voidType())
     }
 
     /// Returns `true` iff a leading-dot call should lower as an implicit enum case rather than a static factory method.

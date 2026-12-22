@@ -160,7 +160,9 @@ pub struct SemaIndex {
     private static fun finalizeStructEntry(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, stateNode: u32, stateToken: u32, wordOff: u32, packedOffs: u64, packedWids: u64, defFields: u32, sh: u64, syms: inout Span<u64>, symCount: u32) {
         let stride: usize = SemaMeta.symStride(syms)
         let sidx: u32 = stride >= 10 ? SemaMeta.lookup(syms, symbolCount: symCount, sh) : 0xFFFF_FFFF
-        if sidx == 0xFFFF_FFFF { return }
+        if sidx == 0xFFFF_FFFF {
+            return
+        }
         let sb: usize = (sidx as usize) *% stride
         if sb +% 7 < syms.count {
             syms[sb +% 5] = wordOff as u64
@@ -205,7 +207,9 @@ pub struct SemaIndex {
         var packedOffs: u64 = 0
         var packedWids: u64 = 0
         for j in 0..mCount {
-            if mOffset +% j >= extra.count { break }
+            if mOffset +% j >= extra.count {
+                break
+            }
             let m: u32 = extra[mOffset +% j]
             let mk: u32 = AstArena.nodeKind(ast, m)
             if mk == AstKind.funDeclaration() {
@@ -375,7 +379,9 @@ pub struct SemaIndex {
     ) {
         let tok: u32 = AstArena.nodeToken(ast, d)
         let h: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: tok)
-        if SemaMeta.lookup(syms, symbolCount: symbolState[0], h) != 0xFFFF_FFFF { return }
+        if SemaMeta.lookup(syms, symbolCount: symbolState[0], h) != 0xFFFF_FFFF {
+            return
+        }
         let fl: u32 = dk == AstKind.enumDeclaration() ? 0x80 : (dk == AstKind.protocolDeclaration() ? 0x10 : (dk == AstKind.typeAliasDeclaration() ? 0x04 : 0x20))
         let rt: u32 = dk == AstKind.typeAliasDeclaration()
         ? SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, d))
@@ -389,7 +395,9 @@ pub struct SemaIndex {
         dOff: usize, dCnt: usize, fileIdentifier: u32, syms: inout Span<u64>, symbolState: inout Span<u32>
     ) {
         for i in 0..dCnt {
-            if dOff +% i >= extra.count { break }
+            if dOff +% i >= extra.count {
+                break
+            }
             let d: u32 = extra[dOff +% i]
             let dk: u32 = AstArena.nodeKind(ast, d)
             if dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() || dk == AstKind.protocolDeclaration() || dk == AstKind.typeAliasDeclaration() {

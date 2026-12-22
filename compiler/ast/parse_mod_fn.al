@@ -26,7 +26,10 @@ pub struct AstModFn {
         var depth: u32 = 1
         for depth > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit tokens.count {
             let k: u8 = tokenKind(AstArena.cur(tokens, st))
-            if k == 33 { depth = depth +% 1 } else if k == 34 {
+            if k == 33 {
+                depth = depth +% 1
+            }
+            else if k == 34 {
                 depth -%= 1
             }
             let _x: u32 = AstArena.bump(tokens, &st)
@@ -260,7 +263,10 @@ pub struct AstModFn {
             let _ct: u32 = AstArena.bump(tokens, &st)
             return 1024
         }
-        if tokenKind(cur) == 33 { AstParseExt.skipBraced(tokens, &st) } else {
+        if tokenKind(cur) == 33 {
+            AstParseExt.skipBraced(tokens, &st)
+        }
+        else {
             let _x: u32 = AstArena.bump(tokens, &st)
         }
         0
@@ -346,7 +352,10 @@ pub struct AstModFn {
         var depth: u32 = 1
         for depth > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
             let k: u8 = tokenKind(AstArena.cur(tokens, st))
-            if k == 35 { depth = depth +% 1 } else if k == 36 {
+            if k == 35 {
+                depth = depth +% 1
+            }
+            else if k == 36 {
                 depth -%= 1
             }
             let _t: u32 = AstArena.bump(tokens, &st)

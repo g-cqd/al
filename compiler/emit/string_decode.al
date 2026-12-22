@@ -348,7 +348,9 @@ pub struct StringDecode {
             return -1
         }
         for k in 0..5 {
-            if src[p +% k] != unsafe { UnsafeRawBuffer.stringByte(kw, k) } { return -1 }
+            if src[p +% k] != unsafe { UnsafeRawBuffer.stringByte(kw, k) } {
+                return -1
+            }
         }
         p = StringDecode.skipWs(src, from: p +% 5, end: end)
         if p >= end || src[p] != 58 {

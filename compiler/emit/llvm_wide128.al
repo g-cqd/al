@@ -155,7 +155,12 @@ pub struct LlvmWide128 {
     }
 
     private static fun addSub256(_ a: Span<u64>, _ b: Span<u64>, isSub: bool, out: inout Span<u64>) {
-        if isSub { LlvmWide128.sub256(a, b, &out) } else { LlvmWide128.add256(a, b, &out) }
+        if isSub {
+            LlvmWide128.sub256(a, b, &out)
+        }
+        else {
+            LlvmWide128.add256(a, b, &out)
+        }
     }
 
     private static fun isExactBinaryOp(_ op: u32) -> bool {

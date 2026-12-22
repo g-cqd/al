@@ -362,6 +362,57 @@ pub struct LlvmExprP4 {
         negExp ? LlvmBuilder.binop(&ir, &bst, LlvmOp.udiv(), mv, sv) : LlvmBuilder.binop(&ir, &bst, LlvmOp.mul(), mv, sv)
     }
 
+    /// Returns `true` for integer literals or negated integer literals (`-42`).
+    pub static fun isIntOrNegIntLiteral(_ ast: Span<u32>, _ node: u32) -> bool {
+        let k: u32 = AstArena.nodeKind(ast, node)
+        if k == AstKind.intLiteral() {
+            return true
+        }
+        k == AstKind.unary() && AstArena.nodeAux(ast, node) == 53 && AstArena.nodeKind(ast, AstArena.nodeA(ast, node)) == AstKind.intLiteral()
+    }
+
+    /// Lowers a direct `f64` or negated `f64` literal initializer.
+    pub static fun lowerF64LiteralInit(_ ast: Span<u32>, initializeN: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        let ik: u32 = AstArena.nodeKind(ast, initializeN)
+        if ik == AstKind.intLiteral() && AstArena.nodeAux(ast, initializeN) == 1 {
+            return LlvmBuilder.fconst(&ir, &bst, LlvmTy.f64(), tok: AstArena.nodeToken(ast, initializeN))
+        }
+        if ik == AstKind.unary() && AstArena.nodeAux(ast, initializeN) == 53 {
+            let subN: u32 = AstArena.nodeA(ast, initializeN)
+            if AstArena.nodeKind(ast, subN) == AstKind.intLiteral() && AstArena.nodeAux(ast, subN) == 1 {
+                let fv: LlvmVal = LlvmBuilder.fconst(&ir, &bst, LlvmTy.f64(), tok: AstArena.nodeToken(ast, subN))
+                let z: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), to: LlvmTy.f64())
+                return LlvmBuilder.binop(&ir, &bst, LlvmOp.sub(), z, fv)
+            }
+        }
+        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
+    /// Lowers a leading-dot static constant or static computed property initializer (`let x: T = .zero`).
+    pub static fun lowerDotStructConstInit(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
+        initializeN: u32, ownerToken: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let ck: u32 = AstArena.nodeKind(ast, initializeN)
+        let isDot: bool = (ck == AstKind.ident() && AstArena.nodeAux(ast, initializeN) == 1)
+            || (ck == AstKind.member() && AstArena.nodeA(ast, initializeN) == 0)
+        if !isDot {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        let dtok: u32 = AstArena.nodeToken(ast, initializeN)
+        let sgKey: u64 = LlvmComputedOps.getterKey(src, tokens, ownerPrefix: SemaTable.ownerPrefixHash(src, tokens, ownerToken: ownerToken), nameToken: dtok, isStatic: true)
+        let sg: u32 = LlvmComputedOps.getterSymbol(syms, symbolCount: bst[25], key: sgKey)
+        if sg != 0xFFFF_FFFF {
+            return LlvmComputedOps.emitStaticGetter(&ir, &bst, &cpool, syms, sym: sg, key: sgKey)
+        }
+        let cs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: dtok))
+        if cs != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, cs) {
+            return LlvmExprP1.lowerConstCall(syms, ownerToken: ownerToken, nameToken: dtok, symIdx: cs, &ir, &bst, &cpool)
+        }
+        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
+    /// Lowers an initialized default-argument factory call if encoded in `syms`.
     pub static fun tryEmitDefaultFactoryCall(
         _ syms: Span<u64>, symIdx: u32, defSlot: usize, expTy: LlvmTy,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>

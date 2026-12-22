@@ -119,7 +119,9 @@ pub struct LlvmStrOps {
         ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
         let sid: u32 = bst.count >= 27 ? bst[26] : 0
-        if bst.count >= 27 { bst[26] = sid +% 1 }
+        if bst.count >= 27 {
+            bst[26] = sid +% 1
+        }
         let ti: u32 = AstArena.nodeToken(ast, litNode)
         let len: u64 = (ti as usize) < tokens.count ? (StringDecode.decodedLength(src, tokens[ti as usize]) as u64) : 0
         LlvmObjOps.stringSpanConst(&ir, &bst, stringToken: ti, stringIdentifier: sid, count: len)
@@ -129,7 +131,9 @@ pub struct LlvmStrOps {
         _ ast: Span<u32>, litNode: u32, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
         let sid: u32 = bst.count >= 27 ? bst[26] : 0
-        if bst.count >= 27 { bst[26] = sid +% 1 }
+        if bst.count >= 27 {
+            bst[26] = sid +% 1
+        }
         LlvmBuilder.stringConst(&ir, &bst, stringToken: AstArena.nodeToken(ast, litNode), stringIdentifier: sid)
     }
 
@@ -302,11 +306,17 @@ pub struct LlvmStrOps {
         if l.ty.id == 6 && r.ty.id == 6 && (LlvmStrOps.isLitNode(ast, lhsNode) || LlvmStrOps.isLitNode(ast, rhsNode)) {
             return LlvmStrOps.callStrEq(l: l, r: r, negate: negate, &ir, &bst, &cpool)
         }
-        if !LlvmStrOps.isByteCountedPair(l.ty.id, r.ty.id) { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
+        if !LlvmStrOps.isByteCountedPair(l.ty.id, r.ty.id) {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
         var lp = Span<u32>(stack: 2)
         var rp = Span<u32>(stack: 2)
-        if !LlvmStrOps.extractPtrLen(src, tokens, ast, node: lhsNode, val: l, &ir, &bst, &cpool, &lp) { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
-        if !LlvmStrOps.extractPtrLen(src, tokens, ast, node: rhsNode, val: r, &ir, &bst, &cpool, &rp) { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
+        if !LlvmStrOps.extractPtrLen(src, tokens, ast, node: lhsNode, val: l, &ir, &bst, &cpool, &lp) {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        if !LlvmStrOps.extractPtrLen(src, tokens, ast, node: rhsNode, val: r, &ir, &bst, &cpool, &rp) {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
         LlvmStrOps.callBytesEq(lp, rp, negate: negate, &ir, &bst, &cpool)
     }
 
@@ -334,15 +344,23 @@ pub struct LlvmStrOps {
     /// Merges outer `tokens` with `subToks[0..tn)` so interpolated expression parsing preserves ALL outer token indices.
     pub static fun mergeSubTokens(_ tokens: Span<u64>, _ subToks: Span<u64>, tn: usize) -> Span<u64> {
         var merged = Span<u64>.allocate(count: tokens.count +% tn)
-        for i in 0..tokens.count { merged[i] = tokens[i] }
-        for j in 0..tn { merged[tokens.count +% j] = subToks[j] }
+        for i in 0..tokens.count {
+            merged[i] = tokens[i]
+        }
+        for j in 0..tn {
+            merged[tokens.count +% j] = subToks[j]
+        }
         merged
     }
 
     /// Lowers `LlvmVal` / `LlvmTy` / `LlvmOp` built-in self-host struct literals (`lowerStructCtor` fast path).
     pub static fun isCompilerBuiltinStruct(_ src: Span<u8>, _ tok: u64) -> u32 {
-        if AstArena.tokenIsWord(src, tok, 0x6C61566D766C4C, len: 7) { return 2 }
-        if AstArena.tokenIsWord(src, tok, 0x704F6D766C4C, len: 6) { return 11 }
+        if AstArena.tokenIsWord(src, tok, 0x6C61566D766C4C, len: 7) {
+            return 2
+        }
+        if AstArena.tokenIsWord(src, tok, 0x704F6D766C4C, len: 6) {
+            return 11
+        }
         AstArena.tokenIsWord(src, tok, 0x79546D766C4C, len: 6) ? 10 : 0
     }
 
@@ -377,7 +395,9 @@ pub struct LlvmStrOps {
     ) -> LlvmVal {
         let s: usize = seg[0]
         let e: usize = seg[1]
-        if s >= e || e > src.count { return acc }
+        if s >= e || e > src.count {
+            return acc
+        }
         var dec = Span<u8>.allocate(count: e -% s +% 1)
         let isTriple: bool = hdr[3] != 0
         let n: usize = StringDecode.decodeSlice(src, s: s, e: e, hashes: hdr[2], isTriple: isTriple, dedent: hdr[4], atLineStart: isTriple && firstSeg, &dec)

@@ -222,14 +222,22 @@ pub struct SemaProto {
             let ot: u64 = tokens[ownerTok as usize]
             let oo: usize = tokenOffset(ot)
             let ol: usize = tokenLength(ot)
-            for i in 0..ol { if oo +% i < src.count { h = (h ^ (src[oo +% i] as u64)) *% 1_099_511_628_211 } }
+            for i in 0..ol {
+                if oo +% i < src.count {
+                    h = (h ^ (src[oo +% i] as u64)) *% 1_099_511_628_211
+                }
+            }
         }
         h = (h ^ 0x2E) *% 1_099_511_628_211
         if (argTok as usize) < tokens.count {
             let at: u64 = tokens[argTok as usize]
             let ao: usize = tokenOffset(at)
             let al: usize = tokenLength(at)
-            for i in 0..al { if ao +% i < src.count { h = (h ^ (src[ao +% i] as u64)) *% 1_099_511_628_211 } }
+            for i in 0..al {
+                if ao +% i < src.count {
+                    h = (h ^ (src[ao +% i] as u64)) *% 1_099_511_628_211
+                }
+            }
         }
         h = (h ^ 95) *% 1_099_511_628_211
         h = (h ^ 95) *% 1_099_511_628_211
@@ -237,7 +245,11 @@ pub struct SemaProto {
             let nt: u64 = tokens[nameTok as usize]
             let no: usize = tokenOffset(nt)
             let nl: usize = tokenLength(nt)
-            for i in 0..nl { if no +% i < src.count { h = (h ^ (src[no +% i] as u64)) *% 1_099_511_628_211 } }
+            for i in 0..nl {
+                if no +% i < src.count {
+                    h = (h ^ (src[no +% i] as u64)) *% 1_099_511_628_211
+                }
+            }
         }
         h
     }

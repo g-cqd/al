@@ -6,6 +6,7 @@
 mod compiler.emit.llvm_render_names
 
 use compiler.abi.wire
+use compiler.driver.al_pure_capi_synth
 use compiler.emit.c11_buf
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
@@ -17,13 +18,17 @@ use compiler.parser.cursor
 /// Pure serializer from validated `LlvmOp`/`LlvmTy` instructions to LLVM IR text.
 pub struct LlvmRenderNames {
     pub static fun putS(_ s: Str, out: inout Span<u8>, cur: inout Span<u32>) {
-        if cur.count == 0 { return }
+        if cur.count == 0 {
+            return
+        }
         var pos = cur[0] as usize
         let cap: usize = out.count
         var i: usize = 0
         for i < 256 limit 256 {
             let b: u8 = unsafe { UnsafeRawBuffer.stringByte(s, at: i) }
-            if b == 0 { break }
+            if b == 0 {
+                break
+            }
             if pos < cap {
                 out[pos] = b
                 pos +%= 1
@@ -131,10 +136,14 @@ pub struct LlvmRenderNames {
     pub static fun renderStringGlobals(_ src: Span<u8>, _ tokens: Span<u64>, _ ir: Span<u64>, instructionCount: usize, out: inout Span<u8>, cur: inout Span<u32>) {
         for k in 0..instructionCount {
             let base: usize = k *% 2
-            if base +% 1 >= ir.count { break }
+            if base +% 1 >= ir.count {
+                break
+            }
             let w0: u64 = ir[base]
             let opc: u32 = LlvmInstPack.instructionOpcode(w0).code
-            if opc != 35 && opc != 45 { continue }
+            if opc != 35 && opc != 45 {
+                continue
+            }
             let ti: u32 = LlvmInstPack.instructionLeft(w0)
             let sid: u32 = LlvmInstPack.instructionRight(w0)
             let tok: u64 = (ti as usize) < tokens.count ? tokens[ti as usize] : 0
@@ -154,169 +163,9 @@ pub struct LlvmRenderNames {
         }
     }
 
-    pub static fun synthSimd4Name(_ nameToken: u32) -> Str {
-        switch nameToken {
-            case 0xFFFF_FFD0 { "Simd4__add" }
-            case 0xFFFF_FFD1 { "Simd4__xor" }
-            case 0xFFFF_FFD2 { "Simd4__bswap" }
-            case 0xFFFF_FFD3 { "Simd4__rotl" }
-            case 0xFFFF_FFD4 { "Simd4__rotate_lanes" }
-            case 0xFFFF_FFD5 { "Simd4__sha256h" }
-            case 0xFFFF_FFD6 { "Simd4__sha256h2" }
-            case 0xFFFF_FFD7 { "Simd4__sha256su0" }
-            case 0xFFFF_FFD8 { "Simd4__sha256su1" }
-            case 0xFFFF_FFD9 { "Simd4__store" }
-            case 0xFFFF_FFDA { "Simd4__store_u32" }
-            case 0xFFFF_FFDB { "Simd4__load_u32" }
-            default { "Simd4__load" }
-        }
-    }
-
-    pub static fun synthSimd2ExtName(_ nameToken: u32) -> Str {
-        switch nameToken {
-            case 0xFFFF_FFA0 { "Simd2__blamka" }
-            case 0xFFFF_FFA1 { "Simd2__xar" }
-            case 0xFFFF_FFA2 { "Simd2__eor3" }
-            case 0xFFFF_FFA3 { "Simd2__reduce_xor" }
-            case 0xFFFF_FFA8 { "Simd2__reduce_add" }
-            case 0xFFFF_FFA4 { "Simd2__swap" }
-            case 0xFFFF_FFA5 { "Simd2__blend_hl" }
-            case 0xFFFF_FFA6 { "Simd2__zip_lo" }
-            default { "Simd2__zip_hi" }
-        }
-    }
-
-    pub static fun synthSimd2Name(_ nameToken: u32) -> Str {
-        if nameToken >= 0xFFFF_FFA0 && nameToken <= 0xFFFF_FFA8 { return LlvmRenderNames.synthSimd2ExtName(nameToken) }
-        switch nameToken {
-            case 0xFFFF_FFB0 { "Simd2__lane" }
-            case 0xFFFF_FFB1 { "Simd2__add" }
-            case 0xFFFF_FFB2 { "Simd2__xor" }
-            case 0xFFFF_FFB3 { "Simd2__bswap" }
-            case 0xFFFF_FFB4 { "Simd2__pmull" }
-            case 0xFFFF_FFB5 { "Simd2__pmull_hi" }
-            case 0xFFFF_FFB6 { "Simd2__store" }
-            case 0xFFFF_FFB7 { "Simd2__store_u64" }
-            case 0xFFFF_FFB8 { "Simd2__load_u64" }
-            default { "Simd2__load" }
-        }
-    }
-
-    pub static fun synthSimd16ExtName(_ nameToken: u32) -> Str {
-        switch nameToken {
-            case 0xFFFF_FFC0 { "Simd16__aese" }
-            case 0xFFFF_FFC1 { "Simd16__aesmc" }
-            case 0xFFFF_FFC2 { "Simd16__xor" }
-            case 0xFFFF_FFC3 { "Simd16__movemask" }
-            case 0xFFFF_FFC4 { "Simd16__min" }
-            case 0xFFFF_FFCA { "Simd16__tbl" }
-            case 0xFFFF_FFCB { "Simd16__sub" }
-            case 0xFFFF_FFCC { "Simd16__shl" }
-            case 0xFFFF_FFCD { "Simd16__shr" }
-            default { "Simd16__store" }
-        }
-    }
-
-    pub static fun synthModernSpellingName(_ nameToken: u32) -> Str {
-        switch nameToken {
-            case 0xFFFF_FF60 { "HeapBuf__free" }
-            case 0xFFFF_FF61 { "UnsafeRawBuffer__load_u8" }
-            case 0xFFFF_FF62 { "UnsafeRawBuffer__load_u32" }
-            case 0xFFFF_FF63 { "UnsafeRawBuffer__load_u64" }
-            case 0xFFFF_FF64 { "UnsafeRawBuffer__store_u8" }
-            case 0xFFFF_FF65 { "UnsafeRawBuffer__store_u32" }
-            case 0xFFFF_FF66 { "UnsafeRawBuffer__store_u64" }
-            case 0xFFFF_FF67 { "UnsafeRawBuffer__makeSpan" }
-            case 0xFFFF_FF68 { "UnsafeRawBuffer__makeSpanU32" }
-            case 0xFFFF_FF69 { "UnsafeRawBuffer__makeSpanU64" }
-            case 0xFFFF_FF6A { "UnsafeRawBuffer__load_u16" }
-            case 0xFFFF_FF6B { "UnsafeRawBuffer__load_f32" }
-            case 0xFFFF_FF6C { "UnsafeRawBuffer__load_f64" }
-            case 0xFFFF_FF6D { "UnsafeRawBuffer__store_u16" }
-            case 0xFFFF_FF6E { "UnsafeRawBuffer__store_f32" }
-            default { "UnsafeRawBuffer__store_f64" }
-        }
-    }
-
-    pub static fun synthAtomicName(_ nameToken: u32) -> Str {
-        switch nameToken {
-            case 0xFFFF_FF50 { "Atomic__load" }
-            case 0xFFFF_FF51 { "Atomic__store" }
-            case 0xFFFF_FF52 { "Atomic__fetchAdd" }
-            case 0xFFFF_FF53 { "Atomic__fetchSubtract" }
-            case 0xFFFF_FF54 { "Atomic__compareExchange" }
-            case 0xFFFF_FF55 { "Atomic32__load" }
-            case 0xFFFF_FF56 { "Atomic32__store" }
-            case 0xFFFF_FF57 { "Atomic32__fetchAdd" }
-            case 0xFFFF_FF58 { "Atomic32__fetchSubtract" }
-            default { "Atomic32__compareExchange" }
-        }
-    }
-
-    private static fun synthMisc4xName(_ nameToken: u32) -> Str {
-        switch nameToken {
-            case 0xFFFF_FF30 { "__al_async_alloc" }
-            case 0xFFFF_FF31 { "__al_async_spawn" }
-            case 0xFFFF_FF32 { "__al_async_join" }
-            case 0xFFFF_FF33 { "__al_async_span" }
-            case 0xFFFF_FF34 { "__al_async_drop" }
-            case 0xFFFF_FF35 { "__al_cls_set" }
-            case 0xFFFF_FF36 { "__al_cls_get" }
-            case 0xFFFF_FF37 { "__al_uadd_sat_i128" }
-            case 0xFFFF_FF38 { "__al_usub_sat_i128" }
-            case 0xFFFF_FF39 { "__al_sadd_sat_i128" }
-            case 0xFFFF_FF3A { "__al_ssub_sat_i128" }
-            case 0xFFFF_FF3B { "__al_umul_sat_i128" }
-            case 0xFFFF_FF3C { "__al_smul_sat_i128" }
-            case 0xFFFF_FF40 { "__al_noop_fn" }
-            case 0xFFFF_FF41 { "ConstantTime__beginTimingSafe" }
-            case 0xFFFF_FF42 { "ConstantTime__endTimingSafe" }
-            case 0xFFFF_FF43 { "HeapBuf__munmap" }
-            case 0xFFFF_FF44 { "HeapBuf__munmap_u64" }
-            case 0xFFFF_FF45 { "__al_str_eq" }
-            case 0xFFFF_FF46 { "__al_bytes_eq" }
-            case 0xFFFF_FF47 { "UnsafeRawBuffer__pointerToU64" }
-            case 0xFFFF_FF48 { "__al_interp_new" }
-            case 0xFFFF_FF49 { "__al_interp_bytes" }
-            case 0xFFFF_FF4A { "__al_interp_cstr" }
-            case 0xFFFF_FF4B { "__al_interp_i64" }
-            case 0xFFFF_FF4C { "__al_interp_u64" }
-            case 0xFFFF_FF4D { "__al_interp_f64" }
-            case 0xFFFF_FF4E { "__al_interp_bool" }
-            default { "__al_interp_f64_fixed" }
-        }
-    }
-
-    pub static fun synthModernOrAtomicName(_ nameToken: u32) -> Str {
-        if nameToken >= 0xFFFF_FF10 && nameToken <= 0xFFFF_FF2F { return LlvmRtHeader.synthSimd4ExtName(nameToken) }
-        if nameToken >= 0xFFFF_FF30 && nameToken <= 0xFFFF_FF4F { return LlvmRenderNames.synthMisc4xName(nameToken) }
-        if nameToken >= 0xFFFF_FF50 && nameToken <= 0xFFFF_FF59 { return LlvmRenderNames.synthAtomicName(nameToken) }
-        if nameToken >= 0xFFFF_FF60 && nameToken <= 0xFFFF_FF6F { return LlvmRenderNames.synthModernSpellingName(nameToken) }
-        LlvmRtHeader.synthCtOrPtrName(nameToken)
-    }
-
+    /// Resolves any synthetic runtime token via the canonical `PureCapiSynth` table.
     pub static fun synthBuiltinName(_ nameToken: u32) -> Str {
-        if nameToken <= 0xFFFF_FF9A { return LlvmRenderNames.synthModernOrAtomicName(nameToken) }
-        if nameToken >= 0xFFFF_FFA0 && nameToken <= 0xFFFF_FFB9 { return LlvmRenderNames.synthSimd2Name(nameToken) }
-        if nameToken >= 0xFFFF_FFC0 && nameToken <= 0xFFFF_FFCE { return LlvmRenderNames.synthSimd16ExtName(nameToken) }
-        if nameToken >= 0xFFFF_FFD0 && nameToken <= 0xFFFF_FFDC { return LlvmRenderNames.synthSimd4Name(nameToken) }
-        switch nameToken {
-            case 0xFFFF_FFE4 { "HeapBuf__mmap_u64" }
-            case 0xFFFF_FFE3 { "HeapBuf__mmap" }
-            case 0xFFFF_FFE2 { "HeapBuf__alloc_u64" }
-            case 0xFFFF_FFE1 { "HeapBuf__alloc_u32" }
-            case 0xFFFF_FFE5 { "Simd16__eq_mask" }
-            case 0xFFFF_FFE6 { "Simd16__any_nonzero" }
-            case 0xFFFF_FFE7 { "Simd16__all_zero" }
-            case 0xFFFF_FFE8 { "Hasher__combineI64" }
-            case 0xFFFF_FFE9 { "Hasher__combineU32" }
-            case 0xFFFF_FFEA { "Hasher__combineI32" }
-            case 0xFFFF_FFEB { "Hasher__combineU8" }
-            case 0xFFFF_FFEC { "Hasher__combineBool" }
-            case 0xFFFF_FFED { "Hasher__combineBytes" }
-            case 0xFFFF_FFEE { "Hasher__combineU64" }
-            default { "HeapBuf__alloc" }
-        }
+        PureCapiSynth.synthHeapName(nameToken)
     }
 
     private static fun renderSynthSpecialMember(nameToken: u32, out: inout Span<u8>, cur: inout Span<u32>) -> bool {

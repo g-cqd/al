@@ -1,0 +1,200 @@
+/// Pure-`al` Zero-Text Binary LLVM IR Record Packer & Metadata Helpers (`proven`).
+///
+/// Extracted from `LlvmBinEmit` (`compiler.emit.llvm_bin`) to separate low-level binary
+/// stream encoding, header/flag packing, and native ABI extern declarations from function
+/// and test lowering.
+proven mod compiler.emit.llvm_bin_pack
+
+use compiler.abi.wire
+use compiler.ast.arena
+use compiler.emit.llvm_ir_ty
+use compiler.emit.llvm_obj
+use compiler.emit.llvm_proto
+use compiler.sema.symbols
+use compiler.verify.target_facts
+
+/// Stateless record serializer and header/flag packer for the `0xA1F0` binary IR format.
+pub struct LlvmBinPack {
+    /// Packs the 64-bit `0xA1F0` function record header word.
+    pub static fun packHeader(flags: u32, returnIdentifier: u32, pCount: usize, testIdentifier: u32) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        ensures (result & 0xFFFF) == 0xA1F0
+    } {
+        0xA1F0
+        | (((flags & 0xFFFF) as u64) << 16)
+        | (((returnIdentifier & 0xFF) as u64) << 32)
+        | (((pCount & 0xFF) as u64) << 40)
+        | (((testIdentifier & 0xFFFF) as u64) << 48)
+    }
+
+    /// Writes a 5-word header, stride-2 IR stream, and packed 32-bit call-pool words into `binaryOutput`.
+    pub static fun writeRecord(
+        _ w0: u64, _ w1: u64, _ w2: u64, _ w3: u64, _ w4: u64,
+        _ ir: Span<u64>, _ cpool: Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>
+    ) {
+        if cur.count == 0 {
+            return
+        }
+        let instructionCount = (w2 & 0xFFFF_FFFF) as usize
+        let cpoolCount = ((w2 >> 32) & 0xFFFF_FFFF) as usize
+        let cpWords2: usize = (cpoolCount +% 1) / 2
+        var p = cur[0] as usize
+        if p +% 5 +% (instructionCount *% 2) +% cpWords2 > binaryOutput.count {
+            return
+        }
+        binaryOutput[p] = w0
+        binaryOutput[p +% 1] = w1
+        binaryOutput[p +% 2] = w2
+        binaryOutput[p +% 3] = w3
+        binaryOutput[p +% 4] = w4
+        p +%= 5
+        let irWords: usize = instructionCount *% 2
+        for i in 0..irWords {
+            binaryOutput[p +% i] = ir[i]
+        }
+        p +%= irWords
+        for i in 0..cpWords2 {
+            let lo: u64 = (i *% 2 < cpoolCount) ? (cpool[i *% 2] as u64) : 0
+            let hi: u64 = (i *% 2 +% 1 < cpoolCount) ? (cpool[i *% 2 +% 1] as u64) : 0
+            binaryOutput[p +% i] = lo | (hi << 32)
+        }
+        cur[0] = (p +% cpWords2) as u32
+    }
+
+    /// Flushes string-ID counter (`bst[26]`) and rejection count (`bst[31]`) back into `cur`.
+    pub static fun flushMeta(_ bst: Span<u32>, cur: inout Span<u32>) {
+        if cur.count >= 10 {
+            cur[9] = bst[26]
+        }
+        if cur.count >= 9 && bst.count >= 32 {
+            cur[8] +%= bst[31]
+        }
+    }
+
+    private static fun nativeAbiParamId(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ pnode: u32) -> u32 {
+        let rawTy: LlvmTy = LlvmObjOps.parameterLLVMType(src, tokens, ast, pnode)
+        LlvmTy.isSpan(rawTy) ? LlvmTy.pointerType().id : rawTy.id
+    }
+
+    /// Emits a zero-body `extern` (`flags=4`) function declaration record for a `native fun`.
+    pub static fun packExternFunction(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        functionNode: u32, pOffset: usize, pCount: usize, returnType: LlvmTy,
+        _ ir: Span<u64>, _ cpool: Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>
+    ) {
+        if (AstArena.nodeAux(ast, functionNode) & 2) == 0 {
+            return
+        }
+        var packedLo: u64 = 0
+        var packedHi: u64 = 0
+        for i in 0..pCount {
+            if pOffset +% i < extra.count && i < 16 {
+                let pid: u32 = LlvmBinPack.nativeAbiParamId(src, tokens, ast, extra[pOffset +% i])
+                if i < 8 {
+                    packedLo = packedLo | (((pid & 0xFF) as u64) << ((i *% 8) as u64))
+                }
+                else {
+                    packedHi = packedHi | (((pid & 0xFF) as u64) << (((i -% 8) *% 8) as u64))
+                }
+            }
+        }
+        let w0e: u64 = LlvmBinPack.packHeader(flags: 4, returnIdentifier: returnType.id, pCount: pCount, testIdentifier: 0)
+        let w1e: u64 = (0xFFFF_FFFF as u64) | ((AstArena.nodeToken(ast, functionNode) as u64) << 32)
+        LlvmBinPack.writeRecord(w0e, w1e, 0, packedLo, packedHi, ir, cpool, &binaryOutput, &cur)
+    }
+
+    /// Computes the emitted name token (synthetic operator/init/overload/opaque-spec tag) for `functionNode`.
+    pub static fun emitFunNameToken(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, symCount: u32, ownerToken: u32, functionNode: u32, pOffset: usize, pCount: usize, specTag: u32
+    ) -> u32 {
+        if specTag != 0 {
+            return (AstArena.nodeToken(ast, functionNode) & 0xFFFFF) | (specTag << 20)
+        }
+        let fAux: u32 = AstArena.nodeAux(ast, functionNode)
+        let opCode: u32 = (fAux >> 5) & 7
+        if opCode != 0 {
+            if opCode == 7 {
+                return pCount == 3 ? 0xFFFF_FF9D : 0xFFFF_FF9C
+            }
+            return 0xFFFF_FF90 +% opCode
+        }
+        if (fAux & 16) != 0 && pCount < 16 {
+            let lblTok: u32 = (pCount > 0 && pOffset < extra.count) ? AstArena.nodeB(ast, extra[pOffset]) : 0xFFFF_FFFF
+            return SemaTable.initSynthToken(src, tokens, pCount: pCount as u32, firstLabelTok: lblTok)
+        }
+        let ovTag: u32 = SemaTable.methodOverloadTagForDecl(src, tokens, ast, extra, syms, symCount: symCount, ownerToken: ownerToken, functionNode: functionNode, pOffset: pOffset, pCount: pCount)
+        ovTag != 0 ? ((AstArena.nodeToken(ast, functionNode) & 0xFFFFF) | (ovTag << 20)) : AstArena.nodeToken(ast, functionNode)
+    }
+
+    /// Packs method/divergence/visibility/readonly-self flags into the binary record header flags word.
+    pub static fun packFnFlags(_ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32, ownerToken: u32, pOffset: usize, pCount: usize) -> u32 {
+        let faux: u32 = AstArena.nodeAux(ast, functionNode)
+        let isDiv: bool = (faux & Wire.funDivFlag()) != 0 || LlvmProto.hasUnboundedForCond(ast, extra, blockN: AstArena.nodeB(ast, functionNode), depth: 0)
+        let isRoSelf: bool = ownerToken != 0xFFFF_FFFF && pCount > 0 && pOffset < extra.count && (AstArena.nodeAux(ast, extra[pOffset]) & 3) == 2 && (AstArena.nodeAux(ast, extra[pOffset]) & Wire.paramOwnedFlag()) == 0
+        (ownerToken != 0xFFFF_FFFF ? 1 : 0) | (isDiv ? 8 : 0) | ((faux & 8) != 0 ? 128 : 0) | (isRoSelf ? 512 : 0)
+    }
+
+    /// Validates that a struct/enum declaration is neither named `Target` nor cyclic in field layout.
+    pub static fun validateStructDecl(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
+        stateNode: u32, _ bst: Span<u32>, cur: inout Span<u32>
+    ) {
+        let stTok: u32 = AstArena.nodeToken(ast, stateNode)
+        if (stTok as usize) < tokens.count && TargetFactsEval.isTargetWord(src, tokens[stTok as usize]) && cur.count >= 9 {
+            cur[8] +%= 1
+        }
+        if AstArena.nodeKind(ast, stateNode) == AstKind.structDeclaration() {
+            let ss: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: stTok))
+            if ss != 0xFFFF_FFFF && SemaTable.symbolStructHasCycle(syms, ss) && cur.count >= 9 {
+                cur[8] +%= 1
+            }
+        }
+    }
+
+    /// Selects whether a `target(scalar|neon|avx2|avx512)` function variant should be emitted for the active target.
+    pub static fun shouldEmitTargetVariant(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        dOffset: usize, dCount: usize, fnNode: u32, targetCode: u32
+    ) -> bool {
+        let tCode: u32 = (AstArena.nodeAux(ast, fnNode) >> Wire.funTargetShift()) & 7
+        if tCode == 0 {
+            return true
+        }
+        let pref: u32 = targetCode == 0 ? 2 : (targetCode == 1 ? 3 : 1)
+        let myTok: u32 = AstArena.nodeToken(ast, fnNode)
+        let myHash: u64 = SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: myTok)
+        var hasPref = false
+        for i in 0..dCount {
+            if dOffset +% i >= extra.count {
+                break
+            }
+            let d: u32 = extra[dOffset +% i]
+            if AstArena.nodeKind(ast, d) != AstKind.funDeclaration() {
+                continue
+            }
+            let dt: u32 = (AstArena.nodeAux(ast, d) >> Wire.funTargetShift()) & 7
+            if dt == pref && SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, d)) == myHash {
+                hasPref = true
+                break
+            }
+        }
+        hasPref ? (tCode == pref) : (tCode == 1)
+    }
+}
+
+test "LlvmBinPack packs 0xA1F0 headers and writes binary IR records cleanly" {
+    let hdr: u64 = LlvmBinPack.packHeader(flags: 5, returnIdentifier: 4, pCount: 2, testIdentifier: 7)
+    expect((hdr & 0xFFFF) == 0xA1F0)
+    expect(((hdr >> 16) & 0xFFFF) == 5)
+    expect(((hdr >> 32) & 0xFF) == 4)
+    expect(((hdr >> 40) & 0xFF) == 2)
+    expect(((hdr >> 48) & 0xFFFF) == 7)
+    var ir = Span<u64>(stack: 4)
+    var cpool = Span<u32>(stack: 4)
+    var out = Span<u64>(stack: 16)
+    var cur = Span<u32>(stack: 2)
+    LlvmBinPack.writeRecord(hdr, 11, 0, 22, 33, ir, cpool, &out, &cur)
+    expect(cur[0] == 5 && out[0] == hdr && out[1] == 11 && out[3] == 22 && out[4] == 33)
+}

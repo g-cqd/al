@@ -13,6 +13,7 @@ use compiler.emit.llvm_expr_p2
 use compiler.emit.llvm_expr_p3
 use compiler.emit.llvm_expr_p5
 use compiler.emit.llvm_ir_ty
+use compiler.emit.llvm_lower_call
 use compiler.emit.llvm_lower_expr
 use compiler.emit.llvm_str_ops
 use compiler.emit.string_decode
@@ -86,12 +87,12 @@ pub struct LlvmExprInit {
         _ syms: Span<u64>, _ lvars: Span<u64>, initializeN: u32, ownerToken: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        let dv: LlvmVal = LlvmExprP5.lowerDotStructConstInit(src, tokens, ast, syms, initializeN: initializeN, ownerToken: ownerToken, &ir, &bst, &cpool)
+        let dv: LlvmVal = LlvmExprP4.lowerDotStructConstInit(src, tokens, ast, syms, initializeN: initializeN, ownerToken: ownerToken, &ir, &bst, &cpool)
         if dv.ty.id == 13 {
             return dv
         }
         let ik: u32 = AstArena.nodeKind(ast, initializeN)
-        if LlvmExprP5.isIntOrNegIntLiteral(ast, initializeN) || ik == AstKind.structLiteral() || ik == AstKind.boolLiteral() {
+        if LlvmExprP4.isIntOrNegIntLiteral(ast, initializeN) || ik == AstKind.structLiteral() || ik == AstKind.boolLiteral() {
             return LlvmExprInit.lowerStructLiteralInit(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ownerToken: ownerToken, &ir, &bst, &cpool)
         }
         LlvmVal(reg: 0, ty: LlvmTy.voidType())
@@ -257,7 +258,7 @@ pub struct LlvmExprInit {
             return iv
         }
         if ty.id == 19 {
-            let fv: LlvmVal = LlvmExprP5.lowerF64LiteralInit(ast, initializeN: initializeN, &ir, &bst)
+            let fv: LlvmVal = LlvmExprP4.lowerF64LiteralInit(ast, initializeN: initializeN, &ir, &bst)
             if fv.ty.id == 19 {
                 return fv
             }

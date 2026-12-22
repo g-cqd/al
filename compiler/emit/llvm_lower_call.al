@@ -1,0 +1,435 @@
+/// Specialized Call, Constructor, Instance-Dispatch, and String-Interpolation LLVM Lowering (`proven`).
+///
+/// Extracted from `LlvmExprLower` (`compiler.emit.llvm_lower_expr`) to keep the core expression
+/// dispatcher concise and readable with idiomatic multi-line control flow under the 500-line ceiling.
+proven mod compiler.emit.llvm_lower_call
+
+use compiler.ast.arena
+use compiler.ast.parse_expr
+use compiler.emit.llvm_builder
+use compiler.emit.llvm_collections
+use compiler.emit.llvm_expr_emit
+use compiler.emit.llvm_expr_emit2
+use compiler.emit.llvm_expr_p1
+use compiler.emit.llvm_expr_p2
+use compiler.emit.llvm_expr_p3
+use compiler.emit.llvm_expr_p5
+use compiler.emit.llvm_ir_ty
+use compiler.emit.llvm_lower_expr
+use compiler.emit.llvm_obj
+use compiler.emit.llvm_raii
+use compiler.emit.llvm_rt_hdr
+use compiler.emit.llvm_str_ops
+use compiler.emit.llvm_str_ops2
+use compiler.emit.llvm_sync
+use compiler.emit.string_decode
+use compiler.sema.symbols
+
+/// Call-dispatch, struct constructor, and string-interpolation LLVM IR lowerer.
+pub struct LlvmCallLower {
+    private static fun lowerMemberwiseStruct(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, nameToken: u32, node: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let argOff = AstArena.nodeB(ast, node) as usize
+        let argc = AstArena.nodeAux(ast, node) as usize
+        let isSelf: bool = (nameToken as usize) < tokens.count && AstArena.tokenMatches(src, tokens[nameToken as usize], b"Self")
+        let effOwner: u32 = (isSelf && bst.count >= 29) ? bst[28] : nameToken
+        let ss: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: effOwner))
+        if argc > 64 {
+            if bst.count >= 32 {
+                bst[31] +%= 1
+            }
+            return LlvmObjOps.objectZero(&ir, &bst)
+        }
+        let fullArity: bool = ss != 0xFFFF_FFFF && argc == (SemaTable.symbolParameterCount(syms, ss) as usize)
+        var curReg: u32 = fullArity ? LlvmObjOps.objectUndef(&ir, &bst).reg : LlvmObjOps.objectZero(&ir, &bst).reg
+        for i in 0..argc {
+            if argOff +% i >= extra.count {
+                continue
+            }
+            let wrap: u32 = extra[argOff +% i]
+            let enumFv: LlvmVal = LlvmExprP5.tryLowerMemberwiseEnumArg(src, tokens, ast, syms, ownerToken: effOwner, argWrap: wrap, &ir, &bst, &cpool)
+            let rawFv: LlvmVal = enumFv.ty.id != 0 ? enumFv : LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, wrap), &ir, &bst, &cpool)
+            curReg = LlvmExprEmit.writeMemberwiseField(src, tokens, ast, syms, effOwner: effOwner, ss: ss, wrap: wrap, idx: i, curReg: curReg, rawFv: rawFv, &ir, &bst)
+        }
+        LlvmVal(reg: curReg, ty: LlvmTy.userObject())
+    }
+
+    /// Lowers struct constructors (builtin tuples/spans, explicit `init`, conversion ctors, and memberwise literals).
+    pub static fun lowerStructCtor(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, _ node: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let nameToken: u32 = LlvmCollections.effectiveCtorToken(ast, calleeN: AstArena.nodeA(ast, node), bst)
+        let argOff = AstArena.nodeB(ast, node) as usize
+        let argc = AstArena.nodeAux(ast, node) as usize
+        let bi: u32 = LlvmStrOps.isCompilerBuiltinStruct(src, (nameToken as usize) < tokens.count ? tokens[nameToken as usize] : 0)
+        if bi == 2 {
+            let a0: LlvmVal = LlvmExprLower.evalArg(src, tokens, ast, extra, syms, lvars, argOff: argOff, idx: 0, &ir, &bst, &cpool)
+            let a1: LlvmVal = LlvmExprLower.evalArg(src, tokens, ast, extra, syms, lvars, argOff: argOff, idx: 1, &ir, &bst, &cpool)
+            return LlvmBuilder.makeStruct2(&ir, &bst, a0, a1)
+        }
+        if bi != 0 {
+            let a0: LlvmVal = LlvmExprLower.evalArg(src, tokens, ast, extra, syms, lvars, argOff: argOff, idx: 0, &ir, &bst, &cpool)
+            return LlvmBuilder.makeStruct1(&ir, &bst, structType: LlvmTy.fromIdentifier(bi), a0)
+        }
+        let initSym: u32 = LlvmExprP5.shouldDispatchInit(src, tokens, ast, extra, syms, bst, ownerToken: nameToken, argOff: argOff, argc: argc)
+        if initSym != 0xFFFF_FFFF {
+            var ar = Span<u32>(stack: 16)
+            var at = Span<u32>(stack: 16)
+            var cm = Span<u32>(stack: 8)
+            cm[0] = initSym
+            cm[5] = node
+            let nArgs: usize = LlvmExprLower.collectCallArgs(src, tokens, ast, extra, syms, lvars, &cm, &ar, &at, &ir, &bst, &cpool)
+            let itok: u32 = LlvmExprEmit2.resolveInitTok(src, tokens, ast, extra, syms, initSym: initSym, node: node, nArgs: nArgs)
+            return LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: nameToken, nameToken: itok, ar, at, argc: nArgs, returnType: LlvmTy.userObject())
+        }
+        let convK: u32 = LlvmCollections.convCtorKind(src, tokens, ast, extra, nameToken: nameToken, argOff: argOff, argc: argc)
+        if convK != 0 {
+            let argN: u32 = AstArena.nodeA(ast, extra[argOff])
+            let sv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, argN, &ir, &bst, &cpool)
+            let pref: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: argN, depth: 0)
+            return LlvmCollections.emitConvCtor(syms, kind: convK, srcVal: sv, srcPref: pref, &ir, &bst, &cpool)
+        }
+        LlvmCallLower.lowerMemberwiseStruct(src, tokens, ast, extra, syms, lvars, nameToken: nameToken, node: node, &ir, &bst, &cpool)
+    }
+
+    private static fun lowerInstancePostRecv(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, sv: LlvmVal, node: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let callee: u32 = AstArena.nodeA(ast, node)
+        let recvN: u32 = AstArena.nodeA(ast, callee)
+        let nameToken: u32 = AstArena.nodeToken(ast, callee)
+        let argOff = AstArena.nodeB(ast, node) as usize
+        let argc = AstArena.nodeAux(ast, node) as usize
+        if LlvmCollections.isPrimHashCall(src, tokens, sv: sv, nameToken: nameToken, argc: argc) && argOff < extra.count {
+            let hn: u32 = AstArena.nodeA(ast, extra[argOff])
+            let hp: LlvmVal = AstArena.nodeKind(ast, hn) == AstKind.ident()
+            ? LlvmVal(reg: LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, hn), lvars, bst).reg & 0xFFFF, ty: LlvmTy.pointerType())
+            : LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, hn, &ir, &bst, &cpool)
+            return LlvmCollections.emitPrimitiveHash(hasherPtr: hp, val: sv, &ir, &bst, &cpool)
+        }
+        if argc == 0 && LlvmExprP3.isDeallocateCall(src, tokens, sv: sv, nameToken: nameToken) {
+            LlvmRaii.disarmExpr(src, tokens, ast, exprNode: recvN, &ir, &bst)
+            return LlvmExprP3.lowerSpanDeallocate(sv, &ir, &bst, &cpool)
+        }
+        let st: u32 = LlvmExprEmit2.simdMethodSynthTok(src, tokens, tyId: sv.ty.id, nameToken: nameToken)
+        if st != 0 {
+            var pk = Span<u32>(stack: 8)
+            let rn: usize = LlvmExprLower.evalRawArgs(src, tokens, ast, extra, syms, lvars, node: node, maxN: 3, &pk, &ir, &bst, &cpool)
+            return LlvmExprEmit.emitSimdMethod(sv: sv, synthTok: st, pk[0..4], pk[4..8], argc: rn, &ir, &bst, &cpool)
+        }
+        sv
+    }
+
+    /// Lowers instance-method fast paths (`Hasher.combine`, `Mutex.withLock`, `Atomic<T>`, primitive `.hash`, `Span.deallocate`, SIMD methods).
+    pub static fun lowerInstanceDispatch(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, callMeta: inout Span<u32>, node: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let callee: u32 = AstArena.nodeA(ast, node)
+        let recvN: u32 = AstArena.nodeA(ast, callee)
+        let nameToken: u32 = AstArena.nodeToken(ast, callee)
+        let argOff = AstArena.nodeB(ast, node) as usize
+        let argc = AstArena.nodeAux(ast, node) as usize
+        if LlvmExprP3.isHasherCombineCall(src, tokens, ownerToken: callMeta[3], nameToken: nameToken, argc: argc) {
+            let ptrReg: u32 = AstArena.nodeKind(ast, recvN) == AstKind.ident()
+            ? (LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, recvN), lvars, bst).reg & 0xFFFF)
+            : LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, recvN, &ir, &bst, &cpool).reg
+            let av: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, extra[argOff]), &ir, &bst, &cpool)
+            return LlvmExprEmit.emitHasherCombine(ptrReg: ptrReg, av: av, &ir, &bst, &cpool)
+        }
+        if LlvmSync.isMutexWithLock(src, tokens, ownerToken: callMeta[3], nameToken: nameToken) && AstArena.nodeKind(ast, recvN) == AstKind.ident() {
+            let mPtrReg: u32 = LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, recvN), lvars, bst).reg & 0xFFFF
+            let lbTok: u32 = LlvmSync.closureLbToken(ast, extra, argOff: argOff, argIdx: 0, argc: argc)
+            return LlvmSync.lowerMutexWithLock(mPtrReg: mPtrReg, lbTok: lbTok, lvars, &ir, &bst, &cpool)
+        }
+        var aInfo = Span<u32>(stack: 3)
+        let aMode: u32 = LlvmExprEmit2.checkAtomicDispatch(src, tokens, ast, lvars, ownerToken: callMeta[3], nameToken: nameToken, recvN: recvN, &aInfo, &bst)
+        if aMode == 1 {
+            return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
+        }
+        if aMode == 2 {
+            var pk = Span<u32>(stack: 8)
+            let rn: usize = LlvmExprLower.evalRawArgs(src, tokens, ast, extra, syms, lvars, node: node, maxN: 2, &pk, &ir, &bst, &cpool)
+            return LlvmExprEmit.emitAtomicMethod(ptrReg: aInfo[1], isA32: aInfo[2] != 0, synthTok: aInfo[0], pk[0..4], pk[4..8], argc: rn, &ir, &bst, &cpool)
+        }
+        let sv: LlvmVal = LlvmExprLower.lowerReceiverVal(src, tokens, ast, extra, syms, lvars, symbolIndex: callMeta[0], recvN: recvN, &callMeta, &ir, &bst, &cpool)
+        LlvmCallLower.lowerInstancePostRecv(src, tokens, ast, extra, syms, lvars, sv: sv, node: node, &ir, &bst, &cpool)
+    }
+
+    private static fun lowerSpecialCallTail(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, rtk: u32, node: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let callee: u32 = AstArena.nodeA(ast, node)
+        let nameToken: u32 = AstArena.nodeToken(ast, callee)
+        let argOff = AstArena.nodeB(ast, node) as usize
+        let argc = AstArena.nodeAux(ast, node) as usize
+        if LlvmExprEmit2.isSimd4F32StaticCall(src, tokens, ast, rtk: rtk, node: node) {
+            var pk = Span<u32>(stack: 8)
+            let rn: usize = LlvmExprLower.evalRawArgs(src, tokens, ast, extra, syms, lvars, node: node, maxN: 4, &pk, &ir, &bst, &cpool)
+            return LlvmExprEmit.emitSimd4F32Static(src, tokens, nameToken: nameToken, pk[0..4], pk[4..8], argc: rn, &ir, &bst, &cpool)
+        }
+        if argc == 2 && AstArena.nodeKind(ast, callee) == AstKind.member() && LlvmSync.isTaskGroupRun(src, tokens, ownerToken: AstArena.nodeToken(ast, AstArena.nodeA(ast, callee)), nameToken: nameToken) {
+            let workersRaw: LlvmVal = LlvmExprLower.evalArg(src, tokens, ast, extra, syms, lvars, argOff: argOff, idx: 0, &ir, &bst, &cpool)
+            let lbTok: u32 = LlvmSync.closureLbToken(ast, extra, argOff: argOff, argIdx: 1, argc: argc)
+            return LlvmSync.lowerTaskGroupRun(workersRaw: workersRaw, lbTok: lbTok, lvars, &ir, &bst, &cpool)
+        }
+        let isS4: bool = LlvmExprP3.isSimd4StaticLoad(src, tokens, rtk: rtk, argc: argc, nameToken: nameToken)
+        let isS2: bool = !isS4 && LlvmExprP3.isSimd2StaticLoad(src, tokens, rtk: rtk, argc: argc, nameToken: nameToken)
+        if isS4 || isS2 {
+            let spV: LlvmVal = LlvmExprLower.evalArg(src, tokens, ast, extra, syms, lvars, argOff: argOff, idx: 0, &ir, &bst, &cpool)
+            let idxRaw: LlvmVal = LlvmExprLower.evalArg(src, tokens, ast, extra, syms, lvars, argOff: argOff, idx: 1, &ir, &bst, &cpool)
+            return LlvmExprEmit.emitSimdStaticLoad(isSimd2: isS2, spV: spV, idxRaw: idxRaw, &ir, &bst, &cpool)
+        }
+        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
+    /// Lowers special builtin static calls (`Span.allocate`, `UnsafeRawBuffer`, `ConstantTime`, `Simd4<f32>`, `TaskGroup.run`, `Simd*.load`).
+    pub static fun lowerSpecialCall(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, rtk: u32, node: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let callee: u32 = AstArena.nodeA(ast, node)
+        let nameToken: u32 = AstArena.nodeToken(ast, callee)
+        let argOff = AstArena.nodeB(ast, node) as usize
+        let argc = AstArena.nodeAux(ast, node) as usize
+        if LlvmExprP3.isSpanStaticAllocate(src, tokens, ast, callee: callee, nameToken: nameToken, argc: argc) {
+            let cntRaw: LlvmVal = LlvmExprLower.evalArg(src, tokens, ast, extra, syms, lvars, argOff: argOff, idx: 0, &ir, &bst, &cpool)
+            return LlvmExprEmit.emitSpanHeapAllocRaw(src, tokens, etok: AstArena.nodeToken(ast, node), cntRaw: cntRaw, &ir, &bst, &cpool)
+        }
+        var rbInfo = Span<u32>(stack: 3)
+        let rbFast: LlvmVal = LlvmExprEmit2.checkRawBufGeneric(src, tokens, ast, rtk: rtk, nameToken: nameToken, node: node, &rbInfo, &ir, &bst)
+        if rbInfo[0] == 1 {
+            return rbFast
+        }
+        if rbInfo[0] == 2 {
+            var pk = Span<u32>(stack: 8)
+            let rn: usize = LlvmExprLower.evalRawArgs(src, tokens, ast, extra, syms, lvars, node: node, maxN: 3, &pk, &ir, &bst, &cpool)
+            return LlvmExprEmit.emitRawBufGeneric(gk: rbInfo[1], ec: rbInfo[2], pk[0..4], pk[4..8], argc: rn, &ir, &bst, &cpool)
+        }
+        if argc == 3 && LlvmExprP3.isConstantTimeSelect(src, tokens, rtk: rtk, nameToken: nameToken) {
+            let condRaw: LlvmVal = LlvmExprLower.evalArg(src, tokens, ast, extra, syms, lvars, argOff: argOff, idx: 0, &ir, &bst, &cpool)
+            let aV: LlvmVal = LlvmExprLower.evalArg(src, tokens, ast, extra, syms, lvars, argOff: argOff, idx: 1, &ir, &bst, &cpool)
+            let bRaw: LlvmVal = LlvmExprLower.evalArg(src, tokens, ast, extra, syms, lvars, argOff: argOff, idx: 2, &ir, &bst, &cpool)
+            return LlvmExprEmit.emitCtSelect(condRaw: condRaw, aV: aV, bRaw: bRaw, &ir, &bst, &cpool)
+        }
+        if argc == 1 && argOff < extra.count && LlvmExprP3.isConstantTimeWipe(src, tokens, rtk: rtk, nameToken: nameToken) {
+            let spV: LlvmVal = LlvmExprLower.evalArg(src, tokens, ast, extra, syms, lvars, argOff: argOff, idx: 0, &ir, &bst, &cpool)
+            return LlvmExprEmit.emitCtWipe(spV: spV, &ir, &bst, &cpool)
+        }
+        LlvmCallLower.lowerSpecialCallTail(src, tokens, ast, extra, syms, lvars, rtk: rtk, node: node, &ir, &bst, &cpool)
+    }
+
+    private static fun lowerCallResolved(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, _ tgt: Span<u32>, rtk: u32, node: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let callee: u32 = AstArena.nodeA(ast, node)
+        let nameToken: u32 = AstArena.nodeToken(ast, callee)
+        var ar = Span<u32>(stack: 16)
+        var at = Span<u32>(stack: 16)
+        var cm = Span<u32>(stack: 18)
+        var indInfo = Span<u32>(stack: 2)
+        if LlvmExprEmit2.prepareIndirectCall(src, tokens, ast, lvars, tgt, rtk: rtk, node: node, &cm, &indInfo, &ir, &bst) {
+            let nInd: usize = LlvmExprLower.collectCallArgs(src, tokens, ast, extra, syms, lvars, &cm, &ar, &at, &ir, &bst, &cpool)
+            return LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDE, nameToken: indInfo[0], ar, at, argc: nInd, returnType: LlvmTy.fromIdentifier(indInfo[1]))
+        }
+        let specV: LlvmVal = LlvmCallLower.lowerSpecialCall(src, tokens, ast, extra, syms, lvars, rtk: rtk, node: node, &ir, &bst, &cpool)
+        if specV.ty.id != 0 {
+            return specV
+        }
+        if specV.reg == 0xFFFF_FFFF {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        let retId: u32 = LlvmExprEmit2.initCallMeta(src, tokens, syms, tgt, rtk: rtk, nameToken: nameToken, node: node, &cm)
+        if LlvmExprP5.isInstanceMemberCall(src, tokens, ast, callee: callee) {
+            let sv: LlvmVal = LlvmCallLower.lowerInstanceDispatch(src, tokens, ast, extra, syms, lvars, &cm, node: node, &ir, &bst, &cpool)
+            if sv.reg == 0xFFFF_FFFF && sv.ty.id == 0 {
+                return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            }
+            if LlvmExprP5.wasHandledByInstanceDispatch(src, tokens, sv: sv, rtk: rtk, symbolIndex: tgt[1], ownerToken: tgt[0], nameToken: nameToken) {
+                return sv
+            }
+            ar[0] = sv.reg
+            at[0] = sv.ty.id
+            cm[4] = 1
+        }
+        let nArgs: usize = LlvmExprLower.collectCallArgs(src, tokens, ast, extra, syms, lvars, &cm, &ar, &at, &ir, &bst, &cpool)
+        let callRes: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: tgt[2], nameToken: tgt[3], ar, at, argc: nArgs, returnType: LlvmTy.fromIdentifier(retId))
+        LlvmExprEmit2.finishCallWriteBacks(src, tokens, ast, syms, lvars, callee: callee, cm, &ir, &bst)
+        callRes
+    }
+
+    private static fun lowerCtorOrSpanCall(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, nameToken: u32, node: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        if (nameToken as usize) < tokens.count && AstArena.tokenMatches(src, tokens[nameToken as usize], b"Span") {
+            var sm = Span<u32>(stack: 3)
+            let stkV: LlvmVal = LlvmExprEmit2.checkSpanCtor(src, tokens, ast, extra, node: node, &sm, &ir, &bst)
+            if sm[0] == 0 {
+                return stkV
+            }
+            let cntRaw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, sm[2], &ir, &bst, &cpool)
+            return LlvmExprEmit.emitSpanHeapAlloc(src, tokens, etok: AstArena.nodeToken(ast, node), isMapped: sm[1] != 0, cntRaw: cntRaw, &ir, &bst, &cpool)
+        }
+        LlvmCallLower.lowerStructCtor(src, tokens, ast, extra, syms, lvars, node, &ir, &bst, &cpool)
+    }
+
+    private static fun lowerImplicitEnumCall(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, nameToken: u32, node: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let argc = AstArena.nodeAux(ast, node) as usize
+        let tagVal: LlvmVal = LlvmExprP1.lowerImplicitEnum(src, tokens, syms, symbolCount: symbolCount, etok: nameToken, &ir, &bst, &cpool)
+        if argc == 0 || tagVal.ty.id != 13 {
+            return tagVal
+        }
+        var pk = Span<u32>(stack: 8)
+        let rn: usize = LlvmExprLower.evalRawArgs(src, tokens, ast, extra, syms, lvars, node: node, maxN: 4, &pk, &ir, &bst, &cpool)
+        LlvmExprP1.packEnumPayloads(tagVal: tagVal, pk[0..4], pk[4..8], argc: rn, &ir, &bst)
+    }
+
+    private static fun lowerTestAssertCall(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, kind: u32, node: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let argOff = AstArena.nodeB(ast, node) as usize
+        let argc = AstArena.nodeAux(ast, node) as usize
+        if argc == 0 || argOff >= extra.count {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        bst[76] = 1
+        let condRaw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, extra[argOff]), &ir, &bst, &cpool)
+        let _a: LlvmVal = LlvmExprEmit.emitTestAssertBranch(kind: kind, condRaw: condRaw, &ir, &bst)
+        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
+    /// Lowers any call AST node (implicit enum/ctor, `Span`, test asserts, indirect fn-ptr, special builtins, or regular call).
+    pub static fun lowerCall(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, _ node: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let callee: u32 = AstArena.nodeA(ast, node)
+        if callee == 0 && bst.count >= 22 && bst[21] != 0xFFFF_FFFF {
+            return LlvmCallLower.lowerStructCtor(src, tokens, ast, extra, syms, lvars, node, &ir, &bst, &cpool)
+        }
+        let nameToken: u32 = AstArena.nodeToken(ast, callee)
+        let argOff = AstArena.nodeB(ast, node) as usize
+        let argc = AstArena.nodeAux(ast, node) as usize
+        if LlvmExprP5.shouldLowerAsImplicitEnum(src, tokens, ast, syms, symbolCount: symbolCount, callee: callee, nameToken: nameToken, bst) {
+            return LlvmCallLower.lowerImplicitEnumCall(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, nameToken: nameToken, node: node, &ir, &bst, &cpool)
+        }
+        let ck: u32 = LlvmExprP3.resolveCallKind(src, tokens, ast, extra, syms, symbolCount: symbolCount, callee: callee, nameToken: nameToken, argumentOffset: argOff, argc: argc)
+        if ck == 1 {
+            return LlvmCallLower.lowerCtorOrSpanCall(src, tokens, ast, extra, syms, lvars, nameToken: nameToken, node: node, &ir, &bst, &cpool)
+        }
+        if ck == 2 {
+            return LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, extra[argOff]), &ir, &bst, &cpool)
+        }
+        if ck == 3 {
+            return LlvmExprP1.lowerStackbuf(src, tokens, ast, extra, mtok: nameToken, argumentOffset: argOff, &ir, &bst)
+        }
+        var tgt = Span<u32>(stack: 4)
+        LlvmExprP5.resolveCalleeTarget(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, bst, callee: callee, nameToken: nameToken, node: node, &tgt)
+        let rtk: u32 = tgt[1] == 0xFFFF_FFFF ? LlvmRtHeader.builtinRtKind(src, tokens, ownerToken: tgt[0], mtok: nameToken) : 0
+        let tk: u32 = LlvmExprP3.testAssertKind(src, tokens, ast, tgt, rtk: rtk, callee: callee, bst)
+        if tk != 0 {
+            return LlvmCallLower.lowerTestAssertCall(src, tokens, ast, extra, syms, lvars, kind: tk, node: node, &ir, &bst, &cpool)
+        }
+        LlvmCallLower.lowerCallResolved(src, tokens, ast, extra, syms, lvars, tgt, rtk: rtk, node: node, &ir, &bst, &cpool)
+    }
+
+    private static fun lowerInterpToken(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, _ lvars: Span<u64>,
+        _ seg: Span<usize>, decOut: inout Span<u32>,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        var trimEnd = Span<usize>(stack: 1)
+        let dec: i32 = StringDecode.splitInterpFixed(src, exprStart: seg[2], exprEnd: seg[3], &trimEnd)
+        decOut[0] = dec >= 0 ? (dec as u32) : 0xFFFF_FFFF
+        var subToks = Span<u64>(stack: 128)
+        let tn: usize = StringDecode.lexInterpExpr(src, exprStart: seg[2], exprEnd: trimEnd[0], &subToks)
+        if tn == 0 {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        var merged: Span<u64> = LlvmStrOps.mergeSubTokens(tokens, subToks, tn: tn)
+        var sAst = Span<u32>(stack: 512)
+        var sExt = Span<u32>(stack: 256)
+        var sSt = Span<u32>(stack: 8)
+        AstArena.initializeState(&sSt)
+        sSt[0] = tokens.count as u32
+        let prevInterp: u32 = bst.count >= 84 ? bst[83] : 0
+        if bst.count >= 84 {
+            bst[83] = 1
+        }
+        let exprN: u32 = AstExprParser.parseExpression(src, merged, &sAst, &sExt, &sSt)
+        let ev: LlvmVal = LlvmExprLower.lower(src, merged, sAst, sExt, syms, symbolCount: bst[25], lvars, exprN, &ir, &bst, &cpool)
+        if bst.count >= 84 {
+            bst[83] = prevInterp
+        }
+        merged.deallocate()
+        ev
+    }
+
+    /// Lowers an interpolated string literal (`"a=\(expr)"`) into an accumulated `Span<u8>` buffer.
+    pub static fun lowerInterpLiteral(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, _ lvars: Span<u64>,
+        litTokIdx: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        var hdr = Span<usize>(stack: 5)
+        StringDecode.parseHeader(src, tokens[litTokIdx as usize], &hdr)
+        var acc: LlvmVal = LlvmStrOps.interpNew(&ir, &bst, &cpool)
+        var st = Span<usize>(stack: 1)
+        st[0] = hdr[0]
+        var seg = Span<usize>(stack: 5)
+        var decOut = Span<u32>(stack: 1)
+        var first = true
+        for _part in 0..32 {
+            if !StringDecode.nextInterpSegment(src, e: hdr[1], hashes: hdr[2], &st, &seg) {
+                break
+            }
+            acc = LlvmStrOps.interpAppendLit(src, acc: acc, seg, hdr, firstSeg: first, &ir, &bst, &cpool)
+            first = false
+            if seg[4] == 0 {
+                continue
+            }
+            let ev: LlvmVal = LlvmCallLower.lowerInterpToken(src, tokens, syms, lvars, seg, &decOut, &ir, &bst, &cpool)
+            if ev.ty.id != 0 {
+                acc = decOut[0] != 0xFFFF_FFFF
+                ? LlvmStrOps2.interpAppendFixed(acc: acc, v: ev, dec: decOut[0] as i32, &ir, &bst, &cpool)
+                : LlvmStrOps.interpAppendVal(acc: acc, v: ev, &ir, &bst, &cpool)
+            }
+        }
+        acc
+    }
+}
+
+test "LlvmExprInit initializes and LlvmCallLower handles empty special-call dispatch" {
+    let src: Span<u8> = "foo()"
+    var tokens = Span<u64>(stack: 8)
+    var ast = Span<u32>(stack: 32)
+    var extra = Span<u32>(stack: 16)
+    var syms = Span<u64>(stack: 16)
+    var lvars = Span<u64>(stack: 16)
+    var ir = Span<u64>(stack: 32)
+    var bst = Span<u32>(stack: 96)
+    var cpool = Span<u32>(stack: 16)
+    let v: LlvmVal = LlvmCallLower.lowerSpecialCall(src, tokens, ast, extra, syms, lvars, rtk: 0, node: 0, &ir, &bst, &cpool)
+    expect(v.reg == 0 && v.ty.id == 0)
+}

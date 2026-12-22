@@ -74,7 +74,10 @@ pub struct RupChecker {
             }
             let l: u32 = cnf[i]
             let v: u8 = RupChecker.literalValue(assign, l)
-            if v == 1 { sat = true } else if v == 0 {
+            if v == 1 {
+                sat = true
+            }
+            else if v == 0 {
                 undefCount +%= 1
                 unitLiteral = l
             }
@@ -323,7 +326,10 @@ pub struct RupChecker {
                 }
                 currentCNFLength = nextLen
             }
-            if pi < proofLength { pi = pi + 1 } else {
+            if pi < proofLength {
+                pi = pi + 1
+            }
+            else {
                 break
             }
         }

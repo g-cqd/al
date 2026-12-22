@@ -8,6 +8,7 @@ proven mod compiler.emit.llvm_ast
 
 use compiler.emit.llvm_ast_helpers
 use compiler.emit.llvm_ast_stmt
+use compiler.emit.llvm_stmt_slot
 
 use compiler.ast.arena
 use compiler.emit.c11_buf

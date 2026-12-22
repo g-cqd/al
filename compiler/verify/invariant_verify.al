@@ -90,7 +90,10 @@ pub struct InvariantVerifier {
         structNode: u32, fnNode: u32, _ baseEnv: Span<u64>, mEnv: inout Span<u64>, mutatedFields: inout Span<u32>
     ) {
         let isInit: bool = (AstArena.nodeAux(ast, fnNode) & 16) != 0
-        if isInit { mEnv[0] = 0 } else {
+        if isInit {
+            mEnv[0] = 0
+        }
+        else {
             for w in 0..132 {
                 mEnv[w] = baseEnv[w]
             }

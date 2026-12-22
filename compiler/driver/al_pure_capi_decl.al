@@ -1,7 +1,11 @@
-/// 100% Pure-`al` Zero-Text Binary `LlvmBuilder` -> Direct `LLVMBuild*` Lowering Engine (SH24).
+/// 100% Pure-`al` Zero-Text Binary `LlvmBuilder` -> Direct `LLVMBuild*` Scalar & Memory Lowering (SH24).
+///
+/// Lowers operands, string globals, trap guards, checked division/GEP, entry allocas,
+/// integer ALU/memory ops, and floating-point ops; delegates Pass-A function registration to `PureCapiFnMap`.
 mod compiler.driver.al_pure_capi_decl
 
 use compiler.abi.wire
+use compiler.driver.al_pure_capi_fnmap
 use compiler.driver.al_pure_capi_names
 use compiler.driver.al_pure_capi_objc
 use compiler.driver.al_pure_capi_rt
@@ -9,8 +13,9 @@ use compiler.driver.al_pure_fs
 use compiler.emit.string_decode
 use compiler.parser.cursor
 
-/// Pure-`al` binary-IR to `LLVMModuleRef` builder (Pass A declarations + Pass B instruction lowering).
+/// Pure-`al` binary-IR to `LLVMModuleRef` scalar, memory, trap-guard, and float instruction lowerer.
 pub struct PureCapiDecl {
+    /// Resolves an encoded operand (`0xC000` small const, `0x8000` param, or vreg index) to an `LLVMValueRef`.
     pub static fun resolveOp(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ vregs: Span<u64>, enc: u32, tyId: u32) -> u64 {
         if (enc & 0xC000) == 0xC000 {
             if tyId == 18 || tyId == 19 {
@@ -27,6 +32,7 @@ pub struct PureCapiDecl {
         PureCapiNames.c1(api[25], PureCapiNames.tyOf(ct, tyId))
     }
 
+    /// Formats `.str.<sid>\0` into `out`.
     pub static fun formatStrGlobalName(sid: u32, out: inout Span<u8>) {
         out[0] = 46
         out[1] = 115
@@ -69,6 +75,7 @@ pub struct PureCapiDecl {
         nb
     }
 
+    /// Emits a private constant string global from up to 8 little-endian packed bytes.
     pub static fun makePackedStrGlobal(_ api: Span<u64>, _ ct: Span<u64>, packed: u64, n: usize, sid: u32) -> u64 {
         var bytes = Span<u8>(stack: 12)
         for i in 0..n {
@@ -84,6 +91,7 @@ pub struct PureCapiDecl {
         g
     }
 
+    /// Emits a private constant string global decoded from source string token `ti`.
     pub static fun makeStrGlobal(_ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, ti: u32, sid: u32) -> u64 {
         if (ti as usize) >= toks.count {
             return PureCapiNames.c1(api[25], ct[6])
@@ -103,166 +111,20 @@ pub struct PureCapiDecl {
         g
     }
 
-    pub static fun isTrapInst(_ op: u32, aux: u64) -> bool {
-        op == 8 || op == 9 || op == 34 || op == 46 || op == 47 || op == 48 || (op == 24 && aux != 0)
-    }
-
-    private static fun isBackEdge(_ op: u32, w0: u64, aux: u64, maxLbl: u32) -> bool {
-        (op == 28 && (((w0 >> 32) & 0xFFFF) as u32) <= maxLbl)
-            || (op == 29 && ((((w0 >> 48) & 0xFFFF) as u32) <= maxLbl || (aux as u32) <= maxLbl))
-    }
-
-    pub static fun bodyHasTrapOp(_ bin: Span<u64>, instOff: usize, instCnt: usize) -> bool {
-        var maxLbl: u32 = 0
-        var seenLbl = false
-        for k in 0..instCnt {
-            let idx: usize = instOff +% (k *% 2)
-            if idx +% 1 >= bin.count { break }
-            let w0: u64 = bin[idx]
-            let op = (w0 & 0xFF) as u32
-            let aux: u64 = bin[idx +% 1]
-            if PureCapiDecl.isTrapInst(op, aux: aux) { return true }
-            if op == 30 {
-                let lid = ((w0 >> 16) & 0xFFFF) as u32
-                if !seenLbl || lid > maxLbl { maxLbl = lid }
-                seenLbl = true
-            } else if seenLbl && PureCapiDecl.isBackEdge(op, w0: w0, aux: aux, maxLbl: maxLbl) { return true }
-        }
-        false
-    }
-
-    /// Pass A: declares functions from one file's binary IR slice in `ct[18]` (`LLVMModuleRef`).
-    pub static fun fnQualHash48(_ fname: Span<u8>) -> u64 {
-        var h: u64 = 14_695_981_039_346_656_037
-        var i: usize = 0
-        var seenSep = false
-        for i < fname.count limit 192 {
-            let b: u8 = fname[i]
-            if b == 0 { break }
-            if !seenSep && b == 95 && i +% 1 < fname.count && fname[i +% 1] == 95 {
-                h = (h ^ 0x2E) *% 1_099_511_628_211
-                seenSep = true
-                i +%= 2
-            } else {
-                h = (h ^ (b as u64)) *% 1_099_511_628_211
-                i +%= 1
-            }
-        }
-        (h & 0xFFFF_FFFF_FFFF) | 0x0001_0000_0000_0000
-    }
-
-    pub static fun fnMapPut(_ ct: Span<u64>, _ fname: Span<u8>, fnVal: u64) {
-        if ct[31] == 0 || fnVal == 0 { return }
-        var fnMap: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(ct[31]), 8192) }
-        PureCapiDecl.fnMapPutKey(fnMap, key: PureCapiDecl.fnQualHash48(fname), fnVal: fnVal)
-    }
-
-    pub static fun fnMapPutKey(fnMap: inout Span<u64>, key: u64, fnVal: u64) {
-        var probe: usize = (key as usize) & 4095
-        for _ in 0..4096 {
-            let slot: usize = probe *% 2
-            let cur: u64 = fnMap[slot]
-            if cur == 0 || cur == key {
-                fnMap[slot] = key
-                fnMap[slot +% 1] = fnVal
-                return
-            }
-            probe = (probe +% 1) & 4095
-        }
-    }
-
+    /// Looks up a previously declared `LLVMValueRef` by packed `(ot, nt)` via `PureCapiFnMap`.
     pub static fun fnMapGet(_ ct: Span<u64>, ot: u32, nt: u32) -> u64 {
-        if ct[31] == 0 {
-            return 0
-        }
-        let fnMap: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(ct[31]), 8192) }
-        let key: u64 = (((ot & 0xFFFF) as u64) | ((nt as u64) << 16)) | 0x0001_0000_0000_0000
-        var probe: usize = (key as usize) & 4095
-        for _ in 0..4096 {
-            let slot: usize = probe *% 2
-            let cur: u64 = fnMap[slot]
-            if cur == 0 {
-                return 0
-            }
-            if cur == key {
-                return fnMap[slot +% 1]
-            }
-            probe = (probe +% 1) & 4095
-        }
-        0
+        PureCapiFnMap.fnMapGet(ct, ot: ot, nt: nt)
     }
 
-    private static fun isPosixVarArg2(_ f: Span<u8>) -> bool {
-        // Apple ARM64 ABI requires variadic declarations for POSIX `open`, `fcntl`, `ioctl`.
-        let w: u64 = (f[0] as u64) | ((f[1] as u64) << 8) | ((f[2] as u64) << 16) | ((f[3] as u64) << 24) | ((f[4] as u64) << 32) | ((f[5] as u64) << 40)
-        (w & 0xFF_FFFF_FFFF) == 0x6E65706F || w == 0x6C746E6366 || w == 0x6C74636F69
+    /// Declares all functions from one file's binary IR slice via `PureCapiFnMap`.
+    pub static fun declareFileFns(
+        _ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>,
+        isShard: bool, renameMain: bool
+    ) {
+        PureCapiFnMap.declareFileFns(api, ct, src, toks, bin, isShard: isShard, renameMain: renameMain)
     }
 
-    private static fun buildDeclFnType(_ api: Span<u64>, _ ct: Span<u64>, retId: u32, _ ptys: Span<u64>, pLim: usize, isExt: bool, _ fname: Span<u8>) -> u64 {
-        let isVa: bool = isExt && pLim >= 2 && PureCapiDecl.isPosixVarArg2(fname)
-        PureCapiNames.c4(api[13], PureCapiNames.tyOf(ct, retId), pLim > 0 ? unsafe { UnsafeRawBuffer.pointerToU64(ptys.ptr) } : 0, (isVa ? 2 : pLim) as u64, isVa ? 1 : 0)
-    }
-
-    private static fun inlineAttrBits(isShard: bool, flags: u32, ownerTok: u32, instCnt: usize) -> u32 {
-        if (flags & 1) == 0 || instCnt == 0 { return 0 }
-        if !isShard && (ownerTok >> 16) == 0 && instCnt <= 20 { return 64 }
-        instCnt <= 160 ? 32 : 0
-    }
-    private static fun registerDeclFn(
-        _ api: Span<u64>, _ ct: Span<u64>, _ bin: Span<u64>, _ fname: Span<u8>, fty: u64,
-        _ meta: Span<u64>, isShard: bool
-    ) -> u64 {
-        let existing: u64 = PureCapiNames.c2(api[11], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(fname.ptr) })
-        if existing != 0 { return existing }
-        let fnVal: u64 = PureCapiNames.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(fname.ptr) }, fty)
-        let flags = meta[2] as u32
-        let ownerTok = meta[3] as u32
-        if !isShard && ((flags & 128) != 0 || ((flags & 1) != 0 && (ownerTok >> 16) == 0)) { let _sl: u64 = PureCapiNames.c2(api[6], fnVal, 8) }
-        if (flags & 4) == 0 {
-            let instCnt = meta[1] as usize
-            let trapBit: u32 = PureCapiDecl.bodyHasTrapOp(bin, instOff: (meta[0] as usize) +% 5, instCnt: instCnt) ? 8 : 0
-            let ihBit: u32 = PureCapiDecl.inlineAttrBits(isShard: isShard, flags: flags, ownerTok: ownerTok, instCnt: instCnt)
-            PureCapiRt.attachFnAttrs(api, ct, fnVal: fnVal, flags: flags | trapBit | ihBit, retId: meta[4] as u32, pLim: meta[5] as usize, w3: meta[6], w4: meta[7])
-        }
-        fnVal
-    }
-
-    pub static fun declareFileFns(_ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>, isShard: bool, renameMain: bool) {
-        var pos: usize = 0
-        var fname = Span<u8>(stack: 192)
-        var ptys = Span<u64>(stack: 16)
-        var meta = Span<u64>(stack: 8)
-        for pos +% 5 <= bin.count limit 4096 {
-            let w0: u64 = bin[pos]
-            if (w0 & 0xFFFF) != 0xA1F0 { break }
-            let w1: u64 = bin[pos +% 1]
-            let w2: u64 = bin[pos +% 2]
-            let w3: u64 = bin[pos +% 3]
-            let w4: u64 = bin[pos +% 4]
-            let flags = ((w0 >> 16) & 0xFFFF) as u32
-            let retId = ((w0 >> 32) & 0xFF) as u32
-            let pCnt = ((w0 >> 40) & 0xFF) as usize
-            let instCnt = (w2 & 0xFFFF_FFFF) as usize
-            PureCapiNames.buildFnName(src, toks, flags: flags, testId: ((w0 >> 48) & 0xFFFF) as u32, ownerTok: (w1 & 0xFFFF_FFFF) as u32, nameTok: (w1 >> 32) as u32, renameMain: renameMain, &fname)
-            let pLim: usize = pCnt < 16 ? pCnt : 16
-            for i in 0..pLim {
-                let ptid: u32 = i < 8 ? (((w3 >> ((i *% 8) as u64)) & 0xFF) as u32) : (((w4 >> (((i -% 8) *% 8) as u64)) & 0xFF) as u32)
-                ptys[i] = PureCapiNames.tyOf(ct, ptid)
-            }
-            let fty: u64 = PureCapiDecl.buildDeclFnType(api, ct, retId: retId, ptys, pLim: pLim, isExt: (flags & 4) != 0, fname)
-            meta[0] = pos as u64
-            meta[1] = instCnt as u64
-            meta[2] = flags as u64
-            meta[3] = w1 & 0xFFFF_FFFF
-            meta[4] = retId as u64
-            meta[5] = pLim as u64
-            meta[6] = w3
-            meta[7] = w4
-            PureCapiDecl.fnMapPut(ct, fname, fnVal: PureCapiDecl.registerDeclFn(api, ct, bin, fname, fty: fty, meta, isShard: isShard))
-            pos = pos +% 5 +% instCnt *% 2 +% ((((w2 >> 32) as usize) +% 1) / 2)
-        }
-    }
-
+    /// Maps binary-IR integer comparison opcode to its `LLVMIntPredicate` value.
     pub static fun icmpPred(_ op: u32) -> u64 {
         switch op {
             case 15 { 32 }
@@ -278,6 +140,7 @@ pub struct PureCapiDecl {
         }
     }
 
+    /// Emits a branch-to-`llvm.trap` guard on `condOk` and updates the active exit BasicBlock for PHI tracking.
     pub static fun emitTrapGuard(_ api: Span<u64>, ct: inout Span<u64>, fnVal: u64, bbs: inout Span<u64>, condOk: u64) {
         let b: u64 = ct[19]
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
@@ -297,14 +160,23 @@ pub struct PureCapiDecl {
         let _ur: u64 = PureCapiNames.c1(api[72], b)
         let _p2: u64 = PureCapiNames.c2(api[3], b, bbOk)
         // Update current logical label's exit BasicBlock (`bbs[1024 + lbl]`) so subsequent PHI nodes use `bbOk`
-        // while keeping `bbs[lbl]` as the original entry block for branches targeting `lbl`!
+        // while keeping `bbs[lbl]` as the original entry block for branches targeting `lbl`.
         let curLbl: u64 = ct[29]
-        if curLbl == 0xFFFF_FFFF { ct[30] = bbOk } else if (1024 +% (curLbl as usize)) < bbs.count { bbs[1024 +% (curLbl as usize)] = bbOk }
+        if curLbl == 0xFFFF_FFFF {
+            ct[30] = bbOk
+        }
+        else if (1024 +% (curLbl as usize)) < bbs.count {
+            bbs[1024 +% (curLbl as usize)] = bbOk
+        }
     }
 
     private static fun isSafeConstDivisor(_ api: Span<u64>, op: u32, tyId: u32, rhsV: u64) -> bool {
-        if tyId == 16 || tyId == 17 || api.count < 109 || api[107] == 0 { return false }
-        if PureCapiNames.c1(api[107], rhsV) == 0 { return false }
+        if tyId == 16 || tyId == 17 || api.count < 109 || api[107] == 0 {
+            return false
+        }
+        if PureCapiNames.c1(api[107], rhsV) == 0 {
+            return false
+        }
         let sVal: u64 = PureCapiNames.c1(api[108], rhsV)
         sVal != 0 && ((op != 47 && op != 48) || sVal != 0xFFFF_FFFF_FFFF_FFFF)
     }
@@ -314,11 +186,14 @@ pub struct PureCapiDecl {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let isNeg1: u64 = PureCapiNames.c5(api[45], b, 32, rhsV, PureCapiNames.c3(api[24], ty, 0xFFFF_FFFF_FFFF_FFFF, 1), em)
         var minV: u64 = PureCapiNames.c3(api[24], ty, tyId == 14 ? 0x8000_0000 : 0x8000_0000_0000_0000, 0)
-        if tyId == 17 { minV = PureCapiNames.c4(api[43], b, PureCapiNames.c3(api[24], ty, 1, 0), PureCapiNames.c3(api[24], ty, 127, 0), em) }
+        if tyId == 17 {
+            minV = PureCapiNames.c4(api[43], b, PureCapiNames.c3(api[24], ty, 1, 0), PureCapiNames.c3(api[24], ty, 127, 0), em)
+        }
         let ovf: u64 = PureCapiNames.c4(api[40], b, isNeg1, PureCapiNames.c5(api[45], b, 32, lhsV, minV, em), em)
         PureCapiNames.c4(api[40], b, nz, PureCapiNames.c4(api[42], b, ovf, PureCapiNames.c3(api[24], ct[1], 1, 0), em), em)
     }
 
+    /// Lowers integer division or remainder with zero-divisor and signed `MIN / -1` overflow guards.
     pub static fun lowerGuardedDivRem(
         _ api: Span<u64>, ct: inout Span<u64>, fnVal: u64, bbs: inout Span<u64>, op: u32, tyId: u32, lhsV: u64, rhsV: u64
     ) -> u64 {
@@ -333,6 +208,7 @@ pub struct PureCapiDecl {
         PureCapiNames.c4(api[op >= 47 ? ((17 +% op) as usize) : ((30 +% op) as usize)], b, lhsV, rhsV, em)
     }
 
+    /// Lowers a single-index GEP with optional runtime bounds trap (`aux != 0`).
     pub static fun lowerCheckedGep(
         _ api: Span<u64>, ct: inout Span<u64>, fnVal: u64, _ vregs: Span<u64>, bbs: inout Span<u64>, ty: u64, lhs: u32, rhs: u32, aux: u64
     ) -> u64 {
@@ -349,6 +225,7 @@ pub struct PureCapiDecl {
         PureCapiNames.c6(api[50], b, ty, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, 6), unsafe { UnsafeRawBuffer.pointerToU64(iv.ptr) }, 1, em)
     }
 
+    /// Lowers cast, select, checked GEP, and extract-value opcodes (`21..25`, `54`).
     pub static fun lowerCastOrSelect(
         _ api: Span<u64>, ct: inout Span<u64>, fnVal: u64, _ vregs: Span<u64>, bbs: inout Span<u64>, op: u32, safeTy: u32, ty: u64, lhs: u32, rhs: u32, aux: u64
     ) -> u64 {
@@ -366,6 +243,7 @@ pub struct PureCapiDecl {
         op == 25 ? PureCapiNames.c4(api[51], b, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, safeTy), aux, em) : 0
     }
 
+    /// Returns natural scalar alignment in bytes for type ID `tid`.
     pub static fun scalarAlign(_ tid: u32) -> u64 {
         (tid == 5 || tid == 6 || tid == 15 || (tid >= 30 && tid <= 39)) ? 8 : ((tid == 4 || tid == 14) ? 4 : ((tid == 3 || tid == 29) ? 2 : 1))
     }
@@ -382,7 +260,8 @@ pub struct PureCapiDecl {
             let firstInst: u64 = PureCapiNames.c1(api[96], entryBb)
             if firstInst != 0 {
                 let _pb: u64 = PureCapiNames.c2(api[97], b, firstInst)
-            } else {
+            }
+            else {
                 let _pe: u64 = PureCapiNames.c2(api[3], b, entryBb)
             }
         }
@@ -395,6 +274,7 @@ pub struct PureCapiDecl {
         al
     }
 
+    /// Lowers integer constant, alloca, load, store, or cast/select instructions.
     pub static fun lowerMemOrCvt(
         _ api: Span<u64>, ct: inout Span<u64>, fnVal: u64, _ vregs: Span<u64>, bbs: inout Span<u64>, op: u32, tyId: u32, lhs: u32, rhs: u32, aux: u64
     ) -> u64 {
@@ -402,14 +282,20 @@ pub struct PureCapiDecl {
         let safeTy: u32 = tyId == 0 ? 5 : tyId
         let ty: u64 = PureCapiNames.tyOf(ct, safeTy)
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
-        if op == 1 { return PureCapiNames.c3(api[24], ty, aux, 0) }
+        if op == 1 {
+            return PureCapiNames.c3(api[24], ty, aux, 0)
+        }
         if op == 2 {
             let al: u64 = PureCapiDecl.buildEntryAlloca(api, ct, fnVal: fnVal, ty: ty, count: 0)
             let ab: u64 = PureCapiDecl.scalarAlign(safeTy)
-            if ab > 1 { let _aa: u64 = PureCapiNames.c2(api[68], al, ab) }
+            if ab > 1 {
+                let _aa: u64 = PureCapiNames.c2(api[68], al, ab)
+            }
             return al
         }
-        if op == 3 { return PureCapiNames.c4(api[33], b, ty, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, 6), em) }
+        if op == 3 {
+            return PureCapiNames.c4(api[33], b, ty, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, 6), em)
+        }
         if op == 4 {
             let _s: u64 = PureCapiNames.c3(api[34], b, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, safeTy), PureCapiDecl.resolveOp(api, ct, fnVal, vregs, rhs, 6))
             return 0
@@ -417,12 +303,19 @@ pub struct PureCapiDecl {
         PureCapiDecl.lowerCastOrSelect(api, &ct, fnVal, vregs, &bbs, op: op, safeTy: safeTy, ty: ty, lhs: lhs, rhs: rhs, aux: aux)
     }
 
-    pub static fun isDivRemOp(_ op: u32) -> bool { op == 8 || op == 9 || op == 47 || op == 48 }
+    /// Returns `true` iff `op` is a guarded integer division or remainder opcode.
+    pub static fun isDivRemOp(_ op: u32) -> bool {
+        op == 8 || op == 9 || op == 47 || op == 48
+    }
 
     private static fun aluFnSlot(_ api: Span<u64>, op: u32, aux: u64) -> u64 {
-        if op == 5 && aux == 1 && api.count >= 116 && api[115] != 0 { return api[115] }
+        if op == 5 && aux == 1 && api.count >= 116 && api[115] != 0 {
+            return api[115]
+        }
         api[op >= 47 ? ((17 +% op) as usize) : ((30 +% op) as usize)]
     }
+
+    /// Lowers integer ALU, comparison, memory, or conversion instructions.
     pub static fun lowerAluOrMem(
         _ api: Span<u64>, ct: inout Span<u64>, fnVal: u64, _ vregs: Span<u64>, bbs: inout Span<u64>, op: u32, tyId: u32, lhs: u32, rhs: u32, aux: u64
     ) -> u64 {
@@ -431,7 +324,9 @@ pub struct PureCapiDecl {
         if (op >= 5 && op <= 14) || (op >= 47 && op <= 49) {
             let lhsV: u64 = PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, tyId)
             let rhsV: u64 = PureCapiDecl.resolveOp(api, ct, fnVal, vregs, rhs, tyId)
-            if PureCapiDecl.isDivRemOp(op) { return PureCapiDecl.lowerGuardedDivRem(api, &ct, fnVal: fnVal, &bbs, op: op, tyId: tyId, lhsV: lhsV, rhsV: rhsV) }
+            if PureCapiDecl.isDivRemOp(op) {
+                return PureCapiDecl.lowerGuardedDivRem(api, &ct, fnVal: fnVal, &bbs, op: op, tyId: tyId, lhsV: lhsV, rhsV: rhsV)
+            }
             return PureCapiNames.c4(PureCapiDecl.aluFnSlot(api, op: op, aux: aux), b, lhsV, rhsV, em)
         }
         if (op >= 15 && op <= 20) || (op >= 50 && op <= 53) {
@@ -440,17 +335,19 @@ pub struct PureCapiDecl {
         PureCapiDecl.lowerMemOrCvt(api, &ct, fnVal, vregs, &bbs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux)
     }
 
+    /// Maps binary-IR float comparison opcode (`61..66`) to its `LLVMRealPredicate` value.
     pub static fun fcmpPred(_ op: u32) -> u64 {
         switch op {
-            case 61 { 1 } // OEQ
-            case 62 { 14 } // UNE
-            case 63 { 4 } // OLT
-            case 64 { 5 } // OLE
-            case 65 { 2 } // OGT
-            default { 3 } // OGE
+            case 61 { 1 }
+            case 62 { 14 }
+            case 63 { 4 }
+            case 64 { 5 }
+            case 65 { 2 }
+            default { 3 }
         }
     }
 
+    /// Lowers a floating-point literal token (`tokIdx`) via `LLVMConstRealOfStringAndSize`.
     pub static fun lowerFloatConst(_ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, tyId: u32, tokIdx: u32) -> u64 {
         var fbuf = Span<u8>(stack: 64)
         var p: usize = 0
@@ -473,6 +370,7 @@ pub struct PureCapiDecl {
         PureCapiNames.c3(api[77], PureCapiNames.tyOf(ct, tyId), unsafe { UnsafeRawBuffer.pointerToU64(fbuf.ptr) }, p as u64)
     }
 
+    /// Lowers floating-point constants, arithmetic, comparisons, and casts (`55..68`).
     pub static fun lowerFloatOp(
         _ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, fnVal: u64,
         _ vregs: Span<u64>, op: u32, tyId: u32, lhs: u32, rhs: u32, aux: u64

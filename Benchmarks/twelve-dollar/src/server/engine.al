@@ -1,8 +1,8 @@
 safe mod src.server.engine
 
-use al.std.http.types
 use al.std.http.h1.parser
 use al.std.http.h1.serializer
+use al.std.http.types
 use src.app.api
 
 /// Connection processor: std `HTTP1Parser` (RFC 9112 head parsing, smuggling defenses) feeding the challenge `Api`.
@@ -64,7 +64,9 @@ pub struct Engine {
             return transmitPosition
         }
         metadataOutput[0] = step as u64
-        if !request.keepAlive { metadataOutput[1] = 1 }
+        if !request.keepAlive {
+            metadataOutput[1] = 1
+        }
         var info = Span<u64>(capacity: 8)
         info[0] = request.method as u64
         info[1] = request.pathOffset as u64
@@ -103,15 +105,21 @@ pub struct Engine {
         var served: u64 = 0
         let budget: u64 = maximumPipelined == 0 ? 1 : (maximumPipelined > 64 ? 64 : (maximumPipelined as u64))
         for _ in 0..64 {
-            if served >= budget || receivePosition >= receiveLength { break }
-            if transmitOutput.count - transmitPosition < 4_608 { break }
+            if served >= budget || receivePosition >= receiveLength {
+                break
+            }
+            if transmitOutput.count - transmitPosition < 4_608 {
+                break
+            }
             let remainingLength: usize = receiveLength - receivePosition
             let receiveSlice: Span<u8> = receiveBuffer[receivePosition..receiveLength]
             let nextTransmit: usize = Engine.processSingle(
                 receiveSlice, remainingLength: remainingLength, limits: limits, dateHeader, &headers, &transmitOutput, at: transmitPosition, &metadata,
                 appCtx, secret, &work
             )
-            if metadata[2] == (HTTPError.incomplete as u64) { break }
+            if metadata[2] == (HTTPError.incomplete as u64) {
+                break
+            }
             transmitPosition = nextTransmit
             served = served + 1
             if metadata[1] != 0 {
@@ -119,7 +127,9 @@ pub struct Engine {
                 break
             }
             let step = metadata[0] as usize
-            if step == 0 || step > receiveLength - receivePosition { break }
+            if step == 0 || step > receiveLength - receivePosition {
+                break
+            }
             receivePosition = receivePosition + step
         }
         resultOutput[0] = receivePosition as u64

@@ -5,6 +5,7 @@
 /// (stride-4 words per symbol: `[name_hash, meta, node_and_file, packed_param_types]`).
 proven mod compiler.sema.symbols_meta
 
+use compiler.sema.symbols_lit
 use compiler.sema.symbols_ty
 
 use compiler.abi.wire
@@ -124,7 +125,9 @@ pub struct SemaMeta {
     }
 
     private static fun resolveNamedTypeWord(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ typeNode: u32, w: u64, len: usize) -> u32 {
-        if w == 0x6E617053 && len == 4 { return SemaMeta.resolveSpanType(src, tokens, ast, innerNode: AstArena.nodeA(ast, typeNode)) }
+        if w == 0x6E617053 && len == 4 {
+            return SemaMeta.resolveSpanType(src, tokens, ast, innerNode: AstArena.nodeA(ast, typeNode))
+        }
         if w == 0x34646D6953 && len == 5 && SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, typeNode)) == SemaTy.typeF32() {
             return SemaTy.typeSimd4F32()
         }
@@ -132,22 +135,36 @@ pub struct SemaMeta {
     }
 
     pub static fun resolveType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ typeNode: u32) -> u32 {
-        if typeNode == 0 { return SemaTy.typeVoid() }
+        if typeNode == 0 {
+            return SemaTy.typeVoid()
+        }
         let taux: u32 = AstArena.nodeAux(ast, typeNode)
-        if (taux & 3168) != 0 { return SemaTy.typeUser() }
+        if (taux & 3168) != 0 {
+            return SemaTy.typeUser()
+        }
         if (taux & 128) != 0 {
             return SemaMeta.resolvePointerType(SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, typeNode)))
         }
-        if (taux & 16) != 0 { return SemaTy.typeString() }
+        if (taux & 16) != 0 {
+            return SemaTy.typeString()
+        }
         let ti = AstArena.nodeToken(ast, typeNode) as usize
-        if ti >= tokens.count { return SemaTy.typeU64() }
+        if ti >= tokens.count {
+            return SemaTy.typeU64()
+        }
         let tok: u64 = tokens[ti]
         let len: usize = tokenLength(tok)
         let off: usize = tokenOffset(tok)
-        if len == 0 || off +% len > src.count { return SemaTy.typeU64() }
-        if len > 8 { return SemaTy.typeUser() }
+        if len == 0 || off +% len > src.count {
+            return SemaTy.typeU64()
+        }
+        if len > 8 {
+            return SemaTy.typeUser()
+        }
         var w: u64 = 0
-        for i in 0..len { w = w | ((src[off +% i] as u64) << ((i *% 8) as u64)) }
+        for i in 0..len {
+            w = w | ((src[off +% i] as u64) << ((i *% 8) as u64))
+        }
         SemaMeta.resolveNamedTypeWord(src, tokens, ast, typeNode, w: w, len: len)
     }
 
@@ -225,7 +242,9 @@ pub struct SemaMeta {
     }
 
     private static fun isSingleUpperGenericParam(_ src: Span<u8>, _ tokens: Span<u64>, tn: u32) -> bool {
-        if (tn as usize) >= tokens.count || tokenLength(tokens[tn as usize]) != 1 { return false }
+        if (tn as usize) >= tokens.count || tokenLength(tokens[tn as usize]) != 1 {
+            return false
+        }
         let off: usize = tokenOffset(tokens[tn as usize])
         off < src.count && src[off] >= 65 && src[off] <= 90
     }
@@ -233,7 +252,9 @@ pub struct SemaMeta {
     /// Extracts the return type tag of symbol `sym_idx`.
     pub static fun resolveTypeWithSyms(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, _ typeNode: u32) -> u32 {
         let base: u32 = SemaMeta.resolveType(src, tokens, ast, typeNode)
-        if base != SemaTy.typeUser() || typeNode == 0 || (AstArena.nodeAux(ast, typeNode) & 3168) != 0 { return base }
+        if base != SemaTy.typeUser() || typeNode == 0 || (AstArena.nodeAux(ast, typeNode) & 3168) != 0 {
+            return base
+        }
         let tn: u32 = AstArena.nodeToken(ast, typeNode)
         let sidx: u32 = SemaMeta.lookup(syms, symbolCount: symbolCount, SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: tn))
         if sidx != 0xFFFF_FFFF {
@@ -249,8 +270,12 @@ pub struct SemaMeta {
 
     /// Computes the 64-bit FNV-1a prefix hash of `Owner.` (for chaining member/call lookups across modules), or `0` if invalid.
     pub static fun ownerPrefixHash(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32) -> u64 {
-        if ownerToken == 0xFFFF_FE01 { return 0x4F26_D9DC_02B1_8F78 }
-        if ownerToken == 0xFFFF_FE02 { return 0xD482_C29F_3369_5161 }
+        if ownerToken == 0xFFFF_FE01 {
+            return 0x4F26_D9DC_02B1_8F78
+        }
+        if ownerToken == 0xFFFF_FE02 {
+            return 0xD482_C29F_3369_5161
+        }
         if ownerToken == 0xFFFF_FFFF || (ownerToken as usize) >= tokens.count {
             return 0
         }
@@ -344,7 +369,9 @@ pub struct SemaMeta {
     pub static fun resolveSelfSemaTy(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, ownerToken: u32) -> u32 {
         if ownerToken != 0xFFFF_FFFF && (ownerToken as usize) < tokens.count {
             let prim: u32 = SemaMeta.resolvePrimitiveToken(src, tokens[ownerToken as usize])
-            if prim != 0 { return prim }
+            if prim != 0 {
+                return prim
+            }
             let s: u32 = SemaMeta.lookup(syms, symbolCount: symCount, SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerToken))
             let mb: usize = ((s as usize) *% SemaMeta.symStride(syms)) +% 1
             if s != 0xFFFF_FFFF && mb < syms.count && SemaMeta.metadataFlags(syms[mb]) == 0x80 && SemaMeta.metadataReturnType(syms[mb]) != SemaTy.typeUser() {
@@ -372,7 +399,9 @@ pub struct SemaMeta {
         ownerToken: u32, pnode: u32, isNative: bool
     ) -> u32 {
         let paux: u32 = AstArena.nodeAux(ast, pnode) & 3
-        if paux == 3 { return SemaTy.typeString() }
+        if paux == 3 {
+            return SemaTy.typeString()
+        }
         if paux == 2 {
             let st: u32 = SemaMeta.resolveSelfSemaTy(src, tokens, syms, symCount: symCount, ownerToken: ownerToken)
             if st == SemaTy.typeUser() && (AstArena.nodeAux(ast, pnode) & Wire.paramOwnedFlag()) == 0 {
@@ -385,111 +414,14 @@ pub struct SemaMeta {
         (isNative && isSpan) || (paux == 1 && !isSpan && baseTy != SemaTy.typeString()) ? SemaTy.typeString() : baseTy
     }
 
-    pub static fun hexDigit(_ ch: u8) -> u64 {
-        if ch >= 48 && ch <= 57 {
-            return (ch -% 48) as u64
-        }
-        if ch >= 65 && ch <= 70 {
-            return (ch -% 55) as u64
-        }
-        (ch >= 97 && ch <= 102) ? ((ch -% 87) as u64) : 99
-    }
-
-    pub static fun intRadix(_ src: Span<u8>, off: usize, len: usize) -> u64 {
-        if len < 2 || src[off] != 48 {
-            return 10
-        }
-        let pfx: u8 = src[off +% 1]
-        if pfx == 120 || pfx == 88 {
-            return 16
-        }
-        if pfx == 98 || pfx == 66 {
-            return 2
-        }
-        (pfx == 111 || pfx == 79) ? 8 : 10
-    }
-
-    pub static fun parseIntValChecked(_ src: Span<u8>, _ tok: u64) -> u64 {
-        let off: usize = tokenOffset(tok)
-        let len: usize = tokenLength(tok)
-        if len == 0 || off +% len > src.count {
-            return 0x2_0000_0000
-        }
-        let radix: u64 = SemaMeta.intRadix(src, off: off, len: len)
-        let start: usize = radix != 10 ? 2 : 0
-        var v: u64 = 0
-        for i in start..len {
-            let ch: u8 = src[off +% i]
-            if ch == 95 {
-                continue
-            }
-            let d: u64 = SemaMeta.hexDigit(ch)
-            if d >= radix {
-                return 0x2_0000_0000
-            }
-            v = v *% radix +% d
-            if v > 0xFFFF_FFFF {
-                return 0x2_0000_0000
-            }
-        }
-        v
-    }
-
+    pub static fun hexDigit(_ ch: u8) -> u64 { SemaLit.hexDigit(ch) }
+    pub static fun intRadix(_ src: Span<u8>, off: usize, len: usize) -> u64 { SemaLit.intRadix(src, off: off, len: len) }
+    pub static fun parseIntValChecked(_ src: Span<u8>, _ tok: u64) -> u64 { SemaLit.parseIntValChecked(src, tok) }
     pub static fun packIntDefault(_ src: Span<u8>, _ tok: u64, isNeg: bool, isSignedParam: bool) -> u64 {
-        let v: u64 = SemaMeta.parseIntValChecked(src, tok)
-        if v > 0xFFFF_FFFF {
-            return 0
-        }
-        if isSignedParam {
-            if !isNeg {
-                return v <= 0x7FFF_FFFF ? (v | 0x1_0000_0000) : 0
-            }
-            return v <= 0x8000_0000 ? (((0 -% v) & 0xFFFF_FFFF) | 0x1_0000_0000) : 0
-        }
-        (!isNeg && v <= 0xFFFF_FFFF) ? (v | 0x1_0000_0000) : 0
+        SemaLit.packIntDefault(src, tok, isNeg: isNeg, isSignedParam: isSignedParam)
     }
-
-    pub static fun parseSciExp(_ src: Span<u8>, from: usize, end: usize) -> i64 {
-        var idx: usize = from
-        var neg = false
-        if idx < end && (src[idx] == 43 || src[idx] == 45) {
-            neg = src[idx] == 45
-            idx +%= 1
-        }
-        if idx >= end {
-            return 999
-        }
-        var e: i64 = 0
-        for i in idx..end {
-            let ch: u8 = src[i]
-            if ch == 95 {
-                continue
-            }
-            if ch < 48 || ch > 57 {
-                return 999
-            }
-            e = e *% 10 +% ((ch -% 48) as i64)
-            if e > 30 {
-                return 999
-            }
-        }
-        neg ? (0 -% e) : e
-    }
-
+    pub static fun parseSciExp(_ src: Span<u8>, from: usize, end: usize) -> i64 { SemaLit.parseSciExp(src, from: from, end: end) }
     pub static fun finishPackedFloat(mantIn: u64, expIn: i64, isNeg: bool) -> u64 {
-        if mantIn == 0 {
-            return 0x1_0000_0000
-        }
-        var mant: u64 = mantIn
-        var exp10: i64 = expIn
-        for (mant % 10) == 0 && exp10 < 9 limit 16 {
-            mant = mant / 10
-            exp10 +%= 1
-        }
-        if exp10 < -9 || exp10 > 9 {
-            return 0
-        }
-        let sm: u64 = isNeg ? ((0 -% mant) & 0x00FF_FFFF) : (mant & 0x00FF_FFFF)
-        ((sm << 8) | ((exp10 as u64) & 0xFF)) | 0x1_0000_0000
+        SemaLit.finishPackedFloat(mantIn: mantIn, expIn: expIn, isNeg: isNeg)
     }
 }

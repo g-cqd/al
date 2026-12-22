@@ -1,14 +1,9 @@
-/// Sound LLVM-IR pass for eliminating redundant nested `ConstantTime__beginTimingSafe` / `endTimingSafe` scopes.
-///
-/// Security invariant: whenever a function `F` acquires `outerTok = ConstantTime__beginTimingSafe()` in its
-/// entry block and every use of `outerTok` is `ConstantTime__endTimingSafe(outerTok)` immediately followed by
-/// `ret`, `PSTATE.DIT == 1` holds inductively throughout `F`. Pinning CT boundary functions (those called from
-/// non-CT code) during `function(sroa),cgscc(inline)` lets internal CT helpers (`rotl32`, `quarterRound`,
-/// `block`, `rotr`, `ch`, `maj`, `compressBlock`, `SipState.round`, ...) inline into `F` so every redundant
-/// nested `(begin, end)` pair is provably erased while preserving `F`'s outer `PSTATE.DIT` + `csdb` guard 100%!
+/// Sound LLVM-IR optimization pass helpers: redundant nested `ConstantTime` DIT scope elimination,
+/// LLVM New Pass Manager configuration, and dead-function pruning before verification/codegen.
 mod compiler.driver.al_pure_llvm_opt
 
 use compiler.driver.al_pure_capi_rt_core
+use compiler.driver.al_pure_fs
 
 native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
 
@@ -241,4 +236,92 @@ pub struct PureLlvmOpt {
         PureLlvmOpt.setAttr(ops, ctx: ctx, fnVal: beginFn, "alwaysinline", len: 12, add: true)
         PureLlvmOpt.setAttr(ops, ctx: ctx, fnVal: endFn, "alwaysinline", len: 12, add: true)
     }
+
+    /// Maps optimization level (`0..3`) to the LLVM New Pass Manager pipeline string.
+    pub static fun optPassForLevel(_ optLevel: u32) -> Str {
+        switch optLevel {
+            case 0 { "" }
+            case 1 { "default<O1>" }
+            case 3 { "default<O3>" }
+            default { "default<O2>" }
+        }
+    }
+
+    private static fun setPassOpt(_ lib: Str, pbo: u64, _ name: Str) {
+        let sym: Str = dlsym(lib, name)
+        if unsafe { UnsafeRawBuffer.pointerToU64(sym) } != 0 {
+            let _r: u64 = unsafe { UnsafeRawBuffer.call2(sym, pbo, 1) }
+        }
+    }
+
+    /// Enables vectorization, loop unrolling, interleaving, and call-graph profiling at `-O2`/`-O3`.
+    pub static fun configurePassBuilder(_ lib: Str, pbo: u64, optLevel: u32) {
+        if optLevel < 2 {
+            return
+        }
+        PureLlvmOpt.setPassOpt(lib, pbo: pbo, "LLVMPassBuilderOptionsSetLoopInterleaving")
+        PureLlvmOpt.setPassOpt(lib, pbo: pbo, "LLVMPassBuilderOptionsSetLoopVectorization")
+        PureLlvmOpt.setPassOpt(lib, pbo: pbo, "LLVMPassBuilderOptionsSetSLPVectorization")
+        PureLlvmOpt.setPassOpt(lib, pbo: pbo, "LLVMPassBuilderOptionsSetLoopUnrolling")
+        PureLlvmOpt.setPassOpt(lib, pbo: pbo, "LLVMPassBuilderOptionsSetCallGraphProfile")
+    }
+
+    /// Runs the DIT prepass and LLVM New Pass Manager pipeline `passes` on `modVal`.
+    pub static fun runOptPasses(_ lib: Str, modVal: u64, tmVal: u64, optLevel: u32, _ passes: Str) -> bool {
+        if unsafe { UnsafeRawBuffer.stringByte(passes, at: 0) } == 0 {
+            return true
+        }
+        PureLlvmOpt.runDitPrepass(lib, modVal: modVal, tmVal: tmVal, optLevel: optLevel)
+        let pbo: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMCreatePassBuilderOptions")) }
+        PureLlvmOpt.configurePassBuilder(lib, pbo: pbo, optLevel: optLevel)
+        let err: u64 = unsafe { UnsafeRawBuffer.call4(
+                dlsym(lib, "LLVMRunPasses"), modVal, UnsafeRawBuffer.pointerToU64(passes), tmVal, pbo
+            ) }
+        let _dp: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposePassBuilderOptions"), pbo) }
+        if err != 0 {
+            let msg: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMGetErrorMessage"), err) }
+            PureFS.printStr("al-pure-llvm: LLVMRunPasses failed: ")
+            if msg != 0 {
+                PureFS.printStr(unsafe { UnsafeRawBuffer.u64ToPointer(msg) })
+                let _dm: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeErrorMessage"), msg) }
+            }
+            PureFS.printStr("\n")
+            return false
+        }
+        true
+    }
+
+    /// Strips all unreferenced `internal` runtime helpers and unused external declarations from `modVal`
+    /// prior to `LLVMVerifyModule` and optimization passes.
+    pub static fun pruneDeadModuleFns(_ api: Span<u64>, modVal: u64) {
+        if api.count < 107 || api[104] == 0 {
+            return
+        }
+        for _pass in 0..3 {
+            var removed: u32 = 0
+            var cur: u64 = PureCapiRtCore.c1(api[101], modVal)
+            for cur != 0 limit 16_384 {
+                let nxt: u64 = PureCapiRtCore.c1(api[102], cur)
+                if PureCapiRtCore.c1(api[103], cur) == 0 {
+                    let isDecl: bool = (PureCapiRtCore.c1(api[106], cur) & 0xFFFF_FFFF) != 0
+                    let link = (PureCapiRtCore.c1(api[105], cur) & 0xFFFF_FFFF) as u32
+                    if isDecl || link == 8 {
+                        let _df: u64 = PureCapiRtCore.c1(api[104], cur)
+                        removed +%= 1
+                    }
+                }
+                cur = nxt
+            }
+            if removed == 0 {
+                break
+            }
+        }
+    }
+}
+
+test "PureLlvmOpt optPassForLevel maps levels 0..3 to expected LLVM pipelines" {
+    expect(PureLlvmOpt.optPassForLevel(0) == "")
+    expect(PureLlvmOpt.optPassForLevel(1) == "default<O1>")
+    expect(PureLlvmOpt.optPassForLevel(2) == "default<O2>")
+    expect(PureLlvmOpt.optPassForLevel(3) == "default<O3>")
 }

@@ -1,7 +1,7 @@
 // style:disable:file naming_convention -- C-ABI benchmark entrypoints `generate_3x3`/`solve_3x3` linked by bench_al.c
 safe mod aemi.benchmarks.taquin_solver
 
-/// Pure generic board-dimension protocol (zero `#` or `const` annotations!).
+/// Pure generic board-dimension protocol (no `#` or `const` annotations).
 pub protocol BoardWidth {
     static fun width() -> usize
 }
@@ -83,7 +83,9 @@ pub struct TaquinEngine<W: BoardWidth> {
                     board = TaquinEngine<W>.swap_cells(board, rem, j)
                     rem -= 1
                 }
-                if TaquinEngine<W>.is_solvable(board) { break }
+                if TaquinEngine<W>.is_solvable(board) {
+                    break
+                }
             }
             out[idx] = board
             checksum = checksum ^ board
@@ -95,7 +97,9 @@ pub struct TaquinEngine<W: BoardWidth> {
     spec { effects div } {
         stats[0] = stats[0] +% 1
         let f: u32 = g +% md +% lc
-        if f > bound { return f }
+        if f > bound {
+            return f
+        }
         if md == 0 {
             stats[1] = g as u64
             return 0
@@ -103,7 +107,9 @@ pub struct TaquinEngine<W: BoardWidth> {
         var min_over: u32 = TaquinEngine<W>.inf()
         for d in 0..4 {
             let dir = d as u8
-            if last_dir < 4 && dir == (last_dir ^ 1) { continue }
+            if last_dir < 4 && dir == (last_dir ^ 1) {
+                continue
+            }
             let next: usize = TaquinEngine<W>.step_blank(blank, dir: dir)
             if next < W.width() * W.width() {
                 let tile: u8 = TaquinEngine<W>.get_tile(board, at: next)
@@ -115,7 +121,9 @@ pub struct TaquinEngine<W: BoardWidth> {
                     path_out[g as usize] = dir
                     return 0
                 }
-                if t < min_over { min_over = t }
+                if t < min_over {
+                    min_over = t
+                }
             }
         }
         min_over
@@ -133,8 +141,12 @@ pub struct TaquinEngine<W: BoardWidth> {
         var bound: u32 = md +% lc
         for true {
             let t: u32 = TaquinEngine<W>.ida_dfs(board, blank: blank, md: md, lc: lc, g: 0, bound: bound, last_dir: 4, &path_out, &stats)
-            if t == 0 { return stats[1] as u32 }
-            if t >= TaquinEngine<W>.inf() { return TaquinEngine<W>.inf() }
+            if t == 0 {
+                return stats[1] as u32
+            }
+            if t >= TaquinEngine<W>.inf() {
+                return TaquinEngine<W>.inf()
+            }
             bound = t
         }
         TaquinEngine<W>.inf()

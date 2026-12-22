@@ -24,7 +24,9 @@ pub fun count_newlines_al(_ buf: Span<u8>) -> usize {
         }
     }
     for i < buf.count limit buf.count - i {
-        if buf[i] == 10 { total += 1 }
+        if buf[i] == 10 {
+            total += 1
+        }
         i += 1
     }
     total

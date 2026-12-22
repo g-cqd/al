@@ -67,7 +67,9 @@ pub struct PureDevTools {
             return false
         }
         for i in 0..len {
-            if src[lo +% i] != unsafe { UnsafeRawBuffer.stringByte(pat, at: i as u64) } { return false }
+            if src[lo +% i] != unsafe { UnsafeRawBuffer.stringByte(pat, at: i as u64) } {
+                return false
+            }
         }
         true
     }

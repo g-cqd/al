@@ -3,10 +3,10 @@ safe mod src.app.api
 
 use al.std.core.bytes
 use al.std.core.tape
-use al.std.http.auth
-use al.std.http.types
 use al.std.encoding.json.json
 use al.std.encoding.json.query
+use al.std.http.auth
+use al.std.http.types
 use al.std.time.clock
 use src.app.bytes
 use src.app.jwt
@@ -26,12 +26,24 @@ pub struct Api {
         let s404: Span<u8> = " 404 Not Found\r\n"
         let s503: Span<u8> = " 503 Service Unavailable\r\n"
         let s500: Span<u8> = " 500 Internal Server Error\r\n"
-        if status == 200 { return AppBytes.put(&tx, at: pos, s200) }
-        if status == 201 { return AppBytes.put(&tx, at: pos, s201) }
-        if status == 400 { return AppBytes.put(&tx, at: pos, s400) }
-        if status == 401 { return AppBytes.put(&tx, at: pos, s401) }
-        if status == 404 { return AppBytes.put(&tx, at: pos, s404) }
-        if status == 503 { return AppBytes.put(&tx, at: pos, s503) }
+        if status == 200 {
+            return AppBytes.put(&tx, at: pos, s200)
+        }
+        if status == 201 {
+            return AppBytes.put(&tx, at: pos, s201)
+        }
+        if status == 400 {
+            return AppBytes.put(&tx, at: pos, s400)
+        }
+        if status == 401 {
+            return AppBytes.put(&tx, at: pos, s401)
+        }
+        if status == 404 {
+            return AppBytes.put(&tx, at: pos, s404)
+        }
+        if status == 503 {
+            return AppBytes.put(&tx, at: pos, s503)
+        }
         AppBytes.put(&tx, at: pos, s500)
     }
 
@@ -44,7 +56,12 @@ pub struct Api {
         var p: usize = start
         let v10: Span<u8> = "HTTP/1.0"
         let v11: Span<u8> = "HTTP/1.1"
-        if version == 1 { p = AppBytes.put(&tx, at: p, v10) } else { p = AppBytes.put(&tx, at: p, v11) }
+        if version == 1 {
+            p = AppBytes.put(&tx, at: p, v10)
+        }
+        else {
+            p = AppBytes.put(&tx, at: p, v11)
+        }
         p = Api.putStatusLine(&tx, at: p, status)
         let ct: Span<u8> = "Content-Type: application/json\r\nContent-Length: "
         p = AppBytes.put(&tx, at: p, ct)
@@ -110,7 +127,9 @@ pub struct Api {
             return Api.respond(&tx, at: start, version: version, keepAlive: keepAlive, status: 503, out, bodyLength: n, date29)
         }
         var up: i64 = Clock.unixSeconds() - (ctx[7] as i64)
-        if up < 0 { up = 0 }
+        if up < 0 {
+            up = 0
+        }
         let a: Span<u8> = "{\"status\":\"ok\",\"db\":\"ok\",\"uptime_s\":"
         let b: Span<u8> = "}"
         var n: usize = AppBytes.put(&out, at: 0, a)
@@ -128,7 +147,12 @@ pub struct Api {
         var p: usize = start
         let v10: Span<u8> = "HTTP/1.0"
         let v11: Span<u8> = "HTTP/1.1"
-        if version == 1 { p = AppBytes.put(&tx, at: p, v10) } else { p = AppBytes.put(&tx, at: p, v11) }
+        if version == 1 {
+            p = AppBytes.put(&tx, at: p, v10)
+        }
+        else {
+            p = AppBytes.put(&tx, at: p, v11)
+        }
         p = Api.putStatusLine(&tx, at: p, status)
         let ct: Span<u8> = "Content-Type: application/json\r\nContent-Length: "
         p = AppBytes.put(&tx, at: p, ct)
@@ -189,7 +213,9 @@ pub struct Api {
     private static fun findAuthorization(_ rx: Span<u8>, _ headers: Span<u64>, count: usize) -> u64 {
         let name: Span<u8> = "authorization"
         for i in 0..count {
-            if i >= headers.count { break }
+            if i >= headers.count {
+                break
+            }
             let e: u64 = headers[i]
             let nl = ((e >> 20) & 0xFFF) as usize
             let no = (e & 0xF_FFFF) as usize
@@ -263,14 +289,20 @@ pub struct Api {
         // trim ASCII whitespace
         var s: usize = 0
         var e: usize = rawLen
-        for s < e && (bodyBuf[s] == 32 || bodyBuf[s] == 9 || bodyBuf[s] == 10 || bodyBuf[s] == 13) limit e - s { s = s + 1 }
-        for e > s && (bodyBuf[e - 1] == 32 || bodyBuf[e - 1] == 9 || bodyBuf[e - 1] == 10 || bodyBuf[e - 1] == 13) limit e - s { e = e - 1 }
+        for s < e && (bodyBuf[s] == 32 || bodyBuf[s] == 9 || bodyBuf[s] == 10 || bodyBuf[s] == 13) limit e - s {
+            s = s + 1
+        }
+        for e > s && (bodyBuf[e - 1] == 32 || bodyBuf[e - 1] == 9 || bodyBuf[e - 1] == 10 || bodyBuf[e - 1] == 13) limit e - s {
+            e = e - 1
+        }
         if e == s {
             return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 400, required, date29, &out)
         }
         var chars: usize = 0
         for i in s..e {
-            if (bodyBuf[i] & 0xC0) != 0x80 { chars = chars + 1 }
+            if (bodyBuf[i] & 0xC0) != 0x80 {
+                chars = chars + 1
+            }
         }
         if chars > 500 {
             let m: Span<u8> = "body must be at most 500 characters"

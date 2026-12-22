@@ -1,9 +1,9 @@
 // style:disable:file parameter_count,naming_convention -- C-ABI worker entrypoint `al_twelve_run_worker` passing pre-allocated arenas
 safe mod src.server.worker
 
-use al.std.time.clock
-use al.std.net.reactor
 use al.std.http.types
+use al.std.net.reactor
+use al.std.time.clock
 use src.app.sqlite
 use src.server.slab
 
@@ -30,18 +30,26 @@ pub struct Worker {
     }
 
     private static fun admit(metadata: inout Span<u64>, control: inout Span<u64>, wheel: inout Span<u32>, changes: inout Span<u8>, slots: usize, clientFileDescriptor: i32, nowNanoseconds: u64) {
-        if clientFileDescriptor < 0 { return }
+        if clientFileDescriptor < 0 {
+            return
+        }
         let slot: usize = ConnectionSlab.allocateSlot(&metadata, &control, &wheel, &changes, slots: slots, fileDescriptor: clientFileDescriptor, nowNanoseconds: nowNanoseconds)
-        if slot >= slots { Reactor.closeFileDescriptor(clientFileDescriptor) }
+        if slot >= slots {
+            Reactor.closeFileDescriptor(clientFileDescriptor)
+        }
     }
 
     /// Drains up to 256 atomic 4-byte client fds from the `SOCK_DGRAM` handoff socketpair.
     private static fun acceptHandoff(handoffFileDescriptor: i32, slots: usize, metadata: inout Span<u64>, control: inout Span<u64>, wheel: inout Span<u32>, changes: inout Span<u8>, nowNanoseconds: u64) {
         var fdBuffer = Span<u8>(capacity: 4)
         for _ in 0..256 {
-            if control[4] != 0 || control[11] != 0 { break }
+            if control[4] != 0 || control[11] != 0 {
+                break
+            }
             let got: i64 = Reactor.receiveNonblocking(handoffFileDescriptor, &fdBuffer, length: 4)
-            if got != 4 { break }
+            if got != 4 {
+                break
+            }
             let fdBits: u32 = (fdBuffer[0] as u32) | ((fdBuffer[1] as u32) << 8) | ((fdBuffer[2] as u32) << 16) | ((fdBuffer[3] as u32) << 24)
             let clientFileDescriptor = fdBits as i32
             if clientFileDescriptor >= 0 {
@@ -54,9 +62,13 @@ pub struct Worker {
     /// Accepts up to 256 pending connections directly from this worker's `SO_REUSEPORT` listen socket.
     private static fun acceptDirect(listenFileDescriptor: i32, slots: usize, metadata: inout Span<u64>, control: inout Span<u64>, wheel: inout Span<u32>, changes: inout Span<u8>, nowNanoseconds: u64) {
         for _ in 0..256 {
-            if control[4] != 0 || control[11] != 0 { break }
+            if control[4] != 0 || control[11] != 0 {
+                break
+            }
             let clientFileDescriptor: i32 = Reactor.acceptNonblocking(listenFileDescriptor)
-            if clientFileDescriptor < 0 { break }
+            if clientFileDescriptor < 0 {
+                break
+            }
             Reactor.tuneTCPFileDescriptor(clientFileDescriptor)
             Worker.admit(&metadata, &control, &wheel, &changes, slots: slots, clientFileDescriptor: clientFileDescriptor, nowNanoseconds: nowNanoseconds)
         }
@@ -109,9 +121,13 @@ pub struct Worker {
             }
             return
         }
-        if udata < 10 { return }
+        if udata < 10 {
+            return
+        }
         let slot = (udata - 10) as usize
-        if slot >= slots { return }
+        if slot >= slots {
+            return
+        }
         if Reactor.eventFilter(events, index: index) == Reactor.eventFilterWrite {
             ConnectionSlab.flushTransmit(&metadata, &control, &wheel, &changes, &transmitArena, slot: slot)
             return
@@ -137,13 +153,19 @@ pub struct Worker {
     ) throws(ReactorError) -> u64 {
         var ctx = Span<u64>(capacity: 9)
         let db: u64 = Sqlite.open(dbPath, exclusive: headerTimeoutMilliseconds == 10_001)
-        if db == 0 { return 0 }
-        if !Worker.prepareAll(db, &ctx) { return 0 }
+        if db == 0 {
+            return 0
+        }
+        if !Worker.prepareAll(db, &ctx) {
+            return 0
+        }
         ctx[8] = headerTimeoutMilliseconds >= 10_001 ? 1 : 0
         var work = Span<u8>(capacity: 40_960)
 
         let kq: i32 = kqueue()
-        if kq < 0 { return 0 }
+        if kq < 0 {
+            return 0
+        }
         defer { Reactor.closeFileDescriptor(kq) }
 
         var events = Span<u8>(capacity: 8_192)
@@ -166,14 +188,18 @@ pub struct Worker {
 
         let limits = HTTPLimits.defaults
         for true limit 100_000_000_000 {
-            if Worker.checkDrain(listenFileDescriptor: handoffFileDescriptor, drainFlag, &control, &changes) { break }
+            if Worker.checkDrain(listenFileDescriptor: handoffFileDescriptor, drainFlag, &control, &changes) {
+                break
+            }
             let changeCount: i32 = control[5] <= 128 ? (control[5] as i32) : 128
             control[5] = 0
             let n: i32 = kevent(kq, changes, changeCount, &events, 256, timespec)
             let nowNanoseconds: u64 = Clock.nowNanoseconds()
             Worker.refreshDate(nowNanoseconds: nowNanoseconds, &date29, &clocks)
             let _swept: u32 = ConnectionSlab.advanceWheel(&metadata, &control, &wheel, &changes, slots: slots, date29, nowNanoseconds: nowNanoseconds)
-            if n <= 0 { continue }
+            if n <= 0 {
+                continue
+            }
             let count: usize = (n as usize) <= 256 ? (n as usize) : 256
             for i in 0..count {
                 Worker.handleEvent(

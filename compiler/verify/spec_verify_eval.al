@@ -76,6 +76,80 @@ pub struct SpecEval {
         0xFFFF_FFFF
     }
 
+    /// Copies `srcEnv` into `dstEnv`.
+    pub static fun copyEnv(_ srcEnv: Span<u64>, dstEnv: inout Span<u64>) {
+        let n: usize = srcEnv.count < dstEnv.count ? srcEnv.count : dstEnv.count
+        for i in 0..n {
+            dstEnv[i] = srcEnv[i]
+        }
+    }
+
+    private static fun joinSlot(env: inout Span<u64>, b: usize, _ altEnv: Span<u64>, k: u32) {
+        let ab: usize = SpecEval.findVar(altEnv, k: k)
+        if ab == 0xFFFF_FFFF {
+            env[b +% 3] = 7
+            return
+        }
+        let u: u64 = env[b +% 3] | altEnv[ab +% 3]
+        if (u & 3) != 0 {
+            env[b +% 3] = u
+            return
+        }
+        let aLo = env[b +% 1] as i64
+        let aHi = env[b +% 2] as i64
+        let bLo = altEnv[ab +% 1] as i64
+        let bHi = altEnv[ab +% 2] as i64
+        env[b +% 1] = (aLo < bLo ? aLo : bLo) as u64
+        env[b +% 2] = (aHi > bHi ? aHi : bHi) as u64
+        env[b +% 3] = u
+    }
+
+    /// Joins two branch environments `envT` and `envE` soundly into `env`.
+    pub static fun joinEnvs(env: inout Span<u64>, _ envT: Span<u64>, _ envE: Span<u64>) {
+        SpecEval.copyEnv(envT, &env)
+        let n = env[0] as usize
+        for i in 0..n {
+            let b: usize = 4 +% (i *% 4)
+            if b +% 3 < env.count {
+                SpecEval.joinSlot(&env, b: b, envE, k: env[b] as u32)
+            }
+        }
+    }
+
+    /// Returns `true` iff any bounded variable in `env` has an empty (`lo > hi`) interval.
+    pub static fun hasEmptyInterval(_ env: Span<u64>) -> bool {
+        let n = env[0] as usize
+        for i in 0..n {
+            let b: usize = 4 +% (i *% 4)
+            if b +% 3 < env.count && (env[b +% 3] & 3) == 0 && (env[b +% 1] as i64) > (env[b +% 2] as i64) {
+                return true
+            }
+        }
+        false
+    }
+
+    /// Merges one branch return interval `tmp` into `out`; returns `true`.
+    pub static fun mergeRet(out: inout Span<u64>, hasIn: bool, _ tmp: Span<u64>) -> bool {
+        if (tmp[2] & 3) != 0 {
+            out[2] |= tmp[2]
+            return true
+        }
+        if !hasIn {
+            out[0] = tmp[0]
+            out[1] = tmp[1]
+            out[2] = tmp[2]
+            return true
+        }
+        if (tmp[0] as i64) < (out[0] as i64) {
+            out[0] = tmp[0]
+        }
+        if (tmp[1] as i64) > (out[1] as i64) {
+            out[1] = tmp[1]
+        }
+        out[2] |= tmp[2] & 4
+        true
+    }
+
     pub static fun narrowVar(env: inout Span<u64>, k: u32, nLo: i64, nHi: i64, nUb: u32) {
         let b: usize = SpecEval.findVar(env, k: k)
         if b == 0xFFFF_FFFF {

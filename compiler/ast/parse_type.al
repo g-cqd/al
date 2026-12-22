@@ -208,6 +208,58 @@ pub struct AstTypeParser {
         AstArena.alloc(&ast, &st, kind: AstKind.callArgument(), aux: 0, tok: 0, a: clsVal, b: 0)
     }
 
+    /// Returns `true` when `*` starts a new line AND is tightly attached to its operand (`*p = v`),
+    /// so semicolon-free `al` parses it as a new dereference statement rather than binary multiply.
+    pub static fun isNewlinePrefixStar(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>, op: u32) -> bool {
+        let idx = st[0] as usize
+        if op != 54 || idx == 0 || idx +% 1 >= tokens.count || !tokenAdjacent(tokens[idx +% 1]) {
+            return false
+        }
+        let prevEnd: usize = tokenOffset(tokens[idx -% 1]) +% tokenLength(tokens[idx -% 1])
+        let curOff: usize = tokenOffset(tokens[idx])
+        if curOff > src.count || prevEnd >= curOff {
+            return false
+        }
+        for i in prevEnd..curOff {
+            if src[i] == 10 {
+                return true
+            }
+        }
+        false
+    }
+
+    /// Pops pending binary operators with binding power `>= minPrec` onto `lhs`.
+    pub static fun popPendingBinops(
+        ast: inout Span<u32>, st: inout Span<u32>, _ valStack: Span<u32>, _ opStack: Span<u32>,
+        _ tokStack: Span<u32>, _ precStack: Span<u32>, spBox: inout Span<u64>, minPrec: u32, lhsIn: u32
+    ) -> u32 {
+        var lhs: u32 = lhsIn
+        var sp = spBox[0] as usize
+        for sp > 0 && precStack[sp -% 1] >= minPrec limit 64 {
+            sp -%= 1
+            lhs = AstArena.alloc(&ast, &st, kind: AstKind.binary(), aux: opStack[sp], tok: tokStack[sp], a: valStack[sp], b: lhs)
+        }
+        spBox[0] = sp as u64
+        lhs
+    }
+
+    /// Parses a bare trailing closure call (`foo { ... }`) without parentheses.
+    pub static fun parseBareTrailingCall(
+        _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, expr: u32, cur: u64
+    ) -> u32 {
+        let ek: u32 = AstArena.nodeKind(ast, expr)
+        if tokenNewline(cur) || st[5] != 0 || (ek != AstKind.ident() && ek != AstKind.member()) {
+            return 0
+        }
+        let trArg: u32 = AstTypeParser.tryParseTrailingNoop(tokens, &ast, &st)
+        if trArg == 0 {
+            return 0
+        }
+        let argOff: u32 = st[2]
+        AstArena.pushExtra(&extra, &st, trArg)
+        AstArena.alloc(&ast, &st, kind: AstKind.call(), aux: 1, tok: AstArena.nodeToken(ast, trArg), a: expr, b: argOff)
+    }
+
     pub static fun parseExclusiveArgPrefix(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
         if AstFamily1.isExclusiveArgument(tokens, st) {
             let _m: u32 = AstArena.bump(tokens, &st)

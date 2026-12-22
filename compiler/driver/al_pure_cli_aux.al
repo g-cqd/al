@@ -332,16 +332,35 @@ pub struct PureCliAux {
         }
         PureCliAux.parseExecMode(modeStr)
     }
+    /// Maps feature flags (`--single-thread`, `--whole-program`, `--cert-ct`, etc.) into the CLI flag bitmask.
     pub static fun parseFeatureFlag(_ arg: Str, curFlags: u32) -> u32 {
-        if PureFS.strEquals(arg, "--single-thread") { return curFlags | 8 }
-        if PureFS.strEquals(arg, "--allow-legacy-naming") { return curFlags | 16 }
-        if PureFS.strEquals(arg, "--certify-rup") { return curFlags | 128 }
-        if PureFS.strEquals(arg, "--whole-program") { return curFlags | 256 }
-        if PureFS.strEquals(arg, "--opt-notes") { return curFlags | 512 }
-        if PureFS.strEquals(arg, "--split-secrets-dmp") { return curFlags | 1024 }
-        if PureFS.strEquals(arg, "--check") { return curFlags | 4096 }
-        if PureFS.strEquals(arg, "-i") || PureFS.strEquals(arg, "--in-place") { return curFlags | 8192 }
-        if PureFS.strEquals(arg, "--cert-ct") { return curFlags | 16_384 }
+        if PureFS.strEquals(arg, "--single-thread") {
+            return curFlags | 8
+        }
+        if PureFS.strEquals(arg, "--allow-legacy-naming") {
+            return curFlags | 16
+        }
+        if PureFS.strEquals(arg, "--certify-rup") {
+            return curFlags | 128
+        }
+        if PureFS.strEquals(arg, "--whole-program") {
+            return curFlags | 256
+        }
+        if PureFS.strEquals(arg, "--opt-notes") {
+            return curFlags | 512
+        }
+        if PureFS.strEquals(arg, "--split-secrets-dmp") {
+            return curFlags | 1024
+        }
+        if PureFS.strEquals(arg, "--check") {
+            return curFlags | 4096
+        }
+        if PureFS.strEquals(arg, "-i") || PureFS.strEquals(arg, "--in-place") {
+            return curFlags | 8192
+        }
+        if PureFS.strEquals(arg, "--cert-ct") {
+            return curFlags | 16_384
+        }
         curFlags
     }
 

@@ -188,7 +188,9 @@ pub struct PureScript {
         let n: usize = PureFS.strLength(code)
         var raw = Span<u8>(stack: 8192)
         let lim: usize = n <= raw.count ? n : raw.count
-        for i in 0..lim { raw[i] = unsafe { UnsafeRawBuffer.stringByte(code, at: i as u64) } }
+        for i in 0..lim {
+            raw[i] = unsafe { UnsafeRawBuffer.stringByte(code, at: i as u64) }
+        }
         var wrapped = Span<u8>(stack: 16_384)
         let wLen: usize = PureScript.wrapScriptBody(raw, len: lim, &wrapped)
         var tmpPath = Span<u8>(stack: 64)

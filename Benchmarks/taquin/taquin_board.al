@@ -1,7 +1,7 @@
 // style:disable:file naming_convention -- C-ABI benchmark entrypoints `taquin3_verify`/`taquin4_verify` linked by bench_al.c
 mod aemi.benchmarks.taquin_board
 
-/// Pure generic board-dimension protocol — zero `#` or `const` annotations!
+/// Pure generic board-dimension protocol with zero `#` or `const` annotations.
 /// `al` automatically infers compile-time invariants from pure conforming implementations.
 pub protocol BoardWidth {
     static fun width() -> usize
@@ -39,7 +39,7 @@ pub struct Taquin<W: BoardWidth> {
     pub static fun get_tile(_ board: u64, at pos: usize) -> u8
     spec {
         requires pos < W.width() * W.width()
-        ensures  result <= 15
+        ensures result <= 15
     } {
         ((board >> ((pos as u64) * 4)) & 15) as u8
     }
@@ -47,7 +47,7 @@ pub struct Taquin<W: BoardWidth> {
     pub static fun swap_cells(_ board: u64, _ a: usize, _ b: usize) -> u64
     spec {
         requires a < W.width() * W.width() && b < W.width() * W.width()
-        ensures  (a == b) ==> (result == board)
+        ensures (a == b) ==> (result == board)
     } {
         let sa: u64 = (a as u64) * 4
         let sb: u64 = (b as u64) * 4
@@ -70,7 +70,9 @@ pub struct Taquin<W: BoardWidth> {
         ensures result < W.width() * W.width()
     } {
         for i in 0..(W.width() * W.width()) {
-            if Taquin<W>.get_tile(board, at: i) == 0 { return i }
+            if Taquin<W>.get_tile(board, at: i) == 0 {
+                return i
+            }
         }
         0
     }
@@ -78,9 +80,9 @@ pub struct Taquin<W: BoardWidth> {
     pub static fun abs_diff(_ a: u32, _ b: u32) -> u32
     spec {
         requires a <= 15 && b <= 15
-        ensures  result <= 15
-        ensures  (a >= b) ==> (result == a - b)
-        ensures  (a < b) ==> (result == b - a)
+        ensures result <= 15
+        ensures (a >= b) ==> (result == a - b)
+        ensures (a < b) ==> (result == b - a)
     } {
         a >= b ? (a - b) : (b - a)
     }
@@ -88,7 +90,7 @@ pub struct Taquin<W: BoardWidth> {
     pub static fun tile_manhattan(_ tile: u8, at pos: usize) -> u32
     spec {
         requires pos < W.width() * W.width() && (tile as usize) < W.width() * W.width()
-        ensures  result <= 6
+        ensures result <= 6
     } {
         if tile == 0 {
             0
@@ -105,7 +107,9 @@ pub struct Taquin<W: BoardWidth> {
         var total: u32 = 0
         for pos in 0..cells invariant total <= 6 * (pos as u32) {
             let tile: u8 = Taquin<W>.get_tile(board, at: pos)
-            if (tile as usize) < cells { total += Taquin<W>.tile_manhattan(tile, at: pos) }
+            if (tile as usize) < cells {
+                total += Taquin<W>.tile_manhattan(tile, at: pos)
+            }
         }
         total
     }
@@ -113,7 +117,7 @@ pub struct Taquin<W: BoardWidth> {
     pub static fun row_conflict(_ board: u64, row r: usize) -> u32
     spec {
         requires r < W.width()
-        ensures  result <= 8 * (W.width() as u32)
+        ensures result <= 8 * (W.width() as u32)
     } {
         let base: usize = r * W.width()
         let lo = (base + 1) as u8
@@ -124,7 +128,9 @@ pub struct Taquin<W: BoardWidth> {
             if t1 >= lo && t1 <= hi {
                 for j in (i + 1)..W.width() invariant c <= 8 * (i as u32) + 2 * (j as u32) {
                     let t2: u8 = Taquin<W>.get_tile(board, at: base + j)
-                    if t2 >= lo && t2 <= hi && t1 > t2 { c += 2 }
+                    if t2 >= lo && t2 <= hi && t1 > t2 {
+                        c += 2
+                    }
                 }
             }
         }
@@ -134,7 +140,7 @@ pub struct Taquin<W: BoardWidth> {
     pub static fun col_conflict(_ board: u64, col: usize) -> u32
     spec {
         requires col < W.width()
-        ensures  result <= 8 * (W.width() as u32)
+        ensures result <= 8 * (W.width() as u32)
     } {
         let w8 = W.width() as u8
         let col8 = col as u8
@@ -144,7 +150,9 @@ pub struct Taquin<W: BoardWidth> {
             if t1 != 0 && ((t1 - 1) % w8) == col8 {
                 for j in (i + 1)..W.width() invariant c <= 8 * (i as u32) + 2 * (j as u32) {
                     let t2: u8 = Taquin<W>.get_tile(board, at: j * W.width() + col)
-                    if t2 != 0 && ((t2 - 1) % w8) == col8 && t1 > t2 { c += 2 }
+                    if t2 != 0 && ((t2 - 1) % w8) == col8 && t1 > t2 {
+                        c += 2
+                    }
                 }
             }
         }
@@ -167,7 +175,9 @@ pub struct Taquin<W: BoardWidth> {
             if a != 0 {
                 for j in (i + 1)..(W.width() * W.width()) invariant inv <= 16 * (i as u32) + (j as u32) {
                     let b: u8 = Taquin<W>.get_tile(board, at: j)
-                    if b != 0 && a > b { inv += 1 }
+                    if b != 0 && a > b {
+                        inv += 1
+                    }
                 }
             }
         }
@@ -176,7 +186,9 @@ pub struct Taquin<W: BoardWidth> {
 
     pub static fun is_solvable(_ board: u64) -> bool {
         let inv: u32 = Taquin<W>.inversions(board)
-        if (W.width() & 1) == 1 { return (inv & 1) == 0 }
+        if (W.width() & 1) == 1 {
+            return (inv & 1) == 0
+        }
         let blank: usize = Taquin<W>.find_blank(board)
         let row_from_bottom: usize = W.width() - (blank / W.width())
         ((row_from_bottom & 1) == 1) == ((inv & 1) == 0)
@@ -188,9 +200,15 @@ pub struct Taquin<W: BoardWidth> {
     } {
         let x: usize = blank % W.width()
         let y: usize = blank / W.width()
-        if dir == 0 { return x > 0 ? (blank - 1) : 99 }
-        if dir == 1 { return (x + 1) < W.width() ? (blank + 1) : 99 }
-        if dir == 2 { return y > 0 ? (blank - W.width()) : 99 }
+        if dir == 0 {
+            return x > 0 ? (blank - 1) : 99
+        }
+        if dir == 1 {
+            return (x + 1) < W.width() ? (blank + 1) : 99
+        }
+        if dir == 2 {
+            return y > 0 ? (blank - W.width()) : 99
+        }
         (y + 1) < W.width() ? (blank + W.width()) : 99
     }
 
@@ -221,7 +239,9 @@ pub struct Taquin<W: BoardWidth> {
         var blank: usize = Taquin<W>.find_blank(board)
         for i in 0..move_len invariant blank < W.width() * W.width() {
             let next: usize = Taquin<W>.step_blank(blank, dir: moves[i])
-            if next >= W.width() * W.width() { return false }
+            if next >= W.width() * W.width() {
+                return false
+            }
             board = Taquin<W>.slide_blank(board, blank: blank, next: next)
             blank = next
         }
@@ -229,7 +249,7 @@ pub struct Taquin<W: BoardWidth> {
     }
 }
 
-/// Pure generic instantiations (`Taquin<Width3>` & `Taquin<Width4>`), each proven by FormalSAT!
+/// Pure generic instantiations (`Taquin<Width3>` and `Taquin<Width4>`), each verified by FormalSAT.
 pub fun taquin3_verify(_ start: u64, _ moves: Span<u8>, move_len: usize) -> bool
 spec { requires move_len <= moves.count } {
     Taquin<Width3>.verify_solution(start, moves, move_len: move_len)

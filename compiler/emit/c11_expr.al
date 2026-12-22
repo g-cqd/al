@@ -366,12 +366,18 @@ pub struct C11ExprEmit {
         C11ExprEmit.emitExpression(src, tokens, ast, extra, baseN, &out, &cur)
         C11Buf.putW(&out, &cur, 0x2B7274702E29, len: 6)
         C11Buf.putB(&out, &cur, 40)
-        if loN != 0 { C11ExprEmit.emitExpression(src, tokens, ast, extra, loN, &out, &cur) } else {
+        if loN != 0 {
+            C11ExprEmit.emitExpression(src, tokens, ast, extra, loN, &out, &cur)
+        }
+        else {
             C11Buf.putB(&out, &cur, 48)
         }
         C11Buf.putW(&out, &cur, 0x756F632E2C29, len: 6)
         C11Buf.putW(&out, &cur, 0x283D746E, len: 4)
-        if hiN != 0 { C11ExprEmit.emitExpression(src, tokens, ast, extra, hiN, &out, &cur) } else {
+        if hiN != 0 {
+            C11ExprEmit.emitExpression(src, tokens, ast, extra, hiN, &out, &cur)
+        }
+        else {
             C11Buf.putB(&out, &cur, 40)
             C11ExprEmit.emitExpression(src, tokens, ast, extra, baseN, &out, &cur)
             C11Buf.putW(&out, &cur, 0x746E756F632E29, len: 7)
@@ -380,7 +386,10 @@ pub struct C11ExprEmit {
             C11Buf.putW(&out, &cur, 0x312B, len: 2)
         }
         C11Buf.putW(&out, &cur, 0x282D29, len: 3)
-        if loN != 0 { C11ExprEmit.emitExpression(src, tokens, ast, extra, loN, &out, &cur) } else {
+        if loN != 0 {
+            C11ExprEmit.emitExpression(src, tokens, ast, extra, loN, &out, &cur)
+        }
+        else {
             C11Buf.putB(&out, &cur, 48)
         }
         C11Buf.putW(&out, &cur, 0x7D29, len: 2)

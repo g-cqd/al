@@ -281,7 +281,10 @@ serialized throws test "HTTP2Exchange runs full pure-al RFC 9113 h2c client/serv
         }
         let hdr: HTTP2FrameHeader = HTTP2Codec.decodeHeader(rx, at: 0)
         if hdr.frameType == HTTP2FrameType.settings {
-            if (hdr.flags & HTTP2Flags.ack) != 0 { gotSettingsAck = true } else {
+            if (hdr.flags & HTTP2Flags.ack) != 0 {
+                gotSettingsAck = true
+            }
+            else {
                 gotSettings = true
             }
         } else if hdr.frameType == HTTP2FrameType.ping && (hdr.flags & HTTP2Flags.ack) != 0 {

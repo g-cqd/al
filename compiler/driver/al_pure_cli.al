@@ -183,7 +183,9 @@ pub struct PureCli {
         PureFePar.dispatch(tmpl, itemCount: fileCount)
         for w in 0..8 {
             let wb: usize = w *% 8
-            for j in 0..5 { rep[j] = rep[j] +% (wStats[wb +% j] as u32) }
+            for j in 0..5 {
+                rep[j] = rep[j] +% (wStats[wb +% j] as u32)
+            }
         }
     }
 
@@ -330,36 +332,6 @@ pub struct PureCli {
         rc
     }
 
-    private static fun hasSubstr4(_ buf: Span<u8>, off: usize, len: usize, b0: u8, b1: u8, b2: u8, b3: u8) -> bool {
-        if len < 4 || off +% len > buf.count { return false }
-        let lim: usize = len -% 3
-        for i in 0..lim {
-            if buf[off +% i] == b0 && buf[off +% i +% 1] == b1 && buf[off +% i +% 2] == b2 && buf[off +% i +% 3] == b3 {
-                return true
-            }
-        }
-        false
-    }
-
-    /// Returns `1` iff the module graph imports macOS ObjC/AppKit/Metal/Window platform modules (`std/platform/{objc,gpu}` or `std/ui/window`).
-    private static fun detectMacUILinkFlags(fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>) -> u32 {
-        for idx in 0..fileCount {
-            let fi = order[idx] as usize
-            let pOff = pathOffs[fi] as usize
-            var pLen: usize = 0
-            for pOff +% pLen < pathPool.count && pathPool[pOff +% pLen] != 0 limit 512 {
-                pLen +%= 1
-            }
-            // Match `m/objc`, `m/gpu/`, or `i/wind` (avoiding false positives like `al_pure_capi_objc.al`!).
-            if PureCli.hasSubstr4(pathPool, off: pOff, len: pLen, 47, 111, 98, 106)
-                || PureCli.hasSubstr4(pathPool, off: pOff, len: pLen, 47, 103, 112, 117)
-                || PureCli.hasSubstr4(pathPool, off: pOff, len: pLen, 47, 119, 105, 110) {
-                return 1
-            }
-        }
-        0
-    }
-
     private static fun runPipeline(
         t0: u64, modeCode: u32, optFlags: u32, outPath: Str, cacheDir: Str, fileCount: usize, _ order: Span<u32>,
         _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ preMeta: Span<u64>
@@ -383,7 +355,7 @@ pub struct PureCli {
         fileMeta[8197] = (symsAddr >> 32) as u32
         fileMeta[8199] = symSt[0]
         fileMeta[8200] = optFlags
-        fileMeta[8201] = PureCli.detectMacUILinkFlags(fileCount: fileCount, order, pathPool, pathOffs)
+        fileMeta[8201] = PureCliTools.detectMacUILinkFlags(fileCount: fileCount, order, pathPool, pathOffs)
         fileMeta[8202] = (preMeta[1] & 0xFFFF_FFFF) as u32
         fileMeta[8203] = (preMeta[1] >> 32) as u32
         fileMeta[8204] = (preMeta[0] & 0xFFFF_FFFF) as u32
@@ -423,17 +395,29 @@ pub struct PureCli {
         rc
     }
 
-    /// Handles standalone subcommands (`bench-suite`, `lsp`, `cert-ct`) that do not run the source pipeline.
+    /// Handles standalone subcommands (`bench-suite`, `lsp`, `repl`, `-e`, direct `.al`, `cert-ct`) that do not run the source pipeline.
     /// Returns `-1` when not matched, else the command exit code (`>= 0`).
     pub static fun tryStandaloneMode(t0: u64, argc: i32, _ argv: Str) -> i32 {
-        if argc < 2 { return -1 }
+        if argc < 2 {
+            return -1
+        }
         let selfBin: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 0) }
         let cmd: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 1) }
-        if PureFS.strEquals(cmd, "bench-suite") { return PureCliAux.dispatchBenchSuite(argc: argc, argv) }
-        if PureFS.strEquals(cmd, "lsp") { return PureDevTools.runLsp() }
-        if PureFS.strEquals(cmd, "repl") { return PureScript.runRepl(selfBin) }
-        if argc >= 3 && PureFS.strEquals(cmd, "-e") { return PureScript.runEval(selfBin, unsafe { UnsafeRawBuffer.argvAt(argv, 2) }) }
-        if PureScript.isAlFilePath(cmd) { return PureScript.runDirectScript(selfBin, cmd) }
+        if PureFS.strEquals(cmd, "bench-suite") {
+            return PureCliAux.dispatchBenchSuite(argc: argc, argv)
+        }
+        if PureFS.strEquals(cmd, "lsp") {
+            return PureDevTools.runLsp()
+        }
+        if PureFS.strEquals(cmd, "repl") {
+            return PureScript.runRepl(selfBin)
+        }
+        if argc >= 3 && PureFS.strEquals(cmd, "-e") {
+            return PureScript.runEval(selfBin, unsafe { UnsafeRawBuffer.argvAt(argv, 2) })
+        }
+        if PureScript.isAlFilePath(cmd) {
+            return PureScript.runDirectScript(selfBin, cmd)
+        }
         if argc >= 3 && PureFS.strEquals(cmd, "cert-ct") {
             return PureCliTools.runCertCt(t0: t0, unsafe { UnsafeRawBuffer.argvAt(argv, 2) })
         }
@@ -443,7 +427,9 @@ pub struct PureCli {
     pub static fun run(argc: i32, _ argv: Str) -> i32 {
         let t0: u64 = PureFS.nowNs()
         let standaloneRc: i32 = PureCli.tryStandaloneMode(t0: t0, argc: argc, argv)
-        if standaloneRc >= 0 { return standaloneRc }
+        if standaloneRc >= 0 {
+            return standaloneRc
+        }
         if argc < 3 {
             PureFS.printStr("usage: al_pure <resolve|lint|check|verify|audit|doc|sarif|pkg|expand|mutate|test|jit|run|build|build-obj|emit-llvm|emit-c|bench|bench-suite> [--auto] [-O0..-O3] [-o out] <files...>\n")
             return 1

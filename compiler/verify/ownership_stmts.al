@@ -75,7 +75,9 @@ pub struct OwnershipStmts {
     }
 
     private static fun pushDefer(_ ast: Span<u32>, stmtNode: u32, state: inout Span<u32>) {
-        if state.count <= 5 { return }
+        if state.count <= 5 {
+            return
+        }
         let dCnt = state[5] as usize
         if 6 +% dCnt < state.count {
             let errBit: u32 = AstArena.nodeAux(ast, stmtNode) != 0 ? 0x8000_0000 : 0
@@ -89,7 +91,9 @@ pub struct OwnershipStmts {
         fromDepth: usize,
         names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>, depth: u32
     ) {
-        if state.count <= 5 { return }
+        if state.count <= 5 {
+            return
+        }
         var cur = state[5] as usize
         for cur > fromDepth limit 16 {
             cur -%= 1
@@ -298,17 +302,6 @@ pub struct OwnershipStmts {
         }
     }
 
-    private static fun walkBranchAndMerge(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
-        arm: u32, _ base: Span<u32>,
-        names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>, depth: u32
-    ) -> bool {
-        let savedN: u32 = state[0]
-        OwnershipStmts.pushArmPatternBindings(src, tokens, ast, extra, arm: arm, &names, &flags, &owners, &state)
-        let exits: bool = OwnershipStmts.walkBranch(src, tokens, ast, extra, syms, AstArena.nodeB(ast, arm), base, &names, &flags, &owners, &state, depth: depth)
-        state[0] = savedN
-        exits
-    }
     private static fun walkSwitch(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ s: u32,
         names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>, depth: u32
@@ -334,7 +327,10 @@ pub struct OwnershipStmts {
             if exits {
                 continue
             }
-            if seen { OwnershipLinear.reportBranchMismatch(src, tokens, count: n, first, flags, &state) } else {
+            if seen {
+                OwnershipLinear.reportBranchMismatch(src, tokens, count: n, first, flags, &state)
+            }
+            else {
                 OwnershipEnv.snapshot(flags, count: n, &first)
             }
             seen = true
@@ -461,7 +457,9 @@ pub struct OwnershipStmts {
         symbolCount: u32, node: u32, ownerToken: u32, isTest: bool
     ) -> u32 {
         let body: u32 = AstArena.nodeB(ast, node)
-        if body == 0 { return 0 }
+        if body == 0 {
+            return 0
+        }
         var names = Span<u64>(stack: 256)
         var flags = Span<u32>(stack: 256)
         var owners = Span<u32>(stack: 256)

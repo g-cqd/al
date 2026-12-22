@@ -223,7 +223,9 @@ pub struct LlvmExprP1 {
             if ovSym != 0xFFFF_FFFF {
                 let ts: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.overloadAliasTargetKey(ovH))
                 let effSym: u32 = ts != 0xFFFF_FFFF ? SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.symbolPackedWord(syms, ts)) : ovSym
-                if effSym != 0xFFFF_FFFF { return SemaTable.symbolReturnOwnerHash(syms, effSym) }
+                if effSym != 0xFFFF_FFFF {
+                    return SemaTable.symbolReturnOwnerHash(syms, effSym)
+                }
             }
         }
         0
@@ -293,12 +295,16 @@ pub struct LlvmExprP1 {
         _ base: LlvmVal, baseN: u32, mtok: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let none = LlvmVal(reg: 0, ty: LlvmTy.voidType())
-        if LlvmExprP1.isBuiltinMemberBase(base.ty.id) { return none }
+        if LlvmExprP1.isBuiltinMemberBase(base.ty.id) {
+            return none
+        }
         let otok: u32 = AstArena.nodeKind(ast, baseN) == AstKind.ident() ? LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, baseN), lvars, bst) : 0xFFFF_FFFF
         let prefix: u64 = otok != 0xFFFF_FFFF
         ? SemaTable.ownerPrefixHash(src, tokens, ownerToken: otok)
         : LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: baseN, depth: 0)
-        if prefix == 0 { return none }
+        if prefix == 0 {
+            return none
+        }
         if prefix == LlvmCollections.stringPrefixHash() && (mtok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[mtok as usize], 0x38667475, len: 4) {
             return LlvmCollections.emitStringUtf8(base: base, &ir, &bst, &cpool)
         }
@@ -368,14 +374,22 @@ pub struct LlvmExprP1 {
     pub static fun lowerSpanMember(_ src: Span<u8>, _ tokens: Span<u64>, _ base: LlvmVal, mtok: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         if LlvmExprP1.isSpanType(base.ty.id) && (mtok as usize) < tokens.count {
             let t: u64 = tokens[mtok as usize]
-            if AstArena.tokenIsWord(src, t, 0x727470, len: 3) { return LlvmBuilder.spanPointer(&ir, &bst, base) }
+            if AstArena.tokenIsWord(src, t, 0x727470, len: 3) {
+                return LlvmBuilder.spanPointer(&ir, &bst, base)
+            }
             if AstArena.tokenIsWord(src, t, 0x727450776172, len: 6) {
                 return LlvmVal(reg: LlvmBuilder.spanPointer(&ir, &bst, base).reg, ty: LlvmTy.spanToPtr(base.ty))
             }
-            if AstArena.tokenIsWord(src, t, 0x746E756F63, len: 5) { return LlvmBuilder.spanLength(&ir, &bst, base) }
-            if AstArena.tokenIsWord(src, t, 0x38667475, len: 4) { return base }
+            if AstArena.tokenIsWord(src, t, 0x746E756F63, len: 5) {
+                return LlvmBuilder.spanLength(&ir, &bst, base)
+            }
+            if AstArena.tokenIsWord(src, t, 0x38667475, len: 4) {
+                return base
+            }
         }
-        if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+        if bst.count >= 32 {
+            bst[31] = bst[31] +% 1
+        }
         base
     }
 
@@ -406,92 +420,14 @@ pub struct LlvmExprP1 {
         }
         if peerTyId == 4 && val.ty.id == 5 && AstArena.nodeKind(ast, node) == AstKind.intLiteral() && AstArena.nodeAux(ast, node) == 0 {
             let v64: u64 = LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, node))
-            if v64 <= 0xFFFF_FFFF { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), v64) }
+            if v64 <= 0xFFFF_FFFF {
+                return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), v64)
+            }
         }
         val
     }
 
-    pub static fun isNegatedStructOp(_ op: u32) -> bool { op == 49 || op == 50 || op == 51 }
-
-    pub static fun resolveFieldRecvOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, recvN: u32) -> u32 {
-        if AstArena.nodeKind(ast, recvN) != AstKind.member() {
-            return 0xFFFF_FFFF
-        }
-        let baseN: u32 = AstArena.nodeA(ast, recvN)
-        if AstArena.nodeKind(ast, baseN) != AstKind.ident() {
-            return 0xFFFF_FFFF
-        }
-        let lo: u32 = LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, baseN), lvars, bst)
-        if lo == 0xFFFF_FFFF {
-            return 0xFFFF_FFFF
-        }
-        let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: lo, nameToken: AstArena.nodeToken(ast, recvN)))
-        if fs == 0xFFFF_FFFF || SemaTable.symbolFileIdentifier(syms, fs) != bst[78] {
-            return 0xFFFF_FFFF
-        }
-        let fNode: u32 = SemaTable.symbolNode(syms, fs)
-        let ftn: u32 = fNode != 0 ? AstArena.nodeA(ast, fNode) : 0
-        ftn != 0 ? AstArena.nodeToken(ast, ftn) : 0xFFFF_FFFF
-    }
-
-    pub static fun resolveEnumCaseRecvOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ bst: Span<u32>, recvN: u32) -> u32 {
-        if AstArena.nodeKind(ast, recvN) != AstKind.member() {
-            return 0xFFFF_FFFF
-        }
-        let baseN: u32 = AstArena.nodeA(ast, recvN)
-        let etok: u32 = AstArena.nodeToken(ast, baseN)
-        if !LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: baseN, nameToken: etok) {
-            return 0xFFFF_FFFF
-        }
-        let cs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: etok, nameToken: AstArena.nodeToken(ast, recvN)))
-        (cs != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, cs) == 0x80) ? etok : 0xFFFF_FFFF
-    }
-
-    pub static fun resolveIdentConstOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, _ bst: Span<u32>, btok: u32) -> u32 {
-        let curO: u32 = bst.count >= 29 ? bst[28] : 0xFFFF_FFFF
-        if curO != 0xFFFF_FFFF {
-            let cs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: curO, nameToken: btok))
-            if cs != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, cs) && SemaTable.symbolFileIdentifier(syms, cs) == bst[78] {
-                return SemaTable.symbolConstReturnOwnerToken(syms, cs)
-            }
-        }
-        let ms: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: btok))
-        (ms != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, ms) && SemaTable.symbolFileIdentifier(syms, ms) == bst[78]) ? SemaTable.symbolConstReturnOwnerToken(syms, ms) : 0xFFFF_FFFF
-    }
-
-    pub static fun resolveConstRecvOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ bst: Span<u32>, recvN: u32) -> u32 {
-        let rk: u32 = AstArena.nodeKind(ast, recvN)
-        if rk == AstKind.member() {
-            let ib: u32 = AstArena.nodeA(ast, recvN)
-            let itok: u32 = AstArena.nodeToken(ast, ib)
-            if LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: ib, nameToken: itok) {
-                let cs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: itok, nameToken: AstArena.nodeToken(ast, recvN)))
-                if cs != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, cs) {
-                    if SemaTable.symbolReturnOwnerHash(syms, cs) == SemaTable.ownerPrefixHash(src, tokens, ownerToken: itok) {
-                        return itok
-                    }
-                    return SemaTable.symbolFileIdentifier(syms, cs) == bst[78] ? SemaTable.symbolConstReturnOwnerToken(syms, cs) : 0xFFFF_FFFF
-                }
-            }
-        }
-        rk == AstKind.ident() ? LlvmExprP1.resolveIdentConstOwner(src, tokens, syms, bst, btok: AstArena.nodeToken(ast, recvN)) : 0xFFFF_FFFF
-    }
-
-    pub static fun matchChainedRetOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, _ bst: Span<u32>, isym: u32, innerO: u32) -> u32 {
-        let rh: u64 = SemaTable.symbolReturnOwnerHash(syms, isym)
-        if rh == 0 {
-            return 0xFFFF_FFFF
-        }
-        if rh == SemaTable.ownerPrefixHash(src, tokens, ownerToken: innerO) {
-            return innerO
-        }
-        let curO: u32 = bst.count >= 29 ? bst[28] : 0xFFFF_FFFF
-        if curO != 0xFFFF_FFFF && rh == SemaTable.ownerPrefixHash(src, tokens, ownerToken: curO) {
-            return curO
-        }
-        if SemaTable.symbolDefaultParameterCount(syms, isym) == 0 && SemaTable.symbolFileIdentifier(syms, isym) == bst[78] {
-            return SemaTable.symbolConstReturnOwnerToken(syms, isym)
-        }
-        0xFFFF_FFFF
+    pub static fun isNegatedStructOp(_ op: u32) -> bool {
+        op == 49 || op == 50 || op == 51
     }
 }

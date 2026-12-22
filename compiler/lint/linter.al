@@ -2,6 +2,7 @@
 proven mod al.compiler.lint
 
 use compiler.checker.check
+use compiler.lint.lint_checks
 use compiler.parser.cursor
 
 /// Self-hosted Stage-1 code quality & complexity linter (`SelfHostLinter`) in pure `al`.
@@ -254,31 +255,6 @@ pub struct SelfHostLinter {
         mask | SelfHostLinter.auditBodyWith(src, tokens, at: bodyPos, maximumFunctionLines: maximumFunctionLines, maximumComplexity: maximumComplexity)
     }
 
-    private static fun startsWith3(_ src: Span<u8>, at off: usize, length: usize, _ b0: u8, _ b1: u8, _ b2: u8) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 1_000_000_000 && off <= src.count && length <= src.count - off
-    } {
-        length >= 3 && src[off] == b0 && src[off + 1] == b1 && src[off + 2] == b2
-    }
-
-    private static fun isExemptPrefix(_ src: Span<u8>, at off: usize, length: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 1_000_000_000 && off < src.count && length >= 1 && length <= src.count - off
-    } {
-        if src[off] == 95 {
-            return true
-        }
-        if SelfHostLinter.startsWith3(src, at: off, length: length, 97, 108, 95) {
-            return true
-        }
-        if SelfHostLinter.startsWith3(src, at: off, length: length, 111, 112, 95) {
-            return true
-        }
-        length >= 4 && SelfHostLinter.startsWith3(src, at: off, length: length, 97, 108, 49) && src[off + 3] == 95
-    }
-
     /// Returns `true` when identifier token `token` uses `snake_case` (internal `_`),
     /// exempting `_`-prefixed discards, `al_*`/`al1_*` C-ABI exports, and `op_*` operator hooks.
     pub static fun isSnakeCaseIdentifier(_ src: Span<u8>, _ token: u64) -> bool
@@ -286,114 +262,15 @@ pub struct SelfHostLinter {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000
     } {
-        if tokenKind(token) != 25 {
-            return false
-        }
-        let off: usize = tokenOffset(token)
-        let length: usize = tokenLength(token)
-        if length < 2 || off > src.count || length > src.count - off {
-            return false
-        }
-        if SelfHostLinter.isExemptPrefix(src, at: off, length: length) {
-            return false
-        }
-        for index in 1..length {
-            if src[off + index] == 95 {
-                return true
-            }
-        }
-        false
-    }
-
-    /// Checks whether a declaration keyword at `index` (`fun`/`let`/`var`/`case`) introduces a `snake_case` name.
-    private static fun hasSnakeCaseDecl(_ src: Span<u8>, _ tokens: Span<u64>, at index: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000 && index < tokens.count
-    } {
-        let kind: u8 = tokenKind(tokens[index])
-        if kind != 4 && kind != 8 && kind != 11 && kind != 12 {
-            return false
-        }
-        if index + 1 >= tokens.count {
-            return false
-        }
-        if kind == 4 && index > 0 && isWord(src, tokens[index - 1], expected: 0x65766974616e, expectedLength: 6) {
-            return false
-        }
-        SelfHostLinter.isSnakeCaseIdentifier(src, tokens[index + 1])
-    }
-
-    private static fun tokensEqual(_ src: Span<u8>, _ a: u64, _ b: u64) -> bool
-    spec { effects no_alloc, no_recursion } {
-        let len: usize = tokenLength(a)
-        if tokenKind(a) != tokenKind(b) || len != tokenLength(b) || len == 0 { return false }
-        let oa: usize = tokenOffset(a)
-        let ob: usize = tokenOffset(b)
-        if oa > src.count || ob > src.count || len > src.count - oa || len > src.count - ob { return false }
-        for k in 0..len { if src[oa + k] != src[ob + k] { return false } }
-        true
-    }
-
-    private static fun isTopCastBarrier(_ k: u8) -> bool
-    spec { effects no_alloc, no_recursion } {
-        (k >= 44 && k <= 69) || k == 78 || (k >= 79 && k <= 84) || k == 90 || k == 91
-    }
-
-    private static fun isStmtEnd(_ tokens: Span<u64>, at j: usize) -> bool
-    spec { effects no_alloc, no_recursion } {
-        if j >= tokens.count { return true }
-        let k: u8 = tokenKind(tokens[j])
-        k == 0 || k == 34 || k == 40 || tokenNewline(tokens[j])
-    }
-
-    private static fun matchTrailingCast(_ src: Span<u8>, _ tokens: Span<u64>, tStart: usize, tLen: usize, asIdx: usize) -> bool
-    spec { effects no_alloc, no_recursion } {
-        if asIdx + tLen >= tokens.count || !SelfHostLinter.isStmtEnd(tokens, at: asIdx + tLen + 1) { return false }
-        for k in 0..tLen { if !SelfHostLinter.tokensEqual(src, tokens[tStart + k], tokens[asIdx + 1 + k]) { return false } }
-        true
-    }
-
-    private static fun nextCastDepth(_ depth: usize, _ tk: u8) -> usize
-    spec { effects no_alloc, no_recursion } {
-        if tk == 35 || tk == 37 || tk == 33 { return depth +% 1 }
-        if (tk == 36 || tk == 38 || tk == 34) && depth > 0 { return depth -% 1 }
-        depth
-    }
-
-    private static fun scanTrailingCast(_ src: Span<u8>, _ tokens: Span<u64>, tStart: usize, tLen: usize, rhsStart: usize) -> bool
-    spec { effects no_alloc, no_recursion } {
-        var depth: usize = 0
-        var j: usize = rhsStart
-        for j < tokens.count limit 256 {
-            let tk: u8 = tokenKind(tokens[j])
-            if tk == 0 { break }
-            if depth == 0 && j > rhsStart && SelfHostLinter.isStmtEnd(tokens, at: j) { break }
-            let nd: usize = SelfHostLinter.nextCastDepth(depth, tk)
-            if nd != depth { depth = nd }
-            else if depth == 0 && tk == 21 { return SelfHostLinter.matchTrailingCast(src, tokens, tStart: tStart, tLen: tLen, asIdx: j) }
-            else if depth == 0 && j > rhsStart && SelfHostLinter.isTopCastBarrier(tk) { return false }
-            j +%= 1
-        }
-        false
-    }
-
-    private static fun lhsTypeSpanLen(_ tokens: Span<u64>, tStart: usize) -> usize
-    spec { effects no_alloc, no_recursion } {
-        let k0: u8 = tokenKind(tokens[tStart])
-        (k0 == 54 && tokenKind(tokens[tStart + 1]) == 25) ? 2 : (k0 == 25 ? 1 : 0)
+        LintChecks.isSnakeCaseIdentifier(src, token)
     }
 
     /// Detects redundant `let/var x: T = expr as T` where `as T` is the top-level initializer cast matching `: T`.
     pub static fun hasRedundantTypeCast(_ src: Span<u8>, _ tokens: Span<u64>, at index: usize) -> bool
-    spec { effects no_alloc, no_recursion } {
-        let kw: u8 = tokenKind(tokens[index])
-        if (kw != 11 && kw != 12) || index + 5 >= tokens.count { return false }
-        if tokenKind(tokens[index + 1]) != 25 || tokenKind(tokens[index + 2]) != 41 { return false }
-        let tStart: usize = index + 3
-        let tLen: usize = SelfHostLinter.lhsTypeSpanLen(tokens, tStart: tStart)
-        if tLen == 0 || tStart + tLen + 1 >= tokens.count || tokenKind(tokens[tStart + tLen]) != 47 { return false }
-        SelfHostLinter.scanTrailingCast(src, tokens, tStart: tStart, tLen: tLen, rhsStart: tStart + tLen + 1)
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        LintChecks.hasRedundantTypeCast(src, tokens, at: index)
     }
 
     /// Lints an entire `.al` module with explicit limits; returns `0` if clean or violation bitmask (`1|2|4|8|16|32|64`).
@@ -415,10 +292,10 @@ pub struct SelfHostLinter {
         }
         let n: usize = tokens.count
         for i in 0..n {
-            if SelfHostLinter.hasSnakeCaseDecl(src, tokens, at: i) {
+            if LintChecks.hasSnakeCaseDecl(src, tokens, at: i) {
                 mask |= 32
             }
-            if SelfHostLinter.hasRedundantTypeCast(src, tokens, at: i) {
+            if LintChecks.hasRedundantTypeCast(src, tokens, at: i) {
                 mask |= 64
             }
             let isNative: bool = i > 0 && isWord(src, tokens[i - 1], expected: 0x65766974616e, expectedLength: 6)

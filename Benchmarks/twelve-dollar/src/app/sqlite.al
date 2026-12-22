@@ -24,9 +24,13 @@ pub struct Sqlite {
         var h = Span<u64>(capacity: 1)
         h[0] = 0
         let rc: i32 = sqlite3_open_v2(path, &h, 0x8002, 0)
-        if rc != 0 || h[0] == 0 { return 0 }
+        if rc != 0 || h[0] == 0 {
+            return 0
+        }
         let _t: i32 = sqlite3_busy_timeout(h[0], 5000)
-        if exclusive { let _ex: i32 = sqlite3_exec(h[0], "PRAGMA locking_mode=EXCLUSIVE;\0", 0, 0, 0) }
+        if exclusive {
+            let _ex: i32 = sqlite3_exec(h[0], "PRAGMA locking_mode=EXCLUSIVE;\0", 0, 0, 0)
+        }
         let pragma: Span<u8> = "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA cache_size=-65536; PRAGMA mmap_size=268435456; PRAGMA temp_store=MEMORY; PRAGMA journal_size_limit=67108864; PRAGMA wal_autocheckpoint=0;\0"
         let _e: i32 = sqlite3_exec(h[0], pragma, 0, 0, 0)
         h[0]
@@ -37,7 +41,9 @@ pub struct Sqlite {
         var s = Span<u64>(capacity: 1)
         s[0] = 0
         let rc: i32 = sqlite3_prepare_v3(db, sql, -1, 1, &s, 0)
-        if rc != 0 { return 0 }
+        if rc != 0 {
+            return 0
+        }
         s[0]
     }
 
@@ -63,9 +69,13 @@ pub struct Sqlite {
     pub static fun columnCopyInto(_ stmt: u64, col: i32, dst: inout Span<u8>, at offset: usize) -> usize {
         let p: u64 = sqlite3_column_text(stmt, col)
         let n: i32 = sqlite3_column_bytes(stmt, col)
-        if p == 0 || n <= 0 || offset >= dst.count { return 0 }
+        if p == 0 || n <= 0 || offset >= dst.count {
+            return 0
+        }
         var len = n as usize
-        if len > dst.count - offset { len = dst.count - offset }
+        if len > dst.count - offset {
+            len = dst.count - offset
+        }
         var slice: Span<u8> = dst[offset..(offset + len)]
         let _c: u64 = memcpy(&slice, p, len)
         len

@@ -26,16 +26,25 @@ SUITES=(
     compiler/crypto/sha256.al
     compiler/driver/al1_driver.al
     compiler/driver/al_pure_cache.al
+    compiler/driver/al_pure_capi_fnmap.al
+    compiler/driver/al_pure_capi_synth.al
+    compiler/driver/al_pure_llvm_opt.al
     compiler/emit/c11_ast.al
     compiler/emit/c11_buf.al
     compiler/emit/c11_expr_ops.al
     compiler/emit/llvm_builder.al
+    compiler/emit/llvm_bin_pack.al
     compiler/emit/llvm_builder_core.al
+    compiler/emit/llvm_cf_emit.al
     compiler/emit/llvm_computed.al
+    compiler/emit/llvm_expr_init.al
     compiler/emit/llvm_ir_ty.al
     compiler/emit/llvm_lvar.al
     compiler/emit/llvm_raii.al
+    compiler/emit/llvm_stmt_cf.al
+    compiler/emit/llvm_stmt_slot.al
     compiler/emit/llvm_sync.al
+    compiler/emit/llvm_synth_tok.al
     compiler/emit/llvm_wide128.al
     compiler/graph/imports.al
     compiler/graph/scc.al
@@ -45,6 +54,7 @@ SUITES=(
     compiler/lint/format_helpers.al
     compiler/lint/format_semi.al
     compiler/lint/formatter.al
+    compiler/lint/lint_checks.al
     compiler/lint/style_config.al
     compiler/lint/style_directives.al
     compiler/lint/style_linter.al
@@ -53,6 +63,7 @@ SUITES=(
     compiler/sema/symbols.al
     compiler/sema/symbols_proto.al
     compiler/sema/symbols_query.al
+    compiler/sema/symbols_lit.al
     compiler/sema/symbols_ty.al
     compiler/semir/audit_ast.al
     compiler/semir/check_effects.al
@@ -384,6 +395,7 @@ SUITES=(
     std/net/posix.al
     std/net/quic/quic.al
     std/net/quic/quic_packet.al
+    std/net/quic/quic_stream.al
     std/net/reactor.al
     std/net/tcp.al
     std/net/tls/tls13.al
@@ -451,7 +463,10 @@ SUITES=(
     std/text/utf8_decoder.al
     std/ui/core/arena.al
     std/ui/core/layout_cache.al
+    std/ui/core/lis.al
     std/ui/core/observation.al
+    std/ui/core/reconcile.al
+    std/ui/core/virtual_window.al
     std/graphics/render/window_style.al
     examples/calc_engine.al
     std/bench/cli_format.al

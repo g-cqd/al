@@ -336,10 +336,16 @@ pub struct AstModMembers {
 
     private static fun parseMemberDispatch(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, mflags: u32, curM: u64) -> u32 {
         let mk: u8 = tokenKind(curM)
-        if mk == 4 { return AstModFn.parseFun(src, tokens, &ast, &extra, &st, flags: mflags, selfMode: 1, keywordToken: 0, isStatic: false) }
+        if mk == 4 {
+            return AstModFn.parseFun(src, tokens, &ast, &extra, &st, flags: mflags, selfMode: 1, keywordToken: 0, isStatic: false)
+        }
         let receiverMode: u32 = AstFamily1.receiverModifierMode(src, curM)
-        if receiverMode != 0 { return AstModMembers.parseReceiverFun(src, tokens, &ast, &extra, &st, mflags: mflags, mode: receiverMode) }
-        if mk == 11 || mk == 12 || mk == 25 { return AstModMembers.parseFieldMember(src, tokens, &ast, &extra, &st, mflags: mflags) }
+        if receiverMode != 0 {
+            return AstModMembers.parseReceiverFun(src, tokens, &ast, &extra, &st, mflags: mflags, mode: receiverMode)
+        }
+        if mk == 11 || mk == 12 || mk == 25 {
+            return AstModMembers.parseFieldMember(src, tokens, &ast, &extra, &st, mflags: mflags)
+        }
         let _sk2: u32 = AstArena.bump(tokens, &st)
         0
     }
@@ -356,7 +362,9 @@ pub struct AstModMembers {
             return 0
         }
         let specM: u32 = AstModMembers.parseSpecialMember(src, tokens, &ast, &extra, &st, mflags: mflags, curM)
-        if specM != 0 { return specM }
+        if specM != 0 {
+            return specM
+        }
         if AstArena.tokenIsLongWord(src, curM, 0x7069726373627573, 0x74, len: 9) {
             return AstModMembers.parseSubscriptMember(src, tokens, &ast, &extra, &st, flags: mflags)
         }

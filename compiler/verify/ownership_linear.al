@@ -125,6 +125,84 @@ pub struct OwnershipLinear {
         }
     }
 
+    private static fun validateStructInitLabels(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
+        ownerTok: u32, off: usize, argc: usize, state: inout Span<u32>
+    ) {
+        var seen: u64 = 0
+        for i in 0..argc {
+            if off +% i >= extra.count {
+                break
+            }
+            let rawLbl: u32 = AstArena.nodeToken(ast, extra[off +% i])
+            if rawLbl == 0 {
+                continue
+            }
+            let fs: u32 = SemaTable.lookup(syms, symbolCount: state[2], SemaTable.qualHash(src, tokens, ownerToken: ownerTok, nameToken: rawLbl -% 1))
+            if fs == OwnershipEnv.notFound() || (SemaTable.symbolFlags(syms, fs) & 0x40) == 0 {
+                OwnershipEnv.failAt(src, tokens, tok: rawLbl -% 1, code: OwnershipEnv.codeStructInit(), &state)
+                return
+            }
+            let bit: u64 = (1 as u64) << ((SemaTable.symbolParameterCount(syms, fs) & 63) as u64)
+            if (seen & bit) != 0 {
+                OwnershipEnv.failAt(src, tokens, tok: rawLbl -% 1, code: OwnershipEnv.codeStructInit(), &state)
+                return
+            }
+            seen |= bit
+        }
+    }
+
+    private static fun hasMatchingCustomInit(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
+        symCount: u32, ownerTok: u32, off: usize, argc: usize
+    ) -> bool {
+        if argc >= 16 {
+            return false
+        }
+        let rawLbl0: u32 = (argc > 0 && off < extra.count) ? AstArena.nodeToken(ast, extra[off]) : 0
+        let firstLbl: u32 = rawLbl0 > 0 ? (rawLbl0 -% 1) : 0xFFFF_FFFF
+        SemaTable.lookup(syms, symbolCount: symCount, SemaTable.initMethodHash(src, tokens, ownerToken: ownerTok, pCount: argc as u32, firstLabelTok: firstLbl)) != OwnershipEnv.notFound()
+    }
+
+    private static fun isCollectionConvInit(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        ownerTok: u32, off: usize, argc: usize
+    ) -> bool {
+        if argc != 1 || off >= extra.count || AstArena.nodeToken(ast, extra[off]) != 0 || (ownerTok as usize) >= tokens.count {
+            return false
+        }
+        let t: u64 = tokens[ownerTok as usize]
+        AstArena.tokenIsWord(src, t, 0x7961727241, len: 5) || AstArena.tokenIsWord(src, t, 0x676E69727453, len: 6)
+    }
+
+    /// Validates memberwise struct construction: rejects missing/extra fields, unknown labels, and duplicate field labels.
+    pub static fun validateStructInit(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
+        node: u32, callee: u32, state: inout Span<u32>
+    ) {
+        let rawTok: u32 = AstArena.nodeToken(ast, callee)
+        let isSelf: bool = (rawTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[rawTok as usize], 0x666C6553, len: 4)
+        let ownerTok: u32 = (isSelf && state.count >= 4 && state[3] != OwnershipEnv.notFound()) ? state[3] : rawTok
+        let ss: u32 = SemaTable.lookup(syms, symbolCount: state[2], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerTok))
+        if ss == OwnershipEnv.notFound() || SemaTable.symbolFlags(syms, ss) != 0x20 {
+            return
+        }
+        let off = AstArena.nodeB(ast, node) as usize
+        let argc = AstArena.nodeAux(ast, node) as usize
+        if OwnershipLinear.hasMatchingCustomInit(src, tokens, ast, extra, syms, symCount: state[2], ownerTok: ownerTok, off: off, argc: argc)
+            || OwnershipLinear.isCollectionConvInit(src, tokens, ast, extra, ownerTok: ownerTok, off: off, argc: argc) {
+            return
+        }
+        let fCount = SemaTable.symbolParameterCount(syms, ss) as usize
+        let dCount = SemaTable.symbolStructDefaultFieldCount(syms, ss) as usize
+        let minArgs: usize = dCount <= fCount ? (fCount -% dCount) : 0
+        if argc < minArgs || argc > fCount {
+            OwnershipEnv.failAt(src, tokens, tok: rawTok, code: OwnershipEnv.codeStructInit(), &state)
+            return
+        }
+        OwnershipLinear.validateStructInitLabels(src, tokens, ast, extra, syms, ownerTok: ownerTok, off: off, argc: argc, &state)
+    }
+
     /// Checks a non-linear struct declaration: storing a linear field inside a copyable struct is forbidden
     /// (OPEN-06) because dropping or copying the enclosing struct would silently drop or duplicate the linear field.
     pub static fun checkStructLinearFields(

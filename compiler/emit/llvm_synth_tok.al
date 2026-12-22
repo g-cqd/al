@@ -1,0 +1,245 @@
+/// Pure Synthetic Token Resolution and Literal-Constructor Hashing for LLVM Lowering (`proven`).
+///
+/// Extracted from `LlvmExprP2` to isolate stateless token classification (`Atomic`, `Simd4<u32>`,
+/// `Simd4<f32>`, SHA-256 SIMD intrinsics, struct operator opcodes, and `ExpressibleBy*Literal`
+/// constructor hash derivation) from stateful LLVM IR emission.
+proven mod compiler.emit.llvm_synth_tok
+
+use compiler.ast.arena
+use compiler.parser.cursor
+use compiler.sema.symbols
+
+/// Stateless synthetic-token and literal-constructor hash helpers.
+pub struct LlvmSynthTok {
+    /// Folds `len` bytes of ASCII string `s` into FNV-1a hash `h`.
+    pub static fun hashSuffixBytes(_ h: u64, _ s: Str, len: usize) -> u64 {
+        var acc: u64 = h
+        for i in 0..len {
+            acc = (acc ^ (unsafe { UnsafeRawBuffer.stringByte(s, i) } as u64)) *% 1_099_511_628_211
+        }
+        acc
+    }
+
+    private static fun hashOwnerPrefix(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32) -> u64 {
+        var h: u64 = 14_695_981_039_346_656_037
+        if ownerToken != 0xFFFF_FFFF && (ownerToken as usize) < tokens.count {
+            let ot: u64 = tokens[ownerToken as usize]
+            let oo: usize = tokenOffset(ot)
+            let ol: usize = tokenLength(ot)
+            for i in 0..ol {
+                if oo +% i < src.count {
+                    h = (h ^ (src[oo +% i] as u64)) *% 1_099_511_628_211
+                }
+            }
+            h = (h ^ 0x2E) *% 1_099_511_628_211
+        }
+        h
+    }
+
+    /// Computes the qualified hash for `Owner.fromArrayLiteral` or `Owner.fromIntegerLiteral`.
+    pub static fun literalCtorHash(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, isArray: bool) -> u64 {
+        let h: u64 = LlvmSynthTok.hashOwnerPrefix(src, tokens, ownerToken: ownerToken)
+        if isArray {
+            return LlvmSynthTok.hashSuffixBytes(h, "fromArrayLiteral", len: 16)
+        }
+        LlvmSynthTok.hashSuffixBytes(h, "fromIntegerLiteral", len: 18)
+    }
+
+    /// Returns the synthetic initializer token for `litKind` (`0=integerLiteral`, `1=arrayLiteral`, `2=booleanLiteral`).
+    pub static fun initLiteralSynthTokByKind(litKind: u32) -> u32 {
+        var h: u64 = 14_695_981_039_346_656_037 ^ 1
+        let s: Str = litKind == 1 ? "arrayLiteral" : (litKind == 2 ? "booleanLiteral" : "integerLiteral")
+        let n: usize = litKind == 1 ? 12 : 14
+        for i in 0..n {
+            h = (h ^ (unsafe { UnsafeRawBuffer.stringByte(s, i) } as u64)) *% 1_099_511_628_211
+        }
+        0xFFFF_E000 | ((((h ^ (h >> 32)) ^ (h >> 16)) & 0x0FFF) as u32)
+    }
+
+    /// Returns the synthetic initializer token for array (`true`) or integer (`false`) literal init.
+    pub static fun initLiteralSynthTok(isArray: bool) -> u32 {
+        LlvmSynthTok.initLiteralSynthTokByKind(litKind: isArray ? 1 : 0)
+    }
+
+    /// Computes the qualified hash for `Owner.init#1:{integer,array,boolean}Literal`.
+    pub static fun initLiteralCtorHashByKind(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, litKind: u32) -> u64 {
+        let h: u64 = LlvmSynthTok.hashOwnerPrefix(src, tokens, ownerToken: ownerToken)
+        if litKind == 1 {
+            return LlvmSynthTok.hashSuffixBytes(h, "init#1:arrayLiteral", len: 19)
+        }
+        if litKind == 2 {
+            return LlvmSynthTok.hashSuffixBytes(h, "init#1:booleanLiteral", len: 21)
+        }
+        LlvmSynthTok.hashSuffixBytes(h, "init#1:integerLiteral", len: 21)
+    }
+
+    /// Computes the qualified hash for array or integer `init` literal constructors.
+    pub static fun initLiteralCtorHash(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, isArray: bool) -> u64 {
+        LlvmSynthTok.initLiteralCtorHashByKind(src, tokens, ownerToken: ownerToken, litKind: isArray ? 1 : 0)
+    }
+
+    /// Looks up a type's literal constructor (`init(integerLiteral:)` / `fromIntegerLiteral`) and writes its synthetic token to `outTok[0]`.
+    pub static fun lookupLiteralCtor(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32,
+        ownerToken: u32, isArray: bool, outTok: inout Span<u32>
+    ) -> u32 {
+        let sInit: u32 = SemaTable.lookup(
+            syms, symbolCount: symCount,
+            LlvmSynthTok.initLiteralCtorHash(src, tokens, ownerToken: ownerToken, isArray: isArray)
+        )
+        if sInit != 0xFFFF_FFFF {
+            outTok[0] = LlvmSynthTok.initLiteralSynthTok(isArray: isArray)
+            return sInit
+        }
+        outTok[0] = isArray ? 0xFFFF_FF98 : 0xFFFF_FF97
+        SemaTable.lookup(
+            syms, symbolCount: symCount,
+            LlvmSynthTok.literalCtorHash(src, tokens, ownerToken: ownerToken, isArray: isArray)
+        )
+    }
+
+    /// Maps binary operator token code `tokOp` to a struct operator method code (`1..6`, or `0` if unmapped).
+    pub static fun structBinaryOpCode(_ tokOp: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result <= 6
+    } {
+        switch tokOp {
+            case 48, 49 { 1 }
+            case 45, 50, 46, 51 { 2 }
+            case 52 { 3 }
+            case 53 { 4 }
+            case 54 { 5 }
+            case 55 { 6 }
+            default { 0 }
+        }
+    }
+
+    /// Maps an `Atomic<T>` method name token to its synthetic runtime opcode (`0` if unmatched).
+    pub static fun synthAtomicMethodToken(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if (nameToken as usize) >= tokens.count {
+            return 0
+        }
+        let tok: u64 = tokens[nameToken as usize]
+        if AstArena.tokenMatches(src, tok, b"load") {
+            return 0xFFFF_FF50
+        }
+        if AstArena.tokenMatches(src, tok, b"store") {
+            return 0xFFFF_FF51
+        }
+        if AstArena.tokenMatches(src, tok, b"fetchAdd") {
+            return 0xFFFF_FF52
+        }
+        if AstArena.tokenMatches(src, tok, b"fetchSubtract") {
+            return 0xFFFF_FF53
+        }
+        AstArena.tokenMatches(src, tok, b"compareExchange") ? 0xFFFF_FF54 : 0
+    }
+
+    /// Maps `Simd4<u32>` SHA-256 and arithmetic method names to synthetic tokens (`0` if unmatched).
+    pub static fun synthSimd4ShaToken(_ src: Span<u8>, _ tok: u64) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if AstArena.tokenMatches(src, tok, b"sha256h") {
+            return 0xFFFF_FFD5
+        }
+        if AstArena.tokenMatches(src, tok, b"sha256h2") {
+            return 0xFFFF_FFD6
+        }
+        if AstArena.tokenMatches(src, tok, b"sha256su0") {
+            return 0xFFFF_FFD7
+        }
+        if AstArena.tokenMatches(src, tok, b"sha256su1") {
+            return 0xFFFF_FFD8
+        }
+        if AstArena.tokenMatches(src, tok, b"store") {
+            return 0xFFFF_FFD9
+        }
+        if AstArena.tokenMatches(src, tok, b"lane") {
+            return 0xFFFF_FF10
+        }
+        if AstArena.tokenMatches(src, tok, b"min") {
+            return 0xFFFF_FF11
+        }
+        if AstArena.tokenMatches(src, tok, b"max") {
+            return 0xFFFF_FF12
+        }
+        if AstArena.tokenMatches(src, tok, b"reduce_add") {
+            return 0xFFFF_FF13
+        }
+        if AstArena.tokenMatches(src, tok, b"sub") {
+            return 0xFFFF_FF14
+        }
+        AstArena.tokenMatches(src, tok, b"mul") ? 0xFFFF_FF15 : 0
+    }
+
+    /// Maps `Simd4<f32>` method names to synthetic tokens (`0` if unmatched).
+    pub static fun synthSimd4F32Token(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if (nameToken as usize) >= tokens.count {
+            return 0
+        }
+        let tok: u64 = tokens[nameToken as usize]
+        if AstArena.tokenMatches(src, tok, b"fma") {
+            return 0xFFFF_FF23
+        }
+        if AstArena.tokenMatches(src, tok, b"store") {
+            return 0xFFFF_FF24
+        }
+        if AstArena.tokenMatches(src, tok, b"lane") {
+            return 0xFFFF_FF25
+        }
+        if AstArena.tokenMatches(src, tok, b"reduce_add") {
+            return 0xFFFF_FF26
+        }
+        if AstArena.tokenMatches(src, tok, b"add") {
+            return 0xFFFF_FF27
+        }
+        if AstArena.tokenMatches(src, tok, b"sub") {
+            return 0xFFFF_FF28
+        }
+        AstArena.tokenMatches(src, tok, b"mul") ? 0xFFFF_FF29 : 0
+    }
+
+    /// Maps `Simd4<u32>` core and SHA-256 method names to synthetic tokens (`0` if unmatched).
+    pub static fun synthSimd4Token(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if (nameToken as usize) >= tokens.count {
+            return 0
+        }
+        let tok: u64 = tokens[nameToken as usize]
+        if AstArena.tokenMatches(src, tok, b"add") {
+            return 0xFFFF_FFD0
+        }
+        if AstArena.tokenMatches(src, tok, b"xor") {
+            return 0xFFFF_FFD1
+        }
+        if AstArena.tokenMatches(src, tok, b"bswap") {
+            return 0xFFFF_FFD2
+        }
+        if AstArena.tokenMatches(src, tok, b"rotl") {
+            return 0xFFFF_FFD3
+        }
+        if AstArena.tokenMatches(src, tok, b"rotate_lanes") {
+            return 0xFFFF_FFD4
+        }
+        LlvmSynthTok.synthSimd4ShaToken(src, tok)
+    }
+}
+
+test "LlvmSynthTok maps operator codes, Atomic methods, and Simd4 methods deterministically" {
+    expect(LlvmSynthTok.structBinaryOpCode(48) == 1 && LlvmSynthTok.structBinaryOpCode(52) == 3 && LlvmSynthTok.structBinaryOpCode(99) == 0)
+    let src: Span<u8> = b"load store fetchAdd sha256h fma rotl"
+    var toks = Span<u64>(stack: 6)
+    toks[0] = (0 as u64) | ((4 as u64) << 32) | ((25 as u64) << 56)
+    toks[1] = (5 as u64) | ((5 as u64) << 32) | ((25 as u64) << 56)
+    toks[2] = (11 as u64) | ((8 as u64) << 32) | ((25 as u64) << 56)
+    toks[3] = (20 as u64) | ((7 as u64) << 32) | ((25 as u64) << 56)
+    toks[4] = (28 as u64) | ((3 as u64) << 32) | ((25 as u64) << 56)
+    toks[5] = (32 as u64) | ((4 as u64) << 32) | ((25 as u64) << 56)
+    expect(LlvmSynthTok.synthAtomicMethodToken(src, toks, nameToken: 0) == 0xFFFF_FF50)
+    expect(LlvmSynthTok.synthAtomicMethodToken(src, toks, nameToken: 2) == 0xFFFF_FF52)
+    expect(LlvmSynthTok.synthSimd4Token(src, toks, nameToken: 3) == 0xFFFF_FFD5)
+    expect(LlvmSynthTok.synthSimd4F32Token(src, toks, nameToken: 4) == 0xFFFF_FF23)
+    expect(LlvmSynthTok.synthSimd4Token(src, toks, nameToken: 5) == 0xFFFF_FFD3)
+}

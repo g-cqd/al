@@ -108,7 +108,10 @@ pub struct AstProtocolParser {
                 params[n] = AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration(), aux: 0, tok: nameTok, a: ty, b: nameTok)
                 n +%= 1
             }
-            if tokenKind(AstArena.cur(tokens, st)) == 39 { let _cm: u32 = AstArena.bump(tokens, &st) } else {
+            if tokenKind(AstArena.cur(tokens, st)) == 39 {
+                let _cm: u32 = AstArena.bump(tokens, &st)
+            }
+            else {
                 break
             }
         }
@@ -174,7 +177,12 @@ pub struct AstProtocolParser {
         var bd: u32 = 1
         for i < tokens.count && bd > 0 limit 64 {
             let bk: u8 = tokenKind(tokens[i])
-            if bk == 33 { bd = bd +% 1 } else if bk == 34 { bd = bd -% 1 }
+            if bk == 33 {
+                bd = bd +% 1
+            }
+            else if bk == 34 {
+                bd = bd -% 1
+            }
             i +%= 1
         }
         i

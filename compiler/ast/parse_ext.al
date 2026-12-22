@@ -15,7 +15,10 @@ pub struct AstParseExt {
         var d: u32 = 1
         for d > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 512 {
             let k: u8 = tokenKind(AstArena.cur(tokens, st))
-            if k == 33 { d = d +% 1 } else if k == 34 {
+            if k == 33 {
+                d = d +% 1
+            }
+            else if k == 34 {
                 d -%= 1
             }
             let _x: u32 = AstArena.bump(tokens, &st)
@@ -31,7 +34,10 @@ pub struct AstParseExt {
         var d: usize = 1
         for d > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 32 {
             let k: u8 = tokenKind(AstArena.cur(tokens, st))
-            if k == 45 { d = d +% 1 } else if k == 46 {
+            if k == 45 {
+                d = d +% 1
+            }
+            else if k == 46 {
                 d -%= 1
             }
             let _g: u32 = AstArena.bump(tokens, &st)
@@ -47,7 +53,10 @@ pub struct AstParseExt {
         var d: usize = 1
         for d > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
             let k: u8 = tokenKind(AstArena.cur(tokens, st))
-            if k == openKind { d = d +% 1 } else if k == closeKind {
+            if k == openKind {
+                d = d +% 1
+            }
+            else if k == closeKind {
                 d -%= 1
             }
             let _s: u32 = AstArena.bump(tokens, &st)
@@ -177,7 +186,10 @@ pub struct AstParseExt {
         for depth > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit tokens.count {
             let cur: u64 = AstArena.cur(tokens, st)
             let k: u8 = tokenKind(cur)
-            if k == 33 { depth = depth +% 1 } else if k == 34 {
+            if k == 33 {
+                depth = depth +% 1
+            }
+            else if k == 34 {
                 depth -%= 1
             }
             else if AstArena.tokenIsWord(src, cur, 0x766964, len: 3) {

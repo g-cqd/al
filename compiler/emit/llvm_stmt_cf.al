@@ -1,0 +1,262 @@
+/// Pure-`al` Statement Control-Flow & Error-Handling IR Scaffolding (`proven`).
+///
+/// Extracted from `LlvmAstAssign` (`compiler.emit.llvm_ast_assign`) to isolate `do`/`catch`,
+/// `throw`, `require`, `if`, `for`, `switch`, and `try`-defer IR scaffolding from assignment
+/// and local-binding lowering.
+proven mod compiler.emit.llvm_stmt_cf
+
+use compiler.ast.arena
+use compiler.emit.llvm_ast_helpers
+use compiler.emit.llvm_builder
+use compiler.emit.llvm_ir_ty
+use compiler.emit.llvm_lower_expr
+use compiler.emit.llvm_obj
+use compiler.verify.target_facts
+
+/// Control-flow and error-handling IR scaffolding helpers for `LlvmAstStmt`.
+pub struct LlvmStmtCf {
+    /// Clears the runtime error flag and binds the optional `catch err` variable (scalar or object error).
+    pub static fun bindCatchError(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, dcNode: u32, _ saved: Span<u32>,
+        lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
+    ) {
+        LlvmObjOps.clearError(&ir, &bst)
+        let isObjErr: bool = bst.count >= 184 && bst[181] != 0
+        let errOwner: u32 = bst.count >= 184 ? bst[182] : 0xFFFF_FFFF
+        if bst.count >= 184 && saved.count >= 4 {
+            bst[181] = saved[2]
+            bst[182] = saved[3]
+        }
+        let etok: u32 = AstArena.nodeToken(ast, dcNode)
+        let eIdx = (etok -% 1) as usize
+        if etok != 0 && !(eIdx < tokens.count && AstArena.tokenIsWord(src, tokens[eIdx], 0x5F, len: 1)) {
+            LlvmAstHelpers.checkReservedTarget(src, tokens, tok: etok -% 1, &bst)
+            if isObjErr {
+                LlvmObjOps.lvarBindSSAOwner(src, tokens, etok -% 1, LlvmObjOps.loadErrorObj(&ir, &bst), ownerToken: errOwner, &lvars, &bst)
+            }
+            else {
+                LlvmExprLower.lvarBindSSA(src, tokens, etok -% 1, LlvmObjOps.loadError(&ir, &bst), &lvars, &bst)
+            }
+        }
+    }
+
+    /// Saves outer `catch` state and activates `lCatch` for a `do { ... } catch` region.
+    pub static fun beginDoCatch(lCatch: u32, bst: inout Span<u32>, savedOut: inout Span<u32>) {
+        savedOut[0] = bst.count >= 31 ? bst[30] : 0
+        savedOut[1] = bst.count >= 64 ? bst[57] : 0
+        if savedOut.count >= 4 && bst.count >= 184 {
+            savedOut[2] = bst[181]
+            savedOut[3] = bst[182]
+            bst[181] = 0
+            bst[182] = 0xFFFF_FFFF
+        }
+        if bst.count >= 31 {
+            bst[30] = lCatch +% 1
+        }
+        if bst.count >= 64 {
+            bst[57] = bst[32]
+        }
+    }
+
+    /// Branches to `lDone` and restores outer `catch` state after the `do` body finishes.
+    pub static fun endDoCatchTry(_ saved: Span<u32>, lDone: u32, ir: inout Span<u64>, bst: inout Span<u32>) {
+        LlvmBuilder.br(&ir, &bst, to: lDone)
+        if bst.count >= 31 {
+            bst[30] = saved[0]
+        }
+        if bst.count >= 64 {
+            bst[57] = saved[1]
+        }
+    }
+
+    /// Evaluates the expression operand of a `throw` statement with expected error type pushed in `bst[21]`.
+    pub static fun evalThrowVal(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, _ node: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let prevExp: u32 = bst.count >= 22 ? bst[21] : 0xFFFF_FFFF
+        if bst.count >= 82 && bst[80] != 0xFFFF_FFFF {
+            bst[21] = bst[80]
+        }
+        let ev: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool)
+        if bst.count >= 22 {
+            bst[21] = prevExp
+        }
+        ev
+    }
+
+    /// Emits either a local branch to an enclosing `catch` handler or a propagating function throw return.
+    pub static fun finishThrow(ev: LlvmVal, catchTag: u32, ir: inout Span<u64>, bst: inout Span<u32>) {
+        if catchTag != 0 {
+            if ev.ty.id == 13 && bst.count >= 184 {
+                bst[181] = 1
+                if bst[80] != 0xFFFF_FFFF && bst[182] == 0xFFFF_FFFF {
+                    bst[182] = bst[80]
+                }
+            }
+            LlvmObjOps.storeError(&ir, &bst, ev)
+            LlvmBuilder.br(&ir, &bst, to: catchTag -% 1)
+            return
+        }
+        LlvmObjOps.emitThrow(&ir, &bst, ev, returnType: LlvmTy.fromIdentifier(bst[24]))
+    }
+
+    /// Emits the condition check and failure-flag store for a `require(cond)` test assertion statement.
+    pub static fun beginRequireBranch(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, exprN: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> u32 {
+        let argc = AstArena.nodeAux(ast, exprN) as usize
+        let argOff = AstArena.nodeB(ast, exprN) as usize
+        if argc == 0 || argOff >= extra.count {
+            return 0xFFFF_FFFF
+        }
+        bst[76] = 1
+        let condRaw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, extra[argOff]), &ir, &bst, &cpool)
+        let condVal: LlvmVal = LlvmBuilder.coerce(&ir, &bst, condRaw, to: LlvmTy.i1())
+        let lOk: u32 = LlvmBuilder.nextLabel(&bst)
+        let lFail: u32 = LlvmBuilder.nextLabel(&bst)
+        LlvmBuilder.conditionBranch(&ir, &bst, condVal, thenL: lOk, elseL: lFail)
+        LlvmBuilder.label(&ir, &bst, lFail)
+        LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 1), into: LlvmVal(reg: bst[75], ty: LlvmTy.pointerType()), ty: LlvmTy.i1())
+        lOk
+    }
+
+    /// Binds a slot-backed `let` result (`let x = do/catch` or `let x = switch`) into `lvars`.
+    pub static fun bindLetSlotResult(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ node: u32,
+        slot: LlvmVal, ty: LlvmTy, lvars: inout Span<u64>, bst: inout Span<u32>
+    ) {
+        let otok: u32 = ty.id == 13 && AstArena.nodeA(ast, node) != 0 ? AstArena.nodeToken(ast, AstArena.nodeA(ast, node)) : 0xFFFF_FFFF
+        LlvmObjOps.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, node), slot, ty, ownerToken: otok, &lvars, &bst)
+    }
+
+    /// Evaluates an `if` condition, emits the conditional branch, enters the `then` block, and outputs branch blocks/labels.
+    pub static fun evalIfCondAndLabels(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, _ node: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>,
+        outPair: inout Span<u32>, outLabels: inout Span<u32>
+    ) {
+        let cond: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool), to: LlvmTy.i1())
+        let pair = AstArena.nodeB(ast, node) as usize
+        let tb: u32 = pair < extra.count ? extra[pair] : 0
+        let eb: u32 = pair +% 1 < extra.count ? extra[pair +% 1] : 0
+        let lt: u32 = LlvmBuilder.nextLabel(&bst)
+        let le: u32 = LlvmBuilder.nextLabel(&bst)
+        let lend: u32 = eb != 0 ? LlvmBuilder.nextLabel(&bst) : le
+        LlvmBuilder.conditionBranch(&ir, &bst, cond, thenL: lt, elseL: le)
+        LlvmBuilder.label(&ir, &bst, lt)
+        outPair[0] = tb
+        outPair[1] = eb
+        outLabels[0] = le
+        outLabels[1] = lend
+    }
+
+    /// Drains queued `try`-defer cleanup stub labels from `bst[58..75]`.
+    pub static fun drainTryDeferLabels(bst: inout Span<u32>, labels: inout Span<u32>, outMeta: inout Span<u32>, ir: inout Span<u64>) -> usize {
+        if bst.count < 80 || bst[58] == 0 {
+            return 0
+        }
+        let cnt = bst[58] as usize
+        let lim: usize = cnt <= 16 ? cnt : 16
+        for i in 0..lim {
+            labels[i] = bst[59 +% i]
+        }
+        bst[58] = 0
+        let wasTerm: u32 = bst[3]
+        let lCont: u32 = wasTerm == 0 ? LlvmBuilder.nextLabel(&bst) : 0
+        if wasTerm == 0 {
+            LlvmBuilder.br(&ir, &bst, to: lCont)
+        }
+        outMeta[0] = wasTerm
+        outMeta[1] = lCont
+        outMeta[2] = bst[30]
+        outMeta[3] = bst[30] != 0 ? bst[57] : 0
+        lim
+    }
+
+    /// Resolves a compile-time `switch Target.<fact>` into a single arm block, returning `false` for runtime switches.
+    pub static fun resolveTargetSwitchOrRuntime(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        swNode: u32, bst: inout Span<u32>, outChosen: inout Span<u32>
+    ) -> bool {
+        let tfk: u32 = TargetFactsEval.targetMemberKind(src, tokens, ast, node: AstArena.nodeA(ast, swNode))
+        if tfk == 0 {
+            return false
+        }
+        let chosen: u32 = TargetFactsEval.resolveTargetSwitch(src, tokens, ast, extra, fk: tfk, armOffset: AstArena.nodeB(ast, swNode) as usize, armN: AstArena.nodeAux(ast, swNode) as usize, targetCode: bst.count >= 80 ? bst[79] : 0)
+        if chosen == 0 && bst.count >= 32 {
+            bst[31] = bst[31] +% 1
+        }
+        outChosen[0] = chosen
+        true
+    }
+
+    /// Emits the header, condition test, and loop-stack push for `for cond` / `while cond`.
+    pub static fun beginForCond(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, _ node: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, outLabels: inout Span<u32>
+    ) {
+        let lc: u32 = LlvmBuilder.nextLabel(&bst)
+        let lb: u32 = LlvmBuilder.nextLabel(&bst)
+        let le: u32 = LlvmBuilder.nextLabel(&bst)
+        LlvmBuilder.br(&ir, &bst, to: lc)
+        LlvmBuilder.label(&ir, &bst, lc)
+        let cond: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool), to: LlvmTy.i1())
+        LlvmBuilder.conditionBranch(&ir, &bst, cond, thenL: lb, elseL: le)
+        LlvmBuilder.pushLoop(&bst, contL: lc, endL: le)
+        LlvmBuilder.label(&ir, &bst, lb)
+        outLabels[0] = lc
+        outLabels[1] = le
+    }
+
+    /// Pops loop labels, emits the back-edge branch, and binds the exit label for `for cond`.
+    pub static fun endForCond(_ labels: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) {
+        LlvmBuilder.popLoop(&bst)
+        LlvmBuilder.br(&ir, &bst, to: labels[0])
+        LlvmBuilder.label(&ir, &bst, labels[1])
+    }
+
+    /// Evaluates a `switch` scrutinee and fills `outMeta = [armOff, armCnt, scrutOwner, lEnd]`.
+    pub static fun evalSwitchScrut(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, swNode: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, outMeta: inout Span<u32>
+    ) -> LlvmVal {
+        let scrutN: u32 = AstArena.nodeA(ast, swNode)
+        outMeta[0] = AstArena.nodeB(ast, swNode)
+        outMeta[1] = AstArena.nodeAux(ast, swNode)
+        outMeta[2] = LlvmAstHelpers.resolveScrutOwner(src, tokens, ast, extra, syms, lvars, scrutN: scrutN, bst)
+        outMeta[3] = LlvmBuilder.nextLabel(&bst)
+        LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, scrutN, &ir, &bst, &cpool)
+    }
+
+    /// Emits the terminator for a `try`-defer cleanup stub (branches to `catch` or returns default value).
+    pub static fun finishTryDeferStub(catchTag: u32, ir: inout Span<u64>, bst: inout Span<u32>) {
+        if catchTag != 0 {
+            LlvmBuilder.br(&ir, &bst, to: catchTag -% 1)
+        }
+        else {
+            LlvmBuilder.returnDefault(&ir, &bst, expected: LlvmTy.fromIdentifier(bst[24]))
+        }
+    }
+}
+
+test "LlvmStmtCf beginDoCatch and endDoCatchTry save and restore catch/defer slots cleanly" {
+    var ir = Span<u64>(stack: 16)
+    var bst = Span<u32>(stack: 184)
+    var saved = Span<u32>(stack: 4)
+    bst[30] = 7
+    bst[32] = 3
+    bst[57] = 1
+    bst[181] = 1
+    bst[182] = 99
+    LlvmStmtCf.beginDoCatch(lCatch: 4, &bst, &saved)
+    expect(bst[30] == 5 && bst[57] == 3 && bst[181] == 0 && saved[0] == 7 && saved[1] == 1)
+    LlvmStmtCf.endDoCatchTry(saved, lDone: 8, &ir, &bst)
+    expect(bst[30] == 7 && bst[57] == 1)
+}

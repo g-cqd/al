@@ -329,7 +329,9 @@ pub struct PurePar {
         }
         var api = Span<u64>(stack: 120)
         let lib: Str = PurePar.loadOrUsePreloadedApi(preBufAddr: sharedPtrs[7], &api)
-        if unsafe { UnsafeRawBuffer.pointerToU64(lib) } == 0 { return 20 }
+        if unsafe { UnsafeRawBuffer.pointerToU64(lib) } == 0 {
+            return 20
+        }
         let numWorkers: usize = PurePar.chooseCoreCount(limitN: numMisses)
         var tasks = Span<u64>(stack: 144)
         var threads = Span<u64>(stack: 16)
@@ -366,7 +368,9 @@ pub struct PurePar {
             let _wm: bool = PureCache.writeExeManifest(outExe, mHex)
         }
         if !hasCache {
-            for u in 0..numUnits { let _u: i32 = unlink(unsafe { UnsafeRawBuffer.u64ToPointer(objPtrs[u]) }) }
+            for u in 0..numUnits {
+                let _u: i32 = unlink(unsafe { UnsafeRawBuffer.u64ToPointer(objPtrs[u]) })
+            }
         }
         lrc
     }
