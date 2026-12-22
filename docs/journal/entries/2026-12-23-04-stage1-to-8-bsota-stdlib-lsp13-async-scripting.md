@@ -1,7 +1,7 @@
 ---
 id: J-025
 date: 2026-12-23
-title: Phase 15 — Stages 1–8 bSOTA Execution: By-Ptr Const-Self, 79.1% Compiler Tests, al lsp 1.3, 7 Collections, std/process, @derive(Codable), for-await Async & Instant ORC JIT Scripting (488/488 PASS)
+title: "Phase 15 — Stages 1–8 bSOTA Execution: By-Ptr Const-Self, 79.1% Compiler Tests, al lsp 1.3, 7 Collections, std/process, @derive(Codable), for-await Async & Instant ORC JIT Scripting (488/488 PASS)"
 kind: milestone
 phase: P14
 status: shipped

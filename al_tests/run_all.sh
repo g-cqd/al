@@ -33,6 +33,7 @@ SUITES=(
     compiler/emit/llvm_builder_core.al
     compiler/emit/llvm_computed.al
     compiler/emit/llvm_ir_ty.al
+    compiler/emit/llvm_lvar.al
     compiler/emit/llvm_raii.al
     compiler/emit/llvm_sync.al
     compiler/emit/llvm_wide128.al
