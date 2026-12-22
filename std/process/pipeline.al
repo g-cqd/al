@@ -330,4 +330,20 @@ suite "std.process.pipeline — Zero-Shell Kernel Pipe2 Execution" {
         expect(res.stdout() == "HELLO AL PIPELINE\n")
         expect(res.stderr().isEmpty)
     }
+
+    throws test "enforces pipefail semantics when stage 1 fails & rejects empty executables" {
+        var emptyArgs = Span<u64>(stack: 1)
+        let noArgs: Span<u64> = emptyArgs[0..0]
+        let failPipe: PipelineOutput = try ProcessPipeline.pipe2(
+            exe1: "/usr/bin/false", args1: noArgs,
+            exe2: "/bin/cat", args2: noArgs
+        )
+        expect(!failPipe.succeeded && !failPipe.firstExit.succeeded && failPipe.secondExit.succeeded)
+
+        let rejectedEmpty: bool = do {
+            let _r: PipelineOutput = try ProcessPipeline.pipe2(exe1: "", args1: noArgs, exe2: "/bin/cat", args2: noArgs)
+            false
+        } catch _ { true }
+        expect(rejectedEmpty)
+    }
 }

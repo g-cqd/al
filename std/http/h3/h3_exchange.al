@@ -6,6 +6,7 @@ use al.std.http.h3.h3
 use al.std.http.h3.qpack
 use al.std.net.quic.quic
 use al.std.net.quic.quic_packet
+use al.std.net.quic.quic_stream
 use al.std.net.udp
 
 /// Pure-`al` HTTP/3 over QUIC v1 request/response framing & live loopback UDP exchange.
@@ -165,7 +166,7 @@ serialized throws test "HTTP3Exchange runs full pure-al RFC 9114 HTTP/3 + QPACK 
     var quicFrame = Span<u8>(stack: 600)
     var wirePkt = Span<u8>(stack: 1200)
     let reqLen: usize = HTTP3Exchange.encodeGetRequest(&h3Req, authority: "localhost")
-    let sfLen: usize = QUICPacket.encodeStreamFrame(&quicFrame, at: 0, streamId: 0, streamOffset: 0, h3Req, dataLen: reqLen, fin: true)
+    let sfLen: usize = QUICStreamFrame.encode(&quicFrame, at: 0, streamId: 0, streamOffset: 0, h3Req, dataLen: reqLen, fin: true)
     let pktLen: usize = QUICPacket.protectShortPacket(cKey, cIv, cHp, dcid, dcidLen: 8, packetNumber: 1, quicFrame, payloadLen: sfLen, &wirePkt)
     let sent1: i64 = try clientSock.sendToLoopback(wirePkt, length: pktLen, port: serverSock.port())
 
@@ -175,7 +176,7 @@ serialized throws test "HTTP3Exchange runs full pure-al RFC 9114 HTTP/3 + QPACK 
     var decPay = Span<u8>(stack: 1500)
     let got1: i64 = try serverSock.receiveFrom(&rxPkt, length: 1500, &peerAddr)
     let srvOpen: QUICPacketOpenResult = QUICPacket.unprotectShortPacket(cKey, cIv, cHp, dcidLen: 8, rxPkt, packetLen: got1 as usize, &decPay)
-    let srvSf: QUICStreamFrameResult = QUICPacket.decodeStreamFrame(decPay, at: 0, limit: srvOpen.payloadLength)
+    let srvSf: QUICStreamFrameResult = QUICStreamFrame.decode(decPay, at: 0, limit: srvOpen.payloadLength)
     var h3ReqIn = Span<u8>(stack: 512)
     for i in 0..srvSf.dataLength {
         h3ReqIn[i] = decPay[srvSf.dataStart +% i]
@@ -187,14 +188,14 @@ serialized throws test "HTTP3Exchange runs full pure-al RFC 9114 HTTP/3 + QPACK 
     var respSf = Span<u8>(stack: 600)
     var respPkt = Span<u8>(stack: 1200)
     let respLen: usize = HTTP3Exchange.encode200Response(&h3Resp, body: body)
-    let respSfLen: usize = QUICPacket.encodeStreamFrame(&respSf, at: 0, streamId: 0, streamOffset: 0, h3Resp, dataLen: respLen, fin: true)
+    let respSfLen: usize = QUICStreamFrame.encode(&respSf, at: 0, streamId: 0, streamOffset: 0, h3Resp, dataLen: respLen, fin: true)
     let respPktLen: usize = QUICPacket.protectShortPacket(sKey, sIv, sHp, dcid, dcidLen: 8, packetNumber: 1, respSf, payloadLen: respSfLen, &respPkt)
     let sent2: i64 = try serverSock.sendToLoopback(respPkt, length: respPktLen, port: UDP.decodePort(peerAddr))
 
     // 3. Client receives & authenticates QUIC v1 HTTP/3 200 OK + DATA response over UDP.
     let got2: i64 = try clientSock.receiveFrom(&rxPkt, length: 1500, &peerAddr)
     let cliOpen: QUICPacketOpenResult = QUICPacket.unprotectShortPacket(sKey, sIv, sHp, dcidLen: 8, rxPkt, packetLen: got2 as usize, &decPay)
-    let cliSf: QUICStreamFrameResult = QUICPacket.decodeStreamFrame(decPay, at: 0, limit: cliOpen.payloadLength)
+    let cliSf: QUICStreamFrameResult = QUICStreamFrame.decode(decPay, at: 0, limit: cliOpen.payloadLength)
     var h3RespIn = Span<u8>(stack: 512)
     for i in 0..cliSf.dataLength {
         h3RespIn[i] = decPay[cliSf.dataStart +% i]

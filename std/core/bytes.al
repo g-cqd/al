@@ -1,4 +1,3 @@
-// style:disable:file lint cyclomatic_complexity -- RFC/word-stride byte scan & copy hot loop; refactor into smaller helpers tracked
 /// Bounds-contracted byte-span helpers shared by response builders and parsers: exact/prefix compare, literal append,
 /// decimal rendering and strict decimal parsing. Appends return the new cursor and never write past `out.count`.
 proven mod al.std.core.bytes
@@ -64,6 +63,40 @@ pub struct Bytes: Sendable {
         position + count
     }
 
+    /// Copies `n` bytes using 32-byte and 8-byte word strides, returning the byte offset where the tail begins.
+    private static fun copyWords(
+        _ source: Span<u8>,
+        from start: usize,
+        destination: inout Span<u8>,
+        at position: usize,
+        count n: usize
+    ) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= 1_000_000_000 && position <= 1_000_000_000 && n <= 1_000_000_000
+        requires start + n <= source.count && position + n <= destination.count
+        ensures result <= n
+    } {
+        var i: usize = 0
+        for i + 32 <= n invariant i <= n limit n - i + 1 {
+            let w0: u64 = Endian.loadLE64(source, at: start + i)
+            let w1: u64 = Endian.loadLE64(source, at: start + i + 8)
+            let w2: u64 = Endian.loadLE64(source, at: start + i + 16)
+            let w3: u64 = Endian.loadLE64(source, at: start + i + 24)
+            let _a: usize = Endian.storeLE64(&destination, at: position + i, w0)
+            let _b: usize = Endian.storeLE64(&destination, at: position + i + 8, w1)
+            let _c: usize = Endian.storeLE64(&destination, at: position + i + 16, w2)
+            let _d: usize = Endian.storeLE64(&destination, at: position + i + 24, w3)
+            i += 32
+        }
+        for i + 8 <= n invariant i <= n limit n - i + 1 {
+            let word: u64 = Endian.loadLE64(source, at: start + i)
+            let _next: usize = Endian.storeLE64(&destination, at: position + i, word)
+            i += 8
+        }
+        i
+    }
+
     /// Copies up to `count` bytes from `source[from..)` to `destination[at..)`, four words per step, and returns how many it
     /// copied: `count`, or fewer when either span ends first (nothing is ever written past `destination`). The ranges must not
     /// overlap.
@@ -84,23 +117,7 @@ pub struct Bytes: Sendable {
         if n > destination.count - position {
             n = destination.count - position
         }
-        var i: usize = 0
-        for i + 32 <= n invariant i <= n && start + n <= source.count && position + n <= destination.count limit n - i + 1 {
-            let w0: u64 = Endian.loadLE64(source, at: start + i)
-            let w1: u64 = Endian.loadLE64(source, at: start + i + 8)
-            let w2: u64 = Endian.loadLE64(source, at: start + i + 16)
-            let w3: u64 = Endian.loadLE64(source, at: start + i + 24)
-            let _a: usize = Endian.storeLE64(&destination, at: position + i, w0)
-            let _b: usize = Endian.storeLE64(&destination, at: position + i + 8, w1)
-            let _c: usize = Endian.storeLE64(&destination, at: position + i + 16, w2)
-            let _d: usize = Endian.storeLE64(&destination, at: position + i + 24, w3)
-            i += 32
-        }
-        for i + 8 <= n invariant i <= n && start + n <= source.count && position + n <= destination.count limit n - i + 1 {
-            let word: u64 = Endian.loadLE64(source, at: start + i)
-            let _next: usize = Endian.storeLE64(&destination, at: position + i, word)
-            i += 8
-        }
+        var i: usize = Bytes.copyWords(source, from: start, &destination, at: position, count: n)
         for i < n invariant i <= n && start + n <= source.count && position + n <= destination.count limit n - i + 1 {
             destination[position + i] = source[start + i]
             i += 1

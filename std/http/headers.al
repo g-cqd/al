@@ -1,4 +1,3 @@
-// style:disable:file lint cyclomatic_complexity -- RFC 9110 header/token/TE parser; split tracked
 /// Zero-copy SoA header table, RFC 9110 §5.6.2 `tchar` validation, `Host` validation & `Content-Length` parser (`proven`).
 proven mod al.std.http.headers
 
@@ -244,6 +243,34 @@ pub struct HeaderCodec: Sendable {
         true
     }
 
+    /// Advances `start` past leading HTTP optional whitespace (`SP` / `HTAB`) within `buffer[offset + start .. offset + end)`.
+    private static fun trimOwsStart(_ buffer: Span<u8>, offset: usize, start: usize, end: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires offset <= 990_000 && start <= end && end <= 4_096 && offset + end <= buffer.count
+        ensures result >= start && result <= end
+    } {
+        var s: usize = start
+        for s < end && (buffer[offset + s] == ' ' || buffer[offset + s] == '\t') invariant s >= start && s <= end limit end - s {
+            s += 1
+        }
+        s
+    }
+
+    /// Retreats `end` past trailing HTTP optional whitespace (`SP` / `HTAB`) within `buffer[offset + start .. offset + end)`.
+    private static fun trimOwsEnd(_ buffer: Span<u8>, offset: usize, start: usize, end: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires offset <= 990_000 && start <= end && end <= 4_096 && offset + end <= buffer.count
+        ensures result >= start && result <= end
+    } {
+        var e: usize = end
+        for e > start && (buffer[offset + e - 1] == ' ' || buffer[offset + e - 1] == '\t') invariant e >= start && e <= end limit e - start {
+            e -= 1
+        }
+        e
+    }
+
     /// Parses a `Content-Length` field value that is a single number or a comma-separated list of numbers that are all
     /// identical (`5, 5`), which RFC 9110 §8.6 / RFC 9112 §6.3 let a recipient collapse to one value. Differing values, empty
     /// elements, signs and non-digits are refused.
@@ -257,14 +284,8 @@ pub struct HeaderCodec: Sendable {
         var value: u64 = 0
         for i in 0..(n + 1) invariant start <= i {
             if i == n || buffer[offset + i] == ',' {
-                var s: usize = start
-                var e: usize = i
-                for s < e && (buffer[offset + s] == ' ' || buffer[offset + s] == '\t') invariant s >= start && s <= e limit e - s {
-                    s += 1
-                }
-                for e > s && (buffer[offset + e - 1] == ' ' || buffer[offset + e - 1] == '\t') invariant e >= s && e <= i limit e - s {
-                    e -= 1
-                }
+                let s: usize = HeaderCodec.trimOwsStart(buffer, offset: offset, start: start, end: i)
+                let e: usize = HeaderCodec.trimOwsEnd(buffer, offset: offset, start: s, end: i)
                 var one = Span<u64>(stack: 1)
                 if !HeaderCodec.parseContentLength(buffer, offset: offset + s, length: e - s, &one) {
                     return false
@@ -292,14 +313,8 @@ pub struct HeaderCodec: Sendable {
         var codings: u32 = 0
         for i in 0..(n + 1) invariant start <= i && codings <= 1 {
             if i == n || buffer[offset + i] == ',' {
-                var s: usize = start
-                var e: usize = i
-                for s < e && (buffer[offset + s] == ' ' || buffer[offset + s] == '\t') invariant s >= start && s <= e limit e - s {
-                    s += 1
-                }
-                for e > s && (buffer[offset + e - 1] == ' ' || buffer[offset + e - 1] == '\t') invariant e >= s && e <= i limit e - s {
-                    e -= 1
-                }
+                let s: usize = HeaderCodec.trimOwsStart(buffer, offset: offset, start: start, end: i)
+                let e: usize = HeaderCodec.trimOwsEnd(buffer, offset: offset, start: s, end: i)
                 if e > s {
                     if codings > 0 {
                         return false
@@ -327,4 +342,16 @@ test "HeaderCodec classifies hot headers & parses strict Content-Length" {
     expect(contentLengthValid)
     expect(firstIdentifierValid)
     expect(secondIdentifierValid)
+}
+
+test "HeaderCodec collapses identical Content-Length lists & validates Transfer-Encoding chunked-only" {
+    var val = Span<u64>(stack: 1)
+    let sameList: Span<u8> = " 42 , 42 "
+    let diffList: Span<u8> = "42, 43"
+    let teOk: Span<u8> = " , CHUNKED , "
+    let teDup: Span<u8> = "gzip, chunked"
+    expect(HeaderCodec.parseContentLengthList(sameList, offset: 0, length: sameList.count, &val) && val[0] == 42)
+    expect(!HeaderCodec.parseContentLengthList(diffList, offset: 0, length: diffList.count, &val))
+    expect(HeaderCodec.isChunkedOnly(teOk, offset: 0, length: teOk.count))
+    expect(!HeaderCodec.isChunkedOnly(teDup, offset: 0, length: teDup.count))
 }

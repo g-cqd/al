@@ -1,5 +1,4 @@
-// style:disable:file lint cyclomatic_complexity -- RFC 9112 request-target & Host validator; multiline formatted
-/// Strict RFC 9110 / RFC 9112 / RFC 3986 validators (`AemiHTTP` security parity, 100% `proven`).
+/// Strict RFC 9110 / RFC 9112 / RFC 3986 validators (`proven`, `no_alloc`, `no_recursion`).
 ///
 /// Covers request-target injection filtering, strict `Host = uri-host [ ":" port ]` (including
 /// bracketed IPv6 literals and port `<= 65535`), `absolute-form` authority-vs-`Host` matching
@@ -48,9 +47,14 @@ pub struct FieldValidation: Sendable {
         accumulator <= 65_535
     }
 
+    private static fun isHexDigit(_ b: u8) -> bool
+    spec { effects no_alloc, no_recursion } {
+        (b >= '0' && b <= '9') || (b >= 'A' && b <= 'F') || (b >= 'a' && b <= 'f')
+    }
+
     private static fun isIPv6Byte(_ b: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        (b >= '0' && b <= '9') || (b >= 'A' && b <= 'F') || (b >= 'a' && b <= 'f') || b == ':' || b == '.'
+        FieldValidation.isHexDigit(b) || b == ':' || b == '.'
     }
 
     /// RFC 3986 §3.2.2 `reg-name` octet: `unreserved` / `sub-delims` / `%` (the start of a `pct-encoded` triplet).
@@ -74,10 +78,7 @@ pub struct FieldValidation: Sendable {
         if position + 2 >= end {
             return false
         }
-        let h1: u8 = buffer[position + 1]
-        let h2: u8 = buffer[position + 2]
-        ((h1 >= '0' && h1 <= '9') || (h1 >= 'A' && h1 <= 'F') || (h1 >= 'a' && h1 <= 'f'))
-            && ((h2 >= '0' && h2 <= '9') || (h2 >= 'A' && h2 <= 'F') || (h2 >= 'a' && h2 <= 'f'))
+        FieldValidation.isHexDigit(buffer[position + 1]) && FieldValidation.isHexDigit(buffer[position + 2])
     }
 
     /// Validates bracketed IPv6 literal `[::1]` with optional `:port` (RFC 3986 §3.2.2).
@@ -152,26 +153,16 @@ pub struct FieldValidation: Sendable {
         true
     }
 
-    /// Detects `http://` (returns 7) or `https://` (returns 8) scheme prefix; `0` otherwise.
-    private static fun httpSchemeLength(_ buffer: Span<u8>, offset: usize, length n: usize) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count
-        ensures result == 0 || (result >= 7 && result <= 8 && result <= n)
-    } {
-        if n < 7 {
-            return 0
+    /// Returns `true` when `b` is a valid RFC 3986 §3.1 scheme character at position `index`.
+    private static fun isSchemeByte(_ b: u8, at index: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') {
+            return true
         }
-        if HeaderCodec.asciiLowercase(buffer[offset]) != 'h' {
-            return 0
+        if index == 0 {
+            return false
         }
-        if HeaderCodec.equalsWordCaseInsensitive(buffer, offset: offset, length: 7, 0x2F2F3A70747468, wordLength: 7) {
-            return 7
-        }
-        if n >= 8 && HeaderCodec.equalsWordCaseInsensitive(buffer, offset: offset, length: 8, 0x2F2F3A7370747468, wordLength: 8) {
-            return 8
-        }
-        0
+        (b >= '0' && b <= '9') || b == '+' || b == '-' || b == '.'
     }
 
     /// Detects any RFC 3986 `scheme "://"` prefix (returns offset right after `://`, or `0` if none).
@@ -190,13 +181,28 @@ pub struct FieldValidation: Sendable {
                 }
                 return 0
             }
-            // RFC 3986 §3.1: scheme = ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )
-            let alpha: bool = (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z')
-            if !(alpha || (i > 0 && ((b >= '0' && b <= '9') || b == '+' || b == '-' || b == '.'))) {
+            if !FieldValidation.isSchemeByte(b, at: i) {
                 return 0
             }
         }
         0
+    }
+
+    /// Case-sensitive exact comparison of `buffer[0..methodLength)` against `literal`.
+    private static fun matchesMethod(_ buffer: Span<u8>, methodLength: usize, _ literal: Span<u8>) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires methodLength <= 64 && methodLength <= buffer.count
+    } {
+        if methodLength != literal.count {
+            return false
+        }
+        for i in 0..methodLength {
+            if buffer[i] != literal[i] {
+                return false
+            }
+        }
+        true
     }
 
     /// RFC 9112 §3.2: the request-target must be `origin-form` (`/…`), `absolute-form` (`scheme://…`), `asterisk-form` (`*`,
@@ -210,20 +216,15 @@ pub struct FieldValidation: Sendable {
         if targetLength == 0 {
             return false
         }
-        let first: u8 = buffer[targetOffset]
-        let connect: Span<u8> = "CONNECT"
-        let options: Span<u8> = "OPTIONS"
-        let isConnect: bool = methodLength == 7 && buffer[0] == connect[0] && buffer[1] == connect[1] && buffer[2] == connect[2] && buffer[3] == connect[3]
-            && buffer[4] == connect[4] && buffer[5] == connect[5] && buffer[6] == connect[6]
-        if isConnect {
+        if FieldValidation.matchesMethod(buffer, methodLength: methodLength, "CONNECT") {
             return FieldValidation.isAuthorityForm(buffer, offset: targetOffset, length: targetLength)
         }
+        let first: u8 = buffer[targetOffset]
         if first == '/' {
             return true
         }
         if first == '*' {
-            return targetLength == 1 && methodLength == 7 && buffer[0] == options[0] && buffer[1] == options[1] && buffer[2] == options[2]
-                && buffer[3] == options[3] && buffer[4] == options[4] && buffer[5] == options[5] && buffer[6] == options[6]
+            return targetLength == 1 && FieldValidation.matchesMethod(buffer, methodLength: methodLength, "OPTIONS")
         }
         FieldValidation.uriSchemeAuthorityStart(buffer, offset: targetOffset, length: targetLength) != 0
     }

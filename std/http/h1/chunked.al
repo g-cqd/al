@@ -1,4 +1,3 @@
-// style:disable:file lint cyclomatic_complexity -- RFC 9112 chunked transfer decoder state machine; split tracked
 /// Incremental RFC 9112 §7.1 chunked transfer-encoding decoder & encoder (`proven`, zero heap).
 proven mod al.std.http.h1.chunked
 
@@ -69,6 +68,18 @@ pub struct ChunkedCodec: Sendable {
         p
     }
 
+    /// RFC 9110 `field-vchar` / `quoted-pair` allowed byte (`HTAB`, `SP..~`, `obs-text`).
+    private static fun isFieldTextByte(_ b: u8) -> bool
+    spec { effects no_alloc, no_recursion } {
+        b == '\t' || (b >= ' ' && b <= '~') || b >= 0x80
+    }
+
+    /// RFC 9110 `qdtext` unescaped quoted-string byte.
+    private static fun isQuotedTextByte(_ b: u8) -> bool
+    spec { effects no_alloc, no_recursion } {
+        ChunkedCodec.isFieldTextByte(b) && b != '"' && b != '\\'
+    }
+
     /// Index after the closing DQUOTE of the quoted-string opening at `start`, or `limit +% 1` if malformed/unterminated.
     private static fun skipQuotedString(_ source: Span<u8>, from start: usize, limit: usize) -> usize
     spec {
@@ -83,21 +94,35 @@ pub struct ChunkedCodec: Sendable {
                 return p +% 1
             }
             if c == '\\' {
-                if p +% 1 >= limit {
-                    return limit +% 1
-                }
-                let q: u8 = source[p +% 1]
-                if !(q == '\t' || (q >= ' ' && q <= '~') || q >= 0x80) {
+                if p +% 1 >= limit || !ChunkedCodec.isFieldTextByte(source[p +% 1]) {
                     return limit +% 1
                 }
                 p +%= 2
-            } else if c == '\t' || c == ' ' || c == '!' || (c >= '#' && c <= '[') || (c >= ']' && c <= '~') || c >= 0x80 {
+            } else if ChunkedCodec.isQuotedTextByte(c) {
                 p +%= 1
             } else {
                 return limit +% 1
             }
         }
         limit +% 1
+    }
+
+    /// Parses an optional `= (token / quoted-string)` chunk-extension value starting at `afterBWS`.
+    private static fun skipExtensionValue(_ source: Span<u8>, from afterBWS: usize, limit: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires afterBWS <= limit && limit <= source.count && limit <= 1_000_000
+        ensures result >= afterBWS && result <= limit +% 1
+    } {
+        let position: usize = ChunkedCodec.skipBWS(source, from: afterBWS +% 1, limit: limit)
+        if position >= limit {
+            return limit +% 1
+        }
+        if source[position] == '"' {
+            return ChunkedCodec.skipQuotedString(source, from: position, limit: limit)
+        }
+        let valueEnd: usize = ChunkedCodec.skipToken(source, from: position, limit: limit)
+        valueEnd == position ? limit +% 1 : valueEnd
     }
 
     /// Validates the RFC 9112 §7.1.1 `chunk-ext` that starts at `start` and ends at the line's CR (`limit` bounds the buffer);
@@ -126,21 +151,9 @@ pub struct ChunkedCodec: Sendable {
             position = nameEnd
             let afterBWS: usize = ChunkedCodec.skipBWS(source, from: position, limit: limit)
             if afterBWS < limit && source[afterBWS] == '=' {
-                position = ChunkedCodec.skipBWS(source, from: afterBWS +% 1, limit: limit)
-                if position >= limit {
+                position = ChunkedCodec.skipExtensionValue(source, from: afterBWS, limit: limit)
+                if position > limit {
                     return limit +% 1
-                }
-                if source[position] == '"' {
-                    position = ChunkedCodec.skipQuotedString(source, from: position, limit: limit)
-                    if position > limit {
-                        return limit +% 1
-                    }
-                } else {
-                    let valueEnd: usize = ChunkedCodec.skipToken(source, from: position, limit: limit)
-                    if valueEnd == position {
-                        return limit +% 1
-                    }
-                    position = valueEnd
                 }
             }
         }
@@ -172,6 +185,28 @@ pub struct ChunkedCodec: Sendable {
         true
     }
 
+    /// Scans one trailer field line starting at `start` to its CR, returning `(status << 32) | crOffset`.
+    private static fun scanTrailerLine(_ source: Span<u8>, from start: usize, limit: usize) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        requires start < limit && limit <= source.count && limit <= 1_000_000
+    } {
+        var e: usize = start
+        for e < limit && source[e] != '\r' invariant e >= start && e <= limit limit (limit -% e) +% 1 {
+            if source[e] == '\n' {
+                return ((HTTPError.invalidChunk as u64) << 32) | (start as u64)
+            }
+            e +%= 1
+        }
+        if e +% 1 >= limit {
+            return ((HTTPError.incomplete as u64) << 32) | (start as u64)
+        }
+        if e == start || source[e +% 1] != '\n' || !ChunkedCodec.isValidTrailerLine(source, from: start, to: e) {
+            return ((HTTPError.invalidChunk as u64) << 32) | (start as u64)
+        }
+        ((HTTPError.ok as u64) << 32) | (e as u64)
+    }
+
     /// Consumes the trailer section starting at `start` (after the last-chunk line): zero or more valid field-lines, then the empty
     /// line. Returns `(status << 32) | endOffset`: `HTTPError.ok` with the offset after the final CRLF, `HTTPError.incomplete`, or
     /// `HTTPError.invalidChunk`. At most 64 KiB of trailers are accepted (`HTTPError.bodyTooLarge` beyond).
@@ -186,28 +221,22 @@ pub struct ChunkedCodec: Sendable {
                 return ((HTTPError.incomplete as u64) << 32) | (p as u64)
             }
             if source[p] == '\r' {
-                if source[p +% 1] != '\n' {
-                    return ((HTTPError.invalidChunk as u64) << 32) | (p as u64)
-                }
-                return ((HTTPError.ok as u64) << 32) | ((p +% 2) as u64)
+                let st: u32 = source[p +% 1] == '\n' ? HTTPError.ok : HTTPError.invalidChunk
+                return ((st as u64) << 32) | ((st == HTTPError.ok ? p +% 2 : p) as u64)
             }
-            var e: usize = p
-            for e < limit && source[e] != '\r' invariant e >= p && e <= limit limit (limit -% e) +% 1 {
-                if source[e] == '\n' {
-                    return ((HTTPError.invalidChunk as u64) << 32) | (p as u64)
-                }
-                e +%= 1
+            let line: u64 = ChunkedCodec.scanTrailerLine(source, from: p, limit: limit)
+            let st = (line >> 32) as u32
+            if st != HTTPError.ok {
+                return line
             }
-            if e +% 1 >= limit || e >= limit {
-                return ((HTTPError.incomplete as u64) << 32) | (p as u64)
-            }
-            if e == p || source[e +% 1] != '\n' || !ChunkedCodec.isValidTrailerLine(source, from: p, to: e) {
-                return ((HTTPError.invalidChunk as u64) << 32) | (p as u64)
-            }
-            if (e +% 2) -% start > 65_536 {
+            let nextP: usize = ((line & 0xFFFF_FFFF) as usize) +% 2
+            if nextP -% start > 65_536 {
                 return ((HTTPError.bodyTooLarge as u64) << 32) | (p as u64)
             }
-            p = e +% 2
+            if nextP > limit {
+                return ((HTTPError.incomplete as u64) << 32) | (p as u64)
+            }
+            p = nextP
         }
         ((HTTPError.incomplete as u64) << 32) | (p as u64)
     }
@@ -395,9 +424,8 @@ test "ChunkedCodec decodes multi-chunk HTTP/1.1 body and rejects malformed trail
     expect(destination[10] == 'd')
 }
 
-test "regression: chunk-ext grammar (RFC 9112 §7.1.1) — BWS accepted, control octets/empty names/bad quoting refused; trailers validated and skipped" {
+test "regression: chunk-ext grammar (RFC 9112 §7.1.1) accepts BWS, quoted values & valid trailers" {
     var dst = Span<u8>(stack: 64)
-    var ok = true
     let spaced: Span<u8> = "1 ; a = b\r\nx\r\n0\r\n\r\n"
     let quoted: Span<u8> = "1;a=\"q;\\\"x\"\r\nx\r\n0\r\n\r\n"
     let bare: Span<u8> = "1;a;b\r\nx\r\n0\r\n\r\n"
@@ -406,8 +434,13 @@ test "regression: chunk-ext grammar (RFC 9112 §7.1.1) — BWS accepted, control
     let r2: ChunkDecodeResult = ChunkedCodec.decode(quoted, length: quoted.count, &dst, maximumBody: 1000)
     let r3: ChunkDecodeResult = ChunkedCodec.decode(bare, length: bare.count, &dst, maximumBody: 1000)
     let r4: ChunkDecodeResult = ChunkedCodec.decode(withTrailer, length: withTrailer.count, &dst, maximumBody: 1000)
-    ok = ok && r1.status == HTTPError.ok && r1.written == 1 && r2.status == HTTPError.ok && r3.status == HTTPError.ok
-    ok = ok && r4.status == HTTPError.ok && r4.written == 1 && r4.consumed == withTrailer.count && dst[0] == 'x'
+    expect(r1.status == HTTPError.ok && r1.written == 1)
+    expect(r2.status == HTTPError.ok && r3.status == HTTPError.ok)
+    expect(r4.status == HTTPError.ok && r4.written == 1 && r4.consumed == withTrailer.count && dst[0] == 'x')
+}
+
+test "regression: chunk-ext & trailer smuggling guards reject empty names, bad quoting, obs-fold & bare LF" {
+    var dst = Span<u8>(stack: 64)
     let emptyName: Span<u8> = "1;\r\nx\r\n0\r\n\r\n"
     let noName: Span<u8> = "1;=b\r\nx\r\n0\r\n\r\n"
     let noValue: Span<u8> = "1;a=\r\nx\r\n0\r\n\r\n"
@@ -418,17 +451,14 @@ test "regression: chunk-ext grammar (RFC 9112 §7.1.1) — BWS accepted, control
     let foldedTrailer: Span<u8> = "1\r\nx\r\n0\r\nX: a\r\n b\r\n\r\n"
     let bareLFTrailer: Span<u8> = "1\r\nx\r\n0\r\nX: a\n\r\n"
     let incompleteTrailer: Span<u8> = "1\r\nx\r\n0\r\nX: a\r\n"
-    ok = ok && ChunkedCodec.decode(emptyName, length: emptyName.count, &dst, maximumBody: 1000).status != HTTPError.ok
-    ok = ok && ChunkedCodec.decode(noName, length: noName.count, &dst, maximumBody: 1000).status != HTTPError.ok
-    ok = ok && ChunkedCodec.decode(noValue, length: noValue.count, &dst, maximumBody: 1000).status != HTTPError.ok
-    ok = ok && ChunkedCodec.decode(unterminated, length: unterminated.count, &dst, maximumBody: 1000).status != HTTPError.ok
-    ok = ok && ChunkedCodec.decode(dangling, length: dangling.count, &dst, maximumBody: 1000).status != HTTPError.ok
-    ok = ok && ChunkedCodec.decode(trailingBWS, length: trailingBWS.count, &dst, maximumBody: 1000).status != HTTPError.ok
-    ok = ok && ChunkedCodec.decode(badTrailer, length: badTrailer.count, &dst, maximumBody: 1000).status == HTTPError.invalidChunk
-    ok = ok && ChunkedCodec.decode(foldedTrailer, length: foldedTrailer.count, &dst, maximumBody: 1000).status == HTTPError.invalidChunk
-    ok = ok && ChunkedCodec.decode(bareLFTrailer, length: bareLFTrailer.count, &dst, maximumBody: 1000).status == HTTPError.invalidChunk
-    expect(ok)
-    expect(
-        ChunkedCodec.decode(incompleteTrailer, length: incompleteTrailer.count, &dst, maximumBody: 1000).status == HTTPError.incomplete
-    )
+    expect(ChunkedCodec.decode(emptyName, length: emptyName.count, &dst, maximumBody: 1000).status != HTTPError.ok)
+    expect(ChunkedCodec.decode(noName, length: noName.count, &dst, maximumBody: 1000).status != HTTPError.ok)
+    expect(ChunkedCodec.decode(noValue, length: noValue.count, &dst, maximumBody: 1000).status != HTTPError.ok)
+    expect(ChunkedCodec.decode(unterminated, length: unterminated.count, &dst, maximumBody: 1000).status != HTTPError.ok)
+    expect(ChunkedCodec.decode(dangling, length: dangling.count, &dst, maximumBody: 1000).status != HTTPError.ok)
+    expect(ChunkedCodec.decode(trailingBWS, length: trailingBWS.count, &dst, maximumBody: 1000).status != HTTPError.ok)
+    expect(ChunkedCodec.decode(badTrailer, length: badTrailer.count, &dst, maximumBody: 1000).status == HTTPError.invalidChunk)
+    expect(ChunkedCodec.decode(foldedTrailer, length: foldedTrailer.count, &dst, maximumBody: 1000).status == HTTPError.invalidChunk)
+    expect(ChunkedCodec.decode(bareLFTrailer, length: bareLFTrailer.count, &dst, maximumBody: 1000).status == HTTPError.invalidChunk)
+    expect(ChunkedCodec.decode(incompleteTrailer, length: incompleteTrailer.count, &dst, maximumBody: 1000).status == HTTPError.incomplete)
 }

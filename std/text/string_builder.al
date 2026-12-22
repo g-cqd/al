@@ -320,4 +320,18 @@ suite "StringBuilder Zero-Cursor-Math Formatting & JSON Escaping" {
         }
         expect(!small.didOverflow && small.count == 200 && small.capacity >= 200)
     }
+
+    test "formats i64.min, u64.max, control escapes, stringLiteral init & copyInto accurately" {
+        var lit: StringBuilder = "al:"
+        lit.appendI64(-9_223_372_036_854_775_807 - 1)
+        lit.append(":")
+        lit.appendU64(18_446_744_073_709_551_615)
+        expect(lit.asSubstring() == "al:-9223372036854775808:18446744073709551615")
+
+        var esc = StringBuilder(capacity: 64)
+        esc.appendJsonEscaped(Substring.fromSpan("\n\r\t"))
+        var dst = Span<u8>(stack: 16)
+        let copied: usize = esc.copyInto(&dst, at: 0)
+        expect(copied == 6 && esc.asSubstring() == "\\n\\r\\t" && dst[0] == '\\' && dst[5] == 't')
+    }
 }

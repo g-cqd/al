@@ -1,11 +1,12 @@
 /// RFC 9000 / RFC 9001 QUIC v1 Packet Protection, Header Protection (AES-128-ECB),
-/// Initial Key Derivation (`RFC 9001 §5.2`) & Core Frame Codecs (`STREAM`, `CRYPTO`, `ACK`, `proven`).
+/// and Initial Key Derivation (`RFC 9001 §5.2`, `proven`).
 proven mod al.std.net.quic.quic_packet
 
 use al.std.crypto.aes_gcm
 use al.std.crypto.constant_time
 use al.std.crypto.hkdf
 use al.std.net.quic.quic
+use al.std.net.quic.quic_stream
 use al.std.net.tls.tls13
 
 /// Outcome of unprotecting & authenticating a QUIC v1 Short-Header (`1-RTT`) or Initial packet.
@@ -18,25 +19,7 @@ pub struct QUICPacketOpenResult: Sendable {
     pub let payloadLength: usize
 }
 
-/// Decoded RFC 9000 §19.8 `STREAM` frame header & slice offsets.
-pub struct QUICStreamFrameResult: Sendable {
-    /// `true` when the `STREAM` frame decoded cleanly.
-    pub let ok: bool
-    /// 62-bit QUIC stream identifier.
-    pub let streamId: u64
-    /// Byte offset of this chunk within the stream.
-    pub let offset: u64
-    /// Start offset of stream payload bytes inside the packet buffer.
-    pub let dataStart: usize
-    /// Byte length of stream payload data.
-    pub let dataLength: usize
-    /// `true` when the `FIN` bit (`0x01`) marks the end of the stream.
-    pub let fin: bool
-    /// Total wire bytes consumed by this `STREAM` frame.
-    pub let consumed: usize
-}
-
-/// RFC 9001 QUIC v1 cryptographic packet protection & RFC 9000 frame codec (`proven`, zero heap).
+/// RFC 9001 QUIC v1 cryptographic packet protection (`proven`, zero heap).
 pub struct QUICPacket: Sendable {
     /// RFC 9001 §5.2 QUIC v1 Initial salt (`0x38762cf7f55934b34d179ae6a4c80cadccbb7f0a`).
     private static fun writeV1Salt(salt20: inout Span<u8>)
@@ -328,80 +311,11 @@ pub struct QUICPacket: Sendable {
             largestPn: 0, expectedKeyPhase: 0, packet, packetLen: packetLen, &payloadOut
         )
     }
-
-    /// Encodes one RFC 9000 §19.8 `STREAM` frame (`OFF=1, LEN=1, FIN=fin`) into `out[offset..)`.
-    pub static fun encodeStreamFrame(
-        out: inout Span<u8>, at offset: usize, streamId: u64, streamOffset: u64,
-        _ data: Span<u8>, dataLen: usize, fin: bool
-    ) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires offset <= 100_000 && streamId <= 4_611_686_018_427_387_903 && streamOffset <= 4_611_686_018_427_387_903
-        requires dataLen <= 65_536 && dataLen <= data.count && offset + 25 + dataLen <= out.count
-    } {
-        out[offset] = fin ? 0x0F : 0x0E // 0x08 | OFF(0x04) | LEN(0x02) | FIN(0x01)
-        var p: usize = offset +% 1
-        p +%= QUICWire.encodeVariableInteger(&out, at: p, streamId)
-        p +%= QUICWire.encodeVariableInteger(&out, at: p, streamOffset)
-        p +%= QUICWire.encodeVariableInteger(&out, at: p, dataLen as u64)
-        for i in 0..dataLen {
-            out[p +% i] = data[i]
-        }
-        (p +% dataLen) -% offset
-    }
-
-    /// Decodes one RFC 9000 §19.8 `STREAM` frame (`0x08..0x0F`) from `buf[offset..limit)`.
-    pub static fun decodeStreamFrame(_ buf: Span<u8>, at offset: usize, limit: usize) -> QUICStreamFrameResult
-    spec {
-        effects no_alloc, no_recursion
-        requires offset <= limit && limit <= buf.count && limit <= 1_000_000
-    } {
-        if offset >= limit {
-            return QUICStreamFrameResult(ok: false, streamId: 0, offset: 0, dataStart: 0, dataLength: 0, fin: false, consumed: 0)
-        }
-        let fType: u8 = buf[offset]
-        if (fType & 0xF8) != 0x08 {
-            return QUICStreamFrameResult(ok: false, streamId: 0, offset: 0, dataStart: 0, dataLength: 0, fin: false, consumed: 0)
-        }
-        var p: usize = offset +% 1
-        let sid: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(buf, at: p, limit: limit)
-        if !sid.ok || sid.consumed > limit -% p {
-            return QUICStreamFrameResult(ok: false, streamId: 0, offset: 0, dataStart: 0, dataLength: 0, fin: false, consumed: 0)
-        }
-        p +%= sid.consumed
-        var sOff: u64 = 0
-        if (fType & 0x04) != 0 {
-            let offR: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(buf, at: p, limit: limit)
-            if !offR.ok || offR.consumed > limit -% p {
-                return QUICStreamFrameResult(ok: false, streamId: 0, offset: 0, dataStart: 0, dataLength: 0, fin: false, consumed: 0)
-            }
-            sOff = offR.value
-            p +%= offR.consumed
-        }
-        var dLen: usize = limit -% p
-        if (fType & 0x02) != 0 {
-            let lenR: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(buf, at: p, limit: limit)
-            if !lenR.ok || lenR.consumed > limit -% p || lenR.value > ((limit -% (p +% lenR.consumed)) as u64) {
-                return QUICStreamFrameResult(ok: false, streamId: 0, offset: 0, dataStart: 0, dataLength: 0, fin: false, consumed: 0)
-            }
-            dLen = lenR.value as usize
-            p +%= lenR.consumed
-        }
-        QUICStreamFrameResult(ok: true, streamId: sid.value, offset: sOff, dataStart: p, dataLength: dLen, fin: (fType & 0x01) != 0, consumed: (p +% dLen) -% offset)
-    }
 }
 
 test "QUICPacket matches official RFC 9001 Appendix A.1 Initial keys & protects/unprotects Short Header + STREAM frames" {
     // RFC 9001 Appendix A.1 DCID: 8394c8f03e515708
-    var dcid = Span<u8>(stack: 8)
-    dcid[0]=0x83
-    dcid[1]=0x94
-    dcid[2]=0xc8
-    dcid[3]=0xf0
-    dcid[4]=0x3e
-    dcid[5]=0x51
-    dcid[6]=0x57
-    dcid[7]=0x08
+    let dcid: Span<u8> = [0x83, 0x94, 0xc8, 0xf0, 0x3e, 0x51, 0x57, 0x08]
     var cKey = Span<u8>(stack: 16)
     var cIv = Span<u8>(stack: 12)
     var cHp = Span<u8>(stack: 16)
@@ -416,12 +330,12 @@ test "QUICPacket matches official RFC 9001 Appendix A.1 Initial keys & protects/
     // Protect + unprotect Short-Header 1-RTT packet carrying a STREAM frame
     var frameBuf = Span<u8>(stack: 128)
     let data: Span<u8> = "hello-quic-v1!"
-    let fLen: usize = QUICPacket.encodeStreamFrame(&frameBuf, at: 0, streamId: 4, streamOffset: 0, data, dataLen: data.count, fin: true)
+    let fLen: usize = QUICStreamFrame.encode(&frameBuf, at: 0, streamId: 4, streamOffset: 0, data, dataLen: data.count, fin: true)
     var pkt = Span<u8>(stack: 256)
     let pLen: usize = QUICPacket.protectShortPacket(cKey, cIv, cHp, dcid, dcidLen: 8, packetNumber: 42, frameBuf, payloadLen: fLen, &pkt)
     var decPayload = Span<u8>(capacity: 1500)
     let opened: QUICPacketOpenResult = QUICPacket.unprotectShortPacket(cKey, cIv, cHp, dcidLen: 8, pkt, packetLen: pLen, &decPayload)
-    let sf: QUICStreamFrameResult = QUICPacket.decodeStreamFrame(decPayload, at: 0, limit: opened.payloadLength)
+    let sf: QUICStreamFrameResult = QUICStreamFrame.decode(decPayload, at: 0, limit: opened.payloadLength)
     let firstByteOk: bool = sf.ok && sf.streamId == 4 && sf.fin && sf.dataLength == 14 && decPayload[sf.dataStart] == 104
 
     // AL-SEC-03: RFC 9000 Appendix A.3 62-bit DecodePacketNumber + Key Phase + DCID check
@@ -447,19 +361,9 @@ test "QUICPacket matches official RFC 9001 Appendix A.1 Initial keys & protects/
     pkt[pLen - 1] ^= 1
     let badOpen: QUICPacketOpenResult = QUICPacket.unprotectShortPacket(cKey, cIv, cHp, dcidLen: 8, pkt, packetLen: pLen, &decPayload)
 
-    expect(keyOk)
-    expect(ivOk)
-    expect(hpOk)
-    expect(opened.ok)
-    expect(opened.packetNumber == 42)
-    expect(firstByteOk)
-    expect(!badOpen.ok)
-    expect(decPayload[0] == 0)
-    expect(atLimit == 0)
-    expect(rfcPn1 == 0xa82f9b32)
-    expect(wrapPn == 0x1_0000_0105)
-    expect(!badDcidOpen.ok)
-    expect(!badPhaseOpen.ok)
-    expect(goodStateOpen.ok)
-    expect(goodStateOpen.packetNumber == 42)
+    expect(keyOk && ivOk && hpOk)
+    expect(opened.ok && opened.packetNumber == 42 && firstByteOk)
+    expect(!badOpen.ok && decPayload[0] == 0 && atLimit == 0)
+    expect(rfcPn1 == 0xa82f9b32 && wrapPn == 0x1_0000_0105)
+    expect(!badDcidOpen.ok && !badPhaseOpen.ok && goodStateOpen.ok && goodStateOpen.packetNumber == 42)
 }
