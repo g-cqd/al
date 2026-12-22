@@ -6,8 +6,11 @@ use al.std.concurrency.async.core
 
 /// Pair of `u64` values yielded by `AsyncZip`, `AsyncCombineLatest`, and `AsyncAdjacentPairs`.
 pub struct AsyncPair: Sendable {
+    /// First element of the yielded pair (valid when `valid` is `true`).
     pub let first: u64
+    /// Second element of the yielded pair (valid when `valid` is `true`).
     pub let second: u64
+    /// Indicates whether the pair contains live elements (`false` when pending or exhausted).
     pub let valid: bool
 
     /// Constructs a valid pair `(first, second)`.

@@ -8,15 +8,18 @@
 /// - **Linear `DurableReceipt`:** Models an explicit fsync/WAL commit receipt carrying `(epochTerm, flushedIndex)`.
 proven mod al.std.concurrency.raft
 
-/// Proof-carrying WAL durability receipt minted ONLY after durable storage flush.
+/// Proof-carrying WAL durability receipt minted only after durable storage flush.
 pub struct DurableReceipt: Sendable {
+    /// Raft consensus term in which the WAL flush occurred.
     pub let term: u64
+    /// Highest log index guaranteed durable on stable storage (`<= 1_000_000`).
     pub let flushedIndex: u32
 
     invariant {
         self.flushedIndex <= 1_000_000
     }
 
+    /// Mints a durability receipt for `(term, flushedIndex)` after WAL persistence completes.
     pub static fun mint(term: u64, flushedIndex: u32) -> DurableReceipt
     spec {
         effects no_alloc, no_recursion

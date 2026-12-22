@@ -151,7 +151,9 @@ pub linear struct Set<T>: Releasable {
         for mm != 0 limit 16 {
             let bit = Bits.trailingZeros32(mm) as usize
             let slot: usize = (group +% bit) & mask
-            if unsafe { UnsafeRawBuffer.load<T>(self.keysPtr, at: slot as u64) } == value { return true }
+            if unsafe { UnsafeRawBuffer.load<T>(self.keysPtr, at: slot as u64) } == value {
+                return true
+            }
             mm = mm & (mm -% 1)
         }
         false

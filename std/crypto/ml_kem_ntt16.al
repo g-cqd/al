@@ -10,8 +10,9 @@ proven mod al.std.crypto.ml_kem_ntt16
 
 use al.std.crypto.constant_time
 
-/// Signed 16-bit Montgomery arithmetic & FIPS 203 NTT / FO primitives (`AL-SEC-46` / `AL-SEC-47`).
+/// Signed 16-bit Montgomery arithmetic and FIPS 203 NTT / FO primitives.
 pub struct MLKEMNtt16: Sendable {
+    /// Kyber / ML-KEM prime modulus (`q = 3329`).
     pub static let q: i32 = 3329
     /// `q^{-1} mod 2^16` in signed 16-bit arithmetic (`-3327 == 62209 mod 65536`).
     pub static let qInv: i32 = -3327

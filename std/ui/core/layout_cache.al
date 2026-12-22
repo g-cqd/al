@@ -8,9 +8,11 @@
 /// - Includes WCAG 2.1 contrast-ratio & Apple HIG `44 x 44` pt minimum touch-target validators.
 proven mod al.std.ui.core.layout_cache
 
-/// 512-byte (4,096-node) incremental dirty-bitset & Salsa early-cutoff layout tracker (`AL-BUG-35`).
+/// 512-byte (4,096-node) incremental dirty-bitset and Salsa early-cutoff layout tracker.
 pub struct DirtyLayoutCache: Sendable {
+    /// Maximum number of UI scene nodes tracked by a single dirty bitset (`4096`).
     pub static let maxNodes: usize = 4096
+    /// Number of 64-bit bitset words required to cover `maxNodes` (`64`).
     pub static let bitsetWords: usize = 64
 
     /// Clears all dirty bits (`bits[0..64] = 0`).
