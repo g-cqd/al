@@ -285,8 +285,12 @@ pub struct InvariantScan {
     ) -> bool {
         let mut0: bool = InvariantScan.havocSubBlock(src, tokens, ast, extra, node: blk, depth: 0, &env, &mutatedFields)
         if !mut0 {
-            if negate { InvariantEval.applyGuardNegation(src, tokens, ast, cond: cond, &env) }
-            else { InvariantEval.applyGuardCond(src, tokens, ast, cond: cond, negate: false, &env) }
+            if negate {
+                InvariantEval.applyGuardNegation(src, tokens, ast, cond: cond, &env)
+            }
+            else {
+                InvariantEval.applyGuardCond(src, tokens, ast, cond: cond, negate: false, &env)
+            }
         }
         mut0
     }
@@ -296,7 +300,9 @@ pub struct InvariantScan {
         st: u32, env: inout Span<u64>, mutatedFields: inout Span<u32>
     ) -> bool {
         let pair = AstArena.nodeB(ast, st) as usize
-        guard pair +% 1 < extra.count else { return false }
+        guard pair +% 1 < extra.count else {
+            return false
+        }
         let cond: u32 = AstArena.nodeA(ast, st)
         let thenBlk: u32 = extra[pair]
         let elseBlk: u32 = extra[pair +% 1]
@@ -316,7 +322,9 @@ pub struct InvariantScan {
         InvariantEval.applyGuardCond(src, tokens, ast, cond: cond, negate: true, &eEnv)
         let tm: bool = InvariantScan.applyBlockStmts(src, tokens, ast, extra, blk: thenBlk, &tEnv, &mutatedFields)
         let em: bool = elseBlk != 0 ? InvariantScan.applyBlockStmts(src, tokens, ast, extra, blk: elseBlk, &eEnv, &mutatedFields) : false
-        if tm || em { InvariantEval.joinEnvs(&env, tEnv, eEnv) }
+        if tm || em {
+            InvariantEval.joinEnvs(&env, tEnv, eEnv)
+        }
         tm || em
     }
 

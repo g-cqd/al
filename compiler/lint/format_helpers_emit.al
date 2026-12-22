@@ -201,7 +201,9 @@ pub struct FormatEmit {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && len <= 64
     } {
-        if hi - lo != len { return false }
+        if hi - lo != len {
+            return false
+        }
         for i in 0..len {
             if src[lo + i] != unsafe { UnsafeRawBuffer.stringByte(pat, i) } { return false }
         }
@@ -213,7 +215,9 @@ pub struct FormatEmit {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && len <= 64
     } {
-        if hi - lo < len { return false }
+        if hi - lo < len {
+            return false
+        }
         for i in 0..len {
             if src[lo + i] != unsafe { UnsafeRawBuffer.stringByte(pat, i) } { return false }
         }
@@ -228,13 +232,25 @@ pub struct FormatEmit {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
     } {
-        if FormatEmit.equalsLit(src, from: lo, to: hi, "nonisolated", len: 11) { return true }
-        if FormatEmit.equalsLit(src, from: lo, to: hi, "concurrent", len: 10) { return true }
-        if FormatEmit.equalsLit(src, from: lo, to: hi, "serialized", len: 10) { return true }
-        if FormatEmit.equalsLit(src, from: lo, to: hi, "observable", len: 10) { return true }
+        if FormatEmit.equalsLit(src, from: lo, to: hi, "nonisolated", len: 11) {
+            return true
+        }
+        if FormatEmit.equalsLit(src, from: lo, to: hi, "concurrent", len: 10) {
+            return true
+        }
+        if FormatEmit.equalsLit(src, from: lo, to: hi, "serialized", len: 10) {
+            return true
+        }
+        if FormatEmit.equalsLit(src, from: lo, to: hi, "observable", len: 10) {
+            return true
+        }
         if hi > lo && src[hi - 1] == 41 {
-            if FormatEmit.startsWithLitBytes(src, from: lo, to: hi, "target(", len: 7) { return true }
-            if FormatEmit.startsWithLitBytes(src, from: lo, to: hi, "isolated(", len: 9) { return true }
+            if FormatEmit.startsWithLitBytes(src, from: lo, to: hi, "target(", len: 7) {
+                return true
+            }
+            if FormatEmit.startsWithLitBytes(src, from: lo, to: hi, "isolated(", len: 9) {
+                return true
+            }
         }
         false
     }

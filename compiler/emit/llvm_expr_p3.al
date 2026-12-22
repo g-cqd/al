@@ -81,20 +81,40 @@ pub struct LlvmExprP3 {
     }
 
     pub static fun simd4F32MethodArgType(synthTok: u32, argIdx: usize, rawTy: LlvmTy) -> LlvmTy {
-        if synthTok == 0xFFFF_FF25 { return LlvmTy.i32() }
-        if synthTok == 0xFFFF_FF24 { return argIdx == 0 ? rawTy : LlvmTy.i64() }
+        if synthTok == 0xFFFF_FF25 {
+            return LlvmTy.i32()
+        }
+        if synthTok == 0xFFFF_FF24 {
+            return argIdx == 0 ? rawTy : LlvmTy.i64()
+        }
         LlvmTy.simd4F32()
     }
 
     pub static fun synthSimd2ExtToken(_ src: Span<u8>, _ tok: u64) -> u32 {
-        if AstArena.tokenIsWord(src, tok, 0x616B6D616C62, len: 6) { return 0xFFFF_FFA0 }
-        if AstArena.tokenIsWord(src, tok, 0x726178, len: 3) { return 0xFFFF_FFA1 }
-        if AstArena.tokenIsWord(src, tok, 0x33726F65, len: 4) { return 0xFFFF_FFA2 }
-        if AstArena.tokenIsLongWord(src, tok, 0x785F656375646572, 0x726F, len: 10) { return 0xFFFF_FFA3 }
-        if AstArena.tokenIsLongWord(src, tok, 0x615F656375646572, 0x6464, len: 10) { return 0xFFFF_FFA8 }
-        if AstArena.tokenIsWord(src, tok, 0x70617773, len: 4) { return 0xFFFF_FFA4 }
-        if AstArena.tokenIsWord(src, tok, 0x6C685F646E656C62, len: 8) { return 0xFFFF_FFA5 }
-        if AstArena.tokenIsWord(src, tok, 0x6F6C5F70697A, len: 6) { return 0xFFFF_FFA6 }
+        if AstArena.tokenIsWord(src, tok, 0x616B6D616C62, len: 6) {
+            return 0xFFFF_FFA0
+        }
+        if AstArena.tokenIsWord(src, tok, 0x726178, len: 3) {
+            return 0xFFFF_FFA1
+        }
+        if AstArena.tokenIsWord(src, tok, 0x33726F65, len: 4) {
+            return 0xFFFF_FFA2
+        }
+        if AstArena.tokenIsLongWord(src, tok, 0x785F656375646572, 0x726F, len: 10) {
+            return 0xFFFF_FFA3
+        }
+        if AstArena.tokenIsLongWord(src, tok, 0x615F656375646572, 0x6464, len: 10) {
+            return 0xFFFF_FFA8
+        }
+        if AstArena.tokenIsWord(src, tok, 0x70617773, len: 4) {
+            return 0xFFFF_FFA4
+        }
+        if AstArena.tokenIsWord(src, tok, 0x6C685F646E656C62, len: 8) {
+            return 0xFFFF_FFA5
+        }
+        if AstArena.tokenIsWord(src, tok, 0x6F6C5F70697A, len: 6) {
+            return 0xFFFF_FFA6
+        }
         AstArena.tokenIsWord(src, tok, 0x69685F70697A, len: 6) ? 0xFFFF_FFA7 : 0
     }
 
@@ -350,22 +370,42 @@ pub struct LlvmExprP3 {
     }
 
     private static fun spanSmallElemType(_ src: Span<u8>, _ t: u64) -> LlvmTy {
-        if AstArena.tokenIsWord(src, t, 0x363175, len: 3) { return LlvmTy.spanU16() }
-        if AstArena.tokenIsWord(src, t, 0x363169, len: 3) { return LlvmTy.spanI16() }
-        if AstArena.tokenIsWord(src, t, 0x3869, len: 2) { return LlvmTy.spanI8() }
+        if AstArena.tokenIsWord(src, t, 0x363175, len: 3) {
+            return LlvmTy.spanU16()
+        }
+        if AstArena.tokenIsWord(src, t, 0x363169, len: 3) {
+            return LlvmTy.spanI16()
+        }
+        if AstArena.tokenIsWord(src, t, 0x3869, len: 2) {
+            return LlvmTy.spanI8()
+        }
         let off: usize = tokenOffset(t)
         (off < src.count && src[off] >= 65 && src[off] <= 90) ? LlvmTy.spanObj() : LlvmTy.spanU8()
     }
 
     pub static fun spanElemType(_ src: Span<u8>, _ tokens: Span<u64>, etok: u32) -> LlvmTy {
-        if (etok as usize) >= tokens.count { return LlvmTy.spanU8() }
+        if (etok as usize) >= tokens.count {
+            return LlvmTy.spanU8()
+        }
         let t: u64 = tokens[etok as usize]
-        if AstArena.tokenIsWord(src, t, 0x343666, len: 3) { return LlvmTy.spanF64() }
-        if AstArena.tokenIsWord(src, t, 0x323366, len: 3) { return LlvmTy.spanF32() }
-        if AstArena.tokenIsWord(src, t, 0x343669, len: 3) { return LlvmTy.spanI64() }
-        if AstArena.tokenIsWord(src, t, 0x323369, len: 3) { return LlvmTy.spanI32() }
-        if AstArena.tokenIsWord(src, t, 0x343675, len: 3) || AstArena.tokenIsWord(src, t, 0x657A697375, len: 5) { return LlvmTy.spanU64() }
-        if AstArena.tokenIsWord(src, t, 0x323375, len: 3) { return LlvmTy.spanU32() }
+        if AstArena.tokenIsWord(src, t, 0x343666, len: 3) {
+            return LlvmTy.spanF64()
+        }
+        if AstArena.tokenIsWord(src, t, 0x323366, len: 3) {
+            return LlvmTy.spanF32()
+        }
+        if AstArena.tokenIsWord(src, t, 0x343669, len: 3) {
+            return LlvmTy.spanI64()
+        }
+        if AstArena.tokenIsWord(src, t, 0x323369, len: 3) {
+            return LlvmTy.spanI32()
+        }
+        if AstArena.tokenIsWord(src, t, 0x343675, len: 3) || AstArena.tokenIsWord(src, t, 0x657A697375, len: 5) {
+            return LlvmTy.spanU64()
+        }
+        if AstArena.tokenIsWord(src, t, 0x323375, len: 3) {
+            return LlvmTy.spanU32()
+        }
         LlvmExprP3.spanSmallElemType(src, t)
     }
 

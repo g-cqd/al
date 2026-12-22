@@ -25,7 +25,9 @@ pub struct StringDecode {
         var p: usize = pIn
         var hashes: usize = 0
         for _h in 0..32 {
-            if p >= end || src[p] != 35 { break }
+            if p >= end || src[p] != 35 {
+                break
+            }
             hashes +%= 1
             p +%= 1
         }
@@ -39,10 +41,14 @@ pub struct StringDecode {
     /// Parses string-literal token header into `hdr[0..5]`:
     /// `[contentStart, contentEnd, hashCount, isMultiline, dedentCols]`.
     pub static fun parseHeader(_ src: Span<u8>, _ tok: u64, hdr: inout Span<usize>) {
-        for z in 0..5 { hdr[z] = 0 }
+        for z in 0..5 {
+            hdr[z] = 0
+        }
         let off: usize = tokenOffset(tok)
         let len: usize = tokenLength(tok)
-        if len < 2 || off +% len > src.count { return }
+        if len < 2 || off +% len > src.count {
+            return
+        }
         let end: usize = off +% len
         let p0: usize = (off < end && src[off] == 98) ? (off +% 1) : off
         let hashes: usize = StringDecode.parseHeaderCountHashes(src, pIn: p0, end: end)
@@ -51,21 +57,29 @@ pub struct StringDecode {
         let qCnt: usize = isTriple ? 3 : 1
         let cStart0: usize = p +% qCnt
         let closeNeeded: usize = qCnt +% hashes
-        if end < closeNeeded || cStart0 > end -% closeNeeded { return }
+        if end < closeNeeded || cStart0 > end -% closeNeeded {
+            return
+        }
         hdr[0] = cStart0
         hdr[1] = end -% closeNeeded
         hdr[2] = hashes
         hdr[3] = isTriple ? 1 : 0
-        if isTriple { StringDecode.adjustMultilineBounds(src, &hdr) }
+        if isTriple {
+            StringDecode.adjustMultilineBounds(src, &hdr)
+        }
     }
 
     private static fun scanClosingIndent(_ src: Span<u8>, s: usize, e: usize, outIndent: inout Span<usize>) -> bool {
         var indent: usize = 0
         var scan: usize = e
         for _w in 0..256 {
-            if scan <= s { break }
+            if scan <= s {
+                break
+            }
             let b: u8 = src[scan -% 1]
-            if b == 10 { break }
+            if b == 10 {
+                break
+            }
             if b != 32 && b != 9 {
                 outIndent[0] = 0
                 outIndent[1] = scan
@@ -83,14 +97,20 @@ pub struct StringDecode {
     private static fun adjustMultilineBounds(_ src: Span<u8>, hdr: inout Span<usize>) {
         var s: usize = hdr[0]
         var e: usize = hdr[1]
-        if s < e && src[s] == 13 { s = s +% 1 }
-        if s < e && src[s] == 10 { s = s +% 1 }
+        if s < e && src[s] == 13 {
+            s = s +% 1
+        }
+        if s < e && src[s] == 10 {
+            s = s +% 1
+        }
         var info = Span<usize>(stack: 2)
         if StringDecode.scanClosingIndent(src, s: s, e: e, &info) {
             let scan: usize = info[1]
             if scan > s && src[scan -% 1] == 10 {
                 e = scan -% 1
-                if e > s && src[e -% 1] == 13 { e = e -% 1 }
+                if e > s && src[e -% 1] == 13 {
+                    e = e -% 1
+                }
             } else if scan == s {
                 e = s
             }
@@ -138,7 +158,9 @@ pub struct StringDecode {
 
     private static fun skipNewlineContinuation(_ src: Span<u8>, p: usize, e: usize, nb: u8, st: inout Span<usize>) {
         var np: usize = p +% 2
-        if nb == 13 && np < e && src[np] == 10 { np = np +% 1 }
+        if nb == 13 && np < e && src[np] == 10 {
+            np = np +% 1
+        }
         st[0] = np
         st[2] = 1
     }
@@ -174,13 +196,17 @@ pub struct StringDecode {
         if st[2] != 0 && dedent > 0 {
             st[0] = StringDecode.skipLineIndent(src, from: st[0], end: e, dedent: dedent)
             st[2] = 0
-            if st[0] >= e { return false }
+            if st[0] >= e {
+                return false
+            }
         }
         if StringDecode.handleEscapeAt(src, p: st[0], e: e, hashes: hashes, isTriple: isTriple, writeBytes: writeBytes, &out, &st) {
             return true
         }
         let b: u8 = src[st[0]]
-        if writeBytes && st[1] < out.count { out[st[1]] = b }
+        if writeBytes && st[1] < out.count {
+            out[st[1]] = b
+        }
         st[1] +%= 1
         st[0] +%= 1
         st[2] = (isTriple && b == 10) ? 1 : 0
@@ -199,7 +225,9 @@ pub struct StringDecode {
         st[1] = 0
         st[2] = isTriple ? 1 : 0
         for _step in 0..65_536 {
-            if st[0] >= e { break }
+            if st[0] >= e {
+                break
+            }
             if !StringDecode.stepOneDecodedByte(src, e: e, hashes: hdr[2], isTriple: isTriple, dedent: hdr[4], writeBytes: writeBytes, &out, &st) {
                 break
             }
@@ -217,7 +245,9 @@ pub struct StringDecode {
         st[1] = 0
         st[2] = atLineStart ? 1 : 0
         for _step in 0..65_536 {
-            if st[0] >= e { break }
+            if st[0] >= e {
+                break
+            }
             if !StringDecode.stepOneDecodedByte(src, e: e, hashes: hashes, isTriple: isTriple, dedent: dedent, writeBytes: true, &out, &st) {
                 break
             }
@@ -233,7 +263,9 @@ pub struct StringDecode {
         let hashes: usize = hdr[2]
         var p: usize = hdr[0]
         for _step in 0..65_536 {
-            if p >= e { return false }
+            if p >= e {
+                return false
+            }
             if src[p] == 92 {
                 if StringDecode.matchesEscapeHashes(src, at: p, end: e, hashes: hashes) && src[p +% 1 +% hashes] == 40 {
                     return true
@@ -252,10 +284,14 @@ pub struct StringDecode {
         st: inout Span<usize>, seg: inout Span<usize>
     ) -> bool {
         let start: usize = st[0]
-        if start >= e { return false }
+        if start >= e {
+            return false
+        }
         var p: usize = start
         for _step in 0..65_536 {
-            if p >= e { break }
+            if p >= e {
+                break
+            }
             if src[p] == 92 && matchesInterp(src, at: p, hashes: hashes) && p +% 2 +% hashes < e {
                 let exprS: usize = p +% 2 +% hashes
                 let afterClose: usize = skipInterpParens(src, from: exprS)
@@ -281,18 +317,24 @@ pub struct StringDecode {
     private static fun skipWs(_ src: Span<u8>, from p0: usize, end: usize) -> usize {
         var p: usize = p0
         for _w in 0..32 {
-            if p >= end || (src[p] != 32 && src[p] != 9) { break }
+            if p >= end || (src[p] != 32 && src[p] != 9) {
+                break
+            }
             p +%= 1
         }
         p
     }
 
     private static fun parseSmallDigits(_ src: Span<u8>, from p0: usize, end: usize) -> i32 {
-        if p0 >= end || src[p0] < 48 || src[p0] > 57 { return -1 }
+        if p0 >= end || src[p0] < 48 || src[p0] > 57 {
+            return -1
+        }
         var p: usize = p0
         var v: i32 = 0
         for _d in 0..2 {
-            if p >= end || src[p] < 48 || src[p] > 57 { break }
+            if p >= end || src[p] < 48 || src[p] > 57 {
+                break
+            }
             v = v *% 10 +% ((src[p] -% 48) as i32)
             p +%= 1
         }
@@ -302,12 +344,16 @@ pub struct StringDecode {
     private static fun parseFixedDecimal(_ src: Span<u8>, from p0: usize, end: usize) -> i32 {
         var p: usize = StringDecode.skipWs(src, from: p0, end: end)
         let kw: Str = "fixed"
-        if p +% 5 > end { return -1 }
+        if p +% 5 > end {
+            return -1
+        }
         for k in 0..5 {
             if src[p +% k] != unsafe { UnsafeRawBuffer.stringByte(kw, k) } { return -1 }
         }
         p = StringDecode.skipWs(src, from: p +% 5, end: end)
-        if p >= end || src[p] != 58 { return -1 }
+        if p >= end || src[p] != 58 {
+            return -1
+        }
         StringDecode.parseSmallDigits(src, from: StringDecode.skipWs(src, from: p +% 1, end: end), end: end)
     }
 
@@ -327,7 +373,9 @@ pub struct StringDecode {
                 inStr = !inStr
                 continue
             }
-            if inStr { continue }
+            if inStr {
+                continue
+            }
             depth +%= StringDecode.parenDelta(b)
             if b == 44 && depth == 0 {
                 let dec: i32 = StringDecode.parseFixedDecimal(src, from: p +% 1, end: exprEnd)
@@ -344,11 +392,17 @@ pub struct StringDecode {
     pub static fun lexInterpExpr(
         _ src: Span<u8>, exprStart: usize, exprEnd: usize, outToks: inout Span<u64>
     ) -> usize {
-        if exprStart >= exprEnd || exprEnd > src.count { return 0 }
+        if exprStart >= exprEnd || exprEnd > src.count {
+            return 0
+        }
         let len: usize = exprEnd -% exprStart
-        if len > 512 { return 0 }
+        if len > 512 {
+            return 0
+        }
         var exprBuf = Span<u8>(stack: 512)
-        for i in 0..len { exprBuf[i] = src[exprStart +% i] }
+        for i in 0..len {
+            exprBuf[i] = src[exprStart +% i]
+        }
         var scratch = Span<u8>(stack: 128)
         let tn: usize = al_lex_tokenize(exprBuf[0..len], &outToks, &scratch)
         for i in 0..tn {

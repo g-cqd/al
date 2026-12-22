@@ -73,9 +73,15 @@ pub struct AstTypeParser {
         var depth: u32 = 0
         for i in start..end {
             let k: u8 = tokenKind(tokens[i])
-            if k == 37 || k == 35 || k == 45 { depth = depth +% 1 }
-            else if (k == 38 || k == 36 || k == 46) && depth > 0 { depth = depth -% 1 }
-            else if k == 41 && depth == 1 { return true }
+            if k == 37 || k == 35 || k == 45 {
+                depth = depth +% 1
+            }
+            else if (k == 38 || k == 36 || k == 46) && depth > 0 {
+                depth = depth -% 1
+            }
+            else if k == 41 && depth == 1 {
+                return true
+            }
         }
         false
     }

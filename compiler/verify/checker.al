@@ -241,7 +241,9 @@ pub struct SelfHostCheck {
         }
         if dk == AstKind.testDeclaration() {
             let testErrs: u32 = OwnershipStmts.checkTest(src, tokens, ast, extra, syms, symbolCount: symbolCount, testNode: decl)
-            if testErrs > 0 && rep.count >= 3 { rep[2] = rep[2] +% testErrs }
+            if testErrs > 0 && rep.count >= 3 {
+                rep[2] = rep[2] +% testErrs
+            }
             return fnIdx
         }
         SelfHostCheck.isContainerDecl(dk)
@@ -257,14 +259,20 @@ pub struct SelfHostCheck {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, rep: inout Span<u32>
     ) -> u32 {
-        if rep.count >= 6 { rep[5] = SelfHostCheck.detectPolicy(src, tokens) }
-        if rep.count >= 3 { rep[2] = rep[2] +% SelfHostCheck.countInvalidTokens(tokens) }
+        if rep.count >= 6 {
+            rep[5] = SelfHostCheck.detectPolicy(src, tokens)
+        }
+        if rep.count >= 3 {
+            rep[2] = rep[2] +% SelfHostCheck.countInvalidTokens(tokens)
+        }
         var fnNodes = Span<u32>(stack: 64)
         var fnIdx: usize = 0
         let dOffset = AstArena.nodeA(ast, moduleRoot) as usize
         let dCount = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCount {
-            if dOffset +% i >= extra.count { break }
+            if dOffset +% i >= extra.count {
+                break
+            }
             fnIdx = SelfHostCheck.checkModuleDecl(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, decl: extra[dOffset +% i], &rep, &fnNodes, fnIdx: fnIdx)
         }
         if fnIdx > 0 && SemPipeline.auditModuleCallGraphEffects(src, tokens, ast, fnNodes, fnCount: fnIdx) != 0 && rep.count >= 3 {

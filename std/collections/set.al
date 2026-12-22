@@ -34,9 +34,13 @@ pub linear struct Set<T>: Releasable {
     private static fun allocRawBlock(bucketCount: usize) -> u64 {
         let ctrlBytes: u64 = SwissLayout.align16((bucketCount +% 16) as u64)
         let kBytes: u64 = SwissLayout.checkedAllocBytes(bucketCount, stride: unsafe { UnsafeRawBuffer.stride<T>() })
-        if kBytes == 0 || ctrlBytes > 0x3FFF_FFFF_FFFF_FFFF -% kBytes { return 0 }
+        if kBytes == 0 || ctrlBytes > 0x3FFF_FFFF_FFFF_FFFF -% kBytes {
+            return 0
+        }
         let base: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: ctrlBytes +% kBytes) }
-        if base == 0 { return 0 }
+        if base == 0 {
+            return 0
+        }
         let words = (ctrlBytes / 8) as usize
         for w in 0..words {
             unsafe { UnsafeRawBuffer.store<u64>(base, at: w as u64, 0x8080_8080_8080_8080) }
@@ -71,10 +75,14 @@ pub linear struct Set<T>: Releasable {
                 let bit = Bits.trailingZeros32(matchMask) as usize
                 let slot: usize = (group +% bit) & mask
                 let stored: T = unsafe { UnsafeRawBuffer.load<T>(self.keysPtr, at: slot as u64) }
-                if stored == key { return slot }
+                if stored == key {
+                    return slot
+                }
                 matchMask = matchMask & (matchMask -% 1)
             }
-            if ctrl.eq_mask(emptyVec).movemask() != 0 { return 0xFFFF_FFFF_FFFF_FFFF }
+            if ctrl.eq_mask(emptyVec).movemask() != 0 {
+                return 0xFFFF_FFFF_FFFF_FFFF
+            }
             group = (group +% 16) & mask
         }
         0xFFFF_FFFF_FFFF_FFFF
@@ -82,7 +90,9 @@ pub linear struct Set<T>: Releasable {
 
     private mutating fun rehash(newBucketCount: usize) {
         let base: u64 = Set<T>.allocRawBlock(bucketCount: newBucketCount)
-        if base == 0 { return }
+        if base == 0 {
+            return
+        }
         let newKeys: u64 = base +% Set<T>.keyOffset(bucketCount: newBucketCount)
         let newMask: usize = newBucketCount -% 1
         let oldCtrl: u64 = self.ctrlPtr
@@ -115,7 +125,9 @@ pub linear struct Set<T>: Releasable {
 
     /// Returns `true` iff `value` is present in `O(1)` expected time.
     pub fun contains(_ value: T) -> bool {
-        if self.entryCount == 0 || self.ctrlPtr == 0 { return false }
+        if self.entryCount == 0 || self.ctrlPtr == 0 {
+            return false
+        }
         let h: u64 = Set<T>.hashKey(value, seed0: self.seed0, seed1: self.seed1)
         let slot: usize = self.findSlot(value, h1: h >> 7, h2: (h & 0x7F) as u8)
         slot != 0xFFFF_FFFF_FFFF_FFFF
@@ -148,7 +160,9 @@ pub linear struct Set<T>: Releasable {
     /// Inserts `value` into the set; returns `true` if newly inserted, `false` if already present.
     pub mutating fun insert(_ value: T) -> bool {
         self.ensureSeed()
-        if !self.ensureCapacity() { return false }
+        if !self.ensureCapacity() {
+            return false
+        }
         let h: u64 = Set<T>.hashKey(value, seed0: self.seed0, seed1: self.seed1)
         let h1: u64 = h >> 7
         let h2 = (h & 0x7F) as u8
@@ -160,15 +174,21 @@ pub linear struct Set<T>: Releasable {
         var group: usize = (h1 as usize) & mask
         for _step in 0..buckets {
             let ctrl: Simd16<u8> = unsafe { UnsafeRawBuffer.loadSIMD16(self.ctrlPtr, at: group as u64) }
-            if self.groupContains(group, mask: mask, ctrl: ctrl, needle: needle, value) { return false }
+            if self.groupContains(group, mask: mask, ctrl: ctrl, needle: needle, value) {
+                return false
+            }
             if firstTomb == 0xFFFF_FFFF_FFFF_FFFF {
                 let dm: u32 = ctrl.eq_mask(Simd16<u8>.splat(0xFE)).movemask()
-                if dm != 0 { firstTomb = (group +% (Bits.trailingZeros32(dm) as usize)) & mask }
+                if dm != 0 {
+                    firstTomb = (group +% (Bits.trailingZeros32(dm) as usize)) & mask
+                }
             }
             let em: u32 = ctrl.eq_mask(emptyVec).movemask()
             if em != 0 {
                 let dst: usize = firstTomb != 0xFFFF_FFFF_FFFF_FFFF ? firstTomb : ((group +% (Bits.trailingZeros32(em) as usize)) & mask)
-                if firstTomb != 0xFFFF_FFFF_FFFF_FFFF { self.tombstoneCount = self.tombstoneCount -% 1 }
+                if firstTomb != 0xFFFF_FFFF_FFFF_FFFF {
+                    self.tombstoneCount = self.tombstoneCount -% 1
+                }
                 unsafe {
                     SwissLayout.setCtrl(self.ctrlPtr, slot: dst, bucketCount: buckets, tag: h2)
                     UnsafeRawBuffer.store<T>(self.keysPtr, at: dst as u64, value)
@@ -183,10 +203,14 @@ pub linear struct Set<T>: Releasable {
 
     /// Removes `value` from the set; returns `true` if removed.
     pub mutating fun remove(_ value: T) -> bool {
-        if self.entryCount == 0 || self.ctrlPtr == 0 { return false }
+        if self.entryCount == 0 || self.ctrlPtr == 0 {
+            return false
+        }
         let h: u64 = Set<T>.hashKey(value, seed0: self.seed0, seed1: self.seed1)
         let slot: usize = self.findSlot(value, h1: h >> 7, h2: (h & 0x7F) as u8)
-        if slot == 0xFFFF_FFFF_FFFF_FFFF { return false }
+        if slot == 0xFFFF_FFFF_FFFF_FFFF {
+            return false
+        }
         unsafe { SwissLayout.setCtrl(self.ctrlPtr, slot: slot, bucketCount: self.bucketMask +% 1, tag: 0xFE) }
         self.entryCount = self.entryCount -% 1
         self.tombstoneCount = self.tombstoneCount +% 1
@@ -195,14 +219,20 @@ pub linear struct Set<T>: Releasable {
 
     /// Returns `true` iff every element of `self` is contained in `other`.
     pub fun isSubsetOf(_ other: inout Set<T>) -> bool {
-        if self.entryCount > other.entryCount { return false }
-        if self.entryCount == 0 || self.ctrlPtr == 0 { return true }
+        if self.entryCount > other.entryCount {
+            return false
+        }
+        if self.entryCount == 0 || self.ctrlPtr == 0 {
+            return true
+        }
         let buckets: usize = self.bucketMask +% 1
         for i in 0..buckets {
             let tag: u8 = unsafe { UnsafeRawBuffer.load<u8>(self.ctrlPtr, at: i as u64) }
             if (tag & 0x80) == 0 {
                 let k: T = unsafe { UnsafeRawBuffer.load<T>(self.keysPtr, at: i as u64) }
-                if !other.contains(k) { return false }
+                if !other.contains(k) {
+                    return false
+                }
             }
         }
         true
@@ -210,13 +240,17 @@ pub linear struct Set<T>: Releasable {
 
     /// Returns `true` iff `self` and `other` share zero elements.
     pub fun isDisjointWith(_ other: inout Set<T>) -> bool {
-        if self.entryCount == 0 || other.entryCount == 0 || self.ctrlPtr == 0 { return true }
+        if self.entryCount == 0 || other.entryCount == 0 || self.ctrlPtr == 0 {
+            return true
+        }
         let buckets: usize = self.bucketMask +% 1
         for i in 0..buckets {
             let tag: u8 = unsafe { UnsafeRawBuffer.load<u8>(self.ctrlPtr, at: i as u64) }
             if (tag & 0x80) == 0 {
                 let k: T = unsafe { UnsafeRawBuffer.load<T>(self.keysPtr, at: i as u64) }
-                if other.contains(k) { return false }
+                if other.contains(k) {
+                    return false
+                }
             }
         }
         true

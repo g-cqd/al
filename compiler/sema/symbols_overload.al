@@ -426,7 +426,9 @@ pub struct SemaOverload {
     ) {
         let metaOff = AstArena.nodeA(ast, functionNode) as usize
         let throwsN: u32 = metaOff +% 4 < extra.count ? extra[metaOff +% 4] : 0
-        if throwsN == 0 { return }
+        if throwsN == 0 {
+            return
+        }
         let errTok: u32 = AstArena.nodeToken(ast, throwsN)
         let errTy: u32 = SemaMeta.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolState[0], throwsN)
         let epKey: u64 = SemaOverload.paramEnumPrefixKey(fnKey, 15)

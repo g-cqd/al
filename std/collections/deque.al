@@ -79,12 +79,18 @@ pub linear struct Deque<T>: Releasable {
     }
 
     private mutating fun grow() {
-        if self.elementCapacity >= 0x1000_0000_0000_0000 { return }
+        if self.elementCapacity >= 0x1000_0000_0000_0000 {
+            return
+        }
         let nextCap: usize = self.elementCapacity < 4 ? 4 : (self.elementCapacity *% 2)
         let stride: u64 = unsafe { UnsafeRawBuffer.stride<T>() }
-        if stride == 0 || (nextCap as u64) > (0x3FFF_FFFF_FFFF_FFFF / stride) { return }
+        if stride == 0 || (nextCap as u64) > (0x3FFF_FFFF_FFFF_FFFF / stride) {
+            return
+        }
         let newPtr: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: (nextCap as u64) * stride) }
-        if newPtr == 0 { return }
+        if newPtr == 0 {
+            return
+        }
         let oldMask: usize = self.elementCapacity > 0 ? (self.elementCapacity -% 1) : 0
         for i in 0..self.elementCount {
             let srcSlot: usize = (self.headIndex +% i) & oldMask
@@ -101,8 +107,12 @@ pub linear struct Deque<T>: Releasable {
 
     /// Appends `value` to the back of the deque in amortized `O(1)`.
     pub mutating fun pushBack(_ value: T) {
-        if self.elementCount >= self.elementCapacity { self.grow() }
-        guard self.elementCount < self.elementCapacity && self.dataPtr != 0 else { return }
+        if self.elementCount >= self.elementCapacity {
+            self.grow()
+        }
+        guard self.elementCount < self.elementCapacity && self.dataPtr != 0 else {
+            return
+        }
         let slot: usize = self.physicalSlot(self.elementCount)
         unsafe { UnsafeRawBuffer.store<T>(self.dataPtr, at: slot as u64, value) }
         self.elementCount +%= 1
@@ -110,8 +120,12 @@ pub linear struct Deque<T>: Releasable {
 
     /// Prepends `value` to the front of the deque in amortized `O(1)`.
     pub mutating fun pushFront(_ value: T) {
-        if self.elementCount >= self.elementCapacity { self.grow() }
-        guard self.elementCount < self.elementCapacity && self.dataPtr != 0 else { return }
+        if self.elementCount >= self.elementCapacity {
+            self.grow()
+        }
+        guard self.elementCount < self.elementCapacity && self.dataPtr != 0 else {
+            return
+        }
         self.headIndex = (self.headIndex -% 1) & (self.elementCapacity -% 1)
         unsafe { UnsafeRawBuffer.store<T>(self.dataPtr, at: self.headIndex as u64, value) }
         self.elementCount +%= 1
@@ -119,7 +133,9 @@ pub linear struct Deque<T>: Releasable {
 
     /// Removes and returns the front element, or `fallback` if empty.
     pub mutating fun popFrontOr(_ fallback: T) -> T {
-        guard self.elementCount > 0 && self.dataPtr != 0 else { return fallback }
+        guard self.elementCount > 0 && self.dataPtr != 0 else {
+            return fallback
+        }
         let v: T = unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: self.headIndex as u64) }
         self.headIndex = (self.headIndex +% 1) & (self.elementCapacity -% 1)
         self.elementCount -%= 1
@@ -128,7 +144,9 @@ pub linear struct Deque<T>: Releasable {
 
     /// Removes and returns the back element, or `fallback` if empty.
     pub mutating fun popBackOr(_ fallback: T) -> T {
-        guard self.elementCount > 0 && self.dataPtr != 0 else { return fallback }
+        guard self.elementCount > 0 && self.dataPtr != 0 else {
+            return fallback
+        }
         self.elementCount -%= 1
         let slot: usize = self.physicalSlot(self.elementCount)
         unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: slot as u64) }
@@ -136,13 +154,17 @@ pub linear struct Deque<T>: Releasable {
 
     /// Peeks the front element, or `fallback` if empty.
     pub fun firstOr(_ fallback: T) -> T {
-        if self.elementCount == 0 || self.dataPtr == 0 { return fallback }
+        if self.elementCount == 0 || self.dataPtr == 0 {
+            return fallback
+        }
         unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: self.headIndex as u64) }
     }
 
     /// Peeks the back element, or `fallback` if empty.
     pub fun lastOr(_ fallback: T) -> T {
-        if self.elementCount == 0 || self.dataPtr == 0 { return fallback }
+        if self.elementCount == 0 || self.dataPtr == 0 {
+            return fallback
+        }
         let slot: usize = self.physicalSlot(self.elementCount -% 1)
         unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: slot as u64) }
     }

@@ -29,8 +29,12 @@ test "SemaTable indexes structs, mutating/const methods, defaults & overloads ac
     for i in 0..4096 {
         if syms[i *% 10] != 0 {
             occupied +%= 1
-            if SemaTable.symbolMutatesReceiver(syms, i as u32) { mutCnt +%= 1 }
-            if SemaTable.symbolDefaultParameterCount(syms, i as u32) > 0 { defCnt +%= 1 }
+            if SemaTable.symbolMutatesReceiver(syms, i as u32) {
+                mutCnt +%= 1
+            }
+            if SemaTable.symbolDefaultParameterCount(syms, i as u32) > 0 {
+                defCnt +%= 1
+            }
         }
     }
     expect(occupied == 5 && mutCnt == 1 && defCnt == 1)

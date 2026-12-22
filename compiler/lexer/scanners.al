@@ -87,7 +87,9 @@ spec {
                 i += 2
                 continue
             }
-            if ch == 0x22 { inStr = false }
+            if ch == 0x22 {
+                inStr = false
+            }
         } else if ch == 0x22 {
             inStr = true
         } else if ch == 0x28 {

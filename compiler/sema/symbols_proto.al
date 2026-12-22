@@ -11,7 +11,9 @@ use compiler.sema.symbols_meta
 pub struct SemaProto {
     /// Returns `true` when `nameToken` names a registered `protocol` declaration (`flags == 0x10`).
     pub static fun isProtocolOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, ownerToken: u32) -> bool {
-        if ownerToken == 0xFFFF_FFFF { return false }
+        if ownerToken == 0xFFFF_FFFF {
+            return false
+        }
         let sym: u32 = SemaMeta.lookup(syms, symbolCount: symCount, SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerToken))
         sym != 0xFFFF_FFFF && SemaMeta.symbolFlags(syms, sym) == 0x10
     }
@@ -20,7 +22,9 @@ pub struct SemaProto {
         let mOff = AstArena.nodeA(ast, stateNode) as usize
         let mCnt = AstArena.nodeB(ast, stateNode) as usize
         for j in 0..mCnt {
-            if mOff +% j >= extra.count { break }
+            if mOff +% j >= extra.count {
+                break
+            }
             let m: u32 = extra[mOff +% j]
             if AstArena.nodeKind(ast, m) == AstKind.funDeclaration()
                 && SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, m)) == nameHash
@@ -46,11 +50,17 @@ pub struct SemaProto {
         let pOff = AstArena.nodeA(ast, protoDecl) as usize
         let pCnt = AstArena.nodeB(ast, protoDecl) as usize
         for k in 0..pCnt {
-            if pOff +% k >= extra.count || n >= out.count { break }
+            if pOff +% k >= extra.count || n >= out.count {
+                break
+            }
             let fnN: u32 = extra[pOff +% k]
-            if AstArena.nodeKind(ast, fnN) != AstKind.funDeclaration() { continue }
+            if AstArena.nodeKind(ast, fnN) != AstKind.funDeclaration() {
+                continue
+            }
             let mHash: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, fnN))
-            if SemaProto.hasLocalMethod(src, tokens, ast, extra, stateNode: stateNode, nameHash: mHash) { continue }
+            if SemaProto.hasLocalMethod(src, tokens, ast, extra, stateNode: stateNode, nameHash: mHash) {
+                continue
+            }
             var dup = false
             for prev in 0..n {
                 if SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, out[prev])) == mHash {
@@ -72,19 +82,27 @@ pub struct SemaProto {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, stateNode: u32, out: inout Span<u32>
     ) -> usize {
-        if moduleRoot == 0 { return 0 }
+        if moduleRoot == 0 {
+            return 0
+        }
         let dOff = AstArena.nodeA(ast, moduleRoot) as usize
         let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
         let mOff = AstArena.nodeA(ast, stateNode) as usize
         let mCnt = AstArena.nodeB(ast, stateNode) as usize
         var n: usize = 0
         for j in 0..mCnt {
-            if mOff +% j >= extra.count { break }
+            if mOff +% j >= extra.count {
+                break
+            }
             let cm: u32 = extra[mOff +% j]
-            if AstArena.nodeKind(ast, cm) != AstKind.conformanceDeclaration() || AstArena.nodeAux(ast, cm) != 0 { continue }
+            if AstArena.nodeKind(ast, cm) != AstKind.conformanceDeclaration() || AstArena.nodeAux(ast, cm) != 0 {
+                continue
+            }
             let pHash: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, cm))
             for di in 0..dCnt {
-                if dOff +% di >= extra.count { break }
+                if dOff +% di >= extra.count {
+                    break
+                }
                 let d: u32 = extra[dOff +% di]
                 if SemaProto.isDeclForProto(src, tokens, ast, d: d, protoHash: pHash) {
                     n = SemaProto.appendProtoMethods(src, tokens, ast, extra, stateNode: stateNode, protoDecl: d, &out, count: n)
@@ -108,7 +126,9 @@ pub struct SemaProto {
             let no: usize = tokenOffset(nt)
             let nl: usize = tokenLength(nt)
             for i in 0..nl {
-                if no +% i < src.count { h = (h ^ (src[no +% i] as u64)) *% 1_099_511_628_211 }
+                if no +% i < src.count {
+                    h = (h ^ (src[no +% i] as u64)) *% 1_099_511_628_211
+                }
             }
         }
         h = (h ^ 95) *% 1_099_511_628_211
@@ -124,9 +144,13 @@ pub struct SemaProto {
     /// Returns the parameter index (`0..15`) of the first `some Proto` parameter on `pOffset..pCount`, or `0xFFFF_FFFF`.
     pub static fun findOpaqueParamIndex(_ ast: Span<u32>, _ extra: Span<u32>, pOffset: usize, pCount: usize) -> u32 {
         for i in 0..pCount {
-            if pOffset +% i >= extra.count { break }
+            if pOffset +% i >= extra.count {
+                break
+            }
             let tn: u32 = AstArena.nodeA(ast, extra[pOffset +% i])
-            if tn != 0 && (AstArena.nodeAux(ast, tn) & 512) != 0 { return i as u32 }
+            if tn != 0 && (AstArena.nodeAux(ast, tn) & 512) != 0 {
+                return i as u32
+            }
         }
         0xFFFF_FFFF
     }
@@ -136,19 +160,27 @@ pub struct SemaProto {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, protoToken: u32, out: inout Span<u32>
     ) -> usize {
-        if moduleRoot == 0 { return 0 }
+        if moduleRoot == 0 {
+            return 0
+        }
         let pHash: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: protoToken)
         let dOff = AstArena.nodeA(ast, moduleRoot) as usize
         let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
         var n: usize = 0
         for di in 0..dCnt {
-            if dOff +% di >= extra.count || n >= out.count { break }
+            if dOff +% di >= extra.count || n >= out.count {
+                break
+            }
             let d: u32 = extra[dOff +% di]
-            if AstArena.nodeKind(ast, d) != AstKind.structDeclaration() || (AstArena.nodeAux(ast, d) & 32) != 0 { continue }
+            if AstArena.nodeKind(ast, d) != AstKind.structDeclaration() || (AstArena.nodeAux(ast, d) & 32) != 0 {
+                continue
+            }
             let mOff = AstArena.nodeA(ast, d) as usize
             let mCnt = AstArena.nodeB(ast, d) as usize
             for j in 0..mCnt {
-                if mOff +% j >= extra.count { break }
+                if mOff +% j >= extra.count {
+                    break
+                }
                 let cm: u32 = extra[mOff +% j]
                 if AstArena.nodeKind(ast, cm) == AstKind.conformanceDeclaration()
                     && AstArena.nodeAux(ast, cm) == 0
@@ -168,7 +200,9 @@ pub struct SemaProto {
         let mOff = AstArena.nodeA(ast, stateNode) as usize
         let mCnt = AstArena.nodeB(ast, stateNode) as usize
         for j in 0..mCnt {
-            if mOff +% j >= extra.count { break }
+            if mOff +% j >= extra.count {
+                break
+            }
             let m: u32 = extra[mOff +% j]
             if AstArena.nodeKind(ast, m) == AstKind.conformanceDeclaration() && AstArena.nodeAux(ast, m) == 1 {
                 outPair[0] = AstArena.nodeToken(ast, m)

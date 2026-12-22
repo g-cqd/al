@@ -28,7 +28,9 @@ test "Deque, Set, OrderedSet, OrderedDictionary, MinHeap, MinMaxHeap, BTreeMap &
         mh.insert(k)
         mm.insert(k)
         bt.set(k, k *% 5 +% 2)
-        if k < 256 { bits.insert(k as usize) }
+        if k < 256 {
+            bits.insert(k as usize)
+        }
     }
     expect(dq.count() == 512 && s.count() == 512 && os.count() == 512 && od.count() == 512)
     expect(mh.count() == 512 && mm.count() == 512 && bt.count() == 512 && bits.count() == 256)
@@ -44,9 +46,13 @@ test "Deque, Set, OrderedSet, OrderedDictionary, MinHeap, MinMaxHeap, BTreeMap &
         expect(mm.popMaxOr(9999) == (511 -% (step as u64)))
     }
     // Remove 100 keys from Set & verify tombstone reuse on re-insert
-    for k in 0..100 { expect(s.remove(k as u64)) }
+    for k in 0..100 {
+        expect(s.remove(k as u64))
+    }
     expect(s.count() == 412)
-    for k in 0..100 { expect(s.insert(k as u64)) }
+    for k in 0..100 {
+        expect(s.insert(k as u64))
+    }
     expect(s.count() == 512)
 
     dq.release()

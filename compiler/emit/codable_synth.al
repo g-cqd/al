@@ -16,7 +16,9 @@ pub struct CodableSynth {
         var i: usize = 0
         for pos[0] < out.count limit 256 {
             let b: u8 = unsafe { UnsafeRawBuffer.stringByte(s, at: i as u64) }
-            if b == 0 { break }
+            if b == 0 {
+                break
+            }
             out[pos[0]] = b
             pos[0] +%= 1
             i +%= 1
@@ -62,18 +64,28 @@ pub struct CodableSynth {
         effects no_alloc, no_recursion
         ensures result <= 4
     } {
-        guard typeNode != 0 else { return 0 }
+        guard typeNode != 0 else {
+            return 0
+        }
         let ti = AstArena.nodeToken(ast, typeNode) as usize
-        guard ti < tokens.count else { return 0 }
+        guard ti < tokens.count else {
+            return 0
+        }
         let tk: u64 = tokens[ti]
-        if AstArena.tokenMatches(src, tk, b"bool") { return 1 }
-        if AstArena.tokenMatches(src, tk, b"i64") || AstArena.tokenMatches(src, tk, b"i32") { return 2 }
+        if AstArena.tokenMatches(src, tk, b"bool") {
+            return 1
+        }
+        if AstArena.tokenMatches(src, tk, b"i64") || AstArena.tokenMatches(src, tk, b"i32") {
+            return 2
+        }
         if AstArena.tokenMatches(src, tk, b"u64") || AstArena.tokenMatches(src, tk, b"u32")
             || AstArena.tokenMatches(src, tk, b"usize")
         {
             return 3
         }
-        if AstArena.tokenMatches(src, tk, b"Str") || AstArena.tokenMatches(src, tk, b"Span") { return 4 }
+        if AstArena.tokenMatches(src, tk, b"Str") || AstArena.tokenMatches(src, tk, b"Span") {
+            return 4
+        }
         0
     }
 
@@ -87,15 +99,23 @@ pub struct CodableSynth {
         var nextTag: u32 = 1
         var n: usize = 0
         for i in 0..mCnt {
-            if mOff +% i >= extra.count || n >= fieldNodes.count { break }
+            if mOff +% i >= extra.count || n >= fieldNodes.count {
+                break
+            }
             let m: u32 = extra[mOff +% i]
-            if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration() { continue }
+            if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration() {
+                continue
+            }
             let rawTag: u32 = (AstArena.nodeAux(ast, m) >> 8) & 0xFF
             let tag: u32 = rawTag != 0 ? rawTag : nextTag
-            guard tag > 0 && tag <= 255 else { return false }
+            guard tag > 0 && tag <= 255 else {
+                return false
+            }
             let wi = (tag >> 6) as usize
             let bit: u64 = 1 << ((tag & 63) as u64)
-            guard (seen[wi] & bit) == 0 else { return false }
+            guard (seen[wi] & bit) == 0 else {
+                return false
+            }
             seen[wi] |= bit
             nextTag = tag +% 1
             fieldNodes[n] = m
@@ -159,8 +179,12 @@ pub struct CodableSynth {
         CodableSynth.putU32(tag, &out, &pos)
         CodableSynth.putStr(", self.", &out, &pos)
         CodableSynth.putTok(src, fTok, &out, &pos)
-        if tk == 3 { CodableSynth.putStr(" as u64", &out, &pos) }
-        else if tk == 2 { CodableSynth.putStr(" as i64", &out, &pos) }
+        if tk == 3 {
+            CodableSynth.putStr(" as u64", &out, &pos)
+        }
+        else if tk == 2 {
+            CodableSynth.putStr(" as i64", &out, &pos)
+        }
         CodableSynth.putStr(")\n", &out, &pos)
     }
 
@@ -200,10 +224,16 @@ pub struct CodableSynth {
         var fTags = Span<u32>(stack: 64)
         var fCnt = Span<usize>(stack: 1)
         for i in 0..dCnt {
-            if dOff +% i >= extra.count { break }
+            if dOff +% i >= extra.count {
+                break
+            }
             let d: u32 = extra[dOff +% i]
-            if AstArena.nodeKind(ast, d) != AstKind.structDeclaration() { continue }
-            if (AstArena.nodeAux(ast, d) & 0x4000) == 0 { continue }
+            if AstArena.nodeKind(ast, d) != AstKind.structDeclaration() {
+                continue
+            }
+            if (AstArena.nodeAux(ast, d) & 0x4000) == 0 {
+                continue
+            }
             if !CodableSynth.collectStructFields(ast, extra, structNode: d, &fNodes, &fTags, &fCnt) {
                 stats[1] +%= 1
                 continue

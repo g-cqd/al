@@ -21,12 +21,18 @@ native fun pthread_join(_ thread: u64, _ retvalOut: Str) -> i32
 /// Multi-core parallel front-end & cache verification dispatcher.
 pub struct PureFePar {
     pub static fun chooseWorkers(itemCount: usize) -> usize {
-        if itemCount < 8 { return 1 }
+        if itemCount < 8 {
+            return 1
+        }
         let scOnln: i32 = Target.os == .linux ? 84 : 58
         let coresRaw: i64 = sysconf(scOnln)
         var k: usize = coresRaw > 1 && coresRaw < 16 ? (coresRaw as usize) : 4
-        if k > 8 { k = 8 }
-        if k > itemCount { k = itemCount }
+        if k > 8 {
+            k = 8
+        }
+        if k > itemCount {
+            k = itemCount
+        }
         k < 1 ? 1 : k
     }
 
@@ -80,7 +86,9 @@ pub struct PureFePar {
         for k in 0..tC {
             let tok: u64 = tokPool[tO +% k]
             let kind = tokenKind(tok) as u64
-            if kind == 0 { break }
+            if kind == 0 {
+                break
+            }
             let len: usize = tokenLength(tok)
             let off: usize = tokenOffset(tok)
             hOut[0] = PureFePar.mixA(hOut[0], (kind << 32) | (len as u64))
@@ -134,7 +142,9 @@ pub struct PureFePar {
         var st = Span<u32>(stack: 8)
         var errFile: u64 = 0
         for idx in 0..n {
-            if (idx % k) != w { continue }
+            if (idx % k) != w {
+                continue
+            }
             let fi = order[idx] as usize
             let sOff = srcMeta[fi *% 2] as usize
             let sLen = srcMeta[fi *% 2 +% 1] as usize
@@ -157,7 +167,9 @@ pub struct PureFePar {
             fileMeta[mBase +% 1] = actT as u32
             fileMeta[mBase +% 3] = actA as u32
             fileMeta[mBase +% 5] = actE as u32
-            if st[3] != 0 && errFile == 0 { errFile = (idx as u64) +% 1 }
+            if st[3] != 0 && errFile == 0 {
+                errFile = (idx as u64) +% 1
+            }
         }
         wStats[w *% 8] = errFile
     }
@@ -177,7 +189,9 @@ pub struct PureFePar {
         let ruleMask: u64 = unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 17) }
         var rep = Span<u32>(stack: 8)
         for idx in 0..n {
-            if (idx % k) != w { continue }
+            if (idx % k) != w {
+                continue
+            }
             let fi = order[idx] as usize
             let sOff = srcMeta[fi *% 2] as usize
             let sLen = srcMeta[fi *% 2 +% 1] as usize
@@ -201,7 +215,9 @@ pub struct PureFePar {
             }
         }
         let wb: usize = w *% 8
-        for j in 0..5 { wStats[wb +% j] = rep[j] as u64 }
+        for j in 0..5 {
+            wStats[wb +% j] = rep[j] as u64
+        }
     }
 
     private static fun runEmitBinJob(_ argPtr: Str, w: usize, k: usize, n: usize, targetMeta: u32) {
@@ -221,7 +237,9 @@ pub struct PureFePar {
         bcur[10] = targetMeta
         var rejCnt: u64 = 0
         for idx in 0..n {
-            if (idx % k) != w { continue }
+            if (idx % k) != w {
+                continue
+            }
             let fi = order[idx] as usize
             let mBase: usize = idx *% 8
             let sOff = srcMeta[fi *% 2] as usize
@@ -268,7 +286,9 @@ pub struct PureFePar {
         let outExe: Str = unsafe { UnsafeRawBuffer.u64ToPointer(strPair[1]) }
         var h = Span<u64>(stack: 2)
         for u in 0..numUnits {
-            if (u % k) != w { continue }
+            if (u % k) != w {
+                continue
+            }
             let ub: usize = u *% 4
             let fStart = unitMeta[ub] as usize
             let fEnd = unitMeta[ub +% 1] as usize
@@ -335,7 +355,9 @@ pub struct PureFePar {
         let nullPtr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(0) }
         for w in 0..k {
             let b: usize = w *% 18
-            for j in 0..18 { tasks[b +% j] = template[j] }
+            for j in 0..18 {
+                tasks[b +% j] = template[j]
+            }
             tasks[b +% 1] = w as u64
             tasks[b +% 2] = k as u64
             threads[w] = 0
@@ -351,7 +373,9 @@ pub struct PureFePar {
         let t0: Span<u64> = tasks[0..18]
         let _w0: Str = PureFePar.feWorker(t0.ptr)
         for w in 1..k {
-            if threads[w] != 0 { let _pj: i32 = pthread_join(threads[w], nullPtr) }
+            if threads[w] != 0 {
+                let _pj: i32 = pthread_join(threads[w], nullPtr)
+            }
         }
     }
 
@@ -438,7 +462,9 @@ pub struct PureFePar {
         tmpl[16] = unsafe { UnsafeRawBuffer.pointerToU64(wStats.ptr) }
         PureFePar.dispatch(tmpl, itemCount: fileCount)
         var rejCnt: u32 = 0
-        for w in 0..8 { rejCnt = rejCnt +% (wStats[w *% 8] as u32) }
+        for w in 0..8 {
+            rejCnt = rejCnt +% (wStats[w *% 8] as u32)
+        }
         rejCnt
     }
 }

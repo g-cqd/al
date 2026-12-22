@@ -39,7 +39,9 @@ pub linear struct OrderedSet<T>: Releasable {
 
     /// Appends `value` if not already present; returns `true` if inserted, `false` if duplicate.
     pub mutating fun append(_ value: T) -> bool {
-        if self.indexByKey.contains(value) { return false }
+        if self.indexByKey.contains(value) {
+            return false
+        }
         let idx: usize = self.elements.count()
         self.elements.append(value)
         self.indexByKey.set(value, idx)
@@ -49,7 +51,9 @@ pub linear struct OrderedSet<T>: Releasable {
     /// Removes `value` in `O(1)` by swapping the last element into its slot (returns `true` if removed).
     pub mutating fun swapRemove(_ value: T) -> bool {
         let idx: usize = self.indexByKey.getOr(value, fallback: 0xFFFF_FFFF_FFFF_FFFF)
-        if idx == 0xFFFF_FFFF_FFFF_FFFF { return false }
+        if idx == 0xFFFF_FFFF_FFFF_FFFF {
+            return false
+        }
         let lastIdx: usize = self.elements.count() -% 1
         let _r: usize? = self.indexByKey.remove(value)
         if idx != lastIdx {

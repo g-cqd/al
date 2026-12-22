@@ -194,7 +194,9 @@ pub struct PureFS {
                 p +%= 1
             }
         }
-        if p < dst.count { dst[p] = 0 }
+        if p < dst.count {
+            dst[p] = 0
+        }
         p
     }
 
@@ -223,7 +225,9 @@ pub struct PureFS {
         let hasSrcPref: bool = rawLen >= 4 && rawImp[0] == 115 && rawImp[1] == 114 && rawImp[2] == 99 && rawImp[3] == 47
         let s0: usize = PureFS.copyStr(hasSrcPref ? "/" : "/src/", &dst, at: p0)
         let s1: usize = PureFS.copySliceBytes(rawImp, from: 0, to: rawLen, &dst, at: s0 > 0 ? (s0 -% 1) : p0)
-        if s1 < dst.count { dst[s1] = 0 }
+        if s1 < dst.count {
+            dst[s1] = 0
+        }
         let fd0: i32 = open(dst.ptr, 0, 0)
         if (fd0 as u32) < 0x8000_0000 {
             let _c0: i32 = close(fd0)
@@ -236,14 +240,22 @@ pub struct PureFS {
         fileIdx: usize, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ rawImp: Span<u8>, rawLen: usize,
         dst: inout Span<u8>
     ) -> usize {
-        if rawLen < 4 || rawImp[rawLen -% 3] != 46 || fileIdx >= pathOffs.count { return 0 }
+        if rawLen < 4 || rawImp[rawLen -% 3] != 46 || fileIdx >= pathOffs.count {
+            return 0
+        }
         let pOff = pathOffs[fileIdx] as usize
         var end: usize = pOff
-        for end < pathPool.count && pathPool[end] != 0 limit 256 { end = end +% 1 }
+        for end < pathPool.count && pathPool[end] != 0 limit 256 {
+            end = end +% 1
+        }
         let pkgEnd: usize = PureFS.findSrcDirSlash(pathPool, from: pOff, to: end)
-        if pkgEnd == end { return 0 }
+        if pkgEnd == end {
+            return 0
+        }
         let sr: usize = PureFS.tryPkgSrcPath(pathPool, pOff: pOff, pkgEnd: pkgEnd, rawImp, rawLen: rawLen, &dst)
-        if sr > 0 { return sr }
+        if sr > 0 {
+            return sr
+        }
         let p0: usize = PureFS.copySliceBytes(pathPool, from: pOff, to: pkgEnd, &dst, at: 0)
         let d0: usize = PureFS.copyStr("/deps/", &dst, at: p0)
         let d1: usize = PureFS.copySliceBytes(rawImp, from: 0, to: rawLen -% 3, &dst, at: d0 > 0 ? (d0 -% 1) : p0)
@@ -274,7 +286,9 @@ pub struct PureFS {
         let depLen: usize = PureFS.tryPackageSrcOrDepPath(fileIdx: fileIdx, pathPool, pathOffs, dst, rawLen: p, &depBuf)
         if depLen > 0 {
             for k in 0..depLen {
-                if k < dst.count { dst[k] = depBuf[k] }
+                if k < dst.count {
+                    dst[k] = depBuf[k]
+                }
             }
             return depLen
         }
@@ -297,8 +311,12 @@ pub struct PureFS {
     ) -> usize {
         let n = counts[0] as usize
         let found: usize = PureFS.findExistingPath(candidate, pathPool, pathOffs, n: n)
-        if found != 0xFFFF_FFFF { return found }
-        if n >= pathOffs.count { return 0xFFFF_FFFF }
+        if found != 0xFFFF_FFFF {
+            return found
+        }
+        if n >= pathOffs.count {
+            return 0xFFFF_FFFF
+        }
         let pOff = counts[1] as usize
         pathOffs[n] = pOff as u32
         counts[1] = PureFS.copyStr(candidate, &pathPool, at: pOff) as u32

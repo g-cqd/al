@@ -97,7 +97,9 @@ pub struct LlvmCollections {
     ) -> LlvmVal {
         let key: u64 = LlvmCollections.hashSuffix(ownerPref, "subscript_get", len: 13)
         let sym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], key)
-        if sym == 0xFFFF_FFFF { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0) }
+        if sym == 0xFFFF_FFFF {
+            return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
+        }
         let retTy = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, sym))
         let p0Ty = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, sym, 0))
         let recv: LlvmVal = p0Ty.id == 6 ? LlvmObjOps.ensureObjPtr(base, &ir, &bst) : base
@@ -118,7 +120,9 @@ pub struct LlvmCollections {
     ) {
         let key: u64 = LlvmCollections.hashSuffix(ownerPref, "subscript_set", len: 13)
         let sym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], key)
-        if sym == 0xFFFF_FFFF { return }
+        if sym == 0xFFFF_FFFF {
+            return
+        }
         let p2Ty = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, sym, parameterIndex: 2))
         let iv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, idx, to: LlvmTy.i64())
         let vv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, val, to: p2Ty)
@@ -254,7 +258,9 @@ pub struct LlvmCollections {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>,
         outLabels: inout Span<u32>, outRegs: inout Span<u32>
     ) -> bool {
-        if colPref == 0 { return false }
+        if colPref == 0 {
+            return false
+        }
         let cntKey: u64 = LlvmCollections.hashSuffix(colPref, "count", len: 5)
         let subKey: u64 = LlvmCollections.hashSuffix(colPref, "subscript_get", len: 13)
         if SemaTable.lookup(syms, symbolCount: bst[25], cntKey) == 0xFFFF_FFFF || SemaTable.lookup(syms, symbolCount: bst[25], subKey) == 0xFFFF_FFFF {
@@ -290,11 +296,17 @@ pub struct LlvmCollections {
 
     /// Resolves effective struct ctor `nameToken`, handling `.()` (`callee == 0`) and bracket `[T](...)` / `[K: V](...)`.
     pub static fun effectiveCtorToken(_ ast: Span<u32>, calleeN: u32, _ bst: Span<u32>) -> u32 {
-        if calleeN == 0 { return bst.count >= 22 ? bst[21] : 0xFFFF_FFFF }
+        if calleeN == 0 {
+            return bst.count >= 22 ? bst[21] : 0xFFFF_FFFF
+        }
         if AstArena.nodeKind(ast, calleeN) == AstKind.ident() {
             let ax: u32 = AstArena.nodeAux(ast, calleeN)
-            if ax == 2 { return LlvmCollections.synthArrayOwner() }
-            if ax == 3 { return LlvmCollections.synthDictOwner() }
+            if ax == 2 {
+                return LlvmCollections.synthArrayOwner()
+            }
+            if ax == 3 {
+                return LlvmCollections.synthDictOwner()
+            }
         }
         AstArena.nodeToken(ast, calleeN)
     }
@@ -305,7 +317,9 @@ pub struct LlvmCollections {
             return 0
         }
         let tok: u64 = tokens[nameToken as usize]
-        if AstArena.tokenIsWord(src, tok, 0x7961727241, len: 5) { return 1 }
+        if AstArena.tokenIsWord(src, tok, 0x7961727241, len: 5) {
+            return 1
+        }
         AstArena.tokenIsWord(src, tok, 0x676E69727453, len: 6) ? 2 : 0
     }
 
@@ -314,7 +328,9 @@ pub struct LlvmCollections {
         _ syms: Span<u64>, kind: u32, srcVal: LlvmVal, srcPref: u64,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        if kind == 2 { return LlvmCollections.emitStringFromArray(arrVal: srcVal, &ir, &bst, &cpool) }
+        if kind == 2 {
+            return LlvmCollections.emitStringFromArray(arrVal: srcVal, &ir, &bst, &cpool)
+        }
         let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
         LlvmBuilder.store(&ir, &bst, LlvmCollections.emitArrayEmpty(&ir, &bst, &cpool), into: slot, ty: LlvmTy.userObject())
         LlvmCollections.emitAppendSpread(syms, arrSlot: slot, srcVal: srcVal, srcPref: srcPref, &ir, &bst, &cpool)
@@ -337,7 +353,9 @@ pub struct LlvmCollections {
             let lv: LlvmVal = LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, bn), lvars, bst)
             if (lv.ty.id == 13 && (lv.reg & 0xFFFF_0000) == 0) || lv.ty.id == 6 {
                 let pref: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: bn, depth: 0)
-                if pref != 0 { return LlvmCollections.emitSubscriptGet(syms, ownerPref: pref, base: LlvmVal(reg: lv.reg & 0xFFFF, ty: LlvmTy.pointerType()), idx: iv, &ir, &bst, &cpool) }
+                if pref != 0 {
+                    return LlvmCollections.emitSubscriptGet(syms, ownerPref: pref, base: LlvmVal(reg: lv.reg & 0xFFFF, ty: LlvmTy.pointerType()), idx: iv, &ir, &bst, &cpool)
+                }
             }
         }
         LlvmVal(reg: 0, ty: LlvmTy.voidType())

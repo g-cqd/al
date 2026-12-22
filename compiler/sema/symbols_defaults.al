@@ -249,17 +249,25 @@ pub struct SemaDefaults {
         syms: inout Span<u64>, symbolState: inout Span<u32>
     ) {
         let defTok: u32 = AstArena.nodeToken(ast, pn) +% rel
-        if (defTok as usize) >= tokens.count { return }
+        if (defTok as usize) >= tokens.count {
+            return
+        }
         let tok: u64 = tokens[defTok as usize]
         let rawOff: usize = tokenOffset(tok)
         let rawLen: usize = tokenLength(tok)
-        if rawLen < 2 || rawOff +% rawLen > src.count { return }
+        if rawLen < 2 || rawOff +% rawLen > src.count {
+            return
+        }
         let innerLen: usize = rawLen -% 2
-        if innerLen > 8 { return }
+        if innerLen > 8 {
+            return
+        }
         var packed: u64 = 0
         for i in 0..innerLen {
             let b: u8 = src[rawOff +% 1 +% i]
-            if b == 92 { return }
+            if b == 92 {
+                return
+            }
             packed = packed | ((b as u64) << ((i *% 8) as u64))
         }
         let fk: u64 = SemaDefaults.defaultFactoryKey(fnKey, defSlot)

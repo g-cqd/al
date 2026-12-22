@@ -35,7 +35,9 @@ pub struct AsyncDebounce: Sendable {
     /// Polls against `clock`: returns `ready(v)` once `quietWindowNs` elapsed, else `pending(timer(deadlineNs))`.
     pub mutating fun poll(_ clock: VirtualTestClock) -> PollValue
     spec { effects no_alloc, no_recursion } {
-        if !self.hasPending { return PollValue.pending(WaitInterest.none()) }
+        if !self.hasPending {
+            return PollValue.pending(WaitInterest.none())
+        }
         if !clock.isExpired(deadlineNs: self.deadlineNs) {
             return PollValue.pending(WaitInterest.timer(deadlineNs: self.deadlineNs))
         }
@@ -105,8 +107,12 @@ pub struct AsyncChannelState: Sendable {
         effects no_alloc, no_recursion
         requires self.capacity <= ring.count
     } {
-        guard !self.closed && !self.cancelled else { return false }
-        guard (self.tail -% self.head) < self.capacity else { return false }
+        guard !self.closed && !self.cancelled else {
+            return false
+        }
+        guard (self.tail -% self.head) < self.capacity else {
+            return false
+        }
         ring[RingMath.slot(self.tail, capacity: self.capacity)] = value
         self.tail +%= 1
         true
@@ -118,7 +124,9 @@ pub struct AsyncChannelState: Sendable {
         effects no_alloc, no_recursion
         requires self.capacity <= ring.count
     } {
-        guard !self.cancelled else { return PollValue.cancelled() }
+        guard !self.cancelled else {
+            return PollValue.cancelled()
+        }
         if self.head == self.tail {
             return self.closed ? PollValue.done() : PollValue.pending(WaitInterest.channel(id: 1))
         }

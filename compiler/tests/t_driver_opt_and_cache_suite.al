@@ -15,8 +15,12 @@ test "PureCache SHA-256 hex fingerprinting is deterministic, edit-sensitive and 
     var same = true
     var diff = false
     for i in 0..64 {
-        if h1[i] != h2[i] { same = false }
-        if h1[i] != h3[i] { diff = true }
+        if h1[i] != h2[i] {
+            same = false
+        }
+        if h1[i] != h3[i] {
+            diff = true
+        }
     }
     expect(same && diff)
     // `/private/tmp` is a real directory; `/tmp` on macOS is a symlink rejected by O_NOFOLLOW.

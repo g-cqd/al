@@ -43,7 +43,9 @@ pub struct LayoutSynth {
         requires lo <= hi
         ensures result <= 64
     } {
-        if lo == hi { return 0 }
+        if lo == hi {
+            return 0
+        }
         var span: u64 = hi - lo
         var bits: u32 = 0
         for span > 0 && bits < 64 limit 64 {
@@ -59,10 +61,18 @@ pub struct LayoutSynth {
         effects no_alloc, no_recursion
         ensures result <= 8
     } {
-        if bits == 0 { return 0 }
-        if bits <= 8 { return 1 }
-        if bits <= 16 { return 2 }
-        if bits <= 32 { return 4 }
+        if bits == 0 {
+            return 0
+        }
+        if bits <= 8 {
+            return 1
+        }
+        if bits <= 16 {
+            return 2
+        }
+        if bits <= 32 {
+            return 4
+        }
         8
     }
 
@@ -77,10 +87,18 @@ pub struct LayoutSynth {
             return LayoutPlan(strategy: 3, totalBits: totalBits, elidedCount: elided, packedBytes: byteSum)
         }
         if totalBits <= 64 {
-            if totalBits == 0 { return LayoutPlan(strategy: 1, totalBits: 0, elidedCount: elided, packedBytes: 0) }
-            if totalBits <= 8 { return LayoutPlan(strategy: 1, totalBits: totalBits, elidedCount: elided, packedBytes: 1) }
-            if totalBits <= 16 { return LayoutPlan(strategy: 1, totalBits: totalBits, elidedCount: elided, packedBytes: 2) }
-            if totalBits <= 32 { return LayoutPlan(strategy: 1, totalBits: totalBits, elidedCount: elided, packedBytes: 4) }
+            if totalBits == 0 {
+                return LayoutPlan(strategy: 1, totalBits: 0, elidedCount: elided, packedBytes: 0)
+            }
+            if totalBits <= 8 {
+                return LayoutPlan(strategy: 1, totalBits: totalBits, elidedCount: elided, packedBytes: 1)
+            }
+            if totalBits <= 16 {
+                return LayoutPlan(strategy: 1, totalBits: totalBits, elidedCount: elided, packedBytes: 2)
+            }
+            if totalBits <= 32 {
+                return LayoutPlan(strategy: 1, totalBits: totalBits, elidedCount: elided, packedBytes: 4)
+            }
             return LayoutPlan(strategy: 1, totalBits: totalBits, elidedCount: elided, packedBytes: 8)
         }
         LayoutPlan(strategy: 2, totalBits: totalBits, elidedCount: elided, packedBytes: byteSum)
@@ -114,7 +132,9 @@ pub struct LayoutSynth {
             let w: u32 = LayoutSynth.requiredBits(lo: loBounds[i], hi: hiBounds[i])
             outOffsets[i] = totalBits
             outWidths[i] = w
-            if w == 0 { elided = elided +% 1 }
+            if w == 0 {
+                elided = elided +% 1
+            }
             totalBits +%= w
             byteSum +%= LayoutSynth.narrowedByteSize(w)
         }
@@ -154,7 +174,9 @@ pub struct LayoutSynth {
         effects no_alloc, no_recursion
         requires offset < 64 && width <= 64
     } {
-        if width == 0 { return lo }
+        if width == 0 {
+            return lo
+        }
         let mask: u64 = width == 64 ? 0xFFFF_FFFF_FFFF_FFFF : (((1 as u64) << (width as u64)) -% 1)
         lo +% ((word >> (offset as u64)) & mask)
     }

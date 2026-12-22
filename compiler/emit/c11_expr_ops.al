@@ -107,12 +107,20 @@ pub struct C11ExprOps {
         let len = ((tok >> 32) & 0xF_FFFF) as usize
         var v: u64 = 0
         for i in 0..len {
-            if off +% i >= src.count { break }
+            if off +% i >= src.count {
+                break
+            }
             let b: u8 = src[off +% i]
-            if b == '_' { continue }
-            if b < '0' || b > '9' { return 5000 }
+            if b == '_' {
+                continue
+            }
+            if b < '0' || b > '9' {
+                return 5000
+            }
             v = v *% 10 +% ((b -% '0') as u64)
-            if v > 4096 { return v }
+            if v > 4096 {
+                return v
+            }
         }
         v
     }

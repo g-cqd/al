@@ -83,7 +83,9 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
 
     /// Removes and returns the final element, or `fallback` if empty.
     pub mutating fun popOr(_ fallback: T) -> T {
-        if self.elementCount == 0 || self.dataPtr == 0 { return fallback }
+        if self.elementCount == 0 || self.dataPtr == 0 {
+            return fallback
+        }
         self.elementCount = self.elementCount -% 1
         unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: self.elementCount as u64) }
     }

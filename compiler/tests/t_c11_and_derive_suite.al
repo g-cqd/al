@@ -29,7 +29,9 @@ test "C11ExprEmit lowers b\"...\" byte string to AL_BSPAN(...) and C11StmtEmit l
 test "PureDerive is idempotent when extend methods already exist and fails closed on duplicate @field(N)" {
     let already: Span<u8> = b"mod m\n@derive(Observable)\npub struct S { pub var n: u64 }\nextend S { pub static fun trackedFieldCount() -> usize { 1 } }\n"
     var pool = Span<u8>(stack: 2048)
-    for i in 0..already.count { pool[i] = already[i] }
+    for i in 0..already.count {
+        pool[i] = already[i]
+    }
     var meta = Span<u32>(stack: 4)
     meta[0] = 0
     meta[1] = already.count as u32
@@ -39,7 +41,9 @@ test "PureDerive is idempotent when extend methods already exist and fails close
     expect((meta[1] as usize) == already.count)
 
     let dup: Span<u8> = b"mod m\n@derive(Codable)\npub struct Bad { @field(1) pub let a: u64\n @field(1) pub let b: u64 }\n"
-    for i in 0..dup.count { pool[i] = dup[i] }
+    for i in 0..dup.count {
+        pool[i] = dup[i]
+    }
     meta[0] = 0
     meta[1] = dup.count as u32
     expect(!PureDerive.expandEligibleFiles(modeCode: 11, fileCount: 1, order, &pool, &meta))

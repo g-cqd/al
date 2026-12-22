@@ -362,15 +362,33 @@ pub struct SpecEval {
             return
         }
         let tk: u64 = tokens[ti]
-        if AstArena.tokenMatches(src, tk, b"u8") { SpecEval.bindVar(&env, k: k, lo: 0, hi: 255, ub: 0) }
-        else if AstArena.tokenMatches(src, tk, b"u16") { SpecEval.bindVar(&env, k: k, lo: 0, hi: 65_535, ub: 0) }
-        else if AstArena.tokenMatches(src, tk, b"u32") { SpecEval.bindVar(&env, k: k, lo: 0, hi: 4_294_967_295, ub: 0) }
-        else if AstArena.tokenMatches(src, tk, b"u64") || AstArena.tokenMatches(src, tk, b"usize") { SpecEval.bindVar(&env, k: k, lo: 0, hi: 0, ub: 2) }
-        else if AstArena.tokenMatches(src, tk, b"bool") { SpecEval.bindVar(&env, k: k, lo: 0, hi: 1, ub: 0) }
-        else if AstArena.tokenMatches(src, tk, b"i8") { SpecEval.bindVar(&env, k: k, lo: -128, hi: 127, ub: 0) }
-        else if AstArena.tokenMatches(src, tk, b"i16") { SpecEval.bindVar(&env, k: k, lo: -32_768, hi: 32_767, ub: 0) }
-        else if AstArena.tokenMatches(src, tk, b"i32") { SpecEval.bindVar(&env, k: k, lo: -2_147_483_648, hi: 2_147_483_647, ub: 0) }
-        else { SpecEval.bindVar(&env, k: k, lo: 0, hi: 0, ub: 3) }
+        if AstArena.tokenMatches(src, tk, b"u8") {
+            SpecEval.bindVar(&env, k: k, lo: 0, hi: 255, ub: 0)
+        }
+        else if AstArena.tokenMatches(src, tk, b"u16") {
+            SpecEval.bindVar(&env, k: k, lo: 0, hi: 65_535, ub: 0)
+        }
+        else if AstArena.tokenMatches(src, tk, b"u32") {
+            SpecEval.bindVar(&env, k: k, lo: 0, hi: 4_294_967_295, ub: 0)
+        }
+        else if AstArena.tokenMatches(src, tk, b"u64") || AstArena.tokenMatches(src, tk, b"usize") {
+            SpecEval.bindVar(&env, k: k, lo: 0, hi: 0, ub: 2)
+        }
+        else if AstArena.tokenMatches(src, tk, b"bool") {
+            SpecEval.bindVar(&env, k: k, lo: 0, hi: 1, ub: 0)
+        }
+        else if AstArena.tokenMatches(src, tk, b"i8") {
+            SpecEval.bindVar(&env, k: k, lo: -128, hi: 127, ub: 0)
+        }
+        else if AstArena.tokenMatches(src, tk, b"i16") {
+            SpecEval.bindVar(&env, k: k, lo: -32_768, hi: 32_767, ub: 0)
+        }
+        else if AstArena.tokenMatches(src, tk, b"i32") {
+            SpecEval.bindVar(&env, k: k, lo: -2_147_483_648, hi: 2_147_483_647, ub: 0)
+        }
+        else {
+            SpecEval.bindVar(&env, k: k, lo: 0, hi: 0, ub: 3)
+        }
     }
 }
 

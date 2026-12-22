@@ -141,8 +141,12 @@ pub struct LlvmAstLower {
         ir: inout Span<u64>, bst: inout Span<u32>, lvars: inout Span<u64>, cpool: inout Span<u32>, out: inout Span<u8>, cur: inout Span<u32>
     ) {
         let stTok: u32 = AstArena.nodeToken(ast, stateNode)
-        if (AstArena.nodeAux(ast, stateNode) & 32) != 0 && LlvmProto.isProtocolOwner(src, tokens, syms, symCount: bst[25], ownerToken: stTok) { return }
-        if bst.count >= 29 { bst[28] = stTok }
+        if (AstArena.nodeAux(ast, stateNode) & 32) != 0 && LlvmProto.isProtocolOwner(src, tokens, syms, symCount: bst[25], ownerToken: stTok) {
+            return
+        }
+        if bst.count >= 29 {
+            bst[28] = stTok
+        }
         let mOffset = AstArena.nodeA(ast, stateNode) as usize
         let mCount = AstArena.nodeB(ast, stateNode) as usize
         for j in 0..mCount {

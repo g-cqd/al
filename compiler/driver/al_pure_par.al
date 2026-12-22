@@ -52,10 +52,14 @@ pub struct PurePar {
         for u in 0..numUnits {
             let ub: usize = u *% 4
             // Bit 0 is immutable (`1` = cache hit, `0` = miss); workers only write bits 1+, so `missIdx` is 100% race-free.
-            if (unitMeta[ub +% 3] & 1) != 0 { continue }
+            if (unitMeta[ub +% 3] & 1) != 0 {
+                continue
+            }
             let mine: bool = (missIdx % numWorkers) == workerId
             missIdx +%= 1
-            if !mine { continue }
+            if !mine {
+                continue
+            }
             cfg[1] = unitMeta[ub] as u32
             cfg[2] = unitMeta[ub +% 1] as u32
             cfg[3] = u == 0 ? 1 : 2
@@ -68,7 +72,9 @@ pub struct PurePar {
             }
             unitMeta[ub +% 3] = rc == 0 ? 2 : (((rc as u64) +% 100) << 1)
         }
-        if hasBe { PureLlvm.disposeWorkerBackend(lib, wCtx) }
+        if hasBe {
+            PureLlvm.disposeWorkerBackend(lib, wCtx)
+        }
         let _dc: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMContextDispose"), ctx) }
         unsafe { UnsafeRawBuffer.u64ToPointer(0) }
     }
@@ -131,19 +137,27 @@ pub struct PurePar {
         let scOnln: i32 = Target.os == .linux ? 84 : 58
         let coresRaw: i64 = sysconf(scOnln)
         var k: usize = coresRaw > 1 && coresRaw < 16 ? (coresRaw as usize) : 4
-        if k > 8 { k = 8 }
-        if k > limitN { k = limitN }
+        if k > 8 {
+            k = 8
+        }
+        if k > limitN {
+            k = limitN
+        }
         k < 1 ? 1 : k
     }
 
     private static fun partitionUnits(_ binMeta: Span<u32>, fileCount: usize, perFile: bool, bounds: inout Span<u32>) -> usize {
         if perFile {
-            for i in 0..=fileCount { bounds[i] = i as u32 }
+            for i in 0..=fileCount {
+                bounds[i] = i as u32
+            }
             return fileCount
         }
         let numShards: usize = PurePar.chooseCoreCount(limitN: fileCount)
         var totalW: u64 = 0
-        for i in 0..fileCount { totalW = totalW +% (binMeta[i *% 2 +% 1] as u64) }
+        for i in 0..fileCount {
+            totalW = totalW +% (binMeta[i *% 2 +% 1] as u64)
+        }
         bounds[0] = 0
         var acc: u64 = 0
         var s: usize = 1
@@ -155,7 +169,9 @@ pub struct PurePar {
                 s +%= 1
             }
         }
-        for r in s..=numShards { bounds[r] = fileCount as u32 }
+        for r in s..=numShards {
+            bounds[r] = fileCount as u32
+        }
         numShards
     }
 
@@ -197,7 +213,9 @@ pub struct PurePar {
         for u in 0..numUnits {
             let ub: usize = u *% 4
             objPtrs[u] = unitMeta[ub +% 2]
-            if unitMeta[ub +% 3] != 0 { hits = hits +% 1 }
+            if unitMeta[ub +% 3] != 0 {
+                hits = hits +% 1
+            }
             if hasCache {
                 let h0: u64 = unitHashes[u *% 2]
                 let h1: u64 = unitHashes[u *% 2 +% 1]
@@ -225,7 +243,9 @@ pub struct PurePar {
             tasks[b +% 4] = numUnits as u64
             tasks[b +% 5] = optLevel as u64
             tasks[b +% 6] = totalTests as u64
-            for j in 0..7 { tasks[b +% 7 +% j] = sharedPtrs[j] }
+            for j in 0..7 {
+                tasks[b +% 7 +% j] = sharedPtrs[j]
+            }
             tasks[b +% 14] = unitMetaAddr
             tasks[b +% 15] = apiAddr
             threads[w] = 0
@@ -244,7 +264,9 @@ pub struct PurePar {
         var anyErr: i32 = 0
         for u in 0..numUnits {
             let st: u64 = unitMeta[u *% 4 +% 3]
-            if st >= 200 && anyErr == 0 { anyErr = ((st >> 1) -% 100) as i32 }
+            if st >= 200 && anyErr == 0 {
+                anyErr = ((st >> 1) -% 100) as i32
+            }
             if anyErr == 0 && hasCache && st == 2 {
                 let _ws: bool = PureCache.writeObjectSidecar(unsafe { UnsafeRawBuffer.u64ToPointer(unitMeta[u *% 4 +% 2]) })
             }
@@ -255,12 +277,16 @@ pub struct PurePar {
     /// Spawns a background pthread to overlap `dlopen(libLLVM.dylib)` + `initTarget` + `loadApi` (~16 ms) with the compiler front-end.
     /// `preBuf` must have at least 116 `u64` slots: `[0]=libHandle`, `[1]=apiLoaded`, `[2..114]=api[0..112]`.
     pub static fun beginLlvmPreload(modeCode: u32, preThread: inout Span<u64>, preBuf: inout Span<u64>) {
-        if modeCode != 6 && modeCode != 7 && modeCode != 8 && modeCode != 9 { return }
+        if modeCode != 6 && modeCode != 7 && modeCode != 8 && modeCode != 9 {
+            return
+        }
         let rtldDefault: u64 = Target.os == .linux ? 0 : 0xFFFF_FFFF_FFFF_FFFE
         let preFn: Str = dlsym(unsafe { UnsafeRawBuffer.u64ToPointer(rtldDefault) }, "alPureLlvmPreloadWorker")
         if unsafe { UnsafeRawBuffer.pointerToU64(preFn) } != 0 {
             let nullPtr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(0) }
-            if pthread_create(preThread.ptr, nullPtr, preFn, preBuf.ptr) != 0 { preThread[0] = 0 }
+            if pthread_create(preThread.ptr, nullPtr, preFn, preBuf.ptr) != 0 {
+                preThread[0] = 0
+            }
         }
     }
 
@@ -277,7 +303,9 @@ pub struct PurePar {
         if preBufAddr != 0 {
             let preBuf: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(preBufAddr), 124) }
             if preBuf[0] != 0 && preBuf[1] != 0 {
-                for i in 0..115 { api[i] = preBuf[2 +% i] }
+                for i in 0..115 {
+                    api[i] = preBuf[2 +% i]
+                }
                 return unsafe { UnsafeRawBuffer.u64ToPointer(preBuf[0]) }
             }
         }
@@ -310,7 +338,9 @@ pub struct PurePar {
         let _w0: Str = PurePar.shardWorker(t0.ptr)
         let nullPtr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(0) }
         for w in 1..numWorkers {
-            if threads[w] != 0 { let _pj: i32 = pthread_join(threads[w], nullPtr) }
+            if threads[w] != 0 {
+                let _pj: i32 = pthread_join(threads[w], nullPtr)
+            }
         }
         PurePar.collectUnitResults(numUnits: numUnits, hasCache: hasCache, unitMeta)
     }
@@ -327,10 +357,14 @@ pub struct PurePar {
         _ manifestH: Span<u64>, _ objPtrs: Span<u64>, _ outExe: Str
     ) -> i32 {
         var mHex = Span<u8>(stack: 64)
-        if hasCache { PurePar.formatManifestHex(manifestH, &mHex) }
+        if hasCache {
+            PurePar.formatManifestHex(manifestH, &mHex)
+        }
         let skipLink: bool = anyErr == 0 && hasCache && misses == 0 && PureCache.verifyExeManifest(outExe, mHex)
         let lrc: i32 = anyErr != 0 ? anyErr : (skipLink ? 0 : PureLlvm.linkMachOMultiWithFlags(objPtrs, objCount: numUnits, outExe, linkFlags: linkFlags))
-        if hasCache && lrc == 0 && !skipLink { let _wm: bool = PureCache.writeExeManifest(outExe, mHex) }
+        if hasCache && lrc == 0 && !skipLink {
+            let _wm: bool = PureCache.writeExeManifest(outExe, mHex)
+        }
         if !hasCache {
             for u in 0..numUnits { let _u: i32 = unlink(unsafe { UnsafeRawBuffer.u64ToPointer(objPtrs[u]) }) }
         }
@@ -338,10 +372,14 @@ pub struct PurePar {
     }
 
     private static fun resolvePreloadedBuf(_ fileMeta: Span<u32>, misses: usize) -> u64 {
-        if misses == 0 || fileMeta.count < 8206 { return 0 }
+        if misses == 0 || fileMeta.count < 8206 {
+            return 0
+        }
         let preBufIn: u64 = (fileMeta[8202] as u64) | ((fileMeta[8203] as u64) << 32)
         let preThIn: u64 = (fileMeta[8204] as u64) | ((fileMeta[8205] as u64) << 32)
-        if preBufIn == 0 || preThIn == 0 { return 0 }
+        if preBufIn == 0 || preThIn == 0 {
+            return 0
+        }
         var ptSp: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(preThIn), 1) }
         let pbSp: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(preBufIn), 124) }
         let _jp: u64 = PurePar.finishLlvmPreload(&ptSp, pbSp)
@@ -364,14 +402,18 @@ pub struct PurePar {
         var hasCache: bool = unsafe { UnsafeRawBuffer.stringByte(cacheDir, at: 0) } != 0
         if hasCache {
             let _mk: i32 = mkdir(cacheDir, 448)
-            if !PureCache.isSafeCacheDirectory(cacheDir) { hasCache = false }
+            if !PureCache.isSafeCacheDirectory(cacheDir) {
+                hasCache = false
+            }
         }
         var bounds = Span<u32>(stack: 1026)
         let numUnits: usize = PurePar.partitionUnits(binMeta, fileCount: fileCount, perFile: hasCache, &bounds)
         let symCap: usize = fileCount > 256 ? 131_072 : 40_960
         let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(unsafe { UnsafeRawBuffer.u64ToPointer((fileMeta[8196] as u64) | ((fileMeta[8197] as u64) << 32)) }, symCap) }
         var apiH = Span<u64>(stack: 2)
-        if hasCache { PurePar.hashApiTable(syms, &apiH) }
+        if hasCache {
+            PurePar.hashApiTable(syms, &apiH)
+        }
         var sharedPtrs = Span<u64>(stack: 8)
         sharedPtrs[0] = unsafe { UnsafeRawBuffer.pointerToU64(order.ptr) }
         sharedPtrs[1] = unsafe { UnsafeRawBuffer.pointerToU64(srcPool.ptr) }
@@ -417,7 +459,9 @@ pub fun alPureLlvmPreloadWorker(_ argPtr: Str) -> Str {
         PureLlvm.initTarget(lib, targetCode: 0)
         var api = Span<u64>(stack: 120)
         if PureCapiRt.loadApi(lib, &api) {
-            for i in 0..115 { preBuf[2 +% i] = api[i] }
+            for i in 0..115 {
+                preBuf[2 +% i] = api[i]
+            }
             preBuf[1] = 1
         }
     }

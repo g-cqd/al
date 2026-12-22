@@ -92,7 +92,9 @@ pub struct RaftReplica: Sendable {
         candidateTerm: u64, candidateId: u32, candLastLogTerm: u64, candLastLogIdx: u32, myLastLogTerm: u64
     ) -> bool
     spec { effects no_alloc, no_recursion } {
-        if candidateTerm < self.currentTerm { return false }
+        if candidateTerm < self.currentTerm {
+            return false
+        }
         if candidateTerm > self.currentTerm {
             self.currentTerm = candidateTerm
             self.votedFor = 0xFFFF_FFFF
@@ -166,7 +168,9 @@ pub struct RaftReplica: Sendable {
         if self.role != 2 || targetIdx == 0 || targetIdx <= self.commitIndex || targetIdx > self.durableIndex {
             return false
         }
-        if (targetIdx as usize) > entryTerms.count { return false }
+        if (targetIdx as usize) > entryTerms.count {
+            return false
+        }
         if !RaftReplica.hasQuorum(votes: replicatedCount, clusterSize: self.clusterSize) {
             return false
         }

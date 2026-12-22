@@ -272,7 +272,9 @@ pub struct PureCapiSimd {
         let spF: u64 = PureCapiSimd.defFn(api, ct, "Simd4__splat", fty: PureCapiSimd.c4(api[13], v4, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
         var sv: u64 = PureCapiSimd.c1(api[26], v4)
         let spArg: u64 = PureCapiSimd.c2(api[5], spF, 0)
-        for i in 0..4 { sv = PureCapiSimd.c5(api[74], ct[19], sv, spArg, PureCapiSimd.c3(api[24], ct[4], i as u64, 0), em) }
+        for i in 0..4 {
+            sv = PureCapiSimd.c5(api[74], ct[19], sv, spArg, PureCapiSimd.c3(api[24], ct[4], i as u64, 0), em)
+        }
         let _rsp: u64 = PureCapiSimd.c2(api[55], ct[19], sv)
         // Simd4__lane(<4 x i32>, i32) -> i32 (masked & 3 -> zero poison)
         ps[0] = v4
@@ -303,22 +305,30 @@ pub struct PureCapiSimd {
     }
 
     private static fun initSimd4F32Mem(_ api: Span<u64>, _ ct: Span<u64>) {
-        if ct.count < 33 || ct[32] == 0 { return }
+        if ct.count < 33 || ct[32] == 0 {
+            return
+        }
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let vf: u64 = ct[32]
         var ps = Span<u64>(stack: 4)
         var ca = Span<u64>(stack: 2)
         // Simd4F32__make(f32 x 4) -> <4 x float>
-        for i in 0..4 { ps[i] = ct[24] }
+        for i in 0..4 {
+            ps[i] = ct[24]
+        }
         let mkF: u64 = PureCapiSimd.defFn(api, ct, "Simd4F32__make", fty: PureCapiSimd.c4(api[13], vf, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 4, 0))
         var mv: u64 = PureCapiSimd.c1(api[26], vf)
-        for i in 0..4 { mv = PureCapiSimd.c5(api[74], ct[19], mv, PureCapiSimd.c2(api[5], mkF, i as u64), PureCapiSimd.c3(api[24], ct[4], i as u64, 0), em) }
+        for i in 0..4 {
+            mv = PureCapiSimd.c5(api[74], ct[19], mv, PureCapiSimd.c2(api[5], mkF, i as u64), PureCapiSimd.c3(api[24], ct[4], i as u64, 0), em)
+        }
         let _rmk: u64 = PureCapiSimd.c2(api[55], ct[19], mv)
         // Simd4F32__splat(f32) -> <4 x float>
         let spF: u64 = PureCapiSimd.defFn(api, ct, "Simd4F32__splat", fty: PureCapiSimd.c4(api[13], vf, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
         var sv: u64 = PureCapiSimd.c1(api[26], vf)
         let spA: u64 = PureCapiSimd.c2(api[5], spF, 0)
-        for i in 0..4 { sv = PureCapiSimd.c5(api[74], ct[19], sv, spA, PureCapiSimd.c3(api[24], ct[4], i as u64, 0), em) }
+        for i in 0..4 {
+            sv = PureCapiSimd.c5(api[74], ct[19], sv, spA, PureCapiSimd.c3(api[24], ct[4], i as u64, 0), em)
+        }
         let _rsp: u64 = PureCapiSimd.c2(api[55], ct[19], sv)
         // Simd4F32__load(%al_span, i64) -> <4 x float> (bounds-checked 4 f32 elems)
         ps[0] = ct[7]
@@ -348,7 +358,9 @@ pub struct PureCapiSimd {
     }
 
     private static fun initSimd4F32Ops(_ api: Span<u64>, _ ct: Span<u64>) {
-        if ct.count < 33 || ct[32] == 0 { return }
+        if ct.count < 33 || ct[32] == 0 {
+            return
+        }
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let vf: u64 = ct[32]
         var ps = Span<u64>(stack: 4)
@@ -360,7 +372,9 @@ pub struct PureCapiSimd {
         let fmaTy: u64 = PureCapiSimd.c4(api[13], vf, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 3, 0)
         let fmaI: u64 = PureCapiSimd.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.fma.v4f32") }, fmaTy)
         let fmaF: u64 = PureCapiSimd.defFn(api, ct, "Simd4F32__fma", fty: fmaTy)
-        for i in 0..3 { ca[i] = PureCapiSimd.c2(api[5], fmaF, i as u64) }
+        for i in 0..3 {
+            ca[i] = PureCapiSimd.c2(api[5], fmaF, i as u64)
+        }
         let _rfm: u64 = PureCapiSimd.c2(api[55], ct[19], PureCapiSimd.c6(api[57], ct[19], fmaTy, fmaI, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 3, em))
         // Simd4F32__add / sub / mul
         let binTy: u64 = PureCapiSimd.c4(api[13], vf, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0)

@@ -57,7 +57,9 @@ pub struct PureLlvmLink {
         let _u: i32 = unlink(listPath.ptr)
         let fl: i32 = Target.os == .linux ? 577 : 1537
         let fd: i32 = open(listPath.ptr, fl, 384)
-        if (fd as u32) >= 0x8000_0000 { return false }
+        if (fd as u32) >= 0x8000_0000 {
+            return false
+        }
         var buf = Span<u8>.allocate(count: 131_072)
         var pos: usize = 0
         for i in 0..objCount {
@@ -108,7 +110,9 @@ pub struct PureLlvmLink {
         args[aIdx +% 2] = unsafe { UnsafeRawBuffer.pointerToU64("-ldl") }
         args[aIdx +% 3] = 0
         let rc: i32 = PureLlvmLink.spawnAndWait("/usr/bin/clang", args)
-        if useList { let _u: i32 = unlink(listPath.ptr) }
+        if useList {
+            let _u: i32 = unlink(listPath.ptr)
+        }
         rc == 0 ? 0 : (rc < 0 ? 30 : 31)
     }
 
@@ -164,7 +168,9 @@ pub struct PureLlvmLink {
         }
         args[aIdx] = 0
         let rc: i32 = PureLlvmLink.spawnAndWait("/usr/bin/ld", args)
-        if useList { let _u: i32 = unlink(listPath.ptr) }
+        if useList {
+            let _u: i32 = unlink(listPath.ptr)
+        }
         rc == 0 ? 0 : (rc < 0 ? 30 : 31)
     }
 

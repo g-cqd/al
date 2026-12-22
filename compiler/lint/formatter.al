@@ -306,7 +306,9 @@ test "AlFormatter normalizes indentation, strips trailing spaces, and is idempot
     expect(n1 > 0 && n1 == n2)
     var same = true
     for i in 0..n1 {
-        if out1[i] != out2[i] { same = false }
+        if out1[i] != out2[i] {
+            same = false
+        }
     }
     expect(same)
 }

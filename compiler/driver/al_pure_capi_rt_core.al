@@ -199,9 +199,13 @@ pub struct PureCapiRtCore {
 
     private static fun attachFnCoreAttrs(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, flags: u32, pLim: usize, p0Ty: u32) {
         let _sa: u64 = PureCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, ct[16])
-        if (flags & 8) == 0 { let _sw: u64 = PureCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, ct[20]) }
+        if (flags & 8) == 0 {
+            let _sw: u64 = PureCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, ct[20])
+        }
         let inlineAttr: u64 = (flags & 64) != 0 ? (ct.count >= 37 ? ct[36] : 0) : ((flags & 32) != 0 && ct.count >= 34 ? ct[33] : 0)
-        if inlineAttr != 0 { let _si: u64 = PureCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, inlineAttr) }
+        if inlineAttr != 0 {
+            let _si: u64 = PureCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, inlineAttr)
+        }
         if (flags & 512) != 0 && pLim > 0 && p0Ty == 6 && ct.count >= 38 && ct[37] != 0 {
             let _sro: u64 = PureCapiRtCore.c3(api[9], fnVal, 1, ct[37])
         }
@@ -300,7 +304,9 @@ pub struct PureCapiRtCore {
         ct[26] = PureCapiRtCore.c2(api[73], ct[2], 16)
         ct[27] = PureCapiRtCore.c2(api[73], ct[4], 4)
         ct[28] = PureCapiRtCore.c2(api[73], ct[5], 2)
-        if ct.count >= 33 { ct[32] = PureCapiRtCore.c2(api[73], ct[24], 4) }
+        if ct.count >= 33 {
+            ct[32] = PureCapiRtCore.c2(api[73], ct[24], 4)
+        }
         PureCapiRtCore.initProfAndInlineMeta(api, ctx: ctx, &ct)
     }
 }

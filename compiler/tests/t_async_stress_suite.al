@@ -38,7 +38,9 @@ test "VirtualTestClock drives bursty AsyncDebounce & AsyncThrottle with zero wal
     for i in 0..20 {
         let v = (i as u64) +% 1
         db.push(v, atNs: clk.nowNs())
-        if th.offer(v, clk).isReady() { emittedTh +%= 1 }
+        if th.offer(v, clk).isReady() {
+            emittedTh +%= 1
+        }
         clk.advance(byNs: 50)
     }
     // 20 offers spaced 50ns apart across 1000ns -> interval 200ns admits indices 0,4,8,12,16 = 5 emissions

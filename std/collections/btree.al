@@ -70,7 +70,9 @@ pub linear struct BTreeMap: Releasable {
 
     /// Looks up `key` in `O(log_16 n)` with cache-line binary search, returning `fallback` if absent.
     pub fun getOr(_ key: u64, fallback: u64) -> u64 {
-        if self.rootNode == 0xFFFF_FFFF_FFFF_FFFF { return fallback }
+        if self.rootNode == 0xFFFF_FFFF_FFFF_FFFF {
+            return fallback
+        }
         var cur: usize = self.rootNode
         for _depth in 0..32 {
             let cnt = self.nodeCounts.get(cur) as usize
@@ -79,7 +81,9 @@ pub linear struct BTreeMap: Releasable {
             if pos < cnt && self.keys.get(base +% pos) == key {
                 return self.vals.get(base +% pos)
             }
-            if self.nodeLeaf.get(cur) != 0 { return fallback }
+            if self.nodeLeaf.get(cur) != 0 {
+                return fallback
+            }
             cur = self.children.get(base +% pos) as usize
         }
         fallback
@@ -87,14 +91,20 @@ pub linear struct BTreeMap: Releasable {
 
     /// Returns `true` iff `key` is present in the map.
     pub fun containsKey(_ key: u64) -> bool {
-        if self.rootNode == 0xFFFF_FFFF_FFFF_FFFF { return false }
+        if self.rootNode == 0xFFFF_FFFF_FFFF_FFFF {
+            return false
+        }
         var cur: usize = self.rootNode
         for _depth in 0..32 {
             let cnt = self.nodeCounts.get(cur) as usize
             let pos: usize = self.findKeyInNode(cur, key: key)
             let base: usize = cur << 4
-            if pos < cnt && self.keys.get(base +% pos) == key { return true }
-            if self.nodeLeaf.get(cur) != 0 { return false }
+            if pos < cnt && self.keys.get(base +% pos) == key {
+                return true
+            }
+            if self.nodeLeaf.get(cur) != 0 {
+                return false
+            }
             cur = self.children.get(base +% pos) as usize
         }
         false
@@ -102,7 +112,9 @@ pub linear struct BTreeMap: Releasable {
 
     /// Returns the smallest key in the map, or `fallback` if empty.
     pub fun minKeyOr(_ fallback: u64) -> u64 {
-        if self.rootNode == 0xFFFF_FFFF_FFFF_FFFF || self.entryCount == 0 { return fallback }
+        if self.rootNode == 0xFFFF_FFFF_FFFF_FFFF || self.entryCount == 0 {
+            return fallback
+        }
         var cur: usize = self.rootNode
         for _depth in 0..32 {
             if self.nodeLeaf.get(cur) != 0 {
@@ -115,7 +127,9 @@ pub linear struct BTreeMap: Releasable {
 
     /// Returns the largest key in the map, or `fallback` if empty.
     pub fun maxKeyOr(_ fallback: u64) -> u64 {
-        if self.rootNode == 0xFFFF_FFFF_FFFF_FFFF || self.entryCount == 0 { return fallback }
+        if self.rootNode == 0xFFFF_FFFF_FFFF_FFFF || self.entryCount == 0 {
+            return fallback
+        }
         var cur: usize = self.rootNode
         for _depth in 0..32 {
             let cnt = self.nodeCounts.get(cur) as usize
@@ -211,7 +225,9 @@ pub linear struct BTreeMap: Releasable {
                     self.vals.set(base +% pos, value)
                     return
                 }
-                if key > self.keys.get(base +% pos) { pos = pos +% 1 }
+                if key > self.keys.get(base +% pos) {
+                    pos = pos +% 1
+                }
                 child = self.children.get(base +% pos) as usize
             }
             cur = child

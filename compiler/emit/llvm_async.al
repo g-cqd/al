@@ -42,10 +42,18 @@ pub struct LlvmAsync {
     /// Returns the number of 64-bit capture words (`0`, `1`, or `2`) for local type `tyId`.
     /// Note: `f32` (`18`) and `f64` (`19`) are captured via raw bitcast to `i64` (1 word each).
     private static fun capturableWords(tyId: u32, isSlot: bool) -> u32 {
-        if isSlot { return 1 }
-        if tyId == 13 { return 1 }
-        if LlvmTy.isSpan(LlvmTy.fromIdentifier(tyId)) { return 2 }
-        if tyId == 0 || tyId == 16 || tyId == 17 || (tyId >= 20 && tyId <= 22) { return 0 }
+        if isSlot {
+            return 1
+        }
+        if tyId == 13 {
+            return 1
+        }
+        if LlvmTy.isSpan(LlvmTy.fromIdentifier(tyId)) {
+            return 2
+        }
+        if tyId == 0 || tyId == 16 || tyId == 17 || (tyId >= 20 && tyId <= 22) {
+            return 0
+        }
         1
     }
 
@@ -73,7 +81,9 @@ pub struct LlvmAsync {
         let reg = (lvars[base +% 1] & 0xFFFF) as u32
         let tyId = (lvars[base +% 2] & 0x00FF_FFFF) as u32
         let nw: u32 = LlvmAsync.capturableWords(tyId: tyId, isSlot: isSlot)
-        if nw == 0 || wordOff +% nw > 63 { return 0 }
+        if nw == 0 || wordOff +% nw > 63 {
+            return 0
+        }
         if isSlot {
             let addr: LlvmVal = LlvmAsync.ptrToU64(&ir, &bst, &cpool, LlvmVal(reg: reg, ty: LlvmTy.pointerType()))
             LlvmAsync.storeCapWord(&ir, &bst, ctx: ctx, wordIdx: wordOff, addr)
@@ -118,16 +128,28 @@ pub struct LlvmAsync {
     }
 
     pub static fun valToWord64(ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, _ v: LlvmVal) -> LlvmVal {
-        if LlvmTy.isAnyPtr(v.ty) { return LlvmAsync.ptrToU64(&ir, &bst, &cpool, v) }
-        if v.ty.id == 18 { return LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.bitcast(&ir, &bst, v, to: LlvmTy.i32()), to: LlvmTy.i64()) }
-        if v.ty.id == 19 { return LlvmBuilder.bitcast(&ir, &bst, v, to: LlvmTy.i64()) }
+        if LlvmTy.isAnyPtr(v.ty) {
+            return LlvmAsync.ptrToU64(&ir, &bst, &cpool, v)
+        }
+        if v.ty.id == 18 {
+            return LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.bitcast(&ir, &bst, v, to: LlvmTy.i32()), to: LlvmTy.i64())
+        }
+        if v.ty.id == 19 {
+            return LlvmBuilder.bitcast(&ir, &bst, v, to: LlvmTy.i64())
+        }
         LlvmBuilder.coerce(&ir, &bst, v, to: LlvmTy.i64())
     }
 
     pub static fun word64ToVal(ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, _ w: LlvmVal, to ty: LlvmTy) -> LlvmVal {
-        if LlvmTy.isAnyPtr(ty) { return LlvmAsync.u64ToPtr(&ir, &bst, &cpool, w, target: ty) }
-        if ty.id == 18 { return LlvmBuilder.bitcast(&ir, &bst, LlvmBuilder.coerce(&ir, &bst, w, to: LlvmTy.i32()), to: LlvmTy.f32()) }
-        if ty.id == 19 { return LlvmBuilder.bitcast(&ir, &bst, w, to: LlvmTy.f64()) }
+        if LlvmTy.isAnyPtr(ty) {
+            return LlvmAsync.u64ToPtr(&ir, &bst, &cpool, w, target: ty)
+        }
+        if ty.id == 18 {
+            return LlvmBuilder.bitcast(&ir, &bst, LlvmBuilder.coerce(&ir, &bst, w, to: LlvmTy.i32()), to: LlvmTy.f32())
+        }
+        if ty.id == 19 {
+            return LlvmBuilder.bitcast(&ir, &bst, w, to: LlvmTy.f64())
+        }
         LlvmBuilder.coerce(&ir, &bst, w, to: ty)
     }
 
@@ -140,10 +162,16 @@ pub struct LlvmAsync {
         var cCnt: u32 = 0
         for i in 0..lvarN {
             let base: usize = i *% 3
-            if base +% 2 >= lvars.count { break }
-            if (lvars[base +% 1] & LlvmAsync.asyncHandleFlag()) != 0 { continue }
+            if base +% 2 >= lvars.count {
+                break
+            }
+            if (lvars[base +% 1] & LlvmAsync.asyncHandleFlag()) != 0 {
+                continue
+            }
             let nw: u32 = LlvmAsync.packSingleCapture(lvars, base: base, ctx: ctx, wordOff: wordOff, &ir, &bst, &cpool)
-            if nw == 0 { continue }
+            if nw == 0 {
+                continue
+            }
             wordOff +%= nw
             cCnt +%= 1
         }
@@ -155,8 +183,12 @@ pub struct LlvmAsync {
         var j = (lbTok as usize) +% 1
         for j < tokens.count limit 12 {
             let tk: u8 = tokenKind(tokens[j])
-            if tk == 20 { return true }
-            if tk != 25 && tk != 39 { return false }
+            if tk == 20 {
+                return true
+            }
+            if tk != 25 && tk != 39 {
+                return false
+            }
             j +%= 1
         }
         false
@@ -201,10 +233,14 @@ pub struct LlvmAsync {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ node: u32,
         declarationType: LlvmTy, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) {
-        if bst.count < 256 { return }
+        if bst.count < 256 {
+            return
+        }
         let qIdx = bst[184] as usize
         if qIdx >= 16 {
-            if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+            if bst.count >= 32 {
+                bst[31] = bst[31] +% 1
+            }
             return
         }
         let asyncId: u32 = bst[183]
@@ -257,14 +293,22 @@ pub struct LlvmAsync {
         var wordOff: u32 = 2
         for i in 0..snapCount {
             let base: usize = i *% 3
-            if base +% 2 >= parentLvars.count { break }
-            if (parentLvars[base +% 1] & LlvmAsync.asyncHandleFlag()) != 0 { continue }
+            if base +% 2 >= parentLvars.count {
+                break
+            }
+            if (parentLvars[base +% 1] & LlvmAsync.asyncHandleFlag()) != 0 {
+                continue
+            }
             let isSlot: bool = LlvmAsync.isSlotLocal(parentLvars, at: base)
             let tyId = (parentLvars[base +% 2] & 0x00FF_FFFF) as u32
             let nw: u32 = LlvmAsync.capturableWords(tyId: tyId, isSlot: isSlot)
-            if nw == 0 || wordOff +% nw > 63 { continue }
+            if nw == 0 || wordOff +% nw > 63 {
+                continue
+            }
             let wb: usize = (bst[5] as usize) *% 3
-            if wb +% 2 >= wLvars.count { break }
+            if wb +% 2 >= wLvars.count {
+                break
+            }
             wLvars[wb] = parentLvars[base]
             wLvars[wb +% 2] = parentLvars[base +% 2]
             if isSlot || tyId == 13 {

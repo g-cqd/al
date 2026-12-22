@@ -277,22 +277,42 @@ pub struct LlvmObjRender {
     }
 
     private static fun spanCtorSmallTypeId(_ src: Span<u8>, _ tok: u64) -> u32 {
-        if AstArena.tokenIsWord(src, tok, 0x363175, len: 3) { return 41 }
-        if AstArena.tokenIsWord(src, tok, 0x363169, len: 3) { return 42 }
-        if AstArena.tokenIsWord(src, tok, 0x3869, len: 2) { return 43 }
+        if AstArena.tokenIsWord(src, tok, 0x363175, len: 3) {
+            return 41
+        }
+        if AstArena.tokenIsWord(src, tok, 0x363169, len: 3) {
+            return 42
+        }
+        if AstArena.tokenIsWord(src, tok, 0x3869, len: 2) {
+            return 43
+        }
         let off: usize = tokenOffset(tok)
         (off < src.count && src[off] >= 65 && src[off] <= 90) ? 27 : 7
     }
 
     pub static fun spanCtorTypeId(_ src: Span<u8>, _ tokens: Span<u64>, etok: u32) -> u32 {
-        if (etok as usize) >= tokens.count { return 7 }
+        if (etok as usize) >= tokens.count {
+            return 7
+        }
         let tok: u64 = tokens[etok as usize]
-        if AstArena.tokenIsWord(src, tok, 0x323366, len: 3) { return 23 }
-        if AstArena.tokenIsWord(src, tok, 0x343666, len: 3) { return 24 }
-        if AstArena.tokenIsWord(src, tok, 0x323369, len: 3) { return 25 }
-        if AstArena.tokenIsWord(src, tok, 0x343669, len: 3) { return 26 }
-        if LlvmObjRender.isSpan64Elem(src, tok) { return 9 }
-        if LlvmObjRender.isSpan32Elem(src, tok) { return 8 }
+        if AstArena.tokenIsWord(src, tok, 0x323366, len: 3) {
+            return 23
+        }
+        if AstArena.tokenIsWord(src, tok, 0x343666, len: 3) {
+            return 24
+        }
+        if AstArena.tokenIsWord(src, tok, 0x323369, len: 3) {
+            return 25
+        }
+        if AstArena.tokenIsWord(src, tok, 0x343669, len: 3) {
+            return 26
+        }
+        if LlvmObjRender.isSpan64Elem(src, tok) {
+            return 9
+        }
+        if LlvmObjRender.isSpan32Elem(src, tok) {
+            return 8
+        }
         LlvmObjRender.spanCtorSmallTypeId(src, tok)
     }
 

@@ -373,9 +373,13 @@ spec {
     ensures result <= src.count
 } {
     let n: usize = src.count
-    if n < 2 || src[0] != 0x23 || src[1] != 0x21 { return 0 }
+    if n < 2 || src[0] != 0x23 || src[1] != 0x21 {
+        return 0
+    }
     var i: usize = 2
-    for i < n && src[i] != 0x0A invariant i <= n limit n - i { i += 1 }
+    for i < n && src[i] != 0x0A invariant i <= n limit n - i {
+        i += 1
+    }
     i
 }
 

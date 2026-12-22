@@ -19,7 +19,9 @@ pub struct PureLlvmOpt {
 
     private static fun setAttr(_ ops: Span<u64>, ctx: u64, fnVal: u64, _ name: Str, len: u64, add: bool) {
         let kind: u64 = PureCapiRtCore.c2(ops[5], unsafe { UnsafeRawBuffer.pointerToU64(name) }, len) & 0xFFFF_FFFF
-        if kind == 0 { return }
+        if kind == 0 {
+            return
+        }
         if add {
             let attr: u64 = PureCapiRtCore.c3(ops[6], ctx, kind, 0)
             let _a: u64 = PureCapiRtCore.c3(ops[7], fnVal, 0xFFFF_FFFF, attr)
@@ -34,12 +36,18 @@ pub struct PureLlvmOpt {
 
     private static fun isScopedOuterGuard(_ ops: Span<u64>, tok: u64, endFn: u64) -> bool {
         var u: u64 = PureCapiRtCore.c1(ops[2], tok)
-        if u == 0 { return false }
+        if u == 0 {
+            return false
+        }
         for u != 0 limit 64 {
             let usr: u64 = PureCapiRtCore.c1(ops[4], u)
-            if !PureLlvmOpt.isCallTo(ops, inst: usr, targetFn: endFn) { return false }
+            if !PureLlvmOpt.isCallTo(ops, inst: usr, targetFn: endFn) {
+                return false
+            }
             let nxt: u64 = PureCapiRtCore.c1(ops[15], usr)
-            if nxt == 0 || PureCapiRtCore.c1(ops[17], nxt) == 0 { return false }
+            if nxt == 0 || PureCapiRtCore.c1(ops[17], nxt) == 0 {
+                return false
+            }
             u = PureCapiRtCore.c1(ops[3], u)
         }
         true
@@ -48,7 +56,9 @@ pub struct PureLlvmOpt {
     private static fun allUsesAreEnd(_ ops: Span<u64>, tok: u64, endFn: u64) -> bool {
         var u: u64 = PureCapiRtCore.c1(ops[2], tok)
         for u != 0 limit 64 {
-            if !PureLlvmOpt.isCallTo(ops, inst: PureCapiRtCore.c1(ops[4], u), targetFn: endFn) { return false }
+            if !PureLlvmOpt.isCallTo(ops, inst: PureCapiRtCore.c1(ops[4], u), targetFn: endFn) {
+                return false
+            }
             u = PureCapiRtCore.c1(ops[3], u)
         }
         true
@@ -56,24 +66,34 @@ pub struct PureLlvmOpt {
 
     private static fun findOuterEntryBegin(_ ops: Span<u64>, fnVal: u64, beginFn: u64) -> u64 {
         let entryBb: u64 = PureCapiRtCore.c1(ops[12], fnVal)
-        if entryBb == 0 { return 0 }
+        if entryBb == 0 {
+            return 0
+        }
         var inst: u64 = PureCapiRtCore.c1(ops[14], entryBb)
         for inst != 0 limit 4096 {
-            if PureLlvmOpt.isCallTo(ops, inst: inst, targetFn: beginFn) { return inst }
+            if PureLlvmOpt.isCallTo(ops, inst: inst, targetFn: beginFn) {
+                return inst
+            }
             inst = PureCapiRtCore.c1(ops[15], inst)
         }
         0
     }
 
     private static fun isCtFn(_ ops: Span<u64>, fnVal: u64, beginFn: u64, endFn: u64) -> bool {
-        if fnVal == 0 || fnVal == beginFn || fnVal == endFn { return false }
-        if (PureCapiRtCore.c1(ops[11], fnVal) & 0xFFFF_FFFF) != 0 { return false }
+        if fnVal == 0 || fnVal == beginFn || fnVal == endFn {
+            return false
+        }
+        if (PureCapiRtCore.c1(ops[11], fnVal) & 0xFFFF_FFFF) != 0 {
+            return false
+        }
         let outerTok: u64 = PureLlvmOpt.findOuterEntryBegin(ops, fnVal: fnVal, beginFn: beginFn)
         outerTok != 0 && PureLlvmOpt.isScopedOuterGuard(ops, tok: outerTok, endFn: endFn)
     }
 
     private static fun hasNonCtCaller(_ ops: Span<u64>, fnVal: u64, beginFn: u64, endFn: u64) -> bool {
-        if (PureCapiRtCore.c1(ops[24], fnVal) & 0xFFFF_FFFF) != 8 { return true }
+        if (PureCapiRtCore.c1(ops[24], fnVal) & 0xFFFF_FFFF) != 8 {
+            return true
+        }
         var u: u64 = PureCapiRtCore.c1(ops[2], fnVal)
         for u != 0 limit 256 {
             let usr: u64 = PureCapiRtCore.c1(ops[4], u)
@@ -115,7 +135,9 @@ pub struct PureLlvmOpt {
                         var u: u64 = PureCapiRtCore.c1(ops[2], inst)
                         for u != 0 limit 64 {
                             let usr: u64 = PureCapiRtCore.c1(ops[4], u)
-                            if usr == nxt { nxt = PureCapiRtCore.c1(ops[15], usr) }
+                            if usr == nxt {
+                                nxt = PureCapiRtCore.c1(ops[15], usr)
+                            }
                             let _eu: u64 = PureCapiRtCore.c1(ops[19], usr)
                             u = PureCapiRtCore.c1(ops[2], inst)
                         }
@@ -155,7 +177,9 @@ pub struct PureLlvmOpt {
         ops[23] = PureLlvmOpt.loadSym(lib, "LLVMGetBasicBlockParent")
         ops[24] = PureLlvmOpt.loadSym(lib, "LLVMGetLinkage")
         for i in 0..25 {
-            if ops[i] == 0 { return false }
+            if ops[i] == 0 {
+                return false
+            }
         }
         true
     }
@@ -189,12 +213,18 @@ pub struct PureLlvmOpt {
     /// Runs `function(sroa),cgscc(inline)` + redundant nested DIT elimination before `default<O2/O3>`.
     /// Returns immediately with zero overhead when the module has no `ConstantTime__beginTimingSafe` callers.
     pub static fun runDitPrepass(_ lib: Str, modVal: u64, tmVal: u64, optLevel: u32) {
-        if optLevel < 2 { return }
+        if optLevel < 2 {
+            return
+        }
         var ops = Span<u64>(stack: 25)
-        if !PureLlvmOpt.loadOps(lib, &ops) { return }
+        if !PureLlvmOpt.loadOps(lib, &ops) {
+            return
+        }
         let beginFn: u64 = PureCapiRtCore.c2(ops[0], modVal, unsafe { UnsafeRawBuffer.pointerToU64("ConstantTime__beginTimingSafe") })
         let endFn: u64 = PureCapiRtCore.c2(ops[0], modVal, unsafe { UnsafeRawBuffer.pointerToU64("ConstantTime__endTimingSafe") })
-        if beginFn == 0 || endFn == 0 || PureCapiRtCore.c1(ops[2], beginFn) == 0 { return }
+        if beginFn == 0 || endFn == 0 || PureCapiRtCore.c1(ops[2], beginFn) == 0 {
+            return
+        }
         let ctx: u64 = PureCapiRtCore.c1(ops[1], modVal)
         PureLlvmOpt.setAttr(ops, ctx: ctx, fnVal: beginFn, "alwaysinline", len: 12, add: false)
         PureLlvmOpt.setAttr(ops, ctx: ctx, fnVal: endFn, "alwaysinline", len: 12, add: false)

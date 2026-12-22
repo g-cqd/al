@@ -207,7 +207,9 @@ pub struct LlvmRtHeader {
             case 'i' { 1 }
             case 'b' { ml == 7 ? 4 : 5 }
             default {
-                if m0 == 's' && ml == 11 { return 0 }
+                if m0 == 's' && ml == 11 {
+                    return 0
+                }
                 let last: u8 = ml > 0 && mo +% ml -% 1 < src.count ? src[mo +% ml -% 1] : 0
                 last == '8' ? 2 : (last == '2' ? 4 : 5)
             }

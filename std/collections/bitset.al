@@ -27,8 +27,12 @@ pub struct BitSet256: Sendable {
         effects no_alloc, no_recursion
         requires idx < 4
     } {
-        if idx == 0 { return self.w0 }
-        if idx == 1 { return self.w1 }
+        if idx == 0 {
+            return self.w0
+        }
+        if idx == 1 {
+            return self.w1
+        }
         idx == 2 ? self.w2 : self.w3
     }
 
@@ -37,10 +41,18 @@ pub struct BitSet256: Sendable {
         effects no_alloc, no_recursion
         requires idx < 4
     } {
-        if idx == 0 { self.w0 = val }
-        else if idx == 1 { self.w1 = val }
-        else if idx == 2 { self.w2 = val }
-        else { self.w3 = val }
+        if idx == 0 {
+            self.w0 = val
+        }
+        else if idx == 1 {
+            self.w1 = val
+        }
+        else if idx == 2 {
+            self.w2 = val
+        }
+        else {
+            self.w3 = val
+        }
     }
 
     /// Inserts bit `bit` (`0 <= bit < 256`).
@@ -98,7 +110,9 @@ pub struct BitSet256: Sendable {
         requires start <= 256
         ensures result <= 256
     } {
-        if start >= 256 { return 256 }
+        if start >= 256 {
+            return 256
+        }
         var wi: usize = start >> 6
         let firstMask: u64 = 0xFFFF_FFFF_FFFF_FFFF << ((start & 63) as u64)
         var w: u64 = self.wordAt(wi) & firstMask
@@ -107,7 +121,9 @@ pub struct BitSet256: Sendable {
                 return (wi << 6) +% (Bits.trailingZeros64(w) as usize)
             }
             wi = wi +% 1
-            if wi >= 4 { return 256 }
+            if wi >= 4 {
+                return 256
+            }
             w = self.wordAt(wi)
         }
         256
@@ -181,7 +197,9 @@ pub struct BitSetOps {
         requires words.count <= 1_048_576
     } {
         var total: usize = 0
-        for i in 0..words.count { total +%= Bits.popcount64(words[i]) as usize }
+        for i in 0..words.count {
+            total +%= Bits.popcount64(words[i]) as usize
+        }
         total
     }
 
@@ -192,13 +210,19 @@ pub struct BitSetOps {
         requires words.count <= 1_048_576
     } {
         let limitBits: usize = words.count *% 64
-        guard start < limitBits else { return limitBits }
+        guard start < limitBits else {
+            return limitBits
+        }
         var wi: usize = start >> 6
         var w: u64 = words[wi] & (0xFFFF_FFFF_FFFF_FFFF << ((start & 63) as u64))
         for _step in 0..words.count {
-            if w != 0 { return (wi << 6) +% (Bits.trailingZeros64(w) as usize) }
+            if w != 0 {
+                return (wi << 6) +% (Bits.trailingZeros64(w) as usize)
+            }
             wi +%= 1
-            guard wi < words.count else { return limitBits }
+            guard wi < words.count else {
+                return limitBits
+            }
             w = words[wi]
         }
         limitBits
@@ -211,7 +235,9 @@ pub struct BitSetOps {
         requires dst.count <= 1_048_576 && src.count <= 1_048_576
     } {
         let n: usize = dst.count < src.count ? dst.count : src.count
-        for i in 0..n { dst[i] |= src[i] }
+        for i in 0..n {
+            dst[i] |= src[i]
+        }
     }
 
     /// Computes `dst &= src` in-place across `min(dst.count, src.count)` words.
@@ -221,7 +247,9 @@ pub struct BitSetOps {
         requires dst.count <= 1_048_576 && src.count <= 1_048_576
     } {
         let n: usize = dst.count < src.count ? dst.count : src.count
-        for i in 0..n { dst[i] &= src[i] }
+        for i in 0..n {
+            dst[i] &= src[i]
+        }
     }
 }
 

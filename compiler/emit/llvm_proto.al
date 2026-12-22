@@ -68,10 +68,14 @@ pub struct LlvmProto {
 
     /// Returns the opaque `some Proto` parameter index (`0..15`) recorded on symbol `symIdx`, or `0xFFFF_FFFF`.
     pub static fun symOpaqueParamIndex(_ syms: Span<u64>, symIdx: u32) -> u32 {
-        if symIdx == 0xFFFF_FFFF { return 0xFFFF_FFFF }
+        if symIdx == 0xFFFF_FFFF {
+            return 0xFFFF_FFFF
+        }
         let stride: usize = syms.count >= 40_960 ? 10 : (syms.count >= 16_384 ? 8 : 4)
         let base: usize = ((symIdx as usize) *% stride) +% 9
-        if stride < 10 || base >= syms.count { return 0xFFFF_FFFF }
+        if stride < 10 || base >= syms.count {
+            return 0xFFFF_FFFF
+        }
         let w: u64 = syms[base]
         (w & ((1 as u64) << Wire.symOpaqueParamBit())) != 0 ? (((w >> 48) & 0x0F) as u32) : 0xFFFF_FFFF
     }
@@ -80,9 +84,13 @@ pub struct LlvmProto {
     pub static fun opaqueCallHash(
         _ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, ownerPref: u64, nameToken: u32, argPref: u64
     ) -> u64 {
-        if argPref == 0 { return 0 }
+        if argPref == 0 {
+            return 0
+        }
         let pref: u64 = ownerPref != 0 ? ownerPref : (ownerToken != 0xFFFF_FFFF ? SemaTable.ownerPrefixHash(src, tokens, ownerToken: ownerToken) : 0)
-        if pref == 0 { return 0 }
+        if pref == 0 {
+            return 0
+        }
         SemaProto.taggedQualHash(src, tokens, ownerPrefix: pref, nameToken: nameToken, tag: SemaProto.opaqueSpecTag(argPref))
     }
 
@@ -102,15 +110,23 @@ pub struct LlvmProto {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>,
         outLabels: inout Span<u32>, outRegs: inout Span<u32>
     ) -> bool {
-        if seqPref == 0 { return false }
+        if seqPref == 0 {
+            return false
+        }
         let mkKey: u64 = LlvmProto.hashSuffix(seqPref, "makeIterator", len: 12)
         let mkSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], mkKey)
-        if mkSym == 0xFFFF_FFFF { return false }
+        if mkSym == 0xFFFF_FFFF {
+            return false
+        }
         let itPref: u64 = SemaTable.symbolReturnOwnerHash(syms, mkSym)
-        if itPref == 0 { return false }
+        if itPref == 0 {
+            return false
+        }
         let nxKey: u64 = LlvmProto.hashSuffix(itPref, "next", len: 4)
         let nxSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], nxKey)
-        if nxSym == 0xFFFF_FFFF { return false }
+        if nxSym == 0xFFFF_FFFF {
+            return false
+        }
         let seqPtr: LlvmVal = LlvmObjOps.ensureObjPtr(seqVal, &ir, &bst)
         var ar = Span<u32>(stack: 1)
         var at = Span<u32>(stack: 1)
@@ -149,17 +165,23 @@ pub struct LlvmProto {
 
     private static fun isFloatExprNode(_ ast: Span<u32>, _ node: u32) -> bool {
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.intLiteral() && AstArena.nodeAux(ast, node) == 1 { return true }
+        if k == AstKind.intLiteral() && AstArena.nodeAux(ast, node) == 1 {
+            return true
+        }
         k == AstKind.unary() && AstArena.nodeAux(ast, node) == 53 && AstArena.nodeKind(ast, AstArena.nodeA(ast, node)) == AstKind.intLiteral() && AstArena.nodeAux(ast, AstArena.nodeA(ast, node)) == 1
     }
 
     /// Infers the element `Span` type (`Span<f64>` vs `Span<u64>`) for parameterized `test(...)` array literals.
     pub static fun paramArraySpanType(_ ast: Span<u32>, _ extra: Span<u32>, iterN: u32, bst: inout Span<u32>) -> LlvmTy {
-        if AstArena.nodeKind(ast, iterN) != AstKind.structLiteral() { return LlvmTy.spanU64() }
+        if AstArena.nodeKind(ast, iterN) != AstKind.structLiteral() {
+            return LlvmTy.spanU64()
+        }
         let cnt = AstArena.nodeAux(ast, iterN) as usize
         let off = AstArena.nodeA(ast, iterN) as usize
         if cnt == 0 {
-            if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+            if bst.count >= 32 {
+                bst[31] = bst[31] +% 1
+            }
             return LlvmTy.spanU64()
         }
         (off < extra.count && LlvmProto.isFloatExprNode(ast, extra[off])) ? LlvmTy.spanF64() : LlvmTy.spanU64()
@@ -167,7 +189,9 @@ pub struct LlvmProto {
 
     private static fun stmtHasUnboundedForCond(_ ast: Span<u32>, _ extra: Span<u32>, s: u32, depth: u32) -> bool {
         let k: u32 = AstArena.nodeKind(ast, s)
-        if k == AstKind.forCondition() && AstArena.nodeAux(ast, s) == 0 { return true }
+        if k == AstKind.forCondition() && AstArena.nodeAux(ast, s) == 0 {
+            return true
+        }
         if k == AstKind.forCondition() || k == AstKind.forRange() || k == AstKind.forIn() {
             return LlvmProto.hasUnboundedForCond(ast, extra, blockN: AstArena.nodeB(ast, s), depth: depth +% 1)
         }
@@ -181,12 +205,18 @@ pub struct LlvmProto {
 
     /// Returns `true` iff `blockN` contains any unbounded `for cond { ... }` loop (`aux == 0`, AL-BUG-17).
     pub static fun hasUnboundedForCond(_ ast: Span<u32>, _ extra: Span<u32>, blockN: u32, depth: u32) -> bool {
-        if blockN == 0 || depth > 12 { return false }
+        if blockN == 0 || depth > 12 {
+            return false
+        }
         let off = AstArena.nodeA(ast, blockN) as usize
         let cnt = AstArena.nodeB(ast, blockN) as usize
         for i in 0..cnt {
-            if off +% i >= extra.count { break }
-            if LlvmProto.stmtHasUnboundedForCond(ast, extra, s: extra[off +% i], depth: depth) { return true }
+            if off +% i >= extra.count {
+                break
+            }
+            if LlvmProto.stmtHasUnboundedForCond(ast, extra, s: extra[off +% i], depth: depth) {
+                return true
+            }
         }
         false
     }
@@ -194,14 +224,20 @@ pub struct LlvmProto {
     /// Resolves generic specialization call hash `Owner<Arg>.method` (substituting `bst[250] -> bst[251]` inside monomorphized structs).
     /// Only triggers when `effArg` resolves to a concrete registered `struct` type (never bare unconstrained type params like `K` in `Dictionary<K, V>`).
     pub static fun resolveGenericCallHash(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ bst: Span<u32>, callee: u32, ownerToken: u32, nameToken: u32) -> u64 {
-        if AstArena.nodeKind(ast, callee) != AstKind.member() || ownerToken == 0xFFFF_FFFF { return 0 }
+        if AstArena.nodeKind(ast, callee) != AstKind.member() || ownerToken == 0xFFFF_FFFF {
+            return 0
+        }
         let rawArg: u32 = AstArena.nodeB(ast, callee)
-        if rawArg == 0 || (rawArg as usize) >= tokens.count { return 0 }
+        if rawArg == 0 || (rawArg as usize) >= tokens.count {
+            return 0
+        }
         let isCurParam: bool = bst.count >= 252 && bst[250] != 0
             && SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: rawArg) == SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: bst[250] -% 1)
         let effArg: u32 = isCurParam ? (bst[251] -% 1) : rawArg
         let aSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: effArg))
-        if aSym == 0xFFFF_FFFF || SemaTable.symbolFlags(syms, aSym) != 0x20 { return 0 }
+        if aSym == 0xFFFF_FFFF || SemaTable.symbolFlags(syms, aSym) != 0x20 {
+            return 0
+        }
         SemaProto.genericSpecQualHash(src, tokens, ownerTok: ownerToken, argTok: effArg, nameTok: nameToken)
     }
 
@@ -212,7 +248,9 @@ pub struct LlvmProto {
 
     /// Substitutes generic type parameter `W` (`bst[250]`) -> concrete conformer (`bst[251]`) in static calls `W.method(...)`.
     pub static fun substGenericOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ bst: Span<u32>, rawOwner: u32) -> u32 {
-        if rawOwner == 0xFFFF_FFFF || bst.count < 252 || bst[250] == 0 { return rawOwner }
+        if rawOwner == 0xFFFF_FFFF || bst.count < 252 || bst[250] == 0 {
+            return rawOwner
+        }
         if SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: rawOwner) == SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: bst[250] -% 1) {
             return bst[251] -% 1
         }

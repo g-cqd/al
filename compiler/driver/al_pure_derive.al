@@ -21,17 +21,23 @@ pub struct PureDerive {
     private static fun matchDeriveAt(_ src: Span<u8>, at pos: usize) -> bool {
         let pat: Span<u8> = b"@derive("
         for j in 0..8 {
-            if src[pos +% j] != pat[j] { return false }
+            if src[pos +% j] != pat[j] {
+                return false
+            }
         }
         true
     }
 
     /// Fast O(n) pre-scan returning `true` iff `src[off..off+len]` contains ASCII `@derive(`.
     pub static fun containsDeriveAttr(_ src: Span<u8>, off: usize, len: usize) -> bool {
-        if len < 8 || off > src.count || len > src.count -% off { return false }
+        if len < 8 || off > src.count || len > src.count -% off {
+            return false
+        }
         let lim: usize = off +% len -% 7
         for i in off..lim {
-            if src[i] == '@' && PureDerive.matchDeriveAt(src, at: i) { return true }
+            if src[i] == '@' && PureDerive.matchDeriveAt(src, at: i) {
+                return true
+            }
         }
         false
     }
@@ -41,16 +47,22 @@ pub struct PureDerive {
         for idx in 0..fileCount {
             let fi = order[idx] as usize
             let end: usize = (srcMeta[fi *% 2] as usize) +% (srcMeta[fi *% 2 +% 1] as usize)
-            if end > tail { tail = end }
+            if end > tail {
+                tail = end
+            }
         }
         tail
     }
 
     private static fun hasSubstr(_ src: Span<u8>, _ pat: Span<u8>) -> bool {
-        if pat.count == 0 || src.count < pat.count { return false }
+        if pat.count == 0 || src.count < pat.count {
+            return false
+        }
         let lim: usize = src.count -% pat.count +% 1
         for i in 0..lim {
-            if src[i] != pat[0] { continue }
+            if src[i] != pat[0] {
+                continue
+            }
             var ok = true
             for j in 1..pat.count {
                 if src[i +% j] != pat[j] {
@@ -58,7 +70,9 @@ pub struct PureDerive {
                     break
                 }
             }
-            if ok { return true }
+            if ok {
+                return true
+            }
         }
         false
     }
@@ -70,7 +84,9 @@ pub struct PureDerive {
         genPos[0] = 0
         let tn: usize = al_lex_tokenize(fSrc, &toks, &scratch)
         let root: u32 = AstModParser.parseModule(fSrc, toks[0..tn], &ast, &extra, &st)
-        if root == 0 || st[3] != 0 { return true }
+        if root == 0 || st[3] != 0 {
+            return true
+        }
         var cStats = Span<u32>(stack: 2)
         var oStats = Span<u32>(stack: 2)
         var vStats = Span<u32>(stack: 2)
@@ -105,11 +121,17 @@ pub struct PureDerive {
         tail: inout Span<usize>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>
     ) {
         let curTail: usize = tail[0]
-        if gLen == 0 || curTail +% sLen +% gLen +% 2 > srcPool.count { return }
-        for k in 0..sLen { srcPool[curTail +% k] = srcPool[sOff +% k] }
+        if gLen == 0 || curTail +% sLen +% gLen +% 2 > srcPool.count {
+            return
+        }
+        for k in 0..sLen {
+            srcPool[curTail +% k] = srcPool[sOff +% k]
+        }
         let afterOrig: usize = curTail +% sLen
         srcPool[afterOrig] = '\n'
-        for k in 0..gLen { srcPool[afterOrig +% 1 +% k] = genBuf[k] }
+        for k in 0..gLen {
+            srcPool[afterOrig +% 1 +% k] = genBuf[k]
+        }
         srcMeta[fi *% 2] = curTail as u32
         srcMeta[fi *% 2 +% 1] = (sLen +% 1 +% gLen) as u32
         tail[0] = afterOrig +% 1 +% gLen
@@ -120,8 +142,12 @@ pub struct PureDerive {
         modeCode: u32, fileCount: usize, _ order: Span<u32>,
         srcPool: inout Span<u8>, srcMeta: inout Span<u32>
     ) -> bool {
-        if !PureDerive.shouldAutoExpand(modeCode: modeCode) { return true }
-        if !PureDerive.hasAnyDerive(fileCount: fileCount, order, srcPool, srcMeta) { return true }
+        if !PureDerive.shouldAutoExpand(modeCode: modeCode) {
+            return true
+        }
+        if !PureDerive.hasAnyDerive(fileCount: fileCount, order, srcPool, srcMeta) {
+            return true
+        }
         var tail = Span<usize>(stack: 1)
         tail[0] = PureDerive.findPoolTail(fileCount: fileCount, order, srcMeta)
         var toks = Span<u64>.allocate(count: 65_536)
@@ -136,7 +162,9 @@ pub struct PureDerive {
             let fi = order[idx] as usize
             let sOff = srcMeta[fi *% 2] as usize
             let sLen = srcMeta[fi *% 2 +% 1] as usize
-            if !PureDerive.containsDeriveAttr(srcPool, off: sOff, len: sLen) { continue }
+            if !PureDerive.containsDeriveAttr(srcPool, off: sOff, len: sLen) {
+                continue
+            }
             if !PureDerive.expandOneFile(srcPool[sOff..(sOff +% sLen)], &genBuf, &genPos, &toks, &scratch, &ast, &extra, &st) {
                 ok = false
                 break
@@ -158,7 +186,9 @@ test "PureDerive pre-scans @derive( and expands @derive(Observable) inline into 
     let src: Span<u8> = b"mod m\n@derive(Observable)\npub struct S {\n    pub var x: u64\n}\n"
     expect(PureDerive.containsDeriveAttr(src, off: 0, len: src.count))
     var pool = Span<u8>(stack: 4096)
-    for i in 0..src.count { pool[i] = src[i] }
+    for i in 0..src.count {
+        pool[i] = src[i]
+    }
     var meta = Span<u32>(stack: 4)
     meta[0] = 0
     meta[1] = src.count as u32

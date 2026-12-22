@@ -36,8 +36,12 @@ pub struct AsyncSliceSource {
     /// Non-blocking poll against `items`.
     pub mutating fun poll(_ items: Span<u64>) -> PollValue
     spec { effects no_alloc, no_recursion } {
-        if self.cancelled { return PollValue.cancelled() }
-        if self.cursor >= items.count { return PollValue.done() }
+        if self.cancelled {
+            return PollValue.cancelled()
+        }
+        if self.cursor >= items.count {
+            return PollValue.done()
+        }
         self.pollTick = self.pollTick +% 1
         if self.pendingEvery > 0 && (self.pollTick % self.pendingEvery) == 0 {
             return PollValue.pending(WaitInterest.channel(id: 1))
@@ -74,7 +78,9 @@ pub struct AsyncChain {
     spec { effects no_alloc, no_recursion } {
         if !self.onSecond {
             let pa: PollValue = a.poll(itemsA)
-            if pa.status != 2 { return pa }
+            if pa.status != 2 {
+                return pa
+            }
             self.onSecond = true
         }
         b.poll(itemsB)
@@ -95,16 +101,24 @@ pub struct AsyncMerge {
     } { AsyncMerge(preferB: false, aDone: false, bDone: false) }
 
     private mutating fun pollSideA(a: inout AsyncSliceSource, _ itemsA: Span<u64>) -> PollValue {
-        if self.aDone { return PollValue.done() }
+        if self.aDone {
+            return PollValue.done()
+        }
         let pa: PollValue = a.poll(itemsA)
-        if pa.isTerminal() { self.aDone = true }
+        if pa.isTerminal() {
+            self.aDone = true
+        }
         pa
     }
 
     private mutating fun pollSideB(b: inout AsyncSliceSource, _ itemsB: Span<u64>) -> PollValue {
-        if self.bDone { return PollValue.done() }
+        if self.bDone {
+            return PollValue.done()
+        }
         let pb: PollValue = b.poll(itemsB)
-        if pb.isTerminal() { self.bDone = true }
+        if pb.isTerminal() {
+            self.bDone = true
+        }
         pb
     }
 
@@ -113,9 +127,13 @@ pub struct AsyncMerge {
         b: inout AsyncSliceSource, _ itemsB: Span<u64>
     ) -> PollValue {
         let pb: PollValue = self.pollSideB(&b, itemsB)
-        if pb.isReady() { return pb }
+        if pb.isReady() {
+            return pb
+        }
         let pa: PollValue = self.pollSideA(&a, itemsA)
-        if pa.isReady() || !self.aDone { return pa }
+        if pa.isReady() || !self.aDone {
+            return pa
+        }
         self.bDone ? PollValue.done() : pb
     }
 
@@ -125,14 +143,22 @@ pub struct AsyncMerge {
         b: inout AsyncSliceSource, _ itemsB: Span<u64>
     ) -> PollValue
     spec { effects no_alloc, no_recursion } {
-        if self.aDone && self.bDone { return PollValue.done() }
+        if self.aDone && self.bDone {
+            return PollValue.done()
+        }
         let tryBFirst: bool = (self.preferB && !self.bDone) || self.aDone
         self.preferB = !self.preferB
-        if tryBFirst { return self.pollPreferB(&a, itemsA, &b, itemsB) }
+        if tryBFirst {
+            return self.pollPreferB(&a, itemsA, &b, itemsB)
+        }
         let pa: PollValue = self.pollSideA(&a, itemsA)
-        if pa.isReady() { return pa }
+        if pa.isReady() {
+            return pa
+        }
         let pb: PollValue = self.pollSideB(&b, itemsB)
-        if pb.isReady() || !self.bDone { return pb }
+        if pb.isReady() || !self.bDone {
+            return pb
+        }
         self.aDone ? PollValue.done() : pa
     }
 }
@@ -245,9 +271,13 @@ pub struct AsyncCombineLatest {
         if self.prime(&a, itemsA, &b, itemsB) && self.hasA && self.hasB {
             return AsyncPair.some(self.lastA, self.lastB)
         }
-        if !self.hasA || !self.hasB { return AsyncPair.none() }
+        if !self.hasA || !self.hasB {
+            return AsyncPair.none()
+        }
         self.preferB = !self.preferB
-        if self.preferB { return self.stepPreferB(&a, itemsA, &b, itemsB) }
+        if self.preferB {
+            return self.stepPreferB(&a, itemsA, &b, itemsB)
+        }
         let pa: PollValue = a.poll(itemsA)
         if pa.isReady() {
             self.lastA = pa.value
@@ -271,7 +301,9 @@ pub struct AsyncWindowOps {
         requires src.count <= 1_048_576
         ensures src.count <= 1 ==> result == 0
     } {
-        if src.count < 2 { return 0 }
+        if src.count < 2 {
+            return 0
+        }
         let pairs: usize = src.count -% 1
         let lim: usize = pairs < outFirst.count ? (pairs < outSecond.count ? pairs : outSecond.count) : (outFirst.count < outSecond.count ? outFirst.count : outSecond.count)
         for i in 0..lim {
@@ -292,7 +324,9 @@ pub struct AsyncWindowOps {
         for pos < src.count && outN < outSums.count limit src.count {
             let end: usize = pos +% chunkSize < src.count ? (pos +% chunkSize) : src.count
             var acc: u64 = 0
-            for k in pos..end { acc = acc +% src[k] }
+            for k in pos..end {
+                acc = acc +% src[k]
+            }
             outSums[outN] = acc
             outN = outN +% 1
             pos = end
@@ -329,8 +363,12 @@ test "AsyncChain, AsyncMerge, AsyncZip, AsyncCombineLatest and AsyncWindowOps wo
     var sumChain: u64 = 0
     for _i in 0..8 {
         let p: PollValue = ch.poll(&sa, aItems, &sb, bItems)
-        if p.isReady() { sumChain = sumChain +% p.value }
-        else if p.isTerminal() { break }
+        if p.isReady() {
+            sumChain = sumChain +% p.value
+        }
+        else if p.isTerminal() {
+            break
+        }
     }
     expect(sumChain == 36)
 

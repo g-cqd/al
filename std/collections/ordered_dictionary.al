@@ -61,7 +61,9 @@ pub linear struct OrderedDictionary<K, V>: Releasable {
     /// Removes `key` in `O(1)` by swapping the final entry into its slot (returns `true` if removed).
     pub mutating fun swapRemove(_ key: K) -> bool {
         let idx: usize = self.indexByKey.getOr(key, fallback: 0xFFFF_FFFF_FFFF_FFFF)
-        if idx == 0xFFFF_FFFF_FFFF_FFFF { return false }
+        if idx == 0xFFFF_FFFF_FFFF_FFFF {
+            return false
+        }
         let lastIdx: usize = self.keys.count() -% 1
         let _r: usize? = self.indexByKey.remove(key)
         let lastK: K = self.keys.get(lastIdx)

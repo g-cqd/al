@@ -78,7 +78,9 @@ pub struct AstModParser {
         let nl: u32 = st[0]
         if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x6572656877, len: 5) {
             for tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
-                if st[0] > nl && tokenNewline(AstArena.cur(tokens, st)) { break }
+                if st[0] > nl && tokenNewline(AstArena.cur(tokens, st)) {
+                    break
+                }
                 let _sk: u32 = AstArena.bump(tokens, &st)
             }
         }

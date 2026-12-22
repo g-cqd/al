@@ -14,7 +14,9 @@ native fun unlink(_ path: Str) -> i32
 pub struct PureScript {
     private static fun putStr(_ s: Str, out: inout Span<u8>, pos: inout Span<usize>) {
         let next: usize = PureFS.copyStr(s, &out, at: pos[0])
-        if next > 0 { pos[0] = next -% 1 }
+        if next > 0 {
+            pos[0] = next -% 1
+        }
     }
 
     private static fun putSlice(_ src: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) {
@@ -51,7 +53,9 @@ pub struct PureScript {
     /// Returns `true` when `arg` is a `.al` file path (enabling `al script.al` & `#!/usr/bin/env al`).
     pub static fun isAlFilePath(_ arg: Str) -> bool {
         let n: usize = PureFS.strLength(arg)
-        if n < 4 { return false }
+        if n < 4 {
+            return false
+        }
         unsafe {
             UnsafeRawBuffer.stringByte(arg, at: (n -% 3) as u64) == '.'
                 && UnsafeRawBuffer.stringByte(arg, at: (n -% 2) as u64) == 'a'
@@ -60,7 +64,9 @@ pub struct PureScript {
     }
 
     private static fun hasSubstr(_ buf: Span<u8>, len: usize, _ pat: Str, plen: usize) -> bool {
-        if plen == 0 || plen > len || len > buf.count { return false }
+        if plen == 0 || plen > len || len > buf.count {
+            return false
+        }
         let lim: usize = len -% plen +% 1
         for i in 0..lim {
             var ok = true
@@ -70,7 +76,9 @@ pub struct PureScript {
                     break
                 }
             }
-            if ok { return true }
+            if ok {
+                return true
+            }
         }
         false
     }
@@ -93,7 +101,9 @@ pub struct PureScript {
                 eofOut[0] = 1
                 break
             }
-            if ch[0] == '\n' { break }
+            if ch[0] == '\n' {
+                break
+            }
             if ch[0] != '\r' {
                 line[n] = ch[0]
                 n +%= 1
@@ -113,10 +123,14 @@ pub struct PureScript {
         var cur: usize = start
         for cur < len limit 2048 {
             var eol: usize = cur
-            for eol < len && src[eol] != '\n' limit 4096 { eol = eol +% 1 }
+            for eol < len && src[eol] != '\n' limit 4096 {
+                eol = eol +% 1
+            }
             let isUse: bool = PureScript.isUseLine(src, lo: cur, hi: eol)
             if isUse == wantUse {
-                if !wantUse { PureScript.putStr("    ", &out, &pos) }
+                if !wantUse {
+                    PureScript.putStr("    ", &out, &pos)
+                }
                 PureScript.putSlice(src, lo: cur, hi: eol, &out, &pos)
                 PureScript.putStr("\n", &out, &pos)
             }
@@ -131,8 +145,12 @@ pub struct PureScript {
         var start: usize = 0
         if len >= 2 && src[0] == '#' && src[1] == '!' {
             start = 2
-            for start < len && src[start] != '\n' limit 1024 { start = start +% 1 }
-            if start < len { start = start +% 1 }
+            for start < len && src[start] != '\n' limit 1024 {
+                start = start +% 1
+            }
+            if start < len {
+                start = start +% 1
+            }
         }
         PureScript.putStr("mod _al_script\nuse al.std.io.stdio\n", &out, &pos)
         PureScript.emitScriptLines(src, start: start, len: len, wantUse: true, &out, &pos)
@@ -150,7 +168,9 @@ pub struct PureScript {
         PureScript.putStr("_", &pathOut, &pos)
         PureScript.putU32(seq, &pathOut, &pos)
         PureScript.putStr(".al", &pathOut, &pos)
-        if pos[0] < pathOut.count { pathOut[pos[0]] = 0 }
+        if pos[0] < pathOut.count {
+            pathOut[pos[0]] = 0
+        }
     }
 
     private static fun execViaSelfRun(_ selfBin: Str, _ path: Str) -> i32 {
@@ -173,7 +193,9 @@ pub struct PureScript {
         let wLen: usize = PureScript.wrapScriptBody(raw, len: lim, &wrapped)
         var tmpPath = Span<u8>(stack: 64)
         PureScript.makeTempScriptPath(seq: 0, &tmpPath)
-        if !PureFS.writeFile(tmpPath.ptr, wrapped, byteCount: wLen) { return 1 }
+        if !PureFS.writeFile(tmpPath.ptr, wrapped, byteCount: wLen) {
+            return 1
+        }
         let rc: i32 = PureScript.execViaSelfRun(selfBin, tmpPath.ptr)
         let _u: i32 = unlink(tmpPath.ptr)
         rc < 0 ? 1 : rc
@@ -195,7 +217,9 @@ pub struct PureScript {
         let wLen: usize = PureScript.wrapScriptBody(raw, len: rLen, &wrapped)
         var tmpPath = Span<u8>(stack: 64)
         PureScript.makeTempScriptPath(seq: 1, &tmpPath)
-        if !PureFS.writeFile(tmpPath.ptr, wrapped, byteCount: wLen) { return 1 }
+        if !PureFS.writeFile(tmpPath.ptr, wrapped, byteCount: wLen) {
+            return 1
+        }
         let rc: i32 = PureScript.execViaSelfRun(selfBin, tmpPath.ptr)
         let _u: i32 = unlink(tmpPath.ptr)
         rc < 0 ? 1 : rc
@@ -211,9 +235,15 @@ pub struct PureScript {
         for seq in 0..10_000 {
             PureFS.printStr("al> ")
             let n: usize = PureScript.readReplLine(&line, &eofBuf)
-            if eofBuf[0] != 0 && n == 0 { return 0 }
-            if n == 0 { continue }
-            if PureScript.isQuitLine(line, n: n) { return 0 }
+            if eofBuf[0] != 0 && n == 0 {
+                return 0
+            }
+            if n == 0 {
+                continue
+            }
+            if PureScript.isQuitLine(line, n: n) {
+                return 0
+            }
             let wLen: usize = PureScript.wrapScriptBody(line, len: n, &wrapped)
             PureScript.makeTempScriptPath(seq: (seq +% 10) as u32, &tmpPath)
             if PureFS.writeFile(tmpPath.ptr, wrapped, byteCount: wLen) {

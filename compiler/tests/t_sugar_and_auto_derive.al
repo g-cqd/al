@@ -18,7 +18,9 @@ pub struct ReactiveCounter {
 /// Verified function exercising `+%=`, `-%=`, `*%=`, `<<=`, `>>=`, `|=`, `&=`, `^=`, and `guard ... else`.
 pub fun sugarPipeline(_ seed: u64) -> u64
 spec { effects no_alloc, no_recursion } {
-    guard seed > 0 else { return 0 }
+    guard seed > 0 else {
+        return 0
+    }
     var x: u64 = seed
     x +%= 7
     x -%= 2
@@ -35,8 +37,12 @@ spec { effects no_alloc, no_recursion } {
 pub fun unwrapAndDouble(_ opt: u64?, fallback: u64) -> u64
 spec { effects no_alloc, no_recursion } {
     let base: u64 = opt ?? fallback
-    guard let v = opt else { return base }
-    if let w = opt { return v +% w }
+    guard let v = opt else {
+        return base
+    }
+    if let w = opt {
+        return v +% w
+    }
     base
 }
 

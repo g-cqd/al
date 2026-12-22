@@ -36,7 +36,9 @@ pub struct LlvmSync {
 
     /// Extracts the `{` token index from a trailing `AstKind.closureExpression()` argument, or `0xFFFF_FFFF`.
     pub static fun closureLbToken(_ ast: Span<u32>, _ extra: Span<u32>, argOff: usize, argIdx: usize, argc: usize) -> u32 {
-        if argIdx >= argc || argOff +% argIdx >= extra.count { return 0xFFFF_FFFF }
+        if argIdx >= argc || argOff +% argIdx >= extra.count {
+            return 0xFFFF_FFFF
+        }
         let vn: u32 = AstArena.nodeA(ast, extra[argOff +% argIdx])
         AstArena.nodeKind(ast, vn) == AstKind.closureExpression() ? AstArena.nodeToken(ast, vn) : 0xFFFF_FFFF
     }
@@ -133,7 +135,9 @@ pub struct LlvmSync {
             let capP: LlvmVal = LlvmBuilder.parameterSSA(parameterIndex: 0, LlvmTy.pointerType())
             let valP: LlvmVal = LlvmBuilder.parameterSSA(parameterIndex: 1, LlvmTy.pointerType())
             LlvmAsync.unpackCapturesIntoWorker(parentLvars, snapCount: snapN, ctxParam: capP, &wLvars, &ir, &bst, &cpool)
-            if pTok != 0xFFFF_FFFF { LlvmObjOps.lvarBindOwner(src, tokens, pTok, valP, valueType: LlvmTy.i64(), ownerToken: 0xFFFF_FFFF, &wLvars, &bst) }
+            if pTok != 0xFFFF_FFFF {
+                LlvmObjOps.lvarBindOwner(src, tokens, pTok, valP, valueType: LlvmTy.i64(), ownerToken: 0xFFFF_FFFF, &wLvars, &bst)
+            }
             return pTok != 0xFFFF_FFFF ? (lbTok +% 2) : lbTok
         }
         if tag == LlvmSync.taskGroupTag() {
@@ -142,7 +146,9 @@ pub struct LlvmSync {
             let capP: LlvmVal = LlvmAsync.u64ToPtr(&ir, &bst, &cpool, LlvmAsync.loadCapWord(&ir, &bst, ctx: wArg, wordIdx: 0), target: LlvmTy.pointerType())
             let widV: LlvmVal = LlvmAsync.loadCapWord(&ir, &bst, ctx: wArg, wordIdx: 1)
             LlvmAsync.unpackCapturesIntoWorker(parentLvars, snapCount: snapN, ctxParam: capP, &wLvars, &ir, &bst, &cpool)
-            if pTok != 0xFFFF_FFFF { LlvmObjOps.lvarBindSSAOwner(src, tokens, pTok, widV, ownerToken: 0xFFFF_FFFF, &wLvars, &bst) }
+            if pTok != 0xFFFF_FFFF {
+                LlvmObjOps.lvarBindSSAOwner(src, tokens, pTok, widV, ownerToken: 0xFFFF_FFFF, &wLvars, &bst)
+            }
             return pTok != 0xFFFF_FFFF ? (lbTok +% 2) : lbTok
         }
         bst[24] = LlvmTy.voidType().id
@@ -156,7 +162,9 @@ pub struct LlvmSync {
         tag: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, outSig: inout Span<u64>
     ) {
         if tag == LlvmSync.withLockTag() {
-            if bst[3] == 0 { LlvmBuilder.ret(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), expected: LlvmTy.i64()) }
+            if bst[3] == 0 {
+                LlvmBuilder.ret(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), expected: LlvmTy.i64())
+            }
             outSig[0] = LlvmTy.i64().id as u64
             outSig[1] = 2
             outSig[2] = (LlvmTy.pointerType().id as u64) | ((LlvmTy.pointerType().id as u64) << 8)
@@ -172,7 +180,9 @@ pub struct LlvmSync {
             outSig[2] = LlvmTy.pointerType().id as u64
             return
         }
-        if bst[3] == 0 { LlvmBuilder.returnDefault(&ir, &bst, expected: LlvmTy.voidType()) }
+        if bst[3] == 0 {
+            LlvmBuilder.returnDefault(&ir, &bst, expected: LlvmTy.voidType())
+        }
         outSig[0] = LlvmTy.voidType().id as u64
         outSig[1] = 0
         outSig[2] = 0

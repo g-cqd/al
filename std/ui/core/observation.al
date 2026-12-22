@@ -48,7 +48,9 @@ pub struct ObservationRegistrar: Sendable {
     /// Records a property read (`fieldMask` bit) when inside an active tracking scope.
     pub mutating fun access(fieldMask: u64)
     spec { effects no_alloc, no_recursion } {
-        guard self.trackingActive else { return }
+        guard self.trackingActive else {
+            return
+        }
         self.trackedMask |= fieldMask
     }
 
@@ -125,7 +127,9 @@ pub struct ObservationDependencyTable {
         requires viewCount <= viewMasks.count && viewCount <= DirtyLayoutCache.maxNodes
         ensures result <= viewCount
     } {
-        guard dirtyMask != 0 else { return 0 }
+        guard dirtyMask != 0 else {
+            return 0
+        }
         var invalidated: usize = 0
         for i in 0..viewCount {
             if (viewMasks[i] & dirtyMask) != 0 {

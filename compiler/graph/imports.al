@@ -24,15 +24,21 @@ pub struct ImportScanner {
         for i < n limit 65_536 {
             let b: u8 = src[i]
             i +%= 1
-            if b == 10 { break }
+            if b == 10 {
+                break
+            }
         }
         i
     }
 
     private static fun skipChar(_ src: Span<u8>, from pos: usize) -> usize {
         let n: usize = src.count
-        if pos +% 3 < n && src[pos +% 1] == 92 && src[pos +% 3] == 39 { return pos +% 4 }
-        if pos +% 2 < n && src[pos +% 2] == 39 { return pos +% 3 }
+        if pos +% 3 < n && src[pos +% 1] == 92 && src[pos +% 3] == 39 {
+            return pos +% 4
+        }
+        if pos +% 2 < n && src[pos +% 2] == 39 {
+            return pos +% 3
+        }
         pos +% 1
     }
 
@@ -45,7 +51,9 @@ pub struct ImportScanner {
                 i +%= 2
             } else {
                 i +%= 1
-                if b == 34 { break }
+                if b == 34 {
+                    break
+                }
             }
         }
         i
@@ -54,15 +62,21 @@ pub struct ImportScanner {
     private static fun readIdentEnd(_ src: Span<u8>, from pos: usize) -> usize {
         var i: usize = pos
         let n: usize = src.count
-        for i < n && ImportScanner.isIdentByte(src[i]) limit 128 { i = i +% 1 }
+        for i < n && ImportScanner.isIdentByte(src[i]) limit 128 {
+            i = i +% 1
+        }
         i
     }
 
     private static fun skipSpacesAndAlPrefix(_ src: Span<u8>, from pos: usize) -> usize {
         var i: usize = pos
         let n: usize = src.count
-        for i < n && ImportScanner.isSpace(src[i]) limit 64 { i = i +% 1 }
-        if i +% 2 < n && src[i] == 97 && src[i +% 1] == 108 && src[i +% 2] == 46 { return i +% 3 }
+        for i < n && ImportScanner.isSpace(src[i]) limit 64 {
+            i = i +% 1
+        }
+        if i +% 2 < n && src[i] == 97 && src[i +% 1] == 108 && src[i +% 2] == 46 {
+            return i +% 3
+        }
         i
     }
 
@@ -72,15 +86,23 @@ pub struct ImportScanner {
         var emitted: u32 = 0
         for _seg in 0..16 {
             let segEnd: usize = ImportScanner.readIdentEnd(src, from: i)
-            if segEnd == i { break }
-            if emitted > 0 { C11Buf.putB(&out, &cur, 47) }
+            if segEnd == i {
+                break
+            }
+            if emitted > 0 {
+                C11Buf.putB(&out, &cur, 47)
+            }
             C11Buf.putSlice(src, off: i, len: segEnd -% i, &out, &cur)
             emitted +%= 1
             i = segEnd
-            if i >= n || src[i] != 46 { break }
+            if i >= n || src[i] != 46 {
+                break
+            }
             i +%= 1
         }
-        if emitted > 0 { C11Buf.putW(&out, &cur, 0x0A6C612E, len: 4) }
+        if emitted > 0 {
+            C11Buf.putW(&out, &cur, 0x0A6C612E, len: 4)
+        }
         i
     }
 
@@ -108,16 +130,22 @@ pub struct ImportScanner {
     }
 
     private static fun tryParseTopUse(_ src: Span<u8>, i: usize, depth: u32, atLine: u8, out: inout Span<u8>, cur: inout Span<u32>, cnt: inout Span<u32>) -> usize {
-        if depth != 0 || atLine == 0 || !ImportScanner.isUseKeywordAt(src, at: i) { return 0 }
+        if depth != 0 || atLine == 0 || !ImportScanner.isUseKeywordAt(src, at: i) {
+            return 0
+        }
         let before: u32 = cur[0]
         let nextI: usize = ImportScanner.parseUsePath(src, start: i +% 4, &out, &cur)
-        if cur[0] > before { cnt[0] = cnt[0] +% 1 }
+        if cur[0] > before {
+            cnt[0] = cnt[0] +% 1
+        }
         nextI
     }
 
     private static fun stepByte(_ src: Span<u8>, i: usize, depth: inout Span<u32>, atLine: inout Span<u8>, out: inout Span<u8>, cur: inout Span<u32>, cnt: inout Span<u32>) -> usize {
         let nextT: usize = ImportScanner.trySkipTrivia(src, i: i, &atLine)
-        if nextT != 0 { return nextT }
+        if nextT != 0 {
+            return nextT
+        }
         let b: u8 = src[i]
         if b == 123 {
             depth[0] +%= 1
@@ -125,7 +153,9 @@ pub struct ImportScanner {
             return i +% 1
         }
         if b == 125 {
-            if depth[0] > 0 { depth[0] = depth[0] -% 1 }
+            if depth[0] > 0 {
+                depth[0] = depth[0] -% 1
+            }
             atLine[0] = 0
             return i +% 1
         }
@@ -133,7 +163,9 @@ pub struct ImportScanner {
             atLine[0] = 1
             return i +% 1
         }
-        if atLine[0] != 0 && ImportScanner.isSpace(b) { return i +% 1 }
+        if atLine[0] != 0 && ImportScanner.isSpace(b) {
+            return i +% 1
+        }
         let nextU: usize = ImportScanner.tryParseTopUse(src, i: i, depth: depth[0], atLine: atLine[0], &out, &cur, &cnt)
         atLine[0] = 0
         nextU != 0 ? nextU : (i +% 1)
@@ -147,7 +179,9 @@ pub struct ImportScanner {
     ) -> u32 {
         let _t: usize = toks.count
         let _s: usize = scratch.count
-        if cur.count == 0 { return 0 }
+        if cur.count == 0 {
+            return 0
+        }
         cur[0] = 0
         var depth = Span<u32>(stack: 1)
         var cnt = Span<u32>(stack: 1)

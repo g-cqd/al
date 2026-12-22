@@ -17,13 +17,17 @@ pub struct TwoBoundQuota {
     pub fun currentReserved() -> u32 { self.reserved }
 
     pub mutating fun takeBoth() {
-        if self.used >= 32 || self.reserved >= 16 { return }
+        if self.used >= 32 || self.reserved >= 16 {
+            return
+        }
         self.used +%= 1
         self.reserved +%= 1
     }
 
     pub mutating fun releaseOne() {
-        guard self.used > 0 else { return }
+        guard self.used > 0 else {
+            return
+        }
         self.used -%= 1
     }
 }

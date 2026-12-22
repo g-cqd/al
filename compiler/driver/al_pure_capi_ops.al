@@ -129,9 +129,15 @@ pub struct PureCapiOps {
     }
 
     private static fun spanElemBytes(_ tyId: u32) -> u64 {
-        if tyId == 27 { return 512 }
-        if tyId == 9 || tyId == 24 || tyId == 26 { return 8 }
-        if tyId == 8 || tyId == 23 || tyId == 25 { return 4 }
+        if tyId == 27 {
+            return 512
+        }
+        if tyId == 9 || tyId == 24 || tyId == 26 {
+            return 8
+        }
+        if tyId == 8 || tyId == 23 || tyId == 25 {
+            return 4
+        }
         (tyId == 41 || tyId == 42) ? 2 : 1
     }
 

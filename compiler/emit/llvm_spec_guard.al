@@ -18,16 +18,24 @@ use compiler.parser.cursor
 
 pub struct LlvmSpecGuard {
     private static fun isCountMember(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> bool {
-        if AstArena.nodeKind(ast, node) != AstKind.member() { return false }
-        if AstArena.nodeKind(ast, AstArena.nodeA(ast, node)) != AstKind.ident() { return false }
+        if AstArena.nodeKind(ast, node) != AstKind.member() {
+            return false
+        }
+        if AstArena.nodeKind(ast, AstArena.nodeA(ast, node)) != AstKind.ident() {
+            return false
+        }
         let mtok: u32 = AstArena.nodeToken(ast, node)
         (mtok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[mtok as usize], 0x746E756F63, len: 5)
     }
 
     private static fun isSafeAtom(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, isCtFn: bool) -> bool {
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.intLiteral() { return true }
-        if LlvmSpecGuard.isCountMember(src, tokens, ast, node) { return true }
+        if k == AstKind.intLiteral() {
+            return true
+        }
+        if LlvmSpecGuard.isCountMember(src, tokens, ast, node) {
+            return true
+        }
         !isCtFn && k == AstKind.ident()
     }
 
@@ -36,7 +44,9 @@ pub struct LlvmSpecGuard {
     }
 
     pub static fun isSafeAtomicPred(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, exprN: u32, isCtFn: bool) -> bool {
-        if AstArena.nodeKind(ast, exprN) != AstKind.binary() { return false }
+        if AstArena.nodeKind(ast, exprN) != AstKind.binary() {
+            return false
+        }
         let tok: u32 = AstArena.nodeToken(ast, exprN)
         if (tok as usize) >= tokens.count || !LlvmSpecGuard.isCmpOp(tokenKind(tokens[tok as usize])) {
             return false
@@ -61,7 +71,9 @@ pub struct LlvmSpecGuard {
             return
         }
         let cv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, exprN, &ir, &bst, &cpool)
-        if cv.ty.id == 0 { return }
+        if cv.ty.id == 0 {
+            return
+        }
         let condI1: LlvmVal = LlvmBuilder.coerce(&ir, &bst, cv, to: LlvmTy.i1())
         let lOk: u32 = LlvmBuilder.nextLabel(&bst)
         let lBad: u32 = LlvmBuilder.nextLabel(&bst)
@@ -79,7 +91,9 @@ pub struct LlvmSpecGuard {
         _ syms: Span<u64>, _ lvars: Span<u64>, exprN: u32, isCtFn: bool, depth: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) {
-        if exprN == 0 || depth > 8 || bst[3] != 0 { return }
+        if exprN == 0 || depth > 8 || bst[3] != 0 {
+            return
+        }
         if AstArena.nodeKind(ast, exprN) == AstKind.binary() {
             let tok: u32 = AstArena.nodeToken(ast, exprN)
             if (tok as usize) < tokens.count && tokenKind(tokens[tok as usize]) == 66 {
@@ -97,15 +111,21 @@ pub struct LlvmSpecGuard {
         _ syms: Span<u64>, _ lvars: Span<u64>, functionNode: u32, metadataOffset: usize,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) {
-        if metadataOffset +% 3 >= extra.count || bst[3] != 0 { return }
+        if metadataOffset +% 3 >= extra.count || bst[3] != 0 {
+            return
+        }
         let specNode: u32 = extra[metadataOffset +% 3]
-        if specNode == 0 || AstArena.nodeKind(ast, specNode) != AstKind.block() { return }
+        if specNode == 0 || AstArena.nodeKind(ast, specNode) != AstKind.block() {
+            return
+        }
         let isCtFn: bool = (AstArena.nodeAux(ast, functionNode) & 1024) != 0
         let sOff = AstArena.nodeA(ast, specNode) as usize
         let sCnt = AstArena.nodeB(ast, specNode) as usize
         let lim: usize = sCnt <= 16 ? sCnt : 16
         for i in 0..lim {
-            if sOff +% i >= extra.count { break }
+            if sOff +% i >= extra.count {
+                break
+            }
             let cl: u32 = extra[sOff +% i]
             if AstArena.nodeKind(ast, cl) == AstKind.expressionStatement() && AstArena.nodeAux(ast, cl) == 0 {
                 LlvmSpecGuard.emitConj(src, tokens, ast, extra, syms, lvars, exprN: AstArena.nodeA(ast, cl), isCtFn: isCtFn, depth: 0, &ir, &bst, &cpool)

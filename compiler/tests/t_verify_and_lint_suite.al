@@ -18,14 +18,20 @@ pub struct VerifiedBoundedCounter {
     pub init() { VerifiedBoundedCounter(depth: 0) }
     pub fun currentDepth() -> u32 { self.depth }
     pub mutating fun pushIf() {
-        if self.depth < 64 { self.depth +%= 1 }
+        if self.depth < 64 {
+            self.depth +%= 1
+        }
     }
     pub mutating fun pushGuard() {
-        guard self.depth < 64 else { return }
+        guard self.depth < 64 else {
+            return
+        }
         self.depth +%= 1
     }
     pub mutating fun popIf() {
-        if self.depth > 0 { self.depth -%= 1 }
+        if self.depth > 0 {
+            self.depth -%= 1
+        }
     }
 }
 
@@ -95,5 +101,7 @@ test "AlFormatter is idempotent on sugar syntax (guard, +%=, @derive) and AlStyl
     let n1: usize = AlFormatter.formatSource(src, &out1, cfg)
     let n2: usize = AlFormatter.formatSource(out1[0..n1], &out2, cfg)
     expect(n1 == n2 && n1 > 80)
-    for i in 0..n1 { expect(out1[i] == out2[i]) }
+    for i in 0..n1 {
+        expect(out1[i] == out2[i])
+    }
 }

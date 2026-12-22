@@ -259,9 +259,13 @@ pub struct ProtocolAxiomVerifier {
 
     /// An `enum E: P` conformer cannot be modelled yet: an error per axiom in `proven` modules, skipped elsewhere.
     private static fun enumConformanceErrors(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, enumNode: u32, _ rep: Span<u32>) -> u32 {
-        guard rep.count >= 6 && rep[5] >= 2 else { return 0 }
+        guard rep.count >= 6 && rep[5] >= 2 else {
+            return 0
+        }
         let nameTok = AstArena.nodeToken(ast, enumNode) as usize
-        guard nameTok +% 2 < tokens.count && tokenKind(tokens[nameTok +% 1]) == 41 else { return 0 }
+        guard nameTok +% 2 < tokens.count && tokenKind(tokens[nameTok +% 1]) == 41 else {
+            return 0
+        }
         let proto: u32 = ProtocolAxiomVerifier.findProtocol(src, tokens, ast, extra, moduleRoot: moduleRoot, nameHash: AxiomEnv.hashTok(src, tokens, ti: (nameTok +% 2) as u32))
         proto != 0 ? ProtocolAxiomVerifier.countProtocolAxioms(ast, extra, proto: proto) : 0
     }
@@ -271,7 +275,9 @@ pub struct ProtocolAxiomVerifier {
         moduleRoot: u32, structNode: u32, confNode: u32, rep: inout Span<u32>
     ) -> u32 {
         let proto: u32 = ProtocolAxiomVerifier.findProtocol(src, tokens, ast, extra, moduleRoot: moduleRoot, nameHash: AxiomEnv.hashTok(src, tokens, ti: AstArena.nodeToken(ast, confNode)))
-        guard proto != 0 else { return 0 }
+        guard proto != 0 else {
+            return 0
+        }
         let aOff = AstArena.nodeA(ast, proto) as usize
         let aCnt = AstArena.nodeB(ast, proto) as usize
         let primary: u32 = ProtocolAxiomVerifier.primaryDecl(src, tokens, ast, extra, moduleRoot: moduleRoot, structNode: structNode)

@@ -78,9 +78,15 @@ pub struct AtomicOrderWitness: Sendable {
         effects no_alloc, no_recursion
         ensures result <= 5
     } {
-        if singleThreadProven { return 0 }
-        if needsTotalOrder { return AtomicOrderWitness.seqCst() }
-        if isRmw { return AtomicOrderWitness.acqRel() }
+        if singleThreadProven {
+            return 0
+        }
+        if needsTotalOrder {
+            return AtomicOrderWitness.seqCst()
+        }
+        if isRmw {
+            return AtomicOrderWitness.acqRel()
+        }
         isWrite ? AtomicOrderWitness.release() : AtomicOrderWitness.acquire()
     }
 }

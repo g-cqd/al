@@ -394,7 +394,9 @@ pub struct C11ExprEmit {
             if len >= 3 && off +% len <= src.count && src[off] == 'b' && src[off +% 1] == '"' {
                 C11Buf.putW(&out, &cur, 0x4E415053425F4C41, len: 8)
                 C11Buf.putB(&out, &cur, '(')
-                for i in 1..len { C11Buf.putB(&out, &cur, src[off +% i]) }
+                for i in 1..len {
+                    C11Buf.putB(&out, &cur, src[off +% i])
+                }
                 C11Buf.putB(&out, &cur, ')')
                 return
             }

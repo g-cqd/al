@@ -155,7 +155,9 @@ pub struct LlvmRaii {
         _ syms: Span<u64>, _ lvars: Span<u64>, _ info: Span<u32>,
         ir: inout Span<u64>, bst: inout Span<u32>
     ) {
-        if bst.count < 184 || info.count < 7 || (info[0] as usize) >= tokens.count { return }
+        if bst.count < 184 || info.count < 7 || (info[0] as usize) >= tokens.count {
+            return
+        }
         let valTyId: u32 = info[2]
         let spanAllocTag: u32 = info[6]
         var meta = Span<u32>(stack: 5)
@@ -168,7 +170,9 @@ pub struct LlvmRaii {
             LlvmRaii.pushRaiiEntry(src, tokens, meta, relKey: 0, &ir, &bst)
             return
         }
-        if valTyId != 13 { return }
+        if valTyId != 13 {
+            return
+        }
         let pfx: u64 = LlvmRaii.resolveOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, ownerToken: info[4], initializeN: info[5])
         let relKey: u64 = LlvmRaii.releasableLinearKey(syms, symbolCount: bst[25], ownerPrefix: pfx)
         if relKey != 0 {
@@ -183,7 +187,9 @@ pub struct LlvmRaii {
         _ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32, ctxReg: u32,
         ir: inout Span<u64>, bst: inout Span<u32>
     ) {
-        if bst.count < 184 || (nameToken as usize) >= tokens.count { return }
+        if bst.count < 184 || (nameToken as usize) >= tokens.count {
+            return
+        }
         var meta = Span<u32>(stack: 5)
         meta[0] = 5
         meta[1] = nameToken
@@ -248,7 +254,9 @@ pub struct LlvmRaii {
         idx: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) {
         let r = (idx & 0xF) as usize
-        if bst.count < 184 || r >= (bst[82] as usize) { return }
+        if bst.count < 184 || r >= (bst[82] as usize) {
+            return
+        }
         let base: usize = 84 +% (r *% 4)
         let packed: u32 = bst[base]
         let kind: u32 = packed & 0xFF

@@ -249,11 +249,17 @@ pub struct AstArena {
         requires src.count <= 1_000_000_000 && word.count <= 256
     } {
         let len: usize = tokenLength(tok)
-        if len != word.count { return false }
+        if len != word.count {
+            return false
+        }
         let off: usize = tokenOffset(tok)
-        if off > src.count || len > src.count - off { return false }
+        if off > src.count || len > src.count - off {
+            return false
+        }
         for i in 0..len {
-            if src[off + i] != word[i] { return false }
+            if src[off + i] != word[i] {
+                return false
+            }
         }
         true
     }

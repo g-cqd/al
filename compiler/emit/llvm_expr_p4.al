@@ -385,7 +385,9 @@ pub struct LlvmExprP4 {
         let fl: u32 = SemaTable.symbolFlags(syms, dfSym)
         if fl == 0x82 {
             let sid: u32 = bst.count >= 27 ? bst[26] : 0
-            if bst.count >= 27 { bst[26] = sid +% 1 }
+            if bst.count >= 27 {
+                bst[26] = sid +% 1
+            }
             let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
             let bLen: u32 = SemaTable.symbolParameterCount(syms, dfSym)
             LlvmBuilder.push(&ir, &bst, LlvmOp.stringLiteral(), LlvmTy.pointerType(), dst: r, lhs: 0xFFFF_0000 | (bLen & 15), rhs: sid, aux: SemaTable.symbolPackedWord(syms, dfSym))

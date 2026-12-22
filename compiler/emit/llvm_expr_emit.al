@@ -140,27 +140,45 @@ pub struct LlvmExprEmit {
     }
 
     private static fun simdMethodWantType(svTyId: u32, synthTok: u32, argIdx: usize, rawTy: LlvmTy) -> LlvmTy {
-        if svTyId == 20 { return LlvmExprP3.simd16MethodArgType(synthTok: synthTok, argIdx: argIdx) }
-        if svTyId == 21 { return LlvmExprP3.simd4MethodArgType(synthTok: synthTok, argIdx: argIdx, rawTy: rawTy) }
-        if svTyId == 40 { return LlvmExprP3.simd4F32MethodArgType(synthTok: synthTok, argIdx: argIdx, rawTy: rawTy) }
+        if svTyId == 20 {
+            return LlvmExprP3.simd16MethodArgType(synthTok: synthTok, argIdx: argIdx)
+        }
+        if svTyId == 21 {
+            return LlvmExprP3.simd4MethodArgType(synthTok: synthTok, argIdx: argIdx, rawTy: rawTy)
+        }
+        if svTyId == 40 {
+            return LlvmExprP3.simd4F32MethodArgType(synthTok: synthTok, argIdx: argIdx, rawTy: rawTy)
+        }
         LlvmExprP3.simd2MethodArgType(synthTok: synthTok, argIdx: argIdx, rawTy: rawTy)
     }
 
     private static fun simd4RetType(_ synthTok: u32) -> LlvmTy {
-        if synthTok == 0xFFFF_FFD9 { return LlvmTy.voidType() }
+        if synthTok == 0xFFFF_FFD9 {
+            return LlvmTy.voidType()
+        }
         (synthTok == 0xFFFF_FF10 || synthTok == 0xFFFF_FF13) ? LlvmTy.i32() : LlvmTy.simd4()
     }
 
     private static fun simd4F32RetType(_ synthTok: u32) -> LlvmTy {
-        if synthTok == 0xFFFF_FF24 { return LlvmTy.voidType() }
+        if synthTok == 0xFFFF_FF24 {
+            return LlvmTy.voidType()
+        }
         (synthTok == 0xFFFF_FF25 || synthTok == 0xFFFF_FF26) ? LlvmTy.f32() : LlvmTy.simd4F32()
     }
 
     private static fun simdMethodRetType(svTyId: u32, synthTok: u32) -> LlvmTy {
-        if svTyId == 20 { return LlvmExprP3.simd16ReturnType(synthTok) }
-        if svTyId == 21 { return LlvmExprEmit.simd4RetType(synthTok) }
-        if svTyId == 40 { return LlvmExprEmit.simd4F32RetType(synthTok) }
-        if synthTok == 0xFFFF_FFB0 || synthTok == 0xFFFF_FFA3 || synthTok == 0xFFFF_FFA8 { return LlvmTy.i64() }
+        if svTyId == 20 {
+            return LlvmExprP3.simd16ReturnType(synthTok)
+        }
+        if svTyId == 21 {
+            return LlvmExprEmit.simd4RetType(synthTok)
+        }
+        if svTyId == 40 {
+            return LlvmExprEmit.simd4F32RetType(synthTok)
+        }
+        if synthTok == 0xFFFF_FFB0 || synthTok == 0xFFFF_FFA3 || synthTok == 0xFFFF_FFA8 {
+            return LlvmTy.i64()
+        }
         synthTok == 0xFFFF_FFB6 ? LlvmTy.voidType() : LlvmTy.simd2()
     }
 
@@ -187,8 +205,12 @@ pub struct LlvmExprEmit {
     }
 
     private static fun adjustSimdStoreSynth(svTyId: u32, synthTok: u32, rawTyId: u32) -> u32 {
-        if svTyId == 22 && synthTok == 0xFFFF_FFB6 && rawTyId == 9 { return 0xFFFF_FFB7 }
-        if svTyId == 21 && synthTok == 0xFFFF_FFD9 && rawTyId == 8 { return 0xFFFF_FFDA }
+        if svTyId == 22 && synthTok == 0xFFFF_FFB6 && rawTyId == 9 {
+            return 0xFFFF_FFB7
+        }
+        if svTyId == 21 && synthTok == 0xFFFF_FFD9 && rawTyId == 8 {
+            return 0xFFFF_FFDA
+        }
         synthTok
     }
 
@@ -205,7 +227,9 @@ pub struct LlvmExprEmit {
         let lim: usize = argc <= 3 ? argc : 3
         for i in 0..lim {
             let rawA = LlvmVal(reg: rawR[i], ty: LlvmTy.fromIdentifier(rawT[i]))
-            if i == 0 { finalSynth = LlvmExprEmit.adjustSimdStoreSynth(svTyId: sv.ty.id, synthTok: synthTok, rawTyId: rawA.ty.id) }
+            if i == 0 {
+                finalSynth = LlvmExprEmit.adjustSimdStoreSynth(svTyId: sv.ty.id, synthTok: synthTok, rawTyId: rawA.ty.id)
+            }
             let cv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, rawA, to: LlvmExprEmit.simdMethodWantType(svTyId: sv.ty.id, synthTok: synthTok, argIdx: i, rawTy: rawA.ty))
             ar[i +% 1] = cv.reg
             at[i +% 1] = cv.ty.id
@@ -289,7 +313,9 @@ pub struct LlvmExprEmit {
         if hasPendingDefer {
             let cnt = bst[58] as usize
             if cnt >= 16 {
-                if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+                if bst.count >= 32 {
+                    bst[31] = bst[31] +% 1
+                }
                 return v
             }
             LlvmBuilder.conditionBranch(&ir, &bst, err, thenL: lError, elseL: lValid)

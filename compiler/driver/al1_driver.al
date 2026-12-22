@@ -42,7 +42,9 @@ pub struct Al1Driver {
     ) -> u32 {
         let tn: usize = al_lex_tokenize(src, &toks, &scratch)
         if tn == 0 {
-            if st.count >= 4 { st[3] = 1 }
+            if st.count >= 4 {
+                st[3] = 1
+            }
             return 0
         }
         AstModParser.parseModule(src, toks, &ast, &extra, &st)

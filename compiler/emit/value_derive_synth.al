@@ -17,7 +17,9 @@ pub struct ValueDeriveSynth {
         var i: usize = 0
         for pos[0] < out.count limit 256 {
             let b: u8 = unsafe { UnsafeRawBuffer.stringByte(s, at: i as u64) }
-            if b == 0 { break }
+            if b == 0 {
+                break
+            }
             out[pos[0]] = b
             pos[0] +%= 1
             i +%= 1
@@ -40,7 +42,9 @@ pub struct ValueDeriveSynth {
         let mCnt = AstArena.nodeB(ast, structNode) as usize
         var n: usize = 0
         for i in 0..mCnt {
-            if mOff +% i >= extra.count || n >= fieldNodes.count { break }
+            if mOff +% i >= extra.count || n >= fieldNodes.count {
+                break
+            }
             let m: u32 = extra[mOff +% i]
             if AstArena.nodeKind(ast, m) == AstKind.fieldDeclaration() {
                 fieldNodes[n] = m
@@ -56,18 +60,38 @@ pub struct ValueDeriveSynth {
         effects no_alloc, no_recursion
         ensures result <= 8
     } {
-        guard typeNode != 0 else { return 0 }
+        guard typeNode != 0 else {
+            return 0
+        }
         let ti = AstArena.nodeToken(ast, typeNode) as usize
-        guard ti < tokens.count else { return 0 }
+        guard ti < tokens.count else {
+            return 0
+        }
         let tk: u64 = tokens[ti]
-        if AstArena.tokenMatches(src, tk, b"u8") { return 1 }
-        if AstArena.tokenMatches(src, tk, b"u32") || AstArena.tokenMatches(src, tk, b"u16") { return 2 }
-        if AstArena.tokenMatches(src, tk, b"u64") { return 3 }
-        if AstArena.tokenMatches(src, tk, b"usize") { return 4 }
-        if AstArena.tokenMatches(src, tk, b"i32") || AstArena.tokenMatches(src, tk, b"i16") || AstArena.tokenMatches(src, tk, b"i8") { return 5 }
-        if AstArena.tokenMatches(src, tk, b"i64") { return 6 }
-        if AstArena.tokenMatches(src, tk, b"bool") { return 7 }
-        if AstArena.tokenMatches(src, tk, b"Span") { return 8 }
+        if AstArena.tokenMatches(src, tk, b"u8") {
+            return 1
+        }
+        if AstArena.tokenMatches(src, tk, b"u32") || AstArena.tokenMatches(src, tk, b"u16") {
+            return 2
+        }
+        if AstArena.tokenMatches(src, tk, b"u64") {
+            return 3
+        }
+        if AstArena.tokenMatches(src, tk, b"usize") {
+            return 4
+        }
+        if AstArena.tokenMatches(src, tk, b"i32") || AstArena.tokenMatches(src, tk, b"i16") || AstArena.tokenMatches(src, tk, b"i8") {
+            return 5
+        }
+        if AstArena.tokenMatches(src, tk, b"i64") {
+            return 6
+        }
+        if AstArena.tokenMatches(src, tk, b"bool") {
+            return 7
+        }
+        if AstArena.tokenMatches(src, tk, b"Span") {
+            return 8
+        }
         0
     }
 
@@ -85,7 +109,9 @@ pub struct ValueDeriveSynth {
         } else {
             for i in 0..fCount {
                 let fTok: u64 = tokens[AstArena.nodeToken(ast, fNodes[i]) as usize]
-                if i > 0 { ValueDeriveSynth.putStr(" && ", &out, &pos) }
+                if i > 0 {
+                    ValueDeriveSynth.putStr(" && ", &out, &pos)
+                }
                 ValueDeriveSynth.putStr("self.", &out, &pos)
                 ValueDeriveSynth.putTok(src, fTok, &out, &pos)
                 ValueDeriveSynth.putStr(" == other.", &out, &pos)
@@ -115,8 +141,12 @@ pub struct ValueDeriveSynth {
             }
         }
         ValueDeriveSynth.putTok(src, fTok, &out, &pos)
-        if hk == 2 { ValueDeriveSynth.putStr(" as u32", &out, &pos) }
-        else if hk == 5 { ValueDeriveSynth.putStr(" as i32", &out, &pos) }
+        if hk == 2 {
+            ValueDeriveSynth.putStr(" as u32", &out, &pos)
+        }
+        else if hk == 5 {
+            ValueDeriveSynth.putStr(" as i32", &out, &pos)
+        }
         ValueDeriveSynth.putStr(")\n", &out, &pos)
     }
 
@@ -146,15 +176,23 @@ pub struct ValueDeriveSynth {
         let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
         var fNodes = Span<u32>(stack: 64)
         for i in 0..dCnt {
-            if dOff +% i >= extra.count { break }
+            if dOff +% i >= extra.count {
+                break
+            }
             let d: u32 = extra[dOff +% i]
-            if AstArena.nodeKind(ast, d) != AstKind.structDeclaration() { continue }
+            if AstArena.nodeKind(ast, d) != AstKind.structDeclaration() {
+                continue
+            }
             let aux: u32 = AstArena.nodeAux(ast, d)
             let doEq: bool = wantEq && (aux & 0x1000) != 0
             let doHash: bool = wantHash && (aux & 0x2000) != 0
-            if !doEq && !doHash { continue }
+            if !doEq && !doHash {
+                continue
+            }
             let stTok = AstArena.nodeToken(ast, d) as usize
-            if stTok >= tokens.count { continue }
+            if stTok >= tokens.count {
+                continue
+            }
             let fc: usize = ValueDeriveSynth.collectFields(ast, extra, structNode: d, &fNodes)
             if doEq {
                 ValueDeriveSynth.emitEquatable(src, tokens, ast, structTok: tokens[stTok], fNodes, fCount: fc, &out, &pos)

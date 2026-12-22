@@ -40,7 +40,9 @@ pub struct AlStyleDirectives {
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && len <= 64
         ensures !result || hi - lo >= len
     } {
-        if hi - lo < len { return false }
+        if hi - lo < len {
+            return false
+        }
         for i in 0..len {
             if src[lo + i] != unsafe { UnsafeRawBuffer.stringByte(pat, i) } { return false }
         }
@@ -52,7 +54,9 @@ pub struct AlStyleDirectives {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && len <= 64
     } {
-        if hi - lo != len { return false }
+        if hi - lo != len {
+            return false
+        }
         for i in 0..len {
             if src[lo + i] != unsafe { UnsafeRawBuffer.stringByte(pat, i) } { return false }
         }

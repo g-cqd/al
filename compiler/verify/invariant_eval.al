@@ -197,7 +197,9 @@ pub struct InvariantEval {
             return
         }
         let effOp: u32 = negate ? InvariantEval.invertCmp(op) : op
-        guard effOp != 0 else { return }
+        guard effOp != 0 else {
+            return
+        }
         if InvariantEval.applyLiteralGuard(src, tokens, ast, lhs: lhs, rhs: rhs, effOp: effOp, &env) {
             return
         }
@@ -207,7 +209,9 @@ pub struct InvariantEval {
     private static fun applyCondToEnv(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, cond: u32, negate: bool, env: inout Span<u64>, depth: u32
     ) {
-        guard cond != 0 && depth <= 6 else { return }
+        guard cond != 0 && depth <= 6 else {
+            return
+        }
         let ck: u32 = AstArena.nodeKind(ast, cond)
         if ck == AstKind.unary() && AstArena.nodeAux(ast, cond) == 71 {
             InvariantEval.applyCondToEnv(src, tokens, ast, cond: AstArena.nodeA(ast, cond), negate: !negate, &env, depth: depth +% 1)

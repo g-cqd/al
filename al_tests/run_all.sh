@@ -92,6 +92,7 @@ SUITES=(
     compiler/verify/layout_synth.al
     compiler/verify/ownership_linear.al
     compiler/verify/post_ra_ct.al
+    compiler/verify/post_ra_ct_insn.al
     compiler/verify/proof_token.al
     compiler/verify/protocol_axioms.al
     compiler/verify/rup_checker.al
@@ -110,6 +111,7 @@ SUITES=(
     compiler/driver/al_pure_lint_dir.al
     compiler/driver/al_pure_llvm_link.al
     compiler/driver/al_pure_lsp_ext.al
+    compiler/driver/al_pure_lsp_util.al
     compiler/driver/al_pure_script.al
     compiler/driver/al_pure_tools.al
     compiler/emit/c11_expr.al

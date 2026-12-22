@@ -122,7 +122,9 @@ pub struct LlvmExprInit {
         let cnt = AstArena.nodeB(ast, initializeN) as usize
         let sp: LlvmVal = LlvmBuilder.stackSpan(&ir, &bst, spanType: ty, count: cnt as u64)
         for i in 0..cnt {
-            if off +% i >= extra.count { continue }
+            if off +% i >= extra.count {
+                continue
+            }
             LlvmBuilder.storeSpan(&ir, &bst, sp, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), i as u64), LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, extra[off +% i], &ir, &bst, &cpool))
         }
         sp
@@ -157,7 +159,9 @@ pub struct LlvmExprInit {
             LlvmBuilder.store(&ir, &bst, LlvmCollections.emitDictEmpty(&ir, &bst, &cpool), into: slot, ty: LlvmTy.userObject())
             var i: usize = 0
             for i +% 1 < cnt limit 256 {
-                if off +% i +% 1 >= extra.count { break }
+                if off +% i +% 1 >= extra.count {
+                    break
+                }
                 let kv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, extra[off +% i] & 0x7FFF_FFFF, &ir, &bst, &cpool)
                 let vv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, extra[off +% i +% 1] & 0x7FFF_FFFF, &ir, &bst, &cpool)
                 LlvmCollections.emitDictSet(slotPtr: slot, k: kv, v: vv, &ir, &bst, &cpool)
@@ -167,7 +171,9 @@ pub struct LlvmExprInit {
         }
         LlvmBuilder.store(&ir, &bst, LlvmCollections.emitArrayEmpty(&ir, &bst, &cpool), into: slot, ty: LlvmTy.userObject())
         for i in 0..cnt {
-            if off +% i >= extra.count { break }
+            if off +% i >= extra.count {
+                break
+            }
             let rawE: u32 = extra[off +% i]
             let elemN: u32 = rawE & 0x7FFF_FFFF
             let ev: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, elemN, &ir, &bst, &cpool)
@@ -187,7 +193,9 @@ pub struct LlvmExprInit {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let stv: LlvmVal = LlvmExprInit.lowerTypedStringOrTernary(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ty: ty, &ir, &bst, &cpool)
-        if stv.ty.id != 0 { return stv }
+        if stv.ty.id != 0 {
+            return stv
+        }
         let ik: u32 = AstArena.nodeKind(ast, initializeN)
         if ik == AstKind.call() && AstArena.nodeA(ast, initializeN) == 0 && LlvmExprP1.isSpanType(ty.id) {
             var sm = Span<u32>(stack: 3)
@@ -245,14 +253,20 @@ pub struct LlvmExprInit {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let iv: LlvmVal = LlvmExprInit.tryLowerInterpInit(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ty: ty, ownerToken: ownerToken, &ir, &bst, &cpool)
-        if iv.ty.id != 0 { return iv }
+        if iv.ty.id != 0 {
+            return iv
+        }
         if ty.id == 19 {
             let fv: LlvmVal = LlvmExprP5.lowerF64LiteralInit(ast, initializeN: initializeN, &ir, &bst)
-            if fv.ty.id == 19 { return fv }
+            if fv.ty.id == 19 {
+                return fv
+            }
         }
         if ty.id == 13 && ownerToken != 0xFFFF_FFFF {
             let sv: LlvmVal = LlvmExprInit.tryLowerStructSpecialInit(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ownerToken: ownerToken, &ir, &bst, &cpool)
-            if sv.ty.id == 13 { return sv }
+            if sv.ty.id == 13 {
+                return sv
+            }
         }
         LlvmExprInit.lowerWithExpectedOwner(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ty: ty, ownerToken: ownerToken, &ir, &bst, &cpool)
     }

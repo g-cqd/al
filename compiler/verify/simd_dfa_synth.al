@@ -71,7 +71,9 @@ pub struct SimdDfaSynth {
             let byte = b as u8
             let simdHit: bool = (loLut[(b & 15) as usize] & hiLut[(b >> 4) as usize]) != 0
             let specHit: bool = classId == 0 ? SimdDfaSynth.isJsonStructural(byte) : SimdDfaSynth.isHttpWsOrCrlf(byte)
-            if simdHit != specHit { return false }
+            if simdHit != specHit {
+                return false
+            }
         }
         true
     }
@@ -84,11 +86,17 @@ pub struct SimdDfaSynth {
         effects no_alloc, no_recursion
         requires len <= buf.count && len <= 1_000_000_000 && i < len
     } {
-        if i + 2 >= len { return 0 }
+        if i + 2 >= len {
+            return 0
+        }
         let b0: u8 = buf[i]
         let b1: u8 = buf[i + 1]
-        if !SimdDfaSynth.isCont(b1) || !SimdDfaSynth.isCont(buf[i + 2]) { return 0 }
-        if (b0 == 0xE0 && b1 < 0xA0) || (b0 == 0xED && b1 >= 0xA0) { return 0 }
+        if !SimdDfaSynth.isCont(b1) || !SimdDfaSynth.isCont(buf[i + 2]) {
+            return 0
+        }
+        if (b0 == 0xE0 && b1 < 0xA0) || (b0 == 0xED && b1 >= 0xA0) {
+            return 0
+        }
         3
     }
 
@@ -97,11 +105,17 @@ pub struct SimdDfaSynth {
         effects no_alloc, no_recursion
         requires len <= buf.count && len <= 1_000_000_000 && i < len
     } {
-        if i + 3 >= len { return 0 }
+        if i + 3 >= len {
+            return 0
+        }
         let b0: u8 = buf[i]
         let b1: u8 = buf[i + 1]
-        if !SimdDfaSynth.isCont(b1) || !SimdDfaSynth.isCont(buf[i + 2]) || !SimdDfaSynth.isCont(buf[i + 3]) { return 0 }
-        if (b0 == 0xF0 && b1 < 0x90) || (b0 == 0xF4 && b1 >= 0x90) { return 0 }
+        if !SimdDfaSynth.isCont(b1) || !SimdDfaSynth.isCont(buf[i + 2]) || !SimdDfaSynth.isCont(buf[i + 3]) {
+            return 0
+        }
+        if (b0 == 0xF0 && b1 < 0x90) || (b0 == 0xF4 && b1 >= 0x90) {
+            return 0
+        }
         4
     }
 
@@ -111,9 +125,15 @@ pub struct SimdDfaSynth {
         requires len <= buf.count && len <= 1_000_000_000 && i < len
     } {
         let b0: u8 = buf[i]
-        if b0 >= 0xC2 && b0 <= 0xDF { return (i + 1 < len && SimdDfaSynth.isCont(buf[i + 1])) ? 2 : 0 }
-        if b0 >= 0xE0 && b0 <= 0xEF { return SimdDfaSynth.validateUtf83(buf, at: i, len: len) }
-        if b0 >= 0xF0 && b0 <= 0xF4 { return SimdDfaSynth.validateUtf84(buf, at: i, len: len) }
+        if b0 >= 0xC2 && b0 <= 0xDF {
+            return (i + 1 < len && SimdDfaSynth.isCont(buf[i + 1])) ? 2 : 0
+        }
+        if b0 >= 0xE0 && b0 <= 0xEF {
+            return SimdDfaSynth.validateUtf83(buf, at: i, len: len)
+        }
+        if b0 >= 0xF0 && b0 <= 0xF4 {
+            return SimdDfaSynth.validateUtf84(buf, at: i, len: len)
+        }
         0
     }
 
@@ -143,7 +163,9 @@ pub struct SimdDfaSynth {
                 i += 1
             } else {
                 let step: usize = SimdDfaSynth.validateUtf8Multi(buf, at: i, len: len)
-                if step == 0 { return false }
+                if step == 0 {
+                    return false
+                }
                 i += step
             }
         }
@@ -160,7 +182,9 @@ pub struct SimdDfaSynth {
         for i < len invariant i <= len limit len - i {
             let b: u8 = buf[i]
             if b == '\r' {
-                if i + 1 >= len || buf[i + 1] != '\n' { return false }
+                if i + 1 >= len || buf[i + 1] != '\n' {
+                    return false
+                }
                 i += 2
             } else if b == '\n' {
                 return false

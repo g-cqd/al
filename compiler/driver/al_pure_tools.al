@@ -130,17 +130,29 @@ pub struct PureCliTools {
 
     /// Parses extended ecosystem tool mode strings (`14=sarif`, `15=pkg`, `16=expand`, `17=mutate`, `18=format`).
     pub static fun parseToolMode(_ modeStr: Str) -> u32 {
-        if PureFS.strEquals(modeStr, "sarif") { return 14 }
-        if PureFS.strEquals(modeStr, "pkg") { return 15 }
-        if PureFS.strEquals(modeStr, "expand") { return 16 }
-        if PureFS.strEquals(modeStr, "mutate") { return 17 }
+        if PureFS.strEquals(modeStr, "sarif") {
+            return 14
+        }
+        if PureFS.strEquals(modeStr, "pkg") {
+            return 15
+        }
+        if PureFS.strEquals(modeStr, "expand") {
+            return 16
+        }
+        if PureFS.strEquals(modeStr, "mutate") {
+            return 17
+        }
         PureFS.strEquals(modeStr, "format") ? 18 : 0
     }
 
     private static fun spansEqual(_ a: Span<u8>, lenA: usize, _ b: Span<u8>, lenB: usize) -> bool {
-        if lenA != lenB { return false }
+        if lenA != lenB {
+            return false
+        }
         for i in 0..lenA {
-            if a[i] != b[i] { return false }
+            if a[i] != b[i] {
+                return false
+            }
         }
         true
     }
@@ -291,8 +303,12 @@ pub struct PureCliTools {
             }
         }
         let hasOut: bool = PureFS.strLength(outPath) > 0 && !PureFS.strEquals(outPath, "a.out")
-        if hasOut && pos[0] > 0 { let _ok: bool = PureFS.writeFile(outPath, out, byteCount: pos[0]) }
-        else if pos[0] > 0 { let _w: bool = PureFS.writeAll(1, out, byteCount: pos[0]) }
+        if hasOut && pos[0] > 0 {
+            let _ok: bool = PureFS.writeFile(outPath, out, byteCount: pos[0])
+        }
+        else if pos[0] > 0 {
+            let _w: bool = PureFS.writeAll(1, out, byteCount: pos[0])
+        }
         let totalErrs: u32 = codStats[1] +% obsStats[1]
         PureFS.printStr("al-pure-expand: ")
         PureFS.printU32(fileCount as u32)
@@ -323,7 +339,9 @@ pub struct PureCliTools {
             let tN = fileMeta[mBase +% 1] as usize
             let srcSlice: Span<u8> = srcPool[sOff..(sOff +% sLen)]
             for k in 0..tN {
-                if tO +% k >= tokPool.count { break }
+                if tO +% k >= tokPool.count {
+                    break
+                }
                 let tk: u64 = tokPool[tO +% k]
                 let kind = ((tk >> 56) & 0xFF) as u32
                 if kind == 25 || kind == 26 || kind == 90 {
