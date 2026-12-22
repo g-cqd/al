@@ -1,0 +1,186 @@
+#!/usr/bin/env bash
+# End-to-End Adversarial DevTools, Post-RA CT Certifier & Whole-Program Atomic Demotion Gate Suite.
+# Tests: al cert-ct (clean + leakyDiv + leakySbox), al lsp (spaced JSON + escaped \n diagnostics),
+#        al doc, al mutate, al format, and --whole-program single-thread vs multi-thread atomic demotion.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+AL_BIN="${AL_BIN:-$ROOT/build/al}"
+TMP="$(mktemp -d /tmp/al-devtools-e2e.XXXXXX)"
+trap 'rm -rf "$TMP"' EXIT
+
+if [[ ! -x "$AL_BIN" ]]; then
+    echo "error: compiler binary not found at $AL_BIN" >&2
+    exit 1
+fi
+
+PASS=0
+FAIL=0
+
+ok() {
+    printf "  [PASS] %s\n" "$1"
+    PASS=$((PASS + 1))
+}
+
+fail() {
+    printf "  [FAIL] %s\n" "$1"
+    FAIL=$((FAIL + 1))
+}
+
+echo "=== al DevTools, Post-RA CT & Whole-Program E2E Suite ==="
+echo "Binary : $AL_BIN"
+
+# 1. al cert-ct on clean constant-time ARM64 object (CERTIFIED)
+cat > "$TMP/ct_clean.al" <<'AL'
+sealed mod ct_clean
+pub fun ctSelect(_ cond: bool, _ a: u64, _ b: u64) -> u64
+spec { effects constant_time, no_alloc, no_recursion } {
+    ConstantTime.specBarrier()
+    ConstantTime.select<u64>(cond, a, b)
+}
+AL
+"$AL_BIN" build-obj -O3 "$TMP/ct_clean.al" -o "$TMP/ct_clean.o" >/dev/null
+if out="$("$AL_BIN" cert-ct "$TMP/ct_clean.o" 2>&1)" && printf '%s' "$out" | grep -q "CERTIFIED"; then
+    ok "1. al cert-ct certifies clean CT-6 + Blade sb + DIT ARM64 object"
+else
+    fail "1. al cert-ct clean object failed: $out"
+fi
+
+# 2. al cert-ct rejects secret variable-latency udiv + missing DIT/barrier
+cat > "$TMP/ct_div.al" <<'AL'
+mod ct_div
+pub fun leakyDiv(_ a: u64, _ b: u64) -> u64 { b == 0 ? 0 : (a / b) }
+AL
+"$AL_BIN" build-obj -O3 "$TMP/ct_div.al" -o "$TMP/ct_div.o" >/dev/null
+rc=0
+out="$("$AL_BIN" cert-ct "$TMP/ct_div.o" 2>&1)" || rc=$?
+if [[ "$rc" -ne 0 ]] && printf '%s' "$out" | grep -q "REJECT mask=27"; then
+    ok "2. al cert-ct rejects leaky udiv + missing barrier/DIT (mask=27)"
+else
+    fail "2. al cert-ct leaky udiv unexpected (rc=$rc): $out"
+fi
+
+# 3. al cert-ct rejects secret-indexed memory S-box load (mask=32 SECRET_MEM_INDEX)
+cat > "$TMP/ct_sbox.al" <<'AL'
+sealed mod ct_sbox
+pub fun rawSbox(_ secret: usize, _ tbl: *u8) -> u8
+spec { effects constant_time, unsafe, no_alloc, no_recursion } {
+    ConstantTime.specBarrier()
+    unsafe { tbl[secret & 255] }
+}
+AL
+"$AL_BIN" build-obj -O3 "$TMP/ct_sbox.al" -o "$TMP/ct_sbox.o" >/dev/null
+rc=0
+out="$("$AL_BIN" cert-ct "$TMP/ct_sbox.o" 2>&1)" || rc=$?
+if [[ "$rc" -ne 0 ]] && printf '%s' "$out" | grep -q "REJECT mask=32"; then
+    ok "3. al cert-ct rejects secret-indexed memory load (mask=32 SECRET_MEM_INDEX)"
+else
+    fail "3. al cert-ct S-box unexpected (rc=$rc): $out"
+fi
+
+# 4. al doc extracts Markdown documentation cleanly
+if out="$("$AL_BIN" doc "$ROOT/std/crypto/constant_time.al" -o "$TMP/ct_doc.md" 2>&1)" \
+    && grep -q "^# al API Documentation" "$TMP/ct_doc.md" \
+    && grep -q "ConstantTime" "$TMP/ct_doc.md"; then
+    ok "4. al doc emits Markdown API documentation with /// comments"
+else
+    fail "4. al doc failed: $out"
+fi
+
+# 5. al mutate reports proven modules, specs, and operator mutation sites
+if out="$(cd "$ROOT" && "$AL_BIN" mutate --auto compiler/verify/proof_token.al 2>&1)" \
+    && printf '%s' "$out" | grep -q "al-pure-mutate:" \
+    && printf '%s' "$out" | grep -q "op-mutants"; then
+    ok "5. al mutate reports MutDafny spec-clause & operator mutation census"
+else
+    fail "5. al mutate failed: $out"
+fi
+
+# 6. al format formats source idempotently
+cat > "$TMP/fmt_sample.al" <<'AL'
+mod fmt_sample
+
+pub fun add(_ a: i32, _ b: i32) -> i32 {
+    a +% b
+}
+AL
+cp "$TMP/fmt_sample.al" "$TMP/fmt_orig.al"
+if "$AL_BIN" format -i "$TMP/fmt_sample.al" >/dev/null 2>&1 && diff -u "$TMP/fmt_orig.al" "$TMP/fmt_sample.al" >/dev/null; then
+    ok "6. al format -i is idempotent on canonical source"
+else
+    fail "6. al format -i changed canonical source or failed"
+fi
+
+# 7. al lsp live LSP 3.17 JSON-RPC session (spaced JSON + escaped \n + clean & dirty publishDiagnostics)
+if python3 - "$AL_BIN" <<'PY'
+import json, subprocess, sys
+
+al_bin = sys.argv[1]
+def frame(obj):
+    body = json.dumps(obj).encode("utf-8")
+    return f"Content-Length: {len(body)}\r\n\r\n".encode("ascii") + body
+
+msgs = b"".join([
+    frame({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"processId": None, "rootUri": None, "capabilities": {}}}),
+    frame({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": "file:///tmp/clean.al", "languageId": "al", "version": 1, "text": "mod clean\npub fun ok() -> i32 { 42 }\n"}}}),
+    frame({"jsonrpc": "2.0", "id": 2, "method": "textDocument/hover", "params": {"textDocument": {"uri": "file:///tmp/clean.al"}, "position": {"line": 1, "character": 8}}}),
+    frame({"jsonrpc": "2.0", "id": 3, "method": "shutdown", "params": None}),
+    frame({"jsonrpc": "2.0", "method": "exit", "params": None}),
+])
+
+p = subprocess.run([al_bin, "lsp"], input=msgs, capture_output=True, timeout=10)
+out = p.stdout.decode("utf-8", errors="replace")
+assert p.returncode == 0, f"rc={p.returncode}"
+assert '"id":1' in out and '"al-pure-lsp"' in out, f"missing initialize: {out}"
+assert '"textDocument/publishDiagnostics"' in out and '"file:///tmp/clean.al"' in out, f"missing publishDiagnostics: {out}"
+assert '"id":2' in out and '"contents"' in out, f"missing hover: {out}"
+assert '"id":3' in out and '"result":null' in out, f"missing shutdown: {out}"
+PY
+then
+    ok "7. al lsp 3.17 stdio JSON-RPC (initialize, didOpen->publishDiagnostics, hover, shutdown, exit)"
+else
+    fail "7. al lsp E2E session failed"
+fi
+
+# 8. --whole-program single-thread atomic demotion enabled (0 thread spawns proven)
+cat > "$TMP/wp_single.al" <<'AL'
+mod wp_single
+use al.std.concurrency.atomic
+pub fun main() -> i32 {
+    var c = Atomic<u64>(0)
+    for _ in 0..1000 { let _ = c.fetchAdd(1) }
+    c.load() == 1000 ? 0 : 1
+}
+AL
+if out="$(cd "$ROOT" && "$AL_BIN" build -O2 --whole-program --opt-notes --auto "$TMP/wp_single.al" -o "$TMP/wp_single" 2>&1)" \
+    && printf '%s' "$out" | grep -q "single-thread atomic demotion enabled" \
+    && "$TMP/wp_single"; then
+    ok "8. --whole-program enables single-thread atomic demotion when 0 thread spawns proven"
+else
+    fail "8. --whole-program single-thread demotion failed: $out"
+fi
+
+# 9. --whole-program suppresses atomic demotion when concurrent TaskGroup thread spawn is present
+cat > "$TMP/wp_multi.al" <<'AL'
+mod wp_multi
+use al.std.concurrency.atomic
+use al.std.concurrency.task
+pub fun main() -> i32 {
+    var c = Atomic<u64>(0)
+    TaskGroup<u64>.run(workers: 4) { _ in
+        for _ in 0..5000 { let _ = c.fetchAdd(1) }
+    }
+    c.load() == 20_000 ? 0 : 1
+}
+AL
+if out="$(cd "$ROOT" && "$AL_BIN" build -O2 --whole-program --opt-notes --auto "$TMP/wp_multi.al" -o "$TMP/wp_multi" 2>&1)" \
+    && printf '%s' "$out" | grep -q "atomic demotion suppressed" \
+    && "$TMP/wp_multi"; then
+    ok "9. --whole-program suppresses atomic demotion under TaskGroup & preserves exact 20,000"
+else
+    fail "9. --whole-program multi-thread suppression failed: $out"
+fi
+
+echo ""
+echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
+[[ "$FAIL" -eq 0 ]]

@@ -56,8 +56,12 @@ step_examples() {
   if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
   AL_BIN="$AL" bash scripts/test_examples_build.sh
 }
+step_devtools() {
+  if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
+  AL_BIN="$AL" bash scripts/test_devtools_e2e.sh
+}
 
-STEPS=(workflows journal bootstrap ddc lint selfhost tests cache examples)
+STEPS=(workflows journal bootstrap ddc lint selfhost tests cache examples devtools)
 
 if [[ "${1:-}" == "--list" ]]; then
   printf '%s\n' "${STEPS[@]//_/-}"
