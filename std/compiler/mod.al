@@ -1,9 +1,10 @@
 /// Semantic umbrella module for `al.std.compiler` — pure-`al` compiler IR optimization,
-/// proof-carrying optimization & Study 31 ABI planners (`proof_opt`, `proof_abi`, `pco_lower`),
-/// & single-pass native/GPU/Wasm backends (`egraph`, `metal_emit`, `tpde_arm64`, `tpde_x86_64`,
-/// `tpde_obj`, `wasm_emit`).
+/// proof-carrying & Beyond-SOTA optimization planners (`proof_opt`, `proof_abi`, `bsota_opt`,
+/// `pco_lower`), & single-pass native/GPU/Wasm backends (`egraph`, `metal_emit`, `tpde_arm64`,
+/// `tpde_x86_64`, `tpde_obj`, `wasm_emit`).
 proven mod al.std.compiler
 
+use al.std.compiler.bsota_opt
 use al.std.compiler.egraph
 use al.std.compiler.metal_emit
 use al.std.compiler.pco_lower
