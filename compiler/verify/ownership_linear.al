@@ -282,15 +282,18 @@ pub struct OwnershipLinear {
         OwnershipLinear.validateStructInitLabels(src, tokens, ast, extra, syms, ownerTok: ownerTok, off: off, argc: argc, &state)
     }
 
-    /// Checks a non-linear struct declaration: storing a linear field inside a copyable struct is forbidden
-    /// (OPEN-06) because dropping or copying the enclosing struct would silently drop or duplicate the linear field.
+    /// Checks whether a struct declaration violates linear-field or `local struct`-field rules:
+    /// 1. Non-linear structs cannot contain `linear` fields (OPEN-06).
+    /// 2. Non-`local` structs cannot contain `local struct` fields (escape soundness).
     pub static fun checkStructLinearFields(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
         symbolCount: u32, structNode: u32
     ) -> u32 {
         let ownerTok: u32 = AstArena.nodeToken(ast, structNode)
         let ts: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerTok))
-        if SemaTable.symbolIsLinearType(syms, ts) {
+        let isLinear: bool = SemaTable.symbolIsLinearType(syms, ts)
+        let isLocal: bool = SemaTable.symbolIsLocalType(syms, ts)
+        if isLinear && isLocal {
             return 0
         }
         var state = Span<u32>(stack: 3)
@@ -312,11 +315,31 @@ pub struct OwnershipLinear {
                 continue
             }
             let fOwner: u32 = AstArena.nodeToken(ast, typeNode)
-            if OwnershipLinear.linearFlagFor(src, tokens, syms, owner: fOwner, state) != 0 {
+            let badLinear: bool = !isLinear && OwnershipLinear.linearFlagFor(src, tokens, syms, owner: fOwner, state) != 0
+            let fts: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: fOwner))
+            let badLocal: bool = !isLocal && SemaTable.symbolIsLocalType(syms, fts)
+            if badLinear || badLocal {
                 OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, m), code: OwnershipEnv.codeLinearLeak(), &state)
             }
         }
         state[1]
+    }
+
+    /// Rejects any function whose return type is a `local struct` (non-escaping value cannot escape via return).
+    pub static fun checkLocalReturnEscape(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
+        symbolCount: u32, functionNode: u32
+    ) -> u32 {
+        if AstArena.nodeKind(ast, functionNode) != AstKind.funDeclaration() {
+            return 0
+        }
+        let mOff = AstArena.nodeA(ast, functionNode) as usize
+        if mOff +% 2 >= extra.count || extra[mOff +% 2] == 0 {
+            return 0
+        }
+        let retTok: u32 = AstArena.nodeToken(ast, extra[mOff +% 2])
+        let ts: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: retTok))
+        SemaTable.symbolIsLocalType(syms, ts) ? 1 : 0
     }
 }
 

@@ -32,6 +32,8 @@ pub struct Wire {
 
     /// Struct `aux`: the struct was declared `linear`.
     pub static fun structLinearFlag() -> u32 { 16 }
+    /// Struct `aux`: the struct is `local` (non-escaping; bit 10 = `1024`).
+    pub static fun structLocalFlag() -> u32 { 1024 }
     /// Struct `aux`: the struct carries generic type parameters (`struct Foo<T>`).
     pub static fun structGenericFlag() -> u32 { 2048 }
 
@@ -52,6 +54,8 @@ pub struct Wire {
     pub static fun symOpaqueParamBit() -> u64 { 47 }
     /// Symbol table word 9, bit 52: the method's receiver is exclusive (`mutating fun`).
     pub static fun symMutatingSelfBit() -> u64 { 52 }
+    /// Symbol table word 9, bit 56: the struct is `local` (non-escaping; disjoint from bits 48..55 `defFields`).
+    pub static fun symLocalTypeBit() -> u64 { 56 }
 
     /// A hashed callee is an owner-token word whose high half is this tag and whose low half is the low 16 bits of its key.
     pub static fun calleeTag() -> u32 { 0xFFFE_0000 }
@@ -70,4 +74,5 @@ test "Wire ABI bit layouts are disjoint and cover full 32-bit callee words" {
     expect((Wire.calleeTagMask() | Wire.calleeKeyMask()) == 0xFFFF_FFFF)
     expect((Wire.calleeTag() & Wire.calleeTagMask()) == Wire.calleeTag())
     expect(Wire.symGetterBit() < Wire.symSetterBit() && Wire.symSetterBit() < Wire.symOpaqueParamBit())
+    expect(Wire.symLocalTypeBit() >= 56)
 }

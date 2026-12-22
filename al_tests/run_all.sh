@@ -250,6 +250,8 @@ SUITES=(
     std/compiler/egraph.al
     std/compiler/metal_emit.al
     std/compiler/tpde_arm64.al
+    std/compiler/tpde_obj.al
+    std/compiler/tpde_x86_64.al
     std/compiler/wasm_emit.al
     std/concurrency/atomic.al
     std/concurrency/async/combinators.al
@@ -448,8 +450,12 @@ SUITES=(
     std/tools/doc.al
     std/tools/harness.al
     std/tools/lsp.al
+    std/tools/bindgen_emit.al
     std/tools/mutate.al
     std/tools/pkg.al
+    std/tools/pkg_lock.al
+    std/tools/pkg_manifest.al
+    std/tools/pkg_sbom.al
     std/tools/search.al
     std/ui/core/concentric.al
     std/ui/core/input.al

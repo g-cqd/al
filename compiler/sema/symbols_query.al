@@ -31,7 +31,7 @@ pub struct SemaQuery {
     }
 
     pub static fun lookupOverflowDefault(_ syms: Span<u64>, symCount: u32, _ symbolIndex: u32, _ defIndex: usize) -> u64 {
-        var fnKey: u64 = SemaIndex.symbolKey(syms, symbolIndex)
+        var fnKey: u64 = SemaQuery.symbolKey(syms, symbolIndex)
         if fnKey == 0 {
             return 0
         }
@@ -39,11 +39,11 @@ pub struct SemaQuery {
         if os == 0xFFFF_FFFF {
             let ts: u32 = SemaMeta.lookup(syms, symbolCount: symCount, SemaOverload.overloadAliasTargetKey(fnKey))
             if ts != 0xFFFF_FFFF {
-                fnKey = SemaIndex.symbolPackedWord(syms, ts)
+                fnKey = SemaQuery.symbolPackedWord(syms, ts)
                 os = SemaMeta.lookup(syms, symbolCount: symCount, SemaDefaults.defaultFactoryKey(fnKey, defIndex))
             }
         }
-        (os != 0xFFFF_FFFF && SemaMeta.symbolFlags(syms, os) == 0x81) ? SemaIndex.symbolPackedWord(syms, os) : 0
+        (os != 0xFFFF_FFFF && SemaMeta.symbolFlags(syms, os) == 0x81) ? SemaQuery.symbolPackedWord(syms, os) : 0
     }
 
     /// Returns the packed 32-bit default value for default-slot `defIndex` (`0..11`).
@@ -155,6 +155,30 @@ pub struct SemaQuery {
         wordIdx < syms.count && ((syms[wordIdx] >> Wire.symMutatingSelfBit()) & 1) != 0
     }
 
+    /// Returns the stored hash key at word 0 of symbol `symbolIndex` (for per-param enum prefix lookups).
+    pub static fun symbolKey(_ syms: Span<u64>, _ symbolIndex: u32) -> u64 {
+        let base: usize = (symbolIndex as usize) *% SemaMeta.symStride(syms)
+        base < syms.count ? syms[base] : 0
+    }
+
+    /// Returns the stored word 3 value of symbol `symbolIndex` (used for packed param enum owner prefix hash).
+    pub static fun symbolPackedWord(_ syms: Span<u64>, _ symbolIndex: u32) -> u64 {
+        let base: usize = ((symbolIndex as usize) *% SemaMeta.symStride(syms)) +% 3
+        base < syms.count ? syms[base] : 0
+    }
+
+    /// Returns the AST declaration node index stored in word 2 low 32 bits for symbol `symbolIndex`.
+    pub static fun symbolNode(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
+        let base: usize = ((symbolIndex as usize) *% SemaMeta.symStride(syms)) +% 2
+        base < syms.count ? ((syms[base] & 0xFFFF_FFFF) as u32) : 0
+    }
+
+    /// Returns the stored name (or synthesized `init` overload) token for `init` symbol `symbolIndex`.
+    pub static fun symbolNameToken(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
+        let base: usize = ((symbolIndex as usize) *% SemaMeta.symStride(syms)) +% 2
+        base < syms.count ? ((syms[base] >> 32) as u32) : 0
+    }
+
     /// Returns `true` iff struct symbol `symbolIndex` was declared `linear` (bit 45).
     pub static fun symbolIsLinearType(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
         let stride: usize = SemaMeta.symStride(syms)
@@ -163,6 +187,16 @@ pub struct SemaQuery {
         }
         let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
         wordIdx < syms.count && ((syms[wordIdx] >> Wire.symLinearTypeBit()) & 1) != 0
+    }
+
+    /// Returns `true` iff struct symbol `symbolIndex` was declared `local` (non-escaping, bit 53).
+    pub static fun symbolIsLocalType(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
+        let stride: usize = SemaMeta.symStride(syms)
+        if stride < 10 || symbolIndex == 0xFFFF_FFFF {
+            return false
+        }
+        let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
+        wordIdx < syms.count && ((syms[wordIdx] >> Wire.symLocalTypeBit()) & 1) != 0
     }
 
     /// Returns `true` iff symbol `symbolIndex` is a computed-property getter (`var name: T { ... }`).

@@ -145,6 +145,7 @@ pub struct SelfHostCheck {
             rep[0] +%= 1
         }
         let ownErrs: u32 = OwnershipStmts.checkFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: functionNode, ownerToken: ownerToken)
+        +% OwnershipLinear.checkLocalReturnEscape(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: functionNode)
         if ownErrs > 0 && rep.count >= 3 {
             rep[2] +%= ownErrs
         }

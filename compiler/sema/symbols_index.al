@@ -169,12 +169,18 @@ pub struct SemaIndex {
             syms[sb +% 6] = packedOffs
             syms[sb +% 7] = packedWids
         }
-        if sb +% 9 < syms.count && defFields > 0 {
-            syms[sb +% 9] = syms[sb +% 9] | (((defFields & 0xFF) as u64) << 48)
-        }
-        if sb +% 9 < syms.count && (AstArena.nodeAux(ast, stateNode) & Wire.structLinearFlag()) != 0 {
-            syms[sb +% 9] = syms[sb +% 9] | ((1 as u64) << Wire.symLinearTypeBit())
-            SemaIndex.markLinearRelease(src, tokens, stateToken: stateToken, symCount: symCount, stride: stride, &syms)
+        let sAux: u32 = AstArena.nodeAux(ast, stateNode)
+        if sb +% 9 < syms.count {
+            if defFields > 0 {
+                syms[sb +% 9] = syms[sb +% 9] | (((defFields & 0xFF) as u64) << 48)
+            }
+            if (sAux & Wire.structLinearFlag()) != 0 {
+                syms[sb +% 9] = syms[sb +% 9] | ((1 as u64) << Wire.symLinearTypeBit())
+                SemaIndex.markLinearRelease(src, tokens, stateToken: stateToken, symCount: symCount, stride: stride, &syms)
+            }
+            if (sAux & Wire.structLocalFlag()) != 0 {
+                syms[sb +% 9] = syms[sb +% 9] | ((1 as u64) << Wire.symLocalTypeBit())
+            }
         }
     }
 
@@ -468,30 +474,4 @@ pub struct SemaIndex {
         let fl: u32 = SemaMeta.metadataFlags(syms[base])
         (fl & 0xE0) != 0 ? 0 : ((SemaMeta.metadataParameterCount(syms[base]) >> 4) & 0x0F)
     }
-
-    /// Returns the stored hash key at word 0 of symbol `symbolIndex` (for per-param enum prefix lookups).
-    pub static fun symbolKey(_ syms: Span<u64>, _ symbolIndex: u32) -> u64 {
-        let base: usize = (symbolIndex as usize) *% SemaMeta.symStride(syms)
-        base < syms.count ? syms[base] : 0
-    }
-
-    /// Returns the stored word 3 value of symbol `symbolIndex` (used for packed param enum owner prefix hash).
-    pub static fun symbolPackedWord(_ syms: Span<u64>, _ symbolIndex: u32) -> u64 {
-        let base: usize = ((symbolIndex as usize) *% SemaMeta.symStride(syms)) +% 3
-        base < syms.count ? syms[base] : 0
-    }
-
-    /// Returns the AST declaration node index stored in word 2 low 32 bits for symbol `symbolIndex`.
-    pub static fun symbolNode(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
-        let base: usize = ((symbolIndex as usize) *% SemaMeta.symStride(syms)) +% 2
-        base < syms.count ? ((syms[base] & 0xFFFF_FFFF) as u32) : 0
-    }
-
-    /// Returns the stored name (or synthesized `init` overload) token for `init` symbol `symbolIndex`.
-    pub static fun symbolNameToken(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
-        let base: usize = ((symbolIndex as usize) *% SemaMeta.symStride(syms)) +% 2
-        base < syms.count ? ((syms[base] >> 32) as u32) : 0
-    }
-
-    /// Returns the 64-bit FNV-1a `"ReturnStruct."` prefix hash for a function or struct field returning a user struct, or `0`.
 }

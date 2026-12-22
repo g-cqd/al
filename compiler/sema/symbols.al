@@ -46,10 +46,10 @@ pub struct SemaTable {
     pub static fun symbolFileIdentifier(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 { SemaIndex.symbolFileIdentifier(syms, symbolIndex) }
     pub static fun symbolParameterCount(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 { SemaDefaults.symbolParameterCount(syms, symbolIndex) }
     pub static fun symbolDefaultParameterCount(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 { SemaIndex.symbolDefaultParameterCount(syms, symbolIndex) }
-    pub static fun symbolKey(_ syms: Span<u64>, _ symbolIndex: u32) -> u64 { SemaIndex.symbolKey(syms, symbolIndex) }
-    pub static fun symbolPackedWord(_ syms: Span<u64>, _ symbolIndex: u32) -> u64 { SemaIndex.symbolPackedWord(syms, symbolIndex) }
-    pub static fun symbolNode(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 { SemaIndex.symbolNode(syms, symbolIndex) }
-    pub static fun symbolNameToken(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 { SemaIndex.symbolNameToken(syms, symbolIndex) }
+    pub static fun symbolKey(_ syms: Span<u64>, _ symbolIndex: u32) -> u64 { SemaQuery.symbolKey(syms, symbolIndex) }
+    pub static fun symbolPackedWord(_ syms: Span<u64>, _ symbolIndex: u32) -> u64 { SemaQuery.symbolPackedWord(syms, symbolIndex) }
+    pub static fun symbolNode(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 { SemaQuery.symbolNode(syms, symbolIndex) }
+    pub static fun symbolNameToken(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 { SemaQuery.symbolNameToken(syms, symbolIndex) }
     pub static fun symbolReturnOwnerHash(_ syms: Span<u64>, _ symbolIndex: u32) -> u64 { SemaQuery.symbolReturnOwnerHash(syms, symbolIndex) }
     pub static fun symbolDefaultValueWithCount(_ syms: Span<u64>, symCount: u32, _ symbolIndex: u32, _ defIndex: usize) -> u32 { SemaQuery.symbolDefaultValueWithCount(syms, symCount: symCount, symbolIndex, defIndex) }
     pub static fun symbolDefaultLabelHashWithCount(_ syms: Span<u64>, symCount: u32, _ symbolIndex: u32, _ defIndex: usize) -> u32 { SemaQuery.symbolDefaultLabelHashWithCount(syms, symCount: symCount, symbolIndex, defIndex) }
@@ -63,6 +63,7 @@ pub struct SemaTable {
     pub static fun symbolConsumesReceiver(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaQuery.symbolConsumesReceiver(syms, symbolIndex) }
     pub static fun symbolMutatesReceiver(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaQuery.symbolMutatesReceiver(syms, symbolIndex) }
     pub static fun symbolIsLinearType(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaQuery.symbolIsLinearType(syms, symbolIndex) }
+    pub static fun symbolIsLocalType(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaQuery.symbolIsLocalType(syms, symbolIndex) }
     pub static fun symbolIsComputedGetter(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaQuery.symbolIsComputedGetter(syms, symbolIndex) }
     pub static fun symbolIsComputedAccessor(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaQuery.symbolIsComputedAccessor(syms, symbolIndex) }
     pub static fun symbolIsAmbiguousDot(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaQuery.symbolIsAmbiguousDot(syms, symbolIndex) }

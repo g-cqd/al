@@ -4,6 +4,7 @@ mod compiler.driver.al_pure_tools
 
 use compiler.ast.arena
 use compiler.ast.parse_mod
+use compiler.driver.al_pure_analyze
 use compiler.driver.al_pure_dev_tools
 use compiler.driver.al_pure_fs
 use compiler.driver.al_pure_lint_dir
@@ -123,12 +124,12 @@ pub struct PureCliTools {
         0
     }
 
-    /// Dispatches standalone pure-`al` ecosystem tools (`sarif`, `pkg`, `expand`, `mutate`, `format`).
+    /// Dispatches standalone pure-`al` ecosystem tools (`14..22`).
     pub static fun isToolMode(_ modeCode: u32) -> bool {
-        modeCode >= 14 && modeCode <= 18
+        modeCode >= 14 && modeCode <= 22
     }
 
-    /// Parses extended ecosystem tool mode strings (`14=sarif`, `15=pkg`, `16=expand`, `17=mutate`, `18=format`).
+    /// Parses extended ecosystem tool mode strings (`14=sarif`, `15=pkg`, `16=expand`, `17=mutate`, `18=format`, `19=deadcode`, `20=clones`, `21=leaks`, `22=search`).
     pub static fun parseToolMode(_ modeStr: Str) -> u32 {
         if PureFS.strEquals(modeStr, "sarif") {
             return 14
@@ -142,7 +143,19 @@ pub struct PureCliTools {
         if PureFS.strEquals(modeStr, "mutate") {
             return 17
         }
-        PureFS.strEquals(modeStr, "format") ? 18 : 0
+        if PureFS.strEquals(modeStr, "format") || PureFS.strEquals(modeStr, "style") {
+            return 18
+        }
+        if PureFS.strEquals(modeStr, "deadcode") {
+            return 19
+        }
+        if PureFS.strEquals(modeStr, "clones") {
+            return 20
+        }
+        if PureFS.strEquals(modeStr, "leaks") {
+            return 21
+        }
+        PureFS.strEquals(modeStr, "search") ? 22 : 0
     }
 
     private static fun spansEqual(_ a: Span<u8>, lenA: usize, _ b: Span<u8>, lenB: usize) -> bool {
@@ -246,11 +259,23 @@ pub struct PureCliTools {
         0
     }
 
-    /// Dispatches `audit` (12), `doc` (13), and extended tool modes (`14=sarif`, `15=pkg`, `16=expand`, `17=mutate`, `18=format`).
+    /// Dispatches `audit` (12), `doc` (13), and extended tool modes (`14..22`).
     pub static fun dispatchAuditDocOrTool(
         t0: u64, modeCode: u32, optFlags: u32, outPath: Str, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>
     ) -> i32 {
+        if modeCode >= 19 {
+            if modeCode == 19 {
+                return PureAnalyze.runDeadcode(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta)
+            }
+            if modeCode == 20 {
+                return PureAnalyze.runClones(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, tokPool, fileMeta)
+            }
+            if modeCode == 21 {
+                return PureAnalyze.runLeaks(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta)
+            }
+            return PureAnalyze.runSearch(t0: t0, outPath, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta)
+        }
         if modeCode == 18 {
             return PureCliTools.runFormat(t0: t0, optFlags: optFlags, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta)
         }

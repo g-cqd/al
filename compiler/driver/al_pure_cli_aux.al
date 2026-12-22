@@ -415,7 +415,7 @@ pub struct PureCliAux {
                 optFlags = PureCliAux.parseOptFlag(arg, curFlags: optFlags)
                 i +%= 1
             }
-            else if PureFS.strEquals(arg, "-o") && i +% 1 < nArgs {
+            else if (PureFS.strEquals(arg, "-o") || PureFS.strEquals(arg, "--query") || PureFS.strEquals(arg, "--filter")) && i +% 1 < nArgs {
                 outAddr = unsafe { UnsafeRawBuffer.pointerToU64(unsafe { UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64) }) }
                 i +%= 2
             }
