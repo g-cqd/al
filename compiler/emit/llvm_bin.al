@@ -17,6 +17,7 @@ use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_proto
+use compiler.emit.llvm_spec_guard
 use compiler.emit.llvm_sync
 use compiler.sema.symbols
 use compiler.sema.symbols_proto
@@ -277,6 +278,7 @@ pub struct LlvmBinEmit {
         }
         let isInit: bool = (AstArena.nodeAux(ast, functionNode) & 16) != 0
         let initSelf: LlvmVal = isInit ? LlvmObjOps.bindInitSelf(&ir, &bst, ownerToken: ownerToken, &lvars) : LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        LlvmSpecGuard.emitRequiresGuards(src, tokens, ast, extra, syms, lvars, functionNode: functionNode, metadataOffset: metadataOffset, &ir, &bst, &cpool)
         LlvmAstHelpers.emitCtPrologue(ast, functionNode: functionNode, &ir, &bst, &cpool)
         let savedRet: u32 = bst[21]
         bst[21] = (!isInit && extra[metadataOffset +% 2] != 0) ? AstArena.nodeToken(ast, extra[metadataOffset +% 2]) : 0xFFFF_FFFF

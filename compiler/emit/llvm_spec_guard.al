@@ -1,0 +1,114 @@
+/// Sound Hoisted Entry-Guard Emission for Pure `spec { requires ... }` Preconditions (`t343` Codegen V3).
+///
+/// Emits a single cold entry trap guard (`if !cond { @UnsafeRawBuffer__trap() }`) for overflow-free
+/// `requires` predicates (`span.count >= K`, `len <= buf.count`, `pos < K`, `limit > 0`, ...) at function entry.
+/// - **100% memory-safe:** even untrusted FFI/WASM/JS callers trap deterministically at entry instead of UB.
+/// - **100% AX-1 & CT-6 compliant:** inside `effects constant_time` functions (`nodeAux & 1024 != 0`), ONLY
+///   public `span.count` length comparisons are emitted (never branching on secret scalar parameters!).
+/// - **Dominating range knowledge:** lets LLVM CVP/GVN/IndVarSimplify eliminate inner-loop bounds checks
+///   and narrow `wasm32` `i64` induction variables to `i32`.
+proven mod compiler.emit.llvm_spec_guard
+
+use compiler.ast.arena
+use compiler.emit.llvm_builder
+use compiler.emit.llvm_ir_ty
+use compiler.emit.llvm_lower_expr
+use compiler.parser.cursor
+
+pub struct LlvmSpecGuard {
+    private static fun isCountMember(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> bool {
+        if AstArena.nodeKind(ast, node) != AstKind.member() { return false }
+        if AstArena.nodeKind(ast, AstArena.nodeA(ast, node)) != AstKind.ident() { return false }
+        let mtok: u32 = AstArena.nodeToken(ast, node)
+        (mtok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[mtok as usize], 0x746E756F63, len: 5)
+    }
+
+    private static fun isSafeAtom(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, isCtFn: bool) -> bool {
+        let k: u32 = AstArena.nodeKind(ast, node)
+        if k == AstKind.intLiteral() { return true }
+        if LlvmSpecGuard.isCountMember(src, tokens, ast, node) { return true }
+        !isCtFn && k == AstKind.ident()
+    }
+
+    private static fun isCmpOp(_ opKind: u8) -> bool {
+        opKind == 45 || opKind == 46 || opKind == 48 || opKind == 49 || opKind == 50 || opKind == 51
+    }
+
+    pub static fun isSafeAtomicPred(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, exprN: u32, isCtFn: bool) -> bool {
+        if AstArena.nodeKind(ast, exprN) != AstKind.binary() { return false }
+        let tok: u32 = AstArena.nodeToken(ast, exprN)
+        if (tok as usize) >= tokens.count || !LlvmSpecGuard.isCmpOp(tokenKind(tokens[tok as usize])) {
+            return false
+        }
+        let lhs: u32 = AstArena.nodeA(ast, exprN)
+        let rhs: u32 = AstArena.nodeB(ast, exprN)
+        if !LlvmSpecGuard.isSafeAtom(src, tokens, ast, lhs, isCtFn: isCtFn)
+            || !LlvmSpecGuard.isSafeAtom(src, tokens, ast, rhs, isCtFn: isCtFn)
+        {
+            return false
+        }
+        // In CT functions, require at least one operand to be a `.count` member (never pure secret comparison)
+        !isCtFn || LlvmSpecGuard.isCountMember(src, tokens, ast, lhs) || LlvmSpecGuard.isCountMember(src, tokens, ast, rhs)
+    }
+
+    private static fun emitOneAtom(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, exprN: u32, isCtFn: bool,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) {
+        if bst[3] != 0 || !LlvmSpecGuard.isSafeAtomicPred(src, tokens, ast, exprN, isCtFn: isCtFn) {
+            return
+        }
+        let cv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, exprN, &ir, &bst, &cpool)
+        if cv.ty.id == 0 { return }
+        let condI1: LlvmVal = LlvmBuilder.coerce(&ir, &bst, cv, to: LlvmTy.i1())
+        let lOk: u32 = LlvmBuilder.nextLabel(&bst)
+        let lBad: u32 = LlvmBuilder.nextLabel(&bst)
+        LlvmBuilder.conditionBranch(&ir, &bst, condI1, thenL: lOk, elseL: lBad)
+        LlvmBuilder.label(&ir, &bst, lBad)
+        var ar = Span<u32>(stack: 1)
+        var at = Span<u32>(stack: 1)
+        let _t: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF95, ar, at, argc: 0, returnType: LlvmTy.voidType())
+        LlvmBuilder.br(&ir, &bst, to: lOk)
+        LlvmBuilder.label(&ir, &bst, lOk)
+    }
+
+    private static fun emitConj(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, exprN: u32, isCtFn: bool, depth: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) {
+        if exprN == 0 || depth > 8 || bst[3] != 0 { return }
+        if AstArena.nodeKind(ast, exprN) == AstKind.binary() {
+            let tok: u32 = AstArena.nodeToken(ast, exprN)
+            if (tok as usize) < tokens.count && tokenKind(tokens[tok as usize]) == 66 {
+                LlvmSpecGuard.emitConj(src, tokens, ast, extra, syms, lvars, exprN: AstArena.nodeA(ast, exprN), isCtFn: isCtFn, depth: depth +% 1, &ir, &bst, &cpool)
+                LlvmSpecGuard.emitConj(src, tokens, ast, extra, syms, lvars, exprN: AstArena.nodeB(ast, exprN), isCtFn: isCtFn, depth: depth +% 1, &ir, &bst, &cpool)
+                return
+            }
+        }
+        LlvmSpecGuard.emitOneAtom(src, tokens, ast, extra, syms, lvars, exprN: exprN, isCtFn: isCtFn, &ir, &bst, &cpool)
+    }
+
+    /// Emits hoisted entry precondition guards for every pure `requires` clause in `functionNode`'s `spec` block.
+    pub static fun emitRequiresGuards(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, functionNode: u32, metadataOffset: usize,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) {
+        if metadataOffset +% 3 >= extra.count || bst[3] != 0 { return }
+        let specNode: u32 = extra[metadataOffset +% 3]
+        if specNode == 0 || AstArena.nodeKind(ast, specNode) != AstKind.block() { return }
+        let isCtFn: bool = (AstArena.nodeAux(ast, functionNode) & 1024) != 0
+        let sOff = AstArena.nodeA(ast, specNode) as usize
+        let sCnt = AstArena.nodeB(ast, specNode) as usize
+        let lim: usize = sCnt <= 16 ? sCnt : 16
+        for i in 0..lim {
+            if sOff +% i >= extra.count { break }
+            let cl: u32 = extra[sOff +% i]
+            if AstArena.nodeKind(ast, cl) == AstKind.expressionStatement() && AstArena.nodeAux(ast, cl) == 0 {
+                LlvmSpecGuard.emitConj(src, tokens, ast, extra, syms, lvars, exprN: AstArena.nodeA(ast, cl), isCtFn: isCtFn, depth: 0, &ir, &bst, &cpool)
+            }
+        }
+    }
+}

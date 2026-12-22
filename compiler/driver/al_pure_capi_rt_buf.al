@@ -424,6 +424,16 @@ pub struct PureCapiRtBuf {
             let _tnr: u64 = PureCapiRtCore.c3(api[9], trapFn, 0xFFFF_FFFF, PureCapiRtCore.c3(api[8], ct[17], nrK, 0))
         }
         let rbTrap: u64 = PureCapiRtCore.defineInternalFn(api, ct, "UnsafeRawBuffer__trap", fty: trapTy)
+        let aiK: u64 = PureCapiRtCore.c2(api[7], unsafe { UnsafeRawBuffer.pointerToU64("alwaysinline") }, 12)
+        if aiK != 0 {
+            let _ra: u64 = PureCapiRtCore.c3(api[9], rbTrap, 0xFFFF_FFFF, PureCapiRtCore.c3(api[8], ct[17], aiK, 0))
+        }
+        if coldK != 0 {
+            let _rc: u64 = PureCapiRtCore.c3(api[9], rbTrap, 0xFFFF_FFFF, PureCapiRtCore.c3(api[8], ct[17], coldK, 0))
+        }
+        if nrK != 0 {
+            let _rn: u64 = PureCapiRtCore.c3(api[9], rbTrap, 0xFFFF_FFFF, PureCapiRtCore.c3(api[8], ct[17], nrK, 0))
+        }
         let _tc0: u64 = PureCapiRtCore.c6(api[57], ct[19], trapTy, trapFn, 0, 0, empty)
         let _ur0: u64 = PureCapiRtCore.c1(api[72], ct[19])
         ps[0] = ct[5]
@@ -475,5 +485,4 @@ pub struct PureCapiRtBuf {
         PureCapiRtBuf.initAtomicOps32(api, ct, demote: demoteAtomics)
         let _keep: u64 = rbTrap
     }
-
 }

@@ -276,6 +276,7 @@ pub struct PureCapiNames {
         if nameTok <= 0xFFFF_FF4F { return PureCapiNames.synthMisc4xName(nameTok) }
         if nameTok <= 0xFFFF_FF59 { return PureCapiNames.synthAtomicName(nameTok) }
         if nameTok <= 0xFFFF_FF6F { return PureCapiNames.synthModernSpellingName(nameTok) }
+        if nameTok == 0xFFFF_FF95 { return "UnsafeRawBuffer__trap" }
         if nameTok == 0xFFFF_FF96 { return "ConstantTime__select_u8" }
         if nameTok == 0xFFFF_FF97 { return "ConstantTime__select_u32" }
         if nameTok == 0xFFFF_FF98 { return "ConstantTime__select_u64" }
