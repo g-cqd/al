@@ -262,6 +262,59 @@ else
     fail "11. al expand @derive(Codable) failed: ok=$out_ok dup_rc=$rc_dup dup=$out_dup"
 fi
 
+# 12. al expand synthesizes @derive(Codable, Observable) + @ObservationIgnored & executes generated code live!
+cat > "$TMP/obs_model.al" <<'AL'
+mod obs_model
+use al.std.encoding.json.codec
+use al.std.encoding.protobuf.codec
+use al.std.ui.core.observation
+
+@derive(Codable, Observable)
+pub struct CounterModel {
+    @field(1) pub var count: u64
+    @field(2) pub let active: bool
+    @ObservationIgnored pub var cachedHash: u64
+}
+AL
+if out_obs="$(cd "$ROOT" && "$AL_BIN" expand "$TMP/obs_model.al" -o "$TMP/obs_ext.al" 2>&1)" \
+    && grep -q "keyPathCount" "$TMP/obs_ext.al" \
+    && grep -q "setCount" "$TMP/obs_ext.al" \
+    && ! grep -q "keyPathCachedHash" "$TMP/obs_ext.al" \
+    && ! grep -q "setActive" "$TMP/obs_ext.al"; then
+    cat "$TMP/obs_model.al" "$TMP/obs_ext.al" > "$TMP/obs_full.al"
+    cat >> "$TMP/obs_full.al" <<'AL'
+test "expanded @derive(Codable, Observable) round-trips JSON, Protobuf & ObservationRegistrar" {
+    var m = CounterModel(count: 10, active: true, cachedHash: 7)
+    var reg = ObservationRegistrar()
+    reg.beginTracking()
+    let c0: u64 = m.getCount(&reg)
+    let mask: u64 = reg.endTracking()
+    m.setCount(10, &reg)
+    let unchanged: u64 = reg.currentVersion()
+    m.setCount(42, &reg)
+    let dirty: u64 = reg.consumeDirty()
+    var enc = JSONEncoder(capacity: 128)
+    m.encodeJson(&enc)
+    let expectedJson: Span<u8> = #"{"count":42,"active":true,"cachedHash":7}"#
+    let jsonOk: bool = enc.asSubstring() == expectedJson
+    enc.release()
+    var pbuf = Span<u8>(stack: 64)
+    let plen: usize = m.encodeProto(&pbuf)
+    expect(c0 == 10 && mask == CounterModel.keyPathCount() && CounterModel.trackedFieldCount() == 2)
+    expect(unchanged == 0 && reg.currentVersion() == 1 && dirty == mask)
+    expect(jsonOk)
+    expect(plen > 0 && ProtoCodec.getVarint(pbuf, length: plen, field: 1) == 42 && ProtoCodec.getVarint(pbuf, length: plen, field: 3) == 7)
+}
+AL
+    if (cd "$ROOT" && "$AL_BIN" lint "$TMP/obs_full.al" >/dev/null 2>&1 && "$AL_BIN" test --auto "$TMP/obs_full.al" >/dev/null 2>&1); then
+        ok "12. al expand @derive(Codable, Observable) + @ObservationIgnored compiles, lints & passes live!"
+    else
+        fail "12. expanded @derive(Codable, Observable) failed lint/test"
+    fi
+else
+    fail "12. al expand @derive(Codable, Observable) failed: $out_obs"
+fi
+
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]
