@@ -141,6 +141,16 @@
       "exit_criteria": "3-Compiler Wheeler DDC bit-identical fixed point green, 123 compiler files 0 lint violations (including redundant_type_cast bit 64) & 0 files >500L, sh27..sh33 + std/{formal/dpor,core/error,io/file,io/atomic_file} PASS, 317/317 al_tests/run_all.sh PASS, scripts/gate.sh all 7 steps green.",
       "entries": ["J-020"],
       "studies": ["S-01", "S-06", "S-08", "S-10", "S-21"]
+    },
+    {
+      "id": "P10",
+      "name": "Phase 10 — Structured Concurrency, Zero-Alloc Closures, 128-Bit Wide Ints, & Phases S1-S3 Parallel Incremental Compiler",
+      "window": "2026-12-22",
+      "status": "shipped",
+      "objective": "Ship POSIX pthread async let + RAII scope-exit join, zero-alloc stack-capture ()->void closures, 64-word %al_obj, exact 128-bit wide ints & saturating ops, and S1-S3 parallel incremental compilation beating Rattle's <100ms dev claim with 100% memory safety and cryptographic cache verification.",
+      "exit_criteria": "3-Compiler Wheeler DDC bit-identical fixed point green, 126 compiler files 0 lint violations & 0 files >500L, 332/332 al_tests/run_all.sh PASS, 11/11 test_inc_cache_soundness.sh PASS, 1-line memory-safe -O0 rebuild <100ms (76ms), al verify <20ms (13ms), scripts/gate.sh all 7 steps green.",
+      "entries": ["J-021"],
+      "studies": ["S-01", "S-06", "S-08", "S-10", "S-21"]
     }
   ]
 }
