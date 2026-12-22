@@ -69,7 +69,8 @@ pub struct PureCliAux {
     pub static fun isFeatureFlag(_ arg: Str) -> bool {
         PureFS.strEquals(arg, "--whole-program") || PureFS.strEquals(arg, "--opt-notes")
             || PureFS.strEquals(arg, "--split-secrets-dmp") || PureFS.strEquals(arg, "--certify-rup")
-            || PureFS.strEquals(arg, "--check") || PureFS.strEquals(arg, "-i") || PureFS.strEquals(arg, "--in-place")
+            || PureFS.strEquals(arg, "--check") || PureFS.strEquals(arg, "-i")
+            || PureFS.strEquals(arg, "--in-place") || PureFS.strEquals(arg, "--cert-ct")
     }
 
     pub static fun isFlag(_ arg: Str) -> bool {
@@ -340,6 +341,7 @@ pub struct PureCliAux {
         if PureFS.strEquals(arg, "--split-secrets-dmp") { return curFlags | 1024 }
         if PureFS.strEquals(arg, "--check") { return curFlags | 4096 }
         if PureFS.strEquals(arg, "-i") || PureFS.strEquals(arg, "--in-place") { return curFlags | 8192 }
+        if PureFS.strEquals(arg, "--cert-ct") { return curFlags | 16_384 }
         curFlags
     }
 
@@ -465,5 +467,4 @@ pub struct PureCliAux {
         binPool.deallocate()
         0
     }
-
 }

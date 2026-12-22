@@ -325,6 +325,7 @@ pub struct PureCli {
         }
         if rc == 0 {
             PureCli.printBuildBanner(modeCode: modeCode, fileCount: fileCount, outPath, optLevel: optLevel, cacheStats, t0: t0)
+            rc = PureCliTools.maybeCertCt(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath)
         }
         binPool.deallocate()
         rc

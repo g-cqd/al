@@ -328,6 +328,11 @@ pub struct PureCliTools {
         (want && !blocked) ? 256 : 0
     }
 
+    /// Runs post-RA CT certification automatically after `al build --cert-ct` or `al build-obj --cert-ct`.
+    pub static fun maybeCertCt(t0: u64, modeCode: u32, optFlags: u32, _ outPath: Str) -> i32 {
+        ((optFlags & 16_384) != 0 && (modeCode == 6 || modeCode == 7)) ? PureCliTools.runCertCt(t0: t0, outPath) : 0
+    }
+
     /// Runs `al cert-ct <binary-or-obj.o>` — standalone O(N) Post-RA ARM64 Mach-O/ELF64 CT+Blade+DMP certifier.
     pub static fun runCertCt(t0: u64, _ path: Str) -> i32 {
         var buf = Span<u8>(heap: 8_388_608)
