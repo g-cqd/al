@@ -85,3 +85,40 @@ Every winning mechanism (`X1`, `X2`, `X3/X8/X9`, `X6`, `X7`) is guarded by machi
 | **P3** | **X6: Single-Threaded 4-Way Interleaved Parsing** | **`3.06x`** | `BsotaOpt.planInterleavedStreams` + `sumDecimalLinesInterleaved4` | `std/encoding/csv.al`, `std/text/log_scan.al`, `std/encoding/config_lines.al`, NDJSON |
 | **P4** | **X7: Proof-Gated SWAR 8-Digit Integer Parsing** | **`2.67x`** | `BsotaOpt.parseSwar8Digits` | `std/encoding/json/number.al`, `std/http/h1/parser.al` (`Content-Length`), timestamps |
 | **P5** | **X1: Deferred Sticky-OOB Branchless Trap Fusion** | **`1.16x` (+ unlocks SIMD)** | `BsotaOpt.planDeferredStickyOob` | `compiler/ast/arena.al` gathers, `std/collections/` indirect probes, graph/CDCL loops |
+
+---
+
+## Pass 6 — Honest Cross-Compiler Prior-Art Audit & Round-2 Frontier Experiments (`Y1–Y5`)
+
+Not every fast optimization is novel: several waves in Studies 29–31 are **table-stakes parity** that Clang/LLVM, GCC, Rust, Zig, Swift, or Go already perform. The matrix below explicitly separates **parity catch-up** from **genuinely beyond mainstream compilers**:
+
+### 1. Seven-Compiler Prior-Art Matrix (`Clang/LLVM 23`, `GCC 15`, `Rust`, `Zig`, `Swift`, `Go` vs `al`)
+
+| Optimization | Clang/C++ | Rust | Zig | Swift | Go | Truly Novel in `al`? |
+| --- | :---: | :---: | :---: | :---: | :---: | --- |
+| **W1 (`nuw`/`nsw`)** | Yes (UB) | Partial | Yes (opt-out) | Partial (`&+`) | No | **Parity** — novel part is **RUP-proven safety + `CT-6` secret firewall** |
+| **W2 (`willreturn`/`memory(...)`)** | Yes (intra-TU) | Yes (LTO) | Yes (LTO) | Yes (LTO) | Partial | **Parity** — novel part is **cross-module & `-O0` emission from `effects`** |
+| **W3 (High-water bounds coalescing)** | N/A | Partial | Manual | Partial | Yes (`prove`) | **Parity** (critical catch-up for `al`) |
+| **W4 (Register structs) & W5 (Reg `throws`)** | Yes | Yes | Yes | Yes (`swifterror`) | Yes | **Parity** (fixing `512 B` `%al_obj` & `@__al_err_flag`) |
+| **W6 (`preserve_most` cold outlining)** | Manual attr | Manual | Manual | Yes (runtime) | No | **SOTA** (auto-applied to cold traps/throws) |
+| **W7 (Arbitrary `invariant` niche packing)** | No | Built-ins only | Pointers only | Enums only | No | **BEYOND ALL** (user `invariant { v <= 3328 }` -> `4 B` `Optional`) |
+| **W8 (Narrow-domain Barrett `[0,80]/9`)** | Const full-width | Const full-width | Const full-width | Const full-width | Const full-width | **BEYOND ALL** (`requires x <= 80` shrinks `umulh` & eliminates WASM `div_u`) |
+| **W9 (Axiom-certified 4-way monoid)** | No | No | No | No | No | **BEYOND ALL** (`Associative`+`Identity` axioms break serial dep chain) |
+| **X3/X8/X9 (CTFE Pure-Fn -> `vqtbl4q`+`vext`)** | No | No | No | No | No | **BEYOND ALL** (`4.5x–26.97x`, `15.5–43.7 GB/s`) |
+| **X2 (`invariant` `u64 -> u16` NEON demotion)** | No | Manual `u16` | Manual `u12`/`u16` | Manual `UInt16` | No | **BEYOND ALL** (automatic width demotion from formal `invariant`) |
+| **Y2 (Auto 1-Multiply MPH String `switch`)** | No (`memcmp`) | No (macro `phf`) | No (`StaticStringMap`) | No | No | **BEYOND ALL** (zero-tool compiler-synthesized 1-mul MPH, `3.89x`) |
+| **Y1c (`Radix256` + MSHR Batch8 Search)** | Manual lib | Manual lib | Manual lib | Manual lib | Manual lib | **BEYOND SOTA stdlib** (`5.31x` uniform, `3.93x` quadratic, `0` regressions) |
+
+### 2. Round-2 Live Apple M2 Pro Experiments (`Y1–Y5`, 7-Round Median, `clang -O3 -mcpu=native`, `parity=OK`)
+
+| ID | Mechanism | Baseline (`-O3` C) | Prototype | Speedup | Verdict & Honest Lesson |
+| --- | --- | ---: | ---: | ---: | --- |
+| **Y1a** | Linear Interp + Gallop + Batch8 (Uniform Timestamps, `2M`) | `97.39 ms` | `32.22 ms` | `3.02x` | Fast on uniform, **fails on skew** (see `Y1b`) |
+| **Y1b** | Linear Interp + Gallop + Batch8 (Quadratic Skewed, `2M`) | `93.87 ms` | `124.56 ms` | **`0.75x` (SLOWER)** | **FALSIFIED** without bounded-slope proof |
+| **Y1c** | **256-Bucket L1D Radix-Range + MSHR Batch8 (Timestamps, `2M`)** | `95.77 ms` | **`18.04 ms`** | **`5.31x`** | **SHIPPED (`std/core/radix_search.al`)** |
+| **Y1c** | **256-Bucket L1D Radix-Range + MSHR Batch8 (Quadratic, `2M`)** | `93.91 ms` | **`23.88 ms`** | **`3.93x`** | **Zero worst-case regression on skew** |
+| **Y2** | **CTFE 1-Multiply MPH Keyword `switch` (`16M` probes)** | `287.32 ms` | **`73.81 ms`** | **`3.89x`** | **SHIPPED (`std/text/keyword_mph.al`)** |
+| **Y4** | Manual Lemire Fastmod vs **Compile-Time Constant** `% 199999` | `2.14 ms` | `4.67 ms` | **`0.46x` (SLOWER)** | **FALSIFIED for constants** (Clang already NEON-vectorizes `% const`) |
+| **Y4b** | Lemire Fastmod vs **Truly Runtime-Opaque** `% cap` (`16M`) | `9.51 ms` | **`4.79 ms`** | **`1.98x`** | **VIABLE** only for runtime-opaque divisors (hash table resizing) |
+| **Y5** | **Fused NEON ASCII Case-Fold + Parallel Hash (`32 MiB`)** | `39.88 ms` | **`2.60 ms`** | **`15.31x` (`12.9 GB/s`)** | **VIABLE** for zero-scratch HTTP/2 header maps |
+
