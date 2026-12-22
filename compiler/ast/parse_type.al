@@ -243,6 +243,35 @@ pub struct AstTypeParser {
         lhs
     }
 
+    /// Returns `true` iff any top-level statement in block `blk` unconditionally exits the scope.
+    pub static fun blockExitsScope(_ ast: Span<u32>, _ extra: Span<u32>, _ blk: u32) -> bool {
+        let off = AstArena.nodeA(ast, blk) as usize
+        let cnt = AstArena.nodeB(ast, blk) as usize
+        for i in 0..cnt {
+            if off +% i >= extra.count {
+                break
+            }
+            let sk: u32 = AstArena.nodeKind(ast, extra[off +% i])
+            if sk == AstKind.returnStatement() || sk == AstKind.throwStatement()
+                || sk == AstKind.breakStatement() || sk == AstKind.continueStatement() {
+                return true
+            }
+        }
+        false
+    }
+
+    /// Skips trailing loop clauses until `{` and returns `1` if `limit` appears.
+    pub static fun skipLoopClausesHasLimit(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
+        var hasLimit: u32 = 0
+        for tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
+            if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x74696D696C, len: 5) {
+                hasLimit = 1
+            }
+            let _sk: u32 = AstArena.bump(tokens, &st)
+        }
+        hasLimit
+    }
+
     /// Parses a bare trailing closure call (`foo { ... }`) without parentheses.
     pub static fun parseBareTrailingCall(
         _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, expr: u32, cur: u64

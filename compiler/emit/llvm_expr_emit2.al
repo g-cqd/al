@@ -16,6 +16,7 @@ use compiler.emit.llvm_expr_p5
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
+use compiler.emit.llvm_pco
 use compiler.emit.llvm_raii
 use compiler.emit.llvm_str_ops
 use compiler.emit.llvm_str_ops2
@@ -217,6 +218,20 @@ pub struct LlvmExprEmit2 {
     }
 
     /// Emits a non-short-circuit binary operator from pre-evaluated `(lRaw, rRaw)`.
+    private static fun tryEmitPcoBinOp(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, op: u32, node: u32, l: LlvmVal, r: LlvmVal,
+        ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        let isUnsignedPair: bool = l.ty.id >= 2 && l.ty.id <= 5 && r.ty.id >= 2 && r.ty.id <= 5
+        if op == 52 && isUnsignedPair && (bst.count < 82 || bst[81] == 0) {
+            return LlvmBuilder.binopNuw(&ir, &bst, l, r)
+        }
+        if op == 55 {
+            return LlvmPco.tryEmitNarrowBarrett(src, tokens, ast, node: node, l: l, &ir, &bst)
+        }
+        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
     pub static fun finishBinaryOp(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ lvars: Span<u64>, node: u32, lRaw: LlvmVal, rRaw: LlvmVal,
@@ -242,6 +257,10 @@ pub struct LlvmExprEmit2 {
         }
         if op >= 60 && op <= 62 {
             return LlvmWide128.tryEmitSatOp(op: op, l: l, r: r, &ir, &bst, &cpool)
+        }
+        let pcoV: LlvmVal = LlvmExprEmit2.tryEmitPcoBinOp(src, tokens, ast, op: op, node: node, l: l, r: r, &ir, &bst)
+        if pcoV.ty.id != 0 {
+            return pcoV
         }
         let lop = LlvmOp.fromTokenOpcode(op)
         LlvmOp.isCmp(lop) ? LlvmBuilder.icmp(&ir, &bst, lop, l, r) : LlvmBuilder.binop(&ir, &bst, lop, l, r)

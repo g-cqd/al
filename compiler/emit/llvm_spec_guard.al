@@ -14,9 +14,67 @@ use compiler.emit.llvm_builder
 use compiler.emit.llvm_expr_init
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
+use compiler.emit.llvm_pco
 use compiler.parser.cursor
 
 pub struct LlvmSpecGuard {
+    private static fun parseSmallDec(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32) -> u32 {
+        if (tokIdx as usize) >= tokens.count {
+            return 0xFFFF_FFFF
+        }
+        let tk: u64 = tokens[tokIdx as usize]
+        let off: usize = tokenOffset(tk)
+        let len: usize = tokenLength(tk)
+        if len == 0 || off +% len > src.count {
+            return 0xFFFF_FFFF
+        }
+        var v: u32 = 0
+        for i in 0..len {
+            let b: u8 = src[off +% i]
+            if b == 95 {
+                continue
+            }
+            if b < 48 || b > 57 {
+                return 0xFFFF_FFFF
+            }
+            v = v *% 10 +% ((b -% 48) as u32)
+            if v > 1024 {
+                return 0xFFFF_FFFF
+            }
+        }
+        v
+    }
+
+    private static fun parseBoundRhs(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, exprN: u32, opKind: u8) -> u32 {
+        let rhs: u32 = AstArena.nodeB(ast, exprN)
+        if AstArena.nodeKind(ast, rhs) != AstKind.intLiteral() {
+            return 0xFFFF_FFFF
+        }
+        let rawK: u32 = LlvmSpecGuard.parseSmallDec(src, tokens, tokIdx: AstArena.nodeToken(ast, rhs))
+        (rawK == 0xFFFF_FFFF || (opKind == 45 && rawK == 0)) ? 0xFFFF_FFFF : (opKind == 45 ? (rawK -% 1) : rawK)
+    }
+
+    private static fun recordUpperBound(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, exprN: u32, isCtFn: bool, bst: inout Span<u32>
+    ) {
+        if isCtFn || bst.count < 209 || bst[200] >= 4 {
+            return
+        }
+        let opKind: u8 = tokenKind(tokens[AstArena.nodeToken(ast, exprN) as usize])
+        let lhs: u32 = AstArena.nodeA(ast, exprN)
+        if (opKind != 50 && opKind != 45) || AstArena.nodeKind(ast, lhs) != AstKind.ident() {
+            return
+        }
+        let maxK: u32 = LlvmSpecGuard.parseBoundRhs(src, tokens, ast, exprN: exprN, opKind: opKind)
+        let h: u32 = maxK != 0xFFFF_FFFF ? LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, lhs)) : 0
+        if h == 0 {
+            return
+        }
+        let slot: usize = 201 +% ((bst[200] as usize) *% 2)
+        bst[slot] = h
+        bst[slot +% 1] = maxK
+        bst[200] = bst[200] +% 1
+    }
     private static fun isCountMember(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> bool {
         if AstArena.nodeKind(ast, node) != AstKind.member() {
             return false
@@ -70,6 +128,7 @@ pub struct LlvmSpecGuard {
         if bst[3] != 0 || !LlvmSpecGuard.isSafeAtomicPred(src, tokens, ast, exprN, isCtFn: isCtFn) {
             return
         }
+        LlvmSpecGuard.recordUpperBound(src, tokens, ast, exprN: exprN, isCtFn: isCtFn, &bst)
         let cv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, exprN, &ir, &bst, &cpool)
         if cv.ty.id == 0 {
             return

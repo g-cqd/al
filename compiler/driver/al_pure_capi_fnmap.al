@@ -7,6 +7,7 @@ mod compiler.driver.al_pure_capi_fnmap
 
 use compiler.driver.al_pure_capi_names
 use compiler.driver.al_pure_capi_rt
+use compiler.emit.llvm_pco
 
 /// Function-declaration symbol map and Pass-A LLVM module registration helpers.
 pub struct PureCapiFnMap {
@@ -162,9 +163,11 @@ pub struct PureCapiFnMap {
         }
         if (flags & 4) == 0 {
             let instCnt = meta[1] as usize
-            let trapBit: u32 = PureCapiFnMap.bodyHasTrapOp(bin, instOff: (meta[0] as usize) +% 5, instCnt: instCnt) ? 8 : 0
+            let instOff = (meta[0] as usize) +% 5
+            let trapBit: u32 = PureCapiFnMap.bodyHasTrapOp(bin, instOff: instOff, instCnt: instCnt) ? 8 : 0
             let ihBit: u32 = PureCapiFnMap.inlineAttrBits(isShard: isShard, flags: flags, ownerTok: ownerTok, instCnt: instCnt)
-            PureCapiRt.attachFnAttrs(api, ct, fnVal: fnVal, flags: flags | trapBit | ihBit, retId: meta[4] as u32, pLim: meta[5] as usize, w3: meta[6], w4: meta[7])
+            let memCls: u32 = (flags & 8) == 0 ? LlvmPco.analyzeBinMemClass(bin, instOff: instOff, instCnt: instCnt) : 0
+            PureCapiRt.attachFnAttrs(api, ct, fnVal: fnVal, flags: flags | trapBit | ihBit | ((memCls & 3) << 10), retId: meta[4] as u32, pLim: meta[5] as usize, w3: meta[6], w4: meta[7])
         }
         fnVal
     }

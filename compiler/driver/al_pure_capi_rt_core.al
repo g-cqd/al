@@ -70,6 +70,8 @@ pub struct PureCapiRtCore {
         api[114] = PureCapiRtCore.sym(lib, "LLVMMetadataAsValue")
         api[115] = PureCapiRtCore.sym(lib, "LLVMBuildNUWAdd")
         api[116] = PureCapiRtCore.sym(lib, "LLVMCreateStringAttribute")
+        api[117] = PureCapiRtCore.sym(lib, "LLVMSetFunctionCallConv")
+        api[118] = PureCapiRtCore.sym(lib, "LLVMSetInstructionCallConv")
     }
 
     pub static fun loadPart2(_ lib: Str, api: inout Span<u64>) {
@@ -203,6 +205,19 @@ pub struct PureCapiRtCore {
         (id >= 1 && id <= 5) || id == 14 || id == 15 || id == 16 || id == 17
     }
 
+    private static fun attachMemAttrs(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, memCls: u32) {
+        if memCls == 0 || ct.count < 43 {
+            return
+        }
+        if ct[38] != 0 {
+            let _ns: u64 = PureCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, ct[38])
+        }
+        let memAttr: u64 = memCls == 1 ? ct[39] : ct[40]
+        if memAttr != 0 {
+            let _ma: u64 = PureCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, memAttr)
+        }
+    }
+
     private static fun attachFnCoreAttrs(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, flags: u32, pLim: usize, p0Ty: u32) {
         let _sa: u64 = PureCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, ct[16])
         if (flags & 8) == 0 {
@@ -215,23 +230,55 @@ pub struct PureCapiRtCore {
         if (flags & 512) != 0 && pLim > 0 && p0Ty == 6 && ct.count >= 38 && ct[37] != 0 {
             let _sro: u64 = PureCapiRtCore.c3(api[9], fnVal, 1, ct[37])
         }
+        PureCapiRtCore.attachMemAttrs(api, ct, fnVal: fnVal, memCls: (flags >> 10) & 3)
     }
 
-    /// Attaches `nounwind`, conditional `willreturn`, `alwaysinline`/`inlinehint`, `readonly` self, and scalar `noundef`.
+    private static fun attachOneParamAttr(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, pIdx: u64, tid: u32, memCls: u32) {
+        if PureCapiRtCore.isScalarNoundef(tid) {
+            let _sp: u64 = PureCapiRtCore.c3(api[9], fnVal, pIdx, ct[21])
+            return
+        }
+        if tid != 6 || memCls == 0 || ct.count < 42 {
+            return
+        }
+        if ct[37] != 0 {
+            let _pro: u64 = PureCapiRtCore.c3(api[9], fnVal, pIdx, ct[37])
+        }
+        if ct[41] != 0 {
+            let _pnc: u64 = PureCapiRtCore.c3(api[9], fnVal, pIdx, ct[41])
+        }
+    }
+
+    /// Attaches `nounwind`, conditional `willreturn`, `alwaysinline`/`inlinehint`, `readonly`/`captures`, `memory(...)`, and scalar `noundef`.
     pub static fun attachFnAttrs(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, flags: u32, retId: u32, pLim: usize, w3: u64, w4: u64) {
         PureCapiRtCore.attachFnCoreAttrs(api, ct, fnVal: fnVal, flags: flags, pLim: pLim, p0Ty: (w3 & 0xFF) as u32)
         if PureCapiRtCore.isScalarNoundef(retId) {
             let _sr: u64 = PureCapiRtCore.c3(api[9], fnVal, 0, ct[21])
         }
+        let memCls: u32 = (flags >> 10) & 3
         for pi in 0..pLim {
             let tid: u32 = pi < 8 ? (((w3 >> ((pi *% 8) as u64)) & 0xFF) as u32) : (((w4 >> (((pi -% 8) *% 8) as u64)) & 0xFF) as u32)
-            if PureCapiRtCore.isScalarNoundef(tid) {
-                let _sp: u64 = PureCapiRtCore.c3(api[9], fnVal, (pi +% 1) as u64, ct[21])
-            }
+            PureCapiRtCore.attachOneParamAttr(api, ct, fnVal: fnVal, pIdx: (pi +% 1) as u64, tid: tid, memCls: memCls)
         }
     }
 
+    private static fun initPcoEnumAttrs(_ api: Span<u64>, ctx: u64, ct: inout Span<u64>) {
+        if ct.count < 43 {
+            return
+        }
+        let nsk: u64 = PureCapiRtCore.c2(api[7], unsafe { UnsafeRawBuffer.pointerToU64("nosync") }, 6)
+        ct[38] = nsk != 0 ? PureCapiRtCore.c3(api[8], ctx, nsk, 0) : 0
+        let mk: u64 = PureCapiRtCore.c2(api[7], unsafe { UnsafeRawBuffer.pointerToU64("memory") }, 6)
+        ct[39] = mk != 0 ? PureCapiRtCore.c3(api[8], ctx, mk, 0) : 0
+        ct[40] = mk != 0 ? PureCapiRtCore.c3(api[8], ctx, mk, 0x555) : 0
+        let capK: u64 = PureCapiRtCore.c2(api[7], unsafe { UnsafeRawBuffer.pointerToU64("captures") }, 8)
+        let ncK: u64 = capK != 0 ? capK : PureCapiRtCore.c2(api[7], unsafe { UnsafeRawBuffer.pointerToU64("nocapture") }, 9)
+        ct[41] = ncK != 0 ? PureCapiRtCore.c3(api[8], ctx, ncK, 0) : 0
+        ct[42] = mk != 0 ? PureCapiRtCore.c3(api[8], ctx, mk, 13) : 0
+    }
+
     private static fun initProfAndInlineMeta(_ api: Span<u64>, ctx: u64, ct: inout Span<u64>) {
+        PureCapiRtCore.initPcoEnumAttrs(api, ctx: ctx, &ct)
         if ct.count >= 34 {
             let ihk: u64 = PureCapiRtCore.c2(api[7], unsafe { UnsafeRawBuffer.pointerToU64("inlinehint") }, 10)
             ct[33] = ihk != 0 ? PureCapiRtCore.c3(api[8], ctx, ihk, 0) : 0

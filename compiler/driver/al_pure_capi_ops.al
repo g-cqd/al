@@ -12,6 +12,7 @@ use compiler.abi.wire
 use compiler.driver.al_pure_capi_objc
 use compiler.driver.al_pure_capi_rt
 use compiler.driver.al_pure_fs
+use compiler.emit.llvm_pco
 use compiler.parser.cursor
 
 /// Pure-`al` binary-IR to `LLVMModuleRef` builder (Pass A declarations + Pass B instruction lowering).
@@ -68,6 +69,12 @@ pub struct PureCapiOps {
         PureCapiNames.c6(api[57], b, fnTy, callee, lim > 0 ? unsafe { UnsafeRawBuffer.pointerToU64(args.ptr) } : 0, lim as u64, em)
     }
 
+    private static fun maybeMarkTrapCc(_ api: Span<u64>, _ ct: Span<u64>, ot: u32, nt: u32, callV: u64) {
+        if ot == 0xFFFF_FFDF && nt == 0xFFFF_FF95 && ct.count >= 44 && ct[43] == 0 && api.count >= 119 && api[118] != 0 {
+            let _cc: u64 = PureCapiNames.c2(api[118], callV, 14)
+        }
+    }
+
     private static fun lowerDirectCallInst(
         _ api: Span<u64>, ct: inout Span<u64>, _ src: Span<u8>, _ toks: Span<u64>,
         fnVal: u64, _ vregs: Span<u64>, _ cpool: Span<u32>, off: usize, ot: u32, nt: u32, argc: usize, retTyId: u32
@@ -97,6 +104,7 @@ pub struct PureCapiOps {
             args[0] = PureCapiNames.c4(api[49], b, args[0], ct[6], em)
         }
         let callV: u64 = PureCapiNames.c6(api[57], b, fnTy, callee, lim > 0 ? unsafe { UnsafeRawBuffer.pointerToU64(args.ptr) } : 0, lim as u64, em)
+        PureCapiOps.maybeMarkTrapCc(api, ct, ot: ot, nt: nt, callV: callV)
         (mmKind == 1 && retTyId != 6) ? PureCapiNames.c4(api[48], b, callV, ct[5], em) : callV
     }
 
@@ -388,6 +396,12 @@ pub struct PureCapiOps {
         0
     }
 
+    private static fun setCurBoundsPlan(ct: inout Span<u64>, _ bPlan: Span<u32>, k: usize) {
+        if ct.count >= 45 {
+            ct[44] = k < bPlan.count ? (bPlan[k] as u64) : 0
+        }
+    }
+
     private static fun emitOneBody(
         _ api: Span<u64>, ct: inout Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>,
         instCnt: usize, cpCnt: usize, fnVal: u64, vregs: inout Span<u64>, bbs: inout Span<u64>, cpool: inout Span<u32>, phis: inout Span<u64>
@@ -398,6 +412,8 @@ pub struct PureCapiOps {
             return
         }
         let entryBb: u64 = PureCapiOps.initBlocks(api, ct, bin, instCnt: instCnt, cpCnt: cpCnt, fnVal: fnVal, &vregs, &bbs, &cpool)
+        var bPlan = Span<u32>(stack: 1024)
+        LlvmPco.computeBoundsPlan(bin, instOff: 0, instCnt: instCnt, &bPlan)
         ct[29] = 0xFFFF_FFFF
         ct[30] = entryBb
         var phiCnt: usize = 0
@@ -407,6 +423,7 @@ pub struct PureCapiOps {
             let op = (iw & 0xFF) as u32
             let tyId = ((iw >> 8) & 0xFF) as u32
             let dst = ((iw >> 16) & 0xFFFF) as u32
+            PureCapiOps.setCurBoundsPlan(&ct, bPlan, k: k)
             var res: u64 = 0
             if op == 40 {
                 res = PureCapiNames.c3(api[58], ct[19], PureCapiNames.tyOf(ct, tyId), unsafe { UnsafeRawBuffer.pointerToU64("") })

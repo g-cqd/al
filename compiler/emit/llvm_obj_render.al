@@ -231,9 +231,14 @@ pub struct LlvmObjRender {
                 C11Buf.putU32(&out, &cur, i as u32)
             }
         }
-        C11Buf.putW(&out, &cur, 0x6E756F6E2029, len: 6)
-        C11Buf.putW(&out, &cur, 0x0A7B20646E6977, len: 7)
-        C11Buf.putW(&out, &cur, 0x0A3A7972746E65, len: 7)
+        let memClass: u32 = bst.count >= 210 ? bst[209] : 0
+        LlvmObjRender.putS(") nounwind", &out, &cur)
+        if memClass == 1 {
+            LlvmObjRender.putS(" willreturn nosync memory(none)", &out, &cur)
+        } else if memClass == 2 {
+            LlvmObjRender.putS(" willreturn nosync memory(read)", &out, &cur)
+        }
+        LlvmObjRender.putS(" {\nentry:\n", &out, &cur)
     }
 
     pub static fun putTypeQuick(out: inout Span<u8>, cur: inout Span<u32>, _ ty: LlvmTy) {

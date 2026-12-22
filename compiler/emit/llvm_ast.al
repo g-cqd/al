@@ -18,6 +18,7 @@ use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
+use compiler.emit.llvm_pco
 use compiler.emit.llvm_proto
 use compiler.emit.llvm_render
 use compiler.emit.llvm_spec_guard
@@ -43,6 +44,15 @@ pub struct LlvmAstLower {
         }
         let throwsN: u32 = metadataOffset +% 4 < extra.count ? extra[metadataOffset +% 4] : 0
         bst[80] = throwsN != 0 ? AstArena.nodeToken(ast, throwsN) : 0xFFFF_FFFF
+    }
+
+    private static fun recordFnMemClass(_ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32, body: u32, _ ir: Span<u64>, _ cpool: Span<u32>, bst: inout Span<u32>) {
+        if bst.count < 210 {
+            return
+        }
+        let isDivFn: bool = (AstArena.nodeAux(ast, functionNode) & Wire.funDivFlag()) != 0
+            || LlvmProto.hasUnboundedForCond(ast, extra, blockN: body, depth: 0)
+        bst[209] = isDivFn ? 0 : LlvmPco.analyzeFnMemClass(ir, cpool, instOff: 0, instCnt: bst[0] as usize)
     }
 
     private static fun emitOneFunction(
@@ -90,6 +100,7 @@ pub struct LlvmAstLower {
         if bst.count >= 28 && bst[27] != 0 {
             LlvmRender.renderStringGlobals(src, tokens, ir, instructionCount: bst[0] as usize, &out, &cur)
         }
+        LlvmAstLower.recordFnMemClass(ast, extra, functionNode: functionNode, body: body, ir, cpool, &bst)
         LlvmObjRender.renderFunctionHeader(src, tokens, ast, extra, syms, bst, functionNode: functionNode, ownerToken: ownerToken, pOffset: pOffset, pCount: pCount, &out, &cur)
         LlvmRender.renderBody(src, tokens, ir, cpool, instructionCount: bst[0] as usize, &out, &cur)
         C11Buf.putW(&out, &cur, 0x0A0A7D, len: 3)

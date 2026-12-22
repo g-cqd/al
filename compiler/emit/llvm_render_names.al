@@ -246,7 +246,8 @@ pub struct LlvmRenderNames {
             LlvmRenderNames.putRegister(&out, &cur, dst)
             LlvmRenderNames.putS(" = ", &out, &cur)
         }
-        LlvmRenderNames.putS("call ", &out, &cur)
+        let isColdTrap: bool = ownerToken == 0xFFFF_FFDF && nameToken == 0xFFFF_FF95
+        LlvmRenderNames.putS(isColdTrap ? "call preserve_mostcc " : "call ", &out, &cur)
         LlvmRenderNames.putType(&out, &cur, returnType)
         if ownerToken == 0xFFFF_FFDE {
             C11Buf.putB(&out, &cur, 32)

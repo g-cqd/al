@@ -237,11 +237,14 @@ pub struct PureCapiSynth {
             case 0xFFFF_FF98 { "ConstantTime__select_u64" }
             case 0xFFFF_FF99 { "UnsafeRawBuffer__u64ToPointer" }
             case 0xFFFF_FF9A { "ConstantTime__wipe_bytes" }
+            case 0xFFFF_FF9B { "__al_trap_fork" }
+            case 0xFFFF_FF9C { "__al_trap_exit" }
+            case 0xFFFF_FF9D { "__al_trap_wait" }
             default { "" }
         }
     }
 
-    /// Resolves synthetic runtime tokens in `0xFFFF_FF10..0xFFFF_FF9A`.
+    /// Resolves synthetic runtime tokens in `0xFFFF_FF10..0xFFFF_FF9F`.
     pub static fun synthModernOrAtomicName(_ nameTok: u32) -> Str
     spec {
         effects no_alloc, no_recursion
@@ -269,7 +272,7 @@ pub struct PureCapiSynth {
     spec {
         effects no_alloc, no_recursion
     } {
-        if nameTok <= 0xFFFF_FF9A {
+        if nameTok <= 0xFFFF_FF9F {
             return PureCapiSynth.synthModernOrAtomicName(nameTok)
         }
         if nameTok >= 0xFFFF_FFA0 && nameTok <= 0xFFFF_FFB9 {
@@ -308,6 +311,9 @@ test "PureCapiSynth maps SIMD, Atomic, ConstantTime, and HeapBuf synthetic token
     expect(PureCapiSynth.synthHeapName(0xFFFF_FF50) == "Atomic__load")
     expect(PureCapiSynth.synthHeapName(0xFFFF_FF61) == "UnsafeRawBuffer__load_u8")
     expect(PureCapiSynth.synthHeapName(0xFFFF_FF9A) == "ConstantTime__wipe_bytes")
+    expect(PureCapiSynth.synthHeapName(0xFFFF_FF9B) == "__al_trap_fork")
+    expect(PureCapiSynth.synthHeapName(0xFFFF_FF9C) == "__al_trap_exit")
+    expect(PureCapiSynth.synthHeapName(0xFFFF_FF9D) == "__al_trap_wait")
     expect(PureCapiSynth.synthHeapName(0xFFFF_FFA0) == "Simd2__blamka")
     expect(PureCapiSynth.synthHeapName(0xFFFF_FFC0) == "Simd16__aese")
     expect(PureCapiSynth.synthHeapName(0xFFFF_FFD5) == "Simd4__sha256h")

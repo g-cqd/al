@@ -154,20 +154,21 @@ pub struct SpecEnv {
         true
     }
 
-    /// Intersects variable `k` with `[nLo, nHi]` according to `nUb`.
+    /// Intersects variable `k` with `[nLo, nHi]` according to `nUb` (preserving type-width bits `8..11`).
     pub static fun narrowVar(env: inout Span<u64>, k: u32, nLo: i64, nHi: i64, nUb: u32) {
         let b: usize = SpecEnv.findVar(env, k: k)
         if b == 0xFFFF_FFFF {
             SpecEnv.bindVar(&env, k: k, lo: nLo, hi: nHi, ub: nUb)
             return
         }
+        let tyBits: u64 = env[b +% 3] & 0x0F00
         if (nUb & 1) == 0 && ((env[b +% 3] & 1) != 0 || nLo > (env[b +% 1] as i64)) {
             env[b +% 1] = nLo as u64
-            env[b +% 3] = env[b +% 3] & 2
+            env[b +% 3] = (env[b +% 3] & 2) | tyBits
         }
         if (nUb & 2) == 0 && ((env[b +% 3] & 2) != 0 || nHi < (env[b +% 2] as i64)) {
             env[b +% 2] = nHi as u64
-            env[b +% 3] = env[b +% 3] & 1
+            env[b +% 3] = (env[b +% 3] & 1) | tyBits
         }
     }
 
@@ -269,6 +270,62 @@ pub struct SpecEnv {
         out[1] = (aHi << bLo) as u64
         out[2] = 0
         true
+    }
+
+    private static fun isWrapU8Add(_ lv: Span<u64>, _ rv: Span<u64>) -> bool {
+        ((lv[2] >> 8) & 15) == 1 && (lv[2] & 3) == 0 && (rv[2] & 3) == 0 && ((lv[1] as i64) +% (rv[1] as i64)) > 255
+    }
+
+    private static fun isWrap64Add(_ lv: Span<u64>, _ rv: Span<u64>) -> bool {
+        let ty: u64 = (lv[2] >> 8) & 15
+        (ty == 4 || ty == 8) && (lv[2] & 2) != 0 && (rv[2] & 3) == 0 && (rv[1] as i64) >= 1
+    }
+
+    /// Checks whether a wrapping `+%` / `-%` expression can wrap around its operand's concrete type width.
+    pub static fun evalWrapOverflow(op: u32, _ lv: Span<u64>, _ rv: Span<u64>, out: inout Span<u64>) -> bool {
+        if op == 57 && SpecEnv.isWrapU8Add(lv, rv) {
+            out[0] = 0
+            out[1] = 255
+            out[2] = 0
+            return true
+        }
+        if op == 57 && SpecEnv.isWrap64Add(lv, rv) {
+            out[0] = 0
+            out[1] = 0
+            out[2] = ((lv[2] >> 8) & 15) == 8 ? 3 : 18
+            return true
+        }
+        if op == 58 && (lv[2] & 3) == 0 && (lv[0] as i64) == 0 && (lv[1] as i64) == 0 && (rv[2] & 1) != 0 {
+            out[0] = 0
+            out[1] = 0
+            out[2] = 3
+            return true
+        }
+        false
+    }
+
+    private static fun isWrapZeroRefuted(op: u32, c: i64) -> bool {
+        (op == 51 && c > 0) || (op == 46 && c >= 0) || (op == 48 && c > 0)
+    }
+
+    private static fun isUnboundedBelowRefuted(_ op: u32) -> bool {
+        op == 46 || op == 51 || op == 48 || op == 49
+    }
+
+    private static fun isUnboundedAboveRefuted(_ op: u32) -> bool {
+        op == 45 || op == 50 || op == 48 || op == 49
+    }
+
+    /// Refutes an unbounded LHS interval when `op` requires a finite upper or lower bound,
+    /// OR when an unsigned wrapping `+%` wrapped past `u64.max` to `0` (`ub & 16`) and `op` claims `>= c` (`c > 0`).
+    pub static fun checkUnboundedRefutation(op: u32, ub: u64, c: i64) -> u32 {
+        if (ub & 16) != 0 && SpecEnv.isWrapZeroRefuted(op: op, c: c) {
+            return 1
+        }
+        if (ub & 2) != 0 && SpecEnv.isUnboundedAboveRefuted(op) {
+            return 1
+        }
+        ((ub & 1) != 0 && SpecEnv.isUnboundedBelowRefuted(op)) ? 1 : 0
     }
 
     /// Combines interval bounds for `*`, `*%`, `/`, `%`, and `<<` by a small constant shift.

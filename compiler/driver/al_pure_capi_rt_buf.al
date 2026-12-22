@@ -409,6 +409,12 @@ pub struct PureCapiRtBuf {
         }
     }
 
+    private static fun setColdTrapCc(_ api: Span<u64>, _ ct: Span<u64>, rbTrap: u64) {
+        if ct.count >= 44 && ct[43] == 0 && api.count >= 118 && api[117] != 0 {
+            let _cc: u64 = PureCapiRtCore.c2(api[117], rbTrap, 14)
+        }
+    }
+
     pub static fun initHeapBuf(_ api: Span<u64>, _ ct: Span<u64>, demoteAtomics: bool) {
         let empty: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         var ps = Span<u64>(stack: 4)
@@ -425,10 +431,7 @@ pub struct PureCapiRtBuf {
             let _tnr: u64 = PureCapiRtCore.c3(api[9], trapFn, 0xFFFF_FFFF, PureCapiRtCore.c3(api[8], ct[17], nrK, 0))
         }
         let rbTrap: u64 = PureCapiRtCore.defineInternalFn(api, ct, "UnsafeRawBuffer__trap", fty: trapTy)
-        let aiK: u64 = PureCapiRtCore.c2(api[7], unsafe { UnsafeRawBuffer.pointerToU64("alwaysinline") }, 12)
-        if aiK != 0 {
-            let _ra: u64 = PureCapiRtCore.c3(api[9], rbTrap, 0xFFFF_FFFF, PureCapiRtCore.c3(api[8], ct[17], aiK, 0))
-        }
+        PureCapiRtBuf.setColdTrapCc(api, ct, rbTrap: rbTrap)
         if coldK != 0 {
             let _rc: u64 = PureCapiRtCore.c3(api[9], rbTrap, 0xFFFF_FFFF, PureCapiRtCore.c3(api[8], ct[17], coldK, 0))
         }

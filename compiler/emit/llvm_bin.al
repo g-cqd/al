@@ -346,7 +346,9 @@ pub struct LlvmBinEmit {
             LlvmBinEmit.packStructFunctions(src, tokens, ast, extra, syms, stateNode: d, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
         }
         else if dk == AstKind.testDeclaration() && cur.count >= 8 && cur[7] != 0 {
-            LlvmBinEmit.packTestFunction(src, tokens, ast, extra, syms, testNode: d, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
+            if LlvmBinPack.testMatchesFilter(src, tokens, testTok: AstArena.nodeToken(ast, d), cur) {
+                LlvmBinEmit.packTestFunction(src, tokens, ast, extra, syms, testNode: d, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
+            }
         }
     }
 

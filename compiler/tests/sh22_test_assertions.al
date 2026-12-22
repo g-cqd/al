@@ -23,4 +23,12 @@ suite "Pure-al Test Assertions & Parameterized Floats" {
         expect(x * 2.0 == 1.0 || x * 2.0 == 3.0 || x * 2.0 == 5.0)
         expect(x != 1.0 && x != 2.0)
     }
+
+    test "expectTrap catches out-of-bounds Span trap in isolated child" {
+        var xs = Span<u64>(stack: 4)
+        var idx: usize = 9
+        expectTrap {
+            let _v: u64 = xs[idx]
+        }
+    }
 }

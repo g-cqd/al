@@ -287,22 +287,67 @@ pub struct PureCapiRt {
         }
     }
 
+    private static fun getOrDeclareFn(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, fty: u64) -> u64 {
+        let nameU64: u64 = unsafe { UnsafeRawBuffer.pointerToU64(name) }
+        let existing: u64 = PureCapiRtCore.c2(api[11], ct[18], nameU64)
+        existing != 0 ? existing : PureCapiRtCore.c3(api[10], ct[18], nameU64, fty)
+    }
+
+    private static fun initTrapHelpers(_ api: Span<u64>, _ ct: Span<u64>) {
+        let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
+        let fTy: u64 = PureCapiRtCore.c4(api[13], ct[4], 0, 0, 0)
+        let fDecl: u64 = PureCapiRt.getOrDeclareFn(api, ct, "fork", fty: fTy)
+        let _tf: u64 = PureCapiRtCore.defineInternalFn(api, ct, "__al_trap_fork", fty: fTy)
+        let _rf: u64 = PureCapiRtCore.c2(api[55], ct[19], PureCapiRtCore.c6(api[57], ct[19], fTy, fDecl, 0, 0, em))
+        ps[0] = ct[4]
+        let eTy: u64 = PureCapiRtCore.c4(api[13], ct[0], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0)
+        let eDecl: u64 = PureCapiRt.getOrDeclareFn(api, ct, "_exit", fty: eTy)
+        let _te: u64 = PureCapiRtCore.defineInternalFn(api, ct, "__al_trap_exit", fty: PureCapiRtCore.c4(api[13], ct[0], 0, 0, 0))
+        ca[0] = PureCapiRtCore.c3(api[24], ct[4], 0, 0)
+        let _ce: u64 = PureCapiRtCore.c6(api[57], ct[19], eTy, eDecl, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, em)
+        let _re: u64 = PureCapiRtCore.c1(api[56], ct[19])
+        ps[0] = ct[4]
+        ps[1] = ct[6]
+        ps[2] = ct[4]
+        let wTy: u64 = PureCapiRtCore.c4(api[13], ct[4], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 3, 0)
+        let wDecl: u64 = PureCapiRt.getOrDeclareFn(api, ct, "waitpid", fty: wTy)
+        let wf: u64 = PureCapiRtCore.defineInternalFn(api, ct, "__al_trap_wait", fty: PureCapiRtCore.c4(api[13], ct[1], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
+        let slot: u64 = PureCapiRtCore.c3(api[31], ct[19], ct[4], em)
+        let _st0: u64 = PureCapiRtCore.c3(api[34], ct[19], PureCapiRtCore.c3(api[24], ct[4], 0, 0), slot)
+        ca[0] = PureCapiRtCore.c2(api[5], wf, 0)
+        ca[1] = slot
+        ca[2] = PureCapiRtCore.c3(api[24], ct[4], 0, 0)
+        let _cw: u64 = PureCapiRtCore.c6(api[57], ct[19], wTy, wDecl, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 3, em)
+        let stVal: u64 = PureCapiRtCore.c4(api[33], ct[19], ct[4], slot, em)
+        let sigBits: u64 = PureCapiRtCore.c4(api[40], ct[19], stVal, PureCapiRtCore.c3(api[24], ct[4], 127, 0), em)
+        let trapped: u64 = PureCapiRtCore.c5(api[45], ct[19], 33, sigBits, PureCapiRtCore.c3(api[24], ct[4], 0, 0), em)
+        let _rw: u64 = PureCapiRtCore.c2(api[55], ct[19], trapped)
+    }
+
     /// Initializes all LLVM types, globals, and internal runtime helper functions in `modVal`.
     /// `shardMode`: bits 0..1 = shard kind (`0` monolithic, `1` shard 0, `2` shard >0),
     /// bits 4..5 = targetCode (`0` arm64, `1` x86_64, `2` wasm32), bit 6 = `--whole-program` atomic demotion,
     /// bit 7 = `--split-secrets-dmp` 32+32-bit volatile half-load/store lowering.
     pub static fun initModule(_ api: Span<u64>, ctx: u64, modVal: u64, shardMode: u32, ct: inout Span<u64>) {
+        let rawTgt: u32 = (shardMode >> 4) & 3
+        if ct.count >= 44 {
+            ct[43] = rawTgt == 2 ? 1 : 0
+        }
         PureCapiRtCore.initBaseTypes(api, ctx: ctx, modVal: modVal, shardMode: shardMode & 3, &ct)
         PureCapiRtBuf.initRawBufCore(api, ct)
         PureCapiRtBuf.initRawBufExt(api, ct, splitDmp: (shardMode & 128) != 0)
         PureCapiRtBuf.initHeapBuf(api, ct, demoteAtomics: (shardMode & 64) != 0)
         PureCapiRt.initCallTrampolines(api, ct)
-        let rawTgt: u32 = (shardMode >> 4) & 3
         let ctTgt: u32 = (rawTgt == 0 && Target.arch == .x86_64) ? 1 : rawTgt
         PureCapiRt.initConstantTime(api, ct, targetCode: ctTgt)
         PureCapiRt.initSimd16AndBits(api, ct)
         PureCapiSimd.initSimd4(api, ct)
         PureCapiSimd2.initSimd2AndAes(api, ct)
+        if rawTgt != 2 {
+            PureCapiRt.initTrapHelpers(api, ct)
+        }
     }
 
     private static fun makeConstStrGlobal(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, _ text: Str, length: u64) -> u64 {

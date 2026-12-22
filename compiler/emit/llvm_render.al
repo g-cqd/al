@@ -34,7 +34,7 @@ pub struct LlvmRender {
     }
 
     private static fun renderBinaryOrCmp(
-        _ op: LlvmOp, _ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32, out: inout Span<u8>, cur: inout Span<u32>
+        _ op: LlvmOp, _ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32, aux: u64, out: inout Span<u8>, cur: inout Span<u32>
     ) {
         LlvmRenderNames.putS("  ", &out, &cur)
         LlvmRenderNames.putRegister(&out, &cur, dst)
@@ -44,7 +44,7 @@ pub struct LlvmRender {
         }
         else {
             switch op.code {
-                case 5 { LlvmRenderNames.putS("add ", &out, &cur) }
+                case 5 { LlvmRenderNames.putS(aux == 1 ? "add nuw " : "add ", &out, &cur) }
                 case 6 { LlvmRenderNames.putS("sub ", &out, &cur) }
                 case 7 { LlvmRenderNames.putS("mul ", &out, &cur) }
                 case 8 { LlvmRenderNames.putS("udiv ", &out, &cur) }
@@ -361,7 +361,7 @@ pub struct LlvmRender {
             return
         }
         if LlvmRender.isBinOrCmpOp(op.code) {
-            LlvmRender.renderBinaryOrCmp(op, ty, dst, lhs, rhs, &out, &cur)
+            LlvmRender.renderBinaryOrCmp(op, ty, dst, lhs, rhs, aux: aux, &out, &cur)
             return
         }
         if LlvmRender.isMemOrCastOp(op.code) {

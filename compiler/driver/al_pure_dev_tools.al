@@ -217,6 +217,23 @@ pub struct PureDevTools {
         }
     }
 
+    /// Packs up to `maxBytes` ASCII bytes of `s` into `dst[lenSlot + 1...]` when `active` is true and `s != "out.ll"`.
+    pub static fun packFilterWords(active: bool, _ s: Str, dst: inout Span<u32>, lenSlot: usize, maxBytes: usize) {
+        if !active || lenSlot >= dst.count || PureFS.strEquals(s, "out.ll") {
+            return
+        }
+        let nRaw: usize = PureFS.strLength(s)
+        let capWords: usize = dst.count > lenSlot +% 1 ? (dst.count -% lenSlot -% 1) : 0
+        let lim0: usize = nRaw < maxBytes ? nRaw : maxBytes
+        let n: usize = lim0 < capWords *% 4 ? lim0 : capWords *% 4
+        dst[lenSlot] = n as u32
+        for k in 0..n {
+            let wIdx: usize = lenSlot +% 1 +% (k / 4)
+            let b = unsafe { UnsafeRawBuffer.stringByte(s, at: k as u64) } as u32
+            dst[wIdx] = dst[wIdx] | (b << (((k & 3) *% 8) as u32))
+        }
+    }
+
     private static fun mutateOpByte(_ kind: u32) -> u8 {
         if kind == 45 || kind == 50 {
             return '>'

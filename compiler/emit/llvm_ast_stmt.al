@@ -308,7 +308,16 @@ pub struct LlvmAstStmt {
             case 15 { LlvmAstStmt.lowerSwitch(src, tokens, ast, extra, syms, &lvars, node, tailReturn: tailReturn, &ir, &bst, &cpool) }
             case 17 { LlvmAstStmt.lowerForRange(src, tokens, ast, extra, syms, &lvars, node, &ir, &bst, &cpool) }
             case 18 { LlvmAstStmt.lowerForCondition(src, tokens, ast, extra, syms, &lvars, node, &ir, &bst, &cpool) }
-            case 23 { LlvmAstHelpers.pushDefer(ast, deferNode: node, &bst) }
+            case 23 {
+                if AstArena.nodeAux(ast, node) == 2 {
+                    var meta = Span<u32>(stack: 4)
+                    LlvmStmtCf.beginExpectTrap(&ir, &bst, &cpool, &meta)
+                    LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, AstArena.nodeA(ast, node), tailReturn: false, &ir, &bst, &cpool)
+                    LlvmStmtCf.finishExpectTrap(meta, &ir, &bst, &cpool)
+                } else {
+                    LlvmAstHelpers.pushDefer(ast, deferNode: node, &bst)
+                }
+            }
             case 47 { LlvmAstStmt.lowerForIn(src, tokens, ast, extra, syms, &lvars, node, &ir, &bst, &cpool) }
             case 48 {
                 let sn: u32 = AstArena.nodeA(ast, node)

@@ -208,16 +208,18 @@ pub struct PureCapiDecl {
         PureCapiNames.c4(api[op >= 47 ? ((17 +% op) as usize) : ((30 +% op) as usize)], b, lhsV, rhsV, em)
     }
 
-    /// Lowers a single-index GEP with optional runtime bounds trap (`aux != 0`).
+    /// Lowers a single-index GEP with optional runtime bounds trap (`aux != 0`) and high-water coalescing (`ct[44]`).
     pub static fun lowerCheckedGep(
         _ api: Span<u64>, ct: inout Span<u64>, fnVal: u64, _ vregs: Span<u64>, bbs: inout Span<u64>, ty: u64, lhs: u32, rhs: u32, aux: u64
     ) -> u64 {
         let b: u64 = ct[19]
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let idxV: u64 = PureCapiDecl.resolveOp(api, ct, fnVal, vregs, rhs, 5)
-        if aux != 0 {
+        let bPlan: u64 = ct.count >= 45 ? ct[44] : 0
+        if aux != 0 && bPlan != 1 {
             let lenV: u64 = PureCapiDecl.resolveOp(api, ct, fnVal, vregs, aux as u32, 5)
-            let inBounds: u64 = PureCapiNames.c5(api[45], b, 36, idxV, lenV, em)
+            let chkIdx: u64 = (bPlan & 0x8000_0000) != 0 ? PureCapiNames.c3(api[24], ct[5], bPlan & 0x7FFF_FFFF, 0) : idxV
+            let inBounds: u64 = PureCapiNames.c5(api[45], b, 36, chkIdx, lenV, em)
             PureCapiDecl.emitTrapGuard(api, &ct, fnVal: fnVal, &bbs, condOk: inBounds)
         }
         var iv = Span<u64>(stack: 2)

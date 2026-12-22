@@ -94,6 +94,13 @@ pub struct SpecEval {
         ((lv[2] | rv[2]) & 4) | ((bothVary && !bothSimple) ? 4 : 0)
     }
 
+    private static fun tryWrapOrMask(op: u32, lOk: bool, rOk: bool, _ lv: Span<u64>, _ rv: Span<u64>, out: inout Span<u64>) -> bool {
+        if op == 65 && rOk && SpecEval.isMaskConst(rv) {
+            return SpecEval.evalMaskAnd(lOk: lOk, lv, rv, &out)
+        }
+        (op == 57 || op == 58) && lOk && rOk && SpecEnv.evalWrapOverflow(op: op, lv, rv, &out)
+    }
+
     /// Evaluates a binary arithmetic/bitwise/shift expression interval into `out`.
     pub static fun evalBinaryInterval(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, node: u32, depth: u32, out: inout Span<u64>
@@ -105,8 +112,8 @@ pub struct SpecEval {
         let rhsN: u32 = AstArena.nodeB(ast, node)
         let lOk: bool = SpecEval.evalInterval(src, tokens, ast, extra, env, node: lhsN, depth: depth +% 1, &lv)
         let rOk: bool = SpecEval.evalInterval(src, tokens, ast, extra, env, node: rhsN, depth: depth +% 1, &rv)
-        if op == 65 && rOk && SpecEval.isMaskConst(rv) {
-            return SpecEval.evalMaskAnd(lOk: lOk, lv, rv, &out)
+        if SpecEval.tryWrapOrMask(op: op, lOk: lOk, rOk: rOk, lv, rv, &out) {
+            return true
         }
         if !lOk || !rOk || (lv[2] & 3) != 0 || (rv[2] & 3) != 0 {
             return false
@@ -120,6 +127,14 @@ pub struct SpecEval {
         false
     }
 
+    private static fun shouldPropagateSignedWrapTernary(_ ast: Span<u32>, node: u32, _ tv: Span<u64>, _ ev: Span<u64>) -> bool {
+        if ((tv[2] & 3) != 3 && (ev[2] & 3) != 3) || (tv[2] & 4) != 0 || (ev[2] & 4) != 0 {
+            return false
+        }
+        let condN: u32 = AstArena.nodeA(ast, node)
+        AstArena.nodeKind(ast, condN) == AstKind.binary() && AstArena.nodeAux(ast, condN) == 45
+    }
+
     /// Evaluates a ternary expression `c ? t : e` by joining both arm intervals.
     pub static fun evalTernaryInterval(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, node: u32, depth: u32, out: inout Span<u64>
@@ -130,13 +145,17 @@ pub struct SpecEval {
         }
         var tv = Span<u64>(stack: 4)
         var ev = Span<u64>(stack: 4)
-        if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: extra[pair], depth: depth +% 1, &tv) {
-            return false
-        }
-        if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: extra[pair +% 1], depth: depth +% 1, &ev) {
+        if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: extra[pair], depth: depth +% 1, &tv)
+            || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: extra[pair +% 1], depth: depth +% 1, &ev) {
             return false
         }
         if (tv[2] & 3) != 0 || (ev[2] & 3) != 0 {
+            if SpecEval.shouldPropagateSignedWrapTernary(ast, node: node, tv, ev) {
+                out[0] = 0
+                out[1] = 0
+                out[2] = 3
+                return true
+            }
             return false
         }
         let t0 = tv[0] as i64
@@ -250,17 +269,6 @@ pub struct SpecEval {
             return true
         }
         false
-    }
-
-    /// Refutes an unbounded LHS interval when `op` requires a finite upper or lower bound.
-    pub static fun checkUnboundedRefutation(op: u32, ub: u64) -> u32 {
-        if (ub & 2) != 0 && (op == 45 || op == 50 || op == 48 || op == 49) {
-            return 1
-        }
-        if (ub & 1) != 0 && (op == 46 || op == 51 || op == 48 || op == 49) {
-            return 1
-        }
-        0
     }
 
     private static fun checkDisjunctBound(
@@ -406,7 +414,25 @@ pub struct SpecEval {
         SpecEval.applyOneRequireCmp(src, tokens, ast, op: op, lhs: lhs, rhs: rhs, &env)
     }
 
-    /// Seeds a parameter in `env` with sound type-derived interval bounds (`u8..usize`, `i8..i32`, `bool`).
+    private static fun seedSignedParam(_ src: Span<u8>, tk: u64, k: u32, env: inout Span<u64>) {
+        if AstArena.tokenMatches(src, tk, b"i8") {
+            SpecEnv.bindVar(&env, k: k, lo: -128, hi: 127, ub: 5 << 8)
+        }
+        else if AstArena.tokenMatches(src, tk, b"i16") {
+            SpecEnv.bindVar(&env, k: k, lo: -32_768, hi: 32_767, ub: 6 << 8)
+        }
+        else if AstArena.tokenMatches(src, tk, b"i32") {
+            SpecEnv.bindVar(&env, k: k, lo: -2_147_483_648, hi: 2_147_483_647, ub: 7 << 8)
+        }
+        else if AstArena.tokenMatches(src, tk, b"i64") || AstArena.tokenMatches(src, tk, b"isize") {
+            SpecEnv.bindVar(&env, k: k, lo: 0, hi: 0, ub: 3 | (8 << 8))
+        }
+        else {
+            SpecEnv.bindVar(&env, k: k, lo: 0, hi: 0, ub: 3)
+        }
+    }
+
+    /// Seeds a parameter in `env` with sound type-derived interval bounds (`u8..usize`, `i8..i64`, `bool`).
     pub static fun seedTypedParam(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, paramNode: u32, env: inout Span<u64>) {
         let k: u32 = SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, paramNode))
         let tyN: u32 = AstArena.nodeA(ast, paramNode)
@@ -417,31 +443,22 @@ pub struct SpecEval {
         }
         let tk: u64 = tokens[ti]
         if AstArena.tokenMatches(src, tk, b"u8") {
-            SpecEnv.bindVar(&env, k: k, lo: 0, hi: 255, ub: 0)
+            SpecEnv.bindVar(&env, k: k, lo: 0, hi: 255, ub: 1 << 8)
         }
         else if AstArena.tokenMatches(src, tk, b"u16") {
-            SpecEnv.bindVar(&env, k: k, lo: 0, hi: 65_535, ub: 0)
+            SpecEnv.bindVar(&env, k: k, lo: 0, hi: 65_535, ub: 2 << 8)
         }
         else if AstArena.tokenMatches(src, tk, b"u32") {
-            SpecEnv.bindVar(&env, k: k, lo: 0, hi: 4_294_967_295, ub: 0)
+            SpecEnv.bindVar(&env, k: k, lo: 0, hi: 4_294_967_295, ub: 3 << 8)
         }
         else if AstArena.tokenMatches(src, tk, b"u64") || AstArena.tokenMatches(src, tk, b"usize") {
-            SpecEnv.bindVar(&env, k: k, lo: 0, hi: 0, ub: 2)
+            SpecEnv.bindVar(&env, k: k, lo: 0, hi: 0, ub: 2 | (4 << 8))
         }
         else if AstArena.tokenMatches(src, tk, b"bool") {
             SpecEnv.bindVar(&env, k: k, lo: 0, hi: 1, ub: 0)
         }
-        else if AstArena.tokenMatches(src, tk, b"i8") {
-            SpecEnv.bindVar(&env, k: k, lo: -128, hi: 127, ub: 0)
-        }
-        else if AstArena.tokenMatches(src, tk, b"i16") {
-            SpecEnv.bindVar(&env, k: k, lo: -32_768, hi: 32_767, ub: 0)
-        }
-        else if AstArena.tokenMatches(src, tk, b"i32") {
-            SpecEnv.bindVar(&env, k: k, lo: -2_147_483_648, hi: 2_147_483_647, ub: 0)
-        }
         else {
-            SpecEnv.bindVar(&env, k: k, lo: 0, hi: 0, ub: 3)
+            SpecEval.seedSignedParam(src, tk: tk, k: k, &env)
         }
     }
 }

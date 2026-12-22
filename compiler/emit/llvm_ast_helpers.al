@@ -288,7 +288,8 @@ pub struct LlvmAstHelpers {
         LlvmBuilder.br(&ir, &bst, to: lc)
         LlvmBuilder.label(&ir, &bst, lc)
         let iv: LlvmVal = LlvmBuilder.load(&ir, &bst, slot, LlvmTy.i64())
-        let cmp: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.fromCode(AstArena.nodeAux(ast, node) != 0 ? 18 : 17), iv, hi)
+        let isIncl: bool = (AstArena.nodeAux(ast, node) & 1) != 0
+        let cmp: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.fromCode(isIncl ? 18 : 17), iv, hi)
         LlvmBuilder.conditionBranch(&ir, &bst, cmp, thenL: lb, elseL: le)
         LlvmBuilder.pushLoop(&bst, contL: ls, endL: le)
         LlvmBuilder.label(&ir, &bst, lb)
@@ -298,7 +299,7 @@ pub struct LlvmAstHelpers {
         outRegs[0] = slot.reg
         outRegs[1] = iv.reg
         if outRegs.count >= 3 {
-            outRegs[2] = (AstArena.nodeAux(ast, node) == 0 && (bst.count < 82 || bst[81] == 0)) ? 1 : 0
+            outRegs[2] = (!isIncl && (bst.count < 82 || bst[81] == 0)) ? 1 : 0
         }
     }
 

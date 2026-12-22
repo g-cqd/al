@@ -94,6 +94,16 @@ pub struct LlvmBuilder {
         LlvmVal(reg: r, ty: common)
     }
 
+    /// Emits an unsigned no-wrap addition (`add nuw`) after proving non-overflow and CT-6 non-secret status.
+    pub static fun binopNuw(ir: inout Span<u64>, bst: inout Span<u32>, _ lhs: LlvmVal, _ rhs: LlvmVal) -> LlvmVal {
+        let common: LlvmTy = LlvmBuilder.binCommonType(lhs, rhs)
+        let a: LlvmVal = LlvmBuilderCore.coerce(&ir, &bst, lhs, to: common)
+        let b: LlvmVal = LlvmBuilderCore.coerce(&ir, &bst, rhs, to: common)
+        let r: u32 = LlvmBuilderCore.nextVirtualRegister(&bst)
+        LlvmBuilderCore.push(&ir, &bst, LlvmOp.add(), common, dst: r, lhs: a.reg, rhs: b.reg, aux: 1)
+        LlvmVal(reg: r, ty: common)
+    }
+
     /// Emits a type-checked comparison (signed/unsigned integer or IEEE-754 ordered float), returning `i1`.
     pub static fun icmp(ir: inout Span<u64>, bst: inout Span<u32>, _ op: LlvmOp, _ lhs: LlvmVal, _ rhs: LlvmVal) -> LlvmVal {
         let common: LlvmTy = LlvmBuilder.binCommonType(lhs, rhs)

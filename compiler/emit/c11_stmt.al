@@ -103,7 +103,7 @@ pub struct C11StmtEmit {
         _ node: u32, out: inout Span<u8>, cur: inout Span<u32>
     ) {
         let ivarToken: u32 = AstArena.nodeToken(ast, node)
-        let isIncl: bool = AstArena.nodeAux(ast, node) != 0
+        let isIncl: bool = (AstArena.nodeAux(ast, node) & 1) != 0
         let pair = AstArena.nodeA(ast, node) as usize
         let lo: u32 = pair < extra.count ? extra[pair] : 0
         let hi: u32 = pair +% 1 < extra.count ? extra[pair +% 1] : 0

@@ -153,6 +153,39 @@ pub struct LlvmBinPack {
         }
     }
 
+    private static fun filterByteAt(_ cur: Span<u32>, _ idx: usize) -> u8 {
+        let wIdx: usize = 15 +% (idx / 4)
+        wIdx < cur.count ? (((cur[wIdx] >> (((idx & 3) *% 8) as u32)) & 0xFF) as u8) : 0
+    }
+
+    /// Checks whether a test declaration's string literal name matches the optional packed `--filter` pattern in `cur[14..31]`.
+    pub static fun testMatchesFilter(_ src: Span<u8>, _ tokens: Span<u64>, testTok: u32, _ cur: Span<u32>) -> bool {
+        if cur.count < 16 || cur[14] == 0 || (testTok as usize) >= tokens.count {
+            return true
+        }
+        let pLen = cur[14] as usize
+        let tok: u64 = tokens[testTok as usize]
+        let off: usize = tokenOffset(tok)
+        let len: usize = tokenLength(tok)
+        if len < pLen || off +% len > src.count {
+            return false
+        }
+        let lim: usize = len -% pLen +% 1
+        for s in 0..lim {
+            var ok = true
+            for k in 0..pLen {
+                if src[off +% s +% k] != LlvmBinPack.filterByteAt(cur, k) {
+                    ok = false
+                    break
+                }
+            }
+            if ok {
+                return true
+            }
+        }
+        false
+    }
+
     /// Selects whether a `target(scalar|neon|avx2|avx512)` function variant should be emitted for the active target.
     pub static fun shouldEmitTargetVariant(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -197,4 +230,14 @@ test "LlvmBinPack packs 0xA1F0 headers and writes binary IR records cleanly" {
     var cur = Span<u32>(stack: 2)
     LlvmBinPack.writeRecord(hdr, 11, 0, 22, 33, ir, cpool, &out, &cur)
     expect(cur[0] == 5 && out[0] == hdr && out[1] == 11 && out[3] == 22 && out[4] == 33)
+    let tsrc: Span<u8> = "\"alpha_beta_test\""
+    var ttoks = Span<u64>(stack: 2)
+    ttoks[0] = ((4 as u64) << 56) | ((17 as u64) << 32) | 0
+    var fcur = Span<u32>(stack: 32)
+    expect(LlvmBinPack.testMatchesFilter(tsrc, ttoks, testTok: 0, fcur))
+    fcur[14] = 4
+    fcur[15] = 0x6174_6562
+    expect(LlvmBinPack.testMatchesFilter(tsrc, ttoks, testTok: 0, fcur))
+    fcur[15] = 0x7A7A_7A7A
+    expect(!LlvmBinPack.testMatchesFilter(tsrc, ttoks, testTok: 0, fcur))
 }

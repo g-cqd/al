@@ -89,9 +89,10 @@ pub struct PureLlvmLink {
         var useList = false
         args[0] = unsafe { UnsafeRawBuffer.pointerToU64("/usr/bin/clang") }
         args[1] = unsafe { UnsafeRawBuffer.pointerToU64("-rdynamic") }
-        args[2] = unsafe { UnsafeRawBuffer.pointerToU64("-o") }
-        args[3] = unsafe { UnsafeRawBuffer.pointerToU64(outExe) }
-        var aIdx: usize = 4
+        args[2] = unsafe { UnsafeRawBuffer.pointerToU64("-Wl,--gc-sections") }
+        args[3] = unsafe { UnsafeRawBuffer.pointerToU64("-o") }
+        args[4] = unsafe { UnsafeRawBuffer.pointerToU64(outExe) }
+        var aIdx: usize = 5
         if lim > 16 && PureLlvmLink.writeObjListFile(objPtrs, objCount: lim, outExe, &listPath) {
             useList = true
             atPath[0] = 64
@@ -148,7 +149,8 @@ pub struct PureLlvmLink {
         args[7] = unsafe { UnsafeRawBuffer.pointerToU64("-syslibroot") }
         args[8] = unsafe { UnsafeRawBuffer.pointerToU64(sdk) }
         args[9] = unsafe { UnsafeRawBuffer.pointerToU64("-lSystem") }
-        var aIdx: usize = (linkFlags & 1) != 0 ? PureLlvmLink.appendMacUIFrameworks(&args, at: 10) : 10
+        args[10] = unsafe { UnsafeRawBuffer.pointerToU64("-dead_strip") }
+        var aIdx: usize = (linkFlags & 1) != 0 ? PureLlvmLink.appendMacUIFrameworks(&args, at: 11) : 11
         args[aIdx] = unsafe { UnsafeRawBuffer.pointerToU64("-o") }
         args[aIdx +% 1] = unsafe { UnsafeRawBuffer.pointerToU64(outExe) }
         aIdx +%= 2

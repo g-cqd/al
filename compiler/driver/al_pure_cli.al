@@ -18,6 +18,11 @@ use compiler.semir.pipeline
 
 /// Pure-`al` CLI orchestrator driving the 35-module self-hosted compiler without any C shim.
 pub struct PureCli {
+    private static fun isValueFlag(_ arg: Str) -> bool {
+        PureFS.strEquals(arg, "-o") || PureFS.strEquals(arg, "--cache") || PureFS.strEquals(arg, "--target")
+            || PureFS.strEquals(arg, "--query") || PureFS.strEquals(arg, "--filter")
+    }
+
     private static fun loadExplicitFiles(
         argc: i32, _ argv: Str, firstArg: usize,
         pathPool: inout Span<u8>, pathOffs: inout Span<u32>,
@@ -30,7 +35,7 @@ pub struct PureCli {
         let nArgs = argc as usize
         for i < nArgs limit 1024 {
             let arg: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
-            if PureFS.strEquals(arg, "-o") || PureFS.strEquals(arg, "--cache") || PureFS.strEquals(arg, "--target") {
+            if PureCli.isValueFlag(arg) {
                 i +%= 2
                 continue
             }
@@ -279,6 +284,7 @@ pub struct PureCli {
         var bcur = Span<u32>(stack: 32)
         let targetMeta: u32 = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0)
         bcur[10] = targetMeta
+        PureDevTools.packFilterWords(active: modeCode == 8, outPath, &bcur, lenSlot: 14, maxBytes: 64)
         let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(unsafe { UnsafeRawBuffer.u64ToPointer((fileMeta[8196] as u64) | ((fileMeta[8197] as u64) << 32)) }, fileCount > 256 ? 131_072 : 40_960) }
         let cacheDir: Str = unsafe { UnsafeRawBuffer.u64ToPointer((fileMeta[8194] as u64) | ((fileMeta[8195] as u64) << 32)) }
         let symCnt: u32 = fileMeta[8199]

@@ -27,8 +27,8 @@ pub struct Wire {
     pub static fun funTargetShift() -> u32 { 12 }
     /// Function `aux`: `effects no_recursion` flag (bit 15 = `0x8000`, disjoint from bits 0..14).
     pub static fun funNoRecursionFlag() -> u32 { 0x8000 }
-    /// Function `aux`: `effects div` flag (bit 9 = `512`, disjoint from operator code bits 5..7).
-    pub static fun funDivFlag() -> u32 { 512 }
+    /// Function `aux`: `effects div` flag (bit 11 = `2048`, disjoint from bit 9 `hasSpec = 512` and operator code bits 5..7).
+    pub static fun funDivFlag() -> u32 { 2048 }
 
     /// Struct `aux`: the struct was declared `linear`.
     pub static fun structLinearFlag() -> u32 { 16 }

@@ -235,6 +235,47 @@ pub struct LlvmStmtCf {
         LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, scrutN, &ir, &bst, &cpool)
     }
 
+    /// Emits the fork prologue for `expectTrap { ... }`, entering the child block and recording `[pidReg, lParent, lOk]` in `meta`.
+    pub static fun beginExpectTrap(
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, meta: inout Span<u32>
+    ) {
+        var ar = Span<u32>(stack: 2)
+        var at = Span<u32>(stack: 2)
+        let pid: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF9B, ar, at, argc: 0, returnType: LlvmTy.i32())
+        let isChild: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpEquals(), pid, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), 0))
+        let lChild: u32 = LlvmBuilder.nextLabel(&bst)
+        let lParent: u32 = LlvmBuilder.nextLabel(&bst)
+        let lOk: u32 = LlvmBuilder.nextLabel(&bst)
+        meta[0] = pid.reg
+        meta[1] = lParent
+        meta[2] = lOk
+        LlvmBuilder.conditionBranch(&ir, &bst, isChild, thenL: lChild, elseL: lParent)
+        LlvmBuilder.label(&ir, &bst, lChild)
+    }
+
+    /// Emits the child `_exit(0)` and parent `waitpid` trap check for `expectTrap { ... }`.
+    pub static fun finishExpectTrap(
+        _ meta: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) {
+        var ar = Span<u32>(stack: 2)
+        var at = Span<u32>(stack: 2)
+        if bst[3] == 0 {
+            let _ex: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF9C, ar, at, argc: 0, returnType: LlvmTy.voidType())
+            LlvmBuilder.br(&ir, &bst, to: meta[2])
+        }
+        LlvmBuilder.label(&ir, &bst, meta[1])
+        ar[0] = meta[0]
+        at[0] = LlvmTy.i32().id
+        let trapped: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF9D, ar, at, argc: 1, returnType: LlvmTy.i1())
+        bst[76] = 1
+        let lFail: u32 = LlvmBuilder.nextLabel(&bst)
+        LlvmBuilder.conditionBranch(&ir, &bst, trapped, thenL: meta[2], elseL: lFail)
+        LlvmBuilder.label(&ir, &bst, lFail)
+        LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 1), into: LlvmVal(reg: bst[75], ty: LlvmTy.pointerType()), ty: LlvmTy.i1())
+        LlvmBuilder.br(&ir, &bst, to: meta[2])
+        LlvmBuilder.label(&ir, &bst, meta[2])
+    }
+
     /// Emits the terminator for a `try`-defer cleanup stub (branches to `catch` or returns default value).
     pub static fun finishTryDeferStub(catchTag: u32, ir: inout Span<u64>, bst: inout Span<u32>) {
         if catchTag != 0 {
