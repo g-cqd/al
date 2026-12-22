@@ -99,6 +99,38 @@ SUITES=(
     compiler/verify/simd_dfa_synth.al
     compiler/verify/spec_verify_eval.al
     compiler/verify/target_facts.al
+    compiler/analyze/cfg.al
+    compiler/analyze/deadcode.al
+    compiler/ast/parse_mod.al
+    compiler/driver/al_pure_cli_aux.al
+    compiler/driver/al_pure_fe_par.al
+    compiler/driver/al_pure_fs.al
+    compiler/driver/al_pure_lint_dir.al
+    compiler/driver/al_pure_llvm_link.al
+    compiler/driver/al_pure_lsp_ext.al
+    compiler/driver/al_pure_tools.al
+    compiler/emit/c11_expr.al
+    compiler/emit/c11_rt.al
+    compiler/emit/c11_stmt.al
+    compiler/emit/llvm_ast.al
+    compiler/emit/llvm_ast_helpers.al
+    compiler/emit/llvm_async.al
+    compiler/emit/llvm_expr_emit.al
+    compiler/emit/llvm_expr_init.al
+    compiler/emit/llvm_expr_p3.al
+    compiler/emit/llvm_expr_p4.al
+    compiler/emit/llvm_proto.al
+    compiler/emit/llvm_render.al
+    compiler/emit/llvm_obj_render.al
+    compiler/emit/llvm_spec_guard.al
+    compiler/emit/llvm_str_ops2.al
+    compiler/emit/string_decode.al
+    compiler/lint/al_style_io.al
+    compiler/lint/al_style_smoke.al
+    compiler/lint/format_helpers_emit.al
+    compiler/semir/lower_expr.al
+    compiler/verify/ownership_env.al
+    compiler/verify/protocol_axiom_tests.al
     compiler/tests/sh17_structs_enums_throws.al
     compiler/tests/sh19_slices_forin_decomp.al
     compiler/tests/sh22_test_assertions.al

@@ -430,3 +430,14 @@ pub struct LlvmExprP3 {
         99
     }
 }
+
+test "LlvmExprP3 SIMD method arg & return type decoders are consistent" {
+    let rVoid: LlvmTy = LlvmExprP3.simd16ReturnType(0xFFFF_FFCE)
+    let rI32: LlvmTy = LlvmExprP3.simd16ReturnType(0xFFFF_FFC3)
+    let rBool: LlvmTy = LlvmExprP3.simd16ReturnType(0xFFFF_FFE6)
+    let rVec: LlvmTy = LlvmExprP3.simd16ReturnType(0xFFFF_FF61)
+    let a4: LlvmTy = LlvmExprP3.simd4MethodArgType(0xFFFF_FFD3, argIdx: 0, rawTy: LlvmTy.i32())
+    let af: LlvmTy = LlvmExprP3.simd4F32MethodArgType(0xFFFF_FF25, argIdx: 0, rawTy: LlvmTy.f32())
+    expect(rVoid.id == 0 && rI32.id == LlvmTy.i32().id && rBool.id == LlvmTy.i1().id && rVec.id == LlvmTy.simd16().id)
+    expect(a4.id == LlvmTy.i32().id && af.id == LlvmTy.i32().id)
+}

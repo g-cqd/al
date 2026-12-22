@@ -171,5 +171,9 @@ pub struct PureLlvmLink {
     pub static fun linkMachOMulti(_ objPtrs: Span<u64>, objCount: usize, _ outExe: Str) -> i32 {
         PureLlvmLink.linkMachOMultiWithFlags(objPtrs, objCount: objCount, outExe, linkFlags: 0)
     }
+}
 
+test "PureLlvmLink locates macOS SDK path cleanly" {
+    let sdk: Str = PureLlvmLink.findMacOSSdk()
+    expect(PureFS.strLength(sdk) > 0)
 }

@@ -376,3 +376,16 @@ pub struct LlvmObjRender {
         }
     }
 }
+
+test "LlvmObjRender formats registers, types and objectZero/objectUndef IR cleanly" {
+    var out = Span<u8>(stack: 128)
+    var cur = Span<u32>(stack: 2)
+    cur[0] = 0
+    LlvmObjRender.putRegister(&out, &cur, 7)
+    LlvmObjRender.putS(":", &out, &cur)
+    LlvmObjRender.putTypeQuick(&out, &cur, LlvmTy.i64())
+    expect(cur[0] == 7 && out[0] == 37 && out[1] == 118 && out[2] == 55 && out[4] == 105)
+    cur[0] = 0
+    LlvmObjRender.renderObjectOrError(LlvmOp.objectZero(), LlvmTy.userObject(), dst: 1, lhs: 0, rhs: 0, aux: 1, &out, &cur)
+    expect(cur[0] > 20)
+}

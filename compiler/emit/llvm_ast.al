@@ -240,3 +240,21 @@ pub fun al_emit_llvm_ast(
 ) -> usize {
     LlvmAstLower.emitModule(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, &out, &cur)
 }
+
+test "LlvmAstLower emits valid LLVM IR text for a minimal empty module" {
+    let src: Span<u8> = b"mod m\n"
+    var toks = Span<u64>(stack: 4)
+    toks[0] = (0 as u64) | ((3 as u64) << 32) | ((1 as u64) << 56)
+    toks[1] = (4 as u64) | ((1 as u64) << 32) | ((1 as u64) << 56)
+    var ast = Span<u32>(stack: 32)
+    var extra = Span<u32>(stack: 16)
+    var st = Span<u32>(stack: 8)
+    AstArena.initializeState(&st)
+    let root: u32 = AstArena.alloc(&ast, &st, kind: AstKind.moduleNode(), aux: 0, tok: 1, a: 0, b: 0)
+    var syms = Span<u64>(stack: 16)
+    var out = Span<u8>(stack: 32_768)
+    var cur = Span<u32>(stack: 2)
+    cur[0] = 0
+    let n: usize = LlvmAstLower.emitModule(src, toks, ast, extra, syms, symbolCount: 0, moduleRoot: root, &out, &cur)
+    expect(n > 100)
+}

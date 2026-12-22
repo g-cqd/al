@@ -414,3 +414,11 @@ pub struct PureFS {
         sorted == n ? n : 0
     }
 }
+
+test "PureFS string length, equality and monotonic clock work accurately" {
+    expect(PureFS.strLength("compiler") == 8 && PureFS.strLength("") == 0)
+    expect(PureFS.strEquals("al", "al") && !PureFS.strEquals("al", "a"))
+    let t0: u64 = PureFS.nowNs()
+    let t1: u64 = PureFS.nowNs()
+    expect(t1 >= t0 && t0 > 0)
+}

@@ -11,6 +11,7 @@ proven mod compiler.emit.llvm_spec_guard
 
 use compiler.ast.arena
 use compiler.emit.llvm_builder
+use compiler.emit.llvm_expr_init
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
 use compiler.parser.cursor
@@ -111,4 +112,21 @@ pub struct LlvmSpecGuard {
             }
         }
     }
+}
+
+test "LlvmSpecGuard accepts pure binary comparison and rejects empty/CT non-count predicates" {
+    let src: Span<u8> = b"1 < 2"
+    var toks = Span<u64>(stack: 4)
+    toks[0] = (0 as u64) | ((1 as u64) << 32) | ((3 as u64) << 56)
+    toks[1] = (2 as u64) | ((1 as u64) << 32) | ((48 as u64) << 56)
+    toks[2] = (4 as u64) | ((1 as u64) << 32) | ((3 as u64) << 56)
+    var ast = Span<u32>(stack: 24)
+    var st = Span<u32>(stack: 8)
+    AstArena.initializeState(&st)
+    let lhsN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 0, a: 0, b: 0)
+    let rhsN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 2, a: 0, b: 0)
+    let cmpN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary(), aux: 48, tok: 1, a: lhsN, b: rhsN)
+    expect(!LlvmSpecGuard.isSafeAtomicPred(src, toks, ast, exprN: 0, isCtFn: false))
+    expect(!LlvmSpecGuard.isSafeAtomicPred(src, toks, ast, exprN: cmpN, isCtFn: true))
+    expect(LlvmSpecGuard.isSafeAtomicPred(src, toks, ast, exprN: cmpN, isCtFn: false))
 }

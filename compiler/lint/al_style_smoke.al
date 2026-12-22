@@ -72,3 +72,7 @@ pub struct AlStyleSmoke {
 }
 
 pub fun main() -> i32 { AlStyleSmoke.runAll() }
+
+test "AlStyleSmoke end-to-end formatting, idempotence, lint & config smoke" {
+    expect(AlStyleSmoke.runAll() == 0)
+}

@@ -453,3 +453,14 @@ pub struct FormatEmit {
         pos
     }
 }
+
+test "FormatEmit detects redundant void return, doc comments, pub decls and closing delims" {
+    let v: Span<u8> = b"-> void {"
+    expect(FormatEmit.isRedundantVoidAt(v, at: 0, to: v.count))
+    expect(FormatEmit.skipRedundantVoid(v, at: 0, to: v.count) == 7)
+    let d: Span<u8> = b"/// doc"
+    let p: Span<u8> = b"pub fun f()"
+    expect(FormatEmit.startsWithDocComment(d, from: 0, to: d.count))
+    expect(FormatEmit.startsWithPubDecl(p, from: 0, to: p.count))
+    expect(FormatEmit.isClosingDelim(125) && FormatEmit.isClosingDelim(41) && !FormatEmit.isClosingDelim(65))
+}

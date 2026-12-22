@@ -406,3 +406,12 @@ pub struct LlvmExprP4 {
         LlvmBuilder.coerce(&ir, &bst, callV, to: expTy)
     }
 }
+
+test "LlvmExprP4 raw buffer element sizes, types and synthetic token mappings are consistent" {
+    expect(LlvmExprP4.rawBufElemBytes(0) == 1 && LlvmExprP4.rawBufElemBytes(1) == 4 && LlvmExprP4.rawBufElemBytes(2) == 8)
+    expect(LlvmExprP4.rawBufElemBytes(3) == 2 && LlvmExprP4.rawBufElemBytes(4) == 4 && LlvmExprP4.rawBufElemBytes(5) == 8)
+    expect(LlvmExprP4.rawBufElemTy(0).id == LlvmTy.i8().id && LlvmExprP4.rawBufElemTy(2).id == LlvmTy.i64().id)
+    expect(LlvmExprP4.rawBufSpanTy(0).id == LlvmTy.spanU8().id && LlvmExprP4.rawBufSpanTy(1).id == LlvmTy.spanU32().id)
+    expect(LlvmExprP4.rawBufBaseSlot(6) == 1 && LlvmExprP4.rawBufBaseSlot(7) == 2)
+    expect(LlvmExprP4.rawBufSynthTok(1, 0) != LlvmExprP4.rawBufSynthTok(2, 0))
+}

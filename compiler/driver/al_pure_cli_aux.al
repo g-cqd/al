@@ -468,3 +468,10 @@ pub struct PureCliAux {
         0
     }
 }
+
+test "PureCliAux flag classifiers and parallel-shard policy behave accurately" {
+    expect(PureCliAux.isOptLevelFlag("-O0") && PureCliAux.isOptLevelFlag("-O3") && !PureCliAux.isOptLevelFlag("-O9"))
+    expect(PureCliAux.isFeatureFlag("--whole-program") && PureCliAux.isFeatureFlag("--cert-ct"))
+    expect(PureCliAux.isFlag("-O2") && PureCliAux.isFlag("--auto") && !PureCliAux.isFlag("file.al"))
+    expect(!PureCliAux.useParallelShards(modeCode: 5, fileCount: 1, optFlags: 0))
+}

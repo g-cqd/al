@@ -120,7 +120,7 @@ pub struct DeadCodeKernel {
         effects no_alloc, no_recursion
         requires seed < n && n <= 65_536 && n + 1 <= rowOffsets.count && n <= status.count && n <= queue.count && n <= groupRoots.count
     } {
-        let nil: u32 = DeadCodeKernel.none()
+        let noneId: u32 = DeadCodeKernel.none()
         groupRoots[seed] = seed as u32
         queue[0] = seed as u32
         var head: usize = 0
@@ -141,7 +141,7 @@ pub struct DeadCodeKernel {
             }
             for e in lo..hi invariant tail <= n {
                 let v = columnIndices[e] as usize
-                if v < n && status[v] == targetStatus && groupRoots[v] == nil && tail < n {
+                if v < n && status[v] == targetStatus && groupRoots[v] == noneId && tail < n {
                     groupRoots[v] = seed as u32
                     queue[tail] = v as u32
                     tail = tail + 1
@@ -195,20 +195,20 @@ pub struct DeadCodeKernel {
         requires n <= inDegree.count && n <= queue.count && n <= groupRoots.count
         ensures result <= n
     } {
-        let nil: u32 = DeadCodeKernel.none()
+        let noneId: u32 = DeadCodeKernel.none()
         for i in 0..n {
-            groupRoots[i] = nil
+            groupRoots[i] = noneId
         }
         DeadCodeKernel.computeSubgraphInDegree(n: n, rowOffsets, columnIndices, status, targetStatus: targetStatus, &inDegree)
         var roots: usize = 0
         for i in 0..n invariant roots <= n {
-            if status[i] == targetStatus && inDegree[i] == 0 && groupRoots[i] == nil && roots < n {
+            if status[i] == targetStatus && inDegree[i] == 0 && groupRoots[i] == noneId && roots < n {
                 DeadCodeKernel.assignCluster(n: n, seed: i, rowOffsets, columnIndices, status, targetStatus: targetStatus, &queue, &groupRoots)
                 roots = roots + 1
             }
         }
         for i in 0..n invariant roots <= n {
-            if status[i] == targetStatus && groupRoots[i] == nil && roots < n {
+            if status[i] == targetStatus && groupRoots[i] == noneId && roots < n {
                 DeadCodeKernel.assignCluster(n: n, seed: i, rowOffsets, columnIndices, status, targetStatus: targetStatus, &queue, &groupRoots)
                 roots = roots + 1
             }

@@ -51,17 +51,17 @@ pub struct CfgAnalysis {
         requires b < blockCount && blockCount <= 4_096 && blockCount + 1 <= predecessorOffsets.count
         requires blockCount <= idom.count && blockCount <= rpoPositions.count
     } {
-        let nil: u32 = CfgAnalysis.undef()
+        let undefId: u32 = CfgAnalysis.undef()
         let lo = predecessorOffsets[b] as usize
         let hi = predecessorOffsets[b + 1] as usize
         if lo > hi || hi > predecessorColumns.count {
-            return nil
+            return undefId
         }
-        var newDominator: u32 = nil
+        var newDominator: u32 = undefId
         for e in lo..hi {
             let p: u32 = predecessorColumns[e]
-            if (p as usize) < blockCount && idom[p as usize] != nil {
-                newDominator = newDominator == nil
+            if (p as usize) < blockCount && idom[p as usize] != undefId {
+                newDominator = newDominator == undefId
                 ? p
                 : CfgAnalysis.intersect(p, newDominator, idom, rpoPositions, n: blockCount)
             }
@@ -88,9 +88,9 @@ pub struct CfgAnalysis {
         if blockCount == 0 {
             return 0
         }
-        let nil: u32 = CfgAnalysis.undef()
+        let undefId: u32 = CfgAnalysis.undef()
         for i in 0..blockCount {
-            idom[i] = nil
+            idom[i] = undefId
         }
         let entry: u32 = rpoOrder[0]
         if (entry as usize) < blockCount {
@@ -109,7 +109,7 @@ pub struct CfgAnalysis {
                 let newDominator: u32 = CfgAnalysis.joinPredecessorDominators(
                     b: b as usize, blockCount: blockCount, predecessorOffsets, predecessorColumns, idom, rpoPositions
                 )
-                if newDominator != nil && idom[b as usize] != newDominator {
+                if newDominator != undefId && idom[b as usize] != newDominator {
                     idom[b as usize] = newDominator
                     changed = true
                 }

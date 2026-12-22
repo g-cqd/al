@@ -300,7 +300,7 @@ test "AstModParser parses mod, use, pub fun with params, let & binary expr into 
     p = AstModParser.putWord(&src, at: p, 0x7B2034367520, len: 6)
     p = AstModParser.putWord(&src, at: p, 0x20792074656C20, len: 7)
     p = AstModParser.putWord(&src, at: p, 0x78203D20, len: 4)
-    p = AstModParser.putWord(&src, at: p, 0x3B203120252B, len: 6)
+    p = AstModParser.putWord(&src, at: p, 0x0A203120252B, len: 6)
     p = AstModParser.putWord(&src, at: p, 0x0A7D207920, len: 5)
     var toks = Span<u64>(stack: 128)
     var scratch = Span<u8>(stack: 8)

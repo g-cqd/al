@@ -364,3 +364,15 @@ pub struct StringDecode {
         StringDecode.decodeInto(src, tok, writeBytes: false, &dummy)
     }
 }
+
+test "StringDecode decodes escape sequences, char literals, strings and interpolation checks" {
+    expect(StringDecode.decodeEscapeByte(110) == 10 && StringDecode.decodeEscapeByte(116) == 9)
+    expect(StringDecode.decodeEscapeByte(34) == 34 && StringDecode.decodeEscapeByte(92) == 92)
+    let src: Span<u8> = b"\"hi\\n!\" \"a\\(x)\""
+    let t0: u64 = (0 as u64) | ((7 as u64) << 32) | ((4 as u64) << 56)
+    let t1: u64 = (8 as u64) | ((7 as u64) << 32) | ((4 as u64) << 56)
+    var buf = Span<u8>(stack: 16)
+    let n: usize = StringDecode.decodeInto(src, t0, writeBytes: true, &buf)
+    expect(n == 4 && buf[0] == 104 && buf[1] == 105 && buf[2] == 10 && buf[3] == 33)
+    expect(!StringDecode.hasInterpolation(src, t0) && StringDecode.hasInterpolation(src, t1))
+}

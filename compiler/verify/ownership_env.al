@@ -267,3 +267,14 @@ pub struct OwnershipEnv {
         0xFFFF_FFFF
     }
 }
+
+test "OwnershipEnv flags, writability & failure counter invariants hold" {
+    expect(OwnershipEnv.isWritable(OwnershipEnv.mutableFlag()))
+    expect(!OwnershipEnv.isWritable(0))
+    expect(!OwnershipEnv.isWritable(OwnershipEnv.mutableFlag() | OwnershipEnv.consumedFlag()))
+    expect(OwnershipEnv.notFound() == 0xFFFF_FFFF)
+    var st = Span<u32>(stack: 4)
+    st[1] = 0
+    OwnershipEnv.fail(&st)
+    expect(st[1] == 1)
+}

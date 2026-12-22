@@ -247,5 +247,12 @@ pub struct AlStyleIO {
         AlStyleIO.print(AlStyleIO.ruleName(code))
         AlStyleIO.print("]\n")
     }
+}
 
+test "AlStyleIO string utilities and atomic temp-path builder behave accurately" {
+    expect(AlStyleIO.strLen("hello") == 5 && AlStyleIO.strLen("") == 0)
+    expect(AlStyleIO.strEq("al", "al") && !AlStyleIO.strEq("al", "a"))
+    var dst = Span<u8>(stack: 64)
+    expect(AlStyleIO.buildTempPath("/tmp/a.al", &dst))
+    expect(dst[0] == 47 && dst[8] == 108)
 }

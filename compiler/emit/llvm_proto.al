@@ -219,3 +219,17 @@ pub struct LlvmProto {
         rawOwner
     }
 }
+
+test "LlvmProto primitivePrefixHash and resolveOwnerOrSelf handle primitive & Self types" {
+    let h32: u64 = LlvmProto.primitivePrefixHash(LlvmTy.i32().id)
+    let h64: u64 = LlvmProto.primitivePrefixHash(LlvmTy.i64().id)
+    let hb: u64 = LlvmProto.primitivePrefixHash(LlvmTy.i1().id)
+    expect(h32 != 0 && h64 != 0 && hb != 0 && h32 != h64 && h64 != hb)
+    let src: Span<u8> = b"Self"
+    var toks = Span<u64>(stack: 2)
+    toks[0] = (0 as u64) | ((4 as u64) << 32) | ((25 as u64) << 56)
+    var bst = Span<u32>(stack: 32)
+    bst[28] = 9
+    expect(LlvmProto.isSelfToken(src, toks, tok: 0))
+    expect(LlvmProto.resolveOwnerOrSelf(src, toks, bst, tok: 0) == 9)
+}

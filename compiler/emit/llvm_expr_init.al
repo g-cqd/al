@@ -257,3 +257,22 @@ pub struct LlvmExprInit {
         LlvmExprInit.lowerWithExpectedOwner(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ty: ty, ownerToken: ownerToken, &ir, &bst, &cpool)
     }
 }
+
+test "LlvmExprInit lowerTypedInitialize lowers integer literal with expected type" {
+    let src: Span<u8> = b"42"
+    var toks = Span<u64>(stack: 8)
+    toks[0] = (0 as u64) | ((2 as u64) << 32) | ((3 as u64) << 56)
+    var ast = Span<u32>(stack: 16)
+    var extra = Span<u32>(stack: 8)
+    var syms = Span<u64>(stack: 8)
+    var lvars = Span<u64>(stack: 8)
+    var st = Span<u32>(stack: 8)
+    AstArena.initializeState(&st)
+    let litN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 0, a: 0, b: 0)
+    var ir = Span<u64>(stack: 64)
+    var bst = Span<u32>(stack: 32)
+    var cpool = Span<u32>(stack: 16)
+    LlvmBuilder.initialize(&bst)
+    let v: LlvmVal = LlvmExprInit.lowerTypedInitialize(src, toks, ast, extra, syms, lvars, initializeN: litN, ty: LlvmTy.i64(), &ir, &bst, &cpool)
+    expect(v.ty.id == LlvmTy.i64().id && (v.reg & 0x3FFF) == 42)
+}

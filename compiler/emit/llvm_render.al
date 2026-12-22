@@ -410,3 +410,22 @@ pub struct LlvmRender {
         }
     }
 }
+
+test "LlvmRender emits module header and renders iconst + ret body cleanly" {
+    var out = Span<u8>(stack: 2048)
+    var cur = Span<u32>(stack: 2)
+    cur[0] = 0
+    LlvmRender.putType(&out, &cur, LlvmTy.i64())
+    expect(cur[0] == 3 && out[0] == 105 && out[1] == 54 && out[2] == 52)
+    var ir = Span<u64>(stack: 32)
+    var bst = Span<u32>(stack: 32)
+    var cpool = Span<u32>(stack: 8)
+    LlvmBuilder.initialize(&bst)
+    let v: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 9)
+    LlvmBuilder.ret(&ir, &bst, v, expected: LlvmTy.i64())
+    let emptySrc = Span<u8>(stack: 1)
+    let emptyTok = Span<u64>(stack: 1)
+    cur[0] = 0
+    LlvmRender.renderBody(emptySrc, emptyTok, ir, cpool, instructionCount: bst[0] as usize, &out, &cur)
+    expect(cur[0] > 10)
+}

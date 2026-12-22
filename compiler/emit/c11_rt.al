@@ -81,3 +81,12 @@ pub struct C11RtEmit {
         C11RtEmit.putString("#define waitpid(p, s, o) (waitpid)((p), (int *)(uintptr_t)(s), (o))\n", &out, &cur)
     }
 }
+
+test "C11RtEmit emits C11 runtime helpers cleanly into buffer" {
+    var out = Span<u8>(stack: 8192)
+    var cur = Span<u32>(stack: 2)
+    cur[0] = 0
+    C11RtEmit.emitRuntimeHelpers(&out, &cur)
+    expect(cur[0] > 1000 && (cur[0] as usize) < out.count)
+    expect(out[0] == 115 || out[0] == 35 || out[0] == 65)
+}

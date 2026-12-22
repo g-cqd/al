@@ -412,3 +412,17 @@ pub struct LlvmAstHelpers {
         true
     }
 }
+
+test "LlvmAstHelpers initTestFailSlot and checkReservedTarget behave accurately" {
+    var ir = Span<u64>(stack: 64)
+    var bst = Span<u32>(stack: 80)
+    LlvmBuilder.initialize(&bst)
+    LlvmAstHelpers.initTestFailSlot(&ir, &bst)
+    expect(bst[0] >= 2)
+    let src: Span<u8> = b"normalName"
+    var toks = Span<u64>(stack: 2)
+    toks[0] = (0 as u64) | ((10 as u64) << 32) | ((1 as u64) << 56)
+    bst[31] = 0
+    LlvmAstHelpers.checkReservedTarget(src, toks, tok: 0, &bst)
+    expect(bst[31] == 0)
+}

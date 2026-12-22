@@ -445,3 +445,11 @@ pub struct PureFePar {
 
 /// External C-ABI POSIX pthread front-end worker entrypoint exported in the Mach-O symbol table for `dlsym`.
 pub fun alPureFeWorker(_ argPtr: Str) -> Str { PureFePar.feWorker(argPtr) }
+
+test "PureFePar chooseWorkers scales monotonically and clamps within 1..8" {
+    expect(PureFePar.chooseWorkers(itemCount: 0) == 1)
+    expect(PureFePar.chooseWorkers(itemCount: 1) == 1)
+    let w8: usize = PureFePar.chooseWorkers(itemCount: 8)
+    let w200: usize = PureFePar.chooseWorkers(itemCount: 200)
+    expect(w8 >= 1 && w8 <= 8 && w200 >= w8 && w200 <= 8)
+}

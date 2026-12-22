@@ -444,3 +444,14 @@ pub struct SemExprLower {
         vspBox[0] == 1 ? valStack[0] : 0xFFFF_FFFF
     }
 }
+
+test "SemLowerKind constants, op mapping & local binding/lookup work cleanly" {
+    expect(SemLowerKind.block() != SemLowerKind.letStmt() && SemLowerKind.letStmt() != SemLowerKind.varStmt())
+    expect(SemLowerKind.assignStmt() != SemLowerKind.returnStmt() && SemLowerKind.exprStmt() != SemLowerKind.deferStmt())
+    expect(SemExprLower.mapBinaryOp(52) == 3 && SemExprLower.mapBinaryOp(53) == 5 && SemExprLower.mapBinaryOp(54) == 6 && SemExprLower.mapBinaryOp(57) == 4 && SemExprLower.mapBinaryOp(99) == 0)
+    var locs = Span<u32>(stack: 16)
+    var lc = Span<u32>(stack: 2)
+    lc[0] = 0
+    expect(SemExprLower.bindLocal(&locs, &lc, key: 7, ssaID: 99))
+    expect(SemExprLower.lookupLocal(locs, localCount: lc[0] as usize, key: 7) == 99)
+}

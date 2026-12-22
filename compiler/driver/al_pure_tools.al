@@ -365,3 +365,14 @@ pub struct PureCliTools {
         mask == 0 ? 0 : 1
     }
 }
+
+test "PureCliTools parseToolMode and isToolMode recognize all devtool subcommands" {
+    let mSarif: u32 = PureCliTools.parseToolMode("sarif")
+    let mPkg: u32 = PureCliTools.parseToolMode("pkg")
+    let mExp: u32 = PureCliTools.parseToolMode("expand")
+    let mMut: u32 = PureCliTools.parseToolMode("mutate")
+    let mFmt: u32 = PureCliTools.parseToolMode("format")
+    let mNone: u32 = PureCliTools.parseToolMode("nonexistent")
+    expect(PureCliTools.isToolMode(mSarif) && PureCliTools.isToolMode(mPkg) && PureCliTools.isToolMode(mExp))
+    expect(PureCliTools.isToolMode(mMut) && PureCliTools.isToolMode(mFmt) && !PureCliTools.isToolMode(mNone))
+}

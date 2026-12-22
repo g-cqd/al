@@ -433,3 +433,23 @@ pub struct C11StmtEmit {
         }
     }
 }
+
+test "C11StmtEmit lowers empty and single-return block cleanly to C11" {
+    let src: Span<u8> = b"42"
+    var toks = Span<u64>(stack: 8)
+    toks[0] = (0 as u64) | ((2 as u64) << 32) | ((3 as u64) << 56)
+    var ast = Span<u32>(stack: 32)
+    var extra = Span<u32>(stack: 16)
+    var st = Span<u32>(stack: 8)
+    AstArena.initializeState(&st)
+    let litN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 0, a: 0, b: 0)
+    let retN: u32 = AstArena.alloc(&ast, &st, kind: AstKind.returnStatement(), aux: 0, tok: 0, a: litN, b: 0)
+    var items = Span<u32>(stack: 2)
+    items[0] = retN
+    let off: u32 = AstArena.commitList(&extra, &st, items, count: 1)
+    let blk: u32 = AstArena.alloc(&ast, &st, kind: AstKind.block(), aux: 1, tok: 0, a: off, b: 1)
+    var out = Span<u8>(stack: 256)
+    var cur = Span<u32>(stack: 4)
+    C11StmtEmit.emitBlockBody(src, toks, ast, extra, blk, tailReturn: false, &out, &cur)
+    expect(cur[0] >= 10)
+}

@@ -5,6 +5,7 @@
 /// verbs/scopes, keeps `format`-only directives from suppressing lint rules, and requires `-- <reason>`.
 mod compiler.driver.al_pure_lint_dir
 
+use compiler.lexer.lexer
 use compiler.lexer.token
 use compiler.lint.linter
 
@@ -405,4 +406,17 @@ pub struct PureLintDir {
         let fnMask: u64 = PureLintDir.auditAllFunsWithDirectives(src, tokens, maxFnLines: maxFnLines, maxComplexity: maxComplexity, checkTotal: checkTotal)
         (mask & (127 ^ 24)) | (fnMask & (127 ^ fileSup))
     }
+}
+
+test "PureLintDir accepts clean module and honors directive suppression" {
+    let clean: Span<u8> = b"mod demo\npub fun addOne(_ x: u64) -> u64 { x +% 1 }\n"
+    var toks = Span<u64>(stack: 64)
+    var scratch = Span<u8>(stack: 8)
+    let tn: usize = al_lex_tokenize(clean, &toks, &scratch)
+    let m0: u64 = PureLintDir.lintModuleHonoringDirectives(clean, toks[0..tn], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false)
+    expect(m0 == 0)
+    let badName: Span<u8> = b"mod demo\npub fun bad_snake(_ x: u64) -> u64 { x +% 1 }\n"
+    let tn2: usize = al_lex_tokenize(badName, &toks, &scratch)
+    let m1: u64 = PureLintDir.lintModuleHonoringDirectives(badName, toks[0..tn2], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false)
+    expect(m1 != 0)
 }

@@ -314,3 +314,15 @@ pub struct LlvmAsync {
         LlvmBuilder.ret(&ir, &bst, zPtr, expected: LlvmTy.pointerType())
     }
 }
+
+test "LlvmAsync synthetic async & closure tokens are distinct and emitWorkerReturn emits ret" {
+    expect(LlvmAsync.synthAsyncAlloc() != LlvmAsync.synthAsyncSpawn())
+    expect(LlvmAsync.synthAsyncSpawn() != LlvmAsync.synthAsyncJoin())
+    expect(LlvmAsync.synthClsSet() != LlvmAsync.synthClsGet())
+    var ir = Span<u64>(stack: 64)
+    var bst = Span<u32>(stack: 32)
+    var cpool = Span<u32>(stack: 32)
+    LlvmBuilder.initialize(&bst)
+    LlvmAsync.emitWorkerReturn(ctxParam: LlvmVal(reg: 0x8000, ty: LlvmTy.pointerType()), resultVal: LlvmVal(reg: 0, ty: LlvmTy.voidType()), &ir, &bst, &cpool)
+    expect(bst[0] >= 2)
+}

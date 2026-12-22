@@ -131,3 +131,16 @@ pub struct LlvmStrOps2 {
         true
     }
 }
+
+test "LlvmStrOps2 emitCast lowers identity and scalar/ptr conversions cleanly" {
+    var ir = Span<u64>(stack: 64)
+    var bst = Span<u32>(stack: 32)
+    var cpool = Span<u32>(stack: 32)
+    LlvmBuilder.initialize(&bst)
+    let v32: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), 7)
+    let same: LlvmVal = LlvmStrOps2.emitCast(val: v32, target: LlvmTy.i32(), &ir, &bst, &cpool)
+    let wide: LlvmVal = LlvmStrOps2.emitCast(val: v32, target: LlvmTy.i64(), &ir, &bst, &cpool)
+    let ptrV: LlvmVal = LlvmStrOps2.emitCast(val: wide, target: LlvmTy.pointerType(), &ir, &bst, &cpool)
+    expect(same.reg == v32.reg && wide.ty.id == LlvmTy.i64().id && ptrV.ty.id == LlvmTy.pointerType().id)
+    expect(bst[0] >= 1)
+}

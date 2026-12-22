@@ -381,3 +381,17 @@ pub struct LlvmExprEmit {
         LlvmObjOps.spanSlice(&ir, &bst, sp, lo: lowV, newLength: newLen)
     }
 }
+
+test "LlvmExprEmit wrapOptionalSome and finishSlice emit valid typed IR values" {
+    var ir = Span<u64>(stack: 128)
+    var bst = Span<u32>(stack: 32)
+    LlvmBuilder.initialize(&bst)
+    let v: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 42)
+    let opt: LlvmVal = LlvmExprEmit.wrapOptionalSome(v, &ir, &bst)
+    expect(opt.ty.id == LlvmTy.userObject().id && bst[0] >= 3)
+    let sp = LlvmVal(reg: 0x8000, ty: LlvmTy.spanU8())
+    let lo: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1)
+    let hi: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 4)
+    let sl: LlvmVal = LlvmExprEmit.finishSlice(isInclusive: true, sp: sp, lowV: lo, rawHigh: hi, &ir, &bst)
+    expect(sl.ty.id == LlvmTy.spanU8().id)
+}

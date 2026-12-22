@@ -123,3 +123,16 @@ pub struct PureLspExt {
         PureLspExt.sendJson(out, len: pos[0])
     }
 }
+
+test "PureLspExt serializes JSON bytes, u32 decimals and escaped string ranges" {
+    var out = Span<u8>(stack: 128)
+    var pos = Span<usize>(stack: 1)
+    pos[0] = 0
+    PureLspExt.putBytes("id=", &out, &pos)
+    PureLspExt.putU32(420, &out, &pos)
+    expect(pos[0] == 6 && out[3] == 52 && out[4] == 50 && out[5] == 48)
+    let raw: Span<u8> = b"a\"b\nc"
+    pos[0] = 0
+    PureLspExt.putRangeJson(raw, lo: 0, hi: raw.count, &out, &pos)
+    expect(pos[0] == 7 && out[1] == 92 && out[2] == 34 && out[4] == 92 && out[5] == 110)
+}
