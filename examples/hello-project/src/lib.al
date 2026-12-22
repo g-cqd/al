@@ -70,3 +70,13 @@ spec {
     Console.println("All proofs verified & executed natively with zero Swift/C/clang.")
     0
 }
+
+test "hello-project proven clamp, midpoint, NEON findByte & constantTimeEquals" {
+    expect(clamp(150, from: 0, to: 100) == 100)
+    expect(clamp(-10, from: 0, to: 100) == 0)
+    expect(midpoint(3_000_000_000, 4_000_000_000) == 3_500_000_000)
+    expect(findByte("hello:world:from:al", target: ':') == 5)
+    expect(findByte("no-colon", target: ':') == 8)
+    expect(constantTimeEquals("aemi-secret-token-2026!", "aemi-secret-token-2026!"))
+    expect(!constantTimeEquals("aemi-secret-token-2026!", "aemi-secret-token-2026?"))
+}

@@ -345,6 +345,10 @@ SUITES=(
     std/graphics/font/font_gvar_kernel.al
     std/encoding/protobuf/wkt.al
     examples/clamp.al
+    examples/ct_eq.al
+    examples/hello-project/deps/math-kit/src/lib.al
+    examples/hello-project/src/lib.al
+    examples/log-indexer/deps/scanner/src/lib.al
     examples/scan_stop.al
     std/core/literals.al
     std/ui/core/paint.al

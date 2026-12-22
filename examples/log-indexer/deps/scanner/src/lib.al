@@ -46,3 +46,11 @@ pub struct LogScanner {
         count
     }
 }
+
+test "LogScanner SIMD countByte matches exact newline counts across short & >16B spans" {
+    let lines: Span<u8> = "alpha\nbeta\ngamma\ndelta-0123456789abcdef\nend"
+    expect(LogScanner.isNewline('\n') && !LogScanner.isNewline('a'))
+    expect(LogScanner.simdStep(remaining: 5) == 5 && LogScanner.simdStep(remaining: 64) == 16)
+    expect(LogScanner.countByte(lines, target: '\n') == 4)
+    expect(LogScanner.countByte("no-newlines-here-at-all-0123456789", target: '\n') == 0)
+}

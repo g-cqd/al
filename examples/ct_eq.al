@@ -15,3 +15,11 @@ pub struct Crypto {
         diff == 0
     }
 }
+
+test "Crypto.constantTimeEquals accepts identical spans and rejects single-bit flips" {
+    let a: Span<u8> = "aemi-ct-token-2026!"
+    let b: Span<u8> = "aemi-ct-token-2026!"
+    let c: Span<u8> = "aemi-ct-token-2026?"
+    expect(Crypto.constantTimeEquals(a, b))
+    expect(!Crypto.constantTimeEquals(a, c))
+}

@@ -27,3 +27,11 @@ spec {
 } {
     lo + ((hi - lo) >> 1)
 }
+
+test "math.kit clamp and overflow-free midpoint satisfy proven bounds" {
+    expect(clamp(-5, from: 0, to: 100) == 0)
+    expect(clamp(42, from: 0, to: 100) == 42)
+    expect(clamp(250, from: 0, to: 100) == 100)
+    expect(midpoint(3_000_000_000, 4_000_000_000) == 3_500_000_000)
+    expect(midpoint(10, 10) == 10)
+}
