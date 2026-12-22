@@ -78,12 +78,12 @@ done
 echo ""
 echo "--- 3. Toolchain, Post-RA CT, Proof-TCB, MutDafny, @derive, Cross-Mod & Linter Claims ---"
 
-# 3a. Post-RA CT: secret udiv (mask=2)
-rc=0; out="$(cd "$ROOT" && "$AL_BIN" build-obj -O2 --cert-ct --auto "$ROOT/fixtures/verify/xfail_gaps/11_gap_ifc_secret_division.al" -o "$TMP/sdiv.o" 2>&1)" || rc=$?
+# 3a. Post-RA CT: variable-latency udiv inside effects constant_time (mask=2)
+rc=0; out="$(cd "$ROOT" && "$AL_BIN" build-obj -O2 --cert-ct --auto "$ROOT/fixtures/verify/claims/ct_secret_udiv.al" -o "$TMP/sdiv.o" 2>&1)" || rc=$?
 if [[ "$rc" -ne 0 ]] && printf '%s' "$out" | grep -q "REJECT mask=2"; then
-    pass_check "Post-RA CT rejects secret udiv (-O2)" "(REJECT mask=2)"
+    pass_check "Post-RA CT rejects udiv in constant_time (-O2)" "(REJECT mask=2)"
 else
-    fail_check "Post-RA CT rejects secret udiv (-O2)" "rc=$rc out=$out"
+    fail_check "Post-RA CT rejects udiv in constant_time (-O2)" "rc=$rc out=$out"
 fi
 
 # 3b. Post-RA CT: secret-dependent LCG loop branch (mask=1)
@@ -125,13 +125,14 @@ else
     fail_check "MutDafny exposes weak spec (mutant survives)" "$out"
 fi
 
-# 3g. @derive(Codable) duplicate @field(1) fails closed in expand AND build-obj
+# 3g. @derive(Codable) duplicate @field(1) AND out-of-range @field(256) fail closed
 rc1=0; (cd "$ROOT" && "$AL_BIN" expand "$ROOT/fixtures/verify/claims/derive_codable_dup_field.al" >/dev/null 2>&1) || rc1=$?
 rc2=0; (cd "$ROOT" && "$AL_BIN" build-obj -O0 --auto "$ROOT/fixtures/verify/claims/derive_codable_dup_field.al" -o "$TMP/dup.o" >/dev/null 2>&1) || rc2=$?
-if [[ "$rc1" -ne 0 && "$rc2" -ne 0 ]]; then
-    pass_check "@derive(Codable) rejects duplicate @field(1)" "(expand rc=$rc1, build rc=$rc2)"
+rc3=0; (cd "$ROOT" && "$AL_BIN" expand "$ROOT/fixtures/verify/claims/derive_codable_tag_256.al" >/dev/null 2>&1) || rc3=$?
+if [[ "$rc1" -ne 0 && "$rc2" -ne 0 && "$rc3" -ne 0 ]]; then
+    pass_check "@derive(Codable) rejects dup @field(1) & @field(256)" "(dup rc=$rc1/$rc2, tag256 rc=$rc3)"
 else
-    fail_check "@derive(Codable) rejects duplicate @field(1)" "expand=$rc1 build=$rc2"
+    fail_check "@derive(Codable) rejects dup @field(1) & @field(256)" "dup=$rc1/$rc2 tag256=$rc3"
 fi
 
 # 3h. @derive(Observable) >64 tracked fields fails closed
@@ -158,13 +159,20 @@ else
     fail_check "Cross-module private static fun call rejected" "unexpectedly accepted"
 fi
 
-# 3k. SR-30 --whole-program suppresses atomic demotion under async let
+# 3k. SR-30 --whole-program suppresses atomic demotion under async let AND extern "C" FFI
 if out="$(cd "$ROOT" && "$AL_BIN" build -O2 --whole-program --opt-notes --auto "$ROOT/fixtures/verify/claims/wp_async_let_suppresses.al" -o "$TMP/wp_async" 2>&1)" \
     && printf '%s' "$out" | grep -q "atomic demotion suppressed" \
     && "$TMP/wp_async"; then
     pass_check "SR-30 --whole-program suppresses demotion (async)" "(seq_cst preserved)"
 else
     fail_check "SR-30 --whole-program suppresses demotion (async)" "$out"
+fi
+
+out_ffi="$(cd "$ROOT" && "$AL_BIN" build -O2 --whole-program --opt-notes --auto "$ROOT/fixtures/verify/claims/wp_extern_c_thread_gap.al" -o "$TMP/wp_ext" 2>&1 || true)"
+if printf '%s' "$out_ffi" | grep -q "atomic demotion suppressed"; then
+    pass_check "SR-30 --whole-program suppresses demotion (extern C)" "(seq_cst preserved)"
+else
+    fail_check "SR-30 --whole-program suppresses demotion (extern C)" "$out_ffi"
 fi
 
 # 3l. Hard 500-line ceiling enforced by al lint (generated 501-line temp file)
@@ -180,11 +188,7 @@ echo ""
 echo "--- 4. Verifier & Claim Soundness Gaps (invalid/unsafe inputs currently accepted; XPASS = fixed!) ---"
 for f in "$ROOT"/fixtures/verify/xfail_gaps/*.al; do
     base="$(basename "$f")"
-    if [[ "$base" == "32_gap_derive_codable_tag_0_and_256.al" ]]; then
-        rc=0; (cd "$ROOT" && "$AL_BIN" expand "$f" >/dev/null 2>&1) || rc=$?
-    else
-        rc=0; (cd "$ROOT" && "$AL_BIN" verify --auto "$f" >/dev/null 2>&1) || rc=$?
-    fi
+    rc=0; (cd "$ROOT" && "$AL_BIN" verify --auto "$f" >/dev/null 2>&1) || rc=$?
     if [[ "$rc" -ne 0 ]]; then
         xpass_gap "$base" "NOW REJECTED (rc=$rc) -> promote!"
     else
@@ -192,19 +196,12 @@ for f in "$ROOT"/fixtures/verify/xfail_gaps/*.al; do
     fi
 done
 
-# Extra cross-module & whole-program claim gaps
+# Cross-module trust-boundary gap
 rc=0; (cd "$ROOT" && "$AL_BIN" verify fixtures/verify/claims/crossmod/unproved_a.al fixtures/verify/claims/crossmod/proven_imports_unproved.al >/dev/null 2>&1) || rc=$?
 if [[ "$rc" -ne 0 ]]; then
     xpass_gap "proven_imports_unproved.al (trust boundary)" "NOW REJECTED (rc=$rc) -> promote!"
 else
     xfail_gap "proven_imports_unproved.al (trust boundary)" "proven mod imports non-proven mod with rc=0"
-fi
-
-out="$(cd "$ROOT" && "$AL_BIN" build -O2 --whole-program --opt-notes --auto "$ROOT/fixtures/verify/claims/wp_extern_c_thread_gap.al" -o "$TMP/wp_ext" 2>&1 || true)"
-if printf '%s' "$out" | grep -q "atomic demotion suppressed"; then
-    xpass_gap "wp_extern_c_thread_gap.al (FFI thread spawn)" "NOW SUPPRESSED -> promote!"
-else
-    xfail_gap "wp_extern_c_thread_gap.al (FFI thread spawn)" "demotes atomics despite extern C decl"
 fi
 
 echo ""

@@ -57,5 +57,29 @@ jobs:
         run: AL_BIN="$PWD/build/al" bash scripts/test_examples_build.sh
       - name: Run DevTools, Post-RA CT, Scripting, 4-Trait Auto-@derive & RUP Soundness E2E suite (16/16)
         run: AL_BIN="$PWD/build/al" bash scripts/test_devtools_e2e.sh
-      - name: Run Adversarial Formal Verification & Claims Challenge Suite (97/97 + 34 tracked gaps)
+      - name: Run Adversarial Formal Verification & Claims Challenge Suite (117/117 + 13 tracked gaps)
+        run: AL_BIN="$PWD/build/al" bash scripts/test_verify_soundness.sh
+
+  pure-al-linux-x86_64:
+    name: Pure-al Bootstrap, Self-Host, Conformance & Soundness (Linux x86-64)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Install C11 compiler & LLVM 18/19/20 shared library
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang llvm-18 llvm-18-dev libllvm18 lld-18
+          ls -la /usr/lib/llvm-18/lib/libLLVM-18.so
+      - name: Bootstrap pure-al compiler from seed/al_seed.c.gz on Linux x86-64 (ZERO Swift!)
+        run: CC=clang bash seed/bootstrap.sh build/al
+      - name: Run repo-wide al lint on Linux x86-64 (0 violations)
+        run: |
+          ALL_FILES=()
+          while IFS= read -r f; do ALL_FILES+=("$f"); done < <(find compiler std examples Benchmarks -name '*.al' | sort)
+          ./build/al lint "${ALL_FILES[@]}"
+      - name: Run pure-al RFC conformance suite on Linux x86-64 (21/21)
+        run: AL_BIN="$PWD/build/al" bash conformance/run-all.sh
+      - name: Run Adversarial Formal Verification Soundness Suite on Linux x86-64
         run: AL_BIN="$PWD/build/al" bash scripts/test_verify_soundness.sh
