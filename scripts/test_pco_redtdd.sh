@@ -112,7 +112,11 @@ fi
 
 # W3: Study 31 high-water intra-block bounds coalescing (5 loads -> <= 1 trap branch in -O2 object)
 (cd "$ROOT" && "$AL_BIN" build-obj -O2 --auto "$ROOT/fixtures/verify/pco/03_highwater_bounds.al" -o "$TMP/03.o" >/dev/null 2>&1)
-hw_branches="$(objdump -d "$TMP/03.o" 2>/dev/null | grep -cE '\b(cbz|b\.ls|b\.hs|b\.eq|b\.ge|jb|jbe|jae|je)\b' || true)"
+OBJDUMP_BIN="$(command -v objdump || command -v llvm-objdump-18 || command -v llvm-objdump || true)"
+hw_branches=99
+if [[ -n "$OBJDUMP_BIN" ]]; then
+    hw_branches="$("$OBJDUMP_BIN" -d "$TMP/03.o" 2>/dev/null | grep -cE '\b(cbz|b\.ls|b\.hs|b\.eq|b\.ge|jb|jbe|jae|je)\b' || true)"
+fi
 if [[ "$hw_branches" -le 1 ]]; then
     opt_green "W3 (Study 31): high-water bounds coalescing (-O2)" "($hw_branches trap branch)"
 else

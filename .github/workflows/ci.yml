@@ -53,12 +53,14 @@ jobs:
         run: AL_BIN="$PWD/build/al" bash conformance/run-all.sh
       - name: Run adversarial incremental cache soundness suite (11/11)
         run: AL_BIN="$PWD/build/al" bash scripts/test_inc_cache_soundness.sh
-      - name: Run native executable examples build smoke test (14/14)
+      - name: Run native executable examples build smoke test (16/16)
         run: AL_BIN="$PWD/build/al" bash scripts/test_examples_build.sh
-      - name: Run DevTools, Post-RA CT, Scripting, 4-Trait Auto-@derive & RUP Soundness E2E suite (16/16)
+      - name: Run DevTools, Post-RA CT, Scripting, 4-Trait Auto-@derive & Analyzer E2E suite (17/17)
         run: AL_BIN="$PWD/build/al" bash scripts/test_devtools_e2e.sh
       - name: Run Adversarial Formal Verification & Claims Challenge Suite
         run: AL_BIN="$PWD/build/al" bash scripts/test_verify_soundness.sh
+      - name: Run Proof-Carrying Optimization Red-TDD & Invariant-Spec Suite (W1-W9)
+        run: bash scripts/test_pco_redtdd.sh "$PWD/build/al"
       - name: Run Cross-Language Benchmark Parity Gate (al vs C/C++/Rust/Swift)
         run: |
           ./build/al verify --auto Benchmarks/cross_lang/bench.al
@@ -88,7 +90,7 @@ jobs:
         run: AL_BIN="$PWD/build/al" bash conformance/run-all.sh
       - name: Run adversarial incremental cache soundness suite on Linux x86-64 (10/10)
         run: AL_BIN="$PWD/build/al" bash scripts/test_inc_cache_soundness.sh
-      - name: Build & execute native Linux x86-64 ELF examples (hello-project & stdlib_parity_demo)
+      - name: Build & execute native Linux x86-64 ELF examples (hello-project, stdlib_parity_demo & frontier_perf_demo)
         run: |
           TMP_EX="$(mktemp -d /tmp/al-linux-ex.XXXXXX)"
           trap 'rm -rf "$TMP_EX"' EXIT
@@ -96,5 +98,9 @@ jobs:
           "$TMP_EX/hello_project" | grep -q "midpoint(3_000_000_000, 4_000_000_000)     = 3500000000"
           ./build/al build -O2 --auto examples/stdlib_parity_demo.al -o "$TMP_EX/stdlib_parity_demo"
           "$TMP_EX/stdlib_parity_demo" | grep -q "stdlib_parity_demo: ALL PASS"
+          ./build/al build -O2 --auto examples/frontier_perf_demo.al -o "$TMP_EX/frontier_perf_demo"
+          "$TMP_EX/frontier_perf_demo" | grep -q "frontier_perf_demo: ALL PASS"
       - name: Run Adversarial Formal Verification Soundness Suite on Linux x86-64
         run: AL_BIN="$PWD/build/al" bash scripts/test_verify_soundness.sh
+      - name: Run Proof-Carrying Optimization Red-TDD & Invariant-Spec Suite on Linux x86-64 (W1-W9)
+        run: bash scripts/test_pco_redtdd.sh "$PWD/build/al"
