@@ -17,6 +17,7 @@ use compiler.emit.llvm_computed
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
+use compiler.emit.llvm_proto
 use compiler.emit.llvm_rt_hdr
 use compiler.emit.llvm_str_ops
 use compiler.parser.cursor
@@ -102,6 +103,28 @@ pub struct LlvmExprP5 {
         effH != 0 && symIdx != 0xFFFF_FFFF && (ovH != 0 || crossH != 0 || (bst.count >= 84 && bst[83] != 0))
     }
 
+    private static fun resolveOpaqueCallHash(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>,
+        _ info: Span<u32>, recvPref: u64
+    ) -> u64 {
+        let opqParam: u32 = LlvmProto.symOpaqueParamIndex(syms, symIdx: info[0])
+        if opqParam == 0xFFFF_FFFF { return 0 }
+        let ai: usize = info[4] != 0 ? (opqParam > 0 ? ((opqParam -% 1) as usize) : 0) : (opqParam as usize)
+        let argOff = AstArena.nodeB(ast, info[3]) as usize
+        let argc = AstArena.nodeAux(ast, info[3]) as usize
+        if ai >= argc || argOff +% ai >= extra.count { return 0 }
+        let argPref: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeA(ast, extra[argOff +% ai]), depth: 0)
+        LlvmProto.opaqueCallHash(src, tokens, ownerToken: info[1], ownerPref: recvPref, nameToken: info[2], argPref: argPref)
+    }
+
+    private static fun writeCalleeOut(ownerToken: u32, symIdx: u32, nameToken: u32, effH: u64, useH: bool, out: inout Span<u32>) {
+        out[0] = ownerToken
+        out[1] = symIdx
+        out[2] = useH ? (Wire.calleeTag() | ((effH & Wire.calleeKeyMask()) as u32)) : ownerToken
+        out[3] = useH ? (((effH >> 16) & 0xFFFF_FFFF) as u32) : nameToken
+    }
+
     pub static fun resolveCalleeTarget(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, _ bst: Span<u32>,
@@ -117,13 +140,17 @@ pub struct LlvmExprP5 {
         let qh: u64 = crossH != 0 ? crossH : SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: nameToken)
         let baseSym: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, qh)
         let ovH: u64 = LlvmExprP5.tryResolveOverloadTarget(src, tokens, ast, extra, syms, symbolCount: symbolCount, ownerToken: ownerToken, ownerPref: recvPref, nameToken: nameToken, node: node, hasRecv: isInst)
-        let effH: u64 = ovH != 0 ? ovH : qh
         let symIdx: u32 = ovH != 0 ? SemaTable.lookup(syms, symbolCount: symbolCount, ovH) : baseSym
-        let useH: bool = LlvmExprP5.shouldUseCalleeHash(effH: effH, symIdx: symIdx, ovH: ovH, crossH: crossH, bst)
-        out[0] = ownerToken
-        out[1] = symIdx
-        out[2] = useH ? (Wire.calleeTag() | ((effH & Wire.calleeKeyMask()) as u32)) : ownerToken
-        out[3] = useH ? (((effH >> 16) & 0xFFFF_FFFF) as u32) : nameToken
+        var oi = Span<u32>(stack: 5)
+        oi[0] = symIdx
+        oi[1] = ownerToken
+        oi[2] = nameToken
+        oi[3] = node
+        oi[4] = isInst ? 1 : 0
+        let opqH: u64 = LlvmExprP5.resolveOpaqueCallHash(src, tokens, ast, extra, syms, lvars, bst, oi, recvPref: recvPref)
+        let effH: u64 = opqH != 0 ? opqH : (ovH != 0 ? ovH : qh)
+        let useH: bool = opqH != 0 || LlvmExprP5.shouldUseCalleeHash(effH: effH, symIdx: symIdx, ovH: ovH, crossH: crossH, bst)
+        LlvmExprP5.writeCalleeOut(ownerToken: ownerToken, symIdx: symIdx, nameToken: nameToken, effH: effH, useH: useH, &out)
     }
 
     pub static fun writeBackMutFieldArgs(

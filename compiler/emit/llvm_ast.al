@@ -17,6 +17,7 @@ use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
+use compiler.emit.llvm_proto
 use compiler.emit.llvm_render
 use compiler.parser.cursor
 use compiler.sema.symbols
@@ -55,14 +56,14 @@ pub struct LlvmAstLower {
         }
         let pOffset = extra[metadataOffset] as usize
         let pCount = extra[metadataOffset +% 1] as usize
-        let returnType: LlvmTy = (AstArena.nodeAux(ast, functionNode) & 16) != 0 ? LlvmTy.userObject() : LlvmTy.fromSema(SemaTable.resolveType(src, tokens, ast, extra[metadataOffset +% 2]))
+        let ownerToken: u32 = bst.count >= 29 ? bst[28] : 0xFFFF_FFFF
+        let returnType: LlvmTy = (AstArena.nodeAux(ast, functionNode) & 16) != 0 ? LlvmTy.userObject() : LlvmProto.resolveTypeOrSelf(src, tokens, ast, syms, symCount: bst[25], ownerToken: ownerToken, typeNode: extra[metadataOffset +% 2])
         if body == 0 {
             if (AstArena.nodeAux(ast, functionNode) & 2) != 0 {
                 LlvmObjRender.renderExternDeclaration(src, tokens, ast, extra, functionNode: functionNode, pOffset: pOffset, pCount: pCount, returnType: returnType, &out, &cur)
             }
             return
         }
-        let ownerToken: u32 = bst.count >= 29 ? bst[28] : 0xFFFF_FFFF
         LlvmBuilder.initialize(&bst)
         bst[24] = returnType.id
         bst[26] = cur.count >= 10 ? cur[9] : 0
@@ -137,15 +138,20 @@ pub struct LlvmAstLower {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, stateNode: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, lvars: inout Span<u64>, cpool: inout Span<u32>, out: inout Span<u8>, cur: inout Span<u32>
     ) {
-        if bst.count >= 29 {
-            bst[28] = AstArena.nodeToken(ast, stateNode)
-        }
+        let stTok: u32 = AstArena.nodeToken(ast, stateNode)
+        if (AstArena.nodeAux(ast, stateNode) & 32) != 0 && LlvmProto.isProtocolOwner(src, tokens, syms, symCount: bst[25], ownerToken: stTok) { return }
+        if bst.count >= 29 { bst[28] = stTok }
         let mOffset = AstArena.nodeA(ast, stateNode) as usize
         let mCount = AstArena.nodeB(ast, stateNode) as usize
         for j in 0..mCount {
             if mOffset +% j < extra.count && AstArena.nodeKind(ast, extra[mOffset +% j]) == AstKind.funDeclaration() {
                 LlvmAstLower.emitOneFunction(src, tokens, ast, extra, syms, functionNode: extra[mOffset +% j], &ir, &bst, &lvars, &cpool, &out, &cur)
             }
+        }
+        var pDefs = Span<u32>(stack: 16)
+        let pCnt: usize = LlvmProto.collectDefaultMethods(src, tokens, ast, extra, moduleRoot: bst[23], stateNode: stateNode, &pDefs)
+        for pi in 0..pCnt {
+            LlvmAstLower.emitOneFunction(src, tokens, ast, extra, syms, functionNode: pDefs[pi], &ir, &bst, &lvars, &cpool, &out, &cur)
         }
     }
 

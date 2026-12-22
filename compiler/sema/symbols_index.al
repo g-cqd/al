@@ -8,6 +8,7 @@ mod compiler.sema.symbols_index
 use compiler.sema.symbols_defaults
 use compiler.sema.symbols_meta
 use compiler.sema.symbols_overload
+use compiler.sema.symbols_proto
 use compiler.sema.symbols_ty
 
 use compiler.abi.wire
@@ -38,7 +39,7 @@ pub struct SemaIndex {
         let pOffset = extra[metadataOffset] as usize
         let pCount: u32 = extra[metadataOffset +% 1]
         let fAux: u32 = AstArena.nodeAux(ast, functionNode)
-        let returnType: u32 = (fAux & 16) != 0 ? SemaTy.typeUser() : SemaMeta.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolState[0], extra[metadataOffset +% 2])
+        let returnType: u32 = (fAux & 16) != 0 ? SemaTy.typeUser() : SemaMeta.resolveTypeForOwner(src, tokens, ast, syms, symbolCount: symbolState[0], ownerToken: ownerToken, extra[metadataOffset +% 2])
         let stride: usize = SemaMeta.symStride(syms)
         var packed = Span<u64>(stack: 2)
         SemaDefaults.packParams(pOffset, pCount, src, tokens, ast, extra, syms, symCount: symbolState[0], ownerToken: ownerToken, stride: stride, isNative: (fAux & 2) != 0, &packed)
@@ -175,11 +176,26 @@ pub struct SemaIndex {
         }
     }
 
+    private static fun registerProtoDefaults(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        moduleRoot: u32, stateNode: u32, stateToken: u32, fileIdentifier: u32,
+        syms: inout Span<u64>, symbolState: inout Span<u32>
+    ) {
+        var protoDefs = Span<u32>(stack: 16)
+        let pdCnt: usize = SemaProto.collectDefaultMethods(src, tokens, ast, extra, moduleRoot: moduleRoot, stateNode: stateNode, &protoDefs)
+        for pi in 0..pdCnt {
+            SemaIndex.registerFun(src, tokens, ast, extra, functionNode: protoDefs[pi], ownerToken: stateToken, fileIdentifier: fileIdentifier, &syms, &symbolState)
+        }
+    }
+
     pub static fun indexStruct(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        stateNode: u32, fileIdentifier: u32, syms: inout Span<u64>, symbolState: inout Span<u32>
+        moduleRoot: u32, stateNode: u32, fileIdentifier: u32, syms: inout Span<u64>, symbolState: inout Span<u32>
     ) {
         let stateToken: u32 = AstArena.nodeToken(ast, stateNode)
+        if (AstArena.nodeAux(ast, stateNode) & 32) != 0 && SemaProto.isProtocolOwner(src, tokens, syms, symCount: symbolState[0], ownerToken: stateToken) {
+            return
+        }
         let mOffset = AstArena.nodeA(ast, stateNode) as usize
         let mCount = AstArena.nodeB(ast, stateNode) as usize
         var fidx: u32 = 0
@@ -215,6 +231,7 @@ pub struct SemaIndex {
                 wordOff = wordOff +% fw
             }
         }
+        SemaIndex.registerProtoDefaults(src, tokens, ast, extra, moduleRoot: moduleRoot, stateNode: stateNode, stateToken: stateToken, fileIdentifier: fileIdentifier, &syms, &symbolState)
         let sh: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: stateToken)
         if fidx > 0 || SemaMeta.lookup(syms, symbolCount: symbolState[0], sh) == 0xFFFF_FFFF {
             SemaDefaults.registerEntry(sh, returnType: SemaTy.typeUser(), parameterCount: fidx, flags: 0x20, fileIdentifier: fileIdentifier, ownerToken: stateToken, node: stateNode, nameToken: stateToken, packed: packedFtys, &syms, &symbolState)
@@ -364,10 +381,10 @@ pub struct SemaIndex {
             }
             let d: u32 = extra[dOff +% i]
             let dk: u32 = AstArena.nodeKind(ast, d)
-            if dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() {
+            if dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() || dk == AstKind.protocolDeclaration() {
                 let tok: u32 = AstArena.nodeToken(ast, d)
                 let h: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: tok)
-                let fl: u32 = dk == AstKind.enumDeclaration() ? 0x80 : 0x20
+                let fl: u32 = dk == AstKind.enumDeclaration() ? 0x80 : (dk == AstKind.protocolDeclaration() ? 0x10 : 0x20)
                 let isPayloadEnum: bool = dk == AstKind.enumDeclaration() && (AstArena.nodeAux(ast, d) & 2) != 0
                 let rt: u32 = dk == AstKind.enumDeclaration() ? (isPayloadEnum ? SemaTy.typeUser() : SemaTy.typeU32()) : SemaTy.typeUser()
                 if SemaMeta.lookup(syms, symbolCount: symbolState[0], h) == 0xFFFF_FFFF {
@@ -412,7 +429,7 @@ pub struct SemaIndex {
                     src, tokens, ast, extra, functionNode: d, ownerToken: 0xFFFF_FFFF, fileIdentifier: fileIdentifier, &syms, &symbolState
                 )
             } else if dk == AstKind.structDeclaration() {
-                SemaIndex.indexStruct(src, tokens, ast, extra, stateNode: d, fileIdentifier: fileIdentifier, &syms, &symbolState)
+                SemaIndex.indexStruct(src, tokens, ast, extra, moduleRoot: moduleRoot, stateNode: d, fileIdentifier: fileIdentifier, &syms, &symbolState)
             } else if dk == AstKind.enumDeclaration() {
                 SemaIndex.indexEnum(src, tokens, ast, extra, enNode: d, fileIdentifier: fileIdentifier, &syms, &symbolState)
             }

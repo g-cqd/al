@@ -210,8 +210,8 @@ pub struct LlvmExprEmit2 {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let op: u32 = AstArena.nodeAux(ast, node)
-        let l: LlvmVal = LlvmExprP1.promoteF64Lit(ast, peerTyId: rRaw.ty.id, node: AstArena.nodeA(ast, node), val: lRaw, &ir, &bst)
-        let r: LlvmVal = LlvmExprP1.promoteF64Lit(ast, peerTyId: lRaw.ty.id, node: AstArena.nodeB(ast, node), val: rRaw, &ir, &bst)
+        let l: LlvmVal = LlvmExprP1.promoteF64Lit(src, tokens, ast, peerTyId: rRaw.ty.id, node: AstArena.nodeA(ast, node), val: lRaw, &ir, &bst)
+        let r: LlvmVal = LlvmExprP1.promoteF64Lit(src, tokens, ast, peerTyId: lRaw.ty.id, node: AstArena.nodeB(ast, node), val: rRaw, &ir, &bst)
         if op == 48 || op == 49 {
             let seq: LlvmVal = LlvmStrOps.tryEmitStringEq(src, tokens, ast, lhsNode: AstArena.nodeA(ast, node), rhsNode: AstArena.nodeB(ast, node), l: l, r: r, negate: op == 49, &ir, &bst, &cpool)
             if seq.ty.id != 0 { return seq }

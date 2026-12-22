@@ -49,7 +49,7 @@ pub struct LlvmObjOps {
     }
 
     /// Resolves `self`'s LLVM type: primitive, `i32` for scalar enum, `%al_obj` for struct or payload enum.
-    private static fun resolveSelfTypeForOwner(
+    pub static fun resolveSelfTypeForOwner(
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symbolCount: u32, ownerToken: u32
     ) -> LlvmTy {
         if ownerToken != 0xFFFF_FFFF && (ownerToken as usize) < tokens.count {
@@ -60,17 +60,18 @@ pub struct LlvmObjOps {
         (es != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, es) == 0x80 && SemaTable.symbolReturnType(syms, es) != SemaTy.typeUser()) ? LlvmTy.i32() : LlvmTy.userObject()
     }
 
-    pub static fun parameterLLVMTypeWithSyms(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, ownerToken: u32, _ pn: u32
-    ) -> LlvmTy {
+    private static fun isSelfTypeNode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, ownerToken: u32, ptn: u32) -> bool {
+        if ptn == 0 || ownerToken == 0xFFFF_FFFF { return false }
+        let ti = AstArena.nodeToken(ast, ptn) as usize
+        ti < tokens.count && AstArena.tokenIsWord(src, tokens[ti], 0x666C6553, len: 4)
+    }
+
+    pub static fun parameterLLVMTypeWithSyms(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, ownerToken: u32, _ pn: u32) -> LlvmTy {
         let paux: u32 = AstArena.nodeAux(ast, pn) & 3
-        if paux == 2 {
-            return LlvmObjOps.resolveSelfTypeForOwner(src, tokens, syms, symbolCount: symbolCount, ownerToken: ownerToken)
-        }
-        if paux == 3 {
-            return LlvmTy.pointerType()
-        }
-        let baseTy = LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolCount, AstArena.nodeA(ast, pn)))
+        if paux == 2 { return LlvmObjOps.resolveSelfTypeForOwner(src, tokens, syms, symbolCount: symbolCount, ownerToken: ownerToken) }
+        if paux == 3 { return LlvmTy.pointerType() }
+        let ptn: u32 = AstArena.nodeA(ast, pn)
+        let baseTy: LlvmTy = LlvmObjOps.isSelfTypeNode(src, tokens, ast, ownerToken: ownerToken, ptn: ptn) ? LlvmObjOps.resolveSelfTypeForOwner(src, tokens, syms, symbolCount: symbolCount, ownerToken: ownerToken) : LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolCount, ptn))
         (paux == 1 && !LlvmTy.isSpan(baseTy) && !LlvmTy.isAnyPtr(baseTy)) ? LlvmTy.pointerType() : baseTy
     }
 
@@ -136,6 +137,11 @@ pub struct LlvmObjOps {
         true
     }
 
+    private static fun effectiveParamOwner(_ ast: Span<u32>, _ pn: u32, pty: LlvmTy, ownerToken: u32, paramIdx: u32, _ bst: Span<u32>) -> u32 {
+        if bst.count >= 254 && bst[252] == (paramIdx | 0x10000) { return bst[253] }
+        LlvmObjOps.parameterOwnerToken(ast, pn, pty: pty, ownerToken: ownerToken)
+    }
+
     /// Binds function parameter `pn` at index `paramIdx` into `lvars` (using address-slot binding for `mut` scalar params).
     pub static fun bindFunctionParam(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
@@ -149,7 +155,7 @@ pub struct LlvmObjOps {
         if LlvmObjOps.bindFnPtrParam(src, tokens, ast, syms, pn: pn, pVal: pVal, &lvars, &bst) {
             return
         }
-        let pOtok: u32 = LlvmObjOps.parameterOwnerToken(ast, pn, pty: pty, ownerToken: ownerToken)
+        let pOtok: u32 = LlvmObjOps.effectiveParamOwner(ast, pn, pty: pty, ownerToken: ownerToken, paramIdx: paramIdx, bst)
         if LlvmObjOps.bindOwnedReceiver(src, tokens, ast, pn: pn, pVal: pVal, ownerToken: pOtok, &lvars, &ir, &bst) {
             return
         }

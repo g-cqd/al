@@ -12,6 +12,7 @@ use compiler.emit.llvm_computed
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
+use compiler.emit.llvm_proto
 use compiler.emit.llvm_rt_hdr
 use compiler.parser.cursor
 use compiler.sema.symbols
@@ -175,7 +176,11 @@ pub struct LlvmExprP1 {
             }
         }
         let ms: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: nameTok))
-        (ms != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, ms)) ? SemaTable.symbolReturnOwnerHash(syms, ms) : 0
+        if ms != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, ms) {
+            return SemaTable.symbolReturnOwnerHash(syms, ms)
+        }
+        let si: LlvmVal = LlvmExprP1.lvarFind(src, tokens, nameTok, lvars, bst)
+        si.ty.id != 0 ? LlvmProto.primitivePrefixHash(si.ty.id) : 0
     }
 
     pub static fun inferTernaryOwnerPrefix(
@@ -242,6 +247,9 @@ pub struct LlvmExprP1 {
             return 0
         }
         let k: u32 = AstArena.nodeKind(ast, exprNode)
+        if k == AstKind.castExpression() {
+            return SemaTable.ownerPrefixHash(src, tokens, ownerToken: AstArena.nodeToken(ast, AstArena.nodeB(ast, exprNode)))
+        }
         if k == AstKind.ident() {
             return LlvmExprP1.inferIdentOwnerPrefix(src, tokens, syms, lvars, bst, nameTok: AstArena.nodeToken(ast, exprNode))
         }
@@ -374,10 +382,15 @@ pub struct LlvmExprP1 {
         AstArena.nodeKind(ast, node) == AstKind.intLiteral() && AstArena.nodeAux(ast, node) == 1
     }
 
-    pub static fun promoteF64Lit(_ ast: Span<u32>, peerTyId: u32, node: u32, val: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        (peerTyId == 19 && LlvmExprP1.isFloatLitNode(ast, node))
-        ? LlvmBuilder.fconst(&ir, &bst, LlvmTy.f64(), tok: AstArena.nodeToken(ast, node))
-        : val
+    pub static fun promoteF64Lit(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, peerTyId: u32, node: u32, val: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        if peerTyId == 19 && LlvmExprP1.isFloatLitNode(ast, node) {
+            return LlvmBuilder.fconst(&ir, &bst, LlvmTy.f64(), tok: AstArena.nodeToken(ast, node))
+        }
+        if peerTyId == 4 && val.ty.id == 5 && AstArena.nodeKind(ast, node) == AstKind.intLiteral() && AstArena.nodeAux(ast, node) == 0 {
+            let v64: u64 = LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, node))
+            if v64 <= 0xFFFF_FFFF { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), v64) }
+        }
+        val
     }
 
     pub static fun isNegatedStructOp(_ op: u32) -> bool { op == 49 || op == 50 || op == 51 }

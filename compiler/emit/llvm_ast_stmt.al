@@ -19,6 +19,7 @@ use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
+use compiler.emit.llvm_proto
 use compiler.emit.llvm_raii
 use compiler.emit.llvm_render
 use compiler.parser.cursor
@@ -253,21 +254,18 @@ pub struct LlvmAstStmt {
     ) {
         LlvmAstHelpers.checkReservedTarget(src, tokens, tok: AstArena.nodeToken(ast, node), &bst)
         let typeN: u32 = AstArena.nodeA(ast, node)
-        let declarationType = LlvmTy.fromIdentifier(typeN != 0 ? LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], typeN)).id : 5)
+        let curOwner: u32 = bst.count >= 29 ? bst[28] : 0xFFFF_FFFF
+        let declarationType: LlvmTy = typeN != 0 ? LlvmProto.resolveTypeOrSelf(src, tokens, ast, syms, symCount: bst[25], ownerToken: curOwner, typeNode: typeN) : LlvmTy.i64()
         let laux: u32 = AstArena.nodeAux(ast, node)
         if laux == 1 {
             LlvmAstStmt.lowerLetDoCatch(src, tokens, ast, extra, syms, &lvars, node, ty: declarationType, &ir, &bst, &cpool)
-            return
-        }
-        if laux == 2 {
+        } else if laux == 2 {
             LlvmAstStmt.lowerLetSwitch(src, tokens, ast, extra, syms, &lvars, node, ty: declarationType, &ir, &bst, &cpool)
-            return
-        }
-        if laux == 3 {
+        } else if laux == 3 {
             LlvmAsync.lowerAsyncLet(src, tokens, ast, node, declarationType: declarationType, &lvars, &ir, &bst, &cpool)
-            return
+        } else {
+            LlvmAstAssign.lowerLetPlain(src, tokens, ast, extra, syms, &lvars, node, declarationType: declarationType, &ir, &bst, &cpool)
         }
-        LlvmAstAssign.lowerLetPlain(src, tokens, ast, extra, syms, &lvars, node, declarationType: declarationType, &ir, &bst, &cpool)
     }
     private static fun lowerDoCatch(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,

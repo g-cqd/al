@@ -10,7 +10,6 @@ use compiler.ast.parse_computed
 use compiler.ast.parse_expr
 use compiler.ast.parse_ext
 use compiler.ast.parse_family1
-use compiler.ast.parse_protocol
 use compiler.ast.parse_stmt
 use compiler.lexer.lexer
 use compiler.lexer.scanners

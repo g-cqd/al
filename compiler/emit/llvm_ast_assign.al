@@ -17,6 +17,7 @@ use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
+use compiler.emit.llvm_proto
 use compiler.emit.llvm_raii
 use compiler.emit.llvm_render
 use compiler.emit.llvm_str_ops2
@@ -265,7 +266,7 @@ pub struct LlvmAstAssign {
         let isFnTy: bool = typeN != 0 && (AstArena.nodeAux(ast, typeN) & 16) != 0
         let otok: u32 = isFnTy
         ? LlvmObjOps.fnPtrReturnMeta(src, tokens, ast, syms, typeN: typeN, bst)
-        : LlvmAstAssign.resolveLocalOwner(src, tokens, ast, typeN: typeN, initializeN: initializeN, ty: ty, otokPre: otokPre)
+        : LlvmProto.resolveOwnerOrSelf(src, tokens, bst, tok: LlvmAstAssign.resolveLocalOwner(src, tokens, ast, typeN: typeN, initializeN: initializeN, ty: ty, otokPre: otokPre))
         let nt: u32 = AstArena.nodeToken(ast, node)
         var rInfo = Span<u32>(stack: 7)
         rInfo[0] = nt

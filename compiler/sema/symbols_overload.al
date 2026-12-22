@@ -7,6 +7,7 @@ mod compiler.sema.symbols_overload
 
 use compiler.sema.symbols_defaults
 use compiler.sema.symbols_meta
+use compiler.sema.symbols_proto
 use compiler.sema.symbols_ty
 
 use compiler.abi.wire
@@ -423,6 +424,13 @@ pub struct SemaOverload {
         SemaDefaults.registerEntry(epKey, returnType: errTy, parameterCount: 0, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: errTok, node: 0, nameToken: 0, packed: prefH, &syms, &symbolState)
     }
 
+    private static fun markOpaqueParam(_ ast: Span<u32>, _ extra: Span<u32>, _ meta: Span<u32>, sbase: usize, stride: usize, syms: inout Span<u64>) {
+        let opqIdx: u32 = SemaProto.findOpaqueParamIndex(ast, extra, pOffset: meta[6] as usize, pCount: meta[7] as usize)
+        if opqIdx != 0xFFFF_FFFF && stride >= 10 && sbase +% 9 < syms.count {
+            syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << Wire.symOpaqueParamBit()) | (((opqIdx & 0x0F) as u64) << 48)
+        }
+    }
+
     pub static fun finishFunExtra(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ packed: Span<u64>, _ meta: Span<u32>, functionNode: u32, sbase: usize, stride: usize,
@@ -439,6 +447,7 @@ pub struct SemaOverload {
         if meta[7] > 0 && (meta[6] as usize) < extra.count {
             SemaOverload.markOwnedReceiver(receiverAux: AstArena.nodeAux(ast, extra[meta[6] as usize]), sbase: sbase, stride: stride, &syms)
         }
+        SemaOverload.markOpaqueParam(ast, extra, meta, sbase: sbase, stride: stride, &syms)
         if meta[9] == 0 && meta[0] == SemaTy.typeUser() && meta[5] != 0 && stride >= 10 && sbase +% 8 < syms.count {
             let rt: u32 = AstArena.nodeToken(ast, meta[5])
             let effRt: u32 = ((rt as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[rt as usize], 0x666C6553, len: 4)) ? meta[1] : rt

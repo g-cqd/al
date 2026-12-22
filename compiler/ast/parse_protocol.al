@@ -9,6 +9,7 @@ mod compiler.ast.parse_protocol
 
 use compiler.ast.arena
 use compiler.ast.parse_expr
+use compiler.ast.parse_mod_fn
 use compiler.lexer.token
 
 /// Parser for protocol axioms and struct conformance lists (AX-3).
@@ -150,7 +151,93 @@ pub struct AstProtocolParser {
         AstArena.alloc(&ast, &st, kind: AstKind.axiomDeclaration(), aux: 0, tok: nameTok, a: meta, b: 0)
     }
 
-    /// Parses `protocol Name [: Parents] { ... }` keeping only its axioms.
+    private static fun skipSpecBrace(_ tokens: Span<u64>, from pos: usize) -> usize {
+        var i: usize = pos +% 1
+        var bd: u32 = 1
+        for i < tokens.count && bd > 0 limit 64 {
+            let bk: u8 = tokenKind(tokens[i])
+            if bk == 33 { bd = bd +% 1 } else if bk == 34 { bd = bd -% 1 }
+            i = i +% 1
+        }
+        i
+    }
+
+    private static fun skipLeadingFunMods(_ src: Span<u8>, _ tokens: Span<u64>, from start: usize) -> usize {
+        var pos: usize = start
+        let lim: usize = start +% 4
+        for pos < tokens.count && pos < lim limit 4 {
+            let cur: u64 = tokens[pos]
+            let k: u8 = tokenKind(cur)
+            if k == 4 { return pos }
+            if k == 3 || AstArena.tokenIsWord(src, cur, 0x636974617473, len: 6) || AstArena.tokenIsWord(src, cur, 0x676E69746174756D, len: 8) {
+                pos = pos +% 1
+            } else {
+                return tokens.count
+            }
+        }
+        pos
+    }
+
+    private static fun isDefaultFunStop(_ src: Span<u8>, _ cur: u64, k: u8) -> bool {
+        k == 4 || k == 3 || k == 34 || AstProtocolParser.isAxiomWord(src, cur)
+    }
+
+    private static fun stepDefaultFunScan(_ src: Span<u8>, _ tokens: Span<u64>, pos: usize, paren: inout Span<u32>) -> u32 {
+        let cur: u64 = tokens[pos]
+        let k: u8 = tokenKind(cur)
+        if k == 35 {
+            paren[0] = paren[0] +% 1
+            return 0
+        }
+        if k == 36 && paren[0] > 0 {
+            paren[0] = paren[0] -% 1
+            return 0
+        }
+        if paren[0] != 0 { return 0 }
+        if k == 33 {
+            return (pos > 0 && AstArena.tokenIsWord(src, tokens[pos -% 1], 0x63657073, len: 4)) ? 3 : 1
+        }
+        AstProtocolParser.isDefaultFunStop(src, cur, k: k) ? 2 : 0
+    }
+
+    private static fun isDefaultFunStart(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>) -> bool {
+        var pos: usize = AstProtocolParser.skipLeadingFunMods(src, tokens, from: st[0] as usize)
+        if pos >= tokens.count || tokenKind(tokens[pos]) != 4 { return false }
+        pos = pos +% 1
+        var paren = Span<u32>(stack: 1)
+        for pos < tokens.count limit 64 {
+            let res: u32 = AstProtocolParser.stepDefaultFunScan(src, tokens, pos: pos, &paren)
+            if res == 1 { return true }
+            if res == 2 { return false }
+            pos = res == 3 ? AstProtocolParser.skipSpecBrace(tokens, from: pos) : (pos +% 1)
+        }
+        false
+    }
+
+    private static fun parseDefaultMethod(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
+        var flags: u32 = 0
+        var isStatic = false
+        var selfMode: u32 = 1
+        for true limit 4 {
+            let cur: u64 = AstArena.cur(tokens, st)
+            if tokenKind(cur) == 3 {
+                let _p: u32 = AstArena.bump(tokens, &st)
+                flags = flags | 1
+            } else if AstArena.tokenIsWord(src, cur, 0x636974617473, len: 6) {
+                let _s: u32 = AstArena.bump(tokens, &st)
+                isStatic = true
+                selfMode = 0
+            } else if AstArena.tokenIsWord(src, cur, 0x676E69746174756D, len: 8) {
+                let _m: u32 = AstArena.bump(tokens, &st)
+                selfMode = 2
+            } else {
+                break
+            }
+        }
+        AstModFn.parseFun(src, tokens, &ast, &extra, &st, flags: flags, selfMode: selfMode, keywordToken: 0, isStatic: isStatic)
+    }
+
+    /// Parses `protocol Name [: Parents] { ... }` keeping its axioms and default method implementations.
     pub static fun parseProtocol(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         let _kw: u32 = AstArena.bump(tokens, &st)
         let nameTok: u32 = AstArena.bump(tokens, &st)
@@ -167,6 +254,12 @@ pub struct AstProtocolParser {
                 let ax: u32 = AstProtocolParser.parseAxiom(src, tokens, &ast, &extra, &st)
                 if n < members.count {
                     members[n] = ax
+                    n = n +% 1
+                }
+            } else if AstProtocolParser.isDefaultFunStart(src, tokens, st) {
+                let fnNode: u32 = AstProtocolParser.parseDefaultMethod(src, tokens, &ast, &extra, &st)
+                if n < members.count {
+                    members[n] = fnNode
                     n = n +% 1
                 }
             } else {

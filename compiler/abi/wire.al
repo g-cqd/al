@@ -44,6 +44,8 @@ pub struct Wire {
     pub static fun symLinearTypeBit() -> u64 { 45 }
     /// Symbol table word 9, bit 46: `consuming fun release()` belongs to a `linear` struct (auto-RAII target).
     pub static fun symLinearReleaseBit() -> u64 { 46 }
+    /// Symbol table word 9, bit 47: function has an opaque `some Proto` parameter (index stored in bits 48..51).
+    pub static fun symOpaqueParamBit() -> u64 { 47 }
 
     /// A hashed callee is an owner-token word whose high half is this tag and whose low half is the low 16 bits of its key.
     pub static fun calleeTag() -> u32 { 0xFFFE_0000 }
