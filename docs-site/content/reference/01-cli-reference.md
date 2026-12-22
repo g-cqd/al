@@ -12,7 +12,7 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | Command | Usage | Description |
 | --- | --- | --- |
 | `al run` | `al run [--auto] <file.al>` | Type-checks, compiles via in-process LLVM 23 ORC LLJIT, and executes `main()` |
-| `al test` / `al jit` | `al test [--auto] <file_or_dir>` | Runs `suite`/`test` blocks natively via ORC LLJIT |
+| `al test` / `al jit` | `al test [--auto] [--filter <pat>] <file_or_dir>` | Runs `suite`/`test` blocks (`expect`, `require`, `expectTrap`) natively via ORC LLJIT |
 | `al check` | `al check [--auto] <file_or_dir>` | Runs parser, type checker, ownership checker, and effect/policy checks |
 | `al verify` | `al verify [--auto] [--certify-rup] <file_or_dir>` | Runs built-in spec, invariant, protocol-axiom, and SAT/RUP verification |
 | `al build` | `al build [-O0\|-O1\|-O2\|-O3] [--auto] <file.al> -o <bin>` | Direct zero-text parallel `LLVMBuild*` + `ld_prime` native binary build |
@@ -59,6 +59,7 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `--whole-program` | `build`, `build-obj` | Enables whole-program internalization and cross-module inlining |
 | `--opt-notes` | `build`, `build-obj` | Prints LLVM optimization pass diagnostics |
 | `-i`, `--in-place`, `--check` | `format` | Formats files in-place (`-i`/`--in-place`) or verifies formatting without writing (`--check`) |
+| `--filter <pat>` | `test` | Runs only tests whose name contains `<pat>` |
 | `--single-thread` | `build`, `check`, `verify`, `test` | Disables parallel module compilation workers |
 | `--allow-legacy-naming` | `lint` | Permits legacy C-ABI `snake_case` wrapper names during lint |
 

@@ -43,17 +43,19 @@ suite "ring buffer invariants" {
 
 - **`expect(cond)`** — Records a failure with source diagnostics and continues executing the test.
 - **`require(cond)`** — Aborts the current test immediately on failure (while still running `defer` blocks and linear auto-releases cleanly).
+- **`expectTrap { ... }`** — Runs a block in an isolated child process and verifies that it traps (e.g., checked overflow or out-of-bounds access).
 - **`Confirmation`** (`std/testing/expect.al`) — Verifies exact event counts without sleeps.
 
 Run tests directly via ORC LLJIT:
 
 ```sh
-al test --auto src/app.al          # Run every test in src/app.al with transitive imports
-al test --auto std/math/checked.al # Run a single stdlib module's test suite
-al mutate --auto src/app.al        # Run mutation testing against your test suite
+al test --auto src/app.al                     # Run every test in src/app.al with transitive imports
+al test --auto --filter "ring" src/app.al     # Run only tests whose name matches "ring"
+al test --auto std/math/checked.al            # Run a single stdlib module's test suite
+al mutate --auto src/app.al                   # Run mutation testing against your test suite
 ```
 
-*(Note: `expectTrap { ... }`, `al test --filter`, `--timeout`, `--check-leaks`, and `--sanitize=thread` are tracked in `docs/IMPLEMENTATION_GAPS.md`.)*
+*(Note: `--timeout`, `--check-leaks`, and `--sanitize=thread` are tracked in `docs/IMPLEMENTATION_GAPS.md`.)*
 
 ## Single-Source Documentation (`al doc`)
 

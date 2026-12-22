@@ -158,7 +158,7 @@ Full tables, parity hashes, compiler versions, and reproduction steps: [`docs/BE
 ## Scope, Stated Plainly
 
 - **Platform support:** First-class CI on **macOS ARM64** (LLVM 23, full self-host + Wheeler DDC + 500+ test suites) and **Linux x86-64** (LLVM 18, 3-stage bit-identical bootstrap + lint + 21/21 conformance + soundness suite). Cross-object emission supports `arm64`, `x86_64`, and `wasm32`.
-- **Verification honesty:** Explicit `requires`/`ensures` proofs, bounded invariants, protocol axioms, RUP certificates, and post-RA constant-time certification (`al cert-ct`) are active today. **12 tracked soundness gaps** in `fixtures/verify/xfail_gaps/` (implicit `div/0`, wraparound, call-site `requires`, full inductive invariants, and `QF_ABV` axiom wiring) and unimplemented language/CLI items are openly tracked in [`docs/SOUNDNESS_RECORD.md`](docs/SOUNDNESS_RECORD.md) and [`docs/IMPLEMENTATION_GAPS.md`](docs/IMPLEMENTATION_GAPS.md).
+- **Verification honesty:** Explicit `requires`/`ensures` proofs, implicit `div/0`/wraparound/call-site `requires`/loop `invariant` checks (`spec_safety.al`), `local struct` escape rejection, protocol axioms, RUP certificates, and post-RA constant-time certification (`al cert-ct`) are active today (`135/135` adversarial soundness suite PASS). Only **3 tracked soundness gaps** remain in `fixtures/verify/xfail_gaps/`, alongside remaining language/CLI items openly tracked in [`docs/SOUNDNESS_RECORD.md`](docs/SOUNDNESS_RECORD.md) and [`docs/IMPLEMENTATION_GAPS.md`](docs/IMPLEMENTATION_GAPS.md).
 
 ---
 

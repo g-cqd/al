@@ -30,9 +30,11 @@ echo "=== 1. Build Benchmarks/cross_lang/bench.al (-O3) & inspect disassembly ==
 
 if command -v objdump >/dev/null 2>&1; then
     objdump -d "$TMP/bench_al" > "$TMP/bench_al.dis"
-    for fn in queryTimestamps scanLogs fillLogs; do
-        awk -v f="_$fn" '$0 ~ "<" f ">:" {p=1} p {print; if (/^$/) exit}' "$TMP/bench_al.dis" \
-            | awk -v name="$fn" '/brk|ud2/{b++} /b\.hs/{bh++} END{printf "  %-16s : insns=%-3d traps=%-2d b.hs=%-2d\n", name, NR, b+0, bh+0}'
+    for fn in queryTimestamps scanLogs fillLogs _runBenchTs _runBenchLogs; do
+        sym="$fn"
+        [[ "$sym" != _* ]] && sym="_$sym"
+        awk -v f="$sym" '$0 ~ "<" f ">:" {p=1} p {print; if (/^$/) exit}' "$TMP/bench_al.dis" \
+            | awk -v name="$fn" '/brk|ud2/{b++} /b\.hs/{bh++} END{if (NR > 0) printf "  %-16s : insns=%-4d traps=%-2d b.hs=%-2d\n", name, NR, b+0, bh+0}'
     done
 fi
 
