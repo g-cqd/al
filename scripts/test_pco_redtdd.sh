@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Proof-Carrying & Universal Optimization (Studies 29, 30, 31) Red-TDD & Invariant-Spec Harness.
-# Matches Waves W1..W9 in docs/research/32-pco-rollout-scorecard.md 1-to-1.
+# Proof-Carrying & SOTA Optimization (Studies 29-31 + 4-Pass SOTA Audit) Red-TDD & Invariant-Spec Harness.
+# Matches Waves W1..W14 1-to-1:
+#   - Mandatory GREEN gates: lint + verify (invariant/spec/RUP) + test on all 14 fixtures,
+#     CT-6 secret firewall (0 nuw/nsw/!range on secret ops), and regression locks on shipped waves.
+#   - Red-TDD compiler waves: flip automatically from [RED-TODO] -> [GREEN-DONE] as compiler/ lands each wave.
 #
 # Usage:
 #   bash scripts/test_pco_redtdd.sh [path/to/al] [--strict]
@@ -55,11 +58,11 @@ extract_fn() {
     awk "/^define .*@${fn}\\(/,/^}/" "$ll"
 }
 
-echo "=== al Proof-Carrying Optimization Red-TDD & Invariant-Spec Suite (Waves W1-W9) ==="
+echo "=== al Proof-Carrying & SOTA Optimization Red-TDD Suite (Waves W1-W14) ==="
 echo "Binary : $AL_BIN"
 echo ""
 
-echo "--- 1. Mandatory Soundness, Invariant-Spec, Lint & Runtime Parity Gates (W1-W9) ---"
+echo "--- 1. Mandatory Soundness, Invariant-Spec, Lint & Runtime Parity Gates (W1-W14) ---"
 for f in "$ROOT"/fixtures/verify/pco/*.al; do
     name="$(basename "$f")"
     if (cd "$ROOT" && "$AL_BIN" lint "$f" >/dev/null 2>&1) \
@@ -82,12 +85,21 @@ echo "--- 2. Mandatory CT-6 Secret Firewall & Soundness Invariants ---"
 (cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/07_invariant_niche_pack.al" -o "$TMP/07.ll" >/dev/null 2>&1)
 (cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/08_narrow_barrett_div.al" -o "$TMP/08.ll" >/dev/null 2>&1)
 (cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/09_assoc_monoid_4way.al" -o "$TMP/09.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/10_range_nsw_exact_freeze.al" -o "$TMP/10.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/13_egraph_peephole.al" -o "$TMP/13.ll" >/dev/null 2>&1)
 
 sec_ir="$(extract_fn "$TMP/01.ll" "pcoSecretCtAdd")"
-if [[ -n "$sec_ir" ]] && ! printf '%s' "$sec_ir" | grep -qE 'add (nuw|nsw)'; then
-    pass_gate "CT-6 firewall: pcoSecretCtAdd has 0 nuw/nsw UB flags" "(secret safe)"
+if [[ -n "$sec_ir" ]] && ! printf '%s' "$sec_ir" | grep -qE 'add (nuw|nsw)|!range'; then
+    pass_gate "CT-6 firewall: pcoSecretCtAdd has 0 nuw/nsw/!range" "(secret safe)"
 else
-    fail_gate "CT-6 firewall: pcoSecretCtAdd leaked nuw/nsw" "$sec_ir"
+    fail_gate "CT-6 firewall: pcoSecretCtAdd leaked UB flag" "$sec_ir"
+fi
+
+sec_s_ir="$(extract_fn "$TMP/10.ll" "pcoSecretSignedCtAdd")"
+if [[ -n "$sec_s_ir" ]] && ! printf '%s' "$sec_s_ir" | grep -qE 'add (nuw|nsw)|!range'; then
+    pass_gate "CT-6 firewall: pcoSecretSignedCtAdd has 0 nsw/!range" "(secret safe)"
+else
+    fail_gate "CT-6 firewall: pcoSecretSignedCtAdd leaked UB flag" "$sec_s_ir"
 fi
 
 echo ""
@@ -144,7 +156,7 @@ else
 fi
 
 echo ""
-echo "--- 4. Remaining Red-TDD Compiler Optimization Waves (W4, W5, W7, W9) ---"
+echo "--- 4. Remaining Red-TDD SOTA Compiler Waves (W4, W5, W7, W9, W10-W14) ---"
 
 # W4: Study 31 compact exact-size register struct ABI (16B != 512B %al_obj)
 pair_hdr="$(grep -E '^define .*@pcoMakeCompactPair\(' "$TMP/04.ll" || true)"
@@ -179,8 +191,55 @@ else
     opt_red   "W9 (PCO-6): 4-way associative monoid splitting" "($mon_calls lane; target 4 lanes)"
 fi
 
+# W10: Dormant SOTA plumbing — add nsw & !range metadata on bounded signed/unsigned ops
+sadd_ir="$(extract_fn "$TMP/10.ll" "pcoBoundedSignedAdd")"
+cell_ir="$(extract_fn "$TMP/10.ll" "pcoBoundedCell80")"
+if printf '%s' "$sadd_ir" | grep -q 'add nsw ' \
+    && (printf '%s' "$cell_ir" | grep -q '!range' || grep -qE '^define .*range\(i64 0, 81\).*@pcoBoundedCell80\(' "$TMP/10.ll"); then
+    opt_green "W10 (Audit S2): add nsw & !range metadata wired" "(nsw + range active)"
+else
+    opt_red   "W10 (Audit S2): add nsw & !range metadata wired" "(api[109..114] ready; pending wiring)"
+fi
+
+# W11: Production SOTA — Multi-Shard ThinLTO (`--lto=thin` genuinely activates ThinLTO & inlines across modules)
+w11_out=""
+if w11_out="$(cd "$ROOT" && "$AL_BIN" build -O2 --lto=thin --auto "$ROOT/fixtures/verify/pco/11_thinlto_multishard.al" -o "$TMP/w11_bin" 2>&1)" \
+    && "$TMP/w11_bin" \
+    && printf '%s' "$w11_out" | grep -qi 'thinlto'; then
+    opt_green "W11 (Audit S3): --lto=thin multi-shard ThinLTO" "(ThinLTO active + exec PASS)"
+else
+    opt_red   "W11 (Audit S3): --lto=thin multi-shard ThinLTO" "(--lto=thin not active yet)"
+fi
+
+# W12: Production SOTA — Profile-Guided Optimization (`--pgo-gen` emits real LLVM profile instrumentation symbols)
+if (cd "$ROOT" && "$AL_BIN" build -O2 --pgo-gen --auto "$ROOT/fixtures/verify/pco/12_pgo_profile_guided.al" -o "$TMP/w12_bin" >/dev/null 2>&1) \
+    && "$TMP/w12_bin" \
+    && nm "$TMP/w12_bin" 2>/dev/null | grep -qE '__llvm_profile|__profc_'; then
+    opt_green "W12 (Audit S3): --pgo-gen / --pgo-use PGO pipeline" "(LLVM PGO instrumentation active)"
+else
+    opt_red   "W12 (Audit S3): --pgo-gen / --pgo-use PGO pipeline" "(no __llvm_profile/__profc_ yet)"
+fi
+
+# W13: Dormant SOTA — Pre-LLVM E-graph algebraic identity folding (`(x+%0)^0 + (x^x) -> x`)
+eg_ir="$(extract_fn "$TMP/13.ll" "pcoEgraphIdentity")"
+if [[ -n "$eg_ir" ]] && ! printf '%s' "$eg_ir" | grep -q 'xor i64'; then
+    opt_green "W13 (Audit S2): pre-LLVM E-graph peephole folding" "(0 redundant xor)"
+else
+    opt_red   "W13 (Audit S2): pre-LLVM E-graph peephole folding" "(currently emits xor i64 before LLVM)"
+fi
+
+# W14: Dormant SOTA — Fast single-pass TPDE dev backend (`--fast` genuinely routes via TPDE)
+w14_out=""
+if w14_out="$(cd "$ROOT" && "$AL_BIN" build -O0 --fast --auto "$ROOT/fixtures/verify/pco/14_tpde_fast_dev.al" -o "$TMP/w14_bin" 2>&1)" \
+    && "$TMP/w14_bin" \
+    && printf '%s' "$w14_out" | grep -qi 'tpde'; then
+    opt_green "W14 (Audit S2): single-pass TPDE --fast dev backend" "(TPDE active + exec PASS)"
+else
+    opt_red   "W14 (Audit S2): single-pass TPDE --fast dev backend" "(--fast TPDE routing pending)"
+fi
+
 echo ""
-echo "Summary: $PASS mandatory passed, $FAIL mandatory failed | Red-TDD waves: $OPT_GREEN GREEN-DONE / $OPT_RED RED-TODO"
+echo "Summary: $PASS mandatory passed, $FAIL mandatory failed | SOTA/PCO waves: $OPT_GREEN GREEN-DONE / $OPT_RED RED-TODO"
 if [[ "$FAIL" -ne 0 ]]; then
     exit 1
 fi
