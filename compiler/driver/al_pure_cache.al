@@ -351,7 +351,7 @@ pub struct PureCache {
         ok
     }
 
-    /// Returns `true` iff `outExe` and `<outExe>.alkey` exist (non-symlink), manifest key matches, AND `outExe` matches its recorded SHA-256!
+    /// Returns `true` iff `outExe` and `<outExe>.alkey` exist (non-symlink), manifest key matches, AND `outExe` matches its recorded SHA-256.
     pub static fun verifyExeManifest(_ outExe: Str, _ expectedKeyHex: Span<u8>) -> bool {
         if expectedKeyHex.count < 64 { return false }
         var keyPath = Span<u8>(stack: 528)

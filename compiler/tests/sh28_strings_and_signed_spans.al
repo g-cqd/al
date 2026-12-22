@@ -1,7 +1,7 @@
 /// Self-hosted P2A regression suite (`compiler/tests/sh28_strings_and_signed_spans.al`):
 /// 1. Multiline `"""..."""` strings with Swift-style closing-delimiter dedent & line continuation `\`
 /// 2. Raw `#"..."#` / `##"..."##` strings (suppresses `\` escapes, allows `\#n` / `\##n` & literal `"`)
-/// 3. Large string literals > 1024 bytes (previously silently truncated at 1024B!)
+/// 3. Large string literals > 1024 bytes (previously silently truncated at 1024B)
 /// 4. Signed `Span<i64>` & `Span<i32>` element loads preserving signed `<` / `>` / `>=` comparisons (`slt`/`sgt`!)
 safe mod compiler.tests.sh28_strings_and_signed_spans
 
@@ -66,7 +66,7 @@ suite "compiler.tests.sh28_strings_and_signed_spans — P2A Strings & Signed Spa
             0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
             0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdefXYZ
             """.utf8
-        // 20 lines * 64 + 19 newlines + 3 ("XYZ") = 1302 bytes!
+        // 20 lines * 64 + 19 newlines + 3 ("XYZ") = 1302 bytes.
         expect(big.count == 1302)
         expect(big[1299] == 88 && big[1300] == 89 && big[1301] == 90)
     }

@@ -1,7 +1,7 @@
 /// RFC 9113 HTTP/2 IC3-verified stream session, 9-byte frame codec & `FormalSAT` flow control (`proven`).
 ///
 /// Replaces external Python/Z3/fcheck state-machine harnesses with compiler-native `session` IC3
-/// unbounded verification (`forbid protocol_violation`) + `FormalSAT` window overflow proofs!
+/// unbounded verification (`forbid protocol_violation`) + `FormalSAT` window overflow proofs.
 proven mod al.std.http.h2.h2
 
 /// IC3/PDR-verified RFC 9113 §5.1 HTTP/2 stream lifecycle state machine.
@@ -122,7 +122,7 @@ test "H2Codec frame header round-trips, enforces 2^31-1 flow-control cap & RFC 9
     var b = Span<u8>(capacity: 16)
     let h = HTTP2FrameHeader(length: 16_384, frameType: HTTP2FrameType.headers, flags: 0x05, streamIdentifier: 13)
     HTTP2Codec.encodeHeader(&b, at: 0, hdr: h)
-    b[5] = b[5] | 0x80 // set reserved R bit; decoder MUST ignore it per RFC 9113 §4.1!
+    b[5] = b[5] | 0x80 // set reserved R bit; decoder MUST ignore it per RFC 9113 §4.1.
     let d: HTTP2FrameHeader = HTTP2Codec.decodeHeader(b, at: 0)
 
     let headerValid: bool = d.length == 16_384 && d.frameType == HTTP2FrameType.headers && d.flags == 0x05 && d.streamIdentifier == 13

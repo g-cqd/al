@@ -78,7 +78,7 @@ pub struct PureCapiSimd {
             vec = PureCapiSimd.c5(api[74], ct[19], vec, PureCapiSimd.c2(api[5], mkFn, i as u64), PureCapiSimd.c3(api[24], ct[4], i as u64, 0), em)
         }
         let _rmk: u64 = PureCapiSimd.c2(api[55], ct[19], vec)
-        // Simd4__load(%al_span, i64) [16 bytes] & Simd4__load_u32(%al_span, i64) [4 u32 elems] with bounds traps!
+        // Simd4__load(%al_span, i64) [16 bytes] & Simd4__load_u32(%al_span, i64) [4 u32 elems] with bounds traps.
         ps[0] = ct[7]
         ps[1] = ct[5]
         let ldTy: u64 = PureCapiSimd.c4(api[13], v4, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0)
@@ -94,7 +94,7 @@ pub struct PureCapiSimd {
             let _al: u64 = PureCapiSimd.c2(api[68], lv, 1)
             let _rl: u64 = PureCapiSimd.c2(api[55], ct[19], lv)
         }
-        // Simd4__store(<4 x i32>, %al_span, i64) & Simd4__store_u32(<4 x i32>, %al_span, i64) with bounds traps!
+        // Simd4__store(<4 x i32>, %al_span, i64) & Simd4__store_u32(<4 x i32>, %al_span, i64) with bounds traps.
         ps[0] = v4
         ps[1] = ct[7]
         ps[2] = ct[5]
@@ -133,7 +133,7 @@ pub struct PureCapiSimd {
         let bsFn: u64 = PureCapiSimd.defFn(api, ct, "Simd4__bswap", fty: unTy)
         ca[0] = PureCapiSimd.c2(api[5], bsFn, 0)
         let _rbs: u64 = PureCapiSimd.c2(api[55], ct[19], PureCapiSimd.c6(api[57], ct[19], unTy, bsIntr, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, em))
-        // Simd4__rotl(<4 x i32>, i32) -> <4 x i32> via @llvm.fshl.v4i32 (zero shift-by-32 poison when n == 0!)
+        // Simd4__rotl(<4 x i32>, i32) -> <4 x i32> via @llvm.fshl.v4i32 (zero shift-by-32 poison when n == 0)
         ps[0] = v4
         ps[1] = v4
         ps[2] = v4
@@ -247,7 +247,7 @@ pub struct PureCapiSimd {
             }
             let _rsh: u64 = PureCapiSimd.c2(api[55], ct[19], PureCapiSimd.c4(api[k == 0 ? 43 : 44], ct[19], PureCapiSimd.c2(api[5], fnV, 0), amt, em))
         }
-        // Simd16__store(<16 x i8>, %al_span, i64) with overflow-safe 16-byte bounds trap!
+        // Simd16__store(<16 x i8>, %al_span, i64) with overflow-safe 16-byte bounds trap.
         ps[0] = v16
         ps[1] = ct[7]
         ps[2] = ct[5]
@@ -353,7 +353,7 @@ pub struct PureCapiSimd {
         let vf: u64 = ct[32]
         var ps = Span<u64>(stack: 4)
         var ca = Span<u64>(stack: 3)
-        // Simd4F32__fma(a, b, c) -> @llvm.fma.v4f32(a, b, c) (hardware NEON fmla.4s!)
+        // Simd4F32__fma(a, b, c) -> @llvm.fma.v4f32(a, b, c) (hardware NEON fmla.4s)
         ps[0] = vf
         ps[1] = vf
         ps[2] = vf

@@ -2,7 +2,7 @@
 ///
 /// Tracks per-property reads and mutations using single-cycle 64-bit bitmasks (`u64`, up to 64 tracked
 /// properties per `@derive(Observable)` model) and bridges directly into `DirtyLayoutCache` so ONLY views
-/// that actually read a mutated property are invalidated!
+/// that actually read a mutated property are invalidated.
 proven mod al.std.ui.core.observation
 
 use al.std.core.ops
@@ -154,7 +154,7 @@ test "ObservationRegistrar tracks per-property reads and bridges fine-grained in
 
     expect(view3Mask == keyCount && view4Mask == keyTitle)
 
-    // Mutate ONLY `count` -> View 3 invalidates, View 4 stays 100% clean!
+    // Mutate ONLY `count` -> View 3 invalidates, View 4 stays 100% clean.
     reg.willSet(fieldMask: keyCount)
     reg.didSet(fieldMask: keyCount)
     expect(reg.currentVersion() == 1 && reg.dirtyFieldCount() == 1)

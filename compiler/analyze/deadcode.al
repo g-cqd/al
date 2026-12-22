@@ -4,7 +4,7 @@
 /// both `al deadcode` (via `CAlBootstrap`) and self-hosted `al3`:
 /// - `leveled_reach`: exact two-level BFS (`status`: `0 = dead`, `1 = test-only`, `2 = live-prod`)
 /// - `dead_group_roots`: exact `deadwood` `DeadCodeGroups` — collapses transitively-dead chains
-///   and isolated dead cycles onto their single outermost dead root so each cluster reports ONCE!
+///   and isolated dead cycles onto their single outermost dead root so each cluster reports ONCE.
 proven mod al.compiler.analyze.deadcode
 
 /// Zero-allocation CSR declaration reachability & dead-code group clustering (`proven`, `no_alloc`, `no_recursion`).

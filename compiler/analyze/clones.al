@@ -2,9 +2,9 @@
 ///
 /// Operates directly on `al`'s `Lexer` `u64` token stream `[kind:8 | flags:4 | len:20 | off:32]`:
 /// - `normalize_tokens`: Type-1 exact (FNV-1a of kind+bytes) & Type-2 near/structural (`$ID`/`$NUM`/`$STR`
-///   placeholders preserving all `al` keywords, operators, and built-in type names!)
+///   placeholders preserving all `al` keywords, operators, and built-in type names)
 /// - `find_clones`: exact Suffix Array (deterministic O(N log N) prefix doubling) + Kasai O(N) LCP array
-///   + `RepetitionRatio` lookup-table noise filter + non-overlapping maximal clone pair extraction!
+///   + `RepetitionRatio` lookup-table noise filter + non-overlapping maximal clone pair extraction.
 proven mod al.compiler.analyze.clones
 
 /// Pure-`al` Suffix Array + Kasai LCP + `RepetitionRatio` clone detector (`proven`, `no_alloc`, `no_recursion`).
@@ -150,7 +150,7 @@ pub struct CloneKernel {
         }
     }
 
-    /// Bottom-up iterative merge sort of `sa[0..n)` by `(rank[p], rank[p+step])` (O(N log N), 0 recursion!).
+    /// Bottom-up iterative merge sort of `sa[0..n)` by `(rank[p], rank[p+step])` (O(N log N), 0 recursion).
     private static fun mergeSortSuffixArray(n: usize, step: usize, _ rank: Span<u32>, sa: inout Span<u32>, tmp: inout Span<u32>)
     spec {
         effects no_alloc, no_recursion
@@ -293,7 +293,7 @@ pub struct CloneKernel {
     }
 
     /// `dolly` `RepetitionRatio` filter: rejects low-entropy lookup tables / repeated byte-init sequences
-    /// where `>= 62%` of consecutive token transitions repeat the same stride-1/2/3/4 pattern!
+    /// where `>= 62%` of consecutive token transitions repeat the same stride-1/2/3/4 pattern.
     private static fun isRepetitiveTable(_ ids: Span<u32>, start: usize, len n: usize) -> bool
     spec {
         effects no_alloc, no_recursion

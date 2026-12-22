@@ -4,7 +4,7 @@
 /// Stores every 64-bit secret word as two non-canonical 64-bit tagged slots
 /// (`0x5555_0000_0000_0000 | lo32` and `0x5555_0000_0000_0000 | hi32`) so `0/128` bits in L1D
 /// can ever form a canonical ARM64 EL0 virtual address (`0x0000_xxxx_xxxx_xxxx`) that the M1/M2
-/// Data Memory-Dependent Prefetcher (DMP / GoFetch) could speculatively dereference!
+/// Data Memory-Dependent Prefetcher (DMP / GoFetch) could speculatively dereference.
 proven mod al.std.crypto.dmp_slot
 
 use al.std.crypto.constant_time
@@ -38,7 +38,7 @@ pub struct DmpSecretSlot: Sendable {
     }
 
     /// Returns `true` iff every raw 64-bit word in `backing[0..count)` carries the non-canonical `0x5555` top tag
-    /// (audit predicate proving 0 canonical EL0 pointers exist anywhere in the L1D backing buffer!).
+    /// (audit predicate proving 0 canonical EL0 pointers exist anywhere in the L1D backing buffer).
     pub static fun isCanonicalVaFree(_ backing: Span<u64>, wordCount: usize) -> bool
     spec {
         effects no_alloc, no_recursion
@@ -62,7 +62,7 @@ pub struct DmpSecretSlot: Sendable {
 suite "std.crypto.dmp_slot — M1/M2 GoFetch DMP 0x5555 Tagged-Half Secret Storage (AL-SEC-01)" {
     test "masks canonical EL0 pointer bit-patterns in L1D and round-trips 64-bit secrets losslessly" {
         var backing = Span<u64>(stack: 8)
-        // Store 4 adversarial canonical macOS ARM64 EL0 virtual addresses as secret words!
+        // Store 4 adversarial canonical macOS ARM64 EL0 virtual addresses as secret words.
         let va0: u64 = 0x0000_0001_6FD8_4020
         let va1: u64 = 0x0000_6000_03A1_8F00
         let va2: u64 = 0xFFFF_FFFF_FFFF_FFFF

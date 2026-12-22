@@ -3,7 +3,7 @@
 /// Loads all 64 `LLVM*` C-API symbols once via `dlsym` into `api: Span<u64>`, builds the
 /// module types (`%al_span`, `%al_obj`, `%LlvmTy`, `%LlvmOp`, `%LlvmVal`), defines internal
 /// `UnsafeRawBuffer__*` / `HeapBuf__*` helpers, and builds the synthetic `@main` test runner directly
-/// via `LLVMBuild*` — ZERO `.ll` text, ZERO C headers, ZERO Swift!
+/// via `LLVMBuild*` — ZERO `.ll` text, ZERO C headers, ZERO Swift.
 mod compiler.driver.al_pure_capi_rt
 
 use compiler.driver.al_pure_capi_rt_buf
@@ -145,7 +145,7 @@ pub struct PureCapiRt {
         let wp: u64 = PureCapiRtCore.c4(api[51], ct[19], sp, 0, em)
         let wc: u64 = PureCapiRtCore.c4(api[51], ct[19], sp, 1, em)
         let wBytes: u64 = PureCapiRtCore.c4(api[37], ct[19], wc, PureCapiRtCore.c2(api[5], wf, 1), em)
-        // Use explicit volatile byte-store loop + compiler memory barrier (never eliminated by LLVM -O3 DSE!)
+        // Use explicit volatile byte-store loop + compiler memory barrier (never eliminated by LLVM -O3 DSE)
         let msCall: u64 = PureCapiRtCore.c5(api[60], ct[19], wp, PureCapiRtCore.c3(api[24], ct[2], 0, 0), wBytes, 1)
         let _msVol: u64 = PureCapiRtCore.c2(api[95], msCall, 1)
         if targetCode != 2 {
@@ -156,7 +156,7 @@ pub struct PureCapiRt {
             let _wb: u64 = PureCapiRtCore.c6(api[57], ct[19], wBarTy, wBarAsm, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, em)
         }
         let _r3: u64 = PureCapiRtCore.c1(api[56], ct[19])
-        // Legacy 1-arg wrapper for Span<u8> direct callers (restore ps[0] = ct[7] %al_span, RT-33 HIGH-2!)
+        // Legacy 1-arg wrapper for Span<u8> direct callers (restore ps[0] = ct[7] %al_span, RT-33 HIGH-2)
         ps[0] = ct[7]
         ps[1] = ct[5]
         let w1f: u64 = PureCapiRtCore.defineInternalFn(api, ct, "ConstantTime__wipe", fty: PureCapiRtCore.c4(api[13], ct[0], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))

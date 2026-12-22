@@ -31,7 +31,7 @@ pub struct AES128GCM: Sendable {
         for round in 0..10 {
             let prev: usize = round * 16
             let dst: usize = prev + 16
-            // Place RotWord(prev[12..15]) on the ShiftRows diagonal so `aese(zero)` outputs SubWord(RotWord) in lanes 0..3!
+            // Place RotWord(prev[12..15]) on the ShiftRows diagonal so `aese(zero)` outputs SubWord(RotWord) in lanes 0..3.
             let b0: u8 = rk176[prev + 12]
             let b1: u8 = rk176[prev + 13]
             let b2: u8 = rk176[prev + 14]
@@ -125,7 +125,7 @@ pub struct AES128GCM: Sendable {
     }
 
     /// 4-way aggregated Karatsuba GHASH step: computes `((acc^X0)*H^4) ^ (X1*H^3) ^ (X2*H^2) ^ (X3*H^1)`
-    /// with ONE shared Gueron–Kounavis reduction per 64 bytes and 4× independent `PMULL` ILP!
+    /// with ONE shared Gueron–Kounavis reduction per 64 bytes and 4× independent `PMULL` ILP.
     /// `hPow` holds `[H1_hi, H1_lo, H2_hi, H2_lo, H3_hi, H3_lo, H4_hi, H4_lo]`.
     private static fun ghashMul4(
         acc: inout Span<u64>, _ hPow: Span<u64>, _ data: Span<u8>, at off: usize
@@ -154,7 +154,7 @@ pub struct AES128GCM: Sendable {
         let vh2 = Simd2<u64>.make(hPow[3], hPow[2])
         let vx3 = Simd2<u64>.make(x3Lo, x3Hi)
         let vh1 = Simd2<u64>.make(hPow[1], hPow[0])
-        // Accumulate 4 independent Karatsuba triples in GF(2)[x] BEFORE reducing!
+        // Accumulate 4 independent Karatsuba triples in GF(2)[x] BEFORE reducing.
         let loSum: Simd2<u64> = vx0.pmull(vh4).xor(vx1.pmull(vh3)).xor(vx2.pmull(vh2)).xor(vx3.pmull(vh1))
         let hiSum: Simd2<u64> = vx0.pmull_hi(vh4).xor(vx1.pmull_hi(vh3)).xor(vx2.pmull_hi(vh2)).xor(vx3.pmull_hi(vh1))
         let m0 = Simd2<u64>.splat(x0Lo ^ x0Hi).pmull(Simd2<u64>.splat(hPow[7] ^ hPow[6]))
@@ -360,7 +360,7 @@ pub struct AES128GCM: Sendable {
         let quads: usize = length >> 6
         for q in 0..quads {
             let off: usize = q << 6
-            let c: u32 = ((q << 2) as u32) +% 2 // J0 is counter 1; GCTR starts at inc32(J0) = 2!
+            let c: u32 = ((q << 2) as u32) +% 2 // J0 is counter 1; GCTR starts at inc32(J0) = 2.
             AES128GCM.ctrCrypt4Blocks(rk176, iv12, c0: c, input, &output, at: off)
         }
         let baseOff: usize = quads << 6
@@ -411,7 +411,7 @@ pub struct AES128GCM: Sendable {
         ConstantTime.wipe(&rk)
     }
 
-    /// NIST SP 800-38D AES-128-GCM `open`: verifies `tag16` in constant time; decrypts ONLY on valid tag (wipes output on failure!).
+    /// NIST SP 800-38D AES-128-GCM `open`: verifies `tag16` in constant time; decrypts ONLY on valid tag (wipes output on failure).
     pub static fun open(
         _ key16: Span<u8>, _ iv12: Span<u8>, _ aad: Span<u8>, aadLen: usize,
         _ ciphertext: Span<u8>, ctLen: usize, _ tag16: Span<u8>, plaintext: inout Span<u8>
@@ -467,7 +467,7 @@ test "AES128GCM matches NIST SP 800-38D Test Cases 1 & 2 and rejects tampered ci
     let tc2CtOk: bool = ct[0] == 0x03 && ct[1] == 0x88 && ct[2] == 0xda && ct[15] == 0x78
     let tc2TagOk: bool = tag[0] == 0xab && tag[1] == 0x6e && tag[2] == 0x47 && tag[15] == 0xdf
 
-    // Round-trip open + tamper rejection (must wipe plaintext!)
+    // Round-trip open + tamper rejection (must wipe plaintext)
     var ptOut = Span<u8>(capacity: 16)
     let openOk: bool = AES128GCM.open(key, iv, empty, aadLen: 0, ct, ctLen: 16, tag, &ptOut)
     var ptZero = true

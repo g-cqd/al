@@ -133,7 +133,7 @@ pub struct HPACKStore: Sendable {
         let cap: usize = dynTable.capacity
         let liveBefore: usize = dynTable.tail > dynTable.head ? ((dynTable.tail -% dynTable.head) -% 1) : 0
         // Pass 1: find the newest live entry whose backing bytes overlap `[writeOff, writeEnd)`.
-        // HPACK eviction MUST be strictly FIFO from `head` so no gaps or overwritten bytes can ever survive wrap-around!
+        // HPACK eviction MUST be strictly FIFO from `head` so no gaps or overwritten bytes can ever survive wrap-around.
         var evictCount: usize = 0
         for step in 0..liveBefore {
             let hSlot: usize = RingMath.slot(dynTable.head +% step, capacity: cap)

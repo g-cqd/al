@@ -180,7 +180,7 @@ pub struct SemEffectCheck {
 
     /// Verifies transitive effect contracts across all `fnCount` functions in a CSR call graph
     /// (`rowPtr[0..fnCount]`, `colIdx`). Uses `SelfHostGraph.kahnTopoSort` to detect cycles (nodes
-    /// with `visited[u] == 0` after Kahn's sort lie on or depend on a recursion cycle!).
+    /// with `visited[u] == 0` after Kahn's sort lie on or depend on a recursion cycle).
     /// Writes `(diagCode, offendingFnID)` into `diagOut[0..2]` and returns `diagCode` (`0` = clean).
     pub static fun checkModuleEffects(
         fnCount: usize,

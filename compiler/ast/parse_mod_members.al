@@ -68,7 +68,7 @@ pub struct AstModMembers {
         AstArena.pushExtra(&extra, &st, returnType)
         AstArena.pushExtra(&extra, &st, 0)
         AstArena.pushExtra(&extra, &st, 0)
-        // Flag bit 11 (`0x800`) marks compile-time `static let` / module-level `let` constant!
+        // Flag bit 11 (`0x800`) marks compile-time `static let` / module-level `let` constant.
         AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration(), aux: (flags & 9) | 0x800, tok: nameToken, a: metaOff, b: body)
     }
 
@@ -147,7 +147,7 @@ pub struct AstModMembers {
         AstArena.pushExtra(&extra, &st, 0)
         AstArena.pushExtra(&extra, &st, specNode)
         AstArena.pushExtra(&extra, &st, throwsTypeNode)
-        // Flag bit 16 marks `init(...)` so sema/emit give it `Self` (`%al_obj`) return type!
+        // Flag bit 16 marks `init(...)` so sema/emit give it `Self` (`%al_obj`) return type.
         AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration(), aux: flags | tf | divFlag | 16, tok: nameToken, a: metadataOffset, b: body)
     }
 

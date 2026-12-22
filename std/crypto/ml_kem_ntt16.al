@@ -100,7 +100,7 @@ pub struct MLKEMNtt16: Sendable {
 
     /// CT-6 opaque-mask Fujisaki-Okamoto implicit rejection selector (`AL-SEC-47`):
     /// writes `kValid[i]` when `valid == true`, or `kReject[i]` when `valid == false`,
-    /// using an opaque `ConstantTime.barrier` bitmask so LLVM `SelectOptimize` cannot insert a branch!
+    /// using an opaque `ConstantTime.barrier` bitmask so LLVM `SelectOptimize` cannot insert a branch.
     pub static fun selectSharedSecret(
         valid: bool,
         _ kValid: Span<u8>,

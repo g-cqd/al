@@ -10,7 +10,7 @@ use al.std.concurrency.sync
 pub global actor MainActor {
     let executorIdentifier: u32
 
-    /// Isolated to `MainActor` by default (zero boilerplate!).
+    /// Isolated to `MainActor` by default (zero boilerplate).
     pub async static isolated(MainActor) fun tick(_ frame: u32) -> u32
     spec {
         requires frame < 0xFFFFFFFF

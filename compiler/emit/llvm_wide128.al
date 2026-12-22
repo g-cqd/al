@@ -200,7 +200,7 @@ pub struct LlvmWide128 {
     }
 
     /// Tries to fold a wide (>64-bit) constant expression (`(1 << 100)`, `(1 << 64) - 1`, `-170141183460469231731687303715884105728`, etc.).
-    /// Returns a `LlvmVal` with `ty != void` ONLY when the expression actually overflowed 64 bits (so normal <=64-bit code stays untouched!).
+    /// Returns a `LlvmVal` with `ty != void` ONLY when the expression actually overflowed 64 bits (so normal <=64-bit code stays untouched).
     pub static fun tryLowerWideConst(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, hintSigned: bool,
         ir: inout Span<u64>, bst: inout Span<u32>

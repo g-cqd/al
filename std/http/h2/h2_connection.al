@@ -272,7 +272,7 @@ pub struct HTTP2Connection {
         effects no_alloc, no_recursion
         requires rawStart <= 1_000_010 && payLen <= 65_536 && rawStart + payLen <= buffer.count
     } {
-        // RFC 9113 §8.4: clients MUST NOT send PUSH_PROMISE to servers, and servers MUST NOT send it if ENABLE_PUSH == 0!
+        // RFC 9113 §8.4: clients MUST NOT send PUSH_PROMISE to servers, and servers MUST NOT send it if ENABLE_PUSH == 0.
         if self.isServer || !self.enablePush {
             return HTTP2Connection.fail(HTTP2ErrorCode.protocolError, conn: true)
         }
@@ -343,7 +343,7 @@ pub struct HTTP2Connection {
         if hdr.frameType != HTTP2FrameType.continuation || hdr.streamIdentifier != self.expectingContinuationStream {
             return HTTP2Connection.fail(HTTP2ErrorCode.protocolError, conn: true)
         }
-        // CVE-2024-27316 / HIGH-06: cap consecutive CONTINUATION frames per header block to stop flood DoS!
+        // CVE-2024-27316 / HIGH-06: cap consecutive CONTINUATION frames per header block to stop flood DoS.
         self.continuationCount = self.continuationCount +% 1
         if self.continuationCount > 16 {
             return HTTP2Connection.fail(HTTP2ErrorCode.enhanceYourCalm, conn: true)
@@ -402,7 +402,7 @@ test "HTTP2Connection enforces RFC 9113 framing, CONTINUATION lock & CVE-2023-44
     let r1: bool = conn.validateIncomingFrame(frame, at: 0, available: rstLen).ok
     let r2: bool = conn.validateIncomingFrame(frame, at: 0, available: rstLen).ok
     let r3: HTTP2FrameCheck = conn.validateIncomingFrame(frame, at: 0, available: rstLen)
-    // CVE-2024-27316 / HIGH-06: verify >16 consecutive CONTINUATION frames trigger ENHANCE_YOUR_CALM!
+    // CVE-2024-27316 / HIGH-06: verify >16 consecutive CONTINUATION frames trigger ENHANCE_YOUR_CALM.
     var floodConn = HTTP2Connection(isServer: true, maxConcurrentStreams: 100, maxResetsAllowed: 10)
     HTTP2Codec.encodeHeader(&frame, at: 0, hdr: HTTP2FrameHeader(length: 2, frameType: HTTP2FrameType.headers, flags: 0, streamIdentifier: 1))
     let fhOk: bool = floodConn.validateIncomingFrame(frame, at: 0, available: 11).ok

@@ -20,7 +20,7 @@ use compiler.parser.cursor
 use compiler.sema.symbols
 use compiler.verify.target_facts
 
-/// Strongly-typed statement & module lowering engine (zero text generation during lowering!).
+/// Strongly-typed statement & module lowering engine (zero text generation during lowering).
 pub struct LlvmAstAssign {
     pub static fun lowerFieldAssign(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, lhs: u32, ak: u32, v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) {
         let btok: u32 = AstArena.nodeToken(ast, AstArena.nodeA(ast, lhs))

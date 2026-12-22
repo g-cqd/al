@@ -207,7 +207,7 @@ pub struct SpecVerifier {
         got
     }
 
-    /// Soundly evaluates one statement; returns `0` = no return, `1` = merged return into `out`, `2` = unmodeled control flow (sound bailout!).
+    /// Soundly evaluates one statement; returns `0` = no return, `1` = merged return into `out`, `2` = unmodeled control flow (sound bailout).
     private static fun evalStmtReturn(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         st: u32, isLast: bool, depth: u32, env: inout Span<u64>, out: inout Span<u64>, hasIn: bool
@@ -292,11 +292,11 @@ pub struct SpecVerifier {
     }
 
     private static fun checkUnboundedRefutation(op: u32, ub: u64) -> u32 {
-        // If LHS is genuinely unbounded above (`ub & 2`), `< c`, `<= c`, `== c`, `!= c` are provably violated!
+        // If LHS is genuinely unbounded above (`ub & 2`), `< c`, `<= c`, `== c`, `!= c` are provably violated.
         if (ub & 2) != 0 && (op == 45 || op == 50 || op == 48 || op == 49) {
             return 1
         }
-        // If LHS is genuinely unbounded below (`ub & 1`), `> c`, `>= c`, `== c`, `!= c` are provably violated!
+        // If LHS is genuinely unbounded below (`ub & 1`), `> c`, `>= c`, `== c`, `!= c` are provably violated.
         if (ub & 1) != 0 && (op == 46 || op == 51 || op == 48 || op == 49) {
             return 1
         }

@@ -111,7 +111,7 @@ pub struct LockSpy: Lockable {
 }
 
 /// Bounded counting semaphore (`Semaphore`) backed directly by Darwin `dispatch_semaphore`
-/// (`libSystem.B.dylib`, zero Swift runtime!) with FormalSAT-proven permit invariants.
+/// (`libSystem.B.dylib`, zero Swift runtime) with FormalSAT-proven permit invariants.
 pub struct Semaphore {
     var handle: u64
     let capacity: u32
@@ -237,7 +237,7 @@ suite "Lockable, Mutex, LockSpy, Semaphore & Barrier" {
         let empty: bool = !sem.tryWait()
         let _ = sem.signal()
         let w: i64 = sem.wait()
-        // Restore count back to initial value (2) before dispatch_release!
+        // Restore count back to initial value (2) before dispatch_release.
         let _ = sem.signal()
         let _ = sem.signal()
         sem.destroy()

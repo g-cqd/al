@@ -1,7 +1,7 @@
 /// Non-blocking 3-state `Poll` + `WaitInterest` async reactor protocol & deterministic `VirtualTestClock` (`proven`).
 ///
 /// Foundation for `std/concurrency/async`:
-/// - `PollValue`: non-blocking `ready(v)` / `pending(WaitInterest)` / `done` / `cancelled` (never blocks threads!).
+/// - `PollValue`: non-blocking `ready(v)` / `pending(WaitInterest)` / `done` / `cancelled` (never blocks threads).
 /// - `VirtualTestClock`: deterministic virtual nanosecond clock (`no_alloc`, `no_recursion`, zero wall-clock flakes).
 /// - `AsyncRange`: cancel-safe async range producer supporting both `poll()` and `for await x in stream` (`next() -> u64?`).
 proven mod al.std.concurrency.async.core

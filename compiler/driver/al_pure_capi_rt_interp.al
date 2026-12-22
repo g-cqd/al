@@ -2,7 +2,7 @@
 ///
 /// Emits self-contained internal LLVM functions for `"\(expr)"` and `"""...\(expr)..."""`:
 /// - `@__al_interp_new() -> %al_span` (`{ ptr, i64 }` buffer with `ptr = calloc(4096, 1)`, `len = 0`)
-/// - `@__al_interp_bytes(%al_span s, ptr p, i64 n) -> %al_span` (appends `n` bytes via `memcpy`, clamping safely to `4095` + NUL!)
+/// - `@__al_interp_bytes(%al_span s, ptr p, i64 n) -> %al_span` (appends `n` bytes via `memcpy`, clamping safely to `4095` + NUL)
 /// - `@__al_interp_cstr(%al_span s, ptr p) -> %al_span` (`strlen(p)` + `__al_interp_bytes`)
 /// - `@__al_interp_i64(%al_span s, i64 v) -> %al_span` (`snprintf("%lld")` + `__al_interp_bytes`)
 /// - `@__al_interp_u64(%al_span s, i64 v) -> %al_span` (`snprintf("%llu")` + `__al_interp_bytes`)
@@ -188,7 +188,7 @@ pub struct PureCapiRtInterp {
         var ps = Span<u64>(stack: 2)
         var ca = Span<u64>(stack: 2)
         // __al_async_join(ptr %ctx) -> i64 (`if ctx[0] != 0 { pthread_join(ctx[0], null); ctx[0] = 0 }; ret ctx[1]`)
-        // Idempotent! Repeated `await x` / reads return cached `ctx[1]` safely without double-join or UAF.
+        // Idempotent Repeated `await x` / reads return cached `ctx[1]` safely without double-join or UAF.
         ps[0] = ct[6]
         let jf: u64 = PureCapiRtCore.defineInternalFn(api, ct, "__al_async_join", fty: PureCapiRtCore.c4(api[13], ct[5], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
         let ctxP: u64 = PureCapiRtCore.c2(api[5], jf, 0)
@@ -208,7 +208,7 @@ pub struct PureCapiRtInterp {
         let resP: u64 = PureCapiRtCore.c6(api[50], b, ct[5], ctxP, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, empty)
         let _rj: u64 = PureCapiRtCore.c2(api[55], b, PureCapiRtCore.c4(api[33], b, ct[5], resP, empty))
 
-        // __al_async_drop(ptr %ctx) -> void (`__al_async_join(ctx); free(ctx)`) — RAII scope-exit structured-concurrency cleanup!
+        // __al_async_drop(ptr %ctx) -> void (`__al_async_join(ctx); free(ctx)`) — RAII scope-exit structured-concurrency cleanup.
         let jTy: u64 = PureCapiRtCore.c4(api[13], ct[5], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0)
         let df: u64 = PureCapiRtCore.defineInternalFn(api, ct, "__al_async_drop", fty: PureCapiRtCore.c4(api[13], ct[0], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
         ca[0] = PureCapiRtCore.c2(api[5], df, 0)
@@ -379,7 +379,7 @@ pub struct PureCapiRtInterp {
         let s0: u64 = PureCapiRtCore.c5(api[52], b, PureCapiRtCore.c1(api[26], ct[7]), PureCapiRtCore.c2(api[5], spf, 0), 0, empty)
         let s1: u64 = PureCapiRtCore.c5(api[52], b, s0, PureCapiRtCore.c2(api[5], spf, 1), 1, empty)
         let _rsp: u64 = PureCapiRtCore.c2(api[55], b, s1)
-        // __al_cls_set(i64 %id, ptr %ctx) & __al_cls_get(i64 %id) -> ptr (256-slot table for outlined closures!)
+        // __al_cls_set(i64 %id, ptr %ctx) & __al_cls_get(i64 %id) -> ptr (256-slot table for outlined closures)
         let arrTy: u64 = PureCapiRtCore.c2(api[23], ct[6], 256)
         let clsTbl: u64 = PureCapiRtCore.c3(api[27], ct[18], arrTy, unsafe { UnsafeRawBuffer.pointerToU64("__al_cls_envs") })
         let _cg0: u64 = PureCapiRtCore.c2(api[6], clsTbl, 8)

@@ -5,7 +5,7 @@
 ///   - Proper per-level `CodeGenOptLevel` (`-O0` = None/FastISel, `-O1` = Less, `-O2` = Default, `-O3` = Aggressive)
 ///   - Shard-aware zero-text `buildShardModule` (used by both monolithic and multi-core `PurePar` builds)
 ///   - In-process LLVM 23 ORC LLJIT for `test`, `jit`, and `run` (renaming user `main` -> `__al_jit_user_main`)
-///   - Single- or multi-object raw `/usr/bin/ld` (`ld_prime`) Mach-O ARM64 linking with zero warnings!
+///   - Single- or multi-object raw `/usr/bin/ld` (`ld_prime`) Mach-O ARM64 linking with zero warnings.
 mod compiler.driver.al_pure_llvm_link
 
 use compiler.driver.al_pure_capi_ops
@@ -127,7 +127,7 @@ pub struct PureLlvmLink {
 
     /// Links `objCount` native `.o` paths (`objPtrs[0..objCount]`) into `outExe` (`/usr/bin/ld` on macOS, `clang` on Linux).
     /// `linkFlags & 1 != 0` appends macOS UI/Metal frameworks (`-lobjc -framework Foundation/CoreGraphics/AppKit/Metal`);
-    /// omitting them for non-UI builds saves ~59 ms per `/usr/bin/ld` invocation! Uses `-filelist` for `objCount > 16`.
+    /// omitting them for non-UI builds saves ~59 ms per `/usr/bin/ld` invocation Uses `-filelist` for `objCount > 16`.
     pub static fun linkMachOMultiWithFlags(_ objPtrs: Span<u64>, objCount: usize, _ outExe: Str, linkFlags: u32) -> i32 {
         if Target.os == .linux {
             return PureLlvmLink.linkLinuxMulti(objPtrs, lim: objCount, outExe)

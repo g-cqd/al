@@ -1,4 +1,4 @@
-/// Strongly-Typed AST -> `LlvmBuilder` Statement, Module & Test Lowering (Zero Strings!) (SH12).
+/// Strongly-Typed AST -> `LlvmBuilder` Statement, Module & Test Lowering (Zero Strings) (SH12).
 ///
 /// Lowers full functions, structs, `if`/`else if`/`else`, `switch`/`case`/`default`, `for i in lo..hi`,
 /// `for cond`, `break`/`continue`, compound assigns, `return`, and inline `test` blocks strictly
@@ -26,7 +26,7 @@ use compiler.parser.cursor
 use compiler.sema.symbols
 use compiler.verify.target_facts
 
-/// Strongly-typed statement & module lowering engine (zero text generation during lowering!).
+/// Strongly-typed statement & module lowering engine (zero text generation during lowering).
 pub struct LlvmAstStmt {
     private static fun lowerIfOptional(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,

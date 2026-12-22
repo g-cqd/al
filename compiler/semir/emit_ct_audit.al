@@ -6,7 +6,7 @@
 /// 2. **Apple Silicon M1/M2 DMP Pointer-Chasing Immunity:** Every `secret`-tainted `opStoreSpan` or
 ///    `opStoreField` of a 64-bit value (`typeU64`/`typeI64`/`typeUsize`/`typeF64`) must carry
 ///    `SemOp.flagDmpSafe()` (proving upper bits `< (1 << 52)`, so Apple's DMP cannot dereference
-///    secret limb values as heap pointers!).
+///    secret limb values as heap pointers).
 proven mod compiler.semir.emit_ct_audit
 
 use compiler.semir.inst
@@ -31,7 +31,7 @@ pub struct SemCtDmpAudit {
         effects no_alloc, no_recursion
         ensures result == 3
     } { 3 }
-    /// AX-1 CT gate violation: a `secret`-tainted or `constant_time` instruction carries a proof-driven LLVM opt flag!
+    /// AX-1 CT gate violation: a `secret`-tainted or `constant_time` instruction carries a proof-driven LLVM opt flag.
     pub static fun diagSecretProofOpt() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 4
@@ -71,7 +71,7 @@ pub struct SemCtDmpAudit {
         }
         let valQ: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg1))
         let isSecret: bool = !SemType.canBranchOrIndex(qual) || !SemType.canBranchOrIndex(valQ)
-        // Flag both 64-bit scalars AND aggregate struct/enum types (typeID >= 13) unless DMP-safe proven!
+        // Flag both 64-bit scalars AND aggregate struct/enum types (typeID >= 13) unless DMP-safe proven.
         let mayContainPtr: bool = SemCtDmpAudit.isWide64Scalar(typeID) || typeID >= 13
         if isSecret && mayContainPtr && (flags & SemOp.flagDmpSafe()) == 0 {
             return SemCtDmpAudit.diagUnsafeDmpSecretStore()
@@ -188,7 +188,7 @@ pub struct SemCtDmpAudit {
     }
 
     /// Scans `words[0..<instCount]` recording any CT/DMP/AX-1 violations into `diagCodes`/`diagInsts`.
-    /// Returns the total violation count (`0` means proven constant-time & DMP-safe!).
+    /// Returns the total violation count (`0` means proven constant-time & DMP-safe).
     pub static fun auditFunctionWithCt(
         _ words: Span<u64>,
         instCount: usize,
@@ -250,7 +250,7 @@ test "SemCtDmpAudit blocks proof-driven opt flags on secret/constant_time instru
     var words = Span<u64>(stack: 8)
     var codes = Span<u32>(stack: 4)
     var insts = Span<u32>(stack: 4)
-    // Inst 0: secret param; Inst 1: add with flagNuw on secret -> must reject!
+    // Inst 0: secret param; Inst 1: add with flagNuw on secret -> must reject.
     words[0] = SemInstBuf.packWord0(op: SemOp.opParam(), qualifiers: SemType.qualSecret(), flags: 0, typeID: SemType.typeU64())
     words[1] = 0
     words[2] = SemInstBuf.packWord0(op: SemOp.opAddWrap(), qualifiers: 0, flags: SemOp.flagNuw(), typeID: SemType.typeU64())

@@ -371,7 +371,7 @@ pub struct PureCapiDecl {
     }
 
     /// Hoists a static `alloca` (`count == 0`) or fixed-size `arrayAlloca` (`count > 0`) into the function's
-    /// `entry:` block so loop-local declarations never leak stack memory or defeat LLVM `mem2reg`/SROA!
+    /// `entry:` block so loop-local declarations never leak stack memory or defeat LLVM `mem2reg`/SROA.
     pub static fun buildEntryAlloca(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, ty: u64, count: u64) -> u64 {
         let b: u64 = ct[19]
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }

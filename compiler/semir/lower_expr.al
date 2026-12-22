@@ -274,7 +274,7 @@ pub struct SemExprLower {
             )
         }
         if kind == SemLowerKind.call() {
-            // Propagate callee/argument qualifiers onto opCall so IFC never loses taint across calls!
+            // Propagate callee/argument qualifiers onto opCall so IFC never loses taint across calls.
             return SemInstBuf.append(
                 &words, &instCount, op: SemOp.opCall(), qualifiers: joinedQ, flags: 0,
                 typeID: SemType.typeU64(), arg0: lhsVal, arg1: SemExprLower.readAux(ast, nodeID)

@@ -9,7 +9,7 @@
 /// - `proof`: sequence of LRAT addition steps:
 ///   `[ newCid, lit_0, ..., lit_k, 0, hintCid_0, ..., hintCid_m, 0 ]`
 ///   Proof certifies UNSAT iff every hint chain derives a conflict under the negated lemma literals
-///   and the final step derives the empty clause (`k == 0`, `⊥`)!
+///   and the final step derives the empty clause (`k == 0`, `⊥`).
 proven mod compiler.semir.verify_lrat
 
 use compiler.verify.rup_checker
@@ -33,8 +33,8 @@ pub struct SemLratChecker {
     }
 
     /// Checks one hint clause `cnf[offset..]` under `assign`:
-    /// - `0`: unsatisfied / non-unit (invalid hint!)
-    /// - `1`: all literals falsified (CONFLICT — lemma proven!)
+    /// - `0`: unsatisfied / non-unit (invalid hint)
+    /// - `1`: all literals falsified (CONFLICT — lemma proven)
     /// - `2`: exactly one unassigned literal -> propagates it to true on `assign`/`trail`
     private static fun checkHintClause(
         _ cnf: Span<u32>,
@@ -221,7 +221,7 @@ pub struct SemLratChecker {
 
     /// Appends derived clause `proof[litStart..litEnd)` + `0` into `cnf` and records `clauseOffsets[newCid]`.
     /// Fail-closed (`CRIT-06`): returns `0xFFFF_FFFF` if `newCid` is out of bounds or already active,
-    /// or if `cnf` cannot fit the entire clause plus terminating `0` (never truncates!).
+    /// or if `cnf` cannot fit the entire clause plus terminating `0` (never truncates).
     private static fun appendDerivedClause(
         cnf: inout Span<u32>,
         clauseOffsets: inout Span<u32>,

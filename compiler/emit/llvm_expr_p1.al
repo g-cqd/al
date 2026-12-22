@@ -1,4 +1,4 @@
-/// Strongly-Typed AST -> `LlvmBuilder` Expression Lowering (Zero String Concatenation!) (SH12).
+/// Strongly-Typed AST -> `LlvmBuilder` Expression Lowering (Zero String Concatenation) (SH12).
 ///
 /// Lowers expressions (`int`/`hex`/`bool`, unary, binary, short-circuit `&&`/`||`, ternary,
 /// `StackBuf.alloc*`, `Span<T>` indexing & `.count`, `as` casts, and `SemaTable`-typed direct/struct calls)
@@ -19,7 +19,7 @@ use compiler.parser.cursor
 use compiler.sema.symbols
 use compiler.verify.target_facts
 
-/// Typed AST-to-`LlvmBuilder` expression lowering engine (zero strings!).
+/// Typed AST-to-`LlvmBuilder` expression lowering engine (zero strings).
 pub struct LlvmExprP1 {
     pub static fun parseInt(_ src: Span<u8>, _ tokens: Span<u64>, _ ti: u32) -> u64 {
         LlvmObjOps.parseInt(src, tokens, ti)
@@ -322,7 +322,7 @@ pub struct LlvmExprP1 {
         if fk == 5 {
             return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), TargetFactsEval.activeScalar(5, targetCode: tc))
         }
-        // Target.os/arch/environment as a runtime value, or unknown/minimumOS fact -> fail loud rc=22!
+        // Target.os/arch/environment as a runtime value, or unknown/minimumOS fact -> fail loud rc=22.
         if bst.count >= 32 {
             bst[31] +%= 1
         }

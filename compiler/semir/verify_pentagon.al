@@ -1,7 +1,7 @@
 /// Formally verified Tier-1 Pentagon relational graph over `SemInst` SSA IDs (`proven`).
 ///
 /// Tracks `strictLess` (`a < b`) and `lessOrEqual` (`a <= b`) over up to 64 SSA nodes per function
-/// in two flat 64-word bitmatrices (`ltRows[64]`, `leRows[64]` — only 1 KB total stack footprint!).
+/// in two flat 64-word bitmatrices (`ltRows[64]`, `leRows[64]` — only 1 KB total stack footprint).
 /// Transitive reachability executes bit-parallel BFS in O(V) 64-bit word operations.
 proven mod compiler.semir.verify_pentagon
 

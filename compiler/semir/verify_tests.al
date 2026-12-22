@@ -15,20 +15,20 @@ spec {
     effects no_alloc, no_recursion
 } {
     var slots = Span<u64>(stack: 32)
-    // Slot 0: 16-byte aligned unknown in [16, 256] -> value = 0, mask = 0x1F0 (low 4 bits known 0!)
+    // Slot 0: 16-byte aligned unknown in [16, 256] -> value = 0, mask = 0x1F0 (low 4 bits known 0)
     SemTnum.store(&slots, at: 0, lo: 16, hi: 256, value: 0, mask: 0x1F0)
     // Slot 1: constant 16
     SemTnum.storeConst(&slots, at: 1, 16)
-    // Slot 2 = slot0 + slot1 -> low 4 bits MUST still be known 0 (`(val | mask) & 15 == 0`) & no overflow!
+    // Slot 2 = slot0 + slot1 -> low 4 bits MUST still be known 0 (`(val | mask) & 15 == 0`) & no overflow.
     SemTnum.tnumAdd(&slots, dst: 2, a: 0, b: 1)
     let addAligned: bool = ((slots[10] | slots[11]) & 15) == 0 && slots[8] == 32 && slots[9] == 272
     let addSafe: bool = SemTnum.mustBeAddNoOverflow(slots, a: 0, b: 1)
 
-    // Slot 3 = slot2 - slot1 -> still 16-byte aligned and guaranteed no underflow!
+    // Slot 3 = slot2 - slot1 -> still 16-byte aligned and guaranteed no underflow.
     SemTnum.tnumSub(&slots, dst: 3, a: 2, b: 1)
     let subAligned: bool = ((slots[14] | slots[15]) & 15) == 0 && SemTnum.mustBeSubNoUnderflow(slots, a: 2, b: 1)
 
-    // Disjoint meet: [0, 10] with even bits vs odd constant 5 -> empty!
+    // Disjoint meet: [0, 10] with even bits vs odd constant 5 -> empty.
     SemTnum.store(&slots, at: 4, lo: 0, hi: 10, value: 0, mask: 0xE)
     SemTnum.storeConst(&slots, at: 5, 5)
     SemTnum.tnumMeet(&slots, dst: 6, a: 4, b: 5)
@@ -89,7 +89,7 @@ spec {
         &cnf, origCnfLength: 4, &offsets, validProof, proofLength: 5, numVariables: 2
     )
 
-    // Forged proof with only hint [1] (does NOT conflict!) -> MUST be rejected!
+    // Forged proof with only hint [1] (does NOT conflict) -> MUST be rejected.
     var badProof = Span<u32>(stack: 8)
     badProof[0] = 3
     badProof[1] = 0
@@ -114,18 +114,18 @@ spec {
     SemPentagon.clear(&ltRows, &leRows)
     cnt[0] = 0
 
-    // v0 = const 100, v1 = const 200, v2 = v0 + v1 (checked -> flagOverflowProven!)
+    // v0 = const 100, v1 = const 200, v2 = v0 + v1 (checked -> flagOverflowProven)
     let v0: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 100, arg1: 0)
     let v1: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 200, arg1: 0)
     let v2: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opAddChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: v0, arg1: v1)
-    // v3 = param spanLen (unknown), v4 = param idx (unknown, but Pentagon knows v4 < v3!), v5 = loadSpan(v3, v4) -> flagBoundsProven!
+    // v3 = param spanLen (unknown), v4 = param idx (unknown, but Pentagon knows v4 < v3), v5 = loadSpan(v3, v4) -> flagBoundsProven.
     let v3: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opParam(), qualifiers: 0, flags: 0, typeID: SemType.typeUsize(), arg0: 0, arg1: 0)
     let v4: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opParam(), qualifiers: 0, flags: 0, typeID: SemType.typeUsize(), arg0: 1, arg1: 0)
     SemTnum.storeUnknown(&slots, at: v3 as usize)
     SemTnum.storeUnknown(&slots, at: v4 as usize)
     SemPentagon.addLt(&ltRows, &leRows, a: v4 as usize, b: v3 as usize)
     let v5: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opLoadSpan(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: v3, arg1: v4)
-    // v6 = secret storeField of v2 (value 300 < 1<<52) -> flagDmpSafe!
+    // v6 = secret storeField of v2 (value 300 < 1<<52) -> flagDmpSafe.
     let v6: u32 = SemInstBuf.append(
         &words, &cnt, op: SemOp.opStoreField(), qualifiers: SemType.qualSecret(), flags: 0,
         typeID: SemType.typeU64(), arg0: 0, arg1: v2
@@ -184,22 +184,22 @@ test "AX-1: SemVerifyPass promotes nuw/nsw/disjoint/exact/nonZero/nneg/align16 &
 
     // v0 = 0x10 (16, aligned 16, exact >> 4, non-zero, non-neg)
     let v0: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 16, arg1: 0)
-    // v1 = 0x03 (disjoint from 0x10!), v2 = 4 (shift amount)
+    // v1 = 0x03 (disjoint from 0x10), v2 = 4 (shift amount)
     let v1: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 3, arg1: 0)
     let v2: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 4, arg1: 0)
     // v3 = v0 + v1 -> flagOverflowProven | flagNuw | flagNsw
     let v3: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opAddChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: v0, arg1: v1)
-    // v4 = v0 | v1 -> flagDisjoint (0x10 & 0x03 == 0!)
+    // v4 = v0 | v1 -> flagDisjoint (0x10 & 0x03 == 0)
     let v4: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opOr(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: v0, arg1: v1)
-    // v5 = v0 >> 4 -> flagExact (low 4 bits of 16 are 0!)
+    // v5 = v0 >> 4 -> flagExact (low 4 bits of 16 are 0)
     let v5: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opLshr(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: v0, arg1: v2)
-    // v6 = v0 / v1 -> flagNonZero (v1 == 3 != 0!)
+    // v6 = v0 / v1 -> flagNonZero (v1 == 3 != 0)
     let v6: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opUdiv(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: v0, arg1: v1)
     // v7 = zext(v1) -> flagNneg
     let v7: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opZext(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: v1, arg1: 0)
-    // v8 = loadSpan(spanLen=v3(19), idx=v0(16)) -> flagBoundsProven (NO flagAlign16 without proven base ptr!)
+    // v8 = loadSpan(spanLen=v3(19), idx=v0(16)) -> flagBoundsProven (NO flagAlign16 without proven base ptr)
     let v8: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opLoadSpan(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: v3, arg1: v0)
-    // v9 = unconstrained param -> must NOT get valid !range (full domain rejected!)
+    // v9 = unconstrained param -> must NOT get valid !range (full domain rejected)
     let v9: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opParam(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0)
 
     let _p: u32 = SemVerifyPass.runPass(&words, instCount: cnt[0] as usize, &slots, ltRows, leRows)
@@ -239,20 +239,20 @@ test "RT-AX-1A: narrow u8 overflow, zext i8 200, i32.max+1, i32.min-1 & u8>>10 N
     SemPentagon.clear(&ltRows, &leRows)
     cnt[0] = 0
 
-    // 1. u8 200 + 100 overflows u8!
+    // 1. u8 200 + 100 overflows u8.
     let c200: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: 200, arg1: 0)
     let c100: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: 100, arg1: 0)
     let addU8: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opAddChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: c200, arg1: c100)
-    // 2. zext i8 200 (-56 signed!) to i64 must NOT get flagNneg!
+    // 2. zext i8 200 (-56 signed) to i64 must NOT get flagNneg.
     let zextNeg: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opZext(), qualifiers: 0, flags: 0, typeID: SemType.typeI64(), arg0: c200, arg1: 0)
-    // 3. i32 0x7FFF_FFFF + 1 overflows signed i32!
+    // 3. i32 0x7FFF_FFFF + 1 overflows signed i32.
     let i32Max: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeI32(), arg0: 0x7FFF_FFFF, arg1: 0)
     let c1: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeI32(), arg0: 1, arg1: 0)
     let addI32: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opAddChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeI32(), arg0: i32Max, arg1: c1)
-    // 4. i32 0x8000_0000 - 1 underflows signed i32!
+    // 4. i32 0x8000_0000 - 1 underflows signed i32.
     let i32Min: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeI32(), arg0: 0x8000_0000, arg1: 0)
     let subI32: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opSubChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeI32(), arg0: i32Min, arg1: c1)
-    // 5. u8 0 >> 10 oversized shift must NOT get flagExact!
+    // 5. u8 0 >> 10 oversized shift must NOT get flagExact.
     let c0u8: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: 0, arg1: 0)
     let c10u8: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: 10, arg1: 0)
     let shrU8: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opLshr(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: c0u8, arg1: c10u8)
@@ -280,20 +280,20 @@ test "RT-AX-1A (thread-11): u8 wrap->0 div, u8 200*2 mul, secret-operand !range 
     SemPentagon.clear(&ltRows, &leRows)
     cnt[0] = 0
 
-    // 1. u8(200) +% u8(56) == 0 -> opUdiv MUST NOT get flagNonZero!
+    // 1. u8(200) +% u8(56) == 0 -> opUdiv MUST NOT get flagNonZero.
     let c200: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: 200, arg1: 0)
     let c56: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: 56, arg1: 0)
     let wrapZero: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opAddWrap(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: c200, arg1: c56)
     let divZero: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opUdiv(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: c200, arg1: wrapZero)
-    // 2. u8(200) * u8(2) == 400 overflows u8 -> MUST NOT get flagOverflowProven | flagNuw!
+    // 2. u8(200) * u8(2) == 400 overflows u8 -> MUST NOT get flagOverflowProven | flagNuw.
     let c2: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: 2, arg1: 0)
     let mulU8: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opMulChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: c200, arg1: c2)
-    // 3. Secret operand -> public-qual result -> transitive public-qual result: ZERO proof-opt flags & ZERO !range!
+    // 3. Secret operand -> public-qual result -> transitive public-qual result: ZERO proof-opt flags & ZERO !range.
     let sec42: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: SemType.qualSecret(), flags: 0, typeID: SemType.typeU64(), arg0: 42, arg1: 0)
     let pub1: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 1, arg1: 0)
     let addSec: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opAddChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: sec42, arg1: pub1)
     let addTrans: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opAddChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: addSec, arg1: pub1)
-    // 4. opStoreField with fieldIdx = 99 (>= instCount!) storing DMP-safe secret sec42 MUST still get flagDmpSafe!
+    // 4. opStoreField with fieldIdx = 99 (>= instCount) storing DMP-safe secret sec42 MUST still get flagDmpSafe.
     let sf: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opStoreField(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 99, arg1: sec42)
 
     let _p: u32 = SemVerifyPass.runPass(&words, instCount: cnt[0] as usize, &slots, ltRows, leRows)

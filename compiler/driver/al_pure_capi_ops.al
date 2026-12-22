@@ -2,7 +2,7 @@
 ///
 /// Consumes compact stride-2 binary word streams emitted by `al1_emit_llvm_bin` directly in pure
 /// `al` and constructs verified LLVM IR in-memory via `libLLVM.dylib` C-API calls — ZERO `.ll`
-/// text serialization, ZERO `LLVMParseIRInContext`, ZERO C code, ZERO Swift!
+/// text serialization, ZERO `LLVMParseIRInContext`, ZERO C code, ZERO Swift.
 mod compiler.driver.al_pure_capi_ops
 
 use compiler.driver.al_pure_capi_decl
@@ -387,7 +387,7 @@ pub struct PureCapiOps {
         instCnt: usize, cpCnt: usize, fnVal: u64, vregs: inout Span<u64>, bbs: inout Span<u64>, cpool: inout Span<u32>, phis: inout Span<u64>
     ) {
         if PureCapiNames.c1(api[94], fnVal) != 0 {
-            // Duplicate overloaded function body with identical mangled name -> reject cleanly (zero OOB LLVMGetParam SIGSEGV)!
+            // Duplicate overloaded function body with identical mangled name -> reject cleanly (zero OOB LLVMGetParam SIGSEGV).
             ct[22] +%= 1
             return
         }

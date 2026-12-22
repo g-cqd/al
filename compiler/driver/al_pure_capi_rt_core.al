@@ -3,7 +3,7 @@
 /// Loads all 64 `LLVM*` C-API symbols once via `dlsym` into `api: Span<u64>`, builds the
 /// module types (`%al_span`, `%al_obj`, `%LlvmTy`, `%LlvmOp`, `%LlvmVal`), defines internal
 /// `UnsafeRawBuffer__*` / `HeapBuf__*` helpers, and builds the synthetic `@main` test runner directly
-/// via `LLVMBuild*` — ZERO `.ll` text, ZERO C headers, ZERO Swift!
+/// via `LLVMBuild*` — ZERO `.ll` text, ZERO C headers, ZERO Swift.
 mod compiler.driver.al_pure_capi_rt_core
 
 use compiler.driver.al_pure_capi_simd

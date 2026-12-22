@@ -5,7 +5,7 @@ use compiler.ast.parse_mod
 use compiler.lexer.lexer
 use compiler.verify.spec_verify
 
-/// Live RUP-certified implication contracts verified directly on this module!
+/// Live RUP-certified implication contracts verified directly on this module.
 pub fun stepWithImplications(_ x: u64) -> u64
 spec {
     effects no_alloc, no_recursion
@@ -31,7 +31,7 @@ test "SpecVerifier RUP-certifies valid implications and refutes liar implication
     rep[3] = 0
     expect(SpecVerifier.verifyModuleSpecs(okSrc, toks[0..tn1], ast, extra, moduleRoot: r1, &rep) == 0 && rep[3] >= 1)
 
-    // Liar implication MUST be rejected (> 0 errors)!
+    // Liar implication MUST be rejected (> 0 errors).
     let badSrc: Span<u8> = b"proven mod m\npub fun f(_ x: u64) -> u64 spec { ensures x <= 50 ==> result >= 100 } { x +% 1 }\n"
     let tn2: usize = al_lex_tokenize(badSrc, &toks, &scratch)
     let r2: u32 = AstModParser.parseModule(badSrc, toks[0..tn2], &ast, &extra, &st)

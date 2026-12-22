@@ -2,7 +2,7 @@
 ///
 /// The ONLY place in the pure-`al` LLVM backend that writes textual LLVM IR: walks a validated,
 /// type-checked `ir: Span<u64>` instruction stream produced by `LlvmBuilder` and serializes it
-/// cleanly to standard LLVM IR text (`.ll`) — swappable 1:1 with `libLLVM-C` / binary bitcode!
+/// cleanly to standard LLVM IR text (`.ll`) — swappable 1:1 with `libLLVM-C` / binary bitcode.
 proven mod compiler.emit.llvm_render
 
 use compiler.emit.llvm_render_names
@@ -131,7 +131,7 @@ pub struct LlvmRender {
                 C11Buf.putB(&out, &cur, 10)
             }
             case 2 {
-                // Hoisted into `entry:` block by `renderBody` pass 1!
+                // Hoisted into `entry:` block by `renderBody` pass 1.
             }
             case 33 {
                 LlvmRenderNames.putS("  store ", &out, &cur)
@@ -391,7 +391,7 @@ pub struct LlvmRender {
 
     /// Serializes an entire validated `LlvmBuilder` instruction stream `ir[0..inst_cnt*2]` into `out`.
     /// Two-pass render: pass 1 hoists every static `alloca` (`op == 2/33/27`) into `entry:` so loops
-    /// never leak stack frames or defeat LLVM `mem2reg`/SROA!
+    /// never leak stack frames or defeat LLVM `mem2reg`/SROA.
     pub static fun renderBody(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ir: Span<u64>, _ cpool: Span<u32>,
         instructionCount: usize, out: inout Span<u8>, cur: inout Span<u32>

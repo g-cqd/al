@@ -139,7 +139,7 @@ pub struct ImportScanner {
         nextU != 0 ? nextU : (i +% 1)
     }
 
-    /// Scans `src` directly (ZERO lexing!) for top-level `use` imports and writes `\n`-terminated `.al` paths into `out`.
+    /// Scans `src` directly (ZERO lexing) for top-level `use` imports and writes `\n`-terminated `.al` paths into `out`.
     /// Returns the number of extracted imports.
     pub static fun extractImports(
         _ src: Span<u8>, toks: inout Span<u64>, scratch: inout Span<u8>,

@@ -54,7 +54,7 @@ test "SpecVerifier proves valid contracts and refutes broken postconditions" {
     let rBad: u32 = AstModParser.parseModule(bad, toks[0..tn2], &ast, &extra, &st)
     expect(SpecVerifier.verifyModuleSpecs(bad, toks[0..tn2], ast, extra, moduleRoot: rBad, &rep) > 0)
 
-    // Unsigned parameter seeding: `x: u64` has implicit `lo = 0` so `requires x <= 10; ensures result >= 20` on `x +% 1` MUST be refuted!
+    // Unsigned parameter seeding: `x: u64` has implicit `lo = 0` so `requires x <= 10; ensures result >= 20` on `x +% 1` MUST be refuted.
     let badU64: Span<u8> = b"proven mod m\npub fun badPost(_ x: u64) -> u64 spec { requires x <= 10\n ensures result >= 20 } { x +% 1 }\n"
     let tn3: usize = al_lex_tokenize(badU64, &toks, &scratch)
     let rBadU64: u32 = AstModParser.parseModule(badU64, toks[0..tn3], &ast, &extra, &st)

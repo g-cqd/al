@@ -4,7 +4,7 @@ proven mod al.std.crypto.blake2b
 use al.std.crypto.constant_time
 
 /// RFC 7693 BLAKE2b cryptographic hash (1–64 byte digests) written in pure `al`.
-/// Uses SWAR nibble-packed `sigma` message schedule (zero table memory traffic!).
+/// Uses SWAR nibble-packed `sigma` message schedule (zero table memory traffic).
 pub struct Blake2b: CryptographicDigest, Sendable {
     /// Default BLAKE2b-512 digest length (`64` bytes).
     pub static fun digestByteCount() -> usize spec {

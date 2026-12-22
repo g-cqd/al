@@ -2,7 +2,7 @@
 ///
 /// The ONLY place in the pure-`al` LLVM backend that writes textual LLVM IR: walks a validated,
 /// type-checked `ir: Span<u64>` instruction stream produced by `LlvmBuilder` and serializes it
-/// cleanly to standard LLVM IR text (`.ll`) — swappable 1:1 with `libLLVM-C` / binary bitcode!
+/// cleanly to standard LLVM IR text (`.ll`) — swappable 1:1 with `libLLVM-C` / binary bitcode.
 mod compiler.emit.llvm_render_names
 
 use compiler.abi.wire

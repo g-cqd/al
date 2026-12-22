@@ -1,7 +1,7 @@
 /// 100% Pure-`al` Standalone Native CLI Executable (SH21):
 /// ZERO Swift, ZERO C11, ZERO `al1_shim.c`, ZERO `.ll` text, ZERO `clang`!
 /// Declares POSIX `open`/`read`/`write`/`close` via `native fun`, uses `.count` on `Span`,
-/// and compiles directly via `al3 build -O3` (`LLVMBuild*` + raw `/usr/bin/ld` `ld_prime`)!
+/// and compiles directly via `al3 build -O3` (`LLVMBuild*` + raw `/usr/bin/ld` `ld_prime`).
 mod compiler.tests.sh21_pure_al_native_cli
 
 native fun write(_ fd: i32, _ buf: Str, _ count: usize) -> i64

@@ -49,11 +49,11 @@ spec {
 
 /// Fast-path O(1) ASCII character-class classifier (`0..131`):
 /// - `0` = identifier start (`A-Z`, `a-z`, `_`)
-/// - `1` = decimal digit (`0-9`) -> `asciiClass(b) <= 1` tests identifier-continue in 1 compare!
+/// - `1` = decimal digit (`0-9`) -> `asciiClass(b) <= 1` tests identifier-continue in 1 compare.
 /// - `33..41` = single-char delimiter (`{ } ( ) [ ] , ; :`) -> directly equals its `TokenKind`!
 /// - `64` = operator / literal / other non-trivia
 /// - `128` = `' '` (ASCII space), `129` = `'\n'`, `130` = `'\t'`/`'\r'`, `131` = `'/'`
-/// -> `asciiClass(b) < 128` rules out ALL trivia in 1 sign-bit test (`tbz`)!
+/// -> `asciiClass(b) < 128` rules out ALL trivia in 1 sign-bit test (`tbz`).
 pub fun asciiClass(_ b: u8) -> u8
 spec {
     effects no_alloc, no_recursion

@@ -3,13 +3,13 @@
 /// Encodes an actual arithmetic interval contradiction (`x ∈ [rLo, rHi]` AND `¬(x op rC)`) into a real
 /// 17-variable DIMACS CNF formula over a 4-bit unsigned comparator circuit (order-isomorphic for ANY
 /// 64-bit signed triple `(xLo, xHi, c)`), solves it with `MiniSat.solveWithRUP`, and independently
-/// certifies the RUP proof via `RupChecker.verifyRUPProof` — zero hardcoded tautologies!
+/// certifies the RUP proof via `RupChecker.verifyRUPProof` — zero hardcoded tautologies.
 proven mod compiler.verify.rup_interval
 
 use compiler.verify.rup_checker
 use compiler.verify.sat_rup
 
-/// Real bit-blasted CNF + RUP-certified obligation prover (zero hardcoded tautologies!).
+/// Real bit-blasted CNF + RUP-certified obligation prover (zero hardcoded tautologies).
 pub struct RupIntervalCert {
     private static fun pushClause2(cnf: inout Span<u32>, n: inout Span<u32>, a: u32, b: u32) {
         let p = n[0] as usize

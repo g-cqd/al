@@ -14,7 +14,7 @@ test "Lexer tokenizes +%=, -%=, *%=, <<=, >>= accurately while preserving >> spl
     expect(tn >= 12)
     expect(tokenKind(toks[0]) == 92 && tokenKind(toks[1]) == 93 && tokenKind(toks[2]) == 94)
     expect(tokenKind(toks[3]) == 95 && tokenKind(toks[4]) == 96)
-    // Verify `>>` at the end of `Array<Span<u8>>` splits into two `>` (kind 46) tokens!
+    // Verify `>>` at the end of `Array<Span<u8>>` splits into two `>` (kind 46) tokens.
     expect(tokenKind(toks[tn -% 3]) == 46 && tokenKind(toks[tn -% 2]) == 46)
 }
 

@@ -1,4 +1,4 @@
-/// Strongly-Typed AST -> `LlvmBuilder` Expression Lowering (Zero String Concatenation!) (SH12).
+/// Strongly-Typed AST -> `LlvmBuilder` Expression Lowering (Zero String Concatenation) (SH12).
 ///
 /// Lowers expressions (`int`/`hex`/`bool`, unary, binary, short-circuit `&&`/`||`, ternary,
 /// `StackBuf.alloc*`, `Span<T>` indexing & `.count`, `as` casts, and `SemaTable`-typed direct/struct calls)
@@ -20,7 +20,7 @@ use compiler.parser.cursor
 use compiler.sema.symbols
 use compiler.verify.target_facts
 
-/// Typed AST-to-`LlvmBuilder` expression lowering engine (zero strings!).
+/// Typed AST-to-`LlvmBuilder` expression lowering engine (zero strings).
 pub struct LlvmExprP3 {
     pub static fun synthSimd16AesToken(_ src: Span<u8>, _ tok: u64) -> u32 {
         if AstArena.tokenIsWord(src, tok, 0x65736561, len: 4) {

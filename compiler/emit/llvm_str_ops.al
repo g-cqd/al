@@ -44,7 +44,7 @@ pub struct LlvmStrOps {
 
     /// Computes `FNV1a("Owner.init_h<hex>")` for `init(stringLiteral:)` matching `PureCapiDecl.fnMapPut`!
     /// When `ownerToken != 0xFFFF_FFFF` (same file), emits direct `(ownerToken, 0xFFFF_E000 | tag)`;
-    /// when `ownerToken == 0xFFFF_FFFF` (cross-module struct field), emits hashed `fnMap` callee!
+    /// when `ownerToken == 0xFFFF_FFFF` (cross-module struct field), emits hashed `fnMap` callee.
     pub static fun stringLiteralInitSynthTok() -> u32 {
         var h: u64 = 14_695_981_039_346_656_037 ^ 1
         let s: Str = "stringLiteral"
@@ -80,7 +80,7 @@ pub struct LlvmStrOps {
     }
 
     /// Looks up `init(stringLiteral:)` for `ownerPrefix` (`"Owner."`) and emits a call passing either
-    /// `Span<u8>` (O(1) length, zero `strlen`) or `Str` (`ptr`) matching the init's declared parameter type!
+    /// `Span<u8>` (O(1) length, zero `strlen`) or `Str` (`ptr`) matching the init's declared parameter type.
     pub static fun tryEmitExpressibleByStringLit(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
         litNode: u32, ownerToken: u32, ownerPrefix: u64,
@@ -149,7 +149,7 @@ pub struct LlvmStrOps {
     }
 
     /// Resolves a cross-module `ExpressibleByStringLiteral` call-argument string literal (for static methods
-    /// or cross-module free functions where `bst[21]` cannot hold a foreign-file token!).
+    /// or cross-module free functions where `bst[21]` cannot hold a foreign-file token).
     pub static fun tryLowerCrossModuleStringArg(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
         symIdx: u32, argIdx: usize, argNode: u32,
@@ -187,7 +187,7 @@ pub struct LlvmStrOps {
         LlvmVal(reg: 0, ty: LlvmTy.voidType())
     }
 
-    /// Emits a `Substring` (`%al_obj { ptr_u64, decoded_len }`) directly from a string literal AST node!
+    /// Emits a `Substring` (`%al_obj { ptr_u64, decoded_len }`) directly from a string literal AST node.
     pub static fun emitSubstringLit(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, litNode: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
@@ -454,7 +454,7 @@ pub struct LlvmStrOps {
     }
 
     /// Emits equality for a `switch` arm matching `scrut` against pattern `patN` (`pv`), handling string patterns
-    /// (`Str`, `Span<u8>`, `Substring`) seamlessly alongside integer/enum patterns!
+    /// (`Str`, `Span<u8>`, `Substring`) seamlessly alongside integer/enum patterns.
     pub static fun emitSwitchArmEq(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
         scrut: LlvmVal, patN: u32, pv: LlvmVal,

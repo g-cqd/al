@@ -29,7 +29,7 @@ spec {
     if SemIfcCheck.checkFunction(words, instCount: 2, retQual: 0, &diag) != SemIfcCheck.diagRetFlow() {
         return false
     }
-    // Same function with secret return (retQual = qualSecret) is clean!
+    // Same function with secret return (retQual = qualSecret) is clean.
     if SemIfcCheck.checkFunction(words, instCount: 2, retQual: SemType.qualSecret(), &diag) != 0 {
         return false
     }
@@ -103,7 +103,7 @@ spec {
         return false
     }
 
-    // 3. Linear leak at opRet -> diagLinearLeak (3), fixed when opDeferEdge covers it!
+    // 3. Linear leak at opRet -> diagLinearLeak (3), fixed when opDeferEdge covers it.
     cnt[0] = 0
     let lin2: u32 = SemInstBuf.append(
         &words, &cnt, op: SemOp.opParam(), qualifiers: SemType.qualLinear(),

@@ -92,7 +92,7 @@ pub struct SelfHostGraph {
     /// Computes a deterministic lexicographic Kahn topological sort over CSR graph
     /// (`node_count` nodes, `row_ptr[0..node_count]`, `col_idx`).
     /// Writes sorted node IDs into `out_order[0..written)` and returns `written`:
-    /// `written == node_count` iff the graph is acyclic (DAG); `written < node_count` iff a cycle exists!
+    /// `written == node_count` iff the graph is acyclic (DAG); `written < node_count` iff a cycle exists.
     pub static fun kahnTopoSort(
         nodeCount2: usize,
         _ rowPointer: Span<u32>,

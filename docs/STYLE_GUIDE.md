@@ -1,8 +1,8 @@
 # Official `al` Style Guide & `al-style` Reference
 
-This document defines the **canonical, idiomatic style** for all `al` code across `std/`, `bootstrap/`, `examples/`, and user packages — enforced uniformly by the pure-`al` **`al-style`** formatter and linter (`al style` / `al format`).
+This document defines the canonical style, modular structure, and documentation conventions for `al` code across `compiler/`, `std/`, `examples/`, and user packages. Formatting and linting are enforced by the `proven` pure-`al` `al-style` engine (`al format` and `al lint`).
 
-All formatting and linting engines (`bootstrap/lint/{format_helpers,format_semi,style_directives,formatter,style_config,style_linter}.al`) are written in `proven` pure `al` (zero heap allocation, zero recursion, 100% FormalSAT verified) and share one `.al-style.toml` schema so formatting and linting never disagree.
+All formatting and linting modules (`compiler/lint/{format_helpers,format_semi,style_directives,formatter,style_config,style_linter}.al`) are written in `proven` pure `al` and share a single `.al-style.toml` configuration schema so formatting and linting stay consistent.
 
 ---
 
@@ -50,19 +50,22 @@ strict = false
 
 ## 3. Idiomatic `al` Rules
 
-### Layout & Whitespace
+### Layout, Vertical Rhythm & Modularity
 - **4-space indentation**, never tabs (`indentation`).
 - **120-column maximum line length** (`line_length`).
+- **Idiomatic multi-line blocks:** Put `if`, `else`, `for`, `while`, and `guard ... else` bodies on indented lines rather than packing control-flow blocks onto a single line. Use single blank lines to separate distinct logical phases inside a function and between declarations.
+- **Split rather than compress:** If expanding packed control flow causes a file to approach the 500-line ceiling, factor cohesive helpers into dedicated modules following SOLID (Single Responsibility), KISS, YAGNI, and Law of Demeter rather than compressing code back onto single lines.
 - **Flexible blank lines inside `{ ... }`**: blank lines may be used inside blocks for visual grouping, capped at **1 consecutive blank line** (`vertical_whitespace`).
 - **No trailing whitespace** (spaces or tabs) on any line (`trailing_whitespace`).
 - **Single trailing newline (`\n`)** at the end of every non-empty file (`trailing_newline`).
 - Single space before `{`, single space after `,`, no space inside `(...)` or `[...]`.
 
 ### Clean, Minimal Syntax
-- **No semicolons (`;`)** (`redundant_semicolon`) — neither trailing nor mid-line statement separators; use one statement per line (`al style format` automatically splits top-level `a; b` lines and explodes same-line `{ a; b }` blocks while preserving strings, `"""..."""`, and comments).
+- **No semicolons (`;`)** (`redundant_semicolon`) — neither trailing nor mid-line statement separators; use one statement per line (`al format` automatically splits top-level `a; b` lines while preserving strings, `"""..."""`, and comments).
 - **No trailing commas (`,`)** before `)`, `]`, or `}` (`trailing_comma`).
-- **Omit `-> void`** (`redundant_void_return`) — write `pub fun reset(mut self) { ... }`, not `-> void`.
+- **Omit `-> void`** (`redundant_void_return`) — write `pub mutating fun reset() { ... }`, not `-> void`.
 - **Omit `effects total`** (`redundant_total`) — `total` is the implicit default effect.
+- **Prefer compound assignment operators:** Use `+=`, `-=`, `*=`, `+%=`, `-%=`, `*%=`, `|=`, `&=`, `^=`, `<<=`, `>>=` over verbose `x = x + 1` or `x = x +% 1`.
 - **Auto-sorted & deduplicated `use` imports** (`unsorted_imports`) — contiguous top-level `use` blocks are sorted lexicographically and deduplicated automatically.
 
 ### Size & Complexity Budgets
@@ -90,8 +93,12 @@ strict = false
   - `let p: Point2D = .zero`, `let cfg: BenchConfig = .fast()`, `if mode == .active { ... }`
 - **Testing idioms (`suite` + `expect` / `require` / `expectTrap`):** Always write tests using `expect(cond[, "msg"])`, `require(cond[, "msg"])`, and `expectTrap { ... }` rather than coalescing assertions into a trailing `a && b && c` boolean return. `expect(...)` accumulates multiple failures per test and prints exact `[left=..., right=...]` operand diagnostics.
 
-### Documentation, Wiki-Links & Runnable Examples (`al doc`)
-- **`///` doc comments** are required on all `pub` declarations in `std/` (configured via `std/.al-style.toml` and enforced by `al doc std --check`) and recommended everywhere else.
+### Documentation, Tone, Wiki-Links & Runnable Examples (`al doc`)
+- **Factual, calm prose (MDN / Swift DocC / Rustdoc / Go Doc style):** Write clear, objective, present-tense technical prose across both public (`///`) and internal (`//`) comments. Do not use exclamation marks (`!`) or promotional phrasing in comments.
+  - Begin every `///` block with a concise one-sentence summary of what the symbol represents or does.
+  - Follow with concrete details where relevant: complexity, thread-safety, ownership/linearity, preconditions, postconditions, invariants, and error conditions.
+  - Keep internal (`//`) comments focused on invariants, bit layouts, memory safety, and non-obvious design trade-offs rather than restating obvious code.
+- **`///` doc comments** are required on all `pub` declarations in `std/` (configured via `std/.al-style.toml` and enforced by `al doc`) and recommended everywhere else.
 - Document struct/actor fields, enum cases, and protocol requirements with `///` directly above each member — `AlDoc` attaches member summaries to the owning type's member table without inheriting type docs.
 - Use structured tags where helpful: `@param name description`, `@returns description`, `@throws ErrorType description`, `@see QualifiedName`, `@note ...`, and `@warning ...`.
 - Cross-link types, methods, constants, fields, and enum cases with **`[[Symbol]]`** (e.g. `[[CheckedMath.divide]]` or `[[MathError.divisionByZero]]`). `al doc <dir> --check` fails on any broken `[[Symbol]]` or `@see` reference.

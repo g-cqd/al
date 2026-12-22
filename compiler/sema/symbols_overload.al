@@ -150,7 +150,7 @@ pub struct SemaOverload {
             if ex != 0xFFFF_FFFF && (SemaMeta.symbolFlags(syms, ex) & 0x80) == 0 {
                 // Both method overloads AND methods sharing a name with a stored field (e.g., `WindowGroup.renderer`
                 // field + `fun renderer(_ mode: RendererMode) -> WindowGroup` fluent builder) take their overload key
-                // so the field entry at `Owner.name` is never clobbered!
+                // so the field entry at `Owner.name` is never clobbered.
                 let pref: u64 = SemaMeta.ownerPrefixHash(src, tokens, ownerToken: ownerToken)
                 return SemaOverload.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameToken, pCount: pCount, allLblHash: allLblHash)
             }
@@ -218,7 +218,7 @@ pub struct SemaOverload {
                 syms[db] = dKey
                 symbolState[0] +%= 1
             } else if syms[db] == dKey {
-                // Mark colliding `.name` dot-alias slot ambiguous (bit 40, RT-42 HIGH-2)!
+                // Mark colliding `.name` dot-alias slot ambiguous (bit 40, RT-42 HIGH-2).
                 syms[db +% 9] = syms[db +% 9] | ((1 as u64) << 40)
             }
         }

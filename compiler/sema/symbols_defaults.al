@@ -423,7 +423,7 @@ pub struct SemaDefaults {
         mixed != 0 ? mixed : 1
     }
 
-    /// Computes a deterministic 16-bit FNV-1a hash over ALL non-self parameter labels of a declaration!
+    /// Computes a deterministic 16-bit FNV-1a hash over ALL non-self parameter labels of a declaration.
     pub static fun paramLabelsHash16(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, pOffset: usize, pCount: usize) -> u32 {
         var h: u64 = 14_695_981_039_346_656_037
         var any = false
@@ -466,5 +466,5 @@ pub struct SemaDefaults {
         tag != 0 ? tag : 1
     }
 
-    /// Computes FNV-1a hash of `Owner.name_ov<hex3>` matching `PureCapiOps.fnQualHash48` for overloaded methods!
+    /// Computes FNV-1a hash of `Owner.name_ov<hex3>` matching `PureCapiOps.fnQualHash48` for overloaded methods.
 }

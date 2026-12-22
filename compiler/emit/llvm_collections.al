@@ -327,7 +327,7 @@ pub struct LlvmCollections {
             && AstArena.tokenIsWord(src, tokens[nameToken as usize], 0x68736168, len: 4)
     }
 
-    /// Evaluates `bn[idx]` using direct local slot pointer when `bn` is a struct ident (zero 512B copy!).
+    /// Evaluates `bn[idx]` using direct local slot pointer when `bn` is a struct ident (zero 512B copy).
     pub static fun lowerSubscriptExpr(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ lvars: Span<u64>, bn: u32, iv: LlvmVal,

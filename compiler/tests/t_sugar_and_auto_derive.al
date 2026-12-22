@@ -78,11 +78,11 @@ test "Zero-step automatic @derive(Codable, Observable) works natively with Obser
     let maskStep: u64 = reg.endTracking()
     expect(v0 == 10 && s0 == 2 && maskVal == ReactiveCounter.keyPathValue() && maskStep == ReactiveCounter.keyPathStep())
 
-    // Equality early-cutoff: setting `value` to 10 is a no-op!
+    // Equality early-cutoff: setting `value` to 10 is a no-op.
     model.setValue(10, &reg)
     expect(reg.currentVersion() == 0 && reg.dirtyFieldCount() == 0)
 
-    // Mutate `value` -> invalidates ONLY View 1 (not View 2!) via DirtyLayoutCache
+    // Mutate `value` -> invalidates ONLY View 1 (not View 2) via DirtyLayoutCache
     model.setValue(42, &reg)
     expect(reg.currentVersion() == 1 && reg.needsInvalidation(observedMask: maskVal) && !reg.needsInvalidation(observedMask: maskStep))
 

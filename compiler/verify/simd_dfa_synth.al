@@ -183,13 +183,13 @@ test "SimdDfaSynth certifies 256-byte JSON/HTTP nibble-LUTs, SWAR UTF-8, and rej
     // Valid ASCII + 2/3/4-byte UTF-8 ("Hello é € 😀")
     let valid: Span<u8> = [0x48, 0x65, 0x6C, 0x6C, 0x6F, 0x20, 0x20, 0x20, 0xC3, 0xA9, 0xE2, 0x82, 0xAC, 0xF0, 0x9F, 0x98, 0x80]
     expect(SimdDfaSynth.validateUtf8Swar(valid, len: valid.count))
-    // Overlong 2-byte NUL (0xC0 0x80) and UTF-16 surrogate U+D800 (0xED 0xA0 0x80) MUST fail!
+    // Overlong 2-byte NUL (0xC0 0x80) and UTF-16 surrogate U+D800 (0xED 0xA0 0x80) MUST fail.
     let overlong: Span<u8> = [0xC0, 0x80]
     let surrogate: Span<u8> = [0xED, 0xA0, 0x80]
     expect(!SimdDfaSynth.validateUtf8Swar(overlong, len: 2))
     expect(!SimdDfaSynth.validateUtf8Swar(surrogate, len: 3))
 
-    // HTTP CRLF smuggling: clean passes, \r\r\n and bare \n fail!
+    // HTTP CRLF smuggling: clean passes, \r\r\n and bare \n fail.
     let cleanHttp: Span<u8> = "GET / HTTP/1.1\r\nHost: a\r\n\r\n"
     let smuggleHttp: Span<u8> = "GET / HTTP/1.1\r\r\nHost: a\r\n\r\n"
     let bareLf: Span<u8> = "GET / HTTP/1.1\nHost: a\r\n\r\n"

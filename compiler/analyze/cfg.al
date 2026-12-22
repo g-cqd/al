@@ -317,7 +317,7 @@ test "CfgAnalysis computes diamond dominators, backward liveness & HeldBitSet le
     let _di: u32 = al_cfg_dominators(blockCount: 4, predecessorOffsets, predecessorColumns, rpoOrder, rpoPositions, &idom)
     let dominatorsValid: bool = idom[0] == 0 && idom[1] == 0 && idom[2] == 0 && idom[3] == 0
 
-    // Liveness: bb0 defs var0 (bit 1) & var1 (bit 2); bb1 uses var0; bb3 uses nothing -> var1 is dead!
+    // Liveness: bb0 defs var0 (bit 1) & var1 (bit 2); bb1 uses var0; bb3 uses nothing -> var1 is dead.
     var useMasks: Span<u64> = [0, 1, 0, 0]
     var definitionMasks: Span<u64> = [3, 0, 0, 0]
     var lin = Span<u64>(stack: 4)
@@ -326,7 +326,7 @@ test "CfgAnalysis computes diamond dominators, backward liveness & HeldBitSet le
     let livenessValid: bool = lout[0] == 1 && lin[1] == 1 && lout[1] == 0
 
     // HeldBitSet: bb0 acquires fd0 (bit 1) & fd1 (bit 2); bb1 closes both (kill=3); bb2 closes only fd0 (kill=1)
-    // -> fd1 (bit 2) leaks along 0 -> 2 -> 3!
+    // -> fd1 (bit 2) leaks along 0 -> 2 -> 3.
     var generateMasks: Span<u64> = [3, 0, 0, 0]
     var killMasks: Span<u64> = [0, 3, 1, 0]
     var exits: Span<u8> = [0, 0, 0, 1]

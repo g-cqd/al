@@ -193,7 +193,7 @@ pub struct Argon2: Sendable {
     spec { effects constant_time } {
         let seg: u32 = laneLength >> 2
         let indep: bool = variant == 1 || (variant == 2 && pass == 0 && slice < 2)
-        // AL-SEC-13 / zero-heap scratch: strictly stack-allocated & wiped before return!
+        // AL-SEC-13 / zero-heap scratch: strictly stack-allocated & wiped before return.
         var address = Span<u64>(stack: 128)
         var input = Span<u64>(stack: 128)
         var scratch = Span<u64>(stack: 128)

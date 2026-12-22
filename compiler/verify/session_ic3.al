@@ -4,7 +4,7 @@
 /// Pure-`al` IC3/PDR session-type safety verifier (`proven mod`, zero external TLA+ dependencies).
 /// directly over CSR transition graphs (`stateCount <= 1024`), computing the exact reachable fixed point
 /// `R = lfp(Init | Post(R))` (an inductive invariant stronger than `Inv`!) and reporting exact minimum
-/// counterexample depth `d` if any forbidden state is reachable!
+/// counterexample depth `d` if any forbidden state is reachable.
 ///
 /// Return value:
 /// - `0` = PROVEN SAFE (inductive reachable set `R` contains zero forbidden states; depth stored in `outMeta[0]`, reachable count in `outMeta[1]`)

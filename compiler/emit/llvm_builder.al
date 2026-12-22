@@ -290,7 +290,7 @@ pub struct LlvmBuilder {
         LlvmVal(reg: r, ty: LlvmTy.pointerType())
     }
 
-    /// Emits a strongly-typed direct/struct call into `ir` + `cpool` (zero strings!).
+    /// Emits a strongly-typed direct/struct call into `ir` + `cpool` (zero strings).
     /// `cpool` entry layout at `off`: `[owner_tok, name_tok, argc, arg0_reg, arg0_ty_id, ...]`.
     pub static fun callDirect(
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>,

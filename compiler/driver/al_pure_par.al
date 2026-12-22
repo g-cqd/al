@@ -3,7 +3,7 @@
 /// - Cold builds (`--cache` omitted): splits into `K = min(8, cores)` weight-balanced topological shards across pthreads.
 /// - Incremental builds (`--cache <dir>`): compiles **1 `.o` per module** (`fileCount` units) with body-invariant
 ///   `hashApiTable` + comment/whitespace-invariant token hashing, SHA-256 `O_NOFOLLOW` object sidecars, a worker pool
-///   reusing a single pre-loaded `libLLVM` C-API table, `-filelist` linking, and `.alkey` executable manifest link-skip!
+///   reusing a single pre-loaded `libLLVM` C-API table, `-filelist` linking, and `.alkey` executable manifest link-skip.
 mod compiler.driver.al_pure_par
 
 use compiler.driver.al_pure_cache
@@ -22,7 +22,7 @@ native fun mkdir(_ path: Str, _ mode: i32) -> i32
 /// Pure-`al` multi-core parallel shard & per-module incremental compiler with SHA-256 verified `.o` cache.
 pub struct PurePar {
     /// POSIX pthread worker compiling all missed units `m` where `m % numWorkers == workerId`,
-    /// reusing ONE pre-loaded `api` table and ONE `LLVMContext` across all assigned units!
+    /// reusing ONE pre-loaded `api` table and ONE `LLVMContext` across all assigned units.
     pub static fun shardWorker(_ argPtr: Str) -> Str {
         let lib: Str = unsafe { UnsafeRawBuffer.u64ToPointer(unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 0) }) }
         let fileCount = unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 1) } as u32
@@ -51,7 +51,7 @@ pub struct PurePar {
         var missIdx: usize = 0
         for u in 0..numUnits {
             let ub: usize = u *% 4
-            // Bit 0 is immutable (`1` = cache hit, `0` = miss); workers only write bits 1+, so `missIdx` is 100% race-free!
+            // Bit 0 is immutable (`1` = cache hit, `0` = miss); workers only write bits 1+, so `missIdx` is 100% race-free.
             if (unitMeta[ub +% 3] & 1) != 0 { continue }
             let mine: bool = (missIdx % numWorkers) == workerId
             missIdx +%= 1
@@ -97,7 +97,7 @@ pub struct PurePar {
     }
 
     /// Body-invariant API hash of `SemaTable` (`syms`): masks out `ownerToken` (`syms[sb+1] >> 32`)
-    /// and AST/token indices (`syms[sb+2]` for non-fn entries) so private body edits NEVER bust other units!
+    /// and AST/token indices (`syms[sb+2]` for non-fn entries) so private body edits NEVER bust other units.
     private static fun hashApiTable(_ syms: Span<u64>, outH: inout Span<u64>) {
         var h0: u64 = 0x517C_C1B7_2722_0A95
         var h1: u64 = 0x2545_F491_4F6C_DD1D
@@ -252,7 +252,7 @@ pub struct PurePar {
         anyErr
     }
 
-    /// Spawns a background pthread to overlap `dlopen(libLLVM.dylib)` + `initTarget` + `loadApi` (~16 ms!) with the compiler front-end!
+    /// Spawns a background pthread to overlap `dlopen(libLLVM.dylib)` + `initTarget` + `loadApi` (~16 ms) with the compiler front-end.
     /// `preBuf` must have at least 116 `u64` slots: `[0]=libHandle`, `[1]=apiLoaded`, `[2..114]=api[0..112]`.
     pub static fun beginLlvmPreload(modeCode: u32, preThread: inout Span<u64>, preBuf: inout Span<u64>) {
         if modeCode != 6 && modeCode != 7 && modeCode != 8 && modeCode != 9 { return }
@@ -264,7 +264,7 @@ pub struct PurePar {
         }
     }
 
-    /// Joins the background LLVM preload thread (idempotent: clears `preThread[0] = 0` so double-join never occurs!).
+    /// Joins the background LLVM preload thread (idempotent: clears `preThread[0] = 0` so double-join never occurs).
     pub static fun finishLlvmPreload(preThread: inout Span<u64>, _ preBuf: Span<u64>) -> u64 {
         if preThread[0] != 0 {
             let _jp: i32 = pthread_join(preThread[0], unsafe { UnsafeRawBuffer.u64ToPointer(0) })
@@ -406,7 +406,7 @@ pub struct PurePar {
 /// External C-ABI POSIX pthread worker entrypoint exported in the Mach-O symbol table for `dlsym`.
 pub fun alPureShardWorker(_ argPtr: Str) -> Str { PurePar.shardWorker(argPtr) }
 
-/// Background pthread entrypoint to overlap `dlopen(libLLVM.dylib)` + `initTarget` + `loadApi` with front-end!
+/// Background pthread entrypoint to overlap `dlopen(libLLVM.dylib)` + `initTarget` + `loadApi` with front-end.
 pub fun alPureLlvmPreloadWorker(_ argPtr: Str) -> Str {
     var preBuf: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(argPtr, 124) }
     let lib: Str = PureLlvm.openLibLlvm()

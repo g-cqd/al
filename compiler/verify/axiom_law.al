@@ -140,7 +140,7 @@ pub struct AxiomLawVerifier {
         stats[0] = 0
         stats[1] = 0
         AxiomLawVerifier.runGrid(src, tokens, ast, extra, moduleRoot: moduleRoot, pHashes, pCnt: pCnt, preNode: preNode, predNode: predNode, &stats)
-        // R1 Non-Vacuity: precondition must be satisfied by at least one point!
+        // R1 Non-Vacuity: precondition must be satisfied by at least one point.
         if stats[0] == 0 {
             return 1
         }

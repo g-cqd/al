@@ -408,13 +408,13 @@ pub struct LlvmObjOps {
         LlvmVal(reg: curReg, ty: LlvmTy.userObject())
     }
 
-    /// Loads a single scalar field word (`ptr[fieldIndex]`) directly via 8-byte GEP+load (zero 512B `%al_obj` copy!).
+    /// Loads a single scalar field word (`ptr[fieldIndex]`) directly via 8-byte GEP+load (zero 512B `%al_obj` copy).
     pub static fun objectPtrGetField(ir: inout Span<u64>, bst: inout Span<u32>, ptrV: LlvmVal, fieldIndex: u32, fieldType: LlvmTy) -> LlvmVal {
         let ep: LlvmVal = LlvmBuilder.ptrElementPointer(&ir, &bst, LlvmVal(reg: ptrV.reg, ty: LlvmTy(id: 32)), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), fieldIndex as u64))
         LlvmObjOps.unpackFieldWord(&ir, &bst, LlvmBuilder.load(&ir, &bst, ep, LlvmTy.i64()), fieldType: fieldType)
     }
 
-    /// Stores a single scalar field word (`ptr[fieldIndex] = v`) directly via 8-byte GEP+store (zero 512B `%al_obj` RMW!).
+    /// Stores a single scalar field word (`ptr[fieldIndex] = v`) directly via 8-byte GEP+store (zero 512B `%al_obj` RMW).
     pub static fun objectPtrSetField(ir: inout Span<u64>, bst: inout Span<u32>, ptrV: LlvmVal, fieldIndex: u32, _ val: LlvmVal) {
         let ep: LlvmVal = LlvmBuilder.ptrElementPointer(&ir, &bst, LlvmVal(reg: ptrV.reg, ty: LlvmTy(id: 32)), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), fieldIndex as u64))
         LlvmBuilder.store(&ir, &bst, LlvmObjOps.packFieldWord(&ir, &bst, val), into: ep, ty: LlvmTy.i64())

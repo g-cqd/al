@@ -1,6 +1,6 @@
 /// Standalone `O(N)` Post-RA ARM64 Mach-O / ELF64 Machine-Code CT + Blade `sb` + DMP Certifier (`proven`).
 ///
-/// Independently certifies compiled ARM64 machine code (zero SMT solver in the TCB, zero text disassembly!)
+/// Independently certifies compiled ARM64 machine code (zero SMT solver in the TCB, zero text disassembly)
 /// directly over raw 32-bit little-endian opcodes extracted from Mach-O 64-bit (`0xFEEDFACF`) or ELF64 (`\x7fELF`):
 /// - Bit 0 (`1`): `SECRET_BRANCH` — `CBZ`/`CBNZ`/`TBZ`/`TBNZ` on tainted GPR or `B.cond` on tainted `NZCV`
 /// - Bit 1 (`2`): `SECRET_VAR_LATENCY` — `UDIV`/`SDIV` with any tainted operand
@@ -478,11 +478,11 @@ test "PostRaCtCert certifies clean CT-6+DIT+SB ARM64 code and rejects branch, di
     let divBad: Span<u32> = [0xD503_415F, 0x9AC1_0800, 0xD503_30FF]
     expect((PostRaCtCert.certifyArm64Words(divBad, wordCount: 3, secretGprMask: 3, secretVecMask: 0, requireBarrier: true, requireDit: true, &stats) & PostRaCtCert.maskSecretDiv()) != 0)
 
-    // 6. TST X0, #1 (ANDS imm 0xF240001F) -> B.EQ (0x54000040) secret flag branch!
+    // 6. TST X0, #1 (ANDS imm 0xF240001F) -> B.EQ (0x54000040) secret flag branch.
     let tstBr: Span<u32> = [0xD503_415F, 0xF240_001F, 0x5400_0040, 0xD503_30FF]
     expect((PostRaCtCert.certifyArm64Words(tstBr, wordCount: 4, secretGprMask: 1, secretVecMask: 0, requireBarrier: true, requireDit: true, &stats) & PostRaCtCert.maskSecretBranch()) != 0)
 
-    // 7. Secret-indexed S-box load LDRB W2, [X3, X0] (0x38606862, Rm=X0 tainted) -> maskSecretMemIndex!
+    // 7. Secret-indexed S-box load LDRB W2, [X3, X0] (0x38606862, Rm=X0 tainted) -> maskSecretMemIndex.
     let sboxLd: Span<u32> = [0xD503_415F, 0x3860_6862, 0xD503_30FF]
     expect((PostRaCtCert.certifyArm64Words(sboxLd, wordCount: 3, secretGprMask: 1, secretVecMask: 0, requireBarrier: true, requireDit: true, &stats) & PostRaCtCert.maskSecretMemIndex()) != 0)
 }

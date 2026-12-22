@@ -1,7 +1,7 @@
 /// Instant ORC LLJIT Scripting DX (`al -e`, `al script.al`, `#!/usr/bin/env al`, `al repl` — Stage 8A).
 ///
 /// Wraps top-level statements & expressions into a minimal `mod _script` module with implicit `al.std.io.stdio`
-/// prelude when no explicit `mod ` / `fun main` is present, and executes directly via in-process LLVM 23 ORC LLJIT!
+/// prelude when no explicit `mod ` / `fun main` is present, and executes directly via in-process LLVM 23 ORC LLJIT.
 mod compiler.driver.al_pure_script
 
 use compiler.driver.al_pure_fs
@@ -163,7 +163,7 @@ pub struct PureScript {
         PureLlvmLink.spawnAndWait(selfBin, args)
     }
 
-    /// Runs `al -e "<code/expr>"` via instant ORC LLJIT!
+    /// Runs `al -e "<code/expr>"` via instant ORC LLJIT.
     pub static fun runEval(_ selfBin: Str, _ code: Str) -> i32 {
         let n: usize = PureFS.strLength(code)
         var raw = Span<u8>(stack: 8192)

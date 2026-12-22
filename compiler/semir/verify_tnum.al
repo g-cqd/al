@@ -80,7 +80,7 @@ pub struct SemTnum {
         chi | mA | mB
     }
 
-    /// `Interval ∩ tnum` addition `dst = a + b` (handles wraparound soundly while preserving exact alignment!).
+    /// `Interval ∩ tnum` addition `dst = a + b` (handles wraparound soundly while preserving exact alignment).
     pub static fun tnumAdd(slots: inout Span<u64>, dst: usize, a: usize, b: usize)
     spec {
         effects no_alloc, no_recursion
@@ -220,7 +220,7 @@ pub struct SemTnum {
         SemTnum.store(&slots, at: dst, lo: newLo, hi: newHi, value: newVal, mask: newMask)
     }
 
-    /// Lattice meet `dst = a ⊓ b` (tightens interval & known bits; yields empty `lo > hi` on contradiction!).
+    /// Lattice meet `dst = a ⊓ b` (tightens interval & known bits; yields empty `lo > hi` on contradiction).
     pub static fun tnumMeet(slots: inout Span<u64>, dst: usize, a: usize, b: usize)
     spec {
         effects no_alloc, no_recursion

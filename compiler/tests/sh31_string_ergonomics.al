@@ -1,6 +1,6 @@
 /// Self-hosted P2B-3 regression suite (`compiler/tests/sh31_string_ergonomics.al`):
 /// 1. Inline float precision `\(val, fixed: N)` inside `"\(...)"` & multiline `"""...\(...\)..."""`
-/// 2. Ternary `cond ? "A" : "B"` coercion to `Span<u8>` & `Substring` (in bindings & call args!)
+/// 2. Ternary `cond ? "A" : "B"` coercion to `Span<u8>` & `Substring` (in bindings & call args)
 /// 3. `+` string concatenation (`"a" + "/" + "b"`, `sub + "/tail"`, `sp1 + sp2`)
 /// 4. `+=` compound append on `StringBuilder` (`sb += "hello"`, `sb += "n=\(n)"`, `sb += sub`)
 safe mod compiler.tests.sh31_string_ergonomics

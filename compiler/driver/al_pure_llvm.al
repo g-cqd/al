@@ -5,7 +5,7 @@
 ///   - Proper per-level `CodeGenOptLevel` (`-O0` = None/FastISel, `-O1` = Less, `-O2` = Default, `-O3` = Aggressive)
 ///   - Shard-aware zero-text `buildShardModule` (used by both monolithic and multi-core `PurePar` builds)
 ///   - In-process LLVM 23 ORC LLJIT for `test`, `jit`, and `run` (renaming user `main` -> `__al_jit_user_main`)
-///   - Single- or multi-object raw `/usr/bin/ld` (`ld_prime`) Mach-O ARM64 linking with zero warnings!
+///   - Single- or multi-object raw `/usr/bin/ld` (`ld_prime`) Mach-O ARM64 linking with zero warnings.
 mod compiler.driver.al_pure_llvm
 
 use compiler.driver.al_pure_llvm_link
@@ -119,7 +119,7 @@ pub struct PureLlvm {
 
     /// Maps optimization level (`0..3`) to LLVM New Pass Manager pipeline string.
     /// At `-O0`, `pruneDeadModuleFns` already deleted all unreferenced internal helpers & declarations before `verifyModule`,
-    /// so we skip LLVM's pass-builder setup completely (`""`)!
+    /// so we skip LLVM's pass-builder setup completely (`""`).
     pub static fun optPassForLevel(_ optLevel: u32) -> Str {
         if optLevel == 0 { return "" }
         if optLevel == 1 { return "default<O1>" }
@@ -181,7 +181,7 @@ pub struct PureLlvm {
     }
 
     /// Phase S4: Strips all unreferenced `internal` runtime helpers & unused external declarations from `modVal`
-    /// BEFORE `LLVMVerifyModule` and `default<O2>` (slashing ~120 internal helper bodies & ~2,600 decls per shard!).
+    /// BEFORE `LLVMVerifyModule` and `default<O2>` (slashing ~120 internal helper bodies & ~2,600 decls per shard).
     private static fun pruneDeadModuleFns(_ api: Span<u64>, modVal: u64) {
         if api.count < 107 || api[104] == 0 { return }
         for _pass in 0..3 {
@@ -203,7 +203,7 @@ pub struct PureLlvm {
         }
     }
 
-    /// Creates a reusable `(tm, triple, dl)` tuple for compiling multiple units on one worker thread!
+    /// Creates a reusable `(tm, triple, dl)` tuple for compiling multiple units on one worker thread.
     pub static fun createWorkerBackend(_ lib: Str, optLevel: u32, outCtx: inout Span<u64>) -> bool {
         let tgtCode: u32 = (optLevel >> 5) & 3
         let level: u32 = optLevel & 7
@@ -229,7 +229,7 @@ pub struct PureLlvm {
         if wCtx[0] != 0 { let _d0: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeTargetMachine"), wCtx[0]) } }
     }
 
-    /// Optimizes & emits `modVal` reusing an existing worker `(tm, triple, dl)` (zero repeated TargetMachine/DataLayout creation!).
+    /// Optimizes & emits `modVal` reusing an existing worker `(tm, triple, dl)` (zero repeated TargetMachine/DataLayout creation).
     pub static fun emitModToObjWithBackend(_ lib: Str, _ wCtx: Span<u64>, modVal: u64, optLevel: u32, _ outObj: Str) -> i32 {
         let level: u32 = optLevel & 7
         var errSlot = Span<u64>(stack: 2)

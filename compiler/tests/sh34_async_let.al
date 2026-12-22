@@ -1,5 +1,5 @@
 /// Regression suite for structured concurrency (`async let` / `await` via POSIX `pthread_create` + `pthread_join`):
-/// verifies concurrent execution, capture of scalars/spans/atomics, idempotent repeated `await`, and RAII scope-exit join on early return!
+/// verifies concurrent execution, capture of scalars/spans/atomics, idempotent repeated `await`, and RAII scope-exit join on early return.
 safe mod compiler.tests.sh34_async_let
 
 use al.std.concurrency.atomic
@@ -27,7 +27,7 @@ suite "SH34 — Structured Concurrency (async let / await + RAII Scope-Exit Join
             let _old: u64 = shared.fetchAdd(2)
             factor *% 11
         }
-        // Idempotent repeated `await` on the same `async let` handle must NOT double-join or UAF!
+        // Idempotent repeated `await` on the same `async let` handle must NOT double-join or UAF.
         let a1: i64 = await workerA
         let a2: i64 = await workerA
         let b1: i64 = await workerB

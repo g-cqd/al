@@ -1,4 +1,4 @@
-/// Strongly-Typed AST -> `LlvmBuilder` Expression Lowering (Zero String Concatenation!) (SH12).
+/// Strongly-Typed AST -> `LlvmBuilder` Expression Lowering (Zero String Concatenation) (SH12).
 ///
 /// Lowers expressions (`int`/`hex`/`bool`, unary, binary, short-circuit `&&`/`||`, ternary,
 /// `StackBuf.alloc*`, `Span<T>` indexing & `.count`, `as` casts, and `SemaTable`-typed direct/struct calls)
@@ -23,7 +23,7 @@ use compiler.parser.cursor
 use compiler.sema.symbols
 use compiler.verify.target_facts
 
-/// Typed AST-to-`LlvmBuilder` expression lowering engine (zero strings!).
+/// Typed AST-to-`LlvmBuilder` expression lowering engine (zero strings).
 pub struct LlvmExprP4 {
     pub static fun rawBufElemCode(_ src: Span<u8>, _ tokens: Span<u64>, etok: u32) -> u32 {
         if (etok as usize) >= tokens.count {
@@ -185,7 +185,7 @@ pub struct LlvmExprP4 {
         }
         // Unlabeled trailing argument (e.g. `HStack(spacing: 0.0) { ... }` or `VStack { ... }`):
         // if this default parameter is labeled (`paramH != 0`) and remaining positional arguments equal
-        // the remaining non-default parameters, fill this default so the unlabeled arg binds to the later parameter!
+        // the remaining non-default parameters, fill this default so the unlabeled arg binds to the later parameter.
         paramH != 0 && remGiven <= remNeeded
     }
 

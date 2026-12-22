@@ -1,9 +1,9 @@
 /// Self-hosted P2B-2 regression suite (`compiler/tests/sh30_expressible_and_interp.al`):
 /// 1. `ExpressibleByStringLiteral` (`init(stringLiteral:)`) for ANY user type (taking `Span<u8>` or `Str`)
-///    across bindings, return expressions, call arguments, AND struct initializer fields!
+///    across bindings, return expressions, call arguments, AND struct initializer fields.
 /// 2. `"\(expr)"` and multiline `"""...\(expr)..."""` string interpolation supporting integers (`i64`/`u64`),
 ///    floats (`f64`), booleans (`bool`), `Str`, `Span<u8>`, `Substring`, and arbitrary sub-expressions,
-///    with zero-leak RAII cleanup at scope exit!
+///    with zero-leak RAII cleanup at scope exit.
 safe mod compiler.tests.sh30_expressible_and_interp
 
 use al.std.text.substring
@@ -51,7 +51,7 @@ suite "compiler.tests.sh30_expressible_and_interp — ExpressibleByStringLiteral
         let t2: TagSpan = makeTag()
         expect(t2.count == 12 && t2.first == 'C')
         expect(readTagCount("xyz") == 3)
-        // Struct initializer fields coerce string literals to Substring & any ExpressibleByStringLiteral type!
+        // Struct initializer fields coerce string literals to Substring & any ExpressibleByStringLiteral type.
         let h = HeaderEntry(name: "al-bench", tag: "v2")
         expect(h.name == "al-bench" && h.name.count == 8)
         expect(h.tag.count == 2 && h.tag.first == 'v')
@@ -80,12 +80,12 @@ suite "compiler.tests.sh30_expressible_and_interp — ExpressibleByStringLiteral
 
     test "direct Span<u8> call arg interpolation, static-method ExpressibleByStringLiteral & struct-field Substring interpolation" {
         let h = HeaderEntry(name: "al-bench", tag: "v2")
-        // 1. Direct struct-member Substring interpolation (`\(h.name)` without temporary local!)
+        // 1. Direct struct-member Substring interpolation (`\(h.name)` without temporary local)
         let directField = "tool=\(h.name) tagLen=\(h.tag.count)"
         expect(directField == "tool=al-bench tagLen=2")
-        // 2. Direct interpolated Span<u8> call argument (no temp binding needed!)
+        // 2. Direct interpolated Span<u8> call argument (no temp binding needed)
         expect(spanLen("err=\(h.name)") == 12)
-        // 3. Static-method ExpressibleByStringLiteral & Substring coercion!
+        // 3. Static-method ExpressibleByStringLiteral & Substring coercion.
         expect(StaticFmt.subCount("static-sub") == 10)
         expect(StaticFmt.tagCount("static-tag") == 10)
     }

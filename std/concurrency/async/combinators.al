@@ -1,5 +1,5 @@
 /// Zero-allocation Swift Async Algorithms combinators (`chain`, `zip`, `merge`, `combineLatest`,
-/// `adjacentPairs`, `chunks`, `compacted`, `take`, `dropFirst`) — 100% `proven mod`, zero heap!
+/// `adjacentPairs`, `chunks`, `compacted`, `take`, `dropFirst`) — 100% `proven mod`, zero heap.
 proven mod al.std.concurrency.async.combinators
 
 use al.std.concurrency.async.core

@@ -218,7 +218,7 @@ pub struct BvVerify {
     }
 
     /// Proves 64-bit XOR involution `((x ^ k) ^ k) == x` across all 64 bit lanes via bit-blasted SAT
-    /// + independent `RupChecker` UNSAT proof certificate verification!
+    /// + independent `RupChecker` UNSAT proof certificate verification.
     /// Returns `true` iff EVERY bit lane's counterexample is proven UNSAT AND certified by `RupChecker`!
     pub static fun proveXorInvolutionCertified() -> bool {
         var allValid = true
@@ -241,7 +241,7 @@ test "SH8: pure-al MiniSat + independent RupChecker certify BV XOR involution UN
 }
 
 test "SH8: pure-al RupChecker rejects forged proof on SAT formula" {
-    // Formula: (x1) -> SAT, NOT UNSAT! A forged empty-clause proof `[0]` MUST be rejected!
+    // Formula: (x1) -> SAT, NOT UNSAT A forged empty-clause proof `[0]` MUST be rejected.
     var cnf = Span<u32>(stack: 32)
     cnf[0] = 2
     cnf[1] = 0

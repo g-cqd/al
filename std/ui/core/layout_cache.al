@@ -2,7 +2,7 @@
 ///
 /// Closes `AL-BUG-35`:
 /// - Tracks up to 4,096 UI scene nodes in a 512-byte (`64 x u64`) stack/caller bitset with
-///   ancestor propagation (`markDirtyWithAncestors`) so unchanged subtrees skip layout completely!
+///   ancestor propagation (`markDirtyWithAncestors`) so unchanged subtrees skip layout completely.
 /// - Implements Salsa-style size-equality early-cutoff (`canSkipSubtree`): if a node is not dirty
 ///   AND its incoming constraint `(width, height)` equals its cached constraint, layout is skipped in `O(1)`.
 /// - Includes WCAG 2.1 contrast-ratio & Apple HIG `44 x 44` pt minimum touch-target validators.
@@ -39,7 +39,7 @@ pub struct DirtyLayoutCache: Sendable {
                 return
             }
             if (bits[word] & bit) != 0 {
-                // Ancestor chain is already marked dirty — stop early!
+                // Ancestor chain is already marked dirty — stop early.
                 return
             }
             bits[word] = bits[word] | bit
@@ -123,7 +123,7 @@ suite "std.ui.core.layout_cache — Dirty-Bitset Early-Cutoff & WCAG/HIG A11y (A
         DirtyLayoutCache.clearAll(&bits)
         let cachedW: Span<f32> = [320.0, 160.0, 160.0, 140.0, 140.0]
         let cachedH: Span<f32> = [600.0, 300.0, 300.0, 48.0, 48.0]
-        // Mark leaf 3 dirty -> 3, 1, 0 become dirty; right branch (2, 4) stays clean and skips!
+        // Mark leaf 3 dirty -> 3, 1, 0 become dirty; right branch (2, 4) stays clean and skips.
         DirtyLayoutCache.markDirtyWithAncestors(node: 3, parents, &bits)
         expect(DirtyLayoutCache.isDirty(node: 3, bits))
         expect(DirtyLayoutCache.isDirty(node: 1, bits))
@@ -133,7 +133,7 @@ suite "std.ui.core.layout_cache — Dirty-Bitset Early-Cutoff & WCAG/HIG A11y (A
         expect(DirtyLayoutCache.canSkipSubtree(node: 2, inW: 160.0, inH: 300.0, bits, cachedW, cachedH))
         expect(!DirtyLayoutCache.canSkipSubtree(node: 2, inW: 200.0, inH: 300.0, bits, cachedW, cachedH))
         expect(!DirtyLayoutCache.canSkipSubtree(node: 1, inW: 160.0, inH: 300.0, bits, cachedW, cachedH))
-        // HIG 44x44 touch target & WCAG 2.1 contrast (white on black = 21.0, low-contrast gray fails AA 4.5!)
+        // HIG 44x44 touch target & WCAG 2.1 contrast (white on black = 21.0, low-contrast gray fails AA 4.5)
         expect(DirtyLayoutCache.meetsMinTouchTarget(width: 44.0, height: 44.0, minPt: 44.0))
         expect(!DirtyLayoutCache.meetsMinTouchTarget(width: 32.0, height: 44.0, minPt: 44.0))
         let bwRatio: f64 = DirtyLayoutCache.wcagContrastRatio(fgRgba: 0xFFFF_FFFF, bgRgba: 0x0000_00FF)

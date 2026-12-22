@@ -3,7 +3,7 @@
 /// Loads all 64 `LLVM*` C-API symbols once via `dlsym` into `api: Span<u64>`, builds the
 /// module types (`%al_span`, `%al_obj`, `%LlvmTy`, `%LlvmOp`, `%LlvmVal`), defines internal
 /// `UnsafeRawBuffer__*` / `HeapBuf__*` helpers, and builds the synthetic `@main` test runner directly
-/// via `LLVMBuild*` — ZERO `.ll` text, ZERO C headers, ZERO Swift!
+/// via `LLVMBuild*` — ZERO `.ll` text, ZERO C headers, ZERO Swift.
 mod compiler.driver.al_pure_capi_rt_buf
 
 use compiler.driver.al_pure_capi_rt_bench
@@ -360,7 +360,7 @@ pub struct PureCapiRtBuf {
         let b: u64 = ct[19]
         var ps = Span<u64>(stack: 4)
         var ca = Span<u64>(stack: 4)
-        // Lock-free atomic-once pthread_key TLS (works in BOTH multi-threaded AOT AND macOS ORC LLJIT, RT-40!).
+        // Lock-free atomic-once pthread_key TLS (works in BOTH multi-threaded AOT AND macOS ORC LLJIT, RT-40).
         let gKey: u64 = PureCapiRtBuf.makeInternalZeroGlobal(api, ct, ct[5], "__al_tls_key", align: 8)
         let gLock: u64 = PureCapiRtBuf.makeInternalZeroGlobal(api, ct, ct[4], "__al_tls_lock", align: 4)
         let gReady: u64 = PureCapiRtBuf.makeInternalZeroGlobal(api, ct, ct[4], "__al_tls_ready", align: 4)

@@ -1,8 +1,8 @@
 /// Self-hosted P2B-1 regression suite (`compiler/tests/sh29_string_eq_and_switch.al`):
-/// 1. `==` and `!=` on `Str`, `Span<u8>`, and `Substring` (value equality, never pointer identity!)
+/// 1. `==` and `!=` on `Str`, `Span<u8>`, and `Substring` (value equality, never pointer identity)
 /// 2. Native `switch` on `Str`, `Span<u8>`, and `Substring` with single & multi-case string patterns
 ///    (`case "-h", "--help"`, `case "self"`, `default`)
-/// 3. Implicit `"..."` string literal -> `Substring` coercion in bindings, returns & call arguments!
+/// 3. Implicit `"..."` string literal -> `Substring` coercion in bindings, returns & call arguments.
 safe mod compiler.tests.sh29_string_eq_and_switch
 
 use al.std.text.substring

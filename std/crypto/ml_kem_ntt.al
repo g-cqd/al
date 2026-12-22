@@ -73,7 +73,7 @@ pub struct MLKEMNTT: Sendable {
                     let rawB: u32 = f[indexB]
                     let fa: u32 = ConstantTime.select(rawA < 3329, rawA, 0)
                     let fb: u32 = ConstantTime.select(rawB < 3329, rawB, 0)
-                    // AL-BUG-48: fused single-multiply Cooley-Tukey butterfly (saves 896 redundant muls/NTT!).
+                    // AL-BUG-48: fused single-multiply Cooley-Tukey butterfly (saves 896 redundant muls/NTT).
                     let t: u32 = MLKEM.multiplyModuloQ(z, fb)
                     f[indexA] = MLKEM.addModuloQ(fa, t)
                     f[indexB] = MLKEM.subtractModuloQ(fa, t)
@@ -118,7 +118,7 @@ pub struct MLKEMNTT: Sendable {
         k
     }
 
-    /// Precomputed NIST FIPS 203 table `zetas[i] = 17^(bitReverse7(i)) mod 3329` (zero runtime `powerModuloQ` calls!).
+    /// Precomputed NIST FIPS 203 table `zetas[i] = 17^(bitReverse7(i)) mod 3329` (zero runtime `powerModuloQ` calls).
     private static fun fillZetas(zetas: inout Span<u32>)
     spec {
         effects constant_time, no_alloc, no_recursion

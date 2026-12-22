@@ -2,7 +2,7 @@
 ///
 /// Consumes compact stride-2 binary word streams emitted by `al1_emit_llvm_bin` directly in pure
 /// `al` and constructs verified LLVM IR in-memory via `libLLVM.dylib` C-API calls — ZERO `.ll`
-/// text serialization, ZERO `LLVMParseIRInContext`, ZERO C code, ZERO Swift!
+/// text serialization, ZERO `LLVMParseIRInContext`, ZERO C code, ZERO Swift.
 mod compiler.driver.al_pure_capi_names
 
 use compiler.abi.wire

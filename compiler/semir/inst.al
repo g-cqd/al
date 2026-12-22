@@ -164,7 +164,7 @@ pub struct SemOp {
         ensures result == 2048
     } { 2048 }
     /// Bitmask of ALL AX-1 proof-driven LLVM optimization flags (`bits 4..11 == 0x0FF0`).
-    /// Must be `0` on every `secret`-tainted or `constant_time` instruction (enforced by `SemCtDmpAudit`)!
+    /// Must be `0` on every `secret`-tainted or `constant_time` instruction (enforced by `SemCtDmpAudit`).
     pub static fun flagProofOptMask() -> u16 spec {
         effects no_alloc, no_recursion
         ensures result == 0x0FF0

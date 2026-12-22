@@ -136,7 +136,7 @@ pub struct SemProofFacts {
         sMax > 0 && slots[(a * 4) + 1] <= sMax
     }
 
-    /// Exact-width signed `a + b` no-overflow proof on non-negative `[0, sMax]` operands (`add nsw` sound!).
+    /// Exact-width signed `a + b` no-overflow proof on non-negative `[0, sMax]` operands (`add nsw` sound).
     pub static fun mustBeSignedAddNoOverflow(_ slots: Span<u64>, a: usize, b: usize, bw: u8) -> bool
     spec {
         effects no_alloc, no_recursion
@@ -161,7 +161,7 @@ pub struct SemProofFacts {
         sMax > 0 && slots[(a * 4) + 1] <= sMax && slots[(b * 4) + 1] <= sMax
     }
 
-    /// Exact-width signed `a * b` no-overflow proof on non-negative `[0, sMax]` operands (`mul nsw` sound!).
+    /// Exact-width signed `a * b` no-overflow proof on non-negative `[0, sMax]` operands (`mul nsw` sound).
     pub static fun mustBeSignedMulNoOverflow(_ slots: Span<u64>, a: usize, b: usize, bw: u8) -> bool
     spec {
         effects no_alloc, no_recursion
@@ -182,7 +182,7 @@ pub struct SemProofFacts {
         hiA <= (sMax / hiB)
     }
 
-    /// O(1) proof that `a` and `b` have NO overlapping possible 1-bits (`or disjoint` sound!).
+    /// O(1) proof that `a` and `b` have NO overlapping possible 1-bits (`or disjoint` sound).
     pub static fun mustBeDisjoint(_ slots: Span<u64>, a: usize, b: usize) -> bool
     spec {
         effects no_alloc, no_recursion
@@ -214,7 +214,7 @@ pub struct SemProofFacts {
         ((slots[(a * 4) + 2] | slots[(a * 4) + 3]) & 15) == 0
     }
 
-    /// Exact-width O(1) proof that `a >> shiftBits` is in-bounds (`shiftBits < bw`) and drops only zero bits!
+    /// Exact-width O(1) proof that `a >> shiftBits` is in-bounds (`shiftBits < bw`) and drops only zero bits.
     pub static fun mustBeShiftExact(_ slots: Span<u64>, a: usize, shiftBits: u64, bw: u8) -> bool
     spec {
         effects no_alloc, no_recursion
@@ -248,7 +248,7 @@ pub struct SemProofFacts {
         !(lo == 0 && hi == maxVal)
     }
 
-    /// Computes LLVM half-open `!range` upper bound `(hi + 1) mod 2^bw` (wraps `uMax -> 0` cleanly!).
+    /// Computes LLVM half-open `!range` upper bound `(hi + 1) mod 2^bw` (wraps `uMax -> 0` cleanly).
     pub static fun llvmRangeUpper(hi: u64, bitWidth: u8) -> u64
     spec {
         effects no_alloc, no_recursion
@@ -261,7 +261,7 @@ pub struct SemProofFacts {
     }
 
     /// Truncates/masks an `AbstractBV` slot to exact integer bit width `bw ∈ {8, 16, 32, 64}`.
-    /// Prevents narrow wrapping ops (`u8 200 +% 56 == 0`) from leaking stale unmasked 64-bit `[256, 256]` intervals!
+    /// Prevents narrow wrapping ops (`u8 200 +% 56 == 0`) from leaking stale unmasked 64-bit `[256, 256]` intervals.
     pub static fun maskSlotToWidth(slots: inout Span<u64>, at id: usize, bw: u8)
     spec {
         effects no_alloc, no_recursion

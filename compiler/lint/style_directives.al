@@ -18,7 +18,7 @@
 ///                       `cyclomatic_complexity`, `nesting`, `trailing_whitespace`, `trailing_newline`,
 ///                       `vertical_whitespace`, `redundant_semicolon`, `redundant_void_return`,
 ///                       `unsorted_imports`, `indentation`, `todo_comment`, `all`
-///   - Unknown/typo rule tokens fail closed (`0` — never silently disable everything!).
+///   - Unknown/typo rule tokens fail closed (`0` — never silently disable everything).
 proven mod al.compiler.lint.style_directives
 
 use compiler.lint.format_helpers

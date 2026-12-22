@@ -103,7 +103,7 @@ pub struct RaftReplica: Sendable {
             || (candLastLogTerm == myLastLogTerm && candLastLogIdx >= self.logLen)
         if canVote && logUpToDate {
             self.votedFor = candidateId
-            // Crash-safety: durably persist (term, votedFor) BEFORE replying voteGranted!
+            // Crash-safety: durably persist (term, votedFor) BEFORE replying voteGranted.
             self.durableTerm = self.currentTerm
             self.durableVotedFor = candidateId
             return true
@@ -170,7 +170,7 @@ pub struct RaftReplica: Sendable {
         if !RaftReplica.hasQuorum(votes: replicatedCount, clusterSize: self.clusterSize) {
             return false
         }
-        // Raft Figure-8 safety: never directly commit an entry from a previous term!
+        // Raft Figure-8 safety: never directly commit an entry from a previous term.
         if entryTerms[(targetIdx - 1) as usize] != self.currentTerm {
             return false
         }
@@ -199,17 +199,17 @@ test "RaftReplica enforces quorum election, crash-reboot durability, and Figure-
     n0.startElection()
     let v1: bool = n1.handleRequestVote(candidateTerm: n0.currentTerm, candidateId: 0, candLastLogTerm: 0, candLastLogIdx: 0, myLastLogTerm: 0)
     expect(v1 && n1.durableVotedFor == 0 && n0.tryBecomeLeader(votes: 2) && n0.role == 2)
-    // Duplicate vote for different candidate in same term MUST be rejected (even after n1 crashes & reboots!)
+    // Duplicate vote for different candidate in same term MUST be rejected (even after n1 crashes & reboots)
     n1.crashAndReboot()
     expect(!n1.handleRequestVote(candidateTerm: 1, candidateId: 2, candLastLogTerm: 0, candLastLogIdx: 0, myLastLogTerm: 0))
 
-    // 2. Append entry 1 (term 1): cannot commit BEFORE WAL flush!
+    // 2. Append entry 1 (term 1): cannot commit BEFORE WAL flush.
     let idx1: u32 = n0.appendVolatile(&log0)
     expect(idx1 == 1 && !n0.tryCommit(targetIdx: 1, replicatedCount: 2, log0))
     let rcpt: DurableReceipt = n0.flushWal()
     expect(rcpt.flushedIndex == 1 && n0.tryCommit(targetIdx: 1, replicatedCount: 2, log0) && n0.commitIndex == 1)
 
-    // 3. Figure-8 safety: append entry 2 in term 1, advance to term 2 without committing entry 2 -> MUST reject direct commit of stale-term entry 2!
+    // 3. Figure-8 safety: append entry 2 in term 1, advance to term 2 without committing entry 2 -> MUST reject direct commit of stale-term entry 2.
     let idx2: u32 = n0.appendVolatile(&log0)
     let _r2: DurableReceipt = n0.flushWal()
     expect(idx2 == 2 && log0[1] == 1)
@@ -217,7 +217,7 @@ test "RaftReplica enforces quorum election, crash-reboot durability, and Figure-
     expect(n0.tryBecomeLeader(votes: 2) && n0.currentTerm == 2)
     expect(!n0.tryCommit(targetIdx: 2, replicatedCount: 2, log0))
 
-    // 4. Appending & flushing a term-2 entry 3 allows committing up to 3 (indirectly committing 2 safely!)
+    // 4. Appending & flushing a term-2 entry 3 allows committing up to 3 (indirectly committing 2 safely)
     let idx3: u32 = n0.appendVolatile(&log0)
     let _r3: DurableReceipt = n0.flushWal()
     expect(idx3 == 3 && n0.tryCommit(targetIdx: 3, replicatedCount: 2, log0) && n0.commitIndex == 3)

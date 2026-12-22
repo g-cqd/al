@@ -6,9 +6,9 @@
 ///   capture box (`calloc(32, 8)` via `__al_async_alloc`), stores the captured values (scalars, pointers, `Span<T>`,
 ///   or `%al_obj` structs by pointer/value), spawns a real OS pthread via `@__al_async_spawn(fnPtr, ctxPtr) -> i64`,
 ///   and records the async task in `bst[184..]` so `LlvmBinEmit` outlines `@__al_async_<id>(ptr %ctx) -> ptr` right after
-///   the parent function!
-/// - `await name` (`LlvmExprP2.lowerIdent` when `si` has bit `0x20000` set!) calls `@__al_async_join(handle, ctx) -> i64`
-///   once, caching the joined result in an entry alloca so repeated reads or RAII cleanup never double-join!
+///   the parent function.
+/// - `await name` (`LlvmExprP2.lowerIdent` when `si` has bit `0x20000` set) calls `@__al_async_join(handle, ctx) -> i64`
+///   once, caching the joined result in an entry alloca so repeated reads or RAII cleanup never double-join.
 proven mod compiler.emit.llvm_async
 
 use compiler.ast.arena
@@ -40,7 +40,7 @@ pub struct LlvmAsync {
     }
 
     /// Returns the number of 64-bit capture words (`0`, `1`, or `2`) for local type `tyId`.
-    /// Note: `f32` (`18`) and `f64` (`19`) are captured via raw bitcast to `i64` (1 word each!).
+    /// Note: `f32` (`18`) and `f64` (`19`) are captured via raw bitcast to `i64` (1 word each).
     private static fun capturableWords(tyId: u32, isSlot: bool) -> u32 {
         if isSlot { return 1 }
         if tyId == 13 { return 1 }

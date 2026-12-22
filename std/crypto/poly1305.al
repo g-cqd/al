@@ -55,7 +55,7 @@ pub struct Poly1305: Sendable {
     }
 
     /// Feeds `fullBlocks` 16-byte blocks directly from `msg` into `h[0..3]` keeping all 8 limbs in CPU registers
-    /// (zero byte-copy loop, zero `Span<u64>` reloads, pure 9x native `mul`+`umulh` per 16 bytes!).
+    /// (zero byte-copy loop, zero `Span<u64>` reloads, pure 9x native `mul`+`umulh` per 16 bytes).
     private static fun feedFullBlocks(h: inout Span<u64>, _ r: Span<u64>, _ msg: Span<u8>, fullBlocks: usize)
     spec {
         effects constant_time, no_alloc, no_recursion

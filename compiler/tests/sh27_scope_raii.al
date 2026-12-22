@@ -1,8 +1,8 @@
 /// Self-hosted P0 RAII regression suite (`compiler/tests/sh27_scope_raii.al`):
 /// Verifies deterministic LIFO scope-exit cleanup for:
-/// 1. Scope-managed `Span<T>(heap: N)` & `Span<T>(mapped: N)` (allocs == frees, zero leaks!)
+/// 1. Scope-managed `Span<T>(heap: N)` & `Span<T>(mapped: N)` (allocs == frees, zero leaks)
 /// 2. `Releasable` `linear struct`s (0-arg `consuming fun release()`)
-/// 3. Clean disarming on `return`, explicit `.deallocate()` / `.release()` (zero double-free!),
+/// 3. Clean disarming on `return`, explicit `.deallocate()` / `.release()` (zero double-free),
 ///    and LIFO ordering alongside explicit `defer { ... }`.
 safe mod compiler.tests.sh27_scope_raii
 
@@ -133,7 +133,7 @@ suite "compiler.tests.sh27_scope_raii — P0 Scope-Exit RAII & Zero-Leak Auto-Re
         var orderLog = Span<u64>(stack: 1)
         orderLog[0] = 0
         lifoDeferAndRaii(unsafe { UnsafeRawBuffer.pointerToU64(orderLog.ptr) })
-        // LIFO order: `_third` (3) -> `defer` (2) -> `_first` (1) == 321!
+        // LIFO order: `_third` (3) -> `defer` (2) -> `_first` (1) == 321.
         expect(orderLog[0] == 321)
     }
 }

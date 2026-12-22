@@ -32,7 +32,7 @@ pub struct HTTP2StreamResult: Sendable {
 /// SoA layout for `capacity` stream slots (`capacity <= 1024`):
 /// - `streamIds: Span<u32>` (`0` = empty slot)
 /// - `states: Span<u8>` (`HTTP2StreamState.*`)
-/// - `sendWindows: Span<i64>` (signed per RFC 9113 §6.9.2, can become negative after SETTINGS shrink!)
+/// - `sendWindows: Span<i64>` (signed per RFC 9113 §6.9.2, can become negative after SETTINGS shrink)
 /// - `recvWindows: Span<i64>`
 /// - `urgencies: Span<u8>` (RFC 9218 urgency `0..7`, default `3`)
 /// - `incrementalFlags: Span<u8>` (`0` = FIFO, `1` = incremental round-robin)
@@ -112,7 +112,7 @@ pub struct HTTP2StreamTable {
             return HTTP2StreamResult(ok: false, slot: self.capacity, errorCode: HTTP2ErrorCode.protocolError, isConnectionError: true)
         }
         if streamId <= self.lastPeerStreamId {
-            // RFC 9113 §5.1.1: receiving HEADERS for an already-closed or lower peer stream ID is PROTOCOL_ERROR!
+            // RFC 9113 §5.1.1: receiving HEADERS for an already-closed or lower peer stream ID is PROTOCOL_ERROR.
             return HTTP2StreamResult(ok: false, slot: self.capacity, errorCode: HTTP2ErrorCode.protocolError, isConnectionError: true)
         }
         if self.activeCount >= self.maxConcurrent {
@@ -157,7 +157,7 @@ pub struct HTTP2StreamTable {
     } {
         let slot: usize = self.findSlot(streamIds, streamId: streamId)
         if slot >= self.capacity {
-            // RFC 9113 §5.1: DATA on idle (> lastPeerStreamId) is PROTOCOL_ERROR; on closed is STREAM_CLOSED!
+            // RFC 9113 §5.1: DATA on idle (> lastPeerStreamId) is PROTOCOL_ERROR; on closed is STREAM_CLOSED.
             let code: u32 = streamId > self.lastPeerStreamId ? HTTP2ErrorCode.protocolError : HTTP2ErrorCode.streamClosed
             return HTTP2StreamResult(ok: false, slot: self.capacity, errorCode: code, isConnectionError: true)
         }
@@ -226,7 +226,7 @@ pub struct HTTP2StreamTable {
         requires newInitialWindow <= 2_147_483_647
     } {
         let delta: i64 = (newInitialWindow as i64) -% (self.initialSendWindow as i64)
-        // Two-pass validation so a failing update never leaves half-mutated stream windows!
+        // Two-pass validation so a failing update never leaves half-mutated stream windows.
         for i in 0..self.capacity {
             if streamIds[i] != 0 {
                 let nextWin: i64 = sendWindows[i] +% delta
@@ -346,12 +346,12 @@ test "HTTP2StreamTable enforces monotonic IDs, per-stream flow control, SETTINGS
     var tbl = HTTP2StreamTable(capacity: 8, maxConcurrent: 4)
     let s1: HTTP2StreamResult = tbl.openPeerStream(&ids, &states, &sendWin, &recvWin, &urg, &incr, streamId: 1, endStream: false)
     let s3: HTTP2StreamResult = tbl.openPeerStream(&ids, &states, &sendWin, &recvWin, &urg, &incr, streamId: 3, endStream: false)
-    // Non-monotonic stream ID (1 again) MUST fail PROTOCOL_ERROR!
+    // Non-monotonic stream ID (1 again) MUST fail PROTOCOL_ERROR.
     let dupBlocked: HTTP2StreamResult = tbl.openPeerStream(&ids, &states, &sendWin, &recvWin, &urg, &incr, streamId: 1, endStream: false)
 
     // DATA flow-control deduction + END_STREAM transition to halfClosedRemote
     let dOk: HTTP2StreamResult = tbl.onReceiveData(&ids, &states, &recvWin, streamId: 1, framePayloadLength: 1000, endStream: true)
-    // DATA after END_STREAM on halfClosedRemote MUST fail STREAM_CLOSED!
+    // DATA after END_STREAM on halfClosedRemote MUST fail STREAM_CLOSED.
     let dAfterEnd: HTTP2StreamResult = tbl.onReceiveData(&ids, &states, &recvWin, streamId: 1, framePayloadLength: 10, endStream: false)
 
     // RFC 9113 §6.9.2 SETTINGS_INITIAL_WINDOW_SIZE shrink makes stream 3 sendWindow shrink cleanly
@@ -359,7 +359,7 @@ test "HTTP2StreamTable enforces monotonic IDs, per-stream flow control, SETTINGS
     // Stream WINDOW_UPDATE overflow check past 2^31 - 1
     let ovfRes: HTTP2StreamResult = tbl.onStreamWindowUpdate(ids, &sendWin, streamId: 3, increment: 2_147_483_647)
 
-    // RFC 9218 priority scheduling: stream 3 urgency 1 beats stream 1 urgency 5!
+    // RFC 9218 priority scheduling: stream 3 urgency 1 beats stream 1 urgency 5.
     urg[s1.slot] = 5
     pending[s1.slot] = 1
     urg[s3.slot] = 1

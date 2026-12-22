@@ -1,14 +1,14 @@
 /// Pure-`al` Sound Spec-Clause Formal Verifier (`FormalSAT` Slice 4b, RT-34 soundness hardening).
 ///
-/// Soundness invariants (ZERO false proofs!):
+/// Soundness invariants (ZERO false proofs):
 /// 1. Unconstrained parameters & unknown values carry explicit unbounded flags (`bit 0 = loUnb, bit 1 = hiUnb`);
-///    unbounded endpoints NEVER participate in `<`/`<=`/`>`/`>=`/`==` proofs!
+///    unbounded endpoints NEVER participate in `<`/`<=`/`>`/`>=`/`==` proofs.
 /// 2. `evalBodyReturn` is strictly SOUND: `var` reassignments (`assign`) update/havoc the target;
 ///    `if` statements merge both branches; ANY unmodeled control flow (`for`, `switch`, `while`, `do/catch`)
-///    immediately returns `2` (unbounded `result`), NEVER silently skipping mutations or early returns!
+///    immediately returns `2` (unbounded `result`), NEVER silently skipping mutations or early returns.
 /// 3. Partially violated constant-bound `ensures` ALWAYS fail closed via real SAT/RUP counterexample check.
 /// 4. Every RUP-certified proof count (`rep[3]`) is genuinely bit-blasted into a 31-variable DIMACS CNF
-///    and independently certified by `RupIntervalCert.certifyBound` (`MiniSat` + `RupChecker`)!
+///    and independently certified by `RupIntervalCert.certifyBound` (`MiniSat` + `RupChecker`).
 ///
 /// Packed environment `env: Span<u64>` (132 words):
 ///   `env[0]` = variable count `n` (`0..31`)

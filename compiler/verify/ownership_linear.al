@@ -126,7 +126,7 @@ pub struct OwnershipLinear {
     }
 
     /// Checks a non-linear struct declaration: storing a linear field inside a copyable struct is forbidden
-    /// (OPEN-06) because dropping or copying the enclosing struct would silently drop or duplicate the linear field!
+    /// (OPEN-06) because dropping or copying the enclosing struct would silently drop or duplicate the linear field.
     pub static fun checkStructLinearFields(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
         symbolCount: u32, structNode: u32

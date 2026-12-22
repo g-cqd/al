@@ -97,7 +97,7 @@ suite "SH32 — Typed Pointers (*T + let/var/inout) + Coalescing + Span<u8> Reas
         }
         let base: u64 = bytes.rawPtr
         let p16: *u16 = base
-        // Little-endian bytes[2..3] = [0x02, 0x03] => 0x0302 == 770!
+        // Little-endian bytes[2..3] = [0x02, 0x03] => 0x0302 == 770.
         expect((p16[0] as u64) == 0x0100 && (p16[1] as u64) == 0x0302)
         var w16: *u16 = base
         w16[2] = 0xCAFE

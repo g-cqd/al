@@ -4,7 +4,7 @@
 /// `requires` predicates (`span.count >= K`, `len <= buf.count`, `pos < K`, `limit > 0`, ...) at function entry.
 /// - **100% memory-safe:** even untrusted FFI/WASM/JS callers trap deterministically at entry instead of UB.
 /// - **100% AX-1 & CT-6 compliant:** inside `effects constant_time` functions (`nodeAux & 1024 != 0`), ONLY
-///   public `span.count` length comparisons are emitted (never branching on secret scalar parameters!).
+///   public `span.count` length comparisons are emitted (never branching on secret scalar parameters).
 /// - **Dominating range knowledge:** lets LLVM CVP/GVN/IndVarSimplify eliminate inner-loop bounds checks
 ///   and narrow `wasm32` `i64` induction variables to `i32`.
 proven mod compiler.emit.llvm_spec_guard

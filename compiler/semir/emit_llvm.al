@@ -5,7 +5,7 @@
 /// AX-1 proof-opt flags in `w0[16..31]` (strictly masked to `0` under `proofsEnabled == false`,
 /// `isConstantTimeFn == true`, or `secret` taint):
 /// - `flagOverflowProven == 1` on `opAddChecked`/`opSubChecked`/`opMulChecked` -> `add`/`sub`/`mul` + `nuw`/`nsw`
-/// - `flagOverflowProven == 0` -> checked overflow intrinsic + conditional trap branch (poison-free!)
+/// - `flagOverflowProven == 0` -> checked overflow intrinsic + conditional trap branch (poison-free)
 /// - `flagBoundsProven == 1` on `opLoadSpan` -> elided bounds check + `gep inbounds` (`irFlagInbounds`)
 /// - `flagBoundsProven == 0` -> runtime `ult` trap guard (or branchless Blade CT mask when `flagCtMasked == 1`)
 /// - `opOr` (`flagDisjoint` -> `or disjoint`), `opLshr` (`flagExact` -> `lshr exact`),
@@ -291,7 +291,7 @@ pub struct SemLlvmEmit {
         let a: u32 = SemInstBuf.unpackArg0(w1)
         let b: u32 = SemInstBuf.unpackArg1(w1)
         let dst = id as u32
-        // Hard AX-1 CT gate: NEVER emit UB-assuming LLVM flags on secret or constant_time instructions!
+        // Hard AX-1 CT gate: NEVER emit UB-assuming LLVM flags on secret or constant_time instructions.
         let allowOpt: bool = allowProofs && !isConstantTimeFn && !isSecret
 
         if SemLlvmEmit.emitSimpleValueOp(&irOut, &irCount, op: op, ty: ty, dst: dst, a: a, b: b, flags: flags, allowOpt: allowOpt) {
@@ -388,8 +388,8 @@ pub struct SemLlvmEmit {
     }
 
     /// Lowers verified `words[0..<instCount]` into binary LLVM IR `irOut` with explicit AX-1 `proofsEnabled`
-    /// and `isConstantTimeFn` controls (supports `proofs=off` differential oracle & hard CT gate!).
-    /// Returns the number of runtime safety traps/masks emitted (`0` when all obligations are proven!).
+    /// and `isConstantTimeFn` controls (supports `proofs=off` differential oracle & hard CT gate).
+    /// Returns the number of runtime safety traps/masks emitted (`0` when all obligations are proven).
     pub static fun emitFunctionWithOptions(
         _ words: Span<u64>,
         instCount: usize,

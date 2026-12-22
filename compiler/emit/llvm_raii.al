@@ -13,7 +13,7 @@
 ///
 /// Layout inside `bst[82..148]` (16-entry RAII table parallel to `bst[32..49]` defers):
 /// - `bst[82]`: active RAII entry count (`0..16`), interleaved via `bst[33..48]` synthetic entries
-///   `0x4000_0000 | raiiIndex` so user `defer { ... }` and auto-release run in exact LIFO order!
+///   `0x4000_0000 | raiiIndex` so user `defer { ... }` and auto-release run in exact LIFO order.
 /// - Each RAII entry `r` (`0..15`) occupies 4 `u32` words at `bst[84 + r * 4 .. +4]`:
 ///   - `[0]`: `kind | (valTyId << 8) | (isAlloca ? 0x10000 : 0)` (`kind`: `1=heapFree`, `2=munmap`, `3=munmap64`, `4=release`)
 ///   - `[1]`: value register (`slot.reg` if `isAlloca`, else SSA `val.reg`)
@@ -129,7 +129,7 @@ pub struct LlvmRaii {
         var slotReg: u32 = valReg
         if !isAlloca {
             // Spill SSA value into an entry-block alloca so cleanup blocks always dominate all uses
-            // even across conditional branches (`if ... { let r = ... }`)!
+            // even across conditional branches (`if ... { let r = ... }`).
             let spillSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, valTy)
             LlvmBuilder.store(&ir, &bst, LlvmVal(reg: valReg, ty: valTy), into: spillSlot, ty: valTy)
             slotReg = spillSlot.reg

@@ -5,7 +5,7 @@ proven mod compiler.verify.proof_token
 use compiler.semir.verify_lrat
 
 /// Unforgeable proof-witness token gating LLVM UB-exploiting flags (`nuw`/`nsw`/`inbounds`/`nonnull`)
-/// under AX-1 (never granted for `secret` or `constant_time` values!).
+/// under AX-1 (never granted for `secret` or `constant_time` values).
 pub struct ProofToken: Sendable {
     /// Bitmask of certified facts (`1=nuw`, `2=nsw`, `4=inbounds`, `8=nonZero`, `16=lratUnsat`).
     pub let factMask: u32

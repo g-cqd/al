@@ -3,7 +3,7 @@
 /// Walks every `@derive(Observable)` struct (`aux & 0x8000 != 0`), excludes `@ObservationIgnored`
 /// fields (`field aux & 0x0040 != 0`), rejects structs with `> 64` tracked fields fail-closed, and
 /// emits zero-allocation `ObservationRegistrar` keyPath masks, tracked getters (`get_<field>`), and
-/// equality early-cutoff mutating setters (`set_<field>`) for `var` fields!
+/// equality early-cutoff mutating setters (`set_<field>`) for `var` fields.
 proven mod compiler.emit.observable_synth
 
 use compiler.ast.arena

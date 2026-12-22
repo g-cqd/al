@@ -1,7 +1,7 @@
 /// Formally verified Proof-Guided `SemIR` -> Strict C11 Emitter (`proven`, SH-5 Wheeler DDC Parity).
 ///
 /// Lowers verified `SemInstBuf` into flat ASCII C11 bytes (`out: Span<u8>`) with:
-/// - Exact full-width decimal `v<id>` names (ZERO `% 1000` SSA collisions for arbitrary `u32` IDs!)
+/// - Exact full-width decimal `v<id>` names (ZERO `% 1000` SSA collisions for arbitrary `u32` IDs)
 /// - Type-accurate C11 types (`bool`, `uint8_t`..`uint64_t`, `int8_t`..`int64_t`)
 /// - Complete opcode coverage (`opConst`, `opParam`, `opAddWrap`, `opAddChecked`/`Sub`/`Mul`,
 ///   `opLoadSpan`/`opStoreSpan`, `opLoadField`/`opStoreField`, `opMove`, `opRelease`, `opCall`,
@@ -32,7 +32,7 @@ pub struct SemC11Emit {
         cur[0] = p as u32
     }
 
-    /// Writes an exact collision-free decimal `u32` (`0..4_294_967_295`, NO `% 1000` truncation!).
+    /// Writes an exact collision-free decimal `u32` (`0..4_294_967_295`, NO `% 1000` truncation).
     pub static fun putU32(out: inout Span<u8>, cur: inout Span<u32>, _ val: u32)
     spec {
         effects no_alloc, no_recursion

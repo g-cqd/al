@@ -393,7 +393,7 @@ pub struct OwnershipStmts {
         OwnershipStmts.walkBlock(src, tokens, ast, extra, syms, AstArena.nodeA(ast, s), &names, &flags, &owners, &state, depth: depth +% 1)
         var afterDo = Span<u32>(stack: 256)
         OwnershipEnv.snapshot(flags, count: saved as usize, &afterDo)
-        // `catch` executes when `do` threw before reaching its trailing return/defers — restore pre-`do` outer state!
+        // `catch` executes when `do` threw before reaching its trailing return/defers — restore pre-`do` outer state.
         OwnershipEnv.restore(&flags, count: saved as usize, beforeDo)
         let errorTokenPlusOne: u32 = AstArena.nodeToken(ast, s)
         if errorTokenPlusOne != 0 {

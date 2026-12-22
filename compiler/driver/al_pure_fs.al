@@ -261,7 +261,7 @@ pub struct PureFS {
         dst: inout Span<u8>
     ) -> usize {
         let p: usize = PureFS.copyImportLineRaw(buf, start: start, end: end, &dst)
-        // Fast path: if `<path>.al` is already registered in `pathPool`, skip `open()`/`close()` syscall completely!
+        // Fast path: if `<path>.al` is already registered in `pathPool`, skip `open()`/`close()` syscall completely.
         if PureFS.findExistingPath(dst.ptr, pathPool, pathOffs, n: pathCount) != 0xFFFF_FFFF {
             return p +% 1
         }

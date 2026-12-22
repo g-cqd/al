@@ -2,7 +2,7 @@
 ///
 /// Parallelizes the 4 embarrassingly-parallel compiler phases across `K = min(8, cores)` POSIX pthreads:
 ///   - `job 0`: Parallel lex + parse (`Al1Driver.lexAndParseOnly`) into disjoint per-file `(tokPool, astPool, extPool)` slices
-///   - `job 1`: Parallel `al lint` / `al check` / `al verify` (including all 275 RUP-certified proofs!)
+///   - `job 1`: Parallel `al lint` / `al check` / `al verify` (including all 275 RUP-certified proofs)
 ///   - `job 2`: Parallel zero-text binary IR lowering (`al1_emit_llvm_bin`) with deterministic per-file `asyncId = idx * 64`
 ///   - `job 3`: Parallel unit hashing (`computeUnitHash`) + FIPS 180-4 SHA-256 object sidecar verification (`verifyCachedObject`)
 mod compiler.driver.al_pure_fe_par

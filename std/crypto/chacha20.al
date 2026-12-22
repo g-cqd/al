@@ -136,7 +136,7 @@ pub struct ChaCha20: Sendable {
     }
 
     /// Encrypts or decrypts `input[0..n)` into `out[0..n)` using RFC 8439 ChaCha20 XOR keystream.
-    /// Formally forbids 32-bit block-counter wrap-around to `0` (which would leak the Poly1305 one-time key!)
+    /// Formally forbids 32-bit block-counter wrap-around to `0` (which would leak the Poly1305 one-time key)
     /// and zeroizes the stack keystream buffer before returning.
     ///
     /// @req(RFC-8439)
@@ -172,7 +172,7 @@ pub struct ChaCha20: Sendable {
         ConstantTime.wipe(&ks)
     }
     /// Generates one 64-byte RFC 8439 ChaCha20 keystream block for `(key, counter, nonce)` using
-    /// 4×128-bit `Simd4<u32>` NEON/AVX2/WASM vector registers (~420 MB/s on Apple Silicon!).
+    /// 4×128-bit `Simd4<u32>` NEON/AVX2/WASM vector registers (~420 MB/s on Apple Silicon).
     ///
     /// @req(RFC-8439)
     // style:disable:next lint function_body_length -- one statement per line (no ';' separators); straight-line crypto/IR kernel, split tracked
@@ -365,7 +365,7 @@ pub struct ChaCha20: Sendable {
     }
 
     /// High-throughput 4-block interleaved `Simd4<u32>` NEON/AVX2/WASM RFC 8439 ChaCha20 XOR stream
-    /// (`>1.2 GB/s` on Apple Silicon — saturates all 4 NEON pipes + single CT slice barrier per 256B!).
+    /// (`>1.2 GB/s` on Apple Silicon — saturates all 4 NEON pipes + single CT slice barrier per 256B).
     ///
     /// @req(RFC-8439)
     // style:disable:next lint function_body_length -- one statement per line (no ';' separators); straight-line crypto/IR kernel, split tracked

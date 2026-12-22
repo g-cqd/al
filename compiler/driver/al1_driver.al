@@ -31,7 +31,7 @@ use compiler.verify.sat_rup
 
 /// Stage-1 pure-`al` single-parse compiler driver (`al1`).
 pub struct Al1Driver {
-    /// Lexes & parses `src` into disjoint `(toks, ast, extra)` slices WITHOUT touching `syms` (100% thread-safe for parallel Phase S3!).
+    /// Lexes & parses `src` into disjoint `(toks, ast, extra)` slices WITHOUT touching `syms` (100% thread-safe for parallel Phase S3).
     pub static fun lexAndParseOnly(
         _ src: Span<u8>,
         toks: inout Span<u64>,
@@ -100,7 +100,7 @@ pub struct Al1Driver {
     }
 
     /// Emits both forward prototypes (`proto_out`/`pcur`) and C11 bodies (`body_out`/`bcur`)
-    /// from an already-parsed module AST without re-lexing or re-parsing!
+    /// from an already-parsed module AST without re-lexing or re-parsing.
     pub static fun emitBoth(
         _ src: Span<u8>,
         _ toks: Span<u64>,

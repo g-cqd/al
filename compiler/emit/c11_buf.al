@@ -79,7 +79,7 @@ pub struct C11Buf {
             }
         }
         cur[0] = p as u32
-        // Append ULL suffix for large (> 9-digit or 0x > 8-digit) literals so C11 never warns on 64-bit constants!
+        // Append ULL suffix for large (> 9-digit or 0x > 8-digit) literals so C11 never warns on 64-bit constants.
         if len >= 10 {
             C11Buf.putW(&out, &cur, 0x4C4C55, len: 3)
         }

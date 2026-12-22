@@ -1,4 +1,4 @@
-/// Strongly-Typed AST -> `LlvmBuilder` Expression Lowering (Zero String Concatenation!) (SH12).
+/// Strongly-Typed AST -> `LlvmBuilder` Expression Lowering (Zero String Concatenation) (SH12).
 ///
 /// Lowers expressions (`int`/`hex`/`bool`, unary, binary, short-circuit `&&`/`||`, ternary,
 /// `StackBuf.alloc*`, `Span<T>` indexing & `.count`, `as` casts, and `SemaTable`-typed direct/struct calls)
@@ -25,7 +25,7 @@ use compiler.parser.cursor
 use compiler.sema.symbols
 use compiler.verify.target_facts
 
-/// Typed AST-to-`LlvmBuilder` expression lowering engine (zero strings!).
+/// Typed AST-to-`LlvmBuilder` expression lowering engine (zero strings).
 pub struct LlvmExprP5 {
     pub static fun emitDefaultArgVal(
         _ syms: Span<u64>, symIdx: u32, pi: usize, defSlot: usize, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
@@ -290,7 +290,7 @@ pub struct LlvmExprP5 {
         rawTy
     }
 
-    /// Handles memberwise struct-field sugar: leading-dot enum (`.case`) AND string literal -> `Substring` / `Span<u8>` coercion!
+    /// Handles memberwise struct-field sugar: leading-dot enum (`.case`) AND string literal -> `Substring` / `Span<u8>` coercion.
     pub static fun tryLowerMemberwiseEnumArg(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
         ownerToken: u32, argWrap: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>

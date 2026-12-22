@@ -15,7 +15,7 @@ test "SemPipeline passes LRAT self-check and detects transitive no_alloc violati
     SemPipeline.auditSourceCapabilities(src, toks[0..tn], &counts)
     expect(counts[0] == 0 && counts[3] == 1)
 
-    // Call graph: fn 0 (declares `no_alloc` = 1) -> fn 1 (performs `alloc` = 16) => diagNoAllocViolated (1)!
+    // Call graph: fn 0 (declares `no_alloc` = 1) -> fn 1 (performs `alloc` = 16) => diagNoAllocViolated (1).
     let rowPtr: Span<u32> = [0, 1, 1]
     let colIdx: Span<u32> = [1]
     let declaredOpen: Span<u64> = [0, 0]

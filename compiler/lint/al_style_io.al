@@ -78,7 +78,7 @@ pub struct AlStyleIO {
     }
 
     /// Reads `path` without following symlinks (`O_RDONLY | O_NOFOLLOW = 0x100`).
-    /// Returns `0xFFFF_FFFF` on open/read error OR if the file exceeds `buf.count` (prevents silent truncation!).
+    /// Returns `0xFFFF_FFFF` on open/read error OR if the file exceeds `buf.count` (prevents silent truncation).
     pub static fun readFile(_ path: Str, buf: inout Span<u8>) -> usize {
         let fd: i32 = open(path, 256, 0)
         if (fd as u32) >= 0x8000_0000 {
@@ -100,7 +100,7 @@ pub struct AlStyleIO {
             }
             total +%= (nu as usize)
         }
-        // Probe 1 extra byte when buffer is full: if more data remains, refuse to truncate!
+        // Probe 1 extra byte when buffer is full: if more data remains, refuse to truncate.
         if total == buf.count {
             var probe = Span<u8>(stack: 1)
             let extra: i64 = read(fd, probe.ptr, 1)

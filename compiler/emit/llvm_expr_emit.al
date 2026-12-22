@@ -20,7 +20,7 @@ use compiler.verify.target_facts
 
 pub struct LlvmExprEmit {
     /// Emits CT-6 branchless `ConstantTime.select(cond, a, b)` via opaque inline-asm `csel`/`cmovne`
-    /// (`ConstantTime__select_u8/u32/u64`), preventing LLVM `SelectOptimize` from reintroducing secret branches!
+    /// (`ConstantTime__select_u8/u32/u64`), preventing LLVM `SelectOptimize` from reintroducing secret branches.
     pub static fun emitCtSelect(
         condRaw: LlvmVal, aV: LlvmVal, bRaw: LlvmVal,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>

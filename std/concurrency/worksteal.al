@@ -3,7 +3,7 @@
 /// Implements the exact Le, Pop, Cohen & Zappa Nardelli (PPoPP 2013) C11/ARM64 Chase-Lev deque:
 /// - **Atomic ring slot accesses:** `UnsafeRawBuffer.atomic_store_u64` / `UnsafeRawBuffer.atomic_load_u64` (`monotonic`, align 8)
 ///   eliminate C11/LLVM data-race UB when a preempted thief speculatively reads `ring[top & mask]` while
-///   the owner wraps around and overwrites the slot!
+///   the owner wraps around and overwrites the slot.
 /// - **Owner-thread `pushLocal`:** atomic store of `ring[bot & mask]` followed by release `bottom.store(bot +% 1)`
 ///   (`STLR` on ARM64 LSE).
 /// - **Owner-thread `popLocal`:** `seq_cst` `bottom.fetchSubtract(1)` followed by `seq_cst` `top.load(ordering: .sequentiallyConsistent)`
@@ -93,7 +93,7 @@ pub struct ChaseLevDeque: Sendable {
             return false
         }
         let nextBot: u64 = bot - 1
-        // `seq_cst` decrement + `seq_cst` load of `top` prevents store-load reordering on ARM64 & x86-64!
+        // `seq_cst` decrement + `seq_cst` load of `top` prevents store-load reordering on ARM64 & x86-64.
         let _prevBot: u64 = bottomAtom.fetchSubtract(1)
         let top: u64 = topAtom.load(ordering: .sequentiallyConsistent)
         if top < nextBot {

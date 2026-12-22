@@ -115,12 +115,12 @@ test "RT-AX-2P1: all 7 thread-11 exploits (defer order, field-vs-field, extend, 
     for i in 0..8 {
         rep[i] = 0
     }
-    // 1. defer ordering bypass: defer { self.x = 999 } runs AFTER self.x = 0!
+    // 1. defer ordering bypass: defer { self.x = 999 } runs AFTER self.x = 0.
     let eDefer: u32 = InvariantTestHarness.run(
         b"mod t\npub struct S {\n  private var x: i64\n  invariant { self.x >= 0 && self.x < 10 }\n  pub mutating fun breakViaDefer() {\n    defer { self.x = 999 }\n    self.x = 0\n  }\n}\n",
         &rep
     )
-    // 2. field-vs-field relational invariant: bad fails, valid passes!
+    // 2. field-vs-field relational invariant: bad fails, valid passes.
     let eRelBad: u32 = InvariantTestHarness.run(
         b"mod t\npub struct Ring {\n  private var head: i64\n  private var cap: i64\n  invariant { self.head < self.cap }\n  pub mutating fun breakRing() {\n    self.head = 999\n    self.cap = 1\n  }\n}\n",
         &rep
@@ -152,7 +152,7 @@ test "RT-AX-2P1: all 7 thread-11 exploits (defer order, field-vs-field, extend, 
         b"mod t\npub struct S {\n  private var x: i64\n  invariant { false }\n}\n",
         &rep
     )
-    // 6. Memberwise S(x: 999) construction bypass (and valid S(x: 5) passes!)
+    // 6. Memberwise S(x: 999) construction bypass (and valid S(x: 5) passes)
     let eCtorBad: u32 = InvariantTestHarness.run(
         b"mod t\npub struct S {\n  private var x: i64\n  invariant { self.x < 10 }\n}\npub fun main() -> i32 {\n  let s: S = S(x: 999)\n  0\n}\n",
         &rep
@@ -188,7 +188,7 @@ test "RT-AX-2P1-v2: init+memberwise S(x: 999), ternary ctor, 17th defer overflow
         b"mod t\npub struct S {\n  private var x: i64\n  invariant { self.x < 10 }\n}\npub fun f() -> i32 {\n  let s: S = true ? S(x: 999) : S(x: 0)\n  0\n}\n",
         &rep
     )
-    // M-1: 17th defer fails closed!
+    // M-1: 17th defer fails closed.
     let eDef17: u32 = InvariantTestHarness.run(
         b"mod t\npub struct S {\n  private var x: i64\n  invariant { self.x < 10 }\n  pub mutating fun f() {\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { self.x = 999 }\n    self.x = 0\n  }\n}\n",
         &rep

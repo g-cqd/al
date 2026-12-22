@@ -124,7 +124,7 @@ pub linear struct ConcentricField {
         }
     }
 
-    /// Clears all published surfaces in `O(1)` at the start of a frame (zero heap allocations!).
+    /// Clears all published surfaces in `O(1)` at the start of a frame (zero heap allocations).
     pub fun reset() {
         if self.meta != 0 {
             unsafe {
@@ -228,7 +228,7 @@ pub linear struct ConcentricField {
     }
 
     /// Resolves a uniform concentric squircle radius across BOTH ancestors & stacked layers, AND optionally publishes
-    /// this surface back into the field so its own descendants & higher overlay layers stay concentric transitively!
+    /// this surface back into the field so its own descendants & higher overlay layers stay concentric transitively.
     pub fun resolveUniform(
         inner: Rect, layer: u32 = 0, parentSlot: u32 = 0xFFFF_FFFF,
         minRadius: f32 = 0.0, fallback: f32 = 0.0, propagate: bool = true
@@ -296,13 +296,13 @@ suite "Apple iOS 26 / macOS 26 Concentric Corner Propagation (Descendants & Cros
         // Layer 1 (Descendant): Card inset by 8pt -> R = 12pt
         let cardRect = Rect(x: 8.0, y: 8.0, width: 400.0, height: 300.0)
         let cardR: f32 = field.resolveUniform(inner: cardRect, layer: 1, parentSlot: winSlot, minRadius: 2.0)
-        // Layer 2 (Sibling/Overlay layer, parentSlot = none!): Floating thumb inset 3pt inside Card -> R = 9pt!
+        // Layer 2 (Sibling/Overlay layer, parentSlot = none): Floating thumb inset 3pt inside Card -> R = 9pt.
         let overlayRect = Rect(x: 11.0, y: 11.0, width: 120.0, height: 32.0)
         let overlayR: f32 = field.resolveUniform(inner: overlayRect, layer: 2, minRadius: 2.0)
-        // Layer 3 (Another overlay on top of Layer 2 thumb, inset 2pt): R = 7pt!
+        // Layer 3 (Another overlay on top of Layer 2 thumb, inset 2pt): R = 7pt.
         let badgeRect = Rect(x: 13.0, y: 13.0, width: 40.0, height: 28.0)
         let badgeR: f32 = field.resolveUniform(inner: badgeRect, layer: 3, minRadius: 2.0)
-        // Track/Rail cross-layer sliding viewport: Rail (R=10), viewport inset 2pt horizontally at y+200 -> R = 8pt!
+        // Track/Rail cross-layer sliding viewport: Rail (R=10), viewport inset 2pt horizontally at y+200 -> R = 8pt.
         let railRect = Rect(x: 880.0, y: 80.0, width: 82.0, height: 500.0)
         let _rail: u32 = field.publishUniform(frame: railRect, radius: 10.0, layer: 1)
         let vpRect = Rect(x: 882.0, y: 280.0, width: 78.0, height: 24.0)

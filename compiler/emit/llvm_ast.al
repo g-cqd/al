@@ -1,4 +1,4 @@
-/// Strongly-Typed AST -> `LlvmBuilder` Statement, Module & Test Lowering (Zero Strings!) (SH12).
+/// Strongly-Typed AST -> `LlvmBuilder` Statement, Module & Test Lowering (Zero Strings) (SH12).
 ///
 /// Lowers full functions, structs, `if`/`else if`/`else`, `switch`/`case`/`default`, `for i in lo..hi`,
 /// `for cond`, `break`/`continue`, compound assigns, `return`, and inline `test` blocks strictly
@@ -24,7 +24,7 @@ use compiler.parser.cursor
 use compiler.sema.symbols
 use compiler.verify.target_facts
 
-/// Strongly-typed statement & module lowering engine (zero text generation during lowering!).
+/// Strongly-typed statement & module lowering engine (zero text generation during lowering).
 pub struct LlvmAstLower {
     pub static fun initTestFailSlot(ir: inout Span<u64>, bst: inout Span<u32>) { LlvmAstHelpers.initTestFailSlot(&ir, &bst) }
     pub static fun emitTestReturn(_ v: LlvmVal, isVoidVal: bool, expected: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>) { LlvmAstHelpers.emitTestReturn(v, isVoidVal: isVoidVal, expected: expected, &ir, &bst) }

@@ -39,7 +39,7 @@ pub struct LlvmStrOps2 {
         v.ty.id == 7 || (v.ty.id == 6 && LlvmStrOps2.isLitNode(ast, n))
     }
 
-    /// Emits `expr as Type`, including `u64 <-> *T / *void` (`inttoptr` / `ptrtoint`) casts!
+    /// Emits `expr as Type`, including `u64 <-> *T / *void` (`inttoptr` / `ptrtoint`) casts.
     pub static fun emitCast(
         val: LlvmVal, target: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
@@ -65,7 +65,7 @@ pub struct LlvmStrOps2 {
         LlvmBuilder.coerce(&ir, &bst, val, to: target)
     }
 
-    /// Emits `l + r` string concatenation -> heap `%al_span` (`Span<u8>`, RAII auto-freed!) when operands
+    /// Emits `l + r` string concatenation -> heap `%al_span` (`Span<u8>`, RAII auto-freed) when operands
     /// are string-like (`Span<u8>`, `Substring`, or string literal `Str`). Returns `voidType()` otherwise.
     pub static fun tryEmitStringConcat(
         _ ast: Span<u32>, lhsNode: u32, rhsNode: u32, l: LlvmVal, r: LlvmVal,

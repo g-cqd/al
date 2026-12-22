@@ -1,4 +1,4 @@
-/// Strongly-Typed AST -> `LlvmBuilder` Statement, Module & Test Lowering (Zero Strings!) (SH12).
+/// Strongly-Typed AST -> `LlvmBuilder` Statement, Module & Test Lowering (Zero Strings) (SH12).
 ///
 /// Lowers full functions, structs, `if`/`else if`/`else`, `switch`/`case`/`default`, `for i in lo..hi`,
 /// `for cond`, `break`/`continue`, compound assigns, `return`, and inline `test` blocks strictly
@@ -24,7 +24,7 @@ use compiler.parser.cursor
 use compiler.sema.symbols
 use compiler.verify.target_facts
 
-/// Strongly-typed statement & module lowering engine (zero text generation during lowering!).
+/// Strongly-typed statement & module lowering engine (zero text generation during lowering).
 pub struct LlvmAstHelpers {
     pub static fun bindSwitchArmPayload(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -94,7 +94,7 @@ pub struct LlvmAstHelpers {
     }
 
     /// Scans the current module (`bst[23]`) for its single local `enum` declaration (e.g. `NetError` in `std/net/tcp.al`),
-    /// returning its name token if unique — used as fallback enum owner for untyped `catch error` / `.sendFailed` switches!
+    /// returning its name token if unique — used as fallback enum owner for untyped `catch error` / `.sendFailed` switches.
     pub static fun findSingleLocalEnumTok(_ ast: Span<u32>, _ extra: Span<u32>, _ bst: Span<u32>) -> u32 {
         let modRoot: u32 = bst.count >= 24 ? bst[23] : 0
         if modRoot == 0 {

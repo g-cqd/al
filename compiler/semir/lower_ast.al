@@ -66,7 +66,7 @@ pub struct SemAstLower {
         let lhsKey: u32 = SemExprLower.readTok(ast, lhsNode)
         let lhsBound: u32 = SemExprLower.lookupLocal(locals, localCount: localCount, key: lhsKey)
         // CRITICAL IFC INVARIANT: destination qualifier MUST come from the LHS target (default 0 = public/trusted),
-        // NEVER from rhsVal — otherwise secret-to-public stores would stamp dstQual == srcQual and bypass SemIfcCheck!
+        // NEVER from rhsVal — otherwise secret-to-public stores would stamp dstQual == srcQual and bypass SemIfcCheck.
         let dstQual: u8 = lhsBound != 0xFFFF_FFFF
         ? SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: lhsBound))
         : 0

@@ -50,7 +50,7 @@ pub struct SelfHostCheck {
     }
 
     /// Computes a deterministic 32-bit FNV-1a key from a token's identifier text so `locals` matches
-    /// every identifier occurrence of the same parameter/variable name (not just identical token indices!).
+    /// every identifier occurrence of the same parameter/variable name (not just identical token indices).
     private static fun hashIdentTok(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32) -> u32 {
         let ti = tokIdx as usize
         if ti >= tokens.count {

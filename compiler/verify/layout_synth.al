@@ -161,7 +161,7 @@ pub struct LayoutSynth {
 }
 
 test "LayoutSynth compresses 4-field refined struct 8x (32B -> 4B), elides constants, and certifies bijection" {
-    // Fields: [version=7..7 (0b elided), month=1..12 (4b), day=1..31 (5b), port=0..65535 (16b)] => 25 bits (4B vs 32B!)
+    // Fields: [version=7..7 (0b elided), month=1..12 (4b), day=1..31 (5b), port=0..65535 (16b)] => 25 bits (4B vs 32B)
     let los: Span<u64> = [7, 1, 1, 0]
     let his: Span<u64> = [7, 12, 31, 65_535]
     var offs = Span<u32>(stack: 4)
@@ -175,7 +175,7 @@ test "LayoutSynth compresses 4-field refined struct 8x (32B -> 4B), elides const
         expect(LayoutSynth.unpackField(word: packed, lo: los[i], offset: offs[i], width: wids[i]) == vals[i])
     }
 
-    // Soundness barrier: secret/FFI/atomic/address-taken structs MUST NOT be packed!
+    // Soundness barrier: secret/FFI/atomic/address-taken structs MUST NOT be packed.
     let blocked: LayoutPlan = LayoutSynth.synthesize(los, his, fieldCount: 4, barrierFlags: LayoutSynth.flagSecret(), elementCount: 16, &offs, &wids)
     expect(blocked.strategy == 0 && blocked.packedBytes == 32)
 

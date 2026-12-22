@@ -55,7 +55,7 @@ pub struct ConstantTime: Sendable {
         (1 & ((diff -% 1) >> 8)) == 1
     }
 
-    /// Helper verifying hardware `PSTATE.DIT` is active inside any `effects constant_time` function!
+    /// Helper verifying hardware `PSTATE.DIT` is active inside any `effects constant_time` function.
     pub static fun checkDITActive() -> bool
     spec {
         effects constant_time

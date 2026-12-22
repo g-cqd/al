@@ -495,5 +495,5 @@ pub struct PureCli {
     }
 }
 
-/// 100% pure-`al` native OS entry point (`main(argc, argv)` — ZERO C driver, ZERO Swift!).
+/// 100% pure-`al` native OS entry point (`main(argc, argv)` — ZERO C driver, ZERO Swift).
 pub fun main(_ argc: i32, _ argv: Str) -> i32 { PureCli.run(argc: argc, argv) }

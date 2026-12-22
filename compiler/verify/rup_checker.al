@@ -253,7 +253,7 @@ pub struct RupChecker {
         pi >= start && pi <= proofLength ? pi : proofLength
     }
 
-    /// Appends `proof[start..end)` + trailing `0` into `cnf`, returning `0xFFFF_FFFF` (fail-closed!) on capacity overflow.
+    /// Appends `proof[start..end)` + trailing `0` into `cnf`, returning `0xFFFF_FFFF` (fail-closed) on capacity overflow.
     private static fun appendLemma(
         cnf: inout Span<u32>, currentCNFLength: usize, _ proof: Span<u32>, start: usize, end: usize
     ) -> usize
