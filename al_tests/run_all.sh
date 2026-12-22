@@ -248,6 +248,7 @@ SUITES=(
     std/encoding/binary/verified_view.al
     std/encoding/csv.al
     std/encoding/json/builder.al
+    std/encoding/json/codec.al
     std/encoding/json/json_tests.al
     std/encoding/json/number.al
     std/encoding/json/patch.al
