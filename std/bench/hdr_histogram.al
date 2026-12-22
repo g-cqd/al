@@ -174,4 +174,18 @@ suite "HdrHistogram Log-Linear Precision & Coordinated Omission" {
         expect(meta[0] == 5)
         expect(meta[2] == 10 && meta[3] == 50)
     }
+
+    test "empty histogram returns 0, extreme values saturate safely & bucketIndex is monotonic" {
+        var buckets = Span<u64>(capacity: 512)
+        var meta = Span<u64>(stack: 4)
+        HdrHistogram.reset(&buckets, &meta)
+        expect(HdrHistogram.percentile(buckets, meta, basisPoints: 9900) == 0)
+        expect(HdrHistogram.bucketIndex(0) == 0 && HdrHistogram.bucketIndex(15) == 15)
+        expect(HdrHistogram.bucketIndex(16) <= HdrHistogram.bucketIndex(1000))
+        expect(HdrHistogram.bucketIndex(1000) <= HdrHistogram.bucketIndex(0xFFFF_FFFF_FFFF_FFFF))
+        expect(HdrHistogram.bucketIndex(0xFFFF_FFFF_FFFF_FFFF) < 512)
+        HdrHistogram.recordCorrected(&buckets, &meta, value: 25, expectedInterval: 0)
+        HdrHistogram.recordCorrected(&buckets, &meta, value: 25, expectedInterval: 50)
+        expect(meta[0] == 2 && meta[2] == 25 && meta[3] == 25)
+    }
 }

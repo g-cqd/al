@@ -118,4 +118,20 @@ suite "LEB128" {
         expect(truncated)
         expect(oversized)
     }
+
+    throws test "boundary widths (127/128, 16383/16384) and LEB128Value Equatable/Hashable" {
+        var buf = Span<u8>(stack: 32)
+        expect(LEB128.encodeU64(127, &buf, at: 0) == 1)
+        expect(LEB128.encodeU64(128, &buf, at: 0) == 2)
+        expect(LEB128.encodeU64(16_383, &buf, at: 0) == 2)
+        expect(LEB128.encodeU64(16_384, &buf, at: 0) == 3)
+        let n: usize = LEB128.encodeU64(16_384, &buf, at: 0)
+        let v1: LEB128Value = try LEB128.decodeU64(buf, at: 0, len: n)
+        let v2: LEB128Value = try LEB128.decodeU64(buf, at: 0, len: n)
+        var h1 = Hasher(k0: 7, k1: 11)
+        var h2 = Hasher(k0: 7, k1: 11)
+        v1.hash(into: &h1)
+        v2.hash(into: &h2)
+        expect(v1 == v2 && h1.finalize() == h2.finalize())
+    }
 }

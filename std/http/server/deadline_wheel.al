@@ -18,15 +18,15 @@ pub struct DeadlineWheel: Sendable {
         effects no_alloc, no_recursion
         requires wheel.count >= 49_408 && slots <= 16_384
     } {
-        let nil: u32 = DeadlineWheel.none
+        let empty: u32 = DeadlineWheel.none
         for b in 0..256 {
-            wheel[b] = nil
+            wheel[b] = empty
         }
         for s in 0..slots {
             let o: usize = 256 +% (s *% 3)
-            wheel[o] = nil
-            wheel[o + 1] = nil
-            wheel[o + 2] = nil
+            wheel[o] = empty
+            wheel[o + 1] = empty
+            wheel[o + 2] = empty
         }
     }
 
@@ -45,7 +45,7 @@ pub struct DeadlineWheel: Sendable {
         effects no_alloc, no_recursion
         requires wheel.count >= 49_408 && slot < 16_384
     } {
-        let nil: u32 = DeadlineWheel.none
+        let empty: u32 = DeadlineWheel.none
         let o: usize = 256 +% (slot *% 3)
         let bucket: u32 = wheel[o + 2]
         if bucket >= 256 {
@@ -61,9 +61,9 @@ pub struct DeadlineWheel: Sendable {
         if next < 16_384 {
             wheel[256 +% ((next as usize) *% 3)] = prev
         }
-        wheel[o] = nil
-        wheel[o + 1] = nil
-        wheel[o + 2] = nil
+        wheel[o] = empty
+        wheel[o + 1] = empty
+        wheel[o + 2] = empty
     }
 
     /// O(1) arms or re-arms `slot` into the 50 ms bucket for `deadline_ns`.
@@ -160,4 +160,24 @@ test "DeadlineWheel arms/disarms O(1) cohorts & AdmissionGate enforces 87.5% hys
     expect(saturationEdges == 1)
     expect(resumeAtSeven)
     expect(noDouble)
+}
+
+test "DeadlineWheel re-arms cleanly across buckets & AdmissionGate prevents active underflow" {
+    var wheel = Span<u32>(capacity: 49_408)
+    DeadlineWheel.initialize(&wheel, slots: 4)
+    let b1: usize = DeadlineWheel.bucketFor(50_000_000)
+    let b2: usize = DeadlineWheel.bucketFor(150_000_000)
+    DeadlineWheel.arm(&wheel, slot: 1, deadlineNanoseconds: 50_000_000)
+    expect(wheel[b1] == 1)
+    // Re-arm same slot into a different bucket -> old bucket must become empty
+    DeadlineWheel.arm(&wheel, slot: 1, deadlineNanoseconds: 150_000_000)
+    expect(wheel[b1] == DeadlineWheel.none && wheel[b2] == 1)
+    // Idempotent double-disarm
+    DeadlineWheel.disarm(&wheel, slot: 1)
+    DeadlineWheel.disarm(&wheel, slot: 1)
+    expect(wheel[b2] == DeadlineWheel.none)
+
+    var gate = Span<u64>(stack: 4)
+    AdmissionGate.initialize(&gate, capacity: 4)
+    expect(!AdmissionGate.onRelease(&gate) && gate[0] == 0)
 }

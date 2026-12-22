@@ -150,3 +150,20 @@ test "SupervisorBudget enforces Erlang restart intensity and ReactorQuantum caps
     expect(c4)
     expect(q.activeConnections == 2)
 }
+
+test "SupervisorBudget resets restart window after period & ReactorQuantum guards empty release" {
+    var sup = SupervisorBudget(maximumRestarts: 1, periodNanoseconds: 1_000, nowNanoseconds: 0)
+    expect(sup.allowRestart(nowNanoseconds: 100))
+    expect(!sup.allowRestart(nowNanoseconds: 500))
+    // After 1000ns window expires, budget resets cleanly
+    expect(sup.allowRestart(nowNanoseconds: 1_100))
+    expect(!sup.allowRestart(nowNanoseconds: 1_200))
+    expect(sup.totalRestarts == 2)
+
+    var q = ReactorQuantum(maximumConnections: 1, maximumPipelinedPerTurn: 4)
+    q.releaseConnection()
+    expect(q.activeConnections == 0)
+    expect(q.tryAdmit() && q.activeConnections == 1)
+    q.releaseConnection()
+    expect(q.activeConnections == 0)
+}

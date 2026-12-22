@@ -239,4 +239,12 @@ suite "al.std.text.markup.sanitize AemiHTML HTMLScriptEscape & mXSS-safe HTMLSan
         expect(rejected.byteCount() == 0)
         expect(accepted.containsLower("<p>safe</p>"))
     }
+
+    test "blocks vbscript:/data:text/html links while preserving safe https links" {
+        let evil: Str = #"<a href="vbscript:msgbox(1)">v</a><a href="data:text/html,<script>alert(1)</script>">d</a><a href="https://al.dev/docs">ok</a>"#
+        let clean: MarkupBuffer = HTMLSanitizer.sanitize(evil)
+        expect(!clean.containsLower("vbscript:"))
+        expect(!clean.containsLower("data:text/html"))
+        expect(clean.containsLower("https://al.dev/docs"))
+    }
 }

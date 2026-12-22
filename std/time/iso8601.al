@@ -270,4 +270,17 @@ suite "RFC 3339" {
         expect(invalidDay)
         expect(invalidSeparator)
     }
+
+    throws test "leap day 2024-02-29 parses while non-leap 2023-02-29 fails & negative offset shifts forward" {
+        let leapOk: Span<u8> = "2024-02-29T12:00:00Z"
+        let tLeap: i64 = try RFC3339.parse(leapOk, length: leapOk.count)
+        let negOff: Span<u8> = "2024-02-29T07:00:00-05:00"
+        let tNeg: i64 = try RFC3339.parse(negOff, length: negOff.count)
+        let nonLeap: Span<u8> = "2023-02-29T12:00:00Z"
+        let nonLeapRej: bool = do {
+            let _s: i64 = try RFC3339.parse(nonLeap, length: nonLeap.count)
+            false
+        } catch _ { true }
+        expect(tLeap == tNeg && nonLeapRej)
+    }
 }

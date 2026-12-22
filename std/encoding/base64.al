@@ -425,4 +425,16 @@ suite "RFC 4648 Base64 and hex" {
         expect(enc[3] == 'b')
         expect(rejected)
     }
+
+    throws test "Base64 URL-safe alphabet (-/_) round-trips & handles empty input cleanly" {
+        let src: Span<u8> = [0xFB, 0xEF, 0xFF, 0x3E, 0x3F]
+        var enc = Span<u8>(stack: 16)
+        let nEnc: usize = Base64.encode(src, len: src.count, &enc, url: true)
+        var dec = Span<u8>(stack: 16)
+        let nDec: usize = try Base64.decode(enc, len: nEnc, &dec, url: true)
+        let empty: Span<u8> = ""
+        expect(Base64.encode(empty, len: 0, &enc, url: false) == 0)
+        expect(try Base64.decode(empty, len: 0, &dec, url: false) == 0)
+        expect(nEnc == 8 && nDec == 5 && dec[0] == 0xFB && dec[1] == 0xEF && dec[2] == 0xFF && dec[4] == 0x3F)
+    }
 }

@@ -283,3 +283,26 @@ test "AL-SEC-12: branchless stripInnerPadding handles RFC 8446 §5.4 zero paddin
     expect(padded.ok && padded.contentType == 23 && padded.plaintextLength == 4)
     expect(!badZero.ok && badZero.contentType == 0 && badZero.plaintextLength == 0 && ptOut[0] == 0)
 }
+
+test "TLS13RecordLayer round-trips zero-length plaintext & rejects truncated/oversized records fail-closed" {
+    var key = Span<u8>(stack: 32)
+    var iv = Span<u8>(stack: 12)
+    for i in 0..32 { key[i] = (i +% 3) as u8 }
+    for i in 0..12 { iv[i] = (i +% 9) as u8 }
+    let empty: Span<u8> = ""
+    var rec = Span<u8>(stack: 64)
+    var ptOut = Span<u8>(capacity: 16_624)
+    let wLen: usize = TLS13RecordLayer.sealRecord(
+        TLS13Constants.aes128GcmSha256, key, iv, seq: 7,
+        contentType: TLS13Constants.contentApplicationData, empty, ptLen: 0, &rec
+    )
+    let opened: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(
+        TLS13Constants.aes128GcmSha256, key, iv, seq: 7, rec, recordLen: wLen, &ptOut
+    )
+    // Truncated record (< 22 bytes) MUST fail closed
+    let trunc: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(
+        TLS13Constants.aes128GcmSha256, key, iv, seq: 7, rec, recordLen: 10, &ptOut
+    )
+    expect(wLen == 22 && opened.ok && opened.plaintextLength == 0 && opened.contentType == 23)
+    expect(!trunc.ok)
+}

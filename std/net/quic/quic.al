@@ -183,3 +183,21 @@ test "QuicWire matches RFC 9000 §16 test vectors (37, 15293, 494878333, 1512888
     expect(amp2 == 1200)
     expect(QUICWire.needsKeyUpdate(packetsEncrypted: 8_388_608, isAESGCM: true))
 }
+
+test "QuicWire handles varint boundaries, rejects truncated inputs & enforces anti-amplification cap" {
+    var b = Span<u8>(stack: 16)
+    expect(QUICWire.encodedLength(0) == 1 && QUICWire.encodedLength(63) == 1 && QUICWire.encodedLength(64) == 2)
+    expect(QUICWire.encodedLength(16_383) == 2 && QUICWire.encodedLength(16_384) == 4)
+    expect(QUICWire.encodedLength(1_073_741_823) == 4 && QUICWire.encodedLength(1_073_741_824) == 8)
+
+    let lMax: usize = QUICWire.encodeVariableInteger(&b, at: 0, QUICWire.maximumVariableInteger)
+    let dMax: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(b, at: 0, limit: lMax)
+    expect(lMax == 8 && dMax.ok && dMax.value == QUICWire.maximumVariableInteger)
+    // Truncated 8-byte varint MUST fail closed
+    expect(!QUICWire.decodeVariableInteger(b, at: 0, limit: 7).ok)
+    expect(!QUICWire.decodeVariableInteger(b, at: 0, limit: 0).ok)
+    // Exhausted unvalidated anti-amplification budget MUST return 0
+    expect(QUICWire.antiAmplificationAllowance(addressValidated: false, bytesReceived: 100, bytesSent: 300, want: 50) == 0)
+    expect(!QUICWire.needsKeyUpdate(packetsEncrypted: 8_388_607, isAESGCM: true))
+    expect(!QUICWire.needsKeyUpdate(packetsEncrypted: 8_388_608, isAESGCM: false))
+}

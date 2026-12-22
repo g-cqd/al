@@ -53,5 +53,5 @@ jobs:
         run: AL_BIN="$PWD/build/al" bash scripts/test_inc_cache_soundness.sh
       - name: Run native executable examples build smoke test (12/12)
         run: AL_BIN="$PWD/build/al" bash scripts/test_examples_build.sh
-      - name: Run DevTools, Post-RA CT, Scripting, Auto-@derive & Soundness E2E suite (14/14)
+      - name: Run DevTools, Post-RA CT, Scripting, 4-Trait Auto-@derive & RUP Soundness E2E suite (16/16)
         run: AL_BIN="$PWD/build/al" bash scripts/test_devtools_e2e.sh

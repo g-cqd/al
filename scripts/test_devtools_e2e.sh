@@ -435,6 +435,100 @@ else
     fail "14. al verify soundness check failed (rc_liar=$rc_liar rc_inv=$rc_inv)"
 fi
 
+# 15. Full 4-trait auto-@derive quad: @derive(Equatable, Hashable, Codable, Observable) + @ObservationIgnored!
+cat > "$TMP/quad_derive.al" <<'AL'
+proven mod quad_derive
+use al.std.core.ops
+use al.std.encoding.json.codec
+use al.std.encoding.protobuf.codec
+use al.std.ui.core.observation
+
+@derive(Equatable, Hashable, Codable, Observable)
+pub struct SessionKey {
+    @field(1) pub var seq: u64
+    @field(2) pub let active: bool
+    @ObservationIgnored pub var cacheTag: u64
+}
+
+test "4-trait auto-@derive(Equatable, Hashable, Codable, Observable) works end-to-end" {
+    var a = SessionKey(seq: 7, active: true, cacheTag: 1)
+    let b = SessionKey(seq: 7, active: true, cacheTag: 1)
+    let c = SessionKey(seq: 8, active: true, cacheTag: 1)
+    var h1 = Hasher(k0: 13, k1: 29)
+    var h2 = Hasher(k0: 13, k1: 29)
+    a.hash(into: &h1)
+    b.hash(into: &h2)
+    var reg = ObservationRegistrar()
+    reg.beginTracking()
+    let s0: u64 = a.getSeq(&reg)
+    let mask: u64 = reg.endTracking()
+    a.setSeq(7, &reg)
+    let v0: u64 = reg.currentVersion()
+    a.setSeq(42, &reg)
+    let dirty: u64 = reg.consumeDirty()
+    var enc = JSONEncoder(capacity: 128)
+    a.encodeJson(&enc)
+    let expected: Span<u8> = b"{\"seq\":42,\"active\":true,\"cacheTag\":1}"
+    let jsonOk: bool = enc.asSubstring() == expected
+    enc.release()
+    var pbuf = Span<u8>(stack: 64)
+    let plen: usize = a.encodeProto(&pbuf)
+    expect(b == SessionKey(seq: 7, active: true, cacheTag: 1) && b != c && h1.finalize() == h2.finalize())
+    expect(s0 == 7 && v0 == 0 && reg.currentVersion() == 1 && dirty == mask && SessionKey.trackedFieldCount() == 2)
+    expect(jsonOk && plen > 0 && ProtoCodec.getVarint(pbuf, length: plen, field: 1) == 42)
+}
+AL
+if (cd "$ROOT" && "$AL_BIN" lint "$TMP/quad_derive.al" >/dev/null 2>&1 \
+    && "$AL_BIN" verify --auto "$TMP/quad_derive.al" >/dev/null 2>&1 \
+    && "$AL_BIN" test --auto "$TMP/quad_derive.al" >/dev/null 2>&1); then
+    ok "15. Full 4-trait auto-@derive(Equatable, Hashable, Codable, Observable) quad passes live!"
+else
+    fail "15. 4-trait auto-@derive quad failed lint/verify/test"
+fi
+
+# 16. RUP-certified implication (ensures A ==> B) soundness + De Morgan || invariant narrowing!
+cat > "$TMP/liar_imp.al" <<'AL'
+proven mod liar_imp
+pub fun badImp(x: u64) -> u64
+spec {
+    effects no_alloc, no_recursion
+    requires x <= 100
+    ensures x <= 50 ==> result >= 100
+} {
+    x +% 1
+}
+AL
+cat > "$TMP/demorgan_inv.al" <<'AL'
+proven mod demorgan_inv
+pub struct DualQuota {
+    private var used: u64
+    private var reserved: u64
+    invariant { self.used <= 32 && self.reserved <= 16 }
+    pub init() { DualQuota(used: 0, reserved: 0) }
+    pub mutating fun take() {
+        if self.used >= 32 || self.reserved >= 16 { return }
+        self.used +%= 1
+        self.reserved +%= 1
+    }
+}
+pub fun goodImp(x: u64) -> u64
+spec {
+    effects no_alloc, no_recursion
+    requires x <= 100
+    ensures x <= 50 ==> result <= 51
+} {
+    x +% 1
+}
+AL
+rc_imp=0
+(cd "$ROOT" && "$AL_BIN" verify --auto "$TMP/liar_imp.al" >/dev/null 2>&1) || rc_imp=$?
+if [[ "$rc_imp" -ne 0 ]] \
+    && (cd "$ROOT" && "$AL_BIN" verify --auto "$TMP/demorgan_inv.al" >/dev/null 2>&1); then
+    ok "16. RUP implication soundness: rejects liar A ==> B (rc=$rc_imp), certifies valid A ==> B & De Morgan || invariant"
+else
+    fail "16. RUP implication / De Morgan || soundness failed (rc_imp=$rc_imp)"
+fi
+
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]
