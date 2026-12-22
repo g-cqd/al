@@ -1,13 +1,8 @@
 /// 100% Pure-`al` Zero-Text Binary `LlvmBuilder` -> Direct `LLVMBuild*` Lowering Engine (SH24).
-///
-/// Consumes compact stride-2 binary word streams emitted by `al1_emit_llvm_bin` directly in pure
-/// `al` and constructs verified LLVM IR in-memory via `libLLVM.dylib` C-API calls — ZERO `.ll`
-/// text serialization, ZERO `LLVMParseIRInContext`, ZERO C code, ZERO Swift!
 mod compiler.driver.al_pure_capi_decl
 
-use compiler.driver.al_pure_capi_names
-
 use compiler.abi.wire
+use compiler.driver.al_pure_capi_names
 use compiler.driver.al_pure_capi_objc
 use compiler.driver.al_pure_capi_rt
 use compiler.driver.al_pure_fs
@@ -208,6 +203,11 @@ pub struct PureCapiDecl {
         PureCapiNames.c4(api[13], PureCapiNames.tyOf(ct, retId), pLim > 0 ? unsafe { UnsafeRawBuffer.pointerToU64(ptys.ptr) } : 0, (isVa ? 2 : pLim) as u64, isVa ? 1 : 0)
     }
 
+    private static fun inlineAttrBits(isShard: bool, flags: u32, ownerTok: u32, instCnt: usize) -> u32 {
+        if (flags & 1) == 0 || instCnt == 0 { return 0 }
+        if !isShard && (ownerTok >> 16) == 0 && instCnt <= 20 { return 64 }
+        instCnt <= 160 ? 32 : 0
+    }
     private static fun registerDeclFn(
         _ api: Span<u64>, _ ct: Span<u64>, _ bin: Span<u64>, _ fname: Span<u8>, fty: u64,
         _ meta: Span<u64>, isShard: bool
@@ -217,13 +217,11 @@ pub struct PureCapiDecl {
         let fnVal: u64 = PureCapiNames.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(fname.ptr) }, fty)
         let flags = meta[2] as u32
         let ownerTok = meta[3] as u32
-        if !isShard && (flags & 1) != 0 && (ownerTok >> 16) == 0 {
-            let _sl: u64 = PureCapiNames.c2(api[6], fnVal, 8)
-        }
+        if !isShard && (flags & 1) != 0 && (ownerTok >> 16) == 0 { let _sl: u64 = PureCapiNames.c2(api[6], fnVal, 8) }
         if (flags & 4) == 0 {
             let instCnt = meta[1] as usize
             let trapBit: u32 = PureCapiDecl.bodyHasTrapOp(bin, instOff: (meta[0] as usize) +% 5, instCnt: instCnt) ? 8 : 0
-            let ihBit: u32 = ((flags & 1) != 0 && instCnt > 0 && instCnt <= 96) ? 32 : 0
+            let ihBit: u32 = PureCapiDecl.inlineAttrBits(isShard: isShard, flags: flags, ownerTok: ownerTok, instCnt: instCnt)
             PureCapiRt.attachFnAttrs(api, ct, fnVal: fnVal, flags: flags | trapBit | ihBit, retId: meta[4] as u32, pLim: meta[5] as usize, w3: meta[6], w4: meta[7])
         }
         fnVal

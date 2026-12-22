@@ -202,7 +202,9 @@ pub struct PureCapiRtCore {
         if (flags & 8) == 0 {
             let _sw: u64 = PureCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, ct[20])
         }
-        if (flags & 32) != 0 && ct.count >= 34 && ct[33] != 0 {
+        if (flags & 64) != 0 && ct.count >= 37 && ct[36] != 0 {
+            let _sai: u64 = PureCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, ct[36])
+        } else if (flags & 32) != 0 && ct.count >= 34 && ct[33] != 0 {
             let _si: u64 = PureCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, ct[33])
         }
         if PureCapiRtCore.isScalarNoundef(retId) {
@@ -220,6 +222,10 @@ pub struct PureCapiRtCore {
         if ct.count >= 34 {
             let ihk: u64 = PureCapiRtCore.c2(api[7], unsafe { UnsafeRawBuffer.pointerToU64("inlinehint") }, 10)
             ct[33] = ihk != 0 ? PureCapiRtCore.c3(api[8], ctx, ihk, 0) : 0
+        }
+        if ct.count >= 37 {
+            let aik: u64 = PureCapiRtCore.c2(api[7], unsafe { UnsafeRawBuffer.pointerToU64("alwaysinline") }, 12)
+            ct[36] = aik != 0 ? PureCapiRtCore.c3(api[8], ctx, aik, 0) : 0
         }
         if ct.count >= 36 && api.count >= 115 && api[114] != 0 {
             ct[34] = PureCapiRtCore.c3(api[110], ctx, unsafe { UnsafeRawBuffer.pointerToU64("prof") }, 4)
@@ -290,5 +296,4 @@ pub struct PureCapiRtCore {
         if ct.count >= 33 { ct[32] = PureCapiRtCore.c2(api[73], ct[24], 4) }
         PureCapiRtCore.initProfAndInlineMeta(api, ctx: ctx, &ct)
     }
-
 }

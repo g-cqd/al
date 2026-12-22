@@ -171,6 +171,16 @@
       "exit_criteria": "3-Compiler Wheeler DDC bit-identical fixed point green, 552/552 files 0 lint violations & 0 files >500L, 406/406 al_tests/run_all.sh PASS, 12/12 test_examples_build.sh PASS, 11/11 test_inc_cache_soundness.sh PASS, live E2E verification of al cert-ct / al lsp / al doc / al mutate, scripts/gate.sh all 7 steps green.",
       "entries": ["J-023"],
       "studies": ["S-01", "S-06", "S-08", "S-10", "S-21"]
+    },
+    {
+      "id": "P13",
+      "name": "Phase 13–14 — Codegen V3/V4, Integrated --cert-ct, Semantic al lsp 1.2, 60.8% Compiler Tests (434/434 PASS) & DevTools CI Gate",
+      "window": "2026-12-23",
+      "status": "shipped",
+      "objective": "Deliver hoisted spec-requires entry guards & tiny-helper alwaysinline (beating legacy Swift WASM on Sudoku size/count_sol and Taquin wd_init while preserving 1.97 GB/s SHA256), wire --cert-ct into al build/build-obj, upgrade al lsp to v1.2 (definition/formatting/hover/symbols/parse diags), add a 9/9 DevTools E2E CI gate, and push compiler/ unit test coverage past 60%.",
+      "exit_criteria": "3-Compiler Wheeler DDC bit-identical fixed point green, 555/555 files 0 lint violations & 0 files >500L, 434/434 al_tests/run_all.sh PASS, 12/12 examples PASS, 11/11 cache PASS, 9/9 test_devtools_e2e.sh PASS, live E2E verification of al lsp 1.2, scripts/gate.sh all 10 steps green.",
+      "entries": ["J-024"],
+      "studies": ["S-01", "S-06", "S-08", "S-10", "S-21"]
     }
   ]
 }

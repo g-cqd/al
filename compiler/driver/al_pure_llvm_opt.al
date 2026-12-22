@@ -95,6 +95,7 @@ pub struct PureLlvmOpt {
                 if count < pinned.count {
                     pinned[count] = fnVal
                     count = count +% 1
+                    PureLlvmOpt.setAttr(ops, ctx: ctx, fnVal: fnVal, "alwaysinline", len: 12, add: false)
                     PureLlvmOpt.setAttr(ops, ctx: ctx, fnVal: fnVal, "noinline", len: 8, add: true)
                 }
             }

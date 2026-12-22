@@ -7,59 +7,13 @@ mod compiler.driver.al_pure_lsp
 
 use compiler.ast.parse_mod
 use compiler.driver.al_pure_fs
+use compiler.driver.al_pure_lsp_ext
 use compiler.lexer.lexer
 use compiler.lint.style_linter
 
 native fun read(_ fd: i32, _ buf: Str, _ count: usize) -> i64
 
 pub struct PureLsp {
-    private static fun putBytes(_ s: Str, out: inout Span<u8>, pos: inout Span<usize>) {
-        let next: usize = PureFS.copyStr(s, &out, at: pos[0])
-        if next > 0 { pos[0] = next -% 1 }
-    }
-
-    private static fun putRangeJson(_ src: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) {
-        var i: usize = lo
-        for i < hi && i < src.count && pos[0] +% 2 < out.count limit 2048 {
-            let b: u8 = src[i]
-            if b == '"' || b == '\\' {
-                out[pos[0]] = '\\'
-                out[pos[0] +% 1] = b
-                pos[0] = pos[0] +% 2
-            } else if b == '\n' {
-                out[pos[0]] = '\\'
-                out[pos[0] +% 1] = 'n'
-                pos[0] = pos[0] +% 2
-            } else if b != '\r' {
-                out[pos[0]] = b
-                pos[0] = pos[0] +% 1
-            }
-            i = i +% 1
-        }
-    }
-
-    private static fun putU32(_ val: u32, out: inout Span<u8>, pos: inout Span<usize>) {
-        var tmp = Span<u8>(stack: 12)
-        var n: usize = 0
-        var v: u32 = val
-        if v == 0 {
-            tmp[0] = '0'
-            n = 1
-        } else {
-            for v > 0 && n < 12 limit 12 {
-                tmp[n] = ('0' as u8) +% ((v % 10) as u8)
-                v = v / 10
-                n = n +% 1
-            }
-        }
-        var k: usize = n
-        for k > 0 && pos[0] < out.count limit 12 {
-            k = k -% 1
-            out[pos[0]] = tmp[k]
-            pos[0] = pos[0] +% 1
-        }
-    }
-
     private static fun isIdentChar(_ b: u8) -> bool {
         (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '_'
     }
@@ -93,27 +47,16 @@ pub struct PureLsp {
         0xFFFF_FFFF
     }
 
-    private static fun sendJson(_ body: Span<u8>, len: usize) {
-        var hdr = Span<u8>(stack: 48)
-        var pos = Span<usize>(stack: 1)
-        pos[0] = 0
-        PureLsp.putBytes("Content-Length: ", &hdr, &pos)
-        PureLsp.putU32(len as u32, &hdr, &pos)
-        PureLsp.putBytes("\r\n\r\n", &hdr, &pos)
-        let _wh: bool = PureFS.writeAll(1, hdr, byteCount: pos[0])
-        let _wb: bool = PureFS.writeAll(1, body, byteCount: len)
-    }
-
     private static fun sendIdReply(id: u32, _ resultJson: Str) {
         var out = Span<u8>(stack: 512)
         var pos = Span<usize>(stack: 1)
         pos[0] = 0
-        PureLsp.putBytes("{\"jsonrpc\":\"2.0\",\"id\":", &out, &pos)
-        PureLsp.putU32(id, &out, &pos)
-        PureLsp.putBytes(",\"result\":", &out, &pos)
-        PureLsp.putBytes(resultJson, &out, &pos)
-        PureLsp.putBytes("}", &out, &pos)
-        PureLsp.sendJson(out, len: pos[0])
+        PureLspExt.putBytes("{\"jsonrpc\":\"2.0\",\"id\":", &out, &pos)
+        PureLspExt.putU32(id, &out, &pos)
+        PureLspExt.putBytes(",\"result\":", &out, &pos)
+        PureLspExt.putBytes(resultJson, &out, &pos)
+        PureLspExt.putBytes("}", &out, &pos)
+        PureLspExt.sendJson(out, len: pos[0])
     }
 
     private static fun readExactStdin(buf: inout Span<u8>, count: usize) -> bool {
@@ -237,26 +180,31 @@ pub struct PureLsp {
     private static fun emitDiagEntry(
         ln: u32, sev: u32, _ msg: Str, code: u32, addComma: bool, out: inout Span<u8>, pos: inout Span<usize>
     ) {
-        if addComma { PureLsp.putBytes(",", &out, &pos) }
-        PureLsp.putBytes("{\"range\":{\"start\":{\"line\":", &out, &pos)
-        PureLsp.putU32(ln, &out, &pos)
-        PureLsp.putBytes(",\"character\":0},\"end\":{\"line\":", &out, &pos)
-        PureLsp.putU32(ln, &out, &pos)
-        PureLsp.putBytes(",\"character\":1}},\"severity\":", &out, &pos)
-        PureLsp.putU32(sev, &out, &pos)
-        PureLsp.putBytes(",\"source\":\"al-pure-lsp\",\"message\":\"", &out, &pos)
-        PureLsp.putBytes(msg, &out, &pos)
-        if code != 0 { PureLsp.putU32(code, &out, &pos) }
-        PureLsp.putBytes("\"}", &out, &pos)
+        if addComma { PureLspExt.putBytes(",", &out, &pos) }
+        PureLspExt.putBytes("{\"range\":{\"start\":{\"line\":", &out, &pos)
+        PureLspExt.putU32(ln, &out, &pos)
+        PureLspExt.putBytes(",\"character\":0},\"end\":{\"line\":", &out, &pos)
+        PureLspExt.putU32(ln, &out, &pos)
+        PureLspExt.putBytes(",\"character\":1}},\"severity\":", &out, &pos)
+        PureLspExt.putU32(sev, &out, &pos)
+        PureLspExt.putBytes(",\"source\":\"al-pure-lsp\",\"message\":\"", &out, &pos)
+        PureLspExt.putBytes(msg, &out, &pos)
+        if code != 0 { PureLspExt.putU32(code, &out, &pos) }
+        PureLspExt.putBytes("\"}", &out, &pos)
     }
 
     private static fun handleDidOpenOrChange(
-        _ buf: Span<u8>, len: usize, docBuf: inout Span<u8>, docLen: inout Span<usize>
+        _ buf: Span<u8>, len: usize, docBuf: inout Span<u8>, docLen: inout Span<usize>,
+        uriBuf: inout Span<u8>, uriLen: inout Span<usize>
     ) {
         var uSpan = Span<usize>(stack: 2)
         var tSpan = Span<usize>(stack: 2)
         if !PureLsp.findJsonStringVal(buf, len: len, "\"uri\"", klen: 5, &uSpan) { return }
         if !PureLsp.findJsonStringVal(buf, len: len, "\"text\"", klen: 6, &tSpan) { return }
+        let uCnt: usize = uSpan[1] -% uSpan[0]
+        let uLim: usize = uCnt <= uriBuf.count ? uCnt : uriBuf.count
+        for k in 0..uLim { uriBuf[k] = buf[uSpan[0] +% k] }
+        uriLen[0] = uLim
         let uLen: usize = PureLsp.unescapeJsonText(buf, lo: tSpan[0], hi: tSpan[1], &docBuf)
         docLen[0] = uLen
         let src: Span<u8> = docBuf[0..uLen]
@@ -269,9 +217,9 @@ pub struct PureLsp {
         var out = Span<u8>(stack: 4096)
         var pos = Span<usize>(stack: 1)
         pos[0] = 0
-        PureLsp.putBytes("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"", &out, &pos)
-        PureLsp.putRangeJson(buf, lo: uSpan[0], hi: uSpan[1], &out, &pos)
-        PureLsp.putBytes("\",\"diagnostics\":[", &out, &pos)
+        PureLspExt.putBytes("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"", &out, &pos)
+        PureLspExt.putRangeJson(buf, lo: uSpan[0], hi: uSpan[1], &out, &pos)
+        PureLspExt.putBytes("\",\"diagnostics\":[", &out, &pos)
         var emitted: usize = 0
         if parseErr {
             PureLsp.emitDiagEntry(ln: 0, sev: 1, "syntax/parse error", code: 0, addComma: false, &out, &pos)
@@ -283,8 +231,8 @@ pub struct PureLsp {
             PureLsp.emitDiagEntry(ln: ln, sev: 2, "al-style rule ", code: dCodes[k], addComma: emitted > 0, &out, &pos)
             emitted = emitted +% 1
         }
-        PureLsp.putBytes("]}}", &out, &pos)
-        PureLsp.sendJson(out, len: pos[0])
+        PureLspExt.putBytes("]}}", &out, &pos)
+        PureLspExt.sendJson(out, len: pos[0])
     }
 
     private static fun skipDeclModifiers(_ doc: Span<u8>, lo: usize, hi: usize) -> usize {
@@ -327,9 +275,9 @@ pub struct PureLsp {
         var out = Span<u8>(heap: 16_384)
         var pos = Span<usize>(stack: 1)
         pos[0] = 0
-        PureLsp.putBytes("{\"jsonrpc\":\"2.0\",\"id\":", &out, &pos)
-        PureLsp.putU32(id, &out, &pos)
-        PureLsp.putBytes(",\"result\":[", &out, &pos)
+        PureLspExt.putBytes("{\"jsonrpc\":\"2.0\",\"id\":", &out, &pos)
+        PureLspExt.putU32(id, &out, &pos)
+        PureLspExt.putBytes(",\"result\":[", &out, &pos)
         var cur: usize = 0
         var lineNo: u32 = 0
         var count: u32 = 0
@@ -339,27 +287,27 @@ pub struct PureLsp {
             let lo: usize = PureLsp.trimLeft(doc, from: cur, to: eol)
             let kind: u32 = PureLsp.parseDeclOnLine(doc, lo: lo, hi: eol, &nameR)
             if kind != 0 {
-                if count > 0 { PureLsp.putBytes(",", &out, &pos) }
-                PureLsp.putBytes("{\"name\":\"", &out, &pos)
-                PureLsp.putRangeJson(doc, lo: nameR[0], hi: nameR[1], &out, &pos)
-                PureLsp.putBytes("\",\"kind\":", &out, &pos)
-                PureLsp.putU32(kind, &out, &pos)
-                PureLsp.putBytes(",\"range\":{\"start\":{\"line\":", &out, &pos)
-                PureLsp.putU32(lineNo, &out, &pos)
-                PureLsp.putBytes(",\"character\":0},\"end\":{\"line\":", &out, &pos)
-                PureLsp.putU32(lineNo, &out, &pos)
-                PureLsp.putBytes(",\"character\":1}},\"selectionRange\":{\"start\":{\"line\":", &out, &pos)
-                PureLsp.putU32(lineNo, &out, &pos)
-                PureLsp.putBytes(",\"character\":0},\"end\":{\"line\":", &out, &pos)
-                PureLsp.putU32(lineNo, &out, &pos)
-                PureLsp.putBytes(",\"character\":1}}}", &out, &pos)
+                if count > 0 { PureLspExt.putBytes(",", &out, &pos) }
+                PureLspExt.putBytes("{\"name\":\"", &out, &pos)
+                PureLspExt.putRangeJson(doc, lo: nameR[0], hi: nameR[1], &out, &pos)
+                PureLspExt.putBytes("\",\"kind\":", &out, &pos)
+                PureLspExt.putU32(kind, &out, &pos)
+                PureLspExt.putBytes(",\"range\":{\"start\":{\"line\":", &out, &pos)
+                PureLspExt.putU32(lineNo, &out, &pos)
+                PureLspExt.putBytes(",\"character\":0},\"end\":{\"line\":", &out, &pos)
+                PureLspExt.putU32(lineNo, &out, &pos)
+                PureLspExt.putBytes(",\"character\":1}},\"selectionRange\":{\"start\":{\"line\":", &out, &pos)
+                PureLspExt.putU32(lineNo, &out, &pos)
+                PureLspExt.putBytes(",\"character\":0},\"end\":{\"line\":", &out, &pos)
+                PureLspExt.putU32(lineNo, &out, &pos)
+                PureLspExt.putBytes(",\"character\":1}}}", &out, &pos)
                 count = count +% 1
             }
             cur = eol < docLen ? (eol +% 1) : docLen
             lineNo = lineNo +% 1
         }
-        PureLsp.putBytes("]}", &out, &pos)
-        PureLsp.sendJson(out, len: pos[0])
+        PureLspExt.putBytes("]}", &out, &pos)
+        PureLspExt.sendJson(out, len: pos[0])
     }
 
     private static fun sliceEq(_ a: Span<u8>, lo1: usize, hi1: usize, lo2: usize, hi2: usize) -> bool {
@@ -415,17 +363,17 @@ pub struct PureLsp {
                 var out = Span<u8>(stack: 2048)
                 var pos = Span<usize>(stack: 1)
                 pos[0] = 0
-                PureLsp.putBytes("{\"jsonrpc\":\"2.0\",\"id\":", &out, &pos)
-                PureLsp.putU32(id, &out, &pos)
-                PureLsp.putBytes(",\"result\":{\"contents\":{\"kind\":\"markdown\",\"value\":\"```al\\n", &out, &pos)
-                PureLsp.putRangeJson(doc, lo: lo, hi: eol, &out, &pos)
-                PureLsp.putBytes("\\n```", &out, &pos)
+                PureLspExt.putBytes("{\"jsonrpc\":\"2.0\",\"id\":", &out, &pos)
+                PureLspExt.putU32(id, &out, &pos)
+                PureLspExt.putBytes(",\"result\":{\"contents\":{\"kind\":\"markdown\",\"value\":\"```al\\n", &out, &pos)
+                PureLspExt.putRangeJson(doc, lo: lo, hi: eol, &out, &pos)
+                PureLspExt.putBytes("\\n```", &out, &pos)
                 if prevDocHi > prevDocLo {
-                    PureLsp.putBytes("\\n\\n", &out, &pos)
-                    PureLsp.putRangeJson(doc, lo: prevDocLo, hi: prevDocHi, &out, &pos)
+                    PureLspExt.putBytes("\\n\\n", &out, &pos)
+                    PureLspExt.putRangeJson(doc, lo: prevDocLo, hi: prevDocHi, &out, &pos)
                 }
-                PureLsp.putBytes("\"}}}", &out, &pos)
-                PureLsp.sendJson(out, len: pos[0])
+                PureLspExt.putBytes("\"}}}", &out, &pos)
+                PureLspExt.sendJson(out, len: pos[0])
                 return
             } else {
                 prevDocLo = 0
@@ -436,12 +384,57 @@ pub struct PureLsp {
         PureLsp.sendIdReply(id: id, "{\"contents\":{\"kind\":\"markdown\",\"value\":\"**al-pure-lsp**: verified pure-al module\"}}")
     }
 
+    private static fun handleDefinition(
+        id: u32, _ req: Span<u8>, reqLen: usize, _ doc: Span<u8>, docLen: usize, _ uriBuf: Span<u8>, uriLen: usize
+    ) {
+        let line: u32 = PureLsp.extractJsonU32(req, len: reqLen, "\"line\"", klen: 6)
+        let ch: u32 = PureLsp.extractJsonU32(req, len: reqLen, "\"character\"", klen: 11)
+        var wSpan = Span<usize>(stack: 2)
+        if !PureLsp.findWordAtPos(doc, docLen: docLen, targetLine: line, targetChar: ch, &wSpan) {
+            PureLspExt.sendDefinitionResult(id: id, uriBuf, uriLen: uriLen, found: false, defLine: 0, defStartCh: 0, defEndCh: 0)
+            return
+        }
+        var cur: usize = 0
+        var ln: u32 = 0
+        var nameR = Span<usize>(stack: 2)
+        for cur < docLen limit 4096 {
+            let eol: usize = PureLsp.findLineEnd(doc, from: cur, to: docLen)
+            let lo: usize = PureLsp.trimLeft(doc, from: cur, to: eol)
+            if PureLsp.parseDeclOnLine(doc, lo: lo, hi: eol, &nameR) != 0
+                && PureLsp.sliceEq(doc, lo1: wSpan[0], hi1: wSpan[1], lo2: nameR[0], hi2: nameR[1])
+            {
+                PureLspExt.sendDefinitionResult(id: id, uriBuf, uriLen: uriLen, found: true, defLine: ln, defStartCh: (nameR[0] -% cur) as u32, defEndCh: (nameR[1] -% cur) as u32)
+                return
+            }
+            cur = eol < docLen ? (eol +% 1) : docLen
+            ln = ln +% 1
+        }
+        PureLspExt.sendDefinitionResult(id: id, uriBuf, uriLen: uriLen, found: false, defLine: 0, defStartCh: 0, defEndCh: 0)
+    }
+
+    private static fun dispatchRequest(
+        id: u32, _ body: Span<u8>, len: usize, _ docBuf: Span<u8>, docLen: usize, _ uriBuf: Span<u8>, uriLen: usize
+    ) {
+        if PureLsp.findSubstr(body, len: len, "textDocument/hover", plen: 18) != 0xFFFF_FFFF {
+            PureLsp.handleHover(id: id, body, reqLen: len, docBuf, docLen: docLen)
+        } else if PureLsp.findSubstr(body, len: len, "textDocument/definition", plen: 23) != 0xFFFF_FFFF {
+            PureLsp.handleDefinition(id: id, body, reqLen: len, docBuf, docLen: docLen, uriBuf, uriLen: uriLen)
+        } else if PureLsp.findSubstr(body, len: len, "textDocument/formatting", plen: 23) != 0xFFFF_FFFF {
+            PureLspExt.handleFormatting(id: id, docBuf, docLen: docLen)
+        } else if PureLsp.findSubstr(body, len: len, "documentSymbol", plen: 14) != 0xFFFF_FFFF {
+            PureLsp.handleDocumentSymbol(id: id, docBuf, docLen: docLen)
+        } else if id != 0 {
+            PureLsp.sendIdReply(id: id, "null")
+        }
+    }
+
     private static fun handleMsg(
-        _ body: Span<u8>, len: usize, docBuf: inout Span<u8>, docLen: inout Span<usize>
+        _ body: Span<u8>, len: usize, docBuf: inout Span<u8>, docLen: inout Span<usize>,
+        uriBuf: inout Span<u8>, uriLen: inout Span<usize>
     ) -> bool {
         let id: u32 = PureLsp.extractJsonU32(body, len: len, "\"id\"", klen: 4)
         if PureLsp.findSubstr(body, len: len, "\"initialize\"", plen: 12) != 0xFFFF_FFFF {
-            PureLsp.sendIdReply(id: id, "{\"capabilities\":{\"textDocumentSync\":1,\"hoverProvider\":true,\"documentSymbolProvider\":true},\"serverInfo\":{\"name\":\"al-pure-lsp\",\"version\":\"1.1\"}}")
+            PureLsp.sendIdReply(id: id, "{\"capabilities\":{\"textDocumentSync\":1,\"hoverProvider\":true,\"definitionProvider\":true,\"documentFormattingProvider\":true,\"documentSymbolProvider\":true},\"serverInfo\":{\"name\":\"al-pure-lsp\",\"version\":\"1.2\"}}")
             return true
         }
         if PureLsp.findSubstr(body, len: len, "\"shutdown\"", plen: 10) != 0xFFFF_FFFF {
@@ -452,16 +445,10 @@ pub struct PureLsp {
         if PureLsp.findSubstr(body, len: len, "didOpen", plen: 7) != 0xFFFF_FFFF
             || PureLsp.findSubstr(body, len: len, "didChange", plen: 9) != 0xFFFF_FFFF
         {
-            PureLsp.handleDidOpenOrChange(body, len: len, &docBuf, &docLen)
+            PureLsp.handleDidOpenOrChange(body, len: len, &docBuf, &docLen, &uriBuf, &uriLen)
             return true
         }
-        if PureLsp.findSubstr(body, len: len, "textDocument/hover", plen: 18) != 0xFFFF_FFFF {
-            PureLsp.handleHover(id: id, body, reqLen: len, docBuf, docLen: docLen[0])
-        } else if PureLsp.findSubstr(body, len: len, "documentSymbol", plen: 14) != 0xFFFF_FFFF {
-            PureLsp.handleDocumentSymbol(id: id, docBuf, docLen: docLen[0])
-        } else if id != 0 {
-            PureLsp.sendIdReply(id: id, "null")
-        }
+        PureLsp.dispatchRequest(id: id, body, len: len, docBuf, docLen: docLen[0], uriBuf, uriLen: uriLen[0])
         true
     }
 
@@ -470,11 +457,12 @@ pub struct PureLsp {
         var body = Span<u8>(heap: 262_144)
         var docBuf = Span<u8>(heap: 65_536)
         var docLen = Span<usize>(stack: 1)
-        docLen[0] = 0
+        var uriBuf = Span<u8>(stack: 512)
+        var uriLen = Span<usize>(stack: 1)
         for _msg in 0..100_000 {
             let n: usize = PureLsp.readContentLength()
             if n == 0 || n > body.count || !PureLsp.readExactStdin(&body, count: n) { return 0 }
-            if !PureLsp.handleMsg(body, len: n, &docBuf, &docLen) { return 0 }
+            if !PureLsp.handleMsg(body, len: n, &docBuf, &docLen, &uriBuf, &uriLen) { return 0 }
         }
         0
     }
