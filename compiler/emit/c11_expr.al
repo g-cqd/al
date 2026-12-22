@@ -301,9 +301,7 @@ pub struct C11ExprEmit {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ node: u32, out: inout Span<u8>, cur: inout Span<u32>
     ) {
-        let tf: u32 = TargetFactsEval.evalEnumCompare(src, tokens, ast, node: node, targetCode: 0)
-        if tf == 1 || tf == 2 {
-            C11Buf.putB(&out, &cur, tf == 2 ? 49 : 48)
+        if C11ExprOps.emitTargetCompare(src, tokens, ast, node: node, &out, &cur) {
             return
         }
         C11Buf.putB(&out, &cur, 40)
@@ -331,18 +329,11 @@ pub struct C11ExprEmit {
 
     /// Emits an expression without outer parentheses when it is a binary node (avoids `-Wparentheses-equality`).
     pub static fun emitUnparen(
-        _ src: Span<u8>,
-        _ tokens: Span<u64>,
-        _ ast: Span<u32>,
-        _ extra: Span<u32>,
-        _ node: u32,
-        out: inout Span<u8>,
-        cur: inout Span<u32>
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ node: u32, out: inout Span<u8>, cur: inout Span<u32>
     ) {
         if node != 0 && AstArena.nodeKind(ast, node) == 36 {
-            let tf: u32 = TargetFactsEval.evalEnumCompare(src, tokens, ast, node: node, targetCode: 0)
-            if tf == 1 || tf == 2 {
-                C11Buf.putB(&out, &cur, tf == 2 ? 49 : 48)
+            if C11ExprOps.emitTargetCompare(src, tokens, ast, node: node, &out, &cur) {
                 return
             }
             C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeA(ast, node), &out, &cur)

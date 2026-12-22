@@ -64,10 +64,16 @@ pub struct TargetFactsEval {
             if (targetCode & 512) != 0 { // .iOS
                 return 2
             }
-            return base == 0 ? 1 : 3 // .macOS (1) vs .linux (3)
+            if base == 0 {
+                return Target.os == .linux ? 3 : 1
+            }
+            return 3
         }
         if fk == 2 { // .arm64(1), .x86_64(2), .wasm32(3)
-            return base == 0 ? 1 : (base == 1 ? 2 : 3)
+            if base == 0 {
+                return Target.arch == .x86_64 ? 2 : 1
+            }
+            return base == 1 ? 2 : 3
         }
         (targetCode & 1024) != 0 ? 2 : 1 // .device(1), .simulator(2)
     }

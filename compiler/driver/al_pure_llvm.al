@@ -39,9 +39,13 @@ pub struct PureLlvm {
             if unsafe { UnsafeRawBuffer.pointerToU64(l2) } != 0 {
                 return l2
             }
-            let l3: Str = dlopen("/usr/lib/llvm-18/lib/libLLVM.so", 1)
+            let l3: Str = dlopen("/usr/lib/llvm-18/lib/libLLVM-18.so", 1)
             if unsafe { UnsafeRawBuffer.pointerToU64(l3) } != 0 {
                 return l3
+            }
+            let l4: Str = dlopen("/usr/lib/llvm-18/lib/libLLVM.so", 1)
+            if unsafe { UnsafeRawBuffer.pointerToU64(l4) } != 0 {
+                return l4
             }
             return dlopen("libLLVM.so", 1)
         }

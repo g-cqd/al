@@ -24,9 +24,13 @@ fi
 echo "OK: seed/al_seed.c SHA-256 = $ACTUAL"
 
 echo "=== [2/4] Compiling Stage-0 seed with $CC -std=c11 -O2 ==="
+EXTRA_LIBS="-lm"
+if [ "$(uname -s)" = "Linux" ]; then
+    EXTRA_LIBS="-lm -ldl -lpthread"
+fi
 "$CC" -std=c11 -O2 -Wall -Wextra -Werror \
     -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare -Wno-type-limits \
-    "$TMP/al_seed.c" -lm -o "$TMP/al_seed"
+    "$TMP/al_seed.c" $EXTRA_LIBS -o "$TMP/al_seed"
 
 echo "=== [3/4] Stage-0 seed compiles pure-al Stage-1 -> Stage-2 ==="
 mkdir -p "$(dirname "$OUT")"

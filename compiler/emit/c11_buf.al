@@ -216,6 +216,11 @@ pub struct C11Buf {
 
     /// Emits standard C11 `#include` prelude and `al_span_u8/u32/u64/i64` typedefs.
     pub static fun putPrelude(out: inout Span<u8>, cur: inout Span<u32>) {
+        // #ifndef _POSIX_C_SOURCE\n#define _POSIX_C_SOURCE 200809L\n#endif\n
+        let pfx: Span<u8> = b"#ifndef _POSIX_C_SOURCE\n#define _POSIX_C_SOURCE 200809L\n#endif\n"
+        for i in 0..pfx.count {
+            C11Buf.putB(&out, &cur, pfx[i])
+        }
         // #include <stdint.h>\n#include <stddef.h>\n#include <stdbool.h>\n
         C11Buf.putW(&out, &cur, 0x64756C636E6923, len: 7)
         C11Buf.putW(&out, &cur, 0x6474733C2065, len: 6)

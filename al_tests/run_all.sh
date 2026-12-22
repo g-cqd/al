@@ -304,6 +304,7 @@ SUITES=(
     std/encoding/json/codec.al
     std/encoding/json/json_tests.al
     std/encoding/json/jsonpath.al
+    std/encoding/json/jsonpath_filter.al
     std/encoding/json/number.al
     std/encoding/json/patch.al
     std/encoding/json/query.al
@@ -313,12 +314,14 @@ SUITES=(
     std/encoding/kdl.al
     std/encoding/leb128.al
     std/encoding/lisp.al
+    std/encoding/lisp_fmt.al
     std/encoding/lisp_scan.al
     std/encoding/protobuf/codec.al
     std/encoding/protobuf/fields.al
     std/encoding/protobuf/frames.al
     std/encoding/protobuf/index.al
     std/encoding/protobuf/json.al
+    std/encoding/protobuf/proto_idl.al
     std/encoding/protobuf/schema.al
     std/encoding/protobuf/text_format.al
     std/encoding/protobuf/wire.al
@@ -349,6 +352,7 @@ SUITES=(
     std/formal/weak_memory.al
     std/formal/weak_memory_axioms.al
     std/formal/witness.al
+    std/graphics/render/apca.al
     std/graphics/render/color_science.al
     std/graphics/render/glyph.al
     std/graphics/render/material.al
@@ -501,6 +505,7 @@ SUITES=(
     std/io/stdio.al
     std/text/substring.al
     std/text/string_builder.al
+    std/text/unicode_fold.al
     std/core/raw_address.al
     std/graphics/font/font_contour.al
     std/graphics/font/font_name.al

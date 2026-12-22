@@ -24,6 +24,9 @@ pub struct C11RtEmit {
     /// Emits `ConstantTime`, `HeapBuf`, `UnsafeRawBuffer`, and `_Thread_local` error-slot helpers into `out`.
     pub static fun emitRuntimeHelpers(out: inout Span<u8>, cur: inout Span<u32>) {
         C11RtEmit.putString("#include <stdlib.h>\n", &out, &cur)
+        C11RtEmit.putString("#include <sys/wait.h>\n", &out, &cur)
+        C11RtEmit.putString("#if defined(__linux__)\n#define AL_TARGET_OS_LINUX 1\n#define AL_TARGET_OS_MACOS 0\n#else\n#define AL_TARGET_OS_LINUX 0\n#define AL_TARGET_OS_MACOS 1\n#endif\n", &out, &cur)
+        C11RtEmit.putString("#if defined(__aarch64__)\n#define AL_TARGET_ARCH_ARM64 1\n#define AL_TARGET_ARCH_X86_64 0\n#elif defined(__x86_64__)\n#define AL_TARGET_ARCH_ARM64 0\n#define AL_TARGET_ARCH_X86_64 1\n#else\n#define AL_TARGET_ARCH_ARM64 0\n#define AL_TARGET_ARCH_X86_64 0\n#endif\n", &out, &cur)
         C11RtEmit.putString("#if defined(__GNUC__) || defined(__clang__)\n#define AL_TLS static _Thread_local __attribute__((unused))\n#else\n#define AL_TLS static _Thread_local\n#endif\n", &out, &cur)
         C11RtEmit.putString("AL_TLS int64_t _al_err_flag = 0;\n", &out, &cur)
         C11RtEmit.putString("AL_TLS int64_t _al_err_code = 0;\n", &out, &cur)

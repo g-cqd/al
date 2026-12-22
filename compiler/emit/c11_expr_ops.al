@@ -13,6 +13,62 @@ use compiler.verify.target_facts
 
 /// Expression-level C11 code generator over `AstArena` nodes.
 pub struct C11ExprOps {
+    private static fun emitTargetMacro(_ name: Span<u8>, neg: bool, out: inout Span<u8>, cur: inout Span<u32>) -> bool {
+        if neg {
+            C11Buf.putB(&out, &cur, 33)
+        }
+        for i in 0..name.count {
+            C11Buf.putB(&out, &cur, name[i])
+        }
+        true
+    }
+
+    private static fun emitTargetFactCase(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, fk: u32, op: u32, caseNode: u32,
+        out: inout Span<u8>, cur: inout Span<u32>
+    ) -> bool {
+        let cTok: u32 = TargetFactsEval.dotCaseToken(ast, node: caseNode)
+        let ord: u32 = cTok != 0xFFFF_FFFF ? TargetFactsEval.caseOrdinal(src, tokens, fk: fk, caseTok: cTok) : 0
+        if fk == 1 && (ord == 1 || ord == 3) {
+            return C11ExprOps.emitTargetMacro(ord == 3 ? b"AL_TARGET_OS_LINUX" : b"AL_TARGET_OS_MACOS", neg: op == 49, &out, &cur)
+        }
+        if fk == 2 && (ord == 1 || ord == 2) {
+            return C11ExprOps.emitTargetMacro(ord == 1 ? b"AL_TARGET_ARCH_ARM64" : b"AL_TARGET_ARCH_X86_64", neg: op == 49, &out, &cur)
+        }
+        false
+    }
+
+    private static fun pickOsOrArchFact(_ fl: u32, _ fr: u32) -> u32 {
+        (fl == 1 || fl == 2) ? fl : ((fr == 1 || fr == 2) ? fr : 0)
+    }
+
+    /// Emits portable C11 target-macro checks for `Target.os == / != .linux/.macOS` and
+    /// `Target.arch == / != .arm64/.x86_64` so a single `seed/al_seed.c` compiles natively on both macOS and Linux.
+    /// Falls back to constant `0`/`1` when `TargetFactsEval.evalEnumCompare` evaluates any other target fact.
+    pub static fun emitTargetCompare(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32,
+        out: inout Span<u8>, cur: inout Span<u32>
+    ) -> bool {
+        let lhs: u32 = AstArena.nodeA(ast, node)
+        let rhs: u32 = AstArena.nodeB(ast, node)
+        let fl: u32 = TargetFactsEval.targetMemberKind(src, tokens, ast, node: lhs)
+        let fr: u32 = TargetFactsEval.targetMemberKind(src, tokens, ast, node: rhs)
+        let fk: u32 = C11ExprOps.pickOsOrArchFact(fl, fr)
+        let op: u32 = AstArena.nodeAux(ast, node)
+        if fk != 0 && (op == 48 || op == 49) {
+            let caseN: u32 = (fl == 1 || fl == 2) ? rhs : lhs
+            if C11ExprOps.emitTargetFactCase(src, tokens, ast, fk: fk, op: op, caseNode: caseN, &out, &cur) {
+                return true
+            }
+        }
+        let tf: u32 = TargetFactsEval.evalEnumCompare(src, tokens, ast, node: node, targetCode: 0)
+        if tf == 1 || tf == 2 {
+            C11Buf.putB(&out, &cur, tf == 2 ? 49 : 48)
+            return true
+        }
+        false
+    }
+
     pub static fun emitBinaryOpcode(_ op: u32, out: inout Span<u8>, cur: inout Span<u32>) {
         switch op {
             case 45 { C11Buf.putW(&out, &cur, 0x203C20, len: 3) } // " < "
