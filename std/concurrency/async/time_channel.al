@@ -105,11 +105,10 @@ pub struct AsyncChannelState: Sendable {
         effects no_alloc, no_recursion
         requires self.capacity <= ring.count
     } {
-        if self.closed || self.cancelled { return false }
-        if (self.tail -% self.head) >= self.capacity { return false }
-        let slot: usize = RingMath.slot(self.tail, capacity: self.capacity)
-        ring[slot] = value
-        self.tail = self.tail +% 1
+        guard !self.closed && !self.cancelled else { return false }
+        guard (self.tail -% self.head) < self.capacity else { return false }
+        ring[RingMath.slot(self.tail, capacity: self.capacity)] = value
+        self.tail +%= 1
         true
     }
 
@@ -119,13 +118,12 @@ pub struct AsyncChannelState: Sendable {
         effects no_alloc, no_recursion
         requires self.capacity <= ring.count
     } {
-        if self.cancelled { return PollValue.cancelled() }
+        guard !self.cancelled else { return PollValue.cancelled() }
         if self.head == self.tail {
             return self.closed ? PollValue.done() : PollValue.pending(WaitInterest.channel(id: 1))
         }
-        let slot: usize = RingMath.slot(self.head, capacity: self.capacity)
-        let v: u64 = ring[slot]
-        self.head = self.head +% 1
+        let v: u64 = ring[RingMath.slot(self.head, capacity: self.capacity)]
+        self.head +%= 1
         PollValue.ready(v)
     }
 
@@ -146,10 +144,9 @@ pub struct AsyncChannelState: Sendable {
         self.cancelled = true
         var n: usize = 0
         for self.head != self.tail && n < drainedOut.count limit self.capacity {
-            let slot: usize = RingMath.slot(self.head, capacity: self.capacity)
-            drainedOut[n] = ring[slot]
-            self.head = self.head +% 1
-            n = n +% 1
+            drainedOut[n] = ring[RingMath.slot(self.head, capacity: self.capacity)]
+            self.head +%= 1
+            n +%= 1
         }
         self.head = self.tail
         n

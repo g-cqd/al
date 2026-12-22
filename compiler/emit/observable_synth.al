@@ -19,8 +19,8 @@ pub struct ObservableSynth {
             let b: u8 = unsafe { UnsafeRawBuffer.stringByte(s, at: i as u64) }
             if b == 0 { break }
             out[pos[0]] = b
-            pos[0] = pos[0] +% 1
-            i = i +% 1
+            pos[0] +%= 1
+            i +%= 1
         }
     }
 
@@ -30,7 +30,7 @@ pub struct ObservableSynth {
         for i in 0..len {
             if off +% i < src.count && pos[0] < out.count {
                 out[pos[0]] = src[off +% i]
-                pos[0] = pos[0] +% 1
+                pos[0] +%= 1
             }
         }
     }
@@ -42,7 +42,7 @@ pub struct ObservableSynth {
             if off +% i < src.count && pos[0] < out.count {
                 let b: u8 = src[off +% i]
                 out[pos[0]] = (i == 0 && b >= 'a' && b <= 'z') ? (b -% 32) : b
-                pos[0] = pos[0] +% 1
+                pos[0] +%= 1
             }
         }
     }
@@ -58,31 +58,32 @@ pub struct ObservableSynth {
             for x > 0 && n < 12 limit 12 {
                 tmp[n] = ('0' as u8) +% ((x % 10) as u8)
                 x = x / 10
-                n = n +% 1
+                n +%= 1
             }
         }
         var k: usize = n
         for k > 0 && pos[0] < out.count limit 12 {
-            k = k -% 1
+            k -%= 1
             out[pos[0]] = tmp[k]
-            pos[0] = pos[0] +% 1
+            pos[0] +%= 1
         }
     }
 
     /// Returns `true` when the field's type token is a primitive scalar supporting `==` early-cutoff.
-    pub static fun isEquatableScalar(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, typeNode: u32) -> bool {
-        if typeNode == 0 { return false }
+    pub static fun isEquatableScalar(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, typeNode: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        guard typeNode != 0 else { return false }
         let ti = AstArena.nodeToken(ast, typeNode) as usize
-        if ti >= tokens.count { return false }
+        guard ti < tokens.count else { return false }
         let tk: u64 = tokens[ti]
-        AstArena.tokenIsWord(src, tk, 0x6C6F6F62, len: 4)
-            || AstArena.tokenIsWord(src, tk, 0x343675, len: 3)
-            || AstArena.tokenIsWord(src, tk, 0x323375, len: 3)
-            || AstArena.tokenIsWord(src, tk, 0x343669, len: 3)
-            || AstArena.tokenIsWord(src, tk, 0x323369, len: 3)
-            || AstArena.tokenIsWord(src, tk, 0x657A697375, len: 5)
-            || AstArena.tokenIsWord(src, tk, 0x323366, len: 3)
-            || AstArena.tokenIsWord(src, tk, 0x343666, len: 3)
+        AstArena.tokenMatches(src, tk, b"bool")
+            || AstArena.tokenMatches(src, tk, b"u64")
+            || AstArena.tokenMatches(src, tk, b"u32")
+            || AstArena.tokenMatches(src, tk, b"i64")
+            || AstArena.tokenMatches(src, tk, b"i32")
+            || AstArena.tokenMatches(src, tk, b"usize")
+            || AstArena.tokenMatches(src, tk, b"f32")
+            || AstArena.tokenMatches(src, tk, b"f64")
     }
 
     private static fun collectTrackedFields(
@@ -97,9 +98,9 @@ pub struct ObservableSynth {
             let m: u32 = extra[mOff +% i]
             if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration() { continue }
             if (AstArena.nodeAux(ast, m) & 64) != 0 { continue }
-            if n >= 64 || n >= fieldNodes.count { return false }
+            guard n < 64 && n < fieldNodes.count else { return false }
             fieldNodes[n] = m
-            n = n +% 1
+            n +%= 1
         }
         outCount[0] = n
         true

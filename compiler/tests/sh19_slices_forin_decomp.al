@@ -2,7 +2,7 @@
 /// Exercises subscript slicing (`a[lo..hi]`, `a[lo..=hi]`, `a[..hi]`, `a[lo..]`, `a[..]`, nested),
 /// `for x in span` iteration, and partial iterable decomposition (`let [first, ...remaining] = xs`)
 /// directly under zero-Swift, zero-C11, zero-text `al3 jit-bin` and zero-clang `al3 build` (`ld_prime`)!
-mod compiler.tests.sh19_slices_forin_decomp
+proven mod compiler.tests.sh19_slices_forin_decomp
 
 /// Sums every element of `xs` using `for x in xs`.
 pub fun sumSpan(_ xs: Span<u64>) -> u64 {

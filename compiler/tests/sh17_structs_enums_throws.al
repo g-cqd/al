@@ -2,7 +2,7 @@
 /// Exercises general user value structs (`%al_obj`), `self` instance methods, enums,
 /// typed `throws` / `try` / `throw` / `do-catch`, zero-copy `Span<u8> = "Hello"`, and `[...]` array literals
 /// directly under zero-Swift, zero-C11, zero-text `al3 jit-bin` (`LLVMVerifyModule` + ORC LLJIT).
-mod compiler.tests.sh17_structs_enums_throws
+proven mod compiler.tests.sh17_structs_enums_throws
 
 /// Typed error domain for arithmetic operations.
 pub enum MathErr {

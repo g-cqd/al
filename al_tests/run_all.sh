@@ -196,6 +196,15 @@ SUITES=(
     examples/log-indexer/src/lib.al
     compiler/tests/sh26_nested_scopes.al
     compiler/tests/sh28_string_escapes.al
+    compiler/tests/t_ast_parsers_suite.al
+    compiler/tests/t_c11_and_derive_suite.al
+    compiler/tests/t_lexer_sugar_suite.al
+    compiler/tests/t_llvm_emit_suite.al
+    compiler/tests/t_lsp_and_script_suite.al
+    compiler/tests/t_sema_suite.al
+    compiler/tests/t_stdlib_integration_suite.al
+    compiler/tests/t_sugar_and_auto_derive.al
+    compiler/tests/t_verify_and_lint_suite.al
     compiler/verify/axiom_tests.al
     compiler/verify/invariant_tests.al
     compiler/verify/sat_rup.al

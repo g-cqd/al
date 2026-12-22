@@ -18,8 +18,8 @@ pub struct CodableSynth {
             let b: u8 = unsafe { UnsafeRawBuffer.stringByte(s, at: i as u64) }
             if b == 0 { break }
             out[pos[0]] = b
-            pos[0] = pos[0] +% 1
-            i = i +% 1
+            pos[0] +%= 1
+            i +%= 1
         }
     }
 
@@ -29,7 +29,7 @@ pub struct CodableSynth {
         for i in 0..len {
             if off +% i < src.count && pos[0] < out.count {
                 out[pos[0]] = src[off +% i]
-                pos[0] = pos[0] +% 1
+                pos[0] +%= 1
             }
         }
     }
@@ -45,31 +45,35 @@ pub struct CodableSynth {
             for x > 0 && n < 12 limit 12 {
                 tmp[n] = ('0' as u8) +% ((x % 10) as u8)
                 x = x / 10
-                n = n +% 1
+                n +%= 1
             }
         }
         var k: usize = n
         for k > 0 && pos[0] < out.count limit 12 {
-            k = k -% 1
+            k -%= 1
             out[pos[0]] = tmp[k]
-            pos[0] = pos[0] +% 1
+            pos[0] +%= 1
         }
     }
 
     /// Classifies a field's type token: `1=bool`, `2=signed int`, `3=unsigned int`, `4=Str/Span<u8>`, `0=other`.
-    pub static fun fieldTypeKind(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, typeNode: u32) -> u32 {
-        if typeNode == 0 { return 0 }
+    pub static fun fieldTypeKind(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, typeNode: u32) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result <= 4
+    } {
+        guard typeNode != 0 else { return 0 }
         let ti = AstArena.nodeToken(ast, typeNode) as usize
-        if ti >= tokens.count { return 0 }
+        guard ti < tokens.count else { return 0 }
         let tk: u64 = tokens[ti]
-        if AstArena.tokenIsWord(src, tk, 0x6C6F6F62, len: 4) { return 1 }
-        if AstArena.tokenIsWord(src, tk, 0x343669, len: 3) || AstArena.tokenIsWord(src, tk, 0x323369, len: 3) { return 2 }
-        if AstArena.tokenIsWord(src, tk, 0x343675, len: 3) || AstArena.tokenIsWord(src, tk, 0x323375, len: 3)
-            || AstArena.tokenIsWord(src, tk, 0x657A697375, len: 5)
+        if AstArena.tokenMatches(src, tk, b"bool") { return 1 }
+        if AstArena.tokenMatches(src, tk, b"i64") || AstArena.tokenMatches(src, tk, b"i32") { return 2 }
+        if AstArena.tokenMatches(src, tk, b"u64") || AstArena.tokenMatches(src, tk, b"u32")
+            || AstArena.tokenMatches(src, tk, b"usize")
         {
             return 3
         }
-        if AstArena.tokenIsWord(src, tk, 0x727453, len: 3) || AstArena.tokenIsWord(src, tk, 0x6E617053, len: 4) { return 4 }
+        if AstArena.tokenMatches(src, tk, b"Str") || AstArena.tokenMatches(src, tk, b"Span") { return 4 }
         0
     }
 
@@ -88,15 +92,15 @@ pub struct CodableSynth {
             if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration() { continue }
             let rawTag: u32 = (AstArena.nodeAux(ast, m) >> 8) & 0xFF
             let tag: u32 = rawTag != 0 ? rawTag : nextTag
-            if tag == 0 || tag > 255 { return false }
+            guard tag > 0 && tag <= 255 else { return false }
             let wi = (tag >> 6) as usize
             let bit: u64 = 1 << ((tag & 63) as u64)
-            if (seen[wi] & bit) != 0 { return false }
-            seen[wi] = seen[wi] | bit
+            guard (seen[wi] & bit) == 0 else { return false }
+            seen[wi] |= bit
             nextTag = tag +% 1
             fieldNodes[n] = m
             fieldTags[n] = tag
-            n = n +% 1
+            n +%= 1
         }
         outCount[0] = n
         true

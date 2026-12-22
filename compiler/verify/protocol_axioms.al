@@ -245,17 +245,25 @@ pub struct ProtocolAxiomVerifier {
         false
     }
 
+    private static fun countProtocolAxioms(_ ast: Span<u32>, _ extra: Span<u32>, proto: u32) -> u32 {
+        let aOff = AstArena.nodeA(ast, proto) as usize
+        let aCnt = AstArena.nodeB(ast, proto) as usize
+        var n: u32 = 0
+        for k in 0..aCnt {
+            if aOff +% k < extra.count && AstArena.nodeKind(ast, extra[aOff +% k]) == AstKind.axiomDeclaration() {
+                n +%= 1
+            }
+        }
+        n
+    }
+
     /// An `enum E: P` conformer cannot be modelled yet: an error per axiom in `proven` modules, skipped elsewhere.
     private static fun enumConformanceErrors(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, enumNode: u32, _ rep: Span<u32>) -> u32 {
-        if rep.count < 6 || rep[5] < 2 {
-            return 0
-        }
+        guard rep.count >= 6 && rep[5] >= 2 else { return 0 }
         let nameTok = AstArena.nodeToken(ast, enumNode) as usize
-        if nameTok +% 2 >= tokens.count || tokenKind(tokens[nameTok +% 1]) != 41 {
-            return 0
-        }
+        guard nameTok +% 2 < tokens.count && tokenKind(tokens[nameTok +% 1]) == 41 else { return 0 }
         let proto: u32 = ProtocolAxiomVerifier.findProtocol(src, tokens, ast, extra, moduleRoot: moduleRoot, nameHash: AxiomEnv.hashTok(src, tokens, ti: (nameTok +% 2) as u32))
-        proto != 0 ? AstArena.nodeB(ast, proto) : 0
+        proto != 0 ? ProtocolAxiomVerifier.countProtocolAxioms(ast, extra, proto: proto) : 0
     }
 
     private static fun verifyConformance(
@@ -263,16 +271,14 @@ pub struct ProtocolAxiomVerifier {
         moduleRoot: u32, structNode: u32, confNode: u32, rep: inout Span<u32>
     ) -> u32 {
         let proto: u32 = ProtocolAxiomVerifier.findProtocol(src, tokens, ast, extra, moduleRoot: moduleRoot, nameHash: AxiomEnv.hashTok(src, tokens, ti: AstArena.nodeToken(ast, confNode)))
-        if proto == 0 {
-            return 0
-        }
+        guard proto != 0 else { return 0 }
         let aOff = AstArena.nodeA(ast, proto) as usize
         let aCnt = AstArena.nodeB(ast, proto) as usize
         let primary: u32 = ProtocolAxiomVerifier.primaryDecl(src, tokens, ast, extra, moduleRoot: moduleRoot, structNode: structNode)
         var errs: u32 = 0
         for k in 0..aCnt {
-            if aOff +% k < extra.count {
-                errs = errs +% ProtocolAxiomVerifier.verifyAxiom(src, tokens, ast, extra, moduleRoot: moduleRoot, structNode: primary, axNode: extra[aOff +% k], &rep)
+            if aOff +% k < extra.count && AstArena.nodeKind(ast, extra[aOff +% k]) == AstKind.axiomDeclaration() {
+                errs +%= ProtocolAxiomVerifier.verifyAxiom(src, tokens, ast, extra, moduleRoot: moduleRoot, structNode: primary, axNode: extra[aOff +% k], &rep)
             }
         }
         errs

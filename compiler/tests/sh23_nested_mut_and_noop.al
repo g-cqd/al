@@ -1,6 +1,6 @@
 /// Pure-`al` self-host verification of Slice 5n: nested `mut self` field method write-back,
 /// trailing empty `{}` / `{ return }` callbacks, underscore float literals, and scoped enum `.case` resolution.
-mod compiler.tests.sh23_nested_mut_and_noop
+proven mod compiler.tests.sh23_nested_mut_and_noop
 
 pub struct InnerCounter {
     pub var value: i64

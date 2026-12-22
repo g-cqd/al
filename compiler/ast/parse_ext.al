@@ -191,7 +191,11 @@ pub struct AstParseExt {
         flags
     }
 
-    private static fun parseSmallDec(_ src: Span<u8>, _ tok: u64) -> u32 {
+    private static fun parseSmallDec(_ src: Span<u8>, _ tok: u64) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result <= 255
+    } {
         let off: usize = tokenOffset(tok)
         let len: usize = tokenLength(tok)
         if len == 0 || len > 4 || off +% len > src.count { return 0 }
@@ -217,7 +221,11 @@ pub struct AstParseExt {
         len == 19 && off +% 19 <= src.count && src[off] == '@' && src[off +% 1] == 'O' && src[off +% 12] == 'I' && src[off +% 18] == 'd'
     }
 
-    private static fun attrKind(_ src: Span<u8>, _ tok: u64) -> u32 {
+    private static fun attrKind(_ src: Span<u8>, _ tok: u64) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result <= 3
+    } {
         let off: usize = tokenOffset(tok)
         let len: usize = tokenLength(tok)
         if AstParseExt.isObsIgnoredAttr(src, off: off, len: len) { return 3 }
@@ -227,8 +235,8 @@ pub struct AstParseExt {
     }
 
     private static fun attrArgFlag(_ src: Span<u8>, _ cur: u64, ak: u32) -> u32 {
-        if ak == 1 && AstArena.tokenIsWord(src, cur, 0x656C6261646F43, len: 7) { return 0x4000 }
-        if ak == 1 && AstArena.tokenIsLongWord(src, cur, 0x626176726573624F, 0x656C, len: 10) { return 0x8000 }
+        if ak == 1 && AstArena.tokenMatches(src, cur, b"Codable") { return 0x4000 }
+        if ak == 1 && AstArena.tokenMatches(src, cur, b"Observable") { return 0x8000 }
         if ak == 2 && tokenKind(cur) == 26 {
             let tag: u32 = AstParseExt.parseSmallDec(src, cur)
             return tag > 0 ? ((tag & 0xFF) << 8) : 0
@@ -240,18 +248,18 @@ pub struct AstParseExt {
     pub static fun parseAttributeFlags(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
         let ak: u32 = AstParseExt.attrKind(src, AstArena.cur(tokens, st))
         let _at: u32 = AstArena.bump(tokens, &st)
-        if ak == 3 { return 64 }
+        guard ak != 3 else { return 64 }
         AstParseExt.skipAttrGenerics(tokens, &st)
-        if tokenKind(AstArena.cur(tokens, st)) != 35 { return 0 }
+        guard tokenKind(AstArena.cur(tokens, st)) == 35 else { return 0 }
         let _lp: u32 = AstArena.bump(tokens, &st)
         var depth: u32 = 1
         var outFlags: u32 = 0
         for depth > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
             let cur: u64 = AstArena.cur(tokens, st)
             let k: u8 = tokenKind(cur)
-            if k == 35 { depth = depth +% 1 }
-            else if k == 36 { depth = depth -% 1 }
-            else if depth == 1 { outFlags = outFlags | AstParseExt.attrArgFlag(src, cur, ak: ak) }
+            if k == 35 { depth +%= 1 }
+            else if k == 36 { depth -%= 1 }
+            else if depth == 1 { outFlags |= AstParseExt.attrArgFlag(src, cur, ak: ak) }
             let _x: u32 = AstArena.bump(tokens, &st)
         }
         outFlags

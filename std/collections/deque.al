@@ -101,39 +101,35 @@ pub linear struct Deque<T>: Releasable {
 
     /// Appends `value` to the back of the deque in amortized `O(1)`.
     pub mutating fun pushBack(_ value: T) {
-        if self.elementCount >= self.elementCapacity {
-            self.grow()
-        }
-        if self.elementCount >= self.elementCapacity || self.dataPtr == 0 { return }
+        if self.elementCount >= self.elementCapacity { self.grow() }
+        guard self.elementCount < self.elementCapacity && self.dataPtr != 0 else { return }
         let slot: usize = self.physicalSlot(self.elementCount)
         unsafe { UnsafeRawBuffer.store<T>(self.dataPtr, at: slot as u64, value) }
-        self.elementCount = self.elementCount +% 1
+        self.elementCount +%= 1
     }
 
     /// Prepends `value` to the front of the deque in amortized `O(1)`.
     pub mutating fun pushFront(_ value: T) {
-        if self.elementCount >= self.elementCapacity {
-            self.grow()
-        }
-        if self.elementCount >= self.elementCapacity || self.dataPtr == 0 { return }
+        if self.elementCount >= self.elementCapacity { self.grow() }
+        guard self.elementCount < self.elementCapacity && self.dataPtr != 0 else { return }
         self.headIndex = (self.headIndex -% 1) & (self.elementCapacity -% 1)
         unsafe { UnsafeRawBuffer.store<T>(self.dataPtr, at: self.headIndex as u64, value) }
-        self.elementCount = self.elementCount +% 1
+        self.elementCount +%= 1
     }
 
     /// Removes and returns the front element, or `fallback` if empty.
     pub mutating fun popFrontOr(_ fallback: T) -> T {
-        if self.elementCount == 0 || self.dataPtr == 0 { return fallback }
+        guard self.elementCount > 0 && self.dataPtr != 0 else { return fallback }
         let v: T = unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: self.headIndex as u64) }
         self.headIndex = (self.headIndex +% 1) & (self.elementCapacity -% 1)
-        self.elementCount = self.elementCount -% 1
+        self.elementCount -%= 1
         v
     }
 
     /// Removes and returns the back element, or `fallback` if empty.
     pub mutating fun popBackOr(_ fallback: T) -> T {
-        if self.elementCount == 0 || self.dataPtr == 0 { return fallback }
-        self.elementCount = self.elementCount -% 1
+        guard self.elementCount > 0 && self.dataPtr != 0 else { return fallback }
+        self.elementCount -%= 1
         let slot: usize = self.physicalSlot(self.elementCount)
         unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: slot as u64) }
     }

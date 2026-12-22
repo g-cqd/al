@@ -1,6 +1,6 @@
 /// Pure-`al` verification of contextual leading-dot sugar (`.(...)`, `.prop`, `.method(...)`),
 /// static computed properties, ternary/comparison contextual resolution, and `expect` assertions (Phase 2C).
-mod compiler.tests.sh26_contextual_sugar
+proven mod compiler.tests.sh26_contextual_sugar
 
 pub enum SignalMode: u32 {
     case idle = 0

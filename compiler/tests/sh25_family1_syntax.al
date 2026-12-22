@@ -1,7 +1,7 @@
 /// Pure-`al` self-host verification of Family 1 Slice P2: `static fun`, `mutating fun`, `consuming fun`,
 /// implicit borrowing `self`, `inout` / `consuming` / `borrowing` parameters, `inout x` / `consume x`,
 /// computed properties (`get` / `set` / `newValue`, `static var`), and `Self`.
-mod compiler.tests.sh25_family1_syntax
+proven mod compiler.tests.sh25_family1_syntax
 
 pub struct Counter {
     pub var value: i64

@@ -1,6 +1,6 @@
 /// Pure-`al` self-host verification of lexical scoping: a name declared inside an `if`, a loop body, a `switch` arm or
 /// a nested block ends with that scope and never replaces an outer binding of the same name.
-mod compiler.tests.sh26_nested_scopes
+proven mod compiler.tests.sh26_nested_scopes
 
 pub fun shadowedParameter(_ v: i64) -> i64 {
     if v > 0 {

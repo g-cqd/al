@@ -1,6 +1,6 @@
 /// Pure-`al` self-host verification of first-class `expect`/`require`, void test bodies,
 /// float parameterized cases, and `pub fun main()` coexistence (Slice T3).
-mod compiler.tests.sh22_test_assertions
+proven mod compiler.tests.sh22_test_assertions
 
 pub fun main() -> i32 { 0 }
 

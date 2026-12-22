@@ -48,23 +48,22 @@ pub struct ObservationRegistrar: Sendable {
     /// Records a property read (`fieldMask` bit) when inside an active tracking scope.
     pub mutating fun access(fieldMask: u64)
     spec { effects no_alloc, no_recursion } {
-        if self.trackingActive {
-            self.trackedMask = self.trackedMask | fieldMask
-        }
+        guard self.trackingActive else { return }
+        self.trackedMask |= fieldMask
     }
 
     /// Marks `fieldMask` as entering mutation (paired with `didSet`).
     pub mutating fun willSet(fieldMask: u64)
     spec { effects no_alloc, no_recursion } {
-        self.pendingWillSetMask = self.pendingWillSetMask | fieldMask
+        self.pendingWillSetMask |= fieldMask
     }
 
     /// Completes mutation of `fieldMask`, marks it dirty, and advances the monotonic generation counter.
     pub mutating fun didSet(fieldMask: u64)
     spec { effects no_alloc, no_recursion } {
-        self.pendingWillSetMask = self.pendingWillSetMask & (0xFFFF_FFFF_FFFF_FFFF ^ fieldMask)
-        self.dirtyMask = self.dirtyMask | fieldMask
-        self.version = self.version +% 1
+        self.pendingWillSetMask &= 0xFFFF_FFFF_FFFF_FFFF ^ fieldMask
+        self.dirtyMask |= fieldMask
+        self.version +%= 1
     }
 
     /// Returns `true` iff any property in `observedMask` has mutated since the last `consumeDirty()`.
@@ -126,12 +125,12 @@ pub struct ObservationDependencyTable {
         requires viewCount <= viewMasks.count && viewCount <= DirtyLayoutCache.maxNodes
         ensures result <= viewCount
     } {
-        if dirtyMask == 0 { return 0 }
+        guard dirtyMask != 0 else { return 0 }
         var invalidated: usize = 0
         for i in 0..viewCount {
             if (viewMasks[i] & dirtyMask) != 0 {
                 DirtyLayoutCache.markDirtyWithAncestors(node: i as u32, parents, &layoutDirtyBits)
-                invalidated = invalidated +% 1
+                invalidated +%= 1
             }
         }
         invalidated

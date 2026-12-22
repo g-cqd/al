@@ -153,8 +153,7 @@ pub struct BitSetOps {
         effects no_alloc, no_recursion
         requires (bit >> 6) < words.count
     } {
-        let wi: usize = bit >> 6
-        words[wi] = words[wi] | (1 << ((bit & 63) as u64))
+        words[bit >> 6] |= 1 << ((bit & 63) as u64)
     }
 
     /// Clears bit `bit` in `words`.
@@ -163,8 +162,7 @@ pub struct BitSetOps {
         effects no_alloc, no_recursion
         requires (bit >> 6) < words.count
     } {
-        let wi: usize = bit >> 6
-        words[wi] = words[wi] & (0xFFFF_FFFF_FFFF_FFFF ^ (1 << ((bit & 63) as u64)))
+        words[bit >> 6] &= 0xFFFF_FFFF_FFFF_FFFF ^ (1 << ((bit & 63) as u64))
     }
 
     /// Returns `true` iff bit `bit` is set in `words`.
@@ -183,9 +181,7 @@ pub struct BitSetOps {
         requires words.count <= 1_048_576
     } {
         var total: usize = 0
-        for i in 0..words.count {
-            total = total +% (Bits.popcount64(words[i]) as usize)
-        }
+        for i in 0..words.count { total +%= Bits.popcount64(words[i]) as usize }
         total
     }
 
@@ -196,15 +192,13 @@ pub struct BitSetOps {
         requires words.count <= 1_048_576
     } {
         let limitBits: usize = words.count *% 64
-        if start >= limitBits { return limitBits }
+        guard start < limitBits else { return limitBits }
         var wi: usize = start >> 6
         var w: u64 = words[wi] & (0xFFFF_FFFF_FFFF_FFFF << ((start & 63) as u64))
         for _step in 0..words.count {
-            if w != 0 {
-                return (wi << 6) +% (Bits.trailingZeros64(w) as usize)
-            }
-            wi = wi +% 1
-            if wi >= words.count { return limitBits }
+            if w != 0 { return (wi << 6) +% (Bits.trailingZeros64(w) as usize) }
+            wi +%= 1
+            guard wi < words.count else { return limitBits }
             w = words[wi]
         }
         limitBits
@@ -217,7 +211,7 @@ pub struct BitSetOps {
         requires dst.count <= 1_048_576 && src.count <= 1_048_576
     } {
         let n: usize = dst.count < src.count ? dst.count : src.count
-        for i in 0..n { dst[i] = dst[i] | src[i] }
+        for i in 0..n { dst[i] |= src[i] }
     }
 
     /// Computes `dst &= src` in-place across `min(dst.count, src.count)` words.
@@ -227,7 +221,7 @@ pub struct BitSetOps {
         requires dst.count <= 1_048_576 && src.count <= 1_048_576
     } {
         let n: usize = dst.count < src.count ? dst.count : src.count
-        for i in 0..n { dst[i] = dst[i] & src[i] }
+        for i in 0..n { dst[i] &= src[i] }
     }
 }
 

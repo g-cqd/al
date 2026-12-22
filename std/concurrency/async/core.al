@@ -134,10 +134,10 @@ pub struct AsyncRange: Sequence, IteratorProtocol {
     /// Non-blocking 3-state poll (`ready(v)`, `done`, or `cancelled`).
     pub mutating fun poll() -> PollValue
     spec { effects no_alloc, no_recursion } {
-        if self.isCancelled { return PollValue.cancelled() }
-        if self.cur >= self.end { return PollValue.done() }
+        guard !self.isCancelled else { return PollValue.cancelled() }
+        guard self.cur < self.end else { return PollValue.done() }
         let v: u64 = self.cur
-        self.cur = self.cur +% 1
+        self.cur +%= 1
         PollValue.ready(v)
     }
 
