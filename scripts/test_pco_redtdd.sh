@@ -218,7 +218,7 @@ fi
 
 # W12: Audit S3 — Profile-Guided Optimization (`--pgo-gen`, shipped in 7eb612bd)
 if (cd "$ROOT" && "$AL_BIN" build -O2 --pgo-gen --auto "$ROOT/fixtures/verify/pco/12_pgo_profile_guided.al" -o "$TMP/w12_bin" >/dev/null 2>&1) \
-    && "$TMP/w12_bin" \
+    && LLVM_PROFILE_FILE="$TMP/w12.profraw" "$TMP/w12_bin" \
     && nm "$TMP/w12_bin" 2>/dev/null | grep -qE '__llvm_profile|__profc_'; then
     pass_gate "W12 (Audit S3): --pgo-gen / --pgo-use PGO pipeline" "(LLVM PGO locked)"
     OPT_GREEN=$((OPT_GREEN + 1))

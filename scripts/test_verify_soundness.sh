@@ -207,6 +207,7 @@ fi
 
 echo ""
 echo "--- 4. Verifier & Claim Soundness Gaps (invalid/unsafe inputs currently accepted; XPASS = fixed!) ---"
+shopt -s nullglob
 for f in "$ROOT"/fixtures/verify/xfail_gaps/*.al; do
     base="$(basename "$f")"
     rc=0; (cd "$ROOT" && "$AL_BIN" verify --auto "$f" >/dev/null 2>&1) || rc=$?
@@ -230,6 +231,7 @@ for f in "$ROOT"/fixtures/verify/xfail_completeness/*.al; do
         XFAIL_COMP=$((XFAIL_COMP + 1))
     fi
 done
+shopt -u nullglob
 
 echo ""
 echo "Summary: $PASS passed, $FAIL failed | soundness gaps: $XFAIL_GAP XFAIL / $XPASS_GAP XPASS | completeness: $XFAIL_COMP XFAIL / $XPASS_COMP XPASS"
