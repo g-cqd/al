@@ -362,7 +362,7 @@ pub struct PureCli {
 
     private static fun runPipeline(
         t0: u64, modeCode: u32, optFlags: u32, outPath: Str, cacheDir: Str, fileCount: usize, _ order: Span<u32>,
-        _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>
+        _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ preMeta: Span<u64>
     ) -> i32 {
         let srcBytes: usize = PureCli.totalSourceBytes(fileCount: fileCount, order, srcMeta)
         let tokCap: usize = PureCli.cappedPoolSize(need: (srcBytes / 2) +% (fileCount *% 1024) +% 8192, lo: 16_384, hi: 8_388_608)
@@ -384,6 +384,10 @@ pub struct PureCli {
         fileMeta[8199] = symSt[0]
         fileMeta[8200] = optFlags
         fileMeta[8201] = PureCli.detectMacUILinkFlags(fileCount: fileCount, order, pathPool, pathOffs)
+        fileMeta[8202] = (preMeta[1] & 0xFFFF_FFFF) as u32
+        fileMeta[8203] = (preMeta[1] >> 32) as u32
+        fileMeta[8204] = (preMeta[0] & 0xFFFF_FFFF) as u32
+        fileMeta[8205] = (preMeta[0] >> 32) as u32
         var rc: i32 = 3
         if ok {
             if modeCode == 10 {
@@ -435,6 +439,9 @@ pub struct PureCli {
         }
         var parsed = Span<u64>(stack: 8)
         PureCliAux.parseCliArgs(argc: argc, argv, modeCode: modeCode, &parsed)
+        var preThread = Span<u64>(stack: 1)
+        var preBuf = Span<u64>(stack: 116)
+        PurePar.beginLlvmPreload(modeCode: modeCode, &preThread, &preBuf)
         var pathPool = Span<u8>.allocate(count: 131_072)
         var pathOffs = Span<u32>(stack: 1024)
         var srcPool = Span<u8>.allocate(count: 12_582_912)
@@ -444,6 +451,7 @@ pub struct PureCli {
         ? PureFS.discoverGraph(unsafe { UnsafeRawBuffer.u64ToPointer(parsed[4]) }, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
         : PureCli.loadExplicitFiles(argc: argc, argv, firstArg: 2, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
         if nFiles == 0 {
+            let _jp0: u64 = PurePar.finishLlvmPreload(&preThread, preBuf)
             pathPool.deallocate()
             srcPool.deallocate()
             return 5
@@ -457,7 +465,11 @@ pub struct PureCli {
                 PureFS.printStr("\n")
             }
         } else {
-            rc = PureCli.runPipeline(t0: t0, modeCode: modeCode, optFlags: (parsed[1] as u32) | (parsed[0] != 0 ? 2048 : 0), outPath: unsafe { UnsafeRawBuffer.u64ToPointer(parsed[2]) }, cacheDir: unsafe { UnsafeRawBuffer.u64ToPointer(parsed[3]) }, fileCount: nFiles, order, pathPool, pathOffs, srcPool, srcMeta)
+            var preMeta = Span<u64>(stack: 2)
+            preMeta[0] = unsafe { UnsafeRawBuffer.pointerToU64(preThread.ptr) }
+            preMeta[1] = unsafe { UnsafeRawBuffer.pointerToU64(preBuf.ptr) }
+            rc = PureCli.runPipeline(t0: t0, modeCode: modeCode, optFlags: (parsed[1] as u32) | (parsed[0] != 0 ? 2048 : 0), outPath: unsafe { UnsafeRawBuffer.u64ToPointer(parsed[2]) }, cacheDir: unsafe { UnsafeRawBuffer.u64ToPointer(parsed[3]) }, fileCount: nFiles, order, pathPool, pathOffs, srcPool, srcMeta, preMeta)
+            let _jp1: u64 = PurePar.finishLlvmPreload(&preThread, preBuf)
         }
         pathPool.deallocate()
         srcPool.deallocate()

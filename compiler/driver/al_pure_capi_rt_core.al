@@ -123,13 +123,19 @@ pub struct PureCapiRtCore {
         api[98] = PureCapiRtCore.sym(lib, "LLVMGetInsertBlock")
         api[99] = PureCapiRtCore.sym(lib, "LLVMGetFirstBasicBlock")
         api[100] = PureCapiRtCore.sym(lib, "LLVMStructTypeInContext")
+        api[101] = PureCapiRtCore.sym(lib, "LLVMGetFirstFunction")
+        api[102] = PureCapiRtCore.sym(lib, "LLVMGetNextFunction")
+        api[103] = PureCapiRtCore.sym(lib, "LLVMGetFirstUse")
+        api[104] = PureCapiRtCore.sym(lib, "LLVMDeleteFunction")
+        api[105] = PureCapiRtCore.sym(lib, "LLVMGetLinkage")
+        api[106] = PureCapiRtCore.sym(lib, "LLVMIsDeclaration")
     }
 
-    /// Loads all 100 LLVM C-API symbols from `lib` into `api[0..100]`. Returns `false` if any is missing.
+    /// Loads all 107 LLVM C-API symbols from `lib` into `api[0..107]`. Returns `false` if any is missing.
     pub static fun loadApi(_ lib: Str, api: inout Span<u64>) -> bool {
         PureCapiRtCore.loadPart1(lib, &api)
         PureCapiRtCore.loadPart2(lib, &api)
-        for i in 0..100 {
+        for i in 0..107 {
             if api[i] == 0 {
                 return false
             }

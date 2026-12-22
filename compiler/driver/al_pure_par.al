@@ -39,9 +39,11 @@ pub struct PurePar {
         let binPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(unsafe { UnsafeRawBuffer.u64ToPointer(unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 12) }) }, 16_777_216) }
         let binMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(unsafe { UnsafeRawBuffer.u64ToPointer(unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 13) }) }, 2048) }
         var unitMeta: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(unsafe { UnsafeRawBuffer.u64ToPointer(unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 14) }) }, 4096) }
-        let api: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(unsafe { UnsafeRawBuffer.u64ToPointer(unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 15) }) }, 104) }
+        let api: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(unsafe { UnsafeRawBuffer.u64ToPointer(unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 15) }) }, 112) }
         let ctx: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMContextCreate")) }
         let dispMod: Str = dlsym(lib, "LLVMDisposeModule")
+        var wCtx = Span<u64>(stack: 6)
+        let hasBe: bool = PureLlvm.createWorkerBackend(lib, optLevel: optLevel, &wCtx)
         var cfg = Span<u32>(stack: 8)
         cfg[0] = fileCount
         cfg[4] = totalTests
@@ -57,15 +59,16 @@ pub struct PurePar {
             cfg[1] = unitMeta[ub] as u32
             cfg[2] = unitMeta[ub +% 1] as u32
             cfg[3] = u == 0 ? 1 : 2
-            let modVal: u64 = PureLlvm.buildShardModuleWithApi(api, ctx: ctx, cfg, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta)
+            let modVal: u64 = hasBe ? PureLlvm.buildShardModuleWithApi(api, ctx: ctx, cfg, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta) : 0
             var rc: i32 = 21
             if modVal != 0 {
                 let outObj: Str = unsafe { UnsafeRawBuffer.u64ToPointer(unitMeta[ub +% 2]) }
-                rc = PureLlvm.emitModToObj(lib, modVal: modVal, optLevel: optLevel, outObj)
+                rc = PureLlvm.emitModToObjWithBackend(lib, wCtx, modVal: modVal, optLevel: optLevel, outObj)
                 let _dm: u64 = unsafe { UnsafeRawBuffer.call1(dispMod, modVal) }
             }
             unitMeta[ub +% 3] = rc == 0 ? 2 : (((rc as u64) +% 100) << 1)
         }
+        if hasBe { PureLlvm.disposeWorkerBackend(lib, wCtx) }
         let _dc: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMContextDispose"), ctx) }
         unsafe { UnsafeRawBuffer.u64ToPointer(0) }
     }
@@ -250,6 +253,44 @@ pub struct PurePar {
         anyErr
     }
 
+    /// Spawns a background pthread to overlap `dlopen(libLLVM.dylib)` + `initTarget` + `loadApi` (~16 ms!) with the compiler front-end!
+    /// `preBuf` must have at least 116 `u64` slots: `[0]=libHandle`, `[1]=apiLoaded`, `[2..114]=api[0..112]`.
+    pub static fun beginLlvmPreload(modeCode: u32, preThread: inout Span<u64>, preBuf: inout Span<u64>) {
+        if modeCode != 6 && modeCode != 7 && modeCode != 8 && modeCode != 9 { return }
+        let rtldDefault: u64 = Target.os == .linux ? 0 : 0xFFFF_FFFF_FFFF_FFFE
+        let preFn: Str = dlsym(unsafe { UnsafeRawBuffer.u64ToPointer(rtldDefault) }, "alPureLlvmPreloadWorker")
+        if unsafe { UnsafeRawBuffer.pointerToU64(preFn) } != 0 {
+            let nullPtr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(0) }
+            if pthread_create(preThread.ptr, nullPtr, preFn, preBuf.ptr) != 0 { preThread[0] = 0 }
+        }
+    }
+
+    /// Joins the background LLVM preload thread (idempotent: clears `preThread[0] = 0` so double-join never occurs!).
+    pub static fun finishLlvmPreload(preThread: inout Span<u64>, _ preBuf: Span<u64>) -> u64 {
+        if preThread[0] != 0 {
+            let _jp: i32 = pthread_join(preThread[0], unsafe { UnsafeRawBuffer.u64ToPointer(0) })
+            preThread[0] = 0
+        }
+        preBuf[0]
+    }
+
+    private static fun loadOrUsePreloadedApi(preBufAddr: u64, api: inout Span<u64>) -> Str {
+        if preBufAddr != 0 {
+            let preBuf: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(preBufAddr), 116) }
+            if preBuf[0] != 0 && preBuf[1] != 0 {
+                for i in 0..107 { api[i] = preBuf[2 +% i] }
+                return unsafe { UnsafeRawBuffer.u64ToPointer(preBuf[0]) }
+            }
+        }
+        let lib: Str = PureLlvm.openLibLlvm()
+        if unsafe { UnsafeRawBuffer.pointerToU64(lib) } == 0 {
+            PureFS.printStr("al-pure-par: cannot dlopen libLLVM.dylib\n")
+            return lib
+        }
+        PureLlvm.initTarget(lib, targetCode: 0)
+        PureCapiRt.loadApi(lib, &api) ? lib : unsafe { UnsafeRawBuffer.u64ToPointer(0) }
+    }
+
     private static fun compileMissedUnits(
         numUnits: usize, numMisses: usize, optLevel: u32, fileCount: usize, totalTests: u32, hasCache: bool,
         _ sharedPtrs: Span<u64>, unitMeta: inout Span<u64>, _ workerFn: Str
@@ -259,14 +300,9 @@ pub struct PurePar {
                 let _ul: i32 = unlink(unsafe { UnsafeRawBuffer.u64ToPointer(unitMeta[u *% 4 +% 2]) })
             }
         }
-        let lib: Str = PureLlvm.openLibLlvm()
-        if unsafe { UnsafeRawBuffer.pointerToU64(lib) } == 0 {
-            PureFS.printStr("al-pure-par: cannot dlopen libLLVM.dylib\n")
-            return 20
-        }
-        PureLlvm.initTarget(lib, targetCode: 0)
-        var api = Span<u64>(stack: 104)
-        if !PureCapiRt.loadApi(lib, &api) { return 20 }
+        var api = Span<u64>(stack: 112)
+        let lib: Str = PurePar.loadOrUsePreloadedApi(preBufAddr: sharedPtrs[7], &api)
+        if unsafe { UnsafeRawBuffer.pointerToU64(lib) } == 0 { return 20 }
         let numWorkers: usize = PurePar.chooseCoreCount(limitN: numMisses)
         var tasks = Span<u64>(stack: 144)
         var threads = Span<u64>(stack: 16)
@@ -300,6 +336,17 @@ pub struct PurePar {
             for u in 0..numUnits { let _u: i32 = unlink(unsafe { UnsafeRawBuffer.u64ToPointer(objPtrs[u]) }) }
         }
         lrc
+    }
+
+    private static fun resolvePreloadedBuf(_ fileMeta: Span<u32>, misses: usize) -> u64 {
+        if misses == 0 || fileMeta.count < 8206 { return 0 }
+        let preBufIn: u64 = (fileMeta[8202] as u64) | ((fileMeta[8203] as u64) << 32)
+        let preThIn: u64 = (fileMeta[8204] as u64) | ((fileMeta[8205] as u64) << 32)
+        if preBufIn == 0 || preThIn == 0 { return 0 }
+        var ptSp: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(preThIn), 1) }
+        let pbSp: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(preBufIn), 116) }
+        let _jp: u64 = PurePar.finishLlvmPreload(&ptSp, pbSp)
+        preBufIn
     }
 
     /// Compiles `fileCount` modules across `K` parallel cores with per-module SHA-256 verified `.o` caching and manifest link-skip.
@@ -349,6 +396,7 @@ pub struct PurePar {
         manifestH[3] = 0xFEDC_BA98_7654_3210
         let hits: u32 = PurePar.prepareUnits(numUnits: numUnits, hasCache: hasCache, outExe, cacheDir, bounds, sharedPtrs, &hcfg, apiH, &pathBuf, &objPtrs, &unitMeta, &manifestH)
         let misses: usize = numUnits -% (hits as usize)
+        sharedPtrs[7] = PurePar.resolvePreloadedBuf(fileMeta, misses: misses)
         let anyErr: i32 = misses > 0 ? PurePar.compileMissedUnits(numUnits: numUnits, numMisses: misses, optLevel: optLevel, fileCount: fileCount, totalTests: totalTests, hasCache: hasCache, sharedPtrs, &unitMeta, workerFn) : 0
         cacheStats[0] = hits
         cacheStats[1] = numUnits as u32
@@ -362,3 +410,21 @@ pub struct PurePar {
 
 /// External C-ABI POSIX pthread worker entrypoint exported in the Mach-O symbol table for `dlsym`.
 pub fun alPureShardWorker(_ argPtr: Str) -> Str { PurePar.shardWorker(argPtr) }
+
+/// Background pthread entrypoint to overlap `dlopen(libLLVM.dylib)` + `initTarget` + `loadApi` with front-end!
+pub fun alPureLlvmPreloadWorker(_ argPtr: Str) -> Str {
+    var preBuf: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(argPtr, 116) }
+    let lib: Str = PureLlvm.openLibLlvm()
+    let libU: u64 = unsafe { UnsafeRawBuffer.pointerToU64(lib) }
+    preBuf[0] = libU
+    preBuf[1] = 0
+    if libU != 0 {
+        PureLlvm.initTarget(lib, targetCode: 0)
+        var api = Span<u64>(stack: 112)
+        if PureCapiRt.loadApi(lib, &api) {
+            for i in 0..107 { preBuf[2 +% i] = api[i] }
+            preBuf[1] = 1
+        }
+    }
+    unsafe { UnsafeRawBuffer.u64ToPointer(0) }
+}
