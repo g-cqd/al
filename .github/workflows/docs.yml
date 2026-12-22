@@ -16,7 +16,10 @@ concurrency:
 jobs:
   build:
     name: Build & verify al documentation site
-    runs-on: macos-26
+    runs-on: ubuntu-latest
+    container:
+      image: swift:6.4.1-noble
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
@@ -24,17 +27,31 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Ensure Python 3 & git safe.directory inside Linux container
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          command -v python3 >/dev/null || (apt-get update -qq && apt-get install -y -qq python3)
+
       - name: Verify live journal & evidence registry
         run: python3 scripts/verify_journal.py
 
       - name: Generate pure-al std/ API index (ZERO Swift compiler required)
         run: python3 scripts/gen_api_index.py docs-site/api-index.json
 
+      - name: Cache Esperluette SwiftPM build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: docs-site/.build
+          key: docs-site-swift-6.4.1-${{ hashFiles('docs-site/Package.swift', 'docs-site/Package.resolved') }}
+          restore-keys: |
+            docs-site-swift-6.4.1-
+
       - name: Build & audit static site via Esperluette (docs-site)
         working-directory: docs-site
         run: |
-          swift run -c release Site check
-          swift run -c release Site build -o ../_site
+          swift build -c release
+          .build/release/Site check
+          .build/release/Site build -o ../_site
 
       - name: Upload GitHub Pages artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
