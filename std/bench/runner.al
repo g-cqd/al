@@ -24,11 +24,13 @@ pub struct BenchConfig: Sendable {
     /// CPU cluster affinity (`performance`, `efficiency`, or `defaultCluster`).
     pub let cluster: CpuCluster
 
+    invariant { self.measureRounds >= 1 && self.bootstrapResamples >= 1 && self.minRoundNs >= 1 }
+
     /// Canonical scientific defaults: `3` warmups, `21` rounds, `20 ms/round` (`zE = 0`), `B = 2000`, P-core pinned.
     pub static fun standard() -> BenchConfig {
         BenchConfig(
             warmupRounds: 3, measureRounds: 21, minRoundNs: 20_000_000,
-            bootstrapResamples: 2000, seed: 0xB34C400020260001, cluster: CpuCluster.performance
+            bootstrapResamples: 2000, seed: 0xB34C400020260001, cluster: .performance
         )
     }
 
@@ -36,7 +38,7 @@ pub struct BenchConfig: Sendable {
     pub static fun fast() -> BenchConfig {
         BenchConfig(
             warmupRounds: 1, measureRounds: 9, minRoundNs: 2_000_000,
-            bootstrapResamples: 400, seed: 0xB34C400020260002, cluster: CpuCluster.performance
+            bootstrapResamples: 400, seed: 0xB34C400020260002, cluster: .performance
         )
     }
 }

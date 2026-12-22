@@ -140,6 +140,11 @@ pub struct SupervisionTree {
     /// `true` when the supervision tree is draining for shutdown.
     pub var draining: bool
 
+    invariant {
+        self.strategy <= 2 && self.childCount >= 1 && self.childCount <= 64
+            && self.maxRestarts >= 1 && self.periodNs >= 1
+    }
+
     /// Creates a new supervision tree planner for `childCount` workers with `strategy` and restart budget.
     pub init(strategy: u8, childCount: u8, maxRestarts: u32, periodNs: u64, nowNs: u64)
     spec {

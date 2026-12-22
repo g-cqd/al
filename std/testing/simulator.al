@@ -24,6 +24,10 @@ pub struct SimulationFaultConfig: Equatable, Sendable {
     let tornWriteBasisPoints: u16
     let maximumClockSkewNanoseconds: u64
 
+    invariant {
+        self.dropPacketBasisPoints <= 10_000 && self.tornWriteBasisPoints <= 10_000
+    }
+
     /// Value equality (`a == b`, derived `a != b`).
     /// @req(DST-001)
     pub operator fun ==(self, _ other: SimulationFaultConfig) -> bool

@@ -20,6 +20,8 @@ pub struct SupervisorBudget {
     /// `true` once graceful drain has been initiated (rejects further restarts).
     pub var draining: bool
 
+    invariant { self.maximumRestarts >= 1 && self.periodNanoseconds >= 1 }
+
     /// Creates a restart-intensity budget permitting `maximumRestarts` crashes per `periodNanoseconds`.
     pub init(maximumRestarts: u32, periodNanoseconds: u64, nowNanoseconds: u64)
     spec {
@@ -79,6 +81,8 @@ pub struct ReactorQuantum {
     pub let maximumPipelinedPerTurn: u32
     /// Current number of admitted connections on this reactor thread.
     pub var activeConnections: u32
+
+    invariant { self.maximumConnections >= 1 && self.maximumPipelinedPerTurn >= 1 }
 
     /// Creates a reactor admission quantum capping concurrent connections and pipelined requests per turn.
     pub init(maximumConnections: u32, maximumPipelinedPerTurn: u32)
