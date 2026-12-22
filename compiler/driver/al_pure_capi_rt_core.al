@@ -66,6 +66,7 @@ pub struct PureCapiRtCore {
         api[113] = PureCapiRtCore.sym(lib, "LLVMValueAsMetadata")
         api[114] = PureCapiRtCore.sym(lib, "LLVMMetadataAsValue")
         api[115] = PureCapiRtCore.sym(lib, "LLVMBuildNUWAdd")
+        api[116] = PureCapiRtCore.sym(lib, "LLVMCreateStringAttribute")
     }
 
     pub static fun loadPart2(_ lib: Str, api: inout Span<u64>) {

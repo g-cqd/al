@@ -26,6 +26,16 @@ pub struct PureCapiSimd2 {
         unsafe { UnsafeRawBuffer.call6(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e, f) }
     }
 
+    private static fun addTargetFeatures(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ feats: Str, featLen: u64) {
+        if api[116] == 0 {
+            return
+        }
+        let kPtr: u64 = unsafe { UnsafeRawBuffer.pointerToU64("target-features") }
+        let vPtr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(feats) }
+        let attr: u64 = PureCapiSimd2.c5(api[116], ct[17], kPtr, 15, vPtr, featLen)
+        let _add: u64 = PureCapiSimd2.c3(api[9], fnVal, 0xFFFF_FFFF, attr)
+    }
+
     private static fun defFn(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, fty: u64) -> u64 {
         let fnVal: u64 = PureCapiSimd2.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(name) }, fty)
         let _lk: u64 = PureCapiSimd2.c2(api[6], fnVal, 8)
@@ -150,6 +160,7 @@ pub struct PureCapiSimd2 {
             let pmI: u64 = PureCapiSimd2.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.aarch64.neon.pmull64") }, pmTy)
             for k in 0..2 {
                 let fnV: u64 = PureCapiSimd2.defFn(api, ct, k == 0 ? "Simd2__pmull" : "Simd2__pmull_hi", fty: b2Ty)
+                PureCapiSimd2.addTargetFeatures(api, ct, fnVal: fnV, "+aes", featLen: 4)
                 let laneC: u64 = PureCapiSimd2.c3(api[24], ct[4], k as u64, 0)
                 ca[0] = PureCapiSimd2.c4(api[75], ct[19], PureCapiSimd2.c2(api[5], fnV, 0), laneC, em)
                 ca[1] = PureCapiSimd2.c4(api[75], ct[19], PureCapiSimd2.c2(api[5], fnV, 1), laneC, em)
@@ -174,6 +185,7 @@ pub struct PureCapiSimd2 {
         if Target.arch == .arm64 {
             let aeI: u64 = PureCapiSimd2.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.aarch64.crypto.aese") }, b16Ty)
             let aeF: u64 = PureCapiSimd2.defFn(api, ct, "Simd16__aese", fty: b16Ty)
+            PureCapiSimd2.addTargetFeatures(api, ct, fnVal: aeF, "+aes", featLen: 4)
             ca[0] = PureCapiSimd2.c2(api[5], aeF, 0)
             ca[1] = PureCapiSimd2.c2(api[5], aeF, 1)
             let _rae: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c6(api[57], ct[19], b16Ty, aeI, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, em))
@@ -182,6 +194,7 @@ pub struct PureCapiSimd2 {
             let u16Ty: u64 = PureCapiSimd2.c4(api[13], v16, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0)
             let mcI: u64 = PureCapiSimd2.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.aarch64.crypto.aesmc") }, u16Ty)
             let mcF: u64 = PureCapiSimd2.defFn(api, ct, "Simd16__aesmc", fty: u16Ty)
+            PureCapiSimd2.addTargetFeatures(api, ct, fnVal: mcF, "+aes", featLen: 4)
             ca[0] = PureCapiSimd2.c2(api[5], mcF, 0)
             let _rmc: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c6(api[57], ct[19], u16Ty, mcI, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, em))
         }

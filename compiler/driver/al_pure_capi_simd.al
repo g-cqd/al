@@ -26,6 +26,16 @@ pub struct PureCapiSimd {
         unsafe { UnsafeRawBuffer.call6(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e, f) }
     }
 
+    private static fun addTargetFeatures(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ feats: Str, featLen: u64) {
+        if api[116] == 0 {
+            return
+        }
+        let kPtr: u64 = unsafe { UnsafeRawBuffer.pointerToU64("target-features") }
+        let vPtr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(feats) }
+        let attr: u64 = PureCapiSimd.c5(api[116], ct[17], kPtr, 15, vPtr, featLen)
+        let _add: u64 = PureCapiSimd.c3(api[9], fnVal, 0xFFFF_FFFF, attr)
+    }
+
     private static fun defFn(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, fty: u64) -> u64 {
         let fnVal: u64 = PureCapiSimd.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(name) }, fty)
         let _lk: u64 = PureCapiSimd.c2(api[6], fnVal, 8)
@@ -172,6 +182,7 @@ pub struct PureCapiSimd {
         let ty2: u64 = PureCapiSimd.c4(api[13], v4, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0)
         let su0I: u64 = PureCapiSimd.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.aarch64.crypto.sha256su0") }, ty2)
         let su0F: u64 = PureCapiSimd.defFn(api, ct, "Simd4__sha256su0", fty: ty2)
+        PureCapiSimd.addTargetFeatures(api, ct, fnVal: su0F, "+sha2", featLen: 5)
         ca[0] = PureCapiSimd.c2(api[5], su0F, 0)
         ca[1] = PureCapiSimd.c2(api[5], su0F, 1)
         let _r0: u64 = PureCapiSimd.c2(api[55], ct[19], PureCapiSimd.c6(api[57], ct[19], ty2, su0I, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, em))
@@ -182,6 +193,7 @@ pub struct PureCapiSimd {
             let fName: Str = k == 0 ? "Simd4__sha256su1" : (k == 1 ? "Simd4__sha256h" : "Simd4__sha256h2")
             let intr: u64 = PureCapiSimd.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(iName) }, ty3)
             let fnV: u64 = PureCapiSimd.defFn(api, ct, fName, fty: ty3)
+            PureCapiSimd.addTargetFeatures(api, ct, fnVal: fnV, "+sha2", featLen: 5)
             ca[0] = PureCapiSimd.c2(api[5], fnV, 0)
             ca[1] = PureCapiSimd.c2(api[5], fnV, 1)
             ca[2] = PureCapiSimd.c2(api[5], fnV, 2)
