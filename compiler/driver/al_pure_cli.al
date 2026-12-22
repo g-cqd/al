@@ -312,9 +312,8 @@ pub struct PureCli {
         }
         let optLevel: u32 = optFlags & 7
         let targetBits: u32 = optFlags & 96
-        let demoteBits: u32 = optFlags & 256
+        let demoteBits: u32 = PureCliTools.resolveSafeDemoteBits(optFlags: optFlags, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
         let dmpBits: u32 = optFlags & 1024
-        PureCliAux.emitOptNotes(optFlags)
         var cacheStats = Span<u32>(stack: 4)
         cacheStats[2] = bcur[3]
         var rc: i32 = 0

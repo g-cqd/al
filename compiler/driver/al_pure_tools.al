@@ -2,6 +2,7 @@
 /// `al sarif`, `al pkg`, `al expand`, `al mutate`, `al bindgen`, `al lsp`, `al harness`.
 mod compiler.driver.al_pure_tools
 
+use compiler.ast.arena
 use compiler.driver.al_pure_fs
 use compiler.driver.al_pure_lint_dir
 use compiler.lint.format_helpers
@@ -265,6 +266,57 @@ pub struct PureCliTools {
         PureFS.printMs(PureFS.nowNs() -% t0)
         PureFS.printStr(")\n")
         0
+    }
+
+    /// Sound single-thread escape check for `--whole-program` atomic demotion (Breakthrough C):
+    /// returns `true` iff ANY module in the closed graph references `async`, `TaskGroup`, or `pthread_create`.
+    pub static fun hasConcurrentThreadSpawn(
+        fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>,
+        _ tokPool: Span<u64>, _ fileMeta: Span<u32>
+    ) -> bool {
+        for idx in 0..fileCount {
+            let fi = order[idx] as usize
+            let mBase: usize = idx *% 8
+            let sOff = srcMeta[fi *% 2] as usize
+            let sLen = srcMeta[fi *% 2 +% 1] as usize
+            let tO = fileMeta[mBase] as usize
+            let tN = fileMeta[mBase +% 1] as usize
+            let srcSlice: Span<u8> = srcPool[sOff..(sOff +% sLen)]
+            for k in 0..tN {
+                if tO +% k >= tokPool.count { break }
+                let tk: u64 = tokPool[tO +% k]
+                let kind = ((tk >> 56) & 0xFF) as u32
+                if kind == 25 || kind == 26 || kind == 90 {
+                    if AstArena.tokenIsWord(srcSlice, tk, 0x636E797361, len: 5)
+                        || AstArena.tokenIsLongWord(srcSlice, tk, 0x756F72476B736154, 0x70, len: 9)
+                        || AstArena.tokenIsLongWord(srcSlice, tk, 0x5F64616572687470, 0x657461657263, len: 14)
+                    {
+                        return true
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    /// Resolves sound `--whole-program` atomic demotion bits (`256` iff 0 thread spawns proven, else `0`) and emits opt-notes.
+    pub static fun resolveSafeDemoteBits(
+        optFlags: u32, fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>,
+        _ tokPool: Span<u64>, _ fileMeta: Span<u32>
+    ) -> u32 {
+        let want: bool = (optFlags & 256) != 0
+        let blocked: bool = want && PureCliTools.hasConcurrentThreadSpawn(fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
+        if (optFlags & 512) != 0 {
+            if want {
+                PureFS.printStr(blocked
+                    ? "opt-note: --whole-program atomic demotion suppressed (concurrent thread spawn detected; seq_cst preserved)\n"
+                    : "opt-note: --whole-program single-thread atomic demotion enabled (0 thread spawns proven; Atomic/Atomic32 lowered to scalar IR)\n")
+            }
+            if (optFlags & 1024) != 0 {
+                PureFS.printStr("opt-note: --split-secrets-dmp enabled (Apple Silicon DMP pointer-masking barrier active)\n")
+            }
+        }
+        (want && !blocked) ? 256 : 0
     }
 
     /// Runs `al cert-ct <binary-or-obj.o>` — standalone O(N) Post-RA ARM64 Mach-O/ELF64 CT+Blade+DMP certifier.

@@ -16,43 +16,25 @@ pub struct PostRaCtCert {
     pub static fun maskSecretDmpSpill() -> u32 spec { effects no_alloc, no_recursion } { 4 }
     pub static fun maskMissingBarrier() -> u32 spec { effects no_alloc, no_recursion } { 8 }
     pub static fun maskMissingDit() -> u32 spec { effects no_alloc, no_recursion } { 16 }
+    pub static fun maskSecretMemIndex() -> u32 spec { effects no_alloc, no_recursion } { 32 }
 
     /// Reads little-endian `u32` from `buf[off..off + 4]`.
     pub static fun readU32LE(_ buf: Span<u8>, at off: usize) -> u32
     spec {
         effects no_alloc, no_recursion
         requires off <= 500_000_000 && off + 4 <= buf.count
-    } {
-        (buf[off] as u32)
-        | ((buf[off + 1] as u32) << 8)
-        | ((buf[off + 2] as u32) << 16)
-        | ((buf[off + 3] as u32) << 24)
-    }
+    } { (buf[off] as u32) | ((buf[off + 1] as u32) << 8) | ((buf[off + 2] as u32) << 16) | ((buf[off + 3] as u32) << 24) }
 
     /// Reads little-endian `u64` from `buf[off..off + 8]`.
     pub static fun readU64LE(_ buf: Span<u8>, at off: usize) -> u64
     spec {
         effects no_alloc, no_recursion
         requires off <= 500_000_000 && off + 8 <= buf.count
-    } {
-        (PostRaCtCert.readU32LE(buf, at: off) as u64)
-        | ((PostRaCtCert.readU32LE(buf, at: off + 4) as u64) << 32)
-    }
+    } { (PostRaCtCert.readU32LE(buf, at: off) as u64) | ((PostRaCtCert.readU32LE(buf, at: off + 4) as u64) << 32) }
 
-    private static fun regBit(_ reg: u32) -> u32
-    spec { effects no_alloc, no_recursion } {
-        reg < 31 ? ((1 as u32) << reg) : 0
-    }
-
-    private static fun isRegTainted(_ gprMask: u32, _ reg: u32) -> bool
-    spec { effects no_alloc, no_recursion } {
-        reg < 31 && (gprMask & ((1 as u32) << reg)) != 0
-    }
-
-    private static fun isVecTainted(_ vecMask: u32, _ reg: u32) -> bool
-    spec { effects no_alloc, no_recursion } {
-        reg < 32 && (vecMask & ((1 as u32) << reg)) != 0
-    }
+    private static fun regBit(_ reg: u32) -> u32 spec { effects no_alloc, no_recursion } { reg < 31 ? ((1 as u32) << reg) : 0 }
+    private static fun isRegTainted(_ gprMask: u32, _ reg: u32) -> bool spec { effects no_alloc, no_recursion } { reg < 31 && (gprMask & ((1 as u32) << reg)) != 0 }
+    private static fun isVecTainted(_ vecMask: u32, _ reg: u32) -> bool spec { effects no_alloc, no_recursion } { reg < 32 && (vecMask & ((1 as u32) << reg)) != 0 }
 
     private static fun isGprSpillToSp(_ w: u32) -> bool
     spec { effects no_alloc, no_recursion } {
@@ -100,9 +82,16 @@ pub struct PostRaCtCert {
 
     private static fun setsFlags(_ w: u32) -> bool
     spec { effects no_alloc, no_recursion } {
-        // ADDS/SUBS imm/reg, ANDS reg: bit 29 == 1 on add/sub/logical groups
-        ((w & 0x1F00_0000) == 0x1100_0000 || (w & 0x1F20_0000) == 0x0B00_0000 || (w & 0x1F00_0000) == 0x0A00_0000)
-            && (w & 0x2000_0000) != 0
+        // ADDS/SUBS imm/reg, ANDS reg, ANDS imm (TST Xn, #imm = 0x7200_0000 / 0xF200_0000)
+        (w & 0x7F80_0000) == 0x7200_0000
+            || (((w & 0x1F00_0000) == 0x1100_0000 || (w & 0x1F20_0000) == 0x0B00_0000 || (w & 0x1F00_0000) == 0x0A00_0000)
+            && (w & 0x2000_0000) != 0)
+    }
+
+    private static fun isRegOffsetMem(_ w: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        // LDR/LDRB/LDRH/STR/STRB/STRH Rt, [Xn, Xm] (register-offset memory access)
+        (w & 0x3B20_0C00) == 0x3820_0800
     }
 
     private static fun setGprBit(st: inout Span<u64>, rd: u32, tainted: bool, setFlags: bool)
@@ -217,6 +206,18 @@ pub struct PostRaCtCert {
         0
     }
 
+    private static fun auditMemIndex(_ w: u32, _ st: Span<u64>, stats: inout Span<u32>, collectStats: bool) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires st.count >= 4 && stats.count >= 6
+    } {
+        if PostRaCtCert.isRegOffsetMem(w) && PostRaCtCert.isRegTainted(st[0] as u32, (w >> 16) & 31) {
+            if collectStats { stats[3] = stats[3] +% 1 }
+            return PostRaCtCert.maskSecretMemIndex()
+        }
+        0
+    }
+
     private static fun auditBranchOrDiv(_ w: u32, _ st: Span<u64>, stats: inout Span<u32>, collectStats: bool) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -239,7 +240,7 @@ pub struct PostRaCtCert {
                 if collectStats { stats[2] = stats[2] +% 1 }
             }
         }
-        vio
+        vio | PostRaCtCert.auditMemIndex(w, st, &stats, collectStats: collectStats)
     }
 
     private static fun auditOneInsn(_ w: u32, st: inout Span<u64>, stats: inout Span<u32>, collectStats: bool) -> u32
@@ -476,4 +477,12 @@ test "PostRaCtCert certifies clean CT-6+DIT+SB ARM64 code and rejects branch, di
     // 5. Variable-latency UDIV X0, X0, X1 on secret operand
     let divBad: Span<u32> = [0xD503_415F, 0x9AC1_0800, 0xD503_30FF]
     expect((PostRaCtCert.certifyArm64Words(divBad, wordCount: 3, secretGprMask: 3, secretVecMask: 0, requireBarrier: true, requireDit: true, &stats) & PostRaCtCert.maskSecretDiv()) != 0)
+
+    // 6. TST X0, #1 (ANDS imm 0xF240001F) -> B.EQ (0x54000040) secret flag branch!
+    let tstBr: Span<u32> = [0xD503_415F, 0xF240_001F, 0x5400_0040, 0xD503_30FF]
+    expect((PostRaCtCert.certifyArm64Words(tstBr, wordCount: 4, secretGprMask: 1, secretVecMask: 0, requireBarrier: true, requireDit: true, &stats) & PostRaCtCert.maskSecretBranch()) != 0)
+
+    // 7. Secret-indexed S-box load LDRB W2, [X3, X0] (0x38606862, Rm=X0 tainted) -> maskSecretMemIndex!
+    let sboxLd: Span<u32> = [0xD503_415F, 0x3860_6862, 0xD503_30FF]
+    expect((PostRaCtCert.certifyArm64Words(sboxLd, wordCount: 3, secretGprMask: 1, secretVecMask: 0, requireBarrier: true, requireDit: true, &stats) & PostRaCtCert.maskSecretMemIndex()) != 0)
 }
