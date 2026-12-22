@@ -28,8 +28,12 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 
 | Command | Usage | Description |
 | --- | --- | --- |
-| `al format` | `al format [-i\|--in-place\|--check] <file_or_dir>...` | Pure-`al` formatter driven by `.al-style.toml` (`--check` exits non-zero if unformatted) |
+| `al format` / `al style` | `al format [-i\|--in-place\|--check] <file_or_dir>...` | Pure-`al` formatter driven by `.al-style.toml` (`al style` is an alias for `al format`) |
 | `al lint` | `al lint [--auto] [--allow-legacy-naming] <file_or_dir>` | Runs unified lint rules (strict 500-line ceiling, complexity, nesting, `lowerCamelCase`) |
+| `al deadcode` | `al deadcode [--auto] <file_or_dir>` | Static unreachable-code & unused-declaration analyzer (`std/diagnostics/deadwood.al`) |
+| `al clones` | `al clones [--auto] <file_or_dir>` | Detects duplicated code blocks across modules (`std/diagnostics/dolly.al`) |
+| `al leaks` | `al leaks [--auto] <file_or_dir>` | Static leak & ownership-escape analyzer (`std/diagnostics/arcleak.al`) |
+| `al search` | `al search [--query <pat>] <file_or_dir>` | Fast AST/symbol search across `.al` sources (`std/tools/search.al`) |
 | `al doc` | `al doc [--auto] <file_or_dir> [-o <out.md>]` | Extracts public API documentation summary and Markdown output |
 | `al audit` | `al audit [--auto] <file_or_dir>` | Runs security & trust-boundary audit checks |
 | `al cert-ct` | `al cert-ct <object.o>` | Post-RA machine-code constant-time certification on compiled ARM64/x86-64 objects |
@@ -77,6 +81,6 @@ For textual LLVM IR or portable ANSI C11, use the dedicated `al emit-llvm` and `
 | `compiler/selfhost_verify.sh` | `bash compiler/selfhost_verify.sh` | Full pure-`al` `compiler/` self-host, RUP proofs, cross-target & ORC LLJIT gate |
 | `conformance/run-all.sh` | `bash conformance/run-all.sh` | Pure-`al` conformance gate across 21 core wire/protocol modules (ZERO Swift) |
 
-> **Planned CLI Additions:** Subcommands and flags currently being wired from `std/` into `al_pure_cli.al` — including `al deadcode`, `al clones`, `al leaks`, `al search`, `al pkg <init|check|build|tree|sbom>`, `al style`, `al dev`, `al test --filter`, `--timeout`, `--check-leaks`, `--sanitize=thread`, and `al doc --check` — are tracked in `docs/IMPLEMENTATION_GAPS.md`.
+> **Planned CLI Additions:** Remaining subcommands and flags being wired into `al_pure_cli.al` — including `al pkg <init|check|build|tree|sbom>`, `al dev`, `al coverage`, `al obligations`, `al test --filter`, `--timeout`, `--check-leaks`, `--sanitize=thread`, and `al doc --check` — are tracked in `docs/IMPLEMENTATION_GAPS.md`.
 
 See also: [Language Reference](/reference/02-language-reference/) and [Official Style Guide](/style-guide/).

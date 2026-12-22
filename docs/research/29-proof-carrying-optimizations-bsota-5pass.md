@@ -3,7 +3,8 @@
 - **Date:** 2026-12-22
 - **Study ID:** `29-proof-carrying-optimizations-bsota-5pass`
 - **Target:** Close the `3–10%` kernel gap vs. `-O3` C/C++/Swift AND surpass C/C++/Rust/Zig on workloads where conventional compilers lack machine-checked algebraic, domain, alias, effect, or secrecy proofs.
-- **Companion Docs:** [`04-frontier-beyond-sota-architecture.md`](04-frontier-beyond-sota-architecture.md) · [`11-breakthrough-d-proof-gated-ub.md`](11-breakthrough-d-proof-gated-ub.md) · [`28-stdlib-scripting-bsota-5pass.md`](28-stdlib-scripting-bsota-5pass.md) · [`../BENCHMARKS.md`](../BENCHMARKS.md) · [`../SOUNDNESS_RECORD.md`](../SOUNDNESS_RECORD.md)
+- **Companion Docs:** [`04-frontier-beyond-sota-architecture.md`](04-frontier-beyond-sota-architecture.md) · [`11-breakthrough-d-proof-gated-ub.md`](11-breakthrough-d-proof-gated-ub.md) · [`28-stdlib-scripting-bsota-5pass.md`](28-stdlib-scripting-bsota-5pass.md) · [`30-frontier-performance-architecture-bsota.md`](30-frontier-performance-architecture-bsota.md) · [`../BENCHMARKS.md`](../BENCHMARKS.md) · [`../SOUNDNESS_RECORD.md`](../SOUNDNESS_RECORD.md)
+- **Shipped Verified Decision Library:** [`std/compiler/proof_opt.al`](../../std/compiler/proof_opt.al) (`a3ef80ba`, `proven mod`, `333` lines, `0` lint, `al verify --auto` `0` errors / RUP-certified) implements the exact Pass-3/Pass-5 certificate evaluators (`canElideBounds`, `noWrapAddFlags`, `canEmitAssume`, `spanAttrMask`, `effectAttrMask`, `planMonoidLanes`, `narrowBarrettMagic`, `planAtomicOrder`) and all 5 Pass-5 adversarial soundness regression tests.
 - **Hardware / Toolchain:** Apple M2 Pro (macOS 27.2, `arm64`), Homebrew LLVM/Clang `23.1.4`, `build/al` Stage-2 pure-`al` compiler, `build/al-bench` (`std/bench/cli.al`).
 
 ---
