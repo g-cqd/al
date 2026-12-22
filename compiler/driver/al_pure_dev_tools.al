@@ -313,26 +313,62 @@ pub struct PureDevTools {
         }
     }
 
-    private static fun publishLintDiags(_ buf: Span<u8>, len: usize) {
-        let uAt: usize = PureDevTools.findSubstr(buf, len: len, "\"uri\":\"", plen: 7)
-        let tAt: usize = PureDevTools.findSubstr(buf, len: len, "\"text\":\"", plen: 8)
-        if uAt == 0xFFFF_FFFF || tAt == 0xFFFF_FFFF { return }
-        var uEnd: usize = uAt +% 7
-        for uEnd < len && buf[uEnd] != '"' limit 512 { uEnd = uEnd +% 1 }
-        var tEnd: usize = tAt +% 8
-        for tEnd < len && buf[tEnd] != '"' limit 65_536 {
-            if buf[tEnd] == '\\' && tEnd +% 1 < len { tEnd = tEnd +% 2 } else { tEnd = tEnd +% 1 }
+    private static fun findJsonStringVal(_ buf: Span<u8>, len: usize, _ key: Str, klen: usize, outRange: inout Span<usize>) -> bool {
+        let p: usize = PureDevTools.findSubstr(buf, len: len, key, plen: klen)
+        if p == 0xFFFF_FFFF { return false }
+        var i: usize = PureDevTools.trimLeft(buf, from: p +% klen, to: len)
+        if i >= len || buf[i] != ':' { return false }
+        i = PureDevTools.trimLeft(buf, from: i +% 1, to: len)
+        if i >= len || buf[i] != '"' { return false }
+        let start: usize = i +% 1
+        var e: usize = start
+        for e < len && buf[e] != '"' limit 65_536 {
+            if buf[e] == '\\' && e +% 1 < len { e = e +% 2 } else { e = e +% 1 }
         }
+        outRange[0] = start
+        outRange[1] = e
+        true
+    }
+
+    private static fun unescapeJsonText(_ buf: Span<u8>, lo: usize, hi: usize, dst: inout Span<u8>) -> usize {
+        var i: usize = lo
+        var w: usize = 0
+        for i < hi && w < dst.count limit 65_536 {
+            if buf[i] == '\\' && i +% 1 < hi {
+                let c: u8 = buf[i +% 1]
+                switch c {
+                    case 'n' { dst[w] = '\n' }
+                    case 'r' { dst[w] = '\r' }
+                    case 't' { dst[w] = '\t' }
+                    default { dst[w] = c }
+                }
+                i = i +% 2
+            } else {
+                dst[w] = buf[i]
+                i = i +% 1
+            }
+            w = w +% 1
+        }
+        w
+    }
+
+    private static fun publishLintDiags(_ buf: Span<u8>, len: usize) {
+        var uSpan = Span<usize>(stack: 2)
+        var tSpan = Span<usize>(stack: 2)
+        if !PureDevTools.findJsonStringVal(buf, len: len, "\"uri\"", klen: 5, &uSpan) { return }
+        if !PureDevTools.findJsonStringVal(buf, len: len, "\"text\"", klen: 6, &tSpan) { return }
+        var unesc = Span<u8>(heap: 65_536)
+        let uLen: usize = PureDevTools.unescapeJsonText(buf, lo: tSpan[0], hi: tSpan[1], &unesc)
         var cfg = Span<u32>(stack: 16)
         AlStyleLinter.fillDefaultConfig(&cfg)
         var dLines = Span<u32>(stack: 32)
         var dCodes = Span<u32>(stack: 32)
-        let nDiag: usize = AlStyleLinter.lintSource(buf[(tAt +% 8)..tEnd], cfg, &dLines, &dCodes)
+        let nDiag: usize = AlStyleLinter.lintSource(unesc[0..uLen], cfg, &dLines, &dCodes)
         var out = Span<u8>(stack: 4096)
         var pos = Span<usize>(stack: 1)
         pos[0] = 0
         PureDevTools.putBytes("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"", &out, &pos)
-        PureDevTools.putRange(buf, lo: uAt +% 7, hi: uEnd, &out, &pos)
+        PureDevTools.putRange(buf, lo: uSpan[0], hi: uSpan[1], &out, &pos)
         PureDevTools.putBytes("\",\"diagnostics\":[", &out, &pos)
         PureDevTools.emitDiagItems(dLines, dCodes, nDiag: nDiag, &out, &pos)
         PureDevTools.putBytes("]}}", &out, &pos)

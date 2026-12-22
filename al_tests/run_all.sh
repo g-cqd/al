@@ -64,10 +64,12 @@ SUITES=(
     compiler/verify/axiom_env.al
     compiler/verify/invariant_env.al
     compiler/verify/invariant_rel.al
+    compiler/verify/layout_synth.al
     compiler/verify/post_ra_ct.al
     compiler/verify/proof_token.al
     compiler/verify/rup_checker.al
     compiler/verify/rup_interval.al
+    compiler/verify/simd_dfa_synth.al
     compiler/verify/target_facts.al
     compiler/tests/sh17_structs_enums_throws.al
     compiler/tests/sh19_slices_forin_decomp.al
@@ -140,6 +142,7 @@ SUITES=(
     std/compiler/wasm_emit.al
     std/concurrency/atomic.al
     std/concurrency/parallel.al
+    std/concurrency/raft.al
     std/concurrency/session.al
     std/concurrency/thread.al
     std/concurrency/worksteal.al
