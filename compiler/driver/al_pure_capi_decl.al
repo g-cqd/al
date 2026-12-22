@@ -205,51 +205,60 @@ pub struct PureCapiDecl {
         PureCapiNames.c4(api[13], PureCapiNames.tyOf(ct, retId), pLim > 0 ? unsafe { UnsafeRawBuffer.pointerToU64(ptys.ptr) } : 0, (isVa ? 2 : pLim) as u64, isVa ? 1 : 0)
     }
 
-    pub static fun declareFileFns(
-        _ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>,
-        isShard: bool, renameMain: bool
-    ) {
+    private static fun registerDeclFn(
+        _ api: Span<u64>, _ ct: Span<u64>, _ bin: Span<u64>, _ fname: Span<u8>, fty: u64,
+        _ meta: Span<u64>, isShard: bool
+    ) -> u64 {
+        let existing: u64 = PureCapiNames.c2(api[11], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(fname.ptr) })
+        if existing != 0 { return existing }
+        let fnVal: u64 = PureCapiNames.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(fname.ptr) }, fty)
+        let flags = meta[2] as u32
+        let ownerTok = meta[3] as u32
+        if !isShard && (flags & 1) != 0 && (ownerTok >> 16) == 0 {
+            let _sl: u64 = PureCapiNames.c2(api[6], fnVal, 8)
+        }
+        if (flags & 4) == 0 {
+            let instCnt = meta[1] as usize
+            let trapBit: u32 = PureCapiDecl.bodyHasTrapOp(bin, instOff: (meta[0] as usize) +% 5, instCnt: instCnt) ? 8 : 0
+            let ihBit: u32 = ((flags & 1) != 0 && instCnt > 0 && instCnt <= 64) ? 32 : 0
+            PureCapiRt.attachFnAttrs(api, ct, fnVal: fnVal, flags: flags | trapBit | ihBit, retId: meta[4] as u32, pLim: meta[5] as usize, w3: meta[6], w4: meta[7])
+        }
+        fnVal
+    }
+
+    pub static fun declareFileFns(_ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>, isShard: bool, renameMain: bool) {
         var pos: usize = 0
         var fname = Span<u8>(stack: 192)
         var ptys = Span<u64>(stack: 16)
+        var meta = Span<u64>(stack: 8)
         for pos +% 5 <= bin.count limit 4096 {
             let w0: u64 = bin[pos]
+            if (w0 & 0xFFFF) != 0xA1F0 { break }
             let w1: u64 = bin[pos +% 1]
             let w2: u64 = bin[pos +% 2]
             let w3: u64 = bin[pos +% 3]
             let w4: u64 = bin[pos +% 4]
-            if (w0 & 0xFFFF) != 0xA1F0 {
-                break
-            }
             let flags = ((w0 >> 16) & 0xFFFF) as u32
             let retId = ((w0 >> 32) & 0xFF) as u32
             let pCnt = ((w0 >> 40) & 0xFF) as usize
-            let testId = ((w0 >> 48) & 0xFFFF) as u32
-            let ownerTok = (w1 & 0xFFFF_FFFF) as u32
-            let nameTok = (w1 >> 32) as u32
             let instCnt = (w2 & 0xFFFF_FFFF) as usize
-            let cpCnt = (w2 >> 32) as usize
-            PureCapiNames.buildFnName(src, toks, flags: flags, testId: testId, ownerTok: ownerTok, nameTok: nameTok, renameMain: renameMain, &fname)
+            PureCapiNames.buildFnName(src, toks, flags: flags, testId: ((w0 >> 48) & 0xFFFF) as u32, ownerTok: (w1 & 0xFFFF_FFFF) as u32, nameTok: (w1 >> 32) as u32, renameMain: renameMain, &fname)
             let pLim: usize = pCnt < 16 ? pCnt : 16
             for i in 0..pLim {
                 let ptid: u32 = i < 8 ? (((w3 >> ((i *% 8) as u64)) & 0xFF) as u32) : (((w4 >> (((i -% 8) *% 8) as u64)) & 0xFF) as u32)
                 ptys[i] = PureCapiNames.tyOf(ct, ptid)
             }
-            let isExt: bool = (flags & 4) != 0
-            let fty: u64 = PureCapiDecl.buildDeclFnType(api, ct, retId: retId, ptys, pLim: pLim, isExt: isExt, fname)
-            var fnVal: u64 = PureCapiNames.c2(api[11], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(fname.ptr) })
-            if fnVal == 0 {
-                fnVal = PureCapiNames.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(fname.ptr) }, fty)
-                if !isShard && (flags & 1) != 0 && (ownerTok >> 16) == 0 {
-                    let _sl: u64 = PureCapiNames.c2(api[6], fnVal, 8)
-                }
-                if !isExt {
-                    let trapBit: u32 = PureCapiDecl.bodyHasTrapOp(bin, instOff: pos +% 5, instCnt: instCnt) ? 8 : 0
-                    PureCapiRt.attachFnAttrs(api, ct, fnVal: fnVal, flags: flags | trapBit, retId: retId, pLim: pLim, w3: w3, w4: w4)
-                }
-            }
-            PureCapiDecl.fnMapPut(ct, fname, fnVal: fnVal)
-            pos = pos +% 5 +% instCnt *% 2 +% ((cpCnt +% 1) / 2)
+            let fty: u64 = PureCapiDecl.buildDeclFnType(api, ct, retId: retId, ptys, pLim: pLim, isExt: (flags & 4) != 0, fname)
+            meta[0] = pos as u64
+            meta[1] = instCnt as u64
+            meta[2] = flags as u64
+            meta[3] = w1 & 0xFFFF_FFFF
+            meta[4] = retId as u64
+            meta[5] = pLim as u64
+            meta[6] = w3
+            meta[7] = w4
+            PureCapiDecl.fnMapPut(ct, fname, fnVal: PureCapiDecl.registerDeclFn(api, ct, bin, fname, fty: fty, meta, isShard: isShard))
+            pos = pos +% 5 +% instCnt *% 2 +% ((((w2 >> 32) as usize) +% 1) / 2)
         }
     }
 
@@ -273,7 +282,10 @@ pub struct PureCapiDecl {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let bbOk: u64 = PureCapiNames.c3(api[4], ct[17], fnVal, unsafe { UnsafeRawBuffer.pointerToU64("chk_ok") })
         let bbBad: u64 = PureCapiNames.c3(api[4], ct[17], fnVal, unsafe { UnsafeRawBuffer.pointerToU64("chk_trap") })
-        let _br: u64 = PureCapiNames.c4(api[54], b, condOk, bbOk, bbBad)
+        let brInst: u64 = PureCapiNames.c4(api[54], b, condOk, bbOk, bbBad)
+        if ct.count >= 36 && ct[35] != 0 && api.count >= 110 && api[109] != 0 {
+            let _md: u64 = PureCapiNames.c3(api[109], brInst, ct[34], ct[35])
+        }
         let _p1: u64 = PureCapiNames.c2(api[3], b, bbBad)
         let trapTy: u64 = PureCapiNames.c4(api[13], ct[0], 0, 0, 0)
         var trapFn: u64 = PureCapiNames.c2(api[11], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.trap") })
@@ -286,12 +298,24 @@ pub struct PureCapiDecl {
         // Update current logical label's exit BasicBlock (`bbs[1024 + lbl]`) so subsequent PHI nodes use `bbOk`
         // while keeping `bbs[lbl]` as the original entry block for branches targeting `lbl`!
         let curLbl: u64 = ct[29]
-        if curLbl == 0xFFFF_FFFF {
-            ct[30] = bbOk
-        }
-        else if (1024 +% (curLbl as usize)) < bbs.count {
-            bbs[1024 +% (curLbl as usize)] = bbOk
-        }
+        if curLbl == 0xFFFF_FFFF { ct[30] = bbOk } else if (1024 +% (curLbl as usize)) < bbs.count { bbs[1024 +% (curLbl as usize)] = bbOk }
+    }
+
+    private static fun isSafeConstDivisor(_ api: Span<u64>, op: u32, tyId: u32, rhsV: u64) -> bool {
+        if tyId == 16 || tyId == 17 || api.count < 109 || api[107] == 0 { return false }
+        if PureCapiNames.c1(api[107], rhsV) == 0 { return false }
+        let sVal: u64 = PureCapiNames.c1(api[108], rhsV)
+        sVal != 0 && ((op != 47 && op != 48) || sVal != 0xFFFF_FFFF_FFFF_FFFF)
+    }
+
+    private static fun buildSignedNoOverflowGuard(_ api: Span<u64>, _ ct: Span<u64>, tyId: u32, ty: u64, lhsV: u64, rhsV: u64, nz: u64) -> u64 {
+        let b: u64 = ct[19]
+        let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        let isNeg1: u64 = PureCapiNames.c5(api[45], b, 32, rhsV, PureCapiNames.c3(api[24], ty, 0xFFFF_FFFF_FFFF_FFFF, 1), em)
+        var minV: u64 = PureCapiNames.c3(api[24], ty, tyId == 14 ? 0x8000_0000 : 0x8000_0000_0000_0000, 0)
+        if tyId == 17 { minV = PureCapiNames.c4(api[43], b, PureCapiNames.c3(api[24], ty, 1, 0), PureCapiNames.c3(api[24], ty, 127, 0), em) }
+        let ovf: u64 = PureCapiNames.c4(api[40], b, isNeg1, PureCapiNames.c5(api[45], b, 32, lhsV, minV, em), em)
+        PureCapiNames.c4(api[40], b, nz, PureCapiNames.c4(api[42], b, ovf, PureCapiNames.c3(api[24], ct[1], 1, 0), em), em)
     }
 
     pub static fun lowerGuardedDivRem(
@@ -300,22 +324,11 @@ pub struct PureCapiDecl {
         let b: u64 = ct[19]
         let ty: u64 = PureCapiNames.tyOf(ct, tyId)
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
-        let nz: u64 = PureCapiNames.c5(api[45], b, 33, rhsV, PureCapiNames.c3(api[24], ty, 0, 0), em)
-        var ok: u64 = nz
-        if op == 47 || op == 48 {
-            // Also trap signed MIN / -1 across i32 (14), i64 (15), and i128 (17)!
-            let neg1: u64 = PureCapiNames.c3(api[24], ty, 0xFFFF_FFFF_FFFF_FFFF, 1)
-            let isNeg1: u64 = PureCapiNames.c5(api[45], b, 32, rhsV, neg1, em)
-            var minV: u64 = PureCapiNames.c3(api[24], ty, tyId == 14 ? 0x8000_0000 : 0x8000_0000_0000_0000, 0)
-            if tyId == 17 {
-                minV = PureCapiNames.c4(api[43], b, PureCapiNames.c3(api[24], ty, 1, 0), PureCapiNames.c3(api[24], ty, 127, 0), em)
-            }
-            let isMin: u64 = PureCapiNames.c5(api[45], b, 32, lhsV, minV, em)
-            let ovf: u64 = PureCapiNames.c4(api[40], b, isNeg1, isMin, em)
-            let noOvf: u64 = PureCapiNames.c4(api[42], b, ovf, PureCapiNames.c3(api[24], ct[1], 1, 0), em)
-            ok = PureCapiNames.c4(api[40], b, nz, noOvf, em)
+        if !PureCapiDecl.isSafeConstDivisor(api, op: op, tyId: tyId, rhsV: rhsV) {
+            let nz: u64 = PureCapiNames.c5(api[45], b, 33, rhsV, PureCapiNames.c3(api[24], ty, 0, 0), em)
+            let ok: u64 = (op == 47 || op == 48) ? PureCapiDecl.buildSignedNoOverflowGuard(api, ct, tyId: tyId, ty: ty, lhsV: lhsV, rhsV: rhsV, nz: nz) : nz
+            PureCapiDecl.emitTrapGuard(api, &ct, fnVal: fnVal, &bbs, condOk: ok)
         }
-        PureCapiDecl.emitTrapGuard(api, &ct, fnVal: fnVal, &bbs, condOk: ok)
         PureCapiNames.c4(api[op >= 47 ? ((17 +% op) as usize) : ((30 +% op) as usize)], b, lhsV, rhsV, em)
     }
 
@@ -388,20 +401,14 @@ pub struct PureCapiDecl {
         let safeTy: u32 = tyId == 0 ? 5 : tyId
         let ty: u64 = PureCapiNames.tyOf(ct, safeTy)
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
-        if op == 1 {
-            return PureCapiNames.c3(api[24], ty, aux, 0)
-        }
+        if op == 1 { return PureCapiNames.c3(api[24], ty, aux, 0) }
         if op == 2 {
             let al: u64 = PureCapiDecl.buildEntryAlloca(api, ct, fnVal: fnVal, ty: ty, count: 0)
             let ab: u64 = PureCapiDecl.scalarAlign(safeTy)
-            if ab > 1 {
-                let _aa: u64 = PureCapiNames.c2(api[68], al, ab)
-            }
+            if ab > 1 { let _aa: u64 = PureCapiNames.c2(api[68], al, ab) }
             return al
         }
-        if op == 3 {
-            return PureCapiNames.c4(api[33], b, ty, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, 6), em)
-        }
+        if op == 3 { return PureCapiNames.c4(api[33], b, ty, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, 6), em) }
         if op == 4 {
             let _s: u64 = PureCapiNames.c3(api[34], b, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, safeTy), PureCapiDecl.resolveOp(api, ct, fnVal, vregs, rhs, 6))
             return 0

@@ -148,9 +148,10 @@ pub struct SelfHostCheck {
         if ownErrs > 0 && rep.count >= 3 {
             rep[2] = rep[2] +% ownErrs
         }
+        let isTestFn: bool = (AstArena.nodeKind(ast, functionNode) != AstKind.funDeclaration())
         if rep.count >= 7 {
             let fnAux: u32 = AstArena.nodeAux(ast, functionNode)
-            rep[6] = ((fnAux & Wire.funDivFlag()) != 0 ? 1 : 0) | ((fnAux & 256) != 0 ? 2 : 0)
+            rep[6] = isTestFn ? 0 : (((fnAux & Wire.funDivFlag()) != 0 ? 1 : 0) | ((fnAux & 256) != 0 ? 2 : 0))
         }
         let body: u32 = AstArena.nodeB(ast, functionNode)
         if body != 0 {

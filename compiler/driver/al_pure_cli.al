@@ -440,7 +440,7 @@ pub struct PureCli {
         var parsed = Span<u64>(stack: 8)
         PureCliAux.parseCliArgs(argc: argc, argv, modeCode: modeCode, &parsed)
         var preThread = Span<u64>(stack: 1)
-        var preBuf = Span<u64>(stack: 116)
+        var preBuf = Span<u64>(stack: 124)
         PurePar.beginLlvmPreload(modeCode: modeCode, &preThread, &preBuf)
         var pathPool = Span<u8>.allocate(count: 131_072)
         var pathOffs = Span<u32>(stack: 1024)

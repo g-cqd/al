@@ -113,7 +113,7 @@ pub struct PureLlvm {
     }
 
     private static fun featuresForTarget(_ targetCode: u32) -> Str {
-        targetCode == 2 ? "+simd128" : ""
+        targetCode == 2 ? "+simd128,+bulk-memory,+sign-ext,+mutable-globals,+nontrapping-fptoint" : ""
     }
 
     /// Maps optimization level (`0..3`) to LLVM New Pass Manager pipeline string.
@@ -245,7 +245,7 @@ pub struct PureLlvm {
         _ binPool: Span<u64>, _ binMeta: Span<u32>
     ) -> u64 {
         let modVal: u64 = unsafe { UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(api[0]), unsafe { UnsafeRawBuffer.pointerToU64("al_pure_bin") }, ctx) }
-        var ct = Span<u64>(stack: 34)
+        var ct = Span<u64>(stack: 36)
         PureCapiRt.initModule(api, ctx: ctx, modVal: modVal, shardMode: cfg[3] | ((cfg[5] & 12) << 2) | ((cfg[5] & 16) << 2) | ((cfg[5] & 32) << 2), &ct)
         var fnMap = Span<u64>.allocate(count: 8192)
         ct[31] = unsafe { UnsafeRawBuffer.pointerToU64(fnMap.ptr) }
@@ -303,7 +303,7 @@ pub struct PureLlvm {
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>,
         _ binPool: Span<u64>, _ binMeta: Span<u32>
     ) -> u64 {
-        var api = Span<u64>(stack: 112)
+        var api = Span<u64>(stack: 120)
         if !PureCapiRt.loadApi(lib, &api) {
             PureFS.printStr("al-pure-llvm: C-API symbol load failed\n")
             return 0

@@ -53,6 +53,20 @@ pub struct PureCapiRtCore {
         api[31] = PureCapiRtCore.sym(lib, "LLVMBuildAlloca")
     }
 
+    private static fun loadPart2Tail(_ lib: Str, api: inout Span<u64>) {
+        api[104] = PureCapiRtCore.sym(lib, "LLVMDeleteFunction")
+        api[105] = PureCapiRtCore.sym(lib, "LLVMGetLinkage")
+        api[106] = PureCapiRtCore.sym(lib, "LLVMIsDeclaration")
+        api[107] = PureCapiRtCore.sym(lib, "LLVMIsAConstantInt")
+        api[108] = PureCapiRtCore.sym(lib, "LLVMConstIntGetSExtValue")
+        api[109] = PureCapiRtCore.sym(lib, "LLVMSetMetadata")
+        api[110] = PureCapiRtCore.sym(lib, "LLVMGetMDKindIDInContext")
+        api[111] = PureCapiRtCore.sym(lib, "LLVMMDStringInContext2")
+        api[112] = PureCapiRtCore.sym(lib, "LLVMMDNodeInContext2")
+        api[113] = PureCapiRtCore.sym(lib, "LLVMValueAsMetadata")
+        api[114] = PureCapiRtCore.sym(lib, "LLVMMetadataAsValue")
+    }
+
     pub static fun loadPart2(_ lib: Str, api: inout Span<u64>) {
         api[32] = PureCapiRtCore.sym(lib, "LLVMBuildArrayAlloca")
         api[33] = PureCapiRtCore.sym(lib, "LLVMBuildLoad2")
@@ -126,16 +140,14 @@ pub struct PureCapiRtCore {
         api[101] = PureCapiRtCore.sym(lib, "LLVMGetFirstFunction")
         api[102] = PureCapiRtCore.sym(lib, "LLVMGetNextFunction")
         api[103] = PureCapiRtCore.sym(lib, "LLVMGetFirstUse")
-        api[104] = PureCapiRtCore.sym(lib, "LLVMDeleteFunction")
-        api[105] = PureCapiRtCore.sym(lib, "LLVMGetLinkage")
-        api[106] = PureCapiRtCore.sym(lib, "LLVMIsDeclaration")
+        PureCapiRtCore.loadPart2Tail(lib, &api)
     }
 
-    /// Loads all 107 LLVM C-API symbols from `lib` into `api[0..107]`. Returns `false` if any is missing.
+    /// Loads all 115 LLVM C-API symbols from `lib` into `api[0..115]`. Returns `false` if any is missing.
     pub static fun loadApi(_ lib: Str, api: inout Span<u64>) -> bool {
         PureCapiRtCore.loadPart1(lib, &api)
         PureCapiRtCore.loadPart2(lib, &api)
-        for i in 0..107 {
+        for i in 0..115 {
             if api[i] == 0 {
                 return false
             }
@@ -183,11 +195,15 @@ pub struct PureCapiRtCore {
         (id >= 1 && id <= 5) || id == 14 || id == 15 || id == 16 || id == 17
     }
 
-    /// Attaches `nounwind`, conditional `willreturn` (suppressed when `flags & 8` = `effects div`), and scalar `noundef`.
+    /// Attaches `nounwind`, conditional `willreturn` (`(flags & 8) == 0`), `inlinehint` (`(flags & 32) != 0`),
+    /// and scalar `noundef` attributes to `fnVal`.
     pub static fun attachFnAttrs(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, flags: u32, retId: u32, pLim: usize, w3: u64, w4: u64) {
         let _sa: u64 = PureCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, ct[16])
         if (flags & 8) == 0 {
             let _sw: u64 = PureCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, ct[20])
+        }
+        if (flags & 32) != 0 && ct.count >= 34 && ct[33] != 0 {
+            let _si: u64 = PureCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, ct[33])
         }
         if PureCapiRtCore.isScalarNoundef(retId) {
             let _sr: u64 = PureCapiRtCore.c3(api[9], fnVal, 0, ct[21])
@@ -197,6 +213,22 @@ pub struct PureCapiRtCore {
             if PureCapiRtCore.isScalarNoundef(tid) {
                 let _sp: u64 = PureCapiRtCore.c3(api[9], fnVal, (pi +% 1) as u64, ct[21])
             }
+        }
+    }
+
+    private static fun initProfAndInlineMeta(_ api: Span<u64>, ctx: u64, ct: inout Span<u64>) {
+        if ct.count >= 34 {
+            let ihk: u64 = PureCapiRtCore.c2(api[7], unsafe { UnsafeRawBuffer.pointerToU64("inlinehint") }, 10)
+            ct[33] = ihk != 0 ? PureCapiRtCore.c3(api[8], ctx, ihk, 0) : 0
+        }
+        if ct.count >= 36 && api.count >= 115 && api[114] != 0 {
+            ct[34] = PureCapiRtCore.c3(api[110], ctx, unsafe { UnsafeRawBuffer.pointerToU64("prof") }, 4)
+            var ops = Span<u64>(stack: 3)
+            ops[0] = PureCapiRtCore.c3(api[111], ctx, unsafe { UnsafeRawBuffer.pointerToU64("branch_weights") }, 14)
+            ops[1] = PureCapiRtCore.c1(api[113], PureCapiRtCore.c3(api[24], ct[4], 2000, 0))
+            ops[2] = PureCapiRtCore.c1(api[113], PureCapiRtCore.c3(api[24], ct[4], 1, 0))
+            let mdNode: u64 = PureCapiRtCore.c3(api[112], ctx, unsafe { UnsafeRawBuffer.pointerToU64(ops.ptr) }, 3)
+            ct[35] = PureCapiRtCore.c2(api[114], ctx, mdNode)
         }
     }
 
@@ -256,6 +288,7 @@ pub struct PureCapiRtCore {
         ct[27] = PureCapiRtCore.c2(api[73], ct[4], 4)
         ct[28] = PureCapiRtCore.c2(api[73], ct[5], 2)
         if ct.count >= 33 { ct[32] = PureCapiRtCore.c2(api[73], ct[24], 4) }
+        PureCapiRtCore.initProfAndInlineMeta(api, ctx: ctx, &ct)
     }
 
 }
