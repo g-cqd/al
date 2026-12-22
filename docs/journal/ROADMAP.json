@@ -181,6 +181,16 @@
       "exit_criteria": "3-Compiler Wheeler DDC bit-identical fixed point green, 555/555 files 0 lint violations & 0 files >500L, 434/434 al_tests/run_all.sh PASS, 12/12 examples PASS, 11/11 cache PASS, 9/9 test_devtools_e2e.sh PASS, live E2E verification of al lsp 1.2, scripts/gate.sh all 10 steps green.",
       "entries": ["J-024"],
       "studies": ["S-01", "S-06", "S-08", "S-10", "S-21"]
+    },
+    {
+      "id": "P14",
+      "name": "Phase 15 — Stages 1–8 bSOTA Execution: By-Ptr Const-Self, 79.1% Compiler Tests, al lsp 1.3, 7 Collections, std/process, @derive(Codable), for-await Async & Instant ORC JIT Scripting (488/488 PASS)",
+      "window": "2026-12-23",
+      "status": "shipped",
+      "objective": "Execute all 8 stages of the 5-Pass bSOTA roadmap (docs/research/28-stdlib-scripting-bsota-5pass.md): readonly const-self by-ptr + undef aggregate padding, 79.1% compiler tests + final pure std/ proven mod upgrades, al lsp 1.3 + HTML doc + executable mutate, 7 optimized collections, proven std/process + VerifiedView + JSON/Proto codecs + @derive(Codable), for-await + proven std/concurrency/async, and instant ORC LLJIT scripting (shebang, al -e, al repl).",
+      "exit_criteria": "3-Compiler Wheeler DDC bit-identical fixed point green, 579/579 files 0 lint violations & 0 files >500L, 488/488 al_tests/run_all.sh PASS, 12/12 examples PASS, 11/11 cache PASS, 9/9 test_devtools_e2e.sh PASS, scripts/gate.sh all 10 steps green.",
+      "entries": ["J-025"],
+      "studies": ["S-01", "S-06", "S-08", "S-10", "S-21"]
     }
   ]
 }
