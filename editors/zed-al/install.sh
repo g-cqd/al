@@ -8,7 +8,7 @@ ZED_INST="$ZED_EXT_ROOT/installed/al"
 ZED_WORK="$ZED_EXT_ROOT/work/al"
 
 LLVM_CLANG="${LLVM_CLANG:-/opt/homebrew/opt/llvm/bin/clang}"
-WASM_LD="${WASM_LD:-$(command -v wasm-ld || echo "$HOME/.swiftly/bin/wasm-ld")}"
+WASM_LD="${WASM_LD:-$(command -v wasm-ld || echo /opt/homebrew/opt/lld/bin/wasm-ld)}"
 TS_CLI="${TS_CLI:-$(command -v tree-sitter || echo /opt/homebrew/bin/tree-sitter)}"
 WASM_TOOLS="${WASM_TOOLS:-$(command -v wasm-tools || echo /opt/homebrew/bin/wasm-tools)}"
 
