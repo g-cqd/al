@@ -8,6 +8,7 @@ mod compiler.driver.al_pure_par
 
 use compiler.driver.al_pure_cache
 use compiler.driver.al_pure_capi_rt
+use compiler.driver.al_pure_fe_par
 use compiler.driver.al_pure_fs
 use compiler.driver.al_pure_llvm
 use compiler.parser.cursor
@@ -35,7 +36,7 @@ pub struct PurePar {
         let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(unsafe { UnsafeRawBuffer.u64ToPointer(unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 9) }) }, 2048) }
         let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(unsafe { UnsafeRawBuffer.u64ToPointer(unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 10) }) }, 8_388_608) }
         let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(unsafe { UnsafeRawBuffer.u64ToPointer(unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 11) }) }, 8224) }
-        let binPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(unsafe { UnsafeRawBuffer.u64ToPointer(unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 12) }) }, 4_194_304) }
+        let binPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(unsafe { UnsafeRawBuffer.u64ToPointer(unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 12) }) }, 16_777_216) }
         let binMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(unsafe { UnsafeRawBuffer.u64ToPointer(unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 13) }) }, 2048) }
         var unitMeta: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(unsafe { UnsafeRawBuffer.u64ToPointer(unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 14) }) }, 4096) }
         let api: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(unsafe { UnsafeRawBuffer.u64ToPointer(unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 15) }) }, 104) }
@@ -90,124 +91,6 @@ pub struct PurePar {
             }
         }
         p
-    }
-
-    private static fun writeCachedPath(_ cacheDir: Str, h0: u64, h1: u64, pathBuf: inout Span<u8>, at off: usize) {
-        let n: usize = PureFS.strLength(cacheDir)
-        var p: usize = off
-        for i in 0..n {
-            if p +% 42 < pathBuf.count {
-                pathBuf[p] = unsafe { UnsafeRawBuffer.stringByte(cacheDir, at: i as u64) }
-                p = p +% 1
-            }
-        }
-        if p +% 40 <= pathBuf.count {
-            pathBuf[p] = 47
-            pathBuf[p +% 1] = 97
-            pathBuf[p +% 2] = 108
-            pathBuf[p +% 3] = 95
-            p = PurePar.putHex64(h0, &pathBuf, at: p +% 4)
-            p = PurePar.putHex64(h1, &pathBuf, at: p)
-            pathBuf[p] = 46
-            pathBuf[p +% 1] = 111
-            pathBuf[p +% 2] = 0
-        }
-    }
-
-    private static fun writeTempShardPath(_ outExe: Str, shardIdx: usize, pathBuf: inout Span<u8>, at off: usize) {
-        let n: usize = PureFS.strLength(outExe)
-        var p: usize = off
-        for i in 0..n {
-            if p +% 12 < pathBuf.count {
-                pathBuf[p] = unsafe { UnsafeRawBuffer.stringByte(outExe, at: i as u64) }
-                p = p +% 1
-            }
-        }
-        if p +% 8 <= pathBuf.count {
-            pathBuf[p] = 46
-            pathBuf[p +% 1] = 115
-            pathBuf[p +% 2] = (48 +% (shardIdx & 7)) as u8
-            pathBuf[p +% 3] = 46
-            pathBuf[p +% 4] = 111
-            pathBuf[p +% 5] = 0
-        }
-    }
-
-    private static fun hashTokenBytes(_ srcPool: Span<u8>, base: usize, len: usize, hOut: inout Span<u64>) {
-        var h0: u64 = hOut[0]
-        var h1: u64 = hOut[1]
-        var acc: u64 = 0
-        var sh: u64 = 0
-        for j in 0..len {
-            acc = acc | ((srcPool[base +% j] as u64) << sh)
-            sh = sh +% 8
-            if sh == 64 {
-                h0 = PurePar.mixA(h0, acc)
-                h1 = PurePar.mixB(h1, acc)
-                acc = 0
-                sh = 0
-            }
-        }
-        if sh > 0 {
-            h0 = PurePar.mixA(h0, acc)
-            h1 = PurePar.mixB(h1, acc)
-        }
-        hOut[0] = h0
-        hOut[1] = h1
-    }
-
-    private static fun hashFileTokens(
-        _ srcPool: Span<u8>, sOff: usize, sLen: usize, _ tokPool: Span<u64>, tO: usize, tC: usize,
-        hOut: inout Span<u64>
-    ) {
-        for k in 0..tC {
-            let tok: u64 = tokPool[tO +% k]
-            let kind = tokenKind(tok) as u64
-            if kind == 0 { break }
-            let len: usize = tokenLength(tok)
-            let off: usize = tokenOffset(tok)
-            hOut[0] = PurePar.mixA(hOut[0], (kind << 32) | (len as u64))
-            hOut[1] = PurePar.mixB(hOut[1], (len as u64) ^ (kind << 16))
-            if off +% len <= sLen {
-                PurePar.hashTokenBytes(srcPool, base: sOff +% off, len: len, &hOut)
-            }
-        }
-    }
-
-    /// Computes a comment- and whitespace-invariant 128-bit unit key over `(optLevel, shardMode, apiH, binPool, non-trivia tokens)`.
-    private static fun computeUnitHash(
-        _ cfg: Span<u32>, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>,
-        _ tokPool: Span<u64>, _ fileMeta: Span<u32>, _ binPool: Span<u64>, _ binMeta: Span<u32>,
-        _ apiH: Span<u64>, outH: inout Span<u64>
-    ) {
-        let optLevel = cfg[0] as u64
-        let shardMode = cfg[1] as u64
-        let tTests: u64 = shardMode == 1 ? (cfg[2] as u64) : 0
-        let fStart = cfg[4] as usize
-        let fEnd = cfg[5] as usize
-        var h = Span<u64>(stack: 2)
-        h[0] = PurePar.mixA(apiH[0] ^ 0xA126_0002_5448_BEEF, (optLevel << 32) | (shardMode << 16) | tTests)
-        h[1] = PurePar.mixB(apiH[1] ^ 0xCAFE_BABE_1337_D00D, (shardMode << 32) | ((fEnd -% fStart) as u64))
-        for idx in fStart..fEnd {
-            let fi = order[idx] as usize
-            let sOff = srcMeta[fi *% 2] as usize
-            let sLen = srcMeta[fi *% 2 +% 1] as usize
-            let mBase: usize = idx *% 8
-            let tO = fileMeta[mBase] as usize
-            let tC = fileMeta[mBase +% 1] as usize
-            let bO = binMeta[idx *% 2] as usize
-            let bW = binMeta[idx *% 2 +% 1] as usize
-            h[0] = PurePar.mixA(h[0], bW as u64)
-            h[1] = PurePar.mixB(h[1], (bW as u64) ^ 0x9E37_79B9)
-            for k in 0..bW {
-                let w: u64 = binPool[bO +% k]
-                h[0] = PurePar.mixA(h[0], w)
-                h[1] = PurePar.mixB(h[1], w ^ (k as u64))
-            }
-            PurePar.hashFileTokens(srcPool, sOff: sOff, sLen: sLen, tokPool, tO: tO, tC: tC, &h)
-        }
-        outH[0] = h[0]
-        outH[1] = h[1]
     }
 
     /// Body-invariant API hash of `SemaTable` (`syms`): masks out `ownerToken` (`syms[sb+1] >> 32`)
@@ -278,41 +161,50 @@ pub struct PurePar {
         _ sharedPtrs: Span<u64>, hcfg: inout Span<u32>, _ apiH: Span<u64>,
         pathBuf: inout Span<u8>, objPtrs: inout Span<u64>, unitMeta: inout Span<u64>, manifestH: inout Span<u64>
     ) -> u32 {
-        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(sharedPtrs[0]), 1024) }
-        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(UnsafeRawBuffer.u64ToPointer(sharedPtrs[1]), 12_582_912) }
-        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(sharedPtrs[2]), 2048) }
-        let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(sharedPtrs[3]), 8_388_608) }
-        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(sharedPtrs[4]), 8224) }
-        let binPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(sharedPtrs[5]), 4_194_304) }
-        let binMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(sharedPtrs[6]), 2048) }
-        var shH = Span<u64>(stack: 2)
-        var hits: u32 = 0
         for u in 0..numUnits {
-            let pOff: usize = u *% 128
-            if hasCache {
-                hcfg[1] = u == 0 ? 1 : 2
-                hcfg[4] = bounds[u]
-                hcfg[5] = bounds[u +% 1]
-                PurePar.computeUnitHash(hcfg, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, apiH, &shH)
-                PurePar.writeCachedPath(cacheDir, h0: shH[0], h1: shH[1], &pathBuf, at: pOff)
-                manifestH[0] = PurePar.mixA(manifestH[0], shH[0])
-                manifestH[1] = PurePar.mixB(manifestH[1], shH[1])
-                manifestH[2] = PurePar.mixA(manifestH[2], shH[0] ^ (u as u64))
-                manifestH[3] = PurePar.mixB(manifestH[3], shH[1] +% (u as u64))
-            } else {
-                PurePar.writeTempShardPath(outExe, shardIdx: u, &pathBuf, at: pOff)
-            }
-            let objSlice: Span<u8> = pathBuf[pOff..(pOff +% 128)]
-            let addr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(objSlice.ptr) }
-            objPtrs[u] = addr
-            let isHit: bool = hasCache && PureCache.verifyCachedObject(objSlice.ptr)
             let ub: usize = u *% 4
             unitMeta[ub] = bounds[u] as u64
             unitMeta[ub +% 1] = bounds[u +% 1] as u64
-            unitMeta[ub +% 2] = addr
-            unitMeta[ub +% 3] = isHit ? 1 : 0
-            if isHit { hits = hits +% 1 }
+            unitMeta[ub +% 2] = 0
+            unitMeta[ub +% 3] = 0
         }
+        var unitHashes = Span<u64>.allocate(count: (numUnits +% 1) *% 2)
+        var strPair = Span<u64>(stack: 2)
+        strPair[0] = unsafe { UnsafeRawBuffer.pointerToU64(cacheDir) }
+        strPair[1] = unsafe { UnsafeRawBuffer.pointerToU64(outExe) }
+        var tmpl = Span<u64>(stack: 18)
+        tmpl[0] = 3
+        tmpl[3] = numUnits as u64
+        tmpl[4] = ((hcfg[0] as u64) << 32) | (hcfg[2] as u64)
+        tmpl[5] = hasCache ? 1 : 0
+        tmpl[6] = sharedPtrs[0]
+        tmpl[7] = sharedPtrs[1]
+        tmpl[8] = sharedPtrs[2]
+        tmpl[9] = sharedPtrs[3]
+        tmpl[10] = unsafe { UnsafeRawBuffer.pointerToU64(pathBuf.ptr) }
+        tmpl[11] = unsafe { UnsafeRawBuffer.pointerToU64(unitMeta.ptr) }
+        tmpl[12] = sharedPtrs[4]
+        tmpl[13] = unsafe { UnsafeRawBuffer.pointerToU64(apiH.ptr) }
+        tmpl[14] = sharedPtrs[5]
+        tmpl[15] = sharedPtrs[6]
+        tmpl[16] = unsafe { UnsafeRawBuffer.pointerToU64(unitHashes.ptr) }
+        tmpl[17] = unsafe { UnsafeRawBuffer.pointerToU64(strPair.ptr) }
+        PureFePar.dispatch(tmpl, itemCount: numUnits)
+        var hits: u32 = 0
+        for u in 0..numUnits {
+            let ub: usize = u *% 4
+            objPtrs[u] = unitMeta[ub +% 2]
+            if unitMeta[ub +% 3] != 0 { hits = hits +% 1 }
+            if hasCache {
+                let h0: u64 = unitHashes[u *% 2]
+                let h1: u64 = unitHashes[u *% 2 +% 1]
+                manifestH[0] = PurePar.mixA(manifestH[0], h0)
+                manifestH[1] = PurePar.mixB(manifestH[1], h1)
+                manifestH[2] = PurePar.mixA(manifestH[2], h0 ^ (u as u64))
+                manifestH[3] = PurePar.mixB(manifestH[3], h1 +% (u as u64))
+            }
+        }
+        unitHashes.deallocate()
         hits
     }
 
@@ -334,12 +226,28 @@ pub struct PurePar {
             for j in 0..7 { tasks[b +% 7 +% j] = sharedPtrs[j] }
             tasks[b +% 14] = unitMetaAddr
             tasks[b +% 15] = apiAddr
+            threads[w] = 0
             if w > 0 {
                 let tSlice: Span<u64> = tasks[b..(b +% 16)]
                 let thSlice: Span<u64> = threads[w..(w +% 1)]
-                let _pc: i32 = pthread_create(thSlice.ptr, nullPtr, workerFn, tSlice.ptr)
+                if pthread_create(thSlice.ptr, nullPtr, workerFn, tSlice.ptr) != 0 {
+                    threads[w] = 0
+                    let _fi: Str = PurePar.shardWorker(tSlice.ptr)
+                }
             }
         }
+    }
+
+    private static fun collectUnitResults(numUnits: usize, hasCache: bool, _ unitMeta: Span<u64>) -> i32 {
+        var anyErr: i32 = 0
+        for u in 0..numUnits {
+            let st: u64 = unitMeta[u *% 4 +% 3]
+            if st >= 200 && anyErr == 0 { anyErr = ((st >> 1) -% 100) as i32 }
+            if anyErr == 0 && hasCache && st == 2 {
+                let _ws: bool = PureCache.writeObjectSidecar(unsafe { UnsafeRawBuffer.u64ToPointer(unitMeta[u *% 4 +% 2]) })
+            }
+        }
+        anyErr
     }
 
     private static fun compileMissedUnits(
@@ -366,16 +274,10 @@ pub struct PurePar {
         let t0: Span<u64> = tasks[0..16]
         let _w0: Str = PurePar.shardWorker(t0.ptr)
         let nullPtr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(0) }
-        for w in 1..numWorkers { let _pj: i32 = pthread_join(threads[w], nullPtr) }
-        var anyErr: i32 = 0
-        for u in 0..numUnits {
-            let st: u64 = unitMeta[u *% 4 +% 3]
-            if st >= 200 && anyErr == 0 { anyErr = ((st >> 1) -% 100) as i32 }
-            if anyErr == 0 && hasCache && st == 2 {
-                let _ws: bool = PureCache.writeObjectSidecar(unsafe { UnsafeRawBuffer.u64ToPointer(unitMeta[u *% 4 +% 2]) })
-            }
+        for w in 1..numWorkers {
+            if threads[w] != 0 { let _pj: i32 = pthread_join(threads[w], nullPtr) }
         }
-        anyErr
+        PurePar.collectUnitResults(numUnits: numUnits, hasCache: hasCache, unitMeta)
     }
 
     private static fun formatManifestHex(_ manifestH: Span<u64>, hexOut: inout Span<u8>) {
@@ -432,7 +334,7 @@ pub struct PurePar {
         sharedPtrs[4] = unsafe { UnsafeRawBuffer.pointerToU64(fileMeta.ptr) }
         sharedPtrs[5] = unsafe { UnsafeRawBuffer.pointerToU64(binPool.ptr) }
         sharedPtrs[6] = unsafe { UnsafeRawBuffer.pointerToU64(binMeta.ptr) }
-        var pathBuf = Span<u8>.allocate(count: (numUnits +% 1) *% 128)
+        var pathBuf = Span<u8>.allocate(count: (numUnits +% 1) *% 256)
         var objPtrs = Span<u64>.allocate(count: numUnits +% 1)
         var unitMeta = Span<u64>.allocate(count: (numUnits +% 1) *% 4)
         var hcfg = Span<u32>(stack: 8)

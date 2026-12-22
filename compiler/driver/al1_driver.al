@@ -31,6 +31,23 @@ use compiler.verify.sat_rup
 
 /// Stage-1 pure-`al` single-parse compiler driver (`al1`).
 pub struct Al1Driver {
+    /// Lexes & parses `src` into disjoint `(toks, ast, extra)` slices WITHOUT touching `syms` (100% thread-safe for parallel Phase S3!).
+    pub static fun lexAndParseOnly(
+        _ src: Span<u8>,
+        toks: inout Span<u64>,
+        scratch: inout Span<u8>,
+        ast: inout Span<u32>,
+        extra: inout Span<u32>,
+        st: inout Span<u32>
+    ) -> u32 {
+        let tn: usize = al_lex_tokenize(src, &toks, &scratch)
+        if tn == 0 {
+            if st.count >= 4 { st[3] = 1 }
+            return 0
+        }
+        AstModParser.parseModule(src, toks, &ast, &extra, &st)
+    }
+
     /// Lexes & parses `src` into `ast`/`extra` and pre-registers only its top-level `struct`/`enum` type names.
     pub static fun parseOnly(
         _ src: Span<u8>,

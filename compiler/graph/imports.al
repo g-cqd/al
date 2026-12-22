@@ -1,96 +1,163 @@
-/// Pure-`al` Zero-Allocation `use`-Import Discovery Scanner (SH10).
+/// Pure-`al` Zero-Allocation `use`-Import Discovery Scanner (SH10 / S3).
 ///
-/// Scans top-level `use a.b.c` declarations directly from tokenized `.al` source and writes
-/// newline-delimited relative `.al` file paths (`std.*` -> `std/*.al`, `a.b.c` -> `a/b/c.al`)
-/// into `out[0..cur[0])` without heap allocation.
+/// Scans top-level `use a.b.c` declarations directly from raw `.al` source bytes in a single
+/// zero-lex pass (skipping `//` comments, `"..."` strings, and nested `{...}` blocks) and writes
+/// newline-delimited relative `.al` file paths (`al.std.x` -> `std/x.al`, `a.b.c` -> `a/b/c.al`)
+/// into `out[0..cur[0])` without heap allocation or redundant tokenization.
 mod compiler.graph.imports
 
-use compiler.ast.arena
 use compiler.emit.c11_buf
-use compiler.lexer.lexer
-use compiler.lexer.scanners
-use compiler.lexer.token
-use compiler.parser.cursor
 
 /// Pure-`al` top-level `use`-import extractor feeding `SelfHostGraph.kahn_topo_sort`.
 pub struct ImportScanner {
-    private static fun emitSegment(
-        _ src: Span<u8>, _ tok: u64, isFirst: bool, out: inout Span<u8>, cur: inout Span<u32>
-    ) {
-        if isFirst && AstArena.tokenIsWord(src, tok, 0x647473, len: 3) {
-            C11Buf.putW(&out, &cur, 0x647473, len: 3) // "std"
-            return
-        }
-        C11Buf.putSlice(src, off: tokenOffset(tok), len: tokenLength(tok), &out, &cur)
+    private static fun isIdentByte(_ b: u8) -> bool {
+        (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || (b >= 48 && b <= 57) || b == 95
     }
 
-    private static fun scanOneUse(
-        _ src: Span<u8>, _ tokens: Span<u64>, startI: usize, tn: usize,
-        out: inout Span<u8>, cur: inout Span<u32>
-    ) -> usize {
-        var i: usize = startI
-        if i +% 1 < tn && AstArena.tokenIsWord(src, tokens[i], 0x6C61, len: 2) && tokenKind(tokens[i +% 1]) == 42 {
-            i = i +% 2
-        }
-        var emitted: u32 = 0
-        for _ in 0..16 {
-            if i >= tn || tokenKind(tokens[i]) == 0 || tokenKind(tokens[i]) == 33 {
-                break
-            }
-            if emitted > 0 { // '/'
-                C11Buf.putB(&out, &cur, 47)
-            }
-            ImportScanner.emitSegment(src, tokens[i], isFirst: emitted == 0, &out, &cur)
-            emitted = emitted +% 1
+    private static fun isSpace(_ b: u8) -> bool {
+        b == 32 || b == 9 || b == 13
+    }
+
+    private static fun skipLine(_ src: Span<u8>, from pos: usize) -> usize {
+        var i: usize = pos
+        let n: usize = src.count
+        for i < n limit 65_536 {
+            let b: u8 = src[i]
             i = i +% 1
-            if i >= tn || tokenKind(tokens[i]) != 42 {
-                break
-            }
-            i = i +% 1
-        }
-        if emitted > 0 { // ".al\n"
-            C11Buf.putW(&out, &cur, 0x0A6C612E, len: 4)
+            if b == 10 { break }
         }
         i
     }
 
-    /// Scans `src` for top-level `use` imports and writes `\n`-terminated `.al` paths into `out`.
+    private static fun skipChar(_ src: Span<u8>, from pos: usize) -> usize {
+        let n: usize = src.count
+        if pos +% 3 < n && src[pos +% 1] == 92 && src[pos +% 3] == 39 { return pos +% 4 }
+        if pos +% 2 < n && src[pos +% 2] == 39 { return pos +% 3 }
+        pos +% 1
+    }
+
+    private static fun skipString(_ src: Span<u8>, from pos: usize) -> usize {
+        var i: usize = pos +% 1
+        let n: usize = src.count
+        for i < n limit 65_536 {
+            let b: u8 = src[i]
+            if b == 92 && i +% 1 < n {
+                i = i +% 2
+            } else {
+                i = i +% 1
+                if b == 34 { break }
+            }
+        }
+        i
+    }
+
+    private static fun readIdentEnd(_ src: Span<u8>, from pos: usize) -> usize {
+        var i: usize = pos
+        let n: usize = src.count
+        for i < n && ImportScanner.isIdentByte(src[i]) limit 128 { i = i +% 1 }
+        i
+    }
+
+    private static fun skipSpacesAndAlPrefix(_ src: Span<u8>, from pos: usize) -> usize {
+        var i: usize = pos
+        let n: usize = src.count
+        for i < n && ImportScanner.isSpace(src[i]) limit 64 { i = i +% 1 }
+        if i +% 2 < n && src[i] == 97 && src[i +% 1] == 108 && src[i +% 2] == 46 { return i +% 3 }
+        i
+    }
+
+    private static fun parseUsePath(_ src: Span<u8>, start: usize, out: inout Span<u8>, cur: inout Span<u32>) -> usize {
+        var i: usize = ImportScanner.skipSpacesAndAlPrefix(src, from: start)
+        let n: usize = src.count
+        var emitted: u32 = 0
+        for _seg in 0..16 {
+            let segEnd: usize = ImportScanner.readIdentEnd(src, from: i)
+            if segEnd == i { break }
+            if emitted > 0 { C11Buf.putB(&out, &cur, 47) }
+            C11Buf.putSlice(src, off: i, len: segEnd -% i, &out, &cur)
+            emitted = emitted +% 1
+            i = segEnd
+            if i >= n || src[i] != 46 { break }
+            i = i +% 1
+        }
+        if emitted > 0 { C11Buf.putW(&out, &cur, 0x0A6C612E, len: 4) }
+        i
+    }
+
+    private static fun isUseKeywordAt(_ src: Span<u8>, at i: usize) -> bool {
+        let n: usize = src.count
+        i +% 3 < n && src[i] == 117 && src[i +% 1] == 115 && src[i +% 2] == 101 && ImportScanner.isSpace(src[i +% 3])
+    }
+
+    private static fun trySkipTrivia(_ src: Span<u8>, i: usize, atLine: inout Span<u8>) -> usize {
+        let n: usize = src.count
+        let b: u8 = src[i]
+        if b == 47 && i +% 1 < n && src[i +% 1] == 47 {
+            atLine[0] = 1
+            return ImportScanner.skipLine(src, from: i +% 2)
+        }
+        if b == 39 {
+            atLine[0] = 0
+            return ImportScanner.skipChar(src, from: i)
+        }
+        if b == 34 {
+            atLine[0] = 0
+            return ImportScanner.skipString(src, from: i)
+        }
+        0
+    }
+
+    private static fun tryParseTopUse(_ src: Span<u8>, i: usize, depth: u32, atLine: u8, out: inout Span<u8>, cur: inout Span<u32>, cnt: inout Span<u32>) -> usize {
+        if depth != 0 || atLine == 0 || !ImportScanner.isUseKeywordAt(src, at: i) { return 0 }
+        let before: u32 = cur[0]
+        let nextI: usize = ImportScanner.parseUsePath(src, start: i +% 4, &out, &cur)
+        if cur[0] > before { cnt[0] = cnt[0] +% 1 }
+        nextI
+    }
+
+    private static fun stepByte(_ src: Span<u8>, i: usize, depth: inout Span<u32>, atLine: inout Span<u8>, out: inout Span<u8>, cur: inout Span<u32>, cnt: inout Span<u32>) -> usize {
+        let nextT: usize = ImportScanner.trySkipTrivia(src, i: i, &atLine)
+        if nextT != 0 { return nextT }
+        let b: u8 = src[i]
+        if b == 123 {
+            depth[0] = depth[0] +% 1
+            atLine[0] = 0
+            return i +% 1
+        }
+        if b == 125 {
+            if depth[0] > 0 { depth[0] = depth[0] -% 1 }
+            atLine[0] = 0
+            return i +% 1
+        }
+        if b == 10 {
+            atLine[0] = 1
+            return i +% 1
+        }
+        if atLine[0] != 0 && ImportScanner.isSpace(b) { return i +% 1 }
+        let nextU: usize = ImportScanner.tryParseTopUse(src, i: i, depth: depth[0], atLine: atLine[0], &out, &cur, &cnt)
+        atLine[0] = 0
+        nextU != 0 ? nextU : (i +% 1)
+    }
+
+    /// Scans `src` directly (ZERO lexing!) for top-level `use` imports and writes `\n`-terminated `.al` paths into `out`.
     /// Returns the number of extracted imports.
     pub static fun extractImports(
         _ src: Span<u8>, toks: inout Span<u64>, scratch: inout Span<u8>,
         out: inout Span<u8>, cur: inout Span<u32>
     ) -> u32 {
-        let tn: usize = al_lex_tokenize(src, &toks, &scratch)
-        if tn == 0 || cur.count == 0 {
-            return 0
-        }
+        let _t: usize = toks.count
+        let _s: usize = scratch.count
+        if cur.count == 0 { return 0 }
         cur[0] = 0
-        var depth: u32 = 0
-        var cnt: u32 = 0
+        var depth = Span<u32>(stack: 1)
+        var cnt = Span<u32>(stack: 1)
+        var atLine = Span<u8>(stack: 1)
+        atLine[0] = 1
         var i: usize = 0
-        for i < tn limit tn {
-            let k: u8 = tokenKind(toks[i])
-            if k == 0 {
-                break
-            }
-            if k == 33 {
-                depth = depth +% 1
-                i = i +% 1
-            } else if k == 34 {
-                if depth > 0 {
-                    depth = depth -% 1
-                }
-                i = i +% 1
-            } else if depth == 0 && k == 2 {
-                let before: u32 = cur[0]
-                i = ImportScanner.scanOneUse(src, toks, startI: i +% 1, tn: tn, &out, &cur)
-                if cur[0] > before {
-                    cnt = cnt +% 1
-                }
-            } else {
-                i = i +% 1
-            }
+        let n: usize = src.count
+        for i < n limit 1_048_576 {
+            i = ImportScanner.stepByte(src, i: i, &depth, &atLine, &out, &cur, &cnt)
         }
-        cnt
+        cnt[0]
     }
 }

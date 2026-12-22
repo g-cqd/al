@@ -175,7 +175,18 @@ pub struct PureFS {
         okB
     }
 
-    private static fun copyImportLine(_ buf: Span<u8>, start: usize, end: usize, dst: inout Span<u8>) -> usize {
+    private static fun findExistingPath(_ candidate: Str, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, n: usize) -> usize {
+        for i in 0..n {
+            let off = pathOffs[i] as usize
+            let existing: Span<u8> = pathPool[off..pathPool.count]
+            if PureFS.strEquals(existing.ptr, candidate) {
+                return i
+            }
+        }
+        0xFFFF_FFFF
+    }
+
+    private static fun copyImportLineRaw(_ buf: Span<u8>, start: usize, end: usize, dst: inout Span<u8>) -> usize {
         var p: usize = 0
         for i in start..end {
             if p +% 1 < dst.count {
@@ -183,10 +194,19 @@ pub struct PureFS {
                 p = p +% 1
             }
         }
-        if p < dst.count {
-            dst[p] = 0
+        if p < dst.count { dst[p] = 0 }
+        p
+    }
+
+    private static fun copyImportLine(
+        _ buf: Span<u8>, start: usize, end: usize, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, pathCount: usize,
+        dst: inout Span<u8>
+    ) -> usize {
+        let p: usize = PureFS.copyImportLineRaw(buf, start: start, end: end, &dst)
+        // Fast path: if `<path>.al` is already registered in `pathPool`, skip `open()`/`close()` syscall completely!
+        if PureFS.findExistingPath(dst.ptr, pathPool, pathOffs, n: pathCount) != 0xFFFF_FFFF {
+            return p +% 1
         }
-        // Support directory umbrella modules (`std/time/mod.al`): if `<path>.al` does not exist, try `<path>/mod.al`.
         let fd: i32 = open(dst.ptr, 0, 0)
         if (fd as u32) < 0x8000_0000 {
             let _c: i32 = close(fd)
@@ -210,16 +230,9 @@ pub struct PureFS {
         _ candidate: Str, pathPool: inout Span<u8>, pathOffs: inout Span<u32>, counts: inout Span<u32>
     ) -> usize {
         let n = counts[0] as usize
-        for i in 0..n {
-            let off = pathOffs[i] as usize
-            let existing: Span<u8> = pathPool[off..pathPool.count]
-            if PureFS.strEquals(existing.ptr, candidate) {
-                return i
-            }
-        }
-        if n >= pathOffs.count {
-            return 0xFFFF_FFFF
-        }
+        let found: usize = PureFS.findExistingPath(candidate, pathPool, pathOffs, n: n)
+        if found != 0xFFFF_FFFF { return found }
+        if n >= pathOffs.count { return 0xFFFF_FFFF }
         let pOff = counts[1] as usize
         pathOffs[n] = pOff as u32
         counts[1] = PureFS.copyStr(candidate, &pathPool, at: pOff) as u32
@@ -244,7 +257,7 @@ pub struct PureFS {
                 e = e +% 1
             }
             if e > p {
-                let _cn: usize = PureFS.copyImportLine(impBuf, start: p, end: e, &cand)
+                let _cn: usize = PureFS.copyImportLine(impBuf, start: p, end: e, pathPool, pathOffs, pathCount: counts[0] as usize, &cand)
                 let depIdx: usize = PureFS.findOrAddPath(cand.ptr, &pathPool, &pathOffs, &counts)
                 let ec = counts[2] as usize
                 if depIdx != 0xFFFF_FFFF && depIdx != fileIdx && ec < edgeFrom.count {
