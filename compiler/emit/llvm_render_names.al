@@ -90,7 +90,7 @@ pub struct LlvmRenderNames {
             case 4, 14 { C11Buf.putW(&out, &cur, 0x323369, len: 3) } // i32
             case 5, 15 { C11Buf.putW(&out, &cur, 0x343669, len: 3) } // i64
             case 6 { C11Buf.putW(&out, &cur, 0x727470, len: 3) } // ptr
-            case 7, 8, 9, 23, 24, 25, 26, 27 { C11Buf.putW(&out, &cur, 0x6E6170735F6C6125, len: 8) } // %al_span
+            case 7, 8, 9, 23, 24, 25, 26, 27, 41, 42, 43 { C11Buf.putW(&out, &cur, 0x6E6170735F6C6125, len: 8) } // %al_span
             case 10 { C11Buf.putW(&out, &cur, 0x79546D766C4C25, len: 7) } // %LlvmTy
             case 11 { C11Buf.putW(&out, &cur, 0x704F6D766C4C25, len: 7) } // %LlvmOp
             case 12 { C11Buf.putW(&out, &cur, 0x6C61566D766C4C25, len: 8) } // %LlvmVal

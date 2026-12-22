@@ -68,10 +68,30 @@ pub struct AstModParser {
         0
     }
 
+    private static fun parseTypeAliasDecl(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, st: inout Span<u32>, flags: u32) -> u32 {
+        let _tk: u32 = AstArena.bump(tokens, &st)
+        let nameTok: u32 = AstArena.bump(tokens, &st)
+        if tokenKind(AstArena.cur(tokens, st)) == 47 {
+            let _eq: u32 = AstArena.bump(tokens, &st)
+        }
+        let targetTy: u32 = AstExprParser.parseType(src, tokens, &ast, &st)
+        let nl: u32 = st[0]
+        if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x6572656877, len: 5) {
+            for tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
+                if st[0] > nl && tokenNewline(AstArena.cur(tokens, st)) { break }
+                let _sk: u32 = AstArena.bump(tokens, &st)
+            }
+        }
+        AstArena.alloc(&ast, &st, kind: AstKind.typeAliasDeclaration(), aux: flags & 1, tok: nameTok, a: targetTy, b: 0)
+    }
+
     private static fun parseTopDeclaration(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         let flags: u32 = AstModParser.parseDeclModifiers(src, tokens, &st)
         let cur: u64 = AstArena.cur(tokens, st)
         let dk: u8 = tokenKind(cur)
+        if dk == 5 {
+            return AstModParser.parseTypeAliasDecl(src, tokens, &ast, &st, flags: flags)
+        }
         if dk == 11 {
             return AstModMembers.parseConstAsFun(src, tokens, &ast, &extra, &st, flags: flags)
         }

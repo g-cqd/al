@@ -129,8 +129,9 @@ pub struct LlvmBinEmit {
         ovTag != 0 ? ((AstArena.nodeToken(ast, functionNode) & 0xFFFFF) | (ovTag << 20)) : AstArena.nodeToken(ast, functionNode)
     }
 
-    private static fun packFnFlags(_ ast: Span<u32>, functionNode: u32, ownerToken: u32) -> u32 {
-        (ownerToken != 0xFFFF_FFFF ? 1 : 0) | ((AstArena.nodeAux(ast, functionNode) & 128) != 0 ? 8 : 0)
+    private static fun packFnFlags(_ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32, ownerToken: u32) -> u32 {
+        let isDiv: bool = (AstArena.nodeAux(ast, functionNode) & Wire.funDivFlag()) != 0 || LlvmProto.hasUnboundedForCond(ast, extra, blockN: AstArena.nodeB(ast, functionNode), depth: 0)
+        (ownerToken != 0xFFFF_FFFF ? 1 : 0) | (isDiv ? 8 : 0)
     }
 
     private static fun checkConstDecl(
@@ -298,7 +299,7 @@ pub struct LlvmBinEmit {
         LlvmObjOps.emitInitOrDefaultReturn(&ir, &bst, isInit: isInit, initSelf: initSelf, expected: returnType)
         LlvmBinEmit.flushMeta(bst, &cur)
         let emitNameTok: u32 = LlvmBinEmit.emitFunNameToken(src, tokens, ast, extra, syms, symCount: bst[25], ownerToken: ownerToken, functionNode: functionNode, pOffset: pOffset, pCount: pCount, specTag: LlvmBinEmit.activeSpecTag(bst))
-        let w0: u64 = LlvmBinEmit.packHeader(flags: LlvmBinEmit.packFnFlags(ast, functionNode: functionNode, ownerToken: ownerToken), returnIdentifier: returnType.id, pCount: pCount, testIdentifier: 0)
+        let w0: u64 = LlvmBinEmit.packHeader(flags: LlvmBinEmit.packFnFlags(ast, extra, functionNode: functionNode, ownerToken: ownerToken), returnIdentifier: returnType.id, pCount: pCount, testIdentifier: 0)
         LlvmBinEmit.writeRecord(w0, (ownerToken as u64) | ((emitNameTok as u64) << 32), (bst[0] as u64) | ((bst[6] as u64) << 32), packed[0], packed[1], ir, cpool, &binaryOutput, &cur)
         LlvmBinEmit.packPendingAsyncThunks(src, tokens, ast, extra, syms, lvars, &ir, &bst, &cpool, &binaryOutput, &cur)
     }

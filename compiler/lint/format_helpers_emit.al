@@ -145,7 +145,10 @@ pub struct FormatEmit {
         if startParenDepth == 0 && lo < i && src[lo] == 40 {
             return false
         }
-        var st: Span<usize> = [startParenDepth <= 64 ? startParenDepth : 64, 0, 0]
+        var st = Span<u64>(stack: 3)
+        st[0] = startParenDepth <= 64 ? startParenDepth : 64
+        st[1] = 0
+        st[2] = 0
         var k: usize = lo
         for k < i invariant k >= lo && k <= i limit i - k {
             k = FormatEmit.stepVoidPrefixScan(src, lo: lo, at: k, to: i, &st)
@@ -193,34 +196,26 @@ pub struct FormatEmit {
         hi - lo >= 4 && src[lo] == 112 && src[lo + 1] == 117 && src[lo + 2] == 98 && src[lo + 3] == 32
     }
 
-    private static fun equalsLit(_ src: Span<u8>, from lo: usize, to hi: usize, _ pat: Span<u8>) -> bool
+    private static fun equalsLit(_ src: Span<u8>, from lo: usize, to hi: usize, _ pat: Str, len: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && len <= 64
     } {
-        if hi - lo != pat.count {
-            return false
-        }
-        for i in 0..pat.count {
-            if src[lo + i] != pat[i] {
-                return false
-            }
+        if hi - lo != len { return false }
+        for i in 0..len {
+            if src[lo + i] != unsafe { UnsafeRawBuffer.stringByte(pat, i) } { return false }
         }
         true
     }
 
-    private static fun startsWithLitBytes(_ src: Span<u8>, from lo: usize, to hi: usize, _ pat: Span<u8>) -> bool
+    private static fun startsWithLitBytes(_ src: Span<u8>, from lo: usize, to hi: usize, _ pat: Str, len: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && len <= 64
     } {
-        if hi - lo < pat.count {
-            return false
-        }
-        for i in 0..pat.count {
-            if src[lo + i] != pat[i] {
-                return false
-            }
+        if hi - lo < len { return false }
+        for i in 0..len {
+            if src[lo + i] != unsafe { UnsafeRawBuffer.stringByte(pat, i) } { return false }
         }
         true
     }
@@ -233,25 +228,13 @@ pub struct FormatEmit {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
     } {
-        if FormatEmit.equalsLit(src, from: lo, to: hi, "nonisolated") {
-            return true
-        }
-        if FormatEmit.equalsLit(src, from: lo, to: hi, "concurrent") {
-            return true
-        }
-        if FormatEmit.equalsLit(src, from: lo, to: hi, "serialized") {
-            return true
-        }
-        if FormatEmit.equalsLit(src, from: lo, to: hi, "observable") {
-            return true
-        }
+        if FormatEmit.equalsLit(src, from: lo, to: hi, "nonisolated", len: 11) { return true }
+        if FormatEmit.equalsLit(src, from: lo, to: hi, "concurrent", len: 10) { return true }
+        if FormatEmit.equalsLit(src, from: lo, to: hi, "serialized", len: 10) { return true }
+        if FormatEmit.equalsLit(src, from: lo, to: hi, "observable", len: 10) { return true }
         if hi > lo && src[hi - 1] == 41 {
-            if FormatEmit.startsWithLitBytes(src, from: lo, to: hi, "target(") {
-                return true
-            }
-            if FormatEmit.startsWithLitBytes(src, from: lo, to: hi, "isolated(") {
-                return true
-            }
+            if FormatEmit.startsWithLitBytes(src, from: lo, to: hi, "target(", len: 7) { return true }
+            if FormatEmit.startsWithLitBytes(src, from: lo, to: hi, "isolated(", len: 9) { return true }
         }
         false
     }

@@ -181,7 +181,7 @@ pub struct AstParseExt {
                 depth = depth -% 1
             }
             else if AstArena.tokenIsWord(src, cur, 0x766964, len: 3) {
-                flags = flags | 128
+                flags = flags | 512
             }
             else if AstArena.tokenIsWord(src, cur, 0x636F6C6C615F6F6E, len: 8) {
                 flags = flags | 256

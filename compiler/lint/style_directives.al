@@ -34,35 +34,27 @@ pub struct AlStyleDirectives {
         code < 16 ? (1 << code) : 0
     }
 
-    private static fun startsWithLit(_ src: Span<u8>, at lo: usize, to hi: usize, _ pat: Span<u8>) -> bool
+    private static fun startsWithLit(_ src: Span<u8>, at lo: usize, to hi: usize, _ pat: Str, len: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
-        ensures !result || hi - lo >= pat.count
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && len <= 64
+        ensures !result || hi - lo >= len
     } {
-        if hi - lo < pat.count {
-            return false
-        }
-        for i in 0..pat.count {
-            if src[lo + i] != pat[i] {
-                return false
-            }
+        if hi - lo < len { return false }
+        for i in 0..len {
+            if src[lo + i] != unsafe { UnsafeRawBuffer.stringByte(pat, i) } { return false }
         }
         true
     }
 
-    private static fun wordEquals(_ src: Span<u8>, from lo: usize, to hi: usize, _ pat: Span<u8>) -> bool
+    private static fun wordEquals(_ src: Span<u8>, from lo: usize, to hi: usize, _ pat: Str, len: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && len <= 64
     } {
-        if hi - lo != pat.count {
-            return false
-        }
-        for i in 0..pat.count {
-            if src[lo + i] != pat[i] {
-                return false
-            }
+        if hi - lo != len { return false }
+        for i in 0..len {
+            if src[lo + i] != unsafe { UnsafeRawBuffer.stringByte(pat, i) } { return false }
         }
         true
     }
@@ -85,33 +77,33 @@ pub struct AlStyleDirectives {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
     } {
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "all") {
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "all", len: 3) {
             return 0xFFFF
         }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "format") {
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "format", len: 6) {
             return 1
         }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "lint") {
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "lint", len: 4) {
             return 0xFFFE
         }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "line_length") {
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "line_length", len: 11) {
             return 2
         }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "file_length") {
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "file_length", len: 11) {
             return 4
         }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "function_body_length")
-            || AlStyleDirectives.wordEquals(src, from: lo, to: hi, "function_length")
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "function_body_length", len: 20)
+            || AlStyleDirectives.wordEquals(src, from: lo, to: hi, "function_length", len: 15)
         {
             return 8
         }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "type_body_length") {
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "type_body_length", len: 16) {
             return 16
         }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "cyclomatic_complexity") {
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "cyclomatic_complexity", len: 21) {
             return 32
         }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "nesting") {
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "nesting", len: 7) {
             return 64
         }
         0
@@ -150,18 +142,18 @@ pub struct AlStyleDirectives {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
     } {
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "missing_doc_comment") {
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "missing_doc_comment", len: 19) {
             return 131072
         }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "parameter_count")
-            || AlStyleDirectives.wordEquals(src, from: lo, to: hi, "max_parameters")
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "parameter_count", len: 15)
+            || AlStyleDirectives.wordEquals(src, from: lo, to: hi, "max_parameters", len: 14)
         {
             return 262144
         }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "redundant_total") {
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "redundant_total", len: 15) {
             return 524288
         }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "naming_convention") {
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "naming_convention", len: 17) {
             return 1048576
         }
         0
@@ -172,31 +164,31 @@ pub struct AlStyleDirectives {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
     } {
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "trailing_whitespace") {
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "trailing_whitespace", len: 19) {
             return 128
         }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "trailing_newline") {
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "trailing_newline", len: 16) {
             return 256
         }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "vertical_whitespace") {
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "vertical_whitespace", len: 19) {
             return 512
         }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "redundant_semicolon") {
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "redundant_semicolon", len: 19) {
             return 1024
         }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "redundant_void_return") {
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "redundant_void_return", len: 21) {
             return 2048
         }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "unsorted_imports") {
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "unsorted_imports", len: 16) {
             return 4096
         }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "indentation") {
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "indentation", len: 11) {
             return 8192
         }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "trailing_comma") {
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "trailing_comma", len: 14) {
             return 16384
         }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "todo_comment") {
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "todo_comment", len: 12) {
             return 32768
         }
         AlStyleDirectives.matchRuleBitExtra(src, from: lo, to: hi)
@@ -232,7 +224,7 @@ pub struct AlStyleDirectives {
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
     } {
         let stopAt: usize = AlStyleDirectives.findReasonSplit(src, from: lo, to: hi)
-        var acc: Span<u32> = [0, 0, 0]
+        var acc = Span<u32>(stack: 3)
         var sawToken = false
         var i: usize = lo
         for i < stopAt invariant i >= lo && i <= stopAt limit stopAt - i {
@@ -263,7 +255,7 @@ pub struct AlStyleDirectives {
 
     private static fun packDirective(action: u32, mask: u32, hasReason: bool) -> u64
     spec { effects no_alloc, no_recursion } {
-        let rBit: u64 = hasReason ? (1 << 40) : 0
+        let rBit: u64 = hasReason ? ((1 as u64) << 40) : 0
         mask == 0 ? 0 : (((action as u64) << 32) | rBit | (mask as u64))
     }
 
@@ -283,13 +275,13 @@ pub struct AlStyleDirectives {
         if hi - lo < 5 || !AlStyleDirectives.isSepOrEnd(src, at: lo + 5, to: hi) {
             return 0
         }
-        if AlStyleDirectives.startsWithLit(src, at: lo, to: hi, ":this") {
+        if AlStyleDirectives.startsWithLit(src, at: lo, to: hi, ":this", len: 5) {
             return verb == 3 ? 6 : 4
         }
-        if AlStyleDirectives.startsWithLit(src, at: lo, to: hi, ":next") {
+        if AlStyleDirectives.startsWithLit(src, at: lo, to: hi, ":next", len: 5) {
             return verb == 3 ? 7 : 3
         }
-        if AlStyleDirectives.startsWithLit(src, at: lo, to: hi, ":file") {
+        if AlStyleDirectives.startsWithLit(src, at: lo, to: hi, ":file", len: 5) {
             return verb == 3 ? 2 : 5
         }
         0
@@ -330,17 +322,17 @@ pub struct AlStyleDirectives {
             return 0
         }
         let s: usize = FormatHelpers.trimStart(src, from: cmtAt + 2, to: hi)
-        if !AlStyleDirectives.startsWithLit(src, at: s, to: hi, "style:") {
+        if !AlStyleDirectives.startsWithLit(src, at: s, to: hi, "style:", len: 6) {
             return 0
         }
         let p: usize = s + 6 <= hi ? s + 6 : hi
-        if AlStyleDirectives.startsWithLit(src, at: p, to: hi, "ignore") && AlStyleDirectives.isSepOrEnd(src, at: p + 6, to: hi) {
+        if AlStyleDirectives.startsWithLit(src, at: p, to: hi, "ignore", len: 6) && AlStyleDirectives.isSepOrEnd(src, at: p + 6, to: hi) {
             return AlStyleDirectives.parseScopeAndRules(src, from: p + 6, to: hi, verb: 1, isTrailing: isTrailing)
         }
-        if AlStyleDirectives.startsWithLit(src, at: p, to: hi, "disable") && AlStyleDirectives.isSepOrEnd(src, at: p + 7, to: hi) {
+        if AlStyleDirectives.startsWithLit(src, at: p, to: hi, "disable", len: 7) && AlStyleDirectives.isSepOrEnd(src, at: p + 7, to: hi) {
             return AlStyleDirectives.parseScopeAndRules(src, from: p + 7, to: hi, verb: 2, isTrailing: isTrailing)
         }
-        if AlStyleDirectives.startsWithLit(src, at: p, to: hi, "enable") && AlStyleDirectives.isSepOrEnd(src, at: p + 6, to: hi) {
+        if AlStyleDirectives.startsWithLit(src, at: p, to: hi, "enable", len: 6) && AlStyleDirectives.isSepOrEnd(src, at: p + 6, to: hi) {
             return AlStyleDirectives.parseScopeAndRules(src, from: p + 6, to: hi, verb: 3, isTrailing: isTrailing)
         }
         0

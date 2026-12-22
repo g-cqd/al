@@ -187,6 +187,29 @@ pub struct PureCapiRt {
         let _rmn: u64 = PureCapiRtCore.c2(api[55], ct[19], PureCapiRtCore.c5(api[61], ct[19], mnCmp, mnA, mnB, em))
     }
 
+    private static fun emitOneBitCount(_ api: Span<u64>, _ ct: Span<u64>, ity: u64, _ inNm: Str, _ fnNm: Str, withBool: bool) {
+        let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        var ps = Span<u64>(stack: 2)
+        var ca = Span<u64>(stack: 2)
+        ps[0] = ity
+        ps[1] = ct[1]
+        let inTy: u64 = PureCapiRtCore.c4(api[13], ity, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, withBool ? 2 : 1, 0)
+        let iFn: u64 = PureCapiRtCore.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(inNm) }, inTy)
+        let wFn: u64 = PureCapiRtCore.defineInternalFn(api, ct, fnNm, fty: PureCapiRtCore.c4(api[13], ity, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
+        ca[0] = PureCapiRtCore.c2(api[5], wFn, 0)
+        ca[1] = PureCapiRtCore.c3(api[24], ct[1], 0, 0)
+        let _r: u64 = PureCapiRtCore.c2(api[55], ct[19], PureCapiRtCore.c6(api[57], ct[19], inTy, iFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, withBool ? 2 : 1, em))
+    }
+
+    private static fun initBitsIntrinsics(_ api: Span<u64>, _ ct: Span<u64>) {
+        PureCapiRt.emitOneBitCount(api, ct, ity: ct[4], "llvm.cttz.i32", "Bits__trailingZeros32", withBool: true)
+        PureCapiRt.emitOneBitCount(api, ct, ity: ct[5], "llvm.cttz.i64", "Bits__trailingZeros64", withBool: true)
+        PureCapiRt.emitOneBitCount(api, ct, ity: ct[4], "llvm.ctlz.i32", "Bits__leadingZeros32", withBool: true)
+        PureCapiRt.emitOneBitCount(api, ct, ity: ct[5], "llvm.ctlz.i64", "Bits__leadingZeros64", withBool: true)
+        PureCapiRt.emitOneBitCount(api, ct, ity: ct[4], "llvm.ctpop.i32", "Bits__popcount32", withBool: false)
+        PureCapiRt.emitOneBitCount(api, ct, ity: ct[5], "llvm.ctpop.i64", "Bits__popcount64", withBool: false)
+    }
+
     private static fun initSimd16AndBits(_ api: Span<u64>, _ ct: Span<u64>) {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         var ps = Span<u64>(stack: 4)
@@ -194,24 +217,8 @@ pub struct PureCapiRt {
         let v16: u64 = ct[26]
         let trapTy: u64 = PureCapiRtCore.c4(api[13], ct[0], 0, 0, 0)
         let trapFn: u64 = PureCapiRtCore.c2(api[11], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.trap") })
-        // Bits__trailingZeros32(i32) -> i32 via @llvm.cttz.i32(x, i1 false)
-        ps[0] = ct[4]
-        ps[1] = ct[1]
-        let cttzTy: u64 = PureCapiRtCore.c4(api[13], ct[4], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0)
-        let cttzFn: u64 = PureCapiRtCore.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.cttz.i32") }, cttzTy)
-        let tzFn: u64 = PureCapiRtCore.defineInternalFn(api, ct, "Bits__trailingZeros32", fty: PureCapiRtCore.c4(api[13], ct[4], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
-        ca[0] = PureCapiRtCore.c2(api[5], tzFn, 0)
-        ca[1] = PureCapiRtCore.c3(api[24], ct[1], 0, 0)
-        let _rtz: u64 = PureCapiRtCore.c2(api[55], ct[19], PureCapiRtCore.c6(api[57], ct[19], cttzTy, cttzFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, em))
-        // Bits__trailingZeros64(i64) -> i64 via @llvm.cttz.i64(x, i1 false)
-        ps[0] = ct[5]
-        ps[1] = ct[1]
-        let cttz64Ty: u64 = PureCapiRtCore.c4(api[13], ct[5], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0)
-        let cttz64Fn: u64 = PureCapiRtCore.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.cttz.i64") }, cttz64Ty)
-        let tz64Fn: u64 = PureCapiRtCore.defineInternalFn(api, ct, "Bits__trailingZeros64", fty: PureCapiRtCore.c4(api[13], ct[5], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
-        ca[0] = PureCapiRtCore.c2(api[5], tz64Fn, 0)
-        ca[1] = PureCapiRtCore.c3(api[24], ct[1], 0, 0)
-        let _rtz64: u64 = PureCapiRtCore.c2(api[55], ct[19], PureCapiRtCore.c6(api[57], ct[19], cttz64Ty, cttz64Fn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, em))
+        // Bits__trailingZeros32/64, Bits__leadingZeros32/64, Bits__popcount32/64 -> hardware LLVM intrinsics
+        PureCapiRt.initBitsIntrinsics(api, ct)
         // Math__sqrt32(float) -> float & Math__sqrt64(double) -> double
         ps[0] = ct[24]
         let f32Ty: u64 = PureCapiRtCore.c4(api[13], ct[24], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0)

@@ -163,4 +163,30 @@ pub struct LlvmProto {
         }
         (off < extra.count && LlvmProto.isFloatExprNode(ast, extra[off])) ? LlvmTy.spanF64() : LlvmTy.spanU64()
     }
+
+    private static fun stmtHasUnboundedForCond(_ ast: Span<u32>, _ extra: Span<u32>, s: u32, depth: u32) -> bool {
+        let k: u32 = AstArena.nodeKind(ast, s)
+        if k == AstKind.forCondition() && AstArena.nodeAux(ast, s) == 0 { return true }
+        if k == AstKind.forCondition() || k == AstKind.forRange() || k == AstKind.forIn() {
+            return LlvmProto.hasUnboundedForCond(ast, extra, blockN: AstArena.nodeB(ast, s), depth: depth +% 1)
+        }
+        if k == AstKind.ifStatement() {
+            let pr = AstArena.nodeB(ast, s) as usize
+            return pr +% 1 < extra.count && (LlvmProto.hasUnboundedForCond(ast, extra, blockN: extra[pr], depth: depth +% 1)
+                || LlvmProto.hasUnboundedForCond(ast, extra, blockN: extra[pr +% 1], depth: depth +% 1))
+        }
+        false
+    }
+
+    /// Returns `true` iff `blockN` contains any unbounded `for cond { ... }` loop (`aux == 0`, AL-BUG-17).
+    pub static fun hasUnboundedForCond(_ ast: Span<u32>, _ extra: Span<u32>, blockN: u32, depth: u32) -> bool {
+        if blockN == 0 || depth > 12 { return false }
+        let off = AstArena.nodeA(ast, blockN) as usize
+        let cnt = AstArena.nodeB(ast, blockN) as usize
+        for i in 0..cnt {
+            if off +% i >= extra.count { break }
+            if LlvmProto.stmtHasUnboundedForCond(ast, extra, s: extra[off +% i], depth: depth) { return true }
+        }
+        false
+    }
 }

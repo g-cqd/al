@@ -34,7 +34,7 @@ pub struct PureCapiNames {
 
     private static fun tyOfHi(_ ct: Span<u64>, _ id: u32) -> u64 {
         if id >= 30 && id <= 39 { return ct[6] }
-        if id >= 23 && id <= 27 { return ct[7] }
+        if (id >= 23 && id <= 27) || (id >= 41 && id <= 43) { return ct[7] }
         if id == 40 { return ct[32] }
         id == 28 ? ct[2] : (id == 29 ? ct[3] : ct[5])
     }

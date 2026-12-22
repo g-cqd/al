@@ -4,6 +4,8 @@ mod compiler.driver.al_pure_tools
 
 use compiler.driver.al_pure_fs
 use compiler.driver.al_pure_lint_dir
+use compiler.lint.format_helpers
+use compiler.lint.formatter
 use compiler.semir.pipeline
 
 /// Pure-`al` CLI ecosystem subcommand dispatcher (Workstream 3).
@@ -115,23 +117,81 @@ pub struct PureCliTools {
         0
     }
 
-    /// Dispatches standalone pure-`al` ecosystem tools (`sarif`, `pkg`, `expand`, `mutate`, `bindgen`, `lsp`, `harness`).
+    /// Dispatches standalone pure-`al` ecosystem tools (`sarif`, `pkg`, `expand`, `mutate`, `format`).
     pub static fun isToolMode(_ modeCode: u32) -> bool {
-        modeCode == 14 || modeCode == 15 || modeCode == 16 || modeCode == 17
+        modeCode >= 14 && modeCode <= 18
     }
 
-    /// Parses extended ecosystem tool mode strings (`14=sarif`, `15=pkg`, `16=expand`, `17=mutate`).
+    /// Parses extended ecosystem tool mode strings (`14=sarif`, `15=pkg`, `16=expand`, `17=mutate`, `18=format`).
     pub static fun parseToolMode(_ modeStr: Str) -> u32 {
-        if PureFS.strEquals(modeStr, "sarif") {
-            return 14
+        if PureFS.strEquals(modeStr, "sarif") { return 14 }
+        if PureFS.strEquals(modeStr, "pkg") { return 15 }
+        if PureFS.strEquals(modeStr, "expand") { return 16 }
+        if PureFS.strEquals(modeStr, "mutate") { return 17 }
+        PureFS.strEquals(modeStr, "format") ? 18 : 0
+    }
+
+    private static fun spansEqual(_ a: Span<u8>, lenA: usize, _ b: Span<u8>, lenB: usize) -> bool {
+        if lenA != lenB { return false }
+        for i in 0..lenA {
+            if a[i] != b[i] { return false }
         }
-        if PureFS.strEquals(modeStr, "pkg") {
-            return 15
+        true
+    }
+
+    private static fun initDefaultFormatCfg(cfg: inout Span<u32>) {
+        cfg[0] = 4
+        cfg[1] = 120
+        cfg[2] = 1
+        cfg[3] = 500
+        cfg[4] = 80
+        cfg[5] = 300
+        cfg[6] = 12
+        cfg[7] = 4
+        cfg[8] = 6
+        cfg[9] = 127
+        cfg[10] = 0
+    }
+
+    /// Runs `al format [--check|-i|--in-place] <files...>` backed by the FormalSAT-proven `AlFormatter`.
+    pub static fun runFormat(
+        t0: u64, optFlags: u32, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>,
+        _ srcPool: Span<u8>, _ srcMeta: Span<u32>
+    ) -> i32 {
+        let checkOnly: bool = (optFlags & 4096) != 0
+        let inPlace: bool = (optFlags & 8192) != 0 || !checkOnly
+        var cfg = Span<u32>(stack: 16)
+        PureCliTools.initDefaultFormatCfg(&cfg)
+        var outBuf = Span<u8>.allocate(count: 262_144)
+        var changed: u32 = 0
+        for idx in 0..fileCount {
+            let fi = order[idx] as usize
+            let sOff = srcMeta[fi *% 2] as usize
+            let sLen = srcMeta[fi *% 2 +% 1] as usize
+            let srcSlice: Span<u8> = srcPool[sOff..(sOff +% sLen)]
+            let outLen: usize = AlFormatter.formatSource(srcSlice, &outBuf, cfg)
+            if (outLen > 0 || sLen == 0) && outLen <= outBuf.count && !PureCliTools.spansEqual(srcSlice, lenA: sLen, outBuf, lenB: outLen) {
+                changed = changed +% 1
+                let pOff = pathOffs[fi] as usize
+                let pStr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.pointerToU64(pathPool.ptr) +% (pOff as u64)) }
+                if inPlace && !checkOnly {
+                    let _ok: bool = PureFS.writeFile(pStr, outBuf, byteCount: outLen)
+                } else {
+                    PureFS.printStr("al-pure-format: needs formatting: ")
+                    PureFS.printStr(pStr)
+                    PureFS.printStr("\n")
+                }
+            }
         }
-        if PureFS.strEquals(modeStr, "expand") {
-            return 16
-        }
-        PureFS.strEquals(modeStr, "mutate") ? 17 : 0
+        outBuf.deallocate()
+        PureFS.printStr("al-pure-format: ")
+        PureFS.printU32(fileCount as u32)
+        PureFS.printStr(" files | ")
+        PureFS.printU32(changed)
+        PureFS.printStr(checkOnly ? " unformatted (" : " formatted (")
+        PureFS.printMs(PureFS.nowNs() -% t0)
+        PureFS.printStr(")\n")
+        (checkOnly && changed > 0) ? 1 : 0
     }
 
     /// Runs `al audit` / `al doc` capability & public-symbol summary.
@@ -169,11 +229,14 @@ pub struct PureCliTools {
         0
     }
 
-    /// Dispatches `audit` (12), `doc` (13), and extended tool modes (`14=sarif`, `15=pkg`, `16=expand`, `17=mutate`).
+    /// Dispatches `audit` (12), `doc` (13), and extended tool modes (`14=sarif`, `15=pkg`, `16=expand`, `17=mutate`, `18=format`).
     pub static fun dispatchAuditDocOrTool(
-        t0: u64, modeCode: u32, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>,
+        t0: u64, modeCode: u32, optFlags: u32, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>
     ) -> i32 {
+        if modeCode == 18 {
+            return PureCliTools.runFormat(t0: t0, optFlags: optFlags, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta)
+        }
         if modeCode == 12 || modeCode == 13 {
             return PureCliTools.runAuditOrDoc(t0: t0, isDoc: modeCode == 13, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
         }

@@ -349,10 +349,16 @@ pub struct LlvmExprP3 {
         AstArena.tokenIsWord(src, tok, 0x65726975716572, len: 7) ? 2 : 0
     }
 
+    private static fun spanSmallElemType(_ src: Span<u8>, _ t: u64) -> LlvmTy {
+        if AstArena.tokenIsWord(src, t, 0x363175, len: 3) { return LlvmTy.spanU16() }
+        if AstArena.tokenIsWord(src, t, 0x363169, len: 3) { return LlvmTy.spanI16() }
+        if AstArena.tokenIsWord(src, t, 0x3869, len: 2) { return LlvmTy.spanI8() }
+        let off: usize = tokenOffset(t)
+        (off < src.count && src[off] >= 65 && src[off] <= 90) ? LlvmTy.spanObj() : LlvmTy.spanU8()
+    }
+
     pub static fun spanElemType(_ src: Span<u8>, _ tokens: Span<u64>, etok: u32) -> LlvmTy {
-        if (etok as usize) >= tokens.count {
-            return LlvmTy.spanU8()
-        }
+        if (etok as usize) >= tokens.count { return LlvmTy.spanU8() }
         let t: u64 = tokens[etok as usize]
         if AstArena.tokenIsWord(src, t, 0x343666, len: 3) { return LlvmTy.spanF64() }
         if AstArena.tokenIsWord(src, t, 0x323366, len: 3) { return LlvmTy.spanF32() }
@@ -360,8 +366,7 @@ pub struct LlvmExprP3 {
         if AstArena.tokenIsWord(src, t, 0x323369, len: 3) { return LlvmTy.spanI32() }
         if AstArena.tokenIsWord(src, t, 0x343675, len: 3) || AstArena.tokenIsWord(src, t, 0x657A697375, len: 5) { return LlvmTy.spanU64() }
         if AstArena.tokenIsWord(src, t, 0x323375, len: 3) { return LlvmTy.spanU32() }
-        let off: usize = tokenOffset(t)
-        (off < src.count && src[off] >= 65 && src[off] <= 90) ? LlvmTy.spanObj() : LlvmTy.spanU8()
+        LlvmExprP3.spanSmallElemType(src, t)
     }
 
     pub static fun synthHeapToken(isMapped: bool, styId: u32) -> u32 {

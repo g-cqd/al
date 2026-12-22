@@ -169,7 +169,10 @@ pub struct AstModFn {
                 params[n] = pnode
                 n = n +% 1
             }
-            if tokenKind(AstArena.cur(tokens, st)) == 39 { let _cm: u32 = AstArena.bump(tokens, &st) } else {
+            if tokenKind(AstArena.cur(tokens, st)) == 39 {
+                let _cm: u32 = AstArena.bump(tokens, &st)
+                if tokenKind(AstArena.cur(tokens, st)) == 36 { break }
+            } else {
                 break
             }
         }
@@ -245,7 +248,7 @@ pub struct AstModFn {
         }
         if AstArena.tokenIsWord(src, cur, 0x766964, len: 3) {
             let _d: u32 = AstArena.bump(tokens, &st)
-            return 128
+            return Wire.funDivFlag()
         }
         if AstArena.tokenIsWord(src, cur, 0x636F6C6C615F6F6E, len: 8) {
             let _na: u32 = AstArena.bump(tokens, &st)

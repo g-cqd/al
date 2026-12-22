@@ -10,6 +10,7 @@ mod compiler.verify.checker
 
 use compiler.verify.checker_walk
 
+use compiler.abi.wire
 use compiler.ast.arena
 use compiler.emit.llvm_obj
 use compiler.parser.cursor
@@ -148,7 +149,8 @@ pub struct SelfHostCheck {
             rep[2] = rep[2] +% ownErrs
         }
         if rep.count >= 7 {
-            rep[6] = (AstArena.nodeAux(ast, functionNode) & 128) != 0 ? 1 : 0
+            let fnAux: u32 = AstArena.nodeAux(ast, functionNode)
+            rep[6] = ((fnAux & Wire.funDivFlag()) != 0 ? 1 : 0) | ((fnAux & 256) != 0 ? 2 : 0)
         }
         let body: u32 = AstArena.nodeB(ast, functionNode)
         if body != 0 {

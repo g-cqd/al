@@ -50,6 +50,7 @@ pub struct AstExprParser {
             }
             if tokenKind(AstArena.cur(tokens, st)) == 39 {
                 let _cm: u32 = AstArena.bump(tokens, &st)
+                if tokenKind(AstArena.cur(tokens, st)) == 36 { break }
             } else {
                 break
             }

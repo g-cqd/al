@@ -69,6 +69,7 @@ pub struct PureCliAux {
     pub static fun isFeatureFlag(_ arg: Str) -> bool {
         PureFS.strEquals(arg, "--whole-program") || PureFS.strEquals(arg, "--opt-notes")
             || PureFS.strEquals(arg, "--split-secrets-dmp") || PureFS.strEquals(arg, "--certify-rup")
+            || PureFS.strEquals(arg, "--check") || PureFS.strEquals(arg, "-i") || PureFS.strEquals(arg, "--in-place")
     }
 
     pub static fun isFlag(_ arg: Str) -> bool {
@@ -331,24 +332,14 @@ pub struct PureCliAux {
         PureCliAux.parseExecMode(modeStr)
     }
     pub static fun parseFeatureFlag(_ arg: Str, curFlags: u32) -> u32 {
-        if PureFS.strEquals(arg, "--single-thread") {
-            return curFlags | 8
-        }
-        if PureFS.strEquals(arg, "--allow-legacy-naming") {
-            return curFlags | 16
-        }
-        if PureFS.strEquals(arg, "--certify-rup") {
-            return curFlags | 128
-        }
-        if PureFS.strEquals(arg, "--whole-program") {
-            return curFlags | 256
-        }
-        if PureFS.strEquals(arg, "--opt-notes") {
-            return curFlags | 512
-        }
-        if PureFS.strEquals(arg, "--split-secrets-dmp") {
-            return curFlags | 1024
-        }
+        if PureFS.strEquals(arg, "--single-thread") { return curFlags | 8 }
+        if PureFS.strEquals(arg, "--allow-legacy-naming") { return curFlags | 16 }
+        if PureFS.strEquals(arg, "--certify-rup") { return curFlags | 128 }
+        if PureFS.strEquals(arg, "--whole-program") { return curFlags | 256 }
+        if PureFS.strEquals(arg, "--opt-notes") { return curFlags | 512 }
+        if PureFS.strEquals(arg, "--split-secrets-dmp") { return curFlags | 1024 }
+        if PureFS.strEquals(arg, "--check") { return curFlags | 4096 }
+        if PureFS.strEquals(arg, "-i") || PureFS.strEquals(arg, "--in-place") { return curFlags | 8192 }
         curFlags
     }
 
@@ -368,7 +359,7 @@ pub struct PureCliAux {
         PureCliAux.parseFeatureFlag(arg, curFlags: curFlags)
     }
     pub static fun parseTargetFlag(_ val: Str, curFlags: u32) -> u32 {
-        let base: u32 = curFlags & 31
+        let base: u32 = curFlags & 0xFFFF_FF9F
         if PureFS.strEquals(val, "x86_64") || PureFS.strEquals(val, "x64") {
             return base | 32
         }

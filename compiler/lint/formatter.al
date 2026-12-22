@@ -55,16 +55,7 @@ pub struct AlFormatter {
         if state[1] == 0 && FormatHelpers.isContinuationStart(src, from: lo, to: hi) {
             lvl = lvl < 32 ? lvl + 1 : 32
         }
-        let spaces: usize = switch indentWidth {
-            case 1 { lvl }
-            case 2 { lvl << 1 }
-            case 3 { (lvl << 1) + lvl }
-            case 4 { lvl << 2 }
-            case 5 { (lvl << 2) + lvl }
-            case 6 { (lvl << 2) + (lvl << 1) }
-            case 7 { (lvl << 3) - lvl }
-            default { lvl << 3 }
-        }
+        let spaces: usize = lvl *% indentWidth
         spaces <= 256 ? spaces : 256
     }
 
@@ -242,7 +233,7 @@ pub struct AlFormatter {
             return AlFormatter.emitIgnoredLine(src, from: lo, to: cleanHi, tLo: tLo, codeHi: codeHi, &state, &out, at: p2)
         }
         if AlFormatter.isTopLevelImport(src, from: tLo, to: tHi, state, flags: flags) {
-            return AlFormatter.bufferTopLevelImport(src, from: tLo, to: tHi, maxBlanks: maxBlanks, flags: flags, &state, &impStarts, &impEnds, &out, at: startPos)
+            return AlFormatter.bufferTopLevelImport(from: tLo, to: tHi, maxBlanks: maxBlanks, flags: flags, &state, &impStarts, &impEnds, &out, at: startPos)
         }
         let p1: usize = AlFormatter.flushImportsIfAny(src, &impStarts, &impEnds, &state, &out, at: startPos)
         let p2: usize = AlFormatter.clampPos(AlFormatter.emitPendingBlanks(&state, maxBlanks: maxBlanks, noBraceBlanks: (flags & 4) != 0, startsClose: src[tLo] == 125, &out, at: p1))
@@ -251,12 +242,12 @@ pub struct AlFormatter {
     }
 
     private static fun bufferTopLevelImport(
-        _ src: Span<u8>, from tLo: usize, to tHi: usize, maxBlanks: usize, flags: u32,
+        from tLo: usize, to tHi: usize, maxBlanks: usize, flags: u32,
         state: inout Span<usize>, impStarts: inout Span<u32>, impEnds: inout Span<u32>, out: inout Span<u8>, at startPos: usize
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && tLo <= tHi && tHi <= src.count && state.count >= 10 && impStarts.count >= 64 && impEnds.count >= 64 && startPos <= 500_000_000
+        requires tLo <= tHi && state.count >= 10 && impStarts.count >= 64 && impEnds.count >= 64 && startPos <= 500_000_000
     } {
         var p: usize = startPos
         if state[7] == 0 {
@@ -281,7 +272,7 @@ pub struct AlFormatter {
         if src.count == 0 {
             return 0
         }
-        var state: Span<usize> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        var state = Span<u64>(stack: 10)
         var impStarts = Span<u32>(stack: 64)
         var impEnds = Span<u32>(stack: 64)
         var pos: usize = 0

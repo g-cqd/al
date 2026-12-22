@@ -154,7 +154,7 @@ pub struct LlvmExprP1 {
     }
 
     pub static fun isSpanType(_ id: u32) -> bool {
-        (id >= 7 && id <= 9) || (id >= 23 && id <= 27)
+        (id >= 7 && id <= 9) || (id >= 23 && id <= 27) || (id >= 41 && id <= 43)
     }
 
     pub static fun isBuiltinMemberBase(_ id: u32) -> bool {

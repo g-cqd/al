@@ -146,7 +146,7 @@ pub struct FormatSemi {
     } {
         var pDepth: usize = 0
         var i: usize = lo
-        var foundSemi: Span<usize> = [0]
+        var foundSemi = Span<u64>(stack: 1)
         for i < hi invariant i >= lo && i <= hi limit hi - i {
             let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
             if nxt > i {
@@ -189,16 +189,7 @@ pub struct FormatSemi {
         requires lvl <= 32 && indentWidth >= 1 && indentWidth <= 8
         ensures result <= 256
     } {
-        let spaces: usize = switch indentWidth {
-            case 1 { lvl }
-            case 2 { lvl << 1 }
-            case 3 { (lvl << 1) + lvl }
-            case 4 { lvl << 2 }
-            case 5 { (lvl << 2) + lvl }
-            case 6 { (lvl << 2) + (lvl << 1) }
-            case 7 { (lvl << 3) - lvl }
-            default { lvl << 3 }
-        }
+        let spaces: usize = lvl *% indentWidth
         spaces <= 256 ? spaces : 256
     }
     private static fun computeSegSpaces(_ src: Span<u8>, from lo: usize, to hi: usize, leadClose: bool, _ state: Span<usize>, indentWidth: usize) -> usize
@@ -392,7 +383,7 @@ pub struct FormatSemi {
         var stLo: Span<usize> = Span<u64>(stack: 32)
         var stHi: Span<usize> = Span<u64>(stack: 32)
         var stFl: Span<usize> = Span<u64>(stack: 32)
-        var pair: Span<usize> = [0, 0]
+        var pair = Span<u64>(stack: 2)
         var sp: usize = FormatSemi.pushItem(&stLo, &stHi, &stFl, at: 0, lo: tLo, hi: rawCodeHi, fl: cmtAt < tHi ? 4 : 0)
         var pos: usize = startPos
         var steps: usize = 0

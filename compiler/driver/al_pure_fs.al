@@ -218,7 +218,21 @@ pub struct PureFS {
         p
     }
 
-    private static fun tryPackageDepPath(
+    private static fun tryPkgSrcPath(_ pathPool: Span<u8>, pOff: usize, pkgEnd: usize, _ rawImp: Span<u8>, rawLen: usize, dst: inout Span<u8>) -> usize {
+        let p0: usize = PureFS.copySliceBytes(pathPool, from: pOff, to: pkgEnd, &dst, at: 0)
+        let hasSrcPref: bool = rawLen >= 4 && rawImp[0] == 115 && rawImp[1] == 114 && rawImp[2] == 99 && rawImp[3] == 47
+        let s0: usize = PureFS.copyStr(hasSrcPref ? "/" : "/src/", &dst, at: p0)
+        let s1: usize = PureFS.copySliceBytes(rawImp, from: 0, to: rawLen, &dst, at: s0 > 0 ? (s0 -% 1) : p0)
+        if s1 < dst.count { dst[s1] = 0 }
+        let fd0: i32 = open(dst.ptr, 0, 0)
+        if (fd0 as u32) < 0x8000_0000 {
+            let _c0: i32 = close(fd0)
+            return s1 +% 1
+        }
+        0
+    }
+
+    private static fun tryPackageSrcOrDepPath(
         fileIdx: usize, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ rawImp: Span<u8>, rawLen: usize,
         dst: inout Span<u8>
     ) -> usize {
@@ -228,14 +242,16 @@ pub struct PureFS {
         for end < pathPool.count && pathPool[end] != 0 limit 256 { end = end +% 1 }
         let pkgEnd: usize = PureFS.findSrcDirSlash(pathPool, from: pOff, to: end)
         if pkgEnd == end { return 0 }
-        var p: usize = PureFS.copySliceBytes(pathPool, from: pOff, to: pkgEnd, &dst, at: 0)
-        let d0: usize = PureFS.copyStr("/deps/", &dst, at: p)
-        p = PureFS.copySliceBytes(rawImp, from: 0, to: rawLen -% 3, &dst, at: d0 > 0 ? (d0 -% 1) : p)
-        let d1: usize = PureFS.copyStr("/src/lib.al", &dst, at: p)
-        let fd: i32 = open(dst.ptr, 0, 0)
-        if (fd as u32) < 0x8000_0000 {
-            let _c: i32 = close(fd)
-            return d1
+        let sr: usize = PureFS.tryPkgSrcPath(pathPool, pOff: pOff, pkgEnd: pkgEnd, rawImp, rawLen: rawLen, &dst)
+        if sr > 0 { return sr }
+        let p0: usize = PureFS.copySliceBytes(pathPool, from: pOff, to: pkgEnd, &dst, at: 0)
+        let d0: usize = PureFS.copyStr("/deps/", &dst, at: p0)
+        let d1: usize = PureFS.copySliceBytes(rawImp, from: 0, to: rawLen -% 3, &dst, at: d0 > 0 ? (d0 -% 1) : p0)
+        let d2: usize = PureFS.copyStr("/src/lib.al", &dst, at: d1)
+        let fd1: i32 = open(dst.ptr, 0, 0)
+        if (fd1 as u32) < 0x8000_0000 {
+            let _c1: i32 = close(fd1)
+            return d2
         }
         0
     }
@@ -255,7 +271,7 @@ pub struct PureFS {
             return p +% 1
         }
         var depBuf = Span<u8>(stack: 256)
-        let depLen: usize = PureFS.tryPackageDepPath(fileIdx: fileIdx, pathPool, pathOffs, dst, rawLen: p, &depBuf)
+        let depLen: usize = PureFS.tryPackageSrcOrDepPath(fileIdx: fileIdx, pathPool, pathOffs, dst, rawLen: p, &depBuf)
         if depLen > 0 {
             for k in 0..depLen {
                 if k < dst.count { dst[k] = depBuf[k] }

@@ -82,8 +82,8 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
         }
         let kp: u64 = base +% Dictionary<K, V>.keysOffset(bucketCount)
         let vp: u64 = base +% Dictionary<K, V>.valuesOffset(bucketCount)
-        var seed = Span<u8>(capacity: 16)
-        SwissLayout.fillRandomSeed(&seed, fallbackAddr: base)
+        var seed = Span<u8>(stack: 16)
+        SwissLayout.fillRandomSeedStrict(&seed)
         let s0: u64 = SwissLayout.seedLo(seed)
         let s1: u64 = SwissLayout.seedHi(seed)
         ConstantTime.wipe(&seed)
@@ -243,8 +243,8 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
         var nextSeed0: u64 = self.seed0
         var nextSeed1: u64 = self.seed1
         if !self.hasSeed {
-            var seed = Span<u8>(capacity: 16)
-            SwissLayout.fillRandomSeed(&seed, fallbackAddr: ncp)
+            var seed = Span<u8>(stack: 16)
+            SwissLayout.fillRandomSeedStrict(&seed)
             nextSeed0 = SwissLayout.seedLo(seed)
             nextSeed1 = SwissLayout.seedHi(seed)
             ConstantTime.wipe(&seed)

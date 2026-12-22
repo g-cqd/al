@@ -44,6 +44,9 @@ pub struct LlvmTy {
     pub static fun spanI32() -> LlvmTy { LlvmTy(id: 25) }
     pub static fun spanI64() -> LlvmTy { LlvmTy(id: 26) }
     pub static fun spanObj() -> LlvmTy { LlvmTy(id: 27) }
+    pub static fun spanU16() -> LlvmTy { LlvmTy(id: 41) }
+    pub static fun spanI16() -> LlvmTy { LlvmTy(id: 42) }
+    pub static fun spanI8() -> LlvmTy { LlvmTy(id: 43) }
     pub static fun isTypedPtr(_ ty: LlvmTy) -> bool {
         ty.id >= 30 && ty.id <= 39
     }
@@ -75,11 +78,14 @@ pub struct LlvmTy {
             case 26 { LlvmTy(id: 34) }
             case 23 { LlvmTy(id: 35) }
             case 24 { LlvmTy(id: 36) }
+            case 41 { LlvmTy(id: 37) }
+            case 42 { LlvmTy(id: 38) }
+            case 43 { LlvmTy(id: 39) }
             default { LlvmTy(id: 30) }
         }
     }
     pub static fun isSpan(_ ty: LlvmTy) -> bool {
-        (ty.id >= 7 && ty.id <= 9) || (ty.id >= 23 && ty.id <= 27)
+        (ty.id >= 7 && ty.id <= 9) || (ty.id >= 23 && ty.id <= 27) || (ty.id >= 41 && ty.id <= 43)
     }
     pub static fun isFloat(_ ty: LlvmTy) -> bool { ty.id == 18 || ty.id == 19 }
 
@@ -146,6 +152,9 @@ pub struct LlvmTy {
             case 26 { return LlvmTy.simd4() }
             case 27 { return LlvmTy.simd2() }
             case 42 { return LlvmTy.simd4F32() }
+            case 43 { return LlvmTy.spanU16() }
+            case 44 { return LlvmTy.spanI16() }
+            case 45 { return LlvmTy.spanI8() }
             default { return LlvmTy.i64() }
         }
         LlvmTy.i64()
@@ -175,14 +184,18 @@ pub struct LlvmTy {
             case 25 { LlvmTy.si32() }
             case 26 { LlvmTy.si64() }
             case 27 { LlvmTy.userObject() }
+            case 41 { LlvmTy.i16() }
+            case 42 { LlvmTy.si16() }
+            case 43 { LlvmTy.si8() }
             default { LlvmTy.voidType() }
         }
     }
 
-    /// Returns element byte size (`1`, `4`, `8`, `512`) for a `Span<T>`, or `0`.
+    /// Returns element byte size (`1`, `2`, `4`, `8`, `512`) for a `Span<T>`, or `0`.
     pub static fun spanElementBytes(_ ty: LlvmTy) -> u64 {
         switch ty.id {
-            case 7 { 1 }
+            case 7, 43 { 1 }
+            case 41, 42 { 2 }
             case 8, 23, 25 { 4 }
             case 9, 24, 26 { 8 }
             case 27 { 512 }

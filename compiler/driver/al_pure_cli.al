@@ -403,7 +403,7 @@ pub struct PureCli {
             }
             else if modeCode >= 12 {
                 rc = PureCliTools.dispatchAuditDocOrTool(
-                    t0: t0, modeCode: modeCode, fileCount: fileCount, order, pathPool, pathOffs,
+                    t0: t0, modeCode: modeCode, optFlags: optFlags, fileCount: fileCount, order, pathPool, pathOffs,
                     srcPool, srcMeta, tokPool, fileMeta
                 )
             }

@@ -80,6 +80,9 @@ pub struct SemaMeta {
     private static fun resolveSpanType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, innerNode: u32) -> u32 {
         switch SemaMeta.resolveType(src, tokens, ast, innerNode) {
             case 2 { SemaTy.typeSpanU8() }
+            case 3 { SemaTy.typeSpanU16() }
+            case 40 { SemaTy.typeSpanI8() }
+            case 41 { SemaTy.typeSpanI16() }
             case 4 { SemaTy.typeSpanU32() }
             case 6 { SemaTy.typeSpanI32() }
             case 5 { SemaTy.typeSpanU64() }
@@ -221,28 +224,27 @@ pub struct SemaMeta {
         0xFFFF_FFFF
     }
 
+    private static fun isSingleUpperGenericParam(_ src: Span<u8>, _ tokens: Span<u64>, tn: u32) -> bool {
+        if (tn as usize) >= tokens.count || tokenLength(tokens[tn as usize]) != 1 { return false }
+        let off: usize = tokenOffset(tokens[tn as usize])
+        off < src.count && src[off] >= 65 && src[off] <= 90
+    }
+
     /// Extracts the return type tag of symbol `sym_idx`.
     pub static fun resolveTypeWithSyms(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, _ typeNode: u32) -> u32 {
         let base: u32 = SemaMeta.resolveType(src, tokens, ast, typeNode)
-        if base != SemaTy.typeUser() || typeNode == 0 || (AstArena.nodeAux(ast, typeNode) & 3168) != 0 {
-            return base
-        }
+        if base != SemaTy.typeUser() || typeNode == 0 || (AstArena.nodeAux(ast, typeNode) & 3168) != 0 { return base }
         let tn: u32 = AstArena.nodeToken(ast, typeNode)
         let sidx: u32 = SemaMeta.lookup(syms, symbolCount: symbolCount, SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: tn))
         if sidx != 0xFFFF_FFFF {
-            if SemaMeta.symbolFlags(syms, sidx) == 0x80 {
+            let sfl: u32 = SemaMeta.symbolFlags(syms, sidx)
+            if sfl == 0x80 || sfl == 0x04 {
                 let b: usize = ((sidx as usize) *% SemaMeta.symStride(syms)) +% 1
                 return b < syms.count ? SemaMeta.metadataReturnType(syms[b]) : SemaTy.typeU32()
             }
             return base
         }
-        if (tn as usize) < tokens.count && tokenLength(tokens[tn as usize]) == 1 {
-            let off: usize = tokenOffset(tokens[tn as usize])
-            if off < src.count && src[off] >= 65 && src[off] <= 90 {
-                return SemaTy.typeU64()
-            }
-        }
-        base
+        SemaMeta.isSingleUpperGenericParam(src, tokens, tn: tn) ? SemaTy.typeU64() : base
     }
 
     /// Computes the 64-bit FNV-1a prefix hash of `Owner.` (for chaining member/call lookups across modules), or `0` if invalid.
@@ -336,7 +338,7 @@ pub struct SemaMeta {
     }
 
     pub static fun isSpanSemaTy(_ st: u32) -> bool {
-        (st >= 10 && st <= 12) || (st >= 21 && st <= 24) || st == 28
+        (st >= 10 && st <= 12) || (st >= 21 && st <= 24) || st == 28 || st == 29 || (st >= 43 && st <= 45)
     }
 
     pub static fun resolveSelfSemaTy(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, ownerToken: u32) -> u32 {

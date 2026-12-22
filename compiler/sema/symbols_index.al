@@ -369,27 +369,31 @@ pub struct SemaIndex {
         }
     }
 
-    /// Pre-registers all top-level `struct` and `enum` type names in `moduleRoot` so cross-file
-    /// forward references (including single-letter struct names) resolve before function indexing.
+    private static fun preRegisterOneType(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, d: u32, dk: u32, fileIdentifier: u32,
+        syms: inout Span<u64>, symbolState: inout Span<u32>
+    ) {
+        let tok: u32 = AstArena.nodeToken(ast, d)
+        let h: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: tok)
+        if SemaMeta.lookup(syms, symbolCount: symbolState[0], h) != 0xFFFF_FFFF { return }
+        let fl: u32 = dk == AstKind.enumDeclaration() ? 0x80 : (dk == AstKind.protocolDeclaration() ? 0x10 : (dk == AstKind.typeAliasDeclaration() ? 0x04 : 0x20))
+        let rt: u32 = dk == AstKind.typeAliasDeclaration()
+        ? SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, d))
+        : (dk == AstKind.enumDeclaration() ? ((AstArena.nodeAux(ast, d) & 2) != 0 ? SemaTy.typeUser() : SemaTy.typeU32()) : SemaTy.typeUser())
+        SemaDefaults.registerEntry(h, returnType: rt, parameterCount: 0, flags: fl, fileIdentifier: fileIdentifier, ownerToken: tok, node: d, nameToken: tok, packed: 0, &syms, &symbolState)
+    }
+
+    /// Pre-registers all top-level `struct`, `enum`, `protocol`, and `type` alias names in `moduleRoot`.
     pub static fun preRegisterTypes(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         dOff: usize, dCnt: usize, fileIdentifier: u32, syms: inout Span<u64>, symbolState: inout Span<u32>
     ) {
         for i in 0..dCnt {
-            if dOff +% i >= extra.count {
-                break
-            }
+            if dOff +% i >= extra.count { break }
             let d: u32 = extra[dOff +% i]
             let dk: u32 = AstArena.nodeKind(ast, d)
-            if dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() || dk == AstKind.protocolDeclaration() {
-                let tok: u32 = AstArena.nodeToken(ast, d)
-                let h: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: tok)
-                let fl: u32 = dk == AstKind.enumDeclaration() ? 0x80 : (dk == AstKind.protocolDeclaration() ? 0x10 : 0x20)
-                let isPayloadEnum: bool = dk == AstKind.enumDeclaration() && (AstArena.nodeAux(ast, d) & 2) != 0
-                let rt: u32 = dk == AstKind.enumDeclaration() ? (isPayloadEnum ? SemaTy.typeUser() : SemaTy.typeU32()) : SemaTy.typeUser()
-                if SemaMeta.lookup(syms, symbolCount: symbolState[0], h) == 0xFFFF_FFFF {
-                    SemaDefaults.registerEntry(h, returnType: rt, parameterCount: 0, flags: fl, fileIdentifier: fileIdentifier, ownerToken: tok, node: d, nameToken: tok, packed: 0, &syms, &symbolState)
-                }
+            if dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() || dk == AstKind.protocolDeclaration() || dk == AstKind.typeAliasDeclaration() {
+                SemaIndex.preRegisterOneType(src, tokens, ast, d: d, dk: dk, fileIdentifier: fileIdentifier, &syms, &symbolState)
             }
         }
     }
