@@ -81,7 +81,7 @@ pub struct SemaProto {
         for j in 0..mCnt {
             if mOff +% j >= extra.count { break }
             let cm: u32 = extra[mOff +% j]
-            if AstArena.nodeKind(ast, cm) != AstKind.conformanceDeclaration() { continue }
+            if AstArena.nodeKind(ast, cm) != AstKind.conformanceDeclaration() || AstArena.nodeAux(ast, cm) != 0 { continue }
             let pHash: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, cm))
             for di in 0..dCnt {
                 if dOff +% di >= extra.count { break }
@@ -151,6 +151,7 @@ pub struct SemaProto {
                 if mOff +% j >= extra.count { break }
                 let cm: u32 = extra[mOff +% j]
                 if AstArena.nodeKind(ast, cm) == AstKind.conformanceDeclaration()
+                    && AstArena.nodeAux(ast, cm) == 0
                     && SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, cm)) == pHash
                 {
                     out[n] = AstArena.nodeToken(ast, d)
@@ -160,5 +161,50 @@ pub struct SemaProto {
             }
         }
         n
+    }
+
+    /// Extracts `<Param: Bound>` (`conformanceDeclaration` with `aux == 1`) from `stateNode`, writing `[paramTok, boundTok]`.
+    pub static fun findGenericBound(_ ast: Span<u32>, _ extra: Span<u32>, stateNode: u32, outPair: inout Span<u32>) -> bool {
+        let mOff = AstArena.nodeA(ast, stateNode) as usize
+        let mCnt = AstArena.nodeB(ast, stateNode) as usize
+        for j in 0..mCnt {
+            if mOff +% j >= extra.count { break }
+            let m: u32 = extra[mOff +% j]
+            if AstArena.nodeKind(ast, m) == AstKind.conformanceDeclaration() && AstArena.nodeAux(ast, m) == 1 {
+                outPair[0] = AstArena.nodeToken(ast, m)
+                outPair[1] = AstArena.nodeA(ast, m)
+                return true
+            }
+        }
+        false
+    }
+
+    /// Computes FNV-1a hash of `Owner__Arg.member` (matching `PureCapiDecl.fnQualHash48` for `Owner__Arg__member`).
+    pub static fun genericSpecQualHash(
+        _ src: Span<u8>, _ tokens: Span<u64>, ownerTok: u32, argTok: u32, nameTok: u32
+    ) -> u64 {
+        var h: u64 = 14_695_981_039_346_656_037
+        if (ownerTok as usize) < tokens.count {
+            let ot: u64 = tokens[ownerTok as usize]
+            let oo: usize = tokenOffset(ot)
+            let ol: usize = tokenLength(ot)
+            for i in 0..ol { if oo +% i < src.count { h = (h ^ (src[oo +% i] as u64)) *% 1_099_511_628_211 } }
+        }
+        h = (h ^ 0x2E) *% 1_099_511_628_211
+        if (argTok as usize) < tokens.count {
+            let at: u64 = tokens[argTok as usize]
+            let ao: usize = tokenOffset(at)
+            let al: usize = tokenLength(at)
+            for i in 0..al { if ao +% i < src.count { h = (h ^ (src[ao +% i] as u64)) *% 1_099_511_628_211 } }
+        }
+        h = (h ^ 95) *% 1_099_511_628_211
+        h = (h ^ 95) *% 1_099_511_628_211
+        if (nameTok as usize) < tokens.count {
+            let nt: u64 = tokens[nameTok as usize]
+            let no: usize = tokenOffset(nt)
+            let nl: usize = tokenLength(nt)
+            for i in 0..nl { if no +% i < src.count { h = (h ^ (src[no +% i] as u64)) *% 1_099_511_628_211 } }
+        }
+        h
     }
 }

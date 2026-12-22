@@ -337,6 +337,7 @@ pub struct LlvmExprEmit2 {
             return ((ti as usize) < tokens.count && !StringDecode.hasInterpolation(src, tokens[ti as usize])) ? 7 : 0
         }
         if ak == 37 && expId == 7 { return 7 }
+        if ak == AstKind.structLiteral() && LlvmExprP1.isSpanType(expId) { return expId }
         (ak == AstKind.call() && AstArena.nodeA(ast, argNode) == 0 && LlvmExprP1.isSpanType(expId)) ? expId : 0
     }
 

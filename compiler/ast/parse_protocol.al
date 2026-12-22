@@ -24,6 +24,19 @@ pub struct AstProtocolParser {
 
     /// Records the protocols after `:` in a struct/extend header (outside `<...>` and before `where`)
     /// as conformance members; stops at `{`. Returns the number of members written.
+    private static fun parseGenericConstraint(_ tokens: Span<u64>, ast: inout Span<u32>, st: inout Span<u32>, members: inout Span<u32>, nIn: usize) -> usize {
+        if tokenKind(AstArena.cur(tokens, st)) == 25 && tokenKind(AstArena.peek(tokens, st, 1)) == 41 && tokenKind(AstArena.peek(tokens, st, 2)) == 25 && nIn < members.count {
+            let gParam: u32 = AstArena.bump(tokens, &st)
+            let _cl: u32 = AstArena.bump(tokens, &st)
+            let gBound: u32 = AstArena.bump(tokens, &st)
+            members[nIn] = AstArena.alloc(&ast, &st, kind: AstKind.conformanceDeclaration(), aux: 1, tok: gParam, a: gBound, b: 0)
+            return nIn +% 1
+        }
+        nIn
+    }
+
+    /// Parses generic `<T: Proto>` constraint + protocol conformance list on a `struct` header.
+    /// Generic `<Param: Bound>` is recorded as `conformanceDeclaration(aux: 1, tok: paramTok, a: boundTok, b: 0)`.
     pub static fun parseConformances(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, st: inout Span<u32>, members: inout Span<u32>) -> usize {
         var n: usize = 0
         var angle: u32 = 0
@@ -31,15 +44,14 @@ pub struct AstProtocolParser {
         for tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
             let cur: u64 = AstArena.cur(tokens, st)
             let k: u8 = tokenKind(cur)
-            if angle == 0 && AstArena.tokenIsWord(src, cur, 0x6572656877, len: 5) {
-                inWhere = true
-            }
+            if angle == 0 && AstArena.tokenIsWord(src, cur, 0x6572656877, len: 5) { inWhere = true }
             if k == 45 {
+                let _lt: u32 = AstArena.bump(tokens, &st)
+                if angle == 0 { n = AstProtocolParser.parseGenericConstraint(tokens, &ast, &st, &members, nIn: n) }
                 angle = angle +% 1
+                continue
             }
-            if k == 46 && angle > 0 {
-                angle = angle -% 1
-            }
+            if k == 46 && angle > 0 { angle = angle -% 1 }
             let _t: u32 = AstArena.bump(tokens, &st)
             if AstProtocolParser.shouldRecordConformance(inWhere: inWhere, angle: angle, prevKind: k, nextKind: tokenKind(AstArena.cur(tokens, st))) && n < members.count {
                 let pTok: u32 = AstArena.bump(tokens, &st)

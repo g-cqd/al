@@ -240,7 +240,7 @@ pub struct PureCapiDecl {
             var fnVal: u64 = PureCapiNames.c2(api[11], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(fname.ptr) })
             if fnVal == 0 {
                 fnVal = PureCapiNames.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(fname.ptr) }, fty)
-                if !isShard && (flags & 1) != 0 {
+                if !isShard && (flags & 1) != 0 && (ownerTok >> 16) == 0 {
                     let _sl: u64 = PureCapiNames.c2(api[6], fnVal, 8)
                 }
                 if !isExt {

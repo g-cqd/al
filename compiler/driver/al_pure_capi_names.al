@@ -418,11 +418,21 @@ pub struct PureCapiNames {
             return end > 0 ? (end -% 1) : 0
         }
         if ownerTok == 0xFFFF_FFFF { return 0 }
-        let p: usize = PureCapiNames.copyTok(src, toks, ti: ownerTok, &out, at: 0)
+        let p: usize = PureCapiNames.copyTok(src, toks, ti: ownerTok & 0xFFFF, &out, at: 0)
         if p +% 2 < out.count {
             out[p] = 95
             out[p +% 1] = 95
-            return p +% 2
+            var pos: usize = p +% 2
+            let argTok: u32 = ownerTok >> 16
+            if argTok != 0 {
+                pos = PureCapiNames.copyTok(src, toks, ti: argTok -% 1, &out, at: pos)
+                if pos +% 2 < out.count {
+                    out[pos] = 95
+                    out[pos +% 1] = 95
+                    pos = pos +% 2
+                }
+            }
+            return pos
         }
         p
     }

@@ -325,7 +325,7 @@ pub struct AstExprParser {
         if tokenKind(AstArena.cur(tokens, st)) == 42 {
             let _dot: u32 = AstArena.bump(tokens, &st)
             let mtok: u32 = AstArena.bump(tokens, &st)
-            let mem: u32 = AstArena.alloc(&ast, &st, kind: AstKind.member(), aux: 0, tok: mtok, a: base, b: 0)
+            let mem: u32 = AstArena.alloc(&ast, &st, kind: AstKind.member(), aux: 0, tok: mtok, a: base, b: etok)
             if tokenKind(AstArena.cur(tokens, st)) == 35 {
                 let _lp3: u32 = AstArena.bump(tokens, &st)
                 let args3: u32 = AstExprParser.parseCallArguments(src, tokens, &ast, &extra, &st)

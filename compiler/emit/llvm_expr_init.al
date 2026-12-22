@@ -113,7 +113,7 @@ pub struct LlvmExprInit {
         LlvmStrOps.tryEmitTypedStringLitOrDefault(src, tokens, ast, syms, litNode: initializeN, tyId: ty.id, &ir, &bst, &cpool)
     }
 
-    private static fun evalSpanLiteralList(
+    pub static fun evalSpanLiteralList(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ lvars: Span<u64>, initializeN: u32, ty: LlvmTy,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>

@@ -189,4 +189,32 @@ pub struct LlvmProto {
         }
         false
     }
+
+    /// Resolves generic specialization call hash `Owner<Arg>.method` (substituting `bst[250] -> bst[251]` inside monomorphized structs).
+    /// Only triggers when `effArg` resolves to a concrete registered `struct` type (never bare unconstrained type params like `K` in `Dictionary<K, V>`).
+    pub static fun resolveGenericCallHash(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ bst: Span<u32>, callee: u32, ownerToken: u32, nameToken: u32) -> u64 {
+        if AstArena.nodeKind(ast, callee) != AstKind.member() || ownerToken == 0xFFFF_FFFF { return 0 }
+        let rawArg: u32 = AstArena.nodeB(ast, callee)
+        if rawArg == 0 || (rawArg as usize) >= tokens.count { return 0 }
+        let isCurParam: bool = bst.count >= 252 && bst[250] != 0
+            && SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: rawArg) == SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: bst[250] -% 1)
+        let effArg: u32 = isCurParam ? (bst[251] -% 1) : rawArg
+        let aSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: effArg))
+        if aSym == 0xFFFF_FFFF || SemaTable.symbolFlags(syms, aSym) != 0x20 { return 0 }
+        SemaProto.genericSpecQualHash(src, tokens, ownerTok: ownerToken, argTok: effArg, nameTok: nameToken)
+    }
+
+    /// Packs `(ownerToken & 0xFFFF) | (bst[251] << 16)` when emitting a monomorphized generic struct.
+    pub static fun packedOwnerToken(ownerToken: u32, _ bst: Span<u32>) -> u32 {
+        (ownerToken != 0xFFFF_FFFF && bst.count >= 252 && bst[251] != 0) ? ((ownerToken & 0xFFFF) | (bst[251] << 16)) : ownerToken
+    }
+
+    /// Substitutes generic type parameter `W` (`bst[250]`) -> concrete conformer (`bst[251]`) in static calls `W.method(...)`.
+    pub static fun substGenericOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ bst: Span<u32>, rawOwner: u32) -> u32 {
+        if rawOwner == 0xFFFF_FFFF || bst.count < 252 || bst[250] == 0 { return rawOwner }
+        if SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: rawOwner) == SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: bst[250] -% 1) {
+            return bst[251] -% 1
+        }
+        rawOwner
+    }
 }

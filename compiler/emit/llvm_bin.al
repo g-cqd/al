@@ -25,35 +25,22 @@ use compiler.verify.target_facts
 
 /// Pure-`al` zero-text binary typed-IR module emitter.
 pub struct LlvmBinEmit {
-    private static fun writeRecord(
-        _ w0: u64, _ w1: u64, _ w2: u64, _ w3: u64, _ w4: u64,
-        _ ir: Span<u64>, _ cpool: Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>
-    ) {
-        if cur.count == 0 {
-            return
-        }
+    private static fun writeRecord(_ w0: u64, _ w1: u64, _ w2: u64, _ w3: u64, _ w4: u64, _ ir: Span<u64>, _ cpool: Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>) {
+        if cur.count == 0 { return }
         let instructionCount = (w2 & 0xFFFF_FFFF) as usize
         let cpoolCount = ((w2 >> 32) & 0xFFFF_FFFF) as usize
         let cpWords2: usize = (cpoolCount +% 1) / 2
-        let need: usize = 5 +% (instructionCount *% 2) +% cpWords2
         var p = cur[0] as usize
-        if p +% need > binaryOutput.count {
-            return
-        }
-
+        if p +% 5 +% (instructionCount *% 2) +% cpWords2 > binaryOutput.count { return }
         binaryOutput[p] = w0
         binaryOutput[p +% 1] = w1
         binaryOutput[p +% 2] = w2
         binaryOutput[p +% 3] = w3
         binaryOutput[p +% 4] = w4
         p = p +% 5
-
         let irWords: usize = instructionCount *% 2
-        for i in 0..irWords {
-            binaryOutput[p +% i] = ir[i]
-        }
+        for i in 0..irWords { binaryOutput[p +% i] = ir[i] }
         p = p +% irWords
-
         for i in 0..cpWords2 {
             let lo: u64 = (i *% 2 < cpoolCount) ? (cpool[i *% 2] as u64) : 0
             let hi: u64 = (i *% 2 +% 1 < cpoolCount) ? (cpool[i *% 2 +% 1] as u64) : 0
@@ -300,7 +287,8 @@ pub struct LlvmBinEmit {
         LlvmBinEmit.flushMeta(bst, &cur)
         let emitNameTok: u32 = LlvmBinEmit.emitFunNameToken(src, tokens, ast, extra, syms, symCount: bst[25], ownerToken: ownerToken, functionNode: functionNode, pOffset: pOffset, pCount: pCount, specTag: LlvmBinEmit.activeSpecTag(bst))
         let w0: u64 = LlvmBinEmit.packHeader(flags: LlvmBinEmit.packFnFlags(ast, extra, functionNode: functionNode, ownerToken: ownerToken), returnIdentifier: returnType.id, pCount: pCount, testIdentifier: 0)
-        LlvmBinEmit.writeRecord(w0, (ownerToken as u64) | ((emitNameTok as u64) << 32), (bst[0] as u64) | ((bst[6] as u64) << 32), packed[0], packed[1], ir, cpool, &binaryOutput, &cur)
+        let emitOwnerTok: u32 = LlvmProto.packedOwnerToken(ownerToken: ownerToken, bst)
+        LlvmBinEmit.writeRecord(w0, (emitOwnerTok as u64) | ((emitNameTok as u64) << 32), (bst[0] as u64) | ((bst[6] as u64) << 32), packed[0], packed[1], ir, cpool, &binaryOutput, &cur)
         LlvmBinEmit.packPendingAsyncThunks(src, tokens, ast, extra, syms, lvars, &ir, &bst, &cpool, &binaryOutput, &cur)
     }
 
@@ -399,16 +387,7 @@ pub struct LlvmBinEmit {
         }
     }
 
-    private static fun packStructFunctions(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, stateNode: u32,
-        ir: inout Span<u64>, bst: inout Span<u32>, lvars: inout Span<u64>, cpool: inout Span<u32>,
-        binaryOutput: inout Span<u64>, cur: inout Span<u32>
-    ) {
-        let stTok: u32 = AstArena.nodeToken(ast, stateNode)
-        if (AstArena.nodeAux(ast, stateNode) & 32) != 0 && LlvmProto.isProtocolOwner(src, tokens, syms, symCount: bst[25], ownerToken: stTok) { return }
-        if bst.count >= 29 { bst[28] = stTok }
-        LlvmBinEmit.validateStructDecl(src, tokens, ast, syms, stateNode: stateNode, bst, &cur)
+    private static fun packStructBodyOnce(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, stateNode: u32, ir: inout Span<u64>, bst: inout Span<u32>, lvars: inout Span<u64>, cpool: inout Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>) {
         let mOffset = AstArena.nodeA(ast, stateNode) as usize
         let mCount = AstArena.nodeB(ast, stateNode) as usize
         for j in 0..mCount {
@@ -418,9 +397,28 @@ pub struct LlvmBinEmit {
         }
         var pDefs = Span<u32>(stack: 16)
         let pCnt: usize = LlvmProto.collectDefaultMethods(src, tokens, ast, extra, moduleRoot: bst[23], stateNode: stateNode, &pDefs)
-        for pi in 0..pCnt {
-            LlvmBinEmit.packOneFunction(src, tokens, ast, extra, syms, functionNode: pDefs[pi], &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
+        for pi in 0..pCnt { LlvmBinEmit.packOneFunction(src, tokens, ast, extra, syms, functionNode: pDefs[pi], &ir, &bst, &lvars, &cpool, &binaryOutput, &cur) }
+    }
+
+    private static fun packStructFunctions(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, stateNode: u32, ir: inout Span<u64>, bst: inout Span<u32>, lvars: inout Span<u64>, cpool: inout Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>) {
+        let stTok: u32 = AstArena.nodeToken(ast, stateNode)
+        if (AstArena.nodeAux(ast, stateNode) & 32) != 0 && LlvmProto.isProtocolOwner(src, tokens, syms, symCount: bst[25], ownerToken: stTok) { return }
+        if bst.count >= 29 { bst[28] = stTok }
+        LlvmBinEmit.validateStructDecl(src, tokens, ast, syms, stateNode: stateNode, bst, &cur)
+        var gp = Span<u32>(stack: 2)
+        if bst.count >= 252 && SemaProto.findGenericBound(ast, extra, stateNode: stateNode, &gp) {
+            var confs = Span<u32>(stack: 16)
+            let cnt: usize = SemaProto.collectConformers(src, tokens, ast, extra, moduleRoot: bst[23], protoToken: gp[1], &confs)
+            for ci in 0..cnt {
+                bst[250] = gp[0] +% 1
+                bst[251] = confs[ci] +% 1
+                LlvmBinEmit.packStructBodyOnce(src, tokens, ast, extra, syms, stateNode: stateNode, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
+            }
+            bst[250] = 0
+            bst[251] = 0
+            if cnt > 0 { return }
         }
+        LlvmBinEmit.packStructBodyOnce(src, tokens, ast, extra, syms, stateNode: stateNode, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
     }
 
     /// Selects whether a `target(scalar|neon|avx2|avx512)` function variant should be emitted for the active target.

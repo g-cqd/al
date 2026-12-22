@@ -132,7 +132,8 @@ pub struct LlvmExprP5 {
         callee: u32, nameToken: u32, node: u32, out: inout Span<u32>
     ) {
         var df = Span<u32>(stack: 1)
-        let ownerToken: u32 = LlvmExprP5.resolveCalleeOwner(src, tokens, ast, syms, lvars, bst, callee: callee, &df)
+        let ownerToken: u32 = LlvmProto.substGenericOwner(src, tokens, bst, rawOwner: LlvmExprP5.resolveCalleeOwner(src, tokens, ast, syms, lvars, bst, callee: callee, &df))
+        let genH: u64 = LlvmProto.resolveGenericCallHash(src, tokens, ast, syms, bst, callee: callee, ownerToken: ownerToken, nameToken: nameToken)
         let isInst: bool = df[0] == 0 && LlvmExprP5.isInstanceMemberCall(src, tokens, ast, callee: callee)
         let recvPref: u64 = ownerToken == 0xFFFF_FFFF && isInst
         ? LlvmExprP1.inferMemberBasePrefix(src, tokens, ast, extra, syms, lvars, bst, recvN: AstArena.nodeA(ast, callee), depth: 0)
@@ -148,7 +149,7 @@ pub struct LlvmExprP5 {
         oi[2] = nameToken
         oi[3] = node
         oi[4] = isInst ? 1 : 0
-        let opqH: u64 = LlvmExprP5.resolveOpaqueCallHash(src, tokens, ast, extra, syms, lvars, bst, oi, recvPref: recvPref)
+        let opqH: u64 = genH != 0 ? genH : LlvmExprP5.resolveOpaqueCallHash(src, tokens, ast, extra, syms, lvars, bst, oi, recvPref: recvPref)
         let effH: u64 = opqH != 0 ? opqH : (ovH != 0 ? ovH : qh)
         let useH: bool = opqH != 0 || LlvmExprP5.shouldUseCalleeHash(effH: effH, symIdx: symIdx, ovH: ovH, crossH: crossH, bst)
         LlvmExprP5.writeCalleeOut(ownerToken: ownerToken, symIdx: symIdx, nameToken: nameToken, effH: effH, useH: useH, &out)
