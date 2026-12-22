@@ -143,7 +143,7 @@ pub struct LlvmStrOps {
             return sl
         }
         let sp: LlvmVal = LlvmStrOps.emitStrPtrLit(ast, litNode: litNode, &ir, &bst)
-        let z: LlvmVal = LlvmObjOps.objectZero(&ir, &bst)
+        let z: LlvmVal = LlvmObjOps.objectUndef(&ir, &bst)
         let tagged: LlvmVal = LlvmObjOps.objectSet(&ir, &bst, z, fieldIndex: 0, value: LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1))
         LlvmObjOps.objectSet(&ir, &bst, tagged, fieldIndex: 1, value: LlvmBuilder.coerce(&ir, &bst, sp, to: LlvmTy.i64()))
     }
@@ -206,7 +206,7 @@ pub struct LlvmStrOps {
         let addrU64: LlvmVal = len == 0
         ? LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
         : LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF47, ar, at, argc: 1, returnType: LlvmTy.i64())
-        let z: LlvmVal = LlvmObjOps.objectZero(&ir, &bst)
+        let z: LlvmVal = LlvmObjOps.objectUndef(&ir, &bst)
         let o1: LlvmVal = LlvmObjOps.objectSet(&ir, &bst, z, fieldIndex: 0, value: addrU64)
         LlvmObjOps.objectSet(&ir, &bst, o1, fieldIndex: 1, value: LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), len))
     }
@@ -357,7 +357,7 @@ pub struct LlvmStrOps {
         pa[0] = p.reg
         pt[0] = LlvmTy.pointerType().id
         let addrU64: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF47, pa, pt, argc: 1, returnType: LlvmTy.i64())
-        let z: LlvmVal = LlvmObjOps.objectZero(&ir, &bst)
+        let z: LlvmVal = LlvmObjOps.objectUndef(&ir, &bst)
         let o1: LlvmVal = LlvmObjOps.objectSet(&ir, &bst, z, fieldIndex: 0, value: addrU64)
         LlvmObjOps.objectSet(&ir, &bst, o1, fieldIndex: 1, value: n)
     }

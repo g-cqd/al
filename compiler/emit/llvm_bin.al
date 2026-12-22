@@ -273,7 +273,7 @@ pub struct LlvmBinEmit {
             if pOffset +% i < extra.count { LlvmBinEmit.bindOnePackedParam(src, tokens, ast, syms, pn: extra[pOffset +% i], idx: i, ownerToken: ownerToken, &packed, &lvars, &ir, &bst) }
         }
         let isInit: bool = (AstArena.nodeAux(ast, functionNode) & 16) != 0
-        let initSelf: LlvmVal = isInit ? LlvmObjOps.bindInitSelf(&ir, &bst, ownerToken: ownerToken, &lvars) : LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        let initSelf: LlvmVal = isInit ? LlvmObjOps.bindInitSelf(src, tokens, syms, &ir, &bst, ownerToken: ownerToken, &lvars) : LlvmVal(reg: 0, ty: LlvmTy.voidType())
         LlvmAstHelpers.emitCtPrologue(ast, functionNode: functionNode, &ir, &bst, &cpool)
         LlvmSpecGuard.emitRequiresGuards(src, tokens, ast, extra, syms, lvars, functionNode: functionNode, metadataOffset: metadataOffset, &ir, &bst, &cpool)
         let savedRet: u32 = bst[21]

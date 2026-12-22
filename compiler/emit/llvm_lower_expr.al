@@ -113,7 +113,7 @@ pub struct LlvmExprLower {
             if bst.count >= 32 { bst[31] = bst[31] +% 1 }
             return LlvmObjOps.objectZero(&ir, &bst)
         }
-        var curReg: u32 = LlvmObjOps.objectZero(&ir, &bst).reg
+        var curReg: u32 = (ss != 0xFFFF_FFFF && argc == (SemaTable.symbolParameterCount(syms, ss) as usize)) ? LlvmObjOps.objectUndef(&ir, &bst).reg : LlvmObjOps.objectZero(&ir, &bst).reg
         for i in 0..argc {
             if argOff +% i >= extra.count { continue }
             let wrap: u32 = extra[argOff +% i]

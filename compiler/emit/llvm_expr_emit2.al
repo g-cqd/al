@@ -319,7 +319,7 @@ pub struct LlvmExprEmit2 {
 
     /// Packs a pre-evaluated tuple element array `(rawR, rawT, lim)` into a `userObject` aggregate.
     pub static fun emitTupleObj(_ rawR: Span<u32>, _ rawT: Span<u32>, lim: usize, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        var obj: LlvmVal = LlvmObjOps.objectZero(&ir, &bst)
+        var obj: LlvmVal = LlvmObjOps.objectUndef(&ir, &bst)
         for i in 0..lim {
             let ev = LlvmVal(reg: rawR[i], ty: LlvmTy.fromIdentifier(rawT[i]))
             obj = LlvmObjOps.objectSet(&ir, &bst, obj, fieldIndex: i as u32, LlvmBuilder.coerce(&ir, &bst, ev, to: LlvmTy.i64()))

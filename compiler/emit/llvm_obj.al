@@ -1,8 +1,4 @@
-/// Strongly-Typed General User Struct (`%al_obj`), Enum & Typed `throws` Builders/Renderers (SH17).
-///
-/// Extends `LlvmBuilder` and `LlvmRender` with zero-string-concatenation typed opcodes:
-/// - `41` (`obj_zero`), `42` (`obj_set`), `43` (`obj_get`): universal `[8 x i64]` value-struct ops
-/// - `44` (`err_op`): typed `throws`/`try`/`throw`/`do-catch` global error channel ops
+/// Strongly-Typed General User Struct (`%al_obj`), Enum & Typed `throws` Builders (SH17).
 proven mod compiler.emit.llvm_obj
 
 use compiler.abi.wire
@@ -14,14 +10,11 @@ use compiler.emit.llvm_ir_ty
 use compiler.parser.cursor
 use compiler.sema.symbols
 
-/// Typed builder & renderer helpers for general user structs (`%al_obj`) and typed `throws`.
 pub struct LlvmObjOps {
     private static fun parseHex(_ src: Span<u8>, off: usize, len: usize) -> u64 {
         var acc: u64 = 0
         for i in 2..len {
-            if off +% i >= src.count || src[off +% i] == 95 {
-                continue
-            }
+            if off +% i >= src.count || src[off +% i] == 95 { continue }
             let b: u8 = src[off +% i]
             let d: u64 = b >= 48 && b <= 57 ? ((b - 48) as u64) : (b >= 97 && b <= 102 ? ((b - 87) as u64) : ((b - 55) as u64))
             acc = (acc << 4) | d
@@ -323,32 +316,25 @@ pub struct LlvmObjOps {
         LlvmVal(reg: r, ty: sp.ty)
     }
 
-    /// Creates a zero-initialized universal user value struct (`%al_obj = [8 x i64]`).
     pub static fun objectZero(ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
         LlvmBuilder.push(&ir, &bst, LlvmOp.objectZero(), LlvmTy.userObject(), dst: r, lhs: 0, rhs: 0, aux: 0)
         LlvmVal(reg: r, ty: LlvmTy.userObject())
     }
-
-    private static fun packFieldWord(ir: inout Span<u64>, bst: inout Span<u32>, _ val: LlvmVal) -> LlvmVal {
-        if val.ty.id == 18 {
-            let b32: LlvmVal = LlvmBuilder.bitcast(&ir, &bst, val, to: LlvmTy.i32())
-            return LlvmBuilder.coerce(&ir, &bst, b32, to: LlvmTy.i64())
-        }
-        if val.ty.id == 19 {
-            return LlvmBuilder.bitcast(&ir, &bst, val, to: LlvmTy.i64())
-        }
-        LlvmBuilder.coerce(&ir, &bst, val, to: LlvmTy.i64())
+    pub static fun objectUndef(ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.objectZero(), LlvmTy.userObject(), dst: r, lhs: 0, rhs: 0, aux: 1)
+        LlvmVal(reg: r, ty: LlvmTy.userObject())
     }
 
+    private static fun packFieldWord(ir: inout Span<u64>, bst: inout Span<u32>, _ val: LlvmVal) -> LlvmVal {
+        if val.ty.id == 18 { return LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.bitcast(&ir, &bst, val, to: LlvmTy.i32()), to: LlvmTy.i64()) }
+        if val.ty.id == 19 { return LlvmBuilder.bitcast(&ir, &bst, val, to: LlvmTy.i64()) }
+        LlvmBuilder.coerce(&ir, &bst, val, to: LlvmTy.i64())
+    }
     private static fun unpackFieldWord(ir: inout Span<u64>, bst: inout Span<u32>, _ word: LlvmVal, fieldType: LlvmTy) -> LlvmVal {
-        if fieldType.id == 18 {
-            let b32: LlvmVal = LlvmBuilder.coerce(&ir, &bst, word, to: LlvmTy.i32())
-            return LlvmBuilder.bitcast(&ir, &bst, b32, to: LlvmTy.f32())
-        }
-        if fieldType.id == 19 {
-            return LlvmBuilder.bitcast(&ir, &bst, word, to: LlvmTy.f64())
-        }
+        if fieldType.id == 18 { return LlvmBuilder.bitcast(&ir, &bst, LlvmBuilder.coerce(&ir, &bst, word, to: LlvmTy.i32()), to: LlvmTy.f32()) }
+        if fieldType.id == 19 { return LlvmBuilder.bitcast(&ir, &bst, word, to: LlvmTy.f64()) }
         LlvmBuilder.coerce(&ir, &bst, word, to: fieldType)
     }
 
@@ -408,7 +394,7 @@ pub struct LlvmObjOps {
             if bst.count >= 32 { bst[31] = bst[31] +% 1 }
             return LlvmObjOps.objectZero(&ir, &bst)
         }
-        var curReg: u32 = LlvmObjOps.objectZero(&ir, &bst).reg
+        var curReg: u32 = LlvmObjOps.objectUndef(&ir, &bst).reg
         for k in 0..(w as usize) {
             let wr: u32 = LlvmBuilder.nextVirtualRegister(&bst)
             LlvmBuilder.push(&ir, &bst, LlvmOp.objectGet(), LlvmTy.i64(), dst: wr, lhs: obj.reg, rhs: fieldIndex +% (k as u32), aux: 0)
@@ -443,11 +429,27 @@ pub struct LlvmObjOps {
         if isInit { LlvmBuilder.ret(&ir, &bst, LlvmBuilder.load(&ir, &bst, initSelf, LlvmTy.userObject()), expected: expected) } else { LlvmBuilder.returnDefault(&ir, &bst, expected: expected) }
     }
 
-    /// Allocates and binds a zero-initialized mutable `self` (`%al_obj`) for imperative `init` bodies (RT-42 HIGH-3).
-    pub static fun bindInitSelf(ir: inout Span<u64>, bst: inout Span<u32>, ownerToken: u32, lvars: inout Span<u64>) -> LlvmVal {
+    private static fun zeroInitWords(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, ownerToken: u32, slot: LlvmVal,
+        ir: inout Span<u64>, bst: inout Span<u32>
+    ) {
+        let ss: u32 = ownerToken != 0xFFFF_FFFF ? SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerToken)) : 0xFFFF_FFFF
+        let fc = ss != 0xFFFF_FFFF ? (SemaTable.symbolParameterCount(syms, ss) as usize) : 0
+        if fc > 0 && fc <= 8 {
+            var tot: u32 = 0
+            for k in 0..fc { tot = tot +% SemaTable.symbolStructFieldWidth(syms, ss, k) }
+            if tot > 0 && tot <= 16 {
+                let z0: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
+                for w in 0..(tot as usize) { LlvmObjOps.objectPtrSetField(&ir, &bst, ptrV: slot, fieldIndex: w as u32, z0) }
+                return
+            }
+        }
+        LlvmBuilder.store(&ir, &bst, LlvmObjOps.objectZero(&ir, &bst), into: slot, ty: LlvmTy.userObject())
+    }
+    pub static fun bindInitSelf(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>, ownerToken: u32, lvars: inout Span<u64>) -> LlvmVal {
         if bst.count >= 23 { bst[22] = 1 }
         let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
-        LlvmBuilder.store(&ir, &bst, LlvmObjOps.objectZero(&ir, &bst), into: slot, ty: LlvmTy.userObject())
+        LlvmObjOps.zeroInitWords(src, tokens, syms, ownerToken: ownerToken, slot: slot, &ir, &bst)
         let n = bst[5] as usize
         let base: usize = n *% 3
         if base +% 2 < lvars.count {

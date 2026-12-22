@@ -61,7 +61,7 @@ pub struct LlvmObjRender {
             case 41 {
                 LlvmObjRender.putS("  ", &out, &cur)
                 LlvmObjRender.putRegister(&out, &cur, dst)
-                LlvmObjRender.putS(" = insertvalue %al_obj zeroinitializer, i64 0, 0\n", &out, &cur)
+                LlvmObjRender.putS(aux != 0 ? " = insertvalue %al_obj undef, i64 0, 0\n" : " = insertvalue %al_obj zeroinitializer, i64 0, 0\n", &out, &cur)
             }
             case 42 {
                 LlvmObjRender.putS("  ", &out, &cur)
