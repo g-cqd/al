@@ -161,6 +161,16 @@
       "exit_criteria": "3-Compiler Wheeler DDC bit-identical fixed point green, 130 compiler files 0 lint violations & 0 files >500L, 344/344 al_tests/run_all.sh PASS (0 unverified test files repo-wide), 12/12 test_examples_build.sh PASS, 11/11 test_inc_cache_soundness.sh PASS, scripts/gate.sh all 7 steps green.",
       "entries": ["J-022"],
       "studies": ["S-01", "S-06", "S-08", "S-10", "S-21"]
+    },
+    {
+      "id": "P12",
+      "name": "Phase 12 — 203x Perf, Security Closure (SR-27..SR-30), 406/406 Suites, Developer CLI (al lsp/doc/mutate/cert-ct), & bSOTA Rounds A-M",
+      "window": "2026-12-23",
+      "status": "shipped",
+      "objective": "Close the full post-self-hosting backlog (t331-t342): deliver Phase S4 compiler speed (<75ms -O0) and 203x Dictionary / 104x ChaCha20 / 58x SHA-256 speedups, close SR-27..SR-30 security/soundness findings, expand proven mod and test suites past 400/400, wire real pure-al developer CLI tools (al lsp, al doc, al mutate, al cert-ct), and ship proven bSOTA Round A/B/C/D/F/G/H modules.",
+      "exit_criteria": "3-Compiler Wheeler DDC bit-identical fixed point green, 552/552 files 0 lint violations & 0 files >500L, 406/406 al_tests/run_all.sh PASS, 12/12 test_examples_build.sh PASS, 11/11 test_inc_cache_soundness.sh PASS, live E2E verification of al cert-ct / al lsp / al doc / al mutate, scripts/gate.sh all 7 steps green.",
+      "entries": ["J-023"],
+      "studies": ["S-01", "S-06", "S-08", "S-10", "S-21"]
     }
   ]
 }
