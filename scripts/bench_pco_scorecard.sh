@@ -46,6 +46,13 @@ if command -v size >/dev/null 2>&1; then
 fi
 
 echo ""
+echo "=== 2b. Compile-Latency Baseline (W11 ThinLTO / W14 TPDE -O0 fast dev) ==="
+t0=$(python3 -c 'import time; print(int(time.time()*1000))')
+"$AL_BIN" build -O0 --auto Benchmarks/cross_lang/bench.al -o "$TMP/bench_o0" >/dev/null
+t1=$(python3 -c 'import time; print(int(time.time()*1000))')
+echo "  bench.al (-O0, 3 files) : $((t1 - t0)) ms"
+
+echo ""
 echo "=== 3. Cross-language parity + paired al-bench cmd (95% Bootstrap CI) ==="
 python3 Benchmarks/cross_lang/run_cross_lang.py \
     --al-bin "$AL_BIN" \
