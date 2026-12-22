@@ -76,8 +76,12 @@ step_soundness() {
   if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
   AL_BIN="$AL" bash scripts/test_verify_soundness.sh
 }
+step_pco() {
+  if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
+  AL_BIN="$AL" bash scripts/test_pco_redtdd.sh
+}
 
-STEPS=(workflows journal bootstrap ddc lint selfhost tests conformance cache examples devtools soundness)
+STEPS=(workflows journal bootstrap ddc lint selfhost tests conformance cache examples devtools soundness pco)
 
 if [[ "${1:-}" == "--list" ]]; then
   printf '%s\n' "${STEPS[@]//_/-}"

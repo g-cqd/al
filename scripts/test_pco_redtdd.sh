@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+# Proof-Carrying & Universal Optimization (Studies 29, 30, 31) Red-TDD & Invariant-Spec Harness.
+# Matches Waves W1..W9 in docs/research/32-pco-rollout-scorecard.md 1-to-1.
+#
+# Usage:
+#   bash scripts/test_pco_redtdd.sh [path/to/al] [--strict]
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+AL_BIN="${AL_BIN:-$ROOT/build/al}"
+STRICT=0
+for arg in "$@"; do
+    if [[ "$arg" == "--strict" ]]; then
+        STRICT=1
+    elif [[ -n "$arg" ]]; then
+        AL_BIN="$arg"
+    fi
+done
+
+if [[ ! -x "$AL_BIN" ]]; then
+    echo "FAIL: pure-al binary not found at $AL_BIN" >&2
+    exit 1
+fi
+
+TMP="$(mktemp -d /tmp/al-pco-redtdd.XXXXXX)"
+trap 'rm -rf "$TMP"' EXIT
+
+PASS=0
+FAIL=0
+OPT_GREEN=0
+OPT_RED=0
+
+pass_gate() {
+    printf "  [PASS]       %-54s %s\n" "$1" "$2"
+    PASS=$((PASS + 1))
+}
+
+fail_gate() {
+    printf "  [FAIL]       %-54s %s\n" "$1" "$2" >&2
+    FAIL=$((FAIL + 1))
+}
+
+opt_green() {
+    printf "  [GREEN-DONE] %-54s %s\n" "$1" "$2"
+    OPT_GREEN=$((OPT_GREEN + 1))
+}
+
+opt_red() {
+    printf "  [RED-TODO]   %-54s %s\n" "$1" "$2"
+    OPT_RED=$((OPT_RED + 1))
+}
+
+extract_fn() {
+    local ll="$1" fn="$2"
+    awk "/^define .*@${fn}\\(/,/^}/" "$ll"
+}
+
+echo "=== al Proof-Carrying Optimization Red-TDD & Invariant-Spec Suite (Waves W1-W9) ==="
+echo "Binary : $AL_BIN"
+echo ""
+
+echo "--- 1. Mandatory Soundness, Invariant-Spec, Lint & Runtime Parity Gates (W1-W9) ---"
+for f in "$ROOT"/fixtures/verify/pco/*.al; do
+    name="$(basename "$f")"
+    if (cd "$ROOT" && "$AL_BIN" lint "$f" >/dev/null 2>&1) \
+        && (cd "$ROOT" && "$AL_BIN" verify --auto "$f" >/dev/null 2>&1) \
+        && (cd "$ROOT" && "$AL_BIN" test --auto "$f" >/dev/null 2>&1); then
+        pass_gate "$name (lint + verify + test)" "(0 lint, proven, PASS)"
+    else
+        fail_gate "$name (lint + verify + test)" "failed lint/verify/test"
+    fi
+done
+
+echo ""
+echo "--- 2. Mandatory CT-6 Secret Firewall & Soundness Invariants ---"
+(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/01_bounds_nuw_ct6.al" -o "$TMP/01.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/02_span_effects_attrs.al" -o "$TMP/02.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/03_highwater_bounds.al" -o "$TMP/03.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/04_compact_struct_abi.al" -o "$TMP/04.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/05_register_throws_abi.al" -o "$TMP/05.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/06_cold_preserve_most.al" -o "$TMP/06.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/07_invariant_niche_pack.al" -o "$TMP/07.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/08_narrow_barrett_div.al" -o "$TMP/08.ll" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/09_assoc_monoid_4way.al" -o "$TMP/09.ll" >/dev/null 2>&1)
+
+sec_ir="$(extract_fn "$TMP/01.ll" "pcoSecretCtAdd")"
+if [[ -n "$sec_ir" ]] && ! printf '%s' "$sec_ir" | grep -qE 'add (nuw|nsw)'; then
+    pass_gate "CT-6 firewall: pcoSecretCtAdd has 0 nuw/nsw UB flags" "(secret safe)"
+else
+    fail_gate "CT-6 firewall: pcoSecretCtAdd leaked nuw/nsw" "$sec_ir"
+fi
+
+echo ""
+echo "--- 3. Red-TDD Compiler Optimization Waves (W1-W9, Studies 29-31) ---"
+
+# W1: PCO-1+2 bounded public addition emits `add nuw`
+add_ir="$(extract_fn "$TMP/01.ll" "pcoBoundedAdd")"
+if printf '%s' "$add_ir" | grep -q 'add nuw '; then
+    opt_green "W1 (PCO-1+2): pcoBoundedAdd emits add nuw" "(LLVM nuw active)"
+else
+    opt_red   "W1 (PCO-1+2): pcoBoundedAdd emits add nuw" "(currently plain add i64)"
+fi
+
+# W2: PCO-3+4 pure no_alloc, no_recursion emits willreturn + memory(...)
+pure_hdr="$(grep -E '^define .*@pcoPureScalar\(' "$TMP/02.ll" || true)"
+if printf '%s' "$pure_hdr" | grep -q 'willreturn' \
+    && printf '%s' "$pure_hdr" | grep -qE 'memory\((none|argmem: read)\)'; then
+    opt_green "W2 (PCO-3+4): pcoPureScalar emits willreturn+memory" "($pure_hdr)"
+else
+    opt_red   "W2 (PCO-3+4): pcoPureScalar emits willreturn+memory" "(currently only nounwind)"
+fi
+
+# W3: Study 31 high-water intra-block bounds coalescing (5 loads -> <= 1 trap branch in -O2 object)
+(cd "$ROOT" && "$AL_BIN" build-obj -O2 --auto "$ROOT/fixtures/verify/pco/03_highwater_bounds.al" -o "$TMP/03.o" >/dev/null 2>&1)
+hw_branches="$(objdump -d "$TMP/03.o" 2>/dev/null | grep -cE '\b(cbz|b\.ls|b\.hs|b\.eq|b\.ge|jb|jbe|jae|je)\b' || true)"
+if [[ "$hw_branches" -le 1 ]]; then
+    opt_green "W3 (Study 31): high-water bounds coalescing (-O2)" "($hw_branches trap branch)"
+else
+    opt_red   "W3 (Study 31): high-water bounds coalescing (-O2)" "($hw_branches trap branches; target <= 1)"
+fi
+
+# W4: Study 31 compact exact-size register struct ABI (16B != 512B %al_obj)
+pair_hdr="$(grep -E '^define .*@pcoMakeCompactPair\(' "$TMP/04.ll" || true)"
+if [[ -n "$pair_hdr" ]] && ! printf '%s' "$pair_hdr" | grep -q '%al_obj'; then
+    opt_green "W4 (Study 31): 16B struct avoids 512B %al_obj" "($pair_hdr)"
+else
+    opt_red   "W4 (Study 31): 16B struct avoids 512B %al_obj" "(currently returns %al_obj)"
+fi
+
+# W5: Study 31 zero-global thread-safe register throws(E) ABI
+thr_ir="$(extract_fn "$TMP/05.ll" "pcoParseDigit")"
+if [[ -n "$thr_ir" ]] && ! printf '%s' "$thr_ir" | grep -q '@__al_err_flag'; then
+    opt_green "W5 (Study 31): register throws(E) (0 global flag)" "(thread-safe regs)"
+else
+    opt_red   "W5 (Study 31): register throws(E) (0 global flag)" "(currently stores @__al_err_flag)"
+fi
+
+# W6: Study 31 cold preserve_mostcc outlining
+if grep -qE 'preserve_mostcc.*@UnsafeRawBuffer__trap|@UnsafeRawBuffer__trap.*preserve_mostcc' "$TMP/06.ll"; then
+    opt_green "W6 (Study 31): preserve_mostcc cold trap outlining" "(cold cc active)"
+else
+    opt_red   "W6 (Study 31): preserve_mostcc cold trap outlining" "(currently standard C cc)"
+fi
+
+# W7: Study 30 F2 automatic invariant niche-tag packing on BoundedModQ
+bm_hdr="$(grep -E '^define .*@BoundedModQ__init\(' "$TMP/07.ll" || true)"
+if [[ -n "$bm_hdr" ]] && ! printf '%s' "$bm_hdr" | grep -q '%al_obj'; then
+    opt_green "W7 (Study 30): BoundedModQ avoids 512B %al_obj" "($bm_hdr)"
+else
+    opt_red   "W7 (Study 30): BoundedModQ avoids 512B %al_obj" "(currently returns %al_obj)"
+fi
+
+# W8: Study 29 PCO-7 narrow Barrett division [0,80]/9 -> 0 udiv
+div_ir="$(extract_fn "$TMP/08.ll" "pcoSudokuRow")"
+if [[ -n "$div_ir" ]] && ! printf '%s' "$div_ir" | grep -q 'udiv '; then
+    opt_green "W8 (PCO-7): narrow Barrett [0,80]/9 (0 udiv)" "(mul+shr active)"
+else
+    opt_red   "W8 (PCO-7): narrow Barrett [0,80]/9 (0 udiv)" "(currently emits udiv i64 %p0, 9)"
+fi
+
+# W9: Study 29 PCO-6 4-way associative monoid splitting in pcoScalarSumModQ
+mon_ir="$(extract_fn "$TMP/09.ll" "pcoScalarSumModQ")"
+mon_calls="$(printf '%s\n' "$mon_ir" | grep -c 'call i64 @pcoAddModQ' || true)"
+if [[ "$mon_calls" -ge 4 ]]; then
+    opt_green "W9 (PCO-6): 4-way associative monoid splitting" "($mon_calls unrolled lanes)"
+else
+    opt_red   "W9 (PCO-6): 4-way associative monoid splitting" "($mon_calls lane; target 4 lanes)"
+fi
+
+echo ""
+echo "Summary: $PASS mandatory passed, $FAIL mandatory failed | Red-TDD waves: $OPT_GREEN GREEN-DONE / $OPT_RED RED-TODO"
+if [[ "$FAIL" -ne 0 ]]; then
+    exit 1
+fi
+if [[ "$STRICT" -eq 1 && "$OPT_RED" -ne 0 ]]; then
+    echo "FAIL (--strict): $OPT_RED Red-TDD optimization wave(s) still pending" >&2
+    exit 1
+fi
+exit 0

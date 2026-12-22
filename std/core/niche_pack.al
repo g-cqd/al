@@ -6,6 +6,40 @@ proven mod al.std.core.niche_pack
 
 use al.std.compiler.proof_opt
 
+/// Verified bounded modular field element (`Q = 3329`, ML-KEM prime) with formal `invariant`
+/// enabling Study 30 F2 4-byte niche-tag compression (`Optional<BoundedModQ>` `16 B -> 4 B`).
+pub struct BoundedModQ: Sendable {
+    private var val: u32
+    invariant { self.val <= 3328 }
+
+    /// Constructs a canonical `BoundedModQ` (`raw` if `<= 3328`, else `0`), preserving `invariant { self.val <= 3328 }`.
+    pub init(_ raw: u32) {
+        BoundedModQ(val: raw <= 3328 ? raw : 0)
+    }
+
+    /// Returns the canonical integer value in `0..=3328`.
+    pub fun value() -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result <= 3328
+    } {
+        self.val <= 3328 ? self.val : 0
+    }
+
+    /// Adds a bounded `delta` (`<= 3328`) modulo `3329`, preserving `invariant { self.val <= 3328 }`.
+    pub mutating fun addMod(_ delta: u32) {
+        if delta > 3328 {
+            return
+        }
+        let s: u32 = self.val +% delta
+        if s >= 3329 {
+            self.val = s -% 3329
+        } else {
+            self.val = s
+        }
+    }
+}
+
 /// Zero-overhead niche-compressed `Optional<u32>` array helpers (`4 bytes/element`).
 /// Uses `sentinel` certified by `ProofOpt.nicheSentinel(minVal, maxVal, bitWidth: 32)` so any
 /// element equal to `sentinel` encodes `.none` and every other value is a valid bounded `u32`.
@@ -114,5 +148,12 @@ suite "al.std.core.niche_pack — Study 30 F2 Invariant Niche-Tag Compression (4
         expect(NichePackedU32.sumPresent(arr, len: 16, sentinel: sentinel) == 3428)
         expect(NichePackedU32.getOr(arr, index: 1, sentinel: sentinel, fallback: 77) == 77)
         expect(NichePackedU32.getOr(arr, index: 3, sentinel: sentinel, fallback: 77) == 3328)
+
+        // Verify BoundedModQ struct invariant round-trip into 4B niche storage
+        var q = BoundedModQ(3300)
+        q.addMod(50)
+        expect(q.value() == 21)
+        expect(NichePackedU32.setSome(&arr, index: 4, value: q.value(), minVal: 0, maxVal: 3328, sentinel: sentinel))
+        expect(NichePackedU32.getOr(arr, index: 4, sentinel: sentinel, fallback: 0) == 21)
     }
 }
