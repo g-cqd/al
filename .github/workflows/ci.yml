@@ -49,6 +49,8 @@ jobs:
         run: bash compiler/selfhost_verify.sh
       - name: Run all pure-al regression & stdlib suites (100% repo coverage)
         run: bash al_tests/run_all.sh build/al
+      - name: Run pure-al RFC conformance suite (21/21, ZERO Swift)
+        run: AL_BIN="$PWD/build/al" bash conformance/run-all.sh
       - name: Run adversarial incremental cache soundness suite (11/11)
         run: AL_BIN="$PWD/build/al" bash scripts/test_inc_cache_soundness.sh
       - name: Run native executable examples build smoke test (12/12)

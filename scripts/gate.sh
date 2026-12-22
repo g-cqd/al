@@ -13,7 +13,7 @@ AL="${GATE_AL:-$PWD/build/al}"
 
 step_workflows() {
   local file
-  for file in .github/workflows/*.yml; do
+  for file in .github/workflows/*.yml .github/dependabot.yml; do
     ruby -ryaml -e 'YAML.load_file(ARGV[0])' "$file" || { echo "gate: invalid YAML: $file" >&2; return 1; }
   done
 }
@@ -48,6 +48,10 @@ step_tests() {
   if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
   bash al_tests/run_all.sh "$AL"
 }
+step_conformance() {
+  if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
+  AL_BIN="$AL" bash conformance/run-all.sh
+}
 step_cache() {
   if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
   AL_BIN="$AL" bash scripts/test_inc_cache_soundness.sh
@@ -61,7 +65,7 @@ step_devtools() {
   AL_BIN="$AL" bash scripts/test_devtools_e2e.sh
 }
 
-STEPS=(workflows journal bootstrap ddc lint selfhost tests cache examples devtools)
+STEPS=(workflows journal bootstrap ddc lint selfhost tests conformance cache examples devtools)
 
 if [[ "${1:-}" == "--list" ]]; then
   printf '%s\n' "${STEPS[@]//_/-}"

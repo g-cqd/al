@@ -42,7 +42,7 @@ if [[ "$PROFILE" == "full" && "$AXES" == "A,B,C,D,F" ]]; then
   AXES="A,B,C,D,E,F"
 fi
 
-[[ -x "$AL_BIN" ]] || { echo "harness.sh: compiler binary missing at $AL_BIN (run scripts/bootstrap_stage0.sh)" >&2; exit 2; }
+[[ -x "$AL_BIN" ]] || { echo "harness.sh: compiler binary missing at $AL_BIN (run bash seed/bootstrap.sh build/al)" >&2; exit 2; }
 
 has_axis() { [[ ",$AXES," == *",$1,"* ]]; }
 

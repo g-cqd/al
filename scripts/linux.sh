@@ -17,7 +17,7 @@ root="$(cd "$(dirname "$0")/.." && pwd -P)"
 command -v container > /dev/null || { echo "linux.sh: Apple's 'container' CLI is required (brew install container)" >&2; exit 2; }
 container system status > /dev/null 2>&1 || container system start --enable-kernel-install
 
-bootstrap_cmd='bash scripts/bootstrap_stage0.sh && find compiler std examples -name "*.al" -print0 | xargs -0 ./build/al lint'
+bootstrap_cmd='bash seed/bootstrap.sh build/al && find compiler std examples -name "*.al" -print0 | xargs -0 ./build/al lint'
 case "$mode" in
   build)
     inner="$bootstrap_cmd"
