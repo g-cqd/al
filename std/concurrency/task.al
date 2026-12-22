@@ -1,5 +1,5 @@
 /// Structured concurrency tasks (`Task`), parallel POSIX worker pools (`TaskGroup`), and global `MainActor`.
-mod al.std.concurrency.task
+proven mod al.std.concurrency.task
 
 use al.std.concurrency.atomic
 use al.std.concurrency.sync

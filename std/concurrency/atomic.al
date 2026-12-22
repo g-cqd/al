@@ -1,5 +1,5 @@
 /// Hardware atomic primitives (`Atomic<T>`) lowering to ARM64 LSE (`LDAR`/`STLR`/`LDADDAL`/`CASAL`) and ABA-safe CAS packing.
-mod al.std.concurrency.atomic
+proven mod al.std.concurrency.atomic
 
 /// C++20 / Rust / ARM64 LSE memory ordering semantics for `Atomic<T>`.
 pub enum MemoryOrder: u8 {

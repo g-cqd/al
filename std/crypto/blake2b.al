@@ -1,5 +1,5 @@
 /// Pure-`al` RFC 7693 BLAKE2b cryptographic hash function (`Blake2b.hash`) verified against official RFC test vectors.
-mod al.std.crypto.blake2b
+proven mod al.std.crypto.blake2b
 
 use al.std.crypto.constant_time
 

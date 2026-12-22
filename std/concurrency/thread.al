@@ -1,5 +1,5 @@
 /// OS hardware CPU topology queries (`sysconf`) and Chase-Lev work-stealing deque arithmetic.
-mod al.std.concurrency.thread
+proven mod al.std.concurrency.thread
 
 /// POSIX `sysconf(3)` (`_SC_NPROCESSORS_ONLN = 58` on macOS / Apple Silicon).
 native fun sysconf(_ name: i32) -> i64

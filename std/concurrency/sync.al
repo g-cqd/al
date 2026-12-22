@@ -1,6 +1,6 @@
 /// Hardware mutual exclusion (`Mutex`), counting OS semaphores (`Semaphore`), cyclic barriers (`Barrier`),
 /// linear lock tokens (`Lock`, `ReadLock`, `WriteLock`, `Permit`), and deterministic lock testing (`LockSpy`).
-mod al.std.concurrency.sync
+proven mod al.std.concurrency.sync
 
 /// Direct POSIX scheduler yield & Darwin libdispatch semaphore syscalls (`libSystem.B.dylib`, zero Swift bridge).
 native fun sched_yield() -> i32

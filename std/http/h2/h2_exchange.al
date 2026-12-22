@@ -1,5 +1,5 @@
 /// RFC 9113 HTTP/2 Pure-`al` End-to-End Server & Client Exchange (`safe`, zero external deps).
-mod al.std.http.h2.h2_exchange
+proven mod al.std.http.h2.h2_exchange
 
 use al.std.http.h2.h2
 use al.std.http.h2.h2_connection
