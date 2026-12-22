@@ -23,6 +23,11 @@ step_ddc() { bash seed/verify_ddc.sh; }
 step_lint() {
   if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
   "$AL" lint --auto compiler/driver/al_pure_cli.al
+  local all_files=()
+  while IFS= read -r f; do
+    all_files+=("$f")
+  done < <(find compiler std examples Benchmarks -name '*.al' | sort)
+  "$AL" lint "${all_files[@]}"
   local over
   over="$(find compiler std examples al_tests Benchmarks -name '*.al' -exec wc -l {} + 2>/dev/null | awk '$1 > 500 && $2 != "total" {print $1, $2}' || true)"
   if [ -n "$over" ]; then
@@ -43,8 +48,16 @@ step_tests() {
   if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
   bash al_tests/run_all.sh "$AL"
 }
+step_cache() {
+  if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
+  AL_BIN="$AL" bash scripts/test_inc_cache_soundness.sh
+}
+step_examples() {
+  if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
+  AL_BIN="$AL" bash scripts/test_examples_build.sh
+}
 
-STEPS=(workflows journal bootstrap ddc lint selfhost tests)
+STEPS=(workflows journal bootstrap ddc lint selfhost tests cache examples)
 
 if [[ "${1:-}" == "--list" ]]; then
   printf '%s\n' "${STEPS[@]//_/-}"

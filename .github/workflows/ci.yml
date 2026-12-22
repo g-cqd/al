@@ -34,13 +34,22 @@ jobs:
         run: python3 scripts/verify_journal.py
       - name: Enforce 500-line hard ceiling across all .al sources
         run: |
-          OVER="$(find compiler std examples al_tests -name '*.al' -exec wc -l {} + | awk '$1 > 500 && $2 != "total" {print $1, $2}')"
+          OVER="$(find compiler std examples al_tests Benchmarks -name '*.al' -exec wc -l {} + | awk '$1 > 500 && $2 != "total" {print $1, $2}')"
           test -z "$OVER" || { echo "$OVER"; exit 1; }
       - name: Bootstrap pure-al compiler from seed/al_seed.c.gz (ZERO Swift!)
         run: bash seed/bootstrap.sh build/al
+      - name: Run repo-wide single-command al lint (0 violations)
+        run: |
+          ALL_FILES=()
+          while IFS= read -r f; do ALL_FILES+=("$f"); done < <(find compiler std examples Benchmarks -name '*.al' | sort)
+          ./build/al lint "${ALL_FILES[@]}"
       - name: Verify Wheeler Diverse Double-Compiling (DDC) & Stage-2 fixed point
         run: bash seed/verify_ddc.sh
-      - name: Run full pure-al selfhost verification (116 modules, RUP proofs, x86_64/wasm32, ORC JIT)
+      - name: Run full pure-al selfhost verification (130+ modules, RUP proofs, x86_64/wasm32, ORC JIT)
         run: bash compiler/selfhost_verify.sh
-      - name: Run pure-al regression & stdlib suites
+      - name: Run all pure-al regression & stdlib suites (100% repo coverage)
         run: bash al_tests/run_all.sh build/al
+      - name: Run adversarial incremental cache soundness suite (11/11)
+        run: AL_BIN="$PWD/build/al" bash scripts/test_inc_cache_soundness.sh
+      - name: Run native executable examples build smoke test (12/12)
+        run: AL_BIN="$PWD/build/al" bash scripts/test_examples_build.sh
