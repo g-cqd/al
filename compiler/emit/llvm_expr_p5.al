@@ -300,11 +300,13 @@ pub struct LlvmExprP5 {
     }
 
     pub static fun isLaneDispatch(_ src: Span<u8>, _ tokens: Span<u64>, sv: LlvmVal, symbolIndex: u32, nameToken: u32) -> bool {
-        if sv.ty.id != 5 || symbolIndex != 0xFFFF_FFFF || (nameToken as usize) >= tokens.count {
+        if (sv.ty.id != 5 && sv.ty.id != 4 && sv.ty.id != 18) || symbolIndex != 0xFFFF_FFFF || (nameToken as usize) >= tokens.count {
             return false
         }
         let tok: u64 = tokens[nameToken as usize]
-        AstArena.tokenIsWord(src, tok, 0x656E616C, len: 4) || AstArena.tokenIsLongWord(src, tok, 0x785F656375646572, 0x726F, len: 10)
+        AstArena.tokenIsWord(src, tok, 0x656E616C, len: 4)
+            || AstArena.tokenIsLongWord(src, tok, 0x785F656375646572, 0x726F, len: 10)
+            || AstArena.tokenIsLongWord(src, tok, 0x615F656375646572, 0x6464, len: 10)
     }
 
     pub static fun wasHandledBySimdDispatch(_ src: Span<u8>, _ tokens: Span<u64>, sv: LlvmVal, nameToken: u32) -> bool {
@@ -316,6 +318,9 @@ pub struct LlvmExprP5 {
         }
         if sv.ty.id == 21 {
             return LlvmExprP2.synthSimd4Token(src, tokens, nameToken: nameToken) != 0
+        }
+        if sv.ty.id == 40 {
+            return LlvmExprP2.synthSimd4F32Token(src, tokens, nameToken: nameToken) != 0
         }
         sv.ty.id == 22 && LlvmExprP3.synthSimd2Token(src, tokens, nameToken: nameToken) != 0
     }

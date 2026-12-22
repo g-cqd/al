@@ -120,6 +120,14 @@ pub struct SemaMeta {
         }
     }
 
+    private static fun resolveNamedTypeWord(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ typeNode: u32, w: u64, len: usize) -> u32 {
+        if w == 0x6E617053 && len == 4 { return SemaMeta.resolveSpanType(src, tokens, ast, innerNode: AstArena.nodeA(ast, typeNode)) }
+        if w == 0x34646D6953 && len == 5 && SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, typeNode)) == SemaTy.typeF32() {
+            return SemaTy.typeSimd4F32()
+        }
+        SemaMeta.resolveTypeWord(w)
+    }
+
     pub static fun resolveType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ typeNode: u32) -> u32 {
         if typeNode == 0 { return SemaTy.typeVoid() }
         let taux: u32 = AstArena.nodeAux(ast, typeNode)
@@ -137,7 +145,7 @@ pub struct SemaMeta {
         if len > 8 { return SemaTy.typeUser() }
         var w: u64 = 0
         for i in 0..len { w = w | ((src[off +% i] as u64) << ((i *% 8) as u64)) }
-        (w == 0x6E617053 && len == 4) ? SemaMeta.resolveSpanType(src, tokens, ast, innerNode: AstArena.nodeA(ast, typeNode)) : SemaMeta.resolveTypeWord(w)
+        SemaMeta.resolveNamedTypeWord(src, tokens, ast, typeNode, w: w, len: len)
     }
 
     /// Resolves `typeNode` consulting `syms` so registered `enum` types lower to `u32` (tag) and

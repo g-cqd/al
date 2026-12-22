@@ -433,7 +433,9 @@ pub struct SemaOverload {
             return
         }
         SemaDefaults.storeDefaults(meta[6] as usize, meta[7], src, tokens, ast, extra, packed, ownerToken: meta[1], sbase: sbase, stride: stride, &syms, &symbolState)
-        SemaOverload.markComputedAccessor(fAux: meta[4], sbase: sbase, stride: stride, &syms)
+        if meta[1] != 0xFFFF_FFFF {
+            SemaOverload.markComputedAccessor(fAux: meta[4], sbase: sbase, stride: stride, &syms)
+        }
         if meta[7] > 0 && (meta[6] as usize) < extra.count {
             SemaOverload.markOwnedReceiver(receiverAux: AstArena.nodeAux(ast, extra[meta[6] as usize]), sbase: sbase, stride: stride, &syms)
         }

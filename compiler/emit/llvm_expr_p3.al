@@ -71,7 +71,7 @@ pub struct LlvmExprP3 {
     }
 
     pub static fun simd4MethodArgType(synthTok: u32, argIdx: usize, rawTy: LlvmTy) -> LlvmTy {
-        if synthTok == 0xFFFF_FFD3 || synthTok == 0xFFFF_FFD4 {
+        if synthTok == 0xFFFF_FFD3 || synthTok == 0xFFFF_FFD4 || synthTok == 0xFFFF_FF10 {
             return LlvmTy.i32()
         }
         if synthTok == 0xFFFF_FFD9 {
@@ -80,28 +80,21 @@ pub struct LlvmExprP3 {
         LlvmTy.simd4()
     }
 
+    pub static fun simd4F32MethodArgType(synthTok: u32, argIdx: usize, rawTy: LlvmTy) -> LlvmTy {
+        if synthTok == 0xFFFF_FF25 { return LlvmTy.i32() }
+        if synthTok == 0xFFFF_FF24 { return argIdx == 0 ? rawTy : LlvmTy.i64() }
+        LlvmTy.simd4F32()
+    }
+
     pub static fun synthSimd2ExtToken(_ src: Span<u8>, _ tok: u64) -> u32 {
-        if AstArena.tokenIsWord(src, tok, 0x616B6D616C62, len: 6) {
-            return 0xFFFF_FFA0
-        }
-        if AstArena.tokenIsWord(src, tok, 0x726178, len: 3) {
-            return 0xFFFF_FFA1
-        }
-        if AstArena.tokenIsWord(src, tok, 0x33726F65, len: 4) {
-            return 0xFFFF_FFA2
-        }
-        if AstArena.tokenIsLongWord(src, tok, 0x785F656375646572, 0x726F, len: 10) {
-            return 0xFFFF_FFA3
-        }
-        if AstArena.tokenIsWord(src, tok, 0x70617773, len: 4) {
-            return 0xFFFF_FFA4
-        }
-        if AstArena.tokenIsWord(src, tok, 0x6C685F646E656C62, len: 8) {
-            return 0xFFFF_FFA5
-        }
-        if AstArena.tokenIsWord(src, tok, 0x6F6C5F70697A, len: 6) {
-            return 0xFFFF_FFA6
-        }
+        if AstArena.tokenIsWord(src, tok, 0x616B6D616C62, len: 6) { return 0xFFFF_FFA0 }
+        if AstArena.tokenIsWord(src, tok, 0x726178, len: 3) { return 0xFFFF_FFA1 }
+        if AstArena.tokenIsWord(src, tok, 0x33726F65, len: 4) { return 0xFFFF_FFA2 }
+        if AstArena.tokenIsLongWord(src, tok, 0x785F656375646572, 0x726F, len: 10) { return 0xFFFF_FFA3 }
+        if AstArena.tokenIsLongWord(src, tok, 0x615F656375646572, 0x6464, len: 10) { return 0xFFFF_FFA8 }
+        if AstArena.tokenIsWord(src, tok, 0x70617773, len: 4) { return 0xFFFF_FFA4 }
+        if AstArena.tokenIsWord(src, tok, 0x6C685F646E656C62, len: 8) { return 0xFFFF_FFA5 }
+        if AstArena.tokenIsWord(src, tok, 0x6F6C5F70697A, len: 6) { return 0xFFFF_FFA6 }
         AstArena.tokenIsWord(src, tok, 0x69685F70697A, len: 6) ? 0xFFFF_FFA7 : 0
     }
 

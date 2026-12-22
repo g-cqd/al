@@ -285,7 +285,7 @@ pub struct AstModMembers {
                 let _rp: u32 = AstArena.bump(tokens, &st)
             }
         }
-        code << 12
+        code << Wire.funTargetShift()
     }
 
     pub static fun parseMemberVis(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {

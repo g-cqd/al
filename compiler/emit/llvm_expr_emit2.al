@@ -444,8 +444,16 @@ pub struct LlvmExprEmit2 {
     pub static fun simdMethodSynthTok(_ src: Span<u8>, _ tokens: Span<u64>, tyId: u32, nameToken: u32) -> u32 {
         if tyId == 20 { return LlvmExprP3.synthSimd16Token(src, tokens, nameToken: nameToken) }
         if tyId == 21 { return LlvmExprP2.synthSimd4Token(src, tokens, nameToken: nameToken) }
+        if tyId == 40 { return LlvmExprP2.synthSimd4F32Token(src, tokens, nameToken: nameToken) }
         if tyId == 22 { return LlvmExprP3.synthSimd2Token(src, tokens, nameToken: nameToken) }
         0
+    }
+
+    /// Returns `true` when `node` is a `Simd4<f32>.{make,splat,load}(...)` static call.
+    pub static fun isSimd4F32StaticCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, rtk: u32, node: u32) -> bool {
+        if rtk != 8 { return false }
+        let etok: u32 = AstArena.nodeToken(ast, node)
+        (etok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[etok as usize], 0x323366, len: 3)
     }
 
     /// Checks whether `callArg` at slot `pi` should be filled by a default or missing-arg fallback (`returns 1` if filled, `0` if caller must evaluate `extra[argOff + ai]`).

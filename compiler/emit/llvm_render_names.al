@@ -101,6 +101,7 @@ pub struct LlvmRenderNames {
             case 20 { LlvmRenderNames.putS("<16 x i8>", &out, &cur) }
             case 21 { LlvmRenderNames.putS("<4 x i32>", &out, &cur) }
             case 22 { LlvmRenderNames.putS("<2 x i64>", &out, &cur) }
+            case 40 { LlvmRenderNames.putS("<4 x float>", &out, &cur) }
             default { C11Buf.putW(&out, &cur, 0x343669, len: 3) }
         }
     }
@@ -177,6 +178,7 @@ pub struct LlvmRenderNames {
             case 0xFFFF_FFA1 { "Simd2__xar" }
             case 0xFFFF_FFA2 { "Simd2__eor3" }
             case 0xFFFF_FFA3 { "Simd2__reduce_xor" }
+            case 0xFFFF_FFA8 { "Simd2__reduce_add" }
             case 0xFFFF_FFA4 { "Simd2__swap" }
             case 0xFFFF_FFA5 { "Simd2__blend_hl" }
             case 0xFFFF_FFA6 { "Simd2__zip_lo" }
@@ -185,9 +187,7 @@ pub struct LlvmRenderNames {
     }
 
     pub static fun synthSimd2Name(_ nameToken: u32) -> Str {
-        if nameToken >= 0xFFFF_FFA0 && nameToken <= 0xFFFF_FFA7 {
-            return LlvmRenderNames.synthSimd2ExtName(nameToken)
-        }
+        if nameToken >= 0xFFFF_FFA0 && nameToken <= 0xFFFF_FFA8 { return LlvmRenderNames.synthSimd2ExtName(nameToken) }
         switch nameToken {
             case 0xFFFF_FFB0 { "Simd2__lane" }
             case 0xFFFF_FFB1 { "Simd2__add" }
@@ -288,6 +288,7 @@ pub struct LlvmRenderNames {
     }
 
     pub static fun synthModernOrAtomicName(_ nameToken: u32) -> Str {
+        if nameToken >= 0xFFFF_FF10 && nameToken <= 0xFFFF_FF2F { return LlvmRtHeader.synthSimd4ExtName(nameToken) }
         if nameToken >= 0xFFFF_FF30 && nameToken <= 0xFFFF_FF4F { return LlvmRenderNames.synthMisc4xName(nameToken) }
         if nameToken >= 0xFFFF_FF50 && nameToken <= 0xFFFF_FF59 { return LlvmRenderNames.synthAtomicName(nameToken) }
         if nameToken >= 0xFFFF_FF60 && nameToken <= 0xFFFF_FF6F { return LlvmRenderNames.synthModernSpellingName(nameToken) }
@@ -295,18 +296,10 @@ pub struct LlvmRenderNames {
     }
 
     pub static fun synthBuiltinName(_ nameToken: u32) -> Str {
-        if nameToken <= 0xFFFF_FF9A {
-            return LlvmRenderNames.synthModernOrAtomicName(nameToken)
-        }
-        if nameToken >= 0xFFFF_FFA0 && nameToken <= 0xFFFF_FFB9 {
-            return LlvmRenderNames.synthSimd2Name(nameToken)
-        }
-        if nameToken >= 0xFFFF_FFC0 && nameToken <= 0xFFFF_FFCE {
-            return LlvmRenderNames.synthSimd16ExtName(nameToken)
-        }
-        if nameToken >= 0xFFFF_FFD0 && nameToken <= 0xFFFF_FFDC {
-            return LlvmRenderNames.synthSimd4Name(nameToken)
-        }
+        if nameToken <= 0xFFFF_FF9A { return LlvmRenderNames.synthModernOrAtomicName(nameToken) }
+        if nameToken >= 0xFFFF_FFA0 && nameToken <= 0xFFFF_FFB9 { return LlvmRenderNames.synthSimd2Name(nameToken) }
+        if nameToken >= 0xFFFF_FFC0 && nameToken <= 0xFFFF_FFCE { return LlvmRenderNames.synthSimd16ExtName(nameToken) }
+        if nameToken >= 0xFFFF_FFD0 && nameToken <= 0xFFFF_FFDC { return LlvmRenderNames.synthSimd4Name(nameToken) }
         switch nameToken {
             case 0xFFFF_FFE4 { "HeapBuf__mmap_u64" }
             case 0xFFFF_FFE3 { "HeapBuf__mmap" }

@@ -249,6 +249,7 @@ pub struct PureCapiRtCore {
         ct[26] = PureCapiRtCore.c2(api[73], ct[2], 16)
         ct[27] = PureCapiRtCore.c2(api[73], ct[4], 4)
         ct[28] = PureCapiRtCore.c2(api[73], ct[5], 2)
+        if ct.count >= 33 { ct[32] = PureCapiRtCore.c2(api[73], ct[24], 4) }
     }
 
 }

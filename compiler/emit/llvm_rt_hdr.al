@@ -290,7 +290,7 @@ pub struct LlvmRtHeader {
 
     private static fun simd4ParamType(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32, argIdx: usize, fallbackId: u32) -> LlvmTy {
         let m0: u8 = LlvmRtHeader.firstByteOf(src, tokens, mtok)
-        if m0 == 109 {
+        if m0 == 109 || m0 == 115 {
             return LlvmTy.i32()
         }
         if m0 == 108 {
@@ -437,5 +437,26 @@ pub struct LlvmRtHeader {
         }
         let btok: u32 = AstArena.nodeToken(ast, AstArena.nodeA(ast, callee))
         return (btok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[btok as usize], 0x7463656C666572, len: 7)
+    }
+
+    pub static fun synthSimd4ExtName(_ nameToken: u32) -> Str {
+        switch nameToken {
+            case 0xFFFF_FF10 { "Simd4__lane" }
+            case 0xFFFF_FF11 { "Simd4__min" }
+            case 0xFFFF_FF12 { "Simd4__max" }
+            case 0xFFFF_FF13 { "Simd4__reduce_add" }
+            case 0xFFFF_FF14 { "Simd4__sub" }
+            case 0xFFFF_FF15 { "Simd4__mul" }
+            case 0xFFFF_FF20 { "Simd4F32__make" }
+            case 0xFFFF_FF21 { "Simd4F32__splat" }
+            case 0xFFFF_FF22 { "Simd4F32__load" }
+            case 0xFFFF_FF23 { "Simd4F32__fma" }
+            case 0xFFFF_FF24 { "Simd4F32__store" }
+            case 0xFFFF_FF25 { "Simd4F32__lane" }
+            case 0xFFFF_FF26 { "Simd4F32__reduce_add" }
+            case 0xFFFF_FF27 { "Simd4F32__add" }
+            case 0xFFFF_FF28 { "Simd4F32__sub" }
+            default { "Simd4F32__mul" }
+        }
     }
 }

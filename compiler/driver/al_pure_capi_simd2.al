@@ -224,9 +224,14 @@ pub struct PureCapiSimd2 {
         // Simd2__eor3(a, b, c) = a ^ b ^ c
         let eorF: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__eor3", fty: fshrTy)
         let _re3: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[42], ct[19], PureCapiSimd2.c4(api[42], ct[19], PureCapiSimd2.c2(api[5], eorF, 0), PureCapiSimd2.c2(api[5], eorF, 1), em), PureCapiSimd2.c2(api[5], eorF, 2), em))
-        // Simd2__reduce_xor(a) = a[0] ^ a[1]
-        let rxF: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__reduce_xor", fty: PureCapiSimd2.c4(api[13], ct[5], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
-        let _rrx: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[42], ct[19], PureCapiSimd2.c4(api[75], ct[19], PureCapiSimd2.c2(api[5], rxF, 0), c0, em), PureCapiSimd2.c4(api[75], ct[19], PureCapiSimd2.c2(api[5], rxF, 0), c1, em), em))
+        // Simd2__reduce_xor(a) = a[0] ^ a[1]; Simd2__reduce_add(a) = a[0] + a[1]
+        let r2Ty: u64 = PureCapiSimd2.c4(api[13], ct[5], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0)
+        for k in 0..2 {
+            let rF: u64 = PureCapiSimd2.defFn(api, ct, k == 0 ? "Simd2__reduce_xor" : "Simd2__reduce_add", fty: r2Ty)
+            let e0: u64 = PureCapiSimd2.c4(api[75], ct[19], PureCapiSimd2.c2(api[5], rF, 0), c0, em)
+            let e1: u64 = PureCapiSimd2.c4(api[75], ct[19], PureCapiSimd2.c2(api[5], rF, 0), c1, em)
+            let _rr: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[k == 0 ? 42 : 35], ct[19], e0, e1, em))
+        }
         // Simd2__swap(a) = (a[1], a[0])
         let swF: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__swap", fty: PureCapiSimd2.c4(api[13], v2, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
         let sw0: u64 = PureCapiSimd2.c5(api[74], ct[19], PureCapiSimd2.c1(api[26], v2), PureCapiSimd2.c4(api[75], ct[19], PureCapiSimd2.c2(api[5], swF, 0), c1, em), c0, em)

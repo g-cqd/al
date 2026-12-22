@@ -168,7 +168,7 @@ pub struct LlvmAstLower {
 
     /// Text-IR mirror of `LlvmBinEmit.shouldEmitTargetVariant`: picks the matching `target(scalar|neon|avx2|avx512)` body.
     private static fun shouldEmitTextTargetVariant(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, dOffset: usize, dCount: usize, fnNode: u32, targetCode: u32) -> bool {
-        let tCode: u32 = (AstArena.nodeAux(ast, fnNode) >> 12) & 7
+        let tCode: u32 = (AstArena.nodeAux(ast, fnNode) >> Wire.funTargetShift()) & 7
         if tCode == 0 {
             return true
         }
@@ -180,7 +180,7 @@ pub struct LlvmAstLower {
                 break
             }
             let d: u32 = extra[dOffset +% i]
-            if AstArena.nodeKind(ast, d) == AstKind.funDeclaration() && ((AstArena.nodeAux(ast, d) >> 12) & 7) == pref
+            if AstArena.nodeKind(ast, d) == AstKind.funDeclaration() && ((AstArena.nodeAux(ast, d) >> Wire.funTargetShift()) & 7) == pref
                 && SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, d)) == myHash
             {
                 hasPref = true

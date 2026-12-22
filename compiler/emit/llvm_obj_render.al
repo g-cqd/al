@@ -260,6 +260,7 @@ pub struct LlvmObjRender {
             case 20 { LlvmObjRender.putS("<16 x i8>", &out, &cur) }
             case 21 { LlvmObjRender.putS("<4 x i32>", &out, &cur) }
             case 22 { LlvmObjRender.putS("<2 x i64>", &out, &cur) }
+            case 40 { LlvmObjRender.putS("<4 x float>", &out, &cur) }
             default { C11Buf.putW(&out, &cur, 0x343669, len: 3) }
         }
     }

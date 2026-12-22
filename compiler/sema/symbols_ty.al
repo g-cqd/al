@@ -30,6 +30,7 @@ pub struct SemaTy {
     pub static fun typeSimd16() -> u32 { 25 }
     pub static fun typeSimd4() -> u32 { 26 }
     pub static fun typeSimd2() -> u32 { 27 }
+    pub static fun typeSimd4F32() -> u32 { 42 }
     pub static fun typeUser() -> u32 { 16 }
 }
 

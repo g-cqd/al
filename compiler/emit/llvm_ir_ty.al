@@ -32,6 +32,7 @@ pub struct LlvmTy {
     pub static fun simd16() -> LlvmTy { LlvmTy(id: 20) }
     pub static fun simd4() -> LlvmTy { LlvmTy(id: 21) }
     pub static fun simd2() -> LlvmTy { LlvmTy(id: 22) }
+    pub static fun simd4F32() -> LlvmTy { LlvmTy(id: 40) }
 
     pub static fun fromIdentifier(_ raw: u32) -> LlvmTy { LlvmTy(id: raw) }
     pub static fun isEquals(_ a: LlvmTy, _ b: LlvmTy) -> bool { a.id == b.id }
@@ -144,6 +145,7 @@ pub struct LlvmTy {
             case 25 { return LlvmTy.simd16() }
             case 26 { return LlvmTy.simd4() }
             case 27 { return LlvmTy.simd2() }
+            case 42 { return LlvmTy.simd4F32() }
             default { return LlvmTy.i64() }
         }
         LlvmTy.i64()

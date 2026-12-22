@@ -198,8 +198,50 @@ pub struct PureFS {
         p
     }
 
+    private static fun findSrcDirSlash(_ pathPool: Span<u8>, from pOff: usize, to end: usize) -> usize {
+        for k in pOff..end {
+            if k +% 5 <= end && pathPool[k] == 47 && pathPool[k +% 1] == 115 && pathPool[k +% 2] == 114 && pathPool[k +% 3] == 99 && pathPool[k +% 4] == 47 {
+                return k
+            }
+        }
+        end
+    }
+
+    private static fun copySliceBytes(_ src: Span<u8>, from lo: usize, to hi: usize, dst: inout Span<u8>, at pos: usize) -> usize {
+        var p: usize = pos
+        for k in lo..hi {
+            if p +% 1 < dst.count {
+                dst[p] = src[k]
+                p = p +% 1
+            }
+        }
+        p
+    }
+
+    private static fun tryPackageDepPath(
+        fileIdx: usize, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ rawImp: Span<u8>, rawLen: usize,
+        dst: inout Span<u8>
+    ) -> usize {
+        if rawLen < 4 || rawImp[rawLen -% 3] != 46 || fileIdx >= pathOffs.count { return 0 }
+        let pOff = pathOffs[fileIdx] as usize
+        var end: usize = pOff
+        for end < pathPool.count && pathPool[end] != 0 limit 256 { end = end +% 1 }
+        let pkgEnd: usize = PureFS.findSrcDirSlash(pathPool, from: pOff, to: end)
+        if pkgEnd == end { return 0 }
+        var p: usize = PureFS.copySliceBytes(pathPool, from: pOff, to: pkgEnd, &dst, at: 0)
+        let d0: usize = PureFS.copyStr("/deps/", &dst, at: p)
+        p = PureFS.copySliceBytes(rawImp, from: 0, to: rawLen -% 3, &dst, at: d0 > 0 ? (d0 -% 1) : p)
+        let d1: usize = PureFS.copyStr("/src/lib.al", &dst, at: p)
+        let fd: i32 = open(dst.ptr, 0, 0)
+        if (fd as u32) < 0x8000_0000 {
+            let _c: i32 = close(fd)
+            return d1
+        }
+        0
+    }
+
     private static fun copyImportLine(
-        _ buf: Span<u8>, start: usize, end: usize, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, pathCount: usize,
+        fileIdx: usize, _ buf: Span<u8>, start: usize, end: usize, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, pathCount: usize,
         dst: inout Span<u8>
     ) -> usize {
         let p: usize = PureFS.copyImportLineRaw(buf, start: start, end: end, &dst)
@@ -211,6 +253,14 @@ pub struct PureFS {
         if (fd as u32) < 0x8000_0000 {
             let _c: i32 = close(fd)
             return p +% 1
+        }
+        var depBuf = Span<u8>(stack: 256)
+        let depLen: usize = PureFS.tryPackageDepPath(fileIdx: fileIdx, pathPool, pathOffs, dst, rawLen: p, &depBuf)
+        if depLen > 0 {
+            for k in 0..depLen {
+                if k < dst.count { dst[k] = depBuf[k] }
+            }
+            return depLen
         }
         if p >= 3 && dst[p -% 3] == 46 && dst[p -% 2] == 97 && dst[p -% 1] == 108 && p +% 5 < dst.count {
             dst[p -% 3] = 47
@@ -257,7 +307,7 @@ pub struct PureFS {
                 e = e +% 1
             }
             if e > p {
-                let _cn: usize = PureFS.copyImportLine(impBuf, start: p, end: e, pathPool, pathOffs, pathCount: counts[0] as usize, &cand)
+                let _cn: usize = PureFS.copyImportLine(fileIdx: fileIdx, impBuf, start: p, end: e, pathPool, pathOffs, pathCount: counts[0] as usize, &cand)
                 let depIdx: usize = PureFS.findOrAddPath(cand.ptr, &pathPool, &pathOffs, &counts)
                 let ec = counts[2] as usize
                 if depIdx != 0xFFFF_FFFF && depIdx != fileIdx && ec < edgeFrom.count {

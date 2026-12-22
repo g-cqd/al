@@ -59,6 +59,9 @@ SUITES=(
     std/ui/controls/text_field.al
     std/ui/controls/widgets.al
     std/math/wide_int.al
+    std/math/simd.al
+    std/collections/swiss_layout.al
+    examples/log-indexer/src/lib.al
     compiler/tests/sh26_nested_scopes.al
     compiler/tests/sh28_string_escapes.al
     compiler/verify/axiom_tests.al

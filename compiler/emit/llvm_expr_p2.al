@@ -417,19 +417,29 @@ pub struct LlvmExprP2 {
     }
 
     pub static fun synthSimd4ShaToken(_ src: Span<u8>, _ tok: u64) -> u32 {
-        if AstArena.tokenIsWord(src, tok, 0x68363532616873, len: 7) {
-            return 0xFFFF_FFD5
-        }
-        if AstArena.tokenIsWord(src, tok, 0x3268363532616873, len: 8) {
-            return 0xFFFF_FFD6
-        }
-        if AstArena.tokenIsLongWord(src, tok, 0x7573363532616873, 0x30, len: 9) {
-            return 0xFFFF_FFD7
-        }
-        if AstArena.tokenIsLongWord(src, tok, 0x7573363532616873, 0x31, len: 9) {
-            return 0xFFFF_FFD8
-        }
-        AstArena.tokenIsWord(src, tok, 0x65726F7473, len: 5) ? 0xFFFF_FFD9 : 0
+        if AstArena.tokenIsWord(src, tok, 0x68363532616873, len: 7) { return 0xFFFF_FFD5 }
+        if AstArena.tokenIsWord(src, tok, 0x3268363532616873, len: 8) { return 0xFFFF_FFD6 }
+        if AstArena.tokenIsLongWord(src, tok, 0x7573363532616873, 0x30, len: 9) { return 0xFFFF_FFD7 }
+        if AstArena.tokenIsLongWord(src, tok, 0x7573363532616873, 0x31, len: 9) { return 0xFFFF_FFD8 }
+        if AstArena.tokenIsWord(src, tok, 0x65726F7473, len: 5) { return 0xFFFF_FFD9 }
+        if AstArena.tokenIsWord(src, tok, 0x656E616C, len: 4) { return 0xFFFF_FF10 }
+        if AstArena.tokenIsWord(src, tok, 0x6E696D, len: 3) { return 0xFFFF_FF11 }
+        if AstArena.tokenIsWord(src, tok, 0x78616D, len: 3) { return 0xFFFF_FF12 }
+        if AstArena.tokenIsLongWord(src, tok, 0x615F656375646572, 0x6464, len: 10) { return 0xFFFF_FF13 }
+        if AstArena.tokenIsWord(src, tok, 0x627573, len: 3) { return 0xFFFF_FF14 }
+        AstArena.tokenIsWord(src, tok, 0x6C756D, len: 3) ? 0xFFFF_FF15 : 0
+    }
+
+    pub static fun synthSimd4F32Token(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 {
+        if (nameToken as usize) >= tokens.count { return 0 }
+        let tok: u64 = tokens[nameToken as usize]
+        if AstArena.tokenIsWord(src, tok, 0x616D66, len: 3) { return 0xFFFF_FF23 }
+        if AstArena.tokenIsWord(src, tok, 0x65726F7473, len: 5) { return 0xFFFF_FF24 }
+        if AstArena.tokenIsWord(src, tok, 0x656E616C, len: 4) { return 0xFFFF_FF25 }
+        if AstArena.tokenIsLongWord(src, tok, 0x615F656375646572, 0x6464, len: 10) { return 0xFFFF_FF26 }
+        if AstArena.tokenIsWord(src, tok, 0x646461, len: 3) { return 0xFFFF_FF27 }
+        if AstArena.tokenIsWord(src, tok, 0x627573, len: 3) { return 0xFFFF_FF28 }
+        AstArena.tokenIsWord(src, tok, 0x6C756D, len: 3) ? 0xFFFF_FF29 : 0
     }
 
     pub static fun synthSimd4Token(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 {

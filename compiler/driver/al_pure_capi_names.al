@@ -32,10 +32,15 @@ pub struct PureCapiNames {
         unsafe { UnsafeRawBuffer.call6(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e, g) }
     }
 
+    private static fun tyOfHi(_ ct: Span<u64>, _ id: u32) -> u64 {
+        if id >= 30 && id <= 39 { return ct[6] }
+        if id >= 23 && id <= 27 { return ct[7] }
+        if id == 40 { return ct[32] }
+        id == 28 ? ct[2] : (id == 29 ? ct[3] : ct[5])
+    }
+
     pub static fun tyOf(_ ct: Span<u64>, _ id: u32) -> u64 {
-        if id >= 30 && id <= 39 {
-            return ct[6]
-        }
+        if id >= 23 { return PureCapiNames.tyOfHi(ct, id) }
         switch id {
             case 14 { ct[4] }
             case 15 { ct[5] }
@@ -45,9 +50,6 @@ pub struct PureCapiNames {
             case 20 { ct[26] }
             case 21 { ct[27] }
             case 22 { ct[28] }
-            case 23, 24, 25, 26, 27 { ct[7] }
-            case 28 { ct[2] }
-            case 29 { ct[3] }
             default { id <= 13 ? ct[id as usize] : ct[5] }
         }
     }
@@ -93,6 +95,7 @@ pub struct PureCapiNames {
             case 0xFFFF_FFA1 { "Simd2__xar" }
             case 0xFFFF_FFA2 { "Simd2__eor3" }
             case 0xFFFF_FFA3 { "Simd2__reduce_xor" }
+            case 0xFFFF_FFA8 { "Simd2__reduce_add" }
             case 0xFFFF_FFA4 { "Simd2__swap" }
             case 0xFFFF_FFA5 { "Simd2__blend_hl" }
             case 0xFFFF_FFA6 { "Simd2__zip_lo" }
@@ -101,7 +104,7 @@ pub struct PureCapiNames {
     }
 
     pub static fun synthSimd2Name(_ nameTok: u32) -> Str {
-        if nameTok >= 0xFFFF_FFA0 && nameTok <= 0xFFFF_FFA7 {
+        if nameTok >= 0xFFFF_FFA0 && nameTok <= 0xFFFF_FFA8 {
             return PureCapiNames.synthSimd2ExtName(nameTok)
         }
         switch nameTok {
@@ -231,19 +234,39 @@ pub struct PureCapiNames {
         }
     }
 
+    private static fun synthSimd4F32Name(_ nameTok: u32) -> Str {
+        switch nameTok {
+            case 0xFFFF_FF20 { "Simd4F32__make" }
+            case 0xFFFF_FF21 { "Simd4F32__splat" }
+            case 0xFFFF_FF22 { "Simd4F32__load" }
+            case 0xFFFF_FF23 { "Simd4F32__fma" }
+            case 0xFFFF_FF24 { "Simd4F32__store" }
+            case 0xFFFF_FF25 { "Simd4F32__lane" }
+            case 0xFFFF_FF26 { "Simd4F32__reduce_add" }
+            case 0xFFFF_FF27 { "Simd4F32__add" }
+            case 0xFFFF_FF28 { "Simd4F32__sub" }
+            default { "Simd4F32__mul" }
+        }
+    }
+
+    private static fun synthSimd4ExtName(_ nameTok: u32) -> Str {
+        if nameTok >= 0xFFFF_FF20 { return PureCapiNames.synthSimd4F32Name(nameTok) }
+        switch nameTok {
+            case 0xFFFF_FF10 { "Simd4__lane" }
+            case 0xFFFF_FF11 { "Simd4__min" }
+            case 0xFFFF_FF12 { "Simd4__max" }
+            case 0xFFFF_FF13 { "Simd4__reduce_add" }
+            case 0xFFFF_FF14 { "Simd4__sub" }
+            default { "Simd4__mul" }
+        }
+    }
+
     pub static fun synthModernOrAtomicName(_ nameTok: u32) -> Str {
-        if nameTok >= 0xFFFF_FF30 && nameTok <= 0xFFFF_FF3C {
-            return PureCapiNames.synthAsyncName(nameTok)
-        }
-        if nameTok >= 0xFFFF_FF40 && nameTok <= 0xFFFF_FF4F {
-            return PureCapiNames.synthMisc4xName(nameTok)
-        }
-        if nameTok >= 0xFFFF_FF50 && nameTok <= 0xFFFF_FF59 {
-            return PureCapiNames.synthAtomicName(nameTok)
-        }
-        if nameTok >= 0xFFFF_FF60 && nameTok <= 0xFFFF_FF6F {
-            return PureCapiNames.synthModernSpellingName(nameTok)
-        }
+        if nameTok <= 0xFFFF_FF2F { return PureCapiNames.synthSimd4ExtName(nameTok) }
+        if nameTok <= 0xFFFF_FF3C { return PureCapiNames.synthAsyncName(nameTok) }
+        if nameTok <= 0xFFFF_FF4F { return PureCapiNames.synthMisc4xName(nameTok) }
+        if nameTok <= 0xFFFF_FF59 { return PureCapiNames.synthAtomicName(nameTok) }
+        if nameTok <= 0xFFFF_FF6F { return PureCapiNames.synthModernSpellingName(nameTok) }
         nameTok == 0xFFFF_FF99 ? "UnsafeRawBuffer__u64ToPointer" : (nameTok == 0xFFFF_FF9A ? "ConstantTime__wipe_bytes" : "")
     }
 

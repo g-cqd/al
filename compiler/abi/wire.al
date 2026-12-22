@@ -23,6 +23,8 @@ pub struct Wire {
     pub static fun funSetterFlag() -> u32 { 0x2000 }
     /// Function `aux`: either accessor.
     pub static fun funAccessorMask() -> u32 { 0x6000 }
+    /// Function `aux`: shift for `target(scalar|neon|avx2|avx512|other)` code (bits 12..14 on free functions `ownerToken == 0xFFFF_FFFF`).
+    pub static fun funTargetShift() -> u32 { 12 }
 
     /// Struct `aux`: the struct was declared `linear`.
     pub static fun structLinearFlag() -> u32 { 16 }

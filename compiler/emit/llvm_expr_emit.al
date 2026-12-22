@@ -116,14 +116,48 @@ pub struct LlvmExprEmit {
     private static fun simdMethodWantType(svTyId: u32, synthTok: u32, argIdx: usize, rawTy: LlvmTy) -> LlvmTy {
         if svTyId == 20 { return LlvmExprP3.simd16MethodArgType(synthTok: synthTok, argIdx: argIdx) }
         if svTyId == 21 { return LlvmExprP3.simd4MethodArgType(synthTok: synthTok, argIdx: argIdx, rawTy: rawTy) }
+        if svTyId == 40 { return LlvmExprP3.simd4F32MethodArgType(synthTok: synthTok, argIdx: argIdx, rawTy: rawTy) }
         LlvmExprP3.simd2MethodArgType(synthTok: synthTok, argIdx: argIdx, rawTy: rawTy)
+    }
+
+    private static fun simd4RetType(_ synthTok: u32) -> LlvmTy {
+        if synthTok == 0xFFFF_FFD9 { return LlvmTy.voidType() }
+        (synthTok == 0xFFFF_FF10 || synthTok == 0xFFFF_FF13) ? LlvmTy.i32() : LlvmTy.simd4()
+    }
+
+    private static fun simd4F32RetType(_ synthTok: u32) -> LlvmTy {
+        if synthTok == 0xFFFF_FF24 { return LlvmTy.voidType() }
+        (synthTok == 0xFFFF_FF25 || synthTok == 0xFFFF_FF26) ? LlvmTy.f32() : LlvmTy.simd4F32()
     }
 
     private static fun simdMethodRetType(svTyId: u32, synthTok: u32) -> LlvmTy {
         if svTyId == 20 { return LlvmExprP3.simd16ReturnType(synthTok) }
-        if svTyId == 21 { return synthTok == 0xFFFF_FFD9 ? LlvmTy.voidType() : LlvmTy.simd4() }
-        if synthTok == 0xFFFF_FFB0 || synthTok == 0xFFFF_FFA3 { return LlvmTy.i64() }
+        if svTyId == 21 { return LlvmExprEmit.simd4RetType(synthTok) }
+        if svTyId == 40 { return LlvmExprEmit.simd4F32RetType(synthTok) }
+        if synthTok == 0xFFFF_FFB0 || synthTok == 0xFFFF_FFA3 || synthTok == 0xFFFF_FFA8 { return LlvmTy.i64() }
         synthTok == 0xFFFF_FFB6 ? LlvmTy.voidType() : LlvmTy.simd2()
+    }
+
+    /// Emits `Simd4<f32>.make / splat / load` from pre-evaluated raw args `(rawR, rawT, argc)`.
+    pub static fun emitSimd4F32Static(
+        _ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32, _ rawR: Span<u32>, _ rawT: Span<u32>, argc: usize,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let tok: u64 = (nameToken as usize) < tokens.count ? tokens[nameToken as usize] : 0
+        let isLoad: bool = AstArena.tokenIsWord(src, tok, 0x64616F6C, len: 4)
+        let isSplat: bool = AstArena.tokenIsWord(src, tok, 0x74616C7073, len: 5)
+        let synth: u32 = isLoad ? 0xFFFF_FF22 : (isSplat ? 0xFFFF_FF21 : 0xFFFF_FF20)
+        var ar = Span<u32>(stack: 4)
+        var at = Span<u32>(stack: 4)
+        let lim: usize = argc <= 4 ? argc : 4
+        for i in 0..lim {
+            let rawA = LlvmVal(reg: rawR[i], ty: LlvmTy.fromIdentifier(rawT[i]))
+            let wantTy: LlvmTy = isLoad ? (i == 0 ? rawA.ty : LlvmTy.i64()) : LlvmTy.f32()
+            let cv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, rawA, to: wantTy)
+            ar[i] = cv.reg
+            at[i] = cv.ty.id
+        }
+        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: synth, ar, at, argc: lim, returnType: LlvmTy.simd4F32())
     }
 
     private static fun adjustSimdStoreSynth(svTyId: u32, synthTok: u32, rawTyId: u32) -> u32 {
