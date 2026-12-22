@@ -36,7 +36,7 @@ pub struct AstModParser {
         for true limit 16 {
             let cur: u64 = AstArena.cur(tokens, st)
             if tokenKind(cur) == 32 {
-                AstModMembers.skipAttribute(tokens, &st)
+                flags = flags | AstParseExt.parseAttributeFlags(src, tokens, &st)
                 continue
             }
             let tf: u32 = AstModMembers.parseTargetModifier(src, tokens, &st)

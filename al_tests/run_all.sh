@@ -109,10 +109,12 @@ SUITES=(
     compiler/driver/al_pure_lint_dir.al
     compiler/driver/al_pure_llvm_link.al
     compiler/driver/al_pure_lsp_ext.al
+    compiler/driver/al_pure_script.al
     compiler/driver/al_pure_tools.al
     compiler/emit/c11_expr.al
     compiler/emit/c11_rt.al
     compiler/emit/c11_stmt.al
+    compiler/emit/codable_synth.al
     compiler/emit/llvm_ast.al
     compiler/emit/llvm_ast_helpers.al
     compiler/emit/llvm_async.al
@@ -214,6 +216,9 @@ SUITES=(
     std/compiler/tpde_arm64.al
     std/compiler/wasm_emit.al
     std/concurrency/atomic.al
+    std/concurrency/async/combinators.al
+    std/concurrency/async/core.al
+    std/concurrency/async/time_channel.al
     std/concurrency/parallel.al
     std/concurrency/raft.al
     std/concurrency/session.al

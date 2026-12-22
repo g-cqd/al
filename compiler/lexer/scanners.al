@@ -69,7 +69,7 @@ spec {
     true
 }
 
-/// Skips balanced `(...)` inside a string interpolation starting just after `(`.
+/// Skips balanced `(...)` inside a string interpolation starting just after `(`, honoring nested `"..."` string literals.
 pub fun skipInterpParens(_ src: Span<u8>, from start: usize) -> usize
 spec {
     effects no_alloc, no_recursion
@@ -79,11 +79,20 @@ spec {
     let n: usize = src.count
     var i: usize = start
     var depth: usize = 1
+    var inStr = false
     for i < n && depth > 0 invariant i >= start && i <= n limit n - i {
-        if src[i] == 0x28 {
+        let ch: u8 = src[i]
+        if inStr {
+            if ch == 0x5C && i + 1 < n {
+                i += 2
+                continue
+            }
+            if ch == 0x22 { inStr = false }
+        } else if ch == 0x22 {
+            inStr = true
+        } else if ch == 0x28 {
             depth = depth +% 1
-        }
-        else if src[i] == 0x29 {
+        } else if ch == 0x29 {
             depth = depth -% 1
         }
         i += 1

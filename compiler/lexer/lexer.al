@@ -350,6 +350,20 @@ spec {
     appendPackedToken(&out, count: c1, kind: 0, flags: 0, offset: total, length: 0)
 }
 
+/// Skips a `#!...` shebang line at byte 0 (`proven`, `no_alloc`).
+pub fun skipShebang(_ src: Span<u8>) -> usize
+spec {
+    effects no_alloc, no_recursion
+    requires src.count <= 1_000_000_000
+    ensures result <= src.count
+} {
+    let n: usize = src.count
+    if n < 2 || src[0] != 0x23 || src[1] != 0x21 { return 0 }
+    var i: usize = 2
+    for i < n && src[i] != 0x0A invariant i <= n limit n - i { i += 1 }
+    i
+}
+
 /// Entry point: tokenizes UTF-8 `src` into packed 64-bit tokens in `out`, returning count (with EOF).
 pub fun al_lex_tokenize(_ src: Span<u8>, out: inout Span<u64>, scratch: inout Span<u8>) -> usize
 spec {
@@ -359,7 +373,7 @@ spec {
 } {
     let n: usize = src.count
     let _unusedScratch: usize = scratch.count
-    var i: usize = 0
+    var i: usize = skipShebang(src)
     var count: usize = 0
     var firstToken2 = true
 

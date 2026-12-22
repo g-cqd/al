@@ -5,6 +5,7 @@ mod compiler.driver.al_pure_cli
 
 use compiler.driver.al_pure_cli_aux
 use compiler.driver.al_pure_dev_tools
+use compiler.driver.al_pure_script
 use compiler.driver.al_pure_tools
 
 use compiler.checker.check
@@ -428,9 +429,13 @@ pub struct PureCli {
     /// Returns `-1` when not matched, else the command exit code (`>= 0`).
     pub static fun tryStandaloneMode(t0: u64, argc: i32, _ argv: Str) -> i32 {
         if argc < 2 { return -1 }
+        let selfBin: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 0) }
         let cmd: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 1) }
         if PureFS.strEquals(cmd, "bench-suite") { return PureCliAux.dispatchBenchSuite(argc: argc, argv) }
         if PureFS.strEquals(cmd, "lsp") { return PureDevTools.runLsp() }
+        if PureFS.strEquals(cmd, "repl") { return PureScript.runRepl(selfBin) }
+        if argc >= 3 && PureFS.strEquals(cmd, "-e") { return PureScript.runEval(selfBin, unsafe { UnsafeRawBuffer.argvAt(argv, 2) }) }
+        if PureScript.isAlFilePath(cmd) { return PureScript.runDirectScript(selfBin, cmd) }
         if argc >= 3 && PureFS.strEquals(cmd, "cert-ct") {
             return PureCliTools.runCertCt(t0: t0, unsafe { UnsafeRawBuffer.argvAt(argv, 2) })
         }

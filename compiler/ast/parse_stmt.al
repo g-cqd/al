@@ -275,6 +275,11 @@ pub struct AstStmtParser {
         st: inout Span<u32>
     ) -> u32 {
         let _fk: u32 = AstArena.bump(tokens, &st)
+        var isAwait: u32 = 0
+        if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x7469617761, len: 5) {
+            let _aw: u32 = AstArena.bump(tokens, &st)
+            isAwait = 1
+        }
         if tokenKind(AstArena.cur(tokens, st)) == 25 && tokenKind(AstArena.peek(tokens, st, 1)) == 20 {
             let ivarToken: u32 = AstArena.bump(tokens, &st)
             let _in: u32 = AstArena.bump(tokens, &st)
@@ -283,7 +288,7 @@ pub struct AstStmtParser {
             if dk != 76 && dk != 77 {
                 AstStmtParser.skipUntilLbrace(tokens, &st)
                 let body: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
-                return AstArena.alloc(&ast, &st, kind: AstKind.forIn(), aux: 0, tok: ivarToken, a: lo, b: body)
+                return AstArena.alloc(&ast, &st, kind: AstKind.forIn(), aux: isAwait, tok: ivarToken, a: lo, b: body)
             }
             let isIncl: u32 = dk == 77 ? 1 : 0
             let _dots: u32 = AstArena.bump(tokens, &st)

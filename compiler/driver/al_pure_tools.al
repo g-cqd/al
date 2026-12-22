@@ -3,9 +3,11 @@
 mod compiler.driver.al_pure_tools
 
 use compiler.ast.arena
+use compiler.ast.parse_mod
 use compiler.driver.al_pure_dev_tools
 use compiler.driver.al_pure_fs
 use compiler.driver.al_pure_lint_dir
+use compiler.emit.codable_synth
 use compiler.lint.format_helpers
 use compiler.lint.formatter
 use compiler.semir.pipeline
@@ -253,26 +255,48 @@ pub struct PureCliTools {
         if modeCode == 17 {
             return PureDevTools.runMutate(t0: t0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
         }
-        PureCliTools.runExpandOrMutate(t0: t0, isMutate: false, fileCount: fileCount, order, srcMeta)
+        PureCliTools.runExpand(t0: t0, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
     }
 
-    /// Runs `al expand` / `al mutate` summary over parsed modules.
-    pub static fun runExpandOrMutate(
-        t0: u64, isMutate: bool, fileCount: usize, _ order: Span<u32>, _ srcMeta: Span<u32>
+    /// Runs `al expand [--auto] [-o out.al] <files...>` — synthesizes `@derive(Codable)` JSON & Protobuf codecs.
+    pub static fun runExpand(
+        t0: u64, outPath: Str, fileCount: usize, _ order: Span<u32>,
+        _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>
     ) -> i32 {
-        var bytes: u32 = 0
+        var out = Span<u8>(heap: 262_144)
+        var pos = Span<usize>(stack: 1)
+        pos[0] = 0
+        var stats = Span<u32>(stack: 2)
+        var ast = Span<u32>(heap: 65_536)
+        var extra = Span<u32>(heap: 65_536)
+        var st = Span<u32>(stack: 16)
         for idx in 0..fileCount {
             let fi = order[idx] as usize
-            bytes = bytes +% srcMeta[fi *% 2 +% 1]
+            let mBase: usize = idx *% 8
+            let sOff = srcMeta[fi *% 2] as usize
+            let sLen = srcMeta[fi *% 2 +% 1] as usize
+            let tO = fileMeta[mBase] as usize
+            let tC = fileMeta[mBase +% 1] as usize
+            let fSrc: Span<u8> = srcPool[sOff..(sOff +% sLen)]
+            let fToks: Span<u64> = tokPool[tO..(tO +% tC)]
+            let root: u32 = AstModParser.parseModule(fSrc, fToks, &ast, &extra, &st)
+            if root != 0 && st[3] == 0 {
+                CodableSynth.synthesizeModule(fSrc, fToks, ast, extra, moduleRoot: root, &out, &pos, &stats)
+            }
         }
-        PureFS.printStr(isMutate ? "al-pure-mutate: analyzed " : "al-pure-expand: scanned ")
+        let hasOut: bool = PureFS.strLength(outPath) > 0 && !PureFS.strEquals(outPath, "a.out")
+        if hasOut && pos[0] > 0 { let _ok: bool = PureFS.writeFile(outPath, out, byteCount: pos[0]) }
+        else if pos[0] > 0 { let _w: bool = PureFS.writeAll(1, out, byteCount: pos[0]) }
+        PureFS.printStr("al-pure-expand: ")
         PureFS.printU32(fileCount as u32)
-        PureFS.printStr(" files (")
-        PureFS.printU32(bytes)
-        PureFS.printStr(" B, ")
+        PureFS.printStr(" files | ")
+        PureFS.printU32(stats[0])
+        PureFS.printStr(" @derive(Codable), ")
+        PureFS.printU32(stats[1])
+        PureFS.printStr(" errors (")
         PureFS.printMs(PureFS.nowNs() -% t0)
         PureFS.printStr(")\n")
-        0
+        stats[1] == 0 ? 0 : 1
     }
 
     /// Sound single-thread escape check for `--whole-program` atomic demotion (Breakthrough C):

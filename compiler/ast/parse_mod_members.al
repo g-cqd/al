@@ -308,7 +308,7 @@ pub struct AstModMembers {
                 let _pr: u32 = AstArena.bump(tokens, &st)
                 f = f | 8
             } else if tokenKind(cur) == 32 {
-                AstModMembers.skipAttribute(tokens, &st)
+                f = f | AstParseExt.parseAttributeFlags(src, tokens, &st)
             } else {
                 break
             }
