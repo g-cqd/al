@@ -1,5 +1,5 @@
 /// Semantic umbrella module for `al.std.http` — clean client/server/router/auth facade hiding low-level wire codecs (`al.std.http.wire`).
-safe mod al.std.http
+proven mod al.std.http
 
 use al.std.http.auth
 use al.std.http.client

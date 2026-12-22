@@ -1,5 +1,5 @@
 /// Semantic umbrella module for `al.std.net` — exposes `Addr`, `TCP`, `UDP`, `Reactor`, and `WebSocket`.
-safe mod al.std.net
+proven mod al.std.net
 
 use al.std.net.addr
 use al.std.net.reactor

@@ -5,7 +5,7 @@
 /// auto-batching runner (`runner`), subprocess runner (`cmd_runner`), `oha`-style HTTP load
 /// driver (`http_load`), ANSI/JSON/Markdown/HDR reporters (`report`, `charts`), CI baseline
 /// regression gates (`baseline`), and C-ABI facade (`capi`).
-mod al.std.bench
+proven mod al.std.bench
 
 use al.std.bench.alloc_tracker
 use al.std.bench.baseline

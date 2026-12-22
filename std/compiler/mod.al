@@ -1,5 +1,5 @@
 /// Semantic umbrella module for `al.std.compiler` — pure-`al` compiler IR optimization & native/GPU/Wasm backends.
-safe mod al.std.compiler
+proven mod al.std.compiler
 
 use al.std.compiler.egraph
 use al.std.compiler.metal_emit

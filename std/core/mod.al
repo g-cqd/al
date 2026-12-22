@@ -1,5 +1,5 @@
 /// Semantic umbrella module for `al.std.core` — exposes core protocols, numeric lattice, errors, literals, arenas, and `RegionSlab`.
-safe mod al.std.core
+proven mod al.std.core
 
 use al.std.core.arena
 use al.std.core.error
