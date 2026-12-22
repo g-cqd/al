@@ -91,23 +91,25 @@ else
 fi
 
 echo ""
-echo "--- 3. Red-TDD Compiler Optimization Waves (W1-W9, Studies 29-31) ---"
+echo "--- 3. Shipped & Regression-Protected PCO Waves (W1, W2, W3, W6, W8 — MUST STAY GREEN) ---"
 
-# W1: PCO-1+2 bounded public addition emits `add nuw`
+# W1: PCO-1+2 bounded public addition emits `add nuw` (shipped in 568b52f9)
 add_ir="$(extract_fn "$TMP/01.ll" "pcoBoundedAdd")"
 if printf '%s' "$add_ir" | grep -q 'add nuw '; then
-    opt_green "W1 (PCO-1+2): pcoBoundedAdd emits add nuw" "(LLVM nuw active)"
+    pass_gate "W1 (PCO-1+2): pcoBoundedAdd emits add nuw" "(LLVM nuw locked)"
+    OPT_GREEN=$((OPT_GREEN + 1))
 else
-    opt_red   "W1 (PCO-1+2): pcoBoundedAdd emits add nuw" "(currently plain add i64)"
+    fail_gate "W1 (PCO-1+2): pcoBoundedAdd regressed (missing add nuw)" "$add_ir"
 fi
 
-# W2: PCO-3+4 pure no_alloc, no_recursion emits willreturn + memory(...)
+# W2: PCO-3+4 pure no_alloc, no_recursion emits willreturn + memory(...) (shipped in 568b52f9)
 pure_hdr="$(grep -E '^define .*@pcoPureScalar\(' "$TMP/02.ll" || true)"
 if printf '%s' "$pure_hdr" | grep -q 'willreturn' \
     && printf '%s' "$pure_hdr" | grep -qE 'memory\((none|argmem: read)\)'; then
-    opt_green "W2 (PCO-3+4): pcoPureScalar emits willreturn+memory" "($pure_hdr)"
+    pass_gate "W2 (PCO-3+4): pcoPureScalar emits willreturn+memory" "(locked)"
+    OPT_GREEN=$((OPT_GREEN + 1))
 else
-    opt_red   "W2 (PCO-3+4): pcoPureScalar emits willreturn+memory" "(currently only nounwind)"
+    fail_gate "W2 (PCO-3+4): pcoPureScalar regressed (missing willreturn+memory)" "$pure_hdr"
 fi
 
 # W3: Study 31 high-water intra-block bounds coalescing (5 loads -> <= 1 trap branch in -O2 object)
@@ -115,13 +117,34 @@ fi
 OBJDUMP_BIN="$(command -v objdump || command -v llvm-objdump-18 || command -v llvm-objdump || true)"
 hw_branches=99
 if [[ -n "$OBJDUMP_BIN" ]]; then
-    hw_branches="$("$OBJDUMP_BIN" -d "$TMP/03.o" 2>/dev/null | grep -cE '\b(cbz|b\.ls|b\.hs|b\.eq|b\.ge|jb|jbe|jae|je)\b' || true)"
+    hw_branches="$("$OBJDUMP_BIN" -d "$TMP/03.o" 2>/dev/null | grep -cE '\b(cbz|b\.ls|b\.hs|b\.eq|b\.ge|b\.lo|jb|jbe|jae|je)\b' || true)"
 fi
 if [[ "$hw_branches" -le 1 ]]; then
-    opt_green "W3 (Study 31): high-water bounds coalescing (-O2)" "($hw_branches trap branch)"
+    pass_gate "W3 (Study 31): high-water bounds coalescing (-O2)" "($hw_branches trap branch, locked)"
+    OPT_GREEN=$((OPT_GREEN + 1))
 else
-    opt_red   "W3 (Study 31): high-water bounds coalescing (-O2)" "($hw_branches trap branches; target <= 1)"
+    fail_gate "W3 (Study 31): high-water bounds coalescing regressed" "($hw_branches trap branches; target <= 1)"
 fi
+
+# W6: Study 31 cold preserve_mostcc outlining (shipped in 568b52f9)
+if grep -qE 'preserve_mostcc.*@UnsafeRawBuffer__trap|@UnsafeRawBuffer__trap.*preserve_mostcc' "$TMP/06.ll"; then
+    pass_gate "W6 (Study 31): preserve_mostcc cold trap outlining" "(cold cc locked)"
+    OPT_GREEN=$((OPT_GREEN + 1))
+else
+    fail_gate "W6 (Study 31): preserve_mostcc cold trap outlining regressed" "missing preserve_mostcc"
+fi
+
+# W8: Study 29 PCO-7 narrow Barrett division [0,80]/9 -> 0 udiv (shipped in 568b52f9)
+div_ir="$(extract_fn "$TMP/08.ll" "pcoSudokuRow")"
+if [[ -n "$div_ir" ]] && ! printf '%s' "$div_ir" | grep -q 'udiv '; then
+    pass_gate "W8 (PCO-7): narrow Barrett [0,80]/9 (0 udiv)" "(mul+shr locked)"
+    OPT_GREEN=$((OPT_GREEN + 1))
+else
+    fail_gate "W8 (PCO-7): narrow Barrett [0,80]/9 regressed (emits udiv)" "$div_ir"
+fi
+
+echo ""
+echo "--- 4. Remaining Red-TDD Compiler Optimization Waves (W4, W5, W7, W9) ---"
 
 # W4: Study 31 compact exact-size register struct ABI (16B != 512B %al_obj)
 pair_hdr="$(grep -E '^define .*@pcoMakeCompactPair\(' "$TMP/04.ll" || true)"
@@ -139,27 +162,12 @@ else
     opt_red   "W5 (Study 31): register throws(E) (0 global flag)" "(currently stores @__al_err_flag)"
 fi
 
-# W6: Study 31 cold preserve_mostcc outlining
-if grep -qE 'preserve_mostcc.*@UnsafeRawBuffer__trap|@UnsafeRawBuffer__trap.*preserve_mostcc' "$TMP/06.ll"; then
-    opt_green "W6 (Study 31): preserve_mostcc cold trap outlining" "(cold cc active)"
-else
-    opt_red   "W6 (Study 31): preserve_mostcc cold trap outlining" "(currently standard C cc)"
-fi
-
 # W7: Study 30 F2 automatic invariant niche-tag packing on BoundedModQ
 bm_hdr="$(grep -E '^define .*@BoundedModQ__init\(' "$TMP/07.ll" || true)"
 if [[ -n "$bm_hdr" ]] && ! printf '%s' "$bm_hdr" | grep -q '%al_obj'; then
     opt_green "W7 (Study 30): BoundedModQ avoids 512B %al_obj" "($bm_hdr)"
 else
     opt_red   "W7 (Study 30): BoundedModQ avoids 512B %al_obj" "(currently returns %al_obj)"
-fi
-
-# W8: Study 29 PCO-7 narrow Barrett division [0,80]/9 -> 0 udiv
-div_ir="$(extract_fn "$TMP/08.ll" "pcoSudokuRow")"
-if [[ -n "$div_ir" ]] && ! printf '%s' "$div_ir" | grep -q 'udiv '; then
-    opt_green "W8 (PCO-7): narrow Barrett [0,80]/9 (0 udiv)" "(mul+shr active)"
-else
-    opt_red   "W8 (PCO-7): narrow Barrett [0,80]/9 (0 udiv)" "(currently emits udiv i64 %p0, 9)"
 fi
 
 # W9: Study 29 PCO-6 4-way associative monoid splitting in pcoScalarSumModQ

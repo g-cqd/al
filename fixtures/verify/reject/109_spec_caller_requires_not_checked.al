@@ -1,6 +1,6 @@
 /// Soundness gap: caller invokes `needsSmall(x: 999)` directly violating callee's `requires x <= 10`!
 /// `SpecVerifier` checks callee bodies but does not yet check call-site `requires` obligations.
-proven mod fixtures.verify.xfail_gaps.gap_caller_requires_not_checked
+proven mod fixtures.verify.reject.gap_caller_requires_not_checked
 
 pub fun needsSmall(x: u64) -> u64
 spec {

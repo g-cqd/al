@@ -551,6 +551,33 @@ else
     fail "17. Native analyzer CLI failed: dc=$out_dc cl=$out_cl lk=$out_lk sr=$out_sr st=$out_st"
 fi
 
+# 18. al test --filter <pat> + expectTrap { ... } child trap-isolation harness
+cat > "$TMP/filter_trap.al" <<'AL'
+proven mod filter_trap
+
+suite "Filter & Trap E2E" {
+    test "alpha_case passes" {
+        expect(2 +% 2 == 4)
+    }
+
+    test "beta_trap catches OOB Span access" {
+        var xs = Span<u64>(stack: 4)
+        var idx: usize = 9
+        expectTrap {
+            let _v: u64 = xs[idx]
+        }
+    }
+}
+AL
+if out_flt="$(cd "$ROOT" && "$AL_BIN" test --filter beta_trap "$TMP/filter_trap.al" 2>&1)" \
+    && printf '%s' "$out_flt" | grep -q "al-pure-tests: 1/1" \
+    && out_all="$(cd "$ROOT" && "$AL_BIN" test "$TMP/filter_trap.al" 2>&1)" \
+    && printf '%s' "$out_all" | grep -q "al-pure-tests: 2/2"; then
+    ok "18. al test --filter <pat> & expectTrap { ... } child trap harness pass live!"
+else
+    fail "18. al test --filter / expectTrap failed: flt=$out_flt all=$out_all"
+fi
+
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]
