@@ -386,6 +386,22 @@ pub struct C11ExprEmit {
         C11Buf.putW(&out, &cur, 0x7D29, len: 2)
     }
 
+    private static fun emitStringLit(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32, out: inout Span<u8>, cur: inout Span<u32>) {
+        if (tokIdx as usize) < tokens.count {
+            let t: u64 = tokens[tokIdx as usize]
+            let off: usize = tokenOffset(t)
+            let len: usize = tokenLength(t)
+            if len >= 3 && off +% len <= src.count && src[off] == 'b' && src[off +% 1] == '"' {
+                C11Buf.putW(&out, &cur, 0x4E415053425F4C41, len: 8)
+                C11Buf.putB(&out, &cur, '(')
+                for i in 1..len { C11Buf.putB(&out, &cur, src[off +% i]) }
+                C11Buf.putB(&out, &cur, ')')
+                return
+            }
+        }
+        C11Buf.putToken(src, tokens, tokIdx, &out, &cur)
+    }
+
     /// Emits any expression AST node into `out`.
     pub static fun emitExpression(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ node: u32, out: inout Span<u8>, cur: inout Span<u32>) {
         if node == 0 {
@@ -403,7 +419,8 @@ pub struct C11ExprEmit {
                     C11Buf.putW(&out, &cur, 0x65736C6166, len: 5)
                 }
             }
-            case 32, 33, 34 { C11Buf.putToken(src, tokens, AstArena.nodeToken(ast, node), &out, &cur) }
+            case 32 { C11ExprEmit.emitStringLit(src, tokens, AstArena.nodeToken(ast, node), &out, &cur) }
+            case 33, 34 { C11Buf.putToken(src, tokens, AstArena.nodeToken(ast, node), &out, &cur) }
             case 35 { C11ExprEmit.emitUnary(src, tokens, ast, extra, node, &out, &cur) }
             case 36 { C11ExprEmit.emitBinary(src, tokens, ast, extra, node, &out, &cur) }
             case 37 { C11ExprEmit.emitTernary(src, tokens, ast, extra, node, &out, &cur) }

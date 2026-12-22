@@ -21,7 +21,7 @@ pub struct AstStmtParser {
     }
 
     private static fun isAssignKind(_ k: u8) -> bool {
-        k == 47 || (k >= 79 && k <= 84)
+        k == 47 || (k >= 79 && k <= 84) || (k >= 92 && k <= 96)
     }
 
     private static fun parseDecompCloseKind(_ tokens: Span<u64>, openTok: u32) -> u8 {

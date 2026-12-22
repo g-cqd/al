@@ -68,6 +68,7 @@ pub struct C11RtEmit {
         C11RtEmit.putString("AL_FN void UnsafeRawBuffer__store_u32(const char *p, uint64_t i, uint32_t v) { ((uint32_t *)(uintptr_t)p)[i] = v; }\n", &out, &cur)
         C11RtEmit.putString("AL_FN void UnsafeRawBuffer__store_u64(const char *p, uint64_t i, uint64_t v) { ((uint64_t *)(uintptr_t)p)[i] = v; }\n", &out, &cur)
         C11RtEmit.putString("AL_FN al_span_u8 UnsafeRawBuffer__makeSpan(const char *p, size_t n) { return (al_span_u8){ (uint8_t *)(uintptr_t)p, n }; }\n", &out, &cur)
+        C11RtEmit.putString("#define AL_BSPAN(s) ((al_span_u8){ (uint8_t *)(uintptr_t)(s), sizeof(s) - 1 })\n", &out, &cur)
         C11RtEmit.putString("AL_FN al_span_u32 UnsafeRawBuffer__makeSpanU32(const char *p, size_t n) { return (al_span_u32){ (uint32_t *)(uintptr_t)p, n }; }\n", &out, &cur)
         C11RtEmit.putString("AL_FN al_span_u64 UnsafeRawBuffer__makeSpanU64(const char *p, size_t n) { return (al_span_u64){ (uint64_t *)(uintptr_t)p, n }; }\n", &out, &cur)
         C11RtEmit.putString("AL_FN uint64_t UnsafeRawBuffer__call0(const char *f) { return ((uint64_t(*)(void))(uintptr_t)f)(); }\n", &out, &cur)

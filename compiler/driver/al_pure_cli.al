@@ -1,20 +1,18 @@
-/// 100% Pure-`al` Self-Hosted Compiler Executable (`al_pure`) (SH22–SH26).
-/// ZERO Swift, ZERO C, ZERO `.ll` text, ZERO `clang`!
-/// Modes: resolve|lint|check|verify|audit|doc|test|jit|run|build|build-obj|emit-llvm|emit-c|bench
+/// 100% Pure-`al` Self-Hosted Compiler Executable (`al_pure`, ZERO Swift/C/clang).
 mod compiler.driver.al_pure_cli
-
-use compiler.driver.al_pure_cli_aux
-use compiler.driver.al_pure_dev_tools
-use compiler.driver.al_pure_script
-use compiler.driver.al_pure_tools
 
 use compiler.checker.check
 use compiler.driver.al1_driver
+use compiler.driver.al_pure_cli_aux
+use compiler.driver.al_pure_derive
+use compiler.driver.al_pure_dev_tools
 use compiler.driver.al_pure_fe_par
 use compiler.driver.al_pure_fs
 use compiler.driver.al_pure_lint_dir
 use compiler.driver.al_pure_llvm
 use compiler.driver.al_pure_par
+use compiler.driver.al_pure_script
+use compiler.driver.al_pure_tools
 use compiler.lint.linter
 use compiler.semir.pipeline
 
@@ -478,10 +476,12 @@ pub struct PureCli {
         if modeCode == 1 {
             for k in 0..nFiles {
                 let pOff = pathOffs[order[k] as usize] as usize
-                let ps: Span<u8> = pathPool[pOff..pathPool.count]
-                PureFS.printStr(ps.ptr)
+                PureFS.printStr(pathPool[pOff..pathPool.count].ptr)
                 PureFS.printStr("\n")
             }
+        } else if !PureDerive.expandEligibleFiles(modeCode: modeCode, fileCount: nFiles, order, &srcPool, &srcMeta) {
+            let _jp2: u64 = PurePar.finishLlvmPreload(&preThread, preBuf)
+            rc = 4
         } else {
             var preMeta = Span<u64>(stack: 2)
             preMeta[0] = unsafe { UnsafeRawBuffer.pointerToU64(preThread.ptr) }

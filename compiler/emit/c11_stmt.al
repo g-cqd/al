@@ -14,12 +14,14 @@ pub struct C11StmtEmit {
     private static fun emitAssignOpcode(_ ak: u32, out: inout Span<u8>, cur: inout Span<u32>) {
         switch ak {
             case 47 { C11Buf.putW(&out, &cur, 0x203D20, len: 3) }
-            case 79 { C11Buf.putW(&out, &cur, 0x203D2B20, len: 4) }
-            case 80 { C11Buf.putW(&out, &cur, 0x203D2D20, len: 4) }
-            case 81 { C11Buf.putW(&out, &cur, 0x203D2A20, len: 4) }
+            case 79, 92 { C11Buf.putW(&out, &cur, 0x203D2B20, len: 4) }
+            case 80, 93 { C11Buf.putW(&out, &cur, 0x203D2D20, len: 4) }
+            case 81, 94 { C11Buf.putW(&out, &cur, 0x203D2A20, len: 4) }
             case 82 { C11Buf.putW(&out, &cur, 0x203D7C20, len: 4) }
             case 83 { C11Buf.putW(&out, &cur, 0x203D2620, len: 4) }
-            default { C11Buf.putW(&out, &cur, 0x203D5E20, len: 4) }
+            case 84 { C11Buf.putW(&out, &cur, 0x203D5E20, len: 4) }
+            case 95 { C11Buf.putW(&out, &cur, 0x203D3C3C20, len: 5) }
+            default { C11Buf.putW(&out, &cur, 0x203D3E3E20, len: 5) }
         }
     }
 

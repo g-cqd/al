@@ -321,6 +321,26 @@ spec {
             kindOutput[0] = 85
             3
         } // <@>, <+>
+        case 0x2B253D {
+            kindOutput[0] = 92
+            3
+        } // +%=
+        case 0x2D253D {
+            kindOutput[0] = 93
+            3
+        } // -%=
+        case 0x2A253D {
+            kindOutput[0] = 94
+            3
+        } // *%=
+        case 0x3C3C3D {
+            kindOutput[0] = 95
+            3
+        } // <<=
+        case 0x3E3E3D {
+            kindOutput[0] = 96
+            3
+        } // >>=
         default { 0 }
     }
 }

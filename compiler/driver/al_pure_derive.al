@@ -1,0 +1,164 @@
+/// Automatic Inline `@derive(Codable, Observable)` Expansion Pass for the Self-Hosted Compiler (`PureDerive`).
+///
+/// Runs zero-overhead byte pre-scan (`@derive(`) on loaded source files during compile/check/verify/test/run
+/// modes and appends synthesized `extend <Struct>` methods directly into `srcPool` so `@derive(...)` works
+/// natively without a manual `al expand` step! Fails closed on duplicate `@field(N)` or `> 64` observable fields.
+mod compiler.driver.al_pure_derive
+
+use compiler.ast.parse_mod
+use compiler.driver.al_pure_fs
+use compiler.emit.codable_synth
+use compiler.emit.observable_synth
+use compiler.lexer.lexer
+
+pub struct PureDerive {
+    /// Returns `true` when `modeCode` executes semantic checking/verification/codegen/test/run (not format/lint/expand/doc).
+    pub static fun shouldAutoExpand(modeCode: u32) -> bool {
+        (modeCode >= 2 && modeCode <= 9) || modeCode == 11
+    }
+
+    private static fun matchDeriveAt(_ src: Span<u8>, at pos: usize) -> bool {
+        let pat: Span<u8> = b"@derive("
+        for j in 0..8 {
+            if src[pos +% j] != pat[j] { return false }
+        }
+        true
+    }
+
+    /// Fast O(n) pre-scan returning `true` iff `src[off..off+len]` contains ASCII `@derive(`.
+    pub static fun containsDeriveAttr(_ src: Span<u8>, off: usize, len: usize) -> bool {
+        if len < 8 || off > src.count || len > src.count -% off { return false }
+        let lim: usize = off +% len -% 7
+        for i in off..lim {
+            if src[i] == '@' && PureDerive.matchDeriveAt(src, at: i) { return true }
+        }
+        false
+    }
+
+    private static fun findPoolTail(fileCount: usize, _ order: Span<u32>, _ srcMeta: Span<u32>) -> usize {
+        var tail: usize = 0
+        for idx in 0..fileCount {
+            let fi = order[idx] as usize
+            let end: usize = (srcMeta[fi *% 2] as usize) +% (srcMeta[fi *% 2 +% 1] as usize)
+            if end > tail { tail = end }
+        }
+        tail
+    }
+
+    private static fun hasSubstr(_ src: Span<u8>, _ pat: Span<u8>) -> bool {
+        if pat.count == 0 || src.count < pat.count { return false }
+        let lim: usize = src.count -% pat.count +% 1
+        for i in 0..lim {
+            if src[i] != pat[0] { continue }
+            var ok = true
+            for j in 1..pat.count {
+                if src[i +% j] != pat[j] {
+                    ok = false
+                    break
+                }
+            }
+            if ok { return true }
+        }
+        false
+    }
+
+    private static fun expandOneFile(
+        _ fSrc: Span<u8>, genBuf: inout Span<u8>, genPos: inout Span<usize>,
+        toks: inout Span<u64>, scratch: inout Span<u8>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>
+    ) -> bool {
+        genPos[0] = 0
+        let tn: usize = al_lex_tokenize(fSrc, &toks, &scratch)
+        let root: u32 = AstModParser.parseModule(fSrc, toks[0..tn], &ast, &extra, &st)
+        if root == 0 || st[3] != 0 { return true }
+        var cStats = Span<u32>(stack: 2)
+        var oStats = Span<u32>(stack: 2)
+        if !PureDerive.hasSubstr(fSrc, b"fun encodeJson(") {
+            CodableSynth.synthesizeModule(fSrc, toks[0..tn], ast, extra, moduleRoot: root, &genBuf, &genPos, &cStats)
+        }
+        if !PureDerive.hasSubstr(fSrc, b"fun trackedFieldCount(") {
+            ObservableSynth.synthesizeModule(fSrc, toks[0..tn], ast, extra, moduleRoot: root, &genBuf, &genPos, &oStats)
+        }
+        if cStats[1] != 0 || oStats[1] != 0 {
+            PureFS.printStr("al-pure-derive: @derive error (duplicate @field(N) tag or >64 tracked @derive(Observable) fields)\n")
+            return false
+        }
+        true
+    }
+
+    private static fun hasAnyDerive(fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>) -> bool {
+        for idx in 0..fileCount {
+            let fi = order[idx] as usize
+            if PureDerive.containsDeriveAttr(srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize) {
+                return true
+            }
+        }
+        false
+    }
+
+    private static fun appendExpanded(
+        fi: usize, sOff: usize, sLen: usize, _ genBuf: Span<u8>, gLen: usize,
+        tail: inout Span<usize>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>
+    ) {
+        let curTail: usize = tail[0]
+        if gLen == 0 || curTail +% sLen +% gLen +% 2 > srcPool.count { return }
+        for k in 0..sLen { srcPool[curTail +% k] = srcPool[sOff +% k] }
+        let afterOrig: usize = curTail +% sLen
+        srcPool[afterOrig] = '\n'
+        for k in 0..gLen { srcPool[afterOrig +% 1 +% k] = genBuf[k] }
+        srcMeta[fi *% 2] = curTail as u32
+        srcMeta[fi *% 2 +% 1] = (sLen +% 1 +% gLen) as u32
+        tail[0] = afterOrig +% 1 +% gLen
+    }
+
+    /// Auto-expands all `@derive(Codable)` and `@derive(Observable)` structs in `srcPool` in-place; returns `false` on derive error.
+    pub static fun expandEligibleFiles(
+        modeCode: u32, fileCount: usize, _ order: Span<u32>,
+        srcPool: inout Span<u8>, srcMeta: inout Span<u32>
+    ) -> bool {
+        if !PureDerive.shouldAutoExpand(modeCode: modeCode) { return true }
+        if !PureDerive.hasAnyDerive(fileCount: fileCount, order, srcPool, srcMeta) { return true }
+        var tail = Span<usize>(stack: 1)
+        tail[0] = PureDerive.findPoolTail(fileCount: fileCount, order, srcMeta)
+        var toks = Span<u64>.allocate(count: 65_536)
+        var scratch = Span<u8>.allocate(count: 16_384)
+        var ast = Span<u32>.allocate(count: 131_072)
+        var extra = Span<u32>.allocate(count: 131_072)
+        var genBuf = Span<u8>.allocate(count: 65_536)
+        var st = Span<u32>(stack: 16)
+        var genPos = Span<usize>(stack: 1)
+        var ok = true
+        for idx in 0..fileCount {
+            let fi = order[idx] as usize
+            let sOff = srcMeta[fi *% 2] as usize
+            let sLen = srcMeta[fi *% 2 +% 1] as usize
+            if !PureDerive.containsDeriveAttr(srcPool, off: sOff, len: sLen) { continue }
+            if !PureDerive.expandOneFile(srcPool[sOff..(sOff +% sLen)], &genBuf, &genPos, &toks, &scratch, &ast, &extra, &st) {
+                ok = false
+                break
+            }
+            PureDerive.appendExpanded(fi: fi, sOff: sOff, sLen: sLen, genBuf, gLen: genPos[0], &tail, &srcPool, &srcMeta)
+        }
+        toks.deallocate()
+        scratch.deallocate()
+        ast.deallocate()
+        extra.deallocate()
+        genBuf.deallocate()
+        ok
+    }
+}
+
+test "PureDerive pre-scans @derive( and expands @derive(Observable) inline into srcPool" {
+    expect(PureDerive.shouldAutoExpand(modeCode: 6) && PureDerive.shouldAutoExpand(modeCode: 11))
+    expect(!PureDerive.shouldAutoExpand(modeCode: 10) && !PureDerive.shouldAutoExpand(modeCode: 16) && !PureDerive.shouldAutoExpand(modeCode: 18))
+    let src: Span<u8> = b"mod m\n@derive(Observable)\npub struct S {\n    pub var x: u64\n}\n"
+    expect(PureDerive.containsDeriveAttr(src, off: 0, len: src.count))
+    var pool = Span<u8>(stack: 4096)
+    for i in 0..src.count { pool[i] = src[i] }
+    var meta = Span<u32>(stack: 4)
+    meta[0] = 0
+    meta[1] = src.count as u32
+    var order = Span<u32>(stack: 2)
+    order[0] = 0
+    expect(PureDerive.expandEligibleFiles(modeCode: 11, fileCount: 1, order, &pool, &meta))
+    expect((meta[1] as usize) > src.count +% 150)
+}

@@ -242,6 +242,22 @@ pub struct AstArena {
         lo == low && hi == high
     }
 
+    /// Returns `true` iff token `tok`'s slice in `src` equals `word` byte-for-byte (human-readable alternative to hex `tokenIsWord`).
+    pub static fun tokenMatches(_ src: Span<u8>, _ tok: u64, _ word: Span<u8>) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 1_000_000_000 && word.count <= 256
+    } {
+        let len: usize = tokenLength(tok)
+        if len != word.count { return false }
+        let off: usize = tokenOffset(tok)
+        if off > src.count || len > src.count - off { return false }
+        for i in 0..len {
+            if src[off + i] != word[i] { return false }
+        }
+        true
+    }
+
     /// Computes a deterministic 64-bit FNV-1a hash of a token's source bytes.
     pub static fun tokenHash(_ src: Span<u8>, _ tok: u64) -> u64 {
         let off: usize = tokenOffset(tok)

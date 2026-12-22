@@ -284,14 +284,17 @@ pub struct LlvmObjOps {
         0xFFFF_FFFF
     }
 
-    /// Maps compound assignment token kind (`79..84`) to `LlvmOp`.
+    /// Maps compound assignment token kind (`79..84`, `92..96`) to `LlvmOp`.
     pub static fun compoundOpcode(_ ak: u32) -> LlvmOp {
         switch ak {
-            case 79 { return LlvmOp.add() }
-            case 80 { return LlvmOp.sub() }
-            case 81 { return LlvmOp.mul() }
+            case 79, 92 { return LlvmOp.add() }
+            case 80, 93 { return LlvmOp.sub() }
+            case 81, 94 { return LlvmOp.mul() }
             case 82 { return LlvmOp.bitOr() }
             case 83 { return LlvmOp.bitAnd() }
+            case 84 { return LlvmOp.bitXor() }
+            case 95 { return LlvmOp.shl() }
+            case 96 { return LlvmOp.lshr() }
             default { return LlvmOp.bitXor() }
         }
         LlvmOp.add()

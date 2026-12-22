@@ -160,7 +160,24 @@ spec {
     end
 }
 
-/// Scans `.`, `..`, `..=`, `>`, `>=`, or any operator sequence.
+/// Scans `>>=`, `>=`, or `>` starting at `start` (keeping `>>` split for nested generic closers).
+pub fun scanGtOp(_ src: Span<u8>, from start: usize, meta: inout Span<u8>) -> usize
+spec {
+    effects no_alloc, no_recursion
+    requires start < src.count && src.count <= 1_000_000_000 && meta.count >= 1
+    ensures result > start && result <= src.count
+} {
+    let n: usize = src.count
+    if start + 2 < n && src[start + 1] == 0x3E && src[start + 2] == 0x3D {
+        meta[0] = 96
+        return start + 3
+    }
+    let isGe: bool = start + 1 < n && src[start + 1] == 0x3D
+    meta[0] = isGe ? 51 : 46
+    isGe ? start + 2 : start + 1
+}
+
+/// Scans `.`, `..`, `..=`, `>`, `>=`, `>>=`, or any operator sequence.
 pub fun scanDotGtOrOpcode(_ src: Span<u8>, from start: usize, meta: inout Span<u8>) -> usize
 spec {
     effects no_alloc, no_recursion
@@ -179,9 +196,7 @@ spec {
         return start + 1
     }
     if b == 0x3E {
-        let isGe: bool = start + 1 < n && src[start + 1] == 0x3D
-        meta[0] = isGe ? 51 : 46
-        return isGe ? start + 2 : start + 1
+        return scanGtOp(src, from: start, &meta)
     }
     scanOpcodeEnd(src, from: start, &meta)
 }

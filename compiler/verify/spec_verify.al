@@ -54,13 +54,15 @@ pub struct SpecVerifier {
     }
 
     private static fun compoundBinOp(_ aop: u32) -> u32 {
-        if aop == 79 {
-            return 52
+        switch aop {
+            case 79 { 52 }
+            case 80 { 53 }
+            case 81 { 54 }
+            case 92 { 57 }
+            case 93 { 58 }
+            case 94 { 59 }
+            default { 0 }
         }
-        if aop == 80 {
-            return 53
-        }
-        aop == 81 ? 54 : 0
     }
 
     private static fun evalCompoundAssign(env: inout Span<u64>, k: u32, binOp: u32, rOk: bool, _ rhsV: Span<u64>) {
@@ -70,8 +72,8 @@ pub struct SpecVerifier {
             return
         }
         var resV = Span<u64>(stack: 4)
-        let cOk: bool = binOp == 54
-        ? SpecEval.combineMul(isWrap: false, aLo: env[curB +% 1] as i64, aHi: env[curB +% 2] as i64, bLo: rhsV[0] as i64, bHi: rhsV[1] as i64, &resV)
+        let cOk: bool = (binOp == 54 || binOp == 59)
+        ? SpecEval.combineMul(isWrap: binOp == 59, aLo: env[curB +% 1] as i64, aHi: env[curB +% 2] as i64, bLo: rhsV[0] as i64, bHi: rhsV[1] as i64, &resV)
         : SpecEval.combineAddSub(op: binOp, aLo: env[curB +% 1] as i64, aHi: env[curB +% 2] as i64, bLo: rhsV[0] as i64, bHi: rhsV[1] as i64, &resV)
         if cOk {
             SpecEval.bindVar(&env, k: k, lo: resV[0] as i64, hi: resV[1] as i64, ub: ((env[curB +% 3] | rhsV[2]) & 4) as u32)
