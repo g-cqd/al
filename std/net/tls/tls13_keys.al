@@ -90,7 +90,7 @@ pub struct TLS13KeySchedule: Sendable {
     }
 
     /// Derives traffic key (`16` bytes for AES-128-GCM, `32` bytes for ChaCha20-Poly1305) + 12-byte IV (RFC 8446 §7.3).
-    /// Explicitly requires a supported TLS 1.3 cipher suite (`0x1301` or `0x1303`) — zero silent fallback!
+    /// Explicitly requires a supported TLS 1.3 cipher suite (`0x1301` or `0x1303`) — zero silent fallback.
     pub static fun deriveTrafficKeys(
         _ trafficSecret32: Span<u8>, cipherSuite: u16, keyOut: inout Span<u8>, iv12: inout Span<u8>
     )
@@ -185,7 +185,7 @@ test "TLS13KeySchedule + TLS13RecordLayer run full X25519MLKEM768 key schedule, 
     TLS13KeySchedule.deriveMasterSecret(hs, &master)
     TLS13KeySchedule.deriveSecret(master, "c ap traffic", labelLength: 12, transcript, &appSec)
 
-    // 3. Seal & open TLS 1.3 record under BOTH AES-128-GCM and ChaCha20-Poly1305 + KeyUpdate rotation!
+    // 3. Seal & open TLS 1.3 record under BOTH AES-128-GCM and ChaCha20-Poly1305 + KeyUpdate rotation.
     var key = Span<u8>(stack: 32)
     var iv = Span<u8>(stack: 12)
     var rec = Span<u8>(stack: 256)
@@ -202,7 +202,7 @@ test "TLS13KeySchedule + TLS13RecordLayer run full X25519MLKEM768 key schedule, 
     TLS13KeySchedule.deriveTrafficKeys(nextSec, cipherSuite: TLS13Constants.chacha20Poly1305Sha256, &key, &iv)
     let ccLen: usize = TLS13RecordLayer.sealRecord(TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 0, contentType: TLS13Constants.contentApplicationData, msg, ptLen: msg.count, &rec)
     let ccOpen: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 0, rec, recordLen: ccLen, &ptOut)
-    // Tampered record byte MUST fail authentication!
+    // Tampered record byte MUST fail authentication.
     rec[6] ^= 0xFF
     let tamperFail: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 0, rec, recordLen: ccLen, &ptOut)
 

@@ -269,8 +269,8 @@ test "HttpMethod SWAR parser and RollingRateBudget flood defense" {
     var budget = RollingRateBudget(limitPerWindow: 2, windowNanoseconds: 1_000, nowNanoseconds: 100)
     let a1: bool = budget.consume(cost: 1, nowNanoseconds: 200)
     let a2: bool = budget.consume(cost: 1, nowNanoseconds: 300)
-    let a3: bool = !budget.consume(cost: 1, nowNanoseconds: 400) // exceeded!
-    let a4: bool = budget.consume(cost: 1, nowNanoseconds: 1_200) // new window resets!
+    let a3: bool = !budget.consume(cost: 1, nowNanoseconds: 400) // exceeded.
+    let a4: bool = budget.consume(cost: 1, nowNanoseconds: 1_200) // new window resets.
     expect(m1 == HTTPMethod.get)
     expect(m2 == HTTPMethod.post)
     expect(a1)

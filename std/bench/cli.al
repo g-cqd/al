@@ -215,7 +215,9 @@ pub struct AlBenchCLI: Sendable {
             : AlBenchCliFormat.formatCmdLine(&buf, label: "cmd_A", resA)
         let _wA: bool = Console.writeStdout(buf, len: nA)
         Console.println("")
-        if opts[4] == 0 { return resA.allSucceeded ? 0 : 1 }
+        if opts[4] == 0 {
+            return resA.allSucceeded ? 0 : 1
+        }
         let cmdB: Str = cur.rawAt(opts[4] as i32)
         let resB: CmdBenchResult = hasInterpose
             ? CmdBenchRunner.runWithInterpose(cfg, cmdB, interposeLib: libPath)
@@ -300,11 +302,21 @@ pub struct AlBenchCLI: Sendable {
         var thrBuf: Span<f64> = [5.0, 2.0, 0.0, 10.0]
         var tmp = Span<u64>(stack: 1)
         while !cur.isAtEnd limit 32 {
-            if cur.matchU64Option("--max-time-pct", short: "", fallback: 5, &tmp) { thrBuf[0] = tmp[0] as f64 }
-            else if cur.matchU64Option("--max-instr-pct", short: "", fallback: 2, &tmp) { thrBuf[1] = tmp[0] as f64 }
-            else if cur.matchU64Option("--max-alloc-pct", short: "", fallback: 0, &tmp) { thrBuf[2] = tmp[0] as f64 }
-            else if cur.matchU64Option("--max-energy-pct", short: "", fallback: 10, &tmp) { thrBuf[3] = tmp[0] as f64 }
-            else { let _skip: Substring = cur.next() }
+            if cur.matchU64Option("--max-time-pct", short: "", fallback: 5, &tmp) {
+                thrBuf[0] = tmp[0] as f64
+            }
+            else if cur.matchU64Option("--max-instr-pct", short: "", fallback: 2, &tmp) {
+                thrBuf[1] = tmp[0] as f64
+            }
+            else if cur.matchU64Option("--max-alloc-pct", short: "", fallback: 0, &tmp) {
+                thrBuf[2] = tmp[0] as f64
+            }
+            else if cur.matchU64Option("--max-energy-pct", short: "", fallback: 10, &tmp) {
+                thrBuf[3] = tmp[0] as f64
+            }
+            else {
+                let _skip: Substring = cur.next()
+            }
         }
         var bBuf = Span<u8>(capacity: 4096)
         var cBuf = Span<u8>(capacity: 4096)

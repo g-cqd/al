@@ -224,7 +224,7 @@ pub struct IOURingCodec: Sendable {
 
     /// Transitions provided buffer `bid` from kernel-owned (`1`) to user-owned (`0`) upon CQE delivery,
     /// enforcing per-buffer generation-epoch matching (`AL-SEC-04`, CWE-416) so stale / cancelled multishot
-    /// CQEs with an outdated `cqeGeneration` can NEVER reclaim an active kernel-DMA buffer!
+    /// CQEs with an outdated `cqeGeneration` can NEVER reclaim an active kernel-DMA buffer.
     pub static fun pbufTakeFromCQEChecked(
         ownership: inout Span<u8>,
         epochs: Span<u32>,

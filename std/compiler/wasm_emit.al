@@ -216,7 +216,7 @@ suite "std.compiler.wasm_emit — Pure-al WebAssembly MVP + SIMD128 Binary Emitt
         var sPos: Span<usize> = [0]
         let okS: bool = WasmEmitter.emitSimd128(subOp: WasmOp.simdI32x4Add(), &simdBuf, &sPos)
         let badReject: bool = !WasmEmitter.emitSignedAwareOp(opKind: 99, isSigned: true, is64Bit: true, &simdBuf, &sPos)
-        // Verify `\0asm\x01\0\0\0` magic, `i64.shr_s` (0x87) emitted, SIMD128 prefix `0xFD`, and bad op rejected!
+        // Verify `\0asm\x01\0\0\0` magic, `i64.shr_s` (0x87) emitted, SIMD128 prefix `0xFD`, and bad op rejected.
         expect(okM)
         expect(okS)
         expect(badReject)

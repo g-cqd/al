@@ -87,7 +87,7 @@ pub struct IncrementalSat: Sendable {
 
     /// Computes a **minimal UNSAT core (MUS)** of assertion indices from `0..activeCount-1`.
     /// Writes `1` into `outCoreMask[i]` iff assertion `i` is required for unsatisfiability, and returns
-    /// the core size (`0` if the assertions are satisfiable!).
+    /// the core size (`0` if the assertions are satisfiable).
     pub static fun extractUnsatCore(
         _ clauses: Span<u32>,
         _ starts: Span<usize>,

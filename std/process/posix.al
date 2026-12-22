@@ -117,7 +117,7 @@ pub struct ProcessPosix: Sendable {
         pidOut: inout Span<i32>
     ) -> i32
     spec { requires pidOut.count >= 1 } {
-        // Reserve 16 u64s (128 bytes) — ample for both Darwin (8B) and Linux glibc (80B/336B->use 48 u64s = 384B)!
+        // Reserve 16 u64s (128 bytes) — ample for both Darwin (8B) and Linux glibc (80B/336B->use 48 u64s = 384B).
         var acts = Span<u64>(stack: 48)
         var attr = Span<u64>(stack: 48)
         if posix_spawn_file_actions_init(acts.ptr) != 0 {

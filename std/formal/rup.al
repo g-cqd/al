@@ -2,7 +2,7 @@
 ///
 /// Hardened fail-closed TCB (`CRIT-03` closed):
 ///   - Rejects any literal `< 2` (var 0 / invalid encoding) or `(lit >> 1) > numVars`.
-///   - Rejects malformed unterminated clauses and clauses exceeding buffer capacity (never truncates!).
+///   - Rejects malformed unterminated clauses and clauses exceeding buffer capacity (never truncates).
 ///   - Handles tautological clauses (`x ∨ ¬x`) explicitly without corrupting the clause database.
 ///   - Uses a compact 4-word clause-index (`meta[ci*4 + 0..3]` = start, end, w0, w1) with trail-based
 ///     `O(active)` unwind so verifying real CDCL refutations runs >10× faster than linear rescanning.

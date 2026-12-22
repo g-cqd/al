@@ -54,7 +54,9 @@ pub struct JSONTapeWriter: Sendable {
         for k in 0..(count + 1) * 2 invariant o <= out.count + 1 && sp <= stack.count && i <= count {
             // close every container that ends at the current index
             for sp > 0 && (stack[sp - 1] & 0xFFFF_FFFF) == (i as u64) invariant sp <= stack.count && o <= out.count + 1 limit sp + 1 {
-                if ((stack[sp - 1] >> 32) & 1) == 1 { o = JSONTapeWriter.emit(&out, at: o, "}") } else {
+                if ((stack[sp - 1] >> 32) & 1) == 1 {
+                    o = JSONTapeWriter.emit(&out, at: o, "}")
+                } else {
                     o = JSONTapeWriter.emit(&out, at: o, "]")
                 }
                 sp -= 1

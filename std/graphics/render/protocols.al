@@ -160,7 +160,7 @@ pub struct RoundedRectangle: InsettableShape, Sendable {
         RoundedRectangle(radius: nextRadius, continuous: self.continuous)
     }
 
-    /// SwiftUI-style `.fill(style)` using `some ShapeStyle` (no explicit generic brackets required!).
+    /// SwiftUI-style `.fill(style)` using `some ShapeStyle` (no explicit generic brackets required).
     ///
     /// ```al
     /// let pill: RoundedRectangle = RoundedRectangle(radius: 16.0).insetTwice(2.0)
@@ -176,7 +176,7 @@ pub struct RoundedRectangle: InsettableShape, Sendable {
     }
 }
 
-/// Compile-time-safe environment key: every key MUST supply a default value (zero missing-Environment crash!).
+/// Compile-time-safe environment key: every key MUST supply a default value (zero missing-Environment crash).
 pub protocol EnvironmentKey {
     /// Returns the fallback value used when no ancestor overrides this key.
     fun defaultValue() -> u32

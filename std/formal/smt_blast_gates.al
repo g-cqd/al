@@ -82,9 +82,15 @@ pub struct SmtGates: Sendable {
 
     /// Encodes a Tseitin `AND` gate `z <=> (a ∧ b)` with constant & identity folding.
     pub static fun gateAnd(_ a: u32, _ b: u32, cnf: inout Span<u32>, bs: inout Span<u32>) -> u32 {
-        if a == 3 || b == 3 || a == (b ^ 1) { return 3 }
-        if a == 2 { return b }
-        if b == 2 || a == b { return a }
+        if a == 3 || b == 3 || a == (b ^ 1) {
+            return 3
+        }
+        if a == 2 {
+            return b
+        }
+        if b == 2 || a == b {
+            return a
+        }
         let z: u32 = SmtGates.freshVar(&bs)
         SmtGates.addClause2(z ^ 1, a, &cnf, &bs)
         SmtGates.addClause2(z ^ 1, b, &cnf, &bs)
@@ -99,12 +105,24 @@ pub struct SmtGates: Sendable {
 
     /// Encodes a Tseitin `XOR` gate `z <=> (a ⊕ b)` with constant & complement folding.
     pub static fun gateXor(_ a: u32, _ b: u32, cnf: inout Span<u32>, bs: inout Span<u32>) -> u32 {
-        if a == 3 { return b }
-        if b == 3 { return a }
-        if a == 2 { return b ^ 1 }
-        if b == 2 { return a ^ 1 }
-        if a == b { return 3 }
-        if a == (b ^ 1) { return 2 }
+        if a == 3 {
+            return b
+        }
+        if b == 3 {
+            return a
+        }
+        if a == 2 {
+            return b ^ 1
+        }
+        if b == 2 {
+            return a ^ 1
+        }
+        if a == b {
+            return 3
+        }
+        if a == (b ^ 1) {
+            return 2
+        }
         let z: u32 = SmtGates.freshVar(&bs)
         SmtGates.addClause3(z ^ 1, a ^ 1, b ^ 1, &cnf, &bs)
         SmtGates.addClause3(z ^ 1, a, b, &cnf, &bs)
@@ -120,10 +138,18 @@ pub struct SmtGates: Sendable {
 
     /// Encodes a Tseitin 2:1 multiplexer `z <=> (c ? t : e)` with constant folding.
     pub static fun gateIte(_ c: u32, _ t: u32, _ e: u32, cnf: inout Span<u32>, bs: inout Span<u32>) -> u32 {
-        if c == 2 || t == e { return t }
-        if c == 3 { return e }
-        if t == 2 && e == 3 { return c }
-        if t == 3 && e == 2 { return c ^ 1 }
+        if c == 2 || t == e {
+            return t
+        }
+        if c == 3 {
+            return e
+        }
+        if t == 2 && e == 3 {
+            return c
+        }
+        if t == 3 && e == 2 {
+            return c ^ 1
+        }
         let z: u32 = SmtGates.freshVar(&bs)
         SmtGates.addClause3(c ^ 1, t ^ 1, z, &cnf, &bs)
         SmtGates.addClause3(c ^ 1, t, z ^ 1, &cnf, &bs)
@@ -162,8 +188,12 @@ pub struct SmtGates: Sendable {
         cnf: inout Span<u32>,
         bs: inout Span<u32>
     ) -> usize {
-        if cond == 2 { return tOff }
-        if cond == 3 { return eOff }
+        if cond == 2 {
+            return tOff
+        }
+        if cond == 3 {
+            return eOff
+        }
         let out: usize = SmtGates.allocBits(width: w, &bs)
         if out +% w > bitPool.count {
             bs[3] = 1
@@ -177,7 +207,7 @@ pub struct SmtGates: Sendable {
 
     /// Ripple-carry adder: `out = a + b + carryIn`, writing final carry-out into `carryOut[0]`.
     /// Uses direct 4-clause carry + 4-clause sum Tseitin encoding (only 2 vars / 8 clauses per bit,
-    /// vs 4 vars / 13 clauses for naive decomposed XOR/AND/OR!).
+    /// vs 4 vars / 13 clauses for naive decomposed XOR/AND/OR).
     pub static fun bvAddWithCarry(
         bitPool: inout Span<u32>,
         aOff: usize,
@@ -232,7 +262,7 @@ pub struct SmtGates: Sendable {
         s
     }
 
-    /// Direct majority gate `maj(a, b, c)` in 6 ternary clauses (1 variable, zero auxiliary gates!).
+    /// Direct majority gate `maj(a, b, c)` in 6 ternary clauses (1 variable, zero auxiliary gates).
     pub static fun fullAdderCarry(_ a: u32, _ b: u32, _ c: u32, cnf: inout Span<u32>, bs: inout Span<u32>) -> u32 {
         let m: u32 = SmtGates.freshVar(&bs)
         SmtGates.addClause3(a ^ 1, b ^ 1, m, &cnf, &bs)
@@ -301,7 +331,7 @@ pub struct SmtGates: Sendable {
     }
 
     /// Direct majority-gate comparator `a <u b` (`1` variable & `6` ternary clauses per bit — **4× fewer
-    /// variables** than XOR/AND/OR decomposition and enables direct unit propagation from MSB!).
+    /// variables** than XOR/AND/OR decomposition and enables direct unit propagation from MSB).
     pub static fun bvUlt(
         _ bitPool: Span<u32>,
         aOff: usize,
@@ -333,7 +363,7 @@ pub struct SmtGates: Sendable {
             } else if an == b {
                 lt = an
             } else if an == (b ^ 1) {
-                // maj(x, !x, lt) == lt! (0 variables, 0 clauses!)
+                // maj(x, !x, lt) == lt. (0 variables, 0 clauses)
             } else {
                 lt = SmtGates.fullAdderCarry(an, b, lt, &cnf, &bs)
             }

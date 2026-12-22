@@ -1,10 +1,10 @@
 /// Interactive Pure-CPU Symbol & Shape Transitions Studio (`examples/ui_transitions_studio.al`) —
-/// ZERO Metal linked! Demonstrates live `MagicReplace`, `Replace`, `DrawOn`, `DrawOff`, and
+/// ZERO Metal linked. Demonstrates live `MagicReplace`, `Replace`, `DrawOn`, `DrawOff`, and
 /// `ShapeMorph` (`smoothMin` liquid merge/split + cross-family SDF blend) rendered via `SymbolRenderer`
 /// onto a macOS 26 Liquid Glass `CPUWindow`, settling automatically to `0.0%` CPU at rest.
 ///
 /// Controls:
-///   Space / Click  — Trigger or mid-flight interrupt transitions (velocity-preserving!)
+///   Space / Click  — Trigger or mid-flight interrupt transitions (velocity-preserving)
 ///   1 / 2 / 3 / 4  — Switch Symbol effect (`MagicReplace` / `Replace` / `DrawOn` / `DrawOff`)
 ///   M              — Cycle `ShapeMorph` mode (Parametric / Field Blend / Liquid `smoothMin`)
 ///   Esc            — Quit cleanly

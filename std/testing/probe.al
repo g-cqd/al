@@ -19,7 +19,7 @@ pub struct EventProbe<Event> {
     pub static fun maximumListedEvents() -> usize
     spec { ensures result == 10 } { 10 }
 
-    /// Fast-path boundary check: `true` when `recorded >= requested` (skip TaskGroup & timer!).
+    /// Fast-path boundary check: `true` when `recorded >= requested` (skip TaskGroup & timer).
     pub static fun thresholdMet(_ recorded: usize, atLeast requested: usize) -> bool
     spec {
         ensures result == (recorded >= requested)

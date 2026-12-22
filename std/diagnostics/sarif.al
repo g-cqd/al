@@ -206,7 +206,7 @@ suite "std.diagnostics.sarif — Pure-al SARIF 2.1.0 & Text Diagnostic Renderer"
         var textOut = Span<u8>(stack: 256)
         let sLen: usize = SarifRenderer.renderSarif("al-lint".utf8, strs, meta, count: 2, &sarifOut)
         let tLen: usize = SarifRenderer.renderText(strs, meta, count: 2, &textOut)
-        // Verify SARIF starts with `{"$schema"` and ends with `}]}` and escapes `\"` properly; text skips suppressed #1!
+        // Verify SARIF starts with `{"$schema"` and ends with `}]}` and escapes `\"` properly; text skips suppressed #1.
         expect(sLen > 180)
         expect(sarifOut[0] == '{')
         expect(sarifOut[sLen -% 1] == '}')

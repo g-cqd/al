@@ -2,7 +2,7 @@
 ///
 /// Hardened against `AL-SEC-24` (Frontier I):
 /// - **Lexical boundary safety:** skips string literals (`"..."` with `\"` escapes), line comments (`//...\n`),
-///   block comments (`/*...*/`), and member-access identifiers after `.` (`obj.a` is NEVER substituted!).
+///   block comments (`/*...*/`), and member-access identifiers after `.` (`obj.a` is NEVER substituted).
 /// - **Sets-of-Scopes Hygiene (`HygScope`):** assigns every macro-expansion invocation a unique expansion
 ///   scope bit (`scopeMask: u32`) so macro-introduced `let tmp` bindings never capture or collide with
 ///   caller variables (`tmp__hyg<scope>`).
@@ -264,7 +264,7 @@ pub struct MacroExpander: Sendable {
     }
 
     /// Sets-of-Scopes hygiene check (`AL-SEC-24`): returns `true` iff a binding with scope set `defScopes`
-    /// is visible to a reference carrying `refScopes` (`defScopes ⊆ refScopes`, preventing accidental capture!).
+    /// is visible to a reference carrying `refScopes` (`defScopes ⊆ refScopes`, preventing accidental capture).
     pub static fun scopesResolve(defScopes: u32, refScopes: u32) -> bool {
         (defScopes & refScopes) == defScopes
     }
@@ -295,7 +295,7 @@ suite "std.meta.macros — Token-Aware Hygienic Declarative Macro Expander (AL-S
         var escLen: Span<usize> = [0]
         let escOk: bool = MacroExpander.escapeStringLiteral("hi\"\\x\n".utf8, &escOut, &escLen)
         // Expected: "\"hi\\\"\\\\x\\n\"" (len 11: ", h, i, \", \\, x, \n, ")
-        // Sets-of-Scopes: macro-introduced binding `{caller=1, macro=2}` (3) MUST NOT capture caller ref `{caller=1}` (1)!
+        // Sets-of-Scopes: macro-introduced binding `{caller=1, macro=2}` (3) MUST NOT capture caller ref `{caller=1}` (1).
         let hygNoCapture: bool = !MacroExpander.scopesResolve(defScopes: 3, refScopes: 1)
             && MacroExpander.scopesResolve(defScopes: 3, refScopes: 3)
             && MacroExpander.scopesResolve(defScopes: 1, refScopes: 3)

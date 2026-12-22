@@ -28,6 +28,7 @@ use al.std.crypto.chacha20
 use al.std.crypto.sha256
 use al.std.encoding.base64
 use al.std.encoding.binary.verified_view
+use al.std.encoding.binary.writer
 use al.std.encoding.json.json
 use al.std.http.h1.parser
 use al.std.http.types

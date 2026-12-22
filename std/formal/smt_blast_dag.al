@@ -21,7 +21,9 @@ pub struct SmtBlastDag: Sendable {
             bs[3] = 1
             return 0
         }
-        for i in 0..elemW { bitPool[resOff +% i] = SmtBlast.freshVar(&bs) }
+        for i in 0..elemW {
+            bitPool[resOff +% i] = SmtBlast.freshVar(&bs)
+        }
         let rIdx = bs[4] as usize
         let base: usize = (bs[8] as usize) +% (rIdx *% 5)
         if base +% 5 <= work.count {
@@ -67,7 +69,9 @@ pub struct SmtBlastDag: Sendable {
             let wIdxOff: usize = SmtBlastDag.blastNode(nodes, id: SmtBlastOps.nodeB(nodes, arrNode), &work, &bitPool, &cnf, &bs, depth: depth +% 1)
             let wValOff: usize = SmtBlastDag.blastNode(nodes, id: SmtBlastOps.nodeC(nodes, arrNode), &work, &bitPool, &cnf, &bs, depth: depth +% 1)
             let sameIdx: u32 = SmtBlast.bvEq(bitPool, aOff: wIdxOff, bOff: idxOff, w: idxW, &cnf, &bs)
-            if sameIdx == 2 { return wValOff }
+            if sameIdx == 2 {
+                return wValOff
+            }
             let prevOff: usize = SmtBlastDag.blastSelect(nodes, arrNode: SmtBlastOps.nodeA(nodes, arrNode), idxOff: idxOff, &work, &bitPool, &cnf, &bs, depth: depth +% 1)
             return SmtBlast.bvIte(&bitPool, cond: sameIdx, tOff: wValOff, eOff: prevOff, w: elemW, &cnf, &bs)
         }
@@ -103,7 +107,9 @@ pub struct SmtBlastDag: Sendable {
             bs[3] = 1
             return 0
         }
-        for i in 0..w { bitPool[resOff +% i] = SmtBlast.freshVar(&bs) }
+        for i in 0..w {
+            bitPool[resOff +% i] = SmtBlast.freshVar(&bs)
+        }
         let uIdx = bs[5] as usize
         let base: usize = (bs[9] as usize) +% (uIdx *% 4)
         if base +% 4 <= work.count {

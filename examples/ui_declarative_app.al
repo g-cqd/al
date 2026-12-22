@@ -1,4 +1,4 @@
-/// Rich SwiftUI-grade declarative native macOS app built with ZERO imperative window/event/GPU code!
+/// Rich SwiftUI-grade declarative native macOS app built with ZERO imperative window/event/GPU code.
 ///
 /// Automatically powered by `UIApp.run` (pure-`al` SF Pro Retina + OpenType GPOS kerning +
 /// tear-free `presentsWithTransaction` 120 Hz live resize + `0.0%` idle CPU), live Dark/Light

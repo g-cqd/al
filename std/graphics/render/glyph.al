@@ -10,7 +10,7 @@ use al.std.math.geometry
 
 /// Compact 35-bit (5 cols x 7 rows, MSB = top-left) bitmap table for printable ASCII (`' '..'~'`).
 pub struct BuiltinFont5x7: Sendable {
-    /// Returns the 35-bit 5x7 bitmap for ASCII byte `byte` (rows 0..6, 5 bits/row).
+    /// Returns the 35-bit 5x7 bitmap for ASCII byte `byte` (rows 0.6, 5 bits/row).
     pub static fun bitmap(_ byte: u8) -> u64 {
         let upper: u8 = (byte >= 'a' && byte <= 'z') ? (byte - 32) : byte
         if upper <= '/' {

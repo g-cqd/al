@@ -7,7 +7,7 @@
 ///   `equals`, `nonASCII`, `nonZeroLanes`, `equalLanes`, `neitherLanes`) — ideal for short runs (`< 32B`).
 /// - **Hardware `Simd16<u8>` (`NEON` / `SSE4` / `WASM v128`, 16 bytes/op):** Native `UnsafeRawBuffer.loadSIMD16`
 ///   + `eq_mask` + `movemask` + `Bits.trailingZeros32` for blazing-fast scanning of XML/HTML/SVG/JSON/CSV
-///   delimiters (`<`, `&`, quotes, `>`, whitespace) and SIMD-accelerated XML 1.0 §2.2 character validation!
+///   delimiters (`<`, `&`, quotes, `>`, whitespace) and SIMD-accelerated XML 1.0 §2.2 character validation.
 proven mod al.std.text.scan
 
 /// Portable 8-byte SIMD-Within-A-Register (SWAR) predicates over little-endian `u64` words
@@ -37,7 +37,7 @@ pub struct SWAR: Sendable {
     pub static fun nonASCII(_ v: u64) -> u64
     spec { ensures (result & 0x7F7F_7F7F_7F7F_7F7F) == 0 } { v & 0x8080_8080_8080_8080 }
 
-    /// `0x80` in every non-zero byte lane, exact across all 8 lanes (zero cross-lane borrow!).
+    /// `0x80` in every non-zero byte lane, exact across all 8 lanes (zero cross-lane borrow).
     pub static fun nonZeroLanes(_ v: u64) -> u64
     spec {
         ensures (result & 0x7F7F_7F7F_7F7F_7F7F) == 0
@@ -215,8 +215,8 @@ pub struct ByteScan: Sendable {
 
     /// Scans 16 bytes at a time for any non-ASCII (`>= 0x80`) OR control byte (`< 0x20`) in `ptr[start..end)`.
     /// Uses a single unsigned range test `(c -% 0x20) >= 0x60` (`c.sub(0x20).min(0x60).eq_mask(0x60)`), halving
-    /// NEON horizontal reductions per 16-byte iteration vs separate `< 0x20` + `>= 0x80` passes!
-    /// Used by `MarkupCodec.validateXML10` to validate pure-ASCII XML/SVG at ~16 bytes/cycle!
+    /// NEON horizontal reductions per 16-byte iteration vs separate `< 0x20` + `>= 0x80` passes.
+    /// Used by `MarkupCodec.validateXML10` to validate pure-ASCII XML/SVG at ~16 bytes/cycle.
     pub static fun findControlOrNonASCII(_ ptr: u64, from start: u64, to end: u64) -> u64
     spec { effects unsafe } {
         if ptr == 0 || start >= end {
@@ -228,7 +228,7 @@ pub struct ByteScan: Sendable {
         for end -% p >= 16 limit 16_777_216 {
             let c: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(ptr, at: p)
             // Byte `b` is printable ASCII (`0x20..0x7F`) iff `(b -% 0x20) < 0x60`,
-            // i.e. `min(b -% 0x20, 0x60) != 0x60`. Single horizontal `umaxv` per 16 bytes!
+            // i.e. `min(b -% 0x20, 0x60) != 0x60`. Single horizontal `umaxv` per 16 bytes.
             let badMask: u32 = c.sub(v20).min(v60).eq_mask(v60).movemask()
             if badMask != 0 {
                 return p +% (Bits.trailingZeros32(badMask) as u64)

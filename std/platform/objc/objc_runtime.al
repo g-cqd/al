@@ -285,7 +285,7 @@ pub struct ObjCRuntime: Sendable {
         false
     }
 
-    /// Signature-verified 1-integer `void` setter (Abysm guard: verifies return `'v'` AND integer scalar arg!).
+    /// Signature-verified 1-integer `void` setter (Abysm guard: verifies return `'v'` AND integer scalar arg).
     pub static fun setUIntIfSupported(_ object: ObjCObject, selector: Str, value: u64) -> bool spec { effects unsafe } {
         if Target.os == .linux || object.isNull() {
             return false
@@ -298,7 +298,7 @@ pub struct ObjCRuntime: Sendable {
         true
     }
 
-    /// Signature-verified 1-object `void` setter (Abysm guard: verifies return `'v'` AND `'@'` object arg!).
+    /// Signature-verified 1-object `void` setter (Abysm guard: verifies return `'v'` AND `'@'` object arg).
     pub static fun setObjectIfSupported(_ object: ObjCObject, selector: Str, value: ObjCObject) -> bool spec { effects unsafe } {
         if Target.os == .linux || object.isNull() {
             return false

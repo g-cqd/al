@@ -224,7 +224,9 @@ suite "ArgCursor & CLIDiagnostics Option Parsing" {
                     let _v: Substring = cur.next()
                 }
             } else {
-                if cmdIdx == 0 { cmdIdx = cur.index as u64 }
+                if cmdIdx == 0 {
+                    cmdIdx = cur.index as u64
+                }
                 let _p: Substring = cur.next()
             }
         }

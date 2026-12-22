@@ -129,7 +129,7 @@ pub struct WindowGroup: Sendable {
         )
     }
 
-    /// Sets a native system vibrancy material backdrop (`.ultraThin` .. `.ultraThick`, `.sidebar`, `.hud`).
+    /// Sets a native system vibrancy material backdrop (`.ultraThin` . `.ultraThick`, `.sidebar`, `.hud`).
     pub fun material(_ style: MaterialStyle, tintRGBA: u32 = 0) -> WindowGroup {
         WindowGroup(
             width: self.width, height: self.height, chrome: self.chrome,

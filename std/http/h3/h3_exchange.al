@@ -169,7 +169,7 @@ serialized throws test "HTTP3Exchange runs full pure-al RFC 9114 HTTP/3 + QPACK 
     let pktLen: usize = QUICPacket.protectShortPacket(cKey, cIv, cHp, dcid, dcidLen: 8, packetNumber: 1, quicFrame, payloadLen: sfLen, &wirePkt)
     let sent1: i64 = try clientSock.sendToLoopback(wirePkt, length: pktLen, port: serverSock.port())
 
-    // 2. Server receives UDP datagram, unprotects QUIC packet, validates HTTP/3 QPACK request, replies 200 OK + DATA!
+    // 2. Server receives UDP datagram, unprotects QUIC packet, validates HTTP/3 QPACK request, replies 200 OK + DATA.
     var rxPkt = Span<u8>(stack: 1500)
     var peerAddr = Span<u8>(stack: 16)
     var decPay = Span<u8>(stack: 1500)
@@ -191,7 +191,7 @@ serialized throws test "HTTP3Exchange runs full pure-al RFC 9114 HTTP/3 + QPACK 
     let respPktLen: usize = QUICPacket.protectShortPacket(sKey, sIv, sHp, dcid, dcidLen: 8, packetNumber: 1, respSf, payloadLen: respSfLen, &respPkt)
     let sent2: i64 = try serverSock.sendToLoopback(respPkt, length: respPktLen, port: UDP.decodePort(peerAddr))
 
-    // 3. Client receives & authenticates QUIC v1 HTTP/3 200 OK + DATA response over UDP!
+    // 3. Client receives & authenticates QUIC v1 HTTP/3 200 OK + DATA response over UDP.
     let got2: i64 = try clientSock.receiveFrom(&rxPkt, length: 1500, &peerAddr)
     let cliOpen: QUICPacketOpenResult = QUICPacket.unprotectShortPacket(sKey, sIv, sHp, dcidLen: 8, rxPkt, packetLen: got2 as usize, &decPay)
     let cliSf: QUICStreamFrameResult = QUICPacket.decodeStreamFrame(decPay, at: 0, limit: cliOpen.payloadLength)

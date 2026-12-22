@@ -25,7 +25,7 @@ pub linear struct StagedFile {
     let fd: i32
 
     /// Exclusively creates `staging` (`O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC`) so pre-existing symlinks
-    /// or racing files at the staging path can NEVER be followed or truncated!
+    /// or racing files at the staging path can NEVER be followed or truncated.
     pub static fun begin(staging: Str) throws(IOError) -> StagedFile {
         let fd: i32 = open(staging, File.writeExclusiveNoFollowFlags(), File.defaultMode())
         if fd < 0 {

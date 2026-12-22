@@ -276,7 +276,7 @@ pub fun StatCard(_ title: Str, value: i64, tint: u32 = 0x0A84_FFFF, theme: UIThe
         .border(theme.cardBorder, width: 1.0)
 }
 
-/// Deterministic Z-ordered modal overlay sheet (zero SwiftUI presentation races!).
+/// Deterministic Z-ordered modal overlay sheet (zero SwiftUI presentation races).
 pub fun Sheet(
     isPresented: bool,
     title: Str,

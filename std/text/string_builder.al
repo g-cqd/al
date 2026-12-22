@@ -313,7 +313,7 @@ suite "StringBuilder Zero-Cursor-Math Formatting & JSON Escaping" {
         let s2: Substring = sb.asSubstring()
         expect(s2 == "####-7 3.1416")
 
-        // Verify automatic realloc growth AND P0 scope-exit RAII auto-release (0 manual release() needed!)
+        // Verify automatic realloc growth AND P0 scope-exit RAII auto-release (0 manual release() needed)
         var small = StringBuilder(capacity: 64)
         for _ in 0..20 {
             small.append("0123456789")

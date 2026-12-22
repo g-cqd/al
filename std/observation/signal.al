@@ -16,7 +16,7 @@ pub enum ReactiveError {
 
 /// Static `ReadMask` for zero-overhead `observable struct` subtree skipping (`AL-REACT-003`):
 /// pairs a view's compile-time 64-bit field-read bitmask with an `@observable` model's 64-bit
-/// dirty bitmask (`(readMask & dirtyMask) == 0` => O(1) subtree skip with zero allocation!).
+/// dirty bitmask (`(readMask & dirtyMask) == 0` => O(1) subtree skip with zero allocation).
 pub struct ReadMask: Sendable {
     /// Returns the 64-bit bitmask bit for observable field `fieldIndex` (`0 <= fieldIndex < 64`).
     pub static fun bit(_ fieldIndex: u8) -> u64
@@ -224,7 +224,7 @@ pub struct ReactiveEngine: Sendable {
         true
     }
 
-    /// Pulls and reconciles all `Check`/`Dirty` nodes in one linear topological pass with equality cutoff!
+    /// Pulls and reconciles all `Check`/`Dirty` nodes in one linear topological pass with equality cutoff.
     /// Returns the exact count of derived nodes that actually recomputed (glitch-free: each node runs at most once).
     /// @req(REACT-003)
     pub static fun flush(
@@ -302,16 +302,16 @@ suite "Alien-Signals 4-Color Push-Pull Reactive Engine" {
         var vals: Span<i64> = [2, 0, 0, 2]
         var states: Span<u8> = [0, 0, 0, 0]
 
-        // 1. No-op write (x = 2 -> 2): equality cutoff triggers 0 propagations & 0 evals!
+        // 1. No-op write (x = 2 -> 2): equality cutoff triggers 0 propagations & 0 evals.
         let ch0: bool = try ReactiveEngine.pushSource(sourceIdentifier: 0, newValue: 2, count: 4, ops, dependencyA, dependencyB, &vals, &states)
         let ev0: usize = ReactiveEngine.flush(count: 4, ops, dependencyA, dependencyB, ks, &vals, &states)
 
-        // 2. Write x = 3: node 1 recomputes (still 0!), EQUALITY CUTOFF skips node 2! Only nodes 1 & 3 eval (2 evals, NOT 3!)
+        // 2. Write x = 3: node 1 recomputes (still 0), EQUALITY CUTOFF skips node 2. Only nodes 1 & 3 eval (2 evals, NOT 3)
         let ch1: bool = try ReactiveEngine.pushSource(sourceIdentifier: 0, newValue: 3, count: 4, ops, dependencyA, dependencyB, &vals, &states)
         let ev1: usize = ReactiveEngine.flush(count: 4, ops, dependencyA, dependencyB, ks, &vals, &states)
         let v3After3: i64 = vals[3]
 
-        // 3. Write x = 0: node 1 flips 0 -> 1, escalates node 2 (0 -> 100), node 3 computes 0 + 100 = 100 (3 evals, glitch-free!)
+        // 3. Write x = 0: node 1 flips 0 -> 1, escalates node 2 (0 -> 100), node 3 computes 0 + 100 = 100 (3 evals, glitch-free)
         let ch2: bool = try ReactiveEngine.pushSource(sourceIdentifier: 0, newValue: 0, count: 4, ops, dependencyA, dependencyB, &vals, &states)
         let ev2: usize = ReactiveEngine.flush(count: 4, ops, dependencyA, dependencyB, ks, &vals, &states)
 

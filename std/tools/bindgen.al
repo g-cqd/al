@@ -3,7 +3,7 @@
 /// Closes `AL-SEC-37` (Cross-FFI invariant & `requires` bypass):
 /// - Emits Swift `init?` / boundary shims that validate every `struct` `invariant` and `fun` `requires`
 ///   BEFORE calling `al_cabi_*` so untrusted Swift/C callers can NEVER pass OOB values into
-///   `proven mod` bounds-elided `al` code!
+///   `proven mod` bounds-elided `al` code.
 /// - Emits `AlSecretBytes` initializer that explicitly wipes its temporary buffer (`memset_s`) on exit.
 proven mod al.std.tools.bindgen
 
@@ -115,7 +115,7 @@ suite "std.tools.bindgen — Proof-Carrying C/Swift FFI Wrapper Emitter (AL-SEC-
         let okC: bool = BindgenEmitter.emitCheckedCStructInit(
             "Port".utf8, "s->value >= 1 && s->value <= 65535".utf8, &ch, &chLen
         )
-        // Rejects empty guard fail-closed!
+        // Rejects empty guard fail-closed.
         let rejectEmpty: bool = !BindgenEmitter.emitCheckedSwiftWrapper(
             "f".utf8, "".utf8, "Void".utf8, "".utf8, "".utf8, &sw, &swLen
         )

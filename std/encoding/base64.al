@@ -180,7 +180,7 @@ pub struct Base64: Sendable {
         pad2 ? 2 : (pad3 ? 1 : 0)
     }
 
-    /// Enforces RFC 4648 §3.5 canonical zero pad-bits (prevents Base64 signature/token malleability!).
+    /// Enforces RFC 4648 §3.5 canonical zero pad-bits (prevents Base64 signature/token malleability).
     private static fun quad(_ src: Span<u8>, at i: usize, pad: usize, url: bool) throws(EncodingError) -> u32
     spec {
         effects no_alloc, no_recursion

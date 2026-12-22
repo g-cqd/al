@@ -303,7 +303,7 @@ pub linear struct KqueueReactor: Releasable {
         try self.applyFilter(fileDescriptor: fileDescriptor, filter: Reactor.eventFilterWrite, flags: Reactor.eventDelete, userData: 0)
     }
 
-    /// Submits `changeCount` queued filter updates AND waits up to `timeoutMilliseconds` for `maximumEvents` in ONE syscall!
+    /// Submits `changeCount` queued filter updates AND waits up to `timeoutMilliseconds` for `maximumEvents` in ONE syscall.
     pub fun pollBatch(_ changes: Span<u8>, changeCount: i32, events: inout Span<u8>, maximumEvents: i32, timeoutMilliseconds: u32) throws(ReactorError) -> i32
     spec {
         effects no_alloc, no_recursion

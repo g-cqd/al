@@ -1,5 +1,5 @@
 /// 100% Pure-CPU macOS Materials & Hardware WindowServer Blur Studio (`examples/ui_materials_studio.al`) —
-/// ZERO Metal / ZERO GPU! Demonstrates `CPUWindow` + fast 3-zone `CPUMaterialRenderer` (37x faster),
+/// ZERO Metal / ZERO GPU. Demonstrates `CPUWindow` + fast 3-zone `CPUMaterialRenderer` (37x faster),
 /// retained stage caching (instant <2ms header/hover/material-preset switching), fast 1x live-resize
 /// with crisp 2x Retina settle, and Sunset-style hardware WindowServer blur (`CGSSetWindowBackgroundBlurRadius`).
 proven mod examples.ui_materials_studio

@@ -111,7 +111,7 @@ pub struct Router: Sendable {
 
 test "Router matches /plaintext, /json, /payload, /hello/:name and POST /echo in O(1)" {
     var b = Span<u8>(stack: 64)
-    // "/plaintext" at 0..10
+    // "/plaintext" at 0.10
     b[0]=47
     b[1]=112
     b[2]=108
@@ -122,7 +122,7 @@ test "Router matches /plaintext, /json, /payload, /hello/:name and POST /echo in
     b[7]=101
     b[8]=120
     b[9]=116
-    // "/hello/al" at 16..25
+    // "/hello/al" at 16.25
     b[16]=47
     b[17]=104
     b[18]=101
@@ -132,7 +132,7 @@ test "Router matches /plaintext, /json, /payload, /hello/:name and POST /echo in
     b[22]=47
     b[23]=97
     b[24]=108
-    // "/echo" at 32..37
+    // "/echo" at 32.37
     b[32]=47
     b[33]=101
     b[34]=99

@@ -157,7 +157,7 @@ pub linear struct RenderSurface {
         self.backend == RenderBackend.cpuSoftware ? self.cpuWindow.frameInterval() : self.gpuWindow.frameInterval()
     }
 
-    /// Applies Sunset / AemiFX `WindowStyle` (materials, Liquid Glass, custom window blur) on EITHER backend!
+    /// Applies Sunset / AemiFX `WindowStyle` (materials, Liquid Glass, custom window blur) on EITHER backend.
     pub fun setWindowStyle(_ style: WindowStyle) {
         if self.backend == RenderBackend.cpuSoftware {
             self.cpuWindow.setWindowStyle(style)
@@ -178,7 +178,7 @@ pub linear struct RenderSurface {
         }
     }
 
-    /// Presents a `DisplayList` through whichever backend is active (`Metal GPU` OR `Pure-CPU Framebuffer`)!
+    /// Presents a `DisplayList` through whichever backend is active (`Metal GPU` OR `Pure-CPU Framebuffer`).
     pub fun presentDisplayList(_ dl: DisplayList, clearRGBA: u32 = 0x1010_15FF, synchronous: bool = false) -> bool {
         if self.backend == RenderBackend.cpuSoftware {
             let sz: Size = self.cpuWindow.contentSize()

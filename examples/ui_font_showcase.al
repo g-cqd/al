@@ -1,6 +1,6 @@
 /// Native macOS Metal Typography Showcase rendered with 100% pure-`al` CoreFont & SOTA 2026 Retina
 /// typography (`al.std.ui.{font_io,font,font_gpos,font_outline,font_raster,text_layout,dsl}`):
-/// - Exact 1:1 physical Retina pixel dynamic `R8` glyph cache (`0` bilinear downsample blur!)
+/// - Exact 1:1 physical Retina pixel dynamic `R8` glyph cache (`0` bilinear downsample blur)
 /// - Perceptual linear-light gamma stem-contrast correction matching Apple CoreGraphics
 /// - Real OpenType `GPOS` PairPos (`LookupType 2/9`, Format 1 & 2) kerning on SF Pro & Inter
 /// - Full Unicode UTF-8 (`—`, `→`, `×`, `÷`, `±`, `café résumé naïve`, `€ £ ¥`) + `.tracking()`

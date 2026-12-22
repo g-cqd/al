@@ -1,4 +1,4 @@
-/// 100% Pure-CPU Live macOS `NSWindow` Host (`al.std.ui.window.cpu_window`) — ZERO Metal, ZERO `MTLDevice`, ZERO GPU!
+/// 100% Pure-CPU Live macOS `NSWindow` Host (`al.std.ui.window.cpu_window`) — ZERO Metal, ZERO `MTLDevice`, ZERO GPU.
 ///
 /// Built on `al.std.platform.objc.objc_runtime` (`ObjCObject`, `ObjCClass`, linear `AutoreleaseScope`) with zero
 /// raw `ObjC.*` calls. Presents a pure-`al` CPU `Framebuffer` directly to a native macOS `NSWindow`
@@ -143,7 +143,7 @@ pub linear struct CPUWindow {
     }
 
     /// Packs `Framebuffer` (`0xRRGGBBAA`) into a CoreGraphics-owned `CGBitmapContext` (COW immutable
-    /// `CGImage`) and presents onto `CALayer.contents` (100% CPU, ZERO Metal!).
+    /// `CGImage`) and presents onto `CALayer.contents` (100% CPU, ZERO Metal).
     pub fun presentFramebuffer(_ fb: Framebuffer) -> bool {
         if !self.isValid() || fb.width == 0 || fb.height == 0 {
             return false

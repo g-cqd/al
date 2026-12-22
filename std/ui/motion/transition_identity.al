@@ -151,8 +151,8 @@ pub linear struct TransitionStore {
     pub init(capacity: u32 = 256) {
         let cap: u32 = TransitionStore.clampPowerOfTwo(capacity)
         // 16 u32 lanes per entry = 64 bytes (exact Apple Silicon cache line per slot):
-        // [0..1] id:u64, [2..3] symbolHash:u64, [4] gen:u32, [5] shapeKind:u32, [6] curveMode:u32,
-        // [7] reserved, [8..15] f32: x, y, w, h, radius, curveExp, opacity, pad
+        // [0.1] id:u64, [2.3] symbolHash:u64, [4] gen:u32, [5] shapeKind:u32, [6] curveMode:u32,
+        // [7] reserved, [8.15] f32: x, y, w, h, radius, curveExp, opacity, pad
         let words: u64 = (cap as u64) * 16
         Self(
             bank0: unsafe { allocateZeroed(words, stride: 4) },

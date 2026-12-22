@@ -10,7 +10,7 @@ use al.std.http.types
 
 /// Direct-into-TX parity route responder (`proven`, `no_alloc`, `no_recursion`).
 pub struct ParityResponder: Sendable {
-    /// Emits `prefix + date29 + suffix` directly into `tx[off..]` (single-pass hot path!).
+    /// Emits `prefix + date29 + suffix` directly into `tx[off..]` (single-pass hot path).
     private static fun emitTemplate(
         transmitBuffer: inout Span<u8>,
         at offset: usize,

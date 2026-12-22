@@ -2,7 +2,7 @@
 /// slot per scalar or container, referencing the original bytes by offset, plus the nesting-depth guard.
 proven mod al.std.core.tape
 
-/// 64-bit tape slot codec — the layout of AemiJSON's `Slot` (bits 60..63 tag, 32..59 aux, 0..31 low).
+/// 64-bit tape slot codec — the layout of AemiJSON's `Slot` (bits 60.63 tag, 32.59 aux, 0.31 low).
 /// Scalars: `aux = (length << 2) | flags`, `low = byte offset`. Containers: `aux = element count`, `low = next index`.
 /// Each function carries the `@fc:spec` contract AemiJSON proves in Lean 4 (`Proofs/AemiJSONSpec`, `bv_decide`).
 pub struct TapeSlot {

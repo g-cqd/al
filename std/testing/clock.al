@@ -7,7 +7,7 @@ use al.std.core.literals
 use al.std.core.ops
 
 /// Protocol describing a monotonic instant unit (`InstantProtocol` / legacy `Instant` alias).
-/// Its `spec` behavioral law (`ensures result == 0`) is enforced by `FormalSAT` on every conforming type!
+/// Its `spec` behavioral law (`ensures result == 0`) is enforced by `FormalSAT` on every conforming type.
 pub protocol Instant {
     static fun zero() -> u64
     spec {

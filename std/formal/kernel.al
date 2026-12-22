@@ -271,7 +271,7 @@ pub struct MlttKernel: Sendable {
     }
 
     /// **Trustless `ReflectLRAT` Kernel Reflection Bridge:**
-    /// Verifies an LRAT UNSAT proof via formally verified `LratChecker.verifyUnsat` before minting a proof term!
+    /// Verifies an LRAT UNSAT proof via formally verified `LratChecker.verifyUnsat` before minting a proof term.
     pub static fun reflectLrat(
         propTy: u32,
         cnf: inout Span<u32>,

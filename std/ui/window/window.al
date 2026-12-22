@@ -183,7 +183,7 @@ pub linear struct NativeWindow {
         unsafe { WindowEvents.bindR8Atlas(device: self.device, scratch: self.scratch, atlas) }
     }
 
-    /// Synchronizes any newly on-demand-rasterized glyphs in `atlas` to the GPU (`0` work if unchanged!).
+    /// Synchronizes any newly on-demand-rasterized glyphs in `atlas` to the GPU (`0` work if unchanged).
     pub fun syncFontAtlas(_ atlas: FontAtlas) {
         if !self.isValid() || self.scratch == 0 {
             return

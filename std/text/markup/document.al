@@ -6,7 +6,7 @@
 ///   internal subset declarations in `skipDoctype` / HTML mode — zero external entities ever expanded).
 /// - **XML 1.0 §2.2 validated:** rejects illegal C0 controls, overlong UTF-8, surrogates, `U+FFFE/U+FFFF`.
 /// - **Zero per-node heap objects:** entire document lives in 1 flat 64-bit token tape + 1 scratch
-///   byte arena (only populated when `&entity;` or `\r\n` normalization actually modifies bytes!).
+///   byte arena (only populated when `&entity;` or `\r\n` normalization actually modifies bytes).
 /// - **Bounded depth & attribute limits** (`maxDepth <= 256`, `maxAttrs <= 256`), duplicate attribute
 ///   rejection, and strict end-tag matching in XML mode.
 proven mod al.std.text.markup.document
@@ -17,7 +17,7 @@ use al.std.text.markup.tape
 pub struct MarkupOptions: Sendable {
     /// Strict XML 1.0 mode (`true`) vs forgiving HTML/SVG fragment mode (`false`).
     pub let strictXML: bool
-    /// Skip `<!DOCTYPE ...>` without reading declarations (`false` refuses DTD in XML mode!).
+    /// Skip `<!DOCTYPE ...>` without reading declarations (`false` refuses DTD in XML mode).
     pub let skipDoctype: bool
     /// Maximum element nesting depth (`1..256`).
     pub let maxDepth: u32
@@ -45,7 +45,7 @@ pub struct MarkupOptions: Sendable {
     }
 }
 
-/// Linear flat-tape parsed XML / HTML / SVG document (`0` per-element heap allocations!).
+/// Linear flat-tape parsed XML / HTML / SVG document (`0` per-element heap allocations).
 ///
 /// Tape slot stream format (ported from `AemiHTML.HTMLTokens`):
 /// - `startElement`: `aux = attrCount | (selfClosing << 12)`, `low = nextTokenIndex`;
@@ -250,7 +250,7 @@ pub linear struct MarkupDocument {
         false
     }
 
-    /// Compares a range-shaped `slot` against static string `lit` (case-sensitive, bounds-checked!).
+    /// Compares a range-shaped `slot` against static string `lit` (case-sensitive, bounds-checked).
     pub fun rangeEquals(_ rangeSlot: u64, _ lit: Str) -> bool {
         let inSc: bool = TapeSlot.inScratch(rangeSlot)
         let buf: u64 = inSc ? self.scratch : self.source
@@ -263,7 +263,7 @@ pub linear struct MarkupDocument {
         unsafe { MarkupCodec.eqBytes(buf, start: off, end: off +% len, lit) }
     }
 
-    /// Compares a range-shaped `slot` against lowercase `lit` (ASCII case-insensitive, bounds-checked!).
+    /// Compares a range-shaped `slot` against lowercase `lit` (ASCII case-insensitive, bounds-checked).
     pub fun rangeEqualsLower(_ rangeSlot: u64, _ lit: Str) -> bool {
         let inSc: bool = TapeSlot.inScratch(rangeSlot)
         let buf: u64 = inSc ? self.scratch : self.source

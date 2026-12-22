@@ -5,7 +5,7 @@
 /// - `Path.basename`, `Path.dirname`, `Path.extension`, `Path.stem`, `Path.isAbsolute`
 /// - `Path.join` (handles trailing/leading slashes cleanly)
 /// - `Path.normalize` (collapses `//`, `/./`, resolves `..` safely without escaping root)
-/// - `Path.joinConfined` (security-hardened path join rejecting `..` traversal, NUL bytes, and absolute escape!)
+/// - `Path.joinConfined` (security-hardened path join rejecting `..` traversal, NUL bytes, and absolute escape)
 /// - `Glob.matches` (iterative zero-recursion `*` / `?` wildcard matcher for scripting file filters)
 proven mod al.std.io.path
 

@@ -133,11 +133,21 @@ pub struct HttpLoadBench: Sendable {
         effects no_alloc, no_recursion
         requires counts.count >= 5
     } {
-        if status < 100 { counts[4] = counts[4] +% 1 }
-        else if status < 300 { counts[0] = counts[0] +% 1 }
-        else if status < 400 { counts[1] = counts[1] +% 1 }
-        else if status < 500 { counts[2] = counts[2] +% 1 }
-        else { counts[3] = counts[3] +% 1 }
+        if status < 100 {
+            counts[4] = counts[4] +% 1
+        }
+        else if status < 300 {
+            counts[0] = counts[0] +% 1
+        }
+        else if status < 400 {
+            counts[1] = counts[1] +% 1
+        }
+        else if status < 500 {
+            counts[2] = counts[2] +% 1
+        }
+        else {
+            counts[3] = counts[3] +% 1
+        }
     }
 
     /// Issues `config.totalRequests` HTTP/1.1 GET requests against `127.0.0.1:config.port`, populating `outBuckets[0..512)`
@@ -155,7 +165,9 @@ pub struct HttpLoadBench: Sendable {
         var bytesBox = Span<u64>(stack: 2)
         var statusCnts = Span<usize>(stack: 5)
         bytesBox[0] = 0
-        for k in 0..5 { statusCnts[k] = 0 }
+        for k in 0..5 {
+            statusCnts[k] = 0
+        }
         HdrHistogram.reset(&outBuckets, &meta)
         let expectedIntervalUs: u64 = config.targetQps > 0 ? (1_000_000 / config.targetQps) : 0
         let wallStart: u64 = BenchClock.nowNanoseconds()

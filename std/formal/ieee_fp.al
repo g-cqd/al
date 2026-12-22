@@ -257,8 +257,8 @@ suite "std.formal.ieee_fp — QF_FP IEEE-754 Bit-Precise Operations & Directed E
     test "bit-exact mulF32 obeys all 5 IEEE-754 rounding modes (RNE, RNA, RTP, RTN, RTZ)" {
         // 1.5f (0x3FC00000) * 2.0f (0x40000000) == 3.0f (0x40400000)
         let exact3: u32 = IeeeFp.mulF32(0x3FC0_0000, 0x4000_0000, rm: FpRounding.rne())
-        // 1.0 + 2^-23 (0x3F800001) squared: exact = 1 + 2^-22 + 2^-46 -> sticky=1, guard=0!
-        // Under RNE/RTN/RTZ -> 0x3F800002; under RTP -> rounds UP to 0x3F800003!
+        // 1.0 + 2^-23 (0x3F800001) squared: exact = 1 + 2^-22 + 2^-46 -> sticky=1, guard=0.
+        // Under RNE/RTN/RTZ -> 0x3F800002; under RTP -> rounds UP to 0x3F800003.
         let sqRne: u32 = IeeeFp.mulF32(0x3F80_0001, 0x3F80_0001, rm: FpRounding.rne())
         let sqRtp: u32 = IeeeFp.mulF32(0x3F80_0001, 0x3F80_0001, rm: FpRounding.rtp())
         // 0 * Inf = canonical NaN

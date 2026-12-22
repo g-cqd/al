@@ -25,7 +25,7 @@ pub struct ConnectionSlab: Sendable {
     pub static let freeFileDescriptor: u64 = 0xFFFF_FFFF_FFFF_FFFF
 
     /// Appends one 32-byte `struct kevent` to the batched changelist (`ctrl[5]` = queued count, cap 128).
-    /// Returns `true` if enqueued, `false` if the 128-entry batch is full (so callers never drop critical state transitions!).
+    /// Returns `true` if enqueued, `false` if the 128-entry batch is full (so callers never drop critical state transitions).
     pub static fun queueChange(changes: inout Span<u8>, control: inout Span<u64>, fileDescriptor: i32, filter: u16, flags: u16, udata: u64) -> bool
     spec {
         effects no_alloc, no_recursion
@@ -146,7 +146,7 @@ pub struct ConnectionSlab: Sendable {
     }
 
     /// O(1) closes `slot` (with `SHUT_WR` on protocol errors), disarms wheel, returns slot to freelist,
-    /// and re-enables ingress at the 87.5% hysteresis watermark (only clearing saturation when `EV_ENABLE` is actually queued!).
+    /// and re-enables ingress at the 87.5% hysteresis watermark (only clearing saturation when `EV_ENABLE` is actually queued).
     pub static fun closeSlot(metadata: inout Span<u64>, control: inout Span<u64>, wheel: inout Span<u32>, changes: inout Span<u8>, slot: usize)
     spec {
         effects no_alloc, no_recursion

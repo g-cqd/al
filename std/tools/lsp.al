@@ -3,7 +3,7 @@
 /// Closes `AL-BUG-25` and `AL-BUG-26`:
 /// - Strict `Content-Length: N\r\n\r\n` JSON-RPC 2.0 header framing & parsing (zero heap alloc).
 /// - Span-free canonical source hashing (`hashSpanFree`) that ignores leading/trailing whitespace &
-///   line-number shifts (inserting 1 blank line at line 1 causes `0` cache invalidations!).
+///   line-number shifts (inserting 1 blank line at line 1 causes `0` cache invalidations).
 /// - Spec-Boundary Early-Cutoff (`needsReverify`): body edits with unchanged `(H_iface)` only
 ///   re-verify the edited function (`O(1)`), while spec/interface edits propagate to callers.
 proven mod al.std.tools.lsp
@@ -142,9 +142,9 @@ pub struct LspEngine: Sendable {
 
     /// Spec-Boundary Early-Cutoff (`AL-BUG-26`): given old/new `(ifaceHash, bodyHash)` of a callee
     /// and whether any direct callee changed its `ifaceHash`, returns:
-    /// - `0` = cache hit (skip re-verification!)
-    /// - `1` = local body-only re-verify (`O(1)`, callers stay cached!)
-    /// - `2` = interface/spec changed (re-verify self AND notify direct callers!)
+    /// - `0` = cache hit (skip re-verification)
+    /// - `1` = local body-only re-verify (`O(1)`, callers stay cached)
+    /// - `2` = interface/spec changed (re-verify self AND notify direct callers)
     pub static fun earlyCutoffDecision(
         oldIface: u64,
         newIface: u64,
@@ -170,10 +170,10 @@ suite "std.tools.lsp — JSON-RPC Framing & Span-Free Early-Cutoff Index (AL-BUG
         let okF: bool = LspEngine.frameMessage(msg, &wire, &wLen)
         var span: Span<usize> = [0, 0]
         let okP: bool = okF && LspEngine.parseFrameHeader(wire[0..wLen[0]], &span)
-        // Blank-line shift at top of file produces IDENTICAL span-free hash!
+        // Blank-line shift at top of file produces IDENTICAL span-free hash.
         let h1: u64 = LspEngine.hashSpanFree("fun add(a: i64) -> i64 { a +% 1 }".utf8)
         let h2: u64 = LspEngine.hashSpanFree("\n\n\n  fun add(a: i64) -> i64 {\n    a +% 1\n  }".utf8)
-        // Early cutoff: body-only edit -> 1 (callers stay cached), blank line -> 0, spec edit -> 2!
+        // Early cutoff: body-only edit -> 1 (callers stay cached), blank line -> 0, spec edit -> 2.
         let dHit: u32 = LspEngine.earlyCutoffDecision(oldIface: h1, newIface: h2, oldBody: h1, newBody: h2, calleeIfaceChanged: false)
         let dBody: u32 = LspEngine.earlyCutoffDecision(oldIface: 10, newIface: 10, oldBody: 1, newBody: 2, calleeIfaceChanged: false)
         let dSpec: u32 = LspEngine.earlyCutoffDecision(oldIface: 10, newIface: 11, oldBody: 1, newBody: 1, calleeIfaceChanged: false)

@@ -198,7 +198,7 @@ pub struct HTTP1Serializer: Sendable {
         HTTP1Serializer.writeBytes(&out, at: p, crlf, length: 2)
     }
 
-    /// Writes HTTP/1.x status line + standard headers directly at `out[off..)` (zero intermediate copy!).
+    /// Writes HTTP/1.x status line + standard headers directly at `out[off..)` (zero intermediate copy).
     /// Returns the cursor immediately after `\r\n\r\n` (for HTTP/0.9 returns `off` unchanged).
     pub static fun writeHeadAt(
         out: inout Span<u8>,

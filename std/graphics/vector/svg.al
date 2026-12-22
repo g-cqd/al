@@ -1,5 +1,5 @@
 /// Hardened SVG 1.1 importer (`al.std.graphics.vector.svg`) built directly on the shared `Simd16<u8>` flat-tape
-/// `al.std.markup.{parser,document,tape}` XML/HTML/SVG engine (ported from `AemiXML` + `AemiHTML`)!
+/// `al.std.markup.{parser,document,tape}` XML/HTML/SVG engine (ported from `AemiXML` + `AemiHTML`).
 ///
 /// Automatically inherits:
 /// - **XXE-proof XML 1.0 §2.2 parsing** (refuses entity expansion, rejects illegal UTF-8/C0/surrogates,

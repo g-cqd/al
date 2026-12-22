@@ -5,7 +5,7 @@ use al.std.core.ops
 use al.std.text.string_builder
 use al.std.text.substring
 
-/// Direct POSIX / Darwin `libSystem.B.dylib` file I/O syscalls (zero Swift runtime!).
+/// Direct POSIX / Darwin `libSystem.B.dylib` file I/O syscalls (zero Swift runtime).
 native fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32
 native fun write(_ fd: i32, _ buf: Span<u8>, _ len: usize) -> i64
 native fun read(_ fd: i32, buf: inout Span<u8>, _ len: usize) -> i64
@@ -21,7 +21,7 @@ pub enum IOError: Sendable {
 }
 
 /// Protocol seam abstracting file I/O so code defaults to `PosixFileSystem` in production
-/// and injects `InMemoryFileSystem` (zero-disk + fault injection!) in tests.
+/// and injects `InMemoryFileSystem` (zero-disk + fault injection) in tests.
 pub protocol FileSystem {
     static fun isInMemory() -> bool
     static fun defaultMode() -> u32

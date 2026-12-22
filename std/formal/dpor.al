@@ -18,7 +18,7 @@ pub struct TraceEvent: Sendable {
 pub struct ConcurrencyChecker {
     /// Detects classic Actor Reentrancy bugs (`FCheck` `reentrancy`):
     /// an actor reads resource `R`, hits an `await` suspension point, and later writes or relies on `R`
-    /// without re-validating after suspension while another actor can mutate `R` across the gap!
+    /// without re-validating after suspension while another actor can mutate `R` across the gap.
     /// Returns the `1`-based index of the first reentrancy hazard, or `0` when clean.
     pub static fun detectActorReentrancy(_ events: Span<TraceEvent>, count: usize) -> usize
     spec {

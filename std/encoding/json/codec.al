@@ -16,6 +16,7 @@ use al.std.text.substring
 
 /// Streaming RFC 8259 JSON encoder backed by a RAII `StringBuilder` (auto-comma tracking via depth bitset).
 pub linear struct JSONEncoder {
+    /// Underlying string builder accumulating UTF-8 JSON bytes.
     pub var out: StringBuilder
     private var depth: u32
     private var hasItemMask: u64
@@ -206,8 +207,12 @@ pub struct JSONCodec: Sendable {
             return fallback
         }
         let tag: u64 = TapeSlot.tag(tape[idx])
-        if tag == (JSONKind.boolTrue as u64) { return true }
-        if tag == (JSONKind.boolFalse as u64) { return false }
+        if tag == (JSONKind.boolTrue as u64) {
+            return true
+        }
+        if tag == (JSONKind.boolFalse as u64) {
+            return false
+        }
         fallback
     }
 

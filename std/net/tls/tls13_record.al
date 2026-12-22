@@ -244,8 +244,12 @@ test "AL-SEC-12: branchless stripInnerPadding handles RFC 8446 §5.4 zero paddin
     var key = Span<u8>(stack: 32)
     var iv = Span<u8>(stack: 12)
     var nonce = Span<u8>(stack: 12)
-    for i in 0..32 { key[i] = (i +% 11) as u8 }
-    for i in 0..12 { iv[i] = (i +% 5) as u8 }
+    for i in 0..32 {
+        key[i] = (i +% 11) as u8
+    }
+    for i in 0..12 {
+        iv[i] = (i +% 5) as u8
+    }
     TLS13Schedule.buildRecordNonce(iv, seq: 0, &nonce)
 
     // Build an authenticated TLS 1.3 record with 4 bytes plaintext ("ping"), contentType=23, and 7 bytes of 0x00 padding.
@@ -266,9 +270,15 @@ test "AL-SEC-12: branchless stripInnerPadding handles RFC 8446 §5.4 zero paddin
     var tag = Span<u8>(stack: 16)
     AES128GCM.seal(key, nonce, aad, aadLen: 5, inner, ptLen: innerLen, &ct, &tag)
     var rec = Span<u8>(stack: 40)
-    for i in 0..5 { rec[i] = aad[i] }
-    for i in 0..innerLen { rec[5 +% i] = ct[i] }
-    for i in 0..16 { rec[5 +% innerLen +% i] = tag[i] }
+    for i in 0..5 {
+        rec[i] = aad[i]
+    }
+    for i in 0..innerLen {
+        rec[5 +% i] = ct[i]
+    }
+    for i in 0..16 {
+        rec[5 +% innerLen +% i] = tag[i]
+    }
     var ptOut = Span<u8>(capacity: 16_624)
     let padded: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.aes128GcmSha256, key, iv, seq: 0, rec, recordLen: 5 +% innerLen +% 16, &ptOut)
 
@@ -276,8 +286,12 @@ test "AL-SEC-12: branchless stripInnerPadding handles RFC 8446 §5.4 zero paddin
     var zeroInner = Span<u8>(stack: 12)
     TLS13Schedule.buildRecordNonce(iv, seq: 1, &nonce)
     AES128GCM.seal(key, nonce, aad, aadLen: 5, zeroInner, ptLen: innerLen, &ct, &tag)
-    for i in 0..innerLen { rec[5 +% i] = ct[i] }
-    for i in 0..16 { rec[5 +% innerLen +% i] = tag[i] }
+    for i in 0..innerLen {
+        rec[5 +% i] = ct[i]
+    }
+    for i in 0..16 {
+        rec[5 +% innerLen +% i] = tag[i]
+    }
     let badZero: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.aes128GcmSha256, key, iv, seq: 1, rec, recordLen: 5 +% innerLen +% 16, &ptOut)
 
     expect(padded.ok && padded.contentType == 23 && padded.plaintextLength == 4)
@@ -287,8 +301,12 @@ test "AL-SEC-12: branchless stripInnerPadding handles RFC 8446 §5.4 zero paddin
 test "TLS13RecordLayer round-trips zero-length plaintext & rejects truncated/oversized records fail-closed" {
     var key = Span<u8>(stack: 32)
     var iv = Span<u8>(stack: 12)
-    for i in 0..32 { key[i] = (i +% 3) as u8 }
-    for i in 0..12 { iv[i] = (i +% 9) as u8 }
+    for i in 0..32 {
+        key[i] = (i +% 3) as u8
+    }
+    for i in 0..12 {
+        iv[i] = (i +% 9) as u8
+    }
     let empty: Span<u8> = ""
     var rec = Span<u8>(stack: 64)
     var ptOut = Span<u8>(capacity: 16_624)

@@ -1,7 +1,7 @@
 /// Pure-`al` Lean-class **Proof Tactics Library** (`std/formal/tactics.al`) targeting [[MlttKernel]].
 ///
 /// Every tactic produces an explicit proof term verified by the small trusted MLTT kernel
-/// (`MlttKernel.check` / `MlttKernel.reflectLrat`) — **tactics are NEVER in the TCB!**
+/// (`MlttKernel.check` / `MlttKernel.reflectLrat`) — **tactics are NEVER in the TCB.**
 ///
 /// Implemented tactics:
 /// - `rfl`: proves `Eq(T, lhs, rhs)` by kernel `WHNF` definitional equality (`Refl(T, rhs)`).
@@ -139,7 +139,7 @@ suite "std.formal.tactics — Kernel-Checked Proof Tactics (rfl, inductionNat, o
     }
 
     test "omega proves valid integer inequalities and refutes invalid ones; bvDecide certifies bitvector identity" {
-        // Hypotheses: x <= 3, y <= 4 => x + y <= 7 (VALID), x + y <= 6 (INVALID!)
+        // Hypotheses: x <= 3, y <= 4 => x + y <= 7 (VALID), x + y <= 6 (INVALID)
         let matA: Span<i64> = [1, 0, 0, 1]
         let rhsB: Span<i64> = [3, 4]
         let lo: Span<i64> = [0, 0]
@@ -151,7 +151,7 @@ suite "std.formal.tactics — Kernel-Checked Proof Tactics (rfl, inductionNat, o
         let omegaInvalid: bool = !Tactics.omega(
             nVars: 2, nHyps: 2, matA, rhsB, lo, hi, goalRow, goalRhs: 6
         )
-        // bvDecide: prove ∀ x: bv8, (x ^ x) == 0 (RUP-certified UNSAT of negated goal!)
+        // bvDecide: prove ∀ x: bv8, (x ^ x) == 0 (RUP-certified UNSAT of negated goal)
         let smt: Span<u8> = "(set-logic QF_BV)(declare-const x (_ BitVec 8))(assert (not (= (bvxor x x) (_ bv0 8))))(check-sat)".utf8
         let bvOk: bool = Tactics.bvDecide(smt, maxConflicts: 10_000)
         expect(omegaValid)

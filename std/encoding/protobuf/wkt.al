@@ -243,7 +243,7 @@ pub struct ProtoWKT: Sendable {
         ProtoTime(ok: true, seconds: sec, nanos: nanos)
     }
 
-    /// Parses an RFC 3339 `google.protobuf.Timestamp` string `buf[0..n)` (years 1..9999, 0..9 fractional digits, `Z` or `+-HH:MM`).
+    /// Parses an RFC 3339 `google.protobuf.Timestamp` string `buf[0..n)` (years 1.9999, 0.9 fractional digits, `Z` or `+-HH:MM`).
     pub static fun parseTimestamp(_ buf: Span<u8>, length n: usize) -> ProtoTime
     spec {
         effects no_alloc, no_recursion

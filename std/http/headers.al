@@ -80,7 +80,7 @@ pub struct HeaderCodec: Sendable {
     }
 
     /// RFC 9110 §5.5 field-value byte validator (visible ASCII `0x21..0x7E`, SP `0x20`, HTAB `0x09`, obs-text `0x80..0xFF`).
-    /// Strictly rejects NUL, CR, LF, and all other control bytes (blocking CRLF injection!).
+    /// Strictly rejects NUL, CR, LF, and all other control bytes (blocking CRLF injection).
     pub static fun isFieldVisibleCharacter(_ b: u8) -> bool
     spec { effects no_alloc, no_recursion } {
         b == '\t' || (b >= ' ' && b <= '~') || b >= 0x80
@@ -223,7 +223,7 @@ pub struct HeaderCodec: Sendable {
     }
 
     /// Strict RFC 9110 §8.6 decimal `Content-Length` parser (`out_val[0] = value`).
-    /// Rejects empty, signs, spaces, non-digits, and > 18 digits (guaranteed overflow-free!).
+    /// Rejects empty, signs, spaces, non-digits, and > 18 digits (guaranteed overflow-free).
     pub static fun parseContentLength(_ buffer: Span<u8>, offset: usize, length n: usize, valueOutput: inout Span<u64>) -> bool
     spec {
         effects no_alloc, no_recursion

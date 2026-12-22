@@ -53,7 +53,7 @@ pub struct FontBookLayout {
     pub static fun minimapRect(_ w: f32, _ h: f32) -> Rect {
         Rect(x: FloatMath.max(w - 104.0, 320.0), y: FontBookLayout.headerH() + 12.0, width: 92.0, height: FloatMath.max(h - FontBookLayout.headerH() - FontBookLayout.footerH() - 24.0, 120.0))
     }
-    /// Full-bleed character grid clip viewport (zero edge clipping of cell borders!).
+    /// Full-bleed character grid clip viewport (zero edge clipping of cell borders).
     pub static fun gridRect(_ w: f32, _ h: f32) -> Rect {
         let sx: f32 = FontBookLayout.sidebarW()
         let gw: f32 = FloatMath.max(w - sx - 112.0, 160.0)

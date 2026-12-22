@@ -48,7 +48,7 @@ pub struct SmtSolver: Sendable {
     }
 
     /// Substitutes a top-level bitvector/bool alias `(= var rhs)` directly into `work[symBitsBase + sid]`
-    /// BEFORE blasting, eliminating `64` redundant Tseitin equality gates (`256` clauses) per `let`/`SSA` variable!
+    /// BEFORE blasting, eliminating `64` redundant Tseitin equality gates (`256` clauses) per `let`/`SSA` variable.
     private static fun tryRegisterAlias(
         _ nodes: Span<u32>,
         id: u32,
@@ -83,7 +83,7 @@ pub struct SmtSolver: Sendable {
             work[slot] = valNode
             return true
         }
-        // Only alias if valNode does not transitively reference `varNode` (all SSA definitions & constant preconditions are acyclic!).
+        // Only alias if valNode does not transitively reference `varNode` (all SSA definitions & constant preconditions are acyclic).
         let rhsOff: usize = SmtBlastDag.blastNode(nodes, id: valNode, &work, &bitPool, &cnf, &bs, depth: 0)
         if bs[3] == 0 && work[slot] == 0xFFFF_FFFF {
             work[slot] = rhsOff as u32
@@ -177,17 +177,25 @@ pub struct SmtSolver: Sendable {
         var work = Span<u32>(capacity: argsBase +% argsCount +% 16)
         var bitPool = Span<u32>(heap: 524_288)
         var cnf = Span<u32>(heap: 2_097_152)
-        for i in 0..arrBase { work[i] = 0xFFFF_FFFF }
-        for i in 0..argsCount { work[argsBase +% i] = argsPool[i] }
+        for i in 0..arrBase {
+            work[i] = 0xFFFF_FFFF
+        }
+        for i in 0..argsCount {
+            work[argsBase +% i] = argsPool[i]
+        }
         var bs: Span<u32> = [1, 0, 0, 0, 0, 0, memoBase as u32, symBitsBase as u32, arrBase as u32, ufBase as u32, argsBase as u32]
         SmtBlast.addClause1(2, &cnf, &bs)
         for i in 0..assertCount {
             SmtSolver.assertRoot(nodes, id: asserts[i], &work, &bitPool, &cnf, &bs, depth: 0)
-            if bs[3] != 0 { return 2 }
+            if bs[3] != 0 {
+                return 2
+            }
         }
         SmtBlastOps.emitArrayAckermann(work, bitPool, &cnf, &bs)
         SmtBlastOps.emitUfAckermann(nodes, work, bitPool, &cnf, &bs)
-        if bs[3] != 0 { return 2 }
+        if bs[3] != 0 {
+            return 2
+        }
         SmtSolver.solveBlastedCnf(cnf, syms, symCount: symCount, work, bitPool, bs, maxConflicts: maxConflicts, certifyRup: certifyRup, &outModelVals, &outStats)
     }
 

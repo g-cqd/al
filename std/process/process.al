@@ -248,7 +248,7 @@ pub struct Process: Sendable {
         ProcessPosix.closeIfOpen(errPipe[1])
     }
 
-    /// Executes `executable` with structured `args` (NO shell!), optional `stdin` bytes, and `limits`.
+    /// Executes `executable` with structured `args` (NO shell), optional `stdin` bytes, and `limits`.
     /// `args` contains ONLY the arguments after `argv[0]` (e.g., `["-n", "hello"]`).
     pub static fun runWithInput(
         _ executable: Str,
@@ -312,7 +312,7 @@ pub struct Process: Sendable {
         ProcessOutput(exit: exit, stdoutBuf: consume outBuf, stderrBuf: consume errBuf, durationNs: t1 >= t0 ? (t1 -% t0) : 0)
     }
 
-    /// Executes `executable` with structured `args` (zero shell injection!).
+    /// Executes `executable` with structured `args` (zero shell injection).
     pub static fun run(
         _ executable: Str,
         args: Span<u64>,
@@ -322,7 +322,7 @@ pub struct Process: Sendable {
         try Process.runWithInput(executable, args: args, stdinData: empty, hasStdin: false, limits: limits)
     }
 
-    /// Explicit opt-in shell execution via `/bin/sh -c <command>` (prefer structured `Process.run` for untrusted args!).
+    /// Explicit opt-in shell execution via `/bin/sh -c <command>` (prefer structured `Process.run` for untrusted args).
     pub static fun shell(
         _ command: Str,
         limits: ProcessLimits = ProcessLimits.defaults()

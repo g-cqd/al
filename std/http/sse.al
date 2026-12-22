@@ -73,7 +73,7 @@ pub struct SSECodec: Sendable {
     }
 
     /// Encodes one WHATWG SSE event (`event:`, `id:`, multi-line `data:` + blank line) into `out[0..)`.
-    /// Returns `0` if `event` or `id` contains CR/LF/NUL (prevents SSE event-stream injection!).
+    /// Returns `0` if `event` or `id` contains CR/LF/NUL (prevents SSE event-stream injection).
     pub static fun encodeEvent(
         out: inout Span<u8>,
         _ eventName: Span<u8>, eventLen: usize,
@@ -159,7 +159,7 @@ pub struct SupervisionTree {
     }
 
     /// Computes bitmask of children (`bit i == 1` -> restart child `i`) when `failedChild` crashes at `nowNs`.
-    /// Returns `0` when the supervisor's restart intensity budget is exceeded or draining (escalate/shutdown!).
+    /// Returns `0` when the supervisor's restart intensity budget is exceeded or draining (escalate/shutdown).
     pub mutating fun restartMaskOnCrash(failedChild: u8, nowNs: u64) -> u64
     spec {
         effects no_alloc, no_recursion
@@ -224,7 +224,7 @@ pub struct SeamDrainCoordinator {
         self.activeGeneration
     }
 
-    /// Completes a request on `generation`; returns `true` iff `drainingGeneration` just reached 0 (safe to unload!).
+    /// Completes a request on `generation`; returns `true` iff `drainingGeneration` just reached 0 (safe to unload).
     pub mutating fun leaveRequest(generation: u64) -> bool
     spec { effects no_alloc, no_recursion } {
         if generation == self.activeGeneration {

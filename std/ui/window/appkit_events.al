@@ -38,7 +38,7 @@ pub struct AppKitEvents: Sendable {
     private static fun translatePointer(
         ev: ObjCObject, win: ObjCObject, nsType: u64, scratch: u64, size: Size
     ) -> UIEvent spec { effects unsafe } {
-        // AppKit sets [event window] == nil when mouse is outside our window and returns SCREEN coordinates!
+        // AppKit sets [event window] == nil when mouse is outside our window and returns SCREEN coordinates.
         if win.isNull() || !ev.send0("window").equals(win) {
             return AppKitEvents.translateForeignPointer(nsType: nsType, scratch: scratch)
         }

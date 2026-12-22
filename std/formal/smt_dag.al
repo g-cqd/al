@@ -33,7 +33,7 @@ pub struct SmtDag: Sendable {
 
     /// Canonicalizes `bvugt`/`bvuge`/`bvsgt`/`bvsge` -> `bvult`/`bvule`/`bvslt`/`bvsle` with swapped operands,
     /// AND rewrites `bvule(a, b)` -> `not(bvult(b, a))`, `bvsle(a, b)` -> `not(bvslt(b, a))` so equivalent
-    /// inequalities share the exact same SAT literal via hash-consing!
+    /// inequalities share the exact same SAT literal via hash-consing.
     private static fun canonicalizeOrder(
         nodes: inout Span<u32>,
         st: inout Span<u32>,

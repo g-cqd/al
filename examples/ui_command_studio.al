@@ -1,7 +1,7 @@
 /// Flagship SwiftUI+-grade Animated Command & Telemetry Studio in ~135 lines of pure declarative `al`!
 ///
 /// Demonstrates the full widened & deepened `al.std.ui` pipeline:
-/// - `UIAnimator` analytical closed-form 120 Hz spring animations (auto-sleeps at `0.0%` idle CPU!)
+/// - `UIAnimator` analytical closed-form 120 Hz spring animations (auto-sleeps at `0.0%` idle CPU)
 /// - Hardware-accelerated analytical SDF `CircularGauge` rings (`DrawOp.arc` in Metal + CPU parity)
 /// - Multi-line word-wrapped `.multiline()` & `.underline()` 4-bin subpixel SF Pro typography
 /// - `MTLBinaryArchive` PSO caching (`/tmp/al_ui_pso_v3.metallib`) + `presentsWithTransaction` resize

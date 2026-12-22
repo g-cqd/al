@@ -125,10 +125,18 @@ pub struct SmtBlastOps: Sendable {
         }
         for i in 0..w {
             let a: u32 = bitPool[aOff +% i]
-            if kind == 12 { bitPool[out +% i] = a ^ 1 }
-            else if kind == 14 { bitPool[out +% i] = SmtBlast.gateAnd(a, bitPool[bOff +% i], &cnf, &bs) }
-            else if kind == 15 { bitPool[out +% i] = SmtBlast.gateOr(a, bitPool[bOff +% i], &cnf, &bs) }
-            else { bitPool[out +% i] = SmtBlast.gateXor(a, bitPool[bOff +% i], &cnf, &bs) }
+            if kind == 12 {
+                bitPool[out +% i] = a ^ 1
+            }
+            else if kind == 14 {
+                bitPool[out +% i] = SmtBlast.gateAnd(a, bitPool[bOff +% i], &cnf, &bs)
+            }
+            else if kind == 15 {
+                bitPool[out +% i] = SmtBlast.gateOr(a, bitPool[bOff +% i], &cnf, &bs)
+            }
+            else {
+                bitPool[out +% i] = SmtBlast.gateXor(a, bitPool[bOff +% i], &cnf, &bs)
+            }
         }
         out
     }
@@ -204,13 +212,19 @@ pub struct SmtBlastOps: Sendable {
         if kind == 35 {
             let wb = SmtBlastOps.nodeSort(nodes, SmtBlastOps.nodeB(nodes, id)) as usize
             let wa = SmtBlastOps.nodeSort(nodes, SmtBlastOps.nodeA(nodes, id)) as usize
-            for i in 0..wb { bitPool[out +% i] = bitPool[bOff +% i] }
-            for i in 0..wa { bitPool[out +% wb +% i] = bitPool[aOff +% i] }
+            for i in 0..wb {
+                bitPool[out +% i] = bitPool[bOff +% i]
+            }
+            for i in 0..wa {
+                bitPool[out +% wb +% i] = bitPool[aOff +% i]
+            }
             return out
         }
         if kind == 36 {
             let lo = SmtBlastOps.nodeD(nodes, id) as usize
-            for i in 0..outW { bitPool[out +% i] = bitPool[aOff +% lo +% i] }
+            for i in 0..outW {
+                bitPool[out +% i] = bitPool[aOff +% lo +% i]
+            }
             return out
         }
         let aw = SmtBlastOps.nodeSort(nodes, SmtBlastOps.nodeA(nodes, id)) as usize
@@ -315,7 +329,9 @@ pub struct SmtBlastOps: Sendable {
         outModelVals: inout Span<u64>
     ) {
         for sid in 0..symCount {
-            if sid >= outModelVals.count { break }
+            if sid >= outModelVals.count {
+                break
+            }
             let off: u32 = work[symBitsBase +% sid]
             let sort: u32 = syms[sid *% 4 +% 2]
             if off == 0xFFFF_FFFF || sort >= 0x10000 {

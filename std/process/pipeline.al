@@ -29,7 +29,7 @@ pub linear struct PipelineOutput {
     /// Borrowed `Substring` view of final pipeline stderr.
     pub fun stderr() -> Substring { self.stderrBuf.asSubstring() }
 
-    /// `true` iff BOTH stages exited cleanly with status `0` (`set -o pipefail` semantics!).
+    /// `true` iff BOTH stages exited cleanly with status `0` (`set -o pipefail` semantics).
     pub var succeeded: bool { self.firstExit.succeeded && self.secondExit.succeeded }
 
     /// Releases both captured output buffers.
@@ -83,7 +83,9 @@ pub struct ProcessPipeline: Sendable {
                     let room: usize = maxBytes -% cur
                     let take: usize = got <= room ? got : room
                     buf.append(scratch[0..take])
-                    if got > room { truncated = true }
+                    if got > room {
+                        truncated = true
+                    }
                 } else {
                     truncated = true
                 }
@@ -119,7 +121,9 @@ pub struct ProcessPipeline: Sendable {
         let wr: i32 = waitpid(pid, statusBuf.ptr, ProcessPosix.wNoHang)
         if wr == pid || wr < 0 {
             done = true
-            if wr < 0 { statusBuf[0] = 0 }
+            if wr < 0 {
+                statusBuf[0] = 0
+            }
         }
     }
 
@@ -160,8 +164,12 @@ pub struct ProcessPipeline: Sendable {
         outFd: i32, errFd: i32, timedOut: bool, truncated: bool,
         st1: inout Span<u32>, st2: inout Span<u32>
     ) -> u32 {
-        if !done1 { let _w1: i32 = waitpid(pid1, st1.ptr, 0) }
-        if !done2 { let _w2: i32 = waitpid(pid2, st2.ptr, 0) }
+        if !done1 {
+            let _w1: i32 = waitpid(pid1, st1.ptr, 0)
+        }
+        if !done2 {
+            let _w2: i32 = waitpid(pid2, st2.ptr, 0)
+        }
         ProcessPosix.closeIfOpen(outFd)
         ProcessPosix.closeIfOpen(errFd)
         let f0: u32 = timedOut ? 1 : 0
@@ -256,7 +264,7 @@ pub struct ProcessPipeline: Sendable {
         false
     }
 
-    /// Runs `exe1(args1) | exe2(args2)` connected directly via a kernel pipe (zero shell!).
+    /// Runs `exe1(args1) | exe2(args2)` connected directly via a kernel pipe (zero shell).
     pub static fun pipe2(
         exe1: Str, args1: Span<u64>,
         exe2: Str, args2: Span<u64>,

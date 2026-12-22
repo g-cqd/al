@@ -125,7 +125,7 @@ test "Http09 enforces opt-in gate, parses GET /index and rejects HTTP/1.1 line" 
     let denied: H09Request = HTTP09.parseRequest(request, length: responseLength, allowHTTP09: false, maximumLine: 1024)
     let parsed: H09Request = HTTP09.parseRequest(request, length: responseLength, allowHTTP09: true, maximumLine: 1024)
 
-    // "GET / HTTP/1.1\r\n" has a second space -> must be rejected by Http09!
+    // "GET / HTTP/1.1\r\n" has a second space -> must be rejected by Http09.
     let h1: Span<u8> = "GET / H\r\n"
     let bad: H09Request = HTTP09.parseRequest(h1, length: h1.count, allowHTTP09: true, maximumLine: 1024)
 

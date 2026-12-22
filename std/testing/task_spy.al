@@ -36,7 +36,7 @@ pub struct LiveTaskProvider: Sendable {
 /// Deterministic test spy for tracking spawned work vs observation tasks.
 ///
 /// Declared `linear` so the compiler statically enforces teardown (`cancel_all` / `finish`)
-/// on every exit path — preventing leaked background tasks across test suites!
+/// on every exit path — preventing leaked background tasks across test suites.
 pub linear struct TaskSpy {
     var workSpawned: u64
     var workFinished: u64
@@ -66,7 +66,7 @@ pub linear struct TaskSpy {
 
     /// Transitive settling predicate for `wait_for_all_tasks()`:
     /// settled iff every spawned `.work` task has finished AND spawn count stabilized across checks.
-    /// Long-lived `.observation` tasks are intentionally excluded!
+    /// Long-lived `.observation` tasks are intentionally excluded.
     pub static fun isWorkSettled(_ spawnedBefore: u64, spawnedAfter: u64, finished: u64) -> bool
     spec {
         requires spawnedBefore <= spawnedAfter

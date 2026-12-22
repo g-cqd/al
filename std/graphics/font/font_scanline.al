@@ -139,7 +139,9 @@ suite "TrueTypeRasterizer Analytical Scanline Coverage" {
             eb[7] = 1.0
         }
         var atlas = Span<u8>(stack: 64)
-        for i in 0..64 { atlas[i] = 0 }
+        for i in 0..64 {
+            atlas[i] = 0
+        }
         unsafe {
             let atlasAddr: u64 = atlas.rawPtr
             TrueTypeRasterizer.rasterizeR8(sc, edgeCount: 2, atlasPtr: atlasAddr, atlasWidth: 8, dstX: 0, dstY: 0, width: 8, height: 8, atlasHeight: 8)

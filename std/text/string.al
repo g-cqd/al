@@ -67,7 +67,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         String(dataPtr: ptr, byteCount: 0, byteCapacity: capacity)
     }
 
-    /// Initializes a linear [[String]] from a bounded `Span<u8>` (O(1) known length, preserves embedded NULs, zero-alloc `<= 16`B!).
+    /// Initializes a linear [[String]] from a bounded `Span<u8>` (O(1) known length, preserves embedded NULs, zero-alloc `<= 16`B).
     pub init(bytes: Span<u8>) {
         let n: usize = bytes.count
         if n <= 16 {
@@ -93,7 +93,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         String(dataPtr: ptr, byteCount: n, byteCapacity: initialCapacity)
     }
 
-    /// Initializes a linear [[String]] from a NUL-terminated `Str` (`<= 16` bytes: ZERO heap allocation!).
+    /// Initializes a linear [[String]] from a NUL-terminated `Str` (`<= 16` bytes: ZERO heap allocation).
     pub init(stringLiteral text: Str) {
         let raw = text as *u8
         var n: usize = 0
@@ -307,7 +307,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         unsafe { p[self.byteCount] = 0 }
     }
 
-    /// Appends up to `length` bytes from a NUL-terminated `Str` literal, stopping cleanly at NUL (prevents `.rodata` OOB reads!).
+    /// Appends up to `length` bytes from a NUL-terminated `Str` literal, stopping cleanly at NUL (prevents `.rodata` OOB reads).
     pub mutating fun pushString(_ text: Str, count length: usize) throws(StringError) {
         let raw = text as *u8
         var actual: usize = 0

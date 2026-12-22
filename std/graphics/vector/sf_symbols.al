@@ -5,11 +5,11 @@
 ///   licensed exclusively for Apple platforms. This module does NOT bundle any Apple artwork and
 ///   only resolves system symbols via Apple's **100% public AppKit API** (`NSImage`
 ///   `imageWithSystemSymbolName:accessibilityDescription:` + `NSImageSymbolConfiguration`) when
-///   running on Darwin — zero private `CoreUI` calls, zero `Assets.car` reverse-parsing!
+///   running on Darwin — zero private `CoreUI` calls, zero `Assets.car` reverse-parsing.
 /// - **Layered SF Symbol SVG Templates (`SFSymbols.importTemplate`):** Also parses Apple's documented
 ///   SF Symbols SVG template format (via our SIMD flat-tape `al.std.markup` + `al.std.graphics.vector.svg`
 ///   importer), selecting the requested weight/scale layer (e.g. `Regular-M`) into a `VectorOutline`
-///   with full hierarchical layers, `idHash` for `MagicReplace`, and `DrawOn` stroke centerlines!
+///   with full hierarchical layers, `idHash` for `MagicReplace`, and `DrawOn` stroke centerlines.
 proven mod al.std.graphics.vector.sf_symbols
 
 use al.std.graphics.vector.svg

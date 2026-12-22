@@ -6,7 +6,7 @@ use al.std.platform.gpu.device
 
 /// Protocol seam separating Apple Silicon GPU compute (`Metal`) from deterministic headless
 /// CPU reference execution (`CPUReferenceDevice`) in CI tests.
-/// `FormalSAT` verifies `align_page` never shrinks `bytes` on every conforming compute device!
+/// `FormalSAT` verifies `align_page` never shrinks `bytes` on every conforming compute device.
 pub protocol ComputeDevice {
     static fun isGPU() -> bool
     static fun pageSize() -> usize
@@ -172,7 +172,7 @@ pub struct Metal: ComputeDevice, Sendable {
         let bufferB: MetalBuffer = try dev.newSharedBuffer(bytes: aligned)
         let bufferC: MetalBuffer = try dev.newSharedBuffer(bytes: aligned)
 
-        // A[r, c] = 1.5f, B[r, c] = 2.0f => every C[r, c] = N * 3.0f!
+        // A[r, c] = 1.5f, B[r, c] = 2.0f => every C[r, c] = N * 3.0f.
         for i in 0..total {
             bufferA.writeF32(at: i, 1.5)
             bufferB.writeF32(at: i, 2.0)

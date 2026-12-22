@@ -142,7 +142,7 @@ pub struct QPACKCodec: Sendable {
         }
     }
 
-    /// Writes RFC 9204 Appendix A static table header value for every supported static index (never silences unknown entries!).
+    /// Writes RFC 9204 Appendix A static table header value for every supported static index (never silences unknown entries).
     pub static fun writeStaticValue(_ idx: u32, out: inout Span<u8>, at off: usize) -> HPACKHuffmanResult
     spec {
         effects no_alloc, no_recursion
@@ -223,7 +223,7 @@ pub struct QPACKCodec: Sendable {
         requires wireLen <= 65_536 && wireLen <= wire.count && cur.pos < wireLen
         requires cur.arenaUsed <= 1_000_000 && cur.arenaUsed <= arena.count && cur.headerCount < outMeta.count / 5 && outMeta.count <= 65_536
     } {
-        if (wire[cur.pos] & 0x40) == 0 { // Dynamic index forbidden when RIC == 0!
+        if (wire[cur.pos] & 0x40) == 0 { // Dynamic index forbidden when RIC == 0.
             return false
         }
         let ir: HPACKIntegerResult = HPACK.decodeInteger(wire, at: cur.pos, limit: wireLen, prefixBits: 6)
@@ -354,7 +354,7 @@ pub struct QPACKCodec: Sendable {
         effects no_alloc, no_recursion
         requires wireLen <= 65_536 && wireLen <= wire.count && outMeta.count <= 65_536 && arena.count <= 1_000_000
     } {
-        // RFC 9204 §4.5.1: when Required Insert Count == 0, Sign bit MUST be 0 and Delta Base MUST be 0 (wire[1] == 0)!
+        // RFC 9204 §4.5.1: when Required Insert Count == 0, Sign bit MUST be 0 and Delta Base MUST be 0 (wire[1] == 0).
         if wireLen < 2 || wire[0] != 0 || wire[1] != 0 {
             return QPACKDecodeResult(ok: false, headerCount: 0, arenaUsed: 0, headerListBytes: 0)
         }
@@ -390,7 +390,7 @@ test "QPACKCodec encodes & decodes RFC 9204 static + Huffman literal request and
     var arena = Span<u8>(stack: 256)
     let res: QPACKDecodeResult = QPACKCodec.decodeFieldSection(wire, length: p, maxHeaderListSize: 4096, &meta, &arena)
     let bomb: QPACKDecodeResult = QPACKCodec.decodeFieldSection(wire, length: p, maxHeaderListSize: 64, &meta, &arena)
-    wire[0] = 1 // Non-zero Required Insert Count MUST fail when dynamic table disabled!
+    wire[0] = 1 // Non-zero Required Insert Count MUST fail when dynamic table disabled.
     let badRic: QPACKDecodeResult = QPACKCodec.decodeFieldSection(wire, length: p, maxHeaderListSize: 4096, &meta, &arena)
 
     expect(res.ok)
@@ -410,6 +410,6 @@ test "QPACKCodec rejects truncated wire, non-zero DeltaBase & supports plain non
     expect(okRes.ok && okRes.headerCount == 1 && meta[3] == 10)
     expect(!QPACKCodec.decodeFieldSection(wire, length: 1, maxHeaderListSize: 1024, &meta, &arena).ok)
     expect(!QPACKCodec.decodeFieldSection(wire, length: p -% 2, maxHeaderListSize: 1024, &meta, &arena).ok)
-    wire[1] = 1 // Non-zero DeltaBase MUST fail when RIC == 0!
+    wire[1] = 1 // Non-zero DeltaBase MUST fail when RIC == 0.
     expect(!QPACKCodec.decodeFieldSection(wire, length: p, maxHeaderListSize: 1024, &meta, &arena).ok)
 }

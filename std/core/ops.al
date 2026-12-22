@@ -249,7 +249,7 @@ suite "Hasher streaming SipHash-1-3" {
         h15.combineRawBytes(msg)
         let d15: u64 = h15.finalize()
 
-        // Split across unaligned byte + word boundaries: 3 bytes + u64(3..10) + 4 bytes == 15 bytes!
+        // Split across unaligned byte + word boundaries: 3 bytes + u64(3.10) + 4 bytes == 15 bytes.
         var hSplit = Hasher(k0: k0, k1: k1)
         hSplit.combineU8(0)
         hSplit.combineU8(1)

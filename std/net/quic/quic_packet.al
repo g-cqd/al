@@ -443,7 +443,7 @@ test "QUICPacket matches official RFC 9001 Appendix A.1 Initial keys & protects/
     var limitPkt = Span<u8>(stack: 256)
     let atLimit: usize = QUICPacket.protectShortPacket(cKey, cIv, cHp, dcid, dcidLen: 8, packetNumber: 8_388_608, frameBuf, payloadLen: fLen, &limitPkt)
 
-    // Tampered packet MUST fail authentication and wipe decPayload!
+    // Tampered packet MUST fail authentication and wipe decPayload.
     pkt[pLen - 1] ^= 1
     let badOpen: QUICPacketOpenResult = QUICPacket.unprotectShortPacket(cKey, cIv, cHp, dcidLen: 8, pkt, packetLen: pLen, &decPayload)
 

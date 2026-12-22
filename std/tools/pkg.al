@@ -2,7 +2,7 @@
 ///
 /// Closes `AL-SEC-36` (diamond capability bypass): computes the greatest fixpoint of attenuated
 /// capabilities across a dependency DAG (`eff[v] = ⋂_{u -> v} (eff[u] & grant[u -> v])`) so a stricter
-/// diamond path `Root -> P2 (pure) -> B -> C` ALWAYS attenuates `C` regardless of traversal order!
+/// diamond path `Root -> P2 (pure) -> B -> C` ALWAYS attenuates `C` regardless of traversal order.
 proven mod al.std.tools.pkg
 
 /// Semantic version `(major, minor, patch)` comparator & range checker.
@@ -85,7 +85,7 @@ pub struct CapabilityGraph: Sendable {
 suite "std.tools.pkg — SemVer & Diamond-Safe Capability Attenuation (AL-SEC-36)" {
     test "diamond Root->P1(net|io)->B->C and Root->P2(pure)->B->C attenuates B and C to pure regardless of edge order" {
         // Nodes: 0=Root, 1=P1, 2=P2, 3=B, 4=C. Caps: bit0=io, bit1=net, bit2=unsafe.
-        // Edge order visits permissive path FIRST (0->1->3->4), then strict pure path (0->2->3)!
+        // Edge order visits permissive path FIRST (0->1->3->4), then strict pure path (0->2->3).
         let edges: Span<u32> = [
             0, 1, 7,
             1, 3, 7,

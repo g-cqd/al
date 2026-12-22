@@ -1,5 +1,5 @@
 /// RFC 8446 TLS 1.3 IC3-verified server/client handshake FSMs, `linear` cryptographic witnesses
-/// & RFC 8446 §7.1 HKDF-SHA256 key schedule (`proven`, zero heap, zero OpenSSL!).
+/// & RFC 8446 §7.1 HKDF-SHA256 key schedule (`proven`, zero heap, zero OpenSSL).
 proven mod al.std.net.tls.tls13
 
 use al.std.crypto.constant_time
@@ -33,7 +33,7 @@ session TLS13ClientHandshake {
     forbid applicationDataBeforeAuthentication
 }
 
-/// Single-use `linear` cryptographic witness proving peer's `CertificateVerify` signature passed!
+/// Single-use `linear` cryptographic witness proving peer's `CertificateVerify` signature passed.
 /// Compiler statically forbids cloning, dropping, or bypassing before handshake completion.
 pub linear struct VerifiedCertVerify {
     /// Verified handshake transcript tag bound to this `CertificateVerify` witness.
@@ -44,7 +44,7 @@ pub linear struct VerifiedCertVerify {
     }
 }
 
-/// Single-use `linear` cryptographic witness proving peer's `Finished` HMAC passed in constant time!
+/// Single-use `linear` cryptographic witness proving peer's `Finished` HMAC passed in constant time.
 pub linear struct VerifiedFinishedMac {
     /// Verified TLS key-schedule epoch bound to this `Finished` MAC witness.
     pub let epoch: u32

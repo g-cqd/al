@@ -107,7 +107,7 @@ test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over
         var dateHeader = Span<u8>(stack: 32)
         let _dn: usize = Clock.formatIMFFixdate(784_111_777, &dateHeader)
 
-        // 1. Live HTTP/1.1 GET /plaintext round-trip!
+        // 1. Live HTTP/1.1 GET /plaintext round-trip.
         let cfd1: i32 = try Reactor.connectLoopback(port: port)
         defer {
             Reactor.closeFileDescriptor(cfd1)
@@ -139,7 +139,7 @@ test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over
         )
         let _w1: i64 = Reactor.sendSpan(sfd1, serverTransmitBuffer, length: transmitCount)
 
-        // Client reads and parses HTTP/1.1 response!
+        // Client reads and parses HTTP/1.1 response.
         var clientReceiveBuffer = Span<u8>(capacity: 4_096)
         let cg1: i64 = Reactor.receiveSpan(cfd1, &clientReceiveBuffer, length: 4_096)
         let clientReadCount: usize = cg1 > 0 && (cg1 as usize) <= 4_096 ? (cg1 as usize) : 0

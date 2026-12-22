@@ -193,7 +193,7 @@ pub struct CPUMaterialRenderer: Sendable {
         }
     }
 
-    /// Renders a fast 3-zone optical material surface directly into CPU `fb` (ZERO GPU!).
+    /// Renders a fast 3-zone optical material surface directly into CPU `fb` (ZERO GPU).
     pub static fun paintMaterialSurface(
         _ fb: Framebuffer, rect: Rect, cornerRadius: f32, material: SurfaceMaterial,
         scale: f32 = 1.0, cornerCurve: u32 = 0
@@ -271,7 +271,7 @@ pub struct CPUMaterialRenderer: Sendable {
         }
     }
 
-    /// Blits crisp `FontAtlas` `R8` TrueType UTF-8 text directly into CPU `fb` (1:1 Retina, GPOS kerning, ZERO GPU!).
+    /// Blits crisp `FontAtlas` `R8` TrueType UTF-8 text directly into CPU `fb` (1:1 Retina, GPOS kerning, ZERO GPU).
     pub static fun drawText(
         _ fb: Framebuffer, _ atlas: FontAtlas, _ text: Str,
         x: f32, baselineY: f32, fontSize: f32, rgba: u32, scale: f32 = 2.0, fontSlot: u32 = 0

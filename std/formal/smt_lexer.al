@@ -231,67 +231,141 @@ pub struct SmtLexer: Sendable {
     }
 
     private static fun opCodeBool(_ src: Span<u8>, off: usize, len: usize) -> u32 {
-        if SmtLexer.sliceEq(src, off: off, len: len, "not") { return 4 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "and") { return 5 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "or") { return 6 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "xor") { return 7 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "=>") { return 8 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "=") { return 9 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "distinct") { return 10 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "ite") { return 11 }
+        if SmtLexer.sliceEq(src, off: off, len: len, "not") {
+            return 4
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "and") {
+            return 5
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "or") {
+            return 6
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "xor") {
+            return 7
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "=>") {
+            return 8
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "=") {
+            return 9
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "distinct") {
+            return 10
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "ite") {
+            return 11
+        }
         0
     }
 
     private static fun opCodeBvBit(_ src: Span<u8>, off: usize, len: usize) -> u32 {
-        if SmtLexer.sliceEq(src, off: off, len: len, "bvnot") { return 12 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "bvneg") { return 13 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "bvand") { return 14 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "bvor") { return 15 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "bvxor") { return 16 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "bvshl") { return 24 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "bvlshr") { return 25 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "bvashr") { return 26 }
+        if SmtLexer.sliceEq(src, off: off, len: len, "bvnot") {
+            return 12
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "bvneg") {
+            return 13
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "bvand") {
+            return 14
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "bvor") {
+            return 15
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "bvxor") {
+            return 16
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "bvshl") {
+            return 24
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "bvlshr") {
+            return 25
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "bvashr") {
+            return 26
+        }
         0
     }
 
     private static fun opCodeBvArith(_ src: Span<u8>, off: usize, len: usize) -> u32 {
-        if SmtLexer.sliceEq(src, off: off, len: len, "bvadd") { return 17 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "bvsub") { return 18 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "bvmul") { return 19 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "bvudiv") { return 20 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "bvurem") { return 21 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "bvsdiv") { return 22 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "bvsrem") { return 23 }
+        if SmtLexer.sliceEq(src, off: off, len: len, "bvadd") {
+            return 17
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "bvsub") {
+            return 18
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "bvmul") {
+            return 19
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "bvudiv") {
+            return 20
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "bvurem") {
+            return 21
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "bvsdiv") {
+            return 22
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "bvsrem") {
+            return 23
+        }
         0
     }
 
     private static fun opCodeBvCmp(_ src: Span<u8>, off: usize, len: usize) -> u32 {
-        if SmtLexer.sliceEq(src, off: off, len: len, "bvult") { return 27 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "bvule") { return 28 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "bvugt") { return 29 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "bvuge") { return 30 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "bvslt") { return 31 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "bvsle") { return 32 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "bvsgt") { return 33 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "bvsge") { return 34 }
+        if SmtLexer.sliceEq(src, off: off, len: len, "bvult") {
+            return 27
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "bvule") {
+            return 28
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "bvugt") {
+            return 29
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "bvuge") {
+            return 30
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "bvslt") {
+            return 31
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "bvsle") {
+            return 32
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "bvsgt") {
+            return 33
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "bvsge") {
+            return 34
+        }
         0
     }
 
     private static fun opCodeArr(_ src: Span<u8>, off: usize, len: usize) -> u32 {
-        if SmtLexer.sliceEq(src, off: off, len: len, "concat") { return 35 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "select") { return 39 }
-        if SmtLexer.sliceEq(src, off: off, len: len, "store") { return 40 }
+        if SmtLexer.sliceEq(src, off: off, len: len, "concat") {
+            return 35
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "select") {
+            return 39
+        }
+        if SmtLexer.sliceEq(src, off: off, len: len, "store") {
+            return 40
+        }
         0
     }
 
     /// Public fun `matchOpCode`.
     pub static fun matchOpCode(_ src: Span<u8>, off: usize, len: usize) -> u32 {
         let a: u32 = SmtLexer.opCodeBool(src, off: off, len: len)
-        if a != 0 { return a }
+        if a != 0 {
+            return a
+        }
         let b: u32 = SmtLexer.opCodeBvBit(src, off: off, len: len)
-        if b != 0 { return b }
+        if b != 0 {
+            return b
+        }
         let c: u32 = SmtLexer.opCodeBvArith(src, off: off, len: len)
-        if c != 0 { return c }
+        if c != 0 {
+            return c
+        }
         let d: u32 = SmtLexer.opCodeBvCmp(src, off: off, len: len)
         d != 0 ? d : SmtLexer.opCodeArr(src, off: off, len: len)
     }

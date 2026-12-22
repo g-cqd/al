@@ -2,7 +2,7 @@
 ///
 /// Implements all 4 `AL-SEC-05` GPU race & barrier-deadlock soundness defenses in pure `al`:
 /// 1. Dataflow uniformity lattice (`Uniform ⊑ SimdUniform ⊑ Divergent`) propagated through local aliases (`let idx = tid`).
-/// 2. Affine `(stride, offset)` GCD collision detector (`tid * 2` vs `tid` race caught!).
+/// 2. Affine `(stride, offset)` GCD collision detector (`tid * 2` vs `tid` race caught).
 /// 3. 2-unrolled back-edge loop phase race detection (write in iter `k`, read in iter `k+1` without barrier).
 /// 4. Barrier scope lattice (`Simdgroup ⊑ Threadgroup ⊑ Device`) rejecting `simdgroup_barrier` guarding `threadgroup` memory.
 proven mod al.std.compiler.metal_emit
@@ -64,7 +64,7 @@ pub struct MetalGpuAnalyzer: Sendable {
             }
             let diff: u64 = MetalGpuAnalyzer.absDiff(offset2, offset1)
             if diff == 0 {
-                // `tid1 == tid2` only — disjoint across distinct threads!
+                // `tid1 == tid2` only — disjoint across distinct threads.
                 return false
             }
             let absS: u64 = stride1 < 0 ? ((0 -% stride1) as u64) : (stride1 as u64)
@@ -124,7 +124,7 @@ pub struct MetalGpuAnalyzer: Sendable {
         if !collides {
             return false
         }
-        // In iteration k -> k+1, a write before latch can race with next iteration's read unless a latch barrier separates them!
+        // In iteration k -> k+1, a write before latch can race with next iteration's read unless a latch barrier separates them.
         !(hasBarrierAfterWrite && hasBarrierAtLoopLatch)
     }
 
@@ -163,20 +163,20 @@ pub struct MetalGpuAnalyzer: Sendable {
 
 suite "std.compiler.metal_emit — Metal MSL Emitter & AL-SEC-05 4-Bypass GPU Race Checker" {
     test "catches tid*2 vs tid collision, local alias divergence, simdgroup barrier mismatch & loop back-edge race" {
-        // 1. Disjoint `tid` vs `tid` (safe), but `tid*2` vs `tid` collides!
+        // 1. Disjoint `tid` vs `tid` (safe), but `tid*2` vs `tid` collides.
         let disjointOk: bool = !MetalGpuAnalyzer.affineCanCollide(stride1: 1, offset1: 0, stride2: 1, offset2: 0, groupSize: 64)
         let strideRace: bool = MetalGpuAnalyzer.affineCanCollide(stride1: 2, offset1: 0, stride2: 1, offset2: 0, groupSize: 64)
         let shiftRace: bool = MetalGpuAnalyzer.affineCanCollide(stride1: 1, offset1: 0, stride2: 1, offset2: 1, groupSize: 64)
-        // 2. Local alias `let idx = tid + 1`: `join(Divergent, Uniform) == Divergent` -> threadgroup_barrier deadlocks (code 1)!
+        // 2. Local alias `let idx = tid + 1`: `join(Divergent, Uniform) == Divergent` -> threadgroup_barrier deadlocks (code 1).
         let idxUnif: u32 = GpuLattice.joinUniformity(GpuLattice.divergent(), GpuLattice.uniform())
         let divDeadlock: bool = MetalGpuAnalyzer.checkBarrier(
             cfUniformity: idxUnif, barrierScope: GpuLattice.scopeThreadgroup(), memSpaceScope: GpuLattice.scopeThreadgroup()
         ) == 1
-        // 3. `simdgroup_barrier` guarding `threadgroup` memory -> insufficient scope (code 2)!
+        // 3. `simdgroup_barrier` guarding `threadgroup` memory -> insufficient scope (code 2).
         let scopeMismatch: bool = MetalGpuAnalyzer.checkBarrier(
             cfUniformity: GpuLattice.uniform(), barrierScope: GpuLattice.scopeSimdgroup(), memSpaceScope: GpuLattice.scopeThreadgroup()
         ) == 2
-        // 4. Loop back-edge race caught when latch barrier missing, safe when both present!
+        // 4. Loop back-edge race caught when latch barrier missing, safe when both present.
         let backEdgeCaught: bool = MetalGpuAnalyzer.hasLoopBackEdgeRace(
             sameBuffer: true, writeStride: 1, writeOffset: 0, readStride: 1, readOffset: 1,
             groupSize: 64, hasBarrierAfterWrite: true, hasBarrierAtLoopLatch: false

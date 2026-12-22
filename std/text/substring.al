@@ -56,7 +56,7 @@ pub struct Substring: Sendable, ExpressibleByStringLiteral {
     }
 
     /// Wraps a NUL-terminated C string `raw` (`Str`, e.g. from `argv` or C FFI) into a bounded `Substring`.
-    /// Replaces manual `UnsafeRawBuffer.stringByte` loops across the codebase!
+    /// Replaces manual `UnsafeRawBuffer.stringByte` loops across the codebase.
     pub static fun fromCString(_ raw: Str, maxLen: usize = 65_536) -> Substring
     spec { effects no_alloc, no_recursion } {
         let base = raw as u64

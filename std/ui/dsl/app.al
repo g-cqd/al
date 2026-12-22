@@ -6,7 +6,7 @@
 /// zero-copy `mmap` + 4-bin subpixel `R8` `FontAtlas` caching, tear-free `presentsWithTransaction`
 /// synchronous 120 Hz ProMotion live resize, RenderBox-style `DisplayList` fingerprint skipping,
 /// automatic `TextField` focus + keyboard routing, `ScrollView` trackpad/wheel routing, `0.0%`
-/// idle CPU Mach waiting, and deterministic `linear` teardown!
+/// idle CPU Mach waiting, and deterministic `linear` teardown.
 proven mod al.std.ui.dsl.app
 
 use al.std.graphics.font.font

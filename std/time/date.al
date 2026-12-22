@@ -1,5 +1,5 @@
 /// Proleptic Gregorian calendar arithmetic (Howard Hinnant's `daysFromCivil` / `civilFromDays`):
-/// day numbers relative to 1970-01-01, leap years, month lengths and weekdays, for years -1,000,000..1,000,000.
+/// day numbers relative to 1970-01-01, leap years, month lengths and weekdays, for years -1,000,000.1,000,000.
 proven mod al.std.time.date
 
 use al.std.core.ops

@@ -3,25 +3,25 @@
 ///
 /// Binary wire layout (`little-endian`, deterministic, self-describing, fail-closed):
 /// ```
-/// [0..4)   magic        : u32 = 0x3156_4C41 ("ALV1")
-/// [4..6)   version      : u16 = 1
-/// [6..8)   fieldCount   : u16 (0..4096)
-/// [8..12)  totalBytes   : u32 (== actual buffer length, 16..67_108_864)
-/// [12..16) crc32        : u32 (FNV-1a-32 over header[0..12) + table + payload)
-/// [16 .. 16 + 12*N)     : field directory, each 12-byte entry:
+/// [0.4)   magic        : u32 = 0x3156_4C41 ("ALV1")
+/// [4.6)   version      : u16 = 1
+/// [6.8)   fieldCount   : u16 (0.4096)
+/// [8.12)  totalBytes   : u32 (== actual buffer length, 16.67_108_864)
+/// [12.16) crc32        : u32 (FNV-1a-32 over header[0.12) + table + payload)
+/// [16 . 16 + 12*N)     : field directory, each 12-byte entry:
 ///                           +0 tag    : u16
 ///                           +2 kind   : u8  (1=u64, 2=i64, 3=f64, 4=bool, 5=bytes/utf8)
 ///                           +3 flags  : u8  (0)
 ///                           +4 offset : u32 (byte offset into payload; >= payloadStart; aligned to kind)
 ///                           +8 length : u32 (exact byte length: 8 for u64/i64/f64, 1 for bool, any for bytes)
-/// [16 + 12*N .. total)  : payload region (non-overlapping, monotonic offsets!)
+/// [16 + 12*N . total)  : payload region (non-overlapping, monotonic offsets)
 /// ```
 ///
 /// Security & Safety Invariants (`proven`):
 /// - Single `O(N)` linear pass validates magic, version, total length, checksum, monotonic non-overlapping
 ///   field spans, kind-specific alignment (`8`-byte aligned for `u64`/`i64`/`f64`), and exact scalar lengths.
 /// - Once `VerifiedView.validate` succeeds, every field read (`readU64`, `readI64`, `readBool`, `readBytesBounds`)
-///   is **`O(1)`**, zero-copy directly on `Span<u8>` (or `mmap` buffer), with zero deserialization allocation!
+///   is **`O(1)`**, zero-copy directly on `Span<u8>` (or `mmap` buffer), with zero deserialization allocation.
 proven mod al.std.encoding.binary.verified_view
 
 /// Field wire type tags for `VerifiedView`.
@@ -277,186 +277,32 @@ pub struct VerifiedView: Equatable, Sendable {
     }
 }
 
-/// Zero-allocation builder for `VerifiedView` binary frames (`proven`).
-pub struct BinaryViewWriter: Sendable {
-    pub var fieldCount: usize
-    pub var maxFields: usize
-    pub var payloadPos: usize
+suite "std.encoding.binary.verified_view — Zero-Copy Aligned Frame Validator" {
+    test "validates empty zero-field frame & rejects short, bad-magic, bad-version & bad-checksum frames" {
+        var frame = Span<u8>(stack: 32)
+        // ALV1 magic (0x31564C41), version=1, fieldCount=0, totalBytes=16
+        frame[0] = 0x41
+        frame[1] = 0x4C
+        frame[2] = 0x56
+        frame[3] = 0x31
+        frame[4] = 1
+        frame[8] = 16
+        let sum: u32 = VerifiedView.frameChecksum(frame, totalBytes: 16)
+        frame[12] = (sum & 0xFF) as u8
+        frame[13] = ((sum >> 8) & 0xFF) as u8
+        frame[14] = ((sum >> 16) & 0xFF) as u8
+        frame[15] = ((sum >> 24) & 0xFF) as u8
 
-    /// Initializes a writer reserving directory space for `maxFields` entries inside `out`.
-    pub static fun begin(maxFields: usize) -> BinaryViewWriter
-    spec {
-        effects no_alloc, no_recursion
-        requires maxFields <= 4096
-    } {
-        BinaryViewWriter(fieldCount: 0, maxFields: maxFields, payloadPos: 16 +% (maxFields *% 12))
-    }
+        let okView: VerifiedView = VerifiedView.validate(frame, length: 16)
+        expect(okView.isValid && okView.fieldCount == 0 && okView.totalBytes == 16)
+        expect(VerifiedView.validate(frame, length: 8).status == .frameTooShort)
+        expect(VerifiedView.validate(frame, length: 17).status == .lengthMismatch)
 
-    private static fun writeLE16(out: inout Span<u8>, at: usize, _ v: u16)
-    spec {
-        effects no_alloc, no_recursion
-        requires at <= 67_108_864 && at + 2 <= out.count
-    } {
-        out[at] = (v & 0xFF) as u8
-        out[at +% 1] = ((v >> 8) & 0xFF) as u8
-    }
-
-    private static fun writeLE32(out: inout Span<u8>, at: usize, _ v: u32)
-    spec {
-        effects no_alloc, no_recursion
-        requires at <= 67_108_864 && at + 4 <= out.count
-    } {
-        out[at] = (v & 0xFF) as u8
-        out[at +% 1] = ((v >> 8) & 0xFF) as u8
-        out[at +% 2] = ((v >> 16) & 0xFF) as u8
-        out[at +% 3] = ((v >> 24) & 0xFF) as u8
-    }
-
-    private static fun writeLE64(out: inout Span<u8>, at: usize, _ v: u64)
-    spec {
-        effects no_alloc, no_recursion
-        requires at <= 67_108_864 && at + 8 <= out.count
-    } {
-        BinaryViewWriter.writeLE32(&out, at: at, (v & 0xFFFF_FFFF) as u32)
-        BinaryViewWriter.writeLE32(&out, at: at +% 4, ((v >> 32) & 0xFFFF_FFFF) as u32)
-    }
-
-    private mutating fun writeEntry(out: inout Span<u8>, tag: u16, kind: u8, off: usize, len: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 67_108_864
-    } {
-        if self.fieldCount >= self.maxFields {
-            return false
-        }
-        let e: usize = 16 +% (self.fieldCount *% 12)
-        if e +% 12 > out.count {
-            return false
-        }
-        BinaryViewWriter.writeLE16(&out, at: e, tag)
-        out[e +% 2] = kind
-        out[e +% 3] = 0
-        BinaryViewWriter.writeLE32(&out, at: e +% 4, off as u32)
-        BinaryViewWriter.writeLE32(&out, at: e +% 8, len as u32)
-        self.fieldCount +%= 1
-        true
-    }
-
-    /// Appends an 8-byte aligned `u64` field.
-    pub mutating fun putU64(out: inout Span<u8>, tag: u16, _ value: u64) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 67_108_864
-    } {
-        let rem: usize = self.payloadPos & 7
-        let pad: usize = rem == 0 ? 0 : (8 -% rem)
-        let aligned: usize = self.payloadPos +% pad
-        if aligned > out.count || out.count -% aligned < 8 {
-            return false
-        }
-        for z in self.payloadPos..aligned {
-            out[z] = 0
-        }
-        BinaryViewWriter.writeLE64(&out, at: aligned, value)
-        if !self.writeEntry(&out, tag: tag, kind: BinaryFieldKind.u64Val, off: aligned, len: 8) {
-            return false
-        }
-        self.payloadPos = aligned +% 8
-        true
-    }
-
-    /// Appends a 1-byte `bool` field.
-    pub mutating fun putBool(out: inout Span<u8>, tag: u16, _ value: bool) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 67_108_864
-    } {
-        if self.payloadPos >= out.count {
-            return false
-        }
-        let off: usize = self.payloadPos
-        out[off] = value ? 1 : 0
-        if !self.writeEntry(&out, tag: tag, kind: BinaryFieldKind.boolVal, off: off, len: 1) {
-            return false
-        }
-        self.payloadPos = off +% 1
-        true
-    }
-
-    /// Appends a zero-copy byte slice field.
-    pub mutating fun putBytes(out: inout Span<u8>, tag: u16, _ bytes: Span<u8>) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 67_108_864 && bytes.count <= 67_108_864
-    } {
-        if self.payloadPos > out.count || out.count -% self.payloadPos < bytes.count {
-            return false
-        }
-        let off: usize = self.payloadPos
-        for i in 0..bytes.count {
-            out[off +% i] = bytes[i]
-        }
-        if !self.writeEntry(&out, tag: tag, kind: BinaryFieldKind.bytesVal, off: off, len: bytes.count) {
-            return false
-        }
-        self.payloadPos = off +% bytes.count
-        true
-    }
-
-    /// Finalizes the header + FNV-1a-32 checksum and returns total frame byte count (`0` on error).
-    pub fun finish(out: inout Span<u8>) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 67_108_864
-    } {
-        if self.fieldCount != self.maxFields || self.payloadPos < 16 || self.payloadPos > out.count {
-            return 0
-        }
-        BinaryViewWriter.writeLE32(&out, at: 0, 0x3156_4C41)
-        BinaryViewWriter.writeLE16(&out, at: 4, 1)
-        BinaryViewWriter.writeLE16(&out, at: 6, self.fieldCount as u16)
-        BinaryViewWriter.writeLE32(&out, at: 8, self.payloadPos as u32)
-        let sum: u32 = VerifiedView.frameChecksum(out, totalBytes: self.payloadPos)
-        BinaryViewWriter.writeLE32(&out, at: 12, sum)
-        self.payloadPos
-    }
-}
-
-suite "std.encoding.binary.verified_view — Zero-Copy Aligned Verified Binary Frame" {
-    test "round-trips aligned u64, bool & bytes zero-copy" {
-        var buf = Span<u8>(stack: 256)
-        var w = BinaryViewWriter.begin(maxFields: 3)
-        expect(w.putU64(&buf, tag: 1, 0xDEAD_BEEF_CAFE_BABE))
-        expect(w.putBool(&buf, tag: 2, true))
-        expect(w.putBytes(&buf, tag: 3, "al-zero-copy"))
-        let frameLen: usize = w.finish(&buf)
-        expect(frameLen > 52)
-
-        let view: VerifiedView = VerifiedView.validate(buf, length: frameLen)
-        expect(view.isValid)
-        expect(view.fieldCount == 3)
-        expect(view.totalBytes == frameLen)
-        expect(view.readU64(buf, index: 0) == 0xDEAD_BEEF_CAFE_BABE)
-        expect(view.readBool(buf, index: 1))
-        let sl: VerifiedSlice = view.readSlice(buf, index: 2)
-        expect(sl.ok)
-        expect(sl.length == 12)
-        expect(buf[sl.offset] == 'a')
-        expect(buf[sl.offset +% 11] == 'y')
-    }
-
-    test "rejects tampered checksum, short frames & bad magic fail-closed" {
-        var buf = Span<u8>(stack: 256)
-        var w = BinaryViewWriter.begin(maxFields: 1)
-        expect(w.putBytes(&buf, tag: 3, "al-zero-copy"))
-        let frameLen: usize = w.finish(&buf)
-        let sl: VerifiedSlice = VerifiedView.validate(buf, length: frameLen).readSlice(buf, index: 0)
-        buf[sl.offset] = 'X'
-        let badSum: VerifiedView = VerifiedView.validate(buf, length: frameLen)
-        expect(!badSum.isValid)
-        expect(badSum.status == .badChecksum)
-        expect(VerifiedView.validate(buf, length: 8).status == .frameTooShort)
-        buf[0] = 0
-        expect(VerifiedView.validate(buf, length: frameLen).status == .invalidMagic)
+        frame[15] ^= 1
+        expect(VerifiedView.validate(frame, length: 16).status == .badChecksum)
+        frame[4] = 2
+        expect(VerifiedView.validate(frame, length: 16).status == .invalidVersion)
+        frame[0] = 0
+        expect(VerifiedView.validate(frame, length: 16).status == .invalidMagic)
     }
 }

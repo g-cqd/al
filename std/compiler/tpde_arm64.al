@@ -2,7 +2,7 @@
 ///
 /// Closes `AL-SEC-28`, `AL-SEC-29`, `AL-BUG-30`, `AL-BUG-31`, and `AL-BUG-32`:
 /// - Width-exact 32/64-bit encodings (`sf` bit 31) and **`ASRV`** (`0x9AC0_2800` / `0x1AC0_2800`) for signed `>>`
-///   vs **`LSRV`** (`0x9AC0_2400` / `0x1AC0_2400`) for unsigned `>>` (fixes silent wrong answers on negative ints!).
+///   vs **`LSRV`** (`0x9AC0_2400` / `0x1AC0_2400`) for unsigned `>>` (fixes silent wrong answers on negative ints).
 /// - Checked `ADDS`/`SUBS` + `B.VC +8` + `BRK #1` overflow traps unless `FLAG_PROVEN_NO_OVF` is set.
 /// - `O(N)` last-use caller-saved register recycler (`x0..x15`) + forward branch patching.
 /// - Behavioral-subtyping `SeamTable` hot-patch guard & Epoch-QSBR page retirement reclamation.
@@ -121,7 +121,7 @@ pub struct SeamTable: Sendable {
     /// - ABI signature hash must match (`oldAbiHash == newAbiHash`);
     /// - New effects must be a subset of old effects (`(newEffects & (~oldEffects)) == 0`);
     /// - Precondition may only weaken (`preImplied`), postcondition may only strengthen (`postImplied`);
-    /// - If struct layout changed (`oldLayoutHash != newLayoutHash`), a verified migration lens is mandatory!
+    /// - If struct layout changed (`oldLayoutHash != newLayoutHash`), a verified migration lens is mandatory.
     pub static fun canHotPatch(
         oldAbiHash: u64,
         newAbiHash: u64,
@@ -146,7 +146,7 @@ pub struct SeamTable: Sendable {
     }
 
     /// Epoch-QSBR page reclamation (`AL-BUG-30`): counts & zeroes retired executable page entries
-    /// whose retirement epoch `retiredEpoch[i] < minActiveReaderEpoch` so zero JIT pages leak!
+    /// whose retirement epoch `retiredEpoch[i] < minActiveReaderEpoch` so zero JIT pages leak.
     pub static fun reclaimRetired(
         minActiveReaderEpoch: u64,
         retiredEpoch: inout Span<u64>,
@@ -180,7 +180,7 @@ suite "std.compiler.tpde_arm64 — Pure-al TPDE ARM64 Encoder & Seam Hot-Patch S
         let encOk: bool = ok1 && ok2 && ok3 && ok4
             && code[0] == 0x9AC1_2800 && code[1] == 0x9AC1_2402
             && code[3] == 0x5400_0047 && code[4] == 0xD420_0020 && code[5] == 0x1400_0001
-        // Register recycler frees and reuses r0 without exhausting 16-reg pool!
+        // Register recycler frees and reuses r0 without exhausting 16-reg pool.
         var mask: Span<u32> = [0xFFFF]
         let r0: u32 = TpdeArm64.allocReg(&mask)
         let r1: u32 = TpdeArm64.allocReg(&mask)

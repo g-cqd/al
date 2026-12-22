@@ -92,7 +92,7 @@ pub struct CdclEngine: Sendable {
         }
         let newCid: u32 = CdclAnalyze.addLearntClause(learnt, lCount: lCount, lbd: lbd, &cLits, &cMeta, &wHead, &wArena, &st)
         if newCid == 0xFFFF_FFFF {
-            // Arena full: restart to level 0, compact clause database, and retry once!
+            // Arena full: restart to level 0, compact clause database, and retry once.
             CdclBcp.backtrackTo(targetLevel: 0, &vBytes, &vData, &st)
             CdclAnalyze.reduceDatabase(origClauses: origClauses, &cLits, &cMeta, &wHead, &wArena, &st)
             let retryCid: u32 = CdclAnalyze.addLearntClause(learnt, lCount: lCount, lbd: lbd, &cLits, &cMeta, &wHead, &wArena, &st)

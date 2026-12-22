@@ -228,7 +228,9 @@ pub struct CmdBenchRunner: Sendable {
         var failed: usize = 0
         for i in 0..r {
             let s: CmdRunSample = CmdBenchRunner.runOnce(command)
-            if !s.succeeded { failed = failed +% 1 }
+            if !s.succeeded {
+                failed = failed +% 1
+            }
             sWall[i] = (s.wallNs as f64) / 1_000_000.0
             sCpu[i] = (s.cpuTotalNs as f64) / 1_000_000.0
             sCpuPct[i] = s.cpuUtilizationPct
@@ -255,7 +257,7 @@ pub struct CmdBenchRunner: Sendable {
     }
 
     /// Runs `command` with optional external allocator interposition (`interposeLib` path); timing runs uninstrumented
-    /// so interposer overhead never biases latency, then captures external allocs/bytes in a dedicated probe pass!
+    /// so interposer overhead never biases latency, then captures external allocs/bytes in a dedicated probe pass.
     pub static fun runWithInterpose(_ config: CmdBenchConfig, _ command: Str, interposeLib: Str) -> CmdBenchResult {
         let base: CmdBenchResult = CmdBenchRunner.run(config, command)
         var ext: Span<f64> = [-1.0, -1.0]

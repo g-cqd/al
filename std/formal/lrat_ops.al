@@ -92,7 +92,7 @@ pub struct LratOps: Sendable {
     }
 
     /// Evaluates one hinted clause at `cnf[start..)` under `assign`.
-    /// Returns `0` = invalid/not-unit, `1` = propagated unit, `2` = conflict (derived empty!).
+    /// Returns `0` = invalid/not-unit, `1` = propagated unit, `2` = conflict (derived empty).
     pub static fun applyHintClause(
         _ cnf: Span<u32>,
         start: usize,

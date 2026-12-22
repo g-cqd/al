@@ -273,12 +273,16 @@ suite "HTTP1Scanner Header Parsing & Smuggling Defenses" {
         )
         var hdrs = Span<u64>(stack: 8)
         var meta = Span<u64>(stack: 9)
-        for k in 0..9 { meta[k] = 0 }
+        for k in 0..9 {
+            meta[k] = 0
+        }
         let rc: u32 = HTTP1Scanner.parseHeaders(valid, from: 0, limit: valid.count, limits: lim, &hdrs, &meta)
         expect(rc == HTTPError.ok && meta[0] == 2 && meta[4] == 42 && meta[6] == valid.count as u64)
 
         let fold: Span<u8> = "Host: a\r\n continued\r\n\r\n"
-        for k in 0..9 { meta[k] = 0 }
+        for k in 0..9 {
+            meta[k] = 0
+        }
         expect(HTTP1Scanner.parseHeaders(fold, from: 0, limit: fold.count, limits: lim, &hdrs, &meta) == HTTPError.obsoleteLineFold)
     }
 }

@@ -187,7 +187,7 @@ pub struct JSONQuery: Sendable {
         var node: usize = 0
         var position: usize = 1
         for _ in 0..(pointerLength + 1) invariant position >= 1 && position <= pointerLength + 1 && node <= tape.count {
-            // one reference token: pointer[position .. end), unescaped `~1` -> `/`, `~0` -> `~` (other `~x` stay as written)
+            // one reference token: pointer[position . end), unescaped `~1` -> `/`, `~0` -> `~` (other `~x` stay as written)
             var end: usize = position
             for end < pointerLength && pointer[end] != '/' invariant end >= position && end <= pointerLength limit pointerLength - end + 1 {
                 end += 1

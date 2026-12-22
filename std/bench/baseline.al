@@ -179,10 +179,18 @@ pub struct BenchBaseline: Sendable {
         let da: f64 = BenchBaseline.pctDelta(base: base.allocsPerOp, cand: cand.allocsPerOp)
         let de: f64 = BenchBaseline.pctDelta(base: base.energyMedian, cand: cand.energyMedian)
         var mask: u32 = 0
-        if thresholds.maxTimePct >= 0.0 && dt > thresholds.maxTimePct { mask = mask | 1 }
-        if thresholds.maxInstrPct >= 0.0 && di > thresholds.maxInstrPct { mask = mask | 2 }
-        if thresholds.maxAllocPct >= 0.0 && da > thresholds.maxAllocPct { mask = mask | 4 }
-        if thresholds.maxEnergyPct >= 0.0 && de > thresholds.maxEnergyPct { mask = mask | 8 }
+        if thresholds.maxTimePct >= 0.0 && dt > thresholds.maxTimePct {
+            mask = mask | 1
+        }
+        if thresholds.maxInstrPct >= 0.0 && di > thresholds.maxInstrPct {
+            mask = mask | 2
+        }
+        if thresholds.maxAllocPct >= 0.0 && da > thresholds.maxAllocPct {
+            mask = mask | 4
+        }
+        if thresholds.maxEnergyPct >= 0.0 && de > thresholds.maxEnergyPct {
+            mask = mask | 8
+        }
         BaselineDiff(
             timeDeltaPct: dt,
             instrDeltaPct: di,

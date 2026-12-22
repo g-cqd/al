@@ -47,7 +47,7 @@ pub struct VectorFlattener: Sendable {
         flipY ? (oy - y * scale) : (y * scale + oy)
     }
 
-    /// Emits flattened pixel-space edges for contour `contourIdx` of `outline` (supports line, quad, and cubic!).
+    /// Emits flattened pixel-space edges for contour `contourIdx` of `outline` (supports line, quad, and cubic).
     pub static fun flattenContour(
         _ outline: VectorOutline,
         _ scratch: GlyphRasterScratch,
@@ -173,7 +173,7 @@ pub struct VectorFlattener: Sendable {
     }
 
     /// Expands a `DrawOn` / `DrawOff` centerline contour trimmed to normalized `[trimStart, trimEnd]` (`0.0..1.0`)
-    /// into stroke ribbon edges inside `scratch` (uniform arc-length speed!).
+    /// into stroke ribbon edges inside `scratch` (uniform arc-length speed).
     pub static fun flattenTrimmedCenterline(
         _ outline: VectorOutline,
         _ scratch: GlyphRasterScratch,

@@ -109,7 +109,7 @@ pub struct SmoothScrollAxis {
         }
     }
 
-    /// Directly drags content by `delta` points (pointer/touch drag) — scrolls 1:1 immediately whenever scroll is possible!
+    /// Directly drags content by `delta` points (pointer/touch drag) — scrolls 1:1 immediately whenever scroll is possible.
     pub mutating fun dragBy(delta: f32, dt: f32, maxScroll: f32, viewportExtent: f32) {
         if self.config.scrollDisabled {
             return

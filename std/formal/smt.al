@@ -4,7 +4,7 @@
 /// - Tseitin CNF gate encoders (`and`, `or`, `xor`, `not`, `eq`, `add` ripple-carry, `ult`/`ule` comparators)
 /// - Word-level constant folding & interval pre-solver
 /// - Direct integration with `al.std.formal.sat.SatSolver` (`proven`) for SAT/UNSAT verdicts and
-///   concrete bit-vector counterexample model extraction (`ExVerus`-style witness values)!
+///   concrete bit-vector counterexample model extraction (`ExVerus`-style witness values).
 proven mod al.std.formal.smt
 
 use al.std.formal.sat

@@ -1,7 +1,7 @@
 /// Showcase Script 1 (`examples/scripts/repo_audit.al`) — Python-like scripting with native `-O2` speed & 100% safety.
 ///
 /// Uses `std/process` (zero-shell `Process.run` + `ProcessPipeline.pipe2`), `std/io/{file,path,stdio}`,
-/// and `std/encoding/json/codec` (`JSONEncoder` + `JSONCodec`) to run a live repo check and emit a JSON summary!
+/// and `std/encoding/json/codec` (`JSONEncoder` + `JSONCodec`) to run a live repo check and emit a JSON summary.
 proven mod examples.scripts.repo_audit
 
 use al.std.encoding.json.codec

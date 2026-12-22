@@ -154,7 +154,9 @@ suite "CPUBlur Separable Box Blur & Pre-Shade" {
     test "boxBlurHPixels, boxBlurVPixels, and preShadePixels operate via *u32 / inout *u32 pointers" {
         var src = Span<u32>(stack: 16)
         var dst = Span<u32>(stack: 16)
-        for i in 0..16 { src[i] = 0x4080_C0FF }
+        for i in 0..16 {
+            src[i] = 0x4080_C0FF
+        }
         unsafe {
             var srcPtr = src.rawPtr
             var dstPtr = dst.rawPtr
