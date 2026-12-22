@@ -119,6 +119,7 @@ SUITES=(
     std/io/file.al
     std/io/atomic_file.al
     std/io/path.al
+    std/process/pipeline.al
     std/process/posix.al
     std/process/process.al
     std/process/types.al

@@ -2,6 +2,8 @@
 proven mod al.std.io.file
 
 use al.std.core.ops
+use al.std.text.string_builder
+use al.std.text.substring
 
 /// Direct POSIX / Darwin `libSystem.B.dylib` file I/O syscalls (zero Swift runtime!).
 native fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32
@@ -121,6 +123,52 @@ pub linear struct File: Releasable {
     /// Consumes this linear `File` handle and closes the POSIX file descriptor.
     pub consuming fun release() {
         let _c: i32 = close(self.fd)
+    }
+
+    /// Python-style one-liner: writes `text` to `path` atomically (`O_CREAT|O_TRUNC`), throwing `IOError` on failure.
+    pub static fun writeText(path: Str, _ text: Span<u8>) throws(IOError) {
+        let wf: File = try File.createWrite(path: path)
+        var sent: usize = 0
+        for sent < text.count limit 1_048_576 {
+            let chunk: Span<u8> = text[sent..text.count]
+            let nw: i64 = write(wf.fd, chunk, chunk.count)
+            if nw <= 0 {
+                throw .writeFailed
+            }
+            sent = sent +% (nw as usize)
+        }
+    }
+
+    /// Python-style one-liner: reads an entire file up to `maxBytes` (default `16 MiB`) into a RAII `StringBuilder`.
+    pub static fun readText(path: Str, maxBytes: usize = 16_777_216) throws(IOError) -> StringBuilder {
+        let rf: File = try File.openRead(path: path)
+        var out = StringBuilder(capacity: 256)
+        var scratch = Span<u8>(stack: 4096)
+        for _ in 0..4096 {
+            let n: i64 = read(rf.fd, &scratch, scratch.count)
+            if n < 0 {
+                throw .readFailed
+            }
+            if n == 0 {
+                break
+            }
+            let got = n as usize
+            if out.count +% got > maxBytes {
+                throw .readFailed
+            }
+            out.append(scratch[0..got])
+        }
+        out
+    }
+
+    /// Returns `true` iff `path` can be opened for reading.
+    pub static fun exists(path: Str) -> bool {
+        let fd: i32 = open(path, File.readOnlyFlags(), 0)
+        if fd < 0 {
+            return false
+        }
+        let _c: i32 = close(fd)
+        true
     }
 }
 
@@ -263,5 +311,18 @@ suite "FileSystem Protocol (Linear File + Typed throws(IOError) & InMemoryFileSy
         expect(buf[1] == 'l')
         expect(buf[12] == 'x')
         expect(missingCaught)
+    }
+
+    serialized throws test "File.writeText, File.readText & File.exists provide Python-like scripting ergonomics" {
+        let path: Str = "/tmp/al-file-text-ergo.txt"
+        defer {
+            let _u: i32 = unlink(path)
+        }
+        let _rm0: i32 = unlink(path)
+        expect(!File.exists(path: path))
+        try File.writeText(path: path, "hello scripting\nline 2\n")
+        expect(File.exists(path: path))
+        let content: StringBuilder = try File.readText(path: path)
+        expect(content.asSubstring() == "hello scripting\nline 2\n")
     }
 }

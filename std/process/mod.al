@@ -10,3 +10,4 @@ proven mod al.std.process
 pub use al.std.process.types
 pub use al.std.process.posix
 pub use al.std.process.process
+pub use al.std.process.pipeline
