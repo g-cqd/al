@@ -219,6 +219,43 @@ function activate(context) {
     }
   });
 
+  const renameProvider = vscode.languages.registerRenameProvider(alSelector, {
+    async provideRenameEdits(doc, position, newName) {
+      if (!lspClient) return undefined;
+      const res = await lspClient.request("textDocument/rename", {
+        textDocument: { uri: doc.uri.toString() },
+        position: { line: position.line, character: position.character },
+        newName
+      });
+      if (!res || !res.changes) return undefined;
+      const wsEdit = new vscode.WorkspaceEdit();
+      for (const [uriStr, edits] of Object.entries(res.changes)) {
+        const uri = vscode.Uri.parse(uriStr);
+        for (const ed of edits) {
+          const r = new vscode.Range(ed.range.start.line, ed.range.start.character, ed.range.end.line, ed.range.end.character);
+          wsEdit.replace(uri, r, ed.newText);
+        }
+      }
+      return wsEdit;
+    }
+  });
+
+  const codeLensProvider = vscode.languages.registerCodeLensProvider(alSelector, {
+    async provideCodeLenses(doc) {
+      if (!lspClient) return [];
+      const res = await lspClient.request("textDocument/codeLens", {
+        textDocument: { uri: doc.uri.toString() }
+      });
+      if (!Array.isArray(res)) return [];
+      const cmdMap = { "al.verify": "al.verifyFile", "al.test": "al.testFile" };
+      return res.map((cl) => {
+        const r = new vscode.Range(cl.range.start.line, cl.range.start.character, cl.range.end.line, cl.range.end.character);
+        const cmd = cl.command ? { title: cl.command.title, command: cmdMap[cl.command.command] || cl.command.command } : undefined;
+        return new vscode.CodeLens(r, cmd);
+      });
+    }
+  });
+
   const completionProvider = vscode.languages.registerCompletionItemProvider(
     alSelector,
     {
@@ -386,6 +423,8 @@ function activate(context) {
     semanticProvider,
     symProvider,
     formattingProvider,
+    renameProvider,
+    codeLensProvider,
     completionProvider,
     signatureProvider,
     codeLensProvider,

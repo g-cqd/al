@@ -78,20 +78,24 @@ else
     fail "3. al cert-ct S-box unexpected (rc=$rc): $out"
 fi
 
-# 4. al doc extracts Markdown documentation cleanly
-if out="$("$AL_BIN" doc "$ROOT/std/crypto/constant_time.al" -o "$TMP/ct_doc.md" 2>&1)" \
+# 4. al doc emits BOTH Markdown (-o *.md) and searchable HTML5 (-o *.html) with /// comments
+if out_md="$("$AL_BIN" doc "$ROOT/std/crypto/constant_time.al" -o "$TMP/ct_doc.md" 2>&1)" \
     && grep -q "^# al API Documentation" "$TMP/ct_doc.md" \
-    && grep -q "ConstantTime" "$TMP/ct_doc.md"; then
-    ok "4. al doc emits Markdown API documentation with /// comments"
+    && grep -q "ConstantTime" "$TMP/ct_doc.md" \
+    && out_html="$("$AL_BIN" doc "$ROOT/std/crypto/constant_time.al" -o "$TMP/ct_doc.html" 2>&1)" \
+    && grep -q '<!doctype html>' "$TMP/ct_doc.html" \
+    && grep -q 'id="q"' "$TMP/ct_doc.html"; then
+    ok "4. al doc emits Markdown (-o *.md) AND searchable HTML5 (-o *.html)"
 else
-    fail "4. al doc failed: $out"
+    fail "4. al doc failed: md=$out_md html=$out_html"
 fi
 
-# 5. al mutate reports proven modules, specs, and operator mutation sites
+# 5. al mutate reports MutDafny spec-clause census AND executable kill score
 if out="$(cd "$ROOT" && "$AL_BIN" mutate --auto compiler/verify/proof_token.al 2>&1)" \
     && printf '%s' "$out" | grep -q "al-pure-mutate:" \
-    && printf '%s' "$out" | grep -q "op-mutants"; then
-    ok "5. al mutate reports MutDafny spec-clause & operator mutation census"
+    && printf '%s' "$out" | grep -q "op-mutants" \
+    && printf '%s' "$out" | grep -q "killed"; then
+    ok "5. al mutate reports MutDafny census + executable FormalSAT kill-score"
 else
     fail "5. al mutate failed: $out"
 fi
@@ -111,17 +115,18 @@ else
     fail "6. al format -i changed canonical source or failed"
 fi
 
-# 7. al lsp 1.2 live LSP 3.17 JSON-RPC session: initialize, didOpen, documentSymbol, semantic hover, definition, formatting, parse error diag, shutdown, exit
-if python3 - "$AL_BIN" <<'PY'
+# 7. al lsp 1.3 live LSP 3.17 JSON-RPC session: initialize, didOpen, documentSymbol, semantic hover, definition, completion, rename, codeLens, formatting, parse diag, shutdown, exit
+if python3 - "$AL_BIN" "$ROOT" <<'PY'
 import json, subprocess, sys
 
-al_bin = sys.argv[1]
+al_bin, root = sys.argv[1], sys.argv[2]
 def frame(obj):
     body = json.dumps(obj).encode("utf-8")
     return f"Content-Length: {len(body)}\r\n\r\n".encode("ascii") + body
 
+demo_uri = f"file://{root}/demo.al"
 clean_src = (
-    "mod demo\n"
+    "proven mod demo\n"
     "/// Adds two signed 32-bit integers.\n"
     "pub fun addPair(_ a: i32, _ b: i32) -> i32 {\n"
     "    a +% b\n"
@@ -132,37 +137,44 @@ clean_src = (
     "pub fun caller() -> i32 {\n"
     "    addPair(1, 2)\n"
     "}\n"
+    "test \"smoke\" { expect(addPair(1, 2) == 3) }\n"
 )
 broken_src = "mod broken\npub fun bad( -> i32 {\n    1\n"
 
 msgs = b"".join([
-    frame({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"processId": None, "rootUri": None, "capabilities": {}}}),
-    frame({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": "file:///tmp/demo.al", "languageId": "al", "version": 1, "text": clean_src}}}),
-    frame({"jsonrpc": "2.0", "id": 2, "method": "textDocument/documentSymbol", "params": {"textDocument": {"uri": "file:///tmp/demo.al"}}}),
-    frame({"jsonrpc": "2.0", "id": 3, "method": "textDocument/hover", "params": {"textDocument": {"uri": "file:///tmp/demo.al"}, "position": {"line": 2, "character": 10}}}),
-    frame({"jsonrpc": "2.0", "id": 4, "method": "textDocument/definition", "params": {"textDocument": {"uri": "file:///tmp/demo.al"}, "position": {"line": 9, "character": 6}}}),
-    frame({"jsonrpc": "2.0", "id": 5, "method": "textDocument/formatting", "params": {"textDocument": {"uri": "file:///tmp/demo.al"}, "options": {"tabSize": 4, "insertSpaces": True}}}),
+    frame({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"processId": None, "rootUri": f"file://{root}", "capabilities": {}}}),
+    frame({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": demo_uri, "languageId": "al", "version": 1, "text": clean_src}}}),
+    frame({"jsonrpc": "2.0", "id": 2, "method": "textDocument/documentSymbol", "params": {"textDocument": {"uri": demo_uri}}}),
+    frame({"jsonrpc": "2.0", "id": 3, "method": "textDocument/hover", "params": {"textDocument": {"uri": demo_uri}, "position": {"line": 2, "character": 10}}}),
+    frame({"jsonrpc": "2.0", "id": 4, "method": "textDocument/definition", "params": {"textDocument": {"uri": demo_uri}, "position": {"line": 9, "character": 6}}}),
+    frame({"jsonrpc": "2.0", "id": 5, "method": "textDocument/formatting", "params": {"textDocument": {"uri": demo_uri}, "options": {"tabSize": 4, "insertSpaces": True}}}),
+    frame({"jsonrpc": "2.0", "id": 6, "method": "textDocument/completion", "params": {"textDocument": {"uri": demo_uri}, "position": {"line": 9, "character": 7}}}),
+    frame({"jsonrpc": "2.0", "id": 7, "method": "textDocument/rename", "params": {"textDocument": {"uri": demo_uri}, "position": {"line": 2, "character": 10}, "newName": "sumPair"}}),
+    frame({"jsonrpc": "2.0", "id": 8, "method": "textDocument/codeLens", "params": {"textDocument": {"uri": demo_uri}}}),
     frame({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": "file:///tmp/broken.al", "languageId": "al", "version": 1, "text": broken_src}}}),
-    frame({"jsonrpc": "2.0", "id": 6, "method": "shutdown", "params": None}),
+    frame({"jsonrpc": "2.0", "id": 9, "method": "shutdown", "params": None}),
     frame({"jsonrpc": "2.0", "method": "exit", "params": None}),
 ])
 
 p = subprocess.run([al_bin, "lsp"], input=msgs, capture_output=True, timeout=10)
 out = p.stdout.decode("utf-8", errors="replace")
 assert p.returncode == 0, f"rc={p.returncode}"
-assert '"id":1' in out and '"al-pure-lsp"' in out, f"missing initialize: {out}"
-assert '"textDocument/publishDiagnostics"' in out and '"file:///tmp/demo.al"' in out, f"missing clean diags: {out}"
+assert '"id":1' in out and '"al-pure-lsp"' in out and '"version":"1.3"' in out, f"missing initialize 1.3: {out}"
+assert '"textDocument/publishDiagnostics"' in out and demo_uri in out, f"missing clean diags: {out}"
 assert '"id":2' in out and '"addPair"' in out and '"BoxedVal"' in out, f"missing documentSymbol: {out}"
 assert '"id":3' in out and 'Adds two signed 32-bit integers.' in out, f"missing semantic hover doc: {out}"
-assert '"id":4' in out and '"uri":"file:///tmp/demo.al"' in out and '"line":2' in out, f"missing definition: {out}"
+assert '"id":4' in out and f'"uri":"{demo_uri}"' in out and '"line":2' in out, f"missing definition: {out}"
 assert '"id":5' in out and '"newText":' in out, f"missing formatting TextEdit: {out}"
+assert '"id":6' in out and '"label":"addPair"' in out, f"missing completion: {out}"
+assert '"id":7' in out and '"newText":"sumPair"' in out, f"missing rename WorkspaceEdit: {out}"
+assert '"id":8' in out and '"al.verify"' in out and '"al.test"' in out, f"missing codeLens: {out}"
 assert '"file:///tmp/broken.al"' in out and '"severity":1' in out, f"missing severity-1 parse error diag: {out}"
-assert '"id":6' in out and '"result":null' in out, f"missing shutdown: {out}"
+assert '"id":9' in out and '"result":null' in out, f"missing shutdown: {out}"
 PY
 then
-    ok "7. al lsp 1.2 semantic JSON-RPC (documentSymbol, /// hover, definition, formatting, parse diag)"
+    ok "7. al lsp 1.3 semantic JSON-RPC (symbol, /// hover, def, fmt, completion, rename, codeLens, parse diag)"
 else
-    fail "7. al lsp 1.2 E2E session failed"
+    fail "7. al lsp 1.3 E2E session failed"
 fi
 
 # 8. --whole-program single-thread atomic demotion enabled (0 thread spawns proven)
