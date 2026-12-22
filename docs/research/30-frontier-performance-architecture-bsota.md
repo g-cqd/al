@@ -3,7 +3,15 @@
 - **Date:** 2026-12-22
 - **Study ID:** `30-frontier-performance-architecture-bsota`
 - **Thesis:** Standard proof-carrying LLVM flags (`nuw`, `noalias`, bounds-check elision — Study [`29-*`](29-proof-carrying-optimizations-bsota-5pass.md)) close the final `3–10%` gap to `-O3` C/C++/Swift. Going **`2×–16×` faster than `-O3` C, C++, Rust, Go, Zig, and Swift** requires attacking **five deeper hardware & ABI bottlenecks** that conventional compilers cannot touch safely: **(1) Memory-Level Parallelism (MSHR saturation), (2) Data-Layout Compression (Invariant Niche-Tag Packing & Proof-Verified AoS→SoA), (3) Equivalence-Certified SIMD/PMULL Idiom Lifting, (4) Zero-Global Register `throws(E)` + Compact Exact-Size ABI + `preserve_most` Cold Outlining, and (5) Zero-Config In-Process ORC-LLJIT Auto-PGO + Escape-Proven Heap-to-Stack Elision**.
-- **Environment:** Apple M2 Pro (macOS 27.2, `arm64`), Homebrew LLVM/Clang `23.1.4`, `build/al` Stage-2 pure-`al` compiler, `build/al-bench`. Every prototype below was compiled at `-O3 -mcpu=native`, measured over 7 rounds (median), and verified **100% bit-for-bit identical** to the scalar baseline.
+- **Companion Docs:** [`04-frontier-beyond-sota-architecture.md`](04-frontier-beyond-sota-architecture.md) · [`11-breakthrough-d-proof-gated-ub.md`](11-breakthrough-d-proof-gated-ub.md) · [`28-stdlib-scripting-bsota-5pass.md`](28-stdlib-scripting-bsota-5pass.md) · [`29-proof-carrying-optimizations-bsota-5pass.md`](29-proof-carrying-optimizations-bsota-5pass.md) · [`31-universal-binary-acceleration-bsota-5pass.md`](31-universal-binary-acceleration-bsota-5pass.md)
+- **Shipped Pure-`al` Frontier Stdlib Primitives (`thread-13`, `3170c233` & `dc683150`, all `proven mod`, `0` lint, `0` verify errors):**
+  - [`std/compiler/proof_opt.al`](../../std/compiler/proof_opt.al) (`ProofOpt.nicheSentinel`, PCO-1..8 certificate evaluators)
+  - [`std/compiler/pco_lower.al`](../../std/compiler/pco_lower.al) (lowering bridge to `TpdeArm64`, `TpdeX86_64`, `WasmEmitter`, 4-way `reduceAddModQ`)
+  - [`std/core/batch_lookup.al`](../../std/core/batch_lookup.al) (MSHR 8-way `lowerBoundBatch8`, `getBatch8`, `sumSoAInRange`)
+  - [`std/core/eytzinger.al`](../../std/core/eytzinger.al) (non-recursive Eytzinger BFS layout + branchless `lowerBound` + 8-way `lowerBoundBatch8`)
+  - [`std/core/niche_pack.al`](../../std/core/niche_pack.al) (4-byte invariant-niche `NichePackedU32`)
+  - [`std/text/log_scan.al`](../../std/text/log_scan.al) (dual-verified `Simd16<u8>` vs scalar `LogScan` + zero-alloc `triageLines`)
+  - [`examples/frontier_perf_demo.al`](../../examples/frontier_perf_demo.al) (end-to-end native AOT showcase, `16/16` examples PASS)
 
 ---
 
