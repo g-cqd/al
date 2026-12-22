@@ -1,7 +1,7 @@
 /// Pure-`al` flat De Bruijn MLTT term arena & `β`/`ι` WHNF reduction engine (`std/formal/kernel_term.al`).
 ///
 /// Foundation for the predicative Martin-Löf Type Theory kernel in `al.std.formal.kernel`.
-safe mod al.std.formal.kernel_term
+proven mod al.std.formal.kernel_term
 
 /// Term-node kind tags for the flat MLTT arena (`4` `u32` words per node: `[tag, a, b, c]`).
 pub struct TermTag: Sendable {

@@ -2,7 +2,7 @@
 ///
 /// Uses iterative Tarjan SCC (`al.std.formal.liveness_scc.LivenessScc`) plus Emerson-Lei strong-fairness
 /// sub-SCC pruning so fair bad sub-cycles inside maximal SCCs are always detected accurately.
-safe mod al.std.formal.liveness
+proven mod al.std.formal.liveness
 
 use al.std.formal.liveness_scc
 

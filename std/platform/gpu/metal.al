@@ -1,5 +1,5 @@
 /// Apple Silicon Metal GPU compute geometry, 16 KiB page alignment, 1D/2D/GEMM dispatch (`Metal`), and deterministic CPU reference fallback (`CPUReferenceDevice`).
-mod al.std.platform.gpu.metal
+proven mod al.std.platform.gpu.metal
 
 use al.std.core.ops
 use al.std.platform.gpu.device

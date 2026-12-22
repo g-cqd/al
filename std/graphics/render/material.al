@@ -1,6 +1,6 @@
 /// Declarative Component Surface Material Styles (`al.std.graphics.render.material`) —
 /// primary type `SurfaceMaterial` usable across CPU (`CPUMaterialRenderer`) and GPU (`View.material`) views.
-mod al.std.graphics.render.material
+proven mod al.std.graphics.render.material
 
 use al.std.graphics.render.glass_style
 use al.std.graphics.render.window_style

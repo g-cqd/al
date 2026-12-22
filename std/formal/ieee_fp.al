@@ -5,7 +5,7 @@
 /// - All 5 IEEE-754 rounding modes (`RNE`, `RNA`, `RTP`, `RTN`, `RTZ`) on exact significand + guard/round/sticky bits,
 /// - Bit-exact `f32` IEEE-754 multiplication (`mulF32`) and addition (`addF32`) with arbitrary rounding mode,
 /// - Sound outward-rounded `FpErrorInterval` with optional GPU `--ftz` subnormal flush-to-zero floor (`2^-126` for `f32`, `2^-14` for `f16`).
-safe mod al.std.formal.ieee_fp
+proven mod al.std.formal.ieee_fp
 
 /// IEEE-754 rounding mode tags (`QF_FP` standard).
 pub struct FpRounding: Sendable {

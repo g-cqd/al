@@ -1,5 +1,5 @@
 /// Pure-`al` SMT-LIB2 Boolean/bitvector blasters, Ackermannization & model extractor (`std/formal/smt_blast_ops.al`).
-safe mod al.std.formal.smt_blast_ops
+proven mod al.std.formal.smt_blast_ops
 
 use al.std.formal.smt_blast
 

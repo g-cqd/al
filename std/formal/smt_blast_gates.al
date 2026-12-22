@@ -1,5 +1,5 @@
 /// Pure-`al` Tseitin CNF gate primitives and bitvector add/sub/compare circuits (`std/formal/smt_blast_gates.al`).
-safe mod al.std.formal.smt_blast_gates
+proven mod al.std.formal.smt_blast_gates
 
 /// Public struct `SmtGates`.
 pub struct SmtGates: Sendable {

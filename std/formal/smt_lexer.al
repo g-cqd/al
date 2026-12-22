@@ -1,5 +1,5 @@
 /// Pure-`al` SMT-LIB2 S-expression lexer, numeral decoders, sort & opcode recognizers (`std/formal/smt_lexer.al`).
-safe mod al.std.formal.smt_lexer
+proven mod al.std.formal.smt_lexer
 
 /// Zero-allocation SMT-LIB2 tokenizer, 64/128-bit literal decoders, and opcode tables for [[SmtParser]].
 pub struct SmtLexer: Sendable {

@@ -1,5 +1,5 @@
 /// First-class portable 128-bit hardware SIMD vectors (`Simd2<u64>`, `Simd4<u32>`, `Simd4<f32>` FMA, `Simd16<u8>`).
-mod al.std.math.simd
+proven mod al.std.math.simd
 
 /// Verified dual-body `target(scalar)` + `target(neon)` + `target(avx2)` + `target(avx512)`
 /// 64-bit mixing kernel (proven QF_BV bit-equivalent across all targets).

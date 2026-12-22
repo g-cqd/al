@@ -3,7 +3,7 @@
 /// Closes `AL-SEC-08`: computes two-sample Welch's `t`-statistic across randomized class-A/class-B
 /// cycle timing samples with 5-crop outlier trimming (`max_ct_welch_t = 4.5`) and mandatory positive
 /// leaky control validation so E-core noise or untrimmed outliers can never cause a false PASS!
-safe mod al.std.tools.harness
+proven mod al.std.tools.harness
 
 /// Pure-`al` Welford online variance & Welch's `t`-test constant-time leak detector (`AL-SEC-08`).
 pub struct DudectStats: Sendable {

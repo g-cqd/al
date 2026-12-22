@@ -1,5 +1,5 @@
 /// Pure-`al` Tseitin CNF gate & arbitrary-width bitvector (1..260 bits) circuit encoder.
-safe mod al.std.formal.smt_blast
+proven mod al.std.formal.smt_blast
 
 use al.std.formal.smt_blast_div
 use al.std.formal.smt_blast_gates

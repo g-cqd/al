@@ -1,6 +1,6 @@
 /// Optical Glass & Backdrop Blur Equations (`al.std.graphics.render.glass_style`) —
 /// primary type `ClearGlassStyle` plus support type `BlurRecipe`.
-mod al.std.graphics.render.glass_style
+proven mod al.std.graphics.render.glass_style
 
 use al.std.math.float_math
 

@@ -431,3 +431,24 @@ pub linear struct FontAtlas {
         unsafe { FontAtlasStore.resetCache(self.header) }
     }
 }
+
+suite "FontAtlas CPU TrueType rasterizer" {
+    throws test "rasterizes system font glyph 'A', hits cache on repeat, and reports dirty byte range" {
+        if Target.os != .macOS {
+            return
+        }
+        let data: FontData = try FontCatalog.load(.system)
+        let face: FontFace = try FontFace.parse(consume data)
+        let atlas = FontAtlas(consume face, width: 256, height: 256)
+        defer {
+            atlas.release()
+        }
+        let g1: BakedGlyph = atlas.glyph(codePoint: 'A' as u32, pixelSize: 24)
+        let dirty1: u64 = atlas.takeDirtyByteRange()
+        let g2: BakedGlyph = atlas.glyph(codePoint: 'A' as u32, pixelSize: 24)
+        let dirty2: u64 = atlas.takeDirtyByteRange()
+        expect(g1.width > 0 && g1.height > 0 && g1.advance > 0.0)
+        expect((dirty1 & 0xFFFF_FFFF) > 0)
+        expect(g2.width == g1.width && g2.height == g1.height && dirty2 == 0)
+    }
+}

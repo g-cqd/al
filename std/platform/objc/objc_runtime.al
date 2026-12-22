@@ -322,3 +322,20 @@ pub struct ObjCRuntime: Sendable {
         cls.send0(selector)
     }
 }
+
+suite "ObjCRuntime type-encoding & class provenance" {
+    test "firstEncodingByte skips qualifiers, handles null/empty, and NSString lookup passes Foundation provenance" {
+        let e1: u8 = unsafe { ObjCRuntime.firstEncodingByte("r^v" as u64) }
+        let e2: u8 = unsafe { ObjCRuntime.firstEncodingByte("V@16@0:8" as u64) }
+        let e3: u8 = unsafe { ObjCRuntime.firstEncodingByte("q24@0:8" as u64) }
+        let eNull: u8 = unsafe { ObjCRuntime.firstEncodingByte(0) }
+        let eEmpty: u8 = unsafe { ObjCRuntime.firstEncodingByte("" as u64) }
+        expect(e1 == '^' && e2 == '@' && e3 == 'q' && eNull == 0 && eEmpty == 0)
+        if Target.os == .macOS {
+            let cls: ObjCClass = ObjCRuntime.lookupClass("NSString", image: .foundation)
+            let missing: ObjCClass = ObjCRuntime.lookupClass("ALNonExistentClass9999", image: .any)
+            expect(cls.isValid())
+            expect(!missing.isValid())
+        }
+    }
+}

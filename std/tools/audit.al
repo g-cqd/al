@@ -2,7 +2,7 @@
 ///
 /// Re-checks `al-audit` proof bundles without trusting the compiler: computes SHA-256 over the
 /// serialized proof payload via `al.std.crypto.sha256` and verifies LRAT certificates via `al.std.formal.lrat`.
-safe mod al.std.tools.audit
+proven mod al.std.tools.audit
 
 use al.std.crypto.sha256
 use al.std.formal.lrat

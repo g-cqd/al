@@ -5,7 +5,7 @@
 /// - **Circular (`mode = 1`):** Exact quarter-circle L2 Euclidean SDF (`RoundedCornerStyle.circular`).
 /// - **Classic Superellipse (`mode = 2`):** Generalized Lp Lamé superellipse SDF with custom exponent
 ///   `p` in `[1.0, 32.0]` (`1.0` = 45° chamfer/bevel, `2.0` = circle, `4.0` = Piet Hein squircle, `5.0+` = tight).
-mod al.std.graphics.sdf.sdf
+proven mod al.std.graphics.sdf.sdf
 
 use al.std.math.float_math
 

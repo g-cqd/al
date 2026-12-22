@@ -5,7 +5,7 @@
 ///   `.timeout` / `.unknown` NEVER inflate proof-kill score (classified as `uncoveredTimeout`).
 /// - `AL-SEC-42`: Dual-polarity `requires` satisfiability check (`requiresIsSat`) MUST hold before
 ///   marking any mutant `provenEquivalent` (vacuous `requires (a > 10 && a < 5)` is rejected!).
-safe mod al.std.tools.mutate
+proven mod al.std.tools.mutate
 
 /// SMT solver status & mutation verdict constants.
 pub struct MutVerdict: Sendable {

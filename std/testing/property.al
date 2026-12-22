@@ -1,5 +1,5 @@
 /// Deterministic property-testing randomness (`RandomSource`, `SplitMix64`, and `FixedRandom`) with `FormalSAT`-proven range bounds.
-mod al.std.testing.property
+proven mod al.std.testing.property
 
 /// Protocol seam for randomness ([[SplitMix64]] for seeded property testing,
 /// [[FixedRandom]] for deterministic boundary-case test doubles).

@@ -3,7 +3,7 @@
 ///
 /// Replaces raw macOS virtual key codes (`53`, `12`, `0x10_0000`) and untyped role flags with
 /// exhaustive, cross-platform `al` types ready for AppKit, UIKit, and Linux Wayland hosts.
-mod al.std.ui.dsl.commands
+proven mod al.std.ui.dsl.commands
 
 use al.std.ui.core.input
 

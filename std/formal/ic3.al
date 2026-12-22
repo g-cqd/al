@@ -2,7 +2,7 @@
 ///
 /// Implements Bradley's Incremental Construction of Inductive Clauses (`IC3`/`PDR`) on top of
 /// `al.std.formal.cdcl.CdclEngine` and `al.std.formal.ic3_frames.Ic3Frames`.
-safe mod al.std.formal.ic3
+proven mod al.std.formal.ic3
 
 use al.std.formal.cdcl
 use al.std.formal.ic3_frames

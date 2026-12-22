@@ -3,7 +3,7 @@
 /// Built on `al.std.formal.kernel_term` (`TermTag`, `MlttTerm`) and `al.std.formal.lrat` (`LratChecker`),
 /// enforcing strictly predicative universes (`Type_u : Type_{u+1}`), conversion (`defEq`), bidirectional
 /// type checking (`infer`/`check`), `NatRec` induction, and the trustless `ReflectLRAT` bridge.
-safe mod al.std.formal.kernel
+proven mod al.std.formal.kernel
 
 use al.std.formal.kernel_conv
 use al.std.formal.kernel_term

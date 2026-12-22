@@ -111,7 +111,7 @@ pub struct NativeKit: Sendable {
         if screen.isNull() {
             return 2.0
         }
-        if !unsafe { ObjCRuntime.verifyMethod(cls.rawAddress(), selector: "backingScaleFactor", isClassMethod: false, expectedArgs: 0, expectedReturn: 100) } {
+        if !unsafe { ObjCRuntime.verifyMethod(cls.rawAddress(), selector: "backingScaleFactor", isClassMethod: false, expectedArgs: 0, expectedReturn: 'd') } {
             return 2.0
         }
         let raw = unsafe { screen.callDouble("backingScaleFactor") } as f32
@@ -129,7 +129,7 @@ pub struct NativeKit: Sendable {
         if screen.isNull() {
             return 60.0
         }
-        if !unsafe { ObjCRuntime.verifyMethod(cls.rawAddress(), selector: "maximumFramesPerSecond", isClassMethod: false, expectedArgs: 0, expectedReturn: 113) } {
+        if !unsafe { ObjCRuntime.verifyMethod(cls.rawAddress(), selector: "maximumFramesPerSecond", isClassMethod: false, expectedArgs: 0, expectedReturn: 'q') } {
             return 60.0
         }
         let hz: u64 = unsafe { screen.callUInt64("maximumFramesPerSecond") }
@@ -185,5 +185,16 @@ pub struct NativeKit: Sendable {
             return false
         }
         unsafe { pb.callBool2("setString:forType:", nsText, nsType) }
+    }
+}
+
+suite "NativeKit environment bridge" {
+    test "readEnvironment preserves display scale/refresh and live display scale is clamped to [1.0, 4.0]" {
+        let env: UIEnvironment = NativeKit.readEnvironment(colorScheme: .dark, displayScale: 2.0, refreshRateHz: 120.0)
+        let liveScale: f32 = NativeKit.mainDisplayScale()
+        let liveHz: f32 = NativeKit.mainDisplayRefreshRateHz()
+        expect(env.displayScale == 2.0 && env.refreshRateHz == 120.0)
+        expect(liveScale >= 1.0 && liveScale <= 4.0)
+        expect(liveHz >= 24.0 && liveHz <= 240.0)
     }
 }

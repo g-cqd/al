@@ -2,7 +2,7 @@
 ///
 /// Solves `mass * x'' + damping * x' + stiffness * (x - target) = 0` exactly in closed form across
 /// under-, critically, and over-damped regimes with velocity-preserving `retarget` and NaN-safe stepping.
-mod al.std.ui.motion.animation
+proven mod al.std.ui.motion.animation
 
 use al.std.math.float_math
 use al.std.math.geometry

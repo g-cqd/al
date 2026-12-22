@@ -1,5 +1,5 @@
 /// Explicit continuation suspension registry (`ContinuationRegistry`) preventing lost wakeups and double-resume bugs in async tests.
-mod al.std.testing.registry
+proven mod al.std.testing.registry
 
 /// Shared ordered continuation registry backing both `TestClock` (key = deadline)
 /// and `EventProbe<Event>` (key = event threshold).

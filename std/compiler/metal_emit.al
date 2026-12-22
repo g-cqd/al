@@ -5,7 +5,7 @@
 /// 2. Affine `(stride, offset)` GCD collision detector (`tid * 2` vs `tid` race caught!).
 /// 3. 2-unrolled back-edge loop phase race detection (write in iter `k`, read in iter `k+1` without barrier).
 /// 4. Barrier scope lattice (`Simdgroup ⊑ Threadgroup ⊑ Device`) rejecting `simdgroup_barrier` guarding `threadgroup` memory.
-safe mod al.std.compiler.metal_emit
+proven mod al.std.compiler.metal_emit
 
 /// GPU uniformity & barrier scope lattice constants (`AL-SEC-05`).
 pub struct GpuLattice: Sendable {

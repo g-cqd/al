@@ -1,7 +1,7 @@
 /// Pure-`al` exact reduced rational arithmetic (`Rational`) and `QF_UF` congruence closure (`EufSolver`).
 ///
 /// Shared foundation for `al.std.formal.cdcl_t` (Exact Rational Simplex `QF_LRA`/`QF_LIA` and `CDCL(T)`).
-safe mod al.std.formal.euf
+proven mod al.std.formal.euf
 
 /// Exact reduced rational number `num / den` (`den > 0`, `gcd(|num|, den) == 1`).
 pub struct Rational: Sendable {

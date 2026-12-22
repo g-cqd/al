@@ -1,6 +1,6 @@
 /// Declarative command metadata, auto-formatted `--help` rendering, and shell completion generator
 /// (`zsh` / `bash` / `fish`), inspired by Apple's `swift-argument-parser` `CommandConfiguration`.
-mod al.std.cli.command
+proven mod al.std.cli.command
 
 use al.std.io.stdio
 use al.std.text.substring

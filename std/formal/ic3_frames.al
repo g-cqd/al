@@ -1,5 +1,5 @@
 /// Pure-`al` CNF frame-query & clause-storage helpers for [[Ic3Solver]] (`std/formal/ic3_frames.al`).
-safe mod al.std.formal.ic3_frames
+proven mod al.std.formal.ic3_frames
 
 use al.std.formal.cdcl
 

@@ -1,6 +1,6 @@
 /// Zero-allocation scientific benchmark report renderers: plain/ANSI summary lines with `± MoE`,
 /// JSON telemetry export, A/B verdict lines, and ASCII latency distribution sparklines.
-mod al.std.bench.report
+proven mod al.std.bench.report
 
 use al.std.bench.runner
 use al.std.bench.stats_compare

@@ -5,7 +5,7 @@
 /// `Spring` physics so UI color changes interpolate without muddy sRGB midpoints, support
 /// velocity-preserving mid-flight interruption, adapt cleanly under `UIEnvironment.increaseContrast`,
 /// and settle automatically to `0.0%` idle CPU.
-mod al.std.ui.motion.color_transition
+proven mod al.std.ui.motion.color_transition
 
 use al.std.graphics.render.color_science
 use al.std.graphics.render.oklab

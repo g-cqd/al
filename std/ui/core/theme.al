@@ -2,7 +2,7 @@
 ///
 /// Provides macOS HIG-aligned semantic colors so declarative views and components automatically
 /// adapt between dark and light appearance without hardcoded RGBA hex literals.
-mod al.std.ui.core.theme
+proven mod al.std.ui.core.theme
 
 /// Appearance mode selector for `UITheme`.
 pub enum ThemeMode {

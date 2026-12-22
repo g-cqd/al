@@ -1,5 +1,5 @@
 /// IEEE-754 floating-point extensions (`f32`, `f64`) conforming to `BinaryFloatingPoint` / `FloatingPoint`.
-safe mod al.std.core.floating_point
+proven mod al.std.core.floating_point
 
 use al.std.core.numeric
 

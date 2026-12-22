@@ -1,5 +1,5 @@
 /// RFC 9112 request-head conformance tests for `al.std.http.h1.parser`.
-safe mod al.std.http.h1.parser_conformance
+proven mod al.std.http.h1.parser_conformance
 
 use al.std.http.h1.parser
 use al.std.http.types

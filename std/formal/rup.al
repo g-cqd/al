@@ -6,7 +6,7 @@
 ///   - Handles tautological clauses (`x ∨ ¬x`) explicitly without corrupting the clause database.
 ///   - Uses a compact 4-word clause-index (`meta[ci*4 + 0..3]` = start, end, w0, w1) with trail-based
 ///     `O(active)` unwind so verifying real CDCL refutations runs >10× faster than linear rescanning.
-safe mod al.std.formal.rup
+proven mod al.std.formal.rup
 
 /// Independently verifies Reverse Unit Propagation (RUP) UNSAT proof certificates.
 pub struct RupChecker: Sendable {

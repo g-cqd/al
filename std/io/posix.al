@@ -1,5 +1,5 @@
 /// Darwin/POSIX file descriptor constants (`O_*`, standard streams), `errno` mapping, and `FormalSAT`-proven slice/chunk bounds.
-mod al.std.io.posix
+proven mod al.std.io.posix
 
 /// Typed POSIX I/O error mapped from `errno`.
 pub enum POSIXError: i32 {

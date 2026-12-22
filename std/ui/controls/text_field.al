@@ -43,6 +43,8 @@ pub linear struct TextBuffer {
     /// Maximum UTF-8 byte capacity of this buffer (`16..4096`).
     pub let capacity: u32
 
+    invariant { self.capacity >= 16 && self.capacity <= 4096 }
+
     /// Creates a new empty `TextBuffer` with `capacity` clamped to `[16, 4096]` bytes.
     pub init(capacity: u32 = 256) {
         let cap: u32 = capacity < 16 ? 16 : (capacity > 4096 ? 4096 : capacity)

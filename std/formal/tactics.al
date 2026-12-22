@@ -11,7 +11,7 @@
 ///   certification (`certifyRup = true`).
 /// - `inductionNat`: builds a kernel-checked `NatRec(motive, basePf, stepPf, target)` proof term
 ///   and verifies it against `motive(target)` via `MlttKernel.check`.
-safe mod al.std.formal.tactics
+proven mod al.std.formal.tactics
 
 use al.std.formal.cdcl_t
 use al.std.formal.kernel

@@ -2,7 +2,7 @@
 ///
 /// Emits structured JSON symbol graphs and XSS-safe HTML-escaped documentation entries into
 /// caller-owned `Span<u8>` buffers with zero dynamic heap allocation.
-safe mod al.std.tools.doc
+proven mod al.std.tools.doc
 
 /// Pure-`al` documentation symbol-graph & HTML/JSON emitter.
 pub struct DocEmitter: Sendable {

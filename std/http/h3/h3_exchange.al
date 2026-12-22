@@ -1,5 +1,5 @@
 /// RFC 9114 HTTP/3 over RFC 9000/9001 QUIC v1 Pure-`al` Live UDP Exchange (`safe`, zero external deps).
-mod al.std.http.h3.h3_exchange
+proven mod al.std.http.h3.h3_exchange
 
 use al.std.http.h2.h2_headers
 use al.std.http.h3.h3

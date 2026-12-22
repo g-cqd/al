@@ -384,3 +384,17 @@ pub struct ObjCClass {
         ObjCObject(raw: ObjC.msgWithFloat1(self.raw, selector, value))
     }
 }
+
+suite "ObjCObject & ObjCClass null-safety guards" {
+    test "null ObjCObject/ObjCClass fail closed without dispatching into libobjc" {
+        let nilObj: ObjCObject = ObjCObject.null()
+        let nilCls = ObjCClass(raw: 0)
+        let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
+        let b: bool = unsafe { nilObj.callBool("description") }
+        let u: u64 = unsafe { nilObj.callUInt64("hash") }
+        let inst: ObjCObject = unsafe { nilCls.allocInit() }
+        expect(nilObj.isNull() && nilObj.rawAddress() == 0)
+        expect(!nilCls.isValid() && nilCls.rawAddress() == 0)
+        expect(!b && u == 0 && inst.isNull())
+    }
+}

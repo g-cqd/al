@@ -5,7 +5,7 @@
 ///   BEFORE calling `al_cabi_*` so untrusted Swift/C callers can NEVER pass OOB values into
 ///   `proven mod` bounds-elided `al` code!
 /// - Emits `AlSecretBytes` initializer that explicitly wipes its temporary buffer (`memset_s`) on exit.
-safe mod al.std.tools.bindgen
+proven mod al.std.tools.bindgen
 
 /// Pure-`al` proof-carrying C/Swift bindgen wrapper emitter (`AL-SEC-37`).
 pub struct BindgenEmitter: Sendable {

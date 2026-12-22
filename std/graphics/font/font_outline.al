@@ -193,3 +193,18 @@ pub struct TrueTypeOutline: Sendable {
         TrueTypeOutline.extractComposite(face, scratch, startOffset: at +% 10, scale: scale, ox: ox, oy: oy)
     }
 }
+
+suite "TrueTypeOutline glyf contour extraction" {
+    throws test "extracts flattened edges for glyph 'A' from system font and returns 0 for missing glyph" {
+        if Target.os != .macOS {
+            return
+        }
+        let data: FontData = try FontCatalog.load(.system)
+        let face: FontFace = try FontFace.parse(consume data)
+        let scratch = GlyphRasterScratch(maxPoints: 2048, maxEdges: 4096, maxWidth: 64)
+        let gidA: u32 = face.glyphIndex('A' as u32)
+        let edgesA: u32 = unsafe { TrueTypeOutline.extractEdges(face, scratch, glyphID: gidA, scale: 0.02, ox: 4.0, oy: 48.0) }
+        let edgesBad: u32 = unsafe { TrueTypeOutline.extractEdges(face, scratch, glyphID: 0xFFFF_FFFF, scale: 0.02, ox: 4.0, oy: 48.0) }
+        expect(gidA > 0 && edgesA > 0 && edgesBad == 0)
+    }
+}

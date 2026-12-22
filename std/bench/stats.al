@@ -1,6 +1,6 @@
 /// Scientific benchmark statistics: R-7 quantiles, mean, stddev, MAD, IQR, Tukey outlier classification,
 /// and deterministic `SplitMix64` bootstrap 95% / 99% confidence intervals with margins of error (`MoE`).
-mod al.std.bench.stats
+proven mod al.std.bench.stats
 
 /// Distribution-free summary statistics and bootstrap confidence intervals for a benchmark metric.
 pub struct SummaryStats: Sendable {

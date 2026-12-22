@@ -1,5 +1,5 @@
 /// Pure-`al` Tseitin bitvector division (`bvUdivRem`/`bvSdivRem`) & signed comparator (`bvSlt`) circuits.
-safe mod al.std.formal.smt_blast_div
+proven mod al.std.formal.smt_blast_div
 
 use al.std.formal.smt_blast_gates
 

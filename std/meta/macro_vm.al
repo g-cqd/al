@@ -2,7 +2,7 @@
 ///
 /// Side-effect-free, zero-I/O, zero-FFI stack bytecode VM with strict fuel cap (`<= 4096` steps) and
 /// fail-closed division/overflow checks so compile-time macros can never diverge or escape the sandbox.
-safe mod al.std.meta.macro_vm
+proven mod al.std.meta.macro_vm
 
 /// Tier-1 deterministic fuel-bounded bytecode VM for `macro fun` compile-time evaluation.
 pub struct MacroSandboxVM: Sendable {

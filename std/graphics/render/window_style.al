@@ -1,6 +1,6 @@
 /// Declarative macOS Window Material & Blur Styles (`al.std.graphics.render.window_style`) —
 /// primary type `WindowStyle` plus its support constants `MaterialThickness` and `WindowMaterialKind`.
-mod al.std.graphics.render.window_style
+proven mod al.std.graphics.render.window_style
 
 use al.std.math.float_math
 

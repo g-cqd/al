@@ -6,7 +6,7 @@
 /// - Implements Salsa-style size-equality early-cutoff (`canSkipSubtree`): if a node is not dirty
 ///   AND its incoming constraint `(width, height)` equals its cached constraint, layout is skipped in `O(1)`.
 /// - Includes WCAG 2.1 contrast-ratio & Apple HIG `44 x 44` pt minimum touch-target validators.
-safe mod al.std.ui.core.layout_cache
+proven mod al.std.ui.core.layout_cache
 
 /// 512-byte (4,096-node) incremental dirty-bitset & Salsa early-cutoff layout tracker (`AL-BUG-35`).
 pub struct DirtyLayoutCache: Sendable {

@@ -6,7 +6,7 @@
 /// - **Sets-of-Scopes Hygiene (`HygScope`):** assigns every macro-expansion invocation a unique expansion
 ///   scope bit (`scopeMask: u32`) so macro-introduced `let tmp` bindings never capture or collide with
 ///   caller variables (`tmp__hyg<scope>`).
-safe mod al.std.meta.macros
+proven mod al.std.meta.macros
 
 /// Token-aware hygienic declarative macro expander (`AL-SEC-24` hardened).
 pub struct MacroExpander: Sendable {

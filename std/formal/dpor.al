@@ -1,6 +1,6 @@
 /// Pure-`al` Bounded Actor DPOR & Concurrency Safety Checker (`al.std.formal.dpor`, absorbing `FCheck`'s
 /// Actor DPOR + Reentrancy / Lock-Gap / Stale-Index static & bounded exploration directly into `al.std.formal`).
-safe mod al.std.formal.dpor
+proven mod al.std.formal.dpor
 
 /// Records a single actor/thread event trace step (`actorId`, `resourceId`, `isWrite`, `isAwaitBarrier`).
 pub struct TraceEvent: Sendable {

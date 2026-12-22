@@ -1,5 +1,5 @@
 /// Pure-`al` incremental `push`/`pop` assertion stack and minimal UNSAT core (MUS) extractor.
-safe mod al.std.formal.unsat_core
+proven mod al.std.formal.unsat_core
 
 use al.std.formal.cdcl
 

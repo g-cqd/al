@@ -1,5 +1,5 @@
 /// Pure-`al` `β`/`ι` WHNF reduction and definitional equality (`defEq`) for [[MlttKernel]].
-safe mod al.std.formal.kernel_conv
+proven mod al.std.formal.kernel_conv
 
 use al.std.formal.kernel_term
 

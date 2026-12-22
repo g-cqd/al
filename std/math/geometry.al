@@ -1,7 +1,7 @@
 /// Formally verified UI geometry and RGBA8 color kernel: 26.6 fixed point (`FixedPoint`), proven 1-D
 /// interval math (`Extent`), integer `IntegerRect`, floating-point `Point2D`/`Size`/`Rect`, and
 /// `FormalSAT`-proven 8-bit source-over channel arithmetic (`Color8`).
-safe mod al.std.math.geometry
+proven mod al.std.math.geometry
 
 use al.std.math.float_math
 

@@ -8,7 +8,7 @@
 /// - `_NSScrollingRubberbandFilter`: exact hyperbolic coefficient `c = 0.55`: `b(x, d) = (x * 0.55 * d) / (d + 0.55 * x)`.
 /// - SwiftUI-parity options: `ScrollBounceBehavior` (`.automatic`, `.always`, `.basedOnSize`, `.never`),
 ///   `ScrollTargetBehavior` (`.free`, `.paging`, `.viewAligned`), `ScrollConfig`.
-mod al.std.ui.motion.scroll_metrics
+proven mod al.std.ui.motion.scroll_metrics
 
 use al.std.math.float_math
 

@@ -24,6 +24,8 @@ pub struct MarkupOptions: Sendable {
     /// Maximum attributes per start element (`1..256`).
     pub let maxAttributes: u32
 
+    invariant { self.maxDepth >= 1 && self.maxDepth <= 256 && self.maxAttributes >= 1 && self.maxAttributes <= 256 }
+
     /// Strict XML 1.0 preset (`static var` enabling `let o: MarkupOptions = .strict`).
     pub static var strict: MarkupOptions { MarkupOptions.xmlStrict() }
 

@@ -1,5 +1,5 @@
 /// Pure-`al` SMT-LIB2 `QF_ABV` + `EUF` S-expression & command parser (`std/formal/smt_parser.al`).
-safe mod al.std.formal.smt_parser
+proven mod al.std.formal.smt_parser
 
 use al.std.formal.smt_dag
 use al.std.formal.smt_lexer

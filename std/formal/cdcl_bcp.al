@@ -1,5 +1,5 @@
 /// Pure-`al` 2-Watched-Literal Boolean Constraint Propagation (BCP) and backtracking for [[CdclEngine]].
-safe mod al.std.formal.cdcl_bcp
+proven mod al.std.formal.cdcl_bcp
 
 use al.std.formal.cdcl_heap
 

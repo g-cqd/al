@@ -1,5 +1,5 @@
 /// Monotonic instant & clock protocols (`Instant`, `ClockSource`, `ControllableClock`), `SystemClock`, and deterministic zero-sleep `TestClock`.
-mod al.std.testing.clock
+proven mod al.std.testing.clock
 
 use al.std.concurrency.atomic
 use al.std.concurrency.sync

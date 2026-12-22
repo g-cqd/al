@@ -1,5 +1,5 @@
 /// Pure-`al` iterative Tarjan SCC helper for TLA+ Emerson-Lei liveness checking (`std/formal/liveness_scc.al`).
-safe mod al.std.formal.liveness_scc
+proven mod al.std.formal.liveness_scc
 
 /// Reachability BFS and iterative Tarjan strongly-connected-components (SCC) engine over CSR graphs (`<= 2048` states).
 pub struct LivenessScc: Sendable {

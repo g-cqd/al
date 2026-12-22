@@ -1,6 +1,6 @@
 /// Platform-neutral UI input events (`EventKind`, `KeyCode`, `UIEvent`) with NaN/Inf sanitization
 /// and AppKit (bottom-left) -> top-left coordinate normalization.
-mod al.std.ui.core.input
+proven mod al.std.ui.core.input
 
 use al.std.math.float_math
 

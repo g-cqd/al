@@ -11,6 +11,8 @@ use al.std.core.ops
 pub struct Millimeters: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
     let value: u64
 
+    invariant { self.value <= 1_000_000_000 }
+
     /// Initializes [[Millimeters]] directly from a non-negative integer literal (`let d: Millimeters = 500`).
     /// @req(AVIONICS-001)
     pub init(integerLiteral raw: i64)
@@ -213,6 +215,8 @@ pub struct Microseconds: Comparable, Hashable, ExpressibleByIntegerLiteral, Send
 pub struct BasisPoints: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
     let value: u16
 
+    invariant { self.value <= 10_000 }
+
     /// Initializes [[BasisPoints]] directly from a bounded integer literal (`let fee: BasisPoints = 2500`).
     /// @req(AVIONICS-003)
     pub init(integerLiteral raw: i64)
@@ -272,6 +276,8 @@ pub struct BasisPoints: Comparable, Hashable, ExpressibleByIntegerLiteral, Senda
 /// Non-zero TCP/UDP port number (`1..65_535`).
 pub struct PortNumber: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
     let value: u16
+
+    invariant { self.value >= 1 }
 
     /// Initializes [[PortNumber]] directly from a valid port literal (`let https: PortNumber = 443`).
     /// @req(AVIONICS-004)

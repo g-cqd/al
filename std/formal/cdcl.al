@@ -1,6 +1,6 @@
 /// Pure-`al` SOTA 2-Watched-Literal CDCL SAT engine with 1-UIP, VSIDS, LBD `reduceDB`, phase saving,
 /// Luby restarts, and optional RUP UNSAT proof recording.
-safe mod al.std.formal.cdcl
+proven mod al.std.formal.cdcl
 
 use al.std.formal.cdcl_analyze
 use al.std.formal.cdcl_bcp

@@ -344,19 +344,27 @@ SUITES=(
 if [ "$(uname -s)" = "Darwin" ]; then
     SUITES+=(
         std/graphics/font/font.al
+        std/graphics/font/font_discovery.al
         std/graphics/font/font_gpos.al
+        std/graphics/font/font_outline.al
+        std/graphics/font/font_raster.al
         std/graphics/font/font_var.al
         std/graphics/font/font_var_glyph.al
         std/graphics/font/text_layout.al
         std/graphics/font/unicode_map.al
+        std/graphics/render/metal_renderer.al
         std/graphics/vector/sf_symbols.al
         std/platform/gpu/device.al
         std/platform/gpu/kernels.al
         std/platform/gpu/metal.al
+        std/platform/objc/objc_object.al
+        std/platform/objc/objc_runtime.al
+        std/ui/dsl/kit_bridge.al
         std/ui/motion/symbol_outline_bridge.al
         std/ui/motion/symbol_renderer.al
         std/ui/motion/symbol_transition.al
         std/ui/window/platform.al
+        std/ui/window/window_backdrop.al
         std/ui/window/platform_kit.al
         std/ui/window/render_backend.al
     )

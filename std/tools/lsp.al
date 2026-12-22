@@ -6,7 +6,7 @@
 ///   line-number shifts (inserting 1 blank line at line 1 causes `0` cache invalidations!).
 /// - Spec-Boundary Early-Cutoff (`needsReverify`): body edits with unchanged `(H_iface)` only
 ///   re-verify the edited function (`O(1)`), while spec/interface edits propagate to callers.
-safe mod al.std.tools.lsp
+proven mod al.std.tools.lsp
 
 /// Pure-`al` LSP JSON-RPC 2.0 wire framing & Spec-Boundary Early-Cutoff query engine.
 pub struct LspEngine: Sendable {

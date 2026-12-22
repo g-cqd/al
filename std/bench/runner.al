@@ -1,7 +1,7 @@
 /// Auto-batching scientific benchmark runner with `zE = 0` energy quantization guard,
 /// Apple Silicon P-core/E-core cluster pinning, live `@__al_bench_alloc_stat` allocation tracking,
 /// and interleaved A/B execution (`100%` pure-`al` `al_pure` self-hosted).
-mod al.std.bench.runner
+proven mod al.std.bench.runner
 
 use al.std.bench.alloc_tracker
 use al.std.bench.clock

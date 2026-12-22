@@ -1,5 +1,5 @@
 /// Pure-`al` VSIDS binary max-heap, Luby sequence, trail enqueue & RUP recorder for [[CdclEngine]].
-safe mod al.std.formal.cdcl_heap
+proven mod al.std.formal.cdcl_heap
 
 /// VSIDS decision heap, trail enqueueing, phase-saving picker, and RUP trace writer for 2WL CDCL.
 pub struct CdclHeap: Sendable {

@@ -1,5 +1,5 @@
 /// Pure-`al` 1-UIP conflict analysis, recursive clause minimization, LBD & arena compaction for [[CdclEngine]].
-safe mod al.std.formal.cdcl_analyze
+proven mod al.std.formal.cdcl_analyze
 
 use al.std.formal.cdcl_heap
 

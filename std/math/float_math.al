@@ -1,6 +1,6 @@
 /// Deterministic pure-`al` `f32` math kernel (`sqrt`, `exp`, `sin`, `cos`, `floor`, `sanitize`)
 /// for `al.std.ui`: zero `libm` drift across macOS, iOS, Linux, and headless CI, plus NaN/Inf guards.
-mod al.std.math.float_math
+proven mod al.std.math.float_math
 
 /// Deterministic `f32` math utilities for UI layout, analytical springs, SDF rendering, and physics.
 pub struct FloatMath: Sendable {

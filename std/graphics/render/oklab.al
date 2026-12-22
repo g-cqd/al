@@ -1,7 +1,7 @@
 /// Perceptual color spaces (`al.std.graphics.render.oklab`) ported from `AemiColor`:
 /// IEC 61966-2-1 sRGB <-> linear RGB, Björn Ottosson's OKLab (2020), and polar OKLCH with
 /// W3C CSS Color 4 binary-search sRGB chroma gamut mapping (zero allocations, 100% pure `safe`).
-mod al.std.graphics.render.oklab
+proven mod al.std.graphics.render.oklab
 
 use al.std.math.float_math
 

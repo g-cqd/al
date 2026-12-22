@@ -1,6 +1,6 @@
 /// Analytic signed distance coverage & integer source-over color blending (`al.std.graphics.sdf.signed_distance`) —
 /// primary type `SignedDistance`.
-mod al.std.graphics.sdf.signed_distance
+proven mod al.std.graphics.sdf.signed_distance
 
 use al.std.graphics.sdf.sdf
 use al.std.math.float_math

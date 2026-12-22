@@ -396,3 +396,21 @@ pub linear struct SystemFontIndex {
         }
     }
 }
+
+suite "SystemFontIndex macOS font discovery" {
+    test "scanMacOS discovers sorted system font families with valid face counts" {
+        if Target.os != .macOS {
+            return
+        }
+        let idx = SystemFontIndex.scanMacOS()
+        defer {
+            idx.release()
+        }
+        let fams: u32 = idx.familyCount()
+        var nameBuf = Span<u8>(capacity: 128)
+        let nameLen: usize = idx.familyName(0, &nameBuf)
+        expect(fams > 5)
+        expect(idx.faceCount(familyIdx: 0) >= 1)
+        expect(nameLen > 0)
+    }
+}

@@ -1,5 +1,5 @@
 /// Zero-cost typed error handling (`MathError`, `CheckedMath`) demonstrating `throws(E)`, `throw`, `try`, `do/catch`, and `defer(on_error)`.
-safe mod al.std.core.error
+proven mod al.std.core.error
 
 use al.std.core.protocols
 

@@ -1,5 +1,5 @@
 /// Paired A/B bootstrap comparison and regression verdict engine (`candidate / baseline`) with 95%/99% CIs.
-mod al.std.bench.stats_compare
+proven mod al.std.bench.stats_compare
 
 use al.std.bench.stats
 

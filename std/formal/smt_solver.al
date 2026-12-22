@@ -1,5 +1,5 @@
 /// Pure-`al` `QF_ABV` + `EUF` SMT-LIB2 solver backed by `CdclEngine` & independent `RupChecker` certification.
-safe mod al.std.formal.smt_solver
+proven mod al.std.formal.smt_solver
 
 use al.std.formal.cdcl
 use al.std.formal.rup

@@ -1,5 +1,5 @@
 /// Pure-`al` hash-consed SMT-LIB2 term DAG & symbol table (`std/formal/smt_dag.al`).
-safe mod al.std.formal.smt_dag
+proven mod al.std.formal.smt_dag
 
 use al.std.formal.smt_lexer
 

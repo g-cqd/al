@@ -3,7 +3,7 @@
 /// Emits canonical `.wasm` binary modules directly into caller-owned `Span<u8>` buffers with
 /// exact signed vs unsigned comparison and shift opcodes (`i64.lt_s`/`lt_u`, `i64.shr_s`/`shr_u`,
 /// `i32.shr_s`/`shr_u`, SIMD128 `0xFD` prefix) and fail-closed unknown-opcode rejection (closing `HIGH-07`).
-safe mod al.std.compiler.wasm_emit
+proven mod al.std.compiler.wasm_emit
 
 /// Canonical WebAssembly value types & MVP/SIMD128 opcode constants.
 pub struct WasmOp: Sendable {

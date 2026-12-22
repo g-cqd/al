@@ -1,5 +1,5 @@
 /// Concurrent async test synchronization primitives (`EventProbe`, `AsyncGate`, `AsyncLatch`) for zero-sleep deterministic rendezvous.
-mod al.std.testing.probe
+proven mod al.std.testing.probe
 
 use al.std.concurrency.atomic
 use al.std.concurrency.sync

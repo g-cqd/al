@@ -1,6 +1,6 @@
 /// Pure-`al` static-analysis CLI bridge (`std/diagnostics/analyzer.al`) unifying `al dead`, `al clones`,
 /// `al dead-stores`, and `al lint` into structured SARIF 2.1.0 / text reports via [[SarifRenderer]].
-safe mod al.std.diagnostics.analyzer
+proven mod al.std.diagnostics.analyzer
 
 use al.std.diagnostics.sarif
 

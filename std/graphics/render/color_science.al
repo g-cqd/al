@@ -1,7 +1,7 @@
 /// W3C CSS Color 4/5 `ColorMix`, WCAG 2.1 contrast, APCA-W3 0.0.98G-4g perceptual contrast (`Lc`),
 /// and Machado-Oliveira-Fernandes (IEEE TVCG 2009) CVD dichromat simulation
 /// (`al.std.graphics.render.color_science`) ported from `AemiColor`.
-mod al.std.graphics.render.color_science
+proven mod al.std.graphics.render.color_science
 
 use al.std.graphics.render.oklab
 use al.std.math.float_math

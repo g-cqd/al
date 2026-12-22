@@ -334,3 +334,15 @@ pub struct MetalUIRenderer: Sendable {
     /// Monotonic high-resolution uptime clock in seconds (`CLOCK_UPTIME_RAW`, nanosecond precision).
     pub static fun uptimeSeconds() -> f64 { (Clock.nowNanoseconds() as f64) * 0.000_000_001 }
 }
+
+suite "MetalUIRenderer clock & headless display metric bounds" {
+    test "uptimeSeconds is monotonic positive and clampedScale/refreshRateHz stay bounded on nsWindow == 0" {
+        let t0: f64 = MetalUIRenderer.uptimeSeconds()
+        let t1: f64 = MetalUIRenderer.uptimeSeconds()
+        let sc: f64 = unsafe { MetalUIRenderer.clampedScale(nsWindow: 0) }
+        let hz: f32 = unsafe { MetalUIRenderer.refreshRateHz(nsWindow: 0) }
+        expect(t0 > 0.0 && t1 >= t0)
+        expect(sc >= 1.0 && sc <= 4.0)
+        expect(hz >= 30.0 && hz <= 240.0)
+    }
+}

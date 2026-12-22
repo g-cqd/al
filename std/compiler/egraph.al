@@ -3,7 +3,7 @@
 /// Represents canonical e-nodes in flat caller-owned arenas (`nodes: Span<u64>`, `uf: Span<u32>`)
 /// with path-compressing union-find, algebraic rewrite rules (`x+0=x`, `x*1=x`, `x*0=0`, `x-x=0`,
 /// `x^x=0`, `x*2=x<<1`, constant folding), and cost-based extraction.
-safe mod al.std.compiler.egraph
+proven mod al.std.compiler.egraph
 
 /// E-node opcode constants for pure-`al` equality saturation.
 pub struct EOp: Sendable {

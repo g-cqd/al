@@ -2,7 +2,7 @@
 ///
 /// First-class public `std/` API shared by the `al` compiler, `al lint`, `al audit`, `al dead`,
 /// `al clones`, `al dead-stores`, and user-written static analyzers. Zero external JSON libraries.
-safe mod al.std.diagnostics.sarif
+proven mod al.std.diagnostics.sarif
 
 /// Severity constants for structured static-analysis findings.
 pub struct FindingSeverity: Sendable {

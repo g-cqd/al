@@ -1,5 +1,5 @@
 /// Conformance & regression tests for `al.std.encoding.json` (`JSONTape` & `JSONString`).
-safe mod al.std.encoding.json.json_tests
+proven mod al.std.encoding.json.json_tests
 
 use al.std.core.tape
 use al.std.encoding.json.json

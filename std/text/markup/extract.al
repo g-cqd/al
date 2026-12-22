@@ -5,7 +5,7 @@
 /// `noscript`, `template`, `iframe`, `svg`, `math`), collapses whitespace runs into single spaces,
 /// emits clean `\n` boundaries on BOTH block entry and block exit (`p`, `div`, `li`, `h1..h6`, `br`,
 /// `tr`, `blockquote`, `pre`, `article`, `section`), and fails closed on `MarkupBuffer.didOverflow()`.
-mod al.std.text.markup.extract
+proven mod al.std.text.markup.extract
 
 use al.std.text.markup.document
 use al.std.text.markup.escape

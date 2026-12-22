@@ -3,7 +3,7 @@
 /// Mirrors `Contracts.LinearWitness` / Verus `Tracked<T>` natively using `al`'s `linear struct`
 /// without any runtime overhead or macros: a linear witness cannot be dropped or duplicated, so
 /// downstream APIs accepting `consuming ProofWitness` enforce protocol ordering at compile time.
-safe mod al.std.formal.witness
+proven mod al.std.formal.witness
 
 /// Zero-size capability-bearing single-use proof witness (`linear struct`).
 ///

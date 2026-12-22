@@ -1,5 +1,5 @@
 /// Pure-`al` Branch-and-Bound Linear Integer Arithmetic (`QF_LIA`) solver over [[SimplexLra]].
-safe mod al.std.formal.cdcl_t
+proven mod al.std.formal.cdcl_t
 
 use al.std.formal.euf
 use al.std.formal.simplex_lra

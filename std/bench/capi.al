@@ -1,6 +1,6 @@
 /// Stable C-ABI facade for `std/bench` (`al_bench_*`), enabling C, Swift, Rust, Zig, and Python projects
 /// to embed `al`'s exact hardware telemetry, distribution-free bootstrap statistics, and paired A/B verdicts.
-mod al.std.bench.capi
+proven mod al.std.bench.capi
 
 use al.std.bench.clock
 use al.std.bench.counters

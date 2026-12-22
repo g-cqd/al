@@ -5,7 +5,7 @@
 /// after Mach idle wake instead of a 50 ms jump), predicts phase-locked VSync presentation deadlines,
 /// adapts refresh cadence across Apple ProMotion tiers (`120 -> 60 -> 30 Hz -> idle 0.0% CPU`), and
 /// records rolling frame-time and dropped-frame telemetry with full NaN/Inf and clock-step immunity.
-mod al.std.ui.motion.frame_pacer
+proven mod al.std.ui.motion.frame_pacer
 
 use al.std.math.float_math
 

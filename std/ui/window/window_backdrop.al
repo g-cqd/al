@@ -204,3 +204,14 @@ pub linear struct WindowBackdropHost {
         win.callVoid("invalidateShadow")
     }
 }
+
+suite "WindowBackdropHost null-window fail-closed safety" {
+    test "apply on nsWindow == 0 is a safe no-op and release cleans up cleanly" {
+        let host = WindowBackdropHost()
+        defer {
+            host.release()
+        }
+        unsafe { host.apply(WindowStyle.opaque(rgba: 0x1122_33FF), nsWindow: 0) }
+        expect(host.slots != 0)
+    }
+}

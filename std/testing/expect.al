@@ -1,5 +1,5 @@
 /// Strongly-typed expectation helpers (`Expect`) and Swift-Testing-inspired event counters (`Confirmation`).
-mod al.std.testing.expect
+proven mod al.std.testing.expect
 
 /// Zero-allocation expectation predicates for floating-point tolerances, spans, and verified integer bounds.
 pub struct Expect: Sendable {

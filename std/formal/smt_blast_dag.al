@@ -1,5 +1,5 @@
 /// Pure-`al` recursive DAG bit-blaster (array select/store, UF calls & compound expressions).
-safe mod al.std.formal.smt_blast_dag
+proven mod al.std.formal.smt_blast_dag
 
 use al.std.formal.smt_blast
 use al.std.formal.smt_blast_ops

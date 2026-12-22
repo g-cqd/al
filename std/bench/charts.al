@@ -1,5 +1,5 @@
 /// Markdown table & `oha`-style ASCII HDR latency distribution bar-chart renderers for `std/bench`.
-mod al.std.bench.charts
+proven mod al.std.bench.charts
 
 use al.std.bench.hdr_histogram
 use al.std.bench.report

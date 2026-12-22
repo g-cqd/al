@@ -1,5 +1,5 @@
 /// Reference scalar kernel specifications (`GPUKernels`) verified by `FormalSAT` for GPU parity testing.
-mod al.std.platform.gpu.kernels
+proven mod al.std.platform.gpu.kernels
 
 /// Scalar reference specifications for Apple Silicon Metal compute kernels.
 pub struct GPUKernels: Sendable {

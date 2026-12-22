@@ -2,7 +2,7 @@
 ///
 /// Checks no-thin-air (`po ∪ rf` acyclic), happens-before (`hb = (po ∪ sw)+`), per-location
 /// coherence (`CoWW`/`CoWR`/`CoRW`/`CoRR`), RMW atomicity, and RC11 `seq_cst` acyclicity.
-safe mod al.std.formal.weak_memory_axioms
+proven mod al.std.formal.weak_memory_axioms
 
 /// Axiomatic RC11 / ARMv8 consistency predicate helpers for [[WeakMemoryChecker]].
 pub struct WeakMemoryAxioms: Sendable {

@@ -1,5 +1,5 @@
 /// Pure-`al` exact Rational Simplex (`QF_LRA`) tableau solver (`std/formal/simplex_lra.al`).
-safe mod al.std.formal.simplex_lra
+proven mod al.std.formal.simplex_lra
 
 use al.std.formal.euf
 

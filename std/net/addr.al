@@ -1,5 +1,5 @@
 /// Verified IPv4 packing/unpacking (`IPv4Address`) and big-endian network port encoding (`SocketAddressV4`).
-mod al.std.net.addr
+proven mod al.std.net.addr
 
 use al.std.core.literals
 use al.std.core.ops

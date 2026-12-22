@@ -1,5 +1,5 @@
 /// Injectable structured-concurrency test seam (`TaskProvider`, `LiveTaskProvider`, and linear `TaskSpy`) for deterministic task settling.
-mod al.std.testing.task_spy
+proven mod al.std.testing.task_spy
 
 /// Role of a spawned task in a [[LiveTaskProvider]] or [[TaskSpy]]:
 ///   - `work`: bounded application work settled transitively by `TaskSpy.wait_for_all_tasks()`
