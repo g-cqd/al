@@ -1,6 +1,6 @@
 /// Hardware & OS resource counters for scientific benchmarking: retired instructions, CPU cycles (IPC),
 /// user/system CPU time, physical memory footprint, peak RSS, context switches, page faults, and hardware energy.
-mod al.std.bench.counters
+proven mod al.std.bench.counters
 
 use al.std.bench.clock
 

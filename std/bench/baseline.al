@@ -1,7 +1,7 @@
 /// JSON baseline persistence, parsing, and CI regression gating for `al-bench compare`.
 /// Parses JSONL records emitted by `BenchReport.formatJson` and evaluates percentage thresholds
 /// across wall time, retired instructions, heap allocations, and hardware energy.
-mod al.std.bench.baseline
+proven mod al.std.bench.baseline
 
 use al.std.bench.report
 use al.std.bench.runner

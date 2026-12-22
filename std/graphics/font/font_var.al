@@ -1,6 +1,6 @@
 /// Pure-`al` OpenType Variable Font axis discovery, `avar` piecewise mapping, `HVAR` advance-width
 /// deltas, and `MVAR` global metric deltas (`al.std.graphics.font.font_var`, zero CoreText / FreeType).
-mod al.std.graphics.font.font_var
+proven mod al.std.graphics.font.font_var
 
 use al.std.graphics.font.font
 use al.std.graphics.font.font_io

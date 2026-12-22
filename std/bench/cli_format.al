@@ -1,5 +1,5 @@
 /// Argument parsers & subprocess/HTTP formatters for the standalone `al-bench` CLI (`std/bench/cli.al`).
-mod al.std.bench.cli_format
+proven mod al.std.bench.cli_format
 
 use al.std.bench.cmd_runner
 use al.std.bench.http_load

@@ -3,7 +3,7 @@
 /// - `BufWriter`: caller/stack-backed buffered writer (eliminating per-token syscall storms) with `flush()`.
 /// - `BufReader`: bounded line & byte reader (`maxLineBytes` DoS protection, zero unbounded allocation).
 /// - `Console`: ergonomic 1-line `print` / `println` / `eprint` / `eprintln` separating stdout (`1`) vs stderr (`2`).
-mod al.std.io.stdio
+proven mod al.std.io.stdio
 
 native fun write(_ fd: i32, _ buf: Str, _ len: usize) -> i64
 native fun read(_ fd: i32, _ buf: Str, _ len: usize) -> i64

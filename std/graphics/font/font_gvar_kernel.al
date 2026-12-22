@@ -1,5 +1,5 @@
 /// Internal OpenType `gvar` packed point/delta decoder and full per-contour IUP solver (`al.std.graphics.font.font_gvar_kernel`).
-mod al.std.graphics.font.font_gvar_kernel
+proven mod al.std.graphics.font.font_gvar_kernel
 
 use al.std.graphics.font.sfnt_tables
 use al.std.math.float_math

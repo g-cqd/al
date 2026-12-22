@@ -1,6 +1,6 @@
 /// Zero-cursor-math, growable UTF-8 [[StringBuilder]] (`linear`, `Releasable`) for clean multi-line,
 /// JSON, Markdown, and CLI output construction — and the runtime lowering target for `"\(expr)"` interpolation.
-mod al.std.text.string_builder
+proven mod al.std.text.string_builder
 
 use al.std.core.literals
 use al.std.io.stdio

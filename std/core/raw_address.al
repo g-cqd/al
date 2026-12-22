@@ -1,4 +1,4 @@
-safe mod al.std.core.raw_address
+proven mod al.std.core.raw_address
 
 /// A raw machine address: an integer that stands for a place in memory.
 ///

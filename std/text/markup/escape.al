@@ -1,6 +1,6 @@
 /// Linear UTF-8 markup sink & SIMD-accelerated `<script>`/`<style>` raw-text escaping
 /// (`al.std.text.markup.escape`) ported from `AemiKernel.ByteSink` & `AemiHTML.HTMLScriptEscape`.
-mod al.std.text.markup.escape
+proven mod al.std.text.markup.escape
 
 use al.std.text.markup.document
 use al.std.text.scan

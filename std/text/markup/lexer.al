@@ -1,6 +1,6 @@
 /// Hardware-SIMD (`Simd16<u8>` via `ByteScan`) markup lexer primitives (`al.std.text.markup.lexer`)
 /// backing `al.std.text.markup.parser` — ported from `AemiXML.XMLReader+Lexing` + `AemiHTML.HTMLTokenizer`.
-mod al.std.text.markup.lexer
+proven mod al.std.text.markup.lexer
 
 use al.std.text.markup.document
 use al.std.text.markup.tape

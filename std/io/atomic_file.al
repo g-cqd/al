@@ -9,7 +9,7 @@
 ///
 /// On macOS, `fsync` hands data to the drive but does not force the drive's own cache; full flushing
 /// needs `fcntl(F_FULLFSYNC)`, which is variadic and not callable through `native fun` yet.
-mod al.std.io.atomic_file
+proven mod al.std.io.atomic_file
 
 use al.std.io.file
 

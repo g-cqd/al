@@ -106,6 +106,8 @@ pub linear struct ConcentricField {
     /// Maximum number of active rounded surfaces tracked in this field (`16..256`).
     pub let capacity: u32
 
+    invariant { self.capacity >= 16 && self.capacity <= 256 }
+
     /// Allocates a reusable L1-resident concentric field (default `64` active rounded surfaces).
     pub init(capacity: u32 = 64) {
         let cap: u32 = capacity < 16 ? 16 : (capacity > 256 ? 256 : capacity)

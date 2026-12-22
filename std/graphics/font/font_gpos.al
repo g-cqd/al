@@ -4,7 +4,7 @@
 /// Delivers exact OpenType kerning for modern variable/static fonts like **Apple SF Pro (`SFNS.ttf`)**,
 /// **SF Pro Rounded**, and **Inter (`InterVariable.ttf`)** where kerning lives in `GPOS` `'kern'`,
 /// with `O(log N)` binary search over Coverage & ClassDef tables and zero heap allocation.
-mod al.std.graphics.font.font_gpos
+proven mod al.std.graphics.font.font_gpos
 
 use al.std.graphics.font.font
 use al.std.graphics.font.font_io

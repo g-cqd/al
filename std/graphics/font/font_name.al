@@ -1,5 +1,5 @@
 /// OpenType `name` table reader (`al.std.graphics.font.font_name`) — primary type `OpenTypeName`.
-mod al.std.graphics.font.font_name
+proven mod al.std.graphics.font.font_name
 
 use al.std.graphics.font.sfnt_tables
 

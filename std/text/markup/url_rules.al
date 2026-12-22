@@ -1,6 +1,6 @@
 /// Strict mXSS-safe URL and `srcset` candidate validation (`al.std.text.markup.url_rules`)
 /// ported & hardened from `AemiHTML.HTMLSanitizer.isSafeURL` (RT-10-5 hardened).
-mod al.std.text.markup.url_rules
+proven mod al.std.text.markup.url_rules
 
 use al.std.text.markup.document
 

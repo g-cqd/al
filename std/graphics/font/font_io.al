@@ -1,6 +1,6 @@
 /// Zero-copy `mmap` TrueType/OpenType font file loader & system `FontCatalog` (`al.std.graphics.font.font_io`) —
 /// primary type `FontData` plus its support types `FontError`, `FontFamily`, `FontMetrics`, `GlyphBox`, `FontCatalog`.
-mod al.std.graphics.font.font_io
+proven mod al.std.graphics.font.font_io
 
 native fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32
 native fun lseek(_ fd: i32, _ off: i64, _ whence: i32) -> i64

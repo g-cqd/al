@@ -1,5 +1,5 @@
 /// Hardened zero-allocation SVG numeric, 2D affine transform, and color parser (`al.std.graphics.vector.svg_math`).
-mod al.std.graphics.vector.svg_math
+proven mod al.std.graphics.vector.svg_math
 
 use al.std.math.float_math
 

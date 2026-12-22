@@ -1,13 +1,15 @@
 /// Zero-allocation strict UTF-8 scalar decoder (`al.std.text.utf8_decoder`) —
 /// primary type `UTF8Decoder` plus support type `UTF8Scalar`.
-mod al.std.text.utf8_decoder
+proven mod al.std.text.utf8_decoder
 
 /// Decoded Unicode scalar value plus byte advance (`1..4`).
 pub struct UTF8Scalar: Sendable {
     /// Decoded Unicode scalar value (`0xFFFD` on invalid UTF-8).
     pub let codePoint: u32
-    /// Number of UTF-8 source bytes consumed (`1..4`).
+    /// Number of UTF-8 source bytes consumed (`0..4`; `0` only at EOF/null).
     pub let byteLength: u32
+
+    invariant { self.byteLength <= 4 }
 
     /// `true` iff this scalar is the Unicode replacement character (`U+FFFD`).
     pub var isReplacement: bool { self.codePoint == 0xFFFD }

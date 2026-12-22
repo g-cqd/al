@@ -1,5 +1,5 @@
 /// 24-byte SSO linear UTF-8 `String` (`stdlib/text/string.al`): inline <= 16 bytes, auto-promoting heap > 16 bytes.
-mod al.std.text.string
+proven mod al.std.text.string
 
 use al.std.collections.array
 use al.std.collections.sequence

@@ -1,5 +1,5 @@
 /// Fast separable downsampled CPU box blur & material pre-shader (`al.std.graphics.render.cpu_blur`).
-mod al.std.graphics.render.cpu_blur
+proven mod al.std.graphics.render.cpu_blur
 
 use al.std.graphics.render.material
 use al.std.math.float_math

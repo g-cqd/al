@@ -1,7 +1,7 @@
 /// `oha`-inspired HTTP/1.1 load benchmark driver built on POSIX TCP sockets + `HdrHistogram`.
 /// Supports fixed request counts, QPS pacing with coordinated-omission correction (`recordCorrected`),
 /// HTTP status-code bucketing (`2xx`/`3xx`/`4xx`/`5xx`), throughput, and tail-latency percentiles (`p50..p99.9`).
-mod al.std.bench.http_load
+proven mod al.std.bench.http_load
 
 use al.std.bench.clock
 use al.std.bench.hdr_histogram

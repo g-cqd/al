@@ -9,7 +9,7 @@
 ///   byte arena (only populated when `&entity;` or `\r\n` normalization actually modifies bytes!).
 /// - **Bounded depth & attribute limits** (`maxDepth <= 256`, `maxAttrs <= 256`), duplicate attribute
 ///   rejection, and strict end-tag matching in XML mode.
-mod al.std.text.markup.document
+proven mod al.std.text.markup.document
 
 use al.std.text.markup.tape
 

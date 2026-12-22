@@ -1,6 +1,6 @@
 /// Unified flat-tape XML 1.0 & HTML5-subset parser (`al.std.text.markup.parser`) —
 /// ported and improved from `AemiXML.XMLReader` + `AemiHTML.HTMLTokenizer` on `Simd16<u8>` `ByteScan`.
-mod al.std.text.markup.parser
+proven mod al.std.text.markup.parser
 
 use al.std.text.markup.document
 use al.std.text.markup.html_rules

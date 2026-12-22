@@ -170,6 +170,11 @@ pub struct HTTPLimits: Sendable {
     /// Whether legacy HTTP/0.9 simple requests are accepted (`false` by default).
     pub let allowHTTP09: bool
 
+    invariant {
+        self.maximumRequestLine >= 1 && self.maximumHeaderCount >= 1
+            && self.maximumHeaderBytes >= 1 && self.maximumFieldBytes >= 1
+    }
+
     /// Safe default HTTP limits (8 KiB request line, 100 headers, 64 KiB header block, 16 MiB body, HTTP/0.9 off).
     pub static let defaults: HTTPLimits = HTTPLimits(
         maximumRequestLine: 8_192,
@@ -204,6 +209,10 @@ pub struct RollingRateBudget {
     pub var currentCount: u32
     /// Number of events recorded in the immediately preceding window.
     pub var previousCount: u32
+
+    invariant {
+        self.limitPerWindow >= 1 && self.windowNanoseconds >= 1
+    }
 
     /// Creates a new rate budget starting at `nowNanoseconds` with `limitPerWindow` events per `windowNanoseconds`.
     pub init(limitPerWindow: u32, windowNanoseconds: u64, nowNanoseconds: u64)

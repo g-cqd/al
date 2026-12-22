@@ -1,5 +1,5 @@
 /// Linear POSIX file handles (`File`) with typed `throws(IOError)`, production `PosixFileSystem`, and zero-disk `InMemoryFileSystem`.
-mod al.std.io.file
+proven mod al.std.io.file
 
 use al.std.core.ops
 

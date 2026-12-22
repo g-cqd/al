@@ -1,6 +1,6 @@
 /// WHATWG HTML5 element/attribute allowlists, namespace classification, and strict URL scheme
 /// validation (`al.std.text.markup.html_rules`) ported from `AemiHTML.HTMLSanitizer.Policy`.
-mod al.std.text.markup.html_rules
+proven mod al.std.text.markup.html_rules
 
 use al.std.text.markup.document
 use al.std.text.markup.tape

@@ -4,7 +4,7 @@
 /// `firstChild`, `lastChild`, `nextSibling`, `prevSibling`, `tokenSlot`, `kind`, `namespace`).
 /// Zero per-node allocations, zero recursion, iterative stack-free `nextPreorder` traversal, and
 /// automatic HTML/SVG/MathML namespace tracking for mXSS-safe sanitization.
-mod al.std.text.markup.tree
+proven mod al.std.text.markup.tree
 
 use al.std.text.markup.document
 use al.std.text.markup.html_rules

@@ -2,7 +2,7 @@
 ///
 /// Parses `head`, `maxp`, `hhea`, `hmtx`, `OS/2` (`capHeight`/`xHeight`), `cmap` (Format 4 BMP +
 /// Format 12 full Unicode `U+0000..U+10FFFF`), legacy `kern` Format 0, and `loca`/`glyf` boxes.
-mod al.std.graphics.font.font
+proven mod al.std.graphics.font.font
 
 use al.std.graphics.font.font_io
 use al.std.graphics.font.sfnt_tables

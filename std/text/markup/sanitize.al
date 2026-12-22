@@ -5,7 +5,7 @@
 /// and dangerous subtrees (`script`, `style`, `iframe`, `template`, `noscript`, etc.), filters tags,
 /// attributes, and URL schemes via `HTMLRules`, and re-serializes deterministically into
 /// `MarkupBuffer` (satisfying the mXSS idempotency invariant `sanitize(sanitize(x)) == sanitize(x)`).
-mod al.std.text.markup.sanitize
+proven mod al.std.text.markup.sanitize
 
 use al.std.text.markup.document
 use al.std.text.markup.escape

@@ -1,6 +1,6 @@
 /// Exact allocation telemetry (`AllocTracker`) with small/large size-class accounting, leak detection,
 /// and optional runtime `jemalloc` `mallctl` probing (inspired by `ordo-one/package-benchmark`).
-mod al.std.bench.alloc_tracker
+proven mod al.std.bench.alloc_tracker
 
 native fun dlsym(_ handle: u64, _ symbol: u64) -> u64
 native fun __al_bench_alloc_stat(_ idx: u32) -> u64

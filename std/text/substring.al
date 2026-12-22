@@ -2,7 +2,7 @@
 ///
 /// Eliminates raw `UnsafeRawBuffer.stringByte` loops and hand-rolled `strEq`/`parseU64` helpers across
 /// CLIs, parsers, and libraries while keeping zero heap allocation, O(1) `.count`, and bounds safety.
-mod al.std.text.substring
+proven mod al.std.text.substring
 
 use al.std.core.literals
 

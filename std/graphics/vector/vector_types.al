@@ -1,5 +1,5 @@
 /// Shared value types, role tags, and FNV-1a layer hashing for `al.std.graphics.vector.vector_outline`.
-mod al.std.graphics.vector.vector_types
+proven mod al.std.graphics.vector.vector_types
 
 use al.std.math.float_math
 

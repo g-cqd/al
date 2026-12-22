@@ -1,5 +1,5 @@
 /// High-precision monotonic clock, Mach timebase conversion, anti-DCE barriers, and Apple Silicon cluster pinning.
-mod al.std.bench.clock
+proven mod al.std.bench.clock
 
 native fun clock_gettime(_ clockIdentifier: i32, timespec: inout Span<u64>) -> i32
 native fun mach_timebase_info(_ info: inout Span<u32>) -> i32

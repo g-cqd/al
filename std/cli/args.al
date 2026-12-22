@@ -3,7 +3,7 @@
 /// Wraps POSIX `argc`/`argv` into Swift-idiomatic [[Substring]] views with zero `unsafe` in caller code,
 /// supporting `--flag`, `-f`, `--opt=value`, `--opt value`, `--` end-of-options passthrough, typed
 /// `u64`/`i64` option decoding, and Levenshtein typo suggestions (`Did you mean '--rounds'?`).
-mod al.std.cli.args
+proven mod al.std.cli.args
 
 use al.std.io.stdio
 use al.std.text.substring

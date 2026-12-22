@@ -1,5 +1,5 @@
 /// Bounds-checked OpenType `ItemVariationStore` (`HVAR` / `MVAR`) evaluator (`al.std.graphics.font.font_var_store`).
-mod al.std.graphics.font.font_var_store
+proven mod al.std.graphics.font.font_var_store
 
 use al.std.graphics.font.sfnt_tables
 use al.std.math.float_math
