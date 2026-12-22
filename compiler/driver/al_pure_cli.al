@@ -297,6 +297,7 @@ pub struct PureCli {
                 let eO = fileMeta[mBase +% 4] as usize
                 bcur[0] = 0
                 bcur[7] = (modeCode == 8 && ((optFlags & 2048) == 0 || idx +% 1 == fileCount)) ? 1 : 0
+                bcur[9] = (idx as u32) *% 1024
                 bcur[11] = idx as u32
                 bcur[12] = (idx as u32) *% 64
                 var bSlice: Span<u64> = binPool[bUsed..binPool.count]

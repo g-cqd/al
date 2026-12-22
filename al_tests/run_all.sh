@@ -429,6 +429,8 @@ SUITES=(
     std/testing/task_spy.al
     std/text/ascii.al
     std/text/diff.al
+    std/text/glob.al
+    std/text/interner.al
     std/text/markup/entities.al
     std/text/markup/escape.al
     std/text/markup/xml_writer.al
