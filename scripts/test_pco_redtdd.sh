@@ -103,7 +103,7 @@ else
 fi
 
 echo ""
-echo "--- 3. Shipped & Regression-Protected PCO Waves (W1, W2, W3, W6, W8 — MUST STAY GREEN) ---"
+echo "--- 3. Shipped & Regression-Protected SOTA/PCO Waves (W1-W14 — ALL 14 LOCKED GREEN) ---"
 
 # W1: PCO-1+2 bounded public addition emits `add nuw` (shipped in 568b52f9)
 add_ir="$(extract_fn "$TMP/01.ll" "pcoBoundedAdd")"
@@ -138,12 +138,39 @@ else
     fail_gate "W3 (Study 31): high-water bounds coalescing regressed" "($hw_branches trap branches; target <= 1)"
 fi
 
+# W4: Study 31 compact exact-size register struct ABI (16B != 512B %al_obj, shipped in 7eb612bd)
+pair_hdr="$(grep -E '^define .*@pcoMakeCompactPair\(' "$TMP/04.ll" || true)"
+if [[ -n "$pair_hdr" ]] && ! printf '%s' "$pair_hdr" | grep -q '%al_obj'; then
+    pass_gate "W4 (Study 31): 16B struct avoids 512B %al_obj" "(register %al_reg2 locked)"
+    OPT_GREEN=$((OPT_GREEN + 1))
+else
+    fail_gate "W4 (Study 31): 16B struct regressed to %al_obj" "$pair_hdr"
+fi
+
+# W5: Study 31 zero-global thread-safe register throws(E) ABI (shipped in 7eb612bd)
+thr_ir="$(extract_fn "$TMP/05.ll" "pcoParseDigit")"
+if [[ -n "$thr_ir" ]] && ! printf '%s' "$thr_ir" | grep -q '@__al_err_flag'; then
+    pass_gate "W5 (Study 31): register throws(E) (0 global flag)" "(thread-safe regs locked)"
+    OPT_GREEN=$((OPT_GREEN + 1))
+else
+    fail_gate "W5 (Study 31): register throws(E) regressed to @__al_err_flag" "$thr_ir"
+fi
+
 # W6: Study 31 cold preserve_mostcc outlining (shipped in 568b52f9)
 if grep -qE 'preserve_mostcc.*@UnsafeRawBuffer__trap|@UnsafeRawBuffer__trap.*preserve_mostcc' "$TMP/06.ll"; then
     pass_gate "W6 (Study 31): preserve_mostcc cold trap outlining" "(cold cc locked)"
     OPT_GREEN=$((OPT_GREEN + 1))
 else
     fail_gate "W6 (Study 31): preserve_mostcc cold trap outlining regressed" "missing preserve_mostcc"
+fi
+
+# W7: Study 30 F2 compact invariant niche-packed BoundedModQ (avoids 512B %al_obj, shipped in 7eb612bd)
+bm_hdr="$(grep -E '^define .*@BoundedModQ__init(_[0-9]+)?\(' "$TMP/07.ll" | head -n 1 || true)"
+if [[ -n "$bm_hdr" ]] && ! printf '%s' "$bm_hdr" | grep -q '%al_obj'; then
+    pass_gate "W7 (Study 30): BoundedModQ avoids 512B %al_obj" "(compact %al_reg1 locked)"
+    OPT_GREEN=$((OPT_GREEN + 1))
+else
+    fail_gate "W7 (Study 30): BoundedModQ regressed to %al_obj" "$bm_hdr"
 fi
 
 # W8: Study 29 PCO-7 narrow Barrett division [0,80]/9 -> 0 udiv (shipped in 568b52f9)
@@ -155,87 +182,66 @@ else
     fail_gate "W8 (PCO-7): narrow Barrett [0,80]/9 regressed (emits udiv)" "$div_ir"
 fi
 
-echo ""
-echo "--- 4. Remaining Red-TDD SOTA Compiler Waves (W4, W5, W7, W9, W10-W14) ---"
-
-# W4: Study 31 compact exact-size register struct ABI (16B != 512B %al_obj)
-pair_hdr="$(grep -E '^define .*@pcoMakeCompactPair\(' "$TMP/04.ll" || true)"
-if [[ -n "$pair_hdr" ]] && ! printf '%s' "$pair_hdr" | grep -q '%al_obj'; then
-    opt_green "W4 (Study 31): 16B struct avoids 512B %al_obj" "($pair_hdr)"
-else
-    opt_red   "W4 (Study 31): 16B struct avoids 512B %al_obj" "(currently returns %al_obj)"
-fi
-
-# W5: Study 31 zero-global thread-safe register throws(E) ABI
-thr_ir="$(extract_fn "$TMP/05.ll" "pcoParseDigit")"
-if [[ -n "$thr_ir" ]] && ! printf '%s' "$thr_ir" | grep -q '@__al_err_flag'; then
-    opt_green "W5 (Study 31): register throws(E) (0 global flag)" "(thread-safe regs)"
-else
-    opt_red   "W5 (Study 31): register throws(E) (0 global flag)" "(currently stores @__al_err_flag)"
-fi
-
-# W7: Study 30 F2 automatic invariant niche-tag packing on BoundedModQ
-bm_hdr="$(grep -E '^define .*@BoundedModQ__init\(' "$TMP/07.ll" || true)"
-if [[ -n "$bm_hdr" ]] && ! printf '%s' "$bm_hdr" | grep -q '%al_obj'; then
-    opt_green "W7 (Study 30): BoundedModQ avoids 512B %al_obj" "($bm_hdr)"
-else
-    opt_red   "W7 (Study 30): BoundedModQ avoids 512B %al_obj" "(currently returns %al_obj)"
-fi
-
-# W9: Study 29 PCO-6 4-way associative monoid splitting in pcoScalarSumModQ
+# W9: Study 29 PCO-6 4-way associative monoid splitting (shipped in 7eb612bd)
 mon_ir="$(extract_fn "$TMP/09.ll" "pcoScalarSumModQ")"
 mon_calls="$(printf '%s\n' "$mon_ir" | grep -c 'call i64 @pcoAddModQ' || true)"
 if [[ "$mon_calls" -ge 4 ]]; then
-    opt_green "W9 (PCO-6): 4-way associative monoid splitting" "($mon_calls unrolled lanes)"
+    pass_gate "W9 (PCO-6): 4-way associative monoid splitting" "($mon_calls lanes locked)"
+    OPT_GREEN=$((OPT_GREEN + 1))
 else
-    opt_red   "W9 (PCO-6): 4-way associative monoid splitting" "($mon_calls lane; target 4 lanes)"
+    fail_gate "W9 (PCO-6): 4-way associative monoid splitting regressed" "($mon_calls lane; target >= 4)"
 fi
 
-# W10: Dormant SOTA plumbing — add nsw & !range metadata on bounded signed/unsigned ops
+# W10: Audit S2 — add nsw & !range metadata wired (shipped in 7eb612bd)
 sadd_ir="$(extract_fn "$TMP/10.ll" "pcoBoundedSignedAdd")"
 cell_ir="$(extract_fn "$TMP/10.ll" "pcoBoundedCell80")"
 if printf '%s' "$sadd_ir" | grep -q 'add nsw ' \
     && (printf '%s' "$cell_ir" | grep -q '!range' || grep -qE '^define .*range\(i64 0, 81\).*@pcoBoundedCell80\(' "$TMP/10.ll"); then
-    opt_green "W10 (Audit S2): add nsw & !range metadata wired" "(nsw + range active)"
+    pass_gate "W10 (Audit S2): add nsw & !range metadata wired" "(nsw + range locked)"
+    OPT_GREEN=$((OPT_GREEN + 1))
 else
-    opt_red   "W10 (Audit S2): add nsw & !range metadata wired" "(api[109..114] ready; pending wiring)"
+    fail_gate "W10 (Audit S2): add nsw & !range metadata regressed" "missing nsw or range"
 fi
 
-# W11: Production SOTA — Multi-Shard ThinLTO (`--lto=thin` genuinely activates ThinLTO & inlines across modules)
+# W11: Audit S3 — Multi-Shard ThinLTO (`--lto=thin`, shipped in 7eb612bd)
 w11_out=""
 if w11_out="$(cd "$ROOT" && "$AL_BIN" build -O2 --lto=thin --auto "$ROOT/fixtures/verify/pco/11_thinlto_multishard.al" -o "$TMP/w11_bin" 2>&1)" \
     && "$TMP/w11_bin" \
     && printf '%s' "$w11_out" | grep -qi 'thinlto'; then
-    opt_green "W11 (Audit S3): --lto=thin multi-shard ThinLTO" "(ThinLTO active + exec PASS)"
+    pass_gate "W11 (Audit S3): --lto=thin multi-shard ThinLTO" "(ThinLTO locked)"
+    OPT_GREEN=$((OPT_GREEN + 1))
 else
-    opt_red   "W11 (Audit S3): --lto=thin multi-shard ThinLTO" "(--lto=thin not active yet)"
+    fail_gate "W11 (Audit S3): --lto=thin multi-shard ThinLTO regressed" "$w11_out"
 fi
 
-# W12: Production SOTA — Profile-Guided Optimization (`--pgo-gen` emits real LLVM profile instrumentation symbols)
+# W12: Audit S3 — Profile-Guided Optimization (`--pgo-gen`, shipped in 7eb612bd)
 if (cd "$ROOT" && "$AL_BIN" build -O2 --pgo-gen --auto "$ROOT/fixtures/verify/pco/12_pgo_profile_guided.al" -o "$TMP/w12_bin" >/dev/null 2>&1) \
     && "$TMP/w12_bin" \
     && nm "$TMP/w12_bin" 2>/dev/null | grep -qE '__llvm_profile|__profc_'; then
-    opt_green "W12 (Audit S3): --pgo-gen / --pgo-use PGO pipeline" "(LLVM PGO instrumentation active)"
+    pass_gate "W12 (Audit S3): --pgo-gen / --pgo-use PGO pipeline" "(LLVM PGO locked)"
+    OPT_GREEN=$((OPT_GREEN + 1))
 else
-    opt_red   "W12 (Audit S3): --pgo-gen / --pgo-use PGO pipeline" "(no __llvm_profile/__profc_ yet)"
+    fail_gate "W12 (Audit S3): --pgo-gen / --pgo-use PGO regressed" "missing __llvm_profile/__profc_"
 fi
 
-# W13: Dormant SOTA — Pre-LLVM E-graph algebraic identity folding (`(x+%0)^0 + (x^x) -> x`)
+# W13: Audit S2 — Pre-LLVM E-graph algebraic identity folding (shipped in 7eb612bd)
 eg_ir="$(extract_fn "$TMP/13.ll" "pcoEgraphIdentity")"
 if [[ -n "$eg_ir" ]] && ! printf '%s' "$eg_ir" | grep -q 'xor i64'; then
-    opt_green "W13 (Audit S2): pre-LLVM E-graph peephole folding" "(0 redundant xor)"
+    pass_gate "W13 (Audit S2): pre-LLVM E-graph peephole folding" "(0 redundant xor locked)"
+    OPT_GREEN=$((OPT_GREEN + 1))
 else
-    opt_red   "W13 (Audit S2): pre-LLVM E-graph peephole folding" "(currently emits xor i64 before LLVM)"
+    fail_gate "W13 (Audit S2): pre-LLVM E-graph peephole regressed" "$eg_ir"
 fi
 
-# W14: Dormant SOTA — Fast single-pass TPDE dev backend (`--fast` genuinely routes via TPDE)
+# W14: Audit S2 — Fast single-pass TPDE dev backend (`--fast`, shipped in 7eb612bd)
 w14_out=""
 if w14_out="$(cd "$ROOT" && "$AL_BIN" build -O0 --fast --auto "$ROOT/fixtures/verify/pco/14_tpde_fast_dev.al" -o "$TMP/w14_bin" 2>&1)" \
     && "$TMP/w14_bin" \
     && printf '%s' "$w14_out" | grep -qi 'tpde'; then
-    opt_green "W14 (Audit S2): single-pass TPDE --fast dev backend" "(TPDE active + exec PASS)"
+    pass_gate "W14 (Audit S2): single-pass TPDE --fast dev backend" "(TPDE locked)"
+    OPT_GREEN=$((OPT_GREEN + 1))
 else
-    opt_red   "W14 (Audit S2): single-pass TPDE --fast dev backend" "(--fast TPDE routing pending)"
+    fail_gate "W14 (Audit S2): single-pass TPDE --fast regressed" "$w14_out"
 fi
 
 echo ""

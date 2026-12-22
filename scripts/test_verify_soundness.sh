@@ -197,6 +197,14 @@ else
     fail_check "Hard 500-line ceiling rejects 501-line file" "rc=$rc out=$out"
 fi
 
+# 3m. Cross-module trust boundary: proven mod importing non-proven mod rejected (promoted from XFAIL in 7eb612bd)
+rc=0; (cd "$ROOT" && "$AL_BIN" verify fixtures/verify/claims/crossmod/unproved_a.al fixtures/verify/claims/crossmod/proven_imports_unproved.al >/dev/null 2>&1) || rc=$?
+if [[ "$rc" -ne 0 ]]; then
+    pass_check "Trust boundary: proven mod rejects non-proven import" "(rc=$rc)"
+else
+    fail_check "Trust boundary: proven mod rejects non-proven import" "unexpectedly accepted (rc=0)"
+fi
+
 echo ""
 echo "--- 4. Verifier & Claim Soundness Gaps (invalid/unsafe inputs currently accepted; XPASS = fixed!) ---"
 for f in "$ROOT"/fixtures/verify/xfail_gaps/*.al; do
@@ -208,14 +216,6 @@ for f in "$ROOT"/fixtures/verify/xfail_gaps/*.al; do
         xfail_gap "$base" "still accepted (rc=0)"
     fi
 done
-
-# Cross-module trust-boundary gap
-rc=0; (cd "$ROOT" && "$AL_BIN" verify fixtures/verify/claims/crossmod/unproved_a.al fixtures/verify/claims/crossmod/proven_imports_unproved.al >/dev/null 2>&1) || rc=$?
-if [[ "$rc" -ne 0 ]]; then
-    xpass_gap "proven_imports_unproved.al (trust boundary)" "NOW REJECTED (rc=$rc) -> promote!"
-else
-    xfail_gap "proven_imports_unproved.al (trust boundary)" "proven mod imports non-proven mod with rc=0"
-fi
 
 echo ""
 echo "--- 5. Verifier Completeness / Precision Challenges (valid programs currently over-rejected) ---"

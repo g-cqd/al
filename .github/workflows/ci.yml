@@ -59,8 +59,8 @@ jobs:
         run: AL_BIN="$PWD/build/al" bash scripts/test_devtools_e2e.sh
       - name: Run Adversarial Formal Verification & Claims Challenge Suite
         run: AL_BIN="$PWD/build/al" bash scripts/test_verify_soundness.sh
-      - name: Run Proof-Carrying Optimization Red-TDD & Invariant-Spec Suite (W1-W9)
-        run: bash scripts/test_pco_redtdd.sh "$PWD/build/al"
+      - name: Run Proof-Carrying & SOTA Optimization Suite (14/14 W1-W14 --strict)
+        run: bash scripts/test_pco_redtdd.sh "$PWD/build/al" --strict
       - name: Run Cross-Language Benchmark Parity Gate (al vs C/C++/Rust/Swift)
         run: |
           ./build/al verify --auto Benchmarks/cross_lang/bench.al
@@ -102,5 +102,5 @@ jobs:
           "$TMP_EX/frontier_perf_demo" | grep -q "frontier_perf_demo: ALL PASS"
       - name: Run Adversarial Formal Verification Soundness Suite on Linux x86-64
         run: AL_BIN="$PWD/build/al" bash scripts/test_verify_soundness.sh
-      - name: Run Proof-Carrying Optimization Red-TDD & Invariant-Spec Suite on Linux x86-64 (W1-W9)
-        run: bash scripts/test_pco_redtdd.sh "$PWD/build/al"
+      - name: Run Proof-Carrying & SOTA Optimization Suite on Linux x86-64 (14/14 W1-W14 --strict)
+        run: bash scripts/test_pco_redtdd.sh "$PWD/build/al" --strict
