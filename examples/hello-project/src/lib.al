@@ -1,5 +1,7 @@
 proven mod hello.al
 
+use al.std.io.stdio
+
 /// Proven branchless range clamp (low <= result <= high)
 pub fun clamp(_ value: i32, from low: i32, to high: i32) -> i32
 spec {
@@ -44,33 +46,27 @@ spec {
     diff == 0
 }
 
-/// Live entry point executed directly on Apple Silicon via `al run`!
-pub fun main(io: ConsoleCap) -> i32
+/// Live entry point executed directly on Apple Silicon via `al run` / `al build`!
+pub fun main() -> i32
 spec {
-    effects io<ConsoleCap>
+    effects io<stdout>
 } {
-    io.print("=== Hello from al (direct ARM64 + NEON execution!) ===")
+    Console.println("=== Hello from al (direct ARM64 + NEON execution!) ===")
 
-    io.printRaw("clamp(150, from: 0, to: 100)       = ")
-    let clamped = clamp(150, from: 0, to: 100)
-    io.printInt(clamped)
+    let clamped: i32 = clamp(150, from: 0, to: 100)
+    Console.println("clamp(150, from: 0, to: 100)               = \(clamped)")
 
-    io.printRaw("midpoint(3_000_000_000, 4_000_000_000) = ")
-    let mid = midpoint(3_000_000_000, 4_000_000_000)
-    io.printInt(mid)
+    let mid: usize = midpoint(3_000_000_000, 4_000_000_000)
+    Console.println("midpoint(3_000_000_000, 4_000_000_000)     = \(mid)")
 
-    io.printRaw("NEON find_byte(\"hello:world:from:al\", ':') = ")
-    let colonPosition = findByte("hello:world:from:al", target: ':')
-    io.printInt(colonPosition)
+    let colonPosition: usize = findByte("hello:world:from:al", target: ':')
+    Console.println(#"NEON findByte("hello:world:from:al", ':')  = "# + "\(colonPosition)")
 
-    io.printRaw("NEON+CSDB ct_eq(same, same)        = ")
-    let same = constantTimeEquals("aemi-secret-token-2026!", "aemi-secret-token-2026!")
-    io.printInt(same)
+    let same: secret bool = constantTimeEquals("aemi-secret-token-2026!", "aemi-secret-token-2026!")
+    let diff: secret bool = constantTimeEquals("aemi-secret-token-2026!", "aemi-secret-token-2026?")
+    Console.println("NEON+CSDB ctEq(same, same)                 = \(same ? 1 : 0)")
+    Console.println("NEON+CSDB ctEq(same, tampered)             = \(diff ? 1 : 0)")
 
-    io.printRaw("NEON+CSDB ct_eq(same, tampered)    = ")
-    let diff = constantTimeEquals("aemi-secret-token-2026!", "aemi-secret-token-2026?")
-    io.printInt(diff)
-
-    io.print("All proofs verified & executed natively with zero C/LLVM.")
+    Console.println("All proofs verified & executed natively with zero Swift/C/clang.")
     0
 }
