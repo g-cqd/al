@@ -1,0 +1,15 @@
+target/
+extension.wasm
+grammars/al.wasm
+grammars/tree-sitter-al/src/parser.c
+grammars/tree-sitter-al/src/grammar.json
+grammars/tree-sitter-al/src/node-types.json
+grammars/tree-sitter-al/src/tree_sitter/
+grammars/tree-sitter-al/binding.gyp
+grammars/tree-sitter-al/bindings/
+grammars/tree-sitter-al/Package.swift
+grammars/tree-sitter-al/Cargo.toml
+grammars/tree-sitter-al/Makefile
+grammars/tree-sitter-al/pyproject.toml
+grammars/tree-sitter-al/setup.py
+grammars/tree-sitter-al/package.json

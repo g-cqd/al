@@ -196,9 +196,25 @@ function activate(context) {
         textDocument: { uri: doc.uri.toString() }
       });
       if (!Array.isArray(res)) return [];
+      const kindMap = { 23: vscode.SymbolKind.Struct, 10: vscode.SymbolKind.Enum, 11: vscode.SymbolKind.Interface, 12: vscode.SymbolKind.Function };
       return res.map((s) => {
         const r = new vscode.Range(s.range.start.line, s.range.start.character, s.range.end.line, s.range.end.character);
-        return new vscode.DocumentSymbol(s.name, s.detail || "", vscode.SymbolKind.Function, r, r);
+        return new vscode.DocumentSymbol(s.name, s.detail || "", kindMap[s.kind] ?? vscode.SymbolKind.Function, r, r);
+      });
+    }
+  });
+
+  const formattingProvider = vscode.languages.registerDocumentFormattingEditProvider(alSelector, {
+    async provideDocumentFormattingEdits(doc, options) {
+      if (!lspClient) return [];
+      const res = await lspClient.request("textDocument/formatting", {
+        textDocument: { uri: doc.uri.toString() },
+        options: { tabSize: options.tabSize || 4, insertSpaces: options.insertSpaces !== false }
+      });
+      if (!Array.isArray(res)) return [];
+      return res.map((ed) => {
+        const r = new vscode.Range(ed.range.start.line, ed.range.start.character, ed.range.end.line, ed.range.end.character);
+        return vscode.TextEdit.replace(r, ed.newText);
       });
     }
   });
@@ -369,6 +385,7 @@ function activate(context) {
     renameProvider,
     semanticProvider,
     symProvider,
+    formattingProvider,
     completionProvider,
     signatureProvider,
     codeLensProvider,

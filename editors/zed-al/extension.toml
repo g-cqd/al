@@ -1,0 +1,31 @@
+id = "al"
+name = "al"
+version = "0.5.0"
+schema_version = 1
+description = "First-class al language support for Zed: syntax highlighting, outline, runnables, and native pure-al LSP (`al lsp`)."
+repository = "https://github.com/g-cqd/al"
+authors = ["Aemi Studio <https://github.com/g-cqd>"]
+themes = []
+icon_themes = []
+languages = ["languages/al"]
+capabilities = []
+
+[lib]
+kind = "Rust"
+version = "0.7.0"
+
+[grammars.al]
+repository = "https://github.com/g-cqd/al"
+rev = "84ae84388b3a"
+path = "editors/zed-al/grammars/tree-sitter-al"
+
+[language_servers.al-lsp]
+name = "al-lsp"
+languages = ["al"]
+
+[language_servers.al-lsp.language_ids]
+al = "al"
+
+[context_servers]
+
+[slash_commands]

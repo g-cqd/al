@@ -1,0 +1,26 @@
+[
+  {
+    "label": "al test ($ZED_FILENAME)",
+    "command": "al",
+    "args": ["test", "--auto", "$ZED_FILE"],
+    "tags": ["al-test"]
+  },
+  {
+    "label": "al run ($ZED_FILENAME)",
+    "command": "al",
+    "args": ["run", "--auto", "$ZED_FILE"],
+    "tags": ["al-run"]
+  },
+  {
+    "label": "al verify ($ZED_FILENAME)",
+    "command": "al",
+    "args": ["verify", "--auto", "$ZED_FILE"],
+    "tags": ["al-verify"]
+  },
+  {
+    "label": "al lint ($ZED_FILENAME)",
+    "command": "al",
+    "args": ["lint", "--auto", "$ZED_FILE"],
+    "tags": ["al-lint"]
+  }
+]
