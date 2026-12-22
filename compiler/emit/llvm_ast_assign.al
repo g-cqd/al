@@ -1,15 +1,9 @@
-/// Strongly-Typed AST -> `LlvmBuilder` Statement, Module & Test Lowering (Zero Strings!) (SH12).
-///
-/// Lowers full functions, structs, `if`/`else if`/`else`, `switch`/`case`/`default`, `for i in lo..hi`,
-/// `for cond`, `break`/`continue`, compound assigns, `return`, and inline `test` blocks strictly
-/// into nominal `LlvmBuilder` SSA IR, then serializes via `LlvmRender`.
-/// `bst[24]=ret_ty_id`, `bst[25]=sym_cnt`.
+/// Strongly-Typed AST -> `LlvmBuilder` Statement & Assignment Lowering (`bst[24]=ret_ty_id`, `bst[25]=sym_cnt`).
 mod compiler.emit.llvm_ast_assign
-
-use compiler.emit.llvm_ast_helpers
 
 use compiler.ast.arena
 use compiler.emit.c11_buf
+use compiler.emit.llvm_ast_helpers
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_collections
 use compiler.emit.llvm_computed
@@ -36,6 +30,11 @@ pub struct LlvmAstAssign {
         let fidx: u32 = fs != 0xFFFF_FFFF ? SemaTable.symbolParameterCount(syms, fs) : 0
         let fwid: u32 = fs != 0xFFFF_FFFF ? SemaTable.symbolFieldWordWidth(syms, fs) : 1
         let fty = LlvmTy.fromIdentifier(fs != 0xFFFF_FFFF ? LlvmTy.fromSema(SemaTable.symbolReturnType(syms, fs)).id : 5)
+        if fidx < 64 && LlvmObjOps.isSingleWordScalar(fty.id) && LlvmObjOps.isSingleWordScalar(v.ty.id) {
+            let nv: LlvmVal = ak == 47 ? v : LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmObjOps.objectPtrGetField(&ir, &bst, ptrV: ptrV, fieldIndex: fidx, fieldType: fty), v)
+            LlvmObjOps.objectPtrSetField(&ir, &bst, ptrV: ptrV, fieldIndex: fidx, nv)
+            return
+        }
         let curObj: LlvmVal = LlvmBuilder.load(&ir, &bst, ptrV, LlvmTy.userObject())
         let nv: LlvmVal = ak == 47 ? v : LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmObjOps.objectGetRange(&ir, &bst, curObj, fieldIndex: fidx, width: fwid, fieldType: fty), v)
         LlvmBuilder.store(&ir, &bst, LlvmObjOps.objectSetRange(&ir, &bst, curObj, fieldIndex: fidx, width: fwid, nv), into: ptrV, ty: LlvmTy.userObject())
@@ -47,10 +46,9 @@ pub struct LlvmAstAssign {
         lhs: u32, ak: u32, v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) {
         if AstArena.nodeKind(ast, AstArena.nodeA(ast, lhs)) != AstKind.ident() {
-            if LlvmExprInit.lowerComputedSetOnPath(src, tokens, ast, extra, syms, lvars, lhs: lhs, ak: ak, v: v, &ir, &bst, &cpool) {
-                return
+            if !LlvmExprInit.lowerComputedSetOnPath(src, tokens, ast, extra, syms, lvars, lhs: lhs, ak: ak, v: v, &ir, &bst, &cpool) {
+                LlvmExprLower.lowerNestedFieldAssign(src, tokens, ast, syms, lvars, lhs: lhs, ak: ak, v: v, &ir, &bst)
             }
-            LlvmExprLower.lowerNestedFieldAssign(src, tokens, ast, syms, lvars, lhs: lhs, ak: ak, v: v, &ir, &bst)
             return
         }
         if LlvmAstAssign.tryLowerComputedSet(src, tokens, ast, syms, lvars, lhs: lhs, ak: ak, v: v, &ir, &bst, &cpool) {
@@ -268,8 +266,8 @@ pub struct LlvmAstAssign {
         let typeN: u32 = AstArena.nodeA(ast, node)
         let initializeN: u32 = AstArena.nodeB(ast, node)
         let otokPre: u32 = (declarationType.id == 13 || (declarationType.id == 4 && typeN != 0))
-            ? LlvmAstAssign.resolveInitOwner(src, tokens, ast, typeN: typeN, initializeN: initializeN)
-            : 0xFFFF_FFFF
+        ? LlvmAstAssign.resolveInitOwner(src, tokens, ast, typeN: typeN, initializeN: initializeN)
+        : 0xFFFF_FFFF
         let _clrAlloc: u32 = LlvmRaii.takeSpanAlloc(&bst)
         LlvmRaii.disarmExpr(src, tokens, ast, exprNode: initializeN, &ir, &bst)
         let v: LlvmVal = LlvmExprInit.lowerTypedInitWithOwner(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ty: declarationType, ownerToken: otokPre, &ir, &bst, &cpool)
@@ -441,9 +439,7 @@ pub struct LlvmAstAssign {
         }
         let cnt = bst[58] as usize
         let lim: usize = cnt <= 16 ? cnt : 16
-        for i in 0..lim {
-            labels[i] = bst[59 +% i]
-        }
+        for i in 0..lim { labels[i] = bst[59 +% i] }
         bst[58] = 0
         let wasTerm: u32 = bst[3]
         let lCont: u32 = wasTerm == 0 ? LlvmBuilder.nextLabel(&bst) : 0
@@ -483,7 +479,6 @@ pub struct LlvmAstAssign {
         LlvmBuilder.br(&ir, &bst, to: labels[0])
         LlvmBuilder.label(&ir, &bst, labels[1])
     }
-
     pub static fun evalSwitchScrut(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, swNode: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, outMeta: inout Span<u32>) -> LlvmVal {
         let scrutN: u32 = AstArena.nodeA(ast, swNode)
         outMeta[0] = AstArena.nodeB(ast, swNode)

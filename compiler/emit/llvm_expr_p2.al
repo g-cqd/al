@@ -465,4 +465,21 @@ pub struct LlvmExprP2 {
         LlvmExprP2.synthSimd4ShaToken(src, tok)
     }
 
+    /// Direct 8-byte GEP+load for scalar fields on stack-allocated `%al_obj` locals (avoids 512B `%al_obj` load).
+    pub static fun tryLowerLocalObjScalarField(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32,
+        _ lvars: Span<u64>, baseN: u32, btok: u32, mtok: u32, ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        if AstArena.nodeKind(ast, baseN) != AstKind.ident() { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
+        let lval: LlvmVal = LlvmExprP1.lvarFind(src, tokens, btok, lvars, bst)
+        if lval.ty.id != 13 || (lval.reg & 0xFFFF_0000) != 0 { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
+        let otok: u32 = LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst)
+        if otok == 0xFFFF_FFFF || (otok as usize) >= tokens.count { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
+        let fs: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: otok, nameToken: mtok))
+        if fs == 0xFFFF_FFFF || SemaTable.symbolFlags(syms, fs) != 0x08 { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
+        let fidx: u32 = SemaTable.symbolParameterCount(syms, fs)
+        let fty = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, fs))
+        if fidx >= 64 || !LlvmObjOps.isSingleWordScalar(fty.id) { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
+        LlvmObjOps.objectPtrGetField(&ir, &bst, ptrV: LlvmVal(reg: lval.reg & 0xFFFF, ty: LlvmTy.pointerType()), fieldIndex: fidx, fieldType: fty)
+    }
 }

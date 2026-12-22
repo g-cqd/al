@@ -14,6 +14,7 @@ use compiler.driver.al_pure_capi_ops
 use compiler.driver.al_pure_capi_rt
 use compiler.driver.al_pure_capi_rt_core
 use compiler.driver.al_pure_fs
+use compiler.driver.al_pure_llvm_opt
 
 native fun dlopen(_ path: Str, _ mode: i32) -> Str
 native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
@@ -144,6 +145,7 @@ pub struct PureLlvm {
         if unsafe { UnsafeRawBuffer.stringByte(passes, at: 0) } == 0 {
             return true
         }
+        PureLlvmOpt.runDitPrepass(lib, modVal: modVal, tmVal: tmVal, optLevel: optLevel)
         let pbo: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMCreatePassBuilderOptions")) }
         PureLlvm.configurePassBuilder(lib, pbo: pbo, optLevel: optLevel)
         let err: u64 = unsafe { UnsafeRawBuffer.call4(

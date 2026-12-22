@@ -130,8 +130,8 @@ pub struct Keccak: CryptographicDigest, Sendable {
         effects constant_time, no_alloc, no_recursion
         requires a.count >= 25
     } {
-        var b = Span<u64>(capacity: 25)
-        var c = Span<u64>(capacity: 5)
+        var b = Span<u64>(stack: 25)
+        var c = Span<u64>(stack: 5)
         for i in 0..24 {
             Keccak.round(&a, &b, &c, rc: Keccak.roundConstant(i))
         }
@@ -166,7 +166,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
         requires rate >= 8 && rate <= 168 && rate % 8 == 0
         requires outputLength <= out.count && outputLength <= 1_000_000_000
     } {
-        var a = Span<u64>(capacity: 25)
+        var a = Span<u64>(stack: 25)
         for i in 0..25 {
             a[i] = 0
         }

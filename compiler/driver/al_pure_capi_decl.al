@@ -220,7 +220,7 @@ pub struct PureCapiDecl {
         if (flags & 4) == 0 {
             let instCnt = meta[1] as usize
             let trapBit: u32 = PureCapiDecl.bodyHasTrapOp(bin, instOff: (meta[0] as usize) +% 5, instCnt: instCnt) ? 8 : 0
-            let ihBit: u32 = ((flags & 1) != 0 && instCnt > 0 && instCnt <= 64) ? 32 : 0
+            let ihBit: u32 = ((flags & 1) != 0 && instCnt > 0 && instCnt <= 96) ? 32 : 0
             PureCapiRt.attachFnAttrs(api, ct, fnVal: fnVal, flags: flags | trapBit | ihBit, retId: meta[4] as u32, pLim: meta[5] as usize, w3: meta[6], w4: meta[7])
         }
         fnVal
@@ -491,5 +491,4 @@ pub struct PureCapiDecl {
         }
         PureCapiNames.c4(api[76], b, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, (aux & 0xFF) as u32), PureCapiNames.tyOf(ct, tyId), em)
     }
-
 }

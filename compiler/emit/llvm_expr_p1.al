@@ -341,6 +341,12 @@ pub struct LlvmExprP1 {
         let fidx: u32 = fs != 0xFFFF_FFFF ? SemaTable.symbolParameterCount(syms, fs) : 0
         let fwid: u32 = fs != 0xFFFF_FFFF ? SemaTable.symbolFieldWordWidth(syms, fs) : 1
         let fty = LlvmTy.fromIdentifier(fs != 0xFFFF_FFFF ? LlvmTy.fromSema(SemaTable.symbolReturnType(syms, fs)).id : 5)
+        if base.ty.id == 6 {
+            if fidx < 64 && LlvmObjOps.isSingleWordScalar(fty.id) {
+                return LlvmObjOps.objectPtrGetField(&ir, &bst, ptrV: base, fieldIndex: fidx, fieldType: fty)
+            }
+            return LlvmObjOps.objectGetRange(&ir, &bst, LlvmBuilder.load(&ir, &bst, base, LlvmTy.userObject()), fieldIndex: fidx, width: fwid, fieldType: fty)
+        }
         LlvmObjOps.objectGetRange(&ir, &bst, base, fieldIndex: fidx, width: fwid, fieldType: fty)
     }
 
@@ -385,8 +391,7 @@ pub struct LlvmExprP1 {
             return LlvmExprP1.lowerObjectOrTupleField(src, tokens, ast, extra, syms, lvars, base, baseN: baseN, btok: btok, mtok: mtok, &ir, &bst)
         }
         if base.ty.id == 6 {
-            let loaded: LlvmVal = LlvmBuilder.load(&ir, &bst, base, LlvmTy.userObject())
-            return LlvmExprP1.lowerObjectField(src, tokens, ast, extra, syms, lvars, loaded, baseN: baseN, btok: btok, mtok: mtok, &ir, &bst)
+            return LlvmExprP1.lowerObjectField(src, tokens, ast, extra, syms, lvars, base, baseN: baseN, btok: btok, mtok: mtok, &ir, &bst)
         }
         LlvmExprP1.lowerSpanMember(src, tokens, base, mtok: mtok, &ir, &bst)
     }
@@ -489,5 +494,4 @@ pub struct LlvmExprP1 {
         }
         0xFFFF_FFFF
     }
-
 }

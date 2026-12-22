@@ -99,8 +99,8 @@ pub struct ChaCha20: Sendable {
         effects constant_time, no_alloc, no_recursion
         requires key.count >= 32 && nonce.count >= 12 && out.count >= 64
     } {
-        var initializeState = Span<u32>(capacity: 16)
-        var work = Span<u32>(capacity: 16)
+        var initializeState = Span<u32>(stack: 16)
+        var work = Span<u32>(stack: 16)
         // "expand 32-byte k"
         initializeState[0] = 0x61707865
         initializeState[1] = 0x3320646e
@@ -154,7 +154,7 @@ pub struct ChaCha20: Sendable {
         requires n <= input.count && n <= out.count && n <= 1_000_000_000
         requires (counter as u64) + (((n as u64) + 63) >> 6) <= 0x1_0000_0000
     } {
-        var ks = Span<u8>(capacity: 64)
+        var ks = Span<u8>(stack: 64)
         var off: usize = 0
         var ctr: u32 = counter
         for off < n limit n - off invariant off <= n {
@@ -395,7 +395,7 @@ pub struct ChaCha20: Sendable {
         }
         for off + 64 <= n limit n - off invariant off <= n {
             let inBlk: Span<u8> = input[off..(off + 64)]
-            var ks = Span<u8>(capacity: 64)
+            var ks = Span<u8>(stack: 64)
             ChaCha20.blockSimd(key, counter: ctr, nonce, &ks)
             Simd4<u32>.load(inBlk, at: 0).xor(Simd4<u32>.load(ks, at: 0)).store(&out, at: off)
             Simd4<u32>.load(inBlk, at: 16).xor(Simd4<u32>.load(ks, at: 16)).store(&out, at: off + 16)
@@ -406,7 +406,7 @@ pub struct ChaCha20: Sendable {
             ctr = ctr +% 1
         }
         if off < n {
-            var ks = Span<u8>(capacity: 64)
+            var ks = Span<u8>(stack: 64)
             ChaCha20.blockSimd(key, counter: ctr, nonce, &ks)
             let rem: usize = n - off
             for i in 0..rem {

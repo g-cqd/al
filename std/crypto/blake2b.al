@@ -69,7 +69,7 @@ pub struct Blake2b: CryptographicDigest, Sendable {
 
     /// Compresses one 128-byte block `m` (`16 x u64`) into `state` (`8 x u64`).
     pub static fun compress(state: inout Span<u64>, _ m: Span<u64>, countLow: u64, countHigh: u64, isLast: bool) {
-        var v = Span<u64>(capacity: 16)
+        var v = Span<u64>(stack: 16)
         for i in 0..8 {
             v[i] = state[i]
             v[i + 8] = Blake2b.iv(i)
@@ -113,13 +113,13 @@ pub struct Blake2b: CryptographicDigest, Sendable {
         requires count <= data.count && digestLength >= 1 && digestLength <= 64 && digestLength <= out.count
     } {
         let ditToken: u64 = ConstantTime.beginTimingSafe()
-        var state = Span<u64>(capacity: 8)
+        var state = Span<u64>(stack: 8)
         for i in 0..8 {
             state[i] = Blake2b.iv(i)
         }
         state[0] = state[0] ^ (0x01010000 | (digestLength as u64))
 
-        var m = Span<u64>(capacity: 16)
+        var m = Span<u64>(stack: 16)
         var offset: usize = 0
         var total: u64 = 0
         for (count - offset) > 128

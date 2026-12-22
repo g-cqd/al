@@ -179,7 +179,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
         effects constant_time, no_alloc, no_recursion
         requires h.count >= 8 && block.count >= 64 && k.count >= 64
     } {
-        var w = Span<u32>(capacity: 64)
+        var w = Span<u32>(stack: 64)
         for i in 0..16 {
             w[i] = SHA256.loadBE32(block, at: i * 4)
         }
@@ -233,7 +233,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
         requires totalLength - startOffset < 64
         requires h.count >= 8 && k.count >= 64
     } {
-        var blk = Span<u8>(capacity: 64)
+        var blk = Span<u8>(stack: 64)
         for i in 0..64 {
             blk[i] = 0
         }
@@ -273,9 +273,9 @@ pub struct SHA256: CryptographicDigest, Sendable {
             0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
             0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
         ]
-        var k = Span<u32>(capacity: 64)
+        var k = Span<u32>(stack: 64)
         SHA256.initializeConstants(&k)
-        var blk = Span<u8>(capacity: 64)
+        var blk = Span<u8>(stack: 64)
         var off: usize = 0
         for off + 64 <= totalLength limit totalLength - off invariant off <= totalLength {
             for i in 0..64 {
@@ -408,7 +408,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
             0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
             0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
         ]
-        var k = Span<u32>(capacity: 64)
+        var k = Span<u32>(stack: 64)
         SHA256.initializeConstants(&k)
         var off: usize = 0
         for off + 64 <= totalLength limit totalLength - off invariant off <= totalLength {

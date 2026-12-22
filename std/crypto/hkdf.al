@@ -20,7 +20,7 @@ pub struct HKDFSHA256: Sendable {
         requires pseudorandomKey.count >= 32
     } {
         if saltLength == 0 {
-            var zeroSalt = Span<u8>(capacity: 32)
+            var zeroSalt = Span<u8>(stack: 32)
             for index in 0..32 {
                 zeroSalt[index] = 0
             }
@@ -42,7 +42,7 @@ pub struct HKDFSHA256: Sendable {
         requires pseudorandomKeyLength <= pseudorandomKey.count && pseudorandomKeyLength >= 32 && pseudorandomKeyLength <= 1_000_000_000
         requires previousBlock.count >= 32 && infoLength <= info.count && infoLength <= 256 && outputBlock.count >= 32
     } {
-        var message = Span<u8>(capacity: 320)
+        var message = Span<u8>(stack: 320)
         var messageLength: usize = 0
         if hasPrevious {
             for index in 0..32 {
@@ -78,8 +78,8 @@ pub struct HKDFSHA256: Sendable {
         requires infoLength <= info.count && infoLength <= 256
         requires outputLength <= outputKeyMaterial.count && outputLength <= 256
     } {
-        var previousBlock = Span<u8>(capacity: 32)
-        var currentBlock = Span<u8>(capacity: 32)
+        var previousBlock = Span<u8>(stack: 32)
+        var currentBlock = Span<u8>(stack: 32)
         var produced: usize = 0
         var counter: u8 = 1
 
@@ -119,7 +119,7 @@ pub struct HKDFSHA256: Sendable {
         requires contextLength <= context.count && contextLength <= 64
         requires outputLength <= output.count && outputLength <= 256
     } {
-        var info = Span<u8>(capacity: 160)
+        var info = Span<u8>(stack: 160)
         info[0] = ((outputLength >> 8) & 0xFF) as u8
         info[1] = (outputLength & 0xFF) as u8
         let fullLabelLength: usize = 6 +% labelLength

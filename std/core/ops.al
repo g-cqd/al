@@ -39,24 +39,32 @@ pub struct Hasher: Sendable {
         )
     }
 
+    private static fun rotl64(_ x: u64, _ n: u64) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        requires n >= 1 && n < 64
+    } {
+        (x << n) | (x >> (64 - n))
+    }
+
     private mutating fun sipRound()
     spec {
         effects no_alloc, no_recursion
     } {
         self.v0 = self.v0 +% self.v1
-        self.v1 = SipHash.rotl(self.v1, 13)
+        self.v1 = Hasher.rotl64(self.v1, 13)
         self.v1 = self.v1 ^ self.v0
-        self.v0 = SipHash.rotl(self.v0, 32)
+        self.v0 = Hasher.rotl64(self.v0, 32)
         self.v2 = self.v2 +% self.v3
-        self.v3 = SipHash.rotl(self.v3, 16)
+        self.v3 = Hasher.rotl64(self.v3, 16)
         self.v3 = self.v3 ^ self.v2
         self.v0 = self.v0 +% self.v3
-        self.v3 = SipHash.rotl(self.v3, 21)
+        self.v3 = Hasher.rotl64(self.v3, 21)
         self.v3 = self.v3 ^ self.v0
         self.v2 = self.v2 +% self.v1
-        self.v1 = SipHash.rotl(self.v1, 17)
+        self.v1 = Hasher.rotl64(self.v1, 17)
         self.v1 = self.v1 ^ self.v2
-        self.v2 = SipHash.rotl(self.v2, 32)
+        self.v2 = Hasher.rotl64(self.v2, 32)
     }
 
     private mutating fun absorbWord(_ word: u64)

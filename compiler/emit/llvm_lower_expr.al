@@ -20,9 +20,9 @@ use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_raii
 use compiler.emit.llvm_rt_hdr
-use compiler.emit.llvm_sync
 use compiler.emit.llvm_str_ops
 use compiler.emit.llvm_str_ops2
+use compiler.emit.llvm_sync
 use compiler.emit.llvm_wide128
 use compiler.emit.string_decode
 use compiler.sema.symbols
@@ -132,18 +132,17 @@ pub struct LlvmExprLower {
         if baseN == 0 { return LlvmExprP1.lowerImplicitEnum(src, tokens, syms, symbolCount: symbolCount, etok: mtok, &ir, &bst, &cpool) }
         if AstArena.nodeKind(ast, baseN) == AstKind.stringLiteral() && (mtok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[mtok as usize], 0x38667475, len: 4) {
             let ti: u32 = AstArena.nodeToken(ast, baseN)
-            return ((ti as usize) < tokens.count && StringDecode.hasInterpolation(src, tokens[ti as usize]))
-            ? LlvmExprLower.lowerInterpLiteral(src, tokens, syms, lvars, litTokIdx: ti, &ir, &bst, &cpool)
-            : LlvmExprEmit2.emitStringSpanLit(src, tokens, ast, initializeN: baseN, &ir, &bst)
+            return ((ti as usize) < tokens.count && StringDecode.hasInterpolation(src, tokens[ti as usize])) ? LlvmExprLower.lowerInterpLiteral(src, tokens, syms, lvars, litTokIdx: ti, &ir, &bst, &cpool) : LlvmExprEmit2.emitStringSpanLit(src, tokens, ast, initializeN: baseN, &ir, &bst)
         }
         let btok: u32 = LlvmExprP1.resolveSelfType(src, tokens, bst, tok: AstArena.nodeToken(ast, baseN))
         let stv: LlvmVal = LlvmExprEmit.tryLowerStaticMember(src, tokens, ast, syms, symbolCount: symbolCount, baseN: baseN, btok: btok, mtok: mtok, &ir, &bst, &cpool)
         if stv.ty.id != 0 { return stv }
+        let locF: LlvmVal = LlvmExprP2.tryLowerLocalObjScalarField(src, tokens, ast, syms, symbolCount: symbolCount, lvars, baseN: baseN, btok: btok, mtok: mtok, &ir, &bst)
+        if locF.ty.id != 0 { return locF }
         let base: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, baseN, &ir, &bst, &cpool)
         let computed: LlvmVal = LlvmExprP1.tryLowerComputedGet(src, tokens, ast, extra, syms, lvars, base, baseN: baseN, mtok: mtok, &ir, &bst, &cpool)
         computed.ty.id != 0 ? computed : LlvmExprP1.lowerMemberValue(src, tokens, ast, extra, syms, lvars, base, baseN: baseN, btok: btok, mtok: mtok, &ir, &bst)
     }
-
     private static fun lowerSpecialCallArg(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, argNode: u32, pty: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         let ik: u32 = AstArena.nodeKind(ast, argNode)
         if ik == AstKind.stringLiteral() && pty.id == 7 { return LlvmStrOps.tryEmitTypedStringLitOrDefault(src, tokens, ast, syms, litNode: argNode, tyId: 7, &ir, &bst, &cpool) }

@@ -170,8 +170,8 @@ pub struct Poly1305: Sendable {
         effects constant_time, no_alloc, no_recursion
         requires key.count >= 32 && count <= msg.count && count <= 1_000_000_000 && tag.count >= 16
     } {
-        var r = Span<u64>(capacity: 5)
-        var h = Span<u64>(capacity: 3)
+        var r = Span<u64>(stack: 5)
+        var h = Span<u64>(stack: 3)
         h[0] = 0
         h[1] = 0
         h[2] = 0
@@ -180,7 +180,7 @@ pub struct Poly1305: Sendable {
         Poly1305.feedFullBlocks(&h, r, msg, fullBlocks: fullBlocks)
         let tailOff: usize = fullBlocks << 4
         if tailOff < count {
-            var blk = Span<u8>(capacity: 16)
+            var blk = Span<u8>(stack: 16)
             let rem: usize = count - tailOff
             for i in 0..16 {
                 blk[i] = 0
@@ -208,7 +208,7 @@ pub struct Poly1305: Sendable {
         Poly1305.feedFullBlocks(&h, r, data, fullBlocks: fullBlocks)
         let tailOff: usize = fullBlocks << 4
         if tailOff < length {
-            var blk = Span<u8>(capacity: 16)
+            var blk = Span<u8>(stack: 16)
             let rem: usize = length - tailOff
             for i in 0..16 {
                 blk[i] = 0
@@ -235,8 +235,8 @@ pub struct Poly1305: Sendable {
         requires key.count >= 32 && aadN <= aad.count && aadN <= 1_000_000_000
         requires constantTimeN <= ct.count && constantTimeN <= 1_000_000_000 && tag.count >= 16
     } {
-        var r = Span<u64>(capacity: 5)
-        var h = Span<u64>(capacity: 3)
+        var r = Span<u64>(stack: 5)
+        var h = Span<u64>(stack: 3)
         h[0] = 0
         h[1] = 0
         h[2] = 0
@@ -267,7 +267,7 @@ pub struct ChaCha20Poly1305: Sendable {
         requires aadN <= aad.count && aadN <= 1_000_000_000
         requires ptN <= pt.count && ptN <= ct.count && ptN <= 1_000_000_000 && tag.count >= 16
     } {
-        var otk = Span<u8>(capacity: 64)
+        var otk = Span<u8>(stack: 64)
         ChaCha20.block(key, counter: 0, nonce: nonce, &otk)
         ChaCha20.xorStreamSimd(key, counter: 1, nonce: nonce, input: pt, len: ptN, &ct)
         Poly1305.macAEAD(otk, aad: aad, associatedDataLength: aadN, ct: ct, ciphertextLength: ptN, &tag)
@@ -290,13 +290,13 @@ pub struct ChaCha20Poly1305: Sendable {
         requires constantTimeN <= ct.count && constantTimeN <= pt.count
         requires constantTimeN <= 1_000_000_000 && tag.count >= 16
     } {
-        var otk = Span<u8>(capacity: 64)
-        var expected = Span<u8>(capacity: 16)
+        var otk = Span<u8>(stack: 64)
+        var expected = Span<u8>(stack: 16)
         ChaCha20.block(key, counter: 0, nonce: nonce, &otk)
         Poly1305.macAEAD(
             otk, aad: aad, associatedDataLength: aadN, ct: ct, ciphertextLength: constantTimeN, &expected
         )
-        var t16 = Span<u8>(capacity: 16)
+        var t16 = Span<u8>(stack: 16)
         for i in 0..16 {
             t16[i] = tag[i]
         }

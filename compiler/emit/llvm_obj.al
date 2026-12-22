@@ -425,35 +425,36 @@ pub struct LlvmObjOps {
         LlvmVal(reg: curReg, ty: LlvmTy.userObject())
     }
 
-    /// Emits `ret` of the accumulated imperative `init` `self` object (if `isInit`) or default return value.
+    /// Loads a single scalar field word (`ptr[fieldIndex]`) directly via 8-byte GEP+load (zero 512B `%al_obj` copy!).
+    pub static fun objectPtrGetField(ir: inout Span<u64>, bst: inout Span<u32>, ptrV: LlvmVal, fieldIndex: u32, fieldType: LlvmTy) -> LlvmVal {
+        let ep: LlvmVal = LlvmBuilder.ptrElementPointer(&ir, &bst, LlvmVal(reg: ptrV.reg, ty: LlvmTy(id: 32)), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), fieldIndex as u64))
+        LlvmObjOps.unpackFieldWord(&ir, &bst, LlvmBuilder.load(&ir, &bst, ep, LlvmTy.i64()), fieldType: fieldType)
+    }
+
+    /// Stores a single scalar field word (`ptr[fieldIndex] = v`) directly via 8-byte GEP+store (zero 512B `%al_obj` RMW!).
+    pub static fun objectPtrSetField(ir: inout Span<u64>, bst: inout Span<u32>, ptrV: LlvmVal, fieldIndex: u32, _ val: LlvmVal) {
+        let ep: LlvmVal = LlvmBuilder.ptrElementPointer(&ir, &bst, LlvmVal(reg: ptrV.reg, ty: LlvmTy(id: 32)), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), fieldIndex as u64))
+        LlvmBuilder.store(&ir, &bst, LlvmObjOps.packFieldWord(&ir, &bst, val), into: ep, ty: LlvmTy.i64())
+    }
+
+    pub static fun isSingleWordScalar(_ tyId: u32) -> bool {
+        tyId != 13 && tyId != 16 && tyId != 17 && !LlvmTy.isSpan(LlvmTy.fromIdentifier(tyId))
+    }
+
     pub static fun emitInitOrDefaultReturn(ir: inout Span<u64>, bst: inout Span<u32>, isInit: bool, initSelf: LlvmVal, expected: LlvmTy) {
-        if bst[3] != 0 {
-            return
-        }
-        if isInit {
-            LlvmBuilder.ret(&ir, &bst, LlvmBuilder.load(&ir, &bst, initSelf, LlvmTy.userObject()), expected: expected)
-        }
-        else {
-            LlvmBuilder.returnDefault(&ir, &bst, expected: expected)
-        }
+        if bst[3] != 0 { return }
+        if isInit { LlvmBuilder.ret(&ir, &bst, LlvmBuilder.load(&ir, &bst, initSelf, LlvmTy.userObject()), expected: expected) } else { LlvmBuilder.returnDefault(&ir, &bst, expected: expected) }
     }
 
     /// Allocates and binds a zero-initialized mutable `self` (`%al_obj`) for imperative `init` bodies (RT-42 HIGH-3).
     pub static fun bindInitSelf(ir: inout Span<u64>, bst: inout Span<u32>, ownerToken: u32, lvars: inout Span<u64>) -> LlvmVal {
-        if bst.count >= 23 {
-            bst[22] = 1
-        }
+        if bst.count >= 23 { bst[22] = 1 }
         let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
         LlvmBuilder.store(&ir, &bst, LlvmObjOps.objectZero(&ir, &bst), into: slot, ty: LlvmTy.userObject())
-        var h: u64 = 14_695_981_039_346_656_037
-        h = (h ^ 0x73) *% 1_099_511_628_211
-        h = (h ^ 0x65) *% 1_099_511_628_211
-        h = (h ^ 0x6C) *% 1_099_511_628_211
-        h = (h ^ 0x66) *% 1_099_511_628_211
         let n = bst[5] as usize
         let base: usize = n *% 3
         if base +% 2 < lvars.count {
-            lvars[base] = h
+            lvars[base] = 0x2D19_E518_D407_92B7
             lvars[base +% 1] = slot.reg as u64
             lvars[base +% 2] = (LlvmTy.userObject().id as u64) | ((ownerToken as u64) << 32)
             bst[5] = (n +% 1) as u32
@@ -461,7 +462,6 @@ pub struct LlvmObjOps {
         slot
     }
 
-    /// Stores a thrown error value (`%al_obj` payload enum or `i64` scalar) into `@__al_err_val` and sets `@__al_err_flag = true`.
     pub static fun storeError(ir: inout Span<u64>, bst: inout Span<u32>, _ errorValue: LlvmVal) {
         let ev: LlvmVal = errorValue.ty.id == 13 ? errorValue : LlvmBuilder.coerce(&ir, &bst, errorValue, to: LlvmTy.i64())
         LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode(), ev.ty, dst: 0, lhs: ev.reg, rhs: 0, aux: 0)
@@ -478,9 +478,7 @@ pub struct LlvmObjOps {
         LlvmVal(reg: r, ty: LlvmTy.i1())
     }
 
-    pub static fun clearError(ir: inout Span<u64>, bst: inout Span<u32>) {
-        LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode(), LlvmTy.voidType(), dst: 0, lhs: 0, rhs: 0, aux: 2)
-    }
+    pub static fun clearError(ir: inout Span<u64>, bst: inout Span<u32>) { LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode(), LlvmTy.voidType(), dst: 0, lhs: 0, rhs: 0, aux: 2) }
 
     pub static fun loadError(ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)

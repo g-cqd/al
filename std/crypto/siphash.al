@@ -49,7 +49,7 @@ pub struct SipState {
     /// Absorbs one 64-bit message word with `c` compression rounds.
     pub mutating fun absorb(_ m: u64, rounds c: u32)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires c >= 1 && c <= 8
     } {
         self.v3 = self.v3 ^ m
@@ -62,7 +62,7 @@ pub struct SipState {
     /// Runs the `d` finalization rounds and returns the 64-bit tag.
     pub mutating fun finish(rounds d: u32) -> u64
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires d >= 1 && d <= 8
     } {
         self.v2 = self.v2 ^ 0xff
@@ -87,7 +87,7 @@ pub struct SipHash: Sendable {
     /// Little-endian 64-bit load of `buf[off..off + 8]`.
     pub static fun loadLE64(_ buf: Span<u8>, at off: usize) -> u64
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires off <= 1_000_000_000 && off + 8 <= buf.count
     } {
         var w: u64 = 0
@@ -100,7 +100,7 @@ pub struct SipHash: Sendable {
     /// SipHash-c-d of `msg[0..count]` under key `(k0, k1)`.
     pub static fun hash(k0: u64, k1: u64, _ msg: Span<u8>, len count: usize, cRounds: u32, dRounds: u32) -> u64
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires count <= msg.count && count <= 1_000_000_000
         requires cRounds >= 1 && cRounds <= 8 && dRounds >= 1 && dRounds <= 8
     } {
@@ -126,7 +126,7 @@ pub struct SipHash: Sendable {
     /// SipHash-1-3 of `msg[0..count]` (the hash-table variant used by Rust and Swift).
     pub static fun hash13(k0: u64, k1: u64, _ msg: Span<u8>, len count: usize) -> u64
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires count <= msg.count && count <= 1_000_000_000
     } {
         SipHash.hash(k0: k0, k1: k1, msg, len: count, cRounds: 1, dRounds: 3)
@@ -135,7 +135,7 @@ pub struct SipHash: Sendable {
     /// SipHash-2-4 of `msg[0..count]` (the conservative PRF variant).
     pub static fun hash24(k0: u64, k1: u64, _ msg: Span<u8>, len count: usize) -> u64
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires count <= msg.count && count <= 1_000_000_000
     } {
         SipHash.hash(k0: k0, k1: k1, msg, len: count, cRounds: 2, dRounds: 4)
@@ -144,7 +144,7 @@ pub struct SipHash: Sendable {
     /// SipHash-1-3 of the 8 little-endian bytes of `x` (hash-table keys that are integers).
     pub static fun hash13U64(k0: u64, k1: u64, _ x: u64) -> u64
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
     } {
         var st = SipState(k0: k0, k1: k1)
         st.absorb(x, rounds: 1)

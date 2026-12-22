@@ -41,7 +41,7 @@ pub struct HMACSHA256: CryptographicDigest, Sendable {
         requires mlen <= msg.count && mlen <= 448
         requires out.count >= 32
     } {
-        var k0 = Span<u8>(capacity: 64)
+        var k0 = Span<u8>(stack: 64)
         for i in 0..64 {
             k0[i] = 0
         }
@@ -56,7 +56,7 @@ pub struct HMACSHA256: CryptographicDigest, Sendable {
         }
 
         // Inner hash: SHA256((K0 ^ 0x36) || msg)
-        var innerBuffer = Span<u8>(capacity: 512)
+        var innerBuffer = Span<u8>(stack: 512)
         for i in 0..64 {
             innerBuffer[i] = k0[i] ^ 0x36
         }
@@ -65,11 +65,11 @@ pub struct HMACSHA256: CryptographicDigest, Sendable {
                 innerBuffer[64 + i] = msg[i]
             }
         }
-        var innerDigest = Span<u8>(capacity: 32)
+        var innerDigest = Span<u8>(stack: 32)
         SHA256.hash(innerBuffer, len: 64 + mlen, &innerDigest)
 
         // Outer hash: SHA256((K0 ^ 0x5c) || inner_digest)
-        var outerBuffer = Span<u8>(capacity: 96)
+        var outerBuffer = Span<u8>(stack: 96)
         for i in 0..64 {
             outerBuffer[i] = k0[i] ^ 0x5c
         }
@@ -101,7 +101,7 @@ pub struct HMACSHA256: CryptographicDigest, Sendable {
         requires mlen <= msg.count && mlen <= 448
         requires expectedTag.count == 32
     } {
-        var computed = Span<u8>(capacity: 32)
+        var computed = Span<u8>(stack: 32)
         HMACSHA256.mac(key, keyLength: klen, msg, messageLength: mlen, &computed)
         let ok: bool = ConstantTime.equalBytes(computed, expectedTag)
         ConstantTime.wipe(&computed)
