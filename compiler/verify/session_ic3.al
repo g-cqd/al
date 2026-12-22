@@ -1,7 +1,7 @@
 /// Formally verified pure-`al` unbounded `session` State-Machine Reachability & IC3/PDR Safety Verifier
 /// (`proven`, `no_alloc`, `no_recursion`).
 ///
-/// Replaces `AemiFormal`'s `Symbolic` + `TLACore` TLA+ round-trip in `Sources/AlVerify/Verifier+Session.swift`
+/// Pure-`al` IC3/PDR session-type safety verifier (`proven mod`, zero external TLA+ dependencies).
 /// directly over CSR transition graphs (`stateCount <= 1024`), computing the exact reachable fixed point
 /// `R = lfp(Init | Post(R))` (an inductive invariant stronger than `Inv`!) and reporting exact minimum
 /// counterexample depth `d` if any forbidden state is reachable!

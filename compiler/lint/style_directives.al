@@ -394,7 +394,7 @@ pub struct AlStyleDirectives {
 }
 
 /// Top-level C-ABI export of the FormalSAT-proven unified `// style:...` comment parser
-/// (eliminating duplicated Swift directive parsing in `Sources/AlLint/AlLintDirectives.swift`).
+/// Scans `style:disable`/`style:enable` directives in a single zero-allocation pass.
 pub fun al_style_parse_comment(_ src: Span<u8>, cmtAt: usize, hi: usize, isTrailing: bool) -> u64
 spec {
     effects no_alloc, no_recursion

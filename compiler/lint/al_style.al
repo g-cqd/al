@@ -1,4 +1,4 @@
-/// `al-style` — Unified Pure-`al` Formatter & Linter CLI (single binary replacing SwiftLint + swift-format).
+/// `al-style` — Unified Pure-`al` Formatter & Linter CLI (100% pure `al`, FormalSAT-proven).
 ///
 /// Subcommands:
 /// - `al-style check [--strict] [--config <path>] <file.al>...`   — lint + verify canonical formatting (CI gate)
@@ -28,7 +28,7 @@ native fun getpid() -> i32
 /// Pure-`al` CLI runner for `al-style` (unified formatter + linter).
 pub struct AlStyleCLI {
     private static fun printUsage() {
-        AlStyleIO.print("al-style — unified pure-al formatter & linter (replaces swiftlint + swift-format)\n")
+        AlStyleIO.print("al-style — unified pure-al formatter & linter\n")
         AlStyleIO.print("Usage:\n")
         AlStyleIO.print("  al-style check  [--strict] [--config <file>] <file.al>...\n")
         AlStyleIO.print("  al-style format [-i|--in-place] [--check] [--config <file>] <file.al>...\n")

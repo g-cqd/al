@@ -5,7 +5,7 @@ use compiler.lint.format_helpers
 
 /// Pure-`al` `.al-style.toml` parser filling the shared `cfg[0..16)` array used by both `AlFormatter` and `AlStyleLinter`.
 ///
-/// Supported keys (unified SwiftLint + swift-format schema):
+/// Supported `.al-style.toml` configuration keys:
 /// - `indent_width` -> `cfg[0]` (1..8, default 4)
 /// - `line_length` -> `cfg[1]` (default 120)
 /// - `max_blank_lines` -> `cfg[2]` (default 1)

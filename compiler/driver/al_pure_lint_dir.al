@@ -1,6 +1,6 @@
 /// Pure-`al` `// style:...` directive filter for `al-pure lint` (honors `-- <reason>` suppressions).
 ///
-/// Mirrors `Sources/AlLint/AlLintDirectives.swift`: tracks multiline `"""` strings & nested `/* */`
+/// Directive scanner honoring `// style:disable` / `// style:enable` pragmas across multiline strings & nested `/* */`.
 /// block comments across full source buffers (no 64 KiB cap), requires strict word boundaries after
 /// verbs/scopes, keeps `format`-only directives from suppressing lint rules, and requires `-- <reason>`.
 mod compiler.driver.al_pure_lint_dir

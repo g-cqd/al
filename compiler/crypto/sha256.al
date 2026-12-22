@@ -1,8 +1,7 @@
 proven mod compiler.crypto.sha256
 
-/// Standalone FormalSAT-verified pure-`al` FIPS 180-4 SHA-256 kernel exported into `CAlBootstrap`
-/// (`al_sha256_bytes` & `al_sha256_hex`) so Stage-0 Swift toolchain targets (`AlVerify`, `AlAuditKernel`,
-/// `AlPackage`, `AlHarness`) compute zero-dependency cryptographic digests without `AemiDigest`.
+/// Standalone FormalSAT-verified pure-`al` FIPS 180-4 SHA-256 kernel (`proven mod`, `no_alloc`).
+/// Powers compiler content hashing and reproducible build artifact digests with zero external crypto deps.
 pub struct SelfHostSha256: Sendable {
     private static fun rotr(_ x: u32, by n: u32) -> u32
     spec {

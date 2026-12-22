@@ -100,13 +100,13 @@ max_binary_bytes = 1048576
 max_rss_bytes = 1073741824
 require_reproducible_build = true
 
-[targets.bootstrap]
-paths = ["bootstrap/lexer/token.al"]
+[targets.compiler]
+paths = ["compiler/lexer/token.al"]
 axes = ["A", "F"]
 profiles = ["full"]
 unsafe_allowlist = []
 
-[targets.bootstrap.thresholds]
+[targets.compiler.thresholds]
 min_policy = "safe"
 max_compile_ms = 30000.0
 min_compile_kloc_per_sec = 0.5

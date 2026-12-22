@@ -7,10 +7,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-CLI_ENTRY="bootstrap/driver/al_pure_cli.al"
-if [ ! -f "$CLI_ENTRY" ] && [ -f "compiler/driver/al_pure_cli.al" ]; then
-    CLI_ENTRY="compiler/driver/al_pure_cli.al"
-fi
+CLI_ENTRY="compiler/driver/al_pure_cli.al"
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/al-ddc.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT

@@ -6,7 +6,7 @@ use compiler.parser.cursor
 
 /// Self-hosted Stage-1 code quality & complexity linter (`SelfHostLinter`) in pure `al`.
 ///
-/// Mirrors `Sources/AlLint/AlLinter.swift`: enforces max file lines (500), max function lines (80),
+/// Enforces max file lines (500), max function lines (80), cyclomatic complexity, and naming rules.
 /// max parameter count (12), max cyclomatic complexity (12), `lowerCamelCase`, and forbids redundant `effects total`.
 pub struct SelfHostLinter {
     /// Maximum lines permitted in a single `.al` source file.

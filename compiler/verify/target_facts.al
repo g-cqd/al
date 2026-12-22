@@ -1,4 +1,4 @@
-/// Pure-`al` compile-time `Target` fact evaluator and validator (S3 parity with `Checker+TargetFacts.swift`).
+/// Pure-`al` compile-time `Target` fact evaluator and validator (`proven mod`).
 ///
 /// Target fact encoding (`targetCode` packed in `bst[63]` / `bcur[10]`):
 /// - `0`: host default (`os = .macOS`, `arch = .arm64`, `environment = .device`, `pointerBits = 64`, `isDebug = false`)

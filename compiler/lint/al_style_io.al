@@ -1,4 +1,4 @@
-/// `al-style` — Unified Pure-`al` Formatter & Linter CLI (single binary replacing SwiftLint + swift-format).
+/// `al-style` IO & Diagnostic Printer (100% pure `al`).
 ///
 /// Subcommands:
 /// - `al-style check [--strict] [--config <path>] <file.al>...`   — lint + verify canonical formatting (CI gate)
