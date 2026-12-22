@@ -134,13 +134,13 @@ Bundled in CI ([`.github/workflows/benchmarks.yml`](.github/workflows/benchmarks
 
 ### Real-World Systems Workloads — Apple M2 Pro (macOS 27.2, `arm64`, all 7 compilers verified `--require-all`)
 
-| Real-World Workload | `al` (`proven mod`) | C (`clang -O3`) | C++ (`clang++ -O3`) | Rust (`rustc -O3`) | Go (`1.27.3`) | Zig (`0.17.1`) | Swift (`6.4 -O -wmo`) |
+| Real-World Workload | `al` (`proven mod`, 14/14 waves) | C (`clang -O3`) | C++ (`clang++ -O3`) | Rust (`rustc -O3`) | Go (`1.27.3`) | Zig (`0.17.1`) | Swift (`6.4 -O -wmo`) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **HTTP Log Triage** (32 MiB, 524k lines + 5xx) | **22.43 ms** (1.50 GB/s) | 22.41 ms (1.50 GB/s) | 19.62 ms (1.71 GB/s) | 20.03 ms (1.67 GB/s) | 24.50 ms (1.37 GB/s) | 23.30 ms (1.44 GB/s) | 19.75 ms (1.70 GB/s) |
-| **JSON Structural Scan** (16 MiB stateful) | **16.30 ms** (1,029.6 MB/s) | 17.30 ms (969.8 MB/s) | 17.01 ms (986.5 MB/s) | 16.91 ms (992.3 MB/s) | 28.00 ms (599.2 MB/s) | 17.40 ms (964.1 MB/s) | 14.40 ms (1,164.9 MB/s) |
-| **Streaming FNV-1a Digest** (32 MiB) | **39.00 ms** (0.86 GB/s) | 39.75 ms (0.84 GB/s) | 39.20 ms (0.86 GB/s) | 39.98 ms (0.84 GB/s) | 39.61 ms (0.85 GB/s) | 39.46 ms (0.85 GB/s) | 40.32 ms (0.83 GB/s) |
-| **Time-Series Binary Search** (2M queries) | **108.10 ms** (18.5 Mq/s) | 98.97 ms (20.2 Mq/s) | 98.50 ms (20.3 Mq/s) | 112.33 ms (17.8 Mq/s) | 233.41 ms (8.6 Mq/s) | 99.12 ms (20.2 Mq/s) | 99.11 ms (20.2 Mq/s) |
-| **End-to-End Suite (`al-bench cmd`, 95% CI)** | **1,519.1 ms** (**67.0 MiB** RSS) | 1,462.5 ms (67.0 MiB, `0.97x`) | 1,415.5 ms (67.0 MiB, `0.94x`) | 1,503.2 ms (67.2 MiB, `0.96x`) | 2,613.8 ms (70.3 MiB, `1.71x`) | 1,461.0 ms (67.1 MiB, `0.95x`) | 1,489.7 ms (70.9 MiB, `0.98x`) |
+| **HTTP Log Triage** (32 MiB, 524k lines + 5xx) | **22.53 ms** (1.49 GB/s) | 22.16 ms (1.51 GB/s) | 19.65 ms (1.71 GB/s) | 19.53 ms (1.72 GB/s) | 23.73 ms (1.41 GB/s) | 23.07 ms (1.45 GB/s) | 19.63 ms (1.71 GB/s) |
+| **JSON Structural Scan** (16 MiB stateful) | **16.46 ms** (1,019.3 MB/s) | 17.16 ms (978.0 MB/s) | 16.99 ms (987.7 MB/s) | 16.29 ms (1,030.1 MB/s) | 27.13 ms (618.4 MB/s) | 17.00 ms (986.6 MB/s) | 14.52 ms (1,155.5 MB/s) |
+| **Streaming FNV-1a Digest** (32 MiB) | **38.77 ms** (0.87 GB/s) | 39.06 ms (0.86 GB/s) | 38.83 ms (0.86 GB/s) | 38.90 ms (0.86 GB/s) | 38.83 ms (0.86 GB/s) | 39.00 ms (0.86 GB/s) | 38.87 ms (0.86 GB/s) |
+| **Time-Series Binary Search** (2M queries) | **107.04 ms** (18.7 Mq/s) | 98.20 ms (20.4 Mq/s) | 97.07 ms (20.6 Mq/s) | 105.14 ms (19.0 Mq/s) | 229.44 ms (8.7 Mq/s) | 96.09 ms (20.8 Mq/s) | 98.06 ms (20.4 Mq/s) |
+| **End-to-End Suite (`al-bench cmd`, 95% CI)** | **1,490.2 ms** (**67.0 MiB** RSS) | 1,430.7 ms (67.0 MiB, `0.96x`) | 1,411.3 ms (67.0 MiB, `0.93x`) | 1,459.6 ms (67.2 MiB, `0.98x`) | 2,549.7 ms (70.3 MiB, `1.72x`) | 1,421.5 ms (67.1 MiB, `0.96x`) | 1,454.6 ms (70.9 MiB, `0.98x`) |
 
 ### Explicit Hardware SIMD & Constant-Time Crypto Highlights (Apple Silicon, `-O3`)
 
@@ -158,7 +158,7 @@ Full tables, parity hashes, compiler versions, and reproduction steps: [`docs/BE
 ## Scope, Stated Plainly
 
 - **Platform support:** First-class CI on **macOS ARM64** (LLVM 23, full self-host + Wheeler DDC + 500+ test suites) and **Linux x86-64** (LLVM 18, 3-stage bit-identical bootstrap + lint + 21/21 conformance + soundness suite). Cross-object emission supports `arm64`, `x86_64`, and `wasm32`.
-- **Verification honesty:** Explicit `requires`/`ensures` proofs, implicit `div/0`/wraparound/call-site `requires`/loop `invariant` checks (`spec_safety.al`), `local struct` escape rejection, protocol axioms, RUP certificates, and post-RA constant-time certification (`al cert-ct`) are active today (`135/135` adversarial soundness suite PASS). Only **3 tracked soundness gaps** remain in `fixtures/verify/xfail_gaps/`, alongside remaining language/CLI items openly tracked in [`docs/SOUNDNESS_RECORD.md`](docs/SOUNDNESS_RECORD.md) and [`docs/IMPLEMENTATION_GAPS.md`](docs/IMPLEMENTATION_GAPS.md).
+- **Verification honesty:** Explicit `requires`/`ensures` proofs, implicit `div/0`/wraparound/call-site `requires`/loop `invariant` checks (`spec_safety.al`), cross-module `proven mod` trust boundaries (`TrustBoundary`), `local struct` escape rejection, protocol axioms, RUP certificates, and post-RA constant-time certification (`al cert-ct`) are active today (**`136/136` adversarial soundness suite PASS**, **`30/30` PCO/SOTA waves `W1–W14` locked GREEN**). Only **2 tracked soundness gaps** remain in `fixtures/verify/xfail_gaps/`, alongside remaining language/CLI items openly tracked in [`docs/SOUNDNESS_RECORD.md`](docs/SOUNDNESS_RECORD.md) and [`docs/IMPLEMENTATION_GAPS.md`](docs/IMPLEMENTATION_GAPS.md).
 
 ---
 

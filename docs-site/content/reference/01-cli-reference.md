@@ -57,6 +57,9 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `--cert-ct` | `build`, `build-obj` | Runs post-RA machine-code constant-time certification (`post_ra_ct.al`) after codegen |
 | `--split-secrets-dmp` | `build`, `build-obj` | Enables Apple Silicon M1–M4 DMP secret-store splitting |
 | `--whole-program` | `build`, `build-obj` | Enables whole-program internalization and cross-module inlining |
+| `--lto=thin` | `build` | Enables multi-shard LLVM ThinLTO bitcode linking (`-50%` `__text` with fast parallel builds) |
+| `--pgo-gen` / `--pgo-use <prof>` | `build` | Instruments (`__profc_`) or optimizes builds using LLVM profile-guided optimization |
+| `--fast` | `build` | Routes `-O0` dev builds through the single-pass TPDE fast backend |
 | `--opt-notes` | `build`, `build-obj` | Prints LLVM optimization pass diagnostics |
 | `-i`, `--in-place`, `--check` | `format` | Formats files in-place (`-i`/`--in-place`) or verifies formatting without writing (`--check`) |
 | `--filter <pat>` | `test` | Runs only tests whose name contains `<pat>` |
