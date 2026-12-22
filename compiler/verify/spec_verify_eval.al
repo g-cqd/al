@@ -223,13 +223,17 @@ pub struct SpecEval {
             out[2] = 4
             return true
         }
-        if !lOk || !rOk || lv[2] != 0 || rv[2] != 0 {
+        if !lOk || !rOk || (lv[2] & 3) != 0 || (rv[2] & 3) != 0 {
             return false
         }
-        if SpecEval.combineAddSub(op: op, aLo: lv[0] as i64, aHi: lv[1] as i64, bLo: rv[0] as i64, bHi: rv[1] as i64, &out) {
+        let inexact: u64 = ((lv[2] | rv[2]) & 4) | ((lv[0] != lv[1] && rv[0] != rv[1]) ? 4 : 0)
+        if SpecEval.combineAddSub(op: op, aLo: lv[0] as i64, aHi: lv[1] as i64, bLo: rv[0] as i64, bHi: rv[1] as i64, &out)
+            || SpecEval.combineMulDiv(op: op, aLo: lv[0] as i64, aHi: lv[1] as i64, bLo: rv[0] as i64, bHi: rv[1] as i64, &out)
+        {
+            out[2] |= inexact
             return true
         }
-        SpecEval.combineMulDiv(op: op, aLo: lv[0] as i64, aHi: lv[1] as i64, bLo: rv[0] as i64, bHi: rv[1] as i64, &out)
+        false
     }
 
     pub static fun evalTernaryInterval(
@@ -346,6 +350,27 @@ pub struct SpecEval {
             return
         }
         SpecEval.applyOneRequireCmp(src, tokens, ast, op: op, lhs: lhs, rhs: rhs, &env)
+    }
+
+    /// Seeds a parameter in `env` with sound type-derived interval bounds (`u8..usize`, `i8..i32`, `bool`).
+    pub static fun seedTypedParam(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, paramNode: u32, env: inout Span<u64>) {
+        let k: u32 = SpecEval.hashTok(src, tokens, AstArena.nodeToken(ast, paramNode))
+        let tyN: u32 = AstArena.nodeA(ast, paramNode)
+        let ti = tyN != 0 ? (AstArena.nodeToken(ast, tyN) as usize) : 0xFFFF_FFFF
+        guard ti < tokens.count else {
+            SpecEval.bindVar(&env, k: k, lo: 0, hi: 0, ub: 3)
+            return
+        }
+        let tk: u64 = tokens[ti]
+        if AstArena.tokenMatches(src, tk, b"u8") { SpecEval.bindVar(&env, k: k, lo: 0, hi: 255, ub: 0) }
+        else if AstArena.tokenMatches(src, tk, b"u16") { SpecEval.bindVar(&env, k: k, lo: 0, hi: 65_535, ub: 0) }
+        else if AstArena.tokenMatches(src, tk, b"u32") { SpecEval.bindVar(&env, k: k, lo: 0, hi: 4_294_967_295, ub: 0) }
+        else if AstArena.tokenMatches(src, tk, b"u64") || AstArena.tokenMatches(src, tk, b"usize") { SpecEval.bindVar(&env, k: k, lo: 0, hi: 0, ub: 2) }
+        else if AstArena.tokenMatches(src, tk, b"bool") { SpecEval.bindVar(&env, k: k, lo: 0, hi: 1, ub: 0) }
+        else if AstArena.tokenMatches(src, tk, b"i8") { SpecEval.bindVar(&env, k: k, lo: -128, hi: 127, ub: 0) }
+        else if AstArena.tokenMatches(src, tk, b"i16") { SpecEval.bindVar(&env, k: k, lo: -32_768, hi: 32_767, ub: 0) }
+        else if AstArena.tokenMatches(src, tk, b"i32") { SpecEval.bindVar(&env, k: k, lo: -2_147_483_648, hi: 2_147_483_647, ub: 0) }
+        else { SpecEval.bindVar(&env, k: k, lo: 0, hi: 0, ub: 3) }
     }
 }
 

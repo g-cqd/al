@@ -420,7 +420,7 @@ pub struct SpecVerifier {
         let pCnt = extra[metaOff +% 1] as usize
         for i in 0..pCnt {
             if pOff +% i < extra.count {
-                SpecEval.bindVar(&env, k: SpecEval.hashTok(src, tokens, AstArena.nodeToken(ast, extra[pOff +% i])), lo: 0, hi: 0, ub: 3)
+                SpecEval.seedTypedParam(src, tokens, ast, paramNode: extra[pOff +% i], &env)
             }
         }
         let cOff = AstArena.nodeA(ast, specNode) as usize

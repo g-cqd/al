@@ -158,7 +158,7 @@ pub struct AstTypeParser {
             return 46
         }
         switch k0 {
-            case 68, 66, 67, 69, 65, 48, 49, 50, 51, 52, 53, 57, 58, 60, 61, 54, 55, 56, 59, 62, 63, 64, 78 { k0 as u32 }
+            case 74, 68, 66, 67, 69, 65, 48, 49, 50, 51, 52, 53, 57, 58, 60, 61, 54, 55, 56, 59, 62, 63, 64, 78 { k0 as u32 }
             default { 0 }
         }
     }
@@ -166,6 +166,7 @@ pub struct AstTypeParser {
     /// Returns Pratt binding power (`1..10`) for a binary operator code, matching Stage-0 `Parser+Expr.swift`.
     pub static fun binaryPrec(_ op: u32) -> u32 {
         switch op {
+            case 74 { 2 } // ==>
             case 68 { 3 } // ||
             case 66 { 4 } // &&
             case 78 { 5 } // ??
