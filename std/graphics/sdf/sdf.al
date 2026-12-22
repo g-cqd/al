@@ -16,6 +16,8 @@ pub struct CornerCurve: Sendable {
     /// Custom superellipse exponent `p` in `[1.0, 32.0]` (used when `mode == 2`).
     pub let exponent: f32
 
+    invariant { self.mode <= 2 }
+
     /// Apple exact `CALayerCornerCurveContinuous` / `RoundedCornerStyle.continuous` (`mode = 0`).
     pub static fun appleContinuous() -> CornerCurve { CornerCurve(mode: 0, exponent: 4.0) }
 

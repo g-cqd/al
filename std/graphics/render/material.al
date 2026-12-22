@@ -32,6 +32,8 @@ pub struct SurfaceMaterial: Sendable {
     /// Outer anti-aliased hairline outline opacity strength.
     pub let outlineStrength: f32
 
+    invariant { self.kind <= 9 }
+
     /// Ultra-thin translucent material (lightest diffusion, high backdrop clarity).
     pub static fun ultraThin(tintRGBA: u32 = 0x1E22_2E48) -> SurfaceMaterial {
         SurfaceMaterial(kind: 1, tintRGBA: tintRGBA, borderRGBA: 0xFFFF_FF30, blurRadius: 8.0, saturation: 1.25, rimDepth: 0.0, rimHeight: 1.0, rimLightStrength: 0.14, veilLift: 0.06, outlineStrength: 0.18)

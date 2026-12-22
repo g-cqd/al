@@ -52,15 +52,17 @@ pub struct WindowStyle: Sendable {
     /// Backdrop color saturation multiplier.
     pub let saturation: f32
 
+    invariant { self.kind <= 3 }
+
     /// Solid opaque window (`rgba` background color).
     pub static fun opaque(rgba: u32 = 0x1010_15FF) -> WindowStyle {
-        WindowStyle(kind: WindowMaterialKind.opaque, thickness: MaterialThickness.regular, clearGlass: false, tintRGBA: rgba, blurRadius: 0.0, saturation: 1.0)
+        WindowStyle(kind: 0, thickness: MaterialThickness.regular, clearGlass: false, tintRGBA: rgba, blurRadius: 0.0, saturation: 1.0)
     }
 
     /// Translucent colored window with optional hardware WindowServer blur (`0..100pt`).
     pub static fun translucentColor(tintRGBA: u32 = 0x1012_1A88, blurRadius: f32 = 24.0, saturation: f32 = 1.25) -> WindowStyle {
         WindowStyle(
-            kind: WindowMaterialKind.translucentColor, thickness: MaterialThickness.regular, clearGlass: false,
+            kind: 1, thickness: MaterialThickness.regular, clearGlass: false,
             tintRGBA: tintRGBA, blurRadius: FloatMath.clamp(FloatMath.sanitize(blurRadius, fallback: 0.0), lower: 0.0, upper: 100.0),
             saturation: FloatMath.clamp(FloatMath.sanitize(saturation, fallback: 1.2), lower: 0.0, upper: 2.5)
         )
@@ -69,7 +71,7 @@ pub struct WindowStyle: Sendable {
     /// Native macOS behind-window `NSVisualEffectView` material (`MaterialThickness.ultraThin..ultraThick()`).
     pub static fun material(_ thickness: u32 = 21, tintRGBA: u32 = 0x0000_0000, blurRadius: f32 = 0.0) -> WindowStyle {
         WindowStyle(
-            kind: WindowMaterialKind.systemMaterial, thickness: thickness, clearGlass: false,
+            kind: 2, thickness: thickness, clearGlass: false,
             tintRGBA: tintRGBA, blurRadius: FloatMath.clamp(FloatMath.sanitize(blurRadius, fallback: 0.0), lower: 0.0, upper: 100.0),
             saturation: 1.0
         )
@@ -78,7 +80,7 @@ pub struct WindowStyle: Sendable {
     /// macOS 26 Liquid Glass (`NSGlassEffectView`, `.regular` or `.clear`) with optional tint and extra blur.
     pub static fun liquidGlass(clear: bool = false, tintRGBA: u32 = 0x1418_2438, blurRadius: f32 = 0.0) -> WindowStyle {
         WindowStyle(
-            kind: WindowMaterialKind.liquidGlass, thickness: MaterialThickness.ultraThin, clearGlass: clear,
+            kind: 3, thickness: MaterialThickness.ultraThin, clearGlass: clear,
             tintRGBA: tintRGBA, blurRadius: FloatMath.clamp(FloatMath.sanitize(blurRadius, fallback: 0.0), lower: 0.0, upper: 100.0),
             saturation: 1.15
         )

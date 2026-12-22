@@ -2,7 +2,7 @@
 ///
 /// Built on `al.std.platform.objc.objc_object` (`ObjCObject`) with strict `[event window] == nsWindow` and
 /// half-open content-bounds filtering so out-of-window hover/clicks/scrolls never leak into UI.
-mod al.std.ui.window.appkit_events
+proven mod al.std.ui.window.appkit_events
 
 use al.std.math.geometry
 use al.std.platform.objc.objc_object

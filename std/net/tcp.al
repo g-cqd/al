@@ -1,5 +1,5 @@
 /// Pure-`al` POSIX BSD TCP sockets (`TCPListener`, `TCPStream`) with `poll(2)` readiness, typed `throws(NetError)`, and `FakeTransport`.
-mod al.std.net.tcp
+proven mod al.std.net.tcp
 
 use al.std.core.ops
 use al.std.net.posix

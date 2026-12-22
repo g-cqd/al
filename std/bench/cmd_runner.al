@@ -1,7 +1,7 @@
 /// Scientific subprocess benchmarker (`hyperfine`-inspired) using POSIX `posix_spawn` + `wait4(2)`.
 /// Captures child wall-clock time, user/sys CPU time, peak RSS, page faults, and context switches with
 /// warmup rounds, interleaved A/B execution, and paired bootstrap 95%/99% confidence intervals (`± MoE`).
-mod al.std.bench.cmd_runner
+proven mod al.std.bench.cmd_runner
 
 use al.std.bench.baseline
 use al.std.bench.clock

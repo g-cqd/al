@@ -8,7 +8,7 @@
 /// - **Hardware `Simd16<u8>` (`NEON` / `SSE4` / `WASM v128`, 16 bytes/op):** Native `UnsafeRawBuffer.loadSIMD16`
 ///   + `eq_mask` + `movemask` + `Bits.trailingZeros32` for blazing-fast scanning of XML/HTML/SVG/JSON/CSV
 ///   delimiters (`<`, `&`, quotes, `>`, whitespace) and SIMD-accelerated XML 1.0 §2.2 character validation!
-mod al.std.text.scan
+proven mod al.std.text.scan
 
 /// Portable 8-byte SIMD-Within-A-Register (SWAR) predicates over little-endian `u64` words
 /// (ported from `AemiKernel.SWAR` with FormalSAT `spec` contracts).

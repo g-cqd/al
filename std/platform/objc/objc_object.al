@@ -4,7 +4,7 @@
 /// Low-level arbitrary selector dispatch and manual release primitives are strictly gated with
 /// `spec { effects unsafe }` and compiled out completely on `Target.os == .linux` (emitting zero
 /// `@objc_*` calls in Linux LLVM IR).
-mod al.std.platform.objc.objc_object
+proven mod al.std.platform.objc.objc_object
 
 /// Expected macOS/iOS system framework defining an Objective-C class (Abysm image provenance).
 pub enum ObjCImage {

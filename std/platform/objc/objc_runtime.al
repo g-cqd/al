@@ -5,7 +5,7 @@
 /// live method arity + return + argument type-encoding verification (`method_getArgumentType`),
 /// leak-free local `AutoreleaseScope` isolation, obfuscated class/symbol lookup via `DecodedSecret`,
 /// and `effects unsafe` gating on all arbitrary-selector dispatch helpers.
-mod al.std.platform.objc.objc_runtime
+proven mod al.std.platform.objc.objc_runtime
 
 use al.std.crypto.obfuscation
 use al.std.platform.objc.objc_object

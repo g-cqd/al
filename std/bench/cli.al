@@ -1,7 +1,7 @@
 /// Standalone 100% pure-`al` scientific benchmarking CLI (`al-bench`), dogfooding `std/io/stdio` (`Console`),
 /// `std/text/substring` (`Substring`), and `std/cli` (`ArgCursor`, `CommandConfiguration`, `CommandHelp`,
 /// `CLIDiagnostics`) — zero raw `native fun write`, zero `UnsafeRawBuffer.stringByte`, zero `argvAt`!
-mod al.std.bench.cli
+proven mod al.std.bench.cli
 
 use al.std.bench.baseline
 use al.std.bench.charts
