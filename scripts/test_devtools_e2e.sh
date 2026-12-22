@@ -578,6 +578,42 @@ else
     fail "18. al test --filter / expectTrap failed: flt=$out_flt all=$out_all"
 fi
 
+# 19. Native al pkg (init/check/tree/sbom/build), coverage, obligations, audit --strict-ct --export-smt & test --timeout --check-leaks
+PKG_DIR="$TMP/demo_pkg_e2e"
+mkdir -p "$PKG_DIR/src"
+cat > "$PKG_DIR/src/main.al" <<'AL'
+proven mod demo_pkg_e2e
+pub fun main() -> i32 { 0 }
+AL
+if (cd "$PKG_DIR" && "$AL_BIN" pkg init demo_pkg_e2e >/dev/null 2>&1) \
+    && (cd "$PKG_DIR" && "$AL_BIN" pkg check >/dev/null 2>&1) \
+    && out_tree="$(cd "$PKG_DIR" && "$AL_BIN" pkg tree 2>&1)" \
+    && printf '%s' "$out_tree" | grep -q "src/main.al" \
+    && out_sbom="$(cd "$PKG_DIR" && "$AL_BIN" pkg sbom 2>&1)" \
+    && printf '%s' "$out_sbom" | grep -q '"bomFormat":"CycloneDX"' \
+    && (cd "$PKG_DIR" && "$AL_BIN" pkg build >/dev/null 2>&1) \
+    && out_cov="$(cd "$ROOT" && "$AL_BIN" coverage "$ROOT/std/tools/pkg.al" 2>&1)" \
+    && printf '%s' "$out_cov" | grep -q "al-pure-coverage:" \
+    && out_obl="$(cd "$ROOT" && "$AL_BIN" obligations "$ROOT/std/compiler/theory_opt.al" 2>&1)" \
+    && printf '%s' "$out_obl" | grep -q "al-pure-obligations:" \
+    && out_aud="$(cd "$ROOT" && "$AL_BIN" audit --strict-ct --export-smt "$ROOT/std/compiler/theory_opt.al" 2>&1)" \
+    && printf '%s' "$out_aud" | grep -q "(set-logic QF_BV)" \
+    && printf '%s' "$out_aud" | grep -q "\[strict-ct\]" \
+    && out_tl="$(cd "$ROOT" && "$AL_BIN" test --timeout 5000 --check-leaks "$ROOT/std/tools/pkg.al" 2>&1)" \
+    && printf '%s' "$out_tl" | grep -q "0 unfreed arenas"; then
+    ok "19. al pkg (init/check/tree/sbom/build), coverage, obligations, audit --strict-ct --export-smt & test --check-leaks pass live!"
+else
+    fail "19. al pkg / coverage / obligations / audit / leak-check failed"
+fi
+
+# 20. Phase 22 language features: switch case if-guards, defer { err in ... } & hygienic declarative macro
+if out_p22t="$(cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/tests/sh35_guards_defer_err_macros.al" 2>&1)" \
+    && printf '%s' "$out_p22t" | grep -q "al-pure-tests: 4/4"; then
+    ok "20. Phase 22 syntax (switch case if-guards, defer { err in }, declarative macro, T4c/T2a) runs 4/4 live!"
+else
+    fail "20. Phase 22 syntax failed: test=$out_p22t"
+fi
+
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]

@@ -72,20 +72,22 @@ echo "--- 2. Phase-2 Theory & Logic Red-TDD Compiler Waves (W15-W18) ---"
 (cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/17_hensel_divisible.al" -o "$TMP/17.ll" >/dev/null 2>&1)
 (cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/18_ascii_bitset_pred.al" -o "$TMP/18.ll" >/dev/null 2>&1)
 
-# W15 (T4c): Power-of-two runtime modulo emits 0 `urem`
+# W15 (T4c): Power-of-two runtime modulo emits 0 `urem` (shipped in fd98ca77 — LOCKED GREEN!)
 w15_ir="$(extract_fn "$TMP/15.ll" "pcoPow2RuntimeMod")"
 if [[ -n "$w15_ir" ]] && ! printf '%s' "$w15_ir" | grep -q 'urem '; then
-    opt_green "W15 (T4c): runtime pow2 x % cap -> x & (cap - 1)" "(0 urem)"
+    pass_gate "W15 (T4c): runtime pow2 x % cap -> x & (cap - 1)" "(0 urem, locked)"
+    OPT_GREEN=$((OPT_GREEN + 1))
 else
-    opt_red   "W15 (T4c): runtime pow2 x % cap -> x & (cap - 1)" "(currently emits urem)"
+    fail_gate "W15 (T4c): runtime pow2 x % cap regressed (emits urem)" "$w15_ir"
 fi
 
-# W16 (T2a): Galois-domain bounded `(a + b) % m` emits 0 `urem`
-w16_ir="$(extract_fn "$TMP/16.ll" "pcoGaloisAddMod")"
+# W16 (T2a): Galois-domain bounded `x % m` (`x < 2 * m`) emits 0 `urem` (shipped in fd98ca77 — LOCKED GREEN!)
+w16_ir="$(extract_fn "$TMP/16.ll" "pcoGaloisMod")"
 if [[ -n "$w16_ir" ]] && ! printf '%s' "$w16_ir" | grep -q 'urem '; then
-    opt_green "W16 (T2a): Galois (a+b) % m -> cond sub (0 urem)" "(0 urem)"
+    pass_gate "W16 (T2a): Galois x < 2*m -> cond sub (0 urem)" "(0 urem, locked)"
+    OPT_GREEN=$((OPT_GREEN + 1))
 else
-    opt_red   "W16 (T2a): Galois (a+b) % m -> cond sub (0 urem)" "(currently emits urem)"
+    fail_gate "W16 (T2a): Galois x < 2*m regressed (emits urem)" "$w16_ir"
 fi
 
 # W17 (U5): Hensel 2-adic runtime odd divisibility loop emits 0 `urem`
