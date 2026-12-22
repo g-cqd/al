@@ -1,5 +1,5 @@
 /// Opt-in low-level HTTP wire codec layer (`HTTP/0.9`, `HTTP/1.1`, `HTTP/2`, `HPACK`, `HTTP/3`, `QPACK`).
-safe mod al.std.http.wire
+proven mod al.std.http.wire
 
 use al.std.http.h09
 use al.std.http.h1.chunked
