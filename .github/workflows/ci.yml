@@ -53,11 +53,11 @@ jobs:
         run: AL_BIN="$PWD/build/al" bash conformance/run-all.sh
       - name: Run adversarial incremental cache soundness suite (11/11)
         run: AL_BIN="$PWD/build/al" bash scripts/test_inc_cache_soundness.sh
-      - name: Run native executable examples build smoke test (12/12)
+      - name: Run native executable examples build smoke test (14/14)
         run: AL_BIN="$PWD/build/al" bash scripts/test_examples_build.sh
       - name: Run DevTools, Post-RA CT, Scripting, 4-Trait Auto-@derive & RUP Soundness E2E suite (16/16)
         run: AL_BIN="$PWD/build/al" bash scripts/test_devtools_e2e.sh
-      - name: Run Adversarial Formal Verification & Claims Challenge Suite (117/117 + 13 tracked gaps)
+      - name: Run Adversarial Formal Verification & Claims Challenge Suite
         run: AL_BIN="$PWD/build/al" bash scripts/test_verify_soundness.sh
       - name: Run Cross-Language Benchmark Parity Gate (al vs C/C++/Rust/Swift)
         run: |
@@ -86,5 +86,15 @@ jobs:
           ./build/al lint "${ALL_FILES[@]}"
       - name: Run pure-al RFC conformance suite on Linux x86-64 (21/21)
         run: AL_BIN="$PWD/build/al" bash conformance/run-all.sh
+      - name: Run adversarial incremental cache soundness suite on Linux x86-64 (10/10)
+        run: AL_BIN="$PWD/build/al" bash scripts/test_inc_cache_soundness.sh
+      - name: Build & execute native Linux x86-64 ELF examples (hello-project & stdlib_parity_demo)
+        run: |
+          TMP_EX="$(mktemp -d /tmp/al-linux-ex.XXXXXX)"
+          trap 'rm -rf "$TMP_EX"' EXIT
+          ./build/al build -O2 --auto examples/hello-project/src/lib.al -o "$TMP_EX/hello_project"
+          "$TMP_EX/hello_project" | grep -q "midpoint(3_000_000_000, 4_000_000_000)     = 3500000000"
+          ./build/al build -O2 --auto examples/stdlib_parity_demo.al -o "$TMP_EX/stdlib_parity_demo"
+          "$TMP_EX/stdlib_parity_demo" | grep -q "stdlib_parity_demo: ALL PASS"
       - name: Run Adversarial Formal Verification Soundness Suite on Linux x86-64
         run: AL_BIN="$PWD/build/al" bash scripts/test_verify_soundness.sh

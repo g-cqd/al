@@ -1,7 +1,9 @@
-/// Semantic umbrella module for `al.std.compiler` — pure-`al` compiler IR optimization & native/GPU/Wasm backends.
+/// Semantic umbrella module for `al.std.compiler` — pure-`al` compiler IR optimization &
+/// single-pass native/GPU/Wasm backends (`egraph`, `metal_emit`, `tpde_arm64`, `tpde_x86_64`, `wasm_emit`).
 proven mod al.std.compiler
 
 use al.std.compiler.egraph
 use al.std.compiler.metal_emit
 use al.std.compiler.tpde_arm64
+use al.std.compiler.tpde_x86_64
 use al.std.compiler.wasm_emit
