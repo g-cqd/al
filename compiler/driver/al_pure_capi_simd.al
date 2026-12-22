@@ -201,6 +201,41 @@ pub struct PureCapiSimd {
         }
     }
 
+    private static fun initSimd16Tbl(_ api: Span<u64>, _ ct: Span<u64>, v16: u64, binTy: u64) {
+        let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        var ca = Span<u64>(stack: 2)
+        if Target.arch == .arm64 {
+            let tblI: u64 = PureCapiSimd.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.aarch64.neon.tbl1.v16i8") }, binTy)
+            let tblF: u64 = PureCapiSimd.defFn(api, ct, "Simd16__tbl", fty: binTy)
+            ca[0] = PureCapiSimd.c2(api[5], tblF, 0)
+            ca[1] = PureCapiSimd.c2(api[5], tblF, 1)
+            let _rtb: u64 = PureCapiSimd.c2(api[55], ct[19], PureCapiSimd.c6(api[57], ct[19], binTy, tblI, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, em))
+            return
+        }
+        // Portable 16-byte lookup table (`idx < 16 ? table[idx] : 0`) for x86_64 / wasm32.
+        let tblF: u64 = PureCapiSimd.defFn(api, ct, "Simd16__tbl", fty: binTy)
+        let tblV: u64 = PureCapiSimd.c2(api[5], tblF, 0)
+        let idxV: u64 = PureCapiSimd.c2(api[5], tblF, 1)
+        let buf: u64 = PureCapiSimd.c3(api[31], ct[19], v16, em)
+        let _sb: u64 = PureCapiSimd.c3(api[34], ct[19], tblV, buf)
+        let c0: u64 = PureCapiSimd.c3(api[24], ct[2], 0, 0)
+        let c15: u64 = PureCapiSimd.c3(api[24], ct[2], 15, 0)
+        let c16: u64 = PureCapiSimd.c3(api[24], ct[2], 16, 0)
+        var resV: u64 = PureCapiSimd.c1(api[26], v16)
+        for i in 0..16 {
+            let ic: u64 = PureCapiSimd.c3(api[24], ct[4], i as u64, 0)
+            let rawI: u64 = PureCapiSimd.c4(api[75], ct[19], idxV, ic, em)
+            let inRng: u64 = PureCapiSimd.c5(api[45], ct[19], 36, rawI, c16, em)
+            let safeI: u64 = PureCapiSimd.c4(api[40], ct[19], rawI, c15, em)
+            ca[0] = PureCapiSimd.c4(api[46], ct[19], safeI, ct[5], em)
+            let ep: u64 = PureCapiSimd.c6(api[50], ct[19], ct[2], buf, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, em)
+            let lv: u64 = PureCapiSimd.c4(api[33], ct[19], ct[2], ep, em)
+            let bv: u64 = PureCapiSimd.c5(api[61], ct[19], inRng, lv, c0, em)
+            resV = PureCapiSimd.c5(api[74], ct[19], resV, bv, ic, em)
+        }
+        let _rtb: u64 = PureCapiSimd.c2(api[55], ct[19], resV)
+    }
+
     private static fun initSimd16Ext(_ api: Span<u64>, _ ct: Span<u64>) {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let v16: u64 = ct[26]
@@ -220,17 +255,10 @@ pub struct PureCapiSimd {
             vec = PureCapiSimd.c5(api[74], ct[19], vec, PureCapiSimd.c2(api[5], mkFn, i as u64), PureCapiSimd.c3(api[24], ct[4], i as u64, 0), em)
         }
         let _rmk: u64 = PureCapiSimd.c2(api[55], ct[19], vec)
-        // Simd16__tbl(<16 x i8>, <16 x i8>) -> <16 x i8> via @llvm.aarch64.neon.tbl1.v16i8 (ARM64 only)
         ps[0] = v16
         ps[1] = v16
         let binTy: u64 = PureCapiSimd.c4(api[13], v16, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0)
-        if Target.arch == .arm64 {
-            let tblI: u64 = PureCapiSimd.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.aarch64.neon.tbl1.v16i8") }, binTy)
-            let tblF: u64 = PureCapiSimd.defFn(api, ct, "Simd16__tbl", fty: binTy)
-            ca[0] = PureCapiSimd.c2(api[5], tblF, 0)
-            ca[1] = PureCapiSimd.c2(api[5], tblF, 1)
-            let _rtb: u64 = PureCapiSimd.c2(api[55], ct[19], PureCapiSimd.c6(api[57], ct[19], binTy, tblI, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, em))
-        }
+        PureCapiSimd.initSimd16Tbl(api, ct, v16: v16, binTy: binTy)
         // Simd16__sub(<16 x i8>, <16 x i8>) -> <16 x i8>
         let subF: u64 = PureCapiSimd.defFn(api, ct, "Simd16__sub", fty: binTy)
         let _rsu: u64 = PureCapiSimd.c2(api[55], ct[19], PureCapiSimd.c4(api[36], ct[19], PureCapiSimd.c2(api[5], subF, 0), PureCapiSimd.c2(api[5], subF, 1), em))
