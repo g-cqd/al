@@ -23,14 +23,19 @@
 | **Incremental 1-line body edit (`-O2`)** | N/A (O3 slow) | `960.72 ms` (`0/8` bust) | `120.84–155.29 ms` (`125/126`) | **`110.24–116.28 ms`** (`134/135` HIT!) | **8.26×–8.71×** (`Warmup -O2`: **`-184 ms`**!) |
 | **Cache soundness & RSS** | 21/31 AnTT `⊥` via stale cache | `23,920 KiB` RSS | `12,656 KiB` (`-47%`) | **`11/11` adversarial soundness PASS** | Zero stale-cache miscompilations |
 
-### Formally-Verified (`proven mod`) Runtime `-O3` Throughput (Apple M2 Pro, Zero C/Swift/Clang)
+### Formally-Verified (`proven mod`) & Constant-Time (`PSTATE.DIT`) Runtime `-O3` Throughput (Apple M2 Pro, Zero C/Swift/Clang)
 
-| Kernel (`proven mod`, `0` OOB, `0` overflow) | Measured `-O3 --single-thread` Throughput |
+| Kernel (`-O3 --single-thread`, `scripts/bench_runtime.sh`) | Measured Throughput (`f0240834`) |
 |---|---|
-| **`std/encoding/base64.al` (`Base64.encode`)** | **`5,981.6 MB/s`** (`~6.0 GB/s`) |
-| **`std/encoding/base64.al` (`Base64.decode`)** | **`5,834.3 MB/s`** (`~5.8 GB/s`) |
-| **`std/http/h1/parser.al` (`HTTP1Parser.parseRequest`)** | **`9.22 M req/s`** (`1,382.8 MB/s`) |
-| **`std/encoding/json/json.al` (`JSONTape.parse`)** | **`798.5 MB/s`** |
+| **`std/encoding/base64.al` (`Base64.encode`, `proven`)** | **`5,888.1 MB/s`** (`~5.9 GB/s`) |
+| **`std/encoding/base64.al` (`Base64.decode`, `proven`)** | **`5,626.1 MB/s`** (`~5.6 GB/s`) |
+| **`std/crypto/sha256.al` (`SHA256.hashSimd`, `PSTATE.DIT` + ARMv8 SHA2)** | **`1,907.1 MB/s`** (`~1.9 GB/s`, `9.2×` V2 speedup) |
+| **`std/crypto/chacha20.al` (`ChaCha20.xorStreamSimd`, `PSTATE.DIT` + NEON)** | **`1,833.4 MB/s`** (`~1.8 GB/s`, scalar `104×` V2 speedup) |
+| **`std/http/h1/parser.al` (`HTTP1Parser.parseRequest`, `proven`)** | **`9.16 M req/s`** (`1,373.8 MB/s`) |
+| **`std/encoding/json/json.al` (`JSONTape.parse`, `proven`)** | **`814.7 MB/s`** |
+| **`std/math/simd.al` (`Simd4<f32>` hardware NEON FMA)** | **`20.4–21.0 GFLOP/s`** |
+| **`std/collections/dictionary.al` (`SwissTable Dictionary<u64, u64>` lookup)** | **`159.4–165.5 M ops/s`** (`6.1 ns/op`, **`203×` V2 speedup!**) |
+| **`std/concurrency/task.al` (`TaskGroup` 8×2M LCG on 8 POSIX pthreads)** | **`2.51–3.39 ms`** |
 
 ---
 

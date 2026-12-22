@@ -20,6 +20,8 @@ use al.std.bench.clock
 use al.std.collections.dictionary
 use al.std.concurrency.atomic
 use al.std.concurrency.task
+use al.std.crypto.chacha20
+use al.std.crypto.sha256
 use al.std.encoding.base64
 use al.std.encoding.json.json
 use al.std.http.h1.parser
@@ -27,13 +29,9 @@ use al.std.http.types
 use al.std.io.stdio
 use al.std.math.simd
 
-pub fun main() -> i32 {
-    var raw = Span<u8>(capacity: 4096)
-    for i in 0..4096 { raw[i] = ((i *% 37 +% 13) & 0xFF) as u8 }
+private fun benchCodecs(_ raw: Span<u8>) -> u64 {
     var enc = Span<u8>(capacity: 6000)
     var dec = Span<u8>(capacity: 4096)
-
-    // 1. Base64 encode & decode (proven mod)
     let encIters: usize = 40_000
     let t0: u64 = BenchClock.nowNanoseconds()
     var sink: u64 = 0
@@ -53,7 +51,6 @@ pub fun main() -> i32 {
     let dtDec: u64 = BenchClock.nowNanoseconds() -% t1
     let decMBs: f64 = ((encLen as f64) * (encIters as f64) / 1_000_000.0) / ((dtDec as f64) / 1_000_000_000.0)
 
-    // 2. JSONTape.parse (proven mod)
     let jsonDoc: Span<u8> = #"{"id":123456,"name":"al-compiler","verified":true,"proofs":280,"metrics":[12.5,33.7,44.7,61.3,115.3],"meta":{"arch":"arm64","os":"macos","lang":"al"}}"#
     var tape = Span<u64>(capacity: 256)
     var stack = Span<u32>(capacity: 64)
@@ -66,7 +63,6 @@ pub fun main() -> i32 {
     let dtJson: u64 = BenchClock.nowNanoseconds() -% t2
     let jsonMBs: f64 = (((jsonDoc.count as f64) * (jsonIters as f64)) / 1_000_000.0) / ((dtJson as f64) / 1_000_000_000.0)
 
-    // 3. HTTP1Parser.parseRequest (proven mod)
     let req: Span<u8> = "GET /api/v1/users/42?fields=name,email HTTP/1.1\r\nHost: api.example.com\r\nUser-Agent: al-bench/0.2\r\nAccept: application/json\r\nConnection: keep-alive\r\n\r\n"
     var hdrs = Span<u32>(capacity: 64)
     let httpIters: usize = 500_000
@@ -79,7 +75,16 @@ pub fun main() -> i32 {
     let httpMReq: f64 = ((httpIters as f64) / 1_000_000.0) / ((dtHttp as f64) / 1_000_000_000.0)
     let httpMBs: f64 = (((req.count as f64) * (httpIters as f64)) / 1_000_000.0) / ((dtHttp as f64) / 1_000_000_000.0)
 
-    // 4. Simd4<f32> hardware NEON FMA throughput (8 ops per fma * 4 independent accumulators)
+    Console.println("  Base64.encode (proven -O3)      : \(encMBs, fixed: 1) MB/s")
+    Console.println("  Base64.decode (proven -O3)      : \(decMBs, fixed: 1) MB/s")
+    Console.println("  JSONTape.parse (proven -O3)     : \(jsonMBs, fixed: 1) MB/s")
+    Console.println("  HTTP1.parse   (proven -O3)      : \(httpMReq, fixed: 2) M req/s (\(httpMBs, fixed: 1) MB/s)")
+    sink
+}
+
+private fun benchComputeAndCrypto(_ raw: Span<u8>) -> u64 {
+    var sink: u64 = 0
+    // Simd4<f32> hardware NEON FMA throughput (8 ops per fma * 4 independent accumulators)
     var v0 = Simd4<f32>.make(1.0, 2.0, 3.0, 4.0)
     var v1 = Simd4<f32>.make(5.0, 6.0, 7.0, 8.0)
     var v2 = Simd4<f32>.make(9.0, 10.0, 11.0, 12.0)
@@ -95,16 +100,15 @@ pub fun main() -> i32 {
         v3 = v3.fma(mulV, addV)
     }
     let dtFma: u64 = BenchClock.nowNanoseconds() -% t4
-    let fmaSum: f32 = v0.reduce_add() + v1.reduce_add() + v2.reduce_add() + v3.reduce_add()
-    sink = sink +% (fmaSum as u64)
+    sink = sink +% ((v0.reduce_add() + v1.reduce_add() + v2.reduce_add() + v3.reduce_add()) as u64)
     let gflops: f64 = ((32.0 * (fmaIters as f64)) / 1_000_000_000.0) / ((dtFma as f64) / 1_000_000_000.0)
 
-    // 5. SwissTable Dictionary<u64, u64> lookup throughput (Simd16 + keyed SipHash-1-3)
+    // SwissTable Dictionary<u64, u64> lookup throughput (Simd16 + keyed SipHash-1-3)
     var dict = [u64: u64](capacity: 2048)
     for k in 0..1024 {
         dict[k as u64] = (k as u64) *% 7 +% 13
     }
-    let dictIters: usize = 2_000_000
+    let dictIters: usize = 20_000_000
     let t5: u64 = BenchClock.nowNanoseconds()
     for i in 0..dictIters {
         sink = sink +% dict[(i & 1023) as u64]
@@ -112,7 +116,7 @@ pub fun main() -> i32 {
     let dtDict: u64 = BenchClock.nowNanoseconds() -% t5
     let dictMops: f64 = ((dictIters as f64) / 1_000_000.0) / ((dtDict as f64) / 1_000_000_000.0)
 
-    // 6. TaskGroup<u64> 8-thread POSIX pthread compute throughput
+    // TaskGroup<u64> 8-thread POSIX pthread compute throughput
     var parTotal = Atomic<u64>(0)
     let t6: u64 = BenchClock.nowNanoseconds()
     TaskGroup<u64>.run(workers: 8) { wid in
@@ -126,14 +130,45 @@ pub fun main() -> i32 {
     let parMs: f64 = (dtPar as f64) / 1_000_000.0
     sink = sink +% parTotal.load()
 
-    Console.println("  Base64.encode (proven -O3)      : \(encMBs, fixed: 1) MB/s")
-    Console.println("  Base64.decode (proven -O3)      : \(decMBs, fixed: 1) MB/s")
-    Console.println("  JSONTape.parse (proven -O3)     : \(jsonMBs, fixed: 1) MB/s")
-    Console.println("  HTTP1.parse   (proven -O3)      : \(httpMReq, fixed: 2) M req/s (\(httpMBs, fixed: 1) MB/s)")
+    // Constant-time (PSTATE.DIT) hardware-accelerated SHA256.hashSimd & ChaCha20.xorStreamSimd
+    var shaDigest = Span<u8>(stack: 32)
+    let shaIters: usize = 20_000
+    let t7: u64 = BenchClock.nowNanoseconds()
+    for _ in 0..shaIters {
+        SHA256.hashSimd(raw, len: 4096, &shaDigest)
+        sink = sink +% (shaDigest[0] as u64)
+    }
+    let dtSha: u64 = BenchClock.nowNanoseconds() -% t7
+    let shaMBs: f64 = ((4096.0 * (shaIters as f64)) / 1_000_000.0) / ((dtSha as f64) / 1_000_000_000.0)
+
+    var ccKey = Span<u8>(stack: 32)
+    var ccNonce = Span<u8>(stack: 12)
+    var ccOut = Span<u8>(capacity: 4096)
+    for i in 0..32 { ccKey[i] = (i +% 1) as u8 }
+    for i in 0..12 { ccNonce[i] = (i +% 7) as u8 }
+    let ccIters: usize = 20_000
+    let t8: u64 = BenchClock.nowNanoseconds()
+    for _ in 0..ccIters {
+        ChaCha20.xorStreamSimd(ccKey, counter: 1, ccNonce, raw, len: 4096, &ccOut)
+        sink = sink +% (ccOut[0] as u64)
+    }
+    let dtCc: u64 = BenchClock.nowNanoseconds() -% t8
+    let ccMBs: f64 = ((4096.0 * (ccIters as f64)) / 1_000_000.0) / ((dtCc as f64) / 1_000_000_000.0)
+
     Console.println("  Simd4<f32> NEON FMA (-O3)       : \(gflops, fixed: 1) GFLOP/s")
     Console.println("  SwissTable Dictionary lookup    : \(dictMops, fixed: 1) M ops/s")
     Console.println("  TaskGroup 8x2M LCG (8 pthreads) : \(parMs, fixed: 2) ms")
-    BenchClock.blackHoleU64(sink) == 0 ? 1 : 0
+    Console.println("  SHA256.hashSimd (DIT+SHA2 -O3)  : \(shaMBs, fixed: 1) MB/s")
+    Console.println("  ChaCha20.xorStreamSimd (DIT -O3): \(ccMBs, fixed: 1) MB/s")
+    sink
+}
+
+pub fun main() -> i32 {
+    var raw = Span<u8>(capacity: 4096)
+    for i in 0..4096 { raw[i] = ((i *% 37 +% 13) & 0xFF) as u8 }
+    let s1: u64 = benchCodecs(raw)
+    let s2: u64 = benchComputeAndCrypto(raw)
+    BenchClock.blackHoleU64(s1 +% s2) == 0 ? 1 : 0
 }
 AL
 
