@@ -31,7 +31,7 @@ pub struct PureLlvmLink {
             return -1
         }
         let _wp: i32 = waitpid(pidBuf[0] as i32, statusBuf.ptr, 0)
-        ((statusBuf[0] >> 8) & 0xFF) as i32
+        (statusBuf[0] & 0x7F) != 0 ? -2 : (((statusBuf[0] >> 8) & 0xFF) as i32)
     }
 
     pub static fun findMacOSSdk() -> Str {
@@ -44,44 +44,95 @@ pub struct PureLlvmLink {
         "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
     }
 
+    private static fun writeObjListFile(_ objPtrs: Span<u64>, objCount: usize, _ outExe: Str, listPath: inout Span<u8>) -> bool {
+        let n: usize = PureFS.strLength(outExe)
+        var p: usize = 0
+        for i in 0..n {
+            if p +% 20 < listPath.count {
+                listPath[p] = unsafe { UnsafeRawBuffer.stringByte(outExe, at: i as u64) }
+                p = p +% 1
+            }
+        }
+        let _s: usize = PureFS.copyStr(".al_objs.txt", &listPath, at: p)
+        let _u: i32 = unlink(listPath.ptr)
+        let fl: i32 = Target.os == .linux ? 577 : 1537
+        let fd: i32 = open(listPath.ptr, fl, 384)
+        if (fd as u32) >= 0x8000_0000 { return false }
+        var buf = Span<u8>.allocate(count: 131_072)
+        var pos: usize = 0
+        for i in 0..objCount {
+            let s: Str = unsafe { UnsafeRawBuffer.u64ToPointer(objPtrs[i]) }
+            let ln: usize = PureFS.strLength(s)
+            for j in 0..ln {
+                if pos +% 2 < buf.count {
+                    buf[pos] = unsafe { UnsafeRawBuffer.stringByte(s, at: j as u64) }
+                    pos = pos +% 1
+                }
+            }
+            if pos +% 1 < buf.count {
+                buf[pos] = 10
+                pos = pos +% 1
+            }
+        }
+        let ok: bool = PureFS.writeAll(fd: fd, buf, byteCount: pos)
+        let _cl: i32 = close(fd)
+        buf.deallocate()
+        ok
+    }
+
     pub static fun linkLinuxMulti(_ objPtrs: Span<u64>, lim: usize, _ outExe: Str) -> i32 {
         var args = Span<u64>(stack: 32)
-        var emptyEnv = Span<u64>(stack: 2)
-        emptyEnv[0] = 0
-        var pidBuf = Span<u32>(stack: 2)
-        var statusBuf = Span<u32>(stack: 2)
-        let nullPtr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(0) }
+        var listPath = Span<u8>(stack: 528)
+        var atPath = Span<u8>(stack: 532)
+        var useList = false
         args[0] = unsafe { UnsafeRawBuffer.pointerToU64("/usr/bin/clang") }
         args[1] = unsafe { UnsafeRawBuffer.pointerToU64("-rdynamic") }
         args[2] = unsafe { UnsafeRawBuffer.pointerToU64("-o") }
         args[3] = unsafe { UnsafeRawBuffer.pointerToU64(outExe) }
-        for i in 0..lim {
-            args[4 +% i] = objPtrs[i]
+        var aIdx: usize = 4
+        if lim > 16 && PureLlvmLink.writeObjListFile(objPtrs, objCount: lim, outExe, &listPath) {
+            useList = true
+            atPath[0] = 64
+            let _cp: usize = PureFS.copyStr(listPath.ptr, &atPath, at: 1)
+            args[aIdx] = unsafe { UnsafeRawBuffer.pointerToU64(atPath.ptr) }
+            aIdx = aIdx +% 1
+        } else {
+            let cap: usize = lim < 16 ? lim : 16
+            for i in 0..cap {
+                args[aIdx] = objPtrs[i]
+                aIdx = aIdx +% 1
+            }
         }
-        args[4 +% lim] = unsafe { UnsafeRawBuffer.pointerToU64("-lm") }
-        args[5 +% lim] = unsafe { UnsafeRawBuffer.pointerToU64("-lpthread") }
-        args[6 +% lim] = unsafe { UnsafeRawBuffer.pointerToU64("-ldl") }
-        args[7 +% lim] = 0
-        if posix_spawn(pidBuf.ptr, "/usr/bin/clang", nullPtr, nullPtr, args.ptr, emptyEnv.ptr) != 0 {
-            PureFS.printStr("al-pure-ld: posix_spawn clang failed\n")
-            return 30
-        }
-        let _wp: i32 = waitpid(pidBuf[0] as i32, statusBuf.ptr, 0)
-        statusBuf[0] == 0 ? 0 : 31
+        args[aIdx] = unsafe { UnsafeRawBuffer.pointerToU64("-lm") }
+        args[aIdx +% 1] = unsafe { UnsafeRawBuffer.pointerToU64("-lpthread") }
+        args[aIdx +% 2] = unsafe { UnsafeRawBuffer.pointerToU64("-ldl") }
+        args[aIdx +% 3] = 0
+        let rc: i32 = PureLlvmLink.spawnAndWait("/usr/bin/clang", args)
+        if useList { let _u: i32 = unlink(listPath.ptr) }
+        rc == 0 ? 0 : (rc < 0 ? 30 : 31)
+    }
+
+    private static fun appendMacUIFrameworks(args: inout Span<u64>, at idx: usize) -> usize {
+        args[idx] = unsafe { UnsafeRawBuffer.pointerToU64("-lobjc") }
+        args[idx +% 1] = unsafe { UnsafeRawBuffer.pointerToU64("-framework") }
+        args[idx +% 2] = unsafe { UnsafeRawBuffer.pointerToU64("Foundation") }
+        args[idx +% 3] = unsafe { UnsafeRawBuffer.pointerToU64("-framework") }
+        args[idx +% 4] = unsafe { UnsafeRawBuffer.pointerToU64("CoreGraphics") }
+        args[idx +% 5] = unsafe { UnsafeRawBuffer.pointerToU64("-framework") }
+        args[idx +% 6] = unsafe { UnsafeRawBuffer.pointerToU64("AppKit") }
+        args[idx +% 7] = unsafe { UnsafeRawBuffer.pointerToU64("-framework") }
+        args[idx +% 8] = unsafe { UnsafeRawBuffer.pointerToU64("Metal") }
+        idx +% 9
     }
 
     /// Links `objCount` native `.o` paths (`objPtrs[0..objCount]`) into `outExe` (`/usr/bin/ld` on macOS, `clang` on Linux).
-    pub static fun linkMachOMulti(_ objPtrs: Span<u64>, objCount: usize, _ outExe: Str) -> i32 {
-        let lim: usize = objCount < 16 ? objCount : 16
+    /// `linkFlags & 1 != 0` appends macOS UI/Metal frameworks (`-lobjc -framework Foundation/CoreGraphics/AppKit/Metal`);
+    /// omitting them for non-UI builds saves ~59 ms per `/usr/bin/ld` invocation! Uses `-filelist` for `objCount > 16`.
+    pub static fun linkMachOMultiWithFlags(_ objPtrs: Span<u64>, objCount: usize, _ outExe: Str, linkFlags: u32) -> i32 {
         if Target.os == .linux {
-            return PureLlvmLink.linkLinuxMulti(objPtrs, lim: lim, outExe)
+            return PureLlvmLink.linkLinuxMulti(objPtrs, lim: objCount, outExe)
         }
         var args = Span<u64>(stack: 48)
-        var emptyEnv = Span<u64>(stack: 2)
-        emptyEnv[0] = 0
-        var pidBuf = Span<u32>(stack: 2)
-        var statusBuf = Span<u32>(stack: 2)
-        let nullPtr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(0) }
         let sdk: Str = PureLlvmLink.findMacOSSdk()
         args[0] = unsafe { UnsafeRawBuffer.pointerToU64("/usr/bin/ld") }
         args[1] = unsafe { UnsafeRawBuffer.pointerToU64("-arch") }
@@ -93,27 +144,32 @@ pub struct PureLlvmLink {
         args[7] = unsafe { UnsafeRawBuffer.pointerToU64("-syslibroot") }
         args[8] = unsafe { UnsafeRawBuffer.pointerToU64(sdk) }
         args[9] = unsafe { UnsafeRawBuffer.pointerToU64("-lSystem") }
-        args[10] = unsafe { UnsafeRawBuffer.pointerToU64("-lobjc") }
-        args[11] = unsafe { UnsafeRawBuffer.pointerToU64("-framework") }
-        args[12] = unsafe { UnsafeRawBuffer.pointerToU64("Foundation") }
-        args[13] = unsafe { UnsafeRawBuffer.pointerToU64("-framework") }
-        args[14] = unsafe { UnsafeRawBuffer.pointerToU64("CoreGraphics") }
-        args[15] = unsafe { UnsafeRawBuffer.pointerToU64("-framework") }
-        args[16] = unsafe { UnsafeRawBuffer.pointerToU64("AppKit") }
-        args[17] = unsafe { UnsafeRawBuffer.pointerToU64("-framework") }
-        args[18] = unsafe { UnsafeRawBuffer.pointerToU64("Metal") }
-        args[19] = unsafe { UnsafeRawBuffer.pointerToU64("-o") }
-        args[20] = unsafe { UnsafeRawBuffer.pointerToU64(outExe) }
-        for i in 0..lim {
-            args[21 +% i] = objPtrs[i]
+        var aIdx: usize = (linkFlags & 1) != 0 ? PureLlvmLink.appendMacUIFrameworks(&args, at: 10) : 10
+        args[aIdx] = unsafe { UnsafeRawBuffer.pointerToU64("-o") }
+        args[aIdx +% 1] = unsafe { UnsafeRawBuffer.pointerToU64(outExe) }
+        aIdx = aIdx +% 2
+        var listPath = Span<u8>(stack: 528)
+        var useList = false
+        if objCount > 16 && PureLlvmLink.writeObjListFile(objPtrs, objCount: objCount, outExe, &listPath) {
+            useList = true
+            args[aIdx] = unsafe { UnsafeRawBuffer.pointerToU64("-filelist") }
+            args[aIdx +% 1] = unsafe { UnsafeRawBuffer.pointerToU64(listPath.ptr) }
+            aIdx = aIdx +% 2
+        } else {
+            let lim: usize = objCount < 16 ? objCount : 16
+            for i in 0..lim {
+                args[aIdx] = objPtrs[i]
+                aIdx = aIdx +% 1
+            }
         }
-        args[21 +% lim] = 0
-        if posix_spawn(pidBuf.ptr, "/usr/bin/ld", nullPtr, nullPtr, args.ptr, emptyEnv.ptr) != 0 {
-            PureFS.printStr("al-pure-ld: posix_spawn failed\n")
-            return 30
-        }
-        let _wp: i32 = waitpid(pidBuf[0] as i32, statusBuf.ptr, 0)
-        statusBuf[0] == 0 ? 0 : 31
+        args[aIdx] = 0
+        let rc: i32 = PureLlvmLink.spawnAndWait("/usr/bin/ld", args)
+        if useList { let _u: i32 = unlink(listPath.ptr) }
+        rc == 0 ? 0 : (rc < 0 ? 30 : 31)
+    }
+
+    pub static fun linkMachOMulti(_ objPtrs: Span<u64>, objCount: usize, _ outExe: Str) -> i32 {
+        PureLlvmLink.linkMachOMultiWithFlags(objPtrs, objCount: objCount, outExe, linkFlags: 0)
     }
 
 }

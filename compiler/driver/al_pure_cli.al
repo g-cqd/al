@@ -96,9 +96,15 @@ pub struct PureCli {
                 scratch.deallocate()
                 return false
             }
-            tUsed = tUsed +% tCap
-            aUsed = aUsed +% aCap
-            eUsed = eUsed +% eCap
+            let actT: usize = ((st[0] as usize) +% 2) < tCap ? ((st[0] as usize) +% 2) : tCap
+            let actA: usize = (((st[1] as usize) +% 2) *% 4) < aCap ? (((st[1] as usize) +% 2) *% 4) : aCap
+            let actE: usize = ((st[2] as usize) +% 2) < eCap ? ((st[2] as usize) +% 2) : eCap
+            fileMeta[mBase +% 1] = actT as u32
+            fileMeta[mBase +% 3] = actA as u32
+            fileMeta[mBase +% 5] = actE as u32
+            tUsed = tUsed +% actT
+            aUsed = aUsed +% actA
+            eUsed = eUsed +% actE
         }
         scratch.deallocate()
         for idx in 0..fileCount {
@@ -343,6 +349,36 @@ pub struct PureCli {
         rc
     }
 
+    private static fun hasSubstr4(_ buf: Span<u8>, off: usize, len: usize, b0: u8, b1: u8, b2: u8, b3: u8) -> bool {
+        if len < 4 || off +% len > buf.count { return false }
+        let lim: usize = len -% 3
+        for i in 0..lim {
+            if buf[off +% i] == b0 && buf[off +% i +% 1] == b1 && buf[off +% i +% 2] == b2 && buf[off +% i +% 3] == b3 {
+                return true
+            }
+        }
+        false
+    }
+
+    /// Returns `1` iff the module graph imports macOS ObjC/AppKit/Metal/Window platform modules (`std/platform/{objc,gpu}` or `std/ui/window`).
+    private static fun detectMacUILinkFlags(fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>) -> u32 {
+        for idx in 0..fileCount {
+            let fi = order[idx] as usize
+            let pOff = pathOffs[fi] as usize
+            var pLen: usize = 0
+            for pOff +% pLen < pathPool.count && pathPool[pOff +% pLen] != 0 limit 512 {
+                pLen = pLen +% 1
+            }
+            // Match `m/objc`, `m/gpu/`, or `i/wind` (avoiding false positives like `al_pure_capi_objc.al`!).
+            if PureCli.hasSubstr4(pathPool, off: pOff, len: pLen, 47, 111, 98, 106)
+                || PureCli.hasSubstr4(pathPool, off: pOff, len: pLen, 47, 103, 112, 117)
+                || PureCli.hasSubstr4(pathPool, off: pOff, len: pLen, 47, 119, 105, 110) {
+                return 1
+            }
+        }
+        0
+    }
+
     private static fun runPipeline(
         t0: u64, modeCode: u32, optFlags: u32, outPath: Str, cacheDir: Str, fileCount: usize, _ order: Span<u32>,
         _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>
@@ -366,6 +402,7 @@ pub struct PureCli {
         fileMeta[8197] = (symsAddr >> 32) as u32
         fileMeta[8199] = symSt[0]
         fileMeta[8200] = optFlags
+        fileMeta[8201] = PureCli.detectMacUILinkFlags(fileCount: fileCount, order, pathPool, pathOffs)
         var rc: i32 = 3
         if ok {
             if modeCode == 10 {

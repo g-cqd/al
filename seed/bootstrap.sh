@@ -34,7 +34,7 @@ echo "=== [2/4] Compiling Stage-0 seed with $CC -std=c11 -O2 ==="
 echo "=== [3/4] Stage-0 seed compiles pure-al Stage-1 -> Stage-2 ==="
 mkdir -p "$(dirname "$OUT")"
 "$TMP/al_seed" build -O3 --auto "$CLI_ENTRY" -o "$TMP/al_stage1"
-"$TMP/al_stage1" build -O3 --auto "$CLI_ENTRY" -o "$OUT"
+"$TMP/al_stage1" build -O3 --single-thread --auto "$CLI_ENTRY" -o "$OUT"
 
 echo "=== [4/4] Checking Stage-1 == Stage-2 bit-identical object fixed point ==="
 "$TMP/al_seed" build-obj -O3 --auto "$CLI_ENTRY" -o "$TMP/stage1.o"

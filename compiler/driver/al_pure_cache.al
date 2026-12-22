@@ -264,59 +264,112 @@ pub struct PureCache {
         true
     }
 
+    private static fun absorbChunk(_ ioBuf: Span<u8>, got: usize, h: inout Span<u32>, tail: inout Span<u8>, st: inout Span<u64>, _ k: Span<u32>, w: inout Span<u32>) {
+        var bi: usize = 0
+        for bi < got && st[0] != 0 limit 64 {
+            PureCache.absorbByte(ioBuf[bi], &h, &tail, &st, k, &w)
+            bi = bi +% 1
+        }
+        for bi +% 64 <= got limit 1024 {
+            PureCache.compressBlock(&h, ioBuf, at: bi, k, &w)
+            st[1] = st[1] +% 64
+            bi = bi +% 64
+        }
+        for bi < got limit 64 {
+            PureCache.absorbByte(ioBuf[bi], &h, &tail, &st, k, &w)
+            bi = bi +% 1
+        }
+    }
+
     private static fun hashFileKeyBoundNoFollow(_ path: Str, hexOut: inout Span<u8>) -> bool {
         let fd: i32 = open(path, PureCache.openReadNoFollowFlags(), 0)
-        if (fd as u32) >= 0x8000_0000 {
-            return false
-        }
+        if (fd as u32) >= 0x8000_0000 { return false }
         var h = Span<u32>(stack: 8)
         var k = Span<u32>(stack: 64)
         var w = Span<u32>(stack: 64)
         var tail = Span<u8>(stack: 64)
         var st = Span<u64>(stack: 2)
-        var ioBuf = Span<u8>.allocate(count: 4096)
+        var ioBuf = Span<u8>.allocate(count: 65_536)
         PureCache.initH(&h)
         PureCache.initKPart1(&k)
         PureCache.initKPart2(&k)
         PureCache.absorbDomainPrefix(path, &h, &tail, &st, k, &w)
         var fileBytes: u64 = 0
         var ok = true
-        for _iter in 0..65536 {
-            let nr: i64 = read(fd, ioBuf.ptr, 4096)
+        for _iter in 0..8192 {
+            let nr: i64 = read(fd, ioBuf.ptr, 65_536)
             let nu = nr as u64
-            if nu == 0 {
-                break
-            }
+            if nu == 0 { break }
             if nu >= 0x8000_0000_0000_0000 {
                 ok = false
                 break
             }
             let got = nu as usize
             fileBytes = fileBytes +% (got as u64)
-            for bi in 0..got {
-                PureCache.absorbByte(ioBuf[bi], &h, &tail, &st, k, &w)
-            }
+            PureCache.absorbChunk(ioBuf, got: got, &h, &tail, &st, k, &w)
         }
         let _cl: i32 = close(fd)
         ioBuf.deallocate()
-        if !ok || fileBytes == 0 {
-            return false
-        }
+        if !ok || fileBytes == 0 { return false }
         PureCache.finalizeSha256(&h, &tail, tailLen: st[0] as usize, totalBytes: st[1], k, &w)
         PureCache.digestToHex(h, &hexOut)
         true
     }
 
-    private static fun buildSidecarPath(_ objPath: Str, outPath: inout Span<u8>) {
+    private static fun buildTaggedSidecarPath(_ objPath: Str, _ suffix: Str, outPath: inout Span<u8>) {
         let n: usize = PureFS.strLength(objPath)
         var p: usize = 0
         for i in 0..n {
-            if p +% 10 < outPath.count {
+            if p +% 16 < outPath.count {
                 outPath[p] = unsafe { UnsafeRawBuffer.stringByte(objPath, at: i as u64) }
                 p = p +% 1
             }
         }
-        let _s: usize = PureFS.copyStr(".sha256", &outPath, at: p)
+        let _s: usize = PureFS.copyStr(suffix, &outPath, at: p)
+    }
+
+    private static fun buildSidecarPath(_ objPath: Str, outPath: inout Span<u8>) {
+        PureCache.buildTaggedSidecarPath(objPath, ".sha256", &outPath)
+    }
+
+    /// Writes `<outExe>.alkey` containing `<manifestKeyHex64>\n<exeSha256Hex64>\n` (`O_NOFOLLOW`, `0o600`).
+    pub static fun writeExeManifest(_ outExe: Str, _ manifestKeyHex: Span<u8>) -> bool {
+        var exeHex = Span<u8>(stack: 64)
+        if manifestKeyHex.count < 64 || !PureCache.hashFileKeyBoundNoFollow(outExe, &exeHex) { return false }
+        var buf = Span<u8>(stack: 132)
+        for i in 0..64 { buf[i] = manifestKeyHex[i] }
+        buf[64] = 10
+        for i in 0..64 { buf[65 +% i] = exeHex[i] }
+        buf[129] = 10
+        var keyPath = Span<u8>(stack: 528)
+        PureCache.buildTaggedSidecarPath(outExe, ".alkey", &keyPath)
+        let _u: i32 = unlink(keyPath.ptr)
+        let fd: i32 = open(keyPath.ptr, PureCache.openWriteCreateNoFollowFlags(), 384)
+        if (fd as u32) >= 0x8000_0000 { return false }
+        let _fm: i32 = fchmod(fd, 384)
+        let ok: bool = PureFS.writeAll(fd: fd, buf, byteCount: 130)
+        let _cl: i32 = close(fd)
+        ok
+    }
+
+    /// Returns `true` iff `outExe` and `<outExe>.alkey` exist (non-symlink), manifest key matches, AND `outExe` matches its recorded SHA-256!
+    pub static fun verifyExeManifest(_ outExe: Str, _ expectedKeyHex: Span<u8>) -> bool {
+        if expectedKeyHex.count < 64 { return false }
+        var keyPath = Span<u8>(stack: 528)
+        PureCache.buildTaggedSidecarPath(outExe, ".alkey", &keyPath)
+        let fd: i32 = open(keyPath.ptr, PureCache.openReadNoFollowFlags(), 0)
+        if (fd as u32) >= 0x8000_0000 { return false }
+        var stored = Span<u8>(stack: 132)
+        let nr: i64 = read(fd, stored.ptr, 132)
+        let _cl: i32 = close(fd)
+        if (nr as u64) != 130 || stored[64] != 10 { return false }
+        var diff: u8 = 0
+        for i in 0..64 { diff = diff | (expectedKeyHex[i] ^ stored[i]) }
+        if diff != 0 { return false }
+        var exeHex = Span<u8>(stack: 64)
+        if !PureCache.hashFileKeyBoundNoFollow(outExe, &exeHex) { return false }
+        for i in 0..64 { diff = diff | (exeHex[i] ^ stored[65 +% i]) }
+        diff == 0
     }
 
     /// Writes key-bound `<objPath>.sha256` with `O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW` (`1793`) & `0o600` (`384`).

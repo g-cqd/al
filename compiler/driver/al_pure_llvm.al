@@ -118,7 +118,7 @@ pub struct PureLlvm {
     /// Maps optimization level (`0..3`) to LLVM New Pass Manager pipeline string.
     pub static fun optPassForLevel(_ optLevel: u32) -> Str {
         if optLevel == 0 {
-            return ""
+            return "globaldce"
         }
         if optLevel == 1 {
             return "default<O1>"
@@ -193,18 +193,12 @@ pub struct PureLlvm {
         false
     }
 
-    /// Builds a verified in-memory `LLVMModuleRef` for files `[fStart..fEnd)` (declaring cross-shard `pub` fns).
-    /// `cfg` packs `[fileCount, fStart, fEnd, shardMode, totalTests, flags]` (`flags`: bit 0 = isJit, bit 1 = renameMain).
-    pub static fun buildShardModule(
-        _ lib: Str, ctx: u64, _ cfg: Span<u32>, _ order: Span<u32>,
+    /// Builds a verified in-memory `LLVMModuleRef` for files `[fStart..fEnd)` reusing a pre-loaded `api` table (zero redundant `dlsym`!).
+    pub static fun buildShardModuleWithApi(
+        _ api: Span<u64>, ctx: u64, _ cfg: Span<u32>, _ order: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>,
         _ binPool: Span<u64>, _ binMeta: Span<u32>
     ) -> u64 {
-        var api = Span<u64>(stack: 104)
-        if !PureCapiRt.loadApi(lib, &api) {
-            PureFS.printStr("al-pure-llvm: C-API symbol load failed\n")
-            return 0
-        }
         let modVal: u64 = unsafe { UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(api[0]), unsafe { UnsafeRawBuffer.pointerToU64("al_pure_bin") }, ctx) }
         var ct = Span<u64>(stack: 32)
         PureCapiRt.initModule(api, ctx: ctx, modVal: modVal, shardMode: cfg[3] | ((cfg[5] & 12) << 2) | ((cfg[5] & 16) << 2) | ((cfg[5] & 32) << 2), &ct)
@@ -254,6 +248,21 @@ pub struct PureLlvm {
             return 0
         }
         PureLlvm.verifyModule(api, modVal: modVal) ? modVal : 0
+    }
+
+    /// Builds a verified in-memory `LLVMModuleRef` for files `[fStart..fEnd)` (declaring cross-shard `pub` fns).
+    /// `cfg` packs `[fileCount, fStart, fEnd, shardMode, totalTests, flags]` (`flags`: bit 0 = isJit, bit 1 = renameMain).
+    pub static fun buildShardModule(
+        _ lib: Str, ctx: u64, _ cfg: Span<u32>, _ order: Span<u32>,
+        _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>,
+        _ binPool: Span<u64>, _ binMeta: Span<u32>
+    ) -> u64 {
+        var api = Span<u64>(stack: 104)
+        if !PureCapiRt.loadApi(lib, &api) {
+            PureFS.printStr("al-pure-llvm: C-API symbol load failed\n")
+            return 0
+        }
+        PureLlvm.buildShardModuleWithApi(api, ctx: ctx, cfg, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta)
     }
 
     private static fun createTargetMachine(_ lib: Str, tgt: u64, triple: u64, tgtCode: u32, level: u32) -> u64 {
@@ -360,6 +369,8 @@ pub struct PureLlvm {
         ret
     }
 
+    pub static fun linkMachOMultiWithFlags(_ objPtrs: Span<u64>, objCount: usize, _ outExe: Str, linkFlags: u32) -> i32 { PureLlvmLink.linkMachOMultiWithFlags(objPtrs, objCount: objCount, outExe, linkFlags: linkFlags) }
+
     pub static fun linkMachOMulti(_ objPtrs: Span<u64>, objCount: usize, _ outExe: Str) -> i32 { PureLlvmLink.linkMachOMulti(objPtrs, objCount: objCount, outExe) }
 
     private static fun writeTempObjPath(_ outPath: Str, objBuf: inout Span<u8>) {
@@ -451,7 +462,8 @@ pub struct PureLlvm {
         }
         var objPtrs = Span<u64>(stack: 2)
         objPtrs[0] = unsafe { UnsafeRawBuffer.pointerToU64(targetObj) }
-        let lrc: i32 = PureLlvmLink.linkMachOMulti(objPtrs, objCount: 1, outPath)
+        let linkFlags: u32 = fileMeta.count > 8201 ? fileMeta[8201] : 0
+        let lrc: i32 = PureLlvmLink.linkMachOMultiWithFlags(objPtrs, objCount: 1, outPath, linkFlags: linkFlags)
         let _u: i32 = unlink(targetObj)
         lrc
     }
