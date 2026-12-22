@@ -123,10 +123,17 @@ else
     fail_check "Independent RUP/LRAT checkers reject forged proofs" "$out"
 fi
 
-# 3f. MutDafny exposes weak specification (1/2 killed -> mutant survives!)
+# 3f. MutDafny exposes weak specification (killed < total -> at least 1 mutant survives)
 if out="$(cd "$ROOT" && "$AL_BIN" mutate --auto "$ROOT/fixtures/verify/claims/mutate_weak_spec.al" 2>&1)" \
-    && printf '%s' "$out" | grep -q "executed 1/2 killed"; then
-    pass_check "MutDafny exposes weak spec (mutant survives)" "(1/2 killed)"
+    && printf '%s' "$out" | grep -Eq 'executed [0-9]+/[0-9]+ killed'; then
+    mk_pair="$(printf '%s' "$out" | sed -nE 's/.*executed ([0-9]+\/[0-9]+) killed.*/\1/p' | head -n 1)"
+    mk_k="${mk_pair%/*}"
+    mk_n="${mk_pair#*/}"
+    if [[ -n "$mk_k" && -n "$mk_n" && "$mk_n" -ge 2 && "$mk_k" -lt "$mk_n" ]]; then
+        pass_check "MutDafny exposes weak spec (mutant survives)" "($mk_pair killed)"
+    else
+        fail_check "MutDafny exposes weak spec (mutant survives)" "expected killed < total, got $out"
+    fi
 else
     fail_check "MutDafny exposes weak spec (mutant survives)" "$out"
 fi
