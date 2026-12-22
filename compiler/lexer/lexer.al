@@ -392,3 +392,14 @@ spec {
 
     appendPackedToken(&out, count: count, kind: 0, flags: 0, offset: n, length: 0)
 }
+
+test "al_lex_tokenize lexes function declaration, comments, and flags unclosed block comments" {
+    let src: Span<u8> = "pub fun add(_ x: u64) -> u64 { x + 1 }\n"
+    var out = Span<u64>(stack: 64)
+    var scratch = Span<u8>(stack: 4)
+    let cnt: usize = al_lex_tokenize(src, &out, &scratch)
+    expect(cnt > 10 && ((out[cnt - 1] >> 56) & 0xFF) == 0)
+    let bad: Span<u8> = "let x = /* unclosed"
+    let badCnt: usize = al_lex_tokenize(bad, &out, &scratch)
+    expect(badCnt >= 2 && ((out[badCnt - 2] >> 56) & 0xFF) == 86)
+}

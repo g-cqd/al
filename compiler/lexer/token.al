@@ -296,3 +296,13 @@ spec {
         default { 86 } // invalid
     }
 }
+
+test "packToken, delimiter/op classifiers, and identifier predicates match ABI bit layout" {
+    let tok: u64 = packToken(25, flags: 5, offset: 1234, length: 7)
+    expect(((tok >> 56) & 0xFF) == 25 && ((tok >> 52) & 0x0F) == 5)
+    expect(((tok >> 32) & 0xFFFFF) == 7 && (tok & 0xFFFFFFFF) == 1234)
+    expect(isIdentifierStart('A') && isIdentifierStart('_') && !isIdentifierStart('9'))
+    expect(isDigit('0') && isDigit('9') && !isDigit('a'))
+    expect(singleDelimiterKind('{') == 33 && singleDelimiterKind('}') == 34 && singleDelimiterKind('(') == 35)
+    expect(oneCharOpcode('+') == 52 && oneCharOpcode('?') == 44 && oneCharOpcode('@') == 86)
+}

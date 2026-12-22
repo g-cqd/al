@@ -273,3 +273,16 @@ pub struct C11Buf {
         ty
     }
 }
+
+test "C11Buf writes packed words, bytes, and prelude headers without overflow" {
+    var out = Span<u8>(stack: 64)
+    var cur = Span<u32>(stack: 4)
+    cur[0] = 0
+    C11Buf.putW(&out, &cur, 0x6F6C6C6568, len: 5)
+    C11Buf.putB(&out, &cur, '!')
+    expect(cur[0] == 6 && out[0] == 'h' && out[4] == 'o' && out[5] == '!')
+    var hdr = Span<u8>(stack: 512)
+    cur[0] = 0
+    C11Buf.putPrelude(&hdr, &cur)
+    expect(cur[0] > 100 && hdr[0] == '#' && hdr[1] == 'i')
+}

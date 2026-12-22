@@ -314,3 +314,17 @@ pub struct SemType {
         SemType.internType(&table, &countOut, entry: entry)
     }
 }
+
+test "SemType qualifier lattice enforces IFC flow rules and interns deduplicated span/local types" {
+    let sec: u8 = SemType.qualSecret()
+    let unt: u8 = SemType.qualUntrusted()
+    expect(SemType.canBranchOrIndex(0) && !SemType.canBranchOrIndex(sec))
+    expect(SemType.joinQualifiers(sec, unt) == (sec | unt))
+    var tbl = Span<u64>(stack: 8)
+    var cnt = Span<u32>(stack: 1)
+    cnt[0] = 0
+    let id1: u32 = SemType.internSpan(&tbl, &cnt, elementType: SemType.typeU8(), isMut: false, qualifiers: 0)
+    let id2: u32 = SemType.internSpan(&tbl, &cnt, elementType: SemType.typeU8(), isMut: false, qualifiers: 0)
+    let id3: u32 = SemType.internLocalStruct(&tbl, &cnt, symbolID: 7, fieldCount: 2, qualifiers: 0)
+    expect(id1 == id2 && id3 != id1 && cnt[0] == 2)
+}

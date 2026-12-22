@@ -272,3 +272,19 @@ pub struct LlvmRaii {
         LlvmBuilder.label(&ir, &bst, lDone)
     }
 }
+
+test "LlvmRaii emits guarded cleanup branch when an RAII drop slot is registered" {
+    var ir = Span<u64>(stack: 64)
+    var bst = Span<u32>(stack: 256)
+    var cpool = Span<u32>(stack: 32)
+    LlvmBuilder.initialize(&bst)
+    let liveSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i1())
+    bst[82] = 1
+    bst[84] = 1 | (LlvmTy.spanU8().id << 8)
+    bst[85] = 1
+    bst[86] = liveSlot.reg
+    bst[87] = 0
+    let before: u32 = bst[0]
+    LlvmRaii.emitCleanup(idx: 0, &ir, &bst, &cpool)
+    expect(bst[0] > before && bst[2] >= 2)
+}

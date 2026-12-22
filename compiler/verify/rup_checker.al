@@ -330,3 +330,11 @@ pub struct RupChecker {
         false
     }
 }
+
+test "RupChecker certifies valid RUP UNSAT empty-clause derivation and rejects satisfiable CNF" {
+    var cnf: Span<u32> = [2, 0, 3, 0, 0, 0, 0, 0]
+    let proof: Span<u32> = [0]
+    expect(RupChecker.verifyRUPProof(&cnf, origLength: 4, proof, proofLength: 1, numberVariables: 2))
+    var satCnf: Span<u32> = [2, 0, 0, 0]
+    expect(!RupChecker.verifyRUPProof(&satCnf, origLength: 2, proof, proofLength: 1, numberVariables: 2))
+}

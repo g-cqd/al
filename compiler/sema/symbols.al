@@ -71,3 +71,16 @@ pub struct SemaTable {
     pub static fun symbolConstReturnOwnerToken(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 { SemaQuery.symbolConstReturnOwnerToken(syms, symbolIndex) }
     pub static fun symbolParameterType(_ syms: Span<u64>, _ symbolIndex: u32, _ pIndex: usize) -> u32 { SemaQuery.symbolParameterType(syms, symbolIndex, pIndex) }
 }
+
+test "SemaTable resolves primitive tokens and builds distinct overload/default keys" {
+    let src: Span<u8> = "u64 i16 bool Point"
+    let tU64: u64 = ((25 as u64) << 56) | ((3 as u64) << 32) | 0
+    let tI16: u64 = ((25 as u64) << 56) | ((3 as u64) << 32) | 4
+    let tBool: u64 = ((25 as u64) << 56) | ((4 as u64) << 32) | 8
+    expect(SemaTable.resolvePrimitiveToken(src, tU64) == SemaTy.typeU64())
+    expect(SemaTable.resolvePrimitiveToken(src, tI16) == SemaTy.typeI16())
+    expect(SemaTable.resolvePrimitiveToken(src, tBool) == SemaTy.typeBool())
+    let k0: u64 = SemaTable.defaultFactoryKey(0x1234, 0)
+    let k1: u64 = SemaTable.defaultFactoryKey(0x1234, 1)
+    expect(k0 != k1 && SemaTable.overloadAliasTargetKey(k0) != k0)
+}

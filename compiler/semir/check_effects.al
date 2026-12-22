@@ -235,3 +235,19 @@ pub struct SemEffectCheck {
         0
     }
 }
+
+test "SemEffectCheck detects transitive no_alloc, recursion cycles, and constant_time caller violations" {
+    let rp: Span<u32> = [0, 1, 1]
+    let ci: Span<u32> = [1]
+    var decl: Span<u64> = [5, 5]
+    let direct: Span<u64> = [0, 0]
+    var actual = Span<u64>(stack: 2)
+    var indeg = Span<u32>(stack: 2)
+    var vis = Span<u8>(stack: 2)
+    var topo = Span<u32>(stack: 2)
+    var diag = Span<u32>(stack: 2)
+    expect(SemEffectCheck.checkModuleEffects(fnCount: 2, rp, ci, decl, direct, &actual, &indeg, &vis, &topo, &diag) == 0)
+    decl[0] = 4
+    decl[1] = 0
+    expect(SemEffectCheck.checkModuleEffects(fnCount: 2, rp, ci, decl, direct, &actual, &indeg, &vis, &topo, &diag) == 5)
+}

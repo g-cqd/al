@@ -245,3 +245,18 @@ pub struct SemCtDmpAudit {
         )
     }
 }
+
+test "SemCtDmpAudit blocks proof-driven opt flags on secret/constant_time instructions and accepts clean ops" {
+    var words = Span<u64>(stack: 8)
+    var codes = Span<u32>(stack: 4)
+    var insts = Span<u32>(stack: 4)
+    // Inst 0: secret param; Inst 1: add with flagNuw on secret -> must reject!
+    words[0] = SemInstBuf.packWord0(op: SemOp.opParam(), qualifiers: SemType.qualSecret(), flags: 0, typeID: SemType.typeU64())
+    words[1] = 0
+    words[2] = SemInstBuf.packWord0(op: SemOp.opAddWrap(), qualifiers: 0, flags: SemOp.flagNuw(), typeID: SemType.typeU64())
+    words[3] = SemInstBuf.packWord1(arg0: 0, arg1: 0)
+    expect(SemCtDmpAudit.auditFunctionWithCt(words, instCount: 2, isConstantTimeFn: true, &codes, &insts) >= 1)
+    // Clean CT add with zero opt flags -> 0 errors
+    words[2] = SemInstBuf.packWord0(op: SemOp.opAddWrap(), qualifiers: 0, flags: 0, typeID: SemType.typeU64())
+    expect(SemCtDmpAudit.auditFunctionWithCt(words, instCount: 2, isConstantTimeFn: true, &codes, &insts) == 0)
+}

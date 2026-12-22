@@ -359,3 +359,14 @@ pub struct SemLratChecker {
         false
     }
 }
+
+test "SemLratChecker verifies valid linear-time LRAT UNSAT certificate and rejects empty/forged proofs" {
+    // CNF: C1 = (x1), C2 = (-x1). Lit encoding: x1 -> 2, -x1 -> 3.
+    var cnf: Span<u32> = [2, 0, 3, 0, 0, 0, 0, 0]
+    var offs: Span<u32> = [0, 0, 2, 0, 0, 0, 0, 0]
+    // LRAT step: cid=3, empty clause (0), hints=[1, 2, 0]
+    let proof: Span<u32> = [3, 0, 1, 2, 0]
+    expect(SemLratChecker.verifyLratProof(&cnf, origCnfLength: 4, &offs, proof, proofLength: 5, numVariables: 2))
+    let bad: Span<u32> = [3, 0, 1, 0]
+    expect(!SemLratChecker.verifyLratProof(&cnf, origCnfLength: 4, &offs, bad, proofLength: 4, numVariables: 2))
+}

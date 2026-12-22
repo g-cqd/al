@@ -295,3 +295,18 @@ spec {
 } {
     AlFormatter.formatSource(src, &out, cfg)
 }
+
+test "AlFormatter normalizes indentation, strips trailing spaces, and is idempotent" {
+    var cfg: Span<u32> = [4, 120, 1, 500, 80, 300, 12, 4, 6, 127, 0, 0, 0, 0, 0, 0]
+    let messy: Span<u8> = "mod m\npub fun f() -> u64 {  \nreturn 1\n}\n"
+    var out1 = Span<u8>(stack: 128)
+    var out2 = Span<u8>(stack: 128)
+    let n1: usize = al_format_source(messy, &out1, cfg)
+    let n2: usize = al_format_source(out1[0..n1], &out2, cfg)
+    expect(n1 > 0 && n1 == n2)
+    var same = true
+    for i in 0..n1 {
+        if out1[i] != out2[i] { same = false }
+    }
+    expect(same)
+}

@@ -390,3 +390,26 @@ spec {
         &outputOrder
     )
 }
+
+test "Tarjan SCC collapses mutual cycles and Kahn sort certifies DAG vs cyclic graphs" {
+    // Graph: 0 -> 1 -> 0 (cycle), 1 -> 2 (sink)
+    var rp: Span<u32> = [0, 1, 3, 3]
+    var ci: Span<u32> = [1, 0, 2]
+    var work = Span<u32>(stack: 8)
+    var disc = Span<u32>(stack: 4)
+    var low = Span<u32>(stack: 4)
+    var stk = Span<u32>(stack: 4)
+    var onS = Span<u8>(stack: 4)
+    var cid = Span<u32>(stack: 4)
+    let comps: usize = al_graph_tarjan_scc(nodeCount2: 3, rp, ci, &work, &disc, &low, &stk, &onS, &cid)
+    expect(comps == 2 && cid[0] == cid[1] && cid[0] != cid[2])
+    var indeg = Span<u32>(stack: 4)
+    var vis = Span<u8>(stack: 4)
+    var ord = Span<u32>(stack: 4)
+    let kCyc: usize = al_graph_kahn_sort(nodeCount2: 3, rp, ci, &indeg, &vis, &ord)
+    expect(kCyc < 3)
+    var dagRp: Span<u32> = [0, 1, 2, 2]
+    var dagCi: Span<u32> = [1, 2]
+    let kDag: usize = al_graph_kahn_sort(nodeCount2: 3, dagRp, dagCi, &indeg, &vis, &ord)
+    expect(kDag == 3 && ord[0] == 0 && ord[1] == 1 && ord[2] == 2)
+}

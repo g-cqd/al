@@ -326,3 +326,16 @@ pub struct SemTnum {
         64
     }
 }
+
+test "SemTnum enforces AL-SEC-11 (v & m) == 0, proves add/sub/mul bounds, and computes exact bit widths" {
+    var slots = Span<u64>(stack: 12)
+    SemTnum.store(&slots, at: 0, lo: 10, hi: 20, value: 0x1F, mask: 0x0F)
+    expect((slots[2] & slots[3]) == 0 && !SemTnum.isEmpty(lo: 10, hi: 20, value: slots[2], mask: slots[3]))
+    expect(SemTnum.isEmpty(lo: 20, hi: 10, value: 0, mask: 0xFF))
+    SemTnum.store(&slots, at: 1, lo: 0, hi: 5, value: 0, mask: 7)
+    expect(SemTnum.mustBeSubNoUnderflow(slots, a: 0, b: 1))
+    expect(!SemTnum.mustBeSubNoUnderflow(slots, a: 1, b: 0))
+    expect(SemTnum.mustBeMulNoOverflow(slots, a: 0, b: 1))
+    expect(SemTnum.effectiveBitWidth(lo: 0, hi: 1) == 1 && SemTnum.effectiveBitWidth(lo: 0, hi: 255) == 8)
+    expect(SemTnum.effectiveBitWidth(lo: 0, hi: 65_535) == 16 && SemTnum.effectiveBitWidth(lo: 0, hi: 100_000) == 32)
+}

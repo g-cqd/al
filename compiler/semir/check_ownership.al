@@ -274,3 +274,21 @@ pub struct SemOwnCheck {
         0
     }
 }
+
+test "SemOwnCheck allows released linear values and rejects linear leak on return" {
+    var words = Span<u64>(stack: 8)
+    var st = Span<u8>(stack: 4)
+    var diag = Span<u32>(stack: 2)
+    // Inst 0: linear value; Inst 1: release(0); Inst 2: ret -> clean (0)
+    words[0] = SemInstBuf.packWord0(op: SemOp.opParam(), qualifiers: SemType.qualLinear(), flags: 0, typeID: SemType.typeU64())
+    words[1] = 0
+    words[2] = SemInstBuf.packWord0(op: SemOp.opRelease(), qualifiers: 0, flags: 0, typeID: SemType.typeVoid())
+    words[3] = SemInstBuf.packWord1(arg0: 0, arg1: 0)
+    words[4] = SemInstBuf.packWord0(op: SemOp.opRet(), qualifiers: 0, flags: 0, typeID: SemType.typeVoid())
+    words[5] = SemInstBuf.packWord1(arg0: 0xFFFF_FFFF, arg1: 0)
+    expect(SemOwnCheck.checkFunction(words, instCount: 3, &st, &diag) == 0)
+    // Omit release -> linear leak on ret must be rejected (!= 0)
+    words[2] = words[4]
+    words[3] = words[5]
+    expect(SemOwnCheck.checkFunction(words, instCount: 2, &st, &diag) != 0)
+}

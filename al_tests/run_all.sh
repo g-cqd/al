@@ -18,25 +18,44 @@ SUITES=(
     compiler/ast/arena.al
     compiler/crypto/sha256.al
     compiler/driver/al_pure_cache.al
+    compiler/emit/c11_buf.al
     compiler/emit/c11_expr_ops.al
     compiler/emit/llvm_builder.al
     compiler/emit/llvm_builder_core.al
+    compiler/emit/llvm_computed.al
     compiler/emit/llvm_ir_ty.al
+    compiler/emit/llvm_raii.al
+    compiler/emit/llvm_wide128.al
     compiler/graph/imports.al
+    compiler/graph/scc.al
+    compiler/lexer/lexer.al
+    compiler/lexer/scanners.al
+    compiler/lexer/token.al
+    compiler/lint/format_helpers.al
+    compiler/lint/formatter.al
     compiler/lint/style_config.al
+    compiler/lint/style_linter.al
     compiler/parser/cursor.al
+    compiler/sema/symbols.al
     compiler/sema/symbols_query.al
     compiler/sema/symbols_ty.al
+    compiler/semir/check_effects.al
     compiler/semir/check_ifc.al
+    compiler/semir/check_ownership.al
     compiler/semir/check_tests.al
+    compiler/semir/emit_ct_audit.al
     compiler/semir/emit_tests.al
     compiler/semir/hash.al
     compiler/semir/lower_tests.al
     compiler/semir/pipeline.al
     compiler/semir/tests.al
+    compiler/semir/types.al
+    compiler/semir/verify_lrat.al
     compiler/semir/verify_pentagon.al
     compiler/semir/verify_tests.al
+    compiler/semir/verify_tnum.al
     compiler/verify/axiom_env.al
+    compiler/verify/rup_checker.al
     compiler/verify/rup_interval.al
     compiler/verify/target_facts.al
     compiler/tests/sh17_structs_enums_throws.al

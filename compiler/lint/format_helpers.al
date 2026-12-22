@@ -404,6 +404,17 @@ pub struct FormatHelpers {
         }
         c0 == 46 && c1 != 46 && FormatHelpers.isWordByte(c1)
     }
+}
 
-    /// Returns `true` when `src[i..hi)` begins with `-> void` followed by space, `{`, or end-of-code.
+test "FormatHelpers trims whitespace, counts leading closes, and detects continuation lines" {
+    let line: Span<u8> = "   }}  "
+    let s: usize = FormatHelpers.trimStart(line, from: 0, to: line.count)
+    let e: usize = FormatHelpers.trimEnd(line, from: s, to: line.count)
+    expect(s == 3 && e == 5 && FormatHelpers.countLeadingCloses(line, from: s, to: e) == 2)
+    let cont1: Span<u8> = "&& ok"
+    let cont2: Span<u8> = ".foo()"
+    let nonCont: Span<u8> = "..<10"
+    expect(FormatHelpers.isContinuationStart(cont1, from: 0, to: cont1.count))
+    expect(FormatHelpers.isContinuationStart(cont2, from: 0, to: cont2.count))
+    expect(!FormatHelpers.isContinuationStart(nonCont, from: 0, to: nonCont.count))
 }

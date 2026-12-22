@@ -340,3 +340,15 @@ spec {
     kindOutput[0] = oneCharOpcode(b0)
     start + 1
 }
+
+test "scanOpcodeEnd recognizes 4-char <=>, 3-char ==>, 2-char +%, and 1-char operators" {
+    var k = Span<u8>(stack: 1)
+    let s1: Span<u8> = "<==> x"
+    expect(scanOpcodeEnd(s1, from: 0, &k) == 4 && k[0] == 75)
+    let s2: Span<u8> = "==> y"
+    expect(scanOpcodeEnd(s2, from: 0, &k) == 3 && k[0] == 74)
+    let s3: Span<u8> = "+% z"
+    expect(scanOpcodeEnd(s3, from: 0, &k) == 2 && k[0] == 57)
+    let s4: Span<u8> = "+ w"
+    expect(scanOpcodeEnd(s4, from: 0, &k) == 1 && k[0] == 52)
+}

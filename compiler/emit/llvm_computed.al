@@ -76,3 +76,15 @@ pub struct LlvmComputedOps {
         let _r: LlvmVal = LlvmComputedOps.hashedCall(&ir, &bst, &cpool, key: setKey, ar, at, argc: 2, returnType: LlvmTy.voidType())
     }
 }
+
+test "LlvmComputedOps derives distinct instance getter, static getter, and setter overload keys" {
+    let src: Span<u8> = "Box value"
+    var toks = Span<u64>(stack: 2)
+    toks[0] = ((25 as u64) << 56) | ((3 as u64) << 32) | 0
+    toks[1] = ((25 as u64) << 56) | ((5 as u64) << 32) | 4
+    let pref: u64 = SemaTable.ownerPrefixHash(src, toks, ownerToken: 0)
+    let gInst: u64 = LlvmComputedOps.getterKey(src, toks, ownerPrefix: pref, nameToken: 1, isStatic: false)
+    let gStat: u64 = LlvmComputedOps.getterKey(src, toks, ownerPrefix: pref, nameToken: 1, isStatic: true)
+    let sKey: u64 = LlvmComputedOps.setterKey(src, toks, ownerPrefix: pref, nameToken: 1)
+    expect(gInst != gStat && gInst != sKey && gStat != sKey)
+}

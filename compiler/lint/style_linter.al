@@ -360,3 +360,13 @@ spec {
 } {
     AlStyleLinter.lintSource(src, cfg, &diagLines, &diagCodes)
 }
+
+test "AlStyleLinter passes clean source and flags missing trailing newline" {
+    var cfg: Span<u32> = [4, 120, 1, 500, 80, 300, 12, 4, 6, 127, 0, 0, 0, 0, 0, 0]
+    var lines = Span<u32>(stack: 16)
+    var codes = Span<u32>(stack: 16)
+    let clean: Span<u8> = "mod m\npub fun ok() -> u64 {\n    1\n}\n"
+    expect(al_style_lint_source(clean, cfg, &lines, &codes) == 0)
+    let noNl: Span<u8> = "mod m\npub fun ok() -> u64 { 1 }"
+    expect(al_style_lint_source(noNl, cfg, &lines, &codes) >= 1)
+}

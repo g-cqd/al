@@ -246,3 +246,16 @@ pub struct LlvmWide128 {
         LlvmBuilder.coerce(&ir, &bst, res128, to: common)
     }
 }
+
+test "LlvmWide128 lowers saturating ops (+|, -|, *|) into runtime calls and ignores non-sat ops" {
+    var ir = Span<u64>(stack: 64)
+    var bst = Span<u32>(stack: 32)
+    var cpool = Span<u32>(stack: 32)
+    LlvmBuilder.initialize(&bst)
+    let a = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 10)
+    let b = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 20)
+    let noop: LlvmVal = LlvmWide128.tryEmitSatOp(op: 52, l: a, r: b, &ir, &bst, &cpool)
+    expect(noop.ty.id == 0)
+    let sat: LlvmVal = LlvmWide128.tryEmitSatOp(op: 60, l: a, r: b, &ir, &bst, &cpool)
+    expect(sat.ty.id == LlvmTy.i64().id && bst[0] > 0)
+}
