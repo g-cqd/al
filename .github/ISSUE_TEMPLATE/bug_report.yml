@@ -1,0 +1,28 @@
+name: Bug Report
+description: Report a compiler crash, miscompilation, stdlib bug, or CLI defect.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal `.al` reproduction
+      description: Provide the smallest self-contained `.al` snippet and exact `./build/al` command.
+      render: al
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Expected vs. Observed Behavior
+      placeholder: |
+        Expected: ...
+        Observed (including exit code & output): ...
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      placeholder: "e.g., macOS 27.2 arm64 / Ubuntu 24.04 x86_64, commit SHA, LLVM version"
+    validations:
+      required: true

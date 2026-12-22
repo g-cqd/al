@@ -1,0 +1,23 @@
+name: Soundness or Verification Gap
+description: Report a false-positive `proven` verdict, missing obligation, or constant-time certification gap.
+labels: ["soundness", "verification"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If this is an exploitable vulnerability in production cryptography or a security-sensitive bypass, please report it privately via [GitHub Security Advisories](https://github.com/g-cqd/al/security/advisories/new).
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal `.al` counterexample
+      description: Paste a minimal `proven mod` or `effects constant_time` snippet that should fail verification but currently passes.
+      render: al
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Verifier / Certifier Output
+      description: Include `./build/al verify --certify-rup` or `./build/al cert-ct` output.
+    validations:
+      required: true

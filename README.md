@@ -1,88 +1,172 @@
 # `al`
 
-`al` is a compiled, self-hosted systems programming language targeting ARM64, x86-64, and WebAssembly via LLVM 23. It combines static ownership and linear-type checking, built-in SAT/RUP formal verification, constant-time binary certification, explicit hardware SIMD, and an integrated standard library.
+[![CI](https://github.com/g-cqd/al/actions/workflows/ci.yml/badge.svg)](https://github.com/g-cqd/al/actions/workflows/ci.yml)
+[![Benchmarks](https://github.com/g-cqd/al/actions/workflows/benchmarks.yml/badge.svg)](https://github.com/g-cqd/al/actions/workflows/benchmarks.yml)
+[![Docs](https://github.com/g-cqd/al/actions/workflows/docs.yml/badge.svg)](https://g-cqd.github.io/al/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-## Links
+**A compiled, 100% self-hosted systems programming language** targeting ARM64, x86-64, and WebAssembly via LLVM 23 — combining deterministic value ownership, linear types, built-in SAT/RUP formal verification, post-RA constant-time binary certification, explicit hardware SIMD, and an integrated standard library.
 
-- **Documentation & Language Book:** https://g-cqd.github.io/al/
-- **Standard Library API Reference:** https://g-cqd.github.io/al/api/
-- **Engineering Journal, Roadmap & Research:** https://g-cqd.github.io/al/journal/ ([guidelines](docs/journal/GUIDELINES.md) · [evidence matrix](docs/research/EVIDENCE_MATRIX.md))
-- **Style Guide:** [`docs/STYLE_GUIDE.md`](docs/STYLE_GUIDE.md)
-- **Threat Model & Soundness Record:** [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) · [`docs/SOUNDNESS_RECORD.md`](docs/SOUNDNESS_RECORD.md)
-- **Contributor & Agent Rules:** [`AGENTS.md`](AGENTS.md)
+```al
+proven mod app.score
 
-## Key Properties
+/// Keeps `value` within `0...max`, checked against its `spec` contract at compile time.
+pub fun clampScore(_ value: i64, max: i64) -> i64
+spec {
+    requires max >= 0
+    ensures  result >= 0 && result <= max
+} {
+    if value < 0 {
+        0
+    } else if value > max {
+        max
+    } else {
+        value
+    }
+}
 
-- **Self-Hosted Compiler (`compiler/`):** 148 transitive pure-`al` modules (zero Swift or C compiler source), with a parallel sharded `LLVMBuild*` C-API backend, 128-bit content-addressed object cache, in-process LLVM 23 ORC LLJIT (`al run`, `al test`, `al -e`, `al repl`), and native Mach-O / ELF / WebAssembly emission.
-- **Reproducible Bootstrap (`seed/`):** Bootstraps from a single gzip-compressed ANSI C11 snapshot (`seed/al_seed.c.gz`, `~340 KB`) and verifies bit-identical Stage-2 object code under 3-compiler Wheeler Diverse Double-Compiling (Apple Clang, Homebrew LLVM Clang, GNU GCC, and self-hosted Stage 2).
-- **Formal Verification & Security:** Built-in `proven mod` checking, `spec { requires / ensures / effects }`, struct `invariant` verification, protocol axiom checking, bit-blasted SAT/RUP proof certificates (`301` compiler RUP proofs), and post-RA ARM64 constant-time certification (`al cert-ct`, `al build-obj --cert-ct`).
-- **Standard Library (`std/`):** 337 implementation modules (100% `proven mod`), covering core primitives, optimized collections (`Array`, `Dictionary`, `Deque`, `Set`, `BitSet256`, `OrderedSet`, `OrderedDictionary`, 4-ary `MinHeap`, `MinMaxHeap`, 128 B `BTreeMap`/`BTreeSet`), structured concurrency & `for await` async algorithms, cryptography (SHA-256, BLAKE2b, ChaCha20, Poly1305, AES-GCM, X25519, Argon2, ML-KEM), encoding (JSON, Protobuf, YAML, TOML, CSV, Base64, zero-copy `VerifiedView`), POSIX process & pipeline execution, HTTP/1.1, HTTP/2, HTTP/3, QUIC, TLS 1.3, graphics, and reactive UI (`ObservationRegistrar`).
-- **Developer Tooling:** `al format`, `al lint`, `al check`, `al verify`, `al test`, `al doc` (Markdown & searchable HTML5), `al mutate`, `al expand`, `al lsp` (LSP 1.3), `al -e`, `al repl`, and zero-step `@derive(Equatable, Hashable, Codable, Observable)`.
+test "clampScore enforces bounds" {
+    expect(clampScore(-5, max: 100) == 0)
+    expect(clampScore(42, max: 100) == 42)
+    expect(clampScore(150, max: 100) == 100)
+}
+```
 
-## Repository Layout
+```sh
+./build/al verify --certify-rup score.al   # RUP-certified compile-time proof
+./build/al test score.al                   # In-process LLVM 23 ORC LLJIT test run
+./build/al build -O3 score.al -o score     # Zero-text LLVMBuild* + ld_prime native binary
+```
+
+---
+
+## Start Building *With* `al`
+
+### Prerequisites & Bootstrap (macOS ARM64 & Linux x86-64)
+
+Requires a POSIX C11 compiler (`cc`/`clang`), `gzip`, and LLVM (`llvm@23` on macOS via Homebrew; `llvm-18` on Ubuntu 24.04). **Zero Swift or external build plugins required.**
+
+```sh
+git clone https://github.com/g-cqd/al.git
+cd al
+bash seed/bootstrap.sh build/al            # Reproducible Stage-1 == Stage-2 bootstrap from seed/al_seed.c.gz
+```
+
+### Everyday Commands
+
+```sh
+# Evaluate expressions or start an interactive ORC LLJIT REPL (~25 ms cold)
+./build/al -e 'Console.println("6 * 7 = \(6 * 7)")'
+./build/al repl
+
+# Type-check, formally verify, test, format, and lint with automatic import resolution
+./build/al check --auto app.al
+./build/al verify --auto --certify-rup app.al
+./build/al test --auto app.al
+./build/al format -i app.al
+./build/al lint app.al
+
+# Compile native binaries, cross-target objects, LLVM IR, or ANSI C11
+./build/al build -O3 --auto app.al -o app
+./build/al build-obj -O3 --target x86_64 --auto app.al -o app.x64.o
+./build/al build-obj -O3 --target wasm32 --auto app.al -o app.wasm.o
+./build/al build-obj -O3 --cert-ct --split-secrets-dmp --auto std/crypto/sha256.al -o sha256.o
+./build/al emit-llvm --auto app.al -o app.ll
+./build/al emit-c --auto app.al -o app.c
+
+# Scientific benchmarking via built-in al-bench (std/bench/cli.al)
+./build/al bench-suite self --rounds 11 --min-ms 20 --md
+```
+
+### Standard Library Highlights (`std/` — 387 modules, 100% `proven mod`)
+
+| Domain | Modules & Highlights |
+| --- | --- |
+| **Core & Collections** | `Span<T>`, `Array<T>`, `Deque<T>`, SwissTable `Dictionary<K, V>` & `Set<T>`, `OrderedSet`/`OrderedDictionary`, `BitSet256`, 4-ary `MinHeap`/`MinMaxHeap`, 128 B `BTreeMap`/`BTreeSet`, zero-copy `VerifiedView` |
+| **Cryptography (`effects constant_time`)** | `SHA-256` (ARMv8 SHA2), `BLAKE2b`, `ChaCha20-Poly1305`, `AES-GCM`, `X25519`, `Argon2`, `ML-KEM-768`, `ConstantTime` wipe/select/barrier |
+| **Networking & HTTP** | POSIX sockets, `kqueue`/`io_uring`, HTTP/1.1, HTTP/2 + HPACK, HTTP/3 + QPACK, QUIC v1, TLS 1.3, WebSocket, SSE |
+| **Encodings & Text** | Strict RFC 8259 JSON (+ Pointer/Patch/Path/Schema/SIMD), Protobuf (+ ProtoJSON & schema), TOML, YAML, KDL, CSV, Base64, UTF-8, `String`/`StringBuilder` |
+| **Concurrency, OS & Tooling** | `actor`, `async`/`await`, `async let`, `TaskGroup`, `for await`, `Atomic<T>`, `Mutex`/`Semaphore`, `Process`/`ProcessPipeline`, `al-bench` (`std/bench/`), formal proof kernels (`std/formal/`) |
+| **Graphics & UI** | `ColorRGB`/`OKLCH`, vector/font rasterizer, SDF, Metal/Window bridges, reactive `ObservationRegistrar` (`@derive(Observable)`) |
+
+Browse the full [Language Book](https://g-cqd.github.io/al/book/01-get-started/), [Standard Library API](https://g-cqd.github.io/al/api/), and [CLI & Language Reference](https://g-cqd.github.io/al/reference/01-cli-reference/).
+
+---
+
+## Start Working *On* `al`
+
+### Architecture at a Glance
 
 | Directory | Role |
 | --- | --- |
-| `compiler/` | Pure-`al` self-hosting compiler (`lexer/`, `ast/`, `parser/`, `sema/`, `semir/`, `verify/`, `emit/`, `lint/`, `graph/`, `analyze/`, `driver/`, `tests/`). Every file is `<= 500` lines with zero lint violations. |
-| `seed/` | Reproducible ANSI C11 bootstrap seed (`al_seed.c.gz`, `al_seed.sha256`), `bootstrap.sh`, and 3-compiler `verify_ddc.sh`. |
-| `std/` | Pure-`al` standard library (`337 / 337` implementation modules under `proven mod`, all `<= 500` lines). |
-| `al_tests/` | Regression, compiler, and standard library test runner (`510` suites in `al_tests/run_all.sh`). |
-| `conformance/` | Pure-`al` RFC and wire-protocol conformance gate (`conformance/run-all.sh`, `21` suites) plus standalone RFC vector corpora. |
-| `examples/` | End-to-end CLI, scripting, and desktop UI applications (`12` native build smoke targets, `21 / 21` modular files `proven mod`). |
-| `editors/` | Language client extensions for VS Code (`editors/vscode-al/`) and Zed (`editors/zed-al/`) backed by `al lsp`. |
-| `scripts/` | Local CI mirror (`gate.sh`), 6-axis quality harness (`harness.sh`), cache/examples/devtools E2E gates, Linux container runner (`linux.sh`), and benchmarks. |
-| `docs/` & `docs-site/` | Engineering journal, roadmap, research registry, style guide, threat model, and static documentation site. |
+| `compiler/` | 100% pure-`al` self-hosting compiler (`219` files across `lexer/`, `ast/`, `parser/`, `sema/`, `semir/`, `verify/`, `emit/`, `lint/`, `driver/`). Every file is `<= 500` lines with `0` lint violations. |
+| `seed/` | Reproducible timestamp-free ANSI C11 seed (`al_seed.c.gz`, `336 KB`, pinned in `al_seed.sha256`), `bootstrap.sh`, and 3-compiler Wheeler DDC (`verify_ddc.sh`). |
+| `std/` | Pure-`al` standard library (`387` files, all `<= 500` lines), including `std/bench/` (`al-bench`) and `std/formal/` (CDCL, LRAT, RUP, MLTT kernel, `QF_ABV` SMT, RC11 weak memory). |
+| `al_tests/` & `conformance/` | Regression & stdlib test suite (`al_tests/run_all.sh`) and 100% pure-`al` RFC/wire conformance gate (`conformance/run-all.sh`, 21/21). |
+| `Benchmarks/` | Cross-language real-world suite (`Benchmarks/cross_lang/`), NEON/crypto kernels (`Benchmarks/kernels.al`), and IDA* Taquin benchmarks. |
+| `editors/` | VS Code (`editors/vscode-al/`) and Zed (`editors/zed-al/`) language extensions backed by `al lsp`. |
+| `docs/` & `docs-site/` | Engineering journal, roadmap, research registry, threat model, soundness record, implementation gaps, and Esperluette documentation site. |
 
-## Quick Start
-
-Prerequisites: macOS (Apple Silicon) or Linux with a POSIX C11 compiler (`cc`), `gzip`, and LLVM 23 (`libLLVM`).
+### Verification & Contributor Workflow
 
 ```sh
-# 1. Bootstrap the self-hosted compiler from seed/al_seed.c.gz -> build/al
-bash seed/bootstrap.sh build/al
-
-# 2. Verify 3-compiler Wheeler Diverse Double-Compiling (Apple Clang == LLVM Clang == GCC == Stage 2)
+# 1. Verify 3-compiler Wheeler Diverse Double-Compiling (Apple Clang == LLVM Clang == GCC == Stage-2)
 bash seed/verify_ddc.sh
 
-# 3. Run full self-host verification (148 modules, 301 RUP proofs, x86_64/wasm32, ORC LLJIT)
+# 2. Run full self-host verification (RUP proofs, x86_64/wasm32 cross-targets, ORC LLJIT)
 bash compiler/selfhost_verify.sh
 
-# 4. Run all 510 regression, compiler, and standard library suites
+# 3. Run all regression & stdlib suites + 21/21 RFC conformance
 bash al_tests/run_all.sh build/al
+bash conformance/run-all.sh
 
-# 5. Run the complete 11-step local CI gate
+# 4. Run the complete 11-step local CI mirror
 bash scripts/gate.sh
 ```
 
-## Scripting & CLI Examples
+Read [`CONTRIBUTING.md`](CONTRIBUTING.md), [`AGENTS.md`](AGENTS.md), [`docs/STYLE_GUIDE.md`](docs/STYLE_GUIDE.md), and [`docs/IMPLEMENTATION_GAPS.md`](docs/IMPLEMENTATION_GAPS.md) before opening a PR.
 
-```sh
-# Evaluate a snippet directly via in-process ORC LLJIT (~25 ms cold)
-build/al -e 'Console.println("6 * 7 = \(6 * 7)")'
+---
 
-# Start an interactive REPL
-build/al repl
+## Benchmarks Excerpt (`al` vs C, C++, Rust, Go, Zig, Swift)
 
-# Format, lint, formally verify, and test a module
-build/al format -i path/to/module.al
-build/al lint path/to/module.al
-build/al verify --auto path/to/module.al
-build/al test --auto path/to/module.al
-```
+Bundled in CI ([`.github/workflows/benchmarks.yml`](.github/workflows/benchmarks.yml) & [`.github/workflows/ci.yml`](.github/workflows/ci.yml)) and driven by **`al-bench`** (`std/bench/cli.al`). Every language runs identical algorithms on identical SplitMix64-seeded datasets with **100% bit-exact 64-bit checksum parity enforced**.
 
-## Measured Apple Silicon Performance
+### Real-World Systems Workloads — Apple M2 Pro (macOS 27.2, `arm64`, `-O3`)
 
-Measured on Apple Silicon (`-O3`, median across repeated runs via `./Benchmarks/run_benchmarks.sh` and `scripts/bench_runtime.sh`):
+| Real-World Workload | `al` (`proven mod`) | C (`clang -O3`) | C++ (`clang++ -O3`) | Rust (`rustc -O3`) | Go (`1.27.3`) | Swift (`6.4 -O -wmo`) | Zig (`-OReleaseFast`) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **HTTP Log Triage** (32 MiB, 524k lines + 5xx) | **23.04 ms** (1.46 GB/s) | 22.87 ms (1.47 GB/s) | 19.97 ms (1.68 GB/s) | 19.94 ms (1.68 GB/s) | 23.70 ms (1.42 GB/s) | 20.19 ms (1.66 GB/s) | Run in CI |
+| **JSON Structural Scan** (16 MiB stateful) | **16.81 ms** (998.1 MB/s) | 17.56 ms (955.3 MB/s) | 17.07 ms (982.8 MB/s) | 16.27 ms (1,031.5 MB/s) | 28.07 ms (597.6 MB/s) | 14.75 ms (1,137.3 MB/s) | Run in CI |
+| **Streaming FNV-1a Digest** (32 MiB) | **40.02 ms** (0.84 GB/s) | 39.61 ms (0.85 GB/s) | 39.38 ms (0.85 GB/s) | 40.28 ms (0.83 GB/s) | 39.95 ms (0.84 GB/s) | 39.87 ms (0.84 GB/s) | Run in CI |
+| **Time-Series Binary Search** (2M queries) | **106.84 ms** (18.7 Mq/s) | 97.63 ms (20.5 Mq/s) | 97.93 ms (20.4 Mq/s) | 106.16 ms (18.8 Mq/s) | 232.68 ms (8.6 Mq/s) | 98.65 ms (20.3 Mq/s) | Run in CI |
+| **End-to-End Suite (`al-bench cmd`, 95% CI)** | **1,515.9 ms** (**67.0 MiB** RSS) | 1,401.0 ms (67.0 MiB, `0.97x`) | 1,441.3 ms (67.0 MiB, `0.92x`) | 1,500.2 ms (67.2 MiB, `0.99x`) | 2,632.2 ms (70.2 MiB, `1.70x`) | 1,488.1 ms (70.9 MiB, `0.98x`) | Run in CI |
 
-| Workload | `al` | C (`clang -O3 -mcpu=native`) | Rust (`rustc -O3 -C target-cpu=native`) |
+### Explicit Hardware SIMD & Constant-Time Crypto Highlights (Apple Silicon, `-O3`)
+
+| Kernel | `al` | C (`clang -O3 -mcpu=native`) | Rust (`rustc -O3 native`) |
 | --- | ---: | ---: | ---: |
-| `find_byte` (16 MiB × 32) | **57.27 GB/s** | 58.00 GB/s (`memchr`) / 3.68 GB/s (scalar) | 2.67 GB/s (`iter().position`) |
-| Constant-time `ct_eq` (16 MiB × 32) | **29.42 GB/s** (NEON + `CSDB`) | 28.60 GB/s (`arm_neon.h`) / 3.16 GB/s (scalar) | 12.92 GB/s (`unsafe` NEON) / 1.40 GB/s (scalar) |
-| Branchless `clamp` + `midpoint` (40M ops) | **1,469.7 Mops/s** | 1,467.7 Mops/s | 1,078.0 Mops/s |
-| `Deque<u64>` push + pop | **1,889 M ops/s** | — | — |
-| `VerifiedView` O(1) `readU64` (`proven`) | **603 M ops/s** | — | — |
-| `BitSet256` insert/remove + `popcnt`/`ctz` | **557 M ops/s** | — | — |
-| 4-ary `MinHeap` insert + `popMin` | **532 M ops/s** | — | — |
+| `find_byte` NEON scan (16 MiB x 32) | **57.27 GB/s** | 58.00 GB/s (`memchr`) / 3.68 GB/s (scalar) | 2.67 GB/s (`iter().position`) |
+| Constant-time `ct_eq` (16 MiB x 32) | **29.42 GB/s** (NEON + `CSDB`) | 28.60 GB/s (`arm_neon.h`) / 3.16 GB/s (scalar) | 12.92 GB/s (`unsafe` NEON) / 1.40 GB/s (scalar) |
 | `SHA256.hashSimd` / `ChaCha20.xorStreamSimd` | **1.97 GB/s** / **1.88 GB/s** | — | — |
-| `SwissTable Dictionary` lookup | **165.8 M ops/s** | — | — |
-| 128 B `BTreeMap` lookup (1,024 keys) | **56.3 M ops/s** | — | — |
+| `Deque<u64>` / `VerifiedView` / `SwissTable` | **1,889M** / **603M** / **165.8M** ops/s | — | — |
+
+Full tables, parity hashes, compiler versions, and reproduction steps: [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) · [`Benchmarks/cross_lang/`](Benchmarks/cross_lang/) · [`std/bench/README.md`](std/bench/README.md).
+
+---
+
+## Scope, Stated Plainly
+
+- **Platform support:** First-class CI on **macOS ARM64** (LLVM 23, full self-host + Wheeler DDC + 500+ test suites) and **Linux x86-64** (LLVM 18, 3-stage bit-identical bootstrap + lint + 21/21 conformance + soundness suite). Cross-object emission supports `arm64`, `x86_64`, and `wasm32`.
+- **Verification honesty:** Explicit `requires`/`ensures` proofs, bounded invariants, protocol axioms, RUP certificates, and post-RA constant-time certification (`al cert-ct`) are active today. **12 tracked soundness gaps** in `fixtures/verify/xfail_gaps/` (implicit `div/0`, wraparound, call-site `requires`, full inductive invariants, and `QF_ABV` axiom wiring) and unimplemented language/CLI items are openly tracked in [`docs/SOUNDNESS_RECORD.md`](docs/SOUNDNESS_RECORD.md) and [`docs/IMPLEMENTATION_GAPS.md`](docs/IMPLEMENTATION_GAPS.md).
+
+---
+
+## Documentation, Security & Privacy
+
+- **Docs Site:** https://g-cqd.github.io/al/ ([Book](https://g-cqd.github.io/al/book/01-get-started/) · [API](https://g-cqd.github.io/al/api/) · [Journal & Research](https://g-cqd.github.io/al/journal/))
+- **Engineering References:** [`docs/STYLE_GUIDE.md`](docs/STYLE_GUIDE.md) · [`docs/LLVM_IR_EMISSION.md`](docs/LLVM_IR_EMISSION.md) · [`docs/conformance.md`](docs/conformance.md) · [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)
+- **Trust & Assurance:** [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) · [`docs/SOUNDNESS_RECORD.md`](docs/SOUNDNESS_RECORD.md) · [`docs/IMPLEMENTATION_GAPS.md`](docs/IMPLEMENTATION_GAPS.md)
+- **Community & Governance:** [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) · [`PRIVACY.md`](PRIVACY.md) · [`AGENTS.md`](AGENTS.md)
+- **Privacy:** `al` runs 100% offline with zero network calls, zero telemetry, and zero personal data collection.
+- **License:** [MIT](LICENSE)

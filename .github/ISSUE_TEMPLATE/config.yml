@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability or Soundness Bypass (Private)
+    url: https://github.com/g-cqd/al/security/advisories/new
+    about: Report security flaws, constant-time leaks, or verifier soundness bypasses privately.
+  - name: Documentation & Language Book
+    url: https://g-cqd.github.io/al/
+    about: Read The al Book, Standard Library API Reference, and Engineering Journal.

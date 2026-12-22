@@ -1,0 +1,133 @@
+name: Benchmarks
+
+# Cross-language real-world systems benchmarks powered by `al-bench` (`std/bench/cli.al`):
+# al vs C, C++, Rust, Go, Zig, and Swift (bit-exact parity + paired bootstrap 95% CIs + Peak RSS)
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Benchmarks/cross_lang/**"
+      - "compiler/emit/**"
+      - "std/bench/**"
+      - ".github/workflows/benchmarks.yml"
+  pull_request:
+    paths:
+      - "Benchmarks/cross_lang/**"
+      - ".github/workflows/benchmarks.yml"
+  schedule:
+    - cron: "15 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmarks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+
+jobs:
+  cross-lang-macos-arm64:
+    name: al-bench Cross-Language Suite (macOS ARM64 — al, C, C++, Rust, Go, Zig, Swift)
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install LLVM 23, Rust, Go & Zig toolchains
+        run: |
+          brew install llvm@23 zig go
+          command -v rustc >/dev/null || brew install rust
+          clang --version | head -n 1
+          clang++ --version | head -n 1
+          rustc --version
+          go version
+          zig version
+          swiftc --version | head -n 1
+
+      - name: Bootstrap pure-al compiler & build standalone al-bench
+        run: |
+          bash seed/bootstrap.sh build/al
+          ./build/al build --auto -O3 -o build/al-bench std/bench/cli.al
+
+      - name: Lint & formally verify Benchmarks/cross_lang/bench.al
+        run: |
+          ./build/al lint Benchmarks/cross_lang/bench.al
+          ./build/al verify --auto Benchmarks/cross_lang/bench.al
+
+      - name: Run al-bench hardware-counter self showcase (IPC, instr/op, allocs, energy)
+        run: |
+          {
+            echo "### al-bench Hardware-Counter Showcase (macOS ARM64)"
+            echo ""
+            ./build/al-bench self --rounds 11 --min-ms 20 --md
+            echo ""
+          } | tee al-bench-self-macos.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run 7-language real-world systems benchmarks via al-bench cmd (bit-exact parity enforced)
+        run: |
+          python3 Benchmarks/cross_lang/run_cross_lang.py \
+            --al-bin build/al \
+            --al-bench build/al-bench \
+            --al-bench-rounds 3 \
+            --require-all \
+            --markdown-out bench-macos-arm64.md \
+            --json-out bench-macos-arm64.json
+          cat bench-macos-arm64.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload macOS ARM64 benchmark report
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: benchmarks-macos-arm64
+          path: |
+            al-bench-self-macos.md
+            bench-macos-arm64.md
+            bench-macos-arm64.json
+
+  cross-lang-linux-x86_64:
+    name: al-bench Cross-Language Suite (Linux x86-64 — al, C, C++, Rust, Go, Zig)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install Clang, LLVM 18, Rust, Go & Zig toolchains
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang llvm-18 llvm-18-dev libllvm18 lld-18 golang-go
+          command -v rustc >/dev/null || sudo apt-get install -y -qq rustc
+          if ! command -v zig >/dev/null; then
+            sudo snap install zig --classic --beta || true
+          fi
+          clang --version | head -n 1
+          clang++ --version | head -n 1
+          rustc --version
+          go version
+          zig version || true
+
+      - name: Bootstrap pure-al compiler & build standalone al-bench (Linux x86-64)
+        run: |
+          CC=clang bash seed/bootstrap.sh build/al
+          ./build/al build --auto -O3 -o build/al-bench std/bench/cli.al
+
+      - name: Lint & formally verify Benchmarks/cross_lang/bench.al
+        run: |
+          ./build/al lint Benchmarks/cross_lang/bench.al
+          ./build/al verify --auto Benchmarks/cross_lang/bench.al
+
+      - name: Run cross-language real-world systems benchmarks via al-bench cmd
+        run: |
+          python3 Benchmarks/cross_lang/run_cross_lang.py \
+            --al-bin build/al \
+            --al-bench build/al-bench \
+            --al-bench-rounds 3 \
+            --markdown-out bench-linux-x86_64.md \
+            --json-out bench-linux-x86_64.json
+          cat bench-linux-x86_64.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Linux x86-64 benchmark report
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: benchmarks-linux-x86_64
+          path: |
+            bench-linux-x86_64.md
+            bench-linux-x86_64.json

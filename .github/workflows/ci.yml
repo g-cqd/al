@@ -59,6 +59,11 @@ jobs:
         run: AL_BIN="$PWD/build/al" bash scripts/test_devtools_e2e.sh
       - name: Run Adversarial Formal Verification & Claims Challenge Suite (117/117 + 13 tracked gaps)
         run: AL_BIN="$PWD/build/al" bash scripts/test_verify_soundness.sh
+      - name: Run Cross-Language Benchmark Parity Gate (al vs C/C++/Rust/Swift)
+        run: |
+          ./build/al verify --auto Benchmarks/cross_lang/bench.al
+          python3 Benchmarks/cross_lang/run_cross_lang.py --al-bin build/al --al-bench-rounds 0 --markdown-out bench-ci.md
+          cat bench-ci.md >> "$GITHUB_STEP_SUMMARY"
 
   pure-al-linux-x86_64:
     name: Pure-al Bootstrap, Self-Host, Conformance & Soundness (Linux x86-64)

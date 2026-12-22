@@ -1,0 +1,18 @@
+name: Feature or Language Proposal
+description: Propose a language feature, stdlib module, CLI command, or benchmark workload.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Problem & Motivation
+      description: What real-world use case does this unlock? Check `docs/IMPLEMENTATION_GAPS.md` first.
+    validations:
+      required: true
+  - type: textarea
+    id: design
+    attributes:
+      label: Proposed Syntax / API & Verification Semantics
+      description: Show how it reads in `al` and how it interacts with ownership, `spec`, and `proven mod`.
+    validations:
+      required: true
