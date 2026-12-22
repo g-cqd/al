@@ -1,5 +1,5 @@
 /// Analytical non-zero winding scanline area-coverage rasterizer (`al.std.graphics.font.font_scanline`).
-mod al.std.graphics.font.font_scanline
+proven mod al.std.graphics.font.font_scanline
 
 use al.std.graphics.font.font_scratch
 use al.std.math.float_math

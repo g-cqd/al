@@ -3,7 +3,7 @@
 /// Pre-allocated once per window/session (`linear struct UIScene`) and bump-reset in `O(1)` per frame
 /// (`0` heap allocations per frame). Uses strict pre-order parent-before-child ordering so layout,
 /// painting, and clip-aware Z-order hit-testing run iteratively in `O(N)` with zero recursion.
-mod al.std.ui.core.arena
+proven mod al.std.ui.core.arena
 
 use al.std.graphics.font.font_raster
 use al.std.graphics.render.render

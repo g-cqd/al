@@ -59,7 +59,7 @@ pub struct Bytes: Sendable {
             if buf[i] == needle {
                 return i
             }
-            i = i + 1
+            i += 1
         }
         position + count
     }
@@ -94,16 +94,16 @@ pub struct Bytes: Sendable {
             let _b: usize = Endian.storeLE64(&destination, at: position + i + 8, w1)
             let _c: usize = Endian.storeLE64(&destination, at: position + i + 16, w2)
             let _d: usize = Endian.storeLE64(&destination, at: position + i + 24, w3)
-            i = i + 32
+            i += 32
         }
         for i + 8 <= n invariant i <= n && start + n <= source.count && position + n <= destination.count limit n - i + 1 {
             let word: u64 = Endian.loadLE64(source, at: start + i)
             let _next: usize = Endian.storeLE64(&destination, at: position + i, word)
-            i = i + 8
+            i += 8
         }
         for i < n invariant i <= n && start + n <= source.count && position + n <= destination.count limit n - i + 1 {
             destination[position + i] = source[start + i]
-            i = i + 1
+            i += 1
         }
         n
     }
@@ -145,7 +145,7 @@ pub struct Bytes: Sendable {
             if t == 0 {
                 break
             }
-            digits = digits + 1
+            digits += 1
             t = t / 10
         }
         if digits == 0 || digits > 20 {

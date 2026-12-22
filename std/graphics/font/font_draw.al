@@ -1,6 +1,6 @@
 /// Retina-snapped multi-slot TrueType text & glyph rendering helper (`al.std.graphics.font.font_draw`) —
 /// primary type `FontDraw`.
-mod al.std.graphics.font.font_draw
+proven mod al.std.graphics.font.font_draw
 
 use al.std.graphics.font.font_raster
 use al.std.graphics.render.render
@@ -59,7 +59,7 @@ pub struct FontDraw: Sendable {
                 break
             }
             if prevCP != 0 {
-                penX = penX + unsafe { FontAtlasStore.kerningPoints(hdr, leftCP: prevCP, rightCP: sc.codePoint, fontSize: fontSize, fontSlot: fontSlot) }
+                penX += unsafe { FontAtlasStore.kerningPoints(hdr, leftCP: prevCP, rightCP: sc.codePoint, fontSize: fontSize, fontSlot: fontSlot) }
             }
             let g: BakedGlyph = atlas.glyph(codePoint: sc.codePoint, pixelSize: px, fontSlot: fontSlot)
             if (penX - x) + g.advance * invS > maxWidth {

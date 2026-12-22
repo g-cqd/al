@@ -107,7 +107,7 @@ pub struct Expect: Sendable {
             if left[idx] != right[idx] {
                 return false
             }
-            idx = idx + 1
+            idx += 1
         }
         true
     }
@@ -122,7 +122,7 @@ pub struct Expect: Sendable {
             if data[idx] != prefix[idx] {
                 return false
             }
-            idx = idx + 1
+            idx += 1
         }
         true
     }
@@ -134,7 +134,7 @@ pub struct Expect: Sendable {
             if data[idx] == needle {
                 return true
             }
-            idx = idx + 1
+            idx += 1
         }
         false
     }

@@ -233,7 +233,7 @@ pub struct SmoothScrollAxis {
     }
 
     private mutating fun tickCatesCoast(safeDt: f32, hi: f32) {
-        self.coastElapsed = self.coastElapsed + safeDt
+        self.coastElapsed += safeDt
         let tDur: f32 = ScrollMetrics.catesDuration(velocity: self.coastV0)
         let nextP: f32 = self.coastStartPos + ScrollMetrics.catesDisplacement(velocity: self.coastV0, elapsed: self.coastElapsed)
         self.velocity = ScrollMetrics.catesVelocity(velocity: self.coastV0, elapsed: self.coastElapsed)

@@ -1,6 +1,6 @@
 /// Deterministic headless CPU SDF rasterizer (`al.std.graphics.render.raster`) —
 /// primary type `Framebuffer` with FNV-1a snapshot hashing and fast circle/interior paths.
-mod al.std.graphics.render.raster
+proven mod al.std.graphics.render.raster
 
 use al.std.graphics.render.glyph
 use al.std.graphics.render.render

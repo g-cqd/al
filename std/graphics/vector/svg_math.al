@@ -361,7 +361,7 @@ pub struct SVGScanner: Sendable {
                 break
             }
             frac = frac + ((b - '0') as f32) * scale
-            scale = scale * 0.1
+            scale *= 0.1
             ok = true
             pos +%= 1
         }
@@ -397,7 +397,7 @@ pub struct SVGScanner: Sendable {
             pos +%= 1
         }
         SVGScanner.drainDigits(ptr, &pos, end: end)
-        val = val + SVGScanner.readFraction(ptr, &pos, end: end, &ok)
+        val += SVGScanner.readFraction(ptr, &pos, end: end, &ok)
         if !ok {
             return 0.0
         }

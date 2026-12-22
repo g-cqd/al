@@ -1,6 +1,6 @@
 /// Linear 64-step zero-allocation undo/redo history stack (`al.std.observation.undo_history`) —
 /// primary type `UndoHistory`.
-mod al.std.observation.undo_history
+proven mod al.std.observation.undo_history
 
 use al.std.graphics.render.render
 

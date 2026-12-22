@@ -336,3 +336,25 @@ test "WebSocket matches official RFC 6455 §1.3 Sec-WebSocket-Accept vector & en
     expect(rsvRej)
     expect(fragPingRej)
 }
+
+test "WebSocket round-trips 16-bit extended payload (160B) & rejects oversized frames and reserved opcodes" {
+    var payload = Span<u8>(stack: 160)
+    for i in 0..160 {
+        payload[i] = ((i *% 7) & 0x7F) as u8
+    }
+    var maskKey = Span<u8>(stack: 4)
+    maskKey[0] = 0x12
+    maskKey[1] = 0x34
+    maskKey[2] = 0x56
+    maskKey[3] = 0x78
+    var wire = Span<u8>(stack: 200)
+    var decoded = Span<u8>(stack: 200)
+    let wLen: usize = WebSocket.encodeFrame(&wire, fin: true, opcode: WebSocketOpcode.binary, masked: true, maskKey, payload, payLen: 160)
+    let f: WebSocketFrame = WebSocket.decodeFrame(wire, available: wLen, expectMasked: true, maxPayload: 512)
+    expect(f.ok && f.payloadLength == 160 && f.opcode == WebSocketOpcode.binary)
+    WebSocket.applyMask(wire, at: f.payloadOffset, length: f.payloadLength, wire, at: f.maskOffset, &decoded)
+    expect(decoded[0] == payload[0] && decoded[159] == payload[159])
+    expect(!WebSocket.decodeFrame(wire, available: wLen, expectMasked: true, maxPayload: 64).ok)
+    wire[0] = 0x83 // FIN=1, reserved non-control opcode 0x3
+    expect(!WebSocket.decodeFrame(wire, available: wLen, expectMasked: true, maxPayload: 512).ok)
+}

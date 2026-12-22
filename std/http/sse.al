@@ -94,18 +94,18 @@ pub struct SSECodec: Sendable {
             for i in 0..eventLen {
                 out[p + i] = eventName[i]
             }
-            p = p + eventLen
+            p += eventLen
             out[p] = '\n'
-            p = p + 1
+            p += 1
         }
         if idLen > 0 {
             p = SSECodec.writeLiteral(&out, at: p, "id: ")
             for i in 0..idLen {
                 out[p + i] = eventId[i]
             }
-            p = p + idLen
+            p += idLen
             out[p] = '\n'
-            p = p + 1
+            p += 1
         }
         SSECodec.writeDataLines(&out, at: p, data, dataLen: dataLen)
     }

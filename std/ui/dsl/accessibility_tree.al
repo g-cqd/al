@@ -6,7 +6,7 @@
 /// with zero per-frame allocations — ready for VoiceOver (`NSAccessibilityElement` /
 /// `UIAccessibilityElement`), AT-SPI2 (Linux), touch-exploration hit testing, and Tab / Shift-Tab
 /// keyboard focus traversal.
-mod al.std.ui.dsl.accessibility_tree
+proven mod al.std.ui.dsl.accessibility_tree
 
 use al.std.math.float_math
 use al.std.math.geometry

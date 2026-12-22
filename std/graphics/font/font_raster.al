@@ -1,5 +1,5 @@
 /// Dynamic on-demand Retina `R8` `FontAtlas` & persistent scratch glyph cache (`al.std.graphics.font.font_raster`).
-mod al.std.graphics.font.font_raster
+proven mod al.std.graphics.font.font_raster
 
 use al.std.graphics.font.font
 use al.std.graphics.font.font_gpos

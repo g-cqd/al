@@ -146,7 +146,7 @@ pub struct URLRules: Sendable {
                 if dataCommas == 0 {
                     return pos
                 }
-                dataCommas = dataCommas - 1
+                dataCommas -= 1
             }
             pos +%= 1
         }

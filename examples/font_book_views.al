@@ -155,7 +155,7 @@ pub struct FontBookViews {
         var px: f32 = sx + 18.0
         var styBuf = Span<u8>(capacity: 48)
         let _lbl: f32 = FontDraw.drawText(dl, atlas, "Font:", x: px, baselineY: 66.0, fontSize: 12.0, rgba: FontBookViews.rgba(142, 148, 166, 255), scale: scale, fontSlot: 0)
-        px = px + 40.0
+        px += 40.0
         for i in 0..(fc <= 10 ? (fc as usize) : 10) {
             let sl: usize = idx.faceStyleName(familyIdx: st.familyIdx, faceIdx: i as u32, &styBuf)
             let pillW: f32 = FloatMath.clamp((sl as f32) * 7.2 + 22.0, lower: 58.0, upper: 150.0)

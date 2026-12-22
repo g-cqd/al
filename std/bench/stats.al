@@ -178,7 +178,7 @@ pub struct BenchStats: Sendable {
         }
         var sum: f64 = 0.0
         for i in 0..count {
-            sum = sum + values[i]
+            sum += values[i]
         }
         let mean: f64 = sum / (count as f64)
         var m2: f64 = 0.0

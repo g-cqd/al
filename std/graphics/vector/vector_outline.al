@@ -1,7 +1,7 @@
 /// Unified flat SoA layered vector outline model (`al.std.graphics.vector.vector_outline`) shared by all three
 /// symbol sources — OpenType Variable Fonts (`font_var`), SVG (`svg`), and Darwin SF Symbols
 /// (`sf_symbols`) — as the zero-allocation interface for symbol- and shape-aware transitions.
-mod al.std.graphics.vector.vector_outline
+proven mod al.std.graphics.vector.vector_outline
 
 use al.std.graphics.render.render
 use al.std.graphics.vector.vector_types
@@ -207,7 +207,7 @@ pub linear struct VectorOutline {
                 let p1 = (firstPoint +% (i as u32)) as u64
                 let dx: f32 = xs[p1] - xs[p0]
                 let dy: f32 = ys[p1] - ys[p0]
-                arcLen = arcLen + FloatMath.sqrt(dx * dx + dy * dy)
+                arcLen += FloatMath.sqrt(dx * dx + dy * dy)
             }
             var cbU: *u32 = hdr[3]
             var cbF: *f32 = hdr[3]

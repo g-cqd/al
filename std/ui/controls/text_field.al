@@ -3,7 +3,7 @@
 /// Supports live macOS US-QWERTY typing, Shift uppercase/punctuation, Backspace, Delete, Left/Right
 /// caret movement, Home/End, Cmd+A/Cmd+Backspace clear, focus ring styling, and placeholder labels
 /// with zero imperative event wiring inside user views.
-mod al.std.ui.controls.text_field
+proven mod al.std.ui.controls.text_field
 
 use al.std.graphics.render.render
 use al.std.math.geometry

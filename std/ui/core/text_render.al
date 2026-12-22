@@ -1,6 +1,6 @@
 /// Multi-line word-wrapping, 4-bin subpixel TrueType rendering, and underline decoration
 /// (`al.std.ui.core.text_render`) for `al.std.ui.core.paint` and `al.std.ui.core.engine`.
-mod al.std.ui.core.text_render
+proven mod al.std.ui.core.text_render
 
 use al.std.graphics.font.font_raster
 use al.std.graphics.font.text_layout

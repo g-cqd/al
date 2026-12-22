@@ -4,7 +4,7 @@
 /// Built on `al.std.platform.objc.objc_runtime` (`Abysm`-grade image-verified class lookup, signature-checked
 /// dispatch, opaque `ObjCObject`/`ObjCClass` handles, and linear `AutoreleaseScope`) with zero
 /// raw `ObjC.*` calls or unchecked `u64` pointers.
-mod al.std.ui.dsl.kit_bridge
+proven mod al.std.ui.dsl.kit_bridge
 
 use al.std.math.float_math
 use al.std.platform.objc.objc_object

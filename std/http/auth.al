@@ -84,8 +84,8 @@ pub struct HTTPAuth: Sendable {
             out[o + 1] = HTTPAuth.b64urlChar((v >> 12) & 63)
             out[o + 2] = HTTPAuth.b64urlChar((v >> 6) & 63)
             out[o + 3] = HTTPAuth.b64urlChar(v & 63)
-            i = i + 3
-            o = o + 4
+            i += 3
+            o += 4
         }
         let rem: usize = n - i
         if rem == 1 {
@@ -173,7 +173,7 @@ pub struct HTTPAuth: Sendable {
     } {
         var e: usize = limit
         for e > start && src[e - 1] == '=' invariant e >= start && e <= limit limit e - start + 1 {
-            e = e - 1
+            e -= 1
         }
         var i: usize = start
         var o: usize = 0
@@ -184,8 +184,8 @@ pub struct HTTPAuth: Sendable {
             if !HTTPAuth.decodeQuad(src, at: i, &out, at: o) {
                 return out.count + 1
             }
-            i = i + 4
-            o = o + 3
+            i += 4
+            o += 3
         }
         let res: usize = HTTPAuth.decodeTail(src, at: i, rem: e - i, &out, at: o)
         res > out.count ? (out.count + 1) : res
@@ -235,7 +235,7 @@ pub struct HTTPAuth: Sendable {
     } {
         var p: usize = start
         for p < limit && buf[p] != '.' invariant p >= start && p <= limit limit limit - p + 1 {
-            p = p + 1
+            p += 1
         }
         p
     }

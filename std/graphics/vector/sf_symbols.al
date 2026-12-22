@@ -10,7 +10,7 @@
 ///   SF Symbols SVG template format (via our SIMD flat-tape `al.std.markup` + `al.std.graphics.vector.svg`
 ///   importer), selecting the requested weight/scale layer (e.g. `Regular-M`) into a `VectorOutline`
 ///   with full hierarchical layers, `idHash` for `MagicReplace`, and `DrawOn` stroke centerlines!
-mod al.std.graphics.vector.sf_symbols
+proven mod al.std.graphics.vector.sf_symbols
 
 use al.std.graphics.vector.svg
 use al.std.graphics.vector.vector_outline

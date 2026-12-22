@@ -260,10 +260,10 @@ pub struct HeaderCodec: Sendable {
                 var s: usize = start
                 var e: usize = i
                 for s < e && (buffer[offset + s] == ' ' || buffer[offset + s] == '\t') invariant s >= start && s <= e limit e - s {
-                    s = s + 1
+                    s += 1
                 }
                 for e > s && (buffer[offset + e - 1] == ' ' || buffer[offset + e - 1] == '\t') invariant e >= s && e <= i limit e - s {
-                    e = e - 1
+                    e -= 1
                 }
                 var one = Span<u64>(stack: 1)
                 if !HeaderCodec.parseContentLength(buffer, offset: offset + s, length: e - s, &one) {
@@ -295,10 +295,10 @@ pub struct HeaderCodec: Sendable {
                 var s: usize = start
                 var e: usize = i
                 for s < e && (buffer[offset + s] == ' ' || buffer[offset + s] == '\t') invariant s >= start && s <= e limit e - s {
-                    s = s + 1
+                    s += 1
                 }
                 for e > s && (buffer[offset + e - 1] == ' ' || buffer[offset + e - 1] == '\t') invariant e >= s && e <= i limit e - s {
-                    e = e - 1
+                    e -= 1
                 }
                 if e > s {
                     if codings > 0 {

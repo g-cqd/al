@@ -5,7 +5,7 @@
 /// `matchAppKitKey`), live enable/check state, and image-verified macOS AppKit `NSMenu`
 /// installation (`MenuBar.installAppKitMainMenu`) with zero raw `ObjC.*` calls and zero Linux
 /// Objective-C linkage (`PlatformKit.isMacOS` compile-time gating).
-mod al.std.ui.dsl.menu_dsl
+proven mod al.std.ui.dsl.menu_dsl
 
 use al.std.platform.objc.objc_object
 use al.std.platform.objc.objc_runtime

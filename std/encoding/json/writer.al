@@ -57,7 +57,7 @@ pub struct JSONTapeWriter: Sendable {
                 if ((stack[sp - 1] >> 32) & 1) == 1 { o = JSONTapeWriter.emit(&out, at: o, "}") } else {
                     o = JSONTapeWriter.emit(&out, at: o, "]")
                 }
-                sp = sp - 1
+                sp -= 1
             }
             if o > out.count {
                 return out.count + 1
@@ -95,7 +95,7 @@ pub struct JSONTapeWriter: Sendable {
                     o = JSONTapeWriter.emit(&out, at: o, "[")
                 }
                 stack[sp] = JSONTapeWriter.frame(tag == 5, TapeSlot.low(slot))
-                sp = sp + 1
+                sp += 1
             } else if tag == 4 {
                 let start = TapeSlot.low(slot) as usize
                 let length = TapeSlot.length(slot) as usize
@@ -121,7 +121,7 @@ pub struct JSONTapeWriter: Sendable {
                 for j in 0..length invariant o + length <= out.count {
                     out[o + j] = buf[start + j]
                 }
-                o = o + length
+                o += length
             } else if tag == 2 {
                 o = JSONTapeWriter.emit(&out, at: o, "true")
             } else if tag == 1 {
@@ -132,7 +132,7 @@ pub struct JSONTapeWriter: Sendable {
             if o > out.count {
                 return out.count + 1
             }
-            i = i + 1
+            i += 1
         }
         if o > out.count {
             return out.count + 1

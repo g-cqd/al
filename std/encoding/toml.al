@@ -50,7 +50,7 @@ pub struct TOML: Sendable {
     } {
         var p: usize = start
         for p < limit && (buf[p] == ' ' || buf[p] == '\t') invariant p >= start && p <= limit limit limit - p + 1 {
-            p = p + 1
+            p += 1
         }
         p
     }
@@ -63,7 +63,7 @@ pub struct TOML: Sendable {
     } {
         var e: usize = limit
         for e > start && (buf[e - 1] == ' ' || buf[e - 1] == '\t' || buf[e - 1] == '\r') invariant e >= start && e <= limit limit e - start + 1 {
-            e = e - 1
+            e -= 1
         }
         e
     }
@@ -76,7 +76,7 @@ pub struct TOML: Sendable {
     } {
         var p: usize = start
         for p < limit && buf[p] != '\n' invariant p >= start && p <= limit limit limit - p + 1 {
-            p = p + 1
+            p += 1
         }
         p
     }
@@ -98,14 +98,14 @@ pub struct TOML: Sendable {
                 if c == '"' || c == '\'' {
                     inQuote = c
                 }
-                p = p + 1
+                p += 1
             } else if inQuote == '"' && c == '\\' && p + 1 < limit {
-                p = p + 2
+                p += 2
             } else {
                 if c == inQuote {
                     inQuote = 0
                 }
-                p = p + 1
+                p += 1
             }
         }
         TOML.trimRightWS(buf, start: start, end: limit)
@@ -154,7 +154,7 @@ pub struct TOML: Sendable {
             if inQuote == 0 && (c == '"' || c == '\'') { inQuote = c } else if c == inQuote {
                 inQuote = 0
             }
-            eq = eq + 1
+            eq += 1
         }
         if eq >= end {
             return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine)
@@ -229,4 +229,18 @@ test "TOML scans table headers, array-of-tables, key=value with inline comments 
     expect(e4.kind == TOMLLineKind.keyValue)
     expect(w == 12)
     expect(Bytes.equals(out, at: 0, len: w, "name = \"w1\"\n"))
+}
+
+test "TOML reaches EOF cleanly & rejects malformed table headers and missing equals" {
+    let onlyComments: Span<u8> = "# just a comment\n   \n"
+    let eof: TOMLEntry = TOML.nextEntry(onlyComments, from: 0, end: onlyComments.count)
+    expect(eof.kind == TOMLLineKind.eof)
+
+    let badTable: Span<u8> = "[unclosed\n"
+    let eBad1: TOMLEntry = TOML.nextEntry(badTable, from: 0, end: badTable.count)
+    expect(eBad1.kind == TOMLLineKind.invalid)
+
+    let noEq: Span<u8> = "orphan_key_without_value\n"
+    let eBad2: TOMLEntry = TOML.nextEntry(noEq, from: 0, end: noEq.count)
+    expect(eBad2.kind == TOMLLineKind.invalid)
 }

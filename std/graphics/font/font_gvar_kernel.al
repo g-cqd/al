@@ -23,7 +23,7 @@ pub struct GlyfDecoder: Sendable {
                 pos +%= 1
                 cur = cur + ((f & sameBit) != 0 ? d : (0 - d))
             } else if (f & sameBit) == 0 {
-                cur = cur + BigEndian.readI16(buf, len, pos)
+                cur += BigEndian.readI16(buf, len, pos)
                 pos +%= 2
             }
             dst[p] = cur as f32
@@ -315,7 +315,7 @@ pub struct GvarKernel: Sendable {
             if part == 0.0 {
                 return 0.0
             }
-            scalar = scalar * part
+            scalar *= part
         }
         scalar
     }

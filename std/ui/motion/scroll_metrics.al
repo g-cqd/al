@@ -110,7 +110,7 @@ pub struct ScrollMetrics: Sendable {
             if r * r * r >= a {
                 break
             }
-            r = r * 2.0
+            r *= 2.0
         }
         for _ in 0..8 {
             let r2: f32 = r * r

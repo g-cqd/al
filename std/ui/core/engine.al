@@ -2,7 +2,7 @@
 ///
 /// Bottom-up measure (`nodeCount - 1 ... 0`) and top-down place & clip (`0 ..< nodeCount`),
 /// strictly linear time, zero heap allocations, zero recursion.
-mod al.std.ui.core.engine
+proven mod al.std.ui.core.engine
 
 use al.std.graphics.font.font_raster
 use al.std.graphics.font.text_layout

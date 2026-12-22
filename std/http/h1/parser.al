@@ -337,3 +337,18 @@ test "H1Parser parses HTTP/1.1 GET and rejects missing Host" {
     expect(request.consumed == 55)
     expect(invalidHeader.status == HTTPError.invalidHost)
 }
+
+test "H1Parser rejects CL+TE smuggling, detects h2c preface & parses HTTP/1.1 200 OK response" {
+    var headers = Span<u64>(stack: 32)
+    let smuggle: Span<u8> = "POST /api HTTP/1.1\r\nHost: a\r\nContent-Length: 4\r\nTransfer-Encoding: chunked\r\n\r\n"
+    let rSmug: HTTP1RequestHead = HTTP1Parser.parseRequest(smuggle, length: smuggle.count, limits: HTTPLimits.defaults, &headers)
+    expect(rSmug.status != HTTPError.ok)
+
+    let h2c: Span<u8> = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
+    let rH2c: HTTP1RequestHead = HTTP1Parser.parseRequest(h2c, length: h2c.count, limits: HTTPLimits.defaults, &headers)
+    expect(rH2c.status == HTTPError.h2cPreface)
+
+    let resp: Span<u8> = "HTTP/1.1 200 OK\r\nContent-Length: 12\r\n\r\n"
+    let rResp: HTTP1ResponseHead = HTTP1Parser.parseResponse(resp, length: resp.count, limits: HTTPLimits.defaults, &headers)
+    expect(rResp.status == HTTPError.ok && rResp.httpStatus == 200 && rResp.contentLength == 12)
+}

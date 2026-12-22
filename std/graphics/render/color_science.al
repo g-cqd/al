@@ -47,18 +47,18 @@ pub struct ColorMix: Sendable {
         let diff: f32 = h2 - h1
         if !longer {
             if diff > 180.0 {
-                h1 = h1 + 360.0
+                h1 += 360.0
             }
             else if diff < -180.0 {
-                h2 = h2 + 360.0
+                h2 += 360.0
             }
             return
         }
         if diff > 0.0 && diff < 180.0 {
-            h1 = h1 + 360.0
+            h1 += 360.0
         }
         else if diff > -180.0 && diff <= 0.0 {
-            h2 = h2 + 360.0
+            h2 += 360.0
         }
     }
 
@@ -66,9 +66,9 @@ pub struct ColorMix: Sendable {
         if method == HueMethod.shorter || method == HueMethod.longer {
             ColorMix.adjustArc(&h1, &h2, longer: method == HueMethod.longer)
         } else if method == HueMethod.increasing && h2 < h1 {
-            h2 = h2 + 360.0
+            h2 += 360.0
         } else if method == HueMethod.decreasing && h1 < h2 {
-            h1 = h1 + 360.0
+            h1 += 360.0
         }
     }
 

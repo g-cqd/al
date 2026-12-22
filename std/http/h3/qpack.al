@@ -399,3 +399,17 @@ test "QPACKCodec encodes & decodes RFC 9204 static + Huffman literal request and
     expect(!bomb.ok)
     expect(!badRic.ok)
 }
+
+test "QPACKCodec rejects truncated wire, non-zero DeltaBase & supports plain non-Huffman literals" {
+    var wire = Span<u8>(stack: 64)
+    var p: usize = QPACKCodec.encodePrefixZero(&wire, at: 0)
+    p +%= QPACKCodec.encodeStaticNameLiteral(&wire, at: p, staticIndex: 0, value: "api.al.dev", useHuffman: false)
+    var meta = Span<u32>(stack: 20)
+    var arena = Span<u8>(stack: 128)
+    let okRes: QPACKDecodeResult = QPACKCodec.decodeFieldSection(wire, length: p, maxHeaderListSize: 1024, &meta, &arena)
+    expect(okRes.ok && okRes.headerCount == 1 && meta[3] == 10)
+    expect(!QPACKCodec.decodeFieldSection(wire, length: 1, maxHeaderListSize: 1024, &meta, &arena).ok)
+    expect(!QPACKCodec.decodeFieldSection(wire, length: p -% 2, maxHeaderListSize: 1024, &meta, &arena).ok)
+    wire[1] = 1 // Non-zero DeltaBase MUST fail when RIC == 0!
+    expect(!QPACKCodec.decodeFieldSection(wire, length: p, maxHeaderListSize: 1024, &meta, &arena).ok)
+}

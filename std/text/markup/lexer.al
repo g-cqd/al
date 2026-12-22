@@ -93,7 +93,7 @@ pub struct MarkupParseState {
                 self.setDepth(d - 1)
                 return
             }
-            d = d - 1
+            d -= 1
         }
     }
 

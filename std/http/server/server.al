@@ -240,7 +240,7 @@ pub struct HTTPServer: Sendable {
             if step == 0 || step > receiveLength - receivePosition {
                 break
             }
-            receivePosition = receivePosition + step
+            receivePosition += step
         }
         resultOutput[0] = receivePosition as u64
         resultOutput[1] = transmitPosition as u64

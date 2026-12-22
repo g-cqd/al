@@ -64,8 +64,8 @@ pub struct JSONString {
             let c: u8 = buf[p]
             if c != '\\' {
                 out[o] = c
-                o = o + 1
-                p = p + 1
+                o += 1
+                p += 1
             } else {
                 if p + 1 >= end {
                     return out.count + 1
@@ -76,12 +76,12 @@ pub struct JSONString {
                         return out.count + 1
                     }
                     var cp: u32 = JSONString.hex4(buf, at: p + 2)
-                    p = p + 6
+                    p += 6
                     if cp >= 0xD800 && cp <= 0xDBFF && p + 6 <= end && buf[p] == '\\' && buf[p + 1] == 'u' {
                         let low: u32 = JSONString.hex4(buf, at: p + 2)
                         if low >= 0xDC00 && low <= 0xDFFF {
                             cp = 0x10000 + ((cp - 0xD800) << 10) + (low - 0xDC00)
-                            p = p + 6
+                            p += 6
                         }
                     }
                     if cp >= 0xD800 && cp <= 0xDFFF {
@@ -106,8 +106,8 @@ pub struct JSONString {
                         r = '\t'
                     }
                     out[o] = r
-                    o = o + 1
-                    p = p + 2
+                    o += 1
+                    p += 2
                 }
             }
         }
@@ -132,27 +132,27 @@ pub struct JSONString {
             if c == '"' || c == '\\' {
                 out[p] = '\\'
                 out[p + 1] = c
-                p = p + 2
+                p += 2
             } else if c == '\n' {
                 out[p] = '\\'
                 out[p + 1] = 'n'
-                p = p + 2
+                p += 2
             } else if c == '\r' {
                 out[p] = '\\'
                 out[p + 1] = 'r'
-                p = p + 2
+                p += 2
             } else if c == '\t' {
                 out[p] = '\\'
                 out[p + 1] = 't'
-                p = p + 2
+                p += 2
             } else if c == 8 {
                 out[p] = '\\'
                 out[p + 1] = 'b'
-                p = p + 2
+                p += 2
             } else if c == 12 {
                 out[p] = '\\'
                 out[p + 1] = 'f'
-                p = p + 2
+                p += 2
             } else if c < 0x20 {
                 out[p] = '\\'
                 out[p + 1] = 'u'
@@ -160,10 +160,10 @@ pub struct JSONString {
                 out[p + 3] = '0'
                 out[p + 4] = hexDigits[(c >> 4) as usize]
                 out[p + 5] = hexDigits[(c & 15) as usize]
-                p = p + 6
+                p += 6
             } else {
                 out[p] = c
-                p = p + 1
+                p += 1
             }
         }
         p

@@ -78,7 +78,7 @@ pub struct JSONSchema: Sendable {
         var count: usize = 0
         for i in 0..n invariant count <= i {
             if (buf[i] & 0xC0) != 0x80 {
-                count = count + 1
+                count += 1
             }
         }
         count

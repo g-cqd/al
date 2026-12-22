@@ -120,7 +120,7 @@ pub struct SatSolver {
                 if state[3] == 0 {
                     return 2
                 }
-                state[3] = state[3] - 1
+                state[3] -= 1
                 SatSolver.scanClause(cnf, cStart: pos, cnfLen: cnfLen, assign, &cRes)
                 let nextPos = cRes[0] as usize
                 if nextPos <= pos || nextPos > cnfLen {

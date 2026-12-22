@@ -1,6 +1,6 @@
 /// Retained declarative spring animation engine (`al.std.ui.motion.reactive`) —
 /// primary type `UIAnimator` (`0` per-frame heap allocations, C1-continuous velocity-preserving retargeting).
-mod al.std.ui.motion.reactive
+proven mod al.std.ui.motion.reactive
 
 use al.std.graphics.render.render
 use al.std.math.float_math

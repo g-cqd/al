@@ -1,6 +1,6 @@
 /// Pure-`al` OpenType `gvar` glyph variation decoder with full OpenType IUP emitting directly
 /// into `VectorOutline` (`al.std.graphics.font.font_var_glyph`).
-mod al.std.graphics.font.font_var_glyph
+proven mod al.std.graphics.font.font_var_glyph
 
 use al.std.graphics.font.font
 use al.std.graphics.font.font_gvar_kernel

@@ -419,3 +419,20 @@ test "ConnectionSlab O(1) freelist, 50ms DeadlineWheel Slowloris 408 & 87.5% hys
     metadata[8] = ConnectionSlab.freeFileDescriptor
     expect(ok)
 }
+
+test "ConnectionSlab enforces capacity ceiling on exhaustion & recycles closed slots O(1)" {
+    var metadata = Span<u64>(stack: 16)
+    var control = Span<u64>(stack: 12)
+    var wheel = Span<u32>(capacity: 49_408)
+    var changes = Span<u8>(capacity: 4_096)
+    ConnectionSlab.initialize(&metadata, &control, &wheel, slots: 2, ingressFileDescriptor: 77, nowNanoseconds: 1_000_000_000, headerTimeoutNanoseconds: 500_000_000)
+    let a: usize = ConnectionSlab.allocateSlot(&metadata, &control, &wheel, &changes, slots: 2, fileDescriptor: 10, nowNanoseconds: 1_000_000_000)
+    let b: usize = ConnectionSlab.allocateSlot(&metadata, &control, &wheel, &changes, slots: 2, fileDescriptor: 11, nowNanoseconds: 1_000_000_000)
+    let full: usize = ConnectionSlab.allocateSlot(&metadata, &control, &wheel, &changes, slots: 2, fileDescriptor: 12, nowNanoseconds: 1_000_000_000)
+    expect(a == 0 && b == 1 && full == 2 && control[1] == 2)
+    ConnectionSlab.closeSlot(&metadata, &control, &wheel, &changes, slot: 0)
+    let reused: usize = ConnectionSlab.allocateSlot(&metadata, &control, &wheel, &changes, slots: 2, fileDescriptor: 13, nowNanoseconds: 1_000_000_000)
+    expect(reused == 0 && control[1] == 2)
+    metadata[0] = ConnectionSlab.freeFileDescriptor
+    metadata[8] = ConnectionSlab.freeFileDescriptor
+}

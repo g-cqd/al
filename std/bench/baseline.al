@@ -73,7 +73,7 @@ pub struct BenchBaseline: Sendable {
         var scale: f64 = 0.1
         while i < len && data[i] >= '0' && data[i] <= '9' limit 16 {
             frac = frac + ((data[i] -% '0') as f64) * scale
-            scale = scale * 0.1
+            scale *= 0.1
             i +%= 1
         }
         frac

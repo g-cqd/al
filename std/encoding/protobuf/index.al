@@ -68,12 +68,12 @@ pub struct ProtoIndex: Sendable {
                     return ((WireStatus.depthExceeded as u64) << 32) | (tagOffset as u64)
                 }
                 stack[open] = tagNumber
-                open = open + 1
+                open += 1
             } else if tagWire == WireType.endGroup {
                 if stack[open - 1] != tagNumber {
                     return ((WireStatus.endGroupMismatch as u64) << 32) | (tagOffset as u64)
                 }
-                open = open - 1
+                open -= 1
                 if open == 0 {
                     return ((WireStatus.ok as u64) << 32) | (tagOffset as u64)
                 }
@@ -146,19 +146,19 @@ pub struct ProtoIndex: Sendable {
                     return ((ProtoWire.readVarint(buf, at: position, end: limit).status as u64) << 32) | (count as u64)
                 }
                 value = ProtoWire.varintValue(buf, at: position, length: n)
-                position = position + n
+                position += n
             } else if tagWire == WireType.fixed64 {
                 if position + 8 > limit {
                     return ((WireStatus.truncated as u64) << 32) | (count as u64)
                 }
                 value = Endian.loadLE64(buf, at: position)
-                position = position + 8
+                position += 8
             } else if tagWire == WireType.fixed32 {
                 if position + 4 > limit {
                     return ((WireStatus.truncated as u64) << 32) | (count as u64)
                 }
                 value = Endian.loadLE32(buf, at: position) as u64
-                position = position + 4
+                position += 4
             } else {
                 let span: u64 = ProtoWire.payloadSpan(buf, at: position, end: limit)
                 if (span >> 32) <= (position as u64) {
@@ -175,8 +175,8 @@ pub struct ProtoIndex: Sendable {
             entries[base + 1] = value
             entries[base + 2] = payloadFrom
             entries[base + 3] = payloadTo
-            count = count + 1
-            base = base + 4
+            count += 1
+            base += 4
             if tagOffset >= position {
                 return ((WireStatus.truncated as u64) << 32) | (count as u64)
             }

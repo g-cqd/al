@@ -3,7 +3,7 @@
 ///
 /// Built on `al.std.platform.objc.objc_runtime` (`ObjCObject`, `ObjCClass`, image-verified framework lookups)
 /// with zero direct `ObjC.*` calls.
-mod al.std.graphics.render.metal_renderer
+proven mod al.std.graphics.render.metal_renderer
 
 use al.std.graphics.render.glyph
 use al.std.graphics.render.render

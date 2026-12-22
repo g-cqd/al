@@ -4,7 +4,7 @@
 /// into a CPU `Framebuffer`, tracks identical-frame skips via `DisplayList.contentHash()`, and
 /// packs pixels into Wayland `WL_SHM_FORMAT_ARGB8888` (`0xAARRGGBB`) byte order — enabling both
 /// Linux Wayland `wl_shm` clients and deterministic pixel-accurate headless UI verification!
-mod al.std.ui.core.surface
+proven mod al.std.ui.core.surface
 
 use al.std.graphics.render.raster
 use al.std.graphics.render.render

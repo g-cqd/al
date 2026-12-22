@@ -14,14 +14,14 @@ pub struct JSONNumber: Sendable {
         var neg = false
         if p < limit && (buf[p] == '+' || buf[p] == '-') {
             neg = buf[p] == '-'
-            p = p + 1
+            p += 1
         }
         var mag: i64 = 0
         for p < limit && buf[p] >= '0' && buf[p] <= '9' invariant p >= start && p <= limit && mag >= 0 && mag <= 1_000_000 limit limit - p + 1 {
             if mag < 100_000 {
                 mag = mag * 10 + ((buf[p] - '0') as i64)
             }
-            p = p + 1
+            p += 1
         }
         neg ? (0 - mag) : mag
     }
@@ -42,13 +42,13 @@ pub struct JSONNumber: Sendable {
                 m = m * 10 + d
             } else {
                 if e < 1_000_000_000 {
-                    e = e + 1
+                    e += 1
                 }
                 if d != 0 {
                     trunc = 1
                 }
             }
-            p = p + 1
+            p += 1
         }
         state[0] = m
         state[1] = e
@@ -71,12 +71,12 @@ pub struct JSONNumber: Sendable {
             if m >= 0 && m < 99_999_999_999_999_999 {
                 m = m * 10 + d
                 if e > -1_000_000_000 {
-                    e = e - 1
+                    e -= 1
                 }
             } else if d != 0 {
                 trunc = 1
             }
-            p = p + 1
+            p += 1
         }
         state[0] = m
         state[1] = e
@@ -104,7 +104,7 @@ pub struct JSONNumber: Sendable {
             }
             m = m / 10
             if e < 1_000_000_000 {
-                e = e + 1
+                e += 1
             }
         }
         out[0] = neg
@@ -183,7 +183,7 @@ pub struct JSONNumber: Sendable {
             }
             t = t / 10
             if d < 20 {
-                d = d + 1
+                d += 1
             }
         }
         d < 0 ? 0 : (d > 20 ? 20 : d)
@@ -200,8 +200,8 @@ pub struct JSONNumber: Sendable {
             if d >= target || v >= 99_999_999_999_999_999 {
                 break
             }
-            v = v * 10
-            d = d + 1
+            v *= 10
+            d += 1
         }
         v
     }

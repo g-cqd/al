@@ -1,6 +1,6 @@
 /// Pure-`al` system TrueType font discovery (`al.std.graphics.font.font_discovery`) —
 /// primary type `SystemFontIndex` (POSIX `opendir`/`readdir`/`openat` catalog grouped by Typeface family).
-mod al.std.graphics.font.font_discovery
+proven mod al.std.graphics.font.font_discovery
 
 use al.std.graphics.font.font
 use al.std.graphics.font.font_io

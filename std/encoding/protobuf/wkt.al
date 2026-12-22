@@ -55,7 +55,7 @@ pub struct ProtoWKT: Sendable {
         var scaled: i64 = v
         for _ in digits..9 invariant scaled >= 0 && scaled <= 999_999_999 {
             if scaled <= 99_999_999 {
-                scaled = scaled * 10
+                scaled *= 10
             }
         }
         scaled
@@ -79,8 +79,8 @@ pub struct ProtoWKT: Sendable {
                 return p
             }
             v = v * 10 + ((b - '0') as i64)
-            digits = digits + 1
-            p = p + 1
+            digits += 1
+            p += 1
         }
         out[0] = v
         out[1] = digits
@@ -274,7 +274,7 @@ pub struct ProtoWKT: Sendable {
                 return -1
             }
             whole = whole * 10 + ((buf[p] - '0') as i64)
-            p = p + 1
+            p += 1
         }
         nextOut[0] = p
         p == start ? -1 : whole

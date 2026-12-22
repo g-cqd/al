@@ -74,7 +74,7 @@ pub struct CalcEngine {
         var p: f64 = 1.0
         var k: i32 = 0
         for k < exp limit 16 {
-            p = p * 10.0
+            p *= 10.0
             k += 1
         }
         p
@@ -213,7 +213,7 @@ pub struct CalcEngine {
         } else if action == 17 && !self.hasError {
             self.value = self.value == 0.0 ? 0.0 : (0.0 - self.value)
         } else if action == 18 && !self.hasError {
-            self.value = self.value * 0.01
+            self.value *= 0.01
             self.entering = false
         } else if action == 19 {
             self.backspace()

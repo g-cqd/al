@@ -1,6 +1,6 @@
 /// Cross-frame structural & explicit view identity and zero-allocation double-buffered
 /// geometry snapshots (`al.std.ui.motion.transition_identity`) — primary type `TransitionStore`.
-mod al.std.ui.motion.transition_identity
+proven mod al.std.ui.motion.transition_identity
 
 use al.std.graphics.render.render
 use al.std.graphics.sdf.sdf

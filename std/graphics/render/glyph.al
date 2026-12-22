@@ -3,7 +3,7 @@
 /// Packs all printable ASCII glyphs (`' '..'~'`) into a 16x8 grid of 8x8 cells (zero external font
 /// files required, 100% deterministic across macOS, iOS, and headless CI) and emits GPU glyph quads
 /// directly into a [[DisplayList]] via `GlyphAtlas.drawText` / `GlyphAtlas.drawInt`.
-mod al.std.graphics.render.glyph
+proven mod al.std.graphics.render.glyph
 
 use al.std.graphics.render.render
 use al.std.math.geometry
@@ -202,7 +202,7 @@ pub struct GlyphAtlas: Sendable {
                     sourceHeight: 7
                 )
             }
-            cursorX = cursorX + advance
+            cursorX += advance
         }
         cursorX - x
     }
@@ -237,7 +237,7 @@ pub struct GlyphAtlas: Sendable {
                     sourceHeight: 7
                 )
             }
-            cursorX = cursorX + advance
+            cursorX += advance
         }
         cursorX - x
     }
@@ -259,7 +259,7 @@ pub struct GlyphAtlas: Sendable {
                 sourceWidth: 5,
                 sourceHeight: 7
             )
-            cursorX = cursorX + advance
+            cursorX += advance
             magnitude = 0 -% (value as u64)
         }
         var digits = Span<u8>(capacity: 24)
@@ -288,7 +288,7 @@ pub struct GlyphAtlas: Sendable {
                 sourceWidth: 5,
                 sourceHeight: 7
             )
-            cursorX = cursorX + advance
+            cursorX += advance
         }
         cursorX - x
     }

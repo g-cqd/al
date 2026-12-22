@@ -1,6 +1,6 @@
 /// Pure-`al` CoreText-equivalent UTF-8 text shaper, line measurement, caret hit-testing,
 /// and greedy word-wrapping engine (`al.std.graphics.font.text_layout`) — primary type `TextLayout` + support `TextLine`.
-mod al.std.graphics.font.text_layout
+proven mod al.std.graphics.font.text_layout
 
 use al.std.graphics.font.font
 use al.std.graphics.font.font_io
@@ -89,7 +89,7 @@ pub struct TextLayout: Sendable {
             if atX < penX + adv * 0.5 {
                 return pos
             }
-            penX = penX + adv
+            penX += adv
             prevCP = sc.codePoint
             pos += sc.byteLength as usize
         }
@@ -120,7 +120,7 @@ pub struct TextLayout: Sendable {
                 let k: f32 = unsafe { FontAtlasStore.kerningPoints(
                         hdr, leftCP: prevCP, rightCP: sc.codePoint, fontSize: fontSize
                     ) }
-                penX = penX + k
+                penX += k
             }
             penX = penX + atlas.glyph(codePoint: sc.codePoint, pixelSize: px).advance * invS
             prevCP = sc.codePoint
@@ -187,7 +187,7 @@ pub struct TextLayout: Sendable {
                 spW = width
                 spGlyphs = glyphs
             }
-            width = width + adv
+            width += adv
             glyphs += 1
             prevCP = sc.codePoint
             pos += sc.byteLength as usize

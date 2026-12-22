@@ -1,6 +1,6 @@
 /// Complete SVG 1.1 `<path d="...">` parser (`M/L/H/V/C/S/Q/T/A/Z`, absolute & relative) with exact
 /// W3C F.6.5/F.6.6 endpoint-to-center elliptical arc -> cubic Bézier conversion (`al.std.graphics.vector.svg_path`).
-mod al.std.graphics.vector.svg_path
+proven mod al.std.graphics.vector.svg_path
 
 use al.std.graphics.vector.svg_math
 use al.std.graphics.vector.vector_outline
@@ -79,8 +79,8 @@ struct SVGArcConverter {
         let lam: f32 = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry)
         if lam > 1.0 {
             let sl: f32 = FloatMath.sqrt(lam)
-            rx = rx * sl
-            ry = ry * sl
+            rx *= sl
+            ry *= sl
         }
         let rx2: f32 = rx * rx
         let ry2: f32 = ry * ry
@@ -100,10 +100,10 @@ struct SVGArcConverter {
         let theta1: f32 = FloatMath.atan2(uy, ux)
         var dTheta: f32 = FloatMath.atan2(ux * vy - uy * vx, ux * vx + uy * vy)
         if !sweep && dTheta > 0.0 {
-            dTheta = dTheta - 6.2831853
+            dTheta -= 6.2831853
         }
         if sweep && dTheta < 0.0 {
-            dTheta = dTheta + 6.2831853
+            dTheta += 6.2831853
         }
         SVGArcConverter.emitSegments(
             out, xf, cx: cx, cy: cy, rx: rx, ry: ry, cp: cp, sp: sp, theta1: theta1, dTheta: dTheta

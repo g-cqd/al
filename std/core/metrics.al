@@ -40,7 +40,7 @@ pub struct LatencyHistogram: Sendable {
             }
             v >>= 1
             if b < 62 {
-                b = b + 1
+                b += 1
             }
         }
         b <= 62 ? (b + 1) : 63
@@ -72,13 +72,13 @@ pub struct LatencyHistogram: Sendable {
             return
         }
         if buckets[idx] < 0xFFFF_FFFF_FFFF_FFFF {
-            buckets[idx] = buckets[idx] + 1
+            buckets[idx] += 1
         }
         if summary[0] < 0xFFFF_FFFF_FFFF_FFFF {
-            summary[0] = summary[0] + 1
+            summary[0] += 1
         }
         if sample <= 0xFFFF_FFFF_FFFF_FFFF - summary[1] {
-            summary[1] = summary[1] + sample
+            summary[1] += sample
         }
         if sample < summary[2] {
             summary[2] = sample

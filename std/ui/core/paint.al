@@ -3,7 +3,7 @@
 /// Features CoreGraphics / Zed GPUI 4-bin horizontal subpixel glyph quantization, multi-line
 /// word-wrapping & underline decoration (via `UITextRenderer`), analytical SDF circular progress
 /// gauges (`UINodeKind.gauge`), hierarchical `.opacity()`, and scroll-container hit-testing.
-mod al.std.ui.core.paint
+proven mod al.std.ui.core.paint
 
 use al.std.graphics.render.render
 use al.std.math.float_math

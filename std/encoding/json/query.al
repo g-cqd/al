@@ -190,7 +190,7 @@ pub struct JSONQuery: Sendable {
             // one reference token: pointer[position .. end), unescaped `~1` -> `/`, `~0` -> `~` (other `~x` stay as written)
             var end: usize = position
             for end < pointerLength && pointer[end] != '/' invariant end >= position && end <= pointerLength limit pointerLength - end + 1 {
-                end = end + 1
+                end += 1
             }
             var length: usize = 0
             var i: usize = position
@@ -201,15 +201,15 @@ pub struct JSONQuery: Sendable {
                 let c: u8 = pointer[i]
                 if c == '~' && i + 1 < end && pointer[i + 1] == '1' {
                     tokenBuf[length] = '/'
-                    i = i + 2
+                    i += 2
                 } else if c == '~' && i + 1 < end && pointer[i + 1] == '0' {
                     tokenBuf[length] = '~'
-                    i = i + 2
+                    i += 2
                 } else {
                     tokenBuf[length] = c
-                    i = i + 1
+                    i += 1
                 }
-                length = length + 1
+                length += 1
             }
             if node >= tape.count {
                 return ((JSONQueryStatus.notFound as u64) << 32)

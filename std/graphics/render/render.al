@@ -3,7 +3,7 @@
 /// `DisplayList` is declared `linear` so `AlCheck` enforces deterministic release (`defer { displayList.release() }`)
 /// with zero leaks on both normal and `throw` paths. Every command embeds its pre-intersected clip scissor,
 /// making the stream independently cullable and directly uploadable to Metal shared buffers.
-mod al.std.graphics.render.render
+proven mod al.std.graphics.render.render
 
 use al.std.graphics.render.protocols
 use al.std.math.float_math

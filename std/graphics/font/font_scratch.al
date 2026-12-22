@@ -1,6 +1,6 @@
 /// Reusable linear scratch arena for TrueType outline decoding & scanline rasterization
 /// (`al.std.graphics.font.font_scratch`) — primary type `GlyphRasterScratch`.
-mod al.std.graphics.font.font_scratch
+proven mod al.std.graphics.font.font_scratch
 
 use al.std.graphics.render.render
 

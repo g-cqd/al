@@ -70,7 +70,7 @@ pub struct UTF8: Sendable {
             if position == 0 {
                 return 0
             }
-            position = position - 1
+            position -= 1
             if !UTF8.isContinuation(bytes[position]) {
                 return position
             }

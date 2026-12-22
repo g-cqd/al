@@ -65,7 +65,7 @@ pub struct ProtoTextFormat: Sendable {
     } {
         var p: usize = start + 1
         for p < limit && buf[p] != '\n' invariant p > start && p <= limit limit limit - p + 1 {
-            p = p + 1
+            p += 1
         }
         p
     }
@@ -79,7 +79,7 @@ pub struct ProtoTextFormat: Sendable {
         var p: usize = start
         for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
             if ProtoTextFormat.isSpace(buf[p]) {
-                p = p + 1
+                p += 1
             } else if buf[p] == '#' {
                 let next: usize = ProtoTextFormat.skipLineComment(buf, from: p, end: limit)
                 if next <= p || next > limit {
@@ -112,9 +112,9 @@ pub struct ProtoTextFormat: Sendable {
                 if p + 1 >= limit {
                     return ProtoTextToken(kind: ProtoTextTokenKind.invalid, start: start, end: limit)
                 }
-                p = p + 2
+                p += 2
             } else {
-                p = p + 1
+                p += 1
             }
         }
         ProtoTextToken(kind: ProtoTextTokenKind.invalid, start: start, end: limit)
@@ -142,14 +142,14 @@ pub struct ProtoTextFormat: Sendable {
         if ProtoTextFormat.isIdentStart(c) {
             var e: usize = p + 1
             for e < limit && ProtoTextFormat.isIdentContinue(buf[e]) invariant e > p && e <= limit limit limit - e + 1 {
-                e = e + 1
+                e += 1
             }
             return ProtoTextToken(kind: ProtoTextTokenKind.identifier, start: p, end: e)
         }
         if (c >= '0' && c <= '9') || c == '-' || c == '.' {
             var e: usize = p + 1
             for e < limit && ProtoTextFormat.isNumberByte(buf[e]) invariant e > p && e <= limit limit limit - e + 1 {
-                e = e + 1
+                e += 1
             }
             return ProtoTextToken(kind: ProtoTextTokenKind.number, start: p, end: e)
         }

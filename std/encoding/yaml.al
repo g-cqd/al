@@ -54,7 +54,7 @@ pub struct YAML: Sendable {
     } {
         var p: usize = start
         for p < limit && buf[p] != '\n' invariant p >= start && p <= limit limit limit - p + 1 {
-            p = p + 1
+            p += 1
         }
         p
     }
@@ -67,7 +67,7 @@ pub struct YAML: Sendable {
     } {
         var e: usize = limit
         for e > start && (buf[e - 1] == ' ' || buf[e - 1] == '\t' || buf[e - 1] == '\r') invariant e >= start && e <= limit limit e - start + 1 {
-            e = e - 1
+            e -= 1
         }
         e
     }
@@ -92,7 +92,7 @@ pub struct YAML: Sendable {
             } else if c == inQuote {
                 inQuote = 0
             }
-            p = p + 1
+            p += 1
         }
         YAML.trimRight(buf, start: start, end: limit)
     }
@@ -113,7 +113,7 @@ pub struct YAML: Sendable {
             if inQuote == 0 && (c == '"' || c == '\'') { inQuote = c } else if c == inQuote {
                 inQuote = 0
             }
-            p = p + 1
+            p += 1
         }
         limit
     }
@@ -126,7 +126,7 @@ pub struct YAML: Sendable {
     } {
         var p: usize = start
         for p < limit && (buf[p] == ' ' || (allowTab && buf[p] == '\t')) invariant p >= start && p <= limit limit limit - p + 1 {
-            p = p + 1
+            p += 1
         }
         p
     }
@@ -167,7 +167,7 @@ pub struct YAML: Sendable {
             let nextLine: usize = eol < limit ? (eol + 1) : limit
             var s: usize = p
             for s < eol && buf[s] == ' ' invariant s >= p && s <= eol limit eol - s + 1 {
-                s = s + 1
+                s += 1
             }
             if s < eol && buf[s] == '\t' {
                 return YAML.emptyEntry(YAMLLineKind.invalid, indent: s - p, next: nextLine)

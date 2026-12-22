@@ -3,7 +3,7 @@
 /// Write declarative layouts with zero manual pixel math, zero per-frame heap allocations,
 /// zero `let _` boilerplate, and 100% `safe mod` compatibility (`VStack`, `HStack`, `ZStack`,
 /// `Card`, `Text`, `TextBytes`, `Button`, `Spacer`, and `renderScene`).
-mod al.std.ui.dsl.dsl
+proven mod al.std.ui.dsl.dsl
 
 use al.std.graphics.render.render
 use al.std.math.float_math

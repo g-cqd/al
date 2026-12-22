@@ -1,6 +1,6 @@
 /// Adaptive quadratic Bézier contour flattener (`al.std.graphics.font.font_contour`) —
 /// primary type `ContourFlattener`.
-mod al.std.graphics.font.font_contour
+proven mod al.std.graphics.font.font_contour
 
 use al.std.graphics.font.font_scratch
 use al.std.math.float_math

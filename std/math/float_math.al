@@ -82,11 +82,11 @@ pub struct FloatMath: Sendable {
         var result: f32 = value
         var steps: i32 = exponent > 127 ? 127 : (exponent < -127 ? -127 : exponent)
         for steps > 0 limit 128 {
-            result = result * 2.0
+            result *= 2.0
             steps -%= 1
         }
         for steps < 0 limit 128 {
-            result = result * 0.5
+            result *= 0.5
             steps +%= 1
         }
         result
@@ -162,11 +162,11 @@ pub struct FloatMath: Sendable {
         var m: f32 = x
         var k: i32 = 0
         for m >= 1.41421356 limit 128 {
-            m = m * 0.5
+            m *= 0.5
             k +%= 1
         }
         for m < 0.70710678 limit 128 {
-            m = m * 2.0
+            m *= 2.0
             k -%= 1
         }
         let t: f32 = (m - 1.0) / (m + 1.0)

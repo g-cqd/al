@@ -97,7 +97,7 @@ pub struct HTTPProxy: Sendable {
     } {
         var p: usize = start
         for p < limit && (buf[p] == ' ' || buf[p] == '\t') invariant p >= start && p <= limit limit limit - p + 1 {
-            p = p + 1
+            p += 1
         }
         p
     }
@@ -110,7 +110,7 @@ pub struct HTTPProxy: Sendable {
     } {
         var e: usize = limit
         for e > start && (buf[e - 1] == ' ' || buf[e - 1] == '\t') invariant e >= start && e <= limit limit e - start + 1 {
-            e = e - 1
+            e -= 1
         }
         e
     }
@@ -123,7 +123,7 @@ pub struct HTTPProxy: Sendable {
     } {
         var p: usize = start
         for p < limit && buf[p] != ';' invariant p >= start && p <= limit limit limit - p + 1 {
-            p = p + 1
+            p += 1
         }
         p
     }

@@ -64,7 +64,7 @@ pub struct BufferPool: Sendable {
         control[0] = nextTop
         inUse[id as usize] = 1
         if control[1] < (capacity as u32) {
-            control[1] = control[1] + 1
+            control[1] += 1
         }
         if control[1] > control[2] {
             control[2] = control[1]
@@ -100,7 +100,7 @@ pub struct BufferPool: Sendable {
         freeStack[top as usize] = id
         control[0] = top + 1
         if control[1] > 0 {
-            control[1] = control[1] - 1
+            control[1] -= 1
         }
         true
     }

@@ -1,7 +1,7 @@
 /// Ultra-Fast 100% Pure-CPU Optical Material & TrueType Glyph Rasterizer (`al.std.graphics.render.cpu_backdrop`) —
 /// 3-zone spatial fast-path (scanline-hoisted fixed-point bilinear interior with zero SDF/float clamps,
 /// analytical straight-edge rim normals, and single-eval Apple Continuous corner SDF with radial normal).
-mod al.std.graphics.render.cpu_backdrop
+proven mod al.std.graphics.render.cpu_backdrop
 
 use al.std.graphics.font.font_raster
 use al.std.graphics.render.cpu_blur
@@ -301,7 +301,7 @@ pub struct CPUMaterialRenderer: Sendable {
                 break
             }
             if prevCP != 0 {
-                penX = penX + unsafe { FontAtlasStore.kerningPoints(hdr, leftCP: prevCP, rightCP: sc.codePoint, fontSize: fontSize, fontSlot: fontSlot) }
+                penX += unsafe { FontAtlasStore.kerningPoints(hdr, leftCP: prevCP, rightCP: sc.codePoint, fontSize: fontSize, fontSlot: fontSlot) }
             }
             let g: BakedGlyph = atlas.glyph(codePoint: sc.codePoint, pixelSize: px, fontSlot: fontSlot)
             if g.pixelWidth > 0 && g.pixelHeight > 0 {

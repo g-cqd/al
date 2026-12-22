@@ -27,7 +27,7 @@ pub struct HTTP1Scanner: Sendable {
                     return i + off
                 }
             }
-            i = i + 16
+            i += 16
         }
         if i < start || i > limit {
             return limit
@@ -112,7 +112,7 @@ pub struct HTTP1Scanner: Sendable {
             if b != ' ' && b != '\t' {
                 return e
             }
-            e = e - 1
+            e -= 1
         }
         start
     }

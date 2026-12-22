@@ -150,18 +150,18 @@ pub struct JSONBuilder: Sendable {
     } {
         var s: usize = start
         for s < limit && (buf[s] == '\n' || buf[s] == '\r') invariant s >= start && s <= limit limit limit - s + 1 {
-            s = s + 1
+            s += 1
         }
         if s >= limit {
             return 0
         }
         var e: usize = s
         for e < limit && buf[e] != '\n' invariant e >= s && e <= limit limit limit - e + 1 {
-            e = e + 1
+            e += 1
         }
         var trimmed: usize = e
         if trimmed > s && buf[trimmed - 1] == '\r' {
-            trimmed = trimmed - 1
+            trimmed -= 1
         }
         ((s as u64) << 32) | (trimmed as u64)
     }

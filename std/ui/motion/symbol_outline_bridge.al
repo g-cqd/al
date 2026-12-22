@@ -27,7 +27,7 @@ pub struct SymbolOutlineBridge: Sendable {
         var total: f32 = 0.0
         for i in 0..(count as usize) {
             let c: VectorContour = outline.contour(first +% (i as u32))
-            total = total + FloatMath.max(FloatMath.sanitize(c.arcLength, fallback: 0.0), 0.0)
+            total += FloatMath.max(FloatMath.sanitize(c.arcLength, fallback: 0.0), 0.0)
         }
         total
     }

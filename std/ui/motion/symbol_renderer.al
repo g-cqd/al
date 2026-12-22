@@ -2,7 +2,7 @@
 /// `SymbolOutlineBridge` (`Replace`, `MagicReplace`, `DrawOn`/`DrawOff`), and `ShapeMorph`
 /// (parametric SDF morph, field blend, `smoothMin` liquid merge/split) directly onto `Framebuffer`
 /// (`al.std.ui.motion.symbol_renderer`) — primary type `SymbolRenderer`.
-mod al.std.ui.motion.symbol_renderer
+proven mod al.std.ui.motion.symbol_renderer
 
 use al.std.graphics.font.font_scratch
 use al.std.graphics.render.raster

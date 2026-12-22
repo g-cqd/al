@@ -1,7 +1,7 @@
 /// Apple iOS 26 / macOS 26 Concentric Corner Geometry (`al.std.ui.core.concentric`) —
 /// L1-cache-resident, zero-per-frame-allocation concentric corner propagation across BOTH
 /// hierarchical view descendants AND distinct spatial layers (`ZStack`, overlays, sheets, tracks).
-mod al.std.ui.core.concentric
+proven mod al.std.ui.core.concentric
 
 use al.std.graphics.render.render
 use al.std.math.float_math

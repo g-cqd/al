@@ -94,7 +94,7 @@ pub struct StringInterner: Sendable {
                 slots[base + 1] = len as u64
                 state[0] = used + len
                 if state[1] < cap {
-                    state[1] = state[1] + 1
+                    state[1] += 1
                 }
                 return bucket
             }

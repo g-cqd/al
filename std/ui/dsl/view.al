@@ -3,7 +3,7 @@
 /// `View` is an 8-byte generational handle (`index` + `generation`) into the active `UIScene` arena.
 /// Modifiers clamp and sanitize hostile floats (`NaN`/`±Inf`/negatives) and remain safe no-ops on
 /// stale or overflow handles.
-mod al.std.ui.dsl.view
+proven mod al.std.ui.dsl.view
 
 use al.std.graphics.render.material
 use al.std.graphics.sdf.sdf

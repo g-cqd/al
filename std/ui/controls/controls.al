@@ -4,7 +4,7 @@
 /// - `ScrollView`: GPU-clipped mouse-wheel/trackpad scrollable viewport with macOS overlay scrollbar
 /// - `NavigationSplitView`: macOS Sidebar + hairline divider + flexible Detail workspace
 /// - `SidebarItem`, `Toolbar`, `ListRow`, `KeyValueRow`, `Banner`, `EmptyState`, `AlertDialog`
-mod al.std.ui.controls.controls
+proven mod al.std.ui.controls.controls
 
 use al.std.graphics.render.render
 use al.std.math.float_math

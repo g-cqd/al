@@ -3,7 +3,7 @@
 /// Header slots `35..41` (bytes `140..167` of `UIScene`'s 24-slot `u64` header) carry per-frame
 /// focus, pending keystroke, and scroll-wheel targets without per-frame heap allocations or
 /// imperative user wiring.
-mod al.std.ui.core.interaction
+proven mod al.std.ui.core.interaction
 
 use al.std.math.float_math
 use al.std.ui.core.arena

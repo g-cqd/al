@@ -3,7 +3,7 @@
 /// behind one shared `DisplayList` + `WindowStyle` + `SurfaceMaterial` contract so apps and transitions
 /// can run purely on CPU, purely on Metal GPU, or switch/combine backends per workload for optimal
 /// latency, memory footprint, and 120 Hz ProMotion throughput.
-mod al.std.ui.window.render_backend
+proven mod al.std.ui.window.render_backend
 
 use al.std.graphics.font.font_raster
 use al.std.graphics.render.cpu_backdrop

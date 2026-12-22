@@ -56,8 +56,8 @@ pub struct CSV: Sendable {
                         return CSV.failField(CSVStatus.bufferTooSmall, next: p)
                     }
                     out[o] = '"'
-                    o = o + 1
-                    p = p + 2
+                    o += 1
+                    p += 2
                 } else {
                     return CSV.finishAfterQuote(buf, at: p + 1, end: limit, delimiter: delimiter, written: o)
                 }
@@ -66,8 +66,8 @@ pub struct CSV: Sendable {
                     return CSV.failField(CSVStatus.bufferTooSmall, next: p)
                 }
                 out[o] = c
-                o = o + 1
-                p = p + 1
+                o += 1
+                p += 1
             }
         }
         CSV.failField(CSVStatus.invalidQuote, next: limit)
@@ -125,8 +125,8 @@ pub struct CSV: Sendable {
                 return CSV.failField(CSVStatus.bufferTooSmall, next: p)
             }
             out[o] = c
-            o = o + 1
-            p = p + 1
+            o += 1
+            p += 1
         }
         CSVField(status: CSVStatus.endOfRow, length: o, nextOffset: limit)
     }
@@ -189,7 +189,7 @@ pub struct CSV: Sendable {
             return out.count + 1
         }
         out[o] = '"'
-        o = o + 1
+        o += 1
         for i in 0..n invariant o <= out.count {
             let c: u8 = src[i]
             if c == '"' {
@@ -198,13 +198,13 @@ pub struct CSV: Sendable {
                 }
                 out[o] = '"'
                 out[o + 1] = '"'
-                o = o + 2
+                o += 2
             } else {
                 if o >= out.count {
                     return out.count + 1
                 }
                 out[o] = c
-                o = o + 1
+                o += 1
             }
         }
         if o >= out.count {
@@ -232,4 +232,16 @@ test "CSV parses quoted, escaped-quote, multiline and empty fields and round-tri
     expect(ok3)
     expect(w == 9)
     expect(Bytes.equals(out, at: 0, len: w, #""b,""c""""#))
+}
+
+test "CSV rejects unclosed quotes & fails closed on insufficient output capacity" {
+    let bad: Span<u8> = "\"unclosed"
+    var f = Span<u8>(stack: 32)
+    let r: CSVField = CSV.nextField(bad, from: 0, end: bad.count, delimiter: ',', &f)
+    expect(r.status != CSVStatus.field && r.status != CSVStatus.endOfRow)
+
+    var tiny = Span<u8>(stack: 2)
+    let val: Span<u8> = "hello,world"
+    let w: usize = CSV.writeField(&tiny, at: 0, val, length: val.count, delimiter: ',')
+    expect(w > tiny.count)
 }

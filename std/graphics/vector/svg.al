@@ -7,7 +7,7 @@
 /// - **Zero-object flat tape traversal** with `<svg viewBox>`, hierarchical `<g id transform fill stroke
 ///   fill-rule opacity data-motion-group>`, `<path d="...">` (`M/L/H/V/C/S/Q/T/A/Z`), `<rect>`,
 ///   `<circle>`, `<ellipse>`, `<line>`, `<polyline>`, `<polygon>` -> unified `VectorOutline`.
-mod al.std.graphics.vector.svg
+proven mod al.std.graphics.vector.svg
 
 use al.std.graphics.vector.svg_math
 use al.std.graphics.vector.svg_path
@@ -289,7 +289,7 @@ pub struct SVGImporter: Sendable {
                 }
             } else if tag == MarkupTag.endElement() {
                 if doc.rangeEquals(doc.elementNameSlot(tok), "g") && trueDepth > 0 {
-                    trueDepth = trueDepth - 1
+                    trueDepth -= 1
                 }
             }
             let nextTok: u32 = doc.nextToken(tok)

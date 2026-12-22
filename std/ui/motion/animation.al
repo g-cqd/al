@@ -164,7 +164,7 @@ pub struct Spring {
     /// Advances elapsed time by `deltaTime` (clamped to `[0, 0.25]`) and returns the new position.
     pub mutating fun step(deltaTime: f32) -> f32 {
         let clampedDelta: f32 = FloatMath.clamp(deltaTime, lower: 0.0, upper: 0.25)
-        self.elapsed = self.elapsed + clampedDelta
+        self.elapsed += clampedDelta
         self.value()
     }
 

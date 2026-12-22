@@ -33,7 +33,7 @@ pub struct JSONScan {
             return start
         }
         for p < end && ASCII.isJSONSpace(buf[p]) invariant p >= start && p <= end limit end - p {
-            p = p + 1
+            p += 1
         }
         p
     }
@@ -96,7 +96,7 @@ pub struct JSONScan {
                     if unit >= 0xDC00 && unit <= 0xDFFF {
                         return 0
                     }
-                    p = p + 6
+                    p += 6
                     if unit >= 0xD800 && unit <= 0xDBFF {
                         if p + 5 >= end || buf[p] != '\\' || buf[p + 1] != 'u' {
                             return 0
@@ -108,16 +108,16 @@ pub struct JSONScan {
                         if low < 0xDC00 || low > 0xDFFF {
                             return 0
                         }
-                        p = p + 6
+                        p += 6
                     }
                 } else if e == '"' || e == '\\' || e == '/' || e == 'b' || e == 'f' || e == 'n' || e == 'r' || e == 't' {
-                    p = p + 2
+                    p += 2
                 } else {
                     return 0
                 }
                 p = JSONScan.skipPlainStringBytes(buf, from: p, end: end)
             } else {
-                p = p + 1
+                p += 1
             }
         }
         0
@@ -133,27 +133,27 @@ pub struct JSONScan {
         var p: usize = start
         var integer: u64 = 1
         if p < end && buf[p] == '-' {
-            p = p + 1
+            p += 1
         }
         if p >= end {
             return 0
         }
         if buf[p] == '0' {
-            p = p + 1
+            p += 1
         } else if buf[p] >= '1' && buf[p] <= '9' {
-            p = p + 1
+            p += 1
             for p < end && buf[p] >= '0' && buf[p] <= '9' invariant p >= start + 1 && p <= end limit end - p {
-                p = p + 1
+                p += 1
             }
         } else {
             return 0
         }
         if p < end && buf[p] == '.' {
             integer = 0
-            p = p + 1
+            p += 1
             let fractionStart: usize = p
             for p < end && buf[p] >= '0' && buf[p] <= '9' invariant p >= start + 1 && p <= end limit end - p {
-                p = p + 1
+                p += 1
             }
             if p == fractionStart {
                 return 0
@@ -161,13 +161,13 @@ pub struct JSONScan {
         }
         if p < end && (buf[p] == 'e' || buf[p] == 'E') {
             integer = 0
-            p = p + 1
+            p += 1
             if p < end && (buf[p] == '+' || buf[p] == '-') {
-                p = p + 1
+                p += 1
             }
             let exponentStart: usize = p
             for p < end && buf[p] >= '0' && buf[p] <= '9' invariant p >= start + 1 && p <= end limit end - p {
-                p = p + 1
+                p += 1
             }
             if p == exponentStart {
                 return 0

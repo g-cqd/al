@@ -25,7 +25,7 @@ pub struct DudectStats: Sendable {
             }
             let x: f64 = samples[i]
             if x <= capValue {
-                n = n + 1.0
+                n += 1.0
                 let delta: f64 = x - mean
                 mean = mean + delta / n
                 let delta2: f64 = x - mean

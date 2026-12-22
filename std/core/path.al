@@ -18,7 +18,7 @@ pub struct PathOps: Sendable {
             if path[i - 1] == '/' {
                 return i
             }
-            i = i - 1
+            i -= 1
         }
         0
     }
@@ -36,7 +36,7 @@ pub struct PathOps: Sendable {
             if path[i - 1] == '.' {
                 return i
             }
-            i = i - 1
+            i -= 1
         }
         n
     }
@@ -111,7 +111,7 @@ pub struct PathOps: Sendable {
         }
         var p: usize = o
         for p > floor && out[p - 1] != '/' invariant p >= floor && p <= o limit p - floor + 1 {
-            p = p - 1
+            p -= 1
         }
         p > floor ? (p - 1) : floor
     }
@@ -135,7 +135,7 @@ pub struct PathOps: Sendable {
                 return out.count + 1
             }
             out[cur] = '/'
-            cur = cur + 1
+            cur += 1
         }
         if segLen > out.count - cur {
             return out.count + 1

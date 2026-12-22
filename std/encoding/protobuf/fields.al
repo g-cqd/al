@@ -80,8 +80,8 @@ pub struct ProtoFields: Sendable {
                 return ((WireStatus.indexFull as u64) << 32) | (count as u64)
             }
             out[count] = ProtoWire.varintValue(buf, at: position, length: n)
-            count = count + 1
-            position = position + n
+            count += 1
+            position += n
         }
         (count as u64)
     }

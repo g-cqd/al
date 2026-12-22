@@ -97,7 +97,7 @@ pub struct JSONTape {
                 }
                 let isObject: bool = (tape[open] >> 60) == 5
                 if c == ',' {
-                    pos = pos + 1
+                    pos += 1
                     state = isObject ? 3 : 0
                 } else if (c == '}' && isObject) || (c == ']' && !isObject) {
                     let count = stack[(depth - 1) * 2 + 1] as u64
@@ -105,14 +105,14 @@ pub struct JSONTape {
                         return JSONTape.result(JSONStatus.tooLarge, t)
                     }
                     tape[open] = TapeSlot.packContainer(tape[open] >> 60, count: count, next: t as u64)
-                    depth = depth - 1
-                    pos = pos + 1
+                    depth -= 1
+                    pos += 1
                     if depth > 0 {
                         let parent: usize = (depth - 1) * 2 + 1
                         if stack[parent] >= 268_435_455 {
                             return JSONTape.result(JSONStatus.tooLarge, t)
                         }
-                        stack[parent] = stack[parent] + 1
+                        stack[parent] += 1
                     }
                 } else {
                     return JSONTape.result(JSONStatus.invalid, t)
@@ -131,14 +131,14 @@ pub struct JSONTape {
                         return JSONTape.result(JSONStatus.invalid, t)
                     }
                     tape[open] = TapeSlot.packContainer(5, count: 0, next: t as u64)
-                    depth = depth - 1
-                    pos = pos + 1
+                    depth -= 1
+                    pos += 1
                     if depth > 0 {
                         let parent: usize = (depth - 1) * 2 + 1
                         if stack[parent] >= 268_435_455 {
                             return JSONTape.result(JSONStatus.tooLarge, t)
                         }
-                        stack[parent] = stack[parent] + 1
+                        stack[parent] += 1
                     }
                     state = 1
                 } else if c == '"' {
@@ -154,12 +154,12 @@ pub struct JSONTape {
                         return JSONTape.result(JSONStatus.tooLarge, t)
                     }
                     tape[t] = TapeSlot.packScalar(4, offset: (pos + 1) as u64, length: (after - pos - 2) as u64, flags: scanned & 1)
-                    t = t + 1
+                    t += 1
                     pos = JSONScan.skipWhitespace(buf, from: after, end: n)
                     if pos >= n || buf[pos] != ':' {
                         return JSONTape.result(JSONStatus.invalid, t)
                     }
-                    pos = pos + 1
+                    pos += 1
                     state = 0
                 } else {
                     return JSONTape.result(JSONStatus.invalid, t)
@@ -178,14 +178,14 @@ pub struct JSONTape {
                         return JSONTape.result(JSONStatus.invalid, t)
                     }
                     tape[open] = TapeSlot.packContainer(6, count: 0, next: t as u64)
-                    depth = depth - 1
-                    pos = pos + 1
+                    depth -= 1
+                    pos += 1
                     if depth > 0 {
                         let parent: usize = (depth - 1) * 2 + 1
                         if stack[parent] >= 268_435_455 {
                             return JSONTape.result(JSONStatus.tooLarge, t)
                         }
-                        stack[parent] = stack[parent] + 1
+                        stack[parent] += 1
                     }
                     state = 1
                 } else if c == '{' || c == '[' {
@@ -199,9 +199,9 @@ pub struct JSONTape {
                     tape[t] = TapeSlot.packContainer(tag, count: 0, next: 0)
                     stack[depth * 2] = t as u32
                     stack[depth * 2 + 1] = 0
-                    t = t + 1
-                    depth = depth + 1
-                    pos = pos + 1
+                    t += 1
+                    depth += 1
+                    pos += 1
                     state = c == '{' ? 2 : 4
                 } else {
                     var finished = true
@@ -241,13 +241,13 @@ pub struct JSONTape {
                         tape[t] = TapeSlot.packScalar(kind, offset: pos as u64, length: (after - pos) as u64, flags: 0)
                         pos = after
                     }
-                    t = t + 1
+                    t += 1
                     if depth > 0 {
                         let parent: usize = (depth - 1) * 2 + 1
                         if stack[parent] >= 268_435_455 {
                             return JSONTape.result(JSONStatus.tooLarge, t)
                         }
-                        stack[parent] = stack[parent] + 1
+                        stack[parent] += 1
                     }
                     state = 1
                 }
@@ -332,5 +332,21 @@ suite "JSONTape Zero-Alloc RFC 8259 Tape Parser & Member Lookup" {
 
         let bad: Span<u8> = #"{"a":1} trailing"#
         expect((JSONTape.parse(bad, length: bad.count, &tape, &stack, maxDepth: 16) >> 32) != JSONStatus.ok)
+    }
+
+    test "rejects nesting above maxDepth, unterminated strings & invalid escapes while accepting empty containers" {
+        var tape = Span<u64>(stack: 32)
+        var stack = Span<u32>(stack: 32)
+        let emptyObj: Span<u8> = "{}"
+        let emptyArr: Span<u8> = "[]"
+        expect((JSONTape.parse(emptyObj, length: emptyObj.count, &tape, &stack, maxDepth: 4) >> 32) == JSONStatus.ok)
+        expect((JSONTape.parse(emptyArr, length: emptyArr.count, &tape, &stack, maxDepth: 4) >> 32) == JSONStatus.ok)
+
+        let deep: Span<u8> = "[[[[1]]]]"
+        expect((JSONTape.parse(deep, length: deep.count, &tape, &stack, maxDepth: 3) >> 32) != JSONStatus.ok)
+        let unterm: Span<u8> = #"{"k":"abc"#
+        expect((JSONTape.parse(unterm, length: unterm.count, &tape, &stack, maxDepth: 8) >> 32) != JSONStatus.ok)
+        let badEsc: Span<u8> = #"{"k":"\q"}"#
+        expect((JSONTape.parse(badEsc, length: badEsc.count, &tape, &stack, maxDepth: 8) >> 32) != JSONStatus.ok)
     }
 }

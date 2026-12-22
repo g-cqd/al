@@ -1,6 +1,6 @@
 /// Pure-`al` TrueType (`glyf`) quadratic Bézier outline decoder (`al.std.graphics.font.font_outline`) —
 /// primary type `TrueTypeOutline`.
-mod al.std.graphics.font.font_outline
+proven mod al.std.graphics.font.font_outline
 
 use al.std.graphics.font.font
 use al.std.graphics.font.font_contour

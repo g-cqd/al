@@ -364,7 +364,7 @@ pub struct FieldValidation: Sendable {
             if c != ' ' && c != '\t' {
                 break
             }
-            tokenEndPosition = tokenEndPosition - 1
+            tokenEndPosition -= 1
         }
         if tokenEndPosition <= tokenStartPosition || tokenEndPosition > e0 || tokenStartPosition > e0 {
             return 0

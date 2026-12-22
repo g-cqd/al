@@ -1,6 +1,6 @@
 /// Quadratic + Cubic Bézier flattener, `DrawOn` centerline trimmer, and even-odd/non-zero
 /// `VectorOutline` scanline bridge (`al.std.graphics.vector.vector_raster`) into `GlyphRasterScratch`.
-mod al.std.graphics.vector.vector_raster
+proven mod al.std.graphics.vector.vector_raster
 
 use al.std.graphics.font.font_contour
 use al.std.graphics.font.font_scanline
@@ -220,7 +220,7 @@ pub struct VectorFlattener: Sendable {
                         scratch, edgeCount: edges, x0: x0, y0: y0, x1: x1, y1: y1, halfW: halfW
                     )
                 }
-                accum = accum + segLen
+                accum += segLen
             }
         }
         edges

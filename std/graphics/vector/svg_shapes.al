@@ -1,6 +1,6 @@
 /// SVG basic shape contour emitters (`rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`)
 /// (`al.std.graphics.vector.svg_shapes`) feeding `VectorOutline`.
-mod al.std.graphics.vector.svg_shapes
+proven mod al.std.graphics.vector.svg_shapes
 
 use al.std.graphics.vector.svg_math
 use al.std.graphics.vector.vector_outline
