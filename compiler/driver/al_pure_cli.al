@@ -4,6 +4,7 @@
 mod compiler.driver.al_pure_cli
 
 use compiler.driver.al_pure_cli_aux
+use compiler.driver.al_pure_dev_tools
 use compiler.driver.al_pure_tools
 
 use compiler.checker.check
@@ -318,7 +319,7 @@ pub struct PureCli {
         cacheStats[2] = bcur[3]
         var rc: i32 = 0
         if PureCliAux.useParallelShards(modeCode: modeCode, fileCount: fileCount, optFlags: optFlags) {
-            rc = PurePar.buildParallel(optLevel: optLevel, outPath, cacheDir, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, &cacheStats)
+            rc = PurePar.buildParallel(optLevel: optLevel | targetBits | demoteBits | dmpBits, outPath, cacheDir, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, &cacheStats)
         } else {
             rc = PureLlvm.executeMonolithic(kind: PureCliAux.kindForMode(modeCode), optLevel: optLevel | targetBits | demoteBits | dmpBits, outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: bcur[3])
         }
@@ -406,7 +407,7 @@ pub struct PureCli {
             }
             else if modeCode >= 12 {
                 rc = PureCliTools.dispatchAuditDocOrTool(
-                    t0: t0, modeCode: modeCode, optFlags: optFlags, fileCount: fileCount, order, pathPool, pathOffs,
+                    t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, pathPool, pathOffs,
                     srcPool, srcMeta, tokPool, fileMeta
                 )
             }
@@ -422,14 +423,23 @@ pub struct PureCli {
         rc
     }
 
-    pub static fun run(argc: i32, _ argv: Str) -> i32 {
-        let t0: u64 = PureFS.nowNs()
-        if argc >= 2 && PureFS.strEquals(unsafe { UnsafeRawBuffer.argvAt(argv, 1) }, "bench-suite") {
-            return PureCliAux.dispatchBenchSuite(argc: argc, argv)
-        }
-        if argc >= 3 && PureFS.strEquals(unsafe { UnsafeRawBuffer.argvAt(argv, 1) }, "cert-ct") {
+    /// Handles standalone subcommands (`bench-suite`, `lsp`, `cert-ct`) that do not run the source pipeline.
+    /// Returns `-1` when not matched, else the command exit code (`>= 0`).
+    pub static fun tryStandaloneMode(t0: u64, argc: i32, _ argv: Str) -> i32 {
+        if argc < 2 { return -1 }
+        let cmd: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 1) }
+        if PureFS.strEquals(cmd, "bench-suite") { return PureCliAux.dispatchBenchSuite(argc: argc, argv) }
+        if PureFS.strEquals(cmd, "lsp") { return PureDevTools.runLsp() }
+        if argc >= 3 && PureFS.strEquals(cmd, "cert-ct") {
             return PureCliTools.runCertCt(t0: t0, unsafe { UnsafeRawBuffer.argvAt(argv, 2) })
         }
+        -1
+    }
+
+    pub static fun run(argc: i32, _ argv: Str) -> i32 {
+        let t0: u64 = PureFS.nowNs()
+        let standaloneRc: i32 = PureCli.tryStandaloneMode(t0: t0, argc: argc, argv)
+        if standaloneRc >= 0 { return standaloneRc }
         if argc < 3 {
             PureFS.printStr("usage: al_pure <resolve|lint|check|verify|audit|doc|sarif|pkg|expand|mutate|test|jit|run|build|build-obj|emit-llvm|emit-c|bench|bench-suite> [--auto] [-O0..-O3] [-o out] <files...>\n")
             return 1

@@ -3,6 +3,7 @@
 mod compiler.driver.al_pure_tools
 
 use compiler.ast.arena
+use compiler.driver.al_pure_dev_tools
 use compiler.driver.al_pure_fs
 use compiler.driver.al_pure_lint_dir
 use compiler.lint.format_helpers
@@ -231,14 +232,17 @@ pub struct PureCliTools {
 
     /// Dispatches `audit` (12), `doc` (13), and extended tool modes (`14=sarif`, `15=pkg`, `16=expand`, `17=mutate`, `18=format`).
     pub static fun dispatchAuditDocOrTool(
-        t0: u64, modeCode: u32, optFlags: u32, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>,
+        t0: u64, modeCode: u32, optFlags: u32, outPath: Str, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>
     ) -> i32 {
         if modeCode == 18 {
             return PureCliTools.runFormat(t0: t0, optFlags: optFlags, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta)
         }
-        if modeCode == 12 || modeCode == 13 {
-            return PureCliTools.runAuditOrDoc(t0: t0, isDoc: modeCode == 13, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
+        if modeCode == 13 {
+            return PureDevTools.runDoc(t0: t0, outPath: outPath, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta)
+        }
+        if modeCode == 12 {
+            return PureCliTools.runAuditOrDoc(t0: t0, isDoc: false, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
         }
         if modeCode == 14 {
             return PureCliTools.runSarif(fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta)
@@ -246,7 +250,10 @@ pub struct PureCliTools {
         if modeCode == 15 {
             return PureCliTools.runPkg(t0: t0, fileCount: fileCount, order, pathPool, pathOffs)
         }
-        PureCliTools.runExpandOrMutate(t0: t0, isMutate: modeCode == 17, fileCount: fileCount, order, srcMeta)
+        if modeCode == 17 {
+            return PureDevTools.runMutate(t0: t0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
+        }
+        PureCliTools.runExpandOrMutate(t0: t0, isMutate: false, fileCount: fileCount, order, srcMeta)
     }
 
     /// Runs `al expand` / `al mutate` summary over parsed modules.
@@ -289,7 +296,9 @@ pub struct PureCliTools {
                 if kind == 25 || kind == 26 || kind == 90 {
                     if AstArena.tokenIsWord(srcSlice, tk, 0x636E797361, len: 5)
                         || AstArena.tokenIsLongWord(srcSlice, tk, 0x756F72476B736154, 0x70, len: 9)
+                        || AstArena.tokenIsLongWord(srcSlice, tk, 0x6F69746361676973, 0x6E, len: 9)
                         || AstArena.tokenIsLongWord(srcSlice, tk, 0x5F64616572687470, 0x657461657263, len: 14)
+                        || AstArena.tokenIsLongWord(srcSlice, tk, 0x6863746170736964, 0x636E7973615F, len: 14)
                     {
                         return true
                     }

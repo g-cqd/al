@@ -332,8 +332,8 @@ pub struct AlStyleLinter {
         if src.count == 0 {
             return 0
         }
-        var st: Span<usize> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-        var dCount: Span<usize> = [0]
+        var st = Span<usize>(stack: 21)
+        var dCount = Span<usize>(stack: 1)
         var cur: usize = 0
         var lineNo: u32 = 0
         for cur < src.count invariant cur <= src.count limit src.count - cur {
