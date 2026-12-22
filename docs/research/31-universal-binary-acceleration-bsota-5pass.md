@@ -4,6 +4,7 @@
 - **Study ID:** `31-universal-binary-acceleration-bsota-5pass`
 - **Question:** Studies [`29-*`](29-proof-carrying-optimizations-bsota-5pass.md) and [`30-*`](30-frontier-performance-architecture-bsota.md) showed how proof-carrying IR flags and algorithmic/layout transforms deliver `1.16×–16.57×` on numeric/parsing/lookup kernels. **What compiler-wide, automatic, zero-source-change mechanisms accelerate *every* compiled `al` binary** — compilers, CLIs, HTTP/DB servers, UI apps, parsers, crypto, and WASM modules alike?
 - **Environment:** Apple M2 Pro (macOS 27.2, `arm64`), Homebrew LLVM/Clang `23.1.4`, `build/al` Stage-2 (`219` compiler modules, `1.00 MiB` `__text`), `build/al-bench` (`120 KiB` `__text`). Every claim below was measured directly on real compiled binaries or bit-exact prototypes (`al-bench cmd` 95% bootstrap CIs).
+- **Shipped Verified Universal-ABI Decision Library:** [`std/compiler/proof_abi.al`](../../std/compiler/proof_abi.al) (`4314783a`, `proven mod`, `205` lines, `0` lint, `al verify --auto` `0` errors / RUP-certified, re-exported in `std/compiler/mod.al`) implements the Pass-4/Pass-5 decision passes ready to wire directly into `compiler/driver/`: `ProofAbi.coalesceHighWaterBounds`, `ProofAbi.planStructAbi`, `ProofAbi.planThrowsAbi`, and `ProofAbi.planColdPreserveMost`.
 
 ---
 
