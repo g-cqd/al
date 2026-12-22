@@ -9,6 +9,7 @@
 mod compiler.driver.al_pure_llvm
 
 use compiler.driver.al_pure_llvm_link
+use compiler.driver.al_pure_pkg
 
 use compiler.driver.al_pure_capi_ops
 use compiler.driver.al_pure_capi_rt
@@ -299,7 +300,7 @@ pub struct PureLlvm {
         rc
     }
 
-    private static fun runModOrcJit(_ lib: Str, ctx: u64, preTsc: u64, modVal: u64, _ entryName: Str) -> i32 {
+    private static fun runModOrcJit(_ lib: Str, ctx: u64, preTsc: u64, modVal: u64, optLevel: u32, _ entryName: Str) -> i32 {
         var jitSlot = Span<u64>(stack: 2)
         if unsafe { UnsafeRawBuffer.call2(dlsym(lib, "LLVMOrcCreateLLJIT"), UnsafeRawBuffer.pointerToU64(jitSlot.ptr), 0) } != 0 {
             PureFS.printStr("al-pure-jit: LLVMOrcCreateLLJIT failed\n")
@@ -335,7 +336,7 @@ pub struct PureLlvm {
             let _dj1: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMOrcDisposeLLJIT"), jit) }
             return 27
         }
-        let ret = (unsafe { UnsafeRawBuffer.call0(UnsafeRawBuffer.u64ToPointer(mainAddr[0])) } & 0xFFFF_FFFF) as i32
+        let ret: i32 = PurePkgCli.runJitEntryWithTimeout(fnAddr: mainAddr[0], timeoutSecs: (optLevel >> 24) & 255, checkLeaks: (optLevel & 2_097_152) != 0)
         let _dj: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMOrcDisposeLLJIT"), jit) }
         ret
     }
@@ -423,7 +424,7 @@ pub struct PureLlvm {
             return 21
         }
         if isJit {
-            return PureLlvm.runModOrcJit(lib, ctx: ctx, preTsc: preTsc, modVal: modVal, kind == 3 ? "__al_jit_user_main" : "__al_jit_entry")
+            return PureLlvm.runModOrcJit(lib, ctx: ctx, preTsc: preTsc, modVal: modVal, optLevel: optLevel, kind == 3 ? "__al_jit_user_main" : "__al_jit_entry")
         }
         var objBuf = Span<u8>(stack: 512)
         var targetObj: Str = outPath

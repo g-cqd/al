@@ -453,7 +453,8 @@ pub struct InvariantScan {
         true
     }
 
-    /// Applies collected `defer` statements in LIFO order to `env`.
+    /// Applies collected `defer` statements in LIFO order to `env` (precisely evaluating top-level
+    /// `self.field = expr` assignments inside `defer { ... }` blocks so defer-restored invariants certify).
     pub static fun applyDefersLifo(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ defers: Span<u32>, deferCnt: usize, env: inout Span<u64>, mutatedFields: inout Span<u32>
@@ -462,7 +463,16 @@ pub struct InvariantScan {
         var d: usize = deferCnt
         for d > 0 limit 16 {
             d -%= 1
-            if InvariantScan.havocSubBlock(src, tokens, ast, extra, node: AstArena.nodeA(ast, defers[d]), depth: 0, &env, &mutatedFields) {
+            let body: u32 = AstArena.nodeA(ast, defers[d])
+            if AstArena.nodeKind(ast, body) == AstKind.block() {
+                let off = AstArena.nodeA(ast, body) as usize
+                let cnt = AstArena.nodeB(ast, body) as usize
+                for i in 0..cnt {
+                    if off +% i < extra.count && InvariantScan.applyOneStmt(src, tokens, ast, extra, st: extra[off +% i], &env, &mutatedFields) {
+                        m = true
+                    }
+                }
+            } else if InvariantScan.havocSubBlock(src, tokens, ast, extra, node: body, depth: 0, &env, &mutatedFields) {
                 m = true
             }
         }

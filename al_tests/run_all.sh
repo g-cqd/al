@@ -28,6 +28,7 @@ SUITES=(
     compiler/driver/al_pure_cache.al
     compiler/driver/al_pure_capi_fnmap.al
     compiler/driver/al_pure_capi_synth.al
+    compiler/driver/al_pure_pkg.al
     compiler/driver/al_pure_llvm_opt.al
     compiler/emit/c11_ast.al
     compiler/emit/c11_buf.al
@@ -147,6 +148,7 @@ SUITES=(
     compiler/emit/llvm_pco.al
     compiler/emit/llvm_pco_monoid.al
     compiler/emit/llvm_spec_guard.al
+    compiler/emit/macro_expand.al
     compiler/emit/llvm_str_ops2.al
     compiler/emit/string_decode.al
     compiler/emit/value_derive_synth.al
@@ -171,6 +173,7 @@ SUITES=(
     compiler/tests/sh32_typed_pointers.al
     compiler/tests/sh33_struct_span_and_init.al
     compiler/tests/sh34_async_let.al
+    compiler/tests/sh35_guards_defer_err_macros.al
     std/formal/dpor.al
     std/core/error.al
     std/io/file.al
@@ -284,6 +287,7 @@ SUITES=(
     std/core/metrics.al
     std/core/niche_pack.al
     std/core/radix_search.al
+    std/core/succinct_sparse.al
     std/core/ops.al
     std/core/path.al
     std/core/protocols.al

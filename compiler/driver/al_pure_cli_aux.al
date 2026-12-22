@@ -11,6 +11,7 @@ use compiler.driver.al_pure_llvm
 use compiler.driver.al_pure_llvm_link
 use compiler.driver.al_pure_llvm_opt
 use compiler.driver.al_pure_par
+use compiler.driver.al_pure_pkg
 use compiler.driver.al_pure_tools
 use compiler.lint.linter
 use compiler.semir.pipeline
@@ -401,7 +402,8 @@ pub struct PureCliAux {
 
     pub static fun parseCliArgs(argc: i32, _ argv: Str, modeCode: u32, parsed: inout Span<u64>) {
         var isAuto: u64 = PureCliAux.isAutoDefault(modeCode)
-        var optFlags: u32 = 2
+        var optBox = Span<u32>(stack: 1)
+        optBox[0] = 2
         var outAddr: u64 = unsafe { UnsafeRawBuffer.pointerToU64("out.ll") }
         var cacheAddr: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         var entryAddr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(unsafe { UnsafeRawBuffer.argvAt(argv, 2) }) }
@@ -412,30 +414,24 @@ pub struct PureCliAux {
             if PureFS.strEquals(arg, "--auto") {
                 isAuto = 1
                 i +%= 1
-            }
-            else if PureCliAux.isFlag(arg) {
-                optFlags = PureCliAux.parseOptFlag(arg, curFlags: optFlags)
+            } else if PureCliAux.isFlag(arg) {
+                optBox[0] = PureCliAux.parseOptFlag(arg, curFlags: optBox[0])
                 i +%= 1
-            }
-            else if (PureFS.strEquals(arg, "-o") || PureFS.strEquals(arg, "--query") || PureFS.strEquals(arg, "--filter")) && i +% 1 < nArgs {
+            } else if i +% 1 < nArgs && (PureFS.strEquals(arg, "-o") || PureFS.strEquals(arg, "--query") || PureFS.strEquals(arg, "--filter")) {
                 outAddr = unsafe { UnsafeRawBuffer.pointerToU64(unsafe { UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64) }) }
                 i +%= 2
-            }
-            else if PureFS.strEquals(arg, "--cache") && i +% 1 < nArgs {
+            } else if i +% 1 < nArgs && PureFS.strEquals(arg, "--cache") {
                 cacheAddr = unsafe { UnsafeRawBuffer.pointerToU64(unsafe { UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64) }) }
                 i +%= 2
-            }
-            else if PureFS.strEquals(arg, "--target") && i +% 1 < nArgs {
-                optFlags = PureCliAux.parseTargetFlag(unsafe { UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64) }, curFlags: optFlags)
+            } else if i +% 1 < nArgs && PurePkgCli.consumeOptValueFlag(arg, unsafe { UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64) }, &optBox) {
                 i +%= 2
-            }
-            else {
+            } else {
                 entryAddr = unsafe { UnsafeRawBuffer.pointerToU64(arg) }
                 i +%= 1
             }
         }
         parsed[0] = isAuto
-        parsed[1] = optFlags as u64
+        parsed[1] = optBox[0] as u64
         parsed[2] = outAddr
         parsed[3] = cacheAddr
         parsed[4] = entryAddr

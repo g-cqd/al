@@ -237,7 +237,7 @@ pub struct PureLlvmOpt {
         PureLlvmOpt.setAttr(ops, ctx: ctx, fnVal: endFn, "alwaysinline", len: 12, add: true)
     }
 
-    /// Maps SOTA optimization pipeline flags (`--lto=thin`, `--pgo-gen`, `--pgo-use`, `--fast`) into CLI flag bits.
+    /// Maps SOTA & ecosystem pipeline flags (`--lto=thin`, `--pgo-gen`, `--pgo-use`, `--fast`, `--strict-ct`, `--export-smt`, `--check-leaks`) into CLI flag bits.
     pub static fun parseSotaFlag(_ arg: Str, curFlags: u32) -> u32 {
         if PureFS.strEquals(arg, "--lto=thin") {
             return curFlags | 32_768
@@ -251,13 +251,40 @@ pub struct PureLlvmOpt {
         if PureFS.strEquals(arg, "--fast") {
             return (curFlags & 0xFFFF_FFF8) | 262_144
         }
+        if PureFS.strEquals(arg, "--strict-ct") {
+            return curFlags | 524_288
+        }
+        if PureFS.strEquals(arg, "--export-smt") {
+            return curFlags | 1_048_576
+        }
+        if PureFS.strEquals(arg, "--check-leaks") {
+            return curFlags | 2_097_152
+        }
         curFlags
     }
 
-    /// Returns `true` when `arg` is a SOTA pipeline flag (`--lto=thin`, `--pgo-gen`, `--pgo-use`, `--fast`).
+    /// Returns `true` when `arg` is a SOTA or ecosystem CLI flag.
     pub static fun isSotaFlag(_ arg: Str) -> bool {
         PureFS.strEquals(arg, "--lto=thin") || PureFS.strEquals(arg, "--pgo-gen")
             || PureFS.strEquals(arg, "--pgo-use") || PureFS.strEquals(arg, "--fast")
+            || PureFS.strEquals(arg, "--strict-ct") || PureFS.strEquals(arg, "--export-smt")
+            || PureFS.strEquals(arg, "--check-leaks")
+    }
+
+    /// Parses a decimal millisecond timeout string into seconds (`1..3600`, encoded in bits `24..31` of `optFlags`).
+    pub static fun parseTimeoutMsFlag(_ val: Str, curFlags: u32) -> u32 {
+        let n: usize = PureFS.strLength(val)
+        var ms: u32 = 0
+        for i in 0..(n < 9 ? n : 9) {
+            let b: u8 = unsafe { UnsafeRawBuffer.stringByte(val, at: i as u64) }
+            if b < 48 || b > 57 {
+                break
+            }
+            ms = ms *% 10 +% ((b -% 48) as u32)
+        }
+        let secsRaw: u32 = (ms +% 999) / 1000
+        let secs: u32 = secsRaw == 0 ? 1 : (secsRaw > 255 ? 255 : secsRaw)
+        (curFlags & 0x00FF_FFFF) | (secs << 24)
     }
 
     /// Maps optimization level + SOTA pipeline flags (`32768=ThinLTO`, `65536=PGO-gen`, `262144=TPDE-fast`) to LLVM PassBuilder string.

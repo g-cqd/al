@@ -115,7 +115,7 @@ pub struct LlvmAstStmt {
                 break
             }
             let arm: u32 = extra[(meta[0] as usize) +% i]
-            let pn = AstArena.nodeAux(ast, arm) as usize
+            let pn = (AstArena.nodeAux(ast, arm) & 0xFF) as usize
             if pn == 0 {
                 LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, AstArena.nodeB(ast, arm), tailReturn: tailReturn, &ir, &bst, &cpool)
                 LlvmBuilder.br(&ir, &bst, to: meta[3])
@@ -302,7 +302,10 @@ pub struct LlvmAstStmt {
                 let lDeferDone: u32 = LlvmBuilder.nextLabel(&bst)
                 bst[32] = idx
                 bst[77] = lDeferDone +% 1
+                let savedScopeD: u32 = bst[5]
+                LlvmStmtCf.maybeBindDeferErr(src, tokens, isError: isError, idx: idx, &lvars, &ir, &bst)
                 LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, enc & 0x7FFF_FFFF, tailReturn: false, &ir, &bst, &cpool)
+                bst[5] = savedScopeD
                 if bst[3] == 0 {
                     LlvmBuilder.br(&ir, &bst, to: lDeferDone)
                 }
@@ -314,20 +317,13 @@ pub struct LlvmAstStmt {
         bst[58] = savedTryCnt
     }
 
-    private static fun emitOneTryDeferStub(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, lvars: inout Span<u64>, lbl: u32, catchTag: u32, fromD: u32,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) {
+    private static fun emitOneTryDeferStub(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, lbl: u32, catchTag: u32, fromD: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
         LlvmBuilder.label(&ir, &bst, lbl)
         LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: fromD, isError: true, &ir, &bst, &cpool)
         LlvmStmtCf.finishTryDeferStub(catchTag: catchTag, &ir, &bst)
     }
 
-    private static fun flushTryDefers(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) {
+    private static fun flushTryDefers(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
         var labels = Span<u32>(stack: 16)
         var meta = Span<u32>(stack: 4)
         let lim: usize = LlvmStmtCf.drainTryDeferLabels(&bst, &labels, &meta, &ir)

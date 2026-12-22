@@ -8,6 +8,7 @@ mod compiler.driver.al_pure_derive
 use compiler.ast.parse_mod
 use compiler.driver.al_pure_fs
 use compiler.emit.codable_synth
+use compiler.emit.macro_expand
 use compiler.emit.observable_synth
 use compiler.emit.value_derive_synth
 use compiler.lexer.lexer
@@ -106,14 +107,32 @@ pub struct PureDerive {
         true
     }
 
-    private static fun hasAnyDerive(fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>) -> bool {
+    private static fun hasAnyDeriveOrMacro(fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>) -> bool {
         for idx in 0..fileCount {
             let fi = order[idx] as usize
-            if PureDerive.containsDeriveAttr(srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize) {
+            let sOff = srcMeta[fi *% 2] as usize
+            let sLen = srcMeta[fi *% 2 +% 1] as usize
+            if PureDerive.containsDeriveAttr(srcPool, off: sOff, len: sLen) || MacroExpand.containsMacroDecl(srcPool, off: sOff, len: sLen) {
                 return true
             }
         }
         false
+    }
+
+    private static fun replaceWithExpanded(
+        fi: usize, _ expBuf: Span<u8>, expLen: usize,
+        tail: inout Span<usize>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>
+    ) {
+        let curTail: usize = tail[0]
+        if expLen == 0 || curTail +% expLen +% 1 >= srcPool.count {
+            return
+        }
+        for i in 0..expLen {
+            srcPool[curTail +% i] = expBuf[i]
+        }
+        srcMeta[fi *% 2] = curTail as u32
+        srcMeta[fi *% 2 +% 1] = expLen as u32
+        tail[0] = curTail +% expLen +% 1
     }
 
     private static fun appendExpanded(
@@ -145,7 +164,7 @@ pub struct PureDerive {
         if !PureDerive.shouldAutoExpand(modeCode: modeCode) {
             return true
         }
-        if !PureDerive.hasAnyDerive(fileCount: fileCount, order, srcPool, srcMeta) {
+        if !PureDerive.hasAnyDeriveOrMacro(fileCount: fileCount, order, srcPool, srcMeta) {
             return true
         }
         var tail = Span<usize>(stack: 1)
@@ -160,8 +179,16 @@ pub struct PureDerive {
         var ok = true
         for idx in 0..fileCount {
             let fi = order[idx] as usize
-            let sOff = srcMeta[fi *% 2] as usize
-            let sLen = srcMeta[fi *% 2 +% 1] as usize
+            var sOff = srcMeta[fi *% 2] as usize
+            var sLen = srcMeta[fi *% 2 +% 1] as usize
+            if MacroExpand.containsMacroDecl(srcPool, off: sOff, len: sLen) {
+                let mLen: usize = MacroExpand.expandSource(srcPool[sOff..(sOff +% sLen)], &genBuf)
+                if mLen > 0 {
+                    PureDerive.replaceWithExpanded(fi: fi, genBuf, expLen: mLen, &tail, &srcPool, &srcMeta)
+                    sOff = srcMeta[fi *% 2] as usize
+                    sLen = srcMeta[fi *% 2 +% 1] as usize
+                }
+            }
             if !PureDerive.containsDeriveAttr(srcPool, off: sOff, len: sLen) {
                 continue
             }

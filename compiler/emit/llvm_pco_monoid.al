@@ -15,6 +15,7 @@ proven mod compiler.emit.llvm_pco_monoid
 use compiler.ast.arena
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_ir_ty
+use compiler.emit.llvm_pco
 use compiler.parser.cursor
 
 /// Stateless AST pattern recognizer and 4-way tree-height monoid loop lowerer.
@@ -146,6 +147,35 @@ pub struct LlvmPcoMonoid {
         loopMeta[2] = lmerge
         loopMeta[3] = iv.reg
         loopMeta[4] = iv4.reg
+    }
+
+    private static fun emitGaloisSub(l: LlvmVal, r: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        let ge: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.fromCode(20), l, r)
+        let geW: LlvmVal = LlvmBuilder.coerce(&ir, &bst, ge, to: l.ty)
+        let mask: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.sub(), LlvmBuilder.iconst(&ir, &bst, l.ty, 0), geW)
+        LlvmBuilder.binop(&ir, &bst, LlvmOp.sub(), l, LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), r, mask))
+    }
+
+    /// Lowers proven runtime `x % m` via Theory-Opt `T4c` (power-of-2 `x & (m - 1)`) or `T2a` (`x < 2*m` -> branchless conditional subtract) with ZERO hardware `udiv`!
+    pub static fun tryEmitTheoryMod(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, l: LlvmVal, r: LlvmVal,
+        isCtFn: bool, ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        if isCtFn || (l.ty.id != 4 && l.ty.id != 5) || l.ty.id != r.ty.id || bst.count < 236 {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        let rhsN: u32 = AstArena.nodeB(ast, node)
+        let rh: u32 = AstArena.nodeKind(ast, rhsN) == AstKind.ident() ? LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, rhsN)) : 0
+        if rh == 0 {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        if rh == bst[232] {
+            let mask: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.sub(), r, LlvmBuilder.iconst(&ir, &bst, l.ty, 1))
+            return LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), l, mask)
+        }
+        let lhsN: u32 = AstArena.nodeA(ast, node)
+        let lh: u32 = AstArena.nodeKind(ast, lhsN) == AstKind.ident() ? LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, lhsN)) : 0
+        (rh == bst[234] && lh == bst[233]) ? LlvmPcoMonoid.emitGaloisSub(l: l, r: r, &ir, &bst) : LlvmVal(reg: 0, ty: LlvmTy.voidType())
     }
 
     /// Emits the balanced binary tree merge of `lanes[0..4]` into `accPtr` and enters the scalar tail loop `[ltc, ltb, lte, ivT]`.

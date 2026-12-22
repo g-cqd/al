@@ -11,6 +11,7 @@ use compiler.driver.al_pure_fs
 use compiler.driver.al_pure_lint_dir
 use compiler.driver.al_pure_llvm
 use compiler.driver.al_pure_par
+use compiler.driver.al_pure_pkg
 use compiler.driver.al_pure_script
 use compiler.driver.al_pure_tools
 use compiler.lint.linter
@@ -21,7 +22,7 @@ use compiler.verify.trust_boundary
 pub struct PureCli {
     private static fun isValueFlag(_ arg: Str) -> bool {
         PureFS.strEquals(arg, "-o") || PureFS.strEquals(arg, "--cache") || PureFS.strEquals(arg, "--target")
-            || PureFS.strEquals(arg, "--query") || PureFS.strEquals(arg, "--filter")
+            || PureFS.strEquals(arg, "--query") || PureFS.strEquals(arg, "--filter") || PureFS.strEquals(arg, "--timeout")
     }
 
     private static fun loadExplicitFiles(
@@ -331,7 +332,7 @@ pub struct PureCli {
         var cacheStats = Span<u32>(stack: 4)
         cacheStats[2] = bcur[3]
         var rc: i32 = 0
-        let sotaBits: u32 = optFlags & 491_520
+        let sotaBits: u32 = optFlags & 0xFF3F_8000
         let passSpec: u32 = optLevel | targetBits | demoteBits | dmpBits | sotaBits
         if PureCliAux.useParallelShards(modeCode: modeCode, fileCount: fileCount, optFlags: optFlags) {
             rc = PurePar.buildParallel(optLevel: passSpec, outPath, cacheDir, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, &cacheStats)
@@ -432,10 +433,7 @@ pub struct PureCli {
         if PureScript.isAlFilePath(cmd) {
             return PureScript.runDirectScript(selfBin, cmd)
         }
-        if argc >= 3 && PureFS.strEquals(cmd, "cert-ct") {
-            return PureCliTools.runCertCt(t0: t0, unsafe { UnsafeRawBuffer.argvAt(argv, 2) })
-        }
-        -1
+        (argc >= 3 && PureFS.strEquals(cmd, "cert-ct")) ? PureCliTools.runCertCt(t0: t0, unsafe { UnsafeRawBuffer.argvAt(argv, 2) }) : PurePkgCli.tryDevOrPkg(t0: t0, argc: argc, argv, cmd)
     }
 
     pub static fun run(argc: i32, _ argv: Str) -> i32 {

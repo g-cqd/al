@@ -64,9 +64,90 @@ pub struct ProtocolAxiomVerifier {
         n
     }
 
-    private static fun pointValue(kind: u32, t: usize, param: usize, field: usize) -> u64 {
+    private static fun parseSmallDec(_ src: Span<u8>, tok: u64, outVal: inout Span<u64>) -> bool {
+        let off: usize = tokenOffset(tok)
+        let len: usize = tokenLength(tok)
+        if len == 0 || len > 18 || off +% len > src.count {
+            return false
+        }
+        var v: u64 = 0
+        for i in 0..len {
+            let b: u8 = src[off +% i]
+            if b == 95 {
+                continue
+            }
+            if b < 48 || b > 57 {
+                return false
+            }
+            v = v *% 10 +% ((b -% 48) as u64)
+        }
+        outVal[0] = v
+        true
+    }
+
+    private static fun pushPoolVal(pool: inout Span<u64>, pCnt: inout Span<u32>, v: u64) {
+        let n = pCnt[0] as usize
+        if n >= pool.count {
+            return
+        }
+        for i in 0..n {
+            if pool[i] == v {
+                return
+            }
+        }
+        pool[n] = v
+        pCnt[0] = (n +% 1) as u32
+    }
+
+    private static fun collectConstChildren(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        node: u32, k: u32, depth: u32, pool: inout Span<u64>, pCnt: inout Span<u32>
+    ) {
+        if k == AstKind.funDeclaration() || k == AstKind.letStatement() || k == AstKind.variableStatement() {
+            ProtocolAxiomVerifier.collectConstPool(src, tokens, ast, extra, node: AstArena.nodeB(ast, node), depth: depth, &pool, &pCnt)
+        } else if k == AstKind.binary() || k == AstKind.assignStatement() || k == AstKind.ifStatement() {
+            ProtocolAxiomVerifier.collectConstPool(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth, &pool, &pCnt)
+            ProtocolAxiomVerifier.collectConstPool(src, tokens, ast, extra, node: AstArena.nodeB(ast, node), depth: depth, &pool, &pCnt)
+        } else if k == AstKind.expressionStatement() || k == AstKind.returnStatement() || k == AstKind.unary() {
+            ProtocolAxiomVerifier.collectConstPool(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth, &pool, &pCnt)
+        }
+    }
+
+    private static fun collectConstPool(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        node: u32, depth: u32, pool: inout Span<u64>, pCnt: inout Span<u32>
+    ) {
+        if node == 0 || depth > 14 || (pCnt[0] as usize) >= pool.count {
+            return
+        }
+        let k: u32 = AstArena.nodeKind(ast, node)
+        if k == AstKind.intLiteral() {
+            let ti = AstArena.nodeToken(ast, node) as usize
+            var cv = Span<u64>(stack: 1)
+            if ti < tokens.count && ProtocolAxiomVerifier.parseSmallDec(src, tokens[ti], &cv) {
+                ProtocolAxiomVerifier.pushPoolVal(&pool, &pCnt, cv[0])
+                ProtocolAxiomVerifier.pushPoolVal(&pool, &pCnt, cv[0] -% 1)
+                ProtocolAxiomVerifier.pushPoolVal(&pool, &pCnt, cv[0] +% 1)
+            }
+            return
+        }
+        if k == AstKind.structDeclaration() || k == AstKind.block() {
+            let off = AstArena.nodeA(ast, node) as usize
+            let cnt = AstArena.nodeB(ast, node) as usize
+            for i in 0..cnt {
+                if off +% i < extra.count {
+                    ProtocolAxiomVerifier.collectConstPool(src, tokens, ast, extra, node: extra[off +% i], depth: depth +% 1, &pool, &pCnt)
+                }
+            }
+            return
+        }
+        ProtocolAxiomVerifier.collectConstChildren(src, tokens, ast, extra, node: node, k: k, depth: depth +% 1, &pool, &pCnt)
+    }
+
+    private static fun pointValue(kind: u32, t: usize, param: usize, field: usize, _ pool: Span<u64>, pLen: usize) -> u64 {
         let mixed: u64 = (((t as u64) *% 0x9E37_79B9) ^ ((param as u64) *% 0x85EB_CA6B) ^ ((field as u64) *% 0xC2B2_AE35)) >> 7
-        let v: u64 = AxiomLawVerifier.edgeValue((mixed % 9) as usize)
+        let usePool: bool = t >= 512 && pLen > 0
+        let v: u64 = usePool ? pool[((t -% 512 +% param +% field) % pLen) as usize] : AxiomLawVerifier.edgeValue((mixed % 9) as usize)
         kind == 2 ? (v & 1) : v
     }
 
@@ -78,19 +159,22 @@ pub struct ProtocolAxiomVerifier {
     }
 
     private static fun bindPoint(
-        t: usize, pCnt: usize, _ pHashes: Span<u32>, _ pKinds: Span<u32>,
-        fCnt: usize, _ fKinds: Span<u32>, _ fHashes: Span<u32>, structNode: u32, env: inout Span<u64>
+        t: usize, _ pHashes: Span<u32>, _ pKinds: Span<u32>, _ fKinds: Span<u32>, _ fHashes: Span<u32>,
+        _ pool: Span<u64>, _ meta4: Span<u32>, env: inout Span<u64>
     ) {
+        let pCnt = meta4[0] as usize
+        let fCnt = meta4[1] as usize
+        let pLen = meta4[2] as usize
         env[0] = 0
-        env[1] = structNode as u64
+        env[1] = meta4[3] as u64
         for i in 0..pCnt {
             let si: usize = ProtocolAxiomVerifier.sourceParam(t: t, i: i, pKinds)
             if pKinds[i] == 3 {
                 for j in 0..fCnt {
-                    AxiomEnv.push(&env, h: AxiomEnv.fieldKey(v: pHashes[i], f: fHashes[j]), v: ProtocolAxiomVerifier.pointValue(kind: fKinds[j], t: t, param: si, field: j))
+                    AxiomEnv.push(&env, h: AxiomEnv.fieldKey(v: pHashes[i], f: fHashes[j]), v: ProtocolAxiomVerifier.pointValue(kind: fKinds[j], t: t, param: si, field: j, pool, pLen: pLen))
                 }
             } else {
-                AxiomEnv.push(&env, h: pHashes[i], v: ProtocolAxiomVerifier.pointValue(kind: pKinds[i], t: t, param: si, field: 0))
+                AxiomEnv.push(&env, h: pHashes[i], v: ProtocolAxiomVerifier.pointValue(kind: pKinds[i], t: t, param: si, field: 0, pool, pLen: pLen))
             }
         }
     }
@@ -181,11 +265,21 @@ pub struct ProtocolAxiomVerifier {
             return (rep.count >= 6 && rep[5] >= 2) ? 1 : 0
         }
         var env = Span<u64>(stack: 64)
+        var pool = Span<u64>(stack: 32)
+        var pLenBox = Span<u32>(stack: 1)
+        pLenBox[0] = 0
+        ProtocolAxiomVerifier.collectConstPool(src, tokens, ast, extra, node: structNode, depth: 0, &pool, &pLenBox)
+        var meta4 = Span<u32>(stack: 4)
+        meta4[0] = pCnt as u32
+        meta4[1] = fCnt as u32
+        meta4[2] = pLenBox[0]
+        meta4[3] = structNode
         var stats = Span<u32>(stack: 2)
         stats[0] = 0
         stats[1] = 0
-        for t in 0..512 {
-            ProtocolAxiomVerifier.bindPoint(t: t, pCnt: pCnt, pHashes, pKinds, fCnt: fCnt, fKinds, fHashes, structNode: structNode, &env)
+        let totalPts: usize = 512 +% (pLenBox[0] as usize)
+        for t in 0..totalPts {
+            ProtocolAxiomVerifier.bindPoint(t: t, pHashes, pKinds, fKinds, fHashes, pool, meta4, &env)
             ProtocolAxiomVerifier.checkPoint(src, tokens, ast, extra, moduleRoot: moduleRoot, meta: meta, env, &stats)
         }
         if stats[0] == 0 {

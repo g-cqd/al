@@ -169,6 +169,9 @@ pub struct LlvmAstHelpers {
             return
         }
         bst[33 +% d] = (AstArena.nodeA(ast, deferNode) & 0x7FFF_FFFF) | ((AstArena.nodeAux(ast, deferNode) & 1) << 31)
+        if bst.count >= 232 {
+            bst[216 +% d] = AstArena.nodeB(ast, deferNode)
+        }
         bst[32] = (d +% 1) as u32
     }
 
@@ -326,7 +329,9 @@ pub struct LlvmAstHelpers {
         arm: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> u32 {
         let poff = AstArena.nodeA(ast, arm) as usize
-        let pn = AstArena.nodeAux(ast, arm) as usize
+        let rawAux: u32 = AstArena.nodeAux(ast, arm)
+        let pn = (rawAux & 0xFF) as usize
+        let hasGuard: bool = (rawAux & 0x100) != 0
         let lHit: u32 = LlvmBuilder.nextLabel(&bst)
         let lNext: u32 = LlvmBuilder.nextLabel(&bst)
         let mSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i1())
@@ -346,6 +351,13 @@ pub struct LlvmAstHelpers {
             if poff +% j2 < extra.count {
                 LlvmAstHelpers.bindSwitchArmPayload(src, tokens, ast, extra, patN: extra[poff +% j2], scrut: scrut, &lvars, &ir, &bst)
             }
+        }
+        if hasGuard && poff +% pn < extra.count {
+            let gv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, extra[poff +% pn], &ir, &bst, &cpool)
+            let gBool: LlvmVal = LlvmBuilder.coerce(&ir, &bst, gv, to: LlvmTy.i1())
+            let lGuardOk: u32 = LlvmBuilder.nextLabel(&bst)
+            LlvmBuilder.conditionBranch(&ir, &bst, gBool, thenL: lGuardOk, elseL: lNext)
+            LlvmBuilder.label(&ir, &bst, lGuardOk)
         }
         lNext
     }

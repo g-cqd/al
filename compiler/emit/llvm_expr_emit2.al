@@ -17,6 +17,7 @@ use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_pco
+use compiler.emit.llvm_pco_monoid
 use compiler.emit.llvm_raii
 use compiler.emit.llvm_str_ops
 use compiler.emit.llvm_str_ops2
@@ -222,15 +223,10 @@ pub struct LlvmExprEmit2 {
         if l.ty.id >= 2 && l.ty.id <= 5 && r.ty.id >= 2 && r.ty.id <= 5 {
             return LlvmBuilder.binopNuw(&ir, &bst, l, r)
         }
-        (LlvmTy.isSigned(l.ty) && LlvmTy.isSigned(r.ty) && l.ty.id != 17 && r.ty.id != 17)
-        ? LlvmBuilder.binopNsw(&ir, &bst, l, r)
-        : LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        (LlvmTy.isSigned(l.ty) && LlvmTy.isSigned(r.ty) && l.ty.id != 17 && r.ty.id != 17) ? LlvmBuilder.binopNsw(&ir, &bst, l, r) : LlvmVal(reg: 0, ty: LlvmTy.voidType())
     }
 
-    private static fun tryEmitPcoBinOp(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, op: u32, node: u32, l: LlvmVal, r: LlvmVal,
-        ir: inout Span<u64>, bst: inout Span<u32>
-    ) -> LlvmVal {
+    private static fun tryEmitPcoBinOp(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, op: u32, node: u32, l: LlvmVal, r: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let isCt: bool = bst.count >= 82 && bst[81] != 0
         let egV: LlvmVal = LlvmPco.tryFoldEgraphIdentity(src, tokens, ast, op: op, node: node, l: l, r: r, isCtFn: isCt, &ir, &bst)
         if egV.ty.id != 0 {
@@ -239,7 +235,10 @@ pub struct LlvmExprEmit2 {
         if op == 52 && !isCt {
             return LlvmExprEmit2.tryEmitNoWrapAdd(l: l, r: r, &ir, &bst)
         }
-        op == 55 ? LlvmPco.tryEmitNarrowBarrett(src, tokens, ast, node: node, l: l, &ir, &bst) : LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        if op == 55 {
+            return LlvmPco.tryEmitNarrowBarrett(src, tokens, ast, node: node, l: l, &ir, &bst)
+        }
+        op == 56 ? LlvmPcoMonoid.tryEmitTheoryMod(src, tokens, ast, node: node, l: l, r: r, isCtFn: isCt, &ir, &bst) : LlvmVal(reg: 0, ty: LlvmTy.voidType())
     }
 
     pub static fun finishBinaryOp(

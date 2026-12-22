@@ -23,27 +23,30 @@ pub struct AstExprParser {
         AstTypeParser.parseType(src, tokens, &ast, &st)
     }
 
+    private static fun parseOneCallArg(
+        _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>
+    ) -> u32 {
+        var isMut: u32 = AstTypeParser.parseExclusiveArgPrefix(src, tokens, &st)
+        var labelToken: u32 = 0
+        if isMut == 0 && tokenKind(AstArena.cur(tokens, st)) == 25 && tokenKind(AstArena.peek(tokens, st, 1)) == 41 {
+            labelToken = AstArena.bump(tokens, &st) +% 1
+            let _c: u32 = AstArena.bump(tokens, &st)
+            isMut = AstTypeParser.parseExclusiveArgPrefix(src, tokens, &st)
+        }
+        if tokenKind(AstArena.cur(tokens, st)) == 11 && tokenKind(AstArena.peek(tokens, st, 1)) == 25 {
+            let _lk: u32 = AstArena.bump(tokens, &st)
+        }
+        let val: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
+        AstArena.alloc(&ast, &st, kind: AstKind.callArgument(), aux: isMut, tok: labelToken, a: val, b: 0)
+    }
+
     private static fun parseCallArguments(
-        _ src: Span<u8>,
-        _ tokens: Span<u64>,
-        ast: inout Span<u32>,
-        extra: inout Span<u32>,
-        st: inout Span<u32>
+        _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>
     ) -> u32 {
         var args = Span<u32>(stack: 32)
         var n: usize = 0
         for tokenKind(AstArena.cur(tokens, st)) != 36 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
-            var isMut: u32 = AstTypeParser.parseExclusiveArgPrefix(src, tokens, &st)
-            var labelToken: u32 = 0
-            if isMut == 0 && tokenKind(AstArena.cur(tokens, st)) == 25 && tokenKind(AstArena.peek(tokens, st, 1)) == 41 {
-                labelToken = AstArena.bump(tokens, &st) +% 1
-                let _c: u32 = AstArena.bump(tokens, &st)
-                isMut = AstTypeParser.parseExclusiveArgPrefix(src, tokens, &st)
-            }
-            let val: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
-            let argumentNode: u32 = AstArena.alloc(
-                &ast, &st, kind: AstKind.callArgument(), aux: isMut, tok: labelToken, a: val, b: 0
-            )
+            let argumentNode: u32 = AstExprParser.parseOneCallArg(src, tokens, &ast, &extra, &st)
             if n < args.count {
                 args[n] = argumentNode
                 n +%= 1

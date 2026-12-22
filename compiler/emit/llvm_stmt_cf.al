@@ -276,6 +276,18 @@ pub struct LlvmStmtCf {
         LlvmBuilder.label(&ir, &bst, meta[2])
     }
 
+    /// Binds an error-inspecting `defer { err in ... }` local variable when `isError` is true and slot `216+idx` is non-zero.
+    pub static fun maybeBindDeferErr(
+        _ src: Span<u8>, _ tokens: Span<u64>, isError: bool, idx: u32,
+        lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
+    ) {
+        let errBindTok: u32 = (isError && bst.count >= 232) ? bst[216 +% (idx as usize)] : 0
+        if errBindTok != 0 {
+            let ev: LlvmVal = LlvmObjOps.loadError(&ir, &bst)
+            LlvmObjOps.lvarBindSSAOwner(src, tokens, errBindTok, ev, ownerToken: bst[80], &lvars, &bst)
+        }
+    }
+
     /// Emits the terminator for a `try`-defer cleanup stub (branches to `catch` or returns error).
     pub static fun finishTryDeferStub(catchTag: u32, ir: inout Span<u64>, bst: inout Span<u32>) {
         if catchTag != 0 {

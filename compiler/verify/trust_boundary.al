@@ -9,6 +9,113 @@ use compiler.ast.arena
 use compiler.lexer.lexer
 use compiler.parser.cursor
 
+/// Stateless `proven mod` unsafe-effect audit helper.
+pub struct UnsafeEffectAudit {
+    private static fun hasPointerParam(_ toks: Span<u64>, startIdx: usize, endIdx: usize) -> bool {
+        for k in startIdx..endIdx {
+            if tokenKind(toks[k]) == 54 {
+                return true
+            }
+        }
+        false
+    }
+
+    private static fun scanSpecUnsafeEffect(_ src: Span<u8>, _ toks: Span<u64>, specLb: usize, outEnd: inout Span<u32>) -> u32 {
+        var depth: u32 = 1
+        var hasEffects = false
+        var hasUnsafeEff = false
+        var i: usize = specLb +% 1
+        for i < toks.count && depth > 0 limit 512 {
+            let kind: u8 = tokenKind(toks[i])
+            if kind == 33 || kind == 34 {
+                depth = kind == 33 ? (depth +% 1) : (depth -% 1)
+            } else if depth == 1 && kind == 25 {
+                hasEffects = hasEffects || AstArena.tokenMatches(src, toks[i], b"effects")
+                hasUnsafeEff = hasUnsafeEff || AstArena.tokenMatches(src, toks[i], b"unsafe")
+            }
+            i +%= 1
+        }
+        outEnd[0] = i as u32
+        (hasEffects && !hasUnsafeEff) ? 1 : 0
+    }
+
+    private static fun bodyHasRawUnsafeBlock(_ src: Span<u8>, _ toks: Span<u64>, bodyLb: usize, outEnd: inout Span<u32>) -> bool {
+        var depth: u32 = 1
+        var hit = false
+        var i: usize = bodyLb +% 1
+        for i < toks.count && depth > 0 limit 2048 {
+            let kind: u8 = tokenKind(toks[i])
+            if kind == 33 || kind == 34 {
+                depth = kind == 33 ? (depth +% 1) : (depth -% 1)
+            } else if kind == 25 && AstArena.tokenMatches(src, toks[i], b"unsafe") && i +% 1 < toks.count && tokenKind(toks[i +% 1]) == 33 {
+                hit = true
+            }
+            i +%= 1
+        }
+        outEnd[0] = i as u32
+        hit
+    }
+
+    private static fun skipToParamEnd(_ toks: Span<u64>, funIdx: usize, outHasPtr: inout Span<u32>) -> usize {
+        var j: usize = funIdx +% 1
+        for j < toks.count && tokenKind(toks[j]) != 35 && tokenKind(toks[j]) != 33 && tokenKind(toks[j]) != 0 limit 32 {
+            j +%= 1
+        }
+        let pStart: usize = j
+        for j < toks.count && tokenKind(toks[j]) != 36 && tokenKind(toks[j]) != 0 limit 128 {
+            j +%= 1
+        }
+        outHasPtr[0] = (pStart < j && UnsafeEffectAudit.hasPointerParam(toks, startIdx: pStart, endIdx: j)) ? 1 : 0
+        j
+    }
+
+    private static fun isSpecOpen(_ src: Span<u8>, _ toks: Span<u64>, j: usize) -> bool {
+        tokenKind(toks[j]) == 25 && AstArena.tokenMatches(src, toks[j], b"spec") && j +% 1 < toks.count && tokenKind(toks[j +% 1]) == 33
+    }
+
+    private static fun checkFunSpecUnsafe(
+        _ src: Span<u8>, _ toks: Span<u64>, funIdx: usize, nextOut: inout Span<u32>
+    ) -> u32 {
+        var ptrBox = Span<u32>(stack: 1)
+        var j: usize = UnsafeEffectAudit.skipToParamEnd(toks, funIdx: funIdx, &ptrBox)
+        var endBox = Span<u32>(stack: 1)
+        for j < toks.count && tokenKind(toks[j]) != 33 && tokenKind(toks[j]) != 0 limit 64 {
+            if UnsafeEffectAudit.isSpecOpen(src, toks, j: j) {
+                let restricted: u32 = UnsafeEffectAudit.scanSpecUnsafeEffect(src, toks, specLb: j +% 1, &endBox)
+                let bodyIdx = endBox[0] as usize
+                let bad: bool = ptrBox[0] != 0 && restricted != 0 && bodyIdx < toks.count && tokenKind(toks[bodyIdx]) == 33
+                    && UnsafeEffectAudit.bodyHasRawUnsafeBlock(src, toks, bodyLb: bodyIdx, &endBox)
+                nextOut[0] = endBox[0]
+                return bad ? 1 : 0
+            }
+            j +%= 1
+        }
+        nextOut[0] = j as u32
+        0
+    }
+
+    /// Rejects `unsafe { ... }` blocks on raw-pointer parameters when `spec { effects ... }` omits `unsafe`.
+    pub static fun checkFileUnsafeEffects(_ src: Span<u8>, _ toks: Span<u64>) -> u32 {
+        var errs: u32 = 0
+        var i: usize = 0
+        var nextBox = Span<u32>(stack: 1)
+        for i < toks.count limit 16_384 {
+            let kind: u8 = tokenKind(toks[i])
+            if kind == 0 {
+                break
+            }
+            if kind == 4 {
+                errs +%= UnsafeEffectAudit.checkFunSpecUnsafe(src, toks, funIdx: i, &nextBox)
+                let nxt = nextBox[0] as usize
+                i = nxt > i ? nxt : (i +% 1)
+            } else {
+                i +%= 1
+            }
+        }
+        errs
+    }
+}
+
 /// Stateless cross-module `proven mod` import trust checker.
 pub struct TrustBoundary {
     private static fun hashModSeg(_ src: Span<u8>, tok: u64, isFirst: bool, hIn: u64) -> u64 {
@@ -98,19 +205,14 @@ pub struct TrustBoundary {
         uCnt
     }
 
-    /// Rejects any `proven mod` that directly imports a non-`proven` module in the compilation unit.
+    /// Rejects any `proven mod` that directly imports a non-`proven` module OR executes an `unsafe { ... }`
+    /// block on a raw-pointer parameter inside a function whose `spec { effects ... }` omits `unsafe`.
     pub static fun checkProvenImports(
         fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>
     ) -> u32 {
-        if fileCount <= 1 {
-            return 0
-        }
         var unproved = Span<u64>(stack: 256)
         var isProv = Span<u8>(stack: 512)
         let uCnt: usize = TrustBoundary.collectUnproved(fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, &isProv, &unproved)
-        if uCnt == 0 {
-            return 0
-        }
         var errs: u32 = 0
         for idx in 0..fileCount {
             let fi = order[idx] as usize
@@ -118,8 +220,11 @@ pub struct TrustBoundary {
             let tO = fileMeta[idx *% 8] as usize
             let fSrc: Span<u8> = srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))]
             let fToks: Span<u64> = tokPool[tO..(tO +% (fileMeta[idx *% 8 +% 1] as usize))]
-            if idx < isProv.count && isProv[idx] != 0 && TrustBoundary.hasUnprovedImport(fSrc, fToks, unproved, uCnt: uCnt) {
-                errs +%= 1
+            if idx < isProv.count && isProv[idx] != 0 {
+                if uCnt > 0 && TrustBoundary.hasUnprovedImport(fSrc, fToks, unproved, uCnt: uCnt) {
+                    errs +%= 1
+                }
+                errs +%= UnsafeEffectAudit.checkFileUnsafeEffects(fSrc, fToks)
             }
         }
         errs

@@ -74,6 +74,84 @@ pub struct LlvmSpecGuard {
         }
     }
 
+    private static fun isIdentSubOne(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, identHash: u32) -> bool {
+        if AstArena.nodeKind(ast, node) != AstKind.binary() {
+            return false
+        }
+        let op: u32 = AstArena.nodeAux(ast, node)
+        if op != 53 && op != 58 {
+            return false
+        }
+        let l: u32 = AstArena.nodeA(ast, node)
+        let r: u32 = AstArena.nodeB(ast, node)
+        AstArena.nodeKind(ast, l) == AstKind.ident() && AstArena.nodeKind(ast, r) == AstKind.intLiteral()
+            && LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, l)) == identHash
+            && AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, r) as usize], b"1")
+    }
+
+    private static fun isDoubleMulPair(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, litN: u32, idN: u32, outHash: inout Span<u32>) -> bool {
+        if AstArena.nodeKind(ast, litN) != AstKind.intLiteral() || AstArena.nodeKind(ast, idN) != AstKind.ident() {
+            return false
+        }
+        if !AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, litN) as usize], b"2") {
+            return false
+        }
+        outHash[0] = LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, idN))
+        outHash[0] != 0
+    }
+
+    private static fun isDoubleOfIdent(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, outHash: inout Span<u32>) -> bool {
+        if AstArena.nodeKind(ast, node) != AstKind.binary() {
+            return false
+        }
+        let op: u32 = AstArena.nodeAux(ast, node)
+        if op != 54 && op != 59 {
+            return false
+        }
+        let l: u32 = AstArena.nodeA(ast, node)
+        let r: u32 = AstArena.nodeB(ast, node)
+        LlvmSpecGuard.isDoubleMulPair(src, tokens, ast, litN: l, idN: r, &outHash)
+            || LlvmSpecGuard.isDoubleMulPair(src, tokens, ast, litN: r, idN: l, &outHash)
+    }
+
+    private static fun tryRecordPow2Fact(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, lhs: u32, rhs: u32, bst: inout Span<u32>) {
+        if AstArena.nodeKind(ast, rhs) != AstKind.intLiteral()
+            || !AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, rhs) as usize], b"0")
+            || AstArena.nodeKind(ast, lhs) != AstKind.binary() || AstArena.nodeAux(ast, lhs) != 65 {
+            return
+        }
+        let aL: u32 = AstArena.nodeA(ast, lhs)
+        if AstArena.nodeKind(ast, aL) != AstKind.ident() {
+            return
+        }
+        let ch: u32 = LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, aL))
+        if ch != 0 && LlvmSpecGuard.isIdentSubOne(src, tokens, ast, node: AstArena.nodeB(ast, lhs), identHash: ch) {
+            bst[232] = ch
+        }
+    }
+
+    /// Records Theory-Opt `T4c` (`(cap & (cap - 1)) == 0`) and `T2a` (`x < 2 * m`) facts from `requires` clauses into `bst[232..235]`.
+    private static fun recordAlgebraicModFact(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, exprN: u32, isCtFn: bool, bst: inout Span<u32>
+    ) {
+        if isCtFn || bst.count < 236 || exprN == 0 || AstArena.nodeKind(ast, exprN) != AstKind.binary() {
+            return
+        }
+        let opKind: u8 = tokenKind(tokens[AstArena.nodeToken(ast, exprN) as usize])
+        let lhs: u32 = AstArena.nodeA(ast, exprN)
+        let rhs: u32 = AstArena.nodeB(ast, exprN)
+        if opKind == 48 {
+            LlvmSpecGuard.tryRecordPow2Fact(src, tokens, ast, lhs: lhs, rhs: rhs, &bst)
+            return
+        }
+        var mh = Span<u32>(stack: 1)
+        if opKind == 45 && AstArena.nodeKind(ast, lhs) == AstKind.ident()
+            && LlvmSpecGuard.isDoubleOfIdent(src, tokens, ast, node: rhs, &mh) {
+            bst[233] = LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, lhs))
+            bst[234] = mh[0]
+        }
+    }
+
     private static fun recordUpperBound(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, exprN: u32, isCtFn: bool, bst: inout Span<u32>
     ) {
@@ -145,7 +223,11 @@ pub struct LlvmSpecGuard {
         _ syms: Span<u64>, _ lvars: Span<u64>, exprN: u32, isCtFn: bool,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) {
-        if bst[3] != 0 || !LlvmSpecGuard.isSafeAtomicPred(src, tokens, ast, exprN, isCtFn: isCtFn) {
+        if bst[3] != 0 {
+            return
+        }
+        LlvmSpecGuard.recordAlgebraicModFact(src, tokens, ast, exprN: exprN, isCtFn: isCtFn, &bst)
+        if !LlvmSpecGuard.isSafeAtomicPred(src, tokens, ast, exprN, isCtFn: isCtFn) {
             return
         }
         LlvmSpecGuard.recordUpperBound(src, tokens, ast, exprN: exprN, isCtFn: isCtFn, &bst)
