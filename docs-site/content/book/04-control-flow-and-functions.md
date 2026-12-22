@@ -62,7 +62,7 @@ pub fun severityCode(_ level: LogLevel) -> u32 {
 
 `al` provides half-open range loops (`for i in 0..n`) and condition loops (`for cond limit N` / `while cond limit N`).
 
-Adding `limit N` guarantees static termination — FormalSAT verifies the loop never exceeds `N` iterations, preventing infinite-loop DoS bugs in parsers and network handlers:
+Adding `limit N` bounds loop iteration count explicitly, preventing unbounded loops in parsers and network handlers:
 
 ```al
 pub fun findByte(_ data: Span<u8>, target: u8) -> usize {
@@ -116,19 +116,16 @@ pub fun processBuffer(bytes: usize) spec { effects unsafe } {
 }
 ```
 
-2. **Error-only `defer(on_error)` and error-inspecting `defer { error in ... }`** — inspect whether the scope exited normally or threw an error:
+2. **Error-only `defer(on_error) { ... }`** — executes only when the enclosing throwing scope exits via `throw`:
 
 ```al
 pub fun commitStep(_ shouldFail: bool, log: inout Span<u32>) throws(StepError) {
-    defer { error in
-        if let error {
-            log[1] = 1
-        } else {
-            log[0] = 1
-        }
-    }
+    defer { log[0] = 1 }            // Runs on every exit
+    defer(on_error) { log[1] = 1 }  // Runs ONLY when throwing
     if shouldFail { throw .aborted }
 }
 ```
+
+*(Note: error-binding `defer { error in ... }` is tracked in `docs/IMPLEMENTATION_GAPS.md`.)*
 
 3. **Automatic Linear Auto-Release:** Any `linear struct` implementing `pub consuming fun release()` (or `pub async consuming fun release()`) is released automatically in reverse LIFO order at scope exit — you do **not** need manual `defer { x.release() }` boilerplate!

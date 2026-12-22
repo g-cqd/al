@@ -1,6 +1,6 @@
-# Official `al` Style Guide & `al-style` Reference
+# Official `al` Style Guide & Formatter/Linter Reference
 
-This document defines the canonical style, modular structure, and documentation conventions for `al` code across `compiler/`, `std/`, `examples/`, and user packages. Formatting and linting are enforced by the `proven` pure-`al` `al-style` engine (`al format` and `al lint`).
+This document defines the canonical style, modular structure, and documentation conventions for `al` code across `compiler/`, `std/`, `examples/`, and user packages. Formatting and linting are enforced by the `proven` pure-`al` formatter and linter (`al format` and `al lint`).
 
 All formatting and linting modules (`compiler/lint/{format_helpers,format_semi,style_directives,formatter,style_config,style_linter}.al`) are written in `proven` pure `al` and share a single `.al-style.toml` configuration schema so formatting and linting stay consistent.
 
@@ -9,13 +9,13 @@ All formatting and linting modules (`compiler/lint/{format_helpers,format_semi,s
 ## 1. Quick Start
 
 ```bash
-al style check <file_or_dir>...                  # CI gate: verify formatting + all lint rules
-al style check --strict <file_or_dir>...         # Strict CI gate (also requires `-- <reason>` on directives)
-al style format -i <file_or_dir>...              # Format in-place (omit -i for stdout; --check for CI)
-al style lint [--strict] [--config f] <paths>... # Run unified lint rules only
-al style fix <file_or_dir>...                    # Format in-place, then report remaining lint issues
-al format -i <file_or_dir>...                    # Shorthand for `al style format`
+al format -i <file_or_dir>...         # Format in-place (omit -i for stdout)
+al format --check <file_or_dir>...    # CI gate: exit non-zero if any file needs formatting
+al lint <file_or_dir>...              # Run unified lint rules (500-line ceiling, complexity, naming)
+al lint --auto <file.al>              # Lint a file along with its transitive imports
 ```
+
+*(Note: a unified `al style <check|format|lint|fix>` wrapper alias is tracked in [`IMPLEMENTATION_GAPS.md`](IMPLEMENTATION_GAPS.md); use `al format` and `al lint` directly today.)*
 
 ---
 
@@ -81,31 +81,28 @@ strict = false
 - **`UpperCamelCase`** for `struct`, `enum`, `actor`, `trait`, and `protocol` types.
 - **FFI & C-ABI boundaries:**
   - `native fun` declarations mirror the foreign C/POSIX symbol name verbatim (exempt from `lowerCamelCase`).
-  - Exported C-ABI entry points (`al_*` in bootstrap/C-interop layers) should keep a thin, cleanly formatted `al` wrapper delegating to an idiomatic `UpperCamelCase.lowerCamelCase` implementation (e.g. `pub fun al_format_source(...) -> usize { AlFormatter.formatSource(...) }`).
+  - Exported C-ABI entry points (`al_*` in compiler/C-interop layers) should keep a thin, cleanly formatted `al` wrapper delegating to an idiomatic `UpperCamelCase.lowerCamelCase` implementation (e.g. `pub fun al_format_source(...) -> usize { AlFormatter.formatSource(...) }`).
   - Group `native fun` declarations together at the top of the module right after `use` imports with explicit parameter labels (`_`) and exact fixed-width C types (`i32`, `i64`, `u64`, `usize`, `Str`).
 
 ### Constants (`pub static let`), Computed Properties & Contextual Leading-Dot Sugar
-- **Constants:** Prefer `pub static let name: T = <expr>` for compile-time constants on types rather than zero-argument getter functions (`pub fun name() -> T { ... }`). `AlDoc` and `AlLSP` surface them as `.constant` entries with their values and types, and LLVM/C11 fold them directly at call sites.
+- **Constants:** Prefer `pub static let name: T = <expr>` for compile-time constants on types rather than zero-argument getter functions (`pub fun name() -> T { ... }`). `al doc` and `al lsp` surface them as `.constant` entries with their values and types, and LLVM/C11 fold them directly at call sites.
 - **Computed properties (`pub var` / `pub static var`):** Prefer `pub var prop: T { ... }` for O(1) pure queries (`isEmpty`, `area`, `midX`, `usedBytes`, `satisfied`, `marginOfError95`) and `pub static var preset: Self { ... }` for default/preset instances (`Point2D.zero`, `UITheme.darkPalette`, `CivilDate.unixEpoch`).
 - **Contextual leading-dot syntax (`.(...)`, `.prop`, `.method(...)`) & type inference:** Never repeat a type name on both sides of `=` when it is already obvious from the RHS or LHS:
   - Prefer `var buf = Span<u64>(stack: 128)` or `var buf: Span<u64> = .(stack: 128)` instead of `var buf: Span<u64> = Span<u64>(stack: 128)`
   - `let r: Rect = .(x: 0.0, y: 0.0, width: 100.0, height: 40.0)` instead of `let r: Rect = Rect(...)`
   - `let p: Point2D = .zero`, `let cfg: BenchConfig = .fast()`, `if mode == .active { ... }`
-- **Testing idioms (`suite` + `expect` / `require` / `expectTrap`):** Always write tests using `expect(cond[, "msg"])`, `require(cond[, "msg"])`, and `expectTrap { ... }` rather than coalescing assertions into a trailing `a && b && c` boolean return. `expect(...)` accumulates multiple failures per test and prints exact `[left=..., right=...]` operand diagnostics.
+- **Testing idioms (`suite` + `expect` / `require`):** Always write tests using `expect(cond[, "msg"])` and `require(cond[, "msg"])` rather than coalescing assertions into a trailing `a && b && c` boolean return. `expect(...)` accumulates multiple failures per test and prints exact `[left=..., right=...]` operand diagnostics. *(Note: `expectTrap { ... }` is planned — see [`IMPLEMENTATION_GAPS.md`](IMPLEMENTATION_GAPS.md).)*
 
-### Documentation, Tone, Wiki-Links & Runnable Examples (`al doc`)
+### Documentation, Tone, Wiki-Links & Examples (`al doc`)
 - **Factual, calm prose (MDN / Swift DocC / Rustdoc / Go Doc style):** Write clear, objective, present-tense technical prose across both public (`///`) and internal (`//`) comments. Do not use exclamation marks (`!`) or promotional phrasing in comments.
   - Begin every `///` block with a concise one-sentence summary of what the symbol represents or does.
   - Follow with concrete details where relevant: complexity, thread-safety, ownership/linearity, preconditions, postconditions, invariants, and error conditions.
   - Keep internal (`//`) comments focused on invariants, bit layouts, memory safety, and non-obvious design trade-offs rather than restating obvious code.
-- **`///` doc comments** are required on all `pub` declarations in `std/` (configured via `std/.al-style.toml` and enforced by `al doc`) and recommended everywhere else.
-- Document struct/actor fields, enum cases, and protocol requirements with `///` directly above each member — `AlDoc` attaches member summaries to the owning type's member table without inheriting type docs.
+- **`///` doc comments** are required on all `pub` declarations in `std/` (configured via `std/.al-style.toml` and audited by `al doc`) and recommended everywhere else.
+- Document struct/actor fields, enum cases, and protocol requirements with `///` directly above each member — `al doc` attaches member summaries to the owning type's member table without inheriting type docs.
 - Use structured tags where helpful: `@param name description`, `@returns description`, `@throws ErrorType description`, `@see QualifiedName`, `@note ...`, and `@warning ...`.
-- Cross-link types, methods, constants, fields, and enum cases with **`[[Symbol]]`** (e.g. `[[CheckedMath.divide]]` or `[[MathError.divisionByZero]]`). `al doc <dir> --check` fails on any broken `[[Symbol]]` or `@see` reference.
-- Embed **runnable doc examples** in fenced ` ```al ` blocks inside `///` comments. Both `al test` and `al doc <dir> --check` type-check (under `safe` policy) and execute every ` ```al ` block natively:
-  - ` ```al ` — type-checked and executed (trailing `bool` expression must evaluate to `true`).
-  - ` ```al no-run ` — type-checked only (for I/O, GPU, or non-deterministic snippets).
-  - ` ```al ignore ` — skipped by the doc runner (prose/pseudocode only).
+- Cross-link types, methods, constants, fields, and enum cases with **`[[Symbol]]`** (e.g. `[[CheckedMath.divide]]` or `[[MathError.divisionByZero]]`).
+- Embed clear, self-contained ` ```al ` examples inside `///` comments (` ```al no-run ` for I/O or non-deterministic snippets, ` ```al ignore ` for pseudocode). *(Automatic execution of ` ```al ` blocks in `al test` and broken `[[Symbol]]` checks in `al doc --check` are tracked in [`IMPLEMENTATION_GAPS.md`](IMPLEMENTATION_GAPS.md).)*
 - **`TODO` / `FIXME`** comments emit a `todo_comment` warning so unfinished work is never silently forgotten.
 
 ---

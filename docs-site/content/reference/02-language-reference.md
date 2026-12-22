@@ -1,6 +1,6 @@
 ---
 title: "Language Reference"
-summary: "Concise MDN-style reference tables for al primitive types, operators, keywords, module policies, spec clauses, Target facts, and built-in intrinsics."
+summary: "Concise MDN-style reference tables for al primitive types, operators, keywords, @derive macros, module policies, spec clauses, Target facts, and built-in intrinsics."
 order: 2
 part: "Language"
 ---
@@ -11,27 +11,27 @@ A dense, scannable reference for `al`'s type system, operators, keywords, formal
 
 | Type | Size | Description |
 | --- | --- | --- |
-| `u8`, `u16`, `u32`, `u64` | 1, 2, 4, 8 B | Unsigned fixed-width integers (`0 .. 2^N - 1`) |
-| `i8`, `i16`, `i32`, `i64` | 1, 2, 4, 8 B | Signed two's-complement integers (`-2^(N-1) .. 2^(N-1) - 1`) |
+| `u8`, `u16`, `u32`, `u64`, `u128` | 1, 2, 4, 8, 16 B | Unsigned fixed-width integers (`0 .. 2^N - 1`) |
+| `i8`, `i16`, `i32`, `i64`, `i128` | 1, 2, 4, 8, 16 B | Signed two's-complement integers (`-2^(N-1) .. 2^(N-1) - 1`) |
 | `usize`, `isize` | 4 or 8 B | Pointer-width unsigned/signed integers (`Target.pointerBits`) |
 | `f32`, `f64` | 4, 8 B | IEEE 754 binary32 / binary64 floating-point numbers |
 | `bool` | 1 B | Boolean (`true` or `false`); required by `if`, `while`, `&&`, `||` |
 | `void` | 0 B | Empty return type (omitted in idiomatic signatures) |
-| `Str` | 8 B | Immutable NUL-terminated UTF-8 string slice (compile-time `.count`, native `==`/`!=` & `switch`, `"\(expr)"` interpolation, `#"..."#` raw & `"""..."""` multiline strings) |
-| `Span<T>` | 16 B | Borrowed contiguous slice `(ptr, count)` with bounds-checked `xs[i]` and `.rawPtr` (`*T`) |
+| `Str` | 8 B | Immutable NUL-terminated UTF-8 string slice (compile-time `.count`, native `==`/`!=` & `switch`, `"\(expr)"` interpolation, `b"..."` byte literals, `#"..."#` raw & `"""..."""` multiline strings) |
+| `Span<T>` | 16 B | Borrowed contiguous slice `(ptr, count)` with bounds-checked `xs[i]`, stack allocation via `Span<T>(stack: N)`, and `.rawPtr` (`*T`) |
 | `*T`, `*void` | 8 B | Typed raw pointers (`let p: *T` read-only, `var p: *T` / `inout *T` writable; deref `*p` & index `p[i]` inside `unsafe { ... }`) |
 
 ## Operators
 
 | Category | Operators | Semantics |
 | --- | --- | --- |
-| Checked arithmetic | `+`, `-`, `*`, `/`, `%` | Traps on overflow/underflow/div-by-zero; verified safe by FormalSAT in `proven` modules |
+| Checked arithmetic | `+`, `-`, `*`, `/`, `%` | Checked integer/float arithmetic |
 | Wrapping arithmetic | `+%`, `-%`, `*%` | Explicit modular two's-complement arithmetic (`mod 2^N`) |
 | Bitwise & shifts | `&`, `|`, `^`, `<<`, `>>` | Bitwise AND, OR, XOR, left shift, right shift |
 | Comparison | `==`, `!=`, `<`, `<=`, `>`, `>=` | Evaluates to `bool` |
-| Logical | `&&`, `||`, `!` | Strict `bool`-only short-circuiting logic (linear values cannot be consumed on RHS) |
-| Assignment | `=`, `+=`, `-=`, `*=`, `/=`, `%=` | Mutates `var` bindings, `inout` parameters and `mutating` receivers |
-| Selection & casts | `cond ? a : b`, `expr as T` | Ternary expression and explicit numeric type cast |
+| Logical & spec | `&&`, `||`, `!`, `==>` | Strict `bool`-only short-circuiting logic; `==>` logical implication in `spec` clauses |
+| Assignment | `=`, `+=`, `-=`, `*=`, `/=`, `%=`, `+%=`, `-%=`, `*%=`, `<<=`, `>>=`, `|=`, `&=`, `^=` | Mutates `var` bindings, `inout` parameters and `mutating` receivers |
+| Selection, casts & sugar | `cond ? a : b`, `expr as T`, `.(...)` | Ternary expression, explicit numeric cast, and contextual leading-dot construction |
 | Ranges | `a..b` | Half-open range `[a, b)` for `for i in a..b` loops |
 
 ## Keywords
@@ -40,24 +40,22 @@ A dense, scannable reference for `al`'s type system, operators, keywords, formal
 | --- | --- |
 | Modules & visibility | `mod`, `use`, `pub`, `private`, `local` |
 | Declarations | `struct`, `linear`, `enum`, `linear enum`, `case`, `protocol`, `associatedtype`, `extend`, `actor`, `global`, `session`, `fun`, `init`, `macro`, `type`, `native` |
-| Bindings & ownership | `let`, `var`, `static`, `mutating`, `consuming`, `borrowing`, `inout`, `consume`, `self`, `Self`, `threadlocal` |
+| Bindings & ownership | `let`, `var`, `static`, `mutating`, `consuming`, `borrowing`, `inout`, `consume`, `self`, `Self` |
 | Control flow | `if`, `else`, `guard`, `for`, `in`, `while`, `limit`, `switch`, `default`, `return`, `break`, `continue`, `defer`, `on_error` |
 | Error handling | `throws`, `throw`, `try`, `do`, `catch` |
-| Concurrency | `async`, `await`, `isolated`, `nonisolated`, `concurrent` |
+| Concurrency | `async`, `await`, `for await`, `isolated`, `nonisolated`, `concurrent` |
 | Policies & verification | `draft`, `safe`, `proven`, `sealed`, `spec`, `requires`, `ensures`, `invariant`, `effects`, `ghost`, `unsafe` |
-| Testing & literals | `suite`, `test`, `expect`, `require`, `expectTrap`, `true`, `false`, `nil`, `as`, `is`, `where` |
+| Testing & literals | `suite`, `test`, `expect`, `require`, `true`, `false`, `nil`, `as`, `is`, `where` |
 
-## Unified `@Name` Macros & Dynamic APIs
+## Compile-Time Derives & Annotations (`al expand`)
 
-All attached and freestanding macros share unified `@Name` syntax (leaving `#` strictly for compile-time `#param` values). Macros expand into plain `al` AST before type-checking and `FormalSAT` verification, and can be inspected with `al expand <file.al>`.
+Compile-time synthesis expands into plain `al` code before verification and codegen, and can be inspected with `al expand --auto <file.al>`:
 
-| Form | Syntax | Meaning |
+| Form | Syntax | Status / Meaning |
 | --- | --- | --- |
-| Observation | `@Observable`, `@Observable(.notifying)`, `@ObservationIgnored` | Generates inline dirty-mask + version tracking (`obs_revision`, `obs_dirty`) with opt-in subscriber hook |
-| Property wrappers | `@propertyWrapper`, `@Boxed<T>` | Lowers stored fields to `_prop` backing storage, `wrappedValue` accessors, and optional `$prop` projected value |
-| Synthesis | `@Equatable`, `@Hashable`, `@OptionSet`, `@CaseIterable`, `@Codable` | Tier-0 hygienic conformance synthesis checked & verified as plain `al` |
-| Dynamic & DSL | `@dynamicMemberLookup`, `@dynamicCallable`, `callAsFunction`, `@resultBuilder` | String & typed KeyPath (`lens[\Type.x]`, `lens[\.x]`) lookup, callable structs, and declarative builders |
-| Declarative & Sandbox | `macro name(a, b) = expr`, `macro fun f(...) -> T`, `@url(...)`, `@expect(...)`, `@require(...)` | Tier-0 expression macros and Tier-1 pure, fuel-bounded, memoized procedural sandbox macros |
+| Value & schema derives | `@derive(Equatable, Hashable, Codable, Observable)` | **Shipped:** synthesizes structural equality, hashing, field-keyed `Codable` (`@field(N)`), and inline dirty-mask observation (`@ObservationIgnored`) |
+| Property wrappers | `@propertyWrapper` | **Shipped:** backing storage & `wrappedValue` lowering |
+| Planned macros & DSLs | `macro name(a) = expr`, `macro fun`, `@resultBuilder`, `@OptionSet`, `@CaseIterable`, `@dynamicMemberLookup` | **Tracked in `docs/IMPLEMENTATION_GAPS.md`:** syntax parses in `al check`; runtime expansion/lowering is in progress |
 
 ## Receivers, Parameter Modes & Computed Properties
 
@@ -83,20 +81,20 @@ Computed properties are members without storage: `var area: f32 { self.width * s
 | --- | --- | --- |
 | Draft | `draft mod name` | Type-checked; relaxed verification for early experiments |
 | Safe *(default)* | `mod name` / `safe mod name` | Memory, linear ownership, and `effects unsafe` isolation enforced |
-| Proven | `proven mod name` | Every arithmetic, bounds, and `spec` obligation proven by FormalSAT/IC3 |
-| Sealed | `sealed mod name` | Full `proven` proofs + strict cryptographic/security audit surface |
+| Proven | `proven mod name` | Formal `spec` verification and RUP proof checking via `al verify` |
+| Sealed | `sealed mod name` | Full `proven` proofs + strict cryptographic/security audit surface (`--certify-rup`, `--cert-ct`) |
 
 ## `spec` Clauses & Effect Tags
 
 | Clause / Effect | Syntax | Meaning |
 | --- | --- | --- |
-| Precondition | `requires <bool-expr>` | Assumed inside callee; proven at every call site |
-| Postcondition | `ensures <bool-expr>` | Proven on return (`result` binds the return value) |
-| Loop invariant | `invariant <bool-expr>` | Verified inductively across bounded loop iterations |
-| Default total | *(omitted)* | Pure/total function (`effects total` is redundant and omitted by `al style`) |
+| Precondition | `requires <bool-expr>` | Precondition assumed inside callee (call-site proof discharge tracked in `docs/SOUNDNESS_RECORD.md`) |
+| Postcondition | `ensures <bool-expr>` | Postcondition verified on return (`result` binds the return value) |
+| Loop invariant | `invariant <bool-expr>` | Loop/state invariant annotation (full inductive checking tracked in `docs/SOUNDNESS_RECORD.md`) |
+| Default total | *(omitted)* | Pure/total function (`effects total` is redundant and omitted by `al format`) |
 | `unsafe` | `effects unsafe` | Permits `UnsafeRawBuffer`, FFI `native fun`, and unchecked platform bridges |
 | `io<...>` | `effects io<window>`, `effects io<fs>`, `effects io<net>` | Scoped side-effect capability tag |
-| `constant_time` | `effects constant_time` | Audited for secret-independent control flow and memory access (`--strict-ct`) |
+| `constant_time` | `effects constant_time` | Audited for secret-independent control flow and memory access (`al cert-ct` / `--cert-ct`) |
 | `no_alloc` / `no_recursion` | `effects no_alloc, no_recursion` | Prohibits heap allocation or recursive call graphs |
 
 ## Compile-Time `Target` Facts
@@ -106,7 +104,7 @@ Computed properties are members without storage: `var area: f32 { self.width * s
 | `Target.os` | `.macOS`, `.iOS`, `.linux` | Compare with `==` / `!=` or exhaustive `switch Target.os` |
 | `Target.arch` | `.arm64`, `.x86_64`, `.wasm32` | Compare with `==` / `!=` or `switch Target.arch` |
 | `Target.pointerBits` | `64`, `32` | Compile-time integer constant |
-| `Target.isDebug` | `true`, `false` | Compile-time boolean constant (set by `--debug`) |
+| `Target.isDebug` | `true`, `false` | Compile-time boolean constant |
 | Constant selection | `static let isApple: bool = Target.os != .linux` | `if isApple { ... }` folds away untaken branches before codegen |
 
 ## Core Compiler Intrinsics & Standard Primitives
@@ -117,8 +115,8 @@ Computed properties are members without storage: `var area: f32 { self.width * s
 | `UnsafeRawBuffer` (`alloc`, `realloc`, `free`) & typed `*T` pointers | Checked-effect raw memory operations (`effects unsafe` / `unsafe { ... }`) |
 | `Simd2<f64>`, `Simd4<f32>`, `Simd16<u8>` (`al.std.intrinsics.simd`) | Portable hardware SIMD lanes (NEON / SSE / AVX / WASM) |
 | `Atomic<T>` (`al.std.concurrency.atomic`) | Hardware atomic load, store, fetch-add, compare-exchange |
-| `ConstantTime` (`al.std.crypto.constant_time`) | Side-channel-free select, compare, and `barrier` zeroization |
+| `ConstantTime` (`al.std.crypto.constant_time`) | Side-channel-free select, compare, wipe, and `barrier` zeroization |
 | `ObjCRuntime`, `ObjCObject`, `AutoreleaseScope` (`al.std.platform.objc`) | Image- & signature-verified Apple Objective-C bridge (folded out on Linux) |
-| `expect`, `require`, `expectTrap` (`al.std.testing.expect`) | Built-in test assertions with source diagnostics and leak/TSan support |
+| `expect`, `require` (`al.std.testing.expect`) | Built-in test assertions with source diagnostics |
 
 See also: [The al Book](/book/01-get-started/) and [Standard Library API Reference](/api/).

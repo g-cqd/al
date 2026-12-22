@@ -149,7 +149,7 @@ pub fun checkedOrDefault(_ value: u32) -> u32 {
 
 ## Specifications and Proofs
 
-Add a `spec` block whenever you want the compiler's `FormalSAT` verifier to prove preconditions (`requires`) and postconditions (`ensures`) across all inputs:
+Add a `spec` block whenever you want the compiler's built-in RUP formal verifier to check preconditions (`requires`) and postconditions (`ensures`) at compile time:
 
 ```al
 proven mod tour.verified

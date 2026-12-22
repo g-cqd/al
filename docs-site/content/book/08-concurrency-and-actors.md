@@ -1,11 +1,11 @@
 ---
 title: "Concurrency and Actors"
-summary: "Actors, global actors, isolated/nonisolated methods, async/await, async let, TaskGroup.run, actor reentrancy across await, atomics, and ThreadSanitizer."
+summary: "Actors, global actors, isolated/nonisolated methods, async/await, async let, TaskGroup.run, actor reentrancy across await, and lock-free atomics."
 order: 8
 part: "Concurrency"
 ---
 
-`al` delivers data-race-free concurrency by combining **actor isolation**, **structured concurrency (`async let` and `TaskGroup`)**, and **lock-free primitives (`Atomic`, `Mutex`, `Semaphore`)** — verified statically by the checker and dynamically with ThreadSanitizer (`--sanitize=thread`).
+`al` delivers data-race-free concurrency by combining **actor isolation**, **structured concurrency (`async let` and `TaskGroup`)**, and **lock-free primitives (`Atomic`, `Mutex`, `Semaphore`)** — enforced statically by the compiler's ownership and isolation checker.
 
 ## Actors & Isolation Boundaries
 
@@ -102,11 +102,13 @@ For wait-free counters, lock-free queues, and custom runtime schedulers, `al.std
 - **`Mutex`** & **`Semaphore`** (`std/concurrency/sync.al`) — OS-backed mutual exclusion and counting semaphores.
 - **`TaskSpy`** (`std/testing/task_spy.al`) — deterministic test double for verifying concurrent execution order without flaky sleeps.
 
-## Dynamic Verification with ThreadSanitizer
+## Testing Concurrent Code
 
-Run any test suite under Clang's ThreadSanitizer directly from the `al` CLI:
+Run concurrency tests directly with `al test --auto`:
 
 ```sh
-al test --sanitize=thread std/concurrency/
-al test --sanitize=thread --check-leaks src/server.al
+al test --auto std/concurrency/atomic.al
+al test --auto std/concurrency/task.al
 ```
+
+*(Note: dynamic `--sanitize=thread` (TSan) and `--check-leaks` CLI instrumentation flags are tracked in `docs/IMPLEMENTATION_GAPS.md`.)*

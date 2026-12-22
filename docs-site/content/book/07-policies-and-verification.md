@@ -1,11 +1,11 @@
 ---
 title: "Policies and Formal Verification"
-summary: "Progressive module policies (draft, safe, proven, sealed), spec contracts, FormalSAT & IC3, ghost parameters, counterexamples, and RUP certificates."
+summary: "Progressive module policies (draft, safe, proven, sealed), spec contracts, SAT/RUP proof certificates, ghost parameters, and post-RA constant-time certification."
 order: 7
 part: "Verification & Safety"
 ---
 
-Most languages force you to choose between fast iteration and formal rigor. `al` lets you **ratchet safety per module** using progressive module policies — and verifies safety properties directly inside the compiler with **FormalSAT** (bit-vector SAT/SMT) and **IC3** (inductive loop verification).
+Most languages force you to choose between fast iteration and formal rigor. `al` lets you **ratchet safety per module** using progressive module policies — and verifies `spec` contracts directly inside the pure-`al` compiler with built-in SAT/RUP proof checking (`compiler/verify/`).
 
 ## Module Safety Policies
 
@@ -14,17 +14,17 @@ Place an optional policy keyword before `mod` at the top of any file:
 | Policy | Purpose | What the Compiler Enforces |
 | --- | --- | --- |
 | `draft mod ...` | Rapid prototyping | Type checking and basic safety; verification warnings do not block execution |
-| `safe mod ...` *(default)* | Production application code | Strict memory & linear safety, `effects unsafe` isolation, checked arithmetic |
-| `proven mod ...` | High-assurance libraries & kernels | Every proof obligation (overflow, div-by-zero, bounds, `requires`/`ensures`/`invariant`) must be proven by FormalSAT/IC3 |
-| `sealed mod ...` | Security-critical & cryptographic boundaries | Full `proven` guarantees plus strict audit/export boundaries and constant-time checks |
+| `safe mod ...` *(default)* | Production application code | Static memory & linear safety, `effects unsafe` isolation, explicit `spec` verification |
+| `proven mod ...` | High-assurance libraries & kernels | Explicit `requires`/`ensures` contracts, bounded invariants, and protocol axioms verified with RUP proofs |
+| `sealed mod ...` | Security-critical & cryptographic boundaries | Full `proven` proofs + strict audit boundaries (`--certify-rup`, `--cert-ct`) |
 
 ## Writing `spec` Contracts
 
 Attach a `spec { ... }` block between a function's signature and body:
 
-- **`requires <expr>`** — Precondition callers must satisfy (checked at call sites and assumed inside the callee).
-- **`ensures <expr>`** — Postcondition proven to hold on return (`result` names the return value).
-- **`invariant <expr>`** — Loop or state invariant verified across iterations.
+- **`requires <expr>`** — Precondition assumed inside the callee.
+- **`ensures <expr>`** — Postcondition verified to hold on return (`result` names the return value).
+- **`invariant <expr>`** — Loop or state invariant annotation.
 - **`effects <list>`** — Effect permissions (`total` is implicit; `unsafe`, `io<...>`, `constant_time`, `no_alloc`, `no_recursion`).
 
 ```al
@@ -40,45 +40,60 @@ spec {
 }
 ```
 
-## Reading FormalSAT Counterexamples
+## Catching Broken `ensures` Contracts
 
-When a proof fails, `al verify` doesn't just say "error" — it prints a **concrete satisfying counterexample** showing the exact inputs that break your invariant:
+When a function's implementation violates an `ensures` postcondition, `al verify` rejects the file at compile time (`rc=4`):
 
 ```al
-pub fun badSliceLen(_ start: usize, _ end: usize) -> usize {
-    end - start
+proven mod app.clamp
+
+pub fun badClamp(_ value: i64, max: i64) -> i64
+spec {
+    requires max >= 0
+    ensures  result >= 0 && result <= max
+} {
+    if value > max { max } else { value }
 }
 ```
 
 ```sh
-al verify src/bounds.al
-# verify failed [badSliceLen]: counterexample found for 'unsigned_sub_no_underflow'
-#   start = 1, end = 0
+al verify --certify-rup src/clamp.al
+# al-pure-verify: 1 files | 1 funs, 0 calls, 0 range-checks, 0 RUP-certified proofs, 1 errors
 ```
 
-Fix it either by adding a `requires start <= end` contract (making callers prove it) or by defending dynamically at runtime:
+Fix it by handling the negative branch so the postcondition holds across all inputs:
 
 ```al
-pub fun safeSliceLen(_ start: usize, _ end: usize) -> usize
+pub fun safeClamp(_ value: i64, max: i64) -> i64
 spec {
-    ensures result <= end
+    requires max >= 0
+    ensures  result >= 0 && result <= max
 } {
-    end >= start ? (end - start) : 0
+    if value < 0 {
+        0
+    } else if value > max {
+        max
+    } else {
+        value
+    }
 }
 ```
 
+*(Note: implicit overflow/div-by-zero obligations without explicit `ensures`, call-site `requires` enforcement, full inductive `invariant` checking, and concrete witness counterexample printing are actively tracked in `docs/SOUNDNESS_RECORD.md` and `docs/IMPLEMENTATION_GAPS.md`.)*
+
 ## Proof-Only `ghost` Parameters & Constant-Time Crypto
 
-- **`ghost`** parameters and expressions exist solely for formal verification and compile to **zero instructions** at runtime.
-- **`effects constant_time`** marks cryptographic routines (such as `al.std.crypto.constant_time`, `aead`, `argon2`, `mlkem`) so `al audit --strict-ct` verifies no secret-dependent branches or secret-indexed table lookups exist.
+- **`ghost`** parameters exist for formal verification and compile away with zero runtime overhead.
+- **`effects constant_time`** marks cryptographic routines (such as `al.std.crypto.constant_time`, `aead`, `argon2`, `mlkem`) so `al build --cert-ct` and `al cert-ct <obj.o>` verify the emitted post-RA ARM64/x86-64 machine code has zero secret-dependent branches or variable-latency divides.
 
-## RUP Proof Certificates & Audit Exports
+## RUP Proof Certificates & Audits
 
 For compliance, security audits, or reproducible builds:
 
 ```sh
-al verify --certify-rup std/math/checked.al      # Verify & check machine-readable RUP proofs
-al verify --no-proof-cache src/kernel.al         # Re-prove from scratch without cached receipts
-al audit std/crypto/ --strict-ct --json          # Full audit report with constant-time checks
-al audit std/core/ --export-smt /tmp/smt-proofs  # Export SMT-LIB2 verification conditions
+al verify --auto --certify-rup std/math/checked.al   # Verify & check machine-readable RUP proofs
+al build -O3 --cert-ct --split-secrets-dmp app.al -o app  # Build with post-RA CT + DMP protection
+al cert-ct build/crypto.o                            # Certify compiled object directly
+al audit --auto std/crypto/                          # Security & trust-boundary audit
+al sarif --auto std/crypto/ -o audit.sarif           # Export SARIF report
 ```

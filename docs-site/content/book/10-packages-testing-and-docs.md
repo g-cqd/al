@@ -1,47 +1,35 @@
 ---
 title: "Packages, Testing & Documentation"
-summary: "al.toml packages, al pkg workflows, suite/test assertions (expect, require, expectTrap), runnable /// doc examples, al doc --check, and al style."
+summary: "Module resolution with --auto and al pkg, built-in suite/test assertions (expect, require), /// doc comments with al doc, and al format / al lint."
 order: 10
 part: "Tooling & Ecosystem"
 ---
 
-Every `al` project gets a unified package manager, test runner, formal verifier, documentation generator, and pure-`al` style checker out of the box — with zero third-party build plugins to configure.
+Every `al` project gets automatic module resolution, a native ORC LLJIT test runner, a formal verifier, a documentation extractor, and a pure-`al` formatter and linter out of the box — with zero third-party build plugins to configure.
 
-## Package Manifest (`al.toml`) & `al pkg`
+## Module Resolution & `al pkg`
 
-Create a package with `al pkg init .` and configure dependencies and targets in `al.toml`:
-
-```toml
-[package]
-name = "acme-net"
-version = "0.2.0"
-edition = "2026"
-entry = "src/lib.al"
-
-[dependencies]
-# Local or pinned package dependencies
-```
-
-Common package commands:
+Pass `--auto` to any `al` command to automatically discover and load transitive `use` module dependencies from your workspace and `std/`:
 
 ```sh
-al pkg init .              # Scaffold al.toml + src/lib.al
-al pkg check .             # Type-check all modules in the package
-al pkg build . --target llvm
-al pkg tree .              # Print resolved dependency graph
-al pkg sbom .              # Emit a Software Bill of Materials (SBOM)
+al resolve --auto src/app.al     # Print the resolved transitive import graph
+al pkg --auto src/app.al         # List resolved package module sources
+al check --auto src/app.al       # Type-check the module and all transitive imports
+al build -O3 --auto src/app.al -o build/app
 ```
 
-## Built-In Testing (`suite`, `test`, `expect`, `require`, `expectTrap`)
+*(Note: full `al.toml` manifest workflows — `al pkg init`, `al pkg check`, `al pkg build`, `al pkg tree`, and `al pkg sbom` backed by `std/tools/pkg.al` — are tracked in `docs/IMPLEMENTATION_GAPS.md`.)*
 
-Write tests directly inside your module or in dedicated test files. Tests can return `bool` or use `expect` / `require` / `expectTrap` assertions in void test bodies:
+## Built-In Testing (`suite`, `test`, `expect`, `require`)
+
+Write tests directly inside your module or in dedicated test files. Tests can return `bool` or use `expect` / `require` assertions in void test bodies:
 
 ```al
 use al.std.core.error
 use al.std.testing.expect
 
 suite "ring buffer invariants" {
-    test "wraps indices cleanly and rejects out-of-range traps" {
+    test "verifies range and floating-point tolerance" {
         expect(Expect.inRangeI64(42, from: 0, to: 100))
         require(Expect.nearF32(0.1 + 0.2, 0.3, tolerance: 0.0001))
     }
@@ -53,24 +41,23 @@ suite "ring buffer invariants" {
 }
 ```
 
-- **`expect(cond)`** — Records a failure with source file/line diagnostics and continues executing the test.
-- **`require(cond)`** — Aborts the current test immediately on failure (while still running all `defer` blocks and linear auto-releases cleanly!).
-- **`expectTrap { ... }`** — Asserts that an expression triggers a deterministic runtime trap (such as checked overflow or bounds failure).
+- **`expect(cond)`** — Records a failure with source diagnostics and continues executing the test.
+- **`require(cond)`** — Aborts the current test immediately on failure (while still running `defer` blocks and linear auto-releases cleanly).
 - **`Confirmation`** (`std/testing/expect.al`) — Verifies exact event counts without sleeps.
 
-Run and filter tests:
+Run tests directly via ORC LLJIT:
 
 ```sh
-al test std/                         # Run every suite under std/
-al test std/ui/ --filter "ColorMorph"
-al test --check-leaks src/app.al     # Fail on any leaked heap allocation
-al test --sanitize=thread std/net/   # Compile & run under ThreadSanitizer
-al test --timeout 10000 src/app.al   # Per-test timeout in milliseconds
+al test --auto src/app.al          # Run every test in src/app.al with transitive imports
+al test --auto std/math/checked.al # Run a single stdlib module's test suite
+al mutate --auto src/app.al        # Run mutation testing against your test suite
 ```
 
-## Single-Source Documentation & Runnable Doc Examples (`al doc`)
+*(Note: `expectTrap { ... }`, `al test --filter`, `--timeout`, `--check-leaks`, and `--sanitize=thread` are tracked in `docs/IMPLEMENTATION_GAPS.md`.)*
 
-Documentation lives in `///` doc comments right above declarations and is audited directly by the compiler:
+## Single-Source Documentation (`al doc`)
+
+Documentation lives in `///` doc comments right above declarations and is extracted directly by `al doc`:
 
 ```al
 /// Adjusts `foregroundRGBA` in OKLCH lightness until WCAG 2.1 contrast reaches `minRatio`.
@@ -90,21 +77,22 @@ Documentation lives in `///` doc comments right above declarations and is audite
 pub fun ensureWCAG(foregroundRGBA: u32, backgroundRGBA: u32, minRatio: f32 = 4.5) -> u32
 ```
 
-- **Wiki-links (`[[Symbol]]`) & `@see`:** Cross-link any type, method, constant, field, or enum case. `al doc <dir> --check` fails on broken references!
-- **Runnable ` ```al ` blocks:** Type-checked and executed natively during `al test` and `al doc --check`. Use ` ```al no-run ` for I/O/GPU snippets (type-checked only) or ` ```al ignore ` for pseudocode.
+Extract documentation from any module or directory:
 
 ```sh
-al doc std -o api-index.json --check   # Enforce 100% public summaries, valid links, & passing doc examples
+al doc --auto src/app.al -o docs/app-api.md
 ```
 
-## Formatting & Style Enforcement (`al style` & `.al-style.toml`)
+*(Note: automatic execution of ` ```al ` doc blocks in `al test` and `[[Symbol]]` link validation in `al doc --check` are tracked in `docs/IMPLEMENTATION_GAPS.md`.)*
 
-`al` ships a pure-`al`, formally verified formatter and linter (`al style` / `al format`) driven by `.al-style.toml`:
+## Formatting & Style Enforcement (`al format`, `al lint` & `.al-style.toml`)
+
+`al` ships a `proven` pure-`al` formatter and linter driven by `.al-style.toml`:
 
 ```sh
-al style format -i src/           # Format in-place (4 spaces, sorted imports, no semicolons)
-al style check --strict src/      # CI gate: formatting + complexity/length/doc rules
-al style fix src/                 # Auto-format, then report remaining lint findings
+al format -i src/                 # Format in-place (4 spaces, sorted imports, no semicolons)
+al format --check src/            # CI gate: exit non-zero if any file needs formatting
+al lint src/                      # CI gate: 500-line ceiling, complexity, nesting, naming
 ```
 
 See the full [Official Style Guide](/style-guide/) and [CLI Reference](/reference/01-cli-reference/) for every rule and inline directive.

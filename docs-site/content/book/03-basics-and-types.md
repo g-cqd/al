@@ -28,8 +28,8 @@ Boolean constants built from compile-time `Target` facts (such as `pub static le
 
 | Type | Width | Range | Notes |
 | --- | --- | --- | --- |
-| `u8`, `u16`, `u32`, `u64` | 8–64 bits | `0 .. 2^N - 1` | Unsigned fixed-width integers |
-| `i8`, `i16`, `i32`, `i64` | 8–64 bits | `-2^(N-1) .. 2^(N-1) - 1` | Two's-complement signed integers |
+| `u8`, `u16`, `u32`, `u64`, `u128` | 8–128 bits | `0 .. 2^N - 1` | Unsigned fixed-width integers |
+| `i8`, `i16`, `i32`, `i64`, `i128` | 8–128 bits | `-2^(N-1) .. 2^(N-1) - 1` | Two's-complement signed integers |
 | `usize`, `isize` | Pointer width (`Target.pointerBits`) | 32-bit or 64-bit | Used for lengths, offsets, and `Span<T>` indexing |
 
 Integer literals support underscores for readability and decimal, hex (`0x`), and binary (`0b`) prefixes:
@@ -42,7 +42,7 @@ let budget: u64 = 1_000_000
 
 ## Checked vs. Wrapping Arithmetic
 
-Standard operators (`+`, `-`, `*`, `/`, `%`) are **checked**: in verified modules, `FormalSAT` must prove that no overflow, underflow, or division by zero can occur.
+Standard operators (`+`, `-`, `*`, `/`, `%`) represent checked arithmetic; pair them with `spec` contracts in `proven` modules to document and verify domain bounds (see `docs/SOUNDNESS_RECORD.md` for current implicit-obligation coverage).
 
 When modular two's-complement wraparound is intentional (hashes, ring counters, cryptography), use explicit wrapping operators:
 

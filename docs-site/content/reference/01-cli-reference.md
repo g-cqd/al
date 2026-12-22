@@ -1,84 +1,82 @@
 ---
 title: "CLI Reference"
-summary: "Complete reference for every al subcommand, compilation target, verification gate, sanitizer, package workflow, and style flag."
+summary: "Complete reference for every shipped al subcommand, build flag, compilation target, verification mode, formatter/linter, and audit workflow."
 order: 1
 part: "Tooling"
 ---
 
-The `al` CLI provides compilation, FormalSAT verification, testing, formatting, documentation auditing, security analysis, and package management in one binary.
+The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compilation, in-process ORC LLJIT execution, RUP-certified formal verification, testing, formatting, linting, documentation extraction, SARIF reporting, and post-RA constant-time certification.
 
 ## Core Commands
 
 | Command | Usage | Description |
 | --- | --- | --- |
-| `al run` | `al run <file.al>` *(or `al <file.al>`)* | Type-checks, compiles via LLVM, and executes `main()` natively |
-| `al check` | `al check <file_or_dir> [flags]` | Runs parser, type checker, ownership checker, and effect/policy checks |
-| `al verify` | `al verify <file_or_dir> [flags]` | Runs FormalSAT & IC3 verification on all proof obligations |
-| `al test` | `al test <file_or_dir> [flags]` | Runs `suite`/`test` blocks and runnable ` ```al ` doc examples |
-| `al build` | `al build [-O0\|-O3] [--auto] <file.al> -o <bin>` | Direct zero-text parallel `LLVMBuild*` + `ld_prime` native binary build |
-| `al build-obj` | `al build-obj [-O3] [--target arm64\|x86_64\|wasm32] [--auto] <file.al> -o <out.o>` | Emits native ARM64, x86-64 ELF, or WebAssembly object directly via `libLLVM` |
+| `al run` | `al run [--auto] <file.al>` | Type-checks, compiles via in-process LLVM 23 ORC LLJIT, and executes `main()` |
+| `al test` / `al jit` | `al test [--auto] <file_or_dir>` | Runs `suite`/`test` blocks natively via ORC LLJIT |
+| `al check` | `al check [--auto] <file_or_dir>` | Runs parser, type checker, ownership checker, and effect/policy checks |
+| `al verify` | `al verify [--auto] [--certify-rup] <file_or_dir>` | Runs built-in spec, invariant, protocol-axiom, and SAT/RUP verification |
+| `al build` | `al build [-O0\|-O1\|-O2\|-O3] [--auto] <file.al> -o <bin>` | Direct zero-text parallel `LLVMBuild*` + `ld_prime` native binary build |
+| `al build-obj` | `al build-obj [-O0..O3] [--target arm64\|x86_64\|wasm32] [--auto] <file.al> -o <out.o>` | Emits native ARM64, x86-64 ELF, or WebAssembly object directly via `libLLVM` |
 | `al emit-llvm` | `al emit-llvm [--auto] <file.al> -o <out.ll>` | Emits textual LLVM IR for inspection |
 | `al emit-c` | `al emit-c [--auto] <file.al> -o <out.c>` | Emits portable ANSI C11 (used for Wheeler DDC seed regeneration) |
-| `al bench` | `al bench <self\|cmd\|http\|file.al>` | Runs pure-`al` microbenchmarks, subprocess commands, or HTTP load tests (`std/bench/`) |
-| `al expand` | `al expand <file.al>` | Expands `@Name` macros (`@Observable`, `@propertyWrapper`, `macro`, `macro fun`) and prints expanded AST summary |
-| `al lint` | `al lint [--auto] <file_or_dir>` | Runs compiler lint rules (strict 500-line ceiling, complexity, nesting, `lowerCamelCase`) |
-| `al lex` | `al lex <file.al>` | Dumps lexer token stream for debugging |
+| `al resolve` | `al resolve [--auto] <file.al>` | Prints the resolved transitive module import graph |
+| `al expand` | `al expand [--auto] <file.al>` | Expands `@derive(Equatable, Hashable, Codable, Observable)` declarations and reports synthesis summary |
+| `al repl` | `al repl` | Starts the interactive pure-`al` REPL |
+| `al -e` | `al -e "<expr>"` | Evaluates a single `al` expression via ORC LLJIT |
 
-## Testing, Verification & Target Flags
+## Formatting, Linting, Documentation & Auditing
+
+| Command | Usage | Description |
+| --- | --- | --- |
+| `al format` | `al format [-i\|--in-place\|--check] <file_or_dir>...` | Pure-`al` formatter driven by `.al-style.toml` (`--check` exits non-zero if unformatted) |
+| `al lint` | `al lint [--auto] [--allow-legacy-naming] <file_or_dir>` | Runs unified lint rules (strict 500-line ceiling, complexity, nesting, `lowerCamelCase`) |
+| `al doc` | `al doc [--auto] <file_or_dir> [-o <out.md>]` | Extracts public API documentation summary and Markdown output |
+| `al audit` | `al audit [--auto] <file_or_dir>` | Runs security & trust-boundary audit checks |
+| `al cert-ct` | `al cert-ct <object.o>` | Post-RA machine-code constant-time certification on compiled ARM64/x86-64 objects |
+| `al sarif` | `al sarif [--auto] <file_or_dir> [-o <out.sarif>]` | Emits SARIF static analysis diagnostics |
+| `al mutate` | `al mutate [--auto] <file.al>` | Runs mutation testing against your `suite`/`test` coverage |
+| `al pkg` | `al pkg [--auto] <file.al>` | Resolves and lists package module sources |
+| `al bench` | `al bench <file.al>` | Runs pure-`al` microbenchmarks |
+| `al bench-suite` | `al bench-suite` | Runs the built-in compiler and stdlib benchmark suite |
+| `al lsp` | `al lsp` | Starts the built-in Language Server Protocol server over stdio |
+
+## Shipped Flags
 
 | Flag | Applies To | Description |
 | --- | --- | --- |
-| `--all-targets` | `check` | Type-checks `macos/arm64`, `ios/arm64`, `ios/arm64-simulator`, and `linux/x86_64` in one pass |
-| `--target <name>` | `build`, `check`, `pkg build` | Selects backend target (see Backend Targets table below) |
-| `--min-os <os>=<ver>` | `build`, `check` | Sets minimum OS version (e.g. `--min-os macos=15.0`, `--min-os ios=18.0`, `--min-os linux=6.0`) |
-| `--debug` | `build`, `run`, `test`, `verify` | Enables debug symbols and sets `Target.isDebug == true` |
-| `--filter <pattern>` | `test` | Runs only tests whose suite or test name matches `<pattern>` |
-| `--sanitize=thread` | `test`, `run`, `build` | Instruments emitted LLVM IR and links Clang ThreadSanitizer (TSan) |
-| `--check-leaks` | `test` | Fails test runs if any heap allocation remains unfreed at exit |
-| `--timeout <ms>` | `test` | Sets per-test execution timeout in milliseconds |
-| `--certify-rup` | `verify` | Emits and checks machine-verifiable RUP SAT proof certificates |
-| `--no-proof-cache` | `verify`, `test`, `doc` | Disables cached verification receipts and re-proves from scratch |
-| `-o <path>` | `build`, `doc`, `selfhost` | Sets output file or directory path |
+| `--auto` | Most commands | Automatically resolves and loads transitive `use` module dependencies |
+| `-o <path>` | `build`, `build-obj`, `emit-llvm`, `emit-c`, `doc`, `sarif` | Sets output file path |
+| `-O0`, `-O1`, `-O2`, `-O3` | `build`, `build-obj` | Selects LLVM New Pass Manager optimization level |
+| `--target <arch>` | `build`, `build-obj` | Selects target architecture: host `arm64` (default), `x86_64` (`x64`), or `wasm32` (`wasm`) |
+| `--cache <dir>` | `build`, `build-obj`, `check`, `verify`, `test` | Sets incremental compilation/object cache directory |
+| `--certify-rup` | `verify` | Checks machine-verifiable RUP UNSAT proof certificates |
+| `--cert-ct` | `build`, `build-obj` | Runs post-RA machine-code constant-time certification (`post_ra_ct.al`) after codegen |
+| `--split-secrets-dmp` | `build`, `build-obj` | Enables Apple Silicon M1–M4 DMP secret-store splitting |
+| `--whole-program` | `build`, `build-obj` | Enables whole-program internalization and cross-module inlining |
+| `--opt-notes` | `build`, `build-obj` | Prints LLVM optimization pass diagnostics |
+| `-i`, `--in-place`, `--check` | `format` | Formats files in-place (`-i`/`--in-place`) or verifies formatting without writing (`--check`) |
+| `--single-thread` | `build`, `check`, `verify`, `test` | Disables parallel module compilation workers |
+| `--allow-legacy-naming` | `lint` | Permits legacy C-ABI `snake_case` wrapper names during lint |
 
 ## Backend Targets (`--target`)
 
 | Target Value | Emitted Format | Notes |
 | --- | --- | --- |
-| `llvm` | Host LLVM IR (`.ll`) | Default native LLVM backend (macOS ARM64 / host triple) |
-| `llvm-ios` | iOS ARM64 LLVM IR | Cross-target Darwin iOS device IR |
-| `llvm-ios-sim` | iOS Simulator ARM64 LLVM IR | Cross-target Darwin iOS Simulator IR |
-| `llvm-linux` | Linux x86_64 LLVM IR | Cross-target Linux IR (folds out Apple-only branches) |
-| `macho` / `elf` | Native object / executable | Direct native linker output |
-| `arm64` / `x86_64` | Native architecture codegen | Direct ISA emission |
-| `wasm` | WebAssembly (`.wasm`) | Portable WASM32 binary |
-| `c` | Portable C11 (`.c`) | Zero-dependency C11 output |
-| `metal-air` / `metallib` | Apple Metal shader IR / library | Also `metal-air-ios`, `metallib-ios`, `agx2`, `agx3` |
-| `ane-mil` / `ane-hwx` | Apple Neural Engine MIL | Hardware ML graph emission |
+| *(default host)* | Host native ARM64 Mach-O / ELF | Native host CPU (`LLVMGetHostCPUName()`, fallback `apple-m1` on macOS ARM64) |
+| `x86_64` / `x64` | Linux `x86_64` ELF object | Deterministic `x86-64-v3` cross-target emission |
+| `wasm32` / `wasm` | WebAssembly object | Portable `wasm32` (`+simd128`) emission |
 
-## Formatting, Documentation & Packages
+For textual LLVM IR or portable ANSI C11, use the dedicated `al emit-llvm` and `al emit-c` commands.
 
-| Command | Usage | Description |
+## Bootstrap & Self-Host Verification Scripts
+
+| Script | Usage | Description |
 | --- | --- | --- |
-| `al style` | `al style <check\|format\|lint\|fix> [-i] [--strict] [--config f] <paths>...` | Unified pure-`al` formatter & linter driven by `.al-style.toml` |
-| `al format` | `al format [-i\|--check] [--config f] <paths>...` | Shorthand for `al style format` (also `al fmt`) |
-| `al doc` | `al doc <dir_or_file> [-o api-index.json] [--check]` | Extracts API JSON index; `--check` enforces public summaries, `[[Symbol]]` links, and runnable doc examples |
-| `al pkg` | `al pkg <init\|check\|build\|tree\|sbom> <dir>` | Package scaffolding, dependency tree, builds, and SBOM export |
-| `al obfuscate` | `al obfuscate [--layered] [--key <hex>] [--format al\|bytes\|swift] [--] <text>` | Generates SplitMix64 wire-compatible obfuscated byte literals for `std/crypto/obfuscation.al` |
-
-## Static Analysis, Auditing & Developer Tooling
-
-| Command | Usage | Description |
-| --- | --- | --- |
-| `al audit` | `al audit <path> [--strict-ct] [--export-smt <dir>] [--json]` | Security & verification audit (constant-time verification + SMT-LIB2 export) |
-| `al coverage` | `al coverage <path> [--json] [--rtm]` | Verification coverage and requirements traceability matrix (`--rtm`) |
-| `al obligations` | `al obligations <paths>... [--format text\|json\|sarif]` | Lists all FormalSAT proof obligations and discharge status |
-| `al deadcode` | `al deadcode <paths>... [--dead-stores] [--format text\|json\|sarif]` | Detects unreachable code and dead stores with SARIF baseline support |
-| `al clones` | `al clones <paths>... [--min-tokens N] [--exact-only]` | Detects duplicated code blocks across modules |
-| `al mutate` | `al mutate <file.al>` | Mutation testing against your `suite`/`test` coverage |
-| `al dev` | `al dev <seam.al> [--once] [--freeze] [--symbol <fn>]` | Fast hot-reload seam development runner |
-| `al lsp` | `al lsp` | Starts the built-in Language Server Protocol server over stdio |
 | `seed/bootstrap.sh` | `bash seed/bootstrap.sh build/al` | Reproducible zero-Swift bootstrap from `seed/al_seed.c.gz` (`Stage-1 == Stage-2`) |
 | `seed/verify_ddc.sh` | `bash seed/verify_ddc.sh` | 3-Compiler Wheeler Diverse Double-Compiling (`Apple Clang == LLVM Clang == GCC == Stage-2`) |
 | `compiler/selfhost_verify.sh` | `bash compiler/selfhost_verify.sh` | Full pure-`al` `compiler/` self-host, RUP proofs, cross-target & ORC LLJIT gate |
+| `conformance/run-all.sh` | `bash conformance/run-all.sh` | Pure-`al` conformance gate across 21 core wire/protocol modules (ZERO Swift) |
+
+> **Planned CLI Additions:** Subcommands and flags currently being wired from `std/` into `al_pure_cli.al` — including `al deadcode`, `al clones`, `al leaks`, `al search`, `al pkg <init|check|build|tree|sbom>`, `al style`, `al dev`, `al test --filter`, `--timeout`, `--check-leaks`, `--sanitize=thread`, and `al doc --check` — are tracked in `docs/IMPLEMENTATION_GAPS.md`.
 
 See also: [Language Reference](/reference/02-language-reference/) and [Official Style Guide](/style-guide/).

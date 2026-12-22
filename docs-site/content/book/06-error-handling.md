@@ -1,6 +1,6 @@
 ---
 title: "Error Handling"
-summary: "Zero-cost typed throws(E), throw, try, do/catch, defer(on_error), and error-inspecting defer without stack unwinding."
+summary: "Zero-cost typed throws(E), throw, try, do/catch, and defer(on_error) rollback without stack unwinding."
 order: 6
 part: "Language Guide"
 ---
@@ -60,11 +60,12 @@ pub fun safeRatio(_ a: u64, _ b: u64) -> u64 {
 }
 ```
 
-## Cleanup & Rollback: `defer(on_error)` and `defer { error in ... }`
+## Cleanup & Rollback with `defer` and `defer(on_error)`
 
-`al` gives you two surgical ways to run rollback logic only when a scope exits via `throw`:
+`al` gives you clean, deterministic cleanup and rollback on scope exit:
 
-1. **`defer(on_error) { ... }`** — executes **only** when the enclosing scope throws:
+1. **`defer { ... }`** — executes in reverse LIFO order on **every** exit (normal return or `throw`).
+2. **`defer(on_error) { ... }`** (also accepted as `defer on_error { ... }`) — executes **only** when the enclosing scope exits via `throw`:
 
 ```al
 pub fun trackedDivide(_ a: u64, by b: u64, counters: inout Span<u64>) throws(MathError) -> u64
@@ -77,26 +78,7 @@ spec {
 }
 ```
 
-2. **Unified `defer { error in ... }`** — binds an optional error value so a single cleanup block can branch on success vs. failure (and works in `async` functions too):
-
-```al
-pub fun writeTransaction(_ ok: bool, committed: inout Span<u32>) throws(MathError)
-spec {
-    requires committed.count >= 2
-} {
-    defer { error in
-        if let error {
-            let _c: i32 = error.code()
-            committed[1] = 1
-        } else {
-            committed[0] = 1
-        }
-    }
-    if !ok { throw .divisionByZero }
-}
-```
-
-Using `defer { error in ... }` in a non-throwing function is cleanly rejected at compile time.
+*(Note: optional error-binding `defer { error in ... }` is tracked in `docs/IMPLEMENTATION_GAPS.md`.)*
 
 ## Testing Throwing Code
 

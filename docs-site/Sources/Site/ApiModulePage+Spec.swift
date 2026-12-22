@@ -20,7 +20,7 @@ enum SymbolSpecParser {
             if proof.contains("IC3") {
                 tags.append(SymbolSpecTag(label: "IC3 Proven", tone: .proof))
             } else if proof.contains("PROVEN") || proof.contains("VERIFIED") {
-                tags.append(SymbolSpecTag(label: "FormalSAT Proven", tone: .proof))
+                tags.append(SymbolSpecTag(label: "RUP Proven", tone: .proof))
             }
         }
         guard let spec = specSummary, !spec.isEmpty else { return tags }

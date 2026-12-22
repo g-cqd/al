@@ -10,14 +10,18 @@ struct HomePage: Page {
         mod app.score
 
         /// Keeps a score within 0...max; verified at compile time.
-        pub fun clampScore(_ value: i32, max: i32) -> i32
+        pub fun clampScore(_ value: i64, max: i64) -> i64
         spec {
             requires max >= 0
             ensures  result >= 0 && result <= max
         } {
-            if value < 0 { return 0 }
-            if value > max { return max }
-            value
+            if value < 0 {
+                0
+            } else if value > max {
+                max
+            } else {
+                value
+            }
         }
 
         test "clamps below zero and above max" {
@@ -46,7 +50,7 @@ struct HomePage: Page {
                 span("Compiled · Formally Verified · Zero-Allocation", classes: .class(DocsTheme.docsEyebrow))
                 h1("al")
                 p(
-                    "A compiled systems language with built-in FormalSAT/IC3 verification, deterministic value ownership, structured actors, hardware SIMD, and native LLVM, Metal, and WebAssembly backends."
+                    "A 100% self-hosted compiled systems language with built-in RUP-certified verification, deterministic value ownership, structured actors, hardware SIMD, post-RA constant-time certification, and native ARM64, x86-64, WASM32, and C11 backends."
                 )
                 .class(DocsTheme.docsLede)
                 div(classes: .class(DocsTheme.docsHeroActions)) {
@@ -82,7 +86,7 @@ struct HomePage: Page {
                             span("01 · START", classes: .class(DocsTheme.docsCardEyebrow))
                             span("Get Started", classes: .class(DocsTheme.docsCardTitle))
                             span(
-                                "Install the toolchain, run your first program, verify a FormalSAT contract, and execute tests under ThreadSanitizer.",
+                                "Bootstrap the self-hosted compiler, run your first program, check a compile-time spec proof, and execute built-in tests.",
                                 classes: .class(DocsTheme.docsCardSummary)
                             )
                             span("5 min quickstart", classes: .class(DocsTheme.docsCardMeta))
@@ -135,9 +139,9 @@ struct HomePage: Page {
                 div(classes: .class(DocsTheme.docsGrid)) {
                     div(classes: .class(DocsTheme.docsCard)) {
                         span("VERIFICATION", classes: .class(DocsTheme.docsCardEyebrow))
-                        span("Built-in FormalSAT & IC3", classes: .class(DocsTheme.docsCardTitle))
+                        span("Built-in RUP Formal Verifier", classes: .class(DocsTheme.docsCardTitle))
                         span(
-                            "Write requires, ensures, and invariant clauses in spec blocks; \(api.provenSymbols) standard library APIs are formally proven with zero runtime overhead.",
+                            "Write requires, ensures, and invariant clauses in spec blocks; \(api.provenSymbols) standard library APIs carry compile-time verification with zero runtime overhead.",
                             classes: .class(DocsTheme.docsCardSummary)
                         )
                     }
@@ -145,23 +149,23 @@ struct HomePage: Page {
                         span("MEMORY", classes: .class(DocsTheme.docsCardEyebrow))
                         span("Zero-Allocation Ownership", classes: .class(DocsTheme.docsCardTitle))
                         span(
-                            "Value semantics, mutable borrowing (mut), stack Span<T>, and explicit unsafe boundaries without a garbage collector.",
+                            "Value semantics, inout & mutating borrowing, stack Span<T>, linear auto-release, and explicit unsafe boundaries without a garbage collector.",
                             classes: .class(DocsTheme.docsCardSummary)
                         )
                     }
                     div(classes: .class(DocsTheme.docsCard)) {
                         span("CONCURRENCY", classes: .class(DocsTheme.docsCardEyebrow))
-                        span("Actors, async let & TSan", classes: .class(DocsTheme.docsCardTitle))
+                        span("Actors, async let & TaskGroup", classes: .class(DocsTheme.docsCardTitle))
                         span(
-                            "Compile-time actor isolation, structured TaskGroup parallelism, deadlock-free lock release across await, and --sanitize=thread.",
+                            "Compile-time actor isolation, structured TaskGroup parallelism, deadlock-free lock release across await, and lock-free Atomics.",
                             classes: .class(DocsTheme.docsCardSummary)
                         )
                     }
                     div(classes: .class(DocsTheme.docsCard)) {
                         span("BACKENDS", classes: .class(DocsTheme.docsCardEyebrow))
-                        span("LLVM, Metal, WASM32 & C11", classes: .class(DocsTheme.docsCardTitle))
+                        span("ARM64, x86-64, WASM32 & C11", classes: .class(DocsTheme.docsCardTitle))
                         span(
-                            "Emit native ARM64/x86_64 binaries, Apple GPU Metal kernels, compact WebAssembly modules, or portable C11 from one source.",
+                            "Direct LLVM 23 C-API codegen for native ARM64/x86-64 binaries, in-process ORC LLJIT, WebAssembly objects, and portable C11 from one source.",
                             classes: .class(DocsTheme.docsCardSummary)
                         )
                     }

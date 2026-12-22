@@ -1,6 +1,6 @@
 ---
 title: "Systems, SIMD & Multi-Target"
-summary: "Unsafe effect boundaries, UnsafeRawBuffer, hardware SIMD (Simd2/4/16), constant-time crypto, Target facts, --all-targets, and LLVM/Metal/WASM/C11 backends."
+summary: "Unsafe effect boundaries, UnsafeRawBuffer, hardware SIMD (Simd2/4/16), constant-time crypto, Target facts, and ARM64/x86-64/WASM32/C11 backends."
 order: 9
 part: "Systems & Multi-Target"
 ---
@@ -53,10 +53,11 @@ pub fun blendRGBA(_ a: Simd4<f32>, _ b: Simd4<f32>, alpha: f32) -> Simd4<f32> {
 
 ## Constant-Time Cryptography (`effects constant_time`)
 
-Cryptographic modules (`std/crypto/`) declare `effects constant_time` and use `ConstantTime` primitives (`ConstantTime.equals`, `ConstantTime.select`, `ConstantTime.barrier`) so secret comparisons and key zeroization resist timing side channels and dead-store elimination. Verify strict compliance with:
+Cryptographic modules (`std/crypto/`) declare `effects constant_time` and use `ConstantTime` primitives (`ConstantTime.equals`, `ConstantTime.select`, `ConstantTime.wipe`, `ConstantTime.barrier`) so secret comparisons and key zeroization resist timing side channels and dead-store elimination. Verify emitted machine code after LLVM register allocation with:
 
 ```sh
-al audit std/crypto/ --strict-ct
+al build-obj -O3 --cert-ct --split-secrets-dmp --auto std/crypto/sha256.al -o build/sha256.o
+al cert-ct build/sha256.o
 ```
 
 ## Compile-Time Platform Selection (`Target` Facts)
@@ -87,27 +88,14 @@ pub struct PlatformCaps {
 }
 ```
 
-Check all four primary targets (`macos/arm64`, `ios/arm64`, `ios/arm64-simulator`, `linux/x86_64`) in a single command:
-
-```sh
-al check --all-targets std/ui/dsl/kit_bridge.al
-```
-
 ## Multi-Backend Compilation
 
-| `--target` | Output | Primary Use Case |
+| Command / `--target` | Output | Primary Use Case |
 | --- | --- | --- |
-| `llvm` / `llvm-linux` / `llvm-ios` / `llvm-ios-sim` | LLVM IR (`.ll`) | Maximum optimization, link with `clang`, TSan, Apple/Linux frameworks |
-| `macho` / `elf` | Native object / executable | Direct native codegen without LLVM |
-| `arm64` / `x86_64` | Native assembly / machine code | Low-level inspection and kernel targets |
-| `wasm` | WebAssembly (`.wasm`) | Browser, edge workers, sandboxed plugins |
-| `c` | Portable C11 (`.c`) | Bootstrapping, embedded toolchains, C interop |
-| `metal-air` / `metallib` / `agx2` / `agx3` | Apple GPU shaders | Metal compute and graphics pipelines |
-| `ane-mil` / `ane-hwx` | Apple Neural Engine MIL | Hardware ML acceleration on Apple Silicon |
+| `al build -O3 <file.al> -o <bin>` | Native host ARM64 executable | Zero-text `LLVMBuild*` + `ld_prime` release builds |
+| `al build-obj --target x86_64 <file.al> -o <out.o>` | Linux `x86_64` ELF object | Cross-target `x86-64-v3` server/Linux builds |
+| `al build-obj --target wasm32 <file.al> -o <out.o>` | WebAssembly object | Portable WASM32 (`+simd128`) targets |
+| `al emit-llvm <file.al> -o <out.ll>` | Textual LLVM IR (`.ll`) | IR inspection and custom LLVM toolchains |
+| `al emit-c <file.al> -o <out.c>` | Portable ANSI C11 (`.c`) | Bootstrapping, Wheeler DDC, and C interop |
 
-Pin minimum deployment OS versions on Darwin/Linux builds with `--min-os`:
-
-```sh
-al build src/app.al --target llvm --min-os macos=15.0 -o build/app.ll
-al build src/app.al --target llvm-linux --min-os linux=6.0 -o build/app_linux.ll
-```
+*(Note: `--all-targets`, `--min-os`, `--debug`, and CLI wiring for `std/compiler/metal_emit.al` are tracked in `docs/IMPLEMENTATION_GAPS.md`.)*

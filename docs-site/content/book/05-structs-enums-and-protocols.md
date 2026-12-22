@@ -59,7 +59,9 @@ pub linear struct OwnedBuffer {
 
 ## Scoped Views (`local struct`)
 
-Use `local struct` for non-escaping stack-bound handles and views (such as arena cursors or borrowed parsers) that must never escape the lexical scope that created them. Construct them inline via memberwise initialization (`ByteCursor(data: buf, offset: 0)`):
+Use `local struct` to mark stack-bound handles and views (such as arena cursors or borrowed parsers) intended to stay within their lexical scope. Construct them inline via memberwise initialization (`ByteCursor(data: buf, offset: 0)`):
+
+*(Note: static escape rejection for `local struct` is tracked in `docs/IMPLEMENTATION_GAPS.md`.)*
 
 ```al
 pub local struct ByteCursor {
@@ -116,4 +118,4 @@ pub struct Pair<A, B> {
 }
 ```
 
-Generics, protocol extensions, and opaque returns (`-> some Seq<i64>`) are monomorphized at compile time — zero boxing, zero virtual dispatch overhead, and full visibility for FormalSAT verification.
+Generics and protocol extensions are monomorphized at compile time — zero boxing, zero virtual dispatch overhead, and full visibility for compile-time verification. *(Static method dispatch through opaque `-> some Protocol` returns is tracked in `docs/IMPLEMENTATION_GAPS.md`.)*

@@ -68,43 +68,53 @@ al test hello.al
 
 ## 4. Try Your First Compile-Time Proof
 
-One thing that makes `al` special is that the compiler can **mathematically prove** functions safe before you ever run them.
+One thing that makes `al` special is that the compiler can **mathematically verify** `spec` contracts before you ever run your program.
 
-Take division: dividing by zero crashes in most languages. In `al`, write a tiny `spec` block stating that the divisor must be positive:
+Write a `spec` block stating your function's precondition (`requires`) and postcondition (`ensures`):
 
 ```al
-mod app.math
+proven mod app.math
 
-/// Divides `a` by `b`; proven free of division-by-zero at compile time.
-pub fun safeDivide(_ a: u64, by b: u64) -> u64
+/// Clamps `value` to `0...max`; verified against its `spec` contract at compile time.
+pub fun clampNonNeg(_ value: i64, max: i64) -> i64
 spec {
-    requires b > 0
+    requires max >= 0
+    ensures  result >= 0 && result <= max
 } {
-    a / b
+    if value < 0 {
+        0
+    } else if value > max {
+        max
+    } else {
+        value
+    }
 }
 
-test "safeDivide computes exact integer quotient" {
-    expect(safeDivide(42, by: 6) == 7)
+test "clampNonNeg enforces bounds" {
+    expect(clampNonNeg(-5, max: 100) == 0)
+    expect(clampNonNeg(42, max: 100) == 42)
+    expect(clampNonNeg(150, max: 100) == 100)
 }
 ```
 
 Now run `al verify`:
 
 ```sh
-al verify math.al
-# proven: safeDivide (1 obligation, FormalSAT)
+al verify --certify-rup math.al
+# al-pure-verify: 1 files | ... RUP-certified proofs, 0 errors
 ```
 
-If you remove `requires b > 0`, `al verify` catches the bug immediately and prints a concrete counterexample (`b = 0`) instead of waiting for a crash at runtime.
+If your implementation violates `ensures result >= 0 && result <= max`, `al verify` rejects the file at compile time instead of waiting for a failure at runtime.
 
 ## 5. Build for Production
 
-When you are ready to ship, `al build` emits native LLVM IR, WebAssembly, or portable C11 from the exact same source:
+When you are ready to ship, `al` compiles native binaries, cross-target objects, textual LLVM IR, or portable C11 from the exact same source:
 
 ```sh
-al build hello.al --target llvm -o hello.ll
-al build hello.al --target wasm -o hello.wasm
-al build hello.al --target c -o hello.c
+al build -O3 hello.al -o hello
+al build-obj -O3 --target wasm32 hello.al -o hello.wasm.o
+al emit-llvm hello.al -o hello.ll
+al emit-c hello.al -o hello.c
 ```
 
 Ready to see the rest of the language? Continue to **A Tour of al** below, or browse the [Standard Library](/api/) and [CLI Reference](/reference/01-cli-reference/).
