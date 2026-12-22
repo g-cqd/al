@@ -96,7 +96,7 @@ pub struct ProtoWKT: Sendable {
             nextOut[0] = start
             return 0
         }
-        var res = Span<i64>(capacity: 2)
+        var res = Span<i64>(stack: 2)
         let p: usize = ProtoWKT.parseFractionDigits(buf, at: start + 1, end: limit, &res)
         if res[0] < 0 || res[0] > 999_999_999 || res[1] <= 0 || res[1] > 9 {
             return -1
@@ -213,7 +213,7 @@ pub struct ProtoWKT: Sendable {
         requires parts[0] >= 1 && parts[0] <= 9999 && parts[1] >= 1 && parts[1] <= 12 && parts[2] >= 1 && parts[2] <= 31
         requires parts[3] >= 0 && parts[3] <= 23 && parts[4] >= 0 && parts[4] <= 59 && parts[5] >= 0 && parts[5] <= 59
     } {
-        var nextPos = Span<usize>(capacity: 1)
+        var nextPos = Span<usize>(stack: 1)
         let nanos: i64 = ProtoWKT.parseFraction(buf, at: 19, end: n, &nextPos)
         if nanos < 0 || nanos > 999_999_999 || nextPos[0] >= n {
             return ProtoWKT.failTime()
@@ -252,7 +252,7 @@ pub struct ProtoWKT: Sendable {
         if n < 20 {
             return ProtoWKT.failTime()
         }
-        var parts = Span<i64>(capacity: 6)
+        var parts = Span<i64>(stack: 6)
         if !ProtoWKT.parseDateParts(buf, &parts) {
             return ProtoWKT.failTime()
         }
@@ -291,7 +291,7 @@ pub struct ProtoWKT: Sendable {
         }
         let end: usize = n - 1
         let neg: bool = buf[0] == '-'
-        var nextPos = Span<usize>(capacity: 1)
+        var nextPos = Span<usize>(stack: 1)
         let whole: i64 = ProtoWKT.parseWholeSeconds(buf, from: neg ? 1 : 0, end: end, &nextPos)
         if whole < 0 || whole > ProtoWKT.maxDurationSeconds || nextPos[0] > end {
             return ProtoWKT.failTime()
@@ -372,7 +372,7 @@ pub struct ProtoWKT: Sendable {
         requires nanos >= 0 && nanos < 1_000_000_000 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        var ymd = Span<i64>(capacity: 3)
+        var ymd = Span<i64>(stack: 3)
         let dt = CivilDate(days: days)
         ymd[0] = dt.year
         ymd[1] = dt.month as i64

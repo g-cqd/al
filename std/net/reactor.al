@@ -176,7 +176,7 @@ pub struct Reactor: Sendable {
     /// Accepts one queued peer on `listenFileDescriptor` and applies `TCP_NODELAY` + `SO_NOSIGPIPE`.
     pub static fun acceptNonblocking(_ listenFileDescriptor: i32) -> i32
     spec { effects no_alloc, no_recursion } {
-        var peerAddress = Span<u8>(capacity: 16)
+        var peerAddress = Span<u8>(stack: 16)
         let clientFileDescriptor: i32 = POSIXNet.acceptPeer(listenFileDescriptor, &peerAddress)
         if clientFileDescriptor >= 0 {
             POSIXNet.tuneTCPFileDescriptor(clientFileDescriptor)
@@ -266,9 +266,9 @@ pub linear struct KqueueReactor: Releasable {
         if Target.os == .linux {
             throw .keventFailed
         }
-        var change = Span<u8>(capacity: 32)
-        var empty = Span<u8>(capacity: 32)
-        var timespec = Span<u8>(capacity: 16)
+        var change = Span<u8>(stack: 32)
+        var empty = Span<u8>(stack: 32)
+        var timespec = Span<u8>(stack: 16)
         Reactor.encodeKevent(&change, at: 0, fileDescriptor: fileDescriptor, filter: filter, flags: flags, userData: userData)
         Reactor.encodeTimespecMilliseconds(&timespec, milliseconds: 0)
         if kevent(self.kqueueDescriptor, change, 1, &empty, 0, timespec) < 0 {
@@ -316,7 +316,7 @@ pub linear struct KqueueReactor: Releasable {
         if !chOk || !evOk {
             throw .keventFailed
         }
-        var timespec = Span<u8>(capacity: 16)
+        var timespec = Span<u8>(stack: 16)
         Reactor.encodeTimespecMilliseconds(&timespec, milliseconds: timeoutMilliseconds)
         let readyCount: i32 = kevent(self.kqueueDescriptor, changes, changeCount, &events, maximumEvents, timespec)
         if readyCount < 0 {
@@ -331,7 +331,7 @@ pub linear struct KqueueReactor: Releasable {
         effects no_alloc, no_recursion
         requires maximumEvents >= 1 && maximumEvents <= 512 && ((maximumEvents as usize) *% 32) <= events.count
     } {
-        var emptyChanges = Span<u8>(capacity: 32)
+        var emptyChanges = Span<u8>(stack: 32)
         try self.pollBatch(emptyChanges, changeCount: 0, &events, maximumEvents: maximumEvents, timeoutMilliseconds: timeoutMilliseconds)
     }
 

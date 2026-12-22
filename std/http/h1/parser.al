@@ -179,7 +179,7 @@ pub struct HTTP1Parser: Sendable {
         if lineFeed + 1 > headerLimit {
             return HTTP1Parser.errorRequest(HTTPError.headersTooLarge)
         }
-        var metadata = Span<u64>(capacity: 9)
+        var metadata = Span<u64>(stack: 9)
         for k in 0..9 {
             metadata[k] = 0
         }

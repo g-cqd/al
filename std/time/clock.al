@@ -10,7 +10,7 @@ pub struct Clock: Sendable {
     /// Monotonic nanosecond timer (`CLOCK_UPTIME_RAW` = 8 on Darwin, `CLOCK_MONOTONIC` = 1 on Linux).
     pub static fun nowNanoseconds() -> u64
     spec { effects no_alloc, no_recursion } {
-        var ts = Span<u64>(capacity: 2)
+        var ts = Span<u64>(stack: 2)
         let clockId: i32 = Target.os == .linux ? 1 : 8
         if clock_gettime(clockId, &ts) != 0 {
             return 0

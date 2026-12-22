@@ -48,7 +48,7 @@ pub struct HTTP1Serializer: Sendable {
             out[position] = '0'
             return position + 1
         }
-        var tmp = Span<u8>(capacity: 20)
+        var tmp = Span<u8>(stack: 20)
         var x: u64 = v
         tmp[0] = '0' +% ((x % 10) as u8)
         x = x / 10

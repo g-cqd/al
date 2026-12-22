@@ -16,7 +16,7 @@ pub struct HTTP3Exchange: Sendable {
         effects no_alloc, no_recursion
         requires authority.count <= 256 && out.count >= 512
     } {
-        var qpack = Span<u8>(capacity: 384)
+        var qpack = Span<u8>(stack: 384)
         var qPos: usize = QPACKCodec.encodePrefixZero(&qpack, at: 0)
         qPos = qPos +% QPACKCodec.encodeStaticIndexed(&qpack, at: qPos, staticIndex: 17) // :method: GET
         qPos = qPos +% QPACKCodec.encodeStaticIndexed(&qpack, at: qPos, staticIndex: 23) // :scheme: https
@@ -39,7 +39,7 @@ pub struct HTTP3Exchange: Sendable {
         effects no_alloc, no_recursion
         requires body.count <= 1024 && out.count >= 128 + body.count
     } {
-        var qpack = Span<u8>(capacity: 32)
+        var qpack = Span<u8>(stack: 32)
         var qPos: usize = QPACKCodec.encodePrefixZero(&qpack, at: 0)
         qPos = qPos +% QPACKCodec.encodeStaticIndexed(&qpack, at: qPos, staticIndex: 25) // :status: 200
         qPos = qPos +% QPACKCodec.encodeStaticIndexed(&qpack, at: qPos, staticIndex: 54) // content-type: text/plain;charset=utf-8
@@ -70,12 +70,12 @@ pub struct HTTP3Exchange: Sendable {
         if qLen > 1024 || fh.headerBytes +% qLen > length {
             return false
         }
-        var qBuf = Span<u8>(capacity: 1024)
+        var qBuf = Span<u8>(stack: 1024)
         for i in 0..qLen {
             qBuf[i] = payload[fh.headerBytes +% i]
         }
-        var meta = Span<u32>(capacity: 160)
-        var arena = Span<u8>(capacity: 1024)
+        var meta = Span<u32>(stack: 160)
+        var arena = Span<u8>(stack: 1024)
         let dec: QPACKDecodeResult = QPACKCodec.decodeFieldSection(qBuf, length: qLen, maxHeaderListSize: 8192, &meta, &arena)
         dec.ok && dec.headerCount <= 32 && HTTP2HeaderValidator.validateRequestHeaders(meta, headerCount: dec.headerCount, arena: arena)
     }
@@ -123,12 +123,12 @@ pub struct HTTP3Exchange: Sendable {
         if dataOff > length {
             return false
         }
-        var qBuf = Span<u8>(capacity: 512)
+        var qBuf = Span<u8>(stack: 512)
         for i in 0..qLen {
             qBuf[i] = payload[h1.headerBytes +% i]
         }
-        var meta = Span<u32>(capacity: 80)
-        var arena = Span<u8>(capacity: 512)
+        var meta = Span<u32>(stack: 80)
+        var arena = Span<u8>(stack: 512)
         let dec: QPACKDecodeResult = QPACKCodec.decodeFieldSection(qBuf, length: qLen, maxHeaderListSize: 4096, &meta, &arena)
         let h2: HTTP3FrameHeader = HTTP3Codec.decodeFrameHeader(payload, at: dataOff, limit: length)
         let remAfterH2: usize = h2.headerBytes <= (length -% dataOff) ? ((length -% dataOff) -% h2.headerBytes) : 0
@@ -142,7 +142,7 @@ serialized throws test "HTTP3Exchange runs full pure-al RFC 9114 HTTP/3 + QPACK 
     let clientSock: UDPSocket = try UDPSocket.bindLoopback(port: 0, reusePort: true)
 
     // Derive RFC 9001 v1 keys from 8-byte DCID
-    var dcid = Span<u8>(capacity: 8)
+    var dcid = Span<u8>(stack: 8)
     dcid[0]=0x83
     dcid[1]=0x94
     dcid[2]=0xc8
@@ -151,41 +151,41 @@ serialized throws test "HTTP3Exchange runs full pure-al RFC 9114 HTTP/3 + QPACK 
     dcid[5]=0x51
     dcid[6]=0x57
     dcid[7]=0x08
-    var cKey = Span<u8>(capacity: 16)
-    var cIv = Span<u8>(capacity: 12)
-    var cHp = Span<u8>(capacity: 16)
-    var sKey = Span<u8>(capacity: 16)
-    var sIv = Span<u8>(capacity: 12)
-    var sHp = Span<u8>(capacity: 16)
+    var cKey = Span<u8>(stack: 16)
+    var cIv = Span<u8>(stack: 12)
+    var cHp = Span<u8>(stack: 16)
+    var sKey = Span<u8>(stack: 16)
+    var sIv = Span<u8>(stack: 12)
+    var sHp = Span<u8>(stack: 16)
     QUICPacket.deriveInitialKeys(dcid, dcidLen: 8, forClient: true, &cKey, &cIv, &cHp)
     QUICPacket.deriveInitialKeys(dcid, dcidLen: 8, forClient: false, &sKey, &sIv, &sHp)
 
     // 1. Client encodes HTTP/3 GET / (QPACK Huffman) inside QUIC STREAM 0 -> AES-128-GCM + HP -> UDP sendto
-    var h3Req = Span<u8>(capacity: 512)
-    var quicFrame = Span<u8>(capacity: 600)
-    var wirePkt = Span<u8>(capacity: 1200)
+    var h3Req = Span<u8>(stack: 512)
+    var quicFrame = Span<u8>(stack: 600)
+    var wirePkt = Span<u8>(stack: 1200)
     let reqLen: usize = HTTP3Exchange.encodeGetRequest(&h3Req, authority: "localhost")
     let sfLen: usize = QUICPacket.encodeStreamFrame(&quicFrame, at: 0, streamId: 0, streamOffset: 0, h3Req, dataLen: reqLen, fin: true)
     let pktLen: usize = QUICPacket.protectShortPacket(cKey, cIv, cHp, dcid, dcidLen: 8, packetNumber: 1, quicFrame, payloadLen: sfLen, &wirePkt)
     let sent1: i64 = try clientSock.sendToLoopback(wirePkt, length: pktLen, port: serverSock.port())
 
     // 2. Server receives UDP datagram, unprotects QUIC packet, validates HTTP/3 QPACK request, replies 200 OK + DATA!
-    var rxPkt = Span<u8>(capacity: 1500)
-    var peerAddr = Span<u8>(capacity: 16)
-    var decPay = Span<u8>(capacity: 1500)
+    var rxPkt = Span<u8>(stack: 1500)
+    var peerAddr = Span<u8>(stack: 16)
+    var decPay = Span<u8>(stack: 1500)
     let got1: i64 = try serverSock.receiveFrom(&rxPkt, length: 1500, &peerAddr)
     let srvOpen: QUICPacketOpenResult = QUICPacket.unprotectShortPacket(cKey, cIv, cHp, dcidLen: 8, rxPkt, packetLen: got1 as usize, &decPay)
     let srvSf: QUICStreamFrameResult = QUICPacket.decodeStreamFrame(decPay, at: 0, limit: srvOpen.payloadLength)
-    var h3ReqIn = Span<u8>(capacity: 512)
+    var h3ReqIn = Span<u8>(stack: 512)
     for i in 0..srvSf.dataLength {
         h3ReqIn[i] = decPay[srvSf.dataStart +% i]
     }
     let reqValid: bool = srvOpen.ok && srvSf.ok && srvSf.streamId == 0 && HTTP3Exchange.validateRequestPayload(h3ReqIn, length: srvSf.dataLength)
 
     let body: Span<u8> = "hello-h3-quic-al!"
-    var h3Resp = Span<u8>(capacity: 512)
-    var respSf = Span<u8>(capacity: 600)
-    var respPkt = Span<u8>(capacity: 1200)
+    var h3Resp = Span<u8>(stack: 512)
+    var respSf = Span<u8>(stack: 600)
+    var respPkt = Span<u8>(stack: 1200)
     let respLen: usize = HTTP3Exchange.encode200Response(&h3Resp, body: body)
     let respSfLen: usize = QUICPacket.encodeStreamFrame(&respSf, at: 0, streamId: 0, streamOffset: 0, h3Resp, dataLen: respLen, fin: true)
     let respPktLen: usize = QUICPacket.protectShortPacket(sKey, sIv, sHp, dcid, dcidLen: 8, packetNumber: 1, respSf, payloadLen: respSfLen, &respPkt)
@@ -195,7 +195,7 @@ serialized throws test "HTTP3Exchange runs full pure-al RFC 9114 HTTP/3 + QPACK 
     let got2: i64 = try clientSock.receiveFrom(&rxPkt, length: 1500, &peerAddr)
     let cliOpen: QUICPacketOpenResult = QUICPacket.unprotectShortPacket(sKey, sIv, sHp, dcidLen: 8, rxPkt, packetLen: got2 as usize, &decPay)
     let cliSf: QUICStreamFrameResult = QUICPacket.decodeStreamFrame(decPay, at: 0, limit: cliOpen.payloadLength)
-    var h3RespIn = Span<u8>(capacity: 512)
+    var h3RespIn = Span<u8>(stack: 512)
     for i in 0..cliSf.dataLength {
         h3RespIn[i] = decPay[cliSf.dataStart +% i]
     }

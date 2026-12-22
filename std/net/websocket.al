@@ -84,7 +84,7 @@ pub struct WebSocket: Sendable {
         effects no_alloc, no_recursion
         requires length <= 119 && length <= msg.count && digest20.count >= 20
     } {
-        var padded = Span<u8>(capacity: 128)
+        var padded = Span<u8>(stack: 128)
         for i in 0..128 {
             padded[i] = 0
         }
@@ -104,7 +104,7 @@ pub struct WebSocket: Sendable {
         var h2: u32 = 0x98BADCFE
         var h3: u32 = 0x10325476
         var h4: u32 = 0xC3D2E1F0
-        var w = Span<u32>(capacity: 80)
+        var w = Span<u32>(stack: 80)
         for blk in 0..totalBlocks {
             let base: usize = blk * 64
             for i in 0..16 {
@@ -133,7 +133,7 @@ pub struct WebSocket: Sendable {
             h3 = h3 +% d
             h4 = h4 +% e
         }
-        var hs = Span<u32>(capacity: 5)
+        var hs = Span<u32>(stack: 5)
         hs[0] = h0
         hs[1] = h1
         hs[2] = h2
@@ -155,14 +155,14 @@ pub struct WebSocket: Sendable {
         requires length == 24 && clientKey.count >= 24 && acceptOut28.count >= 28
     } {
         let guid: Span<u8> = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-        var combined = Span<u8>(capacity: 60)
+        var combined = Span<u8>(stack: 60)
         for i in 0..24 {
             combined[i] = clientKey[i]
         }
         for i in 0..36 {
             combined[24 + i] = guid[i]
         }
-        var sha = Span<u8>(capacity: 20)
+        var sha = Span<u8>(stack: 20)
         WebSocket.sha1Short(combined, length: 60, &sha)
         Base64.encode(sha, len: 20, &acceptOut28, url: false)
     }

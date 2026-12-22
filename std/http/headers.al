@@ -265,7 +265,7 @@ pub struct HeaderCodec: Sendable {
                 for e > s && (buffer[offset + e - 1] == ' ' || buffer[offset + e - 1] == '\t') invariant e >= s && e <= i limit e - s {
                     e = e - 1
                 }
-                var one = Span<u64>(capacity: 1)
+                var one = Span<u64>(stack: 1)
                 if !HeaderCodec.parseContentLength(buffer, offset: offset + s, length: e - s, &one) {
                     return false
                 }

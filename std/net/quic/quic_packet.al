@@ -72,7 +72,7 @@ pub struct QUICPacket: Sendable {
         effects no_alloc, no_recursion
         requires secret32.count >= 32 && key16.count >= 16 && iv12.count >= 12 && hp16.count >= 16
     } {
-        var emptyCtx = Span<u8>(capacity: 1)
+        var emptyCtx = Span<u8>(stack: 1)
         HKDFSHA256.expandLabel(secret32, "quic key", labelLength: 8, emptyCtx, contextLength: 0, &key16, outputLength: 16)
         HKDFSHA256.expandLabel(secret32, "quic iv", labelLength: 7, emptyCtx, contextLength: 0, &iv12, outputLength: 12)
         HKDFSHA256.expandLabel(secret32, "quic hp", labelLength: 7, emptyCtx, contextLength: 0, &hp16, outputLength: 16)
@@ -87,10 +87,10 @@ pub struct QUICPacket: Sendable {
         effects no_alloc, no_recursion
         requires dcidLen <= dcid.count && dcidLen <= 20 && key16.count >= 16 && iv12.count >= 12 && hp16.count >= 16
     } {
-        var salt = Span<u8>(capacity: 20)
-        var initSecret = Span<u8>(capacity: 32)
-        var dirSecret = Span<u8>(capacity: 32)
-        var emptyCtx = Span<u8>(capacity: 1)
+        var salt = Span<u8>(stack: 20)
+        var initSecret = Span<u8>(stack: 32)
+        var dirSecret = Span<u8>(stack: 32)
+        var emptyCtx = Span<u8>(stack: 1)
         QUICPacket.writeV1Salt(&salt)
         HKDFSHA256.extract(salt, saltLength: 20, dcid, inputKeyMaterialLength: dcidLen, &initSecret)
         if forClient {
@@ -109,8 +109,8 @@ pub struct QUICPacket: Sendable {
         effects constant_time, no_alloc, no_recursion
         requires hpKey16.count >= 16 && sample16.count >= 16 && mask5.count >= 5
     } {
-        var rk = Span<u8>(capacity: 176)
-        var full = Span<u8>(capacity: 16)
+        var rk = Span<u8>(stack: 176)
+        var full = Span<u8>(stack: 16)
         AES128GCM.expandKey(hpKey16, &rk)
         AES128GCM.encryptBlock(rk, sample16, &full)
         for i in 0..5 {
@@ -148,10 +148,10 @@ pub struct QUICPacket: Sendable {
         outPacket[pnOff + 2] = ((packetNumber >> 8) & 0xFF) as u8
         outPacket[pnOff + 3] = (packetNumber & 0xFF) as u8
 
-        var aad = Span<u8>(capacity: 25)
-        var nonce = Span<u8>(capacity: 12)
-        var ct = Span<u8>(capacity: 1400)
-        var tag = Span<u8>(capacity: 16)
+        var aad = Span<u8>(stack: 25)
+        var nonce = Span<u8>(stack: 12)
+        var ct = Span<u8>(stack: 1400)
+        var tag = Span<u8>(stack: 16)
         for i in 0..hdrLen {
             aad[i] = outPacket[i]
         }
@@ -165,8 +165,8 @@ pub struct QUICPacket: Sendable {
         }
 
         // Apply RFC 9001 §5.4.1 Header Protection using 16-byte sample at `pnOff + 4` (= `hdrLen`)
-        var sample = Span<u8>(capacity: 16)
-        var mask = Span<u8>(capacity: 5)
+        var sample = Span<u8>(stack: 16)
+        var mask = Span<u8>(stack: 5)
         for i in 0..16 {
             sample[i] = outPacket[hdrLen +% i]
         }

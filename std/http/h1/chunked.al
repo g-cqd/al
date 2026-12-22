@@ -345,8 +345,8 @@ pub struct ChunkedCodec: Sendable {
     } {
         var position: usize = 0
         var lengthOutput: usize = 0
-        var sizeBox = Span<u64>(capacity: 1)
-        var nextOffsetBox = Span<u64>(capacity: 1)
+        var sizeBox = Span<u64>(stack: 1)
+        var nextOffsetBox = Span<u64>(stack: 1)
 
         for position < n
         invariant position <= n && lengthOutput <= 1_000_000

@@ -32,7 +32,7 @@ pub struct TLS13KeySchedule: Sendable {
         effects no_alloc, no_recursion
         requires earlySecret32.count >= 32
     } {
-        var zeros = Span<u8>(capacity: 32)
+        var zeros = Span<u8>(stack: 32)
         for i in 0..32 {
             zeros[i] = 0
         }
@@ -49,10 +49,10 @@ pub struct TLS13KeySchedule: Sendable {
         requires earlySecret32.count >= 32 && handshakeSecret32.count >= 32
         requires sharedLength <= sharedSecret.count && (sharedLength == 32 || sharedLength == 64)
     } {
-        var emptyHash = Span<u8>(capacity: 32)
-        var emptyIn = Span<u8>(capacity: 1)
+        var emptyHash = Span<u8>(stack: 32)
+        var emptyIn = Span<u8>(stack: 1)
         SHA256.hash(emptyIn, len: 0, &emptyHash)
-        var derived = Span<u8>(capacity: 32)
+        var derived = Span<u8>(stack: 32)
         TLS13KeySchedule.deriveSecret(earlySecret32, "derived", labelLength: 7, emptyHash, &derived)
         HKDFSHA256.extract(derived, saltLength: 32, sharedSecret, inputKeyMaterialLength: sharedLength, &handshakeSecret32)
         ConstantTime.wipe(&derived)
@@ -64,11 +64,11 @@ pub struct TLS13KeySchedule: Sendable {
         effects no_alloc, no_recursion
         requires handshakeSecret32.count >= 32 && masterSecret32.count >= 32
     } {
-        var emptyHash = Span<u8>(capacity: 32)
-        var emptyIn = Span<u8>(capacity: 1)
+        var emptyHash = Span<u8>(stack: 32)
+        var emptyIn = Span<u8>(stack: 1)
         SHA256.hash(emptyIn, len: 0, &emptyHash)
-        var derived = Span<u8>(capacity: 32)
-        var zeros = Span<u8>(capacity: 32)
+        var derived = Span<u8>(stack: 32)
+        var zeros = Span<u8>(stack: 32)
         for i in 0..32 {
             zeros[i] = 0
         }
@@ -100,7 +100,7 @@ pub struct TLS13KeySchedule: Sendable {
         requires trafficSecret32.count >= 32 && keyOut.count >= 32 && iv12.count >= 12
     } {
         let keyLen: usize = cipherSuite == TLS13Constants.aes128GcmSha256 ? 16 : 32
-        var emptyCtx = Span<u8>(capacity: 1)
+        var emptyCtx = Span<u8>(stack: 1)
         HKDFSHA256.expandLabel(trafficSecret32, "key", labelLength: 3, emptyCtx, contextLength: 0, &keyOut, outputLength: keyLen)
         HKDFSHA256.expandLabel(trafficSecret32, "iv", labelLength: 2, emptyCtx, contextLength: 0, &iv12, outputLength: 12)
     }
@@ -111,7 +111,7 @@ pub struct TLS13KeySchedule: Sendable {
         effects no_alloc, no_recursion
         requires currentSecret32.count >= 32 && nextSecret32.count >= 32
     } {
-        var emptyCtx = Span<u8>(capacity: 1)
+        var emptyCtx = Span<u8>(stack: 1)
         HKDFSHA256.expandLabel(currentSecret32, "traffic upd", labelLength: 11, emptyCtx, contextLength: 0, &nextSecret32, outputLength: 32)
     }
 
@@ -121,8 +121,8 @@ pub struct TLS13KeySchedule: Sendable {
         effects no_alloc, no_recursion
         requires baseSecret32.count >= 32 && transcriptHash32.count >= 32 && mac32.count >= 32
     } {
-        var finKey = Span<u8>(capacity: 32)
-        var emptyCtx = Span<u8>(capacity: 1)
+        var finKey = Span<u8>(stack: 32)
+        var emptyCtx = Span<u8>(stack: 1)
         HKDFSHA256.expandLabel(baseSecret32, "finished", labelLength: 8, emptyCtx, contextLength: 0, &finKey, outputLength: 32)
         HMACSHA256.mac(finKey, keyLength: 32, transcriptHash32, messageLength: 32, &mac32)
         ConstantTime.wipe(&finKey)
@@ -134,9 +134,9 @@ pub struct TLS13KeySchedule: Sendable {
         effects no_alloc, no_recursion
         requires baseSecret32.count >= 32 && transcriptHash32.count >= 32 && peerMac32.count >= 32
     } {
-        var expected = Span<u8>(capacity: 32)
+        var expected = Span<u8>(stack: 32)
         TLS13KeySchedule.computeFinishedMac(baseSecret32, transcriptHash32, &expected)
-        var peerSlice = Span<u8>(capacity: 32)
+        var peerSlice = Span<u8>(stack: 32)
         for i in 0..32 {
             peerSlice[i] = peerMac32[i]
         }

@@ -306,7 +306,7 @@ pub struct JSONPatch: Sendable {
             return JSONPatch.copySubtreeRaw(patchBuf, patchTape, node: 0, &out, at: 0, &scratch)
         }
         var o: usize = JSONBuilder.byte(&out, at: 0, 123)
-        var firstFlag = Span<u32>(capacity: 1)
+        var firstFlag = Span<u32>(stack: 1)
         firstFlag[0] = 0
         if targetCount > 0 && TapeSlot.tag(targetTape[0]) == 5 {
             o = JSONPatch.emitTargetRemainder(targetBuf, targetTape, targetObj: 0, patchBuf, patchTape, patchObj: 0, &out, at: o, &scratch, &firstFlag)

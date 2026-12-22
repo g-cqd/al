@@ -75,7 +75,7 @@ pub struct POSIXNet: Sendable {
     /// Queries the OS-assigned local port of a bound socket file descriptor via `getsockname(2)`.
     pub static fun boundPort(_ fileDescriptor: i32) -> u16
     spec { effects no_alloc, no_recursion } {
-        var bound = Span<u8>(capacity: 16)
+        var bound = Span<u8>(stack: 16)
         var boundLength: Span<u32> = [16]
         let _result: i32 = getsockname(fileDescriptor, &bound, &boundLength)
         POSIXNet.decodePort(bound)
@@ -107,7 +107,7 @@ pub struct POSIXNet: Sendable {
     /// Binds `fileDescriptor` to `127.0.0.1:port`. Returns `0` on success.
     pub static fun bindLoopbackFileDescriptor(_ fileDescriptor: i32, port: u16) -> i32
     spec { effects no_alloc, no_recursion } {
-        var address = Span<u8>(capacity: 16)
+        var address = Span<u8>(stack: 16)
         POSIXNet.encodeLoopback(&address, port: port)
         bind(fileDescriptor, address, 16)
     }
@@ -115,7 +115,7 @@ pub struct POSIXNet: Sendable {
     /// Connects `fileDescriptor` to `127.0.0.1:port`. Returns `0` on success.
     pub static fun connectLoopbackFileDescriptor(_ fileDescriptor: i32, port: u16) -> i32
     spec { effects no_alloc, no_recursion } {
-        var address = Span<u8>(capacity: 16)
+        var address = Span<u8>(stack: 16)
         POSIXNet.encodeLoopback(&address, port: port)
         connect(fileDescriptor, address, 16)
     }

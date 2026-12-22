@@ -84,7 +84,7 @@ pub linear struct UDPSocket: Releasable {
         if length > buffer.count {
             throw .sendFailed
         }
-        var destination = Span<u8>(capacity: 16)
+        var destination = Span<u8>(stack: 16)
         POSIXNet.encodeLoopback(&destination, port: peerPort)
         let sentCount: i64 = sendto(self.fileDescriptor, buffer, length, 0, destination, 16)
         if sentCount < 0 {
@@ -102,7 +102,7 @@ pub linear struct UDPSocket: Releasable {
         if length > buffer.count {
             return -1
         }
-        var destination = Span<u8>(capacity: 16)
+        var destination = Span<u8>(stack: 16)
         POSIXNet.encodeLoopback(&destination, port: peerPort)
         sendto(self.fileDescriptor, buffer, length, POSIXNet.messageDontWait, destination, 16)
     }

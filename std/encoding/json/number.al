@@ -135,7 +135,7 @@ pub struct JSONNumber: Sendable {
             return false
         }
         let neg: i64 = buf[start] == '-' ? 1 : 0
-        var state = Span<i64>(capacity: 3)
+        var state = Span<i64>(stack: 3)
         state[0] = 0
         state[1] = 0
         state[2] = 0
@@ -158,8 +158,8 @@ pub struct JSONNumber: Sendable {
         requires aStart <= aEnd && aEnd <= aBuf.count && aBuf.count <= 1_000_000_000
         requires bStart <= bEnd && bEnd <= bBuf.count && bBuf.count <= 1_000_000_000
     } {
-        var a = Span<i64>(capacity: 4)
-        var b = Span<i64>(capacity: 4)
+        var a = Span<i64>(stack: 4)
+        var b = Span<i64>(stack: 4)
         if !JSONNumber.decompose(aBuf, start: aStart, end: aEnd, &a) {
             return false
         }
@@ -257,8 +257,8 @@ pub struct JSONNumber: Sendable {
         requires bStart <= bEnd && bEnd <= bBuf.count && bBuf.count <= 1_000_000_000
         ensures result >= -1 && result <= 1
     } {
-        var a = Span<i64>(capacity: 4)
-        var b = Span<i64>(capacity: 4)
+        var a = Span<i64>(stack: 4)
+        var b = Span<i64>(stack: 4)
         if !JSONNumber.decompose(aBuf, start: aStart, end: aEnd, &a) {
             return 0
         }

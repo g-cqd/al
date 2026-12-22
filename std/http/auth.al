@@ -263,12 +263,12 @@ pub struct HTTPAuth: Sendable {
         if signingLen > 448 {
             return JWTVerifyResult(status: JWTVerifyStatus.malformedToken, payloadStart: 0, payloadEnd: 0)
         }
-        var sigBytes = Span<u8>(capacity: 64)
+        var sigBytes = Span<u8>(stack: 64)
         let sigLen: usize = HTTPAuth.base64URLDecode(token, start: dot2 + 1, end: limit, &sigBytes)
         if sigLen != 32 {
             return JWTVerifyResult(status: JWTVerifyStatus.invalidSignatureEncoding, payloadStart: 0, payloadEnd: 0)
         }
-        var sig32 = Span<u8>(capacity: 32)
+        var sig32 = Span<u8>(stack: 32)
         for i in 0..32 {
             sig32[i] = sigBytes[i]
         }
