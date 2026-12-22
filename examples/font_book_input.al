@@ -333,3 +333,11 @@ pub struct FontBookInput {
         moved
     }
 }
+
+test "ScrollPair and GridTabRig initialize settled at origin/tab 1" {
+    let panes: ScrollPair = ScrollPair.initial()
+    let rig: GridTabRig = GridTabRig.initial()
+    expect(panes.sidebar.position == 0.0 && panes.sample.position == 0.0)
+    expect(!panes.sidebar.isAnimating() && !panes.sample.isAnimating())
+    expect(rig.axis.position == 0.0 && rig.pos == 1.0 && !rig.animating)
+}

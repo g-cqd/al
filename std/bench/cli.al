@@ -366,3 +366,11 @@ pub struct AlBenchCLI: Sendable {
 pub fun main(argc: i32, argv: Str) -> i32 {
     AlBenchCLI.run(argc: argc, argv: argv)
 }
+
+test "AlBenchCLI.run handles --help and --version cleanly" {
+    var argvHelp: Span<u64> = ["al-bench" as u64, "--help" as u64]
+    var argvVer: Span<u64> = ["al-bench" as u64, "--version" as u64]
+    let rcHelp: i32 = AlBenchCLI.run(argc: 2, argv: unsafe { UnsafeRawBuffer.u64ToPointer(argvHelp.rawPtr as u64) })
+    let rcVer: i32 = AlBenchCLI.run(argc: 2, argv: unsafe { UnsafeRawBuffer.u64ToPointer(argvVer.rawPtr as u64) })
+    expect(rcHelp == 0 && rcVer == 0)
+}

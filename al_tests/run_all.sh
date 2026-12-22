@@ -84,6 +84,7 @@ SUITES=(
     std/ui/core/surface.al
     std/ui/dsl/accessibility_tree.al
     std/ui/dsl/app.al
+    std/ui/dsl/app_loop.al
     std/ui/dsl/dsl.al
     std/ui/dsl/scene_dsl.al
     std/ui/controls/components.al
@@ -111,6 +112,7 @@ SUITES=(
     compiler/verify/session_ic3.al
     std/bench/alloc_tracker.al
     std/bench/capi.al
+    std/bench/cli.al
     std/bench/clock.al
     std/bench/cmd_runner.al
     std/bench/counters.al
@@ -365,6 +367,8 @@ SUITES=(
     std/encoding/protobuf/wkt.al
     examples/clamp.al
     examples/ct_eq.al
+    examples/font_book_input.al
+    examples/font_book_views.al
     examples/hello-project/deps/math-kit/src/lib.al
     examples/hello-project/src/lib.al
     examples/log-indexer/deps/scanner/src/lib.al

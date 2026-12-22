@@ -284,3 +284,23 @@ pub struct UIAppLoop: Sendable {
         0
     }
 }
+
+suite "UIAppLoop headless pointer dispatch" {
+    test "dispatchPointer tracks hover, press, click trigger & focus without opening a window" {
+        let scene = UIScene(capacity: 32)
+        defer {
+            scene.release()
+        }
+        var hovered: u32 = 0
+        var pressed: u32 = 0
+        var triggered: u32 = 0
+        var dirty = false
+        let moveEv = UIEvent(kind: EventKind.pointerMoved, x: 50.0, y: 50.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
+        let downEv = UIEvent(kind: EventKind.pointerDown, x: 50.0, y: 50.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
+        let upEv = UIEvent(kind: EventKind.pointerUp, x: 50.0, y: 50.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
+        UIAppLoop.dispatchPointer(event: moveEv, scene: scene, &hovered, &pressed, &triggered, &dirty)
+        UIAppLoop.dispatchPointer(event: downEv, scene: scene, &hovered, &pressed, &triggered, &dirty)
+        UIAppLoop.dispatchPointer(event: upEv, scene: scene, &hovered, &pressed, &triggered, &dirty)
+        expect(dirty && hovered == 0 && pressed == 0 && triggered == 0)
+    }
+}

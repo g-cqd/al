@@ -359,3 +359,16 @@ pub struct FontBookViews {
         st.selectedCharIdx < n ? st.selectedCharIdx : 0
     }
 }
+
+test "FontBookLayout computes bounded grid columns, rects, and RGBA8888 packing" {
+    let seg: Rect = FontBookLayout.segRect(1120.0)
+    let mm: Rect = FontBookLayout.minimapRect(1120.0, 740.0)
+    let grid: Rect = FontBookLayout.gridRect(1120.0, 740.0)
+    let cols: u32 = FontBookLayout.gridCols(grid.width)
+    let colsNarrow: u32 = FontBookLayout.gridCols(120.0)
+    let colsWide: u32 = FontBookLayout.gridCols(5000.0)
+    let c: u32 = FontBookViews.rgba(0x12, 0x34, 0x56, 0xFF)
+    expect(seg.width == 230.0 && mm.width == 92.0 && grid.x == 248.0)
+    expect(cols >= 4 && cols <= 20 && colsNarrow == 4 && colsWide == 20)
+    expect(c == 0x1234_56FF)
+}
