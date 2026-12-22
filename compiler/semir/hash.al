@@ -139,7 +139,7 @@ test "SemHash 128-bit signature & body digests are deterministic and avalanche o
     var b1 = Span<u64>(stack: 2)
     var b2 = Span<u64>(stack: 2)
     SemHash.hashBody(s1, words, startInst: 0, instCount: 2, &b1)
-    words[3] = words[3] ^ 1
+    words[3] ^= 1
     SemHash.hashBody(s1, words, startInst: 0, instCount: 2, &b2)
     expect(!SemHash.digestsEqual(b1, b2))
 }

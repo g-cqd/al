@@ -50,7 +50,7 @@ pub struct PureLlvmLink {
         for i in 0..n {
             if p +% 20 < listPath.count {
                 listPath[p] = unsafe { UnsafeRawBuffer.stringByte(outExe, at: i as u64) }
-                p = p +% 1
+                p +%= 1
             }
         }
         let _s: usize = PureFS.copyStr(".al_objs.txt", &listPath, at: p)
@@ -66,12 +66,12 @@ pub struct PureLlvmLink {
             for j in 0..ln {
                 if pos +% 2 < buf.count {
                     buf[pos] = unsafe { UnsafeRawBuffer.stringByte(s, at: j as u64) }
-                    pos = pos +% 1
+                    pos +%= 1
                 }
             }
             if pos +% 1 < buf.count {
                 buf[pos] = 10
-                pos = pos +% 1
+                pos +%= 1
             }
         }
         let ok: bool = PureFS.writeAll(fd: fd, buf, byteCount: pos)
@@ -95,12 +95,12 @@ pub struct PureLlvmLink {
             atPath[0] = 64
             let _cp: usize = PureFS.copyStr(listPath.ptr, &atPath, at: 1)
             args[aIdx] = unsafe { UnsafeRawBuffer.pointerToU64(atPath.ptr) }
-            aIdx = aIdx +% 1
+            aIdx +%= 1
         } else {
             let cap: usize = lim < 16 ? lim : 16
             for i in 0..cap {
                 args[aIdx] = objPtrs[i]
-                aIdx = aIdx +% 1
+                aIdx +%= 1
             }
         }
         args[aIdx] = unsafe { UnsafeRawBuffer.pointerToU64("-lm") }
@@ -147,19 +147,19 @@ pub struct PureLlvmLink {
         var aIdx: usize = (linkFlags & 1) != 0 ? PureLlvmLink.appendMacUIFrameworks(&args, at: 10) : 10
         args[aIdx] = unsafe { UnsafeRawBuffer.pointerToU64("-o") }
         args[aIdx +% 1] = unsafe { UnsafeRawBuffer.pointerToU64(outExe) }
-        aIdx = aIdx +% 2
+        aIdx +%= 2
         var listPath = Span<u8>(stack: 528)
         var useList = false
         if objCount > 16 && PureLlvmLink.writeObjListFile(objPtrs, objCount: objCount, outExe, &listPath) {
             useList = true
             args[aIdx] = unsafe { UnsafeRawBuffer.pointerToU64("-filelist") }
             args[aIdx +% 1] = unsafe { UnsafeRawBuffer.pointerToU64(listPath.ptr) }
-            aIdx = aIdx +% 2
+            aIdx +%= 2
         } else {
             let lim: usize = objCount < 16 ? objCount : 16
             for i in 0..lim {
                 args[aIdx] = objPtrs[i]
-                aIdx = aIdx +% 1
+                aIdx +%= 1
             }
         }
         args[aIdx] = 0

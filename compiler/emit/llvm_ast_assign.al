@@ -80,7 +80,7 @@ pub struct LlvmAstAssign {
         let isPlace: bool = si.ty.id == 6 || si.reg < 0x10000
         if setSym == 0xFFFF_FFFF || !isPlace || AstArena.nodeKind(ast, AstArena.nodeA(ast, lhs)) != AstKind.ident() {
             if bst.count >= 32 {
-                bst[31] = bst[31] +% 1
+                bst[31] +%= 1
             }
             return true
         }
@@ -254,7 +254,7 @@ pub struct LlvmAstAssign {
             LlvmObjOps.markLastLvarAtomic32(&lvars, bst)
         }
         else if aw == 2 && bst.count >= 32 {
-            bst[31] = bst[31] +% 1
+            bst[31] +%= 1
         }
     }
 

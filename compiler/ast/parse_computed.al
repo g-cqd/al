@@ -41,7 +41,7 @@ pub struct AstComputedParser {
         }
         if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x65746176697270, len: 7) {
             let _pr: u32 = AstArena.bump(tokens, &st)
-            f = f | 8
+            f |= 8
         }
         f
     }

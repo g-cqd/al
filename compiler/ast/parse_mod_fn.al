@@ -27,7 +27,7 @@ pub struct AstModFn {
         for depth > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit tokens.count {
             let k: u8 = tokenKind(AstArena.cur(tokens, st))
             if k == 33 { depth = depth +% 1 } else if k == 34 {
-                depth = depth -% 1
+                depth -%= 1
             }
             let _x: u32 = AstArena.bump(tokens, &st)
         }
@@ -87,13 +87,13 @@ pub struct AstModFn {
                 break
             }
             if AstModFn.isOpenDelim(k) {
-                depth = depth +% 1
+                depth +%= 1
             }
             else if AstModFn.isCloseDelim(k) && depth > 0 {
-                depth = depth -% 1
+                depth -%= 1
             }
             let _sk: u32 = AstArena.bump(tokens, &st)
-            count = count +% 1
+            count +%= 1
         }
         st[6] = AstModFn.recordDefaultLiteral(tokens, firstIdx: firstIdx, count: count)
         4
@@ -167,7 +167,7 @@ pub struct AstModFn {
             let pnode: u32 = AstModFn.parseOneParameter(src, tokens, &ast, &st, allowSelf: allowSelf)
             if n < params.count {
                 params[n] = pnode
-                n = n +% 1
+                n +%= 1
             }
             if tokenKind(AstArena.cur(tokens, st)) == 39 {
                 let _cm: u32 = AstArena.bump(tokens, &st)
@@ -278,7 +278,7 @@ pub struct AstModFn {
         var flags: u32 = 0
         for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
             let before: u32 = st[0]
-            flags = flags | AstModFn.parseSpecStep(src, tokens, &ast, &extra, &st, &clauses, &cntBox)
+            flags |= AstModFn.parseSpecStep(src, tokens, &ast, &extra, &st, &clauses, &cntBox)
             if st[0] == before {
                 let _adv: u32 = AstArena.bump(tokens, &st)
             }
@@ -290,7 +290,7 @@ pub struct AstModFn {
         if cnt > 0 {
             let off: u32 = AstArena.commitList(&extra, &st, clauses, count: cnt)
             st[6] = AstArena.alloc(&ast, &st, kind: AstKind.block(), aux: 0, tok: 0, a: off, b: cnt as u32)
-            flags = flags | 512
+            flags |= 512
         }
         flags
     }
@@ -345,7 +345,7 @@ pub struct AstModFn {
         for depth > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
             let k: u8 = tokenKind(AstArena.cur(tokens, st))
             if k == 35 { depth = depth +% 1 } else if k == 36 {
-                depth = depth -% 1
+                depth -%= 1
             }
             let _t: u32 = AstArena.bump(tokens, &st)
         }

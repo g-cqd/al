@@ -36,12 +36,12 @@ pub struct AstModParser {
         for true limit 16 {
             let cur: u64 = AstArena.cur(tokens, st)
             if tokenKind(cur) == 32 {
-                flags = flags | AstParseExt.parseAttributeFlags(src, tokens, &st)
+                flags |= AstParseExt.parseAttributeFlags(src, tokens, &st)
                 continue
             }
             let tf: u32 = AstModMembers.parseTargetModifier(src, tokens, &st)
             if tf != 0 {
-                flags = flags | tf
+                flags |= tf
                 continue
             }
             let f: u32 = AstParseExt.matchModifierFlag(src, cur)
@@ -49,7 +49,7 @@ pub struct AstModParser {
                 break
             }
             let _m: u32 = AstArena.bump(tokens, &st)
-            flags = flags | f
+            flags |= f
         }
         flags
     }
@@ -177,7 +177,7 @@ pub struct AstModParser {
                 let td: u32 = AstModParser.parseTestDeclaration(src, tokens, &ast, &extra, &st)
                 if td != 0 && n < decls.count {
                     decls[n] = td
-                    n = n +% 1
+                    n +%= 1
                 }
             } else {
                 let _sk: u32 = AstArena.bump(tokens, &st)
@@ -222,7 +222,7 @@ pub struct AstModParser {
             let un: u32 = AstArena.alloc(&ast, &st, kind: AstKind.useDeclaration(), aux: 0, tok: ut, a: 0, b: 0)
             if n < decls.count {
                 decls[n] = un
-                n = n +% 1
+                n +%= 1
             }
             return n
         }
@@ -230,7 +230,7 @@ pub struct AstModParser {
             let td: u32 = AstModParser.parseTestDeclaration(src, tokens, &ast, &extra, &st)
             if td != 0 && n < decls.count {
                 decls[n] = td
-                n = n +% 1
+                n +%= 1
             }
             return n
         }
@@ -244,7 +244,7 @@ pub struct AstModParser {
         let d: u32 = AstModParser.parseTopDeclaration(src, tokens, &ast, &extra, &st)
         if d != 0 && n < decls.count {
             decls[n] = d
-            n = n +% 1
+            n +%= 1
         }
         n
     }
@@ -277,7 +277,7 @@ pub struct AstModParser {
         for i in 0..n {
             if p < buf.count {
                 buf[p] = ((word >> ((i *% 8) as u64)) & 0xFF) as u8
-                p = p +% 1
+                p +%= 1
             }
         }
         p

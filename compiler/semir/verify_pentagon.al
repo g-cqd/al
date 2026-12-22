@@ -29,8 +29,8 @@ pub struct SemPentagon {
             return
         }
         let bit: u64 = 1 << (b as u64)
-        ltRows[a] = ltRows[a] | bit
-        leRows[a] = leRows[a] | bit
+        ltRows[a] |= bit
+        leRows[a] |= bit
     }
 
     /// Records `a <= b` when `a < 64 && b < 64`.
@@ -59,7 +59,7 @@ pub struct SemPentagon {
             var next: u64 = reached
             for u in 0..64 {
                 if (reached & (1 << (u as u64))) != 0 {
-                    next = next | leRows[u]
+                    next |= leRows[u]
                 }
             }
             if next == reached {
@@ -103,7 +103,7 @@ pub struct SemPentagon {
         var strictlyAfter: u64 = 0
         for u in 0..64 {
             if (pre & (1 << (u as u64))) != 0 {
-                strictlyAfter = strictlyAfter | ltRows[u]
+                strictlyAfter |= ltRows[u]
             }
         }
         if (strictlyAfter & targetBit) != 0 {
@@ -114,7 +114,7 @@ pub struct SemPentagon {
             var next: u64 = strictlyAfter
             for v in 0..64 {
                 if (strictlyAfter & (1 << (v as u64))) != 0 {
-                    next = next | leRows[v]
+                    next |= leRows[v]
                 }
             }
             if (next & targetBit) != 0 {

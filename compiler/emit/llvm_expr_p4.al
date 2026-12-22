@@ -126,14 +126,14 @@ pub struct LlvmExprP4 {
         let givenTotal: usize = (callMeta[4] as usize) +% (AstArena.nodeAux(ast, callMeta[5]) as usize)
         if defCnt > 0 && fullP >= defCnt && givenTotal < fullP {
             if givenTotal < (fullP -% defCnt) && bst.count >= 32 {
-                bst[31] = bst[31] +% 1
+                bst[31] +%= 1
             }
             callMeta[6] = fullP as u32
             callMeta[7] = (fullP -% defCnt) as u32
             return true
         }
         if defCnt == 0 && fullP > 0 && givenTotal < fullP && bst.count >= 32 {
-            bst[31] = bst[31] +% 1
+            bst[31] +%= 1
         }
         false
     }
@@ -143,9 +143,9 @@ pub struct LlvmExprP4 {
         var k: usize = fromPi +% 1
         for k < fullP && k < 16 limit 16 {
             if (ntMask & (1 << (k as u32))) == 0 {
-                req = req +% 1
+                req +%= 1
             }
-            k = k +% 1
+            k +%= 1
         }
         req
     }
@@ -165,7 +165,7 @@ pub struct LlvmExprP4 {
             if SemaTable.symbolDefaultLabelHashWithCount(syms, symCount: symCount, symIdx, pj -% minP) == argH {
                 return true
             }
-            pj = pj +% 1
+            pj +%= 1
         }
         false
     }
@@ -202,7 +202,7 @@ pub struct LlvmExprP4 {
 
     pub static fun emitMissingArgFallback(_ syms: Span<u64>, symIdx: u32, pi: usize, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         if bst.count >= 32 {
-            bst[31] = bst[31] +% 1
+            bst[31] +%= 1
         }
         let expTy = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, symIdx, pi))
         LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), to: expTy)
@@ -225,7 +225,7 @@ pub struct LlvmExprP4 {
         }
         if isMutArg && si.ty.id != 0 && !LlvmTy.isAnyPtr(si.ty) && !LlvmTy.isSpan(si.ty) {
             if bst.count >= 32 {
-                bst[31] = bst[31] +% 1
+                bst[31] +%= 1
             }
             return LlvmVal(reg: 0, ty: LlvmTy.pointerType())
         }
@@ -286,7 +286,7 @@ pub struct LlvmExprP4 {
     ) -> LlvmVal {
         if exp.id == 6 && isMutArg && !LlvmTy.isAnyPtr(rawV.ty) && !LlvmExprP1.isSpanType(rawV.ty.id) {
             if bst.count >= 32 {
-                bst[31] = bst[31] +% 1
+                bst[31] +%= 1
             }
             return LlvmVal(reg: 0, ty: LlvmTy.pointerType())
         }
@@ -320,7 +320,7 @@ pub struct LlvmExprP4 {
         let rootPtr: LlvmVal = LlvmExprP4.fieldPlaceRoot(src, tokens, ast, syms, lvars, place: argNode, bst, &info)
         if pending >= 4 || rootPtr.ty.id != 6 {
             if bst.count >= 32 {
-                bst[31] = bst[31] +% 1
+                bst[31] +%= 1
             }
             return LlvmVal(reg: 0, ty: LlvmTy.pointerType())
         }
@@ -342,8 +342,8 @@ pub struct LlvmExprP4 {
         var r: u64 = 1
         var n: u32 = e <= 9 ? e : 9
         for n > 0 limit 10 {
-            r = r *% 10
-            n = n -% 1
+            r *%= 10
+            n -%= 1
         }
         r
     }

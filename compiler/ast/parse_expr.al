@@ -46,7 +46,7 @@ pub struct AstExprParser {
             )
             if n < args.count {
                 args[n] = argumentNode
-                n = n +% 1
+                n +%= 1
             }
             if tokenKind(AstArena.cur(tokens, st)) == 39 {
                 let _cm: u32 = AstArena.bump(tokens, &st)
@@ -61,7 +61,7 @@ pub struct AstExprParser {
         let trailingArg: u32 = AstTypeParser.tryParseTrailingNoop(tokens, &ast, &st)
         if trailingArg != 0 && n < args.count {
             args[n] = trailingArg
-            n = n +% 1
+            n +%= 1
         }
         st[7] = n as u32
         AstArena.commitList(&extra, &st, args, count: n)
@@ -88,7 +88,7 @@ pub struct AstExprParser {
             let e: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
             if n < elems.count {
                 elems[n] = e | spreadBit
-                n = n +% 1
+                n +%= 1
             }
             if tokenKind(AstArena.cur(tokens, st)) == 41 {
                 isDict = 0x8000
@@ -96,7 +96,7 @@ pub struct AstExprParser {
                 let v: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
                 if n < elems.count {
                     elems[n] = v
-                    n = n +% 1
+                    n +%= 1
                 }
             }
             if tokenKind(AstArena.cur(tokens, st)) == 39 { let _c: u32 = AstArena.bump(tokens, &st) } else { break }
@@ -267,7 +267,7 @@ pub struct AstExprParser {
             let next: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
             if cnt < elems.count {
                 elems[cnt] = next
-                cnt = cnt +% 1
+                cnt +%= 1
             }
         }
         if tokenKind(AstArena.cur(tokens, st)) == 36 {
@@ -403,7 +403,7 @@ pub struct AstExprParser {
         var lhs: u32 = lhsIn
         var sp = spBox[0] as usize
         for sp > 0 && precStack[sp -% 1] >= minPrec limit 64 {
-            sp = sp -% 1
+            sp -%= 1
             lhs = AstArena.alloc(&ast, &st, kind: AstKind.binary(), aux: opStack[sp], tok: tokStack[sp], a: valStack[sp], b: lhs)
         }
         spBox[0] = sp as u64

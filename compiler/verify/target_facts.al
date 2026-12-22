@@ -195,7 +195,7 @@ pub struct TargetFactsEval {
             if (state[0] & bit) != 0 {
                 return false
             }
-            state[0] = state[0] | bit
+            state[0] |= bit
             if ord == active && state[2] == 0 {
                 state[2] = blk
             }

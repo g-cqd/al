@@ -142,11 +142,11 @@ pub struct SelfHostCheck {
         _ syms: Span<u64>, symbolCount: u32, functionNode: u32, ownerToken: u32, rep: inout Span<u32>
     ) {
         if rep.count >= 1 {
-            rep[0] = rep[0] +% 1
+            rep[0] +%= 1
         }
         let ownErrs: u32 = OwnershipStmts.checkFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: functionNode, ownerToken: ownerToken)
         if ownErrs > 0 && rep.count >= 3 {
-            rep[2] = rep[2] +% ownErrs
+            rep[2] +%= ownErrs
         }
         let isTestFn: bool = (AstArena.nodeKind(ast, functionNode) != AstKind.funDeclaration())
         if rep.count >= 7 {
@@ -163,7 +163,7 @@ pub struct SelfHostCheck {
             SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: body, depth: 0, &rep)
             let semErrs: usize = SelfHostCheck.runSemIrAudit(src, tokens, ast, extra, functionNode: functionNode, bodyNode: body)
             if semErrs > 0 && rep.count >= 3 {
-                rep[2] = rep[2] +% (semErrs as u32)
+                rep[2] +%= (semErrs as u32)
             }
         }
     }
@@ -173,7 +173,7 @@ pub struct SelfHostCheck {
         _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, ownerToken: u32, functionNode: u32, rep: inout Span<u32>
     ) {
         if !ConstCheck.isValidConstant(src, tokens, ast, extra, syms, symCount: symbolCount, moduleRoot: moduleRoot, ownerToken: ownerToken, functionNode: functionNode) && rep.count >= 3 {
-            rep[2] = rep[2] +% 1
+            rep[2] +%= 1
         }
     }
 
@@ -188,7 +188,7 @@ pub struct SelfHostCheck {
         if AstArena.nodeKind(ast, structNode) == AstKind.structDeclaration() {
             let linErrs: u32 = OwnershipLinear.checkStructLinearFields(src, tokens, ast, extra, syms, symbolCount: symbolCount, structNode: structNode)
             if linErrs > 0 && rep.count >= 3 {
-                rep[2] = rep[2] +% linErrs
+                rep[2] +%= linErrs
             }
         }
         var idx: usize = fnIdx
@@ -199,7 +199,7 @@ pub struct SelfHostCheck {
                 SelfHostCheck.checkOneFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: m, ownerToken: ownerTok, &rep)
                 if idx < fnNodes.count {
                     fnNodes[idx] = m
-                    idx = idx +% 1
+                    idx +%= 1
                 }
             }
         }
@@ -218,7 +218,7 @@ pub struct SelfHostCheck {
                 break
             }
             if tk == 86 {
-                inv = inv +% 1
+                inv +%= 1
             }
         }
         inv
@@ -268,7 +268,7 @@ pub struct SelfHostCheck {
             fnIdx = SelfHostCheck.checkModuleDecl(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, decl: extra[dOffset +% i], &rep, &fnNodes, fnIdx: fnIdx)
         }
         if fnIdx > 0 && SemPipeline.auditModuleCallGraphEffects(src, tokens, ast, fnNodes, fnCount: fnIdx) != 0 && rep.count >= 3 {
-            rep[2] = rep[2] +% 1
+            rep[2] +%= 1
         }
         rep.count >= 3 ? rep[2] : 0
     }
@@ -289,19 +289,19 @@ pub struct SelfHostCheck {
         let totalVerifyErrs: u32 = specErrs +% invErrs +% axErrs
         if totalVerifyErrs != 0 {
             if rep.count >= 3 {
-                rep[2] = rep[2] +% totalVerifyErrs
+                rep[2] +%= totalVerifyErrs
             }
             return totalVerifyErrs
         }
         let ok: bool = BvVerify.proveXorInvolutionCertified() && SemPipeline.verifyLratSelfCheck()
         if ok {
             if rep.count >= 4 {
-                rep[3] = rep[3] +% 1
+                rep[3] +%= 1
             }
             return 0
         }
         if rep.count >= 3 {
-            rep[2] = rep[2] +% 1
+            rep[2] +%= 1
         }
         1
     }

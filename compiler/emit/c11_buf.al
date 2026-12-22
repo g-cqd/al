@@ -30,7 +30,7 @@ pub struct C11Buf {
         for i in 0..n {
             if p < out.count {
                 out[p] = ((word >> ((i *% 8) as u64)) & 0xFF) as u8
-                p = p +% 1
+                p +%= 1
             }
         }
         cur[0] = p as u32
@@ -45,7 +45,7 @@ pub struct C11Buf {
         for i in 0..len {
             if off +% i < src.count && p < out.count {
                 out[p] = src[off +% i]
-                p = p +% 1
+                p +%= 1
             }
         }
         cur[0] = p as u32
@@ -74,7 +74,7 @@ pub struct C11Buf {
                 let b: u8 = src[off +% i]
                 if b != 95 && p < out.count {
                     out[p] = b
-                    p = p +% 1
+                    p +%= 1
                 }
             }
         }
@@ -137,7 +137,7 @@ pub struct C11Buf {
             if d > 0 || started {
                 if p < out.count {
                     out[p] = (48 +% d) as u8
-                    p = p +% 1
+                    p +%= 1
                 }
                 started = true
             }

@@ -64,7 +64,7 @@ pub struct MiniSat {
             if n <= (mark as usize) {
                 break
             }
-            n = n -% 1
+            n -%= 1
             if n < trail.count && (trail[n] as usize) < assign.count {
                 assign[trail[n] as usize] = 0
             }

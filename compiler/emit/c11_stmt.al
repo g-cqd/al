@@ -420,7 +420,7 @@ pub struct C11StmtEmit {
             return
         }
         if cur.count >= 2 {
-            cur[1] = cur[1] +% 1
+            cur[1] +%= 1
         }
         let off = AstArena.nodeA(ast, blk) as usize
         let cnt = AstArena.nodeB(ast, blk) as usize
@@ -431,7 +431,7 @@ pub struct C11StmtEmit {
             }
         }
         if cur.count >= 2 && cur[1] > 0 {
-            cur[1] = cur[1] -% 1
+            cur[1] -%= 1
         }
     }
 }

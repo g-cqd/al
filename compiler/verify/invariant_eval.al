@@ -188,7 +188,7 @@ pub struct InvariantEval {
         let op: u32 = AstArena.nodeAux(ast, cond)
         let lhs: u32 = AstArena.nodeA(ast, cond)
         let rhs: u32 = AstArena.nodeB(ast, cond)
-        if (op == 66 && !negate) || (op == 67 && negate) {
+        if (op == 66 && !negate) || (op == 68 && negate) {
             InvariantEval.applyCondToEnv(src, tokens, ast, cond: lhs, negate: negate, &env, depth: depth +% 1)
             InvariantEval.applyCondToEnv(src, tokens, ast, cond: rhs, negate: negate, &env, depth: depth +% 1)
             return

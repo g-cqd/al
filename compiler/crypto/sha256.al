@@ -168,14 +168,14 @@ pub struct SelfHostSha256: Sendable {
             b = a
             a = temp1 +% temp2
         }
-        h[0] = h[0] +% a
-        h[1] = h[1] +% b
-        h[2] = h[2] +% c
-        h[3] = h[3] +% d
-        h[4] = h[4] +% e
-        h[5] = h[5] +% f
-        h[6] = h[6] +% g
-        h[7] = h[7] +% hh
+        h[0] +%= a
+        h[1] +%= b
+        h[2] +%= c
+        h[3] +%= d
+        h[4] +%= e
+        h[5] +%= f
+        h[6] +%= g
+        h[7] +%= hh
     }
 
     private static fun initHash(h: inout Span<u32>)

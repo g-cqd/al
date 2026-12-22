@@ -61,7 +61,7 @@ pub struct ModuleChecker {
         for i < n && depth > 0 invariant i >= start + 1 && i <= n limit n - i {
             let k: u8 = tokenKind(tokens[i])
             if k == openK { depth = depth +% 1 } else if k == closeK {
-                depth = depth -% 1
+                depth -%= 1
             }
             i += 1
         }
@@ -279,7 +279,7 @@ pub struct ModuleChecker {
                 return 0
             }
             if k == 33 {
-                state[0] = state[0] +% 1
+                state[0] +%= 1
                 continue
             }
             if k == 34 {

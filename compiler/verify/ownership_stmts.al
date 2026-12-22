@@ -64,7 +64,7 @@ pub struct OwnershipStmts {
         let dCnt: usize = state.count > 5 ? (state[5] as usize) : 0
         var i: usize = dCnt
         for i > 0 limit 16 {
-            i = i -% 1
+            i -%= 1
             if 6 +% i < state.count {
                 let ent: u32 = state[6 +% i]
                 if isError || (ent & 0x8000_0000) == 0 {
@@ -92,7 +92,7 @@ pub struct OwnershipStmts {
         if state.count <= 5 { return }
         var cur = state[5] as usize
         for cur > fromDepth limit 16 {
-            cur = cur -% 1
+            cur -%= 1
             state[5] = cur as u32
             if 6 +% cur < state.count {
                 let ent: u32 = state[6 +% cur]

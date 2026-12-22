@@ -23,7 +23,7 @@ pub struct CloneKernel {
         ensures result <= 0x6FFF_FFFF
     } {
         var h: u32 = 0x811C_9DC5 ^ (kind as u32)
-        h = h *% 0x0100_0193
+        h *%= 0x0100_0193
         if off <= src.count && n <= src.count - off {
             let cap: usize = n <= 64 ? n : 64
             for i in 0..cap {
@@ -139,10 +139,10 @@ pub struct CloneKernel {
             }
             if takeLeft && l < mid {
                 tmp[k] = sa[l]
-                l = l +% 1
+                l +%= 1
             } else if r < hi {
                 tmp[k] = sa[r]
-                r = r +% 1
+                r +%= 1
             }
         }
         for m in lo..hi {
@@ -171,7 +171,7 @@ pub struct CloneKernel {
                 CloneKernel.mergeRuns(lo: lo, mid: mid, hi: hi, step: step, n: n, rank, &sa, &tmp)
                 lo = hi
             }
-            width = width *% 2
+            width *%= 2
         }
     }
 
@@ -194,7 +194,7 @@ pub struct CloneKernel {
                 let previousSecondRank: u32 = pa < n ? rank[pa] : 0
                 let currentSecondRank: u32 = ca < n ? rank[ca] : 0
                 if rank[prev] != rank[cur] || previousSecondRank != currentSecondRank {
-                    classes = classes +% 1
+                    classes +%= 1
                 }
                 tmp[cur] = classes
             }
@@ -228,7 +228,7 @@ pub struct CloneKernel {
             if (classes as usize) >= n {
                 break
             }
-            step = step *% 2
+            step *%= 2
         }
     }
 
@@ -253,7 +253,7 @@ pub struct CloneKernel {
             if a >= sent || a != ids[pj] {
                 break
             }
-            k = k +% 1
+            k +%= 1
         }
         k <= n ? k : n
     }
@@ -287,7 +287,7 @@ pub struct CloneKernel {
             k = CloneKernel.extendLongestCommonPrefix(ids, n: n, i: i, j: j, matchLengthInput: clampedMatchLength)
             lcp[r] = k as u32
             if k > 0 {
-                k = k -% 1
+                k -%= 1
             }
         }
     }
@@ -308,7 +308,7 @@ pub struct CloneKernel {
             if cur == ids[start + i - 1] || cur == ids[start + i - 2]
                 || cur == ids[start + i - 3] || cur == ids[start + i - 4]
             {
-                repeats = repeats +% 1
+                repeats +%= 1
             }
         }
         (repeats *% 100) >= ((n - 4) *% 62)
@@ -357,7 +357,7 @@ pub struct CloneKernel {
             outputTriples[outputPosition + 1] = pb as u32
             outputTriples[outputPosition + 2] = mlen as u32
             outputPosition = outputPosition + 3
-            outputCount = outputCount +% 1
+            outputCount +%= 1
         }
         outputCount
     }

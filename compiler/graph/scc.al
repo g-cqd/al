@@ -83,7 +83,7 @@ pub struct SelfHostGraph {
             for e in start..end {
                 let v = colIndex[e] as usize
                 if v < nodeCount2 {
-                    indeg[v] = indeg[v] +% 1
+                    indeg[v] +%= 1
                 }
             }
         }

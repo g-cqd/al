@@ -47,7 +47,7 @@ pub struct LayoutSynth {
         var span: u64 = hi - lo
         var bits: u32 = 0
         for span > 0 && bits < 64 limit 64 {
-            span = span >> 1
+            span >>= 1
             bits = bits + 1
         }
         bits
@@ -115,8 +115,8 @@ pub struct LayoutSynth {
             outOffsets[i] = totalBits
             outWidths[i] = w
             if w == 0 { elided = elided +% 1 }
-            totalBits = totalBits +% w
-            byteSum = byteSum +% LayoutSynth.narrowedByteSize(w)
+            totalBits +%= w
+            byteSum +%= LayoutSynth.narrowedByteSize(w)
         }
         if byteSum > 4096 {
             return LayoutPlan(strategy: 0, totalBits: safeUnpacked *% 8, elidedCount: 0, packedBytes: safeUnpacked)

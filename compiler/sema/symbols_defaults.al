@@ -338,7 +338,7 @@ pub struct SemaDefaults {
                 if defSlot < 12 {
                     SemaDefaults.packOneDefaultSlot(src, tokens, ast, fnKey: fnKey, ownerToken: ownerToken, pn: pn, paramTy: SemaDefaults.unpackedParamTy(packedParams, i), defSlot: defSlot, &syms, &symbolState, &out)
                     defMask = defMask | ((1 as u64) << (i as u64))
-                    defSlot = defSlot +% 1
+                    defSlot +%= 1
                 }
             } else if seenDef {
                 nonTrailing = true
@@ -357,7 +357,7 @@ pub struct SemaDefaults {
         let n: usize = (pCount as usize) <= 16 ? (pCount as usize) : 16
         for i in 0..n {
             if pOffset +% i < extra.count && (AstArena.nodeAux(ast, extra[pOffset +% i]) & 4) != 0 {
-                defs = defs +% 1
+                defs +%= 1
             }
         }
         defs

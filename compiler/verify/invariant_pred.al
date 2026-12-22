@@ -60,7 +60,7 @@ pub struct InvariantPred {
             return 1
         }
         if (ub & 3) == 0 && RupIntervalCert.certifyBound(op: op, xLo: lo, xHi: hi, c: c) && rep.count >= 4 {
-            rep[3] = rep[3] +% 1
+            rep[3] +%= 1
         }
         0
     }
@@ -151,7 +151,7 @@ pub struct InvariantPred {
                 let pCnt = AstArena.nodeB(ast, invM) as usize
                 for k in 0..pCnt {
                     if pOff +% k < extra.count {
-                        errs = errs +% InvariantPred.verifyPredAgainstEnv(src, tokens, ast, extra, exprN: extra[pOff +% k], depth: 0, mEnv, mutatedFields, &rep)
+                        errs +%= InvariantPred.verifyPredAgainstEnv(src, tokens, ast, extra, exprN: extra[pOff +% k], depth: 0, mEnv, mutatedFields, &rep)
                     }
                 }
             }
@@ -179,7 +179,7 @@ pub struct InvariantPred {
                     if pOff +% k < extra.count {
                         let pr: u32 = extra[pOff +% k]
                         InvariantScan.scanFields(src, tokens, ast, extra, node: pr, depth: 0, fHashes, fCnt: fCnt, &refFlags)
-                        errs = errs +% InvariantPred.applyPredBound(src, tokens, ast, exprN: pr, depth: 0, &baseEnv, &edges)
+                        errs +%= InvariantPred.applyPredBound(src, tokens, ast, exprN: pr, depth: 0, &baseEnv, &edges)
                     }
                 }
             }

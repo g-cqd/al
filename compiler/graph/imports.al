@@ -23,7 +23,7 @@ pub struct ImportScanner {
         let n: usize = src.count
         for i < n limit 65_536 {
             let b: u8 = src[i]
-            i = i +% 1
+            i +%= 1
             if b == 10 { break }
         }
         i
@@ -42,9 +42,9 @@ pub struct ImportScanner {
         for i < n limit 65_536 {
             let b: u8 = src[i]
             if b == 92 && i +% 1 < n {
-                i = i +% 2
+                i +%= 2
             } else {
-                i = i +% 1
+                i +%= 1
                 if b == 34 { break }
             }
         }
@@ -75,10 +75,10 @@ pub struct ImportScanner {
             if segEnd == i { break }
             if emitted > 0 { C11Buf.putB(&out, &cur, 47) }
             C11Buf.putSlice(src, off: i, len: segEnd -% i, &out, &cur)
-            emitted = emitted +% 1
+            emitted +%= 1
             i = segEnd
             if i >= n || src[i] != 46 { break }
-            i = i +% 1
+            i +%= 1
         }
         if emitted > 0 { C11Buf.putW(&out, &cur, 0x0A6C612E, len: 4) }
         i
@@ -120,7 +120,7 @@ pub struct ImportScanner {
         if nextT != 0 { return nextT }
         let b: u8 = src[i]
         if b == 123 {
-            depth[0] = depth[0] +% 1
+            depth[0] +%= 1
             atLine[0] = 0
             return i +% 1
         }

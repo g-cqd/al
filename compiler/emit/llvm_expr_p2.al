@@ -261,7 +261,7 @@ pub struct LlvmExprP2 {
         }
         if opCode == 0 || otok == 0xFFFF_FFFF {
             if bst.count >= 32 {
-                bst[31] = bst[31] +% 1
+                bst[31] +%= 1
             }
             return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0)
         }
@@ -377,7 +377,7 @@ pub struct LlvmExprP2 {
         }
         // An identifier bound to nothing (no local, constant or function) is rejected, never lowered as `0`.
         if bst.count >= 32 {
-            bst[31] = bst[31] +% 1
+            bst[31] +%= 1
         }
         LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
     }
@@ -387,7 +387,7 @@ pub struct LlvmExprP2 {
     ) -> LlvmVal {
         let laux: u32 = AstArena.nodeAux(ast, node)
         if laux == Wire.unsupportedExpressionAux() && bst.count >= 32 {
-            bst[31] = bst[31] +% 1
+            bst[31] +%= 1
         }
         if laux == 2 {
             return LlvmBuilder.fnRef(&ir, &bst, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF40)

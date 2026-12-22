@@ -99,7 +99,7 @@ pub struct LlvmAstLower {
             cur[9] = bst[26]
         }
         if cur.count >= 9 && bst.count >= 32 {
-            cur[8] = cur[8] +% bst[31]
+            cur[8] +%= bst[31]
         }
     }
 

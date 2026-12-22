@@ -334,7 +334,7 @@ pub struct PureCapiRt {
             let q: u32 = v / 10
             rev[n] = (48 +% (v -% q *% 10)) as u8
             v = q
-            n = n +% 1
+            n +%= 1
         }
         for i in 0..n {
             out[10 +% i] = rev[n -% 1 -% i]

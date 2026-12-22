@@ -75,10 +75,10 @@ pub struct RupChecker {
             let l: u32 = cnf[i]
             let v: u8 = RupChecker.literalValue(assign, l)
             if v == 1 { sat = true } else if v == 0 {
-                undefCount = undefCount +% 1
+                undefCount +%= 1
                 unitLiteral = l
             }
-            i = i +% 1
+            i +%= 1
         }
         nextPosition[0] = (i +% 1) as u32
         if sat {
@@ -139,7 +139,7 @@ pub struct RupChecker {
             if n <= m {
                 break
             }
-            n = n -% 1
+            n -%= 1
             if n < trail.count {
                 let v = trail[n] as usize
                 if v < assign.count {
@@ -233,7 +233,7 @@ pub struct RupChecker {
                 break
             }
             RupChecker.setLiteralTrue(&assign, &trail, &tLength, nl)
-            literalCount = literalCount +% 1
+            literalCount +%= 1
             pi = pi + 1
         }
         let terminated: bool = pi < proofLength && pi < proof.count && proof[pi] == 0

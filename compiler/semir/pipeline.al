@@ -119,10 +119,10 @@ pub struct SemPipeline {
 
         let totalErrs: usize = (ifcErr != 0 ? 1 : 0) +% (ownErr != 0 ? 1 : 0) +% ctErrs
         if statsOut.count >= 5 {
-            statsOut[0] = statsOut[0] +% (totalErrs as u32)
-            statsOut[1] = statsOut[1] +% promoted
-            statsOut[2] = statsOut[2] +% (llvmChecks as u32)
-            statsOut[3] = statsOut[3] +% c11Cur[0]
+            statsOut[0] +%= (totalErrs as u32)
+            statsOut[1] +%= promoted
+            statsOut[2] +%= (llvmChecks as u32)
+            statsOut[3] +%= c11Cur[0]
             statsOut[4] = statsOut[4] ^ ((bodyDig[0] & 0xFFFF_FFFF) as u32)
         }
         totalErrs
@@ -195,13 +195,13 @@ pub struct SemPipeline {
                 break
             }
             if AstArena.tokenIsWord(src, t, 0x65766974616E, len: 6) && outCounts.count >= 1 {
-                outCounts[0] = outCounts[0] +% 1
+                outCounts[0] +%= 1
             } else if SemPipeline.isRawBufferToken(src, t) && outCounts.count >= 2 {
-                outCounts[1] = outCounts[1] +% 1
+                outCounts[1] +%= 1
             } else if (AstArena.tokenIsWord(src, t, 0x66754270616548, len: 7) || AstArena.tokenIsWord(src, t, 0x657461636F6C6C61, len: 8)) && outCounts.count >= 3 {
-                outCounts[2] = outCounts[2] +% 1
+                outCounts[2] +%= 1
             } else if k == 3 && outCounts.count >= 4 {
-                outCounts[3] = outCounts[3] +% 1
+                outCounts[3] +%= 1
             }
         }
     }

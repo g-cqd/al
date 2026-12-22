@@ -62,7 +62,7 @@ pub struct PureLsp {
             let nr: i64 = read(0, sl.ptr, sl.count)
             let nu = nr as u64
             if nu == 0 || nu >= 0x8000_0000_0000_0000 { return false }
-            got = got +% (nu as usize)
+            got +%= (nu as usize)
         }
         got == count
     }
@@ -78,7 +78,7 @@ pub struct PureLsp {
                 if ch[0] == '\n' { break }
                 if ch[0] != '\r' {
                     line[n] = ch[0]
-                    n = n +% 1
+                    n +%= 1
                 }
             }
             if n == 0 { return contentLen }
@@ -87,7 +87,7 @@ pub struct PureLsp {
                 var v: usize = 0
                 for i < n && line[i] >= '0' && line[i] <= '9' limit 16 {
                     v = v *% 10 +% ((line[i] -% '0') as usize)
-                    i = i +% 1
+                    i +%= 1
                 }
                 contentLen = v
             }
@@ -104,7 +104,7 @@ pub struct PureLsp {
         var v: u32 = 0
         for i < len && buf[i] >= '0' && buf[i] <= '9' limit 12 {
             v = v *% 10 +% ((buf[i] -% '0') as u32)
-            i = i +% 1
+            i +%= 1
         }
         v
     }
@@ -137,12 +137,12 @@ pub struct PureLsp {
                     case 't' { dst[w] = '\t' }
                     default { dst[w] = buf[i +% 1] }
                 }
-                i = i +% 2
+                i +%= 2
             } else {
                 dst[w] = buf[i]
-                i = i +% 1
+                i +%= 1
             }
-            w = w +% 1
+            w +%= 1
         }
         w
     }
@@ -154,7 +154,7 @@ pub struct PureLsp {
             if k == 86 { return false }
             if k == 33 || k == 35 || k == 37 { depth = depth +% 1 }
             else if k == 34 || k == 36 || k == 38 {
-                depth = depth -% 1
+                depth -%= 1
                 if depth < 0 { return false }
             }
         }
@@ -225,7 +225,7 @@ pub struct PureLsp {
         for k in 0..lim {
             let ln: u32 = dLines[k] > 0 ? (dLines[k] -% 1) : 0
             PureLsp.emitDiagEntry(ln: ln, sev: 2, "al-style rule ", code: dCodes[k], addComma: emitted > 0, &out, &pos)
-            emitted = emitted +% 1
+            emitted +%= 1
         }
         PureLspExt.putBytes("]}}", &out, &pos)
         PureLspExt.sendJson(out, len: pos[0])
@@ -297,10 +297,10 @@ pub struct PureLsp {
                 PureLspExt.putBytes(",\"character\":0},\"end\":{\"line\":", &out, &pos)
                 PureLspExt.putU32(lineNo, &out, &pos)
                 PureLspExt.putBytes(",\"character\":1}}}", &out, &pos)
-                count = count +% 1
+                count +%= 1
             }
             cur = eol < docLen ? (eol +% 1) : docLen
-            lineNo = lineNo +% 1
+            lineNo +%= 1
         }
         PureLspExt.putBytes("]}", &out, &pos)
         PureLspExt.sendJson(out, len: pos[0])
@@ -321,7 +321,7 @@ pub struct PureLsp {
         for cur < docLen && ln < targetLine limit 4096 {
             let eol: usize = PureLsp.findLineEnd(doc, from: cur, to: docLen)
             cur = eol < docLen ? (eol +% 1) : docLen
-            ln = ln +% 1
+            ln +%= 1
         }
         let eol: usize = PureLsp.findLineEnd(doc, from: cur, to: docLen)
         let at: usize = cur +% (targetChar as usize)
@@ -404,7 +404,7 @@ pub struct PureLsp {
                 return
             }
             cur = eol < docLen ? (eol +% 1) : docLen
-            ln = ln +% 1
+            ln +%= 1
         }
         if PureLspExt.lookupImportedSymbol(id: id, isHover: false, doc, docLen: docLen, wLo: wSpan[0], wHi: wSpan[1]) { return }
         PureLspExt.sendDefinitionResult(id: id, uriBuf, uriLen: uriLen, found: false, defLine: 0, defStartCh: 0, defEndCh: 0)

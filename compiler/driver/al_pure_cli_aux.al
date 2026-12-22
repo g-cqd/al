@@ -38,8 +38,8 @@ pub struct PureCliAux {
         while i < argc && o < 62 limit 64 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             rArgv[o] = unsafe { UnsafeRawBuffer.pointerToU64(a) }
-            o = o +% 1
-            i = i +% 1
+            o +%= 1
+            i +%= 1
         }
         rArgv[o] = 0
         PureLlvmLink.spawnAndWait("build/al-bench", rArgv)
@@ -100,7 +100,7 @@ pub struct PureCliAux {
                 let aKey: u64 = (ah & 0xFFFF_FFFF_FFFF) | 0x0001_0000_0000_0000
                 PureCliAux.putFnMapEntry(key: aKey, start: start, len: len, &fnMap)
             }
-            k = k +% 1
+            k +%= 1
         }
     }
 
@@ -390,27 +390,27 @@ pub struct PureCliAux {
             let arg: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if PureFS.strEquals(arg, "--auto") {
                 isAuto = 1
-                i = i +% 1
+                i +%= 1
             }
             else if PureCliAux.isFlag(arg) {
                 optFlags = PureCliAux.parseOptFlag(arg, curFlags: optFlags)
-                i = i +% 1
+                i +%= 1
             }
             else if PureFS.strEquals(arg, "-o") && i +% 1 < nArgs {
                 outAddr = unsafe { UnsafeRawBuffer.pointerToU64(unsafe { UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64) }) }
-                i = i +% 2
+                i +%= 2
             }
             else if PureFS.strEquals(arg, "--cache") && i +% 1 < nArgs {
                 cacheAddr = unsafe { UnsafeRawBuffer.pointerToU64(unsafe { UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64) }) }
-                i = i +% 2
+                i +%= 2
             }
             else if PureFS.strEquals(arg, "--target") && i +% 1 < nArgs {
                 optFlags = PureCliAux.parseTargetFlag(unsafe { UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64) }, curFlags: optFlags)
-                i = i +% 2
+                i +%= 2
             }
             else {
                 entryAddr = unsafe { UnsafeRawBuffer.pointerToU64(arg) }
-                i = i +% 1
+                i +%= 1
             }
         }
         parsed[0] = isAuto
@@ -452,7 +452,7 @@ pub struct PureCliAux {
                 var bSlice: Span<u64> = binPool[bUsed..binPool.count]
                 bUsed = bUsed +% al1_emit_llvm_bin(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &bSlice, &bcur)
             }
-            wordsSink = wordsSink +% (bUsed as u64)
+            wordsSink +%= (bUsed as u64)
         }
         let dtNs: u64 = PureFS.nowNs() -% t0
         PureFS.printStr("al-pure-bench (100x zero-text bin-IR): ")

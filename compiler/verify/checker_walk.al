@@ -63,10 +63,10 @@ pub struct SelfHostCheckWalk {
             let lo: u64 = LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, lowN))
             let hi: u64 = LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, highN))
             if rep.count >= 5 {
-                rep[4] = rep[4] +% 1
+                rep[4] +%= 1
             }
             if lo > hi && rep.count >= 3 {
-                rep[2] = rep[2] +% 1
+                rep[2] +%= 1
             }
         }
     }
@@ -85,14 +85,14 @@ pub struct SelfHostCheckWalk {
         }
         let fl: u32 = SemaTable.symbolFlags(syms, symIdx)
         if SelfHostCheckWalk.isPrivateViolation(syms, symIdx: symIdx, curFileId: curFileId) {
-            rep[2] = rep[2] +% 1
+            rep[2] +%= 1
         }
         if (fl & 0xE0) == 0 {
             let maxA: u32 = SemaTable.symbolParameterCount(syms, symIdx)
             let defA: u32 = SemaTable.symbolDefaultParameterCount(syms, symIdx)
             let minA: u32 = maxA >= defA ? (maxA -% defA) : 0
             if argc < minA || argc > maxA {
-                rep[2] = rep[2] +% 1
+                rep[2] +%= 1
             }
         }
     }
@@ -103,7 +103,7 @@ pub struct SelfHostCheckWalk {
         let h: u32 = SelfHostCheckWalk.hashIdentTok(src, tokens, tokIdx: nameTok)
         var i: usize = lcnt
         for i > 0 limit 64 {
-            i = i -% 1
+            i -%= 1
             if i < lkeys.count && lkeys[i] == h {
                 return lowners[i]
             }
@@ -173,7 +173,7 @@ pub struct SelfHostCheckWalk {
         let noAlloc: bool = rep.count >= 7 && (rep[6] & 2) != 0
         if ck == AstKind.ident() {
             if noAlloc && SelfHostCheckWalk.isHeapAllocSpanCtor(src, tokens, ast, extra, node: node, callee: callee, argc: argc) && rep.count >= 3 {
-                rep[2] = rep[2] +% 1
+                rep[2] +%= 1
             }
             let symIdx: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, callee)))
             SelfHostCheckWalk.checkResolvedSymbol(syms, symIdx: symIdx, argc: argc, curFileId: curFileId, &rep)
@@ -181,7 +181,7 @@ pub struct SelfHostCheckWalk {
         }
         if ck == AstKind.member() {
             if noAlloc && SelfHostCheckWalk.isHeapAllocMember(src, tokens, ast, callee: callee) && rep.count >= 3 {
-                rep[2] = rep[2] +% 1
+                rep[2] +%= 1
             }
             SelfHostCheckWalk.checkMemberCall(src, tokens, ast, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, callee: callee, argc: argc, curFileId: curFileId, &rep)
         }
@@ -259,7 +259,7 @@ pub struct SelfHostCheckWalk {
         switch AstArena.nodeKind(ast, st) {
             case 18 {
                 if AstArena.nodeAux(ast, st) == 0 && rep.count >= 7 && rep[5] >= 2 && (rep[6] & 1) == 0 {
-                    rep[2] = rep[2] +% 1
+                    rep[2] +%= 1
                 }
                 SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeA(ast, st), depth: 0, &rep)
                 SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: AstArena.nodeB(ast, st), depth: depth +% 1, &rep)

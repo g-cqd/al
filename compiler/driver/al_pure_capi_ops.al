@@ -53,7 +53,7 @@ pub struct PureCapiOps {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let callee: u64 = PureCapiDecl.resolveOp(api, ct, fnVal, vregs, fnReg, 6)
         if callee == 0 {
-            ct[22] = ct[22] +% 1
+            ct[22] +%= 1
             return 0
         }
         let lim: usize = argc < 16 ? argc : 16
@@ -81,7 +81,7 @@ pub struct PureCapiOps {
             PureFS.printStr("al-pure-capi: unresolved callee: ")
             PureFS.printStr(cname.ptr)
             PureFS.printStr("\n")
-            ct[22] = ct[22] +% 1
+            ct[22] +%= 1
             return 0
         }
         let b: u64 = ct[19]
@@ -344,7 +344,7 @@ pub struct PureCapiOps {
         PureCapiNames.buildFnName(src, toks, flags: 0, testId: 0, ownerTok: ot, nameTok: nt, renameMain: false, &cname)
         let callee: u64 = PureCapiOps.lookupOrDefineCallee(api, ct, ot: ot, nt: nt, cname)
         if callee == 0 {
-            ct[22] = ct[22] +% 1
+            ct[22] +%= 1
         }
         callee
     }
@@ -388,7 +388,7 @@ pub struct PureCapiOps {
     ) {
         if PureCapiNames.c1(api[94], fnVal) != 0 {
             // Duplicate overloaded function body with identical mangled name -> reject cleanly (zero OOB LLVMGetParam SIGSEGV)!
-            ct[22] = ct[22] +% 1
+            ct[22] +%= 1
             return
         }
         let entryBb: u64 = PureCapiOps.initBlocks(api, ct, bin, instCnt: instCnt, cpCnt: cpCnt, fnVal: fnVal, &vregs, &bbs, &cpool)
@@ -412,7 +412,7 @@ pub struct PureCapiOps {
                     phis[pb +% 3] = (iw >> 48) & 0xFFFF
                     phis[pb +% 4] = aux & 0xFFFF_FFFF
                     phis[pb +% 5] = aux >> 32
-                    phiCnt = phiCnt +% 1
+                    phiCnt +%= 1
                 }
             } else {
                 res = PureCapiOps.lowerInst(api, &ct, src, toks, fnVal, vregs, &bbs, cpool, cpCnt: cpCnt, iw: iw, aux: aux)

@@ -51,7 +51,7 @@ pub struct AstStmtParser {
                 let nt: u32 = AstArena.bump(tokens, &st)
                 if pcnt < names.count {
                     names[pcnt] = nt
-                    pcnt = pcnt +% 1
+                    pcnt +%= 1
                 }
             }
             if tokenKind(AstArena.cur(tokens, st)) == 39 { let _c: u32 = AstArena.bump(tokens, &st) } else {
@@ -176,7 +176,7 @@ pub struct AstStmtParser {
         }
         let elseBlock: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
         if !AstStmtParser.blockExitsScope(ast, extra, elseBlock) && st.count > 3 {
-            st[3] = st[3] +% 1
+            st[3] +%= 1
         }
         let pairOffset: u32 = st[2]
         AstArena.pushExtra(&extra, &st, 0)
@@ -198,7 +198,7 @@ pub struct AstStmtParser {
             let p: u32 = AstStmtParser.parseHeaderExpr(src, tokens, &ast, &extra, &st)
             if patternN < pats.count {
                 pats[patternN] = p
-                patternN = patternN +% 1
+                patternN +%= 1
             }
             if tokenKind(AstArena.cur(tokens, st)) == 39 {
                 let _cm: u32 = AstArena.bump(tokens, &st)
@@ -229,7 +229,7 @@ pub struct AstStmtParser {
                 let arm: u32 = AstStmtParser.parseCaseArm(src, tokens, &ast, &extra, &st)
                 if armN < arms.count {
                     arms[armN] = arm
-                    armN = armN +% 1
+                    armN +%= 1
                 }
             } else if k == 10 {
                 let dToken: u32 = AstArena.bump(tokens, &st)
@@ -237,7 +237,7 @@ pub struct AstStmtParser {
                 let arm: u32 = AstArena.alloc(&ast, &st, kind: AstKind.caseArm(), aux: 0, tok: dToken, a: 0, b: body)
                 if armN < arms.count {
                     arms[armN] = arm
-                    armN = armN +% 1
+                    armN +%= 1
                 }
             } else {
                 let _sk: u32 = AstArena.bump(tokens, &st)
@@ -359,7 +359,7 @@ pub struct AstStmtParser {
         }
         let elseBlock: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
         if !AstStmtParser.blockExitsScope(ast, extra, elseBlock) && st.count > 3 {
-            st[3] = st[3] +% 1
+            st[3] +%= 1
         }
         let pairOffset: u32 = st[2]
         AstArena.pushExtra(&extra, &st, elseBlock)
@@ -482,7 +482,7 @@ pub struct AstStmtParser {
             let s: u32 = AstStmtParser.parseStatement(src, tokens, &ast, &extra, &st)
             if n < stmts.count && s != 0 {
                 stmts[n] = s
-                n = n +% 1
+                n +%= 1
             }
             AstStmtParser.rejectSemis(tokens, &st)
             if st[0] == before {

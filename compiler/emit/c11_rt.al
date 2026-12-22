@@ -17,7 +17,7 @@ pub struct C11RtEmit {
                 break
             }
             C11Buf.putB(&out, &cur, b)
-            i = i +% 1
+            i +%= 1
         }
     }
 

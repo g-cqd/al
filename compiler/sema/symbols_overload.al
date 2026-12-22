@@ -216,7 +216,7 @@ pub struct SemaOverload {
                     syms[db +% w] = syms[sbase +% w]
                 }
                 syms[db] = dKey
-                symbolState[0] = symbolState[0] +% 1
+                symbolState[0] +%= 1
             } else if syms[db] == dKey {
                 // Mark colliding `.name` dot-alias slot ambiguous (bit 40, RT-42 HIGH-2)!
                 syms[db +% 9] = syms[db +% 9] | ((1 as u64) << 40)
@@ -307,7 +307,7 @@ pub struct SemaOverload {
                 syms[ab +% w] = syms[sbase +% w]
             }
             syms[ab] = aKey
-            symbolState[0] = symbolState[0] +% 1
+            symbolState[0] +%= 1
             let tk: u64 = SemaOverload.overloadAliasTargetKey(aKey)
             SemaDefaults.registerEntry(tk, returnType: 0, parameterCount: 0, flags: 0x80, fileIdentifier: 0, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: syms[sbase], &syms, &symbolState)
         }
@@ -335,10 +335,10 @@ pub struct SemaOverload {
                 for si <= maxStart limit 8 {
                     let lblTok: u32 = (pOffset +% (si as usize) < extra.count) ? AstArena.nodeB(ast, extra[pOffset +% (si as usize)]) : 0xFFFF_FFFF
                     SemaOverload.insertInitAlias(src, tokens, ownerToken: meta[1], altA: altA, firstLabelTok: lblTok, sbase: sbase, stride: stride, &syms, &symbolState)
-                    si = si +% 1
+                    si +%= 1
                 }
             }
-            altA = altA +% 1
+            altA +%= 1
         }
     }
 
@@ -354,7 +354,7 @@ pub struct SemaOverload {
             syms[ab +% w] = syms[sbase +% w]
         }
         syms[ab] = aKey
-        symbolState[0] = symbolState[0] +% 1
+        symbolState[0] +%= 1
         let tk: u64 = SemaOverload.overloadAliasTargetKey(aKey)
         SemaDefaults.registerEntry(tk, returnType: 0, parameterCount: 0, flags: 0x80, fileIdentifier: 0, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: syms[sbase], &syms, &symbolState)
     }
@@ -384,7 +384,7 @@ pub struct SemaOverload {
                 let ah: u64 = SemaOverload.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameTok, pCount: subP, allLblHash: subLblH)
                 SemaOverload.insertSymAlias(aKey: ah != 0 ? ah : 1, sbase: sbase, stride: stride, &syms, &symbolState)
             }
-            k = k +% 1
+            k +%= 1
         }
     }
 

@@ -94,7 +94,7 @@ pub struct PureLlvmOpt {
             if PureLlvmOpt.isCtFn(ops, fnVal: fnVal, beginFn: beginFn, endFn: endFn) && PureLlvmOpt.hasNonCtCaller(ops, fnVal: fnVal, beginFn: beginFn, endFn: endFn) {
                 if count < pinned.count {
                     pinned[count] = fnVal
-                    count = count +% 1
+                    count +%= 1
                     PureLlvmOpt.setAttr(ops, ctx: ctx, fnVal: fnVal, "alwaysinline", len: 12, add: false)
                     PureLlvmOpt.setAttr(ops, ctx: ctx, fnVal: fnVal, "noinline", len: 8, add: true)
                 }

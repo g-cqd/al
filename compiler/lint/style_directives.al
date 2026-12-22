@@ -210,7 +210,7 @@ pub struct AlStyleDirectives {
             acc[1] = 1
         }
         else {
-            acc[2] = acc[2] | bit
+            acc[2] |= bit
         }
     }
 
@@ -354,10 +354,10 @@ pub struct AlStyleDirectives {
         var thisDis: u32 = 0
         var thisEn: u32 = 0
         if action == 1 || action == 5 {
-            active = active | mask
+            active |= mask
         }
         else if action == 2 {
-            active = active & (0x3_FFFF ^ mask)
+            active &= (0x3_FFFF ^ mask)
         }
         else if action == 3 {
             st[offset + 1] = mask as usize

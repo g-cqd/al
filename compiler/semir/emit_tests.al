@@ -198,11 +198,11 @@ test "AX-1 Part B: SemLlvmEmit lowers nuw/nsw/disjoint/exact/nneg/inbounds, elid
 
     var anyOffFlag: u16 = 0
     for k in 0..(irOffCnt[0] as usize) {
-        anyOffFlag = anyOffFlag | SemLlvmEmit.readFlags(irOff, at: k)
+        anyOffFlag |= SemLlvmEmit.readFlags(irOff, at: k)
     }
     var anyCtFlag: u16 = 0
     for k in 0..(irCtCnt[0] as usize) {
-        anyCtFlag = anyCtFlag | SemLlvmEmit.readFlags(irCt, at: k)
+        anyCtFlag |= SemLlvmEmit.readFlags(irCt, at: k)
     }
 
     // Verify exact flags on slots 3..8 (c4=0, c8=1, c2=2, add=3, or=4, lshr=5, udiv=6, zext=7, gep=8, load=9)

@@ -58,7 +58,7 @@ pub struct ProtocolAxiomVerifier {
                 }
                 kinds[n] = fk
                 hashes[n] = AxiomEnv.hashTok(src, tokens, ti: AstArena.nodeToken(ast, m))
-                n = n +% 1
+                n +%= 1
             }
         }
         n
@@ -106,13 +106,13 @@ pub struct ProtocolAxiomVerifier {
         if guardNode != 0 {
             let gv: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: guardNode, env, depth: 0, &ok)
             if ok[0] == 0 {
-                stats[1] = stats[1] +% 1
+                stats[1] +%= 1
             }
             if ok[0] == 0 || gv == 0 {
                 return
             }
         }
-        stats[0] = stats[0] +% 1
+        stats[0] +%= 1
         let predOff = extra[meta +% 3] as usize
         let predCnt = extra[meta +% 4] as usize
         for k in 0..predCnt {
@@ -121,7 +121,7 @@ pub struct ProtocolAxiomVerifier {
             }
             let pv: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: extra[predOff +% k], env, depth: 0, &ok)
             if ok[0] == 0 || pv == 0 {
-                stats[1] = stats[1] +% 1
+                stats[1] +%= 1
                 return
             }
         }
@@ -133,7 +133,7 @@ pub struct ProtocolAxiomVerifier {
         let predCnt = extra[meta +% 4] as usize
         for k in 0..predCnt {
             if predOff +% k < extra.count {
-                bad = bad +% AxiomVerifier.checkPurity(ast, extra, node: extra[predOff +% k], depth: 0)
+                bad +%= AxiomVerifier.checkPurity(ast, extra, node: extra[predOff +% k], depth: 0)
             }
         }
         bad == 0 && predCnt > 0
@@ -195,7 +195,7 @@ pub struct ProtocolAxiomVerifier {
             return stats[1]
         }
         if rep.count >= 5 {
-            rep[4] = rep[4] +% 1
+            rep[4] +%= 1
         }
         0
     }
@@ -295,14 +295,14 @@ pub struct ProtocolAxiomVerifier {
             }
             let d: u32 = extra[dOff +% i]
             if AstArena.nodeKind(ast, d) == AstKind.enumDeclaration() {
-                errs = errs +% ProtocolAxiomVerifier.enumConformanceErrors(src, tokens, ast, extra, moduleRoot: moduleRoot, enumNode: d, rep)
+                errs +%= ProtocolAxiomVerifier.enumConformanceErrors(src, tokens, ast, extra, moduleRoot: moduleRoot, enumNode: d, rep)
             }
             if AstArena.nodeKind(ast, d) == AstKind.structDeclaration() {
                 let mOff = AstArena.nodeA(ast, d) as usize
                 let mCnt = AstArena.nodeB(ast, d) as usize
                 for j in 0..mCnt {
                     if mOff +% j < extra.count && AstArena.nodeKind(ast, extra[mOff +% j]) == AstKind.conformanceDeclaration() {
-                        errs = errs +% ProtocolAxiomVerifier.verifyConformance(src, tokens, ast, extra, moduleRoot: moduleRoot, structNode: d, confNode: extra[mOff +% j], &rep)
+                        errs +%= ProtocolAxiomVerifier.verifyConformance(src, tokens, ast, extra, moduleRoot: moduleRoot, structNode: d, confNode: extra[mOff +% j], &rep)
                     }
                 }
             }

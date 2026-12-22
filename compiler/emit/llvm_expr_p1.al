@@ -115,7 +115,7 @@ pub struct LlvmExprP1 {
         if ds != 0xFFFF_FFFF {
             if SemaTable.symbolIsAmbiguousDot(syms, ds) {
                 if bst.count >= 32 {
-                    bst[31] = bst[31] +% 1
+                    bst[31] +%= 1
                 }
                 return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), 0)
             }
@@ -324,7 +324,7 @@ pub struct LlvmExprP1 {
         }
         // Target.os/arch/environment as a runtime value, or unknown/minimumOS fact -> fail loud rc=22!
         if bst.count >= 32 {
-            bst[31] = bst[31] +% 1
+            bst[31] +%= 1
         }
         LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
     }

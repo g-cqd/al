@@ -44,7 +44,7 @@ pub struct PureCapiDecl {
             let q: u32 = v / 10
             rev[n] = (48 +% (v -% q *% 10)) as u8
             v = q
-            n = n +% 1
+            n +%= 1
         }
         for i in 0..n {
             out[5 +% i] = rev[n -% 1 -% i]
@@ -142,10 +142,10 @@ pub struct PureCapiDecl {
             if !seenSep && b == 95 && i +% 1 < fname.count && fname[i +% 1] == 95 {
                 h = (h ^ 0x2E) *% 1_099_511_628_211
                 seenSep = true
-                i = i +% 2
+                i +%= 2
             } else {
                 h = (h ^ (b as u64)) *% 1_099_511_628_211
-                i = i +% 1
+                i +%= 1
             }
         }
         (h & 0xFFFF_FFFF_FFFF) | 0x0001_0000_0000_0000
@@ -461,7 +461,7 @@ pub struct PureCapiDecl {
             for i in 0..n {
                 if off +% i < src.count && p +% 1 < fbuf.count && src[off +% i] != 95 {
                     fbuf[p] = src[off +% i]
-                    p = p +% 1
+                    p +%= 1
                 }
             }
         }

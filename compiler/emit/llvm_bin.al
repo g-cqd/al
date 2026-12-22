@@ -33,10 +33,10 @@ pub struct LlvmBinEmit {
         binaryOutput[p +% 2] = w2
         binaryOutput[p +% 3] = w3
         binaryOutput[p +% 4] = w4
-        p = p +% 5
+        p +%= 5
         let irWords: usize = instructionCount *% 2
         for i in 0..irWords { binaryOutput[p +% i] = ir[i] }
-        p = p +% irWords
+        p +%= irWords
         for i in 0..cpWords2 {
             let lo: u64 = (i *% 2 < cpoolCount) ? (cpool[i *% 2] as u64) : 0
             let hi: u64 = (i *% 2 +% 1 < cpoolCount) ? (cpool[i *% 2 +% 1] as u64) : 0
@@ -58,7 +58,7 @@ pub struct LlvmBinEmit {
             cur[9] = bst[26]
         }
         if cur.count >= 9 && bst.count >= 32 {
-            cur[8] = cur[8] +% bst[31]
+            cur[8] +%= bst[31]
         }
     }
 
@@ -123,13 +123,13 @@ pub struct LlvmBinEmit {
         _ syms: Span<u64>, ownerToken: u32, functionNode: u32, bst: inout Span<u32>
     ) {
         if !ConstCheck.isValidConstant(src, tokens, ast, extra, syms, symCount: bst[25], moduleRoot: bst[23], ownerToken: ownerToken, functionNode: functionNode) && bst.count >= 32 {
-            bst[31] = bst[31] +% 1
+            bst[31] +%= 1
         }
     }
 
     private static fun checkTargetReserved(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32, bst: inout Span<u32>) {
         if (tok as usize) < tokens.count && TargetFactsEval.isTargetWord(src, tokens[tok as usize]) && bst.count >= 32 {
-            bst[31] = bst[31] +% 1
+            bst[31] +%= 1
         }
     }
 
@@ -375,12 +375,12 @@ pub struct LlvmBinEmit {
     private static fun validateStructDecl(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, stateNode: u32, _ bst: Span<u32>, cur: inout Span<u32>) {
         let stTok: u32 = AstArena.nodeToken(ast, stateNode)
         if (stTok as usize) < tokens.count && TargetFactsEval.isTargetWord(src, tokens[stTok as usize]) && cur.count >= 9 {
-            cur[8] = cur[8] +% 1
+            cur[8] +%= 1
         }
         if AstArena.nodeKind(ast, stateNode) == AstKind.structDeclaration() {
             let ss: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: stTok))
             if ss != 0xFFFF_FFFF && SemaTable.symbolStructHasCycle(syms, ss) && cur.count >= 9 {
-                cur[8] = cur[8] +% 1
+                cur[8] +%= 1
             }
         }
     }

@@ -22,7 +22,7 @@ pub struct AxiomVerifier {
         var errs: u32 = 0
         for i in 0..n {
             if off +% i < extra.count {
-                errs = errs +% AxiomVerifier.checkPurity(ast, extra, node: extra[off +% i], depth: depth)
+                errs +%= AxiomVerifier.checkPurity(ast, extra, node: extra[off +% i], depth: depth)
             }
         }
         errs
@@ -219,7 +219,7 @@ pub struct AxiomVerifier {
                 let argV: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: argN, env, depth: depth +% 1, &ok)
                 AxiomEnv.push(&subEnv, h: pH, v: argV)
             }
-            pIdx = pIdx +% 1
+            pIdx +%= 1
         }
     }
 

@@ -26,9 +26,9 @@ pub struct LlvmRenderNames {
             if b == 0 { break }
             if pos < cap {
                 out[pos] = b
-                pos = pos +% 1
+                pos +%= 1
             }
-            i = i +% 1
+            i +%= 1
         }
         cur[0] = pos as u32
     }
@@ -44,7 +44,7 @@ pub struct LlvmRenderNames {
         for x > 0 limit 24 {
             if n < buf.count {
                 buf[n] = (48 +% (x % 10)) as u8
-                n = n +% 1
+                n +%= 1
             }
             x = x / 10
         }

@@ -18,20 +18,20 @@ pub struct PureLspExt {
             if b == '"' || b == '\\' {
                 out[pos[0]] = '\\'
                 out[pos[0] +% 1] = b
-                pos[0] = pos[0] +% 2
+                pos[0] +%= 2
             } else if b == '\n' {
                 out[pos[0]] = '\\'
                 out[pos[0] +% 1] = 'n'
-                pos[0] = pos[0] +% 2
+                pos[0] +%= 2
             } else if b == '\t' {
                 out[pos[0]] = '\\'
                 out[pos[0] +% 1] = 't'
-                pos[0] = pos[0] +% 2
+                pos[0] +%= 2
             } else if b != '\r' {
                 out[pos[0]] = b
-                pos[0] = pos[0] +% 1
+                pos[0] +%= 1
             }
-            i = i +% 1
+            i +%= 1
         }
     }
 
@@ -46,14 +46,14 @@ pub struct PureLspExt {
             for v > 0 && n < 12 limit 12 {
                 tmp[n] = ('0' as u8) +% ((v % 10) as u8)
                 v = v / 10
-                n = n +% 1
+                n +%= 1
             }
         }
         var k: usize = n
         for k > 0 && pos[0] < out.count limit 12 {
-            k = k -% 1
+            k -%= 1
             out[pos[0]] = tmp[k]
-            pos[0] = pos[0] +% 1
+            pos[0] +%= 1
         }
     }
 
@@ -119,16 +119,16 @@ pub struct PureLspExt {
         if PureLspExt.starts(doc, at: c, to: hi, "mutating ", len: 9) { c = c +% 9 }
         var kind: u32 = 0
         if PureLspExt.starts(doc, at: c, to: hi, "struct ", len: 7) {
-            c = c +% 7
+            c +%= 7
             kind = 23
         } else if PureLspExt.starts(doc, at: c, to: hi, "enum ", len: 5) {
-            c = c +% 5
+            c +%= 5
             kind = 13
         } else if PureLspExt.starts(doc, at: c, to: hi, "protocol ", len: 9) {
-            c = c +% 9
+            c +%= 9
             kind = 8
         } else if PureLspExt.starts(doc, at: c, to: hi, "fun ", len: 4) {
-            c = c +% 4
+            c +%= 4
             kind = 3
         } else {
             return 0
@@ -151,8 +151,8 @@ pub struct PureLspExt {
             let b: u8 = doc[i]
             if b == ' ' || b == '\t' || b == '\r' || b == '/' { break }
             pathBuf[p] = b == '.' ? ('/' as u8) : b
-            p = p +% 1
-            i = i +% 1
+            p +%= 1
+            i +%= 1
         }
         if p == 0 { return 0 }
         pathBuf[p] = '.'
@@ -193,7 +193,7 @@ pub struct PureLspExt {
                 pDocHi = 0
             }
             cur = eol < fLen ? (eol +% 1) : fLen
-            ln = ln +% 1
+            ln +%= 1
         }
         false
     }
@@ -338,7 +338,7 @@ pub struct PureLspExt {
             let k: u32 = PureLspExt.parseDeclName(doc, lo: lo, hi: eol, &nameR)
             if k != 0 && PureLspExt.hasPrefix(doc, wLo: nameR[0], wHi: nameR[1], doc, pLo: pLo, pHi: pHi) {
                 PureLspExt.emitCompItem(doc, lo: nameR[0], hi: nameR[1], kind: k, addComma: cnt > 0, &out, &pos)
-                cnt = cnt +% 1
+                cnt +%= 1
             }
             cur = eol < docLen ? (eol +% 1) : docLen
         }
@@ -350,7 +350,7 @@ pub struct PureLspExt {
             for ke < kwLen && kws[ke] != ' ' limit 32 { ke = ke +% 1 }
             if ke > ki && PureLspExt.hasPrefix(kws, wLo: ki, wHi: ke, doc, pLo: pLo, pHi: pHi) {
                 PureLspExt.emitCompItem(kws, lo: ki, hi: ke, kind: 14, addComma: cnt > 0, &out, &pos)
-                cnt = cnt +% 1
+                cnt +%= 1
             }
             ki = ke +% 1
         }
@@ -394,12 +394,12 @@ pub struct PureLspExt {
                     PureLspExt.putBytes("}},\"newText\":\"", &out, &pos)
                     PureLspExt.putRangeJson(req, lo: newLo, hi: newHi, &out, &pos)
                     PureLspExt.putBytes("\"}", &out, &pos)
-                    edits = edits +% 1
-                    i = i +% wLen
+                    edits +%= 1
+                    i +%= wLen
                 } else { i = i +% 1 }
             }
             cur = eol < docLen ? (eol +% 1) : docLen
-            ln = ln +% 1
+            ln +%= 1
         }
         PureLspExt.putBytes("]}}}", &out, &pos)
         PureLspExt.sendJson(out, len: pos[0])
@@ -434,16 +434,16 @@ pub struct PureLspExt {
             let lo: usize = PureLspExt.trimL(doc, from: cur, to: eol)
             if PureLspExt.starts(doc, at: lo, to: eol, "proven mod ", len: 11) {
                 PureLspExt.emitLens(ln: ln, "Verify proven mod (al verify)", "al.verify", addComma: cnt > 0, &out, &pos)
-                cnt = cnt +% 1
+                cnt +%= 1
             } else if PureLspExt.starts(doc, at: lo, to: eol, "spec {", len: 6) {
                 PureLspExt.emitLens(ln: ln, "RUP spec contract", "al.verify", addComma: cnt > 0, &out, &pos)
-                cnt = cnt +% 1
+                cnt +%= 1
             } else if PureLspExt.starts(doc, at: lo, to: eol, "test \"", len: 6) {
                 PureLspExt.emitLens(ln: ln, "Run test (al test)", "al.test", addComma: cnt > 0, &out, &pos)
-                cnt = cnt +% 1
+                cnt +%= 1
             }
             cur = eol < docLen ? (eol +% 1) : docLen
-            ln = ln +% 1
+            ln +%= 1
         }
         PureLspExt.putBytes("]}", &out, &pos)
         PureLspExt.sendJson(out, len: pos[0])

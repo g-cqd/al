@@ -81,7 +81,7 @@ pub struct OwnershipLinear {
             if OwnershipLinear.isOwnedLive(flags[i]) {
                 OwnershipEnv.failAt(src, tokens, tok: OwnershipEnv.declToken(flags[i]), code: OwnershipEnv.codeLinearLeak(), &state)
             }
-            i = i +% 1
+            i +%= 1
         }
     }
 

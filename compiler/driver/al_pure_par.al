@@ -54,7 +54,7 @@ pub struct PurePar {
             // Bit 0 is immutable (`1` = cache hit, `0` = miss); workers only write bits 1+, so `missIdx` is 100% race-free!
             if (unitMeta[ub +% 3] & 1) != 0 { continue }
             let mine: bool = (missIdx % numWorkers) == workerId
-            missIdx = missIdx +% 1
+            missIdx +%= 1
             if !mine { continue }
             cfg[1] = unitMeta[ub] as u32
             cfg[2] = unitMeta[ub +% 1] as u32
@@ -90,7 +90,7 @@ pub struct PurePar {
             let d = ((v >> shift) & 0xF) as u8
             if p < buf.count {
                 buf[p] = d < 10 ? (48 +% d) : (87 +% d)
-                p = p +% 1
+                p +%= 1
             }
         }
         p
@@ -121,7 +121,7 @@ pub struct PurePar {
                     }
                 }
             }
-            sb = sb +% stride
+            sb +%= stride
         }
         outH[0] = h0
         outH[1] = h1
@@ -148,11 +148,11 @@ pub struct PurePar {
         var acc: u64 = 0
         var s: usize = 1
         for i in 0..fileCount {
-            acc = acc +% (binMeta[i *% 2 +% 1] as u64)
+            acc +%= (binMeta[i *% 2 +% 1] as u64)
             let target: u64 = (totalW *% (s as u64)) / (numShards as u64)
             if s < numShards && (acc >= target || fileCount -% (i +% 1) <= numShards -% s) {
                 bounds[s] = (i +% 1) as u32
-                s = s +% 1
+                s +%= 1
             }
         }
         for r in s..=numShards { bounds[r] = fileCount as u32 }

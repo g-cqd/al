@@ -61,10 +61,10 @@ pub struct SemLratChecker {
                 return 0
             }
             if v == 0 {
-                undefCount = undefCount +% 1
+                undefCount +%= 1
                 unitLit = l
             }
-            i = i +% 1
+            i +%= 1
         }
         if undefCount == 0 {
             return 1
@@ -87,7 +87,7 @@ pub struct SemLratChecker {
             if n <= m {
                 break
             }
-            n = n -% 1
+            n -%= 1
             if n < trail.count {
                 let v = trail[n] as usize
                 if v < assign.count {
@@ -145,7 +145,7 @@ pub struct SemLratChecker {
             } else {
                 SemLratChecker.assignLit(&assign, &trail, &trailLength, nl)
             }
-            litCount = litCount +% 1
+            litCount +%= 1
             pi = pi + 1
         }
         outInfo[0] = litCount

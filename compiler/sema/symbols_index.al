@@ -71,7 +71,7 @@ pub struct SemaIndex {
             syms[sbase +% 4] = packed[1]
         }
         let isNewFlag: u32 = isNew ? 1 : 0
-        symbolState[0] = symbolState[0] +% isNewFlag
+        symbolState[0] +%= isNewFlag
         var fm = Span<u32>(stack: 12)
         fm[0] = returnType
         fm[1] = ownerToken
@@ -227,8 +227,8 @@ pub struct SemaIndex {
                 SemaDefaults.registerEntry(fh, returnType: fty, parameterCount: wordOff, flags: 0x40 | fvis, fileIdentifier: fileIdentifier, ownerToken: stateToken, node: m, nameToken: ftok, packed: fEnumPref, &syms, &symbolState)
                 SemaIndex.storeFieldWidth(fh, symCount: symbolState[0], width: fw, &syms)
                 defFields = defFields +% (AstArena.nodeB(ast, m) != 0 ? 1 : 0)
-                fidx = fidx +% 1
-                wordOff = wordOff +% fw
+                fidx +%= 1
+                wordOff +%= fw
             }
         }
         SemaIndex.registerProtoDefaults(src, tokens, ast, extra, moduleRoot: moduleRoot, stateNode: stateNode, stateToken: stateToken, fileIdentifier: fileIdentifier, &syms, &symbolState)
@@ -331,8 +331,8 @@ pub struct SemaIndex {
                     packedWids = packedWids | (((fw & 0xFF) as u64) << sh)
                 }
                 SemaIndex.updateFieldSlotMeta(src, tokens, stateToken: stateToken, ftok: AstArena.nodeToken(ast, m), wordOff: wordOff, fw: fw, symCount: symCount, stride: stride, &syms)
-                fidx = fidx +% 1
-                wordOff = wordOff +% fw
+                fidx +%= 1
+                wordOff +%= fw
             }
         }
         let sidx: u32 = SemaMeta.lookup(syms, symbolCount: symCount, SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: stateToken))

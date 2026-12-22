@@ -67,7 +67,7 @@ pub struct SpecEval {
         var i = env[0] as usize
         let ku = k as u64
         for i > 0 limit 32 {
-            i = i -% 1
+            i -%= 1
             let b: usize = 4 +% (i *% 4)
             if b +% 3 < env.count && env[b] == ku {
                 return b

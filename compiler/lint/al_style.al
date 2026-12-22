@@ -144,9 +144,9 @@ pub struct AlStyleCLI {
         if !AlStyleIO.buffersEqual(src, lenA: n, outBuf, lenB: fLen) {
             AlStyleIO.print(path)
             AlStyleIO.print(": needs formatting [format]\n")
-            issues = issues +% 1
+            issues +%= 1
         }
-        issues = issues +% AlStyleCLI.runLintPass(path, src, cfg, &dLines, &dCodes)
+        issues +%= AlStyleCLI.runLintPass(path, src, cfg, &dLines, &dCodes)
         issues > 0 ? 1 : 0
     }
 
@@ -218,7 +218,7 @@ pub struct AlStyleCLI {
         for i in 0..n {
             if unsafe { UnsafeRawBuffer.stringByte(filePath, at: i as u64) } == 47 && sCnt < 32 {
                 slashes[sCnt] = i
-                sCnt = sCnt +% 1
+                sCnt +%= 1
             }
         }
         var pathBuf = Span<u8>(stack: 4096)
@@ -297,17 +297,17 @@ pub struct AlStyleCLI {
             let arg: Str = unsafe { UnsafeRawBuffer.argvAt(argv, at: i as u64) }
             if AlStyleIO.strEq(arg, "-i") || AlStyleIO.strEq(arg, "--in-place") {
                 inPlace = true
-                i = i +% 1
+                i +%= 1
             } else if AlStyleIO.strEq(arg, "--check") {
                 checkFmt = true
-                i = i +% 1
+                i +%= 1
             } else if AlStyleIO.strEq(arg, "--strict") {
                 cfg[10] = 1
-                i = i +% 1
+                i +%= 1
             } else if AlStyleIO.strEq(arg, "--config") && i +% 1 < argc {
                 AlStyleCLI.loadConfigIfPresent(unsafe { UnsafeRawBuffer.argvAt(argv, at: (i +% 1) as u64) }, &cfg, &inBuf)
                 explicitCfg = true
-                i = i +% 2
+                i +%= 2
             } else {
                 let r: i32 = AlStyleCLI.runOneTarget(
                     mode: mode,
@@ -325,8 +325,8 @@ pub struct AlStyleCLI {
                 if r > rc {
                     rc = r
                 }
-                fileCount = fileCount +% 1
-                i = i +% 1
+                fileCount +%= 1
+                i +%= 1
             }
         }
         if fileCount == 0 {

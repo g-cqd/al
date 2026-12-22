@@ -33,10 +33,10 @@ spec {
             nl[0] = 1
         }
         if i + 1 < n && src[i] == 0x2F && src[i + 1] == 0x2A {
-            depth = depth +% 1
+            depth +%= 1
             i += 2
         } else if i + 1 < n && src[i] == 0x2A && src[i + 1] == 0x2F {
-            depth = depth -% 1
+            depth -%= 1
             i += 2
         } else {
             i += 1
@@ -91,9 +91,9 @@ spec {
         } else if ch == 0x22 {
             inStr = true
         } else if ch == 0x28 {
-            depth = depth +% 1
+            depth +%= 1
         } else if ch == 0x29 {
-            depth = depth -% 1
+            depth -%= 1
         }
         i += 1
     }
@@ -141,12 +141,12 @@ spec {
 } {
     let n: usize = src.count
     if matchesInterp(src, at: i, hashes: hashes) {
-        meta[1] = meta[1] | 8
+        meta[1] |= 8
         let nextPos: usize = i + 2 + hashes
         return nextPos <= n ? skipInterpParens(src, from: nextPos) : n
     }
     if hashes == 0 && i + 1 < n {
-        meta[1] = meta[1] | 8
+        meta[1] |= 8
         return i + 2
     }
     i + 1
@@ -200,7 +200,7 @@ spec {
     var i: usize = start + 1
     for i < n invariant i > start && i <= n limit n - i {
         if src[i] == 0x5C && i + 1 < n {
-            meta[1] = meta[1] | 8
+            meta[1] |= 8
             i += 2
         } else if src[i] == 0x27 {
             return i + 1

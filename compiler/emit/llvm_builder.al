@@ -24,7 +24,7 @@ pub struct LlvmBuilder {
     /// Loads a value of exact type `ty` from `ptr` (accepts raw `ptr` and typed `*T`/`*inout T`).
     pub static fun load(ir: inout Span<u64>, bst: inout Span<u32>, _ ptr: LlvmVal, _ ty: LlvmTy) -> LlvmVal {
         if !LlvmTy.isAnyPtr(ptr.ty) && bst.count >= 5 {
-            bst[4] = bst[4] +% 1
+            bst[4] +%= 1
         }
         let r: u32 = LlvmBuilderCore.nextVirtualRegister(&bst)
         LlvmBuilderCore.push(&ir, &bst, LlvmOp.load(), ty, dst: r, lhs: ptr.reg, rhs: 0, aux: 0)
@@ -34,7 +34,7 @@ pub struct LlvmBuilder {
     /// Stores `val` (strictly coerced to `ty`) into `ptr` (accepts raw `ptr` and `*inout T`).
     pub static fun store(ir: inout Span<u64>, bst: inout Span<u32>, _ val: LlvmVal, into ptr: LlvmVal, ty: LlvmTy) {
         if !LlvmTy.isAnyPtr(ptr.ty) && bst.count >= 5 {
-            bst[4] = bst[4] +% 1
+            bst[4] +%= 1
         }
         let typedV: LlvmVal = LlvmBuilderCore.coerce(&ir, &bst, val, to: ty)
         LlvmBuilderCore.push(&ir, &bst, LlvmOp.store(), ty, dst: 0, lhs: typedV.reg, rhs: ptr.reg, aux: 0)
@@ -122,7 +122,7 @@ pub struct LlvmBuilder {
 
     pub static fun spanLength(ir: inout Span<u64>, bst: inout Span<u32>, _ span: LlvmVal) -> LlvmVal {
         if LlvmTy.isEquals(LlvmTy.spanElement(span.ty), LlvmTy.voidType()) && bst.count >= 5 {
-            bst[4] = bst[4] +% 1
+            bst[4] +%= 1
         }
         let r: u32 = LlvmBuilderCore.nextVirtualRegister(&bst)
         LlvmBuilderCore.push(&ir, &bst, LlvmOp.extractValue(), LlvmTy.i64(), dst: r, lhs: span.reg, rhs: 0, aux: 1)
@@ -133,7 +133,7 @@ pub struct LlvmBuilder {
     pub static fun spanElementPointer(ir: inout Span<u64>, bst: inout Span<u32>, _ span: LlvmVal, _ idx: LlvmVal) -> LlvmVal {
         let elementType = LlvmTy.spanElement(span.ty)
         if LlvmTy.isEquals(elementType, LlvmTy.voidType()) && bst.count >= 5 {
-            bst[4] = bst[4] +% 1
+            bst[4] +%= 1
         }
         let idx64: LlvmVal = LlvmBuilderCore.coerce(&ir, &bst, idx, to: LlvmTy.i64())
         let spLen: LlvmVal = LlvmBuilder.spanLength(&ir, &bst, span)
@@ -338,7 +338,7 @@ pub struct LlvmBuilder {
 
     pub static fun popLoop(bst: inout Span<u32>) {
         if bst.count >= 8 && bst[7] > 0 {
-            bst[7] = bst[7] -% 1
+            bst[7] -%= 1
         }
     }
 

@@ -263,7 +263,7 @@ pub struct LlvmExprP3 {
         var cur: u32 = recvN
         for AstArena.nodeKind(ast, cur) == AstKind.member() && depth < 8 limit 8 {
             chain[depth] = AstArena.nodeToken(ast, cur)
-            depth = depth +% 1
+            depth +%= 1
             cur = AstArena.nodeA(ast, cur)
         }
         if depth == 0 || AstArena.nodeKind(ast, cur) != AstKind.ident() {
@@ -279,12 +279,12 @@ pub struct LlvmExprP3 {
         var lastWid: u32 = 1
         var step: usize = depth
         for step > 0 limit 8 {
-            step = step -% 1
+            step -%= 1
             let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHashFromPrefix(prefH, src, tokens, nameToken: chain[step]))
             if fs == 0xFFFF_FFFF {
                 return false
             }
-            totalOff = totalOff +% SemaTable.symbolParameterCount(syms, fs)
+            totalOff +%= SemaTable.symbolParameterCount(syms, fs)
             lastWid = SemaTable.symbolFieldWordWidth(syms, fs)
             info[3] = fs
             if step > 0 {
@@ -312,14 +312,14 @@ pub struct LlvmExprP3 {
         var info = Span<u32>(stack: 4)
         if !LlvmExprP3.resolveNestedFieldChain(src, tokens, ast, syms, lvars, recvN: recvN, bst, &info) {
             if bst.count >= 32 {
-                bst[31] = bst[31] +% 1
+                bst[31] +%= 1
             }
             return
         }
         let bslot: LlvmVal = LlvmExprP1.lvarFind(src, tokens, info[0], lvars, bst)
         if bslot.ty.id != 6 && bslot.reg >= 0x10000 {
             if bst.count >= 32 {
-                bst[31] = bst[31] +% 1
+                bst[31] +%= 1
             }
             return
         }

@@ -48,7 +48,7 @@ pub struct AstProtocolParser {
             if k == 45 {
                 let _lt: u32 = AstArena.bump(tokens, &st)
                 if angle == 0 { n = AstProtocolParser.parseGenericConstraint(tokens, &ast, &st, &members, nIn: n) }
-                angle = angle +% 1
+                angle +%= 1
                 continue
             }
             if k == 46 && angle > 0 { angle = angle -% 1 }
@@ -56,7 +56,7 @@ pub struct AstProtocolParser {
             if AstProtocolParser.shouldRecordConformance(inWhere: inWhere, angle: angle, prevKind: k, nextKind: tokenKind(AstArena.cur(tokens, st))) && n < members.count {
                 let pTok: u32 = AstArena.bump(tokens, &st)
                 members[n] = AstArena.alloc(&ast, &st, kind: AstKind.conformanceDeclaration(), aux: 0, tok: pTok, a: 0, b: 0)
-                n = n +% 1
+                n +%= 1
             }
         }
         n
@@ -73,10 +73,10 @@ pub struct AstProtocolParser {
                 return
             }
             if k == 33 || k == 35 {
-                depth = depth +% 1
+                depth +%= 1
             }
             if (k == 34 || k == 36) && depth > 0 {
-                depth = depth -% 1
+                depth -%= 1
             }
             let _t: u32 = AstArena.bump(tokens, &st)
         }
@@ -100,7 +100,7 @@ pub struct AstProtocolParser {
             let ty: u32 = AstExprParser.parseType(src, tokens, &ast, &st)
             if n < params.count {
                 params[n] = AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration(), aux: 0, tok: nameTok, a: ty, b: nameTok)
-                n = n +% 1
+                n +%= 1
             }
             if tokenKind(AstArena.cur(tokens, st)) == 39 { let _cm: u32 = AstArena.bump(tokens, &st) } else {
                 break
@@ -125,7 +125,7 @@ pub struct AstProtocolParser {
                 let pred: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
                 if pred != 0 && n < preds.count {
                     preds[n] = pred
-                    n = n +% 1
+                    n +%= 1
                 }
             }
             if tokenKind(AstArena.cur(tokens, st)) == 40 || st[0] == before {
@@ -169,7 +169,7 @@ pub struct AstProtocolParser {
         for i < tokens.count && bd > 0 limit 64 {
             let bk: u8 = tokenKind(tokens[i])
             if bk == 33 { bd = bd +% 1 } else if bk == 34 { bd = bd -% 1 }
-            i = i +% 1
+            i +%= 1
         }
         i
     }
@@ -182,7 +182,7 @@ pub struct AstProtocolParser {
             let k: u8 = tokenKind(cur)
             if k == 4 { return pos }
             if k == 3 || AstArena.tokenIsWord(src, cur, 0x636974617473, len: 6) || AstArena.tokenIsWord(src, cur, 0x676E69746174756D, len: 8) {
-                pos = pos +% 1
+                pos +%= 1
             } else {
                 return tokens.count
             }
@@ -198,11 +198,11 @@ pub struct AstProtocolParser {
         let cur: u64 = tokens[pos]
         let k: u8 = tokenKind(cur)
         if k == 35 {
-            paren[0] = paren[0] +% 1
+            paren[0] +%= 1
             return 0
         }
         if k == 36 && paren[0] > 0 {
-            paren[0] = paren[0] -% 1
+            paren[0] -%= 1
             return 0
         }
         if paren[0] != 0 { return 0 }
@@ -215,7 +215,7 @@ pub struct AstProtocolParser {
     private static fun isDefaultFunStart(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>) -> bool {
         var pos: usize = AstProtocolParser.skipLeadingFunMods(src, tokens, from: st[0] as usize)
         if pos >= tokens.count || tokenKind(tokens[pos]) != 4 { return false }
-        pos = pos +% 1
+        pos +%= 1
         var paren = Span<u32>(stack: 1)
         for pos < tokens.count limit 64 {
             let res: u32 = AstProtocolParser.stepDefaultFunScan(src, tokens, pos: pos, &paren)
@@ -234,7 +234,7 @@ pub struct AstProtocolParser {
             let cur: u64 = AstArena.cur(tokens, st)
             if tokenKind(cur) == 3 {
                 let _p: u32 = AstArena.bump(tokens, &st)
-                flags = flags | 1
+                flags |= 1
             } else if AstArena.tokenIsWord(src, cur, 0x636974617473, len: 6) {
                 let _s: u32 = AstArena.bump(tokens, &st)
                 isStatic = true
@@ -266,13 +266,13 @@ pub struct AstProtocolParser {
                 let ax: u32 = AstProtocolParser.parseAxiom(src, tokens, &ast, &extra, &st)
                 if n < members.count {
                     members[n] = ax
-                    n = n +% 1
+                    n +%= 1
                 }
             } else if AstProtocolParser.isDefaultFunStart(src, tokens, st) {
                 let fnNode: u32 = AstProtocolParser.parseDefaultMethod(src, tokens, &ast, &extra, &st)
                 if n < members.count {
                     members[n] = fnNode
-                    n = n +% 1
+                    n +%= 1
                 }
             } else {
                 AstProtocolParser.skipRequirement(src, tokens, &st)

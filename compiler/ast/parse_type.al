@@ -40,19 +40,19 @@ pub struct AstTypeParser {
             let curQ: u64 = AstArena.cur(tokens, st)
             if AstArena.tokenIsWord(src, curQ, 0x746572636573, len: 6) {
                 let _q: u32 = AstArena.bump(tokens, &st)
-                qualBits = qualBits | 2
+                qualBits |= 2
             }
             else if AstTypeParser.tokenIsUntrusted(src, curQ) {
                 let _q1: u32 = AstArena.bump(tokens, &st)
-                qualBits = qualBits | 4
+                qualBits |= 4
             }
             else if AstArena.tokenIsWord(src, curQ, 0x7261656E696C, len: 6) {
                 let _q2: u32 = AstArena.bump(tokens, &st)
-                qualBits = qualBits | 8
+                qualBits |= 8
             }
             else if AstArena.tokenIsWord(src, curQ, 0x656D6F73, len: 4) {
                 let _q3: u32 = AstArena.bump(tokens, &st)
-                qualBits = qualBits | 512
+                qualBits |= 512
             }
             else {
                 break

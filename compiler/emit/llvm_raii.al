@@ -208,7 +208,7 @@ pub struct LlvmRaii {
             if i == 0 {
                 return
             }
-            i = i -% 1
+            i -%= 1
             if (bst[84 +% (i *% 4)] & 0xFF) == 5 {
                 continue
             }

@@ -41,7 +41,7 @@ pub struct LlvmExprLower {
             let v: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, en, &ir, &bst, &cpool)
             outPacked[n] = v.reg
             outPacked[cfg[2] +% n] = v.ty.id
-            n = n +% 1
+            n +%= 1
         }
         n
     }
@@ -349,10 +349,10 @@ pub struct LlvmExprLower {
                     let cv: LlvmVal = LlvmExprLower.lowerCallArg(src, tokens, ast, extra, syms, lvars, &callMeta, argWrap: extra[argOff +% idxPack[1]], &ir, &bst, &cpool)
                     ar[idxPack[0]] = cv.reg
                     at[idxPack[0]] = cv.ty.id
-                    idxPack[1] = idxPack[1] +% 1
+                    idxPack[1] +%= 1
                 }
                 idxPack[2] = idxPack[2] +% ((ntMask >> (idxPack[0] as u32)) & 1) as usize
-                idxPack[0] = idxPack[0] +% 1
+                idxPack[0] +%= 1
             }
             if idxPack[1] != argc && bst.count >= 32 { bst[31] = bst[31] +% 1 }
             return idxPack[0]
@@ -365,7 +365,7 @@ pub struct LlvmExprLower {
             let cv: LlvmVal = LlvmExprLower.lowerCallArg(src, tokens, ast, extra, syms, lvars, &callMeta, argWrap: extra[argOff +% i], &ir, &bst, &cpool)
             ar[nArgs] = cv.reg
             at[nArgs] = cv.ty.id
-            nArgs = nArgs +% 1
+            nArgs +%= 1
         }
         nArgs
     }

@@ -75,7 +75,7 @@ pub struct SelfHostLinter {
         var lines: usize = 1
         for i in lo..hi {
             if src[i] == 10 {
-                lines = lines +% 1
+                lines +%= 1
             }
         }
         lines
@@ -111,13 +111,13 @@ pub struct SelfHostLinter {
         for i in (lparenIndex + 1)..end {
             let k: u8 = tokenKind(tokens[i])
             if SelfHostLinter.isOpenDelimiter(k) {
-                depth = depth +% 1
+                depth +%= 1
             }
             else if SelfHostLinter.isCloseDelimiter(k) && depth > 0 {
                 depth = depth - 1
             }
             else if k == 39 && depth == 0 && SelfHostLinter.isTrailingComma(tokens, at: i, end: end) {
-                params = params +% 1
+                params +%= 1
             }
         }
         params
@@ -134,7 +134,7 @@ pub struct SelfHostLinter {
         var score: usize = 1
         for i in lo..hi {
             if SelfHostLinter.isBranchToken(tokenKind(tokens[i])) {
-                score = score +% 1
+                score +%= 1
             }
         }
         score
@@ -186,10 +186,10 @@ pub struct SelfHostLinter {
         let bStart: usize = tokenOffset(tokens[bracePosition])
         let bEnd: usize = tokenOffset(tokens[bodyEnd - 1])
         if SelfHostLinter.countLinesIn(src, from: bStart, to: bEnd) > maximumFunctionLines {
-            mask = mask | 8
+            mask |= 8
         }
         if SelfHostLinter.measureComplexity(tokens, from: bracePosition, to: bodyEnd) > maximumComplexity {
-            mask = mask | 16
+            mask |= 16
         }
         mask
     }
@@ -244,12 +244,12 @@ pub struct SelfHostLinter {
         }
         if j < n && tokenKind(tokens[j]) == 35 {
             if SelfHostLinter.countParameters(tokens, at: j) > SelfHostLinter.maximumParameters() {
-                mask = mask | 4
+                mask |= 4
             }
             j = ModuleChecker.skipBalanced(tokens, start: j, openK: 35, closeK: 36)
         }
         j = ModuleChecker.findFunSpecOrBody(src, tokens, from: j)
-        mask = mask | SelfHostLinter.checkSpecRedundantTotal(src, tokens, at: j, checkTotal: checkTotal)
+        mask |= SelfHostLinter.checkSpecRedundantTotal(src, tokens, at: j, checkTotal: checkTotal)
         let bodyPos: usize = SelfHostLinter.skipSpecBlock(src, tokens, at: j)
         mask | SelfHostLinter.auditBodyWith(src, tokens, at: bodyPos, maximumFunctionLines: maximumFunctionLines, maximumComplexity: maximumComplexity)
     }
@@ -373,7 +373,7 @@ pub struct SelfHostLinter {
             if nd != depth { depth = nd }
             else if depth == 0 && tk == 21 { return SelfHostLinter.matchTrailingCast(src, tokens, tStart: tStart, tLen: tLen, asIdx: j) }
             else if depth == 0 && j > rhsStart && SelfHostLinter.isTopCastBarrier(tk) { return false }
-            j = j +% 1
+            j +%= 1
         }
         false
     }
@@ -411,15 +411,15 @@ pub struct SelfHostLinter {
     } {
         var mask: u64 = 0
         if SelfHostLinter.countLinesIn(src, from: 0, to: src.count) > maximumFileLines {
-            mask = mask | 1
+            mask |= 1
         }
         let n: usize = tokens.count
         for i in 0..n {
             if SelfHostLinter.hasSnakeCaseDecl(src, tokens, at: i) {
-                mask = mask | 32
+                mask |= 32
             }
             if SelfHostLinter.hasRedundantTypeCast(src, tokens, at: i) {
-                mask = mask | 64
+                mask |= 64
             }
             let isNative: bool = i > 0 && isWord(src, tokens[i - 1], expected: 0x65766974616e, expectedLength: 6)
             if tokenKind(tokens[i]) == 4 && !isNative {

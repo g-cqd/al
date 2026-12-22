@@ -229,14 +229,14 @@ pub struct PostRaCtCert {
         if (PostRaCtCert.isCondBranchReg(w) && PostRaCtCert.isRegTainted(gpr, rt))
             || (PostRaCtCert.isCondBranchFlags(w) && st[2] != 0)
         {
-            vio = vio | PostRaCtCert.maskSecretBranch()
+            vio |= PostRaCtCert.maskSecretBranch()
             if collectStats { stats[1] = stats[1] +% 1 }
         }
         if PostRaCtCert.isDivInsn(w) {
             let rn: u32 = (w >> 5) & 31
             let rm: u32 = (w >> 16) & 31
             if PostRaCtCert.isRegTainted(gpr, rn) || PostRaCtCert.isRegTainted(gpr, rm) {
-                vio = vio | PostRaCtCert.maskSecretDiv()
+                vio |= PostRaCtCert.maskSecretDiv()
                 if collectStats { stats[2] = stats[2] +% 1 }
             }
         }
@@ -285,7 +285,7 @@ pub struct PostRaCtCert {
             let collect: bool = pass == 1
             for i in 0..wordCount {
                 let w: u32 = code[i]
-                mask = mask | PostRaCtCert.auditOneInsn(w, &st, &stats, collectStats: collect)
+                mask |= PostRaCtCert.auditOneInsn(w, &st, &stats, collectStats: collect)
                 if w == 0xD65F_03C0 {
                     st[0] = secretGprMask as u64
                     st[1] = secretVecMask as u64
@@ -411,7 +411,7 @@ pub struct PostRaCtCert {
                 let at: usize = foff +% (i *% 4)
                 if at + 4 <= bin.count {
                     let w: u32 = PostRaCtCert.readU32LE(bin, at: at)
-                    mask = mask | PostRaCtCert.auditOneInsn(w, &st, &stats, collectStats: collect)
+                    mask |= PostRaCtCert.auditOneInsn(w, &st, &stats, collectStats: collect)
                     if w == 0xD65F_03C0 {
                         st[0] = secretGprMask as u64
                         st[1] = secretVecMask as u64

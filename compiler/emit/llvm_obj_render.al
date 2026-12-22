@@ -32,9 +32,9 @@ pub struct LlvmObjRender {
             }
             if pos < cap {
                 out[pos] = b
-                pos = pos +% 1
+                pos +%= 1
             }
-            i = i +% 1
+            i +%= 1
         }
         cur[0] = pos as u32
     }
@@ -307,7 +307,7 @@ pub struct LlvmObjRender {
         let argumentE: u32 = argumentOffset < extra.count ? AstArena.nodeA(ast, extra[argumentOffset]) : 0
         if AstArena.nodeKind(ast, argumentE) != AstKind.intLiteral() {
             if bst.count >= 32 {
-                bst[31] = bst[31] +% 1
+                bst[31] +%= 1
             }
             return LlvmBuilder.stackSpan(&ir, &bst, spanType: sty, count: 0)
         }

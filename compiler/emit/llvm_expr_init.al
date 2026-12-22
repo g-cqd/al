@@ -37,7 +37,7 @@ pub struct LlvmExprInit {
         let setSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], setKey)
         if setSym == 0xFFFF_FFFF {
             if bst.count >= 32 {
-                bst[31] = bst[31] +% 1
+                bst[31] +%= 1
             }
             return true
         }
@@ -161,7 +161,7 @@ pub struct LlvmExprInit {
                 let kv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, extra[off +% i] & 0x7FFF_FFFF, &ir, &bst, &cpool)
                 let vv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, extra[off +% i +% 1] & 0x7FFF_FFFF, &ir, &bst, &cpool)
                 LlvmCollections.emitDictSet(slotPtr: slot, k: kv, v: vv, &ir, &bst, &cpool)
-                i = i +% 2
+                i +%= 2
             }
             return LlvmBuilder.load(&ir, &bst, slot, LlvmTy.userObject())
         }

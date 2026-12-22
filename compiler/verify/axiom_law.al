@@ -40,17 +40,17 @@ pub struct AxiomLawVerifier {
         if preNode != 0 {
             let preV: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: preNode, env, depth: 0, &ok)
             if ok[0] == 0 {
-                stats[1] = stats[1] +% 1
+                stats[1] +%= 1
                 return
             }
             if preV == 0 {
                 return
             }
         }
-        stats[0] = stats[0] +% 1
+        stats[0] +%= 1
         let pV: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: predNode, env, depth: 0, &ok)
         if ok[0] == 0 || pV == 0 {
-            stats[1] = stats[1] +% 1
+            stats[1] +%= 1
         }
     }
 
@@ -148,7 +148,7 @@ pub struct AxiomLawVerifier {
             return stats[1]
         }
         if rep.count >= 5 {
-            rep[4] = rep[4] +% 1
+            rep[4] +%= 1
         }
         0
     }

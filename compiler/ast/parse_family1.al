@@ -164,14 +164,14 @@ pub struct AstFamily1 {
                 if depth == 0 && k == 33 {
                     inSpec = i > 0 && AstFamily1.isSpecWord(src, tokens, i -% 1)
                 }
-                depth = depth +% 1
+                depth +%= 1
             } else if AstFamily1.isCloseKind(k) {
-                depth = depth -% 1
+                depth -%= 1
                 if depth == 0 && k == 34 && !inSpec {
                     return 0xFFFF_FFFF
                 }
             }
-            i = i +% 1
+            i +%= 1
         }
         0xFFFF_FFFF
     }
@@ -191,10 +191,10 @@ pub struct AstFamily1 {
     pub static fun isComputedVarStart(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>) -> bool {
         var o: usize = 0
         if tokenKind(AstArena.peek(tokens, st, o)) == 3 {
-            o = o +% 1
+            o +%= 1
         }
         if AstArena.tokenIsWord(src, AstArena.peek(tokens, st, o), 0x65746176697270, len: 7) {
-            o = o +% 1
+            o +%= 1
         }
         if tokenKind(AstArena.peek(tokens, st, o)) != 12 || tokenKind(AstArena.peek(tokens, st, o +% 2)) != 41 {
             return false

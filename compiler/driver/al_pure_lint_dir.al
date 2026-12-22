@@ -21,7 +21,7 @@ pub struct PureLintDir {
             if lo +% i >= hi || src[lo +% i] != pb {
                 return false
             }
-            i = i +% 1
+            i +%= 1
         }
         false
     }
@@ -36,7 +36,7 @@ pub struct PureLintDir {
             if lo +% i >= hi || src[lo +% i] != pb {
                 return false
             }
-            i = i +% 1
+            i +%= 1
         }
         false
     }
@@ -46,7 +46,7 @@ pub struct PureLintDir {
     private static fun trimLeft(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize {
         var i: usize = lo
         for i < hi && PureLintDir.isSpace(src[i]) limit 4096 {
-            i = i +% 1
+            i +%= 1
         }
         i
     }
@@ -57,7 +57,7 @@ pub struct PureLintDir {
             if src[i] == 45 && src[i +% 1] == 45 && (i == lo || PureLintDir.isSpace(src[i -% 1])) {
                 return i
             }
-            i = i +% 1
+            i +%= 1
         }
         hi
     }
@@ -114,7 +114,7 @@ pub struct PureLintDir {
     private static fun skipRuleSep(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize {
         var i: usize = lo
         for i < hi && (PureLintDir.isSpace(src[i]) || src[i] == 44) limit 256 {
-            i = i +% 1
+            i +%= 1
         }
         i
     }
@@ -122,7 +122,7 @@ pub struct PureLintDir {
     private static fun scanRuleWord(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize {
         var i: usize = lo
         for i < hi && !PureLintDir.isSpace(src[i]) && src[i] != 44 limit 128 {
-            i = i +% 1
+            i +%= 1
         }
         i
     }
@@ -224,13 +224,13 @@ pub struct PureLintDir {
         var i: usize = start
         for i < hi limit 4096 {
             if src[i] == 92 && i +% 1 < hi {
-                i = i +% 2
+                i +%= 2
             }
             else if src[i] == 34 {
                 return i +% 1
             }
             else {
-                i = i +% 1
+                i +%= 1
             }
         }
         hi
@@ -253,11 +253,11 @@ pub struct PureLintDir {
             return i +% 1
         }
         if PureLintDir.isPairAt(src, at: i, to: hi, 47, 42) {
-            lex[1] = lex[1] +% 1
+            lex[1] +%= 1
             return i +% 2
         }
         if PureLintDir.isPairAt(src, at: i, to: hi, 42, 47) {
-            lex[1] = lex[1] -% 1
+            lex[1] -%= 1
             return i +% 2
         }
         i +% 1
@@ -273,11 +273,11 @@ pub struct PureLintDir {
                 return sawCode ? hi : i
             } else if PureLintDir.isPairAt(src, at: i, to: hi, 47, 42) {
                 lex[1] = 1
-                i = i +% 2
+                i +%= 2
             } else if PureLintDir.isTripleQuoteAt(src, at: i, to: hi) {
                 sawCode = true
                 lex[0] = 1
-                i = i +% 3
+                i +%= 3
             } else if src[i] == 34 {
                 sawCode = true
                 i = PureLintDir.scanSingleString(src, from: i +% 1, to: hi)
@@ -285,7 +285,7 @@ pub struct PureLintDir {
                 if !PureLintDir.isSpace(src[i]) {
                     sawCode = true
                 }
-                i = i +% 1
+                i +%= 1
             }
         }
         hi
@@ -300,13 +300,13 @@ pub struct PureLintDir {
             let v: u64 = (d >> 16) & 7
             let sc: u64 = (d >> 24) & 7
             if v == 3 {
-                state[0] = state[0] & (63 ^ m)
+                state[0] &= (63 ^ m)
             }
             else if sc == 2 {
                 state[1] = m
             }
             else if sc == 1 || sc == 3 {
-                state[0] = state[0] | m
+                state[0] |= m
             }
             return
         }
@@ -334,7 +334,7 @@ pub struct PureLintDir {
                 }
                 lineStart = pos +% 1
             }
-            pos = pos +% 1
+            pos +%= 1
         }
         false
     }
@@ -353,10 +353,10 @@ pub struct PureLintDir {
                     let v: u64 = (d >> 16) & 7
                     let sc: u64 = (d >> 24) & 7
                     if v == 3 {
-                        sup = sup & (63 ^ m)
+                        sup &= (63 ^ m)
                     }
                     else if sc == 3 {
-                        sup = sup | m
+                        sup |= m
                     }
                 }
                 if pos == src.count {
@@ -364,7 +364,7 @@ pub struct PureLintDir {
                 }
                 lineStart = pos +% 1
             }
-            pos = pos +% 1
+            pos +%= 1
         }
         sup
     }
@@ -379,10 +379,10 @@ pub struct PureLintDir {
                 let fm: u64 = SelfHostLinter.auditFunctionWith(src, tokens, at: i, maximumFunctionLines: maxFnLines, maximumComplexity: maxComplexity, checkTotal: checkTotal)
                 let off: usize = tokenOffset(tokens[i])
                 if (fm & 8) != 0 && !PureLintDir.isLineFunctionSuppressed(src, targetByte: off, ruleBit: 8) {
-                    fnMask = fnMask | 8
+                    fnMask |= 8
                 }
                 if (fm & 16) != 0 && !PureLintDir.isLineFunctionSuppressed(src, targetByte: off, ruleBit: 16) {
-                    fnMask = fnMask | 16
+                    fnMask |= 16
                 }
             }
         }

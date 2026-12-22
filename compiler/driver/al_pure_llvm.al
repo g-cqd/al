@@ -194,7 +194,7 @@ pub struct PureLlvm {
                     let link = (PureCapiRtCore.c1(api[105], cur) & 0xFFFF_FFFF) as u32
                     if isDecl || link == 8 {
                         let _df: u64 = PureCapiRtCore.c1(api[104], cur)
-                        removed = removed +% 1
+                        removed +%= 1
                     }
                 }
                 cur = nxt
@@ -404,7 +404,7 @@ pub struct PureLlvm {
         for i in 0..n {
             if p +% 4 < objBuf.count {
                 objBuf[p] = unsafe { UnsafeRawBuffer.stringByte(outPath, at: i as u64) }
-                p = p +% 1
+                p +%= 1
             }
         }
         if p +% 3 <= objBuf.count {

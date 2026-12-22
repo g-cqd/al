@@ -9,6 +9,7 @@ use compiler.driver.al_pure_fs
 use compiler.driver.al_pure_lint_dir
 use compiler.emit.codable_synth
 use compiler.emit.observable_synth
+use compiler.emit.value_derive_synth
 use compiler.lint.format_helpers
 use compiler.lint.formatter
 use compiler.semir.pipeline
@@ -31,9 +32,9 @@ pub struct PureCliTools {
             }
             if pos[0] < out.count {
                 out[pos[0]] = src[i]
-                pos[0] = pos[0] +% 1
+                pos[0] +%= 1
             }
-            i = i +% 1
+            i +%= 1
         }
     }
 
@@ -50,14 +51,14 @@ pub struct PureCliTools {
                     break
                 }
                 digits[dLen] = (48 +% (n % 10)) as u8
-                dLen = dLen +% 1
+                dLen +%= 1
                 n = n / 10
             }
         }
         for i in 0..dLen {
             if pos[0] < out.count {
                 out[pos[0]] = digits[dLen -% 1 -% i]
-                pos[0] = pos[0] +% 1
+                pos[0] +%= 1
             }
         }
     }
@@ -92,7 +93,7 @@ pub struct PureCliTools {
                 PureCliTools.pushSlice("\",\"level\":\"error\",\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\"", &out, &pos)
                 PureCliTools.pushCStringSpan(pathPool, off: pathOffs[fi] as usize, &out, &pos)
                 PureCliTools.pushSlice("\"}}}]}", &out, &pos)
-                emitted = emitted +% 1
+                emitted +%= 1
             }
         }
         PureCliTools.pushSlice("]}]}\n", &out, &pos)
@@ -176,7 +177,7 @@ pub struct PureCliTools {
             let srcSlice: Span<u8> = srcPool[sOff..(sOff +% sLen)]
             let outLen: usize = AlFormatter.formatSource(srcSlice, &outBuf, cfg)
             if (outLen > 0 || sLen == 0) && outLen <= outBuf.count && !PureCliTools.spansEqual(srcSlice, lenA: sLen, outBuf, lenB: outLen) {
-                changed = changed +% 1
+                changed +%= 1
                 let pOff = pathOffs[fi] as usize
                 let pStr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.pointerToU64(pathPool.ptr) +% (pOff as u64)) }
                 if inPlace && !checkOnly {
@@ -269,6 +270,7 @@ pub struct PureCliTools {
         pos[0] = 0
         var codStats = Span<u32>(stack: 2)
         var obsStats = Span<u32>(stack: 2)
+        var valStats = Span<u32>(stack: 2)
         var ast = Span<u32>(heap: 65_536)
         var extra = Span<u32>(heap: 65_536)
         var st = Span<u32>(stack: 16)
@@ -283,6 +285,7 @@ pub struct PureCliTools {
             let fToks: Span<u64> = tokPool[tO..(tO +% tC)]
             let root: u32 = AstModParser.parseModule(fSrc, fToks, &ast, &extra, &st)
             if root != 0 && st[3] == 0 {
+                ValueDeriveSynth.synthesizeModule(fSrc, fToks, ast, extra, moduleRoot: root, wantEq: true, wantHash: true, &out, &pos, &valStats)
                 CodableSynth.synthesizeModule(fSrc, fToks, ast, extra, moduleRoot: root, &out, &pos, &codStats)
                 ObservableSynth.synthesizeModule(fSrc, fToks, ast, extra, moduleRoot: root, &out, &pos, &obsStats)
             }

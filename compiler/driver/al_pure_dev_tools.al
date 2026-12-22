@@ -18,8 +18,8 @@ pub struct PureDevTools {
         var i: usize = lo
         for i < hi && i < src.count && pos[0] < out.count limit 4096 {
             out[pos[0]] = src[i]
-            pos[0] = pos[0] +% 1
-            i = i +% 1
+            pos[0] +%= 1
+            i +%= 1
         }
     }
 
@@ -32,9 +32,9 @@ pub struct PureDevTools {
             else if b == '&' { PureDevTools.putBytes("&amp;", &out, &pos) }
             else {
                 out[pos[0]] = b
-                pos[0] = pos[0] +% 1
+                pos[0] +%= 1
             }
-            i = i +% 1
+            i +%= 1
         }
     }
 
@@ -92,7 +92,7 @@ pub struct PureDevTools {
                     PureDevTools.putBytes("\n", &out, &pos)
                 }
             } else if PureDevTools.startsWith(src, at: lo, to: eol, "pub ", len: 4) {
-                stats[0] = stats[0] +% 1
+                stats[0] +%= 1
                 if prevDoc { stats[1] = stats[1] +% 1 }
                 if isHtml {
                     PureDevTools.putBytes("<div class=\"item\"><code>", &out, &pos)
@@ -139,8 +139,8 @@ pub struct PureDevTools {
             var pi: usize = pOff
             for pi < pathPool.count && pathPool[pi] != 0 && pos[0] < out.count limit 512 {
                 out[pos[0]] = pathPool[pi]
-                pos[0] = pos[0] +% 1
-                pi = pi +% 1
+                pos[0] +%= 1
+                pi +%= 1
             }
             PureDevTools.putBytes(isHtml ? "</h2>\n" : "\n\n", &out, &pos)
             PureDevTools.scanDocFile(srcPool[sOff..(sOff +% sLen)], isHtml: isHtml, &out, &pos, &stats)
@@ -178,7 +178,7 @@ pub struct PureDevTools {
             if kind == 25 || kind == 26 || kind == 90 {
                 PureDevTools.classifyMutateWord(src, tk, &stats)
             } else if (kind >= 45 && kind <= 56) || kind == 66 || kind == 67 {
-                stats[3] = stats[3] +% 1
+                stats[3] +%= 1
             }
         }
     }
@@ -217,8 +217,8 @@ pub struct PureDevTools {
             let root: u32 = AstModParser.parseModule(mutBuf[0..src.count], mToks[0..tn], &ast, &extra, &st)
             let killed: bool = root == 0 || st[3] != 0 || SpecVerifier.verifyModuleSpecs(mutBuf[0..src.count], mToks[0..tn], ast, extra, moduleRoot: root, &rep) > 0
             mutBuf[off] = orig
-            tested = tested +% 1
-            outCounts[0] = outCounts[0] +% 1
+            tested +%= 1
+            outCounts[0] +%= 1
             if killed { outCounts[1] = outCounts[1] +% 1 }
         }
     }

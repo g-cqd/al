@@ -31,11 +31,11 @@ pub struct PureCli {
         for i < nArgs limit 1024 {
             let arg: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if PureFS.strEquals(arg, "-o") || PureFS.strEquals(arg, "--cache") || PureFS.strEquals(arg, "--target") {
-                i = i +% 2
+                i +%= 2
                 continue
             }
             if PureCliAux.isFlag(arg) {
-                i = i +% 1
+                i +%= 1
                 continue
             }
             if count < pathOffs.count {
@@ -51,10 +51,10 @@ pub struct PureCli {
                 srcMeta[count *% 2] = sOff as u32
                 srcMeta[count *% 2 +% 1] = slen as u32
                 order[count] = count as u32
-                sOff = sOff +% slen
-                count = count +% 1
+                sOff +%= slen
+                count +%= 1
             }
-            i = i +% 1
+            i +%= 1
         }
         count
     }
@@ -137,7 +137,7 @@ pub struct PureCli {
         for idx in 0..fileCount {
             let mask: u64 = outMasks[idx]
             if mask != 0 {
-                totalViol = totalViol +% 1
+                totalViol +%= 1
                 let fi = order[idx] as usize
                 let pOff = pathOffs[fi] as usize
                 let ps: Span<u8> = pathPool[pOff..pathPool.count]
@@ -256,7 +256,7 @@ pub struct PureCli {
         var total: usize = 0
         for idx in 0..fileCount {
             let fi = order[idx] as usize
-            total = total +% (srcMeta[fi *% 2 +% 1] as usize)
+            total +%= (srcMeta[fi *% 2 +% 1] as usize)
         }
         total
     }
@@ -301,7 +301,7 @@ pub struct PureCli {
                 let wCnt: usize = al1_emit_llvm_bin(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))], astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))], extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))], syms, symCnt, fileMeta[mBase +% 6], &bSlice, &bcur)
                 binMeta[idx *% 2] = bUsed as u32
                 binMeta[idx *% 2 +% 1] = wCnt as u32
-                bUsed = bUsed +% wCnt
+                bUsed +%= wCnt
             }
             rejCnt = bcur[8]
         }
@@ -348,7 +348,7 @@ pub struct PureCli {
             let pOff = pathOffs[fi] as usize
             var pLen: usize = 0
             for pOff +% pLen < pathPool.count && pathPool[pOff +% pLen] != 0 limit 512 {
-                pLen = pLen +% 1
+                pLen +%= 1
             }
             // Match `m/objc`, `m/gpu/`, or `i/wind` (avoiding false positives like `al_pure_capi_objc.al`!).
             if PureCli.hasSubstr4(pathPool, off: pOff, len: pLen, 47, 111, 98, 106)

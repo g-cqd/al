@@ -153,7 +153,7 @@ pub struct LlvmObjOps {
                 LlvmObjOps.markLastLvarAtomic32(&lvars, bst)
             }
             else if aw == 2 && bst.count >= 32 {
-                bst[31] = bst[31] +% 1
+                bst[31] +%= 1
             }
         }
     }
@@ -212,7 +212,7 @@ pub struct LlvmObjOps {
         let h: u64 = AstArena.tokenHash(src, tokens[nameToken as usize])
         var i = bst[5] as usize
         for i > 0 limit 128 {
-            i = i -% 1
+            i -%= 1
             let base: usize = i *% 3
             if base +% 2 < lvars.count && lvars[base] == h {
                 return (lvars[base +% 2] & 0x0100_0000) != 0
@@ -259,7 +259,7 @@ pub struct LlvmObjOps {
         let h: u64 = AstArena.tokenHash(src, tokens[nameToken as usize])
         var i = bst[5] as usize
         for i > 0 limit 128 {
-            i = i -% 1
+            i -%= 1
             let base: usize = i *% 3
             if base +% 2 < lvars.count && lvars[base] == h {
                 return LlvmVal(reg: lvars[base +% 1] as u32, ty: LlvmTy.fromIdentifier((lvars[base +% 2] & 0x00FF_FFFF) as u32))
@@ -275,7 +275,7 @@ pub struct LlvmObjOps {
         let h: u64 = AstArena.tokenHash(src, tokens[nameToken as usize])
         var i = bst[5] as usize
         for i > 0 limit 128 {
-            i = i -% 1
+            i -%= 1
             let base: usize = i *% 3
             if base +% 2 < lvars.count && lvars[base] == h {
                 return ((lvars[base +% 2] >> 32) & 0xFFFF_FFFF) as u32

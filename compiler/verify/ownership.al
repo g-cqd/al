@@ -403,7 +403,7 @@ pub struct OwnershipCheck {
                 OwnershipEnv.failAt(src, tokens, tok: rawLbl -% 1, code: OwnershipEnv.codeStructInit(), &state)
                 return
             }
-            seen = seen | bit
+            seen |= bit
         }
     }
 

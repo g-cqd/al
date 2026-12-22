@@ -24,7 +24,7 @@ pub struct LlvmRtHeader {
             }
             if p < out.count {
                 out[p] = b
-                p = p +% 1
+                p +%= 1
             }
         }
         cur[0] = p as u32

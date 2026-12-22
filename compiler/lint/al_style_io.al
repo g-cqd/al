@@ -28,7 +28,7 @@ pub struct AlStyleIO {
     pub static fun strLen(_ s: Str) -> usize {
         var n: usize = 0
         for unsafe { UnsafeRawBuffer.stringByte(s, at: n as u64) } != 0 limit 4096 {
-            n = n +% 1
+            n +%= 1
         }
         n
     }
@@ -44,7 +44,7 @@ pub struct AlStyleIO {
             if ba == 0 {
                 return true
             }
-            i = i +% 1
+            i +%= 1
         }
         true
     }
@@ -67,7 +67,7 @@ pub struct AlStyleIO {
             let q: u32 = x / 10
             rev[n] = (48 +% (x -% q *% 10)) as u8
             x = q
-            n = n +% 1
+            n +%= 1
         }
         for i in 0..n {
             if i < 16 && n -% 1 -% i < 16 {
@@ -98,7 +98,7 @@ pub struct AlStyleIO {
                 let _c0: i32 = close(fd)
                 return 0xFFFF_FFFF
             }
-            total = total +% (nu as usize)
+            total +%= (nu as usize)
         }
         // Probe 1 extra byte when buffer is full: if more data remains, refuse to truncate!
         if total == buf.count {
@@ -122,7 +122,7 @@ pub struct AlStyleIO {
             if nu == 0 || nu >= 0x8000_0000_0000_0000 {
                 return false
             }
-            off = off +% (nu as usize)
+            off +%= (nu as usize)
         }
         true
     }
@@ -136,11 +136,11 @@ pub struct AlStyleIO {
         var p: usize = 0
         for i in 0..pLen {
             dst[p] = unsafe { UnsafeRawBuffer.stringByte(path, at: i as u64) }
-            p = p +% 1
+            p +%= 1
         }
         for j in 0..suffix.count {
             dst[p] = suffix[j]
-            p = p +% 1
+            p +%= 1
         }
         var pid = getpid() as u32
         var rev = Span<u8>(stack: 12)
@@ -153,11 +153,11 @@ pub struct AlStyleIO {
             let q: u32 = pid / 10
             rev[n] = (48 +% (pid -% q *% 10)) as u8
             pid = q
-            n = n +% 1
+            n +%= 1
         }
         for k in 0..n {
             dst[p] = rev[n -% 1 -% k]
-            p = p +% 1
+            p +%= 1
         }
         dst[p] = 0
         true

@@ -144,8 +144,8 @@ pub struct LlvmAsync {
             if (lvars[base +% 1] & LlvmAsync.asyncHandleFlag()) != 0 { continue }
             let nw: u32 = LlvmAsync.packSingleCapture(lvars, base: base, ctx: ctx, wordOff: wordOff, &ir, &bst, &cpool)
             if nw == 0 { continue }
-            wordOff = wordOff +% nw
-            cCnt = cCnt +% 1
+            wordOff +%= nw
+            cCnt +%= 1
         }
         cCnt
     }
@@ -157,7 +157,7 @@ pub struct LlvmAsync {
             let tk: u8 = tokenKind(tokens[j])
             if tk == 20 { return true }
             if tk != 25 && tk != 39 { return false }
-            j = j +% 1
+            j +%= 1
         }
         false
     }
@@ -285,8 +285,8 @@ pub struct LlvmAsync {
                 let v: LlvmVal = LlvmAsync.word64ToVal(&ir, &bst, &cpool, LlvmAsync.loadCapWord(&ir, &bst, ctx: ctxParam, wordIdx: wordOff), to: LlvmTy.fromIdentifier(tyId))
                 wLvars[wb +% 1] = (v.reg as u64) | 0x10000
             }
-            bst[5] = bst[5] +% 1
-            wordOff = wordOff +% nw
+            bst[5] +%= 1
+            wordOff +%= nw
         }
     }
 

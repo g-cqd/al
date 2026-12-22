@@ -107,7 +107,7 @@ pub struct AstModMembers {
             let pred: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
             if pred != 0 && n < preds.count {
                 preds[n] = pred
-                n = n +% 1
+                n +%= 1
             }
             if tokenKind(AstArena.cur(tokens, st)) == 40 {
                 let _sc2: u32 = AstArena.bump(tokens, &st)
@@ -297,18 +297,18 @@ pub struct AstModMembers {
             AstModMembers.skipConcurrencyModifiers(src, tokens, &st)
             let tf: u32 = AstModMembers.parseTargetModifier(src, tokens, &st)
             if tf != 0 {
-                f = f | tf
+                f |= tf
                 continue
             }
             let cur: u64 = AstArena.cur(tokens, st)
             if tokenKind(cur) == 3 {
                 let _p: u32 = AstArena.bump(tokens, &st)
-                f = f | 1
+                f |= 1
             } else if AstArena.tokenIsWord(src, cur, 0x65746176697270, len: 7) {
                 let _pr: u32 = AstArena.bump(tokens, &st)
-                f = f | 8
+                f |= 8
             } else if tokenKind(cur) == 32 {
-                f = f | AstParseExt.parseAttributeFlags(src, tokens, &st)
+                f |= AstParseExt.parseAttributeFlags(src, tokens, &st)
             } else {
                 break
             }
@@ -469,7 +469,7 @@ pub struct AstModMembers {
                 let cn: u32 = AstModMembers.parseEnumCase(src, tokens, &ast, &extra, &st)
                 if n < cases.count {
                     cases[n] = cn
-                    n = n +% 1
+                    n +%= 1
                 }
             } else if AstModMembers.isEnumFunctionStart(src, curToken) || AstFamily1.isComputedVarStart(src, tokens, st) {
                 n = AstModMembers.appendStructMember(src, tokens, &ast, &extra, &st, &cases, at: n)

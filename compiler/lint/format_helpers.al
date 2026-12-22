@@ -41,7 +41,7 @@ pub struct FormatHelpers {
             if p < out.count {
                 out[p] = 32
             }
-            p = p +% 1
+            p +%= 1
         }
         pos + count
     }
@@ -58,7 +58,7 @@ pub struct FormatHelpers {
             if p < out.count {
                 out[p] = src[i]
             }
-            p = p +% 1
+            p +%= 1
         }
         pos + (hi - lo)
     }

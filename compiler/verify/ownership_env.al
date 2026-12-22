@@ -35,7 +35,7 @@ pub struct OwnershipEnv {
     /// Records one ownership error.
     pub static fun fail(state: inout Span<u32>) {
         if state.count >= 2 {
-            state[1] = state[1] +% 1
+            state[1] +%= 1
         }
     }
 
@@ -133,7 +133,7 @@ pub struct OwnershipEnv {
         for n < 10 limit 10 {
             digits[9 -% n] = (48 +% (v % 10)) as u8
             v = v / 10
-            n = n +% 1
+            n +%= 1
             if v == 0 {
                 break
             }
@@ -153,7 +153,7 @@ pub struct OwnershipEnv {
         var line: u32 = 1
         for i in 0..(off <= src.count ? off : src.count) {
             if src[i] == 10 {
-                line = line +% 1
+                line +%= 1
             }
         }
         OwnershipEnv.writeStr("al-pure-check: line ", count: 20)
@@ -189,7 +189,7 @@ pub struct OwnershipEnv {
         let h: u64 = OwnershipEnv.nameHash(src, tokens, tok: tok)
         var i = state[0] as usize
         for i > 0 limit names.count {
-            i = i -% 1
+            i -%= 1
             if i < names.count && names[i] == h {
                 return i as u32
             }

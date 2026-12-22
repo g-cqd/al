@@ -138,21 +138,21 @@ pub struct PureCache {
             b = a
             a = t1 +% t2
         }
-        h[0] = h[0] +% a
-        h[1] = h[1] +% b
-        h[2] = h[2] +% c
-        h[3] = h[3] +% d
-        h[4] = h[4] +% e
-        h[5] = h[5] +% f
-        h[6] = h[6] +% g
-        h[7] = h[7] +% hh
+        h[0] +%= a
+        h[1] +%= b
+        h[2] +%= c
+        h[3] +%= d
+        h[4] +%= e
+        h[5] +%= f
+        h[6] +%= g
+        h[7] +%= hh
     }
 
     private static fun absorbByte(_ b: u8, h: inout Span<u32>, tail: inout Span<u8>, st: inout Span<u64>, _ k: Span<u32>, w: inout Span<u32>) {
         let tl = st[0] as usize
         tail[tl] = b
         let nextLen: usize = tl +% 1
-        st[1] = st[1] +% 1
+        st[1] +%= 1
         if nextLen == 64 {
             PureCache.compressBlock(&h, tail, at: 0, k, &w)
             st[0] = 0
@@ -223,7 +223,7 @@ pub struct PureCache {
         var off: usize = 0
         for off +% 64 <= dataLen limit 65536 {
             PureCache.compressBlock(&h, data, at: off, k, &w)
-            off = off +% 64
+            off +%= 64
         }
         let rem: usize = dataLen -% off
         for i in 0..rem {
@@ -268,16 +268,16 @@ pub struct PureCache {
         var bi: usize = 0
         for bi < got && st[0] != 0 limit 64 {
             PureCache.absorbByte(ioBuf[bi], &h, &tail, &st, k, &w)
-            bi = bi +% 1
+            bi +%= 1
         }
         for bi +% 64 <= got limit 1024 {
             PureCache.compressBlock(&h, ioBuf, at: bi, k, &w)
-            st[1] = st[1] +% 64
-            bi = bi +% 64
+            st[1] +%= 64
+            bi +%= 64
         }
         for bi < got limit 64 {
             PureCache.absorbByte(ioBuf[bi], &h, &tail, &st, k, &w)
-            bi = bi +% 1
+            bi +%= 1
         }
     }
 
@@ -305,7 +305,7 @@ pub struct PureCache {
                 break
             }
             let got = nu as usize
-            fileBytes = fileBytes +% (got as u64)
+            fileBytes +%= (got as u64)
             PureCache.absorbChunk(ioBuf, got: got, &h, &tail, &st, k, &w)
         }
         let _cl: i32 = close(fd)
@@ -321,7 +321,7 @@ pub struct PureCache {
         for i in 0..n {
             if p +% 16 < outPath.count {
                 outPath[p] = unsafe { UnsafeRawBuffer.stringByte(objPath, at: i as u64) }
-                p = p +% 1
+                p +%= 1
             }
         }
         let _s: usize = PureFS.copyStr(suffix, &outPath, at: p)
@@ -410,7 +410,7 @@ pub struct PureCache {
         }
         var diff: u8 = 0
         for i in 0..64 {
-            diff = diff | (computed[i] ^ stored[i])
+            diff |= (computed[i] ^ stored[i])
         }
         diff == 0
     }

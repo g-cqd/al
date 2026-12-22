@@ -130,6 +130,7 @@ SUITES=(
     compiler/emit/llvm_spec_guard.al
     compiler/emit/llvm_str_ops2.al
     compiler/emit/string_decode.al
+    compiler/emit/value_derive_synth.al
     compiler/lint/al_style_io.al
     compiler/lint/al_style_smoke.al
     compiler/lint/format_helpers_emit.al
@@ -196,12 +197,21 @@ SUITES=(
     examples/log-indexer/src/lib.al
     compiler/tests/sh26_nested_scopes.al
     compiler/tests/sh28_string_escapes.al
+    compiler/tests/t_analyze_suite.al
     compiler/tests/t_ast_parsers_suite.al
+    compiler/tests/t_async_stress_suite.al
     compiler/tests/t_c11_and_derive_suite.al
+    compiler/tests/t_collections_stress_suite.al
+    compiler/tests/t_driver_opt_and_cache_suite.al
+    compiler/tests/t_implication_verify_suite.al
+    compiler/tests/t_invariant_sugar_suite.al
     compiler/tests/t_lexer_sugar_suite.al
     compiler/tests/t_llvm_emit_suite.al
     compiler/tests/t_lsp_and_script_suite.al
+    compiler/tests/t_parse_type_suite.al
+    compiler/tests/t_quad_derive_suite.al
     compiler/tests/t_sema_suite.al
+    compiler/tests/t_semir_pipeline_suite.al
     compiler/tests/t_stdlib_integration_suite.al
     compiler/tests/t_sugar_and_auto_derive.al
     compiler/tests/t_verify_and_lint_suite.al

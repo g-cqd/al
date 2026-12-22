@@ -19,7 +19,7 @@ pub struct PureFS {
     pub static fun strLength(_ text: Str) -> usize {
         var n: usize = 0
         for unsafe { UnsafeRawBuffer.stringByte(text, at: n as u64) } != 0 limit 4096 {
-            n = n +% 1
+            n +%= 1
         }
         n
     }
@@ -36,7 +36,7 @@ pub struct PureFS {
             if ba == 0 {
                 return true
             }
-            i = i +% 1
+            i +%= 1
         }
         true
     }
@@ -51,7 +51,7 @@ pub struct PureFS {
             if nu == 0 || nu >= 0x8000_0000_0000_0000 {
                 return false
             }
-            written = written +% (nu as usize)
+            written +%= (nu as usize)
         }
         true
     }
@@ -76,7 +76,7 @@ pub struct PureFS {
             let q: u32 = v / 10
             rev[n] = (48 +% (v -% q *% 10)) as u8
             v = q
-            n = n +% 1
+            n +%= 1
         }
         if n > 12 {
             n = 12
@@ -120,12 +120,12 @@ pub struct PureFS {
         for i in 0..n {
             if p < dst.count {
                 dst[p] = unsafe { UnsafeRawBuffer.stringByte(text, at: i as u64) }
-                p = p +% 1
+                p +%= 1
             }
         }
         if p < dst.count {
             dst[p] = 0
-            p = p +% 1
+            p +%= 1
         }
         p
     }
@@ -146,7 +146,7 @@ pub struct PureFS {
             if nu == 0 || nu >= 0x8000_0000_0000_0000 {
                 break
             }
-            total = total +% (nu as usize)
+            total +%= (nu as usize)
         }
         let _c: i32 = close(fd)
         total
@@ -191,7 +191,7 @@ pub struct PureFS {
         for i in start..end {
             if p +% 1 < dst.count {
                 dst[p] = buf[i]
-                p = p +% 1
+                p +%= 1
             }
         }
         if p < dst.count { dst[p] = 0 }
@@ -212,7 +212,7 @@ pub struct PureFS {
         for k in lo..hi {
             if p +% 1 < dst.count {
                 dst[p] = src[k]
-                p = p +% 1
+                p +%= 1
             }
         }
         p
@@ -320,7 +320,7 @@ pub struct PureFS {
         for p < ilen limit 128 {
             var e: usize = p
             for e < ilen && impBuf[e] != 10 limit 256 {
-                e = e +% 1
+                e +%= 1
             }
             if e > p {
                 let _cn: usize = PureFS.copyImportLine(fileIdx: fileIdx, impBuf, start: p, end: e, pathPool, pathOffs, pathCount: counts[0] as usize, &cand)
@@ -402,7 +402,7 @@ pub struct PureFS {
             counts[3] = (sOff +% sLen) as u32
             let srcSlice: Span<u8> = srcPool[sOff..(sOff +% sLen)]
             PureFS.scanImportsForFile(fileIdx: i, srcSlice, &toks, &scratch, &impBuf, &pathPool, &pathOffs, &counts, &edgeFrom, &edgeTo)
-            i = i +% 1
+            i +%= 1
         }
         let n = counts[0] as usize
         let sorted: usize = PureFS.topoSortEdges(nodeCount: n, edgeCount: counts[2] as usize, edgeFrom, edgeTo, &order)

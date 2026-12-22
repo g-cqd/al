@@ -100,7 +100,7 @@ pub struct CfgAnalysis {
         var iters: u32 = 0
         for _ in 0..64 {
             var changed = false
-            iters = iters +% 1
+            iters +%= 1
             for ri in 1..blockCount {
                 let b: u32 = rpoOrder[ri]
                 if (b as usize) >= blockCount {
@@ -148,7 +148,7 @@ pub struct CfgAnalysis {
         var iters: u32 = 0
         for _ in 0..64 {
             var changed = false
-            iters = iters +% 1
+            iters +%= 1
             for k in 0..blockCount {
                 let b: usize = (blockCount - 1) - k
                 let lo = successorOffsets[b] as usize
@@ -158,7 +158,7 @@ pub struct CfgAnalysis {
                     for e in lo..hi {
                         let s = successorColumns[e] as usize
                         if s < blockCount {
-                            outMask = outMask | liveIn[s]
+                            outMask |= liveIn[s]
                         }
                     }
                 }
@@ -242,7 +242,7 @@ pub struct CfgAnalysis {
         var leaked: u64 = 0
         for b in 0..blockCount {
             if exitFlags[b] != 0 {
-                leaked = leaked | heldOut[b]
+                leaked |= heldOut[b]
             }
         }
         leaked

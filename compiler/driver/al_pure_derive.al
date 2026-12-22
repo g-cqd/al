@@ -1,14 +1,15 @@
-/// Automatic Inline `@derive(Codable, Observable)` Expansion Pass for the Self-Hosted Compiler (`PureDerive`).
+/// Automatic Inline `@derive(Equatable, Hashable, Codable, Observable)` Expansion Pass (`proven`).
 ///
 /// Runs zero-overhead byte pre-scan (`@derive(`) on loaded source files during compile/check/verify/test/run
 /// modes and appends synthesized `extend <Struct>` methods directly into `srcPool` so `@derive(...)` works
 /// natively without a manual `al expand` step! Fails closed on duplicate `@field(N)` or `> 64` observable fields.
-mod compiler.driver.al_pure_derive
+proven mod compiler.driver.al_pure_derive
 
 use compiler.ast.parse_mod
 use compiler.driver.al_pure_fs
 use compiler.emit.codable_synth
 use compiler.emit.observable_synth
+use compiler.emit.value_derive_synth
 use compiler.lexer.lexer
 
 pub struct PureDerive {
@@ -72,6 +73,10 @@ pub struct PureDerive {
         if root == 0 || st[3] != 0 { return true }
         var cStats = Span<u32>(stack: 2)
         var oStats = Span<u32>(stack: 2)
+        var vStats = Span<u32>(stack: 2)
+        let wantEq: bool = !PureDerive.hasSubstr(fSrc, b"operator fun ==(")
+        let wantHash: bool = !PureDerive.hasSubstr(fSrc, b"fun hash(into ")
+        ValueDeriveSynth.synthesizeModule(fSrc, toks[0..tn], ast, extra, moduleRoot: root, wantEq: wantEq, wantHash: wantHash, &genBuf, &genPos, &vStats)
         if !PureDerive.hasSubstr(fSrc, b"fun encodeJson(") {
             CodableSynth.synthesizeModule(fSrc, toks[0..tn], ast, extra, moduleRoot: root, &genBuf, &genPos, &cStats)
         }

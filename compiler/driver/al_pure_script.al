@@ -21,8 +21,8 @@ pub struct PureScript {
         var i: usize = lo
         for i < hi && i < src.count && pos[0] < out.count limit 65_536 {
             out[pos[0]] = src[i]
-            pos[0] = pos[0] +% 1
-            i = i +% 1
+            pos[0] +%= 1
+            i +%= 1
         }
     }
 
@@ -37,14 +37,14 @@ pub struct PureScript {
             for v > 0 && n < 12 limit 12 {
                 tmp[n] = ('0' as u8) +% ((v % 10) as u8)
                 v = v / 10
-                n = n +% 1
+                n +%= 1
             }
         }
         var k: usize = n
         for k > 0 && pos[0] < out.count limit 12 {
-            k = k -% 1
+            k -%= 1
             out[pos[0]] = tmp[k]
-            pos[0] = pos[0] +% 1
+            pos[0] +%= 1
         }
     }
 
@@ -96,7 +96,7 @@ pub struct PureScript {
             if ch[0] == '\n' { break }
             if ch[0] != '\r' {
                 line[n] = ch[0]
-                n = n +% 1
+                n +%= 1
             }
         }
         n

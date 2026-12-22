@@ -448,7 +448,7 @@ pub struct InvariantScan {
         var m = false
         var d: usize = deferCnt
         for d > 0 limit 16 {
-            d = d -% 1
+            d -%= 1
             if InvariantScan.havocSubBlock(src, tokens, ast, extra, node: AstArena.nodeA(ast, defers[d]), depth: 0, &env, &mutatedFields) {
                 m = true
             }

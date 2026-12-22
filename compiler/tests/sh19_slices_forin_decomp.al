@@ -8,7 +8,7 @@ proven mod compiler.tests.sh19_slices_forin_decomp
 pub fun sumSpan(_ xs: Span<u64>) -> u64 {
     var acc: u64 = 0
     for x in xs {
-        acc = acc +% x
+        acc +%= x
     }
     acc
 }

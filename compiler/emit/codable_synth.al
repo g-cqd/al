@@ -205,13 +205,13 @@ pub struct CodableSynth {
             if AstArena.nodeKind(ast, d) != AstKind.structDeclaration() { continue }
             if (AstArena.nodeAux(ast, d) & 0x4000) == 0 { continue }
             if !CodableSynth.collectStructFields(ast, extra, structNode: d, &fNodes, &fTags, &fCnt) {
-                stats[1] = stats[1] +% 1
+                stats[1] +%= 1
                 continue
             }
             let stTok = AstArena.nodeToken(ast, d) as usize
             if stTok < tokens.count {
                 CodableSynth.emitStructCodecs(src, tokens, ast, structTok: tokens[stTok], fNodes, fTags, fCount: fCnt[0], &out, &pos)
-                stats[0] = stats[0] +% 1
+                stats[0] +%= 1
             }
         }
     }

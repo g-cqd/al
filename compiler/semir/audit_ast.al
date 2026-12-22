@@ -77,7 +77,7 @@ pub struct SemAstAudit {
         var armsT: u8 = 0
         if p +% 1 < extra.count {
             armsT = SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: extra[p], depth: depth +% 1)
-            armsT = armsT | SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: extra[p +% 1], depth: depth +% 1)
+            armsT |= SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: extra[p +% 1], depth: depth +% 1)
         }
         cT | armsT | ((cT & 1) != 0 ? 4 : 0)
     }
@@ -128,10 +128,10 @@ pub struct SemAstAudit {
         if sk == 17 {
             let rOff = AstArena.nodeA(ast, st) as usize
             if rOff +% 1 < extra.count && (SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: extra[rOff +% 1], depth: 0) & 5) != 0 {
-                errs = errs +% 1
+                errs +%= 1
             }
         } else if sk == 18 && (SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, st), depth: 0) & 5) != 0 {
-            errs = errs +% 1
+            errs +%= 1
         }
         errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, &tbl, retQual: retQual, blk: AstArena.nodeB(ast, st), depth: depth +% 1)
     }
@@ -164,8 +164,8 @@ pub struct SemAstAudit {
         var errs: usize = (SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, st), depth: 0) & 5) != 0 ? 1 : 0
         let pair = AstArena.nodeB(ast, st) as usize
         if pair +% 1 < extra.count {
-            errs = errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, &tbl, retQual: retQual, blk: extra[pair], depth: depth +% 1)
-            errs = errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, &tbl, retQual: retQual, blk: extra[pair +% 1], depth: depth +% 1)
+            errs +%= SemAstAudit.auditBlockIfc(src, tokens, ast, extra, &tbl, retQual: retQual, blk: extra[pair], depth: depth +% 1)
+            errs +%= SemAstAudit.auditBlockIfc(src, tokens, ast, extra, &tbl, retQual: retQual, blk: extra[pair +% 1], depth: depth +% 1)
         }
         errs
     }
@@ -211,7 +211,7 @@ pub struct SemAstAudit {
             if off +% i >= extra.count {
                 break
             }
-            errs = errs +% SemAstAudit.auditStmtIfc(src, tokens, ast, extra, &tbl, retQual: retQual, st: extra[off +% i], isLast: i +% 1 == n, depth: depth)
+            errs +%= SemAstAudit.auditStmtIfc(src, tokens, ast, extra, &tbl, retQual: retQual, st: extra[off +% i], isLast: i +% 1 == n, depth: depth)
         }
         errs
     }
@@ -234,14 +234,14 @@ pub struct SemAstAudit {
                 break
             }
             if k == 33 {
-                depth = depth +% 1
+                depth +%= 1
                 sawOpen = true
             }
             else if k == 34 {
                 if depth <= 1 {
                     break
                 }
-                depth = depth -% 1
+                depth -%= 1
             } else if sawOpen && (AstArena.tokenIsWord(src, t, 0x66754270616548, len: 7) || AstArena.tokenIsWord(src, t, 0x657461636F6C6C61, len: 8)) {
                 return SemEffectCheck.effAlloc()
             }
@@ -294,14 +294,14 @@ pub struct SemAstAudit {
                 break
             }
             if k == 33 {
-                depth = depth +% 1
+                depth +%= 1
                 sawOpen = true
             }
             else if k == 34 {
                 if depth <= 1 {
                     break
                 }
-                depth = depth -% 1
+                depth -%= 1
             } else if sawOpen && k == 25 {
                 cur = SemAstAudit.recordCallIfKnown(src, tokens, tokIdx: i, fnHashes, fnCount: fnCount, &colIdx, cur: cur)
             }

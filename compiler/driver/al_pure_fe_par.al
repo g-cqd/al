@@ -47,7 +47,7 @@ pub struct PureFePar {
             let d = ((v >> shift) & 0xF) as u8
             if p < buf.count {
                 buf[p] = d < 10 ? (48 +% d) : (87 +% d)
-                p = p +% 1
+                p +%= 1
             }
         }
         p
@@ -60,7 +60,7 @@ pub struct PureFePar {
         var sh: u64 = 0
         for j in 0..len {
             acc = acc | ((srcPool[base +% j] as u64) << sh)
-            sh = sh +% 8
+            sh +%= 8
             if sh == 64 {
                 h0 = PureFePar.mixA(h0, acc)
                 h1 = PureFePar.mixB(h1, acc)
@@ -98,7 +98,7 @@ pub struct PureFePar {
         for i in 0..n {
             if p +% 42 < pathBuf.count {
                 pathBuf[p] = unsafe { UnsafeRawBuffer.stringByte(baseStr, at: i as u64) }
-                p = p +% 1
+                p +%= 1
             }
         }
         if hasCache && p +% 40 <= pathBuf.count {
@@ -242,7 +242,7 @@ pub struct PureFePar {
             var bSlice: Span<u64> = binPool[bO..(bO +% bCap)]
             let wCnt: usize = al1_emit_llvm_bin(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &bSlice, &bcur)
             binMeta[idx *% 2 +% 1] = wCnt as u32
-            rejCnt = rejCnt +% (bcur[8] as u64)
+            rejCnt +%= (bcur[8] as u64)
         }
         wStats[w *% 8] = rejCnt
     }
@@ -376,9 +376,9 @@ pub struct PureFePar {
             fileMeta[mBase +% 3] = aCap as u32
             fileMeta[mBase +% 4] = eUsed as u32
             fileMeta[mBase +% 5] = eCap as u32
-            tUsed = tUsed +% tCap
-            aUsed = aUsed +% aCap
-            eUsed = eUsed +% eCap
+            tUsed +%= tCap
+            aUsed +%= aCap
+            eUsed +%= eCap
         }
         var wStats = Span<u64>(stack: 64)
         var tmpl = Span<u64>(stack: 18)
@@ -417,7 +417,7 @@ pub struct PureFePar {
             let bCap: usize = (srcMeta[fi *% 2 +% 1] as usize) *% 3 +% 4096
             binMeta[idx *% 2] = bOff as u32
             binMeta[idx *% 2 +% 1] = bCap as u32
-            bOff = bOff +% bCap
+            bOff +%= bCap
         }
         var wStats = Span<u64>(stack: 64)
         var tmpl = Span<u64>(stack: 18)

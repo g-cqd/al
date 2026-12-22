@@ -25,14 +25,14 @@ suite "Nested scopes keep outer bindings" {
         switch total {
             case 11 {
                 let v: i64 = 4
-                total = total +% v
+                total +%= v
             }
             default { }
         }
         var n: i64 = 0
         for n < 1 limit 4 {
             let v: i64 = 8
-            n = n +% v
+            n +%= v
         }
         expect(v == 1 && total == 15 && n == 8 && shadowedParameter(3) == 3)
     }

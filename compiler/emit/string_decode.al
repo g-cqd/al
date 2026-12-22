@@ -26,8 +26,8 @@ pub struct StringDecode {
         var hashes: usize = 0
         for _h in 0..32 {
             if p >= end || src[p] != 35 { break }
-            hashes = hashes +% 1
-            p = p +% 1
+            hashes +%= 1
+            p +%= 1
         }
         hashes
     }
@@ -71,8 +71,8 @@ pub struct StringDecode {
                 outIndent[1] = scan
                 return false
             }
-            indent = indent +% 1
-            scan = scan -% 1
+            indent +%= 1
+            scan -%= 1
         }
         outIndent[0] = indent
         outIndent[1] = scan
@@ -118,7 +118,7 @@ pub struct StringDecode {
             if p >= end || (src[p] != 32 && src[p] != 9) {
                 break
             }
-            p = p +% 1
+            p +%= 1
         }
         p
     }
@@ -162,7 +162,7 @@ pub struct StringDecode {
             out[st[1]] = StringDecode.decodeEscapeByte(nb)
         }
         st[0] = p +% 2 +% hashes
-        st[1] = st[1] +% 1
+        st[1] +%= 1
         st[2] = 0
         true
     }
@@ -181,8 +181,8 @@ pub struct StringDecode {
         }
         let b: u8 = src[st[0]]
         if writeBytes && st[1] < out.count { out[st[1]] = b }
-        st[1] = st[1] +% 1
-        st[0] = st[0] +% 1
+        st[1] +%= 1
+        st[0] +%= 1
         st[2] = (isTriple && b == 10) ? 1 : 0
         true
     }
@@ -238,9 +238,9 @@ pub struct StringDecode {
                 if StringDecode.matchesEscapeHashes(src, at: p, end: e, hashes: hashes) && src[p +% 1 +% hashes] == 40 {
                     return true
                 }
-                p = p +% 2
+                p +%= 2
             } else {
-                p = p +% 1
+                p +%= 1
             }
         }
         false
@@ -282,7 +282,7 @@ pub struct StringDecode {
         var p: usize = p0
         for _w in 0..32 {
             if p >= end || (src[p] != 32 && src[p] != 9) { break }
-            p = p +% 1
+            p +%= 1
         }
         p
     }
@@ -294,7 +294,7 @@ pub struct StringDecode {
         for _d in 0..2 {
             if p >= end || src[p] < 48 || src[p] > 57 { break }
             v = v *% 10 +% ((src[p] -% 48) as i32)
-            p = p +% 1
+            p +%= 1
         }
         v <= 12 ? v : 12
     }
@@ -328,7 +328,7 @@ pub struct StringDecode {
                 continue
             }
             if inStr { continue }
-            depth = depth +% StringDecode.parenDelta(b)
+            depth +%= StringDecode.parenDelta(b)
             if b == 44 && depth == 0 {
                 let dec: i32 = StringDecode.parseFixedDecimal(src, from: p +% 1, end: exprEnd)
                 if dec >= 0 {

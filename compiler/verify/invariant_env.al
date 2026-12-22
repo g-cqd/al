@@ -232,14 +232,14 @@ pub struct InvariantEnv {
         var errs: u32 = 0
         for i in 0..fCnt {
             if refFlags[i] != 0 && (fAux[i] & 3) == 3 {
-                errs = errs +% 1
+                errs +%= 1
             }
         }
         let nEnv = env[0] as usize
         for i in 0..nEnv {
             let b: usize = 4 +% (i *% 4)
             if b +% 3 < env.count && (env[b +% 3] & 3) == 0 && (env[b +% 1] as i64) > (env[b +% 2] as i64) {
-                errs = errs +% 1
+                errs +%= 1
             }
         }
         errs

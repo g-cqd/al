@@ -83,7 +83,7 @@ pub fun addInto(_ target: inout i64, _ delta: i64) { target = target +% delta }
 pub fun takeCounter(_ c: consuming Counter) -> i64 { c.value }
 
 pub fun incremented(_ x: consuming i64) -> i64 {
-    x = x +% 1
+    x +%= 1
     x
 }
 

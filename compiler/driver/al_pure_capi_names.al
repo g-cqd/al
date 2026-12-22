@@ -65,7 +65,7 @@ pub struct PureCapiNames {
         for i in 0..n {
             if off +% i < src.count && p +% 1 < out.count {
                 out[p] = src[off +% i]
-                p = p +% 1
+                p +%= 1
             }
         }
         p
@@ -208,7 +208,7 @@ pub struct PureCapiNames {
             let q: u32 = v / 10
             rev[n] = (48 +% (v -% q *% 10)) as u8
             v = q
-            n = n +% 1
+            n +%= 1
         }
         for i in 0..n {
             if pos +% i < out.count { out[pos +% i] = rev[n -% 1 -% i] }
@@ -433,7 +433,7 @@ pub struct PureCapiNames {
                 if pos +% 2 < out.count {
                     out[pos] = 95
                     out[pos +% 1] = 95
-                    pos = pos +% 2
+                    pos +%= 2
                 }
             }
             return pos

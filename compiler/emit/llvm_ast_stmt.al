@@ -308,7 +308,7 @@ pub struct LlvmAstStmt {
         bst[58] = 0
         var idx: u32 = bst[32]
         for idx > fromDepth limit 16 {
-            idx = idx -% 1
+            idx -%= 1
             let enc: u32 = bst[33 +% (idx as usize)]
             if (enc & LlvmRaii.raiiDeferBit()) != 0 {
                 LlvmRaii.emitCleanup(idx: enc & 0xF, &ir, &bst, &cpool)

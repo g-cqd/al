@@ -38,7 +38,7 @@ pub struct SessionSafetyChecker {
                 let v = colIdx[e] as usize
                 if v < stateCount && dist[v] == 0 {
                     dist[v] = curDepth +% 1
-                    added = added +% 1
+                    added +%= 1
                 }
             }
         }
@@ -72,7 +72,7 @@ pub struct SessionSafetyChecker {
         var cnt: u32 = 0
         for s in 0..stateCount {
             if dist[s] != 0 {
-                cnt = cnt +% 1
+                cnt +%= 1
             }
         }
         cnt

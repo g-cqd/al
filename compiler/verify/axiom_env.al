@@ -49,7 +49,7 @@ pub struct AxiomEnv {
         if slot +% 1 < env.count {
             env[slot] = h as u64
             env[slot +% 1] = v
-            env[0] = env[0] +% 1
+            env[0] +%= 1
         }
     }
 

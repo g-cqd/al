@@ -127,7 +127,7 @@ pub struct InvariantVerifier {
             if off +% i >= extra.count {
                 break
             }
-            errs = errs +% InvariantVerifier.stepMethodStmt(src, tokens, ast, extra, structNode: structNode, st: extra[off +% i], fHashes, fCnt: fCnt, &mEnv, &mutatedFields, &defers, &rep)
+            errs +%= InvariantVerifier.stepMethodStmt(src, tokens, ast, extra, structNode: structNode, st: extra[off +% i], fHashes, fCnt: fCnt, &mEnv, &mutatedFields, &defers, &rep)
         }
         if InvariantScan.applyDefersLifo(src, tokens, ast, extra, defers, deferCnt: defers[16] as usize, &mEnv, &mutatedFields) {
             mutatedFields[34] = 1
@@ -169,7 +169,7 @@ pub struct InvariantVerifier {
             let mk: u32 = AstArena.nodeKind(ast, m)
             if mk == AstKind.fieldDeclaration() && fCnt < 32 {
                 fHashes[fCnt] = InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, m))
-                fCnt = fCnt +% 1
+                fCnt +%= 1
             } else if mk == AstKind.funDeclaration() && (AstArena.nodeAux(ast, m) & 16) != 0
                 && InvariantEnv.initMatchesCall(src, tokens, ast, extra, initNode: m, callN: callN)
             { return 0 }
@@ -238,7 +238,7 @@ pub struct InvariantVerifier {
         var errs: u32 = 0
         for i in 0..n {
             if off +% i < extra.count {
-                errs = errs +% InvariantVerifier.scanNodeCtorCalls(src, tokens, ast, extra, node: extra[off +% i], depth: depth, targetCtx, &rep)
+                errs +%= InvariantVerifier.scanNodeCtorCalls(src, tokens, ast, extra, node: extra[off +% i], depth: depth, targetCtx, &rep)
             }
         }
         errs
@@ -271,7 +271,7 @@ pub struct InvariantVerifier {
             let dm: u32 = extra[dmOff +% j]
             if AstArena.nodeKind(ast, dm) == AstKind.funDeclaration() {
                 if sameOwner && InvariantEnv.isMutSelfOrInit(ast, extra, fnNode: dm) {
-                    errs = errs +% InvariantVerifier.verifyMethodInvariants(src, tokens, ast, extra, structNode: structNode, fnNode: dm, fHashes, fCnt: fCnt, baseEnv, &rep)
+                    errs +%= InvariantVerifier.verifyMethodInvariants(src, tokens, ast, extra, structNode: structNode, fnNode: dm, fHashes, fCnt: fCnt, baseEnv, &rep)
                 }
                 if !(sameOwner && (AstArena.nodeAux(ast, dm) & 16) != 0) {
                     tCtx[2] = dm
@@ -310,7 +310,7 @@ pub struct InvariantVerifier {
                 if InvariantEval.isUnsignedType(src, tokens, ast, typeNode: AstArena.nodeA(ast, m)) {
                     InvariantEnv.narrowField(&baseEnv, k: fHashes[fCnt], nLo: 0, nHi: 0, nUb: 2)
                 }
-                fCnt = fCnt +% 1
+                fCnt +%= 1
             } else if mk == AstKind.invariantDeclaration() {
                 hasInv = true
             }
@@ -319,7 +319,7 @@ pub struct InvariantVerifier {
             return 0
         }
         var errs: u32 = InvariantPred.collectPreds(src, tokens, ast, extra, mOff: mOff, mCnt: mCnt, fHashes, fCnt: fCnt, &refFlags, &baseEnv)
-        errs = errs +% InvariantEnv.checkEncapAndSat(fAux, refFlags, fCnt: fCnt, baseEnv)
+        errs +%= InvariantEnv.checkEncapAndSat(fAux, refFlags, fCnt: fCnt, baseEnv)
         if errs != 0 {
             return errs
         }
@@ -327,7 +327,7 @@ pub struct InvariantVerifier {
         let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCnt {
             if dOff +% i < extra.count {
-                errs = errs +% InvariantVerifier.checkDeclMethodsAndCtors(src, tokens, ast, extra, decl: extra[dOff +% i], structNode: structNode, fHashes, fCnt: fCnt, baseEnv, &rep)
+                errs +%= InvariantVerifier.checkDeclMethodsAndCtors(src, tokens, ast, extra, decl: extra[dOff +% i], structNode: structNode, fHashes, fCnt: fCnt, baseEnv, &rep)
             }
         }
         errs
@@ -346,7 +346,7 @@ pub struct InvariantVerifier {
             }
             let d: u32 = extra[dOff +% i]
             if AstArena.nodeKind(ast, d) == AstKind.structDeclaration() {
-                errs = errs +% InvariantVerifier.verifyStructAndExtensions(src, tokens, ast, extra, moduleRoot: moduleRoot, structNode: d, &rep)
+                errs +%= InvariantVerifier.verifyStructAndExtensions(src, tokens, ast, extra, moduleRoot: moduleRoot, structNode: d, &rep)
             }
         }
         errs

@@ -454,7 +454,7 @@ pub struct SemaMeta {
         var neg = false
         if idx < end && (src[idx] == 43 || src[idx] == 45) {
             neg = src[idx] == 45
-            idx = idx +% 1
+            idx +%= 1
         }
         if idx >= end {
             return 999
@@ -484,7 +484,7 @@ pub struct SemaMeta {
         var exp10: i64 = expIn
         for (mant % 10) == 0 && exp10 < 9 limit 16 {
             mant = mant / 10
-            exp10 = exp10 +% 1
+            exp10 +%= 1
         }
         if exp10 < -9 || exp10 > 9 {
             return 0

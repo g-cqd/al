@@ -60,7 +60,7 @@ pub struct SemaProto {
             }
             if !dup {
                 out[n] = fnN
-                n = n +% 1
+                n +%= 1
             }
         }
         n
@@ -155,7 +155,7 @@ pub struct SemaProto {
                     && SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, cm)) == pHash
                 {
                     out[n] = AstArena.nodeToken(ast, d)
-                    n = n +% 1
+                    n +%= 1
                     break
                 }
             }

@@ -172,7 +172,7 @@ pub struct DeadCodeKernel {
             for e in lo..hi {
                 let v = columnIndices[e] as usize
                 if v < n && v != u && status[v] == targetStatus {
-                    inDegree[v] = inDegree[v] +% 1
+                    inDegree[v] +%= 1
                 }
             }
         }

@@ -37,7 +37,7 @@ pub struct LlvmExprP5 {
                 return sv
             }
             if bst.count >= 32 {
-                bst[31] = bst[31] +% 1
+                bst[31] +%= 1
             }
             return LlvmBuilder.fnRef(&ir, &bst, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF40)
         }
@@ -47,7 +47,7 @@ pub struct LlvmExprP5 {
                 return fv
             }
             if bst.count >= 32 {
-                bst[31] = bst[31] +% 1
+                bst[31] +%= 1
             }
             return LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), to: expTy)
         }
@@ -384,7 +384,7 @@ pub struct LlvmExprP5 {
         let isPlace: bool = si.ty.id == 6 || si.reg < 0x10000
         if !isPlace || !LlvmExprP3.resolveNestedFieldChain(src, tokens, ast, syms, lvars, recvN: lhs, bst, &info) {
             if bst.count >= 32 {
-                bst[31] = bst[31] +% 1
+                bst[31] +%= 1
             }
             return
         }
