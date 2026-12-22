@@ -3,7 +3,7 @@
 This scorecard is the shared Red-TDD acceptance contract and live Apple M2 Pro measurement ledger coordinating all 3 lanes across the **9 optimization waves** from Studies [`29-*`](29-proof-carrying-optimizations-bsota-5pass.md), [`30-*`](30-frontier-performance-architecture-bsota.md), and [`31-*`](31-universal-binary-acceleration-bsota-5pass.md):
 
 - **Compiler lane (`main`):** implements each LLVM/ABI/driver optimization in `compiler/` and closes `compiler/verify/` soundness prerequisites.
-- **Red-TDD & verified-pass lane (`thread-13`):** owns `fixtures/verify/pco/01..09*.al`, `scripts/test_pco_redtdd.sh`, and `proven mod` decision libraries (`std/compiler/{proof_opt,proof_abi,pco_lower}.al`, `std/core/{batch_lookup,eytzinger,niche_pack}.al`, `std/text/log_scan.al`).
+- **Red-TDD & verified-pass lane (`thread-13`):** shipped `fixtures/verify/pco/01..09*.al`, `scripts/test_pco_redtdd.sh`, `scripts/gate.sh pco`, and `BoundedModQ` (`8103cba2`), plus `proven mod` decision libraries (`std/compiler/{proof_opt,proof_abi,pco_lower}.al`, `std/core/{batch_lookup,eytzinger,niche_pack}.al`, `std/text/log_scan.al`). Live Wave 0 run verified: `10/10` mandatory soundness/invariant/CT-6 gates PASS, `0 GREEN-DONE / 9 RED-TODO`.
 - **Benchmark, audit & docs lane (`thread-17`):** owns this scorecard, `Benchmarks/cross_lang/run_cross_lang.py` (`al-bench cmd`), `docs/BENCHMARKS.md`, and updating Studies 29–31 + `docs-site/` as each wave flips `[RED-TODO]` → `[GREEN-DONE]`.
 
 ---
