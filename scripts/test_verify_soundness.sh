@@ -50,7 +50,7 @@ echo "=== al Formal Verification & Compiler-Claims Adversarial Suite ==="
 echo "Binary : $AL_BIN"
 echo ""
 
-echo "--- 1. Negative Fixtures (MUST REJECT `al verify --auto` with rc != 0) ---"
+echo "--- 1. Negative Fixtures (MUST REJECT al verify --auto with rc != 0) ---"
 for f in "$ROOT"/fixtures/verify/reject/*.al; do
     base="$(basename "$f")"
     rc=0
@@ -63,7 +63,7 @@ for f in "$ROOT"/fixtures/verify/reject/*.al; do
 done
 
 echo ""
-echo "--- 2. Positive Contrast Fixtures (MUST CERTIFY `al verify --auto` with rc == 0) ---"
+echo "--- 2. Positive Contrast Fixtures (MUST CERTIFY al verify --auto with rc == 0) ---"
 for f in "$ROOT"/fixtures/verify/accept/*.al; do
     base="$(basename "$f")"
     rc=0
