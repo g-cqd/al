@@ -6,18 +6,20 @@
 
 ---
 
-## 1. Head-to-Head Baseline vs `anthropics/rattle` Claims
+## 1. Head-to-Head Baseline vs Phase S1+S2 vs `anthropics/rattle` Claims
 
-| Claim / Workload | `anthropics/rattle` (2026) | `al` Baseline (`d479af8f`) | `al` Target (Phases S1–S4) | Status |
+| Claim / Workload | `anthropics/rattle` (2026) | `al` Baseline (`d479af8f`) | **`al` Phase S1+S2 (`3f94c49e`)** | `al` Phase S3 Target |
 |---|---|---|---|---|
-| **Self-host O3 bootstrap** | 4–6 hours (12 cores, 32 GiB RAM) | **1.02 s** (~80 MiB RAM) | **< 550 ms** | **`al` already >10,000× faster** |
-| **Formal verification** | Minutes–hours (AnTT, 14 GiB peak) | **56 ms** (274 RUP proofs, 124 files) | **< 20 ms** (parallel) | **`al` already >1,000× faster** |
-| **Static lint + type/ownership check** | N/A (`--unproved` sacrifices safety!) | **30 ms lint / 45 ms check** | **< 15 ms** (parallel) | **`al` memory-safe in ALL modes** |
-| **Incremental no-op rebuild (124 files)** | `< 100 ms` claim | **155 ms** (`8/8` cached) | **< 15 ms** (exe-hash hit) | **Closing gap → 6× faster than Rattle** |
-| **Incremental 1-line comment edit** | `< 100 ms` claim | **217 ms** (`7/8` cached) | **< 15 ms** (`100%` cached!) | **Closing gap → 6× faster than Rattle** |
-| **Incremental 1-line body edit (`-O0`)** | `< 100 ms` claim (`--unproved`, unsafe!) | **253 ms** (`0/8` cached — **BUG!**) | **< 40 ms** (100% memory-safe!) | **Closing gap → 2.5× faster & SAFE** |
-| **Incremental 1-line body edit (`-O2`)** | N/A (O3 slow) | **747–972 ms** | **< 75 ms** (beats Rattle dev AT `-O2`!) | **Closing gap → 10× faster** |
-| **Cold `-O0` build (124 files)** | Hundreds of ms | **242–265 ms** | **< 120 ms** | **2× faster cold dev builds** |
+| **Self-host `-O3` bootstrap** | 4–6 hours (12 cores, 32 GiB) | `995 ms` (~80 MiB) | **`974 ms`** (`846 KB` binary, `-31%`) | **`< 600 ms`** (**>10,000× faster**) |
+| **Formal verification** | Minutes–hours (AnTT, 14 GiB) | `53.52 ms` (274 RUP proofs) | **`44.71 ms`** (275 RUP proofs, **1.20×**) | **`< 18 ms`** (parallel) |
+| **Static `lint` / `check`** | `--unproved` unsafe | `30.23 ms` / `43.86 ms` | **`26.48 ms` / `33.76 ms`** (**1.30×**, RSS `-47%`) | **`< 15 ms`** (parallel) |
+| **Cold `-O0` (125 files)** | Hundreds of ms | `237.38 ms` | **`162.03 ms`** (**1.47×**, `-75 ms`) | **`< 115 ms`** |
+| **Cold `-O2` (125 files)** | N/A | `959.34 ms` | **`770.46 ms`** (**1.25×**, `-189 ms`) | **`< 650 ms`** |
+| **Incremental no-op (`-O0`/`-O2`)** | `< 100 ms` claim | `154.88 ms` (`8/8`) | **`61.36–64.60 ms`** (`125/125` HIT, **2.47×**) | **`< 20 ms`** (**>5× faster**) |
+| **Incremental 1-line comment edit** | `< 100 ms` claim | `214.19 ms` (`7/8`) | **`63.50 ms`** (`125/125` HIT, **3.37×**) | **`< 20 ms`** (**>5× faster**) |
+| **Incremental 1-line body edit (`-O0`)** | `< 100 ms` (`--unproved`, **unsafe**) | `248.33 ms` (`0/8` bust) | **`115.35 ms`** (`124/125` HIT, **2.15×**, SAFE!) | **`< 65 ms`** (**1.5×+ faster & SAFE**) |
+| **Incremental 1-line body edit (`-O2`)** | N/A (O3 slow) | `960.72 ms` (`0/8` bust) | **`152.32–155.81 ms`** (`124/125` HIT, **6.17×!**) | **`< 95 ms`** (**beats Rattle dev AT `-O2`!**) |
+| **Cache soundness & RSS (`al-bench cmd`)** | 21/31 AnTT `⊥` via stale cache | `23,920 KiB` RSS, `1,987` flt | **`11/11` adversarial PASS**, **`12,656 KiB` (`-47%`)**, `1,263` flt | Zero stale cache guaranteed |
 
 ---
 
@@ -71,8 +73,7 @@ Every millisecond of the `155 ms` no-op / `253 ms` 1-line-edit incremental build
 
 | Phase | Owner | Scope | Expected Latency (124 files) |
 |---|---|---|---|
-| **S0 (Now)** | `thread-13` | `scripts/bench_compiler.sh` + this blueprint (`docs/research/27-*`) | Automated before/after scorecard |
-| **S1** | `main` | Conditional macOS UI frameworks in `PureLlvmLink` (`-lSystem` default) + body-invariant `hashApiTable` + span-free shard hash + skip-link on exe cache hit | No-op: `155 -> ~55 ms`; 1-line edit `-O0`: `253 -> ~115 ms` |
-| **S2** | `main` | Per-file `.o` caching in `--cache` mode (`-filelist` to `ld_prime` + parallel worker queue for cache misses) | 1-line edit `-O0`: **`~65 ms`**; `-O2`: **`~85 ms`** (**beats Rattle `<100ms` AT `-O2`!**) |
-| **S3** | `main` | Multi-threaded front-end (`parseOnly`, `check`, `verify`, `emit_llvm_bin` across pthreads) + parallel cache verify | 1-line edit `-O0`: **`~35 ms`**; `verify` (274 proofs): **`~18 ms`**; cold `-O0`: **`~130 ms`** |
-| **S4** | `main` + `thread-13` | Runtime `-O3` speed wave: ThinLTO / cross-shard inlining + `nounwind`/`noalias` IR attrs + single-thread atomic demotion benchmarks + `al-bench` compiler & codec suite | Cold `-O3` `< 600 ms`; faster emitted binaries across codecs & compiler self-speed |
+| **S0** | `thread-13` | `scripts/bench_compiler.sh` + `scripts/test_inc_cache_soundness.sh` + this blueprint (`eda16f51`, `a315b50b`) | **DONE** — Automated scorecard & 11-case soundness gate |
+| **S1+S2** | `main` | Conditional macOS UI link (`-lSystem`), body/comment-invariant per-module `.o` cache, `.alkey` link-skip, 64KB SHA-256, compacted AST/tok pools, `-O3 --single-thread` bootstrap (`3f94c49e`) | **DONE** — No-op **`61 ms`**, 1-line `-O0` **`115 ms`**, 1-line `-O2` **`152 ms` (`6.17×`!)**, RSS **`-47%`**, `11/11` cache soundness PASS |
+| **S3 (Next)** | `main` | Multi-threaded front-end (`parseOnly`, `check`, `verify`, `emit_llvm_bin` across pthreads) + parallel `prepareUnits` SHA-256 verify | **IN PROGRESS** — Target: no-op **`< 20 ms`**, 1-line `-O0` **`< 65 ms`**, 1-line `-O2` **`< 95 ms`**, `verify` **`< 18 ms`** |
+| **S4** | `main` + `thread-13` | Runtime `-O3` speed wave: cross-module inlining / ThinLTO + single-thread atomic demotion + `al-bench` codec & compiler throughput suite | Cold `-O3` `< 600 ms`; peak emitted binary throughput |
