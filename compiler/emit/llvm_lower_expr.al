@@ -1,5 +1,4 @@
 // style:disable:file lint cyclomatic_complexity -- Stage-1 expression lowerer core (<= 500 lines).
-/// Core recursive expression lowerer (`LlvmExprLower`), delegating leaf emitters to `LlvmExprP1..P5`, `LlvmExprEmit`, and `LlvmExprEmit2`.
 proven mod compiler.emit.llvm_lower_expr
 
 use compiler.ast.arena
@@ -174,20 +173,21 @@ pub struct LlvmExprLower {
         LlvmExprP4.coerceCallArgVal(exp: LlvmTy.fromIdentifier(preK[1]), target: target, rawV: rawV, isMutArg: (AstArena.nodeAux(ast, argWrap) & 1) != 0, &ir, &bst, &cpool)
     }
 
-    /// Evaluates receiver `recvN` for instance method / computed property dispatch (mutating ptr or value).
     pub static fun lowerReceiverVal(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, symbolIndex: u32, recvN: u32, callMeta: inout Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         let wantPtr: bool = LlvmExprP2.isMemberReceiverPtr(syms, symbolIndex: symbolIndex)
-        if wantPtr && AstArena.nodeKind(ast, recvN) == AstKind.ident() { return LlvmVal(reg: LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, recvN), lvars, bst).reg & 0xFFFF, ty: LlvmTy.pointerType()) }
+        if wantPtr && AstArena.nodeKind(ast, recvN) == AstKind.ident() {
+            let lv: LlvmVal = LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, recvN), lvars, bst)
+            if lv.ty.id == 6 || (lv.reg & 0xFFFF_0000) == 0 { return LlvmVal(reg: lv.reg & 0xFFFF, ty: LlvmTy.pointerType()) }
+        }
         let raw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, recvN, &ir, &bst, &cpool)
         if wantPtr && raw.ty.id != 6 {
             let tmp: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
             LlvmBuilder.store(&ir, &bst, raw, into: tmp, ty: LlvmTy.userObject())
-            if callMeta.count >= 9 { callMeta[8] = tmp.reg }
+            if callMeta.count >= 9 && SemaTable.symbolMutatesReceiver(syms, symbolIndex) { callMeta[8] = tmp.reg }
             return tmp
         }
         (!wantPtr && raw.ty.id == 6) ? LlvmBuilder.load(&ir, &bst, raw, LlvmTy.userObject()) : raw
     }
-
     private static fun lowerInstanceDispatch(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, callMeta: inout Span<u32>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         let callee: u32 = AstArena.nodeA(ast, node)
         let recvN: u32 = AstArena.nodeA(ast, callee)
@@ -438,7 +438,6 @@ pub struct LlvmExprLower {
         }
         acc
     }
-
     private static fun lowerAtom(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, _ node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         let k: u32 = AstArena.nodeKind(ast, node)
         if k == 30 || k == 35 || k == 36 {
@@ -468,8 +467,10 @@ pub struct LlvmExprLower {
         if k == 38 { return LlvmExprLower.lowerCall(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node, &ir, &bst, &cpool) }
         if k == 39 {
             let bn: u32 = AstArena.nodeA(ast, node)
-            let bv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, bn, &ir, &bst, &cpool)
             let iv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeB(ast, node), &ir, &bst, &cpool)
+            let direct: LlvmVal = LlvmCollections.lowerSubscriptExpr(src, tokens, ast, extra, syms, lvars, bn: bn, iv: iv, &ir, &bst, &cpool)
+            if direct.ty.id != 0 { return direct }
+            let bv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, bn, &ir, &bst, &cpool)
             return bv.ty.id == 13 ? LlvmCollections.emitSubscriptGet(syms, ownerPref: LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: bn, depth: 0), base: bv, idx: iv, &ir, &bst, &cpool) : LlvmBuilder.loadSpan(&ir, &bst, bv, iv)
         }
         switch k {

@@ -99,11 +99,13 @@ pub struct LlvmCollections {
         let sym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], key)
         if sym == 0xFFFF_FFFF { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0) }
         let retTy = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, sym))
+        let p0Ty = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, sym, 0))
+        let recv: LlvmVal = p0Ty.id == 6 ? LlvmObjOps.ensureObjPtr(base, &ir, &bst) : base
         let iv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, idx, to: LlvmTy.i64())
         var ar = Span<u32>(stack: 2)
         var at = Span<u32>(stack: 2)
-        ar[0] = base.reg
-        at[0] = base.ty.id
+        ar[0] = recv.reg
+        at[0] = recv.ty.id
         ar[1] = iv.reg
         at[1] = LlvmTy.i64().id
         LlvmCollections.callHash(key, ar, at, argc: 2, retTy: retTy, &ir, &bst, &cpool)
@@ -178,14 +180,15 @@ pub struct LlvmCollections {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) {
         let isSpan: bool = LlvmTy.isSpan(srcVal.ty)
+        let srcPtr: LlvmVal = isSpan ? srcVal : LlvmObjOps.ensureObjPtr(srcVal, &ir, &bst)
         var lenV: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
         if isSpan {
             lenV = LlvmBuilder.spanLength(&ir, &bst, srcVal)
         } else if srcPref != 0 {
             var ca = Span<u32>(stack: 1)
             var ct = Span<u32>(stack: 1)
-            ca[0] = srcVal.reg
-            ct[0] = srcVal.ty.id
+            ca[0] = srcPtr.reg
+            ct[0] = srcPtr.ty.id
             lenV = LlvmCollections.callHash(LlvmCollections.hashSuffix(srcPref, "count", len: 5), ca, ct, argc: 1, retTy: LlvmTy.i64(), &ir, &bst, &cpool)
         } else {
             return
@@ -200,7 +203,7 @@ pub struct LlvmCollections {
         let iv: LlvmVal = LlvmBuilder.load(&ir, &bst, iSlot, LlvmTy.i64())
         LlvmBuilder.conditionBranch(&ir, &bst, LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpUlt(), iv, lenV), thenL: lb, elseL: le)
         LlvmBuilder.label(&ir, &bst, lb)
-        let ev: LlvmVal = isSpan ? LlvmBuilder.loadSpan(&ir, &bst, srcVal, iv) : LlvmCollections.emitSubscriptGet(syms, ownerPref: srcPref, base: srcVal, idx: iv, &ir, &bst, &cpool)
+        let ev: LlvmVal = isSpan ? LlvmBuilder.loadSpan(&ir, &bst, srcVal, iv) : LlvmCollections.emitSubscriptGet(syms, ownerPref: srcPref, base: srcPtr, idx: iv, &ir, &bst, &cpool)
         LlvmCollections.emitArrayAppend(slotPtr: arrSlot, elem: ev, &ir, &bst, &cpool)
         LlvmBuilder.store(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmOp.add(), iv, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1)), into: iSlot, ty: LlvmTy.i64())
         LlvmBuilder.br(&ir, &bst, to: lc)
@@ -214,8 +217,9 @@ pub struct LlvmCollections {
         let s0: LlvmVal = LlvmCollections.callHash(0x981E_7F11_F3C9_407F, ar, at, argc: 0, retTy: LlvmTy.userObject(), &ir, &bst, &cpool)
         let sSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
         LlvmBuilder.store(&ir, &bst, s0, into: sSlot, ty: LlvmTy.userObject())
-        ar[0] = arrVal.reg
-        at[0] = arrVal.ty.id
+        let arrPtr: LlvmVal = LlvmObjOps.ensureObjPtr(arrVal, &ir, &bst)
+        ar[0] = arrPtr.reg
+        at[0] = arrPtr.ty.id
         let lenV: LlvmVal = LlvmCollections.callHash(0x8967_9497_BFD4_E2D7, ar, at, argc: 1, retTy: LlvmTy.i64(), &ir, &bst, &cpool)
         let iSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64())
         LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), into: iSlot, ty: LlvmTy.i64())
@@ -227,8 +231,8 @@ pub struct LlvmCollections {
         let iv: LlvmVal = LlvmBuilder.load(&ir, &bst, iSlot, LlvmTy.i64())
         LlvmBuilder.conditionBranch(&ir, &bst, LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpUlt(), iv, lenV), thenL: lb, elseL: le)
         LlvmBuilder.label(&ir, &bst, lb)
-        ar[0] = arrVal.reg
-        at[0] = arrVal.ty.id
+        ar[0] = arrPtr.reg
+        at[0] = arrPtr.ty.id
         ar[1] = iv.reg
         at[1] = LlvmTy.i64().id
         let bv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmCollections.callHash(0x869B_F2B1_D106_72F6, ar, at, argc: 2, retTy: LlvmTy.i64(), &ir, &bst, &cpool), to: LlvmTy.i8())
@@ -256,10 +260,11 @@ pub struct LlvmCollections {
         if SemaTable.lookup(syms, symbolCount: bst[25], cntKey) == 0xFFFF_FFFF || SemaTable.lookup(syms, symbolCount: bst[25], subKey) == 0xFFFF_FFFF {
             return false
         }
+        let colPtr: LlvmVal = LlvmObjOps.ensureObjPtr(colVal, &ir, &bst)
         var ar = Span<u32>(stack: 1)
         var at = Span<u32>(stack: 1)
-        ar[0] = colVal.reg
-        at[0] = colVal.ty.id
+        ar[0] = colPtr.reg
+        at[0] = colPtr.ty.id
         let lenV: LlvmVal = LlvmCollections.callHash(cntKey, ar, at, argc: 1, retTy: LlvmTy.i64(), &ir, &bst, &cpool)
         let iSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64())
         LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), into: iSlot, ty: LlvmTy.i64())
@@ -273,7 +278,7 @@ pub struct LlvmCollections {
         LlvmBuilder.conditionBranch(&ir, &bst, LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpUlt(), iv, lenV), thenL: lb, elseL: le)
         LlvmBuilder.pushLoop(&bst, contL: ls, endL: le)
         LlvmBuilder.label(&ir, &bst, lb)
-        let elemV: LlvmVal = LlvmCollections.emitSubscriptGet(syms, ownerPref: colPref, base: colVal, idx: iv, &ir, &bst, &cpool)
+        let elemV: LlvmVal = LlvmCollections.emitSubscriptGet(syms, ownerPref: colPref, base: colPtr, idx: iv, &ir, &bst, &cpool)
         LlvmObjOps.lvarBindSSAOwner(src, tokens, varTok, elemV, ownerToken: 0xFFFF_FFFF, &lvars, &bst)
         outLabels[0] = lc
         outLabels[1] = ls
@@ -318,7 +323,23 @@ pub struct LlvmCollections {
 
     /// Returns `true` when `sv.hash(&hasher)` is a generic primitive hash call.
     pub static fun isPrimHashCall(_ src: Span<u8>, _ tokens: Span<u64>, sv: LlvmVal, nameToken: u32, argc: usize) -> bool {
-        argc == 1 && sv.ty.id != 13 && sv.ty.id != 0 && (nameToken as usize) < tokens.count
+        argc == 1 && sv.ty.id != 13 && sv.ty.id != 6 && sv.ty.id != 0 && (nameToken as usize) < tokens.count
             && AstArena.tokenIsWord(src, tokens[nameToken as usize], 0x68736168, len: 4)
+    }
+
+    /// Evaluates `bn[idx]` using direct local slot pointer when `bn` is a struct ident (zero 512B copy!).
+    pub static fun lowerSubscriptExpr(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, bn: u32, iv: LlvmVal,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        if AstArena.nodeKind(ast, bn) == AstKind.ident() {
+            let lv: LlvmVal = LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, bn), lvars, bst)
+            if (lv.ty.id == 13 && (lv.reg & 0xFFFF_0000) == 0) || lv.ty.id == 6 {
+                let pref: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: bn, depth: 0)
+                if pref != 0 { return LlvmCollections.emitSubscriptGet(syms, ownerPref: pref, base: LlvmVal(reg: lv.reg & 0xFFFF, ty: LlvmTy.pointerType()), idx: iv, &ir, &bst, &cpool) }
+            }
+        }
+        LlvmVal(reg: 0, ty: LlvmTy.voidType())
     }
 }

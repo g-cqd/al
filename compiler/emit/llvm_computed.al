@@ -44,7 +44,14 @@ pub struct LlvmComputedOps {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, _ syms: Span<u64>, sym: u32, key: u64, recv: LlvmVal
     ) -> LlvmVal {
         let recvTy = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, sym, 0))
-        let value: LlvmVal = recv.ty.id == 6 && recvTy.id != 6 ? LlvmBuilder.load(&ir, &bst, recv, recvTy) : recv
+        var value: LlvmVal = recv
+        if recv.ty.id == 6 && recvTy.id != 6 {
+            value = LlvmBuilder.load(&ir, &bst, recv, recvTy)
+        } else if recvTy.id == 6 && recv.ty.id == 13 {
+            let tmp: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
+            LlvmBuilder.store(&ir, &bst, recv, into: tmp, ty: LlvmTy.userObject())
+            value = tmp
+        }
         var ar = Span<u32>(stack: 1)
         var at = Span<u32>(stack: 1)
         ar[0] = value.reg

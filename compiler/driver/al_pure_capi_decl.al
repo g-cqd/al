@@ -217,7 +217,7 @@ pub struct PureCapiDecl {
         let fnVal: u64 = PureCapiNames.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(fname.ptr) }, fty)
         let flags = meta[2] as u32
         let ownerTok = meta[3] as u32
-        if !isShard && (flags & 1) != 0 && (ownerTok >> 16) == 0 { let _sl: u64 = PureCapiNames.c2(api[6], fnVal, 8) }
+        if !isShard && ((flags & 128) != 0 || ((flags & 1) != 0 && (ownerTok >> 16) == 0)) { let _sl: u64 = PureCapiNames.c2(api[6], fnVal, 8) }
         if (flags & 4) == 0 {
             let instCnt = meta[1] as usize
             let trapBit: u32 = PureCapiDecl.bodyHasTrapOp(bin, instOff: (meta[0] as usize) +% 5, instCnt: instCnt) ? 8 : 0
@@ -419,6 +419,10 @@ pub struct PureCapiDecl {
 
     pub static fun isDivRemOp(_ op: u32) -> bool { op == 8 || op == 9 || op == 47 || op == 48 }
 
+    private static fun aluFnSlot(_ api: Span<u64>, op: u32, aux: u64) -> u64 {
+        if op == 5 && aux == 1 && api.count >= 116 && api[115] != 0 { return api[115] }
+        api[op >= 47 ? ((17 +% op) as usize) : ((30 +% op) as usize)]
+    }
     pub static fun lowerAluOrMem(
         _ api: Span<u64>, ct: inout Span<u64>, fnVal: u64, _ vregs: Span<u64>, bbs: inout Span<u64>, op: u32, tyId: u32, lhs: u32, rhs: u32, aux: u64
     ) -> u64 {
@@ -427,10 +431,8 @@ pub struct PureCapiDecl {
         if (op >= 5 && op <= 14) || (op >= 47 && op <= 49) {
             let lhsV: u64 = PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, tyId)
             let rhsV: u64 = PureCapiDecl.resolveOp(api, ct, fnVal, vregs, rhs, tyId)
-            if PureCapiDecl.isDivRemOp(op) {
-                return PureCapiDecl.lowerGuardedDivRem(api, &ct, fnVal: fnVal, &bbs, op: op, tyId: tyId, lhsV: lhsV, rhsV: rhsV)
-            }
-            return PureCapiNames.c4(api[op >= 47 ? ((17 +% op) as usize) : ((30 +% op) as usize)], b, lhsV, rhsV, em)
+            if PureCapiDecl.isDivRemOp(op) { return PureCapiDecl.lowerGuardedDivRem(api, &ct, fnVal: fnVal, &bbs, op: op, tyId: tyId, lhsV: lhsV, rhsV: rhsV) }
+            return PureCapiNames.c4(PureCapiDecl.aluFnSlot(api, op: op, aux: aux), b, lhsV, rhsV, em)
         }
         if (op >= 15 && op <= 20) || (op >= 50 && op <= 53) {
             return PureCapiNames.c5(api[45], b, PureCapiDecl.icmpPred(op), PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, tyId), PureCapiDecl.resolveOp(api, ct, fnVal, vregs, rhs, tyId), em)

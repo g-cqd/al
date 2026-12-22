@@ -1,9 +1,4 @@
 /// Zero-Text Binary Strongly-Typed LLVM IR Module Packer (`LlvmBinEmit`, SH16).
-///
-/// Shares 100% of `LlvmAstLower` + `LlvmExprLower` + `LlvmBuilder` typed lowering, then writes
-/// compact binary function records (`ir: Span<u64>` + `cpool: Span<u32>`) straight into `bin_out`
-/// for direct `LLVMBuild*` C-API materialization in `libLLVM.dylib` — ZERO `.ll` text formatting,
-/// ZERO `put_s`, ZERO `put_u32`, ZERO `LLVMParseIRInContext2` parsing!
 proven mod compiler.emit.llvm_bin
 
 use compiler.ast.arena
@@ -117,11 +112,12 @@ pub struct LlvmBinEmit {
         ovTag != 0 ? ((AstArena.nodeToken(ast, functionNode) & 0xFFFFF) | (ovTag << 20)) : AstArena.nodeToken(ast, functionNode)
     }
 
-    private static fun packFnFlags(_ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32, ownerToken: u32) -> u32 {
-        let isDiv: bool = (AstArena.nodeAux(ast, functionNode) & Wire.funDivFlag()) != 0 || LlvmProto.hasUnboundedForCond(ast, extra, blockN: AstArena.nodeB(ast, functionNode), depth: 0)
-        (ownerToken != 0xFFFF_FFFF ? 1 : 0) | (isDiv ? 8 : 0)
+    private static fun packFnFlags(_ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32, ownerToken: u32, pOffset: usize, pCount: usize) -> u32 {
+        let faux: u32 = AstArena.nodeAux(ast, functionNode)
+        let isDiv: bool = (faux & Wire.funDivFlag()) != 0 || LlvmProto.hasUnboundedForCond(ast, extra, blockN: AstArena.nodeB(ast, functionNode), depth: 0)
+        let isRoSelf: bool = ownerToken != 0xFFFF_FFFF && pCount > 0 && pOffset < extra.count && (AstArena.nodeAux(ast, extra[pOffset]) & 3) == 2 && (AstArena.nodeAux(ast, extra[pOffset]) & Wire.paramOwnedFlag()) == 0
+        (ownerToken != 0xFFFF_FFFF ? 1 : 0) | (isDiv ? 8 : 0) | ((faux & 8) != 0 ? 128 : 0) | (isRoSelf ? 512 : 0)
     }
-
     private static fun checkConstDecl(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, ownerToken: u32, functionNode: u32, bst: inout Span<u32>
@@ -288,7 +284,7 @@ pub struct LlvmBinEmit {
         LlvmObjOps.emitInitOrDefaultReturn(&ir, &bst, isInit: isInit, initSelf: initSelf, expected: returnType)
         LlvmBinEmit.flushMeta(bst, &cur)
         let emitNameTok: u32 = LlvmBinEmit.emitFunNameToken(src, tokens, ast, extra, syms, symCount: bst[25], ownerToken: ownerToken, functionNode: functionNode, pOffset: pOffset, pCount: pCount, specTag: LlvmBinEmit.activeSpecTag(bst))
-        let w0: u64 = LlvmBinEmit.packHeader(flags: LlvmBinEmit.packFnFlags(ast, extra, functionNode: functionNode, ownerToken: ownerToken), returnIdentifier: returnType.id, pCount: pCount, testIdentifier: 0)
+        let w0: u64 = LlvmBinEmit.packHeader(flags: LlvmBinEmit.packFnFlags(ast, extra, functionNode: functionNode, ownerToken: ownerToken, pOffset: pOffset, pCount: pCount), returnIdentifier: returnType.id, pCount: pCount, testIdentifier: 0)
         let emitOwnerTok: u32 = LlvmProto.packedOwnerToken(ownerToken: ownerToken, bst)
         LlvmBinEmit.writeRecord(w0, (emitOwnerTok as u64) | ((emitNameTok as u64) << 32), (bst[0] as u64) | ((bst[6] as u64) << 32), packed[0], packed[1], ir, cpool, &binaryOutput, &cur)
         LlvmBinEmit.packPendingAsyncThunks(src, tokens, ast, extra, syms, lvars, &ir, &bst, &cpool, &binaryOutput, &cur)

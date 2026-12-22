@@ -143,6 +143,16 @@ pub struct SemaQuery {
         wordIdx < syms.count && ((syms[wordIdx] >> Wire.symOwnedReceiverBit()) & 1) != 0
     }
 
+    /// Returns `true` iff symbol `symbolIndex` has an exclusive `mutating` receiver (`symMutatingSelfBit`).
+    pub static fun symbolMutatesReceiver(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
+        let stride: usize = SemaMeta.symStride(syms)
+        if stride < 10 || symbolIndex == 0xFFFF_FFFF {
+            return false
+        }
+        let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
+        wordIdx < syms.count && ((syms[wordIdx] >> Wire.symMutatingSelfBit()) & 1) != 0
+    }
+
     /// Returns `true` iff struct symbol `symbolIndex` was declared `linear` (bit 45).
     pub static fun symbolIsLinearType(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
         let stride: usize = SemaMeta.symStride(syms)

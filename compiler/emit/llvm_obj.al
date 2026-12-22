@@ -68,7 +68,10 @@ pub struct LlvmObjOps {
 
     pub static fun parameterLLVMTypeWithSyms(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, ownerToken: u32, _ pn: u32) -> LlvmTy {
         let paux: u32 = AstArena.nodeAux(ast, pn) & 3
-        if paux == 2 { return LlvmObjOps.resolveSelfTypeForOwner(src, tokens, syms, symbolCount: symbolCount, ownerToken: ownerToken) }
+        if paux == 2 {
+            let st: LlvmTy = LlvmObjOps.resolveSelfTypeForOwner(src, tokens, syms, symbolCount: symbolCount, ownerToken: ownerToken)
+            return (st.id == 13 && (AstArena.nodeAux(ast, pn) & Wire.paramOwnedFlag()) == 0) ? LlvmTy.pointerType() : st
+        }
         if paux == 3 { return LlvmTy.pointerType() }
         let ptn: u32 = AstArena.nodeA(ast, pn)
         let baseTy: LlvmTy = LlvmObjOps.isSelfTypeNode(src, tokens, ast, ownerToken: ownerToken, ptn: ptn) ? LlvmObjOps.resolveSelfTypeForOwner(src, tokens, syms, symbolCount: symbolCount, ownerToken: ownerToken) : LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolCount, ptn))
@@ -121,44 +124,35 @@ pub struct LlvmObjOps {
         true
     }
 
-    /// An owned (`consuming` / `move`, aux bit `Wire.paramOwnedFlag`) receiver or parameter is the callee's own copy: bind it to a
-    /// writable slot (SE-0377).
-    private static fun bindOwnedReceiver(
+    private static fun bindReceiverParam(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, pn: u32, pVal: LlvmVal, ownerToken: u32,
         lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> bool {
         let aux: u32 = AstArena.nodeAux(ast, pn)
-        if (aux & 1) != 0 || (aux & Wire.paramOwnedFlag()) == 0 {
-            return false
+        if (aux & 3) == 2 && pVal.ty.id == 6 && (aux & Wire.paramOwnedFlag()) == 0 {
+            LlvmObjOps.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, pn), pVal, valueType: LlvmTy.userObject(), ownerToken: ownerToken, &lvars, &bst)
+            return true
         }
+        if (aux & 1) != 0 || (aux & Wire.paramOwnedFlag()) == 0 { return false }
         let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, pVal.ty)
         LlvmBuilder.store(&ir, &bst, pVal, into: slot, ty: pVal.ty)
         LlvmObjOps.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, pn), slot, valueType: pVal.ty, ownerToken: ownerToken, &lvars, &bst)
         true
     }
-
     private static fun effectiveParamOwner(_ ast: Span<u32>, _ pn: u32, pty: LlvmTy, ownerToken: u32, paramIdx: u32, _ bst: Span<u32>) -> u32 {
         if bst.count >= 254 && bst[252] == (paramIdx | 0x10000) { return bst[253] }
         LlvmObjOps.parameterOwnerToken(ast, pn, pty: pty, ownerToken: ownerToken)
     }
-
-    /// Binds function parameter `pn` at index `paramIdx` into `lvars` (using address-slot binding for `mut` scalar params).
     pub static fun bindFunctionParam(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
         pn: u32, paramIdx: u32, pty: LlvmTy, ownerToken: u32, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
     ) {
         let paux: u32 = AstArena.nodeAux(ast, pn) & 3
         let pVal: LlvmVal = LlvmBuilder.parameterSSA(parameterIndex: paramIdx, pty)
-        if paux == 1 && pty.id == 6 && LlvmObjOps.bindMutScalarParam(src, tokens, ast, syms, pn: pn, pVal: pVal, &lvars, &bst) {
-            return
-        }
-        if LlvmObjOps.bindFnPtrParam(src, tokens, ast, syms, pn: pn, pVal: pVal, &lvars, &bst) {
-            return
-        }
+        if paux == 1 && pty.id == 6 && LlvmObjOps.bindMutScalarParam(src, tokens, ast, syms, pn: pn, pVal: pVal, &lvars, &bst) { return }
+        if LlvmObjOps.bindFnPtrParam(src, tokens, ast, syms, pn: pn, pVal: pVal, &lvars, &bst) { return }
         let pOtok: u32 = LlvmObjOps.effectiveParamOwner(ast, pn, pty: pty, ownerToken: ownerToken, paramIdx: paramIdx, bst)
-        if LlvmObjOps.bindOwnedReceiver(src, tokens, ast, pn: pn, pVal: pVal, ownerToken: pOtok, &lvars, &ir, &bst) {
-            return
-        }
+        if LlvmObjOps.bindReceiverParam(src, tokens, ast, pn: pn, pVal: pVal, ownerToken: pOtok, &lvars, &ir, &bst) { return }
         LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, pn), pVal, ownerToken: pOtok, &lvars, &bst)
         if pOtok != 0xFFFF_FFFF && (pOtok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[pOtok as usize], 0x63696D6F7441, len: 6) {
             let aw: u32 = LlvmObjOps.atomicWidthCode(src, tokens, ast, typeNode: AstArena.nodeA(ast, pn), initNode: 0)
@@ -437,10 +431,13 @@ pub struct LlvmObjOps {
         LlvmBuilder.store(&ir, &bst, LlvmObjOps.packFieldWord(&ir, &bst, val), into: ep, ty: LlvmTy.i64())
     }
 
-    pub static fun isSingleWordScalar(_ tyId: u32) -> bool {
-        tyId != 13 && tyId != 16 && tyId != 17 && !LlvmTy.isSpan(LlvmTy.fromIdentifier(tyId))
+    pub static fun ensureObjPtr(_ val: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        if val.ty.id == 6 { return val }
+        let tmp: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
+        LlvmBuilder.store(&ir, &bst, val, into: tmp, ty: LlvmTy.userObject())
+        tmp
     }
-
+    pub static fun isSingleWordScalar(_ tyId: u32) -> bool { tyId != 13 && tyId != 16 && tyId != 17 && !LlvmTy.isSpan(LlvmTy.fromIdentifier(tyId)) }
     pub static fun emitInitOrDefaultReturn(ir: inout Span<u64>, bst: inout Span<u32>, isInit: bool, initSelf: LlvmVal, expected: LlvmTy) {
         if bst[3] != 0 { return }
         if isInit { LlvmBuilder.ret(&ir, &bst, LlvmBuilder.load(&ir, &bst, initSelf, LlvmTy.userObject()), expected: expected) } else { LlvmBuilder.returnDefault(&ir, &bst, expected: expected) }
@@ -485,7 +482,6 @@ pub struct LlvmObjOps {
         LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode(), LlvmTy.i64(), dst: r, lhs: 0, rhs: 0, aux: 3)
         LlvmVal(reg: r, ty: LlvmTy.i64())
     }
-
     pub static fun loadErrorObj(ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
         LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode(), LlvmTy.userObject(), dst: r, lhs: 0, rhs: 0, aux: 3)

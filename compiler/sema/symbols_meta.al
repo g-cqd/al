@@ -345,8 +345,13 @@ pub struct SemaMeta {
         if ownerToken != 0xFFFF_FFFF && (ownerToken as usize) < tokens.count {
             let prim: u32 = SemaMeta.resolvePrimitiveToken(src, tokens[ownerToken as usize])
             if prim != 0 { return prim }
+            let s: u32 = SemaMeta.lookup(syms, symbolCount: symCount, SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerToken))
+            let mb: usize = ((s as usize) *% SemaMeta.symStride(syms)) +% 1
+            if s != 0xFFFF_FFFF && mb < syms.count && SemaMeta.metadataFlags(syms[mb]) == 0x80 && SemaMeta.metadataReturnType(syms[mb]) != SemaTy.typeUser() {
+                return SemaTy.typeU32()
+            }
         }
-        SemaMeta.isEnumOwner(src, tokens, syms, symCount: symCount, ownerToken: ownerToken) ? SemaTy.typeU32() : SemaTy.typeUser()
+        SemaTy.typeUser()
     }
 
     pub static fun resolveTypeForOwner(
@@ -369,7 +374,11 @@ pub struct SemaMeta {
         let paux: u32 = AstArena.nodeAux(ast, pnode) & 3
         if paux == 3 { return SemaTy.typeString() }
         if paux == 2 {
-            return SemaMeta.resolveSelfSemaTy(src, tokens, syms, symCount: symCount, ownerToken: ownerToken)
+            let st: u32 = SemaMeta.resolveSelfSemaTy(src, tokens, syms, symCount: symCount, ownerToken: ownerToken)
+            if st == SemaTy.typeUser() && (AstArena.nodeAux(ast, pnode) & Wire.paramOwnedFlag()) == 0 {
+                return SemaTy.typeString()
+            }
+            return st
         }
         let baseTy: u32 = SemaMeta.resolveTypeForOwner(src, tokens, ast, syms, symbolCount: symCount, ownerToken: ownerToken, AstArena.nodeA(ast, pnode))
         let isSpan: bool = SemaMeta.isSpanSemaTy(baseTy)

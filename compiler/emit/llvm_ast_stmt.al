@@ -129,7 +129,7 @@ pub struct LlvmAstStmt {
     }
     private static fun lowerForRange(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, _ node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
         var labels = Span<u32>(stack: 3)
-        var regs = Span<u32>(stack: 2)
+        var regs = Span<u32>(stack: 3)
         LlvmAstHelpers.lowerForRangeInit(src, tokens, ast, extra, syms, &lvars, node, &ir, &bst, &cpool, &labels, &regs)
         LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, AstArena.nodeB(ast, node), tailReturn: false, &ir, &bst, &cpool)
         LlvmAstHelpers.lowerForRangeEnd(labels, regs, &ir, &bst)
@@ -293,7 +293,7 @@ pub struct LlvmAstStmt {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) {
         var labels = Span<u32>(stack: 3)
-        var regs = Span<u32>(stack: 2)
+        var regs = Span<u32>(stack: 3)
         let _ok: bool = LlvmAstHelpers.lowerForInInit(src, tokens, ast, extra, syms, &lvars, node, &ir, &bst, &cpool, &labels, &regs)
         LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, AstArena.nodeB(ast, node), tailReturn: false, &ir, &bst, &cpool)
         LlvmAstHelpers.lowerForRangeEnd(labels, regs, &ir, &bst)

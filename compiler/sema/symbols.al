@@ -61,6 +61,7 @@ pub struct SemaTable {
     pub static fun symbolStructFieldWidth(_ syms: Span<u64>, _ symbolIndex: u32, _ fidx: usize) -> u32 { SemaQuery.symbolStructFieldWidth(syms, symbolIndex, fidx) }
     pub static fun symbolIsConstant(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaDefaults.symbolIsConstant(syms, symbolIndex) }
     pub static fun symbolConsumesReceiver(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaQuery.symbolConsumesReceiver(syms, symbolIndex) }
+    pub static fun symbolMutatesReceiver(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaQuery.symbolMutatesReceiver(syms, symbolIndex) }
     pub static fun symbolIsLinearType(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaQuery.symbolIsLinearType(syms, symbolIndex) }
     pub static fun symbolIsComputedGetter(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaQuery.symbolIsComputedGetter(syms, symbolIndex) }
     pub static fun symbolIsComputedAccessor(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaQuery.symbolIsComputedAccessor(syms, symbolIndex) }

@@ -111,10 +111,11 @@ pub struct LlvmProto {
         let nxKey: u64 = LlvmProto.hashSuffix(itPref, "next", len: 4)
         let nxSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], nxKey)
         if nxSym == 0xFFFF_FFFF { return false }
+        let seqPtr: LlvmVal = LlvmObjOps.ensureObjPtr(seqVal, &ir, &bst)
         var ar = Span<u32>(stack: 1)
         var at = Span<u32>(stack: 1)
-        ar[0] = seqVal.reg
-        at[0] = seqVal.ty.id
+        ar[0] = seqPtr.reg
+        at[0] = seqPtr.ty.id
         let mkO: u32 = Wire.calleeTag() | ((mkKey & Wire.calleeKeyMask()) as u32)
         let mkN = ((mkKey >> 16) & 0xFFFF_FFFF) as u32
         let itVal: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: mkO, nameToken: mkN, ar, at, argc: 1, returnType: LlvmTy.userObject())

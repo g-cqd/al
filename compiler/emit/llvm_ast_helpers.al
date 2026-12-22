@@ -297,6 +297,9 @@ pub struct LlvmAstHelpers {
         outLabels[2] = le
         outRegs[0] = slot.reg
         outRegs[1] = iv.reg
+        if outRegs.count >= 3 {
+            outRegs[2] = (AstArena.nodeAux(ast, node) == 0 && (bst.count < 82 || bst[81] == 0)) ? 1 : 0
+        }
     }
 
     pub static fun lowerForRangeEnd(
@@ -306,8 +309,11 @@ pub struct LlvmAstHelpers {
         LlvmBuilder.br(&ir, &bst, to: labels[1])
         LlvmBuilder.label(&ir, &bst, labels[1])
         if regs[0] != 0xFFFF_FFFF {
-            let nextIv: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.add(), LlvmVal(reg: regs[1], ty: LlvmTy.i64()), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1))
-            LlvmBuilder.store(&ir, &bst, nextIv, into: LlvmVal(reg: regs[0], ty: LlvmTy.pointerType()), ty: LlvmTy.i64())
+            let nuwAux: u64 = (regs.count >= 3 && regs[2] != 0) ? 1 : 0
+            let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+            let c1: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.add(), LlvmTy.i64(), dst: r, lhs: regs[1], rhs: c1.reg, aux: nuwAux)
+            LlvmBuilder.store(&ir, &bst, LlvmVal(reg: r, ty: LlvmTy.i64()), into: LlvmVal(reg: regs[0], ty: LlvmTy.pointerType()), ty: LlvmTy.i64())
         }
         LlvmBuilder.br(&ir, &bst, to: labels[0])
         LlvmBuilder.label(&ir, &bst, labels[2])

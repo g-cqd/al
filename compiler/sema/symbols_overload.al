@@ -390,10 +390,17 @@ pub struct SemaOverload {
 
     /// Computes the 64-bit FNV-1a hash of `"#ep:<fnKey>:<argIdx>"` for per-parameter enum owner prefix lookup.
     pub static fun markOwnedReceiver(receiverAux: u32, sbase: usize, stride: usize, syms: inout Span<u64>) {
-        if stride < 10 || sbase +% 9 >= syms.count || (receiverAux & Wire.paramModeMask()) != Wire.paramModeBorrow() || (receiverAux & Wire.paramOwnedFlag()) == 0 {
+        if stride < 10 || sbase +% 9 >= syms.count {
             return
         }
-        syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << Wire.symOwnedReceiverBit())
+        let mode: u32 = receiverAux & Wire.paramModeMask()
+        if mode == Wire.paramModeMutatingSelf() {
+            syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << Wire.symMutatingSelfBit())
+            return
+        }
+        if mode == Wire.paramModeBorrow() && (receiverAux & Wire.paramOwnedFlag()) != 0 {
+            syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << Wire.symOwnedReceiverBit())
+        }
     }
 
     /// Returns `true` iff method symbol `symbolIndex` consumes its receiver.

@@ -240,6 +240,11 @@ pub struct LlvmExprP2 {
         }
     }
 
+    private static fun coerceOpRecv(_ syms: Span<u64>, _ bst: Span<u32>, opH: u64, _ val: LlvmVal, ir: inout Span<u64>, bstMut: inout Span<u32>) -> LlvmVal {
+        let s: u32 = SemaTable.lookup(syms, symbolCount: bst[25], opH)
+        (s != 0xFFFF_FFFF && LlvmTy.fromSema(SemaTable.symbolParameterType(syms, s, 0)).id == 6) ? LlvmObjOps.ensureObjPtr(val, &ir, &bstMut) : val
+    }
+
     pub static fun lowerStructBinary(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
         _ lvars: Span<u64>, node: u32, l: LlvmVal, r: LlvmVal,
@@ -262,8 +267,9 @@ pub struct LlvmExprP2 {
         }
         let cl: LlvmVal = LlvmExprP2.coerceStructOperand(src, tokens, syms, val: l, ownerToken: otok, &ir, &bst, &cpool)
         let cr: LlvmVal = LlvmExprP2.coerceStructOperand(src, tokens, syms, val: r, ownerToken: otok, &ir, &bst, &cpool)
-        let retTy: LlvmTy = LlvmExprP2.structOpReturnType(syms, symCount: bst[25], h: SemaTable.opMethodHash(src, tokens, ownerToken: otok, opCode: opCode), opCode: opCode)
-        let first: LlvmVal = (op == 50 || op == 46) ? cr : cl
+        let opH: u64 = SemaTable.opMethodHash(src, tokens, ownerToken: otok, opCode: opCode)
+        let retTy: LlvmTy = LlvmExprP2.structOpReturnType(syms, symCount: bst[25], h: opH, opCode: opCode)
+        let first: LlvmVal = LlvmExprP2.coerceOpRecv(syms, bst, opH: opH, (op == 50 || op == 46) ? cr : cl, &ir, &bst)
         let second: LlvmVal = (op == 50 || op == 46) ? cl : cr
         var ar = Span<u32>(stack: 2)
         var at = Span<u32>(stack: 2)

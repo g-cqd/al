@@ -65,6 +65,7 @@ pub struct PureCapiRtCore {
         api[112] = PureCapiRtCore.sym(lib, "LLVMMDNodeInContext2")
         api[113] = PureCapiRtCore.sym(lib, "LLVMValueAsMetadata")
         api[114] = PureCapiRtCore.sym(lib, "LLVMMetadataAsValue")
+        api[115] = PureCapiRtCore.sym(lib, "LLVMBuildNUWAdd")
     }
 
     pub static fun loadPart2(_ lib: Str, api: inout Span<u64>) {
@@ -147,7 +148,7 @@ pub struct PureCapiRtCore {
     pub static fun loadApi(_ lib: Str, api: inout Span<u64>) -> bool {
         PureCapiRtCore.loadPart1(lib, &api)
         PureCapiRtCore.loadPart2(lib, &api)
-        for i in 0..115 {
+        for i in 0..116 {
             if api[i] == 0 {
                 return false
             }
@@ -195,18 +196,19 @@ pub struct PureCapiRtCore {
         (id >= 1 && id <= 5) || id == 14 || id == 15 || id == 16 || id == 17
     }
 
-    /// Attaches `nounwind`, conditional `willreturn` (`(flags & 8) == 0`), `inlinehint` (`(flags & 32) != 0`),
-    /// and scalar `noundef` attributes to `fnVal`.
-    pub static fun attachFnAttrs(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, flags: u32, retId: u32, pLim: usize, w3: u64, w4: u64) {
+    private static fun attachFnCoreAttrs(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, flags: u32, pLim: usize, p0Ty: u32) {
         let _sa: u64 = PureCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, ct[16])
-        if (flags & 8) == 0 {
-            let _sw: u64 = PureCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, ct[20])
+        if (flags & 8) == 0 { let _sw: u64 = PureCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, ct[20]) }
+        let inlineAttr: u64 = (flags & 64) != 0 ? (ct.count >= 37 ? ct[36] : 0) : ((flags & 32) != 0 && ct.count >= 34 ? ct[33] : 0)
+        if inlineAttr != 0 { let _si: u64 = PureCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, inlineAttr) }
+        if (flags & 512) != 0 && pLim > 0 && p0Ty == 6 && ct.count >= 38 && ct[37] != 0 {
+            let _sro: u64 = PureCapiRtCore.c3(api[9], fnVal, 1, ct[37])
         }
-        if (flags & 64) != 0 && ct.count >= 37 && ct[36] != 0 {
-            let _sai: u64 = PureCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, ct[36])
-        } else if (flags & 32) != 0 && ct.count >= 34 && ct[33] != 0 {
-            let _si: u64 = PureCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, ct[33])
-        }
+    }
+
+    /// Attaches `nounwind`, conditional `willreturn`, `alwaysinline`/`inlinehint`, `readonly` self, and scalar `noundef`.
+    pub static fun attachFnAttrs(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, flags: u32, retId: u32, pLim: usize, w3: u64, w4: u64) {
+        PureCapiRtCore.attachFnCoreAttrs(api, ct, fnVal: fnVal, flags: flags, pLim: pLim, p0Ty: (w3 & 0xFF) as u32)
         if PureCapiRtCore.isScalarNoundef(retId) {
             let _sr: u64 = PureCapiRtCore.c3(api[9], fnVal, 0, ct[21])
         }
@@ -226,6 +228,10 @@ pub struct PureCapiRtCore {
         if ct.count >= 37 {
             let aik: u64 = PureCapiRtCore.c2(api[7], unsafe { UnsafeRawBuffer.pointerToU64("alwaysinline") }, 12)
             ct[36] = aik != 0 ? PureCapiRtCore.c3(api[8], ctx, aik, 0) : 0
+        }
+        if ct.count >= 38 {
+            let rok: u64 = PureCapiRtCore.c2(api[7], unsafe { UnsafeRawBuffer.pointerToU64("readonly") }, 8)
+            ct[37] = rok != 0 ? PureCapiRtCore.c3(api[8], ctx, rok, 0) : 0
         }
         if ct.count >= 36 && api.count >= 115 && api[114] != 0 {
             ct[34] = PureCapiRtCore.c3(api[110], ctx, unsafe { UnsafeRawBuffer.pointerToU64("prof") }, 4)

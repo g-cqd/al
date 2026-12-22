@@ -219,7 +219,8 @@ pub struct LlvmBuilder {
         if LlvmTy.isEquals(expected, LlvmTy.voidType()) {
             LlvmBuilderCore.push(&ir, &bst, LlvmOp.returnVoid(), LlvmTy.voidType(), dst: 0, lhs: 0, rhs: 0, aux: 0)
         } else {
-            let typedV: LlvmVal = LlvmBuilderCore.coerce(&ir, &bst, val, to: expected)
+            let rv: LlvmVal = (val.ty.id == 6 && expected.id == 13) ? LlvmBuilder.load(&ir, &bst, val, LlvmTy.userObject()) : val
+            let typedV: LlvmVal = LlvmBuilderCore.coerce(&ir, &bst, rv, to: expected)
             LlvmBuilderCore.push(&ir, &bst, LlvmOp.ret(), expected, dst: 0, lhs: typedV.reg, rhs: 0, aux: 0)
         }
         bst[3] = 1

@@ -48,6 +48,8 @@ pub struct Wire {
     pub static fun symLinearReleaseBit() -> u64 { 46 }
     /// Symbol table word 9, bit 47: function has an opaque `some Proto` parameter (index stored in bits 48..51).
     pub static fun symOpaqueParamBit() -> u64 { 47 }
+    /// Symbol table word 9, bit 52: the method's receiver is exclusive (`mutating fun`).
+    pub static fun symMutatingSelfBit() -> u64 { 52 }
 
     /// A hashed callee is an owner-token word whose high half is this tag and whose low half is the low 16 bits of its key.
     pub static fun calleeTag() -> u32 { 0xFFFE_0000 }

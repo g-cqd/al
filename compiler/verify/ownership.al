@@ -241,7 +241,7 @@ pub struct OwnershipCheck {
     }
 
     private static fun isMutatingMethod(_ syms: Span<u64>, _ s: u32) -> bool {
-        s != OwnershipEnv.notFound() && SemaTable.symbolParameterCount(syms, s) > 0 && LlvmTy.fromSema(SemaTable.symbolParameterType(syms, s, 0)).id == 6
+        s != OwnershipEnv.notFound() && SemaTable.symbolMutatesReceiver(syms, s)
     }
 
     /// A `consuming` method called on a binding or linear field place (`x.close()` / `s.f.close()`) ends the root's lifetime.
