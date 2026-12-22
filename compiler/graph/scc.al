@@ -326,7 +326,7 @@ pub struct SelfHostGraph {
             onStack[i] = 0
             outCompId[i] = 0
         }
-        var state = Span<u32>(capacity: 4)
+        var state = Span<u32>(stack: 4)
         state[0] = 1
         state[1] = 0
         state[2] = 0

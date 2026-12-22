@@ -200,10 +200,10 @@ pub struct SelfHostSha256: Sendable {
         requires totalLen <= msg.count && totalLen <= 1_000_000_000
         requires outDigest.count >= 32
     } {
-        var h = Span<u32>(capacity: 8)
-        var k = Span<u32>(capacity: 64)
-        var w = Span<u32>(capacity: 64)
-        var blk = Span<u8>(capacity: 64)
+        var h = Span<u32>(stack: 8)
+        var k = Span<u32>(stack: 64)
+        var w = Span<u32>(stack: 64)
+        var blk = Span<u8>(stack: 64)
         SelfHostSha256.initHash(&h)
         SelfHostSha256.fillKLow(&k)
         SelfHostSha256.fillKHigh(&k)
@@ -252,7 +252,7 @@ pub struct SelfHostSha256: Sendable {
         requires totalLen <= msg.count && totalLen <= 1_000_000_000
         requires outHex.count >= 64
     } {
-        var dig = Span<u8>(capacity: 32)
+        var dig = Span<u8>(stack: 32)
         SelfHostSha256.hashBytes(msg, totalLen: totalLen, &dig)
         for i in 0..32 {
             let b: u8 = dig[i]

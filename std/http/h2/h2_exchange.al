@@ -137,11 +137,11 @@ pub struct HTTP2Exchange: Sendable {
         requires pLen <= 4096 && pLen <= blockBuf.count
     } {
         var dynTable = HPACKDynamicTable(capacity: 32, maximumBytes: 4096)
-        var dynSizes = Span<u32>(capacity: 32)
-        var dynMeta = Span<u32>(capacity: 128)
-        var dynBytes = Span<u8>(capacity: 2048)
-        var headerMeta = Span<u32>(capacity: 160)
-        var arena = Span<u8>(capacity: 2048)
+        var dynSizes = Span<u32>(stack: 32)
+        var dynMeta = Span<u32>(stack: 128)
+        var dynBytes = Span<u8>(stack: 2048)
+        var headerMeta = Span<u32>(stack: 160)
+        var arena = Span<u8>(stack: 2048)
         let lim = HPACKDecodeLimits(
             wireLength: pLen,
             protocolMaxTableSize: conn.headerTableSize <= 1_048_576 ? conn.headerTableSize : 1_048_576,

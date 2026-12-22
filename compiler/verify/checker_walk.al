@@ -138,7 +138,7 @@ pub struct SelfHostCheckWalk {
         if rawLbl == 0 || ((rawLbl -% 1) as usize) >= tokens.count { return false }
         let lt: u64 = tokens[(rawLbl -% 1) as usize]
         if AstArena.tokenIsWord(src, lt, 0x70616568, len: 4) || AstArena.tokenIsWord(src, lt, 0x64657070616D, len: 6) { return true }
-        AstArena.tokenIsWord(src, lt, 0x7974696361706163, len: 8) && AstArena.nodeKind(ast, AstArena.nodeA(ast, extra[off])) != AstKind.intLiteral()
+        AstArena.tokenIsWord(src, lt, 0x7974696361706163, len: 8)
     }
 
     private static fun isHeapAllocSpanCtor(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32, callee: u32, argc: u32) -> bool {
@@ -294,6 +294,10 @@ pub struct SelfHostCheckWalk {
         if blk == 0 || depth > 16 {
             return
         }
+        if AstArena.nodeKind(ast, blk) != AstKind.block() {
+            SelfHostCheckWalk.checkStatementWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, st: blk, depth: depth +% 1, &rep)
+            return
+        }
         let off = AstArena.nodeA(ast, blk) as usize
         let cnt = AstArena.nodeB(ast, blk) as usize
         for i in 0..cnt {
@@ -303,5 +307,4 @@ pub struct SelfHostCheckWalk {
             SelfHostCheckWalk.checkStatementWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, st: extra[off +% i], depth: depth, &rep)
         }
     }
-
 }

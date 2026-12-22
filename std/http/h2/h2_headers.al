@@ -217,7 +217,7 @@ pub struct HTTP2HeaderValidator: Sendable {
         if vLen > 4_096 {
             return false
         }
-        var parsed = Span<u64>(capacity: 1)
+        var parsed = Span<u64>(stack: 1)
         parsed[0] = 0
         if !HeaderCodec.parseContentLength(arena, offset: vOff, length: vLen, &parsed) {
             return false

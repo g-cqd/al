@@ -109,35 +109,41 @@ pub struct PureCapiDecl {
     }
 
     pub static fun isTrapInst(_ op: u32, aux: u64) -> bool {
-        op == 8 || op == 9 || op == 46 || op == 47 || op == 48 || (op == 24 && aux != 0)
+        op == 8 || op == 9 || op == 34 || op == 46 || op == 47 || op == 48 || (op == 24 && aux != 0)
     }
 
-    /// Returns `true` if the binary IR function body contains any runtime `@llvm.trap()` guard
-    /// (div/rem, checked GEP, or checked slice) so LLVM `willreturn` is omitted (RT-32 MEDIUM-4).
+    private static fun isBackEdge(_ op: u32, w0: u64, aux: u64, maxLbl: u32) -> bool {
+        (op == 28 && (((w0 >> 32) & 0xFFFF) as u32) <= maxLbl)
+            || (op == 29 && ((((w0 >> 48) & 0xFFFF) as u32) <= maxLbl || (aux as u32) <= maxLbl))
+    }
+
     pub static fun bodyHasTrapOp(_ bin: Span<u64>, instOff: usize, instCnt: usize) -> bool {
+        var maxLbl: u32 = 0
+        var seenLbl = false
         for k in 0..instCnt {
             let idx: usize = instOff +% (k *% 2)
-            if idx +% 1 >= bin.count {
-                break
-            }
-            if PureCapiDecl.isTrapInst((bin[idx] & 0xFF) as u32, aux: bin[idx +% 1]) {
-                return true
-            }
+            if idx +% 1 >= bin.count { break }
+            let w0: u64 = bin[idx]
+            let op = (w0 & 0xFF) as u32
+            let aux: u64 = bin[idx +% 1]
+            if PureCapiDecl.isTrapInst(op, aux: aux) { return true }
+            if op == 30 {
+                let lid = ((w0 >> 16) & 0xFFFF) as u32
+                if !seenLbl || lid > maxLbl { maxLbl = lid }
+                seenLbl = true
+            } else if seenLbl && PureCapiDecl.isBackEdge(op, w0: w0, aux: aux, maxLbl: maxLbl) { return true }
         }
         false
     }
 
     /// Pass A: declares functions from one file's binary IR slice in `ct[18]` (`LLVMModuleRef`).
-    /// When `isShard` is true (parallel multi-object build), functions keep external linkage for cross-shard calls.
     pub static fun fnQualHash48(_ fname: Span<u8>) -> u64 {
         var h: u64 = 14_695_981_039_346_656_037
         var i: usize = 0
         var seenSep = false
         for i < fname.count limit 192 {
             let b: u8 = fname[i]
-            if b == 0 {
-                break
-            }
+            if b == 0 { break }
             if !seenSep && b == 95 && i +% 1 < fname.count && fname[i +% 1] == 95 {
                 h = (h ^ 0x2E) *% 1_099_511_628_211
                 seenSep = true
@@ -151,12 +157,9 @@ pub struct PureCapiDecl {
     }
 
     pub static fun fnMapPut(_ ct: Span<u64>, _ fname: Span<u8>, fnVal: u64) {
-        if ct[31] == 0 || fnVal == 0 {
-            return
-        }
+        if ct[31] == 0 || fnVal == 0 { return }
         var fnMap: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(ct[31]), 8192) }
-        let key: u64 = PureCapiDecl.fnQualHash48(fname)
-        PureCapiDecl.fnMapPutKey(fnMap, key: key, fnVal: fnVal)
+        PureCapiDecl.fnMapPutKey(fnMap, key: PureCapiDecl.fnQualHash48(fname), fnVal: fnVal)
     }
 
     pub static fun fnMapPutKey(fnMap: inout Span<u64>, key: u64, fnVal: u64) {

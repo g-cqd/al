@@ -231,7 +231,7 @@ pub struct FormatHelpers {
         hi - i >= 3 && src[i] == 34 && src[i + 1] == 34 && src[i + 2] == 34
     }
 
-    private static fun isTwoBytesAt(_ src: Span<u8>, at i: usize, to hi: usize, _ b0: u8, _ b1: u8) -> bool
+    pub static fun isTwoBytesAt(_ src: Span<u8>, at i: usize, to hi: usize, _ b0: u8, _ b1: u8) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && i <= hi && hi <= src.count
