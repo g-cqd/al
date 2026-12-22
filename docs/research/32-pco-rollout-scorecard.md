@@ -51,8 +51,8 @@ Measured on Apple M2 Pro (macOS 27.2, `arm64`, LLVM 23.1.4) via `scripts/bench_p
 
 | Wave | Theory Optimization Family | Red-TDD Fixture | Structural IR / Target Gate | Mandatory Soundness Guard | Status |
 | --- | --- | --- | --- | --- | --- |
-| **W15** | **`T4c`: Runtime Power-of-Two `invariant` (`x % cap → x & (cap - 1)`)** | `fixtures/verify/pco/15_pow2_invariant_mod.al` | Runtime `x % cap` with `requires cap > 0 && (cap & (cap - 1)) == 0` emits `and` (**`0` `urem`**), **`4.78×`** ceiling | `TheoryOpt` + `CT-6` secret guard | **`[GREEN-DONE]`** (`fd98ca77`) |
-| **W16** | **`T2a`: Galois-Domain `(a + b) % m` → Conditional Subtract** | `fixtures/verify/pco/16_galois_bounded_mod.al` | `requires a < m && b < m` lowers `(a + b) % m` to `select` (`0` `urem`), **`2.95×`** ceiling | `TheoryOpt` + overflow-freedom check | `[RED-TODO]` |
+| **W15** | **`T4c`: Runtime Power-of-Two `invariant` (`x % cap → x & (cap - 1)`)** | `fixtures/verify/pco/15_pow2_invariant_mod.al` | Runtime `x % cap` with `requires cap > 0 && (cap & (cap - 1)) == 0` emits `and` (**`0` `urem`**), **`4.78×`** ceiling | `TheoryOpt` + `CT-6` secret guard | **`[GREEN-DONE]`** (`fd98ca77` / `b631e806`) |
+| **W16** | **`T2a`: Galois-Domain `x < 2*m` (`x % m → select` sub)** | `fixtures/verify/pco/16_galois_bounded_mod.al` | Proven `x < 2*m` lowers `x % m` to branchless `cmp; csel; sub` (**`0` `urem`**), **`2.95×`** ceiling | `TheoryOpt` + overflow-freedom check | **`[GREEN-DONE]`** (`fd98ca77` / `b631e806`) |
 | **W17** | **`U5`: 2-Adic Hensel Inverse Odd Divisibility (`x % d == 0`)** | `fixtures/verify/pco/17_hensel_divisible.al` | Constant/proven odd `d` divisibility emits `mul + icmp ule` (`0` `urem`), **`1.82×`** ceiling | `AlgebraOpt` exact inverse witness | `[RED-TODO]` |
 | **W18** | **`T3`: 128-Bit ASCII Bitset Predicate (`(c < 64 ? lo : hi) >> ...`)** | `fixtures/verify/pco/18_ascii_bitset_pred.al` | Multi-range ASCII classification across `< 64` and `>= 64` lowers to branchless bitset test, **`2.02×`** ceiling | `TheoryOpt` + `CT-6` safe | `[RED-TODO]` |
 
