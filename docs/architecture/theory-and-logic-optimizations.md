@@ -89,4 +89,25 @@ Every theorem below was formally proved from first principles, empirically bench
 | **V4** | **`GF(2)` Log-Depth Morton `Z-Order` Bit-Interleaving** (`O(log W)` vs bit-loop, `16M`) | `30.55 ms` | **`8.38 ms`** | **`3.65x`** | Exhaustive `65,536 / 65,536` `u16` bijectivity proof (`decode(encode(x, y)) == (x, y)`) |
 | **V1** | **Tropical Semiring `(Z u {-inf}, max, +)` 4-Tuple Kadane Monoid `(tot, pre, suf, best)`** (`16M`) | `15.02 ms` | **`8.03 ms`** | **`1.87x`** | Associative 4-tuple merge verified across boundary-spanning splits (0 SIMD) |
 
+---
+
+## Round 4 — Succinct Data Structures, 64-Byte OR-Reduce Validation & Dietz Bit-Arithmetic (`Z1–Z3`, `std/core/succinct_sparse.al`)
+
+| ID | Mathematical Structure | `-O3` C Baseline | Prototype | Speedup / Size | Verdict |
+| --- | --- | ---: | ---: | ---: | --- |
+| **Z2** | **64-Byte OR-Reduce NEON UTF-8 ASCII Validity Proof** (`vmaxvq_u8(v0|v1|v2|v3) < 0x80`, `32 MiB`) | `13.24 ms` | **`0.56 ms` (`59.8 GB/s`)** | **`23.61x`** | **BREAKTHROUGH** (fast path for `std/text/utf8.al`) |
+| **Z1** | **Jacobson Succinct Rank1 Compressed Sparse `Optional<u64>`** (`4M` slots @ 5% density, `8M` random lookups) | `26.76 ms` (`64 MiB`) | **`7.93 ms` (`2.4 MiB`)** | **`3.37x` & `26.7x` less RAM** | **SHIPPED (`std/core/succinct_sparse.al`)** |
+| **Z3** | **Dietz Midpoint `floor((a+b)/2) === (a&b) + ((a^b)>>1)`** (`u32` `vhaddq_u32`, `16M`) | `2.20 ms` | `2.12 ms` | `1.04x` | **Honest note:** Clang auto-emits `uhadd` for widened `u32`; Dietz shines for **`u64` midpoint without `u128`** (`SuccinctSparse64.midpointU64`) |
+
+---
+
+## Phase-2 Compiler Red-TDD Targets (`W15–W18`, `scripts/test_theory_redtdd.sh`)
+
+Following the `14/14` completion of `W1–W14` (`7eb612bd` + `322dd798`), the 4 highest-ROI zero-SIMD algebraic rewrites are now executable Red-TDD compiler contracts in `fixtures/verify/pco/15..18*.al` + `scripts/test_theory_redtdd.sh`:
+- **`W15` (`15_pow2_invariant_mod.al` — `T4c`, `4.78x`)**: Runtime power-of-two `x % cap -> x & (cap - 1)` (`0` `urem`).
+- **`W16` (`16_galois_bounded_mod.al` — `T2a`, `2.95x`)**: Galois bounded runtime `(a + b) % m -> (s >= m ? s - m : s)` (`0` `urem`).
+- **`W17` (`17_hensel_divisible.al` — `U5`, `1.82x`)**: Hoisted Hensel 2-adic inverse for runtime odd `xs[i] % d == 0` (`0` loop `urem`).
+- **`W18` (`18_ascii_bitset_pred.al` — `T3`, `2.02x`)**: 128-bit information-theoretic ASCII bitset predicate (`<= 3` `icmp` ops).
+
+
 

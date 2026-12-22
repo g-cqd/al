@@ -1,6 +1,6 @@
 /// Semantic umbrella module for `al.std.core` — exposes core protocols, numeric lattice, errors,
 /// literals, arenas, `RegionSlab`, MSHR 8-way `BatchLookup`, `EytzingerSearch`,
-/// `RadixRangeSearch`, and `NichePackedU32`.
+/// `RadixRangeSearch`, `SuccinctSparse64`, and `NichePackedU32`.
 proven mod al.std.core
 
 use al.std.core.arena
@@ -15,3 +15,4 @@ use al.std.core.ops
 use al.std.core.protocols
 use al.std.core.radix_search
 use al.std.core.region_slab
+use al.std.core.succinct_sparse

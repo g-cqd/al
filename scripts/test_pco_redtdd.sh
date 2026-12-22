@@ -63,7 +63,9 @@ echo "Binary : $AL_BIN"
 echo ""
 
 echo "--- 1. Mandatory Soundness, Invariant-Spec, Lint & Runtime Parity Gates (W1-W14) ---"
-for f in "$ROOT"/fixtures/verify/pco/*.al; do
+for f in \
+    "$ROOT"/fixtures/verify/pco/0*.al \
+    "$ROOT"/fixtures/verify/pco/1[0-4]_*.al; do
     name="$(basename "$f")"
     if (cd "$ROOT" && "$AL_BIN" lint "$f" >/dev/null 2>&1) \
         && (cd "$ROOT" && "$AL_BIN" verify --auto "$f" >/dev/null 2>&1) \
