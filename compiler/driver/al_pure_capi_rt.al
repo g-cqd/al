@@ -297,7 +297,9 @@ pub struct PureCapiRt {
         PureCapiRtBuf.initRawBufExt(api, ct, splitDmp: (shardMode & 128) != 0)
         PureCapiRtBuf.initHeapBuf(api, ct, demoteAtomics: (shardMode & 64) != 0)
         PureCapiRt.initCallTrampolines(api, ct)
-        PureCapiRt.initConstantTime(api, ct, targetCode: (shardMode >> 4) & 3)
+        let rawTgt: u32 = (shardMode >> 4) & 3
+        let ctTgt: u32 = (rawTgt == 0 && Target.arch == .x86_64) ? 1 : rawTgt
+        PureCapiRt.initConstantTime(api, ct, targetCode: ctTgt)
         PureCapiRt.initSimd16AndBits(api, ct)
         PureCapiSimd.initSimd4(api, ct)
         PureCapiSimd2.initSimd2AndAes(api, ct)

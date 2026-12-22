@@ -159,7 +159,8 @@ pub struct PureCapiRtBuf {
             ca[0] = PureCapiRtCore.c1(api[25], ct[6])
             ca[1] = nBytes
             ca[2] = PureCapiRtCore.c3(api[24], ct[4], 3, 0)
-            ca[3] = PureCapiRtCore.c3(api[24], ct[4], 4098, 0)
+            let mmapFlags: u64 = Target.os == .linux ? 34 : 4098
+            ca[3] = PureCapiRtCore.c3(api[24], ct[4], mmapFlags, 0)
             ca[4] = PureCapiRtCore.c3(api[24], ct[4], 0xFFFF_FFFF, 0)
             ca[5] = PureCapiRtCore.c3(api[24], ct[5], 0, 0)
             let ptrV: u64 = PureCapiRtCore.c6(api[57], ct[19], mmTy, mmFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 6, empty)

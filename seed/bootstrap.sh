@@ -39,13 +39,19 @@ mkdir -p "$(dirname "$OUT")"
 
 echo "=== [4/4] Checking Stage-1 == Stage-2 bit-identical object fixed point ==="
 "$TMP/al_seed" build-obj -O3 --auto "$CLI_ENTRY" -o "$TMP/stage1.o"
+"$TMP/al_stage1" build-obj -O3 --auto "$CLI_ENTRY" -o "$TMP/stage1b.o"
 "$OUT" build-obj -O3 --auto "$CLI_ENTRY" -o "$TMP/stage2.o"
 H1="$(shasum -a 256 "$TMP/stage1.o" | awk '{print $1}')"
+H1B="$(shasum -a 256 "$TMP/stage1b.o" | awk '{print $1}')"
 H2="$(shasum -a 256 "$TMP/stage2.o" | awk '{print $1}')"
-echo "SHA-256(stage1.o) = $H1"
-echo "SHA-256(stage2.o) = $H2"
-if [ "$H1" != "$H2" ]; then
+echo "SHA-256(stage1.o  via al_seed)   = $H1"
+echo "SHA-256(stage1b.o via al_stage1) = $H1B"
+echo "SHA-256(stage2.o  via Stage-2)   = $H2"
+if [ "$H1" != "$H2" ] || [ "$H1B" != "$H2" ]; then
     echo "FAIL: Stage-1 != Stage-2 fixed point mismatch!" >&2
+    "$TMP/al_seed" emit-llvm --auto "$CLI_ENTRY" -o "$TMP/s0.ll" || true
+    "$OUT" emit-llvm --auto "$CLI_ENTRY" -o "$TMP/s2.ll" || true
+    diff -u "$TMP/s0.ll" "$TMP/s2.ll" | head -n 60 || true
     exit 1
 fi
 echo "PASS: Bootstrapped pure-al compiler -> $OUT (ZERO Swift, bit-identical SHA-256 $H2)"
