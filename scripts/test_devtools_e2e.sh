@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # End-to-End Adversarial DevTools, Post-RA CT Certifier & Whole-Program Atomic Demotion Gate Suite.
-# Tests: al cert-ct (clean + leakyDiv + leakySbox), al lsp (spaced JSON + escaped \n diagnostics),
+# Tests: al cert-ct + build-obj --cert-ct (clean + leakyDiv + leakySbox), al lsp 1.1 (spaced JSON,
+#        escaped \n, documentSymbol, semantic hover with /// doc, severity-1 syntax/parse error diags),
 #        al doc, al mutate, al format, and --whole-program single-thread vs multi-thread atomic demotion.
 set -euo pipefail
 
@@ -30,7 +31,7 @@ fail() {
 echo "=== al DevTools, Post-RA CT & Whole-Program E2E Suite ==="
 echo "Binary : $AL_BIN"
 
-# 1. al cert-ct on clean constant-time ARM64 object (CERTIFIED)
+# 1. al build-obj --cert-ct certifies clean constant-time ARM64 object in one step
 cat > "$TMP/ct_clean.al" <<'AL'
 sealed mod ct_clean
 pub fun ctSelect(_ cond: bool, _ a: u64, _ b: u64) -> u64
@@ -39,25 +40,24 @@ spec { effects constant_time, no_alloc, no_recursion } {
     ConstantTime.select<u64>(cond, a, b)
 }
 AL
-"$AL_BIN" build-obj -O3 "$TMP/ct_clean.al" -o "$TMP/ct_clean.o" >/dev/null
-if out="$("$AL_BIN" cert-ct "$TMP/ct_clean.o" 2>&1)" && printf '%s' "$out" | grep -q "CERTIFIED"; then
-    ok "1. al cert-ct certifies clean CT-6 + Blade sb + DIT ARM64 object"
+if out="$("$AL_BIN" build-obj -O3 --cert-ct "$TMP/ct_clean.al" -o "$TMP/ct_clean.o" 2>&1)" \
+    && printf '%s' "$out" | grep -q "CERTIFIED"; then
+    ok "1. al build-obj --cert-ct certifies clean CT-6 + Blade sb + DIT ARM64 object"
 else
-    fail "1. al cert-ct clean object failed: $out"
+    fail "1. al build-obj --cert-ct clean object failed: $out"
 fi
 
-# 2. al cert-ct rejects secret variable-latency udiv + missing DIT/barrier
+# 2. al build-obj --cert-ct fails closed on leaky secret variable-latency udiv (mask=27)
 cat > "$TMP/ct_div.al" <<'AL'
 mod ct_div
 pub fun leakyDiv(_ a: u64, _ b: u64) -> u64 { b == 0 ? 0 : (a / b) }
 AL
-"$AL_BIN" build-obj -O3 "$TMP/ct_div.al" -o "$TMP/ct_div.o" >/dev/null
 rc=0
-out="$("$AL_BIN" cert-ct "$TMP/ct_div.o" 2>&1)" || rc=$?
+out="$("$AL_BIN" build-obj -O3 --cert-ct "$TMP/ct_div.al" -o "$TMP/ct_div.o" 2>&1)" || rc=$?
 if [[ "$rc" -ne 0 ]] && printf '%s' "$out" | grep -q "REJECT mask=27"; then
-    ok "2. al cert-ct rejects leaky udiv + missing barrier/DIT (mask=27)"
+    ok "2. al build-obj --cert-ct rejects leaky udiv + missing barrier/DIT (mask=27)"
 else
-    fail "2. al cert-ct leaky udiv unexpected (rc=$rc): $out"
+    fail "2. al build-obj --cert-ct leaky udiv unexpected (rc=$rc): $out"
 fi
 
 # 3. al cert-ct rejects secret-indexed memory S-box load (mask=32 SECRET_MEM_INDEX)
@@ -111,7 +111,7 @@ else
     fail "6. al format -i changed canonical source or failed"
 fi
 
-# 7. al lsp live LSP 3.17 JSON-RPC session (spaced JSON + escaped \n + clean & dirty publishDiagnostics)
+# 7. al lsp 1.1 live LSP 3.17 JSON-RPC session: initialize, didOpen, documentSymbol, semantic hover, parse error diag, shutdown, exit
 if python3 - "$AL_BIN" <<'PY'
 import json, subprocess, sys
 
@@ -120,11 +120,25 @@ def frame(obj):
     body = json.dumps(obj).encode("utf-8")
     return f"Content-Length: {len(body)}\r\n\r\n".encode("ascii") + body
 
+clean_src = (
+    "mod demo\n"
+    "/// Adds two signed 32-bit integers.\n"
+    "pub fun addPair(_ a: i32, _ b: i32) -> i32 {\n"
+    "    a +% b\n"
+    "}\n"
+    "pub struct BoxedVal {\n"
+    "    pub let v: i32\n"
+    "}\n"
+)
+broken_src = "mod broken\npub fun bad( -> i32 {\n    1\n"
+
 msgs = b"".join([
     frame({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"processId": None, "rootUri": None, "capabilities": {}}}),
-    frame({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": "file:///tmp/clean.al", "languageId": "al", "version": 1, "text": "mod clean\npub fun ok() -> i32 { 42 }\n"}}}),
-    frame({"jsonrpc": "2.0", "id": 2, "method": "textDocument/hover", "params": {"textDocument": {"uri": "file:///tmp/clean.al"}, "position": {"line": 1, "character": 8}}}),
-    frame({"jsonrpc": "2.0", "id": 3, "method": "shutdown", "params": None}),
+    frame({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": "file:///tmp/demo.al", "languageId": "al", "version": 1, "text": clean_src}}}),
+    frame({"jsonrpc": "2.0", "id": 2, "method": "textDocument/documentSymbol", "params": {"textDocument": {"uri": "file:///tmp/demo.al"}}}),
+    frame({"jsonrpc": "2.0", "id": 3, "method": "textDocument/hover", "params": {"textDocument": {"uri": "file:///tmp/demo.al"}, "position": {"line": 2, "character": 10}}}),
+    frame({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": "file:///tmp/broken.al", "languageId": "al", "version": 1, "text": broken_src}}}),
+    frame({"jsonrpc": "2.0", "id": 4, "method": "shutdown", "params": None}),
     frame({"jsonrpc": "2.0", "method": "exit", "params": None}),
 ])
 
@@ -132,14 +146,16 @@ p = subprocess.run([al_bin, "lsp"], input=msgs, capture_output=True, timeout=10)
 out = p.stdout.decode("utf-8", errors="replace")
 assert p.returncode == 0, f"rc={p.returncode}"
 assert '"id":1' in out and '"al-pure-lsp"' in out, f"missing initialize: {out}"
-assert '"textDocument/publishDiagnostics"' in out and '"file:///tmp/clean.al"' in out, f"missing publishDiagnostics: {out}"
-assert '"id":2' in out and '"contents"' in out, f"missing hover: {out}"
-assert '"id":3' in out and '"result":null' in out, f"missing shutdown: {out}"
+assert '"textDocument/publishDiagnostics"' in out and '"file:///tmp/demo.al"' in out, f"missing clean diags: {out}"
+assert '"id":2' in out and '"addPair"' in out and '"BoxedVal"' in out, f"missing documentSymbol: {out}"
+assert '"id":3' in out and 'Adds two signed 32-bit integers.' in out, f"missing semantic hover doc: {out}"
+assert '"file:///tmp/broken.al"' in out and '"severity":1' in out, f"missing severity-1 parse error diag: {out}"
+assert '"id":4' in out and '"result":null' in out, f"missing shutdown: {out}"
 PY
 then
-    ok "7. al lsp 3.17 stdio JSON-RPC (initialize, didOpen->publishDiagnostics, hover, shutdown, exit)"
+    ok "7. al lsp 1.1 semantic JSON-RPC (documentSymbol, /// hover, severity-1 parse diag, clean diags)"
 else
-    fail "7. al lsp E2E session failed"
+    fail "7. al lsp 1.1 E2E session failed"
 fi
 
 # 8. --whole-program single-thread atomic demotion enabled (0 thread spawns proven)
