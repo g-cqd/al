@@ -1,12 +1,14 @@
 /// Semantic umbrella module for `al.std.core` — exposes core protocols, numeric lattice, errors,
-/// literals, arenas, `RegionSlab`, and MSHR 8-way `BatchLookup`.
+/// literals, arenas, `RegionSlab`, MSHR 8-way `BatchLookup`, `EytzingerSearch`, and `NichePackedU32`.
 proven mod al.std.core
 
 use al.std.core.arena
 use al.std.core.batch_lookup
 use al.std.core.error
+use al.std.core.eytzinger
 use al.std.core.floating_point
 use al.std.core.literals
+use al.std.core.niche_pack
 use al.std.core.numeric
 use al.std.core.ops
 use al.std.core.protocols

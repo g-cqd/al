@@ -17,6 +17,7 @@ fi
 EXAMPLES=(
     examples/hello-project/src/lib.al
     examples/stdlib_parity_demo.al
+    examples/frontier_perf_demo.al
     examples/ui_mini_counter.al
     examples/ui_calculator.al
     examples/ui_command_studio.al
@@ -69,6 +70,16 @@ if [[ -x "$TMP/stdlib_parity_demo" ]]; then
         PASS=$((PASS + 1))
     else
         printf "  [FAIL] %-36s (unexpected runtime output)\n" "examples/stdlib_parity_demo (exec)"
+        FAIL=$((FAIL + 1))
+    fi
+fi
+
+if [[ -x "$TMP/frontier_perf_demo" ]]; then
+    if "$TMP/frontier_perf_demo" | grep -q "frontier_perf_demo: ALL PASS"; then
+        printf "  [PASS] %-36s (runtime output verified)\n" "examples/frontier_perf_demo (exec)"
+        PASS=$((PASS + 1))
+    else
+        printf "  [FAIL] %-36s (unexpected runtime output)\n" "examples/frontier_perf_demo (exec)"
         FAIL=$((FAIL + 1))
     fi
 fi

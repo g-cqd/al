@@ -1,11 +1,12 @@
 /// Semantic umbrella module for `al.std.text` — exposes `String`, `ASCII`, `UTF8`, `UTF8Decoder`,
-/// `UnicodeCaseFold`, `LineDiff`, `GlobMatcher`, `StringInterner`, and `ByteScan`.
+/// `UnicodeCaseFold`, `LineDiff`, `GlobMatcher`, `StringInterner`, `LogScan`, and `ByteScan`.
 proven mod al.std.text
 
 use al.std.text.ascii
 use al.std.text.diff
 use al.std.text.glob
 use al.std.text.interner
+use al.std.text.log_scan
 use al.std.text.scan
 use al.std.text.string
 use al.std.text.string_builder
