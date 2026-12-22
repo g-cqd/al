@@ -142,13 +142,13 @@ pub struct JSONTapeWriter: Sendable {
 }
 
 test "JSONTapeWriter re-emits a document compactly with canonical escaping" {
-    var tape = Span<u64>(capacity: 64)
-    var stack = Span<u32>(capacity: 16)
+    var tape = Span<u64>(stack: 64)
+    var stack = Span<u32>(stack: 16)
     let doc: Span<u8> = " { \"a\" : [ 1 , 2.5e3 , \"x\\n\\u00e9\\u0001\" , true , null , { \"b\" : { } } ] , \"e\" : [ ] , \"f\" : false } "
     let r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 8)
-    var out = Span<u8>(capacity: 256)
-    var scratch = Span<u8>(capacity: 64)
-    var frames = Span<u64>(capacity: 16)
+    var out = Span<u8>(stack: 256)
+    var scratch = Span<u8>(stack: 64)
+    var frames = Span<u64>(stack: 16)
     let n: usize = JSONTapeWriter.write(doc, tape, count: (r & 0xFFFF_FFFF) as usize, &out, &scratch, &frames)
     let want: Span<u8> = "{\"a\":[1,2.5e3,\"x\\né\\u0001\",true,null,{\"b\":{}}],\"e\":[],\"f\":false}"
     expect((r >> 32) == 0)
@@ -157,18 +157,18 @@ test "JSONTapeWriter re-emits a document compactly with canonical escaping" {
 }
 
 test "JSONTapeWriter reports overflow instead of writing past its buffers" {
-    var tape = Span<u64>(capacity: 16)
-    var stack = Span<u32>(capacity: 8)
+    var tape = Span<u64>(stack: 16)
+    var stack = Span<u32>(stack: 8)
     let doc: Span<u8> = "[\"abcdef\",[1,2]]"
     let r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 4)
-    var small = Span<u8>(capacity: 6)
-    var scratch = Span<u8>(capacity: 32)
-    var frames = Span<u64>(capacity: 4)
+    var small = Span<u8>(stack: 6)
+    var scratch = Span<u8>(stack: 32)
+    var frames = Span<u64>(stack: 4)
     let overflowOut: usize = JSONTapeWriter.write(doc, tape, count: (r & 0xFFFF_FFFF) as usize, &small, &scratch, &frames)
-    var big = Span<u8>(capacity: 64)
-    var oneFrame = Span<u64>(capacity: 1)
+    var big = Span<u8>(stack: 64)
+    var oneFrame = Span<u64>(stack: 1)
     let overflowStack: usize = JSONTapeWriter.write(doc, tape, count: (r & 0xFFFF_FFFF) as usize, &big, &scratch, &oneFrame)
-    var tinyScratch = Span<u8>(capacity: 2)
+    var tinyScratch = Span<u8>(stack: 2)
     let overflowScratch: usize = JSONTapeWriter.write(doc, tape, count: (r & 0xFFFF_FFFF) as usize, &big, &tinyScratch, &frames)
     expect(overflowOut == small.count + 1)
     expect(overflowStack == big.count + 1)

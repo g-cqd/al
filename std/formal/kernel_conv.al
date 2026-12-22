@@ -122,8 +122,8 @@ pub struct MlttConv: Sendable {
 
 suite "MlttConv Definitional Equality & Universe Levels" {
     test "defEq equates identical sorts and beta-reduces identity application to its argument" {
-        var nodes = Span<u32>(capacity: 256)
-        var meta = Span<u32>(capacity: 8)
+        var nodes = Span<u32>(stack: 256)
+        var meta = Span<u32>(stack: 8)
         MlttTerm.initArena(maxNodes: 64, &meta)
         let s0: u32 = MlttTerm.mkNode(tag: TermTag.sort(), a: 0, b: 0, c: 0, &nodes, &meta)
         let s0Copy: u32 = MlttTerm.mkNode(tag: TermTag.sort(), a: 0, b: 0, c: 0, &nodes, &meta)

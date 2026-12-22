@@ -95,16 +95,16 @@ pub struct TLS13Schedule: Sendable {
 }
 
 test "Tls13Schedule derives traffic key/IV via HKDF-Expand-Label, builds RFC 8446 nonces & consumes linear witnesses" {
-    var sec = Span<u8>(capacity: 32)
+    var sec = Span<u8>(stack: 32)
     for i in 0..32 {
         sec[i] = (i +% 1) as u8
     }
-    var key32 = Span<u8>(capacity: 32)
-    var iv12 = Span<u8>(capacity: 12)
+    var key32 = Span<u8>(stack: 32)
+    var iv12 = Span<u8>(stack: 12)
     TLS13Schedule.deriveChaChaKeyAndIV(sec, &key32, &iv12)
 
-    var n0 = Span<u8>(capacity: 12)
-    var n1 = Span<u8>(capacity: 12)
+    var n0 = Span<u8>(stack: 12)
+    var n1 = Span<u8>(stack: 12)
     TLS13Schedule.buildRecordNonce(iv12, seq: 0, &n0)
     TLS13Schedule.buildRecordNonce(iv12, seq: 1, &n1)
 

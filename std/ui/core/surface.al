@@ -161,7 +161,7 @@ suite "al.std.ui.core.surface cross-platform CPU / Wayland wl_shm surface" {
         }
         let px: u32 = surface.pixelRGBA(x: 40, y: 30)
         let wl: u32 = surface.pixelWaylandARGB(x: 40, y: 30)
-        var row = Span<u32>(capacity: 80)
+        var row = Span<u32>(stack: 80)
         let copied: usize = surface.copyWaylandARGBRow(y: 30, &row)
         let m: FrameMetrics = surface.metrics()
         expect(drew1)

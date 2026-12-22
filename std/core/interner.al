@@ -149,16 +149,16 @@ pub struct ScratchPool: Sendable {
 }
 
 test "StringInterner deduplicates symbols and ScratchPool aligns and tracks high-water mark" {
-    var slab = Span<u8>(capacity: 128)
-    var slots = Span<u64>(capacity: 32)
-    var state = Span<usize>(capacity: 2)
+    var slab = Span<u8>(stack: 128)
+    var slots = Span<u64>(stack: 32)
+    var state = Span<usize>(stack: 2)
     StringInterner.reset(&slots, &state)
     let a: Span<u8> = "content-type"
     let b: Span<u8> = "host"
     let id1: usize = StringInterner.intern(&slab, &slots, &state, a, at: 0, length: a.count)
     let id2: usize = StringInterner.intern(&slab, &slots, &state, b, at: 0, length: b.count)
     let id3: usize = StringInterner.intern(&slab, &slots, &state, a, at: 0, length: a.count)
-    var pState = Span<usize>(capacity: 2)
+    var pState = Span<usize>(stack: 2)
     pState[0] = 0
     pState[1] = 0
     let o1: usize = ScratchPool.allocate(&pState, capacity: 256, bytes: 5, align: 8)

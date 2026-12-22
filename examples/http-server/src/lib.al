@@ -1,6 +1,6 @@
 /// Pure-`al` multi-threaded HTTP/1.1 loopback server powered by `al.std.http.*` (`proven`),
 /// linear [[TCPListener]]/[[TCPStream]], RFC 9110 `Clock.formatIMFFixdate`, and `async let`.
-mod http_server
+proven mod http_server
 
 use al.std.concurrency.atomic
 use al.std.http.server.server

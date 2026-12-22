@@ -200,10 +200,10 @@ pub struct JSONSchema: Sendable {
 }
 
 test "JSONSchema validates type, string code-point length, exact number range, bounds, required and enum" {
-    var tape = Span<u64>(capacity: 64)
-    var enumTape = Span<u64>(capacity: 16)
-    var stack = Span<u32>(capacity: 16)
-    var scratch = Span<u8>(capacity: 128)
+    var tape = Span<u64>(stack: 64)
+    var enumTape = Span<u64>(stack: 16)
+    var stack = Span<u32>(stack: 16)
+    var scratch = Span<u8>(stack: 128)
     let doc: Span<u8> = "{\"role\":\"admin\",\"score\":9.5,\"name\":\"caf\\u00e9\",\"tags\":[1,2]}"
     let _r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 8)
     let enumDoc: Span<u8> = "[\"user\",\"admin\"]"
@@ -223,4 +223,24 @@ test "JSONSchema validates type, string code-point length, exact number range, b
     expect(JSONSchema.checkRequired(doc, tape, object: 0, "role", &scratch))
     expect(!JSONSchema.checkRequired(doc, tape, object: 0, "missing", &scratch))
     expect(JSONSchema.checkScalarEnum(doc, tape, index: roleNode, enumDoc, enumTape, &scratch))
+}
+
+test "JSONSchema rejects out-of-range numbers, string lengths, container bounds & unknown enum values" {
+    var tape = Span<u64>(stack: 64)
+    var enumTape = Span<u64>(stack: 16)
+    var stack = Span<u32>(stack: 16)
+    var scratch = Span<u8>(stack: 128)
+    let doc: Span<u8> = #"{"role":"guest","score":10,"name":"hi","tags":[1,2,3]}"#
+    let _r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 8)
+    let enumDoc: Span<u8> = #"["user","admin"]"#
+    let _re: u64 = JSONTape.parse(enumDoc, length: enumDoc.count, &enumTape, &stack, maxDepth: 4)
+    let roleNode: usize = JSONQuery.member(doc, tape, object: 0, "role", length: 4, &scratch)
+    let scoreNode: usize = JSONQuery.member(doc, tape, object: 0, "score", length: 5, &scratch)
+    let nameNode: usize = JSONQuery.member(doc, tape, object: 0, "name", length: 4, &scratch)
+    let tagsNode: usize = JSONQuery.member(doc, tape, object: 0, "tags", length: 4, &scratch)
+
+    expect(!JSONSchema.checkScalarEnum(doc, tape, index: roleNode, enumDoc, enumTape, &scratch))
+    expect(!JSONSchema.checkNumberRange(doc, tape, index: scoreNode, "0", hasMin: true, exclusiveMin: false, "10", hasMax: true, exclusiveMax: true))
+    expect(!JSONSchema.checkStringLength(doc, tape, index: nameNode, minLen: 3, maxLen: 10, &scratch))
+    expect(!JSONSchema.checkContainerBounds(tape, index: tagsNode, expectedTag: 6, minCount: 1, maxCount: 2))
 }

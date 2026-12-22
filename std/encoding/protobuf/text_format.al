@@ -251,7 +251,7 @@ test "ProtoTextFormat tokenizes textproto with comments, emits fields, and valid
     let t4: ProtoTextToken = ProtoTextFormat.nextToken(src, from: t3.end, end: src.count)
     let t5: ProtoTextToken = ProtoTextFormat.nextToken(src, from: t4.end, end: src.count)
     let t6: ProtoTextToken = ProtoTextFormat.nextToken(src, from: t5.end, end: src.count)
-    var out = Span<u8>(capacity: 64)
+    var out = Span<u8>(stack: 64)
     var o: usize = ProtoTextFormat.writeIntField(&out, at: 0, "id", value: 42)
     let hi: Span<u8> = "hi"
     o = ProtoTextFormat.writeStringField(&out, at: o, "name", hi, length: 2)

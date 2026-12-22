@@ -148,13 +148,13 @@ pub struct TLS13KeySchedule: Sendable {
 
 test "TLS13KeySchedule + TLS13RecordLayer run full X25519MLKEM768 key schedule, Finished MAC, AES-GCM & ChaCha20 records + KeyUpdate" {
     // 1. Ephemeral X25519 ECDHE + simulated 32B ML-KEM-768 SS -> 64B X25519MLKEM768 hybrid shared secret
-    var cliPriv = Span<u8>(capacity: 32)
-    var srvPriv = Span<u8>(capacity: 32)
-    var cliPub = Span<u8>(capacity: 32)
-    var srvPub = Span<u8>(capacity: 32)
-    var xSSCli = Span<u8>(capacity: 32)
-    var xSSSrv = Span<u8>(capacity: 32)
-    var pqSS = Span<u8>(capacity: 32)
+    var cliPriv = Span<u8>(stack: 32)
+    var srvPriv = Span<u8>(stack: 32)
+    var cliPub = Span<u8>(stack: 32)
+    var srvPub = Span<u8>(stack: 32)
+    var xSSCli = Span<u8>(stack: 32)
+    var xSSSrv = Span<u8>(stack: 32)
+    var pqSS = Span<u8>(stack: 32)
     for i in 0..32 {
         cliPriv[i] = (i +% 11) as u8
         srvPriv[i] = (i +% 77) as u8
@@ -162,21 +162,21 @@ test "TLS13KeySchedule + TLS13RecordLayer run full X25519MLKEM768 key schedule, 
     }
     let kOk: bool = X25519.publicKey(cliPriv, &cliPub) && X25519.publicKey(srvPriv, &srvPub)
         && X25519.scalarMult(cliPriv, srvPub, &xSSCli) && X25519.scalarMult(srvPriv, cliPub, &xSSSrv)
-    var hybridSS = Span<u8>(capacity: 64)
+    var hybridSS = Span<u8>(stack: 64)
     TLS13KeySchedule.combineHybridPQ(pqSS, xSSCli, &hybridSS)
 
     // 2. Full RFC 8446 §7.1 key schedule: Early -> Handshake -> Finished MAC -> Master -> App Traffic
-    var early = Span<u8>(capacity: 32)
-    var hs = Span<u8>(capacity: 32)
-    var master = Span<u8>(capacity: 32)
-    var transcript = Span<u8>(capacity: 32)
-    var srvHsSec = Span<u8>(capacity: 32)
-    var appSec = Span<u8>(capacity: 32)
+    var early = Span<u8>(stack: 32)
+    var hs = Span<u8>(stack: 32)
+    var master = Span<u8>(stack: 32)
+    var transcript = Span<u8>(stack: 32)
+    var srvHsSec = Span<u8>(stack: 32)
+    var appSec = Span<u8>(stack: 32)
     SHA256.hash("TLS13-ClientHello-ServerHello", len: 29, &transcript)
     TLS13KeySchedule.deriveEarlySecret(&early)
     TLS13KeySchedule.deriveHandshakeSecret(early, hybridSS, sharedLength: 64, &hs)
     TLS13KeySchedule.deriveSecret(hs, "s hs traffic", labelLength: 12, transcript, &srvHsSec)
-    var finMac = Span<u8>(capacity: 32)
+    var finMac = Span<u8>(stack: 32)
     TLS13KeySchedule.computeFinishedMac(srvHsSec, transcript, &finMac)
     let finOk: bool = TLS13KeySchedule.verifyFinishedMac(srvHsSec, transcript, finMac)
     finMac[0] ^= 1
@@ -186,9 +186,9 @@ test "TLS13KeySchedule + TLS13RecordLayer run full X25519MLKEM768 key schedule, 
     TLS13KeySchedule.deriveSecret(master, "c ap traffic", labelLength: 12, transcript, &appSec)
 
     // 3. Seal & open TLS 1.3 record under BOTH AES-128-GCM and ChaCha20-Poly1305 + KeyUpdate rotation!
-    var key = Span<u8>(capacity: 32)
-    var iv = Span<u8>(capacity: 12)
-    var rec = Span<u8>(capacity: 256)
+    var key = Span<u8>(stack: 32)
+    var iv = Span<u8>(stack: 12)
+    var rec = Span<u8>(stack: 256)
     var ptOut = Span<u8>(capacity: 16_624)
     let msg: Span<u8> = "GET /tls13-pq HTTP/2\r\n"
 
@@ -197,7 +197,7 @@ test "TLS13KeySchedule + TLS13RecordLayer run full X25519MLKEM768 key schedule, 
     let aesOpen: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.aes128GcmSha256, key, iv, seq: 0, rec, recordLen: aesLen, &ptOut)
     let aesOk: bool = aesOpen.ok && aesOpen.contentType == 23 && aesOpen.plaintextLength == msg.count && ptOut[0] == 71 && ptOut[msg.count - 1] == 10
 
-    var nextSec = Span<u8>(capacity: 32)
+    var nextSec = Span<u8>(stack: 32)
     TLS13KeySchedule.updateTrafficSecret(appSec, &nextSec)
     TLS13KeySchedule.deriveTrafficKeys(nextSec, cipherSuite: TLS13Constants.chacha20Poly1305Sha256, &key, &iv)
     let ccLen: usize = TLS13RecordLayer.sealRecord(TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 0, contentType: TLS13Constants.contentApplicationData, msg, ptLen: msg.count, &rec)

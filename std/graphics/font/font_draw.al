@@ -144,7 +144,7 @@ pub struct FontDraw: Sendable {
 
 suite "FontDraw CodePoint & Unsigned Decimal Formatting" {
     test "formatCodePoint formats BMP and SMP scalars and formatU32 formats decimal ASCII" {
-        var out = Span<u8>(capacity: 12)
+        var out = Span<u8>(stack: 12)
         let n1: usize = FontDraw.formatCodePoint(0x0041, &out)
         expect(n1 == 6 && out[0] == 'U' && out[1] == '+' && out[4] == '4' && out[5] == '1')
         let n2: usize = FontDraw.formatCodePoint(0x1F600, &out)

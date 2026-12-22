@@ -150,7 +150,7 @@ pub struct HdrHistogram: Sendable {
 suite "HdrHistogram Log-Linear Precision & Coordinated Omission" {
     test "tracks exact low values and tight log-linear tail percentiles" {
         var buckets = Span<u64>(capacity: 512)
-        var meta = Span<u64>(capacity: 4)
+        var meta = Span<u64>(stack: 4)
         HdrHistogram.reset(&buckets, &meta)
         for i in 1..1001 {
             HdrHistogram.record(&buckets, &meta, value: i as u64)
@@ -167,7 +167,7 @@ suite "HdrHistogram Log-Linear Precision & Coordinated Omission" {
 
     test "recordCorrected backfills omitted requests under coordinated omission" {
         var buckets = Span<u64>(capacity: 512)
-        var meta = Span<u64>(capacity: 4)
+        var meta = Span<u64>(stack: 4)
         HdrHistogram.reset(&buckets, &meta)
         // Expected interval = 10 ms; one 50 ms stall omits 4 requests (40, 30, 20, 10 ms).
         HdrHistogram.recordCorrected(&buckets, &meta, value: 50, expectedInterval: 10)

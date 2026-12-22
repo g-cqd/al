@@ -262,7 +262,7 @@ test "HTTPProxy identifies hop-by-hop headers, negotiates Accept-Encoding, enfor
     let mask: u32 = HTTPProxy.parseAcceptEncoding(ae, start: 0, end: ae.count)
     let ctOk: Span<u8> = "Application/JSON; charset=utf-8"
     let ctSmuggle: Span<u8> = "application/json, text/plain"
-    var syncBuf = Span<u8>(capacity: 64)
+    var syncBuf = Span<u8>(stack: 64)
     let sn: usize = HTTPProxy.writeRequestSyncDigest(&syncBuf, at: 0, methodLen: 4, targetLen: 6, bodyLen: 128)
     expect(HTTPProxy.isHopByHopHeader(h1, start: 0, length: h1.count))
     expect(!HTTPProxy.isHopByHopHeader(h2, start: 0, length: h2.count))

@@ -179,13 +179,13 @@ pub struct PathOps: Sendable {
 }
 
 test "PathOps normalizes paths, detects traversal, extracts basename/ext, and computes exact edit distance" {
-    var out = Span<u8>(capacity: 64)
+    var out = Span<u8>(stack: 64)
     let raw: Span<u8> = "/usr//local/./bin/../lib/libal.so"
     let n: usize = PathOps.normalize(raw, length: raw.count, &out)
     let want: Span<u8> = "/usr/local/lib/libal.so"
     let base: usize = PathOps.basenameStart(out, length: n)
     let ext: usize = PathOps.extensionStart(out, length: n)
-    var row = Span<u32>(capacity: 16)
+    var row = Span<u32>(stack: 16)
     let s1: Span<u8> = "kitten"
     let s2: Span<u8> = "sitting"
     let dist: u32 = PathOps.editDistance(s1, aLen: s1.count, s2, bLen: s2.count, &row)

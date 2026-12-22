@@ -151,7 +151,7 @@ pub struct QUICWire: Sendable {
 }
 
 test "QuicWire matches RFC 9000 §16 test vectors (37, 15293, 494878333, 151288809941952652) & 3x anti-amplification" {
-    var b = Span<u8>(capacity: 16)
+    var b = Span<u8>(stack: 16)
     let l1: usize = QUICWire.encodeVariableInteger(&b, at: 0, 37)
     let d1: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(b, at: 0, limit: l1)
 

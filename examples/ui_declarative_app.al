@@ -7,7 +7,7 @@
 ///
 /// Build and run:
 ///   `al run examples/ui_declarative_app.al`
-mod examples.ui_declarative_app
+proven mod examples.ui_declarative_app
 
 use al.std.ui.controls.components
 use al.std.ui.core.theme

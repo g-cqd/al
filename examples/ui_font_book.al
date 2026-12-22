@@ -3,7 +3,7 @@
 /// Honors native display refresh rate (`NSScreen.maximumFramesPerSecond`, 120 Hz ProMotion / 60 Hz)
 /// with reverse-engineered AppKit scroll physics, SwiftUI `ScrollConfig` (`ScrollBounceBehavior`,
 /// `ScrollTargetBehavior`), direct 1:1 pointer & trackpad dragging, and L1-resident concentric corners.
-mod examples.ui_font_book
+proven mod examples.ui_font_book
 
 use al.std.graphics.font.font
 use al.std.graphics.font.font_discovery

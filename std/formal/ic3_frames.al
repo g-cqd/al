@@ -311,7 +311,7 @@ pub struct Ic3Frames: Sendable {
 
 suite "Ic3Frames Clause Pushing & Frame Propagation" {
     test "pushLit appends literals safely and rejects overflow cleanly" {
-        var query = Span<u32>(capacity: 4)
+        var query = Span<u32>(stack: 4)
         var qPos: Span<usize> = [0]
         expect(Ic3Frames.pushLit(2, &query, &qPos))
         expect(Ic3Frames.pushLit(5, &query, &qPos))

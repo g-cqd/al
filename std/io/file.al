@@ -291,7 +291,7 @@ suite "FileSystem Protocol (Linear File + Typed throws(IOError) & InMemoryFileSy
         let wrote: i64 = try wf.writeString("al-pure-posix", len: 13)
 
         let rf: File = try File.openRead(path: path)
-        var buf = Span<u8>(capacity: 32)
+        var buf = Span<u8>(stack: 32)
         let nread: i64 = try rf.readInto(&buf, len: 13)
 
         let missingCaught: bool = do {

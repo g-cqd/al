@@ -112,7 +112,7 @@ pub struct Endian: Sendable {
 }
 
 test "Endian load/store round-trip in both byte orders" {
-    var b = Span<u8>(capacity: 16)
+    var b = Span<u8>(stack: 16)
     let end: usize = Endian.storeLE64(&b, at: 0, 0x0102_0304_0506_0708)
     let le: bool = end == 8 && b[0] == 8 && b[7] == 1 && Endian.loadLE64(b, at: 0) == 0x0102_0304_0506_0708 && Endian.loadLE32(b, at: 0) == 0x0506_0708 && Endian.loadLE16(b, at: 6) == 0x0102
     let _e: usize = Endian.storeBE32(&b, at: 8, 0xDEAD_BEEF)

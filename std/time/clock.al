@@ -126,7 +126,7 @@ pub struct Clock: Sendable {
 }
 
 test "Clock.formatIMFFixdate formats Unix epoch and RFC 9110 example date exactly" {
-    var epochBuffer = Span<u8>(capacity: 32)
+    var epochBuffer = Span<u8>(stack: 32)
     let epochLength: usize = Clock.formatIMFFixdate(0, &epochBuffer)
     let expectedEpoch: Span<u8> = "Thu, 01 Jan 1970 00:00:00 GMT"
     var epochMatches: bool = epochLength == 29
@@ -136,7 +136,7 @@ test "Clock.formatIMFFixdate formats Unix epoch and RFC 9110 example date exactl
         }
     }
 
-    var sampleBuffer = Span<u8>(capacity: 32)
+    var sampleBuffer = Span<u8>(stack: 32)
     let sampleLength: usize = Clock.formatIMFFixdate(784_111_777, &sampleBuffer)
     let expectedSample: Span<u8> = "Sun, 06 Nov 1994 08:49:37 GMT"
     var sampleMatches: bool = sampleLength == 29

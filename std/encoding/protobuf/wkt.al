@@ -417,7 +417,7 @@ pub struct ProtoWKT: Sendable {
 test "ProtoWKT round-trips RFC 3339 Timestamps and Duration at epoch, leap year, and fractional precision" {
     let ts: Span<u8> = "2024-02-29T23:59:59.123Z"
     let parsed: ProtoTime = ProtoWKT.parseTimestamp(ts, length: ts.count)
-    var out = Span<u8>(capacity: 64)
+    var out = Span<u8>(stack: 64)
     let n: usize = ProtoWKT.formatTimestamp(seconds: parsed.seconds, nanos: parsed.nanos, &out)
     let dur: Span<u8> = "-12.5s"
     let pd: ProtoTime = ProtoWKT.parseDuration(dur, length: dur.count)

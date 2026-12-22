@@ -116,9 +116,9 @@ pub struct BufferPool: Sendable {
 }
 
 test "BufferPool acquires, releases, tracks peak watermark, and rejects double-free & exhaustion" {
-    var stack = Span<u32>(capacity: 4)
-    var inUse = Span<u8>(capacity: 4)
-    var ctrl = Span<u32>(capacity: 3)
+    var stack = Span<u32>(stack: 4)
+    var inUse = Span<u8>(stack: 4)
+    var ctrl = Span<u32>(stack: 3)
     BufferPool.initialize(&stack, &inUse, &ctrl, capacity: 4)
     let a: u32 = BufferPool.acquire(stack, &inUse, &ctrl, capacity: 4)
     let b: u32 = BufferPool.acquire(stack, &inUse, &ctrl, capacity: 4)

@@ -213,9 +213,9 @@ pub struct JSONRPC: Sendable {
 }
 
 test "JSONRPC classifies request, notification, result/error responses and rejects malformed envelopes" {
-    var tape = Span<u64>(capacity: 64)
-    var stack = Span<u32>(capacity: 16)
-    var scratch = Span<u8>(capacity: 64)
+    var tape = Span<u64>(stack: 64)
+    var stack = Span<u32>(stack: 16)
+    var scratch = Span<u8>(stack: 64)
     let req: Span<u8> = "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\",\"params\":{}}"
     let r1: u64 = JSONTape.parse(req, length: req.count, &tape, &stack, maxDepth: 8)
     let e1: JSONRPCEnvelope = JSONRPC.classify(req, tape, count: (r1 & 0xFFFF_FFFF) as usize, &scratch)
@@ -225,7 +225,7 @@ test "JSONRPC classifies request, notification, result/error responses and rejec
     let bad: Span<u8> = "{\"jsonrpc\":\"1.0\",\"id\":1,\"method\":\"x\"}"
     let r3: u64 = JSONTape.parse(bad, length: bad.count, &tape, &stack, maxDepth: 8)
     let e3: JSONRPCEnvelope = JSONRPC.classify(bad, tape, count: (r3 & 0xFFFF_FFFF) as usize, &scratch)
-    var errBuf = Span<u8>(capacity: 128)
+    var errBuf = Span<u8>(stack: 128)
     let errLen: usize = JSONRPC.writeError(&errBuf, id: 7, hasID: true, code: JSONRPCErrorCode.methodNotFound, message: "nope")
     let wantErr: Span<u8> = "{\"jsonrpc\":\"2.0\",\"id\":7,\"error\":{\"code\":-32601,\"message\":\"nope\"}}"
     expect(e1.kind == JSONRPCKind.request)

@@ -5,7 +5,7 @@
 ///
 /// Build and run:
 ///   `al run examples/ui_mini_counter.al`
-mod examples.ui_mini_counter
+proven mod examples.ui_mini_counter
 
 use al.std.ui.controls.components
 use al.std.ui.core.theme

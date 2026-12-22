@@ -10,7 +10,7 @@
 ///
 /// Build and run:
 ///   `al run examples/ui_workspace_app.al`
-mod examples.ui_workspace_app
+proven mod examples.ui_workspace_app
 
 use al.std.ui.controls.components
 use al.std.ui.controls.controls

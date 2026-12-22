@@ -393,7 +393,7 @@ pub struct QUICPacket: Sendable {
 
 test "QUICPacket matches official RFC 9001 Appendix A.1 Initial keys & protects/unprotects Short Header + STREAM frames" {
     // RFC 9001 Appendix A.1 DCID: 8394c8f03e515708
-    var dcid = Span<u8>(capacity: 8)
+    var dcid = Span<u8>(stack: 8)
     dcid[0]=0x83
     dcid[1]=0x94
     dcid[2]=0xc8
@@ -402,9 +402,9 @@ test "QUICPacket matches official RFC 9001 Appendix A.1 Initial keys & protects/
     dcid[5]=0x51
     dcid[6]=0x57
     dcid[7]=0x08
-    var cKey = Span<u8>(capacity: 16)
-    var cIv = Span<u8>(capacity: 12)
-    var cHp = Span<u8>(capacity: 16)
+    var cKey = Span<u8>(stack: 16)
+    var cIv = Span<u8>(stack: 12)
+    var cHp = Span<u8>(stack: 16)
     QUICPacket.deriveInitialKeys(dcid, dcidLen: 8, forClient: true, &cKey, &cIv, &cHp)
     // RFC 9001 A.1 Client Initial key: 1f369613dd76d5467730efcbe3b1a22d
     // RFC 9001 A.1 Client Initial iv:  fa044b2f42a3fd3b46fb255c
@@ -414,10 +414,10 @@ test "QUICPacket matches official RFC 9001 Appendix A.1 Initial keys & protects/
     let hpOk: bool = cHp[0] == 0x9f && cHp[1] == 0x50 && cHp[14] == 0xed && cHp[15] == 0xd2
 
     // Protect + unprotect Short-Header 1-RTT packet carrying a STREAM frame
-    var frameBuf = Span<u8>(capacity: 128)
+    var frameBuf = Span<u8>(stack: 128)
     let data: Span<u8> = "hello-quic-v1!"
     let fLen: usize = QUICPacket.encodeStreamFrame(&frameBuf, at: 0, streamId: 4, streamOffset: 0, data, dataLen: data.count, fin: true)
-    var pkt = Span<u8>(capacity: 256)
+    var pkt = Span<u8>(stack: 256)
     let pLen: usize = QUICPacket.protectShortPacket(cKey, cIv, cHp, dcid, dcidLen: 8, packetNumber: 42, frameBuf, payloadLen: fLen, &pkt)
     var decPayload = Span<u8>(capacity: 1500)
     let opened: QUICPacketOpenResult = QUICPacket.unprotectShortPacket(cKey, cIv, cHp, dcidLen: 8, pkt, packetLen: pLen, &decPayload)
@@ -440,7 +440,7 @@ test "QUICPacket matches official RFC 9001 Appendix A.1 Initial keys & protects/
     )
 
     // RFC 9001 §6.6: at the AES-GCM confidentiality limit the packet is refused (key update required).
-    var limitPkt = Span<u8>(capacity: 256)
+    var limitPkt = Span<u8>(stack: 256)
     let atLimit: usize = QUICPacket.protectShortPacket(cKey, cIv, cHp, dcid, dcidLen: 8, packetNumber: 8_388_608, frameBuf, payloadLen: fLen, &limitPkt)
 
     // Tampered packet MUST fail authentication and wipe decPayload!

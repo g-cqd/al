@@ -53,14 +53,14 @@ pub linear struct JSONEncoder {
         if self.depth < 64 {
             let bit: u64 = (1 as u64) << (self.depth as u64)
             self.hasItemMask &= ~bit
+            self.depth +%= 1
         }
-        let next: u32 = self.depth < 64 ? (self.depth +% 1) : 64
-        self.depth = next
     }
 
     private mutating fun popContainer(_ closeByte: u8) {
-        let prev: u32 = self.depth > 0 ? (self.depth -% 1) : 0
-        self.depth = prev
+        if self.depth > 0 {
+            self.depth -%= 1
+        }
         self.out.appendByte(closeByte)
     }
 
@@ -128,9 +128,8 @@ pub linear struct JSONEncoder {
         if self.depth < 64 {
             let bit: u64 = (1 as u64) << (self.depth as u64)
             self.hasItemMask &= ~bit
+            self.depth +%= 1
         }
-        let next: u32 = self.depth < 64 ? (self.depth +% 1) : 64
-        self.depth = next
     }
 
     /// Emits a named nested array header `"key":[` (pair with `endArray()`).
@@ -140,9 +139,8 @@ pub linear struct JSONEncoder {
         if self.depth < 64 {
             let bit: u64 = (1 as u64) << (self.depth as u64)
             self.hasItemMask &= ~bit
+            self.depth +%= 1
         }
-        let next: u32 = self.depth < 64 ? (self.depth +% 1) : 64
-        self.depth = next
     }
 
     /// Appends a signed integer element to the current JSON array.

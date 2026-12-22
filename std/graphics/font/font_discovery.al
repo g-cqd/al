@@ -407,7 +407,7 @@ suite "SystemFontIndex macOS font discovery" {
             idx.release()
         }
         let fams: u32 = idx.familyCount()
-        var nameBuf = Span<u8>(capacity: 128)
+        var nameBuf = Span<u8>(stack: 128)
         let nameLen: usize = idx.familyName(0, &nameBuf)
         expect(fams > 5)
         expect(idx.faceCount(familyIdx: 0) >= 1)

@@ -286,3 +286,19 @@ test "SSECodec prevents injection & splits multiline data; SupervisionTree & Sea
     expect(gen2Done)
     expect(nextReloadOk)
 }
+
+test "SSECodec rejects CR & NUL injection while SupervisionTree oneForOne isolates single child" {
+    var out = Span<u8>(stack: 256)
+    expect(SSECodec.encodeEvent(&out, "ok", eventLen: 2, "bad\rid", idLen: 6, "hi", dataLen: 2) == 0)
+    var nulName = Span<u8>(stack: 3)
+    nulName[0] = 'a'
+    nulName[1] = 0
+    nulName[2] = 'b'
+    expect(SSECodec.encodeEvent(&out, nulName, eventLen: 3, "1", idLen: 1, "payload", dataLen: 7) == 0)
+
+    var ofo = SupervisionTree(strategy: SupervisionStrategy.oneForOne, childCount: 4, maxRestarts: 2, periodNs: 1000, nowNs: 0)
+    expect(ofo.restartMaskOnCrash(failedChild: 2, nowNs: 10) == 4)
+    expect(ofo.restartMaskOnCrash(failedChild: 0, nowNs: 20) == 1)
+    expect(ofo.restartMaskOnCrash(failedChild: 1, nowNs: 30) == 0)
+    expect(ofo.restartMaskOnCrash(failedChild: 1, nowNs: 1500) == 2)
+}

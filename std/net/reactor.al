@@ -347,7 +347,7 @@ test "KqueueReactor accepts and echoes loopback TCP via raw Span<u8> syscalls" {
     var succeeded = false
     do {
         let reactor: KqueueReactor = try KqueueReactor()
-        var boundPort = Span<u32>(capacity: 1)
+        var boundPort = Span<u32>(stack: 1)
         let listenFileDescriptor: i32 = try Reactor.listenLoopback(port: 0, backlog: 64, &boundPort)
         defer {
             Reactor.closeFileDescriptor(listenFileDescriptor)
@@ -358,7 +358,7 @@ test "KqueueReactor accepts and echoes loopback TCP via raw Span<u8> syscalls" {
             defer {
                 Reactor.closeFileDescriptor(clientFileDescriptor)
             }
-            var events = Span<u8>(capacity: 256)
+            var events = Span<u8>(stack: 256)
             let acceptReady: i32 = try reactor.poll(&events, maximumEvents: 8, timeoutMilliseconds: 500)
             let serverFileDescriptor: i32 = Reactor.acceptNonblocking(listenFileDescriptor)
             defer {
@@ -369,7 +369,7 @@ test "KqueueReactor accepts and echoes loopback TCP via raw Span<u8> syscalls" {
                 let payload: Span<u8> = "PING"
                 let sentCount: i64 = Reactor.sendSpan(clientFileDescriptor, payload, length: 4)
                 let readReady: i32 = try reactor.poll(&events, maximumEvents: 8, timeoutMilliseconds: 500)
-                var receiveBuffer = Span<u8>(capacity: 16)
+                var receiveBuffer = Span<u8>(stack: 16)
                 let receivedCount: i64 = Reactor.receiveSpan(serverFileDescriptor, &receiveBuffer, length: 16)
                 succeeded = sentCount == 4 && readReady >= 1 && Reactor.eventUserData(events, index: 0) == 200
                     && receivedCount == 4 && receiveBuffer[0] == 80 && receiveBuffer[3] == 71

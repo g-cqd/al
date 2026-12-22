@@ -378,7 +378,7 @@ test "FieldValidation validates IPv6 Host, rejects bad port, matches absolute-fo
     let invalidPort: Span<u8> = "a:99999"
     let conn: Span<u8> = "keep-alive, close"
     let absoluteURI: Span<u8> = "http://x.com/p"
-    var combo = Span<u8>(capacity: 32)
+    var combo = Span<u8>(stack: 32)
     for i in 0..14 {
         combo[i] = absoluteURI[i]
     }

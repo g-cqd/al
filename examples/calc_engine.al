@@ -2,7 +2,7 @@
 ///
 /// Action IDs: `0..9` digits, `10` `.`, `11..14` `+ - * /`, `15` `=`, `16` `AC/C`,
 /// `17` `+/-`, `18` `%`, `19` backspace.
-mod examples.calc_engine
+proven mod examples.calc_engine
 
 pub struct CalcEngine {
     pub var value: f64

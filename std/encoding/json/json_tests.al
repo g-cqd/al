@@ -6,8 +6,8 @@ use al.std.encoding.json.json
 use al.std.encoding.json.json_string
 
 test "JSONTape accepts valid RFC 8259 documents and indexes members in one pass" {
-    var tape = Span<u64>(capacity: 64)
-    var stack = Span<u32>(capacity: 16)
+    var tape = Span<u64>(stack: 64)
+    var stack = Span<u32>(stack: 16)
     let doc: Span<u8> = #"{"a":1,"body":"hi\n","n":[1,2.5,{"x":null}],"t":true,"f":false,"e":-0.5e+3}"#
     let r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 8)
     let count = (r & 0xFFFF_FFFF) as usize
@@ -35,8 +35,8 @@ test "JSONTape accepts valid RFC 8259 documents and indexes members in one pass"
 }
 
 test "JSONTape rejects malformed JSON, bad escapes, invalid UTF-8 and over-deep nesting" {
-    var tape = Span<u64>(capacity: 64)
-    var stack = Span<u32>(capacity: 16)
+    var tape = Span<u64>(stack: 64)
+    var stack = Span<u32>(stack: 16)
     let invalid: u64 = JSONStatus.invalid
     var all = true
     let docs: Span<u8> = "{"
@@ -71,7 +71,7 @@ test "JSONTape rejects malformed JSON, bad escapes, invalid UTF-8 and over-deep 
     all = all && (JSONTape.parse(bad13, length: bad13.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
     all = all && (JSONTape.parse(bad14, length: bad14.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
     // overlong UTF-8 (C0 80) inside a string is rejected by the RFC 3629 validator
-    var utf = Span<u8>(capacity: 8)
+    var utf = Span<u8>(stack: 8)
     utf[0] = '"'
     utf[1] = 0xC0
     utf[2] = 0x80
@@ -89,13 +89,13 @@ test "JSONTape rejects malformed JSON, bad escapes, invalid UTF-8 and over-deep 
 }
 
 test "JSONString decodes escapes and surrogate pairs and re-escapes control characters" {
-    var out = Span<u8>(capacity: 64)
+    var out = Span<u8>(stack: 64)
     let src: Span<u8> = #"a\n\u00e9\ud83d\ude00\"b"#
     let n: usize = JSONString.unescape(src, start: 0, end: src.count, &out)
     // 'a' LF U+00E9(C3 A9) U+1F600(F0 9F 98 80) '"' 'b'
     let decoded: bool = n == 10 && out[0] == 'a' && out[1] == '\n' && out[2] == 0xC3 && out[3] == 0xA9
         && out[4] == 0xF0 && out[5] == 0x9F && out[6] == 0x98 && out[7] == 0x80 && out[8] == '"' && out[9] == 'b'
-    var enc = Span<u8>(capacity: 64)
+    var enc = Span<u8>(stack: 64)
     let raw: Span<u8> = "x\"\\\n\t"
     let m: usize = JSONString.appendEscaped(&enc, at: 0, raw, length: raw.count)
     let encoded: bool = m == 9 && enc[0] == 'x' && enc[1] == '\\' && enc[2] == '"' && enc[3] == '\\' && enc[4] == '\\' && enc[5] == '\\' && enc[6] == 'n' && enc[7] == '\\' && enc[8] == 't'
@@ -107,8 +107,8 @@ test "JSONString decodes escapes and surrogate pairs and re-escapes control char
 }
 
 test "regression: lone and mis-ordered surrogate escapes are rejected, valid pairs and a leading BOM are accepted" {
-    var tape = Span<u64>(capacity: 32)
-    var stack = Span<u32>(capacity: 16)
+    var tape = Span<u64>(stack: 32)
+    var stack = Span<u32>(stack: 16)
     let invalid: u64 = JSONStatus.invalid
     let loneHigh: Span<u8> = #"["\uD800"]"#
     let loneLow: Span<u8> = #"["\uDC00"]"#
@@ -126,7 +126,7 @@ test "regression: lone and mis-ordered surrogate escapes are rejected, valid pai
     ok = ok && (JSONTape.parse(highThenNonLow, length: highThenNonLow.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
     ok = ok && (JSONTape.parse(loneInKey, length: loneInKey.count, &tape, &stack, maxDepth: 8) >> 32) == invalid
     ok = ok && (JSONTape.parse(pair, length: pair.count, &tape, &stack, maxDepth: 8) >> 32) == JSONStatus.ok
-    var bom = Span<u8>(capacity: 8)
+    var bom = Span<u8>(stack: 8)
     bom[0] = 0xEF
     bom[1] = 0xBB
     bom[2] = 0xBF
@@ -143,7 +143,7 @@ test "regression: lone and mis-ordered surrogate escapes are rejected, valid pai
 }
 
 test "regression: control characters escape as AemiJSON does - b and f short forms, other controls as u00xx, DEL and non-ASCII verbatim" {
-    var src = Span<u8>(capacity: 8)
+    var src = Span<u8>(stack: 8)
     src[0] = 8
     src[1] = 12
     src[2] = 1
@@ -151,7 +151,7 @@ test "regression: control characters escape as AemiJSON does - b and f short for
     src[4] = 127
     src[5] = 0xC3
     src[6] = 0xA9
-    var out = Span<u8>(capacity: 64)
+    var out = Span<u8>(stack: 64)
     let n: usize = JSONString.appendEscaped(&out, at: 0, src, length: 7)
     // \b \f \u0001 \u001f DEL é
     expect(n == 2 + 2 + 6 + 6 + 1 + 2)

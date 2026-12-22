@@ -217,14 +217,14 @@ pub struct CSV: Sendable {
 
 test "CSV parses quoted, escaped-quote, multiline and empty fields and round-trips RFC 4180 output" {
     let row: Span<u8> = "a,\"b,\"\"c\"\"\",d\r\n"
-    var f = Span<u8>(capacity: 32)
+    var f = Span<u8>(stack: 32)
     let f1: CSVField = CSV.nextField(row, from: 0, end: row.count, delimiter: ',', &f)
     let ok1: bool = f1.status == CSVStatus.field && f1.length == 1 && f[0] == 'a'
     let f2: CSVField = CSV.nextField(row, from: f1.nextOffset, end: row.count, delimiter: ',', &f)
     let ok2: bool = f2.status == CSVStatus.field && f2.length == 5 && Bytes.equals(f, at: 0, len: 5, #"b,"c""#)
     let f3: CSVField = CSV.nextField(row, from: f2.nextOffset, end: row.count, delimiter: ',', &f)
     let ok3: bool = f3.status == CSVStatus.endOfRow && f3.length == 1 && f[0] == 'd' && f3.nextOffset == row.count
-    var out = Span<u8>(capacity: 32)
+    var out = Span<u8>(stack: 32)
     let val: Span<u8> = #"b,"c""#
     let w: usize = CSV.writeField(&out, at: 0, val, length: val.count, delimiter: ',')
     expect(ok1)

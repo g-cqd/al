@@ -323,4 +323,16 @@ suite "std.formal.lrat — Verified Linear-Time O(|proof|) LRAT UNSAT Checker" {
         expect(rejDel)
         expect(rejForge)
     }
+
+    test "rejects empty proof, numVars==0 & proof without empty-clause derivation fail-closed" {
+        var cnf: Span<u32> = [2, 0, 3, 0, 0, 0]
+        var offsets: Span<u32> = [0, 0, 0, 0]
+        let emptyProof: Span<u32> = [0]
+        expect(!LratChecker.verifyUnsat(&cnf, origCnfLen: 4, &offsets, emptyProof, proofLen: 0, numVars: 1))
+        expect(!LratChecker.verifyUnsat(&cnf, origCnfLen: 4, &offsets, emptyProof, proofLen: 1, numVars: 0))
+
+        // Proof derives a non-empty clause (3: lit 2) without ever deriving the empty clause []
+        let incomplete: Span<u32> = [3, 2, 0, 1, 0]
+        expect(!LratChecker.verifyUnsat(&cnf, origCnfLen: 4, &offsets, incomplete, proofLen: 5, numVars: 1))
+    }
 }

@@ -207,15 +207,15 @@ pub struct TLS13RecordLayer: Sendable {
 }
 
 test "TLS13RecordLayer seals and opens AES-128-GCM and ChaCha20-Poly1305 records, rejects tampering and bad suites" {
-    var key = Span<u8>(capacity: 32)
-    var iv = Span<u8>(capacity: 12)
+    var key = Span<u8>(stack: 32)
+    var iv = Span<u8>(stack: 12)
     for i in 0..32 {
         key[i] = (i +% 3) as u8
     }
     for i in 0..12 {
         iv[i] = (i +% 7) as u8
     }
-    var rec = Span<u8>(capacity: 256)
+    var rec = Span<u8>(stack: 256)
     var ptOut = Span<u8>(capacity: 16_624)
     let msg: Span<u8> = "GET /record HTTP/1.1\r\n"
 
@@ -241,31 +241,31 @@ test "TLS13RecordLayer seals and opens AES-128-GCM and ChaCha20-Poly1305 records
 }
 
 test "AL-SEC-12: branchless stripInnerPadding handles RFC 8446 §5.4 zero padding and rejects all-zero inner plaintext" {
-    var key = Span<u8>(capacity: 32)
-    var iv = Span<u8>(capacity: 12)
-    var nonce = Span<u8>(capacity: 12)
+    var key = Span<u8>(stack: 32)
+    var iv = Span<u8>(stack: 12)
+    var nonce = Span<u8>(stack: 12)
     for i in 0..32 { key[i] = (i +% 11) as u8 }
     for i in 0..12 { iv[i] = (i +% 5) as u8 }
     TLS13Schedule.buildRecordNonce(iv, seq: 0, &nonce)
 
     // Build an authenticated TLS 1.3 record with 4 bytes plaintext ("ping"), contentType=23, and 7 bytes of 0x00 padding.
     let innerLen: usize = 12
-    var inner = Span<u8>(capacity: 12)
+    var inner = Span<u8>(stack: 12)
     inner[0] = 'p'
     inner[1] = 'i'
     inner[2] = 'n'
     inner[3] = 'g'
     inner[4] = TLS13Constants.contentApplicationData
-    var aad = Span<u8>(capacity: 5)
+    var aad = Span<u8>(stack: 5)
     aad[0] = TLS13Constants.contentApplicationData
     aad[1] = 0x03
     aad[2] = 0x03
     aad[3] = 0x00
     aad[4] = (innerLen +% 16) as u8
-    var ct = Span<u8>(capacity: 12)
-    var tag = Span<u8>(capacity: 16)
+    var ct = Span<u8>(stack: 12)
+    var tag = Span<u8>(stack: 16)
     AES128GCM.seal(key, nonce, aad, aadLen: 5, inner, ptLen: innerLen, &ct, &tag)
-    var rec = Span<u8>(capacity: 40)
+    var rec = Span<u8>(stack: 40)
     for i in 0..5 { rec[i] = aad[i] }
     for i in 0..innerLen { rec[5 +% i] = ct[i] }
     for i in 0..16 { rec[5 +% innerLen +% i] = tag[i] }
@@ -273,7 +273,7 @@ test "AL-SEC-12: branchless stripInnerPadding handles RFC 8446 §5.4 zero paddin
     let padded: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.aes128GcmSha256, key, iv, seq: 0, rec, recordLen: 5 +% innerLen +% 16, &ptOut)
 
     // All-zero inner plaintext (missing contentType byte) must fail closed and wipe ptOut.
-    var zeroInner = Span<u8>(capacity: 12)
+    var zeroInner = Span<u8>(stack: 12)
     TLS13Schedule.buildRecordNonce(iv, seq: 1, &nonce)
     AES128GCM.seal(key, nonce, aad, aadLen: 5, zeroInner, ptLen: innerLen, &ct, &tag)
     for i in 0..innerLen { rec[5 +% i] = ct[i] }

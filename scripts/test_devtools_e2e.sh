@@ -380,6 +380,52 @@ else
     fail "13. Wave 1 auto-derive / compound ops / b-string failed lint/verify/test"
 fi
 
+# 14. Formal Verification Soundness: al verify MUST reject liar postconditions & broken struct invariants!
+cat > "$TMP/liar_spec.al" <<'AL'
+proven mod liar_spec
+pub fun badPost(x: u64) -> u64
+spec {
+    effects no_alloc, no_recursion
+    requires x >= 0 && x <= 10
+    ensures result >= 20
+} {
+    x +% 1
+}
+AL
+cat > "$TMP/broken_inv.al" <<'AL'
+proven mod broken_inv
+pub struct BadCounter {
+    private var n: u64
+    invariant { self.n <= 10 }
+    pub init() { BadCounter(n: 0) }
+    pub mutating fun overflow() {
+        self.n = self.n +% 20
+    }
+}
+AL
+cat > "$TMP/sound_ok.al" <<'AL'
+proven mod sound_ok
+pub struct GoodCounter {
+    private var n: u64
+    invariant { self.n <= 10 }
+    pub init() { GoodCounter(n: 0) }
+    pub mutating fun inc() {
+        let next: u64 = self.n < 10 ? (self.n +% 1) : 10
+        self.n = next
+    }
+}
+AL
+rc_liar=0
+(cd "$ROOT" && "$AL_BIN" verify --auto "$TMP/liar_spec.al" >/dev/null 2>&1) || rc_liar=$?
+rc_inv=0
+(cd "$ROOT" && "$AL_BIN" verify --auto "$TMP/broken_inv.al" >/dev/null 2>&1) || rc_inv=$?
+if [[ "$rc_liar" -ne 0 ]] && [[ "$rc_inv" -ne 0 ]] \
+    && (cd "$ROOT" && "$AL_BIN" verify --auto "$TMP/sound_ok.al" >/dev/null 2>&1); then
+    ok "14. al verify soundness: rejects liar ensures (rc=$rc_liar) & broken invariant (rc=$rc_inv), certifies valid invariant"
+else
+    fail "14. al verify soundness check failed (rc_liar=$rc_liar rc_inv=$rc_inv)"
+fi
+
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]

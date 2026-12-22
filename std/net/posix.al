@@ -206,7 +206,7 @@ pub struct POSIXNet: Sendable {
 }
 
 test "POSIXNet loopback sockaddr encode/decode round-trip" {
-    var address = Span<u8>(capacity: 16)
+    var address = Span<u8>(stack: 16)
     POSIXNet.encodeLoopback(&address, port: 8080)
     expect(POSIXNet.decodePort(address) == 8080)
     expect(address[4] == 127)

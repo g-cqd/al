@@ -7,7 +7,7 @@
 ///
 /// Build and run:
 ///   `al run examples/ui_calculator.al`
-mod examples.ui_calculator
+proven mod examples.ui_calculator
 
 use al.std.graphics.font.font
 use al.std.graphics.font.font_io

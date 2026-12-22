@@ -129,7 +129,7 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
         let v4a = Simd4<u32>.make(10, 20, 30, 40)
         let v4b = Simd4<u32>.splat(5)
         let v4sum: Simd4<u32> = v4a.add(v4b)
-        var out4 = Span<u32>(capacity: 4)
+        var out4 = Span<u32>(stack: 4)
         v4sum.store(&out4, at: 0)
         let reloaded = Simd4<u32>.load(out4, at: 0)
         let wordsA: Span<u64> = [10, 11, 12, 13]
@@ -149,7 +149,7 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
         let c = Simd4<f32>.splat(0.5)
         // fma: [2.5, 4.5, 6.5, 8.5] => sum = 22.0
         let fmaResult: Simd4<f32> = a.fma(b, c)
-        var buf = Span<f32>(capacity: 4)
+        var buf = Span<f32>(stack: 4)
         fmaResult.store(&buf, at: 0)
         let reloaded = Simd4<f32>.load(buf, at: 0)
         expect(reloaded.lane(0) == 2.5)
@@ -158,7 +158,7 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
     }
 
     test "dual-body target(scalar|neon) xorFoldBytes matches across arbitrary lengths" {
-        var buf = Span<u8>(capacity: 53)
+        var buf = Span<u8>(stack: 53)
         var expected: u8 = 0
         for i in 0..53 {
             let v = ((i *% 73 +% 19) & 0xFF) as u8

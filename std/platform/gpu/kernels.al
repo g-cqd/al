@@ -42,9 +42,9 @@ pub struct GPUKernels: Sendable {
 
 suite "GPUKernels" {
     test "vec_add_u32 and fma_u32 scalar reference specifications" {
-        var a = Span<u32>(capacity: 4)
-        var b = Span<u32>(capacity: 4)
-        var out = Span<u32>(capacity: 4)
+        var a = Span<u32>(stack: 4)
+        var b = Span<u32>(stack: 4)
+        var out = Span<u32>(stack: 4)
         for i in 0..4 {
             a[i] = (i as u32) + 1
             b[i] = ((i as u32) + 1) * 10

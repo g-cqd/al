@@ -252,7 +252,7 @@ pub struct ByteScan: Sendable {
 
 suite "al.std.text.scan SWAR and Simd16<u8> high-performance byte scanners" {
     test "Simd16 findByte, findAny4, skipSpaces, findControlOrNonASCII, and SWAR match exact offsets" {
-        var data = Span<u8>(capacity: 96)
+        var data = Span<u8>(stack: 96)
         for i in 0..96 {
             data[i] = 'A'
         }

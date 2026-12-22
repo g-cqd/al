@@ -2,7 +2,7 @@
 /// ZERO Metal / ZERO GPU! Demonstrates `CPUWindow` + fast 3-zone `CPUMaterialRenderer` (37x faster),
 /// retained stage caching (instant <2ms header/hover/material-preset switching), fast 1x live-resize
 /// with crisp 2x Retina settle, and Sunset-style hardware WindowServer blur (`CGSSetWindowBackgroundBlurRadius`).
-mod examples.ui_materials_studio
+proven mod examples.ui_materials_studio
 
 use al.std.graphics.font.font
 use al.std.graphics.font.font_io

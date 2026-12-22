@@ -85,7 +85,7 @@ pub struct HTTP3Codec: Sendable {
 }
 
 test "H3Codec frame header round-trips, detects RFC 9114 GREASE frames & enforces QPACK blocked-stream cap" {
-    var b = Span<u8>(capacity: 32)
+    var b = Span<u8>(stack: 32)
     let w: usize = HTTP3Codec.encodeFrameHeader(&b, at: 0, frameType: HTTP3FrameType.headers, payloadLength: 2048)
     let d: HTTP3FrameHeader = HTTP3Codec.decodeFrameHeader(b, at: 0, limit: w)
 

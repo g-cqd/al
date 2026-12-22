@@ -255,7 +255,7 @@ pub struct RollingRateBudget {
 }
 
 test "HttpMethod SWAR parser and RollingRateBudget flood defense" {
-    var b = Span<u8>(capacity: 16)
+    var b = Span<u8>(stack: 16)
     b[0] = 71
     b[1] = 69
     b[2] = 84 // GET

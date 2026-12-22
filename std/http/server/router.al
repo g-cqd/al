@@ -110,7 +110,7 @@ pub struct Router: Sendable {
 }
 
 test "Router matches /plaintext, /json, /payload, /hello/:name and POST /echo in O(1)" {
-    var b = Span<u8>(capacity: 64)
+    var b = Span<u8>(stack: 64)
     // "/plaintext" at 0..10
     b[0]=47
     b[1]=112

@@ -377,7 +377,7 @@ suite "TapeSlot Bit-Packing & MarkupCodec XML Entities" {
         expect(TapeSlot.rangeLength(slot) == 45)
         expect(TapeSlot.inScratch(slot))
 
-        var out = Span<u8>(capacity: 16)
+        var out = Span<u8>(stack: 16)
         let dst: u64 = out.rawPtr
         var pos: u64 = 0
         let amp: Str = "amp"

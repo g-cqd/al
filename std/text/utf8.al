@@ -267,4 +267,19 @@ suite "RFC 3629 UTF-8 SIMD Validator" {
         expect(!UTF8.isValid(truncAtEnd))
         expect(boundaryValid)
     }
+
+    test "UTF8.isValid handles empty buffer & rejects >U+10FFFF, stray continuation & invalid lead bytes" {
+        let empty: Span<u8> = ""
+        let aboveMax: Span<u8> = [0xF4, 0x90, 0x80, 0x80]
+        let strayCont: Span<u8> = [0x80]
+        let badLeadFE: Span<u8> = [0xFE]
+        let badLeadFF: Span<u8> = [0xFF]
+        let maxValid: Span<u8> = [0xF4, 0x8F, 0xBF, 0xBF]
+        expect(UTF8.isValid(empty))
+        expect(UTF8.isValid(maxValid))
+        expect(!UTF8.isValid(aboveMax))
+        expect(!UTF8.isValid(strayCont))
+        expect(!UTF8.isValid(badLeadFE))
+        expect(!UTF8.isValid(badLeadFF))
+    }
 }

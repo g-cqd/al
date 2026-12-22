@@ -125,8 +125,8 @@ pub struct ProtoFields: Sendable {
 test "ProtoFields: last occurrence wins, wire type is reported, absent is none" {
     // 1: varint 5 | 2: packed [1,2,3] | 1: varint 9 | 3: fixed32
     let msg: Span<u8> = [0x08, 0x05, 0x12, 0x03, 0x01, 0x02, 0x03, 0x08, 0x09, 0x1D, 0x01, 0x00, 0x00, 0x00]
-    var entries = Span<u64>(capacity: 32)
-    var stack = Span<u32>(capacity: 8)
+    var entries = Span<u64>(stack: 32)
+    var stack = Span<u32>(stack: 8)
     let r: u64 = ProtoIndex.index(msg, start: 0, end: msg.count, &entries, &stack, maxDepth: 4)
     let count = (r & 0xFFFF_FFFF) as usize
     var ok: bool = (r >> 32) == 0 && count == 4
@@ -135,7 +135,7 @@ test "ProtoFields: last occurrence wins, wire type is reported, absent is none" 
     let two: usize = ProtoFields.last(entries, count: count, number: 2)
     ok = ok && two == 1 && ProtoFields.wireType(entries, index: two) == 2
     ok = ok && ProtoFields.last(entries, count: count, number: 77) == ProtoFields.none
-    var out = Span<u64>(capacity: 8)
+    var out = Span<u64>(stack: 8)
     let packed: u64 = ProtoFields.readPackedVarints(msg, start: ProtoFields.payloadStart(entries, index: two), end: ProtoFields.payloadEnd(entries, index: two), &out)
     expect(ok)
     expect((packed >> 32) == 0)
@@ -146,7 +146,7 @@ test "ProtoFields: last occurrence wins, wire type is reported, absent is none" 
 }
 
 test "ProtoFields packed decoding: truncated run, full output, int32/sint widths, fixed words" {
-    var out = Span<u64>(capacity: 4)
+    var out = Span<u64>(stack: 4)
     let cut: Span<u8> = [0x01, 0x80]
     let run: u64 = ProtoFields.readPackedVarints(cut, start: 0, end: 2, &out)
     var ok: bool = (run >> 32) == WireStatus.truncated as u64 && (run & 0xFFFF_FFFF) == 1 && out[0] == 1

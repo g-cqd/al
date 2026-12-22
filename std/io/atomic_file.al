@@ -101,7 +101,7 @@ suite "Atomic file replacement" {
         try next.commit(staging: staging, target: target, dir: "/tmp")
 
         let rf: File = try File.openRead(path: target)
-        var buf = Span<u8>(capacity: 16)
+        var buf = Span<u8>(stack: 16)
         let n: i64 = try rf.readInto(&buf, len: 16)
         let stagingRemoved: bool = do {
             let _probe: File = try File.openRead(path: staging)
@@ -137,7 +137,7 @@ suite "Atomic file replacement" {
         dropped.abandon(staging: staging)
 
         let rf: File = try File.openRead(path: target)
-        var buf = Span<u8>(capacity: 16)
+        var buf = Span<u8>(stack: 16)
         let n: i64 = try rf.readInto(&buf, len: 16)
         expect(n == 4)
         expect(buf[0] == 'k')

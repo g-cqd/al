@@ -281,7 +281,7 @@ suite "SocketTransport Protocol (Linear TCPListener/TCPStream + throws(NetError)
 
         let sentCount: i64 = try client.sendString("al-tcp-ok!", length: 10)
         let ready: bool = try server.waitReadable()
-        var receiveBuffer = Span<u8>(capacity: 32)
+        var receiveBuffer = Span<u8>(stack: 32)
         let receivedCount: i64 = try server.receiveInto(&receiveBuffer, length: 10)
 
         expect(processIdentifier > 0)

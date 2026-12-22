@@ -364,10 +364,10 @@ pub struct IOURingCodec: Sendable {
 }
 
 test "IOURingCodec encodes 64B SQEs, decodes 16B CQEs, handles u32 ring wrap-around, and enforces PBUF_RING ownership" {
-    var sqe = Span<u8>(capacity: 64)
+    var sqe = Span<u8>(stack: 64)
     let tag: u64 = IOURingCodec.packPollTag(generation: 7, fd: 42)
     IOURingCodec.encodePollAddSQE(&sqe, at: 0, fd: 42, events: 0x4000_0001, userData: tag)
-    var cqeBuf = Span<u8>(capacity: 16)
+    var cqeBuf = Span<u8>(stack: 16)
     let _a: usize = Endian.storeLE64(&cqeBuf, at: 0, tag)
     let _b: usize = Endian.storeLE32(&cqeBuf, at: 8, 1)
     let _c: usize = Endian.storeLE32(&cqeBuf, at: 12, (3 << 16) | IOURingABI.cqeFlagBuffer | IOURingABI.cqeFlagMore)
@@ -377,17 +377,17 @@ test "IOURingCodec encodes 64B SQEs, decodes 16B CQEs, handles u32 ring wrap-aro
     let wrapFull: bool = !IOURingCodec.sqHasSpace(sqHead: 0xFFFF_FFFE, sqTail: 2, sqEntries: 4)
     let wrapReady: u32 = IOURingCodec.cqReadyCount(cqHead: 0xFFFF_FFFF, cqTail: 3)
     // PBUF_RING ownership state machine: kernel(1) -> user(0) -> kernel(1); double-recycle rejected
-    var own = Span<u8>(capacity: 8)
+    var own = Span<u8>(stack: 8)
     for i in 0..8 {
         own[i] = 1
     }
-    var pbufRing = Span<u8>(capacity: 128)
+    var pbufRing = Span<u8>(stack: 128)
     let bid: u32 = IOURingCodec.cqeBufferID(cqe.flags)
     let take1: bool = IOURingCodec.pbufTakeFromCQE(&own, entries: 8, bid: bid)
     let take2: bool = IOURingCodec.pbufTakeFromCQE(&own, entries: 8, bid: bid)
     let rec1: bool = IOURingCodec.pbufRecycle(&own, entries: 8, bid: bid, &pbufRing, slotIndex: 3, addr: 0x1000, length: 4096)
     let rec2: bool = IOURingCodec.pbufRecycle(&own, entries: 8, bid: bid, &pbufRing, slotIndex: 3, addr: 0x1000, length: 4096)
-    var recvSqe = Span<u8>(capacity: 64)
+    var recvSqe = Span<u8>(stack: 64)
     IOURingCodec.encodeRecvProvidedSQE(&recvSqe, at: 0, fd: 9, bgid: 2, multishot: true, userData: 99)
     // AL-SEC-04: Generation-epoch checked CQE take, cancel quarantine & release-tail recycle
     var epochs = Span<u32>(stack: 8)

@@ -189,8 +189,8 @@ test "ProtoIndex indexes every wire type, repeated fields and a group, in wire o
     // 1: varint 150 | 2: "testing" | 3: fixed32 | 4: fixed64 | 5: group{1: varint 1} | 1: varint 1 (repeated)
     let msg: Span<u8> = [0x08, 0x96, 0x01, 0x12, 0x07, 0x74, 0x65, 0x73, 0x74, 0x69, 0x6E, 0x67, 0x1D, 0x01, 0x02, 0x03, 0x04,
         0x21, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x2B, 0x08, 0x01, 0x2C, 0x08, 0x01]
-    var entries = Span<u64>(capacity: 64)
-    var stack = Span<u32>(capacity: 8)
+    var entries = Span<u64>(stack: 64)
+    var stack = Span<u32>(stack: 8)
     let r: u64 = ProtoIndex.index(msg, start: 0, end: msg.count, &entries, &stack, maxDepth: 4)
     var ok: bool = (r >> 32) == 0 && (r & 0xFFFF_FFFF) == 6
     ok = ok && (entries[0] & 0xFFFF_FFFF) == 1 && (entries[0] >> 32) == 0 && entries[1] == 150
@@ -204,8 +204,8 @@ test "ProtoIndex indexes every wire type, repeated fields and a group, in wire o
 }
 
 test "ProtoIndex refuses stray/mismatched/unterminated groups, overrunning lengths, bad tags and depth beyond the limit" {
-    var entries = Span<u64>(capacity: 16)
-    var stack = Span<u32>(capacity: 8)
+    var entries = Span<u64>(stack: 16)
+    var stack = Span<u32>(stack: 8)
     let strayEnd: Span<u8> = [0x0C]
     let mismatch: Span<u8> = [0x0B, 0x14]
     let unterminated: Span<u8> = [0x0B, 0x10, 0x01]

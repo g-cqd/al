@@ -138,8 +138,8 @@ test "UDPSocket loopback datagram round-trip with SO_REUSEPORT" {
         let payload: Span<u8> = "QUIC"
         let sentCount: i64 = try client.sendToLoopback(payload, length: 4, port: server.port())
 
-        var receiveBuffer = Span<u8>(capacity: 16)
-        var peerAddress = Span<u8>(capacity: 16)
+        var receiveBuffer = Span<u8>(stack: 16)
+        var peerAddress = Span<u8>(stack: 16)
         let receivedCount: i64 = try server.receiveFrom(&receiveBuffer, length: 16, &peerAddress)
         let peerPort: u16 = UDP.decodePort(peerAddress)
 

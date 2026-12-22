@@ -348,7 +348,7 @@ pub struct SmtDag: Sendable {
 
 suite "SmtDag Node Allocation & N-ary Folding" {
     test "addBvConst64 and foldNaryOp construct typed bitvector DAG nodes cleanly" {
-        var nodes = Span<u32>(capacity: 256)
+        var nodes = Span<u32>(stack: 256)
         var st: Span<u32> = [0, 0, 0, 0, 0, 0, 0, 0]
         let c1: u32 = SmtDag.addBvConst64(&nodes, &st, width: 8, val: 5)
         let c2: u32 = SmtDag.addBvConst64(&nodes, &st, width: 8, val: 7)

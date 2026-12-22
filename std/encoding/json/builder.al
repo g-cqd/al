@@ -168,7 +168,7 @@ pub struct JSONBuilder: Sendable {
 }
 
 test "JSONBuilder serializes objects, strings, integers, booleans, nulls and splits NDJSON" {
-    var out = Span<u8>(capacity: 128)
+    var out = Span<u8>(stack: 128)
     var o: usize = 0
     o = JSONBuilder.byte(&out, at: o, '{')
     o = JSONBuilder.key(&out, at: o, "id", comma: false)

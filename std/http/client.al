@@ -96,7 +96,7 @@ test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over
         defer {
             reactor.release()
         }
-        var boundPortOutput = Span<u32>(capacity: 1)
+        var boundPortOutput = Span<u32>(stack: 1)
         let listenFileDescriptor: i32 = try Reactor.listenLoopback(port: 0, backlog: 64, &boundPortOutput)
         defer {
             Reactor.closeFileDescriptor(listenFileDescriptor)
@@ -104,7 +104,7 @@ test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over
         try reactor.registerRead(fileDescriptor: listenFileDescriptor, udata: 1)
         let port = boundPortOutput[0] as u16
 
-        var dateHeader = Span<u8>(capacity: 32)
+        var dateHeader = Span<u8>(stack: 32)
         let _dn: usize = Clock.formatIMFFixdate(784_111_777, &dateHeader)
 
         // 1. Live HTTP/1.1 GET /plaintext round-trip!
@@ -122,7 +122,7 @@ test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over
         let _s1: i64 = Reactor.sendSpan(cfd1, requestTransmitBuffer, length: requestLength)
 
         // Server accepts & serves via KqueueReactor + HttpServer.handle_bytes
-        var events = Span<u8>(capacity: 128)
+        var events = Span<u8>(stack: 128)
         let _en1: i32 = try reactor.poll(&events, maximumEvents: 4, timeoutMilliseconds: 1000)
         let sfd1: i32 = Reactor.acceptNonblocking(listenFileDescriptor)
         defer {
@@ -130,7 +130,7 @@ test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over
         }
         var serverReceiveBuffer = Span<u8>(capacity: 4_096)
         var serverTransmitBuffer = Span<u8>(capacity: 8_192)
-        var closeFlag = Span<u32>(capacity: 1)
+        var closeFlag = Span<u32>(stack: 1)
         let r1: i64 = Reactor.receiveSpan(sfd1, &serverReceiveBuffer, length: 4_096)
         let receivedByteCount: usize = r1 > 0 && (r1 as usize) <= 4_096 ? (r1 as usize) : 0
         let transmitCount: usize = HTTPServer.handleBytes(
@@ -143,7 +143,7 @@ test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over
         var clientReceiveBuffer = Span<u8>(capacity: 4_096)
         let cg1: i64 = Reactor.receiveSpan(cfd1, &clientReceiveBuffer, length: 4_096)
         let clientReadCount: usize = cg1 > 0 && (cg1 as usize) <= 4_096 ? (cg1 as usize) : 0
-        var chdrs = Span<u64>(capacity: 32)
+        var chdrs = Span<u64>(stack: 32)
         let response: HTTP1ResponseHead = HTTP1Parser.parseResponse(
             clientReceiveBuffer, length: clientReadCount, limits: HTTPLimits.defaults, &chdrs
         )
@@ -158,7 +158,7 @@ test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over
 serialized async test "HTTPClient.getHTTP09 and HTTPClient.requestHTTP1 execute live over loopback TCP via async let" {
     var ok = false
     do {
-        var boundPort = Span<u32>(capacity: 1)
+        var boundPort = Span<u32>(stack: 1)
         let listenFD: i32 = try Reactor.listenLoopback(port: 0, backlog: 16, &boundPort)
         defer {
             Reactor.closeFileDescriptor(listenFD)
@@ -169,7 +169,7 @@ serialized async test "HTTPClient.getHTTP09 and HTTPClient.requestHTTP1 execute 
         async let servedBoth: bool = {
             var rx = Span<u8>(capacity: 4_096)
             var tx = Span<u8>(capacity: 8_192)
-            var closeFlag = Span<u32>(capacity: 1)
+            var closeFlag = Span<u32>(stack: 1)
             var count: u32 = 0
             for _ in 0..2 {
                 let sfd: i32 = Reactor.acceptNonblocking(listenFD)
@@ -193,7 +193,7 @@ serialized async test "HTTPClient.getHTTP09 and HTTPClient.requestHTTP1 execute 
         let path: Span<u8> = "/plaintext"
         let host: Span<u8> = "localhost"
         let empty: Span<u8> = ""
-        var rx09 = Span<u8>(capacity: 256)
+        var rx09 = Span<u8>(stack: 256)
         let r09: ClientResponse = try HTTPClient.getHTTP09(port: port, path, pathLength: 10, &rx09)
 
         var rx11 = Span<u8>(capacity: 512)

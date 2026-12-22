@@ -404,8 +404,8 @@ pub struct ConnectionSlab: Sendable {
 }
 
 test "ConnectionSlab O(1) freelist, 50ms DeadlineWheel Slowloris 408 & 87.5% hysteresis gate work zero-alloc" {
-    var metadata = Span<u64>(capacity: 32)
-    var control = Span<u64>(capacity: 12)
+    var metadata = Span<u64>(stack: 32)
+    var control = Span<u64>(stack: 12)
     var wheel = Span<u32>(capacity: 49_408)
     var changes = Span<u8>(capacity: 4_096)
     ConnectionSlab.initialize(&metadata, &control, &wheel, slots: 4, ingressFileDescriptor: 99, nowNanoseconds: 1_000_000_000, headerTimeoutNanoseconds: 200_000_000)

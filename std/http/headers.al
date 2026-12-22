@@ -320,7 +320,7 @@ test "HeaderCodec classifies hot headers & parses strict Content-Length" {
     let h1: Span<u8> = "Content-Length"
     let h2: Span<u8> = "Transfer-Encoding"
     let contentLengthText: Span<u8> = "12345"
-    var contentLength = Span<u64>(capacity: 1)
+    var contentLength = Span<u64>(stack: 1)
     let contentLengthValid: bool = HeaderCodec.parseContentLength(contentLengthText, offset: 0, length: 5, &contentLength) && contentLength[0] == 12_345
     let firstIdentifierValid: bool = HeaderCodec.classifyName(h1, offset: 0, length: 14) == KnownHeader.contentLength
     let secondIdentifierValid: bool = HeaderCodec.classifyName(h2, offset: 0, length: 17) == KnownHeader.transferEncoding

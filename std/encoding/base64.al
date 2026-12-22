@@ -340,8 +340,8 @@ pub struct Hex: Sendable {
 suite "RFC 4648 Base64 and hex" {
     throws test "RFC 4648 section 10 + SIMD multi-block round trip (std & URL-safe)" {
         let src: Span<u8> = "foobar"
-        var enc = Span<u8>(capacity: 8)
-        var dec = Span<u8>(capacity: 6)
+        var enc = Span<u8>(stack: 8)
+        var dec = Span<u8>(stack: 6)
         var ok = true
         for n in 0..7 {
             let e: usize = Base64.encode(src, len: n, &enc, url: false)
@@ -355,12 +355,12 @@ suite "RFC 4648 Base64 and hex" {
                 }
             }
         }
-        var big = Span<u8>(capacity: 65)
+        var big = Span<u8>(stack: 65)
         for k in 0..65 {
             big[k] = (k * 37 + 13) as u8
         }
-        var bigEnc = Span<u8>(capacity: 92)
-        var bigDec = Span<u8>(capacity: 65)
+        var bigEnc = Span<u8>(stack: 92)
+        var bigDec = Span<u8>(stack: 65)
         let beStd: usize = Base64.encode(big, len: 65, &bigEnc, url: false)
         let bdStd: usize = try Base64.decode(bigEnc, len: beStd, &bigDec, url: false)
         let beUrl: usize = Base64.encode(big, len: 65, &bigEnc, url: true)
@@ -389,7 +389,7 @@ suite "RFC 4648 Base64 and hex" {
     test "malformed Base64 is rejected (scalar & SIMD paths)" {
         let bad: Span<u8> = "Zm=v"
         let badSimd: Span<u8> = "QUJDREVGR0hJSktMTU5PUFFSU1R!VWXYZ"
-        var out = Span<u8>(capacity: 32)
+        var out = Span<u8>(stack: 32)
         let r1: bool = do {
             let _n: usize = try Base64.decode(bad, len: 4, &out, url: false)
             false
@@ -409,9 +409,9 @@ suite "RFC 4648 Base64 and hex" {
 
     throws test "hex round trip and rejects non-hex digits" {
         let src: Span<u8> = [0, 171, 255]
-        var enc = Span<u8>(capacity: 6)
+        var enc = Span<u8>(stack: 6)
         Hex.encode(src, len: 3, &enc)
-        var dec = Span<u8>(capacity: 3)
+        var dec = Span<u8>(stack: 3)
         let n: usize = try Hex.decode(enc, len: 6, &dec)
         enc[2] = 'x'
         let rejected: bool = do {

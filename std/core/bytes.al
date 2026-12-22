@@ -216,13 +216,13 @@ test "Bytes compares, appends and converts decimals with exact bounds" {
     var ok: bool = Bytes.equals(abc, at: 1, len: 3, "bcd") && !Bytes.equals(abc, at: 1, len: 3, "bce") && !Bytes.equals(abc, at: 4, len: 3, "efx")
     ok = ok && Bytes.hasPrefix(abc, at: 2, len: 4, "cd") && !Bytes.hasPrefix(abc, at: 2, len: 1, "cd")
     ok = ok && Bytes.indexOf(abc, 'd', at: 0, len: 6) == 3 && Bytes.indexOf(abc, 'z', at: 0, len: 6) == 6
-    var out = Span<u8>(capacity: 64)
+    var out = Span<u8>(stack: 64)
     var p: usize = Bytes.put(&out, at: 0, "n=")
     p = Bytes.putDecimal(&out, at: p, 18_446_744_073_709_551_615)
     ok = ok && p == 22 && out[2] == '1' && out[21] == '5'
     let z: usize = Bytes.putDecimal(&out, at: 22, 0)
     ok = ok && z == 23 && out[22] == '0'
-    var tiny = Span<u8>(capacity: 10)
+    var tiny = Span<u8>(stack: 10)
     ok = ok && Bytes.putDecimal(&tiny, at: 0, 5) == 0 && Bytes.put(&tiny, at: 8, "abc") == 8
     let max: Span<u8> = "18446744073709551615"
     let over: Span<u8> = "18446744073709551616"
@@ -234,11 +234,11 @@ test "Bytes compares, appends and converts decimals with exact bounds" {
 }
 
 test "Bytes.copy copies 32 bytes per step (four words), clamps to both spans and never writes past the destination" {
-    var src = Span<u8>(capacity: 40)
+    var src = Span<u8>(stack: 40)
     for i in 0..40 {
         src[i] = (i as u8) + 1
     }
-    var dst = Span<u8>(capacity: 40)
+    var dst = Span<u8>(stack: 40)
     var ok: bool = Bytes.copy(src, from: 3, &dst, at: 5, count: 21) == 21
     for i in 0..21 {
         ok = ok && dst[5 + i] == src[3 + i]
@@ -248,7 +248,7 @@ test "Bytes.copy copies 32 bytes per step (four words), clamps to both spans and
     ok = ok && Bytes.copy(src, from: 0, &dst, at: 35, count: 100) == 5 && dst[39] == 5
     ok = ok && Bytes.copy(src, from: 41, &dst, at: 0, count: 4) == 0 && Bytes.copy(src, from: 0, &dst, at: 41, count: 4) == 0
     for len in 0..20 {
-        var d2 = Span<u8>(capacity: 24)
+        var d2 = Span<u8>(stack: 24)
         ok = ok && Bytes.copy(src, from: 1, &d2, at: 2, count: len) == len
         for k in 0..len {
             ok = ok && d2[2 + k] == src[1 + k]

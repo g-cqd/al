@@ -217,7 +217,7 @@ test "TOML scans table headers, array-of-tables, key=value with inline comments 
     let e2: TOMLEntry = TOML.nextEntry(doc, from: e1.nextOffset, end: doc.count)
     let e3: TOMLEntry = TOML.nextEntry(doc, from: e2.nextOffset, end: doc.count)
     let e4: TOMLEntry = TOML.nextEntry(doc, from: e3.nextOffset, end: doc.count)
-    var out = Span<u8>(capacity: 64)
+    var out = Span<u8>(stack: 64)
     let val: Span<u8> = "w1"
     let w: usize = TOML.writeStringEntry(&out, at: 0, "name", val, length: 2)
     expect(e1.kind == TOMLLineKind.table)

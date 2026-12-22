@@ -315,8 +315,8 @@ pub struct JSONTape {
 suite "JSONTape Zero-Alloc RFC 8259 Tape Parser & Member Lookup" {
     test "parses nested JSON object, resolves members by key, and rejects malformed trailing tokens" {
         let src: Span<u8> = #"{"ok":true,"n":42,"arr":[1,2]}"#
-        var tape = Span<u64>(capacity: 32)
-        var stack = Span<u32>(capacity: 32)
+        var tape = Span<u64>(stack: 32)
+        var stack = Span<u32>(stack: 32)
         let rc: u64 = JSONTape.parse(src, length: src.count, &tape, &stack, maxDepth: 16)
         expect((rc >> 32) == JSONStatus.ok)
         expect(JSONTape.kind(tape, index: 0) == JSONKind.object)

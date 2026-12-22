@@ -282,8 +282,8 @@ pub struct CdclHeap: Sendable {
 suite "CdclHeap Trail Assignment & RUP Clause Recording" {
     test "appendRup serializes learned clauses with zero-terminator and advances cursor" {
         var clause: Span<u32> = [2, 5, 8]
-        var outRup = Span<u32>(capacity: 16)
-        var st = Span<u32>(capacity: 16)
+        var outRup = Span<u32>(stack: 16)
+        var st = Span<u32>(stack: 16)
         CdclHeap.appendRup(clause, cLen: 3, &outRup, &st)
         expect(st[13] == 4)
         expect(outRup[0] == 2 && outRup[1] == 5 && outRup[2] == 8 && outRup[3] == 0)

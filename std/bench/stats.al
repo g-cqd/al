@@ -330,4 +330,18 @@ suite "BenchStats Distribution & Bootstrap CIs" {
         expect(BenchStats.exceedsNoiseFloor(signalMedian: 10.0, noiseFloorMedian: 1.0, minSnr: 5.0))
         expect(!BenchStats.exceedsNoiseFloor(signalMedian: 3.0, noiseFloorMedian: 1.0, minSnr: 5.0))
     }
+
+    test "summarize handles empty, single-element & constant datasets with zero variance cleanly" {
+        let empty: Span<f64> = [0.0]
+        let z: SummaryStats = BenchStats.summarize(empty, count: 0, bootstrapResamples: 50, seed: 1, zeroEnergyCount: 2)
+        expect(z.count == 0 && z.median == 0.0 && z.hasZeroEnergyQuantization)
+
+        let one: Span<f64> = [42.0]
+        let s1: SummaryStats = BenchStats.summarize(one, count: 1, bootstrapResamples: 50, seed: 1, zeroEnergyCount: 0)
+        expect(s1.count == 1 && s1.min == 42.0 && s1.max == 42.0 && s1.median == 42.0 && s1.stddev == 0.0)
+
+        let flat: Span<f64> = [7.5, 7.5, 7.5, 7.5, 7.5]
+        let sf: SummaryStats = BenchStats.summarize(flat, count: 5, bootstrapResamples: 50, seed: 1, zeroEnergyCount: 0)
+        expect(sf.mean == 7.5 && sf.stddev == 0.0 && sf.mad == 0.0 && sf.iqr == 0.0 && sf.severeOutliers == 0)
+    }
 }

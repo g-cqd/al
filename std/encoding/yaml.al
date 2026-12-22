@@ -212,7 +212,7 @@ test "YAML parses document markers, indented mappings, sequence items, comments 
     let e5: YAMLEntry = YAML.nextEntry(doc, from: e4.nextOffset, end: doc.count)
     let tabBad: Span<u8> = "\tkey: 1\n"
     let bad: YAMLEntry = YAML.nextEntry(tabBad, from: 0, end: tabBad.count)
-    var out = Span<u8>(capacity: 64)
+    var out = Span<u8>(stack: 64)
     let w: usize = YAML.writeMapping(&out, at: 0, depth: 1, "port", "8080")
     expect(e1.kind == YAMLLineKind.documentMarker)
     expect(e2.kind == YAMLLineKind.mapping)
@@ -227,4 +227,14 @@ test "YAML parses document markers, indented mappings, sequence items, comments 
     expect(bad.kind == YAMLLineKind.invalid)
     expect(w == 13)
     expect(Bytes.equals(out, at: 0, len: w, "  port: 8080\n"))
+}
+
+test "YAML handles comment-only EOF cleanly & writeMapping fails closed on tiny buffer" {
+    let onlyComments: Span<u8> = "# header\n   # indented\n\n"
+    let eof: YAMLEntry = YAML.nextEntry(onlyComments, from: 0, end: onlyComments.count)
+    expect(eof.kind == YAMLLineKind.eof)
+
+    var tiny = Span<u8>(stack: 4)
+    let w: usize = YAML.writeMapping(&tiny, at: 0, depth: 1, "host", "localhost")
+    expect(w > tiny.count)
 }

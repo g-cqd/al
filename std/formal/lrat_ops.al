@@ -185,7 +185,7 @@ pub struct LratOps: Sendable {
 suite "LratOps CNF Indexing & Unit Propagation" {
     test "indexOriginalCnf indexes valid 0-terminated clauses and rejects out-of-range literals" {
         let cnf: Span<u32> = [2, 4, 0, 3, 5, 0] // (x1 | x2) & (!x1 | !x2)
-        var offsets = Span<u32>(capacity: 8)
+        var offsets = Span<u32>(stack: 8)
         let count: usize = LratOps.indexOriginalCnf(cnf, origCnfLen: 6, numVars: 2, &offsets)
         expect(count == 2)
         expect(offsets[1] == 1 && offsets[2] == 4)

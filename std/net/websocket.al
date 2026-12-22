@@ -293,7 +293,7 @@ test "WebSocket matches official RFC 6455 §1.3 Sec-WebSocket-Accept vector & en
     // Sec-WebSocket-Accept: "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
     let key: Span<u8> = "dGhlIHNhbXBsZSBub25jZQ=="
     let expected: Span<u8> = "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
-    var accept = Span<u8>(capacity: 28)
+    var accept = Span<u8>(stack: 28)
     let aLen: usize = WebSocket.computeAcceptKey(key, length: 24, &accept)
     var acceptOk: bool = aLen == 28
     for i in 0..28 {
@@ -303,14 +303,14 @@ test "WebSocket matches official RFC 6455 §1.3 Sec-WebSocket-Accept vector & en
     }
 
     // Masked client->server TEXT frame round-trip
-    var maskKey = Span<u8>(capacity: 4)
+    var maskKey = Span<u8>(stack: 4)
     maskKey[0] = 0x37
     maskKey[1] = 0xFA
     maskKey[2] = 0x21
     maskKey[3] = 0x3D
     let msg: Span<u8> = "Hello-WS!"
-    var wire = Span<u8>(capacity: 64)
-    var decoded = Span<u8>(capacity: 64)
+    var wire = Span<u8>(stack: 64)
+    var decoded = Span<u8>(stack: 64)
     let wLen: usize = WebSocket.encodeFrame(&wire, fin: true, opcode: WebSocketOpcode.text, masked: true, maskKey, msg, payLen: msg.count)
     let f: WebSocketFrame = WebSocket.decodeFrame(wire, available: wLen, expectMasked: true, maxPayload: 4096)
     WebSocket.applyMask(wire, at: f.payloadOffset, length: f.payloadLength, wire, at: f.maskOffset, &decoded)
@@ -325,7 +325,7 @@ test "WebSocket matches official RFC 6455 §1.3 Sec-WebSocket-Accept vector & en
     let unmaskedRej: bool = !WebSocket.decodeFrame(wire, available: wLen, expectMasked: false, maxPayload: 4096).ok
     wire[0] |= 0x40 // RSV1 = 1
     let rsvRej: bool = !WebSocket.decodeFrame(wire, available: wLen, expectMasked: true, maxPayload: 4096).ok
-    var badPing = Span<u8>(capacity: 8)
+    var badPing = Span<u8>(stack: 8)
     badPing[0] = 0x09
     badPing[1] = 0x80 // FIN=0 PING
     let fragPingRej: bool = !WebSocket.decodeFrame(badPing, available: 6, expectMasked: true, maxPayload: 4096).ok

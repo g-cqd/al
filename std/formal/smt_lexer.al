@@ -353,7 +353,7 @@ suite "SmtLexer Operator Dispatch & Exact u128 Decimal Parsing" {
         expect(SmtLexer.matchOpCode(unk, off: 0, len: 10) == 0)
 
         let num: Span<u8> = "18446744073709551617" // 2^64 + 1
-        var hiLo = Span<u64>(capacity: 2)
+        var hiLo = Span<u64>(stack: 2)
         SmtLexer.parseDecU128(num, off: 0, len: num.count, &hiLo)
         expect(hiLo[0] == 1 && hiLo[1] == 1)
     }

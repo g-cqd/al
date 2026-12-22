@@ -254,8 +254,8 @@ pub struct MlttTerm: Sendable {
 
 suite "MlttTerm De Bruijn Substitution & Atomic Terms" {
     test "subst replaces matching bound variable and shifts higher free indices" {
-        var nodes = Span<u32>(capacity: 256)
-        var meta = Span<u32>(capacity: 8)
+        var nodes = Span<u32>(stack: 256)
+        var meta = Span<u32>(stack: 8)
         MlttTerm.initArena(maxNodes: 64, &meta)
         let v0: u32 = MlttTerm.mkVar(0, &nodes, &meta)
         let v2: u32 = MlttTerm.mkVar(2, &nodes, &meta)

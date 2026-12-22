@@ -160,12 +160,12 @@ suite "BenchReport Formatting & Sparklines" {
             ci95Low: 0.45, ci95High: 0.55, ci99Low: 0.40, ci99High: 0.60,
             verdict: .faster
         )
-        var cmpBuf = Span<u8>(capacity: 128)
+        var cmpBuf = Span<u8>(stack: 128)
         let nCmp: usize = BenchReport.formatCompareLine(&cmpBuf, pos: 0, label: "time", cmpFast)
         expect(Substring.fromRange(cmpBuf, from: 0, to: nCmp) == "time: ratio=0.50 [0.45, 0.55] (2.00x) -> FASTER")
 
         let bins: Span<u64> = [0, 1, 2, 4, 8, 4, 2, 0]
-        var spark = Span<u8>(capacity: 16)
+        var spark = Span<u8>(stack: 16)
         let nSpark: usize = BenchReport.formatSparkline(&spark, pos: 0, bins, bins: 8)
         expect(nSpark == 8)
         expect(spark[0] == '_' && spark[4] == '#')

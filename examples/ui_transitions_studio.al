@@ -8,7 +8,7 @@
 ///   1 / 2 / 3 / 4  — Switch Symbol effect (`MagicReplace` / `Replace` / `DrawOn` / `DrawOff`)
 ///   M              — Cycle `ShapeMorph` mode (Parametric / Field Blend / Liquid `smoothMin`)
 ///   Esc            — Quit cleanly
-mod examples.ui_transitions_studio
+proven mod examples.ui_transitions_studio
 
 use al.std.graphics.render.raster
 use al.std.graphics.render.window_style

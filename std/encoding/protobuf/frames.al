@@ -159,7 +159,7 @@ pub struct ProtoFrames: Sendable {
 }
 
 test "ProtoFrames round-trips gRPC and varint-delimited frames and rejects bad flags / oversized / truncated frames" {
-    var out = Span<u8>(capacity: 64)
+    var out = Span<u8>(stack: 64)
     let payload: Span<u8> = [0x08, 0x96, 0x01]
     let gEnd: usize = ProtoFrames.writeGRPC(&out, at: 0, compressed: true, payload, length: 3)
     let gf: ProtoFrame = ProtoFrames.readGRPC(out, at: 0, end: gEnd, maxFrameBytes: 1024)

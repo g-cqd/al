@@ -241,7 +241,7 @@ suite "BenchBaseline JSON Parsing & CI Regression Gates" {
         let dReg: BaselineDiff = BenchBaseline.evaluate(baseline: b, candidate: reg, thresholds: strict)
         expect(!dReg.passed && dReg.failureMask == 15)
 
-        var line = Span<u8>(capacity: 256)
+        var line = Span<u8>(stack: 256)
         let n: usize = BenchBaseline.formatDiffLine(&line, pos: 0, dOk)
         expect(n > 40)
     }

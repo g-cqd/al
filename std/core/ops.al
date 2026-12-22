@@ -241,7 +241,7 @@ suite "Hasher streaming SipHash-1-3" {
         hWord.combineU64(0x0706050403020100)
         let dWord: u64 = hWord.finalize()
 
-        var msg = Span<u8>(capacity: 15)
+        var msg = Span<u8>(stack: 15)
         for i in 0..15 {
             msg[i] = i as u8
         }

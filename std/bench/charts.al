@@ -84,7 +84,7 @@ suite "BenchCharts Markdown Tables & HDR Bar Charts" {
         expect(pos > 160 && md[0] == '|')
 
         var buckets = Span<u64>(capacity: 512)
-        var meta = Span<u64>(capacity: 4)
+        var meta = Span<u64>(stack: 4)
         HdrHistogram.reset(&buckets, &meta)
         for v in 1..200 {
             HdrHistogram.record(&buckets, &meta, value: (v *% 5) as u64)

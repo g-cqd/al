@@ -1,5 +1,5 @@
 /// Layout & Metal `DisplayList` view renderers for `examples/ui_font_book.al`.
-mod examples.font_book_views
+proven mod examples.font_book_views
 
 use al.std.graphics.font.font_discovery
 use al.std.graphics.font.font_draw

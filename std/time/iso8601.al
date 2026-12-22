@@ -225,9 +225,9 @@ pub struct RFC3339: Sendable {
 
 suite "RFC 3339" {
     test "format known instants" {
-        var output = Span<u8>(capacity: 20)
+        var output = Span<u8>(stack: 20)
         let written: usize = RFC3339.format(1797178520, &output, at: 0)
-        var epoch = Span<u8>(capacity: 20)
+        var epoch = Span<u8>(stack: 20)
         let _epochWritten: usize = RFC3339.format(-1, &epoch, at: 0)
         let expected: Span<u8> = "2026-12-13T16:15:20Z"
         let expectedEpoch: Span<u8> = "1969-12-31T23:59:59Z"
@@ -241,7 +241,7 @@ suite "RFC 3339" {
     }
 
     throws test "parse round trips format and honours offsets and fractions" {
-        var buffer = Span<u8>(capacity: 32)
+        var buffer = Span<u8>(stack: 32)
         let sampleSeconds: i64 = 1797178520
         let _written: usize = RFC3339.format(sampleSeconds, &buffer, at: 0)
         let parsed: i64 = try RFC3339.parse(buffer, length: 20)

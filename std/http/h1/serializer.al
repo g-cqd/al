@@ -359,7 +359,7 @@ test "H1Serializer covers all status codes, content types, Connection: close, u6
     let c500: bool = e500 > 90 && out[9] == '5' && out[10] == '0' && out[11] == '0'
 
     // 4. HTTP/0.9 raw body + POST & GET writeClientRequest
-    var out09 = Span<u8>(capacity: 32)
+    var out09 = Span<u8>(stack: 32)
     let n09: usize = HTTP1Serializer.writeResponse(
         &out09, version: HTTPVersion.http09, status: 200, contentTypeKind: 0,
         dateHeader, keepAlive: false, body, bodyLength: 5

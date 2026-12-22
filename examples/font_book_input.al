@@ -1,6 +1,6 @@
 /// Input, direct drag-to-scroll, SwiftUI `ScrollConfig`, and 120 Hz spring animation controller
 /// for `examples/ui_font_book.al`.
-mod examples.font_book_input
+proven mod examples.font_book_input
 
 use al.std.graphics.font.font
 use al.std.graphics.font.font_discovery

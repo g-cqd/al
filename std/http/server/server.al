@@ -279,10 +279,10 @@ test "HttpServer.process_conn_rx handles 16 pipelined reqs, HEAD 0-body & RFC 91
     for _ in 0..16 {
         p = HTTP1Serializer.writeBytes(&receiveBuffer, at: p, oneGet, length: oneGet.count)
     }
-    var dateHeader = Span<u8>(capacity: 32)
+    var dateHeader = Span<u8>(stack: 32)
     let _dn: usize = Clock.formatIMFFixdate(784_111_777, &dateHeader)
     var transmitBuffer = Span<u8>(capacity: 8_192)
-    var resultBox = Span<u64>(capacity: 4)
+    var resultBox = Span<u64>(stack: 4)
     HTTPServer.processConnectionReceive(
         receiveBuffer, receiveLength: p, limits: HTTPLimits.withHTTP09Enabled,
         dateHeader, maximumPipelined: 16, &transmitBuffer, transmitStart: 0, &resultBox

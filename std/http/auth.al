@@ -284,21 +284,21 @@ test "HTTPAuth extracts Bearer token, round-trips Base64URL, and verifies HS256 
     let hdr: Span<u8> = "bearer abc.def.ghi"
     let ts: usize = HTTPAuth.bearerTokenStart(hdr, start: 0, end: hdr.count)
     let raw: Span<u8> = #"{"sub":42}"#
-    var b64 = Span<u8>(capacity: 32)
+    var b64 = Span<u8>(stack: 32)
     let encLen: usize = HTTPAuth.base64URLEncode(raw, length: raw.count, &b64)
-    var dec = Span<u8>(capacity: 32)
+    var dec = Span<u8>(stack: 32)
     let decLen: usize = HTTPAuth.base64URLDecode(b64, start: 0, end: encLen, &dec)
     // Sign a real HS256 JWT: "eyJhbGciOiJIUzI1NiJ9.<b64>.<sig>"
     let prefix: Span<u8> = "eyJhbGciOiJIUzI1NiJ9."
-    var tok = Span<u8>(capacity: 128)
+    var tok = Span<u8>(stack: 128)
     let _c1: usize = Bytes.copy(prefix, from: 0, &tok, at: 0, count: prefix.count)
     let _c2: usize = Bytes.copy(b64, from: 0, &tok, at: prefix.count, count: encLen)
     let signingLen: usize = prefix.count + encLen
     let secret: Span<u8> = "twelve-dollar-secret"
-    var mac = Span<u8>(capacity: 32)
+    var mac = Span<u8>(stack: 32)
     HMACSHA256.mac(secret, keyLength: secret.count, tok[0..signingLen], messageLength: signingLen, &mac)
     tok[signingLen] = '.'
-    var sigEnc = Span<u8>(capacity: 64)
+    var sigEnc = Span<u8>(stack: 64)
     let sigEncLen: usize = HTTPAuth.base64URLEncode(mac, length: 32, &sigEnc)
     let _c3: usize = Bytes.copy(sigEnc, from: 0, &tok, at: signingLen + 1, count: sigEncLen)
     let totalLen: usize = signingLen + 1 + sigEncLen
@@ -312,4 +312,17 @@ test "HTTPAuth extracts Bearer token, round-trips Base64URL, and verifies HS256 
     expect(okRes.payloadStart == prefix.count)
     expect(okRes.payloadEnd == signingLen)
     expect(badRes.status == JWTVerifyStatus.signatureMismatch)
+}
+
+test "HTTPAuth rejects non-Bearer schemes, malformed JWT segment counts & invalid signature encoding" {
+    let basicHdr: Span<u8> = "Basic dXNlcjpwYXNz"
+    expect(HTTPAuth.bearerTokenStart(basicHdr, start: 0, end: basicHdr.count) > basicHdr.count)
+
+    let secret: Span<u8> = "test-secret"
+    let twoPart: Span<u8> = "abc.def"
+    let fourPart: Span<u8> = "a.b.c.d"
+    let shortSig: Span<u8> = "eyJhbGciOiJIUzI1NiJ9.e30.AAAA"
+    expect(HTTPAuth.verifyHS256(twoPart, start: 0, end: twoPart.count, secret: secret).status == JWTVerifyStatus.malformedToken)
+    expect(HTTPAuth.verifyHS256(fourPart, start: 0, end: fourPart.count, secret: secret).status == JWTVerifyStatus.malformedToken)
+    expect(HTTPAuth.verifyHS256(shortSig, start: 0, end: shortSig.count, secret: secret).status == JWTVerifyStatus.invalidSignatureEncoding)
 }

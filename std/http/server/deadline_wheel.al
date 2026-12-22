@@ -145,7 +145,7 @@ test "DeadlineWheel arms/disarms O(1) cohorts & AdmissionGate enforces 87.5% hys
     DeadlineWheel.disarm(&wheel, slot: 5)
     let disarmedValid: bool = wheel[bucket] == 2 && wheel[256 + 6] == DeadlineWheel.none
 
-    var gate = Span<u64>(capacity: 4)
+    var gate = Span<u64>(stack: 4)
     AdmissionGate.initialize(&gate, capacity: 8)
     var saturationEdges: u32 = 0
     for _ in 0..8 {

@@ -356,18 +356,18 @@ pub struct JSONPatch: Sendable {
 }
 
 test "JSONPatch evaluates RFC 7396 merge patch (delete null, replace, add) and RFC 6902 test" {
-    var tTape = Span<u64>(capacity: 32)
-    var pTape = Span<u64>(capacity: 32)
-    var stack = Span<u32>(capacity: 16)
-    var scratch = Span<u8>(capacity: 128)
-    var out = Span<u8>(capacity: 128)
+    var tTape = Span<u64>(stack: 32)
+    var pTape = Span<u64>(stack: 32)
+    var stack = Span<u32>(stack: 16)
+    var scratch = Span<u8>(stack: 128)
+    var out = Span<u8>(stack: 128)
     let target: Span<u8> = "{\"a\":\"b\",\"c\":\"d\"}"
     let patch: Span<u8> = "{\"a\":\"z\",\"c\":null,\"e\":1}"
     let rt: u64 = JSONTape.parse(target, length: target.count, &tTape, &stack, maxDepth: 4)
     let rp: u64 = JSONTape.parse(patch, length: patch.count, &pTape, &stack, maxDepth: 4)
     let n: usize = JSONPatch.mergePatchFlat(target, tTape, targetCount: (rt & 0xFFFF_FFFF) as usize, patch, pTape, patchCount: (rp & 0xFFFF_FFFF) as usize, &out, &scratch)
     let want: Span<u8> = "{\"a\":\"z\",\"e\":1}"
-    var eTape = Span<u64>(capacity: 8)
+    var eTape = Span<u64>(stack: 8)
     let exp: Span<u8> = "\"b\""
     let _re: u64 = JSONTape.parse(exp, length: exp.count, &eTape, &stack, maxDepth: 4)
     let pth: Span<u8> = "/a"
@@ -375,4 +375,19 @@ test "JSONPatch evaluates RFC 7396 merge patch (delete null, replace, add) and R
     expect(n == want.count)
     expect(Bytes.equals(out, at: 0, len: n, want))
     expect(tOk == JSONPatchStatus.ok)
+}
+
+test "JSONPatch testScalar fails closed on mismatch, missing path & invalid JSON Pointer syntax" {
+    var tTape = Span<u64>(stack: 16)
+    var eTape = Span<u64>(stack: 8)
+    var stack = Span<u32>(stack: 8)
+    var scratch = Span<u8>(stack: 64)
+    let doc: Span<u8> = #"{"a":42}"#
+    let exp: Span<u8> = "99"
+    let _rd: u64 = JSONTape.parse(doc, length: doc.count, &tTape, &stack, maxDepth: 4)
+    let _re: u64 = JSONTape.parse(exp, length: exp.count, &eTape, &stack, maxDepth: 4)
+
+    expect(JSONPatch.testScalar(doc, tTape, "/a", pathLength: 2, exp, eTape, &scratch) == JSONPatchStatus.testFailed)
+    expect(JSONPatch.testScalar(doc, tTape, "/missing", pathLength: 8, exp, eTape, &scratch) == JSONPatchStatus.pathNotFound)
+    expect(JSONPatch.testScalar(doc, tTape, "no-leading-slash", pathLength: 16, exp, eTape, &scratch) == JSONPatchStatus.invalidOperation)
 }

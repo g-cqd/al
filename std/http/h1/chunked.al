@@ -385,7 +385,7 @@ pub struct ChunkedCodec: Sendable {
 
 test "ChunkedCodec decodes multi-chunk HTTP/1.1 body and rejects malformed trailer" {
     let s: Span<u8> = "5\r\nHello\r\n6\r\n World\r\n0\r\n\r\n"
-    var destination = Span<u8>(capacity: 32)
+    var destination = Span<u8>(stack: 32)
     let r: ChunkDecodeResult = ChunkedCodec.decode(s, length: s.count, &destination, maximumBody: 1024)
     expect(r.status == HTTPError.ok)
     expect(r.written == 11)
@@ -396,7 +396,7 @@ test "ChunkedCodec decodes multi-chunk HTTP/1.1 body and rejects malformed trail
 }
 
 test "regression: chunk-ext grammar (RFC 9112 §7.1.1) — BWS accepted, control octets/empty names/bad quoting refused; trailers validated and skipped" {
-    var dst = Span<u8>(capacity: 64)
+    var dst = Span<u8>(stack: 64)
     var ok = true
     let spaced: Span<u8> = "1 ; a = b\r\nx\r\n0\r\n\r\n"
     let quoted: Span<u8> = "1;a=\"q;\\\"x\"\r\nx\r\n0\r\n\r\n"

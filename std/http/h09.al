@@ -119,7 +119,7 @@ pub struct HTTP09: Sendable {
 
 test "Http09 enforces opt-in gate, parses GET /index and rejects HTTP/1.1 line" {
     let path: Span<u8> = "/index"
-    var request = Span<u8>(capacity: 32)
+    var request = Span<u8>(stack: 32)
     let responseLength: usize = HTTP09.writeClientRequest(path, pathLength: path.count, &request)
 
     let denied: H09Request = HTTP09.parseRequest(request, length: responseLength, allowHTTP09: false, maximumLine: 1024)

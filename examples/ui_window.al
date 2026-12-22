@@ -8,7 +8,7 @@
 /// - Protocol-oriented `RoundedRectangle.fill` with `some ShapeStyle` (`ColorStyle` / `LinearGradientStyle`)
 /// - Analytical closed-form `Spring` animation + event-driven Mach runloop wait (0.0% idle CPU when settled)
 /// - Live interactive `- 1` / `+ 1` / `RESET` buttons + keyboard (`+`, `-`, `Esc`) + responsive resize
-mod examples.ui_window
+proven mod examples.ui_window
 
 use al.std.graphics.render.glyph
 use al.std.graphics.render.protocols

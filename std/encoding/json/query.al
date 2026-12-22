@@ -351,9 +351,9 @@ pub struct JSONQuery: Sendable {
 }
 
 test "JSONQuery resolves RFC 6901 pointers: ~0 ~1 escapes, escaped keys, duplicate keys (last wins), array index grammar" {
-    var tape = Span<u64>(capacity: 64)
-    var stack = Span<u32>(capacity: 16)
-    var scratch = Span<u8>(capacity: 128)
+    var tape = Span<u64>(stack: 64)
+    var stack = Span<u32>(stack: 16)
+    var scratch = Span<u8>(stack: 128)
     let doc: Span<u8> = #"{"a/b":1,"m~n":2,"k\u0065y":3,"dup":10,"dup":20,"arr":[5,6,7],"":9}"#
     let r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 8)
     var ok: bool = (r >> 32) == 0
@@ -396,8 +396,8 @@ test "JSONQuery resolves RFC 6901 pointers: ~0 ~1 escapes, escaped keys, duplica
 }
 
 test "JSONQuery reads integers exactly at the Int64 boundaries and refuses fractions, exponents and overflow" {
-    var tape = Span<u64>(capacity: 32)
-    var stack = Span<u32>(capacity: 8)
+    var tape = Span<u64>(stack: 32)
+    var stack = Span<u32>(stack: 8)
     let doc: Span<u8> = "[9223372036854775807,-9223372036854775808,9223372036854775808,-9223372036854775809,1.5,1e3,-0,0,12]"
     let r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 4)
     var ok: bool = (r >> 32) == 0
