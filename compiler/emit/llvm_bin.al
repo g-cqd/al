@@ -117,7 +117,10 @@ pub struct LlvmBinEmit {
         if specTag != 0 { return (AstArena.nodeToken(ast, functionNode) & 0xFFFFF) | (specTag << 20) }
         let fAux: u32 = AstArena.nodeAux(ast, functionNode)
         let opCode: u32 = (fAux >> 5) & 7
-        if opCode != 0 { return 0xFFFF_FF90 +% opCode }
+        if opCode != 0 {
+            if opCode == 7 { return pCount == 3 ? 0xFFFF_FF9D : 0xFFFF_FF9C }
+            return 0xFFFF_FF90 +% opCode
+        }
         if (fAux & 16) != 0 && pCount < 16 {
             let lblTok: u32 = (pCount > 0 && pOffset < extra.count) ? AstArena.nodeB(ast, extra[pOffset]) : 0xFFFF_FFFF
             return SemaTable.initSynthToken(src, tokens, pCount: pCount as u32, firstLabelTok: lblTok)

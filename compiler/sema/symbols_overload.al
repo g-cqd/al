@@ -102,7 +102,9 @@ pub struct SemaOverload {
 
     /// Computes FNV-1a hash of `Owner.init#<pCount>[:<firstLabel>]` for overloaded `init(...)`.
     pub static fun initMethodHash(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, pCount: u32, firstLabelTok: u32) -> u64 {
-        var h: u64 = 14_695_981_039_346_656_037
+        var h: u64 = (ownerToken == 0xFFFF_FE01 || ownerToken == 0xFFFF_FE02)
+        ? SemaMeta.ownerPrefixHash(src, tokens, ownerToken: ownerToken)
+        : 14_695_981_039_346_656_037
         if ownerToken != 0xFFFF_FFFF && (ownerToken as usize) < tokens.count {
             let ot: u64 = tokens[ownerToken as usize]
             let oo: usize = tokenOffset(ot)
@@ -131,7 +133,8 @@ pub struct SemaOverload {
     ) -> u64 {
         let opCode: u32 = (fAux >> 5) & 7
         if opCode != 0 {
-            return SemaDefaults.opMethodHash(src, tokens, ownerToken: ownerToken, opCode: opCode)
+            let effOp: u32 = (opCode == 7 && pCount == 3) ? 8 : opCode
+            return SemaDefaults.opMethodHash(src, tokens, ownerToken: ownerToken, opCode: effOp)
         }
         if (fAux & 16) != 0 {
             return SemaOverload.initMethodHash(src, tokens, ownerToken: ownerToken, pCount: pCount, firstLabelTok: firstLabelTok)

@@ -319,6 +319,19 @@ pub struct LlvmRenderNames {
         }
     }
 
+    private static fun renderSynthSpecialMember(nameToken: u32, out: inout Span<u8>, cur: inout Span<u32>) -> bool {
+        switch nameToken {
+            case 0xFFFF_FFDD { LlvmRenderNames.putS("init", &out, &cur) }
+            case 0xFFFF_FF97 { LlvmRenderNames.putS("fromIntegerLiteral", &out, &cur) }
+            case 0xFFFF_FF98 { LlvmRenderNames.putS("fromArrayLiteral", &out, &cur) }
+            case 0xFFFF_FF9B { LlvmRenderNames.putS("release", &out, &cur) }
+            case 0xFFFF_FF9C { LlvmRenderNames.putS("subscript_get", &out, &cur) }
+            case 0xFFFF_FF9D { LlvmRenderNames.putS("subscript_set", &out, &cur) }
+            default { return false }
+        }
+        true
+    }
+
     pub static fun putCallMemberName(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32, out: inout Span<u8>, cur: inout Span<u32>) {
         if nameToken >= 0xFFFF_E000 && nameToken <= 0xFFFF_EFFF {
             LlvmRenderNames.putS("init_h", &out, &cur)
@@ -326,19 +339,9 @@ pub struct LlvmRenderNames {
         } else if nameToken >= 0xFFFF_FF80 && nameToken <= 0xFFFF_FF8F {
             LlvmRenderNames.putS("init_", &out, &cur)
             C11Buf.putU32(&out, &cur, nameToken -% 0xFFFF_FF80)
-        } else if nameToken == 0xFFFF_FFDD {
-            LlvmRenderNames.putS("init", &out, &cur)
-        }
-        else if nameToken == 0xFFFF_FF97 {
-            LlvmRenderNames.putS("fromIntegerLiteral", &out, &cur)
-        }
-        else if nameToken == 0xFFFF_FF98 {
-            LlvmRenderNames.putS("fromArrayLiteral", &out, &cur)
-        }
-        else if nameToken == 0xFFFF_FF9B {
-            LlvmRenderNames.putS("release", &out, &cur)
-        }
-        else if nameToken >= 0xFFFF_FF91 && nameToken <= 0xFFFF_FF96 {
+        } else if LlvmRenderNames.renderSynthSpecialMember(nameToken: nameToken, &out, &cur) {
+            return
+        } else if nameToken >= 0xFFFF_FF91 && nameToken <= 0xFFFF_FF96 {
             C11Buf.putW(&out, &cur, 0x5F706F, len: 3)
             C11Buf.putB(&out, &cur, (48 +% (nameToken -% 0xFFFF_FF90)) as u8)
         } else {

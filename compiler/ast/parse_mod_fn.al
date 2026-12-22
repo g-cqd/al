@@ -117,6 +117,11 @@ pub struct AstModFn {
             let selfToken: u32 = AstArena.bump(tokens, &st)
             return AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration(), aux: 2, tok: selfToken, a: 0, b: selfToken)
         }
+        if allowSelf && tokenKind(AstArena.cur(tokens, st)) == 13 && AstFamily1.isSelfWord(src, AstArena.peek(tokens, st, 1)) {
+            let _mk: u32 = AstArena.bump(tokens, &st)
+            let selfToken: u32 = AstArena.bump(tokens, &st)
+            return AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration(), aux: 3, tok: selfToken, a: 0, b: selfToken)
+        }
         if AstFamily1.isLegacyParameterStart(src, tokens, st) {
             AstArena.fail(&st)
             return 0

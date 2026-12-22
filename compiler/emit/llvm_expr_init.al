@@ -4,6 +4,7 @@ mod compiler.emit.llvm_expr_init
 
 use compiler.ast.arena
 use compiler.emit.llvm_builder
+use compiler.emit.llvm_collections
 use compiler.emit.llvm_computed
 use compiler.emit.llvm_expr_emit
 use compiler.emit.llvm_expr_emit2
@@ -142,6 +143,44 @@ pub struct LlvmExprInit {
         LlvmVal(reg: 0, ty: LlvmTy.voidType())
     }
 
+    /// Lowers `[a, ...b, c]` into an `Array<T>` (`%al_obj`) or `[k: v, ...]` into a `Dictionary<K, V>` (`%al_obj`).
+    pub static fun lowerCollectionLiteral(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, litNode: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let isDict: bool = (AstArena.nodeAux(ast, litNode) & 0x8000) != 0
+        let off = AstArena.nodeA(ast, litNode) as usize
+        let cnt = AstArena.nodeB(ast, litNode) as usize
+        let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
+        if isDict {
+            LlvmBuilder.store(&ir, &bst, LlvmCollections.emitDictEmpty(&ir, &bst, &cpool), into: slot, ty: LlvmTy.userObject())
+            var i: usize = 0
+            for i +% 1 < cnt limit 256 {
+                if off +% i +% 1 >= extra.count { break }
+                let kv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, extra[off +% i] & 0x7FFF_FFFF, &ir, &bst, &cpool)
+                let vv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, extra[off +% i +% 1] & 0x7FFF_FFFF, &ir, &bst, &cpool)
+                LlvmCollections.emitDictSet(slotPtr: slot, k: kv, v: vv, &ir, &bst, &cpool)
+                i = i +% 2
+            }
+            return LlvmBuilder.load(&ir, &bst, slot, LlvmTy.userObject())
+        }
+        LlvmBuilder.store(&ir, &bst, LlvmCollections.emitArrayEmpty(&ir, &bst, &cpool), into: slot, ty: LlvmTy.userObject())
+        for i in 0..cnt {
+            if off +% i >= extra.count { break }
+            let rawE: u32 = extra[off +% i]
+            let elemN: u32 = rawE & 0x7FFF_FFFF
+            let ev: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, elemN, &ir, &bst, &cpool)
+            if (rawE & 0x8000_0000) != 0 {
+                let spPref: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: elemN, depth: 0)
+                LlvmCollections.emitAppendSpread(syms, arrSlot: slot, srcVal: ev, srcPref: spPref, &ir, &bst, &cpool)
+            } else {
+                LlvmCollections.emitArrayAppend(slotPtr: slot, elem: ev, &ir, &bst, &cpool)
+            }
+        }
+        LlvmBuilder.load(&ir, &bst, slot, LlvmTy.userObject())
+    }
+
     pub static fun lowerTypedInitialize(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ lvars: Span<u64>, initializeN: u32, ty: LlvmTy,
@@ -155,8 +194,10 @@ pub struct LlvmExprInit {
             let sv: LlvmVal = LlvmExprEmit2.checkDotSpanCtor(src, tokens, ast, extra, initializeN: initializeN, ty: ty, &sm, &ir, &bst)
             return sm[0] == 0 ? sv : LlvmExprEmit2.finishDotSpanHeap(ty: ty, isMapped: sm[1] != 0, cntRaw: LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, sm[2], &ir, &bst, &cpool), &ir, &bst, &cpool)
         }
-        if ik == AstKind.structLiteral() && LlvmExprP1.isSpanType(ty.id) {
-            return LlvmExprInit.evalSpanLiteralList(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ty: ty, &ir, &bst, &cpool)
+        if ik == AstKind.structLiteral() {
+            return LlvmExprP1.isSpanType(ty.id)
+            ? LlvmExprInit.evalSpanLiteralList(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ty: ty, &ir, &bst, &cpool)
+            : LlvmExprInit.lowerCollectionLiteral(src, tokens, ast, extra, syms, lvars, litNode: initializeN, &ir, &bst, &cpool)
         }
         let v: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, initializeN, &ir, &bst, &cpool)
         (ty.id == 13 && v.ty.id != 13) ? LlvmExprEmit.wrapOptionalSome(v: v, &ir, &bst) : v

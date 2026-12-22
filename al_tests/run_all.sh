@@ -62,6 +62,9 @@ SUITES=(
     std/math/simd.al
     std/collections/swiss_layout.al
     std/collections/sequence.al
+    std/collections/array.al
+    std/collections/dictionary.al
+    std/text/string.al
     std/core/numeric.al
     std/core/floating_point.al
     std/graphics/render/protocols.al

@@ -131,7 +131,7 @@ pub struct SemaMeta {
     pub static fun resolveType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ typeNode: u32) -> u32 {
         if typeNode == 0 { return SemaTy.typeVoid() }
         let taux: u32 = AstArena.nodeAux(ast, typeNode)
-        if (taux & 96) != 0 { return SemaTy.typeUser() }
+        if (taux & 3168) != 0 { return SemaTy.typeUser() }
         if (taux & 128) != 0 {
             return SemaMeta.resolvePointerType(SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, typeNode)))
         }
@@ -151,6 +151,9 @@ pub struct SemaMeta {
     /// Resolves `typeNode` consulting `syms` so registered `enum` types lower to `u32` (tag) and
     /// generic single-uppercase type parameters (`T`/`U`/`K`/`V` with no struct/enum symbol) lower to `u64` (word-sized scalar).
     pub static fun qualHash(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, nameToken: u32) -> u64 {
+        if ownerToken == 0xFFFF_FE01 || ownerToken == 0xFFFF_FE02 {
+            return SemaMeta.qualHashFromPrefix(SemaMeta.ownerPrefixHash(src, tokens, ownerToken: ownerToken), src, tokens, nameToken: nameToken)
+        }
         var h: u64 = 14_695_981_039_346_656_037
         if ownerToken != 0xFFFF_FFFF && (ownerToken as usize) < tokens.count {
             let ot: u64 = tokens[ownerToken as usize]
@@ -221,7 +224,7 @@ pub struct SemaMeta {
     /// Extracts the return type tag of symbol `sym_idx`.
     pub static fun resolveTypeWithSyms(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, _ typeNode: u32) -> u32 {
         let base: u32 = SemaMeta.resolveType(src, tokens, ast, typeNode)
-        if base != SemaTy.typeUser() || typeNode == 0 {
+        if base != SemaTy.typeUser() || typeNode == 0 || (AstArena.nodeAux(ast, typeNode) & 3168) != 0 {
             return base
         }
         let tn: u32 = AstArena.nodeToken(ast, typeNode)
@@ -244,6 +247,8 @@ pub struct SemaMeta {
 
     /// Computes the 64-bit FNV-1a prefix hash of `Owner.` (for chaining member/call lookups across modules), or `0` if invalid.
     pub static fun ownerPrefixHash(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32) -> u64 {
+        if ownerToken == 0xFFFF_FE01 { return 0x4F26_D9DC_02B1_8F78 }
+        if ownerToken == 0xFFFF_FE02 { return 0xD482_C29F_3369_5161 }
         if ownerToken == 0xFFFF_FFFF || (ownerToken as usize) >= tokens.count {
             return 0
         }

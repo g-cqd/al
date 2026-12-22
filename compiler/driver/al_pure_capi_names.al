@@ -350,37 +350,28 @@ pub struct PureCapiNames {
         true
     }
 
+    private static fun copySpecialSynthMember(nameTok: u32, p: usize, out: inout Span<u8>) -> bool {
+        switch nameTok {
+            case 0xFFFF_FFDD { let _c: usize = PureFS.copyStr("init", &out, at: p) }
+            case 0xFFFF_FF97 { let _c: usize = PureFS.copyStr("fromIntegerLiteral", &out, at: p) }
+            case 0xFFFF_FF98 { let _c: usize = PureFS.copyStr("fromArrayLiteral", &out, at: p) }
+            case 0xFFFF_FF9B { let _c: usize = PureFS.copyStr("release", &out, at: p) }
+            case 0xFFFF_FF9C { let _c: usize = PureFS.copyStr("subscript_get", &out, at: p) }
+            case 0xFFFF_FF9D { let _c: usize = PureFS.copyStr("subscript_set", &out, at: p) }
+            default { return false }
+        }
+        true
+    }
+
     pub static fun copySyntheticMemberName(nameTok: u32, p: usize, out: inout Span<u8>) -> bool {
-        if nameTok >= 0xFFFF_E000 && nameTok <= 0xFFFF_EFFF {
-            return PureCapiNames.copyInitHash(nameTok & 0x0FFF, p: p, &out)
-        }
-        if nameTok >= 0xFFFF_FF80 && nameTok <= 0xFFFF_FF8F {
-            return PureCapiNames.copyInitTag("init_", d: nameTok -% 0xFFFF_FF80, p: p, &out)
-        }
-        if nameTok == 0xFFFF_FFDD {
-            let _ci: usize = PureFS.copyStr("init", &out, at: p)
-            return true
-        }
+        if nameTok >= 0xFFFF_E000 && nameTok <= 0xFFFF_EFFF { return PureCapiNames.copyInitHash(nameTok & 0x0FFF, p: p, &out) }
+        if nameTok >= 0xFFFF_FF80 && nameTok <= 0xFFFF_FF8F { return PureCapiNames.copyInitTag("init_", d: nameTok -% 0xFFFF_FF80, p: p, &out) }
         if nameTok >= 0xFFFF_FF91 && nameTok <= 0xFFFF_FF96 {
             let _co: usize = PureFS.copyStr("op_0", &out, at: p)
-            if p +% 3 < out.count {
-                out[p +% 3] = (48 +% (nameTok -% 0xFFFF_FF90)) as u8
-            }
+            if p +% 3 < out.count { out[p +% 3] = (48 +% (nameTok -% 0xFFFF_FF90)) as u8 }
             return true
         }
-        if nameTok == 0xFFFF_FF97 {
-            let _ci: usize = PureFS.copyStr("fromIntegerLiteral", &out, at: p)
-            return true
-        }
-        if nameTok == 0xFFFF_FF98 {
-            let _ca: usize = PureFS.copyStr("fromArrayLiteral", &out, at: p)
-            return true
-        }
-        if nameTok == 0xFFFF_FF9B {
-            let _cr: usize = PureFS.copyStr("release", &out, at: p)
-            return true
-        }
-        false
+        PureCapiNames.copySpecialSynthMember(nameTok: nameTok, p: p, &out)
     }
 
     pub static fun copyOverloadName(
@@ -421,21 +412,28 @@ pub struct PureCapiNames {
         false
     }
 
+    private static fun copyOwnerPrefix(_ src: Span<u8>, _ toks: Span<u64>, ownerTok: u32, out: inout Span<u8>) -> usize {
+        if ownerTok == 0xFFFF_FE01 || ownerTok == 0xFFFF_FE02 {
+            let end: usize = PureFS.copyStr(ownerTok == 0xFFFF_FE01 ? "Array__" : "Dictionary__", &out, at: 0)
+            return end > 0 ? (end -% 1) : 0
+        }
+        if ownerTok == 0xFFFF_FFFF { return 0 }
+        let p: usize = PureCapiNames.copyTok(src, toks, ti: ownerTok, &out, at: 0)
+        if p +% 2 < out.count {
+            out[p] = 95
+            out[p +% 1] = 95
+            return p +% 2
+        }
+        p
+    }
+
     pub static fun buildFnName(
         _ src: Span<u8>, _ toks: Span<u64>, flags: u32, testId: u32, ownerTok: u32, nameTok: u32, renameMain: bool, out: inout Span<u8>
     ) {
         if PureCapiNames.buildSynthFnName(flags: flags, testId: testId, ownerTok: ownerTok, nameTok: nameTok, &out) {
             return
         }
-        var p: usize = 0
-        if ownerTok != 0xFFFF_FFFF {
-            p = PureCapiNames.copyTok(src, toks, ti: ownerTok, &out, at: p)
-            if p +% 2 < out.count {
-                out[p] = 95
-                out[p +% 1] = 95
-                p = p +% 2
-            }
-        }
+        var p: usize = PureCapiNames.copyOwnerPrefix(src, toks, ownerTok: ownerTok, &out)
         if PureCapiNames.copySyntheticMemberName(nameTok: nameTok, p: p, &out) {
             return
         }

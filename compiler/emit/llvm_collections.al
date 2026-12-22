@@ -1,0 +1,324 @@
+/// Pure-`al` collection lowering helpers (`Array<T>`/`[T]`, `Dictionary<K,V>`/`[K:V]`, `String`,
+/// user-defined `subscript`, spread literals `[...s]`, `hello.utf8`, `for x in col`, `Array(s)`, `String(a)`).
+mod compiler.emit.llvm_collections
+
+use compiler.abi.wire
+use compiler.ast.arena
+use compiler.emit.llvm_builder
+use compiler.emit.llvm_ir_ty
+use compiler.emit.llvm_obj
+use compiler.sema.symbols
+
+pub struct LlvmCollections {
+    pub static fun synthArrayOwner() -> u32 { 0xFFFF_FE01 }
+    pub static fun synthDictOwner() -> u32 { 0xFFFF_FE02 }
+    pub static fun synthSubscriptGet() -> u32 { 0xFFFF_FF9C }
+    pub static fun synthSubscriptSet() -> u32 { 0xFFFF_FF9D }
+    pub static fun arrayPrefixHash() -> u64 { 0x4F26_D9DC_02B1_8F78 }
+    pub static fun dictPrefixHash() -> u64 { 0xD482_C29F_3369_5161 }
+    pub static fun stringPrefixHash() -> u64 { 0xA66F_D16D_CBF7_AB62 }
+
+    /// Computes FNV-1a hash of `prefix` + ASCII word `name`.
+    pub static fun hashSuffix(_ prefix: u64, _ name: Str, len: usize) -> u64 {
+        var h: u64 = prefix != 0 ? prefix : 14_695_981_039_346_656_037
+        for i in 0..len {
+            h = (h ^ (unsafe { UnsafeRawBuffer.stringByte(name, i) } as u64)) *% 1_099_511_628_211
+        }
+        h
+    }
+
+    /// Calls a compiled function directly via its 48-bit `Wire.calleeTag()` hash key.
+    pub static fun callHash(
+        key: u64, _ ar: Span<u32>, _ at: Span<u32>, argc: usize, retTy: LlvmTy,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let ot: u32 = Wire.calleeTag() | ((key & Wire.calleeKeyMask()) as u32)
+        let nt = ((key >> 16) & 0xFFFF_FFFF) as u32
+        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ot, nameToken: nt, ar, at, argc: argc, returnType: retTy)
+    }
+
+    /// Calls `Array.init_0()` -> `%al_obj`.
+    pub static fun emitArrayEmpty(ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
+        var ar = Span<u32>(stack: 1)
+        var at = Span<u32>(stack: 1)
+        LlvmCollections.callHash(0xB74D_8114_8CA8_FC0D, ar, at, argc: 0, retTy: LlvmTy.userObject(), &ir, &bst, &cpool)
+    }
+
+    /// Calls `Array.append(&slot, elem)` (coercing `elem` to `i64`).
+    pub static fun emitArrayAppend(slotPtr: LlvmVal, elem: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
+        let ev: LlvmVal = LlvmBuilder.coerce(&ir, &bst, elem, to: LlvmTy.i64())
+        var ar = Span<u32>(stack: 2)
+        var at = Span<u32>(stack: 2)
+        ar[0] = slotPtr.reg
+        at[0] = LlvmTy.pointerType().id
+        ar[1] = ev.reg
+        at[1] = LlvmTy.i64().id
+        let _r: LlvmVal = LlvmCollections.callHash(0xF66E_5482_911B_F280, ar, at, argc: 2, retTy: LlvmTy.voidType(), &ir, &bst, &cpool)
+    }
+
+    /// Calls `Dictionary.init_0()` -> `%al_obj`.
+    pub static fun emitDictEmpty(ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
+        var ar = Span<u32>(stack: 1)
+        var at = Span<u32>(stack: 1)
+        LlvmCollections.callHash(0x5EA9_7BF4_1DE8_E290, ar, at, argc: 0, retTy: LlvmTy.userObject(), &ir, &bst, &cpool)
+    }
+
+    /// Calls `Dictionary.set(&slot, k, v)` (coercing `k`, `v` to `i64`).
+    pub static fun emitDictSet(slotPtr: LlvmVal, k: LlvmVal, v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
+        let kv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, k, to: LlvmTy.i64())
+        let vv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, v, to: LlvmTy.i64())
+        var ar = Span<u32>(stack: 3)
+        var at = Span<u32>(stack: 3)
+        ar[0] = slotPtr.reg
+        at[0] = LlvmTy.pointerType().id
+        ar[1] = kv.reg
+        at[1] = LlvmTy.i64().id
+        ar[2] = vv.reg
+        at[2] = LlvmTy.i64().id
+        let _r: LlvmVal = LlvmCollections.callHash(0x7AF8_66A6_4613_07C7, ar, at, argc: 3, retTy: LlvmTy.voidType(), &ir, &bst, &cpool)
+    }
+
+    /// Calls `Hasher.combineU64(&hasher, val as u64)` for generic primitive `key.hash(into: &hasher)`.
+    pub static fun emitPrimitiveHash(hasherPtr: LlvmVal, val: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
+        let v64: LlvmVal = LlvmBuilder.coerce(&ir, &bst, val, to: LlvmTy.i64())
+        var ar = Span<u32>(stack: 2)
+        var at = Span<u32>(stack: 2)
+        ar[0] = hasherPtr.reg
+        at[0] = LlvmTy.pointerType().id
+        ar[1] = v64.reg
+        at[1] = LlvmTy.i64().id
+        LlvmCollections.callHash(0x613C_7EDF_CDBB_28CA, ar, at, argc: 2, retTy: LlvmTy.voidType(), &ir, &bst, &cpool)
+    }
+
+    /// Emits `Owner.subscript_get(base, idx)` for a struct receiver with `ownerPref`.
+    pub static fun emitSubscriptGet(
+        _ syms: Span<u64>, ownerPref: u64, base: LlvmVal, idx: LlvmVal,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let key: u64 = LlvmCollections.hashSuffix(ownerPref, "subscript_get", len: 13)
+        let sym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], key)
+        if sym == 0xFFFF_FFFF { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0) }
+        let retTy = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, sym))
+        let iv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, idx, to: LlvmTy.i64())
+        var ar = Span<u32>(stack: 2)
+        var at = Span<u32>(stack: 2)
+        ar[0] = base.reg
+        at[0] = base.ty.id
+        ar[1] = iv.reg
+        at[1] = LlvmTy.i64().id
+        LlvmCollections.callHash(key, ar, at, argc: 2, retTy: retTy, &ir, &bst, &cpool)
+    }
+
+    /// Emits `Owner.subscript_set(&base, idx, val)` for a struct receiver with `ownerPref`.
+    pub static fun emitSubscriptSet(
+        _ syms: Span<u64>, ownerPref: u64, basePtrReg: u32, idx: LlvmVal, val: LlvmVal,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) {
+        let key: u64 = LlvmCollections.hashSuffix(ownerPref, "subscript_set", len: 13)
+        let sym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], key)
+        if sym == 0xFFFF_FFFF { return }
+        let p2Ty = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, sym, parameterIndex: 2))
+        let iv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, idx, to: LlvmTy.i64())
+        let vv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, val, to: p2Ty)
+        var ar = Span<u32>(stack: 3)
+        var at = Span<u32>(stack: 3)
+        ar[0] = basePtrReg
+        at[0] = LlvmTy.pointerType().id
+        ar[1] = iv.reg
+        at[1] = LlvmTy.i64().id
+        ar[2] = vv.reg
+        at[2] = vv.ty.id
+        let _r: LlvmVal = LlvmCollections.callHash(key, ar, at, argc: 3, retTy: LlvmTy.voidType(), &ir, &bst, &cpool)
+    }
+
+    private static fun selectVal(ir: inout Span<u64>, bst: inout Span<u32>, cond: LlvmVal, _ a: LlvmVal, _ b: LlvmVal) -> LlvmVal {
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.selectOpcode(), a.ty, dst: r, lhs: a.reg, rhs: b.reg, aux: cond.reg as u64)
+        LlvmVal(reg: r, ty: a.ty)
+    }
+
+    /// Zero-alloc `hello.utf8` -> `Span<u8>` working identically for both 24-byte inline SSO and heap `String`!
+    pub static fun emitStringUtf8(base: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
+        let w0: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, base, fieldIndex: 0, fieldType: LlvmTy.i64())
+        let w1: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, base, fieldIndex: 1, fieldType: LlvmTy.i64())
+        let w2: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, base, fieldIndex: 2, fieldType: LlvmTy.i64())
+        let isInl: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpNotEquals(), LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr(), w2, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 63)), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0))
+        let inlLen: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr(), w2, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 56)), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 127))
+        let lenV: LlvmVal = LlvmCollections.selectVal(&ir, &bst, cond: isInl, inlLen, w1)
+        let tmp: LlvmVal = LlvmBuilder.stackSpan(&ir, &bst, spanType: LlvmTy.spanU8(), count: 16)
+        let tmpP: LlvmVal = LlvmBuilder.spanPointer(&ir, &bst, tmp)
+        var sa = Span<u32>(stack: 3)
+        var st = Span<u32>(stack: 3)
+        sa[0] = tmpP.reg
+        st[0] = LlvmTy.pointerType().id
+        sa[1] = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0).reg
+        st[1] = LlvmTy.i64().id
+        sa[2] = w0.reg
+        st[2] = LlvmTy.i64().id
+        let _s0: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF66, sa, st, argc: 3, returnType: LlvmTy.voidType())
+        sa[1] = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1).reg
+        sa[2] = w1.reg
+        let _s1: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF66, sa, st, argc: 3, returnType: LlvmTy.voidType())
+        var pa = Span<u32>(stack: 2)
+        var pt = Span<u32>(stack: 2)
+        pa[0] = w0.reg
+        pt[0] = LlvmTy.i64().id
+        let heapP: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF99, pa, pt, argc: 1, returnType: LlvmTy.pointerType())
+        let ptrV: LlvmVal = LlvmCollections.selectVal(&ir, &bst, cond: isInl, tmpP, heapP)
+        pa[0] = ptrV.reg
+        pt[0] = LlvmTy.pointerType().id
+        pa[1] = lenV.reg
+        pt[1] = LlvmTy.i64().id
+        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF33, pa, pt, argc: 2, returnType: LlvmTy.spanU8())
+    }
+
+    /// Appends all elements of `srcVal` (`Span<u8>` or `String`/`Array` `%al_obj`) into `arrSlot` (`ptr` to `Array`).
+    pub static fun emitAppendSpread(
+        _ syms: Span<u64>, arrSlot: LlvmVal, srcVal: LlvmVal, srcPref: u64,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) {
+        let isSpan: bool = LlvmTy.isSpan(srcVal.ty)
+        var lenV: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
+        if isSpan {
+            lenV = LlvmBuilder.spanLength(&ir, &bst, srcVal)
+        } else if srcPref != 0 {
+            var ca = Span<u32>(stack: 1)
+            var ct = Span<u32>(stack: 1)
+            ca[0] = srcVal.reg
+            ct[0] = srcVal.ty.id
+            lenV = LlvmCollections.callHash(LlvmCollections.hashSuffix(srcPref, "count", len: 5), ca, ct, argc: 1, retTy: LlvmTy.i64(), &ir, &bst, &cpool)
+        } else {
+            return
+        }
+        let iSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64())
+        LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), into: iSlot, ty: LlvmTy.i64())
+        let lc: u32 = LlvmBuilder.nextLabel(&bst)
+        let lb: u32 = LlvmBuilder.nextLabel(&bst)
+        let le: u32 = LlvmBuilder.nextLabel(&bst)
+        LlvmBuilder.br(&ir, &bst, to: lc)
+        LlvmBuilder.label(&ir, &bst, lc)
+        let iv: LlvmVal = LlvmBuilder.load(&ir, &bst, iSlot, LlvmTy.i64())
+        LlvmBuilder.conditionBranch(&ir, &bst, LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpUlt(), iv, lenV), thenL: lb, elseL: le)
+        LlvmBuilder.label(&ir, &bst, lb)
+        let ev: LlvmVal = isSpan ? LlvmBuilder.loadSpan(&ir, &bst, srcVal, iv) : LlvmCollections.emitSubscriptGet(syms, ownerPref: srcPref, base: srcVal, idx: iv, &ir, &bst, &cpool)
+        LlvmCollections.emitArrayAppend(slotPtr: arrSlot, elem: ev, &ir, &bst, &cpool)
+        LlvmBuilder.store(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmOp.add(), iv, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1)), into: iSlot, ty: LlvmTy.i64())
+        LlvmBuilder.br(&ir, &bst, to: lc)
+        LlvmBuilder.label(&ir, &bst, le)
+    }
+
+    /// Builds a `String` from an `Array` (`String(a1)`).
+    pub static fun emitStringFromArray(arrVal: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
+        var ar = Span<u32>(stack: 2)
+        var at = Span<u32>(stack: 2)
+        let s0: LlvmVal = LlvmCollections.callHash(0x981E_7F11_F3C9_407F, ar, at, argc: 0, retTy: LlvmTy.userObject(), &ir, &bst, &cpool)
+        let sSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
+        LlvmBuilder.store(&ir, &bst, s0, into: sSlot, ty: LlvmTy.userObject())
+        ar[0] = arrVal.reg
+        at[0] = arrVal.ty.id
+        let lenV: LlvmVal = LlvmCollections.callHash(0x8967_9497_BFD4_E2D7, ar, at, argc: 1, retTy: LlvmTy.i64(), &ir, &bst, &cpool)
+        let iSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64())
+        LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), into: iSlot, ty: LlvmTy.i64())
+        let lc: u32 = LlvmBuilder.nextLabel(&bst)
+        let lb: u32 = LlvmBuilder.nextLabel(&bst)
+        let le: u32 = LlvmBuilder.nextLabel(&bst)
+        LlvmBuilder.br(&ir, &bst, to: lc)
+        LlvmBuilder.label(&ir, &bst, lc)
+        let iv: LlvmVal = LlvmBuilder.load(&ir, &bst, iSlot, LlvmTy.i64())
+        LlvmBuilder.conditionBranch(&ir, &bst, LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpUlt(), iv, lenV), thenL: lb, elseL: le)
+        LlvmBuilder.label(&ir, &bst, lb)
+        ar[0] = arrVal.reg
+        at[0] = arrVal.ty.id
+        ar[1] = iv.reg
+        at[1] = LlvmTy.i64().id
+        let bv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmCollections.callHash(0x869B_F2B1_D106_72F6, ar, at, argc: 2, retTy: LlvmTy.i64(), &ir, &bst, &cpool), to: LlvmTy.i8())
+        ar[0] = sSlot.reg
+        at[0] = LlvmTy.pointerType().id
+        ar[1] = bv.reg
+        at[1] = LlvmTy.i8().id
+        let _ap: LlvmVal = LlvmCollections.callHash(0x8831_18EE_2C81_B146, ar, at, argc: 2, retTy: LlvmTy.voidType(), &ir, &bst, &cpool)
+        LlvmBuilder.store(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmOp.add(), iv, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1)), into: iSlot, ty: LlvmTy.i64())
+        LlvmBuilder.br(&ir, &bst, to: lc)
+        LlvmBuilder.label(&ir, &bst, le)
+        LlvmBuilder.load(&ir, &bst, sSlot, LlvmTy.userObject())
+    }
+
+    /// Lowers `for x in col` for indexed collections (`Array`, `String`) having `count()` + `subscript_get(i)`.
+    pub static fun lowerIndexedForIn(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>,
+        colVal: LlvmVal, colPref: u64, varTok: u32, lvars: inout Span<u64>,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>,
+        outLabels: inout Span<u32>, outRegs: inout Span<u32>
+    ) -> bool {
+        if colPref == 0 { return false }
+        let cntKey: u64 = LlvmCollections.hashSuffix(colPref, "count", len: 5)
+        let subKey: u64 = LlvmCollections.hashSuffix(colPref, "subscript_get", len: 13)
+        if SemaTable.lookup(syms, symbolCount: bst[25], cntKey) == 0xFFFF_FFFF || SemaTable.lookup(syms, symbolCount: bst[25], subKey) == 0xFFFF_FFFF {
+            return false
+        }
+        var ar = Span<u32>(stack: 1)
+        var at = Span<u32>(stack: 1)
+        ar[0] = colVal.reg
+        at[0] = colVal.ty.id
+        let lenV: LlvmVal = LlvmCollections.callHash(cntKey, ar, at, argc: 1, retTy: LlvmTy.i64(), &ir, &bst, &cpool)
+        let iSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64())
+        LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), into: iSlot, ty: LlvmTy.i64())
+        let lc: u32 = LlvmBuilder.nextLabel(&bst)
+        let lb: u32 = LlvmBuilder.nextLabel(&bst)
+        let ls: u32 = LlvmBuilder.nextLabel(&bst)
+        let le: u32 = LlvmBuilder.nextLabel(&bst)
+        LlvmBuilder.br(&ir, &bst, to: lc)
+        LlvmBuilder.label(&ir, &bst, lc)
+        let iv: LlvmVal = LlvmBuilder.load(&ir, &bst, iSlot, LlvmTy.i64())
+        LlvmBuilder.conditionBranch(&ir, &bst, LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpUlt(), iv, lenV), thenL: lb, elseL: le)
+        LlvmBuilder.pushLoop(&bst, contL: ls, endL: le)
+        LlvmBuilder.label(&ir, &bst, lb)
+        let elemV: LlvmVal = LlvmCollections.emitSubscriptGet(syms, ownerPref: colPref, base: colVal, idx: iv, &ir, &bst, &cpool)
+        LlvmObjOps.lvarBindSSAOwner(src, tokens, varTok, elemV, ownerToken: 0xFFFF_FFFF, &lvars, &bst)
+        outLabels[0] = lc
+        outLabels[1] = ls
+        outLabels[2] = le
+        outRegs[0] = iSlot.reg
+        outRegs[1] = iv.reg
+        true
+    }
+
+    /// Resolves effective struct ctor `nameToken`, handling `.()` (`callee == 0`) and bracket `[T](...)` / `[K: V](...)`.
+    pub static fun effectiveCtorToken(_ ast: Span<u32>, calleeN: u32, _ bst: Span<u32>) -> u32 {
+        if calleeN == 0 { return bst.count >= 22 ? bst[21] : 0xFFFF_FFFF }
+        if AstArena.nodeKind(ast, calleeN) == AstKind.ident() {
+            let ax: u32 = AstArena.nodeAux(ast, calleeN)
+            if ax == 2 { return LlvmCollections.synthArrayOwner() }
+            if ax == 3 { return LlvmCollections.synthDictOwner() }
+        }
+        AstArena.nodeToken(ast, calleeN)
+    }
+
+    /// Returns `1` for 1-arg unlabeled `Array(src)`, `2` for `String(src)`, `0` otherwise.
+    pub static fun convCtorKind(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, nameToken: u32, argOff: usize, argc: usize) -> u32 {
+        if argc != 1 || argOff >= extra.count || (nameToken as usize) >= tokens.count || AstArena.nodeToken(ast, extra[argOff]) != 0 {
+            return 0
+        }
+        let tok: u64 = tokens[nameToken as usize]
+        if AstArena.tokenIsWord(src, tok, 0x7961727241, len: 5) { return 1 }
+        AstArena.tokenIsWord(src, tok, 0x676E69727453, len: 6) ? 2 : 0
+    }
+
+    /// Lowers 1-arg `Array(src)` (`kind == 1`) or `String(a1)` (`kind == 2`) from pre-evaluated `srcVal`.
+    pub static fun emitConvCtor(
+        _ syms: Span<u64>, kind: u32, srcVal: LlvmVal, srcPref: u64,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        if kind == 2 { return LlvmCollections.emitStringFromArray(arrVal: srcVal, &ir, &bst, &cpool) }
+        let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
+        LlvmBuilder.store(&ir, &bst, LlvmCollections.emitArrayEmpty(&ir, &bst, &cpool), into: slot, ty: LlvmTy.userObject())
+        LlvmCollections.emitAppendSpread(syms, arrSlot: slot, srcVal: srcVal, srcPref: srcPref, &ir, &bst, &cpool)
+        LlvmBuilder.load(&ir, &bst, slot, LlvmTy.userObject())
+    }
+
+    /// Returns `true` when `sv.hash(&hasher)` is a generic primitive hash call.
+    pub static fun isPrimHashCall(_ src: Span<u8>, _ tokens: Span<u64>, sv: LlvmVal, nameToken: u32, argc: usize) -> bool {
+        argc == 1 && sv.ty.id != 13 && sv.ty.id != 0 && (nameToken as usize) < tokens.count
+            && AstArena.tokenIsWord(src, tokens[nameToken as usize], 0x68736168, len: 4)
+    }
+}

@@ -390,7 +390,7 @@ pub struct SemaDefaults {
         out[1] = hi
     }
 
-    /// Computes FNV-1a hash of `Owner.__op_<code>` for `operator fun` methods (`1=eq, 2=lt, 3=add, 4=sub, 5=mul, 6=div`).
+    /// Computes FNV-1a hash of `Owner.op_<code>` (`1..6`) or `Owner.subscript_{get,set}` (`7..8`).
     pub static fun opMethodHash(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, opCode: u32) -> u64 {
         var h: u64 = 14_695_981_039_346_656_037
         if ownerToken != 0xFFFF_FFFF && (ownerToken as usize) < tokens.count {
@@ -403,6 +403,13 @@ pub struct SemaDefaults {
                 }
             }
             h = (h ^ 0x2E) *% 1_099_511_628_211
+        }
+        if opCode == 7 || opCode == 8 {
+            let nm: Str = opCode == 7 ? "subscript_get" : "subscript_set"
+            for i in 0..13 {
+                h = (h ^ (unsafe { UnsafeRawBuffer.stringByte(nm, i) } as u64)) *% 1_099_511_628_211
+            }
+            return h
         }
         // Hash ".op_<opCode>"
         h = (h ^ 111) *% 1_099_511_628_211

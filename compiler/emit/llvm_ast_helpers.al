@@ -9,6 +9,7 @@ mod compiler.emit.llvm_ast_helpers
 use compiler.ast.arena
 use compiler.emit.c11_buf
 use compiler.emit.llvm_builder
+use compiler.emit.llvm_collections
 use compiler.emit.llvm_computed
 use compiler.emit.llvm_expr_init
 use compiler.emit.llvm_expr_p1
@@ -377,6 +378,9 @@ pub struct LlvmAstHelpers {
         if sp.ty.id == 13 {
             let seqPref: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: iterN, depth: 0)
             if LlvmProto.lowerSequenceForIn(src, tokens, syms, seqVal: sp, seqPref: seqPref, varTok: AstArena.nodeToken(ast, node), &lvars, &ir, &bst, &cpool, &outLabels, &outRegs) {
+                return true
+            }
+            if LlvmCollections.lowerIndexedForIn(src, tokens, syms, colVal: sp, colPref: seqPref, varTok: AstArena.nodeToken(ast, node), &lvars, &ir, &bst, &cpool, &outLabels, &outRegs) {
                 return true
             }
         }

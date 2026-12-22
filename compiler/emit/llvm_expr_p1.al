@@ -8,6 +8,7 @@ mod compiler.emit.llvm_expr_p1
 use compiler.abi.wire
 use compiler.ast.arena
 use compiler.emit.llvm_builder
+use compiler.emit.llvm_collections
 use compiler.emit.llvm_computed
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
@@ -271,27 +272,39 @@ pub struct LlvmExprP1 {
         0
     }
 
+    private static fun lookupZeroArgGetter(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, prefix: u64, mtok: u32, outKey: inout Span<u64>) -> u32 {
+        let key: u64 = LlvmComputedOps.getterKey(src, tokens, ownerPrefix: prefix, nameToken: mtok, isStatic: false)
+        let gSym: u32 = LlvmComputedOps.getterSymbol(syms, symbolCount: symCount, key: key)
+        if gSym != 0xFFFF_FFFF {
+            outKey[0] = key
+            return gSym
+        }
+        let mKey: u64 = SemaTable.qualHashFromPrefix(prefix, src, tokens, nameToken: mtok)
+        let mSym: u32 = SemaTable.lookup(syms, symbolCount: symCount, mKey)
+        if mSym != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, mSym) & 0x40) == 0 && SemaTable.symbolParameterCount(syms, mSym) == 1 {
+            outKey[0] = mKey
+            return mSym
+        }
+        0xFFFF_FFFF
+    }
+
     pub static fun tryLowerComputedGet(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
         _ base: LlvmVal, baseN: u32, mtok: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let none = LlvmVal(reg: 0, ty: LlvmTy.voidType())
-        if LlvmExprP1.isBuiltinMemberBase(base.ty.id) {
-            return none
-        }
+        if LlvmExprP1.isBuiltinMemberBase(base.ty.id) { return none }
         let otok: u32 = AstArena.nodeKind(ast, baseN) == AstKind.ident() ? LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, baseN), lvars, bst) : 0xFFFF_FFFF
         let prefix: u64 = otok != 0xFFFF_FFFF
         ? SemaTable.ownerPrefixHash(src, tokens, ownerToken: otok)
         : LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: baseN, depth: 0)
-        if prefix == 0 {
-            return none
+        if prefix == 0 { return none }
+        if prefix == LlvmCollections.stringPrefixHash() && (mtok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[mtok as usize], 0x38667475, len: 4) {
+            return LlvmCollections.emitStringUtf8(base: base, &ir, &bst, &cpool)
         }
-        let key: u64 = LlvmComputedOps.getterKey(src, tokens, ownerPrefix: prefix, nameToken: mtok, isStatic: false)
-        let sym: u32 = LlvmComputedOps.getterSymbol(syms, symbolCount: bst[25], key: key)
-        if sym == 0xFFFF_FFFF {
-            return none
-        }
-        LlvmComputedOps.emitGetter(&ir, &bst, &cpool, syms, sym: sym, key: key, recv: base)
+        var callKey = Span<u64>(stack: 1)
+        let sym: u32 = LlvmExprP1.lookupZeroArgGetter(src, tokens, syms, symCount: bst[25], prefix: prefix, mtok: mtok, &callKey)
+        sym != 0xFFFF_FFFF ? LlvmComputedOps.emitGetter(&ir, &bst, &cpool, syms, sym: sym, key: callKey[0], recv: base) : none
     }
 
     /// Resolves the `Self` type token to the enclosing type's name token (`bst[28]`); other tokens are returned as is.

@@ -69,6 +69,17 @@ pub struct AstTypeParser {
         0
     }
 
+    private static fun bracketHasColon(_ tokens: Span<u64>, from start: usize, to end: usize) -> bool {
+        var depth: u32 = 0
+        for i in start..end {
+            let k: u8 = tokenKind(tokens[i])
+            if k == 37 || k == 35 || k == 45 { depth = depth +% 1 }
+            else if (k == 38 || k == 36 || k == 46) && depth > 0 { depth = depth -% 1 }
+            else if k == 41 && depth == 1 { return true }
+        }
+        false
+    }
+
     pub static fun parseParenOrBracketType(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, st: inout Span<u32>, qualBits: u32, k0: u8
     ) -> u32 {
@@ -81,9 +92,10 @@ pub struct AstTypeParser {
             rt = AstTypeParser.parseType(src, tokens, &ast, &st)
             fnBit = 16
         }
+        let brBit: u32 = k0 == 37 ? (AstTypeParser.bracketHasColon(tokens, from: tok0 as usize, to: st[0] as usize) ? 2048 : 1024) : 0
         let tupBit: u32 = (k0 == 35 && fnBit == 0) ? 64 : 0
         let optBit: u32 = AstTypeParser.consumeOptionalSuffix(tokens, &st)
-        AstArena.alloc(&ast, &st, kind: AstKind.typeReference(), aux: qualBits | fnBit | tupBit | optBit, tok: tok0, a: rt, b: 0)
+        AstArena.alloc(&ast, &st, kind: AstKind.typeReference(), aux: qualBits | fnBit | tupBit | brBit | optBit, tok: tok0, a: rt, b: 0)
     }
 
     /// Parses a typed pointer (`*T`, `*void`, `(*T)?`) when `k0 == 54` (`*`).

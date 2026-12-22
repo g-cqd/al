@@ -11,6 +11,7 @@ use compiler.emit.llvm_ast_helpers
 use compiler.ast.arena
 use compiler.emit.c11_buf
 use compiler.emit.llvm_builder
+use compiler.emit.llvm_collections
 use compiler.emit.llvm_computed
 use compiler.emit.llvm_expr_init
 use compiler.emit.llvm_ir_ty
@@ -113,22 +114,25 @@ pub struct LlvmAstAssign {
         _ syms: Span<u64>, _ lvars: Span<u64>, lhs: u32, ak: u32, v: LlvmVal,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) {
-        let sp: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, lhs), &ir, &bst, &cpool)
+        let baseN: u32 = AstArena.nodeA(ast, lhs)
         let ix: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeB(ast, lhs), &ir, &bst, &cpool)
+        if AstArena.nodeKind(ast, baseN) == AstKind.ident() {
+            let si: LlvmVal = LlvmExprLower.lvarFind(src, tokens, AstArena.nodeToken(ast, baseN), lvars, bst)
+            if si.ty.id == 13 {
+                let pref: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: baseN, depth: 0)
+                LlvmCollections.emitSubscriptSet(syms, ownerPref: pref, basePtrReg: si.reg & 0xFFFF, idx: ix, val: v, &ir, &bst, &cpool)
+                return
+            }
+        }
+        let sp: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, baseN, &ir, &bst, &cpool)
         if ak == 47 {
             LlvmBuilder.storeSpan(&ir, &bst, sp, ix, v)
             return
         }
-        let cur: LlvmVal = LlvmBuilder.loadSpan(&ir, &bst, sp, ix)
-        let nv: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), cur, v)
-        LlvmBuilder.storeSpan(&ir, &bst, sp, ix, nv)
+        LlvmBuilder.storeSpan(&ir, &bst, sp, ix, LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmBuilder.loadSpan(&ir, &bst, sp, ix), v))
     }
 
-    private static fun lowerDerefAssign(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, _ lvars: Span<u64>, lhs: u32, ak: u32, v: LlvmVal,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) {
+    private static fun lowerDerefAssign(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, lhs: u32, ak: u32, v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
         let pv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, lhs), &ir, &bst, &cpool)
         let pt: LlvmTy = LlvmTy.ptrElement(pv.ty)
         let nv: LlvmVal = ak == 47 ? v : LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmBuilder.load(&ir, &bst, pv, pt), v)
@@ -192,32 +196,40 @@ pub struct LlvmAstAssign {
         LlvmBuilder.store(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmBuilder.load(&ir, &bst, pointerV, si.ty), v), into: pointerV, ty: si.ty)
     }
 
-    pub static fun resolveInitOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, typeN: u32, initializeN: u32) -> u32 {
+    private static fun resolveDirectOwner(_ ast: Span<u32>, typeN: u32, initializeN: u32) -> u32 {
         if typeN != 0 {
+            let taux: u32 = AstArena.nodeAux(ast, typeN)
+            if (taux & 1024) != 0 { return LlvmCollections.synthArrayOwner() }
+            if (taux & 2048) != 0 { return LlvmCollections.synthDictOwner() }
             return AstArena.nodeToken(ast, typeN)
         }
+        if AstArena.nodeKind(ast, initializeN) == AstKind.structLiteral() {
+            return (AstArena.nodeAux(ast, initializeN) & 0x8000) != 0 ? LlvmCollections.synthDictOwner() : LlvmCollections.synthArrayOwner()
+        }
+        0xFFFF_FFFF
+    }
+
+    private static fun resolveIdentOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, cur: u32) -> u32 {
+        let iaux: u32 = AstArena.nodeAux(ast, cur)
+        if iaux == 2 || iaux == 3 { return iaux == 2 ? LlvmCollections.synthArrayOwner() : LlvmCollections.synthDictOwner() }
+        let tok: u32 = AstArena.nodeToken(ast, cur)
+        if (tok as usize) < tokens.count {
+            let off: usize = tokenOffset(tokens[tok as usize])
+            if off < src.count && src[off] >= 65 && src[off] <= 90 { return tok }
+        }
+        0xFFFF_FFFF
+    }
+
+    pub static fun resolveInitOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, typeN: u32, initializeN: u32) -> u32 {
+        let direct: u32 = LlvmAstAssign.resolveDirectOwner(ast, typeN: typeN, initializeN: initializeN)
+        if direct != 0xFFFF_FFFF { return direct }
         var cur: u32 = initializeN
         for _step in 0..16 {
             let k: u32 = AstArena.nodeKind(ast, cur)
-            if k == AstKind.ident() {
-                let tok: u32 = AstArena.nodeToken(ast, cur)
-                if (tok as usize) < tokens.count {
-                    let off: usize = tokenOffset(tokens[tok as usize])
-                    if off < src.count && src[off] >= 65 && src[off] <= 90 {
-                        return tok
-                    }
-                }
-                return 0xFFFF_FFFF
-            }
-            if k == AstKind.call() || k == AstKind.member() {
-                let next: u32 = AstArena.nodeA(ast, cur)
-                if next == 0 {
-                    return 0xFFFF_FFFF
-                }
-                cur = next
-            } else {
-                return 0xFFFF_FFFF
-            }
+            if k == AstKind.ident() { return LlvmAstAssign.resolveIdentOwner(src, tokens, ast, cur: cur) }
+            if k != AstKind.call() && k != AstKind.member() { return 0xFFFF_FFFF }
+            cur = AstArena.nodeA(ast, cur)
+            if cur == 0 { return 0xFFFF_FFFF }
         }
         0xFFFF_FFFF
     }

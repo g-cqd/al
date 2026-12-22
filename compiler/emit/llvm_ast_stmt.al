@@ -383,7 +383,9 @@ pub struct LlvmAstStmt {
             case 23 { LlvmAstHelpers.pushDefer(ast, deferNode: node, &bst) }
             case 47 { LlvmAstStmt.lowerForIn(src, tokens, ast, extra, syms, &lvars, node, &ir, &bst, &cpool) }
             case 48 {
-                let sp: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool)
+                let sn: u32 = AstArena.nodeA(ast, node)
+                let sk: u32 = AstArena.nodeKind(ast, sn)
+                let sp: LlvmVal = (sk == AstKind.structLiteral() || sk == AstKind.stringLiteral()) ? LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: sn, ty: sk == AstKind.stringLiteral() ? LlvmTy.spanU8() : LlvmTy.spanU64(), &ir, &bst, &cpool) : LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, sn, &ir, &bst, &cpool)
                 LlvmObjRender.lowerDecompStatement(src, tokens, ast, extra, sp, node, &lvars, &ir, &bst)
             }
             case 20 {

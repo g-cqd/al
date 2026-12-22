@@ -233,6 +233,9 @@ pub struct LlvmExprP3 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, callee: u32, nameToken: u32, argumentOffset: usize, argc: usize
     ) -> u32 {
+        if AstArena.nodeKind(ast, callee) == AstKind.ident() && (AstArena.nodeAux(ast, callee) == 2 || AstArena.nodeAux(ast, callee) == 3) {
+            return 1
+        }
         if LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: callee, nameToken: nameToken) {
             let fs: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: nameToken))
             if fs != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, fs) != 0x20 && SemaTable.symbolFlags(syms, fs) != 0x80 {
