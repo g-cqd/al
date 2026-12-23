@@ -10,21 +10,21 @@ This scorecard is the shared Red-TDD acceptance contract and live Apple M2 Pro m
 
 ---
 
-## 1. Wave 0 → Checkpoint 1 → Checkpoint 2 (`14 / 14` Waves Locked GREEN on `7eb612bd` / `322dd798`)
+## 1. Wave 0 → Checkpoint 1 → Checkpoint 2 → Checkpoint 3 (`fd98ca77` / `ae9f25d4`, 16/18 Waves Locked GREEN)
 
 Measured on Apple M2 Pro (macOS 27.2, `arm64`, LLVM 23.1.4) via `scripts/bench_pco_scorecard.sh` (`--require-all` across all 7 languages) and `al-bench cmd`:
 
-| Metric | Wave 0 Baseline (`bf6cb2e4`) | Checkpoint 1 (`568b52f9`, 5/9) | Checkpoint 2 (`7eb612bd` / `322dd798`, **14/14**) | Total Verified Delta |
+| Metric | Wave 0 Baseline (`bf6cb2e4`) | Checkpoint 2 (`7eb612bd`, 14/14) | Checkpoint 3 (`fd98ca77` / `ae9f25d4`, **14/14 + W15–W16**) | Total Verified Delta |
 | --- | ---: | ---: | ---: | --- |
-| **Red-TDD SOTA/PCO Waves (`--strict`)** | `0 GREEN / 9 RED` (`10/10`) | `5 GREEN / 4 RED` (`15/15`) | **`14 GREEN-DONE / 0 RED-TODO` (`30/30` PASS!)** | **ALL 14 WAVES LOCKED GREEN** |
-| **Adversarial Soundness Suite** | `124/124` (`14` gaps) | `135/135` (`3` gaps) | **`139/139` PASS (`0` gaps left — all `37/37` CLOSED on `fd98ca77`!)** | **ALL 37 SOUNDNESS GAPS CLOSED** |
-| **`build/al-bench` `__text` (`-O3` / `--lto=thin`)** | `122,976 B` (`148` trap br = `10.4%`) | `63,760 B` (`79` trap br = `6.2%`) | **`63,760 B` (`-O3`) / `61,328 B` (`--lto=thin`, `451 ms`)** | **`-50.1%` smaller `__text`**, **`-46.6%` trap branches** |
-| **`build/al` (`227+` compiler modules) `brk` & trap %** | `1,028,632 B` (`274` `brk`, `7.3%` trap br) | `1,040,140 B` (`235` `brk`, `7.0%`) | **`1,076,604 B` (`241` `brk`, `6.9%` trap br)** | **`-12.0%` `brk` traps** despite 14 new passes + `spec_safety` |
-| `Benchmarks/cross_lang/bench.al` `LOG` (`32 MiB`) | `23.04 ms` | `22.43 ms` | **`22.53 ms` (`1.49 GB/s`)** | **Beats Zig (`23.07 ms`) & Go (`23.73 ms`)** |
-| `Benchmarks/cross_lang/bench.al` `JSON` (`16 MiB`) | `16.93 ms` | `16.30 ms` | **`16.46 ms` (`1,019.3 MB/s`)** | **Beats C (`17.16`), C++ (`16.99`), Zig (`17.00`), Go (`27.13`)** |
-| `Benchmarks/cross_lang/bench.al` `HASH` (`32 MiB`) | `39.82 ms` | `39.00 ms` | **`38.77 ms` (`0.87 GB/s`)** | **#1 FASTEST of all 7 languages!** |
-| `Benchmarks/cross_lang/bench.al` `TS` (`2M` queries) | `110.20 ms` | `108.10 ms` | **`107.04 ms` (`18.7 Mq/s`)** | **`-2.9%`** vs Wave 0 (still `~9 ms` behind C/Zig until C-API elides `_runBenchTs` inner `b.hs`) |
-| `bench.al` end-to-end (`al-bench cmd`, 7 langs `--require-all`) | `1,515.9 ± 15.3 ms` (`67.0 MiB`) | `1,519.1 ± 4.8 ms` (`67.0 MiB`) | **`1,490.2 ± 5.3 ms` (`67.0 MiB` RSS)** | **`-25.7 ms` faster end-to-end!** Within `2–4%` of C/Zig/Rust/Swift, **`1.72x` faster than Go**, `7/7` parity |
+| **Red-TDD SOTA/PCO + Theory Waves** | `0 / 9` (`10/10`) | `14/14` (`30/30` PASS) | **`14/14` W1–W14 (`30/30`) + `2/4` W15–W18 (`6/6`)** | **`16` waves locked GREEN** |
+| **Adversarial Soundness Suite** | `124/124` (`14` Wave-1 gaps) | `136/136` (`2` Wave-1 gaps) | **`150/150` PASS (Wave-1 `37/37` CLOSED; `20` Wave-2 red-team gaps `#38..#57` open)** | **`+26` active reject tests, `0` completeness XFAILs** |
+| **`build/al-bench` `__text` (`-O3` / `--lto=thin`)** | `122,976 B` (`148` trap br = `10.4%`) | `63,760 B` / `61,328 B` (`451 ms`) | **`63,760 B` (`-O3`) / `61,328 B` (`--lto=thin`, `461 ms`, `79` trap br = `6.2%`)** | **`-50.1%` smaller `__text`**, **`-46.6%` trap branches** |
+| **`build/al` (`227+` compiler modules) `brk` & trap %** | `1,028,632 B` (`274` `brk`, `7.3%` trap br) | `1,076,604 B` (`241` `brk`, `6.9%`) | **`1,100,148 B` (`245` `brk`, `7.0%` trap br)** | **`-10.6%` `brk` traps** despite 16 passes + Phase 22 tools |
+| `Benchmarks/cross_lang/bench.al` `LOG` (`32 MiB`) | `23.04 ms` | `22.53 ms` | `23.43 ms` (`1.43 GB/s`; `22.50 ms` isolated) | Beats Go (`24.10 ms`); C `22.11`, Zig `22.38`, C++ `19.38` |
+| `Benchmarks/cross_lang/bench.al` `JSON` (`16 MiB`) | `16.93 ms` | `16.46 ms` | **`16.84 ms` (`996.2 MB/s`; `16.41 ms` isolated)** | **Beats C (`17.05`) & Go (`27.30`)**, ties C++ (`16.80`)/Zig (`16.77`)/Rust (`16.73`) |
+| `Benchmarks/cross_lang/bench.al` `HASH` (`32 MiB`) | `39.82 ms` | `38.77 ms` | **`38.78 ms` (`0.87 GB/s`)** | **Beats Rust (`39.80`), Go (`39.08`), Swift (`38.92`)**, ties C/C++/Zig (`38.65–38.72`) |
+| `Benchmarks/cross_lang/bench.al` `TS` (`2M` queries) | `110.20 ms` | `107.04 ms` | **`107.11 ms` (`18.7 Mq/s`)** | **`-2.8%`** vs Wave 0 (ties Rust `105.23 ms`; `_runBenchTs` C-API inner `b.hs` vs C `96.54`/Zig `97.74`) |
+| `bench.al` end-to-end (`al-bench cmd`, 7 langs `--require-all`) | `1,515.9 ± 15.3 ms` (`67.0 MiB`) | `1,490.2 ± 5.3 ms` (`67.0 MiB`) | **`1,513.5 ± 20.8 ms` (`67.0 MiB` RSS)** | `0.99x` Rust, `0.97x` Swift, `0.95x` C/Zig, `0.94x` C++, **`1.71x` faster than Go**, `7/7` parity |
 
 ---
 
