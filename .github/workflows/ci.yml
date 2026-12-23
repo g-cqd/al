@@ -77,7 +77,7 @@ jobs:
           ./build/al doc --verify docs-site/content/
           ./build/al doc --verify README.md
           ./build/al doc --verify docs/STYLE_GUIDE.md
-          ./build/al doc --verify std/
+          bash scripts/verify_docs_std.sh ./build/al
       - name: Run Cross-Language Benchmark Parity Gate (al vs C/C++/Rust/Swift)
         run: |
           ./build/al verify --auto Benchmarks/cross_lang/bench.al
@@ -137,4 +137,4 @@ jobs:
           ./build/al doc --verify docs-site/content/
           ./build/al doc --verify README.md
           ./build/al doc --verify docs/STYLE_GUIDE.md
-          ./build/al doc --verify std/
+          bash scripts/verify_docs_std.sh ./build/al

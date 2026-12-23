@@ -239,7 +239,7 @@ fun runFirstThree(_ ts: Span<u64>, _ queries: Span<u64>, _ winBuf: Span<u8>) {
         c1 ^= benchBsearchClamp(ts, queries, salt: r as u64)
         s[r] = BenchClock.nowNanoseconds() -% t0
     }
-    Console.println("BSEARCH_NS=\(median7(&s)) BSEARCH_CHK=\(c1)")
+    IO.println("BSEARCH_NS=\(median7(&s)) BSEARCH_CHK=\(c1)")
 
     var c2: u64 = benchBarrettDiv9(iters: 20_000_000, salt: 99)
     for r in 0..7 {
@@ -247,7 +247,7 @@ fun runFirstThree(_ ts: Span<u64>, _ queries: Span<u64>, _ winBuf: Span<u8>) {
         c2 ^= benchBarrettDiv9(iters: 20_000_000, salt: r as u64)
         s[r] = BenchClock.nowNanoseconds() -% t0
     }
-    Console.println("BARRETT_NS=\(median7(&s)) BARRETT_CHK=\(c2)")
+    IO.println("BARRETT_NS=\(median7(&s)) BARRETT_CHK=\(c2)")
 
     var c3: u64 = benchSlidingWin4(winBuf, salt: 99)
     for r in 0..7 {
@@ -255,7 +255,7 @@ fun runFirstThree(_ ts: Span<u64>, _ queries: Span<u64>, _ winBuf: Span<u8>) {
         c3 ^= benchSlidingWin4(winBuf, salt: r as u64)
         s[r] = BenchClock.nowNanoseconds() -% t0
     }
-    Console.println("WIN4_NS=\(median7(&s)) WIN4_CHK=\(c3)")
+    IO.println("WIN4_NS=\(median7(&s)) WIN4_CHK=\(c3)")
 }
 
 fun runLastThree(_ blocks: Span<u8>, _ xs: Span<i32>, q4Blocks: usize) {
@@ -266,7 +266,7 @@ fun runLastThree(_ blocks: Span<u8>, _ xs: Span<i32>, q4Blocks: usize) {
         c4 ^= benchLinearCap(iters: 10_000_000, salt: r as u64)
         s[r] = BenchClock.nowNanoseconds() -% t0
     }
-    Console.println("LINCAP_NS=\(median7(&s)) LINCAP_CHK=\(c4)")
+    IO.println("LINCAP_NS=\(median7(&s)) LINCAP_CHK=\(c4)")
 
     var c5: u64 = benchDiffReplay(iters: 100_000, salt: 99)
     for r in 0..7 {
@@ -274,7 +274,7 @@ fun runLastThree(_ blocks: Span<u8>, _ xs: Span<i32>, q4Blocks: usize) {
         c5 ^= benchDiffReplay(iters: 100_000, salt: r as u64)
         s[r] = BenchClock.nowNanoseconds() -% t0
     }
-    Console.println("REPLAY_NS=\(median7(&s)) REPLAY_CHK=\(c5)")
+    IO.println("REPLAY_NS=\(median7(&s)) REPLAY_CHK=\(c5)")
 
     var c6: u64 = benchQ4Dot(blocks, xs, numBlocks: q4Blocks, reps: 100, salt: 99)
     for r in 0..7 {
@@ -282,7 +282,7 @@ fun runLastThree(_ blocks: Span<u8>, _ xs: Span<i32>, q4Blocks: usize) {
         c6 ^= benchQ4Dot(blocks, xs, numBlocks: q4Blocks, reps: 100, salt: r as u64)
         s[r] = BenchClock.nowNanoseconds() -% t0
     }
-    Console.println("Q4DOT_NS=\(median7(&s)) Q4DOT_CHK=\(c6)")
+    IO.println("Q4DOT_NS=\(median7(&s)) Q4DOT_CHK=\(c6)")
 }
 
 pub fun main() -> i32 {

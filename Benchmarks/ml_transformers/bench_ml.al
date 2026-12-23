@@ -44,7 +44,7 @@ fun appendU64(_ val: u64, buf: inout Span<u8>, pos: inout Span<usize>) {
 }
 
 fun printMetric(_ name: Str, ns: u64, iters: u64, checkInt: i64) {
-    Console.printCString(name)
+    IO.printCString(name)
     var buf = Span<u8>(stack: 96)
     var pos = Span<usize>(stack: 1)
     buf[0] = 32
@@ -64,7 +64,7 @@ fun printMetric(_ name: Str, ns: u64, iters: u64, checkInt: i64) {
     appendU64(absV, &buf, &pos)
     buf[pos[0]] = 10
     pos[0] = pos[0] +% 1
-    let _w: bool = Console.writeStdout(buf, len: pos[0])
+    let _w: bool = IO.writeStdout(buf, len: pos[0])
 }
 
 fun benchQ4Dot() {

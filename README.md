@@ -57,7 +57,7 @@ bash seed/bootstrap.sh build/al            # Reproducible Stage-1 == Stage-2 boo
 
 ```sh
 # Evaluate expressions or start an interactive ORC LLJIT REPL (~25 ms cold)
-./build/al -e 'Console.println("6 * 7 = \(6 * 7)")'
+./build/al -e 'IO.println("6 * 7 = \(6 * 7)")'
 ./build/al repl
 
 # Type-check, formally verify, test, format, and lint with automatic import resolution

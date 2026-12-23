@@ -159,16 +159,16 @@ fun fillLogs(_ buf: inout Span<u8>) {
 }
 
 fun fillJson(_ buf: inout Span<u8>) {
-    let tmpl: Span<u8> = #"{"id":100001,"ok":true,"msg":"hi \"ok\"!","n":[1,2,3,4,5,6,7]},"#
-    let rows: usize = buf.count >> 6
-    for r in 0..rows {
-        let base: usize = r << 6
-        for k in 0..63 {
-            buf[base +% k] = tmpl[k]
-        }
-        buf[base +% 63] = 10
-        buf[base +% 11] = (48 +% (r & 7)) as u8
+    let tmpl: Span<u8> = #"{"id":100001,"ok":true,"msg":"hi \"ok\"!", "n":[1, 2, 3, 4, 5, 6, 7]}, "#
+let rows: usize = buf.count >> 6
+for r in 0..rows {
+    let base: usize = r << 6
+    for k in 0..63 {
+        buf[base +% k] = tmpl[k]
     }
+    buf[base +% 63] = 10
+    buf[base +% 11] = (48 +% (r & 7)) as u8
+}
 }
 
 fun fillTimeSeries(_ ts: inout Span<u64>, _ queries: inout Span<u64>) {
@@ -194,7 +194,7 @@ fun runBenchLogs(_ buf: Span<u8>) {
         let t1: u64 = BenchClock.nowNanoseconds()
         samples[r] = t1 -% t0
     }
-    Console.println("LOG_NS=\(median7(&samples)) LOG_CHK=\(chk)")
+    IO.println("LOG_NS=\(median7(&samples)) LOG_CHK=\(chk)")
 }
 
 fun runBenchJson(_ buf: Span<u8>) {
@@ -206,7 +206,7 @@ fun runBenchJson(_ buf: Span<u8>) {
         let t1: u64 = BenchClock.nowNanoseconds()
         samples[r] = t1 -% t0
     }
-    Console.println("JSON_NS=\(median7(&samples)) JSON_CHK=\(chk)")
+    IO.println("JSON_NS=\(median7(&samples)) JSON_CHK=\(chk)")
 }
 
 fun runBenchHash(_ buf: Span<u8>) {
@@ -218,7 +218,7 @@ fun runBenchHash(_ buf: Span<u8>) {
         let t1: u64 = BenchClock.nowNanoseconds()
         samples[r] = t1 -% t0
     }
-    Console.println("HASH_NS=\(median7(&samples)) HASH_CHK=\(chk)")
+    IO.println("HASH_NS=\(median7(&samples)) HASH_CHK=\(chk)")
 }
 
 fun runBenchTs(_ ts: Span<u64>, _ queries: Span<u64>) {
@@ -230,7 +230,7 @@ fun runBenchTs(_ ts: Span<u64>, _ queries: Span<u64>) {
         let t1: u64 = BenchClock.nowNanoseconds()
         samples[r] = t1 -% t0
     }
-    Console.println("TS_NS=\(median7(&samples)) TS_CHK=\(chk)")
+    IO.println("TS_NS=\(median7(&samples)) TS_CHK=\(chk)")
 }
 
 pub fun main() -> i32 {

@@ -252,17 +252,16 @@ suite "RFC 3339" {
     }
 
     test "malformed and out-of-range timestamps are rejected" {
-        var bytes: Span<u8> = "2026-02-30T10:00:00Z"
+        let badDayBytes: Span<u8> = "2026-02-30T10:00:00Z"
         let invalidDay: bool = do {
-            let _seconds: i64 = try RFC3339.parse(bytes, length: bytes.count)
+            let _seconds: i64 = try RFC3339.parse(badDayBytes, length: badDayBytes.count)
             false
         } catch _ {
             true
         }
-        bytes[9] = '1'
-        bytes[10] = ' '
+        let badSepBytes: Span<u8> = "2026-02-10 10:00:00Z"
         let invalidSeparator: bool = do {
-            let _seconds: i64 = try RFC3339.parse(bytes, length: bytes.count)
+            let _seconds: i64 = try RFC3339.parse(badSepBytes, length: badSepBytes.count)
             false
         } catch _ {
             true
