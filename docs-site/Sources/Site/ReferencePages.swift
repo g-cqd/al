@@ -58,8 +58,7 @@ struct ReferenceDetailPage: DynamicPage {
     var metadata: PageMetadata {
         PageMetadata(
             title: "\(document.frontMatter.title) · al Reference",
-            description: document.frontMatter.summary,
-            scripts: [PlaygroundEmbedScript.script]
+            description: document.frontMatter.summary
         )
     }
 

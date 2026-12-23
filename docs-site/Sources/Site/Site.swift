@@ -61,7 +61,6 @@ struct AlDocsSite: Site {
                     JournalEntryPage(document: entry)
                 }
             }
-        PlaygroundPage()
         StyleGuidePage()
         NotFoundPage()
     }
