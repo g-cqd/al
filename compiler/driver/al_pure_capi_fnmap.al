@@ -197,7 +197,7 @@ pub struct PureCapiFnMap {
             PureCapiNames.buildFnName(src, toks, flags: flags, testId: ((w0 >> 48) & 0xFFFF) as u32, ownerTok: (w1 & 0xFFFF_FFFF) as u32, nameTok: (w1 >> 32) as u32, renameMain: renameMain, &fname)
             let pLim: usize = pCnt < 16 ? pCnt : 16
             for i in 0..pLim {
-                let ptid: u32 = i < 8 ? (((w3 >> ((i *% 8) as u64)) & 0xFF) as u32) : (((w4 >> (((i -% 8) *% 8) as u64)) & 0xFF) as u32)
+                let ptid: u32 = i < 8 ? (((w3 >> ((i *% 8) as u64)) & 0x7F) as u32) : (((w4 >> (((i -% 8) *% 8) as u64)) & 0x7F) as u32)
                 ptys[i] = PureCapiNames.tyOf(ct, ptid)
             }
             let fty: u64 = PureCapiFnMap.buildDeclFnType(api, ct, retId: retId, ptys, pLim: pLim, isExt: (flags & 4) != 0, fname)

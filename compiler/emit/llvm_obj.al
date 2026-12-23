@@ -46,9 +46,9 @@ pub struct LlvmObjOps {
     /// Delegates function parameter binding to `LlvmLvar.bindFunctionParam`.
     pub static fun bindFunctionParam(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
-        pn: u32, paramIdx: u32, pty: LlvmTy, ownerToken: u32, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
+        pn: u32, paramIdx: u32, pty: LlvmTy, ownerToken: u32, bodyNode: u32, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
     ) {
-        LlvmLvar.bindFunctionParam(src, tokens, ast, syms, pn: pn, paramIdx: paramIdx, pty: pty, ownerToken: ownerToken, &lvars, &ir, &bst)
+        LlvmLvar.bindFunctionParam(src, tokens, ast, syms, pn: pn, paramIdx: paramIdx, pty: pty, ownerToken: ownerToken, bodyNode: bodyNode, &lvars, &ir, &bst)
     }
 
     /// Delegates parameter owner-token resolution to `LlvmLvar.parameterOwnerToken`.

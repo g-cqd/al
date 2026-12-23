@@ -415,6 +415,9 @@ pub struct PureCapiRtBuf {
         }
     }
 
+    private static fun heapBufAllocName(_ k: usize) -> Str { k == 0 ? "HeapBuf__alloc" : (k == 1 ? "HeapBuf__alloc_u32" : (k == 2 ? "HeapBuf__alloc_u64" : "HeapBuf__alloc_obj")) }
+    private static fun heapBufAllocStride(_ k: usize) -> u64 { k == 0 ? 1 : (k == 1 ? 4 : (k == 2 ? 8 : 512)) }
+
     pub static fun initHeapBuf(_ api: Span<u64>, _ ct: Span<u64>, demoteAtomics: bool) {
         let empty: u64 = ""
         var ps = Span<u64>(stack: 4)
@@ -457,9 +460,9 @@ pub struct PureCapiRtBuf {
         PureCapiRtBench.initCounters(api, ct, &bgs)
         ps[0] = ct[5]
         let haTy: u64 = PureCapiRtCore.c4(api[13], ct[7], ps.rawPtr as u64, 1, 0)
-        for k in 0..3 {
-            let nm: Str = k == 0 ? "HeapBuf__alloc" : (k == 1 ? "HeapBuf__alloc_u32" : "HeapBuf__alloc_u64")
-            let sz: u64 = k == 0 ? 1 : (k == 1 ? 4 : 8)
+        for k in 0..4 {
+            let nm: Str = PureCapiRtBuf.heapBufAllocName(k)
+            let sz: u64 = PureCapiRtBuf.heapBufAllocStride(k)
             let hf: u64 = PureCapiRtCore.defineInternalFn(api, ct, nm, fty: haTy)
             let n: u64 = PureCapiRtCore.c2(api[5], hf, 0)
             ca[0] = n

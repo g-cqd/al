@@ -425,15 +425,10 @@ pub struct LlvmExprP3 {
     }
 
     pub static fun synthHeapToken(isMapped: bool, styId: u32) -> u32 {
+        if styId == 27 { return 0xFFFF_FFEF }
         let is64: bool = styId == 9 || styId == 24 || styId == 26
         let is32: bool = styId == 8 || styId == 23 || styId == 25
-        if isMapped {
-            return is64 ? 0xFFFF_FFE4 : 0xFFFF_FFE3
-        }
-        if is64 {
-            return 0xFFFF_FFE2
-        }
-        is32 ? 0xFFFF_FFE1 : 0xFFFF_FFE0
+        isMapped ? (is64 ? 0xFFFF_FFE4 : 0xFFFF_FFE3) : (is64 ? 0xFFFF_FFE2 : (is32 ? 0xFFFF_FFE1 : 0xFFFF_FFE0))
     }
 
     pub static fun isSpanStaticAllocate(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callee: u32, nameToken: u32, argc: usize) -> bool {

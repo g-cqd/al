@@ -986,6 +986,19 @@ else
     fail "36. Phase 38 (-O0 vs -O3 differential soundness) failed!"
 fi
 
+# 37. Phase 39: narrow-int subscripts (u8/u16), inline closures in SpanOps, HeapBuf__alloc_obj Span<any Protocol>, protocol-auto Equatable/Hashable (Range/ClosedRange) & inout Span noalias+SSA hoist
+SH49="$ROOT/compiler/tests/sh49_phase39_subscripts_inline_closures_span_any.al"
+if out_p39="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$SH49" 2>&1)" \
+    && printf '%s' "$out_p39" | grep -q "al-pure-tests: 1/1" \
+    && printf '%s' "$out_p39" | grep -q "0 unfreed arenas" \
+    && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH49" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" verify --auto "$ROOT/std/core/range.al" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" doc --verify "$ROOT/std/core/range.al" >/dev/null 2>&1); then
+    ok "37. Phase 39 (u8/u16 subscripts, inline closures in SpanOps, Span<any Protocol> heap, auto Equatable/Hashable Range, inout Span hoist) passes live!"
+else
+    fail "37. Phase 39 failed: sh49=$out_p39"
+fi
+
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]

@@ -98,14 +98,49 @@ pub struct ExprSugarSynth {
         hi
     }
 
+    private static fun hasFnProtoTarget(_ src: Span<u8>, _ span4: Span<usize>) -> u32 {
+        let sigLo: usize = span4[0]
+        let sigHi: usize = span4[1]
+        if sigHi <= sigLo {
+            return 0
+        }
+        let arrow: usize = SynthCore.findByte(src, from: sigLo, hi: sigHi, ch: '>')
+        if arrow >= sigHi {
+            return 0
+        }
+        let rLo: usize = SynthCore.skipHorizWs(src, pos0: arrow +% 1, hi: sigHi)
+        let rHi: usize = SynthCore.trimEnd(src, lo: rLo, hi0: sigHi)
+        if SynthCore.eqWord(src, lo: rLo, hi: rHi, b"i64") {
+            return 1 // IntTransform
+        }
+        SynthCore.eqWord(src, lo: rLo, hi: rHi, b"bool") ? 2 : 0 // IntPredicate
+    }
+
+    private static fun srcUsesFunctional(_ src: Span<u8>) -> bool {
+        var i: usize = 0
+        for i +% 12 < src.count limit 65_536 {
+            if SynthCore.matchAt(src, at: i, hi: src.count, b"IntTransform") || SynthCore.matchAt(src, at: i, hi: src.count, b"IntPredicate") || SynthCore.matchAt(src, at: i, hi: src.count, b"SpanOps.") {
+                return true
+            }
+            i +%= 1
+        }
+        false
+    }
+
     private static fun emitClosureStruct(
         _ src: Span<u8>, id: usize,
         _ cLo: Span<usize>, _ cHi: Span<usize>, _ tLo: Span<usize>, _ tHi: Span<usize>, capCount: usize,
-        _ span4: Span<usize>, sBuf: inout Span<u8>, sPos: inout Span<usize>
+        _ span4: Span<usize>, fnProto: u32, sBuf: inout Span<u8>, sPos: inout Span<usize>
     ) {
         SynthCore.pushBytes(b"\npub struct AlClosure", &sBuf, &sPos)
         ExprSugarSynth.pushDigitNum(id, &sBuf, &sPos)
-        SynthCore.pushBytes(b" {\n", &sBuf, &sPos)
+        if fnProto == 1 {
+            SynthCore.pushBytes(b": IntTransform {\n", &sBuf, &sPos)
+        } else if fnProto == 2 {
+            SynthCore.pushBytes(b": IntPredicate {\n", &sBuf, &sPos)
+        } else {
+            SynthCore.pushBytes(b" {\n", &sBuf, &sPos)
+        }
         for k in 0..capCount {
             SynthCore.pushBytes(b"    pub let ", &sBuf, &sPos)
             SynthCore.pushSlice(src, lo: cLo[k], hi: cHi[k], &sBuf, &sPos)
@@ -138,8 +173,13 @@ pub struct ExprSugarSynth {
 
     private static fun emitClosureCtor(
         _ src: Span<u8>, id: usize, _ cLo: Span<usize>, _ cHi: Span<usize>, capCount: usize,
-        out: inout Span<u8>, pos: inout Span<usize>
+        wrapAnyProto: u32, out: inout Span<u8>, pos: inout Span<usize>
     ) {
+        if wrapAnyProto == 1 {
+            SynthCore.pushBytes(b"any IntTransform(", &out, &pos)
+        } else if wrapAnyProto == 2 {
+            SynthCore.pushBytes(b"any IntPredicate(", &out, &pos)
+        }
         SynthCore.pushBytes(b"AlClosure", &out, &pos)
         ExprSugarSynth.pushDigitNum(id, &out, &pos)
         SynthCore.pushByte('(', &out, &pos)
@@ -152,6 +192,9 @@ pub struct ExprSugarSynth {
             SynthCore.pushSlice(src, lo: cLo[k], hi: cHi[k], &out, &pos)
         }
         SynthCore.pushByte(')', &out, &pos)
+        if wrapAnyProto != 0 {
+            SynthCore.pushByte(')', &out, &pos)
+        }
     }
 
     private static fun parseClosureDeclVar(_ src: Span<u8>, lineLo: usize, eqPos: usize, outSpan: inout Span<usize>) -> bool {
@@ -197,6 +240,21 @@ pub struct ExprSugarSynth {
         }
     }
 
+    private static fun isInlineArgClosure(_ src: Span<u8>, lineLo: usize, lb: usize) -> bool {
+        var p: usize = lb
+        for p > lineLo limit 64 {
+            p -%= 1
+            let b: u8 = src[p]
+            if b == ',' || b == '(' {
+                return true
+            }
+            if b != ' ' && b != '\t' {
+                return false
+            }
+        }
+        false
+    }
+
     private static fun tryLowerClosureAt(
         _ src: Span<u8>, lineLo: usize, lb: usize, rb: usize,
         idBox: inout Span<usize>, vLo: inout Span<usize>, vHi: inout Span<usize>, vCnt: inout Span<usize>,
@@ -221,20 +279,23 @@ pub struct ExprSugarSynth {
         }
         let id: usize = idBox[0]
         idBox[0] = id +% 1
+        let useFnProto: bool = idBox[1] != 0
         var span4 = Span<usize>(stack: 4)
         span4[0] = SynthCore.skipHorizWs(src, pos0: br1 +% 1, hi: inPos)
         span4[1] = SynthCore.trimEnd(src, lo: span4[0], hi0: inPos)
         span4[2] = SynthCore.skipHorizWs(src, pos0: inPos +% 4, hi: rb)
         span4[3] = SynthCore.trimEnd(src, lo: span4[2], hi0: rb)
-        ExprSugarSynth.emitClosureStruct(src, id: id, cLo, cHi, tLo, tHi, capCount: capCnt, span4, &sBuf, &sPos)
+        let fnProto: u32 = useFnProto ? ExprSugarSynth.hasFnProtoTarget(src, span4) : 0
+        ExprSugarSynth.emitClosureStruct(src, id: id, cLo, cHi, tLo, tHi, capCount: capCnt, span4, fnProto: fnProto, &sBuf, &sPos)
         var varSpan = Span<usize>(stack: 2)
         if ExprSugarSynth.parseClosureDeclVar(src, lineLo: lineLo, eqPos: lb, &varSpan) && vCnt[0] < vLo.count {
             vLo[vCnt[0]] = varSpan[0]
             vHi[vCnt[0]] = varSpan[1]
             vCnt[0] = vCnt[0] +% 1
         }
+        let wrapAny: u32 = (fnProto != 0 && ExprSugarSynth.isInlineArgClosure(src, lineLo: lineLo, lb: lb)) ? fnProto : 0
         SynthCore.pushSlice(src, lo: lineLo, hi: lb, &out, &pos)
-        ExprSugarSynth.emitClosureCtor(src, id: id, cLo, cHi, capCount: capCnt, &out, &pos)
+        ExprSugarSynth.emitClosureCtor(src, id: id, cLo, cHi, capCount: capCnt, wrapAnyProto: wrapAny, &out, &pos)
         true
     }
 
@@ -366,7 +427,8 @@ pub struct ExprSugarSynth {
         var pos = Span<usize>(stack: 1)
         var sBuf = Span<u8>.allocate(count: 16_384)
         var sPos = Span<usize>(stack: 1)
-        var idBox = Span<usize>(stack: 1)
+        var idBox = Span<usize>(stack: 2)
+        idBox[1] = ExprSugarSynth.srcUsesFunctional(src) ? 1 : 0
         var vLo = Span<usize>(stack: 16)
         var vHi = Span<usize>(stack: 16)
         var vCnt = Span<usize>(stack: 1)

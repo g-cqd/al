@@ -44,6 +44,14 @@ pub struct LlvmTy {
     /// Compact exact-size register struct `[4 x i64]` (`32 B`).
     pub static fun obj4() -> LlvmTy { LlvmTy(id: 48) }
 
+    /// Canonical `static let` constants enabling `.i64Ty`, `.i32Ty`, `.byteTy`, `.ptrTy`, `.void` dot-shorthand!
+    pub static let void: LlvmTy = LlvmTy(id: 0)
+    pub static let boolTy: LlvmTy = LlvmTy(id: 1)
+    pub static let byteTy: LlvmTy = LlvmTy(id: 2)
+    pub static let i32Ty: LlvmTy = LlvmTy(id: 4)
+    pub static let i64Ty: LlvmTy = LlvmTy(id: 5)
+    pub static let ptrTy: LlvmTy = LlvmTy(id: 6)
+
     pub static fun fromIdentifier(_ raw: u32) -> LlvmTy { LlvmTy(id: raw) }
     pub static fun isEquals(_ a: LlvmTy, _ b: LlvmTy) -> bool { a.id == b.id }
     pub static fun si8() -> LlvmTy { LlvmTy(id: 28) }
@@ -305,6 +313,16 @@ pub struct LlvmOp {
         }
     }
 
+    /// Canonical `static let` dot-shorthand constants (`.addOp`, `.subOp`, `.mulOp`, `.loadOp`, `.storeOp`, `.icmpEqOp`).
+    pub static let nopOp: LlvmOp = LlvmOp(code: 0)
+    pub static let iconstOp: LlvmOp = LlvmOp(code: 1)
+    pub static let loadOp: LlvmOp = LlvmOp(code: 3)
+    pub static let storeOp: LlvmOp = LlvmOp(code: 4)
+    pub static let addOp: LlvmOp = LlvmOp(code: 5)
+    pub static let subOp: LlvmOp = LlvmOp(code: 6)
+    pub static let mulOp: LlvmOp = LlvmOp(code: 7)
+    pub static let icmpEqOp: LlvmOp = LlvmOp(code: 15)
+
     pub static fun fromCode(_ raw: u32) -> LlvmOp { LlvmOp(code: raw) }
     pub static fun isCmp(_ op: LlvmOp) -> bool {
         (op.code >= 15 && op.code <= 20) || (op.code >= 50 && op.code <= 53)
@@ -374,12 +392,16 @@ pub struct LlvmInstPack {
     pub static fun instructionRight(_ w0: u64) -> u32 { ((w0 >> 48) & 0xFFFF) as u32 }
 }
 
-test "LlvmInstPack encodes and decodes strongly-typed LlvmOp and LlvmTy losslessly" {
-    let w0: u64 = LlvmInstPack.packW0(LlvmOp.add(), LlvmTy.i32(), dst: 7, lhs: 3, rhs: 4)
-    let validOpcode: bool = LlvmInstPack.instructionOpcode(w0).code == LlvmOp.add().code
-    let validType: bool = LlvmTy.isEquals(LlvmInstPack.instructionType(w0), LlvmTy.i32())
+test "LlvmInstPack encodes and decodes strongly-typed LlvmOp and LlvmTy with dot-shorthand" {
+    let w0: u64 = LlvmInstPack.packW0(.addOp, .i32Ty, dst: 7, lhs: 3, rhs: 4)
+    let op: LlvmOp = LlvmInstPack.instructionOpcode(w0)
+    let ty: LlvmTy = LlvmInstPack.instructionType(w0)
+    let validOpcode: bool = op.code == LlvmOp.addOp.code && !LlvmOp.isCmp(op) && LlvmOp.isCmp(.icmpEqOp)
+    let validType: bool = LlvmTy.isEquals(ty, .i32Ty) && LlvmTy.intBits(ty) == 32 && !LlvmTy.isFloat(ty)
     let validRegisters: bool = LlvmInstPack.instructionDestination(w0) == 7 && LlvmInstPack.instructionLeft(w0) == 3 && LlvmInstPack.instructionRight(w0) == 4
-    let validSpan: bool = LlvmTy.isEquals(LlvmTy.spanElement(LlvmTy.spanU32()), LlvmTy.i32())
+    let sp32: LlvmTy = LlvmTy.spanU32()
+    let validSpan: bool = LlvmTy.isEquals(LlvmTy.spanElement(sp32), .i32Ty)
+        && LlvmTy.isSpan(sp32)
         && LlvmTy.spanElementBytes(LlvmTy.spanU64()) == 8
     expect(validOpcode)
     expect(validType)

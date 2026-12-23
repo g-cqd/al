@@ -99,14 +99,15 @@ pub struct LlvmCollections {
         }
         let retTy = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, sym))
         let p0Ty = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, sym, 0))
+        let p1Ty = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, sym, 1))
         let recv: LlvmVal = p0Ty.id == 6 ? LlvmObjOps.ensureObjPtr(base, &ir, &bst) : base
-        let iv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, idx, to: LlvmTy.i64())
+        let iv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, idx, to: p1Ty)
         var ar = Span<u32>(stack: 2)
         var at = Span<u32>(stack: 2)
         ar[0] = recv.reg
         at[0] = recv.ty.id
         ar[1] = iv.reg
-        at[1] = LlvmTy.i64().id
+        at[1] = iv.ty.id
         LlvmCollections.callHash(key, ar, at, argc: 2, retTy: retTy, &ir, &bst, &cpool)
     }
 
@@ -120,15 +121,16 @@ pub struct LlvmCollections {
         if sym == 0xFFFF_FFFF {
             return
         }
+        let p1Ty = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, sym, parameterIndex: 1))
         let p2Ty = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, sym, parameterIndex: 2))
-        let iv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, idx, to: LlvmTy.i64())
+        let iv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, idx, to: p1Ty)
         let vv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, val, to: p2Ty)
         var ar = Span<u32>(stack: 3)
         var at = Span<u32>(stack: 3)
         ar[0] = basePtrReg
         at[0] = LlvmTy.pointerType().id
         ar[1] = iv.reg
-        at[1] = LlvmTy.i64().id
+        at[1] = iv.ty.id
         ar[2] = vv.reg
         at[2] = vv.ty.id
         let _r: LlvmVal = LlvmCollections.callHash(key, ar, at, argc: 3, retTy: LlvmTy.voidType(), &ir, &bst, &cpool)

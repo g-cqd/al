@@ -60,8 +60,13 @@ pub protocol MutableCollection: Collection {
     subscript(mut self, _ index: usize, _ value: Element)
 }
 
+/// A `Collection` supporting both forward and reverse traversal (`indexBefore`, `last`).
+pub protocol BidirectionalCollection: Collection {
+    fun last() -> Element?
+}
+
 /// A `Collection` guaranteeing O(1) random-access indexing (`Span<T>`, `Array<T>`, `Ring<T>`).
-pub protocol RandomAccessCollection: Collection {}
+pub protocol RandomAccessCollection: BidirectionalCollection {}
 
 /// Zero-allocation counting iterator (`0..<upper`) demonstrating `IteratorProtocol` + `Sequence`.
 pub struct CountIterator: IteratorProtocol {

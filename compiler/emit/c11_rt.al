@@ -53,6 +53,7 @@ pub struct C11RtEmit {
         C11RtEmit.putString("AL_FN al_span_u32 HeapBuf__alloc_u32(size_t n) { return (al_span_u32){ (uint32_t *)calloc(n ? n : 1, sizeof(uint32_t)), n }; }\n", &out, &cur)
         C11RtEmit.putString("AL_FN void HeapBuf__free_u32(al_span_u32 s) { free(s.ptr); }\n", &out, &cur)
         C11RtEmit.putString("AL_FN al_span_u64 HeapBuf__alloc_u64(size_t n) { return (al_span_u64){ (uint64_t *)calloc(n ? n : 1, sizeof(uint64_t)), n }; }\n", &out, &cur)
+        C11RtEmit.putString("AL_FN al_span_u64 HeapBuf__alloc_obj(size_t n) { return (al_span_u64){ (uint64_t *)calloc(n ? n : 1, 512), n }; }\n", &out, &cur)
         C11RtEmit.putString("AL_FN void HeapBuf__free_u64(al_span_u64 s) { free(s.ptr); }\n", &out, &cur)
         C11RtEmit.putString("#define HeapBuf__free(s) _Generic((s), al_span_u8: HeapBuf__free_u8, al_span_u32: HeapBuf__free_u32, al_span_u64: HeapBuf__free_u64)(s)\n", &out, &cur)
         C11RtEmit.putString("AL_FN al_span_u64 HeapBuf__mmap_u64(size_t n) { return HeapBuf__alloc_u64(n); }\n", &out, &cur)

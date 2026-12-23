@@ -293,6 +293,7 @@ pub struct PureCapiSynth {
             return PureCapiSynth.synthSimd4Name(nameTok)
         }
         switch nameTok {
+            case 0xFFFF_FFEF { "HeapBuf__alloc_obj" }
             case 0xFFFF_FFE4 { "HeapBuf__mmap_u64" }
             case 0xFFFF_FFE3 { "HeapBuf__mmap" }
             case 0xFFFF_FFE2 { "HeapBuf__alloc_u64" }

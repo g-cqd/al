@@ -8,6 +8,7 @@ proven mod compiler.emit.value_derive_synth
 
 use compiler.ast.arena
 use compiler.ast.parse_mod
+use compiler.emit.synth_core
 use compiler.lexer.lexer
 use compiler.parser.cursor
 
@@ -166,8 +167,129 @@ pub struct ValueDeriveSynth {
         ValueDeriveSynth.putStr("    }\n}\n", &out, &pos)
     }
 
-    /// Synthesizes `@derive(Equatable)` (`wantEq`) and/or `@derive(Hashable)` (`wantHash`) for structs in `moduleRoot`.
-    /// Increments `stats[0]` for each synthesized Equatable and `stats[1]` for each synthesized Hashable.
+    /// Fast O(n) pre-scan returning `true` iff `src[off..off+len]` contains `: Equatable` or `: Hashable` (or `, Equatable`/`Hashable`).
+    pub static fun containsAutoProtoConformance(_ src: Span<u8>, off: usize, len: usize) -> bool {
+        if len < 12 || off > src.count || len > src.count -% off {
+            return false
+        }
+        let end: usize = off +% len
+        var i: usize = off
+        for i +% 10 < end limit 262_144 {
+            if src[i] == '/' && src[i +% 1] == '/' {
+                i = SynthCore.findByte(src, from: i, hi: end, ch: '\n') +% 1
+                continue
+            }
+            if (src[i] == ':' || src[i] == ',') && src[i +% 1] == ' ' {
+                if SynthCore.matchAt(src, at: i +% 2, hi: end, b"Equatable") || SynthCore.matchAt(src, at: i +% 2, hi: end, b"Hashable") {
+                    return true
+                }
+            }
+            i +%= 1
+        }
+        false
+    }
+
+    private static fun hasSpanField(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ fNodes: Span<u32>, fCount: usize) -> bool {
+        for i in 0..fCount {
+            let tn: u32 = AstArena.nodeA(ast, fNodes[i])
+            if tn != 0 {
+                let ti = AstArena.nodeToken(ast, tn) as usize
+                if ti < tokens.count && AstArena.tokenMatches(src, tokens[ti], b"Span") {
+                    return true
+                }
+            }
+        }
+        false
+    }
+
+    private static fun structAlreadyExtended(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, structTok: u64, wantOpCode: u32, _ fnName: Span<u8>) -> bool {
+        let dOff = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
+        let sOff: usize = tokenOffset(structTok)
+        let sLen: usize = tokenLength(structTok)
+        for i in 0..dCnt {
+            if dOff +% i >= extra.count {
+                break
+            }
+            let d: u32 = extra[dOff +% i]
+            if AstArena.nodeKind(ast, d) == AstKind.structDeclaration() {
+                let ti = AstArena.nodeToken(ast, d) as usize
+                if ti < tokens.count && tokenLength(tokens[ti]) == sLen && SynthCore.sliceEq(src, aLo: tokenOffset(tokens[ti]), aHi: tokenOffset(tokens[ti]) +% sLen, bLo: sOff, bHi: sOff +% sLen) {
+                    if ValueDeriveSynth.structDefinesMember(src, tokens, ast, extra, structNode: d, wantOpCode: wantOpCode, fnName) {
+                        return true
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    private static fun hasConformance(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, structNode: u32, _ protoName: Span<u8>) -> bool {
+        let mOff = AstArena.nodeA(ast, structNode) as usize
+        let mCnt = AstArena.nodeB(ast, structNode) as usize
+        for j in 0..mCnt {
+            if mOff +% j >= extra.count {
+                break
+            }
+            let m: u32 = extra[mOff +% j]
+            if AstArena.nodeKind(ast, m) == AstKind.conformanceDeclaration() && AstArena.nodeAux(ast, m) == 0 {
+                let ti = AstArena.nodeToken(ast, m) as usize
+                if ti < tokens.count && AstArena.tokenMatches(src, tokens[ti], protoName) {
+                    return true
+                }
+            }
+        }
+        false
+    }
+
+    private static fun structDefinesMember(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, structNode: u32, wantOpCode: u32, _ fnName: Span<u8>) -> bool {
+        let mOff = AstArena.nodeA(ast, structNode) as usize
+        let mCnt = AstArena.nodeB(ast, structNode) as usize
+        for j in 0..mCnt {
+            if mOff +% j >= extra.count {
+                break
+            }
+            let m: u32 = extra[mOff +% j]
+            if AstArena.nodeKind(ast, m) != AstKind.funDeclaration() {
+                continue
+            }
+            if wantOpCode != 0 && ((AstArena.nodeAux(ast, m) >> 5) & 7) == wantOpCode {
+                return true
+            }
+            let ti = AstArena.nodeToken(ast, m) as usize
+            if wantOpCode == 0 && ti < tokens.count && AstArena.tokenMatches(src, tokens[ti], fnName) {
+                return true
+            }
+        }
+        false
+    }
+
+    private static fun hasCustomProtoMember(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        moduleRoot: u32, d: u32, structTok: u64, wantOpCode: u32, _ fnName: Span<u8>
+    ) -> bool {
+        ValueDeriveSynth.structDefinesMember(src, tokens, ast, extra, structNode: d, wantOpCode: wantOpCode, fnName)
+            || ValueDeriveSynth.structAlreadyExtended(src, tokens, ast, extra, moduleRoot: moduleRoot, structTok: structTok, wantOpCode: wantOpCode, fnName)
+    }
+
+    private static fun shouldSynthesizeStruct(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32,
+        d: u32, structTok: u64, wantEq: bool, wantHash: bool, flagsOut: inout Span<u32>
+    ) -> bool {
+        let aux: u32 = AstArena.nodeAux(ast, d)
+        let isGen: bool = (aux & 4) != 0
+        let eqWanted: bool = wantEq && (((aux & 0x1000) != 0) || (!isGen && ValueDeriveSynth.hasConformance(src, tokens, ast, extra, structNode: d, b"Equatable")))
+        let hashWanted: bool = wantHash && (((aux & 0x2000) != 0) || (!isGen && ValueDeriveSynth.hasConformance(src, tokens, ast, extra, structNode: d, b"Hashable")))
+        let doEq: bool = eqWanted && !ValueDeriveSynth.hasCustomProtoMember(src, tokens, ast, extra, moduleRoot: moduleRoot, d: d, structTok: structTok, wantOpCode: 1, b"")
+        let doHash: bool = hashWanted && !ValueDeriveSynth.hasCustomProtoMember(src, tokens, ast, extra, moduleRoot: moduleRoot, d: d, structTok: structTok, wantOpCode: 0, b"hash")
+        flagsOut[0] = (doEq ? 1 : 0) | (doHash ? 2 : 0)
+        flagsOut[1] = aux & 0x3000
+        doEq || doHash
+    }
+
+    /// Synthesizes `Equatable` (`wantEq`) and/or `Hashable` (`wantHash`) for structs in `moduleRoot`,
+    /// supporting BOTH explicit `@derive(Equatable, Hashable)` AND Swift-style protocol conformances
+    /// (`struct S: Equatable, Hashable` when no custom `operator ==` / `fun hash` is declared)!
     pub static fun synthesizeModule(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32,
         wantEq: bool, wantHash: bool, out: inout Span<u8>, pos: inout Span<usize>, stats: inout Span<u32>
@@ -175,30 +297,28 @@ pub struct ValueDeriveSynth {
         let dOff = AstArena.nodeA(ast, moduleRoot) as usize
         let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
         var fNodes = Span<u32>(stack: 64)
+        var sFlags = Span<u32>(stack: 2)
         for i in 0..dCnt {
             if dOff +% i >= extra.count {
                 break
             }
             let d: u32 = extra[dOff +% i]
-            if AstArena.nodeKind(ast, d) != AstKind.structDeclaration() {
-                continue
-            }
-            let aux: u32 = AstArena.nodeAux(ast, d)
-            let doEq: bool = wantEq && (aux & 0x1000) != 0
-            let doHash: bool = wantHash && (aux & 0x2000) != 0
-            if !doEq && !doHash {
-                continue
-            }
             let stTok = AstArena.nodeToken(ast, d) as usize
-            if stTok >= tokens.count {
+            if AstArena.nodeKind(ast, d) != AstKind.structDeclaration() || stTok >= tokens.count {
+                continue
+            }
+            if !ValueDeriveSynth.shouldSynthesizeStruct(src, tokens, ast, extra, moduleRoot: moduleRoot, d: d, structTok: tokens[stTok], wantEq: wantEq, wantHash: wantHash, &sFlags) {
                 continue
             }
             let fc: usize = ValueDeriveSynth.collectFields(ast, extra, structNode: d, &fNodes)
-            if doEq {
+            if sFlags[1] == 0 && (fc == 0 || ValueDeriveSynth.hasSpanField(src, tokens, ast, fNodes, fCount: fc)) {
+                continue
+            }
+            if (sFlags[0] & 1) != 0 {
                 ValueDeriveSynth.emitEquatable(src, tokens, ast, structTok: tokens[stTok], fNodes, fCount: fc, &out, &pos)
                 stats[0] +%= 1
             }
-            if doHash {
+            if (sFlags[0] & 2) != 0 {
                 ValueDeriveSynth.emitHashable(src, tokens, ast, structTok: tokens[stTok], fNodes, fCount: fc, &out, &pos)
                 stats[1] +%= 1
             }

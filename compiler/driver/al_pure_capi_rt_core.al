@@ -237,7 +237,23 @@ pub struct PureCapiRtCore {
         PureCapiRtCore.attachMemAttrs(api, ct, fnVal: fnVal, memCls: (flags >> 10) & 3)
     }
 
-    private static fun attachOneParamAttr(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, pIdx: u64, tid: u32, memCls: u32, retMayCapture: bool) {
+    private static fun attachExclInoutAttrs(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, pIdx: u64) {
+        if ct.count < 52 {
+            return
+        }
+        if ct[50] != 0 {
+            let _pna: u64 = PureCapiRtCore.c3(api[9], fnVal, pIdx, ct[50])
+        }
+        if ct[51] != 0 {
+            let _pnn: u64 = PureCapiRtCore.c3(api[9], fnVal, pIdx, ct[51])
+        }
+    }
+
+    private static fun attachOneParamAttr(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, pIdx: u64, rawTid: u32, memCls: u32, retMayCapture: bool) {
+        let tid: u32 = rawTid & 0x7F
+        if (rawTid & 0x80) != 0 && tid == 6 {
+            PureCapiRtCore.attachExclInoutAttrs(api, ct, fnVal: fnVal, pIdx: pIdx)
+        }
         if PureCapiRtCore.isScalarNoundef(tid) {
             let _sp: u64 = PureCapiRtCore.c3(api[9], fnVal, pIdx, ct[21])
             return
@@ -253,17 +269,17 @@ pub struct PureCapiRtCore {
         }
     }
 
-    /// Attaches `nounwind`, conditional `willreturn`, `alwaysinline`/`inlinehint`, `readonly`/`captures`, `memory(...)`, and scalar `noundef`.
+    /// Attaches `nounwind`, conditional `willreturn`, `alwaysinline`/`inlinehint`, `noalias`/`nonnull` (exclusive `inout` ptrs), `readonly`/`captures`, `memory(...)`, and scalar `noundef`.
     pub static fun attachFnAttrs(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, flags: u32, retId: u32, pLim: usize, w3: u64, w4: u64) {
-        PureCapiRtCore.attachFnCoreAttrs(api, ct, fnVal: fnVal, flags: flags, pLim: pLim, p0Ty: (w3 & 0xFF) as u32)
+        PureCapiRtCore.attachFnCoreAttrs(api, ct, fnVal: fnVal, flags: flags, pLim: pLim, p0Ty: (w3 & 0x7F) as u32)
         if PureCapiRtCore.isScalarNoundef(retId) {
             let _sr: u64 = PureCapiRtCore.c3(api[9], fnVal, 0, ct[21])
         }
         let memCls: u32 = (flags >> 10) & 3
         let retMayCapture: bool = retId == 6 || retId == 5 || retId == 15 || retId == 7 || retId == 8 || retId == 9 || retId == 13 || (retId >= 23 && retId <= 48)
         for pi in 0..pLim {
-            let tid: u32 = pi < 8 ? (((w3 >> ((pi *% 8) as u64)) & 0xFF) as u32) : (((w4 >> (((pi -% 8) *% 8) as u64)) & 0xFF) as u32)
-            PureCapiRtCore.attachOneParamAttr(api, ct, fnVal: fnVal, pIdx: (pi +% 1) as u64, tid: tid, memCls: memCls, retMayCapture: retMayCapture)
+            let rawTid: u32 = pi < 8 ? (((w3 >> ((pi *% 8) as u64)) & 0xFF) as u32) : (((w4 >> (((pi -% 8) *% 8) as u64)) & 0xFF) as u32)
+            PureCapiRtCore.attachOneParamAttr(api, ct, fnVal: fnVal, pIdx: (pi +% 1) as u64, rawTid: rawTid, memCls: memCls, retMayCapture: retMayCapture)
         }
     }
 
@@ -280,6 +296,12 @@ pub struct PureCapiRtCore {
         let ncK: u64 = capK != 0 ? capK : PureCapiRtCore.c2(api[7], "nocapture" as u64, 9)
         ct[41] = ncK != 0 ? PureCapiRtCore.c3(api[8], ctx, ncK, 0) : 0
         ct[42] = mk != 0 ? PureCapiRtCore.c3(api[8], ctx, mk, 13) : 0
+        if ct.count >= 52 {
+            let nak: u64 = PureCapiRtCore.c2(api[7], "noalias" as u64, 7)
+            ct[50] = nak != 0 ? PureCapiRtCore.c3(api[8], ctx, nak, 0) : 0
+            let nnk: u64 = PureCapiRtCore.c2(api[7], "nonnull" as u64, 7)
+            ct[51] = nnk != 0 ? PureCapiRtCore.c3(api[8], ctx, nnk, 0) : 0
+        }
         if ct.count >= 50 {
             let rt: u64 = PureCapiRtCore.c2(api[21], ctx, "al_throw" as u64)
             var f3 = Span<u64>(stack: 4)

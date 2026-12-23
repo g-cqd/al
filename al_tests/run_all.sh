@@ -221,6 +221,7 @@ SUITES=(
     compiler/tests/sh46_phase34_fmt_reflect_objects.al
     compiler/tests/sh47_phase36_cross_caps_reflect_closures_any.al
     compiler/tests/sh48_phase37_tier2_meta_closures_xmod_any.al
+    compiler/tests/sh49_phase39_subscripts_inline_closures_span_any.al
     docs/snippets/book_01_get_started.al
     docs/snippets/book_01_math.al
     docs/snippets/book_02_tour.al
@@ -364,6 +365,7 @@ SUITES=(
     std/core/arena.al
     std/core/box.al
     std/core/object_pool.al
+    std/core/range.al
     std/core/shared.al
     std/core/batch_lookup.al
     std/core/bytes.al

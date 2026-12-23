@@ -147,16 +147,57 @@ pub struct LlvmLvar {
         true
     }
 
+    private static fun isTokReassignOrAddr(_ tokens: Span<u64>, at i: usize, bStart: usize) -> bool {
+        (i > bStart +% 1 && tokenKind(tokens[i -% 1]) == 65)
+            || (i +% 1 < tokens.count && tokenKind(tokens[i +% 1]) == 47)
+    }
+
+    /// Returns `true` iff `bodyNode` contains `name =` or `&name` (passing descriptor by-ref).
+    /// When `false`, an `inout Span<T>` parameter's descriptor (`{ ptr, len }`) is never replaced or aliased inside the body,
+    /// so we can soundly load `{ ptr, len }` ONCE at function entry into an SSA register (100% safe, zero per-access reloads!).
+    private static fun spanParamReassignedOrEscaped(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, bodyNode: u32, pTok: u32
+    ) -> bool {
+        if bodyNode == 0 || (pTok as usize) >= tokens.count {
+            return true
+        }
+        let bStart = AstArena.nodeToken(ast, bodyNode) as usize
+        if bStart >= tokens.count || tokenKind(tokens[bStart]) != 33 {
+            return true
+        }
+        let pHash: u64 = AstArena.tokenHash(src, tokens[pTok as usize])
+        var depth: u32 = 1
+        var i: usize = bStart +% 1
+        for i < tokens.count && depth > 0 limit 16_384 {
+            let tk: u8 = tokenKind(tokens[i])
+            if tk == 33 {
+                depth +%= 1
+            } else if tk == 34 {
+                depth -%= 1
+            } else if tk == 25 && AstArena.tokenHash(src, tokens[i]) == pHash && LlvmLvar.isTokReassignOrAddr(tokens, at: i, bStart: bStart) {
+                return true
+            }
+            i +%= 1
+        }
+        false
+    }
+
     private static fun bindMutScalarParam(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
-        pn: u32, pVal: LlvmVal, lvars: inout Span<u64>, bst: inout Span<u32>
+        pn: u32, bodyNode: u32, pVal: LlvmVal, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> bool {
         let baseTy = LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], AstArena.nodeA(ast, pn)))
         if baseTy.id == 13 || LlvmTy.isAnyPtr(baseTy) {
             return false
         }
         let otok: u32 = baseTy.id == 27 ? LlvmLvar.parameterOwnerToken(ast, pn, pty: baseTy, ownerToken: 0xFFFF_FFFF) : 0xFFFF_FFFF
-        LlvmLvar.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, pn), pVal, valueType: baseTy, ownerToken: otok, &lvars, &bst)
+        let pTok: u32 = AstArena.nodeToken(ast, pn)
+        if LlvmTy.isSpan(baseTy) && !LlvmLvar.spanParamReassignedOrEscaped(src, tokens, ast, bodyNode: bodyNode, pTok: pTok) {
+            let loaded: LlvmVal = LlvmBuilder.load(&ir, &bst, pVal, baseTy)
+            LlvmLvar.lvarBindSSAOwner(src, tokens, pTok, loaded, ownerToken: otok, &lvars, &bst)
+            return true
+        }
+        LlvmLvar.lvarBindOwner(src, tokens, pTok, pVal, valueType: baseTy, ownerToken: otok, &lvars, &bst)
         true
     }
 
@@ -185,14 +226,14 @@ pub struct LlvmLvar {
         LlvmLvar.parameterOwnerToken(ast, pn, pty: pty, ownerToken: ownerToken)
     }
 
-    /// Binds one function parameter into `lvars`, handling `inout` scalars, function pointers, receivers, and `Atomic<T>`.
+    /// Binds one function parameter into `lvars`, handling `inout` scalars, hoisted non-reassigned `inout Span<T>`, function pointers, receivers, and `Atomic<T>`.
     pub static fun bindFunctionParam(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
-        pn: u32, paramIdx: u32, pty: LlvmTy, ownerToken: u32, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
+        pn: u32, paramIdx: u32, pty: LlvmTy, ownerToken: u32, bodyNode: u32, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
     ) {
         let paux: u32 = AstArena.nodeAux(ast, pn) & 3
         let pVal: LlvmVal = LlvmBuilder.parameterSSA(parameterIndex: paramIdx, pty)
-        if paux == 1 && pty.id == 6 && LlvmLvar.bindMutScalarParam(src, tokens, ast, syms, pn: pn, pVal: pVal, &lvars, &bst) {
+        if paux == 1 && pty.id == 6 && LlvmLvar.bindMutScalarParam(src, tokens, ast, syms, pn: pn, bodyNode: bodyNode, pVal: pVal, &lvars, &ir, &bst) {
             return
         }
         if LlvmLvar.bindFnPtrParam(src, tokens, ast, syms, pn: pn, pVal: pVal, &lvars, &bst) {

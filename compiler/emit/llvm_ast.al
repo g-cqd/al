@@ -91,7 +91,7 @@ pub struct LlvmAstLower {
             if pOffset +% i < extra.count {
                 let pn: u32 = extra[pOffset +% i]
                 let pty: LlvmTy = LlvmObjOps.parameterLLVMTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], ownerToken: ownerToken, pn)
-                LlvmObjOps.bindFunctionParam(src, tokens, ast, syms, pn: pn, paramIdx: i as u32, pty: pty, ownerToken: ownerToken, &lvars, &ir, &bst)
+                LlvmObjOps.bindFunctionParam(src, tokens, ast, syms, pn: pn, paramIdx: i as u32, pty: pty, ownerToken: ownerToken, bodyNode: body, &lvars, &ir, &bst)
             }
         }
         let isInit: bool = (AstArena.nodeAux(ast, functionNode) & 16) != 0

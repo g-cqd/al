@@ -38,19 +38,28 @@ pub struct LlvmBinEmit {
         }
     }
 
+    private static fun packParamTid(_ ast: Span<u32>, pn: u32, pty: LlvmTy) -> u32 {
+        let paux: u32 = AstArena.nodeAux(ast, pn) & 3
+        if paux == 1 && pty.id == 6 {
+            return pty.id | 0x80 // Bit 7 = exclusive `inout` pointer param (`noalias nonnull`!)
+        }
+        pty.id & 0x7F
+    }
+
     private static fun bindOnePackedParam(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
-        pn: u32, idx: usize, ownerToken: u32, packed: inout Span<u64>, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
+        pn: u32, idx: usize, ownerToken: u32, bodyNode: u32, packed: inout Span<u64>, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
     ) {
         LlvmBinEmit.checkTargetReserved(src, tokens, tok: AstArena.nodeToken(ast, pn), &bst)
         let pty: LlvmTy = LlvmObjOps.parameterLLVMTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], ownerToken: ownerToken, pn)
+        let enc = LlvmBinEmit.packParamTid(ast, pn: pn, pty: pty) as u64
         if idx < 8 {
-            packed[0] = packed[0] | (((pty.id & 0xFF) as u64) << ((idx *% 8) as u64))
+            packed[0] = packed[0] | (enc << ((idx *% 8) as u64))
         }
         else if idx < 16 {
-            packed[1] = packed[1] | (((pty.id & 0xFF) as u64) << (((idx -% 8) *% 8) as u64))
+            packed[1] = packed[1] | (enc << (((idx -% 8) *% 8) as u64))
         }
-        LlvmObjOps.bindFunctionParam(src, tokens, ast, syms, pn: pn, paramIdx: idx as u32, pty: pty, ownerToken: ownerToken, &lvars, &ir, &bst)
+        LlvmObjOps.bindFunctionParam(src, tokens, ast, syms, pn: pn, paramIdx: idx as u32, pty: pty, ownerToken: ownerToken, bodyNode: bodyNode, &lvars, &ir, &bst)
     }
 
     private static fun setThrowsType(
@@ -196,7 +205,7 @@ pub struct LlvmBinEmit {
         LlvmBinEmit.checkTargetReserved(src, tokens, tok: AstArena.nodeToken(ast, functionNode), &bst)
         for i in 0..pCount {
             if pOffset +% i < extra.count {
-                LlvmBinEmit.bindOnePackedParam(src, tokens, ast, syms, pn: extra[pOffset +% i], idx: i, ownerToken: ownerToken, &packed, &lvars, &ir, &bst)
+                LlvmBinEmit.bindOnePackedParam(src, tokens, ast, syms, pn: extra[pOffset +% i], idx: i, ownerToken: ownerToken, bodyNode: body, &packed, &lvars, &ir, &bst)
             }
         }
         let isInit: bool = (AstArena.nodeAux(ast, functionNode) & 16) != 0
