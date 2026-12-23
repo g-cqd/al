@@ -1,0 +1,184 @@
+/// Formally verified LLM sampling & speculative-decoding bookkeeping (`proven mod`, zero `unsafe`).
+///
+/// Brings over two directly verified results from the Basalt formal audit (`basalt-formal-report`):
+/// 1. **Fail-closed `argmaxChecked`** (Basalt §3.1): when every token logit is banned (`-inf` or `NaN`),
+///    refuses cleanly (`hasToken == false`) instead of silently emitting banned token `0`.
+/// 2. **All 8 Lean 4 theorems from `SpeculativeDecoder.lean` + `HybridSpeculative.tla` checkpoint guard**:
+///    machine-checked directly in `al` via `spec { requires ...; ensures ... }` + RUP proof certificates.
+proven mod al.std.ml.sampling_spec
+
+/// Result of a fail-closed greedy `argmax` or constrained token draw.
+pub struct SampledToken: Sendable {
+    /// `true` iff at least one finite/non-banned logit existed; `false` refuses cleanly (never emits token `0`).
+    pub let hasToken: bool
+    /// Winning token index when `hasToken == true` (`0` when refused).
+    pub let tokenId: usize
+    /// Winning logit value when `hasToken == true`.
+    pub let logit: f32
+}
+
+/// Fail-closed token sampler refusing all-banned or empty logit rows (fixes Basalt §3.1 by construction).
+pub struct VerifiedSampler: Sendable {
+    /// Returns `true` when `x` is strictly greater than `-infinity` and not `NaN`.
+    pub static fun isSelectableLogit(_ x: f32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let negInf: f32 = -1.0 / 0.0
+        x == x && x > negInf
+    }
+
+    /// Fail-closed greedy `argmax` over `logits[0..count)`.
+    ///
+    /// Guarantees:
+    /// - Empty slices or rows where every token is `-infinity` or `NaN` return `hasToken == false`.
+    /// - Lowest token index wins ties deterministically (`>` comparison, matching Basalt & llama.cpp).
+    /// - Never returns a banned (`-inf`) or `NaN` token.
+    pub static fun argmaxChecked(_ logits: Span<f32>, count: usize) -> SampledToken
+    spec {
+        effects no_alloc, no_recursion
+        requires count <= logits.count
+    } {
+        let negInf: f32 = -1.0 / 0.0
+        var found = false
+        var bestIdx: usize = 0
+        var bestVal: f32 = negInf
+        var i: usize = 0
+        for i < count limit 1_048_576 {
+            let v: f32 = logits[i]
+            if v == v && v > negInf {
+                if !found || v > bestVal {
+                    found = true
+                    bestIdx = i
+                    bestVal = v
+                }
+            }
+            i +%= 1
+        }
+        if !found {
+            return SampledToken(hasToken: false, tokenId: 0, logit: negInf)
+        }
+        SampledToken(hasToken: true, tokenId: bestIdx, logit: bestVal)
+    }
+
+    /// Applies an additive bias to `logits[tokenId]` in place if in bounds; `ban == true` sets `-infinity`.
+    pub static fun applyBias(logits: inout Span<f32>, tokenId: usize, bias: f32, ban: bool) -> bool
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        if tokenId >= logits.count {
+            return false
+        }
+        logits[tokenId] = ban ? (-1.0 / 0.0) : (logits[tokenId] + bias)
+        true
+    }
+}
+
+/// Mechanized speculative-decoding & hybrid recurrent-checkpoint arithmetic (all 8 Lean 4 theorems from
+/// `basalt-formal-report/lean/SpeculativeDecoder.lean` + `HybridSpeculative.tla` checkpoint invariant).
+pub struct SpeculativeBookkeeping: Sendable {
+    /// Target KV cache coverage after a round: `min(n + draftLen, n + emittedInRound - 1)`.
+    /// Proves `target_keeps_all_but_newest` and `no_rejected_position_survives` (`<= n + accepted`).
+    pub static fun targetCoveredAfter(n: u64, draftLen: u64, accepted: u64, emittedInRound: u64) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        requires n >= 1 && n <= 1_000_000_000 && draftLen <= 1024 && accepted <= draftLen
+        requires emittedInRound >= 1 && emittedInRound <= accepted +% 1
+        ensures result == n +% emittedInRound -% 1 && result <= n +% accepted
+    } {
+        let cand: u64 = n +% draftLen
+        let nextMinusOne: u64 = n +% emittedInRound -% 1
+        cand < nextMinusOne ? cand : nextMinusOne
+    }
+
+    /// Draft KV cache coverage after a round: `min(n + draftLen - 1, targetCoveredAfter)`.
+    /// Proves `draft_not_ahead` (`<= targetCovered`), `draft_has_pending` (`< n + emittedInRound`),
+    /// and `no_rejected_position_survives` (`<= n + accepted`).
+    pub static fun draftCoveredAfter(n: u64, draftLen: u64, accepted: u64, emittedInRound: u64) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        requires n >= 1 && n <= 1_000_000_000 && draftLen >= 1 && draftLen <= 1024 && accepted <= draftLen
+        requires emittedInRound >= 1 && emittedInRound <= accepted +% 1
+        ensures result <= n +% emittedInRound -% 1 && result < n +% emittedInRound && result <= n +% accepted
+    } {
+        let tgt: u64 = SpeculativeBookkeeping.targetCoveredAfter(n: n, draftLen: draftLen, accepted: accepted, emittedInRound: emittedInRound)
+        let fedDraft: u64 = n +% draftLen -% 1
+        fedDraft < tgt ? fedDraft : tgt
+    }
+
+    /// Index of the logit row judging proposal `j` (`0 <= j <= draftLen`, where `j == draftLen` is the bonus token).
+    /// Proves `judging_row_exists` (`row < scoredRows = n + draftLen - targetCovered`) and non-negativity.
+    pub static fun judgingRow(n: u64, draftLen: u64, targetCovered: u64, proposalIdx: u64) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        requires n >= 1 && n <= 1_000_000_000 && targetCovered +% 1 <= n && draftLen <= 1024 && proposalIdx <= draftLen
+        ensures result < n +% draftLen -% targetCovered
+    } {
+        (n -% targetCovered -% 1) +% proposalIdx
+    }
+
+    /// Computes maximum draft proposals `min(k, maxTokens - emitted - 1)` leaving room for the guaranteed bonus token.
+    /// Proves `round_within_budget`: `emitted + (accepted + 1) <= maxTokens` for every `accepted <= result`.
+    pub static fun roundDraftBudget(k: u64, maxTokens: u64, emitted: u64) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        requires emitted < maxTokens && maxTokens <= 1_000_000_000 && k <= 1024
+        ensures emitted +% result +% 1 <= maxTokens && result <= k
+    } {
+        let remForDraft: u64 = maxTokens -% emitted -% 1
+        k < remForDraft ? k : remForDraft
+    }
+
+    /// `HybridSpeculative.tla` checkpoint safety guard: refuses silent state-ahead-of-tokens corruption when
+    /// a verify region requires a checkpoint (`verifySaves == true`) but failed to save one (`saved == false`).
+    pub static fun hybridCheckpointValid(saved: bool, verifySaves: bool) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (saved || !verifySaves)
+    } {
+        saved || !verifySaves
+    }
+}
+
+test "VerifiedSampler refuses all-banned & NaN rows (Basalt §3.1) and SpeculativeBookkeeping holds" {
+    // 1. All-banned row MUST be refused (hasToken == false), never emit token 0
+    var banned = Span<f32>(stack: 4)
+    for k in 0..4 {
+        let _ok: bool = VerifiedSampler.applyBias(&banned, tokenId: k, bias: 0.0, ban: true)
+    }
+    let refused: SampledToken = VerifiedSampler.argmaxChecked(banned, count: 4)
+    expect(!refused.hasToken)
+
+    // 2. All-NaN row MUST be refused
+    var nans = Span<f32>(stack: 3)
+    for k in 0..3 {
+        nans[k] = 0.0 / 0.0
+    }
+    expect(!VerifiedSampler.argmaxChecked(nans, count: 3).hasToken)
+
+    // 3. Mixed finite + banned + NaN picks lowest index among ties
+    var logits = Span<f32>(stack: 4)
+    logits[0] = -1.0 / 0.0
+    logits[1] = 2.5
+    logits[2] = 0.0 / 0.0
+    logits[3] = 2.5
+    let pick: SampledToken = VerifiedSampler.argmaxChecked(logits, count: 4)
+    expect(pick.hasToken && pick.tokenId == 1 && pick.logit == 2.5)
+
+    // 4. SpeculativeDecoder.lean witnesses: after rejection (a=0, r=1, L=2), draftCovered == targetCovered!
+    let tRej: u64 = SpeculativeBookkeeping.targetCoveredAfter(n: 1, draftLen: 2, accepted: 0, emittedInRound: 1)
+    let dRej: u64 = SpeculativeBookkeeping.draftCoveredAfter(n: 1, draftLen: 2, accepted: 0, emittedInRound: 1)
+    expect(tRej == 1 && dRej == 1)
+
+    // After full accept (a=2, r=3, L=2), draftCovered + 1 == targetCovered
+    let tAcc: u64 = SpeculativeBookkeeping.targetCoveredAfter(n: 1, draftLen: 2, accepted: 2, emittedInRound: 3)
+    let dAcc: u64 = SpeculativeBookkeeping.draftCoveredAfter(n: 1, draftLen: 2, accepted: 2, emittedInRound: 3)
+    expect(tAcc == 3 && dAcc == 2)
+
+    // Judging row & budget invariants
+    expect(SpeculativeBookkeeping.judgingRow(n: 5, draftLen: 3, targetCovered: 4, proposalIdx: 3) == 3)
+    expect(SpeculativeBookkeeping.roundDraftBudget(k: 4, maxTokens: 10, emitted: 8) == 1)
+
+    // Hybrid checkpoint guard rejects unsaved verifySaves
+    expect(!SpeculativeBookkeeping.hybridCheckpointValid(saved: false, verifySaves: true))
+    expect(SpeculativeBookkeeping.hybridCheckpointValid(saved: true, verifySaves: true))
+    expect(SpeculativeBookkeeping.hybridCheckpointValid(saved: false, verifySaves: false))
+}

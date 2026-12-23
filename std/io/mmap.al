@@ -1,0 +1,208 @@
+/// Zero-copy shared read-only `mmap` weight loader with `madvise`, `mlock`, and direct-I/O flags (`std/io/mmap.al`).
+///
+/// Ported from Basalt's `MappedFile.swift` & `MappedFile+Lock.swift`:
+/// - Maps model files with `PROT_READ | MAP_SHARED` (never `MAP_PRIVATE`) so unified-memory GPUs wire the
+///   clean page-cache pages directly without triggering copy-on-write anonymous page duplication.
+/// - Exposes explicit `madvise(MADV_WILLNEED / MADV_DONTNEED / MADV_SEQUENTIAL)` for MoE expert prefetching
+///   and cold slab eviction, plus `mlock` / `munlock` for resident pinning.
+/// - Deliberately lives in a non-`proven` OS boundary module (`mod al.std.io.mmap`): pure `proven mod`
+///   parsers (`al.std.ml.gguf_safetensors`) validate headers and bounds before any tensor view is read.
+mod al.std.io.mmap
+
+native fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32
+native fun write(_ fd: i32, _ buf: Span<u8>, _ len: usize) -> i64
+native fun close(_ fd: i32) -> i32
+native fun unlink(_ path: Str) -> i32
+native fun lseek(_ fd: i32, _ offset: i64, _ whence: i32) -> i64
+native fun mmap(_ addr: u64, _ len: usize, _ prot: i32, _ flags: i32, _ fd: i32, _ offset: i64) -> u64
+native fun munmap(_ addr: u64, _ len: usize) -> i32
+native fun madvise(_ addr: u64, _ len: usize, _ advice: i32) -> i32
+native fun mlock(_ addr: u64, _ len: usize) -> i32
+native fun munlock(_ addr: u64, _ len: usize) -> i32
+
+/// POSIX / Darwin / Linux memory-mapping, `madvise`, and direct-I/O flag constants.
+pub struct MmapFlags: Sendable {
+    /// `PROT_READ` (`0x1`) — read-only mapping so writes fault rather than triggering COW copies.
+    pub static fun protRead() -> i32 { 1 }
+
+    /// `MAP_SHARED` (`0x1`) — shares clean file-backed page-cache pages across CPU and unified-memory GPU.
+    pub static fun mapShared() -> i32 { 1 }
+
+    /// `O_RDONLY | O_CLOEXEC` for the active target OS (`0x0100_0000` on Darwin, `0x0008_0000` on Linux).
+    pub static fun openReadOnlyFlags() -> i32 {
+        Target.os == .linux ? 0x0008_0000 : 0x0100_0000
+    }
+
+    /// `MADV_SEQUENTIAL` (`2`) — hint sequential forward scans (streaming weight/checkpoint loads).
+    pub static fun madvSequential() -> i32 { 2 }
+
+    /// `MADV_WILLNEED` (`3`) — asynchronously fault in upcoming weight slabs / MoE experts ahead of compute.
+    pub static fun madvWillNeed() -> i32 { 3 }
+
+    /// `MADV_DONTNEED` (`4`) — release clean file-backed pages without paging to swap.
+    pub static fun madvDontNeed() -> i32 { 4 }
+
+    /// Direct-I/O flag (`O_DIRECT` on Linux: `0x4000` x86-64 / `0x10000` ARM64; Darwin uses `fcntl(F_NOCACHE=48)`).
+    pub static fun directIoFlag() -> i32 {
+        if Target.os == .linux {
+            return Target.arch == .arm64 ? 0x10000 : 0x4000
+        }
+        48
+    }
+
+    /// `MAP_FAILED` sentinel returned by `mmap(2)` on error (`(void *)-1`).
+    pub static fun mapFailed() -> u64 { 0xFFFF_FFFF_FFFF_FFFF }
+}
+
+/// Linear zero-copy `PROT_READ | MAP_SHARED` file mapping (compiler-enforced non-leak: must call `unmap()`).
+pub linear struct MappedWeightFile {
+    let baseAddr: u64
+    let byteLen: usize
+    let valid: bool
+
+    /// Returns `true` iff the file was opened and mapped successfully (`baseAddr != 0 && byteLen > 0`).
+    pub fun isMapped() -> bool { self.valid }
+
+    /// Total mapped byte length of the file (`0` on failure or empty file).
+    pub fun byteCount() -> usize { self.byteLen }
+
+    /// Raw read-only virtual address for explicit FFI / GPU `bytesNoCopy` interop (`0` if unmapped).
+    pub fun rawAddress() -> u64 { self.baseAddr }
+
+    /// Maps `path` read-only and shared (`PROT_READ | MAP_SHARED`), closing the descriptor immediately after `mmap`.
+    pub static fun openReadOnlyShared(_ path: Str) -> MappedWeightFile {
+        let fd: i32 = open(path, MmapFlags.openReadOnlyFlags(), 0)
+        if fd < 0 {
+            return MappedWeightFile(baseAddr: 0, byteLen: 0, valid: false)
+        }
+        let sz: i64 = lseek(fd, 0, 2)
+        if sz <= 0 {
+            let _c: i32 = close(fd)
+            return MappedWeightFile(baseAddr: 0, byteLen: 0, valid: false)
+        }
+        let len = sz as usize
+        let addr: u64 = mmap(0, len, MmapFlags.protRead(), MmapFlags.mapShared(), fd, 0)
+        let _c: i32 = close(fd)
+        if addr == 0 || addr == MmapFlags.mapFailed() {
+            return MappedWeightFile(baseAddr: 0, byteLen: 0, valid: false)
+        }
+        MappedWeightFile(baseAddr: addr, byteLen: len, valid: true)
+    }
+
+    /// Bounds-checked single-byte read from the mapped weight file (`0` if out of range or unmapped).
+    pub fun byteAt(offset: usize) -> u8 {
+        if !self.valid || offset >= self.byteLen {
+            return 0
+        }
+        unsafe { UnsafeRawBuffer.load<u8>(self.baseAddr, at: offset as u64) }
+    }
+
+    /// Bounds-checked copy of `count` bytes from `self[offset ..< offset + count]` into `dst[0 ..< count]`.
+    pub fun readInto(offset: usize, dst: inout Span<u8>, count: usize) -> bool {
+        if !self.valid || count > dst.count || offset > self.byteLen || self.byteLen -% offset < count {
+            return false
+        }
+        for i in 0..count {
+            dst[i] = unsafe { UnsafeRawBuffer.load<u8>(self.baseAddr, at: (offset +% i) as u64) }
+        }
+        true
+    }
+
+    /// Advises the OS VM subsystem (`MADV_WILLNEED`) to prefetch `[offset ..< offset + count]` asynchronously.
+    pub fun prefetch(offset: usize, count: usize) -> bool {
+        if !self.valid || count == 0 || offset >= self.byteLen {
+            return false
+        }
+        let avail: usize = self.byteLen -% offset
+        let clamped: usize = count < avail ? count : avail
+        madvise(self.baseAddr +% (offset as u64), clamped, MmapFlags.madvWillNeed()) == 0
+    }
+
+    /// Advises the OS VM subsystem (`MADV_SEQUENTIAL`) for streaming forward scans over the mapping.
+    pub fun adviseSequential(offset: usize, count: usize) -> bool {
+        if !self.valid || count == 0 || offset >= self.byteLen {
+            return false
+        }
+        let avail: usize = self.byteLen -% offset
+        let clamped: usize = count < avail ? count : avail
+        madvise(self.baseAddr +% (offset as u64), clamped, MmapFlags.madvSequential()) == 0
+    }
+
+    /// Advises the OS VM subsystem (`MADV_DONTNEED`) that clean mapped pages can be reclaimed without swap.
+    pub fun releasePages(offset: usize, count: usize) -> bool {
+        if !self.valid || count == 0 || offset >= self.byteLen {
+            return false
+        }
+        let avail: usize = self.byteLen -% offset
+        let clamped: usize = count < avail ? count : avail
+        madvise(self.baseAddr +% (offset as u64), clamped, MmapFlags.madvDontNeed()) == 0
+    }
+
+    /// Pins mapped pages in physical RAM (`mlock`); returns `false` if OS wire limit rejects the lock.
+    pub fun lockResident() -> bool {
+        if !self.valid || self.byteLen == 0 {
+            return false
+        }
+        mlock(self.baseAddr, self.byteLen) == 0
+    }
+
+    /// Unpins previously locked resident pages (`munlock`).
+    pub fun unlockResident() -> bool {
+        if !self.valid || self.byteLen == 0 {
+            return false
+        }
+        munlock(self.baseAddr, self.byteLen) == 0
+    }
+
+    /// Consumes and releases the mapping via `munmap(2)` (also releases any resident `mlock`).
+    pub consuming fun unmap() -> bool {
+        if !self.valid {
+            return true
+        }
+        munmap(self.baseAddr, self.byteLen) == 0
+    }
+    /// Helper writing raw bytes to `path` (`O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC`) for fixture/checkpoint creation.
+    pub static fun writeRawFile(_ path: Str, _ data: Span<u8>) -> bool {
+        let flags: i32 = Target.os == .linux ? (1 | 0x40 | 0x200 | 0x80000) : (1 | 0x200 | 0x400 | 0x01000000)
+        let fd: i32 = open(path, flags, 420)
+        if fd < 0 {
+            return false
+        }
+        let n: i64 = write(fd, data, data.count)
+        let _c: i32 = close(fd)
+        n == (data.count as i64)
+    }
+
+    /// Removes `path` via `unlink(2)`.
+    pub static fun removeFile(_ path: Str) -> bool {
+        unlink(path) == 0
+    }
+}
+
+test "MappedWeightFile maps PROT_READ|MAP_SHARED, prefetches via madvise, reads bounds-checked & unmaps" {
+    let path: Str = "/tmp/al_mmap_weight_test.bin"
+    var payload = Span<u8>(stack: 64)
+    payload[0] = 0x47
+    payload[1] = 0x47
+    payload[2] = 0x55
+    payload[3] = 0x46
+    payload[4] = 3
+    payload[63] = 0xA5
+    expect(MappedWeightFile.writeRawFile(path, payload))
+
+    let mapped: MappedWeightFile = MappedWeightFile.openReadOnlyShared(path)
+    expect(mapped.isMapped() && mapped.byteCount() == 64 && mapped.rawAddress() != 0)
+    expect(mapped.adviseSequential(offset: 0, count: 64))
+    expect(mapped.prefetch(offset: 0, count: 64))
+    expect(mapped.byteAt(offset: 0) == 0x47 && mapped.byteAt(offset: 4) == 3 && mapped.byteAt(offset: 63) == 0xA5)
+    expect(mapped.byteAt(offset: 64) == 0)
+
+    var hdr = Span<u8>(stack: 8)
+    expect(mapped.readInto(offset: 0, &hdr, count: 8))
+    expect(hdr[0] == 0x47 && hdr[3] == 0x46 && hdr[4] == 3)
+    expect(!mapped.readInto(offset: 60, &hdr, count: 8))
+
+    expect(mapped.releasePages(offset: 0, count: 64))
+    expect(mapped.unmap())
+    let _rm: bool = MappedWeightFile.removeFile(path)
+}
