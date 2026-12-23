@@ -29,7 +29,7 @@ def main():
             cwd=REPO, check=True, capture_output=True, text=True,
         )
         print(audit.stdout.strip())
-        assert "@export" in audit.stdout and "10/11 proven mods" in audit.stdout, f"Unexpected audit output: {audit.stdout}"
+        assert "5 @export" in audit.stdout and "10/11 proven mods" in audit.stdout, f"Unexpected audit output: {audit.stdout}"
 
         # 2. Build .dylib with --shared --fp-mode=ftz --check-ffi-preconditions
         subprocess.run(

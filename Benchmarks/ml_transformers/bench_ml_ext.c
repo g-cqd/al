@@ -644,6 +644,46 @@ static void bench_lora_adamw_step(void) {
     free(x); free(A); free(B); free(dA); free(dB); free(mA); free(vA);
 }
 
+static float dot_q8_q8_ext(const uint8_t *restrict a, const uint8_t *restrict b, size_t blocks) {
+    float acc = 0.0f;
+    for (size_t blk = 0; blk < blocks; ++blk) {
+        const uint8_t *pa = a + blk * 34, *pb = b + blk * 34;
+        float da = f16_to_f32_ext((uint16_t)pa[0] | ((uint16_t)pa[1] << 8));
+        float db = f16_to_f32_ext((uint16_t)pb[0] | ((uint16_t)pb[1] << 8));
+        int32_t s = 0;
+        for (size_t j = 0; j < 32; ++j) s += (int32_t)(int8_t)pa[2 + j] * (int32_t)(int8_t)pb[2 + j];
+        acc = fmaf(da * db, (float)s, acc);
+    }
+    return acc;
+}
+
+static void bench_q8_q8_sdot_matvec(void) {
+    const size_t rows = 256, bpr = 32, total = rows * bpr;
+    uint8_t *w = (uint8_t *)malloc(total * 34);
+    uint8_t *xQ8 = (uint8_t *)malloc(bpr * 34);
+    float *out = (float *)malloc(rows * sizeof(float));
+    for (size_t b = 0; b < total; ++b) {
+        w[b * 34] = 0x00; w[b * 34 + 1] = 0x30;
+        for (size_t j = 0; j < 32; ++j) w[b * 34 + 2 + j] = (uint8_t)((b * 31 + j * 11) & 0xFF);
+    }
+    for (size_t b = 0; b < bpr; ++b) {
+        xQ8[b * 34] = 0x00; xQ8[b * 34 + 1] = 0x34;
+        for (size_t j = 0; j < 32; ++j) xQ8[b * 34 + 2 + j] = (uint8_t)(int8_t)(((int)(b * 7 + j * 3) % 15) - 7);
+    }
+    for (size_t r = 0; r < rows; ++r) out[r] = dot_q8_q8_ext(w + r * bpr * 34, xQ8, bpr);
+    const size_t iters = 400;
+    uint64_t t0 = now_ns();
+    float acc = 0.0f;
+    for (size_t it = 0; it < iters; ++it) {
+        xQ8[2 + (it & 31)] = (uint8_t)(int8_t)((int)(it & 15) - 7);
+        for (size_t r = 0; r < rows; ++r) out[r] = dot_q8_q8_ext(w + r * bpr * 34, xQ8, bpr);
+        acc += out[0] + out[rows - 1];
+    }
+    uint64_t dt = now_ns() - t0;
+    printf("q8_q8_sdot_matvec %llu %zu %lld\n", (unsigned long long)dt, iters, (long long)(acc * 10.0f));
+    free(w); free(xQ8); free(out);
+}
+
 int main(void) {
     bench_flash_attn_online();
     bench_turboquant_rabitq();
@@ -655,5 +695,6 @@ int main(void) {
     bench_iq4_xs_matvec();
     bench_quant_transformer_decode();
     bench_lora_adamw_step();
+    bench_q8_q8_sdot_matvec();
     return 0;
 }

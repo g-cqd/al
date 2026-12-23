@@ -8,6 +8,7 @@ proven mod benchmarks.ml_transformers.bench_ml_ext
 use al.std.bench.clock
 use al.std.io.stdio
 use al.std.ml.constrained_decode
+use al.std.ml.dequant
 use al.std.ml.embeddings
 use al.std.ml.flash_attention
 use al.std.ml.hf_config
@@ -423,6 +424,42 @@ fun benchLoraAdamWStep() {
     printMetric("lora_r16_adamw_step", ns: dt, iters: iters as u64, checkInt: (lossSum * 10.0) as i64)
 }
 
+fun benchQ8Q8SdotMatVec() {
+    let rows: usize = 256
+    let bpr: usize = 32
+    let totalBlocks: usize = rows *% bpr
+    var w = Span<u8>(heap: totalBlocks *% 34)
+    for b in 0..totalBlocks {
+        let off: usize = b *% 34
+        w[off] = 0x00
+        w[off +% 1] = 0x30
+        for j in 0..32 {
+            w[off +% 2 +% j] = ((b *% 31 +% j *% 11) & 0xFF) as u8
+        }
+    }
+    var xQ8 = Span<u8>(heap: bpr *% 34)
+    for b in 0..bpr {
+        let off: usize = b *% 34
+        xQ8[off] = 0x00
+        xQ8[off +% 1] = 0x34
+        for j in 0..32 {
+            xQ8[off +% 2 +% j] = (((b *% 7 +% j *% 3) % 15) as i32 - 7) as u8
+        }
+    }
+    var out = Span<f32>(heap: rows)
+    let _w: bool = BlockDequant.matVecQ8ZeroSdot(w, wByteOffset: 0, xQ8, rows: rows, blocksPerRow: bpr, &out)
+    let iters: usize = 400
+    let t0: u64 = BenchClock.nowNanoseconds()
+    var acc: f32 = 0.0
+    for it in 0..iters {
+        xQ8[2 +% (it & 31)] = ((it & 15) as i32 - 7) as u8
+        let _ok: bool = BlockDequant.matVecQ8ZeroSdot(w, wByteOffset: 0, xQ8, rows: rows, blocksPerRow: bpr, &out)
+        acc += out[0] + out[rows -% 1]
+    }
+    let dt: u64 = BenchClock.nowNanoseconds() -% t0
+    printMetric("q8_q8_sdot_matvec", ns: dt, iters: iters as u64, checkInt: (acc * 10.0) as i64)
+}
+
 pub fun main() -> i32 {
     benchFlashAttentionOnline()
     benchTurboQuantRabitq()
@@ -434,5 +471,6 @@ pub fun main() -> i32 {
     benchIq4XsMatVec()
     benchQuantTransformerDecode()
     benchLoraAdamWStep()
+    benchQ8Q8SdotMatVec()
     0
 }

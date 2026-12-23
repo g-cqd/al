@@ -121,6 +121,7 @@ def main():
             "iq4_xs_matvec",
             "quant_q4_transformer_tok",
             "lora_r16_adamw_step",
+            "q8_q8_sdot_matvec",
         ]
         print(f"\nMedian latency (us/iter, {RUNS} runs) — lower is better:")
         print(f"{'Workload':<26} {'al -O3':>10} {'al.dylib(Py)':>13} {'C -O3':>10} {'Swift 6.4':>11} {'al/C':>8} {'al/Swift':>10}")

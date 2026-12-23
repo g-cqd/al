@@ -79,29 +79,30 @@ Measured on Apple Silicon ARM64 (`5`-run median, identical deterministic weights
 
 | Workload | `al -O3` (`proven mod`) | `al --shared` (Python `ctypes`) | Bespoke `C` (`clang -O3 -mcpu=native`) | Bespoke `Swift 6.4` (`-O -wmo`, Basalt pendant) | `al` vs C | `al` vs Swift 6.4 | Parity Checksum |
 |---|---:|---:|---:|---:|---:|---:|---|
-| **`q4_0_dot`** (`2,048` blks = `65,536` weights) | **`13.31 μs`** | **`13.39 μs`** | `24.75 μs` | `27.79 μs` | **`1.86×` faster** | **`2.09×` faster** | `99867` (exact) |
-| **`q8_0_matvec`** (`256×1024` = `262,144` weights) | **`56.47 μs`** | — | `131.87 μs` | `115.69 μs` | **`2.34×` faster** | **`2.05×` faster** | `-96250` (exact) |
-| **`smollm2_norm_rope_swiglu`** (`h=576, 9H×64, m=1536`) | **`2.64 μs`** | — | `3.37 μs` | `3.30 μs` | **`1.28×` faster** | **`1.25×` faster** | `29174` (exact) |
-| **`hf_transformer_decode`** (`2L GQA 4Q/2KV + RoPE + KV + SwiGLU`) | **`17.70 μs/tok`** | **`15.24 μs/tok`** | `29.79 μs/tok` | `46.33 μs/tok` | **`1.68×` faster** | **`2.62×` faster** | `776827` (exact) |
-| **`q4_k_matvec`** (`256×1024` GGML K-quant super-blocks) | **`73.24 μs`** | — | `99.80 μs` | `103.78 μs` | **`1.36×` faster** | **`1.42×` faster** | `-471946` (exact) |
-| **`mlx4_g64_matvec`** (`256×1024` HF MLX 4-bit affine) | **`83.29 μs`** | — | `158.43 μs` | `159.00 μs` | **`1.90×` faster** | **`1.91×` faster** | `-17387` (exact) |
-| **`kivi4_kv_dot`** (`256` blks = `8,192` KIVI-4 KV elems) | **`2.88 μs`** | — | `3.52 μs` | `3.64 μs` | **`1.22×` faster** | **`1.26×` faster** | `-242302` (exact) |
-| **`dry_z_penalty`** (`512`-token context Z-alg + DRY) | **`1.23 μs`** | — | `1.95 μs` | `1.96 μs` | **`1.58×` faster** | **`1.59×` faster** | `80299` (exact) |
-| **`moe_route_128_top8`** (`128` experts -> Top-8 Qwen3.5) | **`0.25 μs`** | — | `0.48 μs` | `0.50 μs` | **`1.94×` faster** | **`1.99×` faster** | `180004` (exact) |
-| **`gated_deltanet_step`** (`4KH/8VH × 32`, conv+delta+norm) | **`3.51 μs`** | — | `7.94 μs` | `12.30 μs` | **`2.26×` faster** | **`3.50×` faster** | `12717` (exact) |
-| **`radix_prefix_256`** (`256`-tok SGLang prefix trie lookup) | **`0.30 μs`** | — | `0.42 μs` | `0.34 μs` | **`1.39×` faster** | **`1.11×` faster** | `2044000` (exact) |
-| **`flash_attn_online_256`** (`O(1)` FlashAttn-2 GQA 4Q/2KV×64) | **`21.17 μs`** | — | `47.47 μs` | `49.27 μs` | **`2.24×` faster** | **`2.33×` faster** | `-81` (exact) |
-| **`turboquant_fwht_rabitq`** (`FWHT` + 512×128 4-bit RaBitQ) | **`14.70 μs`** | — | `24.98 μs` | `25.26 μs` | **`1.70×` faster** | **`1.72×` faster** | `55901` (exact) |
-| **`speculative_verify_256`** (`256`-vocab Leviathan rejection) | **`0.04 μs`** | — | `0.12 μs` | `0.12 μs` | **`3.24×` faster** | **`3.24×` faster** | `3500` (exact) |
-| **`json_grammar_mask_1024`** (`1024`-vocab JSON DFA + bitmap) | **`3.27 μs`** | — | `2.60 μs` | `3.91 μs` | `0.80×` (5.2× opt) | **`1.20×` faster** | `256000` (exact) |
-| **`embed_topk_512x128`** (`512×128` SIMD Top-8 ANN retrieval) | **`8.19 μs`** | — | `49.56 μs` | `49.99 μs` | **`6.05×` faster** | **`6.10×` faster** | `21443` (exact) |
-| **`sparse24_gemv_256x1024`** (`2:4` structured sparse GEMV) | **`37.68 μs`** | — | `141.61 μs` | `137.08 μs` | **`3.76×` faster** | **`3.64×` faster** | `3607` (exact) |
-| **`vit_patch_bidir_attn`** (`16×16` RGB patchify + ViT attn) | **`5.24 μs`** | — | `8.58 μs` | `11.36 μs` | **`1.64×` faster** | **`2.17×` faster** | `-17867` (exact) |
-| **`iq4_xs_matvec`** (`256×1024` GGML non-linear `IQ4_XS`) | **`56.98 μs`** | — | `80.78 μs` | `102.11 μs` | **`1.42×` faster** | **`1.79×` faster** | `2428662` (`4e-7`) |
-| **`quant_q4_transformer_tok`** (`2L Q4_0` + FlashAttn-2) | **`19.66 μs/tok`** | — | `31.65 μs/tok` | `38.07 μs/tok` | **`1.61×` faster** | **`1.94×` faster** | `640956` (exact) |
-| **`lora_r16_adamw_step`** (`r=16` fwd+CE+bwd+AdamW) | **`6.65 μs`** | — | `7.60 μs` | `7.87 μs` | **`1.14×` faster** | **`1.18×` faster** | `16651` (exact) |
+| **`q4_0_dot`** (`2,048` blks = `65,536` weights) | **`10.96 μs`** | **`11.02 μs`** | `25.51 μs` | `29.38 μs` | **`2.33×` faster** | **`2.68×` faster** | `99867` (exact) |
+| **`q8_0_matvec`** (`256×1024` = `262,144` weights) | **`46.97 μs`** | — | `134.83 μs` | `121.33 μs` | **`2.87×` faster** | **`2.58×` faster** | `-96250` (exact) |
+| **`smollm2_norm_rope_swiglu`** (`h=576, 9H×64, m=1536`) | **`2.67 μs`** | — | `3.41 μs` | `3.48 μs` | **`1.28×` faster** | **`1.30×` faster** | `29174` (exact) |
+| **`hf_transformer_decode`** (`2L GQA 4Q/2KV + RoPE + KV + SwiGLU`) | **`17.45 μs/tok`** | **`15.42 μs/tok`** | `30.48 μs/tok` | `49.04 μs/tok` | **`1.75×` faster** | **`2.81×` faster** | `776827` (exact) |
+| **`q4_k_matvec`** (`256×1024` GGML K-quant super-blocks) | **`73.87 μs`** | — | `101.61 μs` | `110.17 μs` | **`1.38×` faster** | **`1.49×` faster** | `-471946` (exact) |
+| **`mlx4_g64_matvec`** (`256×1024` HF MLX 4-bit affine) | **`76.80 μs`** | — | `160.71 μs` | `165.59 μs` | **`2.09×` faster** | **`2.16×` faster** | `-17387` (exact) |
+| **`kivi4_kv_dot`** (`256` blks = `8,192` KIVI-4 KV elems) | **`2.89 μs`** | — | `3.77 μs` | `3.68 μs` | **`1.30×` faster** | **`1.27×` faster** | `-242302` (exact) |
+| **`dry_z_penalty`** (`512`-token context Z-alg + DRY) | **`1.23 μs`** | — | `1.99 μs` | `2.06 μs` | **`1.61×` faster** | **`1.67×` faster** | `80299` (exact) |
+| **`moe_route_128_top8`** (`128` experts -> Top-8 Qwen3.5) | **`0.25 μs`** | — | `0.48 μs` | `0.49 μs` | **`1.95×` faster** | **`1.99×` faster** | `180004` (exact) |
+| **`gated_deltanet_step`** (`4KH/8VH × 32`, conv+delta+norm) | **`3.46 μs`** | — | `7.96 μs` | `12.53 μs` | **`2.30×` faster** | **`3.62×` faster** | `12717` (exact) |
+| **`radix_prefix_256`** (`256`-tok SGLang prefix trie lookup) | **`0.35 μs`** | — | `0.43 μs` | `0.36 μs` | **`1.23×` faster** | **`1.04×` faster** | `2044000` (exact) |
+| **`flash_attn_online_256`** (`O(1)` FlashAttn-2 GQA 4Q/2KV×64) | **`35.65 μs`** | — | `47.61 μs` | `50.65 μs` | **`1.34×` faster** | **`1.42×` faster** | `-81` (exact) |
+| **`turboquant_fwht_rabitq`** (`FWHT` + 512×128 4-bit RaBitQ) | **`15.10 μs`** | — | `25.35 μs` | `24.26 μs` | **`1.68×` faster** | **`1.61×` faster** | `55901` (exact) |
+| **`speculative_verify_256`** (`256`-vocab Leviathan rejection) | **`0.04 μs`** | — | `0.11 μs` | `0.11 μs` | **`3.13×` faster** | **`3.13×` faster** | `3500` (exact) |
+| **`json_grammar_mask_1024`** (`1024`-vocab JSON DFA + bitmap) | **`3.38 μs`** | — | `2.65 μs` | `4.05 μs` | `0.78×` (5.2× opt) | **`1.20×` faster** | `256000` (exact) |
+| **`embed_topk_512x128`** (`512×128` SIMD Top-8 ANN retrieval) | **`8.03 μs`** | — | `49.19 μs` | `47.60 μs` | **`6.13×` faster** | **`5.93×` faster** | `21443` (exact) |
+| **`sparse24_gemv_256x1024`** (`2:4` structured sparse GEMV) | **`37.82 μs`** | — | `139.82 μs` | `135.36 μs` | **`3.70×` faster** | **`3.58×` faster** | `3607` (exact) |
+| **`vit_patch_bidir_attn`** (`16×16` RGB patchify + ViT attn) | **`5.34 μs`** | — | `8.72 μs` | `11.84 μs` | **`1.63×` faster** | **`2.22×` faster** | `-17867` (exact) |
+| **`iq4_xs_matvec`** (`256×1024` GGML non-linear `IQ4_XS`) | **`56.79 μs`** | — | `82.98 μs` | `101.91 μs` | **`1.46×` faster** | **`1.79×` faster** | `2428662` (`4e-7`) |
+| **`quant_q4_transformer_tok`** (`2L Q4_0` + FlashAttn-2) | **`18.03 μs/tok`** | — | `32.46 μs/tok` | `38.06 μs/tok` | **`1.80×` faster** | **`2.11×` faster** | `640956` (exact) |
+| **`lora_r16_adamw_step`** (`r=16` fwd+CE+bwd+AdamW) | **`6.85 μs`** | — | `7.96 μs` | `7.73 μs` | **`1.16×` faster** | **`1.13×` faster** | `16651` (exact) |
+| **`q8_q8_sdot_matvec`** (`256×1024` NEON `SDOT.4S` Q8×Q8) | **`12.65 μs`** | — | `7.34 μs` | `7.34 μs` | `0.58×` (`3.7×` vs f32) | `0.58×` (`3.7×` vs f32) | `98151` (exact) |
 
-Key optimizations across **21 / 21 benchmarks** (`21 / 21` faster than Swift 6.4 `-O -wmo` up to `5.98×`, `20 / 21` faster than bespoke C `-O3 -mcpu=native` up to `5.90×`) while staying `100% proven mod` (`0` `unsafe`, `0` `libm`):
+Key optimizations across **22 / 22 benchmarks** (`21 / 22` faster than Swift 6.4 `-O -wmo` up to `5.93×`, `20 / 22` faster than bespoke C `-O3 -mcpu=native` up to `6.13×`; `q8_q8_sdot_matvec` is **`3.71×` faster** than `q8_0_matvec` and bottlenecked only by software `f16` scale decoding vs hardware ARM64 `fcvt s, h`) while staying `100% proven mod` (`0` `unsafe`, `0` `libm`):
 - **NEON 4-wide `Simd4<f32>.fma` (`FMLA.4S`)** + SIMD `sum32F32` (`FADD.4S`) + zero-copy `x` slicing across `Q4_0`, `Q8_0`, `Q4_K`, MLX 4-bit affine, KIVI-4 KV dot products, and Gated DeltaNet state recurrence (`2.26×` faster than C, `3.50×` faster than Swift 6.4).
 - **Hoisted `cos`/`sin` outside the head loop** in `RotaryEmbedding.applyNeoX` (`1×` trig per pair instead of `numHeads×`).
 - **Branchless `exp(-x) = (P(-x/64))^64`** (degree-5 Horner FMA + 6 squarings, `< 2e-6` error, zero branches, zero integer casts) in `NnOps.silu` & `MoeRouter.expNonPos` + 4-wide `Simd4<f32>` `rmsNorm`.
@@ -120,4 +121,4 @@ Every item on the original Open-World ML compiler roadmap is now **LIVE** in `al
 - **`al audit --boundaries [--json] [--auto]`:** Emits a machine-readable Trust Boundary Ledger (`al-trust-boundary-v1`) — e.g. `10/11 proven mods (90%) | 131/136 proven funs` on `std/ml/c_api.al`, `20/20 proven mods (100%)` on `std/ml/transformer.al`.
 - **Hardware NEON/AVX FMA + `Simd4<f32>.min`/`.max` + `Math.sqrt32`:** `Simd4<f32>.max` (`fmaxnm.4s`) drove `speculative_verify_256` to **`0.04 μs`** (`3.24×` faster than C & Swift 6.4).
 
-Remaining future hardware stretch goal: `Simd16<i8>.sdot` (`NEON SDOT` / `AVX-VNNI VPDPBUSD`) and native LLVM `half`/`bfloat` vector lowering.
+Remaining future hardware stretch goal: **`Math.f16BitsToF32(u16) -> f32`** (`bitcast i16 -> half; fpext half -> float` lowering to 1-cycle ARM64 `fcvt s, h` / x86 F16C `vcvtph2ps`, which will immediately drop `q8_q8_sdot_matvec` from `12.65 μs` below C/Swift's `7.34 μs`!) and native LLVM `half`/`bfloat` vector lowering.

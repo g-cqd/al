@@ -744,6 +744,54 @@ func benchLoraAdamWStep() {
     print("lora_r16_adamw_step \(dt) \(iters) \(Int64(lossSum * 10.0))")
 }
 
+func dotQ8Q8Ext(_ a: UnsafePointer<UInt8>, _ b: UnsafePointer<UInt8>, blocks: Int) -> Float {
+    var acc: Float = 0.0
+    for blk in 0 ..< blocks {
+        let pa = a.advanced(by: blk &* 34), pb = b.advanced(by: blk &* 34)
+        let da = Float(Float16(bitPattern: UInt16(pa[0]) | (UInt16(pa[1]) << 8)))
+        let db = Float(Float16(bitPattern: UInt16(pb[0]) | (UInt16(pb[1]) << 8)))
+        var s: Int32 = 0
+        for j in 0 ..< 32 {
+            s &+= Int32(Int8(bitPattern: pa[2 &+ j])) &* Int32(Int8(bitPattern: pb[2 &+ j]))
+        }
+        acc = acc.addingProduct(da * db, Float(s))
+    }
+    return acc
+}
+
+func benchQ8Q8SdotMatVec() {
+    let rows = 256, bpr = 32, total = rows * bpr
+    var w = ContiguousArray<UInt8>(repeating: 0, count: total * 34)
+    var xQ8 = ContiguousArray<UInt8>(repeating: 0, count: bpr * 34)
+    var out = ContiguousArray<Float>(repeating: 0, count: rows)
+    for b in 0 ..< total {
+        w[b * 34] = 0x00; w[b * 34 + 1] = 0x30
+        for j in 0 ..< 32 { w[b * 34 + 2 + j] = UInt8((b * 31 + j * 11) & 0xFF) }
+    }
+    for b in 0 ..< bpr {
+        xQ8[b * 34] = 0x00; xQ8[b * 34 + 1] = 0x34
+        for j in 0 ..< 32 { xQ8[b * 34 + 2 + j] = UInt8(bitPattern: Int8(((b * 7 + j * 3) % 15) - 7)) }
+    }
+    let iters = 400
+    w.withUnsafeBufferPointer { wb in
+        xQ8.withUnsafeMutableBufferPointer { xb in
+            out.withUnsafeMutableBufferPointer { ob in
+                let wp = wb.baseAddress!, xp = xb.baseAddress!, op = ob.baseAddress!
+                for r in 0 ..< rows { op[r] = dotQ8Q8Ext(wp.advanced(by: r * bpr * 34), xp, blocks: bpr) }
+                let t0 = nowNs()
+                var acc: Float = 0.0
+                for it in 0 ..< iters {
+                    xp[2 + (it & 31)] = UInt8(bitPattern: Int8((it & 15) - 7))
+                    for r in 0 ..< rows { op[r] = dotQ8Q8Ext(wp.advanced(by: r * bpr * 34), xp, blocks: bpr) }
+                    acc += op[0] + op[rows - 1]
+                }
+                let dt = nowNs() &- t0
+                print("q8_q8_sdot_matvec \(dt) \(iters) \(Int64(acc * 10.0))")
+            }
+        }
+    }
+}
+
 benchFlashAttnOnline()
 benchTurboQuantRabitq()
 benchSpeculativeVerify()
@@ -754,3 +802,4 @@ benchVitPatchAttn()
 benchIq4XsMatVec()
 benchQuantTransformerDecode()
 benchLoraAdamWStep()
+benchQ8Q8SdotMatVec()

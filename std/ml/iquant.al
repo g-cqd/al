@@ -101,13 +101,15 @@ pub struct IQuant: Sendable {
         if blocks > 262_144 || blocks *% 136 > src.count || blocks *% 256 > x.count {
             return 0.0
         }
+        var expLut = Span<f32>(stack: 32)
+        LowPrecFp.fillF16ExpPowLut(&expLut)
         var lut = Span<f32>(stack: 16)
         IQuant.fillIq4Levels(&lut)
         var tmpW = Span<f32>(stack: 32)
         var acc: f32 = 0.0
         for blk in 0..blocks {
             let base: usize = blk *% 136
-            let d: f32 = LowPrecFp.f16ToF32(IQuant.readU16LE(src, at: base))
+            let d: f32 = LowPrecFp.f16ToF32Fast(IQuant.readU16LE(src, at: base), expLut)
             let hiScales = IQuant.readU16LE(src, at: base +% 2) as u32
             for grp in 0..8 {
                 let packedSc: u8 = src[base +% 4 +% (grp >> 1)]
