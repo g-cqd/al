@@ -16,6 +16,7 @@
 proven mod al.std.ml.dequant
 
 use al.std.ml.low_prec_fp
+use al.std.ml.sdot_kernels
 
 /// Multi-target `f32` vector dot product (`target(scalar)` reference spec).
 target(scalar)
@@ -258,151 +259,32 @@ pub struct BlockDequant: Sendable {
         }
         acc
     }
-    /// Fused `Q8_0` × `Q8_0` integer dot product using hardware ARM64 NEON `SDOT.4S` (`Simd4<u32>.sdot`,
-    /// 16 signed int8 MACs per instruction — 2 `sdot.4s` ops per 32-weight block) + O(1) `f16ToF32Fast` LUT!
+    /// Fused `Q8_0` × `Q8_0` integer dot product (delegates to `SdotKernels.dotQ8ZeroQ8Zero`).
     pub static fun dotQ8ZeroQ8Zero(_ a: Span<u8>, _ b: Span<u8>, blocks: usize) -> f32
     spec { effects no_alloc, no_recursion } {
-        if blocks > 1_048_576 || blocks *% 34 > a.count || blocks *% 34 > b.count {
-            return 0.0
-        }
-        var expLut = Span<f32>(stack: 32)
-        LowPrecFp.fillF16ExpPowLut(&expLut)
-        var acc: f32 = 0.0
-        for blk in 0..blocks {
-            let off: usize = blk *% 34
-            let da: f32 = LowPrecFp.f16ToF32Fast(BlockDequant.readU16LE(a, at: off), expLut)
-            let db: f32 = LowPrecFp.f16ToF32Fast(BlockDequant.readU16LE(b, at: off), expLut)
-            let va0: Simd16<u8> = Simd16<u8>.load(a, at: off +% 2)
-            let vb0: Simd16<u8> = Simd16<u8>.load(b, at: off +% 2)
-            let va1: Simd16<u8> = Simd16<u8>.load(a, at: off +% 18)
-            let vb1: Simd16<u8> = Simd16<u8>.load(b, at: off +% 18)
-            let s0: Simd4<u32> = Simd4<u32>.zero().sdot(va0, vb0)
-            let sumI32 = s0.sdot(va1, vb1).reduce_add() as i32
-            acc = Math.fma32(da * db, sumI32 as f32, acc)
-        }
-        acc
+        SdotKernels.dotQ8ZeroQ8Zero(a, b, blocks: blocks)
     }
 
-    /// Fused `Q4_0` × `Q8_0` integer dot product using hardware ARM64 NEON `SDOT.4S` (`Simd4<u32>.sdot`)
-    /// + O(1) `f16ToF32Fast` LUT matching llama.cpp's `ggml_vec_dot_q4_0_q8_0`.
+    /// Fused `Q4_0` × `Q8_0` integer dot product using `vqtbl1q` + `SDOT.4S` (delegates to `SdotKernels.dotQ4ZeroQ8Zero`).
     pub static fun dotQ4ZeroQ8Zero(_ wQ4: Span<u8>, _ xQ8: Span<u8>, blocks: usize) -> f32
     spec { effects no_alloc, no_recursion } {
-        if blocks > 1_048_576 || blocks *% 18 > wQ4.count || blocks *% 34 > xQ8.count {
-            return 0.0
-        }
-        var expLut = Span<f32>(stack: 32)
-        LowPrecFp.fillF16ExpPowLut(&expLut)
-        var acc: f32 = 0.0
-        var qLo = Span<u8>(stack: 16)
-        var qHi = Span<u8>(stack: 16)
-        for blk in 0..blocks {
-            let wOff: usize = blk *% 18
-            let xOff: usize = blk *% 34
-            let dw: f32 = LowPrecFp.f16ToF32Fast(BlockDequant.readU16LE(wQ4, at: wOff), expLut)
-            let dx: f32 = LowPrecFp.f16ToF32Fast(BlockDequant.readU16LE(xQ8, at: xOff), expLut)
-            for j in 0..16 {
-                let p: u8 = wQ4[wOff +% 2 +% j]
-                qLo[j] = ((p & 0x0F) -% 8) as u8
-                qHi[j] = ((p >> 4) -% 8) as u8
-            }
-            let vx0: Simd16<u8> = Simd16<u8>.load(xQ8, at: xOff +% 2)
-            let vx1: Simd16<u8> = Simd16<u8>.load(xQ8, at: xOff +% 18)
-            let s0: Simd4<u32> = Simd4<u32>.zero().sdot(Simd16<u8>.load(qLo, at: 0), vx0)
-            let sumI32 = s0.sdot(Simd16<u8>.load(qHi, at: 0), vx1).reduce_add() as i32
-            acc = Math.fma32(dw * dx, sumI32 as f32, acc)
-        }
-        acc
+        SdotKernels.dotQ4ZeroQ8Zero(wQ4, xQ8, blocks: blocks)
     }
 
-    /// Quantized `Q8_0` × `Q8_0` MatVec using hardware ARM64 NEON `SDOT.4S` (`rows` × `blocksPerRow * 32` weights).
-    /// Pre-decodes the activation block scales `xScales[0..blocksPerRow)` once across all `rows`!
+    /// Quantized `Q8_0` × `Q8_0` MatVec using `SDOT.4S` (delegates to `SdotKernels.matVecQ8ZeroSdot`).
     pub static fun matVecQ8ZeroSdot(
-        _ weightsQ8: Span<u8>,
-        wByteOffset: usize,
-        _ xQ8: Span<u8>,
-        rows: usize,
-        blocksPerRow: usize,
-        out: inout Span<f32>
+        _ weightsQ8: Span<u8>, wByteOffset: usize, _ xQ8: Span<u8>, rows: usize, blocksPerRow: usize, out: inout Span<f32>
     ) -> bool
     spec { effects no_alloc, no_recursion } {
-        let rowBytes: usize = blocksPerRow *% 34
-        if rows > out.count || rowBytes > xQ8.count || rows > 1_048_576 || blocksPerRow > 256 {
-            return false
-        }
-        let totalBytes: usize = rows *% rowBytes
-        if wByteOffset > weightsQ8.count || weightsQ8.count -% wByteOffset < totalBytes {
-            return false
-        }
-        var expLut = Span<f32>(stack: 32)
-        LowPrecFp.fillF16ExpPowLut(&expLut)
-        var xScales = Span<f32>(stack: 256)
-        for blk in 0..blocksPerRow {
-            xScales[blk] = LowPrecFp.f16ToF32Fast(BlockDequant.readU16LE(xQ8, at: blk *% 34), expLut)
-        }
-        for r in 0..rows {
-            let rBase: usize = wByteOffset +% r *% rowBytes
-            var acc0: f32 = 0.0
-            var acc1: f32 = 0.0
-            var blk: usize = 0
-            for blk +% 2 <= blocksPerRow limit 128 {
-                let wOff0: usize = rBase +% blk *% 34
-                let wOff1: usize = wOff0 +% 34
-                let xOff0: usize = blk *% 34
-                let xOff1: usize = xOff0 +% 34
-                let da0: f32 = LowPrecFp.f16ToF32Fast(BlockDequant.readU16LE(weightsQ8, at: wOff0), expLut)
-                let da1: f32 = LowPrecFp.f16ToF32Fast(BlockDequant.readU16LE(weightsQ8, at: wOff1), expLut)
-                let sum0 = Simd4<u32>.zero()
-                    .sdot(Simd16<u8>.load(weightsQ8, at: wOff0 +% 2), Simd16<u8>.load(xQ8, at: xOff0 +% 2))
-                    .sdot(Simd16<u8>.load(weightsQ8, at: wOff0 +% 18), Simd16<u8>.load(xQ8, at: xOff0 +% 18))
-                    .reduce_add() as i32
-                let sum1 = Simd4<u32>.zero()
-                    .sdot(Simd16<u8>.load(weightsQ8, at: wOff1 +% 2), Simd16<u8>.load(xQ8, at: xOff1 +% 2))
-                    .sdot(Simd16<u8>.load(weightsQ8, at: wOff1 +% 18), Simd16<u8>.load(xQ8, at: xOff1 +% 18))
-                    .reduce_add() as i32
-                acc0 = Math.fma32(da0 * xScales[blk], sum0 as f32, acc0)
-                acc1 = Math.fma32(da1 * xScales[blk +% 1], sum1 as f32, acc1)
-                blk +%= 2
-            }
-            var acc: f32 = acc0 + acc1
-            for blk < blocksPerRow limit 2 {
-                let wOff: usize = rBase +% blk *% 34
-                let xOff: usize = blk *% 34
-                let da: f32 = LowPrecFp.f16ToF32Fast(BlockDequant.readU16LE(weightsQ8, at: wOff), expLut)
-                let sumI32 = Simd4<u32>.zero()
-                    .sdot(Simd16<u8>.load(weightsQ8, at: wOff +% 2), Simd16<u8>.load(xQ8, at: xOff +% 2))
-                    .sdot(Simd16<u8>.load(weightsQ8, at: wOff +% 18), Simd16<u8>.load(xQ8, at: xOff +% 18))
-                    .reduce_add() as i32
-                acc = Math.fma32(da * xScales[blk], sumI32 as f32, acc)
-                blk +%= 1
-            }
-            out[r] = acc
-        }
-        true
+        SdotKernels.matVecQ8ZeroSdot(weightsQ8, wByteOffset: wByteOffset, xQ8, rows: rows, blocksPerRow: blocksPerRow, &out)
     }
 
-    /// Quantized `Q4_0` × `Q8_0` MatVec using hardware ARM64 NEON `SDOT.4S` (`rows` × `blocksPerRow * 32` weights).
+    /// Quantized `Q4_0` × `Q8_0` MatVec using `vqtbl1q` + `SDOT.4S` (delegates to `SdotKernels.matVecQ4ZeroSdot`).
     pub static fun matVecQ4ZeroSdot(
-        _ weightsQ4: Span<u8>,
-        wByteOffset: usize,
-        _ xQ8: Span<u8>,
-        rows: usize,
-        blocksPerRow: usize,
-        out: inout Span<f32>
+        _ weightsQ4: Span<u8>, wByteOffset: usize, _ xQ8: Span<u8>, rows: usize, blocksPerRow: usize, out: inout Span<f32>
     ) -> bool
     spec { effects no_alloc, no_recursion } {
-        let rowBytes: usize = blocksPerRow *% 18
-        if rows > out.count || blocksPerRow *% 34 > xQ8.count || rows > 1_048_576 || blocksPerRow > 32_768 {
-            return false
-        }
-        let totalBytes: usize = rows *% rowBytes
-        if wByteOffset > weightsQ4.count || weightsQ4.count -% wByteOffset < totalBytes {
-            return false
-        }
-        for r in 0..rows {
-            let rStart: usize = wByteOffset +% r *% rowBytes
-            out[r] = BlockDequant.dotQ4ZeroQ8Zero(weightsQ4[rStart..(rStart +% rowBytes)], xQ8, blocks: blocksPerRow)
-        }
-        true
+        SdotKernels.matVecQ4ZeroSdot(weightsQ4, wByteOffset: wByteOffset, xQ8, rows: rows, blocksPerRow: blocksPerRow, &out)
     }
 }
 

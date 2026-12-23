@@ -73,30 +73,42 @@ def main():
     with tempfile.TemporaryDirectory(prefix="al_ml_bench_") as tmp:
         al_exe = os.path.join(tmp, "bench_al")
         al_ext_exe = os.path.join(tmp, "bench_al_ext")
+        al_sdot_exe = os.path.join(tmp, "bench_al_sdot")
         al_dylib = os.path.join(tmp, "libal_ml_bench.dylib")
         c_exe = os.path.join(tmp, "bench_c")
         c_ext_exe = os.path.join(tmp, "bench_c_ext")
+        c_sdot_exe = os.path.join(tmp, "bench_c_sdot")
         sw_exe = os.path.join(tmp, "bench_swift")
         sw_ext_exe = os.path.join(tmp, "bench_swift_ext")
+        sw_sdot_exe = os.path.join(tmp, "bench_swift_sdot")
 
-        print("Compiling al (-O3), al --shared (-O3 .dylib), C (clang -O3 -mcpu=native), Swift 6.4 (swiftc -O -wmo)...")
-        run_cmd([AL_BIN, "build", "-O3", "--auto", os.path.join(DIR, "bench_ml.al"), "-o", al_exe], cwd=REPO)
-        run_cmd([AL_BIN, "build", "-O3", "--auto", os.path.join(DIR, "bench_ml_ext.al"), "-o", al_ext_exe], cwd=REPO)
-        run_cmd([AL_BIN, "build", "--shared", "-O3", "--auto", os.path.join(DIR, "bench_ml_shared.al"), "-o", al_dylib], cwd=REPO)
+        print("Compiling al (-O3 --whole-program), al --shared (-O3 .dylib), C (clang -O3 -mcpu=native), Swift 6.4 (swiftc -O -wmo)...")
+        run_cmd([AL_BIN, "build", "-O3", "--whole-program", "--auto", os.path.join(DIR, "bench_ml.al"), "-o", al_exe], cwd=REPO)
+        run_cmd([AL_BIN, "build", "-O3", "--whole-program", "--auto", os.path.join(DIR, "bench_ml_ext.al"), "-o", al_ext_exe], cwd=REPO)
+        run_cmd([AL_BIN, "build", "-O3", "--whole-program", "--auto", os.path.join(DIR, "bench_ml_sdot.al"), "-o", al_sdot_exe], cwd=REPO)
+        run_cmd([AL_BIN, "build", "--shared", "-O3", "--whole-program", "--auto", os.path.join(DIR, "bench_ml_shared.al"), "-o", al_dylib], cwd=REPO)
         run_cmd(["clang", "-O3", "-mcpu=native", os.path.join(DIR, "bench_ml.c"), "-lm", "-o", c_exe])
         run_cmd(["clang", "-O3", "-mcpu=native", os.path.join(DIR, "bench_ml_ext.c"), "-lm", "-o", c_ext_exe])
+        run_cmd(["clang", "-O3", "-mcpu=native", os.path.join(DIR, "bench_ml_sdot.c"), "-lm", "-o", c_sdot_exe])
         run_cmd(["swiftc", "-O", "-whole-module-optimization", os.path.join(DIR, "bench_ml.swift"), "-o", sw_exe])
         run_cmd(["swiftc", "-O", "-whole-module-optimization", os.path.join(DIR, "bench_ml_ext.swift"), "-o", sw_ext_exe])
+        run_cmd(["swiftc", "-O", "-whole-module-optimization", os.path.join(DIR, "bench_ml_sdot.swift"), "-o", sw_sdot_exe])
 
         al_med, al_chk = measure_bin(al_exe)
         al_med2, al_chk2 = measure_bin(al_ext_exe)
+        al_med3, al_chk3 = measure_bin(al_sdot_exe)
         al_med.update(al_med2); al_chk.update(al_chk2)
+        al_med.update(al_med3); al_chk.update(al_chk3)
         c_med, c_chk = measure_bin(c_exe)
         c_med2, c_chk2 = measure_bin(c_ext_exe)
+        c_med3, c_chk3 = measure_bin(c_sdot_exe)
         c_med.update(c_med2); c_chk.update(c_chk2)
+        c_med.update(c_med3); c_chk.update(c_chk3)
         sw_med, sw_chk = measure_bin(sw_exe)
         sw_med2, sw_chk2 = measure_bin(sw_ext_exe)
+        sw_med3, sw_chk3 = measure_bin(sw_sdot_exe)
         sw_med.update(sw_med2); sw_chk.update(sw_chk2)
+        sw_med.update(sw_med3); sw_chk.update(sw_chk3)
         py_med, py_chk = measure_python_dylib(al_dylib)
 
         all_keys = [
@@ -122,6 +134,8 @@ def main():
             "quant_q4_transformer_tok",
             "lora_r16_adamw_step",
             "q8_q8_sdot_matvec",
+            "q4_q8_tbl_sdot_matvec",
+            "iq4_xs_tbl_sdot_matvec",
         ]
         print(f"\nMedian latency (us/iter, {RUNS} runs) — lower is better:")
         print(f"{'Workload':<26} {'al -O3':>10} {'al.dylib(Py)':>13} {'C -O3':>10} {'Swift 6.4':>11} {'al/C':>8} {'al/Swift':>10}")

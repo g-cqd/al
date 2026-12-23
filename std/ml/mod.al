@@ -18,6 +18,7 @@ proven mod al.std.ml
 pub use al.std.ml.quant_types
 pub use al.std.ml.low_prec_fp
 pub use al.std.ml.dequant
+pub use al.std.ml.sdot_kernels
 pub use al.std.ml.k_quant
 pub use al.std.ml.iquant
 pub use al.std.ml.kv_quant
