@@ -145,6 +145,7 @@ SUITES=(
     compiler/emit/existential_synth.al
     compiler/emit/expr_sugar_synth.al
     compiler/emit/keypath_tls_synth.al
+    compiler/emit/macro_reflect.al
     compiler/emit/observable_synth.al
     compiler/emit/proc_macro_synth.al
     compiler/emit/synth_core.al
@@ -219,6 +220,7 @@ SUITES=(
     compiler/tests/sh45_phase33_caps_budget.al
     compiler/tests/sh46_phase34_fmt_reflect_objects.al
     compiler/tests/sh47_phase36_cross_caps_reflect_closures_any.al
+    compiler/tests/sh48_phase37_tier2_meta_closures_xmod_any.al
     docs/snippets/book_01_get_started.al
     docs/snippets/book_01_math.al
     docs/snippets/book_02_tour.al
@@ -294,6 +296,7 @@ SUITES=(
     std/text/string.al
     std/core/numeric.al
     std/core/floating_point.al
+    std/core/functional.al
     std/graphics/render/protocols.al
     std/concurrency/sync.al
     std/concurrency/task.al

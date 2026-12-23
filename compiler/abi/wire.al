@@ -27,8 +27,10 @@ pub struct Wire {
     pub static fun funTargetShift() -> u32 { 12 }
     /// Function `aux`: `effects no_recursion` flag (bit 15 = `0x8000`, disjoint from bits 0..14).
     pub static fun funNoRecursionFlag() -> u32 { 0x8000 }
-    /// Function `aux`: `effects div` flag (bit 11 = `2048`, disjoint from bit 9 `hasSpec = 512` and operator code bits 5..7).
-    pub static fun funDivFlag() -> u32 { 2048 }
+    /// Function `aux`: `static let` / module-level compile-time constant flag (bit 11 = `0x800`).
+    pub static fun funConstFlag() -> u32 { 0x800 }
+    /// Function `aux`: `effects div` flag (bit 16 = `0x10000`, disjoint from `funConstFlag` bit 11 and bits 0..15).
+    pub static fun funDivFlag() -> u32 { 0x10000 }
 
     /// Struct `aux`: the struct was declared `linear`.
     pub static fun structLinearFlag() -> u32 { 16 }
@@ -74,6 +76,8 @@ test "Wire ABI bit layouts are disjoint and cover full 32-bit callee words" {
     expect((Wire.funGetterFlag() & Wire.funSetterFlag()) == 0)
     expect((Wire.funGetterFlag() | Wire.funSetterFlag()) == Wire.funAccessorMask())
     expect((Wire.funDivFlag() & Wire.funAccessorMask()) == 0)
+    expect((Wire.funDivFlag() & Wire.funConstFlag()) == 0)
+    expect((Wire.funDivFlag() & Wire.funNoRecursionFlag()) == 0)
     expect((Wire.structLinearFlag() & Wire.structGenericFlag()) == 0)
     expect((Wire.calleeTagMask() | Wire.calleeKeyMask()) == 0xFFFF_FFFF)
     expect((Wire.calleeTag() & Wire.calleeTagMask()) == Wire.calleeTag())

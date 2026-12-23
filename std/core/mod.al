@@ -9,6 +9,7 @@ use al.std.core.box
 use al.std.core.error
 use al.std.core.eytzinger
 use al.std.core.floating_point
+use al.std.core.functional
 use al.std.core.literals
 use al.std.core.niche_pack
 use al.std.core.numeric

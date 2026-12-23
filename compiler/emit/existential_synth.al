@@ -121,13 +121,22 @@ pub struct ExistentialSynth {
         false
     }
 
+    private static fun hasSeenIdent(_ src: Span<u8>, _ sLo: Span<usize>, _ sHi: Span<usize>, cnt: usize, ns: usize, ne: usize) -> bool {
+        for k in 0..cnt {
+            if SynthCore.sliceEq(src, aLo: sLo[k], aHi: sHi[k], bLo: ns, bHi: ne) {
+                return true
+            }
+        }
+        false
+    }
+
     private static fun collectConformers(
         _ src: Span<u8>, pLo: usize, pHi: usize,
         sLo: inout Span<usize>, sHi: inout Span<usize>, sOb: inout Span<usize>
     ) -> usize {
         var cnt: usize = 0
         var pos: usize = 0
-        for pos < src.count && cnt < 8 limit 65_536 {
+        for pos < src.count && cnt < 8 limit 262_144 {
             let le: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
             var q: usize = SynthCore.skipHorizWs(src, pos0: pos, hi: le)
             if SynthCore.matchAt(src, at: q, hi: le, b"pub ") {
@@ -138,7 +147,7 @@ pub struct ExistentialSynth {
                 let ne: usize = SynthCore.scanIdentEnd(src, pos0: ns, hi: le)
                 let colon: usize = SynthCore.findByte(src, from: ne, hi: le, ch: ':')
                 let ob: usize = SynthCore.findByte(src, from: ne, hi: le, ch: '{')
-                if ne > ns && colon < ob && ob < le && ExistentialSynth.lineContainsProtoName(src, colon: colon, ob: ob, pLo: pLo, pHi: pHi) {
+                if ne > ns && colon < ob && ob < le && ExistentialSynth.lineContainsProtoName(src, colon: colon, ob: ob, pLo: pLo, pHi: pHi) && !ExistentialSynth.hasSeenIdent(src, sLo, sHi, cnt: cnt, ns: ns, ne: ne) {
                     sLo[cnt] = ns
                     sHi[cnt] = ne
                     sOb[cnt] = ob
@@ -293,7 +302,11 @@ pub struct ExistentialSynth {
         }
         SynthCore.pushBytes(b"\npub struct AlAny", &sBuf, &sPos)
         SynthCore.pushSlice(src, lo: pLo, hi: pHi, &sBuf, &sPos)
-        SynthCore.pushBytes(b" {\n    pub let tag: u32\n    pub let w0: u64\n    pub let w1: u64\n    pub let w2: u64\n    pub let w3: u64\n", &sBuf, &sPos)
+        SynthCore.pushBytes(b" {\n    pub let tag: u32\n    pub let w0: u64\n    pub let w1: u64\n    pub let w2: u64\n    pub let w3: u64\n    /// Default zero-initialized existential witness for `Span<any P>` / `ObjectPool<any P>` storage.\n    pub static fun zero() -> AlAny", &sBuf, &sPos)
+        SynthCore.pushSlice(src, lo: pLo, hi: pHi, &sBuf, &sPos)
+        SynthCore.pushBytes(b" {\n        AlAny", &sBuf, &sPos)
+        SynthCore.pushSlice(src, lo: pLo, hi: pHi, &sBuf, &sPos)
+        SynthCore.pushBytes(b"(tag: 0, w0: 0, w1: 0, w2: 0, w3: 0)\n    }\n", &sBuf, &sPos)
         for ci in 0..cCnt {
             ExistentialSynth.emitWrapFactory(src, pLo: pLo, pHi: pHi, sLo: sLo[ci], sHi: sHi[ci], sOb: sOb[ci], tagIdx: ci, &sBuf, &sPos)
         }
@@ -335,8 +348,70 @@ pub struct ExistentialSynth {
         }
     }
 
-    /// Lowers `any Protocol` existential types & constructors into zero-vtable `__AlAny_<P>` structs in `out`.
-    pub static fun expandSource(_ src: Span<u8>, out: inout Span<u8>) -> usize {
+    /// Lowers `any Protocol` existential types & constructors into zero-vtable `AlAny<P>` structs in `out`,
+    /// discovering conforming structs across both `src` and cross-module `universe` (`srcPool`).
+    pub static fun expandSourceInUniverse(_ src: Span<u8>, universe: Span<u8>, out: inout Span<u8>) -> usize {
+        if !ExistentialSynth.containsAnyProtocol(universe, off: 0, len: universe.count) {
+            return 0
+        }
+        var pos = Span<usize>(stack: 1)
+        ExistentialSynth.rewriteAnyOccurrences(src, &out, &pos)
+        var seenLo = Span<usize>(stack: 16)
+        var seenHi = Span<usize>(stack: 16)
+        var seenCnt: usize = 0
+        var scanPos: usize = 0
+        for scanPos < universe.count limit 262_144 {
+            let le: usize = SynthCore.findByte(universe, from: scanPos, hi: universe.count, ch: '\n')
+            var q: usize = SynthCore.skipHorizWs(universe, pos0: scanPos, hi: le)
+            if SynthCore.matchAt(universe, at: q, hi: le, b"pub ") {
+                q = SynthCore.skipHorizWs(universe, pos0: q +% 4, hi: le)
+            }
+            if SynthCore.matchAt(universe, at: q, hi: le, b"protocol ") {
+                let pLo: usize = SynthCore.skipHorizWs(universe, pos0: q +% 9, hi: le)
+                let pHi: usize = SynthCore.scanIdentEnd(universe, pos0: pLo, hi: le)
+                let ob: usize = SynthCore.findByte(universe, from: pHi, hi: universe.count, ch: '{')
+                if pHi > pLo && ob < universe.count && !ExistentialSynth.hasSeenIdent(universe, seenLo, seenHi, cnt: seenCnt, ns: pLo, ne: pHi) && ExistentialSynth.hasLocalProtoDecl(src, universe, pLo: pLo, pHi: pHi) && ExistentialSynth.srcMentionsAnyProto(universe, universe, pLo: pLo, pHi: pHi) {
+                    if seenCnt < 16 {
+                        seenLo[seenCnt] = pLo
+                        seenHi[seenCnt] = pHi
+                        seenCnt +%= 1
+                    }
+                    ExistentialSynth.synthesizeProtocolWitness(universe, pLo: pLo, pHi: pHi, pOb: ob, &out, &pos)
+                }
+            }
+            scanPos = le < universe.count ? (le +% 1) : universe.count
+        }
+        pos[0]
+    }
+
+    private static fun srcMentionsAnyProto(_ src: Span<u8>, _ uni: Span<u8>, pLo: usize, pHi: usize) -> bool {
+        let pLen: usize = pHi -% pLo
+        var i: usize = 0
+        for i +% 4 +% pLen <= src.count limit 262_144 {
+            if src[i] == 'a' && SynthCore.matchAt(src, at: i, hi: src.count, b"any ") && (i == 0 || !SynthCore.isIdentByte(src[i -% 1])) {
+                let ne: usize = SynthCore.scanIdentEnd(src, pos0: i +% 4, hi: src.count)
+                if ne -% (i +% 4) == pLen && ExistentialSynth.bytesEq(src, aLo: i +% 4, aHi: ne, uni, bLo: pLo, bHi: pHi) {
+                    return true
+                }
+            }
+            i +%= 1
+        }
+        false
+    }
+
+    private static fun bytesEq(_ a: Span<u8>, aLo: usize, aHi: usize, _ b: Span<u8>, bLo: usize, bHi: usize) -> bool {
+        if aHi < aLo || bHi < bLo || (aHi -% aLo) != (bHi -% bLo) || aHi > a.count || bHi > b.count {
+            return false
+        }
+        for k in 0..(aHi -% aLo) {
+            if a[aLo +% k] != b[bLo +% k] {
+                return false
+            }
+        }
+        true
+    }
+
+    private static fun expandOneFileOnly(_ src: Span<u8>, out: inout Span<u8>) -> usize {
         if !ExistentialSynth.containsAnyProtocol(src, off: 0, len: src.count) {
             return 0
         }
@@ -360,6 +435,31 @@ pub struct ExistentialSynth {
             scanPos = le < src.count ? (le +% 1) : src.count
         }
         pos[0]
+    }
+
+    /// Single-file wrapper for `expandSourceInUniverse`.
+    pub static fun expandSource(_ src: Span<u8>, out: inout Span<u8>) -> usize {
+        ExistentialSynth.expandOneFileOnly(src, &out)
+    }
+
+    private static fun hasLocalProtoDecl(_ src: Span<u8>, _ uni: Span<u8>, pLo: usize, pHi: usize) -> bool {
+        var pos: usize = 0
+        for pos < src.count limit 65_536 {
+            let le: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
+            var q: usize = SynthCore.skipHorizWs(src, pos0: pos, hi: le)
+            if SynthCore.matchAt(src, at: q, hi: le, b"pub ") {
+                q = SynthCore.skipHorizWs(src, pos0: q +% 4, hi: le)
+            }
+            if SynthCore.matchAt(src, at: q, hi: le, b"protocol ") {
+                let ns: usize = SynthCore.skipHorizWs(src, pos0: q +% 9, hi: le)
+                let ne: usize = SynthCore.scanIdentEnd(src, pos0: ns, hi: le)
+                if ExistentialSynth.bytesEq(src, aLo: ns, aHi: ne, uni, bLo: pLo, bHi: pHi) {
+                    return true
+                }
+            }
+            pos = le < src.count ? (le +% 1) : src.count
+        }
+        false
     }
 }
 

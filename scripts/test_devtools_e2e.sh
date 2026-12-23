@@ -965,6 +965,20 @@ else
     fail "34. Phase 36 failed: sh47=$out_p36 rc_io=$rc_p36_io rc_ref=$rc_p36_ref"
 fi
 
+# 35. Phase 37: Tier-2 reflect.{fields,cases} in #macro, cross-mod any Protocol, SpanOps combinators, effects div fix & 3-hop CrossCaps
+SH48="$ROOT/compiler/tests/sh48_phase37_tier2_meta_closures_xmod_any.al"
+rc_p37_hop=0
+(cd "$ROOT" && "$AL_BIN" verify --auto "$ROOT/fixtures/verify/reject/153_cross_module_multihop_io.al" >/dev/null 2>&1) || rc_p37_hop=$?
+if out_p37="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH48" 2>&1)" \
+    && printf '%s' "$out_p37" | grep -q "al-pure-tests: 1/1" \
+    && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH48" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" doc --verify "$ROOT/std/core/functional.al" >/dev/null 2>&1) \
+    && [[ "$rc_p37_hop" -ne 0 ]]; then
+    ok "35. Phase 37 (Tier-2 reflect.{fields,cases} #macro, cross-mod any Protocol, SpanOps, effects div fix, 3-hop CrossCaps) passes live!"
+else
+    fail "35. Phase 37 failed: sh48=$out_p37 rc_hop=$rc_p37_hop"
+fi
+
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]

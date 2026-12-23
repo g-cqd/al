@@ -8,6 +8,8 @@
 /// - `return` / trailing expression lowering, and stripping `macro` definitions from emitted code.
 proven mod compiler.emit.proc_macro_synth
 
+use compiler.emit.macro_reflect
+
 /// Stateless sandboxed procedural `macro` evaluator.
 pub struct ProcMacroSynth {
     private static fun isIdentByte(_ b: u8) -> bool {
@@ -283,8 +285,41 @@ pub struct ProcMacroSynth {
         }
     }
 
+    private static fun tryEvalReflectRepeat(
+        _ src: Span<u8>, _ universe: Span<u8>, argS: usize, bodyHi: usize, pBase: usize, pCnt: usize,
+        _ pOffs: Span<u32>, _ pLens: Span<u32>, _ aOffs: Span<u32>, _ aLens: Span<u32>,
+        out: inout Span<u8>, pos: inout Span<usize>
+    ) -> bool {
+        let isFields: bool = ProcMacroSynth.matchAt(src, at: argS, hi: bodyHi, b"reflect.fields(")
+        let isCases: bool = !isFields && ProcMacroSynth.matchAt(src, at: argS, hi: bodyHi, b"reflect.cases(")
+        if !isFields && !isCases {
+            return false
+        }
+        let pref: usize = isFields ? 15 : 14
+        let rp: usize = ProcMacroSynth.findByte(src, from: argS +% pref, hi: bodyHi, ch: ')')
+        let comma: usize = rp < bodyHi ? ProcMacroSynth.findByte(src, from: rp +% 1, hi: bodyHi, ch: ',') : bodyHi
+        let q0: usize = comma < bodyHi ? ProcMacroSynth.findByte(src, from: comma +% 1, hi: bodyHi, ch: '"') : bodyHi
+        let q1: usize = q0 +% 1 < bodyHi ? ProcMacroSynth.findByte(src, from: q0 +% 1, hi: bodyHi, ch: '"') : bodyHi
+        if q1 >= bodyHi {
+            return false
+        }
+        let tArgLo: usize = ProcMacroSynth.skipWs(src, pos0: argS +% pref, hi: rp)
+        let tArgHi: usize = ProcMacroSynth.trimEnd(src, lo: tArgLo, hi0: rp)
+        let pi: usize = ProcMacroSynth.findParamIdx(src, lo: tArgLo, len: tArgHi -% tArgLo, pBase: pBase, pCnt: pCnt, pOffs, pLens)
+        var meta = Span<usize>(stack: 7)
+        meta[0] = isCases ? 1 : 0
+        meta[1] = pi < pCnt ? (aOffs[pi] as usize) : tArgLo
+        meta[2] = pi < pCnt ? ((aOffs[pi] as usize) +% (aLens[pi] as usize)) : tArgHi
+        meta[3] = q0 +% 1
+        meta[4] = q1
+        meta[5] = pBase
+        meta[6] = pCnt
+        MacroReflect.expandReflectRepeat(src, universe, meta, pOffs, pLens, aOffs, aLens, &out, &pos)
+        true
+    }
+
     private static fun evalMacroBody(
-        _ src: Span<u8>, bodyLo: usize, bodyHi: usize, pBase: usize, pCnt: usize,
+        _ src: Span<u8>, _ universe: Span<u8>, bodyLo: usize, bodyHi: usize, pBase: usize, pCnt: usize,
         _ pOffs: Span<u32>, _ pLens: Span<u32>, _ aOffs: Span<u32>, _ aLens: Span<u32>,
         out: inout Span<u8>, pos: inout Span<usize>
     ) {
@@ -292,6 +327,9 @@ pub struct ProcMacroSynth {
         let s1: usize = ProcMacroSynth.matchAt(src, at: s0, hi: bodyHi, b"return ") ? ProcMacroSynth.skipWs(src, pos0: s0 +% 7, hi: bodyHi) : s0
         if ProcMacroSynth.matchAt(src, at: s1, hi: bodyHi, b"Code.repeat(") {
             let argS: usize = ProcMacroSynth.skipWs(src, pos0: s1 +% 12, hi: bodyHi)
+            if ProcMacroSynth.tryEvalReflectRepeat(src, universe, argS: argS, bodyHi: bodyHi, pBase: pBase, pCnt: pCnt, pOffs, pLens, aOffs, aLens, &out, &pos) {
+                return
+            }
             let comma: usize = ProcMacroSynth.findByte(src, from: argS, hi: bodyHi, ch: ',')
             let cntNameEnd: usize = ProcMacroSynth.scanIdentEnd(src, pos0: argS, hi: comma)
             let pi: usize = ProcMacroSynth.findParamIdx(src, lo: argS, len: cntNameEnd -% argS, pBase: pBase, pCnt: pCnt, pOffs, pLens)
@@ -368,7 +406,7 @@ pub struct ProcMacroSynth {
     }
 
     private static fun expandCallAt(
-        _ src: Span<u8>, i: usize, nM: usize, _ mDescs: Span<u32>,
+        _ src: Span<u8>, _ universe: Span<u8>, i: usize, nM: usize, _ mDescs: Span<u32>,
         _ pOffs: Span<u32>, _ pLens: Span<u32>, aOffs: inout Span<u32>, aLens: inout Span<u32>,
         out: inout Span<u8>, pos: inout Span<usize>
     ) -> usize {
@@ -381,7 +419,7 @@ pub struct ProcMacroSynth {
             if rp < src.count {
                 let _ac: usize = ProcMacroSynth.parseCallArgs(src, lo: ne +% 1, hi: rp, &aOffs, &aLens)
                 let b: usize = mi *% 7
-                ProcMacroSynth.evalMacroBody(src, bodyLo: mDescs[b +% 3] as usize, bodyHi: mDescs[b +% 4] as usize, pBase: mi *% 8, pCnt: mDescs[b +% 2] as usize, pOffs, pLens, aOffs, aLens, &out, &pos)
+                ProcMacroSynth.evalMacroBody(src, universe, bodyLo: mDescs[b +% 3] as usize, bodyHi: mDescs[b +% 4] as usize, pBase: mi *% 8, pCnt: mDescs[b +% 2] as usize, pOffs, pLens, aOffs, aLens, &out, &pos)
                 return rp +% 1
             }
         }
@@ -389,8 +427,8 @@ pub struct ProcMacroSynth {
         ne
     }
 
-    /// Expands all `#name(...)` procedural `macro` invocations and strips `macro ... -> Code` declarations.
-    pub static fun expandSource(_ src: Span<u8>, out: inout Span<u8>) -> usize {
+    /// Expands all `#name(...)` procedural `macro` invocations (with cross-module `reflect.{fields,cases}` lookup in `universe`).
+    pub static fun expandSourceInUniverse(_ src: Span<u8>, universe: Span<u8>, out: inout Span<u8>) -> usize {
         if !ProcMacroSynth.containsProcMacro(src, off: 0, len: src.count) {
             return 0
         }
@@ -410,13 +448,18 @@ pub struct ProcMacroSynth {
             if skipTo > 0 {
                 i = skipTo
             } else if src[i] == '#' && i +% 1 < src.count && ProcMacroSynth.isIdentByte(src[i +% 1]) {
-                i = ProcMacroSynth.expandCallAt(src, i: i, nM: nM, mDescs, pOffs, pLens, &aOffs, &aLens, &out, &pos)
+                i = ProcMacroSynth.expandCallAt(src, universe, i: i, nM: nM, mDescs, pOffs, pLens, &aOffs, &aLens, &out, &pos)
             } else {
                 ProcMacroSynth.pushByte(src[i], &out, &pos)
                 i +%= 1
             }
         }
         pos[0]
+    }
+
+    /// Single-file wrapper for `expandSourceInUniverse`.
+    pub static fun expandSource(_ src: Span<u8>, out: inout Span<u8>) -> usize {
+        ProcMacroSynth.expandSourceInUniverse(src, universe: src, &out)
     }
 }
 

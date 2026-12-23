@@ -68,8 +68,8 @@ pub struct AstModMembers {
         AstArena.pushExtra(&extra, &st, returnType)
         AstArena.pushExtra(&extra, &st, 0)
         AstArena.pushExtra(&extra, &st, 0)
-        // Flag bit 11 (`0x800`) marks compile-time `static let` / module-level `let` constant.
-        AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration(), aux: (flags & 9) | 0x800, tok: nameToken, a: metaOff, b: body)
+        // `Wire.funConstFlag()` (`0x800`, bit 11) marks compile-time `static let` / module-level `let` constant.
+        AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration(), aux: (flags & 9) | Wire.funConstFlag(), tok: nameToken, a: metaOff, b: body)
     }
 
     pub static fun parseFieldMember(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, mflags: u32) -> u32 {

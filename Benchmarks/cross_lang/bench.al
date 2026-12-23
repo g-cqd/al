@@ -185,7 +185,8 @@ fun fillTimeSeries(_ ts: inout Span<u64>, _ queries: inout Span<u64>) {
     }
 }
 
-fun runBenchLogs(_ buf: Span<u8>) {
+fun runBenchLogs(_ buf: Span<u8>)
+spec { effects io.stdio } {
     var chk: u64 = scanLogs(buf, salt: 99)
     var samples = Span<u64>(stack: 7)
     for r in 0..7 {
@@ -197,7 +198,8 @@ fun runBenchLogs(_ buf: Span<u8>) {
     IO.println("LOG_NS=\(median7(&samples)) LOG_CHK=\(chk)")
 }
 
-fun runBenchJson(_ buf: Span<u8>) {
+fun runBenchJson(_ buf: Span<u8>)
+spec { effects io.stdio } {
     var chk: u64 = scanJson(buf, salt: 99)
     var samples = Span<u64>(stack: 7)
     for r in 0..7 {
@@ -209,7 +211,8 @@ fun runBenchJson(_ buf: Span<u8>) {
     IO.println("JSON_NS=\(median7(&samples)) JSON_CHK=\(chk)")
 }
 
-fun runBenchHash(_ buf: Span<u8>) {
+fun runBenchHash(_ buf: Span<u8>)
+spec { effects io.stdio } {
     var chk: u64 = fnv1a64(buf, salt: 99)
     var samples = Span<u64>(stack: 7)
     for r in 0..7 {
@@ -221,7 +224,8 @@ fun runBenchHash(_ buf: Span<u8>) {
     IO.println("HASH_NS=\(median7(&samples)) HASH_CHK=\(chk)")
 }
 
-fun runBenchTs(_ ts: Span<u64>, _ queries: Span<u64>) {
+fun runBenchTs(_ ts: Span<u64>, _ queries: Span<u64>)
+spec { effects io.stdio } {
     var chk: u64 = queryTimestamps(ts, queries, salt: 99)
     var samples = Span<u64>(stack: 7)
     for r in 0..7 {
@@ -233,7 +237,8 @@ fun runBenchTs(_ ts: Span<u64>, _ queries: Span<u64>) {
     IO.println("TS_NS=\(median7(&samples)) TS_CHK=\(chk)")
 }
 
-pub fun main() -> i32 {
+pub fun main() -> i32
+spec { effects io.stdio } {
     let logPtr: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: BenchConfig.logBytes as u64) }
     let jsonPtr: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: BenchConfig.jsonBytes as u64) }
     let tsPtr: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: (BenchConfig.tsCount *% 8) as u64) }

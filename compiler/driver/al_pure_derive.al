@@ -238,8 +238,8 @@ pub struct PureDerive {
                 sLen = srcMeta[fi *% 2 +% 1] as usize
             }
         }
-        if ExistentialSynth.containsAnyProtocol(srcPool, off: sOff, len: sLen) {
-            let exLen: usize = ExistentialSynth.expandSource(srcPool[sOff..(sOff +% sLen)], &genBuf)
+        if ExistentialSynth.containsAnyProtocol(srcPool, off: 0, len: tail[0]) {
+            let exLen: usize = ExistentialSynth.expandSourceInUniverse(srcPool[sOff..(sOff +% sLen)], universe: srcPool[0..tail[0]], &genBuf)
             if exLen > 0 {
                 PureDerive.replaceWithExpanded(fi: fi, genBuf, expLen: exLen, &tail, &srcPool, &srcMeta)
             }
@@ -304,7 +304,7 @@ pub struct PureDerive {
         var sOff = srcMeta[fi *% 2] as usize
         var sLen = srcMeta[fi *% 2 +% 1] as usize
         if ProcMacroSynth.containsProcMacro(srcPool, off: sOff, len: sLen) {
-            let pLen: usize = ProcMacroSynth.expandSource(srcPool[sOff..(sOff +% sLen)], &genBuf)
+            let pLen: usize = ProcMacroSynth.expandSourceInUniverse(srcPool[sOff..(sOff +% sLen)], universe: srcPool[0..tail[0]], &genBuf)
             if pLen > 0 {
                 PureDerive.replaceWithExpanded(fi: fi, genBuf, expLen: pLen, &tail, &srcPool, &srcMeta)
                 sOff = srcMeta[fi *% 2] as usize
@@ -353,19 +353,19 @@ pub struct PureDerive {
             }
             return true
         }
-        if !PureDerive.runMacroAndAssertPasses(fi: fi, &tail, &srcPool, &srcMeta, &genBuf) {
-            return false
-        }
-        PureDerive.expandPhase24Transforms(fi: fi, &tail, &srcPool, &srcMeta, &genBuf)
-        sOff = srcMeta[fi *% 2] as usize
-        sLen = srcMeta[fi *% 2 +% 1] as usize
         if modeCode == 108 && DocTestExtract.containsDocTest(srcPool, off: sOff, len: sLen) {
             genPos[0] = 0
             let _dn: usize = DocTestExtract.extractModule(srcPool[sOff..(sOff +% sLen)], &genBuf, &genPos)
             if genPos[0] > 0 {
                 PureDerive.appendExpanded(fi: fi, sOff: sOff, sLen: sLen, genBuf, gLen: genPos[0], &tail, &srcPool, &srcMeta)
+                sOff = srcMeta[fi *% 2] as usize
+                sLen = srcMeta[fi *% 2 +% 1] as usize
             }
         }
+        if !PureDerive.runMacroAndAssertPasses(fi: fi, &tail, &srcPool, &srcMeta, &genBuf) {
+            return false
+        }
+        PureDerive.expandPhase24Transforms(fi: fi, &tail, &srcPool, &srcMeta, &genBuf)
         true
     }
 
