@@ -372,7 +372,7 @@ pub struct LlvmBinEmit {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, binaryOutput: inout Span<u64>, cur: inout Span<u32>
     ) -> usize {
-        var ir = Span<u64>(stack: 4096)
+        var ir = Span<u64>(heap: 16_384)
         var bst = Span<u32>(stack: 256)
         var lvars = Span<u64>(stack: 256)
         var cpool = Span<u32>(stack: 1024)
@@ -393,6 +393,7 @@ pub struct LlvmBinEmit {
             }
             LlvmBinEmit.packTopDecl(src, tokens, ast, extra, syms, d: extra[dOffset +% i], &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
         }
+        ir.deallocate()
         if cur.count >= 13 {
             cur[12] = bst[183]
         }

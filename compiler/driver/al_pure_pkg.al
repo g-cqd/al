@@ -334,8 +334,8 @@ pub struct PurePkgCli {
     pub static fun consumeOptValueFlag(_ arg: Str, _ val: Str, optFlags: inout Span<u32>) -> bool {
         if PureFS.strEquals(arg, "--target") {
             let base: u32 = optFlags[0] & 0xFFFF_FF9F
-            optFlags[0] = (PureFS.strEquals(val, "x86_64") || PureFS.strEquals(val, "x64")) ? (base | 32)
-            : ((PureFS.strEquals(val, "wasm32") || PureFS.strEquals(val, "wasm")) ? (base | 64) : base)
+            let tBits: u32 = (PureFS.strEquals(val, "x86_64") || PureFS.strEquals(val, "x64")) ? 32 : ((PureFS.strEquals(val, "wasm32") || PureFS.strEquals(val, "wasm")) ? 64 : ((PureFS.strEquals(val, "metal-air") || PureFS.strEquals(val, "air64")) ? 96 : 0))
+            optFlags[0] = base | tBits
             return true
         }
         if PureFS.strEquals(arg, "--timeout") {

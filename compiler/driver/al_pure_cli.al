@@ -334,7 +334,7 @@ pub struct PureCli {
         var cacheStats = Span<u32>(stack: 4)
         cacheStats[2] = bcur[3]
         var rc: i32 = 0
-        let sotaBits: u32 = optFlags & 0xFF3F_8000
+        let sotaBits: u32 = optFlags & 0xFF3F_8080
         let passSpec: u32 = optLevel | targetBits | demoteBits | dmpBits | sotaBits
         if PureCliAux.useParallelShards(modeCode: modeCode, fileCount: fileCount, optFlags: optFlags) {
             rc = PurePar.buildParallel(optLevel: passSpec, outPath, cacheDir, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, &cacheStats)
@@ -435,7 +435,7 @@ pub struct PureCli {
         if PureScript.isAlFilePath(cmd) {
             return PureScript.runDirectScript(selfBin, cmd)
         }
-        (argc >= 3 && PureFS.strEquals(cmd, "cert-ct")) ? PureCliTools.runCertCt(t0: t0, unsafe { UnsafeRawBuffer.argvAt(argv, 2) }) : PurePkgCli.tryDevOrPkg(t0: t0, argc: argc, argv, cmd)
+        PureCliTools.tryCertOrPkg(t0: t0, argc: argc, argv, cmd)
     }
 
     pub static fun run(argc: i32, _ argv: Str) -> i32 {

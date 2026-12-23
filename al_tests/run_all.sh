@@ -115,6 +115,8 @@ SUITES=(
     compiler/verify/spec_safety_ext.al
     compiler/verify/spec_verify_env.al
     compiler/verify/trust_boundary.al
+    compiler/verify/cert_arm64.al
+    compiler/verify/cert_tv.al
     compiler/verify/witness_report.al
     compiler/verify/spec_verify_eval.al
     compiler/verify/target_facts.al
@@ -122,6 +124,7 @@ SUITES=(
     compiler/analyze/deadcode.al
     compiler/ast/parse_mod.al
     compiler/driver/al_pure_cli_aux.al
+    compiler/driver/al_pure_cert.al
     compiler/driver/al_pure_derive.al
     compiler/driver/al_pure_dev_tools.al
     compiler/driver/al_pure_fe_par.al
@@ -141,6 +144,7 @@ SUITES=(
     compiler/emit/dynamic_synth.al
     compiler/emit/keypath_tls_synth.al
     compiler/emit/observable_synth.al
+    compiler/emit/proc_macro_synth.al
     compiler/emit/result_builder_synth.al
     compiler/emit/tls_synth.al
     compiler/emit/llvm_ast.al
@@ -184,6 +188,7 @@ SUITES=(
     compiler/tests/sh35_guards_defer_err_macros.al
     compiler/tests/sh36_opaque_caseiterable_optionset.al
     compiler/tests/sh37_phase24_features.al
+    compiler/tests/sh38_phase25_features.al
     std/formal/dpor.al
     std/core/error.al
     std/io/file.al
@@ -541,6 +546,9 @@ SUITES=(
     std/formal/llvm_tv.al
     std/formal/llvm_ir_lift.al
     std/formal/arm64_lift.al
+    std/formal/lrat_stream_io.al
+    std/formal/lrat_stream_rat.al
+    std/formal/lrat_stream.al
     std/graphics/font/font_draw.al
     std/graphics/font/font_var_store.al
     std/graphics/font/sfnt_tables.al

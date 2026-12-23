@@ -184,6 +184,17 @@ pub struct LlvmBuilder {
         LlvmBuilder.load(&ir, &bst, ep, elementType)
     }
 
+    /// Unchecked store into a stack-allocated span slot at known in-bounds constant `idx` (`0 <= idx < count`), avoiding O(N) bounds-check basic blocks for large array literals.
+    pub static fun storeSpanUnchecked(ir: inout Span<u64>, bst: inout Span<u32>, _ span: LlvmVal, _ idx: LlvmVal, _ val: LlvmVal) {
+        let elementType = LlvmTy.spanElement(span.ty)
+        let idx64: LlvmVal = LlvmBuilderCore.coerce(&ir, &bst, idx, to: LlvmTy.i64())
+        let baseP: u32 = LlvmBuilderCore.nextVirtualRegister(&bst)
+        LlvmBuilderCore.push(&ir, &bst, LlvmOp.extractValue(), LlvmTy.pointerType(), dst: baseP, lhs: span.reg, rhs: 0, aux: 0)
+        let gep: u32 = LlvmBuilderCore.nextVirtualRegister(&bst)
+        LlvmBuilderCore.push(&ir, &bst, LlvmOp.gep(), elementType, dst: gep, lhs: baseP, rhs: idx64.reg, aux: 0)
+        LlvmBuilder.store(&ir, &bst, val, into: LlvmVal(reg: gep, ty: LlvmTy.pointerType()), ty: elementType)
+    }
+
     /// Stores `val` into `span[idx]` (bounds-checked) or typed pointer `ptr[idx]` (mutability enforced by `al-pure-check` via `let`/`var`/`inout`).
     pub static fun storeSpan(ir: inout Span<u64>, bst: inout Span<u32>, _ span: LlvmVal, _ idx: LlvmVal, _ val: LlvmVal) {
         if LlvmTy.isTypedPtr(span.ty) {

@@ -176,11 +176,10 @@ pub struct PureLlvm {
 
     /// Optimizes and emits `modVal` reusing an existing worker `(tm, triple, dl)`.
     pub static fun emitModToObjWithBackend(_ lib: Str, _ wCtx: Span<u64>, modVal: u64, optLevel: u32, _ outObj: Str) -> i32 {
-        let level: u32 = optLevel & 7
         var errSlot = Span<u64>(stack: 2)
         let _st: u64 = unsafe { UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(wCtx[3]), modVal, wCtx[1]) }
         let _sd: u64 = unsafe { UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(wCtx[4]), modVal, wCtx[2]) }
-        if !PureLlvmOpt.runOptPasses(lib, modVal: modVal, tmVal: wCtx[0], optLevel: level, PureLlvmOpt.optPassForSpec(optLevel)) {
+        if !PureLlvmOpt.runOptPasses(lib, modVal: modVal, tmVal: wCtx[0], optLevel: optLevel, PureLlvmOpt.optPassForSpec(optLevel)) {
             return 23
         }
         let erc: u64 = unsafe { UnsafeRawBuffer.call5(UnsafeRawBuffer.u64ToPointer(wCtx[5]), wCtx[0], modVal, unsafe { UnsafeRawBuffer.pointerToU64(outObj) }, 1, unsafe { UnsafeRawBuffer.pointerToU64(errSlot.ptr) }) }

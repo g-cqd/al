@@ -84,10 +84,10 @@ pub struct AstExprParser {
             }
             return AstArena.alloc(&ast, &st, kind: AstKind.structLiteral(), aux: 0x8000, tok: lb, a: 0, b: 0)
         }
-        var elems = Span<u32>(stack: 512)
+        var elems = Span<u32>(stack: 2048)
         var n: usize = 0
         var isDict: u32 = 0
-        for tokenKind(AstArena.cur(tokens, st)) != 38 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 512 {
+        for tokenKind(AstArena.cur(tokens, st)) != 38 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 2048 {
             var spreadBit: u32 = 0
             for tokenKind(AstArena.cur(tokens, st)) == 42 || tokenKind(AstArena.cur(tokens, st)) == 76 limit 4 {
                 spreadBit = 0x8000_0000

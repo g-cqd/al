@@ -3,6 +3,7 @@
 mod compiler.driver.al_pure_llvm_opt
 
 use compiler.driver.al_pure_capi_rt_core
+use compiler.driver.al_pure_cert
 use compiler.driver.al_pure_fs
 
 native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
@@ -253,6 +254,12 @@ pub struct PureLlvmOpt {
         if PureFS.strEquals(arg, "--no-proof-cache") || PureFS.strEquals(arg, "--all-targets") {
             return curFlags | 8_388_608
         }
+        if PureFS.strEquals(arg, "--cert-llvm") {
+            return curFlags | 128
+        }
+        if PureFS.strEquals(arg, "--cert-tpde") {
+            return (curFlags & 0xFFFF_FFF8) | 262_144 | 4096
+        }
         curFlags
     }
 
@@ -273,14 +280,19 @@ pub struct PureLlvmOpt {
         PureLlvmOpt.parseSotaFlagExt(arg, curFlags: curFlags)
     }
 
+    private static fun isCertOrDebugFlag(_ arg: Str) -> bool {
+        PureFS.strEquals(arg, "--debug") || PureFS.strEquals(arg, "-g")
+            || PureFS.strEquals(arg, "--no-proof-cache") || PureFS.strEquals(arg, "--all-targets")
+            || PureFS.strEquals(arg, "--doc") || PureFS.strEquals(arg, "--cert-llvm")
+            || PureFS.strEquals(arg, "--cert-tpde")
+    }
+
     /// Returns `true` when `arg` is a SOTA or ecosystem CLI flag.
     pub static fun isSotaFlag(_ arg: Str) -> bool {
         PureFS.strEquals(arg, "--lto=thin") || PureFS.strEquals(arg, "--pgo-gen")
             || PureFS.strEquals(arg, "--pgo-use") || PureFS.strEquals(arg, "--fast")
             || PureFS.strEquals(arg, "--strict-ct") || PureFS.strEquals(arg, "--export-smt")
-            || PureFS.strEquals(arg, "--check-leaks") || PureFS.strEquals(arg, "--debug")
-            || PureFS.strEquals(arg, "-g") || PureFS.strEquals(arg, "--no-proof-cache")
-            || PureFS.strEquals(arg, "--all-targets") || PureFS.strEquals(arg, "--doc")
+            || PureFS.strEquals(arg, "--check-leaks") || PureLlvmOpt.isCertOrDebugFlag(arg)
     }
 
     /// Parses a decimal millisecond timeout string into seconds (`1..3600`, encoded in bits `24..31` of `optFlags`).
@@ -343,19 +355,41 @@ pub struct PureLlvmOpt {
         PureLlvmOpt.setPassOpt(lib, pbo: pbo, "LLVMPassBuilderOptionsSetCallGraphProfile")
     }
 
+    private static fun maybeCertOptSnapshot(_ lib: Str, modVal: u64, preIrPtr: u64, t0: u64) -> bool {
+        if preIrPtr == 0 {
+            return true
+        }
+        let postIrPtr: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMPrintModuleToString"), modVal) }
+        let rc: i32 = postIrPtr != 0
+        ? PureCert.certifyLlvmPassSnapshot(t0: t0, unsafe { UnsafeRawBuffer.u64ToPointer(preIrPtr) }, unsafe { UnsafeRawBuffer.u64ToPointer(postIrPtr) })
+        : 4
+        let disp: Str = dlsym(lib, "LLVMDisposeMessage")
+        let _d0: u64 = unsafe { UnsafeRawBuffer.call1(disp, preIrPtr) }
+        if postIrPtr != 0 {
+            let _d1: u64 = unsafe { UnsafeRawBuffer.call1(disp, postIrPtr) }
+        }
+        rc == 0
+    }
+
     /// Runs the DIT prepass and LLVM New Pass Manager pipeline `passes` on `modVal`.
     pub static fun runOptPasses(_ lib: Str, modVal: u64, tmVal: u64, optLevel: u32, _ passes: Str) -> bool {
         if unsafe { UnsafeRawBuffer.stringByte(passes, at: 0) } == 0 {
             return true
         }
-        PureLlvmOpt.runDitPrepass(lib, modVal: modVal, tmVal: tmVal, optLevel: optLevel)
+        let level: u32 = optLevel & 7
+        let t0: u64 = PureFS.nowNs()
+        let preIrPtr: u64 = (optLevel & 128) != 0 ? unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMPrintModuleToString"), modVal) } : 0
+        PureLlvmOpt.runDitPrepass(lib, modVal: modVal, tmVal: tmVal, optLevel: level)
         let pbo: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMCreatePassBuilderOptions")) }
-        PureLlvmOpt.configurePassBuilder(lib, pbo: pbo, optLevel: optLevel)
+        PureLlvmOpt.configurePassBuilder(lib, pbo: pbo, optLevel: level)
         let err: u64 = unsafe { UnsafeRawBuffer.call4(
                 dlsym(lib, "LLVMRunPasses"), modVal, UnsafeRawBuffer.pointerToU64(passes), tmVal, pbo
             ) }
         let _dp: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposePassBuilderOptions"), pbo) }
         if err != 0 {
+            if preIrPtr != 0 {
+                let _dp0: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeMessage"), preIrPtr) }
+            }
             let msg: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMGetErrorMessage"), err) }
             PureFS.printStr("al-pure-llvm: LLVMRunPasses failed: ")
             if msg != 0 {
@@ -365,7 +399,7 @@ pub struct PureLlvmOpt {
             PureFS.printStr("\n")
             return false
         }
-        true
+        PureLlvmOpt.maybeCertOptSnapshot(lib, modVal: modVal, preIrPtr: preIrPtr, t0: t0)
     }
 
     /// Strips all unreferenced `internal` runtime helpers and unused external declarations from `modVal`

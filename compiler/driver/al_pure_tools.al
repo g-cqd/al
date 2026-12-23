@@ -5,6 +5,7 @@ mod compiler.driver.al_pure_tools
 use compiler.ast.arena
 use compiler.ast.parse_mod
 use compiler.driver.al_pure_analyze
+use compiler.driver.al_pure_cert
 use compiler.driver.al_pure_dev_tools
 use compiler.driver.al_pure_fs
 use compiler.driver.al_pure_lint_dir
@@ -401,9 +402,24 @@ pub struct PureCliTools {
         (want && !blocked) ? 256 : 0
     }
 
-    /// Runs post-RA CT certification automatically after `al build --cert-ct` or `al build-obj --cert-ct`.
+    /// Runs post-RA CT or zero-LLVM TPDE certification automatically after `al build` / `al build-obj`.
     pub static fun maybeCertCt(t0: u64, modeCode: u32, optFlags: u32, _ outPath: Str) -> i32 {
-        ((optFlags & 16_384) != 0 && (modeCode == 6 || modeCode == 7)) ? PureCliTools.runCertCt(t0: t0, outPath) : 0
+        if modeCode != 6 && modeCode != 7 {
+            return 0
+        }
+        if (optFlags & 16_384) != 0 {
+            return PureCliTools.runCertCt(t0: t0, outPath)
+        }
+        (optFlags & 4096) != 0 ? PureCert.certifyTpdeOutput(t0: t0, outPath) : 0
+    }
+
+    /// Dispatches standalone certification commands (`cert-ct`, `cert-llvm`, `cert-asm`) before `PurePkgCli.tryDevOrPkg`.
+    pub static fun tryCertOrPkg(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
+        if argc >= 3 && PureFS.strEquals(cmd, "cert-ct") {
+            return PureCliTools.runCertCt(t0: t0, unsafe { UnsafeRawBuffer.argvAt(argv, 2) })
+        }
+        let crc: i32 = PureCert.tryStandalone(t0: t0, argc: argc, argv, cmd)
+        crc >= 0 ? crc : PurePkgCli.tryDevOrPkg(t0: t0, argc: argc, argv, cmd)
     }
 
     /// Runs `al cert-ct <binary-or-obj.o>` — standalone O(N) Post-RA ARM64 Mach-O/ELF64 CT+Blade+DMP certifier.

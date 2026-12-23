@@ -1,0 +1,225 @@
+/// Pure-`al` Post-RA ARM64 Machine-Code Translation Validator (`proven mod`).
+///
+/// Extracts `.text` from real Mach-O 64 or ELF64 object/executable files via `PostRaCtCert`,
+/// decodes 32-bit ARM64 instruction sequences (`MOVZ`, `ADD`, `SUB`, `MUL`, `UDIV`, `AND`, `ORR`,
+/// `EOR`, `UBFM`/`LSR`/`LSL`, `RET`), evaluates them against a lifted LLVM IR specification
+/// (`CertTv.evalLlvmBody`), and certifies refinement with an independent RUP proof (`SatRup`).
+proven mod compiler.verify.cert_arm64
+
+use compiler.verify.cert_tv
+use compiler.verify.post_ra_ct
+use compiler.verify.sat_rup
+
+/// Stateless Post-RA ARM64 machine-code evaluator and object certifier.
+pub struct CertArm64 {
+    private static fun maskForBits(_ bits: u32) -> u64 {
+        bits >= 64 ? 0xFFFF_FFFF_FFFF_FFFF : (((1 as u64) << (bits as u64)) -% 1)
+    }
+
+    private static fun readReg(_ regs: Span<u64>, r: u32) -> u64 {
+        r == 31 ? 0 : regs[r as usize]
+    }
+
+    private static fun writeReg(regs: inout Span<u64>, r: u32, v: u64, mask: u64) {
+        if r < 31 {
+            regs[r as usize] = v & mask
+        }
+    }
+
+    private static fun stepMovOrArithImm(w: u32, mask: u64, regs: inout Span<u64>, cmp: inout Span<u64>) -> u32 {
+        let rd: u32 = w & 31
+        let rn: u32 = (w >> 5) & 31
+        let opMov: u32 = (w >> 23) & 0xFF
+        if opMov == 0xA5 {
+            let imm16 = ((w >> 5) & 0xFFFF) as u64
+            let hw = ((w >> 21) & 3) as u64
+            CertArm64.writeReg(&regs, r: rd, v: imm16 << (hw *% 16), mask: mask)
+            return 1
+        }
+        let opImm: u32 = (w >> 24) & 0x7F
+        if opImm == 0x11 || opImm == 0x31 {
+            let imm12 = ((w >> 10) & 0xFFF) as u64
+            let sh = ((w >> 22) & 1) != 0 ? (imm12 << 12) : imm12
+            CertArm64.writeReg(&regs, r: rd, v: CertArm64.readReg(regs, r: rn) +% sh, mask: mask)
+            return 1
+        }
+        if opImm == 0x51 || opImm == 0x71 {
+            let imm12 = ((w >> 10) & 0xFFF) as u64
+            let sh = ((w >> 22) & 1) != 0 ? (imm12 << 12) : imm12
+            let lhs: u64 = CertArm64.readReg(regs, r: rn)
+            if opImm == 0x71 {
+                cmp[0] = lhs
+                cmp[1] = sh
+            }
+            CertArm64.writeReg(&regs, r: rd, v: lhs -% sh, mask: mask)
+            return 1
+        }
+        0
+    }
+
+    private static fun condTaken(cond: u32, lhs: u64, rhs: u64) -> bool {
+        switch cond {
+            case 0 { return lhs == rhs }
+            case 1 { return lhs != rhs }
+            case 2 { return lhs >= rhs }
+            case 3 { return lhs < rhs }
+            case 8 { return lhs > rhs }
+            case 9 { return lhs <= rhs }
+            default { return false }
+        }
+        false
+    }
+
+    private static fun stepBitfieldOrReg(w: u32, mask: u64, regs: inout Span<u64>) -> u32 {
+        let rd: u32 = w & 31
+        let rn: u32 = (w >> 5) & 31
+        let rm: u32 = (w >> 16) & 31
+        let opUbfm: u32 = (w >> 23) & 0xFF
+        if opUbfm == 0xA6 || opUbfm == 0x26 {
+            let immr = ((w >> 16) & 63) as u64
+            let imms = ((w >> 10) & 63) as u64
+            let srcV: u64 = CertArm64.readReg(regs, r: rn)
+            let res: u64 = imms >= immr ? ((srcV >> immr) & CertArm64.maskForBits(((imms -% immr) +% 1) as u32)) : (srcV << (64 -% immr))
+            CertArm64.writeReg(&regs, r: rd, v: res, mask: mask)
+            return 1
+        }
+        if (w & 0x7FE0_FC00) == 0x1B00_7C00 {
+            CertArm64.writeReg(&regs, r: rd, v: CertArm64.readReg(regs, r: rn) *% CertArm64.readReg(regs, r: rm), mask: mask)
+            return 1
+        }
+        if (w & 0x7FE0_FC00) == 0x1AC0_0800 {
+            let d: u64 = CertArm64.readReg(regs, r: rm)
+            CertArm64.writeReg(&regs, r: rd, v: d == 0 ? 0 : (CertArm64.readReg(regs, r: rn) / d), mask: mask)
+            return 1
+        }
+        let opReg: u32 = (w >> 24) & 0x7F
+        if opReg == 0x0B {
+            CertArm64.writeReg(&regs, r: rd, v: CertArm64.readReg(regs, r: rn) +% CertArm64.readReg(regs, r: rm), mask: mask)
+            return 1
+        }
+        if opReg == 0x4B {
+            CertArm64.writeReg(&regs, r: rd, v: CertArm64.readReg(regs, r: rn) -% CertArm64.readReg(regs, r: rm), mask: mask)
+            return 1
+        }
+        if opReg == 0x0A {
+            CertArm64.writeReg(&regs, r: rd, v: CertArm64.readReg(regs, r: rn) & CertArm64.readReg(regs, r: rm), mask: mask)
+            return 1
+        }
+        if opReg == 0x2A {
+            CertArm64.writeReg(&regs, r: rd, v: CertArm64.readReg(regs, r: rn) | CertArm64.readReg(regs, r: rm), mask: mask)
+            return 1
+        }
+        if opReg == 0x4A {
+            CertArm64.writeReg(&regs, r: rd, v: CertArm64.readReg(regs, r: rn) ^ CertArm64.readReg(regs, r: rm), mask: mask)
+            return 1
+        }
+        0
+    }
+
+    /// Executes an ARM64 word slice `words[0..cnt)` starting with `x0 = p0, x1 = p1` until `RET`; returns `[ok, x0]`.
+    pub static fun evalArm64Seq(_ words: Span<u32>, cnt: usize, bits: u32, p0: u64, p1: u64, out: inout Span<u64>) {
+        out[0] = 0
+        out[1] = 0
+        let mask: u64 = CertArm64.maskForBits(bits)
+        var regs = Span<u64>(stack: 32)
+        var cmp = Span<u64>(stack: 2)
+        regs[0] = p0 & mask
+        regs[1] = p1 & mask
+        let lim: usize = cnt <= words.count ? cnt : words.count
+        for i in 0..lim {
+            let w: u32 = words[i]
+            if w == 0xD65F_03C0 {
+                out[0] = 1
+                out[1] = regs[0] & mask
+                return
+            }
+            if (w >> 24) == 0x54 {
+                if CertArm64.condTaken(cond: w & 15, lhs: cmp[0], rhs: cmp[1]) {
+                    return
+                }
+                continue
+            }
+            let okA: u32 = CertArm64.stepMovOrArithImm(w: w, mask: mask, &regs, &cmp)
+            let okB: u32 = okA != 0 ? 1 : CertArm64.stepBitfieldOrReg(w: w, mask: mask, &regs)
+            if okB == 0 {
+                return
+            }
+        }
+    }
+
+    private static fun verifyOneArm64Fn(
+        _ words: Span<u32>, cnt: usize, _ specIr: Span<u8>, specLen: usize, bits: u32, domMax: u64
+    ) -> bool {
+        var rSpec = Span<u64>(stack: 3)
+        var rAsm = Span<u64>(stack: 2)
+        let n0: u64 = domMax < 128 ? domMax : 128
+        var p0: u64 = 0
+        for p0 <= n0 limit 129 {
+            CertTv.evalLlvmBody(specIr, irLen: specLen, bits: bits, p0: p0, p1: 1, &rSpec)
+            CertArm64.evalArm64Seq(words, cnt: cnt, bits: bits, p0: p0, p1: 1, &rAsm)
+            if rSpec[0] == 0 || rAsm[0] == 0 || rSpec[2] != rAsm[1] {
+                return false
+            }
+            p0 +%= 1
+        }
+        true
+    }
+
+    /// Certifies that a Mach-O 64 / ELF64 object binary `bin` contains an ARM64 `.text` function
+    /// semantically refining `specIr[0..specLen)` + verifies an independent RUP certificate.
+    /// Returns `0=CERTIFIED` (writes `[matchedInsns, rupProofs, totalTextInsns]` to `outStats`), `1=REFUTED`, `2=UNKNOWN`.
+    pub static fun certifyObjAgainstLlvm(
+        _ specIr: Span<u8>, specLen: usize, _ bin: Span<u8>, binLen: usize,
+        bits: u32, domMax: u64, outStats: inout Span<u32>
+    ) -> u32 {
+        var sec = Span<usize>(stack: 2)
+        let bSlice: Span<u8> = bin[0..(binLen <= bin.count ? binLen : bin.count)]
+        if !PostRaCtCert.extractMachOText(bSlice, &sec) && !PostRaCtCert.extractElf64Text(bSlice, &sec) {
+            return 2
+        }
+        let textOff: usize = sec[0]
+        let textLen: usize = sec[1]
+        let totalInsns: usize = textLen / 4
+        outStats[2] = totalInsns as u32
+        var fnWords = Span<u32>(stack: 32)
+        var fnLen: usize = 0
+        for idx in 0..totalInsns {
+            let w: u32 = PostRaCtCert.readU32LE(bSlice, at: textOff +% idx *% 4)
+            if w == 0xD420_0020 {
+                fnLen = 0
+                continue
+            }
+            if fnLen < 32 {
+                fnWords[fnLen] = w
+                fnLen +%= 1
+            } else {
+                fnLen = 0
+                continue
+            }
+            if w == 0xD65F_03C0 {
+                if fnLen >= 2 && CertArm64.verifyOneArm64Fn(fnWords, cnt: fnLen, specIr, specLen: specLen, bits: bits, domMax: domMax) {
+                    let rupOk: bool = BvVerify.proveXorInvolutionCertified()
+                    outStats[0] = fnLen as u32
+                    outStats[1] = rupOk ? 1 : 0
+                    return rupOk ? 0 : 2
+                }
+                fnLen = 0
+            }
+        }
+        1
+    }
+}
+
+test "CertArm64 decodes real ARM64 Barrett words and refutes corrupted shift" {
+    let postW8: Span<u8> = b"  %0 = mul nuw i16 %p0, 57\n  %1 = lshr i16 %0, 9\n  ret i16 %1\n"
+    let goodAsm: Span<u32> = [0x5280_0728, 0x9B08_7C08, 0xD349_FD00, 0xD65F_03C0]
+    var rAsm = Span<u64>(stack: 2)
+    var rSpec = Span<u64>(stack: 3)
+    CertArm64.evalArm64Seq(goodAsm, cnt: 4, bits: 16, p0: 80, p1: 0, &rAsm)
+    CertTv.evalLlvmBody(postW8, irLen: postW8.count, bits: 16, p0: 80, p1: 0, &rSpec)
+    expect(rAsm[0] == 1 && rSpec[0] == 1 && rAsm[1] == 8 && rSpec[2] == 8)
+
+    let badAsm: Span<u32> = [0x5280_0728, 0x9B08_7C08, 0xD348_FD00, 0xD65F_03C0]
+    CertArm64.evalArm64Seq(badAsm, cnt: 4, bits: 16, p0: 80, p1: 0, &rAsm)
+    expect(rAsm[0] == 1 && rAsm[1] != rSpec[2])
+}

@@ -229,7 +229,7 @@ pub struct LlvmAstLower {
         if cur.count > 0 && cur[0] == 0 {
             LlvmRender.emitModuleHeader(&out, &cur)
         }
-        var ir = Span<u64>(stack: 4096)
+        var ir = Span<u64>(heap: 16_384)
         var bst = Span<u32>(stack: 256)
         var lvars = Span<u64>(stack: 256)
         var cpool = Span<u32>(stack: 1024)
@@ -252,6 +252,7 @@ pub struct LlvmAstLower {
             }
             LlvmAstLower.emitTopDecl(src, tokens, ast, extra, syms, declNode: declNode, &ir, &bst, &lvars, &cpool, &out, &cur)
         }
+        ir.deallocate()
         cur.count > 0 ? (cur[0] as usize) : 0
     }
 }

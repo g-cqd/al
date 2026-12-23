@@ -14,6 +14,7 @@ use compiler.emit.dynamic_synth
 use compiler.emit.keypath_tls_synth
 use compiler.emit.macro_expand
 use compiler.emit.observable_synth
+use compiler.emit.proc_macro_synth
 use compiler.emit.result_builder_synth
 use compiler.emit.tls_synth
 use compiler.emit.value_derive_synth
@@ -121,6 +122,7 @@ pub struct PureDerive {
             let sLen = srcMeta[fi *% 2 +% 1] as usize
             if PureDerive.containsDeriveAttr(srcPool, off: sOff, len: sLen)
                 || MacroExpand.containsMacroDecl(srcPool, off: sOff, len: sLen)
+                || ProcMacroSynth.containsProcMacro(srcPool, off: sOff, len: sLen)
                 || AttrSynth.containsSynthAttr(srcPool, off: sOff, len: sLen)
                 || ResultBuilderSynth.containsResultBuilder(srcPool, off: sOff, len: sLen)
                 || KeyPathTlsSynth.containsKeyPathOrTls(srcPool, off: sOff, len: sLen)
@@ -214,6 +216,14 @@ pub struct PureDerive {
     ) {
         var sOff = srcMeta[fi *% 2] as usize
         var sLen = srcMeta[fi *% 2 +% 1] as usize
+        if ProcMacroSynth.containsProcMacro(srcPool, off: sOff, len: sLen) {
+            let pLen: usize = ProcMacroSynth.expandSource(srcPool[sOff..(sOff +% sLen)], &genBuf)
+            if pLen > 0 {
+                PureDerive.replaceWithExpanded(fi: fi, genBuf, expLen: pLen, &tail, &srcPool, &srcMeta)
+                sOff = srcMeta[fi *% 2] as usize
+                sLen = srcMeta[fi *% 2 +% 1] as usize
+            }
+        }
         if MacroExpand.containsMacroDecl(srcPool, off: sOff, len: sLen) {
             let mLen: usize = MacroExpand.expandSource(srcPool[sOff..(sOff +% sLen)], &genBuf)
             if mLen > 0 {
