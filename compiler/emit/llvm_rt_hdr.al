@@ -450,6 +450,8 @@ pub struct LlvmRtHeader {
             case 0xFFFF_FF13 { "Simd4__reduce_add" }
             case 0xFFFF_FF14 { "Simd4__sub" }
             case 0xFFFF_FF15 { "Simd4__mul" }
+            case 0xFFFF_FF16 { "Simd4__sdot" }
+            case 0xFFFF_FF17 { "Simd4__udot" }
             case 0xFFFF_FF20 { "Simd4F32__make" }
             case 0xFFFF_FF21 { "Simd4F32__splat" }
             case 0xFFFF_FF22 { "Simd4F32__load" }

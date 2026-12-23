@@ -223,7 +223,7 @@ pub struct LlvmRender {
         }
         if op.code == 67 || op.code == 68 {
             let sub: u64 = (aux >> 8) & 7
-            let opS: Str = op.code == 68 ? "bitcast " : (sub == 0 ? "fpext " : (sub == 1 ? "fptrunc " : (sub == 2 ? "fptosi " : (sub == 3 ? "fptoui " : (sub == 4 ? "sitofp " : "uitofp ")))))
+            let opS: Str = op.code == 68 ? "bitcast " : (sub == 0 ? "fpext " : (sub == 1 ? "fptrunc " : (sub == 2 ? "fptosi " : (sub == 3 ? "fptoui " : (sub == 4 ? "sitofp " : (sub == 5 ? "uitofp " : (sub == 6 ? "ptrtoint " : "inttoptr ")))))))
             LlvmRenderNames.putS(opS, &out, &cur)
             LlvmRenderNames.putType(&out, &cur, LlvmTy.fromIdentifier((aux & 0xFF) as u32))
             C11Buf.putB(&out, &cur, 32)

@@ -393,7 +393,8 @@ pub struct PureCapiDecl {
         }
         if op == 67 {
             let sub = ((aux >> 8) & 7) as usize
-            return PureCapiNames.c4(api[84 +% sub], b, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, (aux & 0xFF) as u32), PureCapiNames.tyOf(ct, tyId), em)
+            let castFn: u64 = sub == 6 ? api[48] : (sub == 7 ? api[49] : api[84 +% sub])
+            return PureCapiNames.c4(castFn, b, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, (aux & 0xFF) as u32), PureCapiNames.tyOf(ct, tyId), em)
         }
         PureCapiNames.c4(api[76], b, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, (aux & 0xFF) as u32), PureCapiNames.tyOf(ct, tyId), em)
     }

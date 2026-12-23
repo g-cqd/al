@@ -192,11 +192,16 @@ pub struct PureCapiOps {
     }
 
     private static fun lowerStructNew1(
-        _ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ vregs: Span<u64>, tyId: u32, lhs: u32, rhs: u32, aux: u64
+        _ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ vregs: Span<u64>, op: u32, tyId: u32, lhs: u32, rhs: u32, aux: u64
     ) -> u64 {
         let b: u64 = ct[19]
-        let ty: u64 = PureCapiNames.tyOf(ct, tyId)
         let em: u64 = ""
+        if op == 37 {
+            let isSpan: bool = aux == 1
+            let s0: u64 = PureCapiNames.c5(api[52], b, PureCapiNames.c1(api[26], isSpan ? ct[7] : ct[12]), PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, isSpan ? 6 : 4), 0, em)
+            return PureCapiNames.c5(api[52], b, s0, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, rhs, isSpan ? 5 : 10), 1, em)
+        }
+        let ty: u64 = PureCapiNames.tyOf(ct, tyId)
         if tyId == 44 {
             let s0: u64 = PureCapiNames.c5(api[52], b, PureCapiNames.c1(api[26], ty), PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, 5), 0, em)
             let s1: u64 = PureCapiNames.c5(api[52], b, s0, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, rhs, 5), 1, em)
@@ -219,12 +224,8 @@ pub struct PureCapiOps {
             ? PureCapiDecl.makePackedStrGlobal(api, ct, packed: aux, n: (lhs & 15) as usize, sid: rhs)
             : PureCapiDecl.makeStrGlobal(api, ct, src, toks, ti: lhs, sid: rhs)
         }
-        if op == 36 {
-            return PureCapiOps.lowerStructNew1(api, ct, fnVal, vregs, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux)
-        }
-        if op == 37 {
-            let s0: u64 = PureCapiNames.c5(api[52], b, PureCapiNames.c1(api[26], ct[12]), PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, 4), 0, em)
-            return PureCapiNames.c5(api[52], b, s0, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, rhs, 10), 1, em)
+        if op == 36 || op == 37 {
+            return PureCapiOps.lowerStructNew1(api, ct, fnVal, vregs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux)
         }
         if op == 38 {
             return PureCapiNames.c4(api[51], b, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, tyId), rhs as u64, em)

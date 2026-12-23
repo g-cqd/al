@@ -226,7 +226,9 @@ pub struct PureCapiSynth {
             case 0xFFFF_FF12 { "Simd4__max" }
             case 0xFFFF_FF13 { "Simd4__reduce_add" }
             case 0xFFFF_FF14 { "Simd4__sub" }
-            default { "Simd4__mul" }
+            case 0xFFFF_FF15 { "Simd4__mul" }
+            case 0xFFFF_FF16 { "Simd4__sdot" }
+            default { "Simd4__udot" }
         }
     }
 

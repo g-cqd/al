@@ -147,6 +147,11 @@ pub struct LlvmObjOps {
     }
 
     private static fun packFieldWord(ir: inout Span<u64>, bst: inout Span<u32>, _ val: LlvmVal) -> LlvmVal {
+        if LlvmTy.isAnyPtr(val.ty) {
+            let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.fpCast(), LlvmTy.i64(), dst: r, lhs: val.reg, rhs: 0, aux: (6 << 8) | (val.ty.id as u64))
+            return LlvmVal(reg: r, ty: LlvmTy.i64())
+        }
         if val.ty.id == 18 {
             return LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.bitcast(&ir, &bst, val, to: LlvmTy.i32()), to: LlvmTy.i64())
         }
@@ -157,6 +162,11 @@ pub struct LlvmObjOps {
     }
 
     private static fun unpackFieldWord(ir: inout Span<u64>, bst: inout Span<u32>, _ word: LlvmVal, fieldType: LlvmTy) -> LlvmVal {
+        if LlvmTy.isAnyPtr(fieldType) {
+            let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.fpCast(), fieldType, dst: r, lhs: word.reg, rhs: 0, aux: (7 << 8) | (LlvmTy.i64().id as u64))
+            return LlvmVal(reg: r, ty: fieldType)
+        }
         if fieldType.id == 18 {
             return LlvmBuilder.bitcast(&ir, &bst, LlvmBuilder.coerce(&ir, &bst, word, to: LlvmTy.i32()), to: LlvmTy.f32())
         }
@@ -193,8 +203,13 @@ pub struct LlvmObjOps {
         LlvmObjOps.unpackFieldWord(&ir, &bst, LlvmVal(reg: r, ty: LlvmTy.i64()), fieldType: fieldType)
     }
 
-    /// Inserts a multi-word (`i128`/`u128` or nested `%al_obj`) value starting at `fieldIndex`.
+    /// Inserts a multi-word (`i128`/`u128`, `Span<T>`, or nested `%al_obj`) value starting at `fieldIndex`.
     pub static fun objectSetRange(ir: inout Span<u64>, bst: inout Span<u32>, _ obj: LlvmVal, fieldIndex: u32, width: u32, _ val: LlvmVal) -> LlvmVal {
+        if LlvmTy.isSpan(val.ty) {
+            let spPtr: LlvmVal = LlvmBuilder.spanPointer(&ir, &bst, val)
+            let spLen: LlvmVal = LlvmBuilder.spanLength(&ir, &bst, val)
+            return LlvmObjOps.objectSet(&ir, &bst, LlvmObjOps.objectSet(&ir, &bst, obj, fieldIndex: fieldIndex, spPtr), fieldIndex: fieldIndex +% 1, spLen)
+        }
         if val.ty.id == 16 || val.ty.id == 17 {
             let lo: LlvmVal = LlvmBuilder.coerce(&ir, &bst, val, to: LlvmTy.i64())
             let hi: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr(), LlvmBuilder.coerce(&ir, &bst, val, to: LlvmTy.i128()), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i128(), 64)), to: LlvmTy.i64())
@@ -221,8 +236,15 @@ pub struct LlvmObjOps {
         LlvmVal(reg: curReg, ty: LlvmTy.userObject())
     }
 
-    /// Extracts a multi-word (`i128`/`u128` or nested `%al_obj`) value starting at `fieldIndex`.
+    /// Extracts a multi-word (`i128`/`u128`, `Span<T>`, or nested `%al_obj`) value starting at `fieldIndex`.
     pub static fun objectGetRange(ir: inout Span<u64>, bst: inout Span<u32>, _ obj: LlvmVal, fieldIndex: u32, width: u32, fieldType: LlvmTy) -> LlvmVal {
+        if LlvmTy.isSpan(fieldType) {
+            let spPtr: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, obj, fieldIndex: fieldIndex, fieldType: LlvmTy.pointerType())
+            let spLen: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, obj, fieldIndex: fieldIndex +% 1, fieldType: LlvmTy.i64())
+            let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.structNew2(), fieldType, dst: r, lhs: spPtr.reg, rhs: spLen.reg, aux: 1)
+            return LlvmVal(reg: r, ty: fieldType)
+        }
         if fieldType.id == 16 || fieldType.id == 17 {
             let lo: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmObjOps.objectGet(&ir, &bst, obj, fieldIndex: fieldIndex, fieldType: LlvmTy.i64()), to: fieldType)
             let hi: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmObjOps.objectGet(&ir, &bst, obj, fieldIndex: fieldIndex +% 1, fieldType: LlvmTy.i64()), to: fieldType)

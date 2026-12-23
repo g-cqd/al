@@ -137,6 +137,29 @@ pub struct LlvmSynthTok {
     }
 
     /// Maps `Simd4<u32>` SHA-256 and arithmetic method names to synthetic tokens (`0` if unmatched).
+    private static fun synthSimd4ArithToken(_ src: Span<u8>, _ tok: u64) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if AstArena.tokenMatches(src, tok, b"min") {
+            return 0xFFFF_FF11
+        }
+        if AstArena.tokenMatches(src, tok, b"max") {
+            return 0xFFFF_FF12
+        }
+        if AstArena.tokenMatches(src, tok, b"reduce_add") {
+            return 0xFFFF_FF13
+        }
+        if AstArena.tokenMatches(src, tok, b"sub") {
+            return 0xFFFF_FF14
+        }
+        if AstArena.tokenMatches(src, tok, b"mul") {
+            return 0xFFFF_FF15
+        }
+        if AstArena.tokenMatches(src, tok, b"sdot") {
+            return 0xFFFF_FF16
+        }
+        AstArena.tokenMatches(src, tok, b"udot") ? 0xFFFF_FF17 : 0
+    }
+
     pub static fun synthSimd4ShaToken(_ src: Span<u8>, _ tok: u64) -> u32
     spec { effects no_alloc, no_recursion } {
         if AstArena.tokenMatches(src, tok, b"sha256h") {
@@ -157,19 +180,7 @@ pub struct LlvmSynthTok {
         if AstArena.tokenMatches(src, tok, b"lane") {
             return 0xFFFF_FF10
         }
-        if AstArena.tokenMatches(src, tok, b"min") {
-            return 0xFFFF_FF11
-        }
-        if AstArena.tokenMatches(src, tok, b"max") {
-            return 0xFFFF_FF12
-        }
-        if AstArena.tokenMatches(src, tok, b"reduce_add") {
-            return 0xFFFF_FF13
-        }
-        if AstArena.tokenMatches(src, tok, b"sub") {
-            return 0xFFFF_FF14
-        }
-        AstArena.tokenMatches(src, tok, b"mul") ? 0xFFFF_FF15 : 0
+        LlvmSynthTok.synthSimd4ArithToken(src, tok)
     }
 
     /// Maps `Simd4<f32>` method names to synthetic tokens (`0` if unmatched).

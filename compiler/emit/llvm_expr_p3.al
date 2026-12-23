@@ -80,6 +80,9 @@ pub struct LlvmExprP3 {
         if synthTok == 0xFFFF_FFD3 || synthTok == 0xFFFF_FFD4 || synthTok == 0xFFFF_FF10 {
             return LlvmTy.i32()
         }
+        if synthTok == 0xFFFF_FF16 || synthTok == 0xFFFF_FF17 {
+            return LlvmTy.simd16()
+        }
         if synthTok == 0xFFFF_FFD9 {
             return argIdx == 0 ? rawTy : LlvmTy.i64()
         }

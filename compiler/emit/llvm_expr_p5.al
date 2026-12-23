@@ -401,7 +401,7 @@ pub struct LlvmExprP5 {
         let ptr = LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.pointerType())
         let fty = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, info[3]))
         let curObj: LlvmVal = LlvmBuilder.load(&ir, &bst, ptr, LlvmTy.userObject())
-        let nv: LlvmVal = ak == 47 ? LlvmBuilder.coerce(&ir, &bst, v, to: info[2] > 1 ? LlvmTy.userObject() : fty) : LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmObjOps.objectGetRange(&ir, &bst, curObj, fieldIndex: info[1], width: info[2], fieldType: fty), v)
+        let nv: LlvmVal = ak == 47 ? LlvmBuilder.coerce(&ir, &bst, v, to: (info[2] > 1 && !LlvmTy.isSpan(fty)) ? LlvmTy.userObject() : fty) : LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmObjOps.objectGetRange(&ir, &bst, curObj, fieldIndex: info[1], width: info[2], fieldType: fty), v)
         LlvmBuilder.store(&ir, &bst, LlvmObjOps.objectSetRange(&ir, &bst, curObj, fieldIndex: info[1], width: info[2], nv), into: ptr, ty: LlvmTy.userObject())
     }
 

@@ -197,6 +197,7 @@ SUITES=(
     compiler/tests/sh38_phase25_features.al
     compiler/tests/sh39_phase26_inout_span.al
     compiler/tests/sh40_phase28_ml_ffi_docverify.al
+    compiler/tests/sh41_phase29_span_fields_sdot.al
     docs/snippets/book_01_get_started.al
     docs/snippets/book_01_math.al
     docs/snippets/book_02_tour.al

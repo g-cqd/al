@@ -84,8 +84,8 @@ pub struct BoundaryAudit {
         BoundaryAudit.isPosixIoNative(s, lo: lo, hi: hi) ? 9 : 10
     }
 
-    private static fun matchLineToken(_ src: Span<u8>, at i: usize, hi: usize, isProven: bool, stats: inout Span<u32>) -> usize {
-        if src[i] == '@' && BoundaryAudit.matchAt(src, at: i, hi: hi, b"@export(") {
+    private static fun matchLineToken(_ src: Span<u8>, at i: usize, lineLo: usize, hi: usize, isProven: bool, stats: inout Span<u32>) -> usize {
+        if i == lineLo && src[i] == '@' && BoundaryAudit.matchAt(src, at: i, hi: hi, b"@export(") {
             stats[11] +%= 1
             return 8
         }
@@ -117,7 +117,7 @@ pub struct BoundaryAudit {
             if i +% 1 < hi && src[i] == '/' && src[i +% 1] == '/' {
                 break
             }
-            i +%= BoundaryAudit.matchLineToken(src, at: i, hi: hi, isProven: isProven, &stats)
+            i +%= BoundaryAudit.matchLineToken(src, at: i, lineLo: lo, hi: hi, isProven: isProven, &stats)
         }
     }
 

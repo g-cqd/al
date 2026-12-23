@@ -295,6 +295,9 @@ pub struct PureCapiSimd {
         let em: u64 = ""
         let v4: u64 = ct[27]
         var ps = Span<u64>(stack: 4)
+        // Simd4__zero() -> <4 x i32> zeroinitializer
+        let _zF: u64 = PureCapiSimd.defFn(api, ct, "Simd4__zero", fty: PureCapiSimd.c4(api[13], v4, 0, 0, 0))
+        let _rz: u64 = PureCapiSimd.c2(api[55], ct[19], PureCapiSimd.c1(api[25], v4))
         // Simd4__splat(i32) -> <4 x i32>
         ps[0] = ct[4]
         let spF: u64 = PureCapiSimd.defFn(api, ct, "Simd4__splat", fty: PureCapiSimd.c4(api[13], v4, ps.rawPtr as u64, 1, 0))

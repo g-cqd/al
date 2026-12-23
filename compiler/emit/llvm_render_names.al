@@ -337,15 +337,24 @@ pub struct LlvmRenderNames {
                 LlvmRenderNames.putS(", 0\n", &out, &cur)
             }
             case 37 {
+                let aggS: Str = aux == 1 ? "%al_span" : "%LlvmVal"
+                let f0S: Str = aux == 1 ? "ptr " : "i32 "
+                let f1S: Str = aux == 1 ? "i64 " : "%LlvmTy "
                 LlvmRenderNames.putS("  %st_", &out, &cur)
                 C11Buf.putU32(&out, &cur, dst)
-                LlvmRenderNames.putS(" = insertvalue %LlvmVal undef, i32 ", &out, &cur)
+                LlvmRenderNames.putS(" = insertvalue ", &out, &cur)
+                LlvmRenderNames.putS(aggS, &out, &cur)
+                LlvmRenderNames.putS(" undef, ", &out, &cur)
+                LlvmRenderNames.putS(f0S, &out, &cur)
                 LlvmRenderNames.putRegister(&out, &cur, lhs)
                 LlvmRenderNames.putS(", 0\n  ", &out, &cur)
                 LlvmRenderNames.putRegister(&out, &cur, dst)
-                LlvmRenderNames.putS(" = insertvalue %LlvmVal %st_", &out, &cur)
+                LlvmRenderNames.putS(" = insertvalue ", &out, &cur)
+                LlvmRenderNames.putS(aggS, &out, &cur)
+                LlvmRenderNames.putS(" %st_", &out, &cur)
                 C11Buf.putU32(&out, &cur, dst)
-                LlvmRenderNames.putS(", %LlvmTy ", &out, &cur)
+                LlvmRenderNames.putS(", ", &out, &cur)
+                LlvmRenderNames.putS(f1S, &out, &cur)
                 LlvmRenderNames.putRegister(&out, &cur, rhs)
                 LlvmRenderNames.putS(", 1\n", &out, &cur)
             }

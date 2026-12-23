@@ -264,12 +264,60 @@ pub struct PureCapiSimd2 {
         }
     }
 
-    /// Initializes all `Simd2<u64>` + AES-128-GCM (`aese`/`aesmc`/`pmull`) helpers into `ct[18]`.
+    private static fun emitPortableDot(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, isSigned: bool) {
+        let em: u64 = ""
+        let v4: u64 = ct[27]
+        let v16i32: u64 = PureCapiSimd2.c2(api[73], ct[4], 16)
+        let extOp: usize = isSigned ? 67 : 46
+        let ea: u64 = PureCapiSimd2.c4(api[extOp], ct[19], PureCapiSimd2.c2(api[5], fnVal, 1), v16i32, em)
+        let eb: u64 = PureCapiSimd2.c4(api[extOp], ct[19], PureCapiSimd2.c2(api[5], fnVal, 2), v16i32, em)
+        let prod: u64 = PureCapiSimd2.c4(api[37], ct[19], ea, eb, em)
+        var acc: u64 = PureCapiSimd2.c1(api[26], v4)
+        for g in 0..4 {
+            let b0: u64 = PureCapiSimd2.c4(api[75], ct[19], prod, PureCapiSimd2.c3(api[24], ct[4], (g *% 4) as u64, 0), em)
+            let b1: u64 = PureCapiSimd2.c4(api[75], ct[19], prod, PureCapiSimd2.c3(api[24], ct[4], (g *% 4 +% 1) as u64, 0), em)
+            let b2: u64 = PureCapiSimd2.c4(api[75], ct[19], prod, PureCapiSimd2.c3(api[24], ct[4], (g *% 4 +% 2) as u64, 0), em)
+            let b3: u64 = PureCapiSimd2.c4(api[75], ct[19], prod, PureCapiSimd2.c3(api[24], ct[4], (g *% 4 +% 3) as u64, 0), em)
+            let s01: u64 = PureCapiSimd2.c4(api[35], ct[19], b0, b1, em)
+            let s23: u64 = PureCapiSimd2.c4(api[35], ct[19], b2, b3, em)
+            let sum: u64 = PureCapiSimd2.c4(api[35], ct[19], s01, s23, em)
+            acc = PureCapiSimd2.c5(api[74], ct[19], acc, sum, PureCapiSimd2.c3(api[24], ct[4], g as u64, 0), em)
+        }
+        let _ret: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[35], ct[19], PureCapiSimd2.c2(api[5], fnVal, 0), acc, em))
+    }
+
+    private static fun initSimd4Dot(_ api: Span<u64>, _ ct: Span<u64>) {
+        let em: u64 = ""
+        let v4: u64 = ct[27]
+        let v16: u64 = ct[26]
+        var ps = Span<u64>(stack: 3)
+        var ca = Span<u64>(stack: 3)
+        ps[0] = v4
+        ps[1] = v16
+        ps[2] = v16
+        let dotTy: u64 = PureCapiSimd2.c4(api[13], v4, ps.rawPtr as u64, 3, 0)
+        for k in 0..2 {
+            let fnV: u64 = PureCapiSimd2.defFn(api, ct, k == 0 ? "Simd4__sdot" : "Simd4__udot", fty: dotTy)
+            if Target.arch == .arm64 {
+                PureCapiSimd2.addTargetFeatures(api, ct, fnVal: fnV, "+dotprod", featLen: 8)
+                let intr: u64 = PureCapiSimd2.c3(api[10], ct[18], (k == 0 ? "llvm.aarch64.neon.sdot.v4i32.v16i8" : "llvm.aarch64.neon.udot.v4i32.v16i8") as u64, dotTy)
+                for i in 0..3 {
+                    ca[i] = PureCapiSimd2.c2(api[5], fnV, i as u64)
+                }
+                let _rd: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c6(api[57], ct[19], dotTy, intr, ca.rawPtr as u64, 3, em))
+            } else {
+                PureCapiSimd2.emitPortableDot(api, ct, fnVal: fnV, isSigned: k == 0)
+            }
+        }
+    }
+
+    /// Initializes all `Simd2<u64>`, AES-128-GCM (`aese`/`aesmc`/`pmull`), and `Simd4` `sdot`/`udot` helpers into `ct[18]`.
     pub static fun initSimd2AndAes(_ api: Span<u64>, _ ct: Span<u64>) {
         PureCapiSimd2.initSimd2Constructors(api, ct)
         PureCapiSimd2.initSimd2Mem(api, ct)
         PureCapiSimd2.initSimd2OpsAndCrypto(api, ct)
         PureCapiSimd2.initSimd2ArgonAndShuffles(api, ct)
         PureCapiSimd2.initSimd16Aes(api, ct)
+        PureCapiSimd2.initSimd4Dot(api, ct)
     }
 }
