@@ -298,6 +298,9 @@ pub struct SelfHostLinter {
             if LintChecks.hasRedundantTypeCast(src, tokens, at: i) {
                 mask |= 64
             }
+            if LintChecks.hasRedundantProtocolDerive(src, tokens, at: i) {
+                mask |= 128
+            }
             let isNative: bool = i > 0 && isWord(src, tokens[i - 1], expected: 0x65766974616e, expectedLength: 6)
             if tokenKind(tokens[i]) == 4 && !isNative {
                 mask = mask | SelfHostLinter.auditFunctionWith(

@@ -35,6 +35,31 @@ pub struct AstProtocolParser {
         nIn
     }
 
+    private static fun shouldRecordNegConformance(inWhere: bool, angle: u32, prevKind: u8, _ tokens: Span<u64>, _ st: Span<u32>) -> bool {
+        !inWhere && angle == 0 && (prevKind == 41 || prevKind == 39)
+            && tokenKind(AstArena.cur(tokens, st)) == 70 && tokenKind(AstArena.peek(tokens, st, 1)) == 25
+    }
+
+    private static fun tryRecordOneConformance(
+        inWhere: bool, angle: u32, prevKind: u8, _ tokens: Span<u64>, ast: inout Span<u32>, st: inout Span<u32>, members: inout Span<u32>, nIn: usize
+    ) -> usize {
+        if nIn >= members.count {
+            return nIn
+        }
+        if AstProtocolParser.shouldRecordNegConformance(inWhere: inWhere, angle: angle, prevKind: prevKind, tokens, st) {
+            let _tl: u32 = AstArena.bump(tokens, &st)
+            let pTok: u32 = AstArena.bump(tokens, &st)
+            members[nIn] = AstArena.alloc(&ast, &st, kind: AstKind.conformanceDeclaration(), aux: 2, tok: pTok, a: 0, b: 0)
+            return nIn +% 1
+        }
+        if AstProtocolParser.shouldRecordConformance(inWhere: inWhere, angle: angle, prevKind: prevKind, nextKind: tokenKind(AstArena.cur(tokens, st))) {
+            let pTok: u32 = AstArena.bump(tokens, &st)
+            members[nIn] = AstArena.alloc(&ast, &st, kind: AstKind.conformanceDeclaration(), aux: 0, tok: pTok, a: 0, b: 0)
+            return nIn +% 1
+        }
+        nIn
+    }
+
     /// Parses generic `<T: Proto>` constraint + protocol conformance list on a `struct` header.
     /// Generic `<Param: Bound>` is recorded as `conformanceDeclaration(aux: 1, tok: paramTok, a: boundTok, b: 0)`.
     pub static fun parseConformances(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, st: inout Span<u32>, members: inout Span<u32>) -> usize {
@@ -59,11 +84,7 @@ pub struct AstProtocolParser {
                 angle = angle -% 1
             }
             let _t: u32 = AstArena.bump(tokens, &st)
-            if AstProtocolParser.shouldRecordConformance(inWhere: inWhere, angle: angle, prevKind: k, nextKind: tokenKind(AstArena.cur(tokens, st))) && n < members.count {
-                let pTok: u32 = AstArena.bump(tokens, &st)
-                members[n] = AstArena.alloc(&ast, &st, kind: AstKind.conformanceDeclaration(), aux: 0, tok: pTok, a: 0, b: 0)
-                n +%= 1
-            }
+            n = AstProtocolParser.tryRecordOneConformance(inWhere: inWhere, angle: angle, prevKind: k, tokens, &ast, &st, &members, nIn: n)
         }
         n
     }

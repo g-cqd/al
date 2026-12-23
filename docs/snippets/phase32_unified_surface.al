@@ -16,16 +16,14 @@ macro makeScaleFn(name, factor) -> Code {
 
 @threadLocal var tlCounter: i64 = 10
 
-@derive(CaseIterable)
-pub enum Suit {
+pub enum Suit: CaseIterable {
     case clubs
     case diamonds
     case hearts
     case spades
 }
 
-@derive(OptionSet)
-pub struct Caps {
+pub struct Caps: OptionSet {
     pub let rawValue: u64
 }
 

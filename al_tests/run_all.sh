@@ -225,6 +225,7 @@ SUITES=(
     compiler/tests/sh50_phase40_proto_synthesis_and_props.al
     compiler/tests/sh51_phase41_self_dot_chains_and_ir_eq.al
     compiler/tests/sh52_phase42_opportunistic_conformances.al
+    compiler/tests/sh53_phase43_sendable_and_zero_legacy.al
     docs/snippets/book_01_get_started.al
     docs/snippets/book_01_math.al
     docs/snippets/book_02_tour.al

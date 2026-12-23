@@ -509,7 +509,7 @@ run_test_15() {
     local TMP="$BASE_TMP/t_15"
     local RES_FILE="$BASE_TMP/res_15.txt"
     mkdir -p "$TMP"
-# 15. Full 4-trait auto-@derive quad: @derive(Equatable, Hashable, Codable, Observable) + @ObservationIgnored!
+# 15. Full 4-trait protocol + macro quad: @derive(Codable, Observable) + : Equatable, Hashable + @ignored!
 cat > "$TMP/quad_derive.al" <<'AL'
 proven mod quad_derive
 use al.std.core.ops
@@ -517,14 +517,14 @@ use al.std.encoding.json.codec
 use al.std.encoding.protobuf.codec
 use al.std.ui.core.observation
 
-@derive(Equatable, Hashable, Codable, Observable)
-pub struct SessionKey {
+@derive(Codable, Observable)
+pub struct SessionKey: Equatable, Hashable {
     @field(1) pub var seq: u64
     @field(2) pub let active: bool
     @ignored pub var cacheTag: u64
 }
 
-test "4-trait auto-@derive(Equatable, Hashable, Codable, Observable) works end-to-end" {
+test "4-trait @derive(Codable, Observable) + protocol Equatable/Hashable works end-to-end" {
     var a = SessionKey(seq: 7, active: true, cacheTag: 1)
     let b = SessionKey(seq: 7, active: true, cacheTag: 1)
     let c = SessionKey(seq: 8, active: true, cacheTag: 1)
@@ -555,9 +555,9 @@ AL
 if (cd "$ROOT" && "$AL_BIN" lint "$TMP/quad_derive.al" >/dev/null 2>&1 \
     && "$AL_BIN" verify --auto "$TMP/quad_derive.al" >/dev/null 2>&1 \
     && "$AL_BIN" test --auto "$TMP/quad_derive.al" >/dev/null 2>&1); then
-    ok "15. Full 4-trait auto-@derive(Equatable, Hashable, Codable, Observable) quad passes live!"
+    ok "15. Full 4-trait @derive(Codable, Observable) + protocol Equatable/Hashable quad passes live!"
 else
-    fail "15. 4-trait auto-@derive quad failed lint/verify/test"
+    fail "15. 4-trait @derive(Codable, Observable) + protocol Equatable/Hashable quad failed lint/verify/test"
 fi
 }
 
@@ -718,7 +718,7 @@ run_test_21() {
     local TMP="$BASE_TMP/t_21"
     local RES_FILE="$BASE_TMP/res_21.txt"
     mkdir -p "$TMP"
-# 21. Phase 23: -> some Protocol, @CaseIterable, @OptionSet, al doc --check & proven mod defer { err in }
+# 21. Phase 23: -> some Protocol, CaseIterable/OptionSet protocol synthesis, al doc --check & proven mod defer { err in }
 cat > "$TMP/doc_check_ok.al" <<'AL'
 proven mod doc_check_ok
 /// See [[GoodSym]] for details.
@@ -728,7 +728,7 @@ if out_p23="$(cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/tests/sh36_opa
     && printf '%s' "$out_p23" | grep -q "al-pure-tests: 3/3" \
     && out_dc2="$(cd "$ROOT" && "$AL_BIN" doc --check "$TMP/doc_check_ok.al" 2>&1)" \
     && printf '%s' "$out_dc2" | grep -q "0 broken"; then
-    ok "21. Phase 23 (-> some Protocol, @CaseIterable, @OptionSet, al doc --check) passes live!"
+    ok "21. Phase 23 (-> some Protocol, CaseIterable/OptionSet protocol synthesis, al doc --check) passes live!"
 else
     fail "21. Phase 23 failed: sh36=$out_p23 doc_check=$out_dc2"
 fi
@@ -1244,6 +1244,32 @@ else
 fi
 }
 
+run_test_41() {
+    local TMP="$BASE_TMP/t_41"
+    local RES_FILE="$BASE_TMP/res_41.txt"
+    mkdir -p "$TMP"
+# 41. Phase 43: Real concurrency Sendable verification (opportunistic + : Sendable + ~Sendable), macro-only @derive(Codable, Observable) enforced by compiler & al lint rule 128, and ZERO legacy protocol @derive across repo!
+SH53="$ROOT/compiler/tests/sh53_phase43_sendable_and_zero_legacy.al"
+cat > "$TMP/legacy_eq.al" <<'AL'
+mod legacy_eq
+@derive(Equatable)
+pub struct Bad {
+    pub let x: u64
+}
+AL
+legacy_hits="$(grep -rnE '^[[:space:]]*@derive\([^)]*(Equatable|Hashable|CaseIterable|RawRepresentable|OptionSet)' "$ROOT/std" "$ROOT/examples" "$ROOT/docs/snippets" "$ROOT/compiler/tests" || true)"
+if out_p43="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH53" 2>&1)" \
+    && printf '%s' "$out_p43" | grep -q "al-pure-tests: 2/2" \
+    && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH53" >/dev/null 2>&1) \
+    && ! (cd "$ROOT" && "$AL_BIN" lint "$TMP/legacy_eq.al" >/dev/null 2>&1) \
+    && ! (cd "$ROOT" && "$AL_BIN" verify --auto "$TMP/legacy_eq.al" >/dev/null 2>&1) \
+    && [[ -z "$legacy_hits" ]]; then
+    ok "41. Phase 43 (concurrency Sendable/~Sendable verifier, macro-only @derive, al lint rule 128 & 0 legacy @derive repo-wide) passes live!"
+else
+    fail "41. Phase 43 failed: sh53=$out_p43 legacy_hits=$legacy_hits"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -1328,7 +1354,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -1372,7 +1398,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 40); do
+for tid in $(seq 1 41); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -1390,4 +1416,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 40 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 41 ]]

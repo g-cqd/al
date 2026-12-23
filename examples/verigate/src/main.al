@@ -4,7 +4,7 @@
 ///   - `packed struct PacketHeader` + zero-cost `#assert(reflect.{sizeOf,alignOf,hasField,caseCount,isLinear,isValueType})`
 ///   - `linear struct SessionLease`, `Box<u64>`, and generational `ObjectPool<u64>` / `ObjectHandle` (0 leaks)
 ///   - `@budget(maxTraps: 0, maxHeapAllocs: 0)` proven hot-path `clampBudget` & `routeFrame` (`switch` with `if`-guards)
-///   - `@derive(Equatable, Hashable, Codable)`, `@propertyWrapper` (`ClampedPercent`), and `#macro(...)`
+///   - Protocol `Equatable`/`Hashable` + macro `@derive(Codable)`, `@propertyWrapper` (`ClampedPercent`), and `#macro(...)`
 ///   - `test "..."` block + `effects io.stdio` telemetry output via `IO.println`.
 proven mod examples.verigate.main
 
@@ -32,9 +32,9 @@ pub enum RouteAction {
     case telemetry
 }
 
-/// Value-type route snapshot with auto-synthesized `Equatable`, `Hashable`, and `Codable`.
-@derive(Equatable, Hashable, Codable)
-pub struct RouteRecord {
+/// Value-type route snapshot with protocol `Equatable`/`Hashable` and macro `@derive(Codable)`.
+@derive(Codable)
+pub struct RouteRecord: Equatable, Hashable {
     @field(1) pub let streamId: u64
     @field(2) pub let priority: u64
     @field(3) pub let budgetMs: u64

@@ -83,9 +83,22 @@ pub struct PureLintDir {
             || PureLintDir.wordEq(src, from: lo, to: hi, "missing_doc_comment")
     }
 
+    private static fun ruleMaskHi(_ src: Span<u8>, from lo: usize, to hi: usize) -> u64 {
+        if PureLintDir.wordEq(src, from: lo, to: hi, "naming_convention") || PureLintDir.wordEq(src, from: lo, to: hi, "identifier_naming") {
+            return 32
+        }
+        if PureLintDir.wordEq(src, from: lo, to: hi, "redundant_type_cast") {
+            return 64
+        }
+        if PureLintDir.wordEq(src, from: lo, to: hi, "redundant_protocol_derive") {
+            return 128
+        }
+        0
+    }
+
     private static fun ruleMaskForWord(_ src: Span<u8>, from lo: usize, to hi: usize) -> u64 {
         if PureLintDir.wordEq(src, from: lo, to: hi, "all") || PureLintDir.wordEq(src, from: lo, to: hi, "lint") {
-            return 127
+            return 255
         }
         if PureLintDir.wordEq(src, from: lo, to: hi, "file_length") {
             return 1
@@ -102,13 +115,7 @@ pub struct PureLintDir {
         if PureLintDir.wordEq(src, from: lo, to: hi, "cyclomatic_complexity") {
             return 16
         }
-        if PureLintDir.wordEq(src, from: lo, to: hi, "naming_convention") || PureLintDir.wordEq(src, from: lo, to: hi, "identifier_naming") {
-            return 32
-        }
-        if PureLintDir.wordEq(src, from: lo, to: hi, "redundant_type_cast") {
-            return 64
-        }
-        0
+        PureLintDir.ruleMaskHi(src, from: lo, to: hi)
     }
 
     private static fun skipRuleSep(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize {
@@ -399,12 +406,12 @@ pub struct PureLintDir {
             return 0
         }
         let fileSup: u64 = PureLintDir.fileSuppressedMask(src)
-        let mask: u64 = raw & (127 ^ fileSup)
+        let mask: u64 = raw & (255 ^ fileSup)
         if (mask & 24) == 0 {
             return mask
         }
         let fnMask: u64 = PureLintDir.auditAllFunsWithDirectives(src, tokens, maxFnLines: maxFnLines, maxComplexity: maxComplexity, checkTotal: checkTotal)
-        (mask & (127 ^ 24)) | (fnMask & (127 ^ fileSup))
+        (mask & (255 ^ 24)) | (fnMask & (255 ^ fileSup))
     }
 }
 

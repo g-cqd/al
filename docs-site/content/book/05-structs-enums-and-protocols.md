@@ -148,16 +148,14 @@ macro makeScaleFn(name, factor) -> Code {
 
 @threadLocal var workerPacketSeq: i64 = 10
 
-@derive(CaseIterable)
-pub enum GateStage {
+pub enum GateStage: CaseIterable {
     case ingress
     case decode
     case verify
     case forward
 }
 
-@derive(OptionSet)
-pub struct GateCaps {
+pub struct GateCaps: OptionSet {
     pub let rawValue: u64
 }
 

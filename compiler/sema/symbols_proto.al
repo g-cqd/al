@@ -267,9 +267,9 @@ pub struct SemaProto {
         (tAux & (2 | 8 | 16 | 32 | 64 | 128)) == 0 && ((fty >= 1 && fty <= 8) || fty == 40 || fty == 41)
     }
 
-    /// Returns `true` iff field type `(fty, tAux)` is opportunistically `Sendable`-safe (no `*T`, `Span<T>`, or `linear`).
+    /// Returns `true` iff field type `(fty, tAux)` is opportunistically `Sendable`-safe (no `*T` or `Span<T>`).
     pub static fun isSendableField(fty: u32, tAux: u32) -> bool {
-        (tAux & (8 | 128)) == 0 && !SemaMeta.isSpanSemaTy(fty)
+        (tAux & 128) == 0 && !SemaMeta.isSpanSemaTy(fty)
     }
 
     /// Updates `tFlags[0..3]` (`[0]=allPod, [1]=allSend, [2]=hasId`) for one struct field `(ftok, fty, ftn)`.
@@ -286,19 +286,46 @@ pub struct SemaProto {
         }
     }
 
-    /// Packs `(defFields, fidx, tFlags[0..3])` into `metaBits` for `finalizeStructEntry`.
+    /// Records explicit `: Sendable` (`tFlags[3] = 1`) or `~Sendable` (`tFlags[3] = 2`) conformance override.
+    pub static fun updateConformanceTraitFlags(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, confNode: u32, tFlags: inout Span<u32>) {
+        let pTok = AstArena.nodeToken(ast, confNode) as usize
+        if pTok < tokens.count && AstArena.tokenMatches(src, tokens[pTok], b"Sendable") {
+            let cAux: u32 = AstArena.nodeAux(ast, confNode)
+            if cAux == 0 {
+                tFlags[3] = 1
+            } else if cAux == 2 {
+                tFlags[3] = 2
+            }
+        }
+    }
+
+    /// Scans all `conformanceDeclaration` members of a struct for explicit `: Sendable` / `~Sendable`.
+    pub static fun scanStructConformances(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, mOffset: usize, mCount: usize, tFlags: inout Span<u32>) {
+        for j in 0..mCount {
+            if mOffset +% j < extra.count && AstArena.nodeKind(ast, extra[mOffset +% j]) == AstKind.conformanceDeclaration() {
+                SemaProto.updateConformanceTraitFlags(src, tokens, ast, confNode: extra[mOffset +% j], &tFlags)
+            }
+        }
+    }
+
+    /// Packs `(defFields, fidx, tFlags[0..4])` into `metaBits` for `finalizeStructEntry`.
+    /// Bits: `0..7`=defFields, `0x100`=allPod, `0x200`=allSend, `0x400`=hasId, `0x800`=explicitSendable, `0x1000`=explicitNonSendable.
     pub static fun packStructMetaBits(defFields: u32, fidx: u32, _ tFlags: Span<u32>) -> u32 {
         (defFields & 0xFF)
         | ((fidx > 0 && tFlags[0] != 0) ? 0x100 : 0)
         | (tFlags[1] != 0 ? 0x200 : 0)
         | (tFlags[2] != 0 ? 0x400 : 0)
+        | (tFlags[3] == 1 ? 0x800 : 0)
+        | (tFlags[3] == 2 ? 0x1000 : 0)
     }
 
-    /// Stamps opportunistic `POD Eq/Hash` (bit 61), `Sendable` (bit 62), and `Identifiable` (bit 63) bits into word 9.
+    /// Stamps opportunistic `POD Eq/Hash` (bit 61), `Sendable` (bit 62, honoring explicit `: Sendable`/`~Sendable`), and `Identifiable` (bit 63) bits into word 9.
     pub static fun stampStructTraitBits(sAux: u32, wordOff: u32, metaBits: u32, w9: u64) -> u64 {
         let nonRes: bool = (sAux & (Wire.structLinearFlag() | Wire.structLocalFlag() | Wire.structGenericFlag())) == 0
+        let nonLinLoc: bool = (sAux & (Wire.structLinearFlag() | Wire.structLocalFlag())) == 0
         let podBit: u64 = (nonRes && wordOff >= 1 && wordOff <= 8 && (metaBits & 0x100) != 0) ? ((1 as u64) << Wire.symPodEqHashBit()) : 0
-        let sendBit: u64 = (nonRes && (metaBits & 0x200) != 0) ? ((1 as u64) << Wire.symSendableBit()) : 0
+        let isSend: bool = (metaBits & 0x1000) == 0 && (((metaBits & 0x800) != 0) || (nonLinLoc && (metaBits & 0x200) != 0))
+        let sendBit: u64 = isSend ? ((1 as u64) << Wire.symSendableBit()) : 0
         let idBit: u64 = (metaBits & 0x400) != 0 ? ((1 as u64) << Wire.symIdentifiableBit()) : 0
         w9 | podBit | sendBit | idBit
     }

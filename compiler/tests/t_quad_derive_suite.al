@@ -1,4 +1,4 @@
-/// End-to-End Test Suite for Full 4-Trait Auto-`@derive(Equatable, Hashable, Codable, Observable)` (`proven`).
+/// End-to-End Test Suite for Protocol Synthesis (`Equatable`, `Hashable`) + Macro `@derive(Codable, Observable)` (`proven`).
 proven mod compiler.tests.t_quad_derive_suite
 
 use al.std.core.ops
@@ -6,20 +6,18 @@ use al.std.encoding.json.codec
 use al.std.encoding.protobuf.codec
 use al.std.ui.core.observation
 
-/// Zero-field marker struct with `@derive(Equatable)` (must synthesize `==` returning `true`).
-@derive(Equatable)
-pub struct UnitMarker {}
+/// Zero-field marker struct with protocol `Equatable` (synthesizes `==` returning `true`).
+pub struct UnitMarker: Equatable {}
 
-/// Nested `@derive(Equatable, Hashable)` struct used inside an outer derived struct.
-@derive(Equatable, Hashable)
-pub struct Coord {
+/// Nested `Equatable, Hashable` struct used inside an outer model struct.
+pub struct Coord: Equatable, Hashable {
     pub let x: i32
     pub let y: i32
 }
 
-/// Full 4-trait `@derive(Equatable, Hashable, Codable, Observable)` model with `@field(N)` & `@ignored`.
-@derive(Equatable, Hashable, Codable, Observable)
-pub struct PlayerState {
+/// Full 4-trait model: macro `@derive(Codable, Observable)` + protocol `: Equatable, Hashable` with `@field(N)` & `@ignored`.
+@derive(Codable, Observable)
+pub struct PlayerState: Equatable, Hashable {
     @field(1) pub var id: u64
     @field(2) pub var hp: i64
     @field(3) pub let alive: bool

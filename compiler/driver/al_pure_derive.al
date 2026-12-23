@@ -1,8 +1,9 @@
-/// Automatic Inline `@derive(Equatable, Hashable, Codable, Observable)` Expansion Pass (`proven`).
+/// Automatic Inline Protocol Synthesis & `@derive(Codable, Observable)` Expansion Pass.
 ///
-/// Runs zero-overhead byte pre-scan (`@derive(`) on loaded source files during compile/check/verify/test/run
-/// modes and appends synthesized `extend <Struct>` methods directly into `srcPool` so `@derive(...)` works
-/// natively without a manual `al expand` step Fails closed on duplicate `@field(N)` or `> 64` observable fields.
+/// Runs zero-overhead byte pre-scans on loaded source files during compile/check/verify/test/run modes
+/// and appends synthesized `extend <Type>` methods directly into `srcPool` (protocol synthesis for
+/// `Equatable`, `Hashable`, `CaseIterable`, `RawRepresentable`, `OptionSet`; macro `@derive` ONLY for
+/// `Codable` and `Observable`). Fails closed on invalid attributes, duplicate `@field(N)`, or `> 64` observable fields.
 mod compiler.driver.al_pure_derive
 
 use compiler.ast.parse_mod

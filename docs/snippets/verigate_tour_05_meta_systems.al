@@ -18,20 +18,18 @@ macro makeScaler(name, k) -> Code {
 
 @threadLocal var workerCounter: u64 = 0
 
-@derive(CaseIterable)
-pub enum FlowState {
+pub enum FlowState: CaseIterable {
     case open
     case throttled
     case closed
 }
 
-@derive(OptionSet)
-pub struct GatePerms {
+pub struct GatePerms: OptionSet {
     pub let rawValue: u64
 }
 
-@derive(Equatable, Hashable, Observable)
-pub struct RouteSlot {
+@derive(Observable)
+pub struct RouteSlot: Equatable, Hashable {
     pub var port: u64
     @ignored pub var cacheHint: u64
 }

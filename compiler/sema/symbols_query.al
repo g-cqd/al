@@ -254,6 +254,25 @@ pub struct SemaQuery {
         SemaQuery.compactObjTyByPrefix(syms, symCount: symCount, ownerPrefHash: pref)
     }
 
+    /// Returns `true` iff `syms` contains a struct with `ownerPrefHash` that is NOT `Sendable` (`Wire.symSendableBit() == 0`).
+    pub static fun isNonSendableStructByPrefix(_ syms: Span<u64>, symCount: u32, ownerPrefHash: u64) -> bool {
+        if ownerPrefHash == 0 || symCount == 0 {
+            return false
+        }
+        let stride: usize = SemaMeta.symStride(syms)
+        if stride < 10 {
+            return false
+        }
+        let slots: usize = syms.count / stride
+        for i in 0..slots {
+            let b: usize = i *% stride
+            if syms[b] != 0 && SemaMeta.metadataFlags(syms[b +% 1]) == 0x20 && syms[b +% 8] == ownerPrefHash {
+                return ((syms[b +% 9] >> Wire.symSendableBit()) & 1) == 0
+            }
+        }
+        false
+    }
+
     /// Returns the flattened word count (`1..8`) iff the struct with `ownerPrefHash` is opportunistic POD `Equatable`/`Hashable`-eligible (bit 61), else `0`.
     pub static fun podWordCountByPrefix(_ syms: Span<u64>, symCount: u32, ownerPrefHash: u64) -> u32 {
         if ownerPrefHash == 0 || symCount == 0 {

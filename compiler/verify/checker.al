@@ -32,6 +32,7 @@ use compiler.verify.ownership_linear
 use compiler.verify.ownership_stmts
 use compiler.verify.protocol_axioms
 use compiler.verify.sat_rup
+use compiler.verify.sendable_check
 use compiler.verify.spec_verify
 
 /// Pure-`al` semantic checker & RUP-certified verifier for zero-Swift `al3`.
@@ -147,6 +148,7 @@ pub struct SelfHostCheck {
         }
         let ownErrs: u32 = OwnershipStmts.checkFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: functionNode, ownerToken: ownerToken)
         +% OwnershipLinear.checkLocalReturnEscape(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: functionNode)
+        +% SendableCheck.checkFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: functionNode)
         if ownErrs > 0 && rep.count >= 3 {
             rep[2] +%= ownErrs
         }

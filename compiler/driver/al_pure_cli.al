@@ -124,11 +124,11 @@ pub struct PureCli {
     }
 
     private static fun runLint(
-        t0: u64, optFlags: u32, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>,
+        t0: u64, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>
     ) -> i32 {
         var totalViol: u32 = 0
-        let ruleMask: u64 = (optFlags & 16) != 0 ? 95 : 127
+        let ruleMask: u64 = 255
         var outMasks = Span<u64>(stack: 1024)
         var wStats = Span<u64>(stack: 64)
         var tmpl = Span<u64>(stack: 18)
@@ -361,7 +361,7 @@ pub struct PureCli {
         var rc: i32 = 3
         if ok {
             if modeCode == 10 {
-                rc = PureCli.runLint(t0: t0, optFlags: optFlags, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta)
+                rc = PureCli.runLint(t0: t0, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta)
             }
             else if modeCode == 2 || modeCode == 3 {
                 rc = PureCli.runCheckOrVerify(t0: t0, isVerify: modeCode == 3, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symSt[0])

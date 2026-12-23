@@ -1,7 +1,7 @@
-/// Self-hosted end-to-end test suite for Phase 23 language features:
+/// Self-hosted end-to-end test suite for protocol synthesis & opaque return types:
 /// - Opaque return types (`-> some Protocol`) statically dispatching concrete protocol methods
-/// - `@derive(CaseIterable)` automatic synthesis (`caseCount()`, `caseAt(_:)`)
-/// - `@derive(OptionSet)` automatic synthesis (`isEmpty()`, `contains(_:)`, `union(_:)`, `intersection(_:)`)
+/// - `CaseIterable` protocol auto-synthesis (`caseCount()`, `caseAt(_:)`)
+/// - `OptionSet` protocol auto-synthesis (`isEmpty()`, `contains(_:)`, `union(_:)`, `intersection(_:)`)
 mod compiler.tests.sh36_opaque_caseiterable_optionset
 
 pub protocol Scorable {
@@ -17,16 +17,14 @@ pub fun makePlayer(n: u64) -> some Scorable {
     Player(pts: n)
 }
 
-@derive(CaseIterable)
-pub enum Direction {
+pub enum Direction: CaseIterable {
     case north
     case south
     case east
     case west
 }
 
-@derive(OptionSet)
-pub struct FilePerms {
+pub struct FilePerms: OptionSet {
     pub let rawValue: u64
 }
 
@@ -35,12 +33,12 @@ test "opaque return type -> some Protocol dispatches concrete methods statically
     expect(p.score() == 42)
 }
 
-test "@derive(CaseIterable) synthesizes caseCount() and caseAt(_:)" {
+test "CaseIterable protocol synthesizes caseCount() and caseAt(_:)" {
     expect(Direction.caseCount() == 4)
     expect(Direction.caseAt(0) == Direction.north && Direction.caseAt(3) == Direction.west)
 }
 
-test "@derive(OptionSet) synthesizes isEmpty, contains, union, intersection" {
+test "OptionSet protocol synthesizes isEmpty, contains, union, intersection" {
     let readP = FilePerms(rawValue: 1)
     let writeP = FilePerms(rawValue: 2)
     let rw: FilePerms = readP.union(writeP)

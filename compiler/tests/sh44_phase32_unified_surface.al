@@ -1,5 +1,5 @@
 /// Phase 32 E2E Regression Suite — Unified Lean Surface Grammar:
-/// - Unified `@derive(Equatable, Hashable, Codable, Observable, CaseIterable, OptionSet)` + `@ignored`
+/// - Protocol synthesis (`CaseIterable`, `OptionSet`, `Equatable`, `Hashable`) + macro `@derive(Codable, Observable)` + `@ignored`
 /// - Real pure-`al` `@propertyWrapper` (`wrappedValue` + `$projectedValue`, local & struct fields)
 /// - Unified `macro name(...) = expr` & `macro name(...) -> Code { ... }` invoked strictly via `#name(...)`
 /// - Zero-cost compile-time `#assert(...)` & `reflect.{policy,effects,layout,typeName}`
@@ -16,16 +16,14 @@ macro makeScaleFn(name, factor) -> Code {
 
 @threadLocal var tlCounter: i64 = 10
 
-@derive(CaseIterable)
-pub enum Suit {
+pub enum Suit: CaseIterable {
     case clubs
     case diamonds
     case hearts
     case spades
 }
 
-@derive(OptionSet)
-pub struct Caps {
+pub struct Caps: OptionSet {
     pub let rawValue: u64
 }
 

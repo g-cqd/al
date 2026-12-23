@@ -1,7 +1,6 @@
-/// Formally verified `@derive(Equatable)` & `@derive(Hashable)` compiler synthesizer (`proven`).
+/// Formally verified protocol-driven `Equatable` & `Hashable` compiler synthesizer (`proven`).
 ///
-/// Walks `@derive(Equatable)` (`aux & 0x1000`) and `@derive(Hashable)` (`aux & 0x2000`) structs and
-/// emits zero-reflection `extend <Struct>` methods:
+/// Walks `struct S: Equatable, Hashable` declarations and emits zero-reflection `extend <Struct>` methods:
 /// - `pub operator fun ==(self, _ other: <Struct>) -> bool` (field-by-field equality; `!=` derived automatically)
 /// - `pub fun hash(into hasher: inout Hasher)` (type-exact `Hasher.combine*` calls; nested structs delegate `.hash(into: &hasher)`)
 proven mod compiler.emit.value_derive_synth
@@ -276,20 +275,20 @@ pub struct ValueDeriveSynth {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32,
         d: u32, structTok: u64, wantEq: bool, wantHash: bool, flagsOut: inout Span<u32>
     ) -> bool {
-        let aux: u32 = AstArena.nodeAux(ast, d)
-        let isGen: bool = (aux & 4) != 0
-        let eqWanted: bool = wantEq && (((aux & 0x1000) != 0) || (!isGen && ValueDeriveSynth.hasConformance(src, tokens, ast, extra, structNode: d, b"Equatable")))
-        let hashWanted: bool = wantHash && (((aux & 0x2000) != 0) || (!isGen && ValueDeriveSynth.hasConformance(src, tokens, ast, extra, structNode: d, b"Hashable")))
+        let isGen: bool = (AstArena.nodeAux(ast, d) & 4) != 0
+        if isGen {
+            return false
+        }
+        let eqWanted: bool = wantEq && ValueDeriveSynth.hasConformance(src, tokens, ast, extra, structNode: d, b"Equatable")
+        let hashWanted: bool = wantHash && ValueDeriveSynth.hasConformance(src, tokens, ast, extra, structNode: d, b"Hashable")
         let doEq: bool = eqWanted && !ValueDeriveSynth.hasCustomProtoMember(src, tokens, ast, extra, moduleRoot: moduleRoot, d: d, structTok: structTok, wantOpCode: 1, b"")
         let doHash: bool = hashWanted && !ValueDeriveSynth.hasCustomProtoMember(src, tokens, ast, extra, moduleRoot: moduleRoot, d: d, structTok: structTok, wantOpCode: 0, b"hash")
         flagsOut[0] = (doEq ? 1 : 0) | (doHash ? 2 : 0)
-        flagsOut[1] = aux & 0x3000
         doEq || doHash
     }
 
-    /// Synthesizes `Equatable` (`wantEq`) and/or `Hashable` (`wantHash`) for structs in `moduleRoot`,
-    /// supporting BOTH explicit `@derive(Equatable, Hashable)` AND Swift-style protocol conformances
-    /// (`struct S: Equatable, Hashable` when no custom `operator ==` / `fun hash` is declared)!
+    /// Synthesizes `Equatable` (`wantEq`) and/or `Hashable` (`wantHash`) for structs conforming to
+    /// `Equatable`/`Hashable` in `moduleRoot` when no custom `operator ==` / `fun hash` is declared.
     pub static fun synthesizeModule(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32,
         wantEq: bool, wantHash: bool, out: inout Span<u8>, pos: inout Span<usize>, stats: inout Span<u32>
@@ -297,7 +296,7 @@ pub struct ValueDeriveSynth {
         let dOff = AstArena.nodeA(ast, moduleRoot) as usize
         let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
         var fNodes = Span<u32>(stack: 64)
-        var sFlags = Span<u32>(stack: 2)
+        var sFlags = Span<u32>(stack: 1)
         for i in 0..dCnt {
             if dOff +% i >= extra.count {
                 break
@@ -311,7 +310,7 @@ pub struct ValueDeriveSynth {
                 continue
             }
             let fc: usize = ValueDeriveSynth.collectFields(ast, extra, structNode: d, &fNodes)
-            if sFlags[1] == 0 && (fc == 0 || ValueDeriveSynth.hasSpanField(src, tokens, ast, fNodes, fCount: fc)) {
+            if ValueDeriveSynth.hasSpanField(src, tokens, ast, fNodes, fCount: fc) {
                 continue
             }
             if (sFlags[0] & 1) != 0 {
@@ -326,8 +325,8 @@ pub struct ValueDeriveSynth {
     }
 }
 
-test "ValueDeriveSynth synthesizes @derive(Equatable, Hashable) operator == and Hasher.combine methods" {
-    let src: Span<u8> = b"mod m\n@derive(Equatable, Hashable)\npub struct Point {\n    pub let x: i64\n    pub let y: u32\n    pub let ok: bool\n}\n"
+test "ValueDeriveSynth synthesizes protocol Equatable and Hashable methods without @derive" {
+    let src: Span<u8> = b"mod m\npub struct Point: Equatable, Hashable {\n    pub let x: i64\n    pub let y: u32\n    pub let ok: bool\n}\n"
     var toks = Span<u64>(stack: 128)
     var scratch = Span<u8>(stack: 16)
     let tn: usize = al_lex_tokenize(src, &toks, &scratch)

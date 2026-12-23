@@ -4,7 +4,9 @@
 /// canonical `lowerCamelCase` attribute grammar:
 /// - Compiler attributes: `@derive`, `@field`, `@ignored`, `@threadLocal`, `@export`,
 ///   `@propertyWrapper`, `@resultBuilder`, `@dynamicMemberLookup`, `@dynamicCallable`, `@budget`, `@inline`
-/// - `@derive(...)` traits: `Equatable`, `Hashable`, `Codable`, `Observable`, `CaseIterable`, `OptionSet`
+/// - `@derive(...)` traits: `Codable`, `Observable` ONLY (layout/wire-format/AST macros).
+///   Structural value/enum traits (`Equatable`, `Hashable`, `CaseIterable`, `RawRepresentable`, `OptionSet`,
+///   `Identifiable`, `Sendable`) are pure protocols — NEVER `@derive(...)` macros!
 /// - Plus any in-module `@propertyWrapper` or `@resultBuilder` struct name.
 proven mod compiler.emit.synth_core
 
@@ -182,14 +184,12 @@ pub struct SynthCore {
         SynthCore.isBuiltinAttrLo(src, lo: lo, hi: hi) || SynthCore.isBuiltinAttrHi(src, lo: lo, hi: hi)
     }
 
-    /// Returns `true` iff `src[lo..hi]` names one of the 6 canonical `@derive(...)` traits.
+    /// Returns `true` iff `src[lo..hi]` names one of the 2 macro `@derive(...)` traits (`Codable`, `Observable`).
+    /// Structural value/enum traits (`Equatable`, `Hashable`, `CaseIterable`, `RawRepresentable`, `OptionSet`)
+    /// are pure protocols (Tier 0 opportunistic / Tier 1 protocol synthesis) — NEVER `@derive(...)` macros!
     pub static fun isKnownDeriveTrait(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
-        SynthCore.eqWord(src, lo: lo, hi: hi, b"Equatable")
-            || SynthCore.eqWord(src, lo: lo, hi: hi, b"Hashable")
-            || SynthCore.eqWord(src, lo: lo, hi: hi, b"Codable")
+        SynthCore.eqWord(src, lo: lo, hi: hi, b"Codable")
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"Observable")
-            || SynthCore.eqWord(src, lo: lo, hi: hi, b"CaseIterable")
-            || SynthCore.eqWord(src, lo: lo, hi: hi, b"OptionSet")
     }
 
     private static fun collectCustomAttrName(
@@ -300,15 +300,21 @@ pub struct SynthCore {
     }
 }
 
-test "SynthCore enforces canonical lowerCamelCase attributes and unified @derive(6) traits" {
-    let okSrc: Span<u8> = b"mod m\n@derive(Equatable, CaseIterable)\npub enum Dir { case n }\n@propertyWrapper\npub struct Clamped { pub var wrappedValue: i64 }\n@Clamped\npub var x: i64 = 1\n@threadLocal var tls: i64 = 0\n@budget(maxTraps: 0)\npub fun f() {}\n"
+test "SynthCore enforces canonical lowerCamelCase attributes and macro-only @derive(Codable, Observable)" {
+    let okSrc: Span<u8> = b"mod m\n@derive(Codable, Observable)\npub struct M: Equatable {\n    pub var a: i64\n}\n@propertyWrapper\npub struct Clamped { pub var wrappedValue: i64 }\n@Clamped\npub var x: i64 = 1\n@threadLocal var tls: i64 = 0\n@budget(maxTraps: 0)\npub fun f() {}\n"
     expect(SynthCore.validateAttributes(okSrc) == 0)
 
     let badAttr: Span<u8> = b"mod m\n@dervie(Codable)\npub struct S { pub let a: i64 }\n"
     expect(SynthCore.validateAttributes(badAttr) == 2)
 
-    let badTrait: Span<u8> = b"mod m\n@derive(Equtable)\npub struct S { pub let a: i64 }\n"
-    expect(SynthCore.validateAttributes(badTrait) == 2)
+    let badProtoEq: Span<u8> = b"mod m\n@derive(Equatable)\npub struct S { pub let a: i64 }\n"
+    expect(SynthCore.validateAttributes(badProtoEq) == 2)
+
+    let badProtoOs: Span<u8> = b"mod m\n@derive(OptionSet)\npub struct F { pub let rawValue: u64 }\n"
+    expect(SynthCore.validateAttributes(badProtoOs) == 2)
+
+    let badProtoCi: Span<u8> = b"mod m\n@derive(CaseIterable)\npub enum E { case a }\n"
+    expect(SynthCore.validateAttributes(badProtoCi) == 2)
 
     let legacyPascal: Span<u8> = b"mod m\n@CaseIterable\npub enum E { case a }\n"
     expect(SynthCore.validateAttributes(legacyPascal) == 2)

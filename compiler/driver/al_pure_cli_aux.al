@@ -79,7 +79,6 @@ pub struct PureCliAux {
 
     pub static fun isFlag(_ arg: Str) -> bool {
         PureFS.strEquals(arg, "--auto") || PureFS.strEquals(arg, "--single-thread")
-            || PureFS.strEquals(arg, "--allow-legacy-naming")
             || PureCliAux.isOptLevelFlag(arg) || PureCliAux.isFeatureFlag(arg)
     }
 
@@ -340,9 +339,6 @@ pub struct PureCliAux {
     pub static fun parseFeatureFlag(_ arg: Str, curFlags: u32) -> u32 {
         if PureFS.strEquals(arg, "--single-thread") {
             return curFlags | 8
-        }
-        if PureFS.strEquals(arg, "--allow-legacy-naming") {
-            return curFlags | 16
         }
         if PureFS.strEquals(arg, "--certify-rup") {
             return curFlags | 128

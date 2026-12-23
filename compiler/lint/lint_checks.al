@@ -201,6 +201,56 @@ pub struct LintChecks {
         }
         LintChecks.scanTrailingCast(src, tokens, tStart: tStart, tLen: tLen, rhsStart: tStart + tLen + 1)
     }
+
+    private static fun isAllowedMacroDerive(_ src: Span<u8>, _ tok: u64) -> bool
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        isWord(src, tok, expected: 0x656c6261646f43, expectedLength: 7)
+            || (tokenLength(tok) == 10 && tokenOffset(tok) + 10 <= src.count
+            && src[tokenOffset(tok)] == 79 && src[tokenOffset(tok) + 1] == 98
+            && src[tokenOffset(tok) + 2] == 115 && src[tokenOffset(tok) + 9] == 101)
+    }
+
+    private static fun isDeriveAttrHead(_ src: Span<u8>, _ tokens: Span<u64>, at index: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        if index + 3 >= tokens.count || tokenKind(tokens[index]) != 32 || tokenKind(tokens[index + 1]) != 35 {
+            return false
+        }
+        let tok: u64 = tokens[index]
+        let off: usize = tokenOffset(tok)
+        if tokenLength(tok) != 7 || off > src.count || 7 > src.count - off {
+            return false
+        }
+        let pat: Span<u8> = b"@derive"
+        for i in 0..7 {
+            if src[off + i] != pat[i] {
+                return false
+            }
+        }
+        true
+    }
+
+    /// Detects legacy `@derive(...)` naming protocol traits (`Equatable`, `Hashable`, `CaseIterable`, `RawRepresentable`, `OptionSet`).
+    /// Only true layout/wire-format/AST macros (`Codable`, `Observable`) are permitted in `@derive(...)` (lint bit `128`).
+    pub static fun hasRedundantProtocolDerive(_ src: Span<u8>, _ tokens: Span<u64>, at index: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        if !LintChecks.isDeriveAttrHead(src, tokens, at: index) {
+            return false
+        }
+        var j: usize = index + 2
+        for j < tokens.count && tokenKind(tokens[j]) != 36 invariant j >= index + 2 && j <= tokens.count limit 32 {
+            if tokenKind(tokens[j]) == 25 && !LintChecks.isAllowedMacroDerive(src, tokens[j]) {
+                return true
+            }
+            j += 1
+        }
+        false
+    }
 }
 
 test "LintChecks flags snake_case identifiers while exempting discards and ABI hooks" {

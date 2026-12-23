@@ -1,38 +1,16 @@
-/// Protocol-Driven & `@derive` Auto-Synthesizer for `CaseIterable`, `OptionSet`, and `RawRepresentable` (`proven mod`).
+/// Protocol-Driven Auto-Synthesizer for `CaseIterable`, `OptionSet`, and `RawRepresentable` (`proven mod`).
 ///
-/// Synthesizes zero-reflection `extend` methods during `PureDerive` auto-expansion directly from
-/// Swift-style protocol conformances (no `@derive` required!) as well as backward-compatible `@derive(...)`:
-/// - `enum E: CaseIterable` / `@derive(CaseIterable)` -> `caseCount() -> usize`, `caseAt(_ index: usize) -> E`
+/// Synthesizes zero-reflection `extend` methods during `PureDerive` auto-expansion strictly from
+/// Swift-style protocol conformances (zero `@derive` boilerplate):
+/// - `enum E: CaseIterable` -> `caseCount() -> usize`, `caseAt(_ index: usize) -> E`
 /// - `enum E: RawRepresentable` -> `rawValue() -> u32`, `fromRawValue(_ raw: u32) -> E` (unit enums)
-/// - `struct F: OptionSet` / `@derive(OptionSet)` -> `isEmpty()`, `contains`, `union`, `intersection`
+/// - `struct F: OptionSet` -> `isEmpty()`, `contains`, `union`, `intersection`
 proven mod compiler.emit.attr_synth
 
 use compiler.emit.synth_core
 
 /// Stateless source-level `CaseIterable`, `OptionSet`, and `RawRepresentable` synthesizer.
 pub struct AttrSynth {
-    private static fun deriveListHasTrait(_ src: Span<u8>, lp: usize, hi: usize, _ traitName: Span<u8>) -> bool {
-        let rp: usize = SynthCore.findByte(src, from: lp +% 1, hi: hi, ch: ')')
-        if rp >= hi {
-            return false
-        }
-        var p: usize = lp +% 1
-        for p < rp limit 16 {
-            p = SynthCore.skipHorizWs(src, pos0: p, hi: rp)
-            let e: usize = SynthCore.scanIdentEnd(src, pos0: p, hi: rp)
-            if e > p && SynthCore.eqWord(src, lo: p, hi: e, traitName) {
-                return true
-            }
-            p = SynthCore.skipHorizWs(src, pos0: e, hi: rp)
-            if p < rp && src[p] == ',' {
-                p +%= 1
-            } else {
-                break
-            }
-        }
-        false
-    }
-
     private static fun protoListHasTrait(_ src: Span<u8>, colon: usize, ob: usize, _ traitName: Span<u8>) -> bool {
         var i: usize = colon +% 1
         for i < ob limit 128 {
@@ -55,17 +33,8 @@ pub struct AttrSynth {
             || SynthCore.matchAt(src, at: i, hi: end, b"RawRepresentable")
     }
 
-    private static fun hasDeriveSynthAt(_ src: Span<u8>, at i: usize, off: usize, end: usize) -> bool {
-        if src[i] != '@' || !SynthCore.isAtLineStart(src, idx: i, off: off) || !SynthCore.matchAt(src, at: i, hi: end, b"@derive(") {
-            return false
-        }
-        let le: usize = SynthCore.findByte(src, from: i +% 8, hi: end, ch: '\n')
-        AttrSynth.deriveListHasTrait(src, lp: i +% 7, hi: le, b"CaseIterable")
-            || AttrSynth.deriveListHasTrait(src, lp: i +% 7, hi: le, b"OptionSet")
-    }
-
-    /// Fast pre-scan returning `true` iff `src[off..off+len]` contains `@derive(CaseIterable|OptionSet)`
-    /// or a protocol conformance `: CaseIterable` / `: OptionSet` / `: RawRepresentable` in non-comment code.
+    /// Fast pre-scan returning `true` iff `src[off..off+len]` contains a protocol conformance
+    /// `: CaseIterable`, `: OptionSet`, or `: RawRepresentable` in non-comment code.
     pub static fun containsSynthAttr(_ src: Span<u8>, off: usize, len: usize) -> bool {
         if len < 11 || off > src.count || len > src.count -% off {
             return false
@@ -78,8 +47,7 @@ pub struct AttrSynth {
                 i = SynthCore.findByte(src, from: i, hi: end, ch: '\n') +% 1
                 continue
             }
-            if ((b == ':' || b == ',') && src[i +% 1] == ' ' && AttrSynth.hasAnyTargetTraitAt(src, at: i +% 2, end: end))
-                || AttrSynth.hasDeriveSynthAt(src, at: i, off: off, end: end) {
+            if (b == ':' || b == ',') && src[i +% 1] == ' ' && AttrSynth.hasAnyTargetTraitAt(src, at: i +% 2, end: end) {
                 return true
             }
             i +%= 1
@@ -255,7 +223,7 @@ pub struct AttrSynth {
     }
 
     private static fun processEnumHeader(
-        _ src: Span<u8>, kwEnd: usize, le: usize, deriveMask: u32, out: inout Span<u8>, pos: inout Span<usize>
+        _ src: Span<u8>, kwEnd: usize, le: usize, out: inout Span<u8>, pos: inout Span<usize>
     ) -> usize {
         let nStart: usize = SynthCore.skipHorizWs(src, pos0: kwEnd, hi: le)
         let nEnd: usize = SynthCore.scanIdentEnd(src, pos0: nStart, hi: le)
@@ -264,7 +232,7 @@ pub struct AttrSynth {
             return le
         }
         let colon: usize = SynthCore.findByte(src, from: nEnd, hi: ob, ch: ':')
-        let wantCI: bool = (deriveMask & 1) != 0 || (colon < ob && AttrSynth.protoListHasTrait(src, colon: colon, ob: ob, b"CaseIterable"))
+        let wantCI: bool = colon < ob && AttrSynth.protoListHasTrait(src, colon: colon, ob: ob, b"CaseIterable")
         let wantRR: bool = colon < ob && AttrSynth.protoListHasTrait(src, colon: colon, ob: ob, b"RawRepresentable")
         if !wantCI && !wantRR {
             return le
@@ -280,7 +248,7 @@ pub struct AttrSynth {
     }
 
     private static fun processStructHeader(
-        _ src: Span<u8>, kwEnd: usize, le: usize, deriveMask: u32, out: inout Span<u8>, pos: inout Span<usize>
+        _ src: Span<u8>, kwEnd: usize, le: usize, out: inout Span<u8>, pos: inout Span<usize>
     ) {
         let nStart: usize = SynthCore.skipHorizWs(src, pos0: kwEnd, hi: le)
         let nEnd: usize = SynthCore.scanIdentEnd(src, pos0: nStart, hi: le)
@@ -289,18 +257,10 @@ pub struct AttrSynth {
             return
         }
         let colon: usize = SynthCore.findByte(src, from: nEnd, hi: ob, ch: ':')
-        let wantOS: bool = (deriveMask & 2) != 0 || (colon < ob && AttrSynth.protoListHasTrait(src, colon: colon, ob: ob, b"OptionSet"))
+        let wantOS: bool = colon < ob && AttrSynth.protoListHasTrait(src, colon: colon, ob: ob, b"OptionSet")
         if wantOS && AttrSynth.bodyContainsMethod(src, openBrace: ob, closeBrace: SynthCore.findMatchingDelim(src, openIdx: ob, hi: src.count, openCh: '{', closeCh: '}'), b"rawValue:") {
             AttrSynth.emitOptionSetForStruct(src, nStart: nStart, nEnd: nEnd, ob: ob, &out, &pos)
         }
-    }
-
-    private static fun parseDeriveMask(_ src: Span<u8>, p: usize, le: usize) -> u32 {
-        if !SynthCore.matchAt(src, at: p, hi: le, b"@derive(") {
-            return 0
-        }
-        (AttrSynth.deriveListHasTrait(src, lp: p +% 7, hi: le, b"CaseIterable") ? 1 : 0)
-        | (AttrSynth.deriveListHasTrait(src, lp: p +% 7, hi: le, b"OptionSet") ? 2 : 0)
     }
 
     private static fun skipTypeModifiers(_ src: Span<u8>, p0: usize, le: usize) -> usize {
@@ -316,29 +276,20 @@ pub struct AttrSynth {
         q
     }
 
-    /// Synthesizes `CaseIterable`, `RawRepresentable`, and `OptionSet` extensions from protocol conformances & `@derive(...)`.
+    /// Synthesizes `CaseIterable`, `RawRepresentable`, and `OptionSet` extensions from protocol conformances.
     pub static fun synthesizeModule(_ src: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) {
         if !AttrSynth.containsSynthAttr(src, off: 0, len: src.count) {
             return
         }
         var lineStart: usize = 0
-        var pendingMask: u32 = 0
         for lineStart < src.count limit 65_536 {
             let le: usize = SynthCore.findByte(src, from: lineStart, hi: src.count, ch: '\n')
             let p: usize = SynthCore.skipHorizWs(src, pos0: lineStart, hi: le)
-            if p < le && src[p] == '@' {
-                pendingMask |= AttrSynth.parseDeriveMask(src, p: p, le: le)
-            } else {
-                let q: usize = AttrSynth.skipTypeModifiers(src, p0: p, le: le)
-                if SynthCore.matchAt(src, at: q, hi: le, b"enum ") {
-                    let _end: usize = AttrSynth.processEnumHeader(src, kwEnd: q +% 5, le: le, deriveMask: pendingMask, &out, &pos)
-                    pendingMask = 0
-                } else if SynthCore.matchAt(src, at: q, hi: le, b"struct ") {
-                    AttrSynth.processStructHeader(src, kwEnd: q +% 7, le: le, deriveMask: pendingMask, &out, &pos)
-                    pendingMask = 0
-                } else if p < le && !(src[p] == '/' && p +% 1 < le && src[p +% 1] == '/') {
-                    pendingMask = 0
-                }
+            let q: usize = AttrSynth.skipTypeModifiers(src, p0: p, le: le)
+            if SynthCore.matchAt(src, at: q, hi: le, b"enum ") {
+                let _end: usize = AttrSynth.processEnumHeader(src, kwEnd: q +% 5, le: le, &out, &pos)
+            } else if SynthCore.matchAt(src, at: q, hi: le, b"struct ") {
+                AttrSynth.processStructHeader(src, kwEnd: q +% 7, le: le, &out, &pos)
             }
             lineStart = le < src.count ? (le +% 1) : src.count
         }

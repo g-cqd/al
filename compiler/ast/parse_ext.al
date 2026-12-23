@@ -285,12 +285,6 @@ pub struct AstParseExt {
 
     private static fun attrArgFlag(_ src: Span<u8>, _ cur: u64, ak: u32) -> u32 {
         if ak == 1 {
-            if AstArena.tokenMatches(src, cur, b"Equatable") {
-                return 0x1000
-            }
-            if AstArena.tokenMatches(src, cur, b"Hashable") {
-                return 0x2000
-            }
             if AstArena.tokenMatches(src, cur, b"Codable") {
                 return 0x4000
             }
