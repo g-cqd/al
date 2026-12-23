@@ -847,6 +847,17 @@ else
     fail "29. Phase 30 failed: sh42=$out_p30 prof=${out_p30_prof:-}"
 fi
 
+# 30. Phase 31: Beyond-bSOTA 7-field (Octagon Shar 0-trap, 2ms Pre-dlopen seal, binary cap audit, --asm --json, context, --shrink-witness, hardware tbl+movemask64+PMULL JSON)
+SH43="$ROOT/compiler/tests/sh43_phase31_bsota_simd_seal.al"
+if out_p31="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH43" 2>&1)" \
+    && printf '%s' "$out_p31" | grep -q "al-pure-tests:" \
+    && (cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/std/text/json_simd.al" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" verify --auto "$ROOT/std/text/json_simd.al" >/dev/null 2>&1); then
+    ok "30. Phase 31 (Octagon, 2ms Merkle seal, binary cap audit, context, --shrink-witness, NEON tbl+PMULL JSON) passes live!"
+else
+    fail "30. Phase 31 failed: sh43=$out_p31"
+fi
+
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]

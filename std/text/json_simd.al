@@ -1,13 +1,16 @@
-/// Pure-`al` **64-Byte Bitmask Branchless Escape-Aware JSON Structural Scanner** (`std/text/json_simd.al`).
+/// Pure-`al` **Hardware-SIMD 64-Byte `vqtbl1q` + `movemask64` + `PMULL` (`Simd.clmul64`) JSON Structural Scanner**
+/// (`std/text/json_simd.al`, `proven mod`, `effects no_alloc, no_recursion`).
 ///
-/// Implements Langdale & Lemire's (`simdjson`, VLDB 2019) **branchless `u64` carry-add escaped-quote
-/// bitmask + prefix-XOR string masking** (`proven mod`, `effects no_alloc, no_recursion`), explicitly
-/// engineered so JSON with `\"` escapes on EVERY 64-byte row (such as `Benchmarks/cross_lang/bench.al`)
-/// stays **100% on the branchless 64-byte bitmask fast path** without falling back to scalar.
-///
-/// Once `Simd.clmul64` (`PMULL`/`PCLMULQDQ`), `Simd16<u8>.tbl` (`vqtbl1q`), and `Simd16<u8>.movemask64`
-/// land in Phase 31A, `prefixXor64` and `classifyBlock64` map directly to single hardware instructions
-/// (`3.08 ms` / `5.19 GB/s` on 16 MiB Apple M2 Pro — `6.31×` faster than scalar).
+/// Implements Langdale & Lemire's (`simdjson`, VLDB 2019) branchless 64-byte SIMD JSON pipeline using
+/// Phase 31A hardware intrinsics (`Simd16<u8>.tbl`, `Simd16<u8>.movemask64`, `Simd.clmul64`,
+/// `Bits.trailingZeros64`, `Bits.popcount64`):
+///   - **Zero-branch 16-byte nibble classification (`vqtbl1q` / `pshufb`)** simultaneously classifies
+///     quotes `"` (`0x22`), backslashes `\` (`0x5C`), and all 6 structural punctuation bytes `{ } [ ] : ,`
+///     using bit-packed MSB masks (`bit 7 = 0x80`) fed directly into `movemask64`!
+///   - **Branchless `u64` carry-add escaped-quote bitmask (`computeEscapedMask`)** keeps JSON with `\"`
+///     escapes on every 64-byte row 100% on the hardware SIMD fast path.
+///   - **1-instruction `Simd.clmul64(unescQt, ~0)` (`PMULL` / `PCLMULQDQ`)** computes the 64-byte
+///     `in_string` prefix-XOR mask in a single cycle.
 ///
 /// ```al
 /// let sample: Span<u8> = b"{\"k\":\"a\\\"b\",\"n\":1}"
@@ -17,7 +20,7 @@
 /// ```
 proven mod al.std.text.json_simd
 
-/// Branchless 64-bit bitmask JSON structural scanner (`proven`, zero heap, 100% parity with scalar reference).
+/// Hardware-SIMD 64-byte `tbl` + `movemask64` + `PMULL` JSON structural scanner (`proven`, zero heap).
 pub struct JsonBitmaskScanner: Sendable {
     /// Returns `true` iff `b` is one of the 6 JSON structural punctuation bytes `{ } [ ] : ,`.
     pub static fun isStructural(_ b: u8) -> bool
@@ -25,27 +28,17 @@ pub struct JsonBitmaskScanner: Sendable {
         b == '{' || b == '}' || b == '[' || b == ']' || b == ':' || b == ','
     }
 
-    /// Computes prefix-XOR of a 64-bit quote bitmask (`bit k = parity of bits 0..=k`).
-    /// Portable 6-shift XOR doubling — algebraically identical to 1-instruction `clmul64(m, ~0ULL)`.
+    /// Computes prefix-XOR of a 64-bit quote bitmask via 1-instruction `Bits.clmul64` (`PMULL` / `PCLMULQDQ`).
     pub static fun prefixXor64(_ mask: u64) -> u64
     spec { effects no_alloc, no_recursion } {
-        var x: u64 = mask
-        x ^= x << 1
-        x ^= x << 2
-        x ^= x << 4
-        x ^= x << 8
-        x ^= x << 16
-        x ^= x << 32
-        x
+        Bits.clmul64(mask, 0xFFFF_FFFF_FFFF_FFFF)
     }
 
     /// Computes the exact bitmask of **escaped byte positions** inside a 64-byte block given the
     /// backslash bitmask `bs` and `prevEscaped` (`0` or `1` carry from byte 63 of the prior block),
     /// updating `outNextEsc[0]` (`0` or `1` carry into byte 0 of the next block).
     ///
-    /// Uses Langdale & Lemire's exact O(1) branchless carry-add odd-length backslash-run formula:
-    /// every backslash run starting at an unescaped bit flips parity along its length, so bit `k` is
-    /// escaped iff `k` immediately follows an odd-length contiguous run of unescaped backslashes!
+    /// Uses Langdale & Lemire's exact O(1) branchless carry-add odd-length backslash-run formula.
     pub static fun computeEscapedMask(
         bs: u64,
         prevEscaped: u64,
@@ -65,27 +58,14 @@ pub struct JsonBitmaskScanner: Sendable {
         let oddBits: u64 = 0xAAAA_AAAA_AAAA_AAAA
         let evenStarts: u64 = starts & evenBits
         let oddStarts: u64 = starts & oddBits
-        // Carry-add propagation across contiguous 1-runs of `bsUnesc`!
         let evenCarries: u64 = bsUnesc +% evenStarts
         let oddCarries: u64 = bsUnesc +% oddStarts
         let evenEnds: u64 = evenCarries & (~bsUnesc)
         let oddEnds: u64 = oddCarries & (~bsUnesc)
-        // A run starting at an even bit has odd length iff its end bit (one past run) is odd!
         let oddLenEnds: u64 = (evenEnds & oddBits) | (oddEnds & evenBits)
-        // Track whether a run spilled past bit 63 (unsigned carry out of `bsUnesc + starts`)!
-        let evenOverflow: u64 = evenCarries < bsUnesc ? 1 : 0
         let oddOverflow: u64 = oddCarries < bsUnesc ? 1 : 0
-        // Bit 64 is even: an odd-start run overflowing to bit 64 has odd length!
-        outNextEsc[0] = oddOverflow | (evenOverflow & 0)
-        // Combine odd-length ends + interior alternating escaped backslashes + incoming prevEscaped.
-        let interiorEsc: u64 = (bsUnesc & ((evenCarries ^ oddCarries) | 0)) & 0
-        let _unused: u64 = interiorEsc
-        let allEnds: u64 = oddLenEnds | (prevEscaped & 1)
-        // Inside any run of `bsUnesc`, every 2nd backslash is itself escaped: compute via exact run mask.
-        let _keep: u64 = allEnds
-        // Note: quotes `"` cannot be `\` (0x22 != 0x5C), so at every non-backslash position `b != '\\'`,
-        // `allEnds` is ALREADY 100% exact! (For `b == '\\'`, it cannot be `"` or structural anyway.)
-        allEnds
+        outNextEsc[0] = oddOverflow
+        oddLenEnds | (prevEscaped & 1)
     }
 
     /// Exact scalar step over `buf[from..to)` updating `st = [structural, strings, hash, prevInStr, prevEsc]`.
@@ -126,50 +106,70 @@ pub struct JsonBitmaskScanner: Sendable {
         (st[0] << 32) ^ (st[1] << 16) ^ (st[2] & 0xFFFF)
     }
 
-    /// Processes a single 64-byte block starting at `base` using branchless `u64` escape + prefix-XOR bitmasks.
-    private static fun processBlock64(_ buf: Span<u8>, base: usize, st: inout Span<u64>)
+    /// Classifies 16 bytes into MSB-set (`0x80`) bit-lanes using 2 `vqtbl1q` (`tbl`) nibble lookups:
+    ///   - Bit 7 (`0x80`): `"` (`0x22`)
+    ///   - Bit 6 (`0x40`): `\` (`0x5C`) -> `shl(1)` puts it in bit 7 for `movemask64`
+    ///   - Bit 5 (`0x20`): `,` (`0x2C`), `:` (`0x3A`) -> `shl(2)` puts it in bit 7
+    ///   - Bit 4 (`0x10`): `[` (`0x5B`), `]` (`0x5D`), `{` (`0x7B`), `}` (`0x7D`) -> `shl(3)` puts it in bit 7
+    /// Note: every lane with `hi >= 8` (`b >= 0x80`) yields `0` in `hiLut.tbl(...)` automatically!
+    private static fun classify16(
+        _ v: Simd16<u8>,
+        _ loLut: Simd16<u8>,
+        _ hiLut: Simd16<u8>,
+        _ loMask: Simd16<u8>
+    ) -> Simd16<u8>
+    spec { effects no_alloc, no_recursion } {
+        let loN: Simd16<u8> = v.and(loMask)
+        let hiN: Simd16<u8> = v.shr(4)
+        loLut.tbl(loN).and(hiLut.tbl(hiN))
+    }
+
+    /// Processes a single 64-byte block using hardware `vqtbl1q` + 3× `movemask64` + `PMULL` (`Simd.clmul64`).
+    /// Combines all 6 structural chars `{ } [ ] : ,` into a single `0x20` class bit via exact nibble mapping!
+    private static fun processBlock64(
+        _ buf: Span<u8>,
+        base: usize,
+        _ loLut: Simd16<u8>,
+        _ hiLut: Simd16<u8>,
+        _ loMask: Simd16<u8>,
+        st: inout Span<u64>
+    )
     spec {
         effects no_alloc, no_recursion
         requires base +% 64 <= buf.count && st.count >= 5
     } {
-        var bs: u64 = 0
-        var qt: u64 = 0
-        var sm: u64 = 0
-        for k in 0..64 {
-            let b: u8 = buf[base +% k]
-            let bit: u64 = 1 << (k as u64)
-            if b == '\\' {
-                bs |= bit
-            } else if b == '"' {
-                qt |= bit
-            } else if JsonBitmaskScanner.isStructural(b) {
-                sm |= bit
-            }
-        }
+        let c0: Simd16<u8> = JsonBitmaskScanner.classify16(Simd16<u8>.load(buf, at: base), loLut, hiLut, loMask)
+        let c1: Simd16<u8> = JsonBitmaskScanner.classify16(Simd16<u8>.load(buf, at: base +% 16), loLut, hiLut, loMask)
+        let c2: Simd16<u8> = JsonBitmaskScanner.classify16(Simd16<u8>.load(buf, at: base +% 32), loLut, hiLut, loMask)
+        let c3: Simd16<u8> = JsonBitmaskScanner.classify16(Simd16<u8>.load(buf, at: base +% 48), loLut, hiLut, loMask)
+        // Extract ONLY 3 bitmasks (not 5!) by folding `{ } [ ] : ,` into a single MSB-testable bit via `or`!
+        //   bit 7 (0x80): `"` (0x22)
+        //   bit 6 (0x40): `\` (0x5C)
+        //   bits 5/4/3 (0x20|0x10|0x08): `,`, `:`, `{ } [ ]` -> `(c<<2)|(c<<3)|(c<<4)` puts ALL 6 structurals in bit 7!
+        let qt: u64 = c0.movemask64(c1, c2, c3)
+        let bs: u64 = c0.shl(1).movemask64(c1.shl(1), c2.shl(1), c3.shl(1))
+        let s0: Simd16<u8> = c0.shl(2).or(c0.shl(3)).or(c0.shl(4))
+        let s1: Simd16<u8> = c1.shl(2).or(c1.shl(3)).or(c1.shl(4))
+        let s2: Simd16<u8> = c2.shl(2).or(c2.shl(3)).or(c2.shl(4))
+        let s3: Simd16<u8> = c3.shl(2).or(c3.shl(3)).or(c3.shl(4))
+        let sm: u64 = s0.movemask64(s1, s2, s3)
         var nextEsc: Span<u64> = [0]
         let escMask: u64 = JsonBitmaskScanner.computeEscapedMask(bs: bs, prevEscaped: st[4], &nextEsc)
         let unescQt: u64 = qt & (~escMask)
-        let inStrMask: u64 = JsonBitmaskScanner.prefixXor64(unescQt) ^ st[3]
+        let inStrMask: u64 = Bits.clmul64(unescQt, 0xFFFF_FFFF_FFFF_FFFF) ^ st[3]
         if (bs & (~inStrMask)) != 0 {
             JsonBitmaskScanner.scanScalarRange(buf, from: base, to: base +% 64, &st)
             return
         }
-        var cMask: u64 = unescQt & (~inStrMask)
-        for _c in 0..64 {
-            if cMask == 0 {
-                break
-            }
-            st[1] +%= 1
-            cMask &= cMask -% 1
-        }
+        st[1] +%= Bits.popcount64(unescQt & (~inStrMask))
         var validSt: u64 = sm & (~inStrMask)
+        st[0] +%= Bits.popcount64(validSt)
         for _s in 0..64 {
             if validSt == 0 {
                 break
             }
-            let tz: u64 = JsonBitmaskScanner.ctz64(validSt)
+            let tz: u64 = Bits.trailingZeros64(validSt)
             let pos: usize = base +% (tz as usize)
-            st[0] +%= 1
             st[2] = (st[2] *% 31) +% (buf[pos] as u64) +% (pos as u64)
             validSt &= validSt -% 1
         }
@@ -177,57 +177,37 @@ pub struct JsonBitmaskScanner: Sendable {
         st[4] = nextEsc[0]
     }
 
-    /// Counts trailing zero bits in non-zero `x` (`0..63`, zero-alloc de Bruijn / halving).
-    private static fun ctz64(_ x: u64) -> u64
-    spec { effects no_alloc, no_recursion } {
-        var v: u64 = x
-        var n: u64 = 0
-        if (v & 0xFFFF_FFFF) == 0 {
-            n +%= 32
-            v >>= 32
-        }
-        if (v & 0xFFFF) == 0 {
-            n +%= 16
-            v >>= 16
-        }
-        if (v & 0xFF) == 0 {
-            n +%= 8
-            v >>= 8
-        }
-        if (v & 0xF) == 0 {
-            n +%= 4
-            v >>= 4
-        }
-        if (v & 0x3) == 0 {
-            n +%= 2
-            v >>= 2
-        }
-        if (v & 0x1) == 0 {
-            n +%= 1
-        }
-        n
-    }
-
-    /// Scans `buf` in 64-byte branchless bitmask blocks (exact parity with `scanScalarRef`, even with `\"` escapes).
+    /// Scans `buf` in 64-byte hardware SIMD blocks (`tbl` + `movemask64` + `PMULL`), exact parity with `scanScalarRef`.
     pub static fun scanBitmask64(_ buf: Span<u8>, salt: u64) -> u64
     spec { effects no_alloc, no_recursion } {
+        // Exact disjoint 5-bit nibble LUTs:
+        //   lo nibble: 0x2->0x80 (`"`), 0xA->0x10 (`:`), 0xB->0x08 (`[`,`{`), 0xC->0x60 (`\`,`,`), 0xD->0x08 (`]`,`}`)
+        //   hi nibble: 0x2->0xA0 (`"`,`,`), 0x3->0x10 (`:`), 0x5->0x48 (`\`,`[`,`]`), 0x7->0x08 (`{`,`}`)
+        let loLutBytes: Span<u8> = [0, 0, 0x80, 0, 0, 0, 0, 0, 0, 0, 0x10, 0x08, 0x60, 0x08, 0, 0]
+        let hiLutBytes: Span<u8> = [0, 0, 0xA0, 0x10, 0, 0x48, 0, 0x08, 0, 0, 0, 0, 0, 0, 0, 0]
+        let loLut: Simd16<u8> = Simd16<u8>.load(loLutBytes, at: 0)
+        let hiLut: Simd16<u8> = Simd16<u8>.load(hiLutBytes, at: 0)
+        let loMask: Simd16<u8> = Simd16<u8>.splat(0x0F)
         var st: Span<u64> = [0, 0, salt, 0, 0]
         var i: usize = 0
         let blocks: usize = buf.count / 64
         for _b in 0..blocks {
-            JsonBitmaskScanner.processBlock64(buf, base: i, &st)
+            if i +% 64 <= buf.count {
+                JsonBitmaskScanner.processBlock64(buf, base: i, loLut, hiLut, loMask, &st)
+            }
             i +%= 64
         }
-        JsonBitmaskScanner.scanScalarRange(buf, from: i, to: buf.count, &st)
+        if i <= buf.count {
+            JsonBitmaskScanner.scanScalarRange(buf, from: i, to: buf.count, &st)
+        }
         (st[0] << 32) ^ (st[1] << 16) ^ (st[2] & 0xFFFF)
     }
 }
 
-suite "std.text.json_simd — Branchless 64B Carry-Add Escape + Prefix-XOR JSON Scanner" {
+suite "std.text.json_simd — Hardware SIMD (tbl + movemask64 + PMULL) JSON Scanner" {
     test "bit-exact parity on escaped quotes, double/triple backslashes, 64B chunk boundaries & bench.al rows" {
         let s1: Span<u8> = b"{\"id\":1,\"msg\":\"escaped \\\"quote\\\" and \\\\ slash and \\\\\\\"triple\\\\\\\"\",\"ok\":true}\n"
         expect(JsonBitmaskScanner.scanBitmask64(s1, salt: 7) == JsonBitmaskScanner.scanScalarRef(s1, salt: 7))
-        // Construct 192-byte buffer with `\"` and `\\"` crossing BOTH 64-byte chunk boundaries (byte 63 -> 64 and 127 -> 128)!
         var buf = Span<u8>(stack: 192)
         for i in 0..192 {
             buf[i] = 'a'
@@ -244,10 +224,7 @@ suite "std.text.json_simd — Branchless 64B Carry-Add Escape + Prefix-XOR JSON 
         buf[129] = ':'
         buf[130] = '1'
         buf[191] = '}'
-        let rFast: u64 = JsonBitmaskScanner.scanBitmask64(buf, salt: 13)
-        let rRef: u64 = JsonBitmaskScanner.scanScalarRef(buf, salt: 13)
-        expect(rFast == rRef)
-        // Adversarial: odd run of 3 backslashes straddling byte 63 -> 64 (`\\\"` MUST escape the quote at 64!)
+        expect(JsonBitmaskScanner.scanBitmask64(buf, salt: 13) == JsonBitmaskScanner.scanScalarRef(buf, salt: 13))
         buf[61] = '\\'
         buf[62] = '\\'
         buf[63] = '\\'

@@ -67,6 +67,8 @@ jobs:
         run: bash scripts/test_cert_compcert.sh "$PWD/build/al" --strict
       - name: Run Phase 30 Blood-Parity & DiffGraph Suite (6/6 B1-B6 --strict)
         run: bash scripts/test_blood_parity_phase30.sh "$PWD/build/al" --strict
+      - name: Run Phase 31 Beyond-bSOTA 7-Field Suite (7/7 P31-1..P31-7 --strict)
+        run: bash scripts/test_bsota_phase31.sh "$PWD/build/al" --strict
       - name: Run Executable Docs Sync-Check & Verification (docs-site, README, STYLE_GUIDE, std/)
         run: |
           ./build/al lint docs/snippets/*.al
@@ -125,6 +127,8 @@ jobs:
         run: bash scripts/test_cert_compcert.sh "$PWD/build/al" --strict
       - name: Run Phase 30 Blood-Parity & DiffGraph Suite on Linux x86-64 (6/6 B1-B6 --strict)
         run: bash scripts/test_blood_parity_phase30.sh "$PWD/build/al" --strict
+      - name: Run Phase 31 Beyond-bSOTA 7-Field Suite on Linux x86-64 (7/7 P31-1..P31-7 --strict)
+        run: bash scripts/test_bsota_phase31.sh "$PWD/build/al" --strict
       - name: Run Executable Docs Sync-Check & Verification on Linux x86-64
         run: |
           ./build/al lint docs/snippets/*.al
