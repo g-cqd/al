@@ -66,6 +66,7 @@ pub struct LlvmTy {
     pub static let i32Ty: LlvmTy = LlvmTy(id: 4)
     pub static let i64Ty: LlvmTy = LlvmTy(id: 5)
     pub static let ptrTy: LlvmTy = LlvmTy(id: 6)
+    pub static let f64Ty: LlvmTy = LlvmTy(id: 19)
 
     pub static fun fromIdentifier(_ raw: u32) -> LlvmTy { LlvmTy(id: raw) }
     pub static fun isEquals(_ a: LlvmTy, _ b: LlvmTy) -> bool { a.id == b.id }
@@ -338,6 +339,7 @@ pub struct LlvmOp {
     pub static let subOp: LlvmOp = LlvmOp(code: 6)
     pub static let mulOp: LlvmOp = LlvmOp(code: 7)
     pub static let icmpEqOp: LlvmOp = LlvmOp(code: 15)
+    pub static let icmpNeOp: LlvmOp = LlvmOp(code: 16)
 
     pub static fun fromCode(_ raw: u32) -> LlvmOp { LlvmOp(code: raw) }
     pub static fun isCmp(_ op: LlvmOp) -> bool {

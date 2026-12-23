@@ -8,6 +8,7 @@ proven mod compiler.emit.llvm_expr_emit2
 use compiler.ast.arena
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_cf_emit
+use compiler.emit.llvm_computed
 use compiler.emit.llvm_expr_p1
 use compiler.emit.llvm_expr_p2
 use compiler.emit.llvm_expr_p3
@@ -70,26 +71,9 @@ pub struct LlvmExprEmit2 {
         LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmExprP3.synthHeapToken(isMapped: isMapped, styId: ty.id), ar, at, argc: 1, returnType: ty)
     }
 
-    /// Pushes parameter owner token into `bst[21]` (when in same file) for call-argument leading-dot sugar.
-    pub static fun pushCallArgOwner(
-        _ syms: Span<u64>, symIdx: u32, argIdx: usize, bst: inout Span<u32>
-    ) -> u32 {
-        let prev: u32 = bst.count >= 22 ? bst[21] : 0xFFFF_FFFF
-        if bst.count < 22 || symIdx == 0xFFFF_FFFF {
-            return prev
-        }
-        let fnKey: u64 = SemaTable.symbolKey(syms, symIdx)
-        if fnKey == 0 {
-            return prev
-        }
-        let epSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.paramEnumPrefixKey(fnKey, argIdx))
-        if epSym != 0xFFFF_FFFF && SemaTable.symbolFileIdentifier(syms, epSym) == bst[78] {
-            let ot: u32 = SemaTable.symbolOwnerToken(syms, epSym)
-            if ot != 0xFFFF_FFFF {
-                bst[21] = ot
-            }
-        }
-        prev
+    /// Delegates call-argument expected-owner push (same-file token or cross-module 64-bit prefix) to `LlvmComputedOps`.
+    pub static fun pushCallArgOwner(_ syms: Span<u64>, symIdx: u32, argIdx: usize, saved: inout Span<u32>, bst: inout Span<u32>) {
+        LlvmComputedOps.pushCallArgOwner(syms, symIdx: symIdx, argIdx: argIdx, &saved, &bst)
     }
 
     /// Pushes assignment LHS variable owner token into `bst[21]` for contextual leading-dot sugar.
@@ -227,6 +211,10 @@ pub struct LlvmExprEmit2 {
     }
 
     private static fun tryEmitPcoBinOp(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, op: u32, node: u32, l: LlvmVal, r: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        let nirEq: LlvmVal = LlvmComputedOps.tryEmitNominalIrEq(op: op, l: l, r: r, &ir, &bst)
+        if nirEq.ty.id != 0 {
+            return nirEq
+        }
         let isCt: bool = bst.count >= 82 && bst[81] != 0
         let egV: LlvmVal = LlvmPco.tryFoldEgraphIdentity(src, tokens, ast, op: op, node: node, l: l, r: r, isCtFn: isCt, &ir, &bst)
         if egV.ty.id != 0 {
@@ -276,14 +264,10 @@ pub struct LlvmExprEmit2 {
     }
 
     /// Delegates `stringSpanConst` emission to `LlvmCfEmit`.
-    pub static fun emitStringSpanLit(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, initializeN: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        LlvmCfEmit.emitStringSpanLit(src, tokens, ast, initializeN: initializeN, &ir, &bst)
-    }
+    pub static fun emitStringSpanLit(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, initializeN: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.emitStringSpanLit(src, tokens, ast, initializeN: initializeN, &ir, &bst) }
 
     /// Delegates string constant atom emission to `LlvmCfEmit`.
-    pub static fun emitStringConstAtom(_ ast: Span<u32>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        LlvmCfEmit.emitStringConstAtom(ast, node: node, &ir, &bst)
-    }
+    pub static fun emitStringConstAtom(_ ast: Span<u32>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.emitStringConstAtom(ast, node: node, &ir, &bst) }
 
     /// Delegates character literal atom emission to `LlvmCfEmit`.
     pub static fun emitCharConstAtom(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {

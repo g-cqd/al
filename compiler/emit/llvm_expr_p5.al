@@ -435,32 +435,42 @@ pub struct LlvmExprP5 {
         s == 0xFFFF_FFFF || SemaTable.symbolFlags(syms, s) == 0x80
     }
 
-    /// Pushes comparison peer's owner type into `bst[21]` (saving prior value) for `m == .factory(...)` / `.prop == m`.
+    /// Saves `(bst[21], bst[239], bst[240])` into `saved[0..3]` and pushes comparison peer's owner type/prefix for `expr == .member`.
     pub static fun pushBinaryPeerOwner(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>,
-        op: u32, peerNode: u32, bst: inout Span<u32>
-    ) -> u32 {
-        let prev: u32 = bst.count >= 22 ? bst[21] : 0xFFFF_FFFF
-        if bst.count < 22 || (op != 48 && op != 49) {
-            return prev
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
+        op: u32, peerNode: u32, saved: inout Span<u32>, bst: inout Span<u32>
+    ) {
+        saved[0] = bst.count >= 22 ? bst[21] : 0xFFFF_FFFF
+        saved[1] = bst.count >= 241 ? bst[239] : 0
+        saved[2] = bst.count >= 241 ? bst[240] : 0
+        if bst.count < 22 || !LlvmComputedOps.isComparisonOp(op) {
+            return
         }
-        if AstArena.nodeKind(ast, peerNode) == AstKind.ident() && AstArena.nodeAux(ast, peerNode) == 0 {
-            let po: u32 = LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, peerNode), lvars, bst)
-            if po != 0xFFFF_FFFF {
-                bst[21] = po
+        let po: u32 = LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: peerNode, depth: 0)
+        if po != 0xFFFF_FFFF {
+            bst[21] = po
+            if bst.count >= 241 {
+                bst[239] = 0
+                bst[240] = 0
             }
+            return
         }
-        prev
+        let pref: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: peerNode, depth: 0)
+        if pref != 0 && bst.count >= 241 {
+            bst[21] = 0xFFFF_FFFF
+            bst[239] = (pref & 0xFFFF_FFFF) as u32
+            bst[240] = (pref >> 32) as u32
+        }
     }
 
-    /// Restores `bst[21] = prev` and pushes comparison peer's owner type into `bst[21]`.
-    pub static fun restoreAndPushPeer(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>,
-        prev: u32, op: u32, peerNode: u32, bst: inout Span<u32>
-    ) -> u32 {
+    /// Restores `(bst[21], bst[239], bst[240])` from `saved[0..3]`.
+    pub static fun restoreBinaryPeerOwner(_ saved: Span<u32>, bst: inout Span<u32>) {
         if bst.count >= 22 {
-            bst[21] = prev
+            bst[21] = saved[0]
         }
-        LlvmExprP5.pushBinaryPeerOwner(src, tokens, ast, lvars, op: op, peerNode: peerNode, &bst)
+        if bst.count >= 241 {
+            bst[239] = saved[1]
+            bst[240] = saved[2]
+        }
     }
 }

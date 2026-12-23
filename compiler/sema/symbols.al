@@ -28,6 +28,7 @@ pub struct SemaTable {
     pub static fun paramLabelHash16(_ src: Span<u8>, _ tokens: Span<u64>, lblTok: u32) -> u32 { SemaMeta.paramLabelHash16(src, tokens, lblTok: lblTok) }
     pub static fun isEnumOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, ownerToken: u32) -> bool { SemaMeta.isEnumOwner(src, tokens, syms, symCount: symCount, ownerToken: ownerToken) }
     pub static fun defaultFactoryKey(_ fnKey: u64, _ defSlot: usize) -> u64 { SemaDefaults.defaultFactoryKey(fnKey, defSlot) }
+    pub static fun opMethodHashFromPrefix(ownerPrefix: u64, opCode: u32) -> u64 { SemaDefaults.opMethodHashFromPrefix(ownerPrefix: ownerPrefix, opCode: opCode) }
     pub static fun opMethodHash(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, opCode: u32) -> u64 { SemaDefaults.opMethodHash(src, tokens, ownerToken: ownerToken, opCode: opCode) }
     pub static fun paramLabelsHash16(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, pOffset: usize, pCount: usize) -> u32 { SemaDefaults.paramLabelsHash16(src, tokens, ast, extra, pOffset: pOffset, pCount: pCount) }
     pub static fun callArgLabelsHash16(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, argOffset: usize, argc: usize) -> u32 { SemaDefaults.callArgLabelsHash16(src, tokens, ast, extra, argOffset: argOffset, argc: argc) }

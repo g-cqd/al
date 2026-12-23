@@ -70,13 +70,37 @@ pub struct LlvmExprP1 {
         obj
     }
 
+    private static fun tryLowerExpectedByPrefix(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symbolCount: u32, etok: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let expPref: u64 = bst.count >= 241 ? ((bst[239] as u64) | ((bst[240] as u64) << 32)) : 0
+        if expPref == 0 {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        let sgKey: u64 = LlvmComputedOps.getterKey(src, tokens, ownerPrefix: expPref, nameToken: etok, isStatic: true)
+        let sg: u32 = LlvmComputedOps.getterSymbol(syms, symbolCount: symbolCount, key: sgKey)
+        if sg != 0xFFFF_FFFF {
+            return LlvmComputedOps.emitStaticGetter(&ir, &bst, &cpool, syms, sym: sg, key: sgKey)
+        }
+        let scKey: u64 = SemaTable.qualHashFromPrefix(expPref, src, tokens, nameToken: etok)
+        let scoped: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, scKey)
+        if scoped != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, scoped) == 0x80 {
+            return LlvmExprP1.buildEnumTagVal(syms, symIdx: scoped, &ir, &bst)
+        }
+        if scoped != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, scoped) {
+            return LlvmComputedOps.emitHashedConst(&ir, &bst, &cpool, syms, sym: scoped, key: scKey)
+        }
+        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
     pub static fun tryLowerExpectedEnum(
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symbolCount: u32, etok: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let expOwner: u32 = bst.count >= 22 ? bst[21] : 0xFFFF_FFFF
         if expOwner == 0xFFFF_FFFF {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+            return LlvmExprP1.tryLowerExpectedByPrefix(src, tokens, syms, symbolCount: symbolCount, etok: etok, &ir, &bst, &cpool)
         }
         let sgKey: u64 = LlvmComputedOps.getterKey(src, tokens, ownerPrefix: SemaTable.ownerPrefixHash(src, tokens, ownerToken: expOwner), nameToken: etok, isStatic: true)
         let sg: u32 = LlvmComputedOps.getterSymbol(syms, symbolCount: symbolCount, key: sgKey)
@@ -202,11 +226,12 @@ pub struct LlvmExprP1 {
         let ck: u32 = AstArena.nodeKind(ast, callee)
         let ctok: u32 = AstArena.nodeToken(ast, callee)
         if ck == AstKind.ident() && LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: callee, nameToken: ctok) {
-            let s0: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ctok))
+            let effTok: u32 = LlvmExprP1.resolveSelfType(src, tokens, bst, tok: ctok)
+            let s0: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: effTok))
             if s0 != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, s0) != 0x20 {
                 return SemaTable.symbolReturnOwnerHash(syms, s0)
             }
-            return SemaTable.ownerPrefixHash(src, tokens, ownerToken: ctok)
+            return SemaTable.ownerPrefixHash(src, tokens, ownerToken: effTok)
         }
         let rPfx: u64 = ck == AstKind.member()
         ? LlvmExprP1.inferMemberBasePrefix(src, tokens, ast, extra, syms, lvars, bst, recvN: AstArena.nodeA(ast, callee), depth: depth +% 1)
@@ -236,11 +261,26 @@ pub struct LlvmExprP1 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>,
         recvN: u32, depth: u32
     ) -> u64 {
-        let btok: u32 = AstArena.nodeToken(ast, recvN)
-        if LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: recvN, nameToken: btok) {
-            return SemaTable.ownerPrefixHash(src, tokens, ownerToken: btok)
+        let rawTok: u32 = AstArena.nodeToken(ast, recvN)
+        if LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: recvN, nameToken: rawTok) {
+            return SemaTable.ownerPrefixHash(src, tokens, ownerToken: LlvmExprP1.resolveSelfType(src, tokens, bst, tok: rawTok))
         }
         LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: recvN, depth: depth)
+    }
+
+    private static fun inferMemberReturnPrefix(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, _ bst: Span<u32>, bPfx: u64, mtok: u32
+    ) -> u64 {
+        let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHashFromPrefix(bPfx, src, tokens, nameToken: mtok))
+        if fs != 0xFFFF_FFFF {
+            return SemaTable.symbolReturnOwnerHash(syms, fs)
+        }
+        let sg: u32 = LlvmComputedOps.getterSymbol(syms, symbolCount: bst[25], key: LlvmComputedOps.getterKey(src, tokens, ownerPrefix: bPfx, nameToken: mtok, isStatic: true))
+        if sg != 0xFFFF_FFFF {
+            return SemaTable.symbolReturnOwnerHash(syms, sg)
+        }
+        let ig: u32 = LlvmComputedOps.getterSymbol(syms, symbolCount: bst[25], key: LlvmComputedOps.getterKey(src, tokens, ownerPrefix: bPfx, nameToken: mtok, isStatic: false))
+        ig != 0xFFFF_FFFF ? SemaTable.symbolReturnOwnerHash(syms, ig) : 0
     }
 
     pub static fun inferExprOwnerPrefix(
@@ -267,13 +307,8 @@ pub struct LlvmExprP1 {
             return LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeA(ast, exprNode), depth: depth +% 1)
         }
         if k == AstKind.member() {
-            let baseN: u32 = AstArena.nodeA(ast, exprNode)
-            let bPfx: u64 = LlvmExprP1.inferMemberBasePrefix(src, tokens, ast, extra, syms, lvars, bst, recvN: baseN, depth: depth +% 1)
-            if bPfx == 0 {
-                return 0
-            }
-            let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHashFromPrefix(bPfx, src, tokens, nameToken: AstArena.nodeToken(ast, exprNode)))
-            return fs != 0xFFFF_FFFF ? SemaTable.symbolReturnOwnerHash(syms, fs) : 0
+            let bPfx: u64 = LlvmExprP1.inferMemberBasePrefix(src, tokens, ast, extra, syms, lvars, bst, recvN: AstArena.nodeA(ast, exprNode), depth: depth +% 1)
+            return bPfx != 0 ? LlvmExprP1.inferMemberReturnPrefix(src, tokens, syms, bst, bPfx: bPfx, mtok: AstArena.nodeToken(ast, exprNode)) : 0
         }
         0
     }

@@ -117,6 +117,10 @@ pub struct AttrSynth {
     private static fun bodyContainsMethod(_ src: Span<u8>, openBrace: usize, closeBrace: usize, _ needle: Span<u8>) -> bool {
         var i: usize = openBrace
         for i +% needle.count <= closeBrace limit 8192 {
+            if src[i] == '/' && i +% 1 < closeBrace && src[i +% 1] == '/' {
+                i = SynthCore.findByte(src, from: i +% 2, hi: closeBrace, ch: '\n') +% 1
+                continue
+            }
             if SynthCore.matchAt(src, at: i, hi: closeBrace, needle) {
                 return true
             }
@@ -209,7 +213,8 @@ pub struct AttrSynth {
             return
         }
         let cb: usize = SynthCore.findMatchingDelim(src, openIdx: ob, hi: src.count, openCh: '{', closeCh: '}')
-        let hasIsEmpty: bool = AttrSynth.bodyContainsMethod(src, openBrace: ob, closeBrace: cb, b"isEmpty")
+        let hasIsEmpty: bool = AttrSynth.bodyContainsMethod(src, openBrace: ob, closeBrace: cb, b"fun isEmpty(")
+            || AttrSynth.bodyContainsMethod(src, openBrace: ob, closeBrace: cb, b"var isEmpty:")
         let hasContains: bool = AttrSynth.bodyContainsMethod(src, openBrace: ob, closeBrace: cb, b"fun contains(")
         let hasUnion: bool = AttrSynth.bodyContainsMethod(src, openBrace: ob, closeBrace: cb, b"fun union(")
         let hasInter: bool = AttrSynth.bodyContainsMethod(src, openBrace: ob, closeBrace: cb, b"fun intersection(")

@@ -270,7 +270,7 @@ pub struct LlvmLvar {
         if paux >= 2 {
             return ownerToken
         }
-        if pty.id == 13 || pty.id == 4 || (paux == 1 && pty.id == 6) {
+        if pty.id == 13 || pty.id == 4 || (pty.id >= 10 && pty.id <= 12) || (paux == 1 && pty.id == 6) {
             return AstArena.nodeToken(ast, AstArena.nodeA(ast, pn))
         }
         if pty.id == 27 {

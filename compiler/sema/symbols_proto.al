@@ -267,7 +267,7 @@ pub struct SemaProto {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         retTypeNode: u32, bodyNode: u32, returnType: u32, ownerToken: u32
     ) -> u64 {
-        if returnType != SemaTy.typeUser() || retTypeNode == 0 {
+        if returnType < 13 || returnType > 16 || retTypeNode == 0 {
             return 0
         }
         if (AstArena.nodeAux(ast, retTypeNode) & 512) != 0 {

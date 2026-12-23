@@ -234,11 +234,10 @@ pub struct LlvmExprLower {
                 return cs
             }
         }
-        let prevArgO: u32 = LlvmExprEmit2.pushCallArgOwner(syms, symIdx: callMeta[0], argIdx: callMeta[3] as usize, &bst)
+        var savedArgO = Span<u32>(stack: 3)
+        LlvmExprEmit2.pushCallArgOwner(syms, symIdx: callMeta[0], argIdx: callMeta[3] as usize, &savedArgO, &bst)
         let rawV: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, argNode, &ir, &bst, &cpool)
-        if bst.count >= 22 {
-            bst[21] = prevArgO
-        }
+        LlvmExprP5.restoreBinaryPeerOwner(savedArgO, &bst)
         let target: LlvmTy = LlvmExprP4.expectedArgumentType(src, tokens, syms, symbolIndex: callMeta[0], rtKind: callMeta[1], mtok: callMeta[2], argumentIndex: callMeta[3] as usize, fallbackIdentifier: rawV.ty.id)
         LlvmExprP4.coerceCallArgVal(exp: LlvmTy.fromIdentifier(preK[1]), target: target, rawV: rawV, isMutArg: (AstArena.nodeAux(ast, argWrap) & 1) != 0, &ir, &bst, &cpool)
     }
@@ -372,13 +371,13 @@ pub struct LlvmExprLower {
         }
         let lhsN: u32 = AstArena.nodeA(ast, node)
         let rhsN: u32 = AstArena.nodeB(ast, node)
-        let prevL: u32 = LlvmExprP5.pushBinaryPeerOwner(src, tokens, ast, lvars, op: op, peerNode: rhsN, &bst)
+        var saved = Span<u32>(stack: 3)
+        LlvmExprP5.pushBinaryPeerOwner(src, tokens, ast, extra, syms, lvars, op: op, peerNode: rhsN, &saved, &bst)
         let lRaw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, lhsN, &ir, &bst, &cpool)
-        let prevR: u32 = LlvmExprP5.restoreAndPushPeer(src, tokens, ast, lvars, prev: prevL, op: op, peerNode: lhsN, &bst)
+        LlvmExprP5.restoreBinaryPeerOwner(saved, &bst)
+        LlvmExprP5.pushBinaryPeerOwner(src, tokens, ast, extra, syms, lvars, op: op, peerNode: lhsN, &saved, &bst)
         let rRaw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, rhsN, &ir, &bst, &cpool)
-        if bst.count >= 22 {
-            bst[21] = prevR
-        }
+        LlvmExprP5.restoreBinaryPeerOwner(saved, &bst)
         LlvmExprEmit2.finishBinaryOp(src, tokens, ast, extra, syms, lvars, node: node, lRaw: lRaw, rRaw: rRaw, &ir, &bst, &cpool)
     }
 

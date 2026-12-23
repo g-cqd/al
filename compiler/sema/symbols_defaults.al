@@ -398,6 +398,22 @@ pub struct SemaDefaults {
         out[1] = hi
     }
 
+    /// Computes FNV-1a hash of `Owner.op_<code>` (`1..6`) or `Owner.subscript_{get,set}` (`7..8`) from an `Owner.` prefix hash.
+    pub static fun opMethodHashFromPrefix(ownerPrefix: u64, opCode: u32) -> u64 {
+        var h: u64 = ownerPrefix != 0 ? ownerPrefix : 14_695_981_039_346_656_037
+        if opCode == 7 || opCode == 8 {
+            let nm: Span<u8> = opCode == 7 ? b"subscript_get" : b"subscript_set"
+            for i in 0..13 {
+                h = (h ^ (nm[i] as u64)) *% 1_099_511_628_211
+            }
+            return h
+        }
+        h = (h ^ 111) *% 1_099_511_628_211
+        h = (h ^ 112) *% 1_099_511_628_211
+        h = (h ^ 95) *% 1_099_511_628_211
+        (h ^ ((48 +% (opCode & 7)) as u64)) *% 1_099_511_628_211
+    }
+
     /// Computes FNV-1a hash of `Owner.op_<code>` (`1..6`) or `Owner.subscript_{get,set}` (`7..8`).
     pub static fun opMethodHash(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, opCode: u32) -> u64 {
         var h: u64 = 14_695_981_039_346_656_037
@@ -412,18 +428,7 @@ pub struct SemaDefaults {
             }
             h = (h ^ 0x2E) *% 1_099_511_628_211
         }
-        if opCode == 7 || opCode == 8 {
-            let nm: Span<u8> = opCode == 7 ? b"subscript_get" : b"subscript_set"
-            for i in 0..13 {
-                h = (h ^ (nm[i] as u64)) *% 1_099_511_628_211
-            }
-            return h
-        }
-        // Hash ".op_<opCode>"
-        h = (h ^ 111) *% 1_099_511_628_211
-        h = (h ^ 112) *% 1_099_511_628_211
-        h = (h ^ 95) *% 1_099_511_628_211
-        (h ^ ((48 +% (opCode & 7)) as u64)) *% 1_099_511_628_211
+        SemaDefaults.opMethodHashFromPrefix(ownerPrefix: h, opCode: opCode)
     }
 
     pub static fun overloadTag(pCount: u32, allLblHash: u32) -> u32 {

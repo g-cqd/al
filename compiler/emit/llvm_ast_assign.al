@@ -267,7 +267,7 @@ pub struct LlvmAstAssign {
     }
 
     pub static fun resolveLocalOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, typeN: u32, initializeN: u32, ty: LlvmTy, otokPre: u32) -> u32 {
-        if ty.id == 13 {
+        if ty.id == 13 || LlvmComputedOps.isNominalIrTy(ty.id) {
             return otokPre != 0xFFFF_FFFF ? otokPre : LlvmAstAssign.resolveInitOwner(src, tokens, ast, typeN: typeN, initializeN: initializeN)
         }
         if ty.id == 27 {
@@ -309,7 +309,7 @@ pub struct LlvmAstAssign {
     ) {
         let typeN: u32 = AstArena.nodeA(ast, node)
         let initializeN: u32 = AstArena.nodeB(ast, node)
-        let otokPre: u32 = (declarationType.id == 13 || (declarationType.id == 4 && typeN != 0))
+        let otokPre: u32 = (declarationType.id == 13 || LlvmComputedOps.isNominalIrTy(declarationType.id) || (declarationType.id == 4 && typeN != 0))
         ? LlvmAstAssign.resolveInitOwner(src, tokens, ast, typeN: typeN, initializeN: initializeN)
         : 0xFFFF_FFFF
         let _clrAlloc: u32 = LlvmRaii.takeSpanAlloc(&bst)

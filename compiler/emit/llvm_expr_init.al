@@ -16,6 +16,7 @@ use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_call
 use compiler.emit.llvm_lower_expr
 use compiler.emit.llvm_str_ops
+use compiler.emit.llvm_synth_tok
 use compiler.emit.string_decode
 use compiler.sema.symbols
 
@@ -62,10 +63,10 @@ pub struct LlvmExprInit {
         var tokOut = Span<u32>(stack: 2)
         var symIdx: u32 = 0xFFFF_FFFF
         if isBool {
-            symIdx = SemaTable.lookup(syms, symbolCount: bst[25], LlvmExprP2.initLiteralCtorHashByKind(src, tokens, ownerToken: ownerToken, litKind: 2))
-            tokOut[0] = LlvmExprP2.initLiteralSynthTokByKind(litKind: 2)
+            symIdx = SemaTable.lookup(syms, symbolCount: bst[25], LlvmSynthTok.initLiteralCtorHashByKind(src, tokens, ownerToken: ownerToken, litKind: 2))
+            tokOut[0] = LlvmSynthTok.initLiteralSynthTokByKind(litKind: 2)
         } else {
-            symIdx = LlvmExprP2.lookupLiteralCtor(src, tokens, syms, symCount: bst[25], ownerToken: ownerToken, isArray: isArr, &tokOut)
+            symIdx = LlvmSynthTok.lookupLiteralCtor(src, tokens, syms, symCount: bst[25], ownerToken: ownerToken, isArray: isArr, &tokOut)
         }
         if symIdx == 0xFFFF_FFFF {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType())

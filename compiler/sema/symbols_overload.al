@@ -161,7 +161,7 @@ pub struct SemaOverload {
     pub static fun resolveReturnOwnerPrefix(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, retTypeNode: u32, returnType: u32, ownerToken: u32
     ) -> u64 {
-        if returnType != SemaTy.typeUser() || retTypeNode == 0 {
+        if returnType < 13 || returnType > 16 || retTypeNode == 0 {
             return 0
         }
         let rt: u32 = AstArena.nodeToken(ast, retTypeNode)
@@ -243,7 +243,7 @@ pub struct SemaOverload {
         if (sc & 0x1_0000_0000) != 0 {
             meta9 = meta9 | ((1 as u64) << 32)
         }
-        if returnType == SemaTy.typeUser() && retTypeNode != 0 {
+        if returnType >= 13 && returnType <= 16 && retTypeNode != 0 {
             let rt: u32 = AstArena.nodeToken(ast, retTypeNode)
             let effRt: u32 = ((rt as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[rt as usize], 0x666C6553, len: 4)) ? ownerToken : rt
             syms[sbase +% 8] = (effRt as u64) | ((meta[2] as u64) << 32)
@@ -276,7 +276,8 @@ pub struct SemaOverload {
             if ptn != 0 {
                 let ptok: u32 = AstArena.nodeToken(ast, ptn)
                 let isEn: bool = SemaMeta.isEnumOwner(src, tokens, syms, symCount: symbolState[0], ownerToken: ptok)
-                let isSt: bool = !isEn && SemaMeta.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolState[0], ptn) == SemaTy.typeUser()
+                let pty: u32 = SemaMeta.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolState[0], ptn)
+                let isSt: bool = !isEn && pty >= 13 && pty <= 16
                 if isEn || isSt {
                     let epKey: u64 = SemaOverload.paramEnumPrefixKey(fnKey, i)
                     let prefH: u64 = SemaMeta.ownerPrefixHash(src, tokens, ownerToken: ptok)

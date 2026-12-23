@@ -86,6 +86,91 @@ pub struct LlvmComputedOps {
         at[1] = nv.ty.id
         let _r: LlvmVal = LlvmComputedOps.hashedCall(&ir, &bst, &cpool, key: setKey, ar, at, argc: 2, returnType: LlvmTy.voidType())
     }
+
+    /// Calls a zero-arg `static let` constant registered under `key` via hashed-callee dispatch (cross-module safe).
+    pub static fun emitHashedConst(ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, _ syms: Span<u64>, sym: u32, key: u64) -> LlvmVal {
+        var ar = Span<u32>(stack: 1)
+        var at = Span<u32>(stack: 1)
+        let rty = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, sym))
+        let effTy: LlvmTy = rty.id == 13 ? LlvmTy.fromIdentifier(SemaTable.symbolCompactReturnTyId(syms, symCount: bst[25], sym)) : rty
+        LlvmObjOps.unpackCompactToObj(&ir, &bst, LlvmComputedOps.hashedCall(&ir, &bst, &cpool, key: key, ar, at, argc: 0, returnType: effTy))
+    }
+
+    /// Calls a binary struct operator (`opH`) via hashed-callee dispatch when no local owner token exists.
+    pub static fun emitHashedStructOp(
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, _ syms: Span<u64>,
+        opH: u64, opCode: u32, first: LlvmVal, second: LlvmVal, negate: bool
+    ) -> LlvmVal {
+        let s: u32 = SemaTable.lookup(syms, symbolCount: bst[25], opH)
+        let rty: LlvmTy = s != 0xFFFF_FFFF
+        ? LlvmTy.fromSema(SemaTable.symbolReturnType(syms, s))
+        : (opCode <= 2 ? LlvmTy.i1() : LlvmTy.userObject())
+        let effTy: LlvmTy = (s != 0xFFFF_FFFF && rty.id == 13) ? LlvmTy.fromIdentifier(SemaTable.symbolCompactReturnTyId(syms, symCount: bst[25], s)) : rty
+        let fVal: LlvmVal = (s != 0xFFFF_FFFF && LlvmTy.fromSema(SemaTable.symbolParameterType(syms, s, 0)).id == 6) ? LlvmObjOps.ensureObjPtr(first, &ir, &bst) : first
+        var ar = Span<u32>(stack: 2)
+        var at = Span<u32>(stack: 2)
+        ar[0] = fVal.reg
+        at[0] = fVal.ty.id
+        ar[1] = second.reg
+        at[1] = second.ty.id
+        let res: LlvmVal = LlvmObjOps.unpackCompactToObj(&ir, &bst, LlvmComputedOps.hashedCall(&ir, &bst, &cpool, key: opH, ar, at, argc: 2, returnType: effTy))
+        if !negate {
+            return res
+        }
+        let bres: LlvmVal = LlvmBuilder.coerce(&ir, &bst, res, to: LlvmTy.i1())
+        LlvmBuilder.binop(&ir, &bst, LlvmOp.bitXor(), bres, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 1))
+    }
+
+    /// Returns `true` iff `tyId` is a built-in nominal IR struct (`LlvmTy`=10, `LlvmOp`=11, `LlvmVal`=12).
+    pub static fun isNominalIrTy(_ tyId: u32) -> bool { tyId >= 10 && tyId <= 12 }
+
+    /// Returns `true` iff AST binary operator token `op` is a comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`).
+    pub static fun isComparisonOp(_ op: u32) -> bool {
+        op == 48 || op == 49 || op == 45 || op == 50 || op == 46 || op == 51
+    }
+
+    /// Saves `(bst[21], bst[239], bst[240])` into `saved[0..3]` and pushes `ownerTok` or 64-bit `ownerPref`.
+    pub static fun pushExpectedOwner(ownerTok: u32, ownerPref: u64, saved: inout Span<u32>, bst: inout Span<u32>) {
+        saved[0] = bst.count >= 22 ? bst[21] : 0xFFFF_FFFF
+        saved[1] = bst.count >= 241 ? bst[239] : 0
+        saved[2] = bst.count >= 241 ? bst[240] : 0
+        if bst.count < 22 {
+            return
+        }
+        if ownerTok != 0xFFFF_FFFF {
+            bst[21] = ownerTok
+            if bst.count >= 241 {
+                bst[239] = 0
+                bst[240] = 0
+            }
+            return
+        }
+        if ownerPref != 0 && bst.count >= 241 {
+            bst[21] = 0xFFFF_FFFF
+            bst[239] = (ownerPref & 0xFFFF_FFFF) as u32
+            bst[240] = (ownerPref >> 32) as u32
+        }
+    }
+
+    /// Pushes parameter owner token (same-file) or 64-bit owner prefix (cross-module) for call-argument leading-dot sugar.
+    pub static fun pushCallArgOwner(_ syms: Span<u64>, symIdx: u32, argIdx: usize, saved: inout Span<u32>, bst: inout Span<u32>) {
+        let fnKey: u64 = (bst.count >= 22 && symIdx != 0xFFFF_FFFF) ? SemaTable.symbolKey(syms, symIdx) : 0
+        let epSym: u32 = fnKey != 0 ? SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.paramEnumPrefixKey(fnKey, argIdx)) : 0xFFFF_FFFF
+        let sameFile: bool = epSym != 0xFFFF_FFFF && SemaTable.symbolFileIdentifier(syms, epSym) == bst[78]
+        let ot: u32 = sameFile ? SemaTable.symbolOwnerToken(syms, epSym) : 0xFFFF_FFFF
+        let pref: u64 = (epSym != 0xFFFF_FFFF && !sameFile) ? SemaTable.symbolPackedWord(syms, epSym) : 0
+        LlvmComputedOps.pushExpectedOwner(ownerTok: ot, ownerPref: pref, &saved, &bst)
+    }
+
+    /// Zero-cost `==` / `!=` comparison on single-word nominal IR types (`LlvmTy` / `LlvmOp`); returns void if inapplicable.
+    pub static fun tryEmitNominalIrEq(op: u32, l: LlvmVal, r: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        if (op != 48 && op != 49) || (l.ty.id != 10 && l.ty.id != 11) || r.ty.id != l.ty.id {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        let lf: LlvmVal = LlvmBuilder.getField(&ir, &bst, l, fieldIndex: 0, fieldType: LlvmTy.i32())
+        let rf: LlvmVal = LlvmBuilder.getField(&ir, &bst, r, fieldIndex: 0, fieldType: LlvmTy.i32())
+        LlvmBuilder.icmp(&ir, &bst, op == 48 ? LlvmOp.icmpEquals() : LlvmOp.icmpNotEquals(), lf, rf)
+    }
 }
 
 test "LlvmComputedOps derives distinct instance getter, static getter, and setter overload keys" {

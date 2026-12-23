@@ -91,12 +91,18 @@ pub struct LlvmExprP2 {
         let ck: u32 = AstArena.nodeKind(ast, callee)
         let ctok: u32 = AstArena.nodeToken(ast, callee)
         if ck == AstKind.ident() && LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: callee, nameToken: ctok) {
-            return ctok
+            return LlvmExprP1.resolveSelfType(src, tokens, bst, tok: ctok)
         }
-        ck == AstKind.member() ? LlvmExprP2.resolveCallOwner(src, tokens, ast, syms, lvars, bst, callee: callee) : 0xFFFF_FFFF
+        ck == AstKind.member() ? LlvmExprP2.resolveChainedCallOwner(src, tokens, ast, syms, lvars, bst, recvN: exprNode, depth: 0) : 0xFFFF_FFFF
     }
 
-    /// Infers the owning struct token of an arbitrary expression (`ident`, `call`, `binary`, or `ternary`).
+    private static fun inferMemberOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, exprNode: u32) -> u32 {
+        let co: u32 = LlvmExprP2.resolveConstRecvOwner(src, tokens, ast, syms, bst, recvN: exprNode)
+        let eo: u32 = co != 0xFFFF_FFFF ? co : LlvmExprP2.resolveEnumCaseRecvOwner(src, tokens, ast, syms, bst, recvN: exprNode)
+        eo != 0xFFFF_FFFF ? eo : LlvmExprP2.resolveFieldRecvOwner(src, tokens, ast, syms, lvars, bst, recvN: exprNode)
+    }
+
+    /// Infers the owning struct token of an arbitrary expression (`ident`, `member`, `call`, `binary`, or `ternary`).
     pub static fun inferStructOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, exprNode: u32, depth: u32) -> u32 {
         if exprNode == 0 || depth > 16 {
             return 0xFFFF_FFFF
@@ -104,6 +110,9 @@ pub struct LlvmExprP2 {
         let k: u32 = AstArena.nodeKind(ast, exprNode)
         if k == AstKind.ident() {
             return LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, exprNode), lvars, bst)
+        }
+        if k == AstKind.member() {
+            return LlvmExprP2.inferMemberOwner(src, tokens, ast, syms, lvars, bst, exprNode: exprNode)
         }
         if k == AstKind.call() {
             return LlvmExprP2.inferCallOwner(src, tokens, ast, syms, lvars, bst, exprNode: exprNode)
@@ -128,21 +137,6 @@ pub struct LlvmExprP2 {
             return rt.id == 13 ? LlvmTy.fromIdentifier(SemaTable.symbolCompactReturnTyId(syms, symCount: symCount, symIdx)) : rt
         }
         opCode <= 2 ? LlvmTy.i1() : LlvmTy.userObject()
-    }
-
-    /// Delegates literal initializer synthetic-token derivation to `LlvmSynthTok`.
-    pub static fun initLiteralSynthTokByKind(litKind: u32) -> u32 {
-        LlvmSynthTok.initLiteralSynthTokByKind(litKind: litKind)
-    }
-
-    /// Delegates literal initializer constructor hashing to `LlvmSynthTok`.
-    pub static fun initLiteralCtorHashByKind(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, litKind: u32) -> u64 {
-        LlvmSynthTok.initLiteralCtorHashByKind(src, tokens, ownerToken: ownerToken, litKind: litKind)
-    }
-
-    /// Delegates literal constructor lookup to `LlvmSynthTok`.
-    pub static fun lookupLiteralCtor(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, ownerToken: u32, isArray: bool, outTok: inout Span<u32>) -> u32 {
-        LlvmSynthTok.lookupLiteralCtor(src, tokens, syms, symCount: symCount, ownerToken: ownerToken, isArray: isArray, &outTok)
     }
 
     /// Coerces a scalar operand to `ownerToken` via its `ExpressibleBy*Literal` constructor when available.
@@ -183,6 +177,22 @@ pub struct LlvmExprP2 {
         (s != 0xFFFF_FFFF && LlvmTy.fromSema(SemaTable.symbolParameterType(syms, s, 0)).id == 6) ? LlvmObjOps.ensureObjPtr(val, &ir, &bstMut) : val
     }
 
+    private static fun tryLowerStructBinaryByPrefix(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
+        node: u32, l: LlvmVal, r: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let op: u32 = AstArena.nodeAux(ast, node)
+        let opCode: u32 = LlvmSynthTok.structBinaryOpCode(op)
+        let lhsPref: u64 = opCode != 0 ? LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeA(ast, node), depth: 0) : 0
+        let pref: u64 = lhsPref != 0 ? lhsPref : (opCode != 0 ? LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeB(ast, node), depth: 0) : 0)
+        if pref != 0 {
+            let opH2: u64 = SemaTable.opMethodHashFromPrefix(ownerPrefix: pref, opCode: opCode)
+            return LlvmComputedOps.emitHashedStructOp(&ir, &bst, &cpool, syms, opH: opH2, opCode: opCode, first: (op == 50 || op == 46) ? r : l, second: (op == 50 || op == 46) ? l : r, negate: LlvmExprP1.isNegatedStructOp(op))
+        }
+        bst[31] +%= (bst.count >= 32 ? 1 : 0)
+        LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0)
+    }
+
     /// Lowers a struct operator binary expression (`==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-`, `*`, `/`).
     pub static fun lowerStructBinary(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
@@ -199,10 +209,7 @@ pub struct LlvmExprP2 {
             return LlvmStrOps.emitSubstringPairEq(src, tokens, ast, l: l, r: r, negate: op == 49, &ir, &bst, &cpool)
         }
         if opCode == 0 || otok == 0xFFFF_FFFF {
-            if bst.count >= 32 {
-                bst[31] +%= 1
-            }
-            return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0)
+            return LlvmExprP2.tryLowerStructBinaryByPrefix(src, tokens, ast, extra, syms, lvars, node: node, l: l, r: r, &ir, &bst, &cpool)
         }
         let cl: LlvmVal = LlvmExprP2.coerceStructOperand(src, tokens, syms, val: l, ownerToken: otok, &ir, &bst, &cpool)
         let cr: LlvmVal = LlvmExprP2.coerceStructOperand(src, tokens, syms, val: r, ownerToken: otok, &ir, &bst, &cpool)
@@ -423,10 +430,11 @@ pub struct LlvmExprP2 {
             return 0xFFFF_FFFF
         }
         let baseN: u32 = AstArena.nodeA(ast, recvN)
-        let etok: u32 = AstArena.nodeToken(ast, baseN)
-        if !LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: baseN, nameToken: etok) {
+        let rawTok: u32 = AstArena.nodeToken(ast, baseN)
+        if !LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: baseN, nameToken: rawTok) {
             return 0xFFFF_FFFF
         }
+        let etok: u32 = LlvmExprP1.resolveSelfType(src, tokens, bst, tok: rawTok)
         let cs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: etok, nameToken: AstArena.nodeToken(ast, recvN)))
         (cs != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, cs) == 0x80) ? etok : 0xFFFF_FFFF
     }
@@ -453,8 +461,9 @@ pub struct LlvmExprP2 {
         let rk: u32 = AstArena.nodeKind(ast, recvN)
         if rk == AstKind.member() {
             let ib: u32 = AstArena.nodeA(ast, recvN)
-            let itok: u32 = AstArena.nodeToken(ast, ib)
-            if LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: ib, nameToken: itok) {
+            let rawTok: u32 = AstArena.nodeToken(ast, ib)
+            if LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: ib, nameToken: rawTok) {
+                let itok: u32 = LlvmExprP1.resolveSelfType(src, tokens, bst, tok: rawTok)
                 let cs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: itok, nameToken: AstArena.nodeToken(ast, recvN)))
                 if cs != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, cs) {
                     if SemaTable.symbolReturnOwnerHash(syms, cs) == SemaTable.ownerPrefixHash(src, tokens, ownerToken: itok) {

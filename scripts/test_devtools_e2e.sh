@@ -1197,6 +1197,23 @@ else
 fi
 }
 
+run_test_39() {
+    local TMP="$BASE_TMP/t_39"
+    local RES_FILE="$BASE_TMP/res_39.txt"
+    mkdir -p "$TMP"
+# 39. Phase 41: Self.<static> chains, cross-module binary & call-arg dot-shorthand, nominal IR ==/!=, comment-safe OptionSet, chained struct computed props & ZERO legacy value/enum @derive in std/
+SH51="$ROOT/compiler/tests/sh51_phase41_self_dot_chains_and_ir_eq.al"
+legacy_std="$(grep -rnE '@derive\((Equatable|Hashable|OptionSet|CaseIterable|RawRepresentable)' "$ROOT/std" || true)"
+if out_p41="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH51" 2>&1)" \
+    && printf '%s' "$out_p41" | grep -q "al-pure-tests: 1/1" \
+    && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH51" >/dev/null 2>&1) \
+    && [[ -z "$legacy_std" ]]; then
+    ok "39. Phase 41 (Self chains, cross-mod dot-shorthand, nominal IR ==/!=, comment-safe OptionSet, 0 legacy @derive in std/) passes live!"
+else
+    fail "39. Phase 41 failed: sh51=$out_p41 legacy_std=$legacy_std"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -1281,7 +1298,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -1325,7 +1342,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 38); do
+for tid in $(seq 1 39); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -1343,4 +1360,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 38 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 39 ]]
