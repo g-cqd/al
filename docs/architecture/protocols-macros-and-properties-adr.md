@@ -9,9 +9,9 @@ When a conformance has a single canonical, deterministic meaning derivable from 
 |---|---|---|---|
 | **`Equatable`** | **Protocol (auto-synthesized)** | `struct S: Equatable` *(live in Phase 39!)* | Pure structural field-by-field `==` (`!=` derived). No user config needed; custom `operator ==` overrides synthesis cleanly. |
 | **`Hashable`** | **Protocol (auto-synthesized)** | `struct S: Hashable` *(live in Phase 39!)* | Canonical `Hasher.combine*` sequence over stored fields. Custom `fun hash(into:)` overrides synthesis cleanly. |
-| **`CaseIterable`** | **Protocol (auto-synthesized candidate)** | `enum E: CaseIterable` *(keep `@derive(CaseIterable)` alias)* | Unit enums have one canonical case list & `allCasesCount`. Zero macro syntax required. |
-| **`RawRepresentable`** | **Protocol (auto-synthesized candidate)** | `enum E: u32, RawRepresentable` | Backing integer already declared on the enum header; `rawValue` & `fromRawValue(_:)` are 100% deterministic. |
-| **`OptionSet`** | **Protocol + default `extend` methods** | `struct Flags: OptionSet` | `isEmpty`, `contains`, `union`, `intersection` are pure protocol-extension defaults over `rawValue: u64` — no macro needed! |
+| **`CaseIterable`** | **Protocol (auto-synthesized)** | `enum E: CaseIterable` *(live in Phase 40! `@derive(CaseIterable)` kept as alias)* | Unit enums have one canonical case list (`caseCount()`, `caseAt(_:)`) synthesized directly without `@derive`. |
+| **`RawRepresentable`** | **Protocol (auto-synthesized)** | `enum E: RawRepresentable` *(live in Phase 40!)* | Synthesizes deterministic `rawValue` & `fromRawValue(_:)` directly from enum declarations with zero macro syntax. |
+| **`OptionSet`** | **Protocol (auto-synthesized)** | `struct Flags: OptionSet` *(live in Phase 40!)* | `isEmpty`, `contains`, `union`, `intersection` synthesized automatically over `rawValue: u64` — no `@derive` needed! |
 | **`Comparable`** | **Protocol (opt-in / explicit)** | `struct S: Comparable` | Ordering semantics are domain-specific (lexicographic vs semantic); explicit `<` or opt-in synthesis. |
 | **`Codable` (`Encodable`/`Decodable`)** | **Protocol + optional `@field(N)` metadata** | `struct Msg: Codable` + `@field(1)` | JSON/wire serialization is a protocol conformance; `@field(N)` attaches Protobuf tag metadata. |
 | **`@Observable` / `@derive(Observable)`** | **Macro (KEEP as macro)** | `@derive(Observable)` + `@ignored` | Rewrites stored properties into tracked getters/setters + mutation bitmask + observation registrar — genuinely changes storage & mutation hooks. |
@@ -19,7 +19,7 @@ When a conformance has a single canonical, deterministic meaning derivable from 
 | **`@resultBuilder`** | **Macro (KEEP as macro)** | `@resultBuilder` | Transforms imperative statement blocks into builder combinator calls (`buildBlock`/`buildEither`). |
 | **`#macro(...)` / `Code.repeat(reflect.*)`** | **Macro (KEEP as macro)** | `macro gen(...) -> Code` | Arbitrary compile-time AST/code generation (e.g., user-defined DSLs, boilerplate tables, custom derivations). |
 
-> **Migration & Compatibility:** `@derive(Equatable, Hashable)` remains 100% supported as an explicit opt-in alias, while **`struct S: Equatable, Hashable` now auto-synthesizes `operator ==` and `fun hash(into:)` directly** (`compiler/emit/value_derive_synth.al`, Phase 39) whenever no custom implementation is declared!
+> **Migration & Compatibility:** `@derive(Equatable, Hashable, CaseIterable, OptionSet)` remains 100% supported as an explicit opt-in alias, while **`struct S: Equatable, Hashable, OptionSet` and `enum E: CaseIterable, RawRepresentable` now auto-synthesize directly** (`compiler/emit/value_derive_synth.al`, Phases 39–40; zero `@derive(Equatable, Hashable)` remaining in `std/`) whenever no custom implementation is declared!
 
 ---
 

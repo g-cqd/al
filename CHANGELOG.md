@@ -1,6 +1,14 @@
 # Changelog
 
-All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-051`).
+All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-052`).
+
+---
+
+## [0.40.0] — Zero-`@derive` Protocol Synthesis & Sub-2-Minute (`1m 50s`) 14-Step CI Gate (`J-052`, `8d13df34`)
+
+- **Full protocol-driven auto-synthesis without `@derive` for all 5 structural protocols:** `Equatable`, `Hashable`, **`CaseIterable`**, **`RawRepresentable`**, and **`OptionSet`** (`enum E: CaseIterable, RawRepresentable`, `struct F: OptionSet, Equatable, Hashable`) now auto-synthesize directly from protocol conformances (zero `@derive(Equatable, Hashable)` remaining anywhere in `std/`; see [`docs/architecture/protocols-macros-and-properties-adr.md`](docs/architecture/protocols-macros-and-properties-adr.md)).
+- **Computed properties, `static let` dot-shorthand & `BidirectionalCollection` across `compiler/` and `std/`:** added computed properties on nominal IR types (`LlvmTy`/`LlvmOp`), adopted computed properties, `static let` dot-shorthand, and `BidirectionalCollection` (`Array`/`Deque`) across 12 `std/` modules (`713422be`), and updated `reflect.fieldCount` / `reflect.fieldName` to exclude computed properties cleanly.
+- **Sub-2-minute (`1m 50s`, `109.8s`) full 14-step `scripts/gate.sh`:** parallelized `scripts/test_devtools_e2e.sh` (`48.4s → 12.4s`, `38/38` DevTools E2E) and `95` disjoint `std/` doctest shards (`bcf8b123`) — verifying `716/716` `al_tests`, `178/178` soundness (`0` XFAIL), `6/6` `-O0` vs `-O3` differential soundness, `38/38` DevTools E2E, `52` journal entries, and 3-Compiler Wheeler DDC in under 2 minutes!
 
 ---
 
