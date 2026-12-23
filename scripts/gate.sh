@@ -81,6 +81,9 @@ step_pco() {
   AL_BIN="$AL" bash scripts/test_pco_redtdd.sh "$AL" --strict
   AL_BIN="$AL" bash scripts/test_theory_redtdd.sh "$AL" --strict
   AL_BIN="$AL" bash scripts/test_cert_compcert.sh "$AL"
+  if command -v drat-trim >/dev/null 2>&1 || [ -x "$HOME/.local/bin/drat-trim" ]; then
+    AL_BIN="$AL" bash scripts/test_proof_differential.sh
+  fi
 }
 
 STEPS=(workflows journal bootstrap ddc lint selfhost tests conformance cache examples devtools soundness pco)
