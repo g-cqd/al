@@ -390,7 +390,8 @@ pub struct LlvmCallLower {
         }
         var tgt = Span<u32>(stack: 4)
         LlvmExprP5.resolveCalleeTarget(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, bst, callee: callee, nameToken: nameToken, node: node, &tgt)
-        let rtk: u32 = tgt[1] == 0xFFFF_FFFF ? LlvmRtHeader.builtinRtKind(src, tokens, ownerToken: tgt[0], mtok: nameToken) : 0
+        let rtCand: u32 = LlvmRtHeader.builtinRtKind(src, tokens, ownerToken: tgt[0], mtok: nameToken)
+        let rtk: u32 = (tgt[1] == 0xFFFF_FFFF || (rtCand >= 6 && rtCand <= 9)) ? rtCand : 0
         let tk: u32 = LlvmExprP3.testAssertKind(src, tokens, ast, tgt, rtk: rtk, callee: callee, bst)
         if tk != 0 {
             return LlvmCallLower.lowerTestAssertCall(src, tokens, ast, extra, syms, lvars, kind: tk, node: node, &ir, &bst, &cpool)

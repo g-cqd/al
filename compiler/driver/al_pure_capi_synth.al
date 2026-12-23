@@ -80,6 +80,8 @@ pub struct PureCapiSynth {
             case 0xFFFF_FFC2 { "Simd16__xor" }
             case 0xFFFF_FFC3 { "Simd16__movemask" }
             case 0xFFFF_FFC4 { "Simd16__min" }
+            case 0xFFFF_FFC5 { "Simd16__and" }
+            case 0xFFFF_FFC6 { "Simd16__or" }
             case 0xFFFF_FFCA { "Simd16__tbl" }
             case 0xFFFF_FFCB { "Simd16__sub" }
             case 0xFFFF_FFCC { "Simd16__shl" }

@@ -389,6 +389,12 @@ pub struct LlvmExprEmit {
     /// Emits unary operator (`-`, `*` typed-pointer deref, `~`, `!`) from pre-evaluated operand `sub`.
     pub static fun emitUnaryOp(op: u32, sub: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         if op == 54 {
+            if !LlvmTy.isAnyPtr(sub.ty) {
+                if bst.count >= 32 {
+                    bst[31] +%= 1
+                }
+                return LlvmVal(reg: 0, ty: LlvmTy.i64())
+            }
             return LlvmBuilder.load(&ir, &bst, sub, LlvmTy.ptrElement(sub.ty))
         }
         if op == 53 {

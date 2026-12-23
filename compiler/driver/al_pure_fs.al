@@ -15,7 +15,7 @@ native fun clock_gettime(_ clockId: i32, _ tsPtr: Str) -> i32
 
 /// Pure-`al` POSIX file I/O and transitive module graph loader.
 pub struct PureFS {
-    /// Returns byte count of NUL-terminated `Str` (`UnsafeRawBuffer.str_byte`).
+    /// Returns byte count of NUL-terminated `Str` (via typed `*u8` indexing).
     pub static fun strLength(_ text: Str) -> usize {
         var n: usize = 0
         for (text as *u8)[n] != 0 limit 4096 {

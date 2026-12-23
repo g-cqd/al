@@ -385,6 +385,18 @@ pub struct PureLlvm {
         }
     }
 
+    private static fun runMonoJit(
+        _ lib: Str, ctx: u64, preTsc: u64, modVal: u64, optLevel: u32, kind: u32, totalTests: u32
+    ) -> i32 {
+        if kind == 2 && totalTests == 0 {
+            let _dmd: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeModule"), modVal) }
+            PureLlvm.disposeMonolithicCtx(lib, ctx: ctx, preTsc: preTsc)
+            PureFS.printStr("al-pure-tests: 0/0\n")
+            return 0
+        }
+        PureLlvm.runModOrcJit(lib, ctx: ctx, preTsc: preTsc, modVal: modVal, optLevel: optLevel, kind == 3 ? "__al_jit_user_main" : "__al_jit_entry")
+    }
+
     private static fun packMonoFlags(kind: u32, optLevel: u32) -> u32 {
         let jitBits: u32 = (kind == 2 ? 1 : 0) | (kind == 3 ? 2 : 0)
         let tgtBits: u32 = ((optLevel >> 5) & 3) << 2
@@ -423,7 +435,7 @@ pub struct PureLlvm {
             return 21
         }
         if isJit {
-            return PureLlvm.runModOrcJit(lib, ctx: ctx, preTsc: preTsc, modVal: modVal, optLevel: optLevel, kind == 3 ? "__al_jit_user_main" : "__al_jit_entry")
+            return PureLlvm.runMonoJit(lib, ctx: ctx, preTsc: preTsc, modVal: modVal, optLevel: optLevel, kind: kind, totalTests: totalTests)
         }
         var objBuf = Span<u8>(stack: 512)
         var targetObj: Str = outPath

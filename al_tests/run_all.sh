@@ -145,6 +145,8 @@ SUITES=(
     compiler/emit/keypath_tls_synth.al
     compiler/emit/observable_synth.al
     compiler/emit/proc_macro_synth.al
+    compiler/emit/md_doctest.al
+    compiler/driver/al_pure_docverify.al
     compiler/emit/result_builder_synth.al
     compiler/emit/tls_synth.al
     compiler/emit/llvm_ast.al
@@ -565,6 +567,20 @@ SUITES=(
     std/ml/kv_quant.al
     std/ml/samplers_ext.al
     std/ml/hf_loader.al
+    std/ml/moe_router.al
+    std/ml/gated_deltanet.al
+    std/ml/radix_prefix.al
+    std/ml/flash_attention.al
+    std/ml/turboquant.al
+    std/ml/speculative.al
+    std/ml/constrained_decode.al
+    std/ml/embeddings.al
+    std/ml/sparse24.al
+    std/ml/vision_patch.al
+    std/ml/gguf_loader.al
+    std/ml/iquant.al
+    std/ml/metal_ml.al
+    std/ml/c_api.al
     std/graphics/font/font_draw.al
     std/graphics/font/font_var_store.al
     std/graphics/font/sfnt_tables.al

@@ -7,6 +7,7 @@
 /// - `al build --cert-tpde` (`C5`): zero-LLVM-optimizer single-pass TPDE certified build + binary check.
 mod compiler.driver.al_pure_cert
 
+use compiler.driver.al_pure_docverify
 use compiler.driver.al_pure_fs
 use compiler.verify.cert_arm64
 use compiler.verify.cert_tv
@@ -90,8 +91,12 @@ pub struct PureCert {
         4
     }
 
-    /// Dispatches `cert-llvm` and `cert-asm` standalone CLI subcommands (`-1` if not handled).
+    /// Dispatches `cert-llvm`, `cert-asm`, and `doc --verify|--sync|--sync-check` standalone CLI subcommands (`-1` if not handled).
     pub static fun tryStandalone(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
+        let drc: i32 = PureDocVerify.tryDocVerifyOrSync(t0: t0, argc: argc, argv, cmd)
+        if drc >= 0 {
+            return drc
+        }
         if argc >= 4 && PureFS.strEquals(cmd, "cert-llvm") {
             return PureCert.runCertLlvm(t0: t0, unsafe { UnsafeRawBuffer.argvAt(argv, 2) }, unsafe { UnsafeRawBuffer.argvAt(argv, 3) })
         }

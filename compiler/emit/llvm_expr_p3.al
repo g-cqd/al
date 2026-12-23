@@ -35,7 +35,13 @@ pub struct LlvmExprP3 {
         if AstArena.tokenIsWord(src, tok, 0x6B73616D65766F6D, len: 8) {
             return 0xFFFF_FFC3
         }
-        AstArena.tokenIsWord(src, tok, 0x6E696D, len: 3) ? 0xFFFF_FFC4 : 0
+        if AstArena.tokenIsWord(src, tok, 0x6E696D, len: 3) {
+            return 0xFFFF_FFC4
+        }
+        if AstArena.tokenIsWord(src, tok, 0x646E61, len: 3) {
+            return 0xFFFF_FFC5
+        }
+        AstArena.tokenIsWord(src, tok, 0x726F, len: 2) ? 0xFFFF_FFC6 : 0
     }
 
     pub static fun synthSimd16Token(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 {

@@ -178,9 +178,13 @@ pub struct PureCapiSimd2 {
         ps[0] = v16
         ps[1] = v16
         let b16Ty: u64 = PureCapiSimd2.c4(api[13], v16, ps.rawPtr as u64, 2, 0)
-        // Simd16__xor(<16 x i8>, <16 x i8>) -> <16 x i8>
+        // Simd16__xor / Simd16__and / Simd16__or (<16 x i8>, <16 x i8>) -> <16 x i8>
         let xrF: u64 = PureCapiSimd2.defFn(api, ct, "Simd16__xor", fty: b16Ty)
         let _rx: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[42], ct[19], PureCapiSimd2.c2(api[5], xrF, 0), PureCapiSimd2.c2(api[5], xrF, 1), em))
+        let anF: u64 = PureCapiSimd2.defFn(api, ct, "Simd16__and", fty: b16Ty)
+        let _ra: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[40], ct[19], PureCapiSimd2.c2(api[5], anF, 0), PureCapiSimd2.c2(api[5], anF, 1), em))
+        let orF: u64 = PureCapiSimd2.defFn(api, ct, "Simd16__or", fty: b16Ty)
+        let _ro: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[41], ct[19], PureCapiSimd2.c2(api[5], orF, 0), PureCapiSimd2.c2(api[5], orF, 1), em))
         // Simd16__aese / aesmc via @llvm.aarch64.crypto.{aese,aesmc} (ARM64 only)
         if Target.arch == .arm64 {
             let aeI: u64 = PureCapiSimd2.c3(api[10], ct[18], "llvm.aarch64.crypto.aese" as u64, b16Ty)

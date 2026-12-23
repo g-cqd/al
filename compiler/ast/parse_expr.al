@@ -388,10 +388,6 @@ pub struct AstExprParser {
         if k == 37 {
             return AstExprParser.parseIndexOrSlice(src, tokens, &ast, &extra, &st, base: expr)
         }
-        if k == 21 {
-            let asToken: u32 = AstArena.bump(tokens, &st)
-            return AstArena.alloc(&ast, &st, kind: AstKind.castExpression(), aux: 0, tok: asToken, a: expr, b: AstTypeParser.parseType(src, tokens, &ast, &st))
-        }
         0
     }
 
@@ -424,6 +420,15 @@ pub struct AstExprParser {
         AstExprParser.parsePostfix(src, tokens, &ast, &extra, &st)
     }
 
+    private static fun parseCast(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
+        var expr: u32 = AstExprParser.parseUnary(src, tokens, &ast, &extra, &st)
+        for tokenKind(AstArena.cur(tokens, st)) == 21 limit 16 {
+            let asToken: u32 = AstArena.bump(tokens, &st)
+            expr = AstArena.alloc(&ast, &st, kind: AstKind.castExpression(), aux: 0, tok: asToken, a: expr, b: AstTypeParser.parseType(src, tokens, &ast, &st))
+        }
+        expr
+    }
+
     /// Iterative (zero call-stack recursion) Pratt binary precedence parser over explicit stack frames.
     private static fun parseBinaryRight(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, minimumPrec: u32
@@ -434,7 +439,7 @@ pub struct AstExprParser {
         var precStack = Span<u32>(stack: 64)
         var spBox = Span<u64>(stack: 1)
         spBox[0] = 0
-        var lhs: u32 = AstExprParser.parseUnary(src, tokens, &ast, &extra, &st)
+        var lhs: u32 = AstExprParser.parseCast(src, tokens, &ast, &extra, &st)
         for true limit 256 {
             let op: u32 = AstTypeParser.peekBinop(tokens, &st)
             let prec: u32 = AstTypeParser.binaryPrec(op)
@@ -455,7 +460,7 @@ pub struct AstExprParser {
                 precStack[sp] = prec
                 spBox[0] = (sp +% 1) as u64
             }
-            lhs = AstExprParser.parseUnary(src, tokens, &ast, &extra, &st)
+            lhs = AstExprParser.parseCast(src, tokens, &ast, &extra, &st)
         }
         AstTypeParser.popPendingBinops(&ast, &st, valStack, opStack, tokStack, precStack, &spBox, minPrec: 0, lhsIn: lhs)
     }
