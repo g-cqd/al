@@ -1,9 +1,10 @@
-/// Pure-`al` Tier-0 **token-aware hygienic declarative `@Name` macro expander** (`std/meta/macros.al`).
+/// Pure-`al` Tier-0 **token-aware hygienic declarative `#macro(...)` expander** (`std/meta/macros.al`).
 ///
-/// Hardened against `AL-SEC-24` (Frontier I):
+/// Implements the canonical Phase 32 `#name(...)` expansion hygiene primitives (`macro name(params) = expr` /
+/// `macro name(params) -> Code`), hardened against `AL-SEC-24` (Frontier I):
 /// - **Lexical boundary safety:** skips string literals (`"..."` with `\"` escapes), line comments (`//...\n`),
 ///   block comments (`/*...*/`), and member-access identifiers after `.` (`obj.a` is NEVER substituted).
-/// - **Sets-of-Scopes Hygiene (`HygScope`):** assigns every macro-expansion invocation a unique expansion
+/// - **Sets-of-Scopes Hygiene (`HygScope`):** assigns every `#macro(...)` expansion invocation a unique expansion
 ///   scope bit (`scopeMask: u32`) so macro-introduced `let tmp` bindings never capture or collide with
 ///   caller variables (`tmp__hyg<scope>`).
 ///

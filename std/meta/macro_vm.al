@@ -1,7 +1,7 @@
-/// Pure-`al` Tier-1 deterministic fuel-bounded bytecode VM for `macro fun` compile-time evaluation.
+/// Pure-`al` Tier-1 deterministic fuel-bounded bytecode VM for `macro name(...) -> Code` (`#macro(...)`) compile-time evaluation.
 ///
 /// Side-effect-free, zero-I/O, zero-FFI stack bytecode VM with strict fuel cap (`<= 4096` steps) and
-/// fail-closed division/overflow checks so compile-time macros can never diverge or escape the sandbox.
+/// fail-closed division/overflow checks so compile-time `#macro(...)` evaluators can never diverge or escape the sandbox.
 ///
 /// ```al
 /// let prog: Span<u64> = [MacroSandboxVM.opLoadArg(), 0, MacroSandboxVM.opPush(), 2, MacroSandboxVM.opMul(), MacroSandboxVM.opRet()]
@@ -11,7 +11,7 @@
 /// ```
 proven mod al.std.meta.macro_vm
 
-/// Tier-1 deterministic fuel-bounded bytecode VM for `macro fun` compile-time evaluation.
+/// Tier-1 deterministic fuel-bounded bytecode VM for `macro name(...) -> Code` compile-time evaluation.
 pub struct MacroSandboxVM: Sendable {
     /// Opcode: push 64-bit integer immediate (`1`).
     pub static fun opPush() -> u64 { 1 }
