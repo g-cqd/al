@@ -156,6 +156,11 @@ pub struct Semaphore {
         }
     }
 
+    /// Canonical `std/` teardown alias for `destroy()`.
+    pub mutating fun release() {
+        self.destroy()
+    }
+
     /// Acquires one permit when `available > 0`; never underflows.
     pub static fun tryAcquire(_ available: u32, capacity: u32) -> u32
     spec {

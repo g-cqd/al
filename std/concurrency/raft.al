@@ -75,6 +75,15 @@ pub struct RaftReplica: Sendable {
         )
     }
 
+    /// Canonical `std/` constructor alias for `fresh(nodeId:clusterSize:)`.
+    pub static fun create(nodeId: u32, clusterSize: u32) -> RaftReplica
+    spec {
+        effects no_alloc, no_recursion
+        requires clusterSize >= 1 && clusterSize <= 64
+    } {
+        RaftReplica.fresh(nodeId: nodeId, clusterSize: clusterSize)
+    }
+
     /// Strict quorum majority check (`votes * 2 > clusterSize`).
     pub static fun hasQuorum(votes: u32, clusterSize: u32) -> bool
     spec {

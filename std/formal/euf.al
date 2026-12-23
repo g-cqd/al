@@ -53,6 +53,11 @@ pub struct Rational: Sendable {
         Rational(num: n1 / gn, den: d1 / gn)
     }
 
+    /// Canonical `std/` constructor alias for `make(_:_:)`.
+    pub static fun create(_ n0: i64, _ d0: i64) -> Rational {
+        Rational.make(n0, d0)
+    }
+
     /// Returns the integer rational `v / 1`.
     pub static fun fromInt(_ v: i64) -> Rational { Rational(num: v, den: 1) }
 

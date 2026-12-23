@@ -29,6 +29,15 @@ pub struct VisibleRange: Sendable {
         VisibleRange(first: first > end ? end : first, end: end)
     }
 
+    /// Canonical `std/` constructor alias for `make(first:end:)`.
+    pub static fun create(first: u32, end: u32) -> VisibleRange
+    spec {
+        effects no_alloc, no_recursion
+        ensures result.first <= result.end && result.end == end
+    } {
+        VisibleRange.make(first: first, end: end)
+    }
+
     /// Number of materialized rows in `[first, end)`.
     pub var count: u32 { self.end >= self.first ? (self.end -% self.first) : 0 }
 

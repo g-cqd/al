@@ -31,6 +31,9 @@ pub struct RawAddress {
 
     /// Frees memory from `allocate` (`UnsafeRawBuffer.free`).
     pub fun free() spec { effects unsafe } { UnsafeRawBuffer.free(self.raw) }
+
+    /// Canonical `std/` teardown alias for `free()`.
+    pub fun release() spec { effects unsafe } { self.free() }
 }
 
 suite "RawAddress Allocation & Null Predicate" {

@@ -76,6 +76,16 @@ pub linear struct TextBuffer {
         self.meta == 0 ? 0 : unsafe { (self.meta as *u32)[0] }
     }
 
+    /// Canonical `std/` byte-count alias for `length()`.
+    pub fun count() -> u32 {
+        self.length()
+    }
+
+    /// Canonical `std/` emptiness predicate (`count() == 0`).
+    pub fun isEmpty() -> bool {
+        self.length() == 0
+    }
+
     /// Current caret byte offset (`0..length()`).
     pub fun caret() -> u32 {
         self.meta == 0 ? 0 : unsafe { (self.meta as *u32)[1] }
