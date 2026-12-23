@@ -86,7 +86,8 @@ Verified live via `bash scripts/test_blood_parity_phase30.sh "$PWD/build/al" --s
 
 | Metric | Pre-Phase 30 `al` | `blood v0.0.19` | Post-Phase 30 `al` (`8de5b6c8`) | Verified Impact |
 | --- | ---: | ---: | ---: | --- |
-| **Time-Series Binary Search (`TS`, 2M queries)** | 108.40 ms | 106.64 ms | **98.84 ms** *(live re-run: `98.88 ms`)* | **Beats Blood by `+7.9%`** & matches/beats C (`99.45 ms`); `queryTimestamps` **`3/3` loop-proved**, `19_bsearch_diff_graph.al` 7-insn branchless ARM64 loop (`0` bounds traps) |
+| **JSON Structural Scan (`JSON`, 16 MiB escaped)** | 16.90 ms *(scalar)* | 15.65 ms | **4.28 ms** *(best `4.13 ms`, `3.8–4.0 GB/s`, `std/text/json_simd.al` `9af9f439`: NEON `tbl`+`movemask64`+`PMULL`+carry-add escape)* | **`3.66×` faster than Blood & `4.56×` faster than scalar** (`500/500` adversarial fuzz parity!) |
+| **Time-Series Binary Search (`TS`, 2M queries)** | 108.40 ms | 106.64 ms | **98.84 ms** *(live re-run: `98.88 ms`; Octagon-proved `SharSearch` `0` traps in `P31-1`)* | **Beats Blood by `+7.9%`** & matches/beats C (`99.45 ms`); `queryTimestamps` **`3/3` loop-proved**, `19_bsearch_diff_graph.al` 7-insn branchless ARM64 loop (`0` bounds traps) |
 | **192-file Self-Host `-O3` Build** | 11.8 s *(workers stripped)* | — | **1.55 s** (`workers=3/3`) | **`7.6×` faster** via `-export_dynamic` parallel revival (`alPureShardWorker`, `alPureFeWorker`, `alPureLlvmPreloadWorker`) |
 | **Warm No-Edit Cache Seal** | 95.7 ms | 5.0 ms | **2.35 ms** *(Phase 30: `14 ms`; Phase 31A `0942546a` Pre-`dlopen` Merkle Seal: `2.35 ms` wall / `0.12 ms` internal, `7.26 ms` on 194-file self-host!)* | **`2.1×` faster than Blood (`40.7×` faster than Pre-Phase 30!)** + hashes `al.toml` for capability soundness |
 | **Multi-File Verify Latency** | 108 ms | — | **46 ms** | **`2.35×` faster** |

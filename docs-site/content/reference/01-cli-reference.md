@@ -35,11 +35,12 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `al leaks` | `al leaks [--auto] <file_or_dir>` | Static leak & ownership-escape analyzer (`std/diagnostics/arcleak.al`) |
 | `al search` | `al search [--query <pat>] <file_or_dir>` | Fast AST/symbol search across `.al` sources (`std/tools/search.al`) |
 | `al doc` | `al doc [--auto] [--check\|--verify\|--sync\|--sync-check] <file_or_dir> [-o <out.md>]` | Extracts public API docs (`--check`), verifies fenced/HTML `al` code blocks (`--verify`), and syncs `<!-- al:snippet ... -->` blocks (`--sync`, `--sync-check`) |
-| `al audit` | `al audit [--auto] [--strict-ct] [--export-smt] [--boundaries [--json]] [--caps al.toml] <file_or_dir>` | Runs security, constant-time, FFI/trust-boundary, and `al.toml` `[capabilities]`/`ffi_symbols` audits |
+| `al audit` | `al audit [--auto] [--strict-ct] [--export-smt] [--boundaries [--json] [--binary <exe>]] [--caps al.toml] <file_or_dir>` | Runs security, constant-time, FFI/trust-boundary + post-link binary symbol (`--binary`), and `al.toml` `[capabilities]`/`ffi_symbols` audits |
 | `al bindgen` | `al bindgen [--c-header\|--python] <file.al> [-o <out>]` | Generates C header (`.h`) or Python `ctypes` bindings for `@export("C")` functions |
-| `al profile` | `al profile [--prove\|--static] [--auto] <file\|bin>` | Reports DiffGraph/bounds proof discharge per function (`--prove`) or static binary/code cost (`--static`) |
+| `al profile` | `al profile [--prove\|--static] [--asm] [--json] [--auto] <file\|bin>` | Reports DiffGraph/Octagon proof discharge (`--prove`), static cost (`--static`), and post-compile silicon `brk`/`udiv`/SIMD telemetry (`--asm --json`) |
 | `al map` | `al map [--sig] [--deps] [--auto] <file_or_dir>` | Emits compact module/signature outline and dependency graph for rapid codebase navigation |
 | `al show` | `al show [--callers] [--auto] <symbol> <file_or_dir>` | Inspects a symbol's declaration, signature, and call sites across the workspace |
+| `al context` | `al context <symbol> [--budget-tokens <N>] [--auto] <file_or_dir>` | Emits a proof-aware, token-budgeted dependency slice (body + callee `spec`s + obligations) for agents and engineers |
 | `al guide` | `al guide [overview\|prove\|perf\|ffi\|caps\|list]` | Prints concise offline language, verification, performance, FFI, and capability guides |
 | `al coverage` | `al coverage [--auto] <file_or_dir>` | Reports function, spec, and test coverage across modules |
 | `al obligations` | `al obligations [--auto] <file_or_dir>` | Inventories `requires`, `ensures`, `invariant`, and `axiom` formal obligations |
@@ -86,11 +87,11 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `--doc` | `test` | Executes ` ```al ` doc-comment examples and type-checks ` ```al no-run ` blocks |
 | `--timeout <ms>` | `test` | Sets per-test execution timeout in milliseconds |
 | `--check-leaks` | `test` | Checks for unfreed arenas/allocations after test execution |
-| `--seed <N>` | `test` | Sets the deterministic PRNG seed for property-based test replay |
-| `--strict-ct` / `--export-smt` / `--boundaries [--json]` / `--caps <al.toml>` | `audit` | Enforces strict constant-time checks, exports SMT obligations, audits FFI/unsafe boundaries, or validates `al.toml` `[capabilities]`/`ffi_symbols` |
-| `--prove` / `--static` | `profile` | Inspects per-function proof/bounds-elision rates (`--prove`) or static binary/source cost (`--static`) |
-| `--sig` / `--deps` / `--callers` | `map`, `show` | Displays public signatures (`--sig`), module dependencies (`--deps`), or symbol callers (`--callers`) |
-| `--self-profile` | `check`, `verify`, `build` | Prints per-phase compiler latency breakdown (lex, parse, sema, verify, emit, link) |
+| `--seed <N>` / `--shrink-witness` | `test` | Sets deterministic PRNG seed (`--seed`) or bridges `al verify` counterexamples into minimized PBT regression witnesses (`--shrink-witness`) |
+| `--strict-ct` / `--export-smt` / `--boundaries [--json] [--binary <exe>]` / `--caps <al.toml>` | `audit` | Enforces strict constant-time checks, exports SMT obligations, audits source + post-link binary (`--binary`) boundaries, or validates `al.toml` `[capabilities]`/`ffi_symbols` |
+| `--prove` / `--static` / `--asm` / `--json` | `profile` | Inspects per-function proof/bounds-elision rates (`--prove`), static cost (`--static`), and silicon `brk`/`udiv`/SIMD telemetry (`--asm --json`) |
+| `--sig` / `--deps` / `--callers` / `--budget-tokens <N>` | `map`, `show`, `context` | Displays public signatures (`--sig`), module dependencies (`--deps`), symbol callers (`--callers`), or token-budgeted proof-aware context slices |
+| `--self-profile [--trace <out.json>]` | `check`, `verify`, `build` | Prints per-phase compiler latency breakdown and optional Chrome Trace JSON (`--trace`) |
 | `--verify` | `doc` | Compiles, verifies, and executes every ` ```al ` block in `.md`, `.html`, or `.al` files |
 | `--sync` / `--sync-check` | `doc` | Updates (`--sync`) or CI-checks (`--sync-check`) `<!-- al:snippet path[#region] -->` blocks against compiled `.al` sources |
 | `--single-thread` | `build`, `check`, `verify`, `test` | Disables parallel module compilation workers |

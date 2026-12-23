@@ -151,6 +151,8 @@ Bundled in CI ([`.github/workflows/benchmarks.yml`](.github/workflows/benchmarks
 | `find_byte` NEON scan (16 MiB x 32) | **57.27 GB/s** | 58.00 GB/s (`memchr`) / 3.68 GB/s (scalar) | 2.67 GB/s (`iter().position`) |
 | Constant-time `ct_eq` (16 MiB x 32) | **29.42 GB/s** (NEON + `CSDB`) | 28.60 GB/s (`arm_neon.h`) / 3.16 GB/s (scalar) | 12.92 GB/s (`unsafe` NEON) / 1.40 GB/s (scalar) |
 | `SHA256.hashSimd` / `ChaCha20.xorStreamSimd` | **1.97 GB/s** / **1.88 GB/s** | — | — |
+| `JsonBitmaskScanner` (16 MiB escaped JSON, NEON `tbl`+`PMULL`) | **4.28 ms / 3.9 GB/s** (`4.56×` scalar) | 17.50 ms (`4.09×` faster) | Blood `v0.0.19`: 15.65 ms (`3.66×` faster) |
+| `iq4_xs_tbl_sdot_matvec` (256×1024 `proven mod` ML) | **13.30 μs** (`tbl.16b`+`sdot.4s`) | 84.26 μs (`6.34×` faster) | Swift 6.4: 81.63 μs (`6.14×` faster) |
 | `Deque<u64>` / `VerifiedView` / `SwissTable` | **1,889M** / **603M** / **165.8M** ops/s | — | — |
 | 10 GiB Streaming LRAT+RAT Verifier (`php_9_8` / `101.7 MB`) | **174.0 MB/s** (`4.23x` C) / **318.6 MB/s** (`37.3x` C) | `lrat-check`: 130.0 ms / 11.92 s | — |
 
