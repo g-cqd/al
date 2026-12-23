@@ -146,7 +146,11 @@ SUITES=(
     compiler/emit/observable_synth.al
     compiler/emit/proc_macro_synth.al
     compiler/emit/md_doctest.al
+    compiler/emit/ffi_export_synth.al
+    compiler/emit/bindgen_emit.al
+    compiler/verify/boundary_audit.al
     compiler/driver/al_pure_docverify.al
+    compiler/driver/al_pure_ml_cli.al
     compiler/emit/result_builder_synth.al
     compiler/emit/tls_synth.al
     compiler/emit/llvm_ast.al
@@ -192,6 +196,20 @@ SUITES=(
     compiler/tests/sh37_phase24_features.al
     compiler/tests/sh38_phase25_features.al
     compiler/tests/sh39_phase26_inout_span.al
+    compiler/tests/sh40_phase28_ml_ffi_docverify.al
+    docs/snippets/book_01_get_started.al
+    docs/snippets/book_01_math.al
+    docs/snippets/book_02_tour.al
+    docs/snippets/book_03_basics.al
+    docs/snippets/book_04_control.al
+    docs/snippets/book_05_structs.al
+    docs/snippets/book_06_errors.al
+    docs/snippets/book_07_policies.al
+    docs/snippets/book_08_concurrency.al
+    docs/snippets/book_08_taskgroup.al
+    docs/snippets/book_09_systems.al
+    docs/snippets/book_10_testing.al
+    docs/snippets/hero_score.al
     std/formal/dpor.al
     std/core/error.al
     std/io/file.al
@@ -581,6 +599,9 @@ SUITES=(
     std/ml/iquant.al
     std/ml/metal_ml.al
     std/ml/c_api.al
+    std/ml/quant_transformer.al
+    std/ml/training_ops.al
+    std/ml/hf_tokenizer_json.al
     std/graphics/font/font_draw.al
     std/graphics/font/font_var_store.al
     std/graphics/font/sfnt_tables.al

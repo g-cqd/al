@@ -185,7 +185,7 @@ pub struct AstParseExt {
             return 32
         }
         if AstArena.tokenIsWord(src, cur, 0x636E797361, len: 5) {
-            return 64
+            return 0x1000
         }
         AstParseExt.matchLongModifier(src, cur)
     }

@@ -26,7 +26,30 @@ pub struct LlvmLvar {
         acc
     }
 
-    /// Parses a decimal or `0x`-prefixed hexadecimal integer token into an unsigned 64-bit value.
+    private static fun parseRadix(_ src: Span<u8>, off: usize, len: usize, base: u64, maxDig: u8) -> u64 {
+        var acc: u64 = 0
+        for i in 2..len {
+            if off +% i < src.count {
+                let c: u8 = src[off +% i]
+                if c >= 48 && c <= maxDig {
+                    acc = (acc *% base) +% ((c - 48) as u64)
+                }
+            }
+        }
+        acc
+    }
+
+    private static fun parsePrefixedInt(_ src: Span<u8>, off: usize, len: usize, p: u8) -> u64 {
+        if p == 120 || p == 88 {
+            return LlvmLvar.parseHex(src, off: off, len: len)
+        }
+        if p == 98 || p == 66 {
+            return LlvmLvar.parseRadix(src, off: off, len: len, base: 2, maxDig: 49)
+        }
+        LlvmLvar.parseRadix(src, off: off, len: len, base: 8, maxDig: 55)
+    }
+
+    /// Parses a decimal, `0x` hex, `0b` binary, or `0o` octal integer token into an unsigned 64-bit value.
     pub static fun parseInt(_ src: Span<u8>, _ tokens: Span<u64>, _ ti: u32) -> u64 {
         if (ti as usize) >= tokens.count {
             return 0
@@ -34,8 +57,8 @@ pub struct LlvmLvar {
         let tok: u64 = tokens[ti as usize]
         let off: usize = tokenOffset(tok)
         let len: usize = tokenLength(tok)
-        if len >= 2 && off +% 1 < src.count && src[off] == 48 && (src[off +% 1] == 120 || src[off +% 1] == 88) {
-            return LlvmLvar.parseHex(src, off: off, len: len)
+        if len >= 2 && off +% 1 < src.count && src[off] == 48 && src[off +% 1] > 57 {
+            return LlvmLvar.parsePrefixedInt(src, off: off, len: len, p: src[off +% 1])
         }
         var acc: u64 = 0
         for i in 0..len {

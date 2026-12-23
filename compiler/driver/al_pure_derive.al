@@ -11,6 +11,7 @@ use compiler.emit.attr_synth
 use compiler.emit.codable_synth
 use compiler.emit.doctest_extract
 use compiler.emit.dynamic_synth
+use compiler.emit.ffi_export_synth
 use compiler.emit.keypath_tls_synth
 use compiler.emit.macro_expand
 use compiler.emit.observable_synth
@@ -115,6 +116,14 @@ pub struct PureDerive {
         true
     }
 
+    private static fun fileNeedsPhase24Plus(_ srcPool: Span<u8>, sOff: usize, sLen: usize) -> bool {
+        ResultBuilderSynth.containsResultBuilder(srcPool, off: sOff, len: sLen)
+            || KeyPathTlsSynth.containsKeyPathOrTls(srcPool, off: sOff, len: sLen)
+            || TlsSynth.containsTlsDecl(srcPool, off: sOff, len: sLen)
+            || DynamicSynth.containsDynamicAttr(srcPool, off: sOff, len: sLen)
+            || FfiExportSynth.containsExportAttr(srcPool, off: sOff, len: sLen)
+    }
+
     private static fun hasAnyDeriveOrMacro(modeCode: u32, fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>) -> bool {
         for idx in 0..fileCount {
             let fi = order[idx] as usize
@@ -124,10 +133,7 @@ pub struct PureDerive {
                 || MacroExpand.containsMacroDecl(srcPool, off: sOff, len: sLen)
                 || ProcMacroSynth.containsProcMacro(srcPool, off: sOff, len: sLen)
                 || AttrSynth.containsSynthAttr(srcPool, off: sOff, len: sLen)
-                || ResultBuilderSynth.containsResultBuilder(srcPool, off: sOff, len: sLen)
-                || KeyPathTlsSynth.containsKeyPathOrTls(srcPool, off: sOff, len: sLen)
-                || TlsSynth.containsTlsDecl(srcPool, off: sOff, len: sLen)
-                || DynamicSynth.containsDynamicAttr(srcPool, off: sOff, len: sLen)
+                || PureDerive.fileNeedsPhase24Plus(srcPool, sOff: sOff, sLen: sLen)
                 || (modeCode == 108 && DocTestExtract.containsDocTest(srcPool, off: sOff, len: sLen)) {
                 return true
             }
@@ -205,6 +211,14 @@ pub struct PureDerive {
             let dLen: usize = DynamicSynth.expandSource(srcPool[sOff..(sOff +% sLen)], &genBuf)
             if dLen > 0 {
                 PureDerive.replaceWithExpanded(fi: fi, genBuf, expLen: dLen, &tail, &srcPool, &srcMeta)
+                sOff = srcMeta[fi *% 2] as usize
+                sLen = srcMeta[fi *% 2 +% 1] as usize
+            }
+        }
+        if FfiExportSynth.containsExportAttr(srcPool, off: sOff, len: sLen) {
+            let eLen: usize = FfiExportSynth.expandSource(srcPool[sOff..(sOff +% sLen)], &genBuf)
+            if eLen > 0 {
+                PureDerive.replaceWithExpanded(fi: fi, genBuf, expLen: eLen, &tail, &srcPool, &srcMeta)
             }
         }
     }

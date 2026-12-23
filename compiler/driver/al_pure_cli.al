@@ -334,7 +334,7 @@ pub struct PureCli {
         var cacheStats = Span<u32>(stack: 4)
         cacheStats[2] = bcur[3]
         var rc: i32 = 0
-        let sotaBits: u32 = optFlags & 0xFF3F_8080
+        let sotaBits: u32 = optFlags & 0xFF3F_A080
         let passSpec: u32 = optLevel | targetBits | demoteBits | dmpBits | sotaBits
         if PureCliAux.useParallelShards(modeCode: modeCode, fileCount: fileCount, optFlags: optFlags) {
             rc = PurePar.buildParallel(optLevel: passSpec, outPath, cacheDir, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, &cacheStats)
@@ -372,7 +372,7 @@ pub struct PureCli {
         fileMeta[8197] = (symsAddr >> 32) as u32
         fileMeta[8199] = symSt[0]
         fileMeta[8200] = optFlags
-        fileMeta[8201] = PureCliTools.detectMacUILinkFlags(fileCount: fileCount, order, pathPool, pathOffs) | ((optFlags >> 17) & 4)
+        fileMeta[8201] = PureCliTools.detectMacUILinkFlags(fileCount: fileCount, order, pathPool, pathOffs) | ((optFlags >> 2) & 4)
         fileMeta[8202] = (preMeta[1] & 0xFFFF_FFFF) as u32
         fileMeta[8203] = (preMeta[1] >> 32) as u32
         fileMeta[8204] = (preMeta[0] & 0xFFFF_FFFF) as u32

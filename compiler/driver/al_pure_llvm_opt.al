@@ -238,8 +238,27 @@ pub struct PureLlvmOpt {
         PureLlvmOpt.setAttr(ops, ctx: ctx, fnVal: endFn, "alwaysinline", len: 12, add: true)
     }
 
+    private static fun parseFpAndCertFlag(_ arg: Str, curFlags: u32) -> u32 {
+        if PureFS.strEquals(arg, "--cert-llvm") {
+            return curFlags | 128
+        }
+        if PureFS.strEquals(arg, "--cert-tpde") {
+            return (curFlags & 0xFFFF_FFF8) | 262_144 | 4096
+        }
+        if PureFS.strEquals(arg, "--fp-mode=ftz") {
+            return curFlags | 1_048_576
+        }
+        if PureFS.strEquals(arg, "--fp-mode=ieee") {
+            return curFlags & 0xFFEF_FFFF
+        }
+        if PureFS.strEquals(arg, "--shared") {
+            return curFlags | 16
+        }
+        PureFS.strEquals(arg, "--check-ffi-preconditions") ? (curFlags | 8192) : curFlags
+    }
+
     private static fun parseSotaFlagExt(_ arg: Str, curFlags: u32) -> u32 {
-        if PureFS.strEquals(arg, "--strict-ct") || PureFS.strEquals(arg, "--doc") || PureFS.strEquals(arg, "--shared") {
+        if PureFS.strEquals(arg, "--strict-ct") || PureFS.strEquals(arg, "--doc") {
             return curFlags | 524_288
         }
         if PureFS.strEquals(arg, "--export-smt") {
@@ -254,13 +273,7 @@ pub struct PureLlvmOpt {
         if PureFS.strEquals(arg, "--no-proof-cache") || PureFS.strEquals(arg, "--all-targets") {
             return curFlags | 8_388_608
         }
-        if PureFS.strEquals(arg, "--cert-llvm") {
-            return curFlags | 128
-        }
-        if PureFS.strEquals(arg, "--cert-tpde") {
-            return (curFlags & 0xFFFF_FFF8) | 262_144 | 4096
-        }
-        curFlags
+        PureLlvmOpt.parseFpAndCertFlag(arg, curFlags: curFlags)
     }
 
     /// Maps SOTA & ecosystem pipeline flags into CLI flag bits.
@@ -285,6 +298,8 @@ pub struct PureLlvmOpt {
             || PureFS.strEquals(arg, "--no-proof-cache") || PureFS.strEquals(arg, "--all-targets")
             || PureFS.strEquals(arg, "--doc") || PureFS.strEquals(arg, "--shared")
             || PureFS.strEquals(arg, "--cert-llvm") || PureFS.strEquals(arg, "--cert-tpde")
+            || PureFS.strEquals(arg, "--fp-mode=ftz") || PureFS.strEquals(arg, "--fp-mode=ieee")
+            || PureFS.strEquals(arg, "--check-ffi-preconditions")
     }
 
     /// Returns `true` when `arg` is a SOTA or ecosystem CLI flag.
@@ -371,8 +386,34 @@ pub struct PureLlvmOpt {
         rc == 0
     }
 
+    private static fun applyFtzMode(_ lib: Str, modVal: u64) {
+        let mkAttr: Str = dlsym(lib, "LLVMCreateStringAttribute")
+        let addAttr: Str = dlsym(lib, "LLVMAddAttributeAtIndex")
+        let getCtx: Str = dlsym(lib, "LLVMGetModuleContext")
+        let firstFn: Str = dlsym(lib, "LLVMGetFirstFunction")
+        let nextFn: Str = dlsym(lib, "LLVMGetNextFunction")
+        let isDecl: Str = dlsym(lib, "LLVMIsDeclaration")
+        if (mkAttr as u64) == 0 || (addAttr as u64) == 0 || (firstFn as u64) == 0 {
+            return
+        }
+        let ctx: u64 = unsafe { UnsafeRawBuffer.call1(getCtx, modVal) }
+        let kPtr: u64 = "denormal-fp-math"
+        let vPtr: u64 = "preserve-sign"
+        let attr: u64 = unsafe { UnsafeRawBuffer.call5(mkAttr, ctx, kPtr, 16, vPtr, 13) }
+        var cur: u64 = unsafe { UnsafeRawBuffer.call1(firstFn, modVal) }
+        for cur != 0 limit 16_384 {
+            if (unsafe { UnsafeRawBuffer.call1(isDecl, cur) } & 0xFFFF_FFFF) == 0 {
+                let _a: u64 = unsafe { UnsafeRawBuffer.call3(addAttr, cur, 0xFFFF_FFFF, attr) }
+            }
+            cur = unsafe { UnsafeRawBuffer.call1(nextFn, cur) }
+        }
+    }
+
     /// Runs the DIT prepass and LLVM New Pass Manager pipeline `passes` on `modVal`.
     pub static fun runOptPasses(_ lib: Str, modVal: u64, tmVal: u64, optLevel: u32, _ passes: Str) -> bool {
+        if (optLevel & 1_048_576) != 0 {
+            PureLlvmOpt.applyFtzMode(lib, modVal: modVal)
+        }
         if (passes as *u8)[0] == 0 {
             return true
         }

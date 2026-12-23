@@ -260,6 +260,20 @@ spec {
     i
 }
 
+pub fun scanOctalDigits(_ src: Span<u8>, from start: usize) -> usize
+spec {
+    effects no_alloc, no_recursion
+    requires start <= src.count && src.count <= 1_000_000_000
+    ensures result >= start && result <= src.count
+} {
+    let n: usize = src.count
+    var i: usize = start
+    for i < n && ((src[i] >= 0x30 && src[i] <= 0x37) || src[i] == 0x5F) invariant i >= start && i <= n limit n - i {
+        i += 1
+    }
+    i
+}
+
 pub fun scanRadixPrefix(_ src: Span<u8>, from start: usize) -> usize
 spec {
     effects no_alloc, no_recursion
@@ -276,6 +290,9 @@ spec {
     }
     if next == 0x62 || next == 0x42 {
         return scanBinaryDigits(src, from: start + 2)
+    }
+    if next == 0x6F || next == 0x4F {
+        return scanOctalDigits(src, from: start + 2)
     }
     0
 }

@@ -412,6 +412,16 @@ pub struct PureCapiSimd {
             let bF: u64 = PureCapiSimd.defFn(api, ct, nm, fty: binTy)
             let _rb: u64 = PureCapiSimd.c2(api[55], ct[19], PureCapiSimd.c4(api[opI], ct[19], PureCapiSimd.c2(api[5], bF, 0), PureCapiSimd.c2(api[5], bF, 1), em))
         }
+        // Simd4F32__min / max via @llvm.minnum.v4f32 / @llvm.maxnum.v4f32 (NEON fminnm.4s / fmaxnm.4s)
+        for k in 0..2 {
+            let iNm: Str = k == 0 ? "llvm.minnum.v4f32" : "llvm.maxnum.v4f32"
+            let wNm: Str = k == 0 ? "Simd4F32__min" : "Simd4F32__max"
+            let intrF: u64 = PureCapiSimd.c3(api[10], ct[18], iNm as u64, binTy)
+            let mmF: u64 = PureCapiSimd.defFn(api, ct, wNm, fty: binTy)
+            ca[0] = PureCapiSimd.c2(api[5], mmF, 0)
+            ca[1] = PureCapiSimd.c2(api[5], mmF, 1)
+            let _rm: u64 = PureCapiSimd.c2(api[55], ct[19], PureCapiSimd.c6(api[57], ct[19], binTy, intrF, ca.rawPtr as u64, 2, em))
+        }
         // Simd4F32__lane(<4 x float>, i32) -> float (masked & 3 -> zero poison)
         ps[1] = ct[4]
         let lnF: u64 = PureCapiSimd.defFn(api, ct, "Simd4F32__lane", fty: PureCapiSimd.c4(api[13], ct[24], ps.rawPtr as u64, 2, 0))

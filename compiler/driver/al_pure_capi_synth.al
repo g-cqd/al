@@ -207,7 +207,9 @@ pub struct PureCapiSynth {
             case 0xFFFF_FF26 { "Simd4F32__reduce_add" }
             case 0xFFFF_FF27 { "Simd4F32__add" }
             case 0xFFFF_FF28 { "Simd4F32__sub" }
-            default { "Simd4F32__mul" }
+            case 0xFFFF_FF29 { "Simd4F32__mul" }
+            case 0xFFFF_FF2A { "Simd4F32__min" }
+            default { "Simd4F32__max" }
         }
     }
 

@@ -197,7 +197,13 @@ pub struct LlvmSynthTok {
         if AstArena.tokenMatches(src, tok, b"sub") {
             return 0xFFFF_FF28
         }
-        AstArena.tokenMatches(src, tok, b"mul") ? 0xFFFF_FF29 : 0
+        if AstArena.tokenMatches(src, tok, b"mul") {
+            return 0xFFFF_FF29
+        }
+        if AstArena.tokenMatches(src, tok, b"min") {
+            return 0xFFFF_FF2A
+        }
+        AstArena.tokenMatches(src, tok, b"max") ? 0xFFFF_FF2B : 0
     }
 
     /// Maps `Simd4<u32>` core and SHA-256 method names to synthetic tokens (`0` if unmatched).
