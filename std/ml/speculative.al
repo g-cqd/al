@@ -93,23 +93,15 @@ pub struct SpeculativeEngine: Sendable {
 
     private static fun sumPositiveResidual(_ draftProbs: Span<f32>, _ targetProbs: Span<f32>, vocabSize: usize) -> f32
     spec { effects no_alloc, no_recursion } {
-        var t0: f32 = 0.0
-        var t1: f32 = 0.0
-        var t2: f32 = 0.0
-        var t3: f32 = 0.0
+        let vZero = Simd4<f32>.splat(0.0)
+        var vTot = Simd4<f32>.splat(0.0)
         var i: usize = 0
         for i +% 4 <= vocabSize limit 262_144 {
-            let d0: f32 = targetProbs[i] - draftProbs[i]
-            let d1: f32 = targetProbs[i +% 1] - draftProbs[i +% 1]
-            let d2: f32 = targetProbs[i +% 2] - draftProbs[i +% 2]
-            let d3: f32 = targetProbs[i +% 3] - draftProbs[i +% 3]
-            t0 += d0 > 0.0 ? d0 : 0.0
-            t1 += d1 > 0.0 ? d1 : 0.0
-            t2 += d2 > 0.0 ? d2 : 0.0
-            t3 += d3 > 0.0 ? d3 : 0.0
+            let diff = Simd4<f32>.load(targetProbs, at: i).sub(Simd4<f32>.load(draftProbs, at: i))
+            vTot = vTot.add(diff.max(vZero))
             i +%= 4
         }
-        var total: f32 = (t0 + t1) + (t2 + t3)
+        var total: f32 = vTot.reduce_add()
         for i < vocabSize limit 4 {
             let e: f32 = targetProbs[i] - draftProbs[i]
             total += e > 0.0 ? e : 0.0
