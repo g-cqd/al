@@ -11,6 +11,8 @@ use compiler.emit.attr_synth
 use compiler.emit.codable_synth
 use compiler.emit.doctest_extract
 use compiler.emit.dynamic_synth
+use compiler.emit.existential_synth
+use compiler.emit.expr_sugar_synth
 use compiler.emit.ffi_export_synth
 use compiler.emit.keypath_tls_synth
 use compiler.emit.macro_expand
@@ -139,6 +141,8 @@ pub struct PureDerive {
             || DynamicSynth.containsDynamicAttr(srcPool, off: sOff, len: sLen)
             || FfiExportSynth.containsExportAttr(srcPool, off: sOff, len: sLen)
             || PropertyWrapperSynth.containsPropertyWrapper(srcPool, off: sOff, len: sLen)
+            || ExprSugarSynth.containsExprSugar(srcPool, off: sOff, len: sLen)
+            || ExistentialSynth.containsAnyProtocol(srcPool, off: sOff, len: sLen)
             || ComptimeReflect.containsComptimeAssert(srcPool, off: sOff, len: sLen)
             || PureDerive.hasAnyLineAttr(srcPool, sOff: sOff, sLen: sLen)
     }
@@ -222,6 +226,22 @@ pub struct PureDerive {
             let pwLen: usize = PropertyWrapperSynth.expandSource(srcPool[sOff..(sOff +% sLen)], &genBuf)
             if pwLen > 0 {
                 PureDerive.replaceWithExpanded(fi: fi, genBuf, expLen: pwLen, &tail, &srcPool, &srcMeta)
+                sOff = srcMeta[fi *% 2] as usize
+                sLen = srcMeta[fi *% 2 +% 1] as usize
+            }
+        }
+        if ExprSugarSynth.containsExprSugar(srcPool, off: sOff, len: sLen) {
+            let esLen: usize = ExprSugarSynth.expandSource(srcPool[sOff..(sOff +% sLen)], &genBuf)
+            if esLen > 0 {
+                PureDerive.replaceWithExpanded(fi: fi, genBuf, expLen: esLen, &tail, &srcPool, &srcMeta)
+                sOff = srcMeta[fi *% 2] as usize
+                sLen = srcMeta[fi *% 2 +% 1] as usize
+            }
+        }
+        if ExistentialSynth.containsAnyProtocol(srcPool, off: sOff, len: sLen) {
+            let exLen: usize = ExistentialSynth.expandSource(srcPool[sOff..(sOff +% sLen)], &genBuf)
+            if exLen > 0 {
+                PureDerive.replaceWithExpanded(fi: fi, genBuf, expLen: exLen, &tail, &srcPool, &srcMeta)
             }
         }
     }
@@ -265,7 +285,7 @@ pub struct PureDerive {
             return true
         }
         var errLine = Span<u32>(stack: 1)
-        let cLen: usize = ComptimeReflect.evaluateAndStrip(srcPool[sOff..(sOff +% sLen)], &genBuf, &errLine)
+        let cLen: usize = ComptimeReflect.evaluateAndStripInUniverse(srcPool[sOff..(sOff +% sLen)], universe: srcPool[0..tail[0]], &genBuf, &errLine)
         if errLine[0] > 0 {
             PureFS.printStr("al-pure-comptime: #assert failed at line ")
             PureFS.printU32(errLine[0])
@@ -316,6 +336,23 @@ pub struct PureDerive {
                 return false
             }
         }
+        if modeCode == 10 {
+            if ExprSugarSynth.containsExprSugar(srcPool, off: sOff, len: sLen) {
+                let esLen: usize = ExprSugarSynth.expandSource(srcPool[sOff..(sOff +% sLen)], &genBuf)
+                if esLen > 0 {
+                    PureDerive.replaceWithExpanded(fi: fi, genBuf, expLen: esLen, &tail, &srcPool, &srcMeta)
+                    sOff = srcMeta[fi *% 2] as usize
+                    sLen = srcMeta[fi *% 2 +% 1] as usize
+                }
+            }
+            if ExistentialSynth.containsAnyProtocol(srcPool, off: sOff, len: sLen) {
+                let exLen: usize = ExistentialSynth.expandSource(srcPool[sOff..(sOff +% sLen)], &genBuf)
+                if exLen > 0 {
+                    PureDerive.replaceWithExpanded(fi: fi, genBuf, expLen: exLen, &tail, &srcPool, &srcMeta)
+                }
+            }
+            return true
+        }
         if !PureDerive.runMacroAndAssertPasses(fi: fi, &tail, &srcPool, &srcMeta, &genBuf) {
             return false
         }
@@ -337,7 +374,7 @@ pub struct PureDerive {
         modeCode: u32, fileCount: usize, _ order: Span<u32>,
         srcPool: inout Span<u8>, srcMeta: inout Span<u32>
     ) -> bool {
-        if !PureDerive.shouldAutoExpand(modeCode: modeCode) || !PureDerive.hasAnyDeriveOrMacro(modeCode: modeCode, fileCount: fileCount, order, srcPool, srcMeta) {
+        if (!PureDerive.shouldAutoExpand(modeCode: modeCode) && modeCode != 10) || !PureDerive.hasAnyDeriveOrMacro(modeCode: modeCode, fileCount: fileCount, order, srcPool, srcMeta) {
             return true
         }
         var tail = Span<usize>(stack: 1)
@@ -358,7 +395,7 @@ pub struct PureDerive {
             }
             let sOff = srcMeta[fi *% 2] as usize
             let sLen = srcMeta[fi *% 2 +% 1] as usize
-            if !PureDerive.containsDeriveAttr(srcPool, off: sOff, len: sLen) && !AttrSynth.containsSynthAttr(srcPool, off: sOff, len: sLen) {
+            if modeCode == 10 || (!PureDerive.containsDeriveAttr(srcPool, off: sOff, len: sLen) && !AttrSynth.containsSynthAttr(srcPool, off: sOff, len: sLen)) {
                 continue
             }
             if !PureDerive.expandOneFile(srcPool[sOff..(sOff +% sLen)], &genBuf, &genPos, &toks, &scratch, &ast, &extra, &st) {

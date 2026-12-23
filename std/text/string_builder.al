@@ -265,7 +265,8 @@ pub linear struct StringBuilder: ExpressibleByStringLiteral {
     }
 
     /// Writes the accumulated UTF-8 bytes directly to `fd` (`StandardFD.stdout` / `StandardFD.stderr`).
-    pub fun writeTo(fd: i32) -> bool {
+    pub fun writeTo(fd: i32) -> bool
+    spec { effects io.stdio } {
         if self.lengthBytes == 0 || self.bufferAddr == 0 {
             return true
         }
@@ -274,10 +275,12 @@ pub linear struct StringBuilder: ExpressibleByStringLiteral {
     }
 
     /// Writes the accumulated bytes to `stdout` (`fd 1`).
-    pub fun writeStdout() -> bool { self.writeTo(fd: StandardFD.stdout) }
+    pub fun writeStdout() -> bool
+    spec { effects io.stdio } { self.writeTo(fd: StandardFD.stdout) }
 
     /// Writes the accumulated bytes to `stderr` (`fd 2`).
-    pub fun writeStderr() -> bool { self.writeTo(fd: StandardFD.stderr) }
+    pub fun writeStderr() -> bool
+    spec { effects io.stdio } { self.writeTo(fd: StandardFD.stderr) }
 
     /// Frees the backing UTF-8 buffer cleanly (`Releasable`).
     pub consuming fun release() {

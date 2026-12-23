@@ -134,39 +134,43 @@ pub struct ComptimeReflect {
         out[2] = isPacked ? 1 : 0
     }
 
-    /// Computes layout `[bytes, fieldCount, isPacked]` for `struct <name>` in `src`; returns `true` if found.
-    pub static fun lookupStructLayout(_ src: Span<u8>, nameLo: usize, nameHi: usize, out: inout Span<u64>) -> bool {
+    /// Computes layout `[bytes, fieldCount, isPacked]` for `struct <needle[nameLo..nameHi]>` in `hay`; returns `true` if found.
+    pub static fun lookupStructLayoutIn(_ hay: Span<u8>, _ needle: Span<u8>, nameLo: usize, nameHi: usize, out: inout Span<u64>) -> bool {
         var pos: usize = 0
-        for pos < src.count limit 65_536 {
-            let le: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
-            let p: usize = SynthCore.skipHorizWs(src, pos0: pos, hi: le)
-            var q: usize = p
-            if SynthCore.matchAt(src, at: q, hi: le, b"pub ") {
-                q = SynthCore.skipHorizWs(src, pos0: q +% 4, hi: le)
+        for pos < hay.count limit 262_144 {
+            let le: usize = SynthCore.findByte(hay, from: pos, hi: hay.count, ch: '\n')
+            var q: usize = SynthCore.skipHorizWs(hay, pos0: pos, hi: le)
+            if SynthCore.matchAt(hay, at: q, hi: le, b"pub ") {
+                q = SynthCore.skipHorizWs(hay, pos0: q +% 4, hi: le)
             }
             var isPacked = false
-            if SynthCore.matchAt(src, at: q, hi: le, b"packed ") {
+            if SynthCore.matchAt(hay, at: q, hi: le, b"packed ") {
                 isPacked = true
-                q = SynthCore.skipHorizWs(src, pos0: q +% 7, hi: le)
-            } else if SynthCore.matchAt(src, at: q, hi: le, b"linear ") {
-                q = SynthCore.skipHorizWs(src, pos0: q +% 7, hi: le)
-            } else if SynthCore.matchAt(src, at: q, hi: le, b"local ") {
-                q = SynthCore.skipHorizWs(src, pos0: q +% 6, hi: le)
+                q = SynthCore.skipHorizWs(hay, pos0: q +% 7, hi: le)
+            } else if SynthCore.matchAt(hay, at: q, hi: le, b"linear ") {
+                q = SynthCore.skipHorizWs(hay, pos0: q +% 7, hi: le)
+            } else if SynthCore.matchAt(hay, at: q, hi: le, b"local ") {
+                q = SynthCore.skipHorizWs(hay, pos0: q +% 6, hi: le)
             }
-            if SynthCore.matchAt(src, at: q, hi: le, b"struct ") {
-                let ns: usize = SynthCore.skipHorizWs(src, pos0: q +% 7, hi: le)
-                let ne: usize = SynthCore.scanIdentEnd(src, pos0: ns, hi: le)
-                if SynthCore.sliceEq(src, aLo: ns, aHi: ne, bLo: nameLo, bHi: nameHi) {
-                    let ob: usize = SynthCore.findByte(src, from: ne, hi: src.count, ch: '{')
-                    if ob < src.count {
-                        ComptimeReflect.measureStructBody(src, openBrace: ob, isPacked: isPacked, &out)
+            if SynthCore.matchAt(hay, at: q, hi: le, b"struct ") {
+                let ns: usize = SynthCore.skipHorizWs(hay, pos0: q +% 7, hi: le)
+                let ne: usize = SynthCore.scanIdentEnd(hay, pos0: ns, hi: le)
+                if ReflectTypes.bytesEq(hay, aLo: ns, aHi: ne, needle, bLo: nameLo, bHi: nameHi) {
+                    let ob: usize = SynthCore.findByte(hay, from: ne, hi: hay.count, ch: '{')
+                    if ob < hay.count {
+                        ComptimeReflect.measureStructBody(hay, openBrace: ob, isPacked: isPacked, &out)
                         return true
                     }
                 }
             }
-            pos = le < src.count ? (le +% 1) : src.count
+            pos = le < hay.count ? (le +% 1) : hay.count
         }
         false
+    }
+
+    /// Single-buffer wrapper for `lookupStructLayoutIn`.
+    pub static fun lookupStructLayout(_ src: Span<u8>, nameLo: usize, nameHi: usize, out: inout Span<u64>) -> bool {
+        ComptimeReflect.lookupStructLayoutIn(src, src, nameLo: nameLo, nameHi: nameHi, &out)
     }
 
     private static fun parseEffectsLine(_ src: Span<u8>, lo: usize, hi: usize) -> u64 {
@@ -250,10 +254,15 @@ pub struct ComptimeReflect {
         SynthCore.eqWord(src, lo: lo, hi: hi, b"io") ? 16 : 0
     }
 
-    private static fun evalLayoutProp(_ src: Span<u8>, lo: usize, hi: usize, okOut: inout Span<u32>) -> u64 {
+    private static fun lookupLayoutFallback(_ src: Span<u8>, _ uni: Span<u8>, tLo: usize, tHi: usize, out: inout Span<u64>) -> bool {
+        ComptimeReflect.lookupStructLayoutIn(src, src, nameLo: tLo, nameHi: tHi, &out)
+            || ComptimeReflect.lookupStructLayoutIn(uni, src, nameLo: tLo, nameHi: tHi, &out)
+    }
+
+    private static fun evalLayoutProp(_ src: Span<u8>, _ uni: Span<u8>, lo: usize, hi: usize, okOut: inout Span<u32>) -> u64 {
         let rp: usize = SynthCore.findByte(src, from: lo +% 15, hi: hi, ch: ')')
         var lay = Span<u64>(stack: 3)
-        if rp >= hi || !ComptimeReflect.lookupStructLayout(src, nameLo: SynthCore.skipHorizWs(src, pos0: lo +% 15, hi: rp), nameHi: SynthCore.trimEnd(src, lo: lo +% 15, hi0: rp), &lay) {
+        if rp >= hi || !ComptimeReflect.lookupLayoutFallback(src, uni, tLo: SynthCore.skipHorizWs(src, pos0: lo +% 15, hi: rp), tHi: SynthCore.trimEnd(src, lo: lo +% 15, hi0: rp), &lay) {
             okOut[0] = 0
             return 0
         }
@@ -267,7 +276,7 @@ pub struct ComptimeReflect {
         SynthCore.eqWord(src, lo: propLo, hi: hi, b"fieldCount") ? lay[1] : lay[2]
     }
 
-    private static fun evalSizeOrAlign(_ src: Span<u8>, lo: usize, hi: usize, isAlign: bool, okOut: inout Span<u32>) -> u64 {
+    private static fun evalSizeOrAlign(_ src: Span<u8>, _ uni: Span<u8>, lo: usize, hi: usize, isAlign: bool, okOut: inout Span<u32>) -> u64 {
         let pref: usize = isAlign ? 16 : 15
         let rp: usize = SynthCore.findByte(src, from: lo +% pref, hi: hi, ch: ')')
         if rp >= hi {
@@ -281,30 +290,17 @@ pub struct ComptimeReflect {
             return pVal
         }
         var lay = Span<u64>(stack: 3)
-        if !ComptimeReflect.lookupStructLayout(src, nameLo: tLo, nameHi: tHi, &lay) {
+        if !ComptimeReflect.lookupLayoutFallback(src, uni, tLo: tLo, tHi: tHi, &lay) {
             okOut[0] = 0
             return 0
         }
         isAlign ? (lay[2] != 0 ? 1 : 8) : lay[0]
     }
 
-    private static fun evalPolicyWord(_ src: Span<u8>, lo: usize, hi: usize) -> u64 {
-        if SynthCore.eqWord(src, lo: lo, hi: hi, b".draft") {
-            return 0
-        }
-        if SynthCore.eqWord(src, lo: lo, hi: hi, b".safe") {
-            return 1
-        }
-        if SynthCore.eqWord(src, lo: lo, hi: hi, b".proven") {
-            return 2
-        }
-        SynthCore.eqWord(src, lo: lo, hi: hi, b".sealed") ? 3 : 99
-    }
-
-    private static fun evalIntTerm(_ src: Span<u8>, lo0: usize, hi0: usize, okOut: inout Span<u32>) -> u64 {
+    private static fun evalIntTerm(_ src: Span<u8>, _ uni: Span<u8>, lo0: usize, hi0: usize, okOut: inout Span<u32>) -> u64 {
         let lo: usize = SynthCore.skipHorizWs(src, pos0: lo0, hi: hi0)
         let hi: usize = SynthCore.trimEnd(src, lo: lo, hi0: hi0)
-        let pw: u64 = ComptimeReflect.evalPolicyWord(src, lo: lo, hi: hi)
+        let pw: u64 = ReflectTypes.evalPolicyWord(src, lo: lo, hi: hi)
         if pw <= 3 {
             return pw
         }
@@ -315,17 +311,19 @@ pub struct ComptimeReflect {
             return ComptimeReflect.modulePolicyRank(src)
         }
         if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.layout(") {
-            return ComptimeReflect.evalLayoutProp(src, lo: lo, hi: hi, &okOut)
+            return ComptimeReflect.evalLayoutProp(src, uni, lo: lo, hi: hi, &okOut)
         }
         if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.sizeOf(") {
-            return ComptimeReflect.evalSizeOrAlign(src, lo: lo, hi: hi, isAlign: false, &okOut)
+            return ComptimeReflect.evalSizeOrAlign(src, uni, lo: lo, hi: hi, isAlign: false, &okOut)
         }
         if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.alignOf(") {
-            return ComptimeReflect.evalSizeOrAlign(src, lo: lo, hi: hi, isAlign: true, &okOut)
+            return ComptimeReflect.evalSizeOrAlign(src, uni, lo: lo, hi: hi, isAlign: true, &okOut)
         }
         if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.caseCount(") {
-            let rp: usize = SynthCore.findByte(src, from: lo +% 18, hi: hi, ch: ')')
-            return rp < hi ? ReflectTypes.enumCaseCount(src, nameLo: SynthCore.skipHorizWs(src, pos0: lo +% 18, hi: rp), nameHi: SynthCore.trimEnd(src, lo: lo +% 18, hi0: rp)) : 0
+            return ReflectTypes.evalCountTerm(src, uni, lo: lo, hi: hi, isField: false)
+        }
+        if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.fieldCount(") {
+            return ReflectTypes.evalCountTerm(src, uni, lo: lo, hi: hi, isField: true)
         }
         ComptimeReflect.parseSmallU64(src, lo0: lo, hi0: hi)
     }
@@ -377,7 +375,7 @@ pub struct ComptimeReflect {
         0
     }
 
-    private static fun evalCmpExpr(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
+    private static fun evalCmpExpr(_ src: Span<u8>, _ uni: Span<u8>, lo: usize, hi: usize) -> bool {
         var opInfo = Span<usize>(stack: 2)
         let opCode: u32 = ComptimeReflect.findCmpOp(src, lo: lo, hi: hi, &opInfo)
         if opCode == 0 {
@@ -385,8 +383,8 @@ pub struct ComptimeReflect {
         }
         var ok = Span<u32>(stack: 1)
         ok[0] = 1
-        let lhs: u64 = ComptimeReflect.evalIntTerm(src, lo0: lo, hi0: opInfo[0], &ok)
-        let rhs: u64 = ComptimeReflect.evalIntTerm(src, lo0: opInfo[0] +% opInfo[1], hi0: hi, &ok)
+        let lhs: u64 = ComptimeReflect.evalIntTerm(src, uni, lo0: lo, hi0: opInfo[0], &ok)
+        let rhs: u64 = ComptimeReflect.evalIntTerm(src, uni, lo0: opInfo[0] +% opInfo[1], hi0: hi, &ok)
         if ok[0] == 0 {
             return false
         }
@@ -409,7 +407,7 @@ pub struct ComptimeReflect {
         isNe ? !eq : eq
     }
 
-    private static fun evalBoolPredicate(_ src: Span<u8>, lo0: usize, hi0: usize) -> bool {
+    private static fun evalBoolPredicate(_ src: Span<u8>, _ uni: Span<u8>, lo0: usize, hi0: usize) -> bool {
         var lo: usize = SynthCore.skipHorizWs(src, pos0: lo0, hi: hi0)
         let hi: usize = SynthCore.trimEnd(src, lo: lo, hi0: hi0)
         var neg = false
@@ -418,7 +416,7 @@ pub struct ComptimeReflect {
             lo = SynthCore.skipHorizWs(src, pos0: lo +% 1, hi: hi)
         }
         var objHit = Span<u32>(stack: 1)
-        var res: bool = ReflectTypes.evalObjectPred(src, lo: lo, hi: hi, &objHit)
+        var res: bool = ReflectTypes.evalObjectPredIn(src, uni, lo: lo, hi: hi, &objHit)
         if objHit[0] != 0 {
             return neg ? !res : res
         }
@@ -427,18 +425,17 @@ pub struct ComptimeReflect {
         } else if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.layout(") && SynthCore.matchAt(src, at: hi >= 9 ? (hi -% 9) : lo, hi: hi, b".isPacked") {
             var ok = Span<u32>(stack: 1)
             ok[0] = 1
-            res = ComptimeReflect.evalIntTerm(src, lo0: lo, hi0: hi, &ok) != 0 && ok[0] != 0
+            res = ComptimeReflect.evalIntTerm(src, uni, lo0: lo, hi0: hi, &ok) != 0 && ok[0] != 0
         } else if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.typeName(") {
             res = ComptimeReflect.evalTypeNamePred(src, lo: lo, hi: hi)
         } else {
-            res = ComptimeReflect.evalCmpExpr(src, lo: lo, hi: hi)
+            res = ComptimeReflect.evalCmpExpr(src, uni, lo: lo, hi: hi)
         }
         neg ? !res : res
     }
 
-    /// Evaluates every `#assert(...)` gate in `src`, stripping passing gates into `out`.
-    /// Sets `errLine[0]` to the 1-based line number of the first failing gate (`0` if all pass).
-    pub static fun evaluateAndStrip(_ src: Span<u8>, out: inout Span<u8>, errLine: inout Span<u32>) -> usize {
+    /// Evaluates every `#assert(...)` gate in `src` (with cross-module lookup in `universe`), stripping passing gates into `out`.
+    pub static fun evaluateAndStripInUniverse(_ src: Span<u8>, universe: Span<u8>, out: inout Span<u8>, errLine: inout Span<u32>) -> usize {
         errLine[0] = 0
         if !ComptimeReflect.containsComptimeAssert(src, off: 0, len: src.count) {
             return 0
@@ -451,7 +448,7 @@ pub struct ComptimeReflect {
             let p: usize = SynthCore.skipHorizWs(src, pos0: lineStart, hi: le)
             if SynthCore.matchAt(src, at: p, hi: le, b"#assert(") {
                 let rp: usize = SynthCore.findMatchingDelim(src, openIdx: p +% 7, hi: le, openCh: '(', closeCh: ')')
-                if rp >= le || !ComptimeReflect.evalBoolPredicate(src, lo0: p +% 8, hi0: rp) {
+                if rp >= le || !ComptimeReflect.evalBoolPredicate(src, universe, lo0: p +% 8, hi0: rp) {
                     errLine[0] = lineNo
                     return 0
                 }
@@ -466,6 +463,11 @@ pub struct ComptimeReflect {
             lineNo +%= 1
         }
         pos[0]
+    }
+
+    /// Single-file wrapper for `evaluateAndStripInUniverse`.
+    pub static fun evaluateAndStrip(_ src: Span<u8>, out: inout Span<u8>, errLine: inout Span<u32>) -> usize {
+        ComptimeReflect.evaluateAndStripInUniverse(src, universe: src, &out, &errLine)
     }
 }
 

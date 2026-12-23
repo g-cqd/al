@@ -111,7 +111,8 @@ private fun runEventLoop(
     _ window: NativeWindow, _ dl: DisplayList, _ atlas: FontAtlas, _ cf: ConcentricField,
     _ idx: SystemFontIndex, _ cov: UnicodeCoverage, st: inout FontBookState,
     panes: inout ScrollPair, gridRig: inout GridTabRig
-) {
+)
+spec { effects io.clock } {
     var running = true
     var needsDraw = true
     var lastHash: u64 = 0
@@ -149,7 +150,7 @@ private fun runEventLoop(
 
 /// Runs the native macOS System Font Book & Interactive Unicode Minimap Explorer at native display refresh rate.
 pub fun main() -> i32
-spec { effects io.window } {
+spec { effects io.window, io.clock } {
     let idx = SystemFontIndex.scanMacOS()
     defer {
         idx.release()

@@ -1,16 +1,30 @@
-/// Extended Compile-Time Type & Object-Model Reflection Queries (`proven mod`).
+/// Extended Cross-Module Compile-Time Type & Object-Model Reflection Queries (`proven mod`).
 ///
-/// Powers Phase 34 `reflect.*` predicates inside `#assert(...)`:
-/// - `reflect.sizeOf(T)` / `reflect.alignOf(T)` (scalars, `Span<T>`, `*T`, packed & value structs)
-/// - `reflect.hasField(T, "fieldName")` (structural field-presence query)
-/// - `reflect.caseCount(E)` (compile-time enum case count)
-/// - `reflect.isLinear(T)` / `reflect.isActor(T)` / `reflect.isValueType(T)` (object-model classification)
+/// Powers Phase 34–36 `reflect.*` predicates inside `#assert(...)` (both local and across imported modules):
+/// - `reflect.sizeOf(T)` / `reflect.alignOf(T)` / `reflect.fieldCount(T)` / `reflect.caseCount(E)`
+/// - `reflect.hasField(T, "name")` / `reflect.fieldName(T, idx) == "name"` / `reflect.caseName(E, idx) == "name"`
+/// - `reflect.isLinear(T)` / `reflect.isActor(T)` / `reflect.isValueType(T)`
 proven mod compiler.verify.reflect_types
 
 use compiler.emit.synth_core
 
-/// Stateless compile-time type-kind, field-name, and enum-case reflection helper.
+/// Stateless cross-module compile-time type-kind, field, and enum-case reflection helper.
 pub struct ReflectTypes {
+    /// Compares `a[aLo..aHi]` against `b[bLo..bHi]` across potentially distinct buffers.
+    pub static fun bytesEq(_ a: Span<u8>, aLo: usize, aHi: usize, _ b: Span<u8>, bLo: usize, bHi: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if aHi < aLo || bHi < bLo || (aHi -% aLo) != (bHi -% bLo) || aHi > a.count || bHi > b.count {
+            return false
+        }
+        let n: usize = aHi -% aLo
+        for i in 0..n {
+            if a[aLo +% i] != b[bLo +% i] {
+                return false
+            }
+        }
+        true
+    }
+
     private static fun isPrim8(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
         src[lo] == '*' || SynthCore.eqWord(src, lo: lo, hi: hi, b"Str")
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"u64") || SynthCore.eqWord(src, lo: lo, hi: hi, b"i64")
@@ -52,178 +66,358 @@ pub struct ReflectTypes {
         sz == 16 ? 8 : sz
     }
 
-    private static fun parseTypeDeclKind(_ src: Span<u8>, p: usize, le: usize, nameLo: usize, nameHi: usize) -> u32 {
+    private static fun parseTypeDeclKind(
+        _ hay: Span<u8>, p: usize, le: usize, _ needle: Span<u8>, nameLo: usize, nameHi: usize
+    ) -> u32 {
         var q: usize = p
-        if SynthCore.matchAt(src, at: q, hi: le, b"pub ") {
-            q = SynthCore.skipHorizWs(src, pos0: q +% 4, hi: le)
+        if SynthCore.matchAt(hay, at: q, hi: le, b"pub ") {
+            q = SynthCore.skipHorizWs(hay, pos0: q +% 4, hi: le)
         }
-        var kind: u32 = 1 // 1=value struct, 2=linear struct, 3=local struct, 4=packed struct, 5=actor, 6=enum
-        if SynthCore.matchAt(src, at: q, hi: le, b"linear ") {
+        var kind: u32 = 1
+        if SynthCore.matchAt(hay, at: q, hi: le, b"linear ") {
             kind = 2
-            q = SynthCore.skipHorizWs(src, pos0: q +% 7, hi: le)
-        } else if SynthCore.matchAt(src, at: q, hi: le, b"local ") {
+            q = SynthCore.skipHorizWs(hay, pos0: q +% 7, hi: le)
+        } else if SynthCore.matchAt(hay, at: q, hi: le, b"local ") {
             kind = 3
-            q = SynthCore.skipHorizWs(src, pos0: q +% 6, hi: le)
-        } else if SynthCore.matchAt(src, at: q, hi: le, b"packed ") {
+            q = SynthCore.skipHorizWs(hay, pos0: q +% 6, hi: le)
+        } else if SynthCore.matchAt(hay, at: q, hi: le, b"packed ") {
             kind = 4
-            q = SynthCore.skipHorizWs(src, pos0: q +% 7, hi: le)
+            q = SynthCore.skipHorizWs(hay, pos0: q +% 7, hi: le)
         }
-        if SynthCore.matchAt(src, at: q, hi: le, b"struct ") {
-            let ns: usize = SynthCore.skipHorizWs(src, pos0: q +% 7, hi: le)
-            let ne: usize = SynthCore.scanIdentEnd(src, pos0: ns, hi: le)
-            return SynthCore.sliceEq(src, aLo: ns, aHi: ne, bLo: nameLo, bHi: nameHi) ? kind : 0
+        if SynthCore.matchAt(hay, at: q, hi: le, b"struct ") {
+            let ns: usize = SynthCore.skipHorizWs(hay, pos0: q +% 7, hi: le)
+            let ne: usize = SynthCore.scanIdentEnd(hay, pos0: ns, hi: le)
+            return ReflectTypes.bytesEq(hay, aLo: ns, aHi: ne, needle, bLo: nameLo, bHi: nameHi) ? kind : 0
         }
-        if SynthCore.matchAt(src, at: q, hi: le, b"actor ") {
-            let ns: usize = SynthCore.skipHorizWs(src, pos0: q +% 6, hi: le)
-            let ne: usize = SynthCore.scanIdentEnd(src, pos0: ns, hi: le)
-            return SynthCore.sliceEq(src, aLo: ns, aHi: ne, bLo: nameLo, bHi: nameHi) ? 5 : 0
+        if SynthCore.matchAt(hay, at: q, hi: le, b"actor ") {
+            let ns: usize = SynthCore.skipHorizWs(hay, pos0: q +% 6, hi: le)
+            let ne: usize = SynthCore.scanIdentEnd(hay, pos0: ns, hi: le)
+            return ReflectTypes.bytesEq(hay, aLo: ns, aHi: ne, needle, bLo: nameLo, bHi: nameHi) ? 5 : 0
         }
-        if SynthCore.matchAt(src, at: q, hi: le, b"enum ") {
-            let ns: usize = SynthCore.skipHorizWs(src, pos0: q +% 5, hi: le)
-            let ne: usize = SynthCore.scanIdentEnd(src, pos0: ns, hi: le)
-            return SynthCore.sliceEq(src, aLo: ns, aHi: ne, bLo: nameLo, bHi: nameHi) ? 6 : 0
+        if SynthCore.matchAt(hay, at: q, hi: le, b"enum ") {
+            let ns: usize = SynthCore.skipHorizWs(hay, pos0: q +% 5, hi: le)
+            let ne: usize = SynthCore.scanIdentEnd(hay, pos0: ns, hi: le)
+            return ReflectTypes.bytesEq(hay, aLo: ns, aHi: ne, needle, bLo: nameLo, bHi: nameHi) ? 6 : 0
         }
         0
     }
 
-    /// Classifies `T` in `src`: `0=not found, 1=struct, 2=linear struct, 3=local struct, 4=packed struct, 5=actor, 6=enum`.
-    pub static fun lookupTypeKind(_ src: Span<u8>, nameLo: usize, nameHi: usize) -> u32 {
+    /// Classifies `needle[nameLo..nameHi]` in `hay`: `0=not found, 1=struct, 2=linear, 3=local, 4=packed, 5=actor, 6=enum`.
+    pub static fun lookupTypeKindIn(_ hay: Span<u8>, _ needle: Span<u8>, nameLo: usize, nameHi: usize) -> u32 {
         var pos: usize = 0
-        for pos < src.count limit 65_536 {
-            let le: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
-            let k: u32 = ReflectTypes.parseTypeDeclKind(src, p: SynthCore.skipHorizWs(src, pos0: pos, hi: le), le: le, nameLo: nameLo, nameHi: nameHi)
+        for pos < hay.count limit 262_144 {
+            let le: usize = SynthCore.findByte(hay, from: pos, hi: hay.count, ch: '\n')
+            let k: u32 = ReflectTypes.parseTypeDeclKind(hay, p: SynthCore.skipHorizWs(hay, pos0: pos, hi: le), le: le, needle, nameLo: nameLo, nameHi: nameHi)
             if k != 0 {
                 return k
             }
-            pos = le < src.count ? (le +% 1) : src.count
+            pos = le < hay.count ? (le +% 1) : hay.count
         }
         0
     }
 
-    private static fun findTypeBodyOpen(_ src: Span<u8>, nameLo: usize, nameHi: usize, wantKind: u32) -> usize {
+    /// Classifies `T` in `src` (backward-compatible single-buffer entry point).
+    pub static fun lookupTypeKind(_ src: Span<u8>, nameLo: usize, nameHi: usize) -> u32 {
+        ReflectTypes.lookupTypeKindIn(src, src, nameLo: nameLo, nameHi: nameHi)
+    }
+
+    private static fun findTypeBodyOpenIn(
+        _ hay: Span<u8>, _ needle: Span<u8>, nameLo: usize, nameHi: usize, wantKind: u32
+    ) -> usize {
         var pos: usize = 0
-        for pos < src.count limit 65_536 {
-            let le: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
-            let k: u32 = ReflectTypes.parseTypeDeclKind(src, p: SynthCore.skipHorizWs(src, pos0: pos, hi: le), le: le, nameLo: nameLo, nameHi: nameHi)
+        for pos < hay.count limit 262_144 {
+            let le: usize = SynthCore.findByte(hay, from: pos, hi: hay.count, ch: '\n')
+            let k: u32 = ReflectTypes.parseTypeDeclKind(hay, p: SynthCore.skipHorizWs(hay, pos0: pos, hi: le), le: le, needle, nameLo: nameLo, nameHi: nameHi)
             if k != 0 && (wantKind == 0 || k == wantKind) {
-                let ob: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '{')
-                return ob < src.count ? ob : 0
+                let ob: usize = SynthCore.findByte(hay, from: pos, hi: hay.count, ch: '{')
+                return ob < hay.count ? ob : 0
             }
-            pos = le < src.count ? (le +% 1) : src.count
+            pos = le < hay.count ? (le +% 1) : hay.count
         }
         0
     }
 
-    /// Returns the number of `case ` declarations in `enum <name>` (`0` if not found).
-    pub static fun enumCaseCount(_ src: Span<u8>, nameLo: usize, nameHi: usize) -> u64 {
-        let ob: usize = ReflectTypes.findTypeBodyOpen(src, nameLo: nameLo, nameHi: nameHi, wantKind: 6)
+    private static fun extractFieldIdent(_ hay: Span<u8>, p: usize, le: usize, outSpan: inout Span<usize>) -> bool {
+        var q: usize = p
+        if SynthCore.matchAt(hay, at: q, hi: le, b"@") {
+            let sp: usize = SynthCore.findByte(hay, from: q, hi: le, ch: ' ')
+            q = sp < le ? SynthCore.skipHorizWs(hay, pos0: sp +% 1, hi: le) : le
+        }
+        if SynthCore.matchAt(hay, at: q, hi: le, b"pub ") {
+            q = SynthCore.skipHorizWs(hay, pos0: q +% 4, hi: le)
+        } else if SynthCore.matchAt(hay, at: q, hi: le, b"private ") {
+            q = SynthCore.skipHorizWs(hay, pos0: q +% 8, hi: le)
+        }
+        if !SynthCore.matchAt(hay, at: q, hi: le, b"let ") && !SynthCore.matchAt(hay, at: q, hi: le, b"var ") {
+            return false
+        }
+        let ns: usize = SynthCore.skipHorizWs(hay, pos0: q +% 4, hi: le)
+        let ne: usize = SynthCore.scanIdentEnd(hay, pos0: ns, hi: le)
+        if ne <= ns {
+            return false
+        }
+        outSpan[0] = ns
+        outSpan[1] = ne
+        true
+    }
+
+    private static fun stepBraceDepth(_ hay: Span<u8>, pos: usize, le: usize, depth: u32) -> u32 {
+        var d: u32 = depth
+        for k in pos..le {
+            if hay[k] == '{' {
+                d +%= 1
+            } else if hay[k] == '}' && d > 0 {
+                d -%= 1
+            }
+        }
+        d
+    }
+
+    /// Returns the number of `case ` declarations in `enum <name>` inside `hay`.
+    pub static fun enumCaseCountIn(_ hay: Span<u8>, _ needle: Span<u8>, nameLo: usize, nameHi: usize) -> u64 {
+        let ob: usize = ReflectTypes.findTypeBodyOpenIn(hay, needle, nameLo: nameLo, nameHi: nameHi, wantKind: 6)
         if ob == 0 {
             return 0
         }
         var count: u64 = 0
         var depth: u32 = 1
         var pos: usize = ob +% 1
-        for pos < src.count && depth > 0 limit 4096 {
-            let le: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
-            let p: usize = SynthCore.skipHorizWs(src, pos0: pos, hi: le)
-            if depth == 1 && SynthCore.matchAt(src, at: p, hi: le, b"case ") {
+        for pos < hay.count && depth > 0 limit 4096 {
+            let le: usize = SynthCore.findByte(hay, from: pos, hi: hay.count, ch: '\n')
+            let p: usize = SynthCore.skipHorizWs(hay, pos0: pos, hi: le)
+            if depth == 1 && SynthCore.matchAt(hay, at: p, hi: le, b"case ") {
                 count +%= 1
             }
-            for k in pos..le {
-                if src[k] == '{' {
-                    depth +%= 1
-                } else if src[k] == '}' && depth > 0 {
-                    depth -%= 1
-                }
-            }
-            pos = le < src.count ? (le +% 1) : src.count
+            depth = ReflectTypes.stepBraceDepth(hay, pos: pos, le: le, depth: depth)
+            pos = le < hay.count ? (le +% 1) : hay.count
         }
         count
     }
 
-    private static fun lineDeclaresField(_ src: Span<u8>, p: usize, le: usize, fLo: usize, fHi: usize) -> bool {
-        var q: usize = p
-        if SynthCore.matchAt(src, at: q, hi: le, b"@") {
-            let sp: usize = SynthCore.findByte(src, from: q, hi: le, ch: ' ')
-            q = sp < le ? SynthCore.skipHorizWs(src, pos0: sp +% 1, hi: le) : le
-        }
-        if SynthCore.matchAt(src, at: q, hi: le, b"pub ") {
-            q = SynthCore.skipHorizWs(src, pos0: q +% 4, hi: le)
-        } else if SynthCore.matchAt(src, at: q, hi: le, b"private ") {
-            q = SynthCore.skipHorizWs(src, pos0: q +% 8, hi: le)
-        }
-        if !SynthCore.matchAt(src, at: q, hi: le, b"let ") && !SynthCore.matchAt(src, at: q, hi: le, b"var ") {
-            return false
-        }
-        let ns: usize = SynthCore.skipHorizWs(src, pos0: q +% 4, hi: le)
-        let ne: usize = SynthCore.scanIdentEnd(src, pos0: ns, hi: le)
-        SynthCore.sliceEq(src, aLo: ns, aHi: ne, bLo: fLo, bHi: fHi)
+    /// Returns the number of `case ` declarations in `enum <name>` (`0` if not found).
+    pub static fun enumCaseCount(_ src: Span<u8>, nameLo: usize, nameHi: usize) -> u64 {
+        ReflectTypes.enumCaseCountIn(src, src, nameLo: nameLo, nameHi: nameHi)
     }
 
-    /// Returns `true` iff `struct`/`actor` `<typeName>` declares a stored/computed field `<fieldName>`.
-    pub static fun typeHasField(_ src: Span<u8>, tLo: usize, tHi: usize, fLo: usize, fHi: usize) -> bool {
-        let ob: usize = ReflectTypes.findTypeBodyOpen(src, nameLo: tLo, nameHi: tHi, wantKind: 0)
+    /// Returns the number of stored/computed fields in `struct`/`actor` `<name>` inside `hay`.
+    pub static fun structFieldCountIn(_ hay: Span<u8>, _ needle: Span<u8>, nameLo: usize, nameHi: usize) -> u64 {
+        let ob: usize = ReflectTypes.findTypeBodyOpenIn(hay, needle, nameLo: nameLo, nameHi: nameHi, wantKind: 0)
+        if ob == 0 {
+            return 0
+        }
+        var count: u64 = 0
+        var depth: u32 = 1
+        var pos: usize = ob +% 1
+        var fSpan = Span<usize>(stack: 2)
+        for pos < hay.count && depth > 0 limit 4096 {
+            let le: usize = SynthCore.findByte(hay, from: pos, hi: hay.count, ch: '\n')
+            if depth == 1 && ReflectTypes.extractFieldIdent(hay, p: SynthCore.skipHorizWs(hay, pos0: pos, hi: le), le: le, &fSpan) {
+                count +%= 1
+            }
+            depth = ReflectTypes.stepBraceDepth(hay, pos: pos, le: le, depth: depth)
+            pos = le < hay.count ? (le +% 1) : hay.count
+        }
+        count
+    }
+
+    /// Returns `true` iff `struct`/`actor` `<typeName>` in `hay` declares field `<fieldName>`.
+    pub static fun typeHasFieldIn(_ hay: Span<u8>, _ needle: Span<u8>, tLo: usize, tHi: usize, fLo: usize, fHi: usize) -> bool {
+        let ob: usize = ReflectTypes.findTypeBodyOpenIn(hay, needle, nameLo: tLo, nameHi: tHi, wantKind: 0)
         if ob == 0 {
             return false
         }
         var depth: u32 = 1
         var pos: usize = ob +% 1
-        for pos < src.count && depth > 0 limit 4096 {
-            let le: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
-            if depth == 1 && ReflectTypes.lineDeclaresField(src, p: SynthCore.skipHorizWs(src, pos0: pos, hi: le), le: le, fLo: fLo, fHi: fHi) {
-                return true
-            }
-            for k in pos..le {
-                if src[k] == '{' {
-                    depth +%= 1
-                } else if src[k] == '}' && depth > 0 {
-                    depth -%= 1
+        var fSpan = Span<usize>(stack: 2)
+        for pos < hay.count && depth > 0 limit 4096 {
+            let le: usize = SynthCore.findByte(hay, from: pos, hi: hay.count, ch: '\n')
+            if depth == 1 && ReflectTypes.extractFieldIdent(hay, p: SynthCore.skipHorizWs(hay, pos0: pos, hi: le), le: le, &fSpan) {
+                if ReflectTypes.bytesEq(hay, aLo: fSpan[0], aHi: fSpan[1], needle, bLo: fLo, bHi: fHi) {
+                    return true
                 }
             }
-            pos = le < src.count ? (le +% 1) : src.count
+            depth = ReflectTypes.stepBraceDepth(hay, pos: pos, le: le, depth: depth)
+            pos = le < hay.count ? (le +% 1) : hay.count
         }
         false
     }
-    private static fun evalKindPred(_ src: Span<u8>, lo: usize, hi: usize, pref: usize, wantKind: u32) -> bool {
+
+    /// Single-buffer `typeHasField`.
+    pub static fun typeHasField(_ src: Span<u8>, tLo: usize, tHi: usize, fLo: usize, fHi: usize) -> bool {
+        ReflectTypes.typeHasFieldIn(src, src, tLo: tLo, tHi: tHi, fLo: fLo, fHi: fHi)
+    }
+
+    private static fun lineMemberIdent(_ hay: Span<u8>, p: usize, le: usize, isCase: bool, outSpan: inout Span<usize>) -> bool {
+        if isCase {
+            if !SynthCore.matchAt(hay, at: p, hi: le, b"case ") {
+                return false
+            }
+            let ns: usize = SynthCore.skipHorizWs(hay, pos0: p +% 5, hi: le)
+            let ne: usize = SynthCore.scanIdentEnd(hay, pos0: ns, hi: le)
+            if ne <= ns {
+                return false
+            }
+            outSpan[0] = ns
+            outSpan[1] = ne
+            return true
+        }
+        ReflectTypes.extractFieldIdent(hay, p: p, le: le, &outSpan)
+    }
+
+    /// Returns `true` iff the `wantIdx`-th field (or enum case when `isCase == true`) of `T` in `hay` equals `needle[wLo..wHi]`.
+    pub static fun nthMemberMatchesIn(
+        _ hay: Span<u8>, _ needle: Span<u8>, tLo: usize, tHi: usize, wantIdx: u64,
+        wLo: usize, wHi: usize, isCase: bool
+    ) -> bool {
+        let ob: usize = ReflectTypes.findTypeBodyOpenIn(hay, needle, nameLo: tLo, nameHi: tHi, wantKind: isCase ? 6 : 0)
+        if ob == 0 {
+            return false
+        }
+        var curIdx: u64 = 0
+        var depth: u32 = 1
+        var pos: usize = ob +% 1
+        var mSpan = Span<usize>(stack: 2)
+        for pos < hay.count && depth > 0 limit 4096 {
+            let le: usize = SynthCore.findByte(hay, from: pos, hi: hay.count, ch: '\n')
+            let p: usize = SynthCore.skipHorizWs(hay, pos0: pos, hi: le)
+            if depth == 1 && ReflectTypes.lineMemberIdent(hay, p: p, le: le, isCase: isCase, &mSpan) {
+                if curIdx == wantIdx {
+                    return ReflectTypes.bytesEq(hay, aLo: mSpan[0], aHi: mSpan[1], needle, bLo: wLo, bHi: wHi)
+                }
+                curIdx +%= 1
+            }
+            depth = ReflectTypes.stepBraceDepth(hay, pos: pos, le: le, depth: depth)
+            pos = le < hay.count ? (le +% 1) : hay.count
+        }
+        false
+    }
+
+    /// Evaluates `reflect.policy` word rank (`.draft=0`, `.safe=1`, `.proven=2`, `.sealed=3`, else `99`).
+    pub static fun evalPolicyWord(_ src: Span<u8>, lo: usize, hi: usize) -> u64 {
+        if SynthCore.eqWord(src, lo: lo, hi: hi, b".draft") {
+            return 0
+        }
+        if SynthCore.eqWord(src, lo: lo, hi: hi, b".safe") {
+            return 1
+        }
+        if SynthCore.eqWord(src, lo: lo, hi: hi, b".proven") {
+            return 2
+        }
+        SynthCore.eqWord(src, lo: lo, hi: hi, b".sealed") ? 3 : 99
+    }
+
+    /// Evaluates `reflect.fieldCount(T)` or `reflect.caseCount(E)` across `src` and `uni`.
+    pub static fun evalCountTerm(_ src: Span<u8>, _ uni: Span<u8>, lo: usize, hi: usize, isField: bool) -> u64 {
+        let pref: usize = isField ? 19 : 18
+        let rp: usize = SynthCore.findByte(src, from: lo +% pref, hi: hi, ch: ')')
+        if rp >= hi {
+            return 0
+        }
+        let nLo: usize = SynthCore.skipHorizWs(src, pos0: lo +% pref, hi: rp)
+        let nHi: usize = SynthCore.trimEnd(src, lo: nLo, hi0: rp)
+        let v: u64 = isField ? ReflectTypes.structFieldCountIn(src, src, nameLo: nLo, nameHi: nHi) : ReflectTypes.enumCaseCountIn(src, src, nameLo: nLo, nameHi: nHi)
+        v > 0 ? v : (isField ? ReflectTypes.structFieldCountIn(uni, src, nameLo: nLo, nameHi: nHi) : ReflectTypes.enumCaseCountIn(uni, src, nameLo: nLo, nameHi: nHi))
+    }
+
+    private static fun parseIdxArg(_ src: Span<u8>, lo0: usize, hi0: usize) -> u64 {
+        let lo: usize = SynthCore.skipHorizWs(src, pos0: lo0, hi: hi0)
+        let hi: usize = SynthCore.trimEnd(src, lo: lo, hi0: hi0)
+        var v: u64 = 0
+        var i: usize = lo
+        for i < hi limit 24 {
+            let c: u8 = src[i]
+            if c >= '0' && c <= '9' {
+                v = v *% 10 +% ((c -% '0') as u64)
+            }
+            i +%= 1
+        }
+        v
+    }
+
+    private static fun evalMemberNamePred(_ src: Span<u8>, _ uni: Span<u8>, lo: usize, hi: usize, pref: usize, isCase: bool) -> bool {
+        let comma: usize = SynthCore.findByte(src, from: lo +% pref, hi: hi, ch: ',')
+        let rp: usize = SynthCore.findByte(src, from: comma, hi: hi, ch: ')')
+        let q0: usize = SynthCore.findByte(src, from: rp, hi: hi, ch: '"')
+        let q1: usize = q0 +% 1 < hi ? SynthCore.findByte(src, from: q0 +% 1, hi: hi, ch: '"') : hi
+        if comma >= rp || rp >= q0 || q1 >= hi {
+            return false
+        }
+        let tLo: usize = SynthCore.skipHorizWs(src, pos0: lo +% pref, hi: comma)
+        let tHi: usize = SynthCore.trimEnd(src, lo: tLo, hi0: comma)
+        let idx: u64 = ReflectTypes.parseIdxArg(src, lo0: comma +% 1, hi0: rp)
+        ReflectTypes.nthMemberMatchesIn(src, src, tLo: tLo, tHi: tHi, wantIdx: idx, wLo: q0 +% 1, wHi: q1, isCase: isCase)
+            || ReflectTypes.nthMemberMatchesIn(uni, src, tLo: tLo, tHi: tHi, wantIdx: idx, wLo: q0 +% 1, wHi: q1, isCase: isCase)
+    }
+
+    private static fun evalKindPredIn(_ src: Span<u8>, _ uni: Span<u8>, lo: usize, hi: usize, pref: usize, wantKind: u32) -> bool {
         let rp: usize = SynthCore.findByte(src, from: lo +% pref, hi: hi, ch: ')')
         if rp >= hi {
             return false
         }
-        let k: u32 = ReflectTypes.lookupTypeKind(src, nameLo: SynthCore.skipHorizWs(src, pos0: lo +% pref, hi: rp), nameHi: SynthCore.trimEnd(src, lo: lo +% pref, hi0: rp))
+        let nLo: usize = SynthCore.skipHorizWs(src, pos0: lo +% pref, hi: rp)
+        let nHi: usize = SynthCore.trimEnd(src, lo: nLo, hi0: rp)
+        var k: u32 = ReflectTypes.lookupTypeKindIn(src, src, nameLo: nLo, nameHi: nHi)
+        if k == 0 {
+            k = ReflectTypes.lookupTypeKindIn(uni, src, nameLo: nLo, nameHi: nHi)
+        }
         wantKind == 9 ? (k == 1 || k == 3 || k == 4 || k == 6) : (k == wantKind)
     }
 
-    /// Evaluates `reflect.hasField`, `reflect.isLinear`, `reflect.isActor`, and `reflect.isValueType` (`matched[0]=1` when recognized).
-    pub static fun evalObjectPred(_ src: Span<u8>, lo: usize, hi: usize, matched: inout Span<u32>) -> bool {
+    /// Evaluates `reflect.{hasField,fieldName,caseName,isLinear,isActor,isValueType}` across `src` + `uni`.
+    pub static fun evalObjectPredIn(_ src: Span<u8>, _ uni: Span<u8>, lo: usize, hi: usize, matched: inout Span<u32>) -> bool {
         if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.hasField(") {
             matched[0] = 1
             let comma: usize = SynthCore.findByte(src, from: lo +% 17, hi: hi, ch: ',')
             let q0: usize = SynthCore.findByte(src, from: comma, hi: hi, ch: '"')
             let q1: usize = q0 +% 1 < hi ? SynthCore.findByte(src, from: q0 +% 1, hi: hi, ch: '"') : hi
-            return comma < q0 && q1 < hi && ReflectTypes.typeHasField(src, tLo: SynthCore.skipHorizWs(src, pos0: lo +% 17, hi: comma), tHi: SynthCore.trimEnd(src, lo: lo +% 17, hi0: comma), fLo: q0 +% 1, fHi: q1)
+            if comma >= q0 || q1 >= hi {
+                return false
+            }
+            let tLo: usize = SynthCore.skipHorizWs(src, pos0: lo +% 17, hi: comma)
+            let tHi: usize = SynthCore.trimEnd(src, lo: tLo, hi0: comma)
+            return ReflectTypes.typeHasFieldIn(src, src, tLo: tLo, tHi: tHi, fLo: q0 +% 1, fHi: q1)
+                || ReflectTypes.typeHasFieldIn(uni, src, tLo: tLo, tHi: tHi, fLo: q0 +% 1, fHi: q1)
         }
+        if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.fieldName(") {
+            matched[0] = 1
+            return ReflectTypes.evalMemberNamePred(src, uni, lo: lo, hi: hi, pref: 18, isCase: false)
+        }
+        if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.caseName(") {
+            matched[0] = 1
+            return ReflectTypes.evalMemberNamePred(src, uni, lo: lo, hi: hi, pref: 17, isCase: true)
+        }
+        ReflectTypes.evalKindObjPredIn(src, uni, lo: lo, hi: hi, &matched)
+    }
+
+    private static fun evalKindObjPredIn(_ src: Span<u8>, _ uni: Span<u8>, lo: usize, hi: usize, matched: inout Span<u32>) -> bool {
         if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.isLinear(") {
             matched[0] = 1
-            return ReflectTypes.evalKindPred(src, lo: lo, hi: hi, pref: 17, wantKind: 2)
+            return ReflectTypes.evalKindPredIn(src, uni, lo: lo, hi: hi, pref: 17, wantKind: 2)
         }
         if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.isActor(") {
             matched[0] = 1
-            return ReflectTypes.evalKindPred(src, lo: lo, hi: hi, pref: 16, wantKind: 5)
+            return ReflectTypes.evalKindPredIn(src, uni, lo: lo, hi: hi, pref: 16, wantKind: 5)
         }
         if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.isValueType(") {
             matched[0] = 1
-            return ReflectTypes.evalKindPred(src, lo: lo, hi: hi, pref: 20, wantKind: 9)
+            return ReflectTypes.evalKindPredIn(src, uni, lo: lo, hi: hi, pref: 20, wantKind: 9)
         }
         false
     }
+
+    /// Single-buffer compatibility wrapper for `evalObjectPredIn`.
+    pub static fun evalObjectPred(_ src: Span<u8>, lo: usize, hi: usize, matched: inout Span<u32>) -> bool {
+        ReflectTypes.evalObjectPredIn(src, src, lo: lo, hi: hi, &matched)
+    }
 }
 
-test "ReflectTypes resolves primitive sizes, type kinds (linear/actor/value), field presence & enum case counts" {
-    expect(ReflectTypes.primitiveSize(b"u8", lo: 0, hi: 2) == 1 && ReflectTypes.primitiveSize(b"f64", lo: 0, hi: 3) == 8)
-    expect(ReflectTypes.primitiveSize(b"Span<u8>", lo: 0, hi: 8) == 16 && ReflectTypes.primitiveAlign(b"Span<u8>", lo: 0, hi: 8) == 8)
-    let src: Span<u8> = b"proven mod m\npub linear struct Lease { pub let fd: i32 }\npub actor Limiter { pub var tokens: u64 }\npub enum Kind { case a\n case b\n case c }\n"
-    expect(ReflectTypes.lookupTypeKind(src, nameLo: 31, nameHi: 36) == 2)
-    expect(ReflectTypes.lookupTypeKind(src, nameLo: 67, nameHi: 74) == 5)
-    expect(ReflectTypes.enumCaseCount(src, nameLo: 108, nameHi: 112) == 3)
-    expect(ReflectTypes.typeHasField(src, tLo: 31, tHi: 36, fLo: 47, fHi: 49))
+test "ReflectTypes resolves cross-module kinds, fieldCount, fieldName, caseCount & caseName" {
+    let imported: Span<u8> = b"proven mod dep\npub linear struct Lease {\n    pub let fd: i32\n    pub let tag: u64\n}\npub enum Kind {\n    case alpha\n    case beta\n}\n"
+    let caller: Span<u8> = b"Lease Kind fd tag alpha beta"
+    expect(ReflectTypes.lookupTypeKindIn(imported, caller, nameLo: 0, nameHi: 5) == 2)
+    expect(ReflectTypes.structFieldCountIn(imported, caller, nameLo: 0, nameHi: 5) == 2)
+    expect(ReflectTypes.nthMemberMatchesIn(imported, caller, tLo: 0, tHi: 5, wantIdx: 0, wLo: 11, wHi: 13, isCase: false))
+    expect(ReflectTypes.nthMemberMatchesIn(imported, caller, tLo: 0, tHi: 5, wantIdx: 1, wLo: 14, wHi: 17, isCase: false))
+    expect(ReflectTypes.enumCaseCountIn(imported, caller, nameLo: 6, nameHi: 10) == 2)
+    expect(ReflectTypes.nthMemberMatchesIn(imported, caller, tLo: 6, tHi: 10, wantIdx: 1, wLo: 24, wHi: 28, isCase: true))
 }

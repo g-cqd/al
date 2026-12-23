@@ -17,6 +17,7 @@ use compiler.driver.al_pure_seal
 use compiler.driver.al_pure_tools
 use compiler.lint.linter
 use compiler.semir.pipeline
+use compiler.verify.cross_caps
 use compiler.verify.trust_boundary
 
 /// Pure-`al` CLI orchestrator driving the 35-module self-hosted compiler without any C shim.
@@ -220,6 +221,7 @@ pub struct PureCli {
         var rep = Span<u32>(stack: 8)
         PureCli.dispatchCheckOrVerify(subMode: isVerify ? 1 : 0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symCnt, &rep)
         if isVerify {
+            rep[2] +%= CrossCaps.checkCrossModuleIoCaps(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta)
             rep[2] +%= TrustBoundary.checkProvenImports(fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
             PurePkgCli.maybeEmitVerifyWitnesses(isVerify: true, errs: rep[2], fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta)
         }

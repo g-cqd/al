@@ -153,7 +153,7 @@ pub struct ConnectionSlab: Sendable {
     /// and re-enables ingress at the 87.5% hysteresis watermark (only clearing saturation when `EV_ENABLE` is actually queued).
     pub static fun closeSlot(metadata: inout Span<u64>, control: inout Span<u64>, wheel: inout Span<u32>, changes: inout Span<u8>, slot: usize)
     spec {
-        effects no_alloc, no_recursion
+        effects no_alloc, no_recursion, io.net
         requires slot < 16_384 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && wheel.count >= 49_408 && changes.count >= 4_096
     } {
         let b: usize = slot *% 8
@@ -205,7 +205,7 @@ pub struct ConnectionSlab: Sendable {
         slot: usize, b: usize, fileDescriptor: i32
     )
     spec {
-        effects no_alloc, no_recursion
+        effects no_alloc, no_recursion, io.net
         requires slot < 16_384 && b == slot *% 8 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && wheel.count >= 49_408 && changes.count >= 4_096 && fileDescriptor >= 0
     } {
         if metadata[b + 2] >= metadata[b + 3] {
@@ -232,7 +232,7 @@ pub struct ConnectionSlab: Sendable {
     /// Non-blocking TX flush (`MSG_DONTWAIT`); closes immediately on fatal `EPIPE`/`ECONNRESET`!
     pub static fun flushTransmit(metadata: inout Span<u64>, control: inout Span<u64>, wheel: inout Span<u32>, changes: inout Span<u8>, transmitArena: inout Span<u8>, slot: usize)
     spec {
-        effects no_alloc, no_recursion
+        effects no_alloc, no_recursion, io.net
         requires slot < 16_384 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && wheel.count >= 49_408 && changes.count >= 4_096 && (slot *% 16_384) +% 16_384 <= transmitArena.count
     } {
         let b: usize = slot *% 8
@@ -279,7 +279,7 @@ pub struct ConnectionSlab: Sendable {
 
     private static fun receiveIntoSlot(receiveArena: inout Span<u8>, slot: usize, fileDescriptor: i32, receiveLength: usize, eventEOF: bool) -> usize
     spec {
-        effects no_alloc, no_recursion
+        effects no_alloc, no_recursion, io.net
         requires slot < 16_384 && receiveLength <= 8_192 && (slot *% 8_192) +% 8_192 <= receiveArena.count
         ensures result <= 8_192 || result == 9_000 || result == 9_001
     } {
@@ -314,7 +314,7 @@ pub struct ConnectionSlab: Sendable {
         eventEOF: bool
     ) -> u64
     spec {
-        effects no_alloc, no_recursion
+        effects no_alloc, no_recursion, io.net
         requires slot < 16_384 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && dateHeader.count >= 29
         requires wheel.count >= 49_408 && changes.count >= 4_096
         requires (slot *% 8_192) +% 8_192 <= receiveArena.count && (slot *% 16_384) +% 16_384 <= transmitArena.count
@@ -360,7 +360,7 @@ pub struct ConnectionSlab: Sendable {
     /// O(expired in elapsed 50 ms buckets) `DeadlineWheel` advance — evicts Slowloris with `408` + `SHUT_WR`!
     pub static fun advanceWheel(metadata: inout Span<u64>, control: inout Span<u64>, wheel: inout Span<u32>, changes: inout Span<u8>, slots: usize, _ dateHeader: Span<u8>, nowNanoseconds: u64) -> u32
     spec {
-        effects no_alloc, no_recursion
+        effects no_alloc, no_recursion, io.net
         requires slots >= 1 && slots <= 16_384 && slots *% 8 <= metadata.count && control.count >= 12 && wheel.count >= 49_408 && changes.count >= 4_096 && dateHeader.count >= 29
     } {
         let currentTick: u64 = nowNanoseconds / 50_000_000

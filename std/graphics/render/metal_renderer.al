@@ -338,7 +338,9 @@ pub struct MetalUIRenderer: Sendable {
     }
 
     /// Monotonic high-resolution uptime clock in seconds (`CLOCK_UPTIME_RAW`, nanosecond precision).
-    pub static fun uptimeSeconds() -> f64 { (Clock.nowNanoseconds() as f64) * 0.000_000_001 }
+    /// Monotonic wall-clock uptime in seconds via `Clock.nowNanoseconds()` (`io.clock`).
+    pub static fun uptimeSeconds() -> f64
+    spec { effects io.clock } { (Clock.nowNanoseconds() as f64) * 0.000_000_001 }
 }
 
 suite "MetalUIRenderer clock & headless display metric bounds" {

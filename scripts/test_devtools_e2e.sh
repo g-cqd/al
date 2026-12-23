@@ -949,6 +949,22 @@ else
     fail "33. Phase 34 failed: sh46=$out_p34 rc_cap=$rc_p34_cap rc_ref=$rc_p34_ref"
 fi
 
+# 34. Phase 36: cross-module effects io.*, cross-module reflect.*, Shared<T> (--check-leaks), capture-list closures, value-pos switch/do & any Protocol
+SH47="$ROOT/compiler/tests/sh47_phase36_cross_caps_reflect_closures_any.al"
+rc_p36_io=0
+(cd "$ROOT" && "$AL_BIN" verify --auto "$ROOT/fixtures/verify/reject/151_cross_module_io_undeclared.al" >/dev/null 2>&1) || rc_p36_io=$?
+rc_p36_ref=0
+(cd "$ROOT" && "$AL_BIN" verify --auto "$ROOT/fixtures/verify/reject/152_cross_module_reflect_bad_field.al" >/dev/null 2>&1) || rc_p36_ref=$?
+if out_p36="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$SH47" 2>&1)" \
+    && printf '%s' "$out_p36" | grep -q "al-pure-tests: 1/1" \
+    && printf '%s' "$out_p36" | grep -q "0 unfreed arenas" \
+    && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH47" >/dev/null 2>&1) \
+    && [[ "$rc_p36_io" -ne 0 && "$rc_p36_ref" -ne 0 ]]; then
+    ok "34. Phase 36 (cross-mod effects io.* & reflect.*, Shared<T>, capture closures, value-pos switch/do, any Protocol) passes live!"
+else
+    fail "34. Phase 36 failed: sh47=$out_p36 rc_io=$rc_p36_io rc_ref=$rc_p36_ref"
+fi
+
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]

@@ -142,12 +142,15 @@ SUITES=(
     compiler/emit/codable_synth.al
     compiler/emit/doctest_extract.al
     compiler/emit/dynamic_synth.al
+    compiler/emit/existential_synth.al
+    compiler/emit/expr_sugar_synth.al
     compiler/emit/keypath_tls_synth.al
     compiler/emit/observable_synth.al
     compiler/emit/proc_macro_synth.al
     compiler/emit/synth_core.al
     compiler/emit/property_wrapper_synth.al
     compiler/verify/comptime_reflect.al
+    compiler/verify/cross_caps.al
     compiler/verify/reflect_types.al
     compiler/verify/effect_caps.al
     compiler/emit/md_doctest.al
@@ -215,6 +218,7 @@ SUITES=(
     compiler/tests/sh44_phase32_unified_surface.al
     compiler/tests/sh45_phase33_caps_budget.al
     compiler/tests/sh46_phase34_fmt_reflect_objects.al
+    compiler/tests/sh47_phase36_cross_caps_reflect_closures_any.al
     docs/snippets/book_01_get_started.al
     docs/snippets/book_01_math.al
     docs/snippets/book_02_tour.al
@@ -357,6 +361,7 @@ SUITES=(
     std/core/arena.al
     std/core/box.al
     std/core/object_pool.al
+    std/core/shared.al
     std/core/batch_lookup.al
     std/core/bytes.al
     std/core/endian.al
