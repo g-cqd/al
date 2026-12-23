@@ -770,6 +770,33 @@ else
     fail "26. Phase 28A failed: prec=$out_p28p rc_bad_doc=$rc_bad_doc"
 fi
 
+# 27. Phase 28B: @export("C"), --check-ffi-preconditions, al bindgen (--c-header + --python), --fp-mode=ftz & audit --boundaries
+cat > "$TMP/p28b_client.c" <<'C11'
+#include <stdio.h>
+#include "sh40.h"
+int main(void) {
+    int64_t r = al_p28_add_scaled(10, 4, 3);
+    float c = al_p28_clamp_f32(25.0f, 0.0f, 10.0f);
+    return (r == 42 && c == 10.0f) ? 0 : 1;
+}
+C11
+SH40="$ROOT/compiler/tests/sh40_phase28_ml_ffi_docverify.al"
+if out_p28b="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH40" 2>&1)" \
+    && printf '%s' "$out_p28b" | grep -q "al-pure-tests: 2/2" \
+    && (cd "$ROOT" && "$AL_BIN" build --shared --check-ffi-preconditions -O2 --fp-mode=ftz --auto "$SH40" -o "$TMP/libsh40.$SH_EXT" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" bindgen --c-header "$SH40" -o "$TMP/sh40.h" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" bindgen --python "$SH40" -o "$TMP/sh40_bind.py" >/dev/null 2>&1) \
+    && cc -std=c11 -Wall -Wextra -Werror -I"$TMP" "$TMP/p28b_client.c" "$TMP/libsh40.$SH_EXT" -Wl,-rpath,"$TMP" -o "$TMP/p28b_client" >/dev/null 2>&1 \
+    && "$TMP/p28b_client" \
+    && out_py="$(PYTHONPATH="$TMP" python3 -c "import sh40_bind; lib=sh40_bind.load('$TMP/libsh40.$SH_EXT'); assert lib.al_p28_add_scaled(10,4,3)==42 and lib.al_p28_clamp_f32(25.0,0.0,10.0)==10.0; print('OK')" 2>&1)" \
+    && [[ "$out_py" == "OK" ]] \
+    && out_bnd="$(cd "$ROOT" && "$AL_BIN" audit --boundaries --json "$SH40" 2>&1)" \
+    && printf '%s' "$out_bnd" | grep -q '"schema":"al-trust-boundary-v1"'; then
+    ok "27. Phase 28B (@export + --check-ffi-preconditions + bindgen C11/Python + --fp-mode=ftz + audit --boundaries) passes live!"
+else
+    fail "27. Phase 28B failed: sh40=$out_p28b py=${out_py:-}"
+fi
+
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]
