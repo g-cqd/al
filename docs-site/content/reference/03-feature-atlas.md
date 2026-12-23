@@ -31,7 +31,7 @@ This atlas catalogs **every feature currently shipped and live-verified** in the
 | Exhaustive `switch` + `if`-guards & value expressions | `switch x { case .data(let n) if n >= 1024 { ... } }`, plus value-position `switch` and `do { try ... } catch` inside call/expression sub-positions (`expr_sugar_synth.al`) | **Shipped (`d86cfd8c`)** · [Tour 2](/book/02b-tour-control-and-loops/), [Control Flow](/book/04-control-flow-and-functions/) |
 | Explicit capture-list closures & `SpanOps` | `{ [scale, bias] (_ x: i64) -> i64 in x *% scale +% bias }`, inline closures passed directly to `SpanOps` combinators (`std/core/functional.al`) | **Shipped (`d86cfd8c` / `bef6f5d5` / `b5dd8bb4`)** · [Tour 2](/book/02b-tour-control-and-loops/) |
 | Loops & termination bounds | `for i in a..b`, `while cond`, `while cond limit N`, `for ... invariant ... limit N` | **Shipped** · [Tour 2](/book/02b-tour-control-and-loops/), [Control Flow](/book/04-control-flow-and-functions/) |
-| Parameter labels & ownership modes | `_ x: T`, `label x: T = default`, `inout T` (`&x`), `consuming T` (`consume x`), `borrowing T` | **Shipped** · [Control Flow](/book/04-control-flow-and-functions/) |
+| Parameter labels & ownership modes | `_ x: T`, `label x: T = default`, `inout T` (`&x`), `consuming T` (`consume x`), `borrowing T` (retired `: mut T` / `: move T` hard-rejected at parse time) | **Shipped (`d36f2047`)** · [Control Flow](/book/04-control-flow-and-functions/) |
 | Scoped cleanup (`defer`) | `defer { ... }`, `defer(on_error) { ... }`, `defer { err in ... }` | **Shipped** · [Control Flow](/book/04-control-flow-and-functions/), [Error Handling](/book/06-error-handling/) |
 | Typed errors (zero-RTTI) | `throws(ErrorType)`, `throw .case`, `try`, `do { ... } catch e { ... }` | **Shipped** · [Error Handling](/book/06-error-handling/) |
 | KeyPaths | `\Type.field`, `\.field`, `obj[keyPath: kp]` (read/write) | **Shipped** · [Language Ref](/reference/02-language-reference/) |
@@ -40,8 +40,8 @@ This atlas catalogs **every feature currently shipped and live-verified** in the
 
 | Feature | Syntax / Entry Point | Status & Book Chapter |
 | --- | --- | --- |
-| Mailbox-isolated actors | `actor`, `mutating fun`, `async mutating fun`, `nonisolated static fun`, `await` | **Shipped** · [Tour 5](/book/02e-tour-meta-concurrency-systems/), [Concurrency & Actors](/book/08-concurrency-and-actors/) |
-| Structured child tasks & `Sendable` checking | `async let`, multiple `pub async fun` per module, `async test`, and real concurrency `Sendable` / `~Sendable` capture verification (`SendableCheck`) across `async let` & `TaskGroup.run` | **Shipped (`43149273`)** · [Concurrency & Actors](/book/08-concurrency-and-actors/) |
+| Mailbox-isolated actors & `Sendable` triangle | `actor`, `mutating fun`, `async mutating fun`, `nonisolated static fun`, `await`, plus complete `SendableCheck` isolation across `async let`, `TaskGroup.run`, and non-`private` `actor` parameters & returns | **Shipped (`43149273` / `d36f2047`)** · [Tour 5](/book/02e-tour-meta-concurrency-systems/), [Concurrency & Actors](/book/08-concurrency-and-actors/) |
+| Structured child tasks | `async let`, multiple `pub async fun` per module, `async test` | **Shipped** · [Concurrency & Actors](/book/08-concurrency-and-actors/) |
 | Multi-worker thread fan-out | `TaskGroup<T>.run(workers: N)` + `Atomic<T>`, `Mutex<T>`, `Semaphore` | **Shipped** · [Tour 5](/book/02e-tour-meta-concurrency-systems/), [Concurrency & Actors](/book/08-concurrency-and-actors/) |
 | Thread-local storage | `@threadLocal var` (lazy per-thread storage) | **Shipped** · [Tour 5](/book/02e-tour-meta-concurrency-systems/), [Concurrency & Actors](/book/08-concurrency-and-actors/) |
 
@@ -62,7 +62,7 @@ This atlas catalogs **every feature currently shipped and live-verified** in the
 | Feature | Syntax / Entry Point | Status & Verification Gate |
 | --- | --- | --- |
 | Progressive module policies | `draft mod`, `safe mod` (default), `proven mod`, `sealed mod` | **Shipped** · [Policies & Verification](/book/07-policies-and-verification/) |
-| Contracts & concrete witnesses | `spec { requires ...; ensures ...; invariant ...; effects ... }` + `verify-witness` counterexamples + recursive concurrency `SendableCheck` | **Shipped (`43149273` / `21e8f22d`)** · `181/181` soundness PASS (`0` XFAIL) |
+| Contracts & concrete witnesses | `spec { requires ...; ensures ...; invariant ...; effects ... }` + `verify-witness` counterexamples + complete concurrency `SendableCheck` (`async let`, `TaskGroup.run`, `actor`) | **Shipped (`43149273` / `21e8f22d` / `d36f2047`)** · `183/183` soundness PASS (`0` XFAIL) |
 | Relational bounds provers | Interval + `DiffGraph` (`x - y <= c`, `41/41` Z3) + Sparse `2V` `Octagon` (`±x ± y <= c`, `18/18` Z3) | **Shipped** · `0` traps on binary search & Shar search |
 | Multi-hop cross-module `effects io.*` capabilities | `io.stdio`, `io.fs`, `io.net`, `io.clock`, `io.env`, `io.rng`, `io.process`, `io.window`, `io.gpu`, `io.mmap` (multi-hop `cross_caps.al`, `467/467` `std/` verified) | **Shipped (`d86cfd8c` / `bef6f5d5`)** · Enforced across module boundaries by `al check`, `al verify`, `al audit --caps al.toml` |
 | Optimizer differential soundness | `-O0` vs `-O3` differential verification (`scripts/test_opt_diff.sh`, PCO waves, `Box`/`ObjectPool`/`Shared` `--check-leaks`, 256-iter fuzz) | **Shipped (`b36498cc` / `10f2dd60`)** · `6/6` PASS |

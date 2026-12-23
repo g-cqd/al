@@ -1,6 +1,15 @@
 # Changelog
 
-All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-056`).
+All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-057`).
+
+---
+
+## [0.45.0] — Complete Concurrency `Sendable` Triangle (`actor` Isolation), Hard `: mut`/`: move` Rejection & `std/` Branchless POD Adoption (`J-057`, `d36f2047`)
+
+- **Complete Concurrency `Sendable` Triangle (`async let` + `TaskGroup.run` + `actor` isolation boundaries):** added `Wire.structActorFlag()` (`4096`) and `SendableCheck.checkActorMethod`, statically rejecting raw `*T`, `Span<T>`, non-`Sendable`, `~Sendable`, and nested non-`Sendable` structs in non-`private` `actor` parameters and return values (`fixtures/verify/reject/157_actor_param_non_sendable.al`, `158_actor_return_optout_sendable.al`, **`183/183` soundness `0` XFAIL**) while permitting opportunistic value structs and explicit `: Sendable` overrides.
+- **Zero retired `: mut T` / `: move T` parameter syntax repo-wide:** hardened `AstFamily1.typePositionMode` and `AstModFn.parseOneParameter` to hard-reject `: mut T` and `: move T` at parse time (requiring `: inout T`, `: consuming T`, or `: borrowing T`), migrated all 9 remaining `: mut ` parameters across `std/` (`ops`, `protocols`, `addr`, `leb128`, `decimal`, `clock`, `string`, `48924878`), and locked `0` remaining hits repo-wide in DevTools E2E **`#43`**.
+- **`std/` branchless POD adoption (`48924878`):** replaced manual field-by-field `operator ==` + `hash(into:)` on 8 `std/` structs (`FilePermissions`, `IPv4Address`, `SocketAddressV4`, `LEB128Value`, `Nanoseconds`, `AsyncGate`, `AsyncLatch`, `SimulationFaultConfig`) with Phase 44 zero-call branchless protocol-synthesized `Equatable`/`Hashable` (`-66` net lines).
+- **Live Gate (`d36f2047`):** `721/721` `al_tests`, `43/43` DevTools E2E, `183/183` soundness (`0` XFAIL), `795/795` files `0` lint, `57` journal entries.
 
 ---
 

@@ -54,7 +54,7 @@ Compile-time synthesis uses a **fail-closed `lowerCamelCase` attribute registry*
 | Form | Syntax | Status / Meaning |
 | --- | --- | --- |
 | Macro-only `@derive` | `@derive(Codable, Observable)` (+ `@field(N)`, `@ignored`) | **Shipped (`43149273`):** strictly reserved for wire schemas (`Codable`) and storage/dirty-bitmask rewriting (`Observable`); `Equatable`/`Hashable`/`Identifiable`/`Sendable` (`~Sendable` opt-out) are Tier-0 inferred and `CaseIterable`/`RawRepresentable`/`OptionSet` are Tier-1 protocol-synthesized (`: Protocol`, zero `@derive`) |
-| Concurrency `Sendable` & `~Sendable` | Automatic inference + explicit `: Sendable` / `~Sendable` opt-out | **Shipped (`43149273`):** `SendableCheck` statically enforces `Sendable` captures across `async let` and `TaskGroup.run` boundaries |
+| Concurrency `Sendable` & `~Sendable` | Automatic inference + explicit `: Sendable` / `~Sendable` opt-out | **Shipped (`43149273` / `21e8f22d` / `d36f2047`):** `SendableCheck` statically enforces recursive `Sendable` isolation across `async let`, `TaskGroup.run`, and non-`private` `actor` parameters & return values |
 | Property wrappers | `@propertyWrapper` (`wrappedValue` + `$projectedValue`) | **Shipped (`106bdc0e`):** real pure-`al` local & struct-field backing storage, getter/setter forwarding, and `$projectedValue` synthesis |
 | Unified macros (`#name(...)`) | `macro sq(x) = x *% x`, `macro f(a) -> Code { Code.quote(...) }` + `Code.repeat(reflect.{fields,cases})`, invoked as `#sq(x)` / `#f(a)` | **Shipped (`106bdc0e` / `bef6f5d5`):** hygienic declarative and Tier-1/Tier-2 sandboxed procedural macros with one `#name(...)` invocation sigil |
 | Compile-time `#assert` & `reflect.*` | `#assert(reflect.{policy, effects, layout, typeName, sizeOf, alignOf, hasField, fieldCount, fieldName, caseCount, caseName, isLinear, isActor, isValueType, isSendable, isEquatable, isHashable, isIdentifiable})` | **Shipped (`106bdc0e` / `839659ed` / `d86cfd8c` / `4fbf4218`):** zero-cost local & cross-module compile-time checks on policies, effects, layouts, field/case names, trait predicates, and `Target.*` |
@@ -74,7 +74,7 @@ A member `fun` of a struct, enum, actor, `extend` or protocol receives `self` im
 | `static fun f()` | none; `self` is an error | `T.f()` |
 | `init(...)` | builds `Self` | `T(...)` |
 
-Parameters are borrowed by default. Write the mode after the colon: `_ x: inout T` (exclusive, writable by the callee; the call site says `&x`), `_ x: consuming T` (ownership transfers; the call site says `consume x`), `_ x: borrowing T` (explicit default).
+Parameters are borrowed by default. Write the mode after the colon: `_ x: inout T` (exclusive, writable by the callee; the call site says `&x`), `_ x: consuming T` (ownership transfers; the call site says `consume x`), `_ x: borrowing T` (explicit default). Retired `: mut T` and `: move T` parameter syntax is hard-rejected at parse time (`d36f2047`).
 
 Operators and subscripts keep an explicit `self` parameter (`operator fun ==(self, _ other: Self) -> bool`, `subscript(mut self, _ index: usize, _ value: T)`), since they have no implicit receiver.
 
