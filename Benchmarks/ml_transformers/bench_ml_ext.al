@@ -8,11 +8,14 @@ proven mod benchmarks.ml_transformers.bench_ml_ext
 use al.std.bench.clock
 use al.std.io.stdio
 use al.std.ml.constrained_decode
+use al.std.ml.embeddings
 use al.std.ml.flash_attention
 use al.std.ml.hf_config
+use al.std.ml.sparse24
 use al.std.ml.speculative
 use al.std.ml.transformer
 use al.std.ml.turboquant
+use al.std.ml.vision_patch
 
 fun appendU64(_ val: u64, buf: inout Span<u8>, pos: inout Span<usize>) {
     var digits = Span<u8>(stack: 24)
@@ -182,10 +185,106 @@ fun benchJsonGrammarMask() {
     printMetric("json_grammar_mask_1024", ns: dt, iters: iters as u64, checkInt: sumAllowed)
 }
 
+fun benchEmbeddingsTopK() {
+    let docCount: usize = 512
+    let dim: usize = 128
+    let topK: usize = 8
+    var corpus = Span<f32>(heap: docCount *% dim)
+    for d in 0..docCount {
+        for j in 0..dim {
+            corpus[d *% dim +% j] = (((d *% 11 +% j *% 7) % 19) as f32 - 9.0) * 0.1
+        }
+    }
+    var query = Span<f32>(heap: dim)
+    for j in 0..dim {
+        query[j] = (((j *% 5 +% 3) % 13) as f32 - 6.0) * 0.15
+    }
+    var ids = Span<u32>(stack: 8)
+    var scs = Span<f32>(stack: 8)
+    let _w: bool = Embeddings.topKNormalized(query, corpus, docCount: docCount, dim: dim, topK: topK, &ids, &scs)
+    let iters: usize = 400
+    let t0: u64 = BenchClock.nowNanoseconds()
+    var acc: f32 = 0.0
+    var idSum: i64 = 0
+    for it in 0..iters {
+        query[it & 127] = query[it & 127] + 0.001
+        let _ok: bool = Embeddings.topKNormalized(query, corpus, docCount: docCount, dim: dim, topK: topK, &ids, &scs)
+        acc += scs[0] + scs[7]
+        idSum += ids[0] as i64
+    }
+    let dt: u64 = BenchClock.nowNanoseconds() -% t0
+    printMetric("embed_topk_512x128", ns: dt, iters: iters as u64, checkInt: idSum + ((acc * 10.0) as i64))
+}
+
+fun benchSparse24Gemv() {
+    let rows: usize = 256
+    let cols: usize = 1024
+    var dense = Span<f32>(heap: rows *% cols)
+    for i in 0..(rows *% cols) {
+        dense[i] = (((i *% 13) % 17) as f32 - 8.0) * 0.125
+    }
+    var vals = Span<f32>(heap: rows *% (cols / 2))
+    var meta = Span<u8>(heap: rows *% Sparse24.metaBytesPerRow(cols: cols))
+    let _pk: bool = Sparse24.packF32(dense, rows: rows, cols: cols, &vals, &meta)
+    var x = Span<f32>(heap: cols)
+    for j in 0..cols {
+        x[j] = (((j *% 7) % 11) as f32 - 5.0) * 0.1
+    }
+    var out = Span<f32>(heap: rows)
+    let _w: bool = Sparse24.gemvF32(vals, meta, x, rows: rows, cols: cols, &out)
+    let iters: usize = 300
+    let t0: u64 = BenchClock.nowNanoseconds()
+    var acc: f32 = 0.0
+    for it in 0..iters {
+        x[it & 255] = x[it & 255] + 0.001
+        let _ok: bool = Sparse24.gemvF32(vals, meta, x, rows: rows, cols: cols, &out)
+        acc += out[0] + out[rows -% 1]
+    }
+    let dt: u64 = BenchClock.nowNanoseconds() -% t0
+    printMetric("sparse24_gemv_256x1024", ns: dt, iters: iters as u64, checkInt: (acc * 10.0) as i64)
+}
+
+fun benchVitPatchAndAttn() {
+    // 16x16 RGB image, patchSize=4 => 4x4=16 patches, patchDim=48 -> bidirectional attn over 16 patches × headDim 64
+    let seqLen: usize = 16
+    let hd: usize = 64
+    var img = Span<f32>(heap: 16 *% 16 *% 3)
+    for i in 0..(16 *% 16 *% 3) {
+        img[i] = (((i *% 5) % 13) as f32 - 6.0) * 0.1
+    }
+    var patches = Span<f32>(heap: 16 *% 48)
+    var q = Span<f32>(heap: seqLen *% hd)
+    var k = Span<f32>(heap: seqLen *% hd)
+    var v = Span<f32>(heap: seqLen *% hd)
+    for i in 0..(seqLen *% hd) {
+        q[i] = (((i *% 7) % 11) as f32 - 5.0) * 0.15
+        k[i] = (((i *% 5 +% 1) % 11) as f32 - 5.0) * 0.15
+        v[i] = (((i *% 3 +% 2) % 9) as f32 - 4.0) * 0.15
+    }
+    var scores = Span<f32>(stack: 16)
+    var out = Span<f32>(heap: seqLen *% hd)
+    let _w1: bool = VisionPatch.patchifyRgbHwc(img, height: 16, width: 16, patchSize: 4, &patches)
+    let _w2: bool = VisionPatch.bidirectionalAttentionHead(q, k, v, seqLen: seqLen, headDim: hd, &scores, &out)
+    let iters: usize = 500
+    let t0: u64 = BenchClock.nowNanoseconds()
+    var acc: f32 = 0.0
+    for it in 0..iters {
+        q[it & 255] = q[it & 255] + 0.001
+        let _ok1: bool = VisionPatch.patchifyRgbHwc(img, height: 16, width: 16, patchSize: 4, &patches)
+        let _ok2: bool = VisionPatch.bidirectionalAttentionHead(q, k, v, seqLen: seqLen, headDim: hd, &scores, &out)
+        acc += patches[0] + out[0] + out[seqLen *% hd -% 1]
+    }
+    let dt: u64 = BenchClock.nowNanoseconds() -% t0
+    printMetric("vit_patch_bidir_attn", ns: dt, iters: iters as u64, checkInt: (acc * 100.0) as i64)
+}
+
 pub fun main() -> i32 {
     benchFlashAttentionOnline()
     benchTurboQuantRabitq()
     benchSpeculativeVerify()
     benchJsonGrammarMask()
+    benchEmbeddingsTopK()
+    benchSparse24Gemv()
+    benchVitPatchAndAttn()
     0
 }

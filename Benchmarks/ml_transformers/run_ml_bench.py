@@ -115,6 +115,9 @@ def main():
             "turboquant_fwht_rabitq",
             "speculative_verify_256",
             "json_grammar_mask_1024",
+            "embed_topk_512x128",
+            "sparse24_gemv_256x1024",
+            "vit_patch_bidir_attn",
         ]
         print(f"\nMedian latency (us/iter, {RUNS} runs) — lower is better:")
         print(f"{'Workload':<26} {'al -O3':>10} {'al.dylib(Py)':>13} {'C -O3':>10} {'Swift 6.4':>11} {'al/C':>8} {'al/Swift':>10}")

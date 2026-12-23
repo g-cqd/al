@@ -257,10 +257,152 @@ static void bench_json_grammar_mask(void) {
     printf("json_grammar_mask_1024 %llu %zu %lld\n", (unsigned long long)dt, iters, (long long)sumAllowed);
 }
 
+static void bench_embed_topk(void) {
+    const size_t docCount = 512, dim = 128, topK = 8;
+    float *corpus = (float *)malloc(docCount * dim * sizeof(float));
+    for (size_t d = 0; d < docCount; ++d)
+        for (size_t j = 0; j < dim; ++j)
+            corpus[d * dim + j] = ((float)((d * 11 + j * 7) % 19) - 9.0f) * 0.1f;
+    float query[128], outSc[8];
+    uint32_t outId[8];
+    for (size_t j = 0; j < dim; ++j) query[j] = ((float)((j * 5 + 3) % 13) - 6.0f) * 0.15f;
+    const size_t iters = 400;
+    uint64_t t0 = now_ns();
+    float acc = 0.0f;
+    int64_t idSum = 0;
+    for (size_t it = 0; it < iters; ++it) {
+        query[it & 127] += 0.001f;
+        size_t filled = 0;
+        float thresh = -INFINITY;
+        for (size_t d = 0; d < docCount; ++d) {
+            float sc = dot_f32(query, corpus + d * dim, dim);
+            if (filled < topK || sc > thresh) {
+                size_t pos = filled;
+                while (pos > 0 && outSc[pos - 1] < sc) {
+                    if (pos < topK) { outId[pos] = outId[pos - 1]; outSc[pos] = outSc[pos - 1]; }
+                    --pos;
+                }
+                if (pos < topK) { outId[pos] = (uint32_t)d; outSc[pos] = sc; }
+                if (filled < topK) ++filled;
+                if (filled == topK) thresh = outSc[topK - 1];
+            }
+        }
+        acc += outSc[0] + outSc[7];
+        idSum += (int64_t)outId[0];
+    }
+    uint64_t dt = now_ns() - t0;
+    printf("embed_topk_512x128 %llu %zu %lld\n", (unsigned long long)dt, iters, (long long)(idSum + (int64_t)(acc * 10.0f)));
+    free(corpus);
+}
+
+static void bench_sparse24_gemv(void) {
+    const size_t rows = 256, cols = 1024, gpr = cols / 4, mStride = (gpr + 1) / 2, vStride = gpr * 2;
+    float *dense = (float *)malloc(rows * cols * sizeof(float));
+    float *vals = (float *)malloc(rows * vStride * sizeof(float));
+    uint8_t *meta = (uint8_t *)calloc(rows * mStride, 1);
+    for (size_t i = 0; i < rows * cols; ++i) dense[i] = ((float)((i * 13) % 17) - 8.0f) * 0.125f;
+    for (size_t r = 0; r < rows; ++r) {
+        for (size_t g = 0; g < gpr; ++g) {
+            const float *gb = dense + r * cols + g * 4;
+            size_t b0 = 0, b1 = 1;
+            float m0 = fabsf(gb[0]), m1 = fabsf(gb[1]);
+            if (m1 > m0) { size_t ti = b0; b0 = b1; b1 = ti; float tm = m0; m0 = m1; m1 = tm; }
+            for (size_t j = 2; j < 4; ++j) {
+                float m = fabsf(gb[j]);
+                if (m > m0) { b1 = b0; m1 = m0; b0 = j; m0 = m; }
+                else if (m > m1) { b1 = j; m1 = m; }
+            }
+            size_t lo = b0 < b1 ? b0 : b1, hi = b0 < b1 ? b1 : b0;
+            vals[r * vStride + g * 2] = gb[lo];
+            vals[r * vStride + g * 2 + 1] = gb[hi];
+            uint8_t nib = (uint8_t)((lo & 3) | ((hi & 3) << 2));
+            meta[r * mStride + (g >> 1)] |= (g & 1) == 0 ? nib : (uint8_t)(nib << 4);
+        }
+    }
+    float x[1024], out[256];
+    for (size_t j = 0; j < cols; ++j) x[j] = ((float)((j * 7) % 11) - 5.0f) * 0.1f;
+    const size_t iters = 300;
+    uint64_t t0 = now_ns();
+    float acc = 0.0f;
+    for (size_t it = 0; it < iters; ++it) {
+        x[it & 255] += 0.001f;
+        for (size_t r = 0; r < rows; ++r) {
+            const float *vr = vals + r * vStride;
+            const uint8_t *mr = meta + r * mStride;
+            float sum = 0.0f;
+            for (size_t g = 0; g < gpr; ++g) {
+                uint8_t nib = (mr[g >> 1] >> ((g & 1) * 4)) & 0x0F;
+                sum = fmaf(vr[g * 2], x[g * 4 + (nib & 3)], sum);
+                sum = fmaf(vr[g * 2 + 1], x[g * 4 + ((nib >> 2) & 3)], sum);
+            }
+            out[r] = sum;
+        }
+        acc += out[0] + out[rows - 1];
+    }
+    uint64_t dt = now_ns() - t0;
+    printf("sparse24_gemv_256x1024 %llu %zu %lld\n", (unsigned long long)dt, iters, (long long)(acc * 10.0f));
+    free(dense); free(vals); free(meta);
+}
+
+static void bench_vit_patch_attn(void) {
+    const size_t seqLen = 16, hd = 64;
+    float img[16 * 16 * 3], patches[16 * 48];
+    float q[16 * 64], k[16 * 64], v[16 * 64], out[16 * 64], scores[16];
+    for (size_t i = 0; i < 16 * 16 * 3; ++i) img[i] = ((float)((i * 5) % 13) - 6.0f) * 0.1f;
+    for (size_t i = 0; i < seqLen * hd; ++i) {
+        q[i] = ((float)((i * 7) % 11) - 5.0f) * 0.15f;
+        k[i] = ((float)((i * 5 + 1) % 11) - 5.0f) * 0.15f;
+        v[i] = ((float)((i * 3 + 2) % 9) - 4.0f) * 0.15f;
+    }
+    const float invS = 1.0f / sqrtf((float)hd);
+    const size_t iters = 500;
+    uint64_t t0 = now_ns();
+    float acc = 0.0f;
+    for (size_t it = 0; it < iters; ++it) {
+        q[it & 255] += 0.001f;
+        size_t pi = 0;
+        for (size_t gy = 0; gy < 4; ++gy)
+            for (size_t gx = 0; gx < 4; ++gx) {
+                float *dst = patches + pi * 48;
+                size_t kk = 0;
+                for (size_t py = 0; py < 4; ++py)
+                    for (size_t px = 0; px < 4; ++px) {
+                        size_t so = ((gy * 4 + py) * 16 + (gx * 4 + px)) * 3;
+                        dst[kk] = img[so]; dst[kk + 1] = img[so + 1]; dst[kk + 2] = img[so + 2]; kk += 3;
+                    }
+                ++pi;
+            }
+        for (size_t qi = 0; qi < seqLen; ++qi) {
+            float mx = -INFINITY;
+            for (size_t ki = 0; ki < seqLen; ++ki) {
+                scores[ki] = dot_f32(q + qi * hd, k + ki * hd, hd) * invS;
+                if (scores[ki] > mx) mx = scores[ki];
+            }
+            float sum = 0.0f;
+            for (size_t ki = 0; ki < seqLen; ++ki) { scores[ki] = expf(scores[ki] - mx); sum += scores[ki]; }
+            float inv = 1.0f / sum;
+            for (size_t ki = 0; ki < seqLen; ++ki) scores[ki] *= inv;
+            float *ao = out + qi * hd;
+            memset(ao, 0, hd * sizeof(float));
+            for (size_t ki = 0; ki < seqLen; ++ki) {
+                float w = scores[ki];
+                const float *vs = v + ki * hd;
+                for (size_t d = 0; d < hd; ++d) ao[d] = fmaf(w, vs[d], ao[d]);
+            }
+        }
+        acc += patches[0] + out[0] + out[seqLen * hd - 1];
+    }
+    uint64_t dt = now_ns() - t0;
+    printf("vit_patch_bidir_attn %llu %zu %lld\n", (unsigned long long)dt, iters, (long long)(acc * 100.0f));
+}
+
 int main(void) {
     bench_flash_attn_online();
     bench_turboquant_rabitq();
     bench_speculative_verify();
     bench_json_grammar_mask();
+    bench_embed_topk();
+    bench_sparse24_gemv();
+    bench_vit_patch_attn();
     return 0;
 }

@@ -301,7 +301,182 @@ func benchJsonGrammarMask() {
     }
 }
 
+func benchEmbedTopK() {
+    let docCount = 512, dim = 128, topK = 8
+    var corpus = ContiguousArray<Float>(repeating: 0, count: docCount * dim)
+    for d in 0 ..< docCount {
+        for j in 0 ..< dim { corpus[d * dim + j] = (Float((d * 11 + j * 7) % 19) - 9.0) * 0.1 }
+    }
+    var query = ContiguousArray<Float>(repeating: 0, count: dim)
+    for j in 0 ..< dim { query[j] = (Float((j * 5 + 3) % 13) - 6.0) * 0.15 }
+    var outId = ContiguousArray<UInt32>(repeating: 0, count: topK)
+    var outSc = ContiguousArray<Float>(repeating: 0, count: topK)
+    let iters = 400
+    corpus.withUnsafeBufferPointer { cb in
+        query.withUnsafeMutableBufferPointer { qb in
+            outId.withUnsafeMutableBufferPointer { ib in
+                outSc.withUnsafeMutableBufferPointer { sb in
+                    let cp = cb.baseAddress!, qp = qb.baseAddress!, ip = ib.baseAddress!, sp = sb.baseAddress!
+                    let t0 = nowNs()
+                    var acc: Float = 0.0
+                    var idSum: Int64 = 0
+                    for it in 0 ..< iters {
+                        qp[it & 127] += 0.001
+                        var filled = 0
+                        var thresh: Float = -.infinity
+                        for d in 0 ..< docCount {
+                            let sc = dotF32(qp, cp.advanced(by: d &* dim), dim)
+                            if filled < topK || sc > thresh {
+                                var pos = filled
+                                while pos > 0 && sp[pos &- 1] < sc {
+                                    if pos < topK { ip[pos] = ip[pos &- 1]; sp[pos] = sp[pos &- 1] }
+                                    pos &-= 1
+                                }
+                                if pos < topK { ip[pos] = UInt32(d); sp[pos] = sc }
+                                if filled < topK { filled &+= 1 }
+                                if filled == topK { thresh = sp[topK &- 1] }
+                            }
+                        }
+                        acc += sp[0] + sp[7]
+                        idSum &+= Int64(ip[0])
+                    }
+                    let dt = nowNs() &- t0
+                    print("embed_topk_512x128 \(dt) \(iters) \(idSum + Int64(acc * 10.0))")
+                }
+            }
+        }
+    }
+}
+
+func benchSparse24Gemv() {
+    let rows = 256, cols = 1024, gpr = cols / 4, mStride = (gpr + 1) / 2, vStride = gpr * 2
+    var dense = ContiguousArray<Float>(repeating: 0, count: rows * cols)
+    var vals = ContiguousArray<Float>(repeating: 0, count: rows * vStride)
+    var meta = ContiguousArray<UInt8>(repeating: 0, count: rows * mStride)
+    for i in 0 ..< (rows * cols) { dense[i] = (Float((i * 13) % 17) - 8.0) * 0.125 }
+    for r in 0 ..< rows {
+        for g in 0 ..< gpr {
+            let gb = r * cols + g * 4
+            var b0 = 0, b1 = 1
+            var m0 = abs(dense[gb]), m1 = abs(dense[gb + 1])
+            if m1 > m0 { swap(&b0, &b1); swap(&m0, &m1) }
+            for j in 2 ..< 4 {
+                let m = abs(dense[gb + j])
+                if m > m0 { b1 = b0; m1 = m0; b0 = j; m0 = m }
+                else if m > m1 { b1 = j; m1 = m }
+            }
+            let lo = min(b0, b1), hi = max(b0, b1)
+            vals[r * vStride + g * 2] = dense[gb + lo]
+            vals[r * vStride + g * 2 + 1] = dense[gb + hi]
+            let nib = UInt8((lo & 3) | ((hi & 3) << 2))
+            meta[r * mStride + (g >> 1)] |= (g & 1) == 0 ? nib : (nib << 4)
+        }
+    }
+    var x = ContiguousArray<Float>(repeating: 0, count: cols)
+    var out = ContiguousArray<Float>(repeating: 0, count: rows)
+    for j in 0 ..< cols { x[j] = (Float((j * 7) % 11) - 5.0) * 0.1 }
+    let iters = 300
+    vals.withUnsafeBufferPointer { vb in
+        meta.withUnsafeBufferPointer { mb in
+            x.withUnsafeMutableBufferPointer { xb in
+                out.withUnsafeMutableBufferPointer { ob in
+                    let vp = vb.baseAddress!, mp = mb.baseAddress!, xp = xb.baseAddress!, op = ob.baseAddress!
+                    let t0 = nowNs()
+                    var acc: Float = 0.0
+                    for it in 0 ..< iters {
+                        xp[it & 255] += 0.001
+                        for r in 0 ..< rows {
+                            let vr = vp.advanced(by: r &* vStride)
+                            let mr = mp.advanced(by: r &* mStride)
+                            var sum: Float = 0.0
+                            for g in 0 ..< gpr {
+                                let nib = Int((mr[g >> 1] >> ((g & 1) &* 4)) & 0x0F)
+                                sum = sum.addingProduct(vr[g &* 2], xp[g &* 4 &+ (nib & 3)])
+                                sum = sum.addingProduct(vr[g &* 2 &+ 1], xp[g &* 4 &+ ((nib >> 2) & 3)])
+                            }
+                            op[r] = sum
+                        }
+                        acc += op[0] + op[rows - 1]
+                    }
+                    let dt = nowNs() &- t0
+                    print("sparse24_gemv_256x1024 \(dt) \(iters) \(Int64(acc * 10.0))")
+                }
+            }
+        }
+    }
+}
+
+func benchVitPatchAttn() {
+    let seqLen = 16, hd = 64
+    var img = ContiguousArray<Float>(repeating: 0, count: 16 * 16 * 3)
+    var patches = ContiguousArray<Float>(repeating: 0, count: 16 * 48)
+    var q = ContiguousArray<Float>(repeating: 0, count: seqLen * hd)
+    var k = ContiguousArray<Float>(repeating: 0, count: seqLen * hd)
+    var v = ContiguousArray<Float>(repeating: 0, count: seqLen * hd)
+    var out = ContiguousArray<Float>(repeating: 0, count: seqLen * hd)
+    var scores = ContiguousArray<Float>(repeating: 0, count: seqLen)
+    for i in 0 ..< (16 * 16 * 3) { img[i] = (Float((i * 5) % 13) - 6.0) * 0.1 }
+    for i in 0 ..< (seqLen * hd) {
+        q[i] = (Float((i * 7) % 11) - 5.0) * 0.15
+        k[i] = (Float((i * 5 + 1) % 11) - 5.0) * 0.15
+        v[i] = (Float((i * 3 + 2) % 9) - 4.0) * 0.15
+    }
+    let invS: Float = 1.0 / sqrtf(Float(hd))
+    let iters = 500
+    let ip = img.withUnsafeBufferPointer { $0.baseAddress! }
+    let pp = patches.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let qp = q.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let kp = k.withUnsafeBufferPointer { $0.baseAddress! }
+    let vp = v.withUnsafeBufferPointer { $0.baseAddress! }
+    let op = out.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let sp = scores.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let t0 = nowNs()
+    var acc: Float = 0.0
+    for it in 0 ..< iters {
+        qp[it & 255] += 0.001
+        var pi = 0
+        for gy in 0 ..< 4 {
+            for gx in 0 ..< 4 {
+                let dst = pp.advanced(by: pi * 48)
+                var kk = 0
+                for py in 0 ..< 4 {
+                    for px in 0 ..< 4 {
+                        let so = ((gy * 4 + py) * 16 + (gx * 4 + px)) * 3
+                        dst[kk] = ip[so]; dst[kk + 1] = ip[so + 1]; dst[kk + 2] = ip[so + 2]; kk += 3
+                    }
+                }
+                pi += 1
+            }
+        }
+        for qi in 0 ..< seqLen {
+            var mx: Float = -.infinity
+            for ki in 0 ..< seqLen {
+                let s = dotF32(qp.advanced(by: qi * hd), kp.advanced(by: ki * hd), hd) * invS
+                sp[ki] = s
+                if s > mx { mx = s }
+            }
+            var sum: Float = 0.0
+            for ki in 0 ..< seqLen { let e = expf(sp[ki] - mx); sp[ki] = e; sum += e }
+            let inv = 1.0 / sum
+            for ki in 0 ..< seqLen { sp[ki] *= inv }
+            let ao = op.advanced(by: qi * hd)
+            for d in 0 ..< hd { ao[d] = 0.0 }
+            for ki in 0 ..< seqLen {
+                let w = sp[ki]
+                let vs = vp.advanced(by: ki * hd)
+                for d in 0 ..< hd { ao[d] = ao[d].addingProduct(w, vs[d]) }
+            }
+        }
+        acc += pp[0] + op[0] + op[seqLen * hd - 1]
+    }
+    let dt = nowNs() &- t0
+    print("vit_patch_bidir_attn \(dt) \(iters) \(Int64(acc * 100.0))")
+}
+
 benchFlashAttnOnline()
 benchTurboQuantRabitq()
 benchSpeculativeVerify()
 benchJsonGrammarMask()
+benchEmbedTopK()
+benchSparse24Gemv()
+benchVitPatchAttn()
