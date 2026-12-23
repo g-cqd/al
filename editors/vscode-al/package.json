@@ -8,6 +8,15 @@
   "engines": {
     "vscode": "^1.85.0"
   },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Syntax highlighting works in Restricted Mode; running local compiler binaries, tasks, and the LSP server requires a trusted workspace.",
+      "restrictedConfigurations": [
+        "al.executablePath"
+      ]
+    }
+  },
   "categories": [
     "Programming Languages",
     "Linters",
@@ -82,8 +91,9 @@
       "properties": {
         "al.executablePath": {
           "type": "string",
+          "scope": "machine-overridable",
           "default": "al",
-          "description": "Path to the pure-al compiler binary (defaults to `~/.local/bin/al`, `<workspace>/build/al`, or `al` on `PATH`)."
+          "description": "Path to the pure-al compiler binary (defaults to `~/.local/bin/al`, `<workspace>/build/al` in trusted workspaces, or `al` on `PATH`)."
         },
         "al.verifyOnSave": {
           "type": "boolean",

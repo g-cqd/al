@@ -9,26 +9,36 @@ const { VerificationBadgeController } = require("./verificationBadges");
 
 let lspClient = null;
 
+const ALLOWED_TASK_COMMANDS = new Set(["run", "verify", "check", "build", "pkg", "test"]);
+const ALLOWED_TASK_TARGETS = new Set(["arm64", "x86_64", "wasm32", "wasm", "llvm", "metal-air"]);
+
 /**
- * Resolves the pure-`al` compiler invocation from configuration, `~/.local/bin/al`, or `<workspace>/build/al`.
+ * Resolves the pure-`al` compiler invocation from configuration, `~/.local/bin/al`,
+ * or (only in trusted workspaces) `<workspace>/build/al`.
  */
 function resolveAlCommand() {
+  const isTrusted = vscode.workspace.isTrusted === true;
   const cfg = vscode.workspace.getConfiguration("al");
   const configured = cfg.get("executablePath", "al");
-  if (configured && configured !== "al") {
+  if (isTrusted && configured && configured !== "al") {
     return { bin: configured, prefixArgs: [] };
   }
-  const folders = vscode.workspace.workspaceFolders || [];
-  for (const folder of folders) {
-    const localBuilt = path.join(folder.uri.fsPath, "build", "al");
-    if (fs.existsSync(localBuilt)) {
-      return { bin: localBuilt, prefixArgs: [] };
+  if (isTrusted) {
+    const folders = vscode.workspace.workspaceFolders || [];
+    for (const folder of folders) {
+      const wsRoot = path.resolve(folder.uri.fsPath);
+      const localBuilt = path.resolve(wsRoot, "build", "al");
+      if (fs.existsSync(localBuilt)) {
+        return { bin: localBuilt, prefixArgs: [] };
+      }
     }
   }
   const home = process.env.HOME || "";
-  const localBin = path.join(home, ".local", "bin", "al");
-  if (home && fs.existsSync(localBin)) {
-    return { bin: localBin, prefixArgs: [] };
+  if (home) {
+    const localBin = path.resolve(home, ".local", "bin", "al");
+    if (fs.existsSync(localBin)) {
+      return { bin: localBin, prefixArgs: [] };
+    }
   }
   return { bin: "al", prefixArgs: [] };
 }
@@ -37,6 +47,10 @@ function resolveAlCommand() {
  * Runs an `al` CLI invocation, streams output to the `al` OutputChannel, and updates diagnostics.
  */
 function runAl(args, cwd, output, diagnostics, targetUri, showOutput = true) {
+  if (!vscode.workspace.isTrusted) {
+    vscode.window.showWarningMessage("Trust this workspace before running al commands.");
+    return Promise.resolve(false);
+  }
   const { bin, prefixArgs } = resolveAlCommand();
   const fullArgs = [...prefixArgs, ...args];
   if (showOutput) {
@@ -88,19 +102,37 @@ function activeAlDocument() {
   return editor.document;
 }
 
+function isWithinDir(rootDir, candidateDir) {
+  const rel = path.relative(rootDir, candidateDir);
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}
+
 function findPackageDir(startFile) {
-  let dir = path.dirname(startFile);
+  const resolvedStart = path.resolve(startFile);
+  const folders = vscode.workspace.workspaceFolders || [];
+  let boundaryRoot = null;
+  for (const folder of folders) {
+    const wsRoot = path.resolve(folder.uri.fsPath);
+    if (isWithinDir(wsRoot, resolvedStart)) {
+      boundaryRoot = wsRoot;
+      break;
+    }
+  }
+  let dir = path.dirname(resolvedStart);
   for (let i = 0; i < 6; i++) {
-    if (fs.existsSync(path.join(dir, "al.toml"))) return dir;
+    if (boundaryRoot && !isWithinDir(boundaryRoot, dir)) break;
+    const manifestPath = path.resolve(dir, "al.toml");
+    if (path.dirname(manifestPath) === dir && fs.existsSync(manifestPath)) return dir;
     const parent = path.dirname(dir);
     if (parent === dir) break;
     dir = parent;
   }
-  return path.dirname(startFile);
+  return path.dirname(resolvedStart);
 }
 
 class AlTaskProvider {
   provideTasks() {
+    if (!vscode.workspace.isTrusted) return [];
     const editor = vscode.window.activeTextEditor;
     const file = editor ? editor.document.uri.fsPath : "${file}";
     const specs = [
@@ -120,12 +152,19 @@ class AlTaskProvider {
   }
 
   resolveTask(task) {
+    if (!vscode.workspace.isTrusted) return undefined;
     const def = task.definition;
-    if (!def || def.type !== "al" || !def.command) return undefined;
+    if (!def || def.type !== "al" || typeof def.command !== "string" || !ALLOWED_TASK_COMMANDS.has(def.command)) {
+      return undefined;
+    }
     const { bin, prefixArgs } = resolveAlCommand();
     const args = [...prefixArgs, def.command];
-    if (def.file) args.push(def.file);
-    if (def.target) args.push("--target", def.target);
+    if (typeof def.file === "string" && def.file.length > 0 && !def.file.startsWith("-")) {
+      args.push(def.file);
+    }
+    if (typeof def.target === "string" && ALLOWED_TASK_TARGETS.has(def.target)) {
+      args.push("--target", def.target);
+    }
     return new vscode.Task(def, task.scope || vscode.TaskScope.Workspace, task.name, "al", new vscode.ProcessExecution(bin, args), ["$al"]);
   }
 }
@@ -157,9 +196,16 @@ function activate(context) {
       statusBar.text = ok ? "$(pass) al proven" : "$(error) al failed";
     });
 
-  const { bin, prefixArgs } = resolveAlCommand();
-  lspClient = new AlLspClient(bin, prefixArgs, diagnostics, output, statusBar);
-  lspClient.start();
+  const startTrustedLsp = () => {
+    if (!vscode.workspace.isTrusted || lspClient) return;
+    const { bin, prefixArgs } = resolveAlCommand();
+    lspClient = new AlLspClient(bin, prefixArgs, diagnostics, output, statusBar);
+    lspClient.start();
+  };
+  startTrustedLsp();
+  if (typeof vscode.workspace.onDidGrantWorkspaceTrust === "function") {
+    context.subscriptions.push(vscode.workspace.onDidGrantWorkspaceTrust(() => startTrustedLsp()));
+  }
 
   const alSelector = { language: "al", scheme: "file" };
   const hoverProvider = vscode.languages.registerHoverProvider(alSelector, {

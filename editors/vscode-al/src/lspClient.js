@@ -103,6 +103,11 @@ class AlLspClient {
   }
 
   _onData(chunk) {
+    const MAX_BUFFER_BYTES = 16 * 1024 * 1024;
+    if (this.buffer.length + chunk.length > MAX_BUFFER_BYTES) {
+      this.buffer = Buffer.alloc(0);
+      return;
+    }
     this.buffer = Buffer.concat([this.buffer, chunk]);
     while (true) {
       const sep = this.buffer.indexOf("\r\n\r\n");
@@ -114,6 +119,10 @@ class AlLspClient {
         continue;
       }
       const len = parseInt(match[1], 10);
+      if (!Number.isFinite(len) || len < 0 || len > MAX_BUFFER_BYTES) {
+        this.buffer = Buffer.alloc(0);
+        break;
+      }
       const start = sep + 4;
       if (this.buffer.length < start + len) break;
       const bodyText = this.buffer.slice(start, start + len).toString("utf8");
