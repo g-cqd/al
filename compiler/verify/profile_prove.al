@@ -127,14 +127,76 @@ pub struct ProfileProve {
         }
     }
 
-    /// Scans a Mach-O 64 or ELF64 ARM64 binary's `.text` section and writes static census into `out[0..5]`:
-    /// `[0]=textBytes, [1]=totalInsns, [2]=brkTraps, [3]=blCalls, [4]=condBranches`.
+    private static fun hasSubstrAt(_ s: Span<u8>, at idx: usize, _ pat: Span<u8>) -> bool {
+        if idx +% pat.count > s.count {
+            return false
+        }
+        for j in 0..pat.count {
+            if s[idx +% j] != pat[j] {
+                return false
+            }
+        }
+        true
+    }
+
+    private static fun binaryHasSym(_ obj: Span<u8>, _ pat: Span<u8>) -> bool {
+        if pat.count == 0 || obj.count < pat.count {
+            return false
+        }
+        let lim: usize = obj.count -% pat.count +% 1
+        for i in 0..lim {
+            if obj[i] == pat[0] && ProfileProve.hasSubstrAt(obj, at: i, pat) {
+                let prevOk: bool = i == 0 || obj[i -% 1] == 0 || obj[i -% 1] == '_'
+                let afterIdx: usize = i +% pat.count
+                let nextOk: bool = afterIdx >= obj.count || obj[afterIdx] == 0
+                if prevOk && nextOk {
+                    return true
+                }
+            }
+        }
+        false
+    }
+
+    private static fun binaryHasEither(_ obj: Span<u8>, _ a: Span<u8>, _ b: Span<u8>) -> u32 {
+        (ProfileProve.binaryHasSym(obj, a) || ProfileProve.binaryHasSym(obj, b)) ? 1 : 0
+    }
+
+    /// Scans a Mach-O 64 or ELF64 binary's symbol/string tables for OS capability imports.
+    /// Writes `out[0..5] = [netSyms, execSyms, dlSyms, mmapSyms, gpuSyms]`.
+    pub static fun scanBinarySymbols(_ obj: Span<u8>, out: inout Span<u32>)
+    spec { effects no_alloc, no_recursion } {
+        if out.count < 5 {
+            return
+        }
+        out[0] = ProfileProve.binaryHasEither(obj, b"socket", b"connect")
+        let ex1: u32 = ProfileProve.binaryHasEither(obj, b"system", b"popen")
+        out[1] = (ex1 != 0 || ProfileProve.binaryHasSym(obj, b"execve")) ? 1 : 0
+        out[2] = ProfileProve.binaryHasEither(obj, b"dlopen", b"dlsym")
+        out[3] = ProfileProve.binaryHasEither(obj, b"mmap", b"madvise")
+        out[4] = ProfileProve.binaryHasEither(obj, b"objc_msgSend", b"MTLCreateSystemDefaultDevice")
+    }
+
+    private static fun classifyArm64Insn(_ insn: u32, out: inout Span<u32>) {
+        if (insn & 0xFFE0_001F) == 0xD420_0000 {
+            out[2] +%= 1
+        } else if (insn & 0xFFE0_001F) == 0xD400_0001 && out.count >= 6 {
+            out[5] +%= 1
+        } else if (insn & 0xFC00_0000) == 0x9400_0000 {
+            out[3] +%= 1
+        } else if (insn & 0xFF00_0010) == 0x5400_0000 {
+            out[4] +%= 1
+        }
+    }
+
+    /// Scans a Mach-O 64 or ELF64 ARM64 binary's `.text` section and writes static census into `out[0..6]`:
+    /// `[0]=textBytes, [1]=totalInsns, [2]=brkTraps, [3]=blCalls, [4]=condBranches, [5]=svcSyscalls`.
     pub static fun analyzeBinaryTraps(_ obj: Span<u8>, out: inout Span<u32>) -> bool
     spec { effects no_alloc, no_recursion } {
         if out.count < 5 {
             return false
         }
-        for i in 0..5 {
+        let zLim: usize = out.count >= 6 ? 6 : 5
+        for i in 0..zLim {
             out[i] = 0
         }
         var bounds = Span<usize>(stack: 2)
@@ -155,16 +217,7 @@ pub struct ProfileProve {
             | ((obj[p +% 1] as u32) << 8)
             | ((obj[p +% 2] as u32) << 16)
             | ((obj[p +% 3] as u32) << 24)
-            // BRK #imm: 0xD420_0000 (mask 0xFFE0_001F)
-            if (insn & 0xFFE0_001F) == 0xD420_0000 {
-                out[2] +%= 1
-            } else if (insn & 0xFC00_0000) == 0x9400_0000 {
-                // BL imm26
-                out[3] +%= 1
-            } else if (insn & 0xFF00_0010) == 0x5400_0000 {
-                // B.cond
-                out[4] +%= 1
-            }
+            ProfileProve.classifyArm64Insn(insn, &out)
         }
         true
     }

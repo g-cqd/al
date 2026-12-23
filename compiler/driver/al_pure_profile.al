@@ -16,6 +16,8 @@ use compiler.verify.boundary_audit
 use compiler.verify.manifest_caps
 use compiler.verify.profile_prove
 
+native fun unlink(_ path: Str) -> i32
+
 /// Pure-`al` CLI handler for `al profile` and `al audit --caps`.
 pub struct PureProfileCli {
     private static fun printTok(_ src: Span<u8>, _ toks: Span<u64>, tokIdx: u32) {
@@ -30,9 +32,9 @@ pub struct PureProfileCli {
         }
     }
 
-    private static fun printProfileStatic(t0: u64, _ target: Str) -> i32 {
+    private static fun printProfileStatic(t0: u64, _ selfBin: Str, _ target: Str) -> i32 {
         if PureProfileCli.endsWithAl(target) {
-            return PureProfileCli.printProfileStaticSource(t0: t0, target)
+            return PureProfileCli.printProfileStaticSource(t0: t0, selfBin, target)
         }
         var buf = Span<u8>(heap: 16_777_216)
         let nBytes: usize = PureFS.readFileInto(target, &buf, at: 0)
@@ -71,11 +73,11 @@ pub struct PureProfileCli {
         n >= 3 && (s as *u8)[n -% 3] == '.' && (s as *u8)[n -% 2] == 'a' && (s as *u8)[n -% 1] == 'l'
     }
 
-    private static fun printProfileStaticSource(t0: u64, _ srcPath: Str) -> i32 {
+    private static fun printProfileStaticSource(t0: u64, _ selfBin: Str, _ srcPath: Str) -> i32 {
         PureFS.printStr("al-profile-static: ")
         PureFS.printStr(srcPath)
         PureFS.printStr("\n")
-        PureProfileCli.runProfileProve(t0: t0, isAuto: false, srcPath)
+        PureProfileCli.runProfileProve(t0: t0, selfBin, flags: 0, srcPath)
     }
 
     private static fun printFnBoundsRow(_ src: Span<u8>, _ toks: Span<u64>, w1: u64, _ fnSt: Span<u32>) {
@@ -100,7 +102,7 @@ pub struct PureProfileCli {
     }
 
     private static fun profileOneBinFile(
-        _ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>, totals: inout Span<u32>
+        _ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>, printRows: bool, totals: inout Span<u32>
     ) {
         var pos: usize = 0
         var fnSt = Span<u32>(stack: 5)
@@ -118,7 +120,9 @@ pub struct PureProfileCli {
             if instCnt > 0 && bodyStart +% (instCnt *% 2) <= bin.count {
                 ProfileProve.analyzeFunctionBounds(bin[bodyStart..(bodyStart +% (instCnt *% 2))], instCnt: instCnt, &fnSt)
                 if fnSt[0] > 0 {
-                    PureProfileCli.printFnBoundsRow(src, toks, w1: w1, fnSt)
+                    if printRows {
+                        PureProfileCli.printFnBoundsRow(src, toks, w1: w1, fnSt)
+                    }
                     for j in 0..5 {
                         totals[j] +%= fnSt[j]
                     }
@@ -128,7 +132,59 @@ pub struct PureProfileCli {
         }
     }
 
-    private static fun runProfileProve(t0: u64, isAuto: bool, _ entryPath: Str) -> i32 {
+    private static fun collectAsmTelemetry(_ selfBin: Str, _ entryPath: Str, isAuto: bool, asmSt: inout Span<u32>) {
+        let tmpObj: Str = "/tmp/__al_profile_asm.o"
+        var args = Span<u64>(stack: 10)
+        args[0] = selfBin as u64
+        args[1] = "build-obj" as u64
+        args[2] = "-O2" as u64
+        var idx: usize = 3
+        if isAuto {
+            args[idx] = "--auto" as u64
+            idx +%= 1
+        }
+        args[idx] = entryPath as u64
+        args[idx +% 1] = "-o" as u64
+        args[idx +% 2] = tmpObj as u64
+        args[idx +% 3] = 0
+        let rc: i32 = PureLlvmLink.spawnAndWait(selfBin, args)
+        if rc == 0 {
+            var buf = Span<u8>(heap: 4_194_304)
+            let nb: usize = PureFS.readFileInto(tmpObj, &buf, at: 0)
+            if nb != 0xFFFF_FFFF && nb > 0 {
+                let _ok: bool = ProfileProve.analyzeBinaryTraps(buf[0..nb], &asmSt)
+            }
+            buf.deallocate()
+        }
+        let _u: i32 = unlink(tmpObj)
+    }
+
+    private static fun printProfileProveJson(fc: usize, _ totals: Span<u32>, pct: u32, _ asmSt: Span<u32>) {
+        PureFS.printStr("{\"schema\":\"al-profile-prove-v1\",\"files\":")
+        PureFS.printU32(fc as u32)
+        PureFS.printStr(",\"proved\":")
+        PureFS.printU32(totals[1])
+        PureFS.printStr(",\"checked\":")
+        PureFS.printU32(totals[2])
+        PureFS.printStr(",\"loop_proved_pct\":")
+        PureFS.printU32(pct)
+        PureFS.printStr(",\"text_bytes\":")
+        PureFS.printU32(asmSt[0])
+        PureFS.printStr(",\"insns\":")
+        PureFS.printU32(asmSt[1])
+        PureFS.printStr(",\"brk_traps\":")
+        PureFS.printU32(asmSt[2])
+        PureFS.printStr(",\"bl_calls\":")
+        PureFS.printU32(asmSt[3])
+        PureFS.printStr(",\"svc_syscalls\":")
+        PureFS.printU32(asmSt[5])
+        PureFS.printStr("}\n")
+    }
+
+    private static fun runProfileProve(t0: u64, _ selfBin: Str, flags: u32, _ entryPath: Str) -> i32 {
+        let isAuto: bool = (flags & 2) != 0
+        let wantAsm: bool = (flags & 4) != 0
+        let isJson: bool = (flags & 8) != 0
         var pathPool = Span<u8>(heap: 262_144)
         var pathOffs = Span<u32>(heap: 1024)
         var srcPool = Span<u8>(heap: 4_194_304)
@@ -160,21 +216,29 @@ pub struct PureProfileCli {
             let root: u32 = Al1Driver.parseAndIndex(src, fileIdentifier: idx as u32, &toks, &scratch, &ast, &extra, &pSt, &syms, &symSt)
             if root != 0 {
                 let nw: usize = LlvmBinEmit.emitModuleBinary(src, toks, ast, extra, syms, symbolCount: symSt[0], moduleRoot: root, &binBuf, &binMeta)
-                PureProfileCli.profileOneBinFile(src, toks, binBuf[0..nw], &totals)
+                PureProfileCli.profileOneBinFile(src, toks, binBuf[0..nw], printRows: !isJson, &totals)
             }
         }
+        var asmSt = Span<u32>(stack: 6)
+        if wantAsm {
+            PureProfileCli.collectAsmTelemetry(selfBin, entryPath, isAuto: isAuto, &asmSt)
+        }
         let pct: u32 = totals[3] > 0 ? ((totals[4] *% 100) / totals[3]) : 100
-        PureFS.printStr("al-profile-prove: ")
-        PureFS.printU32(totals[1])
-        PureFS.printStr(" proved, ")
-        PureFS.printU32(totals[2])
-        PureFS.printStr(" checked (")
-        PureFS.printU32(pct)
-        PureFS.printStr("% loop-proved, ")
-        PureFS.printU32(fc as u32)
-        PureFS.printStr(" files, ")
-        PureFS.printMs(PureFS.nowNs() -% t0)
-        PureFS.printStr(")\n")
+        if isJson {
+            PureProfileCli.printProfileProveJson(fc: fc, totals, pct: pct, asmSt)
+        } else {
+            PureFS.printStr("al-profile-prove: ")
+            PureFS.printU32(totals[1])
+            PureFS.printStr(" proved, ")
+            PureFS.printU32(totals[2])
+            PureFS.printStr(" checked (")
+            PureFS.printU32(pct)
+            PureFS.printStr("% loop-proved, ")
+            PureFS.printU32(fc as u32)
+            PureFS.printStr(" files, ")
+            PureFS.printMs(PureFS.nowNs() -% t0)
+            PureFS.printStr(")\n")
+        }
         pathPool.deallocate()
         pathOffs.deallocate()
         srcPool.deallocate()
@@ -243,6 +307,10 @@ pub struct PureProfileCli {
                 flags[0] |= 1
             } else if PureFS.strEquals(a, "--auto") {
                 flags[0] |= 2
+            } else if PureFS.strEquals(a, "--asm") {
+                flags[0] |= 4
+            } else if PureFS.strEquals(a, "--json") {
+                flags[0] |= 8
             } else if PureFS.strLength(a) > 0 && (a as *u8)[0] != '-' {
                 target = a
             }
@@ -368,10 +436,11 @@ pub struct PureProfileCli {
             var flags = Span<u32>(stack: 1)
             let target: Str = PureProfileCli.parseProfileCmd(argc: argc, argv, &flags)
             if PureFS.strLength(target) == 0 {
-                PureFS.printStr("usage: al profile [--prove | --static] [--auto] <file>\n")
+                PureFS.printStr("usage: al profile [--prove | --static] [--asm] [--json] [--auto] <file>\n")
                 return 2
             }
-            return (flags[0] & 1) != 0 ? PureProfileCli.printProfileStatic(t0: t0, target) : PureProfileCli.runProfileProve(t0: t0, isAuto: (flags[0] & 2) != 0, target)
+            let selfBin: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 0) }
+            return (flags[0] & 1) != 0 ? PureProfileCli.printProfileStatic(t0: t0, selfBin, target) : PureProfileCli.runProfileProve(t0: t0, selfBin, flags: flags[0], target)
         }
         if argc >= 5 && PureFS.strEquals(cmd, "audit") {
             var paths = Span<u64>(stack: 2)

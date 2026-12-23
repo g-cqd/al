@@ -8,6 +8,7 @@ mod compiler.driver.al_pure_ml_cli
 use compiler.driver.al_pure_fs
 use compiler.emit.bindgen_emit
 use compiler.verify.boundary_audit
+use compiler.verify.profile_prove
 
 /// Pure-`al` CLI orchestrator for `al bindgen` and `al audit --boundaries`.
 pub struct PureMlCli {
@@ -182,6 +183,69 @@ pub struct PureMlCli {
         0
     }
 
+    private static fun printBinaryAudit(t0: u64, isJson: bool, _ binPath: Str, _ trapSt: Span<u32>, _ symSt: Span<u32>) {
+        if isJson {
+            PureFS.printStr("{\"schema\":\"al-trust-boundary-binary-v1\",\"text_bytes\":")
+            PureFS.printU32(trapSt[0])
+            PureFS.printStr(",\"insns\":")
+            PureFS.printU32(trapSt[1])
+            PureFS.printStr(",\"brk_traps\":")
+            PureFS.printU32(trapSt[2])
+            PureFS.printStr(",\"svc_syscalls\":")
+            PureFS.printU32(trapSt[5])
+            PureFS.printStr(",\"symbol_net\":")
+            PureFS.printU32(symSt[0])
+            PureFS.printStr(",\"symbol_exec\":")
+            PureFS.printU32(symSt[1])
+            PureFS.printStr(",\"symbol_dl\":")
+            PureFS.printU32(symSt[2])
+            PureFS.printStr(",\"symbol_mmap\":")
+            PureFS.printU32(symSt[3])
+            PureFS.printStr(",\"symbol_gpu\":")
+            PureFS.printU32(symSt[4])
+            PureFS.printStr("}\n")
+            return
+        }
+        PureFS.printStr("al-trust-boundary-binary: ")
+        PureFS.printStr(binPath)
+        PureFS.printStr(" | .text=")
+        PureFS.printU32(trapSt[0])
+        PureFS.printStr("B brk_traps=")
+        PureFS.printU32(trapSt[2])
+        PureFS.printStr(" svc=")
+        PureFS.printU32(trapSt[5])
+        PureFS.printStr(" | symbols(net=")
+        PureFS.printU32(symSt[0])
+        PureFS.printStr(" exec=")
+        PureFS.printU32(symSt[1])
+        PureFS.printStr(" dl=")
+        PureFS.printU32(symSt[2])
+        PureFS.printStr(" mmap=")
+        PureFS.printU32(symSt[3])
+        PureFS.printStr(" gpu=")
+        PureFS.printU32(symSt[4])
+        PureFS.printStr(") (")
+        PureFS.printMs(PureFS.nowNs() -% t0)
+        PureFS.printStr(")\n")
+    }
+
+    private static fun runAuditBinary(t0: u64, isJson: bool, _ binPath: Str) -> i32 {
+        var buf = Span<u8>(heap: 16_777_216)
+        let nb: usize = PureFS.readFileInto(binPath, &buf, at: 0)
+        if nb == 0xFFFF_FFFF || nb == 0 {
+            buf.deallocate()
+            PureFS.printStr("al-trust-boundary-binary: cannot read binary\n")
+            return 2
+        }
+        var trapSt = Span<u32>(stack: 6)
+        var symSt = Span<u32>(stack: 5)
+        let _ok: bool = ProfileProve.analyzeBinaryTraps(buf[0..nb], &trapSt)
+        ProfileProve.scanBinarySymbols(buf[0..nb], &symSt)
+        buf.deallocate()
+        PureMlCli.printBinaryAudit(t0: t0, isJson: isJson, binPath, trapSt, symSt)
+        0
+    }
+
     private static fun parseAuditArgs(argc: i32, _ argv: Str, flags: inout Span<u32>) -> Str {
         var target: Str = ""
         var i: i32 = 2
@@ -193,6 +257,8 @@ pub struct PureMlCli {
                 flags[0] |= 2
             } else if PureFS.strEquals(a, "--auto") {
                 flags[0] |= 4
+            } else if PureFS.strEquals(a, "--binary") {
+                flags[0] |= 8
             } else if PureFS.strLength(a) > 0 && (a as *u8)[0] != '-' {
                 target = a
             }
@@ -201,7 +267,7 @@ pub struct PureMlCli {
         target
     }
 
-    /// Dispatches `al bindgen ...` and `al audit --boundaries ...` (`-1` if unmatched).
+    /// Dispatches `al bindgen ...` and `al audit --boundaries [--binary] ...` (`-1` if unmatched).
     pub static fun tryMlCli(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
         if PureFS.strEquals(cmd, "bindgen") {
             return PureMlCli.runBindgen(t0: t0, argc: argc, argv)
@@ -213,6 +279,9 @@ pub struct PureMlCli {
         let target: Str = PureMlCli.parseAuditArgs(argc: argc, argv, &flags)
         if (flags[0] & 1) == 0 || PureFS.strLength(target) == 0 {
             return -1
+        }
+        if (flags[0] & 8) != 0 {
+            return PureMlCli.runAuditBinary(t0: t0, isJson: (flags[0] & 2) != 0, target)
         }
         PureMlCli.runAuditBoundaries(t0: t0, isJson: (flags[0] & 2) != 0, isAuto: (flags[0] & 4) != 0, target)
     }

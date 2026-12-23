@@ -328,7 +328,145 @@ pub struct PureInspectCli {
         0
     }
 
-    /// Dispatches `al guide`, `al map`, and `al show` (`-1` if unmatched).
+    private static fun parseSmallUsize(_ s: Str) -> usize {
+        let n: usize = PureFS.strLength(s)
+        let p: *u8 = s
+        var acc: usize = 0
+        for i in 0..n {
+            if p[i] >= '0' && p[i] <= '9' {
+                acc = (acc *% 10) +% ((p[i] - '0') as usize)
+            }
+        }
+        acc
+    }
+
+    private static fun parseContextArgs(argc: i32, _ argv: Str, paths: inout Span<u64>, flags: inout Span<u32>) {
+        flags[1] = 800
+        var i: i32 = 2
+        for i < argc limit 32 {
+            let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
+            if PureFS.strEquals(a, "--auto") {
+                flags[0] |= 1
+            } else if PureFS.strEquals(a, "--budget-tokens") && i +% 1 < argc {
+                i +%= 1
+                let b: usize = PureInspectCli.parseSmallUsize(unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) })
+                if b > 0 {
+                    flags[1] = b as u32
+                }
+            } else if PureFS.strLength(a) > 0 && (a as *u8)[0] != '-' {
+                if paths[0] == 0 {
+                    paths[0] = a as u64
+                } else {
+                    paths[1] = a as u64
+                }
+            }
+            i +%= 1
+        }
+    }
+
+    private static fun emitDeclSliceAt(
+        _ src: Span<u8>, startPos: usize, budgetBytes: usize, used: inout Span<usize>
+    ) -> usize {
+        var pos: usize = startPos
+        var depth: u32 = 0
+        var sawOpen = false
+        for pos < src.count && used[0] < budgetBytes limit 16_384 {
+            let le: usize = PureInspectCli.findLineEnd(src, pos0: pos, hi: src.count)
+            let lineLen: usize = le -% pos +% 1
+            if used[0] +% lineLen > budgetBytes && sawOpen {
+                break
+            }
+            PureInspectCli.printSlice(src, lo: pos, hi: le)
+            PureFS.printStr("\n")
+            used[0] +%= lineLen
+            for k in pos..le {
+                if src[k] == '{' {
+                    depth +%= 1
+                    sawOpen = true
+                } else if src[k] == '}' && depth > 0 {
+                    depth -%= 1
+                }
+            }
+            pos = le < src.count ? (le +% 1) : src.count
+            if sawOpen && depth == 0 {
+                break
+            }
+        }
+        pos
+    }
+
+    private static fun isDeclHead(_ src: Span<u8>, p: usize, le: usize) -> bool {
+        PureInspectCli.matchAt(src, at: p, hi: le, b"pub ") || PureInspectCli.matchAt(src, at: p, hi: le, b"fun ")
+            || PureInspectCli.matchAt(src, at: p, hi: le, b"struct ") || PureInspectCli.matchAt(src, at: p, hi: le, b"private ")
+    }
+
+    private static fun sliceContextInModule(_ src: Span<u8>, _ sym: Str, budgetBytes: usize, used: inout Span<usize>) -> bool {
+        let sl: usize = PureFS.strLength(sym)
+        var pos: usize = 0
+        var docStart: usize = 0
+        var hasDoc = false
+        for pos < src.count && used[0] < budgetBytes limit 32_768 {
+            let le: usize = PureInspectCli.findLineEnd(src, pos0: pos, hi: src.count)
+            let p: usize = PureInspectCli.skipHorizWs(src, pos0: pos, hi: le)
+            if PureInspectCli.matchAt(src, at: p, hi: le, b"///") {
+                docStart = hasDoc ? docStart : pos
+                hasDoc = true
+            } else if PureInspectCli.isDeclHead(src, p: p, le: le) && PureInspectCli.lineContainsSym(src, pos: p, le: le, sym, sl: sl) {
+                let _end: usize = PureInspectCli.emitDeclSliceAt(src, startPos: hasDoc ? docStart : pos, budgetBytes: budgetBytes, &used)
+                return true
+            } else if p < le {
+                hasDoc = false
+            }
+            pos = le < src.count ? (le +% 1) : src.count
+        }
+        false
+    }
+
+    private static fun runContext(t0: u64, argc: i32, _ argv: Str) -> i32 {
+        var paths = Span<u64>(stack: 2)
+        var flags = Span<u32>(stack: 2)
+        PureInspectCli.parseContextArgs(argc: argc, argv, &paths, &flags)
+        let sym: Str = paths[0] != 0 ? (paths[0] as Str) : ""
+        let target: Str = paths[1] != 0 ? (paths[1] as Str) : ""
+        if PureFS.strLength(sym) == 0 || PureFS.strLength(target) == 0 {
+            PureFS.printStr("usage: al context <symbol> [--budget-tokens N] [--auto] <file.al>\n")
+            return 2
+        }
+        var pathPool = Span<u8>(heap: 262_144)
+        var pathOffs = Span<u32>(heap: 1024)
+        var srcPool = Span<u8>(heap: 4_194_304)
+        var srcMeta = Span<u32>(heap: 2048)
+        var order = Span<u32>(heap: 1024)
+        let fc: usize = PureInspectCli.loadTargetGraph(isAuto: (flags[0] & 1) != 0, target, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
+        let budgetBytes: usize = (flags[1] as usize) *% 4
+        var used = Span<usize>(stack: 1)
+        PureFS.printStr("// al-context: symbol=")
+        PureFS.printStr(sym)
+        PureFS.printStr(" budget_tokens=")
+        PureFS.printU32(flags[1])
+        PureFS.printStr("\n")
+        for idx in 0..fc {
+            let fi = order[idx] as usize
+            let so = srcMeta[fi *% 2] as usize
+            let sl = srcMeta[fi *% 2 +% 1] as usize
+            if PureInspectCli.sliceContextInModule(srcPool[so..(so +% sl)], sym, budgetBytes: budgetBytes, &used) {
+                break
+            }
+        }
+        PureFS.printStr("// al-context: used_tokens=")
+        PureFS.printU32(((used[0] +% 3) >> 2) as u32)
+        PureFS.printStr(" (")
+        PureFS.printMs(PureFS.nowNs() -% t0)
+        PureFS.printStr(")\n")
+        pathPool.deallocate()
+        pathOffs.deallocate()
+        srcPool.deallocate()
+        srcMeta.deallocate()
+        order.deallocate()
+        0
+    }
+
+    /// Dispatches `al guide`, `al map`, `al show`, and `al context` (`-1` if unmatched).
     pub static fun tryInspect(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
         if PureFS.strEquals(cmd, "guide") {
             let topic: Str = argc >= 3 ? unsafe { UnsafeRawBuffer.argvAt(argv, 2) } : "overview"
@@ -339,6 +477,9 @@ pub struct PureInspectCli {
         }
         if PureFS.strEquals(cmd, "show") {
             return PureInspectCli.runShow(t0: t0, argc: argc, argv)
+        }
+        if PureFS.strEquals(cmd, "context") {
+            return PureInspectCli.runContext(t0: t0, argc: argc, argv)
         }
         -1
     }
