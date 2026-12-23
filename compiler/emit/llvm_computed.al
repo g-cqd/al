@@ -243,6 +243,9 @@ pub struct LlvmComputedOps {
             return 0
         }
         if argc == 0 && AstArena.tokenIsWord(src, tokens[mtok as usize], 0x6469, len: 2) {
+            if !SemaTable.structHasW9BitByPrefix(syms, symCount: bst[25], ownerPrefHash: recvPref, bit: Wire.symIdentifiableBit()) {
+                return 0
+            }
             let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHashFromPrefix(recvPref, src, tokens, nameToken: mtok))
             return (fs != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, fs) & 0x40) != 0) ? 1 : 0
         }

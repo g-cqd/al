@@ -274,6 +274,25 @@ pub struct SemaQuery {
         idx < syms.count && ((syms[idx] >> Wire.symSynthHashBit()) & 1) != 0
     }
 
+    /// Returns `true` iff `syms` contains a struct with `ownerPrefHash` that has word-9 bit `bit` set.
+    pub static fun structHasW9BitByPrefix(_ syms: Span<u64>, symCount: u32, ownerPrefHash: u64, bit: u64) -> bool {
+        if ownerPrefHash == 0 || symCount == 0 {
+            return false
+        }
+        let stride: usize = SemaMeta.symStride(syms)
+        if stride < 10 {
+            return false
+        }
+        let slots: usize = syms.count / stride
+        for i in 0..slots {
+            let b: usize = i *% stride
+            if syms[b] != 0 && SemaMeta.metadataFlags(syms[b +% 1]) == 0x20 && syms[b +% 8] == ownerPrefHash {
+                return ((syms[b +% 9] >> bit) & 1) != 0
+            }
+        }
+        false
+    }
+
     /// Returns `true` iff `syms` contains a struct with `ownerPrefHash` that is NOT `Sendable` (`Wire.symSendableBit() == 0`).
     pub static fun isNonSendableStructByPrefix(_ syms: Span<u64>, symCount: u32, ownerPrefHash: u64) -> bool {
         if ownerPrefHash == 0 || symCount == 0 {

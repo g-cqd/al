@@ -62,6 +62,8 @@ pub struct Wire {
     pub static fun symSynthEqBit() -> u64 { 53 }
     /// Symbol table word 9, bit 54: `fun hash(into:)` was auto-synthesized by `ValueDeriveSynth` (eligible for inline register POD hashing).
     pub static fun symSynthHashBit() -> u64 { 54 }
+    /// Symbol table word 9, bit 55: the struct entry is an isolated `actor` (used by `extend Actor` isolation checks).
+    pub static fun symActorTypeBit() -> u64 { 55 }
     /// Symbol table word 9, bit 56: the struct is `local` (non-escaping; disjoint from bits 48..55 `defFields`).
     pub static fun symLocalTypeBit() -> u64 { 56 }
     /// Symbol table word 9, bit 57: function uses zero-global register `throws(E)` ABI (`{ i64, i64, i1 }`).

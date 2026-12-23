@@ -206,10 +206,20 @@ pub struct LintChecks {
     spec {
         effects no_alloc, no_recursion
     } {
-        isWord(src, tok, expected: 0x656c6261646f43, expectedLength: 7)
-            || (tokenLength(tok) == 10 && tokenOffset(tok) + 10 <= src.count
-            && src[tokenOffset(tok)] == 79 && src[tokenOffset(tok) + 1] == 98
-            && src[tokenOffset(tok) + 2] == 115 && src[tokenOffset(tok) + 9] == 101)
+        if isWord(src, tok, expected: 0x656c6261646f43, expectedLength: 7) {
+            return true
+        }
+        let off: usize = tokenOffset(tok)
+        if tokenLength(tok) != 10 || off > src.count || 10 > src.count - off {
+            return false
+        }
+        let obs: Span<u8> = b"Observable"
+        for i in 0..10 {
+            if src[off + i] != obs[i] {
+                return false
+            }
+        }
+        true
     }
 
     private static fun isDeriveAttrHead(_ src: Span<u8>, _ tokens: Span<u64>, at index: usize) -> bool

@@ -47,12 +47,30 @@ pub struct AttrSynth {
                 i = SynthCore.findByte(src, from: i, hi: end, ch: '\n') +% 1
                 continue
             }
-            if (b == ':' || b == ',') && src[i +% 1] == ' ' && AttrSynth.hasAnyTargetTraitAt(src, at: i +% 2, end: end) {
-                return true
+            if b == ':' || b == ',' {
+                let ts: usize = SynthCore.skipHorizWs(src, pos0: i +% 1, hi: end)
+                if AttrSynth.hasAnyTargetTraitAt(src, at: ts, end: end) {
+                    return true
+                }
             }
             i +%= 1
         }
         false
+    }
+
+    private static fun stepEnumLineDepth(_ src: Span<u8>, lo: usize, hi: usize, depth: u32) -> u32 {
+        var d: u32 = depth
+        for k in lo..hi {
+            if src[k] == '/' && k +% 1 < hi && src[k +% 1] == '/' {
+                break
+            }
+            if src[k] == '{' {
+                d +%= 1
+            } else if src[k] == '}' && d > 0 {
+                d -%= 1
+            }
+        }
+        d
     }
 
     private static fun collectEnumCases(
@@ -60,25 +78,28 @@ pub struct AttrSynth {
     ) -> usize {
         var nCases: usize = 0
         var depth: u32 = 1
-        var i: usize = openBrace +% 1
-        for i < src.count && depth > 0 limit 4096 {
-            let b: u8 = src[i]
-            if b == '{' || b == '}' {
-                depth = b == '{' ? (depth +% 1) : (depth -% 1)
-            } else if depth == 1 && SynthCore.matchAt(src, at: i, hi: src.count, b"case ") {
-                let cs: usize = SynthCore.skipWs(src, pos0: i +% 5, hi: src.count)
-                let ce: usize = SynthCore.scanIdentEnd(src, pos0: cs, hi: src.count)
+        var lineStart: usize = openBrace +% 1
+        for lineStart < src.count && depth > 0 limit 4096 {
+            let le: usize = SynthCore.findByte(src, from: lineStart, hi: src.count, ch: '\n')
+            let p: usize = SynthCore.skipHorizWs(src, pos0: lineStart, hi: le)
+            if depth == 1 && !SynthCore.matchAt(src, at: p, hi: le, b"//") && SynthCore.matchAt(src, at: p, hi: le, b"case ") {
+                let cs: usize = SynthCore.skipHorizWs(src, pos0: p +% 5, hi: le)
+                let ce: usize = SynthCore.scanIdentEnd(src, pos0: cs, hi: le)
+                let after: usize = SynthCore.skipHorizWs(src, pos0: ce, hi: le)
+                if after < le && src[after] == '(' {
+                    outEnd[0] = le
+                    return 0
+                }
                 if ce > cs && nCases < cOffs.count {
                     cOffs[nCases] = cs as u32
                     cLens[nCases] = (ce -% cs) as u32
                     nCases +%= 1
                 }
-                i = ce
-                continue
             }
-            i +%= 1
+            depth = AttrSynth.stepEnumLineDepth(src, lo: lineStart, hi: le, depth: depth)
+            lineStart = le < src.count ? (le +% 1) : src.count
         }
-        outEnd[0] = i
+        outEnd[0] = lineStart
         nCases
     }
 

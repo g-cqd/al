@@ -89,7 +89,19 @@ pub struct AstProtocolParser {
         n
     }
 
-    /// Skips one requirement (`fun f(self) -> T`, `type A`, ...) up to the next member at depth 0.
+    private static fun isLegacyProtoParamMode(_ src: Span<u8>, _ tok: u64) -> bool {
+        tokenKind(tok) == 13 || AstArena.tokenIsWord(src, tok, 0x65766F6D, len: 4)
+    }
+
+    private static fun stepSkipDepth(_ k: u8, depth: u32) -> u32 {
+        if k == 33 || k == 35 {
+            return depth +% 1
+        }
+        ((k == 34 || k == 36) && depth > 0) ? (depth -% 1) : depth
+    }
+
+    /// Skips one requirement (`fun f(self) -> T`, `type A`, ...) up to the next member at depth 0,
+    /// rejecting retired legacy `: mut T` / `: move T` parameter annotations inside requirement signatures.
     private static fun skipRequirement(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) {
         let _first: u32 = AstArena.bump(tokens, &st)
         var depth: u32 = 0
@@ -99,12 +111,10 @@ pub struct AstProtocolParser {
             if depth == 0 && (k == 4 || k == 3 || k == 34 || AstProtocolParser.isAxiomWord(src, cur)) {
                 return
             }
-            if k == 33 || k == 35 {
-                depth +%= 1
+            if k == 41 && depth > 0 && AstProtocolParser.isLegacyProtoParamMode(src, AstArena.peek(tokens, st, 1)) {
+                AstArena.fail(&st)
             }
-            if (k == 34 || k == 36) && depth > 0 {
-                depth -%= 1
-            }
+            depth = AstProtocolParser.stepSkipDepth(k, depth: depth)
             let _t: u32 = AstArena.bump(tokens, &st)
         }
     }

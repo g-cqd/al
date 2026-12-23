@@ -178,8 +178,9 @@ pub struct ValueDeriveSynth {
                 i = SynthCore.findByte(src, from: i, hi: end, ch: '\n') +% 1
                 continue
             }
-            if (src[i] == ':' || src[i] == ',') && src[i +% 1] == ' ' {
-                if SynthCore.matchAt(src, at: i +% 2, hi: end, b"Equatable") || SynthCore.matchAt(src, at: i +% 2, hi: end, b"Hashable") {
+            if src[i] == ':' || src[i] == ',' {
+                let ts: usize = SynthCore.skipHorizWs(src, pos0: i +% 1, hi: end)
+                if SynthCore.matchAt(src, at: ts, hi: end, b"Equatable") || SynthCore.matchAt(src, at: ts, hi: end, b"Hashable") {
                     return true
                 }
             }
@@ -192,8 +193,11 @@ pub struct ValueDeriveSynth {
         for i in 0..fCount {
             let tn: u32 = AstArena.nodeA(ast, fNodes[i])
             if tn != 0 {
+                if (AstArena.nodeAux(ast, tn) & 2) != 0 {
+                    return true
+                }
                 let ti = AstArena.nodeToken(ast, tn) as usize
-                if ti < tokens.count && AstArena.tokenMatches(src, tokens[ti], b"Span") {
+                if ti < tokens.count && (AstArena.tokenMatches(src, tokens[ti], b"Span") || AstArena.tokenMatches(src, tokens[ti], b"Secret")) {
                     return true
                 }
             }

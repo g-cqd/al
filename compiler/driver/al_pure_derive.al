@@ -128,7 +128,7 @@ pub struct PureDerive {
         }
         let end: usize = sOff +% sLen
         for i in sOff..end {
-            if srcPool[i] == '@' && SynthCore.isAtLineStart(srcPool, idx: i, off: sOff) {
+            if SynthCore.isAttrCandidateAt(srcPool, at: i, off: sOff) {
                 return true
             }
         }
@@ -169,8 +169,7 @@ pub struct PureDerive {
     }
 
     private static fun matchesExpandAt(_ src: Span<u8>, at i: usize, off: usize, end: usize) -> bool {
-        let b: u8 = src[i]
-        if b == '@' && SynthCore.isAtLineStart(src, idx: i, off: off) {
+        if SynthCore.isAttrCandidateAt(src, at: i, off: off) {
             return true
         }
         PureDerive.matchesExpandPunctAt(src, at: i, end: end) || PureDerive.matchesExpandKeywordAt(src, at: i, off: off, end: end)

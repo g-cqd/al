@@ -25,6 +25,7 @@ use compiler.semir.types
 use compiler.semir.verify_pass
 use compiler.semir.verify_pentagon
 use compiler.semir.verify_tnum
+use compiler.verify.actor_proto_check
 use compiler.verify.const_check
 use compiler.verify.effect_caps
 use compiler.verify.invariant_verify
@@ -186,12 +187,26 @@ pub struct SelfHostCheck {
         _ syms: Span<u64>, symbolCount: u32, structNode: u32, rep: inout Span<u32>
     ) {
         let sk: u32 = AstArena.nodeKind(ast, structNode)
-        let errs: u32 = sk == AstKind.structDeclaration()
+        var errs: u32 = sk == AstKind.structDeclaration()
         ? OwnershipLinear.checkStructLinearFields(src, tokens, ast, extra, syms, symbolCount: symbolCount, structNode: structNode)
         : (sk == AstKind.enumDeclaration() ? OwnershipLinear.checkEnumLocalPayloads(src, tokens, ast, extra, syms, symbolCount: symbolCount, enumNode: structNode) : 0)
+        errs +%= ActorProtoCheck.checkStructOrEnumProtocols(src, tokens, ast, extra, containerNode: structNode)
         if errs > 0 && rep.count >= 3 {
             rep[2] +%= errs
         }
+    }
+
+    private static fun isActorContainer(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, structNode: u32
+    ) -> bool {
+        if AstArena.nodeKind(ast, structNode) != AstKind.structDeclaration() {
+            return false
+        }
+        if (AstArena.nodeAux(ast, structNode) & Wire.structActorFlag()) != 0 {
+            return true
+        }
+        let pref: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: AstArena.nodeToken(ast, structNode))
+        SemaTable.structHasW9BitByPrefix(syms, symCount: symbolCount, ownerPrefHash: pref, bit: Wire.symActorTypeBit())
     }
 
     private static fun checkStructMethods(
@@ -204,13 +219,18 @@ pub struct SelfHostCheck {
         let ownerTok: u32 = AstArena.nodeToken(ast, structNode)
         SelfHostCheck.checkContainerOwnHeader(src, tokens, ast, extra, syms, symbolCount: symbolCount, structNode: structNode, &rep)
         var idx: usize = fnIdx
-        let isActor: bool = AstArena.nodeKind(ast, structNode) == AstKind.structDeclaration()
-            && (AstArena.nodeAux(ast, structNode) & Wire.structActorFlag()) != 0
+        let isActor: bool = SelfHostCheck.isActorContainer(src, tokens, ast, syms, symbolCount: symbolCount, structNode: structNode)
         for j in 0..mCount {
-            if mOffset +% j < extra.count && AstArena.nodeKind(ast, extra[mOffset +% j]) == AstKind.funDeclaration() {
-                let m: u32 = extra[mOffset +% j]
+            if mOffset +% j >= extra.count {
+                break
+            }
+            let m: u32 = extra[mOffset +% j]
+            let mk: u32 = AstArena.nodeKind(ast, m)
+            if isActor && mk == AstKind.fieldDeclaration() && rep.count >= 3 {
+                rep[2] +%= ActorProtoCheck.checkActorField(src, tokens, ast, syms, symbolCount: symbolCount, fieldNode: m)
+            } else if mk == AstKind.funDeclaration() {
                 if isActor && rep.count >= 3 {
-                    rep[2] +%= SendableCheck.checkActorMethod(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: m)
+                    rep[2] +%= ActorProtoCheck.checkActorMethod(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: m)
                 }
                 SelfHostCheck.checkConstIfNeeded(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, ownerToken: ownerTok, functionNode: m, &rep)
                 SelfHostCheck.checkOneFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: m, ownerToken: ownerTok, &rep)

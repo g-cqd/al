@@ -169,24 +169,50 @@ pub struct ReflectTraits {
         q
     }
 
-    private static fun classifyFieldType(_ hay: Span<u8>, col: usize, le: usize, flags: inout Span<u32>) {
+    private static fun isSimpleTypeIdent(_ hay: Span<u8>, tLo: usize, tHi: usize) -> bool {
+        if tLo >= tHi || hay[tLo] < 'A' || hay[tLo] > 'Z' {
+            return false
+        }
+        SynthCore.scanIdentEnd(hay, pos0: tLo, hi: tHi) == tHi
+    }
+
+    private static fun classifyNestedType(_ hay: Span<u8>, _ uni: Span<u8>, tLo: usize, tHi: usize, depth: u32, flags: inout Span<u32>) {
+        if depth >= 6 || !ReflectTraits.isSimpleTypeIdent(hay, tLo: tLo, tHi: tHi) {
+            flags[1] = 1
+            return
+        }
+        var f1 = Span<u32>(stack: 1)
+        let sIn: bool = ReflectTraits.evalTraitIn(hay, hay, uni, nLo: tLo, nHi: tHi, traitCode: 1, depth: depth +% 1, &f1)
+        let isSend: bool = f1[0] != 0 ? sIn : ReflectTraits.evalTraitIn(uni, hay, uni, nLo: tLo, nHi: tHi, traitCode: 1, depth: depth +% 1, &f1)
+        if f1[0] != 0 && !isSend {
+            flags[3] = 1
+        }
+        var f2 = Span<u32>(stack: 1)
+        let eIn: bool = ReflectTraits.evalTraitIn(hay, hay, uni, nLo: tLo, nHi: tHi, traitCode: 2, depth: depth +% 1, &f2)
+        let isEq: bool = f2[0] != 0 ? eIn : ReflectTraits.evalTraitIn(uni, hay, uni, nLo: tLo, nHi: tHi, traitCode: 2, depth: depth +% 1, &f2)
+        if f2[0] == 0 || !isEq {
+            flags[1] = 1
+        }
+    }
+
+    private static fun classifyFieldType(_ hay: Span<u8>, _ uni: Span<u8>, col: usize, le: usize, depth: u32, flags: inout Span<u32>) {
         let eq: usize = SynthCore.findByte(hay, from: col +% 1, hi: le, ch: '=')
         let lim: usize = eq < le ? eq : le
         let tLo: usize = SynthCore.skipHorizWs(hay, pos0: col +% 1, hi: lim)
         let tHi: usize = SynthCore.trimEnd(hay, lo: tLo, hi0: lim)
         flags[0] +%= 1
+        if ReflectTraits.isNonSendableType(hay, tLo: tLo, tHi: tHi) {
+            flags[3] = 1
+        }
         if ReflectTraits.lineContains(hay, lo: tLo, hi: tHi, b"secret ") || SynthCore.matchAt(hay, at: tLo, hi: tHi, b"Secret<") {
             flags[2] = 1
             flags[1] = 1
         } else if !ReflectTraits.isPodScalarTypeWord(hay, lo: tLo, hi: tHi) {
-            flags[1] = 1
-        }
-        if ReflectTraits.isNonSendableType(hay, tLo: tLo, tHi: tHi) {
-            flags[3] = 1
+            ReflectTraits.classifyNestedType(hay, uni, tLo: tLo, tHi: tHi, depth: depth, &flags)
         }
     }
 
-    private static fun scanDeclLine(_ hay: Span<u8>, p: usize, le: usize, flags: inout Span<u32>) {
+    private static fun scanDeclLine(_ hay: Span<u8>, _ uni: Span<u8>, p: usize, le: usize, depth: u32, flags: inout Span<u32>) {
         if ReflectTraits.lineContains(hay, lo: p, hi: le, b"operator fun ==") {
             flags[5] |= 1
         }
@@ -207,22 +233,22 @@ pub struct ReflectTraits {
         }
         let col: usize = SynthCore.findByte(hay, from: ne, hi: le, ch: ':')
         if SynthCore.findByte(hay, from: ne, hi: le, ch: '{') >= le && col < le {
-            ReflectTraits.classifyFieldType(hay, col: col, le: le, &flags)
+            ReflectTraits.classifyFieldType(hay, uni, col: col, le: le, depth: depth, &flags)
         }
     }
 
     /// Scans struct/enum body at `ob` into `flags[0..6]`:
     /// `[0]=fieldCnt, [1]=nonPodField, [2]=hasSecretField, [3]=nonSendField, [4]=hasIdMember, [5]=customMask (1=eq,2=hash,4=id)`.
-    private static fun scanBodyFacts(_ hay: Span<u8>, ob: usize, flags: inout Span<u32>) {
-        var depth: u32 = 1
+    private static fun scanBodyFacts(_ hay: Span<u8>, _ uni: Span<u8>, ob: usize, depth: u32, flags: inout Span<u32>) {
+        var bDepth: u32 = 1
         var pos: usize = ob +% 1
-        for pos < hay.count && depth > 0 limit 4096 {
+        for pos < hay.count && bDepth > 0 limit 4096 {
             let le: usize = SynthCore.findByte(hay, from: pos, hi: hay.count, ch: '\n')
             let p: usize = SynthCore.skipHorizWs(hay, pos0: pos, hi: le)
-            if depth == 1 && !SynthCore.matchAt(hay, at: p, hi: le, b"//") {
-                ReflectTraits.scanDeclLine(hay, p: p, le: le, &flags)
+            if bDepth == 1 && !SynthCore.matchAt(hay, at: p, hi: le, b"//") {
+                ReflectTraits.scanDeclLine(hay, uni, p: p, le: le, depth: depth, &flags)
             }
-            depth = ReflectTraits.stepBraces(hay, lo: pos, hi: le, depth: depth)
+            bDepth = ReflectTraits.stepBraces(hay, lo: pos, hi: le, depth: bDepth)
             pos = le < hay.count ? (le +% 1) : hay.count
         }
     }
@@ -245,6 +271,9 @@ pub struct ReflectTraits {
     }
 
     private static fun evalEqOrHash(_ hay: Span<u8>, _ hdr: Span<usize>, _ bf: Span<u32>, isEq: bool) -> bool {
+        if bf[2] != 0 {
+            return isEq ? ((bf[5] & 1) != 0) : ((bf[5] & 2) != 0)
+        }
         let explicit: bool = isEq
         ? (ReflectTraits.headerHasProto(hay, lo: hdr[0], ob: hdr[1], b"Equatable") || (bf[5] & 1) != 0)
         : (ReflectTraits.headerHasProto(hay, lo: hdr[0], ob: hdr[1], b"Hashable") || (bf[5] & 2) != 0)
@@ -252,18 +281,18 @@ pub struct ReflectTraits {
             return true
         }
         let k = hdr[2] as u32
-        k == 6 ? (bf[2] == 0) : (k == 1 && bf[0] >= 1 && bf[0] <= 8 && bf[1] == 0 && bf[2] == 0)
+        k == 6 ? true : (k == 1 && bf[0] >= 1 && bf[0] <= 8 && bf[1] == 0)
     }
 
     /// Evaluates trait code (`1=isSendable`, `2=isEquatable`, `3=isHashable`, `4=isIdentifiable`) for type in `hay`.
-    private static fun evalTraitIn(_ hay: Span<u8>, _ needle: Span<u8>, nLo: usize, nHi: usize, traitCode: u32, found: inout Span<u32>) -> bool {
+    private static fun evalTraitIn(_ hay: Span<u8>, _ needle: Span<u8>, _ uni: Span<u8>, nLo: usize, nHi: usize, traitCode: u32, depth: u32, found: inout Span<u32>) -> bool {
         var hdr = Span<usize>(stack: 3)
         if !ReflectTraits.findTypeDecl(hay, needle, nameLo: nLo, nameHi: nHi, &hdr) {
             return false
         }
         found[0] = 1
         var bf = Span<u32>(stack: 6)
-        ReflectTraits.scanBodyFacts(hay, ob: hdr[1], &bf)
+        ReflectTraits.scanBodyFacts(hay, uni, ob: hdr[1], depth: depth, &bf)
         if traitCode == 1 || traitCode == 4 {
             return ReflectTraits.evalSendableOrId(hay, hdr, bf, traitCode: traitCode)
         }
@@ -278,8 +307,8 @@ pub struct ReflectTraits {
         let nLo: usize = SynthCore.skipHorizWs(src, pos0: lo +% pref, hi: rp)
         let nHi: usize = SynthCore.trimEnd(src, lo: nLo, hi0: rp)
         var found = Span<u32>(stack: 1)
-        let r0: bool = ReflectTraits.evalTraitIn(src, src, nLo: nLo, nHi: nHi, traitCode: traitCode, &found)
-        found[0] != 0 ? r0 : ReflectTraits.evalTraitIn(uni, src, nLo: nLo, nHi: nHi, traitCode: traitCode, &found)
+        let r0: bool = ReflectTraits.evalTraitIn(src, src, uni, nLo: nLo, nHi: nHi, traitCode: traitCode, depth: 0, &found)
+        found[0] != 0 ? r0 : ReflectTraits.evalTraitIn(uni, src, uni, nLo: nLo, nHi: nHi, traitCode: traitCode, depth: 0, &found)
     }
 
     /// Evaluates `reflect.{isSendable,isEquatable,isHashable,isIdentifiable}` across `src` + `uni`.

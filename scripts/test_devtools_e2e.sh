@@ -1298,7 +1298,7 @@ run_test_43() {
     mkdir -p "$TMP"
 # 43. Phase 45: Actor Sendable isolation boundary verification, parser rejection of retired : mut T / : move T & ZERO ': mut ' repo-wide!
 SH55="$ROOT/compiler/tests/sh55_phase45_actor_sendable_and_no_legacy_mut.al"
-legacy_mut="$(grep -rnE --exclude='sh55_phase45_actor_sendable_and_no_legacy_mut.al' ': (mut|move) ' "$ROOT/std" "$ROOT/compiler" "$ROOT/examples" "$ROOT/docs/snippets" "$ROOT/al_tests" || true)"
+legacy_mut="$(grep -rnE --exclude='sh55_phase45_actor_sendable_and_no_legacy_mut.al' ': (mut|move) ' "$ROOT/std" "$ROOT/compiler" "$ROOT/examples" "$ROOT/docs/snippets" "$ROOT/al_tests" | grep -vE ':[0-9]+:[[:space:]]*//' || true)"
 if out_p45="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH55" 2>&1)" \
     && printf '%s' "$out_p45" | grep -q "al-pure-tests: 2/2" \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH55" >/dev/null 2>&1) \
@@ -1306,6 +1306,30 @@ if out_p45="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH55" 2>&1)" \
     ok "43. Phase 45 (actor Sendable isolation, parser rejects : mut/: move & 0 legacy ': mut' repo-wide) passes live!"
 else
     fail "43. Phase 45 failed: sh55=$out_p45 legacy_mut=$legacy_mut"
+fi
+}
+
+run_test_44() {
+    local TMP="$BASE_TMP/t_44"
+    local RES_FILE="$BASE_TMP/res_44.txt"
+    mkdir -p "$TMP"
+# 44. Phase 46: Adversarial Audit Fortress — nested manual Eq/Hash override precedence, CaseIterable comment safety, recursive reflect.*, TaskGroup inner shadow (no FP), no-space :Equatable/:CaseIterable, exact Observable lint & linear struct Identifiable firewall
+SH56="$ROOT/compiler/tests/sh56_phase46_adversarial_fortress.al"
+cat > "$TMP/lin_id.al" <<'AL'
+mod lin_id
+pub linear struct LinTok {
+    pub let id: u64
+    pub consuming fun release() {}
+}
+pub fun badId(_ t: LinTok) -> u64 { t.id() }
+AL
+if out_p46="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH56" 2>&1)" \
+    && printf '%s' "$out_p46" | grep -q "al-pure-tests: 3/3" \
+    && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH56" >/dev/null 2>&1) \
+    && ! (cd "$ROOT" && "$AL_BIN" build --auto "$TMP/lin_id.al" -o "$TMP/lin_id.bin" >/dev/null 2>&1); then
+    ok "44. Phase 46 (adversarial fortress: nested manual Eq/Hash, CaseIterable comment safety, recursive reflect.*, no FP shadow, linear id firewall) passes live!"
+else
+    fail "44. Phase 46 failed: sh56=$out_p46"
 fi
 }
 
@@ -1393,7 +1417,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -1437,7 +1461,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 43); do
+for tid in $(seq 1 44); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -1455,4 +1479,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 43 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 44 ]]

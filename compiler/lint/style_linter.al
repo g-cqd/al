@@ -278,7 +278,22 @@ pub struct AlStyleLinter {
         false
     }
 
-    /// Enforces protocol-vs-macro governance: flags `@derive(Equatable|Hashable|CaseIterable|RawRepresentable|OptionSet)`.
+    private static fun findDerivePos(_ src: Span<u8>, tLo: usize, codeHi: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && tLo <= codeHi && codeHi <= src.count
+    } {
+        var i: usize = tLo
+        for i + 8 <= codeHi invariant i >= tLo && i <= codeHi limit codeHi - tLo {
+            if AlStyleLinter.hasSubstrInLine(src, from: i, to: i + 8, "@derive(", patLen: 8) {
+                return i
+            }
+            i += 1
+        }
+        codeHi
+    }
+
+    /// Enforces protocol-vs-macro governance: flags `@derive(Equatable|Hashable|CaseIterable|RawRepresentable|OptionSet|Sendable|Identifiable)`.
     /// Only true layout/wire-format/AST macros (`Codable`, `Observable`) belong in `@derive(...)`.
     private static fun checkRedundantProtocolDerive(
         _ src: Span<u8>, tLo: usize, codeHi: usize, lineNo: u32, effMask: u32,
@@ -289,14 +304,18 @@ pub struct AlStyleLinter {
         requires src.count <= 200_000_000 && tLo <= codeHi && codeHi <= src.count
         requires diagLines.count == diagCodes.count && dCount.count >= 1
     } {
-        if codeHi - tLo < 10 || !AlStyleLinter.hasSubstrInLine(src, from: tLo, to: tLo + 8, "@derive(", patLen: 8) {
+        let dAt: usize = AlStyleLinter.findDerivePos(src, tLo: tLo, codeHi: codeHi)
+        if dAt + 8 >= codeHi {
             return
         }
-        let bad: bool = AlStyleLinter.hasSubstrInLine(src, from: tLo + 8, to: codeHi, "Equatable", patLen: 9)
-            || AlStyleLinter.hasSubstrInLine(src, from: tLo + 8, to: codeHi, "Hashable", patLen: 8)
-            || AlStyleLinter.hasSubstrInLine(src, from: tLo + 8, to: codeHi, "CaseIterable", patLen: 12)
-            || AlStyleLinter.hasSubstrInLine(src, from: tLo + 8, to: codeHi, "RawRepresentable", patLen: 16)
-            || AlStyleLinter.hasSubstrInLine(src, from: tLo + 8, to: codeHi, "OptionSet", patLen: 9)
+        let s: usize = dAt + 8
+        let bad: bool = AlStyleLinter.hasSubstrInLine(src, from: s, to: codeHi, "Equatable", patLen: 9)
+            || AlStyleLinter.hasSubstrInLine(src, from: s, to: codeHi, "Hashable", patLen: 8)
+            || AlStyleLinter.hasSubstrInLine(src, from: s, to: codeHi, "CaseIterable", patLen: 12)
+            || AlStyleLinter.hasSubstrInLine(src, from: s, to: codeHi, "RawRepresentable", patLen: 16)
+            || AlStyleLinter.hasSubstrInLine(src, from: s, to: codeHi, "OptionSet", patLen: 9)
+            || AlStyleLinter.hasSubstrInLine(src, from: s, to: codeHi, "Sendable", patLen: 8)
+            || AlStyleLinter.hasSubstrInLine(src, from: s, to: codeHi, "Identifiable", patLen: 12)
         AlStyleLinter.checkOneLineFlagRule(bad, lineNo: lineNo, code: 18, suppressMask: effMask, &diagLines, &diagCodes, &dCount)
     }
 

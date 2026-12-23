@@ -266,7 +266,38 @@ pub struct SynthCore {
         sawAny
     }
 
-    /// Validates every line-leading `@attribute` (and `@derive(...)` trait list) in `src`.
+    /// Returns `true` iff `src[i]` is `@` at line start (leading whitespace OR immediately after `/* ... */`).
+    pub static fun isAttrCandidateAt(_ src: Span<u8>, at i: usize, off: usize) -> bool {
+        if src[i] != '@' {
+            return false
+        }
+        if SynthCore.isAtLineStart(src, idx: i, off: off) {
+            return true
+        }
+        var p: usize = i
+        for p > off && (src[p -% 1] == ' ' || src[p -% 1] == '\t') limit 64 {
+            p -%= 1
+        }
+        p >= off +% 2 && src[p -% 2] == '*' && src[p -% 1] == '/'
+    }
+
+    private static fun skipLeadingBlockComments(_ src: Span<u8>, pos0: usize, hi: usize) -> usize {
+        var p: usize = SynthCore.skipHorizWs(src, pos0: pos0, hi: hi)
+        for p +% 1 < hi && src[p] == '/' && src[p +% 1] == '*' limit 16 {
+            var q: usize = p +% 2
+            for q +% 1 < hi limit 1024 {
+                if src[q] == '*' && src[q +% 1] == '/' {
+                    q +%= 2
+                    break
+                }
+                q +%= 1
+            }
+            p = SynthCore.skipHorizWs(src, pos0: q, hi: hi)
+        }
+        p
+    }
+
+    /// Validates every `@attribute` (including after leading `/* ... */` comments) and `@derive(...)` list in `src`.
     /// Returns `0` when all attributes are valid, or the 1-based line number of the first invalid attribute.
     pub static fun validateAttributes(_ src: Span<u8>) -> u32 {
         var cOffs = Span<u32>(stack: 32)
@@ -276,7 +307,7 @@ pub struct SynthCore {
         var lineNo: u32 = 1
         for pos < src.count limit 65_536 {
             let le: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
-            let p: usize = SynthCore.skipHorizWs(src, pos0: pos, hi: le)
+            let p: usize = SynthCore.skipLeadingBlockComments(src, pos0: pos, hi: le)
             if p < le && src[p] == '@' {
                 let ne: usize = SynthCore.scanIdentEnd(src, pos0: p +% 1, hi: le)
                 if ne <= p +% 1 {
