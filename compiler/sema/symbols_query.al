@@ -254,6 +254,26 @@ pub struct SemaQuery {
         SemaQuery.compactObjTyByPrefix(syms, symCount: symCount, ownerPrefHash: pref)
     }
 
+    /// Returns `true` iff symbol `symbolIndex` is an auto-synthesized `operator ==` (eligible for branchless POD IR).
+    pub static fun symbolIsSynthEq(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
+        let stride: usize = SemaMeta.symStride(syms)
+        if symbolIndex == 0xFFFF_FFFF || stride < 10 {
+            return false
+        }
+        let idx: usize = ((symbolIndex as usize) *% stride) +% 9
+        idx < syms.count && ((syms[idx] >> Wire.symSynthEqBit()) & 1) != 0
+    }
+
+    /// Returns `true` iff symbol `symbolIndex` is an auto-synthesized `fun hash(into:)` (eligible for inline register POD hashing).
+    pub static fun symbolIsSynthHash(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
+        let stride: usize = SemaMeta.symStride(syms)
+        if symbolIndex == 0xFFFF_FFFF || stride < 10 {
+            return false
+        }
+        let idx: usize = ((symbolIndex as usize) *% stride) +% 9
+        idx < syms.count && ((syms[idx] >> Wire.symSynthHashBit()) & 1) != 0
+    }
+
     /// Returns `true` iff `syms` contains a struct with `ownerPrefHash` that is NOT `Sendable` (`Wire.symSendableBit() == 0`).
     pub static fun isNonSendableStructByPrefix(_ syms: Span<u64>, symCount: u32, ownerPrefHash: u64) -> bool {
         if ownerPrefHash == 0 || symCount == 0 {

@@ -66,6 +66,8 @@ pub struct SemaTable {
     pub static fun symbolIsLinearType(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaQuery.symbolIsLinearType(syms, symbolIndex) }
     pub static fun symbolIsLocalType(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaQuery.symbolIsLocalType(syms, symbolIndex) }
     pub static fun symbolUsesRegThrows(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaQuery.symbolUsesRegThrows(syms, symbolIndex) }
+    pub static fun symbolIsSynthEq(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaQuery.symbolIsSynthEq(syms, symbolIndex) }
+    pub static fun symbolIsSynthHash(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaQuery.symbolIsSynthHash(syms, symbolIndex) }
     pub static fun isNonSendableStructByPrefix(_ syms: Span<u64>, symCount: u32, ownerPrefHash: u64) -> bool { SemaQuery.isNonSendableStructByPrefix(syms, symCount: symCount, ownerPrefHash: ownerPrefHash) }
     pub static fun podWordCountByPrefix(_ syms: Span<u64>, symCount: u32, ownerPrefHash: u64) -> u32 { SemaQuery.podWordCountByPrefix(syms, symCount: symCount, ownerPrefHash: ownerPrefHash) }
     pub static fun compactObjTyByPrefix(_ syms: Span<u64>, symCount: u32, ownerPrefHash: u64) -> u32 { SemaQuery.compactObjTyByPrefix(syms, symCount: symCount, ownerPrefHash: ownerPrefHash) }

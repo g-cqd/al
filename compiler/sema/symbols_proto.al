@@ -272,17 +272,56 @@ pub struct SemaProto {
         (tAux & 128) == 0 && !SemaMeta.isSpanSemaTy(fty)
     }
 
-    /// Updates `tFlags[0..3]` (`[0]=allPod, [1]=allSend, [2]=hasId`) for one struct field `(ftok, fty, ftn)`.
-    pub static fun updateFieldTraitFlags(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, ftok: u32, fty: u32, ftn: u32, tFlags: inout Span<u32>) {
+    private static fun lookupNestedStructW9(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, ftn: u32) -> u64 {
+        let stride: usize = SemaMeta.symStride(syms)
+        if stride < 10 || ftn == 0 {
+            return 0
+        }
+        let ss: u32 = SemaMeta.lookup(syms, symbolCount: symCount, SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, ftn)))
+        if ss == 0xFFFF_FFFF || SemaMeta.symbolFlags(syms, ss) != 0x20 {
+            return 0
+        }
+        let sb: usize = (ss as usize) *% stride
+        sb +% 9 < syms.count ? (syms[sb +% 9] | 1) : 0
+    }
+
+    /// Updates `tFlags[0..4]` (`[0]=allPod, [1]=allSend, [2]=hasId`) for one struct field `(ftok, fty, ftn)`,
+    /// recursively propagating both POD eligibility and non-`Sendable` status across nested structs!
+    pub static fun updateFieldTraitFlags(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, ftok: u32, fty: u32, ftn: u32, tFlags: inout Span<u32>) {
         let tAux: u32 = ftn != 0 ? AstArena.nodeAux(ast, ftn) : 0
-        if !SemaProto.isPodScalarField(fty: fty, tAux: tAux) {
+        var podOk: bool = SemaProto.isPodScalarField(fty: fty, tAux: tAux)
+        var sendOk: bool = SemaProto.isSendableField(fty: fty, tAux: tAux)
+        if fty == SemaTy.typeUser() && (tAux & (2 | 16 | 32 | 64 | 128)) == 0 {
+            let nw9: u64 = SemaProto.lookupNestedStructW9(src, tokens, ast, syms, symCount: symCount, ftn: ftn)
+            if nw9 != 0 {
+                podOk = ((nw9 >> Wire.symPodEqHashBit()) & 1) != 0
+                sendOk = sendOk && (((nw9 >> Wire.symSendableBit()) & 1) != 0)
+            }
+        }
+        if !podOk {
             tFlags[0] = 0
         }
-        if !SemaProto.isSendableField(fty: fty, tAux: tAux) {
+        if !sendOk {
             tFlags[1] = 0
         }
         if (ftok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[ftok as usize], 0x6469, len: 2) {
             tFlags[2] = 1
+        }
+    }
+
+    /// Stamps `Wire.symSynthEqBit()` (53) or `Wire.symSynthHashBit()` (54) on `ValueDeriveSynth`-generated methods.
+    pub static fun markSynthValueMethod(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ meta: Span<u32>, sbase: usize, stride: usize, syms: inout Span<u64>) {
+        if meta[7] != 2 || stride < 10 || sbase +% 9 >= syms.count || (meta[6] as usize) +% 1 >= extra.count {
+            return
+        }
+        let p1Tok = AstArena.nodeToken(ast, extra[(meta[6] as usize) +% 1]) as usize
+        if p1Tok >= tokens.count {
+            return
+        }
+        if AstArena.tokenMatches(src, tokens[p1Tok], b"_alSynthOther") {
+            syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << Wire.symSynthEqBit())
+        } else if AstArena.tokenMatches(src, tokens[p1Tok], b"_alSynthHasher") {
+            syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << Wire.symSynthHashBit())
         }
     }
 

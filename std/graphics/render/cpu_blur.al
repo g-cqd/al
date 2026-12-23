@@ -68,13 +68,6 @@ pub struct CPUBlur: Sendable {
         }
     }
 
-    /// Address-based wrapper for `boxBlurHPixels` (legacy `u64` buffer handles).
-    pub static fun boxBlurH(_ src: u64, _ dst: u64, w: u32, h: u32, rad: i32) spec { effects unsafe } {
-        let sPtr: *u32 = src
-        var dPtr: *u32 = dst
-        CPUBlur.boxBlurHPixels(sPtr, &dPtr, w: w, h: h, rad: rad)
-    }
-
     /// Typed-pointer separable vertical O(W*H) running-sum box blur over `RGBA8` `src -> dst` in row-major order.
     pub static fun boxBlurVPixels(_ src: *u32, _ dst: inout *u32, w: u32, h: u32, rad: i32) spec { effects unsafe } {
         if w == 0 || h == 0 || rad < 0 {
@@ -117,13 +110,6 @@ pub struct CPUBlur: Sendable {
         }
     }
 
-    /// Address-based wrapper for `boxBlurVPixels` (legacy `u64` buffer handles).
-    pub static fun boxBlurV(_ src: u64, _ dst: u64, w: u32, h: u32, rad: i32) spec { effects unsafe } {
-        let sPtr: *u32 = src
-        var dPtr: *u32 = dst
-        CPUBlur.boxBlurVPixels(sPtr, &dPtr, w: w, h: h, rad: rad)
-    }
-
     /// Pre-shades a downsampled backdrop buffer in-place via typed `inout *u32` pointer.
     pub static fun preShadePixels(_ buf: inout *u32, count: usize, mat: SurfaceMaterial) spec { effects unsafe } {
         let ta: f32 = ((mat.tintRGBA & 255) as f32) / 255.0
@@ -142,15 +128,9 @@ pub struct CPUBlur: Sendable {
             g = FloatMath.clamp(luma + (g - luma) * mat.saturation + veil, lower: 0.0, upper: 1.0) * invTa + tg
             b = FloatMath.clamp(luma + (b - luma) * mat.saturation + veil, lower: 0.0, upper: 1.0) * invTa + tb
             buf[i] = ((CPUBlur.clampU8(r * 255.0)) << 24)
-                | ((CPUBlur.clampU8(g * 255.0)) << 16)
-                | ((CPUBlur.clampU8(b * 255.0)) << 8) | 255
+            | ((CPUBlur.clampU8(g * 255.0)) << 16)
+            | ((CPUBlur.clampU8(b * 255.0)) << 8) | 255
         }
-    }
-
-    /// Address-based wrapper for `preShadePixels` (legacy `u64` buffer handle).
-    pub static fun preShade(_ buf: u64, count: usize, mat: SurfaceMaterial) spec { effects unsafe } {
-        var p: *u32 = buf
-        CPUBlur.preShadePixels(&p, count: count, mat: mat)
     }
 }
 

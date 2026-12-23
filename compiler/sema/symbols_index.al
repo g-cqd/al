@@ -228,7 +228,7 @@ pub struct SemaIndex {
                 let ftn: u32 = AstArena.nodeA(ast, m)
                 let fty: u32 = SemaMeta.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolState[0], ftn)
                 let fw: u32 = SemaIndex.fieldWordWidth(src, tokens, ast, syms, symCount: symbolState[0], typeNode: ftn, fty: fty)
-                SemaProto.updateFieldTraitFlags(src, tokens, ast, ftok: ftok, fty: fty, ftn: ftn, &tFlags)
+                SemaProto.updateFieldTraitFlags(src, tokens, ast, syms, symCount: symbolState[0], ftok: ftok, fty: fty, ftn: ftn, &tFlags)
                 if fidx < 8 {
                     let sh: u64 = ((fidx *% 8) as u64)
                     packedFtys = packedFtys | (((fty & 0xFF) as u64) << sh)

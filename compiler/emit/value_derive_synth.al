@@ -101,7 +101,7 @@ pub struct ValueDeriveSynth {
     ) {
         ValueDeriveSynth.putStr("extend ", &out, &pos)
         ValueDeriveSynth.putTok(src, structTok, &out, &pos)
-        ValueDeriveSynth.putStr(" {\n    pub operator fun ==(self, _ other: ", &out, &pos)
+        ValueDeriveSynth.putStr(" {\n    pub operator fun ==(self, _ _alSynthOther: ", &out, &pos)
         ValueDeriveSynth.putTok(src, structTok, &out, &pos)
         ValueDeriveSynth.putStr(") -> bool {\n        ", &out, &pos)
         if fCount == 0 {
@@ -114,7 +114,7 @@ pub struct ValueDeriveSynth {
                 }
                 ValueDeriveSynth.putStr("self.", &out, &pos)
                 ValueDeriveSynth.putTok(src, fTok, &out, &pos)
-                ValueDeriveSynth.putStr(" == other.", &out, &pos)
+                ValueDeriveSynth.putStr(" == _alSynthOther.", &out, &pos)
                 ValueDeriveSynth.putTok(src, fTok, &out, &pos)
             }
         }
@@ -125,18 +125,18 @@ pub struct ValueDeriveSynth {
         _ src: Span<u8>, fTok: u64, hk: u32, out: inout Span<u8>, pos: inout Span<usize>
     ) {
         switch hk {
-            case 1 { ValueDeriveSynth.putStr("        hasher.combineU8(self.", &out, &pos) }
-            case 2 { ValueDeriveSynth.putStr("        hasher.combineU32(self.", &out, &pos) }
-            case 3 { ValueDeriveSynth.putStr("        hasher.combineU64(self.", &out, &pos) }
-            case 4 { ValueDeriveSynth.putStr("        hasher.combineUsize(self.", &out, &pos) }
-            case 5 { ValueDeriveSynth.putStr("        hasher.combineI32(self.", &out, &pos) }
-            case 6 { ValueDeriveSynth.putStr("        hasher.combineI64(self.", &out, &pos) }
-            case 7 { ValueDeriveSynth.putStr("        hasher.combineBool(self.", &out, &pos) }
-            case 8 { ValueDeriveSynth.putStr("        hasher.combineBytes(self.", &out, &pos) }
+            case 1 { ValueDeriveSynth.putStr("        _alSynthHasher.combineU8(self.", &out, &pos) }
+            case 2 { ValueDeriveSynth.putStr("        _alSynthHasher.combineU32(self.", &out, &pos) }
+            case 3 { ValueDeriveSynth.putStr("        _alSynthHasher.combineU64(self.", &out, &pos) }
+            case 4 { ValueDeriveSynth.putStr("        _alSynthHasher.combineUsize(self.", &out, &pos) }
+            case 5 { ValueDeriveSynth.putStr("        _alSynthHasher.combineI32(self.", &out, &pos) }
+            case 6 { ValueDeriveSynth.putStr("        _alSynthHasher.combineI64(self.", &out, &pos) }
+            case 7 { ValueDeriveSynth.putStr("        _alSynthHasher.combineBool(self.", &out, &pos) }
+            case 8 { ValueDeriveSynth.putStr("        _alSynthHasher.combineBytes(self.", &out, &pos) }
             default {
                 ValueDeriveSynth.putStr("        self.", &out, &pos)
                 ValueDeriveSynth.putTok(src, fTok, &out, &pos)
-                ValueDeriveSynth.putStr(".hash(into: &hasher)\n", &out, &pos)
+                ValueDeriveSynth.putStr(".hash(into: &_alSynthHasher)\n", &out, &pos)
                 return
             }
         }
@@ -156,7 +156,7 @@ pub struct ValueDeriveSynth {
     ) {
         ValueDeriveSynth.putStr("extend ", &out, &pos)
         ValueDeriveSynth.putTok(src, structTok, &out, &pos)
-        ValueDeriveSynth.putStr(" {\n    pub fun hash(into hasher: inout Hasher) {\n", &out, &pos)
+        ValueDeriveSynth.putStr(" {\n    pub fun hash(into _alSynthHasher: inout Hasher) {\n", &out, &pos)
         for i in 0..fCount {
             let fn0: u32 = fNodes[i]
             let fTok: u64 = tokens[AstArena.nodeToken(ast, fn0) as usize]

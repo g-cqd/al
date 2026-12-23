@@ -479,6 +479,7 @@ pub struct SemaOverload {
             SemaOverload.markOwnedReceiver(receiverAux: AstArena.nodeAux(ast, extra[meta[6] as usize]), sbase: sbase, stride: stride, &syms)
         }
         SemaOverload.markOpaqueParam(ast, extra, meta, sbase: sbase, stride: stride, &syms)
+        SemaProto.markSynthValueMethod(src, tokens, ast, extra, meta, sbase: sbase, stride: stride, &syms)
         SemaOverload.stampRetOwnerTok(src, tokens, ast, extra, meta, functionNode: functionNode, sbase: sbase, stride: stride, &syms)
         SemaOverload.registerParamEnumOwners(meta[6] as usize, meta[7], fnKey: syms[sbase], src, tokens, ast, extra, fileIdentifier: meta[2], &syms, &symbolState)
         SemaOverload.registerThrowsErrorOwner(src, tokens, ast, extra, functionNode: functionNode, retSemaTy: meta[0], fnKey: syms[sbase], fileIdentifier: meta[2], sbase: sbase, stride: stride, &syms, &symbolState)

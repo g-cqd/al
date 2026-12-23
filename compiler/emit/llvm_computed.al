@@ -192,13 +192,17 @@ pub struct LlvmComputedOps {
         LlvmBuilder.icmp(&ir, &bst, cmpOp, acc, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0))
     }
 
-    /// Opportunistically emits branchless POD `==`/`!=` ONLY when no manual `operator ==` exists (`opSym == 0xFFFF_FFFF`)
-    /// and the struct carries `Wire.symPodEqHashBit()` (non-secret, non-linear, 1..8 scalar words).
+    /// Opportunistically emits branchless POD `==`/`!=` whenever no MANUAL `operator ==` exists
+    /// (`opSym == 0xFFFF_FFFF` OR auto-synthesized by `ValueDeriveSynth`) and the struct carries `Wire.symPodEqHashBit()`.
     pub static fun tryEmitOpportunisticPodEq(
         _ syms: Span<u64>, ownerPref: u64, opH: u64, op: u32, l: LlvmVal, r: LlvmVal,
         ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
-        if (op != 48 && op != 49) || ownerPref == 0 || SemaTable.lookup(syms, symbolCount: bst[25], opH) != 0xFFFF_FFFF {
+        if (op != 48 && op != 49) || ownerPref == 0 {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        let opSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], opH)
+        if opSym != 0xFFFF_FFFF && !SemaTable.symbolIsSynthEq(syms, opSym) {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType())
         }
         let w: u32 = SemaTable.podWordCountByPrefix(syms, symCount: bst[25], ownerPrefHash: ownerPref)
@@ -225,13 +229,17 @@ pub struct LlvmComputedOps {
         LlvmVal(reg: 0xFFFF_FFFF, ty: LlvmTy.voidType())
     }
 
-    /// Classifies an unresolved or field-only instance call (`entity.id()` -> `1`, `pod.hash(into: &h)` -> `2`, else `0`).
-    /// Always returns `0` when a real manual/explicit method symbol exists (`symIdx != 0xFFFF_FFFF && (flags & 0x40) == 0`).
+    private static fun isOpportunisticCallEligible(_ syms: Span<u64>, symIdx: u32) -> bool {
+        symIdx == 0xFFFF_FFFF || (SemaTable.symbolFlags(syms, symIdx) & 0x40) != 0 || SemaTable.symbolIsSynthHash(syms, symIdx)
+    }
+
+    /// Classifies an unresolved, field-only, or auto-synthesized instance call (`entity.id()` -> `1`, `pod.hash(into: &h)` -> `2`, else `0`).
+    /// Always returns `0` when a real manual method symbol exists.
     pub static fun classifyOpportunisticCall(
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, _ bst: Span<u32>,
         symIdx: u32, mtok: u32, argc: usize, recvPref: u64, meta: inout Span<u32>
     ) -> u32 {
-        if (symIdx != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, symIdx) & 0x40) == 0) || recvPref == 0 || (mtok as usize) >= tokens.count {
+        if !LlvmComputedOps.isOpportunisticCallEligible(syms, symIdx: symIdx) || recvPref == 0 || (mtok as usize) >= tokens.count {
             return 0
         }
         if argc == 0 && AstArena.tokenIsWord(src, tokens[mtok as usize], 0x6469, len: 2) {

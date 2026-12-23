@@ -230,10 +230,17 @@ pub struct CPUMaterialRenderer: Sendable {
         unsafe { CPUMaterialRenderer.downsampleRegion(fb, aBuf: aBuf, rx0: rx0, ry0: ry0, bw: bw, bh: bh, down: down) }
         let radDown: i32 = FloatMath.roundToInt32(FloatMath.clamp((material.blurRadius * s * 0.5) / (down as f32), lower: 0.0, upper: 12.0))
         if radDown >= 1 {
-            unsafe { CPUBlur.boxBlurH(aBuf, bBuf, w: bw, h: bh, rad: radDown) }
-            unsafe { CPUBlur.boxBlurV(bBuf, aBuf, w: bw, h: bh, rad: radDown) }
+            unsafe {
+                var aPtr: *u32 = aBuf
+                var bPtr: *u32 = bBuf
+                CPUBlur.boxBlurHPixels(aPtr, &bPtr, w: bw, h: bh, rad: radDown)
+                CPUBlur.boxBlurVPixels(bPtr, &aPtr, w: bw, h: bh, rad: radDown)
+            }
         }
-        unsafe { CPUBlur.preShade(aBuf, count: ((bw as u64) *% (bh as u64)) as usize, mat: material) }
+        unsafe {
+            var aPre: *u32 = aBuf
+            CPUBlur.preShadePixels(&aPre, count: ((bw as u64) *% (bh as u64)) as usize, mat: material)
+        }
         let cg = ClearGlassStyle(
             blurRadius: material.blurRadius, rimDepth: material.rimDepth, rimHeight: material.rimHeight,
             lift: material.veilLift, liftFalloff: 0.83, rimEdgeStrength: material.rimLightStrength,

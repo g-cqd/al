@@ -56,6 +56,10 @@ pub struct Wire {
     pub static fun symOpaqueParamBit() -> u64 { 47 }
     /// Symbol table word 9, bit 52: the method's receiver is exclusive (`mutating fun`).
     pub static fun symMutatingSelfBit() -> u64 { 52 }
+    /// Symbol table word 9, bit 53: `operator fun ==` was auto-synthesized by `ValueDeriveSynth` (eligible for branchless POD fast path).
+    pub static fun symSynthEqBit() -> u64 { 53 }
+    /// Symbol table word 9, bit 54: `fun hash(into:)` was auto-synthesized by `ValueDeriveSynth` (eligible for inline register POD hashing).
+    pub static fun symSynthHashBit() -> u64 { 54 }
     /// Symbol table word 9, bit 56: the struct is `local` (non-escaping; disjoint from bits 48..55 `defFields`).
     pub static fun symLocalTypeBit() -> u64 { 56 }
     /// Symbol table word 9, bit 57: function uses zero-global register `throws(E)` ABI (`{ i64, i64, i1 }`).
