@@ -1,6 +1,16 @@
 # Changelog
 
-All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-055`).
+All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-056`).
+
+---
+
+## [0.44.0] — Recursive Nested POD Branchless `Eq`/`Hash`, Zero-Call Explicit `: Equatable` & Recursive `Sendable` (`J-056`, `21e8f22d`)
+
+- **Recursive nested POD structs (`1..8` flattened `i64` words):** nested value structs (`Box2D { origin: Vec2, extent: Vec2 }`) now automatically earn branchless word-wise `xor`/`or`/`icmp eq ... 0` `Equatable` IR (`0` branches, `0` calls) and inline register `Hasher.combineU64` `Hashable`.
+- **Zero-call branchless fast path for explicit `: Equatable, Hashable` POD structs:** `Wire.symSynthEqBit` / `Wire.symSynthHashBit` (bits 53–54) accelerate explicitly declared `: Equatable, Hashable` POD structs with the exact same branchless 0-call codegen while strictly preserving manual `operator fun ==` and `fun hash(into:)` overrides.
+- **Recursive `Sendable` propagation:** `SendableCheck` now recursively rejects structs wrapping nested non-`Sendable` (`~Sendable`, `*T`, `Span<T>`, `linear`/`local`) fields across `async let` and `TaskGroup.run` (`fixtures/verify/reject/156_sendable_nested_non_sendable.al`, **`181/181` soundness, `0` XFAIL**).
+- **Legacy `CPUBlur` `u64` wrapper removal:** retired legacy raw-`u64` wrappers in `std/graphics/render/cpu_blur.al` and upgraded `cpu_backdrop.al` to typed `*u32` `boxBlurHPixels`/`boxBlurVPixels`/`preShadePixels`.
+- **Live Gate (`21e8f22d`):** `720/720` `al_tests`, `42/42` DevTools E2E, `181/181` soundness (`0` XFAIL), `794/794` files `0` lint, `56` journal entries.
 
 ---
 
