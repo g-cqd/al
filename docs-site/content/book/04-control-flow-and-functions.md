@@ -1,120 +1,121 @@
 ---
-title: "Control Flow and Functions"
-summary: "Branches, exhaustive switch expressions, bounded loops with limit, parameter labels, implicit returns, initializers, and unified defer."
+title: "Control Flow & Functions"
+summary: "Conditionals, guard, switch with if-guards, bounded limit loops, labeled functions, inout parameters, and defer cleanup in VeriGate."
 order: 4
-part: "Language Guide"
+part: "Language Fundamentals"
 ---
 
-Control flow in `al` is expression-oriented, statically bounded for verification, and designed to eliminate uninitialized state and resource leaks.
+Control flow in `al` is structured, expression-friendly, and designed so both readers and `al verify` can reason about every packet-handling path.
 
-## Conditionals & Ternary Expressions
+## `if`, `else`, and Ternary Selection
 
-`if` / `else` works as both a statement and an expression, and ternary `cond ? a : b` is available for concise selections:
+Conditions must be strictly `bool`. An `if / else` chain can return a value directly as the final expression of a function, or use `cond ? a : b` for compact selection:
 
-<!-- al:snippet docs/snippets/book_04_control.al#conditionals -->
+<!-- al:snippet docs/snippets/verigate_04_control.al#conditionals -->
 ```al
-pub fun classify(_ score: u32) -> u32 {
-    if score >= 90 {
+pub fun classifyLatency(_ ms: u32) -> u32 {
+    if ms <= 10 {
         3
-    } else if score >= 70 {
+    } else if ms <= 50 {
         2
     } else {
         1
     }
 }
 
-pub fun maxU32(_ a: u32, _ b: u32) -> u32 {
+pub fun maxPort(_ a: u32, _ b: u32) -> u32 {
     a >= b ? a : b
 }
 ```
 
-Use `guard ... else { ... }` for early-exit preconditions that keep the happy path flat:
+## Early Exit with `guard`
 
-<!-- al:snippet docs/snippets/book_04_control.al#guard_early -->
+Use `guard` to check frame preconditions up front and keep the happy path flat:
+
+<!-- al:snippet docs/snippets/verigate_04_control.al#guard_early -->
 ```al
-pub fun firstNonZero(_ xs: Span<u32>) -> u32 {
-    guard xs.count > 0 else { return 0 }
-    xs[0]
+pub fun firstHeaderByte(_ frame: Span<u8>) -> u8 {
+    guard frame.count > 0 else { return 0 }
+    frame[0]
 }
 ```
 
-## Exhaustive `switch` Expressions
+## Exhaustive `switch` & `if`-Guards
 
-`switch` enforces exhaustiveness over enums and supports `default` for integer/open domains:
+`switch` matches integers, strings, and enum variants without implicit fallthrough. Enum payload bindings can attach an `if`-guard (`case .data(let bytes) if bytes >= 1024`) to refine dispatch cleanly:
 
-<!-- al:snippet docs/snippets/book_04_control.al#switch_enum -->
+<!-- al:snippet docs/snippets/verigate_04_control.al#switch_enum -->
 ```al
-pub enum LogLevel {
-    case debug
-    case info
-    case warn
-    case error
+pub enum FrameKind {
+    case handshake
+    case data(u32)
+    case heartbeat
+    case close
 }
 
-pub fun severityCode(_ level: LogLevel) -> u32 {
-    switch level {
-        case .debug { 0 }
-        case .info { 1 }
-        case .warn { 2 }
-        case .error { 3 }
+pub fun framePriority(_ kind: FrameKind) -> u32 {
+    switch kind {
+        case .close { 4 }
+        case .handshake { 3 }
+        case .data(let bytes) if bytes >= 1024 { 2 }
+        case .data(_) { 1 }
+        case .heartbeat { 0 }
     }
 }
 ```
 
-## Loops and Static Termination (`limit`)
+## Loops & Termination Bounds (`limit`)
 
-`al` provides half-open range loops (`for i in 0..n`) and condition loops (`for cond limit N` / `while cond limit N`).
+- **`for i in start..end`** iterates over the half-open range `[start, end)`.
+- **`while cond { ... }`** repeats while `cond` is `true`.
+- **`while cond limit N { ... }`** attaches an explicit iteration upper bound that prevents runaway loops on untrusted packet buffers and aids formal termination proofs:
 
-Adding `limit N` bounds loop iteration count explicitly, preventing unbounded loops in parsers and network handlers:
-
-<!-- al:snippet docs/snippets/book_04_control.al#bounded_loop -->
+<!-- al:snippet docs/snippets/verigate_04_control.al#bounded_loop -->
 ```al
-pub fun findByte(_ data: Span<u8>, target: u8) -> usize {
+pub fun findDelimiter(_ frame: Span<u8>, target: u8) -> usize {
     var idx: usize = 0
-    while idx < data.count limit 65_536 {
-        if data[idx] == target { return idx }
+    while idx < frame.count limit 65_536 {
+        if frame[idx] == target { return idx }
         idx += 1
     }
-    data.count
+    frame.count
 }
 ```
 
-Use `break` and `continue` to exit or advance loops cleanly. The ownership checker verifies no unconsumed linear locals leak across `break` or `continue`.
+## Functions, Argument Labels & Parameter Modes
 
-## Functions, Labels, Default Arguments & Initializers
+Each parameter can specify an external label and internal name (`min lower: i32`), suppress the label with `_`, provide a default value, or declare an explicit ownership mode:
 
-- External parameter labels clarify call sites (`copy(from: src, to: dst)`), while `_` suppresses the label (`clamp(_ x: f32)`).
-- Trailing parameters can declare default values (which must reference only symbols visible to callers).
-- Omit `-> void` on functions with no return value.
-- Structs and actors define constructors with `pub init(...)` returning `Self(...)`.
+| Mode | Syntax | Meaning |
+| --- | --- | --- |
+| Borrowed *(default)* | `_ x: T` or `_ x: borrowing T` | Read-only borrow; zero copy |
+| Mutable exclusive | `_ x: inout T` | Exclusive mutable borrow; caller writes `&x` |
+| Consuming | `_ x: consuming T` | Transfers ownership; caller writes `consume x` |
 
-<!-- al:snippet docs/snippets/book_04_control.al#rect_init -->
+<!-- al:snippet docs/snippets/verigate_04_control.al#endpoint_init -->
 ```al
-pub struct Rect {
-    pub let width: f32
-    pub let height: f32
-    pub let x: f32
-    pub let y: f32
+pub struct RouteWindow {
+    pub let minBytes: u32
+    pub let maxBytes: u32
+    pub let burstLimit: u32
 
-    pub init(width: f32, height: f32, x: f32 = 0.0, y: f32 = 0.0) {
-        Self(width: width, height: height, x: x, y: y)
+    pub init(minBytes: u32, maxBytes: u32, burstLimit: u32 = 64) {
+        Self(minBytes: minBytes, maxBytes: maxBytes, burstLimit: burstLimit)
     }
 
-    pub fun area() -> f32 {
-        self.width * self.height
+    pub fun spanBytes() -> u32 {
+        self.maxBytes >= self.minBytes ? (self.maxBytes -% self.minBytes) : 0
     }
 }
 ```
 
-## Unified `defer`, Error-Aware `defer`, and Auto-Release
+## Deterministic Cleanup with `defer`
 
-`defer { ... }` runs in strict **reverse (LIFO)** order whenever the enclosing lexical scope exits — via normal fallthrough, `return`, `break`, `continue`, or `throw`.
+`defer` schedules cleanup to run in LIFO order when the enclosing scope exits (normal return or thrown error). `defer(on_error)` runs **only** when exiting via `throw`:
 
-1. **Standard `defer { ... }`** — runs on every exit (and can `await` inside `async` functions!):
-
-<!-- al:snippet docs/snippets/book_04_control.al#defer_buffer -->
+<!-- al:snippet docs/snippets/verigate_04_control.al#defer_buffer -->
 ```al
-pub fun processBuffer(bytes: usize) spec { effects unsafe } {
+pub fun scratchFrame(bytes: usize) spec { effects unsafe } {
     let raw: u64 = UnsafeRawBuffer.alloc(bytes: bytes)
     if raw == 0 { return }
     defer { UnsafeRawBuffer.free(raw) }
@@ -122,19 +123,15 @@ pub fun processBuffer(bytes: usize) spec { effects unsafe } {
 }
 ```
 
-2. **Error-only `defer(on_error) { ... }` and error-inspecting `defer { err in ... }`** — execute rollback logic only when the enclosing throwing scope exits via `throw` (with `defer { err in ... }` binding the exact thrown error value):
-
-<!-- al:snippet docs/snippets/book_04_control.al#defer_on_error -->
+<!-- al:snippet docs/snippets/verigate_04_control.al#defer_on_error -->
 ```al
-pub enum StepError {
-    case aborted
+pub enum ForwardError {
+    case dropped
 }
 
-pub fun commitStep(_ shouldFail: bool, log: inout Span<u32>) throws(StepError) {
+pub fun forwardFrame(_ shouldDrop: bool, log: inout Span<u32>) throws(ForwardError) {
     defer { log[0] = 1 }            // Runs on every exit
     defer(on_error) { log[1] = 1 }  // Runs ONLY when throwing
-    if shouldFail { throw .aborted }
+    if shouldDrop { throw .dropped }
 }
 ```
-
-3. **Automatic Linear Auto-Release:** Any `linear struct` implementing `pub consuming fun release()` (or `pub async consuming fun release()`) is released automatically in reverse LIFO order at scope exit — you do **not** need manual `defer { x.release() }` boilerplate!

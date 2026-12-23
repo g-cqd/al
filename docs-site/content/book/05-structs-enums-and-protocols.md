@@ -1,47 +1,57 @@
 ---
-title: "Structs, Enums, and Protocols"
-summary: "Value semantics, mutating and consuming methods, linear and local structs, payload enums, protocols, generics, and type aliases."
+title: "Structs, Enums, Ownership & Metaprogramming"
+summary: "Value structs, why al has no class, linear PacketLease, local FrameView, enums, protocols, @derive(6), @propertyWrapper, and #macro in VeriGate."
 order: 5
-part: "Language Guide"
+part: "Data Modeling & Ownership"
 ---
 
-Data modeling in `al` centers on value-typed `struct`s, deterministic `linear struct` resource owners, exhaustive payload `enum`s, and zero-overhead `protocol` abstractions.
+`al` models gateway data with value `struct`s, algebraic `enum`s, compile-time `protocol`s, and linear/local ownership qualifiers — achieving deterministic memory safety with **zero garbage collection and zero hidden reference counting**.
 
-## Value Structs and `mutating fun`
+## Why `al` Has No `class`
 
-Regular `struct` values are copied on assignment and passed immutably. A method receives `self` implicitly and borrows it; write `mutating fun` for a method that changes `self`, or an `inout` parameter (`_ x: inout T`, called as `&x`) for a value the caller lends for writing:
+In `al`, you never fight reference-counting cycles, inheritance hierarchies, or shared-mutable-pointer aliasing bugs because **`al` intentionally omits `class`**. Every use case that traditionally reached for `class` maps to a sharper, zero-overhead primitive:
 
-<!-- al:snippet docs/snippets/book_05_structs.al#spring_state -->
+| Traditional `class` pattern | Idiomatic `al` replacement | Guarantee |
+| --- | --- | --- |
+| Plain data & state machines | `struct` + `mutating fun` + `inout` | Copy/value semantics, cache-contiguous, zero heap allocation |
+| Owned OS/heap handles (sockets, buffers, files) | `linear struct` + `consuming fun release()` | Compiler proves **exact-once** disposal on every exit path |
+| Non-escaping borrowed views & parsers | `local struct` (with `Span<T>` fields) | Statically forbidden to escape the lexical scope (`rc=4`) |
+| Shared mutable state across threads | `actor` + `await` | Mailbox-isolated, statically data-race free |
+| Polymorphism & code reuse | `protocol` + `extend` + generics (`-> some Protocol`) | Statically monomorphized, zero vtable/boxing overhead |
+| Recursive trees / graph nodes | `Box<T>` / `ObjectPool<T>` handle-based arena | Deterministic bulk release, zero GC pauses |
+
+## Value Structs & Implicit `self`
+
+Member functions receive `self` implicitly and never write `self` in the parameter list:
+
+- **`fun`** borrows `self` read-only.
+- **`mutating fun`** takes exclusive mutable access to `self` (requires a `var` binding).
+- **`consuming fun`** takes ownership of `self`.
+- **`static fun`** belongs to the type itself (`TokenBucket.default()`).
+
+<!-- al:snippet docs/snippets/verigate_05_model.al#token_bucket -->
 ```al
-pub struct SpringState {
-    pub var position: f32
-    pub var velocity: f32
+pub struct TokenBucket {
+    pub var tokens: f32
+    pub var refillRate: f32
 
-    pub init(position: f32 = 0.0, velocity: f32 = 0.0) {
-        Self(position: position, velocity: velocity)
+    pub init(tokens: f32 = 0.0, refillRate: f32 = 10.0) {
+        Self(tokens: tokens, refillRate: refillRate)
     }
 
-    pub mutating fun integrate(acceleration: f32, dt: f32) {
-        self.velocity = self.velocity + acceleration * dt
-        self.position = self.position + self.velocity * dt
+    pub mutating fun step(dt: f32) {
+        self.tokens = self.tokens + self.refillRate * dt
     }
 }
 ```
 
-Nested `mutating` calls write back through field chains automatically (`outer.inner.integrate(...)`).
+## Linear Types (`linear struct` & `linear enum`)
 
-## Linear Structs (`linear struct`) & Single-Owner Semantics
+A `linear` type **must be consumed exactly once** along every control-flow path. Dropping a `linear` value without calling a `consuming fun` — or using it twice — is a compile-time error. `VeriGate` uses `linear struct PacketLease` to guarantee zero leaked packet buffers:
 
-Mark resource-owning types as `linear struct` so the compiler statically enforces **exact single consumption** on every control-flow path:
-
-- A linear value cannot be silently dropped, duplicated, overwritten in a `var`, or consumed by a closure that does not own it.
-- Only another `linear struct` may hold a `linear` field.
-- `consuming fun` methods take ownership of `self` (and may modify their own copy).
-- If a `linear struct` declares `pub consuming fun release()` (or `pub async consuming fun release()`), `al` automatically releases unconsumed bindings in reverse LIFO order on every exit path.
-
-<!-- al:snippet docs/snippets/book_05_structs.al#owned_buffer -->
+<!-- al:snippet docs/snippets/verigate_05_model.al#packet_lease -->
 ```al
-pub linear struct OwnedBuffer {
+pub linear struct PacketLease {
     let address: u64
     pub let capacity: usize
 
@@ -59,13 +69,13 @@ pub linear struct OwnedBuffer {
 }
 ```
 
-## Scoped Views (`local struct`)
+## Scoped Non-Escaping Views (`local struct`)
 
-Use `local struct` for non-escaping stack-bound handles and views (such as arena cursors or borrowed parsers) that must never escape the lexical scope that created them. The ownership checker statically rejects returning a `local struct` from a function or storing one inside a non-`local` struct. Construct them inline via memberwise initialization (`ByteCursor(data: buf, offset: 0)`):
+Use `local struct` for stack-bound cursors and zero-copy views that must never outlive their backing `Span<u8>`. The ownership checker statically rejects returning a `local struct`, embedding it in a non-`local` struct, or wrapping it in an `enum` payload:
 
-<!-- al:snippet docs/snippets/book_05_structs.al#byte_cursor -->
+<!-- al:snippet docs/snippets/verigate_05_model.al#frame_view -->
 ```al
-pub local struct ByteCursor {
+pub local struct FrameView {
     pub let data: Span<u8>
     pub var offset: usize
 
@@ -75,16 +85,16 @@ pub local struct ByteCursor {
 }
 ```
 
-## Payload Enums & Exhaustive Pattern Matching
+## Enums with Associated Values
 
-`enum` cases can carry typed payloads and methods. `switch` requires every case to be handled (or an explicit `default`):
+Enums represent closed algebraic sums and can define methods just like structs:
 
-<!-- al:snippet docs/snippets/book_05_structs.al#token_enum -->
+<!-- al:snippet docs/snippets/verigate_05_model.al#wire_token -->
 ```al
-pub enum Token {
+pub enum WireToken {
     case eof
-    case integer(i64)
-    case slice(usize, usize)
+    case streamId(i64)
+    case payloadSlice(usize, usize)
 
     pub fun isEOF() -> bool {
         switch self {
@@ -95,88 +105,77 @@ pub enum Token {
 }
 ```
 
-Leading-dot syntax (`.eof`, `.integer(42)`) works wherever the expected enum type is known from context.
+## Protocols, Extensions & Generics
 
-## Protocols & Generics
+`protocol` defines a capability contract, `extend` adds default implementations or conformances, and generics + opaque return types (`-> some Protocol`) monomorphize at compile time:
 
-Define shared behavioral contracts with `protocol` (including `associatedtype`, primary associated types, and protocol extension defaults via `extend`), attach conformances to structs, enums, or primitives (`extend i64: FixedWidthInteger`), and parameterize algorithms or containers with generics (`<T>`):
-
-<!-- al:snippet docs/snippets/book_05_structs.al#protocols_generics -->
+<!-- al:snippet docs/snippets/verigate_05_model.al#protocols_generics -->
 ```al
-pub protocol Describable {
+pub protocol Inspectable {
     fun label() -> Str
 }
 
-extend Describable {
+extend Inspectable {
     pub fun isNonEmpty() -> bool { true }
 }
 
-pub struct Pair<A, B> {
-    pub let first: A
-    pub let second: B
+pub struct RoutePair<A, B> {
+    pub let ingress: A
+    pub let egress: B
 
-    pub init(_ first: A, _ second: B) {
-        Self(first: first, second: second)
+    pub init(_ ingress: A, _ egress: B) {
+        Self(ingress: ingress, egress: egress)
     }
 }
 ```
 
-Generics, protocol extensions, and opaque return types (`-> some Protocol`) are monomorphized at compile time — zero boxing, zero virtual dispatch overhead, and full visibility for compile-time verification.
+## Unified `@derive(6)`, `@propertyWrapper`, `@threadLocal` & `#macro(...)`
 
-## Unified `@derive(...)`, `@propertyWrapper` & `#macro(...)`
+`al` uses a **fail-closed `lowerCamelCase` attribute registry** (`@derive(Equatable, Hashable, Codable, Observable, CaseIterable, OptionSet)`, `@field(N)`, `@ignored`, `@threadLocal`, `@propertyWrapper`, `@budget`, `@export("C")`) and a single **`#name(...)` sigil** for both declarative and procedural macros (`al expand <file.al>` shows the full expanded pure-`al` source):
 
-`al` uses a fail-closed `lowerCamelCase` attribute registry (`@derive(Equatable, Hashable, Codable, Observable, CaseIterable, OptionSet)`, `@field(N)`, `@ignored`, `@threadLocal`, `@propertyWrapper`, `@budget`, `@export("C")`) and a single `#name(...)` invocation sigil for both declarative and procedural macros (`al expand <file.al>` inspects the full expanded source):
-
-<!-- al:snippet docs/snippets/phase32_unified_surface.al#property_wrapper_and_derives -->
+<!-- al:snippet docs/snippets/verigate_05_model.al#unified_meta -->
 ```al
 use al.std.io.stdio
 use al.std.ui.core.observation
 
-macro sq(x) = x *% x
+macro tagHash(x) = x *% 0x9E37_79B9
 
 macro makeScaleFn(name, factor) -> Code {
     Code.quote("pub fun #name(_ v: i64) -> i64 { v *% #factor }")
 }
 
-#makeScaleFn(scaleBy7, 7)
+#makeScaleFn(scaleBurstBy4, 4)
 
-@threadLocal var tlCounter: i64 = 10
+@threadLocal var workerPacketSeq: i64 = 10
 
 @derive(CaseIterable)
-pub enum Suit {
-    case clubs
-    case diamonds
-    case hearts
-    case spades
+pub enum GateStage {
+    case ingress
+    case decode
+    case verify
+    case forward
 }
 
 @derive(OptionSet)
-pub struct Caps {
+pub struct GateCaps {
     pub let rawValue: u64
 }
 
 @derive(Observable)
-pub struct SessionModel {
-    pub var activeCount: u64
-    @ignored pub var cacheHint: u64
-}
-
-pub fun greetStdio()
-spec {
-    effects io.stdio
-} {
-    IO.println("phase 32 unified io.stdio")
+pub struct GatewayTelemetry {
+    pub var activeFlows: u64
+    @ignored pub var scratchSeq: u64
 }
 
 @propertyWrapper
-pub struct Clamped {
+pub struct ClampedWindow {
     pub var storage: i64
     pub let lo: i64
     pub let hi: i64
 
     pub init(wrappedValue: i64, lo: i64, hi: i64) {
         let v: i64 = wrappedValue < lo ? lo : (wrappedValue > hi ? hi : wrappedValue)
-        Clamped(storage: v, lo: lo, hi: hi)
+        ClampedWindow(storage: v, lo: lo, hi: hi)
     }
 
     pub var wrappedValue: i64 {
@@ -192,18 +191,10 @@ pub struct Clamped {
     }
 }
 
-test "Phase 32 @propertyWrapper, #macro, @derive & @threadLocal" {
-    @Clamped(lo: 0, hi: 100) var level: i64 = 50
-    expect(level == 50 && !$level)
-    level = 250
-    expect(level == 100 && $level)
-
-    expect(#sq(6) == 36 && scaleBy7(6) == 42)
-    expect(Suit.caseCount() == 4 && Suit.caseAt(2) == Suit.hearts)
-    let rw: Caps = Caps(rawValue: 1).union(Caps(rawValue: 2))
-    expect(!rw.isEmpty() && rw.contains(Caps(rawValue: 1)))
-
-    tlCounter +%= 5
-    expect(tlCounter == 15)
+pub fun announceReady()
+spec {
+    effects io.stdio
+} {
+    IO.println("VeriGate online")
 }
 ```

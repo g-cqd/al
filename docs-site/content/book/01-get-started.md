@@ -1,128 +1,142 @@
 ---
 title: "Get Started"
-summary: "Install al, write your first function and test, run a simple compile-time proof, and build a native binary in five minutes."
+summary: "Bootstrap the pure-al compiler from its C11 seed, build and verify your first VeriGate gateway module, and run tests natively."
 order: 1
-part: "Welcome to al"
+part: "Getting Started"
 ---
 
-`al` is a compiled language designed to feel as clear as Swift while giving you predictable performance and compile-time safety checks. You only need a single `.al` file and the `al` CLI to write, test, verify, and run programs.
+Welcome to **The `al` Book**. Across all ten chapters, you will build **`VeriGate`** — a zero-trust, formally verified packet and telemetry gateway — starting from a single packet header check and finishing with SIMD header folding, constant-time authentication tags, actor-isolated rate limiters, and deterministic property-based tests.
 
-## 1. Install the `al` CLI
+`al` is a compiled, self-hosted systems programming language that combines Swift-like readability, zero-cost LLVM native code generation, linear ownership without a garbage collector, and built-in formal verification (`al verify`).
 
-`al` is 100% self-hosted (zero Swift, zero C compiler source). Bootstrap `build/al` directly from the verified Wheeler DDC seed on macOS or Linux:
+## Prerequisites
+
+Bootstrapping `al` requires **zero Swift and zero external build plugins** — only a POSIX C11 compiler (`cc` / `clang`), `gzip`, and LLVM:
+
+- **macOS (Apple Silicon / ARM64):** Xcode Command Line Tools (`clang`) + Homebrew `llvm@23` (`brew install llvm`)
+- **Linux (Ubuntu 24.04 x86-64):** `clang`, `llvm-18-dev`, `lld-18`
+
+## Build the Compiler
+
+Bootstrap the 100% pure-`al` Stage-2 compiler directly from the verified ANSI C11 seed (`seed/al_seed.c.gz`):
 
 ```sh
 git clone https://github.com/g-cqd/al.git
 cd al
 bash seed/bootstrap.sh build/al
-./build/al --help
+./build/al --version
 ```
 
-Copy or symlink `build/al` to `~/.local/bin/al` so you can run `al` from any directory.
+The bootstrap compiles `seed/al_seed.c.gz` into a Stage-1 compiler, rebuilds the pure-`al` compiler from `compiler/` into Stage-2 (`build/al`), and verifies fixed-point stability. To run the 3-compiler Wheeler Diverse Double-Compiling verification (`Apple Clang == LLVM Clang == GCC == Stage-2`), run `bash seed/verify_ddc.sh`.
 
-## 2. Write Your First File
+## Your First `VeriGate` Program
 
-Every `.al` file starts with a `mod` declaration naming the module. Create `hello.al`:
+Create `src/start.al` with `PacketHeader` and a `main()` entry point:
 
-<!-- al:snippet docs/snippets/book_01_get_started.al#hello -->
+<!-- al:snippet docs/snippets/verigate_01_start.al#packet_header -->
 ```al
-mod app.hello
+mod verigate.start
 
-/// Returns the larger of two integers.
-pub fun larger(_ a: i32, _ b: i32) -> i32 {
+pub struct PacketHeader {
+    pub let version: u8
+    pub let payloadBytes: i32
+}
+
+/// Returns the larger of two payload sizes.
+pub fun largerPayload(_ a: i32, _ b: i32) -> i32 {
     a >= b ? a : b
 }
 
 pub fun main() -> i32 {
-    let answer: i32 = larger(12, 42)
-    answer == 42 ? 0 : 1
+    let hdr = PacketHeader(version: 1, payloadBytes: largerPayload(256, 1024))
+    hdr.payloadBytes == 1024 ? 0 : 1
 }
 ```
 
-Run it directly with `al run`:
+Check, build, and run it directly:
 
 ```sh
-al run hello.al
+al check src/start.al
+al build src/start.al -o verigate-start && ./verigate-start
 ```
 
-Notice two small details already:
-- Statements end at a newline — no semicolons required.
-- The last expression of a function (`a >= b ? a : b`) is automatically its return value.
+## Run Built-in Tests
 
-## 3. Add a Built-In Test
+`al` has first-class `test` and `suite` blocks compiled and executed natively via ORC LLJIT:
 
-Tests live right inside your `.al` files using `test` blocks — no extra dependencies or test framework setup needed. Add a test to `hello.al`:
-
-<!-- al:snippet docs/snippets/book_01_get_started.al#hello_test -->
+<!-- al:snippet docs/snippets/verigate_01_start.al#packet_test -->
 ```al
-/// Returns the larger of two integers.
-pub fun pickLarger(_ a: i32, _ b: i32) -> i32 {
+pub fun maxBurst(_ a: i32, _ b: i32) -> i32 {
     a >= b ? a : b
 }
 
-test "pickLarger picks the greater value" {
-    expect(pickLarger(3, 9) == 9)
-    expect(pickLarger(42, 12) == 42)
+test "VeriGate picks the greater burst size" {
+    expect(maxBurst(256, 1024) == 1024)
+    expect(maxBurst(4096, 512) == 4096)
 }
 ```
 
-Run it with `al test`:
-
 ```sh
-al test hello.al
-# ok: larger picks the greater value
+al test src/start.al
 ```
 
-## 4. Try Your First Compile-Time Proof
+## Add Your First Formal Proof
 
-One thing that makes `al` special is that the compiler can **mathematically verify** `spec` contracts before you ever run your program.
+Upgrade the module policy to `proven mod` and attach a `spec` contract to `VeriGate`'s payload budget clamp:
 
-Write a `spec` block stating your function's precondition (`requires`) and postcondition (`ensures`):
-
-<!-- al:snippet docs/snippets/book_01_math.al#clamp_non_neg -->
+<!-- al:snippet docs/snippets/verigate_01_budget.al#clamp_budget -->
 ```al
-proven mod app.math
+proven mod verigate.budget
 
-/// Clamps `value` to `0...max`; verified against its `spec` contract at compile time.
-pub fun clampNonNeg(_ value: i64, max: i64) -> i64
+/// Clamps `bytes` to `0...max`; verified against its `spec` contract at compile time.
+pub fun clampBudget(_ bytes: i64, max: i64) -> i64
 spec {
     requires max >= 0
     ensures  result >= 0 && result <= max
 } {
-    if value < 0 {
+    if bytes < 0 {
         0
-    } else if value > max {
+    } else if bytes > max {
         max
     } else {
-        value
+        bytes
     }
 }
 
-test "clampNonNeg enforces bounds" {
-    expect(clampNonNeg(-5, max: 100) == 0)
-    expect(clampNonNeg(42, max: 100) == 42)
-    expect(clampNonNeg(150, max: 100) == 100)
+test "VeriGate clampBudget enforces bounds" {
+    expect(clampBudget(-16, max: 1500) == 0)
+    expect(clampBudget(512, max: 1500) == 512)
+    expect(clampBudget(9000, max: 1500) == 1500)
 }
 ```
 
-Now run `al verify`:
+Verify the contract mathematically and run its tests:
 
 ```sh
-al verify --certify-rup math.al
-# al-pure-verify: 1 files | ... RUP-certified proofs, 0 errors
+al verify --certify-rup src/budget.al
+al test src/budget.al
 ```
 
-If your implementation violates `ensures result >= 0 && result <= max`, `al verify` rejects the file at compile time instead of waiting for a failure at runtime.
+## Interactive REPL & One-Liners
 
-## 5. Build for Production
-
-When you are ready to ship, `al` compiles native binaries, cross-target objects, textual LLVM IR, or portable C11 from the exact same source:
+Test expressions interactively without creating a file:
 
 ```sh
-al build -O3 hello.al -o hello
-al build-obj -O3 --target wasm32 hello.al -o hello.wasm.o
-al emit-llvm hello.al -o hello.ll
-al emit-c hello.al -o hello.c
+al -e 'IO.println("6 * 7 = \(6 * 7)")'
+al repl
 ```
 
-Ready to see the rest of the language? Continue to **A Tour of al** below, or browse the [Standard Library](/api/) and [CLI Reference](/reference/01-cli-reference/).
+## Project Layout
+
+Create a package with `al pkg init verigate`:
+
+```text
+verigate/
+  al.toml           # package manifest, dependencies, and [capabilities] / ffi_symbols
+  src/
+    main.al         # executable entry point (`pub fun main() -> i32`)
+  tests/
+    main_test.al    # native `suite` / `test` blocks
+```
+
+Use `--auto` on any multi-file command (`al check --auto`, `al build --auto`, `al verify --auto`, `al test --auto`) to automatically discover and resolve imported modules across your workspace and the standard library.

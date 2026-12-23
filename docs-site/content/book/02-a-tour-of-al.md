@@ -1,183 +1,179 @@
 ---
 title: "A Tour of al"
-summary: "A gentle walkthrough of al's core building blocks: values, functions, control flow, structs, enums, error handling, contracts, and actors."
+summary: "A fast, end-to-end walkthrough of al's core features through the VeriGate packet gateway: values, functions, structs, enums, typed errors, formal specs, and actors."
 order: 2
-part: "Welcome to al"
+part: "Getting Started"
 ---
 
-This tour introduces the core building blocks of `al`, starting with simple values and functions and stepping gradually up to structs, error handling, contracts, and actors. Every snippet is valid, runnable `al` code.
+This chapter tours the entire `al` language in ten minutes using **`VeriGate`** — a zero-trust packet and telemetry gateway — before each topic is unpacked in depth in Chapters 3–10.
 
-## Values and Types
+## Values & Mutability
 
-Use `let` for values that never change and `var` for values you update. Numeric types state their exact bit width (`i32`, `u64`, `f64`), and conversions between widths are always explicit with `as`:
+Bindings are immutable by default with `let`. Use `var` when a binding needs reassignment. Explicit types make interfaces crystal clear:
 
-<!-- al:snippet docs/snippets/book_02_tour.al#values -->
+<!-- al:snippet docs/snippets/verigate_02_tour.al#values -->
 ```al
-pub fun computeTotal() -> i32 {
-    let unitPrice: i32 = 15
-    var quantity: i32 = 3
-    quantity += 1
+pub fun computeFrameBytes() -> i32 {
+    let headerBytes: i32 = 16
+    var chunkCount: i32 = 3
+    chunkCount += 1
 
-    let subtotal: i32 = unitPrice * quantity
-    subtotal
+    let totalBytes: i32 = headerBytes * chunkCount
+    totalBytes
 }
 ```
 
-Standard arithmetic (`+`, `-`, `*`) checks for overflow by default. When you intentionally want modular wrap-around arithmetic, write `+%`, `-%`, or `*%`.
+## Functions & Argument Labels
 
-## Functions and Parameter Labels
+Functions declare explicit parameter types, return types, and optional Swift-style argument labels (`_` suppresses the label at call sites):
 
-Parameters can carry an external label for clarity at call sites, or `_` to omit the label. Functions returning nothing omit the return type completely:
-
-<!-- al:snippet docs/snippets/book_02_tour.al#functions -->
+<!-- al:snippet docs/snippets/verigate_02_tour.al#functions -->
 ```al
-pub fun clamp(_ value: i32, min lower: i32, max upper: i32) -> i32 {
-    if value < lower { return lower }
-    if value > upper { return upper }
-    value
+pub fun clampPayload(_ bytes: i32, min lower: i32, max upper: i32) -> i32 {
+    if bytes < lower { return lower }
+    if bytes > upper { return upper }
+    bytes
 }
 
-test "clamp stays within bounds" {
-    expect(clamp(-4, min: 0, max: 10) == 0)
-    expect(clamp(7, min: 0, max: 10) == 7)
-    expect(clamp(25, min: 0, max: 10) == 10)
+test "VeriGate clampPayload stays within MTU bounds" {
+    expect(clampPayload(-4, min: 0, max: 1500) == 0)
+    expect(clampPayload(512, min: 0, max: 1500) == 512)
+    expect(clampPayload(9000, min: 0, max: 1500) == 1500)
 }
 ```
 
 ## Control Flow
 
-`if` conditions do not need parentheses, `for ... in` iterates over integer ranges (`0..n`), and `switch` handles discrete values exhaustively:
+`if`, `while`, `for i in 0..n`, and exhaustive `switch` form the core control-flow constructs. Wrapping arithmetic (`+%`, `-%`, `*%`) makes modular operations explicit:
 
-<!-- al:snippet docs/snippets/book_02_tour.al#control -->
+<!-- al:snippet docs/snippets/verigate_02_tour.al#control -->
 ```al
-pub fun sumUpTo(_ n: usize) -> usize {
+pub fun sumOffsets(_ count: usize) -> usize {
     var total: usize = 0
-    for i in 0..n {
+    for i in 0..count {
         total = total +% i
     }
     total
 }
 
-pub fun dayKind(_ day: i32) -> i32 {
-    switch day {
-        case 6 { 0 }
-        case 7 { 0 }
-        default { 1 }
+pub fun portClass(_ port: i32) -> i32 {
+    switch port {
+        case 80 { 1 }
+        case 443 { 2 }
+        default { 0 }
     }
 }
 ```
 
-## Structs and Methods
+## Value Structs & Methods
 
-`struct` types group fields and methods with clean value semantics. A method receives `self` implicitly; methods that modify fields are `mutating fun`, type-level functions are `static fun`, and shared constants use `pub static let`:
+`struct` types are value types by default. Methods receive `self` implicitly (read-only unless marked `mutating` or `consuming`):
 
-<!-- al:snippet docs/snippets/book_02_tour.al#structs -->
+<!-- al:snippet docs/snippets/verigate_02_tour.al#structs -->
 ```al
-pub struct Counter {
-    pub static let maxValue: u32 = 100
-    pub var value: u32
+pub struct PacketCounter {
+    pub static let maxBurst: u32 = 100
+    pub var accepted: u32
 
     pub init(start: u32 = 0) {
-        Self(value: start)
+        Self(accepted: start)
     }
 
-    pub mutating fun increment(by step: u32 = 1) {
-        let next: u32 = self.value +% step
-        self.value = next <= Counter.maxValue ? next : Counter.maxValue
+    pub mutating fun record(packets: u32 = 1) {
+        let next: u32 = self.accepted +% packets
+        self.accepted = next <= PacketCounter.maxBurst ? next : PacketCounter.maxBurst
     }
 }
 
-test "counter stops at maxValue" {
-    var c: Counter = Counter(start: 95)
-    c.increment(by: 10)
-    expect(c.value == 100)
+test "VeriGate PacketCounter caps at maxBurst" {
+    var c = PacketCounter(start: 95)
+    c.record(packets: 10)
+    expect(c.accepted == 100)
 }
 ```
 
-## Enums with Associated Values
+## Algebraic Enums
 
-Enums can carry typed data per case and are matched with `switch`:
+`enum` cases can carry typed payloads and are matched exhaustively with `switch`:
 
-<!-- al:snippet docs/snippets/book_02_tour.al#enums -->
+<!-- al:snippet docs/snippets/verigate_02_tour.al#enums -->
 ```al
-pub enum Status {
-    case pending
-    case ready(u32)
-    case failed(i32)
+pub enum FrameDecision {
+    case allow
+    case throttle(u32)
+    case drop(i32)
 }
 
-pub fun statusCode(_ status: Status) -> i32 {
-    switch status {
-        case .pending { 0 }
-        case .ready(items) { items as i32 }
-        case .failed(err) { err }
+pub fun decisionCode(_ decision: FrameDecision) -> i32 {
+    switch decision {
+        case .allow { 0 }
+        case .throttle(delayMs) { delayMs as i32 }
+        case .drop(errCode) { errCode }
     }
 }
 ```
 
-## Typed Error Handling
+## Typed Errors
 
-Functions that can fail declare their exact error type with `throws(E)`. Callers propagate failures with `try` or recover locally with `do { ... } catch`:
+Functions that can fail declare `throws(ErrorType)`. Callers propagate failures with `try` or handle them explicitly with `do { ... } catch e { ... }`:
 
-<!-- al:snippet docs/snippets/book_02_tour.al#errors -->
+<!-- al:snippet docs/snippets/verigate_02_tour.al#errors -->
 ```al
-pub enum ParseError {
-    case empty
-    case tooLarge(u32)
+pub enum IngressError {
+    case emptyFrame
+    case oversized(u32)
 }
 
-pub fun checkLimit(_ value: u32, max: u32) throws(ParseError) -> u32 {
-    if value == 0 { throw .empty }
-    if value > max { throw .tooLarge(value) }
-    value
+pub fun checkPayload(_ bytes: u32, max: u32) throws(IngressError) -> u32 {
+    if bytes == 0 { throw .emptyFrame }
+    if bytes > max { throw .oversized(bytes) }
+    bytes
 }
 
-pub fun checkedOrDefault(_ value: u32) -> u32 {
+pub fun payloadOrZero(_ bytes: u32) -> u32 {
     do {
-        try checkLimit(value, max: 100)
+        try checkPayload(bytes, max: 1500)
     } catch _ {
         0
     }
 }
 ```
 
-## Specifications and Proofs
+## Formal Specifications
 
-Add a `spec` block whenever you want the compiler's built-in RUP formal verifier to check preconditions (`requires`) and postconditions (`ensures`) at compile time:
+In `proven mod` files, attach `requires` and `ensures` contracts directly to `VeriGate`'s sequence-number arithmetic and prove them statically with `al verify`:
 
-<!-- al:snippet docs/snippets/book_02_tour.al#verified -->
+<!-- al:snippet docs/snippets/verigate_02_tour.al#verified -->
 ```al
-pub fun average(_ a: u32, _ b: u32) -> u32
+pub fun midpointSeq(_ lo: u32, _ hi: u32) -> u32
 spec {
-    requires a <= b
-    ensures  result >= a && result <= b
+    requires lo <= hi
+    ensures  result >= lo && result <= hi
 } {
-    a + ((b - a) / 2)
+    lo + ((hi - lo) / 2)
 }
 ```
 
-You can start writing code in a normal `safe` module and upgrade critical modules to `proven` whenever you want full formal verification.
+## Actors & Structured Concurrency
 
-## A Glimpse of Actors
+`actor` types isolate mutable gateway telemetry state without manual locks. External calls across an actor boundary use `await`:
 
-Shared mutable state across concurrent tasks is protected by `actor` types. Calling an actor from outside uses `await`, and the compiler guarantees exclusive access automatically:
-
-<!-- al:snippet docs/snippets/book_02_tour.al#actors -->
+<!-- al:snippet docs/snippets/verigate_02_tour.al#actors -->
 ```al
-pub actor VisitCounter {
-    var count: u64
+pub actor IngressStats {
+    var hits: u64
 
     pub mutating fun hit() -> u64 {
-        self.count = self.count +% 1
-        self.count
+        self.hits = self.hits +% 1
+        self.hits
     }
 }
 
-pub async fun recordTwoVisits() -> u64 {
-    var counter: VisitCounter = VisitCounter(count: 0)
-    let _ = await counter.hit()
-    await counter.hit()
+pub async fun recordTwoPackets() -> u64 {
+    var stats = IngressStats(hits: 0)
+    let _ = await stats.hit()
+    await stats.hit()
 }
 ```
 
-Every topic in this tour — types, ownership, errors, formal proofs, actors, SIMD, and packages — has a dedicated chapter ahead.
+Every feature introduced in this tour is explored in full detail across the remaining chapters.

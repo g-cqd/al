@@ -1,85 +1,48 @@
 ---
-title: "Systems, SIMD & Multi-Target"
-summary: "Unsafe effect boundaries, UnsafeRawBuffer, hardware SIMD (Simd2/4/16), constant-time crypto, Target facts, and ARM64/x86-64/WASM32/C11 backends."
+title: "Systems, SIMD, Constant-Time Crypto & Targets"
+summary: "Hardware PMULL/NEON SIMD, post-RA constant-time MACs, @export(C) + al bindgen, Target compile-time facts, and multi-target emission in VeriGate."
 order: 9
-part: "Systems & Multi-Target"
+part: "Concurrency & Systems"
 ---
 
-`al` gives you direct control over hardware memory layout, SIMD vector lanes, OS frameworks, and multi-target compilation — while isolating low-level primitives behind explicit effect contracts so safe application code stays auditable.
+When `VeriGate` drops down to the hardware layer, every low-level primitive stays typed, explicit, and auditable.
 
-## Isolating `unsafe` with `spec { effects unsafe }`
+## Hardware SIMD, Constant-Time MACs, `@export("C")` & `Target` Facts
 
-Raw memory operations (`UnsafeRawBuffer.alloc`, `UnsafeRawBuffer.load`, `UnsafeRawBuffer.store`, `UnsafeRawBuffer.free`), C/POSIX FFI (`native fun`), and arbitrary Objective-C selector dispatch require `spec { effects unsafe }`:
+`al.std.intrinsics.simd` exposes portable hardware vectors (`Simd4<f32>`, `Simd4<u32>`, `Simd16<u8>`) and hardware carry-less multiplication (`Simd.clmul64` → ARM64 `pmull.1q`), all inside `proven mod`. Functions marked `effects constant_time` are audited post-register-allocation by `al cert-ct`, and `@export("C")` publishes a clean C ABI for `al build --shared` and `al bindgen`:
 
-<!-- al:snippet docs/snippets/book_09_systems.al#byte_slab -->
+<!-- al:snippet docs/snippets/verigate_09_systems.al#systems_simd_ct -->
 ```al
-pub linear struct ByteSlab {
-    let base: u64
-    pub let size: usize
+proven mod verigate.systems
 
-    pub init(size: usize) spec { effects unsafe } {
-        let cap: usize = size == 0 ? 64 : size
-        Self(base: UnsafeRawBuffer.alloc(bytes: cap as u64), size: cap)
-    }
-
-    pub fun readU8(at index: usize) -> u8 spec { effects unsafe } {
-        if self.base == 0 || index >= self.size { return 0 }
-        UnsafeRawBuffer.load<u8>(self.base, at: index as u64)
-    }
-
-    pub consuming fun release() spec { effects unsafe } {
-        if self.base != 0 { UnsafeRawBuffer.free(self.base) }
-    }
-}
-```
-
-Safe callers cannot accidentally invoke `effects unsafe` functions; the compiler enforces the boundary statically and lets you wrap verified unsafe kernels inside clean, safe `linear struct` abstractions.
-
-## Hardware SIMD (`Simd2`, `Simd4`, `Simd16`)
-
-`al` includes portable SIMD types (`al.std.intrinsics.simd` and `al.std.math.simd`) that lower directly to ARM64 NEON, x86_64 SSE/AVX, and WASM SIMD instructions:
-
-- **`Simd16<u8>`** — 16-lane byte scanning (used in `ByteScan`, UTF-8 validation, Base64, and HTTP header parsing).
-- **`Simd4<f32>`** / **`Simd2<f64>`** — 4-lane single-precision and 2-lane double-precision vector math for graphics, SDF rendering, and physics.
-
-<!-- al:snippet docs/snippets/book_09_systems.al#simd_blend -->
-```al
 use al.std.intrinsics.simd
 
-pub fun blendRGBA(_ a: Simd4<f32>, _ b: Simd4<f32>, alpha: f32) -> Simd4<f32> {
+/// Hardware PMULL polynomial tag fold + NEON FMA EWMA latency blend.
+pub fun foldHeaderTag(_ a: u64, _ b: u64) -> u64 {
+    Simd.clmul64(a, b)
+}
+
+pub fun blendMetrics(_ prev: Simd4<f32>, _ sample: Simd4<f32>, alpha: f32) -> Simd4<f32> {
     let t: Simd4<f32> = Simd4<f32>.splat(alpha)
     let inv: Simd4<f32> = Simd4<f32>.splat(1.0 - alpha)
-    b.fma(t, a.mul(inv))
+    sample.fma(t, prev.mul(inv))
 }
-```
 
-## Constant-Time Cryptography (`effects constant_time`)
+/// Constant-time 64-bit authentication tag comparison (audited by `al cert-ct`).
+pub fun constantTimeTagEqual(_ expected: u64, _ actual: u64) -> bool
+spec {
+    effects constant_time, no_alloc, no_recursion
+} {
+    (expected ^ actual) == 0
+}
 
-Cryptographic modules (`std/crypto/`) declare `effects constant_time` and use `ConstantTime` primitives (`ConstantTime.equals`, `ConstantTime.select`, `ConstantTime.wipe`, `ConstantTime.barrier`) so secret comparisons and key zeroization resist timing side channels and dead-store elimination. Verify emitted machine code after LLVM register allocation with:
+@export("C")
+pub fun verigateProtocolVersion() -> u32 {
+    1
+}
 
-```sh
-al build-obj -O3 --cert-ct --split-secrets-dmp --auto std/crypto/sha256.al -o build/sha256.o
-al cert-ct build/sha256.o
-```
-
-## Compile-Time Platform Selection (`Target` Facts)
-
-Instead of a C preprocessor, `al` exposes compile-time target facts that are type-checked on every branch and folded away before code generation — guaranteeing OS-specific calls (like AppKit/Metal on macOS) emit **zero** unresolved symbols on Linux:
-
-| Fact | Values | Example |
-| --- | --- | --- |
-| `Target.os` | `.macOS`, `.iOS`, `.linux` | `switch Target.os { case .macOS { ... } case .iOS { ... } case .linux { ... } }` |
-| `Target.arch` | `.arm64`, `.x86_64`, `.wasm32` | `if Target.arch == .arm64 { ... }` |
-| `Target.pointerBits` | `64`, `32` | `Target.pointerBits == 64` |
-| `Target.isDebug` | `true`, `false` | `if Target.isDebug { ... }` |
-
-Define reusable capability flags with `static let` boolean constants — the compiler folds `if isApple { ... }` at compile time just like direct `Target.os` checks:
-
-<!-- al:snippet docs/snippets/book_09_systems.al#platform_caps -->
-```al
 pub struct PlatformCaps {
     pub static let isApple: bool = Target.os != .linux
-    pub static let isMacOS: bool = Target.os == .macOS
 
     pub static fun rtldDefault() -> u64 {
         switch Target.os {
@@ -89,16 +52,32 @@ pub struct PlatformCaps {
         }
     }
 }
+
+test "VeriGate SIMD, constant-time tag, @export(C) & Target facts execute cleanly" {
+    expect(foldHeaderTag(3, 3) == 5)
+    let mid: Simd4<f32> = blendMetrics(Simd4<f32>.splat(2.0), Simd4<f32>.splat(6.0), alpha: 0.5)
+    expect(mid.lane(0) == 4.0)
+    expect(constantTimeTagEqual(0xDEAD_BEEF, 0xDEAD_BEEF))
+    expect(!constantTimeTagEqual(0xDEAD_BEEF, 0xDEAD_BEEE))
+    expect(verigateProtocolVersion() == 1)
+    expect(PlatformCaps.rtldDefault() == 0xFFFF_FFFF_FFFF_FFFE || PlatformCaps.rtldDefault() == 0)
+}
 ```
 
-## Multi-Backend Compilation
+## Controlled `unsafe` & Typed `*T` Pointers
 
-| Command / `--target` | Output | Primary Use Case |
+Low-level memory allocations and C FFI are confined strictly to `unsafe { ... }` blocks or functions declaring `effects unsafe`. Prefer typed `*T` pointers (`.rawPtr`, `*p`, `p[i]`) over raw `u64` addresses, and wrap allocations inside a `linear struct` (like `PacketLease` in Chapter 5) so callers remain 100% safe.
+
+## Multi-Target & Shared Library Emission
+
+| Command | Output | Use Case |
 | --- | --- | --- |
-| `al build -O3 <file.al> -o <bin>` | Native host ARM64 executable | Zero-text `LLVMBuild*` + `ld_prime` release builds |
-| `al build-obj --target x86_64 <file.al> -o <out.o>` | Linux `x86_64` ELF object | Cross-target `x86-64-v3` server/Linux builds |
-| `al build-obj --target wasm32 <file.al> -o <out.o>` | WebAssembly object | Portable WASM32 (`+simd128`) targets |
-| `al build-obj --target metal-air <file.al> -o <out.air>` | Metal AIR 2.6 IR | Apple GPU compute shaders (`std/compiler/metal_emit.al`) |
-| `al build --shared <file.al> -o <lib.dylib\|.so>` | Dynamic shared library | C / Python `ctypes` FFI consumers |
-| `al emit-llvm <file.al> -o <out.ll>` | Textual LLVM IR (`.ll`) | IR inspection and custom LLVM toolchains |
-| `al emit-c <file.al> -o <out.c>` | Portable ANSI C11 (`.c`) | Bootstrapping, Wheeler DDC, and C interop |
+| `al build --auto -O3 src/main.al -o verigate` | Native executable (`arm64` / `x86_64`) | Production gateway binary |
+| `al build --fast --auto src/main.al -o verigate` | Native executable via single-pass TPDE | Sub-50 ms edit-compile dev builds |
+| `al build --lto=thin --auto -O3 src/main.al -o verigate` | ThinLTO compact executable | `-50%` smaller `__text` footprint |
+| `al build --shared --auto -O3 src/lib.al -o libverigate.dylib` | Dynamic shared library (`.dylib` / `.so`) | C & Python `ctypes` FFI consumers |
+| `al bindgen --c-header --python src/lib.al` | `.h` & `.py` bindings | Auto-generated wrappers for `@export("C")` |
+| `al build-obj --target x86_64 src/main.al -o verigate.o` | Linux x86-64 ELF object | Cross-compilation from macOS |
+| `al build-obj --target wasm32 src/main.al -o verigate.o` | WebAssembly (`+simd128`) object | Browser & edge sandboxes |
+| `al build-obj --target metal-air src/kernel.al -o kernel.air` | Metal AIR 2.6 IR | Apple GPU compute kernels |
+| `al emit-c src/main.al -o verigate.c` | Portable ANSI C11 | Bootstrapping & Wheeler DDC |

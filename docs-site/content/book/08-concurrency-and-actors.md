@@ -1,130 +1,109 @@
 ---
-title: "Concurrency and Actors"
-summary: "Actors, global actors, isolated/nonisolated methods, async/await, async let, TaskGroup.run, actor reentrancy across await, and lock-free atomics."
+title: "Concurrency & Actors"
+summary: "Mailbox-isolated actors, reentrancy-safe await, structured async let, @threadLocal worker counters, and multi-worker TaskGroup fan-out in VeriGate."
 order: 8
-part: "Concurrency"
+part: "Concurrency & Systems"
 ---
 
-`al` delivers data-race-free concurrency by combining **actor isolation**, **structured concurrency (`async let` and `TaskGroup`)**, and **lock-free primitives (`Atomic`, `Mutex`, `Semaphore`)** — enforced statically by the compiler's ownership and isolation checker.
+Concurrency in `al` is structured and statically data-race free: `actor` types protect mutable gateway state, `async let` forks scoped child work, `@threadLocal` provides lock-free per-thread storage, and `TaskGroup<T>.run(workers: N)` fans out CPU-bound work across OS threads.
 
-## Actors & Isolation Boundaries
+## Actors, Reentrancy-Safe `await`, `async let` & `@threadLocal`
 
-An `actor` encapsulates mutable state and serializes access through a lightweight runtime lock. Only `self`'s state is reachable inside an actor method, and closures do not implicitly capture actor isolation:
+An `actor` owns its stored properties exclusively. Synchronous actor methods run atomically with respect to other callers; `async` actor methods can suspend at `await` — always re-check actor state invariants after an `await` because another task may have mutated the actor while suspended:
 
-<!-- al:snippet docs/snippets/book_08_concurrency.al#rate_limiter -->
+<!-- al:snippet docs/snippets/verigate_08_concurrency.al#concurrency_actors -->
 ```al
+mod verigate.concurrency
+
+@threadLocal var workerFrames: u64 = 0
+
 pub actor RateLimiter {
     var tokens: u64
     let capacity: u64
 
-    /// Synchronous actor method; callers outside the actor invoke it with `await`.
+    /// Synchronous actor method; external callers invoke it with `await`.
     pub mutating fun tryAcquire(cost: u64) -> bool {
         if self.tokens < cost { return false }
         self.tokens -= cost
         true
     }
 
-    /// Explicitly opt out of actor isolation for immutable constants or pure helpers.
+    /// Non-isolated pure constant helper callable without `await`.
     pub nonisolated static fun defaultWindowMs() -> u64 {
         1_000
     }
 }
 
-pub fun makeLimiter(capacity: u64) -> RateLimiter {
-    RateLimiter(tokens: capacity, capacity: capacity)
-}
-```
-
-Use **`global actor`** to define a singleton isolation domain (such as a UI main-thread actor) and **`isolated(MyActor)`** to annotate functions bound to a specific actor domain.
-
-## `async`, `await`, and Actor Reentrancy
-
-Calling any `async` function or cross-actor method **always requires `await`** — including inside test bodies and `TaskGroup.run` closures:
-
-<!-- al:snippet docs/snippets/book_08_concurrency.al#fetch_quota -->
-```al
-pub async fun fetchQuota() -> bool {
-    var limiter: RateLimiter = makeLimiter(capacity: 4)
-    await limiter.tryAcquire(cost: 1)
-}
-```
-
-### Critical Rule: Actor Locks Release at Every `await`
-
-When an `async` actor method suspends at an `await`, `al` **releases the actor lock** before suspending and re-acquires it on resume (preventing actor deadlocks when two actors call each other).
-
-Because other tasks can interleave while suspended, **never assume actor state remained unchanged across an `await`** — re-read and re-validate actor fields after resuming:
-
-<!-- al:snippet docs/snippets/book_08_concurrency.al#account -->
-```al
-pub actor Auditor {
-    pub fun approve(_ amount: u64) -> bool {
-        amount <= 1_000
+pub actor PolicyAuditor {
+    pub fun allowBytes(_ bytes: u64) -> bool {
+        bytes <= 1_500
     }
 }
 
-pub actor Account {
-    var balance: u64
+pub actor FlowGate {
+    var quota: u64
 
-    pub async mutating fun debitAfterAudit(amount: u64, auditor: Auditor) -> bool {
-        if self.balance < amount { return false }
-        let approved: bool = await auditor.approve(amount)
-        // Re-check `self.balance` after `await` because another task may have mutated it.
-        if !approved || self.balance < amount { return false }
-        self.balance -= amount
+    pub async mutating fun admitAfterAudit(bytes: u64, auditor: PolicyAuditor) -> bool {
+        if self.quota < bytes { return false }
+        let ok: bool = await auditor.allowBytes(bytes)
+        // Re-check `self.quota` after `await` because another task may have mutated it.
+        if !ok || self.quota < bytes { return false }
+        self.quota -= bytes
         true
     }
 }
-```
 
-## Structured Concurrency: `async let` & `TaskGroup`
-
-Spawn concurrent child tasks that are strictly bounded to their lexical scope — no orphaned background threads:
-
-<!-- al:snippet docs/snippets/book_08_concurrency.al#parallel_sum -->
-```al
-pub fun computeHalf(_ n: u64) -> u64 {
-    n / 2
+pub fun computeShardCost(_ bytes: u64) -> u64 {
+    bytes / 2
 }
 
-pub async fun parallelSum(_ a: u64, _ b: u64) -> u64 {
-    async let left: u64 = computeHalf(a)
-    async let right: u64 = computeHalf(b)
+pub async fun fetchQuota() -> bool {
+    var limiter = RateLimiter(tokens: 4, capacity: 4)
+    await limiter.tryAcquire(cost: 1)
+}
+
+pub async fun parallelCost(_ a: u64, _ b: u64) -> u64 {
+    async let left: u64 = computeShardCost(a)
+    async let right: u64 = computeShardCost(b)
     (await left) +% (await right)
 }
+
+async test "VeriGate actors, async let, and @threadLocal execute cleanly" {
+    workerFrames +%= 1
+    expect(workerFrames == 1)
+    expect(RateLimiter.defaultWindowMs() == 1_000)
+    expect(await fetchQuota())
+    expect(await parallelCost(20, 40) == 30)
+}
 ```
 
-For parallel multi-worker fan-out across POSIX threads, use `TaskGroup<T>.run(workers: N)` paired with `Atomic<T>` or `Mutex<T>`:
+## Multi-Worker Fan-Out with `TaskGroup` & `Atomic<T>`
 
-<!-- al:snippet docs/snippets/book_08_taskgroup.al#fan_out_work -->
+For parallel CPU-bound ingress processing across POSIX threads, use `TaskGroup<T>.run(workers: N)` paired with `Atomic<T>` or `Mutex<T>`:
+
+<!-- al:snippet docs/snippets/verigate_08_fanout.al#fan_out_ingress -->
 ```al
+mod verigate.fanout
+
 use al.std.concurrency.atomic
 use al.std.concurrency.task
 
-pub fun fanOutWork() -> u64 {
+pub fun fanOutIngress() -> u64 {
     var total = Atomic<u64>(0)
     TaskGroup<u64>.run(workers: 4) { wid in
         let _ = total.fetchAdd(((wid as u64) + 1) * 5)
     }
     total.load()
 }
+
+test "VeriGate TaskGroup fans out across 4 workers" {
+    expect(fanOutIngress() == 50)
+}
 ```
 
-## Low-Level Synchronization Primitives
+## Structured Concurrency Checklist
 
-For wait-free counters, lock-free queues, and custom runtime schedulers, `al.std.concurrency` provides:
-
-- **`Atomic<T>`** (`std/concurrency/atomic.al`) — acquire/release/seq_cst atomic loads, stores, fetch-add, and CAS.
-- **`Mutex`** & **`Semaphore`** (`std/concurrency/sync.al`) — OS-backed mutual exclusion and counting semaphores.
-- **`TaskSpy`** (`std/testing/task_spy.al`) — deterministic test double for verifying concurrent execution order without flaky sleeps.
-
-## Testing Concurrent Code
-
-Run concurrency tests directly with `al test --auto`:
-
-```sh
-al test --auto std/concurrency/atomic.al
-al test --auto std/concurrency/task.al
-```
-
-*(Note: dynamic `--sanitize=thread` (TSan) and `--check-leaks` CLI instrumentation flags are tracked in `docs/IMPLEMENTATION_GAPS.md`.)*
+- **Default to `actor` for shared mutable state** (`RateLimiter`, `FlowGate`) instead of raw mutexes.
+- **Re-validate actor state after every `await`** to stay reentrancy-safe.
+- **Mark pure helpers `nonisolated static`** so callers avoid unnecessary actor hops.
+- **Use `@threadLocal var`** for lock-free per-worker telemetry counters.
