@@ -6,7 +6,8 @@
 /// validators, fail-closed sampling (`argmax`, Top-K, Min-P, DRY Z-algorithm, temperature) & speculative proofs,
 /// deterministic NN ops (RMSNorm/LayerNorm/Softmax/SwiGLU/GeGLU/MatVec), RoPE (Linear/Llama-3/YaRN),
 /// Hugging Face `config.json` & Safetensors metadata parser, full GQA Transformer decoder with KV cache,
-/// and BPE tokenizer + chat templates.
+/// BPE tokenizer + chat templates, Qwen3.5/Mixtral MoE Top-K router, Gated DeltaNet linear-attention
+/// recurrence, and SGLang-style Radix-Tree KV prefix cache.
 proven mod al.std.ml
 
 pub use al.std.ml.quant_types
@@ -22,3 +23,6 @@ pub use al.std.ml.rope
 pub use al.std.ml.hf_config
 pub use al.std.ml.transformer
 pub use al.std.ml.hf_tokenizer
+pub use al.std.ml.moe_router
+pub use al.std.ml.gated_deltanet
+pub use al.std.ml.radix_prefix

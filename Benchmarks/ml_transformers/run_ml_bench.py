@@ -96,6 +96,9 @@ def main():
             "mlx4_g64_matvec",
             "kivi4_kv_dot",
             "dry_z_penalty",
+            "moe_route_128_top8",
+            "gated_deltanet_step",
+            "radix_prefix_256",
         ]
         print(f"\nMedian latency (us/iter, {RUNS} runs) — lower is better:")
         print(f"{'Workload':<26} {'al -O3':>10} {'al.dylib(Py)':>13} {'C -O3':>10} {'Swift 6.4':>11} {'al/C':>8} {'al/Swift':>10}")

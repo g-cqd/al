@@ -482,6 +482,180 @@ static void bench_dry_penalty(void) {
     free(logits); free(hist); free(zBuf);
 }
 
+static void bench_moe_router(void) {
+    const size_t experts = 128, topK = 8;
+    float logits[128], exps[128], outW[8];
+    uint32_t outE[8];
+    for (size_t i = 0; i < experts; ++i) logits[i] = ((float)((i * 17) % 31) - 15.0f) * 0.25f;
+    const size_t iters = 4000;
+    uint64_t t0 = now_ns();
+    float acc = 0.0f;
+    int64_t idSum = 0;
+    for (size_t it = 0; it < iters; ++it) {
+        logits[it & 127] += 0.001f;
+        float mx = logits[0];
+        for (size_t i = 1; i < experts; ++i) if (logits[i] > mx) mx = logits[i];
+        float tot = 0.0f;
+        for (size_t i = 0; i < experts; ++i) { exps[i] = expf(logits[i] - mx); tot += exps[i]; }
+        float inv = 1.0f / tot;
+        size_t filled = 0;
+        for (size_t i = 0; i < experts; ++i) {
+            float p = exps[i] * inv;
+            if (filled == topK && p <= outW[topK - 1]) continue;
+            size_t pos = filled;
+            while (pos > 0 && outW[pos - 1] < p) {
+                if (pos < topK) { outE[pos] = outE[pos - 1]; outW[pos] = outW[pos - 1]; }
+                --pos;
+            }
+            if (pos < topK) { outE[pos] = (uint32_t)i; outW[pos] = p; }
+            if (filled < topK) ++filled;
+        }
+        float ts = 0.0f;
+        for (size_t k = 0; k < topK; ++k) ts += outW[k];
+        for (size_t k = 0; k < topK; ++k) outW[k] /= ts;
+        acc += outW[0] + outW[7];
+        idSum += (int64_t)outE[0];
+    }
+    uint64_t dt = now_ns() - t0;
+    printf("moe_route_128_top8 %llu %zu %lld\n", (unsigned long long)dt, iters, (long long)(idSum + (int64_t)(acc * 100.0f)));
+}
+
+static void bench_gated_deltanet(void) {
+    const size_t khC = 4, kd = 32, vhC = 8, vd = 32, cw = 4;
+    const size_t kw = khC * kd, vw = vhC * vd, ch = 2 * kw + vw;
+    float *proj = (float *)malloc(ch * sizeof(float));
+    float *taps = (float *)malloc(cw * ch * sizeof(float));
+    float *hist = (float *)calloc((cw - 1) * ch, sizeof(float));
+    float *mixed = (float *)malloc(ch * sizeof(float));
+    float *state = (float *)calloc(vhC * vd * kd, sizeof(float));
+    float *rawOut = (float *)malloc(vw * sizeof(float));
+    float *gate = (float *)malloc(vw * sizeof(float));
+    float gain[32], beta[8], alpha[8], bias[8], decay[8];
+    float *out = (float *)malloc(vw * sizeof(float));
+    for (size_t i = 0; i < ch; ++i) proj[i] = (float)((int)(i % 11) - 5) * 0.15f;
+    for (size_t i = 0; i < cw * ch; ++i) taps[i] = 0.25f;
+    for (size_t i = 0; i < vw; ++i) gate[i] = 0.75f;
+    for (size_t i = 0; i < 32; ++i) gain[i] = 1.0f;
+    for (size_t h = 0; h < 8; ++h) { beta[h] = 0.4f; alpha[h] = -0.3f; bias[h] = 0.1f; decay[h] = -0.5f; }
+    const float qScale = 1.0f / sqrtf((float)kd);
+    const size_t iters = 500;
+    float acc = 0.0f;
+    for (size_t pass = 0; pass <= iters; ++pass) {
+        if (pass == 1) { acc = 0.0f; }
+        uint64_t tStart = (pass == 1) ? now_ns() : 0;
+        (void)tStart;
+        break;
+    }
+    // Warmup 1 step (same as al)
+    for (size_t c = 0; c < ch; ++c) {
+        float s = taps[(cw - 1) * ch + c] * proj[c];
+        for (size_t t = 0; t < cw - 1; ++t) s = fmaf(taps[t * ch + c], hist[t * ch + c], s);
+        mixed[c] = s / (1.0f + expf(-s));
+    }
+    memmove(hist, hist + ch, (cw - 2) * ch * sizeof(float));
+    memcpy(hist + (cw - 2) * ch, proj, ch * sizeof(float));
+    for (size_t part = 0; part < 2; ++part)
+        for (size_t h = 0; h < khC; ++h) {
+            float *sl = mixed + part * kw + h * kd;
+            float inv = (part == 0 ? qScale : 1.0f) / sqrtf(dot_f32(sl, sl, kd) + 1e-5f);
+            for (size_t d = 0; d < kd; ++d) sl[d] *= inv;
+        }
+    for (size_t h = 0; h < vhC; ++h) {
+        size_t kh = h / (vhC / khC);
+        float *qs = mixed + kh * kd, *ks = mixed + kw + kh * kd, *vs = mixed + 2 * kw + h * vd;
+        float str = 1.0f / (1.0f + expf(-beta[h]));
+        float bi = alpha[h] + bias[h];
+        float ret = expf((bi > 20.0f ? bi : logf(1.0f + expf(bi))) * decay[h]);
+        for (size_t r = 0; r < vd; ++r) {
+            float *row = state + (h * vd + r) * kd;
+            float pr = 0.0f;
+            for (size_t c = 0; c < kd; ++c) { row[c] *= ret; pr = fmaf(row[c], ks[c], pr); }
+            float corr = (vs[r] - pr) * str, rd = 0.0f;
+            for (size_t c = 0; c < kd; ++c) { row[c] = fmaf(ks[c], corr, row[c]); rd = fmaf(row[c], qs[c], rd); }
+            rawOut[h * vd + r] = rd;
+        }
+    }
+    uint64_t t0 = now_ns();
+    for (size_t it = 0; it < iters; ++it) {
+        proj[it & 255] += 0.001f;
+        for (size_t c = 0; c < ch; ++c) {
+            float s = taps[(cw - 1) * ch + c] * proj[c];
+            for (size_t t = 0; t < cw - 1; ++t) s = fmaf(taps[t * ch + c], hist[t * ch + c], s);
+            mixed[c] = s / (1.0f + expf(-s));
+        }
+        memmove(hist, hist + ch, (cw - 2) * ch * sizeof(float));
+        memcpy(hist + (cw - 2) * ch, proj, ch * sizeof(float));
+        for (size_t part = 0; part < 2; ++part)
+            for (size_t h = 0; h < khC; ++h) {
+                float *sl = mixed + part * kw + h * kd;
+                float inv = (part == 0 ? qScale : 1.0f) / sqrtf(dot_f32(sl, sl, kd) + 1e-5f);
+                for (size_t d = 0; d < kd; ++d) sl[d] *= inv;
+            }
+        for (size_t h = 0; h < vhC; ++h) {
+            size_t kh = h / (vhC / khC);
+            float *qs = mixed + kh * kd, *ks = mixed + kw + kh * kd, *vs = mixed + 2 * kw + h * vd;
+            float str = 1.0f / (1.0f + expf(-beta[h]));
+            float bi = alpha[h] + bias[h];
+            float ret = expf((bi > 20.0f ? bi : logf(1.0f + expf(bi))) * decay[h]);
+            for (size_t r = 0; r < vd; ++r) {
+                float *row = state + (h * vd + r) * kd;
+                float pr = 0.0f;
+                for (size_t c = 0; c < kd; ++c) { row[c] *= ret; pr = fmaf(row[c], ks[c], pr); }
+                float corr = (vs[r] - pr) * str, rd = 0.0f;
+                for (size_t c = 0; c < kd; ++c) { row[c] = fmaf(ks[c], corr, row[c]); rd = fmaf(row[c], qs[c], rd); }
+                rawOut[h * vd + r] = rd;
+            }
+        }
+        for (size_t h = 0; h < vhC; ++h) {
+            float *rs = rawOut + h * vd, *gs = gate + h * vd, *os = out + h * vd;
+            float inv = 1.0f / sqrtf(dot_f32(rs, rs, vd) / (float)vd + 1e-5f);
+            for (size_t d = 0; d < vd; ++d) os[d] = rs[d] * inv * gain[d] * (gs[d] / (1.0f + expf(-gs[d])));
+        }
+        acc += out[0] + out[vw - 1];
+    }
+    uint64_t dt = now_ns() - t0;
+    printf("gated_deltanet_step %llu %zu %lld\n", (unsigned long long)dt, iters, (long long)(acc * 100.0f));
+    free(proj); free(taps); free(hist); free(mixed); free(state); free(rawOut); free(gate); free(out);
+}
+
+static void bench_radix_prefix(void) {
+    const size_t cap = 1024, pLen = 256;
+    uint32_t *nTok = (uint32_t *)calloc(cap, sizeof(uint32_t));
+    uint32_t *nSlot = (uint32_t *)calloc(cap, sizeof(uint32_t));
+    uint32_t *nFc = (uint32_t *)calloc(cap, sizeof(uint32_t));
+    uint32_t *nNs = (uint32_t *)calloc(cap, sizeof(uint32_t));
+    uint64_t *nTick = (uint64_t *)calloc(cap, sizeof(uint64_t));
+    uint8_t *nAct = (uint8_t *)calloc(cap, sizeof(uint8_t));
+    uint32_t prompt[256], outSlots[256];
+    nAct[0] = 1;
+    uint32_t used = 1, cur = 0;
+    for (size_t i = 0; i < pLen; ++i) {
+        prompt[i] = (uint32_t)(1000 + i);
+        uint32_t id = used++;
+        nTok[id] = prompt[i]; nSlot[id] = (uint32_t)i; nNs[id] = nFc[cur]; nFc[cur] = id; nAct[id] = 1; cur = id;
+    }
+    const size_t iters = 4000;
+    uint64_t t0 = now_ns(), tick = 1;
+    int64_t sumM = 0;
+    for (size_t it = 0; it < iters; ++it) {
+        ++tick;
+        uint32_t c = 0;
+        size_t matched = 0;
+        for (size_t i = 0; i < pLen; ++i) {
+            uint32_t ch = nFc[c];
+            while (ch != 0 && !(nAct[ch] && nTok[ch] == prompt[i])) ch = nNs[ch];
+            if (ch == 0) break;
+            nTick[ch] = tick;
+            outSlots[matched++] = nSlot[ch];
+            c = ch;
+        }
+        sumM += (int64_t)matched + (int64_t)outSlots[pLen - 1];
+    }
+    uint64_t dt = now_ns() - t0;
+    printf("radix_prefix_256 %llu %zu %lld\n", (unsigned long long)dt, iters, (long long)sumM);
+    free(nTok); free(nSlot); free(nFc); free(nNs); free(nTick); free(nAct);
+}
+
 int main(void) {
     bench_q4_dot();
     bench_q8_matvec();
@@ -491,5 +665,8 @@ int main(void) {
     bench_mlx4_matvec();
     bench_kivi4_dot();
     bench_dry_penalty();
+    bench_moe_router();
+    bench_gated_deltanet();
+    bench_radix_prefix();
     return 0;
 }

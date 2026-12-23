@@ -579,6 +579,185 @@ func benchDryPenalty() {
     }
 }
 
+func benchMoeRouter() {
+    let experts = 128, topK = 8
+    var logits = ContiguousArray<Float>(repeating: 0, count: experts)
+    var exps = ContiguousArray<Float>(repeating: 0, count: experts)
+    var outE = ContiguousArray<UInt32>(repeating: 0, count: topK)
+    var outW = ContiguousArray<Float>(repeating: 0, count: topK)
+    for i in 0 ..< experts { logits[i] = (Float((i * 17) % 31) - 15.0) * 0.25 }
+    let iters = 4000
+    logits.withUnsafeMutableBufferPointer { lb in
+        exps.withUnsafeMutableBufferPointer { eb in
+            outE.withUnsafeMutableBufferPointer { oeb in
+                outW.withUnsafeMutableBufferPointer { owb in
+                    let lp = lb.baseAddress!, ep = eb.baseAddress!, oep = oeb.baseAddress!, owp = owb.baseAddress!
+                    let t0 = nowNs()
+                    var acc: Float = 0.0
+                    var idSum: Int64 = 0
+                    for it in 0 ..< iters {
+                        lp[it & 127] += 0.001
+                        var mx = lp[0]
+                        for i in 1 ..< experts { if lp[i] > mx { mx = lp[i] } }
+                        var tot: Float = 0.0
+                        for i in 0 ..< experts { let v = expf(lp[i] - mx); ep[i] = v; tot += v }
+                        let inv = 1.0 / tot
+                        var filled = 0
+                        for i in 0 ..< experts {
+                            let p = ep[i] * inv
+                            if filled == topK && p <= owp[topK - 1] { continue }
+                            var pos = filled
+                            while pos > 0 && owp[pos - 1] < p {
+                                if pos < topK { oep[pos] = oep[pos - 1]; owp[pos] = owp[pos - 1] }
+                                pos -= 1
+                            }
+                            if pos < topK { oep[pos] = UInt32(i); owp[pos] = p }
+                            if filled < topK { filled += 1 }
+                        }
+                        var ts: Float = 0.0
+                        for k in 0 ..< topK { ts += owp[k] }
+                        for k in 0 ..< topK { owp[k] /= ts }
+                        acc += owp[0] + owp[7]
+                        idSum &+= Int64(oep[0])
+                    }
+                    let dt = nowNs() &- t0
+                    print("moe_route_128_top8 \(dt) \(iters) \(idSum + Int64(acc * 100.0))")
+                }
+            }
+        }
+    }
+}
+
+func benchGatedDeltaNet() {
+    let khC = 4, kd = 32, vhC = 8, vd = 32, cw = 4
+    let kw = khC * kd, vw = vhC * vd, ch = 2 * kw + vw
+    var proj = ContiguousArray<Float>(repeating: 0, count: ch)
+    var taps = ContiguousArray<Float>(repeating: 0.25, count: cw * ch)
+    var hist = ContiguousArray<Float>(repeating: 0, count: (cw - 1) * ch)
+    var mixed = ContiguousArray<Float>(repeating: 0, count: ch)
+    var state = ContiguousArray<Float>(repeating: 0, count: vhC * vd * kd)
+    var rawOut = ContiguousArray<Float>(repeating: 0, count: vw)
+    var gate = ContiguousArray<Float>(repeating: 0.75, count: vw)
+    var gain = ContiguousArray<Float>(repeating: 1.0, count: vd)
+    var out = ContiguousArray<Float>(repeating: 0, count: vw)
+    var beta = ContiguousArray<Float>(repeating: 0.4, count: vhC)
+    var alpha = ContiguousArray<Float>(repeating: -0.3, count: vhC)
+    var bias = ContiguousArray<Float>(repeating: 0.1, count: vhC)
+    var decay = ContiguousArray<Float>(repeating: -0.5, count: vhC)
+    for i in 0 ..< ch { proj[i] = Float((i % 11) - 5) * 0.15 }
+    let qScale: Float = 1.0 / sqrtf(Float(kd))
+    let iters = 500
+
+    let pp = proj.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let tp = taps.withUnsafeBufferPointer { $0.baseAddress! }
+    let hp = hist.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let mp = mixed.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let sp = state.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let rp = rawOut.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let gp = gate.withUnsafeBufferPointer { $0.baseAddress! }
+    let gnp = gain.withUnsafeBufferPointer { $0.baseAddress! }
+    let op = out.withUnsafeMutableBufferPointer { $0.baseAddress! }
+
+    func oneStep() {
+        for c in 0 ..< ch {
+            var s = tp[(cw - 1) * ch + c] * pp[c]
+            for t in 0 ..< (cw - 1) { s = s.addingProduct(tp[t * ch + c], hp[t * ch + c]) }
+            mp[c] = s / (1.0 + expf(-s))
+        }
+        memmove(hp, hp.advanced(by: ch), (cw - 2) * ch * MemoryLayout<Float>.stride)
+        memcpy(hp.advanced(by: (cw - 2) * ch), pp, ch * MemoryLayout<Float>.stride)
+        for part in 0 ..< 2 {
+            for h in 0 ..< khC {
+                let sl = mp.advanced(by: part * kw + h * kd)
+                let inv = (part == 0 ? qScale : 1.0) / sqrtf(dotF32(sl, sl, kd) + 1e-5)
+                for d in 0 ..< kd { sl[d] *= inv }
+            }
+        }
+        for h in 0 ..< vhC {
+            let kh = h / (vhC / khC)
+            let qs = mp.advanced(by: kh * kd)
+            let ks = mp.advanced(by: kw + kh * kd)
+            let vs = mp.advanced(by: 2 * kw + h * vd)
+            let str = 1.0 / (1.0 + expf(-beta[h]))
+            let bi = alpha[h] + bias[h]
+            let ret = expf((bi > 20.0 ? bi : logf(1.0 + expf(bi))) * decay[h])
+            for r in 0 ..< vd {
+                let row = sp.advanced(by: (h * vd + r) * kd)
+                var pr: Float = 0.0
+                for c in 0 ..< kd { row[c] *= ret; pr = pr.addingProduct(row[c], ks[c]) }
+                let corr = (vs[r] - pr) * str
+                var rd: Float = 0.0
+                for c in 0 ..< kd { row[c] = row[c].addingProduct(ks[c], corr); rd = rd.addingProduct(row[c], qs[c]) }
+                rp[h * vd + r] = rd
+            }
+        }
+        for h in 0 ..< vhC {
+            let rs = rp.advanced(by: h * vd), gs = gp.advanced(by: h * vd), os = op.advanced(by: h * vd)
+            let inv = 1.0 / sqrtf(dotF32(rs, rs, vd) / Float(vd) + 1e-5)
+            for d in 0 ..< vd { os[d] = rs[d] * inv * gnp[d] * (gs[d] / (1.0 + expf(-gs[d]))) }
+        }
+    }
+    oneStep()
+    let t0 = nowNs()
+    var acc: Float = 0.0
+    for it in 0 ..< iters {
+        pp[it & 255] += 0.001
+        oneStep()
+        acc += op[0] + op[vw - 1]
+    }
+    let dt = nowNs() &- t0
+    print("gated_deltanet_step \(dt) \(iters) \(Int64(acc * 100.0))")
+}
+
+func benchRadixPrefix() {
+    let cap = 1024, pLen = 256
+    var nTok = ContiguousArray<UInt32>(repeating: 0, count: cap)
+    var nSlot = ContiguousArray<UInt32>(repeating: 0, count: cap)
+    var nFc = ContiguousArray<UInt32>(repeating: 0, count: cap)
+    var nNs = ContiguousArray<UInt32>(repeating: 0, count: cap)
+    var nTick = ContiguousArray<UInt64>(repeating: 0, count: cap)
+    var nAct = ContiguousArray<UInt8>(repeating: 0, count: cap)
+    var prompt = ContiguousArray<UInt32>(repeating: 0, count: pLen)
+    var outSlots = ContiguousArray<UInt32>(repeating: 0, count: pLen)
+    nAct[0] = 1
+    var used: UInt32 = 1
+    var cur = 0
+    for i in 0 ..< pLen {
+        prompt[i] = UInt32(1000 + i)
+        let id = Int(used); used += 1
+        nTok[id] = prompt[i]; nSlot[id] = UInt32(i); nNs[id] = nFc[cur]; nFc[cur] = UInt32(id); nAct[id] = 1; cur = id
+    }
+    let iters = 4000
+    let tokP = nTok.withUnsafeBufferPointer { $0.baseAddress! }
+    let slP = nSlot.withUnsafeBufferPointer { $0.baseAddress! }
+    let fcP = nFc.withUnsafeBufferPointer { $0.baseAddress! }
+    let nsP = nNs.withUnsafeBufferPointer { $0.baseAddress! }
+    let tkP = nTick.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let acP = nAct.withUnsafeBufferPointer { $0.baseAddress! }
+    let prP = prompt.withUnsafeBufferPointer { $0.baseAddress! }
+    let osP = outSlots.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let t0 = nowNs()
+    var tick: UInt64 = 1
+    var sumM: Int64 = 0
+    for _ in 0 ..< iters {
+        tick &+= 1
+        var c = 0
+        var matched = 0
+        for i in 0 ..< pLen {
+            var ch = Int(fcP[c])
+            while ch != 0 && !(acP[ch] != 0 && tokP[ch] == prP[i]) { ch = Int(nsP[ch]) }
+            if ch == 0 { break }
+            tkP[ch] = tick
+            osP[matched] = slP[ch]
+            matched &+= 1
+            c = ch
+        }
+        sumM &+= Int64(matched) + Int64(osP[pLen - 1])
+    }
+    let dt = nowNs() &- t0
+    print("radix_prefix_256 \(dt) \(iters) \(sumM)")
+}
+
 benchQ4Dot()
 benchQ8MatVec()
 benchSmolLM2Block()
@@ -587,3 +766,6 @@ benchQ4KMatVec()
 benchMlx4MatVec()
 benchKivi4Dot()
 benchDryPenalty()
+benchMoeRouter()
+benchGatedDeltaNet()
+benchRadixPrefix()

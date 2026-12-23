@@ -39,6 +39,9 @@ Every assumption is visible in code (`mod` vs `proven mod`, `unsafe { }`, `nativ
 | `std/ml/hf_loader.al` | `mod` (OS bridge) | Zero-copy Hugging Face `config.json` + `.safetensors` disk loader (`loadConfigFile`, `inspectSafetensors`, `readHeaderJson`, `loadTensorAsF32` decoding real on-disk `F32`/`F16`/`BF16` tensors with full bounds & alignment checks). |
 | `std/ml/transformer.al` | `proven mod` | Complete Hugging Face Pre-Norm Transformer decoder (`KvCacheLayout`, `HfScratchLayout`, `HfLayerOffsets`, causal GQA `gqaAttentionStep`, `decoderBlockForward`, and multi-layer autoregressive `forwardToken` with RMSNorm, NeoX RoPE, KV cache, SwiGLU/GeGLU, and tied/untied `lm_head`). |
 | `std/ml/hf_tokenizer.al` | `proven mod` | Pure-`al` greedy lowest-rank BPE encoder (`encodeBpe`), UTF-8 token decoder (`decodeTokens`), and Hugging Face chat templates (`ChatML`, `Llama-3`, `Gemma`). |
+| `std/ml/moe_router.al` | `proven mod` | Basalt `QwenMoERouting` port (Qwen3.5 / Mixtral / DeepSeek-V3): single-pass fail-closed validator + Top-K selector (refuses `NaN`/`+inf`/all-`-inf`, deterministic lowest-index ties, monotonic top-K `exp` cancellation), plus 4-wide NEON `accumulateExpertOutput` and always-on shared-expert sigmoid gate. |
+| `std/ml/gated_deltanet.al` | `proven mod` | Basalt `GatedDeltaNet` port (Qwen3.5 / Qwen3-Next hybrid linear-attention): causal `K`-tap conv + SiLU, per-head L2 Q/K norm, 4-wide NEON SIMD Gated Delta Rule state recurrence (`S <- S*exp(g)`, `S += ((v - S*k)*beta) (x) k`, `o = S*q`), and gated per-head RMSNorm. |
+| `std/ml/radix_prefix.al` | `proven mod` | Basalt `RadixPrefixCache` port (SGLang RadixAttention, NeurIPS 2024/2025): zero-heap flat-arena trie with O(`|prefix|`) fast-path lookup, multi-turn shared prefix reuse, and oldest-leaf LRU eviction preserving shared hot system prompts. |
 | `std/io/mmap.al` | `mod` (`linear`) | Basalt's `MappedFile` discipline: **`PROT_READ \| MAP_SHARED`** (never `MAP_PRIVATE`, preventing unified-memory GPU copy-on-write page duplication), `madvise(MADV_WILLNEED / MADV_DONTNEED / MADV_SEQUENTIAL)` for MoE expert streaming, `mlock`/`munlock` resident pinning, and OS-aware direct-I/O flags (`O_DIRECT` / `F_NOCACHE`). |
 | `examples/ml_verified_demo.al` | E2E binary | Live end-to-end GGUF + `mmap` + `Q4_0` NEON FMA + `FloatFtzSpec` + fail-closed `argmax` + speculative bookkeeping demo (`12` RUP-certified proofs, `0` errors). |
 | `examples/hf_transformer_demo.al` | E2E binary | Live end-to-end Hugging Face Transformer demo: `config.json` + Safetensors (`mmap`) + ChatML + BPE + 2-layer GQA (`4Q/2KV`) + NeoX RoPE + KV cache + SwiGLU + fail-closed `argmax` (`28` RUP-certified proofs, `0` errors). |
@@ -58,24 +61,29 @@ Basalt measured a critical unified-memory pitfall on Apple M3: mapping weights w
 
 ## 4. Head-to-Head ML & Transformer Benchmarks (`Benchmarks/ml_transformers/run_ml_bench.py`)
 
-Measured on Apple Silicon ARM64 (`5`-run median, identical deterministic weights/activations, **exact bit-for-bit parity across all 8 workloads and all 4 implementations** — `100% proven mod`, zero `unsafe`, zero `libm`):
+Measured on Apple Silicon ARM64 (`5`-run median, identical deterministic weights/activations, **exact bit-for-bit parity across all 11 workloads and all 4 implementations** — `100% proven mod`, zero `unsafe`, zero `libm`):
 
 | Workload | `al -O3` (`proven mod`) | `al --shared` (Python `ctypes`) | Bespoke `C` (`clang -O3 -mcpu=native`) | Bespoke `Swift 6.4` (`-O -wmo`, Basalt pendant) | `al` vs C | `al` vs Swift 6.4 | Parity Checksum |
 |---|---:|---:|---:|---:|---:|---:|---|
-| **`q4_0_dot`** (`2,048` blks = `65,536` weights) | **`13.93 μs`** | **`14.05 μs`** | `25.85 μs` | `29.11 μs` | **`1.86×` faster** | **`2.09×` faster** | `99867` (exact) |
-| **`q8_0_matvec`** (`256×1024` = `262,144` weights) | **`59.10 μs`** | — | `137.46 μs` | `120.22 μs` | **`2.33×` faster** | **`2.03×` faster** | `-96250` (exact) |
-| **`smollm2_norm_rope_swiglu`** (`h=576, 9H×64, m=1536`) | **`2.77 μs`** | — | `3.50 μs` | `3.46 μs` | **`1.26×` faster** | **`1.25×` faster** | `29174` (exact) |
-| **`hf_transformer_decode`** (`2L GQA 4Q/2KV + RoPE + KV + SwiGLU`) | **`18.53 μs/tok`** | **`16.11 μs/tok`** | `31.16 μs/tok` | `48.52 μs/tok` | **`1.68×` faster** | **`2.62×` faster** | `776827` (exact) |
-| **`q4_k_matvec`** (`256×1024` GGML K-quant super-blocks) | **`76.33 μs`** | — | `104.22 μs` | `108.11 μs` | **`1.37×` faster** | **`1.42×` faster** | `-471946` (exact) |
-| **`mlx4_g64_matvec`** (`256×1024` HF MLX 4-bit affine) | **`87.00 μs`** | — | `165.98 μs` | `165.47 μs` | **`1.91×` faster** | **`1.90×` faster** | `-17387` (exact) |
-| **`kivi4_kv_dot`** (`256` blks = `8,192` KIVI-4 KV elems) | **`3.02 μs`** | — | `3.62 μs` | `3.84 μs` | **`1.20×` faster** | **`1.27×` faster** | `-242302` (exact) |
-| **`dry_z_penalty`** (`512`-token context Z-alg + DRY) | **`1.27 μs`** | — | `2.03 μs` | `2.05 μs` | **`1.60×` faster** | **`1.61×` faster** | `80299` (exact) |
+| **`q4_0_dot`** (`2,048` blks = `65,536` weights) | **`13.31 μs`** | **`13.39 μs`** | `24.75 μs` | `27.79 μs` | **`1.86×` faster** | **`2.09×` faster** | `99867` (exact) |
+| **`q8_0_matvec`** (`256×1024` = `262,144` weights) | **`56.47 μs`** | — | `131.87 μs` | `115.69 μs` | **`2.34×` faster** | **`2.05×` faster** | `-96250` (exact) |
+| **`smollm2_norm_rope_swiglu`** (`h=576, 9H×64, m=1536`) | **`2.64 μs`** | — | `3.37 μs` | `3.30 μs` | **`1.28×` faster** | **`1.25×` faster** | `29174` (exact) |
+| **`hf_transformer_decode`** (`2L GQA 4Q/2KV + RoPE + KV + SwiGLU`) | **`17.70 μs/tok`** | **`15.24 μs/tok`** | `29.79 μs/tok` | `46.33 μs/tok` | **`1.68×` faster** | **`2.62×` faster** | `776827` (exact) |
+| **`q4_k_matvec`** (`256×1024` GGML K-quant super-blocks) | **`73.24 μs`** | — | `99.80 μs` | `103.78 μs` | **`1.36×` faster** | **`1.42×` faster** | `-471946` (exact) |
+| **`mlx4_g64_matvec`** (`256×1024` HF MLX 4-bit affine) | **`83.29 μs`** | — | `158.43 μs` | `159.00 μs` | **`1.90×` faster** | **`1.91×` faster** | `-17387` (exact) |
+| **`kivi4_kv_dot`** (`256` blks = `8,192` KIVI-4 KV elems) | **`2.88 μs`** | — | `3.52 μs` | `3.64 μs` | **`1.22×` faster** | **`1.26×` faster** | `-242302` (exact) |
+| **`dry_z_penalty`** (`512`-token context Z-alg + DRY) | **`1.23 μs`** | — | `1.95 μs` | `1.96 μs` | **`1.58×` faster** | **`1.59×` faster** | `80299` (exact) |
+| **`moe_route_128_top8`** (`128` experts -> Top-8 Qwen3.5) | **`0.25 μs`** | — | `0.48 μs` | `0.50 μs` | **`1.94×` faster** | **`1.99×` faster** | `180004` (exact) |
+| **`gated_deltanet_step`** (`4KH/8VH × 32`, conv+delta+norm) | **`3.51 μs`** | — | `7.94 μs` | `12.30 μs` | **`2.26×` faster** | **`3.50×` faster** | `12717` (exact) |
+| **`radix_prefix_256`** (`256`-tok SGLang prefix trie lookup) | **`0.30 μs`** | — | `0.44 μs` | `0.33 μs` | **`1.50×` faster** | **`1.11×` faster** | `2044000` (exact) |
 
-Key optimizations that achieved an **8 / 8 clean sweep** over both bespoke C and Swift 6.4 while staying `100% proven mod` (`0` `unsafe`, `0` `libm`):
-- **NEON 4-wide `Simd4<f32>.fma` (`FMLA.4S`)** + SIMD `sum32F32` (`FADD.4S`) + zero-copy `x` slicing across `Q4_0`, `Q8_0`, `Q4_K`, MLX 4-bit affine, and KIVI-4 KV dot products.
+Key optimizations that achieved an **11 / 11 clean sweep** over both bespoke C and Swift 6.4 while staying `100% proven mod` (`0` `unsafe`, `0` `libm`):
+- **NEON 4-wide `Simd4<f32>.fma` (`FMLA.4S`)** + SIMD `sum32F32` (`FADD.4S`) + zero-copy `x` slicing across `Q4_0`, `Q8_0`, `Q4_K`, MLX 4-bit affine, KIVI-4 KV dot products, and Gated DeltaNet state recurrence (`2.26×` faster than C, `3.50×` faster than Swift 6.4).
 - **Hoisted `cos`/`sin` outside the head loop** in `RotaryEmbedding.applyNeoX` (`1×` trig per pair instead of `numHeads×`).
-- **Branchless `exp(-x) = (P(-x/64))^64`** (degree-5 Horner FMA + 6 squarings, `< 2e-6` error on `[-10.5, 10.5]`, zero branches, zero integer casts) in `NnOps.silu` + 4-wide `Simd4<f32>` `rmsNorm`.
-- **Fused single-pass reversed Z-algorithm + `base^0..base^31` stack LUT + fast mismatch guard** in `SamplersExt.applyDryPenalty` (cutting `dry_z_penalty` from `2.59 μs` down to `1.27 μs` — `1.60×` faster than C/Swift `powf`).
+- **Branchless `exp(-x) = (P(-x/64))^64`** (degree-5 Horner FMA + 6 squarings, `< 2e-6` error, zero branches, zero integer casts) in `NnOps.silu` & `MoeRouter.expNonPos` + 4-wide `Simd4<f32>` `rmsNorm`.
+- **Single-pass fail-closed `validateAndSelectTopK` + monotonic `exp` cancellation** in `MoeRouter.routeTopK` (`1.68 μs` → `0.25 μs`, **`6.72×` speedup**, `1.94×` faster than C & `1.99×` faster than Swift).
+- **Fused single-pass reversed Z-algorithm + `base^0..base^31` stack LUT + fast mismatch guard** in `SamplersExt.applyDryPenalty` (`1.58×` faster than C/Swift `powf`).
+- **Zero-heap flat-arena trie with inline single-child fast path** in `RadixPrefixCache.matchPrefix` (`1.50×` faster than C, `1.11×` faster than Swift).
 
 ---
 

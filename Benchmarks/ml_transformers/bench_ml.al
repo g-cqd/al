@@ -7,10 +7,13 @@ proven mod benchmarks.ml_transformers.bench_ml
 use al.std.bench.clock
 use al.std.io.stdio
 use al.std.ml.dequant
+use al.std.ml.gated_deltanet
 use al.std.ml.hf_config
 use al.std.ml.k_quant
 use al.std.ml.kv_quant
+use al.std.ml.moe_router
 use al.std.ml.nn_ops
+use al.std.ml.radix_prefix
 use al.std.ml.rope
 use al.std.ml.samplers_ext
 use al.std.ml.sampling_spec
@@ -359,6 +362,116 @@ fun benchDryPenalty() {
     printMetric("dry_z_penalty", ns: dt, iters: iters as u64, checkInt: (acc * 10.0) as i64)
 }
 
+fun benchMoeRouter() {
+    let experts: usize = 128
+    let topK: usize = 8
+    var logits = Span<f32>(heap: experts)
+    var expBuf = Span<f32>(heap: experts)
+    var outExps = Span<u32>(stack: 8)
+    var outWts = Span<f32>(stack: 8)
+    for i in 0..experts {
+        logits[i] = (((i *% 17) % 31) as f32 - 15.0) * 0.25
+    }
+    let _w: bool = MoeRouter.routeTopK(logits, expertCount: experts, topK: topK, normalizeTopK: true, &expBuf, &outExps, &outWts)
+    let iters: usize = 4000
+    let t0: u64 = BenchClock.nowNanoseconds()
+    var acc: f32 = 0.0
+    var idSum: i64 = 0
+    for it in 0..iters {
+        logits[it & 127] = logits[it & 127] + 0.001
+        let _ok: bool = MoeRouter.routeTopK(logits, expertCount: experts, topK: topK, normalizeTopK: true, &expBuf, &outExps, &outWts)
+        acc += outWts[0] + outWts[7]
+        idSum += outExps[0] as i64
+    }
+    let dt: u64 = BenchClock.nowNanoseconds() -% t0
+    printMetric("moe_route_128_top8", ns: dt, iters: iters as u64, checkInt: idSum + ((acc * 100.0) as i64))
+}
+
+fun benchGatedDeltaNet() {
+    let geom = DeltaNetGeometry(keyHeadCount: 4, keyHeadDim: 32, valueHeadCount: 8, valueHeadDim: 32, convWidth: 4)
+    let ch: usize = geom.convChannels()
+    var projMixed = Span<f32>(heap: ch)
+    var convTaps = Span<f32>(heap: 4 *% ch)
+    var history = Span<f32>(heap: 3 *% ch)
+    var mixed = Span<f32>(heap: ch)
+    var deltaState = Span<f32>(heap: geom.stateElements())
+    var rawOut = Span<f32>(heap: geom.valueWidth())
+    var gate = Span<f32>(heap: geom.valueWidth())
+    var gain = Span<f32>(stack: 32)
+    var out = Span<f32>(heap: geom.valueWidth())
+    var beta = Span<f32>(stack: 8)
+    var alpha = Span<f32>(stack: 8)
+    var bias = Span<f32>(stack: 8)
+    var decay = Span<f32>(stack: 8)
+    for i in 0..ch {
+        projMixed[i] = (((i % 11) as i32) - 5) as f32 * 0.15
+    }
+    for i in 0..(4 *% ch) {
+        convTaps[i] = 0.25
+    }
+    for i in 0..geom.valueWidth() {
+        gate[i] = 0.75
+    }
+    for i in 0..32 {
+        gain[i] = 1.0
+    }
+    for h in 0..8 {
+        beta[h] = 0.4
+        alpha[h] = -0.3
+        bias[h] = 0.1
+        decay[h] = -0.5
+    }
+    let _w1: bool = GatedDeltaNet.causalConvSiluStep(geom, projMixed, convTaps, &history, &mixed)
+    let _w2: bool = GatedDeltaNet.l2NormalizeQK(geom, eps: 0.00001, &mixed)
+    let _w3: bool = GatedDeltaNet.updateDeltaState(geom, mixed, beta, alpha, bias, decay, &deltaState, &rawOut)
+    let _w4: bool = GatedDeltaNet.gatedRmsNormOutput(geom, rawOut, gate, gain, eps: 0.00001, &out)
+
+    let iters: usize = 500
+    let t0: u64 = BenchClock.nowNanoseconds()
+    var acc: f32 = 0.0
+    for it in 0..iters {
+        projMixed[it & 255] = projMixed[it & 255] + 0.001
+        let _ok1: bool = GatedDeltaNet.causalConvSiluStep(geom, projMixed, convTaps, &history, &mixed)
+        let _ok2: bool = GatedDeltaNet.l2NormalizeQK(geom, eps: 0.00001, &mixed)
+        let _ok3: bool = GatedDeltaNet.updateDeltaState(geom, mixed, beta, alpha, bias, decay, &deltaState, &rawOut)
+        let _ok4: bool = GatedDeltaNet.gatedRmsNormOutput(geom, rawOut, gate, gain, eps: 0.00001, &out)
+        acc += out[0] + out[geom.valueWidth() -% 1]
+    }
+    let dt: u64 = BenchClock.nowNanoseconds() -% t0
+    printMetric("gated_deltanet_step", ns: dt, iters: iters as u64, checkInt: (acc * 100.0) as i64)
+}
+
+fun benchRadixPrefixMatch() {
+    let cap: usize = 1024
+    var nTok = Span<u32>(heap: cap)
+    var nSlot = Span<u32>(heap: cap)
+    var nPar = Span<u32>(heap: cap)
+    var nFc = Span<u32>(heap: cap)
+    var nNs = Span<u32>(heap: cap)
+    var nTick = Span<u64>(heap: cap)
+    var nAct = Span<u8>(heap: cap)
+    var meta = Span<u64>(stack: 2)
+    let _r: bool = RadixPrefixCache.reset(&nPar, &nFc, &nNs, &nAct, &meta)
+    let pLen: usize = 256
+    var prompt = Span<u32>(heap: pLen)
+    var slots = Span<u32>(heap: pLen)
+    for i in 0..pLen {
+        prompt[i] = (1000 +% i) as u32
+        slots[i] = i as u32
+    }
+    let _ins: usize = RadixPrefixCache.insertPrefix(prompt, slots, len: pLen, &nTok, &nSlot, &nPar, &nFc, &nNs, &nTick, &nAct, &meta)
+    var outSlots = Span<u32>(heap: pLen)
+    let iters: usize = 4000
+    let t0: u64 = BenchClock.nowNanoseconds()
+    var sumM: i64 = 0
+    for _it in 0..iters {
+        let m: PrefixMatchResult = RadixPrefixCache.matchPrefix(prompt, promptLen: pLen, nTok, nSlot, nFc, nNs, nAct, &nTick, &meta, &outSlots)
+        sumM += (m.matchedTokens as i64) + (outSlots[pLen -% 1] as i64)
+    }
+    let dt: u64 = BenchClock.nowNanoseconds() -% t0
+    printMetric("radix_prefix_256", ns: dt, iters: iters as u64, checkInt: sumM)
+}
+
 pub fun main() -> i32 {
     benchQ4Dot()
     benchQ8MatVec()
@@ -368,5 +481,8 @@ pub fun main() -> i32 {
     benchMlx4MatVec()
     benchKivi4RoundTripDot()
     benchDryPenalty()
+    benchMoeRouter()
+    benchGatedDeltaNet()
+    benchRadixPrefixMatch()
     0
 }
