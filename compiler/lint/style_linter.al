@@ -253,6 +253,53 @@ pub struct AlStyleLinter {
         }
     }
 
+    private static fun hasSubstrInLine(_ src: Span<u8>, from lo: usize, to hi: usize, _ pat: Str, patLen: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && patLen <= 32
+    } {
+        if patLen == 0 || hi - lo < patLen {
+            return false
+        }
+        var i: usize = lo
+        for i + patLen <= hi invariant i >= lo && i <= hi limit hi - lo {
+            var ok = true
+            for j in 0..patLen {
+                if src[i + j] != (pat as *u8)[j] {
+                    ok = false
+                    break
+                }
+            }
+            if ok {
+                return true
+            }
+            i += 1
+        }
+        false
+    }
+
+    /// Enforces protocol-vs-macro governance: flags `@derive(Equatable|Hashable|CaseIterable|RawRepresentable|OptionSet)`.
+    /// Only true layout/wire-format/AST macros (`Codable`, `Observable`) belong in `@derive(...)`.
+    private static fun checkRedundantProtocolDerive(
+        _ src: Span<u8>, tLo: usize, codeHi: usize, lineNo: u32, effMask: u32,
+        diagLines: inout Span<u32>, diagCodes: inout Span<u32>, dCount: inout Span<usize>
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && tLo <= codeHi && codeHi <= src.count
+        requires diagLines.count == diagCodes.count && dCount.count >= 1
+    } {
+        if codeHi - tLo < 10 || !AlStyleLinter.hasSubstrInLine(src, from: tLo, to: tLo + 8, "@derive(", patLen: 8) {
+            return
+        }
+        let bad: bool = AlStyleLinter.hasSubstrInLine(src, from: tLo + 8, to: codeHi, "Equatable", patLen: 9)
+            || AlStyleLinter.hasSubstrInLine(src, from: tLo + 8, to: codeHi, "Hashable", patLen: 8)
+            || AlStyleLinter.hasSubstrInLine(src, from: tLo + 8, to: codeHi, "CaseIterable", patLen: 12)
+            || AlStyleLinter.hasSubstrInLine(src, from: tLo + 8, to: codeHi, "RawRepresentable", patLen: 16)
+            || AlStyleLinter.hasSubstrInLine(src, from: tLo + 8, to: codeHi, "OptionSet", patLen: 9)
+        AlStyleLinter.checkOneLineFlagRule(bad, lineNo: lineNo, code: 18, suppressMask: effMask, &diagLines, &diagCodes, &dCount)
+    }
+
     private static fun handleBlankLine(
         lineNo: u32, _ cfg: Span<u32>, st: inout Span<usize>,
         diagLines: inout Span<u32>, diagCodes: inout Span<u32>, dCount: inout Span<usize>
@@ -294,7 +341,7 @@ pub struct AlStyleLinter {
         let cmtAt: usize = FormatHelpers.findLineComment(src, from: tLo, to: tHi)
         let codeHi: usize = FormatHelpers.trimEnd(src, from: tLo, to: cmtAt)
         let rawDir: u32 = AlStyleDirectives.parseAndStep(src, from: cmtAt, to: tHi, isTrailing: codeHi > tLo, &st, offset: 13)
-        let effMask: u32 = rawDir & 0x2_FFFF
+        let effMask: u32 = rawDir & 0x22_FFFF
         AlStyleLinter.checkOneLineFlagRule(cfg[10] != 0 && (rawDir & 0x1_0000) != 0, lineNo: lineNo, code: 16, suppressMask: 0, &diagLines, &diagCodes, &dCount)
         let savedNext: usize = st[14]
         st[14] = effMask as usize
@@ -308,6 +355,7 @@ pub struct AlStyleLinter {
         bounds[4] = cmtAt
         bounds[5] = codeHi
         AlStyleLinter.checkDocRule(src, tLo: tLo, tHi: tHi, codeHi: codeHi, lineNo: lineNo, effMask: effMask, reqDocs: cfg[11] != 0, &st, &diagLines, &diagCodes, &dCount)
+        AlStyleLinter.checkRedundantProtocolDerive(src, tLo: tLo, codeHi: codeHi, lineNo: lineNo, effMask: effMask, &diagLines, &diagCodes, &dCount)
         AlStyleLinter.checkMultilineCommaRule(src, tLo: tLo, codeHi: codeHi, lineNo: lineNo, effMask: effMask, checkComma: (cfg[9] & 128) != 0, &st, &diagLines, &diagCodes, &dCount)
         AlStyleLinter.checkLineStyleRules(src, bounds, lineNo: lineNo, cfg, st, &diagLines, &diagCodes, &dCount)
         st[14] = savedNext
@@ -361,7 +409,7 @@ spec {
     AlStyleLinter.lintSource(src, cfg, &diagLines, &diagCodes)
 }
 
-test "AlStyleLinter passes clean source and flags missing trailing newline" {
+test "AlStyleLinter passes clean source, flags missing newline, and enforces redundant_protocol_derive (code 18)" {
     var cfg: Span<u32> = [4, 120, 1, 500, 80, 300, 12, 4, 6, 127, 0, 0, 0, 0, 0, 0]
     var lines = Span<u32>(stack: 16)
     var codes = Span<u32>(stack: 16)
@@ -369,4 +417,10 @@ test "AlStyleLinter passes clean source and flags missing trailing newline" {
     expect(al_style_lint_source(clean, cfg, &lines, &codes) == 0)
     let noNl: Span<u8> = "mod m\npub fun ok() -> u64 { 1 }"
     expect(al_style_lint_source(noNl, cfg, &lines, &codes) >= 1)
+    let goodMacro: Span<u8> = "mod m\n@derive(Codable, Observable)\npub struct Model {\n    pub var x: u64\n}\n"
+    expect(al_style_lint_source(goodMacro, cfg, &lines, &codes) == 0)
+    let badProtoDerive: Span<u8> = "mod m\n@derive(Equatable)\npub struct Pt {\n    pub let x: u64\n}\n"
+    expect(al_style_lint_source(badProtoDerive, cfg, &lines, &codes) == 1 && codes[0] == 18)
+    let suppressed: Span<u8> = "mod m\n// style:ignore:next lint redundant_protocol_derive -- legacy test\n@derive(OptionSet)\npub struct F {\n    pub let rawValue: u64\n}\n"
+    expect(al_style_lint_source(suppressed, cfg, &lines, &codes) == 0)
 }

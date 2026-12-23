@@ -262,6 +262,47 @@ pub struct SemaProto {
             || AstArena.tokenMatches(src, tok, b"Optional") || AstArena.tokenMatches(src, tok, b"Any")
     }
 
+    /// Returns `true` iff field type `(fty, tAux)` is a non-secret integer/bool/unit-enum POD scalar.
+    pub static fun isPodScalarField(fty: u32, tAux: u32) -> bool {
+        (tAux & (2 | 8 | 16 | 32 | 64 | 128)) == 0 && ((fty >= 1 && fty <= 8) || fty == 40 || fty == 41)
+    }
+
+    /// Returns `true` iff field type `(fty, tAux)` is opportunistically `Sendable`-safe (no `*T`, `Span<T>`, or `linear`).
+    pub static fun isSendableField(fty: u32, tAux: u32) -> bool {
+        (tAux & (8 | 128)) == 0 && !SemaMeta.isSpanSemaTy(fty)
+    }
+
+    /// Updates `tFlags[0..3]` (`[0]=allPod, [1]=allSend, [2]=hasId`) for one struct field `(ftok, fty, ftn)`.
+    pub static fun updateFieldTraitFlags(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, ftok: u32, fty: u32, ftn: u32, tFlags: inout Span<u32>) {
+        let tAux: u32 = ftn != 0 ? AstArena.nodeAux(ast, ftn) : 0
+        if !SemaProto.isPodScalarField(fty: fty, tAux: tAux) {
+            tFlags[0] = 0
+        }
+        if !SemaProto.isSendableField(fty: fty, tAux: tAux) {
+            tFlags[1] = 0
+        }
+        if (ftok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[ftok as usize], 0x6469, len: 2) {
+            tFlags[2] = 1
+        }
+    }
+
+    /// Packs `(defFields, fidx, tFlags[0..3])` into `metaBits` for `finalizeStructEntry`.
+    pub static fun packStructMetaBits(defFields: u32, fidx: u32, _ tFlags: Span<u32>) -> u32 {
+        (defFields & 0xFF)
+        | ((fidx > 0 && tFlags[0] != 0) ? 0x100 : 0)
+        | (tFlags[1] != 0 ? 0x200 : 0)
+        | (tFlags[2] != 0 ? 0x400 : 0)
+    }
+
+    /// Stamps opportunistic `POD Eq/Hash` (bit 61), `Sendable` (bit 62), and `Identifiable` (bit 63) bits into word 9.
+    pub static fun stampStructTraitBits(sAux: u32, wordOff: u32, metaBits: u32, w9: u64) -> u64 {
+        let nonRes: bool = (sAux & (Wire.structLinearFlag() | Wire.structLocalFlag() | Wire.structGenericFlag())) == 0
+        let podBit: u64 = (nonRes && wordOff >= 1 && wordOff <= 8 && (metaBits & 0x100) != 0) ? ((1 as u64) << Wire.symPodEqHashBit()) : 0
+        let sendBit: u64 = (nonRes && (metaBits & 0x200) != 0) ? ((1 as u64) << Wire.symSendableBit()) : 0
+        let idBit: u64 = (metaBits & 0x400) != 0 ? ((1 as u64) << Wire.symIdentifiableBit()) : 0
+        w9 | podBit | sendBit | idBit
+    }
+
     /// Resolves the return-type owner prefix hash for a function (handling opaque `-> some Protocol` bodies).
     pub static fun funReturnOwnerHash(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,

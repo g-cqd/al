@@ -81,9 +81,7 @@ pub struct LlvmExprP2 {
     }
 
     /// Resolves `Enum.case.method()` or instance/static member call receivers to their owning type token.
-    pub static fun resolveCallOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, callee: u32) -> u32 {
-        LlvmExprP2.resolveCallOwnerDepth(src, tokens, ast, syms, lvars, bst, callee: callee, depth: 0)
-    }
+    pub static fun resolveCallOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, callee: u32) -> u32 { LlvmExprP2.resolveCallOwnerDepth(src, tokens, ast, syms, lvars, bst, callee: callee, depth: 0) }
 
     /// Infers the owning struct token returned by call expression `exprNode`.
     pub static fun inferCallOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, exprNode: u32) -> u32 {
@@ -187,7 +185,8 @@ pub struct LlvmExprP2 {
         let pref: u64 = lhsPref != 0 ? lhsPref : (opCode != 0 ? LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeB(ast, node), depth: 0) : 0)
         if pref != 0 {
             let opH2: u64 = SemaTable.opMethodHashFromPrefix(ownerPrefix: pref, opCode: opCode)
-            return LlvmComputedOps.emitHashedStructOp(&ir, &bst, &cpool, syms, opH: opH2, opCode: opCode, first: (op == 50 || op == 46) ? r : l, second: (op == 50 || op == 46) ? l : r, negate: LlvmExprP1.isNegatedStructOp(op))
+            let podV: LlvmVal = LlvmComputedOps.tryEmitOpportunisticPodEq(syms, ownerPref: pref, opH: opH2, op: op, l: l, r: r, &ir, &bst)
+            return podV.ty.id != 0 ? podV : LlvmComputedOps.emitHashedStructOp(&ir, &bst, &cpool, syms, opH: opH2, opCode: opCode, first: (op == 50 || op == 46) ? r : l, second: (op == 50 || op == 46) ? l : r, negate: LlvmExprP1.isNegatedStructOp(op))
         }
         bst[31] +%= (bst.count >= 32 ? 1 : 0)
         LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0)
@@ -214,6 +213,10 @@ pub struct LlvmExprP2 {
         let cl: LlvmVal = LlvmExprP2.coerceStructOperand(src, tokens, syms, val: l, ownerToken: otok, &ir, &bst, &cpool)
         let cr: LlvmVal = LlvmExprP2.coerceStructOperand(src, tokens, syms, val: r, ownerToken: otok, &ir, &bst, &cpool)
         let opH: u64 = SemaTable.opMethodHash(src, tokens, ownerToken: otok, opCode: opCode)
+        let podEq: LlvmVal = LlvmComputedOps.tryEmitOpportunisticPodEq(syms, ownerPref: SemaTable.ownerPrefixHash(src, tokens, ownerToken: otok), opH: opH, op: op, l: cl, r: cr, &ir, &bst)
+        if podEq.ty.id != 0 {
+            return podEq
+        }
         let retTy: LlvmTy = LlvmExprP2.structOpReturnType(syms, symCount: bst[25], h: opH, opCode: opCode)
         let first: LlvmVal = LlvmExprP2.coerceOpRecv(syms, bst, opH: opH, (op == 50 || op == 46) ? cr : cl, &ir, &bst)
         let second: LlvmVal = (op == 50 || op == 46) ? cl : cr
@@ -227,16 +230,12 @@ pub struct LlvmExprP2 {
         if !LlvmExprP1.isNegatedStructOp(op) {
             return res
         }
-        let bres: LlvmVal = LlvmBuilder.coerce(&ir, &bst, res, to: LlvmTy.i1())
-        LlvmBuilder.binop(&ir, &bst, LlvmOp.bitXor(), bres, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 1))
+        LlvmBuilder.binop(&ir, &bst, LlvmOp.bitXor(), LlvmBuilder.coerce(&ir, &bst, res, to: LlvmTy.i1()), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 1))
     }
 
     /// Returns `true` when `node` is the identifier `nil`.
     pub static fun isNilIdentNode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> bool {
-        if node == 0 || AstArena.nodeKind(ast, node) != AstKind.ident() {
-            return false
-        }
-        let ti = AstArena.nodeToken(ast, node) as usize
+        let ti = (node != 0 && AstArena.nodeKind(ast, node) == AstKind.ident()) ? (AstArena.nodeToken(ast, node) as usize) : tokens.count
         ti < tokens.count && AstArena.tokenMatches(src, tokens[ti], b"nil")
     }
 

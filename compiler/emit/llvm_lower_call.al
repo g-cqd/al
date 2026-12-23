@@ -8,6 +8,7 @@ use compiler.ast.arena
 use compiler.ast.parse_expr
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_collections
+use compiler.emit.llvm_computed
 use compiler.emit.llvm_expr_emit
 use compiler.emit.llvm_expr_emit2
 use compiler.emit.llvm_expr_p1
@@ -101,7 +102,7 @@ pub struct LlvmCallLower {
 
     private static fun lowerInstancePostRecv(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, _ lvars: Span<u64>, sv: LlvmVal, node: u32,
+        _ syms: Span<u64>, _ lvars: Span<u64>, callMeta: inout Span<u32>, sv: LlvmVal, node: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let callee: u32 = AstArena.nodeA(ast, node)
@@ -109,6 +110,19 @@ pub struct LlvmCallLower {
         let nameToken: u32 = AstArena.nodeToken(ast, callee)
         let argOff = AstArena.nodeB(ast, node) as usize
         let argc = AstArena.nodeAux(ast, node) as usize
+        var meta = Span<u32>(stack: 1)
+        let oppK: u32 = LlvmComputedOps.classifyOpportunisticCall(src, tokens, syms, bst, symIdx: callMeta[0], mtok: nameToken, argc: argc, recvPref: LlvmExprP1.inferMemberBasePrefix(src, tokens, ast, extra, syms, lvars, bst, recvN: recvN, depth: 0), &meta)
+        if oppK == 1 {
+            callMeta[17] = 1
+            return LlvmExprP1.lowerObjectField(src, tokens, ast, extra, syms, lvars, sv, baseN: recvN, btok: AstArena.nodeToken(ast, recvN), mtok: nameToken, &ir, &bst)
+        }
+        if oppK == 2 && argOff < extra.count {
+            let hn: u32 = AstArena.nodeA(ast, extra[argOff])
+            let hp: LlvmVal = AstArena.nodeKind(ast, hn) == AstKind.ident()
+            ? LlvmVal(reg: LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, hn), lvars, bst).reg & 0xFFFF, ty: LlvmTy.pointerType())
+            : LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, hn, &ir, &bst, &cpool)
+            return LlvmComputedOps.emitOpportunisticPodHash(hasherPtr: hp, val: sv, wordCount: meta[0], &ir, &bst, &cpool)
+        }
         if LlvmCollections.isPrimHashCall(src, tokens, sv: sv, nameToken: nameToken, argc: argc) && argOff < extra.count {
             let hn: u32 = AstArena.nodeA(ast, extra[argOff])
             let hp: LlvmVal = AstArena.nodeKind(ast, hn) == AstKind.ident()
@@ -163,7 +177,7 @@ pub struct LlvmCallLower {
             return LlvmExprEmit.emitAtomicMethod(ptrReg: aInfo[1], isA32: aInfo[2] != 0, synthTok: aInfo[0], pk[0..4], pk[4..8], argc: rn, &ir, &bst, &cpool)
         }
         let sv: LlvmVal = LlvmExprLower.lowerReceiverVal(src, tokens, ast, extra, syms, lvars, symbolIndex: callMeta[0], recvN: recvN, &callMeta, &ir, &bst, &cpool)
-        LlvmCallLower.lowerInstancePostRecv(src, tokens, ast, extra, syms, lvars, sv: sv, node: node, &ir, &bst, &cpool)
+        LlvmCallLower.lowerInstancePostRecv(src, tokens, ast, extra, syms, lvars, &callMeta, sv: sv, node: node, &ir, &bst, &cpool)
     }
 
     private static fun lowerSpecialCallTail(
@@ -299,7 +313,7 @@ pub struct LlvmCallLower {
             if sv.reg == 0xFFFF_FFFF && sv.ty.id == 0 {
                 return LlvmVal(reg: 0, ty: LlvmTy.voidType())
             }
-            if LlvmExprP5.wasHandledByInstanceDispatch(src, tokens, sv: sv, rtk: rtk, symbolIndex: tgt[1], ownerToken: tgt[0], nameToken: nameToken) {
+            if cm[17] != 0 || LlvmExprP5.wasHandledByInstanceDispatch(src, tokens, sv: sv, rtk: rtk, symbolIndex: tgt[1], ownerToken: tgt[0], nameToken: nameToken) {
                 return sv
             }
             ar[0] = sv.reg

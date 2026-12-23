@@ -7,6 +7,7 @@
 proven mod compiler.emit.llvm_computed
 
 use compiler.abi.wire
+use compiler.ast.arena
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
@@ -160,6 +161,89 @@ pub struct LlvmComputedOps {
         let ot: u32 = sameFile ? SemaTable.symbolOwnerToken(syms, epSym) : 0xFFFF_FFFF
         let pref: u64 = (epSym != 0xFFFF_FFFF && !sameFile) ? SemaTable.symbolPackedWord(syms, epSym) : 0
         LlvmComputedOps.pushExpectedOwner(ownerTok: ot, ownerPref: pref, &saved, &bst)
+    }
+
+    /// Emits branchless word-wise bitwise equality (`xor`/`or`/`icmp eq/ne`) for a 1..8 word POD struct (ZERO branches, ZERO call!).
+    pub static fun emitBranchlessPodEq(
+        l: LlvmVal, r: LlvmVal, wordCount: u32, negate: bool, ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        let lv: LlvmVal = l.ty.id == 6 ? LlvmBuilder.load(&ir, &bst, l, LlvmTy.userObject()) : l
+        let rv: LlvmVal = r.ty.id == 6 ? LlvmBuilder.load(&ir, &bst, r, LlvmTy.userObject()) : r
+        let cmpOp: LlvmOp = negate ? LlvmOp.icmpNotEquals() : LlvmOp.icmpEquals()
+        if wordCount <= 1 {
+            let l0: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, lv, fieldIndex: 0, fieldType: LlvmTy.i64())
+            let r0: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, rv, fieldIndex: 0, fieldType: LlvmTy.i64())
+            return LlvmBuilder.icmp(&ir, &bst, cmpOp, l0, r0)
+        }
+        var acc: LlvmVal = LlvmBuilder.binop(
+            &ir, &bst, LlvmOp.bitXor(),
+            LlvmObjOps.objectGet(&ir, &bst, lv, fieldIndex: 0, fieldType: LlvmTy.i64()),
+            LlvmObjOps.objectGet(&ir, &bst, rv, fieldIndex: 0, fieldType: LlvmTy.i64())
+        )
+        let lim = (wordCount <= 8 ? wordCount : 8) as usize
+        for k in 1..lim {
+            let diff: LlvmVal = LlvmBuilder.binop(
+                &ir, &bst, LlvmOp.bitXor(),
+                LlvmObjOps.objectGet(&ir, &bst, lv, fieldIndex: k as u32, fieldType: LlvmTy.i64()),
+                LlvmObjOps.objectGet(&ir, &bst, rv, fieldIndex: k as u32, fieldType: LlvmTy.i64())
+            )
+            acc = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr(), acc, diff)
+        }
+        LlvmBuilder.icmp(&ir, &bst, cmpOp, acc, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0))
+    }
+
+    /// Opportunistically emits branchless POD `==`/`!=` ONLY when no manual `operator ==` exists (`opSym == 0xFFFF_FFFF`)
+    /// and the struct carries `Wire.symPodEqHashBit()` (non-secret, non-linear, 1..8 scalar words).
+    pub static fun tryEmitOpportunisticPodEq(
+        _ syms: Span<u64>, ownerPref: u64, opH: u64, op: u32, l: LlvmVal, r: LlvmVal,
+        ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        if (op != 48 && op != 49) || ownerPref == 0 || SemaTable.lookup(syms, symbolCount: bst[25], opH) != 0xFFFF_FFFF {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        let w: u32 = SemaTable.podWordCountByPrefix(syms, symCount: bst[25], ownerPrefHash: ownerPref)
+        w >= 1 ? LlvmComputedOps.emitBranchlessPodEq(l: l, r: r, wordCount: w, negate: op == 49, &ir, &bst) : LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
+    /// Opportunistically hashes a 1..8 word POD struct directly from registers via `Hasher.combineU64` (zero 512B stack spill!).
+    pub static fun emitOpportunisticPodHash(
+        hasherPtr: LlvmVal, val: LlvmVal, wordCount: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let obj: LlvmVal = val.ty.id == 6 ? LlvmBuilder.load(&ir, &bst, val, LlvmTy.userObject()) : val
+        var ar = Span<u32>(stack: 2)
+        var at = Span<u32>(stack: 2)
+        ar[0] = hasherPtr.reg
+        at[0] = LlvmTy.pointerType().id
+        at[1] = LlvmTy.i64().id
+        let lim = (wordCount <= 8 ? wordCount : 8) as usize
+        for k in 0..lim {
+            let wk: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, obj, fieldIndex: k as u32, fieldType: LlvmTy.i64())
+            ar[1] = wk.reg
+            let _h: LlvmVal = LlvmComputedOps.hashedCall(&ir, &bst, &cpool, key: 0x613C_7EDF_CDBB_28CA, ar, at, argc: 2, returnType: LlvmTy.voidType())
+        }
+        LlvmVal(reg: 0xFFFF_FFFF, ty: LlvmTy.voidType())
+    }
+
+    /// Classifies an unresolved or field-only instance call (`entity.id()` -> `1`, `pod.hash(into: &h)` -> `2`, else `0`).
+    /// Always returns `0` when a real manual/explicit method symbol exists (`symIdx != 0xFFFF_FFFF && (flags & 0x40) == 0`).
+    pub static fun classifyOpportunisticCall(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, _ bst: Span<u32>,
+        symIdx: u32, mtok: u32, argc: usize, recvPref: u64, meta: inout Span<u32>
+    ) -> u32 {
+        if (symIdx != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, symIdx) & 0x40) == 0) || recvPref == 0 || (mtok as usize) >= tokens.count {
+            return 0
+        }
+        if argc == 0 && AstArena.tokenIsWord(src, tokens[mtok as usize], 0x6469, len: 2) {
+            let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHashFromPrefix(recvPref, src, tokens, nameToken: mtok))
+            return (fs != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, fs) & 0x40) != 0) ? 1 : 0
+        }
+        if argc == 1 && AstArena.tokenIsWord(src, tokens[mtok as usize], 0x68736168, len: 4) {
+            let w: u32 = SemaTable.podWordCountByPrefix(syms, symCount: bst[25], ownerPrefHash: recvPref)
+            meta[0] = w
+            return w >= 1 ? 2 : 0
+        }
+        0
     }
 
     /// Zero-cost `==` / `!=` comparison on single-word nominal IR types (`LlvmTy` / `LlvmOp`); returns void if inapplicable.

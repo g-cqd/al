@@ -62,6 +62,12 @@ pub struct Wire {
     pub static fun symRegThrowsBit() -> u64 { 57 }
     /// Symbol table word 9, bits 58..60: compact register struct return word count (`1..4` -> `%al_obj1..4`, `0` -> `%al_obj`).
     pub static fun symCompactRetShift() -> u64 { 58 }
+    /// Symbol table word 9, bit 61: struct is eligible for opportunistic branchless POD `Equatable` & inline `Hashable` (non-linear, non-secret, 1..8 integer/bool/enum words).
+    pub static fun symPodEqHashBit() -> u64 { 61 }
+    /// Symbol table word 9, bit 62: struct is inferred or explicitly `Sendable` (no raw `*T` pointers, no borrowed `Span<T>`, non-linear unless explicit).
+    pub static fun symSendableBit() -> u64 { 62 }
+    /// Symbol table word 9, bit 63: struct is inferred or explicitly `Identifiable` (has stored `id` field or explicit `: Identifiable`).
+    pub static fun symIdentifiableBit() -> u64 { 63 }
 
     /// A hashed callee is an owner-token word whose high half is this tag and whose low half is the low 16 bits of its key.
     pub static fun calleeTag() -> u32 { 0xFFFE_0000 }

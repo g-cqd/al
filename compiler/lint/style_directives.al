@@ -25,11 +25,14 @@ use compiler.lint.format_helpers
 
 /// Pure-`al` unified `// style:...` directive parser (`AlStyleDirectives`) shared by `AlFormatter` and `AlStyleLinter`.
 pub struct AlStyleDirectives {
-    /// Returns the bitmask for a rule code (`0` = format, `1..15` = lint rule codes, `17` = missing_doc_comment).
+    /// Returns the bitmask for a rule code (`0` = format, `1..15` = lint rules, `17` = missing_doc_comment, `18` = redundant_protocol_derive).
     pub static fun ruleBit(_ code: u32) -> u32
     spec { effects no_alloc, no_recursion } {
         if code == 17 {
             return 1 << 17
+        }
+        if code == 18 {
+            return 1 << 21
         }
         code < 16 ? (1 << code) : 0
     }
@@ -163,6 +166,9 @@ pub struct AlStyleDirectives {
         }
         if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "naming_convention", len: 17) {
             return 1048576
+        }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "redundant_protocol_derive", len: 25) {
+            return 2097152
         }
         0
     }
@@ -353,19 +359,19 @@ pub struct AlStyleDirectives {
         effects no_alloc, no_recursion
         requires offset <= 64 && offset + 2 <= st.count
     } {
-        let prevNextDis = (st[offset + 1] & 0x3_FFFF) as u32
-        let prevNextEn = ((st[offset + 1] >> 24) & 0x3_FFFF) as u32
+        let prevNextDis = (st[offset + 1] & 0x3F_FFFF) as u32
+        let prevNextEn = ((st[offset + 1] >> 24) & 0x3F_FFFF) as u32
         st[offset + 1] = 0
-        var active = (st[offset] & 0x3_FFFF) as u32
+        var active = (st[offset] & 0x3F_FFFF) as u32
         let action = ((packed >> 32) & 0xFF) as u32
-        let mask = (packed & 0x3_FFFF) as u32
+        let mask = (packed & 0x3F_FFFF) as u32
         var thisDis: u32 = 0
         var thisEn: u32 = 0
         if action == 1 || action == 5 {
             active |= mask
         }
         else if action == 2 {
-            active &= (0x3_FFFF ^ mask)
+            active &= (0x3F_FFFF ^ mask)
         }
         else if action == 3 {
             st[offset + 1] = mask as usize
@@ -381,23 +387,23 @@ pub struct AlStyleDirectives {
         }
         st[offset] = active as usize
         let combined: u32 = active | prevNextDis | thisDis
-        combined & (0x3_FFFF ^ (prevNextEn | thisEn))
+        combined & (0x23_FFFF ^ (prevNextEn | thisEn))
     }
 
     /// Parses and applies any `// style:...` directive in `src[cmtAt..hi)` directly to `st[offset..offset+2)`,
-    /// returning the effective disable bitmask (bits 0..17, excluding bit 16) plus bit 16 (`0x1_0000`) when a
+    /// returning the effective disable bitmask (bits 0..17 & 21, excluding bit 16) plus bit 16 (`0x1_0000`) when a
     /// directive lacks a `-- <reason>` explanation (enforced in `--strict` mode).
     pub static fun parseAndStep(_ src: Span<u8>, from cmtAt: usize, to hi: usize, isTrailing: bool, st: inout Span<usize>, offset: usize) -> u32
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && cmtAt <= hi && hi <= src.count && offset <= 64 && offset + 2 <= st.count
-        ensures result <= 0x3_FFFF
+        ensures result <= 0x23_FFFF
     } {
         let packed: u64 = cmtAt < hi ? AlStyleDirectives.parseComment(src, from: cmtAt, to: hi, isTrailing: isTrailing) : 0
         let action = ((packed >> 32) & 0xFF) as u32
         let hasReason: bool = ((packed >> 40) & 1) != 0
         let missingReason: u32 = (action == 1 || action == 3 || action == 4 || action == 5) && !hasReason ? 0x1_0000 : 0
-        (AlStyleDirectives.stepLineDirectivesAt(packed, &st, offset: offset) & 0x2_FFFF) | missingReason
+        (AlStyleDirectives.stepLineDirectivesAt(packed, &st, offset: offset) & 0x22_FFFF) | missingReason
     }
 }
 

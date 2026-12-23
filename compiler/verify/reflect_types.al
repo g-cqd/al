@@ -7,6 +7,7 @@
 proven mod compiler.verify.reflect_types
 
 use compiler.emit.synth_core
+use compiler.verify.reflect_traits
 
 /// Stateless cross-module compile-time type-kind, field, and enum-case reflection helper.
 pub struct ReflectTypes {
@@ -406,7 +407,7 @@ pub struct ReflectTypes {
             matched[0] = 1
             return ReflectTypes.evalKindPredIn(src, uni, lo: lo, hi: hi, pref: 20, wantKind: 9)
         }
-        false
+        ReflectTraits.evalTraitPredIn(src, uni, lo: lo, hi: hi, &matched)
     }
 
     /// Single-buffer compatibility wrapper for `evalObjectPredIn`.

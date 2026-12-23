@@ -231,6 +231,7 @@ pub struct AlStyleIO {
             case 15 { "todo_comment" }
             case 16 { "directive_missing_reason" }
             case 17 { "missing_doc_comment" }
+            case 18 { "redundant_protocol_derive" }
             default { "style" }
         }
     }

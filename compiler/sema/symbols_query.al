@@ -254,6 +254,29 @@ pub struct SemaQuery {
         SemaQuery.compactObjTyByPrefix(syms, symCount: symCount, ownerPrefHash: pref)
     }
 
+    /// Returns the flattened word count (`1..8`) iff the struct with `ownerPrefHash` is opportunistic POD `Equatable`/`Hashable`-eligible (bit 61), else `0`.
+    pub static fun podWordCountByPrefix(_ syms: Span<u64>, symCount: u32, ownerPrefHash: u64) -> u32 {
+        if ownerPrefHash == 0 || symCount == 0 {
+            return 0
+        }
+        let stride: usize = SemaMeta.symStride(syms)
+        if stride < 10 {
+            return 0
+        }
+        let slots: usize = syms.count / stride
+        for i in 0..slots {
+            let b: usize = i *% stride
+            if syms[b] != 0 && SemaMeta.metadataFlags(syms[b +% 1]) == 0x20 && syms[b +% 8] == ownerPrefHash {
+                if ((syms[b +% 9] >> Wire.symPodEqHashBit()) & 1) == 0 {
+                    return 0
+                }
+                let w = (syms[b +% 5] & 0xFFFF_FFFF) as u32
+                return (w >= 1 && w <= 8) ? w : 0
+            }
+        }
+        0
+    }
+
     /// Returns `true` iff symbol `symbolIndex` is a computed-property getter (`var name: T { ... }`).
     pub static fun symbolIsComputedGetter(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
         let stride: usize = SemaMeta.symStride(syms)

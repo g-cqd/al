@@ -157,7 +157,7 @@ pub struct SemaIndex {
         }
     }
 
-    private static fun finalizeStructEntry(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, stateNode: u32, stateToken: u32, wordOff: u32, packedOffs: u64, packedWids: u64, defFields: u32, sh: u64, syms: inout Span<u64>, symCount: u32) {
+    private static fun finalizeStructEntry(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, stateNode: u32, stateToken: u32, wordOff: u32, packedOffs: u64, packedWids: u64, metaBits: u32, sh: u64, syms: inout Span<u64>, symCount: u32) {
         let stride: usize = SemaMeta.symStride(syms)
         let sidx: u32 = stride >= 10 ? SemaMeta.lookup(syms, symbolCount: symCount, sh) : 0xFFFF_FFFF
         if sidx == 0xFFFF_FFFF {
@@ -172,16 +172,14 @@ pub struct SemaIndex {
         SemaProto.stampStructPrefixHash(src, tokens, ast, stateNode: stateNode, stateToken: stateToken, sidx: sidx, stride: stride, &syms)
         let sAux: u32 = AstArena.nodeAux(ast, stateNode)
         if sb +% 9 < syms.count {
-            if defFields > 0 {
-                syms[sb +% 9] = syms[sb +% 9] | (((defFields & 0xFF) as u64) << 48)
-            }
+            let defFields: u32 = metaBits & 0xFF
+            var w9: u64 = syms[sb +% 9] | (defFields > 0 ? ((defFields as u64) << 48) : 0)
             if (sAux & Wire.structLinearFlag()) != 0 {
-                syms[sb +% 9] = syms[sb +% 9] | ((1 as u64) << Wire.symLinearTypeBit())
+                w9 = w9 | ((1 as u64) << Wire.symLinearTypeBit())
                 SemaIndex.markLinearRelease(src, tokens, stateToken: stateToken, symCount: symCount, stride: stride, &syms)
             }
-            if (sAux & Wire.structLocalFlag()) != 0 {
-                syms[sb +% 9] = syms[sb +% 9] | ((1 as u64) << Wire.symLocalTypeBit())
-            }
+            w9 = w9 | ((sAux & Wire.structLocalFlag()) != 0 ? ((1 as u64) << Wire.symLocalTypeBit()) : 0)
+            syms[sb +% 9] = SemaProto.stampStructTraitBits(sAux: sAux, wordOff: wordOff, metaBits: metaBits, w9: w9)
         }
     }
 
@@ -213,6 +211,9 @@ pub struct SemaIndex {
         var packedFtys: u64 = 0
         var packedOffs: u64 = 0
         var packedWids: u64 = 0
+        var tFlags = Span<u32>(stack: 3)
+        tFlags[0] = 1
+        tFlags[1] = 1
         for j in 0..mCount {
             if mOffset +% j >= extra.count {
                 break
@@ -226,6 +227,7 @@ pub struct SemaIndex {
                 let ftn: u32 = AstArena.nodeA(ast, m)
                 let fty: u32 = SemaMeta.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolState[0], ftn)
                 let fw: u32 = SemaIndex.fieldWordWidth(src, tokens, ast, syms, symCount: symbolState[0], typeNode: ftn, fty: fty)
+                SemaProto.updateFieldTraitFlags(src, tokens, ast, ftok: ftok, fty: fty, ftn: ftn, &tFlags)
                 if fidx < 8 {
                     let sh: u64 = ((fidx *% 8) as u64)
                     packedFtys = packedFtys | (((fty & 0xFF) as u64) << sh)
@@ -244,9 +246,10 @@ pub struct SemaIndex {
         }
         SemaIndex.registerProtoDefaults(src, tokens, ast, extra, moduleRoot: moduleRoot, stateNode: stateNode, stateToken: stateToken, fileIdentifier: fileIdentifier, &syms, &symbolState)
         let sh: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: stateToken)
+        let metaBits: u32 = SemaProto.packStructMetaBits(defFields: defFields, fidx: fidx, tFlags)
         if fidx > 0 || SemaMeta.lookup(syms, symbolCount: symbolState[0], sh) == 0xFFFF_FFFF {
             SemaDefaults.registerEntry(sh, returnType: SemaTy.typeUser(), parameterCount: fidx, flags: 0x20, fileIdentifier: fileIdentifier, ownerToken: stateToken, node: stateNode, nameToken: stateToken, packed: packedFtys, &syms, &symbolState)
-            SemaIndex.finalizeStructEntry(src, tokens, ast, stateNode: stateNode, stateToken: stateToken, wordOff: wordOff, packedOffs: packedOffs, packedWids: packedWids, defFields: defFields, sh: sh, &syms, symCount: symbolState[0])
+            SemaIndex.finalizeStructEntry(src, tokens, ast, stateNode: stateNode, stateToken: stateToken, wordOff: wordOff, packedOffs: packedOffs, packedWids: packedWids, metaBits: metaBits, sh: sh, &syms, symCount: symbolState[0])
         }
     }
 

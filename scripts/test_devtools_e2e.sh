@@ -1214,6 +1214,36 @@ else
 fi
 }
 
+run_test_40() {
+    local TMP="$BASE_TMP/t_40"
+    local RES_FILE="$BASE_TMP/res_40.txt"
+    mkdir -p "$TMP"
+# 40. Phase 42: Opportunistic inferred Equatable (branchless POD xor/or IR), Hashable, Identifiable, Sendable, manual override precedence, CT-6 secret firewall & AlStyleLinter redundant_protocol_derive (code 18)
+SH52="$ROOT/compiler/tests/sh52_phase42_opportunistic_conformances.al"
+cat > "$TMP/ct6_secret_eq.al" <<'AL'
+mod ct6_secret_eq
+pub struct SecretKeyBox {
+    pub let key: secret u64
+}
+pub fun badEq(_ a: SecretKeyBox, _ b: SecretKeyBox) -> bool { a == b }
+AL
+if out_p42="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH52" 2>&1)" \
+    && printf '%s' "$out_p42" | grep -q "al-pure-tests: 1/1" \
+    && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH52" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$SH52" -o "$TMP/sh52.ll" >/dev/null 2>&1) \
+    && ir_eq="$(awk '/define.*gridPosEqBranchless/,/^}/' "$TMP/sh52.ll")" \
+    && printf '%s' "$ir_eq" | grep -q "xor i64" \
+    && printf '%s' "$ir_eq" | grep -q "or i64" \
+    && ! printf '%s' "$ir_eq" | grep -q "call " \
+    && ! (cd "$ROOT" && "$AL_BIN" build --auto "$TMP/ct6_secret_eq.al" -o "$TMP/ct6_secret_eq.bin" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/verify/reflect_traits.al" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/lint/style_linter.al" >/dev/null 2>&1); then
+    ok "40. Phase 42 (opportunistic Equatable branchless POD IR, Hashable, Identifiable, Sendable, manual overrides, CT-6 firewall, style rule 18) passes live!"
+else
+    fail "40. Phase 42 failed: sh52=$out_p42"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -1298,7 +1328,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -1342,7 +1372,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 39); do
+for tid in $(seq 1 40); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -1360,4 +1390,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 39 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 40 ]]
