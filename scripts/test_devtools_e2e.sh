@@ -684,6 +684,36 @@ else
     fail "24. Phase 26 failed: sh39=$out_p26 cdll=${out_cdll:-}"
 fi
 
+# 25. Phase 27: *T typed-pointer sugar (.rawPtr, *p, (p as *u8)[i]) + ISO C11 emit-c -Wall -Wextra -Werror
+cat > "$TMP/p27_ptr.al" <<'AL'
+mod p27_ptr
+pub fun sumViaPtr(_ s: Span<u8>) -> u64 {
+    let p: *u8 = s.rawPtr
+    let addr: u64 = p as u64
+    let p2: *u8 = addr as *u8
+    var acc: u64 = 0
+    for i in 0..s.count {
+        acc +%= p2[i] as u64
+    }
+    let first: u8 = *p2
+    acc +% (first as u64)
+}
+suite "p27_ptr" {
+    test "typed pointer sugar" {
+        let xs: Span<u8> = [10, 20, 12]
+        expect(sumViaPtr(xs) == 52)
+    }
+}
+AL
+if out_p27="$(cd "$ROOT" && "$AL_BIN" test --auto "$TMP/p27_ptr.al" 2>&1)" \
+    && printf '%s' "$out_p27" | grep -q "al-pure-tests: 1/1" \
+    && (cd "$ROOT" && "$AL_BIN" emit-c "$TMP/p27_ptr.al" -o "$TMP/p27_ptr.c" >/dev/null 2>&1) \
+    && cc -std=c11 -Wall -Wextra -Werror -c "$TMP/p27_ptr.c" -o "$TMP/p27_ptr.o" >/dev/null 2>&1; then
+    ok "25. Phase 27 (*T typed-pointer sugar + emit-c -std=c11 -Wall -Wextra -Werror) passes live!"
+else
+    fail "25. Phase 27 failed: test=$out_p27"
+fi
+
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]
