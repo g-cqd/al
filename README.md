@@ -78,15 +78,16 @@ bash seed/bootstrap.sh build/al            # Reproducible Stage-1 == Stage-2 boo
 ./build/al bench-suite self --rounds 11 --min-ms 20 --md
 ```
 
-### Standard Library Highlights (`std/` — 387 modules, 100% `proven mod`)
+### Standard Library Highlights (`std/` — 439 modules, 100% `proven mod`)
 
 | Domain | Modules & Highlights |
 | --- | --- |
-| **Core & Collections** | `Span<T>`, `Array<T>`, `Deque<T>`, SwissTable `Dictionary<K, V>` & `Set<T>`, `OrderedSet`/`OrderedDictionary`, `BitSet256`, 4-ary `MinHeap`/`MinMaxHeap`, 128 B `BTreeMap`/`BTreeSet`, zero-copy `VerifiedView` |
+| **Core & Collections** | `Span<T>`, `Array<T>`, `Deque<T>`, SwissTable `Dictionary<K, V>` & `Set<T>`, `OrderedSet`/`OrderedDictionary`, `BitSet256`, 4-ary `MinHeap`/`MinMaxHeap`, 128 B `BTreeMap`/`BTreeSet`, zero-copy `VerifiedView`, `Mmap` |
 | **Cryptography (`effects constant_time`)** | `SHA-256` (ARMv8 SHA2), `BLAKE2b`, `ChaCha20-Poly1305`, `AES-GCM`, `X25519`, `Argon2`, `ML-KEM-768`, `ConstantTime` wipe/select/barrier |
 | **Networking & HTTP** | POSIX sockets, `kqueue`/`io_uring`, HTTP/1.1, HTTP/2 + HPACK, HTTP/3 + QPACK, QUIC v1, TLS 1.3, WebSocket, SSE |
 | **Encodings & Text** | Strict RFC 8259 JSON (+ Pointer/Patch/Path/Schema/SIMD), Protobuf (+ ProtoJSON & schema), TOML, YAML, KDL, CSV, Base64, UTF-8, `String`/`StringBuilder` |
 | **Concurrency, OS & Tooling** | `actor`, `async`/`await`, `async let`, `TaskGroup`, `for await`, `Atomic<T>`, `Mutex`/`Semaphore`, `Process`/`ProcessPipeline`, `al-bench` (`std/bench/`), formal proof kernels (`std/formal/`) |
+| **Verified ML & Quantization (`std/ml/`)** | Transformer & Hugging Face config/tokenizer/loader, Safetensors & GGUF, GGML `Q4_K`/`Q6_K`, MLX 4-bit affine, KIVI-4/2 KV cache, RoPE, FP16/BF16, and verified DRY/top-p/top-k samplers |
 | **Graphics & UI** | `ColorRGB`/`OKLCH`, vector/font rasterizer, SDF, Metal/Window bridges, reactive `ObservationRegistrar` (`@derive(Observable)`) |
 
 Browse the full [Language Book](https://g-cqd.github.io/al/book/01-get-started/), [Standard Library API](https://g-cqd.github.io/al/api/), and [CLI & Language Reference](https://g-cqd.github.io/al/reference/01-cli-reference/).
@@ -99,9 +100,9 @@ Browse the full [Language Book](https://g-cqd.github.io/al/book/01-get-started/)
 
 | Directory | Role |
 | --- | --- |
-| `compiler/` | 100% pure-`al` self-hosting compiler (`219` files across `lexer/`, `ast/`, `parser/`, `sema/`, `semir/`, `verify/`, `emit/`, `lint/`, `driver/`). Every file is `<= 500` lines with `0` lint violations. |
-| `seed/` | Reproducible timestamp-free ANSI C11 seed (`al_seed.c.gz`, `336 KB`, pinned in `al_seed.sha256`), `bootstrap.sh`, and 3-compiler Wheeler DDC (`verify_ddc.sh`). |
-| `std/` | Pure-`al` standard library (`387` files, all `<= 500` lines), including `std/bench/` (`al-bench`) and `std/formal/` (CDCL, LRAT, RUP, MLTT kernel, `QF_ABV` SMT, RC11 weak memory). |
+| `compiler/` | 100% pure-`al` self-hosting compiler (`243` files across `lexer/`, `ast/`, `parser/`, `sema/`, `semir/`, `verify/`, `emit/`, `lint/`, `driver/`). Every file is `<= 500` lines with `0` lint violations. |
+| `seed/` | Reproducible timestamp-free ANSI C11 seed (`al_seed.c.gz`, pinned in `al_seed.sha256`), `bootstrap.sh`, and 3-compiler Wheeler DDC (`verify_ddc.sh`). |
+| `std/` | Pure-`al` standard library (`439` files, all `<= 500` lines), including `std/bench/` (`al-bench`), `std/ml/` (verified Transformer & quantization), and `std/formal/` (CDCL, 10 GiB streaming LRAT+RAT, RUP, MLTT kernel, `QF_ABV` SMT, TLA+ liveness, RC11 weak memory). |
 | `al_tests/` & `conformance/` | Regression & stdlib test suite (`al_tests/run_all.sh`) and 100% pure-`al` RFC/wire conformance gate (`conformance/run-all.sh`, 21/21). |
 | `Benchmarks/` | Cross-language real-world suite (`Benchmarks/cross_lang/`), NEON/crypto kernels (`Benchmarks/kernels.al`), and IDA* Taquin benchmarks. |
 | `editors/` | VS Code (`editors/vscode-al/`) and Zed (`editors/zed-al/`) language extensions backed by `al lsp`. |
