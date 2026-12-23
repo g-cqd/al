@@ -337,6 +337,55 @@ pub struct SendableCheck {
         errs
     }
 
+    /// Returns `true` iff type AST node `typeNode` cannot cross an `actor` isolation boundary
+    /// (raw `*T` pointer, borrowed `Span<T>`, or non-`Sendable` / `~Sendable` / nested non-`Sendable` struct).
+    pub static fun isTypeNonSendable(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, typeNode: u32
+    ) -> bool {
+        if typeNode == 0 {
+            return false
+        }
+        if (AstArena.nodeAux(ast, typeNode) & 128) != 0 {
+            return true
+        }
+        let tt: u32 = AstArena.nodeToken(ast, typeNode)
+        if (tt as usize) < tokens.count && AstArena.tokenMatches(src, tokens[tt as usize], b"Span") {
+            return true
+        }
+        let p: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: tt)
+        p != 0 && SemaTable.isNonSendableStructByPrefix(syms, symCount: symCount, ownerPrefHash: p)
+    }
+
+    /// Verifies that a non-`private` method on an `actor` only accepts and returns `Sendable` types.
+    pub static fun checkActorMethod(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, symbolCount: u32, functionNode: u32
+    ) -> u32 {
+        let fAux: u32 = AstArena.nodeAux(ast, functionNode)
+        if (fAux & 8) != 0 || (fAux & 16) != 0 {
+            return 0
+        }
+        let mOff = AstArena.nodeA(ast, functionNode) as usize
+        if mOff +% 2 >= extra.count {
+            return 0
+        }
+        var errs: u32 = 0
+        let pOff = extra[mOff] as usize
+        let pCnt = extra[mOff +% 1] as usize
+        for i in 0..pCnt {
+            if pOff +% i < extra.count {
+                let ptn: u32 = AstArena.nodeA(ast, extra[pOff +% i])
+                if SendableCheck.isTypeNonSendable(src, tokens, ast, syms, symCount: symbolCount, typeNode: ptn) {
+                    errs +%= 1
+                }
+            }
+        }
+        if SendableCheck.isTypeNonSendable(src, tokens, ast, syms, symCount: symbolCount, typeNode: extra[mOff +% 2]) {
+            errs +%= 1
+        }
+        errs
+    }
+
     /// Verifies that all variables captured across `async let` / `TaskGroup.run` in `functionNode` are `Sendable`.
     pub static fun checkFunction(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,

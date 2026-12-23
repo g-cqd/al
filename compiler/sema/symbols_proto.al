@@ -358,12 +358,13 @@ pub struct SemaProto {
         | (tFlags[3] == 2 ? 0x1000 : 0)
     }
 
-    /// Stamps opportunistic `POD Eq/Hash` (bit 61), `Sendable` (bit 62, honoring explicit `: Sendable`/`~Sendable`), and `Identifiable` (bit 63) bits into word 9.
+    /// Stamps opportunistic `POD Eq/Hash` (bit 61), `Sendable` (bit 62, honoring `actor`, `: Sendable`, `~Sendable`), and `Identifiable` (bit 63) bits into word 9.
     pub static fun stampStructTraitBits(sAux: u32, wordOff: u32, metaBits: u32, w9: u64) -> u64 {
         let nonRes: bool = (sAux & (Wire.structLinearFlag() | Wire.structLocalFlag() | Wire.structGenericFlag())) == 0
         let nonLinLoc: bool = (sAux & (Wire.structLinearFlag() | Wire.structLocalFlag())) == 0
-        let podBit: u64 = (nonRes && wordOff >= 1 && wordOff <= 8 && (metaBits & 0x100) != 0) ? ((1 as u64) << Wire.symPodEqHashBit()) : 0
-        let isSend: bool = (metaBits & 0x1000) == 0 && (((metaBits & 0x800) != 0) || (nonLinLoc && (metaBits & 0x200) != 0))
+        let isActor: bool = (sAux & Wire.structActorFlag()) != 0
+        let podBit: u64 = (nonRes && !isActor && wordOff >= 1 && wordOff <= 8 && (metaBits & 0x100) != 0) ? ((1 as u64) << Wire.symPodEqHashBit()) : 0
+        let isSend: bool = (metaBits & 0x1000) == 0 && (isActor || ((metaBits & 0x800) != 0) || (nonLinLoc && (metaBits & 0x200) != 0))
         let sendBit: u64 = isSend ? ((1 as u64) << Wire.symSendableBit()) : 0
         let idBit: u64 = (metaBits & 0x400) != 0 ? ((1 as u64) << Wire.symIdentifiableBit()) : 0
         w9 | podBit | sendBit | idBit

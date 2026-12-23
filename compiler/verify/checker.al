@@ -181,6 +181,19 @@ pub struct SelfHostCheck {
         }
     }
 
+    private static fun checkContainerOwnHeader(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, symbolCount: u32, structNode: u32, rep: inout Span<u32>
+    ) {
+        let sk: u32 = AstArena.nodeKind(ast, structNode)
+        let errs: u32 = sk == AstKind.structDeclaration()
+        ? OwnershipLinear.checkStructLinearFields(src, tokens, ast, extra, syms, symbolCount: symbolCount, structNode: structNode)
+        : (sk == AstKind.enumDeclaration() ? OwnershipLinear.checkEnumLocalPayloads(src, tokens, ast, extra, syms, symbolCount: symbolCount, enumNode: structNode) : 0)
+        if errs > 0 && rep.count >= 3 {
+            rep[2] +%= errs
+        }
+    }
+
     private static fun checkStructMethods(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, structNode: u32, rep: inout Span<u32>,
@@ -189,21 +202,16 @@ pub struct SelfHostCheck {
         let mOffset = AstArena.nodeA(ast, structNode) as usize
         let mCount = AstArena.nodeB(ast, structNode) as usize
         let ownerTok: u32 = AstArena.nodeToken(ast, structNode)
-        if AstArena.nodeKind(ast, structNode) == AstKind.structDeclaration() {
-            let linErrs: u32 = OwnershipLinear.checkStructLinearFields(src, tokens, ast, extra, syms, symbolCount: symbolCount, structNode: structNode)
-            if linErrs > 0 && rep.count >= 3 {
-                rep[2] +%= linErrs
-            }
-        } else if AstArena.nodeKind(ast, structNode) == AstKind.enumDeclaration() {
-            let eErrs: u32 = OwnershipLinear.checkEnumLocalPayloads(src, tokens, ast, extra, syms, symbolCount: symbolCount, enumNode: structNode)
-            if eErrs > 0 && rep.count >= 3 {
-                rep[2] +%= eErrs
-            }
-        }
+        SelfHostCheck.checkContainerOwnHeader(src, tokens, ast, extra, syms, symbolCount: symbolCount, structNode: structNode, &rep)
         var idx: usize = fnIdx
+        let isActor: bool = AstArena.nodeKind(ast, structNode) == AstKind.structDeclaration()
+            && (AstArena.nodeAux(ast, structNode) & Wire.structActorFlag()) != 0
         for j in 0..mCount {
             if mOffset +% j < extra.count && AstArena.nodeKind(ast, extra[mOffset +% j]) == AstKind.funDeclaration() {
                 let m: u32 = extra[mOffset +% j]
+                if isActor && rep.count >= 3 {
+                    rep[2] +%= SendableCheck.checkActorMethod(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: m)
+                }
                 SelfHostCheck.checkConstIfNeeded(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, ownerToken: ownerTok, functionNode: m, &rep)
                 SelfHostCheck.checkOneFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: m, ownerToken: ownerTok, &rep)
                 if idx < 64 && 64 +% idx < fnNodes.count {

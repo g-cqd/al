@@ -227,6 +227,7 @@ SUITES=(
     compiler/tests/sh52_phase42_opportunistic_conformances.al
     compiler/tests/sh53_phase43_sendable_and_zero_legacy.al
     compiler/tests/sh54_phase44_nested_pod_and_explicit_branchless.al
+    compiler/tests/sh55_phase45_actor_sendable_and_no_legacy_mut.al
     docs/snippets/book_01_get_started.al
     docs/snippets/book_01_math.al
     docs/snippets/book_02_tour.al

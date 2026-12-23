@@ -119,10 +119,27 @@ pub struct AstModFn {
 
     /// Parses one parameter. Family 1: a mode before the name (`mut x: T`, `move x: T`) no longer exists, and `self` is only
     /// written on `operator fun` / `subscript` members (`allowSelf`), which have no implicit receiver.
+    private static fun parseTypePositionMode(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>, isMutOut: inout Span<u32>, ownedOut: inout Span<u32>) -> bool {
+        let tm: u32 = AstFamily1.typePositionMode(src, AstArena.cur(tokens, st), next: AstArena.peek(tokens, st, 1))
+        if tm == 4 {
+            AstArena.fail(&st)
+            return false
+        }
+        if tm != 0 {
+            if tm == 1 {
+                isMutOut[0] = 1
+            } else if tm == 3 {
+                ownedOut[0] = Wire.paramOwnedFlag()
+            }
+            let _pm: u32 = AstArena.bump(tokens, &st)
+        }
+        true
+    }
+
     pub static fun parseOneParameter(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, st: inout Span<u32>, allowSelf: bool
     ) -> u32 {
-        var isMut: u32 = 0
+        var isMut = Span<u32>(stack: 1)
         if allowSelf && AstFamily1.isSelfWord(src, AstArena.cur(tokens, st)) {
             let selfToken: u32 = AstArena.bump(tokens, &st)
             return AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration(), aux: 2, tok: selfToken, a: 0, b: selfToken)
@@ -136,7 +153,8 @@ pub struct AstModFn {
             AstArena.fail(&st)
             return 0
         }
-        var owned: u32 = AstModFn.consumeParamPrefix(src, tokens, &st)
+        var owned = Span<u32>(stack: 1)
+        owned[0] = AstModFn.consumeParamPrefix(src, tokens, &st)
         let firstToken: u32 = AstArena.bump(tokens, &st)
         var nameToken: u32 = firstToken
         if tokenKind(AstArena.cur(tokens, st)) == 25 {
@@ -145,20 +163,13 @@ pub struct AstModFn {
         if tokenKind(AstArena.cur(tokens, st)) == 41 {
             let _cl: u32 = AstArena.bump(tokens, &st)
         }
-        let typeMode: u32 = AstFamily1.typePositionMode(src, AstArena.cur(tokens, st), next: AstArena.peek(tokens, st, 1))
-        if typeMode != 0 {
-            if typeMode == 1 {
-                isMut = 1
-            }
-            if typeMode == 3 {
-                owned = Wire.paramOwnedFlag()
-            }
-            let _pm: u32 = AstArena.bump(tokens, &st)
+        if !AstModFn.parseTypePositionMode(src, tokens, &st, &isMut, &owned) {
+            return 0
         }
         let ty: u32 = AstExprParser.parseType(src, tokens, &ast, &st)
         let defFlag: u32 = AstModFn.parseDefaultValue(tokens, &st)
-        let packedAux: u32 = AstModFn.encodeDefaultAux(isMut: isMut, defFlag: defFlag, rawEnc: st[6], nameToken: nameToken)
-        AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration(), aux: packedAux | owned, tok: nameToken, a: ty, b: firstToken)
+        let packedAux: u32 = AstModFn.encodeDefaultAux(isMut: isMut[0], defFlag: defFlag, rawEnc: st[6], nameToken: nameToken)
+        AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration(), aux: packedAux | owned[0], tok: nameToken, a: ty, b: firstToken)
     }
 
     pub static fun parseParameters(

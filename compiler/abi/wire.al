@@ -38,6 +38,8 @@ pub struct Wire {
     pub static fun structLocalFlag() -> u32 { 1024 }
     /// Struct `aux`: the struct carries generic type parameters (`struct Foo<T>`).
     pub static fun structGenericFlag() -> u32 { 2048 }
+    /// Struct `aux`: the declaration is an isolated `actor` (bit 12 = `4096`).
+    pub static fun structActorFlag() -> u32 { 4096 }
 
     /// `intLiteral` `aux`: a closure literal or an `if` / `switch` / `do` expression the self-hosted compiler parses but cannot lower.
     pub static fun unsupportedExpressionAux() -> u32 { 3 }

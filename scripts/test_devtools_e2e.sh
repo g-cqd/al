@@ -1292,6 +1292,23 @@ else
 fi
 }
 
+run_test_43() {
+    local TMP="$BASE_TMP/t_43"
+    local RES_FILE="$BASE_TMP/res_43.txt"
+    mkdir -p "$TMP"
+# 43. Phase 45: Actor Sendable isolation boundary verification, parser rejection of retired : mut T / : move T & ZERO ': mut ' repo-wide!
+SH55="$ROOT/compiler/tests/sh55_phase45_actor_sendable_and_no_legacy_mut.al"
+legacy_mut="$(grep -rnE --exclude='sh55_phase45_actor_sendable_and_no_legacy_mut.al' ': (mut|move) ' "$ROOT/std" "$ROOT/compiler" "$ROOT/examples" "$ROOT/docs/snippets" "$ROOT/al_tests" || true)"
+if out_p45="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH55" 2>&1)" \
+    && printf '%s' "$out_p45" | grep -q "al-pure-tests: 2/2" \
+    && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH55" >/dev/null 2>&1) \
+    && [[ -z "$legacy_mut" ]]; then
+    ok "43. Phase 45 (actor Sendable isolation, parser rejects : mut/: move & 0 legacy ': mut' repo-wide) passes live!"
+else
+    fail "43. Phase 45 failed: sh55=$out_p45 legacy_mut=$legacy_mut"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -1376,7 +1393,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -1420,7 +1437,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 42); do
+for tid in $(seq 1 43); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -1438,4 +1455,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 42 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 43 ]]

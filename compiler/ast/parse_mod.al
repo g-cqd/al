@@ -118,8 +118,11 @@ pub struct AstModParser {
         if dk == 4 {
             return AstModFn.parseFun(src, tokens, &ast, &extra, &st, flags: flags, selfMode: 0, keywordToken: 0, isStatic: false)
         }
-        if dk == 6 || AstArena.tokenIsWord(src, cur, 0x726F746361, len: 5) {
+        if dk == 6 {
             return AstModMembers.parseStruct(src, tokens, &ast, &extra, &st, isPublic: flags)
+        }
+        if AstArena.tokenIsWord(src, cur, 0x726F746361, len: 5) {
+            return AstModMembers.parseStruct(src, tokens, &ast, &extra, &st, isPublic: flags | Wire.structActorFlag())
         }
         if dk == 7 {
             return AstModMembers.parseEnum(src, tokens, &ast, &extra, &st, isPublic: flags & 1)

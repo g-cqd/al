@@ -55,16 +55,19 @@ pub struct AstFamily1 {
         AstFamily1.isConsumingWord(src, tok) ? 2 : 0
     }
 
-    /// Classifies a parameter-mode word in type position (`x: inout T`): `1` exclusive, `2` borrowed, `3` owned, `0` none.
+    /// Classifies a parameter-mode word in type position (`x: inout T`): `1` exclusive, `2` borrowed, `3` owned, `4` retired legacy (`mut`/`move`), `0` none.
     /// Only a word followed by an identifier type name counts, so parameters typed `inout`-like names never misparse.
     pub static fun typePositionMode(_ src: Span<u8>, _ tok: u64, next: u64) -> u32 {
         if tokenKind(next) != 25 && tokenKind(next) != 54 {
             return 0
         }
-        if tokenKind(tok) == 13 || AstFamily1.isInoutWord(src, tok) {
+        if tokenKind(tok) == 13 || AstFamily1.isMoveWord(src, tok) {
+            return 4
+        }
+        if AstFamily1.isInoutWord(src, tok) {
             return 1
         }
-        if AstFamily1.isMoveWord(src, tok) || AstFamily1.isConsumingWord(src, tok) {
+        if AstFamily1.isConsumingWord(src, tok) {
             return 3
         }
         AstFamily1.isBorrowingWord(src, tok) ? 2 : 0
