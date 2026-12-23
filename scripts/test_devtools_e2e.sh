@@ -661,6 +661,29 @@ else
     fail "23. Phase 25 failed: sh38=$out_p25"
 fi
 
+# 24. Phase 26: by-ref inout Span<T> reassignment (--check-leaks), al build --shared (ctypes CDLL), Math.fma64
+cat > "$TMP/p26_shared.al" <<'AL'
+proven mod p26_shared
+use al.std.intrinsics.simd
+pub fun addMul(a: u64, b: u64) -> u64 { (a *% 3) +% b }
+pub fun fmaDemo(a: f64, b: f64, c: f64) -> f64 { Math.fma64(a, b, c) }
+AL
+SH_EXT="dylib"
+[[ "$(uname -s)" == "Linux" ]] && SH_EXT="so"
+if out_p26="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$ROOT/compiler/tests/sh39_phase26_inout_span.al" 2>&1)" \
+    && printf '%s' "$out_p26" | grep -q "al-pure-tests: 3/3" \
+    && printf '%s' "$out_p26" | grep -q "0 unfreed arenas" \
+    && (cd "$ROOT" && "$AL_BIN" build --shared -O2 --auto "$TMP/p26_shared.al" -o "$TMP/libp26.$SH_EXT" >/dev/null 2>&1) \
+    && [[ -f "$TMP/libp26.$SH_EXT" ]] \
+    && out_cdll="$(python3 -c "import ctypes; lib=ctypes.CDLL('$TMP/libp26.$SH_EXT'); lib.addMul.argtypes=[ctypes.c_uint64,ctypes.c_uint64]; lib.addMul.restype=ctypes.c_uint64; print(lib.addMul(11,9))" 2>&1)" \
+    && [[ "$out_cdll" == "42" ]] \
+    && (cd "$ROOT" && "$AL_BIN" emit-llvm -O2 --auto "$TMP/p26_shared.al" -o "$TMP/p26_fma.ll" >/dev/null 2>&1) \
+    && grep -q '@llvm.fma.f64' "$TMP/p26_fma.ll"; then
+    ok "24. Phase 26 (by-ref inout Span --check-leaks, al build --shared CDLL=42, @llvm.fma.f64) passes live!"
+else
+    fail "24. Phase 26 failed: sh39=$out_p26 cdll=${out_cdll:-}"
+fi
+
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]
