@@ -225,6 +225,19 @@ pub struct RegionSlab {
     }
 }
 
+#assert(reflect.sizeOf(SlabToken) == 24)
+#assert(reflect.alignOf(SlabToken) == 8)
+#assert(reflect.isLinear(SlabToken))
+#assert(reflect.hasField(SlabToken, "ownerRegionId"))
+#assert(reflect.hasField(SlabToken, "slotIndex"))
+#assert(reflect.hasField(SlabToken, "generation"))
+#assert(reflect.sizeOf(RegionSlab) == 64)
+#assert(reflect.alignOf(RegionSlab) == 8)
+#assert(!reflect.isLinear(RegionSlab))
+#assert(reflect.isValueType(RegionSlab))
+#assert(reflect.hasField(RegionSlab, "allocBitmap"))
+#assert(reflect.hasField(RegionSlab, "quarantineBitmap"))
+
 suite "RegionSlab StarMalloc+DisLog Hardening" {
     test "guard page layout, out-of-band alloc, secret zero-on-free & quarantine flush" {
         var slab = RegionSlab.create(

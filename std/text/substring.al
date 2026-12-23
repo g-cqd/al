@@ -1,6 +1,6 @@
 /// Swift-idiomatic zero-allocation borrowed UTF-8 string slice (`Substring`) bridging `Span<u8>` and C `Str`.
 ///
-/// Eliminates raw `UnsafeRawBuffer.stringByte` loops and hand-rolled `strEq`/`parseU64` helpers across
+/// Uses typed `*u8` pointer indexing internally and eliminates hand-rolled `strEq`/`parseU64` helpers across
 /// CLIs, parsers, and libraries while keeping zero heap allocation, O(1) `.count`, and bounds safety.
 ///
 /// ```al
@@ -61,7 +61,7 @@ pub struct Substring: Sendable, ExpressibleByStringLiteral {
     }
 
     /// Wraps a NUL-terminated C string `raw` (`Str`, e.g. from `argv` or C FFI) into a bounded `Substring`.
-    /// Replaces manual `UnsafeRawBuffer.stringByte` loops across the codebase.
+    /// Scans via typed `*u8` indexing without manual raw byte-loader shims.
     pub static fun fromCString(_ raw: Str, maxLen: usize = 65_536) -> Substring
     spec { effects no_alloc, no_recursion } {
         let base = raw as u64

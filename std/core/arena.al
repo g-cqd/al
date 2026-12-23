@@ -187,6 +187,13 @@ pub struct Rooted<T> {
     }
 }
 
+#assert(reflect.sizeOf(BumpArena) == 16)
+#assert(reflect.alignOf(BumpArena) == 8)
+#assert(reflect.hasField(BumpArena, "capacityWords"))
+#assert(reflect.hasField(BumpArena, "cursor"))
+#assert(reflect.isValueType(BumpArena))
+#assert(!reflect.isLinear(BumpArena))
+
 suite "Branded BumpArena, Rooted<T> & LIFO defer Cleanup" {
     test "BumpArena cache-line alignment and remaining bounds hold across sizes" for n in [0, 1, 7, 8, 9, 64] {
         let a: usize = BumpArena.alignWords(n as usize)

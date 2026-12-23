@@ -7,7 +7,7 @@
 /// ```
 ///
 /// Implements the exact Le, Pop, Cohen & Zappa Nardelli (PPoPP 2013) C11/ARM64 Chase-Lev deque:
-/// - **Atomic ring slot accesses:** `UnsafeRawBuffer.atomic_store_u64` / `UnsafeRawBuffer.atomic_load_u64` (`monotonic`, align 8)
+/// - **Atomic ring slot accesses:** `UnsafeRawBuffer.atomicStore` / `UnsafeRawBuffer.atomicLoad` (`monotonic`, align 8)
 ///   eliminate C11/LLVM data-race UB when a preempted thief speculatively reads `ring[top & mask]` while
 ///   the owner wraps around and overwrites the slot.
 /// - **Owner-thread `pushLocal`:** atomic store of `ring[bot & mask]` followed by release `bottom.store(bot +% 1)`
@@ -55,7 +55,7 @@ pub struct ChaseLevDeque: Sendable {
     }
 
     /// Owner-thread LIFO push into ring buffer `ring` (power-of-two capacity `<= ring.count`).
-    /// Writes `ring[idx]` via `UnsafeRawBuffer.atomic_store_u64` (zero C11 data-race UB) then publishes `bottom` release.
+    /// Writes `ring[idx]` via `UnsafeRawBuffer.atomicStore` (zero C11 data-race UB) then publishes `bottom` release.
     pub static fun pushLocal(
         ring: inout Span<u64>,
         topAtom: inout Atomic<u64>,

@@ -12,9 +12,11 @@
 proven mod al.std.core.niche_pack
 
 use al.std.compiler.proof_opt
+use al.std.core.ops
 
 /// Verified bounded modular field element (`Q = 3329`, ML-KEM prime) with formal `invariant`
 /// enabling Study 30 F2 4-byte niche-tag compression (`Optional<BoundedModQ>` `16 B -> 4 B`).
+@derive(Equatable, Hashable)
 pub struct BoundedModQ: Sendable {
     private var val: u32
     invariant { self.val <= 3328 }
@@ -137,6 +139,12 @@ pub struct NichePackedU32: Sendable {
     }
 }
 
+#assert(reflect.sizeOf(BoundedModQ) == 8)
+#assert(reflect.alignOf(BoundedModQ) == 8)
+#assert(reflect.hasField(BoundedModQ, "val"))
+#assert(reflect.isValueType(BoundedModQ))
+#assert(!reflect.isLinear(BoundedModQ))
+
 suite "al.std.core.niche_pack — Study 30 F2 Invariant Niche-Tag Compression (4B Optional<ModQ>)" {
     test "packs Optional<ModQ> (Q=3329) at 4B/element using ProofOpt.nicheSentinel & sums branchlessly" {
         let layout: NicheLayout = ProofOpt.nicheSentinel(minVal: 0, maxVal: 3328, bitWidth: 32)
@@ -156,10 +164,15 @@ suite "al.std.core.niche_pack — Study 30 F2 Invariant Niche-Tag Compression (4
         expect(NichePackedU32.getOr(arr, index: 1, sentinel: sentinel, fallback: 77) == 77)
         expect(NichePackedU32.getOr(arr, index: 3, sentinel: sentinel, fallback: 77) == 3328)
 
-        // Verify BoundedModQ struct invariant round-trip into 4B niche storage
+        // Verify BoundedModQ struct invariant + @derive(Equatable, Hashable) round-trip
         var q = BoundedModQ(3300)
         q.addMod(50)
-        expect(q.value() == 21)
+        let q2 = BoundedModQ(21)
+        var h1 = Hasher(k0: 1, k1: 2)
+        var h2 = Hasher(k0: 1, k1: 2)
+        q.hash(into: &h1)
+        q2.hash(into: &h2)
+        expect(q.value() == 21 && q == q2 && h1.finalize() == h2.finalize())
         expect(NichePackedU32.setSome(&arr, index: 4, value: q.value(), minVal: 0, maxVal: 3328, sentinel: sentinel))
         expect(NichePackedU32.getOr(arr, index: 4, sentinel: sentinel, fallback: 0) == 21)
     }

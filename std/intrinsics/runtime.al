@@ -1,5 +1,15 @@
 /// Hardware timing-safety (`ConstantTime`), concurrency (`Atomic`, `Mutex`, `Semaphore`, `TaskGroup`), and Apple Objective-C bridge (`ObjC`) intrinsics.
-mod al.std.intrinsics.runtime
+///
+/// ```al
+/// var ran = true
+/// if Target.os != .linux {
+///     let saved: u64 = ConstantTime.beginTimingSafe()
+///     ConstantTime.endTimingSafe(saved)
+///     ran = true
+/// }
+/// expect(ran)
+/// ```
+proven mod al.std.intrinsics.runtime
 
 /// Hardware timing-safety primitives: ARMv8.4 `PSTATE.DIT`, non-eliminable volatile `wipe`, optimization `barrier`, and branchless `select`.
 pub struct ConstantTime {

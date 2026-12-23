@@ -147,7 +147,7 @@ pub struct TlsSynth {
     }
 
     private static fun emitTlsBodyPrefix(slot: usize, out: inout Span<u8>, pos: inout Span<usize>) {
-        TlsSynth.pushBytes(b" {\n        var base: u64 = unsafe { UnsafeRawBuffer.tlsGet() }\n        if base == 0 {\n            base = unsafe { UnsafeRawBuffer.alloc(1024) }\n            unsafe { UnsafeRawBuffer.tlsSet(base) }\n        }\n        let p: Str = unsafe { UnsafeRawBuffer.u64ToPointer(base) }\n        let mask: u64 = unsafe { UnsafeRawBuffer.load<u64>(p, at: 64) }\n        let bit: u64 = (1 as u64) << ", &out, &pos)
+        TlsSynth.pushBytes(b" {\n        var base: u64 = unsafe { UnsafeRawBuffer.tlsGet() }\n        if base == 0 {\n            base = unsafe { UnsafeRawBuffer.alloc(1024) }\n            unsafe { UnsafeRawBuffer.tlsSet(base) }\n        }\n        var p: *u64 = base as *u64\n        let mask: u64 = unsafe { p[64] }\n        let bit: u64 = (1 as u64) << ", &out, &pos)
         TlsSynth.pushDigit(slot, &out, &pos)
         TlsSynth.pushByte('\n', &out, &pos)
     }
@@ -170,12 +170,12 @@ pub struct TlsSynth {
         TlsSynth.pushSlice(src, lo: tLo, hi: tHi, &out, &pos)
         TlsSynth.pushBytes(b" = (", &out, &pos)
         TlsSynth.pushSlice(src, lo: iLo, hi: iHi, &out, &pos)
-        TlsSynth.pushBytes(b")\n            unsafe { UnsafeRawBuffer.store<u64>(p, at: ", &out, &pos)
+        TlsSynth.pushBytes(b")\n            unsafe { p[", &out, &pos)
         TlsSynth.pushDigit(slot, &out, &pos)
-        TlsSynth.pushBytes(isBool ? b", value: iv ? 1 : 0) }\n" : b", value: iv as u64) }\n", &out, &pos)
-        TlsSynth.pushBytes(b"            unsafe { UnsafeRawBuffer.store<u64>(p, at: 64, value: mask | bit) }\n            return iv\n        }\n        let rawV: u64 = unsafe { UnsafeRawBuffer.load<u64>(p, at: ", &out, &pos)
+        TlsSynth.pushBytes(isBool ? b"] = iv ? 1 : 0 }\n" : b"] = iv as u64 }\n", &out, &pos)
+        TlsSynth.pushBytes(b"            unsafe { p[64] = mask | bit }\n            return iv\n        }\n        let rawV: u64 = unsafe { p[", &out, &pos)
         TlsSynth.pushDigit(slot, &out, &pos)
-        TlsSynth.pushBytes(isBool ? b") }\n        rawV != 0\n    }\n" : b") }\n        rawV as ", &out, &pos)
+        TlsSynth.pushBytes(isBool ? b"] }\n        rawV != 0\n    }\n" : b"] }\n        rawV as ", &out, &pos)
         if !isBool {
             TlsSynth.pushSlice(src, lo: tLo, hi: tHi, &out, &pos)
             TlsSynth.pushBytes(b"\n    }\n", &out, &pos)
@@ -184,10 +184,10 @@ pub struct TlsSynth {
         TlsSynth.pushSlice(src, lo: tLo, hi: tHi, &out, &pos)
         TlsSynth.pushByte(')', &out, &pos)
         TlsSynth.emitTlsBodyPrefix(slot: slot, &out, &pos)
-        TlsSynth.pushBytes(b"        unsafe { UnsafeRawBuffer.store<u64>(p, at: ", &out, &pos)
+        TlsSynth.pushBytes(b"        unsafe { p[", &out, &pos)
         TlsSynth.pushDigit(slot, &out, &pos)
-        TlsSynth.pushBytes(isBool ? b", value: v ? 1 : 0) }\n" : b", value: v as u64) }\n", &out, &pos)
-        TlsSynth.pushBytes(b"        unsafe { UnsafeRawBuffer.store<u64>(p, at: 64, value: mask | bit) }\n    }\n}\n", &out, &pos)
+        TlsSynth.pushBytes(isBool ? b"] = v ? 1 : 0 }\n" : b"] = v as u64 }\n", &out, &pos)
+        TlsSynth.pushBytes(b"        unsafe { p[64] = mask | bit }\n    }\n}\n", &out, &pos)
     }
 
     private static fun matchTlsVar(_ src: Span<u8>, lo: usize, len: usize, nTls: usize, _ tlsMeta: Span<u32>) -> usize {
