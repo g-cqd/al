@@ -56,7 +56,7 @@ Compile-time synthesis uses a **fail-closed `lowerCamelCase` attribute registry*
 | Unified `@derive(6)` | `@derive(Equatable, Hashable, Codable, Observable, CaseIterable, OptionSet)` | **Shipped (`106bdc0e`):** structural equality, hashing, field-keyed `Codable` (`@field(N)`), inline dirty-mask observation (`@ignored`), `.caseCount()`/`.caseAt(i)` (`CaseIterable`), and bitflag helpers (`OptionSet`) |
 | Property wrappers | `@propertyWrapper` (`wrappedValue` + `$projectedValue`) | **Shipped (`106bdc0e`):** real pure-`al` local & struct-field backing storage, getter/setter forwarding, and `$projectedValue` synthesis |
 | Unified macros (`#name(...)`) | `macro sq(x) = x *% x`, `macro f(a) -> Code { Code.quote(...) }`, invoked as `#sq(x)` / `#f(a)` | **Shipped (`106bdc0e`):** hygienic declarative and Tier-1 sandboxed procedural macros with one `#name(...)` invocation sigil |
-| Compile-time `#assert` & `reflect.*` | `#assert(reflect.policy(f) >= .proven)`, `reflect.effects(f)`, `reflect.layout(T)`, `reflect.typeName(T)` | **Shipped (`106bdc0e`):** zero-cost compile-time checks on policies, effects (`.contains(.unsafe/.noAlloc/.noRecursion/.constantTime/.io)`, `.isTotal`), layouts (`.bytes`/`.bits`/`.fieldCount`/`.isPacked`), and `Target.*` |
+| Compile-time `#assert` & `reflect.*` | `#assert(reflect.{policy, effects, layout, typeName, sizeOf, alignOf, hasField, caseCount, isLinear, isActor, isValueType})` | **Shipped (`106bdc0e` / `839659ed`):** zero-cost compile-time checks on policies, effects (`.contains(.unsafe/.noAlloc/.noRecursion/.constantTime/.io)`, `.isTotal`), layouts (`.bytes`/`.bits`/`.fieldCount`/`.isPacked`), type predicates, and `Target.*` |
 | Thread-local storage & KeyPaths | `@threadLocal var`, `\Type.field`, `\.field`, `obj[keyPath: kp]` | **Shipped (`106bdc0e`):** per-thread lazy-initialized TLS and typed read/write KeyPaths |
 | DSLs & dynamic dispatch | `@resultBuilder`, `@dynamicMemberLookup`, `@dynamicCallable` | **Shipped (`301e3660`):** `buildBlock`/`buildPartialBlock`/`buildEither`/`buildOptional` and dynamic member/call lowering |
 | Budgets, FFI & inlining | `@budget(maxTraps: 0, maxHeapAllocs: 0)`, `@export("C")`, `@inline` | **Shipped (`106bdc0e` / `4685a84e`):** fail-closed compile-time trap & heap-allocation budgets enforced in `al check`/`al verify`/`al build`, C-ABI exports, and inline hints |
@@ -96,7 +96,7 @@ Computed properties are members without storage: `var area: f32 { self.width * s
 | Postcondition | `ensures <bool-expr>` | Postcondition verified on return (`result` binds the return value) |
 | Loop invariant | `invariant <bool-expr>` | Loop/state invariant checked inductively by `al verify` |
 | Default total | *(omitted)* | Pure/total function (`effects total` is redundant and omitted by `al format`) |
-| `unsafe` | `effects unsafe` | Permits `UnsafeRawBuffer`, FFI `native fun`, and unchecked platform bridges |
+| `unsafe` | `effects unsafe` | Permits typed `*T` pointer dereference, low-level allocators, FFI `native fun`, and unchecked platform bridges |
 | `io.*` | `effects io.stdio`, `io.fs`, `io.net`, `io.clock`, `io.env`, `io.rng`, `io.process`, `io.window`, `io.gpu`, `io.mmap` | Canonical scoped I/O capabilities **transitively enforced** by `al check`/`al verify` (`4685a84e`) and aligned with `al.toml` `[capabilities]` |
 | `constant_time` | `effects constant_time` | Audited for secret-independent control flow and memory access (`al cert-ct` / `--cert-ct`) |
 | `no_alloc` / `no_recursion` | `effects no_alloc, no_recursion` | Prohibits heap allocation or recursive call graphs |
@@ -116,7 +116,7 @@ Computed properties are members without storage: `var area: f32 { self.width * s
 | Intrinsic / Module | Purpose |
 | --- | --- |
 | `al.std.core.literals` (`ExpressibleByStringLiteral`, `ExpressibleByIntegerLiteral`, `ExpressibleByBooleanLiteral`) | Protocol-dispatched literal construction across `String`, `Substring`, `StringBuilder`, `Span<u8>`, and user types |
-| `UnsafeRawBuffer` (`alloc`, `realloc`, `free`) & typed `*T` pointers | Checked-effect raw memory operations (`effects unsafe` / `unsafe { ... }`) |
+| Typed `*T` pointers, `Box<T>`, `ObjectPool<T>` (`al.std.core.{box,object_pool}`) | Safe single-owner heap boxes (`Box<T>`), generational ABA-safe arenas (`ObjectPool<T>`/`ObjectHandle`), and checked-effect `*T` raw memory ops (`effects unsafe` / `unsafe { ... }`; `0` legacy `u64ToPointer` in `compiler/`) |
 | `Simd2<f64>`, `Simd4<f32>`, `Simd4<u32>`, `Simd16<u8>` (`al.std.intrinsics.simd`) | Portable hardware SIMD lanes (NEON / SSE / AVX / WASM, including `fma`, `min`, `max`, `sdot`/`udot`, `zero`, `loadF16` `fcvtl`, `tbl`, `movemask64`, `Simd.clmul64`/`Bits.clmul64` `pmull.1q`) plus hardware `Math.fma32`/`fma64` and FP16 `Math.f16BitsToF32`/`f32ToF16Bits` (`fcvt`) |
 | `Atomic<T>` (`al.std.concurrency.atomic`) | Hardware atomic load, store, fetch-add, compare-exchange |
 | `ConstantTime` (`al.std.crypto.constant_time`) | Side-channel-free select, compare, wipe, and `barrier` zeroization |

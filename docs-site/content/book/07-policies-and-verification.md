@@ -83,7 +83,7 @@ al verify --certify-rup src/bad_clamp.al
 # al-pure-verify: 1 files | 1 funs, 0 calls, 0 range-checks, 0 RUP-certified proofs, 1 errors
 ```
 
-All implicit safety obligations (`div/0`, narrow & wide wraparound, call-site `requires`, inductive `invariant`, DiffGraph & Octagon bounds elimination, and concrete `verify-witness` counterexamples) are enforced in `al verify` — see `docs/SOUNDNESS_RECORD.md` (`173/173` active adversarial suite PASS, `0` XFAILs).
+All implicit safety obligations (`div/0`, narrow & wide wraparound, call-site `requires`, inductive `invariant`, DiffGraph & Octagon bounds elimination, and concrete `verify-witness` counterexamples) are enforced in `al verify` — see `docs/SOUNDNESS_RECORD.md` (`175/175` active adversarial suite PASS, `0` XFAILs).
 
 ## `#assert(reflect.*)`, Transitive `effects io.*` & Compile-Time `@budget`
 

@@ -61,7 +61,7 @@ This atlas catalogs **every feature currently shipped and live-verified** in the
 | Feature | Syntax / Entry Point | Status & Verification Gate |
 | --- | --- | --- |
 | Progressive module policies | `draft mod`, `safe mod` (default), `proven mod`, `sealed mod` | **Shipped** · [Policies & Verification](/book/07-policies-and-verification/) |
-| Contracts & concrete witnesses | `spec { requires ...; ensures ...; invariant ...; effects ... }` + `verify-witness` counterexamples | **Shipped** · `173/173` soundness PASS (`0` XFAIL) |
+| Contracts & concrete witnesses | `spec { requires ...; ensures ...; invariant ...; effects ... }` + `verify-witness` counterexamples | **Shipped** · `175/175` soundness PASS (`0` XFAIL) |
 | Relational bounds provers | Interval + `DiffGraph` (`x - y <= c`, `41/41` Z3) + Sparse `2V` `Octagon` (`±x ± y <= c`, `18/18` Z3) | **Shipped** · `0` traps on binary search & Shar search |
 | Transitive `effects io.*` capabilities | `io.stdio`, `io.fs`, `io.net`, `io.clock`, `io.env`, `io.rng`, `io.process`, `io.window`, `io.gpu`, `io.mmap` | **Shipped** · Enforced by `al check`, `al verify`, `al audit --caps al.toml` |
 | Compile-time `@budget` contracts | `@budget(maxTraps: N, maxHeapAllocs: M)` (catches both `Span(heap:)` and `Span(capacity:)`) | **Shipped (`4685a84e` / `839659ed`)** · Enforced fail-closed in `al check`/`verify`/`build` |
