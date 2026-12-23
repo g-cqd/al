@@ -151,6 +151,10 @@ pub struct ReflectTypes {
         if !SynthCore.matchAt(hay, at: q, hi: le, b"let ") && !SynthCore.matchAt(hay, at: q, hi: le, b"var ") {
             return false
         }
+        // Exclude computed properties (`var foo: T { ... }`) — only stored instance fields have layout/storage!
+        if SynthCore.findByte(hay, from: q +% 4, hi: le, ch: '{') < le {
+            return false
+        }
         let ns: usize = SynthCore.skipHorizWs(hay, pos0: q +% 4, hi: le)
         let ne: usize = SynthCore.scanIdentEnd(hay, pos0: ns, hi: le)
         if ne <= ns {

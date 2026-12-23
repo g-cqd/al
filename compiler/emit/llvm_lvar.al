@@ -69,14 +69,24 @@ pub struct LlvmLvar {
         acc
     }
 
-    /// Resolves `self`'s LLVM type: primitive, `i32` for scalar enum, or `%al_obj` for struct / payload enum.
+    /// Resolves `self`'s LLVM type: primitive, nominal IR struct (`LlvmTy`/`LlvmOp`/`LlvmVal`), `i32` for scalar enum, or `%al_obj` for struct / payload enum.
     pub static fun resolveSelfTypeForOwner(
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symbolCount: u32, ownerToken: u32
     ) -> LlvmTy {
         if ownerToken != 0xFFFF_FFFF && (ownerToken as usize) < tokens.count {
-            let prim: u32 = SemaTable.resolvePrimitiveToken(src, tokens[ownerToken as usize])
+            let tok: u64 = tokens[ownerToken as usize]
+            let prim: u32 = SemaTable.resolvePrimitiveToken(src, tok)
             if prim != 0 {
                 return LlvmTy.fromSema(prim)
+            }
+            if AstArena.tokenMatches(src, tok, b"LlvmTy") {
+                return LlvmTy.llvmType()
+            }
+            if AstArena.tokenMatches(src, tok, b"LlvmOp") {
+                return LlvmTy.llvmOpcode()
+            }
+            if AstArena.tokenMatches(src, tok, b"LlvmVal") {
+                return LlvmTy.llvmValue()
             }
         }
         let es: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerToken))

@@ -294,18 +294,31 @@ pub struct LlvmExprP1 {
         0xFFFF_FFFF
     }
 
+    private static fun nominalIrOwnerPrefix(_ tyId: u32) -> u64 {
+        if tyId == 10 {
+            return 0x189D_EA1E_5B09_EC57 // FNV-1a("LlvmTy.")
+        }
+        if tyId == 11 {
+            return 0x6415_0D1D_F52B_BF5F // FNV-1a("LlvmOp.")
+        }
+        tyId == 12 ? 0x02FE_CEA6_70C8_8837 : 0 // FNV-1a("LlvmVal.")
+    }
+
     pub static fun tryLowerComputedGet(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
         _ base: LlvmVal, baseN: u32, mtok: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let none = LlvmVal(reg: 0, ty: LlvmTy.voidType())
-        if LlvmExprP1.isBuiltinMemberBase(base.ty.id) {
+        if LlvmExprP1.isSpanType(base.ty.id) {
             return none
         }
-        let otok: u32 = AstArena.nodeKind(ast, baseN) == AstKind.ident() ? LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, baseN), lvars, bst) : 0xFFFF_FFFF
-        let prefix: u64 = otok != 0xFFFF_FFFF
-        ? SemaTable.ownerPrefixHash(src, tokens, ownerToken: otok)
-        : LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: baseN, depth: 0)
+        let nomPref: u64 = LlvmExprP1.nominalIrOwnerPrefix(base.ty.id)
+        let otok: u32 = nomPref == 0 && AstArena.nodeKind(ast, baseN) == AstKind.ident() ? LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, baseN), lvars, bst) : 0xFFFF_FFFF
+        let prefix: u64 = nomPref != 0
+        ? nomPref
+        : (otok != 0xFFFF_FFFF
+            ? SemaTable.ownerPrefixHash(src, tokens, ownerToken: otok)
+            : LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: baseN, depth: 0))
         if prefix == 0 {
             return none
         }

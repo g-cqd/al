@@ -222,6 +222,7 @@ SUITES=(
     compiler/tests/sh47_phase36_cross_caps_reflect_closures_any.al
     compiler/tests/sh48_phase37_tier2_meta_closures_xmod_any.al
     compiler/tests/sh49_phase39_subscripts_inline_closures_span_any.al
+    compiler/tests/sh50_phase40_proto_synthesis_and_props.al
     docs/snippets/book_01_get_started.al
     docs/snippets/book_01_math.al
     docs/snippets/book_02_tour.al

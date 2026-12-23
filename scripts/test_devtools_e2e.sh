@@ -1181,6 +1181,22 @@ else
 fi
 }
 
+run_test_38() {
+    local TMP="$BASE_TMP/t_38"
+    local RES_FILE="$BASE_TMP/res_38.txt"
+    mkdir -p "$TMP"
+# 38. Phase 40: protocol auto-synthesized CaseIterable, RawRepresentable, OptionSet (zero @derive!) + LlvmTy/LlvmOp computed properties + reflect.fieldCount excluding computed vars
+SH50="$ROOT/compiler/tests/sh50_phase40_proto_synthesis_and_props.al"
+if out_p40="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH50" 2>&1)" \
+    && printf '%s' "$out_p40" | grep -q "al-pure-tests: 1/1" \
+    && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH50" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/emit/llvm_ir_ty.al" >/dev/null 2>&1); then
+    ok "38. Phase 40 (zero-@derive CaseIterable/RawRepresentable/OptionSet/Equatable/Hashable + LlvmTy/LlvmOp computed props) passes live!"
+else
+    fail "38. Phase 40 failed: sh50=$out_p40"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -1265,7 +1281,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -1309,7 +1325,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 37); do
+for tid in $(seq 1 38); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -1327,4 +1343,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 37 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 38 ]]

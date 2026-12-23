@@ -202,7 +202,8 @@ pub struct PureDerive {
             let fi = order[idx] as usize
             let sOff = srcMeta[fi *% 2] as usize
             let sLen = srcMeta[fi *% 2 +% 1] as usize
-            if PureDerive.scanFileNeedsExpand(modeCode: modeCode, srcPool, off: sOff, len: sLen) || (modeCode != 10 && ValueDeriveSynth.containsAutoProtoConformance(srcPool, off: sOff, len: sLen)) { return true }
+            if PureDerive.scanFileNeedsExpand(modeCode: modeCode, srcPool, off: sOff, len: sLen)
+                || (modeCode != 10 && (ValueDeriveSynth.containsAutoProtoConformance(srcPool, off: sOff, len: sLen) || AttrSynth.containsSynthAttr(srcPool, off: sOff, len: sLen))) { return true }
         }
         false
     }
