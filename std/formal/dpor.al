@@ -1,5 +1,14 @@
 /// Pure-`al` Bounded Actor DPOR & Concurrency Safety Checker (`al.std.formal.dpor`, absorbing `FCheck`'s
 /// Actor DPOR + Reentrancy / Lock-Gap / Stale-Index static & bounded exploration directly into `al.std.formal`).
+///
+/// ```al
+/// let trace: Span<TraceEvent> = [
+///     TraceEvent(actorId: 1, resourceId: 100, isWrite: false, isSuspension: false),
+///     TraceEvent(actorId: 1, resourceId: 0, isWrite: false, isSuspension: true),
+///     TraceEvent(actorId: 1, resourceId: 100, isWrite: true, isSuspension: false)
+/// ]
+/// expect(ConcurrencyChecker.detectActorReentrancy(trace, count: 3) == 3)
+/// ```
 proven mod al.std.formal.dpor
 
 /// Records a single actor/thread event trace step (`actorId`, `resourceId`, `isWrite`, `isAwaitBarrier`).

@@ -6,6 +6,11 @@
 /// - **Mirrored 16-byte control tail** (`ctrl.count == capacity + 16`) eliminating wrap-around branches on group loads
 /// - **Cache-interleaved 128-bit slots** (`slots[idx << 1] = lo`, `slots[(idx << 1) | 1] = hi`, 16 bytes per slot)
 /// - **Quadratic triangular group probing** (`jump += 16`, `group = (group + jump) & mask`) visiting every slot mod `2^k`
+///
+/// ```al
+/// expect(FingerprintSet.nextPowerOfTwo(1000) == 1024)
+/// expect((FingerprintSet.controlTag(0xAB) & 0x80) == 0x80)
+/// ```
 proven mod al.std.formal.fingerprint_set
 
 /// 128-bit state fingerprint value (`lo`, `hi`).

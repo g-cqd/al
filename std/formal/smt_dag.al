@@ -1,4 +1,12 @@
 /// Pure-`al` hash-consed SMT-LIB2 term DAG & symbol table (`std/formal/smt_dag.al`).
+///
+/// ```al
+/// var nodes = Span<u32>(stack: 256)
+/// var st: Span<u32> = [0, 0, 0, 0, 0, 0, 0, 0]
+/// let c1: u32 = SmtDag.addBvConst64(&nodes, &st, width: 8, val: 5)
+/// let c2: u32 = SmtDag.addBvConst64(&nodes, &st, width: 8, val: 7)
+/// expect(SmtDag.foldNaryOp(op: 17, [c1, c2], argc: 2, &nodes, &st) == 2)
+/// ```
 proven mod al.std.formal.smt_dag
 
 use al.std.formal.smt_lexer

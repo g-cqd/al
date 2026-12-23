@@ -1,6 +1,12 @@
 /// Verified hardened slab allocator (`RegionSlab`) with out-of-band bitmap metadata, guard-page layout,
 /// quarantine/zero-on-free for secret regions (`StarMalloc`, OOPSLA 2024), and region-owner disentanglement
 /// checks (`DisLog`, POPL 2024) plus linear `SlabToken` ownership witnesses.
+///
+/// ```al
+/// let total: u64 = RegionSlab.segmentTotalBytes(slotBytes: 64, slotCount: 16, guardPageBytes: 16_384)
+/// let off3: u64 = RegionSlab.slotByteOffset(slot: 3, slotBytes: 64, slotCount: 16, guardPageBytes: 16_384)
+/// expect(total > 32_768 && off3 == 16_384 +% 192)
+/// ```
 proven mod al.std.core.region_slab
 
 use al.std.crypto.constant_time

@@ -1,4 +1,11 @@
 /// Pure-`al` `QF_ABV` + `EUF` SMT-LIB2 solver backed by `CdclEngine` & independent `RupChecker` certification.
+///
+/// ```al
+/// let s: Span<u8> = b"(set-logic QF_BV)\n(declare-const x (_ BitVec 8))\n(assert (not (= x x)))\n(check-sat)\n"
+/// var model = Span<u64>(stack: 8)
+/// var stats: Span<u32> = [0, 0]
+/// expect(SmtSolver.checkScript(s, srcLen: s.count, maxConflicts: 10_000, certifyRup: true, &model, &stats) == 0)
+/// ```
 proven mod al.std.formal.smt_solver
 
 use al.std.formal.cdcl

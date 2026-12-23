@@ -1,4 +1,11 @@
 /// Pure-`al` CNF frame-query & clause-storage helpers for [[Ic3Solver]] (`std/formal/ic3_frames.al`).
+///
+/// ```al
+/// var q = Span<u32>(stack: 4)
+/// var pos: Span<usize> = [0]
+/// expect(Ic3Frames.pushLit(2, &q, &pos) && Ic3Frames.pushLit(0, &q, &pos))
+/// expect(pos[0] == 2 && q[0] == 2 && q[1] == 0)
+/// ```
 proven mod al.std.formal.ic3_frames
 
 use al.std.formal.cdcl

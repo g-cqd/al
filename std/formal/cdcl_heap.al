@@ -1,4 +1,12 @@
 /// Pure-`al` VSIDS binary max-heap, Luby sequence, trail enqueue & RUP recorder for [[CdclEngine]].
+///
+/// ```al
+/// expect(CdclHeap.luby(1) == 1 && CdclHeap.luby(2) == 1 && CdclHeap.luby(3) == 2)
+/// var outRup = Span<u32>(stack: 8)
+/// var st = Span<u32>(stack: 16)
+/// CdclHeap.appendRup([2, 5], cLen: 2, &outRup, &st)
+/// expect(st[13] == 3 && outRup[0] == 2 && outRup[1] == 5 && outRup[2] == 0)
+/// ```
 proven mod al.std.formal.cdcl_heap
 
 /// VSIDS decision heap, trail enqueueing, phase-saving picker, and RUP trace writer for 2WL CDCL.

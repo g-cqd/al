@@ -1,4 +1,10 @@
 /// Arena compaction, `10 GiB` growth, and RAT (`-r`) resolution-witness checker for [[LratStreamChecker]].
+///
+/// ```al
+/// var arena: Span<u32> = [2, 4, 0, 3, 5, 0, 2, 0]
+/// var offs: Span<usize> = [0, 1, 0, 7]
+/// expect(LratStreamRat.compactArena(&arena, &offs, maxCid: 3) == 5 && offs[3] == 4)
+/// ```
 proven mod al.std.formal.lrat_stream_rat
 
 use al.std.formal.lrat_ops

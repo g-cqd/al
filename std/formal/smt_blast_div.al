@@ -1,4 +1,20 @@
 /// Pure-`al` Tseitin bitvector division (`bvUdivRem`/`bvSdivRem`) & signed comparator (`bvSlt`) circuits.
+///
+/// ```al
+/// var bitPool = Span<u32>(capacity: 512)
+/// bitPool[0] = 2
+/// bitPool[1] = 2
+/// bitPool[2] = 2
+/// bitPool[3] = 3
+/// bitPool[4] = 2
+/// bitPool[5] = 2
+/// bitPool[6] = 3
+/// bitPool[7] = 3
+/// var cnf = Span<u32>(capacity: 1024)
+/// var bs: Span<u32> = [2, 0, 8, 0]
+/// let qOff: usize = SmtBlastDiv.bvUdivRem(&bitPool, aOff: 0, bOff: 4, w: 4, wantRem: false, &cnf, &bs)
+/// expect(bitPool[qOff] == 3 && bitPool[qOff +% 1] == 2)
+/// ```
 proven mod al.std.formal.smt_blast_div
 
 use al.std.formal.smt_blast_gates

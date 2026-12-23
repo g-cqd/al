@@ -1,4 +1,11 @@
 /// First-class portable 128-bit hardware SIMD vectors (`Simd2<u64>`, `Simd4<u32>`, `Simd4<f32>` FMA, `Simd16<u8>`).
+///
+/// ```al
+/// let a = Simd2<u64>.make(3, 5)
+/// let b = Simd2<u64>.make(7, 11)
+/// let bm: Simd2<u64> = a.blamka(b)
+/// expect(bm.lane(0) == 52 && bm.lane(1) == 126)
+/// ```
 proven mod al.std.math.simd
 
 /// Verified dual-body `target(scalar)` + `target(neon)` + `target(avx2)` + `target(avx512)`

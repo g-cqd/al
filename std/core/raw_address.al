@@ -1,3 +1,7 @@
+/// ```al
+/// let nullAddr: RawAddress = unsafe { RawAddress(bits: 0) }
+/// expect(nullAddr.isNull && nullAddr.bits == 0)
+/// ```
 proven mod al.std.core.raw_address
 
 /// A raw machine address: an integer that stands for a place in memory.

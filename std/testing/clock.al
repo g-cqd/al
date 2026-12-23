@@ -1,4 +1,10 @@
 /// Monotonic instant & clock protocols (`Instant`, `ClockSource`, `ControllableClock`), `SystemClock`, and deterministic zero-sleep `TestClock`.
+///
+/// ```al
+/// expect(TestClock.isDeterministic() && !SystemClock.isDeterministic())
+/// let t1: u64 = Clock<Nanoseconds>.advance(1000, by: 250)
+/// expect(t1 == 1250)
+/// ```
 proven mod al.std.testing.clock
 
 use al.std.concurrency.atomic

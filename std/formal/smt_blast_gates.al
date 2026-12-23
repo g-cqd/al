@@ -1,4 +1,10 @@
 /// Pure-`al` Tseitin CNF gate primitives and bitvector add/sub/compare circuits (`std/formal/smt_blast_gates.al`).
+///
+/// ```al
+/// var cnf = Span<u32>(stack: 64)
+/// var bs: Span<u32> = [2, 0, 8, 0]
+/// expect(SmtGates.bvUlt([3, 2, 3, 3, 2, 2, 3, 3], aOff: 0, bOff: 4, w: 4, &cnf, &bs) == 2)
+/// ```
 proven mod al.std.formal.smt_blast_gates
 
 /// Public struct `SmtGates`.

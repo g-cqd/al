@@ -1,4 +1,13 @@
 /// Pure-`al` `β`/`ι` WHNF reduction and definitional equality (`defEq`) for [[MlttKernel]].
+///
+/// ```al
+/// var nodes = Span<u32>(stack: 256)
+/// var meta = Span<u32>(stack: 8)
+/// MlttTerm.initArena(maxNodes: 64, &meta)
+/// let s0: u32 = MlttTerm.mkNode(tag: TermTag.sort(), a: 0, b: 0, c: 0, &nodes, &meta)
+/// let s1: u32 = MlttTerm.mkNode(tag: TermTag.sort(), a: 0, b: 0, c: 0, &nodes, &meta)
+/// expect(MlttConv.defEq(s0, s1, depth: 0, &nodes, &meta))
+/// ```
 proven mod al.std.formal.kernel_conv
 
 use al.std.formal.kernel_term

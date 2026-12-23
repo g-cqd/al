@@ -1,6 +1,11 @@
 /// Swift-inspired `ExpressibleBy*Literal` protocol suite enabling any user-defined or stdlib type
 /// to be constructed directly from integer, float, boolean, string, array, or dictionary literals
 /// with zero dynamic dispatch and full `FormalSAT` contract verification.
+///
+/// ```al
+/// let lbl: LiteralLabel = "Content-Type"
+/// expect(lbl.length == 12 && lbl.head == 'C')
+/// ```
 proven mod al.std.core.literals
 
 /// A type that can be initialized directly from an integer literal (`let d: Meters = 250`).

@@ -11,6 +11,17 @@
 ///   certification (`certifyRup = true`).
 /// - `inductionNat`: builds a kernel-checked `NatRec(motive, basePf, stepPf, target)` proof term
 ///   and verifies it against `motive(target)` via `MlttKernel.check`.
+///
+/// ```al
+/// var nodes = Span<u32>(capacity: 512)
+/// var meta: Span<u32> = [0, 0]
+/// var ctx = Span<u32>(stack: 8)
+/// MlttKernel.initArena(maxNodes: 128, &meta)
+/// let natTy: u32 = MlttKernel.mkNode(tag: TermTag.natTy(), a: 0, b: 0, c: 0, &nodes, &meta)
+/// let z: u32 = MlttKernel.mkNatLit(0, &nodes, &meta)
+/// let pf: u32 = Tactics.rfl(ty: natTy, lhs: z, rhs: z, &ctx, ctxLen: 0, &nodes, &meta)
+/// expect(pf != TermTag.invalid())
+/// ```
 proven mod al.std.formal.tactics
 
 use al.std.formal.cdcl_t

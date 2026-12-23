@@ -1,4 +1,11 @@
 /// Pure-`al` 1-UIP conflict analysis, recursive clause minimization, LBD & arena compaction for [[CdclEngine]].
+///
+/// ```al
+/// var cLits: Span<u32> = [2, 4, 9, 9, 6, 8]
+/// var cMeta: Span<u32> = [0, 2, 0, 0, 2, 0, 0, 0, 4, 2, 2, 0]
+/// let packed: u64 = CdclAnalyze.compactLearntClauses(origClauses: 1, totalC: 3, &cLits, &cMeta)
+/// expect((packed >> 32) == 2 && (packed & 0xFFFF_FFFF) == 4)
+/// ```
 proven mod al.std.formal.cdcl_analyze
 
 use al.std.formal.cdcl_heap

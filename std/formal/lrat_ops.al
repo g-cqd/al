@@ -1,4 +1,10 @@
 /// Pure-`al` low-level literal/trail propagation helpers for [[LratChecker]] (`proven`, `no_alloc`, `no_recursion`).
+///
+/// ```al
+/// var offs = Span<u32>(stack: 8)
+/// expect(LratOps.indexOriginalCnf([2, 4, 0, 3, 5, 0], origCnfLen: 6, numVars: 2, &offs) == 2)
+/// expect(offs[1] == 1 && offs[2] == 4)
+/// ```
 proven mod al.std.formal.lrat_ops
 
 /// Verified literal validation, trail assignment/unwinding, and single-clause unit propagation for LRAT.

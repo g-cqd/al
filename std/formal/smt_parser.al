@@ -1,4 +1,15 @@
 /// Pure-`al` SMT-LIB2 `QF_ABV` + `EUF` S-expression & command parser (`std/formal/smt_parser.al`).
+///
+/// ```al
+/// let s: Span<u8> = b"(set-logic QF_BV)\n(declare-const x (_ BitVec 8))\n(assert (= x x))\n(check-sat)\n"
+/// var syms = Span<u32>(stack: 64)
+/// var symVal = Span<u32>(stack: 16)
+/// var nodes = Span<u32>(stack: 256)
+/// var args = Span<u32>(stack: 32)
+/// var asserts = Span<u32>(stack: 16)
+/// var st = Span<u32>(stack: 16)
+/// expect(SmtParser.parseScript(s, srcLen: s.count, &syms, &symVal, &nodes, &args, &asserts, &st))
+/// ```
 proven mod al.std.formal.smt_parser
 
 use al.std.formal.smt_dag

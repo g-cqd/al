@@ -13,6 +13,13 @@
 /// - `W17` (`U5`) 2-Adic Hensel Odd Divisibility `x % d == 0  <==>  (x * d^{-1}) <= uMax / d`
 /// - `W1` `add nuw` Poison-Refinement Checking (rejects unsound `nuw` with concrete counterexample)
 /// - `Z3` Dietz Overflow-Free Midpoint `floor((a + b) / 2)  ==  (a & b) + ((a ^ b) >> 1)`
+///
+/// ```al
+/// var model = Span<u64>(stack: 8)
+/// var stats = Span<u32>(stack: 4)
+/// let q: Span<u8> = b"(set-logic QF_BV)\n(declare-const x (_ BitVec 8))\n(assert (not (= (bvadd x (_ bv0 8)) x)))\n(check-sat)\n"
+/// expect(LlvmTv.checkRefinement(q, maxConflicts: 10_000, &model, &stats) == TvVerdict.certified)
+/// ```
 proven mod al.std.formal.llvm_tv
 
 use al.std.formal.smt_solver

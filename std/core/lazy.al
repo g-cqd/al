@@ -7,6 +7,12 @@
 /// - Read-only access (`try_get`) is strictly non-mutating (`self`) and reports `LazyError.Uninitialized`
 ///   via zero-cost typed `throws(LazyError)`.
 /// - Initialization (`try_begin_init`, `commit_init`, `get_or_set`) makes mutation explicit (`mutating fun`).
+///
+/// ```al
+/// expect(LazyState.isValidTransition(from: LazyState.uninit(), to: LazyState.initializing()))
+/// expect(LazyState.isValidTransition(from: LazyState.initializing(), to: LazyState.ready()))
+/// expect(!LazyState.isValidTransition(from: LazyState.ready(), to: LazyState.uninit()))
+/// ```
 proven mod al.std.core.lazy
 
 use al.std.core.ops

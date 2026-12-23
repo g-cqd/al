@@ -3,6 +3,12 @@
 /// Unlike RUP checking (`O(|proof| * |clauses|)`), LRAT carries explicit clause-ID hint chains so every
 /// derived clause and the final empty clause `⊥` are verified in strictly linear `O(|proof|)` time,
 /// scaling up to `2_684_354_560` `u32` words (`10 GiB`) and `16_777_215` variables with full forgery hardening.
+///
+/// ```al
+/// var cnf: Span<u32> = [2, 0, 3, 0, 0, 0]
+/// var offs: Span<u32> = [0, 0, 0, 0]
+/// expect(LratChecker.verifyUnsat(&cnf, origCnfLen: 4, &offs, [3, 0, 1, 2, 0], proofLen: 5, numVars: 1))
+/// ```
 proven mod al.std.formal.lrat
 
 use al.std.formal.lrat_ops

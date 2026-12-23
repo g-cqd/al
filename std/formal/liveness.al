@@ -2,6 +2,15 @@
 ///
 /// Uses iterative Tarjan SCC (`al.std.formal.liveness_scc.LivenessScc`) plus Emerson-Lei strong-fairness
 /// sub-SCC pruning so fair bad sub-cycles inside maximal SCCs are always detected accurately.
+///
+/// ```al
+/// let rp: Span<u32> = [0, 2, 3]
+/// let ci: Span<u32> = [0, 1, 0]
+/// let wfEn: Span<u8> = [1, 0]
+/// let wfTk: Span<u8> = [0, 1, 0]
+/// var wit: Span<u32> = [0]
+/// expect(LivenessChecker.checkFairRecurrence(stateCount: 2, rp, ci, [1, 0], [0, 1], useWf: true, wfEn, wfTk, useSf: false, wfEn, wfTk, &wit) == 0)
+/// ```
 proven mod al.std.formal.liveness
 
 use al.std.formal.liveness_scc

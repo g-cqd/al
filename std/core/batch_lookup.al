@@ -2,6 +2,14 @@
 /// (`lowerBoundBatch8`, `getBatch8`) and branchless `SoA` columnar range filter (`filterSoAByRange`)
 /// (`proven`, `no_alloc`, `no_recursion`), directly implementing Study 30's memory-level
 /// parallelism primitives (`3.43x` on binary search, `7.21x` on columnar scans).
+///
+/// ```al
+/// let sorted: Span<u64> = [0, 10, 20, 30, 40, 50, 60, 70]
+/// let keys: Span<u64> = [0, 5, 10, 25, 40, 70, 71, 15]
+/// var idxs = Span<usize>(stack: 8)
+/// BatchLookup.lowerBoundBatch8(sorted, len: 8, keys, &idxs)
+/// expect(idxs[0] == 0 && idxs[1] == 1 && idxs[3] == 3 && idxs[6] == 8)
+/// ```
 proven mod al.std.core.batch_lookup
 
 /// Zero-allocation MSHR 8-way interleaved lookup & columnar `SoA` scan kernels (`proven`).

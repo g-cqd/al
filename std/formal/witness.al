@@ -3,6 +3,12 @@
 /// Mirrors `Contracts.LinearWitness` / Verus `Tracked<T>` natively using `al`'s `linear struct`
 /// without any runtime overhead or macros: a linear witness cannot be dropped or duplicated, so
 /// downstream APIs accepting `consuming ProofWitness` enforce protocol ordering at compile time.
+///
+/// ```al
+/// let w = ProofWitness.mint(claimTag: 0x5349_4731)
+/// let vh = VerifiedHandle.wrap(handle: 42, witness: consume w)
+/// expect(vh.unwrap() == 42)
+/// ```
 proven mod al.std.formal.witness
 
 /// Zero-size capability-bearing single-use proof witness (`linear struct`).

@@ -1,4 +1,9 @@
 /// Concurrent async test synchronization primitives (`EventProbe`, `AsyncGate`, `AsyncLatch`) for zero-sleep deterministic rendezvous.
+///
+/// ```al
+/// expect(EventProbe<u32>.maximumListedEvents() == 10)
+/// expect(EventProbe<u32>.recentWindowStart(25, maximumListed: 10) == 15)
+/// ```
 proven mod al.std.testing.probe
 
 use al.std.concurrency.atomic

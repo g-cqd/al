@@ -1,5 +1,11 @@
 /// Bounded POSIX path normalization, join, basename/extension slicing, and byte-level Myers/LCS edit distance
 /// (port of `AemiFileSystem` path utilities & `AemiDiff` core distance). Proven, zero heap.
+///
+/// ```al
+/// let p: Span<u8> = b"/usr/local/bin/al"
+/// expect(PathOps.basenameStart(p, length: p.count) == 15)
+/// expect(!PathOps.hasTraversal(p, length: p.count))
+/// ```
 proven mod al.std.core.path
 
 use al.std.core.bytes

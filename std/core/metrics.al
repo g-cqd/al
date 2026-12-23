@@ -1,5 +1,13 @@
 /// Bounded observability metrics: monotonic counters, gauges, and logarithmic-bucket latency histogram (HDR-style)
 /// with exact percentile queries (port of `AemiObservability` metrics/histogram). Proven, zero heap.
+///
+/// ```al
+/// var buckets = Span<u64>(stack: 64)
+/// var summary = Span<u64>(stack: 4)
+/// LatencyHistogram.reset(&buckets, &summary)
+/// LatencyHistogram.record(&buckets, &summary, sample: 42)
+/// expect(summary[0] == 1 && summary[1] == 42)
+/// ```
 proven mod al.std.core.metrics
 
 /// Logarithmic-precision latency histogram over 64 power-of-two buckets (`[0]`, `[1]`, `[2..3]`, `[4..7]`, ..., up to `2^62`).

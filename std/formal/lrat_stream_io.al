@@ -3,6 +3,11 @@
 /// Designed for [[LratStreamChecker]] so multi-gigabyte SAT Competition `.cnf` and ASCII `.lrat`
 /// proof files (up to `10_737_418_240` bytes = `10 GiB`) verify in strictly single-pass `O(|proof|)`
 /// time without buffering the full file in RAM.
+///
+/// ```al
+/// expect(LratStreamIo.maxStreamBytes() == 10_737_418_240)
+/// expect(LratStreamIo.dimacsToAlLit(1, numVars: 10) == 2 && LratStreamIo.dimacsToAlLit(-1, numVars: 10) == 3)
+/// ```
 proven mod al.std.formal.lrat_stream_io
 
 use al.std.io.stdio

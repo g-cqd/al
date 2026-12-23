@@ -3,6 +3,16 @@
 /// Built on `al.std.formal.kernel_term` (`TermTag`, `MlttTerm`) and `al.std.formal.lrat` (`LratChecker`),
 /// enforcing strictly predicative universes (`Type_u : Type_{u+1}`), conversion (`defEq`), bidirectional
 /// type checking (`infer`/`check`), `NatRec` induction, and the trustless `ReflectLRAT` bridge.
+///
+/// ```al
+/// var nodes = Span<u32>(capacity: 256)
+/// var meta: Span<u32> = [0, 0]
+/// var ctx = Span<u32>(stack: 8)
+/// MlttKernel.initArena(maxNodes: 64, &meta)
+/// let prop: u32 = MlttKernel.mkSort(0, &nodes, &meta)
+/// let t1: u32 = MlttKernel.mkSort(1, &nodes, &meta)
+/// expect(MlttKernel.check(term: prop, expectedTy: t1, &ctx, ctxLen: 0, &nodes, &meta))
+/// ```
 proven mod al.std.formal.kernel
 
 use al.std.formal.kernel_conv

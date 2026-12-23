@@ -1,5 +1,12 @@
 /// `al.std.formal.smt_buf` — Zero-allocation SMT-LIB2 `QF_BV` byte-buffer emitter (`proven`,
 /// `no_alloc`, `no_recursion`) shared by `LlvmIrLift` (`C2`) and `Arm64Lift` (`C4`).
+///
+/// ```al
+/// var out = Span<u8>(stack: 16)
+/// var st: Span<usize> = [0, 0]
+/// SmtBuf.putU64(&out, &st, 42)
+/// expect(st[0] == 2 && out[0] == '4' && out[1] == '2')
+/// ```
 proven mod al.std.formal.smt_buf
 
 /// Zero-allocation byte-buffer emitter for SMT-LIB2 query synthesis (`st[0] = pos, st[1] = overflow`).

@@ -1,3 +1,8 @@
+/// ```al
+/// let m: Meters = 1200
+/// let total: Meters = m + 300
+/// expect(total.toMillimeters().raw() == 1_500_000)
+/// ```
 proven mod al.std.core.units
 
 use al.std.core.literals

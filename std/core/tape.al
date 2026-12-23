@@ -1,5 +1,10 @@
 /// Flat parse-tape building blocks shared by every zero-copy parser (JSON, protobuf lazy views, TOML/YAML, CSV): one `u64`
 /// slot per scalar or container, referencing the original bytes by offset, plus the nesting-depth guard.
+///
+/// ```al
+/// let s: u64 = TapeSlot.packScalar(tag: 3, offset: 12, length: 5, flags: 0)
+/// expect(TapeSlot.tag(s) == 3 && TapeSlot.low(s) == 12)
+/// ```
 proven mod al.std.core.tape
 
 /// 64-bit tape slot codec — the layout of AemiJSON's `Slot` (bits 60.63 tag, 32.59 aux, 0.31 low).

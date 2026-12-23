@@ -1,4 +1,9 @@
 /// Pure-`al` incremental `push`/`pop` assertion stack and minimal UNSAT core (MUS) extractor.
+///
+/// ```al
+/// var model = Span<u8>(stack: 8)
+/// expect(IncrementalSat.checkActive([2, 0, 4, 0, 3, 0], [0, 2, 4], [2, 4, 6], activeCount: 2, numVars: 2, &model) == 1)
+/// ```
 proven mod al.std.formal.unsat_core
 
 use al.std.formal.cdcl

@@ -1,4 +1,18 @@
 /// Pure-`al` 2-Watched-Literal Boolean Constraint Propagation (BCP) and backtracking for [[CdclEngine]].
+///
+/// ```al
+/// var vBytes = Span<u8>(stack: 16)
+/// var vData = Span<u32>(stack: 64)
+/// var st = Span<u32>(stack: 16)
+/// vBytes[2] = 1
+/// vData[6] = 2
+/// vData[7] = 0
+/// st[0] = 1
+/// st[1] = 1
+/// st[2] = 1
+/// CdclBcp.backtrackTo(targetLevel: 0, &vBytes, &vData, &st)
+/// expect(st[0] == 0 && st[1] == 0 && st[2] == 0 && vBytes[2] == 0)
+/// ```
 proven mod al.std.formal.cdcl_bcp
 
 use al.std.formal.cdcl_heap

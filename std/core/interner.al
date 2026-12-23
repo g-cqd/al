@@ -1,5 +1,11 @@
 /// Bounded string interner & scratch-pool bump allocator (port of `AemiKernel` `StringInterner` / `ScratchPool`).
 /// Fixed-capacity, open-addressed FNV-1a hash table over a caller-provided byte slab + index table (`proven`, zero heap).
+///
+/// ```al
+/// let h1: u64 = StringInterner.fnv1a(b"alpha", at: 0, length: 5)
+/// let h2: u64 = StringInterner.fnv1a(b"alpha", at: 0, length: 5)
+/// expect(h1 == h2 && h1 != 0)
+/// ```
 proven mod al.std.core.interner
 
 use al.std.core.bytes

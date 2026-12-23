@@ -1,4 +1,10 @@
 /// Pure-`al` iterative Tarjan SCC helper for TLA+ Emerson-Lei liveness checking (`std/formal/liveness_scc.al`).
+///
+/// ```al
+/// var scc = Span<u32>(stack: 4)
+/// let n: u32 = LivenessScc.computeActiveSccs(stateCount: 3, [0, 1, 3, 3], [1, 0, 2], [1, 1, 1], &scc)
+/// expect(n == 2 && scc[0] == scc[1] && scc[1] != scc[2])
+/// ```
 proven mod al.std.formal.liveness_scc
 
 /// Reachability BFS and iterative Tarjan strongly-connected-components (SCC) engine over CSR graphs (`<= 1_048_576` states).

@@ -1,5 +1,11 @@
 /// `al.std.formal.contracts` — Zero-runtime-cost refinement types and capability-gated proof witnesses
 /// (`proven`, `no_alloc`, `no_recursion`), providing `Contracts` (`Refined`, `ContractWitness`, `Snapshot`) parity.
+///
+/// ```al
+/// let port: RefinedRangeU64 = RefinedRangeU64.validate(443, minVal: 1, maxVal: 65_535)
+/// let bad: RefinedRangeU64 = RefinedRangeU64.validate(70_000, minVal: 1, maxVal: 65_535)
+/// expect(port.ok && port.value == 443 && !bad.ok)
+/// ```
 proven mod al.std.formal.contracts
 
 /// Capability-gated witness minting proof that a predicate identified by `claimTag` holds for `subjectHash`.

@@ -3,6 +3,11 @@
 /// `BinaryInteger`, `FixedWidthInteger`, `SignedInteger`, `UnsignedInteger`,
 /// `FloatingPoint`, and `BinaryFloatingPoint`, plus built-in primitive conformances and
 /// zero-overhead arithmetic/bit-manipulation/math methods on `u32`, `u64`, `i64`, and `f64`.
+///
+/// ```al
+/// let a: u32 = 0x1234_5678
+/// expect(a.byteSwapped() == 0x7856_3412 && a.bigEndian() == 0x7856_3412)
+/// ```
 proven mod al.std.core.numeric
 
 use al.std.core.literals

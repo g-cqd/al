@@ -9,6 +9,15 @@
 ///
 /// On macOS, `fsync` hands data to the drive but does not force the drive's own cache; full flushing
 /// needs `fcntl(F_FULLFSYNC)`, which is variadic and not callable through `native fun` yet.
+///
+/// ```al
+/// let stage: Str = "/tmp/al-atomic-doctest.tmp"
+/// let f: StagedFile = try StagedFile.begin(staging: stage)
+/// defer on_error { f.abandon(staging: stage) }
+/// let _w: i64 = try f.writeString(b"ok", len: 2)
+/// f.abandon(staging: stage)
+/// expect(true)
+/// ```
 proven mod al.std.io.atomic_file
 
 use al.std.io.file

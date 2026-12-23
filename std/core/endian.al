@@ -1,5 +1,11 @@
 /// Fixed-width little- and big-endian loads and stores over byte spans (wire formats: protobuf fixed32/64, HTTP/2 and HTTP/3
 /// frame headers, TLS, QUIC). Every access is bounds-contracted, so callers prove their offsets rather than re-checking.
+///
+/// ```al
+/// let buf: Span<u8> = [0x34, 0x12, 0x78, 0x56]
+/// expect(Endian.loadLE16(buf, at: 0) == 0x1234)
+/// expect(Endian.loadBE16(buf, at: 0) == 0x3412)
+/// ```
 proven mod al.std.core.endian
 
 /// Endianness-explicit integer codecs; no host-order dependence.

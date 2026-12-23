@@ -2,6 +2,11 @@
 /// and serialization protocols (`Error`, `Identifiable`, `CustomStringConvertible`,
 /// `LosslessStringConvertible`, `RawRepresentable`, `CaseIterable`, `OptionSet`,
 /// `Encodable`, `Decodable`, `Codable`).
+///
+/// ```al
+/// let rw = FilePermissions.read.union(FilePermissions.write)
+/// expect(rw.contains(FilePermissions.read) && !rw.contains(FilePermissions.execute))
+/// ```
 proven mod al.std.core.protocols
 
 use al.std.core.ops

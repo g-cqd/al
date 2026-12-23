@@ -1,4 +1,10 @@
 /// Deterministic property-testing randomness (`RandomSource`, `SplitMix64`, and `FixedRandom`) with `FormalSAT`-proven range bounds.
+///
+/// ```al
+/// var r1 = SplitMix64(seed: 1337)
+/// var r2 = SplitMix64(seed: 1337)
+/// expect(r1.next() == r2.next())
+/// ```
 proven mod al.std.testing.property
 
 /// Protocol seam for randomness ([[SplitMix64]] for seeded property testing,

@@ -1,4 +1,10 @@
 /// Pure-`al` exact Rational Simplex (`QF_LRA`) tableau solver (`std/formal/simplex_lra.al`).
+///
+/// ```al
+/// var num = Span<i64>(stack: 4)
+/// var den = Span<i64>(stack: 4)
+/// expect(SimplexLra.checkLra(numVars: 2, numCons: 2, [1, 1, -1, 0], [10, -2], [0, 0], [10, 10], &num, &den) == 1)
+/// ```
 proven mod al.std.formal.simplex_lra
 
 use al.std.formal.euf

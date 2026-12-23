@@ -1,4 +1,10 @@
 /// Monotonic nanosecond clock, POSIX epoch seconds, and RFC 9110 IMF-fixdate formatter (`proven`).
+///
+/// ```al
+/// var out = Span<u8>(stack: 32)
+/// let n: usize = Clock.formatIMFFixdate(0, &out)
+/// expect(n == 29 && out[0] == 'T' && out[1] == 'h' && out[2] == 'u')
+/// ```
 proven mod al.std.time.clock
 
 /// Direct POSIX OS time syscalls (zero C wrapper; works on macOS, iOS, and Linux).

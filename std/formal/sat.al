@@ -4,6 +4,14 @@
 /// non-chronological conflict backtracking, and DIMACS/packed literal encoding:
 /// variable `v in 1..numVars`, positive literal = `2 * v`, negative literal = `2 * v + 1`, `0` = clause end.
 /// Verdict codes: `0` = UNSAT, `1` = SAT (with model in `assign[1..numVars]`), `2` = budget exhausted / unknown.
+///
+/// ```al
+/// var assign = Span<u8>(stack: 8)
+/// var trail = Span<u32>(stack: 8)
+/// var dec = Span<u32>(stack: 8)
+/// var mark = Span<u32>(stack: 8)
+/// expect(SatSolver.solve([2, 0, 3, 4, 0], cnfLen: 5, numVars: 2, maxSteps: 1000, &assign, &trail, &dec, &mark) == 1)
+/// ```
 proven mod al.std.formal.sat
 
 /// Pure-`al` iterative SAT solver with deterministic step budgets and zero dynamic heap allocation.

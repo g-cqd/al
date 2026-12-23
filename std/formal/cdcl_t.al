@@ -1,4 +1,14 @@
 /// Pure-`al` Branch-and-Bound Linear Integer Arithmetic (`QF_LIA`) solver over [[SimplexLra]].
+///
+/// ```al
+/// let matA: Span<i64> = [2, -2]
+/// let rhsB: Span<i64> = [1, -1]
+/// let lo: Span<i64> = [0]
+/// let hi: Span<i64> = [10]
+/// var numOut: Span<i64> = [0]
+/// var denOut: Span<i64> = [1]
+/// expect(SimplexSolver.checkLra(numVars: 1, numCons: 2, matA, rhsB, lo, hi, &numOut, &denOut) == 1)
+/// ```
 proven mod al.std.formal.cdcl_t
 
 use al.std.formal.euf

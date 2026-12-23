@@ -1,4 +1,9 @@
 /// Darwin/POSIX file descriptor constants (`O_*`, standard streams), `errno` mapping, and `FormalSAT`-proven slice/chunk bounds.
+///
+/// ```al
+/// expect(Posix.boundedChunk(4096, maximumChunk: 65536) == 4096)
+/// expect(Posix.sliceFits(1024, offset: 512, count: 512))
+/// ```
 proven mod al.std.io.posix
 
 /// Typed POSIX I/O error mapped from `errno`.

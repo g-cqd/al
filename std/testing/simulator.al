@@ -1,3 +1,9 @@
+/// ```al
+/// var w1 = SimulationWorld(seed: 99)
+/// var w2 = SimulationWorld(seed: 99)
+/// expect(w1.tryDeliverPacket(dropBasisPoints: 2500) == w2.tryDeliverPacket(dropBasisPoints: 2500))
+/// expect(w1.tick(stepNanoseconds: 100) == 100)
+/// ```
 proven mod al.std.testing.simulator
 
 use al.std.core.literals

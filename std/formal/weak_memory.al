@@ -2,6 +2,10 @@
 ///
 /// Uses `al.std.formal.weak_memory_axioms.WeakMemoryAxioms` to check every `(rf, co)` execution graph
 /// for no-thin-air, happens-before, per-location coherence, RMW atomicity, and RC11 `seq_cst` acyclicity.
+///
+/// ```al
+/// expect(WeakMemoryChecker.ordRelaxed() == 0 && WeakMemoryChecker.ordAcquire() == 1 && WeakMemoryChecker.ordRelease() == 2)
+/// ```
 proven mod al.std.formal.weak_memory
 
 use al.std.formal.weak_memory_axioms

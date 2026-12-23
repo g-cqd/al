@@ -1,4 +1,9 @@
 /// Explicit continuation suspension registry (`ContinuationRegistry`) preventing lost wakeups and double-resume bugs in async tests.
+///
+/// ```al
+/// expect(ContinuationRegistry<u64, u32>.compactionFloor() == 32)
+/// expect(ContinuationRegistry<u64, u32>.countedLive(5, uncounted: 2) == 3)
+/// ```
 proven mod al.std.testing.registry
 
 /// Shared ordered continuation registry backing both `TestClock` (key = deadline)

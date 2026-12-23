@@ -2,6 +2,13 @@
 /// arrays (`proven`, `no_alloc`, `no_recursion`), materializing Study 30 F2 (`11.29x` speedup on
 /// `Optional<ModQ>` by compressing `16 B -> 4 B` using `ProofOpt.nicheSentinel` and unlocking
 /// branchless SIMD/auto-vectorized reductions).
+///
+/// ```al
+/// var arr = Span<u32>(stack: 8)
+/// NichePackedU32.fillNone(&arr, len: 8, sentinel: 3329)
+/// expect(NichePackedU32.setSome(&arr, index: 2, value: 100, minVal: 0, maxVal: 3328, sentinel: 3329))
+/// expect(arr[2] == 100 && arr[0] == 3329)
+/// ```
 proven mod al.std.core.niche_pack
 
 use al.std.compiler.proof_opt

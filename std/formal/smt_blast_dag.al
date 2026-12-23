@@ -1,4 +1,8 @@
 /// Pure-`al` recursive DAG bit-blaster (array select/store, UF calls & compound expressions).
+///
+/// ```al
+/// expect(!SmtBlastDag.hasSecondOperand(4) && SmtBlastDag.hasSecondOperand(17))
+/// ```
 proven mod al.std.formal.smt_blast_dag
 
 use al.std.formal.smt_blast

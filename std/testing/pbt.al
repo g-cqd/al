@@ -7,6 +7,13 @@
 ///   - `PbtReplay`: compact 64-bit replay token packing `(seed32, trial16, shrinkSteps16)` for exact
 ///     `--seed` / `--replay` counterexample reproduction.
 ///   - `PbtBudget`: deterministic allocation & step budget verifier (`@budget(max_heap_allocs: 0)` parity).
+///
+/// ```al
+/// var rng = SplitMix64(seed: 42)
+/// let x: u64 = PbtGen.u64InRange(&rng, trial: 0, lo: 10, hi: 100)
+/// let tok: u64 = PbtReplay.encode(seed32: 42, trial: 0, shrinks: 3)
+/// expect(x == 10 && PbtReplay.seedOf(tok) == 42 && PbtReplay.shrinksOf(tok) == 3)
+/// ```
 proven mod al.std.testing.pbt
 
 use al.std.testing.property

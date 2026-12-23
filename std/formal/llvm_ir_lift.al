@@ -8,6 +8,15 @@
 ///   `∀ p0, p1.  precond(p0, p1) ==> val(tgtIr) == val(srcIr)`
 /// and certifies it via `LlvmTv.checkRefinement` (`SmtSolver` + `CdclEngine` + independent `RupChecker`)
 /// with ZERO external Z3/C++/Python dependencies.
+///
+/// ```al
+/// var model = Span<u64>(stack: 8)
+/// var stats = Span<u32>(stack: 4)
+/// let pre: Span<u8> = "  %0 = add i8 %p0, 0\n  ret i8 %0\n"
+/// let post: Span<u8> = "  ret i8 %p0\n"
+/// let emptyPre: Span<u8> = ""
+/// expect(LlvmIrLift.validateBodies(pre, srcLen: pre.count, post, tgtLen: post.count, emptyPre, preLen: 0, bits: 8, &model, &stats) == TvVerdict.certified)
+/// ```
 proven mod al.std.formal.llvm_ir_lift
 
 use al.std.formal.llvm_tv

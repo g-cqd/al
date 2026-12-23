@@ -1,4 +1,10 @@
 /// Pure-`al` Tseitin CNF gate & arbitrary-width bitvector (1.260 bits) circuit encoder.
+///
+/// ```al
+/// var bs: Span<u32> = [1, 0, 0, 0]
+/// expect(SmtBlast.litTrue() == 2 && SmtBlast.litFalse() == 3)
+/// expect(SmtBlast.freshVar(&bs) == 4 && bs[0] == 2)
+/// ```
 proven mod al.std.formal.smt_blast
 
 use al.std.formal.smt_blast_div

@@ -1,3 +1,9 @@
+/// ```al
+/// let a = Decimal64(units: 12, fracTicks: 3456)
+/// let b = Decimal64(units: 0, fracTicks: 6544)
+/// let s: Decimal64 = a + b
+/// expect(s.rawTicks() == 130_000)
+/// ```
 proven mod al.std.math.decimal
 
 use al.std.core.literals

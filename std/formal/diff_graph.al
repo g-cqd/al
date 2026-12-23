@@ -6,6 +6,12 @@
 ///   - `replayDiffPath`: proves `x_to - x_from <= bound` by replaying a contiguous edge chain.
 ///   - `replayNegCycle`: proves UNSAT (`⊥`) by replaying a closed cycle with checked weight sum `< 0`.
 ///   - `checkSatModel`: independently verifies a concrete `i64` model satisfies every constraint.
+///
+/// ```al
+/// var path = Span<u32>(stack: 8)
+/// let pLen: usize = DiffGraph.proveUpperBound(numNodes: 5, edgeCount: 3, [2, 3, 2], [1, 2, 4], [-1, 0, -1], fromNode: 3, toNode: 4, bound: -1, &path)
+/// expect(pLen == 2 && DiffGraph.replayDiffPath(numNodes: 5, edgeCount: 3, [2, 3, 2], [1, 2, 4], [-1, 0, -1], path, pathLen: pLen, fromNode: 3, toNode: 4, bound: -1))
+/// ```
 proven mod al.std.formal.diff_graph
 
 /// Verified difference-constraint solver and `O(|witness|)` zero-allocation witness checker.

@@ -7,6 +7,12 @@
 /// - `Path.normalize` (collapses `//`, `/./`, resolves `..` safely without escaping root)
 /// - `Path.joinConfined` (security-hardened path join rejecting `..` traversal, NUL bytes, and absolute escape)
 /// - `Glob.matches` (iterative zero-recursion `*` / `?` wildcard matcher for scripting file filters)
+///
+/// ```al
+/// let p: Span<u8> = b"/Users/gc/al/main.al"
+/// let b: PathSlice = Path.basename(p, len: p.count)
+/// expect(Path.isAbsolute(p, len: p.count) && b.start == 13 && b.length == 7)
+/// ```
 proven mod al.std.io.path
 
 /// Path slice range `(start, length)` inside a caller-owned `Span<u8>`.

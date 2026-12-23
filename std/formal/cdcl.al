@@ -1,5 +1,12 @@
 /// Pure-`al` SOTA 2-Watched-Literal CDCL SAT engine with 1-UIP, VSIDS, LBD `reduceDB`, phase saving,
 /// Luby restarts, and optional RUP UNSAT proof recording.
+///
+/// ```al
+/// expect(CdclEngine.luby(1) == 1 && CdclEngine.luby(3) == 2 && CdclEngine.luby(7) == 4)
+/// let cnf: Span<u32> = [2, 0, 3, 0]
+/// var model = Span<u8>(stack: 8)
+/// expect(CdclEngine.solve(cnf, cnfLen: 4, numVars: 1, maxConflicts: 100, &model) == 0)
+/// ```
 proven mod al.std.formal.cdcl
 
 use al.std.formal.cdcl_analyze

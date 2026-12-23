@@ -2,6 +2,13 @@
 /// layout (`build`, branchless `lowerBound`, and MSHR 8-way lockstep `lowerBoundBatch8`)
 /// (`proven`, `no_alloc`, `no_recursion`), pairing with `BatchLookup` for Study 30 Axis 1
 /// Memory-Level Parallelism + L1/L2 cache-optimal sorted lookup.
+///
+/// ```al
+/// let sorted: Span<u64> = [10, 20, 30, 40, 50, 60, 70]
+/// var eytz = Span<u64>(stack: 8)
+/// expect(EytzingerSearch.build(sorted, len: 7, &eytz))
+/// expect(eytz[1] == 40 && EytzingerSearch.lowerBound(eytz, len: 7, key: 40) == 1)
+/// ```
 proven mod al.std.core.eytzinger
 
 /// Cache-optimal 1-indexed Eytzinger BFS sorted-array search engine (`proven`).

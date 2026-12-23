@@ -1,4 +1,9 @@
 /// Pure-`al` SMT-LIB2 S-expression lexer, numeral decoders, sort & opcode recognizers (`std/formal/smt_lexer.al`).
+///
+/// ```al
+/// expect(SmtLexer.matchOpCode(b"bvadd", off: 0, len: 5) == 17)
+/// expect(SmtLexer.matchOpCode(b"bvult", off: 0, len: 5) == 27)
+/// ```
 proven mod al.std.formal.smt_lexer
 
 /// Zero-allocation SMT-LIB2 tokenizer, 64/128-bit literal decoders, and opcode tables for [[SmtParser]].

@@ -2,6 +2,13 @@
 ///
 /// Implements Bradley's Incremental Construction of Inductive Clauses (`IC3`/`PDR`) on top of
 /// `al.std.formal.cdcl.CdclEngine` and `al.std.formal.ic3_frames.Ic3Frames`.
+///
+/// ```al
+/// let dims = Ic3Dims(numLatches: 1, totalVars: 2, initLen: 2, transLen: 6, badLen: 2)
+/// var model = Span<u8>(stack: 8)
+/// var stats = Span<u32>(stack: 4)
+/// expect(Ic3Solver.proveSafety(dims: dims, [3, 0], [2, 5, 0, 3, 4, 0], [2, 0], maxFrames: 8, &model, &stats) == 0)
+/// ```
 proven mod al.std.formal.ic3
 
 use al.std.formal.cdcl

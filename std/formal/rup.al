@@ -6,6 +6,11 @@
 ///   - Handles tautological clauses (`x ∨ ¬x`) explicitly without corrupting the clause database.
 ///   - Uses a compact 4-word clause-index (`meta[ci*4 + 0..3]` = start, end, w0, w1) with trail-based
 ///     `O(active)` unwind so verifying real CDCL refutations runs >10× faster than linear rescanning.
+///
+/// ```al
+/// let cnf: Span<u32> = [2, 4, 0, 3, 4, 0, 2, 5, 0, 3, 5, 0]
+/// expect(RupChecker.verifyUnsat(cnf, cnfLen: 12, [4, 0, 0], rupLen: 3, numVars: 2))
+/// ```
 proven mod al.std.formal.rup
 
 /// Independently verifies Reverse Unit Propagation (RUP) UNSAT proof certificates.

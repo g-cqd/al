@@ -3,6 +3,17 @@
 /// Directly implements Pass-6 `Y1c` (`5.31x` over scalar binary search on realistic timestamps
 /// and `3.93x` on adversarial quadratic keys, strictly dominating both plain MSHR Batch8
 /// (`3.43x`) and naive linear interpolation which regresses to `0.75x` on skewed distributions).
+///
+/// ```al
+/// var sorted = Span<u64>(stack: 16)
+/// for i in 0..16 {
+///     sorted[i] = (i as u64) *% 100
+/// }
+/// var buckets = Span<u32>(stack: 257)
+/// var meta = Span<u64>(stack: 3)
+/// RadixRangeSearch.build(sorted, len: 16, &buckets, &meta)
+/// expect(RadixRangeSearch.lowerBound(sorted, len: 16, buckets, meta, key: 350) == 4)
+/// ```
 proven mod al.std.core.radix_search
 
 /// Zero-allocation 256-bucket L1D Radix-Range + MSHR 8-way lockstep sorted search engine (`proven`).

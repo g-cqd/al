@@ -1,5 +1,11 @@
 /// Bounds-contracted byte-span helpers shared by response builders and parsers: exact/prefix compare, literal append,
 /// decimal rendering and strict decimal parsing. Appends return the new cursor and never write past `out.count`.
+///
+/// ```al
+/// let s: Span<u8> = b"hello-world"
+/// expect(Bytes.hasPrefix(s, at: 0, len: s.count, b"hello"))
+/// expect(Bytes.indexOf(s, '-', at: 0, len: s.count) == 5)
+/// ```
 proven mod al.std.core.bytes
 
 use al.std.core.endian

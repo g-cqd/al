@@ -1,5 +1,10 @@
 /// Deterministic pure-`al` `f32` math kernel (`sqrt`, `exp`, `sin`, `cos`, `floor`, `sanitize`)
 /// for `al.std.ui`: zero `libm` drift across macOS, iOS, Linux, and headless CI, plus NaN/Inf guards.
+///
+/// ```al
+/// expect(FloatMath.floor(-1.5) == -2.0 && FloatMath.ceil(-1.25) == -1.0)
+/// expect(FloatMath.isApproximatelyEqual(FloatMath.sqrt(4.0), 2.0, tolerance: 0.0001))
+/// ```
 proven mod al.std.math.float_math
 
 /// Deterministic `f32` math utilities for UI layout, analytical springs, SDF rendering, and physics.

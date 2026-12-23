@@ -3,6 +3,14 @@
 /// density by keeping 64-bit occupancy words + cumulative `u32` superblock ranks in L2 cache),
 /// plus Dietz's exact overflow-free `u64` midpoint `(a & b) + ((a ^ b) >> 1)` (`Z3`)
 /// (`proven`, `no_alloc`, `no_recursion`).
+///
+/// ```al
+/// expect(SuccinctSparse64.midpointU64(10, 20) == 15)
+/// var bits: Span<u64> = [0x21, 0]
+/// var ranks = Span<u32>(stack: 2)
+/// expect(SuccinctSparse64.buildRanks(bits, numBlocks: 2, &ranks) == 2)
+/// expect(SuccinctSparse64.rank1(bits, ranks, numBlocks: 2, index: 5) == 1)
+/// ```
 proven mod al.std.core.succinct_sparse
 
 /// Lookup result returned by `SuccinctSparse64.get`.

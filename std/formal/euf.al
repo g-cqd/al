@@ -1,6 +1,13 @@
 /// Pure-`al` exact reduced rational arithmetic (`Rational`) and `QF_UF` congruence closure (`EufSolver`).
 ///
 /// Shared foundation for `al.std.formal.cdcl_t` (Exact Rational Simplex `QF_LRA`/`QF_LIA` and `CDCL(T)`).
+///
+/// ```al
+/// let a: Rational = Rational.make(1, 2)
+/// let b: Rational = Rational.make(1, 3)
+/// let s: Rational = Rational.add(a, b)
+/// expect(s.num == 5 && s.den == 6)
+/// ```
 proven mod al.std.formal.euf
 
 /// Exact reduced rational number `num / den` (`den > 0`, `gcd(|num|, den) == 1`).

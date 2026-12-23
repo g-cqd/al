@@ -1,4 +1,9 @@
 /// Strongly-typed expectation helpers (`Expect`) and Swift-Testing-inspired event counters (`Confirmation`).
+///
+/// ```al
+/// expect(Expect.nearF64(3.14159, 3.1416, tolerance: 0.001))
+/// expect(Expect.inRangeI64(42, from: 0, to: 100))
+/// ```
 proven mod al.std.testing.expect
 
 /// Zero-allocation expectation predicates for floating-point tolerances, spans, and verified integer bounds.

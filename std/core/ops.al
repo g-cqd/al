@@ -5,6 +5,14 @@
 /// operators (`==`, `!=`, `<`, `<=`, `>`, `>=`) with zero dynamic dispatch overhead. Conforming to
 /// `Hashable` via `hash(into hasher: inout Hasher)` feeds fields into `Dictionary<K, V>`'s
 /// OS-keyed SipHash-1-3 stream for HashDoS-resistant O(1) lookups.
+///
+/// ```al
+/// var h1 = Hasher(k0: 1, k1: 2)
+/// h1.combineU64(42)
+/// var h2 = Hasher(k0: 1, k1: 2)
+/// h2.combineU64(42)
+/// expect(h1.finalize() == h2.finalize())
+/// ```
 proven mod al.std.core.ops
 
 use al.std.crypto.siphash

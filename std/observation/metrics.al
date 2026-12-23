@@ -1,6 +1,12 @@
 /// `al.std.observation.metrics` — Zero-allocation telemetry primitives (`MetricCounter`,
 /// `MetricGauge`, fixed-bucket `MetricHistogram` with quantile estimation, and Prometheus text
 /// exposition formatting) (`proven`, `no_alloc`, `no_recursion`), providing `AemiMetrics` parity.
+///
+/// ```al
+/// let c = MetricCounter.zero().add(10).add(32)
+/// let g = MetricGauge.create(5).set(-3).set(19)
+/// expect(c.count == 42 && g.minSeen == -3 && g.maxSeen == 19)
+/// ```
 proven mod al.std.observation.metrics
 
 /// Monotonic saturating `u64` counter (`proven`, `no_alloc`, `no_recursion`).

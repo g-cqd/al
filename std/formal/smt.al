@@ -5,6 +5,13 @@
 /// - Word-level constant folding & interval pre-solver
 /// - Direct integration with `al.std.formal.sat.SatSolver` (`proven`) for SAT/UNSAT verdicts and
 ///   concrete bit-vector counterexample model extraction (`ExVerus`-style witness values).
+///
+/// ```al
+/// var st: Span<u32> = [1, 0]
+/// let x: u32 = QfBvBlaster.allocBv(&st, width: 4)
+/// let y: u32 = QfBvBlaster.allocBv(&st, width: 4)
+/// expect(x == 1 && y == 5 && st[0] == 9)
+/// ```
 proven mod al.std.formal.smt
 
 use al.std.formal.sat

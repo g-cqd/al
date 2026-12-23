@@ -7,6 +7,11 @@
 ///     unrestricted default Kissat / CaDiCaL proofs with all inprocessing enabled,
 ///   - Clause deletion (`<cid> d <cids...> 0`) plus in-place arena compaction so deleted clauses
 ///     never exhaust RAM across multi-gigabyte proof streams.
+///
+/// ```al
+/// let ok: bool = LratStreamChecker.verifyFiles(cnfPath: "/nonexistent.cnf", lratPath: "/nonexistent.lrat", maxBytes: 1024)
+/// expect(!ok)
+/// ```
 proven mod al.std.formal.lrat_stream
 
 use al.std.formal.lrat_ops

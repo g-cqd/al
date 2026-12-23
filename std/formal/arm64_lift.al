@@ -9,6 +9,15 @@
 ///
 /// Closes the **LLVM backend / ISel / Register Allocator TCB gap** — matching CompCert's
 /// assembly-level correctness guarantee while preserving LLVM `-O3` performance.
+///
+/// ```al
+/// let pow2Asm: Span<u32> = [0xD100_0428, 0x8A08_0000, 0xD65F_03C0]
+/// let prePow2: Span<u8> = "(assert (bvuge p1 (_ bv1 8)))\n(assert (= (bvand p1 (bvsub p1 (_ bv1 8))) (_ bv0 8)))"
+/// let specMod: Span<u8> = "(bvurem p0 p1)"
+/// var model = Span<u64>(stack: 8)
+/// var stats = Span<u32>(stack: 4)
+/// expect(Arm64Lift.certifyArm64AgainstSpec(pow2Asm, insnCount: 3, prePow2, preLen: prePow2.count, specMod, specLen: specMod.count, bits: 8, &model, &stats) == TvVerdict.certified)
+/// ```
 proven mod al.std.formal.arm64_lift
 
 use al.std.formal.llvm_tv

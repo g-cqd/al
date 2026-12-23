@@ -1,4 +1,10 @@
 /// IEEE-754 floating-point extensions (`f32`, `f64`) conforming to `BinaryFloatingPoint` / `FloatingPoint`.
+///
+/// ```al
+/// let x: f64 = -3.5
+/// expect(x.magnitude() == 3.5 && x.negated() == 3.5 && x.isFinite())
+/// expect(x.distance(to: 1.5) == 5.0)
+/// ```
 proven mod al.std.core.floating_point
 
 use al.std.core.numeric

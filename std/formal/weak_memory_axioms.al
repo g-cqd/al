@@ -2,6 +2,12 @@
 ///
 /// Checks no-thin-air (`po ∪ rf` acyclic), happens-before (`hb = (po ∪ sw)+`), per-location
 /// coherence (`CoWW`/`CoWR`/`CoRW`/`CoRR`), RMW atomicity, and RC11 `seq_cst` acyclicity.
+///
+/// ```al
+/// expect(WeakMemoryAxioms.hasAcquire(1) && WeakMemoryAxioms.hasRelease(2))
+/// var arr: Span<u32> = [0, 1, 2]
+/// expect(WeakMemoryAxioms.nextPermutation(&arr, len: 3) && arr[1] == 2 && arr[2] == 1)
+/// ```
 proven mod al.std.formal.weak_memory_axioms
 
 /// Axiomatic RC11 / ARMv8 consistency predicate helpers for [[WeakMemoryChecker]].

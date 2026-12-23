@@ -1,6 +1,12 @@
 /// Formally verified UI geometry and RGBA8 color kernel: 26.6 fixed point (`FixedPoint`), proven 1-D
 /// interval math (`Extent`), integer `IntegerRect`, floating-point `Point2D`/`Size`/`Rect`, and
 /// `FormalSAT`-proven 8-bit source-over channel arithmetic (`Color8`).
+///
+/// ```al
+/// expect(FixedPoint.fromPoints(16) == 1024)
+/// let r = Rect(x: 10.0, y: 20.0, width: 100.0, height: 40.0)
+/// expect(r.contains(x: 10.0, y: 20.0) && r.area == 4000.0)
+/// ```
 proven mod al.std.math.geometry
 
 use al.std.math.float_math
