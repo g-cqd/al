@@ -118,7 +118,7 @@ Computed properties are members without storage: `var area: f32 { self.width * s
 | --- | --- |
 | `al.std.core.literals` (`ExpressibleByStringLiteral`, `ExpressibleByIntegerLiteral`, `ExpressibleByBooleanLiteral`) | Protocol-dispatched literal construction across `String`, `Substring`, `StringBuilder`, `Span<u8>`, and user types |
 | `UnsafeRawBuffer` (`alloc`, `realloc`, `free`) & typed `*T` pointers | Checked-effect raw memory operations (`effects unsafe` / `unsafe { ... }`) |
-| `Simd2<f64>`, `Simd4<f32>`, `Simd4<u32>`, `Simd16<u8>` (`al.std.intrinsics.simd`) | Portable hardware SIMD lanes (NEON / SSE / AVX / WASM, including `fma`, `min`, `max`, `sdot`/`udot` ARMv8.2 dot-product, and `zero`) plus hardware `Math.fma32` / `Math.fma64` |
+| `Simd2<f64>`, `Simd4<f32>`, `Simd4<u32>`, `Simd16<u8>` (`al.std.intrinsics.simd`) | Portable hardware SIMD lanes (NEON / SSE / AVX / WASM, including `fma`, `min`, `max`, `sdot`/`udot`, `zero`, `loadF16` `fcvtl`, `tbl`, `movemask64`, `Simd.clmul64`/`Bits.clmul64` `pmull.1q`) plus hardware `Math.fma32`/`fma64` and FP16 `Math.f16BitsToF32`/`f32ToF16Bits` (`fcvt`) |
 | `Atomic<T>` (`al.std.concurrency.atomic`) | Hardware atomic load, store, fetch-add, compare-exchange |
 | `ConstantTime` (`al.std.crypto.constant_time`) | Side-channel-free select, compare, wipe, and `barrier` zeroization |
 | `ObjCRuntime`, `ObjCObject`, `AutoreleaseScope` (`al.std.platform.objc`) | Image- & signature-verified Apple Objective-C bridge (folded out on Linux) |
