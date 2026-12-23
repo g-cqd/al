@@ -930,6 +930,25 @@ else
     fail "32. Phase 33 failed: sh45=$out_p33 rc_io=$rc_p33_io rc_heap=$rc_p33_heap rc_trap=$rc_p33_trap"
 fi
 
+# 33. Phase 34: raw-string #"..."# formatter preservation, extended reflect.*, Box<T>/ObjectPool<T> --check-leaks & @budget(Span(capacity:))
+SH46="$ROOT/compiler/tests/sh46_phase34_fmt_reflect_objects.al"
+cp "$SH46" "$TMP/sh46_fmt.al"
+rc_p34_cap=0
+(cd "$ROOT" && "$AL_BIN" verify --auto "$ROOT/fixtures/verify/reject/149_budget_span_capacity.al" >/dev/null 2>&1) || rc_p34_cap=$?
+rc_p34_ref=0
+(cd "$ROOT" && "$AL_BIN" verify --auto "$ROOT/fixtures/verify/reject/150_reflect_bad_is_linear.al" >/dev/null 2>&1) || rc_p34_ref=$?
+if out_p34="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$SH46" 2>&1)" \
+    && printf '%s' "$out_p34" | grep -q "al-pure-tests: 1/1" \
+    && printf '%s' "$out_p34" | grep -q "0 unfreed arenas" \
+    && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH46" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" format -i "$TMP/sh46_fmt.al" >/dev/null 2>&1) \
+    && grep -Fq '#"{"a":1,"b":2,"c":[3,4]}"#' "$TMP/sh46_fmt.al" \
+    && [[ "$rc_p34_cap" -ne 0 && "$rc_p34_ref" -ne 0 ]]; then
+    ok "33. Phase 34 (raw-string #\"...\"# format, extended reflect.*, Box/ObjectPool --check-leaks, @budget capacity) passes live!"
+else
+    fail "33. Phase 34 failed: sh46=$out_p34 rc_cap=$rc_p34_cap rc_ref=$rc_p34_ref"
+fi
+
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]
