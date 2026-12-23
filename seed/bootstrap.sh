@@ -23,19 +23,30 @@ if [ "$ACTUAL" != "$EXPECTED" ]; then
 fi
 echo "OK: seed/al_seed.c SHA-256 = $ACTUAL"
 
-echo "=== [2/4] Compiling Stage-0 seed with $CC -std=c11 -O2 ==="
+echo "=== [2/4] Compiling Stage-0 seed with $CC -std=c11 -O0 ==="
+# Stage-0 runs only twice (building Stage-1 and stage1.o), where >95% of wall time is inside
+# libLLVM.dylib C++ codegen — `-O0` cuts C11 seed compile time ~10x while keeping strict
+# `-Wall -Wextra -Werror` and bit-identical Stage-1 == Stage-2 output.
+SEED_OPT="${AL_SEED_OPT:--O0}"
 EXTRA_LIBS="-lm"
 if [ "$(uname -s)" = "Linux" ]; then
     EXTRA_LIBS="-rdynamic -lm -ldl -lpthread"
 fi
-"$CC" -std=c11 -O2 -Wall -Wextra -Werror \
+# shellcheck disable=SC2086
+"$CC" -std=c11 "$SEED_OPT" -Wall -Wextra -Werror \
     -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare -Wno-type-limits \
     "$TMP/al_seed.c" $EXTRA_LIBS -o "$TMP/al_seed"
 
 echo "=== [3/4] Stage-0 seed compiles pure-al Stage-1 -> Stage-2 ==="
 mkdir -p "$(dirname "$OUT")"
 "$TMP/al_seed" build -O3 --auto "$CLI_ENTRY" -o "$TMP/al_stage1"
-"$TMP/al_stage1" build -O3 --single-thread --auto "$CLI_ENTRY" -o "$OUT"
+# Default to 8-shard parallel `-O3` (~2s, bit-identical output, identical build-obj speed);
+# pass `AL_BOOTSTRAP_LTO=1` for `--single-thread` whole-program binary size/latency tuning.
+if [ "${AL_BOOTSTRAP_LTO:-0}" = "1" ]; then
+    "$TMP/al_stage1" build -O3 --single-thread --auto "$CLI_ENTRY" -o "$OUT"
+else
+    "$TMP/al_stage1" build -O3 --auto "$CLI_ENTRY" -o "$OUT"
+fi
 
 echo "=== [4/4] Checking Stage-1 == Stage-2 bit-identical object fixed point ==="
 "$TMP/al_seed" build-obj -O3 --auto "$CLI_ENTRY" -o "$TMP/stage1.o"

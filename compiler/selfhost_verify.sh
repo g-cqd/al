@@ -17,8 +17,9 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/al-selfhost-XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== [Stage 0 -> al_pure_0 | ZERO Swift!] Compiling reproducible seed/al_seed.c.gz ==="
+SEED_OPT="${AL_SEED_OPT:--O0}"
 gzip -dc seed/al_seed.c.gz > "$TMP/al_seed.c"
-"${CC:-cc}" -std=c11 -O2 -Wall -Wextra -Werror \
+"${CC:-cc}" -std=c11 "$SEED_OPT" -Wall -Wextra -Werror \
   -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare -Wno-type-limits \
   "$TMP/al_seed.c" -lm -o "$TMP/al_pure_0"
 
@@ -60,7 +61,7 @@ echo "PASS: ZERO-Swift, ZERO-C, ZERO-text, ZERO-clang native ARM64 .o & LLVM IR 
 echo ""
 echo "=== [Wheeler DDC Cross-Check | ZERO C shims!] LLVM-built al_pure_2 vs C11-built al_pure_c (-std=c11 -Wall -Wextra -Werror) ==="
 "$TMP/al_pure_1" emit-c --auto -o "$TMP/al_pure_c.c" compiler/driver/al_pure_cli.al
-clang -O2 -std=c11 -Wall -Wextra -Werror "$TMP/al_pure_c.c" -o "$TMP/al_pure_c"
+clang "$SEED_OPT" -std=c11 -Wall -Wextra -Werror "$TMP/al_pure_c.c" -o "$TMP/al_pure_c"
 "$TMP/al_pure_c" build-obj --auto -O3 -o "$TMP/al_pure_c.o" compiler/driver/al_pure_cli.al
 H_OC=$(shasum -a 256 "$TMP/al_pure_c.o" | awk '{print $1}')
 echo "SHA-256(al_pure_c.o) = $H_OC"
@@ -77,143 +78,156 @@ echo "=== [Pure-al Cross-Target Codegen via libLLVM.dylib (x86_64/AVX2 ELF + was
 file "$TMP/blake_x64.o" "$TMP/blake_wasm.o"
 
 echo ""
-echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (130/130 PASS!)] ==="
-for tf in \
-  std/collections/ring.al \
-  std/concurrency/atomic.al \
-  std/concurrency/parallel.al \
-  std/concurrency/thread.al \
-  std/concurrency/worksteal.al \
-  std/core/arena.al \
-  std/core/ops.al \
-  std/core/units.al \
-  std/crypto/aes_gcm.al \
-  std/crypto/blake2b.al \
-  std/crypto/chacha20.al \
-  std/crypto/csprng.al \
-  std/crypto/hkdf.al \
-  std/crypto/hmac.al \
-  std/crypto/keccak.al \
-  std/crypto/ml_kem.al \
-  std/crypto/ml_kem_ntt.al \
-  std/crypto/obfuscation.al \
-  std/crypto/poly1305.al \
-  std/crypto/sha256.al \
-  std/crypto/siphash.al \
-  std/crypto/x25519.al \
-  std/graphics/font/font.al \
-  std/graphics/font/font_gpos.al \
-  std/graphics/font/font_var.al \
-  std/graphics/font/font_var_glyph.al \
-  std/graphics/font/text_layout.al \
-  std/graphics/font/unicode_map.al \
-  std/graphics/render/glyph.al \
-  std/graphics/render/material.al \
-  std/graphics/render/raster.al \
-  std/graphics/render/render.al \
-  std/graphics/sdf/sdf.al \
-  std/graphics/vector/sf_symbols.al \
-  std/graphics/vector/svg.al \
-  std/graphics/vector/vector_morph.al \
-  std/graphics/vector/vector_outline.al \
-  std/graphics/vector/vector_raster.al \
-  std/http/h09.al \
-  std/http/h1/chunked.al \
-  std/http/h1/parser.al \
-  std/http/h1/serializer.al \
-  std/http/h2/h2.al \
-  std/http/h2/h2_connection.al \
-  std/http/h2/h2_exchange.al \
-  std/http/h2/h2_frames.al \
-  std/http/h2/h2_headers.al \
-  std/http/h2/h2_streams.al \
-  std/http/h2/hpack.al \
-  std/http/h2/hpack_codec.al \
-  std/http/h2/hpack_encode.al \
-  std/http/h2/hpack_huffman.al \
-  std/http/h2/hpack_huffman_table.al \
-  std/http/h2/hpack_static.al \
-  std/http/h2/hpack_store.al \
-  std/http/h3/h3.al \
-  std/http/h3/h3_exchange.al \
-  std/http/h3/qpack.al \
-  std/http/headers.al \
-  std/http/server/conn_slab.al \
-  std/http/server/deadline_wheel.al \
-  std/http/server/router.al \
-  std/http/server/supervisor.al \
-  std/http/sse.al \
-  std/http/types.al \
-  std/http/validation.al \
-  std/io/posix.al \
-  std/math/decimal.al \
-  std/math/float_math.al \
-  std/math/geometry.al \
-  std/net/addr.al \
-  std/net/epoll.al \
-  std/net/posix.al \
-  std/net/quic/quic.al \
-  std/net/quic/quic_packet.al \
-  std/net/reactor.al \
-  std/net/tcp.al \
-  std/net/tls/tls13.al \
-  std/net/tls/tls13_record.al \
-  std/net/tls/tls13_keys.al \
-  std/net/udp.al \
-  std/net/websocket.al \
-  std/platform/gpu/kernels.al \
-  std/observation/signal.al \
-  std/testing/expect.al \
-  std/testing/property.al \
-  std/testing/registry.al \
-  std/testing/simulator.al \
-  std/testing/task_spy.al \
-  std/encoding/base64.al \
-  std/encoding/leb128.al \
-  std/text/markup/parser.al \
-  std/text/markup/tree.al \
-  std/text/scan.al \
-  std/text/utf8.al \
-  std/time/date.al \
-  std/time/clock.al \
-  std/time/iso8601.al \
-  std/ui/core/concentric.al \
-  std/ui/core/input.al \
-  std/ui/core/interaction.al \
-  std/ui/core/layout.al \
-  std/ui/core/theme.al \
-  std/ui/motion/animation.al \
-  std/ui/motion/reactive.al \
-  std/ui/motion/transition_identity.al \
-  compiler/driver/al_pure_cache.al \
-  compiler/verify/sat_rup.al \
-  std/graphics/render/color_science.al \
-  std/graphics/render/oklab.al \
-  std/platform/gpu/metal.al \
-  std/text/markup/extract.al \
-  std/ui/dsl/commands.al \
-  std/ui/dsl/menu_dsl.al \
-  std/ui/motion/color_transition.al \
-  std/ui/motion/frame_pacer.al \
-  std/ui/motion/scroll_physics.al \
-  std/ui/motion/symbol_outline_bridge.al \
-  std/ui/motion/symbol_renderer.al \
-  std/ui/motion/symbol_transition.al \
-  std/ui/motion/transition_shape.al \
-  std/ui/window/platform.al \
-  std/ui/window/platform_kit.al \
-  std/ui/window/render_backend.al \
-  std/ui/dsl/environment.al \
-  compiler/tests/sh17_structs_enums_throws.al \
-  compiler/tests/sh19_slices_forin_decomp.al \
-  compiler/tests/sh22_test_assertions.al \
-  compiler/tests/sh23_nested_mut_and_noop.al \
-  compiler/tests/sh24_overloads_and_defaults.al \
-  compiler/tests/sh25_family1_syntax.al \
-  compiler/tests/sh26_nested_scopes.al \
-  compiler/tests/sh28_string_escapes.al; do
-  "$TMP/al_pure_2" test --auto "$tf"
-done
+echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (133/133 PASS, parallel)] ==="
+JOBS="${AL_SELFHOST_JOBS:-6}"
+TEST_FILES=(
+  std/collections/ring.al
+  std/concurrency/atomic.al
+  std/concurrency/parallel.al
+  std/concurrency/thread.al
+  std/concurrency/worksteal.al
+  std/core/arena.al
+  std/core/ops.al
+  std/core/units.al
+  std/crypto/aes_gcm.al
+  std/crypto/blake2b.al
+  std/crypto/chacha20.al
+  std/crypto/csprng.al
+  std/crypto/hkdf.al
+  std/crypto/hmac.al
+  std/crypto/keccak.al
+  std/crypto/ml_kem.al
+  std/crypto/ml_kem_ntt.al
+  std/crypto/obfuscation.al
+  std/crypto/poly1305.al
+  std/crypto/sha256.al
+  std/crypto/siphash.al
+  std/crypto/x25519.al
+  std/graphics/font/font.al
+  std/graphics/font/font_gpos.al
+  std/graphics/font/font_var.al
+  std/graphics/font/font_var_glyph.al
+  std/graphics/font/text_layout.al
+  std/graphics/font/unicode_map.al
+  std/graphics/render/glyph.al
+  std/graphics/render/material.al
+  std/graphics/render/raster.al
+  std/graphics/render/render.al
+  std/graphics/sdf/sdf.al
+  std/graphics/vector/sf_symbols.al
+  std/graphics/vector/svg.al
+  std/graphics/vector/vector_morph.al
+  std/graphics/vector/vector_outline.al
+  std/graphics/vector/vector_raster.al
+  std/http/h09.al
+  std/http/h1/chunked.al
+  std/http/h1/parser.al
+  std/http/h1/serializer.al
+  std/http/h2/h2.al
+  std/http/h2/h2_connection.al
+  std/http/h2/h2_exchange.al
+  std/http/h2/h2_frames.al
+  std/http/h2/h2_headers.al
+  std/http/h2/h2_streams.al
+  std/http/h2/hpack.al
+  std/http/h2/hpack_codec.al
+  std/http/h2/hpack_encode.al
+  std/http/h2/hpack_huffman.al
+  std/http/h2/hpack_huffman_table.al
+  std/http/h2/hpack_static.al
+  std/http/h2/hpack_store.al
+  std/http/h3/h3.al
+  std/http/h3/h3_exchange.al
+  std/http/h3/qpack.al
+  std/http/headers.al
+  std/http/server/conn_slab.al
+  std/http/server/deadline_wheel.al
+  std/http/server/router.al
+  std/http/server/supervisor.al
+  std/http/sse.al
+  std/http/types.al
+  std/http/validation.al
+  std/io/posix.al
+  std/math/decimal.al
+  std/math/float_math.al
+  std/math/geometry.al
+  std/net/addr.al
+  std/net/epoll.al
+  std/net/posix.al
+  std/net/quic/quic.al
+  std/net/quic/quic_packet.al
+  std/net/reactor.al
+  std/net/tcp.al
+  std/net/tls/tls13.al
+  std/net/tls/tls13_record.al
+  std/net/tls/tls13_keys.al
+  std/net/udp.al
+  std/net/websocket.al
+  std/platform/gpu/kernels.al
+  std/observation/signal.al
+  std/testing/expect.al
+  std/testing/property.al
+  std/testing/registry.al
+  std/testing/simulator.al
+  std/testing/task_spy.al
+  std/encoding/base64.al
+  std/encoding/leb128.al
+  std/text/markup/parser.al
+  std/text/markup/tree.al
+  std/text/scan.al
+  std/text/utf8.al
+  std/time/date.al
+  std/time/clock.al
+  std/time/iso8601.al
+  std/ui/core/concentric.al
+  std/ui/core/input.al
+  std/ui/core/interaction.al
+  std/ui/core/layout.al
+  std/ui/core/theme.al
+  std/ui/motion/animation.al
+  std/ui/motion/reactive.al
+  std/ui/motion/transition_identity.al
+  compiler/driver/al_pure_cache.al
+  compiler/verify/sat_rup.al
+  std/graphics/render/color_science.al
+  std/graphics/render/oklab.al
+  std/platform/gpu/metal.al
+  std/text/markup/extract.al
+  std/ui/dsl/commands.al
+  std/ui/dsl/menu_dsl.al
+  std/ui/motion/color_transition.al
+  std/ui/motion/frame_pacer.al
+  std/ui/motion/scroll_physics.al
+  std/ui/motion/symbol_outline_bridge.al
+  std/ui/motion/symbol_renderer.al
+  std/ui/motion/symbol_transition.al
+  std/ui/motion/transition_shape.al
+  std/ui/window/platform.al
+  std/ui/window/platform_kit.al
+  std/ui/window/render_backend.al
+  std/ui/dsl/environment.al
+  compiler/tests/sh17_structs_enums_throws.al
+  compiler/tests/sh19_slices_forin_decomp.al
+  compiler/tests/sh22_test_assertions.al
+  compiler/tests/sh23_nested_mut_and_noop.al
+  compiler/tests/sh24_overloads_and_defaults.al
+  compiler/tests/sh25_family1_syntax.al
+  compiler/tests/sh26_nested_scopes.al
+  compiler/tests/sh28_string_escapes.al
+)
+FAIL_LOG="$TMP/suite_fail.log"
+: > "$FAIL_LOG"
+printf '%s\0' "${TEST_FILES[@]}" | xargs -0 -n 1 -P "$JOBS" -I {} bash -c '
+  bin="$1"; tf="$2"; fail_log="$3"
+  out="$("$bin" test --auto "$tf" 2>&1)" || {
+    printf "FAIL: %s\n%s\n" "$tf" "$out" >> "$fail_log"
+    exit 1
+  }
+' _ "$TMP/al_pure_2" "{}" "$FAIL_LOG" || {
+  cat "$FAIL_LOG" >&2
+  exit 1
+}
+echo "PASS: ${#TEST_FILES[@]}/${#TEST_FILES[@]} stdlib & self-host suites green (-P $JOBS)"
 
 echo "=== [Family 1 Slice P2] al_pure_2 rejects invalid receiver and computed-property forms ==="
 for bad in \

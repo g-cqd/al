@@ -18,7 +18,8 @@ EXPECTED="$(awk '{print $1}' seed/al_seed.sha256)"
 ACTUAL="$(shasum -a 256 "$TMP/al_seed.c" | awk '{print $1}')"
 test "$ACTUAL" = "$EXPECTED" || { echo "FAIL: seed SHA-256 mismatch" >&2; exit 1; }
 
-CFLAGS="-std=c11 -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare -Wno-type-limits"
+SEED_OPT="${AL_SEED_OPT:--O0}"
+CFLAGS="-std=c11 $SEED_OPT -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare -Wno-type-limits"
 COMPILERS=()
 [ -x /usr/bin/clang ] && COMPILERS+=("/usr/bin/clang")
 [ -x /opt/homebrew/opt/llvm/bin/clang ] && COMPILERS+=("/opt/homebrew/opt/llvm/bin/clang")
