@@ -107,7 +107,7 @@ pub linear struct RenderSurface {
         backend: u32 = 0, style: WindowStyle = WindowStyle.opaque(), maxCommands: u32 = 4096,
         styleMask: u64 = 15, transparentTitlebar: bool = false
     ) -> RenderSurface
-    spec { effects io<window> } {
+    spec { effects io.window } {
         let resolved: u32 = backend == RenderBackend.cpuSoftware ? RenderBackend.cpuSoftware : RenderBackend.metalGPU
         if resolved == RenderBackend.cpuSoftware {
             let cw = CPUWindow.open(

@@ -14,7 +14,7 @@ use al.std.ui.dsl.dsl
 use al.std.ui.dsl.view
 
 pub fun main() -> i32
-spec { effects io<window> } {
+spec { effects io.window } {
     let theme: UITheme = .darkPalette
     var count: i64 = 0
     UIApp.run(title: "al Counter", width: 320.0, height: 220.0) {

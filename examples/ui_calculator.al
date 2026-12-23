@@ -246,7 +246,7 @@ private fun drawFrame(
 }
 
 pub fun main() -> i32
-spec { effects io<window> } {
+spec { effects io.window } {
     let window = NativeWindow.open(title: "al Calculator", width: 340.0, height: 540.0)
     let scene = UIScene(capacity: 256)
     let displayList = DisplayList(capacity: 1024)

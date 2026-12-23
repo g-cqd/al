@@ -858,6 +858,60 @@ else
     fail "30. Phase 31 failed: sh43=$out_p31"
 fi
 
+# 31. Phase 32: Unified @derive/@ignored/@propertyWrapper/#macro/#assert(reflect.*), al expand, fail-closed unknown @attr & effects io.* caps
+SH44="$ROOT/compiler/tests/sh44_phase32_unified_surface.al"
+cat > "$TMP/p32_bad_attr.al" <<'AL'
+mod p32_bad_attr
+@dervie(Equatable)
+pub struct TypoAttr { pub let x: u64 }
+pub fun main() -> i32 { 0 }
+AL
+cat > "$TMP/p32_bad_assert.al" <<'AL'
+mod p32_bad_assert
+#assert(1 == 2, "must fail comptime")
+pub fun main() -> i32 { 0 }
+AL
+mkdir -p "$TMP/p32_caps_deny/src" "$TMP/p32_caps_allow/src"
+cat > "$TMP/p32_caps_deny/al.toml" <<'TOML'
+[package]
+name = "p32_net_deny"
+version = "0.1.0"
+edition = "2026"
+[capabilities]
+caps = []
+TOML
+cat > "$TMP/p32_caps_deny/src/main.al" <<'AL'
+proven mod p32_net_deny
+pub fun ping() -> i32 spec { effects io.net } { 0 }
+pub fun main() -> i32 { ping() }
+AL
+cat > "$TMP/p32_caps_allow/al.toml" <<'TOML'
+[package]
+name = "p32_net_allow"
+version = "0.1.0"
+edition = "2026"
+[capabilities]
+caps = ["io.net"]
+TOML
+cp "$TMP/p32_caps_deny/src/main.al" "$TMP/p32_caps_allow/src/main.al"
+rc_attr=0
+(cd "$ROOT" && "$AL_BIN" build -O0 "$TMP/p32_bad_attr.al" -o "$TMP/p32_bad_attr" >/dev/null 2>&1) || rc_attr=$?
+rc_asrt=0
+(cd "$ROOT" && "$AL_BIN" build -O0 "$TMP/p32_bad_assert.al" -o "$TMP/p32_bad_assert" >/dev/null 2>&1) || rc_asrt=$?
+rc_cdeny=0
+(cd "$TMP/p32_caps_deny" && "$AL_BIN" audit --caps >/dev/null 2>&1) || rc_cdeny=$?
+rc_callow=0
+(cd "$TMP/p32_caps_allow" && "$AL_BIN" audit --caps >/dev/null 2>&1) || rc_callow=$?
+if out_p32="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH44" 2>&1)" \
+    && printf '%s' "$out_p32" | grep -q "al-pure-tests: 1/1" \
+    && out_exp32="$(cd "$ROOT" && "$AL_BIN" expand "$SH44" 2>&1)" \
+    && printf '%s' "$out_exp32" | grep -q "al-pure-expand:" \
+    && [[ "$rc_attr" -ne 0 && "$rc_asrt" -ne 0 && "$rc_cdeny" -ne 0 && "$rc_callow" -eq 0 ]]; then
+    ok "31. Phase 32 (unified @derive/@propertyWrapper/#macro/#assert, al expand, @dervie & io.net cap deny/allow) passes live!"
+else
+    fail "31. Phase 32 failed: sh44=$out_p32 rc_attr=$rc_attr rc_asrt=$rc_asrt rc_cdeny=$rc_cdeny rc_callow=$rc_callow"
+fi
+
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]

@@ -227,7 +227,7 @@ private fun handleStudioKey(
 }
 
 pub fun main() -> i32
-spec { effects io<window> } {
+spec { effects io.window } {
     let animator = UIAnimator()
     let history = UndoHistory(initial: 0)
     let cmdQuery = TextBuffer(capacity: 96)

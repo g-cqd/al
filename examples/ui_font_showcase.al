@@ -190,7 +190,7 @@ private fun handleShowcaseEvent(
 }
 
 pub fun main() -> i32
-spec { effects io<window> } {
+spec { effects io.window } {
     let window = NativeWindow.open(
         title: "al CoreFont — SF Pro & Inter (SOTA Retina)", width: 720.0, height: 560.0
     )

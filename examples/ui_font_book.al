@@ -149,7 +149,7 @@ private fun runEventLoop(
 
 /// Runs the native macOS System Font Book & Interactive Unicode Minimap Explorer at native display refresh rate.
 pub fun main() -> i32
-spec { effects io<window> } {
+spec { effects io.window } {
     let idx = SystemFontIndex.scanMacOS()
     defer {
         idx.release()

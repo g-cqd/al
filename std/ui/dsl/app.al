@@ -38,7 +38,7 @@ pub struct UIApp: Sendable {
     /// Runs a declarative window app configured via `title` and a `WindowSpec` (supports Metal GPU,
     /// 100% Pure-CPU, Liquid Glass, Vibrancy, and Hardware Desktop Blur).
     pub static fun runSpec(title: Str, _ spec: WindowSpec, _ body: () -> void) -> i32
-    spec { effects io<window> } {
+    spec { effects io.window } {
         let escQuits: bool = spec.escapeQuits
         UIApp.runSpecInteractive(
             title: title,
@@ -59,7 +59,7 @@ pub struct UIApp: Sendable {
         onTick: (f32) -> bool,
         _ body: () -> void
     ) -> i32
-    spec { effects io<window> } {
+    spec { effects io.window } {
         let surface = RenderSurface.open(
             title: title,
             width: spec.width,
@@ -118,7 +118,7 @@ pub struct UIApp: Sendable {
         commandCapacity: u32 = 2048,
         _ body: () -> void
     ) -> i32
-    spec { effects io<window> } {
+    spec { effects io.window } {
         let spec = WindowSpec(
             width: width,
             height: height,
@@ -147,7 +147,7 @@ pub struct UIApp: Sendable {
         onTick: (f32) -> bool,
         _ body: () -> void
     ) -> i32
-    spec { effects io<window> } {
+    spec { effects io.window } {
         let spec = WindowSpec(
             width: width,
             height: height,

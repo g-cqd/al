@@ -53,7 +53,7 @@ private fun settingsTab(theme: UITheme, darkMode: inout bool, vsync: inout bool,
 }
 
 pub fun main() -> i32
-spec { effects io<window> } {
+spec { effects io.window } {
     var darkMode = true
     var vsync = true
     var dense = false

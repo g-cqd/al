@@ -49,7 +49,7 @@ spec {
 /// Live entry point executed directly on Apple Silicon via `al run` / `al build`!
 pub fun main() -> i32
 spec {
-    effects io<stdout>
+    effects io.stdio
 } {
     IO.println("=== Hello from al (direct ARM64 + NEON execution!) ===")
 

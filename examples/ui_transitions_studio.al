@@ -172,7 +172,7 @@ private fun handleStudioEvent(
 
 /// Launches the live Pure-CPU Symbol & Shape Transitions Studio window.
 pub fun main() -> i32
-spec { effects io<window> } {
+spec { effects io.window } {
     let env: UIEnvironment = NativeKit.readEnvironment(colorScheme: .dark)
     let style: WindowStyle = PlatformKit.windowStyleFromGlass(env.effectiveGlass(.regular), tintRGBA: 0x1014_2240)
     let win = CPUWindow.open(title: "Al Transitions Studio (Pure CPU + Liquid Glass)", width: 760.0, height: 380.0, style: style)

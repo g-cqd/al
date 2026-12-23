@@ -370,7 +370,7 @@ private fun handleEvent(_ ev: UIEvent, _ win: CPUWindow, st: inout StudioState, 
 
 /// Runs the fast 100% pure-CPU live macOS Materials & Hardware WindowServer Blur Studio.
 pub fun main() -> i32
-spec { effects io<window> } {
+spec { effects io.window } {
     let sfData: FontData = do { try FontCatalog.load(.system) } catch _ { return 1 }
     let sfFace: FontFace = do { try FontFace.parse(consume sfData) } catch _ { return 1 }
     let atlas = FontAtlas(consume sfFace, width: 1024, height: 1024)

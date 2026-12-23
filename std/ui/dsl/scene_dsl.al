@@ -188,7 +188,7 @@ pub struct WindowGroup: Sendable {
 
     /// Launches the declarative native window (installing the native macOS menu bar & querying live display/accessibility).
     pub fun run(title: Str, _ body: () -> void) -> i32
-    spec { effects io<window> } {
+    spec { effects io.window } {
         let _menu: bool = MenuBar.installAppKitMainMenu(appName: title)
         let env: UIEnvironment = NativeKit.readLiveEnvironment(colorScheme: self.colorScheme)
         UIApp.runSpec(title: title, self.toWindowSpec(environment: env), body)
@@ -201,7 +201,7 @@ pub struct WindowGroup: Sendable {
         onTick: (f32) -> bool,
         _ body: () -> void
     ) -> i32
-    spec { effects io<window> } {
+    spec { effects io.window } {
         let _menu: bool = MenuBar.installAppKitMainMenu(appName: title)
         let env: UIEnvironment = NativeKit.readLiveEnvironment(colorScheme: self.colorScheme)
         UIApp.runSpecInteractive(title: title, self.toWindowSpec(environment: env), onKey: onKey, onTick: onTick, body)

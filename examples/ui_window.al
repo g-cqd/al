@@ -157,7 +157,7 @@ pub fun springTargetFor(counter: i64) -> f32 {
 }
 
 pub fun main() -> i32
-spec { effects io<window> } {
+spec { effects io.window } {
     let window = NativeWindow.open(title: "al.std.ui - Pure-al Metal Window", width: 720.0, height: 460.0)
     let displayList = DisplayList(capacity: 512)
     defer {

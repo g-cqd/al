@@ -56,7 +56,7 @@ pub linear struct CPUWindow {
         title: Str, width: f32, height: f32, style: WindowStyle = WindowStyle.opaque(),
         styleMask: u64 = 15, transparentTitlebar: bool = false
     ) -> CPUWindow
-    spec { effects io<window> } {
+    spec { effects io.window } {
         let cw: f32 = FloatMath.clamp(width, lower: 160.0, upper: 4096.0)
         let ch: f32 = FloatMath.clamp(height, lower: 120.0, upper: 4096.0)
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }

@@ -126,7 +126,7 @@ private fun inspectorPanel(theme: UITheme, selected: i32, darkMode: bool, showRe
 }
 
 pub fun main() -> i32
-spec { effects io<window> } {
+spec { effects io.window } {
     let query = TextBuffer(capacity: 128)
     defer {
         query.release()

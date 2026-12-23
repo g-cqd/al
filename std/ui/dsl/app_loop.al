@@ -198,7 +198,7 @@ pub struct UIAppLoop: Sendable {
         onTick: (f32) -> bool,
         _ body: () -> void
     ) -> i32
-    spec { effects io<window> } {
+    spec { effects io.window } {
         var hoveredID: u32 = 0
         var pressedID: u32 = 0
         var triggeredID: u32 = 0
@@ -246,7 +246,7 @@ pub struct UIAppLoop: Sendable {
         onTick: (f32) -> bool,
         _ body: () -> void
     ) -> i32
-    spec { effects io<window> } {
+    spec { effects io.window } {
         var hoveredID: u32 = 0
         var pressedID: u32 = 0
         var triggeredID: u32 = 0
