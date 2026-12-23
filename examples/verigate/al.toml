@@ -1,0 +1,9 @@
+[package]
+name = "verigate"
+version = "0.1.0"
+edition = "2026"
+policy = "proven"
+
+[capabilities]
+allow = ["io"]
+caps = ["io.stdio"]

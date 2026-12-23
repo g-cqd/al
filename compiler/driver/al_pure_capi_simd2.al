@@ -3,7 +3,7 @@
 /// Emits `<2 x i64>` (`zero`, `splat`, `make`, `load`, `load_u64`, `store`, `store_u64`, `lane`,
 /// `add`, `xor`, `bswap`, ARMv8 `pmull`/`pmull_hi`) and `<16 x i8>` AES (`aese`, `aesmc`, `xor`)
 /// directly via `libLLVM.dylib` C-API calls with overflow-safe bounds traps on every load/store.
-mod compiler.driver.al_pure_capi_simd2
+proven mod compiler.driver.al_pure_capi_simd2
 
 /// Pure-`al` `Simd2<u64>` + AES-128-GCM LLVM C-API module initializers.
 pub struct PureCapiSimd2 {

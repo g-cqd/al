@@ -16,6 +16,7 @@ fi
 
 EXAMPLES=(
     examples/hello-project/src/lib.al
+    examples/verigate/src/main.al
     examples/stdlib_parity_demo.al
     examples/frontier_perf_demo.al
     examples/ui_mini_counter.al
@@ -40,6 +41,7 @@ pushd "$ROOT" >/dev/null
 for ex in "${EXAMPLES[@]}"; do
     base="$(basename "$ex" .al)"
     [[ "$base" == "lib" ]] && base="hello_project"
+    [[ "$ex" == "examples/verigate/src/main.al" ]] && base="verigate"
     out="$TMP/$base"
     if log="$("$AL_BIN" build "$OPT" --cache "$TMP/cache" --auto "$ex" -o "$out" 2>&1)" && [[ -x "$out" ]]; then
         ms="$(printf '%s\n' "$log" | python3 -c 'import re,sys; m=re.findall(r"([0-9]+\.[0-9]+)\s*ms", sys.stdin.read()); print(m[-1] if m else "?")')"
@@ -70,6 +72,16 @@ if [[ -x "$TMP/stdlib_parity_demo" ]]; then
         PASS=$((PASS + 1))
     else
         printf "  [FAIL] %-36s (unexpected runtime output)\n" "examples/stdlib_parity_demo (exec)"
+        FAIL=$((FAIL + 1))
+    fi
+fi
+
+if [[ -x "$TMP/verigate" ]]; then
+    if "$TMP/verigate" | grep -q "verigate: ALL PASS"; then
+        printf "  [PASS] %-36s (runtime output verified)\n" "examples/verigate (exec)"
+        PASS=$((PASS + 1))
+    else
+        printf "  [FAIL] %-36s (unexpected runtime output)\n" "examples/verigate (exec)"
         FAIL=$((FAIL + 1))
     fi
 fi

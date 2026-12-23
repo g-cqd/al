@@ -3,7 +3,7 @@
 /// Directive scanner honoring `// style:disable` / `// style:enable` pragmas across multiline strings & nested `/* */`.
 /// block comments across full source buffers (no 64 KiB cap), requires strict word boundaries after
 /// verbs/scopes, keeps `format`-only directives from suppressing lint rules, and requires `-- <reason>`.
-mod compiler.driver.al_pure_lint_dir
+proven mod compiler.driver.al_pure_lint_dir
 
 use compiler.lexer.lexer
 use compiler.lexer.token

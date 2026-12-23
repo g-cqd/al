@@ -3,7 +3,7 @@
 /// Emits `<4 x i32>` hardware SIMD runtime helpers (`make`, `load`, `load_u32`, `store`, `store_u32`,
 /// `add`, `xor`, `rotl`, `bswap`, `rotate_lanes`, `sha256h`, `sha256h2`, `sha256su0`, `sha256su1`)
 /// directly through `libLLVM.dylib` C-API calls (ZERO text IR, ZERO C shims).
-mod compiler.driver.al_pure_capi_simd
+proven mod compiler.driver.al_pure_capi_simd
 
 /// Pure-`al` `Simd4<u32>` LLVM C-API module initializers.
 pub struct PureCapiSimd {
