@@ -82,13 +82,13 @@ Documentation lives in `///` doc comments right above declarations and is extrac
 pub fun ensureWCAG(foregroundRGBA: u32, backgroundRGBA: u32, minRatio: f32 = 4.5) -> u32
 ```
 
-Extract documentation from any module or directory:
+Extract and verify documentation from any module or directory:
 
 ```sh
-al doc --auto src/app.al -o docs/app-api.md
+al doc --auto src/app.al -o docs/app-api.md   # Emit public API Markdown documentation
+al doc --check --auto src/app.al              # Verify doc coverage & [[Symbol]] cross-links
+al test --doc --auto src/app.al               # Run unit tests AND executable ```al doc examples
 ```
-
-*(Note: automatic execution of ` ```al ` doc blocks in `al test` and `[[Symbol]]` link validation in `al doc --check` are tracked in `docs/IMPLEMENTATION_GAPS.md`.)*
 
 ## Formatting & Style Enforcement (`al format`, `al lint` & `.al-style.toml`)
 

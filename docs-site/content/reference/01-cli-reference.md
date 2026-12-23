@@ -12,7 +12,7 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | Command | Usage | Description |
 | --- | --- | --- |
 | `al run` | `al run [--auto] <file.al>` | Type-checks, compiles via in-process LLVM 23 ORC LLJIT, and executes `main()` |
-| `al test` / `al jit` | `al test [--auto] [--filter <pat>] [--timeout <ms>] [--check-leaks] <file_or_dir>` | Runs `suite`/`test` blocks (`expect`, `require`, `expectTrap`) natively via ORC LLJIT |
+| `al test` / `al jit` | `al test [--auto] [--doc] [--filter <pat>] [--timeout <ms>] [--check-leaks] [--sanitize] <file_or_dir>` | Runs `suite`/`test` blocks (`expect`, `require`, `expectTrap`) and runnable ` ```al ` doc tests (`--doc`) via ORC LLJIT |
 | `al check` | `al check [--auto] <file_or_dir>` | Runs parser, type checker, ownership checker, and effect/policy checks |
 | `al verify` | `al verify [--auto] [--certify-rup] <file_or_dir>` | Runs built-in spec, invariant, protocol-axiom, and SAT/RUP verification |
 | `al build` | `al build [-O0\|-O1\|-O2\|-O3] [--auto] <file.al> -o <bin>` | Direct zero-text parallel `LLVMBuild*` + `ld_prime` native binary build |
@@ -71,6 +71,7 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `--opt-notes` | `build`, `build-obj` | Prints LLVM optimization pass diagnostics |
 | `-i`, `--in-place`, `--check` | `format` | Formats files in-place (`-i`/`--in-place`) or verifies formatting without writing (`--check`) |
 | `--filter <pat>` | `test` | Runs only tests whose name contains `<pat>` |
+| `--doc` | `test` | Executes ` ```al ` doc-comment examples and type-checks ` ```al no-run ` blocks |
 | `--timeout <ms>` | `test` | Sets per-test execution timeout in milliseconds |
 | `--check-leaks` | `test` | Checks for unfreed arenas/allocations after test execution |
 | `--strict-ct` / `--export-smt` | `audit` | Enforces strict constant-time audit checks or exports SMT obligations |
@@ -96,6 +97,6 @@ For textual LLVM IR or portable ANSI C11, use the dedicated `al emit-llvm` and `
 | `compiler/selfhost_verify.sh` | `bash compiler/selfhost_verify.sh` | Full pure-`al` `compiler/` self-host, RUP proofs, cross-target & ORC LLJIT gate |
 | `conformance/run-all.sh` | `bash conformance/run-all.sh` | Pure-`al` conformance gate across 21 core wire/protocol modules (ZERO Swift) |
 
-> **Planned CLI Additions:** All primary P0/P1 CLI subcommands and flags are shipped! Remaining syntax/synthesis items (`macro fun`, `@resultBuilder`, KeyPaths, `threadlocal`, runnable ` ```al ` doc tests) are tracked in `docs/IMPLEMENTATION_GAPS.md`.
+> **Planned CLI Additions:** All P0/P1 CLI subcommands and flags are shipped! Remaining items tracked in `docs/IMPLEMENTATION_GAPS.md` are Beat-CompCert CLI flags (`al cert-llvm`, `al build --cert-llvm`, `al cert-asm`, `al build --cert-tpde`), procedural `macro fun`, and `metal-air` CLI target wiring.
 
 See also: [Language Reference](/reference/02-language-reference/) and [Official Style Guide](/style-guide/).
