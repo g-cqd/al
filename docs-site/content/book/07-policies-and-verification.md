@@ -115,6 +115,48 @@ spec {
 #assert(reflect.typeName(WireHeader) == "WireHeader")
 ```
 
+## Transitive `effects io.*` Capabilities & Compile-Time `@budget`
+
+Both `al check` and `al verify` enforce `effects io.*` **transitively** (calling an `io.net` or `io.fs` function without declaring that capability fails closed) and enforce `@budget(maxTraps: N, maxHeapAllocs: M)` at compile time:
+
+<!-- al:snippet docs/snippets/phase33_caps_budget.al#caps_and_budget -->
+```al
+proven mod docs.snippets.phase33_caps_budget
+
+use al.std.intrinsics.simd
+
+pub struct NetService {
+    /// Declares `effects io.net`; any caller must also declare `io.net` or fail `al check`/`al verify`.
+    pub static fun sendRaw(_ n: u64) -> u64
+    spec {
+        effects io.net
+    } {
+        n +% 1
+    }
+
+    pub static fun sendChecked(_ n: u64) -> u64
+    spec {
+        effects io.net, io.stdio
+    } {
+        NetService.sendRaw(n)
+    }
+
+    /// Compile-time trap and heap-allocation budgets enforced by `al check`/`al verify`/`al build`.
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
+    pub static fun zeroBudgetPure(_ a: u64, _ b: u64) -> u64
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        Simd.clmul64(a, b)
+    }
+}
+
+test "Phase 33 transitive effects io.*, @budget & proven Simd.clmul64" {
+    expect(NetService.sendChecked(41) == 42)
+    expect(NetService.zeroBudgetPure(3, 3) == 5)
+}
+```
+
 ## Proof-Only `ghost` Parameters & Constant-Time Crypto
 
 - **`ghost`** parameters exist for formal verification and compile away with zero runtime overhead.

@@ -59,7 +59,7 @@ Compile-time synthesis uses a **fail-closed `lowerCamelCase` attribute registry*
 | Compile-time `#assert` & `reflect.*` | `#assert(reflect.policy(f) >= .proven)`, `reflect.effects(f)`, `reflect.layout(T)`, `reflect.typeName(T)` | **Shipped (`106bdc0e`):** zero-cost compile-time checks on policies, effects (`.contains(.unsafe/.noAlloc/.noRecursion/.constantTime/.io)`, `.isTotal`), layouts (`.bytes`/`.bits`/`.fieldCount`/`.isPacked`), and `Target.*` |
 | Thread-local storage & KeyPaths | `@threadLocal var`, `\Type.field`, `\.field`, `obj[keyPath: kp]` | **Shipped (`106bdc0e`):** per-thread lazy-initialized TLS and typed read/write KeyPaths |
 | DSLs & dynamic dispatch | `@resultBuilder`, `@dynamicMemberLookup`, `@dynamicCallable` | **Shipped (`301e3660`):** `buildBlock`/`buildPartialBlock`/`buildEither`/`buildOptional` and dynamic member/call lowering |
-| Budgets, FFI & inlining | `@budget(maxTraps: 0)`, `@export("C")`, `@inline` | **Shipped (`106bdc0e`):** compile-time trap/resource budgets, C-ABI shared-library exports (`al build --shared` / `al bindgen`), and inline hints |
+| Budgets, FFI & inlining | `@budget(maxTraps: 0, maxHeapAllocs: 0)`, `@export("C")`, `@inline` | **Shipped (`106bdc0e` / `4685a84e`):** fail-closed compile-time trap & heap-allocation budgets enforced in `al check`/`al verify`/`al build`, C-ABI exports, and inline hints |
 
 ## Receivers, Parameter Modes & Computed Properties
 
@@ -97,7 +97,7 @@ Computed properties are members without storage: `var area: f32 { self.width * s
 | Loop invariant | `invariant <bool-expr>` | Loop/state invariant checked inductively by `al verify` |
 | Default total | *(omitted)* | Pure/total function (`effects total` is redundant and omitted by `al format`) |
 | `unsafe` | `effects unsafe` | Permits `UnsafeRawBuffer`, FFI `native fun`, and unchecked platform bridges |
-| `io.*` | `effects io.stdio`, `io.fs`, `io.net`, `io.clock`, `io.env`, `io.rng`, `io.process`, `io.window`, `io.gpu`, `io.mmap` | Canonical scoped I/O capability tags aligned across code (`IO.println`), `spec`, and `al.toml` `[capabilities]` |
+| `io.*` | `effects io.stdio`, `io.fs`, `io.net`, `io.clock`, `io.env`, `io.rng`, `io.process`, `io.window`, `io.gpu`, `io.mmap` | Canonical scoped I/O capabilities **transitively enforced** by `al check`/`al verify` (`4685a84e`) and aligned with `al.toml` `[capabilities]` |
 | `constant_time` | `effects constant_time` | Audited for secret-independent control flow and memory access (`al cert-ct` / `--cert-ct`) |
 | `no_alloc` / `no_recursion` | `effects no_alloc, no_recursion` | Prohibits heap allocation or recursive call graphs |
 

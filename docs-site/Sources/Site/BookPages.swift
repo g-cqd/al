@@ -86,8 +86,9 @@ struct BookChapterPage: DynamicPage {
     }
 
     var body: some View {
+        let cleanMarkdown = MarkdownDirectives.stripSnippetComments(document.bodyMarkdown)
         let rendered = MarkdownHTMLRenderer.render(
-            document.bodyMarkdown,
+            cleanMarkdown,
             siteHost: routeContext.siteHost,
             assetsRoot: assetsRoot
         )
@@ -115,7 +116,7 @@ struct BookChapterPage: DynamicPage {
             }
 
             article(classes: .class(DocsTheme.docsProse)) {
-                rawHTML(rendered.html, markdownFallback: document.bodyMarkdown)
+                rawHTML(rendered.html, markdownFallback: cleanMarkdown)
             }
 
             if prevDoc != nil || nextDoc != nil {

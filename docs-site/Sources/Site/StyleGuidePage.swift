@@ -14,7 +14,7 @@ struct StyleGuidePage: Page {
     }
 
     var body: some View {
-        let stripped = Self.stripLeadingH1(markdown)
+        let stripped = MarkdownDirectives.stripSnippetComments(Self.stripLeadingH1(markdown))
         let rendered = MarkdownHTMLRenderer.render(
             stripped,
             siteHost: routeContext.siteHost,
