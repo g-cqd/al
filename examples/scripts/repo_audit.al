@@ -38,7 +38,7 @@ pub fun main() throws(ProcessError) -> i32 {
     enc.fieldBool("globOk", globOk)
     enc.fieldString("banner", "PURE-AL SCRIPTING")
     enc.endObject()
-    Console.println("repo_audit: \(enc.asSubstring())")
+    IO.println("repo_audit: \(enc.asSubstring())")
     gitOut.succeeded && piped.succeeded && globOk ? 0 : 1
 }
 

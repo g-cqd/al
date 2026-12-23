@@ -222,9 +222,9 @@ cat > "$TMP/shebang_demo.al" <<'AL'
 use al.std.io.path
 let p: Span<u8> = "std/process/process.al"
 let ext: PathSlice = Path.extension(p, len: p.count)
-Console.println("script-ok:\(ext.length)")
+IO.println("script-ok:\(ext.length)")
 AL
-if out_e="$(cd "$ROOT" && "$AL_BIN" -e 'Console.println("eval-ok:\(21 *% 2)")' 2>&1)" \
+if out_e="$(cd "$ROOT" && "$AL_BIN" -e 'IO.println("eval-ok:\(21 *% 2)")' 2>&1)" \
     && printf '%s' "$out_e" | grep -q "eval-ok:42" \
     && out_s="$(cd "$ROOT" && "$AL_BIN" "$TMP/shebang_demo.al" 2>&1)" \
     && printf '%s' "$out_s" | grep -q "script-ok:2"; then

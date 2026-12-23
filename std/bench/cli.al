@@ -43,14 +43,14 @@ pub struct AlBenchCLI: Sendable {
 
     private static fun printSelfRow(buf: inout Span<u8>, name: Span<u8>, _ res: BenchResult, fmtMode: u64) {
         if fmtMode == 2 {
-            let _w: bool = Console.writeStdout(buf, len: BenchCharts.writeMarkdownRow(&buf, pos: 0, name: name, res))
+            let _w: bool = IO.writeStdout(buf, len: BenchCharts.writeMarkdownRow(&buf, pos: 0, name: name, res))
             return
         }
         let n: usize = fmtMode == 1
             ? BenchReport.formatJson(&buf, pos: 0, name: name, res)
             : BenchReport.formatSummaryLine(&buf, pos: 0, name: name, res)
-        let _w: bool = Console.writeStdout(buf, len: n)
-        Console.println("")
+        let _w: bool = IO.writeStdout(buf, len: n)
+        IO.println("")
     }
 
     private static fun runSelfClusters(rounds: usize, minMs: u64, fmtMode: u64) -> i32 {
@@ -66,7 +66,7 @@ pub struct AlBenchCLI: Sendable {
         let rE: BenchResult = BenchRunner.runKernel(eCfg, kernelId: 0)
         var buf = Span<u8>(capacity: 1024)
         if fmtMode == 2 {
-            let _h: bool = Console.writeStdout(buf, len: BenchCharts.writeMarkdownHeader(&buf, pos: 0))
+            let _h: bool = IO.writeStdout(buf, len: BenchCharts.writeMarkdownHeader(&buf, pos: 0))
         }
         AlBenchCLI.printSelfRow(&buf, name: "lcg_512[P-core]", rP, fmtMode: fmtMode)
         AlBenchCLI.printSelfRow(&buf, name: "lcg_512[E-core]", rE, fmtMode: fmtMode)
@@ -131,7 +131,7 @@ pub struct AlBenchCLI: Sendable {
             let _ok: bool = BenchBaseline.writeFile(cur.rawAt(opts[5] as i32), buf, len: jLen)
         }
         if fmtMode == 2 {
-            let _h: bool = Console.writeStdout(buf, len: BenchCharts.writeMarkdownHeader(&buf, pos: 0))
+            let _h: bool = IO.writeStdout(buf, len: BenchCharts.writeMarkdownHeader(&buf, pos: 0))
         }
         AlBenchCLI.printSelfRow(&buf, name: "lcg_512", rA, fmtMode: fmtMode)
         AlBenchCLI.printSelfRow(&buf, name: "lcg_128", rB, fmtMode: fmtMode)
@@ -146,12 +146,12 @@ pub struct AlBenchCLI: Sendable {
             let cE: PairedComparison = BenchRunner.compareKernelsMetric(
                 cfg, baseKernel: 0, candKernel: 1, itA: rA.iterationsPerRound, itB: rB.iterationsPerRound, metricIndex: 2
             )
-            let _t: bool = Console.writeStdout(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "time_B/A", cT))
-            Console.println("")
-            let _i: bool = Console.writeStdout(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "instr_B/A", cI))
-            Console.println("")
-            let _e: bool = Console.writeStdout(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "energy_B/A", cE))
-            Console.println("")
+            let _t: bool = IO.writeStdout(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "time_B/A", cT))
+            IO.println("")
+            let _i: bool = IO.writeStdout(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "instr_B/A", cI))
+            IO.println("")
+            let _e: bool = IO.writeStdout(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "energy_B/A", cE))
+            IO.println("")
         }
         0
     }
@@ -213,8 +213,8 @@ pub struct AlBenchCLI: Sendable {
         let nA: usize = jsonOut
             ? AlBenchCliFormat.formatCmdJson(&buf, label: "cmd_A", resA)
             : AlBenchCliFormat.formatCmdLine(&buf, label: "cmd_A", resA)
-        let _wA: bool = Console.writeStdout(buf, len: nA)
-        Console.println("")
+        let _wA: bool = IO.writeStdout(buf, len: nA)
+        IO.println("")
         if opts[4] == 0 {
             return resA.allSucceeded ? 0 : 1
         }
@@ -225,15 +225,15 @@ pub struct AlBenchCLI: Sendable {
         let nB: usize = jsonOut
             ? AlBenchCliFormat.formatCmdJson(&buf, label: "cmd_B", resB)
             : AlBenchCliFormat.formatCmdLine(&buf, label: "cmd_B", resB)
-        let _wB: bool = Console.writeStdout(buf, len: nB)
-        Console.println("")
+        let _wB: bool = IO.writeStdout(buf, len: nB)
+        IO.println("")
         if !jsonOut {
             let cmpW: PairedComparison = CmdBenchRunner.comparePaired(cfg, baselineCmd: cmdA, candidateCmd: cmdB, useCpu: false)
             let cmpC: PairedComparison = CmdBenchRunner.comparePaired(cfg, baselineCmd: cmdA, candidateCmd: cmdB, useCpu: true)
-            let _ww: bool = Console.writeStdout(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "wall_B/A", cmpW))
-            Console.println("")
-            let _wc: bool = Console.writeStdout(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "cpu_B/A", cmpC))
-            Console.println("")
+            let _ww: bool = IO.writeStdout(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "wall_B/A", cmpW))
+            IO.println("")
+            let _wc: bool = IO.writeStdout(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "cpu_B/A", cmpC))
+            IO.println("")
         }
         (resA.allSucceeded && resB.allSucceeded) ? 0 : 1
     }
@@ -277,15 +277,15 @@ pub struct AlBenchCLI: Sendable {
         let res: HttpLoadResult = HttpLoadBench.runLoopbackInto(cfg, rawRequest: req, &buckets)
         var buf = Span<u8>(capacity: 2048)
         if opts[5] == 1 {
-            let _wj: bool = Console.writeStdout(buf, len: AlBenchCliFormat.formatHttpJson(&buf, res))
-            Console.println("")
+            let _wj: bool = IO.writeStdout(buf, len: AlBenchCliFormat.formatHttpJson(&buf, res))
+            IO.println("")
             return res.errorCount == 0 ? 0 : 1
         }
-        let _wl: bool = Console.writeStdout(buf, len: AlBenchCliFormat.formatHttpLine(&buf, res))
-        Console.println("")
+        let _wl: bool = IO.writeStdout(buf, len: AlBenchCliFormat.formatHttpLine(&buf, res))
+        IO.println("")
         if opts[4] == 1 {
-            Console.println("HDR Latency Distribution (us):")
-            let _wc: bool = Console.writeStdout(buf, len: BenchCharts.writeHdrBarChart(&buf, pos: 0, buckets, barWidth: 32, maxRows: 16))
+            IO.println("HDR Latency Distribution (us):")
+            let _wc: bool = IO.writeStdout(buf, len: BenchCharts.writeHdrBarChart(&buf, pos: 0, buckets, barWidth: 32, maxRows: 16))
         }
         res.errorCount == 0 ? 0 : 1
     }
@@ -331,8 +331,8 @@ pub struct AlBenchCLI: Sendable {
         )
         let diff: BaselineDiff = BenchBaseline.evaluate(baseline: bRec, candidate: cRec, thresholds: thr)
         var out = Span<u8>(capacity: 512)
-        let _wd: bool = Console.writeStdout(out, len: BenchBaseline.formatDiffLine(&out, pos: 0, diff))
-        Console.println("")
+        let _wd: bool = IO.writeStdout(out, len: BenchBaseline.formatDiffLine(&out, pos: 0, diff))
+        IO.println("")
         diff.passed ? 0 : 1
     }
 
@@ -342,7 +342,7 @@ pub struct AlBenchCLI: Sendable {
         let n: usize = shell == "bash"
             ? CommandHelp.formatBashCompletion(&out, commandName: "al-bench", subcommands: "self cmd http compare")
             : CommandHelp.formatZshCompletion(&out, commandName: "al-bench", subcommands: "self cmd http compare")
-        let _w: bool = Console.writeStdout(out, len: n)
+        let _w: bool = IO.writeStdout(out, len: n)
         0
     }
 

@@ -2,7 +2,8 @@
 /// - `FDStream`: partial-write loop + `EINTR` retry, `isatty` detection, `NO_COLOR` / `TERM=dumb` color policy.
 /// - `BufWriter`: caller/stack-backed buffered writer (eliminating per-token syscall storms) with `flush()`.
 /// - `BufReader`: bounded line & byte reader (`maxLineBytes` DoS protection, zero unbounded allocation).
-/// - `Console`: ergonomic 1-line `print` / `println` / `eprint` / `eprintln` separating stdout (`1`) vs stderr (`2`).
+/// - `IO`: ergonomic 1-line `print` / `println` / `eprint` / `eprintln` separating stdout (`1`) vs stderr (`2`)
+///   with both static (`IO.println(...)`) and capability-injected instance (`io.println(...)`) APIs.
 proven mod al.std.io.stdio
 
 native fun write(_ fd: i32, _ buf: Str, _ len: usize) -> i64
@@ -262,8 +263,19 @@ pub struct BufWriter: Sendable {
     }
 }
 
-/// Ergonomic standard I/O console facade cleanly separating `stdout` (`fd 1`) and `stderr` (`fd 2`).
-pub struct Console: Sendable {
+/// Ergonomic standard I/O capability facade cleanly separating `stdout` (`fd 1`) and `stderr` (`fd 2`).
+///
+/// Supports both static calls (`IO.println("hi")`) and capability-injected instance calls
+/// (`pub fun main(_ io: IO) { io.println("hi") }`).
+pub struct IO: Sendable {
+    /// Dummy zero-cost capability token field so `IO` can be passed by value as an explicit capability.
+    pub let token: u8
+
+    /// Creates a standard `IO` capability handle.
+    pub init(token: u8 = 0) {
+        IO(token: token)
+    }
+
     /// Writes `data[0..len)` to `stdout` (`fd 1`) safely with `EINTR` & short-write handling.
     pub static fun writeStdout(_ data: Span<u8>, len: usize) -> bool {
         FDStream.writeAll(fd: StandardFD.stdout, data, len: len)
@@ -313,9 +325,33 @@ pub struct Console: Sendable {
 
     /// Returns `true` iff `stderr` supports ANSI color escapes (`isatty(2) && !NO_COLOR && TERM != dumb`).
     pub static fun stderrSupportsColor() -> bool { FDStream.supportsColor(StandardFD.stderr) }
+
+    /// Instance capability method: prints `text` to `stdout` (`fd 1`) without a trailing newline.
+    pub fun print(_ text: Span<u8>) {
+        let _t: u8 = self.token
+        IO.print(text)
+    }
+
+    /// Instance capability method: prints `text` followed by `'\n'` to `stdout` (`fd 1`).
+    pub fun println(_ text: Span<u8>) {
+        let _t: u8 = self.token
+        IO.println(text)
+    }
+
+    /// Instance capability method: prints `text` to `stderr` (`fd 2`) without a trailing newline.
+    pub fun eprint(_ text: Span<u8>) {
+        let _t: u8 = self.token
+        IO.eprint(text)
+    }
+
+    /// Instance capability method: prints `text` followed by `'\n'` to `stderr` (`fd 2`).
+    pub fun eprintln(_ text: Span<u8>) {
+        let _t: u8 = self.token
+        IO.eprintln(text)
+    }
 }
 
-suite "Stdio FDStream, BufWriter & Console" {
+suite "Stdio FDStream, BufWriter & IO" {
     test "BufWriter batches bytes and decimal integers cleanly in memory before flushing" {
         var buf = Span<u8>(stack: 64)
         var cur: Span<usize> = [0]
@@ -326,7 +362,8 @@ suite "Stdio FDStream, BufWriter & Console" {
         // Reset cursor without emitting noise to test stdout
         cur[0] = 0
         expect(BufWriter.flush(fd: StandardFD.stdout, buf, &cur))
-        let colorFlag: bool = Console.stdoutSupportsColor()
-        expect(colorFlag || !colorFlag)
+        let colorFlag: bool = IO.stdoutSupportsColor()
+        let io = IO(token: 0)
+        expect((colorFlag || !colorFlag) && io.token == 0)
     }
 }

@@ -112,7 +112,7 @@ private fun runStreamCliArgs(argc: i32, _ argv: Str) -> i32 {
         }
     }
     let ok: bool = LratStreamChecker.verifyFiles(cnfPath: cnfPath, lratPath: lratPath, maxBytes: maxBytes)
-    Console.println(ok ? "VERIFIED" : "REJECTED")
+    IO.println(ok ? "VERIFIED" : "REJECTED")
     ok ? 0 : 1
 }
 
@@ -153,14 +153,14 @@ private fun runLivenessMode(_ raw: Span<u8>, p2: usize, total: usize) -> i32 {
         useWf: useWf, wfEn, wfTk, useSf: useSf, sfEn, sfTk, &wit
     )
     if res == 0 {
-        Console.println("LIVE")
+        IO.println("LIVE")
         return 0
     }
     if res == 1 {
-        Console.println("COUNTEREXAMPLE")
+        IO.println("COUNTEREXAMPLE")
         return 0
     }
-    Console.println("ERROR")
+    IO.println("ERROR")
     1
 }
 
@@ -255,10 +255,10 @@ private fun runMlttAuditMode() -> i32 {
     )
     pass +%= incIf(rejLrat == TermTag.invalid())
     if pass == 16 {
-        Console.println("MLTT_PASS_16")
+        IO.println("MLTT_PASS_16")
         return 0
     }
-    Console.println("MLTT_FAIL")
+    IO.println("MLTT_FAIL")
     1
 }
 

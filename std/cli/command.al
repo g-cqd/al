@@ -21,7 +21,7 @@ pub struct CommandConfiguration: Sendable {
 pub struct CommandHelp: Sendable {
     /// Prints the standard `OVERVIEW` / `USAGE` header for `config` to `stdout`.
     pub static fun printHeader(_ config: CommandConfiguration) {
-        Console.println("""
+        IO.println("""
             OVERVIEW: \(config.abstract)
 
             USAGE: \(config.usage)
@@ -30,12 +30,12 @@ pub struct CommandHelp: Sendable {
 
     /// Prints `<commandName> <version>` to `stdout`.
     pub static fun printVersion(_ config: CommandConfiguration) {
-        Console.println("\(config.commandName) \(config.version)")
+        IO.println("\(config.commandName) \(config.version)")
     }
 
     /// Prints a section title (e.g. `"SUBCOMMANDS"`, `"OPTIONS"`, `"ARGUMENTS"`).
     pub static fun printSection(_ title: Span<u8>) {
-        Console.println("\n\(title):")
+        IO.println("\n\(title):")
     }
 
     /// Prints one aligned help row (`  <spec>    <help>` padded to column `28`).
@@ -66,7 +66,7 @@ pub struct CommandHelp: Sendable {
         }
         line[c] = '\n'
         c +%= 1
-        let _ok: bool = Console.writeStdout(line, len: c)
+        let _ok: bool = IO.writeStdout(line, len: c)
     }
 
     /// Emits a `zsh` completion script (`#compdef <name>`) listing space-separated `subcommands` into `out[0..)`.

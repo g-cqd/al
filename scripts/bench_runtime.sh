@@ -81,10 +81,10 @@ private fun benchCodecs(_ raw: Span<u8>) -> u64 {
     let httpMReq: f64 = ((httpIters as f64) / 1_000_000.0) / ((dtHttp as f64) / 1_000_000_000.0)
     let httpMBs: f64 = (((req.count as f64) * (httpIters as f64)) / 1_000_000.0) / ((dtHttp as f64) / 1_000_000_000.0)
 
-    Console.println("  Base64.encode (proven -O3)      : \(encMBs, fixed: 1) MB/s")
-    Console.println("  Base64.decode (proven -O3)      : \(decMBs, fixed: 1) MB/s")
-    Console.println("  JSONTape.parse (proven -O3)     : \(jsonMBs, fixed: 1) MB/s")
-    Console.println("  HTTP1.parse   (proven -O3)      : \(httpMReq, fixed: 2) M req/s (\(httpMBs, fixed: 1) MB/s)")
+    IO.println("  Base64.encode (proven -O3)      : \(encMBs, fixed: 1) MB/s")
+    IO.println("  Base64.decode (proven -O3)      : \(decMBs, fixed: 1) MB/s")
+    IO.println("  JSONTape.parse (proven -O3)     : \(jsonMBs, fixed: 1) MB/s")
+    IO.println("  HTTP1.parse   (proven -O3)      : \(httpMReq, fixed: 2) M req/s (\(httpMBs, fixed: 1) MB/s)")
     sink
 }
 
@@ -161,11 +161,11 @@ private fun benchComputeAndCrypto(_ raw: Span<u8>) -> u64 {
     let dtCc: u64 = BenchClock.nowNanoseconds() -% t8
     let ccMBs: f64 = ((4096.0 * (ccIters as f64)) / 1_000_000.0) / ((dtCc as f64) / 1_000_000_000.0)
 
-    Console.println("  Simd4<f32> NEON FMA (-O3)       : \(gflops, fixed: 1) GFLOP/s")
-    Console.println("  SwissTable Dictionary lookup    : \(dictMops, fixed: 1) M ops/s")
-    Console.println("  TaskGroup 8x2M LCG (8 pthreads) : \(parMs, fixed: 2) ms")
-    Console.println("  SHA256.hashSimd (DIT+SHA2 -O3)  : \(shaMBs, fixed: 1) MB/s")
-    Console.println("  ChaCha20.xorStreamSimd (DIT -O3): \(ccMBs, fixed: 1) MB/s")
+    IO.println("  Simd4<f32> NEON FMA (-O3)       : \(gflops, fixed: 1) GFLOP/s")
+    IO.println("  SwissTable Dictionary lookup    : \(dictMops, fixed: 1) M ops/s")
+    IO.println("  TaskGroup 8x2M LCG (8 pthreads) : \(parMs, fixed: 2) ms")
+    IO.println("  SHA256.hashSimd (DIT+SHA2 -O3)  : \(shaMBs, fixed: 1) MB/s")
+    IO.println("  ChaCha20.xorStreamSimd (DIT -O3): \(ccMBs, fixed: 1) MB/s")
     sink
 }
 
@@ -240,11 +240,11 @@ private fun benchStage4And6() -> u64 {
     let dtVv: u64 = BenchClock.nowNanoseconds() -% t4
     let vvMops: f64 = ((vvIters as f64) / 1_000_000.0) / ((dtVv as f64) / 1_000_000_000.0)
 
-    Console.println("  Deque<u64> push+pop (-O3)       : \(dqMops, fixed: 1) M ops/s")
-    Console.println("  BitSet256 popcnt+ctz (-O3)      : \(bsMops, fixed: 1) M ops/s")
-    Console.println("  BTreeMap 128B lookup (-O3)      : \(btMops, fixed: 1) M ops/s")
-    Console.println("  4-ary MinHeap push+pop (-O3)    : \(hpMops, fixed: 1) M ops/s")
-    Console.println("  VerifiedView O(1) readU64 (-O3) : \(vvMops, fixed: 1) M ops/s")
+    IO.println("  Deque<u64> push+pop (-O3)       : \(dqMops, fixed: 1) M ops/s")
+    IO.println("  BitSet256 popcnt+ctz (-O3)      : \(bsMops, fixed: 1) M ops/s")
+    IO.println("  BTreeMap 128B lookup (-O3)      : \(btMops, fixed: 1) M ops/s")
+    IO.println("  4-ary MinHeap push+pop (-O3)    : \(hpMops, fixed: 1) M ops/s")
+    IO.println("  VerifiedView O(1) readU64 (-O3) : \(vvMops, fixed: 1) M ops/s")
     sink
 }
 

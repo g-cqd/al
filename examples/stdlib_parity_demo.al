@@ -124,10 +124,10 @@ pub fun main() -> i32 {
     let ok4: bool = StdlibParityChecks.checkGraphicsMetricsUI()
     if ok0 && ok1 && ok2 && ok3 && ok4 {
         let msg: Span<u8> = "stdlib_parity_demo: ALL PASS (encodings + text/markup + color/metrics/ui)"
-        Console.println(msg)
+        IO.println(msg)
         return 0
     }
     let failMsg: Span<u8> = "stdlib_parity_demo: FAIL"
-    Console.println(failMsg)
+    IO.println(failMsg)
     1
 }

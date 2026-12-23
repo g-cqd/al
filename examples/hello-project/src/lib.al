@@ -51,23 +51,23 @@ pub fun main() -> i32
 spec {
     effects io<stdout>
 } {
-    Console.println("=== Hello from al (direct ARM64 + NEON execution!) ===")
+    IO.println("=== Hello from al (direct ARM64 + NEON execution!) ===")
 
     let clamped: i32 = clamp(150, from: 0, to: 100)
-    Console.println("clamp(150, from: 0, to: 100)               = \(clamped)")
+    IO.println("clamp(150, from: 0, to: 100)               = \(clamped)")
 
     let mid: usize = midpoint(3_000_000_000, 4_000_000_000)
-    Console.println("midpoint(3_000_000_000, 4_000_000_000)     = \(mid)")
+    IO.println("midpoint(3_000_000_000, 4_000_000_000)     = \(mid)")
 
     let colonPosition: usize = findByte("hello:world:from:al", target: ':')
-    Console.println(#"NEON findByte("hello:world:from:al", ':')  = "# + "\(colonPosition)")
+    IO.println(#"NEON findByte("hello:world:from:al", ':')  = "# + "\(colonPosition)")
 
     let same: secret bool = constantTimeEquals("aemi-secret-token-2026!", "aemi-secret-token-2026!")
     let diff: secret bool = constantTimeEquals("aemi-secret-token-2026!", "aemi-secret-token-2026?")
-    Console.println("NEON+CSDB ctEq(same, same)                 = \(same ? 1 : 0)")
-    Console.println("NEON+CSDB ctEq(same, tampered)             = \(diff ? 1 : 0)")
+    IO.println("NEON+CSDB ctEq(same, same)                 = \(same ? 1 : 0)")
+    IO.println("NEON+CSDB ctEq(same, tampered)             = \(diff ? 1 : 0)")
 
-    Console.println("All proofs verified & executed natively with zero Swift/C/clang.")
+    IO.println("All proofs verified & executed natively with zero Swift/C/clang.")
     0
 }
 

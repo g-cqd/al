@@ -100,7 +100,7 @@ private fun runSolveMode(n: usize, e: usize, _ src: Span<u32>, _ dst: Span<u32>,
     let res: u32 = DiffGraph.solve(numNodes: n, edgeCount: e, src, dst, wt, &dist, &pred, &meta)
     if res == 0 {
         let ok: bool = DiffGraph.checkSatModel(numNodes: n, edgeCount: e, src, dst, wt, dist)
-        Console.println(ok ? "SAT_VERIFIED" : "SAT_BAD_MODEL")
+        IO.println(ok ? "SAT_VERIFIED" : "SAT_BAD_MODEL")
         return ok ? 0 : 1
     }
     if res == 1 {
@@ -111,10 +111,10 @@ private fun runSolveMode(n: usize, e: usize, _ src: Span<u32>, _ dst: Span<u32>,
         let ok: bool = cLen > 0 && DiffGraph.replayNegCycle(
             numNodes: n, edgeCount: e, src, dst, wt, cyc, cycleLen: cLen
         )
-        Console.println(ok ? "UNSAT_VERIFIED" : "UNSAT_NO_CYCLE")
+        IO.println(ok ? "UNSAT_VERIFIED" : "UNSAT_NO_CYCLE")
         return ok ? 0 : 1
     }
-    Console.println("UNKNOWN")
+    IO.println("UNKNOWN")
     0
 }
 
@@ -136,10 +136,10 @@ private fun runBoundMode(
             numNodes: n, edgeCount: e, src, dst, wt, path,
             pathLen: pLen, fromNode: hdr[2] as u32, toNode: hdr[3] as u32, bound: hdr[4]
         )
-        Console.println(ok ? "PROVED" : "PROVED_BAD_WITNESS")
+        IO.println(ok ? "PROVED" : "PROVED_BAD_WITNESS")
         return ok ? 0 : 1
     }
-    Console.println("NOT_PROVED")
+    IO.println("NOT_PROVED")
     0
 }
 
@@ -162,14 +162,14 @@ private fun runReplayMode(
             numNodes: n, edgeCount: e, src, dst, wt, wit,
             pathLen: wLen, fromNode: hdr[2] as u32, toNode: hdr[3] as u32, bound: hdr[4]
         )
-        Console.println(ok ? "ACCEPTED" : "REJECTED")
+        IO.println(ok ? "ACCEPTED" : "REJECTED")
         return ok ? 0 : 1
     }
     if mLen == 12 {
         let ok: bool = DiffGraph.replayNegCycle(
             numNodes: n, edgeCount: e, src, dst, wt, wit, cycleLen: wLen
         )
-        Console.println(ok ? "ACCEPTED" : "REJECTED")
+        IO.println(ok ? "ACCEPTED" : "REJECTED")
         return ok ? 0 : 1
     }
     2

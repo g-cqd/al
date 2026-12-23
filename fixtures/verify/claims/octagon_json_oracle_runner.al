@@ -129,7 +129,7 @@ private fun runOctMode(_ raw: Span<u8>, p2: usize, total: usize) -> i32 {
         let nl: usize = findNl(raw, from: cur, end: total)
         let _rn: usize = parseI64Line(raw, start: cur, end: nl, &row)
         if !addConstraint(row, &src, &dst, &wt, &ec) {
-            Console.println("ERR")
+            IO.println("ERR")
             return 1
         }
         cur = nl < total ? (nl +% 1) : total
@@ -143,7 +143,7 @@ private fun runOctMode(_ raw: Span<u8>, p2: usize, total: usize) -> i32 {
     } else if qKind == 2 {
         pLen = Octagon.proveUpper(numVars: numVars, edgeCount: ec[0], src, dst, wt, v: qA, bound: qBound, &path)
     }
-    Console.println(pLen != 0xFFFF_FFFF ? "PROVED" : "NOT_PROVED")
+    IO.println(pLen != 0xFFFF_FFFF ? "PROVED" : "NOT_PROVED")
     0
 }
 
@@ -177,11 +177,11 @@ private fun runJsonFuzzMode() -> i32 {
         let rFast: u64 = JsonBitmaskScanner.scanBitmask64(sub, salt: salt)
         let rRef: u64 = JsonBitmaskScanner.scanScalarRef(sub, salt: salt)
         if rFast != rRef {
-            Console.println("JSON_FUZZ_MISMATCH")
+            IO.println("JSON_FUZZ_MISMATCH")
             return 1
         }
     }
-    Console.println("JSON_FUZZ_PASS_500")
+    IO.println("JSON_FUZZ_PASS_500")
     0
 }
 

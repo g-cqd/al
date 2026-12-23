@@ -91,13 +91,13 @@ private fun printRupDimacs(_ rup: Span<u32>, len: usize) {
     for i in 0..len {
         let w: u32 = rup[i]
         if w == 0 {
-            Console.println("0")
+            IO.println("0")
         } else {
             if (w & 1) != 0 {
-                Console.print("-")
+                IO.print("-")
             }
             printNum((w >> 1) as u64)
-            Console.print(" ")
+            IO.print(" ")
         }
     }
 }
@@ -108,14 +108,14 @@ private fun runSmtMode(_ script: Span<u8>, scriptLen: usize) -> i32 {
     var stats = Span<u32>(stack: 4)
     let r: u32 = SmtSolver.checkScript(script, srcLen: scriptLen, maxConflicts: 100_000, certifyRup: true, &model, &stats)
     if r == 0 {
-        Console.println("unsat")
+        IO.println("unsat")
         return 0
     }
     if r == 1 {
-        Console.println("sat")
+        IO.println("sat")
         return 0
     }
-    Console.println("unknown")
+    IO.println("unknown")
     1
 }
 
@@ -126,11 +126,11 @@ private fun runSolveMode(_ cnf: Span<u32>, cnfLen: usize, nvars: usize) -> i32 {
     var rlen: Span<usize> = [0]
     let r: u32 = CdclEngine.solveWithRup(cnf, cnfLen: cnfLen, numVars: nvars, maxConflicts: 200_000, &vals, &rup, &rlen)
     if r != 0 {
-        Console.println("NOT_UNSAT")
+        IO.println("NOT_UNSAT")
         return 1
     }
     if !RupChecker.verifyUnsat(cnf, cnfLen: cnfLen, rup, rupLen: rlen[0], numVars: nvars) {
-        Console.println("SELF_RUP_FAIL")
+        IO.println("SELF_RUP_FAIL")
         return 1
     }
     printRupDimacs(rup, len: rlen[0])
@@ -145,11 +145,11 @@ private fun runProofCheck(isLrat: bool, cnf: inout Span<u32>, cnfLen: usize, _ p
             offs[i] = 0
         }
         let ok: bool = LratChecker.verifyUnsatLarge(&cnf, origCnfLen: cnfLen, &offs, prf, proofLen: prfLen, numVars: nvars)
-        Console.println(ok ? "VERIFIED" : "REJECTED")
+        IO.println(ok ? "VERIFIED" : "REJECTED")
         return ok ? 0 : 1
     }
     let ok: bool = RupChecker.verifyUnsat(cnf, cnfLen: cnfLen, prf, rupLen: prfLen, numVars: nvars)
-    Console.println(ok ? "VERIFIED" : "REJECTED")
+    IO.println(ok ? "VERIFIED" : "REJECTED")
     ok ? 0 : 1
 }
 

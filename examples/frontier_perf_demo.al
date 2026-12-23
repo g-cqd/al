@@ -72,10 +72,10 @@ pub fun main() -> i32 {
     let ok2: bool = unsafe { FrontierChecks.checkCompressionAndPco() }
     if ok1 && ok2 {
         let msg: Span<u8> = "frontier_perf_demo: ALL PASS (Batch8 + Eytzinger + Niche4B + Simd16 + PcoLower)"
-        Console.println(msg)
+        IO.println(msg)
         return 0
     }
     let failMsg: Span<u8> = "frontier_perf_demo: FAIL"
-    Console.println(failMsg)
+    IO.println(failMsg)
     1
 }

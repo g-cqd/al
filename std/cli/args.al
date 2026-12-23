@@ -161,14 +161,14 @@ pub struct ArgCursor: Sendable {
 pub struct CLIDiagnostics: Sendable {
     /// Emits `error: <message>\n` to `stderr`.
     pub static fun printError(_ message: Span<u8>) {
-        Console.eprintln("error: \(message)")
+        IO.eprintln("error: \(message)")
     }
 
     /// Emits `error: unknown option '<unknown>'\n` + optional `hint: did you mean '<suggestion>'?\n` to `stderr`.
     pub static fun printUnknownOption(_ unknown: Substring, suggestion: Substring) {
-        Console.eprintln("error: unknown option '\(unknown)'")
+        IO.eprintln("error: unknown option '\(unknown)'")
         if !suggestion.isEmpty && unknown.editDistance(suggestion) <= 2 {
-            Console.eprintln("hint: did you mean '\(suggestion)'?")
+            IO.eprintln("hint: did you mean '\(suggestion)'?")
         }
     }
 }
