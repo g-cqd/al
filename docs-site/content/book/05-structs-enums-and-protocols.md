@@ -1,7 +1,7 @@
 ---
 title: "Structs, Enums, Ownership & Metaprogramming"
 summary: "Value structs, why al has no class, linear PacketLease, local FrameView, enums, protocols, @derive(6), @propertyWrapper, and #macro in VeriGate."
-order: 5
+order: 9
 part: "Data Modeling & Ownership"
 ---
 

@@ -15,7 +15,7 @@ Every syntactic choice in `al` is designed to keep code **visually unambiguous t
 | --- | --- | --- | --- |
 | **1. Core Keywords** | Bare lowercase identifiers | Fundamental language semantics (control flow, types, ownership, policies) | `fun`, `struct`, `linear`, `local`, `actor`, `spec`, `throws`, `defer`, `proven mod` |
 | **2. Attributes (`@lowerCamelCase`)** | `@name` or `@name(args)` | Declarative metadata, synthesis, budgets, storage, and ABI tags attached to declarations | `@derive(Equatable, Hashable, Codable, Observable, CaseIterable, OptionSet)`, `@field(N)`, `@ignored`, `@threadLocal`, `@propertyWrapper`, `@budget(maxTraps: 0)`, `@export("C")`, `@inline` |
-| **3. Compile-Time Directives & Macros (`#name(...)`)** | `#name(...)` | Compile-time code expansion and zero-cost compile-time assertions | `#sq(x)`, `#makeScaleFn(scaleBy7, 7)`, `#assert(reflect.layout(WireHeader).bytes == 9)` |
+| **3. Compile-Time Directives & Macros (`#name(...)`)** | `#name(...)` | Compile-time code expansion and zero-cost compile-time assertions | `#sq(x)`, `#makeScaleFn(scaleBy7, 7)`, `#assert(reflect.sizeOf(PacketFrame) == 6 && reflect.hasField(PacketFrame, "streamId") && reflect.isLinear(SessionLease))` |
 
 ### Fail-Closed Registry Rules
 - **No silent unknown attributes:** Writing an unrecognized `@foo` or an unknown trait inside `@derive(...)` is a hard compile error with exact line numbers — typos can never silently turn off a security or synthesis guarantee.
@@ -31,7 +31,7 @@ Every syntactic choice in `al` is designed to keep code **visually unambiguous t
 | **Trailing default parameters** | `pub init(minBytes: u32, burst: u32 = 64)` | Keeps overload resolution unambiguous and positional call sites predictable. |
 | **Implicit `self` receiver** | `fun`, `mutating fun`, `consuming fun`, `static fun` | Receiver ownership mode is declared once on the method header instead of repeated in parameter lists; only `operator fun` and `subscript` write explicit `self`. |
 | **Explicit parameter ownership** | `_ x: T` (borrowing), `_ x: inout T` (`&x`), `_ x: consuming T` (`consume x`) | Mutation and ownership transfer are visible at **both** declaration and call site. |
-| **No `class` keyword** | Use `struct`, `linear struct`, `local struct`, `actor`, `protocol` | Eliminates ARC retain cycles, hidden heap allocations, and shared mutable aliasing by construction. |
+| **No `class` keyword** | Use `struct`, `linear struct`, `local struct`, `actor`, `protocol`, `Box<T>`, `ObjectPool<T>` | Eliminates ARC retain cycles, hidden heap allocations, and shared mutable aliasing by construction; `Box<T>` and generational `ObjectPool<T>` cover heap & graph identities safely. |
 | **No implicit numeric coercions** | `wide as u32`, `byte as u64` | Prevents silent truncation, sign flips, and width mismatches across 32/64-bit targets. |
 | **Strict `bool` conditions** | `if count > 0`, `while idx < n` | Integers and pointers never coerce to `bool`; eliminates `if (x = 0)` bugs. |
 
@@ -52,7 +52,7 @@ Every syntactic choice in `al` is designed to keep code **visually unambiguous t
 | **Progressive policy headers** | `draft mod`, `mod` (`safe`), `proven mod`, `sealed mod` | Lets teams prototype fast in `draft`/`safe` and ratchet critical modules up to formal RUP/CT verification without switching languages. |
 | **Total by default (`effects total` omitted)** | Omit `effects total`; list only non-total effects | Keeps pure functions concise (`al format` strips redundant `effects total`). |
 | **Unified dotted `effects io.*` capabilities** | `effects io.stdio`, `io.fs`, `io.net`, `io.clock`, `io.env`, `io.rng`, `io.process`, `io.window`, `io.gpu`, `io.mmap` | One canonical vocabulary across source `spec` blocks, transitive `al check`/`al verify` enforcement, and `al.toml` `[capabilities]`. |
-| **Fail-closed `@budget(...)`** | `@budget(maxTraps: 0, maxHeapAllocs: 0)` | Turns zero-trap and zero-allocation performance invariants into compile-time compiler errors rather than informal comments. |
+| **Fail-closed `@budget(...)`** | `@budget(maxTraps: 0, maxHeapAllocs: 0)` | Turns zero-trap and zero-allocation (`Span(heap:)` / `Span(capacity:)`) performance invariants into compile-time errors rather than informal comments. |
 | **Confined `unsafe`** | `unsafe { ... }` or `effects unsafe` | Every raw pointer dereference or FFI boundary is auditable by `al audit --boundaries [--binary]` and `al sarif`. |
 
 ## 5. Formatting, Naming & File Discipline (`al format` / `al lint` / `al style`)

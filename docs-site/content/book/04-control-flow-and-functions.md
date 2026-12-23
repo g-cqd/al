@@ -1,7 +1,7 @@
 ---
 title: "Control Flow & Functions"
 summary: "Conditionals, guard, switch with if-guards, bounded limit loops, labeled functions, inout parameters, and defer cleanup in VeriGate."
-order: 4
+order: 8
 part: "Language Fundamentals"
 ---
 

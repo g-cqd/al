@@ -1,7 +1,7 @@
 ---
 title: "Policies, Verification, Capabilities & Budgets"
 summary: "Progressive module policies (draft, safe, proven, sealed), formal spec contracts, counterexample witnesses, #assert(reflect.*), transitive effects io.*, and @budget in VeriGate."
-order: 7
+order: 11
 part: "Safety & Correctness"
 ---
 

@@ -1,179 +1,68 @@
 ---
-title: "A Tour of al"
-summary: "A fast, end-to-end walkthrough of al's core features through the VeriGate packet gateway: values, functions, structs, enums, typed errors, formal specs, and actors."
+title: "Tour 1: Values, Expressions & Safe Arithmetic"
+summary: "Guided Tour Part 1 of 5 — let/var bindings, explicit widths, 0x/0b/0o radix literals, raw strings #\"...\"#, checked vs wrapping arithmetic, and Span<T> in VeriGate."
 order: 2
-part: "Getting Started"
+part: "Guided Tour"
 ---
 
-This chapter tours the entire `al` language in ten minutes using **`VeriGate`** — a zero-trust packet and telemetry gateway — before each topic is unpacked in depth in Chapters 3–10.
+Welcome to the **5-Part Guided Tour of `al`**. Rather than cramming the whole language into one page, this tour walks through every major feature of `al` across five focused stops — all inside our connected **`VeriGate`** zero-trust packet gateway:
 
-## Values & Mutability
+1. **Tour 1 (this page):** Values, Expressions & Safe Arithmetic
+2. **[Tour 2](/book/02b-tour-control-and-loops/):** Control Flow, Exhaustive `switch` & Bounded Loops
+3. **[Tour 3](/book/02c-tour-data-and-objects/):** Data & Non-Class Object Model (`struct`, `linear`, `Box<T>`, `ObjectPool<T>`)
+4. **[Tour 4](/book/02d-tour-contracts-and-reflection/):** Formal Contracts, `reflect.*`, Transitive `effects io.*` & `@budget`
+5. **[Tour 5](/book/02e-tour-meta-concurrency-systems/):** Metaprogramming (`@derive`, `@propertyWrapper`, `@resultBuilder`, `#macro`), Actors, SIMD & Targets
 
-Bindings are immutable by default with `let`. Use `var` when a binding needs reassignment. Explicit types make interfaces crystal clear:
+## What This Stop Covers
 
-<!-- al:snippet docs/snippets/verigate_02_tour.al#values -->
+- **Immutable by default (`let`) vs mutable (`var`)** with explicit fixed-width types (`u8`, `u32`, `u64`, `usize`, `i64`, `f32`, `bool`).
+- **Readable numeric literals in every base:** decimal underscores (`1_048_576`), hex (`0x10_0000`), binary (`0b1010_0101`), and octal (`0o755`).
+- **Raw strings (`#"..."#`) & byte slices (`b"VG1"`):** write JSON or regexes without backslash escaping; `al format` preserves raw strings verbatim.
+- **Checked vs. wrapping arithmetic:** `+`, `-`, `*`, `/` are verified against overflow and division-by-zero; `+%`, `-%`, `*%` explicitly opt into modular two's-complement wraparound for hashing and ring indices.
+- **`Span<T>`:** bounds-checked `(ptr, count)` slice with zero hidden heap allocation.
+
+## Live `VeriGate` Example
+
+<!-- al:snippet docs/snippets/verigate_tour_01_values.al#tour1_values -->
 ```al
-pub fun computeFrameBytes() -> i32 {
-    let headerBytes: i32 = 16
-    var chunkCount: i32 = 3
-    chunkCount += 1
+proven mod verigate.tour.values
 
-    let totalBytes: i32 = headerBytes * chunkCount
-    totalBytes
-}
-```
-
-## Functions & Argument Labels
-
-Functions declare explicit parameter types, return types, and optional Swift-style argument labels (`_` suppresses the label at call sites):
-
-<!-- al:snippet docs/snippets/verigate_02_tour.al#functions -->
-```al
-pub fun clampPayload(_ bytes: i32, min lower: i32, max upper: i32) -> i32 {
-    if bytes < lower { return lower }
-    if bytes > upper { return upper }
-    bytes
-}
-
-test "VeriGate clampPayload stays within MTU bounds" {
-    expect(clampPayload(-4, min: 0, max: 1500) == 0)
-    expect(clampPayload(512, min: 0, max: 1500) == 512)
-    expect(clampPayload(9000, min: 0, max: 1500) == 1500)
-}
-```
-
-## Control Flow
-
-`if`, `while`, `for i in 0..n`, and exhaustive `switch` form the core control-flow constructs. Wrapping arithmetic (`+%`, `-%`, `*%`) makes modular operations explicit:
-
-<!-- al:snippet docs/snippets/verigate_02_tour.al#control -->
-```al
-pub fun sumOffsets(_ count: usize) -> usize {
-    var total: usize = 0
-    for i in 0..count {
-        total = total +% i
-    }
-    total
-}
-
-pub fun portClass(_ port: i32) -> i32 {
-    switch port {
-        case 80 { 1 }
-        case 443 { 2 }
-        default { 0 }
-    }
-}
-```
-
-## Value Structs & Methods
-
-`struct` types are value types by default. Methods receive `self` implicitly (read-only unless marked `mutating` or `consuming`):
-
-<!-- al:snippet docs/snippets/verigate_02_tour.al#structs -->
-```al
-pub struct PacketCounter {
-    pub static let maxBurst: u32 = 100
-    pub var accepted: u32
-
-    pub init(start: u32 = 0) {
-        Self(accepted: start)
-    }
-
-    pub mutating fun record(packets: u32 = 1) {
-        let next: u32 = self.accepted +% packets
-        self.accepted = next <= PacketCounter.maxBurst ? next : PacketCounter.maxBurst
-    }
-}
-
-test "VeriGate PacketCounter caps at maxBurst" {
-    var c = PacketCounter(start: 95)
-    c.record(packets: 10)
-    expect(c.accepted == 100)
-}
-```
-
-## Algebraic Enums
-
-`enum` cases can carry typed payloads and are matched exhaustively with `switch`:
-
-<!-- al:snippet docs/snippets/verigate_02_tour.al#enums -->
-```al
-pub enum FrameDecision {
-    case allow
-    case throttle(u32)
-    case drop(i32)
-}
-
-pub fun decisionCode(_ decision: FrameDecision) -> i32 {
-    switch decision {
-        case .allow { 0 }
-        case .throttle(delayMs) { delayMs as i32 }
-        case .drop(errCode) { errCode }
-    }
-}
-```
-
-## Typed Errors
-
-Functions that can fail declare `throws(ErrorType)`. Callers propagate failures with `try` or handle them explicitly with `do { ... } catch e { ... }`:
-
-<!-- al:snippet docs/snippets/verigate_02_tour.al#errors -->
-```al
-pub enum IngressError {
-    case emptyFrame
-    case oversized(u32)
-}
-
-pub fun checkPayload(_ bytes: u32, max: u32) throws(IngressError) -> u32 {
-    if bytes == 0 { throw .emptyFrame }
-    if bytes > max { throw .oversized(bytes) }
-    bytes
-}
-
-pub fun payloadOrZero(_ bytes: u32) -> u32 {
-    do {
-        try checkPayload(bytes, max: 1500)
-    } catch _ {
-        0
-    }
-}
-```
-
-## Formal Specifications
-
-In `proven mod` files, attach `requires` and `ensures` contracts directly to `VeriGate`'s sequence-number arithmetic and prove them statically with `al verify`:
-
-<!-- al:snippet docs/snippets/verigate_02_tour.al#verified -->
-```al
-pub fun midpointSeq(_ lo: u32, _ hi: u32) -> u32
+/// Computes a checked total frame allocation size from header and chunk count.
+pub fun computeFrameBytes(_ chunks: u32) -> u32
 spec {
-    requires lo <= hi
-    ensures  result >= lo && result <= hi
+    requires chunks <= 1024
+    ensures  result <= 16_384
 } {
-    lo + ((hi - lo) / 2)
+    let headerBytes: u32 = 16
+    var count: u32 = chunks
+    count += 0
+    headerBytes * count
 }
-```
 
-## Actors & Structured Concurrency
-
-`actor` types isolate mutable gateway telemetry state without manual locks. External calls across an actor boundary use `await`:
-
-<!-- al:snippet docs/snippets/verigate_02_tour.al#actors -->
-```al
-pub actor IngressStats {
-    var hits: u64
-
-    pub mutating fun hit() -> u64 {
-        self.hits = self.hits +% 1
-        self.hits
+/// Explicit wrapping FNV-1a mix (`+%` / `*%`) for streaming packet digests.
+pub fun digestBytes(_ data: Span<u8>) -> u64 {
+    var h: u64 = 0xCBF2_9CE4_8422_2325
+    for i in 0..data.count {
+        h = (h ^ (data[i] as u64)) *% 0x0000_0100_0000_01B3
     }
+    h
 }
 
-pub async fun recordTwoPackets() -> u64 {
-    var stats = IngressStats(hits: 0)
-    let _ = await stats.hit()
-    await stats.hit()
+test "Tour 1: radix literals, raw strings, checked vs wrapping math & Span<u8>" {
+    let mtuMask: u32 = 0x10_0000
+    let wireFlags: u8 = 0b1010_0101
+    let socketMode: u32 = 0o755
+    let rawJson: Span<u8> = #"{"gate":"verigate","ok":true}"#
+
+    expect(mtuMask == 1_048_576 && wireFlags == 165 && socketMode == 493)
+    expect(rawJson.count == 29 && rawJson[0] == '{' && rawJson[28] == '}')
+    expect(computeFrameBytes(4) == 64)
+    expect(digestBytes(b"VG1") != 0)
 }
 ```
 
-Every feature introduced in this tour is explored in full detail across the remaining chapters.
+## Key Takeaways
+
+- **No silent conversions:** converting `data[i]` (`u8`) to `u64` requires an explicit `as u64` cast.
+- **Proof-checked arithmetic:** `computeFrameBytes` proves `headerBytes * count <= 16_384` statically from `requires chunks <= 1024`, eliminating runtime overflow ambiguity.
+- **Continue to [Tour 2: Control Flow, Exhaustive `switch` & Bounded Loops](/book/02b-tour-control-and-loops/)** (or jump directly to [Basics & Types](/book/03-basics-and-types/) for the deep dive).

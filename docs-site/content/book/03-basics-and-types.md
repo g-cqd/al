@@ -1,7 +1,7 @@
 ---
 title: "Basics & Types"
 summary: "Bindings, packed wire headers, fixed-width integers, checked vs wrapping arithmetic, Str, Span<T>, and explicit casts in VeriGate."
-order: 3
+order: 7
 part: "Language Fundamentals"
 ---
 

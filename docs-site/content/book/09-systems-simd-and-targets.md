@@ -1,7 +1,7 @@
 ---
 title: "Systems, SIMD, Constant-Time Crypto & Targets"
 summary: "Hardware PMULL/NEON SIMD, post-RA constant-time MACs, @export(C) + al bindgen, Target compile-time facts, and multi-target emission in VeriGate."
-order: 9
+order: 13
 part: "Concurrency & Systems"
 ---
 

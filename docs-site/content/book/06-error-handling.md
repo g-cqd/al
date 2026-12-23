@@ -1,7 +1,7 @@
 ---
 title: "Error Handling"
 summary: "Typed throws(ErrorType), explicit try propagation, do/catch recovery, defer(on_error) rollback, and throwing tests in VeriGate."
-order: 6
+order: 10
 part: "Safety & Correctness"
 ---
 

@@ -1,7 +1,7 @@
 ---
 title: "Packages, Testing, Profiling & Executable Docs"
 summary: "Manifest capability sandboxing in al.toml, deterministic seeded PBT, proof-to-silicon profiling, post-link binary auditing, and synced executable docs for VeriGate."
-order: 10
+order: 14
 part: "Tooling & Production"
 ---
 

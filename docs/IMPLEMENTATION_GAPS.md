@@ -46,10 +46,10 @@ Every item in the original 15-item core backlog (**`5/5` P0, `5/5` P1, `5/5` P2*
 
 With all 15 original backlog items closed, our post-Phase-33 compiler & ergonomics audit identified 7 concrete next-frontier items tracked for Phases 34–35:
 
-| # | Area | Current Behavior (`4685a84e`) | Target Behavior (Phase 34–35) |
+| # | Area | Status (`839659ed`, Phase 34A) | Target Behavior (Phase 34B–35) |
 |---|---|---|---|
-| 1 | **`al format` raw string `#"..."#` handling** | `al format` can mis-space raw string delimiters `#"..."#` (active Phase 34 fix in `compiler/`). | Preserve `#"..."#` raw strings verbatim in `al format` with round-trip idempotency tests. |
-| 2 | **Heap indirection & arenas without `class` (`Box<T>` / `ObjectPool<T>`)** | Recursive trees and graph structures rely on manual `Span<T>` index arrays (active Phase 34 stdlib addition in `std/`). | Ship first-class `linear struct Box<T>` and generational/handle `ObjectPool<T>` in `std/collections/` / `std/core/`. |
+| 1 | **`al format` raw string `#"..."#` handling** | **CLOSED (`839659ed`, J-046):** `compiler/lint/format_helpers.al` preserves raw strings `#"..."#` verbatim (`sh46_phase34_fmt_reflect_objects.al`). | Completed. |
+| 2 | **Heap indirection & arenas without `class` (`Box<T>` / `ObjectPool<T>`)** | **CLOSED (`839659ed`, J-046):** `proven mod` `std/core/box.al` (`Box<T>`) and `std/core/object_pool.al` (generational `ObjectPool<T>` & ABA-safe `ObjectHandle`) shipped, plus `@budget` catches `Span(capacity:)` and `reflect.{sizeOf,alignOf,hasField,caseCount,isLinear,isActor,isValueType}` shipped! | Completed. |
 | 3 | **Value-position `switch` and `do { ... } catch` expressions** | Supported in `let x: T = do { ... } catch { ... }` and final return expressions; arbitrary nested sub-expression positions (`foo(switch y { ... })`) are restricted. | Allow `switch` and `do`/`catch` uniformly in arbitrary expression positions. |
 | 4 | **Capturing closures** | Non-capturing closures and `TaskGroup` worker closures work cleanly; general escaping/capturing closures across arbitrary scopes are not yet lowered. | Lower typed non-escaping & explicit capture-list closures (`{ [x] in ... }`) with ownership checking. |
 | 5 | **Dynamic protocol existentials (`any Protocol`)** | Static generics and opaque returns (`-> some Protocol`) monomorphize with zero overhead; heterogeneous dynamic dispatch (`Span<any Protocol>`) is not yet wired. | Add explicit `any Protocol` existential witness containers when heterogeneous collections are needed. |

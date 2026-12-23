@@ -1,7 +1,7 @@
 ---
 title: "Concurrency & Actors"
 summary: "Mailbox-isolated actors, reentrancy-safe await, structured async let, @threadLocal worker counters, and multi-worker TaskGroup fan-out in VeriGate."
-order: 8
+order: 12
 part: "Concurrency & Systems"
 ---
 
