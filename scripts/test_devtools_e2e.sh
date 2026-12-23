@@ -912,6 +912,24 @@ else
     fail "31. Phase 32 failed: sh44=$out_p32 rc_attr=$rc_attr rc_asrt=$rc_asrt rc_cdeny=$rc_cdeny rc_callow=$rc_callow"
 fi
 
+# 32. Phase 33: Transitive effects io.* enforcement, compile-time @budget(maxTraps, maxHeapAllocs) & proven mod std/intrinsics/simd.al
+SH45="$ROOT/compiler/tests/sh45_phase33_caps_budget.al"
+rc_p33_io=0
+(cd "$ROOT" && "$AL_BIN" verify --auto "$ROOT/fixtures/verify/reject/146_effect_io_net_transitive_undeclared.al" >/dev/null 2>&1) || rc_p33_io=$?
+rc_p33_heap=0
+(cd "$ROOT" && "$AL_BIN" verify --auto "$ROOT/fixtures/verify/reject/147_budget_max_heap_allocs_exceeded.al" >/dev/null 2>&1) || rc_p33_heap=$?
+rc_p33_trap=0
+(cd "$ROOT" && "$AL_BIN" verify --auto "$ROOT/fixtures/verify/reject/148_budget_max_traps_exceeded.al" >/dev/null 2>&1) || rc_p33_trap=$?
+if out_p33="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH45" 2>&1)" \
+    && printf '%s' "$out_p33" | grep -q "al-pure-tests: 1/1" \
+    && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH45" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" verify --auto "$ROOT/std/intrinsics/simd.al" >/dev/null 2>&1) \
+    && [[ "$rc_p33_io" -ne 0 && "$rc_p33_heap" -ne 0 && "$rc_p33_trap" -ne 0 ]]; then
+    ok "32. Phase 33 (transitive effects io.*, compile-time @budget heap/traps, proven std/intrinsics/simd.al) passes live!"
+else
+    fail "32. Phase 33 failed: sh45=$out_p33 rc_io=$rc_p33_io rc_heap=$rc_p33_heap rc_trap=$rc_p33_trap"
+fi
+
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]
