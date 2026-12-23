@@ -1,0 +1,130 @@
+// Rattle (`anthropics/rattle`, x86-64 Linux) port of the 4-kernel Cross-Language Systems Benchmark.
+// Bit-for-bit identical workload to `Benchmarks/cross_lang/bench.{al,blood,c,cpp,rs,go,zig,swift}`.
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+#[total]
+fn splitmix64(state: &mut u64) -> u64 {
+    *state = (*state).wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut z = *state;
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+#[total]
+fn scan_logs(buf: &[u8], salt: u64) -> u64 {
+    let n = buf.len();
+    let mut lines: u64 = 0;
+    let mut err5xx: u64 = 0;
+    let mut acc = salt;
+    let mut i: usize = 0;
+    while i < n {
+        let b = buf[i];
+        if b == 10 {
+            lines = lines.wrapping_add(1);
+            acc = acc.wrapping_add(i as u64);
+        } else if b == 53 && i > 0 && i + 2 < n && buf[i - 1] == 32 {
+            let b1 = buf[i + 1];
+            let b2 = buf[i + 2];
+            if b1 >= 48 && b1 <= 57 && b2 >= 48 && b2 <= 57 {
+                err5xx = err5xx.wrapping_add(1);
+                acc ^= i as u64;
+            }
+        }
+        i += 1;
+    }
+    (lines << 32) ^ (err5xx << 16) ^ (acc & 0xFFFF_FFFF)
+}
+
+#[total]
+fn scan_json(buf: &[u8], salt: u64) -> u64 {
+    let n = buf.len();
+    let mut in_str = false;
+    let mut esc = false;
+    let mut structural: u64 = 0;
+    let mut strings: u64 = 0;
+    let mut pos_hash = salt;
+    let mut i: usize = 0;
+    while i < n {
+        let b = buf[i];
+        if in_str {
+            if esc {
+                esc = false;
+            } else if b == 92 {
+                esc = true;
+            } else if b == 34 {
+                in_str = false;
+                strings = strings.wrapping_add(1);
+            }
+        } else if b == 34 {
+            in_str = true;
+        } else if b == 123 || b == 125 || b == 91 || b == 93 || b == 58 || b == 44 {
+            structural = structural.wrapping_add(1);
+            pos_hash = pos_hash.wrapping_mul(31).wrapping_add(i as u64).wrapping_add(b as u64);
+        }
+        i += 1;
+    }
+    (structural << 32) ^ (strings << 16) ^ (pos_hash & 0xFFFF_FFFF)
+}
+
+#[total]
+fn fnv1a64(buf: &[u8], salt: u64) -> u64 {
+    let mut h: u64 = 0xCBF2_9CE4_8422_2325 ^ salt;
+    let mut i: usize = 0;
+    while i < buf.len() {
+        h = (h ^ (buf[i] as u64)).wrapping_mul(0x0000_0100_0000_01B3);
+        i += 1;
+    }
+    h
+}
+
+#[total]
+fn query_timestamps(ts: &[u64], queries: &[u64], salt: u64) -> u64 {
+    let n = ts.len();
+    if n == 0 {
+        return 0;
+    }
+    let mut acc = salt;
+    let mut q: usize = 0;
+    while q < queries.len() {
+        let target = queries[q];
+        let mut lo: usize = 0;
+        let mut hi: usize = n;
+        while lo < hi {
+            let mid = lo + ((hi - lo) >> 1);
+            if ts[mid] < target {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        let idx = if lo < n { lo } else { n - 1 };
+        acc = acc.wrapping_mul(1_315_423_911) ^ ts[idx].wrapping_sub(target);
+        q += 1;
+    }
+    acc
+}
+
+#[unconfined]
+fn main() {
+    let tmpl_log = b"GET /api/v1/items/000000000000 HTTP/1.1 200 0000000000000001420\n";
+    let mut log_buf = Vec::with_capacity(33_554_432);
+    let mut r: usize = 0;
+    while r < (33_554_432 >> 6) {
+        let mut k: usize = 0;
+        while k < 64 {
+            let mut b = tmpl_log[k];
+            if r % 17 == 0 {
+                if k == 40 { b = 53; } else if k == 41 { b = 48; } else if k == 42 { b = 51; }
+            }
+            if k == 29 { b = 48 + ((r & 7) as u8); }
+            log_buf.push(b);
+            k += 1;
+        }
+        r += 1;
+    }
+    let log_chk = scan_logs(&log_buf, 99);
+    let hash_chk = fnv1a64(&log_buf, 99);
+    println!("LOG_CHK={} HASH_CHK={}", log_chk, hash_chk);
+}

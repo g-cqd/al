@@ -155,6 +155,20 @@ def compile_languages(
             built.append(("Blood", blood_out, tool_version([blood_exe, "--version"])))
         else:
             skipped.append("Blood (blood not installed, optional)")
+
+    # Optional 9th language: Rattle (`bench.rt`, x86-64 Linux only), auto-enabled when `rattle` is installed.
+    rattle_src = bench_dir / "bench.rt"
+    rattle_exe = os.environ.get("RATTLE_BIN") or shutil.which("rattle")
+    if rattle_src.exists():
+        if rattle_exe and os.access(rattle_exe, os.X_OK) and platform.system() == "Linux" and platform.machine() == "x86_64":
+            rattle_out = tmp / "bench_rattle"
+            res = run_cmd([rattle_exe, "build", "--unproved", "--output", str(rattle_out), str(rattle_src)], cwd=root_dir)
+            if res.returncode == 0 and rattle_out.exists():
+                built.append(("Rattle", rattle_out, tool_version([rattle_exe, "--version"])))
+            else:
+                skipped.append("Rattle (rattle build failed or stdlib .rti missing, optional)")
+        else:
+            skipped.append("Rattle (x86-64 Linux only; rattle not installed, optional)")
     return built, skipped
 
 

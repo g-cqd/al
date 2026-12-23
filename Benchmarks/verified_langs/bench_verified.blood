@@ -1,0 +1,359 @@
+namespace verified_bench
+
+/// Linear capability ledger (Blood `linear` struct — must be explicitly consumed).
+pub linear struct CapLedger {
+    token_id: u64,
+    acc: u64,
+}
+
+@overflow(wrap)
+fn cap_step(mut c: CapLedger, delta: u64) {
+    c.acc = (c.acc * 6_364_136_223_846_793_005u64) + delta + c.token_id
+}
+
+@overflow(wrap)
+fn cap_close(move c: CapLedger) -> u64 {
+    let CapLedger { token_id, acc } = move c
+    acc ^ token_id
+}
+
+@overflow(wrap)
+fn splitmix64(mut state: u64) -> u64 {
+    state = state + 0x9E37_79B9_7F4A_7C15u64
+    let z: u64 = state
+    z = (z ^ (z >> 30u64)) * 0xBF58_476D_1CE4_E5B9u64
+    z = (z ^ (z >> 27u64)) * 0x94D0_49BB_1331_11EBu64
+    z ^ (z >> 31u64)
+}
+
+/// Kernel 1: Binary search + post-loop clamp (tests Blood BIR prover).
+@overflow(wrap)
+pub fn bench_bsearch_clamp(ts: [u64], queries: [u64], salt: u64) -> u64 {
+    let n: u64 = ts.len()
+    let qn: u64 = queries.len()
+    if n == 0u64 {
+        return 0u64
+    }
+    let acc: u64 = salt
+    let q: u64 = 0u64
+    while q < qn {
+        let target: u64 = queries[q]
+        let lo: u64 = 0u64
+        let hi: u64 = n
+        while lo < hi {
+            let mid: u64 = lo + ((hi - lo) >> 1u64)
+            if ts[mid] < target {
+                lo = mid + 1u64
+            } else {
+                hi = mid
+            }
+        }
+        let idx: u64 = if lo < n { lo } else { n - 1u64 }
+        acc = (acc * 1_315_423_911u64) ^ (ts[idx] - target)
+        q = q + 1u64
+    }
+    acc
+}
+
+/// Kernel 2: Narrow bounded u32 [0..80] / 9 (20M iterations).
+@inline
+fn barrett_div9(x: u32) -> u32 {
+    x / 9u32
+}
+
+@overflow(wrap)
+pub fn bench_barrett_div9(iters: u32, salt: u64) -> u64 {
+    let acc: u64 = salt
+    let x: u32 = salt.to_u32() & 63u32
+    let i: u32 = 0u32
+    while i < iters {
+        let q: u32 = barrett_div9(x)
+        acc = (acc * 31u64) + q.to_u64()
+        x = x + 7u32
+        if x > 80u32 {
+            x = x - 81u32
+        }
+        i = i + 1u32
+    }
+    acc
+}
+
+/// Kernel 3: 16 MiB 4-byte sliding window checksum.
+@overflow(wrap)
+pub fn bench_sliding_win4(buf: [u8], salt: u64) -> u64 {
+    let n: u64 = buf.len()
+    if n < 4u64 {
+        return salt
+    }
+    let lim: u64 = n - 3u64
+    let acc: u64 = salt
+    let i: u64 = 0u64
+    while i < lim {
+        let w: u64 = buf[i].to_u64()
+            | (buf[i + 1u64].to_u64() << 8u64)
+            | (buf[i + 2u64].to_u64() << 16u64)
+            | (buf[i + 3u64].to_u64() << 24u64)
+        acc = (acc * 1_099_511_628_211u64) ^ w
+        i = i + 1u64
+    }
+    acc
+}
+
+/// Kernel 4: 10M linear capability handle transitions.
+@overflow(wrap)
+pub fn bench_linear_cap(iters: u32, salt: u64) -> u64 {
+    let cap: CapLedger = CapLedger { token_id: 0xA1_CA90_0001u64, acc: salt }
+    let i: u32 = 0u32
+    while i < iters {
+        cap_step(mut cap, i.to_u64())
+        i = i + 1u32
+    }
+    cap_close(move cap)
+}
+
+/// Kernel 5: 100k Farkas difference-graph witness replays (zero-alloc).
+@overflow(wrap)
+fn replay_diff_path(
+    num_nodes: u64,
+    edge_count: u64,
+    src: [u32],
+    dst: [u32],
+    wt: [i64],
+    wit: [u32],
+    path_len: u64,
+    from_node: u32,
+    to_node: u32,
+    bound: i64,
+) -> bool {
+    let cur: u32 = from_node
+    let total: i64 = 0i64
+    let i: u64 = 0u64
+    while i < path_len {
+        let e: u64 = wit[i].to_u64()
+        if e >= edge_count {
+            return false
+        }
+        if src[e] != cur || dst[e].to_u64() >= num_nodes {
+            return false
+        }
+        let w: i64 = wt[e]
+        let nxt: i64 = total + w
+        if (w > 0i64 && nxt < total) || (w < 0i64 && nxt > total) {
+            return false
+        }
+        total = nxt
+        cur = dst[e]
+        i = i + 1u64
+    }
+    cur == to_node && total <= bound
+}
+
+@overflow(wrap)
+pub fn bench_diff_replay(iters: u32, salt: u64) -> u64 {
+    let src: Vec<u32> = Vec.with_capacity<u32>(4u64)
+    let dst: Vec<u32> = Vec.with_capacity<u32>(4u64)
+    let wt: Vec<i64> = Vec.with_capacity<i64>(4u64)
+    let wit: Vec<u32> = Vec.with_capacity<u32>(4u64)
+    src.push(0u32); dst.push(1u32); wt.push(1i64); wit.push(0u32)
+    src.push(1u32); dst.push(2u32); wt.push(2i64); wit.push(1u32)
+    src.push(2u32); dst.push(3u32); wt.push(-1i64); wit.push(2u32)
+    src.push(3u32); dst.push(4u32); wt.push(5i64); wit.push(3u32)
+    let acc: u64 = salt
+    let i: u32 = 0u32
+    while i < iters {
+        let delta: i64 = (i & 7u32).to_i64() - 3i64
+        wt[2u64] = delta
+        let bound: i64 = 8i64 + delta
+        let ok: bool = replay_diff_path(
+            5u64, 4u64, src.view_of(), dst.view_of(), wt.view_of(), wit.view_of(),
+            4u64, 0u32, 4u32, bound,
+        )
+        acc = (acc * 31u64) + (if ok { i.to_u64() + 1u64 } else { 0u64 })
+        i = i + 1u32
+    }
+    acc
+}
+
+/// Kernel 6: Open-world ML Q4_0 quantized dot product (32 weights per 18-byte block).
+@overflow(wrap)
+pub fn q4_dot_i64(blocks: [u8], xs: [i32], num_blocks: u64, scale_bias: i64) -> i64 {
+    let total: i64 = 0i64
+    let b: u64 = 0u64
+    while b < num_blocks {
+        let bo: u64 = b * 18u64
+        let xo: u64 = b * 32u64
+        let scale: i64 = (blocks[bo].to_i64() | (blocks[bo + 1u64].to_i64() << 8i64)) - 128i64 + scale_bias
+        let blk_sum: i64 = 0i64
+        let j: u64 = 0u64
+        while j < 16u64 {
+            let byte: u8 = blocks[bo + 2u64 + j]
+            let lo: i64 = (byte & 0x0Fu8).to_i64() - 8i64
+            let hi: i64 = ((byte >> 4u8) & 0x0Fu8).to_i64() - 8i64
+            blk_sum = blk_sum + lo * xs[xo + j].to_i64() + hi * xs[xo + 16u64 + j].to_i64()
+            j = j + 1u64
+        }
+        total = total + blk_sum * scale
+        b = b + 1u64
+    }
+    total
+}
+
+@overflow(wrap)
+pub fn bench_q4_dot(blocks: [u8], xs: [i32], num_blocks: u64, reps: u32, salt: u64) -> u64 {
+    let acc: u64 = salt
+    let r: u32 = 0u32
+    while r < reps {
+        let bias: i64 = (r.to_u64() ^ (salt & 7u64)).to_i64()
+        let d: i64 = q4_dot_i64(blocks, xs, num_blocks, bias)
+        acc = (acc * 131u64) ^ d.to_u64()
+        r = r + 1u32
+    }
+    acc
+}
+
+fn median7(mut samples: Vec<u64>) -> u64 {
+    let i: u64 = 1u64
+    while i < 7u64 {
+        let key: u64 = samples[i]
+        let j: u64 = i
+        while j > 0u64 && samples[j - 1u64] > key {
+            samples[j] = samples[j - 1u64]
+            j = j - 1u64
+        }
+        samples[j] = key
+        i = i + 1u64
+    }
+    samples[3u64]
+}
+
+fn format_line(label_ns: str, ns: u64, label_chk: str, chk: u64) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str(label_ns)
+    out.push_byte(61u8)
+    out.push_u64(ns)
+    out.push_byte(32u8)
+    out.push_str(label_chk)
+    out.push_byte(61u8)
+    out.push_u64(chk)
+    out.push_byte(10u8)
+    out.into_str() ?? ""
+}
+
+@overflow(wrap)
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let ts_count: u64 = 262_144u64
+    let q_count: u64 = 2_000_000u64
+    let win_bytes: u64 = 16_777_216u64
+    let q4_blocks: u64 = 2048u64
+
+    let st: u64 = 0x1234_5678_9ABC_DEF0u64
+    let ts: Vec<u64> = Vec.with_capacity<u64>(ts_count)
+    let prev: u64 = 1_700_000_000_000u64
+    ts.push(prev)
+    let i: u64 = 1u64
+    while i < ts_count {
+        prev = prev + 10u64 + (splitmix64(mut st) & 127u64)
+        ts.push(prev)
+        i = i + 1u64
+    }
+    let min_t: u64 = ts[0u64]
+    let span_t: u64 = (ts[ts_count - 1u64] - min_t) + 1u64
+    let queries: Vec<u64> = Vec.with_capacity<u64>(q_count)
+    let q: u64 = 0u64
+    while q < q_count {
+        queries.push(min_t + (splitmix64(mut st) % span_t))
+        q = q + 1u64
+    }
+
+    let win_buf: Vec<u8> = Vec.with_capacity<u8>(win_bytes)
+    i = 0u64
+    while i < win_bytes {
+        win_buf.push(((i * 37u64 + 13u64) & 0xFFu64).to_u8())
+        i = i + 1u64
+    }
+
+    let blocks: Vec<u8> = Vec.with_capacity<u8>(q4_blocks * 18u64)
+    i = 0u64
+    while i < q4_blocks * 18u64 {
+        blocks.push(((i * 29u64 + 7u64) & 0xFFu64).to_u8())
+        i = i + 1u64
+    }
+    let xs: Vec<i32> = Vec.with_capacity<i32>(q4_blocks * 32u64)
+    i = 0u64
+    while i < q4_blocks * 32u64 {
+        xs.push((i & 31u64).to_i32() - 16i32)
+        i = i + 1u64
+    }
+
+    // 1. BSEARCH_CLAMP
+    let c1: u64 = bench_bsearch_clamp(ts.view_of(), queries.view_of(), 99u64)
+    let s1: Vec<u64> = Vec.with_capacity<u64>(7u64)
+    let r: u64 = 0u64
+    while r < 7u64 {
+        let t0: u64 = std.perf.now_ns()
+        c1 = c1 ^ bench_bsearch_clamp(ts.view_of(), queries.view_of(), r).black_box()
+        s1.push(std.perf.now_ns() - t0)
+        r = r + 1u64
+    }
+    std.sys.Stdio.write_out(format_line("BSEARCH_NS", median7(mut s1), "BSEARCH_CHK", c1))?
+
+    // 2. BARRETT_DIV9
+    let c2: u64 = bench_barrett_div9(20_000_000u32, 99u64)
+    let s2: Vec<u64> = Vec.with_capacity<u64>(7u64)
+    r = 0u64
+    while r < 7u64 {
+        let t0: u64 = std.perf.now_ns()
+        c2 = c2 ^ bench_barrett_div9(20_000_000u32, r).black_box()
+        s2.push(std.perf.now_ns() - t0)
+        r = r + 1u64
+    }
+    std.sys.Stdio.write_out(format_line("BARRETT_NS", median7(mut s2), "BARRETT_CHK", c2))?
+
+    // 3. SLIDING_WIN4
+    let c3: u64 = bench_sliding_win4(win_buf.view_of(), 99u64)
+    let s3: Vec<u64> = Vec.with_capacity<u64>(7u64)
+    r = 0u64
+    while r < 7u64 {
+        let t0: u64 = std.perf.now_ns()
+        c3 = c3 ^ bench_sliding_win4(win_buf.view_of(), r).black_box()
+        s3.push(std.perf.now_ns() - t0)
+        r = r + 1u64
+    }
+    std.sys.Stdio.write_out(format_line("WIN4_NS", median7(mut s3), "WIN4_CHK", c3))?
+
+    // 4. LINEAR_CAP
+    let c4: u64 = bench_linear_cap(10_000_000u32, 99u64)
+    let s4: Vec<u64> = Vec.with_capacity<u64>(7u64)
+    r = 0u64
+    while r < 7u64 {
+        let t0: u64 = std.perf.now_ns()
+        c4 = c4 ^ bench_linear_cap(10_000_000u32, r).black_box()
+        s4.push(std.perf.now_ns() - t0)
+        r = r + 1u64
+    }
+    std.sys.Stdio.write_out(format_line("LINCAP_NS", median7(mut s4), "LINCAP_CHK", c4))?
+
+    // 5. DIFF_REPLAY
+    let c5: u64 = bench_diff_replay(100_000u32, 99u64)
+    let s5: Vec<u64> = Vec.with_capacity<u64>(7u64)
+    r = 0u64
+    while r < 7u64 {
+        let t0: u64 = std.perf.now_ns()
+        c5 = c5 ^ bench_diff_replay(100_000u32, r).black_box()
+        s5.push(std.perf.now_ns() - t0)
+        r = r + 1u64
+    }
+    std.sys.Stdio.write_out(format_line("REPLAY_NS", median7(mut s5), "REPLAY_CHK", c5))?
+
+    // 6. Q4_DOT_ML
+    let c6: u64 = bench_q4_dot(blocks.view_of(), xs.view_of(), q4_blocks, 100u32, 99u64)
+    let s6: Vec<u64> = Vec.with_capacity<u64>(7u64)
+    r = 0u64
+    while r < 7u64 {
+        let t0: u64 = std.perf.now_ns()
+        c6 = c6 ^ bench_q4_dot(blocks.view_of(), xs.view_of(), q4_blocks, 100u32, r).black_box()
+        s6.push(std.perf.now_ns() - t0)
+        r = r + 1u64
+    }
+    std.sys.Stdio.write_out(format_line("Q4DOT_NS", median7(mut s6), "Q4DOT_CHK", c6))?
+}

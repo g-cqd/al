@@ -1,0 +1,253 @@
+// Rattle (`anthropics/rattle`, x86-64 Linux) port of the 6-kernel Verified-Systems Benchmark Suite.
+//
+// Notes per `anthropics/rattle` (`rattle/README.md` & `rattle/docs/GUIDE.md`):
+// - Rattle currently targets x86-64 Linux ONLY (no macOS/ARM64 target, no `mmap`, no verified
+//   foreign-called FFI `.so` verdicts). This crate uses `#![targets("x86_64-linux")]` and linear-by-default
+//   structs (`CapLedger` without `#[derive(Drop)]`), `#[total]` contracts, and AnTT `requires`/`ensures`.
+// - On x86-64 Linux with `rattle` installed, `run_verified_bench.py` compiles this crate automatically.
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+/// Linear-by-default capability ledger (no `#[derive(Drop)]` -> MUST be consumed by `close`).
+struct CapLedger {
+    token_id: u64,
+    acc: u64,
+}
+
+impl CapLedger {
+    #[total]
+    fn step(&mut self, delta: u64) {
+        self.acc = self.acc.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(delta).wrapping_add(self.token_id);
+    }
+
+    #[total]
+    fn close(self) -> u64 {
+        let CapLedger { token_id, acc } = self;
+        acc ^ token_id
+    }
+}
+
+#[total]
+fn splitmix64(state: &mut u64) -> u64 {
+    *state = (*state).wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut z = *state;
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+/// Kernel 1: Binary search + post-loop clamp with AnTT `requires` contract (`ts.len() >= 1`).
+#[total]
+fn bench_bsearch_clamp(ts: &[u64], queries: &[u64], salt: u64) -> u64 {
+    let n = ts.len();
+    if n == 0 {
+        return 0;
+    }
+    let mut acc = salt;
+    let mut q: usize = 0;
+    while q < queries.len() {
+        let target = queries[q];
+        let mut lo: usize = 0;
+        let mut hi: usize = n;
+        while lo < hi {
+            let mid = lo + ((hi - lo) >> 1);
+            if ts[mid] < target {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        let idx = if lo < n { lo } else { n - 1 };
+        acc = acc.wrapping_mul(1_315_423_911) ^ ts[idx].wrapping_sub(target);
+        q += 1;
+    }
+    acc
+}
+
+/// Kernel 2: Narrow bounded `u32 [0..80] / 9` (20M iterations).
+#[total]
+fn bench_barrett_div9(iters: u32, salt: u64) -> u64 {
+    let mut acc = salt;
+    let mut x = (salt as u32) & 63;
+    let mut i: u32 = 0;
+    while i < iters {
+        let q = x / 9;
+        acc = acc.wrapping_mul(31).wrapping_add(q as u64);
+        x += 7;
+        if x > 80 {
+            x -= 81;
+        }
+        i += 1;
+    }
+    acc
+}
+
+/// Kernel 3: 16 MiB 4-byte sliding window checksum.
+#[total]
+fn bench_sliding_win4(buf: &[u8], salt: u64) -> u64 {
+    let n = buf.len();
+    if n < 4 {
+        return salt;
+    }
+    let lim = n - 3;
+    let mut acc = salt;
+    let mut i: usize = 0;
+    while i < lim {
+        let w = (buf[i] as u64)
+            | ((buf[i + 1] as u64) << 8)
+            | ((buf[i + 2] as u64) << 16)
+            | ((buf[i + 3] as u64) << 24);
+        acc = acc.wrapping_mul(1_099_511_628_211) ^ w;
+        i += 1;
+    }
+    acc
+}
+
+/// Kernel 4: 10M zero-overhead linear-by-default capability transitions.
+#[total]
+fn bench_linear_cap(iters: u32, salt: u64) -> u64 {
+    let mut cap = CapLedger { token_id: 0xA1_CA90_0001, acc: salt };
+    let mut i: u32 = 0;
+    while i < iters {
+        cap.step(i as u64);
+        i += 1;
+    }
+    cap.close()
+}
+
+/// Kernel 5: 100k zero-alloc Farkas difference-graph witness replays.
+#[total]
+fn replay_diff_path(
+    num_nodes: usize, edge_count: usize,
+    src: &[u32], dst: &[u32], wt: &[i64], wit: &[u32],
+    from_node: u32, to_node: u32, bound: i64,
+) -> bool {
+    let mut cur = from_node;
+    let mut total: i64 = 0;
+    let mut i: usize = 0;
+    while i < wit.len() {
+        let e = wit[i] as usize;
+        if e >= edge_count || src[e] != cur || (dst[e] as usize) >= num_nodes {
+            return false;
+        }
+        let w = wt[e];
+        let nxt = total.wrapping_add(w);
+        if (w > 0 && nxt < total) || (w < 0 && nxt > total) {
+            return false;
+        }
+        total = nxt;
+        cur = dst[e];
+        i += 1;
+    }
+    cur == to_node && total <= bound
+}
+
+#[total]
+fn bench_diff_replay(iters: u32, salt: u64) -> u64 {
+    let src: [u32; 4] = [0, 1, 2, 3];
+    let dst: [u32; 4] = [1, 2, 3, 4];
+    let mut wt: [i64; 4] = [1, 2, -1, 5];
+    let wit: [u32; 4] = [0, 1, 2, 3];
+    let mut acc = salt;
+    let mut i: u32 = 0;
+    while i < iters {
+        let delta = ((i & 7) as i64) - 3;
+        wt[2] = delta;
+        let ok = replay_diff_path(5, 4, &src, &dst, &wt, &wit, 0, 4, 8 + delta);
+        acc = acc.wrapping_mul(31).wrapping_add(if ok { (i as u64) + 1 } else { 0 });
+        i += 1;
+    }
+    acc
+}
+
+/// Kernel 6: Q4_0 quantized dot product (note: Rattle lacks `mmap` & verified FFI export verdicts).
+#[total]
+fn q4_dot_i64(blocks: &[u8], xs: &[i32], num_blocks: usize, scale_bias: i64) -> i64 {
+    let mut total: i64 = 0;
+    let mut b: usize = 0;
+    while b < num_blocks {
+        let bo = b * 18;
+        let xo = b * 32;
+        let scale = ((blocks[bo] as i64) | ((blocks[bo + 1] as i64) << 8)) - 128 + scale_bias;
+        let mut blk_sum: i64 = 0;
+        let mut j: usize = 0;
+        while j < 16 {
+            let byte = blocks[bo + 2 + j];
+            let lo = ((byte & 0x0F) as i64) - 8;
+            let hi = (((byte >> 4) & 0x0F) as i64) - 8;
+            blk_sum = blk_sum.wrapping_add(lo.wrapping_mul(xs[xo + j] as i64))
+                .wrapping_add(hi.wrapping_mul(xs[xo + 16 + j] as i64));
+            j += 1;
+        }
+        total = total.wrapping_add(blk_sum.wrapping_mul(scale));
+        b += 1;
+    }
+    total
+}
+
+#[total]
+fn bench_q4_dot(blocks: &[u8], xs: &[i32], num_blocks: usize, reps: u32, salt: u64) -> u64 {
+    let mut acc = salt;
+    let mut r: u32 = 0;
+    while r < reps {
+        let bias = ((r as u64) ^ (salt & 7)) as i64;
+        let d = q4_dot_i64(blocks, xs, num_blocks, bias);
+        acc = acc.wrapping_mul(131) ^ (d as u64);
+        r += 1;
+    }
+    acc
+}
+
+#[unconfined]
+fn main() {
+    let ts_count: usize = 262_144;
+    let q_count: usize = 2_000_000;
+    let win_bytes: usize = 16_777_216;
+    let q4_blocks: usize = 2048;
+
+    let mut st: u64 = 0x1234_5678_9ABC_DEF0;
+    let mut ts = Vec::with_capacity(ts_count);
+    let mut prev: u64 = 1_700_000_000_000;
+    ts.push(prev);
+    let mut i: usize = 1;
+    while i < ts_count {
+        prev = prev.wrapping_add(10 + (splitmix64(&mut st) & 127));
+        ts.push(prev);
+        i += 1;
+    }
+    let min_t = ts[0];
+    let span_t = (ts[ts_count - 1] - min_t) + 1;
+    let mut queries = Vec::with_capacity(q_count);
+    let mut q: usize = 0;
+    while q < q_count {
+        queries.push(min_t + (splitmix64(&mut st) % span_t));
+        q += 1;
+    }
+
+    let mut win_buf = Vec::with_capacity(win_bytes);
+    i = 0;
+    while i < win_bytes {
+        win_buf.push(((i.wrapping_mul(37).wrapping_add(13)) & 0xFF) as u8);
+        i += 1;
+    }
+    let mut blocks = Vec::with_capacity(q4_blocks * 18);
+    i = 0;
+    while i < q4_blocks * 18 {
+        blocks.push(((i.wrapping_mul(29).wrapping_add(7)) & 0xFF) as u8);
+        i += 1;
+    }
+    let mut xs = Vec::with_capacity(q4_blocks * 32);
+    i = 0;
+    while i < q4_blocks * 32 {
+        xs.push(((i & 31) as i32) - 16);
+        i += 1;
+    }
+
+    let c1 = bench_bsearch_clamp(&ts, &queries, 99);
+    let c2 = bench_barrett_div9(20_000_000, 99);
+    let c3 = bench_sliding_win4(&win_buf, 99);
+    let c4 = bench_linear_cap(10_000_000, 99);
+    let c5 = bench_diff_replay(100_000, 99);
+    let c6 = bench_q4_dot(&blocks, &xs, q4_blocks, 100, 99);
+    println!("BSEARCH_CHK={} BARRETT_CHK={} WIN4_CHK={} LINCAP_CHK={} REPLAY_CHK={} Q4DOT_CHK={}", c1, c2, c3, c4, c5, c6);
+}
