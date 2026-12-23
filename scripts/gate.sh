@@ -88,6 +88,7 @@ step_pco() {
   AL_BIN="$AL" bash scripts/test_theory_redtdd.sh "$AL" --strict
   AL_BIN="$AL" bash scripts/test_cert_compcert.sh "$AL" --strict
   AL_BIN="$AL" bash scripts/test_blood_parity_phase30.sh "$AL" --strict
+  AL_BIN="$AL" bash scripts/test_bsota_phase31.sh "$AL"
   if command -v drat-trim >/dev/null 2>&1 || [ -x "$HOME/.local/bin/drat-trim" ]; then
     AL_BIN="$AL" bash scripts/test_proof_differential.sh
   fi

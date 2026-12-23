@@ -7,6 +7,7 @@ use al.std.text.ascii
 use al.std.text.diff
 use al.std.text.glob
 use al.std.text.interner
+use al.std.text.json_simd
 use al.std.text.keyword_mph
 use al.std.text.log_scan
 use al.std.text.scan

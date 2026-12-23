@@ -15,4 +15,5 @@ use al.std.core.ops
 use al.std.core.protocols
 use al.std.core.radix_search
 use al.std.core.region_slab
+use al.std.core.search
 use al.std.core.succinct_sparse

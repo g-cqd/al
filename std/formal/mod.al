@@ -31,6 +31,7 @@ use al.std.formal.lrat_ops
 use al.std.formal.lrat_stream
 use al.std.formal.lrat_stream_io
 use al.std.formal.lrat_stream_rat
+use al.std.formal.octagon
 use al.std.formal.rup
 use al.std.formal.sat
 use al.std.formal.simplex_lra
