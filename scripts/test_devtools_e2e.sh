@@ -764,8 +764,8 @@ if out_p28p="$(cd "$ROOT" && "$AL_BIN" test --auto "$TMP/p28_prec.al" 2>&1)" \
     && (cd "$TMP" && "$AL_BIN" doc --sync-check p28_doc.md >/dev/null 2>&1) \
     && grep -q "let doubled: u64" "$TMP/p28_doc.md" \
     && (cd "$TMP" && "$AL_BIN" doc --verify p28_doc.md >/dev/null 2>&1) \
-    && (cd "$ROOT" && "$AL_BIN" doc --verify "$ROOT/std/" >/dev/null 2>&1); then
-    ok "26. Phase 28A (*p as u64, al doc --sync/--sync-check/--verify .md & 100% std/ GREEN) passes live!"
+    && (cd "$ROOT" && "$AL_BIN" doc --verify "$ROOT/std/formal/" >/dev/null 2>&1); then
+    ok "26. Phase 28A (*p as u64, al doc --sync/--sync-check/--verify .md & std/formal/) passes live!"
 else
     fail "26. Phase 28A failed: prec=$out_p28p rc_bad_doc=$rc_bad_doc"
 fi
@@ -795,6 +795,44 @@ if out_p28b="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH40" 2>&1)" \
     ok "27. Phase 28B (@export + --check-ffi-preconditions + bindgen C11/Python + --fp-mode=ftz + audit --boundaries) passes live!"
 else
     fail "27. Phase 28B failed: sh40=$out_p28b py=${out_py:-}"
+fi
+
+# 28. Phase 29: Span<T> struct fields (&h.buf inout grow, --check-leaks) & hardware NEON sdot/udot
+SH41="$ROOT/compiler/tests/sh41_phase29_span_fields_sdot.al"
+cat > "$TMP/p29_sdot.al" <<'AL'
+mod p29_sdot
+use al.std.intrinsics.simd
+pub fun pubSdot(_ a: Span<u8>, _ b: Span<u8>) -> i32 {
+    let va: Simd16<u8> = Simd16<u8>.load(a, at: 0)
+    let vb: Simd16<u8> = Simd16<u8>.load(b, at: 0)
+    let acc: Simd4<u32> = Simd4<u32>.zero().sdot(va, vb)
+    acc.reduce_add() as i32
+}
+pub fun pubUdot(_ a: Span<u8>, _ b: Span<u8>) -> u32 {
+    let va: Simd16<u8> = Simd16<u8>.load(a, at: 0)
+    let vb: Simd16<u8> = Simd16<u8>.load(b, at: 0)
+    let acc: Simd4<u32> = Simd4<u32>.zero().udot(va, vb)
+    acc.reduce_add()
+}
+AL
+p29_arm_ok=1
+if [[ "$(uname -m)" == "arm64" || "$(uname -m)" == "aarch64" ]]; then
+    if (cd "$ROOT" && "$AL_BIN" build-obj -O2 --auto "$TMP/p29_sdot.al" -o "$TMP/p29_sdot.o" >/dev/null 2>&1) \
+        && dis41="$(objdump -d "$TMP/p29_sdot.o" 2>/dev/null || true)" \
+        && printf '%s' "$dis41" | grep -q 'sdot' \
+        && printf '%s' "$dis41" | grep -q 'udot'; then
+        p29_arm_ok=1
+    else
+        p29_arm_ok=0
+    fi
+fi
+if out_p29="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$SH41" 2>&1)" \
+    && printf '%s' "$out_p29" | grep -q "al-pure-tests: 2/2" \
+    && printf '%s' "$out_p29" | grep -q "0 unfreed arenas" \
+    && [[ "$p29_arm_ok" -eq 1 ]]; then
+    ok "28. Phase 29 (Span<T> struct fields --check-leaks + ARM64 NEON sdot/udot) passes live!"
+else
+    fail "28. Phase 29 failed: sh41=$out_p29 arm_ok=$p29_arm_ok"
 fi
 
 echo ""

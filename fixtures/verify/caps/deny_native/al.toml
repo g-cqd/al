@@ -1,0 +1,7 @@
+[package]
+name = "caps_deny_native"
+version = "0.1.0"
+edition = "2026"
+
+[capabilities]
+caps = []

@@ -12,6 +12,7 @@ use al.std.formal.cdcl_bcp
 use al.std.formal.cdcl_heap
 use al.std.formal.cdcl_t
 use al.std.formal.contracts
+use al.std.formal.diff_graph
 use al.std.formal.dpor
 use al.std.formal.euf
 use al.std.formal.fingerprint_set

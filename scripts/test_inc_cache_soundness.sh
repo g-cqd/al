@@ -13,6 +13,11 @@ if [[ ! -x "$AL_BIN" ]]; then
     exit 1
 fi
 
+STRICT_WORKERS=0
+for arg in "$@"; do
+    [[ "$arg" == "--strict-workers" ]] && STRICT_WORKERS=1
+done
+
 PASS=0
 FAIL=0
 
@@ -168,6 +173,36 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
         printf "  [FAIL] %-56s\n" "10. macOS UI app links AppKit/Metal/Foundation cleanly"
         FAIL=$((FAIL + 1))
     fi
+fi
+
+# 11. Parallel worker export & warm-cache seal-hit check (Phase 30 B2 anti--dead_strip regression guard)
+WORKERS_OK=1
+if [[ "$(uname -s)" == "Darwin" ]]; then
+    syms="$(nm -gU "$AL_BIN" 2>/dev/null || true)"
+else
+    syms="$(nm -g "$AL_BIN" 2>/dev/null || true)"
+fi
+for sym in alPureShardWorker alPureFeWorker alPureLlvmPreloadWorker; do
+    if ! printf '%s' "$syms" | grep -q "$sym"; then
+        WORKERS_OK=0
+    fi
+done
+t_ms="$(python3 - "$AL_BIN" "$CACHE" "$TMP/proj" "$OUT" <<'PY'
+import subprocess, sys, time
+al, cache, proj, out = sys.argv[1:5]
+t0 = time.perf_counter()
+subprocess.run([al, "build", "-O3", "--cache", cache, "--auto", "mod/main.al", "-o", out], cwd=proj, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+print(int((time.perf_counter() - t0) * 1000))
+PY
+)"
+if [[ "$WORKERS_OK" -eq 1 && "$t_ms" -lt 50 ]]; then
+    printf "  [PASS] %-56s (workers=3/3, warm=%dms)\n" "11. Parallel workers exported & warm cache seal <50ms" "$t_ms"
+    PASS=$((PASS + 1))
+elif [[ "$STRICT_WORKERS" -eq 1 ]]; then
+    printf "  [FAIL] %-56s (workers_ok=%d, warm=%dms)\n" "11. Parallel workers exported & warm cache seal <50ms" "$WORKERS_OK" "$t_ms"
+    FAIL=$((FAIL + 1))
+else
+    printf "  [INFO] %-56s (Phase 30 B2 pending: workers_ok=%d, warm=%dms)\n" "11. Parallel workers exported & warm cache seal <50ms" "$WORKERS_OK" "$t_ms"
 fi
 
 echo ""

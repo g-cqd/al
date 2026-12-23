@@ -1,0 +1,8 @@
+[package]
+name = "caps_allow_ok"
+version = "0.1.0"
+edition = "2026"
+
+[capabilities]
+caps = ["ffi"]
+ffi_symbols = ["al_allowed_fn"]

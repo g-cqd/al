@@ -3,6 +3,7 @@ proven mod al.std.testing
 
 use al.std.testing.clock
 use al.std.testing.expect
+use al.std.testing.pbt
 use al.std.testing.probe
 use al.std.testing.property
 use al.std.testing.registry
