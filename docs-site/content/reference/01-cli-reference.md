@@ -63,6 +63,7 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `--cert-llvm` | `build` | Runs RUP-certified pre/post-opt LLVM IR translation validation during compilation |
 | `--cert-tpde` | `build` | Zero-LLVM TCB certified build through the single-pass TPDE backend |
 | `--split-secrets-dmp` | `build`, `build-obj` | Enables Apple Silicon M1–M4 DMP secret-store splitting |
+| `--shared` | `build` | Links a dynamic shared library (Mach-O `.dylib` on macOS, ELF `.so` on Linux) for C/FFI consumers |
 | `--whole-program` | `build`, `build-obj` | Enables whole-program internalization and cross-module inlining |
 | `--lto=thin` | `build` | Enables multi-shard LLVM ThinLTO bitcode linking (`-50%` `__text` with fast parallel builds) |
 | `--pgo-gen` / `--pgo-use <prof>` | `build` | Instruments (`__profc_`) or optimizes builds using LLVM profile-guided optimization |
