@@ -183,7 +183,7 @@ else
     syms="$(nm -g "$AL_BIN" 2>/dev/null || true)"
 fi
 for sym in alPureShardWorker alPureFeWorker alPureLlvmPreloadWorker; do
-    if ! printf '%s' "$syms" | grep -q "$sym"; then
+    if [[ "$syms" != *"$sym"* ]]; then
         WORKERS_OK=0
     fi
 done
