@@ -899,9 +899,9 @@ rc_attr=0
 rc_asrt=0
 (cd "$ROOT" && "$AL_BIN" build -O0 "$TMP/p32_bad_assert.al" -o "$TMP/p32_bad_assert" >/dev/null 2>&1) || rc_asrt=$?
 rc_cdeny=0
-(cd "$TMP/p32_caps_deny" && "$AL_BIN" audit --caps >/dev/null 2>&1) || rc_cdeny=$?
+(cd "$TMP/p32_caps_deny" && "$AL_BIN" pkg check >/dev/null 2>&1) || rc_cdeny=$?
 rc_callow=0
-(cd "$TMP/p32_caps_allow" && "$AL_BIN" audit --caps >/dev/null 2>&1) || rc_callow=$?
+(cd "$TMP/p32_caps_allow" && "$AL_BIN" pkg check >/dev/null 2>&1) || rc_callow=$?
 if out_p32="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH44" 2>&1)" \
     && printf '%s' "$out_p32" | grep -q "al-pure-tests: 1/1" \
     && out_exp32="$(cd "$ROOT" && "$AL_BIN" expand "$SH44" 2>&1)" \

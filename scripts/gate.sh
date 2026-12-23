@@ -70,7 +70,7 @@ step_examples() {
 }
 step_devtools() {
   if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
-  AL_BIN="$AL" bash scripts/test_devtools_e2e.sh
+  if ! (AL_BIN="$AL" bash scripts/test_devtools_e2e.sh); then return 1; fi
   "$AL" lint docs/snippets/*.al
   "$AL" doc --sync-check docs-site/content/
   "$AL" doc --sync-check README.md
