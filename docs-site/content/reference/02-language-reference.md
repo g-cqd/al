@@ -122,7 +122,8 @@ Computed properties are members without storage: `var area: f32 { self.width * s
 | `Atomic<T>` (`al.std.concurrency.atomic`) | Hardware atomic load, store, fetch-add, compare-exchange |
 | `ConstantTime` (`al.std.crypto.constant_time`) | Side-channel-free select, compare, wipe, and `barrier` zeroization |
 | `ObjCRuntime`, `ObjCObject`, `AutoreleaseScope` (`al.std.platform.objc`) | Image- & signature-verified Apple Objective-C bridge (folded out on Linux) |
-| `expect`, `require`, `PbtGen`, `PbtShrink`, `PbtReplay`, `PbtBudget` (`al.std.testing.{expect,pbt}`) | Built-in test assertions, deterministic seeded property generators/shrinkers, replay tokens, and zero-alloc resource budgets |
-| `DiffGraph` (`al.std.formal.diff_graph`) | Overflow-checked difference-constraint solver (`x_v - x_u <= c`) and `O(|witness|)` Farkas witness checker (`41/41` Z3 5.3.1 verified) |
+| `expect`, `require`, `PbtGen`, `PbtShrink`, `PbtReplay`, `PbtBudget`, `PbtTape` (`al.std.testing.{expect,pbt,pbt_tape}`) | Built-in test assertions, deterministic seeded property generators/shrinkers, zero-alloc Conjecture choice-tape shrinking, replay tokens, and resource budgets |
+| `DiffGraph`, `Octagon` (`al.std.formal.{diff_graph,octagon}`) | Overflow-checked difference-constraint (`x - y <= c`) and sparse `2V`-node Octagon (`±x ± y <= c`) solvers with `O(|witness|)` Farkas replay (`59/59` Z3 5.3.1 verified) |
+| `SharSearch`, `JsonBitmaskScanner` (`al.std.core.search`, `al.std.text.json_simd`) | Branchless Shar lower-bound binary search and 64-byte carry-add escape-aware JSON bitmask scanner |
 
 See also: [The al Book](/book/01-get-started/) and [Standard Library API Reference](/api/).

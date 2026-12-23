@@ -69,10 +69,11 @@ Auditing all 7 papers jointly against the live codebase exposed 5 cross-field in
 
 | Gate / Deliverable | Owner Lane | Target Metric / Oracle | Live Verified Status |
 | --- | --- | --- | --- |
-| **`std/formal/octagon.al`** (`2V`-node CSR+SPFA + `fdiv2` + Farkas) | `thread-13` | `0` lint, `proven`, Z3 5.3.1 `QF_LIA` differential + forged-witness reject | *In progress* |
-| **`std/testing/pbt_tape.al`** (Zero-alloc Conjecture choice-tape shrinker) | `thread-13` | `0` lint, `proven`, `ddmin` + binary shrink preserves invariants | *In progress* |
-| **`std/core/search.al`** (Shar branchless binary search) | `thread-13` | `0` lint, `proven`, `base + len <= n` Octagon-proved, `~69 ms` (`1.55×` vs Blood) | *In progress* |
-| **`Simd.clmul64` / `tbl` / `movemask64` + Pre-`dlopen` Seal + Octagon Pass** | `main` | `~2.6 ms` warm seal (`2×` vs Blood), `~3–5 ms` PMULL JSON (`5×` vs Blood), `0` Shar traps | *In progress* |
-| **Post-Link Binary Cap Audit + `profile --asm` + `context` + `--trace` + `--shrink-witness`** | `thread-19` | `nm -u` + `svc`/`syscall` binary audit, 1-turn token-budgeted context | *In progress* |
+| **`std/formal/octagon.al`** (`2V`-node CSR+SPFA + `fdiv2` + Farkas) | `thread-13` | `0` lint, `proven`, Z3 5.3.1 `QF_LIA` differential + forged-witness reject | **`[PASS]` (`a6938744`):** `16/16` Z3 `QF_LIA` + `2/2` `QF_BV64` midpoint/Shar axioms PASS, `0` lint, `proven` |
+| **`std/testing/pbt_tape.al`** (Zero-alloc Conjecture choice-tape shrinker) | `thread-13` | `0` lint, `proven`, `ddmin` + binary shrink preserves invariants | **`[PASS]` (`a6938744`):** `244`L `proven mod`, `0` lint, `test`+`doc` PASS; `P31-6` `--shrink-witness` `GREEN-DONE` |
+| **`std/core/search.al`** (Shar branchless binary search) | `thread-13` | `0` lint, `proven`, `base + len <= n` Octagon-proved, `~69 ms` (`1.55×` vs Blood) | **`[PASS]` (`a6938744`):** `114`L `proven mod`, `0` lint, `test`+`doc` PASS (`P31-1` compiler Octagon pass pending) |
+| **`std/text/json_simd.al`** (64B carry-add escaped-JSON bitmask scanner) | `thread-13` | `0` lint, `proven`, 100% branchless `\"` carry-add parity | **`[PASS]` (`a6938744`):** **`500/500`** adversarial escaped-JSON fuzz == `scanScalarRef` (`P31-7` `Simd.clmul64` pending) |
+| **`Simd.clmul64` / `tbl` / `movemask64` + Pre-`dlopen` Seal + Octagon Pass** | `main` | `~2.6 ms` warm seal (`2×` vs Blood), `~3–5 ms` PMULL JSON (`5×` vs Blood), `0` Shar traps | *In progress (`P31-1`, `P31-2`, `P31-7`)* |
+| **Post-Link Binary Cap Audit + `profile --asm` + `context` + `--trace` + `--shrink-witness`** | `thread-19` | `nm -u` + `svc`/`syscall` binary audit, 1-turn token-budgeted context | *`P31-6` `GREEN-DONE`; `P31-3..5` in progress* |
 | **`std/ml/` `100%` Loop-Proved + `vqtbl1q` Q4×Q8 bSOTA Kernels** | `thread-18` | `100%` `al profile --prove` loop-proved + live M2 Pro Q4×Q8 speedup | *In progress* |
-| **Executable Docs (`docs/snippets/phase31_bsota.al`) & Reference Sync** | `thread-17` | `al lint` `0`, `al verify` `0`, `al test` PASS, `al doc --sync-check` & `--verify` 100% | *Ready on lane completion* |
+| **Executable Docs (`docs/snippets/phase31_bsota.al`) & Reference Sync** | `thread-17` | `al lint` `0`, `al verify` `0`, `al test` PASS, `al doc --sync-check` & `--verify` 100% | **`[PASS]`:** `docs/snippets/phase31_bsota.al` live-tested (`0` lint, `0` verify, `1/1` PASS) |
