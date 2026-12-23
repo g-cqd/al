@@ -1,5 +1,15 @@
 /// Verified GGML K-Quant (`Q4_K`, `Q6_K`) and Hugging Face MLX Affine 4-bit dequantizers & SIMD MatVec kernels
 /// (`proven mod`, zero `unsafe`, exact byte-for-byte parity with GGML & Basalt `BlockDequantiser+KQuant.swift`).
+///
+/// ```al
+/// var mlxP = Span<u8>(stack: 32)
+/// var sc = Span<u8>(stack: 2)
+/// var bi = Span<u8>(stack: 2)
+/// sc[1] = 0x3C
+/// mlxP[0] = 0x21
+/// var out = Span<f32>(stack: 64)
+/// expect(KQuant.dequantizeMlx4G64(mlxP, sc, bi, groups: 1, &out) && out[0] == 1.0 && out[1] == 2.0)
+/// ```
 proven mod al.std.ml.k_quant
 
 use al.std.math.float_math

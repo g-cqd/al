@@ -4,6 +4,10 @@
 /// Stores 50%-pruned weights in **2:4 semi-structured form** (every block of 4 weights keeps the 2
 /// largest-magnitude entries plus a 4-bit position nibble `(lo & 3) | ((hi & 3) << 2)`, packed two groups
 /// per metadata byte), cutting memory bandwidth by ~2× on FP32/FP16 inference without dense zero reads.
+///
+/// ```al
+/// expect(Sparse24.metaBytesPerRow(cols: 1024) == 128 && Sparse24.metaBytesPerRow(cols: 8) == 1)
+/// ```
 proven mod al.std.ml.sparse24
 
 use al.std.math.float_math

@@ -6,6 +6,11 @@
 /// 3. Gated Delta Rule state update per value head (`S` of shape `[valueHeadDim, keyHeadDim]`):
 ///    `S <- S * exp(g)`, `d <- (v - S * k) * beta`, `S <- S + d (x) k`, `o <- S * q` (SIMD 4-wide FMA).
 /// 4. Gated RMSNorm output: `rmsnorm(o) * gain * silu(z)`.
+///
+/// ```al
+/// let g = DeltaNetGeometry(keyHeadCount: 2, keyHeadDim: 8, valueHeadCount: 2, valueHeadDim: 8, convWidth: 4)
+/// expect(g.convChannels() == 48 && g.stateElements() == 128)
+/// ```
 proven mod al.std.ml.gated_deltanet
 
 use al.std.math.float_math

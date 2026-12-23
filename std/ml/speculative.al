@@ -7,6 +7,15 @@
 ///   `norm(max(0, p_target - q_draft))` so the emitted distribution is provably identical to `p_target`.
 /// - **Multi-token batch verifier (`verifyDraftSequence`):** verifies up to `K` draft tokens in one pass.
 /// - **Tree-attention causal ancestor mask (`buildTreeMask`):** builds `[N × N]` tree masks for Medusa/Eagle/DFlash2.
+///
+/// ```al
+/// var parents = Span<u32>(stack: 3)
+/// parents[0] = 0
+/// parents[1] = 0
+/// parents[2] = 1
+/// var mask = Span<u8>(stack: 9)
+/// expect(SpeculativeEngine.buildTreeMask(parents, nodeCount: 3, &mask) && mask[6] == 1 && mask[7] == 1 && mask[8] == 1)
+/// ```
 proven mod al.std.ml.speculative
 
 use al.std.math.float_math

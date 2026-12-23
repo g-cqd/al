@@ -4,6 +4,15 @@
 /// Ported from Basalt's `DRYPenalty.swift` (fuzzed across 800,000 contexts in `basalt-formal-report`) and
 /// `TokenSampling.swift`, strictly preserving the fail-closed invariant: an all-banned (`-inf`/`NaN`) logit row
 /// is always refused (`hasToken == false`), never silently mapped to token `0`.
+///
+/// ```al
+/// var row = Span<f32>(stack: 4)
+/// row[0] = 0.1
+/// row[1] = 4.0
+/// row[2] = 3.5
+/// row[3] = -2.0
+/// expect(SamplersExt.applyTopK(&row, vocabSize: 4, k: 2) && !VerifiedSampler.isSelectableLogit(row[0]))
+/// ```
 proven mod al.std.ml.samplers_ext
 
 use al.std.math.float_math

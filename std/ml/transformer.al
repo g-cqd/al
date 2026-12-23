@@ -3,6 +3,11 @@
 ///
 /// Implements the exact Pre-Norm architecture shared by Llama, Qwen2/Qwen3, Mistral, Gemma, and SmolLM2:
 /// `RMSNorm -> Q/K/V Projections -> NeoX RoPE(Q, K, pos) -> KV Cache Write -> Causal GQA -> O Projection + Residual -> RMSNorm -> SwiGLU/GeGLU MLP + Residual`.
+///
+/// ```al
+/// let kv = KvCacheLayout(numLayers: 2, maxSeqLen: 16, numKvHeads: 4, headDim: 64)
+/// expect(kv.totalElements() == 8192 && kv.slotOffset(layer: 1, pos: 0, kvHead: 0) == 4096)
+/// ```
 proven mod al.std.ml.transformer
 
 use al.std.math.float_math

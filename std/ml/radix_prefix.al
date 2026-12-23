@@ -4,6 +4,15 @@
 /// Indexes already-prefilled prompt prefixes in a compact flat-array trie so multi-turn conversations,
 /// coding agents, and shared system prompts reuse resident KV cache slots in O(`|prefix|`) instead of
 /// re-prefilling identical prefixes, with deterministic LRU tick stamping and oldest-leaf eviction.
+///
+/// ```al
+/// var nPar = Span<u32>(stack: 8)
+/// var nFc = Span<u32>(stack: 8)
+/// var nNs = Span<u32>(stack: 8)
+/// var nAct = Span<u8>(stack: 8)
+/// var meta = Span<u64>(stack: 2)
+/// expect(RadixPrefixCache.reset(&nPar, &nFc, &nNs, &nAct, &meta) && meta[0] == 1)
+/// ```
 proven mod al.std.ml.radix_prefix
 
 /// Result of a longest-prefix KV cache lookup.

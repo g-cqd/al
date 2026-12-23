@@ -4,6 +4,10 @@
 /// `*.attention.head_count`, `*.attention.head_count_kv`, etc.) and tensor descriptor tables with full
 /// Basalt anti-DoS count ceilings and §4.4 per-tensor `general.alignment` enforcement, returning verified
 /// file-byte spans ready for direct zero-copy `KQuant.matVecQ4K` / `BlockDequant.dotQ4ZeroF32` / `NnOps.matVecQ8Zero`.
+///
+/// ```al
+/// expect(GgufLoader.ggmlTypeToScheme(12) == 22 && GgufLoader.ggmlTypeToScheme(2) == 10 && GgufLoader.ggmlTypeToScheme(999) == 99)
+/// ```
 mod al.std.ml.gguf_loader
 
 use al.std.io.mmap

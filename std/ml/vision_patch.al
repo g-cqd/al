@@ -8,6 +8,13 @@
 /// 3. **2×2 Spatial Merge / Pixel Shuffle (`spatialMerge2x2`):** Qwen2-VL / Gemma3 4-to-1 spatial token
 ///    compression concatenating `(2r, 2c), (2r, 2c+1), (2r+1, 2c), (2r+1, 2c+1)` patches into `[G/2 × G/2, 4*D]`.
 /// 4. **Bidirectional ViT Self-Attention (`bidirectionalAttentionHead`):** unmasked full-patch multi-head attention.
+///
+/// ```al
+/// var tokens = Span<f32>(stack: 8)
+/// for i in 0..8 { tokens[i] = (i +% 1) as f32 }
+/// var merged = Span<f32>(stack: 8)
+/// expect(VisionPatch.spatialMerge2x2(tokens, gridH: 2, gridW: 2, dim: 2, &merged) && merged[0] == 1.0 && merged[7] == 8.0)
+/// ```
 proven mod al.std.ml.vision_patch
 
 use al.std.math.float_math

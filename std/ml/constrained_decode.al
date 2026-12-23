@@ -7,6 +7,11 @@
 ///    are rejected in 2 CPU instructions before `VerifiedSampler.argmaxChecked`.
 /// 2. **Streaming `<think>...</think>` Reasoning Splitter (`splitReasoning`):** separates DeepSeek-R1 / Qwen3 /
 ///    QwQ reasoning traces from final answer text in pure byte-slice scans.
+///
+/// ```al
+/// let sp: ReasoningRanges = ConstrainedDecode.splitReasoning(b"<think>\nplan\n</think>\n42", startsInsideReasoning: false)
+/// expect(sp.hasReasoning && sp.reasonEnd -% sp.reasonStart == 4 && sp.contentEnd -% sp.contentStart == 2)
+/// ```
 proven mod al.std.ml.constrained_decode
 
 /// Lexical state of an incremental JSON constrained-decoding state machine.

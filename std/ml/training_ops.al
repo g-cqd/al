@@ -8,6 +8,13 @@
 /// - **Decoupled AdamW optimizer step** (`adamWStep`, Loshchilov & Hutter ICLR 2019) with bias correction,
 ///   weight decay, and 4-wide NEON SIMD parameter updates.
 /// - **Global L2 gradient norm clipping** (`clipGradNormInPlace`) preventing exploding gradients.
+///
+/// ```al
+/// var logits = Span<f32>(stack: 2)
+/// var grad = Span<f32>(stack: 2)
+/// let loss: f32 = TrainingOps.crossEntropyLossAndGrad(logits, vocabSize: 2, targetId: 0, &grad)
+/// expect(loss > 0.68 && loss < 0.70 && grad[0] < -0.49)
+/// ```
 proven mod al.std.ml.training_ops
 
 use al.std.math.float_math

@@ -7,6 +7,12 @@
 /// 2. 4-bit Gaussian/Beta Lloyd-Max scalar quantization over rotated unit-sphere coordinates (`16` centroids).
 /// 3. Extended RaBitQ unbiased length-renormalization (`renormScale = ||x|| / max(<u, x_hat>, 1e-6)`)
 ///    giving unbiased inner products `<q, x> ≈ renormScale * <H*D*q, x_hat>` with zero extra bit-plane.
+///
+/// ```al
+/// var signs = Span<f32>(stack: 16)
+/// expect(TurboQuant.isPowerOfTwoDim(64) && !TurboQuant.isPowerOfTwoDim(12))
+/// expect(TurboQuant.fillRademacherSigns(dim: 16, seed: 42, &signs) && (signs[0] == 1.0 || signs[0] == -1.0))
+/// ```
 proven mod al.std.ml.turboquant
 
 use al.std.math.float_math

@@ -1,5 +1,10 @@
 /// Bit-exact IEEE-754 `binary16` (`f16`), `bfloat16` (`bf16`), and OCP FP8 (`E4M3FN`, `E5M2`) codecs
 /// (`proven mod`, zero `unsafe`, zero rounding loss on widening to `f32`).
+///
+/// ```al
+/// expect(LowPrecFp.f16ToF32(0x3C00) == 1.0 && LowPrecFp.bf16ToF32(0xC060) == -3.5)
+/// expect(LowPrecFp.fp8E4M3ToF32(0x7E) == 448.0 && LowPrecFp.fp8E5M2ToF32(0x3C) == 1.0)
+/// ```
 proven mod al.std.ml.low_prec_fp
 
 use al.std.formal.ieee_fp

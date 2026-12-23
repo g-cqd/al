@@ -3,6 +3,12 @@
 ///
 /// Uses GGML's offline bell-fitted 16-entry non-linear quantization table (`kvalues_iq4nl`), delivering
 /// noticeably lower perplexity than uniform `Q4_0` at `4.25 bits/weight` (`IQ4_XS`: `136 B` / `256` weights).
+///
+/// ```al
+/// var lut = Span<f32>(stack: 16)
+/// IQuant.fillIq4Levels(&lut)
+/// expect(lut[0] == -127.0 && lut[8] == 1.0 && lut[15] == 113.0)
+/// ```
 proven mod al.std.ml.iquant
 
 use al.std.math.float_math

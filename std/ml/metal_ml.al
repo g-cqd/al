@@ -6,6 +6,10 @@
 /// - **`runGpuRmsNormF32`:** threadgroup-parallel RMSNorm with `threadgroup_barrier(mem_flags::mem_threadgroup)` reduction.
 /// - **`runGpuMatVecQ4Zero`:** 1-thread-per-row `Q4_0` dequantizing GEMV directly in Metal Shading Language.
 /// - **CPU reference parity check:** every GPU output is cross-checked against `proven mod` CPU `NnOps.rmsNorm` & `BlockDequant.dotQ4ZeroF32`.
+///
+/// ```al
+/// expect(MetalMlKernels.verifyKernelSafety(groupSize: 32) && MetalMlKernels.verifyKernelSafety(groupSize: 256))
+/// ```
 proven mod al.std.ml.metal_ml
 
 use al.std.compiler.metal_emit

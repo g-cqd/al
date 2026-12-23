@@ -8,6 +8,10 @@
 ///    maps every raw byte `0..255` bijectively to printable Unicode codepoints (`'!'..'~'`, `0xA1..0xAC`,
 ///    `0xAE..0xFF`, and shifted `0x100..0x143` — e.g. space `0x20` <-> `'Ġ'` `U+0120`, newline `0x0A` <-> `'Ċ'` `U+010A`),
 ///    used by GPT-2, Llama-3, Qwen2/3, DeepSeek, and SmolLM2 `tokenizer.json` files.
+///
+/// ```al
+/// expect(HfTokenizerJson.gpt2ByteToCodepoint(32) == 288 && HfTokenizerJson.gpt2CodepointToByte(288) == 32)
+/// ```
 proven mod al.std.ml.hf_tokenizer_json
 
 use al.std.core.tape

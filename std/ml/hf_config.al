@@ -4,6 +4,12 @@
 /// plus multimodal `text_config` wrappers) and Safetensors JSON headers via `al.std.encoding.json`.
 /// Follows Basalt's fail-closed rule: missing/invalid geometry or non-divisible GQA head counts are rejected
 /// instead of silently defaulted.
+///
+/// ```al
+/// let smol: Span<u8> = b"{\"model_type\":\"llama\",\"hidden_size\":576,\"num_hidden_layers\":30,\"num_attention_heads\":9,\"num_key_value_heads\":3,\"vocab_size\":49152}"
+/// let cfg: HfModelConfig = HfConfigParser.parseConfigJson(smol)
+/// expect(cfg.ok && cfg.family == 1 && cfg.headDim == 64 && cfg.numKvHeads == 3)
+/// ```
 proven mod al.std.ml.hf_config
 
 use al.std.core.tape

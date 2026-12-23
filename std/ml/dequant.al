@@ -3,6 +3,16 @@
 ///
 /// Follows Basalt's `BlockDequantiser.swift` byte-offset discipline: every block field is decoded via
 /// explicit little-endian byte arithmetic, avoiding misaligned struct-cast UB on packed 18/20/34-byte blocks.
+///
+/// ```al
+/// var a = Span<f32>(stack: 4)
+/// var b = Span<f32>(stack: 4)
+/// for i in 0..4 {
+///     a[i] = 2.0
+///     b[i] = 3.0
+/// }
+/// expect(dotF32(a, b, count: 4) == 24.0)
+/// ```
 proven mod al.std.ml.dequant
 
 use al.std.ml.low_prec_fp

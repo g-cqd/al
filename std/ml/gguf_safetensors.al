@@ -5,6 +5,13 @@
 /// - **GGUF (§4.4):** enforces BOTH section `dataOffset % alignment == 0` AND per-tensor `tensorOffset % alignment == 0`.
 /// - **Safetensors (§4.5):** enforces BOTH `dataOffset % 2 == 0` AND per-tensor `(dataOffset + start) % dtypeAlign == 0`.
 /// - Anti-DoS count ceilings and overflow-checked 64-bit slice arithmetic reject hostile model files before any read.
+///
+/// ```al
+/// let okSpan: VerifiedTensorSpan = WeightFormatValidator.validateGgufTensorSpan(
+///     dataOffset: 128, tensorOffset: 64, byteCount: 256, alignment: 32, fileBytes: 4096
+/// )
+/// expect(okSpan.ok && okSpan.fileOffset == 192 && WeightFormatValidator.alignUpChecked(offset: 100, alignment: 32) == 128)
+/// ```
 proven mod al.std.ml.gguf_safetensors
 
 use al.std.ml.quant_types

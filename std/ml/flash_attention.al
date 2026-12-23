@@ -3,6 +3,11 @@
 /// Implements the exact Dao et al. FlashAttention-2 online softmax recurrence (`m`, `l`, `acc`) in `O(1)`
 /// auxiliary memory per head (independent of sequence length, supporting 128K+ contexts with zero `scores[T]`
 /// allocation), plus Mistral/Gemma2/Gemma3 sliding-window masking, attention-sink retention, and tanh logit softcap.
+///
+/// ```al
+/// expect(FlashAttention.windowStart(pos: 10, slidingWindow: 4) == 7)
+/// expect(FlashAttention.windowStart(pos: 2, slidingWindow: 4) == 0)
+/// ```
 proven mod al.std.ml.flash_attention
 
 use al.std.math.float_math

@@ -6,6 +6,11 @@
 ///
 /// Uses `@export("C")` + `spec { requires ... }` so `--check-ffi-preconditions` enforces runtime FFI boundary
 /// preconditions automatically before entering `proven mod` `std/ml/*` kernels.
+///
+/// ```al
+/// expect(alMlRmsNormF32(xPtr: 0, wPtr: 0, outPtr: 0, count: 4, eps: 0.00001) == 0)
+/// expect(alMlArgmaxCheckedF32(logitsPtr: 0, count: 4) == -1)
+/// ```
 mod al.std.ml.c_api
 
 use al.std.ml.dequant

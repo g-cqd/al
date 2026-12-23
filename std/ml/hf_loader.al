@@ -3,6 +3,11 @@
 /// Bridges the explicit OS `mmap` boundary (`al.std.io.mmap`) with the pure `proven mod` Safetensors &
 /// `config.json` validators (`al.std.ml.gguf_safetensors`, `al.std.ml.hf_config`), converting real on-disk
 /// `F32`, `F16`, and `BF16` tensors into contiguous `f32` `Span`s with strict bounds and alignment checks.
+///
+/// ```al
+/// let missing: HfModelConfig = HfWeightLoader.loadConfigFile("/tmp/nonexistent_al_hf_cfg.json")
+/// expect(!missing.ok)
+/// ```
 mod al.std.ml.hf_loader
 
 use al.std.io.mmap

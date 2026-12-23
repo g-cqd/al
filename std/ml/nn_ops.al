@@ -3,6 +3,13 @@
 /// Provides RMSNorm (Llama/Qwen/Mistral & Gemma `1+w`), LayerNorm (GPT-2/BERT/ViT), fail-closed numerically stable
 /// Softmax, SiLU/GELU/SwiGLU/GeGLU activations, SIMD-accelerated dense `f32` and quantized `Q8_0`/`Q4_0` MatVec,
 /// residual connections, and bounds-checked token embedding lookup.
+///
+/// ```al
+/// var sm = Span<f32>(stack: 2)
+/// sm[0] = 0.0
+/// sm[1] = 0.0
+/// expect(NnOps.softmaxInPlace(&sm, count: 2) && sm[0] > 0.49 && sm[0] < 0.51)
+/// ```
 proven mod al.std.ml.nn_ops
 
 use al.std.math.float_math

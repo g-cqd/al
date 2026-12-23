@@ -4,6 +4,12 @@
 /// - Precomputes `invFreq[pair] = 1 / theta^(2*pair / headDim)` once at load time (zero per-token `pow`).
 /// - Supports Hugging Face NeoX split-half rotation (`(i, i + half)` — Llama, Qwen2/3, Mistral, Gemma, SmolLM2)
 ///   and GPT-J interleaved rotation (`(2i, 2i + 1)`), preserving exact vector L2 norm.
+///
+/// ```al
+/// var inv = Span<f32>(stack: 4)
+/// expect(RotaryEmbedding.fillInverseFrequencies(headDim: 8, theta: 10000.0, scaling: RopeScalingConfig.none(), &inv))
+/// expect(inv[0] > 0.99 && inv[0] < 1.01)
+/// ```
 proven mod al.std.ml.rope
 
 use al.std.math.float_math

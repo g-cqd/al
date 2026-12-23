@@ -4,6 +4,11 @@
 /// Runs full multi-layer Hugging Face Pre-Norm Transformer inference directly over packed quantized weight
 /// tensors (`Q4_K` 144 B/256 weights or `Q8_0` 34 B/32 weights) with zero-copy `Span<u8>` slices, NeoX RoPE,
 /// online `O(1)`-scratch FlashAttention-2 GQA (with sliding window & Gemma softcap), and SwiGLU/GeGLU MLP.
+///
+/// ```al
+/// expect(QuantLayerOffsets.matrixBytes(rows: 256, cols: 1024, scheme: 22) == 147_456)
+/// expect(QuantLayerOffsets.matrixBytes(rows: 256, cols: 1024, scheme: 10) == 147_456)
+/// ```
 proven mod al.std.ml.quant_transformer
 
 use al.std.math.float_math

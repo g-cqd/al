@@ -5,6 +5,13 @@
 /// - Supports `mean`, `cls`, `lastToken`, and `weightedMean` pooling over `[seqLen, hiddenDim]` hidden states.
 /// - Supports optional Matryoshka prefix truncation (`outDim <= hiddenDim`) and exact L2 normalization.
 /// - Provides SIMD-accelerated cosine similarity and top-K dense ANN retrieval over a flat corpus matrix.
+///
+/// ```al
+/// var a = Span<f32>(stack: 2)
+/// a[0] = 3.0
+/// a[1] = 4.0
+/// expect(Embeddings.l2NormalizeInPlace(&a, dim: 2) && a[0] > 0.59 && a[1] > 0.79)
+/// ```
 proven mod al.std.ml.embeddings
 
 use al.std.math.float_math

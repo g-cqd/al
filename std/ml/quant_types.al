@@ -3,6 +3,12 @@
 ///
 /// Ported from Basalt's Apple Silicon inference core (`TensorDataType`, `QuantisationScheme`) with
 /// overflow-checked, block-alignment-checked tensor byte-count proofs and IEEE-754 vs `--ftz` error tracking.
+///
+/// ```al
+/// let q4: TensorByteCheck = QuantTypes.checkedTensorBytes(scheme: 10, elements: 4096)
+/// let ftz: FloatFtzSpec = FloatFtzSpec.advance(FloatFtzSpec.initial(dtypeTag: 0, ftzEnabled: true), steps: 128)
+/// expect(q4.ok && q4.bytes == 2304 && ftz.errorUnits == 384)
+/// ```
 proven mod al.std.ml.quant_types
 
 /// Element type tag for unquantized tensors or dequantization targets.

@@ -7,6 +7,10 @@
 ///   and cold slab eviction, plus `mlock` / `munlock` for resident pinning.
 /// - Deliberately lives in a non-`proven` OS boundary module (`mod al.std.io.mmap`): pure `proven mod`
 ///   parsers (`al.std.ml.gguf_safetensors`) validate headers and bounds before any tensor view is read.
+///
+/// ```al
+/// expect(MmapFlags.protRead() == 1 && MmapFlags.mapShared() == 1 && MmapFlags.madvWillNeed() == 3)
+/// ```
 mod al.std.io.mmap
 
 native fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32

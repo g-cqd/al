@@ -7,6 +7,18 @@
 /// 3. Deterministic tie-breaking by lowest expert index (`>` comparison) into sorted descending Top-K buffers.
 /// 4. Optional unconditional renormalization (`normalizeTopK: true` for Qwen3.5/Qwen3-Next, `false` for raw Top-K).
 /// 5. Always-on shared-expert sigmoid gate helper (`sigmoid(gateLogit) * sharedOut`).
+///
+/// ```al
+/// var logits = Span<f32>(stack: 4)
+/// logits[0] = 0.5
+/// logits[1] = 2.0
+/// logits[2] = 2.0
+/// logits[3] = -1.0
+/// var expBuf = Span<f32>(stack: 4)
+/// var exps = Span<u32>(stack: 2)
+/// var wts = Span<f32>(stack: 2)
+/// expect(MoeRouter.routeTopK(logits, expertCount: 4, topK: 2, normalizeTopK: true, &expBuf, &exps, &wts) && exps[0] == 1 && exps[1] == 2)
+/// ```
 proven mod al.std.ml.moe_router
 
 use al.std.math.float_math

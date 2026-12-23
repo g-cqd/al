@@ -5,6 +5,14 @@
 ///    refuses cleanly (`hasToken == false`) instead of silently emitting banned token `0`.
 /// 2. **All 8 Lean 4 theorems from `SpeculativeDecoder.lean` + `HybridSpeculative.tla` checkpoint guard**:
 ///    machine-checked directly in `al` via `spec { requires ...; ensures ... }` + RUP proof certificates.
+///
+/// ```al
+/// var row = Span<f32>(stack: 2)
+/// row[0] = -1.0 / 0.0
+/// row[1] = 3.5
+/// let pick: SampledToken = VerifiedSampler.argmaxChecked(row, count: 2)
+/// expect(pick.hasToken && pick.tokenId == 1 && !SpeculativeBookkeeping.hybridCheckpointValid(saved: false, verifySaves: true))
+/// ```
 proven mod al.std.ml.sampling_spec
 
 /// Result of a fail-closed greedy `argmax` or constrained token draw.

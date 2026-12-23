@@ -4,6 +4,15 @@
 /// offset restoration `arXiv:2612.03029` eliminating catastrophic cancellation on persistent RoPE/k_proj channels):
 /// - **KIVI-4:** `20 B` per `32` elements (`f16` scale + `f16` offset + `16` packed nibble bytes = `6.4x` vs FP32).
 /// - **KIVI-2:** `12 B` per `32` elements (`f16` scale + `f16` offset + `8` packed 2-bit bytes = `10.7x` vs FP32).
+///
+/// ```al
+/// var src = Span<f32>(stack: 32)
+/// for i in 0..32 { src[i] = 40.0 }
+/// var packed = Span<u8>(stack: 20)
+/// var recon = Span<f32>(stack: 32)
+/// expect(KiviKvCodec.quantizeKivi4(src, blocks: 1, &packed) && KiviKvCodec.dequantizeKivi4(packed, blocks: 1, &recon))
+/// expect(recon[0] == 40.0 && recon[31] == 40.0)
+/// ```
 proven mod al.std.ml.kv_quant
 
 use al.std.math.float_math

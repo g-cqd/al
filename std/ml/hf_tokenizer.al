@@ -2,6 +2,11 @@
 ///
 /// Implements the exact lowest-rank greedy BPE merge algorithm used by GPT-2, Llama-3, Qwen2/3, and SmolLM2,
 /// deterministic UTF-8 token decoding, and standard Hugging Face chat templates (ChatML, Llama-3, Gemma).
+///
+/// ```al
+/// var buf = Span<u8>(stack: 64)
+/// expect(HfBpeTokenizer.formatChatTurn(dialect: 0, b"user", b"hi", &buf) == 30)
+/// ```
 proven mod al.std.ml.hf_tokenizer
 
 /// Chat template dialect tag matching Hugging Face `tokenizer_config.json` templates.
