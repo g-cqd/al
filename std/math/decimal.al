@@ -43,7 +43,7 @@ pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendabl
     /// Feeds `ticks` into `hasher` (`Hashable`).
     ///
     /// @req(FIN-001)
-    pub fun hash(into hasher: mut Hasher)
+    pub fun hash(into hasher: inout Hasher)
     spec { effects no_alloc, no_recursion } { hasher.combine(self.ticks) }
 
     /// Exact value equality (`a == b`, derived `a != b`).

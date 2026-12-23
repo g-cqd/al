@@ -228,7 +228,7 @@ pub protocol Comparable: Equatable {
 ///
 /// Any two values that compare equal (`a == b`) must feed identical bytes into `hasher`.
 pub protocol Hashable: Equatable {
-    fun hash(into hasher: mut Hasher)
+    fun hash(into hasher: inout Hasher)
 }
 
 /// Linear resource ownership protocol — automatically invoked at scope exit (`defer { r.release() }`)

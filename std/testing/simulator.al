@@ -25,22 +25,14 @@ pub session TwoPhaseCommit {
 
 /// Fault-injection profile for FoundationDB / TigerBeetle-style Deterministic Simulation Testing.
 /// All probabilities are expressed in exact basis points (`0..10_000`).
-pub struct SimulationFaultConfig: Equatable, Sendable {
+/// `Equatable` (`==`) and `Hashable` (`hash(into:)`) are compiler-synthesized directly from protocol conformance.
+pub struct SimulationFaultConfig: Equatable, Hashable, Sendable {
     let dropPacketBasisPoints: u16
     let tornWriteBasisPoints: u16
     let maximumClockSkewNanoseconds: u64
 
     invariant {
         self.dropPacketBasisPoints <= 10_000 && self.tornWriteBasisPoints <= 10_000
-    }
-
-    /// Value equality (`a == b`, derived `a != b`).
-    /// @req(DST-001)
-    pub operator fun ==(self, _ other: SimulationFaultConfig) -> bool
-    spec { effects no_alloc, no_recursion } {
-        self.dropPacketBasisPoints == other.dropPacketBasisPoints
-            && self.tornWriteBasisPoints == other.tornWriteBasisPoints
-            && self.maximumClockSkewNanoseconds == other.maximumClockSkewNanoseconds
     }
 
     /// Constructs a fault-injection profile with clamped basis-point rates (`<= 10_000`).

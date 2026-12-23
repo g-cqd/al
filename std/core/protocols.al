@@ -52,7 +52,7 @@ pub protocol OptionSet: RawRepresentable {
 /// A type that can encode itself into a byte span buffer.
 pub protocol Encodable {
     fun encodedByteCount() -> usize
-    fun encode(into buffer: mut Span<u8>, at offset: usize) -> usize
+    fun encode(into buffer: inout Span<u8>, at offset: usize) -> usize
 }
 
 /// A type that can decode itself from a byte span buffer.
@@ -97,7 +97,8 @@ pub struct OptionSetBits: Sendable {
 }
 
 /// Concrete example `OptionSet` verifying zero-overhead bitmask composition.
-pub struct FilePermissions: OptionSet, Hashable, Sendable {
+/// `Equatable` (`==`) and `Hashable` (`hash(into:)`) are compiler-synthesized directly from protocol conformance.
+pub struct FilePermissions: OptionSet, Equatable, Hashable, Sendable {
     type RawValue = u64
     /// Underlying bitmask storage for this permission set.
     pub let bits: u64
@@ -116,14 +117,6 @@ pub struct FilePermissions: OptionSet, Hashable, Sendable {
     /// Constructs a `FilePermissions` set from a raw `u64` bitmask.
     pub static fun fromRawValue(_ rawValue: u64) -> FilePermissions
     spec { effects no_alloc, no_recursion } { FilePermissions(bits: rawValue) }
-
-    /// Returns `true` when both permission sets hold identical flags.
-    pub operator fun ==(self, _ other: FilePermissions) -> bool
-    spec { effects no_alloc, no_recursion } { self.bits == other.bits }
-
-    /// Feeds the permission bitmask into `hasher`.
-    pub fun hash(into hasher: mut Hasher)
-    spec { effects no_alloc, no_recursion } { hasher.combine(self.bits) }
 
     /// Returns `true` when all flags in `member` are set in `self`.
     pub fun contains(_ member: FilePermissions) -> bool

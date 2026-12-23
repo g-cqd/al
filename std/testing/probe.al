@@ -65,19 +65,13 @@ pub struct EventProbe<Event> {
 }
 
 /// One-shot async gate (`AsyncGate`): starts closed (`false`), opens permanently (`true`), waking all waiters.
-pub struct AsyncGate: Equatable, ExpressibleByBooleanLiteral {
+/// `Equatable` (`==`) and `Hashable` (`hash(into:)`) are compiler-synthesized directly from protocol conformance.
+pub struct AsyncGate: Equatable, Hashable, ExpressibleByBooleanLiteral {
     var isOpen: bool
 
     /// Initializes an [[AsyncGate]] directly from a boolean literal (`var gate: AsyncGate = false`).
     pub init(booleanLiteral open: bool)
     spec { ensures result.isOpen == open } { AsyncGate(isOpen: open) }
-
-    /// Value equality (`a == b`, derived `a != b`).
-    pub operator fun ==(self, _ other: AsyncGate) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == (self.isOpen == other.isOpen)
-    } { self.isOpen == other.isOpen }
 
     /// Opens the gate monotonically (`false -> true`, idempotent once open).
     pub static fun open(_ currentlyOpen: bool) -> bool
@@ -89,15 +83,9 @@ pub struct AsyncGate: Equatable, ExpressibleByBooleanLiteral {
 }
 
 /// Countdown synchronization latch (`AsyncLatch`): releases once `remaining` reaches `0`.
-pub struct AsyncLatch: Equatable {
+/// `Equatable` (`==`) and `Hashable` (`hash(into:)`) are compiler-synthesized directly from protocol conformance.
+pub struct AsyncLatch: Equatable, Hashable {
     var remaining: u32
-
-    /// Value equality (`a == b`, derived `a != b`).
-    pub operator fun ==(self, _ other: AsyncLatch) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == (self.remaining == other.remaining)
-    } { self.remaining == other.remaining }
 
     /// Decrements remaining count without underflow.
     pub static fun countDown(_ remaining: u32) -> u32

@@ -171,7 +171,7 @@ pub struct UIEnvironment: Sendable {
         )
     }
 
-    /// Returns the legacy `ThemeMode` corresponding to `self.colorScheme`.
+    /// Returns the `ThemeMode` corresponding to `self.colorScheme`.
     pub fun themeMode() -> ThemeMode {
         switch self.colorScheme {
             case .light { .light }

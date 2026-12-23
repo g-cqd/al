@@ -12,7 +12,7 @@ use al.std.concurrency.sync
 use al.std.core.literals
 use al.std.core.ops
 
-/// Protocol describing a monotonic instant unit (`InstantProtocol` / legacy `Instant` alias).
+/// Protocol describing a monotonic instant unit (`Instant` / `InstantProtocol` alias).
 /// Its `spec` behavioral law (`ensures result == 0`) is enforced by `FormalSAT` on every conforming type.
 pub protocol Instant {
     static fun zero() -> u64
@@ -34,8 +34,9 @@ pub protocol ControllableClock: ClockSource {
     static fun sleeperCount(_ liveTotal: usize, untracked: usize) -> usize
 }
 
-/// Monotonic nanosecond instant unit conforming to [[Instant]], [[Comparable]], and [[ExpressibleByIntegerLiteral]].
-pub struct Nanoseconds: Instant, Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
+/// Monotonic nanosecond instant unit conforming to [[Instant]], [[Equatable]], [[Comparable]], [[Hashable]], and [[ExpressibleByIntegerLiteral]].
+/// `Equatable` (`==`) and `Hashable` (`hash(into:)`) are compiler-synthesized directly from protocol conformance.
+pub struct Nanoseconds: Instant, Equatable, Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
     let rawNanoseconds: u64
 
     /// Initializes [[Nanoseconds]] directly from a non-negative integer literal (`let dt: Nanoseconds = 500_000`).
@@ -45,16 +46,9 @@ pub struct Nanoseconds: Instant, Comparable, Hashable, ExpressibleByIntegerLiter
         ensures result.rawNanoseconds == raw as u64
     } { Nanoseconds(rawNanoseconds: raw as u64) }
 
-    /// Exact equality (`a == b`, derived `a != b`).
-    pub operator fun ==(self, _ other: Nanoseconds) -> bool
-    spec { effects no_alloc, no_recursion } { self.rawNanoseconds == other.rawNanoseconds }
-
     /// Strict ordering (`a < b`, derived `<=`, `>`, `>=`).
     pub operator fun <(self, _ other: Nanoseconds) -> bool
     spec { effects no_alloc, no_recursion } { self.rawNanoseconds < other.rawNanoseconds }
-
-    /// Feeds `rawNanoseconds` into `hasher` (`Hashable`).
-    pub fun hash(into hasher: mut Hasher) { hasher.combine(self.rawNanoseconds) }
 
     /// Returns the monotonic epoch origin (`0` ns), satisfying the [[Instant]] protocol law.
     pub static fun zero() -> u64 { 0 }

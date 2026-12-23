@@ -5,7 +5,8 @@ use al.std.core.literals
 use al.std.core.ops
 
 /// Network IPv4 address (`u32` host-order octets) & FormalSAT-proven byte-order conversions.
-pub struct IPv4Address: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
+/// `Equatable` (`==`) and `Hashable` (`hash(into:)`) are compiler-synthesized directly from protocol conformance.
+pub struct IPv4Address: Equatable, Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
     let raw: u32
 
     /// Initializes [[IPv4Address]] directly from a 32-bit integer literal (`let lo: IPv4Address = 0x7F000001`).
@@ -21,21 +22,10 @@ pub struct IPv4Address: Comparable, Hashable, ExpressibleByIntegerLiteral, Senda
         IPv4Address(raw: IPv4Address.pack(octets[0] as u8, octets[1] as u8, octets[2] as u8, octets[3] as u8))
     }
 
-    /// Value equality on `IPv4Address` (`a == b` and derived `a != b`).
-    pub operator fun ==(self, _ other: IPv4Address) -> bool
-    spec { effects no_alloc, no_recursion } {
-        self.raw == other.raw
-    }
-
     /// Numeric ordering on `IPv4Address` (`a < b`, derived `<=`, `>`, `>=`).
     pub operator fun <(self, _ other: IPv4Address) -> bool
     spec { effects no_alloc, no_recursion } {
         self.raw < other.raw
-    }
-
-    /// Feeds `raw` into `hasher` (`Hashable`).
-    pub fun hash(into hasher: mut Hasher) {
-        hasher.combine(self.raw)
     }
 
     /// Packs 4 IPv4 octets `a.b.c.d` into host-order `u32`.
@@ -91,23 +81,12 @@ pub struct IPv4Address: Comparable, Hashable, ExpressibleByIntegerLiteral, Senda
 }
 
 /// IPv4 socket endpoint (`addr:port`).
+/// `Equatable` (`==`) and `Hashable` (`hash(into:)`) are compiler-synthesized directly from protocol conformance.
 pub struct SocketAddressV4: Equatable, Hashable, Sendable {
     /// Host-order 32-bit IPv4 address.
     pub let ip: u32
     /// Host-order 16-bit TCP/UDP port number.
     pub let port: u16
-
-    /// Value equality on `SocketAddressV4` (`a == b` and derived `a != b`).
-    pub operator fun ==(self, _ other: SocketAddressV4) -> bool
-    spec { effects no_alloc, no_recursion } {
-        self.ip == other.ip && self.port == other.port
-    }
-
-    /// Feeds `(ip, port)` into `hasher` (`Hashable`).
-    pub fun hash(into hasher: mut Hasher) {
-        hasher.combine(self.ip)
-        hasher.combine(self.port)
-    }
 }
 
 suite "IPv4Address" {

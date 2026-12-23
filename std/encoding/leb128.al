@@ -12,22 +12,10 @@ use al.std.core.ops
 use al.std.encoding.base64
 
 /// A decoded value and how many input bytes it used.
+/// `Equatable` (`==`) and `Hashable` (`hash(into:)`) are compiler-synthesized directly from protocol conformance.
 pub struct LEB128Value: Equatable, Hashable, Sendable {
     let value: u64
     let length: usize
-
-    /// Value equality (`a == b`, derived `a != b`).
-    pub operator fun ==(self, _ other: LEB128Value) -> bool
-    spec { effects no_alloc, no_recursion } {
-        self.value == other.value && self.length == other.length
-    }
-
-    /// Feeds `(value, length)` into `hasher` (`Hashable`).
-    pub fun hash(into hasher: mut Hasher)
-    spec { effects no_alloc, no_recursion } {
-        hasher.combine(self.value)
-        hasher.combine(self.length)
-    }
 }
 
 /// Unsigned LEB128 varint encoder and decoder for `u64` values (DWARF, WebAssembly, protobuf).

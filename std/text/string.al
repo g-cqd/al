@@ -408,7 +408,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     }
 
     /// Feeds this string's UTF-8 bytes into `hasher` (`Hashable`).
-    pub fun hash(into hasher: mut Hasher) {
+    pub fun hash(into hasher: inout Hasher) {
         let n: usize = self.count()
         hasher.combineU64(n as u64)
         for i in 0..n {
