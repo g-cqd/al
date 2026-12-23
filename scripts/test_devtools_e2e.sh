@@ -835,6 +835,18 @@ else
     fail "28. Phase 29 failed: sh41=$out_p29 arm_ok=$p29_arm_ok"
 fi
 
+# 29. Phase 30: Blood-parity DiffGraph bounds elim, al.toml caps, profile, map/show/guide/--self-profile & test --seed
+SH42="$ROOT/compiler/tests/sh42_phase30_blood_upgrades.al"
+if out_p30="$(cd "$ROOT" && "$AL_BIN" test --seed 2026 --auto "$SH42" 2>&1)" \
+    && printf '%s' "$out_p30" | grep -q "al-pure-tests:" \
+    && printf '%s' "$out_p30" | grep -qi "seed.*2026" \
+    && out_p30_prof="$(cd "$ROOT" && "$AL_BIN" profile --prove "$ROOT/fixtures/verify/pco/19_bsearch_diff_graph.al" 2>&1)" \
+    && printf '%s' "$out_p30_prof" | grep -qi "100%\|remaining=0\|0 checked"; then
+    ok "29. Phase 30 (DiffGraph 0-trap bsearch, al profile --prove, map/show/guide, test --seed) passes live!"
+else
+    fail "29. Phase 30 failed: sh42=$out_p30 prof=${out_p30_prof:-}"
+fi
+
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]

@@ -62,7 +62,7 @@ step_conformance() {
 }
 step_cache() {
   if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
-  AL_BIN="$AL" bash scripts/test_inc_cache_soundness.sh
+  AL_BIN="$AL" bash scripts/test_inc_cache_soundness.sh --strict-workers
 }
 step_examples() {
   if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
@@ -87,7 +87,7 @@ step_pco() {
   AL_BIN="$AL" bash scripts/test_pco_redtdd.sh "$AL" --strict
   AL_BIN="$AL" bash scripts/test_theory_redtdd.sh "$AL" --strict
   AL_BIN="$AL" bash scripts/test_cert_compcert.sh "$AL" --strict
-  AL_BIN="$AL" bash scripts/test_blood_parity_phase30.sh "$AL"
+  AL_BIN="$AL" bash scripts/test_blood_parity_phase30.sh "$AL" --strict
   if command -v drat-trim >/dev/null 2>&1 || [ -x "$HOME/.local/bin/drat-trim" ]; then
     AL_BIN="$AL" bash scripts/test_proof_differential.sh
   fi

@@ -51,8 +51,8 @@ jobs:
         run: bash al_tests/run_all.sh build/al
       - name: Run pure-al RFC conformance suite (21/21, ZERO Swift)
         run: AL_BIN="$PWD/build/al" bash conformance/run-all.sh
-      - name: Run adversarial incremental cache soundness suite (11/11)
-        run: AL_BIN="$PWD/build/al" bash scripts/test_inc_cache_soundness.sh
+      - name: Run adversarial incremental cache soundness suite (12/12 + workers)
+        run: AL_BIN="$PWD/build/al" bash scripts/test_inc_cache_soundness.sh --strict-workers
       - name: Run native executable examples build smoke test (16/16)
         run: AL_BIN="$PWD/build/al" bash scripts/test_examples_build.sh
       - name: Run DevTools, Post-RA CT, Scripting, 4-Trait Auto-@derive, Analyzer, Pkg & Phase 22-23 E2E suite (21/21)
@@ -65,6 +65,8 @@ jobs:
         run: bash scripts/test_theory_redtdd.sh "$PWD/build/al" --strict
       - name: Run Beat-CompCert Certified Compilation Suite (4/4 C1-C5 --strict)
         run: bash scripts/test_cert_compcert.sh "$PWD/build/al" --strict
+      - name: Run Phase 30 Blood-Parity & DiffGraph Suite (6/6 B1-B6 --strict)
+        run: bash scripts/test_blood_parity_phase30.sh "$PWD/build/al" --strict
       - name: Run Executable Docs Sync-Check & Verification (docs-site, README, STYLE_GUIDE, std/)
         run: |
           ./build/al lint docs/snippets/*.al
@@ -101,8 +103,8 @@ jobs:
           ./build/al lint "${ALL_FILES[@]}"
       - name: Run pure-al RFC conformance suite on Linux x86-64 (21/21)
         run: AL_BIN="$PWD/build/al" bash conformance/run-all.sh
-      - name: Run adversarial incremental cache soundness suite on Linux x86-64 (10/10)
-        run: AL_BIN="$PWD/build/al" bash scripts/test_inc_cache_soundness.sh
+      - name: Run adversarial incremental cache soundness suite on Linux x86-64 (11/11 + workers)
+        run: AL_BIN="$PWD/build/al" bash scripts/test_inc_cache_soundness.sh --strict-workers
       - name: Build & execute native Linux x86-64 ELF examples (hello-project, stdlib_parity_demo & frontier_perf_demo)
         run: |
           TMP_EX="$(mktemp -d /tmp/al-linux-ex.XXXXXX)"
@@ -121,6 +123,8 @@ jobs:
         run: bash scripts/test_theory_redtdd.sh "$PWD/build/al" --strict
       - name: Run Beat-CompCert Certified Compilation Suite on Linux x86-64 (C1-C5 --strict)
         run: bash scripts/test_cert_compcert.sh "$PWD/build/al" --strict
+      - name: Run Phase 30 Blood-Parity & DiffGraph Suite on Linux x86-64 (6/6 B1-B6 --strict)
+        run: bash scripts/test_blood_parity_phase30.sh "$PWD/build/al" --strict
       - name: Run Executable Docs Sync-Check & Verification on Linux x86-64
         run: |
           ./build/al lint docs/snippets/*.al

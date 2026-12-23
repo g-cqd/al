@@ -35,6 +35,7 @@ if [[ ! -x "$AL_BIN" ]]; then
     echo "FAIL: pure-al binary not found at $AL_BIN" >&2
     exit 1
 fi
+AL_BIN="$(cd "$(dirname "$AL_BIN")" && pwd)/$(basename "$AL_BIN")"
 
 TMP="$(mktemp -d /tmp/al-blood-p30.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
