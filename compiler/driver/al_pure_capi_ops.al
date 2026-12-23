@@ -70,8 +70,8 @@ pub struct PureCapiOps {
         PureCapiNames.c6(api[57], b, fnTy, callee, lim > 0 ? args.rawPtr as u64 : 0, lim as u64, em)
     }
 
-    private static fun maybeMarkTrapCc(_ api: Span<u64>, _ ct: Span<u64>, ot: u32, nt: u32, callV: u64) {
-        if ot == 0xFFFF_FFDF && nt == 0xFFFF_FF95 && ct.count >= 44 && ct[43] == 0 && api.count >= 119 && api[118] != 0 {
+    private static fun maybeMarkTrapCc(_ api: Span<u64>, _ ct: Span<u64>, ot: u32, nt: u32, _ cname: Span<u8>, callV: u64) {
+        if ((ot == 0xFFFF_FFDF && nt == 0xFFFF_FF95) || ((ot & Wire.calleeTagMask()) != Wire.calleeTag() && PureFS.strEquals(cname.ptr, "UnsafeRawBuffer__trap"))) && ct.count >= 44 && ct[43] == 0 && api.count >= 119 && api[118] != 0 {
             let _cc: u64 = PureCapiNames.c2(api[118], callV, 14)
         }
     }
@@ -105,7 +105,7 @@ pub struct PureCapiOps {
             args[0] = PureCapiNames.c4(api[49], b, args[0], ct[6], em)
         }
         let callV: u64 = PureCapiNames.c6(api[57], b, fnTy, callee, lim > 0 ? args.rawPtr as u64 : 0, lim as u64, em)
-        PureCapiOps.maybeMarkTrapCc(api, ct, ot: ot, nt: nt, callV: callV)
+        PureCapiOps.maybeMarkTrapCc(api, ct, ot: ot, nt: nt, cname, callV: callV)
         (mmKind == 1 && retTyId != 6) ? PureCapiNames.c4(api[48], b, callV, ct[5], em) : callV
     }
 

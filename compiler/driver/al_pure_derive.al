@@ -134,17 +134,69 @@ pub struct PureDerive {
         false
     }
 
-    private static fun fileNeedsPhase24Plus(_ srcPool: Span<u8>, sOff: usize, sLen: usize) -> bool {
-        ResultBuilderSynth.containsResultBuilder(srcPool, off: sOff, len: sLen)
-            || KeyPathTlsSynth.containsKeyPathOrTls(srcPool, off: sOff, len: sLen)
-            || TlsSynth.containsTlsDecl(srcPool, off: sOff, len: sLen)
-            || DynamicSynth.containsDynamicAttr(srcPool, off: sOff, len: sLen)
-            || FfiExportSynth.containsExportAttr(srcPool, off: sOff, len: sLen)
-            || PropertyWrapperSynth.containsPropertyWrapper(srcPool, off: sOff, len: sLen)
-            || ExprSugarSynth.containsExprSugar(srcPool, off: sOff, len: sLen)
-            || ExistentialSynth.containsAnyProtocol(srcPool, off: sOff, len: sLen)
-            || ComptimeReflect.containsComptimeAssert(srcPool, off: sOff, len: sLen)
-            || PureDerive.hasAnyLineAttr(srcPool, sOff: sOff, sLen: sLen)
+    private static fun isWordBefore(_ src: Span<u8>, at i: usize, off: usize) -> bool {
+        i == off || !SynthCore.isIdentByte(src[i -% 1])
+    }
+
+    private static fun matchesExpandPunctAt(_ src: Span<u8>, at i: usize, end: usize) -> bool {
+        let b: u8 = src[i]
+        if b == '#' {
+            return SynthCore.matchAt(src, at: i, hi: end, b"#assert(")
+        }
+        if b == '{' {
+            return SynthCore.matchAt(src, at: i, hi: end, b"{ [") || SynthCore.matchAt(src, at: i, hi: end, b"{[")
+        }
+        b == '(' && (SynthCore.matchAt(src, at: i, hi: end, b"(switch ") || SynthCore.matchAt(src, at: i, hi: end, b"(do {"))
+    }
+
+    private static fun matchesExpandAnyOrKp(_ src: Span<u8>, at i: usize, off: usize, end: usize) -> bool {
+        let b: u8 = src[i]
+        if b == 'a' && PureDerive.isWordBefore(src, at: i, off: off) && i +% 4 < end {
+            let c: u8 = src[i +% 4]
+            return c >= 'A' && c <= 'Z' && SynthCore.matchAt(src, at: i, hi: end, b"any ")
+        }
+        b == '\\' && i +% 1 < end && src[i +% 1] >= 'A' && src[i +% 1] <= 'Z'
+    }
+
+    private static fun matchesExpandKeywordAt(_ src: Span<u8>, at i: usize, off: usize, end: usize) -> bool {
+        let b: u8 = src[i]
+        if b == 'm' && PureDerive.isWordBefore(src, at: i, off: off) {
+            return SynthCore.matchAt(src, at: i, hi: end, b"macro ")
+        }
+        if b == 't' && PureDerive.isWordBefore(src, at: i, off: off) {
+            return SynthCore.matchAt(src, at: i, hi: end, b"threadlocal ")
+        }
+        PureDerive.matchesExpandAnyOrKp(src, at: i, off: off, end: end)
+    }
+
+    private static fun matchesExpandAt(_ src: Span<u8>, at i: usize, off: usize, end: usize) -> bool {
+        let b: u8 = src[i]
+        if b == '@' && SynthCore.isAtLineStart(src, idx: i, off: off) {
+            return true
+        }
+        PureDerive.matchesExpandPunctAt(src, at: i, end: end) || PureDerive.matchesExpandKeywordAt(src, at: i, off: off, end: end)
+    }
+
+    private static fun scanFileNeedsExpand(modeCode: u32, _ src: Span<u8>, off: usize, len: usize) -> bool {
+        if len < 2 || off > src.count || len > src.count -% off {
+            return false
+        }
+        let end: usize = off +% len
+        var i: usize = off
+        for i < end limit 262_144 {
+            if src[i] == '/' && i +% 1 < end && src[i +% 1] == '/' {
+                if modeCode == 108 && SynthCore.matchAt(src, at: i, hi: end, b"/// ```al") {
+                    return true
+                }
+                i = SynthCore.findByte(src, from: i, hi: end, ch: '\n') +% 1
+                continue
+            }
+            if PureDerive.matchesExpandAt(src, at: i, off: off, end: end) {
+                return true
+            }
+            i +%= 1
+        }
+        false
     }
 
     private static fun hasAnyDeriveOrMacro(modeCode: u32, fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>) -> bool {
@@ -152,12 +204,7 @@ pub struct PureDerive {
             let fi = order[idx] as usize
             let sOff = srcMeta[fi *% 2] as usize
             let sLen = srcMeta[fi *% 2 +% 1] as usize
-            if PureDerive.containsDeriveAttr(srcPool, off: sOff, len: sLen)
-                || MacroExpand.containsMacroDecl(srcPool, off: sOff, len: sLen)
-                || ProcMacroSynth.containsProcMacro(srcPool, off: sOff, len: sLen)
-                || AttrSynth.containsSynthAttr(srcPool, off: sOff, len: sLen)
-                || PureDerive.fileNeedsPhase24Plus(srcPool, sOff: sOff, sLen: sLen)
-                || (modeCode == 108 && DocTestExtract.containsDocTest(srcPool, off: sOff, len: sLen)) {
+            if PureDerive.scanFileNeedsExpand(modeCode: modeCode, srcPool, off: sOff, len: sLen) {
                 return true
             }
         }
@@ -202,7 +249,7 @@ pub struct PureDerive {
     }
 
     private static fun expandDynExportAndWrapper(
-        fi: usize, tail: inout Span<usize>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>, genBuf: inout Span<u8>
+        fi: usize, hasAnyExistential: bool, tail: inout Span<usize>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>, genBuf: inout Span<u8>
     ) {
         var sOff = srcMeta[fi *% 2] as usize
         var sLen = srcMeta[fi *% 2 +% 1] as usize
@@ -238,7 +285,7 @@ pub struct PureDerive {
                 sLen = srcMeta[fi *% 2 +% 1] as usize
             }
         }
-        if ExistentialSynth.containsAnyProtocol(srcPool, off: 0, len: tail[0]) {
+        if hasAnyExistential {
             let exLen: usize = ExistentialSynth.expandSourceInUniverse(srcPool[sOff..(sOff +% sLen)], universe: srcPool[0..tail[0]], &genBuf)
             if exLen > 0 {
                 PureDerive.replaceWithExpanded(fi: fi, genBuf, expLen: exLen, &tail, &srcPool, &srcMeta)
@@ -247,7 +294,7 @@ pub struct PureDerive {
     }
 
     private static fun expandPhase24Transforms(
-        fi: usize, tail: inout Span<usize>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>, genBuf: inout Span<u8>
+        fi: usize, hasAnyExistential: bool, tail: inout Span<usize>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>, genBuf: inout Span<u8>
     ) {
         var sOff = srcMeta[fi *% 2] as usize
         var sLen = srcMeta[fi *% 2 +% 1] as usize
@@ -273,7 +320,7 @@ pub struct PureDerive {
                 PureDerive.replaceWithExpanded(fi: fi, genBuf, expLen: tLen, &tail, &srcPool, &srcMeta)
             }
         }
-        PureDerive.expandDynExportAndWrapper(fi: fi, &tail, &srcPool, &srcMeta, &genBuf)
+        PureDerive.expandDynExportAndWrapper(fi: fi, hasAnyExistential: hasAnyExistential, &tail, &srcPool, &srcMeta, &genBuf)
     }
 
     private static fun runComptimeAssertPass(
@@ -320,8 +367,29 @@ pub struct PureDerive {
         PureDerive.runComptimeAssertPass(fi: fi, &tail, &srcPool, &srcMeta, &genBuf)
     }
 
+    private static fun expandLintMode(
+        fi: usize, tail: inout Span<usize>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>, genBuf: inout Span<u8>
+    ) {
+        var sOff = srcMeta[fi *% 2] as usize
+        var sLen = srcMeta[fi *% 2 +% 1] as usize
+        if ExprSugarSynth.containsExprSugar(srcPool, off: sOff, len: sLen) {
+            let esLen: usize = ExprSugarSynth.expandSource(srcPool[sOff..(sOff +% sLen)], &genBuf)
+            if esLen > 0 {
+                PureDerive.replaceWithExpanded(fi: fi, genBuf, expLen: esLen, &tail, &srcPool, &srcMeta)
+                sOff = srcMeta[fi *% 2] as usize
+                sLen = srcMeta[fi *% 2 +% 1] as usize
+            }
+        }
+        if ExistentialSynth.containsAnyProtocol(srcPool, off: sOff, len: sLen) {
+            let exLen: usize = ExistentialSynth.expandSource(srcPool[sOff..(sOff +% sLen)], &genBuf)
+            if exLen > 0 {
+                PureDerive.replaceWithExpanded(fi: fi, genBuf, expLen: exLen, &tail, &srcPool, &srcMeta)
+            }
+        }
+    }
+
     private static fun expandSourceTransforms(
-        modeCode: u32, fi: usize, tail: inout Span<usize>,
+        modeCode: u32, fi: usize, hasAnyExistential: bool, tail: inout Span<usize>,
         srcPool: inout Span<u8>, srcMeta: inout Span<u32>,
         genBuf: inout Span<u8>, genPos: inout Span<usize>
     ) -> bool {
@@ -337,20 +405,7 @@ pub struct PureDerive {
             }
         }
         if modeCode == 10 {
-            if ExprSugarSynth.containsExprSugar(srcPool, off: sOff, len: sLen) {
-                let esLen: usize = ExprSugarSynth.expandSource(srcPool[sOff..(sOff +% sLen)], &genBuf)
-                if esLen > 0 {
-                    PureDerive.replaceWithExpanded(fi: fi, genBuf, expLen: esLen, &tail, &srcPool, &srcMeta)
-                    sOff = srcMeta[fi *% 2] as usize
-                    sLen = srcMeta[fi *% 2 +% 1] as usize
-                }
-            }
-            if ExistentialSynth.containsAnyProtocol(srcPool, off: sOff, len: sLen) {
-                let exLen: usize = ExistentialSynth.expandSource(srcPool[sOff..(sOff +% sLen)], &genBuf)
-                if exLen > 0 {
-                    PureDerive.replaceWithExpanded(fi: fi, genBuf, expLen: exLen, &tail, &srcPool, &srcMeta)
-                }
-            }
+            PureDerive.expandLintMode(fi: fi, &tail, &srcPool, &srcMeta, &genBuf)
             return true
         }
         if modeCode == 108 && DocTestExtract.containsDocTest(srcPool, off: sOff, len: sLen) {
@@ -358,15 +413,17 @@ pub struct PureDerive {
             let _dn: usize = DocTestExtract.extractModule(srcPool[sOff..(sOff +% sLen)], &genBuf, &genPos)
             if genPos[0] > 0 {
                 PureDerive.appendExpanded(fi: fi, sOff: sOff, sLen: sLen, genBuf, gLen: genPos[0], &tail, &srcPool, &srcMeta)
-                sOff = srcMeta[fi *% 2] as usize
-                sLen = srcMeta[fi *% 2 +% 1] as usize
             }
         }
         if !PureDerive.runMacroAndAssertPasses(fi: fi, &tail, &srcPool, &srcMeta, &genBuf) {
             return false
         }
-        PureDerive.expandPhase24Transforms(fi: fi, &tail, &srcPool, &srcMeta, &genBuf)
+        PureDerive.expandPhase24Transforms(fi: fi, hasAnyExistential: hasAnyExistential, &tail, &srcPool, &srcMeta, &genBuf)
         true
+    }
+
+    private static fun needsDeriveExpansion(modeCode: u32, _ srcPool: Span<u8>, sOff: usize, sLen: usize) -> bool {
+        modeCode != 10 && (PureDerive.containsDeriveAttr(srcPool, off: sOff, len: sLen) || AttrSynth.containsSynthAttr(srcPool, off: sOff, len: sLen))
     }
 
     /// Auto-expands all macros, `#assert`, `@propertyWrapper`, `@threadLocal`, `@export`, and `@derive(6)` in `srcPool`; returns `false` on error.
@@ -386,16 +443,20 @@ pub struct PureDerive {
         var genBuf = Span<u8>.allocate(count: 65_536)
         var st = Span<u32>(stack: 16)
         var genPos = Span<usize>(stack: 1)
+        let hasAnyExistential: bool = modeCode != 10 && ExistentialSynth.containsAnyProtocol(srcPool, off: 0, len: tail[0])
         var ok = true
         for idx in 0..fileCount {
             let fi = order[idx] as usize
-            if !PureDerive.expandSourceTransforms(modeCode: modeCode, fi: fi, &tail, &srcPool, &srcMeta, &genBuf, &genPos) {
+            if !hasAnyExistential && !PureDerive.scanFileNeedsExpand(modeCode: modeCode, srcPool, off: srcMeta[fi *% 2] as usize, len: srcMeta[fi *% 2 +% 1] as usize) {
+                continue
+            }
+            if !PureDerive.expandSourceTransforms(modeCode: modeCode, fi: fi, hasAnyExistential: hasAnyExistential, &tail, &srcPool, &srcMeta, &genBuf, &genPos) {
                 ok = false
                 break
             }
             let sOff = srcMeta[fi *% 2] as usize
             let sLen = srcMeta[fi *% 2 +% 1] as usize
-            if modeCode == 10 || (!PureDerive.containsDeriveAttr(srcPool, off: sOff, len: sLen) && !AttrSynth.containsSynthAttr(srcPool, off: sOff, len: sLen)) {
+            if !PureDerive.needsDeriveExpansion(modeCode: modeCode, srcPool, sOff: sOff, sLen: sLen) {
                 continue
             }
             if !PureDerive.expandOneFile(srcPool[sOff..(sOff +% sLen)], &genBuf, &genPos, &toks, &scratch, &ast, &extra, &st) {

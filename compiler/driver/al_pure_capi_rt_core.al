@@ -237,7 +237,7 @@ pub struct PureCapiRtCore {
         PureCapiRtCore.attachMemAttrs(api, ct, fnVal: fnVal, memCls: (flags >> 10) & 3)
     }
 
-    private static fun attachOneParamAttr(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, pIdx: u64, tid: u32, memCls: u32) {
+    private static fun attachOneParamAttr(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, pIdx: u64, tid: u32, memCls: u32, retMayCapture: bool) {
         if PureCapiRtCore.isScalarNoundef(tid) {
             let _sp: u64 = PureCapiRtCore.c3(api[9], fnVal, pIdx, ct[21])
             return
@@ -248,7 +248,7 @@ pub struct PureCapiRtCore {
         if ct[37] != 0 {
             let _pro: u64 = PureCapiRtCore.c3(api[9], fnVal, pIdx, ct[37])
         }
-        if ct[41] != 0 {
+        if !retMayCapture && ct[41] != 0 {
             let _pnc: u64 = PureCapiRtCore.c3(api[9], fnVal, pIdx, ct[41])
         }
     }
@@ -260,9 +260,10 @@ pub struct PureCapiRtCore {
             let _sr: u64 = PureCapiRtCore.c3(api[9], fnVal, 0, ct[21])
         }
         let memCls: u32 = (flags >> 10) & 3
+        let retMayCapture: bool = retId == 6 || retId == 5 || retId == 15 || retId == 7 || retId == 8 || retId == 9 || retId == 13 || (retId >= 23 && retId <= 48)
         for pi in 0..pLim {
             let tid: u32 = pi < 8 ? (((w3 >> ((pi *% 8) as u64)) & 0xFF) as u32) : (((w4 >> (((pi -% 8) *% 8) as u64)) & 0xFF) as u32)
-            PureCapiRtCore.attachOneParamAttr(api, ct, fnVal: fnVal, pIdx: (pi +% 1) as u64, tid: tid, memCls: memCls)
+            PureCapiRtCore.attachOneParamAttr(api, ct, fnVal: fnVal, pIdx: (pi +% 1) as u64, tid: tid, memCls: memCls, retMayCapture: retMayCapture)
         }
     }
 

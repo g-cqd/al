@@ -236,6 +236,15 @@ pub struct LlvmRenderNames {
         }
     }
 
+    private static fun isColdTrapCall(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, nameToken: u32) -> bool {
+        if ownerToken == 0xFFFF_FFDF && nameToken == 0xFFFF_FF95 {
+            return true
+        }
+        (ownerToken as usize) < tokens.count && (nameToken as usize) < tokens.count
+            && AstArena.tokenMatches(src, tokens[ownerToken as usize], b"UnsafeRawBuffer")
+            && AstArena.tokenMatches(src, tokens[nameToken as usize], b"trap")
+    }
+
     pub static fun renderCall(
         _ src: Span<u8>, _ tokens: Span<u64>, _ cpool: Span<u32>,
         returnType: LlvmTy, dst: u32, off: usize, out: inout Span<u8>, cur: inout Span<u32>
@@ -251,7 +260,7 @@ pub struct LlvmRenderNames {
             LlvmRenderNames.putRegister(&out, &cur, dst)
             LlvmRenderNames.putS(" = ", &out, &cur)
         }
-        let isColdTrap: bool = ownerToken == 0xFFFF_FFDF && nameToken == 0xFFFF_FF95
+        let isColdTrap: bool = LlvmRenderNames.isColdTrapCall(src, tokens, ownerToken: ownerToken, nameToken: nameToken)
         LlvmRenderNames.putS(isColdTrap ? "call preserve_mostcc " : "call ", &out, &cur)
         LlvmRenderNames.putType(&out, &cur, returnType)
         if ownerToken == 0xFFFF_FFDE {

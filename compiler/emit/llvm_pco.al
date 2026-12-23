@@ -486,7 +486,7 @@ test "LlvmPco classifies memory effects, coalesces high-water bounds, and self-c
     var plan = Span<u32>(stack: 16)
     LlvmPco.computeBoundsPlan(ir, instOff: 0, instCnt: 8, &plan)
     expect(plan[3] == (0x8000_0000 | 22) && plan[7] == 1)
-    // 3. Memory classification: local alloca store + trap-only call -> memory(none) (1)
+    // 3. Memory classification: local alloca store + cold trap-only call -> memory(none) (1); trapBit omits willreturn so traps stay observable!
     var ir2 = Span<u64>(stack: 8)
     var cp2 = Span<u32>(stack: 4)
     ir2[0] = 2 | (5 << 8) | (1 << 16)

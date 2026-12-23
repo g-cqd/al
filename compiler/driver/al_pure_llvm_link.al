@@ -194,10 +194,61 @@ pub struct PureLlvmLink {
         aIdx
     }
 
+    private static fun linkRelocatableObj(_ objPtrs: Span<u64>, objCount: usize, _ outObj: Str) -> i32 {
+        var args = Span<u64>(stack: 32)
+        var listPath = Span<u8>(stack: 528)
+        var atPath = Span<u8>(stack: 532)
+        var useList = false
+        var aIdx: usize = 0
+        if Target.os == .linux {
+            args[0] = "/usr/bin/ld" as u64
+            args[1] = "-r" as u64
+            args[2] = "-o" as u64
+            args[3] = outObj as u64
+            aIdx = 4
+        } else {
+            args[0] = "/usr/bin/ld" as u64
+            args[1] = "-r" as u64
+            args[2] = "-arch" as u64
+            args[3] = "arm64" as u64
+            args[4] = "-o" as u64
+            args[5] = outObj as u64
+            aIdx = 6
+        }
+        if objCount > 16 && PureLlvmLink.writeObjListFile(objPtrs, objCount: objCount, outObj, &listPath) {
+            useList = true
+            if Target.os == .linux {
+                atPath[0] = 64
+                let _cp: usize = PureFS.copyStr(listPath.ptr, &atPath, at: 1)
+                args[aIdx] = atPath.rawPtr as u64
+                aIdx +%= 1
+            } else {
+                args[aIdx] = "-filelist" as u64
+                args[aIdx +% 1] = listPath.rawPtr as u64
+                aIdx +%= 2
+            }
+        } else {
+            let lim: usize = objCount < 16 ? objCount : 16
+            for i in 0..lim {
+                args[aIdx] = objPtrs[i]
+                aIdx +%= 1
+            }
+        }
+        args[aIdx] = 0
+        let rc: i32 = PureLlvmLink.spawnAndWait("/usr/bin/ld", args)
+        if useList {
+            let _u: i32 = unlink(listPath.ptr)
+        }
+        rc == 0 ? 0 : (rc < 0 ? 30 : 31)
+    }
+
     /// Links `objCount` native `.o` paths (`objPtrs[0..objCount]`) into `outExe` (`/usr/bin/ld` on macOS, `clang` on Linux).
-    /// `linkFlags & 1 != 0` appends macOS UI/Metal frameworks (`-lobjc -framework Foundation/CoreGraphics/AppKit/Metal`);
-    /// `linkFlags & 4 != 0` emits a shared library (`-dylib` on macOS, `-shared` on Linux). Uses `-filelist` for `objCount > 16`.
+    /// `linkFlags & 1 != 0` appends macOS UI/Metal frameworks; `linkFlags & 4 != 0` emits a shared library;
+    /// `linkFlags & 8 != 0` merges into a single deterministic relocatable `.o` via `ld -r` (parallel `build-obj`).
     pub static fun linkMachOMultiWithFlags(_ objPtrs: Span<u64>, objCount: usize, _ outExe: Str, linkFlags: u32) -> i32 {
+        if (linkFlags & 8) != 0 {
+            return PureLlvmLink.linkRelocatableObj(objPtrs, objCount: objCount, outExe)
+        }
         if Target.os == .linux {
             return PureLlvmLink.linkLinuxMultiWithFlags(objPtrs, lim: objCount, outExe, linkFlags: linkFlags)
         }

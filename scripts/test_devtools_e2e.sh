@@ -979,6 +979,13 @@ else
     fail "35. Phase 37 failed: sh48=$out_p37 rc_hop=$rc_p37_hop"
 fi
 
+# 36. Phase 38 (n11): Differential -O0 vs -O3 optimizer soundness suite (captures(none) DSE, preserve_mostcc trap, slice/alias parity)
+if bash "$ROOT/scripts/test_opt_diff.sh" "$AL_BIN" >/dev/null 2>&1; then
+    ok "36. Phase 38 (-O0 vs -O3 differential soundness: captures(none), preserve_mostcc trap, slice/alias parity) passes live!"
+else
+    fail "36. Phase 38 (-O0 vs -O3 differential soundness) failed!"
+fi
+
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]

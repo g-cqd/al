@@ -352,7 +352,8 @@ pub struct PureCli {
         fileMeta[8197] = (symsAddr >> 32) as u32
         fileMeta[8199] = symSt[0]
         fileMeta[8200] = optFlags
-        fileMeta[8201] = PureCliTools.detectMacUILinkFlags(fileCount: fileCount, order, pathPool, pathOffs) | ((optFlags >> 2) & 4)
+        let relocFlag: u32 = ((modeCode == 6) as u32) << 3
+        fileMeta[8201] = PureCliTools.detectMacUILinkFlags(fileCount: fileCount, order, pathPool, pathOffs) | ((optFlags >> 2) & 4) | relocFlag
         fileMeta[8202] = (preMeta[1] & 0xFFFF_FFFF) as u32
         fileMeta[8203] = (preMeta[1] >> 32) as u32
         fileMeta[8204] = (preMeta[0] & 0xFFFF_FFFF) as u32

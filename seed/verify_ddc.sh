@@ -2,6 +2,7 @@
 # 3-Compiler Wheeler Diverse Double-Compiling (DDC) verification against `seed/al_seed.c.gz`.
 # Proves the pure-al compiler produces bit-identical native ARM64 object code whether bootstrapped
 # via Apple Clang, Homebrew LLVM Clang, GNU GCC, or itself (Stage 2).
+# Compiles the independent C11 seeds in parallel across cores, then runs deterministic verification.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -35,14 +36,25 @@ if [ "${#COMPILERS[@]}" -lt 2 ]; then
     echo "WARN: only ${#COMPILERS[@]} distinct C compiler(s) found; running available compiler(s)"
 fi
 
+echo "=== [DDC] Compiling seed/al_seed.c in parallel with ${#COMPILERS[@]} distinct C compilers ==="
+PIDS=()
+IDX=0
+for CC_BIN in "${COMPILERS[@]}"; do
+    IDX=$((IDX + 1))
+    echo "  -> [DDC #$IDX] $CC_BIN"
+    # shellcheck disable=SC2086
+    "$CC_BIN" $CFLAGS "$TMP/al_seed.c" -lm -o "$TMP/seed_$IDX" &
+    PIDS+=("$!")
+done
+for pid in "${PIDS[@]}"; do
+    wait "$pid"
+done
+
 REF_HASH=""
 IDX=0
 LAST_BIN=""
 for CC_BIN in "${COMPILERS[@]}"; do
     IDX=$((IDX + 1))
-    echo "=== [DDC #$IDX] Compiling seed with $CC_BIN ==="
-    # shellcheck disable=SC2086
-    "$CC_BIN" $CFLAGS "$TMP/al_seed.c" -lm -o "$TMP/seed_$IDX"
     "$TMP/seed_$IDX" build-obj -O3 --auto "$CLI_ENTRY" -o "$TMP/stage1_$IDX.o"
     H="$(shasum -a 256 "$TMP/stage1_$IDX.o" | awk '{print $1}')"
     echo "SHA-256(stage1_$IDX.o via $CC_BIN) = $H"
