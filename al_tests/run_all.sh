@@ -246,6 +246,11 @@ SUITES=(
     docs/snippets/verigate_08_fanout.al
     docs/snippets/verigate_09_systems.al
     docs/snippets/verigate_10_ops.al
+    docs/snippets/verigate_tour_01_values.al
+    docs/snippets/verigate_tour_02_control.al
+    docs/snippets/verigate_tour_03_objects.al
+    docs/snippets/verigate_tour_04_contracts.al
+    docs/snippets/verigate_tour_05_meta_systems.al
     std/formal/dpor.al
     std/core/error.al
     std/io/file.al
