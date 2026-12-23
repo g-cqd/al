@@ -229,6 +229,8 @@ SUITES=(
     docs/snippets/phase30_blood_features.al
     docs/snippets/phase31_bsota.al
     docs/snippets/phase32_unified_surface.al
+    docs/snippets/phase32_reflect.al
+    docs/snippets/phase33_caps_budget.al
     std/formal/dpor.al
     std/core/error.al
     std/io/file.al
