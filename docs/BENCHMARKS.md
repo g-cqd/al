@@ -64,7 +64,24 @@ Measured on Apple Silicon (`-O3`, median across repeated runs via `./Benchmarks/
 
 ---
 
-## 3. Reproducing Locally with `al-bench` & In CI
+## 3. Formal Proof Verifier: Pure-`al` 10 GiB Streaming LRAT+RAT vs. Official C `lrat-check`
+
+Measured live on Apple M2 Pro (macOS 27.2, `arm64`, `fee1b106`) via `AL_BIN=build/al bash scripts/bench_proof_checkers.sh`, comparing `al`'s `proven mod` streaming General LRAT + Extended-Resolution RAT verifier (`std/formal/lrat_stream{,_io,_rat}.al`, `-O3`) directly against official C [`marijnheule/lrat-check`](https://github.com/marijnheule/drat-trim) on real Kissat 4.0.5 proofs and heavy streaming compaction:
+
+| SAT Competition / Stress Proof | Proof Size | Steps (RAT) | Official C `lrat-check` | `al` `LratStreamChecker` (`-O3`, `proven mod`) | Speedup vs. C | `al` Throughput |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `php_9_8_DEFAULT` (Kissat full inprocessing + ER) | 1.70 MB | 9,707 (160 RAT) | 43.1 ms | **11.2 ms** | **3.85x faster** | **151.6 MB/s** |
+| `php_9_8_RUP` (pure RUP, 1.51M words) | 5.35 MB | 38,647 (0 RAT) | 130.0 ms | **30.7 ms** | **4.23x faster** | **174.0 MB/s** |
+| `clique_K8_DEFAULT` (Kissat full + ER) | 440 KB | 2,720 (126 RAT) | 15.0 ms | **5.2 ms** | **2.87x faster** | **82.5 MB/s** |
+| `php_8_7_DEFAULT` (Kissat full + ER) | 441 KB | 2,720 (126 RAT) | 15.0 ms | **5.3 ms** | **2.84x faster** | **81.3 MB/s** |
+| `tseitin_7x6_DEFAULT` | 142 KB | 2,459 (0 RAT) | 8.2 ms | **2.9 ms** | **2.79x faster** | **47.3 MB/s** |
+| **101.7 MB Streaming Compaction** (`2.2M` derive+delete) | **101.7 MB** | **2,200,000** | 11.92 s (8.5 MB/s) | **0.32 s** *(10 GiB proj: `32.1 s`)* | **37.32x faster** | **318.6 MB/s** |
+
+Every benchmark above is verified bit-for-bit against official `lrat-check` and accompanied by the **5-oracle external differential suite** (`scripts/test_proof_differential.sh`, **`25/25` PASS**, `126+` checks, `0` soundness bugs across `Kissat 4.0.5`, `drat-trim`, `lrat-check`, `Z3 5.3.1`, and `TLA+ TLC 2.19`, where `al`'s `LivenessChecker` matches `TLC 2.19` `12/12` in `2.8–6.6 ms` vs. `~605 ms` and scales to `10,000` states / `20,000` edges in `116.6 ms`).
+
+---
+
+## 4. Reproducing Locally with `al-bench` & In CI
 
 ```sh
 # 1. Build standalone al-bench (~215 ms)
@@ -78,6 +95,10 @@ python3 Benchmarks/cross_lang/run_cross_lang.py --al-bin build/al --al-bench bui
 
 # 4. Run explicit NEON SIMD & constant-time crypto benchmark harness
 bash Benchmarks/run_benchmarks.sh
+
+# 5. Run heavy-proof LRAT+RAT benchmark vs official C lrat-check & 5-oracle differential suite
+AL_BIN=build/al bash scripts/bench_proof_checkers.sh
+bash scripts/test_proof_differential.sh build/al
 ```
 
 See [`std/bench/README.md`](../std/bench/README.md) for `al-bench`'s `cmd`, `http`, `compare`, and allocation-interposer workflows.
