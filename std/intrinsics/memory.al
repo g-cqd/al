@@ -2,7 +2,7 @@
 ///
 /// Declarations in this file are compiler intrinsics (`native "intrinsic"`): their implementations are emitted
 /// directly by `AlEmitLLVM` / `AlEmitC`, while this `.al` file is the single source of truth for `al doc` and `AlLSP`.
-mod al.std.intrinsics.memory
+proven mod al.std.intrinsics.memory
 
 /// Bounds-checked non-owning slice `(ptr, count: usize)`.
 ///

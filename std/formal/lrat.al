@@ -312,6 +312,7 @@ pub struct LratChecker: Sendable {
     }
 
     /// Independently verifies an LRAT UNSAT proof in strictly linear `O(|proof|)` time (`no_alloc`, `numVars < 1024`).
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun verifyUnsat(
         cnf: inout Span<u32>,
         origCnfLen: usize,

@@ -43,6 +43,7 @@ pub struct ChaCha20: Sendable {
     /// Constant-time 32-bit left rotation (`ROTL^n(x)`).
     ///
     /// @req(RFC-8439)
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun rotl32(_ x: u32, by n: u32) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
@@ -100,6 +101,7 @@ pub struct ChaCha20: Sendable {
     /// Zeroizes stack key state before returning.
     ///
     /// @req(RFC-8439)
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun block(_ key: Span<u8>, counter: u32, _ nonce: Span<u8>, out: inout Span<u8>)
     spec {
         effects constant_time, no_alloc, no_recursion
@@ -146,6 +148,7 @@ pub struct ChaCha20: Sendable {
     /// and zeroizes the stack keystream buffer before returning.
     ///
     /// @req(RFC-8439)
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun xorStream(
         _ key: Span<u8>,
         counter: u32,

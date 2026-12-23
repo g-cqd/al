@@ -55,6 +55,7 @@ pub struct MLKEMNtt16: Sendable {
     }
 
     /// Signed Montgomery reduction: given `a` in `[-q * 2^15, q * 2^15)`, computes `a * 2^{-16} mod q` in `(-q, q)`.
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun montgomeryReduce(_ a: i32) -> i32
     spec { effects constant_time, no_alloc, no_recursion } {
         let t: i32 = MLKEMNtt16.sext16(a *% MLKEMNtt16.qInv)
@@ -62,6 +63,7 @@ pub struct MLKEMNtt16: Sendable {
     }
 
     /// Signed Barrett reduction: reduces `a` to canonical centered range without division.
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun barrettReduce(_ a: i32) -> i32
     spec { effects constant_time, no_alloc, no_recursion } {
         let t: i32 = ((20159 *% a +% 33_554_432) >> 26) *% MLKEMNtt16.q
@@ -166,6 +168,7 @@ pub struct MLKEMNtt16: Sendable {
     }
 
     /// In-place FIPS 203 Cooley-Tukey signed 16-bit Montgomery Forward NTT on `r[128]` (256 packed `i16`s).
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun ntt(r: inout Span<u32>)
     spec {
         effects constant_time, no_alloc, no_recursion
@@ -200,6 +203,7 @@ pub struct MLKEMNtt16: Sendable {
     }
 
     /// In-place FIPS 203 Gentleman-Sande signed 16-bit Montgomery Inverse NTT on `r[128]` (outputs `* 2^16`).
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun invNtt(r: inout Span<u32>)
     spec {
         effects constant_time, no_alloc, no_recursion

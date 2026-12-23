@@ -43,6 +43,7 @@ pub struct HTTP1RequestHead: Sendable {
 pub struct HTTP1Parser: Sendable {
     /// Detects exact 24-byte RFC 9113 §3.4 HTTP/2 prior-knowledge connection preface
     /// (`PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n`).
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun isH2CPreface(_ buffer: Span<u8>, length n: usize) -> bool
     spec {
         effects no_alloc, no_recursion
@@ -237,6 +238,7 @@ pub struct HTTP1Parser: Sendable {
 
     /// Parses one HTTP/0.9, HTTP/1.0, or HTTP/1.1 request head from `buf[0..n)` with zero allocation. One empty line before the
     /// request-line is skipped (RFC 9112 §2.2); every returned offset is relative to `buf`.
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun parseRequest(
         _ buffer: Span<u8>,
         length n: usize,
@@ -312,6 +314,7 @@ pub struct HTTP1Parser: Sendable {
     }
 
     /// Parses an HTTP/1.0 or HTTP/1.1 response head (client side) from `buffer[0..n)`.
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun parseResponse(
         _ buffer: Span<u8>,
         length n: usize,

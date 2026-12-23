@@ -143,6 +143,7 @@ pub struct HTTP2FrameEncoder: Sendable {
     }
 
     /// Encodes a SETTINGS frame (ACK if `isAck`, else `MAX_CONCURRENT_STREAMS`, `INITIAL_WINDOW_SIZE`, `MAX_FRAME_SIZE`).
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun encodeSettings(
         out: inout Span<u8>, at offset: usize, isAck: bool, maxConcurrentStreams: u32, initialWindowSize: u32, maxFrameSize: u32
     ) -> usize
@@ -169,6 +170,7 @@ pub struct HTTP2FrameEncoder: Sendable {
     }
 
     /// Encodes a 17-byte PING or PING ACK frame (RFC 9113 §6.7).
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun encodePing(out: inout Span<u8>, at offset: usize, isAck: bool, opaqueData: Span<u8>, at dataOffset: usize) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -183,6 +185,7 @@ pub struct HTTP2FrameEncoder: Sendable {
     }
 
     /// Encodes a 13-byte WINDOW_UPDATE frame (RFC 9113 §6.9).
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun encodeWindowUpdate(out: inout Span<u8>, at offset: usize, streamId: u32, increment: u32) -> usize
     spec {
         effects no_alloc, no_recursion

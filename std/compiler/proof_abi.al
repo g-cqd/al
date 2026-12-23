@@ -59,6 +59,12 @@ pub struct HighWaterBoundsPlan: Sendable {
     pub let checksEliminated: usize
 }
 
+#assert(reflect.sizeOf(HighWaterBoundsPlan) == 32)
+#assert(reflect.alignOf(HighWaterBoundsPlan) == 8)
+#assert(reflect.hasField(HighWaterBoundsPlan, "maxOffset"))
+#assert(reflect.hasField(HighWaterBoundsPlan, "checksEliminated"))
+#assert(reflect.isValueType(HighWaterBoundsPlan))
+
 /// Verified Study 31 Universal Binary Acceleration ABI & Bounds-Coalescing Planner (`proven`).
 pub struct ProofAbi: Sendable {
     /// Study 31: Certifies intra-block high-water bounds coalescing for `offsets[0..count)` on a

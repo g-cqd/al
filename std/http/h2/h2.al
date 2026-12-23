@@ -60,12 +60,19 @@ pub struct HTTP2FrameHeader: Sendable {
     pub let streamIdentifier: u32
 }
 
+#assert(reflect.sizeOf(HTTP2FrameHeader) == 32)
+#assert(reflect.alignOf(HTTP2FrameHeader) == 8)
+#assert(reflect.hasField(HTTP2FrameHeader, "streamIdentifier"))
+#assert(reflect.isValueType(HTTP2FrameHeader))
+#assert(!reflect.isLinear(HTTP2FrameHeader))
+
 /// RFC 9113 9-byte frame header codec & `FormalSAT`-proven flow-control window math (`proven`).
 pub struct HTTP2Codec: Sendable {
     /// Maximum legal HTTP/2 flow-control window (`2^31 - 1`, RFC 9113 §6.9.1).
     pub static let maximumWindow: u32 = 2_147_483_647
 
     /// Encodes a 9-byte RFC 9113 §4.1 frame header into `out[off..off+9)`.
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun encodeHeader(out: inout Span<u8>, at offset: usize, hdr: HTTP2FrameHeader)
     spec {
         effects no_alloc, no_recursion

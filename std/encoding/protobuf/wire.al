@@ -81,6 +81,14 @@ pub struct PayloadRange: Sendable {
     pub let end: usize
 }
 
+#assert(reflect.sizeOf(VarintResult) == 24)
+#assert(reflect.sizeOf(TagResult) == 32)
+#assert(reflect.sizeOf(PayloadRange) == 24)
+#assert(reflect.hasField(TagResult, "wireType"))
+#assert(reflect.isValueType(VarintResult))
+#assert(reflect.isValueType(TagResult))
+#assert(reflect.isValueType(PayloadRange))
+
 /// Protobuf wire reader/writer primitives.
 pub struct ProtoWire: Sendable {
     /// Largest legal field number (2^29 - 1).

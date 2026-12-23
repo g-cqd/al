@@ -23,6 +23,12 @@ pub struct QUICPacketOpenResult: Sendable {
     pub let payloadLength: usize
 }
 
+#assert(reflect.sizeOf(QUICPacketOpenResult) == 24)
+#assert(reflect.alignOf(QUICPacketOpenResult) == 8)
+#assert(reflect.hasField(QUICPacketOpenResult, "packetNumber"))
+#assert(reflect.hasField(QUICPacketOpenResult, "payloadLength"))
+#assert(reflect.isValueType(QUICPacketOpenResult))
+
 /// RFC 9001 QUIC v1 cryptographic packet protection (`proven`, zero heap).
 pub struct QUICPacket: Sendable {
     /// RFC 9001 §5.2 QUIC v1 Initial salt (`0x38762cf7f55934b34d179ae6a4c80cadccbb7f0a`).

@@ -1,5 +1,5 @@
 /// Semantic umbrella module for `al.std.crypto` — exposes AEAD (`AES-GCM`, `ChaCha20-Poly1305`), hashes (`SHA-256`, `BLAKE2b`, `Keccak`), KDFs (`HMAC`, `HKDF`, `Argon2`), `X25519`, `ML-KEM`, `CSPRNG`, and `ConstantTime`.
-safe mod al.std.crypto
+proven mod al.std.crypto
 
 use al.std.crypto.aes_gcm
 use al.std.crypto.argon2

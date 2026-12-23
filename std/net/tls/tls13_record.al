@@ -43,6 +43,12 @@ pub struct TLS13RecordOpenResult: Sendable {
     pub let plaintextLength: usize
 }
 
+#assert(reflect.sizeOf(TLS13RecordOpenResult) == 24)
+#assert(reflect.alignOf(TLS13RecordOpenResult) == 8)
+#assert(reflect.hasField(TLS13RecordOpenResult, "contentType"))
+#assert(reflect.hasField(TLS13RecordOpenResult, "plaintextLength"))
+#assert(reflect.isValueType(TLS13RecordOpenResult))
+
 /// RFC 8446 §5.2 AEAD Record Layer (`proven`, `no_alloc`, `no_recursion`); the key schedule is [[TLS13KeySchedule]].
 pub struct TLS13RecordLayer: Sendable {
     /// Seals one RFC 8446 §5.2 `TLSCiphertext` record into `outRecord[0 .. 5 + ptLen + 1 + 16)`.

@@ -126,6 +126,7 @@ pub struct BlockDequant: Sendable {
 
     /// Dequantizes `blocks` contiguous GGML `Q4_0` blocks (`18` bytes -> `32` `f32` values each).
     /// Layout: `[0..2)` `f16` scale `d`, `[2..18)` 16 packed bytes where low nibbles fill `0..15` and high nibbles fill `16..31`, centered by `-8`.
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun dequantizeQ4Zero(_ src: Span<u8>, blocks: usize, out: inout Span<f32>) -> bool
     spec { effects no_alloc, no_recursion } {
         if blocks > 1_048_576 || blocks *% 18 > src.count || blocks *% 32 > out.count {
@@ -171,6 +172,7 @@ pub struct BlockDequant: Sendable {
 
     /// Dequantizes `blocks` contiguous GGML `Q8_0` blocks (`34` bytes -> `32` `f32` values each).
     /// Layout: `[0..2)` `f16` scale `d`, `[2..34)` 32 signed `i8` weights.
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun dequantizeQ8Zero(_ src: Span<u8>, blocks: usize, out: inout Span<f32>) -> bool
     spec { effects no_alloc, no_recursion } {
         if blocks > 1_048_576 || blocks *% 34 > src.count || blocks *% 32 > out.count {
@@ -219,6 +221,7 @@ pub struct BlockDequant: Sendable {
     }
 
     /// Fused `Q8_0` × `f32` dot product over `blocks` blocks (1-cycle hardware `FCVT s, h` + SIMD `dotF32`).
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun dotQ8ZeroF32(_ wQ8: Span<u8>, _ x: Span<f32>, blocks: usize) -> f32
     spec { effects no_alloc, no_recursion } {
         if blocks > 1_048_576 || blocks *% 34 > wQ8.count || blocks *% 32 > x.count {
@@ -240,6 +243,7 @@ pub struct BlockDequant: Sendable {
     }
 
     /// Fused `Q4_0` × `f32` dot product over `blocks` blocks (1-cycle hardware `FCVT s, h` + 2-pipe NEON `FMLA.4S`).
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun dotQ4ZeroF32(_ wQ4: Span<u8>, _ x: Span<f32>, blocks: usize) -> f32
     spec { effects no_alloc, no_recursion } {
         if blocks > 1_048_576 || blocks *% 18 > wQ4.count || blocks *% 32 > x.count {
