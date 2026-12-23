@@ -56,8 +56,10 @@ Measured on Apple Silicon (`-O3`, median across repeated runs via `./Benchmarks/
 | Branchless `clamp` + `midpoint` (40M ops) | **1,469.7 Mops/s** | 1,467.7 Mops/s | 1,078.0 Mops/s |
 | `SHA256.hashSimd` / `ChaCha20.xorStreamSimd` | **1.97 GB/s** / **1.88 GB/s** | — | — |
 | `JsonBitmaskScanner.scanBitmask64` (16 MiB escaped JSON, `9af9f439`) | **4.28 ms / 3.9 GB/s** (NEON `tbl`+`PMULL`+carry-add) | 17.50 ms (**`4.09×` faster**) | Blood `v0.0.19`: 15.65 ms (**`3.66×` faster**) |
-| `iq4_xs_tbl_sdot_matvec` (256×1024, `proven mod`, `19165533`) | **13.30 μs** (`tbl.16b` + `sdot.4s`, 0 inner traps) | 84.26 μs (**`6.34×` faster**) | Swift 6.4: 81.63 μs (**`6.14×` faster**) |
-| `q4_q8_tbl_sdot_matvec` (256×1024, `proven mod`, `19165533`) | **15.77 μs** (exact chk `106060`) | 26.88 μs (**`1.70×` faster**) | Swift 6.4: 25.93 μs (**`1.64×` faster**) |
+| `iq4_xs_tbl_sdot_matvec` (256×1024, `proven mod`, `6978385d`) | **13.17 μs** (`tbl.16b` + `sdot.4s` + `fcvtl`, 0 inner traps) | 85.81 μs (**`6.52×` faster**) | Swift 6.4: 83.38 μs (**`6.33×` faster**) |
+| `q4_q8_tbl_sdot_matvec` (256×1024, `proven mod`, `6978385d`) | **11.27 μs** (`fcvtl` + `24 tbl` + `24 sdot`) | 27.60 μs (**`2.45×` faster**) | Swift 6.4: 26.30 μs (**`2.33×` faster**) |
+| `q8_q8_sdot_matvec` (256×1024, `proven mod`, `6978385d`) | **6.98 μs** (**`19.96×` faster than C FP32**) | 7.45 μs (**`1.07×` faster**) | Swift 6.4: 7.53 μs (**`1.08×` faster**) |
+| `quant_q4_transformer_tok` / `kivi4_kv_dot` (`24/24` vs Swift) | **16.73 μs/tok** / **2.15 μs** (`23/24` vs C) | `1.99×` / `1.74×` faster | Swift 6.4: `2.38×` / `1.81×` faster |
 | `Deque<u64>` push + pop | **1,889 M ops/s** | — | — |
 | `VerifiedView` O(1) `readU64` (`proven`) | **603 M ops/s** | — | — |
 | `BitSet256` insert/remove + `popcnt`/`ctz` | **557 M ops/s** | — | — |
