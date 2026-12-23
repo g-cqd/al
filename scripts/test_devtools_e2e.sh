@@ -714,6 +714,62 @@ else
     fail "25. Phase 27 failed: test=$out_p27"
 fi
 
+# 26. Phase 28A: *p as u64 prefix precedence + Executable Docs (al doc --verify std/, .md doctest, --sync/--sync-check)
+cat > "$TMP/p28_prec.al" <<'AL'
+mod p28_prec
+pub fun firstByte(_ s: Span<u8>) -> u64 {
+    let p: *u8 = s.rawPtr
+    *p as u64
+}
+suite "p28_prec" {
+    test "prefix deref binds tighter than as" {
+        let xs: Span<u8> = [42, 7]
+        expect(firstByte(xs) == 42)
+    }
+}
+AL
+cat > "$TMP/p28_src.al" <<'AL'
+mod p28_src
+// al:region demo
+let doubled: u64 = 21 *% 2
+expect(doubled == 42)
+// al:endregion demo
+AL
+cat > "$TMP/p28_doc.md" <<'MD'
+# Demo
+
+<!-- al:snippet p28_src.al#demo -->
+```al
+// stale
+```
+
+```al
+let x: u64 = 21
+expect(x *% 2 == 42)
+```
+MD
+cat > "$TMP/p28_bad.md" <<'MD'
+# Broken Doc
+
+```al
+expect(1 == 2)
+```
+MD
+rc_bad_doc=0
+(cd "$ROOT" && "$AL_BIN" doc --verify "$TMP/p28_bad.md" >/dev/null 2>&1) || rc_bad_doc=$?
+if out_p28p="$(cd "$ROOT" && "$AL_BIN" test --auto "$TMP/p28_prec.al" 2>&1)" \
+    && printf '%s' "$out_p28p" | grep -q "al-pure-tests: 1/1" \
+    && [[ "$rc_bad_doc" -ne 0 ]] \
+    && (cd "$TMP" && "$AL_BIN" doc --sync p28_doc.md >/dev/null 2>&1) \
+    && (cd "$TMP" && "$AL_BIN" doc --sync-check p28_doc.md >/dev/null 2>&1) \
+    && grep -q "let doubled: u64" "$TMP/p28_doc.md" \
+    && (cd "$TMP" && "$AL_BIN" doc --verify p28_doc.md >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" doc --verify "$ROOT/std/" >/dev/null 2>&1); then
+    ok "26. Phase 28A (*p as u64, al doc --sync/--sync-check/--verify .md & 100% std/ GREEN) passes live!"
+else
+    fail "26. Phase 28A failed: prec=$out_p28p rc_bad_doc=$rc_bad_doc"
+fi
+
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]

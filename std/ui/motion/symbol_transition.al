@@ -226,11 +226,11 @@ pub struct SymbolTransition {
     /// )
     /// let _running: bool = tr.step(deltaTime: 0.12)
     /// let layer: SymbolLayerRef = SymbolLayerRef(
-    ///     idHash: 1, motionGroup: 0, bounds: Rect(x: 0.0, y: 0.0, width: 24.0, height: 24.0),
+    ///     layerId: 1, motionGroup: 0, bounds: Rect(x: 0.0, y: 0.0, width: 24.0, height: 24.0),
     ///     centroidX: 12.0, centroidY: 12.0, strokeLength: 40.0
     /// )
     /// let pose: LayerTransitionPose = tr.evaluateDrawLayer(layer: layer, groupCount: 1)
-    /// pose.drawStart == 0.0 && pose.drawEnd > 0.0
+    /// expect(pose.drawStart == 0.0 && pose.drawEnd > 0.0)
     /// ```
     pub fun evaluateDrawLayer(layer: SymbolLayerRef, groupCount: u32) -> LayerTransitionPose {
         let t: f32 = self.localProgress(groupIndex: layer.motionGroup, groupCount: groupCount)
