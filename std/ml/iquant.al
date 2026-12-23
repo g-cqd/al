@@ -107,15 +107,13 @@ pub struct IQuant: Sendable {
         if blocks > 262_144 || blocks *% 136 > src.count || blocks *% 256 > x.count {
             return 0.0
         }
-        var expLut = Span<f32>(stack: 32)
-        LowPrecFp.fillF16ExpPowLut(&expLut)
         var lut = Span<f32>(stack: 16)
         IQuant.fillIq4Levels(&lut)
         var tmpW = Span<f32>(stack: 32)
         var acc: f32 = 0.0
         for blk in 0..blocks {
             let base: usize = blk *% 136
-            let d: f32 = LowPrecFp.f16ToF32Fast(IQuant.readU16LE(src, at: base), expLut)
+            let d: f32 = Math.f16BitsToF32(IQuant.readU16LE(src, at: base))
             let hiScales = IQuant.readU16LE(src, at: base +% 2) as u32
             for grp in 0..8 {
                 let packedSc: u8 = src[base +% 4 +% (grp >> 1)]
@@ -170,22 +168,20 @@ pub struct IQuant: Sendable {
         if blocks > 262_144 || blocks *% 136 > wIq4.count || blocks *% 272 > xQ8.count {
             return 0.0
         }
-        var expLut = Span<f32>(stack: 32)
-        LowPrecFp.fillF16ExpPowLut(&expLut)
         // Exact GGML kvalues_iq4nl signed int8 bytes: [-127,-104,-83,-65,-49,-35,-22,-10, 1,13,25,38,53,69,89,113]
         let iq4Lut: Simd16<u8> = Simd16<u8>.make(129, 152, 173, 191, 207, 221, 234, 246, 1, 13, 25, 38, 53, 69, 89, 113)
         let loMask: Simd16<u8> = Simd16<u8>.splat(0x0F)
         var acc: f32 = 0.0
         for blk in 0..blocks {
             let base: usize = blk *% 136
-            let d: f32 = LowPrecFp.f16ToF32Fast(IQuant.readU16LE(wIq4, at: base), expLut)
+            let d: f32 = Math.f16BitsToF32(IQuant.readU16LE(wIq4, at: base))
             let hiScales = IQuant.readU16LE(wIq4, at: base +% 2) as u32
             for grp in 0..8 {
                 let packedSc: u8 = wIq4[base +% 4 +% (grp >> 1)]
                 let loSc = ((packedSc >> ((grp & 1) *% 4)) & 0x0F) as u32
                 let level: i32 = ((loSc | (((hiScales >> (grp *% 2)) & 3) << 4)) as i32) - 32
                 let xOff: usize = (blk *% 8 +% grp) *% 34
-                let dx: f32 = LowPrecFp.f16ToF32Fast(IQuant.readU16LE(xQ8, at: xOff), expLut)
+                let dx: f32 = Math.f16BitsToF32(IQuant.readU16LE(xQ8, at: xOff))
                 let vp: Simd16<u8> = Simd16<u8>.load(wIq4, at: base +% 8 +% grp *% 16)
                 let sumI32 = Simd4<u32>.zero()
                     .sdot(iq4Lut.tbl(vp.and(loMask)), Simd16<u8>.load(xQ8, at: xOff +% 2))
@@ -217,11 +213,9 @@ pub struct IQuant: Sendable {
         if wByteOffset > weights.count || weights.count -% wByteOffset < totalBytes {
             return false
         }
-        var expLut = Span<f32>(stack: 32)
-        LowPrecFp.fillF16ExpPowLut(&expLut)
         var xScales = Span<f32>(stack: 256)
         for gb in 0..q8Blocks {
-            xScales[gb] = LowPrecFp.f16ToF32Fast(IQuant.readU16LE(xQ8, at: gb *% 34), expLut)
+            xScales[gb] = Math.f16BitsToF32(IQuant.readU16LE(xQ8, at: gb *% 34))
         }
         let iq4Lut: Simd16<u8> = Simd16<u8>.make(129, 152, 173, 191, 207, 221, 234, 246, 1, 13, 25, 38, 53, 69, 89, 113)
         let loMask: Simd16<u8> = Simd16<u8>.splat(0x0F)
@@ -231,7 +225,7 @@ pub struct IQuant: Sendable {
             var acc1: f32 = 0.0
             for blk in 0..blocksPerRow {
                 let base: usize = rStart +% blk *% 136
-                let d: f32 = LowPrecFp.f16ToF32Fast(IQuant.readU16LE(weights, at: base), expLut)
+                let d: f32 = Math.f16BitsToF32(IQuant.readU16LE(weights, at: base))
                 let hiScales = IQuant.readU16LE(weights, at: base +% 2) as u32
                 var g: usize = 0
                 for g < 8 limit 4 {

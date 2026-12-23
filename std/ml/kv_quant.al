@@ -38,44 +38,15 @@ pub struct KiviKvCodec: Sendable {
         dst[off +% 1] = ((v >> 8) & 0xFF) as u8
     }
 
-    private static fun encodeNormalF16(neg: u32, magIn: f32) -> u16
-    spec { effects no_alloc, no_recursion } {
-        var mag: f32 = magIn
-        var exp: i32 = 15
-        for mag >= 2.0 limit 20 {
-            mag *= 0.5
-            exp += 1
-        }
-        for mag < 1.0 limit 20 {
-            mag *= 2.0
-            exp -= 1
-        }
-        let m: i32 = FloatMath.roundToInt32((mag - 1.0) * 1024.0)
-        if m >= 1024 {
-            exp += 1
-            return (neg | (((exp > 30 ? 30 : exp) as u32) << 10)) as u16
-        }
-        let frac: u32 = m < 0 ? 0 : (m as u32)
-        (neg | ((exp as u32) << 10) | frac) as u16
-    }
-
-    /// Encodes a finite `f32` to IEEE-754 `f16` bits (`u16`) via pure arithmetic (zero `unsafe` bitcast).
+    /// Encodes a finite `f32` to IEEE-754 `f16` bits (`u16`) via hardware 1-cycle `Math.f32ToF16Bits` (`FCVT h, s`),
+    /// clamping non-finite values to `0` and saturating `|x| > 65504.0` to `±65504.0` (fail-closed KV scale).
     private static fun f32ToF16Approx(_ x: f32) -> u16
     spec { effects no_alloc, no_recursion } {
         if !FloatMath.isFinite(x) || x == 0.0 {
             return 0
         }
-        let neg: u32 = x < 0.0 ? 0x8000 : 0
-        let mag: f32 = x < 0.0 ? (0.0 - x) : x
-        if mag > 65504.0 {
-            return (neg | 0x7BFF) as u16
-        }
-        if mag < 0.00006103515625 {
-            let sub: i32 = FloatMath.roundToInt32(mag * 16777216.0)
-            let clamped: u32 = sub < 0 ? 0 : (sub > 1023 ? 1023 : (sub as u32))
-            return (neg | clamped) as u16
-        }
-        KiviKvCodec.encodeNormalF16(neg: neg, magIn: mag)
+        let clamped: f32 = x > 65504.0 ? 65504.0 : (x < -65504.0 ? -65504.0 : x)
+        Math.f32ToF16Bits(clamped)
     }
 
     /// Computes mean-centered `(offset, scale)` over `src[base .. base + 32)` for `maxCode` (`15.0` or `3.0`).

@@ -132,8 +132,14 @@ pub struct HfWeightLoader: Sendable {
             return
         }
         if dtype == 1 {
-            for i in 0..count {
-                dst[dstOff +% i] = LowPrecFp.f16ToF32(HfWeightLoader.readU16LE(raw, at: i *% 2))
+            var i: usize = 0
+            for i +% 4 <= count limit 16_777_216 {
+                Simd4<f32>.loadF16(raw, at: i *% 2).store(&dst, at: dstOff +% i)
+                i +%= 4
+            }
+            for i < count limit 4 {
+                dst[dstOff +% i] = Math.f16BitsToF32(HfWeightLoader.readU16LE(raw, at: i *% 2))
+                i +%= 1
             }
             return
         }

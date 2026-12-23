@@ -247,13 +247,11 @@ pub struct KQuant: Sendable {
         if groups > 1_048_576 || groups *% 32 > packed.count || groups *% 2 > scalesF16.count || groups *% 2 > biasesF16.count || groups *% 64 > x.count {
             return 0.0
         }
-        var expLut = Span<f32>(stack: 32)
-        LowPrecFp.fillF16ExpPowLut(&expLut)
         var tmpQ = Span<f32>(stack: 64)
         var acc: f32 = 0.0
         for g in 0..groups {
-            let scale: f32 = LowPrecFp.f16ToF32Fast(KQuant.readU16LE(scalesF16, at: g *% 2), expLut)
-            let bias: f32 = LowPrecFp.f16ToF32Fast(KQuant.readU16LE(biasesF16, at: g *% 2), expLut)
+            let scale: f32 = Math.f16BitsToF32(KQuant.readU16LE(scalesF16, at: g *% 2))
+            let bias: f32 = Math.f16BitsToF32(KQuant.readU16LE(biasesF16, at: g *% 2))
             let pOff: usize = g *% 32
             let xOff: usize = g *% 64
             for j in 0..32 {

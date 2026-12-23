@@ -114,48 +114,26 @@ pub struct LowPrecFp: Sendable {
         lut[31] = 0.0
     }
 
-    /// Ultra-fast branch-minimal IEEE-754 `f16` -> `f32` using a precomputed 32-entry `2^(exp - 25)` stack LUT
-    /// (`1` load + `1` multiply for all normal/subnormal values — 10x faster than `scalePow2F32`!).
+    /// Hardware 1-cycle IEEE-754 `f16` -> `f32` (`Math.f16BitsToF32` -> ARM64 `FCVT s, h` / x86 F16C `vcvtph2ps`).
+    /// Keeps the `_ expLut` signature for backward compatibility while emitting zero LUT loads.
     pub static fun f16ToF32Fast(_ h: u16, _ expLut: Span<f32>) -> f32
     spec {
         effects no_alloc, no_recursion
         requires expLut.count >= 32
     } {
-        let exp: u32 = ((h as u32) >> 10) & 0x1F
-        let frac: u32 = (h as u32) & 0x03FF
-        if exp == 31 {
-            if frac == 0 {
-                let inf: f32 = 1.0 / 0.0
-                return (h & 0x8000) != 0 ? (0.0 - inf) : inf
-            }
-            return 0.0 / 0.0
-        }
-        let mant: u32 = exp == 0 ? frac : (1024 +% frac)
-        let mag: f32 = (mant as f32) * expLut[exp as usize]
-        (h & 0x8000) != 0 ? (0.0 - mag) : mag
+        Math.f16BitsToF32(h)
     }
 
-    /// Bit-exact IEEE-754 `binary16` (`f16`) -> `f32` value (handles normals, subnormals, signed zero, Inf, NaN).
-    pub static fun f16ToF32(_ h: u16) -> f32 {
-        let neg: bool = (h & 0x8000) != 0
-        let exp: u32 = ((h as u32) >> 10) & 0x1F
-        let frac: u32 = (h as u32) & 0x03FF
-        if exp == 0 {
-            if frac == 0 {
-                return neg ? -0.0 : 0.0
-            }
-            let mag: f32 = LowPrecFp.scalePow2F32(frac as f32, exp: -24)
-            return neg ? (0.0 - mag) : mag
-        }
-        if exp == 31 {
-            if frac == 0 {
-                let inf: f32 = 1.0 / 0.0
-                return neg ? (0.0 - inf) : inf
-            }
-            return 0.0 / 0.0
-        }
-        let mag: f32 = LowPrecFp.scalePow2F32((1024 +% frac) as f32, exp: (exp as i32) - 25)
-        neg ? (0.0 - mag) : mag
+    /// Bit-exact hardware IEEE-754 `binary16` (`f16`) -> `f32` (`Math.f16BitsToF32` -> 1-cycle ARM64 `FCVT s, h`).
+    pub static fun f16ToF32(_ h: u16) -> f32
+    spec { effects no_alloc, no_recursion } {
+        Math.f16BitsToF32(h)
+    }
+
+    /// Bit-exact hardware IEEE-754 `f32` -> `binary16` (`f16`) bits (`Math.f32ToF16Bits` -> 1-cycle ARM64 `FCVT h, s`).
+    pub static fun f32ToF16(_ v: f32) -> u16
+    spec { effects no_alloc, no_recursion } {
+        Math.f32ToF16Bits(v)
     }
 
     private static fun f32SubnormalToF16(sign: u32, frac: u32, unbiased: i32) -> u16
