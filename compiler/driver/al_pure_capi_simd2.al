@@ -311,7 +311,91 @@ pub struct PureCapiSimd2 {
         }
     }
 
-    /// Initializes all `Simd2<u64>`, AES-128-GCM (`aese`/`aesmc`/`pmull`), and `Simd4` `sdot`/`udot` helpers into `ct[18]`.
+    private static fun emitFp16AndClmul(_ api: Span<u64>, _ ct: Span<u64>) {
+        let em: u64 = ""
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
+        // Bits__clmul64(i64, i64) -> i64 (low 64 bits of carry-less product; ARM64 pmull64)
+        ps[0] = ct[5]
+        ps[1] = ct[5]
+        let clTy: u64 = PureCapiSimd2.c4(api[13], ct[5], ps.rawPtr as u64, 2, 0)
+        let clFn: u64 = PureCapiSimd2.defFn(api, ct, "Bits__clmul64", fty: clTy)
+        if Target.arch == .arm64 {
+            PureCapiSimd2.addTargetFeatures(api, ct, fnVal: clFn, "+aes", featLen: 4)
+            let pmTy: u64 = PureCapiSimd2.c4(api[13], ct[26], ps.rawPtr as u64, 2, 0)
+            let pmExisting: u64 = PureCapiSimd2.c2(api[11], ct[18], "llvm.aarch64.neon.pmull64" as u64)
+            let pmI: u64 = pmExisting != 0 ? pmExisting : PureCapiSimd2.c3(api[10], ct[18], "llvm.aarch64.neon.pmull64" as u64, pmTy)
+            ca[0] = PureCapiSimd2.c2(api[5], clFn, 0)
+            ca[1] = PureCapiSimd2.c2(api[5], clFn, 1)
+            let raw: u64 = PureCapiSimd2.c6(api[57], ct[19], pmTy, pmI, ca.rawPtr as u64, 2, em)
+            let v2r: u64 = PureCapiSimd2.c4(api[76], ct[19], raw, ct[28], em)
+            let _rcl: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[75], ct[19], v2r, PureCapiSimd2.c3(api[24], ct[4], 0, 0), em))
+        } else {
+            let aV: u64 = PureCapiSimd2.c2(api[5], clFn, 0)
+            let bV: u64 = PureCapiSimd2.c2(api[5], clFn, 1)
+            var acc: u64 = PureCapiSimd2.c3(api[24], ct[5], 0, 0)
+            let c1: u64 = PureCapiSimd2.c3(api[24], ct[5], 1, 0)
+            let c0: u64 = PureCapiSimd2.c3(api[24], ct[5], 0, 0)
+            for bit in 0..64 {
+                let sh: u64 = PureCapiSimd2.c3(api[24], ct[5], bit as u64, 0)
+                let bBit: u64 = PureCapiSimd2.c4(api[40], ct[19], PureCapiSimd2.c4(api[44], ct[19], bV, sh, em), c1, em)
+                let mask: u64 = PureCapiSimd2.c4(api[36], ct[19], c0, bBit, em)
+                acc = PureCapiSimd2.c4(api[42], ct[19], acc, PureCapiSimd2.c4(api[40], ct[19], PureCapiSimd2.c4(api[43], ct[19], aV, sh, em), mask, em), em)
+            }
+            let _rcl2: u64 = PureCapiSimd2.c2(api[55], ct[19], acc)
+        }
+        if api.count < 121 || api[120] == 0 {
+            return
+        }
+        let hTy: u64 = PureCapiSimd2.c1(api[120], ct[17])
+        // Math__f16BitsToF32(i16) -> float (1-cycle ARM64 `fcvt s, h`)
+        ps[0] = ct[3]
+        let f16To32: u64 = PureCapiSimd2.defFn(api, ct, "Math__f16BitsToF32", fty: PureCapiSimd2.c4(api[13], ct[24], ps.rawPtr as u64, 1, 0))
+        let hVal: u64 = PureCapiSimd2.c4(api[76], ct[19], PureCapiSimd2.c2(api[5], f16To32, 0), hTy, em)
+        let _r16: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[84], ct[19], hVal, ct[24], em))
+        // Math__f32ToF16Bits(float) -> i16 (1-cycle ARM64 `fcvt h, s`)
+        ps[0] = ct[24]
+        let f32To16: u64 = PureCapiSimd2.defFn(api, ct, "Math__f32ToF16Bits", fty: PureCapiSimd2.c4(api[13], ct[3], ps.rawPtr as u64, 1, 0))
+        let trVal: u64 = PureCapiSimd2.c4(api[85], ct[19], PureCapiSimd2.c2(api[5], f32To16, 0), hTy, em)
+        let _r32: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[76], ct[19], trVal, ct[3], em))
+        // Simd4F32__loadF16(%al_span, i64) -> <4 x float> (4x f16 -> 4x f32 via 1 NEON `fcvtl`)
+        if ct.count >= 33 && ct[32] != 0 {
+            let v4h: u64 = PureCapiSimd2.c2(api[73], hTy, 4)
+            ps[0] = ct[7]
+            ps[1] = ct[5]
+            let ldF: u64 = PureCapiSimd2.defFn(api, ct, "Simd4F32__loadF16", fty: PureCapiSimd2.c4(api[13], ct[32], ps.rawPtr as u64, 2, 0))
+            let spA: u64 = PureCapiSimd2.c2(api[5], ldF, 0)
+            let idxA: u64 = PureCapiSimd2.c2(api[5], ldF, 1)
+            let baseP: u64 = PureCapiSimd2.c4(api[51], ct[19], spA, 0, em)
+            ca[0] = idxA
+            let gp: u64 = PureCapiSimd2.c6(api[50], ct[19], ct[2], baseP, ca.rawPtr as u64, 1, em)
+            let ldH: u64 = PureCapiSimd2.c4(api[33], ct[19], v4h, gp, em)
+            let _al: u64 = PureCapiSimd2.c2(api[68], ldH, 2)
+            let _rl: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[84], ct[19], ldH, ct[32], em))
+        }
+    }
+
+    private static fun emitSimd16Movemask64(_ api: Span<u64>, _ ct: Span<u64>) {
+        let em: u64 = ""
+        let v16: u64 = ct[26]
+        var ps = Span<u64>(stack: 4)
+        for i in 0..4 {
+            ps[i] = v16
+        }
+        let mm64F: u64 = PureCapiSimd2.defFn(api, ct, "Simd16__movemask64", fty: PureCapiSimd2.c4(api[13], ct[5], ps.rawPtr as u64, 4, 0))
+        let z16: u64 = PureCapiSimd2.c1(api[25], v16)
+        var acc: u64 = PureCapiSimd2.c3(api[24], ct[5], 0, 0)
+        for k in 0..4 {
+            let cmpK: u64 = PureCapiSimd2.c5(api[45], ct[19], 40, PureCapiSimd2.c2(api[5], mm64F, k as u64), z16, em)
+            let b16: u64 = PureCapiSimd2.c4(api[76], ct[19], cmpK, ct[3], em)
+            let b64: u64 = PureCapiSimd2.c4(api[46], ct[19], b16, ct[5], em)
+            let sh: u64 = k == 0 ? b64 : PureCapiSimd2.c4(api[43], ct[19], b64, PureCapiSimd2.c3(api[24], ct[5], (k *% 16) as u64, 0), em)
+            acc = k == 0 ? sh : PureCapiSimd2.c4(api[41], ct[19], acc, sh, em)
+        }
+        let _r: u64 = PureCapiSimd2.c2(api[55], ct[19], acc)
+    }
+
+    /// Initializes all `Simd2<u64>`, AES-128-GCM (`aese`/`aesmc`/`pmull`), `Simd4` `sdot`/`udot`, FP16, `clmul64` & `movemask64` helpers into `ct[18]`.
     pub static fun initSimd2AndAes(_ api: Span<u64>, _ ct: Span<u64>) {
         PureCapiSimd2.initSimd2Constructors(api, ct)
         PureCapiSimd2.initSimd2Mem(api, ct)
@@ -319,5 +403,7 @@ pub struct PureCapiSimd2 {
         PureCapiSimd2.initSimd2ArgonAndShuffles(api, ct)
         PureCapiSimd2.initSimd16Aes(api, ct)
         PureCapiSimd2.initSimd4Dot(api, ct)
+        PureCapiSimd2.emitFp16AndClmul(api, ct)
+        PureCapiSimd2.emitSimd16Movemask64(api, ct)
     }
 }

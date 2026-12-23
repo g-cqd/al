@@ -182,15 +182,16 @@ pub struct LlvmExprEmit {
         synthTok == 0xFFFF_FFB6 ? LlvmTy.voidType() : LlvmTy.simd2()
     }
 
-    /// Emits `Simd4<f32>.make / splat / load` from pre-evaluated raw args `(rawR, rawT, argc)`.
+    /// Emits `Simd4<f32>.make / splat / load / loadF16` from pre-evaluated raw args `(rawR, rawT, argc)`.
     pub static fun emitSimd4F32Static(
         _ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32, _ rawR: Span<u32>, _ rawT: Span<u32>, argc: usize,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let tok: u64 = (nameToken as usize) < tokens.count ? tokens[nameToken as usize] : 0
-        let isLoad: bool = AstArena.tokenIsWord(src, tok, 0x64616F6C, len: 4)
+        let isLoadF16: bool = AstArena.tokenIsWord(src, tok, 0x36314664616F6C, len: 7)
+        let isLoad: bool = isLoadF16 || AstArena.tokenIsWord(src, tok, 0x64616F6C, len: 4)
         let isSplat: bool = AstArena.tokenIsWord(src, tok, 0x74616C7073, len: 5)
-        let synth: u32 = isLoad ? 0xFFFF_FF22 : (isSplat ? 0xFFFF_FF21 : 0xFFFF_FF20)
+        let synth: u32 = isLoadF16 ? 0xFFFF_FF2C : (isLoad ? 0xFFFF_FF22 : (isSplat ? 0xFFFF_FF21 : 0xFFFF_FF20))
         var ar = Span<u32>(stack: 4)
         var at = Span<u32>(stack: 4)
         let lim: usize = argc <= 4 ? argc : 4

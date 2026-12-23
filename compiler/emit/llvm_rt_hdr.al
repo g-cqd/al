@@ -394,6 +394,12 @@ pub struct LlvmRtHeader {
         ml >= 2 && mo +% ml <= src.count && src[mo +% ml -% 2] == 54 && src[mo +% ml -% 1] == 52
     }
 
+    private static fun isMathF16(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32, wantF16In: bool) -> bool {
+        let mt: u64 = (mtok as usize) < tokens.count ? tokens[mtok as usize] : 0
+        let mo: usize = tokenOffset(mt)
+        tokenLength(mt) == 12 && mo +% 3 <= src.count && src[mo] == 'f' && src[mo +% 1] == (wantF16In ? '1' : '3') && src[mo +% 2] == (wantF16In ? '6' : '2')
+    }
+
     /// Expected parameter type for built-in runtime calls (`UnsafeRawBuffer`, `HeapBuf`, `ConstantTime`, `Bits`, `Simd16`, `Simd4`, `Simd2`, `Math`, `ObjC`).
     pub static fun builtinParamType(_ src: Span<u8>, _ tokens: Span<u64>, rtKind: u32, mtok: u32, argIdx: usize, fallbackId: u32) -> LlvmTy {
         switch rtKind {
@@ -404,7 +410,7 @@ pub struct LlvmRtHeader {
             case 7 { LlvmRtHeader.simd16ParamType(src, tokens, mtok: mtok, argIdx: argIdx) }
             case 8 { LlvmRtHeader.simd4ParamType(src, tokens, mtok: mtok, argIdx: argIdx, fallbackId: fallbackId) }
             case 9 { LlvmRtHeader.simd2ParamType(src, tokens, mtok: mtok, argIdx: argIdx, fallbackId: fallbackId) }
-            case 10 { LlvmRtHeader.bitsIs64(src, tokens, mtok: mtok) ? LlvmTy.f64() : LlvmTy.f32() }
+            case 10 { LlvmRtHeader.isMathF16(src, tokens, mtok: mtok, wantF16In: true) ? LlvmTy.i16() : (LlvmRtHeader.bitsIs64(src, tokens, mtok: mtok) ? LlvmTy.f64() : LlvmTy.f32()) }
             case 11 { LlvmRtHeader.objcParamType(src, tokens, mtok: mtok, argIdx: argIdx) }
             default { LlvmTy.fromIdentifier(fallbackId) }
         }
@@ -415,7 +421,7 @@ pub struct LlvmRtHeader {
             case 7 { LlvmRtHeader.simd16ReturnId(src, tokens, mtok) }
             case 8 { LlvmTy.simd4().id }
             case 9 { LlvmTy.simd2().id }
-            case 10 { LlvmRtHeader.bitsIs64(src, tokens, mtok: mtok) ? LlvmTy.f64().id : LlvmTy.f32().id }
+            case 10 { LlvmRtHeader.isMathF16(src, tokens, mtok: mtok, wantF16In: false) ? LlvmTy.i16().id : (LlvmRtHeader.bitsIs64(src, tokens, mtok: mtok) ? LlvmTy.f64().id : LlvmTy.f32().id) }
             case 11 { LlvmRtHeader.objcReturnId(src, tokens, mtok) }
             default { LlvmRtHeader.rawbufReturnId(src, tokens, mtok) }
         }
@@ -463,7 +469,8 @@ pub struct LlvmRtHeader {
             case 0xFFFF_FF28 { "Simd4F32__sub" }
             case 0xFFFF_FF29 { "Simd4F32__mul" }
             case 0xFFFF_FF2A { "Simd4F32__min" }
-            default { "Simd4F32__max" }
+            case 0xFFFF_FF2B { "Simd4F32__max" }
+            default { "Simd4F32__loadF16" }
         }
     }
 

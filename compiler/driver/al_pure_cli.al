@@ -13,6 +13,7 @@ use compiler.driver.al_pure_llvm
 use compiler.driver.al_pure_par
 use compiler.driver.al_pure_pkg
 use compiler.driver.al_pure_script
+use compiler.driver.al_pure_seal
 use compiler.driver.al_pure_tools
 use compiler.lint.linter
 use compiler.semir.pipeline
@@ -244,29 +245,6 @@ pub struct PureCli {
         rep[2] == 0 ? 0 : 4
     }
 
-    private static fun printBuildBanner(modeCode: u32, fileCount: usize, _ outPath: Str, optLevel: u32, optFlags: u32, _ cacheStats: Span<u32>, t0: u64) {
-        if modeCode != 6 && modeCode != 7 {
-            return
-        }
-        let tag: Str = (optFlags & 262_144) != 0 ? "al-pure-build (TPDE --fast single-pass dev backend): " : ((optFlags & 32_768) != 0 ? "al-pure-build (ThinLTO --lto=thin + LLVMBuild* + ld_prime): " : (modeCode == 6 ? "al-pure-build-obj (ZERO Swift/C/text/clang): " : "al-pure-build (ZERO Swift/C/text/clang, parallel LLVMBuild* + ld_prime): "))
-        PureFS.printStr(tag)
-        PureFS.printU32(fileCount as u32)
-        PureFS.printStr(" files -> ")
-        PureFS.printStr(outPath)
-        PureFS.printStr(" (-O")
-        PureFS.printU32(optLevel)
-        if cacheStats[1] > 0 {
-            PureFS.printStr(", cached ")
-            PureFS.printU32(cacheStats[0])
-            PureFS.printStr("/")
-            PureFS.printU32(cacheStats[1])
-            PureFS.printStr(" shards")
-        }
-        PureFS.printStr(", ")
-        PureFS.printMs(PureFS.nowNs() -% t0)
-        PureFS.printStr(")\n")
-    }
-
     private static fun totalSourceBytes(fileCount: usize, _ order: Span<u32>, _ srcMeta: Span<u32>) -> usize {
         var total: usize = 0
         for idx in 0..fileCount {
@@ -342,7 +320,7 @@ pub struct PureCli {
             rc = PureLlvm.executeMonolithic(kind: PureCliAux.kindForMode(modeCode), optLevel: passSpec, outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: bcur[3])
         }
         if rc == 0 {
-            PureCli.printBuildBanner(modeCode: modeCode, fileCount: fileCount, outPath, optLevel: optLevel, optFlags: optFlags, cacheStats, t0: t0)
+            PureSeal.printBuildBanner(t0, modeCode: modeCode, fileCount: fileCount, outPath, optLevel: optLevel, optFlags: optFlags, cacheStats)
             rc = PureCliTools.maybeCertCt(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath)
         }
         binPool.deallocate()
@@ -455,8 +433,13 @@ pub struct PureCli {
         }
         var parsed = Span<u64>(stack: 8)
         PureCliAux.parseCliArgs(argc: argc, argv, modeCode: modeCode, &parsed)
+        let optFlagsAll: u32 = (parsed[1] as u32) | (parsed[0] != 0 ? 2048 : 0)
+        let selfBin: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 0) }
+        if PureSeal.tryFastHit(t0: t0, modeCode: modeCode, selfBin, parsed[2] as Str, parsed[3] as Str, optFlags: optFlagsAll) {
+            return 0
+        }
         var preThread = Span<u64>(stack: 1)
-        var preBuf = Span<u64>(stack: 124)
+        var preBuf = Span<u64>(stack: 128)
         PurePar.beginLlvmPreload(modeCode: modeCode, &preThread, &preBuf)
         var pathPool = Span<u8>.allocate(count: 131_072)
         var pathOffs = Span<u32>(stack: 1024)
@@ -474,11 +457,7 @@ pub struct PureCli {
         }
         var rc: i32 = 0
         if modeCode == 1 {
-            for k in 0..nFiles {
-                let pOff = pathOffs[order[k] as usize] as usize
-                PureFS.printStr(pathPool[pOff..pathPool.count].ptr)
-                PureFS.printStr("\n")
-            }
+            rc = PureSeal.printResolvedPaths(fileCount: nFiles, order, pathPool, pathOffs)
         } else if !PureDerive.expandEligibleFiles(modeCode: (modeCode == 8 && ((parsed[1] as u32) & 524_288) != 0) ? 108 : modeCode, fileCount: nFiles, order, &srcPool, &srcMeta) {
             let _jp2: u64 = PurePar.finishLlvmPreload(&preThread, preBuf)
             rc = 4
@@ -486,8 +465,9 @@ pub struct PureCli {
             var preMeta = Span<u64>(stack: 2)
             preMeta[0] = preThread.rawPtr as u64
             preMeta[1] = preBuf.rawPtr as u64
-            rc = PureCli.runPipeline(t0: t0, modeCode: modeCode, optFlags: (parsed[1] as u32) | (parsed[0] != 0 ? 2048 : 0), outPath: parsed[2] as Str, cacheDir: parsed[3] as Str, fileCount: nFiles, order, pathPool, pathOffs, srcPool, srcMeta, preMeta)
+            rc = PureCli.runPipeline(t0: t0, modeCode: modeCode, optFlags: optFlagsAll, outPath: parsed[2] as Str, cacheDir: parsed[3] as Str, fileCount: nFiles, order, pathPool, pathOffs, srcPool, srcMeta, preMeta)
             let _jp1: u64 = PurePar.finishLlvmPreload(&preThread, preBuf)
+            PureSeal.maybeWriteSeal(rc: rc, modeCode: modeCode, selfBin, parsed[2] as Str, parsed[3] as Str, optFlags: optFlagsAll, fileCount: nFiles, order, pathPool, pathOffs)
         }
         pathPool.deallocate()
         srcPool.deallocate()

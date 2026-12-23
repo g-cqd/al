@@ -82,6 +82,7 @@ pub struct PureCapiSynth {
             case 0xFFFF_FFC4 { "Simd16__min" }
             case 0xFFFF_FFC5 { "Simd16__and" }
             case 0xFFFF_FFC6 { "Simd16__or" }
+            case 0xFFFF_FFC7 { "Simd16__movemask64" }
             case 0xFFFF_FFCA { "Simd16__tbl" }
             case 0xFFFF_FFCB { "Simd16__sub" }
             case 0xFFFF_FFCC { "Simd16__shl" }
@@ -209,7 +210,8 @@ pub struct PureCapiSynth {
             case 0xFFFF_FF28 { "Simd4F32__sub" }
             case 0xFFFF_FF29 { "Simd4F32__mul" }
             case 0xFFFF_FF2A { "Simd4F32__min" }
-            default { "Simd4F32__max" }
+            case 0xFFFF_FF2B { "Simd4F32__max" }
+            default { "Simd4F32__loadF16" }
         }
     }
 

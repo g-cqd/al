@@ -73,6 +73,9 @@ pub struct PureCapiRtCore {
         api[117] = PureCapiRtCore.sym(lib, "LLVMSetFunctionCallConv")
         api[118] = PureCapiRtCore.sym(lib, "LLVMSetInstructionCallConv")
         api[119] = PureCapiRtCore.sym(lib, "LLVMBuildNSWAdd")
+        if api.count >= 121 {
+            api[120] = PureCapiRtCore.sym(lib, "LLVMHalfTypeInContext")
+        }
     }
 
     pub static fun loadPart2(_ lib: Str, api: inout Span<u64>) {

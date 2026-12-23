@@ -12,6 +12,8 @@
 ///    - Binary-search midpoint `mid = lo + ((hi - lo) >> 1)` inside `while lo < hi` where `hi <= len`.
 proven mod compiler.verify.diff_graph
 
+use compiler.verify.octagon_pass
+
 /// Zero-search difference-constraint witness checker & Bin-IR relational bounds eliminator.
 pub struct DiffGraph {
     private static fun checkedAddI64(_ a: i64, _ b: i64, ok: inout Span<u32>) -> i64 {
@@ -328,7 +330,10 @@ pub struct DiffGraph {
         if r < 1024 && tables[3072 +% r] != 0 && tables[3072 +% r] == gst[1] && tables[4096 +% r] == gst[2] {
             return DiffGraph.slotStoresOnly(ir, instCnt: instCnt, slotReg: gst[2], allowedA: lenReg, allowedB: nzLenReg, tables[5120..6144], spanOrig, lenOrig)
         }
-        r < 1024 && tables[6144 +% r] != 0 && DiffGraph.isSameSpanLen(tables[6144 +% r], lenReg, spanOrig, lenOrig)
+        if r < 1024 && tables[6144 +% r] != 0 && DiffGraph.isSameSpanLen(tables[6144 +% r], lenReg, spanOrig, lenOrig) {
+            return true
+        }
+        OctagonPass.provesSharProbe(ir, instCnt: instCnt, idxReg: rhs, lenReg: lenReg, tables)
     }
 
     private static fun checkClampPhi(

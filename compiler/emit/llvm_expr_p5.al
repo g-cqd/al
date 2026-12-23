@@ -349,6 +349,9 @@ pub struct LlvmExprP5 {
         if sv.ty.id == 4 && LlvmExprP3.synthSimd16Token(src, tokens, nameToken: nameToken) == 0xFFFF_FFC3 {
             return true
         }
+        if sv.ty.id == 5 && LlvmExprP3.synthSimd16Token(src, tokens, nameToken: nameToken) == 0xFFFF_FFC7 {
+            return true
+        }
         if sv.ty.id == 20 {
             return LlvmExprP3.synthSimd16Token(src, tokens, nameToken: nameToken) != 0
         }

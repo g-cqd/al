@@ -35,6 +35,9 @@ pub struct LlvmExprP3 {
         if AstArena.tokenIsWord(src, tok, 0x6B73616D65766F6D, len: 8) {
             return 0xFFFF_FFC3
         }
+        if AstArena.tokenIsLongWord(src, tok, 0x6B73616D65766F6D, 0x3436, len: 10) {
+            return 0xFFFF_FFC7
+        }
         if AstArena.tokenIsWord(src, tok, 0x6E696D, len: 3) {
             return 0xFFFF_FFC4
         }
@@ -162,6 +165,9 @@ pub struct LlvmExprP3 {
         }
         if synthTok == 0xFFFF_FFC3 {
             return LlvmTy.i32()
+        }
+        if synthTok == 0xFFFF_FFC7 {
+            return LlvmTy.i64()
         }
         (synthTok == 0xFFFF_FFE6 || synthTok == 0xFFFF_FFE7) ? LlvmTy.i1() : LlvmTy.simd16()
     }

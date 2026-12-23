@@ -150,6 +150,8 @@ SUITES=(
     compiler/emit/bindgen_emit.al
     compiler/verify/boundary_audit.al
     compiler/verify/diff_graph.al
+    compiler/verify/octagon_pass.al
+    compiler/driver/al_pure_seal.al
     compiler/verify/manifest_caps.al
     compiler/verify/profile_prove.al
     compiler/driver/al_pure_docverify.al
@@ -204,6 +206,7 @@ SUITES=(
     compiler/tests/sh40_phase28_ml_ffi_docverify.al
     compiler/tests/sh41_phase29_span_fields_sdot.al
     compiler/tests/sh42_phase30_blood_upgrades.al
+    compiler/tests/sh43_phase31_bsota_simd_seal.al
     docs/snippets/book_01_get_started.al
     docs/snippets/book_01_math.al
     docs/snippets/book_02_tour.al
@@ -578,7 +581,11 @@ SUITES=(
     std/formal/lrat_stream_rat.al
     std/formal/lrat_stream.al
     std/formal/diff_graph.al
+    std/formal/octagon.al
     std/testing/pbt.al
+    std/testing/pbt_tape.al
+    std/core/search.al
+    std/text/json_simd.al
     std/io/mmap.al
     std/ml/quant_types.al
     std/ml/low_prec_fp.al
@@ -611,6 +618,7 @@ SUITES=(
     std/ml/quant_transformer.al
     std/ml/training_ops.al
     std/ml/hf_tokenizer_json.al
+    std/ml/sdot_kernels.al
     std/graphics/font/font_draw.al
     std/graphics/font/font_var_store.al
     std/graphics/font/sfnt_tables.al

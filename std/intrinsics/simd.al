@@ -188,9 +188,12 @@ pub struct Simd16<T> {
 
     /// ARMv8.2-A hardware AES InvMixColumns (`AESIMC`).
     pub native "intrinsic" fun aesimc() -> Simd16<u8>
+
+    /// Packs MSB masks of 4 × 16-byte vectors (`self`, `b`, `c`, `d`) into a 64-bit bitmask (`u64`).
+    pub native "intrinsic" fun movemask64(_ b: Simd16<u8>, _ c: Simd16<u8>, _ d: Simd16<u8>) -> u64
 }
 
-/// Hardware bit-manipulation intrinsics lowering to `@llvm.cttz`, `@llvm.ctlz`, `@llvm.ctpop`, `@llvm.bswap`, `@llvm.fshl`, `@llvm.fshr`.
+/// Hardware bit-manipulation intrinsics lowering to `@llvm.cttz`, `@llvm.ctlz`, `@llvm.ctpop`, `@llvm.bswap`, `@llvm.fshl`, `@llvm.fshr`, and ARM64 `PMULL`.
 pub struct Bits {
     /// Counts trailing zero bits in a 32-bit unsigned integer (`CTZ` / `TZCNT` / `i32.ctz`).
     pub native "intrinsic" static fun trailingZeros32(_ x: u32) -> u32
@@ -216,9 +219,11 @@ pub struct Bits {
     pub native "intrinsic" static fun rotateLeft64(_ x: u64, _ bits: u64) -> u64
     /// Rotates a 64-bit unsigned integer right by `bits` (`0..63`).
     pub native "intrinsic" static fun rotateRight64(_ x: u64, _ bits: u64) -> u64
+    /// Low 64 bits of carry-less polynomial multiplication `a ⊗ b` over `GF(2)[x]` (`PMULL` / `PCLMULQDQ`).
+    pub native "intrinsic" static fun clmul64(_ a: u64, _ b: u64) -> u64
 }
 
-/// Hardware IEEE-754 floating-point intrinsics lowering to `@llvm.fma` and `@llvm.sqrt`.
+/// Hardware IEEE-754 floating-point intrinsics lowering to `@llvm.fma`, `@llvm.sqrt`, and ARM64 `FCVT`.
 pub struct Math {
     /// Single-precision fused multiply-add `a * b + c` with single IEEE-754 rounding (`FMADD`).
     pub native "intrinsic" static fun fma32(_ a: f32, _ b: f32, _ c: f32) -> f32
@@ -228,4 +233,17 @@ pub struct Math {
     pub native "intrinsic" static fun fma64(_ a: f64, _ b: f64, _ c: f64) -> f64
     /// Double-precision hardware square root (`FSQRT`).
     pub native "intrinsic" static fun sqrt64(_ x: f64) -> f64
+    /// Hardware IEEE-754 binary16 bit pattern -> `f32` (`FCVT s, h`).
+    pub native "intrinsic" static fun f16BitsToF32(_ bits: u16) -> f32
+    /// Hardware `f32` -> IEEE-754 binary16 bit pattern (`FCVT h, s`).
+    pub native "intrinsic" static fun f32ToF16Bits(_ v: f32) -> u16
+}
+
+/// Convenience namespace exposing `Simd.clmul64` for branchless SIMD prefix-XOR JSON/CRC scanning.
+pub struct Simd {
+    /// Low 64 bits of carry-less polynomial multiplication `a ⊗ b` over `GF(2)[x]` (`PMULL` / `PCLMULQDQ`).
+    pub static fun clmul64(_ a: u64, _ b: u64) -> u64
+    spec { effects no_alloc, no_recursion } {
+        Bits.clmul64(a, b)
+    }
 }
