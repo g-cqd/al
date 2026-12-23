@@ -1,17 +1,22 @@
 /// Open-world formally verified ML & Hugging Face Transformer standard library (`std/ml`).
 ///
 /// Re-exports verified low-precision floating-point codecs (`f16`, `bf16`, OCP `fp8`), GGML/KIVI/TurboQuant
-/// block geometry & `FloatFtzSpec`, byte-offset dequantizers & multi-target SIMD dot products, zero-copy
-/// GGUF/Safetensors validators, fail-closed sampling & speculative-decoding proofs, deterministic NN ops
-/// (RMSNorm/LayerNorm/Softmax/SwiGLU/GeGLU/MatVec), RoPE (Linear/Llama-3/YaRN), Hugging Face `config.json`
-/// & Safetensors metadata parser, full GQA Transformer decoder with KV cache, and BPE tokenizer + chat templates.
+/// block geometry & `FloatFtzSpec`, byte-offset dequantizers (`Q4_0`/`Q4_1`/`Q8_0`/`Q4_K`/`Q6_K`/MLX-4) &
+/// multi-target SIMD dot products, KIVI-4/KIVI-2 mean-centered KV-cache codecs, zero-copy GGUF/Safetensors
+/// validators, fail-closed sampling (`argmax`, Top-K, Min-P, DRY Z-algorithm, temperature) & speculative proofs,
+/// deterministic NN ops (RMSNorm/LayerNorm/Softmax/SwiGLU/GeGLU/MatVec), RoPE (Linear/Llama-3/YaRN),
+/// Hugging Face `config.json` & Safetensors metadata parser, full GQA Transformer decoder with KV cache,
+/// and BPE tokenizer + chat templates.
 proven mod al.std.ml
 
 pub use al.std.ml.quant_types
 pub use al.std.ml.low_prec_fp
 pub use al.std.ml.dequant
+pub use al.std.ml.k_quant
+pub use al.std.ml.kv_quant
 pub use al.std.ml.gguf_safetensors
 pub use al.std.ml.sampling_spec
+pub use al.std.ml.samplers_ext
 pub use al.std.ml.nn_ops
 pub use al.std.ml.rope
 pub use al.std.ml.hf_config

@@ -87,10 +87,20 @@ def main():
         sw_med, sw_chk = measure_bin(sw_exe)
         py_med, py_chk = measure_python_dylib(al_dylib)
 
+        all_keys = [
+            "q4_0_dot",
+            "q8_0_matvec",
+            "smollm2_norm_rope_swiglu",
+            "hf_transformer_decode",
+            "q4_k_matvec",
+            "mlx4_g64_matvec",
+            "kivi4_kv_dot",
+            "dry_z_penalty",
+        ]
         print(f"\nMedian latency (us/iter, {RUNS} runs) — lower is better:")
         print(f"{'Workload':<26} {'al -O3':>10} {'al.dylib(Py)':>13} {'C -O3':>10} {'Swift 6.4':>11} {'al/C':>8} {'al/Swift':>10}")
         print("-" * 92)
-        for k in ["q4_0_dot", "q8_0_matvec", "smollm2_norm_rope_swiglu", "hf_transformer_decode"]:
+        for k in all_keys:
             a = al_med[k]
             c = c_med[k]
             s = sw_med[k]
@@ -98,7 +108,7 @@ def main():
             print(f"{k:<26} {a:7.2f} us {p_str} {c:7.2f} us {s:8.2f} us {c/a:7.2f}x {s/a:9.2f}x")
 
         print("\nParity checksums (exact or <=1% float rounding across libm vs pure-al FloatMath):")
-        for k in ["q4_0_dot", "q8_0_matvec", "smollm2_norm_rope_swiglu", "hf_transformer_decode"]:
+        for k in all_keys:
             p_chk = py_chk.get(k, "n/a")
             print(f"  {k:<26} al={al_chk[k]}  py_dylib={p_chk}  c={c_chk[k]}  swift={sw_chk[k]}")
 

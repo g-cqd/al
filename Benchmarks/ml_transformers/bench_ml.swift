@@ -344,7 +344,246 @@ func benchHfTransformerDecode() {
     }
 }
 
+@inline(__always)
+func scaleMinK4(_ s: UnsafePointer<UInt8>, _ idx: Int) -> (Int, Int) {
+    if idx < 4 { return (Int(s[idx] & 63), Int(s[idx &+ 4] & 63)) }
+    let lo = Int(s[idx &+ 4])
+    let sc = (lo & 0x0F) | (Int((s[idx &- 4] >> 6) & 3) << 4)
+    let mn = (lo >> 4) | (Int((s[idx] >> 6) & 3) << 4)
+    return (sc, mn)
+}
+
+func dotQ4K(_ src: UnsafePointer<UInt8>, _ x: UnsafePointer<Float>, blocks: Int) -> Float {
+    var acc: Float = 0.0
+    for blk in 0 ..< blocks {
+        let b = src.advanced(by: blk &* 144)
+        let d = f16ToF32(b[0], b[1])
+        let dmin = f16ToF32(b[2], b[3])
+        let sb = b.advanced(by: 4)
+        let qb = b.advanced(by: 16)
+        for pair in 0 ..< 4 {
+            let (sc0, mn0) = scaleMinK4(sb, pair &* 2)
+            let (sc1, mn1) = scaleMinK4(sb, pair &* 2 &+ 1)
+            let d1 = d * Float(sc0), m1 = dmin * Float(mn0)
+            let d2 = d * Float(sc1), m2 = dmin * Float(mn1)
+            let q = qb.advanced(by: pair &* 32)
+            let xp = x.advanced(by: blk &* 256 &+ pair &* 64)
+            var s1: Float = 0.0, s2: Float = 0.0, sx1: Float = 0.0, sx2: Float = 0.0
+            for j in 0 ..< 32 {
+                let p = q[j]
+                s1 = s1.addingProduct(Float(p & 0x0F), xp[j])
+                s2 = s2.addingProduct(Float(p >> 4), xp[32 &+ j])
+                sx1 += xp[j]
+                sx2 += xp[32 &+ j]
+            }
+            acc = acc.addingProduct(d1, s1) - m1 * sx1
+            acc = acc.addingProduct(d2, s2) - m2 * sx2
+        }
+    }
+    return acc
+}
+
+func dotMlx4G64(_ p: UnsafePointer<UInt8>, _ sc: UnsafePointer<UInt8>, _ bi: UnsafePointer<UInt8>, _ x: UnsafePointer<Float>, groups: Int) -> Float {
+    var acc: Float = 0.0
+    for g in 0 ..< groups {
+        let scale = f16ToF32(sc[g &* 2], sc[g &* 2 &+ 1])
+        let bias = f16ToF32(bi[g &* 2], bi[g &* 2 &+ 1])
+        let pg = p.advanced(by: g &* 32)
+        let xg = x.advanced(by: g &* 64)
+        var s: Float = 0.0, sx: Float = 0.0
+        for j in 0 ..< 32 {
+            let b = pg[j]
+            s = s.addingProduct(Float(b & 0x0F), xg[j &* 2])
+            s = s.addingProduct(Float(b >> 4), xg[j &* 2 &+ 1])
+            sx += xg[j &* 2] + xg[j &* 2 &+ 1]
+        }
+        acc = acc.addingProduct(scale, s) + bias * sx
+    }
+    return acc
+}
+
+func dotKivi4(_ kv: UnsafePointer<UInt8>, _ q: UnsafePointer<Float>, blocks: Int) -> Float {
+    var acc: Float = 0.0
+    for blk in 0 ..< blocks {
+        let b = kv.advanced(by: blk &* 20)
+        let scale = f16ToF32(b[0], b[1])
+        let offset = f16ToF32(b[2], b[3])
+        let qb = q.advanced(by: blk &* 32)
+        var s: Float = 0.0, sq: Float = 0.0
+        for j in 0 ..< 16 {
+            let p = b[4 &+ j]
+            s = s.addingProduct(Float(p & 0x0F), qb[j &* 2])
+            s = s.addingProduct(Float(p >> 4), qb[j &* 2 &+ 1])
+            sq += qb[j &* 2] + qb[j &* 2 &+ 1]
+        }
+        acc = acc.addingProduct(scale, s) + offset * sq
+    }
+    return acc
+}
+
+func benchQ4KMatVec() {
+    let rows = 256, bpr = 4, cols = bpr * 256, total = rows * bpr
+    var w = ContiguousArray<UInt8>(repeating: 0, count: total * 144)
+    var x = ContiguousArray<Float>(repeating: 0, count: cols)
+    var out = ContiguousArray<Float>(repeating: 0, count: rows)
+    for b in 0 ..< total {
+        w[b * 144] = 0x00; w[b * 144 + 1] = 0x34; w[b * 144 + 2] = 0x00; w[b * 144 + 3] = 0x30
+        for s in 0 ..< 12 { w[b * 144 + 4 + s] = UInt8((b + s * 5) & 0x3F) }
+        for j in 0 ..< 128 { w[b * 144 + 16 + j] = UInt8((b * 17 + j * 9) & 0xFF) }
+    }
+    for i in 0 ..< cols { x[i] = Float((i % 13) - 6) * 0.125 }
+    let iters = 200
+    w.withUnsafeBufferPointer { wb in
+        x.withUnsafeMutableBufferPointer { xb in
+            out.withUnsafeMutableBufferPointer { ob in
+                let wp = wb.baseAddress!, xp = xb.baseAddress!, op = ob.baseAddress!
+                for r in 0 ..< rows { op[r] = dotQ4K(wp.advanced(by: r * bpr * 144), xp, blocks: bpr) }
+                let t0 = nowNs()
+                var acc: Float = 0.0
+                for it in 0 ..< iters {
+                    xp[it & 255] += 0.0001
+                    for r in 0 ..< rows { op[r] = dotQ4K(wp.advanced(by: r * bpr * 144), xp, blocks: bpr) }
+                    acc += op[0] + op[rows - 1]
+                }
+                let dt = nowNs() &- t0
+                print("q4_k_matvec \(dt) \(iters) \(Int64(acc * 10.0))")
+            }
+        }
+    }
+}
+
+func benchMlx4MatVec() {
+    let rows = 256, gpr = 16, cols = gpr * 64, total = rows * gpr
+    var p = ContiguousArray<UInt8>(repeating: 0, count: total * 32)
+    var sc = ContiguousArray<UInt8>(repeating: 0, count: total * 2)
+    var bi = ContiguousArray<UInt8>(repeating: 0, count: total * 2)
+    var x = ContiguousArray<Float>(repeating: 0, count: cols)
+    var out = ContiguousArray<Float>(repeating: 0, count: rows)
+    for g in 0 ..< total {
+        sc[g * 2] = 0x00; sc[g * 2 + 1] = 0x34; bi[g * 2] = 0x00; bi[g * 2 + 1] = 0xB8
+        for j in 0 ..< 32 { p[g * 32 + j] = UInt8((g * 19 + j * 7) & 0xFF) }
+    }
+    for i in 0 ..< cols { x[i] = Float((i % 11) - 5) * 0.125 }
+    let iters = 200
+    p.withUnsafeBufferPointer { pb in
+        sc.withUnsafeBufferPointer { scb in
+            bi.withUnsafeBufferPointer { bib in
+                x.withUnsafeMutableBufferPointer { xb in
+                    out.withUnsafeMutableBufferPointer { ob in
+                        let pp = pb.baseAddress!, scp = scb.baseAddress!, bip = bib.baseAddress!, xp = xb.baseAddress!, op = ob.baseAddress!
+                        for r in 0 ..< rows { op[r] = dotMlx4G64(pp.advanced(by: r * gpr * 32), scp.advanced(by: r * gpr * 2), bip.advanced(by: r * gpr * 2), xp, groups: gpr) }
+                        let t0 = nowNs()
+                        var acc: Float = 0.0
+                        for it in 0 ..< iters {
+                            xp[it & 255] += 0.0001
+                            for r in 0 ..< rows { op[r] = dotMlx4G64(pp.advanced(by: r * gpr * 32), scp.advanced(by: r * gpr * 2), bip.advanced(by: r * gpr * 2), xp, groups: gpr) }
+                            acc += op[0] + op[rows - 1]
+                        }
+                        let dt = nowNs() &- t0
+                        print("mlx4_g64_matvec \(dt) \(iters) \(Int64(acc * 10.0))")
+                    }
+                }
+            }
+        }
+    }
+}
+
+func benchKivi4Dot() {
+    let blocks = 256, elems = blocks * 32
+    var src = ContiguousArray<Float>(repeating: 0, count: elems)
+    var q = ContiguousArray<Float>(repeating: 0, count: elems)
+    var kv = ContiguousArray<UInt8>(repeating: 0, count: blocks * 20)
+    for i in 0 ..< elems {
+        src[i] = 40.0 + (Float(i % 16) - 7.5) * 0.1
+        q[i] = Float((i % 7) - 3) * 0.25
+    }
+    for blk in 0 ..< blocks {
+        var sum: Float = 0.0
+        for i in 0 ..< 32 { sum += src[blk * 32 + i] }
+        let mu = sum * 0.03125
+        var lo = src[blk * 32] - mu, hi = lo
+        for i in 1 ..< 32 {
+            let c = src[blk * 32 + i] - mu
+            if c < lo { lo = c }
+            if c > hi { hi = c }
+        }
+        let off16 = Float16(mu + lo), sc16 = Float16((hi - lo) / 15.0)
+        let scb = sc16.bitPattern, ofb = off16.bitPattern
+        kv[blk * 20] = UInt8(scb & 0xFF); kv[blk * 20 + 1] = UInt8(scb >> 8)
+        kv[blk * 20 + 2] = UInt8(ofb & 0xFF); kv[blk * 20 + 3] = UInt8(ofb >> 8)
+        let offF = Float(off16), invSc = Float(sc16) > 0.0 ? (1.0 / Float(sc16)) : 0.0
+        for j in 0 ..< 16 {
+            let q0 = max(0, min(15, Int(((src[blk * 32 + j * 2] - offF) * invSc).rounded())))
+            let q1 = max(0, min(15, Int(((src[blk * 32 + j * 2 + 1] - offF) * invSc).rounded())))
+            kv[blk * 20 + 4 + j] = UInt8(q0 | (q1 << 4))
+        }
+    }
+    let iters = 500
+    kv.withUnsafeBufferPointer { kvb in
+        q.withUnsafeMutableBufferPointer { qb in
+            let _ = dotKivi4(kvb.baseAddress!, qb.baseAddress!, blocks: blocks)
+            let t0 = nowNs()
+            var acc: Float = 0.0
+            for it in 0 ..< iters {
+                qb[it & 255] += 0.0001
+                acc += dotKivi4(kvb.baseAddress!, qb.baseAddress!, blocks: blocks)
+            }
+            let dt = nowNs() &- t0
+            print("kivi4_kv_dot \(dt) \(iters) \(Int64(acc * 10.0))")
+        }
+    }
+}
+
+func benchDryPenalty() {
+    let vocab = 4096, histLen = 512
+    var logits = ContiguousArray<Float>(repeating: 2.0, count: vocab)
+    var hist = ContiguousArray<UInt32>(repeating: 0, count: histLen)
+    var zBuf = ContiguousArray<UInt32>(repeating: 0, count: histLen)
+    for i in 0 ..< histLen { hist[i] = UInt32((i % 24) + 20) }
+    let iters = 2000
+    logits.withUnsafeMutableBufferPointer { lb in
+        hist.withUnsafeBufferPointer { hb in
+            zBuf.withUnsafeMutableBufferPointer { zb in
+                let lp = lb.baseAddress!, hp = hb.baseAddress!, zp = zb.baseAddress!
+                let t0 = nowNs()
+                var acc: Float = 0.0
+                for it in 0 ..< iters {
+                    lp[20] = 2.0 + Float(it & 3) * 0.01
+                    let last = histLen - 1
+                    var left = 0, right = 0
+                    zp[0] = 0
+                    for k in 1 ..< histLen {
+                        var z = 0
+                        if k <= right {
+                            let m = Int(zp[k &- left]), rem = right &- k &+ 1
+                            z = m < rem ? m : rem
+                        }
+                        while k &+ z < histLen && hp[last &- z] == hp[last &- k &- z] { z &+= 1 }
+                        zp[k] = UInt32(z)
+                        if k &+ z > right &+ 1 { left = k; right = k &+ z &- 1 }
+                    }
+                    for k in 1 ..< histLen {
+                        if zp[k] >= 2 {
+                            let tid = Int(hp[histLen &- k])
+                            if tid < vocab && tid != 10 && tid != 13 {
+                                lp[tid] -= 0.8 * powf(1.75, Float(zp[k] &- 2))
+                            }
+                        }
+                    }
+                    acc += lp[20] + lp[24]
+                }
+                let dt = nowNs() &- t0
+                print("dry_z_penalty \(dt) \(iters) \(Int64(acc * 10.0))")
+            }
+        }
+    }
+}
+
 benchQ4Dot()
 benchQ8MatVec()
 benchSmolLM2Block()
 benchHfTransformerDecode()
+benchQ4KMatVec()
+benchMlx4MatVec()
+benchKivi4Dot()
+benchDryPenalty()

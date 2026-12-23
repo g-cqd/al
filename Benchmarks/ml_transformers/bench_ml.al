@@ -8,8 +8,11 @@ use al.std.bench.clock
 use al.std.io.stdio
 use al.std.ml.dequant
 use al.std.ml.hf_config
+use al.std.ml.k_quant
+use al.std.ml.kv_quant
 use al.std.ml.nn_ops
 use al.std.ml.rope
+use al.std.ml.samplers_ext
 use al.std.ml.sampling_spec
 use al.std.ml.transformer
 
@@ -233,10 +236,137 @@ fun benchHfTransformerDecode() {
     printMetric("hf_transformer_decode", ns: dt, iters: (seqs *% stepsPerSeq) as u64, checkInt: tokSum + ((acc * 100.0) as i64))
 }
 
+fun benchQ4KMatVec() {
+    let rows: usize = 256
+    let bpr: usize = 4
+    let cols: usize = bpr *% 256
+    let totalBlocks: usize = rows *% bpr
+    var w = Span<u8>(heap: totalBlocks *% 144)
+    for b in 0..totalBlocks {
+        let off: usize = b *% 144
+        w[off] = 0x00
+        w[off +% 1] = 0x34
+        w[off +% 2] = 0x00
+        w[off +% 3] = 0x30
+        for s in 0..12 {
+            w[off +% 4 +% s] = ((b +% s *% 5) & 0x3F) as u8
+        }
+        for j in 0..128 {
+            w[off +% 16 +% j] = ((b *% 17 +% j *% 9) & 0xFF) as u8
+        }
+    }
+    var x = Span<f32>(heap: cols)
+    for i in 0..cols {
+        x[i] = (((i % 13) as i32) - 6) as f32 * 0.125
+    }
+    var out = Span<f32>(heap: rows)
+    let _warm: bool = KQuant.matVecQ4K(w, wByteOffset: 0, x, rows: rows, blocksPerRow: bpr, &out)
+    let iters: usize = 200
+    let t0: u64 = BenchClock.nowNanoseconds()
+    var acc: f32 = 0.0
+    for it in 0..iters {
+        x[it & 255] = x[it & 255] + 0.0001
+        let _ok: bool = KQuant.matVecQ4K(w, wByteOffset: 0, x, rows: rows, blocksPerRow: bpr, &out)
+        acc += out[0] + out[rows -% 1]
+    }
+    let dt: u64 = BenchClock.nowNanoseconds() -% t0
+    printMetric("q4_k_matvec", ns: dt, iters: iters as u64, checkInt: (acc * 10.0) as i64)
+}
+
+fun benchMlx4MatVec() {
+    let rows: usize = 256
+    let gpr: usize = 16
+    let cols: usize = gpr *% 64
+    let totalGroups: usize = rows *% gpr
+    var packed = Span<u8>(heap: totalGroups *% 32)
+    var scales = Span<u8>(heap: totalGroups *% 2)
+    var biases = Span<u8>(heap: totalGroups *% 2)
+    for g in 0..totalGroups {
+        scales[g *% 2] = 0x00
+        scales[g *% 2 +% 1] = 0x34
+        biases[g *% 2] = 0x00
+        biases[g *% 2 +% 1] = 0xB8
+        for j in 0..32 {
+            packed[g *% 32 +% j] = ((g *% 19 +% j *% 7) & 0xFF) as u8
+        }
+    }
+    var x = Span<f32>(heap: cols)
+    for i in 0..cols {
+        x[i] = (((i % 11) as i32) - 5) as f32 * 0.125
+    }
+    var out = Span<f32>(heap: rows)
+    let _warm: bool = KQuant.matVecMlx4G64(packed, scales, biases, x, rows: rows, groupsPerRow: gpr, &out)
+    let iters: usize = 200
+    let t0: u64 = BenchClock.nowNanoseconds()
+    var acc: f32 = 0.0
+    for it in 0..iters {
+        x[it & 255] = x[it & 255] + 0.0001
+        let _ok: bool = KQuant.matVecMlx4G64(packed, scales, biases, x, rows: rows, groupsPerRow: gpr, &out)
+        acc += out[0] + out[rows -% 1]
+    }
+    let dt: u64 = BenchClock.nowNanoseconds() -% t0
+    printMetric("mlx4_g64_matvec", ns: dt, iters: iters as u64, checkInt: (acc * 10.0) as i64)
+}
+
+fun benchKivi4RoundTripDot() {
+    let blocks: usize = 256
+    let elems: usize = blocks *% 32
+    var src = Span<f32>(heap: elems)
+    var q = Span<f32>(heap: elems)
+    for i in 0..elems {
+        src[i] = 40.0 + (((i % 16) as f32) - 7.5) * 0.1
+        q[i] = (((i % 7) as i32) - 3) as f32 * 0.25
+    }
+    var kv = Span<u8>(heap: blocks *% 20)
+    let _wq: bool = KiviKvCodec.quantizeKivi4(src, blocks: blocks, &kv)
+    let _wd: f32 = KiviKvCodec.dotKivi4F32(kv, q, blocks: blocks)
+    let iters: usize = 500
+    let t0: u64 = BenchClock.nowNanoseconds()
+    var acc: f32 = 0.0
+    for it in 0..iters {
+        q[it & 255] = q[it & 255] + 0.0001
+        acc += KiviKvCodec.dotKivi4F32(kv, q, blocks: blocks)
+    }
+    let dt: u64 = BenchClock.nowNanoseconds() -% t0
+    printMetric("kivi4_kv_dot", ns: dt, iters: iters as u64, checkInt: (acc * 10.0) as i64)
+}
+
+fun benchDryPenalty() {
+    let vocab: usize = 4096
+    let histLen: usize = 512
+    var logits = Span<f32>(heap: vocab)
+    var history = Span<u32>(heap: histLen)
+    var zScratch = Span<u32>(heap: histLen)
+    var breakers = Span<u32>(stack: 2)
+    breakers[0] = 10
+    breakers[1] = 13
+    for i in 0..vocab {
+        logits[i] = 2.0
+    }
+    for i in 0..histLen {
+        history[i] = ((i % 24) +% 20) as u32
+    }
+    let _w: bool = SamplersExt.applyDryPenalty(&logits, vocabSize: vocab, history, histLen: histLen, window: 512, multiplier: 0.8, base: 1.75, allowedLength: 2, breakers, breakerCount: 2, &zScratch)
+    let iters: usize = 2000
+    let t0: u64 = BenchClock.nowNanoseconds()
+    var acc: f32 = 0.0
+    for it in 0..iters {
+        logits[20] = 2.0 + ((it & 3) as f32) * 0.01
+        let _ok: bool = SamplersExt.applyDryPenalty(&logits, vocabSize: vocab, history, histLen: histLen, window: 512, multiplier: 0.8, base: 1.75, allowedLength: 2, breakers, breakerCount: 2, &zScratch)
+        acc += logits[20] + logits[24]
+    }
+    let dt: u64 = BenchClock.nowNanoseconds() -% t0
+    printMetric("dry_z_penalty", ns: dt, iters: iters as u64, checkInt: (acc * 10.0) as i64)
+}
+
 pub fun main() -> i32 {
     benchQ4Dot()
     benchQ8MatVec()
     benchSmolLm2Block()
     benchHfTransformerDecode()
+    benchQ4KMatVec()
+    benchMlx4MatVec()
+    benchKivi4RoundTripDot()
+    benchDryPenalty()
     0
 }

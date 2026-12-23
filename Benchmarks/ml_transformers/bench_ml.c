@@ -269,10 +269,227 @@ static void bench_hf_transformer_decode(void) {
     free(weights); free(kCache); free(vCache);
 }
 
+static inline void scale_min_k4(const uint8_t *s, size_t idx, uint32_t *sc, uint32_t *mn) {
+    if (idx < 4) {
+        *sc = s[idx] & 63;
+        *mn = s[idx + 4] & 63;
+    } else {
+        uint32_t lo = s[idx + 4];
+        *sc = (lo & 0x0F) | (((uint32_t)(s[idx - 4] >> 6) & 3) << 4);
+        *mn = (lo >> 4) | (((uint32_t)(s[idx] >> 6) & 3) << 4);
+    }
+}
+
+static float dot_q4_k(const uint8_t *restrict src, const float *restrict x, size_t blocks) {
+    float acc = 0.0f;
+    for (size_t blk = 0; blk < blocks; ++blk) {
+        const uint8_t *b = src + blk * 144;
+        float d = f16_to_f32((uint16_t)b[0] | ((uint16_t)b[1] << 8));
+        float dmin = f16_to_f32((uint16_t)b[2] | ((uint16_t)b[3] << 8));
+        const uint8_t *sb = b + 4, *qb = b + 16;
+        for (size_t pair = 0; pair < 4; ++pair) {
+            uint32_t sc0, mn0, sc1, mn1;
+            scale_min_k4(sb, pair * 2, &sc0, &mn0);
+            scale_min_k4(sb, pair * 2 + 1, &sc1, &mn1);
+            float d1 = d * (float)sc0, m1 = dmin * (float)mn0;
+            float d2 = d * (float)sc1, m2 = dmin * (float)mn1;
+            const uint8_t *q = qb + pair * 32;
+            const float *xp = x + blk * 256 + pair * 64;
+            float s1 = 0.0f, s2 = 0.0f, sx1 = 0.0f, sx2 = 0.0f;
+            for (size_t j = 0; j < 32; ++j) {
+                uint8_t p = q[j];
+                s1 = fmaf((float)(p & 0x0F), xp[j], s1);
+                s2 = fmaf((float)(p >> 4), xp[32 + j], s2);
+                sx1 += xp[j];
+                sx2 += xp[32 + j];
+            }
+            acc = fmaf(d1, s1, acc) - m1 * sx1;
+            acc = fmaf(d2, s2, acc) - m2 * sx2;
+        }
+    }
+    return acc;
+}
+
+static float dot_mlx4_g64(const uint8_t *restrict p, const uint8_t *restrict sc, const uint8_t *restrict bi, const float *restrict x, size_t groups) {
+    float acc = 0.0f;
+    for (size_t g = 0; g < groups; ++g) {
+        float scale = f16_to_f32((uint16_t)sc[g * 2] | ((uint16_t)sc[g * 2 + 1] << 8));
+        float bias = f16_to_f32((uint16_t)bi[g * 2] | ((uint16_t)bi[g * 2 + 1] << 8));
+        const uint8_t *pg = p + g * 32;
+        const float *xg = x + g * 64;
+        float s = 0.0f, sx = 0.0f;
+        for (size_t j = 0; j < 32; ++j) {
+            uint8_t b = pg[j];
+            s = fmaf((float)(b & 0x0F), xg[j * 2], s);
+            s = fmaf((float)(b >> 4), xg[j * 2 + 1], s);
+            sx += xg[j * 2] + xg[j * 2 + 1];
+        }
+        acc = fmaf(scale, s, acc) + bias * sx;
+    }
+    return acc;
+}
+
+static float dot_kivi4(const uint8_t *restrict kv, const float *restrict q, size_t blocks) {
+    float acc = 0.0f;
+    for (size_t blk = 0; blk < blocks; ++blk) {
+        const uint8_t *b = kv + blk * 20;
+        float scale = f16_to_f32((uint16_t)b[0] | ((uint16_t)b[1] << 8));
+        float offset = f16_to_f32((uint16_t)b[2] | ((uint16_t)b[3] << 8));
+        const float *qb = q + blk * 32;
+        float s = 0.0f, sq = 0.0f;
+        for (size_t j = 0; j < 16; ++j) {
+            uint8_t p = b[4 + j];
+            s = fmaf((float)(p & 0x0F), qb[j * 2], s);
+            s = fmaf((float)(p >> 4), qb[j * 2 + 1], s);
+            sq += qb[j * 2] + qb[j * 2 + 1];
+        }
+        acc = fmaf(scale, s, acc) + offset * sq;
+    }
+    return acc;
+}
+
+static void bench_q4_k_matvec(void) {
+    const size_t rows = 256, bpr = 4, cols = bpr * 256, total = rows * bpr;
+    uint8_t *w = (uint8_t *)malloc(total * 144);
+    float *x = (float *)malloc(cols * sizeof(float));
+    float *out = (float *)malloc(rows * sizeof(float));
+    for (size_t b = 0; b < total; ++b) {
+        w[b * 144] = 0x00; w[b * 144 + 1] = 0x34; w[b * 144 + 2] = 0x00; w[b * 144 + 3] = 0x30;
+        for (size_t s = 0; s < 12; ++s) w[b * 144 + 4 + s] = (uint8_t)((b + s * 5) & 0x3F);
+        for (size_t j = 0; j < 128; ++j) w[b * 144 + 16 + j] = (uint8_t)((b * 17 + j * 9) & 0xFF);
+    }
+    for (size_t i = 0; i < cols; ++i) x[i] = (float)((int)(i % 13) - 6) * 0.125f;
+    for (size_t r = 0; r < rows; ++r) out[r] = dot_q4_k(w + r * bpr * 144, x, bpr);
+    const size_t iters = 200;
+    uint64_t t0 = now_ns();
+    float acc = 0.0f;
+    for (size_t it = 0; it < iters; ++it) {
+        x[it & 255] += 0.0001f;
+        for (size_t r = 0; r < rows; ++r) out[r] = dot_q4_k(w + r * bpr * 144, x, bpr);
+        acc += out[0] + out[rows - 1];
+    }
+    uint64_t dt = now_ns() - t0;
+    printf("q4_k_matvec %llu %zu %lld\n", (unsigned long long)dt, iters, (long long)(acc * 10.0f));
+    free(w); free(x); free(out);
+}
+
+static void bench_mlx4_matvec(void) {
+    const size_t rows = 256, gpr = 16, cols = gpr * 64, total = rows * gpr;
+    uint8_t *p = (uint8_t *)malloc(total * 32);
+    uint8_t *sc = (uint8_t *)malloc(total * 2);
+    uint8_t *bi = (uint8_t *)malloc(total * 2);
+    float *x = (float *)malloc(cols * sizeof(float));
+    float *out = (float *)malloc(rows * sizeof(float));
+    for (size_t g = 0; g < total; ++g) {
+        sc[g * 2] = 0x00; sc[g * 2 + 1] = 0x34; bi[g * 2] = 0x00; bi[g * 2 + 1] = 0xB8;
+        for (size_t j = 0; j < 32; ++j) p[g * 32 + j] = (uint8_t)((g * 19 + j * 7) & 0xFF);
+    }
+    for (size_t i = 0; i < cols; ++i) x[i] = (float)((int)(i % 11) - 5) * 0.125f;
+    for (size_t r = 0; r < rows; ++r) out[r] = dot_mlx4_g64(p + r * gpr * 32, sc + r * gpr * 2, bi + r * gpr * 2, x, gpr);
+    const size_t iters = 200;
+    uint64_t t0 = now_ns();
+    float acc = 0.0f;
+    for (size_t it = 0; it < iters; ++it) {
+        x[it & 255] += 0.0001f;
+        for (size_t r = 0; r < rows; ++r) out[r] = dot_mlx4_g64(p + r * gpr * 32, sc + r * gpr * 2, bi + r * gpr * 2, x, gpr);
+        acc += out[0] + out[rows - 1];
+    }
+    uint64_t dt = now_ns() - t0;
+    printf("mlx4_g64_matvec %llu %zu %lld\n", (unsigned long long)dt, iters, (long long)(acc * 10.0f));
+    free(p); free(sc); free(bi); free(x); free(out);
+}
+
+static void bench_kivi4_dot(void) {
+    const size_t blocks = 256, elems = blocks * 32;
+    float *src = (float *)malloc(elems * sizeof(float));
+    float *q = (float *)malloc(elems * sizeof(float));
+    uint8_t *kv = (uint8_t *)malloc(blocks * 20);
+    for (size_t i = 0; i < elems; ++i) {
+        src[i] = 40.0f + ((float)(i % 16) - 7.5f) * 0.1f;
+        q[i] = (float)((int)(i % 7) - 3) * 0.25f;
+    }
+    for (size_t blk = 0; blk < blocks; ++blk) {
+        float sum = 0.0f;
+        for (size_t i = 0; i < 32; ++i) sum += src[blk * 32 + i];
+        float mu = sum * 0.03125f, lo = src[blk * 32] - mu, hi = lo;
+        for (size_t i = 1; i < 32; ++i) {
+            float c = src[blk * 32 + i] - mu;
+            if (c < lo) lo = c;
+            if (c > hi) hi = c;
+        }
+        __fp16 off16 = (__fp16)(mu + lo), sc16 = (__fp16)((hi - lo) / 15.0f);
+        uint16_t scb, ofb;
+        memcpy(&scb, &sc16, 2); memcpy(&ofb, &off16, 2);
+        kv[blk * 20] = (uint8_t)(scb & 0xFF); kv[blk * 20 + 1] = (uint8_t)(scb >> 8);
+        kv[blk * 20 + 2] = (uint8_t)(ofb & 0xFF); kv[blk * 20 + 3] = (uint8_t)(ofb >> 8);
+        float offF = (float)off16, invSc = (float)sc16 > 0.0f ? (1.0f / (float)sc16) : 0.0f;
+        for (size_t j = 0; j < 16; ++j) {
+            int q0 = (int)lrintf((src[blk * 32 + j * 2] - offF) * invSc);
+            int q1 = (int)lrintf((src[blk * 32 + j * 2 + 1] - offF) * invSc);
+            if (q0 < 0) q0 = 0; else if (q0 > 15) q0 = 15;
+            if (q1 < 0) q1 = 0; else if (q1 > 15) q1 = 15;
+            kv[blk * 20 + 4 + j] = (uint8_t)(q0 | (q1 << 4));
+        }
+    }
+    volatile float w = dot_kivi4(kv, q, blocks); (void)w;
+    const size_t iters = 500;
+    uint64_t t0 = now_ns();
+    float acc = 0.0f;
+    for (size_t it = 0; it < iters; ++it) {
+        q[it & 255] += 0.0001f;
+        acc += dot_kivi4(kv, q, blocks);
+    }
+    uint64_t dt = now_ns() - t0;
+    printf("kivi4_kv_dot %llu %zu %lld\n", (unsigned long long)dt, iters, (long long)(acc * 10.0f));
+    free(src); free(q); free(kv);
+}
+
+static void bench_dry_penalty(void) {
+    const size_t vocab = 4096, histLen = 512;
+    float *logits = (float *)malloc(vocab * sizeof(float));
+    uint32_t *hist = (uint32_t *)malloc(histLen * sizeof(uint32_t));
+    uint32_t *zBuf = (uint32_t *)malloc(histLen * sizeof(uint32_t));
+    for (size_t i = 0; i < vocab; ++i) logits[i] = 2.0f;
+    for (size_t i = 0; i < histLen; ++i) hist[i] = (uint32_t)((i % 24) + 20);
+    const size_t iters = 2000;
+    uint64_t t0 = now_ns();
+    float acc = 0.0f;
+    for (size_t it = 0; it < iters; ++it) {
+        logits[20] = 2.0f + (float)(it & 3) * 0.01f;
+        size_t last = histLen - 1, left = 0, right = 0;
+        zBuf[0] = 0;
+        for (size_t k = 1; k < histLen; ++k) {
+            size_t z = 0;
+            if (k <= right) {
+                size_t m = zBuf[k - left], rem = right - k + 1;
+                z = m < rem ? m : rem;
+            }
+            while (k + z < histLen && hist[last - z] == hist[last - k - z]) ++z;
+            zBuf[k] = (uint32_t)z;
+            if (k + z > right + 1) { left = k; right = k + z - 1; }
+        }
+        for (size_t k = 1; k < histLen; ++k) {
+            if (zBuf[k] >= 2) {
+                uint32_t tid = hist[histLen - k];
+                if (tid < vocab && tid != 10 && tid != 13)
+                    logits[tid] -= 0.8f * powf(1.75f, (float)(zBuf[k] - 2));
+            }
+        }
+        acc += logits[20] + logits[24];
+    }
+    uint64_t dt = now_ns() - t0;
+    printf("dry_z_penalty %llu %zu %lld\n", (unsigned long long)dt, iters, (long long)(acc * 10.0f));
+    free(logits); free(hist); free(zBuf);
+}
+
 int main(void) {
     bench_q4_dot();
     bench_q8_matvec();
     bench_smollm2_block();
     bench_hf_transformer_decode();
+    bench_q4_k_matvec();
+    bench_mlx4_matvec();
+    bench_kivi4_dot();
+    bench_dry_penalty();
     return 0;
 }
