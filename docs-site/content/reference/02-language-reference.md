@@ -122,6 +122,7 @@ Computed properties are members without storage: `var area: f32 { self.width * s
 | `Atomic<T>` (`al.std.concurrency.atomic`) | Hardware atomic load, store, fetch-add, compare-exchange |
 | `ConstantTime` (`al.std.crypto.constant_time`) | Side-channel-free select, compare, wipe, and `barrier` zeroization |
 | `ObjCRuntime`, `ObjCObject`, `AutoreleaseScope` (`al.std.platform.objc`) | Image- & signature-verified Apple Objective-C bridge (folded out on Linux) |
-| `expect`, `require` (`al.std.testing.expect`) | Built-in test assertions with source diagnostics |
+| `expect`, `require`, `PbtGen`, `PbtShrink`, `PbtReplay`, `PbtBudget` (`al.std.testing.{expect,pbt}`) | Built-in test assertions, deterministic seeded property generators/shrinkers, replay tokens, and zero-alloc resource budgets |
+| `DiffGraph` (`al.std.formal.diff_graph`) | Overflow-checked difference-constraint solver (`x_v - x_u <= c`) and `O(|witness|)` Farkas witness checker (`41/41` Z3 5.3.1 verified) |
 
 See also: [The al Book](/book/01-get-started/) and [Standard Library API Reference](/api/).

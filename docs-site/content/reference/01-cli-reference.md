@@ -35,8 +35,12 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `al leaks` | `al leaks [--auto] <file_or_dir>` | Static leak & ownership-escape analyzer (`std/diagnostics/arcleak.al`) |
 | `al search` | `al search [--query <pat>] <file_or_dir>` | Fast AST/symbol search across `.al` sources (`std/tools/search.al`) |
 | `al doc` | `al doc [--auto] [--check\|--verify\|--sync\|--sync-check] <file_or_dir> [-o <out.md>]` | Extracts public API docs (`--check`), verifies fenced/HTML `al` code blocks (`--verify`), and syncs `<!-- al:snippet ... -->` blocks (`--sync`, `--sync-check`) |
-| `al audit` | `al audit [--auto] [--strict-ct] [--export-smt] [--boundaries [--json]] <file_or_dir>` | Runs security, constant-time, and FFI/trust-boundary audit checks |
+| `al audit` | `al audit [--auto] [--strict-ct] [--export-smt] [--boundaries [--json]] [--caps al.toml] <file_or_dir>` | Runs security, constant-time, FFI/trust-boundary, and `al.toml` `[capabilities]`/`ffi_symbols` audits |
 | `al bindgen` | `al bindgen [--c-header\|--python] <file.al> [-o <out>]` | Generates C header (`.h`) or Python `ctypes` bindings for `@export("C")` functions |
+| `al profile` | `al profile [--prove\|--static] [--auto] <file\|bin>` | Reports DiffGraph/bounds proof discharge per function (`--prove`) or static binary/code cost (`--static`) |
+| `al map` | `al map [--sig] [--deps] [--auto] <file_or_dir>` | Emits compact module/signature outline and dependency graph for rapid codebase navigation |
+| `al show` | `al show [--callers] [--auto] <symbol> <file_or_dir>` | Inspects a symbol's declaration, signature, and call sites across the workspace |
+| `al guide` | `al guide [overview\|prove\|perf\|ffi\|caps\|list]` | Prints concise offline language, verification, performance, FFI, and capability guides |
 | `al coverage` | `al coverage [--auto] <file_or_dir>` | Reports function, spec, and test coverage across modules |
 | `al obligations` | `al obligations [--auto] <file_or_dir>` | Inventories `requires`, `ensures`, `invariant`, and `axiom` formal obligations |
 | `al cert-ct` | `al cert-ct <object.o>` | Post-RA machine-code constant-time certification on compiled ARM64/x86-64 objects |
@@ -82,7 +86,11 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `--doc` | `test` | Executes ` ```al ` doc-comment examples and type-checks ` ```al no-run ` blocks |
 | `--timeout <ms>` | `test` | Sets per-test execution timeout in milliseconds |
 | `--check-leaks` | `test` | Checks for unfreed arenas/allocations after test execution |
-| `--strict-ct` / `--export-smt` / `--boundaries [--json]` | `audit` | Enforces strict constant-time checks, exports SMT obligations, or audits FFI/unsafe boundaries |
+| `--seed <N>` | `test` | Sets the deterministic PRNG seed for property-based test replay |
+| `--strict-ct` / `--export-smt` / `--boundaries [--json]` / `--caps <al.toml>` | `audit` | Enforces strict constant-time checks, exports SMT obligations, audits FFI/unsafe boundaries, or validates `al.toml` `[capabilities]`/`ffi_symbols` |
+| `--prove` / `--static` | `profile` | Inspects per-function proof/bounds-elision rates (`--prove`) or static binary/source cost (`--static`) |
+| `--sig` / `--deps` / `--callers` | `map`, `show` | Displays public signatures (`--sig`), module dependencies (`--deps`), or symbol callers (`--callers`) |
+| `--self-profile` | `check`, `verify`, `build` | Prints per-phase compiler latency breakdown (lex, parse, sema, verify, emit, link) |
 | `--verify` | `doc` | Compiles, verifies, and executes every ` ```al ` block in `.md`, `.html`, or `.al` files |
 | `--sync` / `--sync-check` | `doc` | Updates (`--sync`) or CI-checks (`--sync-check`) `<!-- al:snippet path[#region] -->` blocks against compiled `.al` sources |
 | `--single-thread` | `build`, `check`, `verify`, `test` | Disables parallel module compilation workers |

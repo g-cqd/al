@@ -77,3 +77,19 @@ Identical algorithms and SplitMix64 seed (`0x123456789ABCDEF0`) across all 4 wor
 5. **P30-5 — Package Manifest Sandboxing (`al.toml` `[capabilities]` & `ffi_symbols`):** Enforce declared OS/IO/unsafe capability ceilings and explicit FFI symbol allowlists at `al check` / `al build` / `al audit --boundaries` time.
 6. **P30-6 — Deterministic Seeded Property-Based Testing:** Built-in deterministic SplitMix64 PBT generators and counterexample shrinking in `std/testing/` + `al test`.
 7. **P30-7 — Reproducible 8-Language Benchmark & Executable Docs:** Maintain `Benchmarks/cross_lang/bench.blood` in `run_cross_lang.py` (optional when `blood` is installed) and back every new Phase 30 feature with compiled, tested `docs/snippets/` examples checked by `al doc --sync-check` and `al doc --verify`.
+
+---
+
+## 5. Post-Phase 30 Live Results (`8de5b6c8`, J-041 — ALL `6/6` Blood-Parity Gates `GREEN-DONE`)
+
+Verified live via `bash scripts/test_blood_parity_phase30.sh "$PWD/build/al" --strict` (**`8/8` mandatory PASS, `6/6` Blood-parity gates `GREEN-DONE / 0 RED-TODO`**):
+
+| Metric | Pre-Phase 30 `al` | `blood v0.0.19` | Post-Phase 30 `al` (`8de5b6c8`) | Verified Impact |
+| --- | ---: | ---: | ---: | --- |
+| **Time-Series Binary Search (`TS`, 2M queries)** | 108.40 ms | 106.64 ms | **98.84 ms** *(live re-run: `98.88 ms`)* | **Beats Blood by `+7.9%`** & matches/beats C (`99.45 ms`); `queryTimestamps` **`3/3` loop-proved**, `19_bsearch_diff_graph.al` 7-insn branchless ARM64 loop (`0` bounds traps) |
+| **192-file Self-Host `-O3` Build** | 11.8 s *(workers stripped)* | — | **1.55 s** (`workers=3/3`) | **`7.6×` faster** via `-export_dynamic` parallel revival (`alPureShardWorker`, `alPureFeWorker`, `alPureLlvmPreloadWorker`) |
+| **Warm No-Edit Cache Seal** | 95.7 ms | 5.0 ms | **14 ms** | **`6.8×` faster** (content-addressed cache restored; anti-`-dead_strip` guard locked in `test_inc_cache_soundness.sh`) |
+| **Multi-File Verify Latency** | 108 ms | — | **46 ms** | **`2.35×` faster** |
+| **DiffGraph Oracle (`std/formal/diff_graph.al`)** | — | Relational prover | **`41/41` Z3 5.3.1 PASS** | `18/18` SAT/UNSAT + `10/10` bounds + `3/3` signed overflow fail-closed + `10/10` forged Farkas rejected |
+| **Agent, Profile, Caps & PBT Tooling (`B3–B6`)** | — | `profile`/`map`/`show`/`guide`/caps/PBT | **ALL `6/6` `GREEN-DONE`** | `al profile --prove/--static`, `al map --sig/--deps`, `al show --callers`, `al guide`, `--self-profile`, `al audit --caps al.toml` + `al pkg check`, `al test --seed N` + `std.testing.pbt` (`docs/snippets/phase30_blood_features.al`) |
+
