@@ -5,6 +5,8 @@
 /// ```
 proven mod al.std.http.h2.h2_frames
 
+use al.std.core.ops
+use al.std.core.protocols
 use al.std.http.h2.h2
 
 /// RFC 9113 §7 HTTP/2 error codes (`proven`).
@@ -40,10 +42,12 @@ pub struct HTTP2ErrorCode: Sendable {
 }
 
 /// RFC 9113 §6 frame flags (`proven`).
-@derive(OptionSet)
-pub struct HTTP2Flags: Sendable {
-    /// Raw bitmask value for `@derive(OptionSet)` (`isEmpty`, `contains`, `union`, `intersection`).
+/// `OptionSet`, `Equatable`, and `Hashable` are compiler-synthesized directly from protocol conformance.
+pub struct HTTP2Flags: OptionSet, Equatable, Hashable, Sendable {
+    /// Raw bitmask value for synthesized `OptionSet` algebra.
     pub let rawValue: u64
+    /// Empty frame flag set (`0`) supporting `.empty` dot-shorthand.
+    pub static let empty: HTTP2Flags = HTTP2Flags(rawValue: 0)
     /// `END_STREAM` (`0x01`): marks the last frame for the stream.
     pub static let endStream: u8 = 0x01
     /// `ACK` (`0x01`): acknowledges a `SETTINGS` or `PING` frame.
@@ -235,4 +239,9 @@ test "HTTP2FrameEncoder encodes preface, SETTINGS, PING, WINDOW_UPDATE, RST_STRE
     expect(gLen == 17)
     expect(HTTP2FrameEncoder.readBe31(buf, at: 9) == 7)
     expect(buf[16] == 0x0b)
+    let fEnd = HTTP2Flags(rawValue: HTTP2Flags.endStream as u64)
+    let fHdr = HTTP2Flags(rawValue: HTTP2Flags.endHeaders as u64)
+    let fBoth: HTTP2Flags = fEnd.union(fHdr)
+    let fEmpty = HTTP2Flags(rawValue: 0)
+    expect(fEmpty.isEmpty() && fBoth.contains(fEnd) && fBoth.intersection(fHdr) == fHdr)
 }

@@ -8,9 +8,11 @@
 /// ```
 proven mod al.std.process.types
 
-/// Subprocess execution error categories.
-@derive(CaseIterable)
-pub enum ProcessError: Equatable, Hashable, Sendable {
+use al.std.core.ops
+use al.std.core.protocols
+
+/// Subprocess execution error categories (`CaseIterable` & `RawRepresentable` synthesized from protocol conformance).
+pub enum ProcessError: CaseIterable, RawRepresentable, Equatable, Hashable, Sendable {
     case emptyExecutable
     case invalidArgument
     case pipeFailed
@@ -20,9 +22,8 @@ pub enum ProcessError: Equatable, Hashable, Sendable {
     case outputLimitExceeded
 }
 
-/// Environment inheritance policy for child processes.
-@derive(CaseIterable)
-pub enum EnvPolicy: Equatable, Hashable, Sendable {
+/// Environment inheritance policy for child processes (`CaseIterable` & `RawRepresentable` synthesized).
+pub enum EnvPolicy: CaseIterable, RawRepresentable, Equatable, Hashable, Sendable {
     /// Inherit minimal safe defaults (`PATH=/usr/bin:/bin`, `LC_ALL=C`).
     case minimal
     /// Empty environment (`envp = [NULL]`).
@@ -135,6 +136,9 @@ pub struct ProcessLimits: Equatable, Sendable {
     spec { effects no_alloc, no_recursion } {
         ProcessLimits.defaults()
     }
+
+    /// `true` iff a wall-clock timeout deadline is enabled (`timeoutMs > 0`).
+    pub var hasTimeout: bool { self.timeoutMs > 0 }
 
     /// Constructs bounded `ProcessLimits`, clamping all bounds fail-closed.
     pub static fun bounded(
@@ -261,8 +265,14 @@ suite "std.process.types — Proven Exit Decoding, Limits & Validation" {
         expect(grace == 10 && $grace)
         grace = 250
         expect(grace == 250 && !$grace)
+        let pe4: ProcessError = ProcessError.fromRawValue(4)
+        let peTo: ProcessError = .timedOut
+        let epMin: EnvPolicy = .minimal
+        let epClr: EnvPolicy = .cleared
         expect(ProcessError.caseCount() == 7 && EnvPolicy.caseCount() == 2)
-        expect(d.maxOutputBytes == stdLim.maxOutputBytes && d.timeoutMs == stdLim.timeoutMs)
+        expect(peTo.rawValue() == 4 && pe4.rawValue() == 4)
+        expect(epMin.rawValue() == 0 && epClr.rawValue() == 1)
+        expect(d.maxOutputBytes == stdLim.maxOutputBytes && d.timeoutMs == stdLim.timeoutMs && d.hasTimeout)
         expect(d.maxOutputBytes == 1_048_576 && d.timeoutMs == 30_000 && d.newProcessGroup)
         expect(low.maxOutputBytes == 64 && low.timeoutMs == 3_600_000 && low.killGraceMs == 10)
         expect(ProcessValidate.isValidEnvKey("PATH", len: 4))

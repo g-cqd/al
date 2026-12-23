@@ -14,12 +14,15 @@
 proven mod al.std.compiler.proof_opt
 
 use al.std.core.ops
+use al.std.core.protocols
 
 /// Bitmask flags for LLVM IR / TPDE / WASM arithmetic & metadata optimization capabilities.
-@derive(OptionSet)
-pub struct PcoArithFlags: Sendable {
-    /// Raw bitmask value for `@derive(OptionSet)` (`isEmpty`, `contains`, `union`, `intersection`).
+/// `OptionSet`, `Equatable`, and `Hashable` are compiler-synthesized directly from protocol conformance.
+pub struct PcoArithFlags: OptionSet, Equatable, Hashable, Sendable {
+    /// Raw bitmask value for synthesized `OptionSet` algebra.
     pub let rawValue: u64
+    /// Empty bitmask (`0`) supporting `.empty` dot-shorthand.
+    pub static let empty: PcoArithFlags = PcoArithFlags(rawValue: 0)
     /// No proof-carrying UB flags authorized (`0`).
     pub static let none: u32 = 0
     /// `nuw` (no unsigned wrap) proven (`1`).
@@ -37,10 +40,12 @@ pub struct PcoArithFlags: Sendable {
 }
 
 /// Bitmask flags for LLVM function & `Span` attributes synthesized from `effects` + ownership.
-@derive(OptionSet)
-pub struct PcoEffectAttrs: Sendable {
-    /// Raw bitmask value for `@derive(OptionSet)` (`isEmpty`, `contains`, `union`, `intersection`).
+/// `OptionSet`, `Equatable`, and `Hashable` are compiler-synthesized directly from protocol conformance.
+pub struct PcoEffectAttrs: OptionSet, Equatable, Hashable, Sendable {
+    /// Raw bitmask value for synthesized `OptionSet` algebra.
     pub let rawValue: u64
+    /// Empty bitmask (`0`) supporting `.empty` dot-shorthand.
+    pub static let empty: PcoEffectAttrs = PcoEffectAttrs(rawValue: 0)
     /// `nounwind` (`1`).
     pub static let nounwind: u32 = 1
     /// `willreturn` (proven terminating / `no_recursion`) (`2`).
@@ -388,5 +393,14 @@ suite "al.std.compiler.proof_opt — PCO-1..PCO-10 & Pass-5 Adversarial Soundnes
         // Full u8 ([0, 255]) has no niche and fails closed to 2B tagged layout
         let fullU8: NicheLayout = ProofOpt.nicheSentinel(minVal: 0, maxVal: 255, bitWidth: 8)
         expect(!fullU8.hasNiche && fullU8.compactBytes == 2)
+        // Zero-@derive OptionSet synthesis on PcoArithFlags & PcoEffectAttrs
+        let fNuw = PcoArithFlags(rawValue: PcoArithFlags.nuw as u64)
+        let fNsw = PcoArithFlags(rawValue: PcoArithFlags.nsw as u64)
+        let fBoth: PcoArithFlags = fNuw.union(fNsw)
+        let fEmpty = PcoArithFlags(rawValue: 0)
+        expect(fEmpty.isEmpty() && fBoth.contains(fNuw) && fBoth.intersection(fNsw) == fNsw)
+        let ePure = PcoEffectAttrs(rawValue: PcoEffectAttrs.memoryNone as u64)
+        let eEmpty = PcoEffectAttrs(rawValue: 0)
+        expect(eEmpty.isEmpty() && ePure.contains(ePure))
     }
 }

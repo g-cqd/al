@@ -12,6 +12,8 @@
 proven mod al.std.encoding.json.schema
 
 use al.std.core.bytes
+use al.std.core.ops
+use al.std.core.protocols
 use al.std.core.tape
 use al.std.encoding.json.json
 use al.std.encoding.json.json_string
@@ -20,10 +22,13 @@ use al.std.encoding.json.patch
 use al.std.encoding.json.query
 
 /// Bitmask constants for JSON Schema `type` constraints (combine with `|` for union types).
-@derive(OptionSet)
-pub struct SchemaTypeMask: Sendable {
-    /// Raw bitmask value for `@derive(OptionSet)` (`isEmpty`, `contains`, `union`, `intersection`).
+/// `OptionSet` (`isEmpty`, `contains`, `union`, `intersection`), `Equatable`, and `Hashable`
+/// are compiler-synthesized directly from protocol conformance.
+pub struct SchemaTypeMask: OptionSet, Equatable, Hashable, Sendable {
+    /// Raw bitmask value for synthesized `OptionSet` algebra.
     pub let rawValue: u64
+    /// Empty bitmask (`0`) supporting `.empty` dot-shorthand.
+    pub static let empty: SchemaTypeMask = SchemaTypeMask(rawValue: 0)
     /// Matches JSON `null` (`1 << 0`).
     pub static let null: u32 = 1
     /// Matches JSON `true` / `false` (`1 << 1`).
@@ -234,6 +239,11 @@ test "JSONSchema validates type, string code-point length, exact number range, b
     expect(JSONSchema.checkRequired(doc, tape, object: 0, "role", &scratch))
     expect(!JSONSchema.checkRequired(doc, tape, object: 0, "missing", &scratch))
     expect(JSONSchema.checkScalarEnum(doc, tape, index: roleNode, enumDoc, enumTape, &scratch))
+    let mNum = SchemaTypeMask(rawValue: SchemaTypeMask.number as u64)
+    let mStr = SchemaTypeMask(rawValue: SchemaTypeMask.string as u64)
+    let mBoth: SchemaTypeMask = mNum.union(mStr)
+    let mEmpty = SchemaTypeMask(rawValue: 0)
+    expect(mEmpty.isEmpty() && mBoth.contains(mNum) && mBoth.intersection(mStr) == mStr)
 }
 
 test "JSONSchema rejects out-of-range numbers, string lengths, container bounds & unknown enum values" {

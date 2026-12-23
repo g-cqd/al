@@ -170,7 +170,7 @@ suite "al.std.core.niche_pack — Study 30 F2 Invariant Niche-Tag Compression (4
         expect(NichePackedU32.getOr(arr, index: 1, sentinel: sentinel, fallback: 77) == 77)
         expect(NichePackedU32.getOr(arr, index: 3, sentinel: sentinel, fallback: 77) == 3328)
 
-        // Verify BoundedModQ struct invariant + @derive(Equatable, Hashable) round-trip
+        // Verify BoundedModQ struct invariant + protocol-synthesized Equatable/Hashable round-trip
         var q = BoundedModQ(3300)
         q.addMod(50)
         let q2 = BoundedModQ(21)
