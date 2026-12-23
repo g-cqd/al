@@ -396,6 +396,67 @@ static void bench_vit_patch_attn(void) {
     printf("vit_patch_bidir_attn %llu %zu %lld\n", (unsigned long long)dt, iters, (long long)(acc * 100.0f));
 }
 
+static const float kIq4Nl[16] = {
+    -127.0f, -104.0f, -83.0f, -65.0f, -49.0f, -35.0f, -22.0f, -10.0f,
+       1.0f,   13.0f,  25.0f,  38.0f,  53.0f,  69.0f,  89.0f, 113.0f
+};
+
+static inline float f16_to_f32_ext(uint16_t h) {
+    __fp16 v;
+    memcpy(&v, &h, 2);
+    return (float)v;
+}
+
+static float dot_iq4_xs(const uint8_t *restrict src, const float *restrict x, size_t blocks) {
+    float acc = 0.0f;
+    for (size_t blk = 0; blk < blocks; ++blk) {
+        const uint8_t *b = src + blk * 136;
+        float d = f16_to_f32_ext((uint16_t)b[0] | ((uint16_t)b[1] << 8));
+        uint32_t hiSc = (uint32_t)b[2] | ((uint32_t)b[3] << 8);
+        for (size_t grp = 0; grp < 8; ++grp) {
+            uint8_t ps = b[4 + (grp >> 1)];
+            uint32_t lo = (ps >> ((grp & 1) * 4)) & 0x0F;
+            int level = (int)(lo | (((hiSc >> (grp * 2)) & 3) << 4)) - 32;
+            float scale = d * (float)level;
+            const uint8_t *q = b + 8 + grp * 16;
+            const float *xp = x + blk * 256 + grp * 32;
+            float s = 0.0f;
+            for (size_t j = 0; j < 16; ++j) {
+                uint8_t p = q[j];
+                s = fmaf(kIq4Nl[p & 0x0F], xp[j], s);
+                s = fmaf(kIq4Nl[p >> 4], xp[16 + j], s);
+            }
+            acc = fmaf(scale, s, acc);
+        }
+    }
+    return acc;
+}
+
+static void bench_iq4_xs_matvec(void) {
+    const size_t rows = 256, bpr = 4, cols = bpr * 256, total = rows * bpr;
+    uint8_t *w = (uint8_t *)malloc(total * 136);
+    float *x = (float *)malloc(cols * sizeof(float));
+    float *out = (float *)malloc(rows * sizeof(float));
+    for (size_t b = 0; b < total; ++b) {
+        w[b * 136] = 0x00; w[b * 136 + 1] = 0x34; w[b * 136 + 2] = 0xAA; w[b * 136 + 3] = 0xAA;
+        for (size_t s = 0; s < 4; ++s) w[b * 136 + 4 + s] = (uint8_t)((b + s * 3) & 0xFF);
+        for (size_t j = 0; j < 128; ++j) w[b * 136 + 8 + j] = (uint8_t)((b * 19 + j * 7) & 0xFF);
+    }
+    for (size_t i = 0; i < cols; ++i) x[i] = (float)((int)(i % 13) - 6) * 0.125f;
+    for (size_t r = 0; r < rows; ++r) out[r] = dot_iq4_xs(w + r * bpr * 136, x, bpr);
+    const size_t iters = 200;
+    uint64_t t0 = now_ns();
+    float acc = 0.0f;
+    for (size_t it = 0; it < iters; ++it) {
+        x[it & 255] += 0.0001f;
+        for (size_t r = 0; r < rows; ++r) out[r] = dot_iq4_xs(w + r * bpr * 136, x, bpr);
+        acc += out[0] + out[rows - 1];
+    }
+    uint64_t dt = now_ns() - t0;
+    printf("iq4_xs_matvec %llu %zu %lld\n", (unsigned long long)dt, iters, (long long)(acc * 10.0f));
+    free(w); free(x); free(out);
+}
+
 int main(void) {
     bench_flash_attn_online();
     bench_turboquant_rabitq();
@@ -404,5 +465,6 @@ int main(void) {
     bench_embed_topk();
     bench_sparse24_gemv();
     bench_vit_patch_attn();
+    bench_iq4_xs_matvec();
     return 0;
 }

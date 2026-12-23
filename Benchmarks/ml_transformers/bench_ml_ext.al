@@ -11,6 +11,7 @@ use al.std.ml.constrained_decode
 use al.std.ml.embeddings
 use al.std.ml.flash_attention
 use al.std.ml.hf_config
+use al.std.ml.iquant
 use al.std.ml.sparse24
 use al.std.ml.speculative
 use al.std.ml.transformer
@@ -278,6 +279,43 @@ fun benchVitPatchAndAttn() {
     printMetric("vit_patch_bidir_attn", ns: dt, iters: iters as u64, checkInt: (acc * 100.0) as i64)
 }
 
+fun benchIq4XsMatVec() {
+    let rows: usize = 256
+    let bpr: usize = 4
+    let cols: usize = bpr *% 256
+    let totalBlocks: usize = rows *% bpr
+    var w = Span<u8>(heap: totalBlocks *% 136)
+    for b in 0..totalBlocks {
+        let off: usize = b *% 136
+        w[off] = 0x00
+        w[off +% 1] = 0x34
+        w[off +% 2] = 0xAA
+        w[off +% 3] = 0xAA
+        for s in 0..4 {
+            w[off +% 4 +% s] = ((b +% s *% 3) & 0xFF) as u8
+        }
+        for j in 0..128 {
+            w[off +% 8 +% j] = ((b *% 19 +% j *% 7) & 0xFF) as u8
+        }
+    }
+    var x = Span<f32>(heap: cols)
+    for i in 0..cols {
+        x[i] = (((i % 13) as i32) - 6) as f32 * 0.125
+    }
+    var out = Span<f32>(heap: rows)
+    let _w: bool = IQuant.matVecIq4Xs(w, wByteOffset: 0, x, rows: rows, blocksPerRow: bpr, &out)
+    let iters: usize = 200
+    let t0: u64 = BenchClock.nowNanoseconds()
+    var acc: f32 = 0.0
+    for it in 0..iters {
+        x[it & 255] = x[it & 255] + 0.0001
+        let _ok: bool = IQuant.matVecIq4Xs(w, wByteOffset: 0, x, rows: rows, blocksPerRow: bpr, &out)
+        acc += out[0] + out[rows -% 1]
+    }
+    let dt: u64 = BenchClock.nowNanoseconds() -% t0
+    printMetric("iq4_xs_matvec", ns: dt, iters: iters as u64, checkInt: (acc * 10.0) as i64)
+}
+
 pub fun main() -> i32 {
     benchFlashAttentionOnline()
     benchTurboQuantRabitq()
@@ -286,5 +324,6 @@ pub fun main() -> i32 {
     benchEmbeddingsTopK()
     benchSparse24Gemv()
     benchVitPatchAndAttn()
+    benchIq4XsMatVec()
     0
 }

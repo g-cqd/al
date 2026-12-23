@@ -1,8 +1,8 @@
 /// Open-world formally verified ML & Hugging Face Transformer standard library (`std/ml`).
 ///
 /// Re-exports verified low-precision floating-point codecs (`f16`, `bf16`, OCP `fp8`), GGML/KIVI/TurboQuant
-/// block geometry & `FloatFtzSpec`, byte-offset dequantizers (`Q4_0`/`Q4_1`/`Q8_0`/`Q4_K`/`Q6_K`/MLX-4) &
-/// multi-target SIMD dot products, KIVI-4/KIVI-2 mean-centered KV-cache codecs, TurboQuant + Extended RaBitQ
+/// block geometry & `FloatFtzSpec`, byte-offset dequantizers (`Q4_0`/`Q4_1`/`Q8_0`/`Q4_K`/`Q6_K`/MLX-4/`IQ4_NL`/`IQ4_XS`)
+/// & multi-target SIMD dot products, KIVI-4/KIVI-2 mean-centered KV-cache codecs, TurboQuant + Extended RaBitQ
 /// orthogonal FWHT 4-bit codec, 2:4 structured sparsity (`Sparse24`), zero-copy GGUF/Safetensors validators,
 /// fail-closed sampling (`argmax`, Top-K, Min-P, DRY Z-algorithm, temperature), lossless speculative sampling
 /// & draft-tree masks, JSON grammar constrained decoding & `<think>` reasoning splitter, deterministic NN ops,
@@ -10,13 +10,14 @@
 /// text/multimodal embeddings & Top-K ANN retrieval, ViT/SigLIP/Qwen2-VL vision patch & 2x2 merge primitives,
 /// Hugging Face `config.json` & Safetensors metadata parser, full GQA Transformer decoder with KV cache,
 /// BPE tokenizer + chat templates, Qwen3.5/Mixtral MoE Top-K router, Gated DeltaNet linear-attention
-/// recurrence, and SGLang Radix-Tree KV prefix cache.
+/// recurrence, SGLang Radix-Tree KV prefix cache, and live Apple Silicon Metal GPU ML kernels (`AL-SEC-05`).
 proven mod al.std.ml
 
 pub use al.std.ml.quant_types
 pub use al.std.ml.low_prec_fp
 pub use al.std.ml.dequant
 pub use al.std.ml.k_quant
+pub use al.std.ml.iquant
 pub use al.std.ml.kv_quant
 pub use al.std.ml.turboquant
 pub use al.std.ml.sparse24
@@ -36,3 +37,4 @@ pub use al.std.ml.hf_tokenizer
 pub use al.std.ml.moe_router
 pub use al.std.ml.gated_deltanet
 pub use al.std.ml.radix_prefix
+pub use al.std.ml.metal_ml

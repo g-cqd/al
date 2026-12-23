@@ -473,6 +473,69 @@ func benchVitPatchAttn() {
     print("vit_patch_bidir_attn \(dt) \(iters) \(Int64(acc * 100.0))")
 }
 
+let kIq4Nl: [Float] = [
+    -127.0, -104.0, -83.0, -65.0, -49.0, -35.0, -22.0, -10.0,
+       1.0,   13.0,  25.0,  38.0,  53.0,  69.0,  89.0, 113.0
+]
+
+func dotIq4Xs(_ src: UnsafePointer<UInt8>, _ x: UnsafePointer<Float>, _ lut: UnsafePointer<Float>, blocks: Int) -> Float {
+    var acc: Float = 0.0
+    for blk in 0 ..< blocks {
+        let b = src.advanced(by: blk &* 136)
+        let d = Float(Float16(bitPattern: UInt16(b[0]) | (UInt16(b[1]) << 8)))
+        let hiSc = Int(UInt16(b[2]) | (UInt16(b[3]) << 8))
+        for grp in 0 ..< 8 {
+            let ps = b[4 &+ (grp >> 1)]
+            let lo = Int((ps >> ((grp & 1) &* 4)) & 0x0F)
+            let level = (lo | (((hiSc >> (grp &* 2)) & 3) << 4)) &- 32
+            let scale = d * Float(level)
+            let q = b.advanced(by: 8 &+ grp &* 16)
+            let xp = x.advanced(by: blk &* 256 &+ grp &* 32)
+            var s: Float = 0.0
+            for j in 0 ..< 16 {
+                let p = Int(q[j])
+                s = s.addingProduct(lut[p & 0x0F], xp[j])
+                s = s.addingProduct(lut[p >> 4], xp[16 &+ j])
+            }
+            acc = acc.addingProduct(scale, s)
+        }
+    }
+    return acc
+}
+
+func benchIq4XsMatVec() {
+    let rows = 256, bpr = 4, cols = bpr * 256, total = rows * bpr
+    var w = ContiguousArray<UInt8>(repeating: 0, count: total * 136)
+    var x = ContiguousArray<Float>(repeating: 0, count: cols)
+    var out = ContiguousArray<Float>(repeating: 0, count: rows)
+    for b in 0 ..< total {
+        w[b * 136] = 0x00; w[b * 136 + 1] = 0x34; w[b * 136 + 2] = 0xAA; w[b * 136 + 3] = 0xAA
+        for s in 0 ..< 4 { w[b * 136 + 4 + s] = UInt8((b + s * 3) & 0xFF) }
+        for j in 0 ..< 128 { w[b * 136 + 8 + j] = UInt8((b * 19 + j * 7) & 0xFF) }
+    }
+    for i in 0 ..< cols { x[i] = Float((i % 13) - 6) * 0.125 }
+    let iters = 200
+    w.withUnsafeBufferPointer { wb in
+        x.withUnsafeMutableBufferPointer { xb in
+            out.withUnsafeMutableBufferPointer { ob in
+                kIq4Nl.withUnsafeBufferPointer { lb in
+                    let wp = wb.baseAddress!, xp = xb.baseAddress!, op = ob.baseAddress!, lp = lb.baseAddress!
+                    for r in 0 ..< rows { op[r] = dotIq4Xs(wp.advanced(by: r * bpr * 136), xp, lp, blocks: bpr) }
+                    let t0 = nowNs()
+                    var acc: Float = 0.0
+                    for it in 0 ..< iters {
+                        xp[it & 255] += 0.0001
+                        for r in 0 ..< rows { op[r] = dotIq4Xs(wp.advanced(by: r * bpr * 136), xp, lp, blocks: bpr) }
+                        acc += op[0] + op[rows - 1]
+                    }
+                    let dt = nowNs() &- t0
+                    print("iq4_xs_matvec \(dt) \(iters) \(Int64(acc * 10.0))")
+                }
+            }
+        }
+    }
+}
+
 benchFlashAttnOnline()
 benchTurboQuantRabitq()
 benchSpeculativeVerify()
@@ -480,3 +543,4 @@ benchJsonGrammarMask()
 benchEmbedTopK()
 benchSparse24Gemv()
 benchVitPatchAttn()
+benchIq4XsMatVec()
