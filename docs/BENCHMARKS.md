@@ -55,6 +55,8 @@ Measured on Apple Silicon (`-O3`, median across repeated runs via `./Benchmarks/
 | Constant-time `ct_eq` (16 MiB x 32) | **29.42 GB/s** (NEON + `CSDB`) | 28.60 GB/s (`arm_neon.h`) / 3.16 GB/s (scalar) | 12.92 GB/s (`unsafe` NEON) / 1.40 GB/s (scalar) |
 | Branchless `clamp` + `midpoint` (40M ops) | **1,469.7 Mops/s** | 1,467.7 Mops/s | 1,078.0 Mops/s |
 | `SHA256.hashSimd` / `ChaCha20.xorStreamSimd` | **1.97 GB/s** / **1.88 GB/s** | — | — |
+| `iq4_xs_tbl_sdot_matvec` (256×1024, `proven mod`, `19165533`) | **13.30 μs** (`tbl.16b` + `sdot.4s`, 0 inner traps) | 84.26 μs (**`6.34×` faster**) | Swift 6.4: 81.63 μs (**`6.14×` faster**) |
+| `q4_q8_tbl_sdot_matvec` (256×1024, `proven mod`, `19165533`) | **15.77 μs** (exact chk `106060`) | 26.88 μs (**`1.70×` faster**) | Swift 6.4: 25.93 μs (**`1.64×` faster**) |
 | `Deque<u64>` push + pop | **1,889 M ops/s** | — | — |
 | `VerifiedView` O(1) `readU64` (`proven`) | **603 M ops/s** | — | — |
 | `BitSet256` insert/remove + `popcnt`/`ctz` | **557 M ops/s** | — | — |
