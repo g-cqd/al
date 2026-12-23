@@ -1,6 +1,6 @@
 # Cross-Language Real-World Systems Benchmarks
 
-Single-file, zero-dependency implementations of 4 real-world systems workloads across **7 compiled languages**:
+Single-file, zero-dependency implementations of 4 real-world systems workloads across **7 core compiled languages (+ optional Blood)**:
 
 - **`al`** (`bench.al`, `proven mod`, 100% safe `Span<T>` loops, `build/al build -O3 --auto`)
 - **C** (`bench.c`, `clang -O3 -mcpu=native` / `-march=native`)
@@ -9,6 +9,7 @@ Single-file, zero-dependency implementations of 4 real-world systems workloads a
 - **Go** (`bench.go`, `go build`)
 - **Zig** (`bench.zig`, `zig build-exe -OReleaseFast -mcpu=native`)
 - **Swift** (`bench.swift`, `swiftc -O -whole-module-optimization`)
+- **Blood** *(optional)* (`bench.blood`, `blood build --release --opt 3`, auto-detected when `blood` is on `PATH` or `BLOOD_BIN` is set; gracefully skipped otherwise)
 
 ## Workloads
 

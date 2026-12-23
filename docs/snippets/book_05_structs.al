@@ -37,11 +37,11 @@ pub linear struct OwnedBuffer {
 
 // al:region byte_cursor
 pub local struct ByteCursor {
-    pub let count: usize
+    pub let data: Span<u8>
     pub var offset: usize
 
     pub fun remaining() -> usize {
-        self.offset <= self.count ? (self.count - self.offset) : 0
+        self.offset <= self.data.count ? (self.data.count - self.offset) : 0
     }
 }
 // al:endregion byte_cursor
@@ -87,8 +87,9 @@ test "structs, linear, local, enums, and generics work cleanly" {
     let buf: OwnedBuffer = OwnedBuffer(capacity: 32)
     expect(buf.capacity == 32)
     buf.release()
-    let cursor: ByteCursor = ByteCursor(count: 4, offset: 1)
-    expect(cursor.remaining() == 3)
+    let rawData: Span<u8> = b"abcd"
+    let cursor: ByteCursor = ByteCursor(data: rawData, offset: 1)
+    expect(cursor.remaining() == 3 && cursor.data[1] == 'b')
     let eofTok: Token = .eof
     let intTok: Token = .integer(9)
     expect(eofTok.isEOF() && !intTok.isEOF())

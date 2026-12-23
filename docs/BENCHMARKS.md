@@ -6,7 +6,7 @@ All benchmarks in `al` are reproducible from source, driven by `al`'s pure-`al` 
 
 ## 1. Real-World Systems Workloads (`al` vs C, C++, Rust, Go, Zig, Swift)
 
-Source: [`Benchmarks/cross_lang/`](../Benchmarks/cross_lang/) (`bench.al`, `bench.c`, `bench.cpp`, `bench.rs`, `bench.go`, `bench.zig`, `bench.swift`, orchestrated by `run_cross_lang.py` + `al-bench cmd`).
+Source: [`Benchmarks/cross_lang/`](../Benchmarks/cross_lang/) (`bench.al`, `bench.c`, `bench.cpp`, `bench.rs`, `bench.go`, `bench.zig`, `bench.swift`, plus optional `bench.blood`, orchestrated by `run_cross_lang.py` + `al-bench cmd`). For the dedicated head-to-head benchmark and architectural comparison against `anomalyco/blood v0.0.19` (runtime, 270-LOC dev loop, 101-file workspace scaling, and Phase 30 adoption plan), see [Study 35](research/35-al-vs-blood-benchmark-and-architecture.md).
 
 Every language runs the exact same algorithm on the exact same in-memory dataset (SplitMix64 seed `0x123456789ABCDEF0`), with 1 warmup pass + 7 timed passes, per-iteration anti-LICM salt, and strict 64-bit checksum parity across all languages. `bench.al` is a `proven mod` using 100% safe `Span<T>` loops (`al lint`: 0 violations, `al verify --auto`: 0 errors).
 

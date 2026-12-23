@@ -1,0 +1,266 @@
+/// Cross-language real-world systems benchmark suite in Blood (`v0.0.19`).
+///
+/// Benchmarks the exact same 4 real-world systems kernels (HTTP log triage, JSON structural scan,
+/// streaming FNV-1a digest, time-series binary search) with identical SplitMix64-seeded datasets,
+/// 1 warmup + 7 timed runs, and 100% bit-exact 64-bit parity checksums.
+namespace cross_bench;
+
+const LOG_BYTES: u64 = 33554432u64;
+const JSON_BYTES: u64 = 16777216u64;
+const TS_COUNT: u64 = 262144u64;
+const QUERY_COUNT: u64 = 2000000u64;
+
+@overflow(wrap)
+fn splitmix64(mut state: u64) -> u64 {
+    state = state + 0x9E3779B97F4A7C15u64;
+    let z: u64 = state;
+    z = (z ^ (z >> 30u64)) * 0xBF58476D1CE4E5B9u64;
+    z = (z ^ (z >> 27u64)) * 0x94D049BB133111EBu64;
+    z ^ (z >> 31u64)
+}
+
+@overflow(wrap)
+fn scan_logs(buf: [u8], salt: u64) -> u64 {
+    let n: u64 = buf.len();
+    let lines: u64 = 0u64;
+    let err5xx: u64 = 0u64;
+    let acc: u64 = salt;
+    let i: u64 = 0u64;
+    while i < n {
+        let b: u8 = buf[i];
+        if b == 10u8 {
+            lines = lines + 1u64;
+            acc = acc + i;
+        } else if b == 53u8 && i > 0u64 && i + 2u64 < n && buf[i - 1u64] == 32u8 {
+            let d1: u8 = buf[i + 1u64];
+            let d2: u8 = buf[i + 2u64];
+            if d1 >= 48u8 && d1 <= 57u8 && d2 >= 48u8 && d2 <= 57u8 {
+                err5xx = err5xx + 1u64;
+                acc = acc ^ i;
+            }
+        }
+        i = i + 1u64;
+    }
+    (lines << 32u64) ^ (err5xx << 16u64) ^ (acc & 0xFFFFFFFFu64)
+}
+
+@overflow(wrap)
+fn scan_json(buf: [u8], salt: u64) -> u64 {
+    let n: u64 = buf.len();
+    let in_str: bool = false;
+    let esc: bool = false;
+    let structural: u64 = 0u64;
+    let strings: u64 = 0u64;
+    let pos_hash: u64 = salt;
+    let i: u64 = 0u64;
+    while i < n {
+        let b: u8 = buf[i];
+        if in_str {
+            if esc {
+                esc = false;
+            } else if b == 92u8 {
+                esc = true;
+            } else if b == 34u8 {
+                in_str = false;
+                strings = strings + 1u64;
+            }
+        } else if b == 34u8 {
+            in_str = true;
+        } else if b == 123u8 || b == 125u8 || b == 91u8 || b == 93u8 || b == 58u8 || b == 44u8 {
+            structural = structural + 1u64;
+            pos_hash = (pos_hash * 31u64) + i + b.to_u64();
+        }
+        i = i + 1u64;
+    }
+    (structural << 32u64) ^ (strings << 16u64) ^ (pos_hash & 0xFFFFFFFFu64)
+}
+
+@overflow(wrap)
+fn fnv1a64(buf: [u8], salt: u64) -> u64 {
+    let n: u64 = buf.len();
+    let h: u64 = 0xCBF29CE484222325u64 ^ salt;
+    let i: u64 = 0u64;
+    while i < n {
+        h = (h ^ buf[i].to_u64()) * 0x00000100000001B3u64;
+        i = i + 1u64;
+    }
+    h
+}
+
+@overflow(wrap)
+fn query_timestamps(ts: [u64], queries: [u64], salt: u64) -> u64 {
+    let n: u64 = ts.len();
+    let qn: u64 = queries.len();
+    if n == 0u64 {
+        return 0u64;
+    }
+    let acc: u64 = salt;
+    let q: u64 = 0u64;
+    while q < qn {
+        let target: u64 = queries[q];
+        let lo: u64 = 0u64;
+        let hi: u64 = n;
+        while lo < hi {
+            let mid: u64 = lo + ((hi - lo) >> 1u64);
+            if ts[mid] < target {
+                lo = mid + 1u64;
+            } else {
+                hi = mid;
+            }
+        }
+        let idx: u64 = if lo < n { lo } else { n - 1u64 };
+        acc = (acc * 1315423911u64) ^ (ts[idx] - target);
+        q = q + 1u64;
+    }
+    acc
+}
+
+fn median7(mut s: Vec<u64>) -> u64 {
+    s.sort();
+    s[3u64]
+}
+
+fn build_logs() -> Vec<u8> {
+    let tmpl: str = "GET /api/v1/items/000000000000 HTTP/1.1 200 0000000000000001420\n";
+    let b = std.bytes.Bytes.with_capacity(LOG_BYTES);
+    let rows: u64 = LOG_BYTES >> 6u64;
+    let r: u64 = 0u64;
+    while r < rows {
+        let k: u64 = 0u64;
+        while k < 64u64 {
+            let ch: u8 = tmpl.byte(k);
+            if k == 29u64 {
+                ch = (48u64 + (r & 7u64)).to_u8();
+            } else if (r % 17u64) == 0u64 {
+                if k == 40u64 {
+                    ch = 53u8;
+                } else if k == 41u64 {
+                    ch = 48u8;
+                } else if k == 42u64 {
+                    ch = 51u8;
+                }
+            }
+            b.push_byte(ch);
+            k = k + 1u64;
+        }
+        r = r + 1u64;
+    }
+    std.bytes.Bytes.into_vec(move b)
+}
+
+fn build_json() -> Vec<u8> {
+    let tmpl: str = "{\"id\":100001,\"ok\":true,\"msg\":\"hi \\\"ok\\\"!\",\"n\":[1,2,3,4,5,6,7]},\n";
+    let b = std.bytes.Bytes.with_capacity(JSON_BYTES);
+    let rows: u64 = JSON_BYTES >> 6u64;
+    let r: u64 = 0u64;
+    while r < rows {
+        let k: u64 = 0u64;
+        while k < 64u64 {
+            let ch: u8 = tmpl.byte(k);
+            if k == 11u64 {
+                ch = (48u64 + (r & 7u64)).to_u8();
+            }
+            b.push_byte(ch);
+            k = k + 1u64;
+        }
+        r = r + 1u64;
+    }
+    std.bytes.Bytes.into_vec(move b)
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        let log_buf = build_logs();
+        let json_buf = build_json();
+
+        let ts = Vec.with_capacity<u64>(TS_COUNT);
+        let st: u64 = 0x123456789ABCDEF0u64;
+        let prev: u64 = 1700000000000u64;
+        ts.push(move prev);
+        let i: u64 = 1u64;
+        while i < TS_COUNT {
+            let nxt: u64 = prev + 10u64 + (splitmix64(mut st) & 127u64);
+            prev = nxt;
+            ts.push(move nxt);
+            i = i + 1u64;
+        }
+
+        let min_t: u64 = ts[0u64];
+        let span: u64 = (ts[TS_COUNT - 1u64] - min_t) + 1u64;
+        let queries = Vec.with_capacity<u64>(QUERY_COUNT);
+        let q: u64 = 0u64;
+        while q < QUERY_COUNT {
+            let val: u64 = min_t + (splitmix64(mut st) % span);
+            queries.push(move val);
+            q = q + 1u64;
+        }
+
+        let out = std.bytes.Bytes.new();
+
+        let chk: u64 = scan_logs(log_buf, 99u64);
+        let s_log = Vec.with_capacity<u64>(7u64);
+        let r: u64 = 0u64;
+        while r < 7u64 {
+            let t = std.time.Timer.start();
+            chk = chk ^ scan_logs(log_buf, r);
+            let ns: u64 = t.elapsed_ns();
+            s_log.push(move ns);
+            r = r + 1u64;
+        }
+        out.push_str("LOG_NS=");
+        out.push_u64(median7(mut s_log));
+        out.push_str(" LOG_CHK=");
+        out.push_u64(chk);
+        out.push_byte(10u8);
+
+        chk = scan_json(json_buf, 99u64);
+        let s_json = Vec.with_capacity<u64>(7u64);
+        r = 0u64;
+        while r < 7u64 {
+            let t = std.time.Timer.start();
+            chk = chk ^ scan_json(json_buf, r);
+            let ns: u64 = t.elapsed_ns();
+            s_json.push(move ns);
+            r = r + 1u64;
+        }
+        out.push_str("JSON_NS=");
+        out.push_u64(median7(mut s_json));
+        out.push_str(" JSON_CHK=");
+        out.push_u64(chk);
+        out.push_byte(10u8);
+
+        chk = fnv1a64(log_buf, 99u64);
+        let s_hash = Vec.with_capacity<u64>(7u64);
+        r = 0u64;
+        while r < 7u64 {
+            let t = std.time.Timer.start();
+            chk = chk ^ fnv1a64(log_buf, r);
+            let ns: u64 = t.elapsed_ns();
+            s_hash.push(move ns);
+            r = r + 1u64;
+        }
+        out.push_str("HASH_NS=");
+        out.push_u64(median7(mut s_hash));
+        out.push_str(" HASH_CHK=");
+        out.push_u64(chk);
+        out.push_byte(10u8);
+
+        chk = query_timestamps(ts, queries, 99u64);
+        let s_ts = Vec.with_capacity<u64>(7u64);
+        r = 0u64;
+        while r < 7u64 {
+            let t = std.time.Timer.start();
+            chk = chk ^ query_timestamps(ts, queries, r);
+            let ns: u64 = t.elapsed_ns();
+            s_ts.push(move ns);
+            r = r + 1u64;
+        }
+        out.push_str("TS_NS=");
+        out.push_u64(median7(mut s_ts));
+        out.push_str(" TS_CHK=");
+        out.push_u64(chk);
+        out.push_byte(10u8);
+
+        let _ = try { std.sys.Stdio.write_out(out.view_of())? } catch { std.sys.IoError { .. } => () };
+    }
+}

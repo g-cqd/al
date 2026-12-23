@@ -61,16 +61,16 @@ pub linear struct OwnedBuffer {
 
 ## Scoped Views (`local struct`)
 
-Use `local struct` for non-escaping stack-bound handles and views (such as arena cursors or borrowed parsers) that must never escape the lexical scope that created them. The ownership checker statically rejects returning a `local struct` from a function or storing one inside a non-`local` struct. Construct them inline via memberwise initialization (`ByteCursor(count: 4, offset: 0)`):
+Use `local struct` for non-escaping stack-bound handles and views (such as arena cursors or borrowed parsers) that must never escape the lexical scope that created them. The ownership checker statically rejects returning a `local struct` from a function or storing one inside a non-`local` struct. Construct them inline via memberwise initialization (`ByteCursor(data: buf, offset: 0)`):
 
 <!-- al:snippet docs/snippets/book_05_structs.al#byte_cursor -->
 ```al
 pub local struct ByteCursor {
-    pub let count: usize
+    pub let data: Span<u8>
     pub var offset: usize
 
     pub fun remaining() -> usize {
-        self.offset <= self.count ? (self.count - self.offset) : 0
+        self.offset <= self.data.count ? (self.data.count - self.offset) : 0
     }
 }
 ```

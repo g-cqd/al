@@ -3,7 +3,7 @@
 Cross-language real-world systems benchmark runner powered by `al-bench` (`std/bench/cli.al`).
 
 1. Builds `build/al-bench` if missing using the pure-`al` compiler.
-2. Compiles every available language (`al`, C, C++, Rust, Go, Zig, Swift) at peak release flags.
+2. Compiles every available language (`al`, C, C++, Rust, Go, Zig, Swift, plus optional Blood) at peak release flags.
 3. Runs each binary once to collect per-workload timings (`LOG`, `JSON`, `HASH`, `TS`) and
    enforce 100% bit-exact 64-bit checksum parity across all languages.
 4. Drives `al-bench cmd` (paired SplitMix64 bootstrap 95% CIs, CPU time, and Peak RSS)
@@ -133,6 +133,28 @@ def compile_languages(
         bin_path = Path(cmd[-1].replace("-femit-bin=", "")) if name == "Zig" else Path(cmd[cmd.index("-o") + 1])
         ver = "al pure-al stage-2" if name == "al" else tool_version(ver_cmd)
         built.append((name, bin_path, ver))
+
+    # Optional 8th language: Blood (`bench.blood`), auto-enabled when `blood` is installed (never fails --require-all).
+    blood_src = bench_dir / "bench.blood"
+    blood_exe = os.environ.get("BLOOD_BIN") or shutil.which("blood")
+    if blood_src.exists():
+        if blood_exe and os.access(blood_exe, os.X_OK):
+            blood_pkg = tmp / "blood_pkg"
+            (blood_pkg / "src").mkdir(parents=True, exist_ok=True)
+            (blood_pkg / "package.blood").write_text(
+                'Package {\n    name: "cross_bench"\n    version: "0.1.0"\n    entry: "cross_bench.main"\n}\n',
+                encoding="utf-8",
+            )
+            shutil.copy2(blood_src, blood_pkg / "src" / "cross_bench.blood")
+            blood_out = tmp / "bench_blood"
+            res = run_cmd([blood_exe, "build", "--release", "--opt", "3", "-o", str(blood_out)], cwd=blood_pkg)
+            if res.returncode != 0:
+                raise RuntimeError(
+                    f"Failed to compile Blood:\nSTDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
+                )
+            built.append(("Blood", blood_out, tool_version([blood_exe, "--version"])))
+        else:
+            skipped.append("Blood (blood not installed, optional)")
     return built, skipped
 
 
