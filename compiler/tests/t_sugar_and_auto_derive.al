@@ -6,7 +6,7 @@ use al.std.encoding.protobuf.codec
 use al.std.ui.core.layout_cache
 use al.std.ui.core.observation
 
-/// Model exercising ZERO-STEP automatic `@derive(Codable, Observable)` + `@field(N)` + `@ObservationIgnored`.
+/// Model exercising ZERO-STEP automatic `@derive(Codable, Observable)` + `@field(N)` + `@ignored`.
 @derive(Codable, Observable)
 pub struct ReactiveCounter {
     @field(1) pub var value: i64

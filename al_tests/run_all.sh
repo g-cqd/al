@@ -148,6 +148,7 @@ SUITES=(
     compiler/emit/synth_core.al
     compiler/emit/property_wrapper_synth.al
     compiler/verify/comptime_reflect.al
+    compiler/verify/effect_caps.al
     compiler/emit/md_doctest.al
     compiler/emit/ffi_export_synth.al
     compiler/emit/bindgen_emit.al
@@ -211,6 +212,7 @@ SUITES=(
     compiler/tests/sh42_phase30_blood_upgrades.al
     compiler/tests/sh43_phase31_bsota_simd_seal.al
     compiler/tests/sh44_phase32_unified_surface.al
+    compiler/tests/sh45_phase33_caps_budget.al
     docs/snippets/book_01_get_started.al
     docs/snippets/book_01_math.al
     docs/snippets/book_02_tour.al
@@ -224,6 +226,9 @@ SUITES=(
     docs/snippets/book_09_systems.al
     docs/snippets/book_10_testing.al
     docs/snippets/hero_score.al
+    docs/snippets/phase30_blood_features.al
+    docs/snippets/phase31_bsota.al
+    docs/snippets/phase32_unified_surface.al
     std/formal/dpor.al
     std/core/error.al
     std/io/file.al

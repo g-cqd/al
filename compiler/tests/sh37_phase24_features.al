@@ -111,7 +111,7 @@ test "Phase 24: KeyPath literals (\\Type.field and \\.field) support typed get a
     expect(v.x == 77 && v.y == 88 && v[keyPath: \.x] == 77)
 }
 
-test "Phase 24: threadlocal var initializes lazily and isolates per-thread mutations" {
+test "Phase 24: @threadLocal var initializes lazily and isolates per-thread mutations" {
     expect(tlScore == 100 && !tlReady)
     tlScore +%= 25
     tlReady = true

@@ -1,6 +1,6 @@
 // style:disable:file lint naming_convention -- SIMD intrinsic names (`all_zero`, `any_nonzero`, `reduce_add`, `rotate_lanes`, `pmull_hi`) match compiler intrinsics verbatim
 /// Hardware 128-bit SIMD vector intrinsics (`Simd2`, `Simd4`, `Simd16`), bit-manipulation (`Bits`), and IEEE-754 math (`Math`).
-mod al.std.intrinsics.simd
+proven mod al.std.intrinsics.simd
 
 /// 128-bit hardware SIMD vector of two `u64` lanes (`<2 x i64>`).
 ///

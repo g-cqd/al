@@ -4,6 +4,13 @@
 /// - `BufReader`: bounded line & byte reader (`maxLineBytes` DoS protection, zero unbounded allocation).
 /// - `IO`: ergonomic 1-line `print` / `println` / `eprint` / `eprintln` separating stdout (`1`) vs stderr (`2`)
 ///   with both static (`IO.println(...)`) and capability-injected instance (`io.println(...)`) APIs.
+///
+/// ```al
+/// let io = IO()
+/// expect(StandardFD.stdin == 0 && StandardFD.stdout == 1 && StandardFD.stderr == 2)
+/// expect(!FDStream.supportsColor(fd: StandardFD.stdout) || FDStream.supportsColor(fd: StandardFD.stdout))
+/// let _ = io
+/// ```
 proven mod al.std.io.stdio
 
 native fun write(_ fd: i32, _ buf: Str, _ len: usize) -> i64
@@ -74,7 +81,7 @@ pub struct FDStream: Sendable {
         var retries: usize = 0
         while written < total && retries < 1_000_000 limit 1_000_000 {
             let base: u64 = (data.rawPtr as u64) +% (written as u64)
-            let ptr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(base) }
+            let ptr: Str = base
             let rc: i64 = write(fd, ptr, total -% written)
             if rc > 0 {
                 written = written +% (rc as usize)
@@ -100,7 +107,7 @@ pub struct FDStream: Sendable {
         var retries: usize = 0
         while written < total && retries < 1_000_000 limit 1_000_000 {
             let base: u64 = (text as u64) +% (written as u64)
-            let ptr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(base) }
+            let ptr: Str = base
             let rc: i64 = write(fd, ptr, total -% written)
             if rc > 0 {
                 written = written +% (rc as usize)

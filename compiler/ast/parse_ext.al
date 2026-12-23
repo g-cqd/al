@@ -306,7 +306,7 @@ pub struct AstParseExt {
         0
     }
 
-    /// Parses `@derive(Codable, Observable)` (`0x4000`/`0x8000`), `@field(N)` (`(N & 0xFF) << 8`), and `@ObservationIgnored` (`64`).
+    /// Parses `@derive(Codable, Observable)` (`0x4000`/`0x8000`), `@field(N)` (`(N & 0xFF) << 8`), `@ignored` (`64`), and `@threadLocal` (`2048`).
     pub static fun parseAttributeFlags(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
         let ak: u32 = AstParseExt.attrKind(src, AstArena.cur(tokens, st))
         let _at: u32 = AstArena.bump(tokens, &st)

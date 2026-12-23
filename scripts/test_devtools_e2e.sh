@@ -883,7 +883,7 @@ TOML
 cat > "$TMP/p32_caps_deny/src/main.al" <<'AL'
 proven mod p32_net_deny
 pub fun ping() -> i32 spec { effects io.net } { 0 }
-pub fun main() -> i32 { ping() }
+pub fun main() -> i32 spec { effects io.net } { ping() }
 AL
 cat > "$TMP/p32_caps_allow/al.toml" <<'TOML'
 [package]

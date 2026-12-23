@@ -1,10 +1,10 @@
-/// Pure `threadlocal var` Source-Level Lowering Pass (`proven mod`).
+/// Pure `@threadLocal var` Source-Level Lowering Pass (`proven mod`).
 ///
-/// Desugars top-level `threadlocal var name: T = init` into per-thread lazy-initialized TLS slots
+/// Desugars top-level `@threadLocal var name: T = init` into per-thread lazy-initialized TLS slots
 /// backed by `pthread_key_create`/`pthread_getspecific`/`pthread_setspecific` (`UnsafeRawBuffer.tlsGet/tlsSet`).
 proven mod compiler.emit.tls_synth
 
-/// Stateless `threadlocal var` desugarer.
+/// Stateless `@threadLocal var` desugarer.
 pub struct TlsSynth {
     private static fun isIdentByte(_ b: u8) -> bool {
         (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
@@ -289,7 +289,7 @@ pub struct TlsSynth {
         i +% 1
     }
 
-    /// Expands all `threadlocal var` declarations and accesses in `src` into `out`.
+    /// Expands all `@threadLocal var` declarations and accesses in `src` into `out`.
     pub static fun expandSource(_ src: Span<u8>, out: inout Span<u8>) -> usize {
         if !TlsSynth.containsTlsDecl(src, off: 0, len: src.count) {
             return 0

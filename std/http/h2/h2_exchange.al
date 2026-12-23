@@ -169,7 +169,10 @@ pub struct HTTP2Exchange: Sendable {
         _ conn: HTTP2Connection,
         responseBody: Span<u8>,
         txBuf: inout Span<u8>
-    ) throws(NetError) -> bool {
+    ) throws(NetError) -> bool
+    spec {
+        effects io.net
+    } {
         let pStart: usize = check.payloadStart
         let pLen: usize = check.payloadLength
         if pLen > 4096 || pStart > 12_000 || (pStart + pLen) > rxBuf.count {
@@ -195,7 +198,10 @@ pub struct HTTP2Exchange: Sendable {
 
     private static fun replyControlIfNeeded(
         _ serverStream: TCPStream, _ hdr: HTTP2FrameHeader, _ rxBuf: Span<u8>, txBuf: inout Span<u8>
-    ) throws(NetError) -> bool {
+    ) throws(NetError) -> bool
+    spec {
+        effects io.net
+    } {
         if rxBuf.count < 17 || txBuf.count < 64 {
             return false
         }
@@ -211,7 +217,10 @@ pub struct HTTP2Exchange: Sendable {
     }
 
     /// Serves one full RFC 9113 HTTP/2 connection exchange on `serverStream`.
-    pub static fun serveSingleRequest(_ serverStream: TCPStream, responseBody: Span<u8>) throws(NetError) -> bool {
+    pub static fun serveSingleRequest(_ serverStream: TCPStream, responseBody: Span<u8>) throws(NetError) -> bool
+    spec {
+        effects io.net
+    } {
         var preface = Span<u8>(capacity: 32)
         if !(try HTTP2Exchange.readExact(serverStream, &preface, at: 0, exactLength: 24)) || !HTTP2FrameEncoder.isClientPreface(preface, length: 24) {
             return false

@@ -6,7 +6,7 @@
 /// - `bit 2` (`4`): `effConstantTime` — declared `effects constant_time` (forbids non-CT callees)
 /// - `bit 3` (`8`): `effUnsafe` — uses or declares `effects unsafe`
 /// - `bit 4` (`16`): `effAlloc` — performs heap allocation (`HeapBuf`/`UnsafeRawBuffer`)
-/// - `bits 8..31` (`effIoMask`): capability bits for `effects io<Cap>` (`io<fs>`, `io<net>`, `io<clock>`, ...)
+/// - `bits 8..31` (`effIoMask`): capability bits for `effects io.<cap>` (`io.stdio`, `io.fs`, `io.net`, `io.clock`, ...)
 ///
 /// Diagnostic codes written to `diagOut[0]` (with offending function ID in `diagOut[1]`):
 /// - `0`: clean

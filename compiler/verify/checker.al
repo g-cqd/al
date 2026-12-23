@@ -26,6 +26,7 @@ use compiler.semir.verify_pass
 use compiler.semir.verify_pentagon
 use compiler.semir.verify_tnum
 use compiler.verify.const_check
+use compiler.verify.effect_caps
 use compiler.verify.invariant_verify
 use compiler.verify.ownership_linear
 use compiler.verify.ownership_stmts
@@ -283,8 +284,10 @@ pub struct SelfHostCheck {
             }
             fnIdx = SelfHostCheck.checkModuleDecl(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, decl: extra[dOffset +% i], &rep, &fnNodes, fnIdx: fnIdx)
         }
-        if fnIdx > 0 && SemPipeline.auditModuleCallGraphEffects(src, tokens, ast, fnNodes[0..64], fnNodes[64..128], fnCount: fnIdx) != 0 && rep.count >= 3 {
-            rep[2] +%= 1
+        if fnIdx > 0 && rep.count >= 3 {
+            let effErrs: u32 = SemPipeline.auditModuleCallGraphEffects(src, tokens, ast, fnNodes[0..64], fnNodes[64..128], fnCount: fnIdx)
+            let capErrs: u32 = EffectCaps.auditModuleIoCapsAndBudgets(src, tokens, ast, fnNodes[0..64], fnNodes[64..128], fnCount: fnIdx)
+            rep[2] +%= (effErrs != 0 ? 1 : 0) +% capErrs
         }
         rep.count >= 3 ? rep[2] : 0
     }

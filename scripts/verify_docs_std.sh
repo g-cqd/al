@@ -14,25 +14,36 @@ if [ "$OS" = "Darwin" ] && [ "$ARCH" = "arm64" ]; then
 fi
 
 # Explicit host-excluded modules on Linux x86-64:
-# - macOS ObjC/Metal/AppKit/CoreGraphics/CGS/Darwin locks:
+# - macOS ObjC/Metal/AppKit/CoreGraphics/CoreText/CGS/Darwin locks/QoS/kqueue:
 #   std/ml/metal_ml.al, std/platform/gpu/*, std/platform/objc/*,
 #   std/graphics/render/metal_renderer.al, std/graphics/vector/sf_symbols.al,
+#   std/graphics/font/*, std/bench/{capi,charts,cli,clock,report,runner}.al,
 #   std/ui/window/*, std/ui/core/surface.al,
 #   std/ui/dsl/{app,app_loop,environment,kit_bridge,menu_dsl,scene_dsl}.al,
-#   std/concurrency/{sync,task}.al
-# - ARMv8 SHA2/AES intrinsics: std/crypto/{sha256,hmac,hkdf,aes_gcm}.al, std/tools/audit.al
+#   std/concurrency/{sync,task}.al, std/testing/{clock,probe}.al,
+#   std/net/reactor.al, std/http/client.al
+# - ARMv8 SHA2/AES intrinsics:
+#   std/crypto/{sha256,hmac,hkdf,aes_gcm}.al, std/tools/audit.al,
+#   std/http/{auth,h3/h3_exchange}.al, std/net/{quic/quic_packet,tls/tls13*}.al
 # - Linux ORC JIT missing libgcc __divti3: std/math/wide_int.al
 is_host_excluded() {
     case "$1" in
         std/ml/metal_ml.al|\
         std/platform/gpu/*|std/platform/objc/*|\
         std/graphics/render/metal_renderer.al|std/graphics/vector/sf_symbols.al|\
+        std/graphics/font/*|\
+        std/bench/capi.al|std/bench/charts.al|std/bench/cli.al|\
+        std/bench/clock.al|std/bench/report.al|std/bench/runner.al|\
         std/ui/window/*|std/ui/core/surface.al|\
         std/ui/dsl/app.al|std/ui/dsl/app_loop.al|std/ui/dsl/environment.al|\
         std/ui/dsl/kit_bridge.al|std/ui/dsl/menu_dsl.al|std/ui/dsl/scene_dsl.al|\
         std/concurrency/sync.al|std/concurrency/task.al|\
+        std/testing/clock.al|std/testing/probe.al|\
+        std/net/reactor.al|std/http/client.al|\
         std/crypto/sha256.al|std/crypto/hmac.al|std/crypto/hkdf.al|std/crypto/aes_gcm.al|\
         std/tools/audit.al|\
+        std/http/auth.al|std/http/h3/h3_exchange.al|\
+        std/net/quic/quic_packet.al|std/net/tls/tls13.al|std/net/tls/tls13_keys.al|std/net/tls/tls13_record.al|\
         std/math/wide_int.al)
             return 0 ;;
         *)

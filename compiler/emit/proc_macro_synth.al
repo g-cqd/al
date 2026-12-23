@@ -1,14 +1,14 @@
-/// Pure Tier-1 Sandboxed Procedural `macro fun` Expander (`proven mod`).
+/// Pure Tier-1 Sandboxed Procedural `macro ... -> Code` Expander (`proven mod`).
 ///
-/// Evaluates pure compile-time `macro fun name(p0: ..., ...) -> Code { ... }` declarations
+/// Evaluates pure compile-time `macro name(p0, ...) -> Code { ... }` declarations
 /// in a deterministic sandbox (zero IO/FS/network/clock/heap-escape) supporting:
 /// - `Code.quote("...#p0...")` template interpolation (`#param` substitution),
 /// - `Code.repeat(n, "...")` loop expansion (`#i` iteration index),
 /// - `if <cond> { ... } else { ... }` compile-time constant branching (`==`, `!=`, `<`, `<=`, `>`, `>=`),
-/// - `return` / trailing expression lowering, and stripping `macro fun` definitions from emitted code.
+/// - `return` / trailing expression lowering, and stripping `macro` definitions from emitted code.
 proven mod compiler.emit.proc_macro_synth
 
-/// Stateless sandboxed procedural `macro fun` evaluator.
+/// Stateless sandboxed procedural `macro` evaluator.
 pub struct ProcMacroSynth {
     private static fun isIdentByte(_ b: u8) -> bool {
         (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
@@ -389,7 +389,7 @@ pub struct ProcMacroSynth {
         ne
     }
 
-    /// Expands all `macro fun` invocations (`#name(...)` or `name(...)`) and strips `macro fun` declarations.
+    /// Expands all `#name(...)` procedural `macro` invocations and strips `macro ... -> Code` declarations.
     pub static fun expandSource(_ src: Span<u8>, out: inout Span<u8>) -> usize {
         if !ProcMacroSynth.containsProcMacro(src, off: 0, len: src.count) {
             return 0

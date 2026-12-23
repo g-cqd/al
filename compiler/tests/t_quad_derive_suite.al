@@ -17,7 +17,7 @@ pub struct Coord {
     pub let y: i32
 }
 
-/// Full 4-trait `@derive(Equatable, Hashable, Codable, Observable)` model with `@field(N)` & `@ObservationIgnored`.
+/// Full 4-trait `@derive(Equatable, Hashable, Codable, Observable)` model with `@field(N)` & `@ignored`.
 @derive(Equatable, Hashable, Codable, Observable)
 pub struct PlayerState {
     @field(1) pub var id: u64

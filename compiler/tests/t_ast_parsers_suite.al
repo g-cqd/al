@@ -18,7 +18,7 @@ test "AST parsers handle compound wrapping/shift ops, guard, if-let, for-await &
     expect(AstArena.nodeB(ast, root) == 1)
 }
 
-test "parse_mod_members captures @derive(Codable, Observable), @field(N) & @ObservationIgnored flags accurately" {
+test "parse_mod_members captures @derive(Codable, Observable), @field(N) & @ignored flags accurately" {
     let src: Span<u8> = b"mod m\n@derive(Codable, Observable)\npub struct S {\n    @field(5) pub var count: i64\n    @ignored var tmp: u64\n}\n"
     var toks = Span<u64>(stack: 128)
     var scratch = Span<u8>(stack: 16)
