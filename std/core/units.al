@@ -13,7 +13,7 @@ use al.std.core.ops
 /// while feeding exact range invariants directly into `FormalSAT`.
 
 /// Distance in whole millimeters (`0..1_000_000_000` mm = 1,000 km).
-pub struct Millimeters: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
+pub struct Millimeters: Equatable, Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
     let value: u64
 
     invariant { self.value <= 1_000_000_000 }
@@ -29,15 +29,8 @@ pub struct Millimeters: Comparable, Hashable, ExpressibleByIntegerLiteral, Senda
         Millimeters(value: raw as u64)
     }
 
-    /// Value equality (`a == b`, derived `a != b`).
-    /// @req(AVIONICS-001)
-    pub operator fun ==(self, _ other: Millimeters) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == (self.value == other.value)
-    } { self.value == other.value }
-
     /// Strict ordering (`a < b`, derived `<=`, `>`, `>=`).
+    /// `Equatable` (`==`) and `Hashable` (`hash(into:)`) are compiler-synthesized.
     /// @req(AVIONICS-001)
     pub operator fun <(self, _ other: Millimeters) -> bool
     spec {
@@ -45,10 +38,11 @@ pub struct Millimeters: Comparable, Hashable, ExpressibleByIntegerLiteral, Senda
         ensures result == (self.value < other.value)
     } { self.value < other.value }
 
-    /// Feeds `value` into `hasher` (`Hashable`).
-    /// @req(AVIONICS-001)
-    pub fun hash(into hasher: mut Hasher)
-    spec { effects no_alloc, no_recursion } { hasher.combine(self.value) }
+    /// Canonical zero distance (`0 mm`).
+    pub static let zero: Millimeters = Millimeters(value: 0)
+
+    /// `true` iff this distance is zero.
+    pub var isZero: bool { self.value == 0 }
 
     /// Constructs a range-checked [[Millimeters]] quantity.
     ///
@@ -73,7 +67,7 @@ pub struct Millimeters: Comparable, Hashable, ExpressibleByIntegerLiteral, Senda
 }
 
 /// Altitude / distance in whole meters (`0..1_000_000` m = 1,000 km).
-pub struct Meters: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
+pub struct Meters: Equatable, Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
     let value: u64
 
     /// Initializes [[Meters]] directly from a non-negative integer literal (`let alt: Meters = 250`).
@@ -87,15 +81,8 @@ pub struct Meters: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
         Meters(value: raw as u64)
     }
 
-    /// Value equality (`a == b`, derived `a != b`).
-    /// @req(AVIONICS-001)
-    pub operator fun ==(self, _ other: Meters) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == (self.value == other.value)
-    } { self.value == other.value }
-
     /// Strict ordering (`a < b`, derived `<=`, `>`, `>=`).
+    /// `Equatable` (`==`) and `Hashable` (`hash(into:)`) are compiler-synthesized.
     /// @req(AVIONICS-001)
     pub operator fun <(self, _ other: Meters) -> bool
     spec {
@@ -103,10 +90,11 @@ pub struct Meters: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
         ensures result == (self.value < other.value)
     } { self.value < other.value }
 
-    /// Feeds `value` into `hasher` (`Hashable`).
-    /// @req(AVIONICS-001)
-    pub fun hash(into hasher: mut Hasher)
-    spec { effects no_alloc, no_recursion } { hasher.combine(self.value) }
+    /// Canonical zero distance (`0 m`).
+    pub static let zero: Meters = Meters(value: 0)
+
+    /// `true` iff this distance is zero.
+    pub var isZero: bool { self.value == 0 }
 
     /// Checked addition operator (`a + b`).
     ///
@@ -156,7 +144,7 @@ pub struct Meters: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
 }
 
 /// Duration in whole microseconds (`0..86_400_000_000` = 24h bounded mission window).
-pub struct Microseconds: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
+pub struct Microseconds: Equatable, Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
     let value: u64
 
     /// Initializes [[Microseconds]] directly from a non-negative integer literal (`let us: Microseconds = 5_000`).
@@ -170,15 +158,8 @@ pub struct Microseconds: Comparable, Hashable, ExpressibleByIntegerLiteral, Send
         Microseconds(value: raw as u64)
     }
 
-    /// Value equality (`a == b`, derived `a != b`).
-    /// @req(AVIONICS-002)
-    pub operator fun ==(self, _ other: Microseconds) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == (self.value == other.value)
-    } { self.value == other.value }
-
     /// Strict ordering (`a < b`, derived `<=`, `>`, `>=`).
+    /// `Equatable` (`==`) and `Hashable` (`hash(into:)`) are compiler-synthesized.
     /// @req(AVIONICS-002)
     pub operator fun <(self, _ other: Microseconds) -> bool
     spec {
@@ -186,10 +167,11 @@ pub struct Microseconds: Comparable, Hashable, ExpressibleByIntegerLiteral, Send
         ensures result == (self.value < other.value)
     } { self.value < other.value }
 
-    /// Feeds `value` into `hasher` (`Hashable`).
-    /// @req(AVIONICS-002)
-    pub fun hash(into hasher: mut Hasher)
-    spec { effects no_alloc, no_recursion } { hasher.combine(self.value) }
+    /// Canonical zero duration (`0 us`).
+    pub static let zero: Microseconds = Microseconds(value: 0)
+
+    /// `true` iff this duration is zero.
+    pub var isZero: bool { self.value == 0 }
 
     /// Constructs a [[Microseconds]] duration.
     ///
@@ -217,7 +199,7 @@ pub struct Microseconds: Comparable, Hashable, ExpressibleByIntegerLiteral, Send
 }
 
 /// Constrained financial / telemetry ratio in basis points (`0..10_000`, `100 bps == 1%`).
-pub struct BasisPoints: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
+pub struct BasisPoints: Equatable, Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
     let value: u16
 
     invariant { self.value <= 10_000 }
@@ -233,15 +215,8 @@ pub struct BasisPoints: Comparable, Hashable, ExpressibleByIntegerLiteral, Senda
         BasisPoints(value: raw as u16)
     }
 
-    /// Value equality (`a == b`, derived `a != b`).
-    /// @req(AVIONICS-003)
-    pub operator fun ==(self, _ other: BasisPoints) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == (self.value == other.value)
-    } { self.value == other.value }
-
     /// Strict ordering (`a < b`, derived `<=`, `>`, `>=`).
+    /// `Equatable` (`==`) and `Hashable` (`hash(into:)`) are compiler-synthesized.
     /// @req(AVIONICS-003)
     pub operator fun <(self, _ other: BasisPoints) -> bool
     spec {
@@ -249,10 +224,14 @@ pub struct BasisPoints: Comparable, Hashable, ExpressibleByIntegerLiteral, Senda
         ensures result == (self.value < other.value)
     } { self.value < other.value }
 
-    /// Feeds `value` into `hasher` (`Hashable`).
-    /// @req(AVIONICS-003)
-    pub fun hash(into hasher: mut Hasher)
-    spec { effects no_alloc, no_recursion } { hasher.combine(self.value) }
+    /// Canonical `0%` (`0 bps`).
+    pub static let zero: BasisPoints = BasisPoints(value: 0)
+
+    /// Canonical `100%` (`10_000 bps`).
+    pub static let full: BasisPoints = BasisPoints(value: 10_000)
+
+    /// `true` iff this ratio is zero.
+    pub var isZero: bool { self.value == 0 }
 
     /// Clamps any raw `u16` into the valid `[0, 10_000]` basis-point range.
     ///
@@ -279,7 +258,7 @@ pub struct BasisPoints: Comparable, Hashable, ExpressibleByIntegerLiteral, Senda
 }
 
 /// Non-zero TCP/UDP port number (`1..65_535`).
-pub struct PortNumber: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
+pub struct PortNumber: Equatable, Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
     let value: u16
 
     invariant { self.value >= 1 }
@@ -295,15 +274,8 @@ pub struct PortNumber: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendab
         PortNumber(value: raw as u16)
     }
 
-    /// Value equality (`a == b`, derived `a != b`).
-    /// @req(AVIONICS-004)
-    pub operator fun ==(self, _ other: PortNumber) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == (self.value == other.value)
-    } { self.value == other.value }
-
     /// Strict ordering (`a < b`, derived `<=`, `>`, `>=`).
+    /// `Equatable` (`==`) and `Hashable` (`hash(into:)`) are compiler-synthesized.
     /// @req(AVIONICS-004)
     pub operator fun <(self, _ other: PortNumber) -> bool
     spec {
@@ -311,10 +283,11 @@ pub struct PortNumber: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendab
         ensures result == (self.value < other.value)
     } { self.value < other.value }
 
-    /// Feeds `value` into `hasher` (`Hashable`).
-    /// @req(AVIONICS-004)
-    pub fun hash(into hasher: mut Hasher)
-    spec { effects no_alloc, no_recursion } { hasher.combine(self.value) }
+    /// Canonical HTTP port (`80`).
+    pub static let http: PortNumber = PortNumber(value: 80)
+
+    /// Canonical HTTPS port (`443`).
+    pub static let https: PortNumber = PortNumber(value: 443)
 
     /// Returns `true` if `port` is a valid non-zero transport port (`>= 1`).
     ///
@@ -367,8 +340,19 @@ suite "Constrained Scalar Domains & Dimensional Physical Units" {
         expect(bps.complement() == 7500)
         expect(PortNumber.isValid(443))
         expect(!PortNumber.isValid(0))
+        let httpsPort: PortNumber = .https
+        let httpPort: PortNumber = .http
+        let zeroM: Meters = .zero
+        let zeroBps: BasisPoints = .zero
+        let fullBps: BasisPoints = .full
         expect(p443.isPrivileged())
         expect(!p8080.isPrivileged())
-        expect(p443 < p8080)
+        expect(p443 < p8080 && p443 == httpsPort && httpPort == 80)
+        expect(zeroM.isZero && zeroBps.isZero && fullBps.complement() == 0)
+        var hu1 = Hasher(k0: 1, k1: 2)
+        var hu2 = Hasher(k0: 1, k1: 2)
+        p443.hash(into: &hu1)
+        httpsPort.hash(into: &hu2)
+        expect(hu1.finalize() == hu2.finalize())
     }
 }

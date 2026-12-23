@@ -132,6 +132,22 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
         self.elementCount = prevCount +% 1
     }
 
+    /// Returns the first element as `T?` (`nil` when empty).
+    pub fun first() -> T? {
+        if self.elementCount == 0 || self.dataPtr == 0 {
+            return nil
+        }
+        unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: 0) }
+    }
+
+    /// Returns the last element as `T?` (`nil` when empty; satisfies `BidirectionalCollection`).
+    pub fun last() -> T? {
+        if self.elementCount == 0 || self.dataPtr == 0 {
+            return nil
+        }
+        unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: (self.elementCount -% 1) as u64) }
+    }
+
     /// Removes and returns the last element as `T?` (`nil` when empty; safe for arbitrary structs & scalars).
     pub mutating fun pop() -> T? {
         if self.elementCount == 0 || self.dataPtr == 0 {
@@ -221,6 +237,7 @@ suite "Array" {
         expect(numbers.count == 4)
         expect(!numbers.isEmpty)
         expect(numbers[1] == 25)
+        expect((numbers.first() ?? 0) == 10 && (numbers.last() ?? 0) == 40)
         expect(total == 105)
         expect(first == 100)
         expect(remaining.count == 3)

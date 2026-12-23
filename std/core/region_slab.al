@@ -126,6 +126,22 @@ pub struct RegionSlab {
         (guardPageBytes as u64) + (slot as u64) * (slotBytes as u64)
     }
 
+    /// Number of currently live (allocated) slots in this slab.
+    pub var allocatedCount: u32 { self.liveCount }
+
+    /// Number of free (non-allocated, non-quarantined) slots remaining (`<= slotCount`).
+    pub var freeSlotCount: u32 {
+        let busy: u64 = self.allocBitmap | self.quarantineBitmap
+        let used = (Bits.popcount64(busy) & 0xFFFF_FFFF) as u32
+        self.slotCount >= used ? (self.slotCount -% used) : 0
+    }
+
+    /// `true` iff zero slots are currently live.
+    pub var isEmpty: bool { self.liveCount == 0 }
+
+    /// `true` iff all slots are either allocated or quarantined.
+    pub var isFull: bool { self.freeSlotCount == 0 }
+
     /// O(1) hardware `ctz` (`Bits.trailingZeros64`) scan for the lowest available (non-allocated, non-quarantined) slot,
     /// returning `self.slotCount` when the slab is full.
     pub fun nextAvailableSlot() -> u32

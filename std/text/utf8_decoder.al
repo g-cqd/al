@@ -9,8 +9,8 @@
 proven mod al.std.text.utf8_decoder
 
 /// Decoded Unicode scalar value plus byte advance (`1..4`).
-@derive(Equatable)
-pub struct UTF8Scalar: Sendable {
+/// `Equatable` is compiler-synthesized directly from the protocol conformance.
+pub struct UTF8Scalar: Equatable, Sendable {
     /// Decoded Unicode scalar value (`0xFFFD` on invalid UTF-8).
     pub let codePoint: u32
     /// Number of UTF-8 source bytes consumed (`0..4`; `0` only at EOF/null).

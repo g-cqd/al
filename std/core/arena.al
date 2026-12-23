@@ -23,6 +23,18 @@ pub struct BumpArena {
         BumpArena(capacityWords: capacity, cursor: 0)
     }
 
+    /// Number of words currently allocated (`cursor`).
+    pub var usedWords: usize { self.cursor }
+
+    /// Remaining free words available in the arena (`capacityWords - cursor`).
+    pub var availableWords: usize { self.capacityWords -% self.cursor }
+
+    /// `true` iff zero words have been allocated since creation or last `reset()`.
+    pub var isEmpty: bool { self.cursor == 0 }
+
+    /// `true` iff no free words remain (`cursor >= capacityWords`).
+    pub var isFull: bool { self.cursor >= self.capacityWords }
+
     /// Rounds `words` up to an 8-word (64-byte cache-line) multiple without overflow.
     pub static fun alignWords(_ words: usize) -> usize
     spec {

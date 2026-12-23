@@ -72,8 +72,8 @@ pub struct PcoAtomicOrder: Sendable {
 }
 
 /// Self-certified narrow-domain Barrett division descriptor: `x / d == (x * mul) >> shift` for all `x <= maxVal`.
-@derive(Equatable, Hashable)
-pub struct NarrowBarrett: Sendable {
+/// `Equatable` and `Hashable` are compiler-synthesized directly from the protocol conformance.
+pub struct NarrowBarrett: Equatable, Hashable, Sendable {
     /// `true` iff `(mul, shift)` was exhaustively verified exact for every `x in 0..=maxVal`.
     pub let valid: bool
     /// Unsigned multiplier constant.
@@ -85,8 +85,8 @@ pub struct NarrowBarrett: Sendable {
 /// Invariant-driven niche-tag layout descriptor (`Optional<T>` zero-tag compression, Study 30).
 /// Example: `ModQ` with `invariant { v < 1_000_000_007 }` fits in `u32` with `sentinel = 4_294_967_295`,
 /// shrinking `Optional<ModQ>` from 16 bytes (or 8 bytes padded) down to 4 bytes (`11.29x` measured).
-@derive(Equatable, Hashable)
-pub struct NicheLayout: Sendable {
+/// `Equatable` and `Hashable` are compiler-synthesized directly from the protocol conformance.
+pub struct NicheLayout: Equatable, Hashable, Sendable {
     /// `true` iff at least one unused bit-pattern exists outside `[minVal, maxVal]` in `bitWidth`.
     pub let hasNiche: bool
     /// Guaranteed-unused sentinel value encoding `.none` (valid iff `hasNiche == true`).

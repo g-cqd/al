@@ -71,8 +71,8 @@ pub struct KeyCode: Sendable {
 }
 
 /// Normalized UI event in top-left logical points (all floats guaranteed finite).
-@derive(Equatable)
-pub struct UIEvent: Sendable {
+/// `Equatable` is compiler-synthesized directly from the protocol conformance.
+pub struct UIEvent: Equatable, Sendable {
     /// Event kind discriminator (see `EventKind`).
     pub let kind: u32
     /// Pointer X coordinate in top-left logical points.

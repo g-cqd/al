@@ -16,8 +16,8 @@ use al.std.core.ops
 
 /// Verified bounded modular field element (`Q = 3329`, ML-KEM prime) with formal `invariant`
 /// enabling Study 30 F2 4-byte niche-tag compression (`Optional<BoundedModQ>` `16 B -> 4 B`).
-@derive(Equatable, Hashable)
-pub struct BoundedModQ: Sendable {
+/// `Equatable` and `Hashable` are compiler-synthesized directly from the protocol conformance.
+pub struct BoundedModQ: Equatable, Hashable, Sendable {
     private var val: u32
     invariant { self.val <= 3328 }
 
@@ -34,6 +34,12 @@ pub struct BoundedModQ: Sendable {
     } {
         self.val <= 3328 ? self.val : 0
     }
+
+    /// Canonical additive identity (`0 mod 3329`) supporting `.zero` dot-shorthand.
+    pub static let zero: BoundedModQ = BoundedModQ(val: 0)
+
+    /// `true` iff this modular field element is zero (`val == 0`).
+    pub var isZero: bool { self.val == 0 }
 
     /// Adds a bounded `delta` (`<= 3328`) modulo `3329`, preserving `invariant { self.val <= 3328 }`.
     pub mutating fun addMod(_ delta: u32) {

@@ -14,17 +14,27 @@ proven mod al.std.core.object_pool
 use al.std.core.ops
 
 /// Compact 64-bit generational object handle (`index` + `generation`) preventing ABA / use-after-free bugs.
-pub struct ObjectHandle: Sendable {
+/// `Equatable` and `Hashable` are compiler-synthesized directly from the protocol conformance.
+pub struct ObjectHandle: Equatable, Hashable, Sendable {
     /// Zero-based slot index inside the owning `ObjectPool`.
     pub let index: u32
     /// Non-zero generation counter (`0` denotes the null/invalid handle).
     pub let generation: u32
+
+    /// Canonical invalid/null handle (`generation == 0`) supporting dot-shorthand `.invalid`.
+    pub static let invalid: ObjectHandle = ObjectHandle(index: 0, generation: 0)
 
     /// Canonical invalid/null handle (`generation == 0`).
     pub static fun null() -> ObjectHandle
     spec { effects no_alloc, no_recursion } {
         ObjectHandle(index: 0, generation: 0)
     }
+
+    /// `true` iff this handle is valid (non-zero generation).
+    pub var isValid: bool { self.generation != 0 }
+
+    /// `true` iff this handle is null (`generation == 0`).
+    pub var isNullValue: bool { self.generation == 0 }
 
     /// Returns `true` iff this handle is null (`generation == 0`).
     pub fun isNull() -> bool
@@ -35,7 +45,7 @@ pub struct ObjectHandle: Sendable {
     /// Returns `true` iff `self` and `other` reference the exact same slot and generation.
     pub fun equals(_ other: ObjectHandle) -> bool
     spec { effects no_alloc, no_recursion } {
-        self.index == other.index && self.generation == other.generation
+        self == other
     }
 
     /// Packs `(generation << 32) | index` into a single 64-bit integer key.
@@ -192,7 +202,14 @@ test "ObjectPool<T> provides ABA-safe generational object handles without class 
     expect(pool.remove(h1) && !pool.isLive(h1) && pool.getOr(h1, fallback: 999) == 999)
     // Re-inserting reuses slot 0 with generation 2 — stale h1 stays invalid!
     let h3: ObjectHandle = pool.insert(30)
-    expect(h3.index == h1.index && h3.generation != h1.generation && !h1.equals(h3))
+    var hx1 = Hasher(k0: 1, k1: 2)
+    var hx2 = Hasher(k0: 1, k1: 2)
+    h3.hash(into: &hx1)
+    h3.hash(into: &hx2)
+    let inv: ObjectHandle = .invalid
+    expect(inv.isNullValue && !inv.isValid && h3.isValid)
+    expect(h3.index == h1.index && h3.generation != h1.generation && h1 != h3 && !h1.equals(h3))
+    expect(hx1.finalize() == hx2.finalize())
     expect(!pool.isLive(h1) && pool.isLive(h3) && pool.getOr(h3, fallback: 0) == 30)
     pool.release()
 }

@@ -7,15 +7,19 @@ use al.std.core.ops
 /// Semantic `CalendarDate` alias for `CivilDate` (Apple/Swift naming alongside backwards-compatible `CivilDate`).
 pub type CalendarDate = CivilDate
 
-/// A calendar date (`Comparable`, `Hashable`, array-literal constructible as `[year, month, day]`).
+/// A calendar date (`Equatable`, `Comparable`, `Hashable`, array-literal constructible as `[year, month, day]`).
+/// `Equatable` (`==`) and `Hashable` (`hash(into:)`) are compiler-synthesized directly from protocol conformance.
 /// Any combination of fields is representable; `isValid()` tells whether the date exists.
-pub struct CivilDate: Comparable, Hashable, Sendable {
+pub struct CivilDate: Equatable, Comparable, Hashable, Sendable {
     /// Proleptic Gregorian year (`-1_000_000 ..= 1_000_000`).
     pub let year: i64
     /// Calendar month (`1 ..= 12` for valid dates).
     pub let month: u32
     /// Day of month (`1 ..= 31` for valid dates).
     pub let day: u32
+
+    /// Unix epoch date (`1970-01-01`) supporting `.epoch` dot-shorthand.
+    pub static let epoch: CivilDate = CivilDate(year: 1970, month: 1, day: 1)
 
     /// Initializes a [[CivilDate]] from a 3-element array literal `[year, month, day]`.
     pub init(arrayLiteral parts: Span<u64>)
@@ -26,25 +30,11 @@ pub struct CivilDate: Comparable, Hashable, Sendable {
         CivilDate(year: parts[0] as i64, month: parts[1] as u32, day: parts[2] as u32)
     }
 
-    /// Value equality (`a == b`, derived `a != b`).
-    pub operator fun ==(self, _ other: CivilDate) -> bool
-    spec { effects no_alloc, no_recursion } {
-        self.year == other.year && self.month == other.month && self.day == other.day
-    }
-
     /// Chronological strict ordering (`a < b`, derived `<=`, `>`, `>=`).
     pub operator fun <(self, _ other: CivilDate) -> bool
     spec { effects no_alloc, no_recursion } {
         self.year < other.year
             || (self.year == other.year && (self.month < other.month || (self.month == other.month && self.day < other.day)))
-    }
-
-    /// Feeds `(year, month, day)` into `hasher` (`Hashable`).
-    pub fun hash(into hasher: mut Hasher)
-    spec { effects no_alloc, no_recursion } {
-        hasher.combine(self.year)
-        hasher.combine(self.month)
-        hasher.combine(self.day)
     }
 
     /// `true` for Gregorian leap years (divisible by 4, except centuries not divisible by 400).

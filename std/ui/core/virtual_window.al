@@ -10,15 +10,20 @@
 /// ```
 proven mod al.std.ui.core.virtual_window
 
+use al.std.core.ops
 use al.std.math.float_math
 use al.std.ui.core.reconcile
 
 /// Bounded half-open range `[first, end)` of materialized virtual list rows (`first <= end`).
-pub struct VisibleRange: Sendable {
+/// `Equatable` and `Hashable` are compiler-synthesized directly from the protocol conformance.
+pub struct VisibleRange: Equatable, Hashable, Sendable {
     /// First materialized row index (inclusive).
     pub let first: u32
     /// One past the last materialized row index (exclusive).
     pub let end: u32
+
+    /// Canonical empty range `[0, 0)` supporting `.empty` dot-shorthand.
+    pub static let empty: VisibleRange = VisibleRange(first: 0, end: 0)
 
     /// Constructs a valid `VisibleRange`, clamping `first` to `<= end`.
     pub static fun make(first: u32, end: u32) -> VisibleRange

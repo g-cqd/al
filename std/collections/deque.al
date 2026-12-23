@@ -14,10 +14,13 @@
 proven mod al.std.collections.deque
 
 use al.std.collections.ring
+use al.std.collections.sequence
 use al.std.core.ops
 
-/// Linear heap-backed power-of-2 ring-buffer double-ended queue (`Deque<T>`).
-pub linear struct Deque<T>: Releasable {
+/// Linear heap-backed power-of-2 ring-buffer double-ended queue (`Deque<T>`) conforming to
+/// `RandomAccessCollection`, `BidirectionalCollection`, `MutableCollection`, and `Releasable`.
+pub linear struct Deque<T>: RandomAccessCollection, MutableCollection, Releasable {
+    type Element = T
     var dataPtr: u64
     var headIndex: usize
     var elementCount: usize
@@ -160,6 +163,23 @@ pub linear struct Deque<T>: Releasable {
         unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: slot as u64) }
     }
 
+    /// Peeks the front element as `T?` (`nil` when empty).
+    pub fun first() -> T? {
+        if self.elementCount == 0 || self.dataPtr == 0 {
+            return nil
+        }
+        unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: self.headIndex as u64) }
+    }
+
+    /// Peeks the back element as `T?` (`nil` when empty; satisfies `BidirectionalCollection`).
+    pub fun last() -> T? {
+        if self.elementCount == 0 || self.dataPtr == 0 {
+            return nil
+        }
+        let slot: usize = self.physicalSlot(self.elementCount -% 1)
+        unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: slot as u64) }
+    }
+
     /// Peeks the front element, or `fallback` if empty.
     pub fun firstOr(_ fallback: T) -> T {
         if self.elementCount == 0 || self.dataPtr == 0 {
@@ -200,6 +220,7 @@ test "Deque pushFront/pushBack, wraparound growth, subscript & popFront/popBack 
     dq.pushFront(5)
     dq.pushFront(1)
     expect(dq.count() == 4 && dq.firstOr(0) == 1 && dq.lastOr(0) == 20)
+    expect((dq.first() ?? 0) == 1 && (dq.last() ?? 0) == 20)
     expect(dq[0] == 1 && dq[1] == 5 && dq[2] == 10 && dq[3] == 20)
     // Trigger wraparound growth across power-of-2 boundary (4 -> 8 -> 16)
     for k in 0..10 {
