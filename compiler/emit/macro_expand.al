@@ -307,10 +307,16 @@ pub struct MacroExpand {
         for i < src.count limit 262_144 {
             if MacroExpand.isInsideMacroDecl(pos: i, mCnt: mCnt, dStarts, dEnds, &skipEnd) {
                 i = skipEnd[0]
-            } else if MacroExpand.isIdentByte(src[i]) {
-                let s: usize = i
-                let e: usize = MacroExpand.scanIdentEnd(src, pos0: i, hi: src.count)
-                i = MacroExpand.expandIdentOrCall(src, s: s, endIdent: e, mCnt: mCnt, mDescs, pOffs, pLens, &out, &pos)
+            } else if src[i] == '#' && i +% 1 < src.count && MacroExpand.isIdentByte(src[i +% 1]) {
+                let s: usize = i +% 1
+                let e: usize = MacroExpand.scanIdentEnd(src, pos0: s, hi: src.count)
+                let nextI: usize = MacroExpand.expandIdentOrCall(src, s: s, endIdent: e, mCnt: mCnt, mDescs, pOffs, pLens, &out, &pos)
+                if nextI == e {
+                    // Not a matching declarative macro — preserve leading `#` before identifier.
+                    pos[0] -%= (e -% s)
+                    MacroExpand.pushSlice(src, lo: i, len: e -% i, &out, &pos)
+                }
+                i = nextI
             } else {
                 MacroExpand.pushByte(src[i], &out, &pos)
                 i +%= 1
@@ -338,8 +344,8 @@ pub struct MacroExpand {
     }
 }
 
-test "MacroExpand expands declarative single-line macro name(a, b) = expr hygienically" {
-    let src: Span<u8> = b"mod m\nmacro sq(x) = x *% x\npub fun f(n: u64) -> u64 { sq(n +% 1) }\n"
+test "MacroExpand expands declarative single-line macro name(a, b) = expr via #name(...) sigil" {
+    let src: Span<u8> = b"mod m\nmacro sq(x) = x *% x\npub fun f(n: u64) -> u64 { #sq(n +% 1) }\n"
     var out = Span<u8>(stack: 512)
     let n: usize = MacroExpand.expandSource(src, &out)
     expect(n > 0)

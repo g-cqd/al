@@ -17,7 +17,7 @@ pub fun makePlayer(n: u64) -> some Scorable {
     Player(pts: n)
 }
 
-@CaseIterable
+@derive(CaseIterable)
 pub enum Direction {
     case north
     case south
@@ -25,7 +25,7 @@ pub enum Direction {
     case west
 }
 
-@OptionSet
+@derive(OptionSet)
 pub struct FilePerms {
     pub let rawValue: u64
 }

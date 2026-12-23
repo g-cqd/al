@@ -252,27 +252,35 @@ pub struct AstParseExt {
         }
     }
 
-    private static fun isObsIgnoredAttr(_ src: Span<u8>, off: usize, len: usize) -> bool {
-        len == 19 && off +% 19 <= src.count && src[off] == '@' && src[off +% 1] == 'O' && src[off +% 12] == 'I' && src[off +% 18] == 'd'
+    private static fun isIgnoredAttr(_ src: Span<u8>, off: usize, len: usize) -> bool {
+        len == 8 && off +% 8 <= src.count && src[off] == '@' && src[off +% 1] == 'i' && src[off +% 2] == 'g' && src[off +% 7] == 'd'
+    }
+
+    private static fun isThreadLocalAttr(_ src: Span<u8>, off: usize, len: usize) -> bool {
+        len == 12 && off +% 12 <= src.count && src[off] == '@' && src[off +% 1] == 't' && src[off +% 7] == 'L' && src[off +% 11] == 'l'
+    }
+
+    private static fun isDeriveOrFieldAttr(_ src: Span<u8>, off: usize, len: usize) -> u32 {
+        if len == 7 && off +% 7 <= src.count && src[off] == '@' && src[off +% 1] == 'd' && src[off +% 6] == 'e' {
+            return 1
+        }
+        (len == 6 && off +% 6 <= src.count && src[off] == '@' && src[off +% 1] == 'f' && src[off +% 5] == 'd') ? 2 : 0
     }
 
     private static fun attrKind(_ src: Span<u8>, _ tok: u64) -> u32
     spec {
         effects no_alloc, no_recursion
-        ensures result <= 3
+        ensures result <= 4
     } {
         let off: usize = tokenOffset(tok)
         let len: usize = tokenLength(tok)
-        if AstParseExt.isObsIgnoredAttr(src, off: off, len: len) {
+        if AstParseExt.isIgnoredAttr(src, off: off, len: len) {
             return 3
         }
-        if len == 7 && off +% 7 <= src.count && src[off] == '@' && src[off +% 1] == 'd' && src[off +% 6] == 'e' {
-            return 1
+        if AstParseExt.isThreadLocalAttr(src, off: off, len: len) {
+            return 4
         }
-        if len == 6 && off +% 6 <= src.count && src[off] == '@' && src[off +% 1] == 'f' && src[off +% 5] == 'd' {
-            return 2
-        }
-        0
+        AstParseExt.isDeriveOrFieldAttr(src, off: off, len: len)
     }
 
     private static fun attrArgFlag(_ src: Span<u8>, _ cur: u64, ak: u32) -> u32 {
@@ -304,6 +312,9 @@ pub struct AstParseExt {
         let _at: u32 = AstArena.bump(tokens, &st)
         guard ak != 3 else {
             return 64
+        }
+        guard ak != 4 else {
+            return 2048
         }
         AstParseExt.skipAttrGenerics(tokens, &st)
         guard tokenKind(AstArena.cur(tokens, st)) == 35 else {

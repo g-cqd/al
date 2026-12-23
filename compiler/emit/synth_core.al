@@ -1,0 +1,315 @@
+/// Shared Pure String/Comment-Aware Synthesizer Core & Fail-Closed `@attribute` Registry (`proven mod`).
+///
+/// Provides common scanning/emission primitives for compiler synthesis passes and enforces `al`'s
+/// canonical `lowerCamelCase` attribute grammar:
+/// - Compiler attributes: `@derive`, `@field`, `@ignored`, `@threadLocal`, `@export`,
+///   `@propertyWrapper`, `@resultBuilder`, `@dynamicMemberLookup`, `@dynamicCallable`, `@budget`, `@inline`
+/// - `@derive(...)` traits: `Equatable`, `Hashable`, `Codable`, `Observable`, `CaseIterable`, `OptionSet`
+/// - Plus any in-module `@propertyWrapper` or `@resultBuilder` struct name.
+proven mod compiler.emit.synth_core
+
+/// Stateless synthesizer utilities and fail-closed attribute validator.
+pub struct SynthCore {
+    pub static fun isIdentByte(_ b: u8) -> bool {
+        (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
+    }
+
+    pub static fun isIdentStart(_ b: u8) -> bool {
+        (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '_'
+    }
+
+    pub static fun isDigit(_ b: u8) -> bool {
+        b >= '0' && b <= '9'
+    }
+
+    pub static fun skipWs(_ src: Span<u8>, pos0: usize, hi: usize) -> usize {
+        var i: usize = pos0
+        for i < hi && (src[i] == ' ' || src[i] == '\t' || src[i] == '\n' || src[i] == '\r') limit 4096 {
+            i +%= 1
+        }
+        i
+    }
+
+    pub static fun skipHorizWs(_ src: Span<u8>, pos0: usize, hi: usize) -> usize {
+        var i: usize = pos0
+        for i < hi && (src[i] == ' ' || src[i] == '\t') limit 256 {
+            i +%= 1
+        }
+        i
+    }
+
+    pub static fun trimEnd(_ src: Span<u8>, lo: usize, hi0: usize) -> usize {
+        var hi: usize = hi0
+        for hi > lo && (src[hi -% 1] == ' ' || src[hi -% 1] == '\t' || src[hi -% 1] == '\r') limit 256 {
+            hi -%= 1
+        }
+        hi
+    }
+
+    pub static fun scanIdentEnd(_ src: Span<u8>, pos0: usize, hi: usize) -> usize {
+        var i: usize = pos0
+        for i < hi && SynthCore.isIdentByte(src[i]) limit 128 {
+            i +%= 1
+        }
+        i
+    }
+
+    pub static fun findByte(_ src: Span<u8>, from pos0: usize, hi: usize, ch: u8) -> usize {
+        var i: usize = pos0
+        for i < hi && src[i] != ch limit 16_384 {
+            i +%= 1
+        }
+        i
+    }
+
+    pub static fun matchAt(_ src: Span<u8>, at idx: usize, hi: usize, _ pat: Span<u8>) -> bool {
+        if idx +% pat.count > hi || idx +% pat.count > src.count {
+            return false
+        }
+        for j in 0..pat.count {
+            if src[idx +% j] != pat[j] {
+                return false
+            }
+        }
+        true
+    }
+
+    pub static fun eqWord(_ src: Span<u8>, lo: usize, hi: usize, _ pat: Span<u8>) -> bool {
+        hi -% lo == pat.count && SynthCore.matchAt(src, at: lo, hi: hi, pat)
+    }
+
+    pub static fun sliceEq(_ src: Span<u8>, aLo: usize, aHi: usize, bLo: usize, bHi: usize) -> bool {
+        if aHi -% aLo != bHi -% bLo {
+            return false
+        }
+        for i in 0..(aHi -% aLo) {
+            if src[aLo +% i] != src[bLo +% i] {
+                return false
+            }
+        }
+        true
+    }
+
+    pub static fun isAtLineStart(_ src: Span<u8>, idx: usize, off: usize) -> bool {
+        var k: usize = idx
+        for k > off limit 64 {
+            k -%= 1
+            if src[k] == '\n' {
+                return true
+            }
+            if src[k] != ' ' && src[k] != '\t' {
+                return false
+            }
+        }
+        k == off
+    }
+
+    pub static fun pushByte(_ b: u8, out: inout Span<u8>, pos: inout Span<usize>) {
+        if pos[0] < out.count {
+            out[pos[0]] = b
+            pos[0] +%= 1
+        }
+    }
+
+    pub static fun pushBytes(_ s: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) {
+        for i in 0..s.count {
+            SynthCore.pushByte(s[i], &out, &pos)
+        }
+    }
+
+    pub static fun pushSlice(_ src: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) {
+        var i: usize = lo
+        for i < hi && i < src.count limit 65_536 {
+            SynthCore.pushByte(src[i], &out, &pos)
+            i +%= 1
+        }
+    }
+
+    pub static fun pushUsize(_ n0: usize, out: inout Span<u8>, pos: inout Span<usize>) {
+        var digits = Span<u8>(stack: 12)
+        var dn: usize = 0
+        var nc: usize = n0
+        if nc == 0 {
+            SynthCore.pushByte('0', &out, &pos)
+            return
+        }
+        for nc > 0 && dn < 12 limit 12 {
+            digits[dn] = ('0' as u8) +% ((nc % 10) as u8)
+            nc = nc / 10
+            dn +%= 1
+        }
+        for k in 0..dn {
+            SynthCore.pushByte(digits[dn -% 1 -% k], &out, &pos)
+        }
+    }
+
+    pub static fun findMatchingDelim(_ src: Span<u8>, openIdx: usize, hi: usize, openCh: u8, closeCh: u8) -> usize {
+        var d: u32 = 0
+        var i: usize = openIdx
+        for i < hi limit 16_384 {
+            if src[i] == openCh {
+                d +%= 1
+            } else if src[i] == closeCh {
+                d -%= 1
+                if d == 0 {
+                    return i
+                }
+            }
+            i +%= 1
+        }
+        hi
+    }
+
+    private static fun isBuiltinAttrLo(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
+        SynthCore.eqWord(src, lo: lo, hi: hi, b"derive")
+            || SynthCore.eqWord(src, lo: lo, hi: hi, b"field")
+            || SynthCore.eqWord(src, lo: lo, hi: hi, b"ignored")
+            || SynthCore.eqWord(src, lo: lo, hi: hi, b"threadLocal")
+            || SynthCore.eqWord(src, lo: lo, hi: hi, b"export")
+            || SynthCore.eqWord(src, lo: lo, hi: hi, b"inline")
+    }
+
+    private static fun isBuiltinAttrHi(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
+        SynthCore.eqWord(src, lo: lo, hi: hi, b"propertyWrapper")
+            || SynthCore.eqWord(src, lo: lo, hi: hi, b"resultBuilder")
+            || SynthCore.eqWord(src, lo: lo, hi: hi, b"dynamicMemberLookup")
+            || SynthCore.eqWord(src, lo: lo, hi: hi, b"dynamicCallable")
+            || SynthCore.eqWord(src, lo: lo, hi: hi, b"budget")
+    }
+
+    /// Returns `true` iff `src[lo..hi]` names one of the 11 canonical `lowerCamelCase` compiler attributes.
+    pub static fun isKnownBuiltinAttr(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
+        SynthCore.isBuiltinAttrLo(src, lo: lo, hi: hi) || SynthCore.isBuiltinAttrHi(src, lo: lo, hi: hi)
+    }
+
+    /// Returns `true` iff `src[lo..hi]` names one of the 6 canonical `@derive(...)` traits.
+    pub static fun isKnownDeriveTrait(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
+        SynthCore.eqWord(src, lo: lo, hi: hi, b"Equatable")
+            || SynthCore.eqWord(src, lo: lo, hi: hi, b"Hashable")
+            || SynthCore.eqWord(src, lo: lo, hi: hi, b"Codable")
+            || SynthCore.eqWord(src, lo: lo, hi: hi, b"Observable")
+            || SynthCore.eqWord(src, lo: lo, hi: hi, b"CaseIterable")
+            || SynthCore.eqWord(src, lo: lo, hi: hi, b"OptionSet")
+    }
+
+    private static fun collectCustomAttrName(
+        _ src: Span<u8>, afterAttr: usize, cOffs: inout Span<u32>, cLens: inout Span<u32>, nC: inout Span<usize>
+    ) {
+        var j: usize = afterAttr
+        for j +% 7 < src.count limit 128 {
+            if SynthCore.matchAt(src, at: j, hi: src.count, b"struct ") {
+                let ns: usize = SynthCore.skipWs(src, pos0: j +% 7, hi: src.count)
+                let ne: usize = SynthCore.scanIdentEnd(src, pos0: ns, hi: src.count)
+                if ne > ns && nC[0] < cOffs.count {
+                    cOffs[nC[0]] = ns as u32
+                    cLens[nC[0]] = (ne -% ns) as u32
+                    nC[0] +%= 1
+                }
+                return
+            }
+            j +%= 1
+        }
+    }
+
+    private static fun collectCustomAttrs(_ src: Span<u8>, cOffs: inout Span<u32>, cLens: inout Span<u32>) -> usize {
+        var nC = Span<usize>(stack: 1)
+        var pos: usize = 0
+        for pos < src.count limit 65_536 {
+            let le: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
+            let p: usize = SynthCore.skipHorizWs(src, pos0: pos, hi: le)
+            if p < le && src[p] == '@' {
+                let ne: usize = SynthCore.scanIdentEnd(src, pos0: p +% 1, hi: le)
+                if SynthCore.eqWord(src, lo: p +% 1, hi: ne, b"resultBuilder")
+                    || SynthCore.eqWord(src, lo: p +% 1, hi: ne, b"propertyWrapper") {
+                    SynthCore.collectCustomAttrName(src, afterAttr: le, &cOffs, &cLens, &nC)
+                }
+            }
+            pos = le < src.count ? (le +% 1) : src.count
+        }
+        nC[0]
+    }
+
+    private static fun matchesCustomAttr(_ src: Span<u8>, lo: usize, hi: usize, _ cOffs: Span<u32>, _ cLens: Span<u32>, nC: usize) -> bool {
+        for k in 0..nC {
+            let cLo = cOffs[k] as usize
+            if SynthCore.sliceEq(src, aLo: lo, aHi: hi, bLo: cLo, bHi: cLo +% (cLens[k] as usize)) {
+                return true
+            }
+        }
+        false
+    }
+
+    private static fun validateDeriveList(_ src: Span<u8>, lp: usize, le: usize) -> bool {
+        let rp: usize = SynthCore.findByte(src, from: lp +% 1, hi: le, ch: ')')
+        if rp >= le {
+            return false
+        }
+        var p: usize = lp +% 1
+        var sawAny = false
+        for p < rp limit 32 {
+            p = SynthCore.skipHorizWs(src, pos0: p, hi: rp)
+            if p >= rp {
+                break
+            }
+            let e: usize = SynthCore.scanIdentEnd(src, pos0: p, hi: rp)
+            if e <= p || !SynthCore.isKnownDeriveTrait(src, lo: p, hi: e) {
+                return false
+            }
+            sawAny = true
+            p = SynthCore.skipHorizWs(src, pos0: e, hi: rp)
+            if p < rp && src[p] == ',' {
+                p +%= 1
+            } else if p < rp {
+                return false
+            }
+        }
+        sawAny
+    }
+
+    /// Validates every line-leading `@attribute` (and `@derive(...)` trait list) in `src`.
+    /// Returns `0` when all attributes are valid, or the 1-based line number of the first invalid attribute.
+    pub static fun validateAttributes(_ src: Span<u8>) -> u32 {
+        var cOffs = Span<u32>(stack: 32)
+        var cLens = Span<u32>(stack: 32)
+        let nC: usize = SynthCore.collectCustomAttrs(src, &cOffs, &cLens)
+        var pos: usize = 0
+        var lineNo: u32 = 1
+        for pos < src.count limit 65_536 {
+            let le: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
+            let p: usize = SynthCore.skipHorizWs(src, pos0: pos, hi: le)
+            if p < le && src[p] == '@' {
+                let ne: usize = SynthCore.scanIdentEnd(src, pos0: p +% 1, hi: le)
+                if ne <= p +% 1 {
+                    return lineNo
+                }
+                let okName: bool = SynthCore.isKnownBuiltinAttr(src, lo: p +% 1, hi: ne)
+                    || SynthCore.matchesCustomAttr(src, lo: p +% 1, hi: ne, cOffs, cLens, nC: nC)
+                if !okName {
+                    return lineNo
+                }
+                if SynthCore.eqWord(src, lo: p +% 1, hi: ne, b"derive") {
+                    if ne >= le || src[ne] != '(' || !SynthCore.validateDeriveList(src, lp: ne, le: le) {
+                        return lineNo
+                    }
+                }
+            }
+            pos = le < src.count ? (le +% 1) : src.count
+            lineNo +%= 1
+        }
+        0
+    }
+}
+
+test "SynthCore enforces canonical lowerCamelCase attributes and unified @derive(6) traits" {
+    let okSrc: Span<u8> = b"mod m\n@derive(Equatable, CaseIterable)\npub enum Dir { case n }\n@propertyWrapper\npub struct Clamped { pub var wrappedValue: i64 }\n@Clamped\npub var x: i64 = 1\n@threadLocal var tls: i64 = 0\n@budget(maxTraps: 0)\npub fun f() {}\n"
+    expect(SynthCore.validateAttributes(okSrc) == 0)
+
+    let badAttr: Span<u8> = b"mod m\n@dervie(Codable)\npub struct S { pub let a: i64 }\n"
+    expect(SynthCore.validateAttributes(badAttr) == 2)
+
+    let badTrait: Span<u8> = b"mod m\n@derive(Equtable)\npub struct S { pub let a: i64 }\n"
+    expect(SynthCore.validateAttributes(badTrait) == 2)
+
+    let legacyPascal: Span<u8> = b"mod m\n@CaseIterable\npub enum E { case a }\n"
+    expect(SynthCore.validateAttributes(legacyPascal) == 2)
+}

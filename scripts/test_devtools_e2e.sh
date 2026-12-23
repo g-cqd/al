@@ -253,7 +253,7 @@ AL
 rc_dup=0
 out_dup="$(cd "$ROOT" && "$AL_BIN" expand "$TMP/codable_dup.al" 2>&1)" || rc_dup=$?
 if out_ok="$(cd "$ROOT" && "$AL_BIN" expand "$TMP/codable_ok.al" -o "$TMP/codable_ok.gen.al" 2>&1)" \
-    && printf '%s' "$out_ok" | grep -q "@derive(Codable), 0 errors" \
+    && printf '%s' "$out_ok" | grep -q "bytes expanded" \
     && grep -q "encodeJson" "$TMP/codable_ok.gen.al" \
     && grep -q "encodeProto" "$TMP/codable_ok.gen.al" \
     && [[ "$rc_dup" -ne 0 ]]; then
@@ -262,7 +262,7 @@ else
     fail "11. al expand @derive(Codable) failed: ok=$out_ok dup_rc=$rc_dup dup=$out_dup"
 fi
 
-# 12. al expand synthesizes @derive(Codable, Observable) + @ObservationIgnored & executes generated code live!
+# 12. al expand synthesizes @derive(Codable, Observable) + @ignored & executes generated code live!
 cat > "$TMP/obs_model.al" <<'AL'
 mod obs_model
 use al.std.encoding.json.codec
@@ -273,7 +273,7 @@ use al.std.ui.core.observation
 pub struct CounterModel {
     @field(1) pub var count: u64
     @field(2) pub let active: bool
-    @ObservationIgnored pub var cachedHash: u64
+    @ignored pub var cachedHash: u64
 }
 AL
 if out_obs="$(cd "$ROOT" && "$AL_BIN" expand "$TMP/obs_model.al" -o "$TMP/obs_ext.al" 2>&1)" \
@@ -281,7 +281,7 @@ if out_obs="$(cd "$ROOT" && "$AL_BIN" expand "$TMP/obs_model.al" -o "$TMP/obs_ex
     && grep -q "setCount" "$TMP/obs_ext.al" \
     && ! grep -q "keyPathCachedHash" "$TMP/obs_ext.al" \
     && ! grep -q "setActive" "$TMP/obs_ext.al"; then
-    cat "$TMP/obs_model.al" "$TMP/obs_ext.al" > "$TMP/obs_full.al"
+    cp "$TMP/obs_ext.al" "$TMP/obs_full.al"
     cat >> "$TMP/obs_full.al" <<'AL'
 test "expanded @derive(Codable, Observable) round-trips JSON, Protobuf & ObservationRegistrar" {
     var m = CounterModel(count: 10, active: true, cachedHash: 7)
@@ -326,7 +326,7 @@ use al.std.ui.core.observation
 pub struct MetricPoint {
     @field(1) pub var value: u64
     @field(2) pub let enabled: bool
-    @ObservationIgnored pub var scratch: u64
+    @ignored pub var scratch: u64
 }
 
 pub fun wrapShiftStep(x: u64) -> u64
@@ -447,7 +447,7 @@ use al.std.ui.core.observation
 pub struct SessionKey {
     @field(1) pub var seq: u64
     @field(2) pub let active: bool
-    @ObservationIgnored pub var cacheTag: u64
+    @ignored pub var cacheTag: u64
 }
 
 test "4-trait auto-@derive(Equatable, Hashable, Codable, Observable) works end-to-end" {

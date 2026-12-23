@@ -100,16 +100,16 @@ pub struct TlsSynth {
         k == off
     }
 
-    /// Fast O(n) pre-scan returning `true` iff `src[off..off+len]` contains a `threadlocal ` declaration line.
+    /// Fast O(n) pre-scan returning `true` iff `src[off..off+len]` contains a `@threadLocal` declaration line.
     pub static fun containsTlsDecl(_ src: Span<u8>, off: usize, len: usize) -> bool {
         if len < 16 || off > src.count || len > src.count -% off {
             return false
         }
         let hi: usize = off +% len
-        let lim: usize = hi -% 11
+        let lim: usize = hi -% 12
         for i in off..lim {
-            if src[i] == 't' && TlsSynth.isAtLineStart(src, idx: i, off: off)
-                && TlsSynth.matchAt(src, at: i, hi: hi, b"threadlocal ") {
+            if src[i] == '@' && TlsSynth.isAtLineStart(src, idx: i, off: off)
+                && TlsSynth.matchAt(src, at: i, hi: hi, b"@threadLocal ") {
                 return true
             }
         }
@@ -118,10 +118,10 @@ pub struct TlsSynth {
 
     private static fun parseTlsDecl(_ src: Span<u8>, lineLo: usize, lineHi: usize, meta: inout Span<u32>, slot: usize) -> bool {
         let p0: usize = TlsSynth.skipHorizWs(src, pos0: lineLo, hi: lineHi)
-        if !TlsSynth.matchAt(src, at: p0, hi: lineHi, b"threadlocal ") {
+        if !TlsSynth.matchAt(src, at: p0, hi: lineHi, b"@threadLocal ") {
             return false
         }
-        let p1: usize = TlsSynth.skipHorizWs(src, pos0: p0 +% 12, hi: lineHi)
+        let p1: usize = TlsSynth.skipHorizWs(src, pos0: p0 +% 13, hi: lineHi)
         if !TlsSynth.matchAt(src, at: p1, hi: lineHi, b"var ") {
             return false
         }
@@ -268,7 +268,7 @@ pub struct TlsSynth {
             TlsSynth.pushSlice(src, lo: i, hi: le, &out, &pos)
             return le
         }
-        if b == 't' && TlsSynth.isAtLineStart(src, idx: i, off: 0) && TlsSynth.matchAt(src, at: i, hi: src.count, b"threadlocal ") {
+        if b == '@' && TlsSynth.isAtLineStart(src, idx: i, off: 0) && TlsSynth.matchAt(src, at: i, hi: src.count, b"@threadLocal ") {
             let le: usize = TlsSynth.findByte(src, from: i, hi: src.count, ch: '\n')
             if st[0] < nTls {
                 TlsSynth.emitTlsHelper(src, tlsMeta, slot: st[0], &out, &pos)
@@ -320,8 +320,8 @@ pub struct TlsSynth {
     }
 }
 
-test "TlsSynth lowers threadlocal var declarations and compound mutations" {
-    let src: Span<u8> = b"mod m\nthreadlocal var counter: i64 = 7\npub fun f() -> i64 {\n    counter +%= 1\n    counter\n}\n"
+test "TlsSynth lowers @threadLocal var declarations and compound mutations" {
+    let src: Span<u8> = b"mod m\n@threadLocal var counter: i64 = 7\npub fun f() -> i64 {\n    counter +%= 1\n    counter\n}\n"
     var out = Span<u8>(stack: 8192)
     let n: usize = TlsSynth.expandSource(src, &out)
     expect(n > 300)

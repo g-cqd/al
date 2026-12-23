@@ -222,8 +222,8 @@ pub struct ObservableSynth {
     }
 }
 
-test "ObservableSynth handles @derive(Observable), @ObservationIgnored & multi-derive @derive(Codable, Observable)" {
-    let src: Span<u8> = b"mod m\n@derive(Codable, Observable)\npub struct CounterModel {\n    pub var count: i64\n    pub let id: u64\n    @ObservationIgnored var scratch: u64\n}\n"
+test "ObservableSynth handles @derive(Observable), @ignored & multi-derive @derive(Codable, Observable)" {
+    let src: Span<u8> = b"mod m\n@derive(Codable, Observable)\npub struct CounterModel {\n    pub var count: i64\n    pub let id: u64\n    @ignored var scratch: u64\n}\n"
     var toks = Span<u64>(stack: 128)
     var scratch = Span<u8>(stack: 16)
     let tn: usize = al_lex_tokenize(src, &toks, &scratch)

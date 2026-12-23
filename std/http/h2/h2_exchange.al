@@ -23,7 +23,7 @@ pub struct HTTP2Exchange: Sendable {
     /// Sends `length` bytes from `buffer[offset..offset+length)` over `stream`.
     pub static fun writeAll(_ stream: TCPStream, _ buffer: Span<u8>, at offset: usize, length: usize) throws(NetError) -> bool
     spec {
-        effects io<net>
+        effects io.net
         requires offset <= 1_000_000 && length <= 65_536 && offset + length <= buffer.count
     } {
         if length == 0 {
@@ -36,7 +36,7 @@ pub struct HTTP2Exchange: Sendable {
     /// Reads exactly `exactLength` bytes from `stream` into `buffer[offset..offset+exactLength)`.
     pub static fun readExact(_ stream: TCPStream, buffer: inout Span<u8>, at offset: usize, exactLength: usize) throws(NetError) -> bool
     spec {
-        effects io<net>
+        effects io.net
         requires offset <= 1_000_000 && exactLength <= 65_536 && offset + exactLength <= buffer.count
     } {
         var got: usize = 0
@@ -66,7 +66,7 @@ pub struct HTTP2Exchange: Sendable {
     /// Reads one complete HTTP/2 frame (`9 + hdr.length` bytes) into `frameBuf[0..)`.
     pub static fun readFrame(_ stream: TCPStream, frameBuf: inout Span<u8>, maxFrameSize: u32) throws(NetError) -> usize
     spec {
-        effects io<net>
+        effects io.net
         requires frameBuf.count >= 16_393 && maxFrameSize >= 16_384 && maxFrameSize <= 65_520
     } {
         if !(try HTTP2Exchange.readExact(stream, &frameBuf, at: 0, exactLength: 9)) {

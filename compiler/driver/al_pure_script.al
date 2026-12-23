@@ -256,7 +256,7 @@ pub struct PureScript {
 
 test "PureScript detects .al paths and wraps shebang + use + body into runnable script module" {
     expect(PureScript.isAlFilePath("hello.al") && !PureScript.isAlFilePath("build"))
-    let src: Span<u8> = b"#!/usr/bin/env al\nuse al.std.io.path\nConsole.println(\"hi\")\n"
+    let src: Span<u8> = b"#!/usr/bin/env al\nuse al.std.io.path\nIO.println(\"hi\")\n"
     expect(!PureScript.hasExplicitMain(src, len: src.count))
     var out = Span<u8>(stack: 512)
     let n: usize = PureScript.wrapScriptBody(src, len: src.count, &out)

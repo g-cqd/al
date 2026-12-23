@@ -1,115 +1,54 @@
-/// Pure `@CaseIterable` & `@OptionSet` Auto-Synthesizer (`proven mod`).
+/// Pure `@derive(CaseIterable)` & `@derive(OptionSet)` Auto-Synthesizer (`proven mod`).
 ///
 /// Synthesizes zero-reflection `extend` methods during `PureDerive` auto-expansion:
-/// - `@CaseIterable` on enums -> `pub static fun caseCount() -> usize` and `pub static fun allCases() -> Span<E>`
-/// - `@OptionSet` on bitflag structs -> `contains`, `union`, `intersection`, `isEmpty`
+/// - `@derive(...CaseIterable...)` on enums -> `pub static fun caseCount() -> usize` and `caseAt(_ index: usize) -> E`
+/// - `@derive(...OptionSet...)` on bitflag structs -> `isEmpty`, `contains`, `union`, `intersection`
 proven mod compiler.emit.attr_synth
 
-/// Stateless source-level `@CaseIterable` and `@OptionSet` synthesizer.
+use compiler.emit.synth_core
+
+/// Stateless source-level `@derive(CaseIterable, OptionSet)` synthesizer.
 pub struct AttrSynth {
-    private static fun isIdentByte(_ b: u8) -> bool {
-        (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
-    }
-
-    private static fun skipWs(_ src: Span<u8>, pos0: usize, hi: usize) -> usize {
-        var i: usize = pos0
-        for i < hi && (src[i] == ' ' || src[i] == '\t' || src[i] == '\n' || src[i] == '\r') limit 256 {
-            i +%= 1
-        }
-        i
-    }
-
-    private static fun scanIdentEnd(_ src: Span<u8>, pos0: usize, hi: usize) -> usize {
-        var i: usize = pos0
-        for i < hi && AttrSynth.isIdentByte(src[i]) limit 128 {
-            i +%= 1
-        }
-        i
-    }
-
-    private static fun pushByte(_ b: u8, out: inout Span<u8>, pos: inout Span<usize>) {
-        if pos[0] < out.count {
-            out[pos[0]] = b
-            pos[0] +%= 1
-        }
-    }
-
-    private static fun pushSlice(_ src: Span<u8>, lo: usize, len: usize, out: inout Span<u8>, pos: inout Span<usize>) {
-        for k in 0..len {
-            if lo +% k < src.count && pos[0] < out.count {
-                out[pos[0]] = src[lo +% k]
-                pos[0] +%= 1
-            }
-        }
-    }
-
-    private static fun pushBytes(_ s: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) {
-        for i in 0..s.count {
-            AttrSynth.pushByte(s[i], &out, &pos)
-        }
-    }
-
-    private static fun matchAt(_ src: Span<u8>, at idx: usize, _ pat: Span<u8>) -> bool {
-        if idx +% pat.count > src.count {
+    private static fun deriveListHasTrait(_ src: Span<u8>, lp: usize, hi: usize, _ traitName: Span<u8>) -> bool {
+        let rp: usize = SynthCore.findByte(src, from: lp +% 1, hi: hi, ch: ')')
+        if rp >= hi {
             return false
         }
-        for j in 0..pat.count {
-            if src[idx +% j] != pat[j] {
-                return false
-            }
-        }
-        true
-    }
-
-    private static fun isAtLineStart(_ src: Span<u8>, idx: usize, off: usize) -> bool {
-        var k: usize = idx
-        for k > off limit 32 {
-            k -%= 1
-            if src[k] == '\n' {
+        var p: usize = lp +% 1
+        for p < rp limit 16 {
+            p = SynthCore.skipHorizWs(src, pos0: p, hi: rp)
+            let e: usize = SynthCore.scanIdentEnd(src, pos0: p, hi: rp)
+            if e > p && SynthCore.eqWord(src, lo: p, hi: e, traitName) {
                 return true
             }
-            if src[k] != ' ' && src[k] != '\t' {
-                return false
-            }
-        }
-        k == off
-    }
-
-    private static fun hasAttrLine(_ src: Span<u8>, off: usize, len: usize, _ pat: Span<u8>) -> bool {
-        if pat.count == 0 || len < pat.count || off > src.count || len > src.count -% off {
-            return false
-        }
-        let lim: usize = off +% len -% pat.count +% 1
-        for i in off..lim {
-            if src[i] == '@' && AttrSynth.isAtLineStart(src, idx: i, off: off) && AttrSynth.matchAt(src, at: i, pat) {
-                return true
+            p = SynthCore.skipHorizWs(src, pos0: e, hi: rp)
+            if p < rp && src[p] == ',' {
+                p +%= 1
+            } else {
+                break
             }
         }
         false
     }
 
-    /// Fast pre-scan for standalone `@CaseIterable` or `@OptionSet` declaration attributes (ignoring string literals/comments).
+    /// Fast pre-scan returning `true` iff `src[off..off+len]` contains `@derive(...CaseIterable...)` or `@derive(...OptionSet...)`.
     pub static fun containsSynthAttr(_ src: Span<u8>, off: usize, len: usize) -> bool {
-        AttrSynth.hasAttrLine(src, off: off, len: len, b"@CaseIterable")
-            || AttrSynth.hasAttrLine(src, off: off, len: len, b"@OptionSet")
-    }
-
-    private static fun pushUsize(_ n0: usize, out: inout Span<u8>, pos: inout Span<usize>) {
-        var digits = Span<u8>(stack: 12)
-        var dn: usize = 0
-        var nc: usize = n0
-        if nc == 0 {
-            AttrSynth.pushByte('0', &out, &pos)
-            return
+        if len < 16 || off > src.count || len > src.count -% off {
+            return false
         }
-        for nc > 0 && dn < 12 limit 12 {
-            digits[dn] = ('0' as u8) +% ((nc % 10) as u8)
-            nc = nc / 10
-            dn +%= 1
+        let end: usize = off +% len
+        let lim: usize = end -% 8
+        for i in off..lim {
+            if src[i] == '@' && SynthCore.isAtLineStart(src, idx: i, off: off)
+                && SynthCore.matchAt(src, at: i, hi: end, b"@derive(") {
+                let le: usize = SynthCore.findByte(src, from: i +% 8, hi: end, ch: '\n')
+                if AttrSynth.deriveListHasTrait(src, lp: i +% 7, hi: le, b"CaseIterable")
+                    || AttrSynth.deriveListHasTrait(src, lp: i +% 7, hi: le, b"OptionSet") {
+                    return true
+                }
+            }
         }
-        for k in 0..dn {
-            AttrSynth.pushByte(digits[dn -% 1 -% k], &out, &pos)
-        }
+        false
     }
 
     private static fun collectEnumCases(
@@ -122,9 +61,9 @@ pub struct AttrSynth {
             let b: u8 = src[i]
             if b == '{' || b == '}' {
                 depth = b == '{' ? (depth +% 1) : (depth -% 1)
-            } else if depth == 1 && AttrSynth.matchAt(src, at: i, b"case ") {
-                let cs: usize = AttrSynth.skipWs(src, pos0: i +% 5, hi: src.count)
-                let ce: usize = AttrSynth.scanIdentEnd(src, pos0: cs, hi: src.count)
+            } else if depth == 1 && SynthCore.matchAt(src, at: i, hi: src.count, b"case ") {
+                let cs: usize = SynthCore.skipWs(src, pos0: i +% 5, hi: src.count)
+                let ce: usize = SynthCore.scanIdentEnd(src, pos0: cs, hi: src.count)
                 if ce > cs && nCases < cOffs.count {
                     cOffs[nCases] = cs as u32
                     cLens[nCases] = (ce -% cs) as u32
@@ -142,79 +81,77 @@ pub struct AttrSynth {
     private static fun emitCaseIterableForEnum(
         _ src: Span<u8>, enumStart: usize, out: inout Span<u8>, pos: inout Span<usize>
     ) -> usize {
-        let nStart: usize = AttrSynth.skipWs(src, pos0: enumStart, hi: src.count)
-        var i: usize = AttrSynth.scanIdentEnd(src, pos0: nStart, hi: src.count)
-        let nLen: usize = i -% nStart
-        for i < src.count && src[i] != '{' limit 128 {
-            i +%= 1
-        }
-        if nLen == 0 || i >= src.count {
-            return i
+        let nStart: usize = SynthCore.skipWs(src, pos0: enumStart, hi: src.count)
+        let nEnd: usize = SynthCore.scanIdentEnd(src, pos0: nStart, hi: src.count)
+        let ob: usize = SynthCore.findByte(src, from: nEnd, hi: src.count, ch: '{')
+        if nEnd <= nStart || ob >= src.count {
+            return ob
         }
         var cOffs = Span<u32>(stack: 64)
         var cLens = Span<u32>(stack: 64)
         var endBox = Span<usize>(stack: 1)
-        let nCases: usize = AttrSynth.collectEnumCases(src, openBrace: i, &cOffs, &cLens, &endBox)
+        let nCases: usize = AttrSynth.collectEnumCases(src, openBrace: ob, &cOffs, &cLens, &endBox)
         if nCases == 0 {
             return endBox[0]
         }
-        AttrSynth.pushBytes(b"\nextend ", &out, &pos)
-        AttrSynth.pushSlice(src, lo: nStart, len: nLen, &out, &pos)
-        AttrSynth.pushBytes(b" {\n    pub static fun caseCount() -> usize { ", &out, &pos)
-        AttrSynth.pushUsize(nCases, &out, &pos)
-        AttrSynth.pushBytes(b" }\n    pub static fun caseAt(_ index: usize) -> ", &out, &pos)
-        AttrSynth.pushSlice(src, lo: nStart, len: nLen, &out, &pos)
-        AttrSynth.pushBytes(b" {\n        switch index {\n", &out, &pos)
+        SynthCore.pushBytes(b"\nextend ", &out, &pos)
+        SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
+        SynthCore.pushBytes(b" {\n    pub static fun caseCount() -> usize { ", &out, &pos)
+        SynthCore.pushUsize(nCases, &out, &pos)
+        SynthCore.pushBytes(b" }\n    pub static fun caseAt(_ index: usize) -> ", &out, &pos)
+        SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
+        SynthCore.pushBytes(b" {\n        switch index {\n", &out, &pos)
         for k in 0..nCases {
-            AttrSynth.pushBytes(b"            case ", &out, &pos)
-            AttrSynth.pushUsize(k, &out, &pos)
-            AttrSynth.pushBytes(b" { ", &out, &pos)
-            AttrSynth.pushSlice(src, lo: nStart, len: nLen, &out, &pos)
-            AttrSynth.pushByte('.', &out, &pos)
-            AttrSynth.pushSlice(src, lo: cOffs[k] as usize, len: cLens[k] as usize, &out, &pos)
-            AttrSynth.pushBytes(b" }\n", &out, &pos)
+            SynthCore.pushBytes(b"            case ", &out, &pos)
+            SynthCore.pushUsize(k, &out, &pos)
+            SynthCore.pushBytes(b" { ", &out, &pos)
+            SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
+            SynthCore.pushByte('.', &out, &pos)
+            let cLo = cOffs[k] as usize
+            SynthCore.pushSlice(src, lo: cLo, hi: cLo +% (cLens[k] as usize), &out, &pos)
+            SynthCore.pushBytes(b" }\n", &out, &pos)
         }
-        AttrSynth.pushBytes(b"            default { ", &out, &pos)
-        AttrSynth.pushSlice(src, lo: nStart, len: nLen, &out, &pos)
-        AttrSynth.pushByte('.', &out, &pos)
-        AttrSynth.pushSlice(src, lo: cOffs[0] as usize, len: cLens[0] as usize, &out, &pos)
-        AttrSynth.pushBytes(b" }\n        }\n    }\n}\n", &out, &pos)
+        SynthCore.pushBytes(b"            default { ", &out, &pos)
+        SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
+        SynthCore.pushByte('.', &out, &pos)
+        let c0 = cOffs[0] as usize
+        SynthCore.pushSlice(src, lo: c0, hi: c0 +% (cLens[0] as usize), &out, &pos)
+        SynthCore.pushBytes(b" }\n        }\n    }\n}\n", &out, &pos)
         endBox[0]
     }
 
     private static fun emitOptionSetForStruct(
         _ src: Span<u8>, stStart: usize, out: inout Span<u8>, pos: inout Span<usize>
     ) -> usize {
-        let nStart: usize = AttrSynth.skipWs(src, pos0: stStart, hi: src.count)
-        let nEnd: usize = AttrSynth.scanIdentEnd(src, pos0: nStart, hi: src.count)
-        let nLen: usize = nEnd -% nStart
-        if nLen == 0 {
+        let nStart: usize = SynthCore.skipWs(src, pos0: stStart, hi: src.count)
+        let nEnd: usize = SynthCore.scanIdentEnd(src, pos0: nStart, hi: src.count)
+        if nEnd <= nStart {
             return nEnd
         }
-        AttrSynth.pushBytes(b"\nextend ", &out, &pos)
-        AttrSynth.pushSlice(src, lo: nStart, len: nLen, &out, &pos)
-        AttrSynth.pushBytes(b" {\n    pub fun isEmpty() -> bool { self.rawValue == 0 }\n    pub fun contains(_ other: ", &out, &pos)
-        AttrSynth.pushSlice(src, lo: nStart, len: nLen, &out, &pos)
-        AttrSynth.pushBytes(b") -> bool { (self.rawValue & other.rawValue) == other.rawValue }\n    pub fun union(_ other: ", &out, &pos)
-        AttrSynth.pushSlice(src, lo: nStart, len: nLen, &out, &pos)
-        AttrSynth.pushBytes(b") -> ", &out, &pos)
-        AttrSynth.pushSlice(src, lo: nStart, len: nLen, &out, &pos)
-        AttrSynth.pushBytes(b" { ", &out, &pos)
-        AttrSynth.pushSlice(src, lo: nStart, len: nLen, &out, &pos)
-        AttrSynth.pushBytes(b"(rawValue: self.rawValue | other.rawValue) }\n    pub fun intersection(_ other: ", &out, &pos)
-        AttrSynth.pushSlice(src, lo: nStart, len: nLen, &out, &pos)
-        AttrSynth.pushBytes(b") -> ", &out, &pos)
-        AttrSynth.pushSlice(src, lo: nStart, len: nLen, &out, &pos)
-        AttrSynth.pushBytes(b" { ", &out, &pos)
-        AttrSynth.pushSlice(src, lo: nStart, len: nLen, &out, &pos)
-        AttrSynth.pushBytes(b"(rawValue: self.rawValue & other.rawValue) }\n}\n", &out, &pos)
+        SynthCore.pushBytes(b"\nextend ", &out, &pos)
+        SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
+        SynthCore.pushBytes(b" {\n    pub fun isEmpty() -> bool { self.rawValue == 0 }\n    pub fun contains(_ other: ", &out, &pos)
+        SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
+        SynthCore.pushBytes(b") -> bool { (self.rawValue & other.rawValue) == other.rawValue }\n    pub fun union(_ other: ", &out, &pos)
+        SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
+        SynthCore.pushBytes(b") -> ", &out, &pos)
+        SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
+        SynthCore.pushBytes(b" { ", &out, &pos)
+        SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
+        SynthCore.pushBytes(b"(rawValue: self.rawValue | other.rawValue) }\n    pub fun intersection(_ other: ", &out, &pos)
+        SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
+        SynthCore.pushBytes(b") -> ", &out, &pos)
+        SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
+        SynthCore.pushBytes(b" { ", &out, &pos)
+        SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
+        SynthCore.pushBytes(b"(rawValue: self.rawValue & other.rawValue) }\n}\n", &out, &pos)
         nEnd
     }
 
     private static fun findKeywordAfter(_ src: Span<u8>, start: usize, _ kw: Span<u8>) -> usize {
         var j: usize = start
-        for j +% kw.count < src.count limit 64 {
-            if AttrSynth.matchAt(src, at: j, kw) {
+        for j +% kw.count < src.count limit 96 {
+            if SynthCore.matchAt(src, at: j, hi: src.count, kw) {
                 return j +% kw.count
             }
             j +%= 1
@@ -222,19 +159,30 @@ pub struct AttrSynth {
         0
     }
 
-    /// Synthesizes `@CaseIterable` and `@OptionSet` extensions into `out[pos[0]...]`.
+    /// Synthesizes `@derive(CaseIterable)` and `@derive(OptionSet)` extensions into `out[pos[0]...]`.
     pub static fun synthesizeModule(_ src: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) {
         if !AttrSynth.containsSynthAttr(src, off: 0, len: src.count) {
             return
         }
         var i: usize = 0
         for i < src.count limit 65_536 {
-            if src[i] == '@' && AttrSynth.isAtLineStart(src, idx: i, off: 0) && AttrSynth.matchAt(src, at: i, b"@CaseIterable") {
-                let k: usize = AttrSynth.findKeywordAfter(src, start: i +% 13, b"enum ")
-                i = k > 0 ? AttrSynth.emitCaseIterableForEnum(src, enumStart: k, &out, &pos) : (i +% 13)
-            } else if src[i] == '@' && AttrSynth.isAtLineStart(src, idx: i, off: 0) && AttrSynth.matchAt(src, at: i, b"@OptionSet") {
-                let k: usize = AttrSynth.findKeywordAfter(src, start: i +% 10, b"struct ")
-                i = k > 0 ? AttrSynth.emitOptionSetForStruct(src, stStart: k, &out, &pos) : (i +% 10)
+            if src[i] == '@' && SynthCore.isAtLineStart(src, idx: i, off: 0)
+                && SynthCore.matchAt(src, at: i, hi: src.count, b"@derive(") {
+                let le: usize = SynthCore.findByte(src, from: i +% 8, hi: src.count, ch: '\n')
+                var nextI: usize = le
+                if AttrSynth.deriveListHasTrait(src, lp: i +% 7, hi: le, b"CaseIterable") {
+                    let k: usize = AttrSynth.findKeywordAfter(src, start: le, b"enum ")
+                    if k > 0 {
+                        nextI = AttrSynth.emitCaseIterableForEnum(src, enumStart: k, &out, &pos)
+                    }
+                }
+                if AttrSynth.deriveListHasTrait(src, lp: i +% 7, hi: le, b"OptionSet") {
+                    let k: usize = AttrSynth.findKeywordAfter(src, start: le, b"struct ")
+                    if k > 0 {
+                        nextI = AttrSynth.emitOptionSetForStruct(src, stStart: k, &out, &pos)
+                    }
+                }
+                i = nextI > i ? nextI : (i +% 8)
             } else {
                 i +%= 1
             }
@@ -242,11 +190,11 @@ pub struct AttrSynth {
     }
 }
 
-test "AttrSynth synthesizes @CaseIterable and @OptionSet extensions cleanly" {
-    let src: Span<u8> = b"mod m\n@CaseIterable\npub enum Dir { case n\n case s }\n@OptionSet\npub struct Perms { pub let rawValue: u64 }\n"
-    var out = Span<u8>(stack: 1024)
+test "AttrSynth synthesizes @derive(CaseIterable) and @derive(OptionSet) extensions cleanly" {
+    let src: Span<u8> = b"mod m\n@derive(CaseIterable)\npub enum Dir { case n\n case s }\n@derive(OptionSet)\npub struct Perms { pub let rawValue: u64 }\n"
+    expect(AttrSynth.containsSynthAttr(src, off: 0, len: src.count))
+    var out = Span<u8>(stack: 4096)
     var pos = Span<usize>(stack: 1)
-    pos[0] = 0
     AttrSynth.synthesizeModule(src, &out, &pos)
-    expect(pos[0] > 100)
+    expect(pos[0] > 200)
 }

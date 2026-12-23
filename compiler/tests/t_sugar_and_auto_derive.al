@@ -12,7 +12,7 @@ pub struct ReactiveCounter {
     @field(1) pub var value: i64
     @field(2) pub var step: u64
     @field(3) pub let enabled: bool
-    @ObservationIgnored var renderCount: u64
+    @ignored var renderCount: u64
 }
 
 /// Verified function exercising `+%=`, `-%=`, `*%=`, `<<=`, `>>=`, `|=`, `&=`, `^=`, and `guard ... else`.

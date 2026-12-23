@@ -193,6 +193,10 @@ pub struct AstExprParser {
         if k == 32 {
             return AstExprParser.parseFreestandingMacroExpr(src, tokens, &ast, &extra, &st)
         }
+        if k == 43 {
+            let _hashTok: u32 = AstArena.bump(tokens, &st)
+            return AstExprParser.parsePrimary(src, tokens, &ast, &extra, &st)
+        }
         if k == 42 {
             let dotTok: u32 = AstArena.bump(tokens, &st)
             if tokenKind(AstArena.cur(tokens, st)) == 35 {

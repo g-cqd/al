@@ -291,56 +291,45 @@ pub struct PureCliTools {
         PureCliTools.runExpand(t0: t0, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
     }
 
-    /// Runs `al expand [--auto] [-o out.al] <files...>` — synthesizes `@derive(Codable)` & `@derive(Observable)`.
+    /// Runs `al expand [--auto] [-o out.al] <files...>` — prints fully expanded source after macros, `@propertyWrapper`, `#assert`, `@threadLocal`, `@export`, and `@derive(6)`.
     pub static fun runExpand(
         t0: u64, outPath: Str, fileCount: usize, _ order: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>
     ) -> i32 {
-        var out = Span<u8>(heap: 262_144)
-        var pos = Span<usize>(stack: 1)
-        pos[0] = 0
-        var codStats = Span<u32>(stack: 2)
-        var obsStats = Span<u32>(stack: 2)
-        var valStats = Span<u32>(stack: 2)
-        var ast = Span<u32>(heap: 65_536)
-        var extra = Span<u32>(heap: 65_536)
-        var st = Span<u32>(stack: 16)
+        let _tp: usize = tokPool.count
+        let _fm: usize = fileMeta.count
+        var out = Span<u8>(heap: 524_288)
+        var pos: usize = 0
         for idx in 0..fileCount {
             let fi = order[idx] as usize
-            let mBase: usize = idx *% 8
             let sOff = srcMeta[fi *% 2] as usize
             let sLen = srcMeta[fi *% 2 +% 1] as usize
-            let tO = fileMeta[mBase] as usize
-            let tC = fileMeta[mBase +% 1] as usize
-            let fSrc: Span<u8> = srcPool[sOff..(sOff +% sLen)]
-            let fToks: Span<u64> = tokPool[tO..(tO +% tC)]
-            let root: u32 = AstModParser.parseModule(fSrc, fToks, &ast, &extra, &st)
-            if root != 0 && st[3] == 0 {
-                ValueDeriveSynth.synthesizeModule(fSrc, fToks, ast, extra, moduleRoot: root, wantEq: true, wantHash: true, &out, &pos, &valStats)
-                CodableSynth.synthesizeModule(fSrc, fToks, ast, extra, moduleRoot: root, &out, &pos, &codStats)
-                ObservableSynth.synthesizeModule(fSrc, fToks, ast, extra, moduleRoot: root, &out, &pos, &obsStats)
+            for k in 0..sLen {
+                if pos < out.count {
+                    out[pos] = srcPool[sOff +% k]
+                    pos +%= 1
+                }
+            }
+            if pos < out.count && (pos == 0 || out[pos -% 1] != '\n') {
+                out[pos] = '\n'
+                pos +%= 1
             }
         }
         let hasOut: bool = PureFS.strLength(outPath) > 0 && !PureFS.strEquals(outPath, "a.out")
-        if hasOut && pos[0] > 0 {
-            let _ok: bool = PureFS.writeFile(outPath, out, byteCount: pos[0])
+        if hasOut && pos > 0 {
+            let _ok: bool = PureFS.writeFile(outPath, out, byteCount: pos)
+        } else if pos > 0 {
+            let _w: bool = PureFS.writeAll(1, out, byteCount: pos)
         }
-        else if pos[0] > 0 {
-            let _w: bool = PureFS.writeAll(1, out, byteCount: pos[0])
-        }
-        let totalErrs: u32 = codStats[1] +% obsStats[1]
         PureFS.printStr("al-pure-expand: ")
         PureFS.printU32(fileCount as u32)
         PureFS.printStr(" files | ")
-        PureFS.printU32(obsStats[0])
-        PureFS.printStr(" @derive(Observable), ")
-        PureFS.printU32(codStats[0])
-        PureFS.printStr(" @derive(Codable), ")
-        PureFS.printU32(totalErrs)
-        PureFS.printStr(" errors (")
+        PureFS.printU32(pos as u32)
+        PureFS.printStr(" bytes expanded (")
         PureFS.printMs(PureFS.nowNs() -% t0)
         PureFS.printStr(")\n")
-        totalErrs == 0 ? 0 : 1
+        out.deallocate()
+        0
     }
 
     private static fun isConcurrencyToken(_ srcSlice: Span<u8>, tk: u64) -> bool {

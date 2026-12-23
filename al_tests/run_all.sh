@@ -145,6 +145,9 @@ SUITES=(
     compiler/emit/keypath_tls_synth.al
     compiler/emit/observable_synth.al
     compiler/emit/proc_macro_synth.al
+    compiler/emit/synth_core.al
+    compiler/emit/property_wrapper_synth.al
+    compiler/verify/comptime_reflect.al
     compiler/emit/md_doctest.al
     compiler/emit/ffi_export_synth.al
     compiler/emit/bindgen_emit.al
@@ -207,6 +210,7 @@ SUITES=(
     compiler/tests/sh41_phase29_span_fields_sdot.al
     compiler/tests/sh42_phase30_blood_upgrades.al
     compiler/tests/sh43_phase31_bsota_simd_seal.al
+    compiler/tests/sh44_phase32_unified_surface.al
     docs/snippets/book_01_get_started.al
     docs/snippets/book_01_math.al
     docs/snippets/book_02_tour.al

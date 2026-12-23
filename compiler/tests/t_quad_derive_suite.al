@@ -23,7 +23,7 @@ pub struct PlayerState {
     @field(1) pub var id: u64
     @field(2) pub var hp: i64
     @field(3) pub let alive: bool
-    @ObservationIgnored var frameScratch: u32
+    @ignored var frameScratch: u32
 }
 
 test "Zero-field Equatable, nested Equatable+Hashable, and full 4-trait auto-derive work seamlessly" {

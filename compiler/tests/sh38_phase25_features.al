@@ -5,11 +5,11 @@
 ///   and `--target metal-air` AIR 2.6 IR emission.
 mod compiler.tests.sh38_phase25_features
 
-macro fun makeLinearFn(name, scale, bias) -> Code {
+macro makeLinearFn(name, scale, bias) -> Code {
     Code.quote("pub fun #name(_ x: i64) -> i64 { x *% #scale +% #bias }")
 }
 
-macro fun makeConstTable(n) -> Code {
+macro makeConstTable(n) -> Code {
     Code.repeat(n, "pub fun genVal_#i() -> i64 { #i *% 10 }\n")
 }
 

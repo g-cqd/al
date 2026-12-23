@@ -55,11 +55,44 @@ pub struct ManifestCaps {
         i
     }
 
+    private static fun isIoSubName3(_ s: Span<u8>, lo: usize, hi: usize) -> bool {
+        ManifestCaps.matchAt(s, at: lo, hi: hi, b"net")
+            || ManifestCaps.matchAt(s, at: lo, hi: hi, b"env")
+            || ManifestCaps.matchAt(s, at: lo, hi: hi, b"rng")
+    }
+
+    private static fun isLongIoSub(_ s: Span<u8>, lo: usize, hi: usize, n: usize) -> bool {
+        if n == 5 {
+            return ManifestCaps.matchAt(s, at: lo, hi: hi, b"stdio") || ManifestCaps.matchAt(s, at: lo, hi: hi, b"clock")
+        }
+        (n == 6 && ManifestCaps.matchAt(s, at: lo, hi: hi, b"window"))
+            || (n == 7 && ManifestCaps.matchAt(s, at: lo, hi: hi, b"process"))
+    }
+
+    private static fun ioCapBitForSub(_ s: Span<u8>, lo: usize, hi: usize) -> u32 {
+        let n: usize = hi -% lo
+        if n == 4 && ManifestCaps.matchAt(s, at: lo, hi: hi, b"mmap") {
+            return 2
+        }
+        if n == 3 && ManifestCaps.matchAt(s, at: lo, hi: hi, b"gpu") {
+            return 4
+        }
+        if (n == 2 && ManifestCaps.matchAt(s, at: lo, hi: hi, b"fs"))
+            || (n == 3 && ManifestCaps.isIoSubName3(s, lo: lo, hi: hi))
+            || ManifestCaps.isLongIoSub(s, lo: lo, hi: hi, n: n) {
+            return 16
+        }
+        0
+    }
+
     private static fun capBitForWord(_ s: Span<u8>, lo: usize, hi: usize) -> u32 {
         let len: usize = hi -% lo
+        if len > 3 && ManifestCaps.matchAt(s, at: lo, hi: hi, b"io.") {
+            return ManifestCaps.ioCapBitForSub(s, lo: lo +% 3, hi: hi)
+        }
         switch len {
             case 2 { return ManifestCaps.matchAt(s, at: lo, hi: hi, b"dl") ? 8 : (ManifestCaps.matchAt(s, at: lo, hi: hi, b"io") ? 16 : 0) }
-            case 3 { return ManifestCaps.matchAt(s, at: lo, hi: hi, b"gpu") ? 4 : (ManifestCaps.matchAt(s, at: lo, hi: hi, b"all") ? 63 : 0) }
+            case 3 { return ManifestCaps.matchAt(s, at: lo, hi: hi, b"gpu") ? 4 : (ManifestCaps.matchAt(s, at: lo, hi: hi, b"ffi") ? 8 : (ManifestCaps.matchAt(s, at: lo, hi: hi, b"all") ? 63 : 0)) }
             case 4 { return ManifestCaps.matchAt(s, at: lo, hi: hi, b"mmap") ? 2 : 0 }
             case 5 { return ManifestCaps.matchAt(s, at: lo, hi: hi, b"other") ? 32 : 0 }
             case 6 { return ManifestCaps.matchAt(s, at: lo, hi: hi, b"unsafe") ? 1 : 0 }
@@ -200,6 +233,25 @@ pub struct ManifestCaps {
         missing
     }
 
+    private static fun scanDeclaredIoMask(_ alSrc: Span<u8>) -> u32 {
+        var mask: u32 = 0
+        var i: usize = 0
+        for i +% 4 < alSrc.count limit 65_536 {
+            if alSrc[i] == 'i' && alSrc[i +% 1] == 'o' && alSrc[i +% 2] == '.' {
+                let s0: usize = i +% 3
+                var s1: usize = s0
+                for s1 < alSrc.count && ((alSrc[s1] >= 'a' && alSrc[s1] <= 'z') || alSrc[s1] == '_') limit 16 {
+                    s1 +%= 1
+                }
+                mask |= ManifestCaps.ioCapBitForSub(alSrc, lo: s0, hi: s1)
+                i = s1
+            } else {
+                i +%= 1
+            }
+        }
+        mask
+    }
+
     private static fun checkCapMask(_ stats: Span<u32>, allow: u32) -> u32 {
         var viol: u32 = 0
         for idx in 0..6 {
@@ -211,7 +263,7 @@ pub struct ManifestCaps {
         viol
     }
 
-    /// Validates `BoundaryAudit` counters `stats[0..13]` and `alSrc` exports against parsed `policy`.
+    /// Validates `BoundaryAudit` counters `stats[0..13]`, `effects io.*` declarations, and `alSrc` exports against `policy`.
     /// Returns bitmask of violations (`0` = PASS):
     /// `1=unsafe`, `2=mmap`, `4=gpu`, `8=dl`, `16=io`, `32=other_native`, `64=undeclared_ffi_export`.
     pub static fun checkCompliance(
@@ -223,6 +275,8 @@ pub struct ManifestCaps {
             return 0
         }
         var viol: u32 = ManifestCaps.checkCapMask(stats, allow: policy[1])
+        let declIo: u32 = ManifestCaps.scanDeclaredIoMask(alSrc)
+        viol |= declIo & (policy[1] ^ 0xFFFF_FFFF)
         if stats[11] > 0 {
             if policy[2] == 0 || ManifestCaps.countUndeclaredExports(alSrc, tomlSrc, symOffs, symLens, symCnt: policy[3] as usize) > 0 {
                 viol |= 64

@@ -127,16 +127,31 @@ pub struct ProcMacroSynth {
         k == off
     }
 
-    /// Fast O(n) pre-scan returning `true` iff `src[off..off+len]` declares a `macro fun`.
+    private static fun isProcMacroDeclAt(_ src: Span<u8>, at i: usize, hi: usize) -> bool {
+        if src[i] != 'm' || !ProcMacroSynth.matchAt(src, at: i, hi: hi, b"macro ") {
+            return false
+        }
+        let le: usize = ProcMacroSynth.findByte(src, from: i +% 6, hi: hi, ch: '\n')
+        var j: usize = i +% 6
+        for j +% 6 <= le limit 256 {
+            if ProcMacroSynth.matchAt(src, at: j, hi: le, b"-> Code") {
+                return true
+            }
+            j +%= 1
+        }
+        false
+    }
+
+    /// Fast O(n) pre-scan returning `true` iff `src[off..off+len]` declares a `macro name(...) -> Code` block.
     pub static fun containsProcMacro(_ src: Span<u8>, off: usize, len: usize) -> bool {
-        if len < 14 || off > src.count || len > src.count -% off {
+        if len < 16 || off > src.count || len > src.count -% off {
             return false
         }
         let hi: usize = off +% len
-        let lim: usize = hi -% 10
+        let lim: usize = hi -% 12
         for i in off..lim {
             if src[i] == 'm' && ProcMacroSynth.isAtLineStart(src, idx: i, off: off)
-                && ProcMacroSynth.matchAt(src, at: i, hi: hi, b"macro fun ") {
+                && ProcMacroSynth.isProcMacroDeclAt(src, at: i, hi: hi) {
                 return true
             }
         }
@@ -171,14 +186,14 @@ pub struct ProcMacroSynth {
         _ src: Span<u8>, at i: usize, slot: usize,
         mDescs: inout Span<u32>, pOffs: inout Span<u32>, pLens: inout Span<u32>
     ) -> usize {
-        let ns: usize = ProcMacroSynth.skipWs(src, pos0: i +% 10, hi: src.count)
+        let ns: usize = ProcMacroSynth.skipWs(src, pos0: i +% 6, hi: src.count)
         let ne: usize = ProcMacroSynth.scanIdentEnd(src, pos0: ns, hi: src.count)
         let lp: usize = ProcMacroSynth.findByte(src, from: ne, hi: src.count, ch: '(')
         let rp: usize = lp < src.count ? ProcMacroSynth.findMatchingDelim(src, openIdx: lp, hi: src.count, openCh: '(', closeCh: ')') : src.count
         let ob: usize = rp < src.count ? ProcMacroSynth.findByte(src, from: rp +% 1, hi: src.count, ch: '{') : src.count
         let cb: usize = ob < src.count ? ProcMacroSynth.findMatchingDelim(src, openIdx: ob, hi: src.count, openCh: '{', closeCh: '}') : src.count
         if ne <= ns || cb >= src.count {
-            return i +% 10
+            return i +% 6
         }
         let nP: usize = ProcMacroSynth.parseParams(src, lo: lp +% 1, hi: rp, &pOffs, &pLens, base: slot *% 8)
         let b: usize = slot *% 7
@@ -197,7 +212,7 @@ pub struct ProcMacroSynth {
         var i: usize = 0
         for i < src.count && n < 16 limit 65_536 {
             if src[i] == 'm' && ProcMacroSynth.isAtLineStart(src, idx: i, off: 0)
-                && ProcMacroSynth.matchAt(src, at: i, hi: src.count, b"macro fun ") {
+                && ProcMacroSynth.isProcMacroDeclAt(src, at: i, hi: src.count) {
                 let nextI: usize = ProcMacroSynth.parseOneProcMacro(src, at: i, slot: n, &mDescs, &pOffs, &pLens)
                 if mDescs[n *% 7 +% 1] > 0 {
                     n +%= 1
@@ -394,7 +409,7 @@ pub struct ProcMacroSynth {
             let skipTo: usize = ProcMacroSynth.skipDeclIfInside(pos: i, nM: nM, mDescs)
             if skipTo > 0 {
                 i = skipTo
-            } else if (src[i] == '#' && i +% 1 < src.count && ProcMacroSynth.isIdentByte(src[i +% 1])) || ProcMacroSynth.isIdentByte(src[i]) {
+            } else if src[i] == '#' && i +% 1 < src.count && ProcMacroSynth.isIdentByte(src[i +% 1]) {
                 i = ProcMacroSynth.expandCallAt(src, i: i, nM: nM, mDescs, pOffs, pLens, &aOffs, &aLens, &out, &pos)
             } else {
                 ProcMacroSynth.pushByte(src[i], &out, &pos)
@@ -405,8 +420,8 @@ pub struct ProcMacroSynth {
     }
 }
 
-test "ProcMacroSynth expands sandboxed macro fun Code.quote and Code.repeat cleanly" {
-    let src: Span<u8> = b"mod m\nmacro fun makeAdder(name, k) -> Code {\n    Code.quote(\"pub fun #name(_ x: i64) -> i64 { x +% #k }\")\n}\n#makeAdder(addTen, 10)\n"
+test "ProcMacroSynth expands sandboxed macro -> Code with Code.quote and Code.repeat via #name(...)" {
+    let src: Span<u8> = b"mod m\nmacro makeAdder(name, k) -> Code {\n    Code.quote(\"pub fun #name(_ x: i64) -> i64 { x +% #k }\")\n}\n#makeAdder(addTen, 10)\n"
     var out = Span<u8>(stack: 1024)
     let n: usize = ProcMacroSynth.expandSource(src, &out)
     expect(n > 30 && !ProcMacroSynth.containsProcMacro(out, off: 0, len: n))

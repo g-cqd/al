@@ -2,7 +2,7 @@
 /// - `@resultBuilder` (`buildBlock`, `buildPartialBlock`, `buildEither`, `buildOptional`)
 /// - Runnable `///` fenced ```` ```al ```` doc tests (`al test --doc`) & ```` ```al no-run ````
 /// - KeyPath literals (`\Type.field`, `\.field`, `obj[keyPath: kp]`, writable `obj[keyPath: kp] = v`)
-/// - `threadlocal var` (per-thread lazy-initialized TLS isolation across concurrent `TaskGroup` workers)
+/// - `@threadLocal var` (per-thread lazy-initialized TLS isolation across concurrent `TaskGroup` workers)
 /// - `@dynamicMemberLookup` & `@dynamicCallable` lowering
 ///
 /// ```al
@@ -14,12 +14,13 @@
 /// ```
 mod compiler.tests.sh37_phase24_features
 
-threadlocal var tlScore: i64 = 100
-threadlocal var tlReady: bool = false
+@threadLocal var tlScore: i64 = 100
+@threadLocal var tlReady: bool = false
 
 pub fun cstrLen(_ s: Str) -> i64 {
-    var n: u64 = 0
-    for unsafe { UnsafeRawBuffer.stringByte(s, at: n) } != 0 limit 64 {
+    let sp: *u8 = s
+    var n: usize = 0
+    for sp[n] != 0 limit 64 {
         n +%= 1
     }
     n as i64

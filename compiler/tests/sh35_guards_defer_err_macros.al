@@ -75,7 +75,7 @@ test "switch case if-guards work on enum payloads with let bindings" {
 }
 
 test "declarative macros expand hygienically" {
-    expect(sq(3 +% 4) == 49 && clampMax(25, 20) == 20 && clampMax(9, 20) == 9)
+    expect(#sq(3 +% 4) == 49 && #clampMax(25, 20) == 20 && #clampMax(9, 20) == 9)
 }
 
 test "error-inspecting defer { err in ... } runs only on error with exact error value" {
