@@ -16,7 +16,7 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `al check` | `al check [--auto] <file_or_dir>` | Runs parser, type checker, ownership checker, and effect/policy checks |
 | `al verify` | `al verify [--auto] [--certify-rup] <file_or_dir>` | Runs built-in spec, invariant, protocol-axiom, and SAT/RUP verification |
 | `al build` | `al build [-O0\|-O1\|-O2\|-O3] [--auto] <file.al> -o <bin>` | Direct zero-text parallel `LLVMBuild*` + `ld_prime` native binary build |
-| `al build-obj` | `al build-obj [-O0..O3] [--target arm64\|x86_64\|wasm32] [--auto] <file.al> -o <out.o>` | Emits native ARM64, x86-64 ELF, or WebAssembly object directly via `libLLVM` |
+| `al build-obj` | `al build-obj [-O0..O3] [--target arm64\|x86_64\|wasm32\|metal-air] [--auto] <file.al> -o <out.o>` | Emits native ARM64, x86-64 ELF, WebAssembly, or Metal AIR 2.6 IR directly |
 | `al emit-llvm` | `al emit-llvm [--auto] <file.al> -o <out.ll>` | Emits textual LLVM IR for inspection |
 | `al emit-c` | `al emit-c [--auto] <file.al> -o <out.c>` | Emits portable ANSI C11 (used for Wheeler DDC seed regeneration) |
 | `al resolve` | `al resolve [--auto] <file.al>` | Prints the resolved transitive module import graph |
@@ -39,6 +39,8 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `al coverage` | `al coverage [--auto] <file_or_dir>` | Reports function, spec, and test coverage across modules |
 | `al obligations` | `al obligations [--auto] <file_or_dir>` | Inventories `requires`, `ensures`, `invariant`, and `axiom` formal obligations |
 | `al cert-ct` | `al cert-ct <object.o>` | Post-RA machine-code constant-time certification on compiled ARM64/x86-64 objects |
+| `al cert-llvm` | `al cert-llvm <pre.ll> <post.ll>` | RUP-certified Alive2-style LLVM IR translation validation (`pre.ll <= post.ll`) |
+| `al cert-asm` | `al cert-asm <opt.ll> <object.o>` | Post-RA ARM64 machine-code translation validation (`obj.o <= opt.ll`) with RUP certificates |
 | `al sarif` | `al sarif [--auto] <file_or_dir> [-o <out.sarif>]` | Emits SARIF static analysis diagnostics |
 | `al mutate` | `al mutate [--auto] <file.al>` | Runs mutation testing against your `suite`/`test` coverage |
 | `al pkg` | `al pkg <init\|check\|build\|tree\|sbom> [path]` | Package manifest, dependency tree, build, and SBOM workflows |
@@ -54,10 +56,12 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `--auto` | Most commands | Automatically resolves and loads transitive `use` module dependencies |
 | `-o <path>` | `build`, `build-obj`, `emit-llvm`, `emit-c`, `doc`, `sarif` | Sets output file path |
 | `-O0`, `-O1`, `-O2`, `-O3` | `build`, `build-obj` | Selects LLVM New Pass Manager optimization level |
-| `--target <arch>` | `build`, `build-obj` | Selects target architecture: host `arm64` (default), `x86_64` (`x64`), or `wasm32` (`wasm`) |
+| `--target <arch>` | `build`, `build-obj` | Selects target architecture: host `arm64` (default), `x86_64` (`x64`), `wasm32` (`wasm`), or `metal-air` (`air64`) |
 | `--cache <dir>` | `build`, `build-obj`, `check`, `verify`, `test` | Sets incremental compilation/object cache directory |
 | `--certify-rup` | `verify` | Checks machine-verifiable RUP UNSAT proof certificates |
 | `--cert-ct` | `build`, `build-obj` | Runs post-RA machine-code constant-time certification (`post_ra_ct.al`) after codegen |
+| `--cert-llvm` | `build` | Runs RUP-certified pre/post-opt LLVM IR translation validation during compilation |
+| `--cert-tpde` | `build` | Zero-LLVM TCB certified build through the single-pass TPDE backend |
 | `--split-secrets-dmp` | `build`, `build-obj` | Enables Apple Silicon M1–M4 DMP secret-store splitting |
 | `--whole-program` | `build`, `build-obj` | Enables whole-program internalization and cross-module inlining |
 | `--lto=thin` | `build` | Enables multi-shard LLVM ThinLTO bitcode linking (`-50%` `__text` with fast parallel builds) |
@@ -85,6 +89,7 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | *(default host)* | Host native ARM64 Mach-O / ELF | Native host CPU (`LLVMGetHostCPUName()`, fallback `apple-m1` on macOS ARM64) |
 | `x86_64` / `x64` | Linux `x86_64` ELF object | Deterministic `x86-64-v3` cross-target emission |
 | `wasm32` / `wasm` | WebAssembly object | Portable `wasm32` (`+simd128`) emission |
+| `metal-air` / `air64` | Metal AIR 2.6 IR | Apple GPU compute shader emission via `std/compiler/metal_emit.al` |
 
 For textual LLVM IR or portable ANSI C11, use the dedicated `al emit-llvm` and `al emit-c` commands.
 
@@ -97,6 +102,6 @@ For textual LLVM IR or portable ANSI C11, use the dedicated `al emit-llvm` and `
 | `compiler/selfhost_verify.sh` | `bash compiler/selfhost_verify.sh` | Full pure-`al` `compiler/` self-host, RUP proofs, cross-target & ORC LLJIT gate |
 | `conformance/run-all.sh` | `bash conformance/run-all.sh` | Pure-`al` conformance gate across 21 core wire/protocol modules (ZERO Swift) |
 
-> **Planned CLI Additions:** All P0/P1 CLI subcommands and flags are shipped! Remaining items tracked in `docs/IMPLEMENTATION_GAPS.md` are Beat-CompCert CLI flags (`al cert-llvm`, `al build --cert-llvm`, `al cert-asm`, `al build --cert-tpde`), procedural `macro fun`, and `metal-air` CLI target wiring.
+> **CLI Parity:** All `15/15` P0/P1/P2 CLI subcommands, flags, targets (`arm64`, `x86_64`, `wasm32`, `metal-air`), and Beat-CompCert certification gates (`al cert-llvm`, `al build --cert-llvm`, `al cert-asm`, `al build --cert-tpde`) are shipped (`e916804c`, see `docs/IMPLEMENTATION_GAPS.md`).
 
 See also: [Language Reference](/reference/02-language-reference/) and [Official Style Guide](/style-guide/).

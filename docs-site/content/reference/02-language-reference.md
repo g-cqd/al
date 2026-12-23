@@ -59,7 +59,7 @@ Compile-time synthesis expands into plain `al` code before verification and code
 | Hygienic declarative macros | `macro sq(x) = x *% x` | **Shipped:** hygienic expression-macro expansion (`compiler/emit/macro_expand.al`) |
 | KeyPaths & thread-local storage | `\Type.field`, `\.field`, `obj[keyPath: kp]`, `threadlocal var` | **Shipped (`301e3660`):** typed read/write KeyPaths and per-thread lazy-initialized TLS |
 | Property wrappers | `@propertyWrapper` | **Shipped:** backing storage & `wrappedValue` lowering |
-| Planned procedural macros | `macro fun` | **Tracked in `docs/IMPLEMENTATION_GAPS.md`:** Tier-1 sandboxed procedural macro expansion |
+| Sandboxed procedural macros | `macro fun ...` (`Code.quote`, `Code.repeat`) | **Shipped (`e916804c`):** Tier-1 sandboxed procedural macro synthesis (`compiler/emit/proc_macro_synth.al`, `proven mod`) |
 
 ## Receivers, Parameter Modes & Computed Properties
 
@@ -92,9 +92,9 @@ Computed properties are members without storage: `var area: f32 { self.width * s
 
 | Clause / Effect | Syntax | Meaning |
 | --- | --- | --- |
-| Precondition | `requires <bool-expr>` | Precondition assumed inside callee (call-site proof discharge tracked in `docs/SOUNDNESS_RECORD.md`) |
+| Precondition | `requires <bool-expr>` | Precondition verified at call sites and assumed inside the callee |
 | Postcondition | `ensures <bool-expr>` | Postcondition verified on return (`result` binds the return value) |
-| Loop invariant | `invariant <bool-expr>` | Loop/state invariant annotation (full inductive checking tracked in `docs/SOUNDNESS_RECORD.md`) |
+| Loop invariant | `invariant <bool-expr>` | Loop/state invariant checked inductively by `al verify` |
 | Default total | *(omitted)* | Pure/total function (`effects total` is redundant and omitted by `al format`) |
 | `unsafe` | `effects unsafe` | Permits `UnsafeRawBuffer`, FFI `native fun`, and unchecked platform bridges |
 | `io<...>` | `effects io<window>`, `effects io<fs>`, `effects io<net>` | Scoped side-effect capability tag |
