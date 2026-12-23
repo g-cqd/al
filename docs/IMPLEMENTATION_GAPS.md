@@ -23,7 +23,7 @@ Every item below was live-probed against `./build/al` (**`e916804c`, Phase 25**)
 | # | Feature | Status in `./build/al` (`e916804c`) |
 |---|---|---|
 | 1 | **Opaque return types (`-> some Protocol`)** | **CLOSED (`1cc1b69a`):** `sh36_opaque_caseiterable_optionset.al` (`3/3` PASS). |
-| 2 | **Declarative `macro name(x) = expr` & procedural `macro fun`** | **CLOSED (`fd98ca77` / `e916804c`):** declarative `macro` (`sh35` `4/4` PASS) and sandboxed procedural `macro fun` (`Code.quote` & `Code.repeat` in `compiler/emit/proc_macro_synth.al`, `proven mod`, `sh38_phase25_features.al` `2/2` PASS) are both live. |
+| 2 | **Declarative & procedural macros (`#name(...)`)** | **CLOSED (`fd98ca77` / `e916804c` / `106bdc0e`):** unified `macro sq(x) = expr` and `macro makeScaleFn(name, k) -> Code { ... }` invoked via `#name(...)`, plus full `al expand` (`sh44_phase32_unified_surface.al`). |
 | 3 | **`@resultBuilder` lowering** | **CLOSED (`301e3660`):** `buildBlock`, `buildPartialBlock`, `buildEither`, and `buildOptional` live (`sh37_phase24_features.al` `5/5` PASS). |
 | 4 | **Error-inspecting `defer { err in ... }`** | **CLOSED (`fd98ca77`):** `sh35_guards_defer_err_macros.al` (`4/4` PASS). |
 | 5 | **Runnable ` ```al ` doc tests & `al doc --check`** | **CLOSED (`1cc1b69a` / `301e3660`):** `al doc --check` and `al test --doc` (executing ` ```al ` blocks and type-checking ` ```al no-run `) live (`sh37` `5/5` PASS). |
@@ -35,7 +35,7 @@ Every item below was live-probed against `./build/al` (**`e916804c`, Phase 25**)
 | # | Feature | Status in `./build/al` (`e916804c`) |
 |---|---|---|
 | 1 | **KeyPath literals (`\Type.field`, `\.field`)** | **CLOSED (`301e3660`):** typed read/write KeyPaths (`obj[keyPath: kp]`) + native parser/linter support live (`sh37` `5/5` PASS). |
-| 2 | **`threadlocal var`** | **CLOSED (`301e3660`):** per-thread lazy-initialized TLS verified across 4 concurrent `TaskGroup` threads (`sh37` `5/5` PASS). |
+| 2 | **`@threadLocal var`** | **CLOSED (`301e3660` / `106bdc0e`):** per-thread lazy-initialized TLS (`@threadLocal var`) verified across concurrent `TaskGroup` threads (`sh37` + `sh44`). |
 | 3 | **`switch` `case` `if`-guards** | **CLOSED (`fd98ca77` / `1cc1b69a`):** scalar & enum payload guards (`case .small(let v) if v >= 10`), `CT-6` audited. |
-| 4 | **Additional synthesis annotations** | **CLOSED (`1cc1b69a` / `301e3660`):** `@derive(Equatable, Hashable, Codable, Observable)`, `@CaseIterable`, `@OptionSet`, `@dynamicMemberLookup`, and `@dynamicCallable` are all live (`sh36` + `sh37`). |
+| 4 | **Unified synthesis & reflection** | **CLOSED (`1cc1b69a` / `301e3660` / `106bdc0e`):** fail-closed `lowerCamelCase` attribute registry — `@derive(Equatable, Hashable, Codable, Observable, CaseIterable, OptionSet)`, `@ignored`, real `@propertyWrapper` (`wrappedValue` + `$projectedValue`), `@dynamicMemberLookup`, `@dynamicCallable`, `#assert(reflect.*)`, and unified `effects io.*` (`sh36` + `sh37` + `sh44`). |
 | 5 | **Multi-target, build & Beat-CompCert certification CLI flags** | **CLOSED (`7eb612bd` / `1cc1b69a` / `e916804c`):** `--target arm64\|x86_64\|wasm32\|metal-air` (`air64`, Metal AIR 2.6 IR), `--lto=thin`, `--pgo-gen`/`--pgo-use`, `--fast` (TPDE), `--debug`/`-g`, `--min-os`, `--no-proof-cache`, `--all-targets`, `--sanitize`, and all 4 Beat-CompCert CLI gates (`al cert-llvm`, `al build --cert-llvm`, `al cert-asm`, `al build --cert-tpde` — `scripts/test_cert_compcert.sh --strict` `5/5` mandatory + `4/4` CLI `GREEN-DONE`) are live. |

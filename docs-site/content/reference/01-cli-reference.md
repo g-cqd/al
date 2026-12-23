@@ -20,7 +20,7 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `al emit-llvm` | `al emit-llvm [--auto] <file.al> -o <out.ll>` | Emits textual LLVM IR for inspection |
 | `al emit-c` | `al emit-c [--auto] <file.al> -o <out.c>` | Emits portable ANSI C11 (used for Wheeler DDC seed regeneration) |
 | `al resolve` | `al resolve [--auto] <file.al>` | Prints the resolved transitive module import graph |
-| `al expand` | `al expand [--auto] <file.al>` | Expands `@derive(Equatable, Hashable, Codable, Observable)` declarations and reports synthesis summary |
+| `al expand` | `al expand [--auto] <file.al>` | Emits full expanded pure-`al` source for `@derive(6)`, `@propertyWrapper`, `#macro(...)`, `@threadLocal`, and `#assert(...)` |
 | `al repl` | `al repl` | Starts the interactive pure-`al` REPL |
 | `al -e` | `al -e "<expr>"` | Evaluates a single `al` expression via ORC LLJIT |
 

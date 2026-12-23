@@ -25,7 +25,7 @@ Attach a `spec { ... }` block between a function's signature and body:
 - **`requires <expr>`** — Precondition assumed inside the callee.
 - **`ensures <expr>`** — Postcondition verified to hold on return (`result` names the return value).
 - **`invariant <expr>`** — Loop or state invariant annotation.
-- **`effects <list>`** — Effect permissions (`total` is implicit; `unsafe`, `io<...>`, `constant_time`, `no_alloc`, `no_recursion`).
+- **`effects <list>`** — Effect permissions (`total` is implicit; `unsafe`, `io.stdio`, `io.fs`, `io.net`, `io.clock`, `io.env`, `io.rng`, `io.process`, `io.window`, `io.gpu`, `io.mmap`, `constant_time`, `no_alloc`, `no_recursion`).
 
 <!-- al:snippet docs/snippets/book_07_policies.al#ring_index -->
 ```al
@@ -82,6 +82,38 @@ spec {
 ```
 
 All implicit safety obligations (`div/0`, narrow & wide wraparound, call-site `requires`, inductive `invariant`, and concrete `verify-witness` counterexamples) are enforced in `al verify` — see `docs/SOUNDNESS_RECORD.md` for the full `170/170` adversarial suite record.
+
+## Compile-Time `#assert(...)` & `reflect.*` Contracts
+
+Verify module policies, effect sets, and exact packed/aligned memory layouts at compile time with zero runtime overhead using `#assert(...)` and `reflect.{policy, effects, layout, typeName}`:
+
+<!-- al:snippet docs/snippets/phase32_reflect.al#reflect_asserts -->
+```al
+proven mod docs.snippets.phase32_reflect
+
+pub packed struct WireHeader {
+    pub let tag: u8
+    pub let payload: u64
+}
+
+@budget(maxTraps: 0)
+pub fun pureKernel(_ a: i64) -> i64
+spec {
+    effects no_alloc, no_recursion
+} {
+    a *% a
+}
+
+#assert(reflect.policy(pureKernel) >= .proven)
+#assert(!reflect.effects(pureKernel).contains(.unsafe))
+#assert(reflect.effects(pureKernel).contains(.noAlloc))
+#assert(reflect.effects(pureKernel).isTotal)
+#assert(reflect.layout(WireHeader).bytes == 9)
+#assert(reflect.layout(WireHeader).bits == 72)
+#assert(reflect.layout(WireHeader).fieldCount == 2)
+#assert(reflect.layout(WireHeader).isPacked)
+#assert(reflect.typeName(WireHeader) == "WireHeader")
+```
 
 ## Proof-Only `ghost` Parameters & Constant-Time Crypto
 

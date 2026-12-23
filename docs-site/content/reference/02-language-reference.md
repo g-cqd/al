@@ -47,20 +47,19 @@ A dense, scannable reference for `al`'s type system, operators, keywords, formal
 | Policies & verification | `draft`, `safe`, `proven`, `sealed`, `spec`, `requires`, `ensures`, `invariant`, `effects`, `ghost`, `unsafe` |
 | Testing & literals | `suite`, `test`, `expect`, `require`, `true`, `false`, `nil`, `as`, `is`, `where` |
 
-## Compile-Time Derives & Annotations (`al expand`)
+## Compile-Time Attributes, Derives, Macros & `#assert` (`al expand`)
 
-Compile-time synthesis expands into plain `al` code before verification and codegen, and can be inspected with `al expand --auto <file.al>`:
+Compile-time synthesis uses a **fail-closed `lowerCamelCase` attribute registry** (unknown `@attr` or `@derive(...)` names fail with line numbers) and a **unified `#name(...)` sigil** for macro invocation and `#assert(...)`. Inspect full expansion with `al expand [--auto] <file.al>`:
 
 | Form | Syntax | Status / Meaning |
 | --- | --- | --- |
-| Value & schema derives | `@derive(Equatable, Hashable, Codable, Observable)` | **Shipped:** synthesizes structural equality, hashing, field-keyed `Codable` (`@field(N)`), and inline dirty-mask observation (`@ObservationIgnored`) |
-| Enum & bitflag derives | `@CaseIterable`, `@OptionSet` | **Shipped (`1cc1b69a`):** synthesizes `.allCases` / option-set bitmask helpers |
+| Unified `@derive(6)` | `@derive(Equatable, Hashable, Codable, Observable, CaseIterable, OptionSet)` | **Shipped (`106bdc0e`):** structural equality, hashing, field-keyed `Codable` (`@field(N)`), inline dirty-mask observation (`@ignored`), `.caseCount()`/`.caseAt(i)` (`CaseIterable`), and bitflag helpers (`OptionSet`) |
+| Property wrappers | `@propertyWrapper` (`wrappedValue` + `$projectedValue`) | **Shipped (`106bdc0e`):** real pure-`al` local & struct-field backing storage, getter/setter forwarding, and `$projectedValue` synthesis |
+| Unified macros (`#name(...)`) | `macro sq(x) = x *% x`, `macro f(a) -> Code { Code.quote(...) }`, invoked as `#sq(x)` / `#f(a)` | **Shipped (`106bdc0e`):** hygienic declarative and Tier-1 sandboxed procedural macros with one `#name(...)` invocation sigil |
+| Compile-time `#assert` & `reflect.*` | `#assert(reflect.policy(f) >= .proven)`, `reflect.effects(f)`, `reflect.layout(T)`, `reflect.typeName(T)` | **Shipped (`106bdc0e`):** zero-cost compile-time checks on policies, effects (`.contains(.unsafe/.noAlloc/.noRecursion/.constantTime/.io)`, `.isTotal`), layouts (`.bytes`/`.bits`/`.fieldCount`/`.isPacked`), and `Target.*` |
+| Thread-local storage & KeyPaths | `@threadLocal var`, `\Type.field`, `\.field`, `obj[keyPath: kp]` | **Shipped (`106bdc0e`):** per-thread lazy-initialized TLS and typed read/write KeyPaths |
 | DSLs & dynamic dispatch | `@resultBuilder`, `@dynamicMemberLookup`, `@dynamicCallable` | **Shipped (`301e3660`):** `buildBlock`/`buildPartialBlock`/`buildEither`/`buildOptional` and dynamic member/call lowering |
-| Hygienic declarative macros | `macro sq(x) = x *% x` | **Shipped:** hygienic expression-macro expansion (`compiler/emit/macro_expand.al`) |
-| KeyPaths & thread-local storage | `\Type.field`, `\.field`, `obj[keyPath: kp]`, `threadlocal var` | **Shipped (`301e3660`):** typed read/write KeyPaths and per-thread lazy-initialized TLS |
-| C-ABI FFI exports | `@export("C")` | **Shipped (`d623de88`):** exports C-ABI symbols for `al build --shared` and `al bindgen --c-header/--python` (optionally guarded via `--check-ffi-preconditions`) |
-| Property wrappers | `@propertyWrapper` | **Shipped:** backing storage & `wrappedValue` lowering |
-| Sandboxed procedural macros | `macro fun ...` (`Code.quote`, `Code.repeat`) | **Shipped (`e916804c`):** Tier-1 sandboxed procedural macro synthesis (`compiler/emit/proc_macro_synth.al`, `proven mod`) |
+| Budgets, FFI & inlining | `@budget(maxTraps: 0)`, `@export("C")`, `@inline` | **Shipped (`106bdc0e`):** compile-time trap/resource budgets, C-ABI shared-library exports (`al build --shared` / `al bindgen`), and inline hints |
 
 ## Receivers, Parameter Modes & Computed Properties
 
@@ -98,7 +97,7 @@ Computed properties are members without storage: `var area: f32 { self.width * s
 | Loop invariant | `invariant <bool-expr>` | Loop/state invariant checked inductively by `al verify` |
 | Default total | *(omitted)* | Pure/total function (`effects total` is redundant and omitted by `al format`) |
 | `unsafe` | `effects unsafe` | Permits `UnsafeRawBuffer`, FFI `native fun`, and unchecked platform bridges |
-| `io<...>` | `effects io<window>`, `effects io<fs>`, `effects io<net>` | Scoped side-effect capability tag |
+| `io.*` | `effects io.stdio`, `io.fs`, `io.net`, `io.clock`, `io.env`, `io.rng`, `io.process`, `io.window`, `io.gpu`, `io.mmap` | Canonical scoped I/O capability tags aligned across code (`IO.println`), `spec`, and `al.toml` `[capabilities]` |
 | `constant_time` | `effects constant_time` | Audited for secret-independent control flow and memory access (`al cert-ct` / `--cert-ct`) |
 | `no_alloc` / `no_recursion` | `effects no_alloc, no_recursion` | Prohibits heap allocation or recursive call graphs |
 
