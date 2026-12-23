@@ -22,6 +22,7 @@ use al.std.formal.kernel_conv
 use al.std.formal.kernel_term
 use al.std.formal.liveness
 use al.std.formal.liveness_scc
+use al.std.formal.llvm_tv
 use al.std.formal.lrat
 use al.std.formal.lrat_ops
 use al.std.formal.rup
