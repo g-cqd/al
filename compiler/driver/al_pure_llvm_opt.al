@@ -239,7 +239,7 @@ pub struct PureLlvmOpt {
     }
 
     private static fun parseSotaFlagExt(_ arg: Str, curFlags: u32) -> u32 {
-        if PureFS.strEquals(arg, "--strict-ct") || PureFS.strEquals(arg, "--doc") {
+        if PureFS.strEquals(arg, "--strict-ct") || PureFS.strEquals(arg, "--doc") || PureFS.strEquals(arg, "--shared") {
             return curFlags | 524_288
         }
         if PureFS.strEquals(arg, "--export-smt") {
@@ -283,8 +283,8 @@ pub struct PureLlvmOpt {
     private static fun isCertOrDebugFlag(_ arg: Str) -> bool {
         PureFS.strEquals(arg, "--debug") || PureFS.strEquals(arg, "-g")
             || PureFS.strEquals(arg, "--no-proof-cache") || PureFS.strEquals(arg, "--all-targets")
-            || PureFS.strEquals(arg, "--doc") || PureFS.strEquals(arg, "--cert-llvm")
-            || PureFS.strEquals(arg, "--cert-tpde")
+            || PureFS.strEquals(arg, "--doc") || PureFS.strEquals(arg, "--shared")
+            || PureFS.strEquals(arg, "--cert-llvm") || PureFS.strEquals(arg, "--cert-tpde")
     }
 
     /// Returns `true` when `arg` is a SOTA or ecosystem CLI flag.

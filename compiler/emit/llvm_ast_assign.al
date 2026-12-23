@@ -148,7 +148,7 @@ pub struct LlvmAstAssign {
         if ak == 47 && AstArena.nodeKind(ast, lhs) == AstKind.ident() {
             let si: LlvmVal = LlvmExprLower.lvarFind(src, tokens, AstArena.nodeToken(ast, lhs), lvars, bst)
             lhsTy = si.ty
-            if si.ty.id == 7 || si.ty.id == 13 {
+            if LlvmTy.isSpan(si.ty) || si.ty.id == 13 {
                 v = LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: rhsN, ty: si.ty, &ir, &bst, &cpool)
             }
         }
@@ -166,8 +166,12 @@ pub struct LlvmAstAssign {
 
     pub static fun lowerAssign(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
         let lhs: u32 = AstArena.nodeA(ast, node)
+        let rhsN: u32 = AstArena.nodeB(ast, node)
         let ak: u32 = AstArena.nodeAux(ast, node)
-        let v: LlvmVal = LlvmAstAssign.lowerAssignRhs(src, tokens, ast, extra, syms, lvars, lhs: lhs, rhsN: AstArena.nodeB(ast, node), ak: ak, &ir, &bst, &cpool)
+        let v: LlvmVal = LlvmAstAssign.lowerAssignRhs(src, tokens, ast, extra, syms, lvars, lhs: lhs, rhsN: rhsN, ak: ak, &ir, &bst, &cpool)
+        if ak == 47 {
+            LlvmRaii.disarmExpr(src, tokens, ast, exprNode: rhsN, &ir, &bst)
+        }
         if AstArena.nodeKind(ast, lhs) == AstKind.unary() && AstArena.nodeAux(ast, lhs) == 54 {
             LlvmAstAssign.lowerDerefAssign(src, tokens, ast, extra, syms, lvars, lhs: lhs, ak: ak, v: v, &ir, &bst, &cpool)
             return

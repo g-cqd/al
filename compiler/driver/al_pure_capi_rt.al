@@ -223,6 +223,22 @@ pub struct PureCapiRt {
         PureCapiRt.emitOneBitCount(api, ct, ity: ct[5], "llvm.ctpop.i64", "Bits__popcount64", withBool: false)
     }
 
+    private static fun emitOneFmaIntrinsic(_ api: Span<u64>, _ ct: Span<u64>, fty: u64, _ intrName: Str, _ fnName: Str) {
+        let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
+        ps[0] = fty
+        ps[1] = fty
+        ps[2] = fty
+        let fnTy: u64 = PureCapiRtCore.c4(api[13], fty, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 3, 0)
+        let intrFn: u64 = PureCapiRtCore.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(intrName) }, fnTy)
+        let wrapFn: u64 = PureCapiRtCore.defineInternalFn(api, ct, fnName, fty: fnTy)
+        ca[0] = PureCapiRtCore.c2(api[5], wrapFn, 0)
+        ca[1] = PureCapiRtCore.c2(api[5], wrapFn, 1)
+        ca[2] = PureCapiRtCore.c2(api[5], wrapFn, 2)
+        let _r: u64 = PureCapiRtCore.c2(api[55], ct[19], PureCapiRtCore.c6(api[57], ct[19], fnTy, intrFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 3, em))
+    }
+
     private static fun initSimd16AndBits(_ api: Span<u64>, _ ct: Span<u64>) {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         var ps = Span<u64>(stack: 4)
@@ -245,6 +261,8 @@ pub struct PureCapiRt {
         let sq64F: u64 = PureCapiRtCore.defineInternalFn(api, ct, "Math__sqrt64", fty: f64Ty)
         ca[0] = PureCapiRtCore.c2(api[5], sq64F, 0)
         let _rsq64: u64 = PureCapiRtCore.c2(api[55], ct[19], PureCapiRtCore.c6(api[57], ct[19], f64Ty, sq64I, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, em))
+        PureCapiRt.emitOneFmaIntrinsic(api, ct, fty: ct[24], "llvm.fma.f32", "Math__fma32")
+        PureCapiRt.emitOneFmaIntrinsic(api, ct, fty: ct[25], "llvm.fma.f64", "Math__fma64")
         // Simd16__splat(i8) -> <16 x i8>
         ps[0] = ct[2]
         let spFn: u64 = PureCapiRtCore.defineInternalFn(api, ct, "Simd16__splat", fty: PureCapiRtCore.c4(api[13], v16, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))

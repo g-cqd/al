@@ -86,7 +86,7 @@ pub struct LlvmLvar {
         let baseTy: LlvmTy = LlvmLvar.isSelfTypeNode(src, tokens, ast, ownerToken: ownerToken, ptn: ptn)
         ? LlvmLvar.resolveSelfTypeForOwner(src, tokens, syms, symbolCount: symbolCount, ownerToken: ownerToken)
         : LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolCount, ptn))
-        (paux == 1 && !LlvmTy.isSpan(baseTy) && !LlvmTy.isAnyPtr(baseTy)) ? LlvmTy.pointerType() : baseTy
+        (paux == 1 && !LlvmTy.isAnyPtr(baseTy)) ? LlvmTy.pointerType() : baseTy
     }
 
     /// Resolves the LLVM ABI type of parameter node `pn` without semantic symbol lookup.
@@ -99,7 +99,7 @@ pub struct LlvmLvar {
             return LlvmTy.pointerType()
         }
         let baseTy = LlvmTy.fromSema(SemaTable.resolveType(src, tokens, ast, AstArena.nodeA(ast, pn)))
-        (paux == 1 && !LlvmTy.isSpan(baseTy) && !LlvmTy.isAnyPtr(baseTy)) ? LlvmTy.pointerType() : baseTy
+        (paux == 1 && !LlvmTy.isAnyPtr(baseTy)) ? LlvmTy.pointerType() : baseTy
     }
 
     /// Encodes a function-pointer type node's return type into the `lvars` owner slot (`0x8000_0000 | retId`).
@@ -129,10 +129,11 @@ pub struct LlvmLvar {
         pn: u32, pVal: LlvmVal, lvars: inout Span<u64>, bst: inout Span<u32>
     ) -> bool {
         let baseTy = LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], AstArena.nodeA(ast, pn)))
-        if baseTy.id == 13 || LlvmTy.isAnyPtr(baseTy) || LlvmTy.isSpan(baseTy) {
+        if baseTy.id == 13 || LlvmTy.isAnyPtr(baseTy) {
             return false
         }
-        LlvmLvar.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, pn), pVal, valueType: baseTy, ownerToken: 0xFFFF_FFFF, &lvars, &bst)
+        let otok: u32 = baseTy.id == 27 ? LlvmLvar.parameterOwnerToken(ast, pn, pty: baseTy, ownerToken: 0xFFFF_FFFF) : 0xFFFF_FFFF
+        LlvmLvar.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, pn), pVal, valueType: baseTy, ownerToken: otok, &lvars, &bst)
         true
     }
 

@@ -411,7 +411,7 @@ pub struct SemaMeta {
         }
         let baseTy: u32 = SemaMeta.resolveTypeForOwner(src, tokens, ast, syms, symbolCount: symCount, ownerToken: ownerToken, AstArena.nodeA(ast, pnode))
         let isSpan: bool = SemaMeta.isSpanSemaTy(baseTy)
-        (isNative && isSpan) || (paux == 1 && !isSpan && baseTy != SemaTy.typeString()) ? SemaTy.typeString() : baseTy
+        (isNative && isSpan) || (paux == 1 && baseTy != SemaTy.typeString()) ? SemaTy.typeString() : baseTy
     }
 
     pub static fun hexDigit(_ ch: u8) -> u64 { SemaLit.hexDigit(ch) }

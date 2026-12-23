@@ -436,7 +436,7 @@ pub struct OwnershipStmts {
         if k == AstKind.returnStatement() || k == AstKind.throwStatement() {
             OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeA(ast, s), names, &flags, owners, &state, depth: 0)
             OwnershipLinear.moveIfLinear(src, tokens, ast, node: AstArena.nodeA(ast, s), names, &flags, &state)
-            OwnershipStmts.runActiveDefersOnExit(src, tokens, ast, extra, syms, isError: k == AstKind.throwStatement(), names, &flags, &owners, &state, depth: depth)
+            OwnershipStmts.runActiveDefersOnExit(src, tokens, ast, extra, syms, isError: k == AstKind.throwStatement(), &names, &flags, &owners, &state, depth: depth)
             OwnershipLinear.reportLeaks(src, tokens, from: 0, to: state[0] as usize, flags, &state)
         } else if k == AstKind.breakStatement() || k == AstKind.continueStatement() {
             OwnershipLinear.reportLeaks(src, tokens, from: state[4] as usize, to: state[0] as usize, flags, &state)

@@ -360,12 +360,9 @@ pub struct LlvmExprEmit2 {
             return scopedEnum
         }
         let exp: LlvmTy = LlvmExprP4.expectedArgumentType(src, tokens, syms, symbolIndex: symIdx, rtKind: rtk, mtok: mtok, argumentIndex: argIdx, fallbackIdentifier: 5)
-        if exp.id == 6 && isMutArg && AstArena.nodeKind(ast, argNode) == AstKind.member() {
-            outKind[0] = 1
-            return LlvmExprP4.lowerMutFieldArg(src, tokens, ast, syms, lvars, argNode: argNode, &callMeta, &ir, &bst)
-        }
         if exp.id == 6 {
-            let mp: LlvmVal = LlvmExprP4.tryLowerMutPtrArg(src, tokens, ast, lvars, argNode: argNode, isMutArg: isMutArg, &bst)
+            let isNative: bool = rtk != 0 || (symIdx != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, symIdx) & 2) != 0)
+            let mp: LlvmVal = LlvmExprP4.tryLowerMutCallArg(src, tokens, ast, syms, lvars, argNode: argNode, isMutArg: isMutArg, isNative: isNative, &callMeta, &ir, &bst)
             if mp.ty.id == 6 {
                 outKind[0] = 1
                 return mp

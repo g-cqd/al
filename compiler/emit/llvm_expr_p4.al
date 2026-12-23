@@ -208,28 +208,39 @@ pub struct LlvmExprP4 {
         LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), to: expTy)
     }
 
-    pub static fun isMutablePtrLocal(_ si: LlvmVal) -> bool {
-        si.ty.id != 0 && !LlvmTy.isAnyPtr(si.ty) && !LlvmTy.isSpan(si.ty) && si.reg < 0x10000
+    pub static fun isMutablePtrLocal(_ si: LlvmVal, allowSpanPtr: bool) -> bool {
+        si.ty.id != 0 && !LlvmTy.isAnyPtr(si.ty) && (allowSpanPtr || !LlvmTy.isSpan(si.ty)) && si.reg < 0x10000
     }
 
     pub static fun tryLowerMutPtrArg(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>,
-        argNode: u32, isMutArg: bool, bst: inout Span<u32>
+        argNode: u32, isMutArg: bool, allowSpanPtr: bool, bst: inout Span<u32>
     ) -> LlvmVal {
         if AstArena.nodeKind(ast, argNode) != AstKind.ident() {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType())
         }
         let si: LlvmVal = LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, argNode), lvars, bst)
-        if si.ty.id == 13 || (isMutArg && LlvmExprP4.isMutablePtrLocal(si)) {
+        if si.ty.id == 13 || (isMutArg && LlvmExprP4.isMutablePtrLocal(si, allowSpanPtr: allowSpanPtr)) {
             return LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.pointerType())
         }
-        if isMutArg && si.ty.id != 0 && !LlvmTy.isAnyPtr(si.ty) && !LlvmTy.isSpan(si.ty) {
+        if isMutArg && si.ty.id != 0 && !LlvmTy.isAnyPtr(si.ty) && (allowSpanPtr || !LlvmTy.isSpan(si.ty)) {
             if bst.count >= 32 {
                 bst[31] +%= 1
             }
             return LlvmVal(reg: 0, ty: LlvmTy.pointerType())
         }
         LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
+    /// Lowers a `ptr`-expected call argument (`&local`, `&field`, or struct ref), keeping `native fun` `Span` as raw `.ptr`.
+    pub static fun tryLowerMutCallArg(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
+        argNode: u32, isMutArg: bool, isNative: bool, callMeta: inout Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        if isMutArg && AstArena.nodeKind(ast, argNode) == AstKind.member() {
+            return LlvmExprP4.lowerMutFieldArg(src, tokens, ast, syms, lvars, argNode: argNode, isNative: isNative, &callMeta, &ir, &bst)
+        }
+        LlvmExprP4.tryLowerMutPtrArg(src, tokens, ast, lvars, argNode: argNode, isMutArg: isMutArg, allowSpanPtr: !isNative, &bst)
     }
 
     pub static fun tryLowerScopedEnumArg(
@@ -313,7 +324,7 @@ pub struct LlvmExprP4 {
     /// Copies every pending `inout` field temporary back into its place after the call (see `lowerMutFieldArg`).
     pub static fun lowerMutFieldArg(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
-        argNode: u32, callMeta: inout Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>
+        argNode: u32, isNative: bool, callMeta: inout Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
         var info = Span<u32>(stack: 4)
         let pending: usize = callMeta.count >= 18 ? (callMeta[9] as usize) : 4
@@ -325,7 +336,10 @@ pub struct LlvmExprP4 {
             return LlvmVal(reg: 0, ty: LlvmTy.pointerType())
         }
         let fty = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, info[3]))
-        let valTy: LlvmTy = info[2] > 1 ? LlvmTy.userObject() : fty
+        if isNative && LlvmTy.isSpan(fty) {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        let valTy: LlvmTy = (info[2] > 1 && !LlvmTy.isSpan(fty)) ? LlvmTy.userObject() : fty
         let obj: LlvmVal = LlvmBuilder.load(&ir, &bst, rootPtr, LlvmTy.userObject())
         let cur: LlvmVal = LlvmObjOps.objectGetRange(&ir, &bst, obj, fieldIndex: info[1], width: info[2], fieldType: fty)
         let tmp: LlvmVal = LlvmBuilder.alloca(&ir, &bst, valTy)

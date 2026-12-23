@@ -86,21 +86,26 @@ pub struct PureLlvmLink {
         PureLlvmLink.linkLinuxMultiWithFlags(objPtrs, lim: lim, outExe, linkFlags: 0)
     }
 
+    private static fun initLinuxBaseArgs(_ outExe: Str, linkFlags: u32, args: inout Span<u64>) -> usize {
+        let isShared: bool = (linkFlags & 4) != 0
+        args[0] = unsafe { UnsafeRawBuffer.pointerToU64("/usr/bin/clang") }
+        args[1] = unsafe { UnsafeRawBuffer.pointerToU64(isShared ? "-shared" : "-rdynamic") }
+        args[2] = unsafe { UnsafeRawBuffer.pointerToU64(isShared ? "-fPIC" : "-Wl,--gc-sections") }
+        args[3] = unsafe { UnsafeRawBuffer.pointerToU64("-o") }
+        args[4] = unsafe { UnsafeRawBuffer.pointerToU64(outExe) }
+        if (linkFlags & 2) != 0 {
+            args[5] = unsafe { UnsafeRawBuffer.pointerToU64("-fprofile-instr-generate") }
+            return 6
+        }
+        5
+    }
+
     pub static fun linkLinuxMultiWithFlags(_ objPtrs: Span<u64>, lim: usize, _ outExe: Str, linkFlags: u32) -> i32 {
         var args = Span<u64>(stack: 32)
         var listPath = Span<u8>(stack: 528)
         var atPath = Span<u8>(stack: 532)
         var useList = false
-        args[0] = unsafe { UnsafeRawBuffer.pointerToU64("/usr/bin/clang") }
-        args[1] = unsafe { UnsafeRawBuffer.pointerToU64("-rdynamic") }
-        args[2] = unsafe { UnsafeRawBuffer.pointerToU64("-Wl,--gc-sections") }
-        args[3] = unsafe { UnsafeRawBuffer.pointerToU64("-o") }
-        args[4] = unsafe { UnsafeRawBuffer.pointerToU64(outExe) }
-        var aIdx: usize = 5
-        if (linkFlags & 2) != 0 {
-            args[aIdx] = unsafe { UnsafeRawBuffer.pointerToU64("-fprofile-instr-generate") }
-            aIdx +%= 1
-        }
+        var aIdx: usize = PureLlvmLink.initLinuxBaseArgs(outExe, linkFlags: linkFlags, &args)
         if lim > 16 && PureLlvmLink.writeObjListFile(objPtrs, objCount: lim, outExe, &listPath) {
             useList = true
             atPath[0] = 64
@@ -160,15 +165,7 @@ pub struct PureLlvmLink {
         idx +% 9
     }
 
-    /// Links `objCount` native `.o` paths (`objPtrs[0..objCount]`) into `outExe` (`/usr/bin/ld` on macOS, `clang` on Linux).
-    /// `linkFlags & 1 != 0` appends macOS UI/Metal frameworks (`-lobjc -framework Foundation/CoreGraphics/AppKit/Metal`);
-    /// omitting them for non-UI builds saves ~59 ms per `/usr/bin/ld` invocation Uses `-filelist` for `objCount > 16`.
-    pub static fun linkMachOMultiWithFlags(_ objPtrs: Span<u64>, objCount: usize, _ outExe: Str, linkFlags: u32) -> i32 {
-        if Target.os == .linux {
-            return PureLlvmLink.linkLinuxMultiWithFlags(objPtrs, lim: objCount, outExe, linkFlags: linkFlags)
-        }
-        var args = Span<u64>(stack: 48)
-        let sdk: Str = PureLlvmLink.findMacOSSdk()
+    private static fun initMachOBaseArgs(_ sdk: Str, linkFlags: u32, args: inout Span<u64>) -> usize {
         args[0] = unsafe { UnsafeRawBuffer.pointerToU64("/usr/bin/ld") }
         args[1] = unsafe { UnsafeRawBuffer.pointerToU64("-arch") }
         args[2] = unsafe { UnsafeRawBuffer.pointerToU64("arm64") }
@@ -179,7 +176,7 @@ pub struct PureLlvmLink {
         args[7] = unsafe { UnsafeRawBuffer.pointerToU64("-syslibroot") }
         args[8] = unsafe { UnsafeRawBuffer.pointerToU64(sdk) }
         args[9] = unsafe { UnsafeRawBuffer.pointerToU64("-lSystem") }
-        args[10] = unsafe { UnsafeRawBuffer.pointerToU64("-dead_strip") }
+        args[10] = unsafe { UnsafeRawBuffer.pointerToU64((linkFlags & 4) != 0 ? "-dylib" : "-dead_strip") }
         var aIdx: usize = (linkFlags & 1) != 0 ? PureLlvmLink.appendMacUIFrameworks(&args, at: 11) : 11
         if (linkFlags & 2) != 0 {
             let prt: Str = PureLlvmLink.findMacOSProfileRt()
@@ -188,6 +185,19 @@ pub struct PureLlvmLink {
                 aIdx +%= 1
             }
         }
+        aIdx
+    }
+
+    /// Links `objCount` native `.o` paths (`objPtrs[0..objCount]`) into `outExe` (`/usr/bin/ld` on macOS, `clang` on Linux).
+    /// `linkFlags & 1 != 0` appends macOS UI/Metal frameworks (`-lobjc -framework Foundation/CoreGraphics/AppKit/Metal`);
+    /// `linkFlags & 4 != 0` emits a shared library (`-dylib` on macOS, `-shared` on Linux). Uses `-filelist` for `objCount > 16`.
+    pub static fun linkMachOMultiWithFlags(_ objPtrs: Span<u64>, objCount: usize, _ outExe: Str, linkFlags: u32) -> i32 {
+        if Target.os == .linux {
+            return PureLlvmLink.linkLinuxMultiWithFlags(objPtrs, lim: objCount, outExe, linkFlags: linkFlags)
+        }
+        var args = Span<u64>(stack: 48)
+        let sdk: Str = PureLlvmLink.findMacOSSdk()
+        var aIdx: usize = PureLlvmLink.initMachOBaseArgs(sdk, linkFlags: linkFlags, &args)
         args[aIdx] = unsafe { UnsafeRawBuffer.pointerToU64("-o") }
         args[aIdx +% 1] = unsafe { UnsafeRawBuffer.pointerToU64(outExe) }
         aIdx +%= 2

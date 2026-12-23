@@ -173,7 +173,7 @@ pub struct LlvmExprP5 {
                 continue
             }
             let fty = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, info[3]))
-            let valTy: LlvmTy = info[2] > 1 ? LlvmTy.userObject() : fty
+            let valTy: LlvmTy = (info[2] > 1 && !LlvmTy.isSpan(fty)) ? LlvmTy.userObject() : fty
             let updated: LlvmVal = LlvmBuilder.load(&ir, &bst, LlvmVal(reg: callMeta[11 +% k *% 2], ty: LlvmTy.pointerType()), valTy)
             let obj: LlvmVal = LlvmBuilder.load(&ir, &bst, rootPtr, LlvmTy.userObject())
             LlvmBuilder.store(&ir, &bst, LlvmObjOps.objectSetRange(&ir, &bst, obj, fieldIndex: info[1], width: info[2], updated), into: rootPtr, ty: LlvmTy.userObject())

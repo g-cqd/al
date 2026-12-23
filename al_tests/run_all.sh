@@ -189,6 +189,7 @@ SUITES=(
     compiler/tests/sh36_opaque_caseiterable_optionset.al
     compiler/tests/sh37_phase24_features.al
     compiler/tests/sh38_phase25_features.al
+    compiler/tests/sh39_phase26_inout_span.al
     std/formal/dpor.al
     std/core/error.al
     std/io/file.al
