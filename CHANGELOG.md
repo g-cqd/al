@@ -1,6 +1,27 @@
 # Changelog
 
-All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-048`).
+All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-051`).
+
+---
+
+## [0.39.0] — Protocol Synthesis, Optimizer Differential Soundness & 2m 25s Gate (`J-049`–`J-051`)
+
+### Phase 39 (`J-051`, `b5dd8bb4`) — Swift-Grade Ergonomics, Codegen & 2m 25s Full CI Gate
+- **Compiler auto-synthesized `Equatable` & `Hashable` protocols (no `@derive` required):** `struct S: Equatable, Hashable` now automatically synthesizes structural `operator ==` and `fun hash(into:)` whenever no custom implementation is provided (`compiler/emit/value_derive_synth.al`, ADR in [`docs/architecture/protocols-macros-and-properties-adr.md`](docs/architecture/protocols-macros-and-properties-adr.md); `@derive(Equatable, Hashable)` remains supported as a compatible alias).
+- **Foundational intervals, collections & typed subscripts:** shipped `std/core/range.al` (`Range`, `ClosedRange` with `.empty`, `.isEmpty`, `.count`, `.contains(_:)`, `.overlaps(_:)`, `.clamped(...)`), `BidirectionalCollection` in `std/collections/sequence.al`, and first-class `u8`/`u16` subscript indexing.
+- **Inline closures in `SpanOps` & `Span<any Protocol>` heap stride fix:** pass inline capture-list closures directly to `SpanOps` combinators (`std/core/functional.al`), and store/index heterogeneous `any Protocol` existentials cleanly in heap `Span<any Protocol>` containers.
+- **Computed properties & `static let` dot-shorthand:** established the O(1) pure computed-property vs. zero-arg method guideline and migrated `compiler/emit/llvm_ir_ty.al` to `pub static let` constants (`.add`, `.i64`, `.pointer`) + computed properties (`op.isCmp`, `ty.isSigned`).
+- **Codegen & CI acceleration:** added `inout Span<T>` `noalias` + SSA hoist optimization and Phase 39C `3.0×` faster bootstrap, 3-compiler Wheeler DDC, and `selfhost_verify` (`143.8s → 48.0s`), bringing the **entire 14-step local CI gate down to `2m 25s` (`145s`)** (`203` compiler modules, `715/715` `al_tests`, `178/178` soundness `0` XFAIL, `37/37` DevTools E2E, `51` journal entries).
+
+### Phase 38 (`J-050`, `b36498cc`, `10f2dd60`) — Optimizer Soundness & `8.4×–9×` Compiler Speedups
+- **Fixed 2 live `-O3` silent miscompilations:** closed an LLVM `captures(none)` Dead-Store Elimination bug and a `preserve_mostcc` trap-path ABI miscompilation.
+- **`-O0` vs `-O3` Differential Soundness Suite (`scripts/test_opt_diff.sh`):** **`6 / 6` PASS** covering PCO waves, `Box`/`ObjectPool`/`Shared` under `--check-leaks`, and 256-iteration SplitMix64 differential fuzzing.
+- **Major compiler speedups:** **`8.4×` faster** parallel `build-obj` and **`9×` faster** `al verify`.
+
+### Phase 37 (`J-049`, `bef6f5d5`, `95342197`) — Tier-2 Reflective Macros, `SpanOps` & Multi-Hop `CrossCaps`
+- **Tier-2 `Code.repeat(reflect.{fields,cases})`:** compile-time procedural macros can now iterate over a struct's fields or an enum's cases cleanly at expansion time.
+- **Functional `Span` combinators (`std/core/functional.al`):** zero-allocation `SpanOps` map/filter/fold combinators.
+- **Multi-hop transitive `CrossCaps` & `Wire.funDivFlag` fix:** enforced multi-hop cross-module `effects io.*` propagation across all `467/467` `std/` modules (18 downstream stdlib modules annotated + `Benchmarks/cross_lang/bench.al` `io.stdio`), fixed `Wire.funDivFlag`, and shipped cross-module `any Protocol` (`178/178` soundness PASS, `35/35` DevTools E2E).
 
 ---
 
