@@ -65,6 +65,15 @@ jobs:
         run: bash scripts/test_theory_redtdd.sh "$PWD/build/al" --strict
       - name: Run Beat-CompCert Certified Compilation Suite (4/4 C1-C5 --strict)
         run: bash scripts/test_cert_compcert.sh "$PWD/build/al" --strict
+      - name: Run Executable Docs Sync-Check & Verification (docs-site, README, STYLE_GUIDE, std/)
+        run: |
+          ./build/al lint docs/snippets/*.al
+          ./build/al doc --sync-check docs-site/content/
+          ./build/al doc --sync-check README.md
+          ./build/al doc --verify docs-site/content/
+          ./build/al doc --verify README.md
+          ./build/al doc --verify docs/STYLE_GUIDE.md
+          ./build/al doc --verify std/
       - name: Run Cross-Language Benchmark Parity Gate (al vs C/C++/Rust/Swift)
         run: |
           ./build/al verify --auto Benchmarks/cross_lang/bench.al
@@ -112,3 +121,12 @@ jobs:
         run: bash scripts/test_theory_redtdd.sh "$PWD/build/al" --strict
       - name: Run Beat-CompCert Certified Compilation Suite on Linux x86-64 (C1-C5 --strict)
         run: bash scripts/test_cert_compcert.sh "$PWD/build/al" --strict
+      - name: Run Executable Docs Sync-Check & Verification on Linux x86-64
+        run: |
+          ./build/al lint docs/snippets/*.al
+          ./build/al doc --sync-check docs-site/content/
+          ./build/al doc --sync-check README.md
+          ./build/al doc --verify docs-site/content/
+          ./build/al doc --verify README.md
+          ./build/al doc --verify docs/STYLE_GUIDE.md
+          ./build/al doc --verify std/

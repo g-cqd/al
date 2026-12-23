@@ -59,10 +59,36 @@ jobs:
         with:
           path: _site
 
+  verify-docs:
+    name: Verify Executable Docs (al doc --sync-check & --verify)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Install C11 compiler & LLVM 18 shared library
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang llvm-18 llvm-18-dev libllvm18 lld-18
+      - name: Bootstrap pure-al compiler from seed/al_seed.c.gz (ZERO Swift)
+        run: CC=clang bash seed/bootstrap.sh build/al
+      - name: Verify synced snippets & executable docs (docs-site, README, STYLE_GUIDE, std/)
+        run: |
+          ./build/al lint docs/snippets/*.al
+          ./build/al doc --sync-check docs-site/content/
+          ./build/al doc --sync-check README.md
+          ./build/al doc --verify docs-site/content/
+          ./build/al doc --verify README.md
+          ./build/al doc --verify docs/STYLE_GUIDE.md
+          ./build/al doc --verify std/
+
   deploy:
     name: Deploy to GitHub Pages
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: build
+    needs: [build, verify-docs]
     permissions:
       contents: read
       pages: write
