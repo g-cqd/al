@@ -3,7 +3,7 @@
 /// Because `al verify` accepts this (`rc=0`) AND Theory-Opt T4c rewrites `x % cap` -> `x & (cap - 1)`,
 /// `10 % 6` SILENTLY MISCOMPILES to `10 & 5 == 0 != 4` at runtime!
 /// Must be rejected (`rc=4`) by caller precondition checking on bit-level `requires`.
-proven mod fixtures.verify.xfail_gaps.t4c_pow2_requires_unverified_miscompile
+proven mod fixtures.verify.reject.t4c_pow2_requires_unverified_miscompile
 
 private fun fastMod(_ x: u64, cap: u64) -> u64
 spec {

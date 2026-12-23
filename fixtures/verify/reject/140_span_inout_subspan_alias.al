@@ -2,7 +2,7 @@
 /// Two overlapping slices `buf[0..3]` and `buf[1..4]` derived from the same `buf` are passed
 /// simultaneously as mutable `inout` arguments, violating Law of Exclusivity / `noalias`.
 /// Verifier currently accepts (`rc=0`); must reject (`rc=4`).
-proven mod fixtures.verify.xfail_gaps.span_inout_subspan_alias
+proven mod fixtures.verify.reject.span_inout_subspan_alias
 
 private fun swapMut(a: inout Span<u64>, b: inout Span<u64>) {
     if a.count > 0 && b.count > 0 {

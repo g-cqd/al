@@ -3,7 +3,7 @@
 /// Because `al verify` accepts this (`rc=0`) AND Theory-Opt T2a rewrites `x % m` -> `x >= m ? x - m : x`,
 /// `25 % 10` SILENTLY MISCOMPILES to `25 - 10 == 15 != 5` at runtime!
 /// Must be rejected (`rc=4`) by caller precondition checking on relational `requires`.
-proven mod fixtures.verify.xfail_gaps.t2a_galois_requires_unverified_miscompile
+proven mod fixtures.verify.reject.t2a_galois_requires_unverified_miscompile
 
 private fun galoisMod(_ x: u64, m: u64) -> u64
 spec {

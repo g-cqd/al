@@ -55,14 +55,14 @@ jobs:
         run: AL_BIN="$PWD/build/al" bash scripts/test_inc_cache_soundness.sh
       - name: Run native executable examples build smoke test (16/16)
         run: AL_BIN="$PWD/build/al" bash scripts/test_examples_build.sh
-      - name: Run DevTools, Post-RA CT, Scripting, 4-Trait Auto-@derive, Analyzer, Pkg & Phase 22 E2E suite (20/20)
+      - name: Run DevTools, Post-RA CT, Scripting, 4-Trait Auto-@derive, Analyzer, Pkg & Phase 22-23 E2E suite (21/21)
         run: AL_BIN="$PWD/build/al" bash scripts/test_devtools_e2e.sh
-      - name: Run Adversarial Formal Verification & Claims Challenge Suite (139/139, 0 gaps)
+      - name: Run Adversarial Formal Verification & Claims Challenge Suite (170/170, 0 gaps)
         run: AL_BIN="$PWD/build/al" bash scripts/test_verify_soundness.sh
       - name: Run Proof-Carrying & SOTA Optimization Suite (14/14 W1-W14 --strict)
         run: bash scripts/test_pco_redtdd.sh "$PWD/build/al" --strict
-      - name: Run Phase-2 Theory & Logic Red-TDD Suite (W15-W16 locked + W17-W18)
-        run: bash scripts/test_theory_redtdd.sh "$PWD/build/al"
+      - name: Run Phase-2 Theory & Logic Optimization Suite (4/4 W15-W18 --strict)
+        run: bash scripts/test_theory_redtdd.sh "$PWD/build/al" --strict
       - name: Run Cross-Language Benchmark Parity Gate (al vs C/C++/Rust/Swift)
         run: |
           ./build/al verify --auto Benchmarks/cross_lang/bench.al
@@ -106,3 +106,5 @@ jobs:
         run: AL_BIN="$PWD/build/al" bash scripts/test_verify_soundness.sh
       - name: Run Proof-Carrying & SOTA Optimization Suite on Linux x86-64 (14/14 W1-W14 --strict)
         run: bash scripts/test_pco_redtdd.sh "$PWD/build/al" --strict
+      - name: Run Phase-2 Theory & Logic Optimization Suite on Linux x86-64 (4/4 W15-W18 --strict)
+        run: bash scripts/test_theory_redtdd.sh "$PWD/build/al" --strict

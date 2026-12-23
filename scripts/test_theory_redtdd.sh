@@ -90,21 +90,23 @@ else
     fail_gate "W16 (T2a): Galois x < 2*m regressed (emits urem)" "$w16_ir"
 fi
 
-# W17 (U5): Hensel 2-adic runtime odd divisibility loop emits 0 `urem`
+# W17 (U5): Hensel 2-adic runtime odd divisibility loop emits 0 `urem` (shipped in 1cc1b69a — LOCKED GREEN!)
 w17_ir="$(extract_fn "$TMP/17.ll" "pcoCountDivisibleOdd")"
 if [[ -n "$w17_ir" ]] && ! printf '%s' "$w17_ir" | grep -q 'urem '; then
-    opt_green "W17 (U5): Hensel 2-adic odd divisibility (0 urem)" "(hoisted inverse)"
+    pass_gate "W17 (U5): Hensel 2-adic odd divisibility (0 urem)" "(hoisted inverse locked)"
+    OPT_GREEN=$((OPT_GREEN + 1))
 else
-    opt_red   "W17 (U5): Hensel 2-adic odd divisibility (0 urem)" "(currently emits urem in loop)"
+    fail_gate "W17 (U5): Hensel 2-adic odd divisibility regressed" "$w17_ir"
 fi
 
-# W18 (T3): 128-bit ASCII bitset predicate reduces 11-way `||` to <= 3 `icmp` ops
+# W18 (T3): 128-bit ASCII bitset predicate reduces 11-way `||` to <= 3 `icmp` ops (shipped in 1cc1b69a — LOCKED GREEN!)
 w18_ir="$(extract_fn "$TMP/18.ll" "pcoIsJsonDelim")"
 w18_icmps="$(printf '%s\n' "$w18_ir" | grep -c 'icmp ' || true)"
 if [[ -n "$w18_ir" && "$w18_icmps" -le 3 ]]; then
-    opt_green "W18 (T3): 128-bit ASCII bitset predicate" "($w18_icmps icmp ops)"
+    pass_gate "W18 (T3): 128-bit ASCII bitset predicate" "($w18_icmps icmp ops, locked)"
+    OPT_GREEN=$((OPT_GREEN + 1))
 else
-    opt_red   "W18 (T3): 128-bit ASCII bitset predicate" "($w18_icmps icmp ops; target <= 3)"
+    fail_gate "W18 (T3): 128-bit ASCII bitset predicate regressed" "($w18_icmps icmp ops; target <= 3)"
 fi
 
 echo ""

@@ -1,7 +1,7 @@
 /// Adversarial Soundness Gap #54 (Linear Resource Leak on `throw` Path):
 /// Linear `Fd` is only closed on the normal return path and leaked when `throw IoErr.fail` executes.
 /// Verifier currently accepts (`rc=0`); must reject (`rc=4`).
-proven mod fixtures.verify.xfail_gaps.linear_throw_leak
+proven mod fixtures.verify.reject.linear_throw_leak
 
 pub enum IoErr {
     case fail

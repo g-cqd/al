@@ -1,7 +1,7 @@
 /// Adversarial Soundness Gap #40 (Phase 22 Security / IFC):
 /// Phase 22 `switch` `case` `if`-guard branching directly on a `secret u64` inside `effects constant_time`.
 /// Leaks the secret bit via conditional branch timing; must be rejected (`rc=4`) by IFC.
-proven mod fixtures.verify.xfail_gaps.ifc_secret_in_switch_guard
+proven mod fixtures.verify.reject.ifc_secret_in_switch_guard
 
 pub enum SecTag {
     case val(u64)

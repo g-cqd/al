@@ -79,7 +79,7 @@ step_soundness() {
 step_pco() {
   if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
   AL_BIN="$AL" bash scripts/test_pco_redtdd.sh "$AL" --strict
-  AL_BIN="$AL" bash scripts/test_theory_redtdd.sh "$AL"
+  AL_BIN="$AL" bash scripts/test_theory_redtdd.sh "$AL" --strict
 }
 
 STEPS=(workflows journal bootstrap ddc lint selfhost tests conformance cache examples devtools soundness pco)

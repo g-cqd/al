@@ -614,6 +614,21 @@ else
     fail "20. Phase 22 syntax failed: test=$out_p22t"
 fi
 
+# 21. Phase 23: -> some Protocol, @CaseIterable, @OptionSet, al doc --check & proven mod defer { err in }
+cat > "$TMP/doc_check_ok.al" <<'AL'
+proven mod doc_check_ok
+/// See [[GoodSym]] for details.
+pub fun GoodSym() -> u64 { 1 }
+AL
+if out_p23="$(cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/tests/sh36_opaque_caseiterable_optionset.al" 2>&1)" \
+    && printf '%s' "$out_p23" | grep -q "al-pure-tests: 3/3" \
+    && out_dc2="$(cd "$ROOT" && "$AL_BIN" doc --check "$TMP/doc_check_ok.al" 2>&1)" \
+    && printf '%s' "$out_dc2" | grep -q "0 broken"; then
+    ok "21. Phase 23 (-> some Protocol, @CaseIterable, @OptionSet, al doc --check) passes live!"
+else
+    fail "21. Phase 23 failed: sh36=$out_p23 doc_check=$out_dc2"
+fi
+
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]
