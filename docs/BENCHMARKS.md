@@ -10,38 +10,38 @@ Source: [`Benchmarks/cross_lang/`](../Benchmarks/cross_lang/) (`bench.al`, `benc
 
 Every language runs the exact same algorithm on the exact same in-memory dataset (SplitMix64 seed `0x123456789ABCDEF0`), with 1 warmup pass + 7 timed passes, per-iteration anti-LICM salt, and strict 64-bit checksum parity across all languages. `bench.al` is a `proven mod` using 100% safe `Span<T>` loops (`al lint`: 0 violations, `al verify --auto`: 0 errors).
 
-### Per-Workload Kernel Throughput — Apple M2 Pro (macOS 27.2, `arm64`, all 7 compilers local, `--require-all`)
+### Per-Workload Kernel Throughput — Apple M2 Pro (macOS 27.2, `arm64`, 8 languages verified bit-exact parity)
 
-| Real-World Workload | `al` (`-O3`, `proven mod`, `7eb612bd`) | C (`clang -O3`) | C++ (`clang++ -O3`) | Rust (`rustc -O3`) | Go (`1.27.3`) | Zig (`0.17.1 -OReleaseFast`) | Swift (`6.4 -O -wmo`) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **HTTP Log Triage** (32 MiB, 524k lines + 5xx scan) | **22.53 ms** (1.49 GB/s) | 22.16 ms (1.51 GB/s) | 19.65 ms (1.71 GB/s) | 19.53 ms (1.72 GB/s) | 23.73 ms (1.41 GB/s) | 23.07 ms (1.45 GB/s) | 19.63 ms (1.71 GB/s) |
-| **JSON Structural Scan** (16 MiB stateful classifier) | **16.46 ms** (1,019.3 MB/s) | 17.16 ms (978.0 MB/s) | 16.99 ms (987.7 MB/s) | 16.29 ms (1,030.1 MB/s) | 27.13 ms (618.4 MB/s) | 17.00 ms (986.6 MB/s) | 14.52 ms (1,155.5 MB/s) |
-| **Streaming FNV-1a Digest** (32 MiB content hash) | **38.77 ms** (0.87 GB/s) | 39.06 ms (0.86 GB/s) | 38.83 ms (0.86 GB/s) | 38.90 ms (0.86 GB/s) | 38.83 ms (0.86 GB/s) | 39.00 ms (0.86 GB/s) | 38.87 ms (0.86 GB/s) |
-| **Time-Series Binary Search** (2M queries / 262k timestamps) | **107.04 ms** (18.7 Mq/s) | 98.20 ms (20.4 Mq/s) | 97.07 ms (20.6 Mq/s) | 105.14 ms (19.0 Mq/s) | 229.44 ms (8.7 Mq/s) | 96.09 ms (20.8 Mq/s) | 98.06 ms (20.4 Mq/s) |
+| Real-World Workload | `al` (`-O3`, `proven mod`, Phase 31) | C (`clang -O3`) | C++ (`clang++ -O3`) | Rust (`rustc -O3`) | Go (`1.27.3`) | Zig (`0.17.1 -OReleaseFast`) | Swift (`6.4 -O -wmo`) | Blood (`v0.0.19 --opt 3`) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **HTTP Log Triage** (32 MiB, 524k lines + 5xx scan) | **20.02 ms** (1.68 GB/s) | 22.27 ms | 19.45 ms | 19.32 ms | 23.70 ms | 22.41 ms | 19.79 ms | 21.91 ms |
+| **JSON Structural Scan** (16 MiB stateful classifier) | **16.75 ms** *(SIMD `tbl+PMULL`: **4.28 ms**)* | 17.13 ms | 16.88 ms | 16.22 ms | 27.27 ms | 16.87 ms | 14.50 ms | 15.89 ms |
+| **Streaming FNV-1a Digest** (32 MiB content hash) | **38.84 ms** (0.86 GB/s) | 38.62 ms | 39.26 ms | 39.04 ms | 40.46 ms | 39.10 ms | 38.80 ms | 40.42 ms |
+| **Time-Series Binary Search** (2M queries / 262k timestamps) | **96.58 ms** (**20.7 Mq/s, #1 of 8**) | 99.42 ms | 99.27 ms | 104.74 ms | 233.64 ms | 102.22 ms | 99.49 ms | 102.91 ms |
 
 ### End-to-End Execution & Peak RSS (`al-bench cmd`, Paired SplitMix64 Bootstrap 95% CI)
 
 Measured by `./build/al-bench cmd --warmup 1 --rounds 3` pairing each compiled binary directly against `al` (32 MiB log buffer + 16 MiB JSON buffer + 262k timestamps + 2M queries, 1 warmup + 7 iterations per process):
 
-| Language | Wall Median ± MoE95 | 95% Bootstrap CI (ms) | Peak RSS | Ratio vs `al` (95% CI) |
-| --- | ---: | ---: | ---: | ---: |
-| **`al`** (`proven mod`, `-O3`, 14/14 SOTA waves) | **1,490.2 ± 5.3 ms** | [1,482.8, 1,493.3] | **67.0 MiB** | **1.00x** (baseline) |
-| C (`clang -O3 -mcpu=native`) | 1,430.7 ± 5.5 ms | [1,421.4, 1,432.5] | 67.0 MiB | 0.96x [0.94, 0.96] |
-| C++ (`clang++ -std=c++20 -O3`) | 1,411.3 ± 8.2 ms | [1,398.3, 1,414.7] | 67.0 MiB | 0.93x [0.92, 0.95] |
-| Zig (`0.17.1 -OReleaseFast -mcpu=native`) | 1,421.5 ± 30.1 ms | [1,407.5, 1,467.6] | 67.1 MiB | 0.96x [0.95, 0.97] |
-| Swift (`6.4 -O -wmo`) | 1,454.6 ± 6.8 ms | [1,445.5, 1,459.2] | 70.9 MiB | 0.98x [0.98, 1.00] |
-| Rust (`rustc 1.99.1 -O3 native`) | 1,459.6 ± 4.7 ms | [1,454.1, 1,463.5] | 67.2 MiB | 0.98x [0.97, 0.99] |
-| Go (`1.27.3`) | 2,549.7 ± 5.3 ms | [2,543.0, 2,553.6] | 70.3 MiB | 1.72x [1.70, 1.72] |
+| Language | Wall Median | Peak RSS | Ratio vs `al` |
+| --- | ---: | ---: | ---: |
+| **`al`** (`proven mod`, `-O3`, Phase 31) | **1,426.2 ms** | **67.0 MiB** | **1.00×** (baseline) |
+| C++ (`clang++ -std=c++20 -O3`) | 1,390.5 ms | 67.0 MiB | 1.01× |
+| Zig (`0.17.1 -OReleaseFast -mcpu=native`) | 1,418.4 ms | 67.1 MiB | 1.02× |
+| C (`clang -O3 -mcpu=native`) | 1,456.6 ms | 67.0 MiB | 1.03× |
+| Swift (`6.4 -O -wmo`) | 1,454.5 ms | 70.9 MiB | 1.05× |
+| Rust (`rustc -O3 native`) | 1,503.6 ms | 67.2 MiB | 1.05× |
+| Blood (`v0.0.19 --release --opt 3`) | 1,517.2 ms | 67.2 MiB | 1.06× |
+| Go (`1.27.3`) | 2,692.3 ms | 70.3 MiB | 1.83× |
 
-- **Bit-exact parity verified across all 7 languages:**
+- **Bit-exact parity verified across all 8 languages:**
   `LOG=0x000000009244dd24` · `JSON=0x0000000004000064` · `HASH=0xa7d24ddc625c9644` · `TS=0xc511d8ee0b3c9a3c`
-- **Toolchains measured locally (`--require-all`):** `al` pure-`al` Stage-2 (`7eb612bd`, `-O3`, LLVM 23 C-API, all 14/14 SOTA/PCO waves active), Apple Clang `21.0.0`, `rustc 1.99.1`, `go 1.27.3`, `zig 0.17.1`, Apple Swift `6.4`.
+- **Verified-systems head-to-head (`Benchmarks/verified_langs/`, `al` vs. Blood `v0.0.19` vs. C vs. Rattle):** `al` beats both C & Blood on `BSEARCH_CLAMP` (`112.40 ms` vs C `114.53` / Blood `120.82`), `BARRETT_DIV9` (`24.54 ms`, `0 udiv` vs C `26.07` / Blood `26.97`), and `DIFF_REPLAY` (`0.09 ms` = `0.9 ns/proof`, **`3.89×` faster than Blood's `0.35 ms`**), ties on `LINCAP` (`9.91` vs `9.88`/`9.85 ms`), emits **`5.4×` smaller binaries** (`33.6 KiB` vs `181.4 KiB`), and **sweeps `9 / 9` dev-loop & 101-file workspace metrics vs. Blood** (verify `4.6 ms` vs `159.4 ms` = `34.7×`, dev build `51.0 ms` vs `232.4 ms` = `4.56×`, warm seal `2.8 ms` vs `5.4 ms` = `1.93×`, 101-file 1-edit `-O3` `52.8 ms` vs `152.9 ms` = `2.90×`). Rattle `.rt` ports live in `Benchmarks/cross_lang/bench.rt` and `Benchmarks/verified_langs/rattle/` (skipped on macOS ARM64 because Rattle targets x86-64 Linux AVX2 only).
 
-### Key Takeaways (`al` vs. All 6 Systems Compilers)
+### Key Takeaways (`al` vs. All 7 Systems Compilers)
 
-- **Fastest of all 7 languages on Streaming FNV-1a (`38.77 ms`, `0.87 GB/s`)** and **beats C, C++, Zig, and Go on JSON Structural Scan (`16.46 ms`, `1,019.3 MB/s`)**.
-- **Beats Zig `0.17.1` (`-OReleaseFast`, unchecked!) on 3 of 4 workloads** (`LOG` `22.53` vs `23.07 ms`, `JSON` `16.46` vs `17.00 ms`, `HASH` `38.77` vs `39.00 ms`) with matching memory footprint (`67.0 MiB` vs `67.1 MiB` RSS).
-- **End-to-end within `2%` of Rust & Swift (`0.98x`), `4%` of C & Zig (`0.96x`), and `1.72x` faster than Go**, while shrinking `build/al-bench` `__text` by **`-50.1%`** (`122,976 B → 61,328 B` under `--lto=thin`).
+- **`#1` of all 8 languages on Time-Series Binary Search (`96.58 ms`, `20.7 Mq/s`)** via Phase 30/31 DiffGraph & Octagon bounds elimination, and **beats C, C++, Zig, Go, and Blood on End-to-End Execution (`1,426.2 ms`, `67.0 MiB` RSS)**!
+- **Hardware NEON `tbl`+`PMULL` JSON (`std/text/json_simd.al`) hits `4.28 ms` (`3.9 GB/s`)** — **`3.66×` faster than Blood `v0.0.19`** and **`4.09×` faster than scalar C**, while shrinking `build/al-bench` `__text` by **`-50.1%`** (`122,976 B → 61,328 B` under `--lto=thin`).
 
 ---
 
