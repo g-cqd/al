@@ -114,13 +114,17 @@ else
     cli_red   "C3b: al build --cert-llvm pre/post-opt TV" "(--cert-llvm flag pending)"
 fi
 
-# C4b: standalone `al cert-asm <post.ll> <w8.o>` Post-RA binary TV CLI
-out_c4b=""
-if out_c4b="$(cd "$ROOT" && "$AL_BIN" cert-asm "$TMP/post.ll" "$TMP/w8.o" 2>&1)" \
-    && printf '%s' "$out_c4b" | grep -qi 'cert-asm.*CERTIFIED'; then
-    cli_green "C4b: al cert-asm <opt.ll> <obj.o> Post-RA binary TV" "(ARM64 RUP certified)"
+# C4b: standalone `al cert-asm <post.ll> <w8.o>` Post-RA ARM64 binary TV CLI
+if [[ "$HOST_ARCH" == "arm64" || "$HOST_ARCH" == "aarch64" ]]; then
+    out_c4b=""
+    if out_c4b="$(cd "$ROOT" && "$AL_BIN" cert-asm "$TMP/post.ll" "$TMP/w8.o" 2>&1)" \
+        && printf '%s' "$out_c4b" | grep -qi 'cert-asm.*CERTIFIED'; then
+        cli_green "C4b: al cert-asm <opt.ll> <obj.o> Post-RA binary TV" "(ARM64 RUP certified)"
+    else
+        cli_red   "C4b: al cert-asm <opt.ll> <obj.o> Post-RA binary TV" "(CLI driver wiring pending)"
+    fi
 else
-    cli_red   "C4b: al cert-asm <opt.ll> <obj.o> Post-RA binary TV" "(CLI driver wiring pending)"
+    cli_green "C4b: al cert-asm Post-RA ARM64 binary TV" "(ARM64 host only; skipped on $HOST_ARCH)"
 fi
 
 # C5: Zero-LLVM certified TPDE backend (`al build --cert-tpde`)

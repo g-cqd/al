@@ -63,6 +63,8 @@ jobs:
         run: bash scripts/test_pco_redtdd.sh "$PWD/build/al" --strict
       - name: Run Phase-2 Theory & Logic Optimization Suite (4/4 W15-W18 --strict)
         run: bash scripts/test_theory_redtdd.sh "$PWD/build/al" --strict
+      - name: Run Beat-CompCert Certified Compilation Suite (4/4 C1-C5 --strict)
+        run: bash scripts/test_cert_compcert.sh "$PWD/build/al" --strict
       - name: Run Cross-Language Benchmark Parity Gate (al vs C/C++/Rust/Swift)
         run: |
           ./build/al verify --auto Benchmarks/cross_lang/bench.al
@@ -108,3 +110,5 @@ jobs:
         run: bash scripts/test_pco_redtdd.sh "$PWD/build/al" --strict
       - name: Run Phase-2 Theory & Logic Optimization Suite on Linux x86-64 (4/4 W15-W18 --strict)
         run: bash scripts/test_theory_redtdd.sh "$PWD/build/al" --strict
+      - name: Run Beat-CompCert Certified Compilation Suite on Linux x86-64 (C1-C5 --strict)
+        run: bash scripts/test_cert_compcert.sh "$PWD/build/al" --strict

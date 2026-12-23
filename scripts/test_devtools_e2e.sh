@@ -629,6 +629,38 @@ else
     fail "21. Phase 23 failed: sh36=$out_p23 doc_check=$out_dc2"
 fi
 
+# 22. Phase 24: concrete verify witnesses, @resultBuilder, al test --doc, KeyPaths, threadlocal var, @dynamic*
+cat > "$TMP/witness_bad.al" <<'AL'
+proven mod witness_bad
+pub fun divZero(x: u64, y: u64) -> u64
+spec {
+    effects no_alloc, no_recursion
+    requires x <= 10
+    ensures result <= 10
+} {
+    x / y
+}
+AL
+wit_out="$(cd "$ROOT" && "$AL_BIN" verify --auto "$TMP/witness_bad.al" 2>&1 || true)"
+if printf '%s' "$wit_out" | grep -q "verify-witness:" \
+    && out_p24="$(cd "$ROOT" && "$AL_BIN" test --doc --auto "$ROOT/compiler/tests/sh37_phase24_features.al" 2>&1)" \
+    && printf '%s' "$out_p24" | grep -q "al-pure-tests: 5/5"; then
+    ok "22. Phase 24 (verify-witness, @resultBuilder, al test --doc, KeyPaths, threadlocal, @dynamic*) passes live!"
+else
+    fail "22. Phase 24 failed: wit=$wit_out sh37=$out_p24"
+fi
+
+# 23. Phase 25: procedural macro fun, --target metal-air (AIR 2.6), 600-element Span literal, Beat-CompCert CLI
+if out_p25="$(cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/tests/sh38_phase25_features.al" 2>&1)" \
+    && printf '%s' "$out_p25" | grep -q "al-pure-tests: 2/2" \
+    && (cd "$ROOT" && "$AL_BIN" emit-llvm --target metal-air "$ROOT/compiler/tests/sh38_phase25_features.al" -o "$TMP/air.ll" >/dev/null 2>&1) \
+    && grep -q 'air64-apple-macosx14.0.0' "$TMP/air.ll" \
+    && grep -q '!air.version' "$TMP/air.ll"; then
+    ok "23. Phase 25 (proc macro fun, --target metal-air AIR 2.6, 600-elem Span literal) passes live!"
+else
+    fail "23. Phase 25 failed: sh38=$out_p25"
+fi
+
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
 [[ "$FAIL" -eq 0 ]]
