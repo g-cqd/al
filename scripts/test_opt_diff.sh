@@ -4,7 +4,9 @@
 #   1. Cross-shard `captures(none)` DSE bug (returning `Str` / `*T` pointer param, mutating backing buffer)
 #   2. `preserve_mostcc` calling-convention mismatch causing LLVM InstCombine to delete `UnsafeRawBuffer.trap()`
 #   3. Slice skip-first / chained re-slicing / mutable `inout Span` / overlapping shift-left (`-O0` vs `-O3`)
-#   4. Speculative bounds/division trap preservation & alias reads after slice mutation
+#   4. Core PCO waves (nuw/nsw, narrow Barrett [0,80]/9, high-water bounds, 16B compact ABI, register throws(E))
+#   5. Ownership & heap objects: Box<u64>, ObjectPool<u64> (ABA generation reuse), Shared<u64> (-O0 vs -O3 + --check-leaks)
+#   6. Deterministic SplitMix64 256-iteration differential fuzz checksum (arith, shifts, Span slicing, switch guards)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -177,6 +179,275 @@ if [ "$rc0" -eq 0 ] && [ "$rc3" -eq 0 ]; then
     ok "3. Slice skip-first, chained re-slice, slice-alias mutation & overlapping shift-left match (-O0=0 == -O3=0)"
 else
     fail "3. Slice/alias differential DIVERGED (-O0=$rc0 vs -O3=$rc3)"
+fi
+
+# 4. Core PCO waves: nuw/nsw, narrow Barrett [0,80]/9, high-water bounds, 16B compact register struct & register throws(E)
+cat > "$TMP/pco_diff.al" << 'EOF'
+proven mod opt_diff_pco
+use al.std.io.stdio
+
+pub enum MathErr {
+    case divZero
+    case outOfRange
+}
+
+pub struct Pair16 {
+    pub let a: u64
+    pub let b: u64
+}
+
+pub fun pcoNuwAdd(_ a: u64, _ b: u64) -> u64
+spec {
+    effects no_alloc, no_recursion
+    requires a <= 10_000 && b <= 10_000
+} {
+    a + b
+}
+
+pub fun pcoNswSub(_ a: i64, _ b: i64) -> i64
+spec {
+    effects no_alloc, no_recursion
+    requires a >= -5000 && a <= 5000 && b >= -5000 && b <= 5000
+} {
+    a - b
+}
+
+pub fun pcoBarrettDiv9(_ x: u64) -> u64
+spec {
+    effects no_alloc, no_recursion
+    requires x <= 80
+    ensures result <= 8
+} {
+    x / 9
+}
+
+pub fun pcoHighWaterSum(_ xs: Span<u64>) -> u64
+spec {
+    effects no_alloc, no_recursion
+    requires xs.count >= 8
+} {
+    xs[0] +% xs[3] +% xs[5] +% xs[7]
+}
+
+pub fun pcoCompactPair(_ x: u64, _ y: u64) -> Pair16
+spec { effects no_alloc, no_recursion } {
+    Pair16(a: x +% 1, b: y *% 3)
+}
+
+pub fun pcoRegThrows(_ x: u64, _ d: u64) throws(MathErr) -> u64
+spec { effects no_alloc, no_recursion } {
+    if d == 0 {
+        throw MathErr.divZero
+    }
+    if x > 1000 {
+        throw MathErr.outOfRange
+    }
+    x / d
+}
+
+pub fun printHex64(_ v: u64) spec { effects io.stdio } {
+    let hex: Span<u8> = b"0123456789abcdef"
+    var out = Span<u8>(stack: 16)
+    for i in 0..16 {
+        let shift: u64 = ((15 -% i) *% 4) as u64
+        out[i] = hex[((v >> shift) & 15) as usize]
+    }
+    IO.println(out)
+}
+
+pub fun main() -> i32
+spec { effects io.stdio } {
+    var acc: u64 = 14695981039346656037
+    for x in 0..81 {
+        let q: u64 = pcoBarrettDiv9(x as u64)
+        let n: u64 = pcoNuwAdd(x as u64, q *% 9)
+        let s: i64 = pcoNswSub((x as i64) *% 3, 120)
+        acc = (acc ^ q ^ n ^ (s as u64)) *% 1099511628211
+    }
+    var arr = Span<u64>(stack: 8)
+    for i in 0..8 {
+        arr[i] = ((i +% 1) *% 17) as u64
+    }
+    let hw: u64 = pcoHighWaterSum(arr)
+    let pr: Pair16 = pcoCompactPair(hw, 19)
+    let ok1: u64 = do { try pcoRegThrows(144, 12) } catch { 999 }
+    let err1: u64 = do { try pcoRegThrows(144, 0) } catch { 777 }
+    let err2: u64 = do { try pcoRegThrows(5000, 3) } catch { 888 }
+    acc = (acc ^ hw ^ pr.a ^ pr.b ^ ok1 ^ err1 ^ err2) *% 1099511628211
+    printHex64(acc)
+    (ok1 == 12 && err1 == 777 && err2 == 888 && hw == 323) ? 0 : 1
+}
+EOF
+(cd "$ROOT" && "$AL_BIN" build -O0 --auto "$TMP/pco_diff.al" -o "$TMP/pco_o0" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" build -O3 --auto "$TMP/pco_diff.al" -o "$TMP/pco_o3" >/dev/null 2>&1)
+out0="$("$TMP/pco_o0" 2>/dev/null || echo ERR0)"
+out3="$("$TMP/pco_o3" 2>/dev/null || echo ERR3)"
+if [ "$out0" != "ERR0" ] && [ "$out0" = "$out3" ]; then
+    ok "4. Core PCO waves (nuw/nsw, Barrett [0,80]/9, high-water, 16B ABI, throws(E)) match (-O0 == -O3 == 0x$out0)"
+else
+    fail "4. Core PCO waves DIVERGED (-O0=$out0 vs -O3=$out3)"
+fi
+
+# 5. Box<u64>, ObjectPool<u64> (ABA generation reuse), and Shared<u64> (clone/release) — -O0 vs -O3 + --check-leaks
+cat > "$TMP/obj_diff.al" << 'EOF'
+proven mod opt_diff_objects
+use al.std.core.box
+use al.std.core.object_pool
+use al.std.core.shared
+use al.std.io.stdio
+
+pub fun runObjects() -> u64 {
+    var acc: u64 = 14695981039346656037
+    // Box<u64> mutate + take
+    var b = Box<u64>.create(42)
+    let v0: u64 = b.get()
+    b.set(v0 *% 3 +% 7)
+    let v1: u64 = b.take()
+    acc = (acc ^ v0 ^ v1) *% 1099511628211
+
+    // ObjectPool<u64> ABA generation reuse across 16 insert/remove cycles
+    var pool = ObjectPool<u64>.create(capacity: 4)
+    let h0: ObjectHandle = pool.insert(100)
+    let h1: ObjectHandle = pool.insert(200)
+    let h2: ObjectHandle = pool.insert(300)
+    let r0: bool = pool.remove(h1)
+    let h3: ObjectHandle = pool.insert(400)
+    let abaSafe: u64 = !pool.isLive(h1) && pool.isLive(h3) ? 1 : 0
+    let sumPool: u64 = pool.getOr(h0, fallback: 0) +% pool.getOr(h1, fallback: 5) +% pool.getOr(h2, fallback: 0) +% pool.getOr(h3, fallback: 0)
+    let r1: bool = pool.remove(h0)
+    let r2: bool = pool.remove(h2)
+    let r3: bool = pool.remove(h3)
+    pool.release()
+    acc = (acc ^ sumPool ^ abaSafe ^ (r0 && r1 && r2 && r3 ? 11 : 0)) *% 1099511628211
+
+    // Shared<u64> clone + strongCount + release
+    let s1: Shared<u64> = Shared<u64>.create(9001)
+    let s2: Shared<u64> = s1.clone()
+    let s3: Shared<u64> = s2.clone()
+    let sc3: u64 = s1.strongCount()
+    let sv: u64 = s1.get() +% s2.get() +% s3.get()
+    s3.release()
+    let sc2: u64 = s1.strongCount()
+    s2.release()
+    let sc1: u64 = s1.strongCount()
+    s1.release()
+    acc = (acc ^ sv ^ (sc3 *% 100 +% sc2 *% 10 +% sc1)) *% 1099511628211
+    acc
+}
+
+pub fun printHex64(_ v: u64) spec { effects io.stdio } {
+    let hex: Span<u8> = b"0123456789abcdef"
+    var out = Span<u8>(stack: 16)
+    for i in 0..16 {
+        let shift: u64 = ((15 -% i) *% 4) as u64
+        out[i] = hex[((v >> shift) & 15) as usize]
+    }
+    IO.println(out)
+}
+
+test "Box, ObjectPool ABA & Shared run leak-free" {
+    expect(runObjects() != 0)
+}
+
+pub fun main() -> i32
+spec { effects io.stdio } {
+    printHex64(runObjects())
+    0
+}
+EOF
+(cd "$ROOT" && "$AL_BIN" build -O0 --auto "$TMP/obj_diff.al" -o "$TMP/obj_o0" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" build -O3 --auto "$TMP/obj_diff.al" -o "$TMP/obj_o3" >/dev/null 2>&1)
+out0="$("$TMP/obj_o0" 2>/dev/null || echo ERR0)"
+out3="$("$TMP/obj_o3" 2>/dev/null || echo ERR3)"
+leak_out="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$TMP/obj_diff.al" 2>&1 || true)"
+if [ "$out0" != "ERR0" ] && [ "$out0" = "$out3" ] \
+    && printf '%s' "$leak_out" | grep -q "al-pure-tests: 1/1" \
+    && printf '%s' "$leak_out" | grep -q "0 unfreed arenas"; then
+    ok "5. Box<u64>, ObjectPool<u64> (ABA) & Shared<u64> match (-O0 == -O3 == 0x$out0, 0 unfreed arenas)"
+else
+    fail "5. Box/ObjectPool/Shared DIVERGED or leaked (-O0=$out0 vs -O3=$out3, leak=$leak_out)"
+fi
+
+# 6. Deterministic SplitMix64 256-iteration differential fuzz checksum (arith, shifts, Span slicing & switch guards)
+cat > "$TMP/fuzz_diff.al" << 'EOF'
+proven mod opt_diff_fuzz
+use al.std.io.stdio
+
+pub fun smNext(st: inout Span<u64>) -> u64
+spec {
+    effects no_alloc, no_recursion
+    requires st.count >= 1
+} {
+    st[0] = st[0] +% 0x9E37_79B9_7F4A_7C15
+    var z: u64 = st[0]
+    z = (z ^ (z >> 30)) *% 0xBF58_476D_1CE4_E5B9
+    z = (z ^ (z >> 27)) *% 0x94D0_49BB_1331_11EB
+    z ^ (z >> 31)
+}
+
+pub fun evalSwitchGuard(_ tag: u64, _ a: u64, _ b: u64) -> u64
+spec { effects no_alloc, no_recursion } {
+    switch tag & 3 {
+        case 0 if a > b { (a -% b) +% (a & 0xFF) }
+        case 0 { (b -% a) ^ 0x55AA }
+        case 1 if (a & 1) == 0 { (a >> (b & 15)) +% b }
+        case 1 { (a << (b & 15)) ^ b }
+        case 2 if b <= 1000 { (a & 0xFFFF) + (b & 0xFFFF) }
+        default { (a *% 31) +% (b / ((tag & 7) +% 1)) }
+    }
+}
+
+pub fun fuzzChecksum() -> u64
+spec { effects no_alloc, no_recursion } {
+    var st: Span<u64> = [0xC0DE_2026_CAFE_BABE]
+    var buf = Span<u64>(stack: 16)
+    for i in 0..16 {
+        buf[i] = smNext(&st)
+    }
+    var h: u64 = 14695981039346656037
+    for iter in 0..256 {
+        let a: u64 = smNext(&st)
+        let b: u64 = smNext(&st)
+        let lo: usize = (a as usize) & 7
+        let hi: usize = lo +% 1 +% ((b as usize) & 7)
+        let sub: Span<u64> = buf[lo..hi]
+        var sliceAcc: u64 = 0
+        for k in 0..sub.count {
+            sliceAcc = (sliceAcc *% 33) ^ sub[k]
+        }
+        let g: u64 = evalSwitchGuard(a ^ (iter as u64), a, b)
+        let sh: u64 = (a >> (b & 63)) ^ (b << (a & 63))
+        let w: u64 = (sliceAcc +% g) ^ sh
+        buf[(iter as usize) & 15] = w
+        h = (h ^ w) *% 1099511628211
+    }
+    h
+}
+
+pub fun printHex64(_ v: u64) spec { effects io.stdio } {
+    let hex: Span<u8> = b"0123456789abcdef"
+    var out = Span<u8>(stack: 16)
+    for i in 0..16 {
+        let shift: u64 = ((15 -% i) *% 4) as u64
+        out[i] = hex[((v >> shift) & 15) as usize]
+    }
+    IO.println(out)
+}
+
+pub fun main() -> i32
+spec { effects io.stdio } {
+    printHex64(fuzzChecksum())
+    0
+}
+EOF
+(cd "$ROOT" && "$AL_BIN" build -O0 --auto "$TMP/fuzz_diff.al" -o "$TMP/fuzz_o0" >/dev/null 2>&1)
+(cd "$ROOT" && "$AL_BIN" build -O3 --auto "$TMP/fuzz_diff.al" -o "$TMP/fuzz_o3" >/dev/null 2>&1)
+out0="$("$TMP/fuzz_o0" 2>/dev/null || echo ERR0)"
+out3="$("$TMP/fuzz_o3" 2>/dev/null || echo ERR3)"
+if [ "$out0" != "ERR0" ] && [ "$out0" = "$out3" ]; then
+    ok "6. SplitMix64 256-iter differential fuzz (arith, shifts, Span slicing, switch guards) matches (-O0 == -O3 == 0x$out0)"
+else
+    fail "6. SplitMix64 256-iter differential fuzz DIVERGED (-O0=$out0 vs -O3=$out3)"
 fi
 
 echo ""
