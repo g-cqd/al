@@ -35,7 +35,8 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `al leaks` | `al leaks [--auto] <file_or_dir>` | Static leak & ownership-escape analyzer (`std/diagnostics/arcleak.al`) |
 | `al search` | `al search [--query <pat>] <file_or_dir>` | Fast AST/symbol search across `.al` sources (`std/tools/search.al`) |
 | `al doc` | `al doc [--auto] [--check\|--verify\|--sync\|--sync-check] <file_or_dir> [-o <out.md>]` | Extracts public API docs (`--check`), verifies fenced/HTML `al` code blocks (`--verify`), and syncs `<!-- al:snippet ... -->` blocks (`--sync`, `--sync-check`) |
-| `al audit` | `al audit [--auto] [--strict-ct] [--export-smt] <file_or_dir>` | Runs security, constant-time, and trust-boundary audit checks |
+| `al audit` | `al audit [--auto] [--strict-ct] [--export-smt] [--boundaries [--json]] <file_or_dir>` | Runs security, constant-time, and FFI/trust-boundary audit checks |
+| `al bindgen` | `al bindgen [--c-header\|--python] <file.al> [-o <out>]` | Generates C header (`.h`) or Python `ctypes` bindings for `@export("C")` functions |
 | `al coverage` | `al coverage [--auto] <file_or_dir>` | Reports function, spec, and test coverage across modules |
 | `al obligations` | `al obligations [--auto] <file_or_dir>` | Inventories `requires`, `ensures`, `invariant`, and `axiom` formal obligations |
 | `al cert-ct` | `al cert-ct <object.o>` | Post-RA machine-code constant-time certification on compiled ARM64/x86-64 objects |
@@ -64,6 +65,8 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `--cert-tpde` | `build` | Zero-LLVM TCB certified build through the single-pass TPDE backend |
 | `--split-secrets-dmp` | `build`, `build-obj` | Enables Apple Silicon M1–M4 DMP secret-store splitting |
 | `--shared` | `build` | Links a dynamic shared library (Mach-O `.dylib` on macOS, ELF `.so` on Linux) for C/FFI consumers |
+| `--fp-mode=ieee\|ftz` | `build`, `build-obj` | Selects strict IEEE-754 floating point (`ieee`) or flush-to-zero (`ftz`) denormal mode |
+| `--check-ffi-preconditions` | `build`, `build-obj` | Emits runtime precondition guards at `@export("C")` FFI entry boundaries |
 | `--whole-program` | `build`, `build-obj` | Enables whole-program internalization and cross-module inlining |
 | `--lto=thin` | `build` | Enables multi-shard LLVM ThinLTO bitcode linking (`-50%` `__text` with fast parallel builds) |
 | `--pgo-gen` / `--pgo-use <prof>` | `build` | Instruments (`__profc_`) or optimizes builds using LLVM profile-guided optimization |
@@ -79,7 +82,7 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `--doc` | `test` | Executes ` ```al ` doc-comment examples and type-checks ` ```al no-run ` blocks |
 | `--timeout <ms>` | `test` | Sets per-test execution timeout in milliseconds |
 | `--check-leaks` | `test` | Checks for unfreed arenas/allocations after test execution |
-| `--strict-ct` / `--export-smt` | `audit` | Enforces strict constant-time audit checks or exports SMT obligations |
+| `--strict-ct` / `--export-smt` / `--boundaries [--json]` | `audit` | Enforces strict constant-time checks, exports SMT obligations, or audits FFI/unsafe boundaries |
 | `--verify` | `doc` | Compiles, verifies, and executes every ` ```al ` block in `.md`, `.html`, or `.al` files |
 | `--sync` / `--sync-check` | `doc` | Updates (`--sync`) or CI-checks (`--sync-check`) `<!-- al:snippet path[#region] -->` blocks against compiled `.al` sources |
 | `--single-thread` | `build`, `check`, `verify`, `test` | Disables parallel module compilation workers |

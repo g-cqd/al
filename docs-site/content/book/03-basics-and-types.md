@@ -33,12 +33,13 @@ Boolean constants built from compile-time `Target` facts (such as `pub static le
 | `i8`, `i16`, `i32`, `i64`, `i128` | 8–128 bits | `-2^(N-1) .. 2^(N-1) - 1` | Two's-complement signed integers |
 | `usize`, `isize` | Pointer width (`Target.pointerBits`) | 32-bit or 64-bit | Used for lengths, offsets, and `Span<T>` indexing |
 
-Integer literals support underscores for readability and decimal, hex (`0x`), and binary (`0b`) prefixes:
+Integer literals support underscores for readability and decimal, hex (`0x`), binary (`0b`), and octal (`0o`) prefixes:
 
 <!-- al:snippet docs/snippets/book_03_basics.al#literals -->
 ```al
 let mask: u32 = 0x10_0000
-let flags: u8 = 0xA5
+let flags: u8 = 0b1010_0101
+let mode: u32 = 0o755
 let budget: u64 = 1_000_000
 ```
 

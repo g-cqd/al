@@ -44,7 +44,8 @@ spec {
 test "basics snippets execute accurately" {
     // al:region literals
     let mask: u32 = 0x10_0000
-    let flags: u8 = 0xA5
+    let flags: u8 = 0b1010_0101
+    let mode: u32 = 0o755
     let budget: u64 = 1_000_000
     // al:endregion literals
     // al:region explicit_cast
@@ -52,7 +53,7 @@ test "basics snippets execute accurately" {
     let narrow = wide as u32
     // al:endregion explicit_cast
     expect(HttpLimits.maxHeaderBytes == 65_536)
-    expect(mask == 1_048_576 && flags == 165 && budget == 1_000_000)
+    expect(mask == 1_048_576 && flags == 165 && mode == 493 && budget == 1_000_000)
     expect(narrow == 1024)
     expect(fnv1aStep(0xCBF2_9CE4_8422_2325, byte: 65) != 0)
     let sample: Span<u8> = b"ABC"

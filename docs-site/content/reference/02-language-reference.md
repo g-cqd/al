@@ -58,6 +58,7 @@ Compile-time synthesis expands into plain `al` code before verification and code
 | DSLs & dynamic dispatch | `@resultBuilder`, `@dynamicMemberLookup`, `@dynamicCallable` | **Shipped (`301e3660`):** `buildBlock`/`buildPartialBlock`/`buildEither`/`buildOptional` and dynamic member/call lowering |
 | Hygienic declarative macros | `macro sq(x) = x *% x` | **Shipped:** hygienic expression-macro expansion (`compiler/emit/macro_expand.al`) |
 | KeyPaths & thread-local storage | `\Type.field`, `\.field`, `obj[keyPath: kp]`, `threadlocal var` | **Shipped (`301e3660`):** typed read/write KeyPaths and per-thread lazy-initialized TLS |
+| C-ABI FFI exports | `@export("C")` | **Shipped (`d623de88`):** exports C-ABI symbols for `al build --shared` and `al bindgen --c-header/--python` (optionally guarded via `--check-ffi-preconditions`) |
 | Property wrappers | `@propertyWrapper` | **Shipped:** backing storage & `wrappedValue` lowering |
 | Sandboxed procedural macros | `macro fun ...` (`Code.quote`, `Code.repeat`) | **Shipped (`e916804c`):** Tier-1 sandboxed procedural macro synthesis (`compiler/emit/proc_macro_synth.al`, `proven mod`) |
 
@@ -117,7 +118,7 @@ Computed properties are members without storage: `var area: f32 { self.width * s
 | --- | --- |
 | `al.std.core.literals` (`ExpressibleByStringLiteral`, `ExpressibleByIntegerLiteral`, `ExpressibleByBooleanLiteral`) | Protocol-dispatched literal construction across `String`, `Substring`, `StringBuilder`, `Span<u8>`, and user types |
 | `UnsafeRawBuffer` (`alloc`, `realloc`, `free`) & typed `*T` pointers | Checked-effect raw memory operations (`effects unsafe` / `unsafe { ... }`) |
-| `Simd2<f64>`, `Simd4<f32>`, `Simd16<u8>` (`al.std.intrinsics.simd`) | Portable hardware SIMD lanes (NEON / SSE / AVX / WASM) and hardware `Math.fma32` / `Math.fma64` fused multiply-add |
+| `Simd2<f64>`, `Simd4<f32>`, `Simd16<u8>` (`al.std.intrinsics.simd`) | Portable hardware SIMD lanes (NEON / SSE / AVX / WASM, including `fma`, `min`, `max`) and hardware `Math.fma32` / `Math.fma64` fused multiply-add |
 | `Atomic<T>` (`al.std.concurrency.atomic`) | Hardware atomic load, store, fetch-add, compare-exchange |
 | `ConstantTime` (`al.std.crypto.constant_time`) | Side-channel-free select, compare, wipe, and `barrier` zeroization |
 | `ObjCRuntime`, `ObjCObject`, `AutoreleaseScope` (`al.std.platform.objc`) | Image- & signature-verified Apple Objective-C bridge (folded out on Linux) |

@@ -24,7 +24,7 @@ pub fun makeLimiter(capacity: u64) -> RateLimiter {
 // al:endregion rate_limiter
 
 // al:region fetch_quota
-pub fun fetchQuota() -> bool {
+pub async fun fetchQuota() -> bool {
     var limiter: RateLimiter = makeLimiter(capacity: 4)
     await limiter.tryAcquire(cost: 1)
 }
@@ -56,7 +56,7 @@ pub fun computeHalf(_ n: u64) -> u64 {
     n / 2
 }
 
-pub fun parallelSum(_ a: u64, _ b: u64) -> u64 {
+pub async fun parallelSum(_ a: u64, _ b: u64) -> u64 {
     async let left: u64 = computeHalf(a)
     async let right: u64 = computeHalf(b)
     (await left) +% (await right)
@@ -65,6 +65,6 @@ pub fun parallelSum(_ a: u64, _ b: u64) -> u64 {
 
 async test "actors and async let execute concurrently" {
     expect(RateLimiter.defaultWindowMs() == 1_000)
-    expect(fetchQuota())
-    expect(parallelSum(20, 40) == 30)
+    expect(await fetchQuota())
+    expect(await parallelSum(20, 40) == 30)
 }
