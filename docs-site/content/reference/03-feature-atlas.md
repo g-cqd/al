@@ -20,15 +20,16 @@ This atlas catalogs **every feature currently shipped and live-verified** in the
 | Algebraic enums | `enum` with associated payloads, methods, exhaustive `switch` | **Shipped** · [Structs & Ownership](/book/05-structs-enums-and-protocols/) |
 | Linear ownership (no GC/ARC) | `linear struct`, `linear enum`, `consuming fun`, exact-once consumption across `defer`/`throw` | **Shipped** · [Tour 3](/book/02c-tour-data-and-objects/), [Structs & Ownership](/book/05-structs-enums-and-protocols/) |
 | Non-escaping scoped views | `local struct` (return, struct-embedding, and enum-payload escape statically rejected) | **Shipped** · [Tour 3](/book/02c-tour-data-and-objects/), [Structs & Ownership](/book/05-structs-enums-and-protocols/) |
-| Protocols, generics & opaque returns | `protocol`, `associatedtype`, `extend`, monomorphized generics, `-> some Protocol` | **Shipped** · [Tour 3](/book/02c-tour-data-and-objects/), [Structs & Ownership](/book/05-structs-enums-and-protocols/) |
-| Intentional omission of `class` | Replaced by `struct`, `linear struct`, `local struct`, `actor`, `protocol`, `Box<T>` (`std/core/box.al`) & generational `ObjectPool<T>` / `ObjectHandle` (`std/core/object_pool.al`) | **Shipped (`839659ed`)** · [Tour 3](/book/02c-tour-data-and-objects/), [Structs & Ownership](/book/05-structs-enums-and-protocols/) |
+| Protocols, generics, `some` & `any Protocol` | `protocol`, `associatedtype`, `extend`, monomorphized generics, `-> some Protocol`, and explicit zero-vtable `any Protocol` existential containers (`existential_synth.al`) | **Shipped (`d86cfd8c`)** · [Tour 3](/book/02c-tour-data-and-objects/), [Structs & Ownership](/book/05-structs-enums-and-protocols/) |
+| Intentional omission of `class` | Replaced by `struct`, `linear struct`, `local struct`, `actor`, `protocol`, `Box<T>` (`std/core/box.al`), generational `ObjectPool<T>` / `ObjectHandle` (`std/core/object_pool.al`), and cycle-free atomic `Shared<T>` (`std/core/shared.al`, `0` leaks) | **Shipped (`839659ed` / `d86cfd8c`)** · [Tour 3](/book/02c-tour-data-and-objects/), [Structs & Ownership](/book/05-structs-enums-and-protocols/) |
 
 ## 2. Control Flow, Functions & Error Handling
 
 | Feature | Syntax / Entry Point | Status & Book Chapter |
 | --- | --- | --- |
 | Conditionals & early exit | `if`/`else`, `cond ? a : b`, `guard cond else { ... }` | **Shipped** · [Tour 2](/book/02b-tour-control-and-loops/), [Control Flow](/book/04-control-flow-and-functions/) |
-| Exhaustive `switch` + `if`-guards | `switch x { case .data(let n) if n >= 1024 { ... } }` (`CT-6` secret-audited) | **Shipped** · [Tour 2](/book/02b-tour-control-and-loops/), [Control Flow](/book/04-control-flow-and-functions/) |
+| Exhaustive `switch` + `if`-guards & value expressions | `switch x { case .data(let n) if n >= 1024 { ... } }`, plus value-position `switch` and `do { try ... } catch` inside call/expression sub-positions (`expr_sugar_synth.al`) | **Shipped (`d86cfd8c`)** · [Tour 2](/book/02b-tour-control-and-loops/), [Control Flow](/book/04-control-flow-and-functions/) |
+| Explicit capture-list closures | `{ [scale, bias] (_ x: i64) -> i64 in x *% scale +% bias }` (`expr_sugar_synth.al`) | **Shipped (`d86cfd8c`)** · [Tour 2](/book/02b-tour-control-and-loops/) |
 | Loops & termination bounds | `for i in a..b`, `while cond`, `while cond limit N`, `for ... invariant ... limit N` | **Shipped** · [Tour 2](/book/02b-tour-control-and-loops/), [Control Flow](/book/04-control-flow-and-functions/) |
 | Parameter labels & ownership modes | `_ x: T`, `label x: T = default`, `inout T` (`&x`), `consuming T` (`consume x`), `borrowing T` | **Shipped** · [Control Flow](/book/04-control-flow-and-functions/) |
 | Scoped cleanup (`defer`) | `defer { ... }`, `defer(on_error) { ... }`, `defer { err in ... }` | **Shipped** · [Control Flow](/book/04-control-flow-and-functions/), [Error Handling](/book/06-error-handling/) |
@@ -54,16 +55,16 @@ This atlas catalogs **every feature currently shipped and live-verified** in the
 | Unified `#macro(...)` sigil | Declarative `macro f(x) = expr` & procedural `macro g(n) -> Code { Code.quote(...) }` via `#f(...)`/`#g(...)` | **Shipped** · [Tour 5](/book/02e-tour-meta-concurrency-systems/), [Structs & Ownership](/book/05-structs-enums-and-protocols/) |
 | Full expansion inspection | `al expand [--auto] <file.al>` | **Shipped** · [CLI Ref](/reference/01-cli-reference/) |
 | DSLs & dynamic dispatch | `@resultBuilder`, `@dynamicMemberLookup`, `@dynamicCallable` | **Shipped** · [Tour 5](/book/02e-tour-meta-concurrency-systems/), [Language Ref](/reference/02-language-reference/) |
-| Zero-cost `#assert` & `reflect.*` | `#assert(reflect.{policy, effects, layout, typeName, sizeOf, alignOf, hasField, caseCount, isLinear, isActor, isValueType})` + `Target.{os, arch, pointerBits, isDebug}` | **Shipped (`106bdc0e` / `839659ed`)** · [Tour 4](/book/02d-tour-contracts-and-reflection/), [Policies & Verification](/book/07-policies-and-verification/) |
+| Zero-cost `#assert` & cross-module `reflect.*` | `#assert(reflect.{policy, effects, layout, typeName, sizeOf, alignOf, hasField, fieldCount, fieldName, caseCount, caseName, isLinear, isActor, isValueType})` across local & imported modules + `Target.{os, arch, pointerBits, isDebug}` | **Shipped (`106bdc0e` / `839659ed` / `d86cfd8c`)** · [Tour 4](/book/02d-tour-contracts-and-reflection/), [Policies & Verification](/book/07-policies-and-verification/) |
 
 ## 5. Formal Verification, Proofs, Capabilities & Supply-Chain Security
 
 | Feature | Syntax / Entry Point | Status & Verification Gate |
 | --- | --- | --- |
 | Progressive module policies | `draft mod`, `safe mod` (default), `proven mod`, `sealed mod` | **Shipped** · [Policies & Verification](/book/07-policies-and-verification/) |
-| Contracts & concrete witnesses | `spec { requires ...; ensures ...; invariant ...; effects ... }` + `verify-witness` counterexamples | **Shipped** · `175/175` soundness PASS (`0` XFAIL) |
+| Contracts & concrete witnesses | `spec { requires ...; ensures ...; invariant ...; effects ... }` + `verify-witness` counterexamples | **Shipped** · `177/177` soundness PASS (`0` XFAIL) |
 | Relational bounds provers | Interval + `DiffGraph` (`x - y <= c`, `41/41` Z3) + Sparse `2V` `Octagon` (`±x ± y <= c`, `18/18` Z3) | **Shipped** · `0` traps on binary search & Shar search |
-| Transitive `effects io.*` capabilities | `io.stdio`, `io.fs`, `io.net`, `io.clock`, `io.env`, `io.rng`, `io.process`, `io.window`, `io.gpu`, `io.mmap` | **Shipped** · Enforced by `al check`, `al verify`, `al audit --caps al.toml` |
+| Cross-module transitive `effects io.*` capabilities | `io.stdio`, `io.fs`, `io.net`, `io.clock`, `io.env`, `io.rng`, `io.process`, `io.window`, `io.gpu`, `io.mmap` (`cross_caps.al`, all 13 `std/` OS modules annotated) | **Shipped (`d86cfd8c`)** · Enforced across module boundaries by `al check`, `al verify`, `al audit --caps al.toml` |
 | Compile-time `@budget` contracts | `@budget(maxTraps: N, maxHeapAllocs: M)` (catches both `Span(heap:)` and `Span(capacity:)`) | **Shipped (`4685a84e` / `839659ed`)** · Enforced fail-closed in `al check`/`verify`/`build` |
 | Proof-carrying optimizations (`W1–W18`) | 18 PCO & Theory waves (bounds elision, Barrett, pow2 mask, Galois, Hensel, ASCII bitset, ThinLTO, PGO) | **Shipped** · `18/18` `--strict` PASS |
 | Machine-checked proof checkers (`std/formal/`) | RUP, 10 GiB streaming LRAT+RAT (`37.3×` faster than C `lrat-check`), CDCL, `QF_ABV` SMT, MLTT kernel, TLA+ liveness | **Shipped** · `25/25` 5-oracle differential (`Kissat`, `drat-trim`, `lrat-check`, `Z3`, `TLC 2.19`) |
@@ -71,7 +72,7 @@ This atlas catalogs **every feature currently shipped and live-verified** in the
 | Post-RA constant-time certification | `effects constant_time`, `al cert-ct`, `--cert-ct`, `--split-secrets-dmp` | **Shipped** · Audited post-RA on ARM64 & x86-64 |
 | Post-link binary & SVC cap audit | `al audit --boundaries --binary <exe>` (`nm -u` + raw ARM64 `SVC` scan) + 3-Compiler Wheeler DDC | **Shipped** · [Packages & Tooling](/book/10-packages-testing-and-docs/) |
 
-## 6. Hardware SIMD, Cryptography, Verified ML & Standard Library (`465` Modules)
+## 6. Hardware SIMD, Cryptography, Verified ML & Standard Library (`466` Modules)
 
 | Domain | Highlights |
 | --- | --- |

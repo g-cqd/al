@@ -5,6 +5,7 @@ proven mod verigate.tour.objects
 
 use al.std.core.box
 use al.std.core.object_pool
+use al.std.core.shared
 
 /// Zero-padding wire header (6 bytes, 1-byte aligned).
 pub packed struct PacketFrame {
@@ -22,9 +23,19 @@ pub struct IngressRule: Metered {
     pub fun weight() -> u64 { self.cost }
 }
 
+pub struct BurstRule: Metered {
+    pub let base: u64
+    pub fun weight() -> u64 { self.base +% 10 }
+}
+
 /// Opaque return type (`-> some Protocol`): zero boxing, statically monomorphized dispatch.
 pub fun defaultRule(cost: u64) -> some Metered {
     IngressRule(cost: cost)
+}
+
+/// Explicit zero-vtable `any Protocol` existential container for runtime-polymorphic rules.
+pub fun combinedWeight(_ first: any Metered, _ second: any Metered) -> u64 {
+    first.weight() +% second.weight()
 }
 
 /// Linear handle: compiler proves exact-once consumption via `release()`.
@@ -50,6 +61,11 @@ test "Tour 3: non-class object model — struct, -> some Protocol, linear, local
     let rule = defaultRule(cost: 15)
     expect(rule.weight() == 15)
 
+    // Zero-vtable runtime polymorphism via `any Metered`
+    let r1: any Metered = any Metered(IngressRule(cost: 15))
+    let r2: any Metered = any Metered(BurstRule(base: 20))
+    expect(combinedWeight(r1, r2) == 45)
+
     let lease = SessionLease(id: 9)
     expect(lease.id == 9)
     lease.release()
@@ -73,5 +89,12 @@ test "Tour 3: non-class object model — struct, -> some Protocol, linear, local
     let h3: ObjectHandle = pool.insert(303)
     expect(!pool.isLive(h1) && pool.isLive(h3) && pool.getOr(h3, fallback: 0) == 303)
     pool.release()
+
+    // Cycle-free atomic refcounted sharing without `class` (Tier-5 `Shared<T>`, 0 leaks)
+    let cfg1: Shared<u64> = Shared<u64>.create(42)
+    let cfg2: Shared<u64> = cfg1.clone()
+    expect(cfg1.strongCount() == 2 && cfg2.get() == 42)
+    cfg2.release()
+    cfg1.release()
 }
 // al:endregion tour3_objects

@@ -71,5 +71,14 @@ test "Tour 2: switch if-guards, bounded loops, and defer(on_error)" {
         true
     }
     expect(threw && counters[0] == 1 && counters[1] == 1)
+
+    // Explicit capture-list closure & value-position `switch` / `do { try ... } catch`
+    let scale: i64 = 3
+    let bias: i64 = 7
+    let weightFn = { [scale, bias] (_ x: i64) -> i64 in x *% scale +% bias }
+    expect(weightFn(10) == 37)
+    let tier: u32 = 2
+    let padded: usize = sumWindow(switch tier { case 2 { 5 } default { 1 } })
+    expect(padded == 10)
 }
 // al:endregion tour2_control

@@ -11,8 +11,8 @@ In `al`, correctness, layout, capability permissions, and performance budgets ar
 
 - **`proven mod` & `spec` contracts:** prove `requires`, `ensures`, and `invariant` properties with built-in SAT/RUP (`al verify --certify-rup`) and relational DiffGraph/Octagon provers.
 - **Concrete counterexample witnesses:** when a contract does not hold, `al verify` rejects the build and prints an exact violating input (`verify-witness: fun badRateLimit -> counterexample { reqs = -1, max = 0 }`).
-- **Zero-cost compile-time reflection (`#assert(reflect.*)`):** statically assert `sizeOf`, `alignOf`, `hasField`, `caseCount`, `isLinear`, `isActor`, `isValueType`, `layout`, `policy`, and `effects` at compile time.
-- **Transitive `effects io.*` capabilities:** if `GateTransport.sendNet` declares `effects io.net`, every caller (`sendAudited`) must also declare `io.net` or fail closed in `al check` / `al verify`.
+- **Zero-cost local & cross-module reflection (`#assert(reflect.*)`):** statically assert `sizeOf`, `alignOf`, `hasField`, `fieldCount`, `fieldName`, `caseCount`, `caseName`, `isLinear`, `isActor`, `isValueType`, `layout`, `policy`, and `effects` across both local and imported `std/` types.
+- **Cross-module transitive `effects io.*` capabilities:** if `GateTransport.sendNet` declares `effects io.net` or calls an imported `IO.println` (`io.stdio`), every caller (`sendAudited`) must also declare those capabilities or fail closed in `al check` / `al verify`.
 - **Fail-closed `@budget(maxTraps, maxHeapAllocs)`:** enforce zero bounds-check traps and zero heap allocations (`Span(heap:)` / `Span(capacity:)`) directly at compile time.
 
 ## Live `VeriGate` Example
@@ -21,7 +21,10 @@ In `al`, correctness, layout, capability permissions, and performance budgets ar
 ```al
 proven mod verigate.tour.contracts
 
+use al.std.core.object_pool
+use al.std.core.shared
 use al.std.intrinsics.simd
+use al.std.io.stdio
 
 pub packed struct WireTag {
     pub let version: u8
@@ -75,21 +78,34 @@ pub struct GateTransport {
 
     pub static fun sendAudited(_ seq: u64) -> u64
     spec { effects io.net, io.stdio } {
+        if seq == 999_999 {
+            IO.println("audit")
+        }
         GateTransport.sendNet(seq)
     }
 }
 
-// Zero-cost compile-time reflection & layout contracts:
+// Zero-cost compile-time reflection (local AND cross-module imported stdlib types):
 #assert(reflect.sizeOf(WireTag) == 6)
 #assert(reflect.alignOf(WireTag) == 1)
-#assert(reflect.layout(WireTag).bytes == 6 && reflect.layout(WireTag).isPacked)
-#assert(reflect.hasField(WireTag, "streamId") && !reflect.hasField(WireTag, "missing"))
+#assert(reflect.layout(WireTag).bytes == 6)
+#assert(reflect.layout(WireTag).isPacked)
+#assert(reflect.hasField(WireTag, "streamId"))
+#assert(!reflect.hasField(WireTag, "missing"))
+#assert(reflect.fieldCount(ObjectHandle) == 2)
+#assert(reflect.fieldName(ObjectHandle, 0) == "index")
 #assert(reflect.caseCount(GateRoute) == 3)
-#assert(reflect.isLinear(AuditToken) && !reflect.isLinear(WireTag))
-#assert(reflect.isActor(GateStats) && !reflect.isValueType(GateStats))
-#assert(reflect.isValueType(WireTag) && reflect.isValueType(GateRoute))
+#assert(reflect.caseName(GateRoute, 1) == "ingress")
+#assert(reflect.isLinear(AuditToken))
+#assert(reflect.isLinear(Shared))
+#assert(!reflect.isLinear(WireTag))
+#assert(reflect.isActor(GateStats))
+#assert(!reflect.isValueType(GateStats))
+#assert(reflect.isValueType(WireTag))
+#assert(reflect.isValueType(GateRoute))
 #assert(reflect.policy(pureMix) >= .proven)
-#assert(reflect.effects(pureMix).contains(.noAlloc) && reflect.effects(pureMix).isTotal)
+#assert(reflect.effects(pureMix).contains(.noAlloc))
+#assert(reflect.effects(pureMix).isTotal)
 
 test "Tour 4: verified ringSlot, @budget pureMix & transitive effects io.net" {
     expect(ringSlot(19, capacity: 16) == 3)
@@ -119,5 +135,5 @@ spec {
 
 ## Key Takeaways
 
-- **All `173/173` adversarial soundness checks pass with `0` XFAILs**, cross-verified against 5 independent external proof oracles (`Kissat`, `drat-trim`, `lrat-check`, `Z3`, `TLA+ TLC`).
+- **All `177/177` adversarial soundness checks pass with `0` XFAILs**, cross-verified against 5 independent external proof oracles (`Kissat`, `drat-trim`, `lrat-check`, `Z3`, `TLA+ TLC`).
 - **Continue to [Tour 5: Metaprogramming, Concurrency & Systems](/book/02e-tour-meta-concurrency-systems/)** (or read [Policies, Verification, Capabilities & Budgets](/book/07-policies-and-verification/) in full).

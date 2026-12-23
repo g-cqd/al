@@ -15,7 +15,7 @@ Every syntactic choice in `al` is designed to keep code **visually unambiguous t
 | --- | --- | --- | --- |
 | **1. Core Keywords** | Bare lowercase identifiers | Fundamental language semantics (control flow, types, ownership, policies) | `fun`, `struct`, `linear`, `local`, `actor`, `spec`, `throws`, `defer`, `proven mod` |
 | **2. Attributes (`@lowerCamelCase`)** | `@name` or `@name(args)` | Declarative metadata, synthesis, budgets, storage, and ABI tags attached to declarations | `@derive(Equatable, Hashable, Codable, Observable, CaseIterable, OptionSet)`, `@field(N)`, `@ignored`, `@threadLocal`, `@propertyWrapper`, `@budget(maxTraps: 0)`, `@export("C")`, `@inline` |
-| **3. Compile-Time Directives & Macros (`#name(...)`)** | `#name(...)` | Compile-time code expansion and zero-cost compile-time assertions | `#sq(x)`, `#makeScaleFn(scaleBy7, 7)`, `#assert(reflect.sizeOf(PacketFrame) == 6 && reflect.hasField(PacketFrame, "streamId") && reflect.isLinear(SessionLease))` |
+| **3. Compile-Time Directives & Macros (`#name(...)`)** | `#name(...)` | Compile-time code expansion and zero-cost local & cross-module compile-time assertions | `#sq(x)`, `#makeScaleFn(scaleBy7, 7)`, `#assert(reflect.fieldCount(ObjectHandle) == 2)`, `#assert(reflect.fieldName(ObjectHandle, 0) == "index")`, `#assert(reflect.caseName(GateDecision, 0) == "allow")` |
 
 ### Fail-Closed Registry Rules
 - **No silent unknown attributes:** Writing an unrecognized `@foo` or an unknown trait inside `@derive(...)` is a hard compile error with exact line numbers — typos can never silently turn off a security or synthesis guarantee.
@@ -31,7 +31,7 @@ Every syntactic choice in `al` is designed to keep code **visually unambiguous t
 | **Trailing default parameters** | `pub init(minBytes: u32, burst: u32 = 64)` | Keeps overload resolution unambiguous and positional call sites predictable. |
 | **Implicit `self` receiver** | `fun`, `mutating fun`, `consuming fun`, `static fun` | Receiver ownership mode is declared once on the method header instead of repeated in parameter lists; only `operator fun` and `subscript` write explicit `self`. |
 | **Explicit parameter ownership** | `_ x: T` (borrowing), `_ x: inout T` (`&x`), `_ x: consuming T` (`consume x`) | Mutation and ownership transfer are visible at **both** declaration and call site. |
-| **No `class` keyword** | Use `struct`, `linear struct`, `local struct`, `actor`, `protocol`, `Box<T>`, `ObjectPool<T>` | Eliminates ARC retain cycles, hidden heap allocations, and shared mutable aliasing by construction; `Box<T>` and generational `ObjectPool<T>` cover heap & graph identities safely. |
+| **No `class` keyword** | Use `struct`, `linear struct`, `local struct`, `actor`, `protocol`, `any Protocol`, `Box<T>`, `ObjectPool<T>`, `Shared<T>` | Eliminates ARC retain cycles, hidden heap allocations, and shared mutable aliasing by construction; `Box<T>`, generational `ObjectPool<T>`, cycle-free `Shared<T>`, and zero-vtable `any Protocol` cover heap, graph, shared, and dynamic-dispatch needs cleanly. |
 | **No implicit numeric coercions** | `wide as u32`, `byte as u64` | Prevents silent truncation, sign flips, and width mismatches across 32/64-bit targets. |
 | **Strict `bool` conditions** | `if count > 0`, `while idx < n` | Integers and pointers never coerce to `bool`; eliminates `if (x = 0)` bugs. |
 
@@ -41,7 +41,8 @@ Every syntactic choice in `al` is designed to keep code **visually unambiguous t
 | --- | --- | --- |
 | **Checked arithmetic by default** | `+`, `-`, `*`, `/`, `%` | Undefined wraparound and division-by-zero are rejected by `al verify` unless proven safe. |
 | **Explicit wrapping arithmetic** | `+%`, `-%`, `*%`, `+%=`, `-%=`, `*%=` | Modular two's-complement math (hashing, ring indices, PRNGs) is opt-in and visually distinct. |
-| **Exhaustive `switch` without fallthrough** | `switch v { case .a { ... } case .b(let n) if n > 0 { ... } default { ... } }` | Adding a new enum case immediately surfaces every unhandled dispatch site at compile time. |
+| **Exhaustive `switch` & value-position `switch`/`do`** | `switch v { case .a { ... } case .b(let n) if n > 0 { ... } }`, `addTwo(switch k { ... }, do { try f() } catch _ { 0 })` | Adding a new enum case surfaces unhandled dispatch sites immediately; value-position `switch`/`do` keeps nested expressions concise. |
+| **Explicit capture-list closures** | `{ [scale, bias] (_ x: i64) -> i64 in x *% scale +% bias }` | Captures are named explicitly at the closure boundary so readers and `al verify` see every captured value with zero hidden heap environments. |
 | **Bounded loops (`limit N`)** | `while idx < frame.count limit 65_536 { ... }` | Makes worst-case iteration bounds explicit on untrusted inputs and enables static termination verification. |
 | **Explicit error flow** | `throws(E)`, `try`, `throw`, `do { ... } catch e { ... }`, `defer(on_error)` | Every failure path is visible in both the signature and the call site with zero hidden exception tables. |
 
@@ -51,7 +52,7 @@ Every syntactic choice in `al` is designed to keep code **visually unambiguous t
 | --- | --- | --- |
 | **Progressive policy headers** | `draft mod`, `mod` (`safe`), `proven mod`, `sealed mod` | Lets teams prototype fast in `draft`/`safe` and ratchet critical modules up to formal RUP/CT verification without switching languages. |
 | **Total by default (`effects total` omitted)** | Omit `effects total`; list only non-total effects | Keeps pure functions concise (`al format` strips redundant `effects total`). |
-| **Unified dotted `effects io.*` capabilities** | `effects io.stdio`, `io.fs`, `io.net`, `io.clock`, `io.env`, `io.rng`, `io.process`, `io.window`, `io.gpu`, `io.mmap` | One canonical vocabulary across source `spec` blocks, transitive `al check`/`al verify` enforcement, and `al.toml` `[capabilities]`. |
+| **Unified dotted `effects io.*` capabilities** | `effects io.stdio`, `io.fs`, `io.net`, `io.clock`, `io.env`, `io.rng`, `io.process`, `io.window`, `io.gpu`, `io.mmap` | One canonical vocabulary across source `spec` blocks, **cross-module transitive** `al check`/`al verify` enforcement (`cross_caps.al`), and `al.toml` `[capabilities]`. |
 | **Fail-closed `@budget(...)`** | `@budget(maxTraps: 0, maxHeapAllocs: 0)` | Turns zero-trap and zero-allocation (`Span(heap:)` / `Span(capacity:)`) performance invariants into compile-time errors rather than informal comments. |
 | **Confined `unsafe`** | `unsafe { ... }` or `effects unsafe` | Every raw pointer dereference or FFI boundary is auditable by `al audit --boundaries [--binary]` and `al sarif`. |
 

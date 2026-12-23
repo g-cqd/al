@@ -3,7 +3,10 @@
 // al:region tour4_contracts
 proven mod verigate.tour.contracts
 
+use al.std.core.object_pool
+use al.std.core.shared
 use al.std.intrinsics.simd
+use al.std.io.stdio
 
 pub packed struct WireTag {
     pub let version: u8
@@ -57,21 +60,34 @@ pub struct GateTransport {
 
     pub static fun sendAudited(_ seq: u64) -> u64
     spec { effects io.net, io.stdio } {
+        if seq == 999_999 {
+            IO.println("audit")
+        }
         GateTransport.sendNet(seq)
     }
 }
 
-// Zero-cost compile-time reflection & layout contracts:
+// Zero-cost compile-time reflection (local AND cross-module imported stdlib types):
 #assert(reflect.sizeOf(WireTag) == 6)
 #assert(reflect.alignOf(WireTag) == 1)
-#assert(reflect.layout(WireTag).bytes == 6 && reflect.layout(WireTag).isPacked)
-#assert(reflect.hasField(WireTag, "streamId") && !reflect.hasField(WireTag, "missing"))
+#assert(reflect.layout(WireTag).bytes == 6)
+#assert(reflect.layout(WireTag).isPacked)
+#assert(reflect.hasField(WireTag, "streamId"))
+#assert(!reflect.hasField(WireTag, "missing"))
+#assert(reflect.fieldCount(ObjectHandle) == 2)
+#assert(reflect.fieldName(ObjectHandle, 0) == "index")
 #assert(reflect.caseCount(GateRoute) == 3)
-#assert(reflect.isLinear(AuditToken) && !reflect.isLinear(WireTag))
-#assert(reflect.isActor(GateStats) && !reflect.isValueType(GateStats))
-#assert(reflect.isValueType(WireTag) && reflect.isValueType(GateRoute))
+#assert(reflect.caseName(GateRoute, 1) == "ingress")
+#assert(reflect.isLinear(AuditToken))
+#assert(reflect.isLinear(Shared))
+#assert(!reflect.isLinear(WireTag))
+#assert(reflect.isActor(GateStats))
+#assert(!reflect.isValueType(GateStats))
+#assert(reflect.isValueType(WireTag))
+#assert(reflect.isValueType(GateRoute))
 #assert(reflect.policy(pureMix) >= .proven)
-#assert(reflect.effects(pureMix).contains(.noAlloc) && reflect.effects(pureMix).isTotal)
+#assert(reflect.effects(pureMix).contains(.noAlloc))
+#assert(reflect.effects(pureMix).isTotal)
 
 test "Tour 4: verified ringSlot, @budget pureMix & transitive effects io.net" {
     expect(ringSlot(19, capacity: 16) == 3)

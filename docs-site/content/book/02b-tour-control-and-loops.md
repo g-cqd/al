@@ -13,6 +13,7 @@ Control flow in `al` is structured so both human reviewers and `al verify` can p
 - **Flat early exits with `guard`:** validate preconditions up front (`guard frame.count > 0 else { return 0 }`) instead of deeply nested `if` blocks.
 - **Bounded loops (`limit N` & `invariant`):** attach explicit iteration ceilings (`while idx < frame.count limit 65_536`) and loop invariants (`for i in 0..limitCount invariant ... limit 1024`) to prevent runaway loops on untrusted packets.
 - **Deterministic cleanup (`defer` & `defer(on_error)`):** schedule scope-exit actions in LIFO order, with `defer(on_error)` firing **exclusively** on thrown exits.
+- **Explicit capture-list closures & value-position `switch` / `do`:** capture locals explicitly with `{ [scale, bias] (_ x: i64) -> i64 in ... }` and embed `switch` or `do { try ... } catch` directly inside call arguments.
 
 ## Live `VeriGate` Example
 
@@ -89,6 +90,15 @@ test "Tour 2: switch if-guards, bounded loops, and defer(on_error)" {
         true
     }
     expect(threw && counters[0] == 1 && counters[1] == 1)
+
+    // Explicit capture-list closure & value-position `switch` / `do { try ... } catch`
+    let scale: i64 = 3
+    let bias: i64 = 7
+    let weightFn = { [scale, bias] (_ x: i64) -> i64 in x *% scale +% bias }
+    expect(weightFn(10) == 37)
+    let tier: u32 = 2
+    let padded: usize = sumWindow(switch tier { case 2 { 5 } default { 1 } })
+    expect(padded == 10)
 }
 ```
 
