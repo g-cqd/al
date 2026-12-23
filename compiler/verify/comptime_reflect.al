@@ -10,6 +10,7 @@
 proven mod compiler.verify.comptime_reflect
 
 use compiler.emit.synth_core
+use compiler.verify.reflect_types
 
 /// Stateless compile-time reflection & `#assert(...)` gate evaluator.
 pub struct ComptimeReflect {
@@ -266,9 +267,28 @@ pub struct ComptimeReflect {
         SynthCore.eqWord(src, lo: propLo, hi: hi, b"fieldCount") ? lay[1] : lay[2]
     }
 
-    private static fun evalIntTerm(_ src: Span<u8>, lo0: usize, hi0: usize, okOut: inout Span<u32>) -> u64 {
-        let lo: usize = SynthCore.skipHorizWs(src, pos0: lo0, hi: hi0)
-        let hi: usize = SynthCore.trimEnd(src, lo: lo, hi0: hi0)
+    private static fun evalSizeOrAlign(_ src: Span<u8>, lo: usize, hi: usize, isAlign: bool, okOut: inout Span<u32>) -> u64 {
+        let pref: usize = isAlign ? 16 : 15
+        let rp: usize = SynthCore.findByte(src, from: lo +% pref, hi: hi, ch: ')')
+        if rp >= hi {
+            okOut[0] = 0
+            return 0
+        }
+        let tLo: usize = SynthCore.skipHorizWs(src, pos0: lo +% pref, hi: rp)
+        let tHi: usize = SynthCore.trimEnd(src, lo: tLo, hi0: rp)
+        let pVal: u64 = isAlign ? ReflectTypes.primitiveAlign(src, lo: tLo, hi: tHi) : ReflectTypes.primitiveSize(src, lo: tLo, hi: tHi)
+        if pVal > 0 {
+            return pVal
+        }
+        var lay = Span<u64>(stack: 3)
+        if !ComptimeReflect.lookupStructLayout(src, nameLo: tLo, nameHi: tHi, &lay) {
+            okOut[0] = 0
+            return 0
+        }
+        isAlign ? (lay[2] != 0 ? 1 : 8) : lay[0]
+    }
+
+    private static fun evalPolicyWord(_ src: Span<u8>, lo: usize, hi: usize) -> u64 {
         if SynthCore.eqWord(src, lo: lo, hi: hi, b".draft") {
             return 0
         }
@@ -278,8 +298,15 @@ pub struct ComptimeReflect {
         if SynthCore.eqWord(src, lo: lo, hi: hi, b".proven") {
             return 2
         }
-        if SynthCore.eqWord(src, lo: lo, hi: hi, b".sealed") {
-            return 3
+        SynthCore.eqWord(src, lo: lo, hi: hi, b".sealed") ? 3 : 99
+    }
+
+    private static fun evalIntTerm(_ src: Span<u8>, lo0: usize, hi0: usize, okOut: inout Span<u32>) -> u64 {
+        let lo: usize = SynthCore.skipHorizWs(src, pos0: lo0, hi: hi0)
+        let hi: usize = SynthCore.trimEnd(src, lo: lo, hi0: hi0)
+        let pw: u64 = ComptimeReflect.evalPolicyWord(src, lo: lo, hi: hi)
+        if pw <= 3 {
+            return pw
         }
         if SynthCore.eqWord(src, lo: lo, hi: hi, b"Target.pointerBits") {
             return (Target.arch == .arm64 || Target.arch == .x86_64) ? 64 : 32
@@ -289,6 +316,16 @@ pub struct ComptimeReflect {
         }
         if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.layout(") {
             return ComptimeReflect.evalLayoutProp(src, lo: lo, hi: hi, &okOut)
+        }
+        if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.sizeOf(") {
+            return ComptimeReflect.evalSizeOrAlign(src, lo: lo, hi: hi, isAlign: false, &okOut)
+        }
+        if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.alignOf(") {
+            return ComptimeReflect.evalSizeOrAlign(src, lo: lo, hi: hi, isAlign: true, &okOut)
+        }
+        if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.caseCount(") {
+            let rp: usize = SynthCore.findByte(src, from: lo +% 18, hi: hi, ch: ')')
+            return rp < hi ? ReflectTypes.enumCaseCount(src, nameLo: SynthCore.skipHorizWs(src, pos0: lo +% 18, hi: rp), nameHi: SynthCore.trimEnd(src, lo: lo +% 18, hi0: rp)) : 0
         }
         ComptimeReflect.parseSmallU64(src, lo0: lo, hi0: hi)
     }
@@ -316,18 +353,25 @@ pub struct ComptimeReflect {
     }
 
     private static fun findCmpOp(_ src: Span<u8>, lo: usize, hi: usize, out: inout Span<usize>) -> u32 {
+        var depth: u32 = 0
         for i in lo..hi {
             let b: u8 = src[i]
-            let c2: u32 = (i +% 1 < hi && src[i +% 1] == '=') ? ComptimeReflect.twoCharCmpCode(b) : 0
-            if c2 != 0 {
-                out[0] = i
-                out[1] = 2
-                return c2
-            }
-            if b == '>' || b == '<' {
-                out[0] = i
-                out[1] = 1
-                return b == '>' ? 5 : 6
+            if b == '(' {
+                depth +%= 1
+            } else if b == ')' && depth > 0 {
+                depth -%= 1
+            } else if depth == 0 {
+                let c2: u32 = (i +% 1 < hi && src[i +% 1] == '=') ? ComptimeReflect.twoCharCmpCode(b) : 0
+                if c2 != 0 {
+                    out[0] = i
+                    out[1] = 2
+                    return c2
+                }
+                if b == '>' || b == '<' {
+                    out[0] = i
+                    out[1] = 1
+                    return b == '>' ? 5 : 6
+                }
             }
         }
         0
@@ -373,7 +417,11 @@ pub struct ComptimeReflect {
             neg = true
             lo = SynthCore.skipHorizWs(src, pos0: lo +% 1, hi: hi)
         }
-        var res = false
+        var objHit = Span<u32>(stack: 1)
+        var res: bool = ReflectTypes.evalObjectPred(src, lo: lo, hi: hi, &objHit)
+        if objHit[0] != 0 {
+            return neg ? !res : res
+        }
         if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.effects(") {
             res = ComptimeReflect.evalEffectsPred(src, lo: lo, hi: hi)
         } else if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.layout(") && SynthCore.matchAt(src, at: hi >= 9 ? (hi -% 9) : lo, hi: hi, b".isPacked") {

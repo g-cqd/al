@@ -159,16 +159,16 @@ fun fillLogs(_ buf: inout Span<u8>) {
 }
 
 fun fillJson(_ buf: inout Span<u8>) {
-    let tmpl: Span<u8> = #"{"id":100001,"ok":true,"msg":"hi \"ok\"!", "n":[1, 2, 3, 4, 5, 6, 7]}, "#
-let rows: usize = buf.count >> 6
-for r in 0..rows {
-    let base: usize = r << 6
-    for k in 0..63 {
-        buf[base +% k] = tmpl[k]
+    let tmpl: Span<u8> = #"{"id":100001,"ok":true,"msg":"hi \"ok\"!","n":[1,2,3,4,5,6,7]}, "#
+    let rows: usize = buf.count >> 6
+    for r in 0..rows {
+        let base: usize = r << 6
+        for k in 0..63 {
+            buf[base +% k] = tmpl[k]
+        }
+        buf[base +% 63] = 10
+        buf[base +% 11] = (48 +% (r & 7)) as u8
     }
-    buf[base +% 63] = 10
-    buf[base +% 11] = (48 +% (r & 7)) as u8
-}
 }
 
 fun fillTimeSeries(_ ts: inout Span<u64>, _ queries: inout Span<u64>) {

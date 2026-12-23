@@ -165,6 +165,7 @@ pub struct EffectCaps {
 
     private static fun isHeapAllocSite(_ src: Span<u8>, at i: usize, hi: usize) -> bool {
         SynthCore.matchAt(src, at: i, hi: hi, b"(heap:")
+            || SynthCore.matchAt(src, at: i, hi: hi, b"(capacity:")
             || SynthCore.matchAt(src, at: i, hi: hi, b".allocate(")
             || SynthCore.matchAt(src, at: i, hi: hi, b".alloc(")
     }

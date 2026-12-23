@@ -148,6 +148,7 @@ SUITES=(
     compiler/emit/synth_core.al
     compiler/emit/property_wrapper_synth.al
     compiler/verify/comptime_reflect.al
+    compiler/verify/reflect_types.al
     compiler/verify/effect_caps.al
     compiler/emit/md_doctest.al
     compiler/emit/ffi_export_synth.al
@@ -213,6 +214,7 @@ SUITES=(
     compiler/tests/sh43_phase31_bsota_simd_seal.al
     compiler/tests/sh44_phase32_unified_surface.al
     compiler/tests/sh45_phase33_caps_budget.al
+    compiler/tests/sh46_phase34_fmt_reflect_objects.al
     docs/snippets/book_01_get_started.al
     docs/snippets/book_01_math.al
     docs/snippets/book_02_tour.al
@@ -231,6 +233,19 @@ SUITES=(
     docs/snippets/phase32_unified_surface.al
     docs/snippets/phase32_reflect.al
     docs/snippets/phase33_caps_budget.al
+    docs/snippets/verigate_01_start.al
+    docs/snippets/verigate_01_budget.al
+    docs/snippets/verigate_02_tour.al
+    docs/snippets/verigate_03_types.al
+    docs/snippets/verigate_04_control.al
+    docs/snippets/verigate_05_model.al
+    docs/snippets/verigate_06_errors.al
+    docs/snippets/verigate_07_verify.al
+    docs/snippets/verigate_07_contracts.al
+    docs/snippets/verigate_08_concurrency.al
+    docs/snippets/verigate_08_fanout.al
+    docs/snippets/verigate_09_systems.al
+    docs/snippets/verigate_10_ops.al
     std/formal/dpor.al
     std/core/error.al
     std/io/file.al
@@ -335,6 +350,8 @@ SUITES=(
     std/concurrency/thread.al
     std/concurrency/worksteal.al
     std/core/arena.al
+    std/core/box.al
+    std/core/object_pool.al
     std/core/batch_lookup.al
     std/core/bytes.al
     std/core/endian.al

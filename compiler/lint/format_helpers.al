@@ -199,7 +199,50 @@ pub struct FormatHelpers {
         hi
     }
 
-    /// If `src[i..hi)` starts a non-code span (`"""..."""`, `"..."`, `'...'`, or `/* ... */`),
+    private static fun hasRawCloseAt(_ src: Span<u8>, at i: usize, to hi: usize, hashes: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && i < hi && hi <= src.count && hashes <= 16
+    } {
+        if src[i] != 34 || hi - (i + 1) < hashes {
+            return false
+        }
+        for h in 0..hashes {
+            if src[i + 1 + h] != 35 {
+                return false
+            }
+        }
+        true
+    }
+
+    /// Scans past a raw string literal `#"..."#` / `##"..."##` starting at `lo` (where `src[lo] == '#'`),
+    /// returning the offset just past the closing `"#+` (or `lo` if not a raw string literal).
+    pub static fun scanRawStringInline(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && lo < hi && hi <= src.count
+        ensures result >= lo && result <= hi
+    } {
+        var hashes: usize = 0
+        var i: usize = lo
+        for i < hi && src[i] == 35 && hashes < 16 invariant i >= lo && i <= hi limit hi - i {
+            hashes += 1
+            i += 1
+        }
+        if hashes == 0 || i >= hi || src[i] != 34 {
+            return lo
+        }
+        i += 1
+        for i < hi invariant i <= hi limit hi - i {
+            if FormatHelpers.hasRawCloseAt(src, at: i, to: hi, hashes: hashes) {
+                return i + 1 + hashes
+            }
+            i += 1
+        }
+        hi
+    }
+
+    /// If `src[i..hi)` starts a non-code span (`#"..."#`, `"""..."""`, `"..."`, `'...'`, or `/* ... */`),
     /// returns the offset just past that span (`> i`); otherwise returns `i`.
     pub static fun scanNonCodeAt(_ src: Span<u8>, at i: usize, to hi: usize) -> usize
     spec {
@@ -208,19 +251,18 @@ pub struct FormatHelpers {
         ensures result >= i && result <= hi
     } {
         let c: u8 = src[i]
+        if c == 35 {
+            return FormatHelpers.scanRawStringInline(src, from: i, to: hi)
+        }
         if c == 34 {
-            if hi - i >= 3 && src[i + 1] == 34 && src[i + 2] == 34 {
-                return FormatHelpers.scanTripleQuoteInline(src, from: i, to: hi)
-            }
-            return FormatHelpers.scanQuotedLiteral(src, from: i, to: hi)
+            return (hi - i >= 3 && src[i + 1] == 34 && src[i + 2] == 34)
+            ? FormatHelpers.scanTripleQuoteInline(src, from: i, to: hi)
+            : FormatHelpers.scanQuotedLiteral(src, from: i, to: hi)
         }
         if c == 39 {
             return FormatHelpers.scanQuotedLiteral(src, from: i, to: hi)
         }
-        if c == 47 && hi - i >= 2 && src[i + 1] == 42 {
-            return FormatHelpers.scanBlockCommentInline(src, from: i, to: hi)
-        }
-        i
+        (c == 47 && hi - i >= 2 && src[i + 1] == 42) ? FormatHelpers.scanBlockCommentInline(src, from: i, to: hi) : i
     }
 
     private static fun isTripleAt(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
