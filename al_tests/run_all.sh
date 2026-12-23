@@ -149,8 +149,13 @@ SUITES=(
     compiler/emit/ffi_export_synth.al
     compiler/emit/bindgen_emit.al
     compiler/verify/boundary_audit.al
+    compiler/verify/diff_graph.al
+    compiler/verify/manifest_caps.al
+    compiler/verify/profile_prove.al
     compiler/driver/al_pure_docverify.al
+    compiler/driver/al_pure_inspect.al
     compiler/driver/al_pure_ml_cli.al
+    compiler/driver/al_pure_profile.al
     compiler/emit/result_builder_synth.al
     compiler/emit/tls_synth.al
     compiler/emit/llvm_ast.al
@@ -198,6 +203,7 @@ SUITES=(
     compiler/tests/sh39_phase26_inout_span.al
     compiler/tests/sh40_phase28_ml_ffi_docverify.al
     compiler/tests/sh41_phase29_span_fields_sdot.al
+    compiler/tests/sh42_phase30_blood_upgrades.al
     docs/snippets/book_01_get_started.al
     docs/snippets/book_01_math.al
     docs/snippets/book_02_tour.al
@@ -571,6 +577,8 @@ SUITES=(
     std/formal/lrat_stream_io.al
     std/formal/lrat_stream_rat.al
     std/formal/lrat_stream.al
+    std/formal/diff_graph.al
+    std/testing/pbt.al
     std/io/mmap.al
     std/ml/quant_types.al
     std/ml/low_prec_fp.al

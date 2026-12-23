@@ -293,7 +293,7 @@ pub struct PureCli {
         let targetMeta: u32 = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0)
         bcur[10] = targetMeta
         PureDevTools.packFilterWords(active: modeCode == 8, outPath, &bcur, lenSlot: 14, maxBytes: 64)
-        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((fileMeta[8196] as u64) | ((fileMeta[8197] as u64) << 32)) as Str, fileCount > 256 ? 131_072 : 40_960) }
+        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((fileMeta[8196] as u64) | ((fileMeta[8197] as u64) << 32)) as Str, fileCount > 128 ? 163_840 : 40_960) }
         let cacheDir: Str = (fileMeta[8194] as u64) | ((fileMeta[8195] as u64) << 32)
         let symCnt: u32 = fileMeta[8199]
         var rejCnt: u32 = 0
@@ -361,7 +361,7 @@ pub struct PureCli {
         var astPool = Span<u32>.allocate(count: astCap)
         var extPool = Span<u32>.allocate(count: extCap)
         var fileMeta = Span<u32>.allocate(count: 8224)
-        var syms = Span<u64>.allocate(count: fileCount > 256 ? 131_072 : 40_960)
+        var syms = Span<u64>.allocate(count: fileCount > 128 ? 163_840 : 40_960)
         var symSt = Span<u32>(stack: 4)
         let ok: bool = PureCli.parseAllFiles(fileCount: fileCount, order, srcPool, srcMeta, &tokPool, &astPool, &extPool, &fileMeta, &syms, &symSt)
         let cAddr: u64 = cacheDir

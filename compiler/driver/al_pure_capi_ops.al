@@ -14,6 +14,7 @@ use compiler.driver.al_pure_capi_rt
 use compiler.driver.al_pure_fs
 use compiler.emit.llvm_pco
 use compiler.parser.cursor
+use compiler.verify.diff_graph
 
 /// Pure-`al` binary-IR to `LLVMModuleRef` builder (Pass A declarations + Pass B instruction lowering).
 pub struct PureCapiOps {
@@ -421,13 +422,13 @@ pub struct PureCapiOps {
         instCnt: usize, cpCnt: usize, fnVal: u64, vregs: inout Span<u64>, bbs: inout Span<u64>, cpool: inout Span<u32>, phis: inout Span<u64>
     ) {
         if PureCapiNames.c1(api[94], fnVal) != 0 {
-            // Duplicate overloaded function body with identical mangled name -> reject cleanly (zero OOB LLVMGetParam SIGSEGV).
             ct[22] +%= 1
             return
         }
         let entryBb: u64 = PureCapiOps.initBlocks(api, ct, bin, instCnt: instCnt, cpCnt: cpCnt, fnVal: fnVal, &vregs, &bbs, &cpool)
         var bPlan = Span<u32>(stack: 1024)
         LlvmPco.computeBoundsPlan(bin, instOff: 0, instCnt: instCnt, &bPlan)
+        let _dg: u32 = DiffGraph.refineBoundsPlan(bin, instCnt: instCnt, &bPlan)
         ct[29] = 0xFFFF_FFFF
         ct[30] = entryBb
         var phiCnt: usize = 0

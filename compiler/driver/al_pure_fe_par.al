@@ -183,7 +183,7 @@ pub struct PureFePar {
         let astPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[10]) as Str, 33_554_432) }
         let extPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[11]) as Str, 16_777_216) }
         let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[12]) as Str, 8224) }
-        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[13]) as Str, 131_072) }
+        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[13]) as Str, n > 128 ? 163_840 : 40_960) }
         var outMasks: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[14]) as Str, 1024) }
         var wStats: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[16]) as Str, 64) }
         let ruleMask: u64 = (argPtr as *u64)[17]
@@ -229,7 +229,7 @@ pub struct PureFePar {
         let astPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[10]) as Str, 33_554_432) }
         let extPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[11]) as Str, 16_777_216) }
         let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[12]) as Str, 8224) }
-        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[13]) as Str, 131_072) }
+        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[13]) as Str, n > 128 ? 163_840 : 40_960) }
         var binPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[14]) as Str, 16_777_216) }
         var binMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[15]) as Str, 2048) }
         var wStats: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[16]) as Str, 64) }

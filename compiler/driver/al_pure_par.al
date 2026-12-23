@@ -412,7 +412,7 @@ pub struct PurePar {
         }
         var bounds = Span<u32>(stack: 1026)
         let numUnits: usize = PurePar.partitionUnits(binMeta, fileCount: fileCount, perFile: hasCache, &bounds)
-        let symCap: usize = fileCount > 256 ? 131_072 : 40_960
+        let symCap: usize = fileCount > 128 ? 163_840 : 40_960
         let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((fileMeta[8196] as u64) | ((fileMeta[8197] as u64) << 32)) as Str, symCap) }
         var apiH = Span<u64>(stack: 2)
         if hasCache {

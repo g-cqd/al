@@ -199,7 +199,7 @@ pub struct SemaMeta {
         h
     }
 
-    /// Allocates 10-word stride when `syms.count >= 40_960` (4096 slots with full 8-bit params, defaults & 16-bit label hashes),
+    /// Allocates 10-word stride when `syms.count >= 40_960` (4096, 8192, or 16384 slots with full 8-bit params, defaults & 16-bit label hashes),
     /// 8-word stride when `syms.count >= 16_384`, or 4-word stride for small legacy tables.
     pub static fun symStride(_ syms: Span<u64>) -> usize {
         syms.count >= 40_960 ? 10 : (syms.count >= 16_384 ? 8 : 4)
@@ -209,8 +209,10 @@ pub struct SemaMeta {
         base < syms.count ? SemaMeta.metadataFlags(syms[base]) : 0
     }
 
-    /// Extracts `param_cnt` (or field index / enum tag) of symbol `sym_idx`.
-    pub static fun symMask(_ syms: Span<u64>) -> usize { syms.count >= 32_768 ? 4095 : 2047 }
+    /// Computes power-of-2 open-addressed slot mask (`2047` / `4095` / `8191` / `16383`) from `syms.count`.
+    pub static fun symMask(_ syms: Span<u64>) -> usize {
+        syms.count >= 163_840 ? 16_383 : (syms.count >= 81_920 ? 8191 : (syms.count >= 32_768 ? 4095 : 2047))
+    }
 
     /// Computes a nonzero 16-bit FNV-1a label hash (`1..65535`) for parameter/argument matching, or `0` for `_`/unlabeled.
     pub static fun lookup(_ syms: Span<u64>, symbolCount: u32, _ hash: u64) -> u32 {
@@ -219,7 +221,7 @@ pub struct SemaMeta {
         if syms.count >= 8192 {
             let mask: usize = SemaMeta.symMask(syms)
             var probe: usize = (key as usize) & mask
-            for _ in 0..4096 {
+            for _ in 0..16_384 {
                 let k: u64 = syms[probe *% stride]
                 if k == key {
                     return probe as u32
@@ -343,7 +345,7 @@ pub struct SemaMeta {
         let stride: usize = SemaMeta.symStride(syms)
         let mask: usize = SemaMeta.symMask(syms)
         var probe: usize = (key as usize) & mask
-        for _ in 0..4096 {
+        for _ in 0..16_384 {
             let k: u64 = syms[probe *% stride]
             if k == 0 || k == key {
                 return probe

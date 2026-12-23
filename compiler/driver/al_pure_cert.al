@@ -10,6 +10,7 @@ mod compiler.driver.al_pure_cert
 use compiler.driver.al_pure_docverify
 use compiler.driver.al_pure_fs
 use compiler.driver.al_pure_ml_cli
+use compiler.driver.al_pure_profile
 use compiler.verify.cert_arm64
 use compiler.verify.cert_tv
 use compiler.verify.post_ra_ct
@@ -101,6 +102,10 @@ pub struct PureCert {
         let mrc: i32 = PureMlCli.tryMlCli(t0: t0, argc: argc, argv, cmd)
         if mrc >= 0 {
             return mrc
+        }
+        let prc: i32 = PureProfileCli.tryProfileOrInspect(t0: t0, argc: argc, argv, cmd)
+        if prc >= 0 {
+            return prc
         }
         if argc >= 4 && PureFS.strEquals(cmd, "cert-llvm") {
             return PureCert.runCertLlvm(t0: t0, unsafe { UnsafeRawBuffer.argvAt(argv, 2) }, unsafe { UnsafeRawBuffer.argvAt(argv, 3) })

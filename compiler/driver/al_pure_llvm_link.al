@@ -176,8 +176,14 @@ pub struct PureLlvmLink {
         args[7] = "-syslibroot" as u64
         args[8] = sdk as u64
         args[9] = "-lSystem" as u64
-        args[10] = ((linkFlags & 4) != 0 ? "-dylib" : "-dead_strip") as u64
-        var aIdx: usize = (linkFlags & 1) != 0 ? PureLlvmLink.appendMacUIFrameworks(&args, at: 11) : 11
+        let isDylib: bool = (linkFlags & 4) != 0
+        args[10] = (isDylib ? "-dylib" : "-dead_strip") as u64
+        var aIdx: usize = 11
+        if !isDylib {
+            args[aIdx] = "-export_dynamic" as u64
+            aIdx +%= 1
+        }
+        aIdx = (linkFlags & 1) != 0 ? PureLlvmLink.appendMacUIFrameworks(&args, at: aIdx) : aIdx
         if (linkFlags & 2) != 0 {
             let prt: Str = PureLlvmLink.findMacOSProfileRt()
             if PureFS.strLength(prt) > 0 {
