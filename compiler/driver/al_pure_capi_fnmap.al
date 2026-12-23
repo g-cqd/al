@@ -93,7 +93,7 @@ pub struct PureCapiFnMap {
         if ct[31] == 0 || fnVal == 0 {
             return
         }
-        var fnMap: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(ct[31]), 8192) }
+        var fnMap: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(ct[31] as Str, 8192) }
         PureCapiFnMap.fnMapPutKey(&fnMap, key: PureCapiFnMap.fnQualHash48(fname), fnVal: fnVal)
     }
 
@@ -102,7 +102,7 @@ pub struct PureCapiFnMap {
         if ct[31] == 0 {
             return 0
         }
-        let fnMap: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(ct[31]), 8192) }
+        let fnMap: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(ct[31] as Str, 8192) }
         let key: u64 = (((ot & 0xFFFF) as u64) | ((nt as u64) << 16)) | 0x0001_0000_0000_0000
         var probe: usize = (key as usize) & 4095
         for _ in 0..4096 {
@@ -132,7 +132,7 @@ pub struct PureCapiFnMap {
         let isVa: bool = isExt && pLim >= 2 && PureCapiFnMap.isPosixVarArg2(fname)
         PureCapiNames.c4(
             api[13], PureCapiNames.tyOf(ct, retId),
-            pLim > 0 ? unsafe { UnsafeRawBuffer.pointerToU64(ptys.ptr) } : 0,
+            pLim > 0 ? ptys.rawPtr as u64 : 0,
             (isVa ? 2 : pLim) as u64, isVa ? 1 : 0
         )
     }
@@ -151,11 +151,11 @@ pub struct PureCapiFnMap {
         _ api: Span<u64>, _ ct: Span<u64>, _ bin: Span<u64>, _ fname: Span<u8>, fty: u64,
         _ meta: Span<u64>, isShard: bool
     ) -> u64 {
-        let existing: u64 = PureCapiNames.c2(api[11], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(fname.ptr) })
+        let existing: u64 = PureCapiNames.c2(api[11], ct[18], fname.rawPtr as u64)
         if existing != 0 {
             return existing
         }
-        let fnVal: u64 = PureCapiNames.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(fname.ptr) }, fty)
+        let fnVal: u64 = PureCapiNames.c3(api[10], ct[18], fname.rawPtr as u64, fty)
         let flags = meta[2] as u32
         let ownerTok = meta[3] as u32
         if !isShard && ((flags & 128) != 0 || ((flags & 1) != 0 && (ownerTok >> 16) == 0)) {

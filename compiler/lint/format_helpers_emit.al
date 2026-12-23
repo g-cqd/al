@@ -205,7 +205,7 @@ pub struct FormatEmit {
             return false
         }
         for i in 0..len {
-            if src[lo + i] != unsafe { UnsafeRawBuffer.stringByte(pat, i) } {
+            if src[lo + i] != (pat as *u8)[i] {
                 return false
             }
         }
@@ -221,7 +221,7 @@ pub struct FormatEmit {
             return false
         }
         for i in 0..len {
-            if src[lo + i] != unsafe { UnsafeRawBuffer.stringByte(pat, i) } {
+            if src[lo + i] != (pat as *u8)[i] {
                 return false
             }
         }

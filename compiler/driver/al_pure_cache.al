@@ -164,18 +164,18 @@ pub struct PureCache {
     private static fun absorbDomainPrefix(_ path: Str, h: inout Span<u32>, tail: inout Span<u8>, st: inout Span<u64>, _ k: Span<u32>, w: inout Span<u32>) {
         let dom: Str = "al-pure-obj-v1"
         for i in 0..14 {
-            PureCache.absorbByte(unsafe { UnsafeRawBuffer.stringByte(dom, at: i as u64) }, &h, &tail, &st, k, &w)
+            PureCache.absorbByte((dom as *u8)[i], &h, &tail, &st, k, &w)
         }
         PureCache.absorbByte(0, &h, &tail, &st, k, &w)
         let n: usize = PureFS.strLength(path)
         var base: usize = 0
         for i in 0..n {
-            if unsafe { UnsafeRawBuffer.stringByte(path, at: i as u64) } == 47 {
+            if (path as *u8)[i] == 47 {
                 base = i +% 1
             }
         }
         for i in base..n {
-            PureCache.absorbByte(unsafe { UnsafeRawBuffer.stringByte(path, at: i as u64) }, &h, &tail, &st, k, &w)
+            PureCache.absorbByte((path as *u8)[i], &h, &tail, &st, k, &w)
         }
         PureCache.absorbByte(0, &h, &tail, &st, k, &w)
     }
@@ -326,7 +326,7 @@ pub struct PureCache {
         var p: usize = 0
         for i in 0..n {
             if p +% 16 < outPath.count {
-                outPath[p] = unsafe { UnsafeRawBuffer.stringByte(objPath, at: i as u64) }
+                outPath[p] = (objPath as *u8)[i]
                 p +%= 1
             }
         }

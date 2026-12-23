@@ -133,13 +133,13 @@ pub struct PureCli {
         tmpl[0] = 1
         tmpl[3] = fileCount as u64
         tmpl[4] = 2
-        tmpl[6] = unsafe { UnsafeRawBuffer.pointerToU64(order.ptr) }
-        tmpl[7] = unsafe { UnsafeRawBuffer.pointerToU64(srcPool.ptr) }
-        tmpl[8] = unsafe { UnsafeRawBuffer.pointerToU64(srcMeta.ptr) }
-        tmpl[9] = unsafe { UnsafeRawBuffer.pointerToU64(tokPool.ptr) }
-        tmpl[12] = unsafe { UnsafeRawBuffer.pointerToU64(fileMeta.ptr) }
-        tmpl[14] = unsafe { UnsafeRawBuffer.pointerToU64(outMasks.ptr) }
-        tmpl[16] = unsafe { UnsafeRawBuffer.pointerToU64(wStats.ptr) }
+        tmpl[6] = order.rawPtr as u64
+        tmpl[7] = srcPool.rawPtr as u64
+        tmpl[8] = srcMeta.rawPtr as u64
+        tmpl[9] = tokPool.rawPtr as u64
+        tmpl[12] = fileMeta.rawPtr as u64
+        tmpl[14] = outMasks.rawPtr as u64
+        tmpl[16] = wStats.rawPtr as u64
         tmpl[17] = ruleMask
         PureFePar.dispatch(tmpl, itemCount: fileCount)
         for idx in 0..fileCount {
@@ -179,15 +179,15 @@ pub struct PureCli {
         tmpl[3] = fileCount as u64
         tmpl[4] = subMode as u64
         tmpl[5] = symCnt as u64
-        tmpl[6] = unsafe { UnsafeRawBuffer.pointerToU64(order.ptr) }
-        tmpl[7] = unsafe { UnsafeRawBuffer.pointerToU64(srcPool.ptr) }
-        tmpl[8] = unsafe { UnsafeRawBuffer.pointerToU64(srcMeta.ptr) }
-        tmpl[9] = unsafe { UnsafeRawBuffer.pointerToU64(tokPool.ptr) }
-        tmpl[10] = unsafe { UnsafeRawBuffer.pointerToU64(astPool.ptr) }
-        tmpl[11] = unsafe { UnsafeRawBuffer.pointerToU64(extPool.ptr) }
-        tmpl[12] = unsafe { UnsafeRawBuffer.pointerToU64(fileMeta.ptr) }
-        tmpl[13] = unsafe { UnsafeRawBuffer.pointerToU64(syms.ptr) }
-        tmpl[16] = unsafe { UnsafeRawBuffer.pointerToU64(wStats.ptr) }
+        tmpl[6] = order.rawPtr as u64
+        tmpl[7] = srcPool.rawPtr as u64
+        tmpl[8] = srcMeta.rawPtr as u64
+        tmpl[9] = tokPool.rawPtr as u64
+        tmpl[10] = astPool.rawPtr as u64
+        tmpl[11] = extPool.rawPtr as u64
+        tmpl[12] = fileMeta.rawPtr as u64
+        tmpl[13] = syms.rawPtr as u64
+        tmpl[16] = wStats.rawPtr as u64
         PureFePar.dispatch(tmpl, itemCount: fileCount)
         for w in 0..8 {
             let wb: usize = w *% 8
@@ -293,8 +293,8 @@ pub struct PureCli {
         let targetMeta: u32 = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0)
         bcur[10] = targetMeta
         PureDevTools.packFilterWords(active: modeCode == 8, outPath, &bcur, lenSlot: 14, maxBytes: 64)
-        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(unsafe { UnsafeRawBuffer.u64ToPointer((fileMeta[8196] as u64) | ((fileMeta[8197] as u64) << 32)) }, fileCount > 256 ? 131_072 : 40_960) }
-        let cacheDir: Str = unsafe { UnsafeRawBuffer.u64ToPointer((fileMeta[8194] as u64) | ((fileMeta[8195] as u64) << 32)) }
+        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((fileMeta[8196] as u64) | ((fileMeta[8197] as u64) << 32)) as Str, fileCount > 256 ? 131_072 : 40_960) }
+        let cacheDir: Str = (fileMeta[8194] as u64) | ((fileMeta[8195] as u64) << 32)
         let symCnt: u32 = fileMeta[8199]
         var rejCnt: u32 = 0
         if modeCode != 8 && fileCount >= 8 {
@@ -364,8 +364,8 @@ pub struct PureCli {
         var syms = Span<u64>.allocate(count: fileCount > 256 ? 131_072 : 40_960)
         var symSt = Span<u32>(stack: 4)
         let ok: bool = PureCli.parseAllFiles(fileCount: fileCount, order, srcPool, srcMeta, &tokPool, &astPool, &extPool, &fileMeta, &syms, &symSt)
-        let cAddr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(cacheDir) }
-        let symsAddr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(syms.ptr) }
+        let cAddr: u64 = cacheDir
+        let symsAddr: u64 = syms.rawPtr
         fileMeta[8194] = (cAddr & 0xFFFF_FFFF) as u32
         fileMeta[8195] = (cAddr >> 32) as u32
         fileMeta[8196] = (symsAddr & 0xFFFF_FFFF) as u32
@@ -464,7 +464,7 @@ pub struct PureCli {
         var srcMeta = Span<u32>(stack: 2048)
         var order = Span<u32>(stack: 1024)
         let nFiles: usize = parsed[0] != 0
-        ? PureFS.discoverGraph(unsafe { UnsafeRawBuffer.u64ToPointer(parsed[4]) }, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
+        ? PureFS.discoverGraph(parsed[4] as Str, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
         : PureCli.loadExplicitFiles(argc: argc, argv, firstArg: 2, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
         if nFiles == 0 {
             let _jp0: u64 = PurePar.finishLlvmPreload(&preThread, preBuf)
@@ -484,9 +484,9 @@ pub struct PureCli {
             rc = 4
         } else {
             var preMeta = Span<u64>(stack: 2)
-            preMeta[0] = unsafe { UnsafeRawBuffer.pointerToU64(preThread.ptr) }
-            preMeta[1] = unsafe { UnsafeRawBuffer.pointerToU64(preBuf.ptr) }
-            rc = PureCli.runPipeline(t0: t0, modeCode: modeCode, optFlags: (parsed[1] as u32) | (parsed[0] != 0 ? 2048 : 0), outPath: unsafe { UnsafeRawBuffer.u64ToPointer(parsed[2]) }, cacheDir: unsafe { UnsafeRawBuffer.u64ToPointer(parsed[3]) }, fileCount: nFiles, order, pathPool, pathOffs, srcPool, srcMeta, preMeta)
+            preMeta[0] = preThread.rawPtr as u64
+            preMeta[1] = preBuf.rawPtr as u64
+            rc = PureCli.runPipeline(t0: t0, modeCode: modeCode, optFlags: (parsed[1] as u32) | (parsed[0] != 0 ? 2048 : 0), outPath: parsed[2] as Str, cacheDir: parsed[3] as Str, fileCount: nFiles, order, pathPool, pathOffs, srcPool, srcMeta, preMeta)
             let _jp1: u64 = PurePar.finishLlvmPreload(&preThread, preBuf)
         }
         pathPool.deallocate()

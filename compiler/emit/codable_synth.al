@@ -15,7 +15,7 @@ pub struct CodableSynth {
     private static fun putStr(_ s: Str, out: inout Span<u8>, pos: inout Span<usize>) {
         var i: usize = 0
         for pos[0] < out.count limit 256 {
-            let b: u8 = unsafe { UnsafeRawBuffer.stringByte(s, at: i as u64) }
+            let b: u8 = (s as *u8)[i]
             if b == 0 {
                 break
             }

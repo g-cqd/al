@@ -26,7 +26,7 @@ pub struct LlvmObjRender {
         let cap: usize = out.count
         var i: usize = 0
         for i < 256 limit 256 {
-            let b: u8 = unsafe { UnsafeRawBuffer.stringByte(s, at: i) }
+            let b: u8 = (s as *u8)[i]
             if b == 0 {
                 break
             }

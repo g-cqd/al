@@ -118,7 +118,7 @@ pub struct PureLspUtil {
             return false
         }
         for i in 0..len {
-            if s[lo +% i] != unsafe { UnsafeRawBuffer.stringByte(pat, at: i as u64) } {
+            if s[lo +% i] != (pat as *u8)[i] {
                 return false
             }
         }

@@ -182,7 +182,7 @@ pub struct PureCliTools {
             if (outLen > 0 || sLen == 0) && outLen <= outBuf.count && !PureCliTools.spansEqual(srcSlice, lenA: sLen, outBuf, lenB: outLen) {
                 changed +%= 1
                 let pOff = pathOffs[fi] as usize
-                let pStr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.pointerToU64(pathPool.ptr) +% (pOff as u64)) }
+                let pStr: Str = pathPool.rawPtr as u64 +% (pOff as u64)
                 if inPlace && !checkOnly {
                     let _ok: bool = PureFS.writeFile(pStr, outBuf, byteCount: outLen)
                 } else {

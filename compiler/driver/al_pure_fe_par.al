@@ -105,7 +105,7 @@ pub struct PureFePar {
         var p: usize = off
         for i in 0..n {
             if p +% 42 < pathBuf.count {
-                pathBuf[p] = unsafe { UnsafeRawBuffer.stringByte(baseStr, at: i as u64) }
+                pathBuf[p] = (baseStr as *u8)[i]
                 p +%= 1
             }
         }
@@ -130,14 +130,14 @@ pub struct PureFePar {
     }
 
     private static fun runParseJob(_ argPtr: Str, w: usize, k: usize, n: usize) {
-        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 6)), 1024) }
-        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 7)), 12_582_912) }
-        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 8)), 2048) }
-        var tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 9)), 8_388_608) }
-        var astPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 10)), 33_554_432) }
-        var extPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 11)), 16_777_216) }
-        var fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 12)), 8224) }
-        var wStats: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 16)), 64) }
+        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[6]) as Str, 1024) }
+        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(((argPtr as *u64)[7]) as Str, 12_582_912) }
+        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[8]) as Str, 2048) }
+        var tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[9]) as Str, 8_388_608) }
+        var astPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[10]) as Str, 33_554_432) }
+        var extPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[11]) as Str, 16_777_216) }
+        var fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[12]) as Str, 8224) }
+        var wStats: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[16]) as Str, 64) }
         var scratch = Span<u8>(stack: 32)
         var st = Span<u32>(stack: 8)
         var errFile: u64 = 0
@@ -175,18 +175,18 @@ pub struct PureFePar {
     }
 
     private static fun runCheckVerifyLintJob(_ argPtr: Str, w: usize, k: usize, n: usize, subMode: u32) {
-        let symCnt = unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 5) } as u32
-        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 6)), 1024) }
-        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 7)), 12_582_912) }
-        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 8)), 2048) }
-        let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 9)), 8_388_608) }
-        let astPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 10)), 33_554_432) }
-        let extPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 11)), 16_777_216) }
-        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 12)), 8224) }
-        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 13)), 131_072) }
-        var outMasks: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 14)), 1024) }
-        var wStats: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 16)), 64) }
-        let ruleMask: u64 = unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 17) }
+        let symCnt = (argPtr as *u64)[5] as u32
+        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[6]) as Str, 1024) }
+        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(((argPtr as *u64)[7]) as Str, 12_582_912) }
+        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[8]) as Str, 2048) }
+        let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[9]) as Str, 8_388_608) }
+        let astPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[10]) as Str, 33_554_432) }
+        let extPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[11]) as Str, 16_777_216) }
+        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[12]) as Str, 8224) }
+        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[13]) as Str, 131_072) }
+        var outMasks: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[14]) as Str, 1024) }
+        var wStats: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[16]) as Str, 64) }
+        let ruleMask: u64 = (argPtr as *u64)[17]
         var rep = Span<u32>(stack: 8)
         for idx in 0..n {
             if (idx % k) != w {
@@ -221,18 +221,18 @@ pub struct PureFePar {
     }
 
     private static fun runEmitBinJob(_ argPtr: Str, w: usize, k: usize, n: usize, targetMeta: u32) {
-        let symCnt = unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 5) } as u32
-        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 6)), 1024) }
-        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 7)), 12_582_912) }
-        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 8)), 2048) }
-        let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 9)), 8_388_608) }
-        let astPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 10)), 33_554_432) }
-        let extPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 11)), 16_777_216) }
-        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 12)), 8224) }
-        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 13)), 131_072) }
-        var binPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 14)), 16_777_216) }
-        var binMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 15)), 2048) }
-        var wStats: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 16)), 64) }
+        let symCnt = (argPtr as *u64)[5] as u32
+        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[6]) as Str, 1024) }
+        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(((argPtr as *u64)[7]) as Str, 12_582_912) }
+        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[8]) as Str, 2048) }
+        let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[9]) as Str, 8_388_608) }
+        let astPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[10]) as Str, 33_554_432) }
+        let extPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[11]) as Str, 16_777_216) }
+        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[12]) as Str, 8224) }
+        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[13]) as Str, 131_072) }
+        var binPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[14]) as Str, 16_777_216) }
+        var binMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[15]) as Str, 2048) }
+        var wStats: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[16]) as Str, 64) }
         var bcur = Span<u32>(stack: 32)
         bcur[10] = targetMeta
         var rejCnt: u64 = 0
@@ -267,24 +267,24 @@ pub struct PureFePar {
     }
 
     private static fun runPrepareUnitsJob(_ argPtr: Str, w: usize, k: usize, numUnits: usize) {
-        let packedOpt: u64 = unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 4) }
+        let packedOpt: u64 = (argPtr as *u64)[4]
         let optLevel = (packedOpt >> 32) as u64
         let totalTests = (packedOpt & 0xFFFF_FFFF) as u64
-        let hasCache: bool = unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 5) } != 0
-        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 6)), 1024) }
-        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 7)), 12_582_912) }
-        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 8)), 2048) }
-        let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 9)), 8_388_608) }
-        var pathBuf: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 10)), 262_144) }
-        var unitMeta: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 11)), 4096) }
-        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 12)), 8224) }
-        let apiH: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 13)), 4) }
-        let binPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 14)), 16_777_216) }
-        let binMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 15)), 2048) }
-        var unitHashes: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 16)), 2048) }
-        let strPair: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(UnsafeRawBuffer.load<u64>(argPtr, at: 17)), 2) }
-        let cacheDir: Str = unsafe { UnsafeRawBuffer.u64ToPointer(strPair[0]) }
-        let outExe: Str = unsafe { UnsafeRawBuffer.u64ToPointer(strPair[1]) }
+        let hasCache: bool = (argPtr as *u64)[5] != 0
+        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[6]) as Str, 1024) }
+        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(((argPtr as *u64)[7]) as Str, 12_582_912) }
+        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[8]) as Str, 2048) }
+        let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[9]) as Str, 8_388_608) }
+        var pathBuf: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(((argPtr as *u64)[10]) as Str, 262_144) }
+        var unitMeta: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[11]) as Str, 4096) }
+        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[12]) as Str, 8224) }
+        let apiH: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[13]) as Str, 4) }
+        let binPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[14]) as Str, 16_777_216) }
+        let binMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[15]) as Str, 2048) }
+        var unitHashes: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[16]) as Str, 2048) }
+        let strPair: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[17]) as Str, 2) }
+        let cacheDir: Str = strPair[0]
+        let outExe: Str = strPair[1]
         var h = Span<u64>(stack: 2)
         for u in 0..numUnits {
             if (u % k) != w {
@@ -322,18 +322,18 @@ pub struct PureFePar {
             }
             var objSlice: Span<u8> = pathBuf[pOff..(pOff +% 256)]
             PureFePar.writeUnitPath(hasCache: hasCache, cacheDir, outExe, u: u, h0: h[0], h1: h[1], &objSlice, at: 0)
-            unitMeta[ub +% 2] = unsafe { UnsafeRawBuffer.pointerToU64(objSlice.ptr) }
+            unitMeta[ub +% 2] = objSlice.rawPtr as u64
             unitMeta[ub +% 3] = (hasCache && PureCache.verifyCachedObject(objSlice.ptr)) ? 1 : 0
         }
     }
 
     /// Unified POSIX pthread worker entrypoint for all 4 front-end / cache parallel passes.
     pub static fun feWorker(_ argPtr: Str) -> Str {
-        let job = unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 0) } as u32
-        let w = unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 1) } as usize
-        let k = unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 2) } as usize
-        let n = unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 3) } as usize
-        let aux = unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 4) } as u32
+        let job = (argPtr as *u64)[0] as u32
+        let w = (argPtr as *u64)[1] as usize
+        let k = (argPtr as *u64)[2] as usize
+        let n = (argPtr as *u64)[3] as usize
+        let aux = (argPtr as *u64)[4] as u32
         if job == 0 {
             PureFePar.runParseJob(argPtr, w: w, k: k, n: n)
         } else if job == 1 {
@@ -343,17 +343,17 @@ pub struct PureFePar {
         } else {
             PureFePar.runPrepareUnitsJob(argPtr, w: w, k: k, numUnits: n)
         }
-        unsafe { UnsafeRawBuffer.u64ToPointer(0) }
+        0 as Str
     }
 
     /// Dispatches `template[0..18]` across `K = chooseWorkers(count)` pthreads (falls back inline if `dlsym` unavailable or `K == 1`).
     pub static fun dispatch(_ template: Span<u64>, itemCount: usize) {
         let rtldDefault: u64 = Target.os == .linux ? 0 : 0xFFFF_FFFF_FFFF_FFFE
-        let workerFn: Str = dlsym(unsafe { UnsafeRawBuffer.u64ToPointer(rtldDefault) }, "alPureFeWorker")
-        var k: usize = unsafe { UnsafeRawBuffer.pointerToU64(workerFn) } != 0 ? PureFePar.chooseWorkers(itemCount: itemCount) : 1
+        let workerFn: Str = dlsym(rtldDefault as Str, "alPureFeWorker")
+        var k: usize = workerFn as u64 != 0 ? PureFePar.chooseWorkers(itemCount: itemCount) : 1
         var tasks = Span<u64>(stack: 144)
         var threads = Span<u64>(stack: 16)
-        let nullPtr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(0) }
+        let nullPtr: Str = 0
         for w in 0..k {
             let b: usize = w *% 18
             for j in 0..18 {
@@ -409,14 +409,14 @@ pub struct PureFePar {
         var tmpl = Span<u64>(stack: 18)
         tmpl[0] = 0
         tmpl[3] = fileCount as u64
-        tmpl[6] = unsafe { UnsafeRawBuffer.pointerToU64(order.ptr) }
-        tmpl[7] = unsafe { UnsafeRawBuffer.pointerToU64(srcPool.ptr) }
-        tmpl[8] = unsafe { UnsafeRawBuffer.pointerToU64(srcMeta.ptr) }
-        tmpl[9] = unsafe { UnsafeRawBuffer.pointerToU64(tokPool.ptr) }
-        tmpl[10] = unsafe { UnsafeRawBuffer.pointerToU64(astPool.ptr) }
-        tmpl[11] = unsafe { UnsafeRawBuffer.pointerToU64(extPool.ptr) }
-        tmpl[12] = unsafe { UnsafeRawBuffer.pointerToU64(fileMeta.ptr) }
-        tmpl[16] = unsafe { UnsafeRawBuffer.pointerToU64(wStats.ptr) }
+        tmpl[6] = order.rawPtr as u64
+        tmpl[7] = srcPool.rawPtr as u64
+        tmpl[8] = srcMeta.rawPtr as u64
+        tmpl[9] = tokPool.rawPtr as u64
+        tmpl[10] = astPool.rawPtr as u64
+        tmpl[11] = extPool.rawPtr as u64
+        tmpl[12] = fileMeta.rawPtr as u64
+        tmpl[16] = wStats.rawPtr as u64
         PureFePar.dispatch(tmpl, itemCount: fileCount)
         for w in 0..8 {
             if wStats[w *% 8] != 0 {
@@ -450,17 +450,17 @@ pub struct PureFePar {
         tmpl[3] = fileCount as u64
         tmpl[4] = cfgBits & 0xFFFF_FFFF
         tmpl[5] = cfgBits >> 32
-        tmpl[6] = unsafe { UnsafeRawBuffer.pointerToU64(order.ptr) }
-        tmpl[7] = unsafe { UnsafeRawBuffer.pointerToU64(srcPool.ptr) }
-        tmpl[8] = unsafe { UnsafeRawBuffer.pointerToU64(srcMeta.ptr) }
-        tmpl[9] = unsafe { UnsafeRawBuffer.pointerToU64(tokPool.ptr) }
-        tmpl[10] = unsafe { UnsafeRawBuffer.pointerToU64(astPool.ptr) }
-        tmpl[11] = unsafe { UnsafeRawBuffer.pointerToU64(extPool.ptr) }
-        tmpl[12] = unsafe { UnsafeRawBuffer.pointerToU64(fileMeta.ptr) }
-        tmpl[13] = unsafe { UnsafeRawBuffer.pointerToU64(syms.ptr) }
-        tmpl[14] = unsafe { UnsafeRawBuffer.pointerToU64(binPool.ptr) }
-        tmpl[15] = unsafe { UnsafeRawBuffer.pointerToU64(binMeta.ptr) }
-        tmpl[16] = unsafe { UnsafeRawBuffer.pointerToU64(wStats.ptr) }
+        tmpl[6] = order.rawPtr as u64
+        tmpl[7] = srcPool.rawPtr as u64
+        tmpl[8] = srcMeta.rawPtr as u64
+        tmpl[9] = tokPool.rawPtr as u64
+        tmpl[10] = astPool.rawPtr as u64
+        tmpl[11] = extPool.rawPtr as u64
+        tmpl[12] = fileMeta.rawPtr as u64
+        tmpl[13] = syms.rawPtr as u64
+        tmpl[14] = binPool.rawPtr as u64
+        tmpl[15] = binMeta.rawPtr as u64
+        tmpl[16] = wStats.rawPtr as u64
         PureFePar.dispatch(tmpl, itemCount: fileCount)
         var rejCnt: u32 = 0
         for w in 0..8 {

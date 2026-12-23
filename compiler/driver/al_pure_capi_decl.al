@@ -84,10 +84,10 @@ pub struct PureCapiDecl {
         bytes[n] = 0
         var gname = Span<u8>(stack: 32)
         PureCapiDecl.formatStrGlobalName(sid: sid, &gname)
-        let g: u64 = PureCapiNames.c3(api[27], ct[18], PureCapiNames.c2(api[23], ct[2], (n +% 1) as u64), unsafe { UnsafeRawBuffer.pointerToU64(gname.ptr) })
+        let g: u64 = PureCapiNames.c3(api[27], ct[18], PureCapiNames.c2(api[23], ct[2], (n +% 1) as u64), gname.rawPtr as u64)
         let _l: u64 = PureCapiNames.c2(api[6], g, 9)
         let _c: u64 = PureCapiNames.c2(api[29], g, 1)
-        let _i: u64 = PureCapiNames.c2(api[28], g, PureCapiNames.c4(api[30], ct[17], unsafe { UnsafeRawBuffer.pointerToU64(bytes.ptr) }, n as u64, 0))
+        let _i: u64 = PureCapiNames.c2(api[28], g, PureCapiNames.c4(api[30], ct[17], bytes.rawPtr as u64, n as u64, 0))
         g
     }
 
@@ -103,10 +103,10 @@ pub struct PureCapiDecl {
         unesc[n] = 0
         var gname = Span<u8>(stack: 32)
         PureCapiDecl.formatStrGlobalName(sid: sid, &gname)
-        let g: u64 = PureCapiNames.c3(api[27], ct[18], PureCapiNames.c2(api[23], ct[2], (n +% 1) as u64), unsafe { UnsafeRawBuffer.pointerToU64(gname.ptr) })
+        let g: u64 = PureCapiNames.c3(api[27], ct[18], PureCapiNames.c2(api[23], ct[2], (n +% 1) as u64), gname.rawPtr as u64)
         let _l: u64 = PureCapiNames.c2(api[6], g, 9)
         let _c: u64 = PureCapiNames.c2(api[29], g, 1)
-        let _i: u64 = PureCapiNames.c2(api[28], g, PureCapiNames.c4(api[30], ct[17], unsafe { UnsafeRawBuffer.pointerToU64(unesc.ptr) }, n as u64, 0))
+        let _i: u64 = PureCapiNames.c2(api[28], g, PureCapiNames.c4(api[30], ct[17], unesc.rawPtr as u64, n as u64, 0))
         unesc.deallocate()
         g
     }
@@ -143,18 +143,18 @@ pub struct PureCapiDecl {
     /// Emits a branch-to-`llvm.trap` guard on `condOk` and updates the active exit BasicBlock for PHI tracking.
     pub static fun emitTrapGuard(_ api: Span<u64>, ct: inout Span<u64>, fnVal: u64, bbs: inout Span<u64>, condOk: u64) {
         let b: u64 = ct[19]
-        let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
-        let bbOk: u64 = PureCapiNames.c3(api[4], ct[17], fnVal, unsafe { UnsafeRawBuffer.pointerToU64("chk_ok") })
-        let bbBad: u64 = PureCapiNames.c3(api[4], ct[17], fnVal, unsafe { UnsafeRawBuffer.pointerToU64("chk_trap") })
+        let em: u64 = ""
+        let bbOk: u64 = PureCapiNames.c3(api[4], ct[17], fnVal, "chk_ok" as u64)
+        let bbBad: u64 = PureCapiNames.c3(api[4], ct[17], fnVal, "chk_trap" as u64)
         let brInst: u64 = PureCapiNames.c4(api[54], b, condOk, bbOk, bbBad)
         if ct.count >= 36 && ct[35] != 0 && api.count >= 110 && api[109] != 0 {
             let _md: u64 = PureCapiNames.c3(api[109], brInst, ct[34], ct[35])
         }
         let _p1: u64 = PureCapiNames.c2(api[3], b, bbBad)
         let trapTy: u64 = PureCapiNames.c4(api[13], ct[0], 0, 0, 0)
-        var trapFn: u64 = PureCapiNames.c2(api[11], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.trap") })
+        var trapFn: u64 = PureCapiNames.c2(api[11], ct[18], "llvm.trap" as u64)
         if trapFn == 0 {
-            trapFn = PureCapiNames.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.trap") }, trapTy)
+            trapFn = PureCapiNames.c3(api[10], ct[18], "llvm.trap" as u64, trapTy)
         }
         let _tc: u64 = PureCapiNames.c6(api[57], b, trapTy, trapFn, 0, 0, em)
         let _ur: u64 = PureCapiNames.c1(api[72], b)
@@ -183,7 +183,7 @@ pub struct PureCapiDecl {
 
     private static fun buildSignedNoOverflowGuard(_ api: Span<u64>, _ ct: Span<u64>, tyId: u32, ty: u64, lhsV: u64, rhsV: u64, nz: u64) -> u64 {
         let b: u64 = ct[19]
-        let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        let em: u64 = ""
         let isNeg1: u64 = PureCapiNames.c5(api[45], b, 32, rhsV, PureCapiNames.c3(api[24], ty, 0xFFFF_FFFF_FFFF_FFFF, 1), em)
         var minV: u64 = PureCapiNames.c3(api[24], ty, tyId == 14 ? 0x8000_0000 : 0x8000_0000_0000_0000, 0)
         if tyId == 17 {
@@ -199,7 +199,7 @@ pub struct PureCapiDecl {
     ) -> u64 {
         let b: u64 = ct[19]
         let ty: u64 = PureCapiNames.tyOf(ct, tyId)
-        let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        let em: u64 = ""
         if !PureCapiDecl.isSafeConstDivisor(api, op: op, tyId: tyId, rhsV: rhsV) {
             let nz: u64 = PureCapiNames.c5(api[45], b, 33, rhsV, PureCapiNames.c3(api[24], ty, 0, 0), em)
             let ok: u64 = (op == 47 || op == 48) ? PureCapiDecl.buildSignedNoOverflowGuard(api, ct, tyId: tyId, ty: ty, lhsV: lhsV, rhsV: rhsV, nz: nz) : nz
@@ -213,7 +213,7 @@ pub struct PureCapiDecl {
         _ api: Span<u64>, ct: inout Span<u64>, fnVal: u64, _ vregs: Span<u64>, bbs: inout Span<u64>, ty: u64, lhs: u32, rhs: u32, aux: u64
     ) -> u64 {
         let b: u64 = ct[19]
-        let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        let em: u64 = ""
         let idxV: u64 = PureCapiDecl.resolveOp(api, ct, fnVal, vregs, rhs, 5)
         let bPlan: u64 = ct.count >= 45 ? ct[44] : 0
         if aux != 0 && bPlan != 1 {
@@ -224,7 +224,7 @@ pub struct PureCapiDecl {
         }
         var iv = Span<u64>(stack: 2)
         iv[0] = idxV
-        PureCapiNames.c6(api[50], b, ty, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, 6), unsafe { UnsafeRawBuffer.pointerToU64(iv.ptr) }, 1, em)
+        PureCapiNames.c6(api[50], b, ty, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, 6), iv.rawPtr as u64, 1, em)
     }
 
     /// Lowers cast, select, checked GEP, and extract-value opcodes (`21..25`, `54`).
@@ -232,7 +232,7 @@ pub struct PureCapiDecl {
         _ api: Span<u64>, ct: inout Span<u64>, fnVal: u64, _ vregs: Span<u64>, bbs: inout Span<u64>, op: u32, safeTy: u32, ty: u64, lhs: u32, rhs: u32, aux: u64
     ) -> u64 {
         let b: u64 = ct[19]
-        let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        let em: u64 = ""
         if op == 21 || op == 22 || op == 54 {
             return PureCapiNames.c4(api[op == 21 ? 46 : (op == 54 ? 67 : 47)], b, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, aux as u32), ty, em)
         }
@@ -254,7 +254,7 @@ pub struct PureCapiDecl {
     /// `entry:` block so loop-local declarations never leak stack memory or defeat LLVM `mem2reg`/SROA.
     pub static fun buildEntryAlloca(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, ty: u64, count: u64) -> u64 {
         let b: u64 = ct[19]
-        let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        let em: u64 = ""
         let curBb: u64 = PureCapiNames.c1(api[98], b)
         let entryBb: u64 = PureCapiNames.c1(api[99], fnVal)
         let moved: bool = entryBb != 0 && curBb != entryBb
@@ -283,7 +283,7 @@ pub struct PureCapiDecl {
         let b: u64 = ct[19]
         let safeTy: u32 = tyId == 0 ? 5 : tyId
         let ty: u64 = PureCapiNames.tyOf(ct, safeTy)
-        let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        let em: u64 = ""
         if op == 1 {
             return PureCapiNames.c3(api[24], ty, aux, 0)
         }
@@ -325,7 +325,7 @@ pub struct PureCapiDecl {
         _ api: Span<u64>, ct: inout Span<u64>, fnVal: u64, _ vregs: Span<u64>, bbs: inout Span<u64>, op: u32, tyId: u32, lhs: u32, rhs: u32, aux: u64
     ) -> u64 {
         let b: u64 = ct[19]
-        let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        let em: u64 = ""
         if (op >= 5 && op <= 14) || (op >= 47 && op <= 49) {
             let lhsV: u64 = PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, tyId)
             let rhsV: u64 = PureCapiDecl.resolveOp(api, ct, fnVal, vregs, rhs, tyId)
@@ -372,7 +372,7 @@ pub struct PureCapiDecl {
             p = 1
         }
         fbuf[p] = 0
-        PureCapiNames.c3(api[77], PureCapiNames.tyOf(ct, tyId), unsafe { UnsafeRawBuffer.pointerToU64(fbuf.ptr) }, p as u64)
+        PureCapiNames.c3(api[77], PureCapiNames.tyOf(ct, tyId), fbuf.rawPtr as u64, p as u64)
     }
 
     /// Lowers floating-point constants, arithmetic, comparisons, and casts (`55..68`).
@@ -381,7 +381,7 @@ pub struct PureCapiDecl {
         _ vregs: Span<u64>, op: u32, tyId: u32, lhs: u32, rhs: u32, aux: u64
     ) -> u64 {
         let b: u64 = ct[19]
-        let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        let em: u64 = ""
         if op == 55 {
             return PureCapiDecl.lowerFloatConst(api, ct, src, toks, tyId: tyId, tokIdx: aux as u32)
         }

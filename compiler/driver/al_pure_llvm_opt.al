@@ -10,11 +10,11 @@ native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
 
 pub struct PureLlvmOpt {
     private static fun loadSym(_ lib: Str, _ name: Str) -> u64 {
-        unsafe { UnsafeRawBuffer.pointerToU64(dlsym(lib, name)) }
+        (dlsym(lib, name)) as u64
     }
 
     private static fun setAttr(_ ops: Span<u64>, ctx: u64, fnVal: u64, _ name: Str, len: u64, add: bool) {
-        let kind: u64 = PureCapiRtCore.c2(ops[5], unsafe { UnsafeRawBuffer.pointerToU64(name) }, len) & 0xFFFF_FFFF
+        let kind: u64 = PureCapiRtCore.c2(ops[5], name as u64, len) & 0xFFFF_FFFF
         if kind == 0 {
             return
         }
@@ -194,9 +194,9 @@ pub struct PureLlvmOpt {
     }
 
     private static fun runInlineStripRounds(_ lib: Str, _ ops: Span<u64>, modVal: u64, tmVal: u64, beginFn: u64, endFn: u64) {
-        let pbo: u64 = unsafe { UnsafeRawBuffer.call0(UnsafeRawBuffer.u64ToPointer(ops[20])) }
+        let pbo: u64 = unsafe { UnsafeRawBuffer.call0(ops[20] as Str) }
         for _round in 0..2 {
-            let err: u64 = PureCapiRtCore.c4(ops[21], modVal, unsafe { UnsafeRawBuffer.pointerToU64("function(sroa),cgscc(inline)") }, tmVal, pbo)
+            let err: u64 = PureCapiRtCore.c4(ops[21], modVal, "function(sroa),cgscc(inline)" as u64, tmVal, pbo)
             if err != 0 {
                 let _de: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeErrorMessage"), unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMGetErrorMessage"), err) }) }
                 break
@@ -216,8 +216,8 @@ pub struct PureLlvmOpt {
         if !PureLlvmOpt.loadOps(lib, &ops) {
             return
         }
-        let beginFn: u64 = PureCapiRtCore.c2(ops[0], modVal, unsafe { UnsafeRawBuffer.pointerToU64("ConstantTime__beginTimingSafe") })
-        let endFn: u64 = PureCapiRtCore.c2(ops[0], modVal, unsafe { UnsafeRawBuffer.pointerToU64("ConstantTime__endTimingSafe") })
+        let beginFn: u64 = PureCapiRtCore.c2(ops[0], modVal, "ConstantTime__beginTimingSafe" as u64)
+        let endFn: u64 = PureCapiRtCore.c2(ops[0], modVal, "ConstantTime__endTimingSafe" as u64)
         if beginFn == 0 || endFn == 0 || PureCapiRtCore.c1(ops[2], beginFn) == 0 {
             return
         }
@@ -300,7 +300,7 @@ pub struct PureLlvmOpt {
         let n: usize = PureFS.strLength(val)
         var ms: u32 = 0
         for i in 0..(n < 9 ? n : 9) {
-            let b: u8 = unsafe { UnsafeRawBuffer.stringByte(val, at: i as u64) }
+            let b: u8 = (val as *u8)[i]
             if b < 48 || b > 57 {
                 break
             }
@@ -338,7 +338,7 @@ pub struct PureLlvmOpt {
 
     private static fun setPassOpt(_ lib: Str, pbo: u64, _ name: Str) {
         let sym: Str = dlsym(lib, name)
-        if unsafe { UnsafeRawBuffer.pointerToU64(sym) } != 0 {
+        if sym as u64 != 0 {
             let _r: u64 = unsafe { UnsafeRawBuffer.call2(sym, pbo, 1) }
         }
     }
@@ -361,7 +361,7 @@ pub struct PureLlvmOpt {
         }
         let postIrPtr: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMPrintModuleToString"), modVal) }
         let rc: i32 = postIrPtr != 0
-        ? PureCert.certifyLlvmPassSnapshot(t0: t0, unsafe { UnsafeRawBuffer.u64ToPointer(preIrPtr) }, unsafe { UnsafeRawBuffer.u64ToPointer(postIrPtr) })
+        ? PureCert.certifyLlvmPassSnapshot(t0: t0, preIrPtr as Str, postIrPtr as Str)
         : 4
         let disp: Str = dlsym(lib, "LLVMDisposeMessage")
         let _d0: u64 = unsafe { UnsafeRawBuffer.call1(disp, preIrPtr) }
@@ -373,7 +373,7 @@ pub struct PureLlvmOpt {
 
     /// Runs the DIT prepass and LLVM New Pass Manager pipeline `passes` on `modVal`.
     pub static fun runOptPasses(_ lib: Str, modVal: u64, tmVal: u64, optLevel: u32, _ passes: Str) -> bool {
-        if unsafe { UnsafeRawBuffer.stringByte(passes, at: 0) } == 0 {
+        if (passes as *u8)[0] == 0 {
             return true
         }
         let level: u32 = optLevel & 7
@@ -383,7 +383,7 @@ pub struct PureLlvmOpt {
         let pbo: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMCreatePassBuilderOptions")) }
         PureLlvmOpt.configurePassBuilder(lib, pbo: pbo, optLevel: level)
         let err: u64 = unsafe { UnsafeRawBuffer.call4(
-                dlsym(lib, "LLVMRunPasses"), modVal, UnsafeRawBuffer.pointerToU64(passes), tmVal, pbo
+                dlsym(lib, "LLVMRunPasses"), modVal, passes as u64, tmVal, pbo
             ) }
         let _dp: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposePassBuilderOptions"), pbo) }
         if err != 0 {
@@ -393,7 +393,7 @@ pub struct PureLlvmOpt {
             let msg: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMGetErrorMessage"), err) }
             PureFS.printStr("al-pure-llvm: LLVMRunPasses failed: ")
             if msg != 0 {
-                PureFS.printStr(unsafe { UnsafeRawBuffer.u64ToPointer(msg) })
+                PureFS.printStr(msg as Str)
                 let _dm: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeErrorMessage"), msg) }
             }
             PureFS.printStr("\n")

@@ -15,32 +15,32 @@ use compiler.parser.cursor
 pub struct PureCapiNames {
     /// Invokes a 1-argument C-API function pointer.
     pub static fun c1(_ fnAddr: u64, _ a: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call1(UnsafeRawBuffer.u64ToPointer(fnAddr), a) }
+        unsafe { UnsafeRawBuffer.call1(fnAddr as Str, a) }
     }
 
     /// Invokes a 2-argument C-API function pointer.
     pub static fun c2(_ fnAddr: u64, _ a: u64, _ b: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b) }
+        unsafe { UnsafeRawBuffer.call2(fnAddr as Str, a, b) }
     }
 
     /// Invokes a 3-argument C-API function pointer.
     pub static fun c3(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call3(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c) }
+        unsafe { UnsafeRawBuffer.call3(fnAddr as Str, a, b, c) }
     }
 
     /// Invokes a 4-argument C-API function pointer.
     pub static fun c4(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call4(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d) }
+        unsafe { UnsafeRawBuffer.call4(fnAddr as Str, a, b, c, d) }
     }
 
     /// Invokes a 5-argument C-API function pointer.
     pub static fun c5(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call5(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e) }
+        unsafe { UnsafeRawBuffer.call5(fnAddr as Str, a, b, c, d, e) }
     }
 
     /// Invokes a 6-argument C-API function pointer.
     pub static fun c6(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ g: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call6(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e, g) }
+        unsafe { UnsafeRawBuffer.call6(fnAddr as Str, a, b, c, d, e, g) }
     }
 
     private static fun tyOfHi(_ ct: Span<u64>, _ id: u32) -> u64 {

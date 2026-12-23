@@ -56,11 +56,8 @@ pub struct PureScript {
         if n < 4 {
             return false
         }
-        unsafe {
-            UnsafeRawBuffer.stringByte(arg, at: (n -% 3) as u64) == '.'
-                && UnsafeRawBuffer.stringByte(arg, at: (n -% 2) as u64) == 'a'
-                && UnsafeRawBuffer.stringByte(arg, at: (n -% 1) as u64) == 'l'
-        }
+        let p: *u8 = arg
+        p[n -% 3] == '.' && p[n -% 2] == 'a' && p[n -% 1] == 'l'
     }
 
     private static fun hasSubstr(_ buf: Span<u8>, len: usize, _ pat: Str, plen: usize) -> bool {
@@ -71,7 +68,7 @@ pub struct PureScript {
         for i in 0..lim {
             var ok = true
             for j in 0..plen {
-                if buf[i +% j] != unsafe { UnsafeRawBuffer.stringByte(pat, at: j as u64) } {
+                if buf[i +% j] != (pat as *u8)[j] {
                     ok = false
                     break
                 }
@@ -175,10 +172,10 @@ pub struct PureScript {
 
     private static fun execViaSelfRun(_ selfBin: Str, _ path: Str) -> i32 {
         var args = Span<u64>(stack: 6)
-        args[0] = unsafe { UnsafeRawBuffer.pointerToU64(selfBin) }
-        args[1] = unsafe { UnsafeRawBuffer.pointerToU64("run") }
-        args[2] = unsafe { UnsafeRawBuffer.pointerToU64("--auto") }
-        args[3] = unsafe { UnsafeRawBuffer.pointerToU64(path) }
+        args[0] = selfBin as u64
+        args[1] = "run" as u64
+        args[2] = "--auto" as u64
+        args[3] = path as u64
         args[4] = 0
         PureLlvmLink.spawnAndWait(selfBin, args)
     }
@@ -189,7 +186,7 @@ pub struct PureScript {
         var raw = Span<u8>(stack: 8192)
         let lim: usize = n <= raw.count ? n : raw.count
         for i in 0..lim {
-            raw[i] = unsafe { UnsafeRawBuffer.stringByte(code, at: i as u64) }
+            raw[i] = (code as *u8)[i]
         }
         var wrapped = Span<u8>(stack: 16_384)
         let wLen: usize = PureScript.wrapScriptBody(raw, len: lim, &wrapped)

@@ -22,24 +22,24 @@ pub struct PureCliAux {
     pub static fun dispatchBenchSuite(argc: i32, _ argv: Str) -> i32 {
         let alBin: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 0) }
         var bArgv = Span<u64>(stack: 8)
-        bArgv[0] = unsafe { UnsafeRawBuffer.pointerToU64(alBin) }
-        bArgv[1] = unsafe { UnsafeRawBuffer.pointerToU64("build") }
-        bArgv[2] = unsafe { UnsafeRawBuffer.pointerToU64("--auto") }
-        bArgv[3] = unsafe { UnsafeRawBuffer.pointerToU64("-O3") }
-        bArgv[4] = unsafe { UnsafeRawBuffer.pointerToU64("-o") }
-        bArgv[5] = unsafe { UnsafeRawBuffer.pointerToU64("build/al-bench") }
-        bArgv[6] = unsafe { UnsafeRawBuffer.pointerToU64("std/bench/cli.al") }
+        bArgv[0] = alBin as u64
+        bArgv[1] = "build" as u64
+        bArgv[2] = "--auto" as u64
+        bArgv[3] = "-O3" as u64
+        bArgv[4] = "-o" as u64
+        bArgv[5] = "build/al-bench" as u64
+        bArgv[6] = "std/bench/cli.al" as u64
         bArgv[7] = 0
         if PureLlvmLink.spawnAndWait(alBin, bArgv) != 0 {
             return 2
         }
         var rArgv = Span<u64>(stack: 64)
-        rArgv[0] = unsafe { UnsafeRawBuffer.pointerToU64("build/al-bench") }
+        rArgv[0] = "build/al-bench" as u64
         var o: usize = 1
         var i: i32 = 2
         while i < argc && o < 62 limit 64 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
-            rArgv[o] = unsafe { UnsafeRawBuffer.pointerToU64(a) }
+            rArgv[o] = a as u64
             o +%= 1
             i +%= 1
         }
@@ -213,8 +213,8 @@ pub struct PureCliAux {
     ) {
         var fnCur = Span<u32>(stack: 2)
         PureCliAux.indexTextMethodNames(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, &fnMap, &fnBuf, &fnCur)
-        let mAddr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(fnMap.ptr) }
-        let bAddr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(fnBuf.ptr) }
+        let mAddr: u64 = fnMap.rawPtr
+        let bAddr: u64 = fnBuf.rawPtr
         bcur[12] = (mAddr & 0xFFFF_FFFF) as u32
         bcur[13] = (mAddr >> 32) as u32
         bcur[14] = (bAddr & 0xFFFF_FFFF) as u32
@@ -404,9 +404,9 @@ pub struct PureCliAux {
         var isAuto: u64 = PureCliAux.isAutoDefault(modeCode)
         var optBox = Span<u32>(stack: 1)
         optBox[0] = 2
-        var outAddr: u64 = unsafe { UnsafeRawBuffer.pointerToU64("out.ll") }
-        var cacheAddr: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
-        var entryAddr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(unsafe { UnsafeRawBuffer.argvAt(argv, 2) }) }
+        var outAddr: u64 = "out.ll"
+        var cacheAddr: u64 = ""
+        var entryAddr: u64 = unsafe { UnsafeRawBuffer.argvAt(argv, 2) }
         var i: usize = 2
         let nArgs = argc as usize
         for i < nArgs limit 1024 {
@@ -418,15 +418,15 @@ pub struct PureCliAux {
                 optBox[0] = PureCliAux.parseOptFlag(arg, curFlags: optBox[0])
                 i +%= 1
             } else if i +% 1 < nArgs && (PureFS.strEquals(arg, "-o") || PureFS.strEquals(arg, "--query") || PureFS.strEquals(arg, "--filter")) {
-                outAddr = unsafe { UnsafeRawBuffer.pointerToU64(unsafe { UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64) }) }
+                outAddr = (unsafe { UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64) }) as u64
                 i +%= 2
             } else if i +% 1 < nArgs && PureFS.strEquals(arg, "--cache") {
-                cacheAddr = unsafe { UnsafeRawBuffer.pointerToU64(unsafe { UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64) }) }
+                cacheAddr = (unsafe { UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64) }) as u64
                 i +%= 2
             } else if i +% 1 < nArgs && PurePkgCli.consumeOptValueFlag(arg, unsafe { UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64) }, &optBox) {
                 i +%= 2
             } else {
-                entryAddr = unsafe { UnsafeRawBuffer.pointerToU64(arg) }
+                entryAddr = arg as u64
                 i +%= 1
             }
         }

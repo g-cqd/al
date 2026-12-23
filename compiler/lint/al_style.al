@@ -181,7 +181,7 @@ pub struct AlStyleCLI {
             return false
         }
         for i in 0..prefixLen {
-            dst[i] = unsafe { UnsafeRawBuffer.stringByte(filePath, at: i as u64) }
+            dst[i] = (filePath as *u8)[i]
         }
         for j in 0..name.count {
             dst[prefixLen +% j] = name[j]
@@ -192,7 +192,7 @@ pub struct AlStyleCLI {
 
     private static fun matchPathLit(_ s: Str, len: usize, _ pat: Str) -> bool {
         for i in 0..len {
-            if unsafe { UnsafeRawBuffer.stringByte(s, at: i as u64) } != unsafe { UnsafeRawBuffer.stringByte(pat, at: i as u64) } {
+            if (s as *u8)[i] != (pat as *u8)[i] {
                 return false
             }
         }
@@ -216,7 +216,7 @@ pub struct AlStyleCLI {
         var slashes: Span<usize> = Span<u64>(stack: 32)
         var sCnt: usize = 0
         for i in 0..n {
-            if unsafe { UnsafeRawBuffer.stringByte(filePath, at: i as u64) } == 47 && sCnt < 32 {
+            if (filePath as *u8)[i] == 47 && sCnt < 32 {
                 slashes[sCnt] = i
                 sCnt +%= 1
             }

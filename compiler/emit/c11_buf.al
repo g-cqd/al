@@ -146,8 +146,69 @@ pub struct C11Buf {
         cur[0] = p as u32
     }
 
+    /// Emits a string literal token, lowering `b"..."` to `AL_BSPAN("...")` for C11 byte spans.
+    pub static fun putStringLit(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32, out: inout Span<u8>, cur: inout Span<u32>) {
+        if (tokIdx as usize) < tokens.count {
+            let t: u64 = tokens[tokIdx as usize]
+            let off: usize = tokenOffset(t)
+            let len: usize = tokenLength(t)
+            if len >= 3 && off +% len <= src.count && src[off] == 'b' && src[off +% 1] == '"' {
+                C11Buf.putW(&out, &cur, 0x4E415053425F4C41, len: 8)
+                C11Buf.putB(&out, &cur, '(')
+                for i in 1..len {
+                    C11Buf.putB(&out, &cur, src[off +% i])
+                }
+                C11Buf.putB(&out, &cur, ')')
+                return
+            }
+        }
+        C11Buf.putToken(src, tokens, tokIdx, &out, &cur)
+    }
+
+    /// Emits `(<CType>)(uintptr_t)(` prefix for pointer/address casts or `(<CType>)(` for ordinary casts.
+    pub static fun putCastPrefix(_ ty: u32, withUintptr: bool, out: inout Span<u8>, cur: inout Span<u32>) {
+        C11Buf.putW(&out, &cur, 0x2828, len: 2)
+        C11Buf.putCType(&out, &cur, ty)
+        C11Buf.putB(&out, &cur, 41)
+        if withUintptr {
+            C11Buf.putW(&out, &cur, 0x727470746E697528, len: 8)
+            C11Buf.putW(&out, &cur, 0x29745F, len: 3)
+        }
+        C11Buf.putB(&out, &cur, 40)
+    }
+
+    /// Returns `true` when `ty` is `Str` (`9`) or a typed raw pointer `*T` (`30..39`).
+    pub static fun isPtrSemaTy(_ ty: u32) -> bool {
+        ty == 9 || (ty >= 30 && ty <= 39)
+    }
+
+    /// Returns `true` when `ty` is a pointer or 64-bit address integer requiring `(uintptr_t)` bridging in C11.
+    pub static fun isPtrOrAddrSemaTy(_ ty: u32) -> bool {
+        C11Buf.isPtrSemaTy(ty) || ty == SemaTy.typeU64() || ty == SemaTy.typeUsize()
+    }
+
+    private static fun putPtrCType(out: inout Span<u8>, cur: inout Span<u32>, _ ty: u32) {
+        switch ty {
+            case 31 { C11Buf.putCType(&out, &cur, 4) }
+            case 32 { C11Buf.putCType(&out, &cur, 5) }
+            case 33 { C11Buf.putCType(&out, &cur, 6) }
+            case 34 { C11Buf.putCType(&out, &cur, 7) }
+            case 35 { C11Buf.putW(&out, &cur, 0x74616F6C66, len: 5) }
+            case 36 { C11Buf.putW(&out, &cur, 0x656C62756F64, len: 6) }
+            case 37 { C11Buf.putCType(&out, &cur, 3) }
+            case 38 { C11Buf.putCType(&out, &cur, 41) }
+            case 39 { C11Buf.putCType(&out, &cur, 40) }
+            default { C11Buf.putCType(&out, &cur, 2) }
+        }
+        C11Buf.putW(&out, &cur, 0x2A20, len: 2)
+    }
+
     /// Emits the exact C11 type spelling for compact `SemaTy` code `ty`.
     pub static fun putCType(out: inout Span<u8>, cur: inout Span<u32>, _ ty: u32) {
+        if ty >= 30 && ty <= 39 {
+            C11Buf.putPtrCType(&out, &cur, ty)
+            return
+        }
         switch ty {
             case 0 { C11Buf.putW(&out, &cur, 0x64696F76, len: 4) } // void
             case 1 { C11Buf.putW(&out, &cur, 0x6C6F6F62, len: 4) } // bool
@@ -270,7 +331,7 @@ pub struct C11Buf {
         out: inout Span<u8>, cur: inout Span<u32>
     ) -> u32 {
         let ty: u32 = SemaTable.resolveType(src, tokens, ast, typeNode)
-        if ty >= 13 && ty != 23 && ty != 24 && ty != 40 && ty != 41 && typeNode != 0 {
+        if ty >= 13 && ty <= 16 && typeNode != 0 {
             C11Buf.putToken(src, tokens, AstArena.nodeToken(ast, typeNode), &out, &cur)
         } else {
             C11Buf.putCType(&out, &cur, ty == 0 ? SemaTy.typeVoid() : ty)

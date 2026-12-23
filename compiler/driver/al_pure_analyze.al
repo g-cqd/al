@@ -287,7 +287,7 @@ pub struct PureAnalyze {
         for s in 0..lim {
             var ok = true
             for k in 0..qLen {
-                let qb: u8 = PureAnalyze.asciiLower(unsafe { UnsafeRawBuffer.stringByte(query, at: k as u64) })
+                let qb: u8 = PureAnalyze.asciiLower((query as *u8)[k])
                 if PureAnalyze.asciiLower(src[off +% s +% k]) != qb {
                     ok = false
                     break

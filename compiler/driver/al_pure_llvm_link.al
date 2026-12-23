@@ -26,7 +26,7 @@ pub struct PureLlvmLink {
         emptyEnv[0] = 0
         var pidBuf = Span<u32>(stack: 2)
         var statusBuf = Span<u32>(stack: 2)
-        let nullPtr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(0) }
+        let nullPtr: Str = 0
         if posix_spawn(pidBuf.ptr, path, nullPtr, nullPtr, argv.ptr, emptyEnv.ptr) != 0 {
             return -1
         }
@@ -49,7 +49,7 @@ pub struct PureLlvmLink {
         var p: usize = 0
         for i in 0..n {
             if p +% 20 < listPath.count {
-                listPath[p] = unsafe { UnsafeRawBuffer.stringByte(outExe, at: i as u64) }
+                listPath[p] = (outExe as *u8)[i]
                 p +%= 1
             }
         }
@@ -63,11 +63,11 @@ pub struct PureLlvmLink {
         var buf = Span<u8>.allocate(count: 131_072)
         var pos: usize = 0
         for i in 0..objCount {
-            let s: Str = unsafe { UnsafeRawBuffer.u64ToPointer(objPtrs[i]) }
+            let s: Str = objPtrs[i]
             let ln: usize = PureFS.strLength(s)
             for j in 0..ln {
                 if pos +% 2 < buf.count {
-                    buf[pos] = unsafe { UnsafeRawBuffer.stringByte(s, at: j as u64) }
+                    buf[pos] = (s as *u8)[j]
                     pos +%= 1
                 }
             }
@@ -88,13 +88,13 @@ pub struct PureLlvmLink {
 
     private static fun initLinuxBaseArgs(_ outExe: Str, linkFlags: u32, args: inout Span<u64>) -> usize {
         let isShared: bool = (linkFlags & 4) != 0
-        args[0] = unsafe { UnsafeRawBuffer.pointerToU64("/usr/bin/clang") }
-        args[1] = unsafe { UnsafeRawBuffer.pointerToU64(isShared ? "-shared" : "-rdynamic") }
-        args[2] = unsafe { UnsafeRawBuffer.pointerToU64(isShared ? "-fPIC" : "-Wl,--gc-sections") }
-        args[3] = unsafe { UnsafeRawBuffer.pointerToU64("-o") }
-        args[4] = unsafe { UnsafeRawBuffer.pointerToU64(outExe) }
+        args[0] = "/usr/bin/clang" as u64
+        args[1] = (isShared ? "-shared" : "-rdynamic") as u64
+        args[2] = (isShared ? "-fPIC" : "-Wl,--gc-sections") as u64
+        args[3] = "-o" as u64
+        args[4] = outExe as u64
         if (linkFlags & 2) != 0 {
-            args[5] = unsafe { UnsafeRawBuffer.pointerToU64("-fprofile-instr-generate") }
+            args[5] = "-fprofile-instr-generate" as u64
             return 6
         }
         5
@@ -110,7 +110,7 @@ pub struct PureLlvmLink {
             useList = true
             atPath[0] = 64
             let _cp: usize = PureFS.copyStr(listPath.ptr, &atPath, at: 1)
-            args[aIdx] = unsafe { UnsafeRawBuffer.pointerToU64(atPath.ptr) }
+            args[aIdx] = atPath.rawPtr as u64
             aIdx +%= 1
         } else {
             let cap: usize = lim < 16 ? lim : 16
@@ -119,9 +119,9 @@ pub struct PureLlvmLink {
                 aIdx +%= 1
             }
         }
-        args[aIdx] = unsafe { UnsafeRawBuffer.pointerToU64("-lm") }
-        args[aIdx +% 1] = unsafe { UnsafeRawBuffer.pointerToU64("-lpthread") }
-        args[aIdx +% 2] = unsafe { UnsafeRawBuffer.pointerToU64("-ldl") }
+        args[aIdx] = "-lm" as u64
+        args[aIdx +% 1] = "-lpthread" as u64
+        args[aIdx +% 2] = "-ldl" as u64
         args[aIdx +% 3] = 0
         let rc: i32 = PureLlvmLink.spawnAndWait("/usr/bin/clang", args)
         if useList {
@@ -153,35 +153,35 @@ pub struct PureLlvmLink {
     }
 
     private static fun appendMacUIFrameworks(args: inout Span<u64>, at idx: usize) -> usize {
-        args[idx] = unsafe { UnsafeRawBuffer.pointerToU64("-lobjc") }
-        args[idx +% 1] = unsafe { UnsafeRawBuffer.pointerToU64("-framework") }
-        args[idx +% 2] = unsafe { UnsafeRawBuffer.pointerToU64("Foundation") }
-        args[idx +% 3] = unsafe { UnsafeRawBuffer.pointerToU64("-framework") }
-        args[idx +% 4] = unsafe { UnsafeRawBuffer.pointerToU64("CoreGraphics") }
-        args[idx +% 5] = unsafe { UnsafeRawBuffer.pointerToU64("-framework") }
-        args[idx +% 6] = unsafe { UnsafeRawBuffer.pointerToU64("AppKit") }
-        args[idx +% 7] = unsafe { UnsafeRawBuffer.pointerToU64("-framework") }
-        args[idx +% 8] = unsafe { UnsafeRawBuffer.pointerToU64("Metal") }
+        args[idx] = "-lobjc" as u64
+        args[idx +% 1] = "-framework" as u64
+        args[idx +% 2] = "Foundation" as u64
+        args[idx +% 3] = "-framework" as u64
+        args[idx +% 4] = "CoreGraphics" as u64
+        args[idx +% 5] = "-framework" as u64
+        args[idx +% 6] = "AppKit" as u64
+        args[idx +% 7] = "-framework" as u64
+        args[idx +% 8] = "Metal" as u64
         idx +% 9
     }
 
     private static fun initMachOBaseArgs(_ sdk: Str, linkFlags: u32, args: inout Span<u64>) -> usize {
-        args[0] = unsafe { UnsafeRawBuffer.pointerToU64("/usr/bin/ld") }
-        args[1] = unsafe { UnsafeRawBuffer.pointerToU64("-arch") }
-        args[2] = unsafe { UnsafeRawBuffer.pointerToU64("arm64") }
-        args[3] = unsafe { UnsafeRawBuffer.pointerToU64("-platform_version") }
-        args[4] = unsafe { UnsafeRawBuffer.pointerToU64("macos") }
-        args[5] = unsafe { UnsafeRawBuffer.pointerToU64("14.0") }
-        args[6] = unsafe { UnsafeRawBuffer.pointerToU64("14.0") }
-        args[7] = unsafe { UnsafeRawBuffer.pointerToU64("-syslibroot") }
-        args[8] = unsafe { UnsafeRawBuffer.pointerToU64(sdk) }
-        args[9] = unsafe { UnsafeRawBuffer.pointerToU64("-lSystem") }
-        args[10] = unsafe { UnsafeRawBuffer.pointerToU64((linkFlags & 4) != 0 ? "-dylib" : "-dead_strip") }
+        args[0] = "/usr/bin/ld" as u64
+        args[1] = "-arch" as u64
+        args[2] = "arm64" as u64
+        args[3] = "-platform_version" as u64
+        args[4] = "macos" as u64
+        args[5] = "14.0" as u64
+        args[6] = "14.0" as u64
+        args[7] = "-syslibroot" as u64
+        args[8] = sdk as u64
+        args[9] = "-lSystem" as u64
+        args[10] = ((linkFlags & 4) != 0 ? "-dylib" : "-dead_strip") as u64
         var aIdx: usize = (linkFlags & 1) != 0 ? PureLlvmLink.appendMacUIFrameworks(&args, at: 11) : 11
         if (linkFlags & 2) != 0 {
             let prt: Str = PureLlvmLink.findMacOSProfileRt()
             if PureFS.strLength(prt) > 0 {
-                args[aIdx] = unsafe { UnsafeRawBuffer.pointerToU64(prt) }
+                args[aIdx] = prt as u64
                 aIdx +%= 1
             }
         }
@@ -198,15 +198,15 @@ pub struct PureLlvmLink {
         var args = Span<u64>(stack: 48)
         let sdk: Str = PureLlvmLink.findMacOSSdk()
         var aIdx: usize = PureLlvmLink.initMachOBaseArgs(sdk, linkFlags: linkFlags, &args)
-        args[aIdx] = unsafe { UnsafeRawBuffer.pointerToU64("-o") }
-        args[aIdx +% 1] = unsafe { UnsafeRawBuffer.pointerToU64(outExe) }
+        args[aIdx] = "-o" as u64
+        args[aIdx +% 1] = outExe as u64
         aIdx +%= 2
         var listPath = Span<u8>(stack: 528)
         var useList = false
         if objCount > 16 && PureLlvmLink.writeObjListFile(objPtrs, objCount: objCount, outExe, &listPath) {
             useList = true
-            args[aIdx] = unsafe { UnsafeRawBuffer.pointerToU64("-filelist") }
-            args[aIdx +% 1] = unsafe { UnsafeRawBuffer.pointerToU64(listPath.ptr) }
+            args[aIdx] = "-filelist" as u64
+            args[aIdx +% 1] = listPath.rawPtr as u64
             aIdx +%= 2
         } else {
             let lim: usize = objCount < 16 ? objCount : 16

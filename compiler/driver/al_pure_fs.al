@@ -18,7 +18,7 @@ pub struct PureFS {
     /// Returns byte count of NUL-terminated `Str` (`UnsafeRawBuffer.str_byte`).
     pub static fun strLength(_ text: Str) -> usize {
         var n: usize = 0
-        for unsafe { UnsafeRawBuffer.stringByte(text, at: n as u64) } != 0 limit 4096 {
+        for (text as *u8)[n] != 0 limit 4096 {
             n +%= 1
         }
         n
@@ -28,8 +28,8 @@ pub struct PureFS {
     pub static fun strEquals(_ a: Str, _ b: Str) -> bool {
         var i: usize = 0
         for i < 4096 limit 4096 {
-            let ba: u8 = unsafe { UnsafeRawBuffer.stringByte(a, at: i as u64) }
-            let bb: u8 = unsafe { UnsafeRawBuffer.stringByte(b, at: i as u64) }
+            let ba: u8 = (a as *u8)[i]
+            let bb: u8 = (b as *u8)[i]
             if ba != bb {
                 return false
             }
@@ -119,7 +119,7 @@ pub struct PureFS {
         let n: usize = PureFS.strLength(text)
         for i in 0..n {
             if p < dst.count {
-                dst[p] = unsafe { UnsafeRawBuffer.stringByte(text, at: i as u64) }
+                dst[p] = (text as *u8)[i]
                 p +%= 1
             }
         }

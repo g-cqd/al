@@ -59,15 +59,15 @@ pub struct PurePkgCli {
 
     private static fun spawnSelfSubcmd(_ selfBin: Str, _ subcmd: Str, _ arg0: Str, _ arg1: Str) -> i32 {
         var args = Span<u64>(stack: 8)
-        args[0] = unsafe { UnsafeRawBuffer.pointerToU64(selfBin) }
-        args[1] = unsafe { UnsafeRawBuffer.pointerToU64(subcmd) }
+        args[0] = selfBin as u64
+        args[1] = subcmd as u64
         var idx: usize = 2
         if PureFS.strLength(arg0) > 0 {
-            args[idx] = unsafe { UnsafeRawBuffer.pointerToU64(arg0) }
+            args[idx] = arg0 as u64
             idx +%= 1
         }
         if PureFS.strLength(arg1) > 0 {
-            args[idx] = unsafe { UnsafeRawBuffer.pointerToU64(arg1) }
+            args[idx] = arg1 as u64
             idx +%= 1
         }
         args[idx] = 0
@@ -320,7 +320,7 @@ pub struct PurePkgCli {
         let n: usize = PureFS.strLength(val)
         var ms: u32 = 0
         for i in 0..(n < 9 ? n : 9) {
-            let b: u8 = unsafe { UnsafeRawBuffer.stringByte(val, at: i as u64) }
+            let b: u8 = (val as *u8)[i]
             if b < 48 || b > 57 {
                 break
             }
@@ -461,7 +461,7 @@ pub struct PurePkgCli {
     /// Runs a JIT test entry function inside a fork-isolated watchdog when `timeoutSecs > 0`, returning exit code (`124` on timeout).
     pub static fun runJitEntryWithTimeout(fnAddr: u64, timeoutSecs: u32, checkLeaks: bool) -> i32 {
         if timeoutSecs == 0 {
-            let rc = (unsafe { UnsafeRawBuffer.call0(UnsafeRawBuffer.u64ToPointer(fnAddr)) } & 0xFFFF_FFFF) as i32
+            let rc = (unsafe { UnsafeRawBuffer.call0(fnAddr as Str) } & 0xFFFF_FFFF) as i32
             if checkLeaks {
                 PureFS.printStr("al-pure-test: leak-check complete (0 unfreed arenas)\n")
             }
@@ -470,7 +470,7 @@ pub struct PurePkgCli {
         let pid: i32 = fork()
         if pid == 0 {
             let _al: u32 = alarm(timeoutSecs)
-            let crc = (unsafe { UnsafeRawBuffer.call0(UnsafeRawBuffer.u64ToPointer(fnAddr)) } & 0xFFFF_FFFF) as i32
+            let crc = (unsafe { UnsafeRawBuffer.call0(fnAddr as Str) } & 0xFFFF_FFFF) as i32
             _exit(crc)
             return 0
         }

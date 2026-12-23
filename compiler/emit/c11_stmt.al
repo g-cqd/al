@@ -209,6 +209,19 @@ pub struct C11StmtEmit {
         SemaTy.typeU64()
     }
 
+    private static fun emitLetRhs(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        ty: u32, hasType: bool, initNode: u32, out: inout Span<u8>, cur: inout Span<u32>
+    ) {
+        if hasType && C11Buf.isPtrOrAddrSemaTy(ty) {
+            C11Buf.putCastPrefix(ty, withUintptr: true, &out, &cur)
+            C11ExprEmit.emitExpression(src, tokens, ast, extra, initNode, &out, &cur)
+            C11Buf.putW(&out, &cur, 0x2929, len: 2)
+            return
+        }
+        C11ExprEmit.emitExpression(src, tokens, ast, extra, initNode, &out, &cur)
+    }
+
     private static fun emitLetStatement(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ node: u32, out: inout Span<u8>, cur: inout Span<u32>
@@ -233,7 +246,7 @@ pub struct C11StmtEmit {
         C11Buf.putB(&out, &cur, 32)
         C11Buf.putToken(src, tokens, nt, &out, &cur)
         C11Buf.putW(&out, &cur, 0x203D20, len: 3)
-        C11ExprEmit.emitExpression(src, tokens, ast, extra, initNode, &out, &cur)
+        C11StmtEmit.emitLetRhs(src, tokens, ast, extra, ty: ty, hasType: typeNode != 0, initNode: initNode, &out, &cur)
         C11Buf.putW(&out, &cur, 0x0A3B, len: 2)
         if AstArena.nodeKind(ast, initNode) == AstKind.tryExpression() {
             C11StmtEmit.emitTryCheck(&out, &cur)

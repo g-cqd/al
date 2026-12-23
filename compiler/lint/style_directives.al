@@ -44,7 +44,7 @@ pub struct AlStyleDirectives {
             return false
         }
         for i in 0..len {
-            if src[lo + i] != unsafe { UnsafeRawBuffer.stringByte(pat, i) } {
+            if src[lo + i] != (pat as *u8)[i] {
                 return false
             }
         }
@@ -60,7 +60,7 @@ pub struct AlStyleDirectives {
             return false
         }
         for i in 0..len {
-            if src[lo + i] != unsafe { UnsafeRawBuffer.stringByte(pat, i) } {
+            if src[lo + i] != (pat as *u8)[i] {
                 return false
             }
         }

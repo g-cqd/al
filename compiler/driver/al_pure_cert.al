@@ -106,13 +106,13 @@ pub struct PureCert {
         var defs: u32 = 0
         var i: usize = 0
         for i +% 7 < n limit 262_144 {
-            if unsafe { UnsafeRawBuffer.stringByte(ir, at: i as u64) } == 'd'
-                && unsafe { UnsafeRawBuffer.stringByte(ir, at: (i +% 1) as u64) } == 'e'
-                && unsafe { UnsafeRawBuffer.stringByte(ir, at: (i +% 2) as u64) } == 'f'
-                && unsafe { UnsafeRawBuffer.stringByte(ir, at: (i +% 3) as u64) } == 'i'
-                && unsafe { UnsafeRawBuffer.stringByte(ir, at: (i +% 4) as u64) } == 'n'
-                && unsafe { UnsafeRawBuffer.stringByte(ir, at: (i +% 5) as u64) } == 'e'
-                && unsafe { UnsafeRawBuffer.stringByte(ir, at: (i +% 6) as u64) } == ' ' {
+            if (ir as *u8)[i] == 'd'
+                && (ir as *u8)[(i +% 1)] == 'e'
+                && (ir as *u8)[(i +% 2)] == 'f'
+                && (ir as *u8)[(i +% 3)] == 'i'
+                && (ir as *u8)[(i +% 4)] == 'n'
+                && (ir as *u8)[(i +% 5)] == 'e'
+                && (ir as *u8)[(i +% 6)] == ' ' {
                 defs +%= 1
                 i +%= 7
             } else {

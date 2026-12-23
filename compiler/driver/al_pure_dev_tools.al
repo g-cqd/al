@@ -67,7 +67,7 @@ pub struct PureDevTools {
             return false
         }
         for i in 0..len {
-            if src[lo +% i] != unsafe { UnsafeRawBuffer.stringByte(pat, at: i as u64) } {
+            if src[lo +% i] != (pat as *u8)[i] {
                 return false
             }
         }
@@ -80,13 +80,8 @@ pub struct PureDevTools {
         if n < 5 {
             return false
         }
-        unsafe {
-            UnsafeRawBuffer.stringByte(path, at: (n -% 5) as u64) == '.'
-                && UnsafeRawBuffer.stringByte(path, at: (n -% 4) as u64) == 'h'
-                && UnsafeRawBuffer.stringByte(path, at: (n -% 3) as u64) == 't'
-                && UnsafeRawBuffer.stringByte(path, at: (n -% 2) as u64) == 'm'
-                && UnsafeRawBuffer.stringByte(path, at: (n -% 1) as u64) == 'l'
-        }
+        let p: *u8 = path
+        p[n -% 5] == '.' && p[n -% 4] == 'h' && p[n -% 3] == 't' && p[n -% 2] == 'm' && p[n -% 1] == 'l'
     }
 
     private static fun scanDocFile(
@@ -229,7 +224,7 @@ pub struct PureDevTools {
         dst[lenSlot] = n as u32
         for k in 0..n {
             let wIdx: usize = lenSlot +% 1 +% (k / 4)
-            let b = unsafe { UnsafeRawBuffer.stringByte(s, at: k as u64) } as u32
+            let b = (s as *u8)[k] as u32
             dst[wIdx] = dst[wIdx] | (b << (((k & 3) *% 8) as u32))
         }
     }

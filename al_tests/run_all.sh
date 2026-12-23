@@ -550,6 +550,21 @@ SUITES=(
     std/formal/lrat_stream_io.al
     std/formal/lrat_stream_rat.al
     std/formal/lrat_stream.al
+    std/io/mmap.al
+    std/ml/quant_types.al
+    std/ml/low_prec_fp.al
+    std/ml/dequant.al
+    std/ml/gguf_safetensors.al
+    std/ml/sampling_spec.al
+    std/ml/nn_ops.al
+    std/ml/rope.al
+    std/ml/hf_config.al
+    std/ml/transformer.al
+    std/ml/hf_tokenizer.al
+    std/ml/k_quant.al
+    std/ml/kv_quant.al
+    std/ml/samplers_ext.al
+    std/ml/hf_loader.al
     std/graphics/font/font_draw.al
     std/graphics/font/font_var_store.al
     std/graphics/font/sfnt_tables.al
