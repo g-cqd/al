@@ -31,7 +31,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install LLVM 23, Rust, Go & Zig toolchains
         run: |
@@ -75,7 +75,7 @@ jobs:
           cat bench-macos-arm64.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload macOS ARM64 benchmark report
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: benchmarks-macos-arm64
           path: |
@@ -88,7 +88,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Clang, LLVM 18, Rust, Go & Zig toolchains
         run: |
@@ -125,7 +125,7 @@ jobs:
           cat bench-linux-x86_64.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Linux x86-64 benchmark report
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: benchmarks-linux-x86_64
           path: |
