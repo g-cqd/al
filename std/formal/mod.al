@@ -5,6 +5,7 @@
 /// predicative MLTT proof kernel (`ReflectLRAT`) + proof tactics (`rfl`/`omega`/`bvDecide`/`inductionNat`), and DPOR.
 proven mod al.std.formal
 
+use al.std.formal.arm64_lift
 use al.std.formal.cdcl
 use al.std.formal.cdcl_analyze
 use al.std.formal.cdcl_bcp
@@ -22,6 +23,7 @@ use al.std.formal.kernel_conv
 use al.std.formal.kernel_term
 use al.std.formal.liveness
 use al.std.formal.liveness_scc
+use al.std.formal.llvm_ir_lift
 use al.std.formal.llvm_tv
 use al.std.formal.lrat
 use al.std.formal.lrat_ops
@@ -34,6 +36,7 @@ use al.std.formal.smt_blast_dag
 use al.std.formal.smt_blast_div
 use al.std.formal.smt_blast_gates
 use al.std.formal.smt_blast_ops
+use al.std.formal.smt_buf
 use al.std.formal.smt_dag
 use al.std.formal.smt_lexer
 use al.std.formal.smt_parser
