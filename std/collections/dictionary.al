@@ -1,6 +1,14 @@
 /// `Simd16<u8>` Single-Allocation SwissTable generic hash map (`Dictionary<K, V>`, sugar `[K: V]`).
 /// Single contiguous allocation `[ctrl (N+16) | pad | keys | pad | values]` with 16-way SIMD probing,
 /// `DELETED` (`0xFE`) tombstone reuse, tombstone-reclaiming rehash, and OS-CSPRNG keyed SipHash-1-3 (`Hashable`).
+///
+/// ```al
+/// var d = Dictionary<u64, u64>()
+/// d.set(7, 70)
+/// d.set(9, 90)
+/// expect(d.count() == 2 && d.getOr(7, fallback: 0) == 70 && d.contains(9))
+/// d.release()
+/// ```
 proven mod al.std.collections.dictionary
 
 use al.std.collections.swiss_layout
@@ -53,8 +61,11 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
             return 0
         }
         let words: usize = (bucketCount +% 16) / 8
-        for w in 0..words {
-            unsafe { UnsafeRawBuffer.store<u64>(base, at: w as u64, 0x8080_8080_8080_8080) }
+        unsafe {
+            var cw: *u64 = base
+            for w in 0..words {
+                cw[w] = 0x8080_8080_8080_8080
+            }
         }
         base
     }
@@ -189,7 +200,7 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
                 if availMask != 0 {
                     let cand: usize = (group +% SwissLayout.lowestBitIndex(availMask)) & mask
                     firstFree = cand
-                    reused = unsafe { UnsafeRawBuffer.load<u8>(cp, at: cand as u64) } == 0xFE
+                    reused = unsafe { (cp as *u8)[cand] } == 0xFE
                 }
             }
             if ctrl.eq_mask(emptyVec).movemask() != 0 {
@@ -215,7 +226,7 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
         _ nkp: u64, _ nvp: u64, _ ncp: u64, oldCapacity: usize, newMask: usize, seed0: u64, seed1: u64
     ) {
         for i in 0..oldCapacity {
-            if (unsafe { UnsafeRawBuffer.load<u8>(self.ctrlPtr, at: i as u64) } & 0x80) == 0 {
+            if (unsafe { (self.ctrlPtr as *u8)[i] } & 0x80) == 0 {
                 let k: K = unsafe { UnsafeRawBuffer.load<K>(self.keysPtr, at: i as u64) }
                 let v: V = unsafe { UnsafeRawBuffer.load<V>(self.valuesPtr, at: i as u64) }
                 let _ins: u8 = Dictionary<K, V>.insertRaw(
@@ -379,7 +390,7 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
             let vBytes: u64 = (cap as u64) *% (vStride > 0 ? vStride : 1)
             let totalBytes: u64 = Dictionary<K, V>.valuesOffset(cap) +% vBytes
             var raw: Span<u8> = unsafe {
-                UnsafeRawBuffer.makeSpan<u8>(UnsafeRawBuffer.u64ToPointer(self.ctrlPtr), totalBytes)
+                UnsafeRawBuffer.makeSpan<u8>(self.ctrlPtr as Str, totalBytes)
             }
             ConstantTime.wipe(&raw)
             unsafe { UnsafeRawBuffer.free(self.ctrlPtr) }

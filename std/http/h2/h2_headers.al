@@ -1,5 +1,9 @@
 /// RFC 9113 §8.1.2 / §8.2.1 / §8.2.2 / §8.3.1 HTTP/2 Request Header Smuggling Validator (`proven`, zero heap).
 ///
+/// ```al
+/// expect(!HTTP2HeaderValidator.validateRequestHeaders(Span<u32>(stack: 4), headerCount: 0, arena: b""))
+/// ```
+///
 /// Enforces every RFC 9113 header-field validity & H2-to-H1 anti-smuggling invariant:
 /// - Rejects uppercase ASCII (`A..Z`) and non-`tchar` delimiters in regular header names (`§8.2.1`).
 /// - Rejects NUL/CR/LF/CTLs and leading/trailing SP (`0x20`) or HTAB (`0x09`) in header values (`§8.2.1`).

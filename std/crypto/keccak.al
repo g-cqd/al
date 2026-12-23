@@ -1,4 +1,10 @@
 /// NIST FIPS 202 Keccak-f[1600] permutation, SHA3-256 / SHA3-512 and SHAKE128 / SHAKE256 (no heap, no tables in memory).
+///
+/// ```al
+/// var digest = Span<u8>(stack: 32)
+/// Keccak.sponge(b"abc", len: 3, rate: 136, pad: 0x06, &digest, outputLength: 32)
+/// expect(digest[0] == 0x3a && digest[1] == 0x98 && digest[31] == 0x32)
+/// ```
 proven mod al.std.crypto.keccak
 
 use al.std.crypto.constant_time

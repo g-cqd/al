@@ -1,4 +1,8 @@
 /// RFC 9113 HTTP/2 Wire Frame Encoders & Constants (`proven`, `no_alloc`, `no_recursion`).
+///
+/// ```al
+/// expect(HTTP2ErrorCode.noError() == 0 && HTTP2Flags.endStream() == 1)
+/// ```
 proven mod al.std.http.h2.h2_frames
 
 use al.std.http.h2.h2

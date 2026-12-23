@@ -1,4 +1,14 @@
 /// Cryptographically secure OS randomness via POSIX/Darwin `getentropy(2)` (`proven`).
+///
+/// ```al
+/// var buf = Span<u8>(stack: 16)
+/// try CSPRNG.fill(&buf, length: 16)
+/// var sum: u64 = 0
+/// for i in 0..16 {
+///     sum +%= buf[i] as u64
+/// }
+/// expect(sum > 0)
+/// ```
 proven mod al.std.crypto.csprng
 
 /// OS kernel CSPRNG syscall (max 256 bytes per call per POSIX/Darwin/Linux contract).

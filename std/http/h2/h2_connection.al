@@ -1,5 +1,10 @@
 /// RFC 9113 HTTP/2 Connection Frame Validator, SETTINGS Negotiation, CONTINUATION Lock
 /// & CVE-2023-44487 Rapid-Reset Defense (`proven`, zero heap).
+///
+/// ```al
+/// let conn = HTTP2Connection(isServer: true, maxConcurrentStreams: 100, maxResetsAllowed: 50)
+/// expect(conn.isServer && conn.maxConcurrentStreams == 100)
+/// ```
 proven mod al.std.http.h2.h2_connection
 
 use al.std.http.h2.h2

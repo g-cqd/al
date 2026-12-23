@@ -1,4 +1,10 @@
 /// RFC 9113 HTTP/2 Pure-`al` End-to-End Server & Client Exchange (`safe`, zero external deps).
+///
+/// ```al
+/// var out = Span<u8>(stack: 128)
+/// let n: usize = HTTP2Exchange.encodeSimple200Response(&out, streamId: 1, body: b"ok")
+/// expect(n > 18)
+/// ```
 proven mod al.std.http.h2.h2_exchange
 
 use al.std.http.h2.h2

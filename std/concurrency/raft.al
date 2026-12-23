@@ -1,5 +1,11 @@
 /// Breakthrough Round H: Zero-Drift Verified Crash-Recovery Raft State Machine (`proven`).
 ///
+/// ```al
+/// let r = RaftReplica.fresh(nodeId: 1, clusterSize: 5)
+/// expect(r.currentTerm == 0 && RaftReplica.hasQuorum(votes: 3, clusterSize: 5))
+/// expect(!RaftReplica.hasQuorum(votes: 2, clusterSize: 5))
+/// ```
+///
 /// Unifies quorum consensus invariants with crash-recovery durability in a single verified executable module:
 /// - **No volatile-before-durable split-brain:** RUP-certified `invariant` guarantees `commitIndex <= durableIndex <= logLen`
 ///   and `durableTerm <= currentTerm`; vote replies require durable persistence before issuance.

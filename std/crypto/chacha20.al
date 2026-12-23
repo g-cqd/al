@@ -1,3 +1,9 @@
+/// RFC 8439 ChaCha20 stream cipher (`proven`, `constant_time`, zero heap).
+///
+/// ```al
+/// expect(ChaCha20.keyBytes() == 32 && ChaCha20.nonceBytes() == 12)
+/// expect(ChaCha20.rotl32(0x1234_5678, by: 8) == 0x3456_7812)
+/// ```
 proven mod al.std.crypto.chacha20
 
 use al.std.crypto.constant_time

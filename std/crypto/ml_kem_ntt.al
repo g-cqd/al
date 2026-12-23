@@ -2,6 +2,15 @@
 ///
 /// Constant-time, zero-allocation (`effects no_alloc, no_recursion`) polynomial ring multiplication
 /// in `Z_3329[X]/(X^256 + 1)` with FormalSAT-verified bounds and algebraic round-trip proofs.
+///
+/// ```al
+/// var poly = Span<u32>(stack: 256)
+/// poly[0] = 7
+/// poly[1] = 13
+/// MLKEMNTT.ntt(&poly)
+/// MLKEMNTT.inverseNTT(&poly)
+/// expect(poly[0] == 7 && poly[1] == 13)
+/// ```
 proven mod al.std.crypto.ml_kem_ntt
 
 use al.std.crypto.ml_kem

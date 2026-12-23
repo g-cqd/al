@@ -2,6 +2,14 @@
 ///
 /// Stores parallel dense `keys: Array<K>` and `values: Array<V>` arrays indexed by a NEON SwissTable
 /// `Dictionary<K, usize>` for `O(1)` lookup, in-place order-preserving updates, and cache-dense iteration.
+///
+/// ```al
+/// var od = OrderedDictionary<u64, u64>()
+/// od.set(2, 200)
+/// od.set(1, 100)
+/// expect(od.keyAt(0) == 2 && od.getOr(1, fallback: 0) == 100)
+/// od.release()
+/// ```
 proven mod al.std.collections.ordered_dictionary
 
 use al.std.collections.array

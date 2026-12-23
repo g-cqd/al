@@ -1,4 +1,10 @@
 /// RFC 7541 §5.2 & §6 HPACK String & Header Field Encoder (`proven`, `no_alloc`, `no_recursion`).
+///
+/// ```al
+/// var buf = Span<u8>(stack: 16)
+/// let n: usize = HPACKEncoder.encodeIndexed(&buf, at: 0, index: 2)
+/// expect(n == 1 && buf[0] == 0x82)
+/// ```
 proven mod al.std.http.h2.hpack_encode
 
 use al.std.http.h2.hpack

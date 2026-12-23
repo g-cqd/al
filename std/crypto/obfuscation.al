@@ -1,6 +1,14 @@
 /// Compile-time / runtime string obfuscation (`al.std.crypto.obfuscation`) —
 /// primary type `ObfuscatedString` (wire-compatible with Swift `ObfuscationRuntime` / `SI.v`).
 ///
+/// ```al
+/// var enc = Span<u8>(stack: 5)
+/// var dec = Span<u8>(stack: 5)
+/// ObfuscatedString.encodeLayer(b"hello", &enc, key: 0x1234_5678_9ABC_DEF0)
+/// ObfuscatedString.decodeLayer(enc, &dec, key: 0x1234_5678_9ABC_DEF0)
+/// expect(dec[0] == 'h' && dec[4] == 'o')
+/// ```
+///
 /// Uses SplitMix64 Fisher-Yates byte permutation (`key ^ 0xA5A5...`) combined with SplitMix64
 /// keystream XOR (`key ^ 0x5A5A...`), supporting both single-key (`standard`) and multi-key
 /// (`layered`) encodings plus linear `DecodedSecret` with mandatory constant-time zeroization.
@@ -48,10 +56,11 @@ pub linear struct DecodedSecret {
             ConstantTime.wipe(&plain)
             return 0
         }
+        var dst: *u8 = ptr
         for i in 0..count {
-            UnsafeRawBuffer.store<u8>(ptr, at: i as u64, plain[i])
+            dst[i] = plain[i]
         }
-        UnsafeRawBuffer.store<u8>(ptr, at: count as u64, 0)
+        dst[count] = 0
         ConstantTime.wipe(&plain)
         ptr
     }
@@ -64,7 +73,7 @@ pub linear struct DecodedSecret {
         if self.buffer == 0 || index >= self.byteLength {
             return 0
         }
-        unsafe { UnsafeRawBuffer.load<u8>(self.buffer, at: index as u64) }
+        unsafe { (self.buffer as *u8)[index as usize] }
     }
 
     /// Raw NUL-terminated C-string address for FFI / ObjC runtime lookup (`effects unsafe`).
@@ -75,7 +84,7 @@ pub linear struct DecodedSecret {
         if self.buffer != 0 {
             let total: usize = self.byteLength +% 1
             var view: Span<u8> = unsafe {
-                UnsafeRawBuffer.makeSpan<u8>(UnsafeRawBuffer.u64ToPointer(self.buffer), total as u64)
+                UnsafeRawBuffer.makeSpan<u8>(self.buffer as Str, total as u64)
             }
             ConstantTime.wipe(&view)
             unsafe { UnsafeRawBuffer.free(self.buffer) }

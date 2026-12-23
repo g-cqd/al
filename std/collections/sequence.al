@@ -6,6 +6,12 @@
 /// and `RandomAccessCollection`. Custom types conforming to `Sequence`, `Collection`, or `SpanIterable`
 /// automatically work with `for elem in coll`, subscript indexing `coll[i]`, slicing `coll[lo..hi]`,
 /// and partial iterable decomposition `let [first, ...remaining] = coll`.
+///
+/// ```al
+/// let seq = CountSequence(limitValue: 4)
+/// var it: CountIterator = seq.makeIterator()
+/// expect((it.next() ?? 99) == 0 && (it.next() ?? 99) == 1)
+/// ```
 proven mod al.std.collections.sequence
 
 /// Stateful single-pass cursor yielding elements of a `Sequence` until `next()` returns `nil`.

@@ -1,4 +1,12 @@
 /// RFC 5869 HKDF-SHA256 & RFC 8446 / RFC 9001 TLS 1.3 / QUIC `HKDF-Expand-Label` (`proven`, zero heap).
+///
+/// ```al
+/// var prk = Span<u8>(stack: 32)
+/// var okm = Span<u8>(stack: 32)
+/// HKDFSHA256.extract(b"salt", saltLength: 4, b"ikm", ikmLength: 3, &prk)
+/// HKDFSHA256.expand(prk, pseudorandomKeyLength: 32, b"info", infoLength: 4, &okm, outputLength: 32)
+/// expect(prk[0] != 0 || okm[0] != 0)
+/// ```
 proven mod al.std.crypto.hkdf
 
 use al.std.crypto.constant_time

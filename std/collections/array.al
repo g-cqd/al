@@ -3,6 +3,14 @@
 /// Supports zero-allocation lazy construction via `let a = [u8]()`, literal initialization
 /// `var nums: [u64] = [10, 20, 30]`, `for x in nums`, subscript read/write `nums[i]` / `nums[i] = v`,
 /// automatic geometric growth via `realloc`, and automatic RAII linear cleanup at scope exit.
+///
+/// ```al
+/// var nums = Array<u64>()
+/// nums.append(10)
+/// nums.append(32)
+/// expect(nums.count() == 2 && nums[0] +% nums[1] == 42)
+/// nums.release()
+/// ```
 proven mod al.std.collections.array
 
 use al.std.collections.sequence
@@ -148,7 +156,7 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
     spec { effects unsafe } {
         let stride: u64 = UnsafeRawBuffer.stride<T>()
         let byteLen: u64 = (self.elementCount as u64) *% stride
-        UnsafeRawBuffer.makeSpan<u8>(UnsafeRawBuffer.u64ToPointer(self.dataPtr), byteLen)
+        UnsafeRawBuffer.makeSpan<u8>(self.dataPtr as Str, byteLen)
     }
 
     /// Consumes this linear `Array<T>` and frees its backing heap buffer.
@@ -166,7 +174,7 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
             if stride > 0 && (self.elementCapacity as u64) <= (0x3FFF_FFFF_FFFF_FFFF / stride) {
                 let totalBytes: u64 = (self.elementCapacity as u64) * stride
                 var raw: Span<u8> = unsafe {
-                    UnsafeRawBuffer.makeSpan<u8>(UnsafeRawBuffer.u64ToPointer(self.dataPtr), totalBytes)
+                    UnsafeRawBuffer.makeSpan<u8>(self.dataPtr as Str, totalBytes)
                 }
                 ConstantTime.wipe(&raw)
             }

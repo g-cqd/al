@@ -1,4 +1,10 @@
 /// RFC 7541 Appendix A 61-Entry Static Header Table (`proven`, `no_alloc`, `no_recursion`).
+///
+/// ```al
+/// var out = Span<u8>(stack: 32)
+/// let r: HPACKHuffmanResult = HPACKStaticTable.writeName(2, &out, at: 0)
+/// expect(r.ok && r.written == 7 && out[0] == ':')
+/// ```
 proven mod al.std.http.h2.hpack_static
 
 use al.std.http.h2.hpack_huffman

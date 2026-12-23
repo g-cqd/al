@@ -1,5 +1,13 @@
 /// Time-based async operators (`AsyncDebounce`, `AsyncThrottle`) and bounded `AsyncChannel` with
 /// linear cancel-drain safety (`proven mod`, zero heap, deterministic `VirtualTestClock` testing).
+///
+/// ```al
+/// var clk = VirtualTestClock(startNs: 0)
+/// var th = AsyncThrottle(intervalNs: 100)
+/// expect(th.offer(1, clk).isReady())
+/// clk.advance(byNs: 50)
+/// expect(th.offer(2, clk).isPending())
+/// ```
 proven mod al.std.concurrency.async.time_channel
 
 use al.std.collections.ring

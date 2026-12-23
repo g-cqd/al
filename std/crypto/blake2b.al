@@ -1,4 +1,10 @@
 /// Pure-`al` RFC 7693 BLAKE2b cryptographic hash function (`Blake2b.hash`) verified against official RFC test vectors.
+///
+/// ```al
+/// var digest = Span<u8>(stack: 64)
+/// Blake2b.hash(b"abc", count: 3, &digest, digestLength: 64)
+/// expect(digest[0] == 0xba && digest[1] == 0x80 && digest[63] == 0x23)
+/// ```
 proven mod al.std.crypto.blake2b
 
 use al.std.crypto.constant_time

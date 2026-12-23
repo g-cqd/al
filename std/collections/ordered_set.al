@@ -2,6 +2,13 @@
 ///
 /// Combines a contiguous dense `Array<T>` for cache-friendly ordered iteration and `O(1)` random-access
 /// indexing with a NEON SwissTable `Dictionary<T, usize>` for `O(1)` expected membership and `indexOf`.
+///
+/// ```al
+/// var os = OrderedSet<u64>()
+/// expect(os.append(30) && os.append(10) && !os.append(30))
+/// expect(os.count() == 2 && os[0] == 30 && os[1] == 10)
+/// os.release()
+/// ```
 proven mod al.std.collections.ordered_set
 
 use al.std.collections.array

@@ -1,3 +1,10 @@
+/// FIPS 180-4 SHA-256 cryptographic hash (`proven`, zero heap).
+///
+/// ```al
+/// var digest = Span<u8>(stack: 32)
+/// SHA256.hash(b"abc", len: 3, &digest)
+/// expect(digest[0] == 0xba && digest[1] == 0x78 && digest[31] == 0xad)
+/// ```
 proven mod al.std.crypto.sha256
 
 use al.std.crypto.constant_time
@@ -433,8 +440,9 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
         var msg = Span<u8>(capacity: 56)
         // "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
         let s: Str = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
+        let sp: *u8 = s
         for i in 0..56 {
-            msg[i] = unsafe { UnsafeRawBuffer.stringByte(s, at: i) }
+            msg[i] = sp[i]
         }
         var digest = Span<u8>(capacity: 32)
         SHA256.hash(msg, len: 56, &digest)

@@ -1,4 +1,14 @@
 /// RFC 7541 Dynamic Table Arena & String/Field Helpers (`proven`, `no_alloc`, `no_recursion`).
+///
+/// ```al
+/// var wire = Span<u8>(stack: 4)
+/// wire[0] = 2
+/// wire[1] = 'o'
+/// wire[2] = 'k'
+/// var out = Span<u8>(stack: 16)
+/// let r: HPACKStringResult = HPACKStore.decodeString(wire, at: 0, limit: 3, &out, at: 0)
+/// expect(r.ok && r.written == 2 && out[0] == 'o' && out[1] == 'k')
+/// ```
 proven mod al.std.http.h2.hpack_store
 
 use al.std.collections.ring

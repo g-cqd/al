@@ -1,5 +1,13 @@
 /// Apple Silicon M1/M2 GoFetch DMP-Safe Tagged-Half Secret Storage (`std/crypto/dmp_slot.al`).
 ///
+/// ```al
+/// var backing = Span<u64>(stack: 2)
+/// DmpSecretSlot.storeWord(0xDEAD_BEEF_CAFE_BABE, &backing, at: 0)
+/// expect(DmpSecretSlot.isCanonicalVaFree(backing, wordCount: 1))
+/// expect(DmpSecretSlot.loadWord(from: backing, at: 0) == 0xDEAD_BEEF_CAFE_BABE)
+/// DmpSecretSlot.wipe(&backing)
+/// ```
+///
 /// Closes `AL-SEC-01`:
 /// Stores every 64-bit secret word as two non-canonical 64-bit tagged slots
 /// (`0x5555_0000_0000_0000 | lo32` and `0x5555_0000_0000_0000 | hi32`) so `0/128` bits in L1D

@@ -1,6 +1,11 @@
 /// RFC 9113 HTTP/2 Stream Multiplexing Table, Per-Stream Flow Control & RFC 9218 Extensible Priority
 /// Scheduler (`proven`, zero heap, `no_alloc`, `no_recursion`).
 ///
+/// ```al
+/// let tbl = HTTP2StreamTable(capacity: 16, maxConcurrent: 8)
+/// expect(tbl.capacity == 16 && tbl.maxConcurrent == 8)
+/// ```
+///
 /// Manages fixed-capacity concurrent streams per HTTP/2 connection with:
 /// - Strict RFC 9113 §5.1 stream state transition table (`idle -> open -> halfClosedRemote -> closed`,
 ///   `halfClosedLocal -> closed`, rejecting frames on `idle` or `closed` streams).

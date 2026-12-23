@@ -1,5 +1,10 @@
 /// RFC 7541 §6 Complete HPACK Header Block Decoder (`proven`, `no_alloc`, `no_recursion`).
 ///
+/// ```al
+/// let lim = HPACKDecodeLimits(wireLength: 64, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0)
+/// expect(lim.protocolMaxTableSize == 4096 && lim.wireLength == 64)
+/// ```
+///
 /// Supports Indexed (`§6.1`), Literal Incremental/Without/Never (`§6.2`), and Dynamic Table Size Updates
 /// (`§6.3`, strictly at block start & `<= protocolMaxTableSize`), with anti-HPACK-bomb `maxHeaderListSize`.
 proven mod al.std.http.h2.hpack_codec

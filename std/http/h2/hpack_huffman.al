@@ -1,5 +1,11 @@
 /// RFC 7541 Appendix B Canonical Huffman Codec (`proven`, `no_alloc`, `no_recursion`).
 ///
+/// ```al
+/// var enc = Span<u8>(stack: 32)
+/// let r: HPACKHuffmanResult = HPACKHuffman.encode(b"www.example.com", at: 0, length: 15, &enc, at: 0)
+/// expect(r.ok && r.written == 12)
+/// ```
+///
 /// Full 256-symbol + EOS (256) RFC 7541 Appendix B encoder & decoder with strict RFC 7541 §5.2
 /// validation (EOS rejection, non-1-bit padding rejection, overlong `>= 8`-bit padding rejection).
 proven mod al.std.http.h2.hpack_huffman

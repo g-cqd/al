@@ -3,6 +3,15 @@
 /// - `HeapMath`: formally verified 4-ary & binary min-max index arithmetic (`no_alloc`, `no_recursion`).
 /// - `MinHeap`: 4-ary heap (`parent = (i - 1) >> 2`, `firstChild = (i << 2) + 1`) cutting L1/L2 cache misses ~2×.
 /// - `MinMaxHeap`: single flat array supporting `O(1)` `min()` AND `O(1)` `max()`, plus `O(log n)` `popMin()`/`popMax()`.
+///
+/// ```al
+/// var h = MinHeap()
+/// h.insert(30)
+/// h.insert(10)
+/// h.insert(20)
+/// expect(h.popMinOr(0) == 10 && h.peekOr(0) == 20)
+/// h.release()
+/// ```
 proven mod al.std.collections.heap
 
 use al.std.collections.array

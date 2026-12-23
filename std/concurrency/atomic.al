@@ -1,4 +1,9 @@
 /// Hardware atomic primitives (`Atomic<T>`) lowering to ARM64 LSE (`LDAR`/`STLR`/`LDADDAL`/`CASAL`) and ABA-safe CAS packing.
+///
+/// ```al
+/// let packed: u32 = Atomic<u32>.packABA(7, index: 42)
+/// expect(Atomic<u32>.unpackABAGeneration(packed) == 7 && Atomic<u32>.unpackABAIndex(packed) == 42)
+/// ```
 proven mod al.std.concurrency.atomic
 
 /// C++20 / Rust / ARM64 LSE memory ordering semantics for `Atomic<T>`.

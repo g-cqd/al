@@ -1,3 +1,10 @@
+/// NIST FIPS 203 ML-KEM constant-time modular ring arithmetic (`Z_3329`, `proven`, zero heap).
+///
+/// ```al
+/// expect(MLKEM.modulusQ() == 3329 && MLKEM.ringDegree() == 256)
+/// expect(MLKEM.addModuloQ(3320, 20) == 11)
+/// expect(MLKEM.multiplyModuloQ(100, 40) == 671)
+/// ```
 proven mod al.std.crypto.ml_kem
 
 /// NIST FIPS 203 ML-KEM (Post-Quantum Kyber) constant-time modular ring arithmetic (`Z_q`, `q = 3329`,

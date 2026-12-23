@@ -2,6 +2,14 @@
 ///
 /// Order `B = 8` (`MAX_KEYS = 15`, `15 × 8 B keys + 8 B header = 128 B` — exact 1 Apple M-series cache line
 /// per key array) stored in flat arena-allocated arrays (zero per-node malloc fragmentation) with RAII cleanup.
+///
+/// ```al
+/// var map = BTreeMap()
+/// map.set(20, 200)
+/// map.set(5, 50)
+/// expect(map.minKeyOr(0) == 5 && map.getOr(20, fallback: 0) == 200)
+/// map.release()
+/// ```
 proven mod al.std.collections.btree
 
 use al.std.collections.array

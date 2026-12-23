@@ -2,6 +2,13 @@
 ///
 /// Stores ONLY `[ctrl (N+16) | pad | keys]` with ZERO wasted value array — 16-way SIMD probing,
 /// `DELETED` (`0xFE`) tombstone reuse, OS-CSPRNG keyed SipHash-1-3 (`Hashable`), and linear RAII cleanup.
+///
+/// ```al
+/// var s = Set<u64>()
+/// expect(s.insert(10) && s.insert(20) && !s.insert(10))
+/// expect(s.count() == 2 && s.contains(20))
+/// s.release()
+/// ```
 proven mod al.std.collections.set
 
 use al.std.collections.swiss_layout
@@ -42,8 +49,11 @@ pub linear struct Set<T>: Releasable {
             return 0
         }
         let words = (ctrlBytes / 8) as usize
-        for w in 0..words {
-            unsafe { UnsafeRawBuffer.store<u64>(base, at: w as u64, 0x8080_8080_8080_8080) }
+        unsafe {
+            var cw: *u64 = base
+            for w in 0..words {
+                cw[w] = 0x8080_8080_8080_8080
+            }
         }
         base
     }
@@ -104,7 +114,7 @@ pub linear struct Set<T>: Releasable {
         self.entryCount = 0
         self.tombstoneCount = 0
         for i in 0..oldCount {
-            let tag: u8 = unsafe { UnsafeRawBuffer.load<u8>(oldCtrl, at: i as u64) }
+            let tag: u8 = unsafe { (oldCtrl as *u8)[i] }
             if (tag & 0x80) == 0 {
                 let k: T = unsafe { UnsafeRawBuffer.load<T>(oldKeys, at: i as u64) }
                 let _ins: bool = self.insert(k)
@@ -229,7 +239,7 @@ pub linear struct Set<T>: Releasable {
         }
         let buckets: usize = self.bucketMask +% 1
         for i in 0..buckets {
-            let tag: u8 = unsafe { UnsafeRawBuffer.load<u8>(self.ctrlPtr, at: i as u64) }
+            let tag: u8 = unsafe { (self.ctrlPtr as *u8)[i] }
             if (tag & 0x80) == 0 {
                 let k: T = unsafe { UnsafeRawBuffer.load<T>(self.keysPtr, at: i as u64) }
                 if !other.contains(k) {
@@ -247,7 +257,7 @@ pub linear struct Set<T>: Releasable {
         }
         let buckets: usize = self.bucketMask +% 1
         for i in 0..buckets {
-            let tag: u8 = unsafe { UnsafeRawBuffer.load<u8>(self.ctrlPtr, at: i as u64) }
+            let tag: u8 = unsafe { (self.ctrlPtr as *u8)[i] }
             if (tag & 0x80) == 0 {
                 let k: T = unsafe { UnsafeRawBuffer.load<T>(self.keysPtr, at: i as u64) }
                 if other.contains(k) {
@@ -263,8 +273,11 @@ pub linear struct Set<T>: Releasable {
     spec { ensures self.entryCount == 0 } {
         if self.ctrlPtr != 0 {
             let words = (SwissLayout.align16((self.bucketMask +% 17) as u64) / 8) as usize
-            for w in 0..words {
-                unsafe { UnsafeRawBuffer.store<u64>(self.ctrlPtr, at: w as u64, 0x8080_8080_8080_8080) }
+            unsafe {
+                var cw: *u64 = self.ctrlPtr
+                for w in 0..words {
+                    cw[w] = 0x8080_8080_8080_8080
+                }
             }
         }
         self.entryCount = 0

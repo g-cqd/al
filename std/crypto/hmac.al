@@ -1,3 +1,10 @@
+/// FIPS 198-1 / RFC 2104 HMAC-SHA256 keyed message authentication code (`proven`, zero heap).
+///
+/// ```al
+/// var tag = Span<u8>(stack: 32)
+/// HMACSHA256.mac(b"key", keyLength: 3, b"msg", messageLength: 3, &tag)
+/// expect(HMACSHA256.verify(b"key", keyLength: 3, b"msg", messageLength: 3, tag))
+/// ```
 proven mod al.std.crypto.hmac
 
 use al.std.crypto.constant_time

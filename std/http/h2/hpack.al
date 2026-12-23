@@ -1,5 +1,12 @@
 /// RFC 7541 HPACK prefix-integer codec & `FormalSAT`-proven ring-buffer dynamic table (`proven`, zero heap).
 ///
+/// ```al
+/// var buf = Span<u8>(stack: 8)
+/// let n: usize = HPACK.encodeInteger(&buf, at: 0, prefixByte: 0, prefixBits: 5, value: 1337)
+/// let r: HPACKIntegerResult = HPACK.decodeInteger(buf, at: 0, limit: n, prefixBits: 5)
+/// expect(r.ok && r.value == 1337)
+/// ```
+///
 /// Static table (RFC 7541 Appendix A hot entries) + power-of-2 ring-buffer dynamic table with
 /// machine-checked eviction bounds (`used_bytes <= max_size`), zero heap allocation, zero recursion.
 proven mod al.std.http.h2.hpack

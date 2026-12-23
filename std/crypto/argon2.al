@@ -1,4 +1,9 @@
 /// Timing-safe NEON+SHA3 RFC 9106 Argon2 (`Argon2d`, `Argon2i`, `Argon2id`) password KDF under hardware `PSTATE.DIT` + `mmap`/`munmap` + volatile wipe.
+///
+/// ```al
+/// expect(Argon2.validParameters(memoryKib: 64, passes: 3, lanes: 4, tagLength: 32))
+/// expect(Argon2.laneLength(memoryKib: 64, lanes: 4) == 16)
+/// ```
 proven mod al.std.crypto.argon2
 
 use al.std.crypto.blake2b

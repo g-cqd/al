@@ -1,5 +1,11 @@
 /// Lock-free Chase-Lev Work-Stealing Deque (`ChaseLevDeque`) with C11/LLVM `seq_cst` & Atomic Ring Slots.
 ///
+/// ```al
+/// expect(ChaseLevDeque.slotIndex(cursor: 19, capacity: 16) == 3)
+/// expect(ChaseLevDeque.available(top: 4, bottom: 10) == 6)
+/// expect(ChaseLevDeque.canPush(top: 4, bottom: 10, capacity: 16))
+/// ```
+///
 /// Implements the exact Le, Pop, Cohen & Zappa Nardelli (PPoPP 2013) C11/ARM64 Chase-Lev deque:
 /// - **Atomic ring slot accesses:** `UnsafeRawBuffer.atomic_store_u64` / `UnsafeRawBuffer.atomic_load_u64` (`monotonic`, align 8)
 ///   eliminate C11/LLVM data-race UB when a preempted thief speculatively reads `ring[top & mask]` while

@@ -1,4 +1,9 @@
 /// SipHash keyed hashing (Aumasson & Bernstein, INDOCRYPT 2012): SipHash-1-3 for hash tables, SipHash-2-4 as a PRF.
+///
+/// ```al
+/// let h1: u64 = SipHash.hash24(k0: 0x0706_0504_0302_0100, k1: 0x0F0E_0D0C_0B0A_0908, b"", len: 0)
+/// expect(h1 == 0x726F_DB47_DD0E_0E31)
+/// ```
 proven mod al.std.crypto.siphash
 
 /// The four 64-bit SipHash lanes.

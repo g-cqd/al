@@ -1,5 +1,10 @@
 /// Hardware mutual exclusion (`Mutex`), counting OS semaphores (`Semaphore`), cyclic barriers (`Barrier`),
 /// linear lock tokens (`Lock`, `ReadLock`, `WriteLock`, `Permit`), and deterministic lock testing (`LockSpy`).
+///
+/// ```al
+/// expect(LockSpy.canAcquire(held: 1, next: 2))
+/// expect(!LockSpy.canAcquire(held: 2, next: 1))
+/// ```
 proven mod al.std.concurrency.sync
 
 /// Direct POSIX scheduler yield & Darwin libdispatch semaphore syscalls (`libSystem.B.dylib`, zero Swift bridge).

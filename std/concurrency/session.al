@@ -1,4 +1,11 @@
 /// Unbounded session-typed actor state machines (`ConnectionSession`, `TaskLifecycleSession`) proven by `AemiFormal.Symbolic` IC3/PDR.
+///
+/// ```al
+/// let okVal: Outcome = .ok(42)
+/// let emptyVal: Outcome = .empty
+/// expect(Outcome.unwrapOr(okVal, fallback: 0) == 42)
+/// expect(Outcome.unwrapOr(emptyVal, fallback: 99) == 99)
+/// ```
 proven mod al.std.concurrency.session
 
 /// Formally verified actor session state machine (`AemiFormal.Symbolic` IC3/PDR).

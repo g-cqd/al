@@ -2,6 +2,13 @@
 ///
 /// Implements the Curve25519 Montgomery ladder over `GF(2^255 - 19)` (`al.std.crypto.curve25519_field.Field25519`),
 /// Fermat inversion `z^(p-2)`, RFC 7748 scalar clamping, and low-order all-zero rejection (`RFC 7748 §6.1`).
+///
+/// ```al
+/// var sk = Span<u8>(stack: 32)
+/// var pk = Span<u8>(stack: 32)
+/// sk[0] = 0x77
+/// expect(X25519.publicKey(sk, &pk))
+/// ```
 proven mod al.std.crypto.x25519
 
 use al.std.crypto.constant_time

@@ -1,5 +1,12 @@
 /// Non-blocking 3-state `Poll` + `WaitInterest` async reactor protocol & deterministic `VirtualTestClock` (`proven`).
 ///
+/// ```al
+/// var clk = VirtualTestClock(startNs: 100)
+/// clk.advance(byNs: 50)
+/// let pv = PollValue.ready(42)
+/// expect(clk.nowNs() == 150 && pv.isReady() && pv.value == 42)
+/// ```
+///
 /// Foundation for `std/concurrency/async`:
 /// - `PollValue`: non-blocking `ready(v)` / `pending(WaitInterest)` / `done` / `cancelled` (never blocks threads).
 /// - `VirtualTestClock`: deterministic virtual nanosecond clock (`no_alloc`, `no_recursion`, zero wall-clock flakes).

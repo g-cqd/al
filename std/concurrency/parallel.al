@@ -1,4 +1,10 @@
 /// Data-parallel work partitioning, cache-line alignment (`64B`), and bounded worker scaling (`Parallel`).
+///
+/// ```al
+/// expect(Parallel.cachelineBytes() == 128)
+/// expect(Parallel.alignCacheline(65) == 128)
+/// expect(Parallel.clampWorkers(16, maximumWorkers: 8) == 8)
+/// ```
 proven mod al.std.concurrency.parallel
 
 /// Apple Silicon cache-line-aligned parallel work partitioning (`Parallel`)

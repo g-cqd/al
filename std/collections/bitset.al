@@ -2,6 +2,13 @@
 ///
 /// Uses `Bits.popcount64` (ARM64 `cnt` / x86 `popcnt`) and `Bits.trailingZeros64` (`rbit+clz` / `tzcnt`)
 /// for single-cycle set cardinality, `firstSetBit`/`nextSetBit` iteration, and word-parallel set algebra.
+///
+/// ```al
+/// var s = BitSet256()
+/// s.insert(5)
+/// s.insert(130)
+/// expect(s.count() == 2 && s.contains(5) && s.nextSetBit(from: 6) == 130)
+/// ```
 proven mod al.std.collections.bitset
 
 use al.std.core.ops

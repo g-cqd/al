@@ -1,4 +1,9 @@
 /// Structured concurrency tasks (`Task`), parallel POSIX worker pools (`TaskGroup`), and global `MainActor`.
+///
+/// ```al
+/// expect(MainActor.executorTag() == 1)
+/// expect(Task<u64>.start(0) == 1 && Task<u64>.cancel(1) == 3)
+/// ```
 proven mod al.std.concurrency.task
 
 use al.std.concurrency.atomic

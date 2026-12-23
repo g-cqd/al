@@ -1,4 +1,10 @@
 /// Shared SwissTable layout, alignment, control-byte, and OS-CSPRNG seed helpers for `Dictionary<K, V>`.
+///
+/// ```al
+/// expect(SwissLayout.align16(17) == 32)
+/// expect(SwissLayout.computeBucketCount(20) == 32)
+/// expect((SwissLayout.h2Tag(0x1234_5678_9ABC_DEF0) & 0x80) == 0)
+/// ```
 proven mod al.std.collections.swiss_layout
 
 use al.std.crypto.csprng
@@ -50,9 +56,10 @@ pub struct SwissLayout: Sendable {
         if cp == 0 {
             return
         }
-        UnsafeRawBuffer.store<u8>(cp, at: slot as u64, tag)
+        var p: *u8 = cp
+        p[slot] = tag
         if slot < 16 {
-            UnsafeRawBuffer.store<u8>(cp, at: (slot +% bucketCount) as u64, tag)
+            p[slot +% bucketCount] = tag
         }
     }
 

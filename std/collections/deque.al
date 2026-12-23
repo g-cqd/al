@@ -3,6 +3,14 @@
 /// Provides amortized `O(1)` `pushFront`, `pushBack`, `popFront`, `popBack`, and `O(1)`
 /// random-access indexing (`deque[i]`) using branch-free power-of-2 bitmasking (`RingMath`)
 /// with automatic geometric growth and RAII linear cleanup (`Releasable`).
+///
+/// ```al
+/// var dq = Deque<u64>()
+/// dq.pushBack(20)
+/// dq.pushFront(10)
+/// expect(dq.count() == 2 && dq.popFrontOr(0) == 10 && dq.popBackOr(0) == 20)
+/// dq.release()
+/// ```
 proven mod al.std.collections.deque
 
 use al.std.collections.ring

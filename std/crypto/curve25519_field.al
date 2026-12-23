@@ -1,6 +1,16 @@
 /// Constant-time `GF(2^255 - 19)` 5 × 51-bit limb field arithmetic (`proven`, `constant_time`, `no_alloc`, `no_recursion`).
 ///
 /// Shared prime-field backend for `al.std.crypto.x25519` (RFC 7748 Curve25519 / X25519).
+///
+/// ```al
+/// var a = Span<u64>(stack: 5)
+/// var b = Span<u64>(stack: 5)
+/// var c = Span<u64>(stack: 5)
+/// a[0] = 19
+/// b[0] = 23
+/// Field25519.add(a, b, &c)
+/// expect(c[0] == 42)
+/// ```
 proven mod al.std.crypto.curve25519_field
 
 use al.std.crypto.constant_time

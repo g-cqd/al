@@ -1,4 +1,9 @@
 /// OS hardware CPU topology queries (`sysconf`) and Chase-Lev work-stealing deque arithmetic.
+///
+/// ```al
+/// expect(Thread.onlineCPUs() >= 1)
+/// expect(WorkStealingDeque<u64>.slot(17, cap: 16) == 1)
+/// ```
 proven mod al.std.concurrency.thread
 
 /// POSIX `sysconf(3)` (`_SC_NPROCESSORS_ONLN = 58` on macOS / Apple Silicon).

@@ -1,5 +1,12 @@
 /// Verified constant-time RFC 8439 Poly1305 MAC & ChaCha20-Poly1305 AEAD (`Poly1305`, `ChaCha20Poly1305`).
 ///
+/// ```al
+/// var key = Span<u8>(stack: 32)
+/// var tag = Span<u8>(stack: 16)
+/// Poly1305.mac(key, b"al", len: 2, &tag)
+/// expect(Poly1305.tagBytes() == 16 && Poly1305.keyBytes() == 32)
+/// ```
+///
 /// SOTA Radix-2^44 (3-limb `44 + 44 + 42 = 130` bit, Moon `poly1305-donna-64` / Bernstein) constant-time
 /// arithmetic modulo `2^130 - 5` using native 64x64->128 `u128` products (9 multiplies/block vs 25 in
 /// radix-2^26) and direct `Simd2<u64>.load` 16-byte loads with zero byte-copy loop, zero heap allocation,

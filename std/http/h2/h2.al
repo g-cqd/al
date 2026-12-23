@@ -1,5 +1,13 @@
 /// RFC 9113 HTTP/2 IC3-verified stream session, 9-byte frame codec & `FormalSAT` flow control (`proven`).
 ///
+/// ```al
+/// var buf = Span<u8>(stack: 16)
+/// let hdr = HTTP2FrameHeader(length: 12, frameType: 0, flags: 1, streamIdentifier: 3)
+/// HTTP2Codec.encodeHeader(&buf, at: 0, hdr: hdr)
+/// let dec: HTTP2FrameHeader = HTTP2Codec.decodeHeader(buf, at: 0)
+/// expect(dec.length == 12 && dec.flags == 1 && dec.streamIdentifier == 3)
+/// ```
+///
 /// Replaces external Python/Z3/fcheck state-machine harnesses with compiler-native `session` IC3
 /// unbounded verification (`forbid protocol_violation`) + `FormalSAT` window overflow proofs.
 proven mod al.std.http.h2.h2

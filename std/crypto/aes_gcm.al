@@ -1,5 +1,15 @@
 /// NIST FIPS 197 AES-128 (Hardware ARMv8.2-A `aese`/`aesmc` + Zero-Table CT Fallback)
 /// & NIST SP 800-38D AES-128-GCM Authenticated Encryption (`proven`, `constant_time`, zero heap).
+///
+/// ```al
+/// var key = Span<u8>(stack: 16)
+/// var rk = Span<u8>(stack: 176)
+/// var blk = Span<u8>(stack: 16)
+/// var out = Span<u8>(stack: 16)
+/// AES128GCM.expandKey(key, &rk)
+/// AES128GCM.encryptBlock(rk, blk, &out)
+/// expect(out[0] == 0x66 && out[1] == 0xe9 && out[15] == 0x2e)
+/// ```
 proven mod al.std.crypto.aes_gcm
 
 use al.std.crypto.constant_time
@@ -481,10 +491,5 @@ test "AES128GCM matches NIST SP 800-38D Test Cases 1 & 2 and rejects tampered ci
     ptOut[0] = 0xAA
     let tamperRejected: bool = !AES128GCM.open(key, iv, empty, aadLen: 0, ct, ctLen: 16, tag, &ptOut) && ptOut[0] == 0
 
-    expect(tc1Ok)
-    expect(tc2CtOk)
-    expect(tc2TagOk)
-    expect(openOk)
-    expect(ptZero)
-    expect(tamperRejected)
+    expect(tc1Ok && tc2CtOk && tc2TagOk && openOk && ptZero && tamperRejected)
 }

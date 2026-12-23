@@ -1,5 +1,10 @@
 /// NIST FIPS 203 Signed 16-Bit Montgomery NTT & Branchless FO Implicit Rejection (`std/crypto/ml_kem_ntt16.al`).
 ///
+/// ```al
+/// expect(MLKEMNtt16.toCanonical(-1) == 3328)
+/// expect(MLKEMNtt16.compress1(1665) == 1 && MLKEMNtt16.compress1(0) == 0)
+/// ```
+///
 /// Closes `AL-SEC-46` and `AL-SEC-47`:
 /// - Uses signed 16-bit Montgomery representation (`q = 3329`, `R = 2^16`, `QINV = -3327`) packed
 ///   2-per-`u32` (`Span<u32>` of 128 words = 512 bytes total — 2x denser than `u32[256]`) with
