@@ -102,7 +102,7 @@ strict = false
 - Document struct/actor fields, enum cases, and protocol requirements with `///` directly above each member — `al doc` attaches member summaries to the owning type's member table without inheriting type docs.
 - Use structured tags where helpful: `@param name description`, `@returns description`, `@throws ErrorType description`, `@see QualifiedName`, `@note ...`, and `@warning ...`.
 - Cross-link types, methods, constants, fields, and enum cases with **`[[Symbol]]`** (e.g. `[[CheckedMath.divide]]` or `[[MathError.divisionByZero]]`).
-- Embed clear, self-contained ` ```al ` examples inside `///` comments (` ```al no-run ` for I/O or non-deterministic snippets, ` ```al ignore ` for pseudocode). *(Automatic execution of ` ```al ` blocks in `al test` and broken `[[Symbol]]` checks in `al doc --check` are tracked in [`IMPLEMENTATION_GAPS.md`](IMPLEMENTATION_GAPS.md).)*
+- Embed clear, self-contained ` ```al ` examples inside `///` comments (` ```al no-run ` for I/O or non-deterministic snippets, ` ```al verify-fail ` for intentional verification rejections, ` ```al ignore ` for pseudocode). Every runnable block is checked by `al doc --verify`, `al doc --check`, and `al test --doc`, and Markdown tutorials can stay synced with compiled `.al` files via `<!-- al:snippet path.al#region -->` + `al doc --sync` / `al doc --sync-check`.
 - **`TODO` / `FIXME`** comments emit a `todo_comment` warning so unfinished work is never silently forgotten.
 
 ---
@@ -134,12 +134,15 @@ strict = false
 ```al
 // style:ignore:file -- generated lookup table
 
-// style:ignore:next -- hand-aligned byte matrix
-let lut: Span<u8> = [0x00, 0x01,   0x02, 0x03]
+pub fun directiveExamples() -> u32 {
+    // style:ignore:next -- hand-aligned byte matrix
+    let lut: Span<u8> = [0x00, 0x01,   0x02, 0x03]
 
-// style:disable lint line_length, todo_comment -- RFC 8439 test vector
-let vec: Str = "0123456789abcdef..." // TODO: move to fixture
-// style:enable lint line_length, todo_comment
+    // style:disable lint line_length, todo_comment -- RFC 8439 test vector
+    let _vec: Str = "0123456789abcdef..." // TODO: move to fixture
+    // style:enable lint line_length, todo_comment
 
-let raw: u32 = 42; // style:disable:this lint redundant_semicolon -- legacy macro test
+    let raw: u32 = 42 // style:disable:this lint redundant_semicolon -- legacy macro test
+    raw +% (lut[0] as u32)
+}
 ```

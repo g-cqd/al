@@ -11,6 +11,7 @@ Control flow in `al` is expression-oriented, statically bounded for verification
 
 `if` / `else` works as both a statement and an expression, and ternary `cond ? a : b` is available for concise selections:
 
+<!-- al:snippet docs/snippets/book_04_control.al#conditionals -->
 ```al
 pub fun classify(_ score: u32) -> u32 {
     if score >= 90 {
@@ -29,6 +30,7 @@ pub fun maxU32(_ a: u32, _ b: u32) -> u32 {
 
 Use `guard ... else { ... }` for early-exit preconditions that keep the happy path flat:
 
+<!-- al:snippet docs/snippets/book_04_control.al#guard_early -->
 ```al
 pub fun firstNonZero(_ xs: Span<u32>) -> u32 {
     guard xs.count > 0 else { return 0 }
@@ -40,6 +42,7 @@ pub fun firstNonZero(_ xs: Span<u32>) -> u32 {
 
 `switch` enforces exhaustiveness over enums and supports `default` for integer/open domains:
 
+<!-- al:snippet docs/snippets/book_04_control.al#switch_enum -->
 ```al
 pub enum LogLevel {
     case debug
@@ -64,6 +67,7 @@ pub fun severityCode(_ level: LogLevel) -> u32 {
 
 Adding `limit N` bounds loop iteration count explicitly, preventing unbounded loops in parsers and network handlers:
 
+<!-- al:snippet docs/snippets/book_04_control.al#bounded_loop -->
 ```al
 pub fun findByte(_ data: Span<u8>, target: u8) -> usize {
     var idx: usize = 0
@@ -84,15 +88,16 @@ Use `break` and `continue` to exit or advance loops cleanly. The ownership check
 - Omit `-> void` on functions with no return value.
 - Structs and actors define constructors with `pub init(...)` returning `Self(...)`.
 
+<!-- al:snippet docs/snippets/book_04_control.al#rect_init -->
 ```al
 pub struct Rect {
-    pub let x: f32
-    pub let y: f32
     pub let width: f32
     pub let height: f32
+    pub let x: f32
+    pub let y: f32
 
-    pub init(x: f32 = 0.0, y: f32 = 0.0, width: f32, height: f32) {
-        Self(x: x, y: y, width: width, height: height)
+    pub init(width: f32, height: f32, x: f32 = 0.0, y: f32 = 0.0) {
+        Self(width: width, height: height, x: x, y: y)
     }
 
     pub fun area() -> f32 {
@@ -107,6 +112,7 @@ pub struct Rect {
 
 1. **Standard `defer { ... }`** — runs on every exit (and can `await` inside `async` functions!):
 
+<!-- al:snippet docs/snippets/book_04_control.al#defer_buffer -->
 ```al
 pub fun processBuffer(bytes: usize) spec { effects unsafe } {
     let raw: u64 = UnsafeRawBuffer.alloc(bytes: bytes)
@@ -118,7 +124,12 @@ pub fun processBuffer(bytes: usize) spec { effects unsafe } {
 
 2. **Error-only `defer(on_error) { ... }` and error-inspecting `defer { err in ... }`** — execute rollback logic only when the enclosing throwing scope exits via `throw` (with `defer { err in ... }` binding the exact thrown error value):
 
+<!-- al:snippet docs/snippets/book_04_control.al#defer_on_error -->
 ```al
+pub enum StepError {
+    case aborted
+}
+
 pub fun commitStep(_ shouldFail: bool, log: inout Span<u32>) throws(StepError) {
     defer { log[0] = 1 }            // Runs on every exit
     defer(on_error) { log[1] = 1 }  // Runs ONLY when throwing

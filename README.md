@@ -7,6 +7,7 @@
 
 **A compiled, 100% self-hosted systems programming language** targeting ARM64, x86-64, and WebAssembly via LLVM 23 — combining deterministic value ownership, linear types, built-in SAT/RUP formal verification, post-RA constant-time binary certification, explicit hardware SIMD, and an integrated standard library.
 
+<!-- al:snippet docs/snippets/hero_score.al#clamp_score -->
 ```al
 proven mod app.score
 

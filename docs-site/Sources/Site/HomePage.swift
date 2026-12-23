@@ -36,7 +36,7 @@ struct HomePage: Page {
         PageMetadata(
             title: "al · Compiled, Formally Verified Systems Language",
             description:
-                "Learn al with The al Book, explore the 16-domain standard library API reference, and look up CLI & language specifications."
+                "Learn al with The al Book, explore the full standard library API reference, and look up CLI & language specifications."
         )
     }
 

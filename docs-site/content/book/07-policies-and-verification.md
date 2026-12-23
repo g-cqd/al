@@ -27,9 +27,8 @@ Attach a `spec { ... }` block between a function's signature and body:
 - **`invariant <expr>`** — Loop or state invariant annotation.
 - **`effects <list>`** — Effect permissions (`total` is implicit; `unsafe`, `io<...>`, `constant_time`, `no_alloc`, `no_recursion`).
 
+<!-- al:snippet docs/snippets/book_07_policies.al#ring_index -->
 ```al
-proven mod app.bounds
-
 /// Maps `index` into a ring buffer of power-of-two capacity.
 pub fun ringIndex(_ index: usize, capacity: usize) -> usize
 spec {
@@ -44,7 +43,8 @@ spec {
 
 When a function's implementation violates an `ensures` postcondition, `al verify` rejects the file at compile time (`rc=4`):
 
-```al
+```al verify-fail
+// al:verify-fail
 proven mod app.clamp
 
 pub fun badClamp(_ value: i64, max: i64) -> i64
@@ -58,11 +58,13 @@ spec {
 
 ```sh
 al verify --certify-rup src/clamp.al
+#   verify-witness: fun badClamp -> counterexample { value = -1, max = 0 }
 # al-pure-verify: 1 files | 1 funs, 0 calls, 0 range-checks, 0 RUP-certified proofs, 1 errors
 ```
 
 Fix it by handling the negative branch so the postcondition holds across all inputs:
 
+<!-- al:snippet docs/snippets/book_07_policies.al#safe_clamp -->
 ```al
 pub fun safeClamp(_ value: i64, max: i64) -> i64
 spec {
@@ -79,7 +81,7 @@ spec {
 }
 ```
 
-*(Note: implicit overflow/div-by-zero obligations without explicit `ensures`, call-site `requires` enforcement, full inductive `invariant` checking, and concrete witness counterexample printing are actively tracked in `docs/SOUNDNESS_RECORD.md` and `docs/IMPLEMENTATION_GAPS.md`.)*
+All implicit safety obligations (`div/0`, narrow & wide wraparound, call-site `requires`, inductive `invariant`, and concrete `verify-witness` counterexamples) are enforced in `al verify` — see `docs/SOUNDNESS_RECORD.md` for the full `170/170` adversarial suite record.
 
 ## Proof-Only `ghost` Parameters & Constant-Time Crypto
 

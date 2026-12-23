@@ -11,6 +11,7 @@ Error handling in `al` is **explicit, statically typed, and zero-overhead**. The
 
 Model failure modes with a strongly-typed `enum` so callers handle every failure case exhaustively:
 
+<!-- al:snippet docs/snippets/book_06_errors.al#math_error -->
 ```al
 pub enum MathError {
     case divisionByZero
@@ -29,6 +30,7 @@ pub enum MathError {
 
 Declare the exact error type in the function signature with `throws(E)`. Inside the body, raise errors with `throw` and propagate calls to other throwing functions with `try`:
 
+<!-- al:snippet docs/snippets/book_06_errors.al#divide_throws -->
 ```al
 pub fun divide(_ a: u64, by b: u64) throws(MathError) -> u64 {
     if b == 0 {
@@ -49,6 +51,7 @@ Because `al` tracks every throwing call statically, forgetting `try` is a compil
 
 `do { ... } catch e { ... }` is an expression that catches the typed error `e` (or ignores it with `catch _`):
 
+<!-- al:snippet docs/snippets/book_06_errors.al#safe_ratio -->
 ```al
 pub fun safeRatio(_ a: u64, _ b: u64) -> u64 {
     do {
@@ -68,6 +71,7 @@ pub fun safeRatio(_ a: u64, _ b: u64) -> u64 {
 2. **`defer(on_error) { ... }`** (also accepted as `defer on_error { ... }`) — executes **only** when the enclosing scope exits via `throw`.
 3. **`defer { err in ... }`** — executes on error exit and binds `err` to the exact thrown error value:
 
+<!-- al:snippet docs/snippets/book_06_errors.al#tracked_divide -->
 ```al
 pub fun trackedDivide(_ a: u64, by b: u64, counters: inout Span<u64>) throws(MathError) -> u64
 spec {
@@ -83,6 +87,7 @@ spec {
 
 Mark tests with `throws test` so `try` can be used directly inside test bodies — an unexpected throw automatically fails the test:
 
+<!-- al:snippet docs/snippets/book_06_errors.al#error_suite -->
 ```al
 suite "typed error propagation" {
     throws test "divide succeeds on non-zero divisor" {

@@ -11,6 +11,7 @@ Data modeling in `al` centers on value-typed `struct`s, deterministic `linear st
 
 Regular `struct` values are copied on assignment and passed immutably. A method receives `self` implicitly and borrows it; write `mutating fun` for a method that changes `self`, or an `inout` parameter (`_ x: inout T`, called as `&x`) for a value the caller lends for writing:
 
+<!-- al:snippet docs/snippets/book_05_structs.al#spring_state -->
 ```al
 pub struct SpringState {
     pub var position: f32
@@ -38,6 +39,7 @@ Mark resource-owning types as `linear struct` so the compiler statically enforce
 - `consuming fun` methods take ownership of `self` (and may modify their own copy).
 - If a `linear struct` declares `pub consuming fun release()` (or `pub async consuming fun release()`), `al` automatically releases unconsumed bindings in reverse LIFO order on every exit path.
 
+<!-- al:snippet docs/snippets/book_05_structs.al#owned_buffer -->
 ```al
 pub linear struct OwnedBuffer {
     let address: u64
@@ -59,15 +61,16 @@ pub linear struct OwnedBuffer {
 
 ## Scoped Views (`local struct`)
 
-Use `local struct` for non-escaping stack-bound handles and views (such as arena cursors or borrowed parsers) that must never escape the lexical scope that created them. The ownership checker statically rejects returning a `local struct` from a function or storing one inside a non-`local` struct. Construct them inline via memberwise initialization (`ByteCursor(data: buf, offset: 0)`):
+Use `local struct` for non-escaping stack-bound handles and views (such as arena cursors or borrowed parsers) that must never escape the lexical scope that created them. The ownership checker statically rejects returning a `local struct` from a function or storing one inside a non-`local` struct. Construct them inline via memberwise initialization (`ByteCursor(count: 4, offset: 0)`):
 
+<!-- al:snippet docs/snippets/book_05_structs.al#byte_cursor -->
 ```al
 pub local struct ByteCursor {
-    pub let data: Span<u8>
+    pub let count: usize
     pub var offset: usize
 
     pub fun remaining() -> usize {
-        self.offset <= self.data.count ? (self.data.count - self.offset) : 0
+        self.offset <= self.count ? (self.count - self.offset) : 0
     }
 }
 ```
@@ -76,6 +79,7 @@ pub local struct ByteCursor {
 
 `enum` cases can carry typed payloads and methods. `switch` requires every case to be handled (or an explicit `default`):
 
+<!-- al:snippet docs/snippets/book_05_structs.al#token_enum -->
 ```al
 pub enum Token {
     case eof
@@ -97,6 +101,7 @@ Leading-dot syntax (`.eof`, `.integer(42)`) works wherever the expected enum typ
 
 Define shared behavioral contracts with `protocol` (including `associatedtype`, primary associated types, and protocol extension defaults via `extend`), attach conformances to structs, enums, or primitives (`extend i64: FixedWidthInteger`), and parameterize algorithms or containers with generics (`<T>`):
 
+<!-- al:snippet docs/snippets/book_05_structs.al#protocols_generics -->
 ```al
 pub protocol Describable {
     fun label() -> Str

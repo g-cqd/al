@@ -26,6 +26,7 @@ al build -O3 --auto src/app.al -o build/app
 
 Write tests directly inside your module or in dedicated test files. Tests can return `bool` or use `expect` / `require` assertions in void test bodies:
 
+<!-- al:snippet docs/snippets/book_10_testing.al#testing_suite -->
 ```al
 use al.std.core.error
 use al.std.testing.expect
@@ -58,8 +59,6 @@ al test --auto std/math/checked.al            # Run a single stdlib module's tes
 al mutate --auto src/app.al                   # Run mutation testing against your test suite
 ```
 
-*(Note: `--sanitize=thread` is tracked in `docs/IMPLEMENTATION_GAPS.md`.)*
-
 ## Single-Source Documentation (`al doc`)
 
 Documentation lives in `///` doc comments right above declarations and is extracted directly by `al doc`:
@@ -82,11 +81,14 @@ Documentation lives in `///` doc comments right above declarations and is extrac
 pub fun ensureWCAG(foregroundRGBA: u32, backgroundRGBA: u32, minRatio: f32 = 4.5) -> u32
 ```
 
-Extract and verify documentation from any module or directory:
+Extract, sync, and verify documentation from any module, Markdown book, or rendered HTML site:
 
 ```sh
 al doc --auto src/app.al -o docs/app-api.md   # Emit public API Markdown documentation
 al doc --check --auto src/app.al              # Verify doc coverage & [[Symbol]] cross-links
+al doc --sync docs-site/content/              # Refresh <!-- al:snippet ... --> blocks from real .al files
+al doc --sync-check docs-site/content/        # CI gate: fail if any synced doc snippet drifted
+al doc --verify docs-site/content/            # Compile, verify, and execute every ```al snippet
 al test --doc --auto src/app.al               # Run unit tests AND executable ```al doc examples
 ```
 

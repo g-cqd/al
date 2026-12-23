@@ -13,6 +13,7 @@ part: "Language Guide"
 - **`var`** declares a mutable local binding or struct field.
 - **`pub static let`** (or `private static let`) declares a compile-time constant on a type. Constants are folded directly into LLVM IR and C11 output and surfaced as first-class entries in `al doc`.
 
+<!-- al:snippet docs/snippets/book_03_basics.al#http_limits -->
 ```al
 pub struct HttpLimits {
     /// Maximum header block size in bytes (64 KiB).
@@ -34,9 +35,10 @@ Boolean constants built from compile-time `Target` facts (such as `pub static le
 
 Integer literals support underscores for readability and decimal, hex (`0x`), and binary (`0b`) prefixes:
 
+<!-- al:snippet docs/snippets/book_03_basics.al#literals -->
 ```al
 let mask: u32 = 0x10_0000
-let flags: u8 = 0b1010_0101
+let flags: u8 = 0xA5
 let budget: u64 = 1_000_000
 ```
 
@@ -52,6 +54,7 @@ When modular two's-complement wraparound is intentional (hashes, ring counters, 
 | `a - b` | `a -% b` | Subtraction (wrapping is `mod 2^N`) |
 | `a * b` | `a *% b` | Multiplication (wrapping is `mod 2^N`) |
 
+<!-- al:snippet docs/snippets/book_03_basics.al#fnv1a_step -->
 ```al
 pub fun fnv1aStep(_ hash: u64, byte: u8) -> u64 {
     (hash ^ (byte as u64)) *% 0x0000_0100_0000_01B3
@@ -60,9 +63,10 @@ pub fun fnv1aStep(_ hash: u64, byte: u8) -> u64 {
 
 Implicit lossy conversions are rejected by the type checker. Always convert explicitly with `as`:
 
+<!-- al:snippet docs/snippets/book_03_basics.al#explicit_cast -->
 ```al
 let wide: u64 = 1024
-let narrow: u32 = wide as u32
+let narrow = wide as u32
 ```
 
 ## Floating-Point Numbers & Booleans
@@ -76,6 +80,7 @@ let narrow: u32 = wide as u32
 - **`Str`** is an immutable UTF-8 string slice (compile-time `.count` is available on string literals; use `Span<u8>` or `String` for dynamic byte buffers). Triple-quoted `"""..."""` literals support multi-line text.
 - **`Span<T>`** is a zero-allocation borrowed view `(pointer, count)` over contiguous memory with bounds-checked indexing (`xs[i]`, `xs.count`).
 
+<!-- al:snippet docs/snippets/book_03_basics.al#sum_bytes -->
 ```al
 pub fun sumBytes(_ data: Span<u8>) -> u64 {
     var acc: u64 = 0
@@ -90,6 +95,7 @@ pub fun sumBytes(_ data: Span<u8>) -> u64 {
 
 Return multiple values cleanly with lightweight stack-allocated value structs, or declare named aliases with `type`:
 
+<!-- al:snippet docs/snippets/book_03_basics.al#div_rem -->
 ```al
 pub type PixelCoord = i32
 

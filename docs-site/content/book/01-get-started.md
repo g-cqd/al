@@ -24,6 +24,7 @@ Copy or symlink `build/al` to `~/.local/bin/al` so you can run `al` from any dir
 
 Every `.al` file starts with a `mod` declaration naming the module. Create `hello.al`:
 
+<!-- al:snippet docs/snippets/book_01_get_started.al#hello -->
 ```al
 mod app.hello
 
@@ -52,10 +53,16 @@ Notice two small details already:
 
 Tests live right inside your `.al` files using `test` blocks — no extra dependencies or test framework setup needed. Add a test to `hello.al`:
 
+<!-- al:snippet docs/snippets/book_01_get_started.al#hello_test -->
 ```al
-test "larger picks the greater value" {
-    expect(larger(3, 9) == 9)
-    expect(larger(42, 12) == 42)
+/// Returns the larger of two integers.
+pub fun pickLarger(_ a: i32, _ b: i32) -> i32 {
+    a >= b ? a : b
+}
+
+test "pickLarger picks the greater value" {
+    expect(pickLarger(3, 9) == 9)
+    expect(pickLarger(42, 12) == 42)
 }
 ```
 
@@ -72,6 +79,7 @@ One thing that makes `al` special is that the compiler can **mathematically veri
 
 Write a `spec` block stating your function's precondition (`requires`) and postcondition (`ensures`):
 
+<!-- al:snippet docs/snippets/book_01_math.al#clamp_non_neg -->
 ```al
 proven mod app.math
 

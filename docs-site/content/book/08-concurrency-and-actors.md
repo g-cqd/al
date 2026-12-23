@@ -11,6 +11,7 @@ part: "Concurrency"
 
 An `actor` encapsulates mutable state and serializes access through a lightweight runtime lock. Only `self`'s state is reachable inside an actor method, and closures do not implicitly capture actor isolation:
 
+<!-- al:snippet docs/snippets/book_08_concurrency.al#rate_limiter -->
 ```al
 pub actor RateLimiter {
     var tokens: u64
@@ -40,8 +41,10 @@ Use **`global actor`** to define a singleton isolation domain (such as a UI main
 
 Calling any `async` function or cross-actor method **always requires `await`** — including inside test bodies and `TaskGroup.run` closures:
 
+<!-- al:snippet docs/snippets/book_08_concurrency.al#fetch_quota -->
 ```al
-pub async fun fetchQuota(_ limiter: RateLimiter) -> bool {
+pub fun fetchQuota() -> bool {
+    var limiter: RateLimiter = makeLimiter(capacity: 4)
     await limiter.tryAcquire(cost: 1)
 }
 ```
@@ -52,14 +55,21 @@ When an `async` actor method suspends at an `await`, `al` **releases the actor l
 
 Because other tasks can interleave while suspended, **never assume actor state remained unchanged across an `await`** — re-read and re-validate actor fields after resuming:
 
+<!-- al:snippet docs/snippets/book_08_concurrency.al#account -->
 ```al
+pub actor Auditor {
+    pub fun approve(_ amount: u64) -> bool {
+        amount <= 1_000
+    }
+}
+
 pub actor Account {
     var balance: u64
 
     pub async mutating fun debitAfterAudit(amount: u64, auditor: Auditor) -> bool {
         if self.balance < amount { return false }
         let approved: bool = await auditor.approve(amount)
-        // Re-check `self.balance` after `await` because another task may have mutated it!
+        // Re-check `self.balance` after `await` because another task may have mutated it.
         if !approved || self.balance < amount { return false }
         self.balance -= amount
         true
@@ -71,26 +81,32 @@ pub actor Account {
 
 Spawn concurrent child tasks that are strictly bounded to their lexical scope — no orphaned background threads:
 
+<!-- al:snippet docs/snippets/book_08_concurrency.al#parallel_sum -->
 ```al
-pub async fun parallelSum(_ a: u64, _ b: u64) -> u64 {
+pub fun computeHalf(_ n: u64) -> u64 {
+    n / 2
+}
+
+pub fun parallelSum(_ a: u64, _ b: u64) -> u64 {
     async let left: u64 = computeHalf(a)
     async let right: u64 = computeHalf(b)
     (await left) +% (await right)
 }
 ```
 
-For dynamic fan-out, use `TaskGroup.run`:
-- Pure compute groups run synchronously (`TaskGroup.run { ... }`).
-- Groups whose child tasks use `await` or `async let` are awaited (`await TaskGroup.run { ... }`).
+For parallel multi-worker fan-out across POSIX threads, use `TaskGroup<T>.run(workers: N)` paired with `Atomic<T>` or `Mutex<T>`:
 
+<!-- al:snippet docs/snippets/book_08_taskgroup.al#fan_out_work -->
 ```al
+use al.std.concurrency.atomic
 use al.std.concurrency.task
 
-pub async fun fanOutWork() -> u64 {
-    await TaskGroup.run { group in
-        group.spawn { computeHalf(10) }
-        group.spawn { computeHalf(20) }
+pub fun fanOutWork() -> u64 {
+    var total = Atomic<u64>(0)
+    TaskGroup<u64>.run(workers: 4) { wid in
+        let _ = total.fetchAdd(((wid as u64) + 1) * 5)
     }
+    total.load()
 }
 ```
 

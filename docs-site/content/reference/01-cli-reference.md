@@ -34,7 +34,7 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `al clones` | `al clones [--auto] <file_or_dir>` | Detects duplicated code blocks across modules (`std/diagnostics/dolly.al`) |
 | `al leaks` | `al leaks [--auto] <file_or_dir>` | Static leak & ownership-escape analyzer (`std/diagnostics/arcleak.al`) |
 | `al search` | `al search [--query <pat>] <file_or_dir>` | Fast AST/symbol search across `.al` sources (`std/tools/search.al`) |
-| `al doc` | `al doc [--auto] [--check] <file_or_dir> [-o <out.md>]` | Extracts public API documentation (`--check` validates doc coverage & `[[Symbol]]` links) |
+| `al doc` | `al doc [--auto] [--check\|--verify\|--sync\|--sync-check] <file_or_dir> [-o <out.md>]` | Extracts public API docs (`--check`), verifies fenced/HTML `al` code blocks (`--verify`), and syncs `<!-- al:snippet ... -->` blocks (`--sync`, `--sync-check`) |
 | `al audit` | `al audit [--auto] [--strict-ct] [--export-smt] <file_or_dir>` | Runs security, constant-time, and trust-boundary audit checks |
 | `al coverage` | `al coverage [--auto] <file_or_dir>` | Reports function, spec, and test coverage across modules |
 | `al obligations` | `al obligations [--auto] <file_or_dir>` | Inventories `requires`, `ensures`, `invariant`, and `axiom` formal obligations |
@@ -80,6 +80,8 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `--timeout <ms>` | `test` | Sets per-test execution timeout in milliseconds |
 | `--check-leaks` | `test` | Checks for unfreed arenas/allocations after test execution |
 | `--strict-ct` / `--export-smt` | `audit` | Enforces strict constant-time audit checks or exports SMT obligations |
+| `--verify` | `doc` | Compiles, verifies, and executes every ` ```al ` block in `.md`, `.html`, or `.al` files |
+| `--sync` / `--sync-check` | `doc` | Updates (`--sync`) or CI-checks (`--sync-check`) `<!-- al:snippet path[#region] -->` blocks against compiled `.al` sources |
 | `--single-thread` | `build`, `check`, `verify`, `test` | Disables parallel module compilation workers |
 | `--allow-legacy-naming` | `lint` | Permits legacy C-ABI `snake_case` wrapper names during lint |
 

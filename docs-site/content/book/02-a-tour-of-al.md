@@ -11,9 +11,8 @@ This tour introduces the core building blocks of `al`, starting with simple valu
 
 Use `let` for values that never change and `var` for values you update. Numeric types state their exact bit width (`i32`, `u64`, `f64`), and conversions between widths are always explicit with `as`:
 
+<!-- al:snippet docs/snippets/book_02_tour.al#values -->
 ```al
-mod tour.values
-
 pub fun computeTotal() -> i32 {
     let unitPrice: i32 = 15
     var quantity: i32 = 3
@@ -30,9 +29,8 @@ Standard arithmetic (`+`, `-`, `*`) checks for overflow by default. When you int
 
 Parameters can carry an external label for clarity at call sites, or `_` to omit the label. Functions returning nothing omit the return type completely:
 
+<!-- al:snippet docs/snippets/book_02_tour.al#functions -->
 ```al
-mod tour.functions
-
 pub fun clamp(_ value: i32, min lower: i32, max upper: i32) -> i32 {
     if value < lower { return lower }
     if value > upper { return upper }
@@ -50,9 +48,8 @@ test "clamp stays within bounds" {
 
 `if` conditions do not need parentheses, `for ... in` iterates over integer ranges (`0..n`), and `switch` handles discrete values exhaustively:
 
+<!-- al:snippet docs/snippets/book_02_tour.al#control -->
 ```al
-mod tour.control
-
 pub fun sumUpTo(_ n: usize) -> usize {
     var total: usize = 0
     for i in 0..n {
@@ -74,9 +71,8 @@ pub fun dayKind(_ day: i32) -> i32 {
 
 `struct` types group fields and methods with clean value semantics. A method receives `self` implicitly; methods that modify fields are `mutating fun`, type-level functions are `static fun`, and shared constants use `pub static let`:
 
+<!-- al:snippet docs/snippets/book_02_tour.al#structs -->
 ```al
-mod tour.structs
-
 pub struct Counter {
     pub static let maxValue: u32 = 100
     pub var value: u32
@@ -102,9 +98,8 @@ test "counter stops at maxValue" {
 
 Enums can carry typed data per case and are matched with `switch`:
 
+<!-- al:snippet docs/snippets/book_02_tour.al#enums -->
 ```al
-mod tour.enums
-
 pub enum Status {
     case pending
     case ready(u32)
@@ -124,9 +119,8 @@ pub fun statusCode(_ status: Status) -> i32 {
 
 Functions that can fail declare their exact error type with `throws(E)`. Callers propagate failures with `try` or recover locally with `do { ... } catch`:
 
+<!-- al:snippet docs/snippets/book_02_tour.al#errors -->
 ```al
-mod tour.errors
-
 pub enum ParseError {
     case empty
     case tooLarge(u32)
@@ -151,9 +145,8 @@ pub fun checkedOrDefault(_ value: u32) -> u32 {
 
 Add a `spec` block whenever you want the compiler's built-in RUP formal verifier to check preconditions (`requires`) and postconditions (`ensures`) at compile time:
 
+<!-- al:snippet docs/snippets/book_02_tour.al#verified -->
 ```al
-proven mod tour.verified
-
 pub fun average(_ a: u32, _ b: u32) -> u32
 spec {
     requires a <= b
@@ -169,9 +162,8 @@ You can start writing code in a normal `safe` module and upgrade critical module
 
 Shared mutable state across concurrent tasks is protected by `actor` types. Calling an actor from outside uses `await`, and the compiler guarantees exclusive access automatically:
 
+<!-- al:snippet docs/snippets/book_02_tour.al#actors -->
 ```al
-mod tour.actors
-
 pub actor VisitCounter {
     var count: u64
 
@@ -182,7 +174,7 @@ pub actor VisitCounter {
 }
 
 pub async fun recordTwoVisits() -> u64 {
-    let counter: VisitCounter = VisitCounter(count: 0)
+    var counter: VisitCounter = VisitCounter(count: 0)
     let _ = await counter.hit()
     await counter.hit()
 }

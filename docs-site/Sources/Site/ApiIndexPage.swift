@@ -22,21 +22,28 @@ struct ApiIndexPage: Page {
             id: "systems",
             title: "Systems & Concurrency",
             lead:
-                "Actors, structured TaskGroup parallelism, POSIX I/O, networking, platform bridges, and compiler intrinsics.",
-            keys: ["concurrency", "io", "net", "platform", "intrinsics"]
+                "Actors, structured TaskGroup parallelism, POSIX I/O, mmap, networking, processes, platform bridges, and compiler intrinsics.",
+            keys: ["concurrency", "io", "net", "process", "platform", "intrinsics"]
         ),
         DomainBand(
             id: "web-data",
-            title: "Web, Text & Security",
-            lead: "HTTP/1.1–3 server and client stacks, SIMD text/markup codecs, and constant-time cryptography.",
-            keys: ["http", "text", "crypto"]
+            title: "Web, Data & Security",
+            lead: "HTTP/1.1–3 server and client stacks, SIMD text/encoding codecs, and constant-time cryptography.",
+            keys: ["http", "text", "encoding", "crypto"]
+        ),
+        DomainBand(
+            id: "verification-ml",
+            title: "Formal Verification, ML & Compiler",
+            lead:
+                "10 GiB streaming LRAT+RAT, SMT/MLTT/TLA+ checkers, verified Transformer/GGML/MLX inference, and pure-al optimization & backend passes.",
+            keys: ["formal", "ml", "compiler"]
         ),
         DomainBand(
             id: "app-testing",
-            title: "Graphics, UI & Testing",
+            title: "Graphics, UI & Tooling",
             lead:
-                "Font/vector rasterization, declarative UI, fine-grained reactive state, and deterministic test suites.",
-            keys: ["graphics", "ui", "reactive", "testing"]
+                "Font/vector rasterization, declarative UI, fine-grained observation, scientific benchmarking, CLI/diagnostics, and deterministic testing.",
+            keys: ["graphics", "ui", "observation", "testing", "bench", "cli", "diagnostics", "meta", "tools"]
         )
     ]
 
@@ -44,7 +51,7 @@ struct ApiIndexPage: Page {
         PageMetadata(
             title: "Standard Library · al",
             description:
-                "Complete standard library and intrinsic API reference for al across 16 domains, generated directly from /// doc comments."
+                "Complete standard library and intrinsic API reference for al across all domains, generated directly from /// doc comments."
         )
     }
 

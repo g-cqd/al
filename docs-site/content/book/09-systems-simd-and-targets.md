@@ -11,6 +11,7 @@ part: "Systems & Multi-Target"
 
 Raw memory operations (`UnsafeRawBuffer.alloc`, `UnsafeRawBuffer.load`, `UnsafeRawBuffer.store`, `UnsafeRawBuffer.free`), C/POSIX FFI (`native fun`), and arbitrary Objective-C selector dispatch require `spec { effects unsafe }`:
 
+<!-- al:snippet docs/snippets/book_09_systems.al#byte_slab -->
 ```al
 pub linear struct ByteSlab {
     let base: u64
@@ -41,13 +42,14 @@ Safe callers cannot accidentally invoke `effects unsafe` functions; the compiler
 - **`Simd16<u8>`** — 16-lane byte scanning (used in `ByteScan`, UTF-8 validation, Base64, and HTTP header parsing).
 - **`Simd4<f32>`** / **`Simd2<f64>`** — 4-lane single-precision and 2-lane double-precision vector math for graphics, SDF rendering, and physics.
 
+<!-- al:snippet docs/snippets/book_09_systems.al#simd_blend -->
 ```al
 use al.std.intrinsics.simd
 
 pub fun blendRGBA(_ a: Simd4<f32>, _ b: Simd4<f32>, alpha: f32) -> Simd4<f32> {
     let t: Simd4<f32> = Simd4<f32>.splat(alpha)
     let inv: Simd4<f32> = Simd4<f32>.splat(1.0 - alpha)
-    a * inv + b * t
+    b.fma(t, a.mul(inv))
 }
 ```
 
@@ -73,6 +75,7 @@ Instead of a C preprocessor, `al` exposes compile-time target facts that are typ
 
 Define reusable capability flags with `static let` boolean constants — the compiler folds `if isApple { ... }` at compile time just like direct `Target.os` checks:
 
+<!-- al:snippet docs/snippets/book_09_systems.al#platform_caps -->
 ```al
 pub struct PlatformCaps {
     pub static let isApple: bool = Target.os != .linux
@@ -95,7 +98,7 @@ pub struct PlatformCaps {
 | `al build -O3 <file.al> -o <bin>` | Native host ARM64 executable | Zero-text `LLVMBuild*` + `ld_prime` release builds |
 | `al build-obj --target x86_64 <file.al> -o <out.o>` | Linux `x86_64` ELF object | Cross-target `x86-64-v3` server/Linux builds |
 | `al build-obj --target wasm32 <file.al> -o <out.o>` | WebAssembly object | Portable WASM32 (`+simd128`) targets |
+| `al build-obj --target metal-air <file.al> -o <out.air>` | Metal AIR 2.6 IR | Apple GPU compute shaders (`std/compiler/metal_emit.al`) |
+| `al build --shared <file.al> -o <lib.dylib\|.so>` | Dynamic shared library | C / Python `ctypes` FFI consumers |
 | `al emit-llvm <file.al> -o <out.ll>` | Textual LLVM IR (`.ll`) | IR inspection and custom LLVM toolchains |
 | `al emit-c <file.al> -o <out.c>` | Portable ANSI C11 (`.c`) | Bootstrapping, Wheeler DDC, and C interop |
-
-*(Note: `--all-targets`, `--min-os`, `--debug`, and CLI wiring for `std/compiler/metal_emit.al` are tracked in `docs/IMPLEMENTATION_GAPS.md`.)*

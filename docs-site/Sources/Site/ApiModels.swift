@@ -150,22 +150,31 @@ struct ApiModule: Sendable, Decodable {
 
     static func displayTitle(forArea key: String) -> String {
         switch key.lowercased() {
-            case "core": "Core"
+            case "bench": "Benchmarking"
+            case "cli": "CLI Parsing"
             case "collections": "Collections"
+            case "compiler": "Compiler & Backends"
             case "concurrency": "Concurrency"
+            case "core": "Core"
             case "crypto": "Cryptography"
+            case "diagnostics": "Diagnostics"
             case "encoding": "Encoding"
+            case "formal": "Formal Verification"
             case "graphics": "Graphics"
             case "http": "HTTP"
             case "intrinsics": "Compiler Intrinsics"
             case "io": "I/O"
             case "math": "Math"
+            case "meta": "Metaprogramming"
+            case "ml": "Verified ML & Quantization"
             case "net": "Networking"
             case "observation": "Observation"
             case "platform": "Platform"
+            case "process": "Process & Pipelines"
             case "testing": "Testing"
             case "text": "Text & Markup"
             case "time": "Time"
+            case "tools": "Developer Tools"
             case "ui": "UI"
             default: key.capitalized
         }
@@ -173,25 +182,37 @@ struct ApiModule: Sendable, Decodable {
 
     static func description(forArea key: String) -> String {
         switch key.lowercased() {
+            case "bench": "Scientific microbenchmarking, hardware counters, bootstrap CIs, and al-bench CLI."
+            case "cli": "Typed argument parsing, subcommands, and terminal formatting."
+            case "collections":
+                "Cache-friendly Array, Swiss-table Dictionary, Deque, BTreeMap, BitSet256, and MinHeap."
+            case "compiler":
+                "Pure-al E-graph optimizer, WASM/Metal AIR/TPDE emitters, and proof-carrying optimization passes."
+            case "concurrency": "Structured TaskGroup concurrency, actors, atomics, mutexes, and channels."
             case "core":
                 "Core protocols, numeric lattice, RegionSlab/BumpArena, spans, checked arithmetic, and errors."
-            case "collections":
-                "Cache-friendly Array, Swiss-table Dictionary, RingBuffer, and Sequence/Collection protocols."
-            case "concurrency": "Structured TaskGroup concurrency, actors, atomics, mutexes, and channels."
             case "crypto": "Constant-time AEAD, SHA/BLAKE2b digests, Argon2, ML-KEM, CSPRNG, and obfuscation."
-            case "encoding": "JSON, Protocol Buffers, Base64, LEB128, CSV, TOML, and YAML codecs."
+            case "diagnostics": "Static dead-code, clone, leak, and diagnostic reporting engines."
+            case "encoding": "JSON, Protocol Buffers, Base64, LEB128, CSV, TOML, YAML, and KDL codecs."
+            case "formal":
+                "CDCL SAT, 10 GiB streaming LRAT+RAT, RUP, MLTT kernel, QF_ABV SMT, TLA+ liveness, and ARM64/LLVM translation validation."
             case "graphics":
                 "TrueType/variable font rasterization, OKLab color science, Metal/CPU surfaces, and vector outlines."
             case "http": "Pure-al HTTP/1.1, HTTP/2, HTTP/3, HPACK/QPACK, SSE, and server routing."
             case "intrinsics": "Compiler-backed SIMD, atomic, memory, and target capability intrinsics."
             case "io": "Buffered streams, file descriptors, atomic files, and mmap views."
             case "math": "Sanitized floating-point math, geometry, wide integers, decimals, and SIMD math."
+            case "meta": "Compile-time reflection, macros, and code synthesis helpers."
+            case "ml":
+                "Verified Transformer inference, Hugging Face loader/tokenizer, Safetensors/GGUF, GGML Q4_K/Q6_K, MLX 4-bit, KIVI KV cache, RoPE, and samplers."
             case "net": "TCP/UDP sockets, IP addresses, TLS 1.3 handshake, QUIC transport, and WebSocket."
             case "observation": "Fine-grained @Observable signals, ReadMask tracking, and deterministic undo history."
             case "platform": "Image-verified Objective-C runtime bridges, Metal GPU devices, and OS capabilities."
+            case "process": "Subprocess execution, pipelines, and environment management."
             case "testing": "Assertions, property checks, virtual TestClock, and structured async task spies."
             case "text": "SIMD UTF-8 validation/decoding, String, ASCII, HTML sanitization, and markup parsers."
             case "time": "Monotonic clocks, calendar dates, durations, and ISO 8601 formatting."
+            case "tools": "AST search, coverage, and repository tooling modules."
             case "ui":
                 "SwiftUI-like declarative DSL, ProMotion springs, symbol morphs, accessibility, and native windows."
             default: "Standard library modules in \(key)."
