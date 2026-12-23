@@ -19,7 +19,7 @@ When a conformance has a single canonical, deterministic meaning derivable from 
 | **`@resultBuilder`** | **Macro (KEEP as macro)** | `@resultBuilder` | Transforms imperative statement blocks into builder combinator calls (`buildBlock`/`buildEither`). |
 | **`#macro(...)` / `Code.repeat(reflect.*)`** | **Macro (KEEP as macro)** | `macro gen(...) -> Code` | Arbitrary compile-time AST/code generation (e.g., user-defined DSLs, boilerplate tables, custom derivations). |
 
-> **Migration & Compatibility:** `@derive(Equatable, Hashable, CaseIterable, OptionSet)` remains 100% supported as an explicit opt-in alias, while **`struct S: Equatable, Hashable, OptionSet` and `enum E: CaseIterable, RawRepresentable` now auto-synthesize directly** (`compiler/emit/value_derive_synth.al`, Phases 39–40; zero `@derive(Equatable, Hashable)` remaining in `std/`) whenever no custom implementation is declared!
+> **Migration & Compatibility:** `@derive(Equatable, Hashable, CaseIterable, OptionSet)` remains 100% supported as an explicit opt-in alias, while **`struct S: Equatable, Hashable, OptionSet` and `enum E: CaseIterable, RawRepresentable` auto-synthesize directly** (`compiler/emit/value_derive_synth.al`, Phases 39–41) whenever no custom implementation is declared — with **zero legacy `@derive(Equatable|Hashable|OptionSet|CaseIterable|RawRepresentable)` remaining anywhere in `std/`** (locked as DevTools E2E invariant `#39`, `de61ca1e` / `a66583d2`)!
 
 ---
 
@@ -63,4 +63,5 @@ Instead of zero-argument constant factories like `LlvmOp.add()` or `LlvmTy.i64()
   let ty: LlvmTy = .i64
   if ty.isSigned && op.isCmp { ... }
   ```
-- **Exemplary Migration Started in Phase 39:** `compiler/emit/llvm_ir_ty.al` now exposes **`pub static let` constants** (`.add`, `.sub`, `.mul`, `.load`, `.store`, `.i64`, `.u8`/`.i8`, `.pointer`, etc.) and **computed properties** (`op.isCmp`, `ty.isSigned`, `ty.isFloat`, `ty.isSpan`, `ty.intBits`) alongside backward-compatible aliases, and `std/core/range.al` models `Range.empty`, `r.isEmpty`, and `r.count` strictly under this policy!
+- **Cross-Module Dot-Shorthand & `Self.<static>` Chaining (Phase 41, `a66583d2`):** Contextual `.member` shorthand works across module boundaries in both binary comparisons and call arguments (`Meters.zero == .zero`, `PortNumber.http < .https`, `LlvmOp.isCmp(.icmpEqOp)`, `LlvmTy.isFloat(.f64Ty)`), alongside fluent `Self.<static>` / `Self(...)` receiver chaining (`Self.tls.union(.audit).contains(.tls)`) and chained struct-returning computed properties (`box.spanRange.isEmpty`).
+- **Exemplary Migration (Phases 39–41):** `compiler/emit/llvm_ir_ty.al` exposes **`pub static let` constants** (`.add`, `.sub`, `.mul`, `.load`, `.store`, `.i64`, `.u8`/`.i8`, `.pointer`), **zero-cost `==`/`!=`** (`o == .addOp`, `t == .i32Ty`), and **computed properties** (`op.isCmp`, `ty.isSigned`, `ty.isFloat`, `ty.isSpan`, `ty.intBits`), and `std/core/range.al` models `Range.empty`, `r.isEmpty`, and `r.count` strictly under this policy!

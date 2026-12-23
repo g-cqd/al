@@ -1,6 +1,15 @@
 # Changelog
 
-All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-052`).
+All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-053`).
+
+---
+
+## [0.41.0] — `Self.<static>` Chains, Cross-Module Dot-Shorthand & Zero Legacy `@derive` in `std/` (`J-053`, `a66583d2`)
+
+- **`Self.<static>` & `Self(...)` receiver chaining:** full fluent chaining on static nominal constants and initializers (`Self.none.isEmpty()`, `Self.tls.union(.audit).contains(.tls)`, `Self(rawValue: 3) == Self.tls.union(.audit)`).
+- **Cross-module binary comparison & call-argument dot-shorthand:** 64-bit owner prefix dispatch resolves contextual `.member` shorthand across module boundaries in binary comparisons and call arguments (`Meters.zero == .zero`, `Meters.zero.toMillimeters() == .zero`, `PortNumber.http < .https`, `LlvmOp.isCmp(.icmpEqOp)`, `LlvmTy.isFloat(.f64Ty)`).
+- **Zero-cost nominal IR `==`/`!=` & chained struct-returning computed properties:** direct value equality on `LlvmOp` & `LlvmTy` (`o == .addOp`, `LlvmOp.icmpEqOp != .icmpNeOp`, `t == .i32Ty`) plus chained computed properties returning structs (`box.spanRange.isEmpty`).
+- **Comment-safe `AttrSynth` `OptionSet` synthesis & zero legacy `@derive` in `std/`:** skipped `//` comments in `AttrSynth` so doc comments mentioning `` `isEmpty` `` never suppress synthesis, migrated the final `std/` modules (`schema.al`, `h2_frames.al`, `proof_opt.al`, `process/types.al`, `de61ca1e`) to pure protocol conformances, and locked **zero legacy `@derive(Equatable|Hashable|OptionSet|CaseIterable|RawRepresentable)` in `std/`** as DevTools E2E invariant `#39` (`717/717` `al_tests`, `39/39` DevTools E2E, `178/178` soundness `0` XFAIL, `789/789` files `0` lint, `53` journal entries, full 14-step gate in `1m 51s`).
 
 ---
 
