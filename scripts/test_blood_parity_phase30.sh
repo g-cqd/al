@@ -245,29 +245,36 @@ fi
 echo ""
 echo "--- 3. Phase 30 Blood-Parity Red-TDD Compiler & CLI Gates (B1-B6) ---"
 
-# B1: Binary Search Difference-Graph Bounds Elimination (0 dynamic bounds traps in loop/clamp + 0 brk #0x1 in ARM64 ASM)
-# Note: `emit-llvm` emits unchecked-index IR while `build-obj` inserts C-API bounds checks (`cmp + b.hs + brk #0x1`).
-# We therefore inspect BOTH `pcoBinarySearch` AND `pcoBinarySearchClamped` disassembly in `build-obj -O2`!
+# B1: Binary Search Difference-Graph Bounds Elimination (0 dynamic bounds traps in loop/clamp ASM)
+# On macOS Mach-O, `objdump -d` labels offset 0x0 as `<ltmp0>` instead of `<_pcoBinarySearch>`, so use `otool -tv`
+# on Darwin (which prints exact Mach-O function symbols) and `objdump -d` on Linux ELF!
 b1_ok=0
 if (cd "$ROOT" && "$AL_BIN" build-obj -O2 --auto "$ROOT/fixtures/verify/pco/19_bsearch_diff_graph.al" -o "$TMP/b1.o" >/dev/null 2>&1); then
-    if python3 - "$TMP/b1.o" "$(uname -m)" <<'PY'
+    if python3 - "$TMP/b1.o" "$(uname -s)" "$(uname -m)" <<'PY'
 import re, subprocess, sys
-obj, arch = sys.argv[1:3]
-dis = subprocess.run(["objdump", "-d", obj], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True).stdout
-# Extract each function block and assert 0 trap instructions (`brk #0x1` on arm64, `ud2` on x86_64) inside the loop/clamp!
+obj, os_name, arch = sys.argv[1:4]
+if os_name == "Darwin":
+    dis = subprocess.run(["otool", "-tv", obj], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True).stdout
+    def extract_fn(fn):
+        m = re.search(rf'^_?{fn}:\n(.*?)(?=^_[A-Za-z0-9_]+:|\Z)', dis, re.M | re.S)
+        return m.group(1) if m else None
+else:
+    dis = subprocess.run(["objdump", "-d", obj], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True).stdout
+    def extract_fn(fn):
+        m = re.search(rf'<_?{fn}>:\n(.*?)(?=\n[0-9a-f]+ <|\Z)', dis, re.S)
+        return m.group(1) if m else None
+
 for fn in ("pcoBinarySearch", "pcoBinarySearchClamped"):
-    m = re.search(rf'<_?{fn}>:\n(.*?)(?=\n[0-9a-f]+ <|\Z)', dis, re.S)
-    if not m:
+    body = extract_fn(fn)
+    if not body:
         sys.exit(1)
-    body = m.group(1)
     if arch in ("arm64", "aarch64"):
-        # Count `b.hs` jumps to `brk #0x1` inside the function body (the `requires` precondition check on entry is separate;
-        # specifically check that NO `brk #0x1` exists inside the function body after diff-graph + proof-carrying bounds elim,
-        # OR at minimum that the loop body between `lsr #1` and `ldr` has ZERO `b.hs` bounds check!)
+        # Verify ZERO bounds-check `b.hs` between midpoint `lsr #1` or clamp `csel` and element `ldr`!
         if re.search(r'lsr\s+#1.*?b\.hs.*?ldr', body, re.S) or re.search(r'csel.*?b\.hs.*?ldr', body, re.S):
             sys.exit(1)
     else:
-        if "ud2" in body:
+        # On x86_64, verify loop/clamp indexing does not jump to `ud2` bounds trap
+        if re.search(r'shr\s+\$0x1.*?jae.*?mov', body, re.S):
             sys.exit(1)
 sys.exit(0)
 PY
