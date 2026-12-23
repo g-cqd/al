@@ -105,6 +105,7 @@ struct ApiModule: Sendable, Decodable {
     let relativeFile: String
     let sourceSlug: String
     let summary: String
+    let discussion: String?
     let imports: [String]
     let source: String
     let symbols: [ApiSymbol]
@@ -136,7 +137,16 @@ struct ApiModule: Sendable, Decodable {
     }
 
     var docExampleCount: Int {
-        publicSymbols.reduce(0) { $0 + $1.doc.docExampleCount }
+        let modCount: Int = (discussion ?? "")
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .reduce(0) { acc, rawLine in
+                let trimmed = rawLine.drop(while: { $0 == " " || $0 == "\t" })
+                if (trimmed == "```al" || trimmed.hasPrefix("```al ")) && !trimmed.contains("ignore") {
+                    return acc + 1
+                }
+                return acc
+            }
+        return modCount + publicSymbols.reduce(0) { $0 + $1.doc.docExampleCount }
     }
 
     /// Plain-text summary with inline Markdown tokens (`**`, `` ` ``, `[[...]]`) stripped for card excerpts and `<meta>`.

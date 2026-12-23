@@ -71,6 +71,21 @@ struct ApiModulePage: DynamicPage {
                     .class(DocsTheme.docsQuietMeta)
             }
 
+            if let disc = module.discussion, !disc.isEmpty {
+                let resolvedDisc = resolveWikiLinks(disc)
+                let discHTML = MarkdownHTMLRenderer.render(
+                    resolvedDisc,
+                    siteHost: routeContext.siteHost,
+                    assetsRoot: assetsRoot
+                )
+                section(id: "sec-overview", classes: .class(DocsTheme.docsSection)) {
+                    h2("Overview & Examples")
+                    div(classes: .class(DocsTheme.docsProse)) {
+                        rawHTML(discHTML.html, markdownFallback: resolvedDisc)
+                    }
+                }
+            }
+
             if showSummary {
                 summarySection(symbols: publicSyms, anchors: uniqueAnchors, labels: uniqueLabels)
             }

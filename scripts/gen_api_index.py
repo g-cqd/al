@@ -238,6 +238,7 @@ def extract_module(path: Path) -> dict | None:
         "relativeFile": rel,
         "sourceSlug": source_slug,
         "summary": mod_doc["summary"] or f"Standard library module `{mod_name}`.",
+        "discussion": mod_doc["discussion"],
         "imports": imports,
         "source": source,
         "symbols": symbols,
