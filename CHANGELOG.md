@@ -1,6 +1,19 @@
 # Changelog
 
-All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-057`).
+All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-058`).
+
+---
+
+## [0.46.0] — Adversarial Audit Fortress: All 15 P0–P2 Findings Closed & `197/197` Formal Soundness (`J-058`, `fff9033a`)
+
+Closed every single live-reproduced finding (**6 P0, 6 P1, 3 P2**) plus 1 false positive uncovered by an independent adversarial red-team audit, locking **14 new negative soundness fixtures (`reject/159..172`, `197/197` PASS, `0` XFAIL)**, `sh56_phase46_adversarial_fortress.al`, and DevTools E2E **`#44`**:
+
+- **P0-1 — Nested manual `operator ==` / `hash(into:)` override preservation:** `SemaProto.isManualEqOrHashFun` + `clearStructPodBit` guarantee outer POD branchless XOR/inline hashing NEVER bypasses a nested struct's custom `operator fun ==` or `fun hash(into:)`.
+- **P0-2 & P0-3 — Closed all 10 `SendableCheck` bypasses:** enforced `Sendable` across `switch`, `else if`, `defer`, `let _ = TaskGroup.run`, `for` headers, unannotated function-return & `.rawPtr`/`as *T` locals, and borrowed `Span<T>` captures in `async let`.
+- **P0-4 & P0-5 — `extend Actor`, `actor init(...)`, `actor` fields & sticky `~Sendable`:** enforced `Sendable` across `extend Actor` (`Wire.symActorTypeBit()` bit `55`), `actor init(...)`, and non-`private` `actor` stored fields; made `~Sendable` strictly sticky (dominating `: Sendable`).
+- **P0-6 — Hardened CT-6 `secret` firewall:** rejects explicit `struct SecretKey: Equatable, Hashable { pub let key: secret u64 }` unless a manual `effects constant_time` implementation is provided.
+- **P1/P2 hardening:** closed `/* c */ @derive(Equatable)` comment-prefix bypass, rejected `: mut`/`: move` inside `protocol` requirements, made `CaseIterable` comment-safe & rejected payload enums on `RawRepresentable`/`CaseIterable`, added bounded recursive resolution to `ReflectTraits`, fixed `TaskGroup.run` inner-`let` shadowing false positive, disabled opportunistic `t.id()` on `linear struct`, fixed no-space `:Equatable`/`:CaseIterable`, and exact-matched `Observable` in `al lint` rule `128`.
+- **Live Gate (`fff9033a`):** `197/197` formal soundness (`0` XFAIL), `722/722` `al_tests`, `44/44` DevTools E2E, `797/797` files `0` lint, `58` journal entries.
 
 ---
 

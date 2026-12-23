@@ -40,7 +40,7 @@ This atlas catalogs **every feature currently shipped and live-verified** in the
 
 | Feature | Syntax / Entry Point | Status & Book Chapter |
 | --- | --- | --- |
-| Mailbox-isolated actors & `Sendable` triangle | `actor`, `mutating fun`, `async mutating fun`, `nonisolated static fun`, `await`, plus complete `SendableCheck` isolation across `async let`, `TaskGroup.run`, and non-`private` `actor` parameters & returns | **Shipped (`43149273` / `d36f2047`)** · [Tour 5](/book/02e-tour-meta-concurrency-systems/), [Concurrency & Actors](/book/08-concurrency-and-actors/) |
+| Mailbox-isolated actors & `Sendable` fortress | `actor`, `extend Actor`, `actor init(...)`, `mutating fun`, `async mutating fun`, `nonisolated static fun`, `await`, plus hardened `SendableCheck` isolation across `async let`, `TaskGroup.run`, `actor`/`extend Actor` methods, `actor init`, and non-`private` `actor` fields (sticky `~Sendable`) | **Shipped (`43149273` / `d36f2047` / `fff9033a`)** · [Tour 5](/book/02e-tour-meta-concurrency-systems/), [Concurrency & Actors](/book/08-concurrency-and-actors/) |
 | Structured child tasks | `async let`, multiple `pub async fun` per module, `async test` | **Shipped** · [Concurrency & Actors](/book/08-concurrency-and-actors/) |
 | Multi-worker thread fan-out | `TaskGroup<T>.run(workers: N)` + `Atomic<T>`, `Mutex<T>`, `Semaphore` | **Shipped** · [Tour 5](/book/02e-tour-meta-concurrency-systems/), [Concurrency & Actors](/book/08-concurrency-and-actors/) |
 | Thread-local storage | `@threadLocal var` (lazy per-thread storage) | **Shipped** · [Tour 5](/book/02e-tour-meta-concurrency-systems/), [Concurrency & Actors](/book/08-concurrency-and-actors/) |
@@ -62,7 +62,7 @@ This atlas catalogs **every feature currently shipped and live-verified** in the
 | Feature | Syntax / Entry Point | Status & Verification Gate |
 | --- | --- | --- |
 | Progressive module policies | `draft mod`, `safe mod` (default), `proven mod`, `sealed mod` | **Shipped** · [Policies & Verification](/book/07-policies-and-verification/) |
-| Contracts & concrete witnesses | `spec { requires ...; ensures ...; invariant ...; effects ... }` + `verify-witness` counterexamples + complete concurrency `SendableCheck` (`async let`, `TaskGroup.run`, `actor`) | **Shipped (`43149273` / `21e8f22d` / `d36f2047`)** · `183/183` soundness PASS (`0` XFAIL) |
+| Contracts & concrete witnesses | `spec { requires ...; ensures ...; invariant ...; effects ... }` + `verify-witness` counterexamples + hardened concurrency `SendableCheck` & CT-6 `secret` firewall | **Shipped (`43149273` / `d36f2047` / `fff9033a`)** · `197/197` soundness PASS (`0` XFAIL) |
 | Relational bounds provers | Interval + `DiffGraph` (`x - y <= c`, `41/41` Z3) + Sparse `2V` `Octagon` (`±x ± y <= c`, `18/18` Z3) | **Shipped** · `0` traps on binary search & Shar search |
 | Multi-hop cross-module `effects io.*` capabilities | `io.stdio`, `io.fs`, `io.net`, `io.clock`, `io.env`, `io.rng`, `io.process`, `io.window`, `io.gpu`, `io.mmap` (multi-hop `cross_caps.al`, `467/467` `std/` verified) | **Shipped (`d86cfd8c` / `bef6f5d5`)** · Enforced across module boundaries by `al check`, `al verify`, `al audit --caps al.toml` |
 | Optimizer differential soundness | `-O0` vs `-O3` differential verification (`scripts/test_opt_diff.sh`, PCO waves, `Box`/`ObjectPool`/`Shared` `--check-leaks`, 256-iter fuzz) | **Shipped (`b36498cc` / `10f2dd60`)** · `6/6` PASS |
