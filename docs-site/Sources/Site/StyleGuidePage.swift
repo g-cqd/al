@@ -9,7 +9,8 @@ struct StyleGuidePage: Page {
     var metadata: PageMetadata {
         PageMetadata(
             title: "Style Guide · al Reference",
-            description: "Official coding, formatting, naming, and documentation conventions for al."
+            description: "Official coding, formatting, naming, and documentation conventions for al.",
+            scripts: [PlaygroundEmbedScript.script]
         )
     }
 

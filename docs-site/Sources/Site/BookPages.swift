@@ -81,7 +81,8 @@ struct BookChapterPage: DynamicPage {
     var metadata: PageMetadata {
         PageMetadata(
             title: "\(document.frontMatter.title) · The al Book",
-            description: document.frontMatter.summary
+            description: document.frontMatter.summary,
+            scripts: [PlaygroundEmbedScript.script]
         )
     }
 

@@ -39,6 +39,7 @@ struct DocsHeader: View {
                 SiteNavLink(to: BookIndexPage.self) { "Learn" }
                 SiteNavLink(to: ApiIndexPage.self) { "Standard Library" }
                 SiteNavLink(to: ReferenceIndexPage.self) { "Reference" }
+                SiteNavLink(to: PlaygroundPage.self) { "Playground" }
                 SiteNavLink(to: JournalPage.self) { "Journal" }
                 a("GitHub", href: AlSiteURLs.repository)
             }
@@ -273,6 +274,7 @@ struct DocsFooter: View {
                 SiteLink(to: BookIndexPage.self) { "Learn" }
                 SiteLink(to: ApiIndexPage.self) { "Standard Library" }
                 SiteLink(to: ReferenceIndexPage.self) { "Reference" }
+                SiteLink(to: PlaygroundPage.self) { "Playground" }
                 SiteLink(to: JournalPage.self) { "Journal" }
                 SiteLink(to: StyleGuidePage.self) { "Style Guide" }
                 a("GitHub", href: AlSiteURLs.repository)

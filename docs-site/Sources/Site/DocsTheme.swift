@@ -95,7 +95,7 @@ enum DocsTheme {
     }
 
     static var styleSheet: AemiCSS.StyleSheet {
-        ThemeStyleSheet.base + workspaceSheet + contentSheet + proseSheet + JournalTheme.sheet
+        ThemeStyleSheet.base + workspaceSheet + contentSheet + proseSheet + JournalTheme.sheet + PlaygroundTheme.sheet
     }
 
     private static var workspaceSheet: AemiCSS.StyleSheet {
