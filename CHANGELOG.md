@@ -1,6 +1,20 @@
 # Changelog
 
-All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-053`).
+All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-054`).
+
+---
+
+## [0.42.0] — Opportunistic Protocol Inference, Silicon POD Codegen & 4-Tier Macro Governance (`J-054`, `4fbf4218`)
+
+- **Tier-0 opportunistic compiler inference (`Equatable`, `Hashable`, `Identifiable`, `Sendable`) with manual override precedence:**
+  - **`Equatable`:** automatically emits **branchless word-wise bitwise `xor`/`or`/`icmp eq ... 0` IR** (`0` branches, `0` calls, `memory(none)`) for 1–8 word non-`secret`, non-`linear` integer/bool/enum POD structs.
+  - **`Hashable`:** inline register word hashing via `Hasher.combineU64` (`0` extra functions, `0` 512 B stack spills).
+  - **`Identifiable`:** 1-instruction zero-call `entity.id()` direct field extract for structs with a stored `id` field.
+  - **`Sendable`:** automatically inferred for non-`linear`, non-`local` value types free of `*T` raw pointers and borrowed `Span<T>` (plus `actor`s), with explicit `~Sendable` opt-out.
+  - **Manual overrides always win** (`operator fun ==`, `fun hash(into:)`, `fun id()`, `: Sendable`, `~Sendable`), and the **CT-6 Security Firewall** forbids opportunistic `Equatable`/`Hashable` inference on any type with `secret` fields.
+- **Compile-time trait reflection (`compiler/verify/reflect_traits.al`):** added `#assert(reflect.{isSendable, isEquatable, isHashable, isIdentifiable}(T))`.
+- **Enforced 4-Tier Protocol vs. Macro Governance (`AlStyleLinter` rule `18`, `redundant_protocol_derive`):** flags `@derive(Equatable|Hashable|CaseIterable|RawRepresentable|OptionSet)`, restricting macros strictly to storage/wire/AST transformations (`@derive(Codable|Observable)`, `@propertyWrapper`, `@resultBuilder`, `#macro`; codified in [`docs/architecture/protocols-macros-and-properties-adr.md`](docs/architecture/protocols-macros-and-properties-adr.md)).
+- **Live Gate (`1m 54s`, `113.8s`):** `718/718` `al_tests`, `40/40` DevTools E2E, `178/178` soundness (`0` XFAIL), `791/791` files `0` lint, `54` journal entries.
 
 ---
 

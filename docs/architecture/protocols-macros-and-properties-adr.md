@@ -1,25 +1,23 @@
-# Protocols vs. Macros, Foundational Protocols & Computed-Property / Dot-Shorthand Guidelines
+# Protocols vs. Opportunistic Inference vs. Macros, Foundational Protocols & Computed-Property / Dot-Shorthand Guidelines
 
-## 1. Demoting Macros to Compiler-Synthesized Protocols
+## 1. Binding 4-Tier Protocol vs. Opportunistic Inference vs. Macro Governance Charter
 
-### Principle: Protocols Describe *What a Type Is*; Macros Rewrite *How Code Is Structured*
-When a conformance has a single canonical, deterministic meaning derivable from stored fields or enum cases, users should write a **protocol conformance** (`struct Point: Equatable, Hashable`), **not** a macro attribute (`@derive(Equatable, Hashable)`).
+### Core Law: Protocols Describe *What a Type Is*; Opportunistic Inference Unlocks *Silicon Speed*; Macros Only *Rewrite Storage, Wire Schemas, or ASTs*
 
-| Capability | Classification | Canonical Surface in `al` | Rationale |
+Every conformance and code-generation mechanism in `al` belongs to **exactly one** of four binding tiers (enforced by the compiler, `CT-6`, and `AlStyleLinter` rule `18` — `redundant_protocol_derive`, shipped in Phase 42 `4fbf4218`):
+
+| Tier | Mechanism | Members | Compiler / Silicon Optimization & Hard Rules |
 |---|---|---|---|
-| **`Equatable`** | **Protocol (auto-synthesized)** | `struct S: Equatable` *(live in Phase 39!)* | Pure structural field-by-field `==` (`!=` derived). No user config needed; custom `operator ==` overrides synthesis cleanly. |
-| **`Hashable`** | **Protocol (auto-synthesized)** | `struct S: Hashable` *(live in Phase 39!)* | Canonical `Hasher.combine*` sequence over stored fields. Custom `fun hash(into:)` overrides synthesis cleanly. |
-| **`CaseIterable`** | **Protocol (auto-synthesized)** | `enum E: CaseIterable` *(live in Phase 40! `@derive(CaseIterable)` kept as alias)* | Unit enums have one canonical case list (`caseCount()`, `caseAt(_:)`) synthesized directly without `@derive`. |
-| **`RawRepresentable`** | **Protocol (auto-synthesized)** | `enum E: RawRepresentable` *(live in Phase 40!)* | Synthesizes deterministic `rawValue` & `fromRawValue(_:)` directly from enum declarations with zero macro syntax. |
-| **`OptionSet`** | **Protocol (auto-synthesized)** | `struct Flags: OptionSet` *(live in Phase 40!)* | `isEmpty`, `contains`, `union`, `intersection` synthesized automatically over `rawValue: u64` — no `@derive` needed! |
-| **`Comparable`** | **Protocol (opt-in / explicit)** | `struct S: Comparable` | Ordering semantics are domain-specific (lexicographic vs semantic); explicit `<` or opt-in synthesis. |
-| **`Codable` (`Encodable`/`Decodable`)** | **Protocol + optional `@field(N)` metadata** | `struct Msg: Codable` + `@field(1)` | JSON/wire serialization is a protocol conformance; `@field(N)` attaches Protobuf tag metadata. |
-| **`@Observable` / `@derive(Observable)`** | **Macro (KEEP as macro)** | `@derive(Observable)` + `@ignored` | Rewrites stored properties into tracked getters/setters + mutation bitmask + observation registrar — genuinely changes storage & mutation hooks. |
-| **`@propertyWrapper`** | **Macro (KEEP as macro)** | `@propertyWrapper` + `$projectedValue` | Rewrites property storage into `_prop` wrapper struct + synthesized getter/setter/projection. |
-| **`@resultBuilder`** | **Macro (KEEP as macro)** | `@resultBuilder` | Transforms imperative statement blocks into builder combinator calls (`buildBlock`/`buildEither`). |
-| **`#macro(...)` / `Code.repeat(reflect.*)`** | **Macro (KEEP as macro)** | `macro gen(...) -> Code` | Arbitrary compile-time AST/code generation (e.g., user-defined DSLs, boilerplate tables, custom derivations). |
+| **Tier 0 — Opportunistic Inference** | **Zero boilerplate** *(manual override ALWAYS wins)* | **`Equatable`**, **`Hashable`**, **`Identifiable`**, **`Sendable`** *(opt-out via `~Sendable`)* | Inferred automatically whenever purely structural AND unlocking direct codegen/concurrency wins:<br>• **`Equatable`**: branchless word-wise bitwise `xor`/`or`/`icmp eq ... 0` IR (`0` branches, `0` calls, `memory(none)`) for 1–8 word non-`secret`, non-`linear` integer/bool/enum POD structs.<br>• **`Hashable`**: inline register word hashing via `Hasher.combineU64` (`0` extra functions, `0` 512 B stack spills).<br>• **`Identifiable`**: 1-instruction zero-call `entity.id()` direct field extract for structs with a stored `id` field.<br>• **`Sendable`**: inferred for non-`linear`, non-`local` value types free of `*T` raw pointers and borrowed `Span<T>` (plus `actor`s), with `~Sendable` opt-out. |
+| **Tier 1 — Protocol + Compiler Synthesis** | **`: Protocol`** *(ZERO `@derive`)* | **`CaseIterable`**, **`RawRepresentable`**, **`OptionSet`** *(plus explicit `: Equatable` / `: Hashable` / `: Identifiable` / `: Sendable` for public API contracts or custom overrides)* | Single canonical meaning derivable from fields or enum cases; synthesized directly from the protocol conformance (`compiler/emit/value_derive_synth.al`) without macro syntax. |
+| **Tier 2 — Behavioral Protocol Only** | **Manual conformance required** | **`Comparable`**, **`Sequence`**, **`Collection`**, **`BidirectionalCollection`**, **`CustomStringConvertible`**, **`Error`**, **`Releasable`** | Domain-specific semantics that cannot be uniquely deduced from field layout (e.g., lexicographic vs. semantic ordering, custom formatting, resource teardown). |
+| **Tier 3 — Macros (Strict Boundary)** | **`@derive(...)`**, **`@propertyWrapper`**, **`@resultBuilder`**, **`#macro(...)`** | **`@derive(Codable)`**, **`@derive(Observable)`** (+ `@ignored`), **`@propertyWrapper`** (+ `$projectedValue`), **`@resultBuilder`**, **`#macro(...)`** / `Code.repeat(reflect.{fields,cases})` | **ONLY permitted** when code generation must **change stored layout, inject hidden storage/dirty bitmasks, generate external wire formats/schemas, or transform AST/DSL syntax**. Using `@derive(Equatable\|Hashable\|CaseIterable\|RawRepresentable\|OptionSet)` is flagged by **`AlStyleLinter` rule `18` (`redundant_protocol_derive`)**! |
 
-> **Migration & Compatibility:** `@derive(Equatable, Hashable, CaseIterable, OptionSet)` remains 100% supported as an explicit opt-in alias, while **`struct S: Equatable, Hashable, OptionSet` and `enum E: CaseIterable, RawRepresentable` auto-synthesize directly** (`compiler/emit/value_derive_synth.al`, Phases 39–41) whenever no custom implementation is declared — with **zero legacy `@derive(Equatable|Hashable|OptionSet|CaseIterable|RawRepresentable)` remaining anywhere in `std/`** (locked as DevTools E2E invariant `#39`, `de61ca1e` / `a66583d2`)!
+### Hard Governance Invariants (Enforced by Compiler & Linter)
+1. **Manual Override Precedence (Non-Negotiable):** An explicit `operator fun ==`, `fun hash(into:)`, `fun id()`, `: Sendable`, or `~Sendable` **ALWAYS overrides** Tier-0 opportunistic inference. Programmers can always take full control of semantics or public API stability.
+2. **CT-6 Security Firewall (Fail-Closed):** Types containing `secret` fields **NEVER** opportunistically infer `Equatable` or `Hashable`; using `==` or hashing on them is rejected at compile time unless the author provides an explicit `effects constant_time` implementation.
+3. **Compile-Time Trait Reflection (`compiler/verify/reflect_traits.al`):** `#assert(reflect.isSendable(T))`, `#assert(reflect.isEquatable(T))`, `#assert(reflect.isHashable(T))`, and `#assert(reflect.isIdentifiable(T))` verify both inferred and manually declared conformances at compile time with zero runtime cost.
+4. **Enforced Macro Boundary (`AlStyleLinter` rule `18`):** `redundant_protocol_derive` rejects `@derive(Equatable|Hashable|CaseIterable|RawRepresentable|OptionSet)` in style checks, and **zero legacy value/enum `@derive` calls remain anywhere in `std/`** (locked as DevTools E2E invariant `#39`, `de61ca1e` / `a66583d2` / `4fbf4218`).
 
 ---
 
