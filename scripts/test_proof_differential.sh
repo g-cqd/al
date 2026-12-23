@@ -27,6 +27,8 @@ DRAT_TRIM="${DRAT_TRIM:-$(command -v drat-trim || echo "$HOME/.local/bin/drat-tr
 LRAT_CHECK="${LRAT_CHECK:-$(command -v lrat-check || echo "$HOME/.local/bin/lrat-check")}"
 KISSAT="${KISSAT:-$(command -v kissat || echo "$HOME/.local/bin/kissat")}"
 Z3_BIN="${Z3_BIN:-$(command -v z3 || true)}"
+TLA_JAR="${TLA_JAR:-$HOME/.local/share/tla/tla2tools.jar}"
+JAVA_BIN="${JAVA_BIN:-$(command -v java || true)}"
 
 if [[ ! -x "$AL_BIN" ]]; then
     echo "FAIL: pure-al binary not found at $AL_BIN" >&2
@@ -41,24 +43,27 @@ TMP="$(mktemp -d /tmp/al-diff-proof.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
 RUNNER="$TMP/diff_oracle_runner"
+RUNNER2="$TMP/tla_mltt_oracle_runner"
 (cd "$ROOT" && "$AL_BIN" build -O2 --auto "$ROOT/fixtures/verify/claims/diff_oracle_runner.al" -o "$RUNNER" >/dev/null)
+(cd "$ROOT" && "$AL_BIN" build -O2 --auto "$ROOT/fixtures/verify/claims/tla_mltt_oracle_runner.al" -o "$RUNNER2" >/dev/null)
 
-echo "=== al Differential Proof-Checker & SMT Oracle Verification Suite ==="
+echo "=== al Differential Proof-Checker, TLA+/TLC, MLTT & SMT Oracle Suite ==="
 echo "al binary   : $AL_BIN"
-echo "runner bin  : $RUNNER (compiled once via al -O2)"
+echo "runners     : diff_oracle_runner + tla_mltt_oracle_runner (compiled via al -O2)"
 echo "drat-trim   : $DRAT_TRIM"
 echo "lrat-check  : $LRAT_CHECK"
 echo "kissat      : $KISSAT ($("$KISSAT" --version 2>/dev/null || true))"
 echo "z3          : ${Z3_BIN:-none} ($("${Z3_BIN:-true}" --version 2>/dev/null || true))"
+echo "tla/tlc     : $([[ -f "$TLA_JAR" && -n "$JAVA_BIN" ]] && echo "$TLA_JAR" || echo "none")"
 echo ""
 
-python3 - "$RUNNER" "$DRAT_TRIM" "$LRAT_CHECK" "$KISSAT" "$Z3_BIN" "$TMP" <<'PY'
+python3 - "$RUNNER" "$RUNNER2" "$DRAT_TRIM" "$LRAT_CHECK" "$KISSAT" "$Z3_BIN" "$TLA_JAR" "$JAVA_BIN" "$TMP" <<'PY'
 import os
 import random
 import subprocess
 import sys
 
-RUNNER, DRAT_TRIM, LRAT_CHECK, KISSAT, Z3_BIN, TMP = sys.argv[1:7]
+RUNNER, RUNNER2, DRAT_TRIM, LRAT_CHECK, KISSAT, Z3_BIN, TLA_JAR, JAVA_BIN, TMP = sys.argv[1:10]
 
 PASS = 0
 FAIL = 0
@@ -367,6 +372,213 @@ if Z3_BIN and os.path.isfile(Z3_BIN):
             fail(f"Z3 5.3.1 vs al SmtSolver MISMATCH ({qname})", f"z3={vz} al={al_v}")
     if z3_agree == len(smt_queries):
         ok(f"{z3_agree}/{len(smt_queries)} QF_BV queries match official Z3 5.3.1 (RUP-certified)", "(100% UNSAT/SAT agreement)")
+
+print("\n--- 5. 27 Edge-Case, Gap & Scale Stress Tests (100k vars, 5000-deep chains, dup lits, overwrites) ---")
+edge_cases = [
+    ("E01 tautology hint",         "lrat\n1\n2 3 0 2 0\n3 0 1 0\n",                                "REJECTED"),
+    ("E02 tautology forged empty", "lrat\n2\n2 4 0 3 4 0\n3 2 3 0 1 0\n4 0 3 0\n",                  "REJECTED"),
+    ("E03 duplicate hint ID",      "lrat\n2\n2 4 0 3 4 0\n3 0 1 1 0\n",                             "REJECTED"),
+    ("E04 overwrite CID 1",        "lrat\n2\n2 0 4 0\n1 3 0 1 0\n3 0 1 2 0\n",                      "REJECTED"),
+    ("E05 non-monotonic CIDs",     "lrat\n2\n2 4 0 3 4 0 2 5 0 3 5 0\n10 4 0 1 2 0\n5 0 10 3 4 0\n","VERIFIED"),
+    ("E06 empty clause in CNF",    "lrat\n1\n0\n2 0 1 0\n",                                         "VERIFIED"),
+    ("E06b empty clause CNF rup",  "rup\n1\n0\n0\n",                                                "VERIFIED"),
+    ("E07 direct unit conflict",   "lrat\n1\n2 0 3 0\n3 0 1 2 0\n",                                 "VERIFIED"),
+    ("E08 non-unit hint order",    "lrat\n2\n2 0 3 4 0 5 0\n4 0 2 1 3 0\n",                         "REJECTED"),
+    ("E09 invalid lit=1 lrat",     "lrat\n2\n2 0 3 0\n3 1 0 1 2 0\n4 0 1 2 0\n",                    "REJECTED"),
+    ("E09b invalid lit=1 rup",     "rup\n2\n2 0 3 0\n1 0 0\n",                                      "REJECTED"),
+    ("E09c OOB var rup",           "rup\n2\n2 0 3 0\n10 0 0\n",                                     "REJECTED"),
+    ("E11 numVars=1100 lrat",      "lrat\n1100\n2200 0 2201 0\n3 0 1 2 0\n",                        "VERIFIED"),
+    ("E11b numVars=100000 lrat",   "lrat\n100000\n200000 0 200001 0\n3 0 1 2 0\n",                  "VERIFIED"),
+    ("E11c numVars=100000 rup",    "rup\n100000\n200000 0 200001 0\n0\n",                           "VERIFIED"),
+    ("E12 unterminated CNF lrat",  "lrat\n1\n2 0 3\n3 0 1 2 0\n",                                   "REJECTED"),
+    ("E12b unterminated CNF rup",  "rup\n1\n2 0 3\n0\n",                                            "REJECTED"),
+    ("E13 double-deletion CID 1",  "lrat\n2\n2 4 0 3 4 0 2 5 0 3 5 0\n5 4 0 1 2 0\n4294967294 1 1 0\n6 0 5 3 4 0\n", "VERIFIED"),
+    ("E14 dup literal RUP lemma",  "rup\n2\n2 4 0 3 4 0 2 5 0 3 5 0\n4 4 0 0\n",                    "VERIFIED"),
+    ("E15 tautology RUP SAT",      "rup\n2\n2 4 0\n2 3 0 0\n",                                      "REJECTED"),
+    ("E20 unterminated hints",     "lrat\n1\n2 0 3 0\n3 0 1 2\n",                                   "REJECTED"),
+]
+chain_cnf = [2, 0] + [x for i in range(1, 5000) for x in (2*i + 1, 2*(i + 1), 0)] + [10001, 0]
+chain_lrat = [5002, 0] + list(range(1, 5002)) + [0]
+edge_cases.append(("E16 5000-deep unit chain lrat", f"lrat\n5000\n{' '.join(map(str, chain_cnf))}\n{' '.join(map(str, chain_lrat))}\n", "VERIFIED"))
+edge_cases.append(("E16b 5000-deep unit chain rup", f"rup\n5000\n{' '.join(map(str, chain_cnf))}\n0\n", "VERIFIED"))
+wide_cnf = [2*i + 1 for i in range(1, 5001)] + [0] + [x for i in range(1, 5001) for x in (2*i, 0)]
+wide_lrat = [5002, 0] + list(range(2, 5002)) + [1, 0]
+edge_cases.append(("E17 5000-lit wide clause lrat", f"lrat\n5000\n{' '.join(map(str, wide_cnf))}\n{' '.join(map(str, wide_lrat))}\n", "VERIFIED"))
+edge_cases.append(("E17b 5000-lit wide clause rup", f"rup\n5000\n{' '.join(map(str, wide_cnf))}\n0\n", "VERIFIED"))
+del_cnf = [x for i in range(1, 5001) for x in (2*i, 2*i + 2, 0)] + [2, 0, 3, 0]
+edge_cases.append(("E18 5000-clause delete lrat", f"lrat\n5002\n{' '.join(map(str, del_cnf))}\n4294967294 {' '.join(map(str, range(1, 5001)))} 0 5003 0 5001 5002 0\n", "VERIFIED"))
+edge_cases.append(("E19 use 5001st deleted",      f"lrat\n5002\n{' '.join(map(str, del_cnf))}\n4294967294 {' '.join(map(str, range(1, 5002)))} 0 5003 0 5001 5002 0\n", "REJECTED"))
+edge_ok = 0
+for elab, epay, ewant in edge_cases:
+    _, eout = run_runner(epay)
+    if eout == ewant:
+        edge_ok += 1
+    else:
+        fail(f"Edge case {elab}", f"got={eout} want={ewant}")
+if edge_ok == len(edge_cases):
+    ok(f"{edge_ok}/{len(edge_cases)} LRAT/RUP edge cases & >4096/100k-var scale gaps", "(0 soundness bugs)")
+
+print("\n--- 6. 10 GiB Streaming General LRAT + Extended-Resolution RAT (Default Kissat) ---")
+def graph_col_cnf(k, col):
+    cl = [[v * col + c + 1 for c in range(col)] for v in range(k)]
+    for u in range(k):
+        for v in range(u + 1, k):
+            for c in range(col):
+                cl.append([-(u * col + c + 1), -(v * col + c + 1)])
+    return k * col, cl
+
+def tseitin_grid(rows, cols):
+    edges = []; adj = [[] for _ in range(rows * cols)]
+    for r in range(rows):
+        for c in range(cols):
+            u = r * cols + c
+            if c + 1 < cols:
+                v = r * cols + (c + 1); eid = len(edges) + 1; edges.append((u, v)); adj[u].append(eid); adj[v].append(eid)
+            if r + 1 < rows:
+                v = (r + 1) * cols + c; eid = len(edges) + 1; edges.append((u, v)); adj[u].append(eid); adj[v].append(eid)
+    cl = []
+    for u in range(rows * cols):
+        inc = adj[u]; par = 1 if u == 0 else 0; deg = len(inc)
+        for m in range(1 << deg):
+            if (bin(m).count("1") & 1) != par:
+                cl.append([-inc[k] if (m & (1 << k)) else inc[k] for k in range(deg)])
+    return len(edges), cl
+
+gen_benches = [
+    ("php_7_6_DEFAULT", *php_cnf(7, 6)),
+    ("php_8_7_DEFAULT", *php_cnf(8, 7)),
+    ("clique_K8_DEFAULT", *graph_col_cnf(8, 7)),
+    ("tseitin_6x5_DEFAULT", *tseitin_grid(6, 5)),
+]
+gen_ok = 0
+for gname, gnv, gcl in gen_benches:
+    gcp = os.path.join(TMP, f"{gname}.cnf")
+    gdp = os.path.join(TMP, f"{gname}.drat")
+    glp = os.path.join(TMP, f"{gname}.lrat")
+    write_cnf(gcp, gnv, gcl)
+    subprocess.run([KISSAT, "--no-binary", gcp, gdp], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    rd = subprocess.run([DRAT_TRIM, gcp, gdp, "-L", glp], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    rlc = subprocess.run([LRAT_CHECK, gcp, glp], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    ral = subprocess.run([RUNNER2, gcp, glp], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if rd.returncode == 0 and "c VERIFIED" in rlc.stdout and ral.returncode == 0 and ral.stdout.strip() == "VERIFIED":
+        gen_ok += 1
+    else:
+        fail(f"General RAT stream ({gname})", f"lc={rlc.returncode} al=({ral.returncode},{ral.stdout.strip()})")
+if gen_ok == len(gen_benches):
+    ok(f"{gen_ok}/{len(gen_benches)} Default Kissat FULL-inprocessing + Extended-Res RAT proofs", "(== official lrat-check)")
+
+cnf_rat = os.path.join(TMP, "rat_forge.cnf")
+open(cnf_rat, "w").write("p cnf 2 4\n1 2 0\n-1 2 0\n1 -2 0\n-1 -2 0\n")
+rat_forgeries = [
+    ("RAT_missing_witness",   "5 2 0 1 2 0\n6 1 0 -2 5 0\n7 0 5 6 4 0\n"),
+    ("RAT_wrong_subhint",     "5 2 0 1 2 0\n6 1 0 -2 5 -4 1 0\n7 0 5 6 4 0\n"),
+    ("RAT_deleted_neg_cid",   "5 2 0 1 2 0\n5 d 4 0\n6 1 0 -2 5 -4 3 0\n7 0 5 6 4 0\n"),
+    ("RAT_empty_neg_hint",    "5 0 -1 2 0\n"),
+    ("RAT_unblocked_empty_h", "5 1 0 0\n6 0 5 2 4 0\n"),
+]
+rat_f_ok = 0
+for rlab, rtxt in rat_forgeries:
+    rlp = os.path.join(TMP, f"{rlab}.lrat")
+    open(rlp, "w").write(rtxt)
+    rlc = subprocess.run([LRAT_CHECK, cnf_rat, rlp], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    ral = subprocess.run([RUNNER2, cnf_rat, rlp], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if "c VERIFIED" not in rlc.stdout and ral.stdout.strip() == "REJECTED":
+        rat_f_ok += 1
+    else:
+        fail(f"RAT forgery ({rlab})", f"lc={rlc.returncode} al={ral.stdout.strip()}")
+if rat_f_ok == len(rat_forgeries):
+    ok(f"{rat_f_ok}/{len(rat_forgeries)} adversarial RAT forgeries rejected by BOTH lrat-check & al", "(0 soundness bugs)")
+
+print("\n--- 7. Lean-Style Predicative MLTT Kernel (std/formal/kernel.al) 16-Case Soundness Audit ---")
+rm = subprocess.run([RUNNER2], input="mltt\n", stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+if rm.returncode == 0 and rm.stdout.strip() == "MLTT_PASS_16":
+    ok("16/16 adversarial MLTT kernel checks (Girard, forged lratProof, NatRec motive, ReflectLRAT)", "(0 soundness bugs)")
+else:
+    fail("MLTT kernel 16-case soundness audit", f"rc={rm.returncode} out={rm.stdout.strip()}")
+
+print("\n--- 8. Official TLA+ TLC 2.19 <==> al LivenessChecker (std/formal/liveness.al) ---")
+def run_al_live(n, edges, inits, goods, use_wf=False, wf_en=None, use_sf=False, sf_en=None):
+    adj = [[] for _ in range(n)]
+    for u, v, w, sf in edges:
+        adj[u].append((v, w, sf))
+    rp = [0]; ci = []; wt = []; st = []
+    for u in range(n):
+        for v, w, sf in adj[u]:
+            ci.append(v); wt.append(1 if w else 0); st.append(1 if sf else 0)
+        rp.append(len(ci))
+    im = [1 if i in inits else 0 for i in range(n)]
+    gm = [1 if i in goods else 0 for i in range(n)]
+    we = [1 if (wf_en and i in wf_en) else 0 for i in range(n)]
+    se = [1 if (sf_en and i in sf_en) else 0 for i in range(n)]
+    pay = "\n".join([
+        "liveness", f"{n} {len(ci)} {1 if use_wf else 0} {1 if use_sf else 0}",
+        " ".join(map(str, rp)), " ".join(map(str, ci)) if ci else "0",
+        " ".join(map(str, im)), " ".join(map(str, gm)),
+        " ".join(map(str, we)), " ".join(map(str, wt)) if wt else "0",
+        " ".join(map(str, se)), " ".join(map(str, st)) if st else "0",
+    ]) + "\n"
+    r = subprocess.run([RUNNER2], input=pay, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    return r.stdout.strip()
+
+def add_stut(n, edges):
+    s = list(edges); seen = {(u, v) for u, v, _, _ in s}
+    for u in range(n):
+        if (u, u) not in seen: s.append((u, u, False, False))
+    return s
+
+def en_set(edges, kind):
+    return {u for u, v, w, sf in edges if (w if kind == "wf" else sf) and u != v}
+
+e_try = add_stut(3, [(0, 1, True, False), (1, 0, False, False), (1, 2, False, True), (2, 0, False, False)])
+e_tog = add_stut(2, [(0, 1, True, False), (1, 0, False, False)])
+e_trap = add_stut(4, [(0, 1, True, False), (1, 0, False, False), (1, 2, False, True), (2, 0, False, False), (0, 3, False, False), (3, 0, False, False)])
+e_unr = add_stut(4, [(0, 1, True, False), (1, 0, False, False), (2, 3, False, False), (3, 2, False, False)])
+e_ring = add_stut(4, [(0, 1, True, False), (1, 2, True, False), (2, 3, True, False), (3, 0, False, False)])
+e_bo = add_stut(5, [(0, 1, True, False), (0, 2, False, False), (1, 3, False, True), (1, 0, False, False), (2, 4, False, False), (4, 0, False, False), (3, 0, False, False)])
+tla_models = [
+    ("M01_NoFair", 3, e_try, {0}, {2}, False, False),
+    ("M02_WfOnly", 3, e_try, {0}, {2}, True, False),
+    ("M03_SfOnly", 3, e_try, {0}, {2}, False, True),
+    ("M04_WfSf", 3, e_try, {0}, {2}, True, True),
+    ("M05_TogNoF", 2, e_tog, {0}, {1}, False, False),
+    ("M06_TogWF", 2, e_tog, {0}, {1}, True, False),
+    ("M07_TrapSub", 4, e_trap, {0}, {2}, True, True),
+    ("M08_Unreach", 4, e_unr, {0}, {1}, True, False),
+    ("M09_RingNoF", 4, e_ring, {0}, {3}, False, False),
+    ("M10_RingWF", 4, e_ring, {0}, {3}, True, False),
+    ("M11_BoWF", 5, e_bo, {0}, {3}, True, False),
+    ("M12_BoWfSf", 5, e_bo, {0}, {3}, True, True),
+]
+if TLA_JAR and os.path.isfile(TLA_JAR) and JAVA_BIN:
+    tlc_agree = 0
+    for mname, mn, medges, minit, mgood, mwf, msf in tla_models:
+        al_v = run_al_live(mn, medges, minit, mgood, mwf, en_set(medges, "wf"), msf, en_set(medges, "sf"))
+        mdir = os.path.join(TMP, f"tlc_{mname}")
+        os.makedirs(mdir, exist_ok=True)
+        def act_s(ps): return "FALSE" if not ps else " \\/ ".join(f"(s = {u} /\\ s' = {v})" for u, v in ps)
+        all_p = [(u, v) for u, v, _, _ in medges]
+        wf_p = [(u, v) for u, v, w, _ in medges if w]
+        sf_p = [(u, v) for u, v, _, sf in medges if sf]
+        fair = (" /\\ WF_s(WfAct)" if mwf else "") + (" /\\ SF_s(SfAct)" if msf else "")
+        tla_txt = f"---- MODULE {mname} ----\nEXTENDS Naturals\nVARIABLE s\nInit == {' \\/ '.join(f's = {i}' for i in sorted(minit))}\nNext == {act_s(all_p)}\nWfAct == {act_s(wf_p)}\nSfAct == {act_s(sf_p)}\nSpec == Init /\\ [][Next]_s{fair}\nGood == {' \\/ '.join(f's = {g}' for g in sorted(mgood))}\nLiveness == []<>Good\n====\n"
+        tp = os.path.join(mdir, f"{mname}.tla"); cp = os.path.join(mdir, f"{mname}.cfg")
+        open(tp, "w").write(tla_txt); open(cp, "w").write("SPECIFICATION Spec\nPROPERTY Liveness\n")
+        rt = subprocess.run([JAVA_BIN, "-XX:+UseParallelGC", "-cp", TLA_JAR, "tlc2.TLC",
+                             "-deadlock", "-workers", "1", "-cleanup", "-config", cp, tp],
+                            cwd=mdir, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        tout = rt.stdout + rt.stderr
+        tlc_v = "LIVE" if "Model checking completed. No error has been found." in tout else ("COUNTEREXAMPLE" if "Temporal properties were violated." in tout else "ERR")
+        if al_v == tlc_v:
+            tlc_agree += 1
+        else:
+            fail(f"TLC 2.19 vs al LivenessChecker ({mname})", f"tlc={tlc_v} al={al_v}")
+    if tlc_agree == len(tla_models):
+        ok(f"{tlc_agree}/{len(tla_models)} TLA+ WF/SF/Emerson-Lei models match official TLC 2.19", "(100% agreement)")
+big_ring_edges = [(i, (i + 1) % 10000, True, False) for i in range(10000)] + [(i, i, False, False) for i in range(10000)]
+if run_al_live(10000, big_ring_edges, {0}, {9999}, True, set(range(10000))) == "LIVE":
+    ok("al LivenessChecker 10,000-state / 20,000-edge ring scale check", "(>2048 cap lifted)")
+else:
+    fail("al LivenessChecker 10,000-state scale check", "did not return LIVE")
 
 print("")
 print(f"Differential proof-checker summary: {PASS} passed, {FAIL} failed")

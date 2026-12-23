@@ -2,12 +2,12 @@
 ///
 /// Unlike RUP checking (`O(|proof| * |clauses|)`), LRAT carries explicit clause-ID hint chains so every
 /// derived clause and the final empty clause `⊥` are verified in strictly linear `O(|proof|)` time,
-/// with support for clause deletion steps (`0xFFFF_FFFE`) and full `CRIT-03`/`CRIT-06` forgery hardening.
+/// scaling up to `2_684_354_560` `u32` words (`10 GiB`) and `16_777_215` variables with full forgery hardening.
 proven mod al.std.formal.lrat
 
 use al.std.formal.lrat_ops
 
-/// Strictly linear-time `O(|proof|)` LRAT proof checker (`proven`, `no_alloc`, `no_recursion`).
+/// Strictly linear-time `O(|proof|)` LRAT proof checker (`proven`, `no_alloc`, `no_recursion` core).
 pub struct LratChecker: Sendable {
     /// Sentinel tag marking a clause-deletion step in the packed LRAT proof stream.
     pub static fun deleteTag() -> u32
@@ -16,6 +16,15 @@ pub struct LratChecker: Sendable {
         ensures result == 0xFFFF_FFFE
     } {
         0xFFFF_FFFE
+    }
+
+    /// Maximum packed `u32` word count (`2_684_354_560` words = `10 GiB`).
+    pub static fun maxProofWords() -> usize
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 2_684_354_560
+    } {
+        2_684_354_560
     }
 
     private static fun assumeNegatedClause(
@@ -30,14 +39,15 @@ pub struct LratChecker: Sendable {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires proofLen <= 1_000_000 && from <= proofLen && trailLen.count >= 1 && info.count >= 3
+        requires proofLen <= 2_684_354_560 && from <= proofLen && trailLen.count >= 1 && info.count >= 3
         ensures result >= from && result <= proofLen
     } {
         info[0] = 0
         info[1] = 0
         info[2] = 0
         var p: usize = from
-        for _k in 0..4096 invariant p >= from && p <= proofLen {
+        let maxSpan: usize = proofLen -% from
+        for _k in 0..maxSpan invariant p >= from && p <= proofLen {
             if p >= proofLen || p >= proof.count {
                 info[2] = 1
                 return proofLen
@@ -75,13 +85,14 @@ pub struct LratChecker: Sendable {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires proofLen <= 1_000_000 && trailLen.count >= 1 && outStatus.count >= 2
+        requires proofLen <= 2_684_354_560 && from <= proofLen && trailLen.count >= 1 && outStatus.count >= 2
         ensures result <= proofLen
     } {
         outStatus[0] = 0
         outStatus[1] = 0
         var p: usize = from
-        for _h in 0..4096 {
+        let maxSpan: usize = proofLen -% from
+        for _h in 0..maxSpan {
             if p >= proofLen || p >= proof.count {
                 outStatus[1] = 1
                 return proofLen
@@ -117,11 +128,12 @@ pub struct LratChecker: Sendable {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires proofLen <= 1_000_000
+        requires proofLen <= 2_684_354_560 && from <= proofLen
         ensures result <= proofLen
     } {
         var p: usize = from
-        for _d in 0..4096 {
+        let maxSpan: usize = proofLen -% from
+        for _d in 0..maxSpan {
             if p >= proofLen || p >= proof.count {
                 return proofLen
             }
@@ -148,8 +160,8 @@ pub struct LratChecker: Sendable {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires cnf.count <= 1_000_000 && cnfCursor <= 1_000_000
-        requires litStart <= litEnd && litEnd <= 1_000_000 && litEnd <= proof.count
+        requires cnf.count <= 2_684_354_560 && cnfCursor <= 2_684_354_560
+        requires litStart <= litEnd && litEnd <= 2_684_354_560 && litEnd <= proof.count
     } {
         let len: usize = litEnd -% litStart
         if newCid == 0 || newCid >= offsets.count || cnfCursor +% len +% 1 > cnf.count {
@@ -175,9 +187,10 @@ pub struct LratChecker: Sendable {
     ) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires cnf.count <= 1_000_000 && litStart <= litEnd && litEnd <= 1_000_000 && litEnd <= proof.count
-        requires stepState.count >= 2 && stepState[1] <= 1_000_000
-        ensures stepState[1] <= 1_000_000
+        requires cnf.count <= 2_684_354_560 && litStart <= litEnd
+        requires litEnd <= 2_684_354_560 && litEnd <= proof.count
+        requires stepState.count >= 2 && stepState[1] <= 2_684_354_560
+        ensures stepState[1] <= 2_684_354_560
     } {
         if isTaut {
             return true
@@ -186,7 +199,7 @@ pub struct LratChecker: Sendable {
             &cnf, &offsets, cnfCursor: stepState[1], newCid: tag as usize,
             proof, litStart: litStart, litEnd: litEnd
         )
-        if nxt == 0xFFFF_FFFF || nxt > 1_000_000 {
+        if nxt == 0xFFFF_FFFF || nxt > 2_684_354_560 {
             return false
         }
         stepState[1] = nxt
@@ -206,25 +219,26 @@ pub struct LratChecker: Sendable {
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires cnf.count <= 1_000_000 && proofLen <= 1_000_000 && proofLen <= proof.count
-        requires trailLen.count >= 1 && stepState.count >= 2 && stepState[0] <= proofLen && stepState[1] <= 1_000_000
-        ensures stepState[0] <= proofLen && stepState[1] <= 1_000_000
+        requires cnf.count <= 2_684_354_560 && proofLen <= 2_684_354_560 && proofLen <= proof.count
+        requires trailLen.count >= 1 && stepState.count >= 2
+        requires stepState[0] <= proofLen && stepState[1] <= 2_684_354_560
+        ensures stepState[0] <= proofLen && stepState[1] <= 2_684_354_560
     } {
         let pi0: usize = stepState[0]
         if pi0 >= proofLen {
             return 0
         }
         let tag: u32 = proof[pi0]
+        let nextPos: usize = pi0 +% 1
         if tag == LratChecker.deleteTag() {
-            stepState[0] = LratChecker.runDeleteStep(&offsets, proof, proofLen: proofLen, from: pi0 +% 1)
+            stepState[0] = LratChecker.runDeleteStep(&offsets, proof, proofLen: proofLen, from: nextPos)
             return 1
         }
         var info: Span<u32> = [0, 0, 0]
         var hStatus: Span<u32> = [0, 0]
-        let litStart: usize = pi0 +% 1
         let mark: u32 = trailLen[0]
         let litEnd: usize = LratChecker.assumeNegatedClause(
-            proof, proofLen: proofLen, from: litStart, numVars: numVars, &assign, &trail, &trailLen, &info
+            proof, proofLen: proofLen, from: nextPos, numVars: numVars, &assign, &trail, &trailLen, &info
         )
         if info[2] != 0 {
             LratOps.unwind(&assign, trail, &trailLen, to: mark)
@@ -243,7 +257,7 @@ pub struct LratChecker: Sendable {
             return 2
         }
         if !LratChecker.commitDerivedClause(
-            &cnf, &offsets, proof, tag: tag, litStart: litStart, litEnd: litEnd,
+            &cnf, &offsets, proof, tag: tag, litStart: nextPos, litEnd: litEnd,
             isTaut: info[1] != 0, &stepState
         ) {
             stepState[0] = pi0
@@ -253,33 +267,28 @@ pub struct LratChecker: Sendable {
         1
     }
 
-    /// Independently verifies an LRAT UNSAT proof in strictly linear `O(|proof|)` time.
-    ///
-    /// Returns `true` iff every step's explicit hint chain is valid and derives the empty clause `⊥`.
-    pub static fun verifyUnsat(
+    private static fun verifyLoop(
         cnf: inout Span<u32>,
         origCnfLen: usize,
         offsets: inout Span<u32>,
         _ proof: Span<u32>,
         proofLen: usize,
-        numVars: usize
+        numVars: usize,
+        assign: inout Span<u8>,
+        trail: inout Span<u32>
     ) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires cnf.count <= 1_000_000 && origCnfLen <= cnf.count && proofLen <= 1_000_000 && proofLen <= proof.count
+        requires cnf.count <= 2_684_354_560 && origCnfLen <= cnf.count
+        requires proofLen <= 2_684_354_560 && proofLen <= proof.count
     } {
-        if numVars == 0 || numVars >= 1024 {
-            return false
-        }
         if LratOps.indexOriginalCnf(cnf, origCnfLen: origCnfLen, numVars: numVars, &offsets) == 0xFFFF_FFFF {
             return false
         }
-        var assign = Span<u8>(stack: 1024)
-        var trail = Span<u32>(stack: 1024)
         var trailLen: Span<u32> = [0]
         var stepState: Span<usize> = [0, origCnfLen]
         for _step in 0..proofLen {
-            if stepState[0] >= proofLen || stepState[1] > 1_000_000 {
+            if stepState[0] >= proofLen || stepState[1] > 2_684_354_560 {
                 break
             }
             let r: u32 = LratChecker.verifyStep(
@@ -294,6 +303,59 @@ pub struct LratChecker: Sendable {
             }
         }
         false
+    }
+
+    /// Independently verifies an LRAT UNSAT proof in strictly linear `O(|proof|)` time (`no_alloc`, `numVars < 1024`).
+    pub static fun verifyUnsat(
+        cnf: inout Span<u32>,
+        origCnfLen: usize,
+        offsets: inout Span<u32>,
+        _ proof: Span<u32>,
+        proofLen: usize,
+        numVars: usize
+    ) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires cnf.count <= 2_684_354_560 && origCnfLen <= cnf.count
+        requires proofLen <= 2_684_354_560 && proofLen <= proof.count
+    } {
+        if numVars == 0 || numVars >= 1024 {
+            return false
+        }
+        var assign = Span<u8>(stack: 1024)
+        var trail = Span<u32>(stack: 1024)
+        LratChecker.verifyLoop(
+            &cnf, origCnfLen: origCnfLen, &offsets, proof, proofLen: proofLen,
+            numVars: numVars, &assign, &trail
+        )
+    }
+
+    /// Verifies heavy/large LRAT proofs (`numVars <= 16_777_215`, up to `10 GiB` = `2_684_354_560` words)
+    /// in strictly linear `O(|proof|)` time using heap-allocated `assign`/`trail` spans.
+    pub static fun verifyUnsatLarge(
+        cnf: inout Span<u32>,
+        origCnfLen: usize,
+        offsets: inout Span<u32>,
+        _ proof: Span<u32>,
+        proofLen: usize,
+        numVars: usize
+    ) -> bool {
+        let cap: usize = 2_684_354_560
+        if numVars == 0 || numVars > 16_777_215 || cnf.count > cap || origCnfLen > cnf.count {
+            return false
+        }
+        if proofLen > proof.count || proofLen > cap {
+            return false
+        }
+        var assign = Span<u8>(capacity: numVars +% 4)
+        var trail = Span<u32>(capacity: numVars +% 4)
+        for i in 0..(numVars +% 4) {
+            assign[i] = 0
+        }
+        LratChecker.verifyLoop(
+            &cnf, origCnfLen: origCnfLen, &offsets, proof, proofLen: proofLen,
+            numVars: numVars, &assign, &trail
+        )
     }
 }
 
@@ -324,15 +386,17 @@ suite "std.formal.lrat — Verified Linear-Time O(|proof|) LRAT UNSAT Checker" {
         expect(rejForge)
     }
 
-    test "rejects empty proof, numVars==0 & proof without empty-clause derivation fail-closed" {
+    test "rejects empty proof, numVars==0 & scales beyond 1024 variables via verifyUnsatLarge" {
         var cnf: Span<u32> = [2, 0, 3, 0, 0, 0]
         var offsets: Span<u32> = [0, 0, 0, 0]
-        let emptyProof: Span<u32> = [0]
-        expect(!LratChecker.verifyUnsat(&cnf, origCnfLen: 4, &offsets, emptyProof, proofLen: 0, numVars: 1))
-        expect(!LratChecker.verifyUnsat(&cnf, origCnfLen: 4, &offsets, emptyProof, proofLen: 1, numVars: 0))
-
-        // Proof derives a non-empty clause (3: lit 2) without ever deriving the empty clause []
-        let incomplete: Span<u32> = [3, 2, 0, 1, 0]
-        expect(!LratChecker.verifyUnsat(&cnf, origCnfLen: 4, &offsets, incomplete, proofLen: 5, numVars: 1))
+        let emptyP: Span<u32> = [0]
+        let noEmptyStep: Span<u32> = [3, 2, 0, 1, 0]
+        expect(!LratChecker.verifyUnsat(&cnf, origCnfLen: 4, &offsets, emptyP, proofLen: 0, numVars: 1))
+        expect(!LratChecker.verifyUnsat(&cnf, origCnfLen: 4, &offsets, noEmptyStep, proofLen: 5, numVars: 1))
+        expect(!LratChecker.verifyUnsat(&cnf, origCnfLen: 4, &offsets, noEmptyStep, proofLen: 5, numVars: 0))
+        var cnfBig: Span<u32> = [4000, 0, 4001, 0, 0, 0]
+        var offBig: Span<u32> = [0, 0, 0, 0, 0]
+        let prfBig: Span<u32> = [3, 0, 1, 2, 0]
+        expect(LratChecker.verifyUnsatLarge(&cnfBig, origCnfLen: 4, &offBig, prfBig, proofLen: 5, numVars: 2000))
     }
 }

@@ -56,7 +56,8 @@ pub struct RupChecker: Sendable {
 
     private static fun unwindTrail(vals: inout Span<u8>, _ trail: Span<u32>, st: inout Span<usize>, to mark: usize) {
         var tl: usize = st[3]
-        for _u in 0..65_536 {
+        let steps: usize = tl > mark ? (tl -% mark) : 0
+        for _u in 0..steps {
             if tl <= mark {
                 break
             }
@@ -141,7 +142,8 @@ pub struct RupChecker: Sendable {
         st: inout Span<usize>
     ) -> u32 {
         let numClauses: usize = st[1]
-        for _fix in 0..4096 {
+        let maxRounds: usize = st[2] +% 2
+        for _fix in 0..maxRounds {
             var changed = false
             for ci in 0..numClauses {
                 let base: usize = ci *% 4
@@ -168,6 +170,8 @@ pub struct RupChecker: Sendable {
         0
     }
 
+    /// Appends `src[from..to)` into `db` with deduplicated literals so `w0 != w1` watch guards
+    /// never mistake duplicate literals (`x | x`) for two distinct unassigned watches.
     private static fun appendIndexedClause(
         _ src: Span<u32>,
         from: usize,
@@ -176,32 +180,46 @@ pub struct RupChecker: Sendable {
         meta: inout Span<u32>,
         st: inout Span<usize>
     ) -> bool {
-        let len: usize = to -% from
+        let rawLen: usize = to -% from
         let dPos: usize = st[0]
         let ci: usize = st[1]
         let base: usize = ci *% 4
-        if base +% 4 > meta.count || dPos +% len +% 1 > db.count {
+        if base +% 4 > meta.count || dPos +% rawLen +% 1 > db.count {
             return false
         }
+        var outLen: usize = 0
         for k in from..to {
-            db[dPos +% (k -% from)] = src[k]
+            let lit: u32 = src[k]
+            var dup: bool = false
+            for j in 0..outLen {
+                if db[dPos +% j] == lit {
+                    dup = true
+                    break
+                }
+            }
+            if !dup {
+                db[dPos +% outLen] = lit
+                outLen +%= 1
+            }
         }
-        db[dPos +% len] = 0
+        db[dPos +% outLen] = 0
         meta[base] = dPos as u32
-        meta[base +% 1] = (dPos +% len) as u32
+        meta[base +% 1] = (dPos +% outLen) as u32
         meta[base +% 2] = dPos as u32
-        meta[base +% 3] = (len >= 2 ? (dPos +% 1) : dPos) as u32
-        st[0] = dPos +% len +% 1
+        meta[base +% 3] = (outLen >= 2 ? (dPos +% 1) : dPos) as u32
+        st[0] = dPos +% outLen +% 1
         st[1] = ci +% 1
         true
     }
 
     private static fun scanClauseEnd(_ buf: Span<u32>, from: usize, limit: usize) -> usize {
+        if from >= limit || from >= buf.count {
+            return 0xFFFF_FFFF
+        }
         var pos: usize = from
-        for _l in 0..4096 {
-            if pos >= limit || pos >= buf.count {
-                return 0xFFFF_FFFF
-            }
+        let bound: usize = limit < buf.count ? limit : buf.count
+        let maxSpan: usize = bound -% from
+        for _l in 0..maxSpan {
             let lit: u32 = buf[pos]
             pos +%= 1
             if lit == 0 {
@@ -223,7 +241,7 @@ pub struct RupChecker: Sendable {
         }
         let numVars: usize = st[2]
         var pos: usize = 0
-        for _cl in 0..524_288 {
+        for _cl in 0..cnfLen {
             if pos >= cnfLen {
                 return true
             }
@@ -288,7 +306,7 @@ pub struct RupChecker: Sendable {
         st: inout Span<usize>
     ) -> bool {
         var pos: usize = 0
-        for _step in 0..524_288 {
+        for _step in 0..rupLen {
             if pos >= rupLen {
                 return false
             }
@@ -313,7 +331,7 @@ pub struct RupChecker: Sendable {
     }
 
     /// Independently verifies that `rup[0..rupLen)` is a valid RUP refutation of `cnf[0..cnfLen)`.
-    /// Fail-closed: rejects invalid literals (`< 2` or `> numVars`), unterminated clauses, and capacity overflow.
+    /// Fail-closed: supports up to `2_684_354_560` `u32` words (`10 GiB`) and `16_777_215` variables.
     pub static fun verifyUnsat(
         _ cnf: Span<u32>,
         cnfLen: usize,
@@ -321,7 +339,11 @@ pub struct RupChecker: Sendable {
         rupLen: usize,
         numVars: usize
     ) -> bool {
-        if numVars == 0 || numVars > 262_140 || rupLen > rup.count || cnfLen > cnf.count {
+        let cap: usize = 2_684_354_560
+        if numVars == 0 || numVars > 16_777_215 || rupLen > rup.count || cnfLen > cnf.count {
+            return false
+        }
+        if cnfLen > cap || rupLen > cap || cnfLen +% rupLen > cap {
             return false
         }
         let totalWords: usize = cnfLen +% rupLen +% 32
@@ -330,6 +352,9 @@ pub struct RupChecker: Sendable {
         var meta = Span<u32>(capacity: maxClauses *% 4)
         var vals = Span<u8>(capacity: numVars +% 2)
         var trail = Span<u32>(capacity: numVars +% 2)
+        for i in 0..(numVars +% 2) {
+            vals[i] = 0
+        }
         // st: [0]=dbLen, [1]=numClauses, [2]=numVars, [3]=trailLen
         var st: Span<usize> = [0, 0, numVars, 0]
         if !RupChecker.loadOriginalCnf(cnf, cnfLen: cnfLen, &db, &meta, &st) {

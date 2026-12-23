@@ -1,7 +1,7 @@
 /// Pure-`al` iterative Tarjan SCC helper for TLA+ Emerson-Lei liveness checking (`std/formal/liveness_scc.al`).
 proven mod al.std.formal.liveness_scc
 
-/// Reachability BFS and iterative Tarjan strongly-connected-components (SCC) engine over CSR graphs (`<= 2048` states).
+/// Reachability BFS and iterative Tarjan strongly-connected-components (SCC) engine over CSR graphs (`<= 1_048_576` states).
 pub struct LivenessScc: Sendable {
     /// Marks all states reachable from `initMask` via BFS in `reach[0..stateCount)`.
     pub static fun markReachable(
@@ -22,7 +22,7 @@ pub struct LivenessScc: Sendable {
                 tail +%= 1
             }
         }
-        for _step in 0..2048 {
+        for _step in 0..stateCount {
             if head >= tail {
                 break
             }
@@ -47,12 +47,13 @@ pub struct LivenessScc: Sendable {
     private static fun popScc(
         root: usize,
         curScc: u32,
+        maxPop: usize,
         tarjanStack: inout Span<u32>,
         onStack: inout Span<u8>,
         sccId: inout Span<u32>,
         st: inout Span<usize>
     ) {
-        for _pop in 0..2048 {
+        for _pop in 0..maxPop {
             if st[1] == 0 {
                 break
             }
@@ -120,7 +121,8 @@ pub struct LivenessScc: Sendable {
         tStack[st[1]] = start as u32
         st[1] +%= 1
         onStack[start] = 1
-        for _iter in 0..16_384 {
+        let maxIters: usize = stateCount +% colIdx.count +% 4
+        for _iter in 0..maxIters {
             if dsp == 0 {
                 break
             }
@@ -138,7 +140,9 @@ pub struct LivenessScc: Sendable {
             } else {
                 if low[u] == disc[u] {
                     st[2] +%= 1
-                    LivenessScc.popScc(root: u, curScc: st[2] as u32, &tStack, &onStack, &sccId, &st)
+                    LivenessScc.popScc(
+                        root: u, curScc: st[2] as u32, maxPop: stateCount, &tStack, &onStack, &sccId, &st
+                    )
                 }
                 dsp -%= 1
                 if dsp > 0 {

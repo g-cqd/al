@@ -162,11 +162,11 @@ pub struct LivenessChecker: Sendable {
     }
 
     private static fun isValidInput(stateCount: usize, _ rowPtr: Span<u32>, _ goodMask: Span<u8>) -> bool {
-        stateCount > 0 && stateCount <= 2048 && stateCount < rowPtr.count && stateCount <= goodMask.count
+        stateCount > 0 && stateCount <= 1_048_576 && stateCount < rowPtr.count && stateCount <= goodMask.count
     }
 
     /// Exact Emerson-Lei fair-SCC checker for TLA+ recurrence `□◇goodMask` under optional Weak Fairness
-    /// (`WF`, `useWf`) and Strong Fairness (`SF`, `useSf`).
+    /// (`WF`, `useWf`) and Strong Fairness (`SF`, `useSf`), scaling up to `1_048_576` states.
     ///
     /// Returns `0` = **PROVEN LIVE**, `1` = **FAIR LASSO COUNTEREXAMPLE FOUND** (witness in `outWitness[0]`).
     pub static fun checkFairRecurrence(
@@ -197,7 +197,8 @@ pub struct LivenessChecker: Sendable {
             active[s] = (reach[s] != 0 && goodMask[s] == 0) ? 1 : 0
         }
         let fairFlags: u32 = (useWf ? 1 : 0) | (useSf ? 2 : 0)
-        for _round in 0..2048 {
+        let maxRounds: usize = stateCount +% 2
+        for _round in 0..maxRounds {
             let numSccs: u32 = LivenessScc.computeActiveSccs(
                 stateCount: stateCount, rowPtr, colIdx, active, &sccId
             )

@@ -13,16 +13,13 @@ use al.std.formal.rup
 use al.std.formal.smt_solver
 use al.std.io.stdio
 
-/// Reads all bytes from stdin (`fd 0`) into `buf` up to `buf.count`.
+/// Reads all bytes from stdin (`fd 0`) into `buf` up to `buf.count` (handles multi-megabyte heavy proofs).
 private fun readAllStdin(buf: inout Span<u8>) -> usize {
     var total: usize = 0
-    var chunk = Span<u8>(stack: 4096)
-    for _ in 0..1024 {
-        if total >= buf.count {
-            break
-        }
+    var chunk = Span<u8>(stack: 16_384)
+    for total < buf.count limit 1_048_576 {
         let rem: usize = buf.count -% total
-        let want: usize = rem < 4096 ? rem : 4096
+        let want: usize = rem < 16_384 ? rem : 16_384
         let got: i64 = FDStream.readSome(fd: 0, &chunk, maxLen: want)
         if got <= 0 {
             break
@@ -143,11 +140,11 @@ private fun runSolveMode(_ cnf: Span<u32>, cnfLen: usize, nvars: usize) -> i32 {
 /// Runs `lrat` or `rup` verification mode on `cnf[0..cnfLen)` and `prf[0..prfLen)`.
 private fun runProofCheck(isLrat: bool, cnf: inout Span<u32>, cnfLen: usize, _ prf: Span<u32>, prfLen: usize, nvars: usize) -> i32 {
     if isLrat {
-        var offs = Span<u32>(capacity: 65_536)
-        for i in 0..65_536 {
+        var offs = Span<u32>(capacity: 524_288)
+        for i in 0..524_288 {
             offs[i] = 0
         }
-        let ok: bool = LratChecker.verifyUnsat(&cnf, origCnfLen: cnfLen, &offs, prf, proofLen: prfLen, numVars: nvars)
+        let ok: bool = LratChecker.verifyUnsatLarge(&cnf, origCnfLen: cnfLen, &offs, prf, proofLen: prfLen, numVars: nvars)
         Console.println(ok ? "VERIFIED" : "REJECTED")
         return ok ? 0 : 1
     }
@@ -164,13 +161,13 @@ private fun dispatchSatMode(_ raw: Span<u8>, p2: usize, total: usize, nl1: usize
     let nvars = nvArr[0] as usize
     let p3: usize = nl2 < total ? (nl2 +% 1) : total
     let nl3: usize = findNl(raw, from: p3, end: total)
-    var cnf = Span<u32>(capacity: 131_072)
+    var cnf = Span<u32>(capacity: 2_097_152)
     let cnfLen: usize = parseU32Line(raw, start: p3, end: nl3, &cnf)
     if nl1 == 5 && modeChar == 's' {
         return runSolveMode(cnf, cnfLen: cnfLen, nvars: nvars)
     }
     let p4: usize = nl3 < total ? (nl3 +% 1) : total
-    var prf = Span<u32>(capacity: 131_072)
+    var prf = Span<u32>(capacity: 4_194_304)
     let prfLen: usize = parseU32Line(raw, start: p4, end: total, &prf)
     if (nl1 == 4 && modeChar == 'l') || (nl1 == 3 && modeChar == 'r') {
         return runProofCheck(isLrat: modeChar == 'l', &cnf, cnfLen: cnfLen, prf, prfLen: prfLen, nvars: nvars)
@@ -178,9 +175,9 @@ private fun dispatchSatMode(_ raw: Span<u8>, p2: usize, total: usize, nl1: usize
     2
 }
 
-/// Entry point reading mode + payload from stdin.
+/// Entry point reading mode + payload from stdin (up to 32 MiB text payload for heavy proofs).
 pub fun main() -> i32 {
-    var raw = Span<u8>(capacity: 262_144)
+    var raw = Span<u8>(capacity: 33_554_432)
     let total: usize = readAllStdin(&raw)
     if total < 3 {
         return 2

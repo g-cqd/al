@@ -105,13 +105,14 @@ pub struct LratOps: Sendable {
         effects no_alloc, no_recursion
         requires trailLen.count >= 1
     } {
+        if start >= cnf.count {
+            return 0
+        }
         var unassignedCnt: u32 = 0
         var unitLit: u32 = 0
         var pos: usize = start
-        for _l in 0..4096 {
-            if pos >= cnf.count {
-                return 0
-            }
+        let maxScan: usize = cnf.count -% start
+        for _l in 0..maxScan {
             let lit: u32 = cnf[pos]
             pos +%= 1
             if lit == 0 {
@@ -137,7 +138,7 @@ pub struct LratOps: Sendable {
     }
 
     /// Indexes 0-terminated original clauses `cnf[0..origCnfLen)` into `offsets[1..numOrigClauses]`.
-    /// Returns the number of indexed original clauses, or `0xFFFF_FFFF` on malformed input.
+    /// Supports up to `2_684_354_560` `u32` words (`10 GiB`). Returns clause count or `0xFFFF_FFFF`.
     pub static fun indexOriginalCnf(
         _ cnf: Span<u32>,
         origCnfLen: usize,
@@ -146,7 +147,7 @@ pub struct LratOps: Sendable {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires origCnfLen <= 1_000_000 && origCnfLen <= cnf.count
+        requires origCnfLen <= 2_684_354_560 && origCnfLen <= cnf.count
     } {
         var cid: usize = 0
         var pos: usize = 0
@@ -160,10 +161,8 @@ pub struct LratOps: Sendable {
             }
             offsets[cid] = (pos +% 1) as u32
             var foundEnd = false
-            for _l in 0..4096 {
-                if pos >= origCnfLen {
-                    return 0xFFFF_FFFF
-                }
+            let rem: usize = origCnfLen -% pos
+            for _l in 0..rem {
                 let lit: u32 = cnf[pos]
                 pos +%= 1
                 if lit == 0 {

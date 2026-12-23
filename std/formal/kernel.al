@@ -14,7 +14,11 @@ pub struct MlttKernel: Sendable {
     /// Initializes a kernel term arena `meta = [nextId = 1, maxNodes]`.
     pub static fun initArena(maxNodes: u32, meta: inout Span<u32>) { MlttTerm.initArena(maxNodes: maxNodes, &meta) }
     /// Allocates a new term node `[tag, a, b, c]` in `nodes`.
+    /// Rejects `TermTag.lratProof()` so proof terms can only be minted via `reflectLrat`.
     pub static fun mkNode(tag: u32, a: u32, b: u32, c: u32, nodes: inout Span<u32>, meta: inout Span<u32>) -> u32 {
+        if tag == TermTag.lratProof() {
+            return TermTag.invalid()
+        }
         MlttTerm.mkNode(tag: tag, a: a, b: b, c: c, &nodes, &meta)
     }
     /// Helper: `Sort(level)`.
@@ -144,6 +148,30 @@ pub struct MlttKernel: Sendable {
         MlttTerm.mkSort(0, &nodes, &meta)
     }
 
+    private static fun checkNatRecMotive(
+        motive: u32,
+        natTy: u32,
+        ctx: inout Span<u32>,
+        ctxLen: usize,
+        depth: u32,
+        nodes: inout Span<u32>,
+        meta: inout Span<u32>
+    ) -> bool {
+        let mTy: u32 = MlttKernel.infer(motive, &ctx, ctxLen: ctxLen, depth: depth +% 1, &nodes, &meta)
+        let mTyW: u32 = MlttConv.whnf(mTy, fuel: 32, &nodes, &meta)
+        if mTyW == TermTag.invalid() {
+            return false
+        }
+        let mOff: usize = (mTyW as usize) *% 4
+        if nodes[mOff] != TermTag.pi() {
+            return false
+        }
+        if !MlttKernel.defEq(nodes[mOff +% 1], natTy, depth: 0, &nodes, &meta) {
+            return false
+        }
+        MlttConv.sortLevel(nodes[mOff +% 2], &nodes, &meta) != TermTag.invalid()
+    }
+
     private static fun inferNatRec(
         packed: u32,
         step: u32,
@@ -157,6 +185,11 @@ pub struct MlttKernel: Sendable {
         let motive: u32 = packed >> 16
         let base: u32 = packed & 0xFFFF
         let natTy: u32 = MlttTerm.mkNode(tag: TermTag.natTy(), a: 0, b: 0, c: 0, &nodes, &meta)
+        if !MlttKernel.checkNatRecMotive(
+            motive: motive, natTy: natTy, &ctx, ctxLen: ctxLen, depth: depth, &nodes, &meta
+        ) {
+            return TermTag.invalid()
+        }
         let tgtTy: u32 = MlttKernel.infer(target, &ctx, ctxLen: ctxLen, depth: depth +% 1, &nodes, &meta)
         if !MlttKernel.defEq(tgtTy, natTy, depth: 0, &nodes, &meta) {
             return TermTag.invalid()
@@ -257,7 +290,7 @@ pub struct MlttKernel: Sendable {
         MlttKernel.inferAtomic(tag: tag, a: a, ctx, ctxLen: ctxLen, &nodes, &meta)
     }
 
-    /// Type-checks `term` against `expectedTy` under `ctx[0..ctxLen)` via conversion (`defEq`).
+    /// Type-checks `term` against well-formed `expectedTy` under `ctx[0..ctxLen)` via conversion (`defEq`).
     pub static fun check(
         term: u32,
         expectedTy: u32,
@@ -266,12 +299,16 @@ pub struct MlttKernel: Sendable {
         nodes: inout Span<u32>,
         meta: inout Span<u32>
     ) -> bool {
+        let tyTy: u32 = MlttKernel.infer(expectedTy, &ctx, ctxLen: ctxLen, depth: 0, &nodes, &meta)
+        if MlttConv.sortLevel(tyTy, &nodes, &meta) == TermTag.invalid() {
+            return false
+        }
         let inferred: u32 = MlttKernel.infer(term, &ctx, ctxLen: ctxLen, depth: 0, &nodes, &meta)
         MlttKernel.defEq(inferred, expectedTy, depth: 0, &nodes, &meta)
     }
 
     /// **Trustless `ReflectLRAT` Kernel Reflection Bridge:**
-    /// Verifies an LRAT UNSAT proof via formally verified `LratChecker.verifyUnsat` before minting a proof term.
+    /// Verifies `propTy` is a valid type and checks an LRAT UNSAT proof (up to `10 GiB`) before minting a proof term.
     pub static fun reflectLrat(
         propTy: u32,
         cnf: inout Span<u32>,
@@ -283,10 +320,19 @@ pub struct MlttKernel: Sendable {
         nodes: inout Span<u32>,
         meta: inout Span<u32>
     ) -> u32 {
-        if propTy == TermTag.invalid() || cnf.count > 1_000_000 || origCnfLen > cnf.count || proofLen > 1_000_000 || proofLen > proof.count {
+        let cap: usize = 2_684_354_560
+        if propTy == TermTag.invalid() || cnf.count > cap || origCnfLen > cnf.count {
             return TermTag.invalid()
         }
-        let ok: bool = LratChecker.verifyUnsat(
+        if proofLen > cap || proofLen > proof.count {
+            return TermTag.invalid()
+        }
+        var emptyCtx = Span<u32>(stack: 4)
+        let pSort: u32 = MlttKernel.infer(propTy, &emptyCtx, ctxLen: 0, depth: 0, &nodes, &meta)
+        if MlttConv.sortLevel(pSort, &nodes, &meta) == TermTag.invalid() {
+            return TermTag.invalid()
+        }
+        let ok: bool = LratChecker.verifyUnsatLarge(
             &cnf, origCnfLen: origCnfLen, &offsets, proof, proofLen: proofLen, numVars: numVars
         )
         if !ok {
