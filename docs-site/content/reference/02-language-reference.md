@@ -47,16 +47,17 @@ A dense, scannable reference for `al`'s type system, operators, keywords, formal
 | Policies & verification | `draft`, `safe`, `proven`, `sealed`, `spec`, `requires`, `ensures`, `invariant`, `effects`, `ghost`, `unsafe` |
 | Testing & literals | `suite`, `test`, `expect`, `require`, `true`, `false`, `nil`, `as`, `is`, `where` |
 
-## Compile-Time Attributes, Derives, Macros & `#assert` (`al expand`)
+## Compile-Time Attributes, Protocols, Macros & `#assert` (`al expand`)
 
-Compile-time synthesis uses a **fail-closed `lowerCamelCase` attribute registry** (unknown `@attr` or `@derive(...)` names fail with line numbers) and a **unified `#name(...)` sigil** for macro invocation and `#assert(...)`. Inspect full expansion with `al expand [--auto] <file.al>`:
+Compile-time synthesis uses a **fail-closed `lowerCamelCase` attribute registry** (unknown `@attr` or non-macro `@derive(...)` names fail closed in `SynthCore.validateAttributes` and `al lint` rule `128`) and a **unified `#name(...)` sigil** for macro invocation and `#assert(...)`. Inspect full expansion with `al expand [--auto] <file.al>`:
 
 | Form | Syntax | Status / Meaning |
 | --- | --- | --- |
-| Unified `@derive(6)` | `@derive(Equatable, Hashable, Codable, Observable, CaseIterable, OptionSet)` | **Shipped (`106bdc0e`):** structural equality, hashing, field-keyed `Codable` (`@field(N)`), inline dirty-mask observation (`@ignored`), `.caseCount()`/`.caseAt(i)` (`CaseIterable`), and bitflag helpers (`OptionSet`) |
+| Macro-only `@derive` | `@derive(Codable, Observable)` (+ `@field(N)`, `@ignored`) | **Shipped (`43149273`):** strictly reserved for wire schemas (`Codable`) and storage/dirty-bitmask rewriting (`Observable`); `Equatable`/`Hashable`/`Identifiable`/`Sendable` (`~Sendable` opt-out) are Tier-0 inferred and `CaseIterable`/`RawRepresentable`/`OptionSet` are Tier-1 protocol-synthesized (`: Protocol`, zero `@derive`) |
+| Concurrency `Sendable` & `~Sendable` | Automatic inference + explicit `: Sendable` / `~Sendable` opt-out | **Shipped (`43149273`):** `SendableCheck` statically enforces `Sendable` captures across `async let` and `TaskGroup.run` boundaries |
 | Property wrappers | `@propertyWrapper` (`wrappedValue` + `$projectedValue`) | **Shipped (`106bdc0e`):** real pure-`al` local & struct-field backing storage, getter/setter forwarding, and `$projectedValue` synthesis |
-| Unified macros (`#name(...)`) | `macro sq(x) = x *% x`, `macro f(a) -> Code { Code.quote(...) }`, invoked as `#sq(x)` / `#f(a)` | **Shipped (`106bdc0e`):** hygienic declarative and Tier-1 sandboxed procedural macros with one `#name(...)` invocation sigil |
-| Compile-time `#assert` & `reflect.*` | `#assert(reflect.{policy, effects, layout, typeName, sizeOf, alignOf, hasField, fieldCount, fieldName, caseCount, caseName, isLinear, isActor, isValueType})` | **Shipped (`106bdc0e` / `839659ed` / `d86cfd8c`):** zero-cost local & cross-module compile-time checks on policies, effects, layouts, field/case names, type predicates, and `Target.*` |
+| Unified macros (`#name(...)`) | `macro sq(x) = x *% x`, `macro f(a) -> Code { Code.quote(...) }` + `Code.repeat(reflect.{fields,cases})`, invoked as `#sq(x)` / `#f(a)` | **Shipped (`106bdc0e` / `bef6f5d5`):** hygienic declarative and Tier-1/Tier-2 sandboxed procedural macros with one `#name(...)` invocation sigil |
+| Compile-time `#assert` & `reflect.*` | `#assert(reflect.{policy, effects, layout, typeName, sizeOf, alignOf, hasField, fieldCount, fieldName, caseCount, caseName, isLinear, isActor, isValueType, isSendable, isEquatable, isHashable, isIdentifiable})` | **Shipped (`106bdc0e` / `839659ed` / `d86cfd8c` / `4fbf4218`):** zero-cost local & cross-module compile-time checks on policies, effects, layouts, field/case names, trait predicates, and `Target.*` |
 | Thread-local storage & KeyPaths | `@threadLocal var`, `\Type.field`, `\.field`, `obj[keyPath: kp]` | **Shipped (`106bdc0e`):** per-thread lazy-initialized TLS and typed read/write KeyPaths |
 | DSLs & dynamic dispatch | `@resultBuilder`, `@dynamicMemberLookup`, `@dynamicCallable` | **Shipped (`301e3660`):** `buildBlock`/`buildPartialBlock`/`buildEither`/`buildOptional` and dynamic member/call lowering |
 | Budgets, FFI & inlining | `@budget(maxTraps: 0, maxHeapAllocs: 0)`, `@export("C")`, `@inline` | **Shipped (`106bdc0e` / `4685a84e`):** fail-closed compile-time trap & heap-allocation budgets enforced in `al check`/`al verify`/`al build`, C-ABI exports, and inline hints |

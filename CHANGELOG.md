@@ -1,6 +1,15 @@
 # Changelog
 
-All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-054`).
+All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-055`).
+
+---
+
+## [0.43.0] — Zero Legacy Protocol `@derive`, Macro-Only `@derive(Codable, Observable)` & Real Concurrency `Sendable` Verification (`J-055`, `43149273`)
+
+- **Hard-enforced macro-only `@derive(Codable, Observable)`:** deleted all legacy `@derive(Equatable|Hashable|CaseIterable|RawRepresentable|OptionSet)` aliases from the compiler (`SynthCore.validateAttributes` fails closed with exact line numbers) AND locked `redundant_protocol_derive` as **`al lint` rule `128`** alongside `AlStyleLinter` rule `18`.
+- **Deleted `--allow-legacy-naming`:** retired the legacy CLI escape hatch completely — `lowerCamelCase` naming is unconditionally enforced across all `793/793` `.al` files (`0` lint violations).
+- **Real concurrency `Sendable` / `~Sendable` verification (`SendableCheck`):** statically rejects capturing non-`Sendable` types (`*T` raw pointers, borrowed `Span<T>`, `linear` / `local` structs, or explicit `~Sendable` types) across `async let` and `TaskGroup.run` concurrency boundaries (`180/180` adversarial soundness PASS, `0` XFAIL).
+- **Live Gate (`43149273`):** `719/719` `al_tests`, `41/41` DevTools E2E, `180/180` soundness (`0` XFAIL), `793/793` files `0` lint, `55` journal entries.
 
 ---
 

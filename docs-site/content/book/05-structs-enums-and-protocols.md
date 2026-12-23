@@ -1,6 +1,6 @@
 ---
 title: "Structs, Enums, Ownership & Metaprogramming"
-summary: "Value structs, why al has no class, linear PacketLease, local FrameView, enums, protocols, @derive(6), @propertyWrapper, and #macro in VeriGate."
+summary: "Value structs, why al has no class, linear PacketLease, local FrameView, enums, protocol synthesis, macro-only @derive(Codable, Observable), @propertyWrapper, and #macro in VeriGate."
 order: 9
 part: "Data Modeling & Ownership"
 ---
@@ -129,9 +129,9 @@ pub struct RoutePair<A, B> {
 }
 ```
 
-## Unified `@derive(6)`, `@propertyWrapper`, `@threadLocal` & `#macro(...)`
+## Protocol Synthesis, Macro-Only `@derive(Codable, Observable)`, `@propertyWrapper`, `@threadLocal` & `#macro(...)`
 
-`al` uses a **fail-closed `lowerCamelCase` attribute registry** (`@derive(Equatable, Hashable, Codable, Observable, CaseIterable, OptionSet)`, `@field(N)`, `@ignored`, `@threadLocal`, `@propertyWrapper`, `@budget`, `@export("C")`) and a single **`#name(...)` sigil** for both declarative and procedural macros (`al expand <file.al>` shows the full expanded pure-`al` source):
+`al` separates **protocols** (`Equatable`, `Hashable`, `Identifiable`, `Sendable` via Tier-0 inference, and `CaseIterable`, `RawRepresentable`, `OptionSet` via Tier-1 `: Protocol` synthesis) from **macros** — a fail-closed `lowerCamelCase` attribute registry where **`@derive(...)` is strictly macro-only (`@derive(Codable, Observable)`)**, alongside `@field(N)`, `@ignored`, `@threadLocal`, `@propertyWrapper`, `@budget`, `@export("C")`, and a single **`#name(...)` sigil** for declarative and procedural macros (`al expand <file.al>` shows the full expanded pure-`al` source):
 
 <!-- al:snippet docs/snippets/verigate_05_model.al#unified_meta -->
 ```al

@@ -41,7 +41,7 @@ This atlas catalogs **every feature currently shipped and live-verified** in the
 | Feature | Syntax / Entry Point | Status & Book Chapter |
 | --- | --- | --- |
 | Mailbox-isolated actors | `actor`, `mutating fun`, `async mutating fun`, `nonisolated static fun`, `await` | **Shipped** · [Tour 5](/book/02e-tour-meta-concurrency-systems/), [Concurrency & Actors](/book/08-concurrency-and-actors/) |
-| Structured child tasks | `async let`, multiple `pub async fun` per module, `async test` | **Shipped** · [Concurrency & Actors](/book/08-concurrency-and-actors/) |
+| Structured child tasks & `Sendable` checking | `async let`, multiple `pub async fun` per module, `async test`, and real concurrency `Sendable` / `~Sendable` capture verification (`SendableCheck`) across `async let` & `TaskGroup.run` | **Shipped (`43149273`)** · [Concurrency & Actors](/book/08-concurrency-and-actors/) |
 | Multi-worker thread fan-out | `TaskGroup<T>.run(workers: N)` + `Atomic<T>`, `Mutex<T>`, `Semaphore` | **Shipped** · [Tour 5](/book/02e-tour-meta-concurrency-systems/), [Concurrency & Actors](/book/08-concurrency-and-actors/) |
 | Thread-local storage | `@threadLocal var` (lazy per-thread storage) | **Shipped** · [Tour 5](/book/02e-tour-meta-concurrency-systems/), [Concurrency & Actors](/book/08-concurrency-and-actors/) |
 
@@ -50,7 +50,7 @@ This atlas catalogs **every feature currently shipped and live-verified** in the
 | Feature | Syntax / Entry Point | Status & Book Chapter |
 | --- | --- | --- |
 | Fail-closed `lowerCamelCase` attributes | Unknown `@attr` or `@derive(...)` trait rejected with line numbers | **Shipped** · [Structs & Ownership](/book/05-structs-enums-and-protocols/), [Syntax Rules](/reference/04-syntax-rules/) |
-| 4-Tier Protocol vs. Macro Governance | Tier-0 opportunistic inference (`Equatable`/`Hashable`/`Identifiable`/`Sendable`), Tier-1 synthesis (`CaseIterable`/`RawRepresentable`/`OptionSet`), Tier-3 macros strictly for storage/wire/AST (`@derive(Codable, Observable)`, `@propertyWrapper`, `@resultBuilder`, `#macro`); enforced by **`AlStyleLinter` rule `18` (`redundant_protocol_derive`)** (`0` legacy value/enum `@derive` in `std/`) | **Shipped (`b5dd8bb4` / `8d13df34` / `a66583d2` / `4fbf4218`)** · [Syntax Rules](/reference/04-syntax-rules/), [Tour 5](/book/02e-tour-meta-concurrency-systems/) |
+| 4-Tier Protocol vs. Macro Governance | Tier-0 opportunistic inference (`Equatable`/`Hashable`/`Identifiable`/`Sendable` with `~Sendable` opt-out & `SendableCheck`), Tier-1 synthesis (`CaseIterable`/`RawRepresentable`/`OptionSet`), Tier-3 macro-only **`@derive(Codable, Observable)`**, `@propertyWrapper`, `@resultBuilder`, `#macro`; hard-enforced by **`SynthCore.validateAttributes`**, **`al lint` rule `128`**, and **`AlStyleLinter` rule `18`** (`redundant_protocol_derive`) | **Shipped (`b5dd8bb4` / `8d13df34` / `a66583d2` / `4fbf4218` / `43149273`)** · [Syntax Rules](/reference/04-syntax-rules/), [Tour 5](/book/02e-tour-meta-concurrency-systems/) |
 | Real `@propertyWrapper` | `wrappedValue` get/set + `$projectedValue` on locals & struct fields | **Shipped** · [Tour 5](/book/02e-tour-meta-concurrency-systems/), [Structs & Ownership](/book/05-structs-enums-and-protocols/) |
 | Unified `#macro(...)` & Tier-2 `Code.repeat` | Declarative `macro f(x) = expr` & procedural `macro g(n) -> Code { Code.quote(...) }` + `Code.repeat(reflect.{fields,cases})` invoked via `#f(...)`/`#g(...)` | **Shipped (`bef6f5d5`)** · [Tour 5](/book/02e-tour-meta-concurrency-systems/), [Structs & Ownership](/book/05-structs-enums-and-protocols/) |
 | Full expansion inspection | `al expand [--auto] <file.al>` | **Shipped** · [CLI Ref](/reference/01-cli-reference/) |
@@ -62,7 +62,7 @@ This atlas catalogs **every feature currently shipped and live-verified** in the
 | Feature | Syntax / Entry Point | Status & Verification Gate |
 | --- | --- | --- |
 | Progressive module policies | `draft mod`, `safe mod` (default), `proven mod`, `sealed mod` | **Shipped** · [Policies & Verification](/book/07-policies-and-verification/) |
-| Contracts & concrete witnesses | `spec { requires ...; ensures ...; invariant ...; effects ... }` + `verify-witness` counterexamples | **Shipped** · `178/178` soundness PASS (`0` XFAIL) |
+| Contracts & concrete witnesses | `spec { requires ...; ensures ...; invariant ...; effects ... }` + `verify-witness` counterexamples + concurrency `SendableCheck` | **Shipped (`43149273`)** · `180/180` soundness PASS (`0` XFAIL) |
 | Relational bounds provers | Interval + `DiffGraph` (`x - y <= c`, `41/41` Z3) + Sparse `2V` `Octagon` (`±x ± y <= c`, `18/18` Z3) | **Shipped** · `0` traps on binary search & Shar search |
 | Multi-hop cross-module `effects io.*` capabilities | `io.stdio`, `io.fs`, `io.net`, `io.clock`, `io.env`, `io.rng`, `io.process`, `io.window`, `io.gpu`, `io.mmap` (multi-hop `cross_caps.al`, `467/467` `std/` verified) | **Shipped (`d86cfd8c` / `bef6f5d5`)** · Enforced across module boundaries by `al check`, `al verify`, `al audit --caps al.toml` |
 | Optimizer differential soundness | `-O0` vs `-O3` differential verification (`scripts/test_opt_diff.sh`, PCO waves, `Box`/`ObjectPool`/`Shared` `--check-leaks`, 256-iter fuzz) | **Shipped (`b36498cc` / `10f2dd60`)** · `6/6` PASS |

@@ -1,6 +1,6 @@
 ---
 title: "Tour 5: Metaprogramming, Concurrency & Systems"
-summary: "Guided Tour Part 5 of 5 — @derive(6), @propertyWrapper + $projectedValue, @resultBuilder, #macro, actor + TaskGroup + @threadLocal, hardware SIMD, constant_time, @export(C) & WASM."
+summary: "Guided Tour Part 5 of 5 — protocol synthesis, macro-only @derive(Codable, Observable), @propertyWrapper + $projectedValue, @resultBuilder, #macro, actor + TaskGroup + @threadLocal, hardware SIMD, constant_time, @export(C) & WASM."
 order: 6
 part: "Guided Tour"
 ---
@@ -9,7 +9,7 @@ The final stop of our `VeriGate` tour brings together compile-time synthesis, da
 
 ## What This Stop Covers
 
-- **Fail-closed `@derive(6)`:** synthesize `Equatable`, `Hashable`, `Codable`, `Observable` (with `@ignored`), `CaseIterable`, and `OptionSet` — inspectable via `al expand <file.al>`.
+- **Protocol synthesis & macro-only `@derive(Codable, Observable)`:** `Equatable`/`Hashable`/`Identifiable`/`Sendable` infer opportunistically, `CaseIterable`/`RawRepresentable`/`OptionSet` synthesize directly via `: Protocol`, and `@derive(...)` is reserved strictly for storage/wire macros (`Codable`, `Observable` + `@ignored`) — inspectable via `al expand <file.al>`.
 - **`@propertyWrapper` & `@resultBuilder`:** real pure-`al` property wrappers (`wrappedValue` + `$projectedValue`) and declarative DSL builders (`buildPartialBlock`, `buildBlock`, `buildEither`, `buildOptional`).
 - **Unified `#macro(...)` sigil:** both declarative expression macros (`macro mixTag(x) = ...`) and Tier-1 sandboxed procedural macros (`macro makeScaler(name, k) -> Code { ... }`) invoke cleanly as `#name(...)`.
 - **Actors, `TaskGroup` & `@threadLocal`:** isolate shared mutable state in `actor QuotaGate`, fan out parallel CPU work across POSIX threads with `TaskGroup<u64>.run(workers: 4)` + `Atomic<u64>`, and keep lock-free per-worker counters in `@threadLocal var`.

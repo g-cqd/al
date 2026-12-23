@@ -20,7 +20,7 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `al emit-llvm` | `al emit-llvm [--auto] <file.al> -o <out.ll>` | Emits textual LLVM IR for inspection |
 | `al emit-c` | `al emit-c [--auto] <file.al> -o <out.c>` | Emits portable ANSI C11 (used for Wheeler DDC seed regeneration) |
 | `al resolve` | `al resolve [--auto] <file.al>` | Prints the resolved transitive module import graph |
-| `al expand` | `al expand [--auto] <file.al>` | Emits full expanded pure-`al` source for `@derive(6)`, `@propertyWrapper`, `#macro(...)`, `@threadLocal`, and `#assert(...)` |
+| `al expand` | `al expand [--auto] <file.al>` | Emits full expanded pure-`al` source for `@derive(Codable, Observable)`, protocol synthesis, `@propertyWrapper`, `#macro(...)`, `@threadLocal`, and `#assert(...)` |
 | `al repl` | `al repl` | Starts the interactive pure-`al` REPL |
 | `al -e` | `al -e "<expr>"` | Evaluates a single `al` expression via ORC LLJIT |
 
@@ -29,7 +29,7 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | Command | Usage | Description |
 | --- | --- | --- |
 | `al format` / `al style` | `al format [-i\|--in-place\|--check] <file_or_dir>...` | Pure-`al` formatter driven by `.al-style.toml` (`al style` is an alias for `al format`) |
-| `al lint` | `al lint [--auto] [--allow-legacy-naming] <file_or_dir>` | Runs unified lint rules (strict 500-line ceiling, complexity, nesting, `lowerCamelCase`) |
+| `al lint` | `al lint [--auto] <file_or_dir>` | Runs unified lint rules (strict 500-line ceiling, complexity, nesting, `lowerCamelCase`, rule `128` `redundant_protocol_derive`) |
 | `al deadcode` | `al deadcode [--auto] <file_or_dir>` | Static unreachable-code & unused-declaration analyzer (`std/diagnostics/deadwood.al`) |
 | `al clones` | `al clones [--auto] <file_or_dir>` | Detects duplicated code blocks across modules (`std/diagnostics/dolly.al`) |
 | `al leaks` | `al leaks [--auto] <file_or_dir>` | Static leak & ownership-escape analyzer (`std/diagnostics/arcleak.al`) |
@@ -95,7 +95,6 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `--verify` | `doc` | Compiles, verifies, and executes every ` ```al ` block in `.md`, `.html`, or `.al` files |
 | `--sync` / `--sync-check` | `doc` | Updates (`--sync`) or CI-checks (`--sync-check`) `<!-- al:snippet path[#region] -->` blocks against compiled `.al` sources |
 | `--single-thread` | `build`, `check`, `verify`, `test` | Disables parallel module compilation workers |
-| `--allow-legacy-naming` | `lint` | Permits legacy C-ABI `snake_case` wrapper names during lint |
 
 ## Backend Targets (`--target`)
 

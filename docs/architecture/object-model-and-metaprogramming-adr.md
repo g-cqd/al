@@ -87,7 +87,7 @@ The classic argument for `class` is **shared mutable graphs**: DOM trees, scene 
 
 | Traditional OOP `class` Pattern | Idiomatic `al` Equivalent | Why It Is Stronger in `al` |
 |---|---|---|
-| Plain DTO / Model `class` | `struct` + `@derive(Equatable, Hashable, Codable)` | Zero heap alloc, register-passed, SMT-verified invariants |
+| Plain DTO / Model `class` | `struct: Equatable, Hashable` (inferred) + `@derive(Codable)` | Zero heap alloc, branchless word-wise POD `==`, register-passed, SMT-verified invariants |
 | Recursive tree / large heap struct | `linear struct` / `Box<T>` | Unique ownership, deterministic RAII, zero GC/ARC |
 | Singleton / service / controller `class` | `actor` (with optional `session` FSM) | Data-race-free by construction, IC3-verified protocols |
 | DOM / Scene graph / AST / ECS nodes | `ObjectPool<T>` + generational `Handle` | Zero cycles, ABA-safe, flat cache-friendly memory |
@@ -105,7 +105,7 @@ All metaprogramming in `al` runs in a single deterministic pre-parse / pre-sema 
 
 #### Pillar 1 — Attribute Synthesis (`compiler/emit/*_synth.al`)
 Fail-closed `lowerCamelCase` attribute registry with zero external plugin binaries and zero runtime reflection tax:
-- **`@derive(Equatable, Hashable, Codable, Observable, CaseIterable, OptionSet)`** (`value_derive_synth.al`, `codable_synth.al`, `observable_synth.al`, `attr_synth.al`) plus `@field(N)` (duplicate tags rejected) and `@ignored` (excluded from `@derive(Observable)` tracking, capped at `<= 64` tracked fields).
+- **Macro-only `@derive(Codable, Observable)`** (`codable_synth.al`, `observable_synth.al`) plus `@field(N)` (duplicate tags rejected) and `@ignored` (excluded from `@derive(Observable)` tracking, capped at `<= 64` tracked fields). Structural value/enum protocols (`Equatable`, `Hashable`, `Identifiable`, `Sendable`, `CaseIterable`, `RawRepresentable`, `OptionSet`) are Tier-0 inferred or Tier-1 protocol-synthesized with zero `@derive` (`protocols-macros-and-properties-adr.md`, hard-enforced by `SynthCore.validateAttributes` and `al lint` rule `128`).
 - **`@propertyWrapper`** (`property_wrapper_synth.al`): full `wrappedValue` getter/setter synthesis + `$projectedValue` projection (`@Clamped(lo: 0, hi: 100) var level: i64 = 50` -> `level` and `$level`), with zero implicit actor isolation.
 - **`@resultBuilder`** (`result_builder_synth.al`): lowers declarative DSL blocks via `buildBlock`, `buildPartialBlock`, `buildEither`, and `buildOptional`.
 - **`@dynamicMemberLookup`, `@dynamicCallable`, `callAsFunction`, & KeyPaths** (`dynamic_synth.al`, `keypath_tls_synth.al`): strongly typed `\Type.field` / `\.field` KeyPaths (`obj[keyPath: kp]`) and dynamic sugar without runtime `objc_msgSend`.
@@ -146,7 +146,7 @@ Zero-cost compile-time contract gates (`docs/snippets/phase32_reflect.al`) evalu
 Inspecting `compiler/driver/al_pure_derive.al`, `compiler/emit/{macro_expand,proc_macro_synth}.al`, `compiler/verify/comptime_reflect.al`, and `std/meta/` reveals four concrete limitations to close in Phase 35:
 
 1. **Single-file scope for `#macro(...)` and `reflect.*`:** Both `MacroExpand`/`ProcMacroSynth` and `ComptimeReflect` currently inspect only the current file slice in `srcPool`. A `pub macro` defined in module `A` cannot yet be invoked via `#name(...)` from module `B`, and `#assert(reflect.layout(ImportedType).bytes == N)` cannot yet query structs defined in imported modules.
-2. **No structural field/case iteration in user macros:** Built-in `@derive(6)` passes (`codable_synth.al`, `value_derive_synth.al`, `observable_synth.al`) parse struct fields inside the compiler, but user-written `macro ... -> Code` functions cannot yet iterate over `reflect.fields(T)` or `reflect.cases(E)`. Users therefore cannot author custom `@derive` macros (e.g. SQL row mappers, CLI flag parsers, custom binary/GGUF serializers) in pure `al`.
+2. **Structural field/case iteration in user macros (shipped in Phase 37, `bef6f5d5`):** `Code.repeat(reflect.fields(T), ...)` and `Code.repeat(reflect.cases(E), ...)` now allow user-written `macro ... -> Code` functions to iterate over fields and enum cases directly in pure `al`.
 3. **Decoupled `std/meta/` vs. compiler expanders:** `std/meta/macros.al` (`MacroExpander` with Sets-of-Scopes hygiene + string/comment/`.member` protection) and `std/meta/macro_vm.al` (`MacroSandboxVM` fuel-bounded bytecode VM) are verified library modules, while `compiler/emit/{macro_expand,proc_macro_synth}.al` maintain separate source-level evaluators.
 4. **No incremental memoization key per macro invocation:** Macro expansion currently re-runs on the source file whenever the file is parsed rather than memoizing `(macroDigest, argsDigest)` with early cutoff in the build seal cache.
 
@@ -182,7 +182,7 @@ pub macro deriveZeroize(T) -> Code {
 - **Compile-time descriptors (erased before LLVM IR):**
   - `reflect.fields(T)` yields ordered tuples of `(name, typeName, byteOffset, bitWidth, isMutable, isIgnored, fieldTag)`.
   - `reflect.cases(E)` yields ordered tuples of `(name, tag, payloadCount, payloadTypeNames)`.
-- **Unifies built-in `@derive` and user macros:** Over time, built-in `@derive(Equatable, Hashable, CaseIterable, OptionSet)` can be expressed directly on top of the exact same structural reflection primitives, shrinking compiler complexity while empowering library ecosystems (ORM, CLI, FFI, ML tensor schemas) to ship verified zero-overhead derives.
+- **Clean separation between protocols and user macros:** Structural conformances (`Equatable`, `Hashable`, `Identifiable`, `Sendable`, `CaseIterable`, `RawRepresentable`, `OptionSet`) live in Tier-0/Tier-1 protocol synthesis, while user macros built on `Code.repeat(reflect.{fields,cases})` empower library ecosystems (ORM, CLI, FFI, ML tensor schemas) to ship verified zero-overhead code generators cleanly.
 
 #### 3. Unify `std/meta/{macros,macro_vm}.al` Directly with `compiler/emit/{macro_expand,proc_macro_synth}.al`
 - **Single source of truth for hygiene (`AL-SEC-24`):** Wire `compiler/emit/macro_expand.al` directly to `MacroExpander`'s token-aware lexer (string literal, comment, `.member` preservation, and `scopesResolve` Sets-of-Scopes renaming `tmp__hyg<scope>`), eliminating all duplicated token-scanning code.
