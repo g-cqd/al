@@ -109,13 +109,20 @@ pub struct AstModFn {
         isMut | defFlag | defNeg | (rel < 2048 ? (rel << 4) : 0)
     }
 
+    private static fun consumeParamPrefix(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
+        if AstArena.tokenMatches(src, AstArena.cur(tokens, st), b"consuming") {
+            let _ck: u32 = AstArena.bump(tokens, &st)
+            return Wire.paramOwnedFlag()
+        }
+        0
+    }
+
     /// Parses one parameter. Family 1: a mode before the name (`mut x: T`, `move x: T`) no longer exists, and `self` is only
     /// written on `operator fun` / `subscript` members (`allowSelf`), which have no implicit receiver.
     pub static fun parseOneParameter(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, st: inout Span<u32>, allowSelf: bool
     ) -> u32 {
         var isMut: u32 = 0
-        var owned: u32 = 0
         if allowSelf && AstFamily1.isSelfWord(src, AstArena.cur(tokens, st)) {
             let selfToken: u32 = AstArena.bump(tokens, &st)
             return AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration(), aux: 2, tok: selfToken, a: 0, b: selfToken)
@@ -129,6 +136,7 @@ pub struct AstModFn {
             AstArena.fail(&st)
             return 0
         }
+        var owned: u32 = AstModFn.consumeParamPrefix(src, tokens, &st)
         let firstToken: u32 = AstArena.bump(tokens, &st)
         var nameToken: u32 = firstToken
         if tokenKind(AstArena.cur(tokens, st)) == 25 {

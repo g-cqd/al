@@ -8,6 +8,7 @@ proven mod compiler.sema.symbols_proto
 use compiler.ast.arena
 use compiler.sema.symbols_defaults
 use compiler.sema.symbols_meta
+use compiler.sema.symbols_ty
 
 pub struct SemaProto {
     /// Returns `true` when `nameToken` names a registered `protocol` declaration (`flags == 0x10`).
@@ -259,6 +260,44 @@ pub struct SemaProto {
         AstArena.tokenMatches(src, tok, b"Array") || AstArena.tokenMatches(src, tok, b"Dictionary")
             || AstArena.tokenMatches(src, tok, b"String") || AstArena.tokenMatches(src, tok, b"Substring")
             || AstArena.tokenMatches(src, tok, b"Optional") || AstArena.tokenMatches(src, tok, b"Any")
+    }
+
+    /// Resolves the return-type owner prefix hash for a function (handling opaque `-> some Protocol` bodies).
+    pub static fun funReturnOwnerHash(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        retTypeNode: u32, bodyNode: u32, returnType: u32, ownerToken: u32
+    ) -> u64 {
+        if returnType != SemaTy.typeUser() || retTypeNode == 0 {
+            return 0
+        }
+        if (AstArena.nodeAux(ast, retTypeNode) & 512) != 0 {
+            let infTok: u32 = SemaProto.inferOpaqueReturnToken(ast, extra, bodyNode: bodyNode)
+            if infTok != 0xFFFF_FFFF {
+                return SemaMeta.ownerPrefixHash(src, tokens, ownerToken: infTok)
+            }
+        }
+        let rt: u32 = AstArena.nodeToken(ast, retTypeNode)
+        let isSelf: bool = (rt as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[rt as usize], 0x666C6553, len: 4)
+        SemaMeta.ownerPrefixHash(src, tokens, ownerToken: isSelf ? ownerToken : rt)
+    }
+
+    /// Infers the concrete struct token returned by an opaque `-> some Protocol` function body (`0xFFFF_FFFF` if unknown).
+    pub static fun inferOpaqueReturnToken(_ ast: Span<u32>, _ extra: Span<u32>, bodyNode: u32) -> u32 {
+        if bodyNode == 0 || AstArena.nodeKind(ast, bodyNode) != AstKind.block() {
+            return 0xFFFF_FFFF
+        }
+        let off = AstArena.nodeA(ast, bodyNode) as usize
+        let cnt = AstArena.nodeB(ast, bodyNode) as usize
+        if cnt == 0 || off +% cnt > extra.count {
+            return 0xFFFF_FFFF
+        }
+        let lastS: u32 = extra[off +% cnt -% 1]
+        let sk: u32 = AstArena.nodeKind(ast, lastS)
+        let exprN: u32 = (sk == AstKind.expressionStatement() || sk == AstKind.returnStatement()) ? AstArena.nodeA(ast, lastS) : lastS
+        if AstArena.nodeKind(ast, exprN) == AstKind.call() && AstArena.nodeKind(ast, AstArena.nodeA(ast, exprN)) == AstKind.ident() {
+            return AstArena.nodeToken(ast, AstArena.nodeA(ast, exprN))
+        }
+        0xFFFF_FFFF
     }
 
     /// Stores the struct's `ownerPrefixHash` in word 8 of its existing struct symbol (zero extra symbol slots!)

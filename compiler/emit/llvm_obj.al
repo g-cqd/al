@@ -304,6 +304,29 @@ pub struct LlvmObjOps {
         LlvmVal(reg: curReg, ty: LlvmTy.userObject())
     }
 
+    private static fun resolveRetStructTok(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        functionNode: u32, ownerToken: u32
+    ) -> u32 {
+        let isInit: bool = (AstArena.nodeAux(ast, functionNode) & 16) != 0
+        if isInit {
+            return ownerToken
+        }
+        let mOff = AstArena.nodeA(ast, functionNode) as usize
+        let rtNode: u32 = mOff +% 2 < extra.count ? extra[mOff +% 2] : 0
+        if rtNode == 0 {
+            return 0xFFFF_FFFF
+        }
+        if (AstArena.nodeAux(ast, rtNode) & 512) != 0 {
+            let opTok: u32 = SemaTable.inferOpaqueReturnToken(ast, extra, bodyNode: AstArena.nodeB(ast, functionNode))
+            if opTok != 0xFFFF_FFFF {
+                return opTok
+            }
+        }
+        let tok: u32 = AstArena.nodeToken(ast, rtNode)
+        ((tok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[tok as usize], 0x666C6553, len: 4)) ? ownerToken : tok
+    }
+
     /// Resolves the compact register struct return type (`45..48` for `%al_obj1..4`, else `13`) for a function declaration.
     pub static fun compactReturnTyForFn(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -312,18 +335,11 @@ pub struct LlvmObjOps {
         if retId != 13 {
             return retId
         }
-        let isInit: bool = (AstArena.nodeAux(ast, functionNode) & 16) != 0
-        let mOff = AstArena.nodeA(ast, functionNode) as usize
-        let rtNode: u32 = mOff +% 2 < extra.count ? extra[mOff +% 2] : 0
-        var retTok: u32 = isInit ? ownerToken : (rtNode != 0 ? AstArena.nodeToken(ast, rtNode) : 0xFFFF_FFFF)
-        if !isInit && (retTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[retTok as usize], 0x666C6553, len: 4) {
-            retTok = ownerToken
-        }
+        let retTok: u32 = LlvmObjOps.resolveRetStructTok(src, tokens, ast, extra, functionNode: functionNode, ownerToken: ownerToken)
         if retTok == 0xFFFF_FFFF {
             return 13
         }
-        let pref: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: retTok)
-        SemaTable.compactObjTyByPrefix(syms, symCount: symCount, ownerPrefHash: pref)
+        SemaTable.compactObjTyByPrefix(syms, symCount: symCount, ownerPrefHash: SemaTable.ownerPrefixHash(src, tokens, ownerToken: retTok))
     }
 
     /// Returns `true` when `tyId` fits inside one 64-bit scalar word.

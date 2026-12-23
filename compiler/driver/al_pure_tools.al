@@ -270,6 +270,9 @@ pub struct PureCliTools {
             return PureCliTools.runFormat(t0: t0, optFlags: optFlags, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta)
         }
         if modeCode == 13 {
+            if (optFlags & 4096) != 0 {
+                return PurePkgCli.runDocCheck(t0: t0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
+            }
             return PureDevTools.runDoc(t0: t0, outPath: outPath, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta)
         }
         if modeCode == 12 {

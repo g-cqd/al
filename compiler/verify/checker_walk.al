@@ -298,6 +298,9 @@ pub struct SelfHostCheckWalk {
                     SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: extra[pair +% 1], depth: depth +% 1, &rep)
                 }
             }
+            case 23 {
+                SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: AstArena.nodeA(ast, st), depth: depth +% 1, &rep)
+            }
             default {}
         }
     }

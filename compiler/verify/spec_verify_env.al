@@ -282,11 +282,52 @@ pub struct SpecEnv {
     }
 
     /// Checks whether a wrapping `+%` / `-%` expression can wrap around its operand's concrete type width.
+    private static fun narrowUnsignedWrap(op: u32, ty: u64, aHi: i64, bHi: i64, out: inout Span<u64>) -> bool {
+        let maxV: i64 = ty == 1 ? 255 : (ty == 2 ? 65_535 : 4_294_967_295)
+        let wraps: bool = op == 57 ? (aHi +% bHi > maxV) : (aHi > 0 && bHi > 0 && (aHi > maxV / bHi || aHi *% bHi > maxV))
+        if !wraps {
+            return false
+        }
+        out[0] = 0
+        out[1] = maxV as u64
+        out[2] = ty << 8
+        true
+    }
+
+    private static fun narrowSignedWrap(op: u32, ty: u64, aHi: i64, bHi: i64, out: inout Span<u64>) -> bool {
+        let maxV: i64 = ty == 5 ? 127 : (ty == 6 ? 32_767 : 2_147_483_647)
+        let minV: i64 = ty == 5 ? -128 : (ty == 6 ? -32_768 : -2_147_483_648)
+        let wraps: bool = op == 57 ? (aHi +% bHi > maxV) : (aHi > 0 && bHi > 0 && aHi *% bHi > maxV)
+        if !wraps {
+            return false
+        }
+        out[0] = minV as u64
+        out[1] = maxV as u64
+        out[2] = ty << 8
+        true
+    }
+
+    private static fun evalNarrowWrapRange(op: u32, _ lv: Span<u64>, _ rv: Span<u64>, out: inout Span<u64>) -> bool {
+        if (op != 57 && op != 59) || (lv[2] & 3) != 0 || (rv[2] & 3) != 0 {
+            return false
+        }
+        let lt: u64 = (lv[2] >> 8) & 15
+        let ty: u64 = lt != 0 ? lt : ((rv[2] >> 8) & 15)
+        if ty >= 1 && ty <= 3 {
+            return SpecEnv.narrowUnsignedWrap(op: op, ty: ty, aHi: lv[1] as i64, bHi: rv[1] as i64, &out)
+        }
+        (ty >= 5 && ty <= 7) ? SpecEnv.narrowSignedWrap(op: op, ty: ty, aHi: lv[1] as i64, bHi: rv[1] as i64, &out) : false
+    }
+
+    /// Handles `+%` / `-%` / `*%` wraparound and narrow integer (`u8/u16/u32/i8/i16/i32`) wrap widening.
     pub static fun evalWrapOverflow(op: u32, _ lv: Span<u64>, _ rv: Span<u64>, out: inout Span<u64>) -> bool {
         if op == 57 && SpecEnv.isWrapU8Add(lv, rv) {
             out[0] = 0
             out[1] = 255
             out[2] = 0
+            return true
+        }
+        if SpecEnv.evalNarrowWrapRange(op: op, lv, rv, &out) {
             return true
         }
         if op == 57 && SpecEnv.isWrap64Add(lv, rv) {

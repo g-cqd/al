@@ -130,7 +130,25 @@ pub struct LlvmSpecGuard {
         }
     }
 
-    /// Records Theory-Opt `T4c` (`(cap & (cap - 1)) == 0`) and `T2a` (`x < 2 * m`) facts from `requires` clauses into `bst[232..235]`.
+    private static fun tryRecordOddFact(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, lhs: u32, rhs: u32, bst: inout Span<u32>) {
+        if bst.count < 239 || AstArena.nodeKind(ast, rhs) != AstKind.intLiteral()
+            || !AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, rhs) as usize], b"1")
+            || AstArena.nodeKind(ast, lhs) != AstKind.binary() || AstArena.nodeAux(ast, lhs) != 65 {
+            return
+        }
+        let aL: u32 = AstArena.nodeA(ast, lhs)
+        let aR: u32 = AstArena.nodeB(ast, lhs)
+        if AstArena.nodeKind(ast, aL) == AstKind.ident() && AstArena.nodeKind(ast, aR) == AstKind.intLiteral()
+            && AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, aR) as usize], b"1") {
+            let dh: u32 = LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, aL))
+            if dh != 0 {
+                bst[235] = dh
+                bst[236] = AstArena.nodeToken(ast, aL)
+            }
+        }
+    }
+
+    /// Records Theory-Opt `T4c` (`(cap & (cap - 1)) == 0`), `U5` (`(d & 1) == 1`), and `T2a` (`x < 2 * m`) facts into `bst[232..236]`.
     private static fun recordAlgebraicModFact(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, exprN: u32, isCtFn: bool, bst: inout Span<u32>
     ) {
@@ -142,6 +160,7 @@ pub struct LlvmSpecGuard {
         let rhs: u32 = AstArena.nodeB(ast, exprN)
         if opKind == 48 {
             LlvmSpecGuard.tryRecordPow2Fact(src, tokens, ast, lhs: lhs, rhs: rhs, &bst)
+            LlvmSpecGuard.tryRecordOddFact(src, tokens, ast, lhs: lhs, rhs: rhs, &bst)
             return
         }
         var mh = Span<u32>(stack: 1)
@@ -218,19 +237,11 @@ pub struct LlvmSpecGuard {
         !isCtFn || LlvmSpecGuard.isCountMember(src, tokens, ast, lhs) || LlvmSpecGuard.isCountMember(src, tokens, ast, rhs)
     }
 
-    private static fun emitOneAtom(
+    private static fun emitTrapIfFalse(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, _ lvars: Span<u64>, exprN: u32, isCtFn: bool,
+        _ syms: Span<u64>, _ lvars: Span<u64>, exprN: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) {
-        if bst[3] != 0 {
-            return
-        }
-        LlvmSpecGuard.recordAlgebraicModFact(src, tokens, ast, exprN: exprN, isCtFn: isCtFn, &bst)
-        if !LlvmSpecGuard.isSafeAtomicPred(src, tokens, ast, exprN, isCtFn: isCtFn) {
-            return
-        }
-        LlvmSpecGuard.recordUpperBound(src, tokens, ast, exprN: exprN, isCtFn: isCtFn, &bst)
         let cv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, exprN, &ir, &bst, &cpool)
         if cv.ty.id == 0 {
             return
@@ -245,6 +256,28 @@ pub struct LlvmSpecGuard {
         let _t: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF95, ar, at, argc: 0, returnType: LlvmTy.voidType())
         LlvmBuilder.br(&ir, &bst, to: lOk)
         LlvmBuilder.label(&ir, &bst, lOk)
+    }
+
+    private static fun emitOneAtom(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, exprN: u32, isCtFn: bool,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) {
+        if bst[3] != 0 {
+            return
+        }
+        let p0: u32 = bst.count >= 236 ? (bst[232] | bst[233] | bst[235]) : 0
+        LlvmSpecGuard.recordAlgebraicModFact(src, tokens, ast, exprN: exprN, isCtFn: isCtFn, &bst)
+        let p1: u32 = bst.count >= 236 ? (bst[232] | bst[233] | bst[235]) : 0
+        if p1 != p0 && !isCtFn {
+            LlvmSpecGuard.emitTrapIfFalse(src, tokens, ast, extra, syms, lvars, exprN: exprN, &ir, &bst, &cpool)
+            return
+        }
+        if !LlvmSpecGuard.isSafeAtomicPred(src, tokens, ast, exprN, isCtFn: isCtFn) {
+            return
+        }
+        LlvmSpecGuard.recordUpperBound(src, tokens, ast, exprN: exprN, isCtFn: isCtFn, &bst)
+        LlvmSpecGuard.emitTrapIfFalse(src, tokens, ast, extra, syms, lvars, exprN: exprN, &ir, &bst, &cpool)
     }
 
     private static fun emitConj(
@@ -267,6 +300,45 @@ pub struct LlvmSpecGuard {
     }
 
     /// Emits hoisted entry precondition guards for every pure `requires` clause in `functionNode`'s `spec` block.
+    private static fun emitHoistedHenselInv(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ lvars: Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
+    ) {
+        if bst.count < 239 || bst[235] == 0 || bst[3] != 0 {
+            return
+        }
+        let dSlot: LlvmVal = LlvmExprLower.lvarFind(src, tokens, bst[236], lvars, bst)
+        if dSlot.reg == 0xFFFF_FFFF || dSlot.ty.id != 5 {
+            return
+        }
+        let dVal: LlvmVal = (dSlot.reg & 0x10000) != 0 ? LlvmVal(reg: dSlot.reg & 0xFFFF, ty: LlvmTy.i64()) : LlvmBuilder.load(&ir, &bst, LlvmVal(reg: dSlot.reg & 0xFFFF, ty: LlvmTy.pointerType()), LlvmTy.i64())
+        let c2: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 2)
+        var inv: LlvmVal = dVal
+        for _step in 0..5 {
+            let prod: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.mul(), dVal, inv)
+            let diff: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.sub(), c2, prod)
+            inv = LlvmBuilder.binop(&ir, &bst, LlvmOp.mul(), inv, diff)
+        }
+        let qMax: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.udiv(), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0xFFFF_FFFF_FFFF_FFFF), dVal)
+        bst[237] = inv.reg
+        bst[238] = qMax.reg
+    }
+
+    private static fun emitOneSpecClause(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, cl: u32, isCtFn: bool,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) {
+        if AstArena.nodeKind(ast, cl) != AstKind.expressionStatement() {
+            return
+        }
+        let aux: u32 = AstArena.nodeAux(ast, cl)
+        if aux == 0 {
+            LlvmSpecGuard.emitConj(src, tokens, ast, extra, syms, lvars, exprN: AstArena.nodeA(ast, cl), isCtFn: isCtFn, depth: 0, &ir, &bst, &cpool)
+        } else if aux == 1 {
+            LlvmSpecGuard.recordEnsuresRange(src, tokens, ast, exprN: AstArena.nodeA(ast, cl), isCtFn: isCtFn, &bst)
+        }
+    }
+
     pub static fun emitRequiresGuards(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ lvars: Span<u64>, functionNode: u32, metadataOffset: usize,
@@ -287,12 +359,10 @@ pub struct LlvmSpecGuard {
             if sOff +% i >= extra.count {
                 break
             }
-            let cl: u32 = extra[sOff +% i]
-            if AstArena.nodeKind(ast, cl) == AstKind.expressionStatement() && AstArena.nodeAux(ast, cl) == 0 {
-                LlvmSpecGuard.emitConj(src, tokens, ast, extra, syms, lvars, exprN: AstArena.nodeA(ast, cl), isCtFn: isCtFn, depth: 0, &ir, &bst, &cpool)
-            } else if AstArena.nodeKind(ast, cl) == AstKind.expressionStatement() && AstArena.nodeAux(ast, cl) == 1 {
-                LlvmSpecGuard.recordEnsuresRange(src, tokens, ast, exprN: AstArena.nodeA(ast, cl), isCtFn: isCtFn, &bst)
-            }
+            LlvmSpecGuard.emitOneSpecClause(src, tokens, ast, extra, syms, lvars, cl: extra[sOff +% i], isCtFn: isCtFn, &ir, &bst, &cpool)
+        }
+        if !isCtFn {
+            LlvmSpecGuard.emitHoistedHenselInv(src, tokens, lvars, &ir, &bst)
         }
     }
 }

@@ -15,7 +15,9 @@ proven mod compiler.emit.llvm_pco_monoid
 use compiler.ast.arena
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_ir_ty
+use compiler.emit.llvm_lvar
 use compiler.emit.llvm_pco
+use compiler.emit.string_decode
 use compiler.parser.cursor
 
 /// Stateless AST pattern recognizer and 4-way tree-height monoid loop lowerer.
@@ -176,6 +178,166 @@ pub struct LlvmPcoMonoid {
         let lhsN: u32 = AstArena.nodeA(ast, node)
         let lh: u32 = AstArena.nodeKind(ast, lhsN) == AstKind.ident() ? LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, lhsN)) : 0
         (rh == bst[234] && lh == bst[233]) ? LlvmPcoMonoid.emitGaloisSub(l: l, r: r, &ir, &bst) : LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
+    private static fun parseSmallDec3(_ src: Span<u8>, off: usize, len: usize) -> u32 {
+        if len == 0 || len > 3 || off +% len > src.count {
+            return 256
+        }
+        var v: u32 = 0
+        for i in 0..len {
+            let b: u8 = src[off +% i]
+            if b < 48 || b > 57 {
+                return 256
+            }
+            v = v *% 10 +% ((b -% 48) as u32)
+        }
+        v < 128 ? v : 256
+    }
+
+    private static fun parseSmallByteLit(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> u32 {
+        let k: u32 = AstArena.nodeKind(ast, node)
+        let ti = AstArena.nodeToken(ast, node) as usize
+        if ti >= tokens.count {
+            return 256
+        }
+        if k == AstKind.charLiteral() {
+            let v: u64 = StringDecode.decodeCharLiteral(src, tokens[ti])
+            return v < 128 ? (v as u32) : 256
+        }
+        k == AstKind.intLiteral() ? LlvmPcoMonoid.parseSmallDec3(src, off: tokenOffset(tokens[ti]), len: tokenLength(tokens[ti])) : 256
+    }
+
+    private static fun addAsciiLeaf(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, l: u32, r: u32,
+        varHashOut: inout Span<u32>, masks: inout Span<u64>, cntOut: inout Span<u32>
+    ) -> bool {
+        if AstArena.nodeKind(ast, l) != AstKind.ident() {
+            return false
+        }
+        let vh: u32 = LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, l))
+        let ch: u32 = LlvmPcoMonoid.parseSmallByteLit(src, tokens, ast, node: r)
+        if vh == 0 || ch >= 128 || (varHashOut[0] != 0 && varHashOut[0] != vh) {
+            return false
+        }
+        if varHashOut[0] == 0 {
+            varHashOut[0] = vh
+            varHashOut[1] = AstArena.nodeToken(ast, l)
+        }
+        let wordIdx: usize = ch < 64 ? 0 : 1
+        masks[wordIdx] = masks[wordIdx] | ((1 as u64) << ((ch & 63) as u64))
+        cntOut[0] = cntOut[0] +% 1
+        true
+    }
+
+    private static fun collectOrAsciiMask(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, depth: u32,
+        varHashOut: inout Span<u32>, masks: inout Span<u64>, cntOut: inout Span<u32>
+    ) -> bool {
+        if node == 0 || depth > 24 || AstArena.nodeKind(ast, node) != AstKind.binary() {
+            return false
+        }
+        let op: u32 = AstArena.nodeAux(ast, node)
+        let l: u32 = AstArena.nodeA(ast, node)
+        let r: u32 = AstArena.nodeB(ast, node)
+        if op == 68 {
+            return LlvmPcoMonoid.collectOrAsciiMask(src, tokens, ast, node: l, depth: depth +% 1, &varHashOut, &masks, &cntOut)
+                && LlvmPcoMonoid.collectOrAsciiMask(src, tokens, ast, node: r, depth: depth +% 1, &varHashOut, &masks, &cntOut)
+        }
+        op == 48 && LlvmPcoMonoid.addAsciiLeaf(src, tokens, ast, l: l, r: r, &varHashOut, &masks, &cntOut)
+    }
+
+    /// Lowers a pure `||` chain of `>= 4` ASCII equality checks (`b == c0 || b == c1 || ...`, all `c < 128`)
+    /// into a 128-bit `(maskLo, maskHi)` branchless bitset lookup (`<= 2` `icmp` ops, Theorem T3 / W18).
+    pub static fun tryEmitAsciiBitsetOr(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32,
+        varNodeOut: inout Span<u32>, masksOut: inout Span<u64>
+    ) -> bool {
+        var vh = Span<u32>(stack: 2)
+        var cnt = Span<u32>(stack: 1)
+        masksOut[0] = 0
+        masksOut[1] = 0
+        if !LlvmPcoMonoid.collectOrAsciiMask(src, tokens, ast, node: node, depth: 0, &vh, &masksOut, &cnt) || cnt[0] < 4 {
+            return false
+        }
+        varNodeOut[0] = vh[1]
+        true
+    }
+
+    /// Emits branchless 128-bit ASCII bitset test `(b < 128) && (((b < 64 ? maskLo : maskHi) >> (b & 63)) & 1) != 0` (`2` `icmp`s).
+    pub static fun emitAsciiBitsetTest(
+        byteVal: LlvmVal, maskLo: u64, maskHi: u64, ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        let b64: LlvmVal = LlvmBuilder.coerce(&ir, &bst, byteVal, to: LlvmTy.i64())
+        let isAscii: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.fromCode(17), b64, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 128))
+        let hiBit: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr(), b64, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 6))
+        let isHi: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), hiBit, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1))
+        let selMask: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.sub(), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), isHi)
+        let diff: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), maskLo ^ maskHi)
+        let word: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitXor(), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), maskLo), LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), diff, selMask))
+        let sh: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), b64, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 63))
+        let bit: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr(), word, sh), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1))
+        let isIn: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpNotEquals(), bit, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0))
+        LlvmBuilder.binop(&ir, &bst, LlvmOp.bitAnd(), isAscii, isIn)
+    }
+
+    private static fun isModByHoistedOdd(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, l: u32, oddHash: u32) -> bool {
+        if AstArena.nodeKind(ast, l) != AstKind.binary() || AstArena.nodeAux(ast, l) != 56 {
+            return false
+        }
+        let modR: u32 = AstArena.nodeB(ast, l)
+        AstArena.nodeKind(ast, modR) == AstKind.ident() && LlvmPco.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, modR)) == oddHash
+    }
+
+    /// Detects `(expr % d) == 0` / `(expr % d) != 0` when `d` is a proven odd divisor with hoisted Hensel inverse in `bst[235..238]` (Theorem U5 / W17).
+    pub static fun matchHenselDivisible(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, _ bst: Span<u32>,
+        outXNode: inout Span<u32>
+    ) -> u32 {
+        let ready: bool = bst.count >= 239 && bst[235] != 0 && bst[237] != 0 && bst[81] == 0
+        let op: u32 = AstArena.nodeAux(ast, node)
+        if !ready || (op != 48 && op != 49) {
+            return 0
+        }
+        let l: u32 = AstArena.nodeA(ast, node)
+        let r: u32 = AstArena.nodeB(ast, node)
+        if AstArena.nodeKind(ast, r) != AstKind.intLiteral() || !AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, r) as usize], b"0") {
+            return 0
+        }
+        if !LlvmPcoMonoid.isModByHoistedOdd(src, tokens, ast, l: l, oddHash: bst[235]) {
+            return 0
+        }
+        outXNode[0] = AstArena.nodeA(ast, l)
+        op == 48 ? 1 : 2
+    }
+
+    /// Emits `((x *% dInv) <= qMax)` (or `>` for `!= 0`) using the hoisted Hensel 2-adic inverse in `bst[237..238]` (ZERO `urem`!).
+    pub static fun emitHenselDivCheck(xVal: LlvmVal, mode: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        let x64: LlvmVal = LlvmBuilder.coerce(&ir, &bst, xVal, to: LlvmTy.i64())
+        let prod: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.mul(), x64, LlvmVal(reg: bst[237], ty: LlvmTy.i64()))
+        let cmpOp: LlvmOp = mode == 1 ? LlvmOp.fromCode(18) : LlvmOp.fromCode(19)
+        LlvmBuilder.icmp(&ir, &bst, cmpOp, prod, LlvmVal(reg: bst[238], ty: LlvmTy.i64()))
+    }
+
+    /// Tries to lower an ASCII `||` bitset predicate directly from `lvars`, returning void if ineligible.
+    pub static fun tryLowerAsciiBitsetFromLvar(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>, node: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        if bst.count >= 82 && bst[81] != 0 {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        var vTok = Span<u32>(stack: 1)
+        var masks = Span<u64>(stack: 2)
+        if !LlvmPcoMonoid.tryEmitAsciiBitsetOr(src, tokens, ast, node: node, &vTok, &masks) {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        let vSlot: LlvmVal = LlvmLvar.lvarFind(src, tokens, vTok[0], lvars, bst)
+        if vSlot.reg == 0xFFFF_FFFF || vSlot.ty.id < 2 || vSlot.ty.id > 5 {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        let bv: LlvmVal = (vSlot.reg & 0x10000) != 0 ? LlvmVal(reg: vSlot.reg & 0xFFFF, ty: vSlot.ty) : LlvmBuilder.load(&ir, &bst, LlvmVal(reg: vSlot.reg & 0xFFFF, ty: LlvmTy.pointerType()), vSlot.ty)
+        LlvmPcoMonoid.emitAsciiBitsetTest(byteVal: bv, maskLo: masks[0], maskHi: masks[1], &ir, &bst)
     }
 
     /// Emits the balanced binary tree merge of `lanes[0..4]` into `accPtr` and enters the scalar tail loop `[ltc, ltb, lte, ivT]`.

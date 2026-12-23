@@ -191,6 +191,11 @@ pub struct SelfHostCheck {
             if linErrs > 0 && rep.count >= 3 {
                 rep[2] +%= linErrs
             }
+        } else if AstArena.nodeKind(ast, structNode) == AstKind.enumDeclaration() {
+            let eErrs: u32 = OwnershipLinear.checkEnumLocalPayloads(src, tokens, ast, extra, syms, symbolCount: symbolCount, enumNode: structNode)
+            if eErrs > 0 && rep.count >= 3 {
+                rep[2] +%= eErrs
+            }
         }
         var idx: usize = fnIdx
         for j in 0..mCount {

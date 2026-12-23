@@ -341,7 +341,109 @@ pub struct PurePkgCli {
             optFlags[0] = (optFlags[0] & 0x00FF_FFFF) | (PurePkgCli.parseTimeoutSecs(val) << 24)
             return true
         }
+        PureFS.strEquals(arg, "--min-os") || PureFS.strEquals(arg, "--sanitize")
+    }
+
+    private static fun collectFileDecls(_ src: Span<u8>, _ toks: Span<u64>, declared: inout Span<u64>, dCntBox: inout Span<usize>) {
+        for k in 0..toks.count {
+            let tk: u8 = tokenKind(toks[k])
+            let isDecl: bool = tk == 4 || tk == 6 || tk == 7 || tk == 8
+            if isDecl && k +% 1 < toks.count && tokenKind(toks[k +% 1]) == 25 && dCntBox[0] < 1024 {
+                let nt: u64 = toks[k +% 1]
+                declared[dCntBox[0]] = PurePkgCli.hashSlice(src, lo: tokenOffset(nt), len: tokenLength(nt))
+                dCntBox[0] +%= 1
+            }
+        }
+    }
+
+    private static fun countBrokenDocLinks(
+        fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>,
+        stats: inout Span<u32>
+    ) -> u32 {
+        var declared = Span<u64>(stack: 1024)
+        var dCntBox = Span<usize>(stack: 1)
+        dCntBox[0] = 0
+        for idx in 0..fileCount {
+            let fi = order[idx] as usize
+            let sOff = srcMeta[fi *% 2] as usize
+            let tO = fileMeta[idx *% 8] as usize
+            PurePkgCli.collectFileDecls(srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))], tokPool[tO..(tO +% (fileMeta[idx *% 8 +% 1] as usize))], &declared, &dCntBox)
+        }
+        var broken: u32 = 0
+        for idx in 0..fileCount {
+            let fi = order[idx] as usize
+            let sOff = srcMeta[fi *% 2] as usize
+            broken +%= PurePkgCli.scanDocLinksInFile(srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))], declared, dCnt: dCntBox[0], &stats)
+        }
+        broken
+    }
+
+    private static fun hashSlice(_ src: Span<u8>, lo: usize, len: usize) -> u64 {
+        var h: u64 = 14_695_981_039_346_656_037
+        for i in 0..len {
+            if lo +% i < src.count {
+                h = (h ^ (src[lo +% i] as u64)) *% 1_099_511_628_211
+            }
+        }
+        h
+    }
+
+    private static fun hasDeclHash(_ declared: Span<u64>, dCnt: usize, h: u64) -> bool {
+        for d in 0..dCnt {
+            if declared[d] == h {
+                return true
+            }
+        }
         false
+    }
+
+    private static fun findLinkClose(_ src: Span<u8>, ls: usize) -> usize {
+        var le: usize = ls
+        for le +% 1 < src.count && src[le] != '\n' limit 128 {
+            if src[le] == ']' && src[le +% 1] == ']' {
+                return le
+            }
+            le +%= 1
+        }
+        0
+    }
+
+    private static fun scanDocLinksInFile(_ src: Span<u8>, _ declared: Span<u64>, dCnt: usize, stats: inout Span<u32>) -> u32 {
+        var broken: u32 = 0
+        var i: usize = 0
+        for i +% 3 < src.count limit 65_536 {
+            if src[i] == '[' && src[i +% 1] == '[' {
+                let ls: usize = i +% 2
+                let le: usize = PurePkgCli.findLinkClose(src, ls: ls)
+                if le > ls {
+                    stats[0] +%= 1
+                    broken +%= (PurePkgCli.hasDeclHash(declared, dCnt: dCnt, h: PurePkgCli.hashSlice(src, lo: ls, len: le -% ls)) ? 0 : 1)
+                    i = le +% 2
+                    continue
+                }
+            }
+            i +%= 1
+        }
+        broken
+    }
+
+    /// Runs `al doc --check [--auto] <files...>` validating all `[[Symbol]]` doc cross-references.
+    pub static fun runDocCheck(
+        t0: u64, fileCount: usize, _ order: Span<u32>,
+        _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>
+    ) -> i32 {
+        var stats = Span<u32>(stack: 2)
+        let broken: u32 = PurePkgCli.countBrokenDocLinks(fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, &stats)
+        PureFS.printStr("al-pure-doc --check: ")
+        PureFS.printU32(fileCount as u32)
+        PureFS.printStr(" files | ")
+        PureFS.printU32(stats[0])
+        PureFS.printStr(" [[links]], ")
+        PureFS.printU32(broken)
+        PureFS.printStr(" broken (")
+        PureFS.printMs(PureFS.nowNs() -% t0)
+        PureFS.printStr(")\n")
+        broken > 0 ? 4 : 0
     }
 
     /// Runs a JIT test entry function inside a fork-isolated watchdog when `timeoutSecs > 0`, returning exit code (`124` on timeout).

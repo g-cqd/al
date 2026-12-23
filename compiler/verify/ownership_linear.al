@@ -325,6 +325,37 @@ pub struct OwnershipLinear {
         state[1]
     }
 
+    /// Rejects any `enum` associated-value case carrying a `local struct` payload (gap #55).
+    pub static fun checkEnumLocalPayloads(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
+        symbolCount: u32, enumNode: u32
+    ) -> u32 {
+        var state = Span<u32>(stack: 3)
+        state[0] = 0
+        state[1] = 0
+        state[2] = symbolCount
+        let mOff = AstArena.nodeA(ast, enumNode) as usize
+        let mCnt = AstArena.nodeB(ast, enumNode) as usize
+        for i in 0..mCnt {
+            if mOff +% i >= extra.count {
+                break
+            }
+            let m: u32 = extra[mOff +% i]
+            if AstArena.nodeKind(ast, m) != AstKind.enumCase() || (AstArena.nodeAux(ast, m) & 1) == 0 {
+                continue
+            }
+            let pTok: u32 = AstArena.nodeB(ast, m)
+            if pTok == 0 || (pTok as usize) >= tokens.count {
+                continue
+            }
+            let pts: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: pTok))
+            if pts != 0xFFFF_FFFF && SemaTable.symbolIsLocalType(syms, pts) {
+                OwnershipEnv.failAt(src, tokens, tok: pTok, code: OwnershipEnv.codeLinearLeak(), &state)
+            }
+        }
+        state[1]
+    }
+
     /// Rejects any function whose return type is a `local struct` (non-escaping value cannot escape via return).
     pub static fun checkLocalReturnEscape(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,

@@ -445,17 +445,17 @@ pub struct AstModMembers {
     pub static fun parseEnumCase(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         let _ck: u32 = AstArena.bump(tokens, &st)
         let cname: u32 = AstArena.bump(tokens, &st)
-        var hasPayload: u32 = 0
         if tokenKind(AstArena.cur(tokens, st)) == 35 {
-            hasPayload = 1
+            let pTok: u32 = AstArena.peek(tokens, st, 1) != 0 ? (st[0] +% 1) : 0
             AstModFn.skipParens(tokens, &st)
+            return AstArena.alloc(&ast, &st, kind: AstKind.enumCase(), aux: 1, tok: cname, a: 0, b: pTok)
         }
         var valueE: u32 = 0
         if tokenKind(AstArena.cur(tokens, st)) == 47 {
             let _eq: u32 = AstArena.bump(tokens, &st)
             valueE = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
         }
-        AstArena.alloc(&ast, &st, kind: AstKind.enumCase(), aux: hasPayload, tok: cname, a: valueE, b: 0)
+        AstArena.alloc(&ast, &st, kind: AstKind.enumCase(), aux: 0, tok: cname, a: valueE, b: 0)
     }
 
     pub static fun parseEnum(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, isPublic: u32) -> u32 {

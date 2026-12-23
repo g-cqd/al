@@ -39,15 +39,29 @@ pub struct UnsafeEffectAudit {
         (hasEffects && !hasUnsafeEff) ? 1 : 0
     }
 
-    private static fun bodyHasRawUnsafeBlock(_ src: Span<u8>, _ toks: Span<u64>, bodyLb: usize, outEnd: inout Span<u32>) -> bool {
+    private static fun isRawMemOp(_ src: Span<u8>, tok: u64) -> bool {
+        AstArena.tokenMatches(src, tok, b"loadU8") || AstArena.tokenMatches(src, tok, b"storeU8")
+            || AstArena.tokenMatches(src, tok, b"loadU64") || AstArena.tokenMatches(src, tok, b"storeU64")
+    }
+
+    private static fun isUnsafeOpen(_ src: Span<u8>, _ toks: Span<u64>, i: usize) -> bool {
+        tokenKind(toks[i]) == 25 && AstArena.tokenMatches(src, toks[i], b"unsafe") && i +% 1 < toks.count && tokenKind(toks[i +% 1]) == 33
+    }
+
+    private static fun bodyHasRawUnsafeBlock(_ src: Span<u8>, _ toks: Span<u64>, bodyLb: usize, hasPtrParam: bool, outEnd: inout Span<u32>) -> bool {
         var depth: u32 = 1
         var hit = false
+        var unsafeDepth: u32 = 0
         var i: usize = bodyLb +% 1
         for i < toks.count && depth > 0 limit 2048 {
             let kind: u8 = tokenKind(toks[i])
             if kind == 33 || kind == 34 {
                 depth = kind == 33 ? (depth +% 1) : (depth -% 1)
-            } else if kind == 25 && AstArena.tokenMatches(src, toks[i], b"unsafe") && i +% 1 < toks.count && tokenKind(toks[i +% 1]) == 33 {
+                unsafeDepth = depth < unsafeDepth ? 0 : unsafeDepth
+            } else if UnsafeEffectAudit.isUnsafeOpen(src, toks, i: i) {
+                hit = hit || hasPtrParam
+                unsafeDepth = depth +% 1
+            } else if unsafeDepth != 0 && kind == 25 && UnsafeEffectAudit.isRawMemOp(src, toks[i]) {
                 hit = true
             }
             i +%= 1
@@ -83,8 +97,8 @@ pub struct UnsafeEffectAudit {
             if UnsafeEffectAudit.isSpecOpen(src, toks, j: j) {
                 let restricted: u32 = UnsafeEffectAudit.scanSpecUnsafeEffect(src, toks, specLb: j +% 1, &endBox)
                 let bodyIdx = endBox[0] as usize
-                let bad: bool = ptrBox[0] != 0 && restricted != 0 && bodyIdx < toks.count && tokenKind(toks[bodyIdx]) == 33
-                    && UnsafeEffectAudit.bodyHasRawUnsafeBlock(src, toks, bodyLb: bodyIdx, &endBox)
+                let bad: bool = restricted != 0 && bodyIdx < toks.count && tokenKind(toks[bodyIdx]) == 33
+                    && UnsafeEffectAudit.bodyHasRawUnsafeBlock(src, toks, bodyLb: bodyIdx, hasPtrParam: ptrBox[0] != 0, &endBox)
                 nextOut[0] = endBox[0]
                 return bad ? 1 : 0
             }

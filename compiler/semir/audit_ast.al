@@ -176,7 +176,15 @@ pub struct SemAstAudit {
         let aCnt = AstArena.nodeAux(ast, st) as usize
         for j in 0..aCnt {
             if aOff +% j < extra.count {
-                errs = errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, &tbl, retQual: retQual, blk: AstArena.nodeB(ast, extra[aOff +% j]), depth: depth +% 1)
+                let arm: u32 = extra[aOff +% j]
+                let armAux: u32 = AstArena.nodeAux(ast, arm)
+                if (armAux & 0x100) != 0 {
+                    let gOff: usize = (AstArena.nodeA(ast, arm) as usize) +% ((armAux & 0xFF) as usize)
+                    if gOff < extra.count && (SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: extra[gOff], depth: 0) & 5) != 0 {
+                        errs +%= 1
+                    }
+                }
+                errs = errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, &tbl, retQual: retQual, blk: AstArena.nodeB(ast, arm), depth: depth +% 1)
             }
         }
         errs

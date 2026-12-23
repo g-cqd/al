@@ -33,6 +33,9 @@ pub struct LlvmBuilderCore {
             bst[233] = 0
             bst[234] = 0
             bst[235] = 0
+            bst[236] = 0
+            bst[237] = 0
+            bst[238] = 0
         }
     }
 

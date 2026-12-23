@@ -250,6 +250,18 @@ pub struct LlvmAstAssign {
         0xFFFF_FFFF
     }
 
+    private static fun resolveFnCallRetOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ bst: Span<u32>, initializeN: u32) -> u32 {
+        if initializeN == 0 || AstArena.nodeKind(ast, initializeN) != AstKind.call() {
+            return 0xFFFF_FFFF
+        }
+        let callee: u32 = AstArena.nodeA(ast, initializeN)
+        if AstArena.nodeKind(ast, callee) != AstKind.ident() {
+            return 0xFFFF_FFFF
+        }
+        let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, callee)))
+        (fs != 0xFFFF_FFFF && SemaTable.symbolFileIdentifier(syms, fs) == bst[78]) ? SemaTable.symbolConstReturnOwnerToken(syms, fs) : 0xFFFF_FFFF
+    }
+
     pub static fun resolveLocalOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, typeN: u32, initializeN: u32, ty: LlvmTy, otokPre: u32) -> u32 {
         if ty.id == 13 {
             return otokPre != 0xFFFF_FFFF ? otokPre : LlvmAstAssign.resolveInitOwner(src, tokens, ast, typeN: typeN, initializeN: initializeN)
@@ -302,9 +314,11 @@ pub struct LlvmAstAssign {
         let spanTag: u32 = LlvmRaii.takeSpanAlloc(&bst)
         let ty = LlvmTy.fromIdentifier(typeN != 0 ? declarationType.id : v.ty.id)
         let isFnTy: bool = typeN != 0 && (AstArena.nodeAux(ast, typeN) & 16) != 0
+        let rawOtok: u32 = LlvmAstAssign.resolveLocalOwner(src, tokens, ast, typeN: typeN, initializeN: initializeN, ty: ty, otokPre: otokPre)
+        let callRetO: u32 = (rawOtok == 0xFFFF_FFFF && ty.id == 13) ? LlvmAstAssign.resolveFnCallRetOwner(src, tokens, ast, syms, bst, initializeN: initializeN) : rawOtok
         let otok: u32 = isFnTy
         ? LlvmObjOps.fnPtrReturnMeta(src, tokens, ast, syms, typeN: typeN, bst)
-        : LlvmProto.resolveOwnerOrSelf(src, tokens, bst, tok: LlvmAstAssign.resolveLocalOwner(src, tokens, ast, typeN: typeN, initializeN: initializeN, ty: ty, otokPre: otokPre))
+        : LlvmProto.resolveOwnerOrSelf(src, tokens, bst, tok: callRetO)
         let nt: u32 = AstArena.nodeToken(ast, node)
         var rInfo = Span<u32>(stack: 7)
         rInfo[0] = nt

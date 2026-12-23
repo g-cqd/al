@@ -9,6 +9,7 @@ proven mod compiler.verify.spec_safety
 use compiler.ast.arena
 use compiler.lexer.token
 use compiler.verify.rup_interval
+use compiler.verify.spec_safety_ext
 use compiler.verify.spec_verify_env
 use compiler.verify.spec_verify_eval
 
@@ -156,6 +157,10 @@ pub struct SpecSafety {
     ) -> u32 {
         if invExpr == 0 || AstArena.nodeKind(ast, invExpr) != AstKind.binary() {
             return 0
+        }
+        let cErrs: u32 = SpecSafetyExt.evalConstBoolPred(src, tokens, ast, extra, env, node: invExpr, depth: 0)
+        if cErrs > 0 {
+            return cErrs
         }
         var norm = Span<u32>(stack: 4)
         if !SpecEval.normalizeConstBound(ast, op: AstArena.nodeAux(ast, invExpr), lhsN: AstArena.nodeA(ast, invExpr), rhsN: AstArena.nodeB(ast, invExpr), &norm) {
@@ -372,7 +377,7 @@ pub struct SpecSafety {
         }
     }
 
-    /// Checks static safety obligations (constant Span OOB, call-site `requires`, div-by-zero, unguarded `usize` subtraction) on `bodyNode`.
+    /// Checks static safety obligations (constant Span OOB, call-site `requires`, div-by-zero, slice bounds, sub-span aliasing, shift/div/overflow poison) on `bodyNode`.
     pub static fun checkBodySafety(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, bodyNode: u32, _ env: Span<u64>, specNode: u32
@@ -380,6 +385,7 @@ pub struct SpecSafety {
         var spanCaps = Span<u64>(stack: 132)
         spanCaps[0] = 0
         var errs: u32 = SpecSafety.checkStaticSpanOob(src, tokens, ast, extra, blk: bodyNode, &spanCaps, depth: 0)
+        +% SpecSafetyExt.checkBlockSlicesAndAliases(src, tokens, ast, extra, bodyNode: bodyNode)
         if moduleRoot != 0 {
             errs +%= SpecSafety.checkCallSiteRequires(src, tokens, ast, extra, moduleRoot: moduleRoot, node: bodyNode, depth: 0)
         }
@@ -389,41 +395,14 @@ pub struct SpecSafety {
             let st: u32 = extra[off]
             let sk: u32 = AstArena.nodeKind(ast, st)
             if sk == AstKind.expressionStatement() || sk == AstKind.returnStatement() {
+                let ex: u32 = AstArena.nodeA(ast, st)
                 if specNode != 0 {
-                    errs +%= SpecSafety.checkDivByZeroExpr(src, tokens, ast, extra, env, specNode: specNode, node: AstArena.nodeA(ast, st), depth: 0)
+                    errs +%= SpecSafety.checkDivByZeroExpr(src, tokens, ast, extra, env, specNode: specNode, node: ex, depth: 0)
                 }
-                else {
-                    errs +%= SpecSafety.checkUnguardedUnsignedSub(src, tokens, ast, extra, env, expr: AstArena.nodeA(ast, st))
-                }
+                errs +%= SpecSafetyExt.checkSingleExprSafety(src, tokens, ast, extra, env, specNode: specNode, expr: ex)
             }
         }
         errs
-    }
-
-    private static fun isUnboundedUnsignedZeroMin(_ v: Span<u64>) -> bool {
-        ((v[2] >> 8) & 15) == 4 && (v[2] & 2) != 0 && (v[0] as i64) == 0
-    }
-
-    /// Rejects a bare single-expression checked unsigned subtraction `a - b` on two unbounded `u64`/`usize`
-    /// parameters when no `spec { requires ... }` or branch guard exists (closes gap #33).
-    private static fun checkUnguardedUnsignedSub(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, expr: u32
-    ) -> u32 {
-        if expr == 0 || AstArena.nodeKind(ast, expr) != AstKind.binary() || AstArena.nodeAux(ast, expr) != 53 {
-            return 0
-        }
-        let lhs: u32 = AstArena.nodeA(ast, expr)
-        let rhs: u32 = AstArena.nodeB(ast, expr)
-        if AstArena.nodeKind(ast, lhs) != AstKind.ident() || AstArena.nodeKind(ast, rhs) != AstKind.ident() {
-            return 0
-        }
-        var lv = Span<u64>(stack: 4)
-        var rv = Span<u64>(stack: 4)
-        if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: lhs, depth: 0, &lv)
-            || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: rhs, depth: 0, &rv) {
-            return 0
-        }
-        (SpecSafety.isUnboundedUnsignedZeroMin(lv) && SpecSafety.isUnboundedUnsignedZeroMin(rv)) ? 1 : 0
     }
 }
 

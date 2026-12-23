@@ -18,6 +18,7 @@ use compiler.emit.llvm_expr_p4
 use compiler.emit.llvm_expr_p5
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
+use compiler.emit.llvm_pco_monoid
 use compiler.emit.llvm_rt_hdr
 use compiler.emit.llvm_str_ops
 use compiler.emit.llvm_str_ops2
@@ -317,6 +318,37 @@ pub struct LlvmExprLower {
         nArgs
     }
 
+    private static fun tryLowerTheoryBinary(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, op: u32, node: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        if op == 68 {
+            return LlvmPcoMonoid.tryLowerAsciiBitsetFromLvar(src, tokens, ast, lvars, node: node, &ir, &bst)
+        }
+        var xNode = Span<u32>(stack: 1)
+        let hm: u32 = (op == 48 || op == 49) ? LlvmPcoMonoid.matchHenselDivisible(src, tokens, ast, node: node, bst, &xNode) : 0
+        if hm != 0 {
+            let xv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, xNode[0], &ir, &bst, &cpool)
+            if xv.ty.id == 5 {
+                return LlvmPcoMonoid.emitHenselDivCheck(xVal: xv, mode: hm, &ir, &bst)
+            }
+        }
+        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
+    private static fun lowerNilCoalesce(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
+        let lhs: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool)
+        if lhs.ty.id != 13 {
+            bst[31] +%= (bst.count >= 32 ? 1 : 0)
+            return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
+        }
+        var meta = Span<u32>(stack: 3)
+        let someRaw: LlvmVal = LlvmExprEmit2.beginNilCoalesce(lhs: lhs, &ir, &bst, &meta)
+        let rhsRaw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeB(ast, node), &ir, &bst, &cpool)
+        LlvmExprEmit2.endNilCoalesce(someRaw: someRaw, rhsRaw: rhsRaw, meta, &ir, &bst)
+    }
+
     private static fun lowerBinary(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, node: u32,
@@ -324,24 +356,16 @@ pub struct LlvmExprLower {
     ) -> LlvmVal {
         let tcmp: u32 = TargetFactsEval.evalEnumCompare(src, tokens, ast, node: node, targetCode: bst.count >= 80 ? bst[79] : 0)
         if tcmp != 0 {
-            if tcmp == 3 && bst.count >= 32 {
-                bst[31] +%= 1
-            }
+            bst[31] +%= ((tcmp == 3 && bst.count >= 32) ? 1 : 0)
             return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), tcmp == 2 ? 1 : 0)
         }
         let op: u32 = AstArena.nodeAux(ast, node)
         if op == 78 {
-            let lhs: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool)
-            if lhs.ty.id != 13 {
-                if bst.count >= 32 {
-                    bst[31] +%= 1
-                }
-                return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
-            }
-            var meta = Span<u32>(stack: 3)
-            let someRaw: LlvmVal = LlvmExprEmit2.beginNilCoalesce(lhs: lhs, &ir, &bst, &meta)
-            let rhsRaw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeB(ast, node), &ir, &bst, &cpool)
-            return LlvmExprEmit2.endNilCoalesce(someRaw: someRaw, rhsRaw: rhsRaw, meta, &ir, &bst)
+            return LlvmExprLower.lowerNilCoalesce(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node: node, &ir, &bst, &cpool)
+        }
+        let tvTheory: LlvmVal = LlvmExprLower.tryLowerTheoryBinary(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, op: op, node: node, &ir, &bst, &cpool)
+        if tvTheory.ty.id != 0 {
+            return tvTheory
         }
         if op == 66 || op == 68 {
             return LlvmExprLower.lowerShortCircuit(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node, isAnd: op == 66, &ir, &bst, &cpool)

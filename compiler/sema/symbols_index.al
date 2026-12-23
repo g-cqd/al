@@ -65,7 +65,7 @@ pub struct SemaIndex {
         let isInit: bool = (fAux & 16) != 0
         syms[sbase +% 2] = isInit
         ? ((functionNode as u64) | ((SemaOverload.initSynthToken(src, tokens, pCount: pCount, firstLabelTok: firstLbl) as u64) << 32))
-        : SemaOverload.resolveReturnOwnerPrefix(src, tokens, ast, retTypeNode: extra[metadataOffset +% 2], returnType: returnType, ownerToken: ownerToken)
+        : SemaProto.funReturnOwnerHash(src, tokens, ast, extra, retTypeNode: extra[metadataOffset +% 2], bodyNode: AstArena.nodeB(ast, functionNode), returnType: returnType, ownerToken: ownerToken)
         syms[sbase +% 3] = packed[0]
         if stride >= 8 && sbase +% 4 < syms.count {
             syms[sbase +% 4] = packed[1]

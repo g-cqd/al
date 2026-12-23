@@ -23,6 +23,7 @@ pub struct PureCli {
     private static fun isValueFlag(_ arg: Str) -> bool {
         PureFS.strEquals(arg, "-o") || PureFS.strEquals(arg, "--cache") || PureFS.strEquals(arg, "--target")
             || PureFS.strEquals(arg, "--query") || PureFS.strEquals(arg, "--filter") || PureFS.strEquals(arg, "--timeout")
+            || PureFS.strEquals(arg, "--min-os") || PureFS.strEquals(arg, "--sanitize")
     }
 
     private static fun loadExplicitFiles(

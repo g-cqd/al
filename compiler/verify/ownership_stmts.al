@@ -68,22 +68,25 @@ pub struct OwnershipStmts {
             if 6 +% i < state.count {
                 let ent: u32 = state[6 +% i]
                 if isError || (ent & 0x8000_0000) == 0 {
+                    let savedN: u32 = state[0]
+                    if isError && 22 +% i < state.count && state[22 +% i] != 0 {
+                        OwnershipEnv.push(src, tokens, tok: state[22 +% i], flags: 0, owner: 0xFFFF_FFFF, &names, &flags, &owners, &state)
+                    }
                     OwnershipStmts.walkBlock(src, tokens, ast, extra, syms, ent & 0x7FFF_FFFF, &names, &flags, &owners, &state, depth: depth +% 1)
+                    state[0] = savedN
                 }
             }
         }
     }
 
     private static fun pushDefer(_ ast: Span<u32>, stmtNode: u32, state: inout Span<u32>) {
-        if state.count <= 5 {
+        let dCnt = state.count > 5 ? (state[5] as usize) : 99
+        if 6 +% dCnt >= state.count {
             return
         }
-        let dCnt = state[5] as usize
-        if 6 +% dCnt < state.count {
-            let errBit: u32 = AstArena.nodeAux(ast, stmtNode) != 0 ? 0x8000_0000 : 0
-            state[6 +% dCnt] = (AstArena.nodeA(ast, stmtNode) & 0x7FFF_FFFF) | errBit
-            state[5] = (dCnt +% 1) as u32
-        }
+        state[6 +% dCnt] = (AstArena.nodeA(ast, stmtNode) & 0x7FFF_FFFF) | (AstArena.nodeAux(ast, stmtNode) != 0 ? 0x8000_0000 : 0)
+        state[22 +% dCnt < state.count ? (22 +% dCnt) : 21] = AstArena.nodeB(ast, stmtNode)
+        state[5] = (dCnt +% 1) as u32
     }
 
     private static fun runDeferredRange(
@@ -453,10 +456,7 @@ pub struct OwnershipStmts {
     }
 
     /// Checks one function or `test "..."` declaration (`isTest = true` binds optional `for x in ...` param); returns error count.
-    pub static fun checkCallable(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
-        symbolCount: u32, node: u32, ownerToken: u32, isTest: bool
-    ) -> u32 {
+    pub static fun checkCallable(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, node: u32, ownerToken: u32, isTest: bool) -> u32 {
         let body: u32 = AstArena.nodeB(ast, node)
         if body == 0 {
             return 0
@@ -464,7 +464,7 @@ pub struct OwnershipStmts {
         var names = Span<u64>(stack: 256)
         var flags = Span<u32>(stack: 256)
         var owners = Span<u32>(stack: 256)
-        var state = Span<u32>(stack: 24)
+        var state = Span<u32>(stack: 40)
         state[0] = 0
         state[1] = 0
         state[2] = symbolCount

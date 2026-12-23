@@ -98,7 +98,7 @@ pub struct SpecEval {
         if op == 65 && rOk && SpecEval.isMaskConst(rv) {
             return SpecEval.evalMaskAnd(lOk: lOk, lv, rv, &out)
         }
-        (op == 57 || op == 58) && lOk && rOk && SpecEnv.evalWrapOverflow(op: op, lv, rv, &out)
+        (op == 57 || op == 58 || op == 59) && lOk && rOk && SpecEnv.evalWrapOverflow(op: op, lv, rv, &out)
     }
 
     /// Evaluates a binary arithmetic/bitwise/shift expression interval into `out`.

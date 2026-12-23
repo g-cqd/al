@@ -112,6 +112,7 @@ SUITES=(
     compiler/verify/rup_interval.al
     compiler/verify/simd_dfa_synth.al
     compiler/verify/spec_safety.al
+    compiler/verify/spec_safety_ext.al
     compiler/verify/spec_verify_env.al
     compiler/verify/trust_boundary.al
     compiler/verify/spec_verify_eval.al
@@ -133,6 +134,7 @@ SUITES=(
     compiler/emit/c11_expr.al
     compiler/emit/c11_rt.al
     compiler/emit/c11_stmt.al
+    compiler/emit/attr_synth.al
     compiler/emit/codable_synth.al
     compiler/emit/observable_synth.al
     compiler/emit/llvm_ast.al
@@ -174,6 +176,7 @@ SUITES=(
     compiler/tests/sh33_struct_span_and_init.al
     compiler/tests/sh34_async_let.al
     compiler/tests/sh35_guards_defer_err_macros.al
+    compiler/tests/sh36_opaque_caseiterable_optionset.al
     std/formal/dpor.al
     std/core/error.al
     std/io/file.al

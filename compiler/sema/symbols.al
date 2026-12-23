@@ -67,6 +67,7 @@ pub struct SemaTable {
     pub static fun symbolUsesRegThrows(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaQuery.symbolUsesRegThrows(syms, symbolIndex) }
     pub static fun compactObjTyByPrefix(_ syms: Span<u64>, symCount: u32, ownerPrefHash: u64) -> u32 { SemaQuery.compactObjTyByPrefix(syms, symCount: symCount, ownerPrefHash: ownerPrefHash) }
     pub static fun symbolCompactReturnTyId(_ syms: Span<u64>, symCount: u32, _ symbolIndex: u32) -> u32 { SemaQuery.symbolCompactReturnTyId(syms, symCount: symCount, symbolIndex) }
+    pub static fun inferOpaqueReturnToken(_ ast: Span<u32>, _ extra: Span<u32>, bodyNode: u32) -> u32 { SemaProto.inferOpaqueReturnToken(ast, extra, bodyNode: bodyNode) }
     pub static fun symbolStructWordWidth(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 { SemaIndex.symbolStructWordWidth(syms, symbolIndex) }
     pub static fun symbolIsComputedGetter(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaQuery.symbolIsComputedGetter(syms, symbolIndex) }
     pub static fun symbolIsComputedAccessor(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaQuery.symbolIsComputedAccessor(syms, symbolIndex) }

@@ -448,6 +448,19 @@ pub struct SemaOverload {
         }
     }
 
+    private static fun stampRetOwnerTok(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ meta: Span<u32>, functionNode: u32, sbase: usize, stride: usize, syms: inout Span<u64>
+    ) {
+        if meta[9] != 0 || meta[0] != SemaTy.typeUser() || meta[5] == 0 || stride < 10 || sbase +% 8 >= syms.count {
+            return
+        }
+        let opTok: u32 = (AstArena.nodeAux(ast, meta[5]) & 512) != 0 ? SemaProto.inferOpaqueReturnToken(ast, extra, bodyNode: AstArena.nodeB(ast, functionNode)) : 0xFFFF_FFFF
+        let rt: u32 = opTok != 0xFFFF_FFFF ? opTok : AstArena.nodeToken(ast, meta[5])
+        let effRt: u32 = ((rt as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[rt as usize], 0x666C6553, len: 4)) ? meta[1] : rt
+        syms[sbase +% 8] = (effRt as u64) | ((meta[2] as u64) << 32)
+    }
+
     pub static fun finishFunExtra(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ packed: Span<u64>, _ meta: Span<u32>, functionNode: u32, sbase: usize, stride: usize,
@@ -465,11 +478,7 @@ pub struct SemaOverload {
             SemaOverload.markOwnedReceiver(receiverAux: AstArena.nodeAux(ast, extra[meta[6] as usize]), sbase: sbase, stride: stride, &syms)
         }
         SemaOverload.markOpaqueParam(ast, extra, meta, sbase: sbase, stride: stride, &syms)
-        if meta[9] == 0 && meta[0] == SemaTy.typeUser() && meta[5] != 0 && stride >= 10 && sbase +% 8 < syms.count {
-            let rt: u32 = AstArena.nodeToken(ast, meta[5])
-            let effRt: u32 = ((rt as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[rt as usize], 0x666C6553, len: 4)) ? meta[1] : rt
-            syms[sbase +% 8] = (effRt as u64) | ((meta[2] as u64) << 32)
-        }
+        SemaOverload.stampRetOwnerTok(src, tokens, ast, extra, meta, functionNode: functionNode, sbase: sbase, stride: stride, &syms)
         SemaOverload.registerParamEnumOwners(meta[6] as usize, meta[7], fnKey: syms[sbase], src, tokens, ast, extra, fileIdentifier: meta[2], &syms, &symbolState)
         SemaOverload.registerThrowsErrorOwner(src, tokens, ast, extra, functionNode: functionNode, retSemaTy: meta[0], fnKey: syms[sbase], fileIdentifier: meta[2], sbase: sbase, stride: stride, &syms, &symbolState)
         SemaOverload.registerOverloadDefaultAliases(src, tokens, ast, extra, meta, functionNode: functionNode, sbase: sbase, stride: stride, &syms, &symbolState)

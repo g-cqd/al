@@ -158,14 +158,32 @@ pub struct ConstCheck {
         ConstCheck.checkExpr(src, tokens, ast, extra, syms, nextCtx, exprNode: AstArena.nodeA(ast, extra[nbo]), targetKey: targetKey, depth: depth +% 1)
     }
 
+    private static fun isConstZeroDiv(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, exprNode: u32) -> bool {
+        let op: u32 = AstArena.nodeAux(ast, exprNode)
+        if op != 55 && op != 56 {
+            return false
+        }
+        let rhs: u32 = AstArena.nodeB(ast, exprNode)
+        AstArena.nodeKind(ast, rhs) == AstKind.intLiteral()
+            && AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, rhs) as usize], b"0")
+    }
+
+    private static fun checkBinaryExpr(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ ctx: Span<u32>, exprNode: u32, targetKey: u64, depth: u32
+    ) -> bool {
+        !ConstCheck.isConstZeroDiv(src, tokens, ast, exprNode: exprNode)
+            && ConstCheck.checkExpr(src, tokens, ast, extra, syms, ctx, exprNode: AstArena.nodeA(ast, exprNode), targetKey: targetKey, depth: depth +% 1)
+            && ConstCheck.checkExpr(src, tokens, ast, extra, syms, ctx, exprNode: AstArena.nodeB(ast, exprNode), targetKey: targetKey, depth: depth +% 1)
+    }
+
     private static fun checkCompound(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ ctx: Span<u32>, exprNode: u32, targetKey: u64, depth: u32
     ) -> bool {
         let k: u32 = AstArena.nodeKind(ast, exprNode)
         if k == AstKind.binary() {
-            return ConstCheck.checkExpr(src, tokens, ast, extra, syms, ctx, exprNode: AstArena.nodeA(ast, exprNode), targetKey: targetKey, depth: depth +% 1)
-                && ConstCheck.checkExpr(src, tokens, ast, extra, syms, ctx, exprNode: AstArena.nodeB(ast, exprNode), targetKey: targetKey, depth: depth +% 1)
+            return ConstCheck.checkBinaryExpr(src, tokens, ast, extra, syms, ctx, exprNode: exprNode, targetKey: targetKey, depth: depth)
         }
         if k == AstKind.unary() || k == AstKind.castExpression() || k == AstKind.member() {
             return ConstCheck.checkExpr(src, tokens, ast, extra, syms, ctx, exprNode: AstArena.nodeA(ast, exprNode), targetKey: targetKey, depth: depth +% 1)

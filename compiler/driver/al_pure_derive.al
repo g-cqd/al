@@ -7,6 +7,7 @@ mod compiler.driver.al_pure_derive
 
 use compiler.ast.parse_mod
 use compiler.driver.al_pure_fs
+use compiler.emit.attr_synth
 use compiler.emit.codable_synth
 use compiler.emit.macro_expand
 use compiler.emit.observable_synth
@@ -100,6 +101,7 @@ pub struct PureDerive {
         if !PureDerive.hasSubstr(fSrc, b"fun trackedFieldCount(") {
             ObservableSynth.synthesizeModule(fSrc, toks[0..tn], ast, extra, moduleRoot: root, &genBuf, &genPos, &oStats)
         }
+        AttrSynth.synthesizeModule(fSrc, &genBuf, &genPos)
         if cStats[1] != 0 || oStats[1] != 0 {
             PureFS.printStr("al-pure-derive: @derive error (duplicate @field(N) tag or >64 tracked @derive(Observable) fields)\n")
             return false
@@ -112,7 +114,9 @@ pub struct PureDerive {
             let fi = order[idx] as usize
             let sOff = srcMeta[fi *% 2] as usize
             let sLen = srcMeta[fi *% 2 +% 1] as usize
-            if PureDerive.containsDeriveAttr(srcPool, off: sOff, len: sLen) || MacroExpand.containsMacroDecl(srcPool, off: sOff, len: sLen) {
+            if PureDerive.containsDeriveAttr(srcPool, off: sOff, len: sLen)
+                || MacroExpand.containsMacroDecl(srcPool, off: sOff, len: sLen)
+                || AttrSynth.containsSynthAttr(srcPool, off: sOff, len: sLen) {
                 return true
             }
         }
@@ -189,7 +193,7 @@ pub struct PureDerive {
                     sLen = srcMeta[fi *% 2 +% 1] as usize
                 }
             }
-            if !PureDerive.containsDeriveAttr(srcPool, off: sOff, len: sLen) {
+            if !PureDerive.containsDeriveAttr(srcPool, off: sOff, len: sLen) && !AttrSynth.containsSynthAttr(srcPool, off: sOff, len: sLen) {
                 continue
             }
             if !PureDerive.expandOneFile(srcPool[sOff..(sOff +% sLen)], &genBuf, &genPos, &toks, &scratch, &ast, &extra, &st) {
