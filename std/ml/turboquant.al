@@ -1,0 +1,288 @@
+/// Verified TurboQuant + Extended RaBitQ Codec (Zandieh et al., ICLR 2026; Gao et al., SIGMOD 2025)
+/// (`proven mod`, zero `unsafe`, SIMD-accelerated).
+///
+/// Ported from Basalt's `TurboQuantCodec.swift`:
+/// 1. Deterministic Rademacher diagonal signs `D` (`+1` / `-1` from SplitMix64 seed) + in-place
+///    orthonormal Fast Walsh-Hadamard Transform (`H * D / sqrt(d)`) in O(`d log d`) butterfly stages.
+/// 2. 4-bit Gaussian/Beta Lloyd-Max scalar quantization over rotated unit-sphere coordinates (`16` centroids).
+/// 3. Extended RaBitQ unbiased length-renormalization (`renormScale = ||x|| / max(<u, x_hat>, 1e-6)`)
+///    giving unbiased inner products `<q, x> ≈ renormScale * <H*D*q, x_hat>` with zero extra bit-plane.
+proven mod al.std.ml.turboquant
+
+use al.std.math.float_math
+use al.std.ml.dequant
+
+/// Packed TurboQuant-4 RaBitQ vector header (`norm` + `renormScale`) paired with caller's `d / 2` nibble bytes.
+pub struct TurboQuantHeader: Sendable {
+    /// Original L2 norm `||x||_2`.
+    pub let norm: f32
+    /// Unbiased RaBitQ length-renormalization scale `||x||_2 / <u, x_hat>`.
+    pub let renormScale: f32
+    /// Vector dimension `d` (power of two `>= 8`).
+    pub let dim: usize
+}
+
+/// Pure-`al` TurboQuant-4 / Extended RaBitQ orthogonal rotation, Lloyd-Max quantizer & unbiased inner product.
+pub struct TurboQuant: Sendable {
+    /// Non-recursive magnitude lookup for 4-bit standard-normal Lloyd-Max half-codebook (`idx` in `0..7`).
+    private static fun unitGaussianNegHalf(_ idx: usize) -> f32
+    spec { effects no_alloc, no_recursion } {
+        if idx < 4 {
+            if idx == 0 {
+                return -2.7326
+            }
+            if idx == 1 {
+                return -2.0690
+            }
+            return idx == 2 ? -1.6180 : -1.2562
+        }
+        if idx == 4 {
+            return -0.9424
+        }
+        if idx == 5 {
+            return -0.6568
+        }
+        idx == 6 ? -0.3881 : -0.1284
+    }
+
+    /// 4-bit standard-normal Lloyd-Max centroid `idx` (`0..15`, Max 1960 / Lloyd 1982, scaled by `1 / sqrt(d)`).
+    pub static fun unitGaussianCentroid(_ idx: usize) -> f32
+    spec { effects no_alloc, no_recursion } {
+        if idx < 8 {
+            return TurboQuant.unitGaussianNegHalf(idx)
+        }
+        0.0 - TurboQuant.unitGaussianNegHalf(15 -% idx)
+    }
+
+    /// Fills `signs[0..dim)` with deterministic Rademacher `+1.0` / `-1.0` values from `seed` (SplitMix64).
+    pub static fun fillRademacherSigns(dim: usize, seed: u64, signs: inout Span<f32>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if dim == 0 || dim > signs.count {
+            return false
+        }
+        var z: u64 = seed
+        for i in 0..dim {
+            z = z +% 0x9E37_79B9_7F4A_7C15
+            var x: u64 = z
+            x = (x ^ (x >> 30)) *% 0xBF58_476D_1CE4_E5B9
+            x = (x ^ (x >> 27)) *% 0x94D0_49BB_1331_11EB
+            x = x ^ (x >> 31)
+            signs[i] = (x & 1) == 0 ? 1.0 : -1.0
+        }
+        true
+    }
+
+    /// Returns `true` iff `d >= 8` and `d` is a power of two (`(d & (d - 1)) == 0`).
+    pub static fun isPowerOfTwoDim(_ d: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        d >= 8 && (d & (d -% 1)) == 0
+    }
+
+    /// Applies an in-place orthonormal Fast Walsh-Hadamard Transform (`H / sqrt(d)`) on `buf[0..dim)`.
+    /// Uses 4-wide NEON SIMD for all butterfly stages with stride `>= 4`.
+    pub static fun fwhtInPlace(buf: inout Span<f32>, dim: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if !TurboQuant.isPowerOfTwoDim(dim) || dim > buf.count {
+            return false
+        }
+        // Stage h=1 and h=2 (small-stride scalar butterflies)
+        var i: usize = 0
+        for i < dim limit 65_536 {
+            let a0: f32 = buf[i]
+            let a1: f32 = buf[i +% 1]
+            let a2: f32 = buf[i +% 2]
+            let a3: f32 = buf[i +% 3]
+            let b0: f32 = a0 + a1
+            let b1: f32 = a0 - a1
+            let b2: f32 = a2 + a3
+            let b3: f32 = a2 - a3
+            buf[i] = b0 + b2
+            buf[i +% 1] = b1 + b3
+            buf[i +% 2] = b0 - b2
+            buf[i +% 3] = b1 - b3
+            i +%= 4
+        }
+        // Stages h = 4, 8, ..., dim/2 via 4-wide NEON SIMD
+        var h: usize = 4
+        for h < dim limit 20 {
+            let step: usize = h << 1
+            var base: usize = 0
+            for base < dim limit 65_536 {
+                var j: usize = 0
+                for j < h limit 65_536 {
+                    let lo = Simd4<f32>.load(buf, at: base +% j)
+                    let hi = Simd4<f32>.load(buf, at: base +% j +% h)
+                    lo.add(hi).store(&buf, at: base +% j)
+                    lo.sub(hi).store(&buf, at: base +% j +% h)
+                    j +%= 4
+                }
+                base +%= step
+            }
+            h = step
+        }
+        let invSqrt = Simd4<f32>.splat(1.0 / FloatMath.sqrt(dim as f32))
+        var k: usize = 0
+        for k < dim limit 65_536 {
+            Simd4<f32>.load(buf, at: k).mul(invSqrt).store(&buf, at: k)
+            k +%= 4
+        }
+        true
+    }
+
+    /// Applies randomized orthogonal preconditioning `out = (H * D / sqrt(d)) * src` (preserves inner products exactly).
+    pub static fun rotateOrthogonal(_ src: Span<f32>, _ signs: Span<f32>, dim: usize, out: inout Span<f32>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if !TurboQuant.isPowerOfTwoDim(dim) || dim > src.count || dim > signs.count || dim > out.count {
+            return false
+        }
+        var k: usize = 0
+        for k < dim limit 65_536 {
+            Simd4<f32>.load(src, at: k).mul(Simd4<f32>.load(signs, at: k)).store(&out, at: k)
+            k +%= 4
+        }
+        TurboQuant.fwhtInPlace(&out, dim: dim)
+    }
+
+    /// Finds nearest 4-bit centroid index `0..15` via 4-step binary search over scaled Lloyd-Max centroids.
+    private static fun nearestCode4(_ v: f32, _ cents: Span<f32>) -> u8
+    spec { effects no_alloc, no_recursion } {
+        var lo: usize = 0
+        var hi: usize = 15
+        for _step in 0..4 {
+            let mid: usize = (lo +% hi) >> 1
+            let boundary: f32 = 0.5 * (cents[mid] + cents[mid +% 1])
+            if v > boundary {
+                lo = mid +% 1
+            } else {
+                hi = mid
+            }
+        }
+        lo as u8
+    }
+
+    /// Fills `cents[0..16)` with the dimension-scaled `1 / sqrt(dim)` 4-bit Lloyd-Max codebook.
+    pub static fun fillCodebook4(dim: usize, cents: inout Span<f32>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if dim == 0 || cents.count < 16 {
+            return false
+        }
+        let invSqrt: f32 = 1.0 / FloatMath.sqrt(dim as f32)
+        for i in 0..16 {
+            cents[i] = TurboQuant.unitGaussianCentroid(i) * invSqrt
+        }
+        true
+    }
+
+    /// Quantizes `vec[0..dim)` using `H * D / sqrt(d)` + 4-bit Lloyd-Max + Extended RaBitQ length-renormalization.
+    /// Writes `dim / 2` packed nibble bytes into `outCodes` and returns `TurboQuantHeader`.
+    pub static fun quantizeRenorm4(
+        _ vec: Span<f32>,
+        _ signs: Span<f32>,
+        _ cents: Span<f32>,
+        dim: usize,
+        rotScratch: inout Span<f32>,
+        outCodes: inout Span<u8>
+    ) -> TurboQuantHeader
+    spec { effects no_alloc, no_recursion } {
+        if !TurboQuant.isPowerOfTwoDim(dim) || dim > vec.count || dim > rotScratch.count || dim / 2 > outCodes.count || cents.count < 16 {
+            return TurboQuantHeader(norm: 0.0, renormScale: 0.0, dim: 0)
+        }
+        let norm: f32 = FloatMath.sqrt(dotF32(vec, vec, count: dim))
+        if norm <= 0.0000001 || !FloatMath.isFinite(norm) {
+            for j in 0..(dim / 2) {
+                outCodes[j] = 0
+            }
+            return TurboQuantHeader(norm: 0.0, renormScale: 0.0, dim: dim)
+        }
+        let invNorm: f32 = 1.0 / norm
+        var k: usize = 0
+        let vInv = Simd4<f32>.splat(invNorm)
+        for k < dim limit 65_536 {
+            Simd4<f32>.load(vec, at: k).mul(vInv).mul(Simd4<f32>.load(signs, at: k)).store(&rotScratch, at: k)
+            k +%= 4
+        }
+        let _ok: bool = TurboQuant.fwhtInPlace(&rotScratch, dim: dim)
+        var dotUX: f32 = 0.0
+        for j in 0..(dim / 2) {
+            let u0: f32 = rotScratch[j *% 2]
+            let u1: f32 = rotScratch[j *% 2 +% 1]
+            let c0: u8 = TurboQuant.nearestCode4(u0, cents)
+            let c1: u8 = TurboQuant.nearestCode4(u1, cents)
+            outCodes[j] = c0 | (c1 << 4)
+            dotUX = Math.fma32(u0, cents[c0 as usize], dotUX)
+            dotUX = Math.fma32(u1, cents[c1 as usize], dotUX)
+        }
+        let denom: f32 = dotUX > 0.000001 ? dotUX : 0.000001
+        TurboQuantHeader(norm: norm, renormScale: norm / denom, dim: dim)
+    }
+
+    /// Computes unbiased Extended RaBitQ inner product `<q, x> ≈ hdr.renormScale * <rotQ, x_hat>`
+    /// given pre-rotated query `rotQ = (H * D / sqrt(d)) * q` and packed 4-bit codes `codes[0..dim/2)`.
+    /// Unrolls 2 bytes (4 dims) per iteration into a 4-wide NEON `Simd4<f32>.fma` (`FMLA.4S`) accumulator.
+    pub static fun innerProductRenorm4(
+        _ rotQ: Span<f32>,
+        _ codes: Span<u8>,
+        _ cents: Span<f32>,
+        hdr: TurboQuantHeader
+    ) -> f32
+    spec { effects no_alloc, no_recursion } {
+        let dim: usize = hdr.dim
+        if dim == 0 || dim > rotQ.count || dim / 2 > codes.count || cents.count < 16 {
+            return 0.0
+        }
+        var acc0: f32 = 0.0
+        var acc1: f32 = 0.0
+        var acc2: f32 = 0.0
+        var acc3: f32 = 0.0
+        let pairs: usize = dim / 2
+        var j: usize = 0
+        for j +% 2 <= pairs limit 32_768 {
+            let b0: u8 = codes[j]
+            let b1: u8 = codes[j +% 1]
+            let qOff: usize = j *% 2
+            acc0 = Math.fma32(rotQ[qOff], cents[(b0 & 0x0F) as usize], acc0)
+            acc1 = Math.fma32(rotQ[qOff +% 1], cents[(b0 >> 4) as usize], acc1)
+            acc2 = Math.fma32(rotQ[qOff +% 2], cents[(b1 & 0x0F) as usize], acc2)
+            acc3 = Math.fma32(rotQ[qOff +% 3], cents[(b1 >> 4) as usize], acc3)
+            j +%= 2
+        }
+        for j < pairs limit 2 {
+            let b: u8 = codes[j]
+            acc0 = Math.fma32(rotQ[j *% 2], cents[(b & 0x0F) as usize], acc0)
+            acc1 = Math.fma32(rotQ[j *% 2 +% 1], cents[(b >> 4) as usize], acc1)
+            j +%= 1
+        }
+        ((acc0 + acc1) + (acc2 + acc3)) * hdr.renormScale
+    }
+}
+
+test "TurboQuant FWHT orthogonality and Extended RaBitQ 4-bit unbiased inner product accuracy" {
+    let dim: usize = 64
+    var signs = Span<f32>(stack: 64)
+    var cents = Span<f32>(stack: 16)
+    expect(TurboQuant.fillRademacherSigns(dim: dim, seed: 0x5455_5242_4F51_5541, &signs))
+    expect(TurboQuant.fillCodebook4(dim: dim, &cents))
+
+    var x = Span<f32>(stack: 64)
+    var q = Span<f32>(stack: 64)
+    for i in 0..dim {
+        x[i] = (((i *% 7) % 13) as f32 - 6.0) * 0.25
+        q[i] = (((i *% 5 +% 3) % 11) as f32 - 5.0) * 0.2
+    }
+    let exactDot: f32 = dotF32(q, x, count: dim)
+
+    // 1. Orthonormal FWHT preserves inner product exactly: <H*D*q, H*D*x> == <q, x>
+    var rotQ = Span<f32>(stack: 64)
+    var rotX = Span<f32>(stack: 64)
+    expect(TurboQuant.rotateOrthogonal(q, signs, dim: dim, &rotQ))
+    expect(TurboQuant.rotateOrthogonal(x, signs, dim: dim, &rotX))
+    expect(FloatMath.abs(dotF32(rotQ, rotX, count: dim) - exactDot) < 0.001)
+
+    // 2. 4-bit Extended RaBitQ quantization (8x compression vs FP32) preserves inner product accurately
+    var codes = Span<u8>(stack: 32)
+    let hdr: TurboQuantHeader = TurboQuant.quantizeRenorm4(x, signs, cents, dim: dim, &rotX, &codes)
+    expect(hdr.dim == dim && hdr.norm > 0.0 && hdr.renormScale > 0.0)
+    let approxDot: f32 = TurboQuant.innerProductRenorm4(rotQ, codes, cents, hdr: hdr)
+    // Relative inner-product error vs ||q||*||x|| (~38.2) is < 3% at 4 bits/dim (8x compression)
+    expect(FloatMath.abs(approxDot - exactDot) < 1.2)
+}

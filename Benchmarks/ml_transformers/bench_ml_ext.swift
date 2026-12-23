@@ -1,0 +1,307 @@
+// Bespoke Swift 6.4 benchmark part 2 (swiftc -O -whole-module-optimization), Basalt pendant.
+import Darwin
+import Foundation
+
+@inline(__always)
+func nowNs() -> UInt64 {
+    var ts = timespec()
+    clock_gettime(CLOCK_MONOTONIC, &ts)
+    return UInt64(ts.tv_sec) &* 1_000_000_000 &+ UInt64(ts.tv_nsec)
+}
+
+@inline(__always)
+func dotF32(_ a: UnsafePointer<Float>, _ b: UnsafePointer<Float>, _ n: Int) -> Float {
+    var acc: Float = 0.0
+    for i in 0 ..< n { acc = acc.addingProduct(a[i], b[i]) }
+    return acc
+}
+
+func benchFlashAttnOnline() {
+    let maxSeq = 256, nH = 4, nKv = 2, hd = 64, pos = 255
+    let total = maxSeq * nKv * hd
+    var kCache = ContiguousArray<Float>(repeating: 0, count: total)
+    var vCache = ContiguousArray<Float>(repeating: 0, count: total)
+    for i in 0 ..< total {
+        kCache[i] = (Float((i * 7) % 13) - 6.0) * 0.1
+        vCache[i] = (Float((i * 5 + 3) % 11) - 5.0) * 0.1
+    }
+    var qVec = ContiguousArray<Float>(repeating: 0, count: 256)
+    var attnOut = ContiguousArray<Float>(repeating: 0, count: 256)
+    for i in 0 ..< 256 { qVec[i] = (Float((i * 11) % 9) - 4.0) * 0.15 }
+    let scale: Float = 1.0 / sqrtf(Float(hd))
+    let iters = 300
+    kCache.withUnsafeBufferPointer { kb in
+        vCache.withUnsafeBufferPointer { vb in
+            qVec.withUnsafeMutableBufferPointer { qb in
+                attnOut.withUnsafeMutableBufferPointer { ab in
+                    let kp = kb.baseAddress!, vp = vb.baseAddress!, qp = qb.baseAddress!, ap = ab.baseAddress!
+                    let t0 = nowNs()
+                    var acc: Float = 0.0
+                    for it in 0 ..< iters {
+                        qp[it & 255] += 0.001
+                        for qh in 0 ..< nH {
+                            let kvh = qh / (nH / nKv)
+                            let ao = ap.advanced(by: qh * hd)
+                            let qs = qp.advanced(by: qh * hd)
+                            for d in 0 ..< hd { ao[d] = 0.0 }
+                            var m: Float = -.infinity, l: Float = 0.0
+                            for t in 0 ... pos {
+                                let kvOff = (t * nKv + kvh) * hd
+                                let score = dotF32(qs, kp.advanced(by: kvOff), hd) * scale
+                                let vs = vp.advanced(by: kvOff)
+                                if l == 0.0 {
+                                    m = score; l = 1.0
+                                    for d in 0 ..< hd { ao[d] = vs[d] }
+                                } else if score > m {
+                                    let alpha = expf(m - score)
+                                    l = l * alpha + 1.0; m = score
+                                    for d in 0 ..< hd { ao[d] = ao[d] * alpha + vs[d] }
+                                } else {
+                                    let beta = expf(score - m)
+                                    l += beta
+                                    for d in 0 ..< hd { ao[d] = ao[d].addingProduct(beta, vs[d]) }
+                                }
+                            }
+                            let invL = 1.0 / l
+                            for d in 0 ..< hd { ao[d] *= invL }
+                        }
+                        acc += ap[0] + ap[255]
+                    }
+                    let dt = nowNs() &- t0
+                    print("flash_attn_online_256 \(dt) \(iters) \(Int64(acc * 100.0))")
+                }
+            }
+        }
+    }
+}
+
+let kGauss16: [Float] = [
+    -2.7326, -2.0690, -1.6180, -1.2562, -0.9424, -0.6568, -0.3881, -0.1284,
+     0.1284,  0.3881,  0.6568,  0.9424,  1.2562,  1.6180,  2.0690,  2.7326
+]
+
+@inline(__always)
+func fwhtInPlace(_ buf: UnsafeMutablePointer<Float>, _ dim: Int) {
+    var h = 1
+    while h < dim {
+        let step = h << 1
+        var b = 0
+        while b < dim {
+            for j in 0 ..< h {
+                let u = buf[b &+ j], v = buf[b &+ j &+ h]
+                buf[b &+ j] = u + v
+                buf[b &+ j &+ h] = u - v
+            }
+            b &+= step
+        }
+        h = step
+    }
+    let inv: Float = 1.0 / sqrtf(Float(dim))
+    for i in 0 ..< dim { buf[i] *= inv }
+}
+
+@inline(__always)
+func nearest4(_ v: Float, _ cents: UnsafePointer<Float>) -> UInt8 {
+    var lo = 0, hi = 15
+    for _ in 0 ..< 4 {
+        let mid = (lo &+ hi) >> 1
+        if v > 0.5 * (cents[mid] + cents[mid &+ 1]) { lo = mid &+ 1 } else { hi = mid }
+    }
+    return UInt8(lo)
+}
+
+func benchTurboQuantRabitq() {
+    let dim = 128, nVecs = 512
+    var signs = ContiguousArray<Float>(repeating: 0, count: dim)
+    var cents = ContiguousArray<Float>(repeating: 0, count: 16)
+    var z: UInt64 = 0x5455_5242_4F51_5541
+    for i in 0 ..< dim {
+        z &+= 0x9E37_79B9_7F4A_7C15
+        var x = z
+        x = (x ^ (x >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        x = (x ^ (x >> 27)) &* 0x94D0_49BB_1331_11EB
+        x = x ^ (x >> 31)
+        signs[i] = (x & 1) == 0 ? 1.0 : -1.0
+    }
+    let invS: Float = 1.0 / sqrtf(Float(dim))
+    for i in 0 ..< 16 { cents[i] = kGauss16[i] * invS }
+
+    var allCodes = ContiguousArray<UInt8>(repeating: 0, count: nVecs * 64)
+    var scales = ContiguousArray<Float>(repeating: 0, count: nVecs)
+    var tmpX = ContiguousArray<Float>(repeating: 0, count: dim)
+    var rot = ContiguousArray<Float>(repeating: 0, count: dim)
+    var q = ContiguousArray<Float>(repeating: 0, count: dim)
+    var rotQ = ContiguousArray<Float>(repeating: 0, count: dim)
+
+    let sp = signs.withUnsafeBufferPointer { $0.baseAddress! }
+    let cp = cents.withUnsafeBufferPointer { $0.baseAddress! }
+    let acp = allCodes.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let scp = scales.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let txp = tmpX.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let rp = rot.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let qp = q.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let rqp = rotQ.withUnsafeMutableBufferPointer { $0.baseAddress! }
+
+    for v in 0 ..< nVecs {
+        for d in 0 ..< dim { txp[d] = (Float((v * 13 + d * 7) % 17) - 8.0) * 0.125 }
+        let norm = sqrtf(dotF32(txp, txp, dim))
+        let invN = 1.0 / norm
+        for d in 0 ..< dim { rp[d] = txp[d] * invN * sp[d] }
+        fwhtInPlace(rp, dim)
+        var dotUX: Float = 0.0
+        let cs = acp.advanced(by: v * 64)
+        for j in 0 ..< 64 {
+            let c0 = nearest4(rp[j * 2], cp), c1 = nearest4(rp[j * 2 + 1], cp)
+            cs[j] = c0 | (c1 << 4)
+            dotUX = dotUX.addingProduct(rp[j * 2], cp[Int(c0)])
+            dotUX = dotUX.addingProduct(rp[j * 2 + 1], cp[Int(c1)])
+        }
+        scp[v] = norm / max(dotUX, 1e-6)
+    }
+    for d in 0 ..< dim { qp[d] = (Float((d * 5 + 1) % 11) - 5.0) * 0.2 }
+    let iters = 400
+    let t0 = nowNs()
+    var acc: Float = 0.0
+    for it in 0 ..< iters {
+        qp[it & 127] += 0.001
+        for d in 0 ..< dim { rqp[d] = qp[d] * sp[d] }
+        fwhtInPlace(rqp, dim)
+        for v in 0 ..< nVecs {
+            let cs = acp.advanced(by: v * 64)
+            var a0: Float = 0.0, a1: Float = 0.0
+            for j in 0 ..< 64 {
+                let b = Int(cs[j])
+                a0 = a0.addingProduct(rqp[j &* 2], cp[b & 0x0F])
+                a1 = a1.addingProduct(rqp[j &* 2 &+ 1], cp[b >> 4])
+            }
+            acc += (a0 + a1) * scp[v]
+        }
+    }
+    let dt = nowNs() &- t0
+    print("turboquant_fwht_rabitq \(dt) \(iters) \(Int64(acc * 10.0))")
+}
+
+func benchSpeculativeVerify() {
+    let vocab = 256
+    var draft = ContiguousArray<Float>(repeating: 0, count: vocab)
+    var target = ContiguousArray<Float>(repeating: 0, count: vocab)
+    var res = ContiguousArray<Float>(repeating: 0, count: vocab)
+    let invV: Float = 1.0 / Float(vocab)
+    for i in 0 ..< vocab {
+        draft[i] = i == 0 ? 0.5 : (0.5 / Float(vocab - 1))
+        target[i] = i == 1 ? 0.5 : (0.5 / Float(vocab - 1))
+    }
+    let iters = 4000
+    draft.withUnsafeBufferPointer { db in
+        target.withUnsafeBufferPointer { tb in
+            res.withUnsafeMutableBufferPointer { rb in
+                let dp = db.baseAddress!, tp = tb.baseAddress!, rp = rb.baseAddress!
+                let t0 = nowNs()
+                var tokSum: Int64 = 0
+                for it in 0 ..< iters {
+                    let coin = Float(it & 7) * 0.12
+                    let ap = tp[0] / dp[0]
+                    if coin >= ap {
+                        var tot: Float = 0.0
+                        for i in 0 ..< vocab {
+                            let e = tp[i] - dp[i]
+                            let p: Float = e > 0.0 ? e : 0.0
+                            rp[i] = p; tot += p
+                        }
+                        let invT = 1.0 / tot, u = 0.35 + invV
+                        var cdf: Float = 0.0, pick = 0
+                        for i in 0 ..< vocab {
+                            let p = rp[i] * invT
+                            if p > 0.0 { pick = i; cdf += p; if cdf >= u { break } }
+                        }
+                        tokSum &+= Int64(pick)
+                    }
+                }
+                let dt = nowNs() &- t0
+                print("speculative_verify_256 \(dt) \(iters) \(tokSum)")
+            }
+        }
+    }
+}
+
+@inline(__always)
+func jsonStep(_ st: Int, _ depth: inout Int, _ mask: inout UInt32, _ b: UInt8) -> Int {
+    if st == 7 { return 7 }
+    if st == 1 {
+        if b == 92 { return 2 }
+        if b == 34 {
+            let inObj = depth > 0 && ((mask >> (depth - 1)) & 1) == 1
+            return depth == 0 ? 6 : (inObj ? 5 : 3)
+        }
+        return b >= 32 ? 1 : 7
+    }
+    if st == 2 { return 1 }
+    if b == 32 || b == 9 || b == 10 || b == 13 { return st }
+    if st == 4 {
+        if b == 34 { return 1 }
+        if b == 125 { depth -= 1; return depth == 0 ? 6 : 3 }
+        return 7
+    }
+    if st == 5 { return b == 58 ? 0 : 7 }
+    if st == 0 {
+        if b == 123 && depth < 31 { mask |= (1 << depth); depth += 1; return 4 }
+        if b == 91 && depth < 31 { mask &= ~(1 << depth); depth += 1; return 0 }
+        if b == 34 { return 1 }
+        if (b >= 48 && b <= 57) || b == 45 || b == 116 || b == 102 || b == 110 { return depth == 0 ? 6 : 3 }
+        return 7
+    }
+    if st == 3 {
+        if (b >= 48 && b <= 57) || b == 45 || b == 46 || (b >= 97 && b <= 122) { return 3 }
+        let inObj = depth > 0 && ((mask >> (depth - 1)) & 1) == 1
+        if b == 44 { return inObj ? 4 : 0 }
+        if (inObj && b == 125) || (!inObj && b == 93) { depth -= 1; return depth == 0 ? 6 : 3 }
+        return 7
+    }
+    return 7
+}
+
+func benchJsonGrammarMask() {
+    let vocab = 1024
+    let pat: [UInt8] = Array("{\"k\":42}BAD".utf8)
+    var offs = ContiguousArray<UInt32>(repeating: 0, count: vocab)
+    var lens = ContiguousArray<UInt32>(repeating: 0, count: vocab)
+    var logits = ContiguousArray<Float>(repeating: 1.0, count: vocab)
+    for i in 0 ..< vocab {
+        let m = i & 3
+        offs[i] = m == 0 ? 0 : (m == 1 ? 1 : (m == 2 ? 5 : 8))
+        lens[i] = m == 0 ? 1 : (m == 1 ? 4 : 3)
+    }
+    let iters = 1000
+    pat.withUnsafeBufferPointer { pb in
+        offs.withUnsafeBufferPointer { ob in
+            lens.withUnsafeBufferPointer { lb in
+                logits.withUnsafeMutableBufferPointer { lgb in
+                    let pp = pb.baseAddress!, op = ob.baseAddress!, lp = lb.baseAddress!, lgp = lgb.baseAddress!
+                    let t0 = nowNs()
+                    var sumAllowed: Int64 = 0
+                    for _ in 0 ..< iters {
+                        var allowed = 0
+                        for tid in 0 ..< vocab {
+                            var st = 4, dep = 1, msk: UInt32 = 1
+                            var ok = true
+                            let o = Int(op[tid]), l = Int(lp[tid])
+                            for k in 0 ..< l {
+                                st = jsonStep(st, &dep, &msk, pp[o &+ k])
+                                if st == 7 { ok = false; break }
+                            }
+                            if ok { allowed &+= 1 } else { lgp[tid] = -.infinity }
+                        }
+                        sumAllowed &+= Int64(allowed)
+                    }
+                    let dt = nowNs() &- t0
+                    print("json_grammar_mask_1024 \(dt) \(iters) \(sumAllowed)")
+                }
+            }
+        }
+    }
+}
+
+benchFlashAttnOnline()
+benchTurboQuantRabitq()
+benchSpeculativeVerify()
+benchJsonGrammarMask()

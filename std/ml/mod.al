@@ -2,12 +2,13 @@
 ///
 /// Re-exports verified low-precision floating-point codecs (`f16`, `bf16`, OCP `fp8`), GGML/KIVI/TurboQuant
 /// block geometry & `FloatFtzSpec`, byte-offset dequantizers (`Q4_0`/`Q4_1`/`Q8_0`/`Q4_K`/`Q6_K`/MLX-4) &
-/// multi-target SIMD dot products, KIVI-4/KIVI-2 mean-centered KV-cache codecs, zero-copy GGUF/Safetensors
-/// validators, fail-closed sampling (`argmax`, Top-K, Min-P, DRY Z-algorithm, temperature) & speculative proofs,
-/// deterministic NN ops (RMSNorm/LayerNorm/Softmax/SwiGLU/GeGLU/MatVec), RoPE (Linear/Llama-3/YaRN),
-/// Hugging Face `config.json` & Safetensors metadata parser, full GQA Transformer decoder with KV cache,
-/// BPE tokenizer + chat templates, Qwen3.5/Mixtral MoE Top-K router, Gated DeltaNet linear-attention
-/// recurrence, and SGLang-style Radix-Tree KV prefix cache.
+/// multi-target SIMD dot products, KIVI-4/KIVI-2 mean-centered KV-cache codecs, TurboQuant + Extended RaBitQ
+/// orthogonal FWHT 4-bit codec, zero-copy GGUF/Safetensors validators, fail-closed sampling (`argmax`, Top-K,
+/// Min-P, DRY Z-algorithm, temperature), lossless speculative sampling & draft-tree masks, JSON grammar
+/// constrained decoding & `<think>` reasoning splitter, deterministic NN ops, RoPE (Linear/Llama-3/YaRN),
+/// FlashAttention-2 online GQA (sliding window + sinks + Gemma softcap), Hugging Face `config.json` &
+/// Safetensors metadata parser, full GQA Transformer decoder with KV cache, BPE tokenizer + chat templates,
+/// Qwen3.5/Mixtral MoE Top-K router, Gated DeltaNet linear-attention recurrence, and SGLang Radix-Tree KV prefix cache.
 proven mod al.std.ml
 
 pub use al.std.ml.quant_types
@@ -15,11 +16,15 @@ pub use al.std.ml.low_prec_fp
 pub use al.std.ml.dequant
 pub use al.std.ml.k_quant
 pub use al.std.ml.kv_quant
+pub use al.std.ml.turboquant
 pub use al.std.ml.gguf_safetensors
 pub use al.std.ml.sampling_spec
 pub use al.std.ml.samplers_ext
+pub use al.std.ml.speculative
+pub use al.std.ml.constrained_decode
 pub use al.std.ml.nn_ops
 pub use al.std.ml.rope
+pub use al.std.ml.flash_attention
 pub use al.std.ml.hf_config
 pub use al.std.ml.transformer
 pub use al.std.ml.hf_tokenizer
