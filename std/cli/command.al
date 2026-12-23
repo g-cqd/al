@@ -26,7 +26,8 @@ pub struct CommandConfiguration: Sendable {
 /// Auto-formatted `--help`, `--version`, and shell completion script renderer.
 pub struct CommandHelp: Sendable {
     /// Prints the standard `OVERVIEW` / `USAGE` header for `config` to `stdout`.
-    pub static fun printHeader(_ config: CommandConfiguration) {
+    pub static fun printHeader(_ config: CommandConfiguration)
+    spec { effects io.stdio } {
         IO.println("""
             OVERVIEW: \(config.abstract)
 
@@ -35,17 +36,20 @@ pub struct CommandHelp: Sendable {
     }
 
     /// Prints `<commandName> <version>` to `stdout`.
-    pub static fun printVersion(_ config: CommandConfiguration) {
+    pub static fun printVersion(_ config: CommandConfiguration)
+    spec { effects io.stdio } {
         IO.println("\(config.commandName) \(config.version)")
     }
 
     /// Prints a section title (e.g. `"SUBCOMMANDS"`, `"OPTIONS"`, `"ARGUMENTS"`).
-    pub static fun printSection(_ title: Span<u8>) {
+    pub static fun printSection(_ title: Span<u8>)
+    spec { effects io.stdio } {
         IO.println("\n\(title):")
     }
 
     /// Prints one aligned help row (`  <spec>    <help>` padded to column `28`).
-    pub static fun printRow(_ spec: Span<u8>, help: Span<u8>) {
+    pub static fun printRow(_ spec: Span<u8>, help: Span<u8>)
+    spec { effects io.stdio } {
         var line = Span<u8>(stack: 256)
         var c: usize = 0
         line[0] = ' '

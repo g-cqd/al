@@ -58,7 +58,8 @@ pub linear struct Set<T>: Releasable {
         base
     }
 
-    private mutating fun ensureSeed() {
+    private mutating fun ensureSeed()
+    spec { effects io.rng } {
         if !self.hasSeed {
             var seed = Span<u8>(stack: 16)
             SwissLayout.fillRandomSeedStrict(&seed)
@@ -98,7 +99,8 @@ pub linear struct Set<T>: Releasable {
         0xFFFF_FFFF_FFFF_FFFF
     }
 
-    private mutating fun rehash(newBucketCount: usize) {
+    private mutating fun rehash(newBucketCount: usize)
+    spec { effects io.rng } {
         let base: u64 = Set<T>.allocRawBlock(bucketCount: newBucketCount)
         if base == 0 {
             return
@@ -143,7 +145,8 @@ pub linear struct Set<T>: Releasable {
         slot != 0xFFFF_FFFF_FFFF_FFFF
     }
 
-    private mutating fun ensureCapacity() -> bool {
+    private mutating fun ensureCapacity() -> bool
+    spec { effects io.rng } {
         if self.ctrlPtr == 0 {
             self.rehash(newBucketCount: 16)
             return self.ctrlPtr != 0
@@ -170,7 +173,8 @@ pub linear struct Set<T>: Releasable {
     }
 
     /// Inserts `value` into the set; returns `true` if newly inserted, `false` if already present.
-    pub mutating fun insert(_ value: T) -> bool {
+    pub mutating fun insert(_ value: T) -> bool
+    spec { effects io.rng } {
         self.ensureSeed()
         if !self.ensureCapacity() {
             return false

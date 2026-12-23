@@ -207,7 +207,8 @@ pub struct BenchBaseline: Sendable {
     }
 
     /// Reads up to `out.count` bytes from `path` into `out` via `EINTR`-safe `FDStream`; returns bytes read.
-    pub static fun readFile(_ path: Str, out: inout Span<u8>) -> usize {
+    pub static fun readFile(_ path: Str, out: inout Span<u8>) -> usize
+    spec { effects io.fs, io.stdio } {
         let fd: i32 = open(path, 0, 0)
         if fd < 0 {
             return 0
@@ -218,7 +219,8 @@ pub struct BenchBaseline: Sendable {
     }
 
     /// Writes `data[0..len)` to `path` (mode `0644`) via partial-write & `EINTR`-safe `FDStream`.
-    pub static fun writeFile(_ path: Str, _ data: Span<u8>, len: usize) -> bool {
+    pub static fun writeFile(_ path: Str, _ data: Span<u8>, len: usize) -> bool
+    spec { effects io.fs, io.stdio } {
         let fd: i32 = creat(path, 420)
         if fd < 0 {
             return false

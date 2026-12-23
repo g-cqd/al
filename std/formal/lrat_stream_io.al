@@ -33,7 +33,8 @@ pub struct LratStreamIo: Sendable {
     }
 
     /// Refills `buf` from `fd`. Returns `true` if at least 1 byte is now available.
-    private static fun refill(fd: i32, buf: inout Span<u8>, st: inout Span<u64>) -> bool {
+    private static fun refill(fd: i32, buf: inout Span<u8>, st: inout Span<u64>) -> bool
+    spec { effects io.stdio } {
         if st[2] != 0 || st[3] >= st[4] {
             st[2] = 1
             return false
@@ -57,7 +58,8 @@ pub struct LratStreamIo: Sendable {
     }
 
     /// Peeks the next byte (`0..255`), or returns `256` on EOF / byte-limit reached.
-    pub static fun peekByte(fd: i32, buf: inout Span<u8>, st: inout Span<u64>) -> u32 {
+    pub static fun peekByte(fd: i32, buf: inout Span<u8>, st: inout Span<u64>) -> u32
+    spec { effects io.stdio } {
         if st[0] < st[1] {
             return buf[st[0] as usize] as u32
         }
@@ -68,7 +70,8 @@ pub struct LratStreamIo: Sendable {
     }
 
     /// Consumes and returns the next byte (`0..255`), or `256` on EOF.
-    pub static fun readByte(fd: i32, buf: inout Span<u8>, st: inout Span<u64>) -> u32 {
+    pub static fun readByte(fd: i32, buf: inout Span<u8>, st: inout Span<u64>) -> u32
+    spec { effects io.stdio } {
         let b: u32 = LratStreamIo.peekByte(fd: fd, &buf, &st)
         if b < 256 {
             st[0] = st[0] +% 1
@@ -80,7 +83,8 @@ pub struct LratStreamIo: Sendable {
         b == 32 || b == 9 || b == 10 || b == 13
     }
 
-    private static fun skipCommentLine(fd: i32, buf: inout Span<u8>, st: inout Span<u64>) {
+    private static fun skipCommentLine(fd: i32, buf: inout Span<u8>, st: inout Span<u64>)
+    spec { effects io.stdio } {
         for _c in 0..10_737_418_240 {
             let cb: u32 = LratStreamIo.readByte(fd: fd, &buf, &st)
             if cb == 256 || cb == 10 {
@@ -90,7 +94,8 @@ pub struct LratStreamIo: Sendable {
     }
 
     /// Skips ASCII whitespace and `c ... \n` DIMACS comment lines.
-    pub static fun skipWsComments(fd: i32, buf: inout Span<u8>, st: inout Span<u64>) {
+    pub static fun skipWsComments(fd: i32, buf: inout Span<u8>, st: inout Span<u64>)
+    spec { effects io.stdio } {
         for _ in 0..10_737_418_240 {
             let b: u32 = LratStreamIo.peekByte(fd: fd, &buf, &st)
             if LratStreamIo.isWs(b) {
@@ -105,7 +110,8 @@ pub struct LratStreamIo: Sendable {
         }
     }
 
-    private static fun readSignedInt(fd: i32, neg: bool, buf: inout Span<u8>, st: inout Span<u64>, outVal: inout Span<i64>) -> u32 {
+    private static fun readSignedInt(fd: i32, neg: bool, buf: inout Span<u8>, st: inout Span<u64>, outVal: inout Span<i64>) -> u32
+    spec { effects io.stdio } {
         var digits: u32 = 0
         var acc: u64 = 0
         for _d in 0..24 {
@@ -130,7 +136,8 @@ pub struct LratStreamIo: Sendable {
 
     /// Reads the next token from an ASCII DIMACS or LRAT stream.
     /// Returns: `0` = EOF, `1` = signed integer in `outVal[0]`, `2` = `'d'` delete marker, `3` = syntax error.
-    pub static fun nextToken(fd: i32, buf: inout Span<u8>, st: inout Span<u64>, outVal: inout Span<i64>) -> u32 {
+    pub static fun nextToken(fd: i32, buf: inout Span<u8>, st: inout Span<u64>, outVal: inout Span<i64>) -> u32
+    spec { effects io.stdio } {
         LratStreamIo.skipWsComments(fd: fd, &buf, &st)
         let first: u32 = LratStreamIo.peekByte(fd: fd, &buf, &st)
         if first == 256 {
@@ -150,7 +157,8 @@ pub struct LratStreamIo: Sendable {
     }
 
     /// Skips only ASCII whitespace (`' '`, `'\t'`, `'\n'`, `'\r'`), never comment lines.
-    private static fun skipWsOnly(fd: i32, buf: inout Span<u8>, st: inout Span<u64>) {
+    private static fun skipWsOnly(fd: i32, buf: inout Span<u8>, st: inout Span<u64>)
+    spec { effects io.stdio } {
         for _ in 0..10_737_418_240 {
             let b: u32 = LratStreamIo.peekByte(fd: fd, &buf, &st)
             if !LratStreamIo.isWs(b) {
@@ -166,7 +174,8 @@ pub struct LratStreamIo: Sendable {
         buf: inout Span<u8>,
         st: inout Span<u64>,
         outHeader: inout Span<u64>
-    ) -> bool {
+    ) -> bool
+    spec { effects io.stdio } {
         LratStreamIo.skipWsComments(fd: fd, &buf, &st)
         if LratStreamIo.readByte(fd: fd, &buf, &st) != 112 {
             return false
@@ -201,7 +210,8 @@ pub struct LratStreamIo: Sendable {
         firstLit: i64,
         numVars: usize,
         tmpLits: inout Span<u32>
-    ) -> usize {
+    ) -> usize
+    spec { effects io.stdio } {
         var litLen: usize = 0
         var cur: i64 = firstLit
         var tokVal = Span<i64>(stack: 1)
@@ -229,7 +239,8 @@ pub struct LratStreamIo: Sendable {
         buf: inout Span<u8>,
         ioSt: inout Span<u64>,
         offsets: inout Span<usize>
-    ) -> bool {
+    ) -> bool
+    spec { effects io.stdio } {
         var tokVal = Span<i64>(stack: 1)
         for _d in 0..268_435_456 {
             let tk: u32 = LratStreamIo.nextToken(fd: fd, &buf, &ioSt, &tokVal)

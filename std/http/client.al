@@ -36,7 +36,7 @@ pub struct HTTPClient: Sendable {
         receiveBuffer: inout Span<u8>
     ) throws(ReactorError) -> ClientResponse
     spec {
-        effects no_alloc, no_recursion
+        effects io.net, no_alloc, no_recursion
         requires plen <= path.count && plen <= 4_096 && receiveBuffer.count >= 64
     } {
         let fileDescriptor: i32 = try Reactor.connectLoopback(port: port)
@@ -61,7 +61,7 @@ pub struct HTTPClient: Sendable {
         receiveBuffer: inout Span<u8>
     ) throws(ReactorError) -> ClientResponse
     spec {
-        effects no_alloc, no_recursion
+        effects io.net, no_alloc, no_recursion
         requires plen <= path.count && plen <= 1_024 && hostLength <= host.count && hostLength <= 255
         requires bodyLength <= body.count && bodyLength <= 2_048 && receiveBuffer.count >= 256 && receiveBuffer.count <= 990_000
     } {

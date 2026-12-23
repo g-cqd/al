@@ -98,7 +98,8 @@ pub struct Process: Sendable {
         eof
     }
 
-    private static fun feedStdin(_ writeFd: i32, _ input: Span<u8>) {
+    private static fun feedStdin(_ writeFd: i32, _ input: Span<u8>)
+    spec { effects io.process } {
         if writeFd < 0 {
             return
         }
@@ -122,7 +123,8 @@ pub struct Process: Sendable {
         maxBytes: usize,
         truncated: inout bool,
         scratch: inout Span<u8>
-    ) {
+    )
+    spec { effects io.process } {
         if fd < 0 {
             return
         }
@@ -147,7 +149,8 @@ pub struct Process: Sendable {
         termAtNs: inout u64,
         outFd: inout i32,
         errFd: inout i32
-    ) {
+    )
+    spec { effects io.process } {
         if limits.timeoutMs == 0 || now < deadlineNs {
             return
         }
@@ -176,7 +179,8 @@ pub struct Process: Sendable {
         truncated: inout bool,
         scratch: inout Span<u8>,
         pfds: inout Span<u64>
-    ) {
+    )
+    spec { effects io.process } {
         if outFd < 0 && errFd < 0 {
             return
         }
@@ -215,7 +219,8 @@ pub struct Process: Sendable {
         startNs: u64,
         outBuf: inout StringBuilder,
         errBuf: inout StringBuilder
-    ) -> ProcessExit {
+    ) -> ProcessExit
+    spec { effects io.process } {
         var outFd: i32 = outFd0
         var errFd: i32 = errFd0
         var scratch = Span<u8>(stack: 4096)
@@ -251,7 +256,8 @@ pub struct Process: Sendable {
         ProcessExit.fromWaitStatus(statusBuf[0], timedOut: timedOut, truncated: truncated)
     }
 
-    private static fun closePipes(_ inPipe: Span<i32>, _ outPipe: Span<i32>, _ errPipe: Span<i32>) {
+    private static fun closePipes(_ inPipe: Span<i32>, _ outPipe: Span<i32>, _ errPipe: Span<i32>)
+    spec { effects io.process } {
         ProcessPosix.closeIfOpen(inPipe[0])
         ProcessPosix.closeIfOpen(inPipe[1])
         ProcessPosix.closeIfOpen(outPipe[0])

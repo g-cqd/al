@@ -58,7 +58,8 @@ pub struct LratStreamChecker: Sendable {
         firstLit: i64,
         tmpLits: inout Span<u32>,
         outInfo: inout Span<usize>
-    ) -> bool {
+    ) -> bool
+    spec { effects io.stdio } {
         let fd = ioSt[5] as i32
         var litLen: usize = 0
         var maxV: usize = 0
@@ -120,7 +121,8 @@ pub struct LratStreamChecker: Sendable {
         trail: inout Span<u32>,
         trailLen: inout Span<u32>,
         outRes: inout Span<usize>
-    ) -> bool {
+    ) -> bool
+    spec { effects io.stdio } {
         let fd = ioSt[5] as i32
         var conflict: usize = 0
         var tokVal = Span<i64>(stack: 1)
@@ -170,7 +172,8 @@ pub struct LratStreamChecker: Sendable {
         assign: inout Span<u8>,
         trail: inout Span<u32>,
         _ tmpLits: Span<u32>
-    ) -> u32 {
+    ) -> u32
+    spec { effects io.stdio } {
         var trailLen: Span<u32> = [0]
         let ar: u32 = LratStreamChecker.assumeDerivedLits(
             tmpLits, litLen: litLen, numVars: meta[3], &assign, &trail, &trailLen
@@ -207,7 +210,8 @@ pub struct LratStreamChecker: Sendable {
         offsets: inout Span<usize>,
         meta: inout Span<usize>,
         tmpLits: inout Span<u32>
-    ) -> u32 {
+    ) -> u32
+    spec { effects io.stdio } {
         let lratFd = ioSt[5] as i32
         var tokVal = Span<i64>(stack: 1)
         let tk: u32 = LratStreamIo.nextToken(fd: lratFd, &buf, &ioSt, &tokVal)
@@ -262,7 +266,8 @@ pub struct LratStreamChecker: Sendable {
         offsetsIn: Span<usize>,
         ratMarkIn: Span<u32>,
         meta: inout Span<usize>
-    ) -> bool {
+    ) -> bool
+    spec { effects io.stdio } {
         var arena: Span<u32> = arenaIn
         var offsets: Span<usize> = offsetsIn
         var ratMark: Span<u32> = ratMarkIn
@@ -321,7 +326,8 @@ pub struct LratStreamChecker: Sendable {
         ioSt: inout Span<u64>,
         tmpLits: inout Span<u32>,
         meta: inout Span<usize>
-    ) -> u32 {
+    ) -> u32
+    spec { effects io.stdio } {
         var tokVal = Span<i64>(stack: 1)
         let tk: u32 = LratStreamIo.nextToken(fd: cnfFd, &ioBuf, &ioSt, &tokVal)
         if tk == 0 {
@@ -342,7 +348,8 @@ pub struct LratStreamChecker: Sendable {
 
     /// Verifies standard DIMACS CNF (`cnfFd`) + ASCII LRAT/RAT proof (`lratFd`) directly from open descriptors.
     /// Dynamically compacts deleted clauses and grows buffers up to `10 GiB` (`2_684_354_560` words).
-    pub static fun verifyFds(cnfFd: i32, lratFd: i32, maxBytes: u64 = 10_737_418_240) -> bool {
+    pub static fun verifyFds(cnfFd: i32, lratFd: i32, maxBytes: u64 = 10_737_418_240) -> bool
+    spec { effects io.stdio } {
         var ioBuf = Span<u8>(capacity: 65_536)
         var ioSt = Span<u64>(stack: 6)
         var hdr = Span<u64>(stack: 2)
@@ -395,7 +402,8 @@ pub struct LratStreamChecker: Sendable {
         )
     }
 
-    private static fun verifyWithCnf(cnfFd: i32, lratPath: Str, maxBytes: u64) -> bool {
+    private static fun verifyWithCnf(cnfFd: i32, lratPath: Str, maxBytes: u64) -> bool
+    spec { effects io.fs, io.stdio } {
         do {
             let lratFile: File = try File.openRead(path: lratPath)
             let res: bool = LratStreamChecker.verifyFds(
@@ -412,7 +420,8 @@ pub struct LratStreamChecker: Sendable {
 
     /// Streams and verifies standard DIMACS CNF (`cnfPath`) + ASCII LRAT/RAT proof (`lratPath`),
     /// supporting up to `maxBytes` (`<= 10_737_418_240` bytes = `10 GiB`).
-    pub static fun verifyFiles(cnfPath: Str, lratPath: Str, maxBytes: u64 = 10_737_418_240) -> bool {
+    pub static fun verifyFiles(cnfPath: Str, lratPath: Str, maxBytes: u64 = 10_737_418_240) -> bool
+    spec { effects io.fs, io.stdio } {
         do {
             let cnfFile: File = try File.openRead(path: cnfPath)
             let ok: bool = LratStreamChecker.verifyWithCnf(

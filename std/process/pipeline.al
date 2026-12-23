@@ -78,7 +78,8 @@ pub struct ProcessPipeline: Sendable {
         outEnv[2] = 0
     }
 
-    private static fun closeAll(_ a: Span<i32>, _ b: Span<i32>, _ c: Span<i32>) {
+    private static fun closeAll(_ a: Span<i32>, _ b: Span<i32>, _ c: Span<i32>)
+    spec { effects io.process } {
         ProcessPosix.closeIfOpen(a[0])
         ProcessPosix.closeIfOpen(a[1])
         ProcessPosix.closeIfOpen(b[0])
@@ -114,7 +115,8 @@ pub struct ProcessPipeline: Sendable {
         eof
     }
 
-    private static fun pollOne(fd: inout i32, revents: i16, buf: inout StringBuilder, maxBytes: usize, truncated: inout bool, scratch: inout Span<u8>) {
+    private static fun pollOne(fd: inout i32, revents: i16, buf: inout StringBuilder, maxBytes: usize, truncated: inout bool, scratch: inout Span<u8>)
+    spec { effects io.process } {
         if fd < 0 {
             return
         }
@@ -145,7 +147,8 @@ pub struct ProcessPipeline: Sendable {
     private static fun enforcePipeTimeout(
         pid1: i32, pid2: i32, now: u64, deadlineNs: u64, limits: ProcessLimits,
         done1: bool, done2: bool, timedOut: inout bool, outFd: inout i32, errFd: inout i32
-    ) {
+    )
+    spec { effects io.process } {
         if limits.timeoutMs == 0 || now < deadlineNs || (done1 && done2) {
             return
         }
@@ -162,7 +165,8 @@ pub struct ProcessPipeline: Sendable {
         outFd: inout i32, errFd: inout i32, now: u64, deadlineNs: u64, limits: ProcessLimits,
         outBuf: inout StringBuilder, errBuf: inout StringBuilder, truncated: inout bool,
         scratch: inout Span<u8>, pfds: inout Span<u64>
-    ) {
+    )
+    spec { effects io.process } {
         if outFd < 0 && errFd < 0 {
             return
         }
@@ -178,7 +182,8 @@ pub struct ProcessPipeline: Sendable {
         pid1: i32, pid2: i32, done1: bool, done2: bool,
         outFd: i32, errFd: i32, timedOut: bool, truncated: bool,
         st1: inout Span<u32>, st2: inout Span<u32>
-    ) -> u32 {
+    ) -> u32
+    spec { effects io.process } {
         if !done1 {
             let _w1: i32 = waitpid(pid1, st1.ptr, 0)
         }
@@ -203,7 +208,8 @@ pub struct ProcessPipeline: Sendable {
         errBuf: inout StringBuilder,
         st1: inout Span<u32>,
         st2: inout Span<u32>
-    ) -> u32 {
+    ) -> u32
+    spec { effects io.process } {
         var outFd: i32 = outFd0
         var errFd: i32 = errFd0
         var scratch = Span<u8>(stack: 4096)
@@ -245,7 +251,8 @@ pub struct ProcessPipeline: Sendable {
         newProcessGroup: bool,
         pid1: inout Span<i32>,
         pid2: inout Span<i32>
-    ) -> bool {
+    ) -> bool
+    spec { effects io.process } {
         let rc1: i32 = ProcessPosix.spawnWired(
             exe1, argv1, envp,
             stdinReadFd: -1, stdinWriteFd: -1,

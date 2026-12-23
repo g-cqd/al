@@ -166,12 +166,14 @@ pub struct ArgCursor: Sendable {
 /// Prints standardized `swift-argument-parser`-style diagnostics to `stderr` (`fd 2`).
 pub struct CLIDiagnostics: Sendable {
     /// Emits `error: <message>\n` to `stderr`.
-    pub static fun printError(_ message: Span<u8>) {
+    pub static fun printError(_ message: Span<u8>)
+    spec { effects io.stdio } {
         IO.eprintln("error: \(message)")
     }
 
     /// Emits `error: unknown option '<unknown>'\n` + optional `hint: did you mean '<suggestion>'?\n` to `stderr`.
-    pub static fun printUnknownOption(_ unknown: Substring, suggestion: Substring) {
+    pub static fun printUnknownOption(_ unknown: Substring, suggestion: Substring)
+    spec { effects io.stdio } {
         IO.eprintln("error: unknown option '\(unknown)'")
         if !suggestion.isEmpty && unknown.editDistance(suggestion) <= 2 {
             IO.eprintln("hint: did you mean '\(suggestion)'?")

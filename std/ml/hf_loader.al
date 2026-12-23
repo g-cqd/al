@@ -30,7 +30,8 @@ pub struct MappedSafetensorsHeader: Sendable {
 /// Pure-`al` Hugging Face file loader for `config.json` and zero-copy `.safetensors` archives.
 pub struct HfWeightLoader: Sendable {
     /// Reads and validates a Hugging Face `config.json` directly from disk via `MappedWeightFile`.
-    pub static fun loadConfigFile(_ path: Str) -> HfModelConfig {
+    pub static fun loadConfigFile(_ path: Str) -> HfModelConfig
+    spec { effects io.fs, io.mmap } {
         let mapped: MappedWeightFile = MappedWeightFile.openReadOnlyShared(path)
         if !mapped.isMapped() || mapped.byteCount() == 0 || mapped.byteCount() > 65_536 {
             let _u: bool = mapped.unmap()

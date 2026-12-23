@@ -66,7 +66,10 @@ pub struct SwissLayout: Sendable {
     /// Draws 16 bytes of OS CSPRNG entropy into `seedOut`; fails closed (`UnsafeRawBuffer.trap()`) on CSPRNG error
     /// for security-critical hash-DoS-resistant tables (`AL-SEC-14`).
     pub static fun fillRandomSeedStrict(seedOut: inout Span<u8>)
-    spec { requires seedOut.count >= 16 } {
+    spec {
+        effects io.rng
+        requires seedOut.count >= 16
+    } {
         do {
             try CSPRNG.fill(&seedOut, length: 16)
         } catch _ {
@@ -75,7 +78,8 @@ pub struct SwissLayout: Sendable {
     }
 
     /// Draws 16 bytes of OS CSPRNG entropy into `seedOut` (falling back to ASLR pointer mix only on OS error).
-    pub static fun fillRandomSeed(seedOut: inout Span<u8>, fallbackAddr: u64) {
+    pub static fun fillRandomSeed(seedOut: inout Span<u8>, fallbackAddr: u64)
+    spec { effects io.rng } {
         var ok = false
         do {
             try CSPRNG.fill(&seedOut, length: 16)

@@ -33,7 +33,8 @@ pub struct AlBenchCLI: Sendable {
         )
     }
 
-    private static fun printHelp() {
+    private static fun printHelp()
+    spec { effects io.stdio } {
         CommandHelp.printHeader(AlBenchCLI.config())
         CommandHelp.printSection("SUBCOMMANDS")
         CommandHelp.printRow("self", help: "Run live Apple Silicon microbenchmark showcase (time, instr, IPC, allocs, energy)")
@@ -46,7 +47,8 @@ pub struct AlBenchCLI: Sendable {
         CommandHelp.printRow("--generate-completion", help: "Emit zsh or bash completion script (`zsh` | `bash`)")
     }
 
-    private static fun printSelfRow(buf: inout Span<u8>, name: Span<u8>, _ res: BenchResult, fmtMode: u64) {
+    private static fun printSelfRow(buf: inout Span<u8>, name: Span<u8>, _ res: BenchResult, fmtMode: u64)
+    spec { effects io.stdio } {
         if fmtMode == 2 {
             let _w: bool = IO.writeStdout(buf, len: BenchCharts.writeMarkdownRow(&buf, pos: 0, name: name, res))
             return
@@ -58,7 +60,8 @@ pub struct AlBenchCLI: Sendable {
         IO.println("")
     }
 
-    private static fun runSelfClusters(rounds: usize, minMs: u64, fmtMode: u64) -> i32 {
+    private static fun runSelfClusters(rounds: usize, minMs: u64, fmtMode: u64) -> i32
+    spec { effects io.stdio } {
         let pCfg = BenchConfig(
             warmupRounds: 2, measureRounds: rounds, minRoundNs: minMs *% 1_000_000,
             bootstrapResamples: 1000, seed: 0xB34C400020260001, cluster: .performance
@@ -115,7 +118,8 @@ pub struct AlBenchCLI: Sendable {
         }
     }
 
-    private static fun runSelf(cur: inout ArgCursor) -> i32 {
+    private static fun runSelf(cur: inout ArgCursor) -> i32
+    spec { effects io.fs, io.stdio } {
         var opts = Span<u64>(stack: 6)
         AlBenchCLI.parseSelfCursor(&cur, &opts)
         if opts[4] == 1 {
@@ -196,7 +200,8 @@ pub struct AlBenchCLI: Sendable {
         }
     }
 
-    private static fun runCmd(cur: inout ArgCursor) -> i32 {
+    private static fun runCmd(cur: inout ArgCursor) -> i32
+    spec { effects io.fs, io.stdio, io.process } {
         var opts = Span<u64>(stack: 6)
         AlBenchCLI.parseCmdCursor(&cur, &opts)
         if opts[3] == 0 {
@@ -270,7 +275,8 @@ pub struct AlBenchCLI: Sendable {
         }
     }
 
-    private static fun runHttp(cur: inout ArgCursor) -> i32 {
+    private static fun runHttp(cur: inout ArgCursor) -> i32
+    spec { effects io.net, io.stdio } {
         var opts = Span<u64>(stack: 6)
         AlBenchCLI.parseHttpCursor(&cur, &opts)
         let cfg = HttpLoadConfig(
@@ -295,7 +301,8 @@ pub struct AlBenchCLI: Sendable {
         res.errorCount == 0 ? 0 : 1
     }
 
-    private static fun runCompare(cur: inout ArgCursor) -> i32 {
+    private static fun runCompare(cur: inout ArgCursor) -> i32
+    spec { effects io.fs, io.stdio } {
         if cur.remainingCount < 2 {
             CLIDiagnostics.printError("compare requires <baseline.json> <current.json>")
             return 2
@@ -341,7 +348,8 @@ pub struct AlBenchCLI: Sendable {
         diff.passed ? 0 : 1
     }
 
-    private static fun runCompletion(cur: inout ArgCursor) -> i32 {
+    private static fun runCompletion(cur: inout ArgCursor) -> i32
+    spec { effects io.stdio } {
         let shell: Substring = cur.next()
         var out = Span<u8>(capacity: 512)
         let n: usize = shell == "bash"
@@ -352,7 +360,8 @@ pub struct AlBenchCLI: Sendable {
     }
 
     /// Dispatches `al-bench` CLI subcommands (`self`, `cmd`, `http`, `compare`, `--help`, `--version`, `--generate-completion`).
-    pub static fun run(argc: i32, argv: Str) -> i32 {
+    pub static fun run(argc: i32, argv: Str) -> i32
+    spec { effects io.fs, io.net, io.stdio, io.process } {
         var cur = ArgCursor(argc: argc, argv: argv, startIndex: 1)
         if cur.isAtEnd || cur.matchFlag("--help", short: "-h") {
             AlBenchCLI.printHelp()
@@ -380,7 +389,8 @@ pub struct AlBenchCLI: Sendable {
 }
 
 /// Standalone `al-bench` executable entry point.
-pub fun main(argc: i32, argv: Str) -> i32 {
+pub fun main(argc: i32, argv: Str) -> i32
+spec { effects io.fs, io.net, io.stdio, io.process } {
     AlBenchCLI.run(argc: argc, argv: argv)
 }
 

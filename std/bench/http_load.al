@@ -111,7 +111,8 @@ pub struct HttpLoadBench: Sendable {
         (((d0 -% '0') as u32) *% 100) +% (((d1 -% '0') as u32) *% 10) +% ((d2 -% '0') as u32)
     }
 
-    private static fun oneRequest(port: u16, _ rawRequest: Span<u8>, rxBuf: inout Span<u8>, outBytes: inout Span<u64>) -> u32 {
+    private static fun oneRequest(port: u16, _ rawRequest: Span<u8>, rxBuf: inout Span<u8>, outBytes: inout Span<u64>) -> u32
+    spec { effects io.net } {
         let fd: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet, kind: POSIXNet.sockStream, protocolNumber: POSIXNet.ipProtoTCP)
         if fd < 0 {
             return 0
@@ -162,7 +163,10 @@ pub struct HttpLoadBench: Sendable {
         rawRequest: Span<u8>,
         outBuckets: inout Span<u64>
     ) -> HttpLoadResult
-    spec { requires outBuckets.count >= 512 } {
+    spec {
+        effects io.net
+        requires outBuckets.count >= 512
+    } {
         let n: usize = config.totalRequests > 0 ? config.totalRequests : 1
         var samples = Span<f64>(capacity: n)
         var meta = Span<u64>(capacity: 4)
@@ -212,7 +216,8 @@ pub struct HttpLoadBench: Sendable {
     }
 
     /// Issues `config.totalRequests` HTTP/1.1 GET requests against `127.0.0.1:config.port` using `rawRequest`.
-    pub static fun runLoopback(_ config: HttpLoadConfig, rawRequest: Span<u8>) -> HttpLoadResult {
+    pub static fun runLoopback(_ config: HttpLoadConfig, rawRequest: Span<u8>) -> HttpLoadResult
+    spec { effects io.net } {
         var buckets = Span<u64>(capacity: 512)
         HttpLoadBench.runLoopbackInto(config, rawRequest: rawRequest, &buckets)
     }

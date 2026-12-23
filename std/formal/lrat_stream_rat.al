@@ -89,7 +89,8 @@ pub struct LratStreamRat: Sendable {
         trail: inout Span<u32>,
         trailLen: inout Span<u32>,
         _ hRes: Span<usize>
-    ) -> bool {
+    ) -> bool
+    spec { effects io.stdio } {
         let isTaut: bool = meta[7] != 0
         let litLen: usize = meta[4]
         if hRes[1] != 0 {
@@ -253,7 +254,8 @@ pub struct LratStreamRat: Sendable {
         trail: inout Span<u32>,
         trailLen: inout Span<u32>,
         initConflict: bool
-    ) -> bool {
+    ) -> bool
+    spec { effects io.stdio } {
         let fd = ioSt[5] as i32
         let numVars: usize = meta[3]
         var conflict: bool = initConflict
@@ -299,7 +301,8 @@ pub struct LratStreamRat: Sendable {
         assign: inout Span<u8>,
         trail: inout Span<u32>,
         trailLen: inout Span<u32>
-    ) -> bool {
+    ) -> bool
+    spec { effects io.stdio } {
         let mark1: u32 = trailLen[0]
         let ratGen = meta[2] as u32
         let numVars: usize = meta[3]

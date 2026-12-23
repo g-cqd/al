@@ -54,7 +54,8 @@ pub linear struct OrderedDictionary<K, V>: Releasable {
     pub fun valueAt(_ index: usize) -> V { self.values.get(index) }
 
     /// Inserts `(key, value)` at the end, or updates `value` in-place preserving `key`'s insertion order.
-    pub mutating fun set(_ key: K, _ value: V) {
+    pub mutating fun set(_ key: K, _ value: V)
+    spec { effects io.rng } {
         let existing: usize = self.indexByKey.getOr(key, fallback: 0xFFFF_FFFF_FFFF_FFFF)
         if existing != 0xFFFF_FFFF_FFFF_FFFF {
             self.values.set(existing, value)
@@ -67,7 +68,8 @@ pub linear struct OrderedDictionary<K, V>: Releasable {
     }
 
     /// Removes `key` in `O(1)` by swapping the final entry into its slot (returns `true` if removed).
-    pub mutating fun swapRemove(_ key: K) -> bool {
+    pub mutating fun swapRemove(_ key: K) -> bool
+    spec { effects io.rng } {
         let idx: usize = self.indexByKey.getOr(key, fallback: 0xFFFF_FFFF_FFFF_FFFF)
         if idx == 0xFFFF_FFFF_FFFF_FFFF {
             return false

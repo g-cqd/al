@@ -82,7 +82,10 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
 
     /// Creates an empty `Dictionary<K, V>` pre-allocated to capacity `>= capacity` with OS CSPRNG SipHash key.
     pub init(capacity: usize)
-    spec { ensures result.entryCount == 0 } {
+    spec {
+        effects io.rng
+        ensures result.entryCount == 0
+    } {
         if capacity > 16_777_216 {
             return Dictionary<K, V>(ctrlPtr: 0, keysPtr: 0, valuesPtr: 0, bucketMask: 0, entryCount: 0, tombstoneCount: 0, seed0: 0, seed1: 0, hasSeed: false)
         }
@@ -236,7 +239,8 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
         }
     }
 
-    private mutating fun grow() {
+    private mutating fun grow()
+    spec { effects io.rng } {
         let oldCapacity: usize = self.ctrlPtr == 0 ? 0 : (self.bucketMask +% 1)
         if oldCapacity >= 16_777_216 && self.entryCount *% 8 >= oldCapacity *% 4 {
             unsafe { UnsafeRawBuffer.trap() }
@@ -282,7 +286,8 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
 
     /// Inserts or updates `key -> value`, updating existing keys in place without spurious rehash at 87.5% load
     /// and trapping fail-closed on OOM (`MED-10`).
-    pub mutating fun set(_ key: K, _ value: V) {
+    pub mutating fun set(_ key: K, _ value: V)
+    spec { effects io.rng } {
         let bucketCount: usize = self.ctrlPtr == 0 ? 0 : (self.bucketMask +% 1)
         let loadFull: bool = bucketCount == 0 || (self.entryCount +% self.tombstoneCount +% 1) *% 8 >= bucketCount *% 7
         if loadFull {
@@ -372,7 +377,8 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
     }
 
     /// Subscript setter (`dictionary[key] = value`).
-    pub subscript(mut self, _ key: K, _ value: V) { self.set(key, value) }
+    pub subscript(mut self, _ key: K, _ value: V)
+    spec { effects io.rng } { self.set(key, value) }
 
     /// Consumes this linear `Dictionary<K, V>` and frees the single contiguous heap allocation.
     pub consuming fun release() {

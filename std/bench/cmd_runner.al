@@ -180,7 +180,8 @@ pub struct CmdBenchRunner: Sendable {
         _ command: Str,
         interposeLib: Str,
         outAlloc: inout Span<f64>
-    ) -> bool {
+    ) -> bool
+    spec { effects io.fs, io.stdio, io.process } {
         outAlloc[0] = -1.0
         outAlloc[1] = -1.0
         let tmpPath: Str = "/tmp/al_bench_ext_alloc.json"
@@ -263,7 +264,8 @@ pub struct CmdBenchRunner: Sendable {
 
     /// Runs `command` with optional external allocator interposition (`interposeLib` path); timing runs uninstrumented
     /// so interposer overhead never biases latency, then captures external allocs/bytes in a dedicated probe pass.
-    pub static fun runWithInterpose(_ config: CmdBenchConfig, _ command: Str, interposeLib: Str) -> CmdBenchResult {
+    pub static fun runWithInterpose(_ config: CmdBenchConfig, _ command: Str, interposeLib: Str) -> CmdBenchResult
+    spec { effects io.fs, io.stdio, io.process } {
         let base: CmdBenchResult = CmdBenchRunner.run(config, command)
         var ext: Span<f64> = [-1.0, -1.0]
         let _ok: bool = CmdBenchRunner.probeAllocInterpose(command, interposeLib: interposeLib, &ext)
