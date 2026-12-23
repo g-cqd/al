@@ -1,36 +1,40 @@
 #!/usr/bin/env bash
 # End-to-End Adversarial DevTools, Post-RA CT Certifier & Whole-Program Atomic Demotion Gate Suite.
-# Tests: al cert-ct + build-obj --cert-ct (clean + leakyDiv + leakySbox), al lsp 1.1 (spaced JSON,
-#        escaped \n, documentSymbol, semantic hover with /// doc, severity-1 syntax/parse error diags),
-#        al doc, al mutate, al format, and --whole-program single-thread vs multi-thread atomic demotion.
+# Runs all 37 independent E2E tests + sharded 100% std/ doc --verify concurrently across a
+# portable POSIX worker pool (AL_DEVTOOLS_JOBS, default 6) with isolated per-test temp dirs
+# and canonical 1..37 ordered output.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 AL_BIN="${AL_BIN:-$ROOT/build/al}"
-TMP="$(mktemp -d /tmp/al-devtools-e2e.XXXXXX)"
-trap 'rm -rf "$TMP"' EXIT
+AL_DEVTOOLS_JOBS="${AL_DEVTOOLS_JOBS:-6}"
+BASE_TMP="$(mktemp -d /tmp/al-devtools-e2e.XXXXXX)"
+trap 'rm -rf "$BASE_TMP"' EXIT
 
 if [[ ! -x "$AL_BIN" ]]; then
     echo "error: compiler binary not found at $AL_BIN" >&2
     exit 1
 fi
 
-PASS=0
-FAIL=0
+SH_EXT="dylib"
+[[ "$(uname -s)" == "Linux" ]] && SH_EXT="so"
 
+echo "=== al DevTools, Post-RA CT & Whole-Program E2E Suite (jobs=$AL_DEVTOOLS_JOBS) ==="
+echo "Binary : $AL_BIN"
+
+# Per-worker result helpers (write status + formatted line to $RES_FILE)
 ok() {
-    printf "  [PASS] %s\n" "$1"
-    PASS=$((PASS + 1))
+    printf "PASS\n  [PASS] %s\n" "$1" > "$RES_FILE"
 }
 
 fail() {
-    printf "  [FAIL] %s\n" "$1"
-    FAIL=$((FAIL + 1))
+    printf "FAIL\n  [FAIL] %s\n" "$1" > "$RES_FILE"
 }
 
-echo "=== al DevTools, Post-RA CT & Whole-Program E2E Suite ==="
-echo "Binary : $AL_BIN"
-
+run_test_1() {
+    local TMP="$BASE_TMP/t_1"
+    local RES_FILE="$BASE_TMP/res_1.txt"
+    mkdir -p "$TMP"
 # 1. al build-obj --cert-ct certifies clean constant-time ARM64 object in one step
 cat > "$TMP/ct_clean.al" <<'AL'
 sealed mod ct_clean
@@ -46,7 +50,12 @@ if out="$("$AL_BIN" build-obj -O3 --cert-ct "$TMP/ct_clean.al" -o "$TMP/ct_clean
 else
     fail "1. al build-obj --cert-ct clean object failed: $out"
 fi
+}
 
+run_test_2() {
+    local TMP="$BASE_TMP/t_2"
+    local RES_FILE="$BASE_TMP/res_2.txt"
+    mkdir -p "$TMP"
 # 2. al build-obj --cert-ct fails closed on leaky secret variable-latency udiv (mask=27)
 cat > "$TMP/ct_div.al" <<'AL'
 mod ct_div
@@ -59,7 +68,12 @@ if [[ "$rc" -ne 0 ]] && printf '%s' "$out" | grep -q "REJECT mask=27"; then
 else
     fail "2. al build-obj --cert-ct leaky udiv unexpected (rc=$rc): $out"
 fi
+}
 
+run_test_3() {
+    local TMP="$BASE_TMP/t_3"
+    local RES_FILE="$BASE_TMP/res_3.txt"
+    mkdir -p "$TMP"
 # 3. al cert-ct rejects secret-indexed memory S-box load (mask=32 SECRET_MEM_INDEX)
 cat > "$TMP/ct_sbox.al" <<'AL'
 sealed mod ct_sbox
@@ -77,7 +91,12 @@ if [[ "$rc" -ne 0 ]] && printf '%s' "$out" | grep -q "REJECT mask=32"; then
 else
     fail "3. al cert-ct S-box unexpected (rc=$rc): $out"
 fi
+}
 
+run_test_4() {
+    local TMP="$BASE_TMP/t_4"
+    local RES_FILE="$BASE_TMP/res_4.txt"
+    mkdir -p "$TMP"
 # 4. al doc emits BOTH Markdown (-o *.md) and searchable HTML5 (-o *.html) with /// comments
 if out_md="$("$AL_BIN" doc "$ROOT/std/crypto/constant_time.al" -o "$TMP/ct_doc.md" 2>&1)" \
     && grep -q "^# al API Documentation" "$TMP/ct_doc.md" \
@@ -89,7 +108,12 @@ if out_md="$("$AL_BIN" doc "$ROOT/std/crypto/constant_time.al" -o "$TMP/ct_doc.m
 else
     fail "4. al doc failed: md=$out_md html=$out_html"
 fi
+}
 
+run_test_5() {
+    local TMP="$BASE_TMP/t_5"
+    local RES_FILE="$BASE_TMP/res_5.txt"
+    mkdir -p "$TMP"
 # 5. al mutate reports MutDafny spec-clause census AND executable kill score
 if out="$(cd "$ROOT" && "$AL_BIN" mutate --auto compiler/verify/proof_token.al 2>&1)" \
     && printf '%s' "$out" | grep -q "al-pure-mutate:" \
@@ -99,7 +123,12 @@ if out="$(cd "$ROOT" && "$AL_BIN" mutate --auto compiler/verify/proof_token.al 2
 else
     fail "5. al mutate failed: $out"
 fi
+}
 
+run_test_6() {
+    local TMP="$BASE_TMP/t_6"
+    local RES_FILE="$BASE_TMP/res_6.txt"
+    mkdir -p "$TMP"
 # 6. al format formats source idempotently
 cat > "$TMP/fmt_sample.al" <<'AL'
 mod fmt_sample
@@ -114,7 +143,12 @@ if "$AL_BIN" format -i "$TMP/fmt_sample.al" >/dev/null 2>&1 && diff -u "$TMP/fmt
 else
     fail "6. al format -i changed canonical source or failed"
 fi
+}
 
+run_test_7() {
+    local TMP="$BASE_TMP/t_7"
+    local RES_FILE="$BASE_TMP/res_7.txt"
+    mkdir -p "$TMP"
 # 7. al lsp 1.3 live LSP 3.17 JSON-RPC session: initialize, didOpen, documentSymbol, semantic hover, definition, completion, rename, codeLens, formatting, parse diag, shutdown, exit
 if python3 - "$AL_BIN" "$ROOT" <<'PY'
 import json, subprocess, sys
@@ -176,7 +210,12 @@ then
 else
     fail "7. al lsp 1.3 E2E session failed"
 fi
+}
 
+run_test_8() {
+    local TMP="$BASE_TMP/t_8"
+    local RES_FILE="$BASE_TMP/res_8.txt"
+    mkdir -p "$TMP"
 # 8. --whole-program single-thread atomic demotion enabled (0 thread spawns proven)
 cat > "$TMP/wp_single.al" <<'AL'
 mod wp_single
@@ -194,7 +233,12 @@ if out="$(cd "$ROOT" && "$AL_BIN" build -O2 --whole-program --opt-notes --auto "
 else
     fail "8. --whole-program single-thread demotion failed: $out"
 fi
+}
 
+run_test_9() {
+    local TMP="$BASE_TMP/t_9"
+    local RES_FILE="$BASE_TMP/res_9.txt"
+    mkdir -p "$TMP"
 # 9. --whole-program suppresses atomic demotion when concurrent TaskGroup thread spawn is present
 cat > "$TMP/wp_multi.al" <<'AL'
 mod wp_multi
@@ -215,7 +259,12 @@ if out="$(cd "$ROOT" && "$AL_BIN" build -O2 --whole-program --opt-notes --auto "
 else
     fail "9. --whole-program multi-thread suppression failed: $out"
 fi
+}
 
+run_test_10() {
+    local TMP="$BASE_TMP/t_10"
+    local RES_FILE="$BASE_TMP/res_10.txt"
+    mkdir -p "$TMP"
 # 10. al -e instant ORC LLJIT scripting + shebang script mode (zero mod/fun main boilerplate!)
 cat > "$TMP/shebang_demo.al" <<'AL'
 #!/usr/bin/env al
@@ -232,7 +281,12 @@ if out_e="$(cd "$ROOT" && "$AL_BIN" -e 'IO.println("eval-ok:\(21 *% 2)")' 2>&1)"
 else
     fail "10. scripting mode failed: eval=$out_e script=$out_s"
 fi
+}
 
+run_test_11() {
+    local TMP="$BASE_TMP/t_11"
+    local RES_FILE="$BASE_TMP/res_11.txt"
+    mkdir -p "$TMP"
 # 11. al expand synthesizes @derive(Codable) JSON+Proto codecs & rejects duplicate @field(N) tags
 cat > "$TMP/codable_ok.al" <<'AL'
 mod codable_ok
@@ -261,7 +315,12 @@ if out_ok="$(cd "$ROOT" && "$AL_BIN" expand "$TMP/codable_ok.al" -o "$TMP/codabl
 else
     fail "11. al expand @derive(Codable) failed: ok=$out_ok dup_rc=$rc_dup dup=$out_dup"
 fi
+}
 
+run_test_12() {
+    local TMP="$BASE_TMP/t_12"
+    local RES_FILE="$BASE_TMP/res_12.txt"
+    mkdir -p "$TMP"
 # 12. al expand synthesizes @derive(Codable, Observable) + @ignored & executes generated code live!
 cat > "$TMP/obs_model.al" <<'AL'
 mod obs_model
@@ -314,7 +373,12 @@ AL
 else
     fail "12. al expand @derive(Codable, Observable) failed: $out_obs"
 fi
+}
 
+run_test_13() {
+    local TMP="$BASE_TMP/t_13"
+    local RES_FILE="$BASE_TMP/res_13.txt"
+    mkdir -p "$TMP"
 # 13. Wave 1: Zero-step auto @derive(Codable, Observable) + proven compound ops (+%=/-%=/<<=/>>=) + b"..."
 cat > "$TMP/wave1_auto.al" <<'AL'
 proven mod wave1_auto
@@ -379,7 +443,12 @@ if (cd "$ROOT" && "$AL_BIN" lint "$TMP/wave1_auto.al" >/dev/null 2>&1 \
 else
     fail "13. Wave 1 auto-derive / compound ops / b-string failed lint/verify/test"
 fi
+}
 
+run_test_14() {
+    local TMP="$BASE_TMP/t_14"
+    local RES_FILE="$BASE_TMP/res_14.txt"
+    mkdir -p "$TMP"
 # 14. Formal Verification Soundness: al verify MUST reject unsigned liar postconditions & broken invariants!
 cat > "$TMP/liar_spec.al" <<'AL'
 proven mod liar_spec
@@ -434,7 +503,12 @@ if [[ "$rc_liar" -ne 0 ]] && [[ "$rc_inv" -ne 0 ]] \
 else
     fail "14. al verify soundness check failed (rc_liar=$rc_liar rc_inv=$rc_inv)"
 fi
+}
 
+run_test_15() {
+    local TMP="$BASE_TMP/t_15"
+    local RES_FILE="$BASE_TMP/res_15.txt"
+    mkdir -p "$TMP"
 # 15. Full 4-trait auto-@derive quad: @derive(Equatable, Hashable, Codable, Observable) + @ObservationIgnored!
 cat > "$TMP/quad_derive.al" <<'AL'
 proven mod quad_derive
@@ -485,7 +559,12 @@ if (cd "$ROOT" && "$AL_BIN" lint "$TMP/quad_derive.al" >/dev/null 2>&1 \
 else
     fail "15. 4-trait auto-@derive quad failed lint/verify/test"
 fi
+}
 
+run_test_16() {
+    local TMP="$BASE_TMP/t_16"
+    local RES_FILE="$BASE_TMP/res_16.txt"
+    mkdir -p "$TMP"
 # 16. RUP-certified implication (ensures A ==> B) soundness + De Morgan || invariant narrowing!
 cat > "$TMP/liar_imp.al" <<'AL'
 proven mod liar_imp
@@ -528,7 +607,12 @@ if [[ "$rc_imp" -ne 0 ]] \
 else
     fail "16. RUP implication / De Morgan || soundness failed (rc_imp=$rc_imp)"
 fi
+}
 
+run_test_17() {
+    local TMP="$BASE_TMP/t_17"
+    local RES_FILE="$BASE_TMP/res_17.txt"
+    mkdir -p "$TMP"
 # 17. Native code-intelligence & style CLI subcommands (al deadcode, clones, leaks, search, style)
 cat > "$TMP/analyze_probe.al" <<'AL'
 proven mod analyze_probe
@@ -550,7 +634,12 @@ if out_dc="$(cd "$ROOT" && "$AL_BIN" deadcode "$TMP/analyze_probe.al" 2>&1)" \
 else
     fail "17. Native analyzer CLI failed: dc=$out_dc cl=$out_cl lk=$out_lk sr=$out_sr st=$out_st"
 fi
+}
 
+run_test_18() {
+    local TMP="$BASE_TMP/t_18"
+    local RES_FILE="$BASE_TMP/res_18.txt"
+    mkdir -p "$TMP"
 # 18. al test --filter <pat> + expectTrap { ... } child trap-isolation harness
 cat > "$TMP/filter_trap.al" <<'AL'
 proven mod filter_trap
@@ -577,7 +666,12 @@ if out_flt="$(cd "$ROOT" && "$AL_BIN" test --filter beta_trap "$TMP/filter_trap.
 else
     fail "18. al test --filter / expectTrap failed: flt=$out_flt all=$out_all"
 fi
+}
 
+run_test_19() {
+    local TMP="$BASE_TMP/t_19"
+    local RES_FILE="$BASE_TMP/res_19.txt"
+    mkdir -p "$TMP"
 # 19. Native al pkg (init/check/tree/sbom/build), coverage, obligations, audit --strict-ct --export-smt & test --timeout --check-leaks
 PKG_DIR="$TMP/demo_pkg_e2e"
 mkdir -p "$PKG_DIR/src"
@@ -605,7 +699,12 @@ if (cd "$PKG_DIR" && "$AL_BIN" pkg init demo_pkg_e2e >/dev/null 2>&1) \
 else
     fail "19. al pkg / coverage / obligations / audit / leak-check failed"
 fi
+}
 
+run_test_20() {
+    local TMP="$BASE_TMP/t_20"
+    local RES_FILE="$BASE_TMP/res_20.txt"
+    mkdir -p "$TMP"
 # 20. Phase 22 language features: switch case if-guards, defer { err in ... } & hygienic declarative macro
 if out_p22t="$(cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/tests/sh35_guards_defer_err_macros.al" 2>&1)" \
     && printf '%s' "$out_p22t" | grep -q "al-pure-tests: 4/4"; then
@@ -613,7 +712,12 @@ if out_p22t="$(cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/tests/sh35_gu
 else
     fail "20. Phase 22 syntax failed: test=$out_p22t"
 fi
+}
 
+run_test_21() {
+    local TMP="$BASE_TMP/t_21"
+    local RES_FILE="$BASE_TMP/res_21.txt"
+    mkdir -p "$TMP"
 # 21. Phase 23: -> some Protocol, @CaseIterable, @OptionSet, al doc --check & proven mod defer { err in }
 cat > "$TMP/doc_check_ok.al" <<'AL'
 proven mod doc_check_ok
@@ -628,7 +732,12 @@ if out_p23="$(cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/tests/sh36_opa
 else
     fail "21. Phase 23 failed: sh36=$out_p23 doc_check=$out_dc2"
 fi
+}
 
+run_test_22() {
+    local TMP="$BASE_TMP/t_22"
+    local RES_FILE="$BASE_TMP/res_22.txt"
+    mkdir -p "$TMP"
 # 22. Phase 24: concrete verify witnesses, @resultBuilder, al test --doc, KeyPaths, threadlocal var, @dynamic*
 cat > "$TMP/witness_bad.al" <<'AL'
 proven mod witness_bad
@@ -649,7 +758,12 @@ if printf '%s' "$wit_out" | grep -q "verify-witness:" \
 else
     fail "22. Phase 24 failed: wit=$wit_out sh37=$out_p24"
 fi
+}
 
+run_test_23() {
+    local TMP="$BASE_TMP/t_23"
+    local RES_FILE="$BASE_TMP/res_23.txt"
+    mkdir -p "$TMP"
 # 23. Phase 25: procedural macro fun, --target metal-air (AIR 2.6), 600-element Span literal, Beat-CompCert CLI
 if out_p25="$(cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/tests/sh38_phase25_features.al" 2>&1)" \
     && printf '%s' "$out_p25" | grep -q "al-pure-tests: 2/2" \
@@ -660,7 +774,12 @@ if out_p25="$(cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/tests/sh38_pha
 else
     fail "23. Phase 25 failed: sh38=$out_p25"
 fi
+}
 
+run_test_24() {
+    local TMP="$BASE_TMP/t_24"
+    local RES_FILE="$BASE_TMP/res_24.txt"
+    mkdir -p "$TMP"
 # 24. Phase 26: by-ref inout Span<T> reassignment (--check-leaks), al build --shared (ctypes CDLL), Math.fma64
 cat > "$TMP/p26_shared.al" <<'AL'
 proven mod p26_shared
@@ -668,8 +787,6 @@ use al.std.intrinsics.simd
 pub fun addMul(a: u64, b: u64) -> u64 { (a *% 3) +% b }
 pub fun fmaDemo(a: f64, b: f64, c: f64) -> f64 { Math.fma64(a, b, c) }
 AL
-SH_EXT="dylib"
-[[ "$(uname -s)" == "Linux" ]] && SH_EXT="so"
 if out_p26="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$ROOT/compiler/tests/sh39_phase26_inout_span.al" 2>&1)" \
     && printf '%s' "$out_p26" | grep -q "al-pure-tests: 3/3" \
     && printf '%s' "$out_p26" | grep -q "0 unfreed arenas" \
@@ -683,7 +800,12 @@ if out_p26="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$ROOT/compiler/
 else
     fail "24. Phase 26 failed: sh39=$out_p26 cdll=${out_cdll:-}"
 fi
+}
 
+run_test_25() {
+    local TMP="$BASE_TMP/t_25"
+    local RES_FILE="$BASE_TMP/res_25.txt"
+    mkdir -p "$TMP"
 # 25. Phase 27: *T typed-pointer sugar (.rawPtr, *p, (p as *u8)[i]) + ISO C11 emit-c -Wall -Wextra -Werror
 cat > "$TMP/p27_ptr.al" <<'AL'
 mod p27_ptr
@@ -713,7 +835,12 @@ if out_p27="$(cd "$ROOT" && "$AL_BIN" test --auto "$TMP/p27_ptr.al" 2>&1)" \
 else
     fail "25. Phase 27 failed: test=$out_p27"
 fi
+}
 
+run_test_26() {
+    local TMP="$BASE_TMP/t_26"
+    local RES_FILE="$BASE_TMP/res_26_local.txt"
+    mkdir -p "$TMP"
 # 26. Phase 28A: *p as u64 prefix precedence + Executable Docs (al doc --verify std/, .md doctest, --sync/--sync-check)
 cat > "$TMP/p28_prec.al" <<'AL'
 mod p28_prec
@@ -763,13 +890,17 @@ if out_p28p="$(cd "$ROOT" && "$AL_BIN" test --auto "$TMP/p28_prec.al" 2>&1)" \
     && (cd "$TMP" && "$AL_BIN" doc --sync p28_doc.md >/dev/null 2>&1) \
     && (cd "$TMP" && "$AL_BIN" doc --sync-check p28_doc.md >/dev/null 2>&1) \
     && grep -q "let doubled: u64" "$TMP/p28_doc.md" \
-    && (cd "$TMP" && "$AL_BIN" doc --verify p28_doc.md >/dev/null 2>&1) \
-    && (cd "$ROOT" && "$AL_BIN" doc --verify "$ROOT/std/" >/dev/null 2>&1); then
+    && (cd "$TMP" && "$AL_BIN" doc --verify p28_doc.md >/dev/null 2>&1); then
     ok "26. Phase 28A (*p as u64, al doc --sync/--sync-check/--verify .md & 100% std/ GREEN) passes live!"
 else
     fail "26. Phase 28A failed: prec=$out_p28p rc_bad_doc=$rc_bad_doc"
 fi
+}
 
+run_test_27() {
+    local TMP="$BASE_TMP/t_27"
+    local RES_FILE="$BASE_TMP/res_27.txt"
+    mkdir -p "$TMP"
 # 27. Phase 28B: @export("C"), --check-ffi-preconditions, al bindgen (--c-header + --python), --fp-mode=ftz & audit --boundaries
 cat > "$TMP/p28b_client.c" <<'C11'
 #include <stdio.h>
@@ -796,7 +927,12 @@ if out_p28b="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH40" 2>&1)" \
 else
     fail "27. Phase 28B failed: sh40=$out_p28b py=${out_py:-}"
 fi
+}
 
+run_test_28() {
+    local TMP="$BASE_TMP/t_28"
+    local RES_FILE="$BASE_TMP/res_28.txt"
+    mkdir -p "$TMP"
 # 28. Phase 29: Span<T> struct fields (&h.buf inout grow, --check-leaks) & hardware NEON sdot/udot
 SH41="$ROOT/compiler/tests/sh41_phase29_span_fields_sdot.al"
 cat > "$TMP/p29_sdot.al" <<'AL'
@@ -834,7 +970,12 @@ if out_p29="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$SH41" 2>&1)" \
 else
     fail "28. Phase 29 failed: sh41=$out_p29 arm_ok=$p29_arm_ok"
 fi
+}
 
+run_test_29() {
+    local TMP="$BASE_TMP/t_29"
+    local RES_FILE="$BASE_TMP/res_29.txt"
+    mkdir -p "$TMP"
 # 29. Phase 30: Blood-parity DiffGraph bounds elim, al.toml caps, profile, map/show/guide/--self-profile & test --seed
 SH42="$ROOT/compiler/tests/sh42_phase30_blood_upgrades.al"
 if out_p30="$(cd "$ROOT" && "$AL_BIN" test --seed 2026 --auto "$SH42" 2>&1)" \
@@ -846,7 +987,12 @@ if out_p30="$(cd "$ROOT" && "$AL_BIN" test --seed 2026 --auto "$SH42" 2>&1)" \
 else
     fail "29. Phase 30 failed: sh42=$out_p30 prof=${out_p30_prof:-}"
 fi
+}
 
+run_test_30() {
+    local TMP="$BASE_TMP/t_30"
+    local RES_FILE="$BASE_TMP/res_30.txt"
+    mkdir -p "$TMP"
 # 30. Phase 31: Beyond-bSOTA 7-field (Octagon Shar 0-trap, 2ms Pre-dlopen seal, binary cap audit, --asm --json, context, --shrink-witness, hardware tbl+movemask64+PMULL JSON)
 SH43="$ROOT/compiler/tests/sh43_phase31_bsota_simd_seal.al"
 if out_p31="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH43" 2>&1)" \
@@ -857,7 +1003,12 @@ if out_p31="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH43" 2>&1)" \
 else
     fail "30. Phase 31 failed: sh43=$out_p31"
 fi
+}
 
+run_test_31() {
+    local TMP="$BASE_TMP/t_31"
+    local RES_FILE="$BASE_TMP/res_31.txt"
+    mkdir -p "$TMP"
 # 31. Phase 32: Unified @derive/@ignored/@propertyWrapper/#macro/#assert(reflect.*), al expand, fail-closed unknown @attr & effects io.* caps
 SH44="$ROOT/compiler/tests/sh44_phase32_unified_surface.al"
 cat > "$TMP/p32_bad_attr.al" <<'AL'
@@ -911,7 +1062,12 @@ if out_p32="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH44" 2>&1)" \
 else
     fail "31. Phase 32 failed: sh44=$out_p32 rc_attr=$rc_attr rc_asrt=$rc_asrt rc_cdeny=$rc_cdeny rc_callow=$rc_callow"
 fi
+}
 
+run_test_32() {
+    local TMP="$BASE_TMP/t_32"
+    local RES_FILE="$BASE_TMP/res_32.txt"
+    mkdir -p "$TMP"
 # 32. Phase 33: Transitive effects io.* enforcement, compile-time @budget(maxTraps, maxHeapAllocs) & proven mod std/intrinsics/simd.al
 SH45="$ROOT/compiler/tests/sh45_phase33_caps_budget.al"
 rc_p33_io=0
@@ -929,7 +1085,12 @@ if out_p33="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH45" 2>&1)" \
 else
     fail "32. Phase 33 failed: sh45=$out_p33 rc_io=$rc_p33_io rc_heap=$rc_p33_heap rc_trap=$rc_p33_trap"
 fi
+}
 
+run_test_33() {
+    local TMP="$BASE_TMP/t_33"
+    local RES_FILE="$BASE_TMP/res_33.txt"
+    mkdir -p "$TMP"
 # 33. Phase 34: raw-string #"..."# formatter preservation, extended reflect.*, Box<T>/ObjectPool<T> --check-leaks & @budget(Span(capacity:))
 SH46="$ROOT/compiler/tests/sh46_phase34_fmt_reflect_objects.al"
 cp "$SH46" "$TMP/sh46_fmt.al"
@@ -948,7 +1109,12 @@ if out_p34="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$SH46" 2>&1)" \
 else
     fail "33. Phase 34 failed: sh46=$out_p34 rc_cap=$rc_p34_cap rc_ref=$rc_p34_ref"
 fi
+}
 
+run_test_34() {
+    local TMP="$BASE_TMP/t_34"
+    local RES_FILE="$BASE_TMP/res_34.txt"
+    mkdir -p "$TMP"
 # 34. Phase 36: cross-module effects io.*, cross-module reflect.*, Shared<T> (--check-leaks), capture-list closures, value-pos switch/do & any Protocol
 SH47="$ROOT/compiler/tests/sh47_phase36_cross_caps_reflect_closures_any.al"
 rc_p36_io=0
@@ -964,7 +1130,12 @@ if out_p36="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$SH47" 2>&1)" \
 else
     fail "34. Phase 36 failed: sh47=$out_p36 rc_io=$rc_p36_io rc_ref=$rc_p36_ref"
 fi
+}
 
+run_test_35() {
+    local TMP="$BASE_TMP/t_35"
+    local RES_FILE="$BASE_TMP/res_35.txt"
+    mkdir -p "$TMP"
 # 35. Phase 37: Tier-2 reflect.{fields,cases} in #macro, cross-mod any Protocol, SpanOps combinators, effects div fix & 3-hop CrossCaps
 SH48="$ROOT/compiler/tests/sh48_phase37_tier2_meta_closures_xmod_any.al"
 rc_p37_hop=0
@@ -978,14 +1149,24 @@ if out_p37="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH48" 2>&1)" \
 else
     fail "35. Phase 37 failed: sh48=$out_p37 rc_hop=$rc_p37_hop"
 fi
+}
 
+run_test_36() {
+    local TMP="$BASE_TMP/t_36"
+    local RES_FILE="$BASE_TMP/res_36.txt"
+    mkdir -p "$TMP"
 # 36. Phase 38 (n11): Differential -O0 vs -O3 optimizer soundness suite (captures(none) DSE, preserve_mostcc trap, slice/alias parity)
 if bash "$ROOT/scripts/test_opt_diff.sh" "$AL_BIN" >/dev/null 2>&1; then
     ok "36. Phase 38 (-O0 vs -O3 differential soundness: captures(none), preserve_mostcc trap, slice/alias parity) passes live!"
 else
     fail "36. Phase 38 (-O0 vs -O3 differential soundness) failed!"
 fi
+}
 
+run_test_37() {
+    local TMP="$BASE_TMP/t_37"
+    local RES_FILE="$BASE_TMP/res_37.txt"
+    mkdir -p "$TMP"
 # 37. Phase 39: narrow-int subscripts (u8/u16), inline closures in SpanOps, HeapBuf__alloc_obj Span<any Protocol>, protocol-auto Equatable/Hashable (Range/ClosedRange) & inout Span noalias+SSA hoist
 SH49="$ROOT/compiler/tests/sh49_phase39_subscripts_inline_closures_span_any.al"
 if out_p39="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$SH49" 2>&1)" \
@@ -998,7 +1179,152 @@ if out_p39="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$SH49" 2>&1)" \
 else
     fail "37. Phase 39 failed: sh49=$out_p39"
 fi
+}
+
+# Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
+# into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
+# verifies 100% of std/ concurrently inside the same worker pool with zero skips.
+STD_DOC_HEAVY=()
+STD_DOC_REST=()
+
+collect_std_doc_targets() {
+    local dir="$1"
+    local subdirs=()
+    local direct_files=()
+    local entry=""
+    for entry in "$dir"/*; do
+        if [[ -d "$entry" ]]; then
+            subdirs+=("$entry")
+        elif [[ -f "$entry" ]]; then
+            case "$entry" in
+                *.al|*.md) direct_files+=("$entry") ;;
+            esac
+        fi
+    done
+    if [[ "${#subdirs[@]}" -eq 0 ]]; then
+        case "$dir" in
+            */std/ui/*|*/std/graphics/*|*/std/text|*/std/formal|*/std/http/*|*/std/bench|*/std/encoding/*|*/std/ml/*)
+                STD_DOC_HEAVY+=("$dir") ;;
+            *)
+                STD_DOC_REST+=("$dir") ;;
+        esac
+    else
+        for entry in "${direct_files[@]+"${direct_files[@]}"}"; do
+            STD_DOC_REST+=("$entry")
+        done
+        for entry in "${subdirs[@]}"; do
+            collect_std_doc_targets "$entry"
+        done
+    fi
+}
+
+run_std_doc_shard() {
+    local idx="$1"
+    local target="$2"
+    local out=""
+    if out="$(cd "$ROOT" && "$AL_BIN" doc --verify "$target" 2>&1)"; then
+        printf "0\n" > "$BASE_TMP/std_doc_${idx}.rc"
+    else
+        printf "1\n" > "$BASE_TMP/std_doc_${idx}.rc"
+        printf "%s: %s\n" "$target" "$out" > "$BASE_TMP/std_doc_${idx}.err"
+    fi
+}
+
+collect_std_doc_targets "$ROOT/std"
+PIDS=()
+
+reap_finished() {
+    local still=()
+    local p=""
+    for p in "${PIDS[@]+"${PIDS[@]}"}"; do
+        if kill -0 "$p" 2>/dev/null; then
+            still+=("$p")
+        else
+            wait "$p" 2>/dev/null || true
+        fi
+    done
+    PIDS=("${still[@]+"${still[@]}"}")
+}
+
+wait_for_slot() {
+    while [[ "${#PIDS[@]}" -ge "$AL_DEVTOOLS_JOBS" ]]; do
+        reap_finished
+        if [[ "${#PIDS[@]}" -ge "$AL_DEVTOOLS_JOBS" ]]; then
+            sleep 0.03
+        fi
+    done
+}
+
+# Dispatch heaviest std/ doc shards FIRST (std/ui/dsl=6.7s starts at t=0), then heaviest tests,
+# then remaining std/ shards & light tests (LPT schedule for minimal tail latency).
+shard_idx=0
+for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
+    shard_idx=$((shard_idx + 1))
+    wait_for_slot
+    (run_std_doc_shard "$shard_idx" "$target") &
+    PIDS+=("$!")
+done
+
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+for tid in "${SCHEDULE[@]}"; do
+    wait_for_slot
+    ("run_test_${tid}") &
+    PIDS+=("$!")
+done
+
+for target in "${STD_DOC_REST[@]+"${STD_DOC_REST[@]}"}"; do
+    shard_idx=$((shard_idx + 1))
+    wait_for_slot
+    (run_std_doc_shard "$shard_idx" "$target") &
+    PIDS+=("$!")
+done
+
+for p in "${PIDS[@]+"${PIDS[@]}"}"; do
+    wait "$p" 2>/dev/null || true
+done
+
+# Combine test #26 local result + 100% std/ doc-verify shard results into canonical res_26.txt
+std_doc_fail=""
+if [[ "$shard_idx" -eq 0 ]]; then
+    std_doc_fail="no std/ doc targets discovered"
+else
+    for sidx in $(seq 1 "$shard_idx"); do
+        rcf="$BASE_TMP/std_doc_${sidx}.rc"
+        if [[ ! -f "$rcf" ]] || [[ "$(cat "$rcf")" != "0" ]]; then
+            if [[ -f "$BASE_TMP/std_doc_${sidx}.err" ]]; then
+                std_doc_fail="$(grep -E 'FAIL|error|al-pure-doc-verify:' "$BASE_TMP/std_doc_${sidx}.err" | tail -n 3 | tr '\n' ' ')"
+                [[ -z "$std_doc_fail" ]] && std_doc_fail="$(tail -n 3 "$BASE_TMP/std_doc_${sidx}.err" | tr '\n' ' ')"
+            else
+                std_doc_fail="std/ doc shard $sidx exited unexpectedly"
+            fi
+            break
+        fi
+    done
+fi
+if [[ -n "$std_doc_fail" ]]; then
+    printf "FAIL\n  [FAIL] 26. Phase 28A std/ doc --verify failed: %s\n" "$std_doc_fail" > "$BASE_TMP/res_26.txt"
+elif [[ -f "$BASE_TMP/res_26_local.txt" ]]; then
+    mv "$BASE_TMP/res_26_local.txt" "$BASE_TMP/res_26.txt"
+fi
+
+PASS=0
+FAIL=0
+for tid in $(seq 1 37); do
+    rf="$BASE_TMP/res_${tid}.txt"
+    if [[ ! -f "$rf" ]]; then
+        printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
+        FAIL=$((FAIL + 1))
+        continue
+    fi
+    status="$(head -n 1 "$rf")"
+    tail -n +2 "$rf"
+    if [[ "$status" == "PASS" ]]; then
+        PASS=$((PASS + 1))
+    else
+        FAIL=$((FAIL + 1))
+    fi
+done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 37 ]]
