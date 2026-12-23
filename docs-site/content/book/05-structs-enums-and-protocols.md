@@ -116,4 +116,4 @@ pub struct Pair<A, B> {
 }
 ```
 
-Generics and protocol extensions are monomorphized at compile time — zero boxing, zero virtual dispatch overhead, and full visibility for compile-time verification. *(Static method dispatch through opaque `-> some Protocol` returns is tracked in `docs/IMPLEMENTATION_GAPS.md`.)*
+Generics, protocol extensions, and opaque return types (`-> some Protocol`) are monomorphized at compile time — zero boxing, zero virtual dispatch overhead, and full visibility for compile-time verification.

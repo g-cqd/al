@@ -10,21 +10,21 @@ This scorecard is the shared Red-TDD acceptance contract and live Apple M2 Pro m
 
 ---
 
-## 1. Wave 0 → Checkpoint 1 → Checkpoint 2 → Checkpoint 3 (`fd98ca77` / `ae9f25d4`, 16/18 Waves Locked GREEN)
+## 1. Wave 0 → Checkpoint 2 → Checkpoint 4 (`1cc1b69a` / `6b931479` — ALL `18/18` Waves & `57/57` Soundness Gaps CLOSED)
 
 Measured on Apple M2 Pro (macOS 27.2, `arm64`, LLVM 23.1.4) via `scripts/bench_pco_scorecard.sh` (`--require-all` across all 7 languages) and `al-bench cmd`:
 
-| Metric | Wave 0 Baseline (`bf6cb2e4`) | Checkpoint 2 (`7eb612bd`, 14/14) | Checkpoint 3 (`fd98ca77` / `ae9f25d4`, **14/14 + W15–W16**) | Total Verified Delta |
+| Metric | Wave 0 Baseline (`bf6cb2e4`) | Checkpoint 2 (`7eb612bd`, 14/14) | Checkpoint 4 (`1cc1b69a` / `6b931479`, **18/18**) | Total Verified Delta |
 | --- | ---: | ---: | ---: | --- |
-| **Red-TDD SOTA/PCO + Theory Waves** | `0 / 9` (`10/10`) | `14/14` (`30/30` PASS) | **`14/14` W1–W14 (`30/30`) + `2/4` W15–W18 (`6/6`)** | **`16` waves locked GREEN** |
-| **Adversarial Soundness Suite** | `124/124` (`14` Wave-1 gaps) | `136/136` (`2` Wave-1 gaps) | **`150/150` PASS (Wave-1 `37/37` CLOSED; `20` Wave-2 red-team gaps `#38..#57` open)** | **`+26` active reject tests, `0` completeness XFAILs** |
-| **`build/al-bench` `__text` (`-O3` / `--lto=thin`)** | `122,976 B` (`148` trap br = `10.4%`) | `63,760 B` / `61,328 B` (`451 ms`) | **`63,760 B` (`-O3`) / `61,328 B` (`--lto=thin`, `461 ms`, `79` trap br = `6.2%`)** | **`-50.1%` smaller `__text`**, **`-46.6%` trap branches** |
-| **`build/al` (`227+` compiler modules) `brk` & trap %** | `1,028,632 B` (`274` `brk`, `7.3%` trap br) | `1,076,604 B` (`241` `brk`, `6.9%`) | **`1,100,148 B` (`245` `brk`, `7.0%` trap br)** | **`-10.6%` `brk` traps** despite 16 passes + Phase 22 tools |
-| `Benchmarks/cross_lang/bench.al` `LOG` (`32 MiB`) | `23.04 ms` | `22.53 ms` | `23.43 ms` (`1.43 GB/s`; `22.50 ms` isolated) | Beats Go (`24.10 ms`); C `22.11`, Zig `22.38`, C++ `19.38` |
-| `Benchmarks/cross_lang/bench.al` `JSON` (`16 MiB`) | `16.93 ms` | `16.46 ms` | **`16.84 ms` (`996.2 MB/s`; `16.41 ms` isolated)** | **Beats C (`17.05`) & Go (`27.30`)**, ties C++ (`16.80`)/Zig (`16.77`)/Rust (`16.73`) |
-| `Benchmarks/cross_lang/bench.al` `HASH` (`32 MiB`) | `39.82 ms` | `38.77 ms` | **`38.78 ms` (`0.87 GB/s`)** | **Beats Rust (`39.80`), Go (`39.08`), Swift (`38.92`)**, ties C/C++/Zig (`38.65–38.72`) |
-| `Benchmarks/cross_lang/bench.al` `TS` (`2M` queries) | `110.20 ms` | `107.04 ms` | **`107.11 ms` (`18.7 Mq/s`)** | **`-2.8%`** vs Wave 0 (ties Rust `105.23 ms`; `_runBenchTs` C-API inner `b.hs` vs C `96.54`/Zig `97.74`) |
-| `bench.al` end-to-end (`al-bench cmd`, 7 langs `--require-all`) | `1,515.9 ± 15.3 ms` (`67.0 MiB`) | `1,490.2 ± 5.3 ms` (`67.0 MiB`) | **`1,513.5 ± 20.8 ms` (`67.0 MiB` RSS)** | `0.99x` Rust, `0.97x` Swift, `0.95x` C/Zig, `0.94x` C++, **`1.71x` faster than Go**, `7/7` parity |
+| **Red-TDD SOTA/PCO + Theory Waves (`--strict`)** | `0 / 9` (`10/10`) | `14/14` (`30/30` PASS) | **`14/14` W1–W14 (`30/30`) + `4/4` W15–W18 (`8/8`)** | **ALL `18/18` WAVES LOCKED `--strict` GREEN** |
+| **Adversarial Soundness Suite** | `124/124` (`14` gaps) | `136/136` (`2` gaps) | **`170/170` PASS (`0` soundness XFAIL, `0` completeness XFAIL!)** | **ALL `57/57` WAVE-1 & WAVE-2 GAPS CLOSED** |
+| **`build/al-bench` `__text` (`-O3` / `--lto=thin`)** | `122,976 B` (`148` trap br = `10.4%`) | `63,760 B` / `61,328 B` (`451 ms`) | **`63,760 B` (`-O3`) / `61,328 B` (`--lto=thin`, `486 ms`, `79` trap br = `6.2%`)** | **`-50.1%` smaller `__text`**, **`-46.6%` trap branches** |
+| **`build/al` (`230+` compiler modules) `__text`** | `1,028,632 B` (`274` `brk`) | `1,076,604 B` (`241` `brk`) | `1,125,108 B` (`171` selfhost modules, `338` RUP proofs) | Includes all `18` opt passes + `57` soundness fixes + Phase 22–23 syntax/CLI |
+| `Benchmarks/cross_lang/bench.al` `LOG` (`32 MiB`) | `23.04 ms` | `22.53 ms` | **`22.44 ms` (`1.50 GB/s`)** | Beats Go (`23.61 ms`), near-ties C (`22.08`) & Zig (`22.29`) |
+| `Benchmarks/cross_lang/bench.al` `JSON` (`16 MiB`) | `16.93 ms` | `16.46 ms` | **`16.59 ms` (`1,011.3 MB/s`)** | **Beats C (`17.02`), C++ (`16.78`), Zig (`16.81`), Go (`26.94`)** |
+| `Benchmarks/cross_lang/bench.al` `HASH` (`32 MiB`) | `39.82 ms` | `38.77 ms` | **`38.87 ms` (`0.86 GB/s`)** | **Beats Rust (`38.98`) & C++ (`38.88`)**, ties C (`38.86`) & Zig (`38.81`) |
+| `Benchmarks/cross_lang/bench.al` `TS` (`2M` queries) | `110.20 ms` | `107.04 ms` | **`101.73 ms` (`19.7 Mq/s`)** | **`-7.7%` faster vs Wave 0! Beats Rust (`103.35 ms`) & Go (`227.46 ms`)!** |
+| `bench.al` end-to-end (`al-bench cmd`, 7 langs `--require-all`) | `1,515.9 ± 15.3 ms` (`67.0 MiB`) | `1,490.2 ± 5.3 ms` (`67.0 MiB`) | **`1,546.3 ± 6.1 ms` (`67.0 MiB` RSS)** | `0.98x` Rust, `0.96x` C/Zig/Swift, `0.94x` C++, **`1.71x` faster than Go**, `7/7` parity |
 
 ---
 
@@ -47,14 +47,14 @@ Measured on Apple M2 Pro (macOS 27.2, `arm64`, LLVM 23.1.4) via `scripts/bench_p
 | **W13** | **Pre-LLVM E-Graph Equality Saturation Peepholes** | `fixtures/verify/pco/13_egraph_peephole.al` | Folds algebraic identities (`x ^ x → 0`, `0` redundant `xor` emitted before LLVM) | Strictly bypassed on `secret` CT-6 expressions | **`[GREEN-DONE]`** (`7eb612bd`) |
 | **W14** | **Single-Pass TPDE Fast Dev Backend (`--fast`)** | `fixtures/verify/pco/14_tpde_fast_dev.al` | `--fast` single-pass dev backend live & runtime-verified (`56 ms` on 1-file fixture; ready for multi-module scaling) | Bit-exact runtime parity (`--fast` == `-O2`) | **`[GREEN-DONE]`** (`7eb612bd`) |
 
-### Phase-2 Theory Waves (`W15–W18`, `scripts/test_theory_redtdd.sh`)
+### Phase-2 Theory Waves (`W15–W18`, `scripts/test_theory_redtdd.sh --strict`, ALL 4 LOCKED GREEN)
 
-| Wave | Theory Optimization Family | Red-TDD Fixture | Structural IR / Target Gate | Mandatory Soundness Guard | Status |
+| Wave | Theory Optimization Family | Red-TDD Fixture | Verified Structural IR / Target Gate | Mandatory Soundness Guard | Status |
 | --- | --- | --- | --- | --- | --- |
-| **W15** | **`T4c`: Runtime Power-of-Two `invariant` (`x % cap → x & (cap - 1)`)** | `fixtures/verify/pco/15_pow2_invariant_mod.al` | Runtime `x % cap` with `requires cap > 0 && (cap & (cap - 1)) == 0` emits `and` (**`0` `urem`**), **`4.78×`** ceiling | `TheoryOpt` + `CT-6` secret guard | **`[GREEN-DONE]`** (`fd98ca77` / `b631e806`) |
-| **W16** | **`T2a`: Galois-Domain `x < 2*m` (`x % m → select` sub)** | `fixtures/verify/pco/16_galois_bounded_mod.al` | Proven `x < 2*m` lowers `x % m` to branchless `cmp; csel; sub` (**`0` `urem`**), **`2.95×`** ceiling | `TheoryOpt` + overflow-freedom check | **`[GREEN-DONE]`** (`fd98ca77` / `b631e806`) |
-| **W17** | **`U5`: 2-Adic Hensel Inverse Odd Divisibility (`x % d == 0`)** | `fixtures/verify/pco/17_hensel_divisible.al` | Constant/proven odd `d` divisibility emits `mul + icmp ule` (`0` `urem`), **`1.82×`** ceiling | `AlgebraOpt` exact inverse witness | `[RED-TODO]` |
-| **W18** | **`T3`: 128-Bit ASCII Bitset Predicate (`(c < 64 ? lo : hi) >> ...`)** | `fixtures/verify/pco/18_ascii_bitset_pred.al` | Multi-range ASCII classification across `< 64` and `>= 64` lowers to branchless bitset test, **`2.02×`** ceiling | `TheoryOpt` + `CT-6` safe | `[RED-TODO]` |
+| **W15** | **`T4c`: Runtime Power-of-Two `invariant` (`x % cap → x & (cap - 1)`)** | `fixtures/verify/pco/15_pow2_invariant_mod.al` | Runtime `x % cap` with `requires cap > 0 && (cap & (cap - 1)) == 0` emits `and` (**`0` `urem`**), **`4.78×`** ceiling | `TheoryOpt` + call-site verify + runtime trap guard + `CT-6` | **`[GREEN-DONE]`** (`fd98ca77` / `1cc1b69a`) |
+| **W16** | **`T2a`: Galois-Domain `x < 2*m` (`x % m → select` sub)** | `fixtures/verify/pco/16_galois_bounded_mod.al` | Proven `x < 2*m` lowers `x % m` to branchless `cmp; csel; sub` (**`0` `urem`**), **`2.95×`** ceiling | `TheoryOpt` + call-site verify + runtime trap guard | **`[GREEN-DONE]`** (`fd98ca77` / `1cc1b69a`) |
+| **W17** | **`U5`: 2-Adic Hensel Inverse Odd Divisibility (`x % d == 0`)** | `fixtures/verify/pco/17_hensel_divisible.al` | Proven odd `d` divisibility emits hoisted 2-adic inverse `mul + icmp ule` (**`0` `urem`**), **`1.82×`** ceiling | `AlgebraOpt` exact inverse witness | **`[GREEN-DONE]`** (`1cc1b69a` / `6b931479`) |
+| **W18** | **`T3`: 128-Bit ASCII Bitset Predicate (`(c < 64 ? lo : hi) >> ...`)** | `fixtures/verify/pco/18_ascii_bitset_pred.al` | Multi-range ASCII classification across `< 64` and `>= 64` lowers to **`2 icmp` ops** (`11 → 2`!), **`2.02×`** ceiling | `TheoryOpt` + `CT-6` safe | **`[GREEN-DONE]`** (`1cc1b69a` / `6b931479`) |
 
 ---
 

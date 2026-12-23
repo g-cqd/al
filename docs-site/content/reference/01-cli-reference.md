@@ -34,7 +34,7 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `al clones` | `al clones [--auto] <file_or_dir>` | Detects duplicated code blocks across modules (`std/diagnostics/dolly.al`) |
 | `al leaks` | `al leaks [--auto] <file_or_dir>` | Static leak & ownership-escape analyzer (`std/diagnostics/arcleak.al`) |
 | `al search` | `al search [--query <pat>] <file_or_dir>` | Fast AST/symbol search across `.al` sources (`std/tools/search.al`) |
-| `al doc` | `al doc [--auto] <file_or_dir> [-o <out.md>]` | Extracts public API documentation summary and Markdown output |
+| `al doc` | `al doc [--auto] [--check] <file_or_dir> [-o <out.md>]` | Extracts public API documentation (`--check` validates doc coverage & `[[Symbol]]` links) |
 | `al audit` | `al audit [--auto] [--strict-ct] [--export-smt] <file_or_dir>` | Runs security, constant-time, and trust-boundary audit checks |
 | `al coverage` | `al coverage [--auto] <file_or_dir>` | Reports function, spec, and test coverage across modules |
 | `al obligations` | `al obligations [--auto] <file_or_dir>` | Inventories `requires`, `ensures`, `invariant`, and `axiom` formal obligations |
@@ -63,6 +63,11 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `--lto=thin` | `build` | Enables multi-shard LLVM ThinLTO bitcode linking (`-50%` `__text` with fast parallel builds) |
 | `--pgo-gen` / `--pgo-use <prof>` | `build` | Instruments (`__profc_`) or optimizes builds using LLVM profile-guided optimization |
 | `--fast` | `build` | Routes `-O0` dev builds through the single-pass TPDE fast backend |
+| `--debug` / `-g` | `build`, `build-obj` | Emits debug symbols |
+| `--min-os <os=ver>` | `build`, `build-obj` | Sets minimum target deployment OS version |
+| `--all-targets` | `check`, `verify` | Checks module across supported target triples |
+| `--no-proof-cache` | `verify` | Bypasses cached proof results and re-verifies from scratch |
+| `--sanitize` | `test`, `build` | Enables runtime sanitizer instrumentation |
 | `--opt-notes` | `build`, `build-obj` | Prints LLVM optimization pass diagnostics |
 | `-i`, `--in-place`, `--check` | `format` | Formats files in-place (`-i`/`--in-place`) or verifies formatting without writing (`--check`) |
 | `--filter <pat>` | `test` | Runs only tests whose name contains `<pat>` |
@@ -91,6 +96,6 @@ For textual LLVM IR or portable ANSI C11, use the dedicated `al emit-llvm` and `
 | `compiler/selfhost_verify.sh` | `bash compiler/selfhost_verify.sh` | Full pure-`al` `compiler/` self-host, RUP proofs, cross-target & ORC LLJIT gate |
 | `conformance/run-all.sh` | `bash conformance/run-all.sh` | Pure-`al` conformance gate across 21 core wire/protocol modules (ZERO Swift) |
 
-> **Planned CLI Additions:** Remaining flags tracked in `docs/IMPLEMENTATION_GAPS.md` include `al test --sanitize=thread`, `al doc --check`, and cross-target `--all-targets`/`--min-os`/`--debug`/`--no-proof-cache`.
+> **Planned CLI Additions:** All primary P0/P1 CLI subcommands and flags are shipped! Remaining syntax/synthesis items (`macro fun`, `@resultBuilder`, KeyPaths, `threadlocal`, runnable ` ```al ` doc tests) are tracked in `docs/IMPLEMENTATION_GAPS.md`.
 
 See also: [Language Reference](/reference/02-language-reference/) and [Official Style Guide](/style-guide/).
