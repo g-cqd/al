@@ -45,7 +45,8 @@ pub linear struct TCPStream: Releasable {
     pub fun port() -> u16 spec { ensures result == self.peerPort } { self.peerPort }
 
     /// Connects a new linear [[TCPStream]] to `127.0.0.1:port`.
-    pub static fun connectLoopback(port: u16) throws(NetError) -> TCPStream {
+    pub static fun connectLoopback(port: u16) throws(NetError) -> TCPStream
+    spec { effects io.net } {
         let descriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet, kind: POSIXNet.sockStream, protocolNumber: POSIXNet.ipProtoTCP)
         if descriptor < 0 {
             throw .socketFailed
@@ -58,13 +59,14 @@ pub linear struct TCPStream: Releasable {
     }
 
     /// Waits via portable POSIX `poll(2)` for incoming data on this stream (1-second timeout).
-    pub fun waitReadable() throws(NetError) -> bool {
+    pub fun waitReadable() throws(NetError) -> bool
+    spec { effects io.net } {
         try TCP.waitReadableFileDescriptor(self.fileDescriptor)
     }
 
     /// Sends `length` bytes from `data` over this TCP stream (strictly bounds-checked against `data.count`).
     pub fun sendString(_ data: Span<u8>, length: usize) throws(NetError) -> i64
-    spec { effects no_alloc, no_recursion } {
+    spec { effects io.net, no_alloc, no_recursion } {
         if length > data.count {
             throw .sendFailed
         }
@@ -77,7 +79,7 @@ pub linear struct TCPStream: Releasable {
 
     /// Sends `length` bytes from a byte `Span<u8>` over this TCP stream.
     pub fun sendBytes(_ data: Span<u8>, length: usize) throws(NetError) -> i64
-    spec { effects no_alloc, no_recursion } {
+    spec { effects io.net, no_alloc, no_recursion } {
         if length > data.count {
             throw .sendFailed
         }
@@ -90,7 +92,7 @@ pub linear struct TCPStream: Releasable {
 
     /// Receives up to `length` bytes into `buffer`.
     pub fun receiveInto(buffer: inout Span<u8>, length: usize) throws(NetError) -> i64
-    spec { effects no_alloc, no_recursion } {
+    spec { effects io.net, no_alloc, no_recursion } {
         if length > buffer.count {
             throw .receiveFailed
         }
@@ -102,7 +104,8 @@ pub linear struct TCPStream: Releasable {
     }
 
     /// Consumes this linear [[TCPStream]] and closes the underlying POSIX socket file descriptor.
-    pub consuming fun release() { POSIXNet.closeFileDescriptor(self.fileDescriptor) }
+    pub consuming fun release()
+    spec { effects io.net } { POSIXNet.closeFileDescriptor(self.fileDescriptor) }
 }
 
 /// Linear POSIX TCP listening socket bound to a local IPv4 address and port.
@@ -119,7 +122,8 @@ pub linear struct TCPListener: Releasable {
     pub fun port() -> u16 spec { ensures result == self.localPort } { self.localPort }
 
     /// Binds and listens on `127.0.0.1:port` (`port == 0` assigns an ephemeral OS port).
-    pub static fun bindLoopback(port: u16, backlog: i32) throws(NetError) -> TCPListener {
+    pub static fun bindLoopback(port: u16, backlog: i32) throws(NetError) -> TCPListener
+    spec { effects io.net } {
         let descriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet, kind: POSIXNet.sockStream, protocolNumber: POSIXNet.ipProtoTCP)
         if descriptor < 0 {
             throw .socketFailed
@@ -137,7 +141,8 @@ pub linear struct TCPListener: Releasable {
     }
 
     /// Waits for an incoming connection and accepts a linear [[TCPStream]].
-    pub fun acceptStream() throws(NetError) -> TCPStream {
+    pub fun acceptStream() throws(NetError) -> TCPStream
+    spec { effects io.net } {
         let ready: bool = try TCP.waitReadableFileDescriptor(self.fileDescriptor)
         if !ready {
             throw .acceptFailed
@@ -151,7 +156,8 @@ pub linear struct TCPListener: Releasable {
     }
 
     /// Consumes this linear [[TCPListener]] and closes the listening file descriptor.
-    pub consuming fun release() { POSIXNet.closeFileDescriptor(self.fileDescriptor) }
+    pub consuming fun release()
+    spec { effects io.net } { POSIXNet.closeFileDescriptor(self.fileDescriptor) }
 }
 
 /// Live POSIX BSD TCP transport constants and helpers delegating to `POSIXNet`.
@@ -176,7 +182,8 @@ pub struct TCP: SocketTransport, Sendable {
     pub static let tcpNoDelay: i32 = POSIXNet.tcpNoDelay
 
     /// Waits for `fileDescriptor` to become readable via portable POSIX `poll(2)` (1-second timeout).
-    pub static fun waitReadableFileDescriptor(_ fileDescriptor: i32) throws(NetError) -> bool {
+    pub static fun waitReadableFileDescriptor(_ fileDescriptor: i32) throws(NetError) -> bool
+    spec { effects io.net } {
         var pollDescriptor = Span<u8>(capacity: 8)
         for index in 0..8 {
             pollDescriptor[index] = 0

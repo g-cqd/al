@@ -40,7 +40,10 @@ pub struct HTTP2ErrorCode: Sendable {
 }
 
 /// RFC 9113 §6 frame flags (`proven`).
+@derive(OptionSet)
 pub struct HTTP2Flags: Sendable {
+    /// Raw bitmask value for `@derive(OptionSet)` (`isEmpty`, `contains`, `union`, `intersection`).
+    pub let rawValue: u64
     /// `END_STREAM` (`0x01`): marks the last frame for the stream.
     pub static let endStream: u8 = 0x01
     /// `ACK` (`0x01`): acknowledges a `SETTINGS` or `PING` frame.

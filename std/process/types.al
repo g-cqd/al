@@ -9,6 +9,7 @@
 proven mod al.std.process.types
 
 /// Subprocess execution error categories.
+@derive(CaseIterable)
 pub enum ProcessError: Equatable, Hashable, Sendable {
     case emptyExecutable
     case invalidArgument
@@ -20,11 +21,43 @@ pub enum ProcessError: Equatable, Hashable, Sendable {
 }
 
 /// Environment inheritance policy for child processes.
+@derive(CaseIterable)
 pub enum EnvPolicy: Equatable, Hashable, Sendable {
     /// Inherit minimal safe defaults (`PATH=/usr/bin:/bin`, `LC_ALL=C`).
     case minimal
     /// Empty environment (`envp = [NULL]`).
     case cleared
+}
+
+/// Validated inclusive `[lo, hi]` clamping property wrapper (`$projectedValue` is `true` iff clamped at a bound).
+@propertyWrapper
+pub struct ClampedLimit: Sendable {
+    /// Clamped stored value within `[lo, hi]`.
+    pub var storage: u64
+    /// Inclusive lower bound.
+    pub let lo: u64
+    /// Inclusive upper bound.
+    pub let hi: u64
+
+    /// Initializes the wrapper by clamping `wrappedValue` into `[lo, hi]`.
+    pub init(wrappedValue: u64, lo: u64, hi: u64) {
+        let v: u64 = wrappedValue < lo ? lo : (wrappedValue > hi ? hi : wrappedValue)
+        ClampedLimit(storage: v, lo: lo, hi: hi)
+    }
+
+    /// Clamped value within `[lo, hi]`.
+    pub var wrappedValue: u64 {
+        get { self.storage }
+        set {
+            let v: u64 = newValue < self.lo ? self.lo : (newValue > self.hi ? self.hi : newValue)
+            self.storage = v
+        }
+    }
+
+    /// `true` iff the current value sits on either clamping boundary (`lo` or `hi`).
+    pub var projectedValue: bool {
+        self.storage == self.lo || self.storage == self.hi
+    }
 }
 
 /// Decoded POSIX `waitpid`/`wait4` child termination status (`proven`, zero allocation).
@@ -95,6 +128,12 @@ pub struct ProcessLimits: Equatable, Sendable {
             newProcessGroup: true,
             envPolicy: .minimal
         )
+    }
+
+    /// Canonical alias for [[ProcessLimits.defaults]] matching `std/bench` `.standard()` naming.
+    pub static fun standard() -> ProcessLimits
+    spec { effects no_alloc, no_recursion } {
+        ProcessLimits.defaults()
     }
 
     /// Constructs bounded `ProcessLimits`, clamping all bounds fail-closed.
@@ -216,7 +255,14 @@ suite "std.process.types — Proven Exit Decoding, Limits & Validation" {
 
     test "ProcessLimits clamps bounds fail-closed and ProcessValidate rejects NULs & bad env keys" {
         let d = ProcessLimits.defaults()
+        let stdLim = ProcessLimits.standard()
         let low = ProcessLimits.clamped(maxOutputBytes: 1, timeoutMs: 9_999_999, killGraceMs: 1)
+        @ClampedLimit(lo: 10, hi: 10_000) var grace: u64 = 1
+        expect(grace == 10 && $grace)
+        grace = 250
+        expect(grace == 250 && !$grace)
+        expect(ProcessError.caseCount() == 7 && EnvPolicy.caseCount() == 2)
+        expect(d.maxOutputBytes == stdLim.maxOutputBytes && d.timeoutMs == stdLim.timeoutMs)
         expect(d.maxOutputBytes == 1_048_576 && d.timeoutMs == 30_000 && d.newProcessGroup)
         expect(low.maxOutputBytes == 64 && low.timeoutMs == 3_600_000 && low.killGraceMs == 10)
         expect(ProcessValidate.isValidEnvKey("PATH", len: 4))

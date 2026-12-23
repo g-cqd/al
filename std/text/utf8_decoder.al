@@ -9,6 +9,7 @@
 proven mod al.std.text.utf8_decoder
 
 /// Decoded Unicode scalar value plus byte advance (`1..4`).
+@derive(Equatable)
 pub struct UTF8Scalar: Sendable {
     /// Decoded Unicode scalar value (`0xFFFD` on invalid UTF-8).
     pub let codePoint: u32
@@ -16,6 +17,9 @@ pub struct UTF8Scalar: Sendable {
     pub let byteLength: u32
 
     invariant { self.byteLength <= 4 }
+
+    /// Canonical byte-count alias matching `std/io` and `std/text` sizing conventions.
+    pub var byteCount: usize { self.byteLength as usize }
 
     /// `true` iff this scalar is the Unicode replacement character (`U+FFFD`).
     pub var isReplacement: bool { self.codePoint == 0xFFFD }

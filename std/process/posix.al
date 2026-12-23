@@ -49,7 +49,8 @@ pub struct ProcessPosix: Sendable {
     pub static let spawnSetPgroup: i16 = 2
 
     /// Sets `FD_CLOEXEC` and optionally `O_NONBLOCK` on file descriptor `fd`.
-    pub static fun configurePipeFd(_ fd: i32, nonBlocking: bool) -> bool {
+    pub static fun configurePipeFd(_ fd: i32, nonBlocking: bool) -> bool
+    spec { effects io.process } {
         if fd < 0 {
             return false
         }
@@ -65,7 +66,10 @@ pub struct ProcessPosix: Sendable {
 
     /// Creates a POSIX pipe `[readFd, writeFd]` with `FD_CLOEXEC` on both ends and `O_NONBLOCK` on the read end.
     pub static fun openCloexecPipe(_ fdsOut: inout Span<i32>, nonBlockRead: bool) -> bool
-    spec { requires fdsOut.count >= 2 } {
+    spec {
+        effects io.process
+        requires fdsOut.count >= 2
+    } {
         fdsOut[0] = -1
         fdsOut[1] = -1
         if pipe(fdsOut.ptr) != 0 {
@@ -77,7 +81,8 @@ pub struct ProcessPosix: Sendable {
     }
 
     /// Safely closes `fd` if `fd >= 0`.
-    pub static fun closeIfOpen(_ fd: i32) {
+    pub static fun closeIfOpen(_ fd: i32)
+    spec { effects io.process } {
         if fd >= 0 {
             let _c: i32 = close(fd)
         }
@@ -98,7 +103,8 @@ pub struct ProcessPosix: Sendable {
     }
 
     /// Sends `sig` to the entire child process group (`-pid`) when `isolated == true`, else to `pid`.
-    pub static fun signalProcess(_ pid: i32, sig: i32, isolated: bool) {
+    pub static fun signalProcess(_ pid: i32, sig: i32, isolated: bool)
+    spec { effects io.process } {
         if pid <= 0 {
             return
         }
@@ -121,7 +127,10 @@ pub struct ProcessPosix: Sendable {
         newProcessGroup: bool,
         pidOut: inout Span<i32>
     ) -> i32
-    spec { requires pidOut.count >= 1 } {
+    spec {
+        effects io.process
+        requires pidOut.count >= 1
+    } {
         // Reserve 16 u64s (128 bytes) — ample for both Darwin (8B) and Linux glibc (80B/336B->use 48 u64s = 384B).
         var acts = Span<u64>(stack: 48)
         var attr = Span<u64>(stack: 48)

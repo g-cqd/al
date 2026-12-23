@@ -20,7 +20,10 @@ use al.std.encoding.json.patch
 use al.std.encoding.json.query
 
 /// Bitmask constants for JSON Schema `type` constraints (combine with `|` for union types).
+@derive(OptionSet)
 pub struct SchemaTypeMask: Sendable {
+    /// Raw bitmask value for `@derive(OptionSet)` (`isEmpty`, `contains`, `union`, `intersection`).
+    pub let rawValue: u64
     /// Matches JSON `null` (`1 << 0`).
     pub static let null: u32 = 1
     /// Matches JSON `true` / `false` (`1 << 1`).

@@ -77,7 +77,8 @@ pub linear struct File: Releasable {
     }
 
     /// Opens a file for atomic write/create, throwing `IOError.open_failed` on error.
-    pub static fun createWrite(path: Str) throws(IOError) -> File {
+    pub static fun createWrite(path: Str) throws(IOError) -> File
+    spec { effects io.fs } {
         let fd: i32 = open(path, File.writeCreateFlags(), File.defaultMode())
         if fd < 0 {
             throw .openFailed
@@ -86,7 +87,8 @@ pub linear struct File: Releasable {
     }
 
     /// Opens an existing file read-only, throwing `IOError.open_failed` on error.
-    pub static fun openRead(path: Str) throws(IOError) -> File {
+    pub static fun openRead(path: Str) throws(IOError) -> File
+    spec { effects io.fs } {
         let fd: i32 = open(path, File.readOnlyFlags(), 0)
         if fd < 0 {
             throw .openFailed
@@ -96,7 +98,7 @@ pub linear struct File: Releasable {
 
     /// Writes `len` bytes from `data`, throwing `IOError.writeFailed` on out-of-bounds length or short/failed write.
     pub fun writeString(_ data: Span<u8>, len: usize) throws(IOError) -> i64
-    spec { effects no_alloc, no_recursion } {
+    spec { effects io.fs, no_alloc, no_recursion } {
         if len > data.count {
             throw .writeFailed
         }
@@ -109,7 +111,7 @@ pub linear struct File: Releasable {
 
     /// Reads up to `len` bytes into `buf`, throwing `IOError.readFailed` on out-of-bounds length or syscall error.
     pub fun readInto(buf: inout Span<u8>, len: usize) throws(IOError) -> i64
-    spec { effects no_alloc, no_recursion } {
+    spec { effects io.fs, no_alloc, no_recursion } {
         if len > buf.count {
             throw .readFailed
         }
@@ -121,12 +123,14 @@ pub linear struct File: Releasable {
     }
 
     /// Consumes this linear `File` handle and closes the POSIX file descriptor.
-    pub consuming fun release() {
+    pub consuming fun release()
+    spec { effects io.fs } {
         let _c: i32 = close(self.fd)
     }
 
     /// Python-style one-liner: writes `text` to `path` atomically (`O_CREAT|O_TRUNC`), throwing `IOError` on failure.
-    pub static fun writeText(path: Str, _ text: Span<u8>) throws(IOError) {
+    pub static fun writeText(path: Str, _ text: Span<u8>) throws(IOError)
+    spec { effects io.fs } {
         let wf: File = try File.createWrite(path: path)
         var sent: usize = 0
         for sent < text.count limit 1_048_576 {
@@ -140,7 +144,8 @@ pub linear struct File: Releasable {
     }
 
     /// Python-style one-liner: reads an entire file up to `maxBytes` (default `16 MiB`) into a RAII `StringBuilder`.
-    pub static fun readText(path: Str, maxBytes: usize = 16_777_216) throws(IOError) -> StringBuilder {
+    pub static fun readText(path: Str, maxBytes: usize = 16_777_216) throws(IOError) -> StringBuilder
+    spec { effects io.fs } {
         let rf: File = try File.openRead(path: path)
         var out = StringBuilder(capacity: 256)
         var scratch = Span<u8>(stack: 4096)
@@ -162,7 +167,8 @@ pub linear struct File: Releasable {
     }
 
     /// Returns `true` iff `path` can be opened for reading.
-    pub static fun exists(path: Str) -> bool {
+    pub static fun exists(path: Str) -> bool
+    spec { effects io.fs } {
         let fd: i32 = open(path, File.readOnlyFlags(), 0)
         if fd < 0 {
             return false

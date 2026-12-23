@@ -27,7 +27,7 @@ pub struct CSPRNG: Sendable {
     /// Fills `output[0..length)` with CSPRNG bytes (`length <= 256` per direct syscall).
     pub static fun fill(output: inout Span<u8>, length: usize) throws(RandomError)
     spec {
-        effects no_alloc, no_recursion
+        effects io.rng, no_alloc, no_recursion
     } {
         if length > output.count || length > 256 {
             throw .entropyFailed
@@ -42,7 +42,7 @@ pub struct CSPRNG: Sendable {
 
     /// Generates a cryptographically secure random `u64`.
     pub static fun nextU64() throws(RandomError) -> u64
-    spec { effects no_alloc, no_recursion } {
+    spec { effects io.rng, no_alloc, no_recursion } {
         var bytes = Span<u8>(stack: 8)
         try CSPRNG.fill(&bytes, length: 8)
         (bytes[0] as u64) | ((bytes[1] as u64) << 8) | ((bytes[2] as u64) << 16) | ((bytes[3] as u64) << 24) |

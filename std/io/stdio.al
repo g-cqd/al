@@ -47,7 +47,7 @@ pub struct FDStream: Sendable {
 
     /// Returns `true` iff file descriptor `fd` is connected to an interactive terminal (`isatty(fd) == 1`).
     pub static fun isTTY(_ fd: i32) -> bool
-    spec { effects no_alloc, no_recursion } {
+    spec { effects io.stdio, no_alloc, no_recursion } {
         isatty(fd) == 1
     }
 
@@ -68,14 +68,15 @@ pub struct FDStream: Sendable {
     }
 
     /// Returns `true` iff ANSI color sequences should be emitted to `fd` (`isatty`, no `NO_COLOR`, `TERM != dumb`).
-    pub static fun supportsColor(_ fd: i32) -> bool {
+    pub static fun supportsColor(_ fd: i32) -> bool
+    spec { effects io.stdio } {
         FDStream.isTTY(fd) && !FDStream.envPresentNonEmpty("NO_COLOR") && !FDStream.isDumbTerm()
     }
 
     /// Writes ALL `len` bytes of `data[0..len)` to `fd`, looping on partial writes and retrying `EINTR`.
     /// Returns `true` iff every requested byte was written cleanly.
     pub static fun writeAll(fd: i32, _ data: Span<u8>, len: usize) -> bool
-    spec { effects no_alloc, no_recursion } {
+    spec { effects io.stdio, no_alloc, no_recursion } {
         let total: usize = len <= data.count ? len : data.count
         var written: usize = 0
         var retries: usize = 0
@@ -97,7 +98,7 @@ pub struct FDStream: Sendable {
 
     /// Writes all bytes of a NUL-terminated C string `text` to `fd` with `EINTR` & short-write handling.
     pub static fun writeCString(fd: i32, _ text: Str) -> bool
-    spec { effects no_alloc, no_recursion } {
+    spec { effects io.stdio, no_alloc, no_recursion } {
         let src = text as *u8
         var total: usize = 0
         while unsafe { src[total] } != 0 limit 1_048_576 {
@@ -123,7 +124,7 @@ pub struct FDStream: Sendable {
 
     /// Reads up to `maxLen` bytes from `fd` into `dst`, retrying `EINTR`. Returns `> 0` bytes read, `0` EOF, `-1` error.
     pub static fun readSome(fd: i32, dst: inout Span<u8>, maxLen: usize) -> i64
-    spec { effects no_alloc, no_recursion } {
+    spec { effects io.stdio, no_alloc, no_recursion } {
         let cap: usize = maxLen <= dst.count ? maxLen : dst.count
         if cap == 0 {
             return 0
@@ -143,7 +144,7 @@ pub struct FDStream: Sendable {
     /// Reads one newline-terminated line (`\n` stripped, optional `\r` stripped) from `fd` into `out[0..maxLen)`.
     /// Returns bytes written into `out`, or `0xFFFF_FFFF_FFFF_FFFF` on immediate EOF with zero bytes read.
     pub static fun readLine(fd: i32, out: inout Span<u8>, maxLen: usize) -> usize
-    spec { effects no_alloc, no_recursion } {
+    spec { effects io.stdio, no_alloc, no_recursion } {
         let cap: usize = maxLen <= out.count ? maxLen : out.count
         var len: usize = 0
         var one = Span<u8>(stack: 1)
@@ -174,7 +175,7 @@ pub struct BufWriter: Sendable {
     /// Flushes `buf[0..cursor[0])` to `fd` and resets `cursor[0] = 0`. Returns `true` on clean write.
     pub static fun flush(fd: i32, _ buf: Span<u8>, cursor: inout Span<usize>) -> bool
     spec {
-        effects no_alloc, no_recursion
+        effects io.stdio, no_alloc, no_recursion
         requires cursor.count >= 1
     } {
         let n: usize = cursor[0]
@@ -194,7 +195,7 @@ pub struct BufWriter: Sendable {
         len: usize
     ) -> bool
     spec {
-        effects no_alloc, no_recursion
+        effects io.stdio, no_alloc, no_recursion
         requires cursor.count >= 1
     } {
         let want: usize = len <= data.count ? len : data.count
@@ -231,7 +232,7 @@ pub struct BufWriter: Sendable {
         lineBuffered: bool
     ) -> bool
     spec {
-        effects no_alloc, no_recursion
+        effects io.stdio, no_alloc, no_recursion
         requires cursor.count >= 1
     } {
         let nl: Span<u8> = "\n"
@@ -247,7 +248,7 @@ pub struct BufWriter: Sendable {
     /// Appends an unsigned 64-bit decimal integer to the buffered stream.
     pub static fun writeU64(fd: i32, buf: inout Span<u8>, cursor: inout Span<usize>, _ value: u64) -> bool
     spec {
-        effects no_alloc, no_recursion
+        effects io.stdio, no_alloc, no_recursion
         requires cursor.count >= 1
     } {
         var tmp = Span<u8>(stack: 24)
@@ -284,75 +285,89 @@ pub struct IO: Sendable {
     }
 
     /// Writes `data[0..len)` to `stdout` (`fd 1`) safely with `EINTR` & short-write handling.
-    pub static fun writeStdout(_ data: Span<u8>, len: usize) -> bool {
+    pub static fun writeStdout(_ data: Span<u8>, len: usize) -> bool
+    spec { effects io.stdio } {
         FDStream.writeAll(fd: StandardFD.stdout, data, len: len)
     }
 
     /// Writes `data[0..len)` to `stderr` (`fd 2`) safely with `EINTR` & short-write handling.
-    pub static fun writeStderr(_ data: Span<u8>, len: usize) -> bool {
+    pub static fun writeStderr(_ data: Span<u8>, len: usize) -> bool
+    spec { effects io.stdio } {
         FDStream.writeAll(fd: StandardFD.stderr, data, len: len)
     }
 
     /// Prints `text` to `stdout` (`fd 1`) without a trailing newline.
-    pub static fun print(_ text: Span<u8>) {
+    pub static fun print(_ text: Span<u8>)
+    spec { effects io.stdio } {
         let _ok: bool = FDStream.writeAll(fd: StandardFD.stdout, text, len: text.count)
     }
 
     /// Prints `text` followed by `'\n'` to `stdout` (`fd 1`).
-    pub static fun println(_ text: Span<u8>) {
+    pub static fun println(_ text: Span<u8>)
+    spec { effects io.stdio } {
         let _a: bool = FDStream.writeAll(fd: StandardFD.stdout, text, len: text.count)
         let nl: Span<u8> = "\n"
         let _b: bool = FDStream.writeAll(fd: StandardFD.stdout, nl, len: 1)
     }
 
     /// Prints `text` to `stderr` (`fd 2`) without a trailing newline.
-    pub static fun eprint(_ text: Span<u8>) {
+    pub static fun eprint(_ text: Span<u8>)
+    spec { effects io.stdio } {
         let _ok: bool = FDStream.writeAll(fd: StandardFD.stderr, text, len: text.count)
     }
 
     /// Prints `text` followed by `'\n'` to `stderr` (`fd 2`).
-    pub static fun eprintln(_ text: Span<u8>) {
+    pub static fun eprintln(_ text: Span<u8>)
+    spec { effects io.stdio } {
         let _a: bool = FDStream.writeAll(fd: StandardFD.stderr, text, len: text.count)
         let nl: Span<u8> = "\n"
         let _b: bool = FDStream.writeAll(fd: StandardFD.stderr, nl, len: 1)
     }
 
     /// Prints a NUL-terminated C string `text` to `stdout`.
-    pub static fun printCString(_ text: Str) {
+    pub static fun printCString(_ text: Str)
+    spec { effects io.stdio } {
         let _ok: bool = FDStream.writeCString(fd: StandardFD.stdout, text)
     }
 
     /// Prints a NUL-terminated C string `text` to `stderr`.
-    pub static fun eprintCString(_ text: Str) {
+    pub static fun eprintCString(_ text: Str)
+    spec { effects io.stdio } {
         let _ok: bool = FDStream.writeCString(fd: StandardFD.stderr, text)
     }
 
     /// Returns `true` iff `stdout` supports ANSI color escapes (`isatty(1) && !NO_COLOR && TERM != dumb`).
-    pub static fun stdoutSupportsColor() -> bool { FDStream.supportsColor(StandardFD.stdout) }
+    pub static fun stdoutSupportsColor() -> bool
+    spec { effects io.stdio } { FDStream.supportsColor(StandardFD.stdout) }
 
     /// Returns `true` iff `stderr` supports ANSI color escapes (`isatty(2) && !NO_COLOR && TERM != dumb`).
-    pub static fun stderrSupportsColor() -> bool { FDStream.supportsColor(StandardFD.stderr) }
+    pub static fun stderrSupportsColor() -> bool
+    spec { effects io.stdio } { FDStream.supportsColor(StandardFD.stderr) }
 
     /// Instance capability method: prints `text` to `stdout` (`fd 1`) without a trailing newline.
-    pub fun print(_ text: Span<u8>) {
+    pub fun print(_ text: Span<u8>)
+    spec { effects io.stdio } {
         let _t: u8 = self.token
         IO.print(text)
     }
 
     /// Instance capability method: prints `text` followed by `'\n'` to `stdout` (`fd 1`).
-    pub fun println(_ text: Span<u8>) {
+    pub fun println(_ text: Span<u8>)
+    spec { effects io.stdio } {
         let _t: u8 = self.token
         IO.println(text)
     }
 
     /// Instance capability method: prints `text` to `stderr` (`fd 2`) without a trailing newline.
-    pub fun eprint(_ text: Span<u8>) {
+    pub fun eprint(_ text: Span<u8>)
+    spec { effects io.stdio } {
         let _t: u8 = self.token
         IO.eprint(text)
     }
 
     /// Instance capability method: prints `text` followed by `'\n'` to `stderr` (`fd 2`).
-    pub fun eprintln(_ text: Span<u8>) {
+    pub fun eprintln(_ text: Span<u8>)
+    spec { effects io.stdio } {
         let _t: u8 = self.token
         IO.eprintln(text)
     }

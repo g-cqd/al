@@ -74,7 +74,8 @@ pub linear struct MappedWeightFile {
     pub fun rawAddress() -> u64 { self.baseAddr }
 
     /// Maps `path` read-only and shared (`PROT_READ | MAP_SHARED`), closing the descriptor immediately after `mmap`.
-    pub static fun openReadOnlyShared(_ path: Str) -> MappedWeightFile {
+    pub static fun openReadOnlyShared(_ path: Str) -> MappedWeightFile
+    spec { effects io.fs, io.mmap } {
         let fd: i32 = open(path, MmapFlags.openReadOnlyFlags(), 0)
         if fd < 0 {
             return MappedWeightFile(baseAddr: 0, byteLen: 0, valid: false)
@@ -114,7 +115,8 @@ pub linear struct MappedWeightFile {
     }
 
     /// Advises the OS VM subsystem (`MADV_WILLNEED`) to prefetch `[offset ..< offset + count]` asynchronously.
-    pub fun prefetch(offset: usize, count: usize) -> bool {
+    pub fun prefetch(offset: usize, count: usize) -> bool
+    spec { effects io.mmap } {
         if !self.valid || count == 0 || offset >= self.byteLen {
             return false
         }
@@ -124,7 +126,8 @@ pub linear struct MappedWeightFile {
     }
 
     /// Advises the OS VM subsystem (`MADV_SEQUENTIAL`) for streaming forward scans over the mapping.
-    pub fun adviseSequential(offset: usize, count: usize) -> bool {
+    pub fun adviseSequential(offset: usize, count: usize) -> bool
+    spec { effects io.mmap } {
         if !self.valid || count == 0 || offset >= self.byteLen {
             return false
         }
@@ -134,7 +137,8 @@ pub linear struct MappedWeightFile {
     }
 
     /// Advises the OS VM subsystem (`MADV_DONTNEED`) that clean mapped pages can be reclaimed without swap.
-    pub fun releasePages(offset: usize, count: usize) -> bool {
+    pub fun releasePages(offset: usize, count: usize) -> bool
+    spec { effects io.mmap } {
         if !self.valid || count == 0 || offset >= self.byteLen {
             return false
         }
@@ -144,7 +148,8 @@ pub linear struct MappedWeightFile {
     }
 
     /// Pins mapped pages in physical RAM (`mlock`); returns `false` if OS wire limit rejects the lock.
-    pub fun lockResident() -> bool {
+    pub fun lockResident() -> bool
+    spec { effects io.mmap } {
         if !self.valid || self.byteLen == 0 {
             return false
         }
@@ -152,7 +157,8 @@ pub linear struct MappedWeightFile {
     }
 
     /// Unpins previously locked resident pages (`munlock`).
-    pub fun unlockResident() -> bool {
+    pub fun unlockResident() -> bool
+    spec { effects io.mmap } {
         if !self.valid || self.byteLen == 0 {
             return false
         }
@@ -160,14 +166,16 @@ pub linear struct MappedWeightFile {
     }
 
     /// Consumes and releases the mapping via `munmap(2)` (also releases any resident `mlock`).
-    pub consuming fun unmap() -> bool {
+    pub consuming fun unmap() -> bool
+    spec { effects io.mmap } {
         if !self.valid {
             return true
         }
         munmap(self.baseAddr, self.byteLen) == 0
     }
     /// Helper writing raw bytes to `path` (`O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC`) for fixture/checkpoint creation.
-    pub static fun writeRawFile(_ path: Str, _ data: Span<u8>) -> bool {
+    pub static fun writeRawFile(_ path: Str, _ data: Span<u8>) -> bool
+    spec { effects io.fs } {
         let flags: i32 = Target.os == .linux ? (1 | 0x40 | 0x200 | 0x80000) : (1 | 0x200 | 0x400 | 0x01000000)
         let fd: i32 = open(path, flags, 420)
         if fd < 0 {
@@ -179,7 +187,8 @@ pub linear struct MappedWeightFile {
     }
 
     /// Removes `path` via `unlink(2)`.
-    pub static fun removeFile(_ path: Str) -> bool {
+    pub static fun removeFile(_ path: Str) -> bool
+    spec { effects io.fs } {
         unlink(path) == 0
     }
 }

@@ -268,7 +268,8 @@ pub struct Process: Sendable {
         stdinData: Span<u8>,
         hasStdin: bool,
         limits: ProcessLimits = ProcessLimits.defaults()
-    ) throws(ProcessError) -> ProcessOutput {
+    ) throws(ProcessError) -> ProcessOutput
+    spec { effects io.process } {
         if Substring.fromCString(executable).isEmpty {
             throw .emptyExecutable
         }
@@ -329,7 +330,8 @@ pub struct Process: Sendable {
         _ executable: Str,
         args: Span<u64>,
         limits: ProcessLimits = ProcessLimits.defaults()
-    ) throws(ProcessError) -> ProcessOutput {
+    ) throws(ProcessError) -> ProcessOutput
+    spec { effects io.process } {
         let empty: Span<u8> = ""
         try Process.runWithInput(executable, args: args, stdinData: empty, hasStdin: false, limits: limits)
     }
@@ -338,7 +340,8 @@ pub struct Process: Sendable {
     pub static fun shell(
         _ command: Str,
         limits: ProcessLimits = ProcessLimits.defaults()
-    ) throws(ProcessError) -> ProcessOutput {
+    ) throws(ProcessError) -> ProcessOutput
+    spec { effects io.process } {
         let dashC: Str = "-c"
         let argv: Span<u64> = [dashC as u64, command as u64]
         try Process.run("/bin/sh", args: argv, limits: limits)

@@ -26,6 +26,9 @@ pub linear struct DecodedSecret {
     /// Plaintext secret length in bytes (excluding trailing NUL byte).
     pub let byteLength: u32
 
+    /// Canonical byte-count alias matching `std/io` and `std/text` sizing conventions.
+    pub var byteCount: usize { self.byteLength as usize }
+
     /// Constructs a `DecodedSecret` from a single-layer obfuscated span and `key`.
     pub static fun decode(_ encoded: Span<u8>, key: u64) -> DecodedSecret {
         let count: usize = encoded.count

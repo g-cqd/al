@@ -15,7 +15,7 @@ native fun time(_ timeLocation: i64) -> i64
 pub struct Clock: Sendable {
     /// Monotonic nanosecond timer (`CLOCK_UPTIME_RAW` = 8 on Darwin, `CLOCK_MONOTONIC` = 1 on Linux).
     pub static fun nowNanoseconds() -> u64
-    spec { effects no_alloc, no_recursion } {
+    spec { effects io.clock, no_alloc, no_recursion } {
         var ts = Span<u64>(stack: 2)
         let clockId: i32 = Target.os == .linux ? 1 : 8
         if clock_gettime(clockId, &ts) != 0 {
@@ -26,7 +26,7 @@ pub struct Clock: Sendable {
 
     /// Current Unix epoch time in whole seconds (`>= 0` on valid systems).
     pub static fun unixSeconds() -> i64
-    spec { effects no_alloc, no_recursion } {
+    spec { effects io.clock, no_alloc, no_recursion } {
         time(0)
     }
 

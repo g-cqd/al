@@ -150,12 +150,12 @@ pub struct Reactor: Sendable {
 
     /// Applies `TCP_NODELAY` and `SO_NOSIGPIPE` to `fileDescriptor`.
     pub static fun tuneTCPFileDescriptor(_ fileDescriptor: i32)
-    spec { effects no_alloc, no_recursion } { POSIXNet.tuneTCPFileDescriptor(fileDescriptor) }
+    spec { effects io.net, no_alloc, no_recursion } { POSIXNet.tuneTCPFileDescriptor(fileDescriptor) }
 
     /// Creates a `SO_REUSEADDR | SO_REUSEPORT | SO_NOSIGPIPE` TCP listener on `127.0.0.1:port`.
     pub static fun listenLoopback(port: u16, backlog: i32, boundPortOutput: inout Span<u32>) throws(ReactorError) -> i32
     spec {
-        effects no_alloc, no_recursion
+        effects io.net, no_alloc, no_recursion
         requires boundPortOutput.count >= 1
     } {
         let fileDescriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet, kind: POSIXNet.sockStream, protocolNumber: POSIXNet.ipProtoTCP)
@@ -179,7 +179,7 @@ pub struct Reactor: Sendable {
 
     /// Accepts one queued peer on `listenFileDescriptor` and applies `TCP_NODELAY` + `SO_NOSIGPIPE`.
     pub static fun acceptNonblocking(_ listenFileDescriptor: i32) -> i32
-    spec { effects no_alloc, no_recursion } {
+    spec { effects io.net, no_alloc, no_recursion } {
         var peerAddress = Span<u8>(stack: 16)
         let clientFileDescriptor: i32 = POSIXNet.acceptPeer(listenFileDescriptor, &peerAddress)
         if clientFileDescriptor >= 0 {
@@ -190,7 +190,7 @@ pub struct Reactor: Sendable {
 
     /// Opens a TCP client socket connected to `127.0.0.1:port` with `TCP_NODELAY` + `SO_NOSIGPIPE`.
     pub static fun connectLoopback(port: u16) throws(ReactorError) -> i32
-    spec { effects no_alloc, no_recursion } {
+    spec { effects io.net, no_alloc, no_recursion } {
         let fileDescriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet, kind: POSIXNet.sockStream, protocolNumber: POSIXNet.ipProtoTCP)
         if fileDescriptor < 0 {
             throw .socketFailed
@@ -206,38 +206,38 @@ pub struct Reactor: Sendable {
     /// Sends `buffer[0..length)` over `fileDescriptor` (blocking).
     pub static fun sendSpan(_ fileDescriptor: i32, _ buffer: Span<u8>, length: usize) -> i64
     spec {
-        effects no_alloc, no_recursion
+        effects io.net, no_alloc, no_recursion
         requires length <= buffer.count
     } { POSIXNet.sendSpan(fileDescriptor, buffer, length: length) }
 
     /// Sends `buffer[0..length)` over `fileDescriptor` without blocking (`MSG_DONTWAIT`).
     pub static fun sendNonblocking(_ fileDescriptor: i32, _ buffer: Span<u8>, length: usize) -> i64
     spec {
-        effects no_alloc, no_recursion
+        effects io.net, no_alloc, no_recursion
         requires length <= buffer.count
     } { POSIXNet.sendNonblocking(fileDescriptor, buffer, length: length) }
 
     /// Receives up to `length` bytes into `buffer[0..length)` from `fileDescriptor` (blocking).
     pub static fun receiveSpan(_ fileDescriptor: i32, buffer: inout Span<u8>, length: usize) -> i64
     spec {
-        effects no_alloc, no_recursion
+        effects io.net, no_alloc, no_recursion
         requires length <= buffer.count
     } { POSIXNet.receiveSpan(fileDescriptor, &buffer, length: length) }
 
     /// Receives up to `length` bytes into `buffer[0..length)` from `fileDescriptor` without blocking (`MSG_DONTWAIT`).
     pub static fun receiveNonblocking(_ fileDescriptor: i32, buffer: inout Span<u8>, length: usize) -> i64
     spec {
-        effects no_alloc, no_recursion
+        effects io.net, no_alloc, no_recursion
         requires length <= buffer.count
     } { POSIXNet.receiveNonblocking(fileDescriptor, &buffer, length: length) }
 
     /// Half-closes the write half (`SHUT_WR`) of `fileDescriptor`.
     pub static fun shutdownWrite(_ fileDescriptor: i32)
-    spec { effects no_alloc, no_recursion } { POSIXNet.shutdownWrite(fileDescriptor) }
+    spec { effects io.net, no_alloc, no_recursion } { POSIXNet.shutdownWrite(fileDescriptor) }
 
     /// Closes a POSIX socket file descriptor.
     pub static fun closeFileDescriptor(_ fileDescriptor: i32)
-    spec { effects no_alloc, no_recursion } { POSIXNet.closeFileDescriptor(fileDescriptor) }
+    spec { effects io.net, no_alloc, no_recursion } { POSIXNet.closeFileDescriptor(fileDescriptor) }
 }
 
 /// Linear Darwin `kqueue(2)` event reactor (automatically released via `Releasable`).
@@ -251,7 +251,7 @@ pub linear struct KqueueReactor: Releasable {
 
     /// Creates a new OS `kqueue(2)` descriptor, throwing [[ReactorError.kqueueFailed]] on failure.
     pub init() throws(ReactorError)
-    spec { effects no_alloc, no_recursion } {
+    spec { effects io.net, no_alloc, no_recursion } {
         if Target.os == .linux {
             throw .kqueueFailed
         }
@@ -264,7 +264,7 @@ pub linear struct KqueueReactor: Releasable {
 
     private fun applyFilter(fileDescriptor: i32, filter: u16, flags: u16, userData: u64) throws(ReactorError)
     spec {
-        effects no_alloc, no_recursion
+        effects io.net, no_alloc, no_recursion
         requires fileDescriptor >= 0
     } {
         if Target.os == .linux {
@@ -283,7 +283,7 @@ pub linear struct KqueueReactor: Releasable {
     /// Registers `EVFILT_READ` interest for `fileDescriptor` tagged with `userData`.
     pub fun registerRead(fileDescriptor: i32, userData: u64) throws(ReactorError)
     spec {
-        effects no_alloc, no_recursion
+        effects io.net, no_alloc, no_recursion
         requires fileDescriptor >= 0
     } {
         try self.applyFilter(fileDescriptor: fileDescriptor, filter: Reactor.eventFilterRead, flags: Reactor.eventAdd | Reactor.eventEnable, userData: userData)
@@ -292,7 +292,7 @@ pub linear struct KqueueReactor: Releasable {
     /// Registers `EVFILT_WRITE` interest for `fileDescriptor` tagged with `userData`.
     pub fun registerWrite(fileDescriptor: i32, userData: u64) throws(ReactorError)
     spec {
-        effects no_alloc, no_recursion
+        effects io.net, no_alloc, no_recursion
         requires fileDescriptor >= 0
     } {
         try self.applyFilter(fileDescriptor: fileDescriptor, filter: Reactor.eventFilterWrite, flags: Reactor.eventAdd | Reactor.eventEnable, userData: userData)
@@ -301,7 +301,7 @@ pub linear struct KqueueReactor: Releasable {
     /// Removes `EVFILT_WRITE` interest for `fileDescriptor`.
     pub fun unregisterWrite(fileDescriptor: i32) throws(ReactorError)
     spec {
-        effects no_alloc, no_recursion
+        effects io.net, no_alloc, no_recursion
         requires fileDescriptor >= 0
     } {
         try self.applyFilter(fileDescriptor: fileDescriptor, filter: Reactor.eventFilterWrite, flags: Reactor.eventDelete, userData: 0)
@@ -310,7 +310,7 @@ pub linear struct KqueueReactor: Releasable {
     /// Submits `changeCount` queued filter updates AND waits up to `timeoutMilliseconds` for `maximumEvents` in ONE syscall.
     pub fun pollBatch(_ changes: Span<u8>, changeCount: i32, events: inout Span<u8>, maximumEvents: i32, timeoutMilliseconds: u32) throws(ReactorError) -> i32
     spec {
-        effects no_alloc, no_recursion
+        effects io.net, no_alloc, no_recursion
     } {
         if Target.os == .linux {
             throw .keventFailed
@@ -332,7 +332,7 @@ pub linear struct KqueueReactor: Releasable {
     /// Polls up to `maximumEvents` ready kevents with no pending filter changes.
     pub fun poll(events: inout Span<u8>, maximumEvents: i32, timeoutMilliseconds: u32) throws(ReactorError) -> i32
     spec {
-        effects no_alloc, no_recursion
+        effects io.net, no_alloc, no_recursion
         requires maximumEvents >= 1 && maximumEvents <= 512 && ((maximumEvents as usize) *% 32) <= events.count
     } {
         var emptyChanges = Span<u8>(stack: 32)
@@ -341,7 +341,7 @@ pub linear struct KqueueReactor: Releasable {
 
     /// Consumes and closes the underlying `kqueue(2)` file descriptor.
     pub consuming fun release()
-    spec { effects no_alloc, no_recursion } { POSIXNet.closeFileDescriptor(self.kqueueDescriptor) }
+    spec { effects io.net, no_alloc, no_recursion } { POSIXNet.closeFileDescriptor(self.kqueueDescriptor) }
 }
 
 test "KqueueReactor accepts and echoes loopback TCP via raw Span<u8> syscalls" {

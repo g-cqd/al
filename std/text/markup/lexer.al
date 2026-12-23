@@ -25,6 +25,11 @@ pub struct MarkupParseState {
     /// Small `[depth, sawRoot]` scratch words.
     pub let stateVars: u64
 
+    /// Canonical source byte-count alias matching `std/io` and `std/text` sizing conventions.
+    pub var byteCount: usize { self.len as usize }
+    /// Canonical `length` alias for `self.len`.
+    pub var length: u64 { self.len }
+
     /// Current element nesting depth.
     pub fun depth() -> u32 spec { effects unsafe } {
         (self.stateVars as *u32)[0]

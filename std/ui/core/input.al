@@ -71,6 +71,7 @@ pub struct KeyCode: Sendable {
 }
 
 /// Normalized UI event in top-left logical points (all floats guaranteed finite).
+@derive(Equatable)
 pub struct UIEvent: Sendable {
     /// Event kind discriminator (see `EventKind`).
     pub let kind: u32

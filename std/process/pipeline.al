@@ -284,7 +284,8 @@ pub struct ProcessPipeline: Sendable {
         exe1: Str, args1: Span<u64>,
         exe2: Str, args2: Span<u64>,
         limits: ProcessLimits = ProcessLimits.defaults()
-    ) throws(ProcessError) -> PipelineOutput {
+    ) throws(ProcessError) -> PipelineOutput
+    spec { effects io.process } {
         if Substring.fromCString(exe1).isEmpty || Substring.fromCString(exe2).isEmpty {
             throw .emptyExecutable
         }

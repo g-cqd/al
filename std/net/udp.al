@@ -65,7 +65,7 @@ pub linear struct UDPSocket: Releasable {
 
     /// Binds a linear UDP socket on `127.0.0.1:port` (`port == 0` picks an ephemeral port).
     pub static fun bindLoopback(port: u16, reusePort: bool) throws(UDPError) -> UDPSocket
-    spec { effects no_alloc, no_recursion } {
+    spec { effects io.net, no_alloc, no_recursion } {
         let descriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet, kind: POSIXNet.sockDatagram, protocolNumber: POSIXNet.ipProtoUDP)
         if descriptor < 0 {
             throw .socketFailed
@@ -84,7 +84,7 @@ pub linear struct UDPSocket: Releasable {
     /// Sends a single datagram `buffer[0..length)` to `127.0.0.1:peerPort`.
     pub fun sendToLoopback(_ buffer: Span<u8>, length: usize, port peerPort: u16) throws(UDPError) -> i64
     spec {
-        effects no_alloc, no_recursion
+        effects io.net, no_alloc, no_recursion
         requires length <= buffer.count
     } {
         if length > buffer.count {
@@ -102,7 +102,7 @@ pub linear struct UDPSocket: Releasable {
     /// Sends a non-blocking datagram (`MSG_DONTWAIT`) to `127.0.0.1:peerPort`.
     pub fun sendToLoopbackNonblocking(_ buffer: Span<u8>, length: usize, port peerPort: u16) -> i64
     spec {
-        effects no_alloc, no_recursion
+        effects io.net, no_alloc, no_recursion
         requires length <= buffer.count
     } {
         if length > buffer.count {
@@ -116,7 +116,7 @@ pub linear struct UDPSocket: Releasable {
     /// Receives a datagram into `buffer[0..length)` and writes sender `sockaddr_in` into `peerAddress[0..16)`.
     pub fun receiveFrom(buffer: inout Span<u8>, length: usize, peerAddress: inout Span<u8>) throws(UDPError) -> i64
     spec {
-        effects no_alloc, no_recursion
+        effects io.net, no_alloc, no_recursion
         requires length <= buffer.count && peerAddress.count >= 16
     } {
         if length > buffer.count || peerAddress.count < 16 {
@@ -132,7 +132,7 @@ pub linear struct UDPSocket: Releasable {
 
     /// Consumes and closes the UDP socket file descriptor.
     pub consuming fun release()
-    spec { effects no_alloc, no_recursion } { POSIXNet.closeFileDescriptor(self.fileDescriptor) }
+    spec { effects io.net, no_alloc, no_recursion } { POSIXNet.closeFileDescriptor(self.fileDescriptor) }
 }
 
 test "UDPSocket loopback datagram round-trip with SO_REUSEPORT" {

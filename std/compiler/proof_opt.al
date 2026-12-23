@@ -13,8 +13,13 @@
 /// ```
 proven mod al.std.compiler.proof_opt
 
+use al.std.core.ops
+
 /// Bitmask flags for LLVM IR / TPDE / WASM arithmetic & metadata optimization capabilities.
+@derive(OptionSet)
 pub struct PcoArithFlags: Sendable {
+    /// Raw bitmask value for `@derive(OptionSet)` (`isEmpty`, `contains`, `union`, `intersection`).
+    pub let rawValue: u64
     /// No proof-carrying UB flags authorized (`0`).
     pub static let none: u32 = 0
     /// `nuw` (no unsigned wrap) proven (`1`).
@@ -32,7 +37,10 @@ pub struct PcoArithFlags: Sendable {
 }
 
 /// Bitmask flags for LLVM function & `Span` attributes synthesized from `effects` + ownership.
+@derive(OptionSet)
 pub struct PcoEffectAttrs: Sendable {
+    /// Raw bitmask value for `@derive(OptionSet)` (`isEmpty`, `contains`, `union`, `intersection`).
+    pub let rawValue: u64
     /// `nounwind` (`1`).
     pub static let nounwind: u32 = 1
     /// `willreturn` (proven terminating / `no_recursion`) (`2`).
@@ -64,6 +72,7 @@ pub struct PcoAtomicOrder: Sendable {
 }
 
 /// Self-certified narrow-domain Barrett division descriptor: `x / d == (x * mul) >> shift` for all `x <= maxVal`.
+@derive(Equatable, Hashable)
 pub struct NarrowBarrett: Sendable {
     /// `true` iff `(mul, shift)` was exhaustively verified exact for every `x in 0..=maxVal`.
     pub let valid: bool
@@ -76,6 +85,7 @@ pub struct NarrowBarrett: Sendable {
 /// Invariant-driven niche-tag layout descriptor (`Optional<T>` zero-tag compression, Study 30).
 /// Example: `ModQ` with `invariant { v < 1_000_000_007 }` fits in `u32` with `sentinel = 4_294_967_295`,
 /// shrinking `Optional<ModQ>` from 16 bytes (or 8 bytes padded) down to 4 bytes (`11.29x` measured).
+@derive(Equatable, Hashable)
 pub struct NicheLayout: Sendable {
     /// `true` iff at least one unused bit-pattern exists outside `[minVal, maxVal]` in `bitWidth`.
     pub let hasNiche: bool
