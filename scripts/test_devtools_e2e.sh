@@ -764,8 +764,8 @@ if out_p28p="$(cd "$ROOT" && "$AL_BIN" test --auto "$TMP/p28_prec.al" 2>&1)" \
     && (cd "$TMP" && "$AL_BIN" doc --sync-check p28_doc.md >/dev/null 2>&1) \
     && grep -q "let doubled: u64" "$TMP/p28_doc.md" \
     && (cd "$TMP" && "$AL_BIN" doc --verify p28_doc.md >/dev/null 2>&1) \
-    && (cd "$ROOT" && "$AL_BIN" doc --verify "$ROOT/std/formal/" >/dev/null 2>&1); then
-    ok "26. Phase 28A (*p as u64, al doc --sync/--sync-check/--verify .md & std/formal/) passes live!"
+    && (cd "$ROOT" && "$AL_BIN" doc --verify "$ROOT/std/" >/dev/null 2>&1); then
+    ok "26. Phase 28A (*p as u64, al doc --sync/--sync-check/--verify .md & 100% std/ GREEN) passes live!"
 else
     fail "26. Phase 28A failed: prec=$out_p28p rc_bad_doc=$rc_bad_doc"
 fi
