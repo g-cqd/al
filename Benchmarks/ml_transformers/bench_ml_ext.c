@@ -457,6 +457,193 @@ static void bench_iq4_xs_matvec(void) {
     free(w); free(x); free(out);
 }
 
+static float dot_q4_0_ext(const uint8_t *restrict w, const float *restrict x, size_t blocks) {
+    float acc = 0.0f;
+    for (size_t b = 0; b < blocks; ++b) {
+        const uint8_t *blk = w + b * 18;
+        float scale = f16_to_f32_ext((uint16_t)blk[0] | ((uint16_t)blk[1] << 8));
+        const float *xb = x + b * 32;
+        float s = 0.0f;
+        for (size_t j = 0; j < 16; ++j) {
+            uint8_t p = blk[2 + j];
+            s = fmaf((float)((int)(p & 0x0F) - 8), xb[j], s);
+            s = fmaf((float)((int)(p >> 4) - 8), xb[16 + j], s);
+        }
+        acc = fmaf(scale, s, acc);
+    }
+    return acc;
+}
+
+static void matvec_q4_ext(const uint8_t *w, const float *x, size_t rows, size_t cols, float *out) {
+    size_t bpr = cols / 32, rowB = bpr * 18;
+    for (size_t r = 0; r < rows; ++r) out[r] = dot_q4_0_ext(w + r * rowB, x, bpr);
+}
+
+static void rms_norm_ext(const float *x, const float *w, size_t n, float *out) {
+    float inv = 1.0f / sqrtf(dot_f32(x, x, n) / (float)n + 1e-5f);
+    for (size_t i = 0; i < n; ++i) out[i] = x[i] * inv * w[i];
+}
+
+static void rope_neox_ext(float *vec, size_t nH, size_t hd, size_t pos, const float *invF) {
+    if (pos == 0) return;
+    size_t half = hd / 2;
+    for (size_t i = 0; i < half; ++i) {
+        float ang = (float)pos * invF[i], c = cosf(ang), s = sinf(ang);
+        for (size_t h = 0; h < nH; ++h) {
+            float *v = vec + h * hd;
+            float x0 = v[i], x1 = v[half + i];
+            v[i] = x0 * c - x1 * s;
+            v[half + i] = x0 * s + x1 * c;
+        }
+    }
+}
+
+static void bench_quant_transformer_decode(void) {
+    const size_t H = 64, L = 2, nH = 4, nKv = 2, hd = 16, M = 128, V = 64, maxSeq = 64;
+    const size_t qDim = nH * hd, kvDim = nKv * hd;
+    float *embed = (float *)malloc(V * H * sizeof(float));
+    float *norms = (float *)malloc((2 * L + 1) * H * sizeof(float));
+    for (size_t v = 0; v < V; ++v)
+        for (size_t d = 0; d < H; ++d) embed[v * H + d] = (float)(v + 1) * 0.02f + (float)(d + 1) * 0.005f;
+    for (size_t i = 0; i < (2 * L + 1) * H; ++i) norms[i] = 1.0f;
+    size_t qB = qDim * (H / 32) * 18, kvB = kvDim * (H / 32) * 18, oB = H * (qDim / 32) * 18;
+    size_t guB = M * (H / 32) * 18, dB = H * (M / 32) * 18;
+    size_t layerB = qB + kvB + kvB + oB + guB + guB + dB;
+    size_t totalB = L * layerB;
+    uint8_t *qW = (uint8_t *)malloc(totalB);
+    for (size_t b = 0; b < totalB / 18; ++b) {
+        qW[b * 18] = 0x00; qW[b * 18 + 1] = 0x24;
+        for (size_t j = 0; j < 16; ++j) qW[b * 18 + 2 + j] = (uint8_t)((b * 13 + j * 7) & 0xFF);
+    }
+    float *kCache = (float *)calloc(L * maxSeq * kvDim, sizeof(float));
+    float *vCache = (float *)calloc(L * maxSeq * kvDim, sizeof(float));
+    float invF[8];
+    for (size_t p = 0; p < hd / 2; ++p) invF[p] = 1.0f / powf(10000.0f, (float)(2 * p) / (float)hd);
+    float x[64], norm[64], q[64], k[32], v[32], attn[64], gate[128], up[128], logits[64];
+    const float invSqrtD = 1.0f / sqrtf((float)hd);
+    const size_t seqs = 20, steps = 32;
+    uint64_t t0 = now_ns();
+    float acc = 0.0f;
+    int64_t tokSum = 0;
+    for (size_t s = 0; s < seqs; ++s) {
+        size_t curTok = 1;
+        for (size_t pos = 0; pos < steps; ++pos) {
+            memcpy(x, embed + curTok * H, H * sizeof(float));
+            for (size_t l = 0; l < L; ++l) {
+                const uint8_t *lw = qW + l * layerB;
+                rms_norm_ext(x, norms + l * 2 * H, H, norm);
+                matvec_q4_ext(lw, norm, qDim, H, q);
+                matvec_q4_ext(lw + qB, norm, kvDim, H, k);
+                matvec_q4_ext(lw + qB + kvB, norm, kvDim, H, v);
+                rope_neox_ext(q, nH, hd, pos, invF);
+                rope_neox_ext(k, nKv, hd, pos, invF);
+                size_t ls = maxSeq * kvDim;
+                memcpy(kCache + l * ls + pos * kvDim, k, kvDim * sizeof(float));
+                memcpy(vCache + l * ls + pos * kvDim, v, kvDim * sizeof(float));
+                for (size_t qh = 0; qh < nH; ++qh) {
+                    size_t kvh = qh / (nH / nKv);
+                    float *ao = attn + qh * hd;
+                    const float *qs = q + qh * hd;
+                    memset(ao, 0, hd * sizeof(float));
+                    float m = -INFINITY, ll = 0.0f;
+                    for (size_t t = 0; t <= pos; ++t) {
+                        size_t off = l * ls + t * kvDim + kvh * hd;
+                        float sc = dot_f32(qs, kCache + off, hd) * invSqrtD;
+                        const float *vs = vCache + off;
+                        if (ll == 0.0f) { m = sc; ll = 1.0f; memcpy(ao, vs, hd * sizeof(float)); }
+                        else if (sc > m) { float al = expf(m - sc); ll = ll * al + 1.0f; m = sc; for (size_t d = 0; d < hd; ++d) ao[d] = ao[d] * al + vs[d]; }
+                        else { float be = expf(sc - m); ll += be; for (size_t d = 0; d < hd; ++d) ao[d] = fmaf(be, vs[d], ao[d]); }
+                    }
+                    float invL = 1.0f / ll;
+                    for (size_t d = 0; d < hd; ++d) ao[d] *= invL;
+                }
+                matvec_q4_ext(lw + qB + 2 * kvB, attn, H, qDim, norm);
+                for (size_t d = 0; d < H; ++d) x[d] += norm[d];
+                rms_norm_ext(x, norms + (l * 2 + 1) * H, H, norm);
+                const uint8_t *mw = lw + qB + 2 * kvB + oB;
+                matvec_q4_ext(mw, norm, M, H, gate);
+                matvec_q4_ext(mw + guB, norm, M, H, up);
+                for (size_t i = 0; i < M; ++i) gate[i] = (gate[i] / (1.0f + expf(-gate[i]))) * up[i];
+                matvec_q4_ext(mw + 2 * guB, gate, H, M, norm);
+                for (size_t d = 0; d < H; ++d) x[d] += norm[d];
+            }
+            rms_norm_ext(x, norms + 2 * L * H, H, norm);
+            for (size_t r = 0; r < V; ++r) logits[r] = dot_f32(embed + r * H, norm, H);
+            size_t best = 0;
+            for (size_t i = 1; i < V; ++i) if (logits[i] > logits[best]) best = i;
+            acc += logits[0]; curTok = best; tokSum += (int64_t)curTok;
+        }
+    }
+    uint64_t dt = now_ns() - t0;
+    printf("quant_q4_transformer_tok %llu %zu %lld\n", (unsigned long long)dt, seqs * steps, (long long)(tokSum + (int64_t)(acc * 100.0f)));
+    free(embed); free(norms); free(qW); free(kCache); free(vCache);
+}
+
+static void bench_lora_adamw_step(void) {
+    const size_t dIn = 256, rank = 16, dOut = 256, nA = rank * dIn;
+    float *x = (float *)malloc(dIn * sizeof(float));
+    float *A = (float *)malloc(nA * sizeof(float));
+    float *B = (float *)malloc(dOut * rank * sizeof(float));
+    float *dA = (float *)calloc(nA, sizeof(float));
+    float *dB = (float *)calloc(dOut * rank, sizeof(float));
+    float *mA = (float *)calloc(nA, sizeof(float));
+    float *vA = (float *)calloc(nA, sizeof(float));
+    float h[16], dH[16], y[256], dY[256];
+    for (size_t i = 0; i < dIn; ++i) x[i] = (float)((int)(i % 13) - 6) * 0.1f;
+    for (size_t i = 0; i < nA; ++i) A[i] = (float)((int)(i % 7) - 3) * 0.02f;
+    for (size_t i = 0; i < dOut * rank; ++i) B[i] = (float)((int)(i % 9) - 4) * 0.02f;
+    const size_t iters = 300;
+    // 1 warmup step (matching al)
+    for (size_t pass = 0; pass <= iters; ++pass) {
+        if (pass == 1) break;
+        memset(y, 0, sizeof(y)); memset(dA, 0, nA * sizeof(float)); memset(dB, 0, dOut * rank * sizeof(float));
+        for (size_t r = 0; r < rank; ++r) h[r] = dot_f32(A + r * dIn, x, dIn);
+        for (size_t o = 0; o < dOut; ++o) y[o] = dot_f32(B + o * rank, h, rank);
+        float mx = y[0]; for (size_t i = 1; i < dOut; ++i) if (y[i] > mx) mx = y[i];
+        float sm = 0.0f; for (size_t i = 0; i < dOut; ++i) { dY[i] = expf(y[i] - mx); sm += dY[i]; }
+        float inv = 1.0f / sm; for (size_t i = 0; i < dOut; ++i) dY[i] *= inv;
+        dY[7] -= 1.0f;
+        memset(dH, 0, sizeof(dH));
+        for (size_t o = 0; o < dOut; ++o)
+            for (size_t r = 0; r < rank; ++r) { dB[o * rank + r] += dY[o] * h[r]; dH[r] += dY[o] * B[o * rank + r]; }
+        for (size_t r = 0; r < rank; ++r)
+            for (size_t i = 0; i < dIn; ++i) dA[r * dIn + i] += dH[r] * x[i];
+        for (size_t i = 0; i < nA; ++i) {
+            float g = dA[i];
+            mA[i] = 0.9f * mA[i] + 0.1f * g;
+            vA[i] = 0.999f * vA[i] + 0.001f * g * g;
+            A[i] = A[i] * (1.0f - 1e-5f) - 0.001f * ((mA[i] * 10.0f) / (sqrtf(vA[i] * 1000.0f) + 1e-8f));
+        }
+    }
+    uint64_t t0 = now_ns();
+    float lossSum = 0.0f;
+    for (size_t it = 0; it < iters; ++it) {
+        memset(y, 0, sizeof(y)); memset(dA, 0, nA * sizeof(float)); memset(dB, 0, dOut * rank * sizeof(float));
+        for (size_t r = 0; r < rank; ++r) h[r] = dot_f32(A + r * dIn, x, dIn);
+        for (size_t o = 0; o < dOut; ++o) y[o] = dot_f32(B + o * rank, h, rank);
+        float mx = y[0]; for (size_t i = 1; i < dOut; ++i) if (y[i] > mx) mx = y[i];
+        float sm = 0.0f; for (size_t i = 0; i < dOut; ++i) { dY[i] = expf(y[i] - mx); sm += dY[i]; }
+        float inv = 1.0f / sm; for (size_t i = 0; i < dOut; ++i) dY[i] *= inv;
+        size_t tgt = it & 63;
+        lossSum += -logf(dY[tgt] > 1e-7f ? dY[tgt] : 1e-7f);
+        dY[tgt] -= 1.0f;
+        memset(dH, 0, sizeof(dH));
+        for (size_t o = 0; o < dOut; ++o)
+            for (size_t r = 0; r < rank; ++r) { dB[o * rank + r] += dY[o] * h[r]; dH[r] += dY[o] * B[o * rank + r]; }
+        for (size_t r = 0; r < rank; ++r)
+            for (size_t i = 0; i < dIn; ++i) dA[r * dIn + i] += dH[r] * x[i];
+        for (size_t i = 0; i < nA; ++i) {
+            float g = dA[i];
+            mA[i] = 0.9f * mA[i] + 0.1f * g;
+            vA[i] = 0.999f * vA[i] + 0.001f * g * g;
+            A[i] = A[i] * (1.0f - 1e-5f) - 0.001f * ((mA[i] * 10.0f) / (sqrtf(vA[i] * 1000.0f) + 1e-8f));
+        }
+    }
+    uint64_t dt = now_ns() - t0;
+    printf("lora_r16_adamw_step %llu %zu %lld\n", (unsigned long long)dt, iters, (long long)(lossSum * 10.0f));
+    free(x); free(A); free(B); free(dA); free(dB); free(mA); free(vA);
+}
+
 int main(void) {
     bench_flash_attn_online();
     bench_turboquant_rabitq();
@@ -466,5 +653,7 @@ int main(void) {
     bench_sparse24_gemv();
     bench_vit_patch_attn();
     bench_iq4_xs_matvec();
+    bench_quant_transformer_decode();
+    bench_lora_adamw_step();
     return 0;
 }

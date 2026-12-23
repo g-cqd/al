@@ -8,9 +8,11 @@
 /// & draft-tree masks, JSON grammar constrained decoding & `<think>` reasoning splitter, deterministic NN ops,
 /// RoPE (Linear/Llama-3/YaRN), FlashAttention-2 online GQA (sliding window + sinks + Gemma softcap), dense
 /// text/multimodal embeddings & Top-K ANN retrieval, ViT/SigLIP/Qwen2-VL vision patch & 2x2 merge primitives,
-/// Hugging Face `config.json` & Safetensors metadata parser, full GQA Transformer decoder with KV cache,
-/// BPE tokenizer + chat templates, Qwen3.5/Mixtral MoE Top-K router, Gated DeltaNet linear-attention
-/// recurrence, SGLang Radix-Tree KV prefix cache, and live Apple Silicon Metal GPU ML kernels (`AL-SEC-05`).
+/// Hugging Face `config.json`, `tokenizer.json` + GPT-2 byte-level bijection & Safetensors metadata parser,
+/// full dense & quantized (`Q4_0`/`Q8_0`/`Q4_K` + FlashAttention-2) GQA Transformer decoders, BPE tokenizer +
+/// chat templates, Qwen3.5/Mixtral MoE Top-K router, Gated DeltaNet linear-attention recurrence, SGLang
+/// Radix-Tree KV prefix cache, on-device LoRA + AdamW + Cross-Entropy training ops, and live Apple Silicon
+/// Metal GPU ML kernels (`AL-SEC-05`).
 proven mod al.std.ml
 
 pub use al.std.ml.quant_types
@@ -33,8 +35,11 @@ pub use al.std.ml.embeddings
 pub use al.std.ml.vision_patch
 pub use al.std.ml.hf_config
 pub use al.std.ml.transformer
+pub use al.std.ml.quant_transformer
 pub use al.std.ml.hf_tokenizer
+pub use al.std.ml.hf_tokenizer_json
 pub use al.std.ml.moe_router
 pub use al.std.ml.gated_deltanet
 pub use al.std.ml.radix_prefix
+pub use al.std.ml.training_ops
 pub use al.std.ml.metal_ml

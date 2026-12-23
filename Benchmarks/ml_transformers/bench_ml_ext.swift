@@ -536,6 +536,214 @@ func benchIq4XsMatVec() {
     }
 }
 
+func dotQ4ZeroExt(_ w: UnsafePointer<UInt8>, _ x: UnsafePointer<Float>, blocks: Int) -> Float {
+    var acc: Float = 0.0
+    for b in 0 ..< blocks {
+        let blk = w.advanced(by: b &* 18)
+        let scale = Float(Float16(bitPattern: UInt16(blk[0]) | (UInt16(blk[1]) << 8)))
+        let xb = x.advanced(by: b &* 32)
+        var s: Float = 0.0
+        for j in 0 ..< 16 {
+            let p = blk[2 &+ j]
+            s = s.addingProduct(Float(Int(p & 0x0F) - 8), xb[j])
+            s = s.addingProduct(Float(Int(p >> 4) - 8), xb[16 &+ j])
+        }
+        acc = acc.addingProduct(scale, s)
+    }
+    return acc
+}
+
+func matvecQ4Ext(_ w: UnsafePointer<UInt8>, _ x: UnsafePointer<Float>, rows: Int, cols: Int, _ out: UnsafeMutablePointer<Float>) {
+    let bpr = cols / 32, rowB = bpr * 18
+    for r in 0 ..< rows { out[r] = dotQ4ZeroExt(w.advanced(by: r &* rowB), x, blocks: bpr) }
+}
+
+func rmsNormExt(_ x: UnsafePointer<Float>, _ w: UnsafePointer<Float>, _ n: Int, _ out: UnsafeMutablePointer<Float>) {
+    let inv: Float = 1.0 / sqrtf(dotF32(x, x, n) / Float(n) + 1e-5)
+    for i in 0 ..< n { out[i] = x[i] * inv * w[i] }
+}
+
+func ropeNeoXExt(_ vec: UnsafeMutablePointer<Float>, _ nH: Int, _ hd: Int, _ pos: Int, _ invF: UnsafePointer<Float>) {
+    if pos == 0 { return }
+    let half = hd / 2
+    for i in 0 ..< half {
+        let ang = Float(pos) * invF[i], c = cosf(ang), s = sinf(ang)
+        for h in 0 ..< nH {
+            let v = vec.advanced(by: h &* hd)
+            let x0 = v[i], x1 = v[half &+ i]
+            v[i] = x0 * c - x1 * s
+            v[half &+ i] = x0 * s + x1 * c
+        }
+    }
+}
+
+func benchQuantTransformerDecode() {
+    let H = 64, L = 2, nH = 4, nKv = 2, hd = 16, M = 128, V = 64, maxSeq = 64
+    let qDim = nH * hd, kvDim = nKv * hd
+    var embed = ContiguousArray<Float>(repeating: 0, count: V * H)
+    var norms = ContiguousArray<Float>(repeating: 1.0, count: (2 * L + 1) * H)
+    for v in 0 ..< V { for d in 0 ..< H { embed[v * H + d] = Float(v + 1) * 0.02 + Float(d + 1) * 0.005 } }
+    let qB = qDim * (H / 32) * 18, kvB = kvDim * (H / 32) * 18, oB = H * (qDim / 32) * 18
+    let guB = M * (H / 32) * 18, dB = H * (M / 32) * 18
+    let layerB = qB + kvB + kvB + oB + guB + guB + dB
+    let totalB = L * layerB
+    var qW = ContiguousArray<UInt8>(repeating: 0, count: totalB)
+    for b in 0 ..< (totalB / 18) {
+        qW[b * 18] = 0x00; qW[b * 18 + 1] = 0x24
+        for j in 0 ..< 16 { qW[b * 18 + 2 + j] = UInt8((b * 13 + j * 7) & 0xFF) }
+    }
+    var kCache = ContiguousArray<Float>(repeating: 0, count: L * maxSeq * kvDim)
+    var vCache = ContiguousArray<Float>(repeating: 0, count: L * maxSeq * kvDim)
+    var invF = ContiguousArray<Float>(repeating: 0, count: hd / 2)
+    for p in 0 ..< (hd / 2) { invF[p] = 1.0 / powf(10000.0, Float(2 * p) / Float(hd)) }
+    var x = ContiguousArray<Float>(repeating: 0, count: H)
+    var norm = ContiguousArray<Float>(repeating: 0, count: H)
+    var q = ContiguousArray<Float>(repeating: 0, count: qDim)
+    var k = ContiguousArray<Float>(repeating: 0, count: kvDim)
+    var v = ContiguousArray<Float>(repeating: 0, count: kvDim)
+    var attn = ContiguousArray<Float>(repeating: 0, count: qDim)
+    var gate = ContiguousArray<Float>(repeating: 0, count: M)
+    var up = ContiguousArray<Float>(repeating: 0, count: M)
+    var logits = ContiguousArray<Float>(repeating: 0, count: V)
+    let invSqrtD: Float = 1.0 / sqrtf(Float(hd))
+    let seqs = 20, steps = 32
+
+    let ep = embed.withUnsafeBufferPointer { $0.baseAddress! }
+    let nmp = norms.withUnsafeBufferPointer { $0.baseAddress! }
+    let qwp = qW.withUnsafeBufferPointer { $0.baseAddress! }
+    let kcp = kCache.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let vcp = vCache.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let ifp = invF.withUnsafeBufferPointer { $0.baseAddress! }
+    let xp = x.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let np = norm.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let qp = q.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let kp = k.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let vp = v.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let ap = attn.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let gp = gate.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let upp = up.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let lp = logits.withUnsafeMutableBufferPointer { $0.baseAddress! }
+
+    let t0 = nowNs()
+    var acc: Float = 0.0
+    var tokSum: Int64 = 0
+    for _ in 0 ..< seqs {
+        var curTok = 1
+        for pos in 0 ..< steps {
+            memcpy(xp, ep.advanced(by: curTok * H), H * MemoryLayout<Float>.stride)
+            for l in 0 ..< L {
+                let lw = qwp.advanced(by: l * layerB)
+                rmsNormExt(xp, nmp.advanced(by: l * 2 * H), H, np)
+                matvecQ4Ext(lw, np, rows: qDim, cols: H, qp)
+                matvecQ4Ext(lw.advanced(by: qB), np, rows: kvDim, cols: H, kp)
+                matvecQ4Ext(lw.advanced(by: qB + kvB), np, rows: kvDim, cols: H, vp)
+                ropeNeoXExt(qp, nH, hd, pos, ifp)
+                ropeNeoXExt(kp, nKv, hd, pos, ifp)
+                let ls = maxSeq * kvDim
+                memcpy(kcp.advanced(by: l * ls + pos * kvDim), kp, kvDim * MemoryLayout<Float>.stride)
+                memcpy(vcp.advanced(by: l * ls + pos * kvDim), vp, kvDim * MemoryLayout<Float>.stride)
+                for qh in 0 ..< nH {
+                    let kvh = qh / (nH / nKv)
+                    let ao = ap.advanced(by: qh * hd)
+                    let qs = qp.advanced(by: qh * hd)
+                    for d in 0 ..< hd { ao[d] = 0.0 }
+                    var m: Float = -.infinity, ll: Float = 0.0
+                    for t in 0 ... pos {
+                        let off = l * ls + t * kvDim + kvh * hd
+                        let sc = dotF32(qs, kcp.advanced(by: off), hd) * invSqrtD
+                        let vs = vcp.advanced(by: off)
+                        if ll == 0.0 { m = sc; ll = 1.0; for d in 0 ..< hd { ao[d] = vs[d] } }
+                        else if sc > m { let al = expf(m - sc); ll = ll * al + 1.0; m = sc; for d in 0 ..< hd { ao[d] = ao[d] * al + vs[d] } }
+                        else { let be = expf(sc - m); ll += be; for d in 0 ..< hd { ao[d] = ao[d].addingProduct(be, vs[d]) } }
+                    }
+                    let invL = 1.0 / ll
+                    for d in 0 ..< hd { ao[d] *= invL }
+                }
+                matvecQ4Ext(lw.advanced(by: qB + 2 * kvB), ap, rows: H, cols: qDim, np)
+                for d in 0 ..< H { xp[d] += np[d] }
+                rmsNormExt(xp, nmp.advanced(by: (l * 2 + 1) * H), H, np)
+                let mw = lw.advanced(by: qB + 2 * kvB + oB)
+                matvecQ4Ext(mw, np, rows: M, cols: H, gp)
+                matvecQ4Ext(mw.advanced(by: guB), np, rows: M, cols: H, upp)
+                for i in 0 ..< M { gp[i] = (gp[i] / (1.0 + expf(-gp[i]))) * upp[i] }
+                matvecQ4Ext(mw.advanced(by: 2 * guB), gp, rows: H, cols: M, np)
+                for d in 0 ..< H { xp[d] += np[d] }
+            }
+            rmsNormExt(xp, nmp.advanced(by: 2 * L * H), H, np)
+            for r in 0 ..< V { lp[r] = dotF32(ep.advanced(by: r * H), np, H) }
+            var best = 0
+            for i in 1 ..< V { if lp[i] > lp[best] { best = i } }
+            acc += lp[0]; curTok = best; tokSum &+= Int64(curTok)
+        }
+    }
+    let dt = nowNs() &- t0
+    print("quant_q4_transformer_tok \(dt) \(seqs * steps) \(tokSum + Int64(acc * 100.0))")
+}
+
+func benchLoraAdamWStep() {
+    let dIn = 256, rank = 16, dOut = 256, nA = rank * dIn
+    var x = ContiguousArray<Float>(repeating: 0, count: dIn)
+    var A = ContiguousArray<Float>(repeating: 0, count: nA)
+    var B = ContiguousArray<Float>(repeating: 0, count: dOut * rank)
+    var dA = ContiguousArray<Float>(repeating: 0, count: nA)
+    var dB = ContiguousArray<Float>(repeating: 0, count: dOut * rank)
+    var mA = ContiguousArray<Float>(repeating: 0, count: nA)
+    var vA = ContiguousArray<Float>(repeating: 0, count: nA)
+    var h = ContiguousArray<Float>(repeating: 0, count: rank)
+    var dH = ContiguousArray<Float>(repeating: 0, count: rank)
+    var y = ContiguousArray<Float>(repeating: 0, count: dOut)
+    var dY = ContiguousArray<Float>(repeating: 0, count: dOut)
+    for i in 0 ..< dIn { x[i] = Float((i % 13) - 6) * 0.1 }
+    for i in 0 ..< nA { A[i] = Float((i % 7) - 3) * 0.02 }
+    for i in 0 ..< (dOut * rank) { B[i] = Float((i % 9) - 4) * 0.02 }
+    let xp = x.withUnsafeBufferPointer { $0.baseAddress! }
+    let ap = A.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let bp = B.withUnsafeBufferPointer { $0.baseAddress! }
+    let dap = dA.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let dbp = dB.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let map = mA.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let vap = vA.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let hp = h.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let dhp = dH.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let yp = y.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    let dyp = dY.withUnsafeMutableBufferPointer { $0.baseAddress! }
+
+    func oneTrainStep(tgt: Int) -> Float {
+        for i in 0 ..< dOut { yp[i] = 0.0 }
+        for i in 0 ..< nA { dap[i] = 0.0; dbp[i] = 0.0 }
+        for r in 0 ..< rank { hp[r] = dotF32(ap.advanced(by: r * dIn), xp, dIn) }
+        for o in 0 ..< dOut { yp[o] = dotF32(bp.advanced(by: o * rank), hp, rank) }
+        var mx = yp[0]; for i in 1 ..< dOut { if yp[i] > mx { mx = yp[i] } }
+        var sm: Float = 0.0; for i in 0 ..< dOut { let e = expf(yp[i] - mx); dyp[i] = e; sm += e }
+        let inv = 1.0 / sm; for i in 0 ..< dOut { dyp[i] *= inv }
+        let loss = -logf(max(dyp[tgt], 1e-7))
+        dyp[tgt] -= 1.0
+        for r in 0 ..< rank { dhp[r] = 0.0 }
+        for o in 0 ..< dOut {
+            let dy = dyp[o]
+            for r in 0 ..< rank { dbp[o * rank + r] += dy * hp[r]; dhp[r] += dy * bp[o * rank + r] }
+        }
+        for r in 0 ..< rank {
+            let dh = dhp[r]
+            for i in 0 ..< dIn { dap[r * dIn + i] += dh * xp[i] }
+        }
+        for i in 0 ..< nA {
+            let g = dap[i]
+            map[i] = 0.9 * map[i] + 0.1 * g
+            vap[i] = 0.999 * vap[i] + 0.001 * g * g
+            ap[i] = ap[i] * (1.0 - 1e-5) - 0.001 * ((map[i] * 10.0) / (sqrtf(vap[i] * 1000.0) + 1e-8))
+        }
+        return loss
+    }
+    _ = oneTrainStep(tgt: 7)
+    let iters = 300
+    let t0 = nowNs()
+    var lossSum: Float = 0.0
+    for it in 0 ..< iters { lossSum += oneTrainStep(tgt: it & 63) }
+    let dt = nowNs() &- t0
+    print("lora_r16_adamw_step \(dt) \(iters) \(Int64(lossSum * 10.0))")
+}
+
 benchFlashAttnOnline()
 benchTurboQuantRabitq()
 benchSpeculativeVerify()
@@ -544,3 +752,5 @@ benchEmbedTopK()
 benchSparse24Gemv()
 benchVitPatchAttn()
 benchIq4XsMatVec()
+benchQuantTransformerDecode()
+benchLoraAdamWStep()

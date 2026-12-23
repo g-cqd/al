@@ -12,8 +12,12 @@ use al.std.ml.embeddings
 use al.std.ml.flash_attention
 use al.std.ml.hf_config
 use al.std.ml.iquant
+use al.std.ml.quant_transformer
+use al.std.ml.rope
+use al.std.ml.sampling_spec
 use al.std.ml.sparse24
 use al.std.ml.speculative
+use al.std.ml.training_ops
 use al.std.ml.transformer
 use al.std.ml.turboquant
 use al.std.ml.vision_patch
@@ -316,6 +320,109 @@ fun benchIq4XsMatVec() {
     printMetric("iq4_xs_matvec", ns: dt, iters: iters as u64, checkInt: (acc * 10.0) as i64)
 }
 
+fun benchQuantTransformerDecode() {
+    let cfgJson: Span<u8> = b"{\"model_type\":\"llama\",\"hidden_size\":64,\"num_hidden_layers\":2,\"num_attention_heads\":4,\"num_key_value_heads\":2,\"intermediate_size\":128,\"vocab_size\":64,\"max_position_embeddings\":64,\"tie_word_embeddings\":true}"
+    let cfg: HfModelConfig = HfConfigParser.parseConfigJson(cfgJson)
+    var embed = Span<f32>(heap: cfg.vocabSize *% cfg.hiddenSize)
+    for v in 0..cfg.vocabSize {
+        for d in 0..cfg.hiddenSize {
+            embed[v *% cfg.hiddenSize +% d] = ((v +% 1) as f32) * 0.02 + ((d +% 1) as f32) * 0.005
+        }
+    }
+    var norms = Span<f32>(heap: (2 *% cfg.numLayers +% 1) *% cfg.hiddenSize)
+    for i in 0..norms.count {
+        norms[i] = 1.0
+    }
+    let totalQBytes: usize = cfg.numLayers *% QuantLayerOffsets.layerQuantBytes(cfg, scheme: 10)
+    var qWeights = Span<u8>(heap: totalQBytes)
+    let nBlks: usize = totalQBytes / 18
+    for b in 0..nBlks {
+        qWeights[b *% 18] = 0x00
+        qWeights[b *% 18 +% 1] = 0x24
+        for j in 0..16 {
+            qWeights[b *% 18 +% 2 +% j] = ((b *% 13 +% j *% 7) & 0xFF) as u8
+        }
+    }
+    let kvLayout = KvCacheLayout(numLayers: 2, maxSeqLen: 64, numKvHeads: 2, headDim: 16)
+    let scLayout: HfScratchLayout = HfScratchLayout.forConfig(cfg, maxSeqLen: 64)
+    var kCache = Span<f32>(heap: kvLayout.totalElements())
+    var vCache = Span<f32>(heap: kvLayout.totalElements())
+    var scratch = Span<f32>(heap: scLayout.totalElements)
+    var invFreq = Span<f32>(stack: 16)
+    let _rf: bool = RotaryEmbedding.fillInverseFrequencies(headDim: 16, theta: 10000.0, scaling: RopeScalingConfig.none(), &invFreq)
+    var xBuf = Span<f32>(stack: 64)
+    var logits = Span<f32>(stack: 64)
+    let _w: bool = QuantTransformer.forwardTokenQuantized(cfg, embed, norms, qWeights, kvLayout, step: QuantStepArgs(scheme: 10, tokenId: 1, pos: 0), invFreq, &kCache, &vCache, &xBuf, &scratch, &logits)
+
+    let seqs: usize = 20
+    let stepsPerSeq: usize = 32
+    let t0: u64 = BenchClock.nowNanoseconds()
+    var acc: f32 = 0.0
+    var tokSum: i64 = 0
+    for _s in 0..seqs {
+        var curTok: usize = 1
+        for step in 0..stepsPerSeq {
+            let _ok: bool = QuantTransformer.forwardTokenQuantized(cfg, embed, norms, qWeights, kvLayout, step: QuantStepArgs(scheme: 10, tokenId: curTok, pos: step), invFreq, &kCache, &vCache, &xBuf, &scratch, &logits)
+            let pick: SampledToken = VerifiedSampler.argmaxChecked(logits, count: cfg.vocabSize)
+            acc += logits[0]
+            curTok = pick.hasToken ? pick.tokenId : 0
+            tokSum += curTok as i64
+        }
+    }
+    let dt: u64 = BenchClock.nowNanoseconds() -% t0
+    printMetric("quant_q4_transformer_tok", ns: dt, iters: (seqs *% stepsPerSeq) as u64, checkInt: tokSum + ((acc * 100.0) as i64))
+}
+
+fun benchLoraAdamWStep() {
+    let dIn: usize = 256
+    let rank: usize = 16
+    let dOut: usize = 256
+    var x = Span<f32>(heap: dIn)
+    var matA = Span<f32>(heap: rank *% dIn)
+    var matB = Span<f32>(heap: dOut *% rank)
+    var dA = Span<f32>(heap: rank *% dIn)
+    var dB = Span<f32>(heap: dOut *% rank)
+    var mA = Span<f32>(heap: rank *% dIn)
+    var vA = Span<f32>(heap: rank *% dIn)
+    var h = Span<f32>(stack: 16)
+    var dH = Span<f32>(stack: 16)
+    var y = Span<f32>(heap: dOut)
+    var dY = Span<f32>(heap: dOut)
+    for i in 0..dIn {
+        x[i] = (((i % 13) as i32) - 6) as f32 * 0.1
+    }
+    for i in 0..(rank *% dIn) {
+        matA[i] = (((i % 7) as i32) - 3) as f32 * 0.02
+    }
+    for i in 0..(dOut *% rank) {
+        matB[i] = (((i % 9) as i32) - 4) as f32 * 0.02
+    }
+    let cfg = AdamWConfig(lr: 0.001, beta1: 0.9, beta2: 0.999, eps: 0.00000001, weightDecay: 0.01, bc1: 0.1, bc2: 0.001)
+    let _w1: bool = TrainingOps.loraForwardAdd(x, matA, matB, dIn: dIn, rank: rank, dOut: dOut, scale: 1.0, &h, &y)
+    let _w2: f32 = TrainingOps.crossEntropyLossAndGrad(y, vocabSize: dOut, targetId: 7, &dY)
+    let _w3: bool = TrainingOps.loraBackwardAccum(x, h, matB, dY, dIn: dIn, rank: rank, dOut: dOut, scale: 1.0, &dH, &dA, &dB)
+    let _w4: bool = TrainingOps.adamWStep(&matA, dA, &mA, &vA, count: rank *% dIn, cfg: cfg)
+
+    let iters: usize = 300
+    let t0: u64 = BenchClock.nowNanoseconds()
+    var lossSum: f32 = 0.0
+    for it in 0..iters {
+        for i in 0..dOut {
+            y[i] = 0.0
+        }
+        for i in 0..(rank *% dIn) {
+            dA[i] = 0.0
+            dB[i] = 0.0
+        }
+        let _ok1: bool = TrainingOps.loraForwardAdd(x, matA, matB, dIn: dIn, rank: rank, dOut: dOut, scale: 1.0, &h, &y)
+        lossSum += TrainingOps.crossEntropyLossAndGrad(y, vocabSize: dOut, targetId: it & 63, &dY)
+        let _ok2: bool = TrainingOps.loraBackwardAccum(x, h, matB, dY, dIn: dIn, rank: rank, dOut: dOut, scale: 1.0, &dH, &dA, &dB)
+        let _ok3: bool = TrainingOps.adamWStep(&matA, dA, &mA, &vA, count: rank *% dIn, cfg: cfg)
+    }
+    let dt: u64 = BenchClock.nowNanoseconds() -% t0
+    printMetric("lora_r16_adamw_step", ns: dt, iters: iters as u64, checkInt: (lossSum * 10.0) as i64)
+}
+
 pub fun main() -> i32 {
     benchFlashAttentionOnline()
     benchTurboQuantRabitq()
@@ -325,5 +432,7 @@ pub fun main() -> i32 {
     benchSparse24Gemv()
     benchVitPatchAndAttn()
     benchIq4XsMatVec()
+    benchQuantTransformerDecode()
+    benchLoraAdamWStep()
     0
 }
