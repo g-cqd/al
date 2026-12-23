@@ -87,6 +87,10 @@ pub struct AstModParser {
         AstArena.alloc(&ast, &st, kind: AstKind.typeAliasDeclaration(), aux: flags & 1, tok: nameTok, a: targetTy, b: 0)
     }
 
+    private static fun isAllowedTopBinding(dk: u8, flags: u32) -> bool {
+        dk == 11 || (dk == 12 && (flags & 2048) != 0)
+    }
+
     private static fun parseTopDeclaration(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         let flags: u32 = AstModParser.parseDeclModifiers(src, tokens, &st)
         let cur: u64 = AstArena.cur(tokens, st)
@@ -94,7 +98,7 @@ pub struct AstModParser {
         if dk == 5 {
             return AstModParser.parseTypeAliasDecl(src, tokens, &ast, &st, flags: flags)
         }
-        if dk == 11 {
+        if AstModParser.isAllowedTopBinding(dk: dk, flags: flags) {
             return AstModMembers.parseConstAsFun(src, tokens, &ast, &extra, &st, flags: flags)
         }
         if dk == 12 || AstArena.tokenIsWord(src, cur, 0x74736E6F63, len: 5) {

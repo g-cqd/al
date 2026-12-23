@@ -115,6 +115,7 @@ SUITES=(
     compiler/verify/spec_safety_ext.al
     compiler/verify/spec_verify_env.al
     compiler/verify/trust_boundary.al
+    compiler/verify/witness_report.al
     compiler/verify/spec_verify_eval.al
     compiler/verify/target_facts.al
     compiler/analyze/cfg.al
@@ -136,7 +137,12 @@ SUITES=(
     compiler/emit/c11_stmt.al
     compiler/emit/attr_synth.al
     compiler/emit/codable_synth.al
+    compiler/emit/doctest_extract.al
+    compiler/emit/dynamic_synth.al
+    compiler/emit/keypath_tls_synth.al
     compiler/emit/observable_synth.al
+    compiler/emit/result_builder_synth.al
+    compiler/emit/tls_synth.al
     compiler/emit/llvm_ast.al
     compiler/emit/llvm_ast_helpers.al
     compiler/emit/llvm_async.al
@@ -177,6 +183,7 @@ SUITES=(
     compiler/tests/sh34_async_let.al
     compiler/tests/sh35_guards_defer_err_macros.al
     compiler/tests/sh36_opaque_caseiterable_optionset.al
+    compiler/tests/sh37_phase24_features.al
     std/formal/dpor.al
     std/core/error.al
     std/io/file.al
@@ -531,6 +538,9 @@ SUITES=(
     std/formal/ic3_frames.al
     std/formal/simplex_lra.al
     std/formal/smt_blast_ops.al
+    std/formal/llvm_tv.al
+    std/formal/llvm_ir_lift.al
+    std/formal/arm64_lift.al
     std/graphics/font/font_draw.al
     std/graphics/font/font_var_store.al
     std/graphics/font/sfnt_tables.al

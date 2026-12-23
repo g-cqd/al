@@ -112,10 +112,12 @@ pub struct SelfHostCheckWalk {
     }
 
     pub static fun checkMemberCall(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize,
-        callee: u32, argc: u32, curFileId: u32, rep: inout Span<u32>
+        callNode: u32, curFileId: u32, rep: inout Span<u32>
     ) {
+        let callee: u32 = AstArena.nodeA(ast, callNode)
+        let argc: u32 = AstArena.nodeAux(ast, callNode)
         let recvN: u32 = AstArena.nodeA(ast, callee)
         let btok: u32 = AstArena.nodeToken(ast, recvN)
         if AstArena.nodeKind(ast, recvN) != AstKind.ident() || (btok as usize) >= tokens.count {
@@ -127,8 +129,11 @@ pub struct SelfHostCheckWalk {
         if otok == 0xFFFF_FFFF {
             return
         }
-        let symIdx: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: otok, nameToken: AstArena.nodeToken(ast, callee)))
-        SelfHostCheckWalk.checkResolvedSymbol(syms, symIdx: symIdx, argc: isType ? argc : (argc +% 1), curFileId: curFileId, &rep)
+        let effArgc: u32 = isType ? argc : (argc +% 1)
+        let lblH: u32 = SemaTable.callArgLabelsHash16(src, tokens, ast, extra, argOffset: AstArena.nodeB(ast, callNode) as usize, argc: argc as usize)
+        let ovIdx: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.overloadQualHash(src, tokens, ownerPrefix: SemaTable.ownerPrefixHash(src, tokens, ownerToken: otok), nameToken: AstArena.nodeToken(ast, callee), pCount: effArgc, allLblHash: lblH))
+        let symIdx: u32 = ovIdx != 0xFFFF_FFFF ? ovIdx : SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: otok, nameToken: AstArena.nodeToken(ast, callee)))
+        SelfHostCheckWalk.checkResolvedSymbol(syms, symIdx: symIdx, argc: effArgc, curFileId: curFileId, &rep)
     }
 
     private static fun isHeapSpanLabel(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32) -> bool {
@@ -199,7 +204,7 @@ pub struct SelfHostCheckWalk {
             if noAlloc && SelfHostCheckWalk.isHeapAllocMember(src, tokens, ast, callee: callee) && rep.count >= 3 {
                 rep[2] +%= 1
             }
-            SelfHostCheckWalk.checkMemberCall(src, tokens, ast, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, callee: callee, argc: argc, curFileId: curFileId, &rep)
+            SelfHostCheckWalk.checkMemberCall(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, callNode: node, curFileId: curFileId, &rep)
         }
     }
 

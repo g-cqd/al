@@ -238,7 +238,7 @@ pub struct PureLlvmOpt {
     }
 
     private static fun parseSotaFlagExt(_ arg: Str, curFlags: u32) -> u32 {
-        if PureFS.strEquals(arg, "--strict-ct") {
+        if PureFS.strEquals(arg, "--strict-ct") || PureFS.strEquals(arg, "--doc") {
             return curFlags | 524_288
         }
         if PureFS.strEquals(arg, "--export-smt") {
@@ -280,7 +280,7 @@ pub struct PureLlvmOpt {
             || PureFS.strEquals(arg, "--strict-ct") || PureFS.strEquals(arg, "--export-smt")
             || PureFS.strEquals(arg, "--check-leaks") || PureFS.strEquals(arg, "--debug")
             || PureFS.strEquals(arg, "-g") || PureFS.strEquals(arg, "--no-proof-cache")
-            || PureFS.strEquals(arg, "--all-targets")
+            || PureFS.strEquals(arg, "--all-targets") || PureFS.strEquals(arg, "--doc")
     }
 
     /// Parses a decimal millisecond timeout string into seconds (`1..3600`, encoded in bits `24..31` of `optFlags`).

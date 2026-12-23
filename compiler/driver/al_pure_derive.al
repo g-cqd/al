@@ -9,15 +9,20 @@ use compiler.ast.parse_mod
 use compiler.driver.al_pure_fs
 use compiler.emit.attr_synth
 use compiler.emit.codable_synth
+use compiler.emit.doctest_extract
+use compiler.emit.dynamic_synth
+use compiler.emit.keypath_tls_synth
 use compiler.emit.macro_expand
 use compiler.emit.observable_synth
+use compiler.emit.result_builder_synth
+use compiler.emit.tls_synth
 use compiler.emit.value_derive_synth
 use compiler.lexer.lexer
 
 pub struct PureDerive {
     /// Returns `true` when `modeCode` executes semantic checking/verification/codegen/test/run (not format/lint/expand/doc).
     pub static fun shouldAutoExpand(modeCode: u32) -> bool {
-        (modeCode >= 2 && modeCode <= 9) || modeCode == 11
+        (modeCode >= 2 && modeCode <= 9) || modeCode == 11 || modeCode == 108
     }
 
     private static fun matchDeriveAt(_ src: Span<u8>, at pos: usize) -> bool {
@@ -109,14 +114,19 @@ pub struct PureDerive {
         true
     }
 
-    private static fun hasAnyDeriveOrMacro(fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>) -> bool {
+    private static fun hasAnyDeriveOrMacro(modeCode: u32, fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>) -> bool {
         for idx in 0..fileCount {
             let fi = order[idx] as usize
             let sOff = srcMeta[fi *% 2] as usize
             let sLen = srcMeta[fi *% 2 +% 1] as usize
             if PureDerive.containsDeriveAttr(srcPool, off: sOff, len: sLen)
                 || MacroExpand.containsMacroDecl(srcPool, off: sOff, len: sLen)
-                || AttrSynth.containsSynthAttr(srcPool, off: sOff, len: sLen) {
+                || AttrSynth.containsSynthAttr(srcPool, off: sOff, len: sLen)
+                || ResultBuilderSynth.containsResultBuilder(srcPool, off: sOff, len: sLen)
+                || KeyPathTlsSynth.containsKeyPathOrTls(srcPool, off: sOff, len: sLen)
+                || TlsSynth.containsTlsDecl(srcPool, off: sOff, len: sLen)
+                || DynamicSynth.containsDynamicAttr(srcPool, off: sOff, len: sLen)
+                || (modeCode == 108 && DocTestExtract.containsDocTest(srcPool, off: sOff, len: sLen)) {
                 return true
             }
         }
@@ -160,15 +170,74 @@ pub struct PureDerive {
         tail[0] = afterOrig +% 1 +% gLen
     }
 
+    private static fun expandPhase24Transforms(
+        fi: usize, tail: inout Span<usize>, srcPool: inout Span<u8>, srcMeta: inout Span<u32>, genBuf: inout Span<u8>
+    ) {
+        var sOff = srcMeta[fi *% 2] as usize
+        var sLen = srcMeta[fi *% 2 +% 1] as usize
+        if ResultBuilderSynth.containsResultBuilder(srcPool, off: sOff, len: sLen) {
+            let rLen: usize = ResultBuilderSynth.expandSource(srcPool[sOff..(sOff +% sLen)], &genBuf)
+            if rLen > 0 {
+                PureDerive.replaceWithExpanded(fi: fi, genBuf, expLen: rLen, &tail, &srcPool, &srcMeta)
+                sOff = srcMeta[fi *% 2] as usize
+                sLen = srcMeta[fi *% 2 +% 1] as usize
+            }
+        }
+        if KeyPathTlsSynth.containsKeyPathOrTls(srcPool, off: sOff, len: sLen) {
+            let kLen: usize = KeyPathTlsSynth.expandSource(srcPool[sOff..(sOff +% sLen)], &genBuf)
+            if kLen > 0 {
+                PureDerive.replaceWithExpanded(fi: fi, genBuf, expLen: kLen, &tail, &srcPool, &srcMeta)
+                sOff = srcMeta[fi *% 2] as usize
+                sLen = srcMeta[fi *% 2 +% 1] as usize
+            }
+        }
+        if TlsSynth.containsTlsDecl(srcPool, off: sOff, len: sLen) {
+            let tLen: usize = TlsSynth.expandSource(srcPool[sOff..(sOff +% sLen)], &genBuf)
+            if tLen > 0 {
+                PureDerive.replaceWithExpanded(fi: fi, genBuf, expLen: tLen, &tail, &srcPool, &srcMeta)
+                sOff = srcMeta[fi *% 2] as usize
+                sLen = srcMeta[fi *% 2 +% 1] as usize
+            }
+        }
+        if DynamicSynth.containsDynamicAttr(srcPool, off: sOff, len: sLen) {
+            let dLen: usize = DynamicSynth.expandSource(srcPool[sOff..(sOff +% sLen)], &genBuf)
+            if dLen > 0 {
+                PureDerive.replaceWithExpanded(fi: fi, genBuf, expLen: dLen, &tail, &srcPool, &srcMeta)
+            }
+        }
+    }
+
+    private static fun expandSourceTransforms(
+        modeCode: u32, fi: usize, tail: inout Span<usize>,
+        srcPool: inout Span<u8>, srcMeta: inout Span<u32>,
+        genBuf: inout Span<u8>, genPos: inout Span<usize>
+    ) {
+        var sOff = srcMeta[fi *% 2] as usize
+        var sLen = srcMeta[fi *% 2 +% 1] as usize
+        if MacroExpand.containsMacroDecl(srcPool, off: sOff, len: sLen) {
+            let mLen: usize = MacroExpand.expandSource(srcPool[sOff..(sOff +% sLen)], &genBuf)
+            if mLen > 0 {
+                PureDerive.replaceWithExpanded(fi: fi, genBuf, expLen: mLen, &tail, &srcPool, &srcMeta)
+            }
+        }
+        PureDerive.expandPhase24Transforms(fi: fi, &tail, &srcPool, &srcMeta, &genBuf)
+        sOff = srcMeta[fi *% 2] as usize
+        sLen = srcMeta[fi *% 2 +% 1] as usize
+        if modeCode == 108 && DocTestExtract.containsDocTest(srcPool, off: sOff, len: sLen) {
+            genPos[0] = 0
+            let _dn: usize = DocTestExtract.extractModule(srcPool[sOff..(sOff +% sLen)], &genBuf, &genPos)
+            if genPos[0] > 0 {
+                PureDerive.appendExpanded(fi: fi, sOff: sOff, sLen: sLen, genBuf, gLen: genPos[0], &tail, &srcPool, &srcMeta)
+            }
+        }
+    }
+
     /// Auto-expands all `@derive(Codable)` and `@derive(Observable)` structs in `srcPool` in-place; returns `false` on derive error.
     pub static fun expandEligibleFiles(
         modeCode: u32, fileCount: usize, _ order: Span<u32>,
         srcPool: inout Span<u8>, srcMeta: inout Span<u32>
     ) -> bool {
-        if !PureDerive.shouldAutoExpand(modeCode: modeCode) {
-            return true
-        }
-        if !PureDerive.hasAnyDeriveOrMacro(fileCount: fileCount, order, srcPool, srcMeta) {
+        if !PureDerive.shouldAutoExpand(modeCode: modeCode) || !PureDerive.hasAnyDeriveOrMacro(modeCode: modeCode, fileCount: fileCount, order, srcPool, srcMeta) {
             return true
         }
         var tail = Span<usize>(stack: 1)
@@ -183,16 +252,9 @@ pub struct PureDerive {
         var ok = true
         for idx in 0..fileCount {
             let fi = order[idx] as usize
-            var sOff = srcMeta[fi *% 2] as usize
-            var sLen = srcMeta[fi *% 2 +% 1] as usize
-            if MacroExpand.containsMacroDecl(srcPool, off: sOff, len: sLen) {
-                let mLen: usize = MacroExpand.expandSource(srcPool[sOff..(sOff +% sLen)], &genBuf)
-                if mLen > 0 {
-                    PureDerive.replaceWithExpanded(fi: fi, genBuf, expLen: mLen, &tail, &srcPool, &srcMeta)
-                    sOff = srcMeta[fi *% 2] as usize
-                    sLen = srcMeta[fi *% 2 +% 1] as usize
-                }
-            }
+            PureDerive.expandSourceTransforms(modeCode: modeCode, fi: fi, &tail, &srcPool, &srcMeta, &genBuf, &genPos)
+            let sOff = srcMeta[fi *% 2] as usize
+            let sLen = srcMeta[fi *% 2 +% 1] as usize
             if !PureDerive.containsDeriveAttr(srcPool, off: sOff, len: sLen) && !AttrSynth.containsSynthAttr(srcPool, off: sOff, len: sLen) {
                 continue
             }

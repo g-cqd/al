@@ -251,6 +251,7 @@ pub struct AstExprParser {
             case 29, 30 { return AstArena.alloc(&ast, &st, kind: AstKind.stringLiteral(), aux: k == 30 ? 1 : 0, tok: AstArena.bump(tokens, &st), a: 0, b: 0) }
             case 28 { return AstArena.alloc(&ast, &st, kind: AstKind.charLiteral(), aux: 0, tok: AstArena.bump(tokens, &st), a: 0, b: 0) }
             case 25 { return AstArena.alloc(&ast, &st, kind: AstKind.ident(), aux: 0, tok: AstArena.bump(tokens, &st), a: 0, b: 0) }
+            case 31 { return AstArena.alloc(&ast, &st, kind: AstKind.ident(), aux: 1, tok: AstArena.bump(tokens, &st), a: 0, b: 0) }
             case 37 { return AstExprParser.parseArrayLiteral(src, tokens, &ast, &extra, &st) }
             case 35 { return AstExprParser.parseParenOrTuple(src, tokens, &ast, &extra, &st) }
             default { return AstExprParser.parseExtendedPrimary(src, tokens, &ast, &extra, &st, k) }
@@ -309,6 +310,7 @@ pub struct AstExprParser {
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, base: u32
     ) -> u32 {
         let lbToken: u32 = AstArena.bump(tokens, &st)
+        AstParseExt.skipOptionalSubscriptLabel(tokens, &st)
         let nk: u8 = tokenKind(AstArena.cur(tokens, st))
         if nk == 76 || nk == 77 {
             let inc: u32 = nk == 77 ? 1 : 0

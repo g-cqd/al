@@ -9,6 +9,7 @@ use compiler.driver.al_pure_fs
 use compiler.driver.al_pure_llvm_link
 use compiler.parser.cursor
 use compiler.semir.pipeline
+use compiler.verify.witness_report
 
 native fun alarm(_ seconds: u32) -> u32
 native fun fork() -> i32
@@ -425,6 +426,17 @@ pub struct PurePkgCli {
             i +%= 1
         }
         broken
+    }
+
+    /// Runs `al verify` witness output on stderr when `isVerify && errs > 0`.
+    pub static fun maybeEmitVerifyWitnesses(isVerify: bool, errs: u32, fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ astPool: Span<u32>, _ extPool: Span<u32>, _ fileMeta: Span<u32>) {
+        if !isVerify || errs == 0 {
+            return
+        }
+        var wBuf = Span<u8>(stack: 2048)
+        var wPos = Span<usize>(stack: 1)
+        WitnessReport.formatBatchWitnesses(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, &wBuf, &wPos)
+        let _w: bool = wPos[0] > 0 && PureFS.writeAll(2, wBuf, byteCount: wPos[0])
     }
 
     /// Runs `al doc --check [--auto] <files...>` validating all `[[Symbol]]` doc cross-references.

@@ -220,6 +220,7 @@ pub struct PureCli {
         PureCli.dispatchCheckOrVerify(subMode: isVerify ? 1 : 0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symCnt, &rep)
         if isVerify {
             rep[2] +%= TrustBoundary.checkProvenImports(fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
+            PurePkgCli.maybeEmitVerifyWitnesses(isVerify: true, errs: rep[2], fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta)
         }
         PureFS.printStr(isVerify ? "al-pure-verify: " : "al-pure-check: ")
         PureFS.printU32(fileCount as u32)
@@ -478,7 +479,7 @@ pub struct PureCli {
                 PureFS.printStr(pathPool[pOff..pathPool.count].ptr)
                 PureFS.printStr("\n")
             }
-        } else if !PureDerive.expandEligibleFiles(modeCode: modeCode, fileCount: nFiles, order, &srcPool, &srcMeta) {
+        } else if !PureDerive.expandEligibleFiles(modeCode: (modeCode == 8 && ((parsed[1] as u32) & 524_288) != 0) ? 108 : modeCode, fileCount: nFiles, order, &srcPool, &srcMeta) {
             let _jp2: u64 = PurePar.finishLlvmPreload(&preThread, preBuf)
             rc = 4
         } else {

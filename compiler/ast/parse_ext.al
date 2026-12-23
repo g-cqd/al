@@ -145,6 +145,26 @@ pub struct AstParseExt {
 
     /// Matches a single declaration modifier keyword, returning its bit flag (`0` if none).
     /// Note: `private` uses bit `8`; `local` uses bit `1024` so `local` declarations are never misclassified as `private`!
+    /// Skips an optional labeled subscript prefix (`keyPath:`) inside `[...]`.
+    pub static fun skipOptionalSubscriptLabel(_ tokens: Span<u64>, st: inout Span<u32>) {
+        if tokenKind(AstArena.cur(tokens, st)) == 25 && tokenKind(AstArena.peek(tokens, st, 1)) == 41 {
+            let _lbl: u32 = AstArena.bump(tokens, &st)
+            let _col: u32 = AstArena.bump(tokens, &st)
+        }
+    }
+
+    private static fun matchLongModifier(_ src: Span<u8>, _ cur: u64) -> u32 {
+        let len: usize = tokenLength(cur)
+        let off: usize = tokenOffset(cur)
+        if len == 10 && off +% 10 <= src.count && src[off] == 111 && src[off +% 9] == 101 {
+            return 128
+        }
+        if len == 11 && off +% 11 <= src.count && src[off] == 116 && src[off +% 10] == 108 {
+            return 2048
+        }
+        0
+    }
+
     pub static fun matchModifierFlag(_ src: Span<u8>, _ cur: u64) -> u32 {
         if tokenKind(cur) == 3 {
             return 1
@@ -167,12 +187,7 @@ pub struct AstParseExt {
         if AstArena.tokenIsWord(src, cur, 0x636E797361, len: 5) {
             return 64
         }
-        let len: usize = tokenLength(cur)
-        let off: usize = tokenOffset(cur)
-        if len == 10 && off +% 10 <= src.count && src[off] == 111 && src[off +% 9] == 101 {
-            return 128
-        }
-        0
+        AstParseExt.matchLongModifier(src, cur)
     }
 
     /// Skips a `spec { ... }` block, returning `128` if `div` and `256` if `no_alloc` appear inside `effects`.
