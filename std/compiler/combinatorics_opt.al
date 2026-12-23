@@ -10,6 +10,12 @@
 ///   proved bijective over all `65,536` `u16` inputs).
 /// - **V1 (`SegMonoid` + `maxSubarray4Way`):** Exact 4-tuple Tropical-Semiring `(tot, pre, suf, best)`
 ///   associative monoid breaking Kadane's serial dependency chain (`1.87x`, zero SIMD).
+///
+/// ```al
+/// var xs: Span<u64> = [42, 7, 99, 1, 50, 3, 8, 2]
+/// SortNet8.sort8(&xs)
+/// xs[0] == 1 && xs[7] == 99
+/// ```
 proven mod al.std.compiler.combinatorics_opt
 
 use al.std.compiler.algebra_opt

@@ -1,6 +1,15 @@
 /// `al.std.tools.pkg_lock` — Zero-allocation deterministic `al.lock` v1 lockfile serializer,
 /// parser, and SHA-256 pin-integrity verifier (`proven`, `no_alloc`, `no_recursion`),
 /// completing the `al pkg` lockfile engine alongside `pkg`, `pkg_manifest`, and `pkg_sbom`.
+///
+/// ```al
+/// let pool: Span<u8> = "al-json0123456789abcdef"
+/// var pkgs = Span<ResolvedPackage>(stack: 1)
+/// pkgs[0] = ResolvedPackage(nameStart: 0, nameLen: 7, version: SemVer(major: 1, minor: 0, patch: 0), shaStart: 7, shaLen: 16)
+/// var buf = Span<u8>(stack: 256)
+/// let n: usize = PkgLock.writeLockfile(pool, pkgs, pkgCount: 1, &buf)
+/// PkgLock.verifyIntegrity(buf, lockLen: n, pool, pkgs, expectedCount: 1) == LockVerifyStatus.ok
+/// ```
 proven mod al.std.tools.pkg_lock
 
 use al.std.encoding.config_lines

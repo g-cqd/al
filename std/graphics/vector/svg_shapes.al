@@ -1,5 +1,11 @@
 /// SVG basic shape contour emitters (`rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`)
 /// (`al.std.graphics.vector.svg_shapes`) feeding `VectorOutline`.
+///
+/// ```al
+/// let out = VectorOutline(maxPoints: 32, maxContours: 4, maxLayers: 2)
+/// SVGShapes.emitRect(out, SVGMatrix.identity(), x: 0.0, y: 0.0, w: 20.0, h: 10.0)
+/// out.contourCount() == 1 && out.pointCount() == 4
+/// ```
 proven mod al.std.graphics.vector.svg_shapes
 
 use al.std.graphics.vector.svg_math

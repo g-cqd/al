@@ -1,5 +1,17 @@
 /// Pure-`al` TrueType (`glyf`) quadratic Bézier outline decoder (`al.std.graphics.font.font_outline`) —
 /// primary type `TrueTypeOutline`.
+///
+/// ```al
+/// let ok: bool = do {
+///     let data: FontData = try FontCatalog.load(.system)
+///     let face: FontFace = try FontFace.parse(consume data)
+///     let sc = GlyphRasterScratch(maxPoints: 2048, maxEdges: 4096, maxWidth: 64)
+///     let n: u32 = unsafe { TrueTypeOutline.extractEdges(face, sc, glyphID: face.glyphIndex(65), scale: 0.02, ox: 4.0, oy: 48.0) }
+///     sc.release()
+///     n > 0
+/// } catch _ { Target.os != .macOS }
+/// ok
+/// ```
 proven mod al.std.graphics.font.font_outline
 
 use al.std.graphics.font.font

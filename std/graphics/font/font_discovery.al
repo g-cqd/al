@@ -1,5 +1,14 @@
 /// Pure-`al` system TrueType font discovery (`al.std.graphics.font.font_discovery`) —
 /// primary type `SystemFontIndex` (POSIX `opendir`/`readdir`/`openat` catalog grouped by Typeface family).
+///
+/// ```al
+/// if Target.os != .macOS { true } else {
+///     let idx = SystemFontIndex.scanMacOS()
+///     let n: u32 = idx.familyCount()
+///     idx.release()
+///     n > 0
+/// }
+/// ```
 proven mod al.std.graphics.font.font_discovery
 
 use al.std.graphics.font.font

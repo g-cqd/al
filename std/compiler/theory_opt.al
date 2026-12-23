@@ -10,6 +10,11 @@
 /// - **T3 (`testAsciiBitset`):** Information-theoretic 128-bit ASCII bitset predicate (`2.02x`).
 /// - **T1a/T7 & T6b (`canSynthesizeGf2Pmull`, `canSynthesizeVqtbl1q`):** `GF(2)` `PMULL` DFA
 ///   (`21.92x–29.22x`) & 16-byte `vqtbl1q_u8` Futamura LUT (`6.07x`, `55.6 GB/s`) with `CT-6` guards.
+///
+/// ```al
+/// let cap = Pow2Capacity(shift: 8)
+/// cap.value() == 256 && cap.wrapIndex(1000) == 232
+/// ```
 proven mod al.std.compiler.theory_opt
 
 /// Verified power-of-two capacity descriptor (`invariant` guarantees `cap >= 1 && (cap & (cap - 1)) == 0`).

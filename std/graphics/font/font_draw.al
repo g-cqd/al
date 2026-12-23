@@ -1,5 +1,11 @@
 /// Retina-snapped multi-slot TrueType text & glyph rendering helper (`al.std.graphics.font.font_draw`) —
 /// primary type `FontDraw`.
+///
+/// ```al
+/// var out = Span<u8>(stack: 12)
+/// let n: usize = FontDraw.formatCodePoint(0x0041, &out)
+/// n == 6 && out[0] == 'U' && out[5] == '1'
+/// ```
 proven mod al.std.graphics.font.font_draw
 
 use al.std.graphics.font.font_raster

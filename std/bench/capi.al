@@ -1,5 +1,10 @@
 /// Stable C-ABI facade for `std/bench` (`al_bench_*`), enabling C, Swift, Rust, Zig, and Python projects
 /// to embed `al`'s exact hardware telemetry, distribution-free bootstrap statistics, and paired A/B verdicts.
+///
+/// ```al
+/// var words = Span<u64>(stack: 10)
+/// al_bench_capture_counters(&words) == 1 && al_bench_blackhole_u64(42) == 42
+/// ```
 proven mod al.std.bench.capi
 
 use al.std.bench.clock

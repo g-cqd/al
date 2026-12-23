@@ -3,6 +3,15 @@
 /// Pre-allocated once per window/session (`linear struct UIScene`) and bump-reset in `O(1)` per frame
 /// (`0` heap allocations per frame). Uses strict pre-order parent-before-child ordering so layout,
 /// painting, and clip-aware Z-order hit-testing run iteratively in `O(N)` with zero recursion.
+///
+/// ```al
+/// let store = UIScene(capacity: 16, textCapacity: 64)
+/// let h: u64 = unsafe { store.headerAddress() }
+/// let idx: u32 = unsafe { UISceneStore.pushNode(h, kind: UINodeKind.vStack) }
+/// let ok: bool = idx == 0 && store.nodeCount() == 1
+/// store.release()
+/// ok
+/// ```
 proven mod al.std.ui.core.arena
 
 use al.std.graphics.font.font_raster

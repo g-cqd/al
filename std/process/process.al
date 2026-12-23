@@ -3,6 +3,18 @@
 /// - Deadlock-free simultaneous `poll(2)` draining of `stdout` + `stderr` with hard byte caps
 /// - Real process-group (`-pid`) timeout enforcement (`SIGTERM` -> grace -> `SIGKILL`)
 /// - Optional `stdin` payload feeding & clean `ProcessOutput` RAII linear struct
+///
+/// ```al
+/// let arg: Str = "ok"
+/// let args: Span<u64> = [arg as u64]
+/// let ok: bool = do {
+///     let res: ProcessOutput = try Process.run("/bin/echo", args: args)
+///     res.exit.succeeded && res.stdout() == "ok\n"
+/// } catch _ {
+///     false
+/// }
+/// ok
+/// ```
 proven mod al.std.process.process
 
 use al.std.bench.clock

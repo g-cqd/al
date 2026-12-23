@@ -1,5 +1,11 @@
 /// Retained declarative spring animation engine (`al.std.ui.motion.reactive`) —
 /// primary type `UIAnimator` (`0` per-frame heap allocations, C1-continuous velocity-preserving retargeting).
+///
+/// ```al
+/// let hist = UndoHistory(initial: 10)
+/// hist.record(20)
+/// hist.undo(fallback: 0) == 10 && hist.redo(fallback: 0) == 20
+/// ```
 proven mod al.std.ui.motion.reactive
 
 use al.std.graphics.render.render

@@ -1,4 +1,16 @@
 /// Dynamic on-demand Retina `R8` `FontAtlas` & persistent scratch glyph cache (`al.std.graphics.font.font_raster`).
+///
+/// ```al
+/// let ok: bool = do {
+///     let data: FontData = try FontCatalog.load(.system)
+///     let face: FontFace = try FontFace.parse(consume data)
+///     let atlas = FontAtlas(consume face, width: 128, height: 128)
+///     let g: BakedGlyph = atlas.glyph(codePoint: 65, pixelSize: 20)
+///     atlas.release()
+///     g.width > 0
+/// } catch _ { Target.os != .macOS }
+/// ok
+/// ```
 proven mod al.std.graphics.font.font_raster
 
 use al.std.graphics.font.font

@@ -5,6 +5,12 @@
 ///   BEFORE calling `al_cabi_*` so untrusted Swift/C callers can NEVER pass OOB values into
 ///   `proven mod` bounds-elided `al` code.
 /// - Emits `AlSecretBytes` initializer that explicitly wipes its temporary buffer (`memset_s`) on exit.
+///
+/// ```al
+/// var sw = Span<u8>(stack: 512)
+/// var swLen: Span<usize> = [0]
+/// BindgenEmitter.emitCheckedSwiftWrapper("safe_div".utf8, "a: Int64, b: Int64".utf8, "Int64".utf8, "b != 0".utf8, "a, b".utf8, &sw, &swLen) && swLen[0] > 40
+/// ```
 proven mod al.std.tools.bindgen
 
 /// Pure-`al` proof-carrying C/Swift bindgen wrapper emitter (`AL-SEC-37`).

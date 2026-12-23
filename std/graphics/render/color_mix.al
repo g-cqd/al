@@ -3,6 +3,13 @@
 /// `decreasing` hue interpolation with achromatic hue carry-forward + CSS Color 4 OKLCH gamut mapping,
 /// CSS Color 5 §2.2 percentage normalization, and CSS Color 4 §12.3 premultiplied alpha),
 /// providing full `AemiColor.ColorMix` parity (`proven`, `no_alloc`, `no_recursion`).
+///
+/// ```al
+/// let red = ColorRGB.rgb(1.0, 0.0, 0.0)
+/// let blue = ColorRGB.rgb(0.0, 0.0, 1.0)
+/// let m: MixedColor = ColorMix.mix(space: .srgb, first: red, p1: 50.0, second: blue, p2: 50.0)
+/// m.ok && FloatMath.abs(m.color.r - 0.5) < 0.01
+/// ```
 proven mod al.std.graphics.render.color_mix
 
 use al.std.graphics.render.oklab

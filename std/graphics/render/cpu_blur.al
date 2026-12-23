@@ -1,4 +1,8 @@
 /// Fast separable downsampled CPU box blur & material pre-shader (`al.std.graphics.render.cpu_blur`).
+///
+/// ```al
+/// CPUBlur.clampU8(-5.0) == 0 && CPUBlur.clampU8(128.0) == 128 && CPUBlur.clampU8(300.0) == 255
+/// ```
 proven mod al.std.graphics.render.cpu_blur
 
 use al.std.graphics.render.material

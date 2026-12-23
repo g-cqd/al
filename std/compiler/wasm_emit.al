@@ -3,6 +3,12 @@
 /// Emits canonical `.wasm` binary modules directly into caller-owned `Span<u8>` buffers with
 /// exact signed vs unsigned comparison and shift opcodes (`i64.lt_s`/`lt_u`, `i64.shr_s`/`shr_u`,
 /// `i32.shr_s`/`shr_u`, SIMD128 `0xFD` prefix) and fail-closed unknown-opcode rejection (closing `HIGH-07`).
+///
+/// ```al
+/// var buf = Span<u8>(stack: 8)
+/// var pos: Span<usize> = [0]
+/// WasmEmitter.emitSimd128(subOp: WasmOp.simdI32x4Add(), &buf, &pos) && buf[0] == 0xFD
+/// ```
 proven mod al.std.compiler.wasm_emit
 
 /// Canonical WebAssembly value types & MVP/SIMD128 opcode constants.

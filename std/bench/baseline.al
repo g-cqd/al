@@ -1,6 +1,12 @@
 /// JSON baseline persistence, parsing, and CI regression gating for `al-bench compare`.
 /// Parses JSONL records emitted by `BenchReport.formatJson` and evaluates percentage thresholds
 /// across wall time, retired instructions, heap allocations, and hardware energy.
+///
+/// ```al
+/// let j: Span<u8> = #"{"name":"k","iters":100,"time_ns_median":100.00,"time_ns_moe95":1.50,"instr_median":500.00,"allocs_per_op":0.00,"energy_nj_median":200.00,"peak_footprint_bytes":4096}"#
+/// let rec: BaselineRecord = BenchBaseline.parseRecord(j, len: j.count)
+/// rec.valid && rec.timeMedian == 100.0
+/// ```
 proven mod al.std.bench.baseline
 
 use al.std.bench.report

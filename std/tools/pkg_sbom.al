@@ -1,5 +1,13 @@
 /// `al.std.tools.pkg_sbom` — Zero-allocation CycloneDX 1.5 JSON SBOM & deterministic `al.lock`
 /// emitter (`proven`, `no_alloc`, `no_recursion`) over resolved package descriptors.
+///
+/// ```al
+/// let pool: Span<u8> = "al-jsondeadbeef"
+/// var pkgs = Span<ResolvedPackage>(stack: 1)
+/// pkgs[0] = ResolvedPackage(nameStart: 0, nameLen: 7, version: SemVer(major: 1, minor: 2, patch: 3), shaStart: 7, shaLen: 8)
+/// var out = Span<u8>(stack: 512)
+/// PackageSBOM.writeCycloneDX(pool, pkgs, pkgCount: 1, &out) > 100 && out[0] == '{'
+/// ```
 proven mod al.std.tools.pkg_sbom
 
 use al.std.tools.pkg

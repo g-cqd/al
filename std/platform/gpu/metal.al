@@ -1,4 +1,10 @@
 /// Apple Silicon Metal GPU compute geometry, 16 KiB page alignment, 1D/2D/GEMM dispatch (`Metal`), and deterministic CPU reference fallback (`CPUReferenceDevice`).
+///
+/// ```al
+/// let aligned: usize = Metal.alignPage(100)
+/// var cpu = CPUReferenceDevice()
+/// aligned == 16384 && Metal.simdWidth() == 32 && cpu.recordDispatch() == 1
+/// ```
 proven mod al.std.platform.gpu.metal
 
 use al.std.core.ops

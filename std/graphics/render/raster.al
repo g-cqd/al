@@ -1,5 +1,14 @@
 /// Deterministic headless CPU SDF rasterizer (`al.std.graphics.render.raster`) —
 /// primary type `Framebuffer` with FNV-1a snapshot hashing and fast circle/interior paths.
+///
+/// ```al
+/// let dl = DisplayList(capacity: 8)
+/// let fb = Framebuffer(width: 32, height: 32)
+/// dl.reset(width: 32.0, height: 32.0)
+/// let _ok: bool = dl.squircle(Rect(x: 4.0, y: 4.0, width: 24.0, height: 24.0), color: 0x0A84_FFFF, radius: 6.0)
+/// fb.clear(0x1C1C_1EFF)
+/// fb.draw(dl, damage: IntegerRect(x: 0, y: 0, width: 32, height: 32), scale: 1.0) > 0 && fb.get(16, 16) == 0x0A84_FFFF
+/// ```
 proven mod al.std.graphics.render.raster
 
 use al.std.graphics.render.glyph

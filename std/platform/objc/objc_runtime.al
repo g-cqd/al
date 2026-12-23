@@ -5,6 +5,11 @@
 /// live method arity + return + argument type-encoding verification (`method_getArgumentType`),
 /// leak-free local `AutoreleaseScope` isolation, obfuscated class/symbol lookup via `DecodedSecret`,
 /// and `effects unsafe` gating on all arbitrary-selector dispatch helpers.
+///
+/// ```al
+/// let e: u8 = unsafe { ObjCRuntime.firstEncodingByte("q24@0:8" as u64) }
+/// e == 'q'
+/// ```
 proven mod al.std.platform.objc.objc_runtime
 
 use al.std.crypto.obfuscation

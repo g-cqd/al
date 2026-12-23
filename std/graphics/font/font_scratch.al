@@ -1,5 +1,12 @@
 /// Reusable linear scratch arena for TrueType outline decoding & scanline rasterization
 /// (`al.std.graphics.font.font_scratch`) — primary type `GlyphRasterScratch`.
+///
+/// ```al
+/// let sc = GlyphRasterScratch(maxPoints: 10, maxEdges: 10, maxWidth: 8)
+/// let ok: bool = sc.maxPoints == 256 && sc.maxEdges == 512 && sc.maxWidth == 64
+/// sc.release()
+/// ok
+/// ```
 proven mod al.std.graphics.font.font_scratch
 
 use al.std.graphics.render.render

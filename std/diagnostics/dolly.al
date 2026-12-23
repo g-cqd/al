@@ -1,6 +1,13 @@
 /// `al.std.diagnostics.dolly` — Zero-allocation Type-1 (exact), Type-2 (renamed-identifier), and
 /// Type-3 (structural Jaccard similarity) code clone detector (`proven`, `no_alloc`, `no_recursion`),
 /// providing `dolly` parity over tokenized source streams.
+///
+/// ```al
+/// let kinds: Span<u8> = [1, 2, 3, 4, 1, 2, 3, 4]
+/// let hashes: Span<u64> = [10, 20, 30, 40, 10, 20, 30, 40]
+/// var out = Span<CloneFinding>(stack: 4)
+/// CloneDetector.detect(kinds, hashes, tokenCount: 8, windowLen: 4, minSimilarityBps: 7_500, &out) >= 1
+/// ```
 proven mod al.std.diagnostics.dolly
 
 /// Clone class discriminator matching Bellon / `dolly` taxonomy.

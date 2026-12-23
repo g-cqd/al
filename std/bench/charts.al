@@ -1,4 +1,10 @@
 /// Markdown table & `oha`-style ASCII HDR latency distribution bar-chart renderers for `std/bench`.
+///
+/// ```al
+/// var md = Span<u8>(capacity: 256)
+/// let pos: usize = BenchCharts.writeMarkdownHeader(&md, pos: 0)
+/// pos > 40 && md[0] == '|'
+/// ```
 proven mod al.std.bench.charts
 
 use al.std.bench.hdr_histogram

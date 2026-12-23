@@ -1,6 +1,14 @@
 /// Native macOS Window Backdrop & Hardware WindowServer Blur Host (`al.std.ui.window.window_backdrop`) —
 /// built on `al.std.platform.objc.objc_runtime` (`Abysm`-grade image-verified class lookup, signature-verified
 /// macOS 26 `NSGlassEffectView` setters, and linear `AutoreleaseScope`).
+///
+/// ```al
+/// let host = WindowBackdropHost()
+/// unsafe { host.apply(WindowStyle.opaque(rgba: 0x1122_33FF), nsWindow: 0) }
+/// let ok: bool = host.slots != 0
+/// host.release()
+/// ok
+/// ```
 proven mod al.std.ui.window.window_backdrop
 
 use al.std.graphics.render.render

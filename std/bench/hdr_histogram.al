@@ -1,5 +1,13 @@
 /// High-Dynamic-Range (HDR) log-linear latency histogram with `8` sub-buckets per power-of-two octave (`512` buckets)
 /// and `oha`-style coordinated-omission correction for tail-latency and HTTP/RPC load benchmarking.
+///
+/// ```al
+/// var buckets = Span<u64>(capacity: 512)
+/// var meta = Span<u64>(stack: 4)
+/// HdrHistogram.reset(&buckets, &meta)
+/// for i in 1..101 { HdrHistogram.record(&buckets, &meta, value: i as u64) }
+/// HdrHistogram.percentile(buckets, meta, basisPoints: 5000) >= 50
+/// ```
 proven mod al.std.bench.hdr_histogram
 
 /// Zero-allocation log-linear HDR histogram covering `[0, 2^60)` with `<= 12.5%` relative bucket width.

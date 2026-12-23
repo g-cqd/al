@@ -3,6 +3,12 @@
 /// Wraps POSIX `argc`/`argv` into Swift-idiomatic [[Substring]] views with zero `unsafe` in caller code,
 /// supporting `--flag`, `-f`, `--opt=value`, `--opt value`, `--` end-of-options passthrough, typed
 /// `u64`/`i64` option decoding, and Levenshtein typo suggestions (`Did you mean '--rounds'?`).
+///
+/// ```al
+/// var argv: Span<u64> = ["al" as u64, "build" as u64, "--release" as u64]
+/// var cur = ArgCursor(argc: 3, argv: argv.ptr, startIndex: 1)
+/// cur.programName == "al" && cur.next() == "build" && cur.matchFlag("--release", short: "") && cur.isAtEnd
+/// ```
 proven mod al.std.cli.args
 
 use al.std.io.stdio
@@ -37,7 +43,7 @@ pub struct ArgCursor: Sendable {
     /// Program invocation path (`argv[0]`) as a [[Substring]].
     pub var programName: Substring {
         if self.argc > 0 && self.argvAddr != 0 {
-            let raw: Str = unsafe { UnsafeRawBuffer.argvAt(UnsafeRawBuffer.u64ToPointer(self.argvAddr), at: 0) }
+            let raw: Str = unsafe { UnsafeRawBuffer.argvAt(self.argvAddr as Str, at: 0) }
             return Substring.fromCString(raw)
         }
         Substring.empty
@@ -52,7 +58,7 @@ pub struct ArgCursor: Sendable {
     /// Returns the raw C string at `at` (for POSIX FFI calls like `open`/`posix_spawn` needing NUL termination).
     pub fun rawAt(_ at: i32) -> Str {
         if at >= 0 && at < self.argc && self.argvAddr != 0 {
-            return unsafe { UnsafeRawBuffer.argvAt(UnsafeRawBuffer.u64ToPointer(self.argvAddr), at: at as u64) }
+            return unsafe { UnsafeRawBuffer.argvAt(self.argvAddr as Str, at: at as u64) }
         }
         ""
     }
@@ -60,7 +66,7 @@ pub struct ArgCursor: Sendable {
     /// Returns `argv[at]` as a safe [[Substring]] (`.empty` if out of bounds).
     pub fun at(_ at: i32) -> Substring {
         if at >= 0 && at < self.argc && self.argvAddr != 0 {
-            let raw: Str = unsafe { UnsafeRawBuffer.argvAt(UnsafeRawBuffer.u64ToPointer(self.argvAddr), at: at as u64) }
+            let raw: Str = unsafe { UnsafeRawBuffer.argvAt(self.argvAddr as Str, at: at as u64) }
             return Substring.fromCString(raw)
         }
         Substring.empty

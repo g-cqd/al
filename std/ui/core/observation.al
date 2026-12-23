@@ -3,6 +3,13 @@
 /// Tracks per-property reads and mutations using single-cycle 64-bit bitmasks (`u64`, up to 64 tracked
 /// properties per `@derive(Observable)` model) and bridges directly into `DirtyLayoutCache` so ONLY views
 /// that actually read a mutated property are invalidated.
+///
+/// ```al
+/// var reg = ObservationRegistrar()
+/// reg.beginTracking()
+/// reg.access(fieldMask: 1)
+/// reg.endTracking() == 1
+/// ```
 proven mod al.std.ui.core.observation
 
 use al.std.core.ops

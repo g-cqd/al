@@ -2,6 +2,12 @@
 ///
 /// Emits structured JSON symbol graphs and XSS-safe HTML-escaped documentation entries into
 /// caller-owned `Span<u8>` buffers with zero dynamic heap allocation.
+///
+/// ```al
+/// var out = Span<u8>(stack: 256)
+/// var pos: Span<usize> = [0]
+/// DocEmitter.emitJsonSymbol("fun".utf8, "add".utf8, "adds two ints".utf8, &out, &pos) && out[0] == '{'
+/// ```
 proven mod al.std.tools.doc
 
 /// Pure-`al` documentation symbol-graph & HTML/JSON emitter.

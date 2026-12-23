@@ -1,5 +1,10 @@
 /// Hardware & OS resource counters for scientific benchmarking: retired instructions, CPU cycles (IPC),
 /// user/system CPU time, physical memory footprint, peak RSS, context switches, page faults, and hardware energy.
+///
+/// ```al
+/// let snap: ResourceSnapshot = HardwareCounters.capture()
+/// snap.valid && snap.wallNs > 0
+/// ```
 proven mod al.std.bench.counters
 
 use al.std.bench.clock

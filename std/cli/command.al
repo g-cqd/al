@@ -1,5 +1,11 @@
 /// Declarative command metadata, auto-formatted `--help` rendering, and shell completion generator
 /// (`zsh` / `bash` / `fish`), inspired by Apple's `swift-argument-parser` `CommandConfiguration`.
+///
+/// ```al
+/// let cfg = CommandConfiguration(commandName: "al", abstract: "Verified compiler", version: "1.0.0", usage: "al <cmd>")
+/// var zsh = Span<u8>(capacity: 256)
+/// cfg.commandName == "al" && CommandHelp.formatZshCompletion(&zsh, commandName: "al", subcommands: "build test") > 40
+/// ```
 proven mod al.std.cli.command
 
 use al.std.io.stdio

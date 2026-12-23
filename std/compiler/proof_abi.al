@@ -5,6 +5,12 @@
 /// - `planStructAbi`: compact exact-size register struct ABI (`<= 32 B` `fastcc` vs C ABI vs `sret`).
 /// - `planThrowsAbi`: zero-global thread-safe register `throws(E)` ABI (`{ i64, i64 }` / `{ i64, i64, i64 }`).
 /// - `planColdPreserveMost`: `preserve_most` cold outlining gate (`arm64`/`x64` only, never `wasm32`/`native fun`).
+///
+/// ```al
+/// let offs: Span<u64> = [0, 14, 15, 16, 22]
+/// let plan: HighWaterBoundsPlan = ProofAbi.coalesceHighWaterBounds(offs, count: 5, lenLo: 23, hasMutatingCall: false, isSecretOrCt: false)
+/// plan.canCoalesce && plan.checksEliminated == 5
+/// ```
 proven mod al.std.compiler.proof_abi
 
 /// Target architecture codes for Study 31 ABI & calling-convention planning.

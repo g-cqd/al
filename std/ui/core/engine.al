@@ -2,6 +2,10 @@
 ///
 /// Bottom-up measure (`nodeCount - 1 ... 0`) and top-down place & clip (`0 ..< nodeCount`),
 /// strictly linear time, zero heap allocations, zero recursion.
+///
+/// ```al
+/// UISceneLayout.clampExtent(-5.0) == 0.0 && UISceneLayout.clampExtent(42.0) == 42.0
+/// ```
 proven mod al.std.ui.core.engine
 
 use al.std.graphics.font.font_raster

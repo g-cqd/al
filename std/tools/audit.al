@@ -2,6 +2,13 @@
 ///
 /// Re-checks `al-audit` proof bundles without trusting the compiler: computes SHA-256 over the
 /// serialized proof payload via `al.std.crypto.sha256` and verifies LRAT certificates via `al.std.formal.lrat`.
+///
+/// ```al
+/// let payload: Span<u8> = "al-bundle".utf8
+/// var digest = Span<u8>(stack: 32)
+/// SHA256.hash(payload, len: payload.count, &digest)
+/// AuditBundle.verifyPayloadDigest(payload, digest)
+/// ```
 proven mod al.std.tools.audit
 
 use al.std.crypto.sha256

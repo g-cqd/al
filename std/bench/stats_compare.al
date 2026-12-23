@@ -1,4 +1,11 @@
 /// Paired A/B bootstrap comparison and regression verdict engine (`candidate / baseline`) with 95%/99% CIs.
+///
+/// ```al
+/// let base: Span<f64> = [100.0, 102.0, 99.0, 101.0, 100.5, 98.5, 101.5]
+/// let fast: Span<f64> = [50.0, 51.0, 49.5, 50.5, 50.2, 49.3, 50.7]
+/// let cmp: PairedComparison = BenchCompare.comparePaired(baseline: base, candidate: fast, count: 7, bootstrapResamples: 200, seed: 7)
+/// cmp.verdict == .faster && cmp.speedup > 1.9
+/// ```
 proven mod al.std.bench.stats_compare
 
 use al.std.bench.stats

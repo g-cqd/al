@@ -2,6 +2,12 @@
 ///
 /// Built on `al.std.platform.objc.objc_object` (`ObjCObject`) with strict `[event window] == nsWindow` and
 /// half-open content-bounds filtering so out-of-window hover/clicks/scrolls never leak into UI.
+///
+/// ```al
+/// var scratch = Span<u64>(stack: 16)
+/// let ev: UIEvent = unsafe { AppKitEvents.translate(event: 0, nsWindow: 0, nsType: 99, scratch: scratch.rawPtr, size: Size(width: 400.0, height: 300.0)) }
+/// ev.kind == EventKind.none
+/// ```
 proven mod al.std.ui.window.appkit_events
 
 use al.std.math.geometry

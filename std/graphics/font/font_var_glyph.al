@@ -1,5 +1,14 @@
 /// Pure-`al` OpenType `gvar` glyph variation decoder with full OpenType IUP emitting directly
 /// into `VectorOutline` (`al.std.graphics.font.font_var_glyph`).
+///
+/// ```al
+/// let ok: bool = do {
+///     let data: FontData = try FontCatalog.load(.system)
+///     let face: FontFace = try FontFace.parse(consume data)
+///     FontVariation.findAxisIndex(face, tag: VarAxisTag.wght) >= 0
+/// } catch _ { Target.os != .macOS }
+/// ok
+/// ```
 proven mod al.std.graphics.font.font_var_glyph
 
 use al.std.graphics.font.font

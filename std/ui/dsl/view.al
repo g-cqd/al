@@ -3,6 +3,17 @@
 /// `View` is an 8-byte generational handle (`index` + `generation`) into the active `UIScene` arena.
 /// Modifiers clamp and sanitize hostile floats (`NaN`/`±Inf`/negatives) and remain safe no-ops on
 /// stale or overflow handles.
+///
+/// ```al
+/// let scene = UIScene(capacity: 8, textCapacity: 64)
+/// let h: u64 = unsafe { scene.headerAddress() }
+/// let prev: u64 = unsafe { UISceneStore.swapActiveHeader(h) }
+/// let idx: u32 = unsafe { UISceneStore.pushNode(h, kind: UINodeKind.card) }
+/// let gen: u32 = unsafe { (h as *u64)[9] as u32 }
+/// let v = View(index: idx, generation: gen).padding(12.0).opacity(0.75)
+/// let _restore: u64 = unsafe { UISceneStore.swapActiveHeader(prev) }
+/// v.index == idx && unsafe { UISceneStore.loadF32(h, idx, UIColumn.padH) } == 12.0
+/// ```
 proven mod al.std.ui.dsl.view
 
 use al.std.graphics.render.material

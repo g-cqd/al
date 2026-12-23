@@ -3,6 +3,12 @@
 /// Unifies macOS Metal GPU, 100% Pure-CPU (`CPUWindow`), hardware WindowServer materials
 /// (`WindowStyle.liquidGlass`, `.material`, `.translucentColor`), and Linux Wayland/Vulkan capabilities
 /// behind one zero-boilerplate declarative `WindowSpec`.
+///
+/// ```al
+/// let desk = WindowSpec.desktop()
+/// let glass = WindowSpec.liquidGlass(clear: true)
+/// desk.backend == RenderBackend.metalGPU && !glass.windowStyle.isOpaque()
+/// ```
 proven mod al.std.ui.window.platform
 
 use al.std.graphics.font.font_io

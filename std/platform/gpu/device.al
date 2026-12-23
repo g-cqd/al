@@ -1,4 +1,16 @@
 /// Typed linear Apple Silicon Metal GPU primitives (`MetalDevice`, `MetalQueue`, `MetalPipeline`, `MetalBuffer`, `MetalEncoder`) with `throws(MetalError)`.
+///
+/// ```al
+/// let ok: bool = do {
+///     let dev: MetalDevice = try MetalDevice.systemDefault()
+///     let buf: MetalBuffer = try dev.newSharedBuffer(bytes: 4096)
+///     buf.writeU32(at: 0, 42)
+///     buf.readU32(at: 0) == 42
+/// } catch _ {
+///     false
+/// }
+/// ok
+/// ```
 proven mod al.std.platform.gpu.device
 
 use al.std.core.ops

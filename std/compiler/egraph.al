@@ -3,6 +3,17 @@
 /// Represents canonical e-nodes in flat caller-owned arenas (`nodes: Span<u64>`, `uf: Span<u32>`)
 /// with path-compressing union-find, algebraic rewrite rules (`x+0=x`, `x*1=x`, `x*0=0`, `x-x=0`,
 /// `x^x=0`, `x*2=x<<1`, constant folding), and cost-based extraction.
+///
+/// ```al
+/// var nodes = Span<u64>(stack: 128)
+/// var uf = Span<u32>(stack: 32)
+/// var meta: Span<u32> = [0, 0]
+/// let x: u32 = EGraph.addNode(op: EOp.symVar(), lhs: 0, rhs: 0, &nodes, &uf, &meta)
+/// let c2: u32 = EGraph.addNode(op: EOp.constVal(), lhs: 2, rhs: 0, &nodes, &uf, &meta)
+/// let m: u32 = EGraph.addNode(op: EOp.mul(), lhs: x as u64, rhs: c2 as u64, &nodes, &uf, &meta)
+/// let _n: usize = EGraph.saturate(maxIters: 4, &nodes, &uf, &meta)
+/// EGraph.bestNodeCost(m, nodes, nCnt: meta[0] as usize, &uf) == 2
+/// ```
 proven mod al.std.compiler.egraph
 
 /// E-node opcode constants for pure-`al` equality saturation.

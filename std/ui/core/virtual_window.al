@@ -3,6 +3,11 @@
 /// Maps any scroll offset over up to 1,000,000,000 uniform-extent rows into a bounded visible
 /// half-open range `[first, end)` with configurable overscan, power-of-two pool slot recycling,
 /// and overflow-safe scroll clamping — keeping live UI nodes strictly `O(viewport)`.
+///
+/// ```al
+/// let r: VisibleRange = VirtualWindow.visibleRangePoints(scrollOffset: 440.0, viewportHeight: 800.0, rowHeight: 44.0, itemCount: 1_000, overscan: 2)
+/// r.first == 8 && r.end > r.first
+/// ```
 proven mod al.std.ui.core.virtual_window
 
 use al.std.math.float_math

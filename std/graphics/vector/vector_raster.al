@@ -1,5 +1,12 @@
 /// Quadratic + Cubic Bézier flattener, `DrawOn` centerline trimmer, and even-odd/non-zero
 /// `VectorOutline` scanline bridge (`al.std.graphics.vector.vector_raster`) into `GlyphRasterScratch`.
+///
+/// ```al
+/// let sc = GlyphRasterScratch()
+/// let n: u32 = unsafe { VectorFlattener.flattenCubic(sc, edgeCount: 0, x0: 0.0, y0: 0.0, x1: 3.0, y1: 10.0, x2: 7.0, y2: 10.0, x3: 10.0, y3: 0.0) }
+/// sc.release()
+/// n > 0
+/// ```
 proven mod al.std.graphics.vector.vector_raster
 
 use al.std.graphics.font.font_contour

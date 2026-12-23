@@ -2,6 +2,13 @@
 /// emitter (`proven`, `no_alloc`, `no_recursion`) translating `al` ABI function signatures
 /// (`u8..u64`, `i8..i64`, `f32`, `f64`, `bool`, `Span<u8>`, `void`) into exact C11 prototypes
 /// and `@_silgen_name` Swift 6 bindings (Priority #2 `al bindgen` foundation).
+///
+/// ```al
+/// let name: Span<u8> = "al_hash"
+/// let params: Span<u8> = [BindgenType.u64Ty]
+/// var out = Span<u8>(stack: 128)
+/// BindgenEmitter.emitCPrototype(name, nameLen: name.count, retType: BindgenType.u32Ty, params, paramCount: 1, &out) > 20
+/// ```
 proven mod al.std.tools.bindgen_emit
 
 /// Canonical ABI primitive type codes supported by `BindgenEmitter`.

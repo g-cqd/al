@@ -8,6 +8,12 @@
 /// - `PrimaryButton`, `SecondaryButton`, `DestructiveButton`, `TabButton`
 /// - `Toggle`, `ProgressBar`, `StepperRow`, `SliderBar`
 /// - `Section`, `Sheet` (deterministic Z-ordered modal overlay)
+///
+/// ```al
+/// var buf = Span<u8>(stack: 32)
+/// let n: usize = ComponentFormat.signed64(-42, out: &buf)
+/// n == 3 && buf[0] == '-' && buf[1] == '4' && buf[2] == '2'
+/// ```
 proven mod al.std.ui.controls.components
 
 use al.std.graphics.render.render

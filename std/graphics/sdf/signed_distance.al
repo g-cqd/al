@@ -1,5 +1,9 @@
 /// Analytic signed distance coverage & integer source-over color blending (`al.std.graphics.sdf.signed_distance`) —
 /// primary type `SignedDistance`.
+///
+/// ```al
+/// SignedDistance.roundedBox(0.0, 0.0, 20.0, 10.0, 4.0) < 0.0 && SignedDistance.roundedBox(30.0, 0.0, 20.0, 10.0, 4.0) > 0.0
+/// ```
 proven mod al.std.graphics.sdf.signed_distance
 
 use al.std.graphics.sdf.sdf

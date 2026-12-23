@@ -1,5 +1,13 @@
 /// Exact allocation telemetry (`AllocTracker`) with small/large size-class accounting, leak detection,
 /// and optional runtime `jemalloc` `mallctl` probing (inspired by `ordo-one/package-benchmark`).
+///
+/// ```al
+/// var tracker = AllocTracker()
+/// let s0: AllocSnapshot = tracker.snapshot()
+/// tracker.recordAlloc(bytes: 256)
+/// let d: AllocDelta = AllocTracker.delta(from: s0, to: tracker.snapshot())
+/// d.allocCount == 1 && d.bytesAllocated == 256
+/// ```
 proven mod al.std.bench.alloc_tracker
 
 native fun dlsym(_ handle: u64, _ symbol: u64) -> u64

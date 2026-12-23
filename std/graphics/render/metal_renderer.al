@@ -3,6 +3,12 @@
 ///
 /// Built on `al.std.platform.objc.objc_runtime` (`ObjCObject`, `ObjCClass`, image-verified framework lookups)
 /// with zero direct `ObjC.*` calls.
+///
+/// ```al
+/// let t0: f64 = MetalUIRenderer.uptimeSeconds()
+/// let sc: f64 = unsafe { MetalUIRenderer.clampedScale(nsWindow: 0) }
+/// t0 > 0.0 && sc >= 1.0 && sc <= 4.0
+/// ```
 proven mod al.std.graphics.render.metal_renderer
 
 use al.std.graphics.render.glyph

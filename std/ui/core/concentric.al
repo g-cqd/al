@@ -1,6 +1,12 @@
 /// Apple iOS 26 / macOS 26 Concentric Corner Geometry (`al.std.ui.core.concentric`) —
 /// L1-cache-resident, zero-per-frame-allocation concentric corner propagation across BOTH
 /// hierarchical view descendants AND distinct spatial layers (`ZStack`, overlays, sheets, tracks).
+///
+/// ```al
+/// let field = ConcentricField(capacity: 16)
+/// let winSlot: u32 = field.publishUniform(frame: Rect(x: 0.0, y: 0.0, width: 400.0, height: 300.0), radius: 20.0, layer: 0)
+/// field.resolveUniform(inner: Rect(x: 8.0, y: 8.0, width: 200.0, height: 150.0), layer: 1, parentSlot: winSlot, minRadius: 2.0) == 12.0
+/// ```
 proven mod al.std.ui.core.concentric
 
 use al.std.graphics.render.render

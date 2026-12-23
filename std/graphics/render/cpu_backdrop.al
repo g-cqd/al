@@ -1,6 +1,13 @@
 /// Ultra-Fast 100% Pure-CPU Optical Material & TrueType Glyph Rasterizer (`al.std.graphics.render.cpu_backdrop`) —
 /// 3-zone spatial fast-path (scanline-hoisted fixed-point bilinear interior with zero SDF/float clamps,
 /// analytical straight-edge rim normals, and single-eval Apple Continuous corner SDF with radial normal).
+///
+/// ```al
+/// let fb = Framebuffer(width: 32, height: 32)
+/// fb.clear(0x2040_80FF)
+/// CPUMaterialRenderer.paintMaterialSurface(fb, rect: Rect(x: 4.0, y: 4.0, width: 24.0, height: 24.0), cornerRadius: 6.0, material: SurfaceMaterial.clearGlass(), scale: 1.0)
+/// fb.get(1, 1) == 0x2040_80FF
+/// ```
 proven mod al.std.graphics.render.cpu_backdrop
 
 use al.std.graphics.font.font_raster

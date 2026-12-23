@@ -3,6 +3,12 @@
 /// Header slots `35..41` (bytes `140..167` of `UIScene`'s 24-slot `u64` header) carry per-frame
 /// focus, pending keystroke, and scroll-wheel targets without per-frame heap allocations or
 /// imperative user wiring.
+///
+/// ```al
+/// let scene = UIScene(capacity: 16)
+/// UISceneInput.setFocused(scene, id: 77)
+/// UISceneInput.focusedID(scene) == 77 && (UISceneInput.modulateAlpha(0xFF80_40FF, opacity: 0.5) & 0xFF) == 128
+/// ```
 proven mod al.std.ui.core.interaction
 
 use al.std.math.float_math

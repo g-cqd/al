@@ -1,5 +1,12 @@
 /// Adaptive quadratic Bézier contour flattener (`al.std.graphics.font.font_contour`) —
 /// primary type `ContourFlattener`.
+///
+/// ```al
+/// let sc = GlyphRasterScratch(maxPoints: 256, maxEdges: 512, maxWidth: 64)
+/// let c: u32 = unsafe { ContourFlattener.pushEdge(sc, count: 0, x0: 0.0, y0: 0.0, x1: 10.0, y1: 10.0) }
+/// sc.release()
+/// c == 1
+/// ```
 proven mod al.std.graphics.font.font_contour
 
 use al.std.graphics.font.font_scratch

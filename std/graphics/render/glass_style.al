@@ -1,5 +1,10 @@
 /// Optical Glass & Backdrop Blur Equations (`al.std.graphics.render.glass_style`) —
 /// primary type `ClearGlassStyle` plus support type `BlurRecipe`.
+///
+/// ```al
+/// let clear: ClearGlassStyle = .clear
+/// clear.rimPull(depth: 0.0) == clear.rimDepth && clear.rimPull(depth: clear.rimHeight) == 0.0
+/// ```
 proven mod al.std.graphics.render.glass_style
 
 use al.std.math.float_math

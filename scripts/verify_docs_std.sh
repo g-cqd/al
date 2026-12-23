@@ -14,14 +14,25 @@ if [ "$OS" = "Darwin" ] && [ "$ARCH" = "arm64" ]; then
 fi
 
 # Explicit host-excluded modules on Linux x86-64:
-# - macOS ObjC/Metal/CGS/Darwin locks: metal_ml, render_backend, menu_dsl, sf_symbols, sync, task
-# - ARMv8 SHA2/AES intrinsics: sha256, hmac, hkdf, aes_gcm
-# - Linux ORC JIT missing libgcc __divti3: wide_int
+# - macOS ObjC/Metal/AppKit/CoreGraphics/CGS/Darwin locks:
+#   std/ml/metal_ml.al, std/platform/gpu/*, std/platform/objc/*,
+#   std/graphics/render/metal_renderer.al, std/graphics/vector/sf_symbols.al,
+#   std/ui/window/*, std/ui/core/surface.al,
+#   std/ui/dsl/{app,app_loop,environment,kit_bridge,menu_dsl,scene_dsl}.al,
+#   std/concurrency/{sync,task}.al
+# - ARMv8 SHA2/AES intrinsics: std/crypto/{sha256,hmac,hkdf,aes_gcm}.al, std/tools/audit.al
+# - Linux ORC JIT missing libgcc __divti3: std/math/wide_int.al
 is_host_excluded() {
     case "$1" in
-        std/ml/metal_ml.al|std/ui/window/render_backend.al|std/ui/dsl/menu_dsl.al|\
-        std/graphics/vector/sf_symbols.al|std/concurrency/sync.al|std/concurrency/task.al|\
+        std/ml/metal_ml.al|\
+        std/platform/gpu/*|std/platform/objc/*|\
+        std/graphics/render/metal_renderer.al|std/graphics/vector/sf_symbols.al|\
+        std/ui/window/*|std/ui/core/surface.al|\
+        std/ui/dsl/app.al|std/ui/dsl/app_loop.al|std/ui/dsl/environment.al|\
+        std/ui/dsl/kit_bridge.al|std/ui/dsl/menu_dsl.al|std/ui/dsl/scene_dsl.al|\
+        std/concurrency/sync.al|std/concurrency/task.al|\
         std/crypto/sha256.al|std/crypto/hmac.al|std/crypto/hkdf.al|std/crypto/aes_gcm.al|\
+        std/tools/audit.al|\
         std/math/wide_int.al)
             return 0 ;;
         *)

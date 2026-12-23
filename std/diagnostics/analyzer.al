@@ -1,5 +1,14 @@
 /// Pure-`al` static-analysis CLI bridge (`std/diagnostics/analyzer.al`) unifying `al dead`, `al clones`,
 /// `al dead-stores`, and `al lint` into structured SARIF 2.1.0 / text reports via [[SarifRenderer]].
+///
+/// ```al
+/// var strBuf = Span<u8>(stack: 256)
+/// var strPos: Span<usize> = [0]
+/// var meta = Span<u32>(stack: 20)
+/// var cnt: Span<usize> = [0]
+/// let ok: bool = AnalyzerReport.pushFinding(severity: FindingSeverity.warning(), line: 10, col: 1, suppressed: false, "dead_store".utf8, "a.al".utf8, "unused".utf8, &strBuf, &strPos, &meta, &cnt)
+/// ok && AnalyzerReport.countActive(meta, count: cnt[0], minSeverity: FindingSeverity.warning()) == 1
+/// ```
 proven mod al.std.diagnostics.analyzer
 
 use al.std.diagnostics.sarif

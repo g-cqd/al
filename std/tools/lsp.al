@@ -6,6 +6,12 @@
 ///   line-number shifts (inserting 1 blank line at line 1 causes `0` cache invalidations).
 /// - Spec-Boundary Early-Cutoff (`needsReverify`): body edits with unchanged `(H_iface)` only
 ///   re-verify the edited function (`O(1)`), while spec/interface edits propagate to callers.
+///
+/// ```al
+/// let h1: u64 = LspEngine.hashSpanFree("fun add(a: i64) -> i64 { a +% 1 }".utf8)
+/// let h2: u64 = LspEngine.hashSpanFree("\n  fun add(a: i64) -> i64 {\n a +% 1\n}".utf8)
+/// h1 == h2
+/// ```
 proven mod al.std.tools.lsp
 
 /// Pure-`al` LSP JSON-RPC 2.0 wire framing & Spec-Boundary Early-Cutoff query engine.

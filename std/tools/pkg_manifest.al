@@ -1,6 +1,12 @@
 /// `al.std.tools.pkg_manifest` — Zero-allocation `al.toml` package manifest parser, SemVer
 /// parser/constraint matcher (`^`, `~`, `=`, `>=`), dependency DAG cycle detector (Kahn
 /// topological order), and deterministic `al.lock` serializer (`proven`, `no_alloc`, `no_recursion`).
+///
+/// ```al
+/// let toml: Span<u8> = "[package]\nname = \"app\"\nversion = \"1.2.3\"\n"
+/// let s: PackageManifestSummary = PkgManifest.parseSummary(toml, length: toml.count)
+/// s.valid && s.version.major == 1 && s.version.minor == 2
+/// ```
 proven mod al.std.tools.pkg_manifest
 
 use al.std.encoding.config_lines

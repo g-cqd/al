@@ -1,6 +1,13 @@
 /// Unified flat SoA layered vector outline model (`al.std.graphics.vector.vector_outline`) shared by all three
 /// symbol sources — OpenType Variable Fonts (`font_var`), SVG (`svg`), and Darwin SF Symbols
 /// (`sf_symbols`) — as the zero-allocation interface for symbol- and shape-aware transitions.
+///
+/// ```al
+/// let out = VectorOutline(maxPoints: 16, maxContours: 4, maxLayers: 2, sourceKind: VectorSourceKind.svg)
+/// let _p0: u32 = out.pushPoint(x: 0.0, y: 0.0, tag: VectorPointTag.onCurve)
+/// let _p1: u32 = out.pushPoint(x: 10.0, y: 10.0, tag: VectorPointTag.onCurve)
+/// out.pointCount() == 2
+/// ```
 proven mod al.std.graphics.vector.vector_outline
 
 use al.std.graphics.render.render

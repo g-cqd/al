@@ -4,6 +4,13 @@
 /// raw `ObjC.*` calls. Presents a pure-`al` CPU `Framebuffer` directly to a native macOS `NSWindow`
 /// via CoreGraphics `CGBitmapContextCreateImage` -> `CALayer.setContents:` with hardware WindowServer
 /// materials (`NSVisualEffectView`, macOS 26 `NSGlassEffectView`, and `CGSSetWindowBackgroundBlurRadius`).
+///
+/// ```al
+/// let inv: CPUWindow = CPUWindow.invalidHandle()
+/// let open: bool = inv.isOpen()
+/// inv.close()
+/// !open
+/// ```
 proven mod al.std.ui.window.cpu_window
 
 use al.std.graphics.render.metal_renderer

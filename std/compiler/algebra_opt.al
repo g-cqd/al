@@ -12,6 +12,11 @@
 /// - **U5 (`HenselDivisor` + `isDivisible`):** Exact 2-adic Hensel-lifted inverse divisibility
 ///   test for ANY runtime `d >= 1` (odd or even: `ror64(x * d_odd^-1, ctz(d)) <= u64.max / d`,
 ///   `1.82x` over runtime hardware `udiv`, zero divisions per element).
+///
+/// ```al
+/// let deltas: Span<i32> = [30, -80, 40, 120, -10, 75, -35, 90]
+/// AlgebraOpt.evalClampedScalar(deltas, len: 8, init: 20, cap: 100) == AlgebraOpt.evalClamped4Way(deltas, len: 8, init: 20, cap: 100)
+/// ```
 proven mod al.std.compiler.algebra_opt
 
 /// Exact associative 3-tuple clamped-addition map `f(x) = clamp(x + add, lo, hi)` on `[0, cap]` (`U1`).

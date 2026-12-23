@@ -1,5 +1,11 @@
 /// Cross-frame structural & explicit view identity and zero-allocation double-buffered
 /// geometry snapshots (`al.std.ui.motion.transition_identity`) — primary type `TransitionStore`.
+///
+/// ```al
+/// let sA = TransitionID.structural(parent: 0, childIndex: 0, tag: 11)
+/// let sB = TransitionID.structural(parent: 0, childIndex: 1, tag: 11)
+/// sA.raw != sB.raw && TransitionID.none().raw == 0
+/// ```
 proven mod al.std.ui.motion.transition_identity
 
 use al.std.graphics.render.render

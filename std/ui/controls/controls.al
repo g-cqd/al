@@ -4,6 +4,13 @@
 /// - `ScrollView`: GPU-clipped mouse-wheel/trackpad scrollable viewport with macOS overlay scrollbar
 /// - `NavigationSplitView`: macOS Sidebar + hairline divider + flexible Detail workspace
 /// - `SidebarItem`, `Toolbar`, `ListRow`, `KeyValueRow`, `Banner`, `EmptyState`, `AlertDialog`
+///
+/// ```al
+/// let scene = UIScene(capacity: 64)
+/// let theme = UITheme.dark()
+/// let n: u32 = renderScene(scene) { SidebarItem("Inbox", count: 3, selected: true, theme: theme) { return } }
+/// n >= 1
+/// ```
 proven mod al.std.ui.controls.controls
 
 use al.std.graphics.render.render

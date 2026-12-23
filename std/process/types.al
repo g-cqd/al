@@ -1,5 +1,11 @@
 /// Pure, formally verified (`proven`) value types, exit-status decoding, output limits,
 /// and environment-key validation for `al.std.process` (zero allocation, zero FFI).
+///
+/// ```al
+/// let ok = ProcessExit.fromWaitStatus(0)
+/// let sig9 = ProcessExit.fromWaitStatus(9, timedOut: true)
+/// ok.succeeded && sig9.wasSignaled && sig9.code == 137 && ProcessValidate.isValidEnvKey("PATH", len: 4)
+/// ```
 proven mod al.std.process.types
 
 /// Subprocess execution error categories.

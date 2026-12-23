@@ -4,6 +4,15 @@
 /// Fibonacci hash index (`O(m)` key lookup, avoiding `O(m^2)` scans), and patience-sorting
 /// `LongestIncreasingSubsequence` (`O(m log m)`) to emit a mathematically minimal move script
 /// (`moved == surviving - |LIS|`).
+///
+/// ```al
+/// let oldKeys: Span<u64> = [10, 20, 30]
+/// let newKeys: Span<u64> = [20, 30, 10]
+/// var ops = Span<ReconcileOp>(stack: 8)
+/// var opCount: Span<usize> = [0]
+/// let st: ReconcileStats = KeyedReconciler.diff(oldKeys, oldCount: 3, newKeys, newCount: 3, &ops, &opCount)
+/// !st.truncated && st.moved == 1
+/// ```
 proven mod al.std.ui.core.reconcile
 
 use al.std.ui.core.lis

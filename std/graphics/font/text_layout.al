@@ -1,5 +1,17 @@
 /// Pure-`al` CoreText-equivalent UTF-8 text shaper, line measurement, caret hit-testing,
 /// and greedy word-wrapping engine (`al.std.graphics.font.text_layout`) — primary type `TextLayout` + support `TextLine`.
+///
+/// ```al
+/// let ok: bool = do {
+///     let data: FontData = try FontCatalog.load(.system)
+///     let face: FontFace = try FontFace.parse(consume data)
+///     let atlas = FontAtlas(consume face, width: 256, height: 256)
+///     let w: f32 = TextLayout.measureWidth(atlas, "Hello".utf8, fontSize: 18.0)
+///     atlas.release()
+///     w > 20.0
+/// } catch _ { Target.os != .macOS }
+/// ok
+/// ```
 proven mod al.std.graphics.font.text_layout
 
 use al.std.graphics.font.font

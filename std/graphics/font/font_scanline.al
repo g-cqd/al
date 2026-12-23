@@ -1,4 +1,13 @@
 /// Analytical non-zero winding scanline area-coverage rasterizer (`al.std.graphics.font.font_scanline`).
+///
+/// ```al
+/// let sc = GlyphRasterScratch(maxPoints: 256, maxEdges: 512, maxWidth: 64)
+/// var atlas = Span<u8>(stack: 64)
+/// for i in 0..64 { atlas[i] = 0 }
+/// unsafe { TrueTypeRasterizer.rasterizeR8(sc, edgeCount: 0, atlasPtr: atlas.rawPtr, atlasWidth: 8, dstX: 0, dstY: 0, width: 8, height: 8, atlasHeight: 8) }
+/// sc.release()
+/// atlas[0] == 0
+/// ```
 proven mod al.std.graphics.font.font_scanline
 
 use al.std.graphics.font.font_scratch

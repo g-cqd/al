@@ -7,6 +7,10 @@
 /// - PCO-6: `planMonoidLanes` (protocol-axiom-gated 4-way associative monoid reduction).
 /// - PCO-7: `narrowBarrettMagic` & `verifyBarrettPair` (exhaustive narrow-domain Barrett div/mod).
 /// - PCO-8: `planAtomicOrder` (closed-world RC11 atomic demotion / SR-30).
+///
+/// ```al
+/// ProofOpt.canElideBounds(idxLo: 0, idxHi: 7, lenLo: 16, ptrBits: 64, isSecretOrCt: false) && !ProofOpt.canElideBounds(idxLo: 0, idxHi: 7, lenLo: 16, ptrBits: 64, isSecretOrCt: true)
+/// ```
 proven mod al.std.compiler.proof_opt
 
 /// Bitmask flags for LLVM IR / TPDE / WASM arithmetic & metadata optimization capabilities.

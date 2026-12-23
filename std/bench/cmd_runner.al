@@ -1,6 +1,11 @@
 /// Scientific subprocess benchmarker (`hyperfine`-inspired) using POSIX `posix_spawn` + `wait4(2)`.
 /// Captures child wall-clock time, user/sys CPU time, peak RSS, page faults, and context switches with
 /// warmup rounds, interleaved A/B execution, and paired bootstrap 95%/99% confidence intervals (`± MoE`).
+///
+/// ```al
+/// let sample: CmdRunSample = CmdBenchRunner.runOnce("true")
+/// sample.succeeded && sample.wallNs > 0
+/// ```
 proven mod al.std.bench.cmd_runner
 
 use al.std.bench.baseline
@@ -127,7 +132,7 @@ pub struct CmdBenchRunner: Sendable {
         var ru = Span<u64>(stack: 18)
         let shPath: Str = "/bin/sh"
         let dashC: Str = "-c"
-        let nullPtr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(0) }
+        let nullPtr: Str = 0
         argv[0] = shPath as u64
         argv[1] = dashC as u64
         argv[2] = command as u64
@@ -193,7 +198,7 @@ pub struct CmdBenchRunner: Sendable {
         sb.appendSubstring(Substring.fromCString(interposeLib))
         sb.append(" ")
         sb.appendSubstring(Substring.fromCString(command))
-        let wrappedCmd: Str = unsafe { UnsafeRawBuffer.u64ToPointer(sb.asSubstring().address) }
+        let wrappedCmd: Str = sb.asSubstring().address
         let sample: CmdRunSample = CmdBenchRunner.runOnce(wrappedCmd)
         var jBuf = Span<u8>(stack: 256)
         let n: usize = BenchBaseline.readFile(tmpPath, &jBuf)

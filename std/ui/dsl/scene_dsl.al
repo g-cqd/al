@@ -4,6 +4,11 @@
 /// Unifies AppKit, UIKit, and NSKit window/material/backdrop capabilities behind an ergonomic,
 /// strongly-typed builder (`WindowGroup("Title").defaultSize(...).liquidGlass(.regular).run { ... }`)
 /// with zero raw `u64` pointers, zero magic numbers, and `100%` safe-module ergonomics.
+///
+/// ```al
+/// let spec: WindowSpec = WindowGroup().defaultSize(width: 800.0, height: 600.0).toWindowSpec(environment: UIEnvironment.desktopDark())
+/// spec.width == 800.0 && spec.height == 600.0
+/// ```
 proven mod al.std.ui.dsl.scene_dsl
 
 use al.std.graphics.font.font_io

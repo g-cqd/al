@@ -4,6 +4,10 @@
 /// Replaces raw Objective-C integer constants (`NSWindowStyleMask`, `NSVisualEffectMaterial`,
 /// `UIBlurEffectStyle`, `NSCursor`, `NSHapticFeedbackPattern`) with safe, exhaustive `al` enums
 /// usable directly through the SwiftUI-like DSL.
+///
+/// ```al
+/// PlatformKit.appKitStyleMask(.automatic, resizable: true) == 15 && PlatformKit.usesTransparentTitlebar(.hiddenTitleBar)
+/// ```
 proven mod al.std.ui.window.platform_kit
 
 use al.std.graphics.render.window_style

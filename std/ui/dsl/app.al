@@ -7,6 +7,10 @@
 /// synchronous 120 Hz ProMotion live resize, RenderBox-style `DisplayList` fingerprint skipping,
 /// automatic `TextField` focus + keyboard routing, `ScrollView` trackpad/wheel routing, `0.0%`
 /// idle CPU Mach waiting, and deterministic `linear` teardown.
+///
+/// ```al
+/// UIApp.isQuitKey(keyCode: 12, modifiers: 0x10_0000) && !UIApp.isQuitKey(keyCode: 12, modifiers: 0)
+/// ```
 proven mod al.std.ui.dsl.app
 
 use al.std.graphics.font.font

@@ -3,6 +3,12 @@
 /// Closes `AL-SEC-36` (diamond capability bypass): computes the greatest fixpoint of attenuated
 /// capabilities across a dependency DAG (`eff[v] = ⋂_{u -> v} (eff[u] & grant[u -> v])`) so a stricter
 /// diamond path `Root -> P2 (pure) -> B -> C` ALWAYS attenuates `C` regardless of traversal order.
+///
+/// ```al
+/// let req = SemVer(major: 1, minor: 4, patch: 0)
+/// let cand = SemVer(major: 1, minor: 9, patch: 0)
+/// SemVer.satisfiesCaret(candidate: cand, required: req)
+/// ```
 proven mod al.std.tools.pkg
 
 /// Semantic version `(major, minor, patch)` comparator & range checker.

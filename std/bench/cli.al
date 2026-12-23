@@ -1,6 +1,11 @@
 /// Standalone 100% pure-`al` scientific benchmarking CLI (`al-bench`), dogfooding `std/io/stdio` (`Console`),
 /// `std/text/substring` (`Substring`), and `std/cli` (`ArgCursor`, `CommandConfiguration`, `CommandHelp`,
 /// `CLIDiagnostics`) — zero raw `native fun write`, zero `UnsafeRawBuffer.stringByte`, zero `argvAt`!
+///
+/// ```al
+/// var argv: Span<u64> = ["al-bench" as u64, "--version" as u64]
+/// AlBenchCLI.run(argc: 2, argv: argv.rawPtr as Str) == 0
+/// ```
 proven mod al.std.bench.cli
 
 use al.std.bench.baseline
@@ -47,8 +52,8 @@ pub struct AlBenchCLI: Sendable {
             return
         }
         let n: usize = fmtMode == 1
-            ? BenchReport.formatJson(&buf, pos: 0, name: name, res)
-            : BenchReport.formatSummaryLine(&buf, pos: 0, name: name, res)
+        ? BenchReport.formatJson(&buf, pos: 0, name: name, res)
+        : BenchReport.formatSummaryLine(&buf, pos: 0, name: name, res)
         let _w: bool = IO.writeStdout(buf, len: n)
         IO.println("")
     }
@@ -208,11 +213,11 @@ pub struct AlBenchCLI: Sendable {
         )
         var buf = Span<u8>(capacity: 1024)
         let resA: CmdBenchResult = hasInterpose
-            ? CmdBenchRunner.runWithInterpose(cfg, cmdA, interposeLib: libPath)
-            : CmdBenchRunner.run(cfg, cmdA)
+        ? CmdBenchRunner.runWithInterpose(cfg, cmdA, interposeLib: libPath)
+        : CmdBenchRunner.run(cfg, cmdA)
         let nA: usize = jsonOut
-            ? AlBenchCliFormat.formatCmdJson(&buf, label: "cmd_A", resA)
-            : AlBenchCliFormat.formatCmdLine(&buf, label: "cmd_A", resA)
+        ? AlBenchCliFormat.formatCmdJson(&buf, label: "cmd_A", resA)
+        : AlBenchCliFormat.formatCmdLine(&buf, label: "cmd_A", resA)
         let _wA: bool = IO.writeStdout(buf, len: nA)
         IO.println("")
         if opts[4] == 0 {
@@ -220,11 +225,11 @@ pub struct AlBenchCLI: Sendable {
         }
         let cmdB: Str = cur.rawAt(opts[4] as i32)
         let resB: CmdBenchResult = hasInterpose
-            ? CmdBenchRunner.runWithInterpose(cfg, cmdB, interposeLib: libPath)
-            : CmdBenchRunner.run(cfg, cmdB)
+        ? CmdBenchRunner.runWithInterpose(cfg, cmdB, interposeLib: libPath)
+        : CmdBenchRunner.run(cfg, cmdB)
         let nB: usize = jsonOut
-            ? AlBenchCliFormat.formatCmdJson(&buf, label: "cmd_B", resB)
-            : AlBenchCliFormat.formatCmdLine(&buf, label: "cmd_B", resB)
+        ? AlBenchCliFormat.formatCmdJson(&buf, label: "cmd_B", resB)
+        : AlBenchCliFormat.formatCmdLine(&buf, label: "cmd_B", resB)
         let _wB: bool = IO.writeStdout(buf, len: nB)
         IO.println("")
         if !jsonOut {
@@ -340,8 +345,8 @@ pub struct AlBenchCLI: Sendable {
         let shell: Substring = cur.next()
         var out = Span<u8>(capacity: 512)
         let n: usize = shell == "bash"
-            ? CommandHelp.formatBashCompletion(&out, commandName: "al-bench", subcommands: "self cmd http compare")
-            : CommandHelp.formatZshCompletion(&out, commandName: "al-bench", subcommands: "self cmd http compare")
+        ? CommandHelp.formatBashCompletion(&out, commandName: "al-bench", subcommands: "self cmd http compare")
+        : CommandHelp.formatZshCompletion(&out, commandName: "al-bench", subcommands: "self cmd http compare")
         let _w: bool = IO.writeStdout(out, len: n)
         0
     }
@@ -382,7 +387,7 @@ pub fun main(argc: i32, argv: Str) -> i32 {
 test "AlBenchCLI.run handles --help and --version cleanly" {
     var argvHelp: Span<u64> = ["al-bench" as u64, "--help" as u64]
     var argvVer: Span<u64> = ["al-bench" as u64, "--version" as u64]
-    let rcHelp: i32 = AlBenchCLI.run(argc: 2, argv: unsafe { UnsafeRawBuffer.u64ToPointer(argvHelp.rawPtr as u64) })
-    let rcVer: i32 = AlBenchCLI.run(argc: 2, argv: unsafe { UnsafeRawBuffer.u64ToPointer(argvVer.rawPtr as u64) })
+    let rcHelp: i32 = AlBenchCLI.run(argc: 2, argv: argvHelp.rawPtr as Str)
+    let rcVer: i32 = AlBenchCLI.run(argc: 2, argv: argvVer.rawPtr as Str)
     expect(rcHelp == 0 && rcVer == 0)
 }

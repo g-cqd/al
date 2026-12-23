@@ -3,6 +3,12 @@
 /// Features CoreGraphics / Zed GPUI 4-bin horizontal subpixel glyph quantization, multi-line
 /// word-wrapping & underline decoration (via `UITextRenderer`), analytical SDF circular progress
 /// gauges (`UINodeKind.gauge`), hierarchical `.opacity()`, and scroll-container hit-testing.
+///
+/// ```al
+/// let scene = UIScene(capacity: 16, textCapacity: 64)
+/// let n: u32 = UISceneEngine.layout(scene, size: Size(width: 200.0, height: 100.0))
+/// n == 0
+/// ```
 proven mod al.std.ui.core.paint
 
 use al.std.graphics.render.render

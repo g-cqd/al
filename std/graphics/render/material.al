@@ -1,5 +1,11 @@
 /// Declarative Component Surface Material Styles (`al.std.graphics.render.material`) —
 /// primary type `SurfaceMaterial` usable across CPU (`CPUMaterialRenderer`) and GPU (`View.material`) views.
+///
+/// ```al
+/// let sm = SurfaceMaterial.clearGlass()
+/// let ws = WindowStyle.liquidGlass(clear: true)
+/// sm.blurRadius > 0.0 && ws.clearGlass
+/// ```
 proven mod al.std.graphics.render.material
 
 use al.std.graphics.render.glass_style

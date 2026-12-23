@@ -10,6 +10,12 @@
 /// - **X6 (`planInterleavedStreams` + `parseInterleaved4`):** Single-threaded 4-way interleaved
 ///   cursor parsing (`3.06x`, zero threads/atomics).
 /// - **X7 (`parseSwar8Digits`):** Proof-gated SWAR 8-digit-at-a-time decimal parser (`2.67x`).
+///
+/// ```al
+/// let tier: u32 = BsotaOpt.planTblAutomaton(domainMax: 63, outputMax: 63, isPure: true, isNoAlloc: true, isSecretOrCt: false)
+/// let secretTier: u32 = BsotaOpt.planTblAutomaton(domainMax: 63, outputMax: 63, isPure: true, isNoAlloc: true, isSecretOrCt: true)
+/// tier == TblSynthesisTier.single64B && secretTier == TblSynthesisTier.none
+/// ```
 proven mod al.std.compiler.bsota_opt
 
 /// Hardware `vqtbl4q_u8` / SIMD LUT synthesis tier returned by `BsotaOpt.planTblAutomaton`.

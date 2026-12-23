@@ -2,6 +2,14 @@
 ///
 /// First-class public `std/` API shared by the `al` compiler, `al lint`, `al audit`, `al dead`,
 /// `al clones`, `al dead-stores`, and user-written static analyzers. Zero external JSON libraries.
+///
+/// ```al
+/// let strs: Span<u8> = "dead_storea.alunused".utf8
+/// let meta: Span<u32> = [2, 12, 4, 0, 10, 10, 4, 14, 6, 0]
+/// var out = Span<u8>(stack: 512)
+/// let n: usize = SarifRenderer.renderSarif("al-lint".utf8, strs, meta, count: 1, &out)
+/// n > 100 && out[0] == '{'
+/// ```
 proven mod al.std.diagnostics.sarif
 
 /// Severity constants for structured static-analysis findings.

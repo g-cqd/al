@@ -3,6 +3,11 @@
 /// Packs all printable ASCII glyphs (`' '..'~'`) into a 16x8 grid of 8x8 cells (zero external font
 /// files required, 100% deterministic across macOS, iOS, and headless CI) and emits GPU glyph quads
 /// directly into a [[DisplayList]] via `GlyphAtlas.drawText` / `GlyphAtlas.drawInt`.
+///
+/// ```al
+/// let dl = DisplayList(capacity: 32)
+/// GlyphAtlas.drawText(dl, "AL", x: 0.0, y: 0.0, scale: 2.0, color: 0xFFFF_FFFF) == 24.0
+/// ```
 proven mod al.std.graphics.render.glyph
 
 use al.std.graphics.render.render

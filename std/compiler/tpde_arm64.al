@@ -6,6 +6,12 @@
 /// - Checked `ADDS`/`SUBS` + `B.VC +8` + `BRK #1` overflow traps unless `FLAG_PROVEN_NO_OVF` is set.
 /// - `O(N)` last-use caller-saved register recycler (`x0..x15`) + forward branch patching.
 /// - Behavioral-subtyping `SeamTable` hot-patch guard & Epoch-QSBR page retirement reclamation.
+///
+/// ```al
+/// var code = Span<u32>(stack: 8)
+/// var pos: Span<usize> = [0]
+/// TpdeArm64.emitRet(&code, &pos) && pos[0] == 1
+/// ```
 proven mod al.std.compiler.tpde_arm64
 
 /// Pure-`al` ARM64 single-pass instruction encoder (`AL-SEC-28` / `AL-BUG-31`).

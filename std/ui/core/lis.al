@@ -4,6 +4,12 @@
 /// Marks a maximum-cardinality strictly increasing anchor subsequence (`keep[i] == 1`) inside a
 /// caller-owned mask in zero heap allocations so UI reconcilers move only the mathematically minimal
 /// `surviving - |LIS|` displaced items (e.g., `1` move when rotating `[0, 1, 2, 3, 4]` -> `[1, 2, 3, 4, 0]`).
+///
+/// ```al
+/// let oldPos: Span<u32> = [3, LongestIncreasingSubsequence.noneIndex, 0, 1, 2]
+/// var keep = Span<u8>(stack: 8)
+/// LongestIncreasingSubsequence.mark(oldPos, count: 5, &keep) == 3 && keep[2] == 1
+/// ```
 proven mod al.std.ui.core.lis
 
 /// Zero-allocation `O(n log n)` patience-sorting LIS kernel (`proven`, `no_alloc`, `no_recursion`).

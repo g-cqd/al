@@ -3,6 +3,12 @@
 /// Write declarative layouts with zero manual pixel math, zero per-frame heap allocations,
 /// zero `let _` boilerplate, and 100% `safe mod` compatibility (`VStack`, `HStack`, `ZStack`,
 /// `Card`, `Text`, `TextBytes`, `Button`, `Spacer`, and `renderScene`).
+///
+/// ```al
+/// let scene = UIScene(capacity: 32)
+/// let n: u32 = renderScene(scene) { VStack(spacing: 8.0) { Text("Hello") } }
+/// n >= 2
+/// ```
 proven mod al.std.ui.dsl.dsl
 
 use al.std.graphics.render.render

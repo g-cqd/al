@@ -1,5 +1,10 @@
 /// Low-level POSIX `posix_spawn(2)`, `pipe(2)`, `poll(2)`, `fcntl(2)`, `kill(2)`, and `waitpid(2)` bindings
 /// for `al.std.process` (Darwin arm64 & Linux x86_64/arm64 ABI-safe).
+///
+/// ```al
+/// let w: u64 = ProcessPosix.packPollFd(fd: 7, events: ProcessPosix.pollIn)
+/// (w & 0xFFFF_FFFF) == 7 && ProcessPosix.pollRevents(w) == 0
+/// ```
 proven mod al.std.process.posix
 
 native fun pipe(_ fdsOut: Str) -> i32

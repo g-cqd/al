@@ -1,4 +1,8 @@
 /// Bounds-checked OpenType `ItemVariationStore` (`HVAR` / `MVAR`) evaluator (`al.std.graphics.font.font_var_store`).
+///
+/// ```al
+/// ItemVarStore.inRange(4, 8, 16) && unsafe { ItemVarStore.mapDeltaIndex(0, 0, mapOff: 0, glyphID: 7) == 7 }
+/// ```
 proven mod al.std.graphics.font.font_var_store
 
 use al.std.graphics.font.sfnt_tables

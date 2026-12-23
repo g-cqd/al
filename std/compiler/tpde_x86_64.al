@@ -3,6 +3,12 @@
 /// fast single-pass codegen on Linux/macOS x86-64 (`AL-SEC-28` checked `ADD`/`SUB` + `JO +2; UD2`
 /// overflow traps, `SAR`/`SHR` width-exact shifts, forward `JMP rel32` patching, `RET`, and
 /// System V ABI caller-saved register recycler).
+///
+/// ```al
+/// var code = Span<u8>(stack: 16)
+/// var pos: Span<usize> = [0]
+/// TpdeX86_64.emitRet(&code, &pos) && pos[0] == 1 && code[0] == 0xC3
+/// ```
 proven mod al.std.compiler.tpde_x86_64
 
 /// Pure-`al` single-pass x86-64 System V instruction encoder (`proven`, `no_alloc`, `no_recursion`).

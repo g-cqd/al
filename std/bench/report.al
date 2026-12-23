@@ -1,5 +1,11 @@
 /// Zero-allocation scientific benchmark report renderers: plain/ANSI summary lines with `± MoE`,
 /// JSON telemetry export, A/B verdict lines, and ASCII latency distribution sparklines.
+///
+/// ```al
+/// var buf = Span<u8>(stack: 64)
+/// let n: usize = BenchReport.writeU64(&buf, pos: 0, 42)
+/// n == 2 && buf[0] == '4' && buf[1] == '2'
+/// ```
 proven mod al.std.bench.report
 
 use al.std.bench.runner

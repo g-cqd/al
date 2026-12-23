@@ -2,6 +2,13 @@
 /// connecting `ProofOpt` (PCO-1..PCO-10) directly to `TpdeArm64`, `TpdeX86_64`, and
 /// `WasmEmitter`, plus verified PCO-6 4-way associative monoid reduction and PCO-7
 /// zero-division Sudoku `[0, 80] / 9` Barrett lowering (`proven`, `no_alloc`, `no_recursion`).
+///
+/// ```al
+/// let proof = PcoAddProof(aLo: 0, aHi: 100, bLo: 0, bHi: 200, is64: true, isSigned: false, isSecretOrCt: false, isRawFfi: false)
+/// var code = Span<u32>(stack: 8)
+/// var pos: Span<usize> = [0]
+/// PcoLower.emitArm64Add(proof, rd: 0, rn: 1, rm: 2, &code, &pos) && pos[0] == 1
+/// ```
 proven mod al.std.compiler.pco_lower
 
 use al.std.compiler.proof_opt

@@ -1,6 +1,13 @@
 /// `al.std.tools.search` — Zero-allocation symbol index, camelCase-aware fuzzy matcher, and
 /// transitive impact-graph engine (`proven`, `no_alloc`, `no_recursion`), providing `swift-search`
 /// parity (`find --fuzzy`, `impact --max-depth N`, `callers`/`callees`).
+///
+/// ```al
+/// let q: Span<u8> = "kr"
+/// let exact: Span<u8> = "kr"
+/// let camel: Span<u8> = "KeyedReconciler"
+/// SymbolSearch.fuzzyScore(q, qLen: 2, exact, nLen: 2) == 10_000 && SymbolSearch.fuzzyScore(q, qLen: 2, camel, nLen: 15) > 0
+/// ```
 proven mod al.std.tools.search
 
 /// Symbol declaration kind tags indexed by `SymbolSearch`.

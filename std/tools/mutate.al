@@ -5,6 +5,11 @@
 ///   `.timeout` / `.unknown` NEVER inflate proof-kill score (classified as `uncoveredTimeout`).
 /// - `AL-SEC-42`: Dual-polarity `requires` satisfiability check (`requiresIsSat`) MUST hold before
 ///   marking any mutant `provenEquivalent` (vacuous `requires (a > 10 && a < 5)` is rejected).
+///
+/// ```al
+/// let v: u32 = MutationOracle.classify(smtStatus: MutVerdict.smtUnknownOrTimeout(), equivProven: false, requiresIsSat: true, testFailed: false)
+/// v == MutVerdict.uncoveredTimeout()
+/// ```
 proven mod al.std.tools.mutate
 
 /// SMT solver status & mutation verdict constants.

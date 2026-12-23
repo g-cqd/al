@@ -1,5 +1,11 @@
 /// ProMotion 120 Hz smooth scroll controller honoring native display refresh rate, AppKit trackpad & wheel physics,
 /// direct pointer dragging, and SwiftUI `ScrollBounceBehavior` / `ScrollTargetBehavior` (`al.std.ui.motion.scroll_physics`).
+///
+/// ```al
+/// var axis = SmoothScrollAxis.initial(100.0)
+/// axis.dragBy(delta: 20.0, dt: 0.016, maxScroll: 800.0, viewportExtent: 500.0)
+/// axis.offset >= 0.0
+/// ```
 proven mod al.std.ui.motion.scroll_physics
 
 use al.std.math.float_math

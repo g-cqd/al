@@ -1,4 +1,9 @@
 /// Hardened zero-allocation SVG numeric, 2D affine transform, and color parser (`al.std.graphics.vector.svg_math`).
+///
+/// ```al
+/// let m = SVGMatrix.identity()
+/// m.a == 1.0 && m.d == 1.0 && m.e == 0.0 && m.f == 0.0
+/// ```
 proven mod al.std.graphics.vector.svg_math
 
 use al.std.math.float_math

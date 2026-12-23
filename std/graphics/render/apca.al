@@ -6,6 +6,12 @@
 /// computes signed perceptual lightness contrast `Lc` in approximately `[-108, +106]`:
 /// - Positive `Lc`: dark text on light background (`Lc >= 60` fluent body text, `Lc >= 75` preferred).
 /// - Negative `Lc`: light text on dark background (`Lc <= -60` fluent body text, `Lc <= -75` preferred).
+///
+/// ```al
+/// let black = SRGBColor.fromRGBA(0x0000_00FF)
+/// let white = SRGBColor.fromRGBA(0xFFFF_FFFF)
+/// APCAContrast.meetsThreshold(text: black, background: white, minAbsLc: 75.0)
+/// ```
 proven mod al.std.graphics.render.apca
 
 use al.std.math.float_math

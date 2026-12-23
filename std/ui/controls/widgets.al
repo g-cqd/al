@@ -3,6 +3,13 @@
 ///
 /// Built purely on `al.std.ui.{dsl,view,theme,components,controls,text_field}` with zero heap
 /// allocations per frame, crisp SF Pro HIG sizing, and `NaN` hardening.
+///
+/// ```al
+/// let scene = UIScene(capacity: 64)
+/// let theme = UITheme.dark()
+/// let n: u32 = renderScene(scene) { Badge("New", color: theme.accent) }
+/// n >= 1
+/// ```
 proven mod al.std.ui.controls.widgets
 
 use al.std.graphics.render.render

@@ -1,5 +1,10 @@
 /// Zero-copy `mmap` TrueType/OpenType font file loader & system `FontCatalog` (`al.std.graphics.font.font_io`) —
 /// primary type `FontData` plus its support types `FontError`, `FontFamily`, `FontMetrics`, `GlyphBox`, `FontCatalog`.
+///
+/// ```al
+/// let box: GlyphBox = .(xMin: 10, yMin: -20, xMax: 110, yMax: 180)
+/// box.extentWidth == 100 && box.extentHeight == 200 && !box.isEmpty
+/// ```
 proven mod al.std.graphics.font.font_io
 
 native fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32

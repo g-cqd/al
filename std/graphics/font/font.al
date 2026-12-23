@@ -2,6 +2,15 @@
 ///
 /// Parses `head`, `maxp`, `hhea`, `hmtx`, `OS/2` (`capHeight`/`xHeight`), `cmap` (Format 4 BMP +
 /// Format 12 full Unicode `U+0000..U+10FFFF`), legacy `kern` Format 0, and `loca`/`glyf` boxes.
+///
+/// ```al
+/// let ok: bool = do {
+///     let data: FontData = try FontCatalog.load(.system)
+///     let face: FontFace = try FontFace.parse(consume data)
+///     face.unitsPerEm > 0 && face.glyphIndex(65) > 0
+/// } catch _ { Target.os != .macOS }
+/// ok
+/// ```
 proven mod al.std.graphics.font.font
 
 use al.std.graphics.font.font_io

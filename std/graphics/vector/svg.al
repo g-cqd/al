@@ -7,6 +7,13 @@
 /// - **Zero-object flat tape traversal** with `<svg viewBox>`, hierarchical `<g id transform fill stroke
 ///   fill-rule opacity data-motion-group>`, `<path d="...">` (`M/L/H/V/C/S/Q/T/A/Z`), `<rect>`,
 ///   `<circle>`, `<ellipse>`, `<line>`, `<polyline>`, `<polygon>` -> unified `VectorOutline`.
+///
+/// ```al
+/// let src: Span<u8> = #"<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="10"/></svg>"#
+/// let out = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4, sourceKind: VectorSourceKind.svg)
+/// let parsed: bool = unsafe { SVGImporter.parseBytes(src.rawPtr as u64, length: src.count as u64, into: out) }
+/// parsed && out.contourCount() >= 1
+/// ```
 proven mod al.std.graphics.vector.svg
 
 use al.std.graphics.vector.svg_math

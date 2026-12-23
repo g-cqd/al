@@ -3,6 +3,18 @@
 /// Powered by `RenderSurface` (`al.std.ui.window.render_backend`), so every declarative `UIApp` seamlessly
 /// supports BOTH Metal GPU and 100% Pure-CPU backends, hardware WindowServer Liquid Glass / Vibrancy /
 /// Blur transparency, 120 Hz ProMotion timing, and RenderBox-style identical-frame GPU/CPU skipping.
+///
+/// ```al
+/// let scene = UIScene(capacity: 16)
+/// var hovered: u32 = 0
+/// var pressed: u32 = 0
+/// var triggered: u32 = 0
+/// var dirty = false
+/// let ev = UIEvent(kind: EventKind.pointerMoved, x: 10.0, y: 10.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
+/// let _handled: bool = UIAppLoop.dispatchPointer(scene, event: ev, hoveredID: &hovered, pressedID: &pressed, triggeredID: &triggered, dirty: &dirty)
+/// scene.release()
+/// hovered == 0 && triggered == 0
+/// ```
 proven mod al.std.ui.dsl.app_loop
 
 use al.std.graphics.font.font_raster

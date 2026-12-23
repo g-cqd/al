@@ -3,6 +3,21 @@
 /// Wires stage-1 `stdout` directly into stage-2 `stdin` via a kernel `pipe(2)` with `FD_CLOEXEC`,
 /// spawns both stages without `fork()`, drains stage-2 `stdout` + `stderr` concurrently via `poll(2)`,
 /// and reaps both children cleanly with process-group timeout teardown.
+///
+/// ```al
+/// let msg: Str = "hello"
+/// let a1: Span<u64> = [msg as u64]
+/// let lo: Str = "a-z"
+/// let hi: Str = "A-Z"
+/// let a2: Span<u64> = [lo as u64, hi as u64]
+/// let ok: bool = do {
+///     let out: PipelineOutput = try ProcessPipeline.pipe2(exe1: "/bin/echo", args1: a1, exe2: "/usr/bin/tr", args2: a2)
+///     out.succeeded && out.stdout() == "HELLO\n"
+/// } catch _ {
+///     false
+/// }
+/// ok
+/// ```
 proven mod al.std.process.pipeline
 
 use al.std.bench.clock

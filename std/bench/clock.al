@@ -1,4 +1,10 @@
 /// High-precision monotonic clock, Mach timebase conversion, anti-DCE barriers, and Apple Silicon cluster pinning.
+///
+/// ```al
+/// let t0: u64 = BenchClock.nowNanoseconds()
+/// let t1: u64 = BenchClock.nowNanoseconds()
+/// t1 >= t0 && BenchClock.blackHoleU64(7) == 7
+/// ```
 proven mod al.std.bench.clock
 
 native fun clock_gettime(_ clockIdentifier: i32, timespec: inout Span<u64>) -> i32

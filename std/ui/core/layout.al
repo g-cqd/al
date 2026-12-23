@@ -1,5 +1,10 @@
 /// Clean-room SwiftUI-style single-pass layout engine (`ProposedSize`, `StackLayout`) for `al.std.ui`:
 /// zero exponential multi-pass layout thrash, NaN-safe, and bounded stack placement.
+///
+/// ```al
+/// let p = ProposedSize(width: 200.0, height: 100.0).inset(horizontal: 10.0, vertical: 20.0)
+/// p.width == 180.0 && p.height == 60.0
+/// ```
 proven mod al.std.ui.core.layout
 
 use al.std.graphics.render.protocols

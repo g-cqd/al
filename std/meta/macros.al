@@ -6,6 +6,12 @@
 /// - **Sets-of-Scopes Hygiene (`HygScope`):** assigns every macro-expansion invocation a unique expansion
 ///   scope bit (`scopeMask: u32`) so macro-introduced `let tmp` bindings never capture or collide with
 ///   caller variables (`tmp__hyg<scope>`).
+///
+/// ```al
+/// var out = Span<u8>(stack: 64)
+/// var outLen: Span<usize> = [0]
+/// MacroExpander.escapeStringLiteral("hi".utf8, &out, &outLen) && outLen[0] == 4
+/// ```
 proven mod al.std.meta.macros
 
 /// Token-aware hygienic declarative macro expander (`AL-SEC-24` hardened).

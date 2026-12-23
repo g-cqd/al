@@ -1,5 +1,11 @@
 /// Scientific benchmark statistics: R-7 quantiles, mean, stddev, MAD, IQR, Tukey outlier classification,
 /// and deterministic `SplitMix64` bootstrap 95% / 99% confidence intervals with margins of error (`MoE`).
+///
+/// ```al
+/// let data: Span<f64> = [10.0, 10.2, 9.8, 10.1, 9.9, 10.0, 10.3]
+/// let s: SummaryStats = BenchStats.summarize(data, count: 7, bootstrapResamples: 100, seed: 42, zeroEnergyCount: 0)
+/// s.count == 7 && s.median == 10.0
+/// ```
 proven mod al.std.bench.stats
 
 /// Distribution-free summary statistics and bootstrap confidence intervals for a benchmark metric.

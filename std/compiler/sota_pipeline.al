@@ -7,6 +7,11 @@
 ///   (`pgo-instr-gen` / `pgo-instr-use`) pipeline mode validation for `al_pure_llvm_opt.al`.
 /// - **W13 (`planEgraphBudget`):** Bounded acyclic e-graph saturation budget (zero compile-time blowup, CT-6 safe).
 /// - **W14 (`canUseTpdeFast`):** Single-pass `TPDE` fast-dev backend eligibility gate (`--fast` / `al dev`).
+///
+/// ```al
+/// let r: LlvmRangeMeta = SotaPipeline.encodeLlvmRange(lo: 0, hi: 80, bitWidth: 64, isSecretOrCt: false)
+/// r.valid && r.lo == 0 && r.upper == 81
+/// ```
 proven mod al.std.compiler.sota_pipeline
 
 /// LTO mode codes for `SotaPipeline.planReleasePipeline`.

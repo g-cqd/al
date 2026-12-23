@@ -1,6 +1,15 @@
 /// `al.std.diagnostics.arcleak` — Zero-allocation ownership-cycle, anchor-retention, and
 /// premature-token-release static graph analyzer (`proven`, `no_alloc`, `no_recursion`),
 /// providing `arcleak` parity for retained references, closures, observers, and cancellation tokens.
+///
+/// ```al
+/// var edges = Span<StrongEdge>(stack: 2)
+/// edges[0] = StrongEdge(fromNode: 0, toNode: 1, isWeak: false, isSystemAnchor: false)
+/// edges[1] = StrongEdge(fromNode: 1, toNode: 0, isWeak: false, isSystemAnchor: false)
+/// let cancelled: Span<u8> = [0, 0]
+/// var out = Span<LeakFinding>(stack: 4)
+/// LeakAnalyzer.analyzeGraph(nodeCount: 2, edges, edgeCount: 2, cancelled, &out) == 2
+/// ```
 proven mod al.std.diagnostics.arcleak
 
 /// Leak / retention finding categories matching `arcleak` rule taxonomy.

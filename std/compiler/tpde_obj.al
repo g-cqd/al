@@ -2,6 +2,13 @@
 /// **ELF64** (`ET_REL` for Linux x86-64 / ARM64) and **Mach-O 64-bit** (`MH_OBJECT` for macOS
 /// ARM64) single-symbol `.o` buffers directly from `TpdeArm64` / `TpdeX86_64` machine code
 /// (`proven`, `no_alloc`, `no_recursion`).
+///
+/// ```al
+/// let armRet: Span<u8> = [0xC0, 0x03, 0x5F, 0xD6]
+/// var elf = Span<u8>(stack: 512)
+/// let n: usize = TpdeObjWriter.writeElf64Object(arch: TpdeObjArch.arm64, armRet, codeLen: 4, &elf)
+/// n > 256 && elf[0] == 0x7F && elf[1] == 'E'
+/// ```
 proven mod al.std.compiler.tpde_obj
 
 /// Target architecture codes for `TpdeObjWriter`.

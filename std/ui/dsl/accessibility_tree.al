@@ -6,6 +6,11 @@
 /// with zero per-frame allocations — ready for VoiceOver (`NSAccessibilityElement` /
 /// `UIAccessibilityElement`), AT-SPI2 (Linux), touch-exploration hit testing, and Tab / Shift-Tab
 /// keyboard focus traversal.
+///
+/// ```al
+/// let inv: AccessibilityNode = AccessibilityNode.invalid()
+/// inv.role == 0
+/// ```
 proven mod al.std.ui.dsl.accessibility_tree
 
 use al.std.math.float_math

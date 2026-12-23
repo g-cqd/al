@@ -1,4 +1,9 @@
 /// OpenType `name` table reader (`al.std.graphics.font.font_name`) — primary type `OpenTypeName`.
+///
+/// ```al
+/// var dst = Span<u8>(stack: 8)
+/// unsafe { OpenTypeName.readNameID(0, 0, nameOff: 0, nameID: 1, dst: dst.rawPtr, maxOut: 8) == 0 }
+/// ```
 proven mod al.std.graphics.font.font_name
 
 use al.std.graphics.font.sfnt_tables

@@ -1,5 +1,9 @@
 /// Bounds-proven SFNT big-endian binary reader & table directory locator (`al.std.graphics.font.sfnt_tables`) —
 /// primary type `FontTables` plus support type `BigEndian`.
+///
+/// ```al
+/// BigEndian.fits(4, 8, 16) && !BigEndian.fits(12, 8, 16)
+/// ```
 proven mod al.std.graphics.font.sfnt_tables
 
 use al.std.graphics.font.font_io

@@ -3,6 +3,13 @@
 ///
 /// Built on `al.std.platform.objc.objc_runtime` (`ObjCObject`, `ObjCClass`, linear `AutoreleaseScope`, image-verified
 /// framework lookups) with zero direct `ObjC.*` calls.
+///
+/// ```al
+/// let inv: NativeWindow = NativeWindow.invalid()
+/// let open: bool = inv.isOpen()
+/// inv.close()
+/// !open
+/// ```
 proven mod al.std.ui.window.window
 
 use al.std.graphics.font.font_raster

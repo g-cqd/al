@@ -1,5 +1,14 @@
 /// Multi-line word-wrapping, 4-bin subpixel TrueType rendering, and underline decoration
 /// (`al.std.ui.core.text_render`) for `al.std.ui.core.paint` and `al.std.ui.core.engine`.
+///
+/// ```al
+/// let scene = UIScene(capacity: 8, textCapacity: 64)
+/// let h: u64 = unsafe { scene.headerAddress() }
+/// let idx: u32 = unsafe { UISceneStore.pushNode(h, kind: UINodeKind.text) }
+/// unsafe { UISceneStore.storeText(h, idx, "hi") }
+/// let lines: u32 = unsafe { UITextRenderer.countWrappedLines(h, idx, maxW: 120.0) }
+/// lines == 1
+/// ```
 proven mod al.std.ui.core.text_render
 
 use al.std.graphics.font.font_raster

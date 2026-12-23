@@ -1,4 +1,10 @@
 /// Shared value types, role tags, and FNV-1a layer hashing for `al.std.graphics.vector.vector_outline`.
+///
+/// ```al
+/// let a: VectorMetrics = .emptyMetrics
+/// let b = VectorMetrics(minX: 0.0, minY: 0.0, maxX: 100.0, maxY: 200.0, unitsPerEm: 100.0, advanceWidth: 80.0, baselineY: 0.0, yUp: false)
+/// VectorMetrics.lerp(from: a, to: b, progress: 0.5).maxX == 50.0
+/// ```
 proven mod al.std.graphics.vector.vector_types
 
 use al.std.math.float_math

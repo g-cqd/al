@@ -1,5 +1,9 @@
 /// Full-Unicode `cmap` coverage & 256-bucket Unicode minimap (`al.std.graphics.font.unicode_map`) —
 /// primary type `UnicodeCoverage`.
+///
+/// ```al
+/// UnicodeCoverage.bucketForCodePoint(0x0041) == 0 && UnicodeCoverage.bucketForCodePoint(0x1F600) > 0
+/// ```
 proven mod al.std.graphics.font.unicode_map
 
 use al.std.graphics.font.font

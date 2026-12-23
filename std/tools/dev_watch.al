@@ -2,6 +2,14 @@
 /// reverse-dependency transitive invalidation planner (`proven`, `no_alloc`, `no_recursion`).
 /// Computes FNV-1a 64-bit content fingerprints (immune to filesystem mtime skew) and marks
 /// the exact minimal dirty module closure across a package/module import DAG.
+///
+/// ```al
+/// let edges: Span<u32> = [0, 1, 1, 2]
+/// let oldH: Span<u64> = [1, 1, 1]
+/// let newH: Span<u64> = [1, 1, 2]
+/// var dirty = Span<u8>(stack: 4)
+/// DevWatch.computeDirtyClosure(nodeCount: 3, edges, edgeCount: 2, oldH, newH, &dirty) == 3
+/// ```
 proven mod al.std.tools.dev_watch
 
 /// Zero-allocation `al dev` incremental rebuild & invalidation engine (`proven`).

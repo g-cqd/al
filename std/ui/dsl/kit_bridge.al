@@ -4,6 +4,11 @@
 /// Built on `al.std.platform.objc.objc_runtime` (`Abysm`-grade image-verified class lookup, signature-checked
 /// dispatch, opaque `ObjCObject`/`ObjCClass` handles, and linear `AutoreleaseScope`) with zero
 /// raw `ObjC.*` calls or unchecked `u64` pointers.
+///
+/// ```al
+/// let env: UIEnvironment = NativeKit.readEnvironment(colorScheme: .dark, displayScale: 2.0, refreshRateHz: 120.0)
+/// env.displayScale == 2.0 && env.refreshRateHz == 120.0
+/// ```
 proven mod al.std.ui.dsl.kit_bridge
 
 use al.std.math.float_math

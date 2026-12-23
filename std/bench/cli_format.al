@@ -1,4 +1,8 @@
 /// Argument parsers & subprocess/HTTP formatters for the standalone `al-bench` CLI (`std/bench/cli.al`).
+///
+/// ```al
+/// AlBenchCliFormat.strEq("--chart", "--chart") && AlBenchCliFormat.parseU64("123", fallback: 0) == 123
+/// ```
 proven mod al.std.bench.cli_format
 
 use al.std.bench.cmd_runner

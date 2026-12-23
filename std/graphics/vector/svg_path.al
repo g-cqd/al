@@ -1,5 +1,12 @@
 /// Complete SVG 1.1 `<path d="...">` parser (`M/L/H/V/C/S/Q/T/A/Z`, absolute & relative) with exact
 /// W3C F.6.5/F.6.6 endpoint-to-center elliptical arc -> cubic Bézier conversion (`al.std.graphics.vector.svg_path`).
+///
+/// ```al
+/// let d: Span<u8> = "M 0 0 L 10 0 L 10 10 Z"
+/// let out = VectorOutline(maxPoints: 32, maxContours: 4, maxLayers: 2)
+/// let n: u32 = unsafe { SVGPathParser.parseData(d.rawPtr as u64, start: 0, end: d.count as u64, transform: SVGMatrix.identity(), into: out) }
+/// n == 1 && out.contourCount() == 1
+/// ```
 proven mod al.std.graphics.vector.svg_path
 
 use al.std.graphics.vector.svg_math

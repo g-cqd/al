@@ -4,6 +4,14 @@
 /// Computes exact call/reference reachability from root entry points (e.g., `main`, `pub` exports,
 /// `test` blocks) via iterative worklist BFS in stack storage, identifies dead declarations (including
 /// isolated dead cycles), detects constant-folded dead branches, and flags overwritten-before-read stores.
+///
+/// ```al
+/// let roots: Span<u32> = [0]
+/// let from: Span<u32> = [0]
+/// let to: Span<u32> = [1]
+/// var out = Span<DeadwoodFinding>(stack: 4)
+/// DeadwoodAnalyzer.findUnreachableDecls(declCount: 3, roots, rootCount: 1, from, to, edgeCount: 1, &out) == 1
+/// ```
 proven mod al.std.diagnostics.deadwood
 
 /// Dead-code finding category tags.

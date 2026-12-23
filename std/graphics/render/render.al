@@ -3,6 +3,12 @@
 /// `DisplayList` is declared `linear` so `AlCheck` enforces deterministic release (`defer { displayList.release() }`)
 /// with zero leaks on both normal and `throw` paths. Every command embeds its pre-intersected clip scissor,
 /// making the stream independently cullable and directly uploadable to Metal shared buffers.
+///
+/// ```al
+/// let dl = DisplayList(capacity: 8)
+/// dl.reset(width: 320.0, height: 240.0)
+/// dl.squircle(Rect(x: 10.0, y: 10.0, width: 80.0, height: 40.0), color: 0x0A84_FFFF, radius: 8.0) && dl.count() == 1
+/// ```
 proven mod al.std.graphics.render.render
 
 use al.std.graphics.render.protocols
