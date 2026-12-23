@@ -1,4 +1,8 @@
 /// Pure-`al` Darwin `kqueue(2)` multi-connection event reactor (`KqueueReactor`) (`proven`).
+///
+/// ```al
+/// expect(Reactor.eventAdd == 0x0001 && Reactor.eventEnable == 0x0004 && Reactor.eventClear == 0x0020)
+/// ```
 proven mod al.std.net.reactor
 
 use al.std.core.ops

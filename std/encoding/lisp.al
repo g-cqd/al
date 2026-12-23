@@ -1,5 +1,12 @@
 /// `al.std.encoding.lisp` — Zero-allocation, non-recursive, arena-allocated Lisp / Scheme / SBPL
 /// S-expression parser (`proven`), providing `AemiLisp` parity (`no_alloc`, `no_recursion`, bounded depth).
+///
+/// ```al
+/// let src: Span<u8> = "(+ 1 2)"
+/// var nodes = Span<LispNode>(stack: 16)
+/// let r: LispParseResult = LispParser.parse(src, length: src.count, maxDepth: 8, &nodes)
+/// expect(r.status == LispStatus.ok && r.nodeCount == 4)
+/// ```
 proven mod al.std.encoding.lisp
 
 use al.std.encoding.lisp_scan

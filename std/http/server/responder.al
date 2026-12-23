@@ -3,6 +3,15 @@
 /// Uses zero-copy `.rodata` `Span<u8>` string literal templates (`al` `941d23d`) to emit `/plaintext`,
 /// `/json`, and `/payload` HTTP/1.1 keep-alive responses in 3 contiguous copies with zero decimal
 /// formatting, zero intermediate buffers, and full RFC 9112 §6.3 `HEAD` (0-body) conformance.
+///
+/// ```al
+/// let req: Span<u8> = "Ada"
+/// let date: Span<u8> = "Thu, 01 Jan 1970 00:00:00 GMT"
+/// let info: Span<u64> = [1, 0, 0, HTTPVersion.http11 as u64, 0, 1]
+/// var tx = Span<u8>(stack: 256)
+/// let n: usize = ParityResponder.writeGetAt(req, info, date, &tx, at: 0)
+/// expect(n > 60 && tx[9] == '2' && tx[11] == '0')
+/// ```
 proven mod al.std.http.server.responder
 
 use al.std.http.h1.serializer

@@ -1,4 +1,8 @@
 /// Pure-`al` POSIX BSD TCP sockets (`TCPListener`, `TCPStream`) with `poll(2)` readiness, typed `throws(NetError)`, and `FakeTransport`.
+///
+/// ```al
+/// expect(FakeTransport.isFake() && FakeTransport.clampBacklog(0) == 1 && FakeTransport.clampBacklog(9999) == 4096)
+/// ```
 proven mod al.std.net.tcp
 
 use al.std.core.ops

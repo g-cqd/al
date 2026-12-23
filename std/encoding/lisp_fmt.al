@@ -1,6 +1,15 @@
 /// `al.std.encoding.lisp_fmt` — Zero-allocation, non-recursive canonical Lisp / Scheme / SBPL
 /// formatter and static arity checker (`proven`, `no_alloc`, `no_recursion`), completing
 /// `AemiLisp` parity (`LispFormatter` compact/indented + `LispChecker`).
+///
+/// ```al
+/// let src: Span<u8> = "( +   1   2 )"
+/// var nodes = Span<LispNode>(stack: 16)
+/// let r: LispParseResult = LispParser.parse(src, length: src.count, maxDepth: 8, &nodes)
+/// var out = Span<u8>(stack: 32)
+/// let n: usize = LispFormatter.formatCompact(src, nodes, firstRoot: r.firstRoot, &out)
+/// expect(r.status == LispStatus.ok && n == 7 && out[0] == '(' && out[6] == ')')
+/// ```
 proven mod al.std.encoding.lisp_fmt
 
 use al.std.encoding.lisp

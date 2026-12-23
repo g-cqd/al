@@ -1,6 +1,14 @@
 /// JSON Schema Draft 2020-12 structural validator over `JSONTape` (port of `AemiJSONSchema` `SchemaValidator`).
 /// Supports `type`, `const`, `enum`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`,
 /// `minLength`, `maxLength`, `minItems`, `maxItems`, `required`, `minProperties`, `maxProperties`, `properties`, `items`.
+///
+/// ```al
+/// let doc: Span<u8> = "5"
+/// var tape = Span<u64>(stack: 8)
+/// var stk = Span<u32>(stack: 4)
+/// let _r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stk, maxDepth: 4)
+/// expect(JSONSchema.checkNumberRange(doc, tape, index: 0, "0", hasMin: true, exclusiveMin: false, "10", hasMax: true, exclusiveMax: false))
+/// ```
 proven mod al.std.encoding.json.schema
 
 use al.std.core.bytes

@@ -1,4 +1,10 @@
 /// Linear POSIX/Darwin UDP socket (`UDPSocket`) with `SO_REUSEPORT` & `sendto`/`recvfrom` (`proven`).
+///
+/// ```al
+/// var addr = Span<u8>(stack: 16)
+/// UDP.encodeLoopback(&addr, port: 4433)
+/// expect(UDP.decodePort(addr) == 4433)
+/// ```
 proven mod al.std.net.udp
 
 use al.std.core.ops

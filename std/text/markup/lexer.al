@@ -1,5 +1,11 @@
 /// Hardware-SIMD (`Simd16<u8>` via `ByteScan`) markup lexer primitives (`al.std.text.markup.lexer`)
 /// backing `al.std.text.markup.parser` — ported from `AemiXML.XMLReader+Lexing` + `AemiHTML.HTMLTokenizer`.
+///
+/// ```al
+/// let xml: Str = #"version="1.0" encoding="UTF-8""#
+/// let st = MarkupParseState(ptr: xml as u64, len: 30, opts: .strict, openStack: 0, stateVars: 0)
+/// expect(st.matches(at: 0, "version="))
+/// ```
 proven mod al.std.text.markup.lexer
 
 use al.std.text.markup.document

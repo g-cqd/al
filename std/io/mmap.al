@@ -98,7 +98,7 @@ pub linear struct MappedWeightFile {
         if !self.valid || offset >= self.byteLen {
             return 0
         }
-        unsafe { UnsafeRawBuffer.load<u8>(self.baseAddr, at: offset as u64) }
+        unsafe { (self.baseAddr as *u8)[offset] }
     }
 
     /// Bounds-checked copy of `count` bytes from `self[offset ..< offset + count]` into `dst[0 ..< count]`.
@@ -106,8 +106,9 @@ pub linear struct MappedWeightFile {
         if !self.valid || count > dst.count || offset > self.byteLen || self.byteLen -% offset < count {
             return false
         }
+        let base = self.baseAddr as *u8
         for i in 0..count {
-            dst[i] = unsafe { UnsafeRawBuffer.load<u8>(self.baseAddr, at: (offset +% i) as u64) }
+            dst[i] = unsafe { base[offset +% i] }
         }
         true
     }

@@ -1,4 +1,12 @@
 /// RFC 9000 §19.8 QUIC `STREAM` frame encoder and bounds-checked zero-copy decoder (`proven`, `no_alloc`, `no_recursion`).
+///
+/// ```al
+/// var wire = Span<u8>(stack: 32)
+/// let payload: Span<u8> = "hi"
+/// let n: usize = QUICStreamFrame.encode(&wire, at: 0, streamId: 4, streamOffset: 0, payload, dataLen: payload.count, fin: true)
+/// let f: QUICStreamFrameResult = QUICStreamFrame.decode(wire, at: 0, limit: n)
+/// expect(f.ok && f.streamId == 4 && f.fin && f.dataLength == 2)
+/// ```
 proven mod al.std.net.quic.quic_stream
 
 use al.std.net.quic.quic

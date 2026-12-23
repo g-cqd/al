@@ -1,4 +1,11 @@
 /// `Simd16<u8>`-accelerated sans-I/O RFC 9112 HTTP/1.0 & HTTP/1.1 request/response parser (`proven`).
+///
+/// ```al
+/// let req: Span<u8> = "GET /ping HTTP/1.1\r\nHost: example.com\r\n\r\n"
+/// var hdrs = Span<u64>(stack: 32)
+/// let head: HTTP1RequestHead = HTTP1Parser.parseRequest(req, length: req.count, limits: HTTPLimits.defaults, &hdrs)
+/// expect(head.status == HTTPError.ok && head.method == HTTPMethod.get)
+/// ```
 proven mod al.std.http.h1.parser
 
 use al.std.http.h09

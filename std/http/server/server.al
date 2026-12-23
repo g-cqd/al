@@ -1,4 +1,13 @@
 /// Pure-`al` zero-copy HTTP/0.9, 1.0 & 1.1 parity connection processor & pipelining engine (`proven`).
+///
+/// ```al
+/// let req: Span<u8> = "GET /plaintext HTTP/1.1\r\nHost: a\r\n\r\n"
+/// let date: Span<u8> = "Thu, 01 Jan 1970 00:00:00 GMT"
+/// var tx = Span<u8>(heap: 4_608)
+/// var closeFlag = Span<u32>(stack: 1)
+/// let n: usize = HTTPServer.handleBytes(req, receiveLength: req.count, limits: HTTPLimits.defaults, date, maximumPipelined: 4, &tx, &closeFlag)
+/// expect(n > 60 && tx[9] == '2' && closeFlag[0] == 0)
+/// ```
 proven mod al.std.http.server.server
 
 use al.std.http.h1.chunked

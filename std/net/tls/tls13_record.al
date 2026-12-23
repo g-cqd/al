@@ -1,5 +1,9 @@
 /// RFC 8446 TLS 1.3 Encrypted Record Layer (`TLS_AES_128_GCM_SHA256` + `TLS_CHACHA20_POLY1305_SHA256`, `proven`).
 /// Cipher suite constants and record sealing/opening; key derivation is in `tls13_keys`.
+///
+/// ```al
+/// expect(TLS13Constants.aes128GcmSha256 == 0x1301 && TLS13Constants.chacha20Poly1305Sha256 == 0x1303 && TLS13Constants.groupX25519MLKEM768 == 0x11EC)
+/// ```
 proven mod al.std.net.tls.tls13_record
 
 use al.std.crypto.aes_gcm

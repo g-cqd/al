@@ -1,4 +1,11 @@
 /// Pure-`al` RFC 9112 HTTP/1.0 & HTTP/1.1 client response head parser (`proven`, `no_alloc`, `no_recursion`).
+///
+/// ```al
+/// var hdrs = Span<u64>(stack: 32)
+/// let resp: Span<u8> = "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n"
+/// let res: HTTP1ResponseHead = HTTP1ResponseParser.parseResponse(resp, length: resp.count, limits: HTTPLimits.defaults, &hdrs)
+/// expect(res.status == HTTPError.ok && res.httpStatus == 200 && res.contentLength == 5)
+/// ```
 proven mod al.std.http.h1.response_parser
 
 use al.std.http.h1.head_scan

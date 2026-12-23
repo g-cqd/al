@@ -3,6 +3,15 @@
 /// Writes deterministic little-endian `ALV1` binary frames into a caller-owned `Span<u8>` buffer:
 /// 16-byte header (magic, version, field count, total length, FNV-1a-32 checksum), followed by a
 /// fixed 12-byte-per-field directory and a non-overlapping, kind-aligned payload region.
+///
+/// ```al
+/// var buf = Span<u8>(stack: 64)
+/// var w = BinaryViewWriter.begin(maxFields: 1)
+/// expect(w.putBool(&buf, tag: 1, true))
+/// let n: usize = w.finish(&buf)
+/// let view: VerifiedView = VerifiedView.validate(buf, length: n)
+/// expect(view.isValid && view.fieldCount == 1 && view.readBool(buf, index: 0))
+/// ```
 proven mod al.std.encoding.binary.writer
 
 use al.std.encoding.binary.verified_view

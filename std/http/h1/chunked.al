@@ -1,4 +1,11 @@
 /// Incremental RFC 9112 §7.1 chunked transfer-encoding decoder & encoder (`proven`, zero heap).
+///
+/// ```al
+/// let wire: Span<u8> = "5\r\nhello\r\n0\r\n\r\n"
+/// var dst = Span<u8>(stack: 16)
+/// let r: ChunkDecodeResult = ChunkedCodec.decode(wire, length: wire.count, &dst, maximumBody: 1024)
+/// expect(r.status == HTTPError.ok && r.written == 5 && dst[0] == 'h')
+/// ```
 proven mod al.std.http.h1.chunked
 
 use al.std.core.bytes

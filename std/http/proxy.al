@@ -1,6 +1,12 @@
 /// HTTP hop-by-hop header classification, `Forwarded` / `X-Forwarded-For` parsing (RFC 7239 / RFC 9110 §7.6.1),
 /// and `Accept-Encoding` content-coding negotiation (`gzip`, `deflate`, `zstd`, `br`, `identity`).
 /// Port of `AemiHTTP` proxy & compression-negotiation helpers as `proven`, zero-heap `al`.
+///
+/// ```al
+/// let h: Span<u8> = "Connection"
+/// let ct: Span<u8> = "application/json; charset=utf-8"
+/// expect(HTTPProxy.isHopByHopHeader(h, start: 0, length: h.count) && HTTPProxy.isStrictMediaType(ct, start: 0, end: ct.count, expected: "application/json"))
+/// ```
 proven mod al.std.http.proxy
 
 use al.std.core.bytes

@@ -1,4 +1,11 @@
 /// Conformance & regression tests for `al.std.encoding.json` (`JSONTape` & `JSONString`).
+///
+/// ```al
+/// let doc: Span<u8> = "[1,2,3]"
+/// var tape = Span<u64>(stack: 16)
+/// var stk = Span<u32>(stack: 16)
+/// expect((JSONTape.parse(doc, length: doc.count, &tape, &stk, maxDepth: 8) >> 32) == JSONStatus.ok)
+/// ```
 proven mod al.std.encoding.json.json_tests
 
 use al.std.core.tape

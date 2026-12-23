@@ -9,6 +9,12 @@
 ///   byte arena (only populated when `&entity;` or `\r\n` normalization actually modifies bytes).
 /// - **Bounded depth & attribute limits** (`maxDepth <= 256`, `maxAttrs <= 256`), duplicate attribute
 ///   rejection, and strict end-tag matching in XML mode.
+///
+/// ```al
+/// let strict: MarkupOptions = MarkupOptions.xmlStrict()
+/// let html: MarkupOptions = MarkupOptions.html()
+/// expect(strict.strictXML && !html.strictXML)
+/// ```
 proven mod al.std.text.markup.document
 
 use al.std.text.markup.tape

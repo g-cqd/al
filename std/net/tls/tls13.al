@@ -1,5 +1,9 @@
 /// RFC 8446 TLS 1.3 IC3-verified server/client handshake FSMs, `linear` cryptographic witnesses
 /// & RFC 8446 §7.1 HKDF-SHA256 key schedule (`proven`, zero heap, zero OpenSSL).
+///
+/// ```al
+/// expect(!TLS13Schedule.needsKeyUpdate(seq: 100, isAESGCM: true) && TLS13Schedule.needsKeyUpdate(seq: 23_726_566, isAESGCM: true))
+/// ```
 proven mod al.std.net.tls.tls13
 
 use al.std.crypto.constant_time

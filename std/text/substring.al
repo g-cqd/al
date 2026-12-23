@@ -2,6 +2,11 @@
 ///
 /// Eliminates raw `UnsafeRawBuffer.stringByte` loops and hand-rolled `strEq`/`parseU64` helpers across
 /// CLIs, parsers, and libraries while keeping zero heap allocation, O(1) `.count`, and bounds safety.
+///
+/// ```al
+/// let s: Substring = "hello,world"
+/// expect(s.count == 11 && s.byteAt(0) == 'h' && s.dropFirst(6).count == 5)
+/// ```
 proven mod al.std.text.substring
 
 use al.std.core.literals

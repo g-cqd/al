@@ -1,4 +1,8 @@
 /// Linux `epoll(7)` I/O multiplexing constants, event bitmask helpers, and `FormalSAT`-proven bounds.
+///
+/// ```al
+/// expect(Epoll.isReadable(Epoll.epollIn | Epoll.epollEdgeTriggered) && Epoll.controlAdd == 1)
+/// ```
 proven mod al.std.net.epoll
 
 /// Linux `epoll(7)` I/O multiplexing constants, event bitmask helpers & `FormalSAT`-proven bounds.

@@ -3,6 +3,12 @@
 /// Single flat `wheel: Span<u32>` (`count >= 49_408` = 256 + 3 * 16_384 slots):
 /// - `wheel[0..256)`: head slot index per 50 ms bucket (`0xFFFF_FFFF` = empty)
 /// - `wheel[256 + slot*3 + 0..3)`: `[prev, next, bucket]` intrusive doubly-linked node per slot.
+///
+/// ```al
+/// var gate = Span<u64>(stack: 4)
+/// AdmissionGate.initialize(&gate, capacity: 8)
+/// expect(DeadlineWheel.bucketFor(100_000_000) == 2 && gate[0] == 0)
+/// ```
 proven mod al.std.http.server.deadline_wheel
 
 /// O(1) intrusive 256-bucket timing wheel (50 ms quantized ticks, 0 heap allocs, `proven`).

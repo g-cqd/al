@@ -1,5 +1,11 @@
 /// Exact decimal significand + exponent decomposition for RFC 8259 JSON numbers (for numeric equality and JSON Schema bounds).
 /// Proven, zero-heap (`no_alloc`, `no_recursion`).
+///
+/// ```al
+/// let a: Span<u8> = "1e2"
+/// let b: Span<u8> = "100.0"
+/// expect(JSONNumber.equals(a, aStart: 0, aEnd: a.count, b, bStart: 0, bEnd: b.count))
+/// ```
 proven mod al.std.encoding.json.number
 
 /// Exact decimal significand + exponent decomposition for RFC 8259 JSON numbers.

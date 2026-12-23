@@ -2,6 +2,12 @@
 /// `?`, `[a-z]` / `[!a-z]` character classes, and `{ext1,ext2}` brace alternation (`proven`,
 /// `no_alloc`, `no_recursion`), completing `AemiConfigLines.EditorConfigGlob` and `swift-search`
 /// path-filtering parity.
+///
+/// ```al
+/// let pat: Span<u8> = "src/**/*.{al,swift}"
+/// let path: Span<u8> = "src/ml/sdot.al"
+/// expect(GlobMatcher.matches(pat, patLen: pat.count, path, textLen: path.count))
+/// ```
 proven mod al.std.text.glob
 
 /// Zero-allocation path glob matcher (`proven`, `no_alloc`, `no_recursion`).

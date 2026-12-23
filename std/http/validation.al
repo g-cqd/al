@@ -3,6 +3,12 @@
 /// Covers request-target injection filtering, strict `Host = uri-host [ ":" port ]` (including
 /// bracketed IPv6 literals and port `<= 65535`), `absolute-form` authority-vs-`Host` matching
 /// (rejecting `@` userinfo per RFC 9110 §4.2.4), and comma-separated `Connection:` option scanning.
+///
+/// ```al
+/// let good: Span<u8> = "example.com:8080"
+/// let bad: Span<u8> = "bad host"
+/// expect(FieldValidation.isValidHost(good, offset: 0, length: good.count) && !FieldValidation.isValidHost(bad, offset: 0, length: bad.count))
+/// ```
 proven mod al.std.http.validation
 
 use al.std.http.headers

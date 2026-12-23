@@ -2,6 +2,12 @@
 ///
 /// Supports `AemiHTTP`'s exact byte-identical parity routes (`/plaintext`, `/json`, `/payload`,
 /// `/hello/:name`, `POST /echo`) plus general prefix/exact route matching in O(1) without heap allocation.
+///
+/// ```al
+/// let path: Span<u8> = "/plaintext"
+/// let m: RouteMatch = Router.matchParity(path, method: HTTPMethod.get, pathOffset: 0, pathLength: path.count)
+/// expect(m.routeIdentifier == Router.plaintext)
+/// ```
 proven mod al.std.http.server.router
 
 use al.std.http.types

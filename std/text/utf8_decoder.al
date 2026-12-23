@@ -1,5 +1,11 @@
 /// Zero-allocation strict UTF-8 scalar decoder (`al.std.text.utf8_decoder`) —
 /// primary type `UTF8Decoder` plus support type `UTF8Scalar`.
+///
+/// ```al
+/// let bytes: Span<u8> = "Az"
+/// let sc: UTF8Scalar = UTF8Decoder.nextSpan(bytes, at: 0)
+/// expect(sc.codePoint == 65 && sc.byteLength == 1 && sc.isAscii)
+/// ```
 proven mod al.std.text.utf8_decoder
 
 /// Decoded Unicode scalar value plus byte advance (`1..4`).

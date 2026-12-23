@@ -1,4 +1,11 @@
 /// RFC 9112 request-head conformance tests for `al.std.http.h1.parser`.
+///
+/// ```al
+/// var h = Span<u64>(stack: 32)
+/// let req: Span<u8> = "GET /ok HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\n\r\n"
+/// let res: HTTP1RequestHead = HTTP1Parser.parseRequest(req, length: req.count, limits: HTTPLimits.defaults, &h)
+/// expect(res.status == HTTPError.ok && res.contentLength == 5)
+/// ```
 proven mod al.std.http.h1.parser_conformance
 
 use al.std.http.h1.parser

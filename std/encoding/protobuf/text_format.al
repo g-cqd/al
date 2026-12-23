@@ -1,5 +1,10 @@
 /// Protocol Buffers Text Format tokenizer & scalar printer (port of `AemiProtobufSchema`'s `ProtoTextFormat` / `ProtoTextPrinter`)
 /// and wire-level descriptor schema checker (`WireValidator`). Proven, zero-heap.
+///
+/// ```al
+/// expect(ProtoTextFormat.isCompatibleWireType(descriptorType: 3, wireType: WireType.varint, repeated: false))
+/// expect(!ProtoTextFormat.isCompatibleWireType(descriptorType: 9, wireType: WireType.varint, repeated: false))
+/// ```
 proven mod al.std.encoding.protobuf.text_format
 
 use al.std.core.bytes

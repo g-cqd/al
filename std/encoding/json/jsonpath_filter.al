@@ -1,6 +1,17 @@
 /// `al.std.encoding.json.jsonpath_filter` — Zero-allocation RFC 9535 JSONPath filter predicate
 /// evaluator (`[?@.field == val]`, `!=`, `<`, `<=`, `>`, `>=`, and existence `[?@.field]`) over
 /// `JSONTape` (`proven`, `no_alloc`, `no_recursion`), completing `AemiJSON` JSONPath parity.
+///
+/// ```al
+/// let doc: Span<u8> = #"[{"a":1},{"b":2}]"#
+/// var tape = Span<u64>(stack: 32)
+/// var stk = Span<u32>(stack: 16)
+/// let _r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stk, maxDepth: 8)
+/// var scratch = Span<u8>(stack: 32)
+/// var out = Span<u32>(stack: 8)
+/// let key: Span<u8> = "a"
+/// expect(JSONPathFilter.filterExists(doc, tape, arrayNode: 0, key, fieldLen: 1, &scratch, &out) == 1)
+/// ```
 proven mod al.std.encoding.json.jsonpath_filter
 
 use al.std.core.tape

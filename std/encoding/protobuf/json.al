@@ -1,6 +1,13 @@
 /// `al.std.encoding.protobuf.json` — Zero-allocation canonical ProtoJSON (Protobuf v3 JSON Mapping)
 /// field-name converter (`snake_case` <-> `lowerCamelCase`) and base64-bytes / enum / scalar encoder
 /// (`proven`, `no_alloc`, `no_recursion`), providing `AemiProtobufJSON` parity.
+///
+/// ```al
+/// let src: Span<u8> = "user_id"
+/// var out = Span<u8>(stack: 16)
+/// let n: usize = ProtoJSON.snakeToCamel(src, length: src.count, &out)
+/// expect(n == 6 && out[0] == 'u' && out[4] == 'I' && out[5] == 'd')
+/// ```
 proven mod al.std.encoding.protobuf.json
 
 use al.std.encoding.base64

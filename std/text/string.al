@@ -1,4 +1,9 @@
 /// 24-byte SSO linear UTF-8 `String` (`stdlib/text/string.al`): inline <= 16 bytes, auto-promoting heap > 16 bytes.
+///
+/// ```al
+/// let hello: String = "Hello"
+/// expect(hello.count == 5 && hello[0] == 'H' && hello.containsByte('e'))
+/// ```
 proven mod al.std.text.string
 
 use al.std.collections.array

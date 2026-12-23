@@ -1,5 +1,11 @@
 /// WHATWG HTML5 element/attribute allowlists, namespace classification, and strict URL scheme
 /// validation (`al.std.text.markup.html_rules`) ported from `AemiHTML.HTMLSanitizer.Policy`.
+///
+/// ```al
+/// let src: Span<u8> = "script>x</SCRIPT>"
+/// let pos: u64 = unsafe { HTMLRules.findRawTextClose(src.rawPtr as u64, from: 7, len: src.count as u64, tagStart: 0, tagLen: 6) }
+/// expect(pos == 8)
+/// ```
 proven mod al.std.text.markup.html_rules
 
 use al.std.text.markup.document

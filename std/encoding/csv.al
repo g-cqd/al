@@ -1,5 +1,12 @@
 /// Strict RFC 4180 CSV parser & writer (port of `AemiCSV` / `AemiSerialization` CSV codec).
 /// Zero-heap, bounds-contracted (`proven`), supports custom delimiter, `""` quote escaping, CRLF/LF endings.
+///
+/// ```al
+/// var out = Span<u8>(stack: 32)
+/// let val: Span<u8> = "a,b"
+/// let n: usize = CSV.writeField(&out, at: 0, val, length: val.count, delimiter: ',')
+/// expect(n == 5 && out[0] == '"' && out[4] == '"')
+/// ```
 proven mod al.std.encoding.csv
 
 use al.std.core.bytes

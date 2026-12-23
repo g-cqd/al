@@ -1,6 +1,10 @@
 /// `al.std.encoding.protobuf.schema` — Zero-allocation `.proto` schema descriptor & wire-compatibility
 /// breaking-change detector (`proven`, `no_alloc`, `no_recursion`), providing `AemiProtoCheck` /
 /// `AemiProtobufSchema` parity (`BreakingChange`).
+///
+/// ```al
+/// expect(ProtoBreakKind.fieldRemoved == 1 && ProtoBreakKind.wireTypeChanged == 2 && ProtoBreakKind.reservedReused == 4)
+/// ```
 proven mod al.std.encoding.protobuf.schema
 
 /// Wire-compatibility breaking-change categories (`AemiProtoCheck` parity).

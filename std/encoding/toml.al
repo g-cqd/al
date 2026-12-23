@@ -1,5 +1,12 @@
 /// TOML v1.0 line/entry scanner & emitter (port of `AemiSerialization` TOML support).
 /// Proven, zero-heap scanner for `[section]`, `[[array]]`, `key = value`, comments (`#`), and quoted/bare keys.
+///
+/// ```al
+/// let doc: Span<u8> = "[pkg]\nname = \"al\"\n"
+/// let s: TOMLEntry = TOML.nextEntry(doc, from: 0, end: doc.count)
+/// let kv: TOMLEntry = TOML.nextEntry(doc, from: s.nextOffset, end: doc.count)
+/// expect(s.kind == TOMLLineKind.table && kv.kind == TOMLLineKind.keyValue)
+/// ```
 proven mod al.std.encoding.toml
 
 use al.std.core.bytes

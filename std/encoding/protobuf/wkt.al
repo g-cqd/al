@@ -1,5 +1,11 @@
 /// Proto3 Well-Known Types (`google.protobuf.Timestamp`, `google.protobuf.Duration`)
 /// and RFC 3339 parser/formatter (port of `AemiProtobufJSON`'s `ProtoJSONTime`).
+///
+/// ```al
+/// let ts: Span<u8> = "1970-01-01T00:00:00Z"
+/// let t: ProtoTime = ProtoWKT.parseTimestamp(ts, length: ts.count)
+/// expect(t.ok && t.seconds == 0 && t.nanos == 0)
+/// ```
 proven mod al.std.encoding.protobuf.wkt
 
 use al.std.core.bytes

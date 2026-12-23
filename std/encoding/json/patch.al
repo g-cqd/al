@@ -1,5 +1,17 @@
 /// RFC 6902 JSON Patch validator & RFC 7396 JSON Merge Patch engine over `JSONTape` + `JSONTapeWriter`.
 /// Proven, bounds-contracted, zero-heap document transformation and deep structural equality.
+///
+/// ```al
+/// let doc: Span<u8> = #"{"a":7}"#
+/// let exp: Span<u8> = "7"
+/// var tTape = Span<u64>(stack: 16)
+/// var eTape = Span<u64>(stack: 8)
+/// var stk = Span<u32>(stack: 8)
+/// var scratch = Span<u8>(stack: 32)
+/// let _r1: u64 = JSONTape.parse(doc, length: doc.count, &tTape, &stk, maxDepth: 4)
+/// let _r2: u64 = JSONTape.parse(exp, length: exp.count, &eTape, &stk, maxDepth: 4)
+/// expect(JSONPatch.testScalar(doc, tTape, "/a", pathLength: 2, exp, eTape, &scratch) == JSONPatchStatus.ok)
+/// ```
 proven mod al.std.encoding.json.patch
 
 use al.std.core.bytes

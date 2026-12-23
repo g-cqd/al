@@ -3,6 +3,11 @@
 /// Enforces bounded worker restart intensity (`max_restarts` in `period_ns`), connection admission
 /// load-shedding, graceful drain state, and per-turn read/pipelining credit quantums so no single
 /// abusive peer can starve other connections on a reactor thread.
+///
+/// ```al
+/// var q = ReactorQuantum(maximumConnections: 2, maximumPipelinedPerTurn: 4)
+/// expect(q.tryAdmit() && q.activeConnections == 1)
+/// ```
 proven mod al.std.http.server.supervisor
 
 /// Erlang/OTP restart intensity tracker (`one_for_one` / `rest_for_one` child restart guard, 100% `proven`).

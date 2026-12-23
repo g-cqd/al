@@ -1,5 +1,9 @@
 /// RFC 9000 / RFC 9001 QUIC v1 Packet Protection, Header Protection (AES-128-ECB),
 /// and Initial Key Derivation (`RFC 9001 §5.2`, `proven`).
+///
+/// ```al
+/// expect(QUICPacket.decodePacketNumber(largestPn: 0xa82f30ea, truncatedPn: 0x9b32, pnLenBytes: 2) == 0xa82f9b32)
+/// ```
 proven mod al.std.net.quic.quic_packet
 
 use al.std.crypto.aes_gcm

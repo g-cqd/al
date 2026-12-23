@@ -269,7 +269,7 @@ pub linear struct StringBuilder: ExpressibleByStringLiteral {
         if self.lengthBytes == 0 || self.bufferAddr == 0 {
             return true
         }
-        let raw: Str = unsafe { UnsafeRawBuffer.u64ToPointer(self.bufferAddr) }
+        let raw = self.bufferAddr as Str
         FDStream.writeCString(fd: fd, raw)
     }
 

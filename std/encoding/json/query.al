@@ -1,5 +1,13 @@
 /// Navigation over a parsed `JSONTape`: object members by decoded key (the last duplicate wins), array elements, RFC 6901 JSON
 /// Pointer resolution and exact `i64` integer conversion (`proven`, `no_alloc`, `no_recursion`).
+///
+/// ```al
+/// let doc: Span<u8> = "[42]"
+/// var tape = Span<u64>(stack: 16)
+/// var stk = Span<u32>(stack: 8)
+/// let _r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stk, maxDepth: 4)
+/// expect(JSONQuery.integerStatus(doc, tape, index: 1) == 0 && JSONQuery.integerValue(doc, tape, index: 1) == 42)
+/// ```
 proven mod al.std.encoding.json.query
 
 use al.std.core.bytes

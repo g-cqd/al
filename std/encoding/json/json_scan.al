@@ -1,4 +1,10 @@
 /// Pure-`al` SIMD-accelerated RFC 8259 JSON lexical scanners (`proven`, `no_alloc`, `no_recursion`).
+///
+/// ```al
+/// let src: Span<u8> = "  123"
+/// let p: usize = JSONScan.skipWhitespace(src, from: 0, end: src.count)
+/// expect(p == 2 && JSONScan.scanNumber(src, from: p, end: src.count) > 0)
+/// ```
 proven mod al.std.encoding.json.json_scan
 
 use al.std.text.ascii

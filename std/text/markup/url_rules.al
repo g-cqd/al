@@ -1,5 +1,12 @@
 /// Strict mXSS-safe URL and `srcset` candidate validation (`al.std.text.markup.url_rules`)
 /// ported & hardened from `AemiHTML.HTMLSanitizer.isSafeURL` (RT-10-5 hardened).
+///
+/// ```al
+/// let safe: Span<u8> = "https://example.com/a.png 1x"
+/// let doc: MarkupDocument = unsafe { MarkupDocument.create(source: safe.rawPtr as u64, sourceLen: safe.count as u64, ownsSource: false) }
+/// let slot: u64 = TapeSlot.packRange(tag: MarkupTag.value(), offset: 0, length: safe.count as u32, inScratch: false)
+/// expect(URLRules.isSafeSrcset(doc, slot))
+/// ```
 proven mod al.std.text.markup.url_rules
 
 use al.std.text.markup.document

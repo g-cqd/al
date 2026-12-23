@@ -1,4 +1,11 @@
 /// Pure-`al` RFC 8259 §7 JSON string unescaping and minimal escaping (`proven`, `no_alloc`, `no_recursion`).
+///
+/// ```al
+/// let raw: Span<u8> = "a\\nb"
+/// var out = Span<u8>(stack: 16)
+/// let n: usize = JSONString.unescape(raw, start: 0, end: raw.count, &out)
+/// expect(n == 3 && out[0] == 'a' && out[1] == 10 && out[2] == 'b')
+/// ```
 proven mod al.std.encoding.json.json_string
 
 use al.std.text.ascii

@@ -4,6 +4,12 @@
 /// Recognizes optional UTF-8 BOM, `\n` and `\r\n` line endings, `---` (YAML) and `+++` (TOML)
 /// opening/closing fences with trailing horizontal whitespace, and fails closed on unclosed fences
 /// or mismatched delimiters without allocating.
+///
+/// ```al
+/// let doc: Span<u8> = "---\ntitle: Hi\n---\nBody"
+/// let fm: FrontMatterSpan = FrontMatter.locate(doc, length: doc.count)
+/// expect(fm.status == FrontMatterStatus.ok && fm.format == FrontMatterFormat.yaml)
+/// ```
 proven mod al.std.encoding.front_matter
 
 /// Front-matter fence format detected at the head of a document.

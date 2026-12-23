@@ -1,5 +1,12 @@
 /// `al.std.encoding.json.jsonpath_steps` — Selector expansion primitives for RFC 9535 `JSONPath`
 /// (`proven`, `no_alloc`, `no_recursion`): wildcards, recursive descendants, member lookup, and array slicing.
+///
+/// ```al
+/// let src: Span<u8> = "-12"
+/// var outVal = Span<i64>(stack: 1)
+/// let next: usize = JSONPathSteps.parseSigned(src, from: 0, end: src.count, &outVal)
+/// expect(next == 3 && outVal[0] == -12)
+/// ```
 proven mod al.std.encoding.json.jsonpath_steps
 
 use al.std.core.tape

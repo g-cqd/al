@@ -1,5 +1,11 @@
 /// WHATWG Server-Sent Events (SSE) Codec, Erlang/OTP Supervision Tree (`one_for_one` / `one_for_all` /
 /// `rest_for_one`) & Seam Hot-Reload Generation Drain Coordinator (`proven`, zero heap).
+///
+/// ```al
+/// var out = Span<u8>(stack: 64)
+/// let n: usize = SSECodec.encodeEvent(&out, "msg", eventLen: 3, "1", idLen: 1, "hi", dataLen: 2)
+/// expect(n > 10 && out[0] == 'e')
+/// ```
 proven mod al.std.http.sse
 
 use al.std.http.server.supervisor

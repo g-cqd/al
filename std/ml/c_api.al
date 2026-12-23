@@ -33,16 +33,19 @@ spec { requires count <= 1_048_576 } {
     var x = Span<f32>(heap: n)
     var w = Span<f32>(heap: n)
     var out = Span<f32>(heap: n)
+    let xp = xPtr as *f32
+    let wp = wPtr as *f32
     for i in 0..n {
-        x[i] = unsafe { UnsafeRawBuffer.load<f32>(xPtr, at: i as u64) }
-        w[i] = unsafe { UnsafeRawBuffer.load<f32>(wPtr, at: i as u64) }
+        x[i] = unsafe { xp[i] }
+        w[i] = unsafe { wp[i] }
     }
     let ok: bool = NnOps.rmsNorm(x, w, count: n, eps: eps, unitOffset: false, &out)
     if !ok {
         return 0
     }
+    var op = outPtr as *f32
     for i in 0..n {
-        unsafe { UnsafeRawBuffer.store<f32>(outPtr, at: i as u64, out[i]) }
+        unsafe { op[i] = out[i] }
     }
     1
 }
@@ -57,11 +60,13 @@ spec { requires blocks <= 262_144 } {
     let b = blocks as usize
     var w = Span<u8>(heap: b *% 18)
     var x = Span<f32>(heap: b *% 32)
+    let wp = wQ4Ptr as *u8
+    let xp = xPtr as *f32
     for i in 0..(b *% 18) {
-        w[i] = unsafe { UnsafeRawBuffer.load<u8>(wQ4Ptr, at: i as u64) }
+        w[i] = unsafe { wp[i] }
     }
     for i in 0..(b *% 32) {
-        x[i] = unsafe { UnsafeRawBuffer.load<f32>(xPtr, at: i as u64) }
+        x[i] = unsafe { xp[i] }
     }
     BlockDequant.dotQ4ZeroF32(w, x, blocks: b)
 }
@@ -76,11 +81,13 @@ spec { requires blocks <= 65_536 } {
     let b = blocks as usize
     var w = Span<u8>(heap: b *% 136)
     var x = Span<f32>(heap: b *% 256)
+    let wp = wIq4Ptr as *u8
+    let xp = xPtr as *f32
     for i in 0..(b *% 136) {
-        w[i] = unsafe { UnsafeRawBuffer.load<u8>(wIq4Ptr, at: i as u64) }
+        w[i] = unsafe { wp[i] }
     }
     for i in 0..(b *% 256) {
-        x[i] = unsafe { UnsafeRawBuffer.load<f32>(xPtr, at: i as u64) }
+        x[i] = unsafe { xp[i] }
     }
     IQuant.dotIq4XsF32(w, x, blocks: b)
 }
@@ -94,8 +101,9 @@ spec { requires count <= 1_048_576 } {
     }
     let n = count as usize
     var logits = Span<f32>(heap: n)
+    let lp = logitsPtr as *f32
     for i in 0..n {
-        logits[i] = unsafe { UnsafeRawBuffer.load<f32>(logitsPtr, at: i as u64) }
+        logits[i] = unsafe { lp[i] }
     }
     let pick: SampledToken = VerifiedSampler.argmaxChecked(logits, count: n)
     pick.hasToken ? (pick.tokenId as i64) : -1
@@ -121,15 +129,18 @@ spec { requires expertCount <= 4096 && topK <= 64 } {
     var expBuf = Span<f32>(heap: eCnt)
     var outE = Span<u32>(stack: 64)
     var outW = Span<f32>(stack: 64)
+    let lp = logitsPtr as *f32
     for i in 0..eCnt {
-        logits[i] = unsafe { UnsafeRawBuffer.load<f32>(logitsPtr, at: i as u64) }
+        logits[i] = unsafe { lp[i] }
     }
     if !MoeRouter.routeTopK(logits, expertCount: eCnt, topK: k, normalizeTopK: true, &expBuf, &outE, &outW) {
         return 0
     }
+    var ep = outExpertsPtr as *u32
+    var wp = outWeightsPtr as *f32
     for i in 0..k {
-        unsafe { UnsafeRawBuffer.store<u32>(outExpertsPtr, at: i as u64, outE[i]) }
-        unsafe { UnsafeRawBuffer.store<f32>(outWeightsPtr, at: i as u64, outW[i]) }
+        unsafe { ep[i] = outE[i] }
+        unsafe { wp[i] = outW[i] }
     }
     1
 }

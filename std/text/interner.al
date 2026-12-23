@@ -1,6 +1,12 @@
 /// `al.std.text.interner` — Zero-allocation open-addressed FNV-1a string interner (`proven`,
 /// `no_alloc`, `no_recursion`) mapping UTF-8 byte spans into dense `u32` symbol IDs over
 /// caller-owned arena/slot spans, providing `AemiInterner` parity.
+///
+/// ```al
+/// let a: Span<u8> = "hello"
+/// let b: Span<u8> = "world"
+/// expect(StringInterner.hashBytes(a, length: a.count) != StringInterner.hashBytes(b, length: b.count))
+/// ```
 proven mod al.std.text.interner
 
 /// Metadata for one interned string stored inside a caller-owned byte arena (`u64`-packed or struct).

@@ -1,6 +1,13 @@
 /// `al.std.encoding.config_lines` — Zero-allocation line-oriented configuration parsers
 /// (`.editorconfig`, INI / `.gitconfig`, and Java `.properties` key/value/section streams)
 /// (`proven`, `no_alloc`, `no_recursion`), completing `AemiConfigLines` (`AemiHMMML`) parity.
+///
+/// ```al
+/// let src: Span<u8> = "[core]\nkey = val\n"
+/// let sec: ConfigEntry = ConfigLines.nextEntry(src, from: 0, end: src.count)
+/// let kv: ConfigEntry = ConfigLines.nextEntry(src, from: sec.nextOffset, end: src.count)
+/// expect(sec.kind == ConfigLineKind.section && kv.kind == ConfigLineKind.pair)
+/// ```
 proven mod al.std.encoding.config_lines
 
 /// Config-line entry kind tags emitted by `ConfigLines.nextEntry`.

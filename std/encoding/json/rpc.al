@@ -1,5 +1,9 @@
 /// JSON-RPC 2.0 message parser & serializer (port of `AemiJSONRPC` `Message.swift` + `Framing.swift` Content-Length framing).
 /// Proven, bounds-contracted, zero-heap message classification over `JSONTape`.
+///
+/// ```al
+/// expect(JSONRPCErrorCode.parseError == -32700 && JSONRPCErrorCode.methodNotFound == -32601)
+/// ```
 proven mod al.std.encoding.json.rpc
 
 use al.std.core.bytes

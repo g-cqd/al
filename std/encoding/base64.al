@@ -1,5 +1,12 @@
 /// RFC 4648 Base64 (standard and URL-safe alphabets) with Muła-Lemire `Simd16<u8>.tbl` NEON acceleration,
 /// plus lowercase hexadecimal, encoding/decoding in caller-provided buffers (zero allocation).
+///
+/// ```al
+/// let src: Span<u8> = "al!"
+/// var enc = Span<u8>(stack: 8)
+/// let n: usize = Base64.encode(src, len: src.count, &enc, url: false)
+/// expect(n == 4 && enc[0] == 'Y' && enc[1] == 'W' && enc[2] == 'w' && enc[3] == 'h')
+/// ```
 proven mod al.std.encoding.base64
 
 /// Why decoding failed.

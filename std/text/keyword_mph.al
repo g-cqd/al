@@ -3,6 +3,12 @@
 /// Directly implements Pass-6 `Y2` (`3.89x` over `clang -O3` string `switch`/keyword chains):
 /// packs ASCII keywords (`len <= 8`) into `u64`, synthesizes a collision-free multiplier into
 /// 32 slots, and resolves any candidate token in 1 multiply + 1 shift + 1 `u64` equality check.
+///
+/// ```al
+/// let kw: Span<u8> = "return"
+/// let packed: u64 = KeywordMPH.packWord(kw, start: 0, len: kw.count)
+/// expect(packed != 0 && KeywordMPH.slotOf(word: packed, len: 6, magic: 1) < 32)
+/// ```
 proven mod al.std.text.keyword_mph
 
 /// Zero-allocation 1-multiply Minimal Perfect Hash (`32`-slot, `<= 16` keywords, `len <= 8`) (`proven`).

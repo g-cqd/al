@@ -1,5 +1,11 @@
 /// Indentation-aware YAML / HMMML line & mapping scanner (port of `AemiSerialization` YAML / `AemiHMMML` core framing).
 /// Proven, zero-heap scanner handling indentation depth, `- ` sequence items, `key: value` mappings, and `#` comments.
+///
+/// ```al
+/// var out = Span<u8>(stack: 32)
+/// let n: usize = YAML.writeMapping(&out, at: 0, depth: 0, "host", "localhost")
+/// expect(n == 16 && out[0] == 'h' && out[4] == ':')
+/// ```
 proven mod al.std.encoding.yaml
 
 use al.std.core.bytes

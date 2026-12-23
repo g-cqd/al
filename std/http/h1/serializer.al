@@ -2,6 +2,12 @@
 ///
 /// Includes cached 29-byte RFC 9110 `Date:` header (Cowboy-clock pattern via `al.std.time.clock`),
 /// fast SWAR status-line emission, and zero-copy payload formatting.
+///
+/// ```al
+/// var out = Span<u8>(stack: 32)
+/// let n: usize = HTTP1Serializer.writeU64Decimal(&out, at: 0, 200)
+/// expect(n == 3 && out[0] == '2' && out[1] == '0' && out[2] == '0')
+/// ```
 proven mod al.std.http.h1.serializer
 
 use al.std.core.bytes

@@ -5,6 +5,11 @@
 /// - `JSONEncoder` — streaming `StringBuilder`-backed RFC 8259 encoder (`beginObject`/`endObject`,
 ///   `beginArray`/`endArray`, `fieldString`, `fieldI64`, `fieldU64`, `fieldF64`, `fieldBool`, `fieldNull`)
 /// - `JSONDecoder` — ergonomic `JSONTape`-backed reader (`getI64`, `getBool`, `getString`, `pointerI64`, `pointerString`)
+///
+/// ```al
+/// let doc: Span<u8> = #"{"count":42}"#
+/// expect(JSONCodec.pointerI64(doc, "/count", fallback: -1) == 42)
+/// ```
 proven mod al.std.encoding.json.codec
 
 use al.std.core.tape

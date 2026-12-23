@@ -1,4 +1,9 @@
 /// Pure-`al` HTTP/0.9 & HTTP/1.1 client (`proven`) with live loopback integration tests.
+///
+/// ```al
+/// let resp = ClientResponse(status: HTTPError.ok, httpStatus: 200, bodyOffset: 38, bodyLength: 13)
+/// expect(resp.status == HTTPError.ok && resp.httpStatus == 200 && resp.bodyLength == 13)
+/// ```
 proven mod al.std.http.client
 
 use al.std.http.h09

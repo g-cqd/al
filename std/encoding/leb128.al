@@ -1,4 +1,11 @@
 /// Unsigned LEB128 (DWARF, WebAssembly, protobuf varints): 7 bits per byte, high bit set on every byte but the last.
+///
+/// ```al
+/// var buf = Span<u8>(stack: 10)
+/// let n: usize = LEB128.encodeU64(624_485, &buf, at: 0)
+/// let v: LEB128Value = try LEB128.decodeU64(buf, at: 0, len: n)
+/// expect(n == 3 && v.value == 624_485 && v.length == 3)
+/// ```
 proven mod al.std.encoding.leb128
 
 use al.std.core.ops

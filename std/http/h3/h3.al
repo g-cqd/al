@@ -1,4 +1,8 @@
 /// RFC 9114 HTTP/3 frame codec & RFC 9204 QPACK static-table / blocked-stream guard (`proven`, zero heap).
+///
+/// ```al
+/// expect(HTTP3FrameType.data == 0 && HTTP3FrameType.headers == 1 && HTTP3FrameType.isGREASE(33))
+/// ```
 proven mod al.std.http.h3.h3
 
 use al.std.net.quic.quic

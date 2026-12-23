@@ -1,6 +1,14 @@
 /// Single-pass index of a protobuf message: every top-level field becomes one 4-word entry; a group's extent is found (and its
 /// nesting and end-group tags validated) iteratively with an explicit stack bounded by `maxDepth`, so hostile input cannot
 /// overflow the call stack.
+///
+/// ```al
+/// let msg: Span<u8> = [0x08, 0x96, 0x01]
+/// var entries = Span<u64>(stack: 16)
+/// var stk = Span<u32>(stack: 8)
+/// let r: u64 = ProtoIndex.index(msg, start: 0, end: msg.count, &entries, &stk, maxDepth: 4)
+/// expect((r >> 32) == 0 && (r & 0xFFFF_FFFF) == 1)
+/// ```
 proven mod al.std.encoding.protobuf.index
 
 use al.std.core.endian

@@ -2,6 +2,13 @@
 ///
 /// Security invariant: HTTP/0.9 MUST remain disabled by default (`limits.allow_http09 == false`)
 /// to prevent downgrade / response-splitting smuggling against HTTP/1.1 proxies.
+///
+/// ```al
+/// let req: Span<u8> = "GET /index\r\n"
+/// let denied: H09Request = HTTP09.parseRequest(req, length: req.count, allowHTTP09: false, maximumLine: 1024)
+/// let ok: H09Request = HTTP09.parseRequest(req, length: req.count, allowHTTP09: true, maximumLine: 1024)
+/// expect(denied.status == HTTPError.http09Disabled && ok.status == HTTPError.ok && ok.pathLength == 6)
+/// ```
 proven mod al.std.http.h09
 
 use al.std.http.types

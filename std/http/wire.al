@@ -1,4 +1,8 @@
 /// Opt-in low-level HTTP wire codec layer (`HTTP/0.9`, `HTTP/1.1`, `HTTP/2`, `HPACK`, `HTTP/3`, `QPACK`).
+///
+/// ```al
+/// expect(HTTP3FrameType.data == 0 && HTTP3FrameType.headers == 1)
+/// ```
 proven mod al.std.http.wire
 
 use al.std.http.h09

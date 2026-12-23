@@ -3,6 +3,12 @@
 /// `AemiUnicode` `CaseFolding` parity (ASCII, Latin-1 Supplement, Greek, Cyrillic, and
 /// non-obvious Unicode orbits like Kelvin `U+212A` <-> `k`/`K`, Long S `U+017F` <-> `s`/`S`,
 /// and Micro `U+00B5` <-> `U+03BC`).
+///
+/// ```al
+/// let a: Span<u8> = "Hello"
+/// let b: Span<u8> = "HELLO"
+/// expect(UnicodeCaseFold.foldScalar(0x212A) == 'k' && UnicodeCaseFold.equalsIgnoreCase(a, aLen: a.count, b, bLen: b.count))
+/// ```
 proven mod al.std.text.unicode_fold
 
 use al.std.text.utf8_decoder

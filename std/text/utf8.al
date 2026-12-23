@@ -1,5 +1,10 @@
 /// Strict RFC 3629 UTF-8 validator with Keiser-Lemire (2021, `simdutf`) 3-LUT `Simd16<u8>.tbl`
 /// SIMD validation for both ASCII and multi-byte UTF-8 streams, plus safe codepoint-boundary truncation.
+///
+/// ```al
+/// let ok: Span<u8> = "hello UTF-8"
+/// expect(UTF8.isValid(ok) && UTF8.isASCIIByte('A') && !UTF8.isContinuation('A'))
+/// ```
 proven mod al.std.text.utf8
 
 /// Strict RFC 3629 UTF-8 byte-stream validator & safe codepoint-boundary truncator (`no_alloc`).

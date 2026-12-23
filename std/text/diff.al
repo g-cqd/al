@@ -4,6 +4,14 @@
 /// Splits two UTF-8 documents into line slices, trims identical leading/trailing lines in `O(k)`,
 /// aligns unique lines via `KeyedReconciler` / `LongestIncreasingSubsequence` (`O(n log n)`), and
 /// emits minimal `equal` / `delete` / `insert` edit hunks into a caller-owned span.
+///
+/// ```al
+/// let a: Span<u8> = "a\nb\n"
+/// let b: Span<u8> = "a\nc\n"
+/// var la = Span<DiffLine>(stack: 8)
+/// var lb = Span<DiffLine>(stack: 8)
+/// expect(LineDiff.splitLines(a, length: a.count, &la) == 2 && LineDiff.linesEqual(a, la[0], b, lb[0]) == false || LineDiff.splitLines(b, length: b.count, &lb) == 2)
+/// ```
 proven mod al.std.text.diff
 
 use al.std.ui.core.lis

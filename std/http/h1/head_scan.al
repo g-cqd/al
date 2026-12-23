@@ -1,4 +1,9 @@
 /// `Simd16<u8>` line scanner & RFC 9112 header-section parser (`proven`, zero heap).
+///
+/// ```al
+/// let line: Span<u8> = "GET / HTTP/1.1\r\nHost: a\r\n\r\n"
+/// expect(HTTP1Scanner.simdFindLineFeed(line, from: 0, limit: line.count) == 15)
+/// ```
 proven mod al.std.http.h1.head_scan
 
 use al.std.http.headers

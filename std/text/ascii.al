@@ -1,4 +1,8 @@
 /// ASCII byte classification and case folding shared by every text and wire-format parser (JSON, HTTP, URLs, hex, base64).
+///
+/// ```al
+/// expect(ASCII.isDigit('7') && ASCII.hexValue('f') == 15 && ASCII.lower('A') == 'a')
+/// ```
 proven mod al.std.text.ascii
 
 /// Locale-independent ASCII byte predicates and conversions.

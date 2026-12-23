@@ -1,6 +1,11 @@
 /// Shared flat-tape primitives, XML 1.0 §2.2 character validation, and entity decoding
 /// (`al.std.text.markup.tape`) — ported and improved from `AemiHTML` / `AemiXML` (`TapeRange`,
 /// `XMLReader+Lexing`, `validateXML10Source`) into zero-object flat-tape `al`!
+///
+/// ```al
+/// let slot: u64 = TapeSlot.packRange(tag: MarkupTag.text(), offset: 4, length: 12, inScratch: false)
+/// expect(TapeSlot.tag(slot) == MarkupTag.text() && TapeSlot.low(slot) == 4 && TapeSlot.rangeLength(slot) == 12)
+/// ```
 proven mod al.std.text.markup.tape
 
 use al.std.text.scan

@@ -4,6 +4,15 @@
 /// buffers: idle connections hold `0` buffer bytes (`BufferPool.none`) and lease a buffer only while they
 /// hold unread or unsent bytes, cutting idle connection memory by 10-20x (enabling 100k-200k+ idle
 /// connections in <150 MiB). Modeled after `std/core/region_slab.al` (`S-14`, StarMalloc linear tokens).
+///
+/// ```al
+/// var freeStack = Span<u32>(stack: 4)
+/// var inUse = Span<u8>(stack: 4)
+/// var ctrl = Span<u32>(stack: 4)
+/// BufferPool.initialize(&freeStack, &inUse, &ctrl, capacity: 4)
+/// let id: u32 = BufferPool.acquire(freeStack, &inUse, &ctrl, capacity: 4)
+/// expect(id != BufferPool.none && BufferPool.release(&freeStack, &inUse, &ctrl, capacity: 4, id: id))
+/// ```
 proven mod al.std.http.server.buffer_pool
 
 /// Fixed-capacity LIFO freelist over `capacity` pooled buffers.

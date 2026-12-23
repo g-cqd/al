@@ -1,6 +1,18 @@
 /// Compact JSON serializer for a parsed `JSONTape` document: the encode half of the JSON pipeline (parse -> inspect -> re-emit).
 /// Output is RFC 8259 with minimal string escaping (`"`, `\`, controls as `\n \r \t \u00XX`; non-ASCII passes through),
 /// number tokens copied verbatim, and no insignificant whitespace.
+///
+/// ```al
+/// let doc: Span<u8> = "[ 1 , 2 ]"
+/// var tape = Span<u64>(stack: 16)
+/// var stk = Span<u32>(stack: 8)
+/// let r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stk, maxDepth: 4)
+/// var out = Span<u8>(stack: 32)
+/// var scratch = Span<u8>(stack: 16)
+/// var frames = Span<u32>(stack: 16)
+/// let n: usize = JSONTapeWriter.write(doc, tape, count: (r & 0xFFFF_FFFF) as usize, &out, &scratch, &frames)
+/// expect(n == 5 && Bytes.equals(out, at: 0, len: n, "[1,2]"))
+/// ```
 proven mod al.std.encoding.json.writer
 
 use al.std.core.bytes

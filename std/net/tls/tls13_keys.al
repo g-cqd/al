@@ -1,5 +1,15 @@
 /// RFC 8446 §7.1 TLS 1.3 Key Schedule (HKDF-based secret derivation, traffic keys, `Finished` MACs) and the
 /// `X25519MLKEM768` (`0x11EC`) hybrid combiner. Record protection lives in [[TLS13RecordLayer]].
+///
+/// ```al
+/// var a = Span<u8>(stack: 32)
+/// var b = Span<u8>(stack: 32)
+/// var out = Span<u8>(stack: 64)
+/// a[0] = 0xAA
+/// b[31] = 0x55
+/// TLS13KeySchedule.combineHybridPQ(a, b, &out)
+/// expect(out[0] == 0xAA && out[63] == 0x55)
+/// ```
 proven mod al.std.net.tls.tls13_keys
 
 use al.std.crypto.aes_gcm

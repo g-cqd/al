@@ -1,6 +1,12 @@
 /// `al.std.text.log_scan` — Dual-verified portable `Simd16<u8>` (NEON/SSE2/WASM128) + scalar-spec
 /// byte & HTTP log triage scanner (`proven`, `no_alloc`, `no_recursion`), materializing Study 30 F1
 /// (`16.57x` scalar-to-SIMD bitmask synthesis with bit-exact scalar specification tests).
+///
+/// ```al
+/// let log: Span<u8> = "INFO ok\nERROR boom\nWARN slow\n"
+/// let c: LogTriageCounts = LogScan.triageLines(log, length: log.count)
+/// expect(c.totalLines == 3 && c.errorLines == 1 && c.warnLines == 1)
+/// ```
 proven mod al.std.text.log_scan
 
 /// Triage counts emitted by `LogScan.triageLines`.

@@ -1,5 +1,14 @@
 /// Streaming JSON byte builder (port of `AemiJSON`'s `JSONByteWriter`/`JSONWriter`) and NDJSON (RFC 7464 / JSON Lines) framing.
 /// Zero heap allocations; every write is bounds-contracted (`proven`).
+///
+/// ```al
+/// var out = Span<u8>(stack: 32)
+/// var p: usize = JSONBuilder.byte(&out, at: 0, '{')
+/// p = JSONBuilder.key(&out, at: p, "n", comma: false)
+/// p = JSONBuilder.uint64(&out, at: p, 42)
+/// p = JSONBuilder.byte(&out, at: p, '}')
+/// expect(p == 8 && Bytes.equals(out, at: 0, len: p, #"{"n":42}"#))
+/// ```
 proven mod al.std.encoding.json.builder
 
 use al.std.core.bytes

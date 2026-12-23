@@ -5,6 +5,10 @@
 /// - `struct io_uring_sqe`: 64 bytes
 /// - `struct io_uring_cqe`: 16 bytes
 /// - `struct io_uring_params`: 120 bytes
+///
+/// ```al
+/// expect(IOURingABI.sqeSize == 64 && IOURingABI.cqeSize == 16 && IOURingABI.paramsSize == 120)
+/// ```
 proven mod al.std.net.io_uring
 
 use al.std.core.endian

@@ -1,6 +1,13 @@
 /// `al.std.encoding.kdl` — Zero-allocation KDL (KDL Document Language v1/v2) node, argument,
 /// property, and nested child-block tokenizer/parser (`proven`, `no_alloc`, `no_recursion`),
 /// providing `AemiKDL` (`AemiHMMML`) parity.
+///
+/// ```al
+/// let doc: Span<u8> = "server 8080\n"
+/// let n: KDLItem = KDLParser.nextItem(doc, from: 0, end: doc.count, inNodeLine: false)
+/// let a: KDLItem = KDLParser.nextItem(doc, from: n.nextOffset, end: doc.count, inNodeLine: true)
+/// expect(n.kind == KDLItemKind.node && a.kind == KDLItemKind.argument)
+/// ```
 proven mod al.std.encoding.kdl
 
 /// KDL token / entry kind tags emitted by `KDLParser.nextItem`.

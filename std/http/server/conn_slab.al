@@ -1,5 +1,9 @@
 /// Zero-allocation O(1) non-blocking per-connection slab with batched `kevent` changelist,
 /// O(1) freelist, O(1) 50 ms `DeadlineWheel`, 87.5% hysteresis `AdmissionGate`, and `SHUT_WR` tear-down (`proven`).
+///
+/// ```al
+/// expect(ConnectionSlab.receiveStride == 8_192 && ConnectionSlab.transmitStride == 16_384)
+/// ```
 proven mod al.std.http.server.conn_slab
 
 use al.std.http.h1.serializer

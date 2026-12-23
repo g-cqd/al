@@ -1,6 +1,11 @@
 /// `al.std.encoding.binary.verified_view` — Zero-copy, `O(N)` bounds-verified aligned binary view
 /// (`rkyv` / Cap'n Proto / FlatBuffers-inspired, 100% `proven`, zero heap allocation, zero `unsafe`).
 ///
+/// ```al
+/// let short: Span<u8> = [0, 1, 2, 3]
+/// expect(VerifiedView.validate(short, length: short.count).status == .frameTooShort)
+/// ```
+///
 /// Binary wire layout (`little-endian`, deterministic, self-describing, fail-closed):
 /// ```
 /// [0.4)   magic        : u32 = 0x3156_4C41 ("ALV1")

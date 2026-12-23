@@ -6,6 +6,10 @@
 /// - Enforces client-to-server `MASK == 1` and server-to-client `MASK == 0`.
 /// - Enforces control frames (`opcode >= 8`) have `FIN == 1` and `payloadLength <= 125`.
 /// - Rejects reserved opcodes (`3..7`, `11..15`) and non-minimal length encodings (`126` < 126, `127` < 65536 or bit 63 set).
+///
+/// ```al
+/// expect(WebSocketOpcode.isValid(WebSocketOpcode.text) && !WebSocketOpcode.isValid(0x3))
+/// ```
 proven mod al.std.net.websocket
 
 use al.std.encoding.base64

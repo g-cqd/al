@@ -1,4 +1,10 @@
 /// Shared `proven` POSIX / Darwin BSD socket syscall bindings, constants & `sockaddr_in` codecs.
+///
+/// ```al
+/// var addr = Span<u8>(stack: 16)
+/// POSIXNet.encodeLoopback(&addr, port: 8080)
+/// expect(POSIXNet.decodePort(addr) == 8080 && addr[4] == 127 && addr[7] == 1)
+/// ```
 proven mod al.std.net.posix
 
 native fun socket(_ domain: i32, _ kind: i32, _ protocolNumber: i32) -> i32

@@ -3,6 +3,13 @@
 /// and hexadecimal `&#xHHH;` with strict Unicode scalar / surrogate / U+0000 validation per
 /// WHATWG HTML §13.2.5.72 and XML 1.0 §4.1) (`proven`, `no_alloc`, `no_recursion`),
 /// completing `AemiHTML` / `AemiXML` entity decoding parity.
+///
+/// ```al
+/// let src: Span<u8> = "&amp;&#65;&#x42;"
+/// var out = Span<u8>(stack: 16)
+/// let n: usize = MarkupEntities.unescape(src, length: src.count, &out)
+/// expect(n == 3 && out[0] == '&' && out[1] == 'A' && out[2] == 'B')
+/// ```
 proven mod al.std.text.markup.entities
 
 /// Decoded character reference result returned by `MarkupEntities.decodeRef`.

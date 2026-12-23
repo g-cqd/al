@@ -1,5 +1,12 @@
 /// HTTP Authentication primitives: RFC 7235 Bearer/Basic token extraction, RFC 4648 Base64URL codec (unpadded),
 /// and RFC 7519 JWT HS256 (HMAC-SHA256) constant-time verifier (port of `AemiHTTP`'s `HTTPAuth` as `proven`, zero-heap `al`).
+///
+/// ```al
+/// let src: Span<u8> = "hi"
+/// var out = Span<u8>(stack: 8)
+/// let n: usize = HTTPAuth.base64URLEncode(src, length: src.count, &out)
+/// expect(n == 3 && out[0] == 'a' && out[1] == 'G' && out[2] == 'k')
+/// ```
 proven mod al.std.http.auth
 
 use al.std.core.bytes

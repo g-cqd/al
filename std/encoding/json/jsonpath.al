@@ -4,6 +4,18 @@
 /// Supports root `$`, dot/bracket member selectors (`.name`, `['name']`), array indices (`[i]` and
 /// negative `[-1]`), wildcard (`[*]`, `.*`), array slices (`[start:end]`), and recursive descent
 /// (`..name`, `..[*]`) into a caller-owned `Span<u32>` of matching tape indices.
+///
+/// ```al
+/// let doc: Span<u8> = "[10,20]"
+/// var tape = Span<u64>(stack: 16)
+/// var stk = Span<u32>(stack: 16)
+/// let _r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stk, maxDepth: 8)
+/// var scratch = Span<u8>(stack: 32)
+/// var out = Span<u32>(stack: 8)
+/// let path: Span<u8> = "$[1]"
+/// let res: JSONPathResult = JSONPath.select(doc, tape, path, pathLen: path.count, &scratch, &out)
+/// expect(res.status == JSONPathStatus.ok && res.count == 1)
+/// ```
 proven mod al.std.encoding.json.jsonpath
 
 use al.std.encoding.json.json

@@ -6,6 +6,12 @@
 ///   `putFixed32`, `putFixed64`, `putBytes`, `putString`)
 /// - `ProtoView` — indexed single-pass reader over `Span<u8>` (`getU64`, `getSInt64`, `getBool`, `getFixed32`,
 ///   `getFixed64`, `getBytesRange`)
+///
+/// ```al
+/// var buf = Span<u8>(stack: 32)
+/// var enc = ProtoEncoder.begin()
+/// expect(enc.putVarint(&buf, field: 1, 150) && ProtoCodec.getVarint(buf, length: enc.written, field: 1, fallback: 0) == 150)
+/// ```
 proven mod al.std.encoding.protobuf.codec
 
 use al.std.encoding.protobuf.index

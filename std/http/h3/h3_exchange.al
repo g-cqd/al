@@ -1,4 +1,11 @@
 /// RFC 9114 HTTP/3 over RFC 9000/9001 QUIC v1 Pure-`al` Live UDP Exchange (`safe`, zero external deps).
+///
+/// ```al
+/// var out = Span<u8>(stack: 512)
+/// let auth: Span<u8> = "example.com"
+/// let n: usize = HTTP3Exchange.encodeGetRequest(&out, authority: auth)
+/// expect(n > 0 && HTTP3Exchange.validateRequestPayload(out, length: n))
+/// ```
 proven mod al.std.http.h3.h3_exchange
 
 use al.std.http.h2.h2_headers

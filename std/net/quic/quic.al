@@ -1,5 +1,12 @@
 /// RFC 9000 §16 QUIC variable-length integer codec, RFC 9000 §8.1 3× anti-amplification &
 /// RFC 9001 §6.6 AEAD confidentiality/integrity limit guards (`proven`, zero heap).
+///
+/// ```al
+/// var buf = Span<u8>(stack: 8)
+/// let n: usize = QUICWire.encodeVariableInteger(&buf, at: 0, 15293)
+/// let r: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(buf, at: 0, limit: n)
+/// expect(n == 2 && r.ok && r.value == 15293)
+/// ```
 proven mod al.std.net.quic.quic
 
 /// Result of decoding an RFC 9000 §16 QUIC variable-length integer (`0 .. 2^62 - 1`).

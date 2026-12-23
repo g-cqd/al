@@ -1,5 +1,10 @@
 /// `al.std.encoding.lisp_scan` — Lexical trivia, string, SBPL regex, and atom scanners for
 /// `al.std.encoding.lisp` (`proven`, `no_alloc`, `no_recursion`).
+///
+/// ```al
+/// let lit: Span<u8> = "#t"
+/// expect(LispScanner.classifyAtom(lit, start: 0, atomEnd: lit.count) == LispNodeKind.boolean)
+/// ```
 proven mod al.std.encoding.lisp_scan
 
 /// S-expression arena node kind tags.

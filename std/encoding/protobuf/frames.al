@@ -1,5 +1,9 @@
 /// Protocol Buffers message stream framing (gRPC 5-byte length-prefixed frames + varint-delimited frames)
 /// and nested message length-backpatch writer. Port of `AemiProtobufCore` `Frame*`/`WireWriter` as `proven` code.
+///
+/// ```al
+/// expect(ProtoFrameStatus.ok == 0 && ProtoFrameStatus.frameTooLarge == 3)
+/// ```
 proven mod al.std.encoding.protobuf.frames
 
 use al.std.core.bytes

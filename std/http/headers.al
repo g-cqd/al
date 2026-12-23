@@ -1,4 +1,10 @@
 /// Zero-copy SoA header table, RFC 9110 §5.6.2 `tchar` validation, `Host` validation & `Content-Length` parser (`proven`).
+///
+/// ```al
+/// var val = Span<u64>(stack: 1)
+/// let cl: Span<u8> = "42, 42"
+/// expect(HeaderCodec.parseContentLengthList(cl, offset: 0, length: cl.count, &val) && val[0] == 42)
+/// ```
 proven mod al.std.http.headers
 
 /// Bitmask IDs for hot HTTP headers — enables O(1) presence checks with zero string hashing.

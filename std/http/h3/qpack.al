@@ -7,6 +7,16 @@
 /// - Indexed Field Line (`§4.5.2`, `11xxxxxx` static), Literal Field Line with Static Name Reference (`§4.5.4`, `01N1xxxx`),
 ///   and Literal Field Line with Literal Name (`§4.5.6`, `001NHxxx`) with RFC 7541 Huffman support.
 /// - Strict anti-bomb `maxHeaderListSize` & rejects non-zero Required Insert Count when dynamic table is disabled (`§4.5.1`).
+///
+/// ```al
+/// var wire = Span<u8>(stack: 32)
+/// var p: usize = QPACKCodec.encodePrefixZero(&wire, at: 0)
+/// p +%= QPACKCodec.encodeStaticIndexed(&wire, at: p, staticIndex: 17)
+/// var meta = Span<u32>(stack: 16)
+/// var arena = Span<u8>(stack: 64)
+/// let res: QPACKDecodeResult = QPACKCodec.decodeFieldSection(wire, length: p, maxHeaderListSize: 256, &meta, &arena)
+/// expect(res.ok && res.headerCount == 1)
+/// ```
 proven mod al.std.http.h3.qpack
 
 use al.std.http.h2.hpack

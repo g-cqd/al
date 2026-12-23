@@ -1,4 +1,11 @@
 /// Single-pass, iterative, strict RFC 8259 + RFC 3629 JSON tape parser and member lookup (`proven`, `no_alloc`, `no_recursion`).
+///
+/// ```al
+/// let doc: Span<u8> = #"{"ok":true}"#
+/// var tape = Span<u64>(stack: 16)
+/// var stk = Span<u32>(stack: 16)
+/// expect((JSONTape.parse(doc, length: doc.count, &tape, &stk, maxDepth: 8) >> 32) == JSONStatus.ok)
+/// ```
 proven mod al.std.encoding.json.json
 
 use al.std.core.tape

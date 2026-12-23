@@ -2,6 +2,13 @@
 /// repeated field is decoded from its length-delimited payload into caller storage. Port of `ProtoMessageView.last` and
 /// `WireReader.readPackedVarints`/`readPackedLittleEndian`; widths follow the reference implementations (a plain `int32` keeps the
 /// low 32 bits, a `sint32` zig-zag decodes the low 32 bits).
+///
+/// ```al
+/// let words: Span<u8> = [1, 0, 0, 0, 2, 0, 0, 0]
+/// var out = Span<u64>(stack: 4)
+/// let r: u64 = ProtoFields.readPackedWords(words, start: 0, end: 8, width: 4, &out)
+/// expect((r >> 32) == 0 && (r & 0xFFFF_FFFF) == 2 && out[0] == 1 && out[1] == 2)
+/// ```
 proven mod al.std.encoding.protobuf.fields
 
 use al.std.core.endian

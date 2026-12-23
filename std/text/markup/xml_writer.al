@@ -2,6 +2,15 @@
 /// `no_alloc`, `no_recursion`) with strict XML text/attribute escaping, CDATA `]]>` split
 /// protection, comment `--` rejection, and fail-closed capacity tracking, providing
 /// `AemiXML.XMLSerializer` parity.
+///
+/// ```al
+/// var out = Span<u8>(stack: 64)
+/// var st = Span<usize>(stack: 2)
+/// let tag: Span<u8> = "p"
+/// XMLWriter.startTag(&out, &st, name: tag, nameLen: 1)
+/// XMLWriter.closeEmptyTag(&out, &st)
+/// expect(st[1] == 0 && st[0] == 4 && out[0] == '<' && out[2] == '/')
+/// ```
 proven mod al.std.text.markup.xml_writer
 
 /// Cursor state (`pos`, `overflow`) passed by `inout Span<usize>` (`[0] = pos`, `[1] = overflow`).

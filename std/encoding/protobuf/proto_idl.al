@@ -1,6 +1,10 @@
 /// `al.std.encoding.protobuf.proto_idl` — Zero-allocation `.proto` v2/v3 textual IDL message &
 /// field descriptor parser (`proven`, `no_alloc`, `no_recursion`), feeding parsed `ProtoFieldDesc`
 /// arrays directly into `ProtoSchemaChecker` (`AemiProtobufSchema` parity).
+///
+/// ```al
+/// expect(ProtoIDLStatus.ok == 0 && ProtoIDLStatus.syntaxError == 1)
+/// ```
 proven mod al.std.encoding.protobuf.proto_idl
 
 use al.std.encoding.protobuf.schema
