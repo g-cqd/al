@@ -10,6 +10,7 @@ use compiler.ast.arena
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_proto
+use compiler.lexer.token
 use compiler.sema.symbols
 use compiler.verify.target_facts
 
@@ -128,12 +129,73 @@ pub struct LlvmBinPack {
         ovTag != 0 ? ((AstArena.nodeToken(ast, functionNode) & 0xFFFFF) | (ovTag << 20)) : AstArena.nodeToken(ast, functionNode)
     }
 
-    /// Packs method/divergence/visibility/readonly-self flags into the binary record header flags word.
-    pub static fun packFnFlags(_ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32, ownerToken: u32, pOffset: usize, pCount: usize) -> u32 {
+    private static fun isDeclBoundaryTok(_ tk: u8) -> bool {
+        tk == 33 || tk == 34 || tk == 40 || tk == 6 || tk == 7 || tk == 8
+    }
+
+    private static fun isInlineAlwaysAt(_ src: Span<u8>, _ tokens: Span<u64>, i: usize, hi: usize) -> bool {
+        tokenKind(tokens[i]) == 32 && AstArena.tokenMatches(src, tokens[i], b"@inline") && i +% 3 < hi
+            && tokenKind(tokens[i +% 1]) == 35 && tokenKind(tokens[i +% 3]) == 36
+            && (AstArena.tokenMatches(src, tokens[i +% 2], b"always") || AstArena.tokenMatches(src, tokens[i +% 2], b"__always"))
+    }
+
+    private static fun matchTargetArch(_ src: Span<u8>, _ at: u64) -> u32 {
+        if AstArena.tokenMatches(src, at, b"scalar") { return 1 }
+        if AstArena.tokenMatches(src, at, b"neon") { return 2 }
+        if AstArena.tokenMatches(src, at, b"avx2") { return 3 }
+        AstArena.tokenMatches(src, at, b"avx512") ? 4 : 5
+    }
+
+    /// Scans tokens immediately preceding `nameToken` for `@inline(always)` / `@inline(__always)`.
+    pub static fun hasInlineAlwaysAttr(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> bool {
+        let hi = nameToken as usize
+        if hi == 0 || hi >= tokens.count {
+            return false
+        }
+        let lo: usize = hi > 32 ? (hi -% 32) : 0
+        var i: usize = hi
+        for i > lo limit 32 {
+            i -%= 1
+            if LlvmBinPack.isDeclBoundaryTok(tokenKind(tokens[i])) {
+                return false
+            }
+            if LlvmBinPack.isInlineAlwaysAt(src, tokens, i: i, hi: hi) {
+                return true
+            }
+        }
+        false
+    }
+
+    /// Scans tokens immediately preceding `nameToken` for `target(scalar|neon|avx2|avx512)` (works on BOTH free functions and struct methods).
+    pub static fun targetCodeForFun(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 {
+        let hi = nameToken as usize
+        if hi == 0 || hi >= tokens.count {
+            return 0
+        }
+        let lo: usize = hi > 32 ? (hi -% 32) : 0
+        var i: usize = hi
+        for i > lo limit 32 {
+            i -%= 1
+            let tk: u8 = tokenKind(tokens[i])
+            if LlvmBinPack.isDeclBoundaryTok(tk) {
+                return 0
+            }
+            if tk == 25 && AstArena.tokenMatches(src, tokens[i], b"target") && i +% 3 < hi
+                && tokenKind(tokens[i +% 1]) == 35 && tokenKind(tokens[i +% 3]) == 36
+            {
+                return LlvmBinPack.matchTargetArch(src, tokens[i +% 2])
+            }
+        }
+        0
+    }
+
+    /// Packs method/divergence/visibility/alwaysinline/readonly-self flags into the binary record header flags word.
+    pub static fun packFnFlags(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32, ownerToken: u32, pOffset: usize, pCount: usize) -> u32 {
         let faux: u32 = AstArena.nodeAux(ast, functionNode)
         let isDiv: bool = (faux & Wire.funDivFlag()) != 0 || LlvmProto.hasUnboundedForCond(ast, extra, blockN: AstArena.nodeB(ast, functionNode), depth: 0)
         let isRoSelf: bool = ownerToken != 0xFFFF_FFFF && pCount > 0 && pOffset < extra.count && (AstArena.nodeAux(ast, extra[pOffset]) & 3) == 2 && (AstArena.nodeAux(ast, extra[pOffset]) & Wire.paramOwnedFlag()) == 0
-        (ownerToken != 0xFFFF_FFFF ? 1 : 0) | (isDiv ? 8 : 0) | ((faux & 8) != 0 ? 128 : 0) | (isRoSelf ? 512 : 0)
+        let isAlwaysInline: bool = LlvmBinPack.hasInlineAlwaysAttr(src, tokens, nameToken: AstArena.nodeToken(ast, functionNode))
+        (ownerToken != 0xFFFF_FFFF ? 1 : 0) | (isDiv ? 8 : 0) | (isAlwaysInline ? 64 : 0) | ((faux & 8) != 0 ? 128 : 0) | (isRoSelf ? 512 : 0)
     }
 
     /// Validates that a struct/enum declaration is neither named `Target` nor cyclic in field layout.
@@ -186,17 +248,17 @@ pub struct LlvmBinPack {
         false
     }
 
-    /// Selects whether a `target(scalar|neon|avx2|avx512)` function variant should be emitted for the active target.
+    /// Selects whether a `target(scalar|neon|avx2|avx512)` function or struct-method variant should be emitted for the active target.
     pub static fun shouldEmitTargetVariant(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         dOffset: usize, dCount: usize, fnNode: u32, targetCode: u32
     ) -> bool {
-        let tCode: u32 = (AstArena.nodeAux(ast, fnNode) >> Wire.funTargetShift()) & 7
+        let myTok: u32 = AstArena.nodeToken(ast, fnNode)
+        let tCode: u32 = LlvmBinPack.targetCodeForFun(src, tokens, nameToken: myTok)
         if tCode == 0 {
             return true
         }
         let pref: u32 = targetCode == 0 ? 2 : (targetCode == 1 ? 3 : 1)
-        let myTok: u32 = AstArena.nodeToken(ast, fnNode)
         let myHash: u64 = SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: myTok)
         var hasPref = false
         for i in 0..dCount {
@@ -207,8 +269,9 @@ pub struct LlvmBinPack {
             if AstArena.nodeKind(ast, d) != AstKind.funDeclaration() {
                 continue
             }
-            let dt: u32 = (AstArena.nodeAux(ast, d) >> Wire.funTargetShift()) & 7
-            if dt == pref && SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, d)) == myHash {
+            let dTok: u32 = AstArena.nodeToken(ast, d)
+            let dt: u32 = LlvmBinPack.targetCodeForFun(src, tokens, nameToken: dTok)
+            if dt == pref && SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: dTok) == myHash {
                 hasPref = true
                 break
             }

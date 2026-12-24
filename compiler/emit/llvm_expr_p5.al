@@ -345,6 +345,10 @@ pub struct LlvmExprP5 {
             || AstArena.tokenIsLongWord(src, tok, 0x615F656375646572, 0x6464, len: 10)
     }
 
+    private static fun isSimd4ToSimd2Tok(_ s4: u32) -> bool {
+        s4 == 0xFFFF_FF1A || s4 == 0xFFFF_FF1B || s4 == 0xFFFF_FF1C
+    }
+
     pub static fun wasHandledBySimdDispatch(_ src: Span<u8>, _ tokens: Span<u64>, sv: LlvmVal, nameToken: u32) -> bool {
         if sv.ty.id == 4 && LlvmExprP3.synthSimd16Token(src, tokens, nameToken: nameToken) == 0xFFFF_FFC3 {
             return true
@@ -352,16 +356,13 @@ pub struct LlvmExprP5 {
         if sv.ty.id == 5 && LlvmExprP3.synthSimd16Token(src, tokens, nameToken: nameToken) == 0xFFFF_FFC7 {
             return true
         }
-        if sv.ty.id == 20 {
-            return LlvmExprP3.synthSimd16Token(src, tokens, nameToken: nameToken) != 0
+        switch sv.ty.id {
+            case 20 { LlvmExprP3.synthSimd16Token(src, tokens, nameToken: nameToken) != 0 || LlvmExprP2.synthSimd4Token(src, tokens, nameToken: nameToken) == 0xFFFF_FFC9 }
+            case 21 { LlvmExprP2.synthSimd4Token(src, tokens, nameToken: nameToken) != 0 || LlvmExprP3.synthSimd2Token(src, tokens, nameToken: nameToken) == 0xFFFF_FFAB || LlvmExprP3.synthSimd16Token(src, tokens, nameToken: nameToken) == 0xFFFF_FFC8 }
+            case 40 { LlvmExprP2.synthSimd4F32Token(src, tokens, nameToken: nameToken) != 0 }
+            case 22 { LlvmExprP3.synthSimd2Token(src, tokens, nameToken: nameToken) != 0 || LlvmExprP5.isSimd4ToSimd2Tok(LlvmExprP2.synthSimd4Token(src, tokens, nameToken: nameToken)) }
+            default { false }
         }
-        if sv.ty.id == 21 {
-            return LlvmExprP2.synthSimd4Token(src, tokens, nameToken: nameToken) != 0
-        }
-        if sv.ty.id == 40 {
-            return LlvmExprP2.synthSimd4F32Token(src, tokens, nameToken: nameToken) != 0
-        }
-        sv.ty.id == 22 && LlvmExprP3.synthSimd2Token(src, tokens, nameToken: nameToken) != 0
     }
 
     pub static fun wasHandledByInstanceDispatch(_ src: Span<u8>, _ tokens: Span<u64>, sv: LlvmVal, rtk: u32, symbolIndex: u32, ownerToken: u32, nameToken: u32) -> bool {

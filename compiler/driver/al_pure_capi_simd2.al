@@ -5,6 +5,8 @@
 /// directly via `libLLVM.dylib` C-API calls with overflow-safe bounds traps on every load/store.
 proven mod compiler.driver.al_pure_capi_simd2
 
+use compiler.driver.al_pure_capi_neon
+
 /// Pure-`al` `Simd2<u64>` + AES-128-GCM LLVM C-API module initializers.
 pub struct PureCapiSimd2 {
     private static fun c1(_ fnAddr: u64, _ a: u64) -> u64 {
@@ -405,5 +407,6 @@ pub struct PureCapiSimd2 {
         PureCapiSimd2.initSimd4Dot(api, ct)
         PureCapiSimd2.emitFp16AndClmul(api, ct)
         PureCapiSimd2.emitSimd16Movemask64(api, ct)
+        PureCapiNeon.initNeonKernels(api, ct)
     }
 }

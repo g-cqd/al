@@ -156,6 +156,12 @@ pub struct LlvmExprEmit {
         if synthTok == 0xFFFF_FFD9 {
             return LlvmTy.voidType()
         }
+        if synthTok == 0xFFFF_FFC9 {
+            return LlvmTy.simd16()
+        }
+        if synthTok == 0xFFFF_FF1A || synthTok == 0xFFFF_FF1B || synthTok == 0xFFFF_FF1C {
+            return LlvmTy.simd2()
+        }
         (synthTok == 0xFFFF_FF10 || synthTok == 0xFFFF_FF13) ? LlvmTy.i32() : LlvmTy.simd4()
     }
 
@@ -175,6 +181,9 @@ pub struct LlvmExprEmit {
         }
         if svTyId == 40 {
             return LlvmExprEmit.simd4F32RetType(synthTok)
+        }
+        if synthTok == 0xFFFF_FFAB {
+            return LlvmTy.simd4()
         }
         if synthTok == 0xFFFF_FFB0 || synthTok == 0xFFFF_FFA3 || synthTok == 0xFFFF_FFA8 {
             return LlvmTy.i64()

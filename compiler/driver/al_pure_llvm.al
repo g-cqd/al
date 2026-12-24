@@ -95,7 +95,7 @@ pub struct PureLlvm {
         PureLlvm.initAArch64(lib)
     }
 
-    private static fun tripleForTarget(_ targetCode: u32) -> Str {
+    private static fun tripleForTarget(_ targetCode: u32, applePlat: u32) -> Str {
         if targetCode == 1 {
             return "x86_64-unknown-linux-gnu"
         }
@@ -105,7 +105,10 @@ pub struct PureLlvm {
         if Target.os == .linux {
             return Target.arch == .arm64 ? "aarch64-unknown-linux-gnu" : "x86_64-unknown-linux-gnu"
         }
-        "arm64-apple-macosx14.0.0"
+        if applePlat == 1 {
+            return "arm64-apple-ios17.0.0"
+        }
+        applePlat == 2 ? "arm64-apple-ios17.0.0-simulator" : "arm64-apple-macosx14.0.0"
     }
 
     private static fun cpuForTarget(_ targetCode: u32) -> Str {
@@ -145,8 +148,9 @@ pub struct PureLlvm {
     /// Creates a reusable `(tm, triple, dl)` tuple for compiling multiple units on one worker thread.
     pub static fun createWorkerBackend(_ lib: Str, optLevel: u32, outCtx: inout Span<u64>) -> bool {
         let tgtCode: u32 = (optLevel >> 5) & 3
+        let applePlat: u32 = (optLevel >> 24) & 3
         let level: u32 = optLevel & 7
-        let triple: u64 = PureLlvm.tripleForTarget(tgtCode)
+        let triple: u64 = PureLlvm.tripleForTarget(tgtCode, applePlat: applePlat)
         var tgtSlot = Span<u64>(stack: 2)
         var errSlot = Span<u64>(stack: 2)
         let trc: u64 = unsafe { UnsafeRawBuffer.call3(dlsym(lib, "LLVMGetTargetFromTriple"), triple, tgtSlot.rawPtr as u64, errSlot.rawPtr as u64) }

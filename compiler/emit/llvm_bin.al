@@ -220,7 +220,7 @@ pub struct LlvmBinEmit {
         LlvmObjOps.emitInitOrDefaultReturn(&ir, &bst, isInit: isInit, initSelf: initSelf, expected: returnType)
         LlvmBinPack.flushMeta(bst, &cur)
         let emitNameTok: u32 = LlvmBinPack.emitFunNameToken(src, tokens, ast, extra, syms, symCount: bst[25], ownerToken: ownerToken, functionNode: functionNode, pOffset: pOffset, pCount: pCount, specTag: LlvmBinEmit.activeSpecTag(bst))
-        let w0: u64 = LlvmBinPack.packHeader(flags: LlvmBinPack.packFnFlags(ast, extra, functionNode: functionNode, ownerToken: ownerToken, pOffset: pOffset, pCount: pCount), returnIdentifier: LlvmBinEmit.effectiveRetId(bst, returnType.id), pCount: pCount, testIdentifier: 0)
+        let w0: u64 = LlvmBinPack.packHeader(flags: LlvmBinPack.packFnFlags(src, tokens, ast, extra, functionNode: functionNode, ownerToken: ownerToken, pOffset: pOffset, pCount: pCount), returnIdentifier: LlvmBinEmit.effectiveRetId(bst, returnType.id), pCount: pCount, testIdentifier: 0)
         let emitOwnerTok: u32 = LlvmProto.packedOwnerToken(ownerToken: ownerToken, bst)
         LlvmBinPack.writeRecord(w0, (emitOwnerTok as u64) | ((emitNameTok as u64) << 32), (bst[0] as u64) | ((bst[6] as u64) << 32), packed[0], packed[1], ir, cpool, &binaryOutput, &cur)
         LlvmBinEmit.packPendingAsyncThunks(src, tokens, ast, extra, syms, lvars, &ir, &bst, &cpool, &binaryOutput, &cur)
@@ -313,7 +313,10 @@ pub struct LlvmBinEmit {
         let mCount = AstArena.nodeB(ast, stateNode) as usize
         for j in 0..mCount {
             if mOffset +% j < extra.count && AstArena.nodeKind(ast, extra[mOffset +% j]) == AstKind.funDeclaration() {
-                LlvmBinEmit.packOneFunction(src, tokens, ast, extra, syms, functionNode: extra[mOffset +% j], &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
+                let mFn: u32 = extra[mOffset +% j]
+                if LlvmBinPack.shouldEmitTargetVariant(src, tokens, ast, extra, dOffset: mOffset, dCount: mCount, fnNode: mFn, targetCode: bst[79] & 3) {
+                    LlvmBinEmit.packOneFunction(src, tokens, ast, extra, syms, functionNode: mFn, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
+                }
             }
         }
         var pDefs = Span<u32>(stack: 16)

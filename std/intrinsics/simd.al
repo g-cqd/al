@@ -42,6 +42,27 @@ pub struct Simd2<T> {
     /// Lane-wise bitwise OR.
     pub native "intrinsic" fun or(_ other: Simd2<T>) -> Simd2<T>
 
+    /// Lane-wise left shift by `bits & 63`.
+    pub native "intrinsic" fun shl(_ bits: u64) -> Simd2<T>
+
+    /// Lane-wise logical right shift by `bits & 63`.
+    pub native "intrinsic" fun shr(_ bits: u64) -> Simd2<T>
+
+    /// Interleaves low 64-bit lanes `(self[0], other[0])` (`ZIP1.2D`).
+    pub native "intrinsic" fun zip_lo(_ other: Simd2<T>) -> Simd2<T>
+
+    /// Interleaves high 64-bit lanes `(self[1], other[1])` (`ZIP2.2D`).
+    pub native "intrinsic" fun zip_hi(_ other: Simd2<T>) -> Simd2<T>
+
+    /// Zero-cost register bitcast `<2 x i64>` -> `<4 x i32>`.
+    pub native "intrinsic" fun as_simd4() -> Simd4<u32>
+
+    /// Widening unsigned multiply-accumulate of low `u32` lanes (`self + umull_lo(a, b)` -> NEON `UMLAL.2D`).
+    pub native "intrinsic" fun umlal_lo(_ a: Simd4<u32>, _ b: Simd4<u32>) -> Simd2<u64>
+
+    /// Widening unsigned multiply-accumulate of high `u32` lanes (`self + umull_hi(a, b)` -> NEON `UMLAL2.2D`).
+    pub native "intrinsic" fun umlal_hi(_ a: Simd4<u32>, _ b: Simd4<u32>) -> Simd2<u64>
+
     /// 2-lane RFC 9106 BlaMka multiply-add (`a + b + 2 * lo32(a) * lo32(b)`) emitting NEON `UMULL.2D`.
     pub native "intrinsic" fun blamka(_ b: Simd2<u64>) -> Simd2<u64>
 
@@ -102,6 +123,33 @@ pub struct Simd4<T> {
 
     /// Lane-wise bitwise XOR.
     pub native "intrinsic" fun xor(_ other: Simd4<T>) -> Simd4<T>
+
+    /// Lane-wise bitwise AND.
+    pub native "intrinsic" fun and(_ other: Simd4<T>) -> Simd4<T>
+
+    /// Lane-wise left shift by `bits & 31` (`SHL.4S`).
+    pub native "intrinsic" fun shl(_ bits: u32) -> Simd4<T>
+
+    /// Lane-wise logical right shift by `bits & 31` (`USHR.4S`).
+    pub native "intrinsic" fun shr(_ bits: u32) -> Simd4<T>
+
+    /// Interleaves low 32-bit lanes `(self[0], other[0], self[1], other[1])` (`ZIP1.4S`).
+    pub native "intrinsic" fun zip_lo(_ other: Simd4<T>) -> Simd4<T>
+
+    /// Interleaves high 32-bit lanes `(self[2], other[2], self[3], other[3])` (`ZIP2.4S`).
+    pub native "intrinsic" fun zip_hi(_ other: Simd4<T>) -> Simd4<T>
+
+    /// Widening unsigned multiply of low lanes `(0, 1)`: `u32 x u32 -> Simd2<u64>` (`UMULL.2D`).
+    pub native "intrinsic" fun umull_lo(_ other: Simd4<u32>) -> Simd2<u64>
+
+    /// Widening unsigned multiply of high lanes `(2, 3)`: `u32 x u32 -> Simd2<u64>` (`UMULL2.2D`).
+    pub native "intrinsic" fun umull_hi(_ other: Simd4<u32>) -> Simd2<u64>
+
+    /// Zero-cost register bitcast `<4 x i32>` -> `<2 x i64>`.
+    pub native "intrinsic" fun as_simd2() -> Simd2<u64>
+
+    /// Zero-cost register bitcast `<4 x i32>` -> `<16 x i8>`.
+    pub native "intrinsic" fun as_simd16() -> Simd16<u8>
 
     /// Lane-wise left rotation by `bits`.
     pub native "intrinsic" fun rotl(_ bits: u32) -> Simd4<T>
@@ -176,6 +224,9 @@ pub struct Simd16<T> {
 
     /// 16-byte vector table lookup (`TBL.16B` / `PSHUFB`).
     pub native "intrinsic" fun tbl(_ indices: Simd16<u8>) -> Simd16<u8>
+
+    /// Zero-cost register bitcast `<16 x i8>` -> `<4 x i32>`.
+    pub native "intrinsic" fun as_simd4() -> Simd4<u32>
 
     /// ARMv8.2-A hardware AES single-round encryption (`AESE`: AddRoundKey + SubBytes + ShiftRows).
     pub native "intrinsic" fun aese(_ roundKey: Simd16<u8>) -> Simd16<u8>

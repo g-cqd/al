@@ -333,9 +333,9 @@ pub struct PurePkgCli {
     /// Parses `--timeout <ms>` or `--target <tgt>` into `optFlags` (returns `true` if consumed).
     pub static fun consumeOptValueFlag(_ arg: Str, _ val: Str, optFlags: inout Span<u32>) -> bool {
         if PureFS.strEquals(arg, "--target") {
-            let base: u32 = optFlags[0] & 0xFFFF_FF9F
             let tBits: u32 = (PureFS.strEquals(val, "x86_64") || PureFS.strEquals(val, "x64")) ? 32 : ((PureFS.strEquals(val, "wasm32") || PureFS.strEquals(val, "wasm")) ? 64 : ((PureFS.strEquals(val, "metal-air") || PureFS.strEquals(val, "air64")) ? 96 : 0))
-            optFlags[0] = base | tBits
+            let pBits: u32 = PureFS.strEquals(val, "arm64-ios") ? 0x0100_0000 : (PureFS.strEquals(val, "arm64-iossim") ? 0x0200_0000 : 0)
+            optFlags[0] = (optFlags[0] & 0xFCFF_FF9F) | tBits | pBits
             return true
         }
         if PureFS.strEquals(arg, "--timeout") {

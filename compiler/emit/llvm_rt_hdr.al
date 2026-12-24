@@ -442,11 +442,9 @@ pub struct LlvmRtHeader {
 
     /// Returns `true` when `callee` is `reflect.declassify` or `reflect.endorse`.
     pub static fun isReflectCallee(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callee: u32) -> bool {
-        if AstArena.nodeKind(ast, callee) != AstKind.member() {
-            return false
-        }
+        if AstArena.nodeKind(ast, callee) != AstKind.member() { return false }
         let btok: u32 = AstArena.nodeToken(ast, AstArena.nodeA(ast, callee))
-        return (btok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[btok as usize], 0x7463656C666572, len: 7)
+        (btok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[btok as usize], 0x7463656C666572, len: 7)
     }
 
     pub static fun synthSimd4ExtName(_ nameToken: u32) -> Str {
@@ -459,6 +457,14 @@ pub struct LlvmRtHeader {
             case 0xFFFF_FF15 { "Simd4__mul" }
             case 0xFFFF_FF16 { "Simd4__sdot" }
             case 0xFFFF_FF17 { "Simd4__udot" }
+            case 0xFFFF_FF18 { "Simd4__zip_lo" }
+            case 0xFFFF_FF19 { "Simd4__zip_hi" }
+            case 0xFFFF_FF1A { "Simd4__umull_lo" }
+            case 0xFFFF_FF1B { "Simd4__umull_hi" }
+            case 0xFFFF_FF1C { "Simd4__as_simd2" }
+            case 0xFFFF_FF1D { "Simd4__and" }
+            case 0xFFFF_FF1E { "Simd4__shl" }
+            case 0xFFFF_FF1F { "Simd4__shr" }
             case 0xFFFF_FF20 { "Simd4F32__make" }
             case 0xFFFF_FF21 { "Simd4F32__splat" }
             case 0xFFFF_FF22 { "Simd4F32__load" }

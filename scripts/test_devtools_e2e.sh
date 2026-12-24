@@ -1398,6 +1398,55 @@ else
 fi
 }
 
+run_test_48() {
+    local TMP="$BASE_TMP/t_48"
+    local RES_FILE="$BASE_TMP/res_48.txt"
+    mkdir -p "$TMP"
+# 48. Phase 50: NEON kernels (zip_lo/hi, umull/umlal, tbl.16b, target(neon) on struct methods), @inline(always), interprocedural nested-DIT elision & --target arm64-ios/arm64-iossim!
+SH59="$ROOT/compiler/tests/sh59_phase50_neon_kernels_and_dit.al"
+cat > "$TMP/neon_export.al" <<'AL'
+mod neon_export
+use al.std.crypto.chacha20
+use al.std.crypto.poly1305
+use al.std.crypto.x25519
+@export("C")
+pub fun p50_seal(_ key: Str, _ nonce: Str, _ pt: Str, _ ct: Str, _ tag: Str, _ n: usize) {
+    let k: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(key, 32) }
+    let nc: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(nonce, 12) }
+    let aad: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(key, 0) }
+    let p: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(pt, n) }
+    var c: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(ct, n) }
+    var t: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(tag, 16) }
+    ChaCha20Poly1305.seal(k, nonce: nc, aad: aad, associatedDataLength: 0, pt: p, plaintextLength: n, &c, &t)
+}
+@export("C")
+pub fun p50_x25519(_ sk: Str, _ pk: Str, _ out: Str) -> bool {
+    let s: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(sk, 32) }
+    let p: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(pk, 32) }
+    var o: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(out, 32) }
+    X25519.scalarMult(s, p, &o)
+}
+AL
+if out_p50="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH59" 2>&1)" \
+    && printf '%s' "$out_p50" | grep -q "al-pure-tests: 2/2" \
+    && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH59" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" build-obj -O3 --auto "$TMP/neon_export.al" -o "$TMP/neon_export.o" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" build-obj -O3 --target arm64-ios --auto "$TMP/neon_export.al" -o "$TMP/neon_ios.o" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" build-obj -O3 --target arm64-iossim --auto "$TMP/neon_export.al" -o "$TMP/neon_iossim.o" >/dev/null 2>&1) \
+    && otool -l "$TMP/neon_ios.o" | grep -q "platform 2" \
+    && otool -l "$TMP/neon_iossim.o" | grep -q "platform 7" \
+    && ts_cnt="$(objdump -dr "$TMP/neon_export.o" 2>/dev/null | grep -c timingsafe || true)" \
+    && objdump -d "$TMP/neon_export.o" > "$TMP/neon_export.s" 2>/dev/null \
+    && [[ "$ts_cnt" -le 4 ]] \
+    && grep -qE "umull(\.2d)?[[:space:]]+v" "$TMP/neon_export.s" \
+    && grep -qE "umlal(\.2d)?[[:space:]]+v" "$TMP/neon_export.s" \
+    && grep -qE "zip1(\.4s)?[[:space:]]+v" "$TMP/neon_export.s"; then
+    ok "48. Phase 50 (NEON umull/umlal/zip1/tbl kernels, @inline(always), interprocedural DIT elision <=4, arm64-ios/iossim targets) passes live!"
+else
+    fail "48. Phase 50 failed: sh59=$out_p50 ts_cnt=${ts_cnt:-?}"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -1482,7 +1531,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -1526,7 +1575,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 47); do
+for tid in $(seq 1 48); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -1544,4 +1593,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 47 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 48 ]]

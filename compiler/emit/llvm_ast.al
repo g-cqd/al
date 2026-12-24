@@ -12,6 +12,7 @@ use compiler.emit.llvm_stmt_slot
 
 use compiler.ast.arena
 use compiler.emit.c11_buf
+use compiler.emit.llvm_bin_pack
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_computed
 use compiler.emit.llvm_ir_ty
@@ -170,7 +171,10 @@ pub struct LlvmAstLower {
         let mCount = AstArena.nodeB(ast, stateNode) as usize
         for j in 0..mCount {
             if mOffset +% j < extra.count && AstArena.nodeKind(ast, extra[mOffset +% j]) == AstKind.funDeclaration() {
-                LlvmAstLower.emitOneFunction(src, tokens, ast, extra, syms, functionNode: extra[mOffset +% j], &ir, &bst, &lvars, &cpool, &out, &cur)
+                let mFn: u32 = extra[mOffset +% j]
+                if LlvmAstLower.shouldEmitTextTargetVariant(src, tokens, ast, extra, dOffset: mOffset, dCount: mCount, fnNode: mFn, targetCode: bst[79] & 3) {
+                    LlvmAstLower.emitOneFunction(src, tokens, ast, extra, syms, functionNode: mFn, &ir, &bst, &lvars, &cpool, &out, &cur)
+                }
             }
         }
         var pDefs = Span<u32>(stack: 16)
@@ -199,26 +203,7 @@ pub struct LlvmAstLower {
 
     /// Text-IR mirror of `LlvmBinEmit.shouldEmitTargetVariant`: picks the matching `target(scalar|neon|avx2|avx512)` body.
     private static fun shouldEmitTextTargetVariant(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, dOffset: usize, dCount: usize, fnNode: u32, targetCode: u32) -> bool {
-        let tCode: u32 = (AstArena.nodeAux(ast, fnNode) >> Wire.funTargetShift()) & 7
-        if tCode == 0 {
-            return true
-        }
-        let pref: u32 = targetCode == 0 ? 2 : (targetCode == 1 ? 3 : 1)
-        let myHash: u64 = SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, fnNode))
-        var hasPref = false
-        for i in 0..dCount {
-            if dOffset +% i >= extra.count {
-                break
-            }
-            let d: u32 = extra[dOffset +% i]
-            if AstArena.nodeKind(ast, d) == AstKind.funDeclaration() && ((AstArena.nodeAux(ast, d) >> Wire.funTargetShift()) & 7) == pref
-                && SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, d)) == myHash
-            {
-                hasPref = true
-                break
-            }
-        }
-        hasPref ? (tCode == pref) : (tCode == 1)
+        LlvmBinPack.shouldEmitTargetVariant(src, tokens, ast, extra, dOffset: dOffset, dCount: dCount, fnNode: fnNode, targetCode: targetCode)
     }
 
     /// Lowers & renders an entire parsed module using strictly-typed `LlvmBuilder` + `LlvmRender`.

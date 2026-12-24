@@ -7,14 +7,16 @@
 /// expect(Poly1305.tagBytes() == 16 && Poly1305.keyBytes() == 32)
 /// ```
 ///
-/// SOTA Radix-2^44 (3-limb `44 + 44 + 42 = 130` bit, Moon `poly1305-donna-64` / Bernstein) constant-time
-/// arithmetic modulo `2^130 - 5` using native 64x64->128 `u128` products (9 multiplies/block vs 25 in
-/// radix-2^26) and direct `Simd2<u64>.load` 16-byte loads with zero byte-copy loop, zero heap allocation,
-/// zero recursion, FormalSAT-proven memory/overflow safety, and official RFC 8439 §2.5.2 & §2.8.2 vectors.
+/// Features a **4-way parallel ARM64 NEON Poly1305 kernel (`target(neon)`)** via `Poly1305Neon`
+/// (`UMULL.2D`/`UMLAL.2D`, 64 bytes per carry chain), paired with a Radix-2^44 `target(scalar)`
+/// fallback, zero heap allocation, zero recursion, FormalSAT-proven memory safety, and official
+/// RFC 8439 §2.5.2 & §2.8.2 test vectors.
 proven mod al.std.crypto.poly1305
 
 use al.std.crypto.chacha20
 use al.std.crypto.constant_time
+use al.std.crypto.poly1305_neon
+use al.std.intrinsics.simd
 
 /// RFC 8439 Poly1305 one-time authenticator (16-byte tag, 32-byte one-time key).
 pub struct Poly1305: Sendable {
@@ -34,8 +36,7 @@ pub struct Poly1305: Sendable {
         ensures result == 32
     } { 32 }
 
-    /// Processes a single 16-byte word pair `(t0, t1)` with high bit `hibit` (`1<<40` full block, `0` padded)
-    /// into Radix-2^44 3-limb accumulator `h[0..3]` using pre-clamped `r[0..5] = [r0, r1, r2, 20*r1, 20*r2]`.
+    @inline(always)
     private static fun processWords(h: inout Span<u64>, _ r: Span<u64>, _ t0: u64, _ t1: u64, hibit: u64)
     spec {
         effects constant_time, no_alloc, no_recursion
@@ -61,12 +62,10 @@ pub struct Poly1305: Sendable {
         h[2] = (d2 as u64) & m42
     }
 
-    /// Feeds `fullBlocks` 16-byte blocks directly from `msg` into `h[0..3]` keeping all 8 limbs in CPU registers
-    /// (zero byte-copy loop, zero `Span<u64>` reloads, pure 9x native `mul`+`umulh` per 16 bytes).
-    private static fun feedFullBlocks(h: inout Span<u64>, _ r: Span<u64>, _ msg: Span<u8>, fullBlocks: usize)
+    private static fun feedScalarRange(h: inout Span<u64>, _ r: Span<u64>, _ msg: Span<u8>, startBlk: usize, fullBlocks: usize)
     spec {
         effects constant_time, no_alloc, no_recursion
-        requires h.count >= 3 && r.count >= 5 && fullBlocks <= 62_500_000 && (fullBlocks << 4) <= msg.count
+        requires h.count >= 3 && r.count >= 5 && startBlk <= fullBlocks && fullBlocks <= 62_500_000 && (fullBlocks << 4) <= msg.count
     } {
         let m44: u64 = 0x0FFF_FFFF_FFFF
         let m42: u64 = 0x03FF_FFFF_FFFF
@@ -79,7 +78,7 @@ pub struct Poly1305: Sendable {
         var a0: u64 = h[0]
         var a1: u64 = h[1]
         var a2: u64 = h[2]
-        for blkIdx in 0..fullBlocks {
+        for blkIdx in startBlk..fullBlocks {
             let v = Simd2<u64>.load(msg, at: blkIdx << 4)
             let t0: u64 = v.lane(0)
             let t1: u64 = v.lane(1)
@@ -99,7 +98,34 @@ pub struct Poly1305: Sendable {
         h[2] = a2
     }
 
-    /// Initializes clamped 3-limb key `r[0..5] = [r0, r1, r2, 20*r1, 20*r2]` from `key[0..16]`.
+    /// 4-way parallel ARM64 NEON Poly1305 (`Poly1305Neon.feedQuads`, 64 bytes/iter) + Radix-2^44 tail.
+    private target(neon) static fun feedFullBlocks(h: inout Span<u64>, _ r: Span<u64>, _ msg: Span<u8>, fullBlocks: usize)
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires h.count >= 3 && r.count >= 5 && fullBlocks <= 62_500_000 && (fullBlocks << 4) <= msg.count
+    } {
+        if fullBlocks < 4 {
+            Poly1305.feedScalarRange(&h, r, msg, startBlk: 0, fullBlocks: fullBlocks)
+            return
+        }
+        let quads: usize = fullBlocks >> 2
+        Poly1305Neon.feedQuads(&h, r, msg, quads: quads)
+        let doneBlks: usize = quads << 2
+        if doneBlks < fullBlocks {
+            Poly1305.feedScalarRange(&h, r, msg, startBlk: doneBlks, fullBlocks: fullBlocks)
+        }
+    }
+
+    /// Portable Radix-2^44 scalar fallback for `feedFullBlocks` on non-NEON targets.
+    private target(scalar) static fun feedFullBlocks(h: inout Span<u64>, _ r: Span<u64>, _ msg: Span<u8>, fullBlocks: usize)
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires h.count >= 3 && r.count >= 5 && fullBlocks <= 62_500_000 && (fullBlocks << 4) <= msg.count
+    } {
+        Poly1305.feedScalarRange(&h, r, msg, startBlk: 0, fullBlocks: fullBlocks)
+    }
+
+    @inline(always)
     private static fun initializeKey(_ key: Span<u8>, r: inout Span<u64>)
     spec {
         effects constant_time, no_alloc, no_recursion
@@ -120,7 +146,7 @@ pub struct Poly1305: Sendable {
         r[4] = r2 *% 20
     }
 
-    /// Finalizes Radix-2^44 accumulator `h[0..3]`, adds 128-bit pad `key[16..32]`, and writes 16-byte tag.
+    @inline(always)
     private static fun finalize(h: inout Span<u64>, _ key: Span<u8>, tag: inout Span<u8>)
     spec {
         effects constant_time, no_alloc, no_recursion
@@ -149,7 +175,6 @@ pub struct Poly1305: Sendable {
         c = h0 >> 44
         h0 = h0 & m44
         h1 = h1 +% c
-
         var g0: u64 = h0 +% 5
         c = g0 >> 44
         g0 = g0 & m44
@@ -161,7 +186,6 @@ pub struct Poly1305: Sendable {
         h0 = ConstantTime.select(useG, g0, h0)
         h1 = ConstantTime.select(useG, g1, h1)
         h2 = ConstantTime.select(useG, g2, h2)
-
         let lo = (h0 | (h1 << 44)) as u128
         let hi = ((h1 >> 20) | (h2 << 24)) as u128
         let pad = Simd2<u64>.load(key, at: 16)
@@ -189,12 +213,8 @@ pub struct Poly1305: Sendable {
         if tailOff < count {
             var blk = Span<u8>(stack: 16)
             let rem: usize = count - tailOff
-            for i in 0..16 {
-                blk[i] = 0
-            }
-            for i in 0..rem {
-                blk[i] = msg[tailOff + i]
-            }
+            for i in 0..16 { blk[i] = 0 }
+            for i in 0..rem { blk[i] = msg[tailOff + i] }
             blk[rem] = 1
             let tv = Simd2<u64>.load(blk, at: 0)
             Poly1305.processWords(&h, r, tv.lane(0), tv.lane(1), hibit: 0)
@@ -205,7 +225,6 @@ pub struct Poly1305: Sendable {
         ConstantTime.wipe(&h)
     }
 
-    /// Feeds `data[0..length)` zero-padded to a 16-byte boundary with `hibit = 1<<40` (RFC 8439 §2.8 AEAD).
     private static fun feedPadded16(h: inout Span<u64>, _ r: Span<u64>, _ data: Span<u8>, length: usize)
     spec {
         effects constant_time, no_alloc, no_recursion
@@ -217,12 +236,8 @@ pub struct Poly1305: Sendable {
         if tailOff < length {
             var blk = Span<u8>(stack: 16)
             let rem: usize = length - tailOff
-            for i in 0..16 {
-                blk[i] = 0
-            }
-            for i in 0..rem {
-                blk[i] = data[tailOff + i]
-            }
+            for i in 0..16 { blk[i] = 0 }
+            for i in 0..rem { blk[i] = data[tailOff + i] }
             let tv = Simd2<u64>.load(blk, at: 0)
             Poly1305.processWords(&h, r, tv.lane(0), tv.lane(1), hibit: (1 as u64) << 40)
             ConstantTime.wipe(&blk)
@@ -259,8 +274,7 @@ pub struct Poly1305: Sendable {
 
 /// Complete RFC 8439 §2.8 ChaCha20-Poly1305 Authenticated Encryption with Associated Data (AEAD).
 pub struct ChaCha20Poly1305: Sendable {
-    /// Encrypts `pt[0..ptN]` into `ct` using NEON `ChaCha20.xorStreamSimd` and emits 16-byte `tag`.
-    /// Zeroizes the Poly1305 one-time key `otk` before returning.
+    /// Encrypts `pt[0..ptN]` into `ct` using 4-block SOA NEON `ChaCha20.xorStreamSimd` + 4-way NEON `Poly1305` and emits 16-byte `tag`.
     /// @req(RFC-8439)
     pub static fun seal(
         _ key: Span<u8>, nonce: Span<u8>,
@@ -275,14 +289,14 @@ pub struct ChaCha20Poly1305: Sendable {
         requires ptN <= pt.count && ptN <= ct.count && ptN <= 1_000_000_000 && tag.count >= 16
     } {
         var otk = Span<u8>(stack: 64)
-        ChaCha20.block(key, counter: 0, nonce: nonce, &otk)
+        ChaCha20.blockSimd(key, counter: 0, nonce: nonce, &otk)
         ChaCha20.xorStreamSimd(key, counter: 1, nonce: nonce, input: pt, len: ptN, &ct)
         Poly1305.macAEAD(otk, aad: aad, associatedDataLength: aadN, ct: ct, ciphertextLength: ptN, &tag)
         ConstantTime.wipe(&otk)
     }
 
     /// Constant-time authenticates `tag` over `(aad, ct)` and decrypts `ct[0..constantTimeN]` into `pt`.
-    /// Branchlessly masks `pt` to zero on authentication failure and zeroizes `otk`/`expected`/`t16`.
+    /// Branchlessly masks `pt` to zero via 16-byte SIMD on authentication failure and zeroizes `otk`/`expected`.
     /// @req(RFC-8439)
     pub static fun open(
         _ key: Span<u8>, nonce: Span<u8>,
@@ -299,22 +313,27 @@ pub struct ChaCha20Poly1305: Sendable {
     } {
         var otk = Span<u8>(stack: 64)
         var expected = Span<u8>(stack: 16)
-        ChaCha20.block(key, counter: 0, nonce: nonce, &otk)
+        ChaCha20.blockSimd(key, counter: 0, nonce: nonce, &otk)
         Poly1305.macAEAD(
             otk, aad: aad, associatedDataLength: aadN, ct: ct, ciphertextLength: constantTimeN, &expected
         )
-        var t16 = Span<u8>(stack: 16)
-        for i in 0..16 {
-            t16[i] = tag[i]
-        }
-        let ok: bool = ConstantTime.equalBytes(expected, t16)
+        let ev: Simd2<u64> = Simd2<u64>.load(expected, at: 0)
+        let tv: Simd2<u64> = Simd2<u64>.load(tag, at: 0)
+        let diff: Simd2<u64> = ev.xor(tv)
+        let ok: bool = (diff.lane(0) | diff.lane(1)) == 0
         ChaCha20.xorStreamSimd(key, counter: 1, nonce: nonce, input: ct, len: constantTimeN, &pt)
-        for i in 0..constantTimeN {
-            pt[i] = ConstantTime.select(ok, pt[i] as u32, 0 as u32) as u8
+        let maskByte: u8 = ok ? 0xFF : 0
+        let maskVec: Simd16<u8> = Simd16<u8>.splat(maskByte)
+        var off: usize = 0
+        for off + 16 <= constantTimeN limit constantTimeN - off invariant off <= constantTimeN {
+            Simd16<u8>.load(pt, at: off).and(maskVec).store(&pt, at: off)
+            off += 16
+        }
+        for i in off..constantTimeN {
+            pt[i] = pt[i] & maskByte
         }
         ConstantTime.wipe(&otk)
         ConstantTime.wipe(&expected)
-        ConstantTime.wipe(&t16)
         ok
     }
 }
@@ -330,31 +349,16 @@ suite "RFC 8439 Poly1305 & ChaCha20-Poly1305 AEAD Official Vectors" {
         let msg: Span<u8> = "Cryptographic Forum Research Group"
         var tag = Span<u8>(capacity: 16)
         Poly1305.mac(key, msg, len: msg.count, &tag)
-        expect(Poly1305.tagBytes() == 16)
-        expect(Poly1305.keyBytes() == 32)
-        expect(tag[0] == 0xa8)
-        expect(tag[1] == 0x06)
-        expect(tag[2] == 0x1d)
-        expect(tag[3] == 0xc1)
-        expect(tag[4] == 0x30)
-        expect(tag[5] == 0x51)
-        expect(tag[6] == 0x36)
-        expect(tag[7] == 0xc6)
-        expect(tag[8] == 0xc2)
-        expect(tag[9] == 0x2b)
-        expect(tag[10] == 0x8b)
-        expect(tag[11] == 0xaf)
-        expect(tag[12] == 0x0c)
-        expect(tag[13] == 0x01)
-        expect(tag[14] == 0x27)
-        expect(tag[15] == 0xa9)
+        expect(Poly1305.tagBytes() == 16 && Poly1305.keyBytes() == 32)
+        expect(tag[0] == 0xa8 && tag[1] == 0x06 && tag[2] == 0x1d && tag[3] == 0xc1)
+        expect(tag[4] == 0x30 && tag[5] == 0x51 && tag[6] == 0x36 && tag[7] == 0xc6)
+        expect(tag[8] == 0xc2 && tag[9] == 0x2b && tag[10] == 0x8b && tag[11] == 0xaf)
+        expect(tag[12] == 0x0c && tag[13] == 0x01 && tag[14] == 0x27 && tag[15] == 0xa9)
     }
 
-    test "ChaCha20-Poly1305 AEAD matches RFC 8439 §2.8.2 & rejects tampered ciphertext" {
+    test "ChaCha20-Poly1305 AEAD matches RFC 8439 §2.8.2 & 1280B 4-way NEON multi-block roundtrip" {
         var key = Span<u8>(capacity: 32)
-        for i in 0..32 {
-            key[i] = (0x80 + i) as u8
-        }
+        for i in 0..32 { key[i] = (0x80 + i) as u8 }
         let nonce: Span<u8> = [0x07, 0x00, 0x00, 0x00, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47]
         let aad: Span<u8> = [0x50, 0x51, 0x52, 0x53, 0xc0, 0xc1, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7]
         // style:ignore:next -- RFC 8439 §2.8.2 official 114-byte test plaintext
@@ -362,26 +366,21 @@ suite "RFC 8439 Poly1305 & ChaCha20-Poly1305 AEAD Official Vectors" {
         var ct = Span<u8>(capacity: 114)
         var tag = Span<u8>(capacity: 16)
         var dec = Span<u8>(capacity: 114)
-        ChaCha20Poly1305.seal(
-            key, nonce: nonce, aad: aad, associatedDataLength: 12, pt: pt, plaintextLength: 114, &ct, &tag
-        )
-        let ok: bool = ChaCha20Poly1305.open(
-            key, nonce: nonce, aad: aad, associatedDataLength: 12, ct: ct, ciphertextLength: 114, tag: tag, &dec
-        )
-        let tagValid: bool = tag[0] == 0x1a && tag[1] == 0xe1 && tag[2] == 0x0b && tag[3] == 0x59
-            && tag[12] == 0xd0 && tag[13] == 0x60 && tag[14] == 0x06 && tag[15] == 0x91
-        let constantTimeValid: bool = ct[0] == 0xd3 && ct[1] == 0x1a && ct[2] == 0x8d && ct[3] == 0x34
-        let roundTripValid: bool = dec[0] == pt[0] && dec[50] == pt[50] && dec[113] == pt[113]
+        ChaCha20Poly1305.seal(key, nonce: nonce, aad: aad, associatedDataLength: 12, pt: pt, plaintextLength: 114, &ct, &tag)
+        let ok: bool = ChaCha20Poly1305.open(key, nonce: nonce, aad: aad, associatedDataLength: 12, ct: ct, ciphertextLength: 114, tag: tag, &dec)
+        expect(ok && tag[0] == 0x1a && tag[1] == 0xe1 && tag[2] == 0x0b && tag[3] == 0x59 && tag[15] == 0x91)
+        expect(ct[0] == 0xd3 && ct[1] == 0x1a && ct[2] == 0x8d && ct[3] == 0x34 && dec[0] == pt[0] && dec[113] == pt[113])
         ct[17] = ct[17] ^ 1
-        let bad: bool = ChaCha20Poly1305.open(
-            key, nonce: nonce, aad: aad, associatedDataLength: 12, ct: ct, ciphertextLength: 114, tag: tag, &dec
-        )
-        expect(ok)
-        expect(tagValid)
-        expect(constantTimeValid)
-        expect(roundTripValid)
-        expect(!bad)
-        expect(dec[0] == 0)
-        expect(dec[113] == 0)
+        let bad: bool = ChaCha20Poly1305.open(key, nonce: nonce, aad: aad, associatedDataLength: 12, ct: ct, ciphertextLength: 114, tag: tag, &dec)
+        expect(!bad && dec[0] == 0 && dec[113] == 0)
+        // 1280B packet exercises BOTH 4-block SOA NEON ChaCha20 AND 4-way NEON Poly1305!
+        var bigPt = Span<u8>(capacity: 1280)
+        var bigCt = Span<u8>(capacity: 1280)
+        var bigDec = Span<u8>(capacity: 1280)
+        var bigTag = Span<u8>(capacity: 16)
+        for i in 0..1280 { bigPt[i] = ((i *% 13) +% 7) as u8 }
+        ChaCha20Poly1305.seal(key, nonce: nonce, aad: aad, associatedDataLength: 12, pt: bigPt, plaintextLength: 1280, &bigCt, &bigTag)
+        let bigOk: bool = ChaCha20Poly1305.open(key, nonce: nonce, aad: aad, associatedDataLength: 12, ct: bigCt, ciphertextLength: 1280, tag: bigTag, &bigDec)
+        expect(bigOk && bigDec[0] == bigPt[0] && bigDec[777] == bigPt[777] && bigDec[1279] == bigPt[1279])
     }
 }

@@ -16,6 +16,7 @@ use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_rt_hdr
+use compiler.emit.llvm_synth_tok
 use compiler.parser.cursor
 use compiler.sema.symbols
 use compiler.verify.target_facts
@@ -44,7 +45,10 @@ pub struct LlvmExprP3 {
         if AstArena.tokenIsWord(src, tok, 0x646E61, len: 3) {
             return 0xFFFF_FFC5
         }
-        AstArena.tokenIsWord(src, tok, 0x726F, len: 2) ? 0xFFFF_FFC6 : 0
+        if AstArena.tokenIsWord(src, tok, 0x726F, len: 2) {
+            return 0xFFFF_FFC6
+        }
+        AstArena.tokenMatches(src, tok, b"as_simd4") ? 0xFFFF_FFC8 : 0
     }
 
     pub static fun synthSimd16Token(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 {
@@ -80,7 +84,7 @@ pub struct LlvmExprP3 {
     }
 
     pub static fun simd4MethodArgType(synthTok: u32, argIdx: usize, rawTy: LlvmTy) -> LlvmTy {
-        if synthTok == 0xFFFF_FFD3 || synthTok == 0xFFFF_FFD4 || synthTok == 0xFFFF_FF10 {
+        if synthTok == 0xFFFF_FFD3 || synthTok == 0xFFFF_FFD4 || synthTok == 0xFFFF_FF10 || synthTok == 0xFFFF_FF1E || synthTok == 0xFFFF_FF1F {
             return LlvmTy.i32()
         }
         if synthTok == 0xFFFF_FF16 || synthTok == 0xFFFF_FF17 {
@@ -103,31 +107,7 @@ pub struct LlvmExprP3 {
     }
 
     pub static fun synthSimd2ExtToken(_ src: Span<u8>, _ tok: u64) -> u32 {
-        if AstArena.tokenIsWord(src, tok, 0x616B6D616C62, len: 6) {
-            return 0xFFFF_FFA0
-        }
-        if AstArena.tokenIsWord(src, tok, 0x726178, len: 3) {
-            return 0xFFFF_FFA1
-        }
-        if AstArena.tokenIsWord(src, tok, 0x33726F65, len: 4) {
-            return 0xFFFF_FFA2
-        }
-        if AstArena.tokenIsLongWord(src, tok, 0x785F656375646572, 0x726F, len: 10) {
-            return 0xFFFF_FFA3
-        }
-        if AstArena.tokenIsLongWord(src, tok, 0x615F656375646572, 0x6464, len: 10) {
-            return 0xFFFF_FFA8
-        }
-        if AstArena.tokenIsWord(src, tok, 0x70617773, len: 4) {
-            return 0xFFFF_FFA4
-        }
-        if AstArena.tokenIsWord(src, tok, 0x6C685F646E656C62, len: 8) {
-            return 0xFFFF_FFA5
-        }
-        if AstArena.tokenIsWord(src, tok, 0x6F6C5F70697A, len: 6) {
-            return 0xFFFF_FFA6
-        }
-        AstArena.tokenIsWord(src, tok, 0x69685F70697A, len: 6) ? 0xFFFF_FFA7 : 0
+        LlvmSynthTok.synthSimd2ExtToken(src, tok)
     }
 
     pub static fun synthSimd2Token(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 {
@@ -163,6 +143,9 @@ pub struct LlvmExprP3 {
         if synthTok == 0xFFFF_FFCE {
             return LlvmTy.voidType()
         }
+        if synthTok == 0xFFFF_FFC8 {
+            return LlvmTy.simd4()
+        }
         if synthTok == 0xFFFF_FFC3 {
             return LlvmTy.i32()
         }
@@ -185,6 +168,12 @@ pub struct LlvmExprP3 {
     pub static fun simd2MethodArgType(synthTok: u32, argIdx: usize, rawTy: LlvmTy) -> LlvmTy {
         if synthTok == 0xFFFF_FFB0 {
             return LlvmTy.i32()
+        }
+        if synthTok == 0xFFFF_FFA9 || synthTok == 0xFFFF_FFAA {
+            return LlvmTy.simd4()
+        }
+        if synthTok == 0xFFFF_FFAC || synthTok == 0xFFFF_FFAD {
+            return LlvmTy.i64()
         }
         if synthTok == 0xFFFF_FFA1 {
             return argIdx == 0 ? LlvmTy.simd2() : LlvmTy.i64()

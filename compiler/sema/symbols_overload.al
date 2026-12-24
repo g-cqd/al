@@ -128,6 +128,20 @@ pub struct SemaOverload {
         SemaOverload.hashFirstLabel(h, src, tokens, lblTok: firstLabelTok)
     }
 
+    private static fun isDeclStop(_ tk: u8) -> bool { tk == 33 || tk == 34 || tk == 40 || tk == 6 || tk == 7 || tk == 8 }
+
+    private static fun hasTargetVariantPrefix(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> bool {
+        let hi = nameToken as usize
+        let lo: usize = hi > 24 ? (hi -% 24) : 0
+        var i: usize = hi < tokens.count ? hi : 0
+        for i > lo limit 24 {
+            i -%= 1
+            if SemaOverload.isDeclStop(tokenKind(tokens[i])) { return false }
+            if tokenKind(tokens[i]) == 25 && AstArena.tokenMatches(src, tokens[i], b"target") && i +% 1 < hi && tokenKind(tokens[i +% 1]) == 35 { return true }
+        }
+        false
+    }
+
     pub static fun funRegHash(
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32,
         ownerToken: u32, nameToken: u32, fAux: u32, pCount: u32, firstLabelTok: u32, allLblHash: u32
@@ -146,12 +160,9 @@ pub struct SemaOverload {
             let accPref: u64 = SemaMeta.ownerPrefixHash(src, tokens, ownerToken: ownerToken)
             return SemaOverload.overloadQualHash(src, tokens, ownerPrefix: accPref, nameToken: nameToken, pCount: pCount, allLblHash: allLblHash)
         }
-        if ownerToken != 0xFFFF_FFFF {
+        if ownerToken != 0xFFFF_FFFF && !SemaOverload.hasTargetVariantPrefix(src, tokens, nameToken: nameToken) {
             let ex: u32 = SemaMeta.lookup(syms, symbolCount: symCount, baseH)
             if ex != 0xFFFF_FFFF && (SemaMeta.symbolFlags(syms, ex) & 0x80) == 0 {
-                // Both method overloads AND methods sharing a name with a stored field (e.g., `WindowGroup.renderer`
-                // field + `fun renderer(_ mode: RendererMode) -> WindowGroup` fluent builder) take their overload key
-                // so the field entry at `Owner.name` is never clobbered.
                 let pref: u64 = SemaMeta.ownerPrefixHash(src, tokens, ownerToken: ownerToken)
                 return SemaOverload.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameToken, pCount: pCount, allLblHash: allLblHash)
             }

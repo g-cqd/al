@@ -29,7 +29,7 @@ pub struct PureCapiSynth {
         }
     }
 
-    /// Returns the runtime symbol name for extended `Simd2<u64>` synthetic tokens (`0xFFFF_FFA0..0xFFFF_FFA8`).
+    /// Returns the runtime symbol name for extended `Simd2<u64>` synthetic tokens (`0xFFFF_FFA0..0xFFFF_FFAF`).
     pub static fun synthSimd2ExtName(_ nameTok: u32) -> Str
     spec {
         effects no_alloc, no_recursion
@@ -39,11 +39,18 @@ pub struct PureCapiSynth {
             case 0xFFFF_FFA1 { "Simd2__xar" }
             case 0xFFFF_FFA2 { "Simd2__eor3" }
             case 0xFFFF_FFA3 { "Simd2__reduce_xor" }
-            case 0xFFFF_FFA8 { "Simd2__reduce_add" }
             case 0xFFFF_FFA4 { "Simd2__swap" }
             case 0xFFFF_FFA5 { "Simd2__blend_hl" }
             case 0xFFFF_FFA6 { "Simd2__zip_lo" }
-            default { "Simd2__zip_hi" }
+            case 0xFFFF_FFA7 { "Simd2__zip_hi" }
+            case 0xFFFF_FFA8 { "Simd2__reduce_add" }
+            case 0xFFFF_FFA9 { "Simd2__umlal_lo" }
+            case 0xFFFF_FFAA { "Simd2__umlal_hi" }
+            case 0xFFFF_FFAB { "Simd2__as_simd4" }
+            case 0xFFFF_FFAC { "Simd2__shl" }
+            case 0xFFFF_FFAD { "Simd2__shr" }
+            case 0xFFFF_FFAE { "Simd2__and" }
+            default { "Simd2__or" }
         }
     }
 
@@ -52,7 +59,7 @@ pub struct PureCapiSynth {
     spec {
         effects no_alloc, no_recursion
     } {
-        if nameTok >= 0xFFFF_FFA0 && nameTok <= 0xFFFF_FFA8 {
+        if nameTok >= 0xFFFF_FFA0 && nameTok <= 0xFFFF_FFAF {
             return PureCapiSynth.synthSimd2ExtName(nameTok)
         }
         switch nameTok {
@@ -83,6 +90,8 @@ pub struct PureCapiSynth {
             case 0xFFFF_FFC5 { "Simd16__and" }
             case 0xFFFF_FFC6 { "Simd16__or" }
             case 0xFFFF_FFC7 { "Simd16__movemask64" }
+            case 0xFFFF_FFC8 { "Simd16__as_simd4" }
+            case 0xFFFF_FFC9 { "Simd4__as_simd16" }
             case 0xFFFF_FFCA { "Simd16__tbl" }
             case 0xFFFF_FFCB { "Simd16__sub" }
             case 0xFFFF_FFCC { "Simd16__shl" }
@@ -230,7 +239,15 @@ pub struct PureCapiSynth {
             case 0xFFFF_FF14 { "Simd4__sub" }
             case 0xFFFF_FF15 { "Simd4__mul" }
             case 0xFFFF_FF16 { "Simd4__sdot" }
-            default { "Simd4__udot" }
+            case 0xFFFF_FF17 { "Simd4__udot" }
+            case 0xFFFF_FF18 { "Simd4__zip_lo" }
+            case 0xFFFF_FF19 { "Simd4__zip_hi" }
+            case 0xFFFF_FF1A { "Simd4__umull_lo" }
+            case 0xFFFF_FF1B { "Simd4__umull_hi" }
+            case 0xFFFF_FF1C { "Simd4__as_simd2" }
+            case 0xFFFF_FF1D { "Simd4__and" }
+            case 0xFFFF_FF1E { "Simd4__shl" }
+            default { "Simd4__shr" }
         }
     }
 
