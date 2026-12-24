@@ -11,12 +11,17 @@ The `al` CLI (`build/al`) is a 100% `al` self-hosted binary providing compilatio
 
 | Command | Usage | Description |
 | --- | --- | --- |
-| `al run` | `al run [--auto] <file.al>` | Type-checks, compiles via in-process LLVM 23 ORC LLJIT, and executes `main()` |
-| `al test` / `al jit` | `al test [--auto] [--doc] [--filter <pat>] [--timeout <ms>] [--check-leaks] [--sanitize] <file_or_dir>` | Runs `suite`/`test` blocks (`expect`, `require`, `expectTrap`) and runnable ` ```al ` doc tests (`--doc`) via ORC LLJIT |
-| `al check` | `al check [--auto] <file_or_dir>` | Runs parser, type checker, ownership checker, and effect/policy checks |
-| `al verify` | `al verify [--auto] [--certify-rup] <file_or_dir>` | Runs built-in spec, invariant, protocol-axiom, and SAT/RUP verification |
-| `al build` | `al build [-O0\|-O1\|-O2\|-O3] [--auto] <file.al> -o <bin>` | Direct zero-text parallel `LLVMBuild*` + `ld_prime` native binary build |
-| `al build-obj` | `al build-obj [-O0..O3] [--target arm64\|x86_64\|wasm32\|metal-air] [--auto] <file.al> -o <out.o>` | Emits native ARM64, x86-64 ELF, WebAssembly, or Metal AIR 2.6 IR directly |
+| `al new` / `al init` | `al new <name> [--lib\|--bin]` · `al init [name] [--lib\|--bin] [--force]` | Scaffolds a new `al.toml` + `src/{main,lib}.al` project (refuses to overwrite existing `al.toml` unless `--force`) |
+| `al clean` | `al clean` | Removes `build/`, `.al-cache/`, and `dist/` in the current project |
+| `al bundle` | `al bundle <--static-lib\|--shared-lib\|--xcframework\|--app\|--tarball> [-o dist] [entry.al]` | Packages static/shared C-ABI libraries with auto-generated `.h` + `module.modulemap`, Apple `.xcframework` (macOS + iOS + iOS Simulator), macOS `.app`, or CLI `.tar.gz` |
+| `al release` | `al release [--tarball\|--app\|--static-lib\|--shared-lib\|--xcframework] [-o dist]` | Runs `al lint` -> `al verify` -> `al test` -> `al bundle` from `al.toml` |
+| `al doctor` / `al --version` | `al doctor` · `al --version` | Verifies relocatable `exe-dir`, `stdlib`, `libLLVM`, linker, SDK, and sibling `al-bench` |
+| `al run` | `al run [--auto] [file.al]` | Type-checks, compiles via in-process LLVM 23 ORC LLJIT, and executes `main()` (reads `al.toml` `entry` when omitted) |
+| `al test` / `al jit` | `al test [--auto] [--doc] [--filter <pat>] [--timeout <ms>] [--sanitize] [file_or_dir]` | Runs `suite`/`test` blocks (`expect`, `require`, `expectTrap`) and runnable ` ```al ` doc tests (`--doc`) via ORC LLJIT |
+| `al check` | `al check [--auto] [--message-format=human\|short\|json\|xcode] [--color=auto\|always\|never] [file_or_dir...]` | Runs parser, type checker, ownership checker, and effect/policy checks with `E`/`W` codes, snippets, carets, and `help:` fix-its |
+| `al verify` | `al verify [--auto] [--certify-rup] [--message-format=...] [file_or_dir...]` | Runs built-in spec, invariant, protocol-axiom, and SAT/RUP verification |
+| `al build` | `al build [-O0\|-O1\|-O2\|-O3\|--release] [--auto] [file.al] [-o <bin>]` | Direct zero-text parallel `LLVMBuild*` + `ld_prime` native binary build |
+| `al build-obj` | `al build-obj [-O0..O3] [--target arm64\|arm64-ios\|arm64-iossim\|x86_64\|wasm32\|metal-air] [--auto] <file.al> -o <out.o>` | Emits native ARM64 (macOS/iOS/iOS Simulator), x86-64 ELF, WebAssembly, or Metal AIR 2.6 IR directly |
 | `al emit-llvm` | `al emit-llvm [--auto] <file.al> -o <out.ll>` | Emits textual LLVM IR for inspection |
 | `al emit-c` | `al emit-c [--auto] <file.al> -o <out.c>` | Emits portable ANSI C11 (used for Wheeler DDC seed regeneration) |
 | `al resolve` | `al resolve [--auto] <file.al>` | Prints the resolved transitive module import graph |

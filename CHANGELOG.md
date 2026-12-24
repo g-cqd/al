@@ -4,7 +4,23 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
-## [0.51.0] — Inline ARMv8.4+ Hardware DIT, `@unroll`, `OutputRawSpan`/`OutputSpan<T>` & `al-bench v0.3.0` (`J-063`, `d7c409b0`, `b7260d6f`)
+## [0.52.0] — Diagnostics, Relocatable Toolchain, Packaging, Networking & Soundness Hardening
+
+- **Unified `al.toml` configuration:** merged `.al-style.toml` into `[format]` and `[lint]` sections of `al.toml` (with ancestor walk up to 4 levels, 64 KiB read buffer, and strict numeric/boolean validation).
+- **Structured diagnostics (`DiagFmt`, `DiagCodes`, `DriverDiag`):** `file:line:col` UTF-8-aware source snippets, caret underlines, structured `E0xxx`/`W0xxx` codes, `= help:` fix-it hints, multi-error recovery, ANSI color (`--color=auto|always|never`, `NO_COLOR`/`CLICOLOR_FORCE`), `--message-format=human|short|json|xcode` (RFC 8259 control-char escaping), and function-level `W0016` cyclomatic-complexity pinpointing.
+- **Relocatable install & project lifecycle:** executable-relative discovery (`_NSGetExecutablePath` / `/proc/self/exe` + `realpath`) for `../share/al/std`, sibling `al-bench`, and `libLLVM`; `al doctor`, `al --version`, `install.sh` (atomic install + `--uninstall`), Homebrew `Formula/al.rb`, `al new`, `al init`, `al clean`, zero-arg manifest-driven `al build|run|test|verify|check|lint`, `al bundle` (`--static-lib`, `--shared-lib`, `--xcframework`, `--app`, `--tarball`), `al release`, and `scripts/release.sh` + `.github/workflows/release.yml`.
+- **Networking, Darwin `utun`, CLI & ergonomics stdlib:** arbitrary remote IPv4/IPv6 endpoints + `poll(2)` timeout (`POLLNVAL`/`POLLERR`-safe) in `std/net/{posix,udp}.al`; linear `Releasable` Darwin tunnel device `std/net/utun.al`; overflow-safe `std/process/args.al`; `Endian.storeBE64`; `IO.printU64`/`IO.printlnU64`.
+- **Soundness, RAII & codegen audit remediation (`221/221` soundness suite, `0` XFAILs):**
+  - Enforced affine single-use on `Releasable` linear structs (rejecting double-release, use-after-release, and move-alias double-free).
+  - Closed stack-escape bypasses on `OutputRawSpan`/`OutputSpan` via ternary, struct wrapper, and `var` reassignment; blocked immutable `Span<T>` mutation via `var` aliasing.
+  - Added RAII cleanup on reassignment (with pointer-identity guard), `let x = switch`, and `let x = do/catch`, plus fail-closed RAII table overflow.
+  - Added `guard cond else { return }` path-condition narrowing in `SpecVerifier` and typed `guard let v: T = opt else { ... }` parsing.
+  - Fixed multi-file positional CLI handling, unclosed `{` EOF rejection (`E0206`), `emit-llvm` >112-extern deduplication, `bindgen` C11 header validation, `emit-c` POD `==`/`!=` (`memcmp`) and `main()` warnings, `$PATH` self-spawn + `environ` inheritance, and package/path/XML/tar injection validation.
+- **Root-only DIT pinning & fused Block-0 OTK ChaCha20-Poly1305 (`e5dd7cfb`):** `<= 2 msr DIT` instructions per `ChaCha20Poly1305.seal`.
+
+---
+
+## [0.51.0] — Inline ARMv8.4+ Hardware DIT, `@unroll`, `OutputRawSpan`/`OutputSpan<T>` & `al-bench v0.3.0` (`d7c409b0`, `b7260d6f`)
 
 - **Inline ARMv8.4+ Hardware `PSTATE.DIT` + Adjacent DIT Coalescing (`al_capi_rt.al`, `al_llvm_dit.al`):** emits direct inline `mrs`/`msr DIT` (`0xd503415f`) + `csdb` with `0` PLT `timingsafe_*` calls on Darwin ARM64 and coalesces adjacent DIT scopes.
 - **Compile-Time `@unroll` (`llvm_stmt_cf.al`, `llvm_ast_stmt.al`, `synth_core.al`):** adds `@unroll` as the 12th canonical fail-closed attribute for explicit compile-time loop unrolling on hot kernels.

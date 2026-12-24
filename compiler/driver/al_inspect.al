@@ -102,7 +102,9 @@ pub struct DriverInspectCli {
         if DriverFS.strLength(topic) == 0 || DriverFS.strEquals(topic, "overview") {
             DriverFS.printStr("al guide (overview) — al Self-Hosted Verified Systems Language\n")
             DriverFS.printStr("  Core laws: proven mod (0 unsafe), spec { requires/ensures/effects }, Span<T> bounds-checked, linear RAII.\n")
-            DriverFS.printStr("  Everyday: al check | al verify | al test [--doc|--check-leaks] | al build [-O3|--fast|--shared]\n")
+            DriverFS.printStr("  Project:  al new <name> | al init | al clean | al doctor | al bundle <--static-lib|--shared-lib|--xcframework|--app|--tarball> | al release\n")
+            DriverFS.printStr("  Everyday: al check | al verify | al test [--doc] | al build [-O3|--fast|--shared] [--message-format=human|short|json|xcode] [--color=auto|always|never]\n")
+            DriverFS.printStr("  Config:   unified al.toml ([package], [capabilities], [format], [lint]); al format -i | al lint\n")
             DriverFS.printStr("  Cert/DX:  al profile --prove|--static | al map --sig | al show --callers | al audit --boundaries|--caps\n")
             DriverFS.printStr("  Topics:   al guide list | prove | perf | ffi | caps\n")
             return 0

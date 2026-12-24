@@ -62,9 +62,9 @@ This atlas catalogs the implemented and verified features in the self-hosted `al
 | Feature | Syntax / Entry Point | Status & Verification Gate |
 | --- | --- | --- |
 | Progressive module policies | `draft mod`, `safe mod` (default), `proven mod`, `sealed mod` | **Shipped** · [Policies & Verification](/book/07-policies-and-verification/) |
-| Contracts & concrete witnesses | `spec { requires ...; ensures ...; invariant ...; effects ... }` + `verify-witness` counterexamples + Round-2 transitive `SendableCheck`, recursive CT-6 `secret` firewall & manual-`==`/auto-`Hashable` contract check | **Shipped (`fff9033a` / `3eaf1c41`)** · `208/208` soundness PASS (`0` XFAIL) |
+| Contracts & concrete witnesses | `spec { requires ...; ensures ...; invariant ...; effects ... }` + `verify-witness` counterexamples + transitive `SendableCheck`, recursive CT-6 `secret` firewall, affine `Releasable` single-use, stack-escape analysis & guard path narrowing | **Shipped** · `221/221` soundness PASS (`0` XFAIL) |
 | Relational bounds provers | Interval + `DiffGraph` (`x - y <= c`, `41/41` Z3) + Sparse `2V` `Octagon` (`±x ± y <= c`, `18/18` Z3) | **Shipped** · `0` traps on binary search & Shar search |
-| Multi-hop cross-module `effects io.*` capabilities | `io.stdio`, `io.fs`, `io.net`, `io.clock`, `io.env`, `io.rng`, `io.process`, `io.window`, `io.gpu`, `io.mmap` (multi-hop `cross_caps.al`, `467/467` `std/` verified) | **Shipped (`d86cfd8c` / `bef6f5d5`)** · Enforced across module boundaries by `al check`, `al verify`, `al audit --caps al.toml` |
+| Multi-hop cross-module `effects io.*` capabilities | `io.stdio`, `io.fs`, `io.net`, `io.clock`, `io.env`, `io.rng`, `io.process`, `io.window`, `io.gpu`, `io.mmap` (multi-hop `cross_caps.al`, `475` `std/` modules) | **Shipped (`d86cfd8c` / `bef6f5d5`)** · Enforced across module boundaries by `al check`, `al verify`, `al audit --caps al.toml` |
 | Optimizer differential soundness | `-O0` vs `-O3` differential verification (`scripts/test_opt_diff.sh`, PCO waves, `Box`/`ObjectPool`/`Shared` `--check-leaks`, 256-iter fuzz) | **Shipped (`b36498cc` / `10f2dd60`)** · `6/6` PASS |
 | Compile-time `@budget` contracts | `@budget(maxTraps: N, maxHeapAllocs: M)` (catches both `Span(heap:)` and `Span(capacity:)`) | **Shipped (`4685a84e` / `839659ed`)** · Enforced fail-closed in `al check`/`verify`/`build` |
 | Proof-carrying optimizations (`W1–W18`) | 18 PCO & Theory waves (bounds elision, Barrett, pow2 mask, Galois, Hensel, ASCII bitset, ThinLTO, PGO) | **Shipped** · `18/18` `--strict` PASS |
@@ -73,7 +73,7 @@ This atlas catalogs the implemented and verified features in the self-hosted `al
 | Post-RA constant-time certification | `effects constant_time`, inline ARMv8.4+ hardware `PSTATE.DIT` (`mrs`/`msr DIT` + `csdb`, 0 PLT `timingsafe_*` calls) + interprocedural & adjacent DIT coalescing (`al_llvm_dit.al`), `al cert-ct`, `--cert-ct`, `--split-secrets-dmp` | **Shipped (`74f849a1` / `d7c409b0`)** · Audited post-RA on ARM64 & x86-64 |
 | Post-link binary & SVC cap audit | `al audit --boundaries --binary <exe>` (`nm -u` + raw ARM64 `SVC` scan) + 3-Compiler Wheeler DDC | **Shipped** · [Packages & Tooling](/book/10-packages-testing-and-docs/) |
 
-## 6. Hardware SIMD, Cryptography, Verified ML & Standard Library (`472` Modules)
+## 6. Hardware SIMD, Cryptography, Verified ML & Standard Library (`475` Modules)
 
 | Domain | Highlights |
 | --- | --- |

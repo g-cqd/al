@@ -46,26 +46,36 @@ test "clampScore enforces bounds" {
 Requires a C11 compiler (`cc` or `clang`), `gzip`, and LLVM (`llvm@23` on macOS; `llvm-18` on Ubuntu 24.04).
 
 ```sh
+# Install relocatable toolchain (al, al-bench, share/al/std) into ~/.local (or PREFIX=/path)
 git clone https://github.com/g-cqd/al.git && cd al
-bash seed/bootstrap.sh build/al            # Stage-0 C11 seed -> Stage-1 == Stage-2 bit-identical bootstrap
+bash install.sh                          # Bootstrap Stage-0 -> Stage-2 + install + run `al doctor`
 
+# Or start a new project directly from al.toml
+al new myapp && cd myapp
+al verify && al test && al build --release
+al bundle --xcframework -o dist          # Also supports --static-lib, --shared-lib, --app, --tarball
+al release                               # Lint -> verify -> test -> bundle
+```
+
+Single-file workflows also work directly:
+
+```sh
 ./build/al -e 'IO.println("6 * 7 = \(6 * 7)")'
-./build/al verify --auto app.al            # Type-check + ownership + SMT/RUP verification
-./build/al test --auto app.al              # Run inline tests via ORC LLJIT
-./build/al build -O3 --auto app.al -o app  # Native binary (--fast TPDE, --shared, --target x86_64|wasm32|arm64-ios|arm64-iossim|metal-air)
-./build/al profile --prove --auto app.al   # Bounds-check elimination & static ARM64 trap census
-./build/al format -i app.al && ./build/al lint app.al
+./build/al verify --auto --message-format=human app.al   # Also supports short | json | xcode
+./build/al test --auto app.al                            # Run inline tests via ORC LLJIT
+./build/al build -O3 --auto app.al -o app                # --target arm64|arm64-ios|arm64-iossim|x86_64|wasm32|metal-air
+./build/al format -i app.al && ./build/al lint app.al    # Configured via [format]/[lint] in al.toml
 ```
 
 ---
 
-## Standard Library (`std/` — 473 modules)
+## Standard Library (`std/` — 475 modules)
 
 | Domain | Modules & Capabilities |
 | --- | --- |
 | **Core & Collections** | `Span<T>`, `OutputRawSpan` / `OutputSpan<T>` (cursor-tracked stack buffers without upfront `bzero`), `Range` / `ClosedRange`, `BidirectionalCollection`, `SetAlgebra` / `OptionSet`, `BitSet256`, `Box<T>`, generational `ObjectPool<T>` / `ObjectHandle`, `Shared<T>`, `Array<T>`, `Deque<T>`, SwissTable `Dictionary` / `Set`, `BTreeMap`, `MinMaxHeap`, `VerifiedView`, `Mmap` |
 | **Cryptography (`constant_time`)** | `SHA-256` (ARMv8 SHA2), `BLAKE2b`, 4-way NEON `ChaCha20-Poly1305` (fused Block-0 OTK + 4-way Poly1305), `AES-GCM`, `X25519`, `Argon2`, `ML-KEM-768`, `ConstantTime` (inline ARMv8.4+ `PSTATE.DIT` + `csdb`) |
-| **Network & Encodings** | POSIX sockets, `kqueue` / `io_uring`, HTTP/1.1, HTTP/2, HTTP/3, QUIC v1, TLS 1.3, WebSocket, RFC 8259 JSON (scalar & NEON/PMULL SIMD), Protobuf, TOML, YAML |
+| **Network, OS & Encodings** | POSIX TCP/UDP (loopback & arbitrary remote IPv4/IPv6 with `poll(2)` timeouts), Darwin `UtunDevice: Releasable` (`std/net/utun.al`), `ProcessArgs` (`std/process/args.al`), `kqueue` / `io_uring`, HTTP/1.1, HTTP/2, HTTP/3, QUIC v1, TLS 1.3, WebSocket, RFC 8259 JSON (scalar & NEON/PMULL SIMD), Protobuf, TOML, YAML |
 | **Concurrency & Formal** | `actor`, `async`/`await`, `TaskGroup`, `Atomic<T>`, `al-bench` (N-way `matrix`, `watch`, Apple Silicon hardware energy & PMU IPC), CDCL SAT, streaming LRAT+RAT, `DiffGraph`, `Octagon`, MLTT kernel, TLA+ liveness |
 | **ML (`std/ml/`)** | Transformer decoder, Safetensors & GGUF loaders, `Q4_0` / `Q4_K` / `IQ4_XS` / `MLX4` NEON `SDOT`+FP16 kernels, KIVI KV-cache, FlashAttention-2, Metal GPU |
 | **Graphics & UI** | `ColorRGB` / `OKLCH`, SDF, vector/font rasterizer, Metal/Window bridges, reactive `@derive(Observable)` |
@@ -103,13 +113,14 @@ Reproduction details: [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) · [`Benchmarks
 
 | Path | Role |
 | --- | --- |
-| `compiler/` · `seed/` | Self-hosted compiler (`212` compiler modules, `<= 500` lines per file, `813/813` files `0` lint) + ANSI C11 bootstrap seed verified by 3-compiler Wheeler Diverse Double-Compiling (Apple Clang, Homebrew LLVM Clang, GCC 16, Stage-2). |
-| `std/` · `al_tests/` · `conformance/` | `473` stdlib modules, `724/724` regression suites, `50/50` DevTools/CT/audit E2E tests, `18/18` native examples, `21/21` wire conformance tests. |
-| `Benchmarks/` · `editors/` · `docs-site/` | Cross-language & ML benchmarks (`al-bench`), VS Code & Zed LSP extensions, and Esperluette documentation site. |
+| `compiler/` · `seed/` | Self-hosted compiler (`222` self-hosted compiler modules, `<= 500` lines per file, `824/824` files `0` lint) + ANSI C11 bootstrap seed verified by 3-compiler Wheeler Diverse Double-Compiling (Apple Clang, Homebrew LLVM Clang, GCC 16, Stage-2). |
+| `std/` · `al_tests/` · `conformance/` | `475` stdlib modules, `725/725` regression suites, `50/50` DevTools/CT/audit E2E tests, `18/18` native examples, `21/21` wire conformance tests. |
+| `Benchmarks/` · `editors/` · `docs-site/` | Cross-language & ML benchmarks (`al-bench`), VS Code & Zed LSP extensions, Homebrew `Formula/al.rb`, `install.sh`, `scripts/release.sh`, and Esperluette documentation site. |
 
 ```sh
 bash seed/verify_ddc.sh    # 3-compiler Wheeler DDC fixed-point verification
 bash scripts/gate.sh       # Full 12-step local verification gate
+bash scripts/release.sh    # Canonical reproducible release packaging + SHA-256
 ```
 
 ---
@@ -117,5 +128,5 @@ bash scripts/gate.sh       # Full 12-step local verification gate
 ## Documentation, Assurance & License
 
 - **Documentation:** https://g-cqd.github.io/al/ ([Book](https://g-cqd.github.io/al/book/01-get-started/) · [Standard Library API](https://g-cqd.github.io/al/api/) · [CLI & Language Reference](https://g-cqd.github.io/al/reference/01-cli-reference/))
-- **Verification Suite:** `214/214` formal verification soundness checks (`0` XFAIL), `6/6` `-O0`/`-O3` differential checks, `25/25` 5-oracle differential proof checks (`Kissat`, `drat-trim`, `lrat-check`, `Z3`, `TLA+ TLC`), `4/4` translation-validation CLI gates (`al cert-llvm`, `al cert-asm`, `al build --cert-tpde`), and verified executable doc snippets (`al doc --sync-check` and `al doc --verify`).
+- **Verification Suite:** `221/221` formal verification soundness checks (`0` XFAIL), `6/6` `-O0`/`-O3` differential checks, `25/25` 5-oracle differential proof checks (`Kissat`, `drat-trim`, `lrat-check`, `Z3`, `TLA+ TLC`), `4/4` translation-validation CLI gates (`al cert-llvm`, `al cert-asm`, `al build --cert-tpde`), and verified executable doc snippets (`al doc --sync-check` and `al doc --verify`).
 - **Policies:** [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`docs/STYLE_GUIDE.md`](docs/STYLE_GUIDE.md) · [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) · [`docs/SOUNDNESS_RECORD.md`](docs/SOUNDNESS_RECORD.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`SECURITY.md`](SECURITY.md) · [`PRIVACY.md`](PRIVACY.md) · [MIT License](LICENSE).

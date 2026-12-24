@@ -65,7 +65,7 @@ pub struct DriverDoctor {
 
     /// Runs `al doctor` and returns `0` if all mandatory toolchain components are healthy, else `1`.
     pub static fun runDoctor() -> i32 {
-        DriverFS.printStr("al doctor (al 0.1.0)\n")
+        DriverFS.printStr("al doctor (al 0.52.0)\n")
         var fails: u32 = 0
         var exeDir = Span<u8>(stack: 1024)
         let exeLen: usize = DriverPaths.resolveExeDir(&exeDir)
@@ -113,7 +113,7 @@ pub struct DriverDoctor {
             return DriverDoctor.runDoctor()
         }
         if DriverFS.strEquals(cmd, "--version") || DriverFS.strEquals(cmd, "-V") || DriverFS.strEquals(cmd, "version") {
-            DriverFS.printStr("al 0.1.0\n")
+            DriverFS.printStr("al 0.52.0\n")
             return 0
         }
         -1

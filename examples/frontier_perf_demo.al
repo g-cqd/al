@@ -1,6 +1,5 @@
-/// Native AOT showcase exercising Study 29 & Study 30 frontier performance primitives end-to-end:
-/// MSHR 8-way `BatchLookup`, cache-optimal `EytzingerSearch`, 4-byte `NichePackedU32`,
-/// dual-verified `Simd16` `LogScan`, and `PcoLower` (4-way monoid + zero-div Barrett Sudoku).
+/// Native AOT showcase exercising MSHR 8-way `BatchLookup`, cache-optimal `EytzingerSearch`,
+/// 4-byte `NichePackedU32`, dual-verified `Simd16` `LogScan`, and `PcoLower` (4-way monoid + zero-div Barrett Sudoku).
 proven mod examples.frontier_perf_demo
 
 use al.std.compiler.pco_lower
@@ -11,7 +10,7 @@ use al.std.core.niche_pack
 use al.std.io.stdio
 use al.std.text.log_scan
 
-/// End-to-end verification helpers for Study 29 & Study 30 frontier primitives (`proven`).
+/// End-to-end verification helpers for search, packing, and SIMD scan primitives (`proven`).
 pub struct FrontierChecks: Sendable {
     /// Verifies MSHR 8-way `BatchLookup` and Eytzinger BFS `lowerBoundBatch8` bit-exact equivalence.
     pub static fun checkSearchMLP() -> bool

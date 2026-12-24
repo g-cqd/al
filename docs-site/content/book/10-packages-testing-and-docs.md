@@ -5,27 +5,39 @@ order: 14
 part: "Tooling & Production"
 ---
 
-Every tool needed to build, verify, sandbox, profile, benchmark, and document `VeriGate` ships inside the single `1.5 MiB` `al` `al` binary.
+Every tool needed to build, verify, sandbox, profile, benchmark, package, and document `VeriGate` ships inside the single relocatable `al` binary.
 
-## Packages & Capability Sandboxing (`al.toml`)
+## Packages, Style Config & Capability Sandboxing (`al.toml`)
 
-Initialize a package with `al pkg init verigate` and declare its allowed I/O capabilities and FFI symbols in `al.toml`:
+Scaffold a new project with `al new verigate` (or `al init` in an existing directory) and configure `[package]`, `[capabilities]`, `[format]`, and `[lint]` in one unified `al.toml`:
 
 ```toml
 [package]
 name = "verigate"
 version = "0.1.0"
 edition = "2026"
+entry = "src/main.al"
 
 [capabilities]
 allow = ["io.net", "io.stdio"]
 ffi_symbols = ["_write"]
+
+[format]
+indent_width = 4
+line_length = 120
+
+[lint]
+file_length = 500
 ```
 
 ```sh
-al pkg check                                  # Validate al.toml, [capabilities], and ffi_symbols
-al pkg build                                  # Build package targets with Pre-dlopen Merkle seal
-al pkg sbom                                   # Emit SPDX / CycloneDX SBOM
+al verify                                     # Verify entry from al.toml (--auto)
+al test                                       # Run tests via ORC LLJIT
+al build --release                            # Build build/verigate at -O3
+al bundle --xcframework -o dist               # Package macOS + iOS + iOS Simulator XCFramework
+al release --tarball                          # Run lint -> verify -> test -> bundle
+al clean                                      # Remove build/, .al-cache/, dist/
+al doctor                                     # Check exe-dir, stdlib, libLLVM, linker, SDK & al-bench
 al audit --caps al.toml --auto src/main.al    # Static capability & FFI allowlist check
 al audit --boundaries --binary build/verigate # Post-link Mach-O/ELF nm -u + raw SVC syscall audit
 ```
