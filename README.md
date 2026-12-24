@@ -114,18 +114,18 @@ Full results & reproduction: [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) · [`Ben
 | Path | Role |
 | --- | --- |
 | `compiler/` · `seed/` | Self-hosted compiler (`203` self-host modules, `<= 500` lines, `802/802` files `0` lint; Swift `CaseIterable`/`RawRepresentable`, 28-member `OptionSet`/`SetAlgebra`, Round-2 `SendableCheck` fortress) + timestamp-free ANSI C11 seed & 3-compiler Wheeler DDC. |
-| `std/` · `al_tests/` · `conformance/` | `468` stdlib modules (`99.1%` `proven mod`), `724/724` regression suites, `46/46` DevTools E2E, `18/18` examples (incl. `examples/verigate/`), and `21/21` pure-`al` RFC wire conformance tests. |
+| `std/` · `al_tests/` · `conformance/` | `468` stdlib modules (`99.1%` `proven mod`), `724/724` regression suites, `47/47` DevTools E2E, `18/18` examples (incl. `examples/verigate/`), and `21/21` pure-`al` RFC wire conformance tests. |
 | `Benchmarks/` · `editors/` · `docs-site/` | Cross-language & ML benchmarks, VS Code & Zed LSP extensions, and executable Esperluette docs. |
 
 ```sh
 bash seed/verify_ddc.sh    # 3-compiler Wheeler DDC (Apple Clang == LLVM Clang == GCC == Stage-2)
-bash scripts/gate.sh       # Full 14-step local CI mirror in ~1m 59s (lint, self-host, tests, soundness, -O0/-O3 diff, PCO, CompCert, docs)
+bash scripts/gate.sh       # Full 14-step local CI mirror in ~2m (lint, self-host, tests, soundness, -O0/-O3 diff, PCO, CompCert, docs)
 ```
 
 ---
 
 ## Trust, Docs & License
 
-- **Docs Site:** https://g-cqd.github.io/al/ ([5-Stop VeriGate Guided Tour & Book](https://g-cqd.github.io/al/book/01-get-started/) · [API](https://g-cqd.github.io/al/api/) · [CLI, Language, Feature Atlas & Syntax Rules](https://g-cqd.github.io/al/reference/01-cli-reference/) · [Journal (`60` entries)](https://g-cqd.github.io/al/journal/))
-- **Assurance:** First-class CI on macOS ARM64 & Linux x86-64 (**`~1m 59s`** full 14-step gate, `802/802` `0` lint); `92/92` adversarial soundness gaps closed + Round-2 transitive `SendableCheck` (return-escape + mutable `var` write races + `extend Actor` + sticky `~Sendable`), recursive CT-6 `secret` firewall, manual-`==`/auto-`Hashable` contract check, multi-hop cross-module `effects io.*` & `@budget` enforced (**`208/208`, `0` XFAIL**); `6/6` `-O0` vs `-O3` optimizer differential soundness; `25/25` 5-oracle differential checks (`Kissat`, `drat-trim`, `lrat-check`, `Z3`, `TLA+ TLC`); `4/4` Beat-CompCert CLI gates (`al cert-llvm`/`cert-asm`/`--cert-tpde`); `442/442` (`100%`) verified `std/` doctests. Details: [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) · [`docs/SOUNDNESS_RECORD.md`](docs/SOUNDNESS_RECORD.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`SECURITY.md`](SECURITY.md).
+- **Docs Site:** https://g-cqd.github.io/al/ ([5-Stop VeriGate Guided Tour & Book](https://g-cqd.github.io/al/book/01-get-started/) · [API](https://g-cqd.github.io/al/api/) · [CLI, Language, Feature Atlas & Syntax Rules](https://g-cqd.github.io/al/reference/01-cli-reference/) · [Journal (`61` entries)](https://g-cqd.github.io/al/journal/))
+- **Assurance:** First-class CI on macOS ARM64 & Linux x86-64 (**`~2m`** full 14-step gate, `802/802` `0` lint); `92/92` adversarial soundness gaps closed + Round-2 transitive `SendableCheck` (return-escape + mutable `var` write races + `extend Actor` + sticky `~Sendable`), recursive CT-6 `secret` firewall, manual-`==`/auto-`Hashable` contract check, multi-hop cross-module `effects io.*` & `@budget` enforced (**`208/208`, `0` XFAIL**); `6/6` `-O0` vs `-O3` optimizer differential soundness; `25/25` 5-oracle differential checks (`Kissat`, `drat-trim`, `lrat-check`, `Z3`, `TLA+ TLC`); `4/4` Beat-CompCert CLI gates (`al cert-llvm`/`cert-asm`/`--cert-tpde`); `442/442` (`100%`) verified `std/` doctests. Details: [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) · [`docs/SOUNDNESS_RECORD.md`](docs/SOUNDNESS_RECORD.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`SECURITY.md`](SECURITY.md).
 - **Project:** [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`docs/STYLE_GUIDE.md`](docs/STYLE_GUIDE.md) · [`PRIVACY.md`](PRIVACY.md) (100% offline, zero telemetry) · [MIT License](LICENSE).

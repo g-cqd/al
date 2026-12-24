@@ -1,6 +1,14 @@
 # Changelog
 
-All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-060`).
+All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-061`).
+
+---
+
+## [0.49.0] — Out-of-Tree `--auto` Stdlib Resolution & Human-Readable `al lint` Rule Names (`J-061`, `b9a6bbd5`)
+
+- **Out-of-tree `--auto` stdlib resolution (`compiler/driver/al_pure_fs.al`):** automatically resolves `std/...` imports via `$AL_STD_DIR` (`/<rest>.al`, `/<rest>/mod.al`, `/std/<rest>.al`) and `$HOME/.local/share/al/std`, enabling external repositories to run `al test/verify/build --auto` directly from their own working directory without symlinks or relative paths into the `al` repo.
+- **Human-readable `al lint` rule names (`compiler/driver/al_pure_lint_dir.al`, `compiler/driver/al_pure_cli.al`):** prints `[rule_name,...]` alongside `mask=N` (e.g., `mask=64 [redundant_type_cast]`) on every lint diagnostic for immediate, self-documenting remediation.
+- **Live Gate & Bootstrap (`b9a6bbd5`, `127.39s`):** locked in DevTools E2E **`#47`** (`47/47` PASS), regenerated `seed/al_seed.c.gz` (`b78caa2c...`), Stage-2 fixed point `04d1802e...`, `802/802` files `0` lint, `724/724` `al_tests`, `208/208` formal soundness (`0` XFAIL), `61` journal entries.
 
 ---
 

@@ -29,7 +29,7 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | Command | Usage | Description |
 | --- | --- | --- |
 | `al format` / `al style` | `al format [-i\|--in-place\|--check] <file_or_dir>...` | Pure-`al` formatter driven by `.al-style.toml` (`al style` is an alias for `al format`) |
-| `al lint` | `al lint [--auto] <file_or_dir>` | Runs unified lint rules (strict 500-line ceiling, complexity, nesting, `lowerCamelCase`, rule `128` `redundant_protocol_derive`) |
+| `al lint` | `al lint [--auto] <file_or_dir>` | Runs unified lint rules (strict 500-line ceiling, complexity, nesting, `lowerCamelCase`, rule `128` `redundant_protocol_derive`) and prints human-readable `[rule_name,...]` alongside `mask=N` (e.g. `mask=64 [redundant_type_cast]`) |
 | `al deadcode` | `al deadcode [--auto] <file_or_dir>` | Static unreachable-code & unused-declaration analyzer (`std/diagnostics/deadwood.al`) |
 | `al clones` | `al clones [--auto] <file_or_dir>` | Detects duplicated code blocks across modules (`std/diagnostics/dolly.al`) |
 | `al leaks` | `al leaks [--auto] <file_or_dir>` | Static leak & ownership-escape analyzer (`std/diagnostics/arcleak.al`) |
@@ -59,7 +59,7 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 
 | Flag | Applies To | Description |
 | --- | --- | --- |
-| `--auto` | Most commands | Automatically resolves and loads transitive `use` module dependencies |
+| `--auto` | Most commands | Automatically resolves and loads transitive `use` module dependencies, including out-of-tree `std/...` lookup via `$AL_STD_DIR` (`/<rest>.al`, `/<rest>/mod.al`, `/std/<rest>.al`) and `$HOME/.local/share/al/std` (`b9a6bbd5`) |
 | `-o <path>` | `build`, `build-obj`, `emit-llvm`, `emit-c`, `doc`, `sarif` | Sets output file path |
 | `-O0`, `-O1`, `-O2`, `-O3` | `build`, `build-obj` | Selects LLVM New Pass Manager optimization level |
 | `--target <arch>` | `build`, `build-obj` | Selects target architecture: host `arm64` (default), `x86_64` (`x64`), `wasm32` (`wasm`), or `metal-air` (`air64`) |
