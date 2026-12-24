@@ -7,6 +7,7 @@ use compiler.ast.parse_mod
 use compiler.driver.al_analyze
 use compiler.driver.al_cert
 use compiler.driver.al_dev_tools
+use compiler.driver.al_doctor
 use compiler.driver.al_fs
 use compiler.driver.al_lint_dir
 use compiler.driver.al_pkg
@@ -412,6 +413,10 @@ pub struct DriverCliTools {
     pub static fun tryCertOrPkg(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
         if argc >= 3 && DriverFS.strEquals(cmd, "cert-ct") {
             return DriverCliTools.runCertCt(t0: t0, unsafe { UnsafeRawBuffer.argvAt(argv, 2) })
+        }
+        let docRc: i32 = DriverDoctor.tryStandalone(cmd)
+        if docRc >= 0 {
+            return docRc
         }
         let crc: i32 = DriverCert.tryStandalone(t0: t0, argc: argc, argv, cmd)
         crc >= 0 ? crc : DriverPkgCli.tryDevOrPkg(t0: t0, argc: argc, argv, cmd)
