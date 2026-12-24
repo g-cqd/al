@@ -1,4 +1,0 @@
-# `al` stdlib base style config.
-# All 100% of `std/` areas are now documented and enforced (`require_public_docs = true`)!
-[lint]
-require_public_docs = true

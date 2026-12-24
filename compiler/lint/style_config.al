@@ -1,11 +1,12 @@
-/// Formally verified `.al-style.toml` configuration parser for the unified `al` formatter & linter (`proven`).
+/// Formally verified `al.toml` (`[format]` & `[lint]`) configuration parser for the unified `al` formatter & linter (`proven`).
 proven mod al.compiler.lint.style_config
 
 use compiler.lint.format_helpers
 
-/// `al` `.al-style.toml` parser filling the shared `cfg[0..16)` array used by both `AlFormatter` and `AlStyleLinter`.
+/// `al.toml` `[format]`/`[lint]` parser filling the shared `cfg[0..16)` array used by both `AlFormatter` and `AlStyleLinter`.
 ///
-/// Supported `.al-style.toml` configuration keys:
+/// Supported keys under `[format]`, `[lint]`, `[style]`, or `[rules]` (other sections such as
+/// `[package]`, `[capabilities]`, `[dependencies]`, `[build]`, and `[bundle]` are ignored):
 /// - `indent_width` -> `cfg[0]` (1..8, default 4)
 /// - `line_length` -> `cfg[1]` (default 120)
 /// - `max_blank_lines` -> `cfg[2]` (default 1)
@@ -84,41 +85,41 @@ pub struct AlStyleConfig {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && kLo <= kHi && kHi <= src.count && cfg.count >= 16
     } {
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "indent_width") {
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"indent_width") {
             if val >= 1 && val <= 8 {
                 cfg[0] = val
             }
             return true
         }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "line_length") {
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"line_length") {
             cfg[1] = val
             return true
         }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "max_blank_lines") {
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"max_blank_lines") {
             cfg[2] = val
             return true
         }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "file_length") {
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"file_length") {
             cfg[3] = val
             return true
         }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "function_body_length") {
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"function_body_length") {
             cfg[4] = val
             return true
         }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "type_body_length") {
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"type_body_length") {
             cfg[5] = val
             return true
         }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "cyclomatic_complexity") {
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"cyclomatic_complexity") {
             cfg[6] = val
             return true
         }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "nesting") {
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"nesting") {
             cfg[7] = val
             return true
         }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "max_parameters") {
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"max_parameters") {
             cfg[8] = val
             return true
         }
@@ -133,23 +134,23 @@ pub struct AlStyleConfig {
         if AlStyleConfig.applyFormatBoolKey(src, kLo, kHi, bVal: bVal, &cfg) {
             return
         }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "check_indentation") {
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"check_indentation") {
             AlStyleConfig.setFlagBit(&cfg, bit: 32, enabled: bVal)
             return
         }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "strip_void_return") {
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"strip_void_return") {
             AlStyleConfig.setFlagBit(&cfg, bit: 64, enabled: bVal)
             return
         }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_trailing_comma") {
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"no_trailing_comma") {
             AlStyleConfig.setFlagBit(&cfg, bit: 128, enabled: bVal)
             return
         }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "strict") {
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"strict") {
             cfg[10] = bVal ? 1 : 0
             return
         }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "require_public_docs") {
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"require_public_docs") {
             cfg[11] = bVal ? 1 : 0
         }
     }
@@ -159,25 +160,25 @@ pub struct AlStyleConfig {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && kLo <= kHi && kHi <= src.count && cfg.count >= 16
     } {
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "sort_imports") {
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"sort_imports") {
             AlStyleConfig.setFlagBit(&cfg, bit: 1, enabled: bVal)
             return true
         }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_trailing_semicolon")
-            || AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_semicolons")
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"no_trailing_semicolon")
+            || AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"no_semicolons")
         {
             AlStyleConfig.setFlagBit(&cfg, bit: 2, enabled: bVal)
             return true
         }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_blank_around_braces") {
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"no_blank_around_braces") {
             AlStyleConfig.setFlagBit(&cfg, bit: 4, enabled: bVal)
             return true
         }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_trailing_whitespace") {
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"no_trailing_whitespace") {
             AlStyleConfig.setFlagBit(&cfg, bit: 8, enabled: bVal)
             return true
         }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "trailing_newline") {
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"trailing_newline") {
             AlStyleConfig.setFlagBit(&cfg, bit: 16, enabled: bVal)
             return true
         }
@@ -197,7 +198,28 @@ pub struct AlStyleConfig {
         i
     }
 
-    private static fun parseConfigLine(_ src: Span<u8>, from lo: usize, to hi: usize, cfg: inout Span<u32>)
+    private static fun classifySection(_ src: Span<u8>, from lo: usize, to hi: usize) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
+    } {
+        let rb: usize = AlStyleConfig.findChar(src, from: lo, to: hi, target: 93)
+        if rb >= hi || rb <= lo + 1 {
+            return 2
+        }
+        let sLo: usize = FormatHelpers.trimStart(src, from: lo + 1, to: rb)
+        let sHi: usize = FormatHelpers.trimEnd(src, from: sLo, to: rb)
+        if AlStyleConfig.keyEquals(src, from: sLo, to: sHi, b"format")
+            || AlStyleConfig.keyEquals(src, from: sLo, to: sHi, b"lint")
+            || AlStyleConfig.keyEquals(src, from: sLo, to: sHi, b"style")
+            || AlStyleConfig.keyEquals(src, from: sLo, to: sHi, b"rules")
+        {
+            return 1
+        }
+        2
+    }
+
+    private static fun parseConfigLine(_ src: Span<u8>, from lo: usize, to hi: usize, secKind: u32, cfg: inout Span<u32>) -> u32
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && cfg.count >= 16
@@ -205,47 +227,56 @@ pub struct AlStyleConfig {
         let hashAt: usize = AlStyleConfig.findChar(src, from: lo, to: hi, target: 35)
         let tLo: usize = FormatHelpers.trimStart(src, from: lo, to: hashAt)
         let tHi: usize = FormatHelpers.trimEnd(src, from: tLo, to: hashAt)
-        if tLo >= tHi || src[tLo] == 91 {
-            return
+        if tLo >= tHi {
+            return secKind
+        }
+        if src[tLo] == 91 {
+            return AlStyleConfig.classifySection(src, from: tLo, to: tHi)
+        }
+        if secKind == 2 {
+            return secKind
         }
         let eqAt: usize = AlStyleConfig.findChar(src, from: tLo, to: tHi, target: 61)
         if eqAt >= tHi {
-            return
+            return secKind
         }
         let kHi: usize = FormatHelpers.trimEnd(src, from: tLo, to: eqAt)
         let vLo: usize = FormatHelpers.trimStart(src, from: eqAt + 1, to: tHi)
         if kHi <= tLo || vLo >= tHi {
-            return
+            return secKind
         }
         let uVal: u32 = AlStyleConfig.parseUint(src, from: vLo, to: tHi)
         if !AlStyleConfig.applyIntKey(src, tLo, kHi, val: uVal, &cfg) {
             AlStyleConfig.applyBoolKey(src, tLo, kHi, bVal: AlStyleConfig.parseBool(src, from: vLo, to: tHi), &cfg)
         }
+        secKind
     }
 
-    /// Parses `.al-style.toml` bytes `src`, overriding matching fields in `cfg[0..16)`.
+    /// Parses `[format]` and `[lint]` sections from `al.toml` bytes `src`, overriding matching fields in `cfg[0..16)`.
     pub static fun parseToml(_ src: Span<u8>, cfg: inout Span<u32>)
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && cfg.count >= 16
     } {
         var cur: usize = 0
+        var secKind: u32 = 0
         for cur < src.count invariant cur <= src.count limit src.count - cur {
             let lineEnd: usize = AlStyleConfig.findChar(src, from: cur, to: src.count, target: 10)
-            AlStyleConfig.parseConfigLine(src, from: cur, to: lineEnd, &cfg)
+            secKind = AlStyleConfig.parseConfigLine(src, from: cur, to: lineEnd, secKind: secKind, &cfg)
             cur = lineEnd < src.count ? lineEnd + 1 : src.count
         }
     }
 }
 
-test "AlStyleConfig parses TOML integer/bool keys, comments, and section headers" {
+test "AlStyleConfig parses [format]/[lint] from unified al.toml and ignores unrelated sections" {
     var cfg = Span<u32>(stack: 16)
     cfg[0] = 4
     cfg[1] = 120
     cfg[3] = 500
     cfg[9] = 0
-    let toml: Span<u8> = "[rules]\n# comment\nindent_width = 2\nline_length = 100\nsort_imports = true\nstrict = true\n"
+    cfg[10] = 0
+    let toml: Span<u8> = "[package]\nname = \"demo\"\nindent_width = 8\n\n[capabilities]\nstrict = true\n\n[format]\nindent_width = 2\nline_length = 100\nsort_imports = true\n\n[lint]\nrequire_public_docs = true\n"
     AlStyleConfig.parseToml(toml, &cfg)
     expect(cfg[0] == 2 && cfg[1] == 100 && cfg[3] == 500)
-    expect((cfg[9] & 1) != 0 && cfg[10] == 1)
+    expect((cfg[9] & 1) != 0 && cfg[10] == 0 && cfg[11] == 1)
 }

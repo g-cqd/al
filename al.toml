@@ -1,5 +1,8 @@
-# Unified `al-style` configuration (official codebase defaults for `al`).
-# Loaded automatically by `al style` / `al format` / `al-style` from the project root.
+[package]
+name = "al"
+version = "0.1.0"
+edition = "2026"
+entry = "compiler/driver/al_cli.al"
 
 [format]
 indent_width = 4

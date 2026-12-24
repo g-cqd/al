@@ -11,6 +11,7 @@ use compiler.driver.al_fs
 use compiler.driver.al_lsp_ext
 use compiler.driver.al_lsp_util
 use compiler.lexer.lexer
+use compiler.lint.style_config
 use compiler.lint.style_linter
 
 native fun read(_ fd: i32, _ buf: Str, _ count: usize) -> i64
@@ -142,6 +143,11 @@ pub struct DriverLsp {
         let parseErr: bool = DriverLsp.hasSyntaxError(src)
         var cfg = Span<u32>(stack: 16)
         AlStyleLinter.fillDefaultConfig(&cfg)
+        var tomlBuf = Span<u8>(stack: 8192)
+        let tn: usize = DriverFS.readFileInto("al.toml", &tomlBuf, at: 0)
+        if tn != 0xFFFF_FFFF && tn > 0 && tn <= tomlBuf.count {
+            AlStyleConfig.parseToml(tomlBuf[0..tn], &cfg)
+        }
         var dLines = Span<u32>(stack: 32)
         var dCodes = Span<u32>(stack: 32)
         let nDiag: usize = AlStyleLinter.lintSource(src, cfg, &dLines, &dCodes)

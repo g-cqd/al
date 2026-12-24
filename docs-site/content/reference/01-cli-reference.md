@@ -28,7 +28,7 @@ The `al` CLI (`build/al`) is a 100% `al` self-hosted binary providing compilatio
 
 | Command | Usage | Description |
 | --- | --- | --- |
-| `al format` / `al style` | `al format [-i\|--in-place\|--check] <file_or_dir>...` | `al` formatter driven by `.al-style.toml` (`al style` is an alias for `al format`) |
+| `al format` / `al style` | `al format [-i\|--in-place\|--check] <file_or_dir>...` | `al` formatter driven by `[format]`/`[lint]` in `al.toml` (`al style` is an alias for `al format`) |
 | `al lint` | `al lint [--auto] <file_or_dir>` | Runs unified lint rules (strict 500-line ceiling, complexity, nesting, `lowerCamelCase`, rule `128` `redundant_protocol_derive`) and prints human-readable `[rule_name,...]` alongside `mask=N` (e.g. `mask=64 [redundant_type_cast]`) |
 | `al deadcode` | `al deadcode [--auto] <file_or_dir>` | Static unreachable-code & unused-declaration analyzer (`std/diagnostics/deadwood.al`) |
 | `al clones` | `al clones [--auto] <file_or_dir>` | Detects duplicated code blocks across modules (`std/diagnostics/dolly.al`) |

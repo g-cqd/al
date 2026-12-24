@@ -175,7 +175,7 @@ pub struct AlStyleCLI {
     }
 
     private static fun buildCfgPath(_ filePath: Str, slashPos: usize, dst: inout Span<u8>) -> bool {
-        let name: Span<u8> = ".al-style.toml"
+        let name: Span<u8> = "al.toml"
         let prefixLen: usize = slashPos +% 1
         if prefixLen +% name.count +% 1 >= dst.count {
             return false
@@ -209,7 +209,7 @@ pub struct AlStyleCLI {
         slashPos == 12 && AlStyleCLI.matchPathLit(filePath, len: 12, "/private/tmp")
     }
 
-    /// Overlays `.al-style.toml` files found in up to 3 nearest parent directories of `filePath`
+    /// Overlays `al.toml` files found in up to 3 nearest parent directories of `filePath`
     /// (outermost to innermost so the closest directory config wins, preserving `--strict` from CLI).
     private static fun overlayDirConfigs(_ filePath: Str, cfg: inout Span<u32>, tmpBuf: inout Span<u8>) {
         let n: usize = AlStyleIO.strLen(filePath)
@@ -286,7 +286,7 @@ pub struct AlStyleCLI {
         var outBuf = Span<u8>(heap: 4_194_304)
         var dLines = Span<u32>(stack: 512)
         var dCodes = Span<u32>(stack: 512)
-        AlStyleCLI.loadConfigIfPresent(".al-style.toml", &cfg, &inBuf)
+        AlStyleCLI.loadConfigIfPresent("al.toml", &cfg, &inBuf)
         var inPlace = false
         var checkFmt = false
         var explicitCfg = false

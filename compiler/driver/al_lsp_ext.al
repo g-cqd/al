@@ -4,6 +4,7 @@ mod compiler.driver.al_lsp_ext
 use compiler.driver.al_fs
 use compiler.driver.al_lsp_util
 use compiler.lint.formatter
+use compiler.lint.style_config
 use compiler.lint.style_linter
 
 /// Extended LSP 3.17 request handlers backed by `DriverLspUtil`.
@@ -162,6 +163,11 @@ pub struct DriverLspExt {
         }
         var cfg = Span<u32>(stack: 16)
         AlStyleLinter.fillDefaultConfig(&cfg)
+        var tomlBuf = Span<u8>(stack: 8192)
+        let tn: usize = DriverFS.readFileInto("al.toml", &tomlBuf, at: 0)
+        if tn != 0xFFFF_FFFF && tn > 0 && tn <= tomlBuf.count {
+            AlStyleConfig.parseToml(tomlBuf[0..tn], &cfg)
+        }
         var fmt = Span<u8>(heap: 131_072)
         let nFmt: usize = AlFormatter.formatSource(doc[0..docLen], &fmt, cfg)
         var out = Span<u8>(heap: 262_144)

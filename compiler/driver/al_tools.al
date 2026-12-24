@@ -15,6 +15,7 @@ use compiler.emit.observable_synth
 use compiler.emit.value_derive_synth
 use compiler.lint.format_helpers
 use compiler.lint.formatter
+use compiler.lint.style_config
 use compiler.semir.pipeline
 use compiler.verify.post_ra_ct
 
@@ -160,6 +161,11 @@ pub struct DriverCliTools {
         cfg[8] = 6
         cfg[9] = 127
         cfg[10] = 0
+        var tomlBuf = Span<u8>(stack: 8192)
+        let n: usize = DriverFS.readFileInto("al.toml", &tomlBuf, at: 0)
+        if n != 0xFFFF_FFFF && n > 0 && n <= tomlBuf.count {
+            AlStyleConfig.parseToml(tomlBuf[0..n], &cfg)
+        }
     }
 
     /// Runs `al format [--check|-i|--in-place] <files...>` backed by the FormalSAT-proven `AlFormatter`.

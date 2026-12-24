@@ -1,6 +1,6 @@
 # Changelog
 
-All notable milestones of **`al`** — the 100% `al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-063`).
+All notable releases and changes in `al`, the self-hosted, formally verified systems language.
 
 ---
 
@@ -110,7 +110,7 @@ Closed every single live-reproduced finding (**6 P0, 6 P1, 3 P2**) plus 1 false 
   - **`Sendable`:** automatically inferred for non-`linear`, non-`local` value types free of `*T` raw pointers and borrowed `Span<T>` (plus `actor`s), with explicit `~Sendable` opt-out.
   - **Manual overrides always win** (`operator fun ==`, `fun hash(into:)`, `fun id()`, `: Sendable`, `~Sendable`), and the **CT-6 Security Firewall** forbids opportunistic `Equatable`/`Hashable` inference on any type with `secret` fields.
 - **Compile-time trait reflection (`compiler/verify/reflect_traits.al`):** added `#assert(reflect.{isSendable, isEquatable, isHashable, isIdentifiable}(T))`.
-- **Enforced 4-Tier Protocol vs. Macro Governance (`AlStyleLinter` rule `18`, `redundant_protocol_derive`):** flags `@derive(Equatable|Hashable|CaseIterable|RawRepresentable|OptionSet)`, restricting macros strictly to storage/wire/AST transformations (`@derive(Codable|Observable)`, `@propertyWrapper`, `@resultBuilder`, `#macro`; codified in [`docs/architecture/protocols-macros-and-properties-adr.md`](docs/architecture/protocols-macros-and-properties-adr.md)).
+- **Enforced 4-Tier Protocol vs. Macro Governance (`AlStyleLinter` rule `18`, `redundant_protocol_derive`):** flags `@derive(Equatable|Hashable|CaseIterable|RawRepresentable|OptionSet)`, restricting macros strictly to storage/wire/AST transformations (`@derive(Codable|Observable)`, `@propertyWrapper`, `@resultBuilder`, `#macro`).
 - **Live Gate (`1m 54s`, `113.8s`):** `718/718` `al_tests`, `40/40` DevTools E2E, `178/178` soundness (`0` XFAIL), `791/791` files `0` lint, `54` journal entries.
 
 ---
@@ -126,7 +126,7 @@ Closed every single live-reproduced finding (**6 P0, 6 P1, 3 P2**) plus 1 false 
 
 ## [0.40.0] — Zero-`@derive` Protocol Synthesis & Sub-2-Minute (`1m 50s`) 14-Step CI Gate (`J-052`, `8d13df34`)
 
-- **Full protocol-driven auto-synthesis without `@derive` for all 5 structural protocols:** `Equatable`, `Hashable`, **`CaseIterable`**, **`RawRepresentable`**, and **`OptionSet`** (`enum E: CaseIterable, RawRepresentable`, `struct F: OptionSet, Equatable, Hashable`) now auto-synthesize directly from protocol conformances (zero `@derive(Equatable, Hashable)` remaining anywhere in `std/`; see [`docs/architecture/protocols-macros-and-properties-adr.md`](docs/architecture/protocols-macros-and-properties-adr.md)).
+- **Full protocol-driven auto-synthesis without `@derive` for all 5 structural protocols:** `Equatable`, `Hashable`, **`CaseIterable`**, **`RawRepresentable`**, and **`OptionSet`** (`enum E: CaseIterable, RawRepresentable`, `struct F: OptionSet, Equatable, Hashable`) now auto-synthesize directly from protocol conformances (zero `@derive(Equatable, Hashable)` remaining anywhere in `std/`).
 - **Computed properties, `static let` dot-shorthand & `BidirectionalCollection` across `compiler/` and `std/`:** added computed properties on nominal IR types (`LlvmTy`/`LlvmOp`), adopted computed properties, `static let` dot-shorthand, and `BidirectionalCollection` (`Array`/`Deque`) across 12 `std/` modules (`713422be`), and updated `reflect.fieldCount` / `reflect.fieldName` to exclude computed properties cleanly.
 - **Sub-2-minute (`1m 50s`, `109.8s`) full 14-step `scripts/gate.sh`:** parallelized `scripts/test_devtools_e2e.sh` (`48.4s → 12.4s`, `38/38` DevTools E2E) and `95` disjoint `std/` doctest shards (`bcf8b123`) — verifying `716/716` `al_tests`, `178/178` soundness (`0` XFAIL), `6/6` `-O0` vs `-O3` differential soundness, `38/38` DevTools E2E, `52` journal entries, and 3-Compiler Wheeler DDC in under 2 minutes!
 
@@ -135,7 +135,7 @@ Closed every single live-reproduced finding (**6 P0, 6 P1, 3 P2**) plus 1 false 
 ## [0.39.0] — Protocol Synthesis, Optimizer Differential Soundness & 2m 25s Gate (`J-049`–`J-051`)
 
 ### Phase 39 (`J-051`, `b5dd8bb4`) — Swift-Grade Ergonomics, Codegen & 2m 25s Full CI Gate
-- **Compiler auto-synthesized `Equatable` & `Hashable` protocols (no `@derive` required):** `struct S: Equatable, Hashable` now automatically synthesizes structural `operator ==` and `fun hash(into:)` whenever no custom implementation is provided (`compiler/emit/value_derive_synth.al`, ADR in [`docs/architecture/protocols-macros-and-properties-adr.md`](docs/architecture/protocols-macros-and-properties-adr.md); `@derive(Equatable, Hashable)` remains supported as a compatible alias).
+- **Compiler auto-synthesized `Equatable` & `Hashable` protocols (no `@derive` required):** `struct S: Equatable, Hashable` now automatically synthesizes structural `operator ==` and `fun hash(into:)` whenever no custom implementation is provided (`compiler/emit/value_derive_synth.al`; `@derive(Equatable, Hashable)` remains supported as a compatible alias).
 - **Foundational intervals, collections & typed subscripts:** shipped `std/core/range.al` (`Range`, `ClosedRange` with `.empty`, `.isEmpty`, `.count`, `.contains(_:)`, `.overlaps(_:)`, `.clamped(...)`), `BidirectionalCollection` in `std/collections/sequence.al`, and first-class `u8`/`u16` subscript indexing.
 - **Inline closures in `SpanOps` & `Span<any Protocol>` heap stride fix:** pass inline capture-list closures directly to `SpanOps` combinators (`std/core/functional.al`), and store/index heterogeneous `any Protocol` existentials cleanly in heap `Span<any Protocol>` containers.
 - **Computed properties & `static let` dot-shorthand:** established the O(1) pure computed-property vs. zero-arg method guideline and migrated `compiler/emit/llvm_ir_ty.al` to `pub static let` constants (`.add`, `.i64`, `.pointer`) + computed properties (`op.isCmp`, `ty.isSigned`).
