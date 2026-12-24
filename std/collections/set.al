@@ -254,22 +254,165 @@ pub linear struct Set<T>: Releasable {
         true
     }
 
-    /// Returns `true` iff `self` and `other` share zero elements.
-    pub fun isDisjointWith(_ other: inout Set<T>) -> bool {
-        if self.entryCount == 0 || other.entryCount == 0 || self.ctrlPtr == 0 {
-            return true
-        }
+    private fun scanDisjoint(_ other: inout Set<T>) -> bool {
         let buckets: usize = self.bucketMask +% 1
         for i in 0..buckets {
-            let tag: u8 = unsafe { (self.ctrlPtr as *u8)[i] }
-            if (tag & 0x80) == 0 {
-                let k: T = unsafe { UnsafeRawBuffer.load<T>(self.keysPtr, at: i as u64) }
-                if other.contains(k) {
-                    return false
-                }
+            if (unsafe { (self.ctrlPtr as *u8)[i] } & 0x80) == 0 && other.contains(unsafe { UnsafeRawBuffer.load<T>(self.keysPtr, at: i as u64) }) {
+                return false
             }
         }
         true
+    }
+
+    /// Returns `true` iff `self` and `other` share zero elements (`O(min(|self|, |other|))`).
+    pub fun isDisjointWith(_ other: inout Set<T>) -> bool {
+        if self.entryCount == 0 || other.entryCount == 0 || self.ctrlPtr == 0 || other.ctrlPtr == 0 {
+            return true
+        }
+        if self.entryCount <= other.entryCount {
+            return self.scanDisjoint(&other)
+        }
+        let otherBuckets: usize = other.bucketMask +% 1
+        for i in 0..otherBuckets {
+            if (unsafe { (other.ctrlPtr as *u8)[i] } & 0x80) == 0 && self.contains(unsafe { UnsafeRawBuffer.load<T>(other.keysPtr, at: i as u64) }) {
+                return false
+            }
+        }
+        true
+    }
+
+    /// Returns `true` iff `self` is a proper subset of `other` (`self ⊂ other`).
+    pub fun isStrictSubset(of other: inout Set<T>) -> bool {
+        self.entryCount < other.entryCount && self.isSubsetOf(&other)
+    }
+
+    /// Returns `true` iff every element of `other` is contained in `self` (`self ⊇ other`).
+    pub fun isSuperset(of other: inout Set<T>) -> bool {
+        if other.entryCount > self.entryCount {
+            return false
+        }
+        if other.entryCount == 0 || other.ctrlPtr == 0 {
+            return true
+        }
+        let buckets: usize = other.bucketMask +% 1
+        for i in 0..buckets {
+            if (unsafe { (other.ctrlPtr as *u8)[i] } & 0x80) == 0 && !self.contains(unsafe { UnsafeRawBuffer.load<T>(other.keysPtr, at: i as u64) }) {
+                return false
+            }
+        }
+        true
+    }
+
+    /// Returns `true` iff `self` is a proper superset of `other` (`self ⊃ other`).
+    pub fun isStrictSuperset(of other: inout Set<T>) -> bool {
+        self.entryCount > other.entryCount && self.isSuperset(of: &other)
+    }
+
+    /// Returns `true` iff `self` and `other` share at least one element (`O(min(|self|, |other|))`).
+    pub fun containsAny(_ other: inout Set<T>) -> bool { !self.isDisjointWith(&other) }
+
+    /// Inserts all elements of `other` into `self` in place (`self ∪= other`).
+    pub mutating fun formUnion(_ other: inout Set<T>)
+    spec { effects io.rng } {
+        if other.entryCount == 0 || other.ctrlPtr == 0 {
+            return
+        }
+        let buckets: usize = other.bucketMask +% 1
+        for i in 0..buckets {
+            if (unsafe { (other.ctrlPtr as *u8)[i] } & 0x80) == 0 {
+                let _ins: bool = self.insert(unsafe { UnsafeRawBuffer.load<T>(other.keysPtr, at: i as u64) })
+            }
+        }
+    }
+
+    /// Removes all elements of `other` from `self` in place (`self \= other`).
+    pub mutating fun subtract(_ other: inout Set<T>) {
+        if self.entryCount == 0 || other.entryCount == 0 || self.ctrlPtr == 0 || other.ctrlPtr == 0 {
+            return
+        }
+        let buckets: usize = other.bucketMask +% 1
+        for i in 0..buckets {
+            if (unsafe { (other.ctrlPtr as *u8)[i] } & 0x80) == 0 {
+                let _rm: bool = self.remove(unsafe { UnsafeRawBuffer.load<T>(other.keysPtr, at: i as u64) })
+            }
+        }
+    }
+
+    /// Returns a new `Set<T>` containing all elements from `self` or `other` (`self ∪ other`).
+    pub fun union(_ other: inout Set<T>) -> Set<T>
+    spec { effects io.rng } {
+        var out = Set<T>()
+        if self.entryCount > 0 && self.ctrlPtr != 0 {
+            let buckets: usize = self.bucketMask +% 1
+            for i in 0..buckets {
+                if (unsafe { (self.ctrlPtr as *u8)[i] } & 0x80) == 0 {
+                    let _a: bool = out.insert(unsafe { UnsafeRawBuffer.load<T>(self.keysPtr, at: i as u64) })
+                }
+            }
+        }
+        out.formUnion(&other)
+        out
+    }
+
+    private fun appendSelfMatching(_ other: inout Set<T>, wantPresent: bool, out: inout Set<T>)
+    spec { effects io.rng } {
+        let buckets: usize = self.bucketMask +% 1
+        for i in 0..buckets {
+            if (unsafe { (self.ctrlPtr as *u8)[i] } & 0x80) == 0 {
+                let k: T = unsafe { UnsafeRawBuffer.load<T>(self.keysPtr, at: i as u64) }
+                if other.contains(k) == wantPresent {
+                    let _ins: bool = out.insert(k)
+                }
+            }
+        }
+    }
+
+    private fun appendOtherMatching(_ other: inout Set<T>, wantPresent: bool, out: inout Set<T>)
+    spec { effects io.rng } {
+        let buckets: usize = other.bucketMask +% 1
+        for i in 0..buckets {
+            if (unsafe { (other.ctrlPtr as *u8)[i] } & 0x80) == 0 {
+                let k: T = unsafe { UnsafeRawBuffer.load<T>(other.keysPtr, at: i as u64) }
+                if self.contains(k) == wantPresent {
+                    let _ins: bool = out.insert(k)
+                }
+            }
+        }
+    }
+
+    /// Returns a new `Set<T>` containing elements present in both `self` and `other` (`O(min(|self|, |other|))`).
+    pub fun intersection(_ other: inout Set<T>) -> Set<T>
+    spec { effects io.rng } {
+        var out = Set<T>()
+        if self.entryCount == 0 || other.entryCount == 0 || self.ctrlPtr == 0 || other.ctrlPtr == 0 {
+            return out
+        }
+        if self.entryCount <= other.entryCount {
+            self.appendSelfMatching(&other, wantPresent: true, &out)
+        } else {
+            self.appendOtherMatching(&other, wantPresent: true, &out)
+        }
+        out
+    }
+
+    /// Returns a new `Set<T>` containing elements in `self` that are not in `other` (`self \ other`).
+    pub fun subtracting(_ other: inout Set<T>) -> Set<T>
+    spec { effects io.rng } {
+        var out = Set<T>()
+        if self.entryCount > 0 && self.ctrlPtr != 0 {
+            self.appendSelfMatching(&other, wantPresent: false, &out)
+        }
+        out
+    }
+
+    /// Returns a new `Set<T>` containing elements in exactly one of `self` or `other` (`self △ other`).
+    pub fun symmetricDifference(_ other: inout Set<T>) -> Set<T>
+    spec { effects io.rng } {
+        var out: Set<T> = self.subtracting(&other)
+        if other.entryCount > 0 && other.ctrlPtr != 0 {
+            self.appendOtherMatching(&other, wantPresent: false, &out)
+        }
+        out
     }
 
     /// Clears all elements while retaining allocated table capacity.
@@ -314,7 +457,40 @@ test "Set SwissTable insert, dedup, rehash, remove, tombstone reuse & set algebr
 
     var disj = Set<u64>()
     let _c: bool = disj.insert(999)
-    expect(disj.isDisjointWith(&s))
+    expect(disj.isDisjointWith(&s) && s.isDisjointWith(&disj) && !s.containsAny(&disj))
+    expect(sub.isStrictSubset(of: &s) && s.isSuperset(of: &sub) && s.isStrictSuperset(of: &sub) && sub.containsAny(&s))
+
+    var a = Set<u64>()
+    var b = Set<u64>()
+    for x in 1..4 {
+        let _ia: bool = a.insert(x as u64)
+    }
+    for y in 2..6 {
+        let _ib: bool = b.insert(y as u64)
+    }
+    var aCopy = Set<u64>()
+    aCopy.formUnion(&a)
+    expect(!a.isStrictSubset(of: &aCopy) && a.isSuperset(of: &aCopy) && !a.isStrictSuperset(of: &aCopy))
+    var uni: Set<u64> = a.union(&b)
+    var inter: Set<u64> = b.intersection(&a)
+    var diff: Set<u64> = a.subtracting(&b)
+    var sym: Set<u64> = a.symmetricDifference(&b)
+    expect(uni.count() == 5 && uni.contains(1) && uni.contains(5))
+    expect(inter.count() == 2 && inter.contains(2) && inter.contains(3) && !inter.contains(1))
+    expect(diff.count() == 1 && diff.contains(1) && !diff.contains(2))
+    expect(sym.count() == 3 && sym.contains(1) && sym.contains(4) && sym.contains(5) && !sym.contains(2))
+    a.formUnion(&b)
+    expect(a.count() == 5 && a.isSuperset(of: &b))
+    a.subtract(&b)
+    expect(a.count() == 1 && a.contains(1) && a.isDisjointWith(&b))
+    aCopy.release()
+    uni.release()
+    inter.release()
+    diff.release()
+    sym.release()
+    a.release()
+    b.release()
+
     s.clear()
     expect(s.isEmpty() && !s.contains(5))
     sub.release()

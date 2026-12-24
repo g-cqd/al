@@ -12,9 +12,12 @@
 proven mod al.std.collections.bitset
 
 use al.std.core.ops
+use al.std.core.protocols
 
 /// Fixed 256-bit (`4 × u64`) zero-allocation value bit set (`proven`, `no_alloc`, `no_recursion`).
-pub struct BitSet256: Sendable {
+/// Conforms to `SetAlgebra`, `Equatable`, `Hashable`, and `Sendable` (0-call branchless 4-word POD `==` & inline register `Hashable`).
+pub struct BitSet256: SetAlgebra, Equatable, Hashable, Sendable {
+    type Element = usize
     var w0: u64
     var w1: u64
     var w2: u64
@@ -166,6 +169,138 @@ pub struct BitSet256: Sendable {
         let all: u64 = 0xFFFF_FFFF_FFFF_FFFF
         ((self.w0 & (all ^ other.w0)) | (self.w1 & (all ^ other.w1)) | (self.w2 & (all ^ other.w2)) | (self.w3 & (all ^ other.w3))) == 0
     }
+
+    /// `true` iff exactly one bit is set across all 4 words.
+    pub var isSingleton: bool { self.count() == 1 }
+
+    /// Returns bitwise union `self | other` (`SetAlgebra`).
+    pub fun union(_ other: BitSet256) -> BitSet256
+    spec { effects no_alloc, no_recursion } { self.unionWith(other) }
+
+    /// Returns bitwise intersection `self & other` (`SetAlgebra`).
+    pub fun intersection(_ other: BitSet256) -> BitSet256
+    spec { effects no_alloc, no_recursion } { self.intersectionWith(other) }
+
+    /// Returns bitwise difference `self & ~other` (`SetAlgebra`).
+    pub fun subtracting(_ other: BitSet256) -> BitSet256
+    spec { effects no_alloc, no_recursion } { self.differenceWith(other) }
+
+    /// Returns bitwise symmetric difference `self ^ other` (`SetAlgebra`).
+    pub fun symmetricDifference(_ other: BitSet256) -> BitSet256
+    spec { effects no_alloc, no_recursion } {
+        BitSet256(w0: self.w0 ^ other.w0, w1: self.w1 ^ other.w1, w2: self.w2 ^ other.w2, w3: self.w3 ^ other.w3)
+    }
+
+    /// Returns `true` iff every bit in `self` is also set in `other` (`SetAlgebra`).
+    pub fun isSubset(of other: BitSet256) -> bool
+    spec { effects no_alloc, no_recursion } { self.isSubsetOf(other) }
+
+    /// Returns `true` iff `self` is a proper subset of `other` (`self ⊂ other`).
+    pub fun isStrictSubset(of other: BitSet256) -> bool
+    spec { effects no_alloc, no_recursion } { self.isSubsetOf(other) && self != other }
+
+    /// Returns `true` iff every bit in `other` is also set in `self` (`self ⊇ other`).
+    pub fun isSuperset(of other: BitSet256) -> bool
+    spec { effects no_alloc, no_recursion } { other.isSubsetOf(self) }
+
+    /// Returns `true` iff `self` is a proper superset of `other` (`self ⊃ other`).
+    pub fun isStrictSuperset(of other: BitSet256) -> bool
+    spec { effects no_alloc, no_recursion } { other.isSubsetOf(self) && self != other }
+
+    /// Returns `true` iff `self` and `other` share zero set bits (`(self & other) == 0`).
+    pub fun isDisjointWith(_ other: BitSet256) -> bool
+    spec { effects no_alloc, no_recursion } {
+        ((self.w0 & other.w0) | (self.w1 & other.w1) | (self.w2 & other.w2) | (self.w3 & other.w3)) == 0
+    }
+
+    /// Returns `true` iff `self` and `other` share at least one set bit (`(self & other) != 0`).
+    pub fun containsAny(_ other: BitSet256) -> bool
+    spec { effects no_alloc, no_recursion } {
+        ((self.w0 & other.w0) | (self.w1 & other.w1) | (self.w2 & other.w2) | (self.w3 & other.w3)) != 0
+    }
+
+    /// Computes `self |= other` in place (`SetAlgebra`).
+    pub mutating fun formUnion(_ other: BitSet256)
+    spec { effects no_alloc, no_recursion } {
+        self.w0 |= other.w0
+        self.w1 |= other.w1
+        self.w2 |= other.w2
+        self.w3 |= other.w3
+    }
+
+    /// Computes `self &= other` in place (`SetAlgebra`).
+    pub mutating fun formIntersection(_ other: BitSet256)
+    spec { effects no_alloc, no_recursion } {
+        self.w0 &= other.w0
+        self.w1 &= other.w1
+        self.w2 &= other.w2
+        self.w3 &= other.w3
+    }
+
+    /// Computes `self ^= other` in place (`SetAlgebra`).
+    pub mutating fun formSymmetricDifference(_ other: BitSet256)
+    spec { effects no_alloc, no_recursion } {
+        self.w0 ^= other.w0
+        self.w1 ^= other.w1
+        self.w2 ^= other.w2
+        self.w3 ^= other.w3
+    }
+
+    /// Computes `self &= ~other` in place (`SetAlgebra`).
+    pub mutating fun subtract(_ other: BitSet256)
+    spec { effects no_alloc, no_recursion } {
+        let all: u64 = 0xFFFF_FFFF_FFFF_FFFF
+        self.w0 &= all ^ other.w0
+        self.w1 &= all ^ other.w1
+        self.w2 &= all ^ other.w2
+        self.w3 &= all ^ other.w3
+    }
+
+    /// Pops and returns the lowest set bit index (`0..255`) using hardware `cttz` + BLSR (`w & (w - 1)`), or `256` if empty.
+    pub mutating fun popFirst() -> usize
+    spec {
+        effects no_alloc, no_recursion
+        ensures result <= 256
+    } {
+        if self.w0 != 0 {
+            let b = Bits.trailingZeros64(self.w0) as usize
+            self.w0 &= self.w0 -% 1
+            return b
+        }
+        if self.w1 != 0 {
+            let b: usize = 64 +% (Bits.trailingZeros64(self.w1) as usize)
+            self.w1 &= self.w1 -% 1
+            return b
+        }
+        if self.w2 != 0 {
+            let b: usize = 128 +% (Bits.trailingZeros64(self.w2) as usize)
+            self.w2 &= self.w2 -% 1
+            return b
+        }
+        if self.w3 != 0 {
+            let b: usize = 192 +% (Bits.trailingZeros64(self.w3) as usize)
+            self.w3 &= self.w3 -% 1
+            return b
+        }
+        256
+    }
+
+    /// 100% branchless CT-6 constant-time membership check across all 4 words; returns `1` if `bit` is set, else `0`.
+    pub fun ctContains(_ bit: usize) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        requires bit < 256
+        ensures result <= 1
+    } {
+        let wi = (bit >> 6) as u64
+        let shift = (bit & 63) as u64
+        let m0: u64 = 0 -% ((wi == 0) ? 1 : 0)
+        let m1: u64 = 0 -% ((wi == 1) ? 1 : 0)
+        let m2: u64 = 0 -% ((wi == 2) ? 1 : 0)
+        let m3: u64 = 0 -% ((wi == 3) ? 1 : 0)
+        let word: u64 = (self.w0 & m0) | (self.w1 & m1) | (self.w2 & m2) | (self.w3 & m3)
+        (word >> shift) & 1
+    }
 }
 
 /// Arbitrary-width zero-allocation bitset operations over caller-owned `Span<u64>` word arrays (`proven`).
@@ -294,4 +429,57 @@ test "BitSet256 and BitSetOps perform hardware popcount, nextSetBit iteration an
     expect(BitSetOps.count(w1) == 3 && BitSetOps.contains(w1, 1000))
     BitSetOps.intersectInPlace(&w1, w2)
     expect(BitSetOps.count(w1) == 2 && !BitSetOps.contains(w1, 10))
+}
+
+test "BitSet256 SetAlgebra lattice laws, popFirst(), ctContains() & 0-call POD Equatable/Hashable" {
+    var a = BitSet256()
+    var b = BitSet256()
+    var c = BitSet256()
+    a.insert(3)
+    a.insert(70)
+    a.insert(200)
+    b.insert(70)
+    b.insert(140)
+    b.insert(250)
+    c.insert(3)
+    c.insert(250)
+
+    // Boolean lattice laws: commutativity, associativity, absorption, symmetric difference, De Morgan
+    expect(a.union(b) == b.union(a) && a.intersection(b) == b.intersection(a))
+    expect(a.union(b).union(c) == a.union(b.union(c)))
+    expect(a.intersection(b).intersection(c) == a.intersection(b.intersection(c)))
+    expect(a.union(a.intersection(b)) == a && a.intersection(a.union(b)) == a)
+    let sym: BitSet256 = a.symmetricDifference(b)
+    expect(sym == a.union(b).subtracting(a.intersection(b)))
+    let u: BitSet256 = a.union(b).union(c)
+    expect(u.subtracting(a.union(b)) == u.subtracting(a).intersection(u.subtracting(b)))
+
+    // Lattice predicates & singleton check
+    let inter: BitSet256 = a.intersection(b)
+    expect(inter.isSingleton && inter.isStrictSubset(of: a) && a.isStrictSuperset(of: inter))
+    expect(a.isSubset(of: a) && !a.isStrictSubset(of: a) && a.isSuperset(of: a) && !a.isStrictSuperset(of: a))
+    expect(a.containsAny(b) && !a.isDisjointWith(b) && sym.isDisjointWith(inter))
+
+    // In-place SetAlgebra mutations
+    var m: BitSet256 = a
+    m.formUnion(b)
+    expect(m == a.union(b))
+    m.formIntersection(a)
+    expect(m == a)
+    m.formSymmetricDifference(b)
+    expect(m == sym)
+    m.subtract(a)
+    expect(m == b.subtracting(a))
+
+    // Hardware popFirst() & CT-6 ctContains()
+    expect(a.ctContains(3) == 1 && a.ctContains(70) == 1 && a.ctContains(200) == 1 && a.ctContains(140) == 0 && a.ctContains(255) == 0)
+    var p: BitSet256 = a
+    expect(p.popFirst() == 3 && p.popFirst() == 70 && p.popFirst() == 200 && p.popFirst() == 256 && p.isEmpty())
+
+    // Synthesized Hashable consistency
+    var h1 = Hasher(k0: 1, k1: 2)
+    var h2 = Hasher(k0: 1, k1: 2)
+    sym.hash(into: &h1)
+    a.union(b).subtracting(a.intersection(b)).hash(into: &h2)
+    expect(h1.finalize() == h2.finalize())
 }
