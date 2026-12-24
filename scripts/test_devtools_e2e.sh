@@ -1333,6 +1333,21 @@ else
 fi
 }
 
+run_test_45() {
+    local TMP="$BASE_TMP/t_45"
+    local RES_FILE="$BASE_TMP/res_45.txt"
+    mkdir -p "$TMP"
+# 45. Phase 47: Round-2 Deep Adversarial Fortress — declaration-order transitive POD invalidation, nested struct opportunistic .id(), block-comment & explicit raw-value AttrSynth, single-line ReflectTraits & 11 new second-order negative fixtures (173..183)
+SH57="$ROOT/compiler/tests/sh57_phase47_round2_fortress.al"
+if out_p47="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH57" 2>&1)" \
+    && printf '%s' "$out_p47" | grep -q "al-pure-tests: 3/3" \
+    && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH57" >/dev/null 2>&1); then
+    ok "45. Phase 47 (Round-2 fortress: decl-order POD clear, nested .id(), block-comment & explicit raw values, single-line reflect.*) passes live!"
+else
+    fail "45. Phase 47 failed: sh57=$out_p47"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -1417,7 +1432,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -1461,7 +1476,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 44); do
+for tid in $(seq 1 45); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -1479,4 +1494,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 44 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 45 ]]

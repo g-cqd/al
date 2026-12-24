@@ -62,8 +62,10 @@ pub struct Wire {
     pub static fun symSynthEqBit() -> u64 { 53 }
     /// Symbol table word 9, bit 54: `fun hash(into:)` was auto-synthesized by `ValueDeriveSynth` (eligible for inline register POD hashing).
     pub static fun symSynthHashBit() -> u64 { 54 }
-    /// Symbol table word 9, bit 55: the struct entry is an isolated `actor` (used by `extend Actor` isolation checks).
-    pub static fun symActorTypeBit() -> u64 { 55 }
+    /// Symbol table word 9, bit 59 (struct entries only): the struct entry is an isolated `actor` (used by `extend Actor` isolation checks).
+    pub static fun symActorTypeBit() -> u64 { 59 }
+    /// Symbol table word 9, bit 60 (struct entries only): the struct (directly or via a nested struct field) contains a `secret` / `Secret<T>` field (CT-6).
+    pub static fun symHasSecretBit() -> u64 { 60 }
     /// Symbol table word 9, bit 56: the struct is `local` (non-escaping; disjoint from bits 48..55 `defFields`).
     pub static fun symLocalTypeBit() -> u64 { 56 }
     /// Symbol table word 9, bit 57: function uses zero-global register `throws(E)` ABI (`{ i64, i64, i1 }`).
@@ -96,5 +98,7 @@ test "Wire ABI bit layouts are disjoint and cover full 32-bit callee words" {
     expect((Wire.calleeTagMask() | Wire.calleeKeyMask()) == 0xFFFF_FFFF)
     expect((Wire.calleeTag() & Wire.calleeTagMask()) == Wire.calleeTag())
     expect(Wire.symGetterBit() < Wire.symSetterBit() && Wire.symSetterBit() < Wire.symOpaqueParamBit())
-    expect(Wire.symLocalTypeBit() >= 56)
+    expect(Wire.symLocalTypeBit() == 56)
+    expect(Wire.symActorTypeBit() == 59 && Wire.symHasSecretBit() == 60)
+    expect(Wire.symPodEqHashBit() == 61 && Wire.symSendableBit() == 62 && Wire.symIdentifiableBit() == 63)
 }

@@ -243,13 +243,15 @@ pub struct ReflectTraits {
         var bDepth: u32 = 1
         var pos: usize = ob +% 1
         for pos < hay.count && bDepth > 0 limit 4096 {
-            let le: usize = SynthCore.findByte(hay, from: pos, hi: hay.count, ch: '\n')
+            let nl: usize = SynthCore.findByte(hay, from: pos, hi: hay.count, ch: '\n')
+            let rb: usize = bDepth == 1 ? SynthCore.findByte(hay, from: pos, hi: nl, ch: '}') : nl
+            let le: usize = rb < nl ? rb : nl
             let p: usize = SynthCore.skipHorizWs(hay, pos0: pos, hi: le)
             if bDepth == 1 && !SynthCore.matchAt(hay, at: p, hi: le, b"//") {
                 ReflectTraits.scanDeclLine(hay, uni, p: p, le: le, depth: depth, &flags)
             }
-            bDepth = ReflectTraits.stepBraces(hay, lo: pos, hi: le, depth: bDepth)
-            pos = le < hay.count ? (le +% 1) : hay.count
+            bDepth = ReflectTraits.stepBraces(hay, lo: pos, hi: nl, depth: bDepth)
+            pos = nl < hay.count ? (nl +% 1) : hay.count
         }
     }
 

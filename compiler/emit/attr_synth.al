@@ -58,49 +58,116 @@ pub struct AttrSynth {
         false
     }
 
-    private static fun stepEnumLineDepth(_ src: Span<u8>, lo: usize, hi: usize, depth: u32) -> u32 {
-        var d: u32 = depth
-        for k in lo..hi {
-            if src[k] == '/' && k +% 1 < hi && src[k +% 1] == '/' {
+    private static fun parseCaseRawValue(_ src: Span<u8>, from after: usize, hi: usize, fallback: u32) -> u32 {
+        if after >= hi || src[after] != '=' {
+            return fallback
+        }
+        var p: usize = SynthCore.skipHorizWs(src, pos0: after +% 1, hi: hi)
+        var acc: u32 = 0
+        var saw = false
+        for p < hi limit 16 {
+            let b: u8 = src[p]
+            if b >= '0' && b <= '9' {
+                acc = (acc *% 10) +% ((b -% '0') as u32)
+                saw = true
+            } else if b != '_' {
                 break
             }
-            if src[k] == '{' {
-                d +%= 1
-            } else if src[k] == '}' && d > 0 {
-                d -%= 1
-            }
+            p +%= 1
         }
-        d
+        saw ? acc : fallback
+    }
+
+    private static fun stepEnumChar(_ b: u8, _ nxt: u8, st: inout Span<u32>) -> usize {
+        if st[1] != 0 {
+            if b == '*' && nxt == '/' {
+                st[1] = 0
+                return 2
+            }
+            return 1
+        }
+        if b == '/' && nxt == '/' {
+            return 0
+        }
+        if b == '/' && nxt == '*' {
+            st[1] = 1
+            return 2
+        }
+        if b == '{' {
+            st[0] +%= 1
+        } else if b == '}' && st[0] > 0 {
+            st[0] -%= 1
+        }
+        1
+    }
+
+    private static fun stepEnumLineState(_ src: Span<u8>, lo: usize, hi: usize, st: inout Span<u32>) {
+        var k: usize = lo
+        for k < hi limit 2048 {
+            let step: usize = AttrSynth.stepEnumChar(src[k], k +% 1 < hi ? src[k +% 1] : 0, &st)
+            if step == 0 {
+                return
+            }
+            k +%= step
+        }
+    }
+
+    private static fun emitEnumSynths(
+        _ src: Span<u8>, _ spanInfo: Span<usize>,
+        wantFlags: u32, _ cOffs: Span<u32>, _ cLens: Span<u32>, _ cVals: Span<u32>, nCases: usize,
+        out: inout Span<u8>, pos: inout Span<usize>
+    ) {
+        if (wantFlags & 1) != 0 && !AttrSynth.bodyContainsMethod(src, openBrace: spanInfo[2], closeBrace: spanInfo[3], b"fun caseCount(") {
+            AttrSynth.emitCaseIterableMethods(src, nStart: spanInfo[0], nEnd: spanInfo[1], cOffs, cLens, nCases: nCases, &out, &pos)
+        }
+        if (wantFlags & 2) != 0 && !AttrSynth.bodyContainsMethod(src, openBrace: spanInfo[2], closeBrace: spanInfo[3], b"fun rawValue(") {
+            AttrSynth.emitRawRepMethods(src, nStart: spanInfo[0], nEnd: spanInfo[1], cOffs, cLens, cVals, nCases: nCases, &out, &pos)
+        }
+    }
+
+    private static fun tryParseCaseLine(
+        _ src: Span<u8>, p: usize, le: usize, cOffs: inout Span<u32>, cLens: inout Span<u32>, cVals: inout Span<u32>,
+        st: inout Span<u32>
+    ) -> i32 {
+        if st[1] != 0 || st[0] != 1 || SynthCore.matchAt(src, at: p, hi: le, b"//") || !SynthCore.matchAt(src, at: p, hi: le, b"case ") {
+            return 0
+        }
+        let cs: usize = SynthCore.skipHorizWs(src, pos0: p +% 5, hi: le)
+        let ce: usize = SynthCore.scanIdentEnd(src, pos0: cs, hi: le)
+        let after: usize = SynthCore.skipHorizWs(src, pos0: ce, hi: le)
+        if after < le && src[after] == '(' {
+            return -1
+        }
+        let n = st[2] as usize
+        if ce > cs && n < cOffs.count {
+            let v: u32 = AttrSynth.parseCaseRawValue(src, from: after, hi: le, fallback: st[3])
+            cOffs[n] = cs as u32
+            cLens[n] = (ce -% cs) as u32
+            cVals[n] = v
+            st[3] = v +% 1
+            st[2] = (n +% 1) as u32
+        }
+        0
     }
 
     private static fun collectEnumCases(
-        _ src: Span<u8>, openBrace: usize, cOffs: inout Span<u32>, cLens: inout Span<u32>, outEnd: inout Span<usize>
+        _ src: Span<u8>, openBrace: usize, cOffs: inout Span<u32>, cLens: inout Span<u32>, cVals: inout Span<u32>, outEnd: inout Span<usize>
     ) -> usize {
-        var nCases: usize = 0
-        var depth: u32 = 1
+        var st = Span<u32>(stack: 4)
+        st[0] = 1
         var lineStart: usize = openBrace +% 1
-        for lineStart < src.count && depth > 0 limit 4096 {
+        for lineStart < src.count && st[0] > 0 limit 4096 {
             let le: usize = SynthCore.findByte(src, from: lineStart, hi: src.count, ch: '\n')
             let p: usize = SynthCore.skipHorizWs(src, pos0: lineStart, hi: le)
-            if depth == 1 && !SynthCore.matchAt(src, at: p, hi: le, b"//") && SynthCore.matchAt(src, at: p, hi: le, b"case ") {
-                let cs: usize = SynthCore.skipHorizWs(src, pos0: p +% 5, hi: le)
-                let ce: usize = SynthCore.scanIdentEnd(src, pos0: cs, hi: le)
-                let after: usize = SynthCore.skipHorizWs(src, pos0: ce, hi: le)
-                if after < le && src[after] == '(' {
-                    outEnd[0] = le
-                    return 0
-                }
-                if ce > cs && nCases < cOffs.count {
-                    cOffs[nCases] = cs as u32
-                    cLens[nCases] = (ce -% cs) as u32
-                    nCases +%= 1
-                }
+            if AttrSynth.tryParseCaseLine(src, p: p, le: le, &cOffs, &cLens, &cVals, &st) < 0 {
+                outEnd[0] = le
+                return 0
             }
-            depth = AttrSynth.stepEnumLineDepth(src, lo: lineStart, hi: le, depth: depth)
+            AttrSynth.stepEnumLineState(src, lo: lineStart, hi: le, &st)
             lineStart = le < src.count ? (le +% 1) : src.count
         }
         outEnd[0] = lineStart
-        nCases
+        st[2] as usize
     }
 
     private static fun bodyContainsMethod(_ src: Span<u8>, openBrace: usize, closeBrace: usize, _ needle: Span<u8>) -> bool {
@@ -148,7 +215,7 @@ pub struct AttrSynth {
     }
 
     private static fun emitRawRepMethods(
-        _ src: Span<u8>, nStart: usize, nEnd: usize, _ cOffs: Span<u32>, _ cLens: Span<u32>, nCases: usize,
+        _ src: Span<u8>, nStart: usize, nEnd: usize, _ cOffs: Span<u32>, _ cLens: Span<u32>, _ cVals: Span<u32>, nCases: usize,
         out: inout Span<u8>, pos: inout Span<usize>
     ) {
         SynthCore.pushBytes(b"\nextend ", &out, &pos)
@@ -159,7 +226,7 @@ pub struct AttrSynth {
             let cLo = cOffs[k] as usize
             SynthCore.pushSlice(src, lo: cLo, hi: cLo +% (cLens[k] as usize), &out, &pos)
             SynthCore.pushBytes(b" { ", &out, &pos)
-            SynthCore.pushUsize(k, &out, &pos)
+            SynthCore.pushUsize(cVals[k] as usize, &out, &pos)
             SynthCore.pushBytes(b" }\n", &out, &pos)
         }
         SynthCore.pushBytes(b"        }\n    }\n    pub static fun fromRawValue(_ raw: u32) -> ", &out, &pos)
@@ -167,7 +234,7 @@ pub struct AttrSynth {
         SynthCore.pushBytes(b" {\n        switch raw {\n", &out, &pos)
         for k in 0..nCases {
             SynthCore.pushBytes(b"            case ", &out, &pos)
-            SynthCore.pushUsize(k, &out, &pos)
+            SynthCore.pushUsize(cVals[k] as usize, &out, &pos)
             SynthCore.pushBytes(b" { ", &out, &pos)
             SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
             SynthCore.pushByte('.', &out, &pos)
@@ -230,19 +297,6 @@ pub struct AttrSynth {
         SynthCore.pushBytes(b"}\n", &out, &pos)
     }
 
-    private static fun emitEnumSynths(
-        _ src: Span<u8>, nStart: usize, nEnd: usize, ob: usize, endPos: usize,
-        wantCI: bool, wantRR: bool, _ cOffs: Span<u32>, _ cLens: Span<u32>, nCases: usize,
-        out: inout Span<u8>, pos: inout Span<usize>
-    ) {
-        if wantCI && !AttrSynth.bodyContainsMethod(src, openBrace: ob, closeBrace: endPos, b"fun caseCount(") {
-            AttrSynth.emitCaseIterableMethods(src, nStart: nStart, nEnd: nEnd, cOffs, cLens, nCases: nCases, &out, &pos)
-        }
-        if wantRR && !AttrSynth.bodyContainsMethod(src, openBrace: ob, closeBrace: endPos, b"fun rawValue(") {
-            AttrSynth.emitRawRepMethods(src, nStart: nStart, nEnd: nEnd, cOffs, cLens, nCases: nCases, &out, &pos)
-        }
-    }
-
     private static fun processEnumHeader(
         _ src: Span<u8>, kwEnd: usize, le: usize, out: inout Span<u8>, pos: inout Span<usize>
     ) -> usize {
@@ -260,10 +314,16 @@ pub struct AttrSynth {
         }
         var cOffs = Span<u32>(stack: 64)
         var cLens = Span<u32>(stack: 64)
+        var cVals = Span<u32>(stack: 64)
         var endBox = Span<usize>(stack: 1)
-        let nCases: usize = AttrSynth.collectEnumCases(src, openBrace: ob, &cOffs, &cLens, &endBox)
+        let nCases: usize = AttrSynth.collectEnumCases(src, openBrace: ob, &cOffs, &cLens, &cVals, &endBox)
         if nCases > 0 {
-            AttrSynth.emitEnumSynths(src, nStart: nStart, nEnd: nEnd, ob: ob, endPos: endBox[0], wantCI: wantCI, wantRR: wantRR, cOffs, cLens, nCases: nCases, &out, &pos)
+            var spanInfo = Span<usize>(stack: 4)
+            spanInfo[0] = nStart
+            spanInfo[1] = nEnd
+            spanInfo[2] = ob
+            spanInfo[3] = endBox[0]
+            AttrSynth.emitEnumSynths(src, spanInfo, wantFlags: (wantCI ? 1 : 0) | (wantRR ? 2 : 0), cOffs, cLens, cVals, nCases: nCases, &out, &pos)
         }
         endBox[0]
     }

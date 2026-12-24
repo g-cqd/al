@@ -1,27 +1,89 @@
-/// Actor Isolation & Structural-Protocol Soundness Verifier (`proven mod`).
+/// Actor Isolation, Transitive Binding Classification & Structural-Protocol Soundness Verifier (`proven mod`).
 ///
 /// Enforces:
-/// 1. `actor` isolation boundaries across `actor` declarations AND `extend Actor` blocks:
-///    non-`private` methods, `init(...)`, and stored fields MUST use `Sendable` types
-///    (rejecting raw `*T`, borrowed `Span<T>`, non-`Sendable`, `~Sendable`, and nested non-`Sendable` structs).
-/// 2. CT-6 firewall: `struct S: Equatable|Hashable` with a `secret` field MUST provide a manual
-///    `constant_time` implementation (never auto-synthesized).
-/// 3. Payload enum guard: `enum E: RawRepresentable|CaseIterable` with associated payload cases
-///    cannot auto-synthesize unit-enum `rawValue`/`caseAt`.
+/// 1. Transitive local binding classification (`ident` alias, `ternary`, `member` field extract, `call`
+///    returning `*T` / `Span<T>` / non-`Sendable` struct including instance methods, and `Span<T>` subscripts).
+/// 2. `actor` isolation boundaries across `actor` declarations AND `extend Actor` blocks:
+///    non-`private` methods, `init(...)`, and stored fields MUST use `Sendable` types.
+/// 3. CT-6 firewall: `struct S: Equatable|Hashable` with a direct OR nested `secret` / `Secret<T>` field
+///    MUST provide a manual `constant_time` implementation (never auto-synthesized).
+/// 4. Hash-equality invariant: `struct S: Equatable, Hashable` declaring a manual `operator fun ==`
+///    MUST also provide a matching manual `fun hash(into:)` (prevents `a == b && hash(a) != hash(b)`).
+/// 5. Payload enum guard: `enum E: RawRepresentable|CaseIterable` with associated payload cases rejected.
 proven mod compiler.verify.actor_proto_check
 
+use compiler.abi.wire
 use compiler.ast.arena
 use compiler.lexer.token
 use compiler.sema.symbols
 
-/// Stateless `actor` isolation & structural-protocol soundness checker.
+/// Stateless `actor` isolation, transitive binding classification & structural-protocol soundness checker.
 pub struct ActorProtoCheck {
     private static fun isSpanTok(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32) -> bool {
         (tok as usize) < tokens.count && AstArena.tokenMatches(src, tokens[tok as usize], b"Span")
     }
 
+    /// Computes FNV-1a hash of identifier token `tok`.
+    pub static fun hashIdent(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32) -> u64 {
+        if (tok as usize) >= tokens.count {
+            return 0
+        }
+        let t: u64 = tokens[tok as usize]
+        let off: usize = tokenOffset(t)
+        let len: usize = tokenLength(t)
+        var h: u64 = 14_695_981_039_346_656_037
+        for i in 0..len {
+            if off +% i < src.count {
+                h = (h ^ (src[off +% i] as u64)) *% 1_099_511_628_211
+            }
+        }
+        h
+    }
+
+    private static fun lookupLocal(_ keys: Span<u64>, _ kinds: Span<u32>, _ prefs: Span<u64>, cnt: usize, h: u64, outPref: inout Span<u64>) -> u32 {
+        var i: usize = cnt
+        for i > 0 limit 64 {
+            i -%= 1
+            if keys[i] == h {
+                outPref[0] = prefs[i]
+                return kinds[i] & 15
+            }
+        }
+        0
+    }
+
+    private static fun classifySemaSym(_ syms: Span<u64>, symCount: u32, sym: u32, outPref: inout Span<u64>) -> u32 {
+        if sym == 0xFFFF_FFFF {
+            return 0
+        }
+        let rty: u32 = SemaTable.symbolReturnType(syms, sym)
+        if rty >= 30 && rty <= 39 {
+            return 1
+        }
+        if SemaTable.isSpanSemaTy(rty) {
+            return 3
+        }
+        let rp: u64 = SemaTable.symbolReturnOwnerHash(syms, sym)
+        outPref[0] = rp
+        (rp != 0 && SemaTable.isNonSendableStructByPrefix(syms, symCount: symCount, ownerPrefHash: rp)) ? 2 : 0
+    }
+
+    private static fun resolveReceiverPrefix(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ keys: Span<u64>, _ kinds: Span<u32>, _ prefs: Span<u64>, cnt: usize, baseN: u32
+    ) -> u64 {
+        if baseN == 0 || AstArena.nodeKind(ast, baseN) != AstKind.ident() {
+            return 0
+        }
+        let bt: u32 = AstArena.nodeToken(ast, baseN)
+        var lp = Span<u64>(stack: 1)
+        let _lk: u32 = ActorProtoCheck.lookupLocal(keys, kinds, prefs, cnt: cnt, h: ActorProtoCheck.hashIdent(src, tokens, tok: bt), &lp)
+        lp[0] != 0 ? lp[0] : SemaTable.ownerPrefixHash(src, tokens, ownerToken: bt)
+    }
+
+    /// `sc[0]=symCount, sc[1]=cnt, sc[2]=depth`.
     private static fun classifyCallInitKind(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, cal: u32
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
+        _ keys: Span<u64>, _ kinds: Span<u32>, _ prefs: Span<u64>, _ sc: Span<u32>, cal: u32, outPref: inout Span<u64>
     ) -> u32 {
         let ck: u32 = AstArena.nodeKind(ast, cal)
         var sym: u32 = 0xFFFF_FFFF
@@ -31,67 +93,108 @@ pub struct ActorProtoCheck {
                 return 3
             }
             let p: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: ct)
-            if p != 0 && SemaTable.isNonSendableStructByPrefix(syms, symCount: symCount, ownerPrefHash: p) {
+            outPref[0] = p
+            if p != 0 && SemaTable.isNonSendableStructByPrefix(syms, symCount: sc[0], ownerPrefHash: p) {
                 return 2
             }
-            sym = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ct))
-        } else if ck == AstKind.member() && AstArena.nodeKind(ast, AstArena.nodeA(ast, cal)) == AstKind.ident() {
-            sym = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: AstArena.nodeToken(ast, AstArena.nodeA(ast, cal)), nameToken: AstArena.nodeToken(ast, cal)))
+            sym = SemaTable.lookup(syms, symbolCount: sc[0], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ct))
+        } else if ck == AstKind.member() {
+            let rPref: u64 = ActorProtoCheck.resolveReceiverPrefix(src, tokens, ast, keys, kinds, prefs, cnt: sc[1] as usize, baseN: AstArena.nodeA(ast, cal))
+            sym = rPref != 0 ? SemaTable.lookup(syms, symbolCount: sc[0], SemaTable.qualHashFromPrefix(rPref, src, tokens, nameToken: AstArena.nodeToken(ast, cal))) : 0xFFFF_FFFF
         }
-        if sym == 0xFFFF_FFFF {
-            return 0
-        }
-        let rty: u32 = SemaTable.symbolReturnType(syms, sym)
-        if rty >= 30 && rty <= 39 {
-            return 1
-        }
-        let rp: u64 = SemaTable.symbolReturnOwnerHash(syms, sym)
-        (rp != 0 && SemaTable.isNonSendableStructByPrefix(syms, symCount: symCount, ownerPrefHash: rp)) ? 2 : 0
+        ActorProtoCheck.classifySemaSym(syms, symCount: sc[0], sym: sym, &outPref)
     }
 
-    private static fun classifyInitExprKind(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, initNode: u32
+    private static fun classifyMemberInitKind(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
+        _ keys: Span<u64>, _ kinds: Span<u32>, _ prefs: Span<u64>, _ sc: Span<u32>, initNode: u32, outPref: inout Span<u64>
     ) -> u32 {
-        if initNode == 0 {
-            return 0
+        let mtok: u32 = AstArena.nodeToken(ast, initNode)
+        if (mtok as usize) < tokens.count && (AstArena.tokenMatches(src, tokens[mtok as usize], b"rawPtr") || AstArena.tokenMatches(src, tokens[mtok as usize], b"ptr")) {
+            return 1
         }
+        let rPref: u64 = ActorProtoCheck.resolveReceiverPrefix(src, tokens, ast, keys, kinds, prefs, cnt: sc[1] as usize, baseN: AstArena.nodeA(ast, initNode))
+        let fs: u32 = rPref != 0 ? SemaTable.lookup(syms, symbolCount: sc[0], SemaTable.qualHashFromPrefix(rPref, src, tokens, nameToken: mtok)) : 0xFFFF_FFFF
+        ActorProtoCheck.classifySemaSym(syms, symCount: sc[0], sym: fs, &outPref)
+    }
+
+    private static fun classifySpecialInitKind(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
+        _ keys: Span<u64>, _ kinds: Span<u32>, _ prefs: Span<u64>, _ sc: Span<u32>, initNode: u32, outPref: inout Span<u64>
+    ) -> u32 {
         let ik: u32 = AstArena.nodeKind(ast, initNode)
-        if ik == AstKind.call() {
-            return ActorProtoCheck.classifyCallInitKind(src, tokens, ast, syms, symCount: symCount, cal: AstArena.nodeA(ast, initNode))
-        }
-        if ik == AstKind.member() {
-            let mt = AstArena.nodeToken(ast, initNode) as usize
-            if mt < tokens.count && (AstArena.tokenMatches(src, tokens[mt], b"rawPtr") || AstArena.tokenMatches(src, tokens[mt], b"ptr")) {
-                return 1
-            }
-        }
         if ik == AstKind.castExpression() {
             let tn: u32 = AstArena.nodeB(ast, initNode)
             return (tn != 0 && (AstArena.nodeAux(ast, tn) & 128) != 0) ? 1 : 0
         }
+        if ik == AstKind.ternary() {
+            let pair = AstArena.nodeB(ast, initNode) as usize
+            if pair +% 1 < extra.count {
+                var sc2 = Span<u32>(stack: 3)
+                sc2[0] = sc[0]
+                sc2[1] = sc[1]
+                sc2[2] = sc[2] +% 1
+                let k1: u32 = ActorProtoCheck.classifyInitExprKind(src, tokens, ast, extra, syms, keys, kinds, prefs, sc2, initNode: extra[pair], &outPref)
+                return k1 != 0 ? k1 : ActorProtoCheck.classifyInitExprKind(src, tokens, ast, extra, syms, keys, kinds, prefs, sc2, initNode: extra[pair +% 1], &outPref)
+            }
+        }
+        if ik == AstKind.index() {
+            let bp: u64 = ActorProtoCheck.resolveReceiverPrefix(src, tokens, ast, keys, kinds, prefs, cnt: sc[1] as usize, baseN: AstArena.nodeA(ast, initNode))
+            if bp != 0 && SemaTable.isNonSendableStructByPrefix(syms, symCount: sc[0], ownerPrefHash: bp) {
+                outPref[0] = bp
+                return 2
+            }
+        }
         0
     }
 
-    /// Classifies a local binding (`0`=Sendable, `1`=raw `*T`, `2`=non-Sendable struct, `3`=borrowed `Span<T>`).
-    pub static fun classifyBindingKind(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32,
-        typeNode: u32, initNode: u32
+    /// Classifies an initializer expression (`0`=Sendable, `1`=raw `*T`, `2`=non-Sendable struct, `3`=borrowed `Span<T>`).
+    /// `sc[0]=symCount, sc[1]=cnt, sc[2]=depth`.
+    pub static fun classifyInitExprKind(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
+        _ keys: Span<u64>, _ kinds: Span<u32>, _ prefs: Span<u64>, _ sc: Span<u32>, initNode: u32, outPref: inout Span<u64>
     ) -> u32 {
+        if initNode == 0 || sc[2] > 8 {
+            return 0
+        }
+        let ik: u32 = AstArena.nodeKind(ast, initNode)
+        if ik == AstKind.ident() {
+            return ActorProtoCheck.lookupLocal(keys, kinds, prefs, cnt: sc[1] as usize, h: ActorProtoCheck.hashIdent(src, tokens, tok: AstArena.nodeToken(ast, initNode)), &outPref)
+        }
+        if ik == AstKind.call() {
+            return ActorProtoCheck.classifyCallInitKind(src, tokens, ast, syms, keys, kinds, prefs, sc, cal: AstArena.nodeA(ast, initNode), &outPref)
+        }
+        if ik == AstKind.member() {
+            return ActorProtoCheck.classifyMemberInitKind(src, tokens, ast, syms, keys, kinds, prefs, sc, initNode: initNode, &outPref)
+        }
+        ActorProtoCheck.classifySpecialInitKind(src, tokens, ast, extra, syms, keys, kinds, prefs, sc, initNode: initNode, &outPref)
+    }
+
+    /// Classifies a local binding (`0`=Sendable, `1`=raw `*T`, `2`=non-Sendable struct, `3`=borrowed `Span<T>`) and writes owner prefix into `outPref[0]`.
+    pub static fun classifyBindingKind(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
+        _ keys: Span<u64>, _ kinds: Span<u32>, _ prefs: Span<u64>, _ sc: Span<u32>, pair: Span<u32>, outPref: inout Span<u64>
+    ) -> u32 {
+        outPref[0] = 0
+        let typeNode: u32 = pair[0]
         if typeNode == 0 {
-            return ActorProtoCheck.classifyInitExprKind(src, tokens, ast, syms, symCount: symCount, initNode: initNode)
+            return ActorProtoCheck.classifyInitExprKind(src, tokens, ast, extra, syms, keys, kinds, prefs, sc, initNode: pair[1], &outPref)
         }
         if (AstArena.nodeAux(ast, typeNode) & 128) != 0 {
             return 1
         }
         let tt: u32 = AstArena.nodeToken(ast, typeNode)
         if ActorProtoCheck.isSpanTok(src, tokens, tok: tt) {
+            let elemN: u32 = AstArena.nodeA(ast, typeNode)
+            outPref[0] = elemN != 0 ? SemaTable.ownerPrefixHash(src, tokens, ownerToken: AstArena.nodeToken(ast, elemN)) : 0
             return 3
         }
         let p: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: tt)
-        (p != 0 && SemaTable.isNonSendableStructByPrefix(syms, symCount: symCount, ownerPrefHash: p)) ? 2 : 0
+        outPref[0] = p
+        (p != 0 && SemaTable.isNonSendableStructByPrefix(syms, symCount: sc[0], ownerPrefHash: p)) ? 2 : 0
     }
 
-    /// Returns `true` iff type AST node `typeNode` cannot cross an `actor` isolation boundary.
+    /// Returns `true` iff type AST node `typeNode` cannot cross an `actor` or `async let` boundary.
     pub static fun isTypeNonSendable(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, typeNode: u32
     ) -> bool {
@@ -102,7 +205,7 @@ pub struct ActorProtoCheck {
             return true
         }
         let tt: u32 = AstArena.nodeToken(ast, typeNode)
-        if (tt as usize) < tokens.count && AstArena.tokenMatches(src, tokens[tt as usize], b"Span") {
+        if ActorProtoCheck.isSpanTok(src, tokens, tok: tt) {
             return true
         }
         let p: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: tt)
@@ -157,19 +260,41 @@ pub struct ActorProtoCheck {
         b1 | b2 | b4
     }
 
-    private static fun memberProtoBits(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, m: u32) -> u32 {
+    private static fun isSynthFun(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, m: u32, isEq: bool) -> bool {
+        let mOff = AstArena.nodeA(ast, m) as usize
+        if mOff +% 1 >= extra.count || extra[mOff +% 1] != 2 {
+            return false
+        }
+        let pOff = extra[mOff] as usize
+        let p1 = (pOff +% 1 < extra.count) ? (AstArena.nodeToken(ast, extra[pOff +% 1]) as usize) : tokens.count
+        p1 < tokens.count && AstArena.tokenMatches(src, tokens[p1], isEq ? b"_alSynthOther" : b"_alSynthHasher")
+    }
+
+    private static fun fieldIsSecret(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, ftn: u32) -> bool {
+        if ftn == 0 {
+            return false
+        }
+        let fti = AstArena.nodeToken(ast, ftn) as usize
+        if (AstArena.nodeAux(ast, ftn) & 2) != 0 || (fti < tokens.count && AstArena.tokenMatches(src, tokens[fti], b"Secret")) {
+            return true
+        }
+        let fp: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: AstArena.nodeToken(ast, ftn))
+        fp != 0 && SemaTable.structHasW9BitByPrefix(syms, symCount: symbolCount, ownerPrefHash: fp, bit: Wire.symHasSecretBit())
+    }
+
+    private static fun memberProtoBits(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, m: u32) -> u32 {
         let mk: u32 = AstArena.nodeKind(ast, m)
         if mk == AstKind.conformanceDeclaration() {
             return ActorProtoCheck.conformanceProtoBits(src, tokens, ast, m: m)
         }
         if mk == AstKind.fieldDeclaration() {
-            let ftn: u32 = AstArena.nodeA(ast, m)
-            let fti = ftn != 0 ? (AstArena.nodeToken(ast, ftn) as usize) : tokens.count
-            return (ftn != 0 && ((AstArena.nodeAux(ast, ftn) & 2) != 0 || (fti < tokens.count && AstArena.tokenMatches(src, tokens[fti], b"Secret")))) ? 8 : 0
+            return ActorProtoCheck.fieldIsSecret(src, tokens, ast, syms, symbolCount: symbolCount, ftn: AstArena.nodeA(ast, m)) ? 8 : 0
         }
         if mk == AstKind.funDeclaration() {
             let nt = AstArena.nodeToken(ast, m) as usize
-            return (((AstArena.nodeAux(ast, m) >> 5) & 7) == 1 ? 16 : 0) | ((nt < tokens.count && AstArena.tokenMatches(src, tokens[nt], b"hash")) ? 32 : 0)
+            let isEq: bool = ((AstArena.nodeAux(ast, m) >> 5) & 7) == 1 && !ActorProtoCheck.isSynthFun(src, tokens, ast, extra, m: m, isEq: true)
+            let isHash: bool = nt < tokens.count && AstArena.tokenMatches(src, tokens[nt], b"hash") && !ActorProtoCheck.isSynthFun(src, tokens, ast, extra, m: m, isEq: false)
+            return (isEq ? 16 : 0) | (isHash ? 32 : 0)
         }
         0
     }
@@ -192,10 +317,15 @@ pub struct ActorProtoCheck {
         false
     }
 
-    /// Enforces CT-6 (`secret` struct conforming to `Equatable`/`Hashable` without manual CT method)
-    /// and payload-enum rejection for `RawRepresentable`/`CaseIterable` conformances.
+    private static fun hasProtoContractError(_ flags: u32) -> bool {
+        let ct6Err: bool = (flags & 8) != 0 && (((flags & 1) != 0 && (flags & 16) == 0) || ((flags & 2) != 0 && (flags & 32) == 0))
+        ct6Err || ((flags & 16) != 0 && (flags & 2) != 0 && (flags & 32) == 0)
+    }
+
+    /// Enforces CT-6 (direct/nested `secret` struct conforming to `Equatable`/`Hashable` without manual CT method),
+    /// manual-`==`/auto-`Hashable` contract soundness, and payload-enum rejection for `RawRepresentable`/`CaseIterable`.
     pub static fun checkStructOrEnumProtocols(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, containerNode: u32
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, containerNode: u32
     ) -> u32 {
         let dk: u32 = AstArena.nodeKind(ast, containerNode)
         if dk == AstKind.enumDeclaration() {
@@ -206,10 +336,10 @@ pub struct ActorProtoCheck {
         var flags: u32 = 0
         for j in 0..mCnt {
             if mOff +% j < extra.count {
-                flags |= ActorProtoCheck.memberProtoBits(src, tokens, ast, m: extra[mOff +% j])
+                flags |= ActorProtoCheck.memberProtoBits(src, tokens, ast, extra, syms, symbolCount: symbolCount, m: extra[mOff +% j])
             }
         }
-        ((flags & 8) != 0 && (((flags & 1) != 0 && (flags & 16) == 0) || ((flags & 2) != 0 && (flags & 32) == 0))) ? 1 : 0
+        ActorProtoCheck.hasProtoContractError(flags) ? 1 : 0
     }
 }
 

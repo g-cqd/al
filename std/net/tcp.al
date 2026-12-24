@@ -32,7 +32,7 @@ pub protocol SocketTransport {
 }
 
 /// Linear POSIX TCP connection stream — automatically released on every exit path via `Releasable`.
-pub linear struct TCPStream: Releasable {
+pub linear struct TCPStream: Releasable, Sendable {
     let fileDescriptor: i32
     let peerPort: u16
 
@@ -109,7 +109,7 @@ pub linear struct TCPStream: Releasable {
 }
 
 /// Linear POSIX TCP listening socket bound to a local IPv4 address and port.
-pub linear struct TCPListener: Releasable {
+pub linear struct TCPListener: Releasable, Sendable {
     let fileDescriptor: i32
     let localPort: u16
 

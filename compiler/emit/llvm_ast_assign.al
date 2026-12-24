@@ -254,16 +254,23 @@ pub struct LlvmAstAssign {
         0xFFFF_FFFF
     }
 
-    private static fun resolveFnCallRetOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ bst: Span<u32>, initializeN: u32) -> u32 {
+    private static fun resolveFnCallRetOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, initializeN: u32) -> u32 {
         if initializeN == 0 || AstArena.nodeKind(ast, initializeN) != AstKind.call() {
             return 0xFFFF_FFFF
         }
         let callee: u32 = AstArena.nodeA(ast, initializeN)
-        if AstArena.nodeKind(ast, callee) != AstKind.ident() {
-            return 0xFFFF_FFFF
+        let ck: u32 = AstArena.nodeKind(ast, callee)
+        if ck == AstKind.ident() {
+            let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, callee)))
+            return (fs != 0xFFFF_FFFF && SemaTable.symbolFileIdentifier(syms, fs) == bst[78]) ? SemaTable.symbolConstReturnOwnerToken(syms, fs) : 0xFFFF_FFFF
         }
-        let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, callee)))
-        (fs != 0xFFFF_FFFF && SemaTable.symbolFileIdentifier(syms, fs) == bst[78]) ? SemaTable.symbolConstReturnOwnerToken(syms, fs) : 0xFFFF_FFFF
+        if ck == AstKind.member() && AstArena.nodeAux(ast, initializeN) == 0 {
+            let fo: u32 = LlvmExprP2.resolveFieldRecvOwner(src, tokens, ast, syms, lvars, bst, recvN: callee)
+            if fo != 0xFFFF_FFFF {
+                return fo
+            }
+        }
+        0xFFFF_FFFF
     }
 
     pub static fun resolveLocalOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, typeN: u32, initializeN: u32, ty: LlvmTy, otokPre: u32) -> u32 {
@@ -319,7 +326,7 @@ pub struct LlvmAstAssign {
         let ty = LlvmTy.fromIdentifier(typeN != 0 ? declarationType.id : v.ty.id)
         let isFnTy: bool = typeN != 0 && (AstArena.nodeAux(ast, typeN) & 16) != 0
         let rawOtok: u32 = LlvmAstAssign.resolveLocalOwner(src, tokens, ast, typeN: typeN, initializeN: initializeN, ty: ty, otokPre: otokPre)
-        let callRetO: u32 = (rawOtok == 0xFFFF_FFFF && ty.id == 13) ? LlvmAstAssign.resolveFnCallRetOwner(src, tokens, ast, syms, bst, initializeN: initializeN) : rawOtok
+        let callRetO: u32 = (rawOtok == 0xFFFF_FFFF && ty.id == 13) ? LlvmAstAssign.resolveFnCallRetOwner(src, tokens, ast, syms, lvars, bst, initializeN: initializeN) : rawOtok
         let otok: u32 = isFnTy
         ? LlvmObjOps.fnPtrReturnMeta(src, tokens, ast, syms, typeN: typeN, bst)
         : LlvmProto.resolveOwnerOrSelf(src, tokens, bst, tok: callRetO)

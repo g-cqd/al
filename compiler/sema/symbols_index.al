@@ -211,7 +211,7 @@ pub struct SemaIndex {
         var packedFtys: u64 = 0
         var packedOffs: u64 = 0
         var packedWids: u64 = 0
-        var tFlags = Span<u32>(stack: 4)
+        var tFlags = Span<u32>(stack: 5)
         tFlags[0] = 1
         tFlags[1] = 1
         SemaProto.scanStructConformances(src, tokens, ast, extra, mOffset: mOffset, mCount: mCount, &tFlags)

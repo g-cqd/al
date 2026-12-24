@@ -68,6 +68,7 @@ pub struct SemaTable {
     pub static fun symbolUsesRegThrows(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaQuery.symbolUsesRegThrows(syms, symbolIndex) }
     pub static fun symbolIsSynthEq(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaQuery.symbolIsSynthEq(syms, symbolIndex) }
     pub static fun symbolIsSynthHash(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaQuery.symbolIsSynthHash(syms, symbolIndex) }
+    pub static fun isSpanSemaTy(_ st: u32) -> bool { SemaMeta.isSpanSemaTy(st) }
     pub static fun structHasW9BitByPrefix(_ syms: Span<u64>, symCount: u32, ownerPrefHash: u64, bit: u64) -> bool { SemaQuery.structHasW9BitByPrefix(syms, symCount: symCount, ownerPrefHash: ownerPrefHash, bit: bit) }
     pub static fun isNonSendableStructByPrefix(_ syms: Span<u64>, symCount: u32, ownerPrefHash: u64) -> bool { SemaQuery.isNonSendableStructByPrefix(syms, symCount: symCount, ownerPrefHash: ownerPrefHash) }
     pub static fun podWordCountByPrefix(_ syms: Span<u64>, symCount: u32, ownerPrefHash: u64) -> u32 { SemaQuery.podWordCountByPrefix(syms, symCount: symCount, ownerPrefHash: ownerPrefHash) }

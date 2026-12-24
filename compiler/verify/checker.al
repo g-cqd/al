@@ -190,7 +190,7 @@ pub struct SelfHostCheck {
         var errs: u32 = sk == AstKind.structDeclaration()
         ? OwnershipLinear.checkStructLinearFields(src, tokens, ast, extra, syms, symbolCount: symbolCount, structNode: structNode)
         : (sk == AstKind.enumDeclaration() ? OwnershipLinear.checkEnumLocalPayloads(src, tokens, ast, extra, syms, symbolCount: symbolCount, enumNode: structNode) : 0)
-        errs +%= ActorProtoCheck.checkStructOrEnumProtocols(src, tokens, ast, extra, containerNode: structNode)
+        errs +%= ActorProtoCheck.checkStructOrEnumProtocols(src, tokens, ast, extra, syms, symbolCount: symbolCount, containerNode: structNode)
         if errs > 0 && rep.count >= 3 {
             rep[2] +%= errs
         }
@@ -280,6 +280,7 @@ pub struct SelfHostCheck {
         }
         if dk == AstKind.testDeclaration() {
             let testErrs: u32 = OwnershipStmts.checkTest(src, tokens, ast, extra, syms, symbolCount: symbolCount, testNode: decl)
+            +% SendableCheck.checkTest(src, tokens, ast, extra, syms, symbolCount: symbolCount, testNode: decl)
             if testErrs > 0 && rep.count >= 3 {
                 rep[2] = rep[2] +% testErrs
             }

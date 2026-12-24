@@ -218,6 +218,14 @@ pub struct LlvmExprP1 {
         tp != 0 ? tp : (pair +% 1 < extra.count ? LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: extra[pair +% 1], depth: depth +% 1) : 0)
     }
 
+    private static fun isOpportunisticIdCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, exprNode: u32, ctok: u32) -> bool {
+        AstArena.nodeAux(ast, exprNode) == 0 && (ctok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[ctok as usize], 0x6469, len: 2)
+    }
+
+    private static fun isCallRetSymValid(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, sym: u32, exprNode: u32, ctok: u32) -> bool {
+        sym != 0xFFFF_FFFF && ((SemaTable.symbolFlags(syms, sym) & 0x40) == 0 || LlvmExprP1.isOpportunisticIdCall(src, tokens, ast, exprNode: exprNode, ctok: ctok))
+    }
+
     pub static fun inferCallOwnerPrefix(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>,
         exprNode: u32, depth: u32
@@ -237,7 +245,7 @@ pub struct LlvmExprP1 {
         ? LlvmExprP1.inferMemberBasePrefix(src, tokens, ast, extra, syms, lvars, bst, recvN: AstArena.nodeA(ast, callee), depth: depth +% 1)
         : 0
         let sym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHashFromPrefix(rPfx, src, tokens, nameToken: ctok))
-        if sym != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, sym) & 0x40) == 0 {
+        if LlvmExprP1.isCallRetSymValid(src, tokens, ast, syms, sym: sym, exprNode: exprNode, ctok: ctok) {
             return SemaTable.symbolReturnOwnerHash(syms, sym)
         }
         if rPfx != 0 {
