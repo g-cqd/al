@@ -127,6 +127,12 @@ pub struct DiagFmt {
         }
     }
 
+    private static fun hexDigit(_ nibble: u8) -> u8
+    spec { effects no_alloc, no_recursion } {
+        let v: u8 = nibble & 15
+        v < 10 ? (48 +% v) : (87 +% v)
+    }
+
     private static fun pushJsonEscaped(_ s: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>)
     spec {
         effects no_alloc, no_recursion
@@ -145,14 +151,18 @@ pub struct DiagFmt {
                 DiagFmt.pushBytes(b"\\r", &out, &pos)
             } else if b == 9 {
                 DiagFmt.pushBytes(b"\\t", &out, &pos)
-            } else if b >= 32 {
+            } else if b < 32 {
+                DiagFmt.pushBytes(b"\\u00", &out, &pos)
+                DiagFmt.pushByte(DiagFmt.hexDigit(b >> 4), &out, &pos)
+                DiagFmt.pushByte(DiagFmt.hexDigit(b & 15), &out, &pos)
+            } else {
                 DiagFmt.pushByte(b, &out, &pos)
             }
             i += 1
         }
     }
 
-    /// Computes 1-based `(line, col)` and source line span `[lineStart..lineEnd)` for `byteOff`.
+    /// Computes 1-based `(line, utf8_scalar_col)` and source line span `[lineStart..lineEnd)` for `byteOff`.
     /// Writes `outMeta[0]=line`, `outMeta[1]=col`, `outMeta[2]=lineStart`, `outMeta[3]=lineEnd`.
     pub static fun locateLineCol(_ src: Span<u8>, byteOff: usize, outMeta: inout Span<usize>)
     spec {
@@ -162,11 +172,16 @@ pub struct DiagFmt {
         let target: usize = byteOff <= src.count ? byteOff : src.count
         var line: usize = 1
         var lineStart: usize = 0
+        var col: usize = 1
         var i: usize = 0
         for i < target invariant i <= target && lineStart <= i limit target - i {
-            if src[i] == 10 {
+            let b: u8 = src[i]
+            if b == 10 {
                 line +%= 1
                 lineStart = i + 1
+                col = 1
+            } else if (b & 0xC0) != 0x80 {
+                col +%= 1
             }
             i += 1
         }
@@ -178,7 +193,7 @@ pub struct DiagFmt {
             lineEnd -= 1
         }
         outMeta[0] = line
-        outMeta[1] = (target -% lineStart) +% 1
+        outMeta[1] = col
         outMeta[2] = lineStart
         outMeta[3] = lineEnd
     }
@@ -316,7 +331,13 @@ pub struct DiagFmt {
         }
         DiagFmt.pushByte(32, &out, &pos)
         let snipLen: usize = lineEnd - lineStart
-        let showLen: usize = snipLen <= 200 ? snipLen : 200
+        var showLen: usize = snipLen <= 200 ? snipLen : 200
+        for _step in 0..4 {
+            if showLen == 0 || lineStart + showLen >= lineEnd || (src[lineStart + showLen] & 0xC0) != 0x80 {
+                break
+            }
+            showLen -= 1
+        }
         DiagFmt.pushSlice(src, lo: lineStart, hi: lineStart + showLen, &out, &pos)
         DiagFmt.pushByte(10, &out, &pos)
         DiagFmt.pushCaretLine(level: level, gw: gw, col: col, showLen: showLen, spanLen: spanLen, useColor: useColor, &out, &pos)

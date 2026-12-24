@@ -11,6 +11,7 @@ use compiler.driver.al_dev_tools
 use compiler.driver.al_fs
 use compiler.driver.al_lint_dir
 use compiler.driver.al_pkg
+use compiler.driver.al_project
 use compiler.emit.codable_synth
 use compiler.emit.observable_synth
 use compiler.emit.value_derive_synth
@@ -162,11 +163,7 @@ pub struct DriverCliTools {
         cfg[8] = 6
         cfg[9] = 127
         cfg[10] = 0
-        var tomlBuf = Span<u8>(stack: 8192)
-        let n: usize = DriverFS.readFileInto("al.toml", &tomlBuf, at: 0)
-        if n != 0xFFFF_FFFF && n > 0 && n <= tomlBuf.count {
-            AlStyleConfig.parseToml(tomlBuf[0..n], &cfg)
-        }
+        DriverProject.loadNearestStyleToml(&cfg)
     }
 
     /// Runs `al format [--check|-i|--in-place] <files...>` backed by the FormalSAT-proven `AlFormatter`.

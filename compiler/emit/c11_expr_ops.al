@@ -69,6 +69,36 @@ pub struct C11ExprOps {
         false
     }
 
+    /// Returns `true` iff `node` is a local struct identifier recorded in `cur[8..30]`.
+    pub static fun isLocalStructIdent(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ cur: Span<u32>, node: u32) -> bool {
+        AstArena.nodeKind(ast, node) == AstKind.ident()
+            && C11ExprOps.lookupLocalStruct(src, tokens, cur, AstArena.nodeToken(ast, node)) != 0xFFFF_FFFF
+    }
+
+    /// Emits `(memcmp(&(` prefix for POD struct equality in C11.
+    pub static fun emitMemcmpOpen(out: inout Span<u8>, cur: inout Span<u32>) {
+        C11Buf.putW(&out, &cur, 0x6D636D656D28, len: 6)
+        C11Buf.putW(&out, &cur, 0x28262870, len: 4)
+    }
+
+    /// Emits `), &(` separator for POD struct equality in C11.
+    pub static fun emitMemcmpMid(out: inout Span<u8>, cur: inout Span<u32>) {
+        C11Buf.putW(&out, &cur, 0x2826202C29, len: 5)
+    }
+
+    /// Emits `), sizeof(` separator for POD struct equality in C11.
+    pub static fun emitMemcmpSizeof(out: inout Span<u8>, cur: inout Span<u32>) {
+        C11Buf.putW(&out, &cur, 0x657A6973202C29, len: 7)
+        C11Buf.putW(&out, &cur, 0x28666F, len: 3)
+    }
+
+    /// Emits `)) == 0)` or `)) != 0)` trailer for POD struct equality in C11.
+    pub static fun emitMemcmpClose(isNeq: bool, out: inout Span<u8>, cur: inout Span<u32>) {
+        C11Buf.putW(&out, &cur, 0x2929, len: 2)
+        C11Buf.putW(&out, &cur, isNeq ? 0x203D2120 : 0x203D3D20, len: 4)
+        C11Buf.putW(&out, &cur, 0x2930, len: 2)
+    }
+
     pub static fun emitBinaryOpcode(_ op: u32, out: inout Span<u8>, cur: inout Span<u32>) {
         switch op {
             case 45 { C11Buf.putW(&out, &cur, 0x203C20, len: 3) } // " < "

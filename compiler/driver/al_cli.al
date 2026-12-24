@@ -222,7 +222,7 @@ pub struct DriverCli {
         var rep = Span<u32>(stack: 8)
         DriverCli.dispatchCheckOrVerify(subMode: 0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symCnt, &rep)
         if rep[2] != 0 {
-            let diagCtx: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((fileMeta[8210] as u64) | ((fileMeta[8211] as u64) << 32)) as Str, 12) }
+            let diagCtx: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((fileMeta[8210] as u64) | ((fileMeta[8211] as u64) << 32)) as Str, 16) }
             DriverDiag.emitCheckVerifyErrors(diagFlags: fileMeta[8208], isVerify: false, diagCtx)
             if (fileMeta[8208] & 3) != DiagFmt.fmtJson() {
                 DriverFS.printStr("al check: ")
@@ -248,7 +248,7 @@ pub struct DriverCli {
             }
         }
         if rep[2] != 0 {
-            let diagCtx: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((fileMeta[8210] as u64) | ((fileMeta[8211] as u64) << 32)) as Str, 12) }
+            let diagCtx: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((fileMeta[8210] as u64) | ((fileMeta[8211] as u64) << 32)) as Str, 16) }
             DriverDiag.emitCheckVerifyErrors(diagFlags: fileMeta[8208], isVerify: isVerify, diagCtx)
         }
         DriverDiag.printCheckSummary(diagFlags: fileMeta[8208], t0: t0, isVerify: isVerify, fileCount: fileCount, rep)
@@ -367,7 +367,7 @@ pub struct DriverCli {
         fileMeta[8204] = (preMeta[0] & 0xFFFF_FFFF) as u32
         fileMeta[8205] = (preMeta[0] >> 32) as u32
         fileMeta[8208] = preMeta[2] as u32
-        var diagCtx = Span<u64>(stack: 12)
+        var diagCtx = Span<u64>(stack: 16)
         diagCtx[0] = fileCount as u64
         diagCtx[1] = order.rawPtr as u64
         diagCtx[2] = pathPool.rawPtr as u64
@@ -380,6 +380,10 @@ pub struct DriverCli {
         diagCtx[9] = fileMeta.rawPtr as u64
         diagCtx[10] = syms.rawPtr as u64
         diagCtx[11] = symSt[0] as u64
+        diagCtx[12] = tokCap as u64
+        diagCtx[13] = astCap as u64
+        diagCtx[14] = extCap as u64
+        diagCtx[15] = syms.count as u64
         let dcAddr = diagCtx.rawPtr as u64
         fileMeta[8210] = (dcAddr & 0xFFFF_FFFF) as u32
         fileMeta[8211] = (dcAddr >> 32) as u32
@@ -454,9 +458,7 @@ pub struct DriverCli {
         DriverCliAux.parseCliArgs(argc: argc, argv, modeCode: modeCode, &parsed)
         let optFlagsAll: u32 = (parsed[1] as u32) | (parsed[0] != 0 ? 2048 : 0)
         let selfBin: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 0) }
-        if DriverSeal.tryFastHit(t0: t0, modeCode: modeCode, selfBin, parsed[2] as Str, parsed[3] as Str, optFlags: optFlagsAll) {
-            return 0
-        }
+        if DriverSeal.tryFastHit(t0: t0, modeCode: modeCode, selfBin, parsed[2] as Str, parsed[3] as Str, optFlags: optFlagsAll) { return 0 }
         var preThread = Span<u64>(stack: 1)
         var preBuf = Span<u64>(stack: 128)
         DriverPar.beginLlvmPreload(modeCode: modeCode, &preThread, &preBuf)
@@ -494,6 +496,4 @@ pub struct DriverCli {
         rc
     }
 }
-
-/// 100% `al` native OS entry point (`main(argc, argv)` — ZERO C driver, ZERO Swift).
 pub fun main(_ argc: i32, _ argv: Str) -> i32 { DriverCli.run(argc: argc, argv) }

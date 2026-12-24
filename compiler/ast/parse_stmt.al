@@ -162,17 +162,15 @@ pub struct AstStmtParser {
         let _gk: u32 = AstArena.bump(tokens, &st)
         let _lk: u32 = AstArena.bump(tokens, &st)
         let bindTok: u32 = AstArena.bump(tokens, &st)
-        if tokenKind(AstArena.cur(tokens, st)) == 47 {
-            let _eq: u32 = AstArena.bump(tokens, &st)
+        if tokenKind(AstArena.cur(tokens, st)) == 41 {
+            let _cl: u32 = AstArena.bump(tokens, &st)
+            let _ty: u32 = AstExprParser.parseType(src, tokens, &ast, &st)
         }
+        if tokenKind(AstArena.cur(tokens, st)) == 47 { let _eq: u32 = AstArena.bump(tokens, &st) }
         let optExpr: u32 = AstStmtParser.parseHeaderExpr(src, tokens, &ast, &extra, &st)
-        if tokenKind(AstArena.cur(tokens, st)) == 15 {
-            let _el: u32 = AstArena.bump(tokens, &st)
-        }
+        if tokenKind(AstArena.cur(tokens, st)) == 15 { let _el: u32 = AstArena.bump(tokens, &st) }
         let elseBlock: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
-        if !AstTypeParser.blockExitsScope(ast, extra, elseBlock) && st.count > 3 {
-            st[3] +%= 1
-        }
+        if !AstTypeParser.blockExitsScope(ast, extra, elseBlock) && st.count > 3 { st[3] +%= 1 }
         let pairOffset: u32 = st[2]
         AstArena.pushExtra(&extra, &st, 0)
         AstArena.pushExtra(&extra, &st, elseBlock)
@@ -487,6 +485,8 @@ pub struct AstStmtParser {
         }
         if tokenKind(AstArena.cur(tokens, st)) == 34 {
             let _rb: u32 = AstArena.bump(tokens, &st)
+        } else if st.count > 3 && st[3] == 0 {
+            st[3] = st[0] +% 1
         }
         let off: u32 = AstArena.commitList(&extra, &st, stmts, count: n)
         AstArena.alloc(&ast, &st, kind: AstKind.block(), aux: n as u32, tok: lbToken, a: off, b: n as u32)

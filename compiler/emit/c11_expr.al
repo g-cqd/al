@@ -304,13 +304,24 @@ pub struct C11ExprEmit {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ node: u32, out: inout Span<u8>, cur: inout Span<u32>
     ) {
-        if C11ExprOps.emitTargetCompare(src, tokens, ast, node: node, &out, &cur) {
+        if C11ExprOps.emitTargetCompare(src, tokens, ast, node: node, &out, &cur) { return }
+        let op: u32 = AstArena.nodeAux(ast, node)
+        let lhs: u32 = AstArena.nodeA(ast, node)
+        let rhs: u32 = AstArena.nodeB(ast, node)
+        if (op == 48 || op == 49) && (C11ExprOps.isLocalStructIdent(src, tokens, ast, cur, node: lhs) || C11ExprOps.isLocalStructIdent(src, tokens, ast, cur, node: rhs)) {
+            C11ExprOps.emitMemcmpOpen(&out, &cur)
+            C11ExprEmit.emitExpression(src, tokens, ast, extra, lhs, &out, &cur)
+            C11ExprOps.emitMemcmpMid(&out, &cur)
+            C11ExprEmit.emitExpression(src, tokens, ast, extra, rhs, &out, &cur)
+            C11ExprOps.emitMemcmpSizeof(&out, &cur)
+            C11ExprEmit.emitExpression(src, tokens, ast, extra, lhs, &out, &cur)
+            C11ExprOps.emitMemcmpClose(isNeq: op == 49, &out, &cur)
             return
         }
         C11Buf.putB(&out, &cur, 40)
-        C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeA(ast, node), &out, &cur)
-        C11ExprOps.emitBinaryOpcode(AstArena.nodeAux(ast, node), &out, &cur)
-        C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeB(ast, node), &out, &cur)
+        C11ExprEmit.emitExpression(src, tokens, ast, extra, lhs, &out, &cur)
+        C11ExprOps.emitBinaryOpcode(op, &out, &cur)
+        C11ExprEmit.emitExpression(src, tokens, ast, extra, rhs, &out, &cur)
         C11Buf.putB(&out, &cur, 41)
     }
 

@@ -4,6 +4,8 @@
 /// concise diagnostic summaries, and actionable `help:` fix-it messages.
 proven mod compiler.lint.diag_codes
 
+use compiler.parser.cursor
+
 /// Pure catalog of structured `E`/`W` diagnostic codes, messages, and fix-it hints.
 pub struct DiagCodes {
     /// Returns the stable `E0xxx` code for compiler error `kind`.
@@ -93,9 +95,73 @@ pub struct DiagCodes {
     pub static fun lintHelp(_ mask: u32) -> Span<u8>
     spec { effects no_alloc, no_recursion } {
         if (mask & 1) != 0 { return b"split this module into focused files <= 500 lines each" }
+        if (mask & 16) != 0 { return b"extract focused helper functions so cyclomatic complexity stays <= 12" }
         if (mask & 64) != 0 { return b"omit the redundant `as T` cast or infer the type directly" }
         if (mask & 128) != 0 { return b"conform via `: Protocol` instead of `@derive(...)`; reserve `@derive` for Codable/Observable" }
         b"run `al format -i <file>` or inspect `docs/STYLE_GUIDE.md`"
+    }
+
+    private static fun isCcBranchTok(_ k: u8) -> bool
+    spec { effects no_alloc, no_recursion } {
+        k == 14 || k == 16 || k == 44 || k == 66 || k == 68
+    }
+
+    private static fun scanFunBodyCc(_ toks: Span<u64>, openIdx: usize, endIdxOut: inout Span<usize>) -> u32
+    spec { effects no_alloc, no_recursion; requires endIdxOut.count >= 1 } {
+        var depth: u32 = 1
+        var cc: u32 = 1
+        var j: usize = openIdx +% 1
+        for j < toks.count && depth > 0 limit 8192 {
+            let tk: u8 = tokenKind(toks[j])
+            if tk == 0 { break }
+            if tk == 33 { depth +%= 1 }
+            else if tk == 34 { depth -%= 1 }
+            else if DiagCodes.isCcBranchTok(tk) { cc +%= 1 }
+            j +%= 1
+        }
+        endIdxOut[0] = j
+        cc
+    }
+
+    /// Scans `toks` for the first `fun <name>` whose body exceeds cyclomatic complexity 12; returns packed `(off << 32) | len` or `0`.
+    pub static fun locateComplexFunSpan(_ toks: Span<u64>) -> u64
+    spec { effects no_alloc, no_recursion } {
+        var i: usize = 0
+        var endOut = Span<usize>(stack: 1)
+        for i < toks.count limit 262_144 {
+            let k: u8 = tokenKind(toks[i])
+            if k == 0 { break }
+            if k == 4 && i +% 1 < toks.count {
+                let nameTok: u64 = toks[i +% 1]
+                var j: usize = i +% 2
+                for j < toks.count && tokenKind(toks[j]) != 33 && tokenKind(toks[j]) != 0 limit 512 { j +%= 1 }
+                if j < toks.count && tokenKind(toks[j]) == 33 {
+                    let cc: u32 = DiagCodes.scanFunBodyCc(toks, openIdx: j, &endOut)
+                    if cc > 12 {
+                        return ((tokenOffset(nameTok) as u64) << 32) | ((tokenLength(nameTok) as u64) & 0xFFFF_FFFF)
+                    }
+                    i = endOut[0]
+                    continue
+                }
+            }
+            i +%= 1
+        }
+        0
+    }
+
+    /// Locates the byte offset of line 501 in `src` (or `0` if shorter).
+    pub static fun locateLine501Offset(_ src: Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var ln: usize = 1
+        for i in 0..src.count {
+            if src[i] == 10 {
+                ln +%= 1
+                if ln == 501 {
+                    return i +% 1 < src.count ? (i +% 1) : i
+                }
+            }
+        }
+        0
     }
 }
 

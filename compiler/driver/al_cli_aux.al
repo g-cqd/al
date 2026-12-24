@@ -35,35 +35,27 @@ pub struct DriverCliAux {
 
     /// Dispatches `al bench-suite <self|cmd|http> ...` using sibling `<exe_dir>/al-bench` or building `build/al-bench`.
     pub static fun dispatchBenchSuite(argc: i32, _ argv: Str) -> i32 {
+        let argvPtr = argv as *u64
         var sibBuf = Span<u8>(stack: 1024)
         let sibLen: usize = DriverPaths.resolveSiblingBin("al-bench", &sibBuf)
-        var benchPath: Str = sibLen > 0 ? sibBuf.ptr : "build/al-bench"
-        if sibLen == 0 && !DriverCliAux.buildLocalBench(unsafe { UnsafeRawBuffer.argvAt(argv, 0) }) {
-            return 2
-        }
+        let benchPath: Str = sibLen > 0 ? sibBuf.ptr : "build/al-bench"
+        if sibLen == 0 && !DriverCliAux.buildLocalBench(argvPtr[0] as Str) { return 2 }
         var rArgv = Span<u64>(stack: 64)
         rArgv[0] = benchPath as u64
         var o: usize = 1
-        var i: i32 = 2
-        while i < argc && o < 62 limit 64 {
-            rArgv[o] = (unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }) as u64
+        for i in 2..argc {
+            if o >= 62 { break }
+            rArgv[o] = argvPtr[i as usize]
             o +%= 1
-            i +%= 1
         }
         rArgv[o] = 0
         DriverLlvmLink.spawnAndWait(benchPath, rArgv)
     }
 
     pub static fun emitOptNotes(_ optFlags: u32) {
-        if (optFlags & 512) == 0 {
-            return
-        }
-        if (optFlags & 256) != 0 {
-            DriverFS.printStr("opt-note: --whole-program single-thread atomic demotion enabled (Atomic/Atomic32 lowered to non-atomic scalar IR)\n")
-        }
-        if (optFlags & 1024) != 0 {
-            DriverFS.printStr("opt-note: --split-secrets-dmp enabled (Apple Silicon DMP pointer-masking barrier active)\n")
-        }
+        if (optFlags & 512) == 0 { return }
+        if (optFlags & 256) != 0 { DriverFS.printStr("opt-note: --whole-program single-thread atomic demotion enabled (Atomic/Atomic32 lowered to non-atomic scalar IR)\n") }
+        if (optFlags & 1024) != 0 { DriverFS.printStr("opt-note: --split-secrets-dmp enabled (Apple Silicon DMP pointer-masking barrier active)\n") }
     }
 
     pub static fun useParallelShards(modeCode: u32, fileCount: usize, optFlags: u32) -> bool {
@@ -260,7 +252,8 @@ pub struct DriverCliAux {
         var fnMap = Span<u64>.allocate(count: isC11 ? 8 : 8192)
         var fnBuf = Span<u8>.allocate(count: isC11 ? 8 : 65_536)
         var pcur = Span<u32>(stack: 32)
-        var bcur = Span<u32>(stack: 128)
+        var bcur = Span<u32>.allocate(count: 1024)
+        defer { bcur.deallocate() }
         let optFlags: u32 = fileMeta[8200]
         let symCnt: u32 = fileMeta[8199]
         bcur[10] = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0) | ((optFlags & 256) != 0 ? 512 : 0) | ((optFlags & 1024) != 0 ? 1024 : 0)
@@ -407,40 +400,48 @@ pub struct DriverCliAux {
         modeCode == 1 || modeCode == 2 || modeCode == 3 || modeCode == 4 || modeCode == 5 ? 1 : 0
     }
 
+    private static fun stepCliArg(
+        _ argvPtr: *u64, i: usize, nArgs: usize, optBox: inout Span<u32>, parsed: inout Span<u64>, counts: inout Span<u32>
+    ) -> usize {
+        let arg = argvPtr[i] as Str
+        if DriverFS.strEquals(arg, "--auto") {
+            parsed[0] = 1
+            counts[1] = 1
+            return 1
+        }
+        if DriverCliAux.parseOptOrEqFlag(arg, &optBox) { return 1 }
+        if i +% 1 < nArgs {
+            if DriverFS.strEquals(arg, "-o") || DriverFS.strEquals(arg, "--query") || DriverFS.strEquals(arg, "--filter") {
+                parsed[2] = argvPtr[i +% 1]
+                return 2
+            }
+            if DriverFS.strEquals(arg, "--cache") {
+                parsed[3] = argvPtr[i +% 1]
+                return 2
+            }
+            if DriverPkgCli.consumeOptValueFlag(arg, argvPtr[i +% 1] as Str, &optBox) { return 2 }
+        }
+        parsed[4] = arg as u64
+        counts[0] +%= 1
+        1
+    }
+
     pub static fun parseCliArgs(argc: i32, _ argv: Str, modeCode: u32, parsed: inout Span<u64>) {
-        var isAuto: u64 = DriverCliAux.isAutoDefault(modeCode)
+        let argvPtr = argv as *u64
         var optBox = Span<u32>(stack: 1)
         optBox[0] = 2
-        var outAddr: u64 = "out.ll"
-        var cacheAddr: u64 = ""
-        var entryAddr: u64 = unsafe { UnsafeRawBuffer.argvAt(argv, 2) }
+        var counts = Span<u32>(stack: 2)
+        parsed[0] = DriverCliAux.isAutoDefault(modeCode)
+        parsed[2] = "out.ll" as u64
+        parsed[3] = "" as u64
+        parsed[4] = argc > 2 ? argvPtr[2] : 0
         var i: usize = 2
         let nArgs = argc as usize
         for i < nArgs limit 1024 {
-            let arg: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
-            if DriverFS.strEquals(arg, "--auto") {
-                isAuto = 1
-                i +%= 1
-            } else if DriverCliAux.parseOptOrEqFlag(arg, &optBox) {
-                i +%= 1
-            } else if i +% 1 < nArgs && (DriverFS.strEquals(arg, "-o") || DriverFS.strEquals(arg, "--query") || DriverFS.strEquals(arg, "--filter")) {
-                outAddr = (unsafe { UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64) }) as u64
-                i +%= 2
-            } else if i +% 1 < nArgs && DriverFS.strEquals(arg, "--cache") {
-                cacheAddr = (unsafe { UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64) }) as u64
-                i +%= 2
-            } else if i +% 1 < nArgs && DriverPkgCli.consumeOptValueFlag(arg, unsafe { UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64) }, &optBox) {
-                i +%= 2
-            } else {
-                entryAddr = arg as u64
-                i +%= 1
-            }
+            i +%= DriverCliAux.stepCliArg(argvPtr, i: i, nArgs: nArgs, &optBox, &parsed, &counts)
         }
-        parsed[0] = isAuto
+        if counts[0] > 1 && counts[1] == 0 { parsed[0] = 0 }
         parsed[1] = optBox[0] as u64
-        parsed[2] = outAddr
-        parsed[3] = cacheAddr
-        parsed[4] = entryAddr
     }
 
     /// Runs the 100% `al` compiler CLI driver.

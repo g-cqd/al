@@ -5,6 +5,8 @@
 /// Python `ctypes` bindings with `al_span_*` struct definitions.
 proven mod compiler.emit.bindgen_emit
 
+use compiler.emit.bindgen_lex
+
 /// Stateless C11 header & Python `ctypes` code generator.
 pub struct BindgenEmit {
     private static fun pushByte(_ b: u8, out: inout Span<u8>, pos: inout Span<usize>) {
@@ -261,20 +263,21 @@ pub struct BindgenEmit {
     private static fun emitOneParam(_ s: Span<u8>, lo: usize, hi: usize, isPy: bool, out: inout Span<u8>, pos: inout Span<usize>) {
         let p0: usize = BindgenEmit.skipWs(s, pos0: lo, hi: hi)
         let colon: usize = BindgenEmit.findByte(s, from: p0, hi: hi, ch: ':')
-        if colon >= hi {
-            return
-        }
+        if colon >= hi { return }
+        let eqPos: usize = BindgenEmit.findByte(s, from: colon +% 1, hi: hi, ch: '=')
+        let typeHi: usize = eqPos < hi ? eqPos : hi
         let w1e: usize = BindgenEmit.scanIdentEnd(s, pos0: p0, hi: colon)
         let w2s: usize = BindgenEmit.skipWs(s, pos0: w1e, hi: colon)
         let w2e: usize = BindgenEmit.scanIdentEnd(s, pos0: w2s, hi: colon)
         let nameLo: usize = w2e > w2s ? w2s : p0
         let nameHi: usize = w2e > w2s ? w2e : w1e
         if isPy {
-            BindgenEmit.emitPyType(s, lo0: colon +% 1, hi0: hi, &out, &pos)
+            BindgenEmit.emitPyType(s, lo0: colon +% 1, hi0: typeHi, &out, &pos)
         } else {
-            BindgenEmit.emitCType(s, lo0: colon +% 1, hi0: hi, &out, &pos)
+            BindgenEmit.emitCType(s, lo0: colon +% 1, hi0: typeHi, &out, &pos)
             BindgenEmit.pushByte(' ', &out, &pos)
             BindgenEmit.pushSlice(s, lo: nameLo, hi: nameHi, &out, &pos)
+            if BindgenLex.isCKeyword(s, lo: nameLo, hi: nameHi) { BindgenEmit.pushByte('_', &out, &pos) }
         }
     }
 
@@ -360,13 +363,16 @@ pub struct BindgenEmit {
     }
 
     private static fun hasAnyExport(_ s: Span<u8>) -> bool {
-        if s.count < 10 {
-            return false
-        }
-        for i in 0..(s.count -% 8) {
-            if s[i] == '@' && BindgenEmit.matchAt(s, at: i, hi: s.count, b"@export(") {
-                return true
+        if s.count < 10 { return false }
+        var i: usize = 0
+        for i + 8 < s.count limit 262_144 {
+            let skipped: usize = BindgenLex.skipComment(s, at: i)
+            if skipped > i {
+                i = skipped +% 1
+                continue
             }
+            if s[i] == '@' && BindgenEmit.matchAt(s, at: i, hi: s.count, b"@export(") { return true }
+            i +%= 1
         }
         false
     }
@@ -376,21 +382,18 @@ pub struct BindgenEmit {
         let q1: usize = q0 +% 1 < s.count ? BindgenEmit.findByte(s, from: q0 +% 1, hi: s.count, ch: '"') : s.count
         let rpA: usize = BindgenEmit.findByte(s, from: q1, hi: s.count, ch: ')')
         var p: usize = BindgenEmit.skipWs(s, pos0: rpA +% 1, hi: s.count)
-        if BindgenEmit.matchAt(s, at: p, hi: s.count, b"pub ") {
-            p = BindgenEmit.skipWs(s, pos0: p +% 4, hi: s.count)
-        }
-        if BindgenEmit.matchAt(s, at: p, hi: s.count, b"static ") {
-            p = BindgenEmit.skipWs(s, pos0: p +% 7, hi: s.count)
-        }
-        if !BindgenEmit.matchAt(s, at: p, hi: s.count, b"fun ") {
-            return atPos
-        }
+        if BindgenEmit.matchAt(s, at: p, hi: s.count, b"pub ") { p = BindgenEmit.skipWs(s, pos0: p +% 4, hi: s.count) }
+        if BindgenEmit.matchAt(s, at: p, hi: s.count, b"static ") { p = BindgenEmit.skipWs(s, pos0: p +% 7, hi: s.count) }
+        if !BindgenEmit.matchAt(s, at: p, hi: s.count, b"fun ") { return atPos }
         let fnLo: usize = BindgenEmit.skipWs(s, pos0: p +% 4, hi: s.count)
         let fnHi: usize = BindgenEmit.scanIdentEnd(s, pos0: fnLo, hi: s.count)
         let lp: usize = BindgenEmit.findByte(s, from: fnHi, hi: s.count, ch: '(')
         let rp: usize = lp < s.count ? BindgenEmit.findMatchingParen(s, openIdx: lp, hi: s.count) : s.count
         let isC: bool = q1 -% (q0 +% 1) == 1 && s[q0 +% 1] == 'C'
-        BindgenEmit.emitOneBinding(s, symLo: isC ? fnLo : (q0 +% 1), symHi: isC ? fnHi : q1, lp: lp, rp: rp, isPy: isPy, &out, &pos)
+        let symLo: usize = isC ? fnLo : (q0 +% 1)
+        let symHi: usize = isC ? fnHi : q1
+        if rp >= s.count || !BindgenLex.isValidCSym(s, lo: symLo, hi: symHi) { return atPos }
+        BindgenEmit.emitOneBinding(s, symLo: symLo, symHi: symHi, lp: lp, rp: rp, isPy: isPy, &out, &pos)
         rp
     }
 
@@ -433,6 +436,11 @@ pub struct BindgenEmit {
         var braceDepth: u32 = 0
         var i: usize = 0
         for i < s.count limit 262_144 {
+            let skipped: usize = BindgenLex.skipComment(s, at: i)
+            if skipped > i {
+                i = skipped +% 1
+                continue
+            }
             if s[i] == '{' {
                 braceDepth +%= 1
             } else if s[i] == '}' && braceDepth > 0 {
@@ -446,7 +454,7 @@ pub struct BindgenEmit {
     /// Emits a complete C11 `.h` header for exported functions in `src`; returns count of bound functions.
     pub static fun emitCHeader(_ src: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) -> u32 {
         BindgenEmit.pushBytes(b"/* Auto-generated by al bindgen --c-header */\n#ifndef AL_BINDGEN_H\n#define AL_BINDGEN_H\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n\n", &out, &pos)
-        BindgenEmit.pushBytes(b"typedef struct { uint8_t *ptr; size_t count; } al_span_u8;\ntypedef struct { uint32_t *ptr; size_t count; } al_span_u32;\ntypedef struct { uint64_t *ptr; size_t count; } al_span_u64;\ntypedef struct { float *ptr; size_t count; } al_span_f32;\ntypedef struct { double *ptr; size_t count; } al_span_f64;\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n", &out, &pos)
+        BindgenEmit.pushBytes(b"typedef struct { uint8_t *ptr; size_t count; } al_span_u8;\ntypedef struct { int8_t *ptr; size_t count; } al_span_i8;\ntypedef struct { uint16_t *ptr; size_t count; } al_span_u16;\ntypedef struct { int16_t *ptr; size_t count; } al_span_i16;\ntypedef struct { uint32_t *ptr; size_t count; } al_span_u32;\ntypedef struct { int32_t *ptr; size_t count; } al_span_i32;\ntypedef struct { uint64_t *ptr; size_t count; } al_span_u64;\ntypedef struct { int64_t *ptr; size_t count; } al_span_i64;\ntypedef struct { size_t *ptr; size_t count; } al_span_usize;\ntypedef struct { ptrdiff_t *ptr; size_t count; } al_span_isize;\ntypedef struct { float *ptr; size_t count; } al_span_f32;\ntypedef struct { double *ptr; size_t count; } al_span_f64;\ntypedef struct { bool *ptr; size_t count; } al_span_bool;\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n", &out, &pos)
         let n: u32 = BindgenEmit.scanAndEmitDecls(src, isPy: false, &out, &pos)
         BindgenEmit.pushBytes(b"\n#ifdef __cplusplus\n}\n#endif\n#endif /* AL_BINDGEN_H */\n", &out, &pos)
         n

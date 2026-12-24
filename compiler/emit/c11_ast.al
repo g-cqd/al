@@ -224,6 +224,11 @@ pub struct C11AstEmit {
         C11Buf.putW(&out, &cur, 0x2074736E6F63, len: 6)
         C11Buf.putW(&out, &cur, 0x292A72616863, len: 6)
         C11Buf.putW(&out, &cur, 0x0A3B5F76, len: 4)
+        C11Buf.putW(&out, &cur, 0x64696F7628, len: 5)
+        C11Buf.putW(&out, &cur, 0x6367726129, len: 5)
+        C11Buf.putW(&out, &cur, 0x6F7628203B, len: 5)
+        C11Buf.putW(&out, &cur, 0x677261296469, len: 6)
+        C11Buf.putW(&out, &cur, 0x0A3B76, len: 3)
         if cur.count >= 32 {
             cur[30] = 0
             cur[31] = 0

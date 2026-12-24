@@ -41,11 +41,34 @@ pub struct AlStyleConfig {
         true
     }
 
+    private static fun findUnquotedHash(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
+        ensures result >= lo && result <= hi
+    } {
+        var i: usize = lo
+        var inQuote: bool = false
+        for i < hi invariant i >= lo && i <= hi limit hi - i {
+            let b: u8 = src[i]
+            if b == 34 {
+                inQuote = !inQuote
+            } else if b == 35 && !inQuote {
+                return i
+            }
+            i += 1
+        }
+        hi
+    }
+
     private static fun parseUint(_ src: Span<u8>, from lo: usize, to hi: usize) -> u32
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
     } {
+        if lo >= hi {
+            return 0xFFFF_FFFF
+        }
         var acc: u32 = 0
         var i: usize = lo
         for i < hi invariant i >= lo && i <= hi limit hi - i {
@@ -55,21 +78,24 @@ pub struct AlStyleConfig {
                 acc = acc <= 100_000 ? acc * 10 + d : 1_000_000
                 i += 1
             } else {
-                break
+                return 0xFFFF_FFFF
             }
         }
         acc
     }
 
-    private static fun parseBool(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
+    private static fun parseBoolCode(_ src: Span<u8>, from lo: usize, to hi: usize) -> u32
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
     } {
-        if hi - lo >= 4 && src[lo] == 116 && src[lo + 1] == 114 && src[lo + 2] == 117 && src[lo + 3] == 101 {
-            return true
+        if AlStyleConfig.keyEquals(src, from: lo, to: hi, b"true") || AlStyleConfig.keyEquals(src, from: lo, to: hi, b"1") {
+            return 1
         }
-        hi - lo >= 1 && src[lo] == 49
+        if AlStyleConfig.keyEquals(src, from: lo, to: hi, b"false") || AlStyleConfig.keyEquals(src, from: lo, to: hi, b"0") {
+            return 0
+        }
+        2
     }
 
     private static fun setFlagBit(cfg: inout Span<u32>, bit: u32, enabled: bool)
@@ -80,47 +106,45 @@ pub struct AlStyleConfig {
         cfg[9] = enabled ? (cfg[9] | bit) : (cfg[9] & (0xFFFF_FFFF ^ bit))
     }
 
+    private static fun applyFormatIntKey(_ src: Span<u8>, _ kLo: usize, _ kHi: usize, val: u32, cfg: inout Span<u32>) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && kLo <= kHi && kHi <= src.count && cfg.count >= 16
+    } {
+        let validPos: bool = val >= 1 && val <= 1_000_000
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"indent_width") {
+            if val >= 1 && val <= 8 { cfg[0] = val }
+            return true
+        }
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"line_length") {
+            if validPos { cfg[1] = val }
+            return true
+        }
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"max_blank_lines") {
+            if val <= 16 { cfg[2] = val }
+            return true
+        }
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"file_length") {
+            if validPos { cfg[3] = val }
+            return true
+        }
+        false
+    }
+
     private static fun applyIntKey(_ src: Span<u8>, _ kLo: usize, _ kHi: usize, val: u32, cfg: inout Span<u32>) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && kLo <= kHi && kHi <= src.count && cfg.count >= 16
     } {
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"indent_width") {
-            if val >= 1 && val <= 8 {
-                cfg[0] = val
-            }
-            return true
-        }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"line_length") {
-            cfg[1] = val
-            return true
-        }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"max_blank_lines") {
-            cfg[2] = val
-            return true
-        }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"file_length") {
-            cfg[3] = val
-            return true
-        }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"function_body_length") {
-            cfg[4] = val
-            return true
-        }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"type_body_length") {
-            cfg[5] = val
-            return true
-        }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"cyclomatic_complexity") {
-            cfg[6] = val
-            return true
-        }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"nesting") {
-            cfg[7] = val
-            return true
-        }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"max_parameters") {
-            cfg[8] = val
+        if AlStyleConfig.applyFormatIntKey(src, kLo, kHi, val: val, &cfg) { return true }
+        let validPos: bool = val >= 1 && val <= 1_000_000
+        let idx: usize = AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"function_body_length") ? 4
+            : (AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"type_body_length") ? 5
+            : (AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"cyclomatic_complexity") ? 6
+            : (AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"nesting") ? 7
+            : (AlStyleConfig.keyEquals(src, from: kLo, to: kHi, b"max_parameters") ? 8 : 99))))
+        if idx < 16 {
+            if validPos { cfg[idx] = val }
             return true
         }
         false
@@ -219,36 +243,38 @@ pub struct AlStyleConfig {
         2
     }
 
+    private static fun applyKvLine(
+        _ src: Span<u8>, _ tLo: usize, _ tHi: usize, cfg: inout Span<u32>
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && tLo <= tHi && tHi <= src.count && cfg.count >= 16
+    } {
+        let eqAt: usize = AlStyleConfig.findChar(src, from: tLo, to: tHi, target: 61)
+        if eqAt >= tHi { return }
+        let kHi: usize = FormatHelpers.trimEnd(src, from: tLo, to: eqAt)
+        let vLo: usize = FormatHelpers.trimStart(src, from: eqAt + 1, to: tHi)
+        if kHi <= tLo || vLo >= tHi { return }
+        let uVal: u32 = AlStyleConfig.parseUint(src, from: vLo, to: tHi)
+        if !AlStyleConfig.applyIntKey(src, tLo, kHi, val: uVal, &cfg) {
+            let bCode: u32 = AlStyleConfig.parseBoolCode(src, from: vLo, to: tHi)
+            if bCode <= 1 {
+                AlStyleConfig.applyBoolKey(src, tLo, kHi, bVal: bCode == 1, &cfg)
+            }
+        }
+    }
+
     private static fun parseConfigLine(_ src: Span<u8>, from lo: usize, to hi: usize, secKind: u32, cfg: inout Span<u32>) -> u32
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && cfg.count >= 16
     } {
-        let hashAt: usize = AlStyleConfig.findChar(src, from: lo, to: hi, target: 35)
+        let hashAt: usize = AlStyleConfig.findUnquotedHash(src, from: lo, to: hi)
         let tLo: usize = FormatHelpers.trimStart(src, from: lo, to: hashAt)
         let tHi: usize = FormatHelpers.trimEnd(src, from: tLo, to: hashAt)
-        if tLo >= tHi {
-            return secKind
-        }
-        if src[tLo] == 91 {
-            return AlStyleConfig.classifySection(src, from: tLo, to: tHi)
-        }
-        if secKind == 2 {
-            return secKind
-        }
-        let eqAt: usize = AlStyleConfig.findChar(src, from: tLo, to: tHi, target: 61)
-        if eqAt >= tHi {
-            return secKind
-        }
-        let kHi: usize = FormatHelpers.trimEnd(src, from: tLo, to: eqAt)
-        let vLo: usize = FormatHelpers.trimStart(src, from: eqAt + 1, to: tHi)
-        if kHi <= tLo || vLo >= tHi {
-            return secKind
-        }
-        let uVal: u32 = AlStyleConfig.parseUint(src, from: vLo, to: tHi)
-        if !AlStyleConfig.applyIntKey(src, tLo, kHi, val: uVal, &cfg) {
-            AlStyleConfig.applyBoolKey(src, tLo, kHi, bVal: AlStyleConfig.parseBool(src, from: vLo, to: tHi), &cfg)
-        }
+        if tLo >= tHi { return secKind }
+        if src[tLo] == 91 { return AlStyleConfig.classifySection(src, from: tLo, to: tHi) }
+        if secKind != 2 { AlStyleConfig.applyKvLine(src, tLo, tHi, &cfg) }
         secKind
     }
 

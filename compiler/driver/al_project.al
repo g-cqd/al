@@ -8,6 +8,7 @@ mod compiler.driver.al_project
 use compiler.driver.al_fs
 use compiler.driver.al_llvm_link
 use compiler.driver.al_paths
+use compiler.lint.style_config
 
 native fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
 native fun close(_ fd: i32) -> i32
@@ -171,9 +172,29 @@ pub struct DriverProject {
         0
     }
 
+    private static fun tryLoadTomlAt(_ path: Str, buf: inout Span<u8>, cfg: inout Span<u32>) -> bool {
+        let n: usize = DriverFS.readFileInto(path, &buf, at: 0)
+        if n != 0xFFFF_FFFF && n > 0 && n <= buf.count {
+            AlStyleConfig.parseToml(buf[0..n], &cfg)
+            return true
+        }
+        false
+    }
+
+    /// Loads the nearest `al.toml` (up to 4 ancestor levels, 64 KiB cap) into `cfg[0..16)`.
+    pub static fun loadNearestStyleToml(cfg: inout Span<u32>) {
+        var tomlBuf = Span<u8>.allocate(count: 65_536)
+        defer { tomlBuf.deallocate() }
+        if DriverProject.tryLoadTomlAt("al.toml", &tomlBuf, &cfg) { return }
+        if DriverProject.tryLoadTomlAt("../al.toml", &tomlBuf, &cfg) { return }
+        if DriverProject.tryLoadTomlAt("../../al.toml", &tomlBuf, &cfg) { return }
+        let _ok: bool = DriverProject.tryLoadTomlAt("../../../al.toml", &tomlBuf, &cfg)
+    }
+
     /// Reads `al.toml` (up to `65_536` B) from cwd and validates `name`, `version`, and `entry`.
     pub static fun readManifest(nameOut: inout Span<u8>, verOut: inout Span<u8>, entryOut: inout Span<u8>) -> bool {
-        var buf = Span<u8>(heap: 65_536)
+        var buf = Span<u8>.allocate(count: 65_536)
+        defer { buf.deallocate() }
         let n: usize = DriverFS.readFileInto("al.toml", &buf, at: 0)
         guard n != 0xFFFF_FFFF && n > 0 && n <= buf.count else { return false }
         let sl: Span<u8> = buf[0..n]
