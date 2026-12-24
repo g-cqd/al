@@ -1,4 +1,4 @@
-/// `al` Zero-Allocation `use`-Import Discovery Scanner (SH10 / S3).
+/// `al` Zero-Allocation `use`-Import Discovery Scanner.
 ///
 /// Scans top-level `use a.b.c` declarations directly from raw `.al` source bytes in a single
 /// zero-lex pass (skipping `//` comments, `"..."` strings, and nested `{...}` blocks) and writes

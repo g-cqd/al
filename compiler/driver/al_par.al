@@ -1,4 +1,4 @@
-/// 100% `al` Multi-Core Parallel LLVM Codegen & Content-Addressed Incremental Object Cache (SH25–SH26 / S1–S2).
+/// 100% `al` Multi-Core Parallel LLVM Codegen & Content-Addressed Incremental Object Cache.
 ///
 /// - Cold builds (`--cache` omitted): splits into `K = min(8, cores)` weight-balanced topological shards across pthreads.
 /// - Incremental builds (`--cache <dir>`): compiles **1 `.o` per module** (`fileCount` units) with body-invariant

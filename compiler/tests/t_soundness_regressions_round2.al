@@ -1,4 +1,4 @@
-/// Phase 47 Round-2 Deep Adversarial Fortress E2E Lock:
+/// Round-2 Deep Adversarial Fortress E2E Lock:
 /// - Declaration-order `OuterWrap` BEFORE `extend CustomInner { operator fun == }` honors manual `==` (R2-P0-5)
 /// - Opportunistic `r.id()` returning nested struct `Key { hi, lo }` preserves exact field offsets (R2-P0-6)
 /// - `AttrSynth` skips multi-line `/* case fake */` block comments AND honors explicit `= 200` raw values (R2-P1-2/3)
@@ -55,7 +55,7 @@ pub struct SingleOuterPod { pub let p: SinglePod }
 #assert(reflect.isSendable(SingleOuterPod))
 #assert(reflect.isEquatable(SingleOuterPod))
 
-suite "Phase 47 — Round-2 Deep Adversarial Fortress" {
+suite "Round-2 Deep Adversarial Fortress" {
     test "OuterEarly declared BEFORE extend CustomInner honors CustomInner manual operator == (R2-P0-5)" {
         let a = OuterEarly(inner: CustomInner(id: 7, meta: 1), tag: 9)
         let b = OuterEarly(inner: CustomInner(id: 7, meta: 999), tag: 9)

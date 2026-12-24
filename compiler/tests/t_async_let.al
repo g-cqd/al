@@ -15,7 +15,7 @@ fun earlyReturnBeforeAwait(_ counter: inout Atomic<u64>) -> i64 {
     await bg
 }
 
-suite "SH34 — Structured Concurrency (async let / await + RAII Scope-Exit Join)" {
+suite "Structured Concurrency (async let / await + RAII Scope-Exit Join)" {
     async test "async let computes concurrently, supports idempotent repeated await, and joins on early return" {
         let factor: i64 = 6
         var shared = Atomic<u64>(5)

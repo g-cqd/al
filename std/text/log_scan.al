@@ -1,5 +1,5 @@
 /// `al.std.text.log_scan` — Dual-verified portable `Simd16<u8>` (NEON/SSE2/WASM128) + scalar-spec
-/// byte & HTTP log triage scanner (`proven`, `no_alloc`, `no_recursion`), materializing Study 30 F1
+/// byte & HTTP log triage scanner (`proven`, `no_alloc`, `no_recursion`)
 /// (`16.57x` scalar-to-SIMD bitmask synthesis with bit-exact scalar specification tests).
 ///
 /// ```al

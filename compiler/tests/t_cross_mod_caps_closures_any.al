@@ -1,4 +1,4 @@
-/// Phase 36 E2E Regression Suite — Cross-Module `reflect.*` (`sizeOf`/`fieldCount`/`fieldName`/`caseName`/`isLinear`),
+/// E2E Regression Suite — Cross-Module `reflect.*` (`sizeOf`/`fieldCount`/`fieldName`/`caseName`/`isLinear`),
 /// Cross-Module Transitive `effects io.*`, `Shared<T>` (`0` leaks), Explicit Capture-List Closures (`{ [a, b] in ... }`),
 /// Value-Position `switch` / `do { try ... } catch` Sub-Expressions, and Zero-Vtable `any Protocol` Existentials.
 proven mod al.compiler.tests.t_cross_mod_caps_closures_any
@@ -74,7 +74,7 @@ pub fun totalScore(_ first: any RateScorer, _ second: any RateScorer, _ load: i6
     first.score(load) +% second.score(load)
 }
 
-test "Phase 36: Shared<T>, capturing closures, value-position switch/do, cross-mod reflect.* & any Protocol" {
+test "Shared<T>, capturing closures, value-position switch/do, cross-mod reflect.* & any Protocol" {
     // Shared<T> cycle-free atomic refcounted sharing (0 leaks)
     let s1: Shared<u64> = Shared<u64>.create(42)
     let s2: Shared<u64> = s1.clone()

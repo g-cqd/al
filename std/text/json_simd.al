@@ -2,7 +2,7 @@
 /// (`std/text/json_simd.al`, `proven mod`, `effects no_alloc, no_recursion`).
 ///
 /// Implements Langdale & Lemire's (`simdjson`, VLDB 2019) branchless 64-byte SIMD JSON pipeline using
-/// Phase 31A hardware intrinsics (`Simd16<u8>.tbl`, `Simd16<u8>.movemask64`, `Simd.clmul64`,
+/// hardware intrinsics (`Simd16<u8>.tbl`, `Simd16<u8>.movemask64`, `Simd.clmul64`,
 /// `Bits.trailingZeros64`, `Bits.popcount64`):
 ///   - **Zero-branch 16-byte nibble classification (`vqtbl1q` / `pshufb`)** simultaneously classifies
 ///     quotes `"` (`0x22`), backslashes `\` (`0x5C`), and all 6 structural punctuation bytes `{ } [ ] : ,`

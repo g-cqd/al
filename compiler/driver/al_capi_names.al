@@ -1,4 +1,4 @@
-/// 100% `al` Zero-Text Binary `LlvmBuilder` -> Direct `LLVMBuild*` Name & Type Helpers (SH24).
+/// 100% `al` Zero-Text Binary `LlvmBuilder` -> Direct `LLVMBuild*` Name & Type Helpers.
 ///
 /// Maps binary IR type IDs to cached `LLVMTypeRef` slots, invokes indirect C-API function pointers,
 /// and constructs mangled LLVM function symbol names (delegating synthetic tables to `DriverCapiSynth`).

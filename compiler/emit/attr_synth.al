@@ -4,7 +4,7 @@
 /// - `enum E: CaseIterable` -> zero-allocation `EAllCases` collection (`count`, `isEmpty`, `startIndex`,
 ///   `endIndex`, `subscript`, `first()`, `last()`, `for c in E.allCases`) + `static var allCases: EAllCases`
 /// - `enum E: RawRepresentable` -> computed `var rawValue: u32` + failable `init?(rawValue: u32)` returning `nil` on invalid wire values
-/// - `struct F: OptionSet` -> Beyond-SOTA Boolean-lattice `SetAlgebra` + hardware `popcount`/`tzcnt`/BLSR + CT-6 branchless predicates (`OptionSetSynth`)
+/// - `struct F: OptionSet` -> Boolean-lattice `SetAlgebra` + hardware `popcount`/`tzcnt`/BLSR + CT-6 branchless predicates (`OptionSetSynth`)
 proven mod compiler.emit.attr_synth
 
 use compiler.emit.optionset_synth
@@ -387,7 +387,7 @@ pub struct AttrSynth {
         q
     }
 
-    /// Synthesizes Swift-idiomatic `CaseIterable`, `RawRepresentable`, and Beyond-SOTA `OptionSet` extensions.
+    /// Synthesizes `CaseIterable`, `RawRepresentable`, and `OptionSet` extensions.
     pub static fun synthesizeModule(_ src: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) {
         if !AttrSynth.containsSynthAttr(src, off: 0, len: src.count) {
             return
@@ -407,7 +407,7 @@ pub struct AttrSynth {
     }
 }
 
-test "AttrSynth synthesizes Swift allCases collection, var rawValue + init?(rawValue:) & Beyond-SOTA OptionSet" {
+test "AttrSynth synthesizes allCases collection, var rawValue + init?(rawValue:) & OptionSet" {
     let src: Span<u8> = b"pub enum Dir: CaseIterable, RawRepresentable {\n    case n = 10\n    case s = 20\n}\npub struct Flags: OptionSet {\n    pub let rawValue: u64\n}\n"
     var out = Span<u8>(stack: 8192)
     var pos = Span<usize>(stack: 1)

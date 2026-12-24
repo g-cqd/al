@@ -1,4 +1,4 @@
-/// `al` end-to-end integration tests for SH-2: AST -> iterative `SemIR` lowering -> IFC/Ownership -> 4-Tier Verifier.
+/// `al` end-to-end integration tests for AST -> iterative `SemIR` lowering -> IFC/Ownership -> 4-Tier Verifier.
 proven mod compiler.semir.lower_tests
 
 use compiler.semir.check_ifc
@@ -31,7 +31,7 @@ pub struct SemLowerTestHelpers {
     }
 }
 
-test "SH-2 iterative AST -> SemIR lowerer builds typed SSA, LIFO defer exit edges, and passes IFC + 4-tier verify" {
+test "SemIR: iterative AST -> SemIR lowerer builds typed SSA, LIFO defer exit edges, and passes IFC + 4-tier verify" {
     // Construct a flat SoA AST representing:
     // {
     //   let a = 10

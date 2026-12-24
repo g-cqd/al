@@ -1,7 +1,7 @@
-/// Phase 25 End-to-End Suite:
+/// End-to-End Suite:
 /// - Tier-1 sandboxed procedural `macro ... -> Code` (`Code.quote` & `Code.repeat`)
 /// - Large `>= 512`-element (`600`-element) `Span<u32>` array literals (`0` bounds-check basic-block explosion)
-/// - Verified alongside Beat-CompCert CLI (`al cert-llvm`, `al build --cert-llvm`, `al cert-asm`, `al build --cert-tpde`)
+/// - Verified alongside CLI (`al cert-llvm`, `al build --cert-llvm`, `al cert-asm`, `al build --cert-tpde`)
 ///   and `--target metal-air` AIR 2.6 IR emission.
 mod compiler.tests.t_proc_macros_metal_air
 
@@ -16,13 +16,13 @@ macro makeConstTable(n) -> Code {
 #makeLinearFn(affine3x7, 3, 7)
 #makeConstTable(4)
 
-test "Phase 25: sandboxed procedural macro generates functions via Code.quote & Code.repeat" {
+test "sandboxed procedural macro generates functions via Code.quote & Code.repeat" {
     expect(affine3x7(10) == 37)
     expect(affine3x7(0) == 7)
     expect(genVal_0() == 0 && genVal_1() == 10 && genVal_2() == 20 && genVal_3() == 30)
 }
 
-test "Phase 25: 600-element array literal compiles cleanly without chk_ok511 terminator failure" {
+test "600-element array literal compiles cleanly without chk_ok511 terminator failure" {
     let xs: Span<u32> = [
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
         20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39,

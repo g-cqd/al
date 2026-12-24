@@ -1,4 +1,4 @@
-/// Executable Phase 32 showcase: zero-cost compile-time `#assert(...)` and `reflect.*` contracts.
+/// Executable showcase: zero-cost compile-time `#assert(...)` and `reflect.*` contracts.
 // al:region reflect_asserts
 proven mod docs.snippets.comptime_reflect
 
@@ -26,6 +26,6 @@ spec {
 #assert(reflect.typeName(WireHeader) == "WireHeader")
 // al:endregion reflect_asserts
 
-test "Phase 32 pureKernel executes cleanly" {
+test "pureKernel executes cleanly" {
     expect(pureKernel(7) == 49)
 }

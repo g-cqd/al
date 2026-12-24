@@ -1,4 +1,4 @@
-/// Phase 43 E2E Lock: Real Concurrency `Sendable` Verification (Opportunistic Value Structs,
+/// E2E Lock: Real Concurrency `Sendable` Verification (Opportunistic Value Structs,
 /// Explicit `: Sendable` Override, Explicit `~Sendable` Opt-Out), Macro-Only `@derive(Codable, Observable)`,
 /// and `al lint` Rule 128 (`redundant_protocol_derive`) Enforcement.
 proven mod compiler.tests.t_sendable_and_macro_derive
@@ -28,7 +28,7 @@ pub struct LocalOnlyTicket: ~Sendable {
 #assert(reflect.isSendable(ExplicitSendHandle))
 #assert(!reflect.isSendable(LocalOnlyTicket))
 
-suite "Phase 43 — Opportunistic Sendable Concurrency & Zero Legacy @derive" {
+suite "Opportunistic Sendable Concurrency & Zero Legacy @derive" {
     async test "Opportunistic Sendable value struct passes async let & TaskGroup cleanly" {
         let job = JobPayload(jobId: 42, weight: 7)
         async let doubled: i64 = {

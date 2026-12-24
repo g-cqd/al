@@ -1,4 +1,4 @@
-/// `al` Beat-CompCert Certified Compilation CLI Driver (`C3a`, `C3b`, `C4b`, `C5`).
+/// `al` Certified Compilation CLI Driver (`C3a`, `C3b`, `C4b`, `C5`).
 ///
 /// Wires:
 /// - `al cert-llvm <pre.ll> <post.ll>` (`C3a`): standalone RUP-certified LLVM IR translation validator.
@@ -16,7 +16,7 @@ use compiler.verify.cert_tv
 use compiler.verify.post_ra_ct
 use compiler.verify.sat_rup
 
-/// Beat-CompCert CLI & build-pipeline certification driver.
+/// CLI & build-pipeline translation-validation certification driver.
 pub struct DriverCert {
     /// Runs `al cert-llvm <pre.ll> <post.ll>` (`C3a`), returning `0` iff RUP-certified.
     pub static fun runCertLlvm(t0: u64, _ prePath: Str, _ postPath: Str) -> i32 {

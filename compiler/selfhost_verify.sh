@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end 100% `al` Self-Hosting Fixed-Point & Wheeler DDC Verification (SH27):
+# End-to-end Self-Hosting Fixed-Point & Wheeler DDC Verification:
 #   ZERO C driver shims (`compiler/` has ZERO `.c`/`.h` files!)
 #   PRIMARY (zero Swift, zero C, zero `.ll` text, zero `clang`):
 #     Stage 0 (seed/al_seed.c.gz, ZERO Swift!) -> al_0 -> al_1 -> al_2
@@ -358,6 +358,6 @@ done <<'OWNGOOD'
 OWNGOOD
 echo "PASS: ownership violations rejected, valid ownership accepted"
 "$TMP/al_2" run compiler/tests/t_native_cli_smoke.al
-"$TMP/al_2" build -O3 -o "$TMP/sh21_from_pure" compiler/tests/t_native_cli_smoke.al
-"$TMP/sh21_from_pure"
+"$TMP/al_2" build -O3 -o "$TMP/native_cli_smoke" compiler/tests/t_native_cli_smoke.al
+"$TMP/native_cli_smoke"
 "$TMP/al_2" bench --auto compiler/driver/al_cli.al

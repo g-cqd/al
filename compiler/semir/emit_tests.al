@@ -1,4 +1,4 @@
-/// `al` integration tests for SH-5 (`SemIR` -> binary LLVM IR, strict C11 Wheeler DDC, and CT/DMP audit).
+/// `al` integration tests for SemIR (`SemIR` -> binary LLVM IR, strict C11 Wheeler DDC, and CT/DMP audit).
 proven mod compiler.semir.emit_tests
 
 use compiler.semir.emit_c11
@@ -10,7 +10,7 @@ use compiler.semir.inst
 use compiler.semir.types
 use compiler.semir.verify_pass
 
-test "SH-5 proof-guided LLVM & C11 emitters elide traps when proven and emit traps when unproven" {
+test "SemIR proof-guided LLVM & C11 emitters elide traps when proven and emit traps when unproven" {
     var words = Span<u64>(stack: 64)
     var cnt = Span<u32>(stack: 1)
     let c10: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 10, arg1: 0)
@@ -49,7 +49,7 @@ test "SH-5 proof-guided LLVM & C11 emitters elide traps when proven and emit tra
     expect(c11AfterCur[0] < c11BeforeCur[0])
 }
 
-test "SH-5 CT & Apple Silicon M1/M2 DMP auditor rejects unmasked secret load and >52-bit secret store" {
+test "SemIR CT & Apple Silicon M1/M2 DMP auditor rejects unmasked secret load and >52-bit secret store" {
     var words = Span<u64>(stack: 64)
     var cnt = Span<u32>(stack: 1)
     let secQ: u8 = SemType.qualSecret()
@@ -73,7 +73,7 @@ test "SH-5 CT & Apple Silicon M1/M2 DMP auditor rejects unmasked secret load and
     expect(goodErrs == 0)
 }
 
-test "SH-5 RT-Fix: secret-indexed opStoreSpan caught, unproven opStoreSpan traps, C11 putVreg has no mod-1000 collision" {
+test "SemIR RT-Fix: secret-indexed opStoreSpan caught, unproven opStoreSpan traps, C11 putVreg has no mod-1000 collision" {
     var words = Span<u64>(stack: 64)
     var cnt = Span<u32>(stack: 1)
     let secQ: u8 = SemType.qualSecret()

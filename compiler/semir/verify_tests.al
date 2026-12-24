@@ -1,4 +1,4 @@
-/// Formally verified `al` test suite for `SH-4` 4-tier `SemIR` verifier (`proven`).
+/// Formally verified `al` test suite for 4-tier `SemIR` verifier (`proven`).
 proven mod compiler.semir.verify_tests
 
 use compiler.semir.inst
@@ -141,19 +141,19 @@ spec {
         && (f6 & SemOp.flagDmpSafe()) != 0
 }
 
-test "SH-4 Verifier Tier-0: CGO 2022 tnumAdd/tnumSub alignment preservation & empty meet" {
+test "Verifier Tier-0: CGO 2022 tnumAdd/tnumSub alignment preservation & empty meet" {
     expect(testTnumDomain())
 }
 
-test "SH-4 Verifier Tier-1: Pentagon bit-parallel transitive reachability & soundness" {
+test "Verifier Tier-1: Pentagon bit-parallel transitive reachability & soundness" {
     expect(testPentagonGraph())
 }
 
-test "SH-4 Verifier Tier-3: O(|P|) LRAT proof checker accepts valid UNSAT & rejects forged proof" {
+test "Verifier Tier-3: O(|P|) LRAT proof checker accepts valid UNSAT & rejects forged proof" {
     expect(testLratChecker())
 }
 
-test "SH-4 Verifier Pass: promotes flagOverflowProven, flagBoundsProven & flagDmpSafe on SemInstBuf" {
+test "Verifier Pass: promotes flagOverflowProven, flagBoundsProven & flagDmpSafe on SemInstBuf" {
     expect(testVerifyPassPromotion())
 }
 

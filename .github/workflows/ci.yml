@@ -47,25 +47,25 @@ jobs:
         run: bash compiler/selfhost_verify.sh
       - name: Run all al regression & stdlib suites (100% repo coverage)
         run: bash al_tests/run_all.sh build/al
-      - name: Run al RFC conformance suite (21/21, ZERO Swift)
+      - name: Run al RFC conformance suite (21/21)
         run: AL_BIN="$PWD/build/al" bash conformance/run-all.sh
-      - name: Run adversarial incremental cache soundness suite (12/12 + workers)
+      - name: Run incremental cache soundness suite (12/12 + workers)
         run: AL_BIN="$PWD/build/al" bash scripts/test_inc_cache_soundness.sh --strict-workers
-      - name: Run native executable examples build smoke test (16/16)
+      - name: Run native executable examples smoke test (18/18)
         run: AL_BIN="$PWD/build/al" bash scripts/test_examples_build.sh
-      - name: Run DevTools, Post-RA CT, Scripting, 4-Trait Auto-@derive, Analyzer, Pkg & Phase 22-23 E2E suite (21/21)
+      - name: Run DevTools, Post-RA CT, Scripting, Macros & Audit E2E suite (50/50)
         run: AL_BIN="$PWD/build/al" bash scripts/test_devtools_e2e.sh
-      - name: Run Adversarial Formal Verification & Claims Challenge Suite (170/170, 0 gaps)
+      - name: Run Formal Verification Soundness Suite (214/214, 0 gaps)
         run: AL_BIN="$PWD/build/al" bash scripts/test_verify_soundness.sh
-      - name: Run Proof-Carrying & SOTA Optimization Suite (14/14 W1-W14 --strict)
+      - name: Run Proof-Carrying Optimization Suite (14/14 W1-W14 --strict)
         run: bash scripts/test_pco.sh "$PWD/build/al" --strict
-      - name: Run Phase-2 Theory & Logic Optimization Suite (4/4 W15-W18 --strict)
+      - name: Run Algebraic & Logic Optimization Suite (4/4 W15-W18 --strict)
         run: bash scripts/test_theory_opts.sh "$PWD/build/al" --strict
-      - name: Run Beat-CompCert Certified Compilation Suite (4/4 C1-C5 --strict)
+      - name: Run Certified Translation Validation Suite (4/4 C1-C5 --strict)
         run: bash scripts/test_certified_tv.sh "$PWD/build/al" --strict
-      - name: Run Phase 30 Blood-Parity & DiffGraph Suite (6/6 B1-B6 --strict)
+      - name: Run DiffGraph & CLI Tooling Suite (6/6 B1-B6 --strict)
         run: bash scripts/test_diffgraph_cli.sh "$PWD/build/al" --strict
-      - name: Run Phase 31 Beyond-bSOTA 7-Field Suite (7/7 P31-1..P31-7 --strict)
+      - name: Run Octagon, SIMD & Merkle Seal Suite (7/7 --strict)
         run: bash scripts/test_octagon_simd_tools.sh "$PWD/build/al" --strict
       - name: Run Executable Docs Sync-Check & Verification (docs-site, README, STYLE_GUIDE, std/)
         run: |
@@ -115,17 +115,17 @@ jobs:
           "$TMP_EX/stdlib_parity_demo" | grep -q "stdlib_parity_demo: ALL PASS"
           ./build/al build -O2 --auto examples/frontier_perf_demo.al -o "$TMP_EX/frontier_perf_demo"
           "$TMP_EX/frontier_perf_demo" | grep -q "frontier_perf_demo: ALL PASS"
-      - name: Run Adversarial Formal Verification Soundness Suite on Linux x86-64
+      - name: Run Formal Verification Soundness Suite on Linux x86-64
         run: AL_BIN="$PWD/build/al" bash scripts/test_verify_soundness.sh
-      - name: Run Proof-Carrying & SOTA Optimization Suite on Linux x86-64 (14/14 W1-W14 --strict)
+      - name: Run Proof-Carrying Optimization Suite on Linux x86-64 (14/14 W1-W14 --strict)
         run: bash scripts/test_pco.sh "$PWD/build/al" --strict
-      - name: Run Phase-2 Theory & Logic Optimization Suite on Linux x86-64 (4/4 W15-W18 --strict)
+      - name: Run Algebraic & Logic Optimization Suite on Linux x86-64 (4/4 W15-W18 --strict)
         run: bash scripts/test_theory_opts.sh "$PWD/build/al" --strict
-      - name: Run Beat-CompCert Certified Compilation Suite on Linux x86-64 (C1-C5 --strict)
+      - name: Run Certified Translation Validation Suite on Linux x86-64 (C1-C5 --strict)
         run: bash scripts/test_certified_tv.sh "$PWD/build/al" --strict
-      - name: Run Phase 30 Blood-Parity & DiffGraph Suite on Linux x86-64 (6/6 B1-B6 --strict)
+      - name: Run DiffGraph & CLI Tooling Suite on Linux x86-64 (6/6 B1-B6 --strict)
         run: bash scripts/test_diffgraph_cli.sh "$PWD/build/al" --strict
-      - name: Run Phase 31 Beyond-bSOTA 7-Field Suite on Linux x86-64 (7/7 P31-1..P31-7 --strict)
+      - name: Run Octagon, SIMD & Merkle Seal Suite on Linux x86-64 (7/7 --strict)
         run: bash scripts/test_octagon_simd_tools.sh "$PWD/build/al" --strict
       - name: Run Executable Docs Sync-Check & Verification on Linux x86-64
         run: |

@@ -1,4 +1,4 @@
-/// Phase 44 E2E Lock: Recursive Nested POD Struct Branchless `Equatable` + Inline Register `Hashable`,
+/// E2E Lock: Recursive Nested POD Struct Branchless `Equatable` + Inline Register `Hashable`,
 /// Zero-Call Branchless Fast Path for Explicit `: Equatable, Hashable` POD Structs, Recursive `Sendable`
 /// Propagation, and Manual Override Precedence.
 proven mod compiler.tests.t_nested_pod_branchless_eq_hash
@@ -44,7 +44,7 @@ pub fun explicitPodEqBranchless(_ a: ExplicitPod, _ b: ExplicitPod) -> bool {
     a == b
 }
 
-suite "Phase 44 — Recursive Nested POD, Explicit POD Branchless Fast Path & Recursive Sendable" {
+suite "Recursive Nested POD, Explicit POD Branchless Fast Path & Recursive Sendable" {
     async test "Nested Box2D gets branchless equality, inline register hashing, and recursive Sendable" {
         let b1 = Box2D(origin: Vec2(x: 1, y: 2), extent: Vec2(x: 10, y: 20))
         let b2 = Box2D(origin: Vec2(x: 1, y: 2), extent: Vec2(x: 10, y: 20))

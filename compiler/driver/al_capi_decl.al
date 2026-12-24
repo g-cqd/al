@@ -1,4 +1,4 @@
-/// 100% `al` Zero-Text Binary `LlvmBuilder` -> Direct `LLVMBuild*` Scalar & Memory Lowering (SH24).
+/// 100% `al` Zero-Text Binary `LlvmBuilder` -> Direct `LLVMBuild*` Scalar & Memory Lowering.
 ///
 /// Lowers operands, string globals, trap guards, checked division/GEP, entry allocas,
 /// integer ALU/memory ops, and floating-point ops; delegates Pass-A function registration to `DriverCapiFnMap`.

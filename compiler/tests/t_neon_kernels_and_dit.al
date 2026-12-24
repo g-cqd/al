@@ -1,4 +1,4 @@
-/// Phase 50 — Native ARM64 NEON Kernel Intrinsics (`zip_lo`/`zip_hi`, `umull_lo`/`umull_hi`,
+/// Native ARM64 NEON Kernel Intrinsics (`zip_lo`/`zip_hi`, `umull_lo`/`umull_hi`,
 /// `umlal_lo`/`umlal_hi`, `as_simd2`/`as_simd4`/`as_simd16`, `shl`/`shr`/`and`/`or`),
 /// `target(neon)` / `target(scalar)` auto-dispatch on struct methods, `@inline(always)` codegen,
 /// interprocedural nested-DIT elision, and 4-way NEON ChaCha20 + Poly1305 + X25519 verification!
@@ -34,7 +34,7 @@ pub struct NeonKernelDispatch {
     }
 }
 
-suite "Phase 50 — NEON Kernels, Target Dispatch, @inline(always) & Interprocedural DIT" {
+suite "NEON Kernels, Target Dispatch, @inline(always) & Interprocedural DIT" {
     test "Simd4/Simd2/Simd16 NEON widening, transpose, bitcast & lane-shift intrinsics" {
         let a = Simd4<u32>.make(10, 20, 30, 40)
         let b = Simd4<u32>.make(3, 4, 5, 6)

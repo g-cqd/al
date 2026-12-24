@@ -1,4 +1,4 @@
-/// Isolated Serializer (`LlvmRender`) for Strongly-Typed `LlvmBuilder` IR Streams (SH11).
+/// Isolated Serializer (`LlvmRender`) for Strongly-Typed `LlvmBuilder` IR Streams.
 ///
 /// The ONLY place in the `al` LLVM backend that writes textual LLVM IR: walks a validated,
 /// type-checked `ir: Span<u64>` instruction stream produced by `LlvmBuilder` and serializes it

@@ -1,4 +1,4 @@
-/// Phase 26 E2E Regression Suite — True By-Reference `inout Span<T>` Reassignment,
+/// E2E Regression Suite — True By-Reference `inout Span<T>` Reassignment,
 /// RAII Heap Transfer (`--check-leaks`), Multi-Level Forwarding, Typed Array-Literal Reassignment,
 /// `inout Span<Struct>` Owner Resolution, and `native fun` Raw-Pointer Interop.
 mod al.compiler.tests.t_inout_span_byref_fma
@@ -66,7 +66,7 @@ pub struct InoutSpanOps {
     }
 }
 
-test "Phase 26: inout Span<u32> callee reassignment & multi-level forwarding with RAII heap transfer" {
+test "inout Span<u32> callee reassignment & multi-level forwarding with RAII heap transfer" {
     var arena = Span<u32>(heap: 4)
     arena[0] = 10
     arena[1] = 20
@@ -82,7 +82,7 @@ test "Phase 26: inout Span<u32> callee reassignment & multi-level forwarding wit
     expect(arena[0] == 10 && arena[3] == 40 && arena[31] == 777)
 }
 
-test "Phase 26: repeated doubling pushU64 (4 -> 8 -> 16 -> 32 -> 64 -> 128) with zero leaks" {
+test "repeated doubling pushU64 (4 -> 8 -> 16 -> 32 -> 64 -> 128) with zero leaks" {
     var buf = Span<u64>(heap: 4)
     var len: usize = 0
     for i in 0..100 {
@@ -92,7 +92,7 @@ test "Phase 26: repeated doubling pushU64 (4 -> 8 -> 16 -> 32 -> 64 -> 128) with
     expect(buf[0] == 3 && buf[50] == 353 && buf[99] == 696)
 }
 
-test "Phase 26: typed Span<u32> literal reassignment, inout Span<Struct> & native fun raw-ptr interop" {
+test "typed Span<u32> literal reassignment, inout Span<Struct> & native fun raw-ptr interop" {
     var s: Span<u32> = [1, 2]
     let lit: Span<u32> = [11, 22, 33, 44]
     InoutSpanOps.swapTo(&s, lit)

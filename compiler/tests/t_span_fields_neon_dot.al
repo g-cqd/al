@@ -1,4 +1,4 @@
-/// Phase 29 E2E Regression Suite — `Span<T>` & `*T`/`Str` Struct Fields (`ByteCursor`, `&h.buf`
+/// E2E Regression Suite — `Span<T>` & `*T`/`Str` Struct Fields (`ByteCursor`, `&h.buf`
 /// `inout Span<T>` Reassignment, `--check-leaks`) and Hardware ARM64 NEON `Simd4.sdot` / `udot`
 /// (`@llvm.aarch64.neon.sdot.v4i32.v16i8` / `udot`).
 mod al.compiler.tests.t_span_fields_neon_dot
@@ -55,7 +55,7 @@ pub struct Phase29Ops {
     }
 }
 
-test "Phase 29: Span<u8> & Str struct fields (ByteCursor + mutating advance + &h.buf inout grow)" {
+test "Span<u8> & Str struct fields (ByteCursor + mutating advance + &h.buf inout grow)" {
     let data: Span<u8> = b"hello"
     var c = ByteCursor(data: data, offset: 1)
     expect(c.offset == 1 && c.data.count == 5 && c.peek() == 'e')
@@ -72,7 +72,7 @@ test "Phase 29: Span<u8> & Str struct fields (ByteCursor + mutating advance + &h
     h.buf.deallocate()
 }
 
-test "Phase 29: Hardware NEON Simd4.sdot (signed i8x16) & udot (unsigned u8x16)" {
+test "Hardware NEON Simd4.sdot (signed i8x16) & udot (unsigned u8x16)" {
     // Signed bytes: -2 (0xFE) * 3 = -6 across all 16 lanes => -96; +2 * 5 across 16 lanes => +160
     var sa = Span<u8>(stack: 16)
     var sb = Span<u8>(stack: 16)

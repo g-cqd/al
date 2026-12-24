@@ -1,4 +1,4 @@
-/// 100% `al` Self-Hosted Compiler Executable (`al_pure`) (SH22–SH26).
+/// 100% `al` Self-Hosted Compiler Executable.
 /// ZERO Swift, ZERO C, ZERO `.ll` text, ZERO `clang`!
 /// Modes: resolve|lint|check|verify|audit|doc|test|jit|run|build|build-obj|emit-llvm|emit-c|bench
 mod compiler.driver.al_cli_aux

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Phase 30 Blood-Parity Red-TDD & Z3 5.3.1 Differential Oracle Suite.
+# DiffGraph & CLI Tooling Z3 5.3.1 Differential Oracle Suite.
 #
 # Sections 1 & 2 are MANDATORY (must always PASS):
 #   1. Verified al modules: `std/formal/diff_graph.al`, `std/testing/pbt.al`,
@@ -11,8 +11,8 @@
 #        and 12 randomized graphs) verified against Z3 `QF_LIA` (`0` false positives, `0` false negatives).
 #      - 10 adversarial forged/tampered witness paths & cycles rejected 100% by `replayDiffPath` / `replayNegCycle`.
 #
-# Section 3 tracks Phase 30 Blood-Parity compiler/CLI Red-TDD gates (`B1`-`B6`):
-#   - Default mode prints `[RED-TODO]` for not-yet-landed Phase 30 gates and `[GREEN-DONE]` once live.
+# Section 3 tracks DiffGraph & CLI Tooling gates (`B1`-`B6`):
+#   - Default mode prints `[RED-TODO]` for not-yet-landed DiffGraph/CLI gates and `[GREEN-DONE]` once live.
 #   - `--strict` mode fails if any `B1`-`B6` gate is still `[RED-TODO]`.
 #
 # Usage:
@@ -50,7 +50,7 @@ fail() { printf "  [FAIL]       %-58s %s\n" "$1" "$2"; FAIL=$((FAIL + 1)); }
 b_green() { printf "  [GREEN-DONE] %-58s %s\n" "$1" "$2"; GREEN_DONE=$((GREEN_DONE + 1)); }
 b_red() { printf "  [RED-TODO]   %-58s %s\n" "$1" "$2"; RED_TODO=$((RED_TODO + 1)); }
 
-echo "=== al Phase 30 Blood-Parity Red-TDD & Z3 Differential Oracle Suite ==="
+echo "=== al DiffGraph, PBT & CLI Tooling Z3 Differential Suite ==="
 echo "Binary : $AL_BIN"
 echo "Z3     : ${Z3_BIN:-none}"
 echo ""
@@ -244,7 +244,7 @@ else
 fi
 
 echo ""
-echo "--- 3. Phase 30 Blood-Parity Red-TDD Compiler & CLI Gates (B1-B6) ---"
+echo "--- 3. DiffGraph & CLI Tooling Gates (B1-B6) ---"
 
 # B1: Binary Search Difference-Graph Bounds Elimination (0 dynamic bounds traps in loop/clamp ASM)
 # On macOS Mach-O, `objdump -d` labels offset 0x0 as `<ltmp0>` instead of `<_pcoBinarySearch>`, so use `otool -tv`
@@ -341,12 +341,12 @@ else
 fi
 
 echo ""
-echo "Summary: $PASS mandatory passed, $FAIL mandatory failed | Phase 30 Blood-parity gates: $GREEN_DONE GREEN-DONE / $RED_TODO RED-TODO"
+echo "Summary: $PASS mandatory passed, $FAIL mandatory failed | DiffGraph/CLI gates: $GREEN_DONE GREEN-DONE / $RED_TODO RED-TODO"
 if [[ "$FAIL" -ne 0 ]]; then
     exit 1
 fi
 if [[ "$STRICT" -eq 1 && "$RED_TODO" -ne 0 ]]; then
-    echo "FAIL (--strict): $RED_TODO Phase 30 Blood-parity gate(s) still pending" >&2
+    echo "FAIL (--strict): $RED_TODO DiffGraph/CLI gate(s) still pending" >&2
     exit 1
 fi
 exit 0

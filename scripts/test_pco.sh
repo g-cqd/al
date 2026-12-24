@@ -58,7 +58,7 @@ extract_fn() {
     awk "/^define .*@${fn}\\(/,/^}/" "$ll"
 }
 
-echo "=== al Proof-Carrying & SOTA Optimization Red-TDD Suite (Waves W1-W14) ==="
+echo "=== al Proof-Carrying Optimization Suite (W1-W14) ==="
 echo "Binary : $AL_BIN"
 echo ""
 
@@ -105,7 +105,7 @@ else
 fi
 
 echo ""
-echo "--- 3. Shipped & Regression-Protected SOTA/PCO Waves (W1-W14 — ALL 14 LOCKED GREEN) ---"
+echo "--- 3. Proof-Carrying Optimization Gates (W1-W14) ---"
 
 # W1: PCO-1+2 bounded public addition emits `add nuw` (shipped in 568b52f9)
 add_ir="$(extract_fn "$TMP/01.ll" "pcoBoundedAdd")"
@@ -126,7 +126,7 @@ else
     fail_gate "W2 (PCO-3+4): pcoPureScalar regressed (missing willreturn+memory)" "$pure_hdr"
 fi
 
-# W3: Study 31 high-water intra-block bounds coalescing (5 loads -> <= 1 trap branch in -O2 object)
+# W3: high-water intra-block bounds coalescing (5 loads -> <= 1 trap branch in -O2 object)
 (cd "$ROOT" && "$AL_BIN" build-obj -O2 --auto "$ROOT/fixtures/verify/pco/03_highwater_bounds.al" -o "$TMP/03.o" >/dev/null 2>&1)
 OBJDUMP_BIN="$(command -v objdump || command -v llvm-objdump-18 || command -v llvm-objdump || true)"
 hw_branches=99
@@ -134,48 +134,48 @@ if [[ -n "$OBJDUMP_BIN" ]]; then
     hw_branches="$("$OBJDUMP_BIN" -d "$TMP/03.o" 2>/dev/null | grep -cE '\b(cbz|b\.ls|b\.hs|b\.eq|b\.ge|b\.lo|jb|jbe|jae|je)\b' || true)"
 fi
 if [[ "$hw_branches" -le 1 ]]; then
-    pass_gate "W3 (Study 31): high-water bounds coalescing (-O2)" "($hw_branches trap branch, locked)"
+    pass_gate "W3 : high-water bounds coalescing (-O2)" "($hw_branches trap branch, locked)"
     OPT_GREEN=$((OPT_GREEN + 1))
 else
-    fail_gate "W3 (Study 31): high-water bounds coalescing regressed" "($hw_branches trap branches; target <= 1)"
+    fail_gate "W3 : high-water bounds coalescing regressed" "($hw_branches trap branches; target <= 1)"
 fi
 
-# W4: Study 31 compact exact-size register struct ABI (16B != 512B %al_obj, shipped in 7eb612bd)
+# W4: compact exact-size register struct ABI (16B != 512B %al_obj, shipped in 7eb612bd)
 pair_hdr="$(grep -E '^define .*@pcoMakeCompactPair\(' "$TMP/04.ll" || true)"
 if [[ -n "$pair_hdr" ]] && ! printf '%s' "$pair_hdr" | grep -q '%al_obj'; then
-    pass_gate "W4 (Study 31): 16B struct avoids 512B %al_obj" "(register %al_reg2 locked)"
+    pass_gate "W4 : 16B struct avoids 512B %al_obj" "(register %al_reg2 locked)"
     OPT_GREEN=$((OPT_GREEN + 1))
 else
-    fail_gate "W4 (Study 31): 16B struct regressed to %al_obj" "$pair_hdr"
+    fail_gate "W4 : 16B struct regressed to %al_obj" "$pair_hdr"
 fi
 
-# W5: Study 31 zero-global thread-safe register throws(E) ABI (shipped in 7eb612bd)
+# W5: zero-global thread-safe register throws(E) ABI (shipped in 7eb612bd)
 thr_ir="$(extract_fn "$TMP/05.ll" "pcoParseDigit")"
 if [[ -n "$thr_ir" ]] && ! printf '%s' "$thr_ir" | grep -q '@__al_err_flag'; then
-    pass_gate "W5 (Study 31): register throws(E) (0 global flag)" "(thread-safe regs locked)"
+    pass_gate "W5 : register throws(E) (0 global flag)" "(thread-safe regs locked)"
     OPT_GREEN=$((OPT_GREEN + 1))
 else
-    fail_gate "W5 (Study 31): register throws(E) regressed to @__al_err_flag" "$thr_ir"
+    fail_gate "W5 : register throws(E) regressed to @__al_err_flag" "$thr_ir"
 fi
 
-# W6: Study 31 cold preserve_mostcc outlining (shipped in 568b52f9)
+# W6: cold preserve_mostcc outlining (shipped in 568b52f9)
 if grep -qE 'preserve_mostcc.*@UnsafeRawBuffer__trap|@UnsafeRawBuffer__trap.*preserve_mostcc' "$TMP/06.ll"; then
-    pass_gate "W6 (Study 31): preserve_mostcc cold trap outlining" "(cold cc locked)"
+    pass_gate "W6 : preserve_mostcc cold trap outlining" "(cold cc locked)"
     OPT_GREEN=$((OPT_GREEN + 1))
 else
-    fail_gate "W6 (Study 31): preserve_mostcc cold trap outlining regressed" "missing preserve_mostcc"
+    fail_gate "W6 : preserve_mostcc cold trap outlining regressed" "missing preserve_mostcc"
 fi
 
-# W7: Study 30 F2 compact invariant niche-packed BoundedModQ (avoids 512B %al_obj, shipped in 7eb612bd)
+# W7: compact invariant niche-packed BoundedModQ (avoids 512B %al_obj, shipped in 7eb612bd)
 bm_hdr="$(grep -E '^define .*@BoundedModQ__init(_[0-9]+)?\(' "$TMP/07.ll" | head -n 1 || true)"
 if [[ -n "$bm_hdr" ]] && ! printf '%s' "$bm_hdr" | grep -q '%al_obj'; then
-    pass_gate "W7 (Study 30): BoundedModQ avoids 512B %al_obj" "(compact %al_reg1 locked)"
+    pass_gate "W7 : BoundedModQ avoids 512B %al_obj" "(compact %al_reg1 locked)"
     OPT_GREEN=$((OPT_GREEN + 1))
 else
-    fail_gate "W7 (Study 30): BoundedModQ regressed to %al_obj" "$bm_hdr"
+    fail_gate "W7 : BoundedModQ regressed to %al_obj" "$bm_hdr"
 fi
 
-# W8: Study 29 PCO-7 narrow Barrett division [0,80]/9 -> 0 udiv (shipped in 568b52f9)
+# W8: PCO-7 narrow Barrett division [0,80]/9 -> 0 udiv (shipped in 568b52f9)
 div_ir="$(extract_fn "$TMP/08.ll" "pcoSudokuRow")"
 if [[ -n "$div_ir" ]] && ! printf '%s' "$div_ir" | grep -q 'udiv '; then
     pass_gate "W8 (PCO-7): narrow Barrett [0,80]/9 (0 udiv)" "(mul+shr locked)"
@@ -184,7 +184,7 @@ else
     fail_gate "W8 (PCO-7): narrow Barrett [0,80]/9 regressed (emits udiv)" "$div_ir"
 fi
 
-# W9: Study 29 PCO-6 4-way associative monoid splitting (shipped in 7eb612bd)
+# W9: PCO-6 4-way associative monoid splitting (shipped in 7eb612bd)
 mon_ir="$(extract_fn "$TMP/09.ll" "pcoScalarSumModQ")"
 mon_calls="$(printf '%s\n' "$mon_ir" | grep -c 'call i64 @pcoAddModQ' || true)"
 if [[ "$mon_calls" -ge 4 ]]; then
@@ -247,7 +247,7 @@ else
 fi
 
 echo ""
-echo "Summary: $PASS mandatory passed, $FAIL mandatory failed | SOTA/PCO waves: $OPT_GREEN GREEN-DONE / $OPT_RED RED-TODO"
+echo "Summary: $PASS mandatory passed, $FAIL mandatory failed | PCO gates: $OPT_GREEN GREEN-DONE / $OPT_RED RED-TODO"
 if [[ "$FAIL" -ne 0 ]]; then
     exit 1
 fi

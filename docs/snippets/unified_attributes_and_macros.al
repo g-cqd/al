@@ -1,4 +1,4 @@
-/// Executable Phase 32 showcase: unified @derive(6), @ignored, @threadLocal, real @propertyWrapper
+/// Executable showcase: unified @derive, @ignored, @threadLocal, @propertyWrapper
 /// (wrappedValue + $projectedValue), #macro(...), #assert(reflect.*), @budget, and effects io.stdio.
 proven mod docs.snippets.unified_attributes_and_macros
 
@@ -37,7 +37,7 @@ pub fun greetStdio()
 spec {
     effects io.stdio
 } {
-    IO.println("phase 32 unified io.stdio")
+    IO.println("unified io.stdio")
 }
 
 @propertyWrapper
@@ -64,7 +64,7 @@ pub struct Clamped {
     }
 }
 
-test "Phase 32 @propertyWrapper, #macro, @derive & @threadLocal" {
+test "@propertyWrapper, #macro, @derive & @threadLocal" {
     @Clamped(lo: 0, hi: 100) var level: i64 = 50
     expect(level == 50 && !$level)
     level = 250

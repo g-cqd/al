@@ -1,4 +1,4 @@
-/// Phase 36B Expression-Sugar Lowering Pass (`proven mod`):
+/// Expression-Sugar Lowering Pass (`proven mod`):
 /// 1. Explicit capture-list closures (`let f = { [a, b] (_ x: i64) -> i64 in body }` + `f(arg)` calls)
 ///    lowered into zero-GC value structs `__AlClosureN` verified by `FormalSAT` & `OwnershipLinear`.
 /// 2. Value-position `switch` & `do { ... } catch` sub-expressions inside function calls / expressions

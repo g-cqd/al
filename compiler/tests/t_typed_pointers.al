@@ -33,7 +33,7 @@ pub struct Counter {
 
 fun tripleVal(_ x: i64) -> i64 { x *% 3 }
 
-suite "SH32 — Typed Pointers (*T + let/var/inout) + Coalescing + Span<u8> Reassignment" {
+suite "Typed Pointers (*T + let/var/inout) + Coalescing + Span<u8> Reassignment" {
     test "Typed pointer *T read/write with let/var/inout, span.rawPtr, *p, p[i], *void, & u64 <-> *T coalescing" {
         var inBuf: Span<u32> = [10, 20, 30, 40]
         var outBuf = Span<u32>(stack: 4)

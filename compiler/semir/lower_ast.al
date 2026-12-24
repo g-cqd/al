@@ -1,4 +1,4 @@
-/// `al` AST -> Canonical 16-Byte Typed SSA `SemIR` Block & CFG Exit-Edge Lowerer (`proven`, SH-2).
+/// `al` AST -> Canonical 16-Byte Typed SSA `SemIR` Block & CFG Exit-Edge Lowerer (`proven`).
 ///
 /// Lowers flat SoA `AstArena` statement blocks into `SemInstBuf` basic blocks with explicit LIFO
 /// `opDeferEdge` / `opAsyncJoin` cleanup edges on every `return`, `throw`, and block fallthrough.

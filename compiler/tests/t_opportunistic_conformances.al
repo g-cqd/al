@@ -1,4 +1,4 @@
-/// Phase 42 E2E Lock: Opportunistic Compiler-Inferred Conformances (`Equatable`, `Hashable`,
+/// E2E Lock: Opportunistic Compiler-Inferred Conformances (`Equatable`, `Hashable`,
 /// `Identifiable`, `Sendable`) with Branchless POD Word-Equality Optimization, Manual Override
 /// Preservation, CT-6 `secret` Firewall, & Compile-Time `reflect.is*` Gates.
 proven mod compiler.tests.t_opportunistic_conformances
@@ -79,7 +79,7 @@ pub fun gridPosEqBranchless(_ a: GridPos, _ b: GridPos) -> bool {
     a == b
 }
 
-test "Phase 42: opportunistic Equatable (branchless POD), Hashable, Identifiable, Sendable & manual overrides" {
+test "opportunistic Equatable (branchless POD), Hashable, Identifiable, Sendable & manual overrides" {
     let a = GridPos(row: 3, col: 7, layer: 2)
     let b = GridPos(row: 3, col: 7, layer: 2)
     let c = GridPos(row: 3, col: 8, layer: 2)

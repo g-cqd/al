@@ -1,4 +1,4 @@
-/// `al` Zero-Text LLVM C-API Function-Declaration Table & Module Registration (SH24).
+/// `al` Zero-Text LLVM C-API Function-Declaration Table & Module Registration.
 ///
 /// Extracted from `DriverCapiDecl` (`compiler.driver.al_capi_decl`) so declaration-pass hashing,
 /// trap-analysis, POSIX variadic classification, and `LLVMAddFunction` registration stay isolated

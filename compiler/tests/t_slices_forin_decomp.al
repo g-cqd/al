@@ -1,4 +1,4 @@
-/// Self-Hosted Stage-2 Direct-LLVM Integration Test (SH19):
+/// Self-Hosted Stage-2 Direct-LLVM Integration Test:
 /// Exercises subscript slicing (`a[lo..hi]`, `a[lo..=hi]`, `a[..hi]`, `a[lo..]`, `a[..]`, nested),
 /// `for x in span` iteration, and partial iterable decomposition (`let [first, ...remaining] = xs`)
 /// directly under zero-Swift, zero-C11, zero-text `al3 jit-bin` and zero-clang `al3 build` (`ld_prime`).
@@ -13,7 +13,7 @@ pub fun sumSpan(_ xs: Span<u64>) -> u64 {
     acc
 }
 
-test "SH19 zero-Swift al3: subscript slicing, for-in, and partial decomposition let [first, ...remaining]" {
+test "slices/for-in/decomp: subscript slicing, for-in, and partial decomposition let [first, ...remaining]" {
     var buf: Span<u64> = [10, 20, 30, 40, 50, 60]
     let mid: Span<u64> = buf[1..4]
     let inc: Span<u64> = buf[1..=4]

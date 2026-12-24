@@ -1,4 +1,4 @@
-/// Phase 28B E2E Regression Suite — `@export("C")` / `@export("sym")`, `Simd4<f32>.min`/`.max`,
+/// E2E Regression Suite — `@export("C")` / `@export("sym")`, `Simd4<f32>.min`/`.max`,
 /// `0b` Binary & `0o` Octal Literals, Multiple `pub async fun` in One Module, and `*p as T` Precedence.
 mod al.compiler.tests.t_export_c_bindgen_ftz
 
@@ -28,7 +28,7 @@ pub async fun asyncSecond(_ x: u64) -> u64 {
     x *% 3
 }
 
-test "Phase 28B: @export(\"C\") / @export(\"sym\") wrappers & Simd4<f32>.min/.max" {
+test "@export(\"C\") / @export(\"sym\") wrappers & Simd4<f32>.min/.max" {
     expect(MlExportOps.addScaled(3, 4, scale: 6) == 42)
     let a: Simd4<f32> = Simd4<f32>.make(1.0, 5.0, -2.0, 8.0)
     let b: Simd4<f32> = Simd4<f32>.make(3.0, 2.0, 4.0, 6.0)
@@ -43,7 +43,7 @@ test "Phase 28B: @export(\"C\") / @export(\"sym\") wrappers & Simd4<f32>.min/.ma
     expect(cl > 9.99 && cl < 10.01)
 }
 
-test "Phase 28B: 0b binary & 0o octal literals, *p as T precedence, and multiple pub async fun" {
+test "0b binary & 0o octal literals, *p as T precedence, and multiple pub async fun" {
     let binVal: u8 = 0b1010_0101
     let octVal: u32 = 0o755
     expect(binVal == 165 && octVal == 493)

@@ -1,4 +1,4 @@
-/// Strongly-Typed AST -> `LlvmBuilder` Expression Lowering (Zero String Concatenation) (SH12).
+/// Strongly-Typed AST -> `LlvmBuilder` Expression Lowering (Zero String Concatenation).
 ///
 /// Lowers expressions (`int`/`hex`/`bool`, unary, binary, short-circuit `&&`/`||`, ternary,
 /// `StackBuf.alloc*`, `Span<T>` indexing & `.count`, `as` casts, and `SemaTable`-typed direct/struct calls)

@@ -1,4 +1,4 @@
-/// Phase 46 Adversarial Fortress E2E Lock — Proves All 15 Audit Findings + False Positive Are Fixed:
+/// Adversarial Fortress E2E Lock — Proves All 15 Audit Findings + False Positive Are Fixed:
 /// - Nested manual `operator fun ==` & `fun hash(into:)` overrides are NEVER bypassed by POD IR (P0-1)
 /// - `AttrSynth` ignores `/// ... case ...` comments in `CaseIterable` enums (P1-3)
 /// - Recursive `reflect.isSendable` / `reflect.isEquatable` match `SemaProto` on nested structs (P1-5)
@@ -68,7 +68,7 @@ pub struct TightPair:Equatable {
 #assert(reflect.isSendable(OuterPod))
 #assert(!reflect.isSendable(OuterNoSend))
 
-suite "Phase 46 — Adversarial Fortress Regression Lock" {
+suite "Adversarial Fortress Regression Lock" {
     test "Nested manual operator == and hash(into:) ALWAYS win inside outer structs (P0-1)" {
         let a = OuterCustom(inner: CustomInner(id: 7, meta: 1), tag: 9)
         let b = OuterCustom(inner: CustomInner(id: 7, meta: 999), tag: 9)

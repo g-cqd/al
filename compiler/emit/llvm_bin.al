@@ -1,4 +1,4 @@
-/// Zero-Text Binary Strongly-Typed LLVM IR Module Packer (`LlvmBinEmit`, SH16).
+/// Zero-Text Binary Strongly-Typed LLVM IR Module Packer (`LlvmBinEmit`).
 proven mod compiler.emit.llvm_bin
 
 use compiler.ast.arena

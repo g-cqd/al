@@ -1,4 +1,4 @@
-/// Self-hosted end-to-end test suite for Phase 22 language features:
+/// Self-hosted end-to-end test suite for language features:
 /// - `switch` `case` `if`-guards on scalars and associated-value enum payloads (`case .small(let v) if v >= 10`)
 /// - Error-inspecting `defer { err in ... }` in throwing functions
 /// - Hygienic declarative macros (`macro name(params) = expr`)

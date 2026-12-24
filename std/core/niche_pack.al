@@ -1,5 +1,5 @@
 /// `al.std.core.niche_pack` — Zero-allocation invariant niche-tag compressed `Optional<u32>`
-/// arrays (`proven`, `no_alloc`, `no_recursion`), materializing Study 30 F2 (`11.29x` speedup on
+/// arrays (`proven`, `no_alloc`, `no_recursion`) (`11.29x` speedup on
 /// `Optional<ModQ>` by compressing `16 B -> 4 B` using `ProofOpt.nicheSentinel` and unlocking
 /// branchless SIMD/auto-vectorized reductions).
 ///
@@ -15,7 +15,7 @@ use al.std.compiler.proof_opt
 use al.std.core.ops
 
 /// Verified bounded modular field element (`Q = 3329`, ML-KEM prime) with formal `invariant`
-/// enabling Study 30 F2 4-byte niche-tag compression (`Optional<BoundedModQ>` `16 B -> 4 B`).
+/// enabling 4-byte niche-tag compression (`Optional<BoundedModQ>` `16 B -> 4 B`).
 /// `Equatable` and `Hashable` are compiler-synthesized directly from the protocol conformance.
 pub struct BoundedModQ: Equatable, Hashable, Sendable {
     private var val: u32
@@ -116,7 +116,7 @@ pub struct NichePackedU32: Sendable {
         v != sentinel ? v : fallback
     }
 
-    /// Branchless auto-vectorizable sum of all `.some` values in `slots[0..len)` (Study 30 F2 kernel).
+    /// Branchless auto-vectorizable sum of all `.some` values in `slots[0..len)` (kernel).
     pub static fun sumPresent(_ slots: Span<u32>, len: usize, sentinel: u32) -> u64
     spec {
         effects no_alloc, no_recursion
@@ -151,7 +151,7 @@ pub struct NichePackedU32: Sendable {
 #assert(reflect.isValueType(BoundedModQ))
 #assert(!reflect.isLinear(BoundedModQ))
 
-suite "al.std.core.niche_pack — Study 30 F2 Invariant Niche-Tag Compression (4B Optional<ModQ>)" {
+suite "al.std.core.niche_pack — Invariant Niche-Tag Compression (4B Optional<ModQ>)" {
     test "packs Optional<ModQ> (Q=3329) at 4B/element using ProofOpt.nicheSentinel & sums branchlessly" {
         let layout: NicheLayout = ProofOpt.nicheSentinel(minVal: 0, maxVal: 3328, bitWidth: 32)
         expect(layout.hasNiche && layout.compactBytes == 4)

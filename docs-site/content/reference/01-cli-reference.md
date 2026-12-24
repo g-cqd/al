@@ -118,6 +118,6 @@ For textual LLVM IR or portable ANSI C11, use the dedicated `al emit-llvm` and `
 | `compiler/selfhost_verify.sh` | `bash compiler/selfhost_verify.sh` | Full `al` `compiler/` self-host, RUP proofs, cross-target & ORC LLJIT gate |
 | `conformance/run-all.sh` | `bash conformance/run-all.sh` | `al` conformance gate across 21 core wire/protocol modules (ZERO Swift) |
 
-> **CLI Parity:** All `15/15` P0/P1/P2 CLI subcommands, flags, targets (`arm64`, `arm64-ios`, `arm64-iossim`, `x86_64`, `wasm32`, `metal-air`), and Beat-CompCert certification gates (`al cert-llvm`, `al build --cert-llvm`, `al cert-asm`, `al build --cert-tpde`) are shipped (`e916804c` / `74f849a1`, see `docs/IMPLEMENTATION_GAPS.md`).
+> **CLI Coverage:** All CLI subcommands, flags, targets (`arm64`, `arm64-ios`, `arm64-iossim`, `x86_64`, `wasm32`, `metal-air`), and translation-validation certification commands (`al cert-llvm`, `al build --cert-llvm`, `al cert-asm`, `al build --cert-tpde`) are implemented in `compiler/driver/`.
 
 See also: [Language Reference](/reference/02-language-reference/) and [Official Style Guide](/style-guide/).

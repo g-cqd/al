@@ -44,7 +44,7 @@ fail_gate() { printf "  [FAIL]       %-54s %s\n" "$1" "$2" >&2; FAIL=$((FAIL + 1
 cli_green() { printf "  [GREEN-DONE] %-54s %s\n" "$1" "$2"; CLI_GREEN=$((CLI_GREEN + 1)); }
 cli_red()   { printf "  [RED-TODO]   %-54s %s\n" "$1" "$2"; CLI_RED=$((CLI_RED + 1)); }
 
-echo "=== al Beat-CompCert Certified Compilation Suite (C1-C5) ==="
+echo "=== al Certified Translation Validation Suite (C1-C5) ==="
 echo "Binary : $AL_BIN"
 echo ""
 

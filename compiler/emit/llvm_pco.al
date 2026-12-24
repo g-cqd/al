@@ -300,7 +300,7 @@ pub struct LlvmPco {
     }
 
     /// Finds an exhaustively self-certified narrow-domain Barrett `(mult, shift)` pair for `0 <= x <= maxX`
-    /// such that `((x * mult) >> shift) == x / divisor` for every integer in `[0, maxX]` (Study 29 PCO-7).
+    /// such that `((x * mult) >> shift) == x / divisor` for every integer in `[0, maxX]`.
     pub static fun findNarrowBarrett(maxX: u64, divisor: u64, outPair: inout Span<u64>) -> bool {
         if maxX > 1024 || divisor < 3 || divisor > 255 || (divisor & (divisor -% 1)) == 0 || outPair.count < 2 {
             return false

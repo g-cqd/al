@@ -366,7 +366,7 @@ test "expanded @derive(Codable, Observable) round-trips JSON, Protobuf & Observa
 }
 AL
     if (cd "$ROOT" && "$AL_BIN" lint "$TMP/obs_full.al" >/dev/null 2>&1 && "$AL_BIN" test --auto "$TMP/obs_full.al" >/dev/null 2>&1); then
-        ok "12. al expand @derive(Codable, Observable) + @ObservationIgnored compiles, lints & passes live!"
+        ok "12. al expand @derive(Codable, Observable) + @ObservationIgnored compiles, lints & passes"
     else
         fail "12. expanded @derive(Codable, Observable) failed lint/test"
     fi
@@ -379,7 +379,7 @@ run_test_13() {
     local TMP="$BASE_TMP/t_13"
     local RES_FILE="$BASE_TMP/res_13.txt"
     mkdir -p "$TMP"
-# 13. Wave 1: Zero-step auto @derive(Codable, Observable) + proven compound ops (+%=/-%=/<<=/>>=) + b"..."
+# 13. Zero-step auto @derive(Codable, Observable) + proven compound ops (+%=/-%=/<<=/>>=) + b"..."
 cat > "$TMP/wave1_auto.al" <<'AL'
 proven mod wave1_auto
 use al.std.encoding.json.codec
@@ -439,9 +439,9 @@ AL
 if (cd "$ROOT" && "$AL_BIN" lint "$TMP/wave1_auto.al" >/dev/null 2>&1 \
     && "$AL_BIN" verify --auto "$TMP/wave1_auto.al" >/dev/null 2>&1 \
     && "$AL_BIN" test --auto "$TMP/wave1_auto.al" >/dev/null 2>&1); then
-    ok "13. Zero-step auto @derive(Codable, Observable) + proven +%=/-%=/<<=/>>= + b\"...\" pass live!"
+    ok "13. Zero-step auto @derive(Codable, Observable) + proven +%=/-%=/<<=/>>= + b\"...\" pass"
 else
-    fail "13. Wave 1 auto-derive / compound ops / b-string failed lint/verify/test"
+    fail "13. auto-derive / compound ops / b-string failed lint/verify/test"
 fi
 }
 
@@ -555,7 +555,7 @@ AL
 if (cd "$ROOT" && "$AL_BIN" lint "$TMP/quad_derive.al" >/dev/null 2>&1 \
     && "$AL_BIN" verify --auto "$TMP/quad_derive.al" >/dev/null 2>&1 \
     && "$AL_BIN" test --auto "$TMP/quad_derive.al" >/dev/null 2>&1); then
-    ok "15. Full 4-trait @derive(Codable, Observable) + protocol Equatable/Hashable quad passes live!"
+    ok "15. Full 4-trait @derive(Codable, Observable) + protocol Equatable/Hashable quad passes"
 else
     fail "15. 4-trait @derive(Codable, Observable) + protocol Equatable/Hashable quad failed lint/verify/test"
 fi
@@ -630,7 +630,7 @@ if out_dc="$(cd "$ROOT" && "$AL_BIN" deadcode "$TMP/analyze_probe.al" 2>&1)" \
     && printf '%s' "$out_sr" | grep -q "SemVer" \
     && out_st="$(cd "$ROOT" && "$AL_BIN" style "$ROOT/std/tools/pkg.al" 2>&1)" \
     && printf '%s' "$out_st" | grep -q "al format:"; then
-    ok "17. Native analyzer CLI (deadcode, clones, leaks, search, style) passes live!"
+    ok "17. Native analyzer CLI (deadcode, clones, leaks, search, style) passes"
 else
     fail "17. Native analyzer CLI failed: dc=$out_dc cl=$out_cl lk=$out_lk sr=$out_sr st=$out_st"
 fi
@@ -662,7 +662,7 @@ if out_flt="$(cd "$ROOT" && "$AL_BIN" test --filter beta_trap "$TMP/filter_trap.
     && printf '%s' "$out_flt" | grep -q "al test: 1/1" \
     && out_all="$(cd "$ROOT" && "$AL_BIN" test "$TMP/filter_trap.al" 2>&1)" \
     && printf '%s' "$out_all" | grep -q "al test: 2/2"; then
-    ok "18. al test --filter <pat> & expectTrap { ... } child trap harness pass live!"
+    ok "18. al test --filter <pat> & expectTrap { ... } child trap harness pass"
 else
     fail "18. al test --filter / expectTrap failed: flt=$out_flt all=$out_all"
 fi
@@ -695,7 +695,7 @@ if (cd "$PKG_DIR" && "$AL_BIN" pkg init demo_pkg_e2e >/dev/null 2>&1) \
     && printf '%s' "$out_aud" | grep -q "\[strict-ct\]" \
     && out_tl="$(cd "$ROOT" && "$AL_BIN" test --timeout 5000 --check-leaks "$ROOT/std/tools/pkg.al" 2>&1)" \
     && printf '%s' "$out_tl" | grep -q "0 unfreed arenas"; then
-    ok "19. al pkg (init/check/tree/sbom/build), coverage, obligations, audit --strict-ct --export-smt & test --check-leaks pass live!"
+    ok "19. al pkg (init/check/tree/sbom/build), coverage, obligations, audit --strict-ct --export-smt & test --check-leaks pass"
 else
     fail "19. al pkg / coverage / obligations / audit / leak-check failed"
 fi
@@ -705,12 +705,12 @@ run_test_20() {
     local TMP="$BASE_TMP/t_20"
     local RES_FILE="$BASE_TMP/res_20.txt"
     mkdir -p "$TMP"
-# 20. Phase 22 language features: switch case if-guards, defer { err in ... } & hygienic declarative macro
+# 20. language features: switch case if-guards, defer { err in ... } & hygienic declarative macro
 if out_p22t="$(cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/tests/t_guards_defer_err_macros.al" 2>&1)" \
     && printf '%s' "$out_p22t" | grep -q "al test: 4/4"; then
-    ok "20. Phase 22 syntax (switch case if-guards, defer { err in }, declarative macro, T4c/T2a) runs 4/4 live!"
+    ok "20. syntax (switch case if-guards, defer { err in }, declarative macro, T4c/T2a) runs 4/4"
 else
-    fail "20. Phase 22 syntax failed: test=$out_p22t"
+    fail "20. syntax failed: test=$out_p22t"
 fi
 }
 
@@ -718,7 +718,7 @@ run_test_21() {
     local TMP="$BASE_TMP/t_21"
     local RES_FILE="$BASE_TMP/res_21.txt"
     mkdir -p "$TMP"
-# 21. Phase 23: -> some Protocol, CaseIterable/OptionSet protocol synthesis, al doc --check & proven mod defer { err in }
+# 21. -> some Protocol, CaseIterable/OptionSet protocol synthesis, al doc --check & proven mod defer { err in }
 cat > "$TMP/doc_check_ok.al" <<'AL'
 proven mod doc_check_ok
 /// See [[GoodSym]] for details.
@@ -728,9 +728,9 @@ if out_p23="$(cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/tests/t_opaque
     && printf '%s' "$out_p23" | grep -q "al test: 3/3" \
     && out_dc2="$(cd "$ROOT" && "$AL_BIN" doc --check "$TMP/doc_check_ok.al" 2>&1)" \
     && printf '%s' "$out_dc2" | grep -q "0 broken"; then
-    ok "21. Phase 23 (-> some Protocol, CaseIterable/OptionSet protocol synthesis, al doc --check) passes live!"
+    ok "21. (-> some Protocol, CaseIterable/OptionSet protocol synthesis, al doc --check) passes"
 else
-    fail "21. Phase 23 failed: sh36=$out_p23 doc_check=$out_dc2"
+    fail "21. failed: sh36=$out_p23 doc_check=$out_dc2"
 fi
 }
 
@@ -738,7 +738,7 @@ run_test_22() {
     local TMP="$BASE_TMP/t_22"
     local RES_FILE="$BASE_TMP/res_22.txt"
     mkdir -p "$TMP"
-# 22. Phase 24: concrete verify witnesses, @resultBuilder, al test --doc, KeyPaths, threadlocal var, @dynamic*
+# 22. concrete verify witnesses, @resultBuilder, al test --doc, KeyPaths, threadlocal var, @dynamic*
 cat > "$TMP/witness_bad.al" <<'AL'
 proven mod witness_bad
 pub fun divZero(x: u64, y: u64) -> u64
@@ -754,9 +754,9 @@ wit_out="$(cd "$ROOT" && "$AL_BIN" verify --auto "$TMP/witness_bad.al" 2>&1 || t
 if printf '%s' "$wit_out" | grep -q "verify-witness:" \
     && out_p24="$(cd "$ROOT" && "$AL_BIN" test --doc --auto "$ROOT/compiler/tests/t_witnesses_builders_keypaths.al" 2>&1)" \
     && printf '%s' "$out_p24" | grep -q "al test: 5/5"; then
-    ok "22. Phase 24 (verify-witness, @resultBuilder, al test --doc, KeyPaths, threadlocal, @dynamic*) passes live!"
+    ok "22. (verify-witness, @resultBuilder, al test --doc, KeyPaths, threadlocal, @dynamic*) passes"
 else
-    fail "22. Phase 24 failed: wit=$wit_out sh37=$out_p24"
+    fail "22. failed: wit=$wit_out sh37=$out_p24"
 fi
 }
 
@@ -764,15 +764,15 @@ run_test_23() {
     local TMP="$BASE_TMP/t_23"
     local RES_FILE="$BASE_TMP/res_23.txt"
     mkdir -p "$TMP"
-# 23. Phase 25: procedural macro fun, --target metal-air (AIR 2.6), 600-element Span literal, Beat-CompCert CLI
+# 23. procedural macro fun, --target metal-air (AIR 2.6), 600-element Span literal, Certified TV CLI
 if out_p25="$(cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/tests/t_proc_macros_metal_air.al" 2>&1)" \
     && printf '%s' "$out_p25" | grep -q "al test: 2/2" \
     && (cd "$ROOT" && "$AL_BIN" emit-llvm --target metal-air "$ROOT/compiler/tests/t_proc_macros_metal_air.al" -o "$TMP/air.ll" >/dev/null 2>&1) \
     && grep -q 'air64-apple-macosx14.0.0' "$TMP/air.ll" \
     && grep -q '!air.version' "$TMP/air.ll"; then
-    ok "23. Phase 25 (proc macro fun, --target metal-air AIR 2.6, 600-elem Span literal) passes live!"
+    ok "23. (proc macro fun, --target metal-air AIR 2.6, 600-elem Span literal) passes"
 else
-    fail "23. Phase 25 failed: sh38=$out_p25"
+    fail "23. failed: sh38=$out_p25"
 fi
 }
 
@@ -780,7 +780,7 @@ run_test_24() {
     local TMP="$BASE_TMP/t_24"
     local RES_FILE="$BASE_TMP/res_24.txt"
     mkdir -p "$TMP"
-# 24. Phase 26: by-ref inout Span<T> reassignment (--check-leaks), al build --shared (ctypes CDLL), Math.fma64
+# 24. by-ref inout Span<T> reassignment (--check-leaks), al build --shared (ctypes CDLL), Math.fma64
 cat > "$TMP/p26_shared.al" <<'AL'
 proven mod p26_shared
 use al.std.intrinsics.simd
@@ -796,9 +796,9 @@ if out_p26="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$ROOT/compiler/
     && [[ "$out_cdll" == "42" ]] \
     && (cd "$ROOT" && "$AL_BIN" emit-llvm -O2 --auto "$TMP/p26_shared.al" -o "$TMP/p26_fma.ll" >/dev/null 2>&1) \
     && grep -q '@llvm.fma.f64' "$TMP/p26_fma.ll"; then
-    ok "24. Phase 26 (by-ref inout Span --check-leaks, al build --shared CDLL=42, @llvm.fma.f64) passes live!"
+    ok "24. (by-ref inout Span --check-leaks, al build --shared CDLL=42, @llvm.fma.f64) passes"
 else
-    fail "24. Phase 26 failed: sh39=$out_p26 cdll=${out_cdll:-}"
+    fail "24. failed: sh39=$out_p26 cdll=${out_cdll:-}"
 fi
 }
 
@@ -806,7 +806,7 @@ run_test_25() {
     local TMP="$BASE_TMP/t_25"
     local RES_FILE="$BASE_TMP/res_25.txt"
     mkdir -p "$TMP"
-# 25. Phase 27: *T typed-pointer sugar (.rawPtr, *p, (p as *u8)[i]) + ISO C11 emit-c -Wall -Wextra -Werror
+# 25. *T typed-pointer sugar (.rawPtr, *p, (p as *u8)[i]) + ISO C11 emit-c -Wall -Wextra -Werror
 cat > "$TMP/p27_ptr.al" <<'AL'
 mod p27_ptr
 pub fun sumViaPtr(_ s: Span<u8>) -> u64 {
@@ -831,9 +831,9 @@ if out_p27="$(cd "$ROOT" && "$AL_BIN" test --auto "$TMP/p27_ptr.al" 2>&1)" \
     && printf '%s' "$out_p27" | grep -q "al test: 1/1" \
     && (cd "$ROOT" && "$AL_BIN" emit-c "$TMP/p27_ptr.al" -o "$TMP/p27_ptr.c" >/dev/null 2>&1) \
     && cc -std=c11 -Wall -Wextra -Werror -c "$TMP/p27_ptr.c" -o "$TMP/p27_ptr.o" >/dev/null 2>&1; then
-    ok "25. Phase 27 (*T typed-pointer sugar + emit-c -std=c11 -Wall -Wextra -Werror) passes live!"
+    ok "25. (*T typed-pointer sugar + emit-c -std=c11 -Wall -Wextra -Werror) passes"
 else
-    fail "25. Phase 27 failed: test=$out_p27"
+    fail "25. failed: test=$out_p27"
 fi
 }
 
@@ -841,7 +841,7 @@ run_test_26() {
     local TMP="$BASE_TMP/t_26"
     local RES_FILE="$BASE_TMP/res_26_local.txt"
     mkdir -p "$TMP"
-# 26. Phase 28A: *p as u64 prefix precedence + Executable Docs (al doc --verify std/, .md doctest, --sync/--sync-check)
+# 26. *p as u64 prefix precedence + Executable Docs (al doc --verify std/, .md doctest, --sync/--sync-check)
 cat > "$TMP/p28_prec.al" <<'AL'
 mod p28_prec
 pub fun firstByte(_ s: Span<u8>) -> u64 {
@@ -891,9 +891,9 @@ if out_p28p="$(cd "$ROOT" && "$AL_BIN" test --auto "$TMP/p28_prec.al" 2>&1)" \
     && (cd "$TMP" && "$AL_BIN" doc --sync-check p28_doc.md >/dev/null 2>&1) \
     && grep -q "let doubled: u64" "$TMP/p28_doc.md" \
     && (cd "$TMP" && "$AL_BIN" doc --verify p28_doc.md >/dev/null 2>&1); then
-    ok "26. Phase 28A (*p as u64, al doc --sync/--sync-check/--verify .md & 100% std/ GREEN) passes live!"
+    ok "26. (*p as u64, al doc --sync/--sync-check/--verify .md & 100% std/ GREEN) passes"
 else
-    fail "26. Phase 28A failed: prec=$out_p28p rc_bad_doc=$rc_bad_doc"
+    fail "26. failed: prec=$out_p28p rc_bad_doc=$rc_bad_doc"
 fi
 }
 
@@ -901,7 +901,7 @@ run_test_27() {
     local TMP="$BASE_TMP/t_27"
     local RES_FILE="$BASE_TMP/res_27.txt"
     mkdir -p "$TMP"
-# 27. Phase 28B: @export("C"), --check-ffi-preconditions, al bindgen (--c-header + --python), --fp-mode=ftz & audit --boundaries
+# 27. @export("C"), --check-ffi-preconditions, al bindgen (--c-header + --python), --fp-mode=ftz & audit --boundaries
 cat > "$TMP/p28b_client.c" <<'C11'
 #include <stdio.h>
 #include "sh40.h"
@@ -923,9 +923,9 @@ if out_p28b="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH40" 2>&1)" \
     && [[ "$out_py" == "OK" ]] \
     && out_bnd="$(cd "$ROOT" && "$AL_BIN" audit --boundaries --json "$SH40" 2>&1)" \
     && printf '%s' "$out_bnd" | grep -q '"schema":"al-trust-boundary-v1"'; then
-    ok "27. Phase 28B (@export + --check-ffi-preconditions + bindgen C11/Python + --fp-mode=ftz + audit --boundaries) passes live!"
+    ok "27. (@export + --check-ffi-preconditions + bindgen C11/Python + --fp-mode=ftz + audit --boundaries) passes"
 else
-    fail "27. Phase 28B failed: sh40=$out_p28b py=${out_py:-}"
+    fail "27. failed: sh40=$out_p28b py=${out_py:-}"
 fi
 }
 
@@ -933,7 +933,7 @@ run_test_28() {
     local TMP="$BASE_TMP/t_28"
     local RES_FILE="$BASE_TMP/res_28.txt"
     mkdir -p "$TMP"
-# 28. Phase 29: Span<T> struct fields (&h.buf inout grow, --check-leaks) & hardware NEON sdot/udot
+# 28. Span<T> struct fields (&h.buf inout grow, --check-leaks) & hardware NEON sdot/udot
 SH41="$ROOT/compiler/tests/t_span_fields_neon_dot.al"
 cat > "$TMP/p29_sdot.al" <<'AL'
 mod p29_sdot
@@ -966,9 +966,9 @@ if out_p29="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$SH41" 2>&1)" \
     && printf '%s' "$out_p29" | grep -q "al test: 2/2" \
     && printf '%s' "$out_p29" | grep -q "0 unfreed arenas" \
     && [[ "$p29_arm_ok" -eq 1 ]]; then
-    ok "28. Phase 29 (Span<T> struct fields --check-leaks + ARM64 NEON sdot/udot) passes live!"
+    ok "28. (Span<T> struct fields --check-leaks + ARM64 NEON sdot/udot) passes"
 else
-    fail "28. Phase 29 failed: sh41=$out_p29 arm_ok=$p29_arm_ok"
+    fail "28. failed: sh41=$out_p29 arm_ok=$p29_arm_ok"
 fi
 }
 
@@ -976,16 +976,16 @@ run_test_29() {
     local TMP="$BASE_TMP/t_29"
     local RES_FILE="$BASE_TMP/res_29.txt"
     mkdir -p "$TMP"
-# 29. Phase 30: Blood-parity DiffGraph bounds elim, al.toml caps, profile, map/show/guide/--self-profile & test --seed
+# 29. DiffGraph bounds elim, al.toml caps, profile, map/show/guide/--self-profile & test --seed
 SH42="$ROOT/compiler/tests/t_diffgraph_pbt_profile.al"
 if out_p30="$(cd "$ROOT" && "$AL_BIN" test --seed 2026 --auto "$SH42" 2>&1)" \
     && printf '%s' "$out_p30" | grep -q "al test:" \
     && printf '%s' "$out_p30" | grep -qi "seed.*2026" \
     && out_p30_prof="$(cd "$ROOT" && "$AL_BIN" profile --prove "$ROOT/fixtures/verify/pco/19_bsearch_diff_graph.al" 2>&1)" \
     && printf '%s' "$out_p30_prof" | grep -qi "100%\|remaining=0\|0 checked"; then
-    ok "29. Phase 30 (DiffGraph 0-trap bsearch, al profile --prove, map/show/guide, test --seed) passes live!"
+    ok "29. (DiffGraph 0-trap bsearch, al profile --prove, map/show/guide, test --seed) passes"
 else
-    fail "29. Phase 30 failed: sh42=$out_p30 prof=${out_p30_prof:-}"
+    fail "29. failed: sh42=$out_p30 prof=${out_p30_prof:-}"
 fi
 }
 
@@ -993,15 +993,15 @@ run_test_30() {
     local TMP="$BASE_TMP/t_30"
     local RES_FILE="$BASE_TMP/res_30.txt"
     mkdir -p "$TMP"
-# 30. Phase 31: Beyond-bSOTA 7-field (Octagon Shar 0-trap, 2ms Pre-dlopen seal, binary cap audit, --asm --json, context, --shrink-witness, hardware tbl+movemask64+PMULL JSON)
+# 30. (Octagon Shar 0-trap, 2ms Pre-dlopen seal, binary cap audit, --asm --json, context, --shrink-witness, hardware tbl+movemask64+PMULL JSON)
 SH43="$ROOT/compiler/tests/t_octagon_simd_merkle_seal.al"
 if out_p31="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH43" 2>&1)" \
     && printf '%s' "$out_p31" | grep -q "al test:" \
     && (cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/std/text/json_simd.al" >/dev/null 2>&1) \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$ROOT/std/text/json_simd.al" >/dev/null 2>&1); then
-    ok "30. Phase 31 (Octagon, 2ms Merkle seal, binary cap audit, context, --shrink-witness, NEON tbl+PMULL JSON) passes live!"
+    ok "30. (Octagon, 2ms Merkle seal, binary cap audit, context, --shrink-witness, NEON tbl+PMULL JSON) passes"
 else
-    fail "30. Phase 31 failed: sh43=$out_p31"
+    fail "30. failed: sh43=$out_p31"
 fi
 }
 
@@ -1009,7 +1009,7 @@ run_test_31() {
     local TMP="$BASE_TMP/t_31"
     local RES_FILE="$BASE_TMP/res_31.txt"
     mkdir -p "$TMP"
-# 31. Phase 32: Unified @derive/@ignored/@propertyWrapper/#macro/#assert(reflect.*), al expand, fail-closed unknown @attr & effects io.* caps
+# 31. Unified @derive/@ignored/@propertyWrapper/#macro/#assert(reflect.*), al expand, fail-closed unknown @attr & effects io.* caps
 SH44="$ROOT/compiler/tests/t_unified_attributes_macros.al"
 cat > "$TMP/p32_bad_attr.al" <<'AL'
 mod p32_bad_attr
@@ -1058,9 +1058,9 @@ if out_p32="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH44" 2>&1)" \
     && out_exp32="$(cd "$ROOT" && "$AL_BIN" expand "$SH44" 2>&1)" \
     && printf '%s' "$out_exp32" | grep -q "al expand:" \
     && [[ "$rc_attr" -ne 0 && "$rc_asrt" -ne 0 && "$rc_cdeny" -ne 0 && "$rc_callow" -eq 0 ]]; then
-    ok "31. Phase 32 (unified @derive/@propertyWrapper/#macro/#assert, al expand, @dervie & io.net cap deny/allow) passes live!"
+    ok "31. (unified @derive/@propertyWrapper/#macro/#assert, al expand, @dervie & io.net cap deny/allow) passes"
 else
-    fail "31. Phase 32 failed: sh44=$out_p32 rc_attr=$rc_attr rc_asrt=$rc_asrt rc_cdeny=$rc_cdeny rc_callow=$rc_callow"
+    fail "31. failed: sh44=$out_p32 rc_attr=$rc_attr rc_asrt=$rc_asrt rc_cdeny=$rc_cdeny rc_callow=$rc_callow"
 fi
 }
 
@@ -1068,7 +1068,7 @@ run_test_32() {
     local TMP="$BASE_TMP/t_32"
     local RES_FILE="$BASE_TMP/res_32.txt"
     mkdir -p "$TMP"
-# 32. Phase 33: Transitive effects io.* enforcement, compile-time @budget(maxTraps, maxHeapAllocs) & proven mod std/intrinsics/simd.al
+# 32. Transitive effects io.* enforcement, compile-time @budget(maxTraps, maxHeapAllocs) & proven mod std/intrinsics/simd.al
 SH45="$ROOT/compiler/tests/t_transitive_caps_budget.al"
 rc_p33_io=0
 (cd "$ROOT" && "$AL_BIN" verify --auto "$ROOT/fixtures/verify/reject/146_effect_io_net_transitive_undeclared.al" >/dev/null 2>&1) || rc_p33_io=$?
@@ -1081,9 +1081,9 @@ if out_p33="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH45" 2>&1)" \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH45" >/dev/null 2>&1) \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$ROOT/std/intrinsics/simd.al" >/dev/null 2>&1) \
     && [[ "$rc_p33_io" -ne 0 && "$rc_p33_heap" -ne 0 && "$rc_p33_trap" -ne 0 ]]; then
-    ok "32. Phase 33 (transitive effects io.*, compile-time @budget heap/traps, proven std/intrinsics/simd.al) passes live!"
+    ok "32. (transitive effects io.*, compile-time @budget heap/traps, proven std/intrinsics/simd.al) passes"
 else
-    fail "32. Phase 33 failed: sh45=$out_p33 rc_io=$rc_p33_io rc_heap=$rc_p33_heap rc_trap=$rc_p33_trap"
+    fail "32. failed: sh45=$out_p33 rc_io=$rc_p33_io rc_heap=$rc_p33_heap rc_trap=$rc_p33_trap"
 fi
 }
 
@@ -1091,7 +1091,7 @@ run_test_33() {
     local TMP="$BASE_TMP/t_33"
     local RES_FILE="$BASE_TMP/res_33.txt"
     mkdir -p "$TMP"
-# 33. Phase 34: raw-string #"..."# formatter preservation, extended reflect.*, Box<T>/ObjectPool<T> --check-leaks & @budget(Span(capacity:))
+# 33. raw-string #"..."# formatter preservation, extended reflect.*, Box<T>/ObjectPool<T> --check-leaks & @budget(Span(capacity:))
 SH46="$ROOT/compiler/tests/t_raw_strings_reflect_objects.al"
 cp "$SH46" "$TMP/sh46_fmt.al"
 rc_p34_cap=0
@@ -1105,9 +1105,9 @@ if out_p34="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$SH46" 2>&1)" \
     && (cd "$ROOT" && "$AL_BIN" format -i "$TMP/sh46_fmt.al" >/dev/null 2>&1) \
     && grep -Fq '#"{"a":1,"b":2,"c":[3,4]}"#' "$TMP/sh46_fmt.al" \
     && [[ "$rc_p34_cap" -ne 0 && "$rc_p34_ref" -ne 0 ]]; then
-    ok "33. Phase 34 (raw-string #\"...\"# format, extended reflect.*, Box/ObjectPool --check-leaks, @budget capacity) passes live!"
+    ok "33. (raw-string #\"...\"# format, extended reflect.*, Box/ObjectPool --check-leaks, @budget capacity) passes"
 else
-    fail "33. Phase 34 failed: sh46=$out_p34 rc_cap=$rc_p34_cap rc_ref=$rc_p34_ref"
+    fail "33. failed: sh46=$out_p34 rc_cap=$rc_p34_cap rc_ref=$rc_p34_ref"
 fi
 }
 
@@ -1115,7 +1115,7 @@ run_test_34() {
     local TMP="$BASE_TMP/t_34"
     local RES_FILE="$BASE_TMP/res_34.txt"
     mkdir -p "$TMP"
-# 34. Phase 36: cross-module effects io.*, cross-module reflect.*, Shared<T> (--check-leaks), capture-list closures, value-pos switch/do & any Protocol
+# 34. cross-module effects io.*, cross-module reflect.*, Shared<T> (--check-leaks), capture-list closures, value-pos switch/do & any Protocol
 SH47="$ROOT/compiler/tests/t_cross_mod_caps_closures_any.al"
 rc_p36_io=0
 (cd "$ROOT" && "$AL_BIN" verify --auto "$ROOT/fixtures/verify/reject/151_cross_module_io_undeclared.al" >/dev/null 2>&1) || rc_p36_io=$?
@@ -1126,9 +1126,9 @@ if out_p36="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$SH47" 2>&1)" \
     && printf '%s' "$out_p36" | grep -q "0 unfreed arenas" \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH47" >/dev/null 2>&1) \
     && [[ "$rc_p36_io" -ne 0 && "$rc_p36_ref" -ne 0 ]]; then
-    ok "34. Phase 36 (cross-mod effects io.* & reflect.*, Shared<T>, capture closures, value-pos switch/do, any Protocol) passes live!"
+    ok "34. (cross-mod effects io.* & reflect.*, Shared<T>, capture closures, value-pos switch/do, any Protocol) passes"
 else
-    fail "34. Phase 36 failed: sh47=$out_p36 rc_io=$rc_p36_io rc_ref=$rc_p36_ref"
+    fail "34. failed: sh47=$out_p36 rc_io=$rc_p36_io rc_ref=$rc_p36_ref"
 fi
 }
 
@@ -1136,7 +1136,7 @@ run_test_35() {
     local TMP="$BASE_TMP/t_35"
     local RES_FILE="$BASE_TMP/res_35.txt"
     mkdir -p "$TMP"
-# 35. Phase 37: Tier-2 reflect.{fields,cases} in #macro, cross-mod any Protocol, SpanOps combinators, effects div fix & 3-hop CrossCaps
+# 35. Tier-2 reflect.{fields,cases} in #macro, cross-mod any Protocol, SpanOps combinators, effects div fix & 3-hop CrossCaps
 SH48="$ROOT/compiler/tests/t_comptime_reflect_macros_xmod_any.al"
 rc_p37_hop=0
 (cd "$ROOT" && "$AL_BIN" verify --auto "$ROOT/fixtures/verify/reject/153_cross_module_multihop_io.al" >/dev/null 2>&1) || rc_p37_hop=$?
@@ -1145,9 +1145,9 @@ if out_p37="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH48" 2>&1)" \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH48" >/dev/null 2>&1) \
     && (cd "$ROOT" && "$AL_BIN" doc --verify "$ROOT/std/core/functional.al" >/dev/null 2>&1) \
     && [[ "$rc_p37_hop" -ne 0 ]]; then
-    ok "35. Phase 37 (Tier-2 reflect.{fields,cases} #macro, cross-mod any Protocol, SpanOps, effects div fix, 3-hop CrossCaps) passes live!"
+    ok "35. (Tier-2 reflect.{fields,cases} #macro, cross-mod any Protocol, SpanOps, effects div fix, 3-hop CrossCaps) passes"
 else
-    fail "35. Phase 37 failed: sh48=$out_p37 rc_hop=$rc_p37_hop"
+    fail "35. failed: sh48=$out_p37 rc_hop=$rc_p37_hop"
 fi
 }
 
@@ -1155,11 +1155,11 @@ run_test_36() {
     local TMP="$BASE_TMP/t_36"
     local RES_FILE="$BASE_TMP/res_36.txt"
     mkdir -p "$TMP"
-# 36. Phase 38 (n11): Differential -O0 vs -O3 optimizer soundness suite (captures(none) DSE, preserve_mostcc trap, slice/alias parity)
+# 36. Differential -O0 vs -O3 optimizer soundness suite (captures(none) DSE, preserve_mostcc trap, slice/alias parity)
 if bash "$ROOT/scripts/test_opt_diff.sh" "$AL_BIN" >/dev/null 2>&1; then
-    ok "36. Phase 38 (-O0 vs -O3 differential soundness: captures(none), preserve_mostcc trap, slice/alias parity) passes live!"
+    ok "36. (-O0 vs -O3 differential soundness: captures(none), preserve_mostcc trap, slice/alias parity) passes"
 else
-    fail "36. Phase 38 (-O0 vs -O3 differential soundness) failed!"
+    fail "36. (-O0 vs -O3 differential soundness) failed!"
 fi
 }
 
@@ -1167,7 +1167,7 @@ run_test_37() {
     local TMP="$BASE_TMP/t_37"
     local RES_FILE="$BASE_TMP/res_37.txt"
     mkdir -p "$TMP"
-# 37. Phase 39: narrow-int subscripts (u8/u16), inline closures in SpanOps, HeapBuf__alloc_obj Span<any Protocol>, protocol-auto Equatable/Hashable (Range/ClosedRange) & inout Span noalias+SSA hoist
+# 37. narrow-int subscripts (u8/u16), inline closures in SpanOps, HeapBuf__alloc_obj Span<any Protocol>, protocol-auto Equatable/Hashable (Range/ClosedRange) & inout Span noalias+SSA hoist
 SH49="$ROOT/compiler/tests/t_subscripts_inline_closures_span_any.al"
 if out_p39="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$SH49" 2>&1)" \
     && printf '%s' "$out_p39" | grep -q "al test: 1/1" \
@@ -1175,9 +1175,9 @@ if out_p39="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$SH49" 2>&1)" \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH49" >/dev/null 2>&1) \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$ROOT/std/core/range.al" >/dev/null 2>&1) \
     && (cd "$ROOT" && "$AL_BIN" doc --verify "$ROOT/std/core/range.al" >/dev/null 2>&1); then
-    ok "37. Phase 39 (u8/u16 subscripts, inline closures in SpanOps, Span<any Protocol> heap, auto Equatable/Hashable Range, inout Span hoist) passes live!"
+    ok "37. (u8/u16 subscripts, inline closures in SpanOps, Span<any Protocol> heap, auto Equatable/Hashable Range, inout Span hoist) passes"
 else
-    fail "37. Phase 39 failed: sh49=$out_p39"
+    fail "37. failed: sh49=$out_p39"
 fi
 }
 
@@ -1185,15 +1185,15 @@ run_test_38() {
     local TMP="$BASE_TMP/t_38"
     local RES_FILE="$BASE_TMP/res_38.txt"
     mkdir -p "$TMP"
-# 38. Phase 40: protocol auto-synthesized CaseIterable, RawRepresentable, OptionSet (zero @derive!) + LlvmTy/LlvmOp computed properties + reflect.fieldCount excluding computed vars
+# 38. protocol auto-synthesized CaseIterable, RawRepresentable, OptionSet (zero @derive!) + LlvmTy/LlvmOp computed properties + reflect.fieldCount excluding computed vars
 SH50="$ROOT/compiler/tests/t_protocol_synthesis_and_props.al"
 if out_p40="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH50" 2>&1)" \
     && printf '%s' "$out_p40" | grep -q "al test: 1/1" \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH50" >/dev/null 2>&1) \
     && (cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/emit/llvm_ir_ty.al" >/dev/null 2>&1); then
-    ok "38. Phase 40 (zero-@derive CaseIterable/RawRepresentable/OptionSet/Equatable/Hashable + LlvmTy/LlvmOp computed props) passes live!"
+    ok "38. (zero-@derive CaseIterable/RawRepresentable/OptionSet/Equatable/Hashable + LlvmTy/LlvmOp computed props) passes"
 else
-    fail "38. Phase 40 failed: sh50=$out_p40"
+    fail "38. failed: sh50=$out_p40"
 fi
 }
 
@@ -1201,16 +1201,16 @@ run_test_39() {
     local TMP="$BASE_TMP/t_39"
     local RES_FILE="$BASE_TMP/res_39.txt"
     mkdir -p "$TMP"
-# 39. Phase 41: Self.<static> chains, cross-module binary & call-arg dot-shorthand, nominal IR ==/!=, comment-safe OptionSet, chained struct computed props & ZERO legacy value/enum @derive in std/
+# 39. Self.<static> chains, cross-module binary & call-arg dot-shorthand, nominal IR ==/!=, comment-safe OptionSet, chained struct computed props & ZERO legacy value/enum @derive in std/
 SH51="$ROOT/compiler/tests/t_self_dot_chains_and_ir_eq.al"
 legacy_std="$(grep -rnE '@derive\((Equatable|Hashable|OptionSet|CaseIterable|RawRepresentable)' "$ROOT/std" || true)"
 if out_p41="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH51" 2>&1)" \
     && printf '%s' "$out_p41" | grep -q "al test: 1/1" \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH51" >/dev/null 2>&1) \
     && [[ -z "$legacy_std" ]]; then
-    ok "39. Phase 41 (Self chains, cross-mod dot-shorthand, nominal IR ==/!=, comment-safe OptionSet, 0 legacy @derive in std/) passes live!"
+    ok "39. (Self chains, cross-mod dot-shorthand, nominal IR ==/!=, comment-safe OptionSet, 0 legacy @derive in std/) passes"
 else
-    fail "39. Phase 41 failed: sh51=$out_p41 legacy_std=$legacy_std"
+    fail "39. failed: sh51=$out_p41 legacy_std=$legacy_std"
 fi
 }
 
@@ -1218,7 +1218,7 @@ run_test_40() {
     local TMP="$BASE_TMP/t_40"
     local RES_FILE="$BASE_TMP/res_40.txt"
     mkdir -p "$TMP"
-# 40. Phase 42: Opportunistic inferred Equatable (branchless POD xor/or IR), Hashable, Identifiable, Sendable, manual override precedence, CT-6 secret firewall & AlStyleLinter redundant_protocol_derive (code 18)
+# 40. Opportunistic inferred Equatable (branchless POD xor/or IR), Hashable, Identifiable, Sendable, manual override precedence, CT-6 secret firewall & AlStyleLinter redundant_protocol_derive (code 18)
 SH52="$ROOT/compiler/tests/t_opportunistic_conformances.al"
 cat > "$TMP/ct6_secret_eq.al" <<'AL'
 mod ct6_secret_eq
@@ -1238,9 +1238,9 @@ if out_p42="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH52" 2>&1)" \
     && ! (cd "$ROOT" && "$AL_BIN" build --auto "$TMP/ct6_secret_eq.al" -o "$TMP/ct6_secret_eq.bin" >/dev/null 2>&1) \
     && (cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/verify/reflect_traits.al" >/dev/null 2>&1) \
     && (cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/lint/style_linter.al" >/dev/null 2>&1); then
-    ok "40. Phase 42 (opportunistic Equatable branchless POD IR, Hashable, Identifiable, Sendable, manual overrides, CT-6 firewall, style rule 18) passes live!"
+    ok "40. (opportunistic Equatable branchless POD IR, Hashable, Identifiable, Sendable, manual overrides, CT-6 firewall, style rule 18) passes"
 else
-    fail "40. Phase 42 failed: sh52=$out_p42"
+    fail "40. failed: sh52=$out_p42"
 fi
 }
 
@@ -1248,7 +1248,7 @@ run_test_41() {
     local TMP="$BASE_TMP/t_41"
     local RES_FILE="$BASE_TMP/res_41.txt"
     mkdir -p "$TMP"
-# 41. Phase 43: Real concurrency Sendable verification (opportunistic + : Sendable + ~Sendable), macro-only @derive(Codable, Observable) enforced by compiler & al lint rule 128, and ZERO legacy protocol @derive across repo!
+# 41. Real concurrency Sendable verification (opportunistic + : Sendable + ~Sendable), macro-only @derive(Codable, Observable) enforced by compiler & al lint rule 128, and ZERO legacy protocol @derive across repo!
 SH53="$ROOT/compiler/tests/t_sendable_and_macro_derive.al"
 cat > "$TMP/legacy_eq.al" <<'AL'
 mod legacy_eq
@@ -1264,9 +1264,9 @@ if out_p43="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH53" 2>&1)" \
     && ! (cd "$ROOT" && "$AL_BIN" lint "$TMP/legacy_eq.al" >/dev/null 2>&1) \
     && ! (cd "$ROOT" && "$AL_BIN" verify --auto "$TMP/legacy_eq.al" >/dev/null 2>&1) \
     && [[ -z "$legacy_hits" ]]; then
-    ok "41. Phase 43 (concurrency Sendable/~Sendable verifier, macro-only @derive, al lint rule 128 & 0 legacy @derive repo-wide) passes live!"
+    ok "41. (concurrency Sendable/~Sendable verifier, macro-only @derive, al lint rule 128 & 0 legacy @derive repo-wide) passes"
 else
-    fail "41. Phase 43 failed: sh53=$out_p43 legacy_hits=$legacy_hits"
+    fail "41. failed: sh53=$out_p43 legacy_hits=$legacy_hits"
 fi
 }
 
@@ -1274,7 +1274,7 @@ run_test_42() {
     local TMP="$BASE_TMP/t_42"
     local RES_FILE="$BASE_TMP/res_42.txt"
     mkdir -p "$TMP"
-# 42. Phase 44: Recursive nested POD branchless Eq/Hash, explicit : Equatable POD 0-call branchless fast path, recursive Sendable & legacy cpu_blur u64 wrapper removal
+# 42. Recursive nested POD branchless Eq/Hash, explicit : Equatable POD 0-call branchless fast path, recursive Sendable & legacy cpu_blur u64 wrapper removal
 SH54="$ROOT/compiler/tests/t_nested_pod_branchless_eq_hash.al"
 if out_p44="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH54" 2>&1)" \
     && printf '%s' "$out_p44" | grep -q "al test: 2/2" \
@@ -1286,9 +1286,9 @@ if out_p44="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH54" 2>&1)" \
     && ! printf '%s' "$ir_nested" | grep -q "call " \
     && printf '%s' "$ir_explicit" | grep -q "xor i64" \
     && ! printf '%s' "$ir_explicit" | grep -q "call "; then
-    ok "42. Phase 44 (nested POD + explicit : Equatable 0-call branchless xor/or IR, recursive Sendable & cpu_blur cleanup) passes live!"
+    ok "42. (nested POD + explicit : Equatable 0-call branchless xor/or IR, recursive Sendable & cpu_blur cleanup) passes"
 else
-    fail "42. Phase 44 failed: sh54=$out_p44"
+    fail "42. failed: sh54=$out_p44"
 fi
 }
 
@@ -1296,16 +1296,16 @@ run_test_43() {
     local TMP="$BASE_TMP/t_43"
     local RES_FILE="$BASE_TMP/res_43.txt"
     mkdir -p "$TMP"
-# 43. Phase 45: Actor Sendable isolation boundary verification, parser rejection of retired : mut T / : move T & ZERO ': mut ' repo-wide!
+# 43. Actor Sendable isolation boundary verification, parser rejection of retired : mut T / : move T & ZERO ': mut ' repo-wide!
 SH55="$ROOT/compiler/tests/t_actor_sendable_isolation.al"
 legacy_mut="$(grep -rnE --exclude='t_actor_sendable_isolation.al' ': (mut|move) ' "$ROOT/std" "$ROOT/compiler" "$ROOT/examples" "$ROOT/docs/snippets" "$ROOT/al_tests" | grep -vE ':[0-9]+:[[:space:]]*//' || true)"
 if out_p45="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH55" 2>&1)" \
     && printf '%s' "$out_p45" | grep -q "al test: 2/2" \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH55" >/dev/null 2>&1) \
     && [[ -z "$legacy_mut" ]]; then
-    ok "43. Phase 45 (actor Sendable isolation, parser rejects : mut/: move & 0 legacy ': mut' repo-wide) passes live!"
+    ok "43. (actor Sendable isolation, parser rejects : mut/: move & 0 legacy ': mut' repo-wide) passes"
 else
-    fail "43. Phase 45 failed: sh55=$out_p45 legacy_mut=$legacy_mut"
+    fail "43. failed: sh55=$out_p45 legacy_mut=$legacy_mut"
 fi
 }
 
@@ -1313,7 +1313,7 @@ run_test_44() {
     local TMP="$BASE_TMP/t_44"
     local RES_FILE="$BASE_TMP/res_44.txt"
     mkdir -p "$TMP"
-# 44. Phase 46: Adversarial Audit Fortress — nested manual Eq/Hash override precedence, CaseIterable comment safety, recursive reflect.*, TaskGroup inner shadow (no FP), no-space :Equatable/:CaseIterable, exact Observable lint & linear struct Identifiable firewall
+# 44. Adversarial Audit Fortress — nested manual Eq/Hash override precedence, CaseIterable comment safety, recursive reflect.*, TaskGroup inner shadow (no FP), no-space :Equatable/:CaseIterable, exact Observable lint & linear struct Identifiable firewall
 SH56="$ROOT/compiler/tests/t_soundness_regressions_round1.al"
 cat > "$TMP/lin_id.al" <<'AL'
 mod lin_id
@@ -1327,9 +1327,9 @@ if out_p46="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH56" 2>&1)" \
     && printf '%s' "$out_p46" | grep -q "al test: 3/3" \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH56" >/dev/null 2>&1) \
     && ! (cd "$ROOT" && "$AL_BIN" build --auto "$TMP/lin_id.al" -o "$TMP/lin_id.bin" >/dev/null 2>&1); then
-    ok "44. Phase 46 (adversarial fortress: nested manual Eq/Hash, CaseIterable comment safety, recursive reflect.*, no FP shadow, linear id firewall) passes live!"
+    ok "44. (adversarial fortress: nested manual Eq/Hash, CaseIterable comment safety, recursive reflect.*, no FP shadow, linear id firewall) passes"
 else
-    fail "44. Phase 46 failed: sh56=$out_p46"
+    fail "44. failed: sh56=$out_p46"
 fi
 }
 
@@ -1337,14 +1337,14 @@ run_test_45() {
     local TMP="$BASE_TMP/t_45"
     local RES_FILE="$BASE_TMP/res_45.txt"
     mkdir -p "$TMP"
-# 45. Phase 47: Round-2 Deep Adversarial Fortress — declaration-order transitive POD invalidation, nested struct opportunistic .id(), block-comment & explicit raw-value AttrSynth, single-line ReflectTraits & 11 new second-order negative fixtures (173..183)
+# 45. Round-2 Deep Adversarial Fortress — declaration-order transitive POD invalidation, nested struct opportunistic .id(), block-comment & explicit raw-value AttrSynth, single-line ReflectTraits & 11 new second-order negative fixtures (173..183)
 SH57="$ROOT/compiler/tests/t_soundness_regressions_round2.al"
 if out_p47="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH57" 2>&1)" \
     && printf '%s' "$out_p47" | grep -q "al test: 3/3" \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH57" >/dev/null 2>&1); then
-    ok "45. Phase 47 (Round-2 fortress: decl-order POD clear, nested .id(), block-comment & explicit raw values, single-line reflect.*) passes live!"
+    ok "45. (Round-2 fortress: decl-order POD clear, nested .id(), block-comment & explicit raw values, single-line reflect.*) passes"
 else
-    fail "45. Phase 47 failed: sh57=$out_p47"
+    fail "45. failed: sh57=$out_p47"
 fi
 }
 
@@ -1352,7 +1352,7 @@ run_test_46() {
     local TMP="$BASE_TMP/t_46"
     local RES_FILE="$BASE_TMP/res_46.txt"
     mkdir -p "$TMP"
-# 46. Phase 48: Swift-idiomatic CaseIterable (allCases + for-in) & RawRepresentable (var rawValue + fail-closed init?(rawValue:)), Beyond-SOTA OptionSet & SetAlgebra (BitSet256 + Set<T>) & ZERO legacy caseCount()/caseAt()/fromRawValue()!
+# 46. Swift-idiomatic CaseIterable (allCases + for-in) & RawRepresentable (var rawValue + fail-closed init?(rawValue:)), OptionSet & SetAlgebra (BitSet256 + Set<T>) & ZERO legacy caseCount()/caseAt()/fromRawValue()!
 SH58="$ROOT/compiler/tests/t_caseiterable_rawrep_setalgebra.al"
 legacy_proto_api="$(grep -rnE '\.(caseCount|caseAt|fromRawValue)\(' "$ROOT/std" "$ROOT/compiler/tests" "$ROOT/examples" "$ROOT/docs/snippets" | grep -v 'reflect\.caseCount(' || true)"
 if out_p48="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH58" 2>&1)" \
@@ -1362,9 +1362,9 @@ if out_p48="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH58" 2>&1)" \
     && (cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/std/collections/bitset.al" >/dev/null 2>&1) \
     && (cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/std/collections/set.al" >/dev/null 2>&1) \
     && [[ -z "$legacy_proto_api" ]]; then
-    ok "46. Phase 48 (Swift CaseIterable/RawRepresentable + Beyond-SOTA OptionSet/SetAlgebra + 0 legacy caseCount/fromRawValue) passes live!"
+    ok "46. (Swift CaseIterable/RawRepresentable + OptionSet/SetAlgebra + 0 legacy caseCount/fromRawValue) passes"
 else
-    fail "46. Phase 48 failed: sh58=$out_p48 legacy_proto_api=$legacy_proto_api"
+    fail "46. failed: sh58=$out_p48 legacy_proto_api=$legacy_proto_api"
 fi
 }
 
@@ -1372,7 +1372,7 @@ run_test_47() {
     local TMP="$BASE_TMP/t_47"
     local RES_FILE="$BASE_TMP/res_47.txt"
     mkdir -p "$TMP"
-# 47. Phase 49 DX: out-of-tree --auto stdlib resolution via AL_STD_DIR (from outside repo CWD) + human-readable al lint rule names ([redundant_type_cast], [naming_convention])
+# 47. DX: out-of-tree --auto stdlib resolution via AL_STD_DIR (from outside repo CWD) + human-readable al lint rule names ([redundant_type_cast], [naming_convention])
 cat > "$TMP/ext_app.al" <<'AL'
 proven mod ext_app
 use al.std.core.protocols
@@ -1392,9 +1392,9 @@ if out_ext="$(cd "$TMP" && AL_STD_DIR="$ROOT/std" "$AL_BIN" test --auto "$TMP/ex
     && printf '%s' "$out_ext" | grep -q "al test: 1/1" \
     && out_lint="$(cd "$TMP" && "$AL_BIN" lint "$TMP/bad_cast.al" 2>&1 || true)" \
     && printf '%s' "$out_lint" | grep -q '\[naming_convention,redundant_type_cast\]'; then
-    ok "47. Phase 49 DX (out-of-tree AL_STD_DIR --auto stdlib resolution + human-readable al lint rule names) passes live!"
+    ok "47. DX (out-of-tree AL_STD_DIR --auto stdlib resolution + human-readable al lint rule names) passes"
 else
-    fail "47. Phase 49 DX failed: ext=$out_ext lint=$out_lint"
+    fail "47. DX failed: ext=$out_ext lint=$out_lint"
 fi
 }
 
@@ -1402,7 +1402,7 @@ run_test_48() {
     local TMP="$BASE_TMP/t_48"
     local RES_FILE="$BASE_TMP/res_48.txt"
     mkdir -p "$TMP"
-# 48. Phase 50: NEON kernels (zip_lo/hi, umull/umlal, tbl.16b, target(neon) on struct methods), @inline(always), interprocedural nested-DIT elision & --target arm64-ios/arm64-iossim!
+# 48. NEON kernels (zip_lo/hi, umull/umlal, tbl.16b, target(neon) on struct methods), @inline(always), interprocedural nested-DIT elision & --target arm64-ios/arm64-iossim!
 SH59="$ROOT/compiler/tests/t_neon_kernels_and_dit.al"
 cat > "$TMP/neon_export.al" <<'AL'
 mod neon_export
@@ -1441,9 +1441,9 @@ if out_p50="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH59" 2>&1)" \
     && grep -qE "umull(\.2d)?[[:space:]]+v" "$TMP/neon_export.s" \
     && grep -qE "umlal(\.2d)?[[:space:]]+v" "$TMP/neon_export.s" \
     && grep -qE "zip1(\.4s)?[[:space:]]+v" "$TMP/neon_export.s"; then
-    ok "48. Phase 50 (NEON umull/umlal/zip1/tbl kernels, @inline(always), interprocedural DIT elision <=4, arm64-ios/iossim targets) passes live!"
+    ok "48. (NEON umull/umlal/zip1/tbl kernels, @inline(always), interprocedural DIT elision <=4, arm64-ios/iossim targets) passes"
 else
-    fail "48. Phase 50 failed: sh59=$out_p50 ts_cnt=${ts_cnt:-?}"
+    fail "48. failed: sh59=$out_p50 ts_cnt=${ts_cnt:-?}"
 fi
 }
 
@@ -1451,7 +1451,7 @@ run_test_49() {
     local TMP="$BASE_TMP/t_49"
     local RES_FILE="$BASE_TMP/res_49.txt"
     mkdir -p "$TMP"
-# 49. Phase 51: Inline ARMv8.4+ DIT (0 PLT timingsafe, inline mrs/msr DIT + csdb), @unroll, and Swift-6.2 OutputRawSpan / OutputSpan<T> (0 _bzero)!
+# 49. Inline ARMv8.4+ DIT (0 PLT timingsafe, inline mrs/msr DIT + csdb), @unroll, and Swift-6.2 OutputRawSpan / OutputSpan<T> (0 _bzero)!
 SH60="$ROOT/compiler/tests/t_inline_dit_unroll_output_span.al"
 cat > "$TMP/p51_asm.al" <<'AL'
 proven mod p51_asm
@@ -1490,9 +1490,9 @@ if out_p51="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH60" 2>&1)" \
     && [[ "$(grep -c 'timingsafe' "$TMP/seal.s" || true)" -eq 0 ]] \
     && [[ "$(grep -c 'msr.*DIT' "$TMP/seal.s" || true)" -eq 2 ]] \
     && grep -q "csdb" "$TMP/seal.s"; then
-    ok "49. Phase 51 (Inline ARMv8.4+ mrs/msr DIT 0 PLT, @unroll, Swift-6.2 OutputRawSpan/OutputSpan<T> 0 _bzero) passes live!"
+    ok "49. (Inline ARMv8.4+ mrs/msr DIT 0 PLT, @unroll, Swift-6.2 OutputRawSpan/OutputSpan<T> 0 _bzero) passes"
 else
-    fail "49. Phase 51 failed: sh60=$out_p51"
+    fail "49. failed: sh60=$out_p51"
 fi
 }
 
@@ -1537,7 +1537,7 @@ if out_sh61="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH61" 2>&1)" \
     && "$TMP/al_bench_t50" cmd -w 0 -r 1 --cmd "PATH=/usr/bin:/bin true" >/dev/null 2>&1 \
     && "$TMP/al_bench_t50" cmd -w 0 -r 1 --cmd "echo https://example.com" >/dev/null 2>&1 \
     && "$TMP/al_bench_t50" cmd -w 0 -r 1 --json --cmd 'bad"quote\x:true' | python3 -m json.tool >/dev/null 2>&1; then
-    ok "50. Audit Fortress & Multi-Tech Matrix (sh61, emit-llvm NEON parity, --timeout+--target=ios/x64/wasm32, al-bench security+JSON) passes live!"
+    ok "50. Audit Fortress & Multi-Tech Matrix (sh61, emit-llvm NEON parity, --timeout+--target=ios/x64/wasm32, al-bench security+JSON) passes"
 else
     fail "50. Audit Fortress failed: sh61=$out_sh61"
 fi
@@ -1664,7 +1664,7 @@ else
     done
 fi
 if [[ -n "$std_doc_fail" ]]; then
-    printf "FAIL\n  [FAIL] 26. Phase 28A std/ doc --verify failed: %s\n" "$std_doc_fail" > "$BASE_TMP/res_26.txt"
+    printf "FAIL\n  [FAIL] 26. std/ doc --verify failed: %s\n" "$std_doc_fail" > "$BASE_TMP/res_26.txt"
 elif [[ -f "$BASE_TMP/res_26_local.txt" ]]; then
     mv "$BASE_TMP/res_26_local.txt" "$BASE_TMP/res_26.txt"
 fi

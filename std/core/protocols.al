@@ -1,5 +1,5 @@
-/// Swift-inspired value identity, error, string formatting, raw-value, case-iteration,
-/// Beyond-SOTA Boolean-lattice `SetAlgebra` / `OptionSet`, and serialization protocols
+/// Value identity, error, string formatting, raw-value, case-iteration,
+/// Boolean-lattice `SetAlgebra` / `OptionSet`, and serialization protocols
 /// (`Error`, `Identifiable`, `CustomStringConvertible`, `LosslessStringConvertible`,
 /// `RawRepresentable`, `CaseIterable`, `SetAlgebra`, `OptionSet`, `Encodable`, `Decodable`, `Codable`).
 ///
@@ -50,7 +50,7 @@ pub protocol CaseIterable {
     static var allCases: AllCases { get }
 }
 
-/// Beyond-SOTA Boolean-Lattice `SetAlgebra` protocol with hardware-accelerated cardinality,
+/// Boolean-Lattice `SetAlgebra` protocol with hardware-accelerated cardinality,
 /// strict/non-strict lattice relations, in-place mutation, and formal algebraic laws.
 pub protocol SetAlgebra: Equatable {
     associatedtype Element
@@ -74,7 +74,7 @@ pub protocol SetAlgebra: Equatable {
     mutating fun subtract(_ other: Self)
 }
 
-/// Beyond-SOTA hardware-accelerated, CT-6-capable bit-set protocol refining `SetAlgebra` & `RawRepresentable`.
+/// Hardware-accelerated, CT-6-capable bit-set protocol refining `SetAlgebra` & `RawRepresentable`.
 /// Structs declaring `pub let rawValue: u64` and `: OptionSet` automatically synthesize all 28 properties
 /// and methods (hardware `popcount`/`tzcnt`/BLSI/BLSR, full Boolean lattice, wire sanitization, CT-6 predicates).
 pub protocol OptionSet: SetAlgebra, RawRepresentable {
@@ -104,7 +104,7 @@ pub protocol Decodable {
 /// A type that can convert itself both into and out of an external representation.
 pub protocol Codable: Encodable, Decodable {}
 
-/// Beyond-SOTA hardware-accelerated & CT-6 constant-time bit-set primitives for `u64` `OptionSet`s.
+/// Hardware-accelerated & CT-6 constant-time bit-set primitives for `u64` `OptionSet`s.
 pub struct OptionSetBits: Sendable {
     /// Hardware single-instruction cardinality (`Bits.popcount64` -> ARM64 `cnt` / x86 `popcnt`).
     pub static fun popcount(_ mask: u64) -> usize
@@ -229,7 +229,7 @@ pub struct OptionSetBits: Sendable {
     }
 }
 
-/// Canonical `OptionSet` showcasing zero-boilerplate Beyond-SOTA bit-set synthesis
+/// Canonical `OptionSet` demonstrating bit-set synthesis
 /// (hardware `count`/`lowestBit`/BLSR `popLowestBit`, full Boolean lattice, CT-6 predicates, and 0-call POD `Equatable`/`Hashable`).
 pub struct FilePermissions: OptionSet, Equatable, Hashable, Sendable {
     type RawValue = u64
@@ -248,7 +248,7 @@ pub struct FilePermissions: OptionSet, Equatable, Hashable, Sendable {
     pub static let allKnown: FilePermissions = FilePermissions(rawValue: 7)
 }
 
-test "FilePermissions & OptionSetBits satisfy Beyond-SOTA SetAlgebra, hardware ops, and CT-6 laws" {
+test "FilePermissions & OptionSetBits satisfy SetAlgebra, hardware ops, and CT-6 laws" {
     let rw: FilePermissions = FilePermissions.read.union(.write)
     let rwx: FilePermissions = rw.union(.execute)
     expect(FilePermissions.empty.isEmpty && rw.count == 2 && rwx.count == 3)

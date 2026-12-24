@@ -1,6 +1,6 @@
-/// Phase 48 E2E Lock: Swift-Idiomatic `CaseIterable` (`static var allCases` zero-alloc `BidirectionalCollection`
+/// E2E Lock: Swift-Idiomatic `CaseIterable` (`static var allCases` zero-alloc `BidirectionalCollection`
 /// + `for c in E.allCases`), Swift-Idiomatic `RawRepresentable` (`var rawValue` + fail-closed `init?(rawValue:)`),
-/// and Beyond-SOTA `OptionSet` / `SetAlgebra` (hardware `popcount`/`tzcnt`/BLSI/BLSR, full Boolean lattice,
+/// and `OptionSet` / `SetAlgebra` (hardware `popcount`/`tzcnt`/BLSI/BLSR, full Boolean lattice,
 /// mutating in-place ops on `let rawValue`, wire sanitization, and CT-6 branchless predicates).
 proven mod compiler.tests.t_caseiterable_rawrep_setalgebra
 
@@ -24,7 +24,7 @@ pub struct WireCaps: OptionSet, Equatable, Hashable, Sendable {
     pub static let allKnown: WireCaps = WireCaps(rawValue: 15)
 }
 
-suite "Phase 48 — Swift CaseIterable/RawRepresentable & Beyond-SOTA OptionSet/SetAlgebra" {
+suite "Swift CaseIterable/RawRepresentable & OptionSet/SetAlgebra" {
     test "CaseIterable synthesizes zero-alloc allCases collection with .count, .isEmpty, [i], .first(), .last() & for-in" {
         expect(HttpStatus.allCases.count == 4)
         expect(!HttpStatus.allCases.isEmpty)
@@ -68,7 +68,7 @@ suite "Phase 48 — Swift CaseIterable/RawRepresentable & Beyond-SOTA OptionSet/
         expect(zeroInvalid == nil)
     }
 
-    test "OptionSet synthesizes Beyond-SOTA Boolean lattice, hardware popcount/BLSR, mutating ops & CT-6 wire security" {
+    test "OptionSet synthesizes Boolean lattice, hardware popcount/BLSR, mutating ops & CT-6 wire security" {
         let rw: WireCaps = WireCaps.read.union(.write)
         let rwx: WireCaps = rw.union(.execute)
         expect(WireCaps.empty.isEmpty && WireCaps.empty.count == 0 && !WireCaps.empty.isSingleton)

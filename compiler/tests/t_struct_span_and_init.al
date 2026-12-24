@@ -18,7 +18,7 @@ fun sumActive(_ items: Span<SampleItem>, count: usize) -> i64 {
     total
 }
 
-suite "SH33 — Span<UserStruct> & Memberwise Struct Construction" {
+suite "Span<UserStruct> & Memberwise Struct Construction" {
     test "Span<SampleItem> literal and stack mutation" {
         let items: Span<SampleItem> = [
             SampleItem(id: 1, weight: 10, active: true),

@@ -1,4 +1,4 @@
-/// `al` POSIX File I/O, Stdout Formatting & Transitive Import Graph Discovery (SH22).
+/// `al` POSIX File I/O, Stdout Formatting & Transitive Import Graph Discovery.
 ///
 /// Zero C driver code, zero Swift, zero libc stdio — talks directly to POSIX `open`/`read`/`write`/`close`
 /// via `native fun` and invokes `al1_extract_imports` + `al1_topo_sort` in `al`.

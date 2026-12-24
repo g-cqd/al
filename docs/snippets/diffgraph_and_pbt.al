@@ -1,4 +1,4 @@
-/// Executable Phase 30 showcase: DiffGraph zero-trap binary search and deterministic PBT with resource budgets.
+/// Executable showcase: DiffGraph zero-trap binary search and deterministic PBT with resource budgets.
 proven mod docs.snippets.diffgraph_and_pbt
 
 // al:region pbt_budget

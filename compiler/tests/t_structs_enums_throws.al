@@ -1,4 +1,4 @@
-/// Self-Hosted Stage-2 Direct-LLVM Integration Test (SH17):
+/// Self-Hosted Stage-2 Direct-LLVM Integration Test:
 /// Exercises general user value structs (`%al_obj`), `self` instance methods, enums,
 /// typed `throws` / `try` / `throw` / `do-catch`, zero-copy `Span<u8> = "Hello"`, and `[...]` array literals
 /// directly under zero-Swift, zero-C11, zero-text `al3 jit-bin` (`LLVMVerifyModule` + ORC LLJIT).
@@ -43,7 +43,7 @@ pub fun compute(_ a: u64, _ b: u64) throws(MathErr) -> u64 {
     q *% 10
 }
 
-test "SH17 zero-Swift al3 jit-bin: structs, self methods, enums, throws/try/do-catch, Span=Str, array-lit" {
+test "structs/enums/throws JIT: structs, self methods, enums, throws/try/do-catch, Span=Str, array-lit" {
     let a = Vec2(x: 3, y: 4)
     let b = Vec2(x: 5, y: 6)
     let c: Vec2 = a.addVector(b)

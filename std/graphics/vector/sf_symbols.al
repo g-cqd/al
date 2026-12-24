@@ -1,6 +1,6 @@
 /// Darwin-only Apple SF Symbols runtime loader & SVG template importer (`al.std.graphics.vector.sf_symbols`).
 ///
-/// ## License & Public-API Guarantee (See `docs/architecture/sf-symbols-research.md`)
+/// ## License & Public-API Guarantee
 /// - **Apple Platform Exclusivity:** Under the Apple Xcode & Apple SDKs Agreement, SF Symbols are
 ///   licensed exclusively for Apple platforms. This module does NOT bundle any Apple artwork and
 ///   only resolves system symbols via Apple's **100% public AppKit API** (`NSImage`

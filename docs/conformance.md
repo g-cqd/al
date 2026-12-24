@@ -74,5 +74,5 @@ During the initial `std/` port, `al`'s JSON, HTTP/1 + HPACK, and Protobuf wire p
 ## Scope Notes
 
 - `al` applies bounded policy limits (`maximumBodyBytes` = 16 MiB while parsing the head; chunked body cap at 1,000,000 bytes for static proof bounds).
-- Unlike the earlier Stage-0 era, `conformance/run-all.sh` has **zero Swift dependencies** and runs purely on `./build/al`.
-- For open verifier and language gaps, see [`SOUNDNESS_RECORD.md`](SOUNDNESS_RECORD.md) and [`IMPLEMENTATION_GAPS.md`](IMPLEMENTATION_GAPS.md).
+- `conformance/run-all.sh` has no external compiler dependencies and runs directly on `./build/al`.
+- For soundness history and verified defect records, see [`SOUNDNESS_RECORD.md`](SOUNDNESS_RECORD.md).

@@ -1,4 +1,4 @@
-/// Phase 51 — Inline ARMv8.4+ Hardware `PSTATE.DIT` (`mrs`/`msr DIT` + `csdb`, zero PLT),
+/// Inline ARMv8.4+ Hardware `PSTATE.DIT` (`mrs`/`msr DIT` + `csdb`, zero PLT),
 /// adjacent DIT coalescing, `@unroll` compile-time fixed-loop unrolling, and Swift-6.2-idiomatic
 /// `OutputRawSpan` / `OutputSpan<T>` zero-`_bzero` safe write-only initialization buffers (`proven`).
 proven mod compiler.tests.t_inline_dit_unroll_output_span
@@ -64,7 +64,7 @@ pub struct Phase51Perf {
     }
 }
 
-suite "Phase 51 — Inline ARMv8.4+ DIT, @unroll & Swift-6.2 OutputRawSpan / OutputSpan<T>" {
+suite "Inline ARMv8.4+ DIT, @unroll & Swift-6.2 OutputRawSpan / OutputSpan<T>" {
     test "@unroll matches scalar Horner recurrence and OutputRawSpan/OutputSpan<T> enforce initialized-prefix safety" {
         expect(Phase51Perf.unrolledHorner(0) == 1636)
         expect(Phase51Perf.unrolledHorner(1) == 8197)

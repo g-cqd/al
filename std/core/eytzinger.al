@@ -1,6 +1,6 @@
 /// `al.std.core.eytzinger` — Zero-allocation Eytzinger BFS cache-line-optimal binary search
 /// layout (`build`, branchless `lowerBound`, and MSHR 8-way lockstep `lowerBoundBatch8`)
-/// (`proven`, `no_alloc`, `no_recursion`), pairing with `BatchLookup` for Study 30 Axis 1
+/// (`proven`, `no_alloc`, `no_recursion`), pairing with `BatchLookup`
 /// Memory-Level Parallelism + L1/L2 cache-optimal sorted lookup.
 ///
 /// ```al

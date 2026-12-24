@@ -1,6 +1,5 @@
 /// `al.std.compiler.theory_opt` — Formally verified algebraic, information-theoretic, and
-/// Galois-domain optimization planners & kernels (`proven`, `no_alloc`, `no_recursion`) from
-/// `docs/architecture/theory-and-logic-optimizations.md` (Theorems `T1–T7`):
+/// Galois-domain optimization planners & kernels (`proven`, `no_alloc`, `no_recursion`) (Theorems `T1–T7`):
 /// - **T4c (`canRewriteModToMask`):** Power-of-two `struct` `invariant` rewrite
 ///   `x % cap -> x & (cap - 1)` on runtime fields (`4.78x` on L1 rings, `0` `udiv`).
 /// - **T2a (`canRewriteModToCondSub`):** Galois-domain bounded modulo rewrite

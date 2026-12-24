@@ -159,14 +159,14 @@ spec {
     SemHash.digestsEqual(body1, body2) && !SemHash.digestsEqual(body1, bodyMut)
 }
 
-test "SH-1 SemIR: canonical TypeID interning and 4-bit IFC/ownership lattice" {
+test "SemIR: canonical TypeID interning and 4-bit IFC/ownership lattice" {
     expect(checkTypesAndLattice())
 }
 
-test "SH-1 SemIR: 16-byte SemInst pack/unpack, proof flags, CFG blocks and LIFO exit edges" {
+test "SemIR: 16-byte SemInst pack/unpack, proof flags, CFG blocks and LIFO exit edges" {
     expect(checkInstAndCfgEdges())
 }
 
-test "SH-1 SemIR: deterministic 128-bit declaration signature and body hashing" {
+test "SemIR: deterministic 128-bit declaration signature and body hashing" {
     expect(checkDeterministicHashing())
 }

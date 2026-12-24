@@ -1,4 +1,4 @@
-/// Phase 24 End-to-End Parity Suite:
+/// End-to-End Parity Suite:
 /// - `@resultBuilder` (`buildBlock`, `buildPartialBlock`, `buildEither`, `buildOptional`)
 /// - Runnable `///` fenced ```` ```al ```` doc tests (`al test --doc`) & ```` ```al no-run ````
 /// - KeyPath literals (`\Type.field`, `\.field`, `obj[keyPath: kp]`, writable `obj[keyPath: kp] = v`)
@@ -93,7 +93,7 @@ pub struct PairMultiplier {
     }
 }
 
-test "Phase 24: @resultBuilder lowers buildBlock, buildEither, buildOptional, and buildPartialBlock" {
+test "@resultBuilder lowers buildBlock, buildEither, buildOptional, and buildPartialBlock" {
     expect(buildWeightedSum(useHigh: true, includeBonus: true) == 37)
     expect(buildWeightedSum(useHigh: true, includeBonus: false) == 30)
     expect(buildWeightedSum(useHigh: false, includeBonus: true) == 22)
@@ -101,7 +101,7 @@ test "Phase 24: @resultBuilder lowers buildBlock, buildEither, buildOptional, an
     expect(buildDigits() == 1234)
 }
 
-test "Phase 24: KeyPath literals (\\Type.field and \\.field) support typed get and write" {
+test "KeyPath literals (\\Type.field and \\.field) support typed get and write" {
     let kpX = \Vec2.x
     let kpY = \Vec2.y
     var v = Vec2(x: 11, y: 22)
@@ -111,7 +111,7 @@ test "Phase 24: KeyPath literals (\\Type.field and \\.field) support typed get a
     expect(v.x == 77 && v.y == 88 && v[keyPath: \.x] == 77)
 }
 
-test "Phase 24: @threadLocal var initializes lazily and isolates per-thread mutations" {
+test "@threadLocal var initializes lazily and isolates per-thread mutations" {
     expect(tlScore == 100 && !tlReady)
     tlScore +%= 25
     tlReady = true
@@ -126,7 +126,7 @@ test "Phase 24: @threadLocal var initializes lazily and isolates per-thread muta
     expect(workerSeen[0] == 100 && workerSeen[1] == 110 && workerSeen[2] == 120 && workerSeen[3] == 130)
 }
 
-test "Phase 24: @dynamicMemberLookup and @dynamicCallable lower cleanly while preserving real fields" {
+test "@dynamicMemberLookup and @dynamicCallable lower cleanly while preserving real fields" {
     let cfg = DynamicConfig(base: 100)
     expect(cfg.base == 100)
     expect(cfg.port == 104)

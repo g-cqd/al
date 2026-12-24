@@ -147,4 +147,4 @@ test "VeriGate transitive io.*, @budget & reflect contracts hold" {
 `al` never asks you to blindly trust an opaque solver or optimizer:
 - **`al verify --certify-rup`** emits and independently checks RUP UNSAT certificates (cross-verified `25/25` against `Kissat`, `drat-trim`, `lrat-check`, `Z3`, and `TLA+ TLC`).
 - **`al cert-ct` / `--cert-ct`** certifies constant-time machine code post-register-allocation.
-- **`al cert-llvm` / `al cert-asm` / `al build --cert-llvm` / `--cert-tpde`** run Beat-CompCert `QF_BV` + RUP translation validation on emitted LLVM IR and ARM64 binaries.
+- **`al cert-llvm` / `al cert-asm` / `al build --cert-llvm` / `--cert-tpde`** run `QF_BV` + RUP translation validation on emitted LLVM IR and ARM64 binaries.

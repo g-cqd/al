@@ -1,4 +1,4 @@
-/// Beyond-SOTA `OptionSet` & Boolean-Lattice Set-Algebra Auto-Synthesizer (`proven mod`).
+/// `OptionSet` & Boolean-Lattice Set-Algebra Auto-Synthesizer (`proven mod`).
 ///
 /// For any `struct F: OptionSet` with a `rawValue: u64` field, synthesizes a complete,
 /// hardware-accelerated, security-hardened `SetAlgebra` directly onto `F` (skipping any member
@@ -10,13 +10,13 @@
 ///   `isStrictSuperset(of:)`, `isDisjoint(with:)`, `removingLowestBit()`.
 /// - **Mutating In-Place Algebra (BLSR Iteration):** `insert`, `remove`, `formUnion`,
 ///   `formIntersection`, `formSymmetricDifference`, `subtract`, `popLowestBit()`.
-/// - **Security & CT-6 Wire Hardening (Beyond Swift):** `masked(to:)`, `hasUnknownBits(allowed:)`,
-///   `ctContains(_:)` & `ctIsSubset(of:)` (100% branchless constant-time predicates!).
+/// - **Security & CT-6 Wire Hardening:** `masked(to:)`, `hasUnknownBits(allowed:)`,
+///   `ctContains(_:)` & `ctIsSubset(of:)` (branchless constant-time predicates).
 proven mod compiler.emit.optionset_synth
 
 use compiler.emit.synth_core
 
-/// Stateless Beyond-SOTA `OptionSet` extension synthesizer.
+/// Stateless `OptionSet` extension synthesizer.
 pub struct OptionSetSynth {
     private static fun bodyContains(_ src: Span<u8>, openBrace: usize, closeBrace: usize, _ needle: Span<u8>) -> bool {
         var i: usize = openBrace
@@ -213,7 +213,7 @@ pub struct OptionSetSynth {
         }
     }
 
-    /// Synthesizes the complete Beyond-SOTA `OptionSet` extension for struct `src[nStart..nEnd]`.
+    /// Synthesizes the complete `OptionSet` extension for struct `src[nStart..nEnd]`.
     pub static fun emitForStruct(_ src: Span<u8>, nStart: usize, nEnd: usize, ob: usize, out: inout Span<u8>, pos: inout Span<usize>) {
         let cb: usize = SynthCore.findMatchingDelim(src, openIdx: ob, hi: src.count, openCh: '{', closeCh: '}')
         if !OptionSetSynth.bodyContains(src, openBrace: ob, closeBrace: cb, b"rawValue:") {
@@ -231,7 +231,7 @@ pub struct OptionSetSynth {
     }
 }
 
-test "OptionSetSynth emits Beyond-SOTA properties, Boolean lattice, BLSR popLowestBit & CT-6 predicates" {
+test "OptionSetSynth emits properties, Boolean lattice, BLSR popLowestBit & CT-6 predicates" {
     let src: Span<u8> = b"pub struct Perms: OptionSet {\n    pub let rawValue: u64\n}\n"
     var out = Span<u8>(stack: 4096)
     var pos = Span<usize>(stack: 1)

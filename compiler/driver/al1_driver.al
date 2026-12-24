@@ -160,7 +160,7 @@ pub fun al1_emit_both(
     )
 }
 
-/// Exported `al` C-ABI Stage-2 strongly-typed LLVM IR emit entrypoint (SH12).
+/// Exported `al` C-ABI Stage-2 strongly-typed LLVM IR emit entrypoint.
 pub fun al1_emit_llvm(
     _ src: Span<u8>,
     _ toks: Span<u64>,
@@ -175,7 +175,7 @@ pub fun al1_emit_llvm(
     LlvmAstLower.emitModule(src, toks, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, &out, &cur)
 }
 
-/// Exported `al` C-ABI zero-text binary typed-IR packer entrypoint (SH16).
+/// Exported `al` C-ABI zero-text binary typed-IR packer entrypoint.
 pub fun al1_emit_llvm_bin(
     _ src: Span<u8>,
     _ toks: Span<u64>,
@@ -190,7 +190,7 @@ pub fun al1_emit_llvm_bin(
     LlvmBinEmit.emitModuleBinary(src, toks, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, &binaryOutput, &cur)
 }
 
-/// Exported `al` C-ABI `use`-import extractor entrypoint (SH10).
+/// Exported `al` C-ABI `use`-import extractor entrypoint.
 pub fun al1_extract_imports(
     _ src: Span<u8>,
     toks: inout Span<u64>,
@@ -201,7 +201,7 @@ pub fun al1_extract_imports(
     ImportScanner.extractImports(src, &toks, &scratch, &out, &cur)
 }
 
-/// Exported `al` C-ABI Kahn topological sort entrypoint (SH10).
+/// Exported `al` C-ABI Kahn topological sort entrypoint.
 pub fun al1_topo_sort(
     nodeCount2: usize,
     _ rowPointer: Span<u32>,
@@ -215,7 +215,7 @@ pub fun al1_topo_sort(
     )
 }
 
-/// Exported `al` C-ABI semantic checker entrypoint (`al3 check`, SH18).
+/// Exported `al` C-ABI semantic checker entrypoint (`al check`).
 pub fun al1_check_module(
     _ src: Span<u8>,
     _ toks: Span<u64>,
@@ -229,7 +229,7 @@ pub fun al1_check_module(
     SelfHostCheck.checkModule(src, toks, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, &rep)
 }
 
-/// Exported `al` C-ABI RUP-certified verifier entrypoint (`al3 verify`, SH18).
+/// Exported `al` C-ABI RUP-certified verifier entrypoint (`al verify`).
 pub fun al1_verify_module(
     _ src: Span<u8>,
     _ toks: Span<u64>,

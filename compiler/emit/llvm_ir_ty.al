@@ -1,4 +1,4 @@
-/// Strongly-Typed LLVM IR Data Model: nominal `LlvmTy`, `LlvmOp`, `LlvmVal` (SH11).
+/// Strongly-Typed LLVM IR Data Model: nominal `LlvmTy`, `LlvmOp`, `LlvmVal`.
 ///
 /// Zero string concatenation and zero untyped magic integers in IR construction:
 /// `LlvmTy`, `LlvmOp`, and `LlvmVal` are distinct nominal value types checked by the compiler.
@@ -44,7 +44,7 @@ pub struct LlvmTy {
     /// Compact exact-size register struct `[4 x i64]` (`32 B`).
     pub static fun obj4() -> LlvmTy { LlvmTy(id: 48) }
 
-    /// Idiomatic computed properties (Phase 40: nominal `%LlvmTy` self receiver resolved properly!).
+    /// Idiomatic computed properties (nominal `%LlvmTy` self receiver resolved properly!).
     pub var isSignedType: bool { self.id == 14 || self.id == 15 || self.id == 17 || self.id == 28 || self.id == 29 }
     pub var isFloatType: bool { self.id == 18 || self.id == 19 }
     pub var isSpanType: bool { (self.id >= 7 && self.id <= 9) || (self.id >= 23 && self.id <= 27) || (self.id >= 41 && self.id <= 43) }

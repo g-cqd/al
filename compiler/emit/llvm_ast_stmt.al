@@ -1,4 +1,4 @@
-/// Strongly-Typed AST -> `LlvmBuilder` Statement, Module & Test Lowering (Zero Strings) (SH12).
+/// Strongly-Typed AST -> `LlvmBuilder` Statement, Module & Test Lowering (Zero Strings).
 ///
 /// Lowers full functions, structs, `if`/`else if`/`else`, `switch`/`case`/`default`, `for i in lo..hi`,
 /// `for cond`, `break`/`continue`, compound assigns, `return`, and inline `test` blocks strictly

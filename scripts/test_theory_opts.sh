@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Phase-2 Theory & Logic Compiler Optimization Red-TDD Suite (Waves W15-W18).
 # Targets the 4 zero-SIMD, 100% portable algebraic/Galois/number-theoretic rewrites from
-# docs/architecture/theory-and-logic-optimizations.md that NO mainstream compiler performs:
+# Verified algebraic & logic optimizations:
 #   - W15 (T4c, 4.78x): Power-of-two `requires`/`invariant` runtime `x % cap -> x & (cap - 1)`
 #   - W16 (T2a, 2.95x): Galois bounded runtime `(a + b) % m -> (s >= m ? s - m : s)`
 #   - W17 (U5,  1.82x): Hensel 2-adic runtime odd divisibility hoisting (`0` loop `urem`)
@@ -45,7 +45,7 @@ extract_fn() {
     awk "/^define .*@${fn}\\(/,/^}/" "$ll"
 }
 
-echo "=== al Phase-2 Theory & Logic Red-TDD Suite (Waves W15-W18) ==="
+echo "=== al Algebraic & Logic Optimization Suite (W15-W18) ==="
 echo "Binary : $AL_BIN"
 echo ""
 
@@ -66,7 +66,7 @@ for f in \
 done
 
 echo ""
-echo "--- 2. Phase-2 Theory & Logic Red-TDD Compiler Waves (W15-W18) ---"
+echo "--- 2. Algebraic & Logic Optimization Compiler Gates (W15-W18) ---"
 (cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/15_pow2_invariant_mod.al" -o "$TMP/15.ll" >/dev/null 2>&1)
 (cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/16_galois_bounded_mod.al" -o "$TMP/16.ll" >/dev/null 2>&1)
 (cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$ROOT/fixtures/verify/pco/17_hensel_divisible.al" -o "$TMP/17.ll" >/dev/null 2>&1)
@@ -110,7 +110,7 @@ else
 fi
 
 echo ""
-echo "Summary: $PASS mandatory passed, $FAIL mandatory failed | Phase-2 Theory waves: $OPT_GREEN GREEN-DONE / $OPT_RED RED-TODO"
+echo "Summary: $PASS mandatory passed, $FAIL mandatory failed | Theory opt gates: $OPT_GREEN GREEN-DONE / $OPT_RED RED-TODO"
 if [[ "$FAIL" -ne 0 ]]; then
     exit 1
 fi

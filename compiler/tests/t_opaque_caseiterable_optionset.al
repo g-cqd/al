@@ -1,7 +1,7 @@
 /// Self-hosted end-to-end test suite for protocol synthesis & opaque return types:
 /// - Opaque return types (`-> some Protocol`) statically dispatching concrete protocol methods
 /// - `CaseIterable` protocol auto-synthesis (`allCases.count`, `allCases[i]`, `for d in Direction.allCases`)
-/// - `OptionSet` protocol auto-synthesis (Beyond-SOTA `isEmpty`, `count`, `contains`, `union`, `intersection`, `subtracting`, `symmetricDifference`)
+/// - `OptionSet` protocol auto-synthesis (`isEmpty`, `count`, `contains`, `union`, `intersection`, `subtracting`, `symmetricDifference`)
 mod compiler.tests.t_opaque_caseiterable_optionset
 
 pub protocol Scorable {
@@ -38,7 +38,7 @@ test "CaseIterable protocol synthesizes Swift allCases collection" {
     expect(Direction.allCases[0] == .north && Direction.allCases[3] == .west)
 }
 
-test "OptionSet protocol synthesizes Beyond-SOTA SetAlgebra" {
+test "OptionSet protocol synthesizes SetAlgebra" {
     let readP = FilePerms(rawValue: 1)
     let writeP = FilePerms(rawValue: 2)
     let rw: FilePerms = readP.union(writeP)

@@ -1,4 +1,4 @@
-/// Formally verified Apple Silicon M1/M2 DMP-Safe & Constant-Time IR Auditor over `SemIR` (`proven`, SH-5).
+/// Formally verified Apple Silicon M1/M2 DMP-Safe & Constant-Time IR Auditor over `SemIR` (`proven`).
 ///
 /// Enforces two hardware-level cryptographic invariants directly over verified `SemInstBuf`:
 /// 1. **Constant-Time / Blade SLH:** Zero `secret`-tainted `opCondBr`, and every `secret`-tainted

@@ -1,4 +1,4 @@
-/// Formally verified Proof-Guided `SemIR` -> Zero-Text Binary LLVM IR Emitter (`proven`, SH-5 / AX-1 Part B).
+/// Formally verified Proof-Guided `SemIR` -> Zero-Text Binary LLVM IR Emitter (`proven`).
 ///
 /// Lowers verified `SemInstBuf` (`bootstrap.semir.inst`) into compact stride-2 binary LLVM records
 /// (`irOut: Span<u64>`) matching `bootstrap.emit.llvm_builder` opcodes, preserving per-instruction

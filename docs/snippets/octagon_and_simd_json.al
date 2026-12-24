@@ -1,4 +1,4 @@
-/// Executable Phase 31 Beyond-bSOTA showcase: Octagon sum-bound proofs, Conjecture PbtTape,
+/// Executable showcase: Octagon sum-bound proofs, Conjecture PbtTape,
 /// Shar branchless binary search, and 64-byte carry-add escaped-JSON structural scanning.
 proven mod docs.snippets.octagon_and_simd_json
 
@@ -8,7 +8,7 @@ use al.std.testing.pbt_tape
 use al.std.testing.property
 use al.std.text.json_simd
 
-// al:region bsota_showcase
+// al:region octagon_simd_showcase
 test "Octagon sum bounds, PbtTape recording, SharSearch & 64B carry-add JSON parity" {
     // 1. Field 1: Sparse 2V-node Octagon proves sum bound x0 + x1 <= 100 && x0 >= 10 => x1 <= 90
     var src = Span<u32>(stack: 32)
@@ -41,4 +41,4 @@ test "Octagon sum bounds, PbtTape recording, SharSearch & 64B carry-add JSON par
     let refV: u64 = JsonBitmaskScanner.scanScalarRef(sample, salt: 7)
     expect(fast == refV)
 }
-// al:endregion bsota_showcase
+// al:endregion octagon_simd_showcase

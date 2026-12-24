@@ -1,4 +1,4 @@
-/// Strongly-Typed AST -> `LlvmBuilder` Statement, Module & Test Lowering (Zero Strings) (SH12).
+/// Strongly-Typed AST -> `LlvmBuilder` Statement, Module & Test Lowering (Zero Strings).
 ///
 /// Lowers full functions, structs, `if`/`else if`/`else`, `switch`/`case`/`default`, `for i in lo..hi`,
 /// `for cond`, `break`/`continue`, compound assigns, `return`, and inline `test` blocks strictly
@@ -242,7 +242,7 @@ pub struct LlvmAstLower {
     }
 }
 
-/// Exported `al` C-ABI strongly-typed LLVM IR emitter entrypoint (SH12).
+/// Exported `al` C-ABI strongly-typed LLVM IR emitter entrypoint.
 pub fun al_emit_llvm_ast(
     _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
     _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, out: inout Span<u8>, cur: inout Span<u32>

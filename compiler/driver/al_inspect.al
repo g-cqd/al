@@ -64,7 +64,7 @@ pub struct DriverInspectCli {
 
     private static fun printGuideProveOrPerf(_ topic: Str) -> i32 {
         if DriverFS.strEquals(topic, "prove") {
-            DriverFS.printStr("al guide (prove) — RUP/LRAT + Difference-Graph + Beat-CompCert Verification\n")
+            DriverFS.printStr("al guide (prove) — RUP/LRAT + Difference-Graph + Certified Translation Validation\n")
             DriverFS.printStr("  al verify --auto file.al              : check specs + emit RUP-certified proofs\n")
             DriverFS.printStr("  al profile --prove --auto file.al     : PROVED vs CHECKED bounds census & % loop-proved\n")
             DriverFS.printStr("  al build --cert-llvm / --cert-tpde    : certify LLVM passes / TPDE ARM64 binary with RUP\n")

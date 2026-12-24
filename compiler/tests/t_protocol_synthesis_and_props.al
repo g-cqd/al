@@ -1,6 +1,6 @@
-/// Phase 40 E2E Regression Suite — Full Protocol-Driven Auto-Synthesis Without `@derive`:
+/// E2E Regression Suite — Full Protocol-Driven Auto-Synthesis Without `@derive`:
 /// - `enum E: CaseIterable, RawRepresentable` (`allCases`, `var rawValue`, `init?(rawValue:)`)
-/// - `struct F: OptionSet, Equatable, Hashable` (Beyond-SOTA `isEmpty`, `count`, `contains`, `union`, `intersection`, `==`, `hash(into:)`)
+/// - `struct F: OptionSet, Equatable, Hashable` (`isEmpty`, `count`, `contains`, `union`, `intersection`, `==`, `hash(into:)`)
 /// - Nominal IR computed properties & `.member` dot-shorthand (`LlvmOp.isComparison`, `LlvmTy.bitWidth`/`.isSpanType`)
 proven mod al.compiler.tests.t_protocol_synthesis_and_props
 
@@ -25,7 +25,7 @@ pub struct GateFlags: OptionSet, Equatable, Hashable {
     pub static let auditLog: GateFlags = GateFlags(rawValue: 4)
 }
 
-test "Phase 40: CaseIterable, RawRepresentable, OptionSet, Equatable, Hashable auto-synthesized without @derive" {
+test "CaseIterable, RawRepresentable, OptionSet, Equatable, Hashable auto-synthesized without @derive" {
     // 1. Auto-synthesized Swift CaseIterable + RawRepresentable on GateStage
     expect(GateStage.allCases.count == 4)
     let st2: GateStage = GateStage.allCases[2]

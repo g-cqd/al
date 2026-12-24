@@ -1,4 +1,4 @@
-/// Phase 45 E2E Lock: Complete Concurrency `Sendable` Triangle (`actor` isolation boundaries +
+/// E2E Lock: Complete Concurrency `Sendable` Triangle (`actor` isolation boundaries +
 /// `async let` + `TaskGroup.run`), Opportunistic Value Structs vs Explicit `: Sendable` / `~Sendable`,
 /// and Parser Rejection of Retired Legacy `: mut T` / `: move T` Parameter Spellings.
 proven mod compiler.tests.t_actor_sendable_isolation
@@ -40,7 +40,7 @@ pub actor VaultActor {
 #assert(reflect.isSendable(ExplicitSendToken))
 #assert(reflect.isSendable(VaultActor))
 
-suite "Phase 45 — Actor Sendable Isolation & Zero Legacy : mut / : move Parameter Syntax" {
+suite "Actor Sendable Isolation & Zero Legacy : mut / : move Parameter Syntax" {
     test "Actor accepts opportunistic Sendable value structs and explicit : Sendable overrides" {
         var vault = VaultActor(balance: 100)
         let res: DepositEvent = vault.apply(DepositEvent(accountId: 7, amountCents: 250))

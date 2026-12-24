@@ -1,6 +1,6 @@
-/// `al` Stage-2 Semantic Checker & RUP-Certified Formal Verifier (SH18).
+/// `al` Stage-2 Semantic Checker & RUP-Certified Formal Verifier.
 ///
-/// Powers zero-Swift `al3 check` and `al3 verify`:
+/// Powers zero-Swift `al check` and `al verify`:
 /// - `SelfHostCheck.check_module`: verifies cross-file call arity/resolution, constant-time
 ///   `secret` IFC guards, and compile-time `StackBuf`/range bounds invariants.
 /// - `SelfHostCheck.verify_module`: generates bit-blasted CNF obligations for parsed functions,

@@ -8,7 +8,7 @@
 ///   - `Simd4<u32>.{and,shl,shr}` & `Simd2<u64>.{and,or,shl,shr}` (poison-free masked lane shifts).
 proven mod compiler.driver.al_capi_neon
 
-/// Direct LLVM C-API emitter for Phase 50 NEON kernel intrinsics.
+/// Direct LLVM C-API emitter for NEON kernel intrinsics.
 pub struct DriverCapiNeon {
     private static fun c1(_ fnAddr: u64, _ a: u64) -> u64 {
         unsafe { UnsafeRawBuffer.call1(fnAddr as Str, a) }
@@ -150,7 +150,7 @@ pub struct DriverCapiNeon {
         }
     }
 
-    /// Initializes all Phase 50 NEON widening, transpose, bitcast, and lane-shift helpers into `ct[18]`.
+    /// Initializes all NEON widening, transpose, bitcast, and lane-shift helpers into `ct[18]`.
     pub static fun initNeonKernels(_ api: Span<u64>, _ ct: Span<u64>) {
         DriverCapiNeon.initSimd4ZipAndWide(api, ct)
         DriverCapiNeon.initBitcastsAndShifts(api, ct)

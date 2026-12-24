@@ -1,4 +1,4 @@
-/// `al` AST -> Canonical 16-Byte Typed SSA `SemIR` Expression Lowerer (`proven`, SH-2).
+/// `al` AST -> Canonical 16-Byte Typed SSA `SemIR` Expression Lowerer (`proven`).
 ///
 /// Iterative (ZERO recursion) post-order expression lowering over flat `Span<u32>` `AstArena` into
 /// `SemInstBuf` (`bootstrap.semir.inst`), preserving exact 4-bit safety qualifier propagation.

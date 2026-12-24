@@ -1,4 +1,4 @@
-/// Phase 39 E2E Regression Suite — Narrow-Integer Subscript Coercion (`u8`/`u16`/`u32` subscript indices),
+/// E2E Regression Suite — Narrow-Integer Subscript Coercion (`u8`/`u16`/`u32` subscript indices),
 /// Ergonomic Inline Capture-List Closures Directly Passed to `SpanOps` (`SpanOps.mapSum(xs, { [k] (_ x: i64) -> i64 in ... })`),
 /// and Heterogeneous Cross-Module `Span<any Protocol>` Stack & Heap Containers (`0` leaks).
 proven mod al.compiler.tests.t_subscripts_inline_closures_span_any
@@ -49,7 +49,7 @@ pub fun runPipeline(_ ops: Span<any IntTransform>, _ seed: i64) -> i64 {
     v
 }
 
-test "Phase 39: narrow-int subscripts (u8/u16), inline closures in SpanOps & Span<any Protocol>" {
+test "narrow-int subscripts (u8/u16), inline closures in SpanOps & Span<any Protocol>" {
     // 1. Narrow u8 / u16 subscript literals coerce cleanly without LLVM type mismatch
     var mask = BitMask16(bits: 0)
     mask.setBit(9)

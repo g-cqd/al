@@ -1,4 +1,4 @@
-/// Executable Phase 33 showcase: transitive `effects io.*` capability checking,
+/// Executable showcase: transitive `effects io.*` capability checking,
 /// compile-time `@budget(maxTraps, maxHeapAllocs)` enforcement, and `proven mod` SIMD intrinsics.
 // al:region caps_and_budget
 proven mod docs.snippets.capabilities_and_budget
@@ -31,7 +31,7 @@ pub struct NetService {
     }
 }
 
-test "Phase 33 transitive effects io.*, @budget & proven Simd.clmul64" {
+test "transitive effects io.*, @budget & proven Simd.clmul64" {
     expect(NetService.sendChecked(41) == 42)
     expect(NetService.zeroBudgetPure(3, 3) == 5)
 }

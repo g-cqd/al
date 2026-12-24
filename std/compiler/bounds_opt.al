@@ -1,6 +1,5 @@
-/// `al.std.compiler.bounds_opt` — Formally verified Beyond-SOTA (bSOTA) compiler optimization
-/// decision passes & verified kernels (`proven`, `no_alloc`, `no_recursion`) from
-/// `docs/architecture/bsota-beyond-known-base-optimizations-5pass.md` (Experiments `X1–X9`):
+/// `al.std.compiler.bounds_opt` — Formally verified compiler optimization
+/// decision passes & verified kernels (`proven`, `no_alloc`, `no_recursion`):
 /// - **X3 / X8 / X9 (`planTblAutomaton`):** Proof-certified pure-function -> ARM64 `vqtbl4q_u8`
 ///   hardware LUT / parallel `vextq_u8` token-boundary automaton (`26.97x` / `18.12x` / `43.7 GB/s`).
 /// - **X2 (`planWidthDemotion`):** Proof-guided bitwidth demotion (`u64 -> u16` 8-wide NEON
@@ -46,7 +45,7 @@ pub struct SwarDecimalResult: Sendable {
     pub let value: u64
 }
 
-/// Formally verified Beyond-SOTA optimization decision passes & kernels (`proven`).
+/// Formally verified optimization decision passes & kernels (`proven`).
 pub struct BoundsOpt: Sendable {
     /// X3 / X8 / X9: Authorizes compile-time evaluation of a pure bounded function `f(x)` into
     /// ARM64 `vqtbl4q_u8` hardware lookup tables (`16` parallel evaluations per instruction).
@@ -258,7 +257,7 @@ pub struct BoundsOpt: Sendable {
     }
 }
 
-suite "al.std.compiler.bounds_opt — Beyond-SOTA X1..X9 Planners & Verified Kernels" {
+suite "al.std.compiler.bounds_opt — X1..X9 Planners & Verified Kernels" {
     test "enforces CT-6 firewall across TBL automaton, width demotion, sticky-OOB & interleaved streams" {
         // X3/X8/X9 TBL automaton synthesis tiers + secret CT-6 rejection
         expect(BoundsOpt.planTblAutomaton(domainMax: 63, outputMax: 63, isPure: true, isNoAlloc: true, isSecretOrCt: false) == TblSynthesisTier.single64B)

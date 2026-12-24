@@ -1,4 +1,4 @@
-/// Phase 36B Zero-Vtable `any Protocol` Existential Witness Container Lowering (`proven mod`).
+/// Zero-Vtable `any Protocol` Existential Witness Container Lowering (`proven mod`).
 ///
 /// Lowers explicit `any Protocol` types (`Span<any P>`, `: any P`, `-> any P`, `any P(Concrete(...))`)
 /// into flat tagged value witness structs `__AlAny_<P>` with exhaustive `switch self._tag` dispatch:

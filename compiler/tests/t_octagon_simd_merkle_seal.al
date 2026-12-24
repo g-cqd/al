@@ -1,4 +1,4 @@
-/// Phase 31A E2E Regression Suite — Hardware FP16 (`Math.f16BitsToF32` / `Math.f32ToF16Bits` /
+/// E2E Regression Suite — Hardware FP16 (`Math.f16BitsToF32` / `Math.f32ToF16Bits` /
 /// `Simd4<f32>.loadF16`), `Bits.clmul64` / `Simd.clmul64` (`PMULL`), `Simd16<u8>.movemask64`,
 /// `Simd16<u8>.tbl` (`vqtbl1q`), and Sparse Octagon / Shar Half-Step Bounds Elision.
 mod al.compiler.tests.t_octagon_simd_merkle_seal
@@ -30,7 +30,7 @@ pub struct Phase31Kernels {
     }
 }
 
-test "Phase 31A: Hardware FP16 Math.f16BitsToF32 / Math.f32ToF16Bits & Simd4<f32>.loadF16" {
+test "Hardware FP16 Math.f16BitsToF32 / Math.f32ToF16Bits & Simd4<f32>.loadF16" {
     let one: f32 = Math.f16BitsToF32(0x3C00)
     let negTwo: f32 = Math.f16BitsToF32(0xC000)
     let half: f32 = Math.f16BitsToF32(0x3800)
@@ -56,7 +56,7 @@ test "Phase 31A: Hardware FP16 Math.f16BitsToF32 / Math.f32ToF16Bits & Simd4<f32
     expect(sum4 > 7.499 && sum4 < 7.501)
 }
 
-test "Phase 31A: Bits.clmul64 / Simd.clmul64 (PMULL) & Simd16.movemask64 (64B SIMD bitmask)" {
+test "Bits.clmul64 / Simd.clmul64 (PMULL) & Simd16.movemask64 (64B SIMD bitmask)" {
     // Prefix-XOR of quotes at bit 1 and bit 4 => bits 1,2,3 set (0b01110 = 0x0E)
     let qMask: u64 = (1 << 1) | (1 << 4)
     let inStr: u64 = Phase31Kernels.prefixXor64(qMask)

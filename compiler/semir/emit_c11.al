@@ -1,4 +1,4 @@
-/// Formally verified Proof-Guided `SemIR` -> Strict C11 Emitter (`proven`, SH-5 Wheeler DDC Parity).
+/// Formally verified Proof-Guided `SemIR` -> Strict C11 Emitter (`proven`).
 ///
 /// Lowers verified `SemInstBuf` into flat ASCII C11 bytes (`out: Span<u8>`) with:
 /// - Exact full-width decimal `v<id>` names (ZERO `% 1000` SSA collisions for arbitrary `u32` IDs)

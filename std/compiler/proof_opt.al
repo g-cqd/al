@@ -1,6 +1,5 @@
 /// `al.std.compiler.proof_opt` — Formally verified Proof-Carrying Optimization (PCO-1..PCO-10)
-/// decision & self-certifying transform planner (`proven`, `no_alloc`, `no_recursion`), directly
-/// implementing the soundness gates of `docs/research/29-proof-carrying-optimizations-bsota-5pass.md`:
+/// decision & self-certifying transform planner (`proven`, `no_alloc`, `no_recursion`):
 /// - PCO-1: `canElideBounds` (`CRIT-09` 32/64-bit pointer-width & `CT-6` secret guard).
 /// - PCO-2 / PCO-10: `noWrapAddFlags` & `canEmitAssume` (`nuw`/`nsw`, `freeze`, `LlvmSpecGuard`, `secret` firewall).
 /// - PCO-3 / PCO-4: `spanAttrMask` (`readonly`/`nocapture`/`noalias`/`align16`) & `effectAttrMask`.
@@ -87,7 +86,7 @@ pub struct NarrowBarrett: Equatable, Hashable, Sendable {
     pub let shift: u32
 }
 
-/// Invariant-driven niche-tag layout descriptor (`Optional<T>` zero-tag compression, Study 30).
+/// Invariant-driven niche-tag layout descriptor (`Optional<T>` zero-tag compression).
 /// Example: `ModQ` with `invariant { v < 1_000_000_007 }` fits in `u32` with `sentinel = 4_294_967_295`,
 /// shrinking `Optional<ModQ>` from 16 bytes (or 8 bytes padded) down to 4 bytes (`11.29x` measured).
 /// `Equatable` and `Hashable` are compiler-synthesized directly from the protocol conformance.
@@ -293,7 +292,7 @@ pub struct ProofOpt: Sendable {
         NarrowBarrett(valid: false, mul: 0, shift: 0)
     }
 
-    /// Study 30: Plans an invariant-driven zero-overhead niche sentinel for `Optional<T>` where `T`'s
+    /// Plans an invariant-driven zero-overhead niche sentinel for `Optional<T>` where `T`'s
     /// proven `invariant` guarantees every valid value lies inside `[minVal, maxVal]` within `bitWidth` (`8/16/32/64`).
     /// Prefers `unsignedMax` when `maxVal < unsignedMax` (e.g. `u32.max` for `ModQ`), otherwise `0` when `minVal > 0`.
     /// Fails closed (`hasNiche: false`) when the entire `[0, 2^W - 1]` range is occupied or `minVal > maxVal`.
@@ -384,7 +383,7 @@ suite "al.std.compiler.proof_opt — PCO-1..PCO-10 & Pass-5 Adversarial Soundnes
         expect(b512.valid && b512.shift > 9)
         expect(((512 *% b512.mul) >> (b512.shift as u64)) == 56)
 
-        // Study 30 invariant niche-tag layout: ModQ (< 1_000_000_007) compresses to 4B with u32.max sentinel
+        // invariant niche-tag layout: ModQ (< 1_000_000_007) compresses to 4B with u32.max sentinel
         let modQ: NicheLayout = ProofOpt.nicheSentinel(minVal: 0, maxVal: 1_000_000_006, bitWidth: 32)
         expect(modQ.hasNiche && modQ.sentinel == 4_294_967_295 && modQ.compactBytes == 4)
         // NonZero u64 ([1, u64.max]) uses 0 sentinel and compresses to 8B

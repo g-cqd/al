@@ -1,6 +1,6 @@
 /// Higher-Order Zero-Alloc `Span` Combinators & Function-Object Protocols (`proven mod`).
 ///
-/// Works seamlessly with Phase 36–37 explicit capture-list closures (`{ [a, b] (_ x: i64) -> i64 in ... }`)
+/// Works seamlessly with explicit capture-list closures (`{ [a, b] (_ x: i64) -> i64 in ... }`)
 /// and value function objects via `IntTransform` / `IntPredicate` — zero heap allocation, zero GC!
 ///
 /// ```al

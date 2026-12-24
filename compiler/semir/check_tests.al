@@ -1,4 +1,4 @@
-/// Formally verified `al` test suite for `SH-3` `SemIR` safety checkers (`proven`).
+/// Formally verified `al` test suite for `SemIR` safety checkers (`proven`).
 proven mod compiler.semir.check_tests
 
 use compiler.semir.check_effects
@@ -229,18 +229,18 @@ spec {
     e3 == SemEffectCheck.diagNoRecursionViolated()
 }
 
-test "SH-3 SemIR IFC: secret laundering, secret branch, and untrusted sink rejection" {
+test "SemIR IFC: secret laundering, secret branch, and untrusted sink rejection" {
     expect(testIfcChecker())
 }
 
-test "SH-3 SemIR Ownership: linear use-after-move, double-release, leak, and defer cleanup" {
+test "SemIR Ownership: linear use-after-move, double-release, leak, and defer cleanup" {
     expect(testLinearOwnership())
 }
 
-test "SH-3 SemIR Escape & Concurrency: local escape and async mutable/linear capture rejection" {
+test "SemIR Escape & Concurrency: local escape and async mutable/linear capture rejection" {
     expect(testLocalAndConcurrent())
 }
 
-test "SH-3 SemIR Effects: transitive no_alloc, io<Cap>, and Kahn cycle no_recursion rejection" {
+test "SemIR Effects: transitive no_alloc, io<Cap>, and Kahn cycle no_recursion rejection" {
     expect(testTransitiveEffects())
 }

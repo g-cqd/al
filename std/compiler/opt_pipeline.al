@@ -1,6 +1,5 @@
-/// `al.std.compiler.opt_pipeline` — Formally verified Section 2 & Section 3 SOTA compiler
-/// pipeline planners (`proven`, `no_alloc`, `no_recursion`) ready for `compiler/driver/` &
-/// `compiler/emit/` wiring (`docs/architecture/sota-compiler-audit-4pass.md`):
+/// `al.std.compiler.opt_pipeline` — Formally verified compiler pipeline planners
+/// (`proven`, `no_alloc`, `no_recursion`) for `compiler/driver/` & `compiler/emit/`:
 /// - **W10 (`encodeLlvmRange`):** Wrap-safe LLVM half-open `!range !{iN lo, iN upper}` encoder
 ///   matching `api[109..114]` (`LLVMSetMetadata`) with strict `CT-6` secret suppression.
 /// - **W11 / W12 (`planReleasePipeline`):** ThinLTO (`thinlto-pre-link<O3>`) and PGO

@@ -1,4 +1,4 @@
-/// `al` Unified `SemIR` Driver Pipeline (`SH-7` / `t207` / `t209`).
+/// `al` Unified `SemIR` Driver Pipeline.
 ///
 /// Orchestrates EVERY formally proven `bootstrap/semir/` pass in one `al` entrypoint
 /// invoked directly by `al_pure` (`check`, `verify`, `audit`, `doc`):

@@ -1,6 +1,6 @@
 /// Extended Cross-Module Compile-Time Type & Object-Model Reflection Queries (`proven mod`).
 ///
-/// Powers Phase 34–36 `reflect.*` predicates inside `#assert(...)` (both local and across imported modules):
+/// Powers `reflect.*` predicates inside `#assert(...)` (both local and across imported modules):
 /// - `reflect.sizeOf(T)` / `reflect.alignOf(T)` / `reflect.fieldCount(T)` / `reflect.caseCount(E)`
 /// - `reflect.hasField(T, "name")` / `reflect.fieldName(T, idx) == "name"` / `reflect.caseName(E, idx) == "name"`
 /// - `reflect.isLinear(T)` / `reflect.isActor(T)` / `reflect.isValueType(T)`

@@ -1,6 +1,5 @@
-/// `al.std.compiler.combinatorics_opt` — Formally verified Round-3 algebraic & combinatorial
-/// optimization kernels (`proven`, `no_alloc`, `no_recursion`) from
-/// `docs/architecture/theory-and-logic-optimizations.md` (Theorems `V1–V4`):
+/// `al.std.compiler.combinatorics_opt` — Formally verified algebraic & combinatorial
+/// optimization kernels (`proven`, `no_alloc`, `no_recursion`) (Theorems `V1–V4`):
 /// - **V3 (`SortNet8`):** Knuth Zero-One-Principle 19-comparator depth-6 branchless 8-element
 ///   sorting network (`16.25x` over insertion sort, zero data-dependent branches, exhaustively
 ///   proved over all `2^8 = 256` `{0,1}^8` binary vectors => valid for all `2^512` `u64` inputs).

@@ -1,4 +1,4 @@
-/// Phase 37 E2E Regression Suite — Tier-2 Structural `reflect.fields(T)` / `reflect.cases(E)` in `#macro`,
+/// E2E Regression Suite — Tier-2 Structural `reflect.fields(T)` / `reflect.cases(E)` in `#macro`,
 /// Cross-Module `any Protocol` Existential Witness Synthesis, Zero-Alloc Capture-Closure Combinators (`SpanOps`),
 /// and Multi-Hop Cross-Module Transitive `effects io.*` Fixed-Point Propagation.
 proven mod al.compiler.tests.t_comptime_reflect_macros_xmod_any
@@ -47,7 +47,7 @@ pub fun applyTwo(_ a: any IntTransform, _ b: any IntTransform, _ x: i64) -> i64 
     b.call(a.call(x))
 }
 
-// 5. Phase 37 bug fix: `spec { effects div }` MUST NOT collide with `funConstFlag` (`0x800`)!
+// 5. bug fix: `spec { effects div }` MUST NOT collide with `funConstFlag` (`0x800`)!
 pub fun spinUntil(_ target: u64) -> u64
 spec { effects div } {
     var acc: u64 = 0
@@ -57,7 +57,7 @@ spec { effects div } {
     acc
 }
 
-test "Phase 37: Tier-2 reflect.{fields,cases} macros, SpanOps capture closures & cross-mod any Protocol" {
+test "Tier-2 reflect.{fields,cases} macros, SpanOps capture closures & cross-mod any Protocol" {
     // 1. User-generated macro getters over TelemetrySample fields
     let s = TelemetrySample(latencyUs: 120, statusCode: 200, bytesOut: 4096)
     expect(get_latencyUs(s) == 120 && get_statusCode(s) == 200 && get_bytesOut(s) == 4096)

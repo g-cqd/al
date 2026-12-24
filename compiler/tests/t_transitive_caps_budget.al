@@ -1,4 +1,4 @@
-/// Phase 33 E2E Regression Suite — Real Transitive `effects io.*` Capability Enforcement,
+/// E2E Regression Suite — Real Transitive `effects io.*` Capability Enforcement,
 /// Compile-Time `@budget(maxTraps, maxHeapAllocs)` Enforcement, and `proven mod` `std.intrinsics.simd`.
 proven mod al.compiler.tests.t_transitive_caps_budget
 
@@ -36,7 +36,7 @@ pub struct NetService {
     }
 }
 
-test "Phase 33: declared transitive effects io.net, @budget compliance & proven Simd.clmul64" {
+test "declared transitive effects io.net, @budget compliance & proven Simd.clmul64" {
     expect(NetService.sendChecked(41) == 42)
     expect(NetService.zeroBudgetPure(3, 3) == 5)
     expect(NetService.oneHeapBudget(8) == 8)

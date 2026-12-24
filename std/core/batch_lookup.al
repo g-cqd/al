@@ -1,7 +1,6 @@
 /// `al.std.core.batch_lookup` — Zero-allocation MSHR 8-way interleaved batch lookup helpers
 /// (`lowerBoundBatch8`, `getBatch8`) and branchless `SoA` columnar range filter (`filterSoAByRange`)
-/// (`proven`, `no_alloc`, `no_recursion`), directly implementing Study 30's memory-level
-/// parallelism primitives (`3.43x` on binary search, `7.21x` on columnar scans).
+/// (`proven`, `no_alloc`, `no_recursion`).
 ///
 /// ```al
 /// let sorted: Span<u64> = [0, 10, 20, 30, 40, 50, 60, 70]
@@ -16,7 +15,7 @@ proven mod al.std.core.batch_lookup
 pub struct BatchLookup: Sendable {
     /// Performs 8 independent sorted-array `lowerBound` binary searches in lockstep so all 8
     /// cache misses overlap in the CPU's Miss Status Holding Registers (MSHRs) instead of
-    /// serializing one dependent load at a time (`docs/research/30-frontier-performance-architecture-bsota.md`).
+    /// serializing one dependent load at a time.
     /// Writes the first index `i in 0..=len` with `sorted[i] >= keys[k]` into `outIndices[k]`.
     pub static fun lowerBoundBatch8(
         _ sorted: Span<u64>,

@@ -1,4 +1,4 @@
-/// Phase 34 E2E Regression Suite — Raw String Formatter Preservation (`#"..."#`),
+/// E2E Regression Suite — Raw String Formatter Preservation (`#"..."#`),
 /// Extended Compile-Time Reflection (`reflect.{sizeOf,alignOf,hasField,caseCount,isLinear,isActor,isValueType}`),
 /// Tightened `@budget(maxHeapAllocs)` (`Span(capacity:)`), and Non-Class Object Types (`Box<T>`, `ObjectPool<T>`).
 proven mod al.compiler.tests.t_raw_strings_reflect_objects
@@ -47,7 +47,7 @@ pub enum RouteKind {
 #assert(reflect.isValueType(RouteKind))
 #assert(!reflect.isValueType(GatewayCounter))
 
-test "Phase 34: raw string JSON preserved by formatter, Box<T>, ObjectPool<T> & reflection gates" {
+test "raw string JSON preserved by formatter, Box<T>, ObjectPool<T> & reflection gates" {
     let rawJson: Span<u8> = #"{"a":1,"b":2,"c":[3,4]}"#
     expect(rawJson.count == 23 && rawJson[6] == ',' && rawJson[7] == '"')
 

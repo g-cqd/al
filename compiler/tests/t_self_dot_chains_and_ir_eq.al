@@ -1,4 +1,4 @@
-/// Phase 41 E2E Lock: `Self.<static>` / `Self(...)` receiver chains, general binary peer dot-shorthand
+/// E2E Lock: `Self.<static>` / `Self(...)` receiver chains, general binary peer dot-shorthand
 /// (`Meters.zero == .zero`, cross-module `Meters.zero.toMillimeters() == .zero`), cross-module call-argument
 /// dot-shorthand (`LlvmOp.isCmp(.icmpEqOp)`, `LlvmTy.isFloat(.f64Ty)`), zero-cost nominal IR `==`/`!=`
 /// (`LlvmOp`/`LlvmTy`), `AttrSynth` comment-safe `OptionSet` synthesis, and chained struct computed properties.
@@ -49,7 +49,7 @@ pub fun isAddOp(_ op: LlvmOp) -> bool { op == .addOp }
 pub fun isNotSubOp(_ op: LlvmOp) -> bool { op != .subOp }
 pub fun isI32Ty(_ ty: LlvmTy) -> bool { ty == .i32Ty }
 
-test "Phase 41: Self chains, cross-module binary & call-arg dot-shorthand, nominal IR ==, comment-safe OptionSet & chained computed props" {
+test "Self chains, cross-module binary & call-arg dot-shorthand, nominal IR ==, comment-safe OptionSet & chained computed props" {
     expect(GateFlags.checkSelf())
     expect(GateFlags.none.isEmpty)
     expect(LocalMode.strict.rawValue == 2)

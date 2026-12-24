@@ -1,4 +1,4 @@
-/// Pure Verified 4-Way Associative Monoid Loop Splitting (`proven mod`, Study 29 PCO-6).
+/// Pure Verified 4-Way Associative Monoid Loop Splitting (`proven mod`).
 ///
 /// Recognizes straight-line `for i in 0..len invariant <expr> { acc = f(acc, rhs(i)) }`
 /// reductions where `f` is a pure associative binary reducer on `u64` (non-`constant_time`,

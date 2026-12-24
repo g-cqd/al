@@ -1,4 +1,4 @@
-/// Strongly-Typed General User Struct (`%al_obj`), Enum & Typed `throws` Builders/Renderers (SH17).
+/// Strongly-Typed General User Struct (`%al_obj`), Enum & Typed `throws` Builders/Renderers.
 ///
 /// Extends `LlvmBuilder` and `LlvmRender` with zero-string-concatenation typed opcodes:
 /// - `41` (`obj_zero`), `42` (`obj_set`), `43` (`obj_get`): universal `[8 x i64]` value-struct ops

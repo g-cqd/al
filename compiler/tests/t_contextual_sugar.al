@@ -1,5 +1,5 @@
 /// `al` verification of contextual leading-dot sugar (`.(...)`, `.prop`, `.method(...)`),
-/// static computed properties, ternary/comparison contextual resolution, and `expect` assertions (Phase 2C).
+/// static computed properties, ternary/comparison contextual resolution, and `expect` assertions.
 proven mod compiler.tests.t_contextual_sugar
 
 pub enum SignalMode: u32 {

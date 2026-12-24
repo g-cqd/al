@@ -1,4 +1,4 @@
-/// Phase 30 E2E Regression Suite — Blood-Inspired Compiler Upgrades:
+/// E2E Regression Suite — Compiler Upgrades:
 /// Zero-Search Difference-Graph Witness Replay (`DiffGraph`), Binary-Search Midpoint & Ternary-Clamp
 /// Bounds Check Elimination (0 loop bounds traps), and Deterministic PBT + Zero-Alloc Budget (`std.testing.pbt`).
 mod al.compiler.tests.t_diffgraph_pbt_profile
@@ -27,7 +27,7 @@ spec {
     sorted[idx]
 }
 
-test "Phase 30: verifiedBinarySearch executes with 0 loop/clamp bounds traps and exact search semantics" {
+test "verifiedBinarySearch executes with 0 loop/clamp bounds traps and exact search semantics" {
     var xs = Span<u64>(stack: 8)
     xs[0] = 10
     xs[1] = 20
@@ -44,7 +44,7 @@ test "Phase 30: verifiedBinarySearch executes with 0 loop/clamp bounds traps and
     expect(verifiedBinarySearch(xs, target: 9999) == 500)
 }
 
-test "Phase 30: std.formal.diff_graph + std.testing.pbt deterministic replay and zero-alloc budget" {
+test "std.formal.diff_graph + std.testing.pbt deterministic replay and zero-alloc budget" {
     var u = Span<u32>(stack: 2)
     var v = Span<u32>(stack: 2)
     var w = Span<i64>(stack: 2)

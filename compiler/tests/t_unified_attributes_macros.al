@@ -1,4 +1,4 @@
-/// Phase 32 E2E Regression Suite — Unified Lean Surface Grammar:
+/// E2E Regression Suite — Unified Lean Surface Grammar:
 /// - Protocol synthesis (`CaseIterable`, `OptionSet`, `Equatable`, `Hashable`) + macro `@derive(Codable, Observable)` + `@ignored`
 /// - Real `al` `@propertyWrapper` (`wrappedValue` + `$projectedValue`, local & struct fields)
 /// - Unified `macro name(...) = expr` & `macro name(...) -> Code { ... }` invoked strictly via `#name(...)`
@@ -75,7 +75,7 @@ spec {
 #assert(reflect.typeName(WireHeader) == "WireHeader")
 #assert(Target.pointerBits == 64)
 
-test "Phase 32: @propertyWrapper (wrappedValue + $projectedValue), #macro, @derive(6) & @threadLocal" {
+test "@propertyWrapper (wrappedValue + $projectedValue), #macro, @derive(6) & @threadLocal" {
     @Clamped(lo: 0, hi: 100) var level: i64 = 50
     expect(level == 50 && !$level)
     level = 250

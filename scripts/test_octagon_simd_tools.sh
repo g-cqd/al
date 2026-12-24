@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Phase 31 "Go Beyond bSOTA" 7-Field Red-TDD & Z3 5.3.1 Differential Oracle Suite.
+# Octagon, SIMD & Merkle Seal & Z3 5.3.1 Differential Oracle Suite.
 #
 # Sections 1 & 2 are MANDATORY (must always PASS):
-#   1. Verified al bSOTA stdlib modules (lint + verify + test + doc --verify):
+#   1. Verified Octagon, PBT & SIMD stdlib modules (lint + verify + test + doc --verify):
 #      - Field 1: std/formal/octagon.al (Sparse 2V-Node Octagon +-x+-y<=c + Farkas replay)
 #      - Field 6: std/testing/pbt_tape.al (Zero-alloc Conjecture choice-stream shrinking)
 #      - Field 7: std/core/search.al (Shar branchless binary search) & std/text/json_simd.al (64B carry-add escape bitmask)
 #   2. External Z3 5.3.1 Differential Oracle (Octagon QF_LIA + QF_BV64 midpoint/Shar transfer axioms)
 #      & 500-case randomized adversarial escaped-JSON bitmask fuzz parity!
 #
-# Section 3 tracks the 7 Phase 31 compiler/CLI bSOTA gates (`P31-1`..`P31-7`):
-#   - Default mode reports `[RED-TODO]` for pending Phase 31 gates and `[GREEN-DONE]` once live.
+# Section 3 tracks the 7 Octagon/SIMD/Tooling compiler/CLI gates (`P31-1`..`P31-7`):
+#   - Default mode reports `[RED-TODO]` for pending Octagon/SIMD/Tooling gates and `[GREEN-DONE]` once live.
 #   - `--strict` mode fails if any `P31-1`..`P31-7` gate is still `[RED-TODO]`.
 #
 # Usage:
@@ -35,7 +35,7 @@ if [[ ! -x "$AL_BIN" ]]; then
 fi
 AL_BIN="$(cd "$(dirname "$AL_BIN")" && pwd)/$(basename "$AL_BIN")"
 
-TMP="$(mktemp -d /tmp/al-bsota-p31.XXXXXX)"
+TMP="$(mktemp -d /tmp/al-oct-simd.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
 PASS=0
@@ -48,11 +48,11 @@ fail() { printf "  [FAIL]       %-58s %s\n" "$1" "$2"; FAIL=$((FAIL + 1)); }
 p_green() { printf "  [GREEN-DONE] %-58s %s\n" "$1" "$2"; GREEN_DONE=$((GREEN_DONE + 1)); }
 p_red() { printf "  [RED-TODO]   %-58s %s\n" "$1" "$2"; RED_TODO=$((RED_TODO + 1)); }
 
-echo "=== al Phase 31 Beyond-bSOTA 7-Field Red-TDD & Z3 Differential Oracle Suite ==="
+echo "=== al Octagon, SIMD & Merkle Seal & Z3 Differential Oracle Suite ==="
 echo "Binary : $AL_BIN"
 echo "Z3     : ${Z3_BIN:-none}"
 echo ""
-echo "--- 1. Mandatory Verified Phase 31 bSOTA Modules (lint + verify + test + doc) ---"
+echo "--- 1. Mandatory Verified Octagon, PBT & SIMD Modules (lint + verify + test + doc) ---"
 
 for f in \
     std/formal/octagon.al \
@@ -190,11 +190,11 @@ then
     ok "2/2 Midpoint & Shar Half-Step axioms == Z3 5.3.1 QF_BV64" "(64-bit unsigned exact)"
     ok "500/500 adversarial escaped-JSON fuzz == scanScalarRef" "(64B carry-add bitmask exact)"
 else
-    fail "Phase 31 Z3 Octagon / JSON fuzz oracle" "(mismatch)"
+    fail "Z3 Octagon / JSON fuzz oracle" "(mismatch)"
 fi
 
 echo ""
-echo "--- 3. Phase 31 Beyond-bSOTA Compiler & CLI Red-TDD Gates (P31-1..P31-7) ---"
+echo "--- 3. Octagon, SIMD & Merkle Seal Compiler & CLI Gates (P31-1..P31-7) ---"
 
 # P31-1 (Field 1): Compiler Octagon pass proves SharSearch.lowerBoundU64 WITHOUT needing a manual `if probe < n` guard!
 cat > "$TMP/p31_shar_unguarded.al" <<'AL'
@@ -314,12 +314,12 @@ else
 fi
 
 echo ""
-echo "Summary: $PASS mandatory passed, $FAIL mandatory failed | Phase 31 Beyond-bSOTA gates: $GREEN_DONE GREEN-DONE / $RED_TODO RED-TODO"
+echo "Summary: $PASS mandatory passed, $FAIL mandatory failed | Octagon/SIMD/Tooling gates: $GREEN_DONE GREEN-DONE / $RED_TODO RED-TODO"
 if [[ "$FAIL" -ne 0 ]]; then
     exit 1
 fi
 if [[ "$STRICT" -eq 1 && "$RED_TODO" -ne 0 ]]; then
-    echo "FAIL (--strict): $RED_TODO Phase 31 Beyond-bSOTA gate(s) still pending" >&2
+    echo "FAIL (--strict): $RED_TODO Octagon/SIMD/Tooling gate(s) still pending" >&2
     exit 1
 fi
 exit 0

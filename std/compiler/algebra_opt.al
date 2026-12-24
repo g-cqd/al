@@ -1,6 +1,5 @@
-/// `al.std.compiler.algebra_opt` — Formally verified advanced algebraic optimization kernels &
-/// planners (`proven`, `no_alloc`, `no_recursion`) from `docs/architecture/theory-and-logic-optimizations.md`
-/// (Theorems `U1`, `U2`, `U3`, `U5`):
+/// `al.std.compiler.algebra_opt` — Formally verified algebraic optimization kernels &
+/// planners (`proven`, `no_alloc`, `no_recursion`) (Theorems `U1`, `U2`, `U3`, `U5`):
 /// - **U1 (`ClampedMonoid` + `evalClamped4Way`):** Exact associative 3-tuple clamped-addition
 ///   monoid `f(x) = clamp(x + a, lo, hi)` (`1.92x` single-threaded ILP on token buckets / QUIC
 ///   credit flow control / saturating counters, proven overflow-free via `|a| <= cap`).

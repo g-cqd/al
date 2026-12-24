@@ -1,6 +1,5 @@
-/// `al.std.compiler.proof_abi` — Formally verified Study 31 Universal Binary Acceleration
-/// decision passes (`proven`, `no_alloc`, `no_recursion`), directly implementing
-/// `docs/research/31-universal-binary-acceleration-bsota-5pass.md` for `compiler/`:
+/// `al.std.compiler.proof_abi` — Formally verified ABI & bounds-coalescing
+/// decision passes (`proven`, `no_alloc`, `no_recursion`) for `compiler/`:
 /// - `coalesceHighWaterBounds`: intra-block high-water `cmp len, #MAX` bounds coalescing.
 /// - `planStructAbi`: compact exact-size register struct ABI (`<= 32 B` `fastcc` vs C ABI vs `sret`).
 /// - `planThrowsAbi`: zero-global thread-safe register `throws(E)` ABI (`{ i64, i64 }` / `{ i64, i64, i64 }`).
@@ -13,7 +12,7 @@
 /// ```
 proven mod al.std.compiler.proof_abi
 
-/// Target architecture codes for Study 31 ABI & calling-convention planning.
+/// Target architecture codes for ABI & calling-convention planning.
 pub struct AbiTargetArch: Sendable {
     /// ARM64 / AArch64 (`0`, supports `preserve_most` & `fastcc`).
     pub static let arm64: u8 = 0
@@ -65,9 +64,9 @@ pub struct HighWaterBoundsPlan: Sendable {
 #assert(reflect.hasField(HighWaterBoundsPlan, "checksEliminated"))
 #assert(reflect.isValueType(HighWaterBoundsPlan))
 
-/// Verified Study 31 Universal Binary Acceleration ABI & Bounds-Coalescing Planner (`proven`).
+/// Verified ABI & Bounds-Coalescing Planner (`proven`).
 pub struct ProofAbi: Sendable {
-    /// Study 31: Certifies intra-block high-water bounds coalescing for `offsets[0..count)` on a
+    /// Certifies intra-block high-water bounds coalescing for `offsets[0..count)` on a
     /// single non-mutated `Span` inside one basic block.
     /// Fails closed (`canCoalesce: false`, `0` eliminated) when `hasMutatingCall`, `isSecretOrCt`,
     /// `count == 0`, or `maxOffset == u64.max`.
@@ -107,7 +106,7 @@ pub struct ProofAbi: Sendable {
         HighWaterBoundsPlan(canCoalesce: true, maxOffset: maxOff, needsSingleCheck: true, checksEliminated: count -% 1)
     }
 
-    /// Study 31: Selects the exact struct passing/returning ABI (replacing `512 B` `%al_obj`).
+    /// Selects the exact struct passing/returning ABI (replacing `512 B` `%al_obj`).
     /// Never uses `fastcc` across `isNativeFfi == true` boundaries.
     pub static fun planStructAbi(
         byteSize: u32,
@@ -134,7 +133,7 @@ pub struct ProofAbi: Sendable {
         StructAbiKind.indirectSret
     }
 
-    /// Study 31: Selects zero-global thread-safe register `throws(E)` lowering (`1.23x` speedup,
+    /// Selects zero-global thread-safe register `throws(E)` lowering (`1.23x` speedup,
     /// fixes multithreaded `@__al_err_flag` race, unlocks `memory(none)` purity).
     pub static fun planThrowsAbi(payloadBytes: u32, errorBytes: u32, isNativeFfi: bool) -> u8
     spec {
@@ -153,7 +152,7 @@ pub struct ProofAbi: Sendable {
         ThrowsAbiKind.sretWithErrorTag
     }
 
-    /// Study 31: Certifies LLVM `preserve_most` calling convention eligibility for cold error /
+    /// Certifies LLVM `preserve_most` calling convention eligibility for cold error /
     /// `Array.grow` / trap outlining (`1.18x`, `-50%` hot-loop spills on ARM64).
     /// Strictly allowed ONLY on `arm64`/`x64`, never on `wasm32`, never on `native fun`, and
     /// never on `secret` / `constant_time` paths (`CT-6`).
@@ -174,7 +173,7 @@ pub struct ProofAbi: Sendable {
     }
 }
 
-suite "al.std.compiler.proof_abi — Study 31 High-Water Bounds, Compact ABI, Reg Throws & preserve_most" {
+suite "al.std.compiler.proof_abi — High-Water Bounds, Compact ABI, Reg Throws & preserve_most" {
     test "coalesces sequential constant-offset Span checks and fails closed on mutation or secret" {
         let offs: Span<u64> = [0, 14, 15, 16, 22]
         // Unknown lenLo=0: hoists 1 check `len > 22`, eliminates 4 of 5 `brk #0x1` branches
