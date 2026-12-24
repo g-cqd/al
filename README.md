@@ -63,7 +63,7 @@ bash seed/bootstrap.sh build/al            # Reproducible Stage-1 == Stage-2 boo
 
 | Domain | Highlights |
 | --- | --- |
-| **Core & Collections** | `Span<T>` (`u8`/`u16` subscripts, `SpanOps` + inline closures), `Range`/`ClosedRange`, `BidirectionalCollection`, `Box<T>`, generational `ObjectPool<T>`/`ObjectHandle`, cycle-free `Shared<T>`, `Array<T>`, `Deque<T>`, SwissTable `Dictionary`/`Set`, `BTreeMap`, `MinMaxHeap`, `VerifiedView`, `Mmap` |
+| **Core & Collections** | `Span<T>` (`u8`/`u16` subscripts, `SpanOps` + inline closures), `Range`/`ClosedRange`, `BidirectionalCollection`, `SetAlgebra`/`OptionSet` (28 hardware/CT-6 members), `BitSet256`, `Box<T>`, generational `ObjectPool<T>`/`ObjectHandle`, cycle-free `Shared<T>`, `Array<T>`, `Deque<T>`, SwissTable `Dictionary`/`Set` (`O(min(|A|,|B|))` set algebra), `BTreeMap`, `MinMaxHeap`, `VerifiedView`, `Mmap` |
 | **Crypto (`constant_time`)** | `SHA-256` (ARMv8 SHA2), `BLAKE2b`, `ChaCha20-Poly1305`, `AES-GCM`, `X25519`, `Argon2`, `ML-KEM-768`, `ConstantTime` |
 | **Network & Encodings** | Sockets, `kqueue`/`io_uring`, HTTP/1.1–3, QUIC v1, TLS 1.3, WebSocket, RFC 8259 JSON (+ NEON/PMULL SIMD), Protobuf, TOML, YAML |
 | **Concurrency & Formal** | `actor`, `async`/`await`, `TaskGroup`, `Atomic<T>`, `al-bench`, CDCL, 10 GiB streaming LRAT+RAT, `DiffGraph`, `Octagon`, MLTT, TLA+ |
@@ -113,8 +113,8 @@ Full results & reproduction: [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) · [`Ben
 
 | Path | Role |
 | --- | --- |
-| `compiler/` · `seed/` | Self-hosted compiler (`203` self-host modules, `<= 500` lines, `800/800` files `0` lint; Round-2 transitive `SendableCheck` + return/var-race fortress, recursive CT-6 firewall, zero `: mut`/`: move`) + timestamp-free ANSI C11 seed & 3-compiler Wheeler DDC. |
-| `std/` · `al_tests/` · `conformance/` | `468` stdlib modules (`99.1%` `proven mod`), `723/723` regression suites, `45/45` DevTools E2E, `18/18` examples (incl. `examples/verigate/`), and `21/21` pure-`al` RFC wire conformance tests. |
+| `compiler/` · `seed/` | Self-hosted compiler (`203` self-host modules, `<= 500` lines, `802/802` files `0` lint; Swift `CaseIterable`/`RawRepresentable`, 28-member `OptionSet`/`SetAlgebra`, Round-2 `SendableCheck` fortress) + timestamp-free ANSI C11 seed & 3-compiler Wheeler DDC. |
+| `std/` · `al_tests/` · `conformance/` | `468` stdlib modules (`99.1%` `proven mod`), `724/724` regression suites, `46/46` DevTools E2E, `18/18` examples (incl. `examples/verigate/`), and `21/21` pure-`al` RFC wire conformance tests. |
 | `Benchmarks/` · `editors/` · `docs-site/` | Cross-language & ML benchmarks, VS Code & Zed LSP extensions, and executable Esperluette docs. |
 
 ```sh
@@ -126,6 +126,6 @@ bash scripts/gate.sh       # Full 14-step local CI mirror in ~1m 59s (lint, self
 
 ## Trust, Docs & License
 
-- **Docs Site:** https://g-cqd.github.io/al/ ([5-Stop VeriGate Guided Tour & Book](https://g-cqd.github.io/al/book/01-get-started/) · [API](https://g-cqd.github.io/al/api/) · [CLI, Language, Feature Atlas & Syntax Rules](https://g-cqd.github.io/al/reference/01-cli-reference/) · [Journal (`59` entries)](https://g-cqd.github.io/al/journal/))
-- **Assurance:** First-class CI on macOS ARM64 & Linux x86-64 (**`~1m 59s`** full 14-step gate, `800/800` `0` lint); `92/92` adversarial soundness gaps closed + Round-2 transitive `SendableCheck` (return-escape + mutable `var` write races + `extend Actor` + sticky `~Sendable`), recursive CT-6 `secret` firewall, manual-`==`/auto-`Hashable` contract check, multi-hop cross-module `effects io.*` & `@budget` enforced (**`208/208`, `0` XFAIL**); `6/6` `-O0` vs `-O3` optimizer differential soundness; `25/25` 5-oracle differential checks (`Kissat`, `drat-trim`, `lrat-check`, `Z3`, `TLA+ TLC`); `4/4` Beat-CompCert CLI gates (`al cert-llvm`/`cert-asm`/`--cert-tpde`); `442/442` (`100%`) verified `std/` doctests. Details: [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) · [`docs/SOUNDNESS_RECORD.md`](docs/SOUNDNESS_RECORD.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`SECURITY.md`](SECURITY.md).
+- **Docs Site:** https://g-cqd.github.io/al/ ([5-Stop VeriGate Guided Tour & Book](https://g-cqd.github.io/al/book/01-get-started/) · [API](https://g-cqd.github.io/al/api/) · [CLI, Language, Feature Atlas & Syntax Rules](https://g-cqd.github.io/al/reference/01-cli-reference/) · [Journal (`60` entries)](https://g-cqd.github.io/al/journal/))
+- **Assurance:** First-class CI on macOS ARM64 & Linux x86-64 (**`~1m 59s`** full 14-step gate, `802/802` `0` lint); `92/92` adversarial soundness gaps closed + Round-2 transitive `SendableCheck` (return-escape + mutable `var` write races + `extend Actor` + sticky `~Sendable`), recursive CT-6 `secret` firewall, manual-`==`/auto-`Hashable` contract check, multi-hop cross-module `effects io.*` & `@budget` enforced (**`208/208`, `0` XFAIL**); `6/6` `-O0` vs `-O3` optimizer differential soundness; `25/25` 5-oracle differential checks (`Kissat`, `drat-trim`, `lrat-check`, `Z3`, `TLA+ TLC`); `4/4` Beat-CompCert CLI gates (`al cert-llvm`/`cert-asm`/`--cert-tpde`); `442/442` (`100%`) verified `std/` doctests. Details: [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) · [`docs/SOUNDNESS_RECORD.md`](docs/SOUNDNESS_RECORD.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`SECURITY.md`](SECURITY.md).
 - **Project:** [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`docs/STYLE_GUIDE.md`](docs/STYLE_GUIDE.md) · [`PRIVACY.md`](PRIVACY.md) (100% offline, zero telemetry) · [MIT License](LICENSE).

@@ -131,7 +131,7 @@ pub struct RoutePair<A, B> {
 
 ## Protocol Synthesis, Macro-Only `@derive(Codable, Observable)`, `@propertyWrapper`, `@threadLocal` & `#macro(...)`
 
-`al` separates **protocols** (`Equatable`, `Hashable`, `Identifiable`, `Sendable` via Tier-0 inference, and `CaseIterable`, `RawRepresentable`, `OptionSet` via Tier-1 `: Protocol` synthesis) from **macros** — a fail-closed `lowerCamelCase` attribute registry where **`@derive(...)` is strictly macro-only (`@derive(Codable, Observable)`)**, alongside `@field(N)`, `@ignored`, `@threadLocal`, `@propertyWrapper`, `@budget`, `@export("C")`, and a single **`#name(...)` sigil** for declarative and procedural macros (`al expand <file.al>` shows the full expanded pure-`al` source):
+`al` separates **protocols** (`Equatable`, `Hashable`, `Identifiable`, `Sendable` via Tier-0 inference, and `CaseIterable` `allCases`/`for-in`, fail-closed `RawRepresentable` `var rawValue`+`init?(rawValue:)`, and Beyond-SOTA `OptionSet: SetAlgebra` via Tier-1 `: Protocol` synthesis) from **macros** — a fail-closed `lowerCamelCase` attribute registry where **`@derive(...)` is strictly macro-only (`@derive(Codable, Observable)`)**, alongside `@field(N)`, `@ignored`, `@threadLocal`, `@propertyWrapper`, `@budget`, `@export("C")`, and a single **`#name(...)` sigil** for declarative and procedural macros (`al expand <file.al>` shows the full expanded pure-`al` source):
 
 <!-- al:snippet docs/snippets/verigate_05_model.al#unified_meta -->
 ```al

@@ -1,6 +1,18 @@
 # Changelog
 
-All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-059`).
+All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-060`).
+
+---
+
+## [0.48.0] — Swift-Idiomatic `CaseIterable` & `RawRepresentable` + Beyond-SOTA `SetAlgebra` / `OptionSet` (`J-060`, `1ed40e44`)
+
+- **Swift-Idiomatic `CaseIterable`:** `static var allCases: EAllCases` synthesizes a zero-allocation `BidirectionalCollection` (`.count`, `.isEmpty`, `.startIndex`, `.endIndex`, `[i]`, `.first()`, `.last()`, and **`for c in E.allCases { ... }`**) — retiring legacy `caseCount()` / `caseAt()` completely (locked at `0` hits in DevTools E2E **`#46`**).
+- **Swift-Idiomatic Fail-Closed `RawRepresentable`:** `var rawValue: u32` (honoring explicit `case ok = 200`, `case notFound = 404`) + **failable `init?(rawValue: u32)`** returning `nil` on any invalid raw value (eliminating unsafe silent fallback to case `0`, retiring legacy `fromRawValue()` / `rawValue()`).
+- **Beyond-SOTA `SetAlgebra` & `OptionSet` (`compiler/emit/optionset_synth.al`, `1006e5bc`):**
+  - Added `pub protocol SetAlgebra: Equatable` and refined `pub protocol OptionSet: SetAlgebra, RawRepresentable`.
+  - `OptionSetSynth` synthesizes all **28 properties & methods** on `struct F: OptionSet`: O(1) hardware properties (`isEmpty`, `count` via `Bits.popcount64`, `isSingleton`, `lowestBit` BLSI, `lowestBitIndex` `Bits.trailingZeros64`), full Boolean lattice (`contains`, `containsAny`, `union`, `intersection`, `subtracting`, `symmetricDifference`, `isSubset(of:)`, `isStrictSubset(of:)`, `isSuperset(of:)`, `isStrictSuperset(of:)`, `isDisjointWith(_:)`, `removingLowestBit()`), in-place mutators working even on `pub let rawValue: u64` (`insert`, `remove`, `formUnion`, `formIntersection`, `formSymmetricDifference`, `subtract`, O(popcount) BLSR `popLowestBit()`), and security/CT-6 wire hardening (`masked(to:)`, `hasUnknownBits(allowed:)`, branchless `ctContains(_:)`, `ctIsSubset(of:)`).
+  - Upgraded `OptionSetBits`, `FilePermissions`, `BitSet256` (`485L`, `SetAlgebra, Equatable, Hashable, Sendable`, `popFirst()`, CT-6 `ctContains`), and `Set<T>` (`499L`, `O(min(|A|, |B|))` `Simd16<u8>` SwissTable full set algebra).
+- **Live Gate (`1ed40e44`):** `724/724` `al_tests`, `46/46` DevTools E2E, `208/208` formal soundness (`0` XFAIL), `802/802` files `0` lint, `60` journal entries.
 
 ---
 
