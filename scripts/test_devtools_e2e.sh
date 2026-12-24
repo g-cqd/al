@@ -1488,7 +1488,7 @@ if out_p51="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH60" 2>&1)" \
     && objdump -dr --disassemble-symbols=_p51_seal "$TMP/p51_asm.o" > "$TMP/seal.s" 2>/dev/null \
     && [[ "$(grep -cE 'bzero|memset' "$TMP/outspan.s" || true)" -eq 0 ]] \
     && [[ "$(grep -c 'timingsafe' "$TMP/seal.s" || true)" -eq 0 ]] \
-    && grep -q "DIT" "$TMP/seal.s" \
+    && [[ "$(grep -c 'msr.*DIT' "$TMP/seal.s" || true)" -eq 2 ]] \
     && grep -q "csdb" "$TMP/seal.s"; then
     ok "49. Phase 51 (Inline ARMv8.4+ mrs/msr DIT 0 PLT, @unroll, Swift-6.2 OutputRawSpan/OutputSpan<T> 0 _bzero) passes live!"
 else

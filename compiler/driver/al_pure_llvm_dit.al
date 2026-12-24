@@ -108,11 +108,30 @@ pub struct PureLlvmDit {
         false
     }
 
+    private static fun hasCtCaller(_ ops: Span<u64>, fnVal: u64, beginFn: u64, endFn: u64) -> bool {
+        var u: u64 = PureCapiRtCore.c1(ops[2], fnVal)
+        for u != 0 limit 256 {
+            let usr: u64 = PureCapiRtCore.c1(ops[4], u)
+            let bb: u64 = usr != 0 ? PureCapiRtCore.c1(ops[22], usr) : 0
+            let callerFn: u64 = bb != 0 ? PureCapiRtCore.c1(ops[23], bb) : 0
+            if callerFn != 0 && callerFn != fnVal && PureLlvmDit.isCtFn(ops, fnVal: callerFn, beginFn: beginFn, endFn: endFn) {
+                return true
+            }
+            u = PureCapiRtCore.c1(ops[3], u)
+        }
+        false
+    }
+
     private static fun pinCtBoundaries(_ ops: Span<u64>, ctx: u64, modVal: u64, beginFn: u64, endFn: u64, pinned: inout Span<u64>) -> usize {
         var count: usize = 0
         var fnVal: u64 = PureCapiRtCore.c1(ops[9], modVal)
         for fnVal != 0 limit 16_384 {
-            if PureLlvmDit.isCtFn(ops, fnVal: fnVal, beginFn: beginFn, endFn: endFn) && PureLlvmDit.hasNonCtCaller(ops, fnVal: fnVal, beginFn: beginFn, endFn: endFn) {
+            // Only pin ROOT CT boundaries (called from non-CT, with NO CT caller) so dual-called CT helpers
+            // (e.g., ChaCha20.xorStreamSimd, Poly1305.macAEAD) inline into ChaCha20Poly1305.seal and shed inner DIT!
+            if PureLlvmDit.isCtFn(ops, fnVal: fnVal, beginFn: beginFn, endFn: endFn)
+                && PureLlvmDit.hasNonCtCaller(ops, fnVal: fnVal, beginFn: beginFn, endFn: endFn)
+                && !PureLlvmDit.hasCtCaller(ops, fnVal: fnVal, beginFn: beginFn, endFn: endFn)
+            {
                 if count < pinned.count {
                     pinned[count] = fnVal
                     count +%= 1
@@ -281,6 +300,32 @@ pub struct PureLlvmDit {
         true
     }
 
+    /// Erases empty `beginTimingSafe()` immediately followed by `endTimingSafe(tok)` (0 instructions inside).
+    private static fun stripEmptyDitInFn(_ ops: Span<u64>, fnVal: u64, beginFn: u64, endFn: u64) {
+        var bb: u64 = PureCapiRtCore.c1(ops[12], fnVal)
+        for bb != 0 limit 8192 {
+            var inst: u64 = PureCapiRtCore.c1(ops[14], bb)
+            for inst != 0 limit 16_384 {
+                var nxt: u64 = PureCapiRtCore.c1(ops[15], inst)
+                if PureLlvmDit.isCallTo(ops, inst: inst, targetFn: beginFn) && nxt != 0
+                    && PureLlvmDit.isCallTo(ops, inst: nxt, targetFn: endFn)
+                    && PureCapiRtCore.c2(ops[25], nxt, 0) == inst
+                    && PureLlvmDit.allUsesAreEnd(ops, tok: inst, endFn: endFn)
+                {
+                    let u0: u64 = PureCapiRtCore.c1(ops[2], inst)
+                    if u0 != 0 && PureCapiRtCore.c1(ops[3], u0) == 0 {
+                        let afterEnd: u64 = PureCapiRtCore.c1(ops[15], nxt)
+                        let _ee: u64 = PureCapiRtCore.c1(ops[19], nxt)
+                        let _eb: u64 = PureCapiRtCore.c1(ops[19], inst)
+                        nxt = afterEnd
+                    }
+                }
+                inst = nxt
+            }
+            bb = PureCapiRtCore.c1(ops[13], bb)
+        }
+    }
+
     private static fun stripModuleDit(_ ops: Span<u64>, modVal: u64, beginFn: u64, endFn: u64) {
         var fnVal: u64 = PureCapiRtCore.c1(ops[9], modVal)
         for fnVal != 0 limit 16_384 {
@@ -290,6 +335,7 @@ pub struct PureLlvmDit {
                     PureLlvmDit.stripInnerPairsInFn(ops, fnVal: fnVal, outerTok: outerTok, beginFn: beginFn, endFn: endFn)
                 }
                 PureLlvmDit.coalesceAdjacentDitInFn(ops, fnVal: fnVal, beginFn: beginFn, endFn: endFn)
+                PureLlvmDit.stripEmptyDitInFn(ops, fnVal: fnVal, beginFn: beginFn, endFn: endFn)
             }
             fnVal = PureCapiRtCore.c1(ops[10], fnVal)
         }

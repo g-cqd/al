@@ -14,6 +14,7 @@
 proven mod al.std.crypto.poly1305
 
 use al.std.crypto.chacha20
+use al.std.crypto.chacha20_neon
 use al.std.crypto.constant_time
 use al.std.crypto.poly1305_neon
 use al.std.intrinsics.simd
@@ -288,9 +289,8 @@ pub struct ChaCha20Poly1305: Sendable {
         requires aadN <= aad.count && aadN <= 1_000_000_000
         requires ptN <= pt.count && ptN <= ct.count && ptN <= 1_000_000_000 && tag.count >= 16
     } {
-        var otk = Span<u8>(stack: 64)
-        ChaCha20.blockSimd(key, counter: 0, nonce: nonce, &otk)
-        ChaCha20.xorStreamSimd(key, counter: 1, nonce: nonce, input: pt, len: ptN, &ct)
+        var otk = Span<u8>(stack: 32)
+        ChaCha20Neon.otkAndXorStream(key, nonce: nonce, input: pt, len: ptN, &ct, &otk)
         Poly1305.macAEAD(otk, aad: aad, associatedDataLength: aadN, ct: ct, ciphertextLength: ptN, &tag)
         ConstantTime.wipe(&otk)
     }

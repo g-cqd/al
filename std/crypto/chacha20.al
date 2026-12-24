@@ -288,7 +288,7 @@ pub struct ChaCha20: Sendable {
         Simd4<u32>.load(inBlk, at: inOff + 48).xor(v3).store(&out, at: outOff + 48)
     }
 
-    private static fun xorTailSimd(
+    pub static fun xorTailSimd(
         _ key: Span<u8>, counter: u32, _ nonce: Span<u8>,
         _ input: Span<u8>, startOff: usize, len n: usize, out: inout Span<u8>
     )
