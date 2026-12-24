@@ -1,17 +1,17 @@
-/// Dedicated Compiler `PureCache` SHA-256 Fingerprinting & Path-Safety Suite (`proven`).
+/// Dedicated Compiler `DriverCache` SHA-256 Fingerprinting & Path-Safety Suite (`proven`).
 mod compiler.tests.t_driver_opt_and_cache_suite
 
-use compiler.driver.al_pure_cache
+use compiler.driver.al_cache
 
-test "PureCache SHA-256 hex fingerprinting is deterministic, edit-sensitive and validates cache dirs" {
+test "DriverCache SHA-256 hex fingerprinting is deterministic, edit-sensitive and validates cache dirs" {
     let a: Span<u8> = b"pub fun add(_ x: u64) -> u64 { x +% 1 }"
     let b: Span<u8> = b"pub fun add(_ x: u64) -> u64 { x +% 2 }"
     var h1 = Span<u8>(stack: 65)
     var h2 = Span<u8>(stack: 65)
     var h3 = Span<u8>(stack: 65)
-    PureCache.sha256HexBytes(a, dataLen: a.count, &h1)
-    PureCache.sha256HexBytes(a, dataLen: a.count, &h2)
-    PureCache.sha256HexBytes(b, dataLen: b.count, &h3)
+    DriverCache.sha256HexBytes(a, dataLen: a.count, &h1)
+    DriverCache.sha256HexBytes(a, dataLen: a.count, &h2)
+    DriverCache.sha256HexBytes(b, dataLen: b.count, &h3)
     var same = true
     var diff = false
     for i in 0..64 {
@@ -24,5 +24,5 @@ test "PureCache SHA-256 hex fingerprinting is deterministic, edit-sensitive and 
     }
     expect(same && diff)
     // `/private/tmp` is a real directory; `/tmp` on macOS is a symlink rejected by O_NOFOLLOW.
-    expect(PureCache.isSafeCacheDirectory("/private/tmp") && !PureCache.isSafeCacheDirectory("/nonexistent_al_cache_xyz"))
+    expect(DriverCache.isSafeCacheDirectory("/private/tmp") && !DriverCache.isSafeCacheDirectory("/nonexistent_al_cache_xyz"))
 }

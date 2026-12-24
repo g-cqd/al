@@ -10,7 +10,7 @@
 # Env:
 #   AL_BIN    release `al` built from the commit being measured (default: build .build-release)
 #   RUNS      repetitions of each harness binary (default 5; each harness already reports a median of 7)
-#   PURE_RUNS repetitions of `al_pure_2 bench` (default 12; it is noisy, report min and median)
+#   PURE_RUNS repetitions of `al_2 bench` (default 12; it is noisy, report min and median)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -55,7 +55,7 @@ while IFS= read -r src; do
 done < <(
     { find std -name '*.al' | sort
       printf '%s\n' Benchmarks/kernels.al Benchmarks/taquin/taquin_board.al Benchmarks/taquin/taquin_solver.al \
-          bootstrap/lexer/lexer.al bootstrap/driver/al_pure_cli.al; }
+          bootstrap/lexer/lexer.al bootstrap/driver/al_cli.al; }
 )
 echo "$(wc -l < "$OUT/ir_hashes.tsv") sources fingerprinted ($(grep -c BUILD_FAILED "$OUT/ir_hashes.tsv" || true) build failures)"
 
@@ -87,10 +87,10 @@ else
 fi
 
 echo "=== Build self-hosted al_pure (stage 0 -> 1 -> 2) ==="
-"$AL_BIN" build bootstrap/driver/al_pure_cli.al --target llvm -o "$TMP/al_pure_0.ll" >/dev/null
-clang -O2 -Wno-override-module "$TMP/al_pure_0.ll" -o "$TMP/al_pure_0"
-"$TMP/al_pure_0" build --auto -O3 --cache "$TMP/obj_cache" -o "$TMP/al_pure_1" bootstrap/driver/al_pure_cli.al >/dev/null
-"$TMP/al_pure_1" build --auto -O3 --cache "$TMP/obj_cache" -o "$TMP/al_pure_2" bootstrap/driver/al_pure_cli.al >/dev/null
+"$AL_BIN" build bootstrap/driver/al_cli.al --target llvm -o "$TMP/al_0.ll" >/dev/null
+clang -O2 -Wno-override-module "$TMP/al_0.ll" -o "$TMP/al_0"
+"$TMP/al_0" build --auto -O3 --cache "$TMP/obj_cache" -o "$TMP/al_1" bootstrap/driver/al_cli.al >/dev/null
+"$TMP/al_1" build --auto -O3 --cache "$TMP/obj_cache" -o "$TMP/al_2" bootstrap/driver/al_cli.al >/dev/null
 
 echo "=== Run (RUNS=$RUNS, PURE_RUNS=$PURE_RUNS) ==="
 for _ in $(seq 1 "$RUNS"); do
@@ -111,9 +111,9 @@ for _ in $(seq 1 "$RUNS"); do
     done
 done
 for _ in $(seq 1 "$PURE_RUNS"); do
-    line="$("$TMP/al_pure_2" bench --auto bootstrap/driver/al_pure_cli.al)"
+    line="$("$TMP/al_2" bench --auto bootstrap/driver/al_cli.al)"
     ms="$(printf '%s' "$line" | sed -E 's/.*\| ([0-9.]+) ?ms.*/\1/')"
-    record al_pure_bench ns_per_pass "$(python3 -c "print($ms*1e6)")"
+    record al_bench ns_per_pass "$(python3 -c "print($ms*1e6)")"
 done
 echo "uptime_end=$(uptime)" >> "$OUT/env.txt"
 

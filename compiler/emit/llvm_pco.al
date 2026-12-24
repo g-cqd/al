@@ -1,6 +1,6 @@
 /// Pure Proof-Carrying Optimization (PCO) Analysis & Decision Passes (`proven mod`).
 ///
-/// Shared by both the zero-text `LLVMBuild*` C-API backend (`PureCapi*`) and the textual
+/// Shared by both the zero-text `LLVMBuild*` C-API backend (`DriverCapi*`) and the textual
 /// LLVM IR serializer (`LlvmRender` / `LlvmAstLower`) so `-O2`/`-O3` machine code and
 /// `al emit-llvm` stay 1:1 identical:
 /// - **W2 (`analyzeFnMemClass`):** O(N) memory-effect classification (`memory(none)`,

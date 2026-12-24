@@ -6,7 +6,7 @@
 proven mod compiler.emit.llvm_render_names
 
 use compiler.abi.wire
-use compiler.driver.al_pure_capi_synth
+use compiler.driver.al_capi_synth
 use compiler.emit.c11_buf
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
@@ -168,9 +168,9 @@ pub struct LlvmRenderNames {
         }
     }
 
-    /// Resolves any synthetic runtime token via the canonical `PureCapiSynth` table.
+    /// Resolves any synthetic runtime token via the canonical `DriverCapiSynth` table.
     pub static fun synthBuiltinName(_ nameToken: u32) -> Str {
-        PureCapiSynth.synthHeapName(nameToken)
+        DriverCapiSynth.synthHeapName(nameToken)
     }
 
     private static fun renderSynthSpecialMember(nameToken: u32, out: inout Span<u8>, cur: inout Span<u32>) -> bool {

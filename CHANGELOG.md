@@ -6,7 +6,7 @@ All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally 
 
 ## [0.51.0] — Inline ARMv8.4+ Hardware DIT, `@unroll`, `OutputRawSpan`/`OutputSpan<T>` & `al-bench v0.3.0` (`J-063`, `d7c409b0`, `b7260d6f`)
 
-- **Inline ARMv8.4+ Hardware `PSTATE.DIT` + Adjacent DIT Coalescing (`al_pure_capi_rt.al`, `al_pure_llvm_dit.al`):** emits direct inline `mrs`/`msr DIT` (`0xd503415f`) + `csdb` with `0` PLT `timingsafe_*` calls on Darwin ARM64 and coalesces adjacent DIT scopes.
+- **Inline ARMv8.4+ Hardware `PSTATE.DIT` + Adjacent DIT Coalescing (`al_capi_rt.al`, `al_llvm_dit.al`):** emits direct inline `mrs`/`msr DIT` (`0xd503415f`) + `csdb` with `0` PLT `timingsafe_*` calls on Darwin ARM64 and coalesces adjacent DIT scopes.
 - **Compile-Time `@unroll` (`llvm_stmt_cf.al`, `llvm_ast_stmt.al`, `synth_core.al`):** adds `@unroll` as the 12th canonical fail-closed attribute for explicit compile-time loop unrolling on hot kernels.
 - **Swift-6.2-Idiomatic `OutputRawSpan` & `OutputSpan<T>` (`std/collections/output_span.al`):** safe cursor-tracked write-only initialization buffers with `0` upfront `_bzero`, strict `0..<count` `filled()` / `read(at:)` / `subscript` reads, and `wipeAndReset()` zeroizing only live written bytes — locked in `sh60` and DevTools E2E **`#49`**.
 - **`al-bench v0.3.0` (`b7260d6f`, `std/bench/{cmd_runner,process_watch,cli_format,cli_matrix,cli}.al`):**
@@ -19,10 +19,10 @@ All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally 
 
 ## [0.50.0] — Native NEON Kernel Intrinsics, Interprocedural DIT Elision, `@inline(always)`, `target(neon)` Methods & iOS Targets (`J-062`, `74f849a1`)
 
-- **Interprocedural Nested-DIT Elision (`compiler/driver/al_pure_llvm_dit.al`):** strips redundant inner `PSTATE.DIT` transitions from internal `constant_time` callees whose every call site is already `constant_time`, preserving full outer boundary hardware protection.
+- **Interprocedural Nested-DIT Elision (`compiler/driver/al_llvm_dit.al`):** strips redundant inner `PSTATE.DIT` transitions from internal `constant_time` callees whose every call site is already `constant_time`, preserving full outer boundary hardware protection.
 - **`@inline(always)` Codegen & `target(neon|scalar)` Struct-Method Dispatch (`llvm_bin_pack.al`, `llvm_bin.al`, `llvm_ast.al`, `parse_mod_members.al`, `symbols_overload.al`):** supports forced inlining on hot kernels and architecture-specialized struct methods without preprocessor macros.
-- **15 Native NEON Kernel Intrinsics (`al_pure_capi_neon.al`, `std/intrinsics/simd.al`):** added `Simd4<u32>.{zip_lo, zip_hi, umull_lo, umull_hi, as_simd2, as_simd16, shl, shr, and}`, `Simd2<u64>.{umlal_lo, umlal_hi, as_simd4, shl, shr, and, or}`, and `Simd16<u8>.as_simd4()`.
-- **Native Apple Multi-Platform Targets (`al_pure_pkg.al`, `al_pure_llvm.al`):** added `--target arm64-ios` (`platform=2`) and `--target arm64-iossim` (`platform=7`).
+- **15 Native NEON Kernel Intrinsics (`al_capi_neon.al`, `std/intrinsics/simd.al`):** added `Simd4<u32>.{zip_lo, zip_hi, umull_lo, umull_hi, as_simd2, as_simd16, shl, shr, and}`, `Simd2<u64>.{umlal_lo, umlal_hi, as_simd4, shl, shr, and, or}`, and `Simd16<u8>.as_simd4()`.
+- **Native Apple Multi-Platform Targets (`al_pkg.al`, `al_llvm.al`):** added `--target arm64-ios` (`platform=2`) and `--target arm64-iossim` (`platform=7`).
 - **4-Way NEON `std/crypto` Kernels (`chacha20.al`, `poly1305_neon.al`, `poly1305.al`, `curve25519_field.al`, `x25519.al`):** pure `proven mod` `al` reaches **1,608 ns / 759 MiB/s** ChaCha20-Poly1305 (1280 B MTU — **`+19%` faster than C11 NEON**, **`+76%` faster than Apple CryptoKit**) and **24.8 µs** X25519 (**`+18%` faster than C11**), locked in `sh59_phase50_neon_kernels_and_dit.al` and DevTools E2E **`#48`**.
 - **Live Gate & Bootstrap (`74f849a1`):** `806/806` files `0` lint, `724/724` `al_tests`, `48/48` DevTools E2E, `208/208` formal soundness (`0` XFAIL), `62` journal entries, Stage-2 fixed point `4c210800...`, `seed/al_seed.c` `496acca5...`.
 
@@ -30,8 +30,8 @@ All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally 
 
 ## [0.49.0] — Out-of-Tree `--auto` Stdlib Resolution & Human-Readable `al lint` Rule Names (`J-061`, `b9a6bbd5`)
 
-- **Out-of-tree `--auto` stdlib resolution (`compiler/driver/al_pure_fs.al`):** automatically resolves `std/...` imports via `$AL_STD_DIR` (`/<rest>.al`, `/<rest>/mod.al`, `/std/<rest>.al`) and `$HOME/.local/share/al/std`, enabling external repositories to run `al test/verify/build --auto` directly from their own working directory without symlinks or relative paths into the `al` repo.
-- **Human-readable `al lint` rule names (`compiler/driver/al_pure_lint_dir.al`, `compiler/driver/al_pure_cli.al`):** prints `[rule_name,...]` alongside `mask=N` (e.g., `mask=64 [redundant_type_cast]`) on every lint diagnostic for immediate, self-documenting remediation.
+- **Out-of-tree `--auto` stdlib resolution (`compiler/driver/al_fs.al`):** automatically resolves `std/...` imports via `$AL_STD_DIR` (`/<rest>.al`, `/<rest>/mod.al`, `/std/<rest>.al`) and `$HOME/.local/share/al/std`, enabling external repositories to run `al test/verify/build --auto` directly from their own working directory without symlinks or relative paths into the `al` repo.
+- **Human-readable `al lint` rule names (`compiler/driver/al_lint_dir.al`, `compiler/driver/al_cli.al`):** prints `[rule_name,...]` alongside `mask=N` (e.g., `mask=64 [redundant_type_cast]`) on every lint diagnostic for immediate, self-documenting remediation.
 - **Live Gate & Bootstrap (`b9a6bbd5`, `127.39s`):** locked in DevTools E2E **`#47`** (`47/47` PASS), regenerated `seed/al_seed.c.gz` (`b78caa2c...`), Stage-2 fixed point `04d1802e...`, `802/802` files `0` lint, `724/724` `al_tests`, `208/208` formal soundness (`0` XFAIL), `61` journal entries.
 
 ---
@@ -166,7 +166,7 @@ Closed every single live-reproduced finding (**6 P0, 6 P1, 3 P2**) plus 1 false 
 ### Standard Library, Showcase Apps & Tooling
 - **100% `std/` executable `///` doctest coverage** (`441+` verified doctests across `std/`, `al doc --verify`), canonical `release()`/`count()`/`isEmpty()`/`create()` API alignment, and zero concrete `UnsafeRawBuffer` calls remaining in `std/`.
 - **Runnable `examples/verigate/` edge-gateway showcase app** (`proven mod`, `18/18` native examples passing) and 5-stop VeriGate interactive book tour (`J-047`).
-- **Compiler `proven mod` expansion:** promoted `std/intrinsics/simd.al` and zero-native `compiler/driver/` modules (`al_pure_capi_simd`, `al_pure_capi_simd2`, `al_pure_lint_dir`) to `proven mod` (`0` verify errors across `199` self-hosted files).
+- **Compiler `proven mod` expansion:** promoted `std/intrinsics/simd.al` and zero-native `compiler/driver/` modules (`al_capi_simd`, `al_capi_simd2`, `al_lint_dir`) to `proven mod` (`0` verify errors across `199` self-hosted files).
 - **Release packaging (`scripts/package_release.sh`):** produces self-contained `dist/al-<version>-<os>-<arch>.tar.gz` + `.sha256` archives with clean-room extraction and `al verify` smoke testing.
 
 ---
@@ -174,7 +174,7 @@ Closed every single live-reproduced finding (**6 P0, 6 P1, 3 P2**) plus 1 false 
 ## [0.31.0] — Beyond-bSOTA 7-Field & Blood-Parity Upgrades (`J-041`–`J-043`)
 
 - **Relational Abstract Interpretation (`std/formal/diff_graph.al`, `std/formal/octagon.al`, `compiler/verify/octagon_pass.al`):** Sparse `2V`-node Octagon (`±x ± y <= c`, `73.1 ns/query`, `119×` faster than dense DBM) + `2.74 ns` zero-alloc Farkas witness replay, differentially verified against Z3 `5.3.1` (`41/41` DiffGraph + `16/16` Octagon `QF_LIA` + `2/2` `QF_BV64`), eliminating binary-search and Shar half-step bounds traps (`0` `brk #0x1`).
-- **Pre-`dlopen` 2-Stage Merkle Build Seal (`compiler/driver/al_pure_seal.al`):** `~2 ms` warm no-edit builds (`2.5×` faster than Blood v0.0.19) with `al.toml` + output SHA-256 tamper protection and permanent `-export_dynamic` parallel worker export (`7.6×` faster self-host `-O3`).
+- **Pre-`dlopen` 2-Stage Merkle Build Seal (`compiler/driver/al_seal.al`):** `~2 ms` warm no-edit builds (`2.5×` faster than Blood v0.0.19) with `al.toml` + output SHA-256 tamper protection and permanent `-export_dynamic` parallel worker export (`7.6×` faster self-host `-O3`).
 - **Hardware SIMD & FP16 Intrinsics:** `Bits.clmul64` / `Simd.clmul64` (`pmull`), `Simd16<u8>.tbl` (`vqtbl1q`), `Simd16<u8>.movemask64`, `Math.f16BitsToF32` (`fcvt`), `Simd4<f32>.loadF16` (`fcvtl`), and NEON `Simd4<u32>.sdot`/`.udot` (`J-040`).
   - `std/text/json_simd.al`: `4.28 ms` / 16 MiB escaped JSON (`4.56×` scalar, `3.66×` Blood, `500/500` fuzz parity).
   - `std/ml/` quantized transformer kernels: `24/24` faster than Swift 6.4 (`-O -wmo`), `23/24` faster than bespoke C (`-O3 -mcpu=native`), `iq4_xs_tbl_sdot_matvec` at `13.17 μs` (`6.52×` C).

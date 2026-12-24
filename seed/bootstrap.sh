@@ -8,7 +8,7 @@ cd "$ROOT"
 
 CC="${CC:-cc}"
 OUT="${1:-$ROOT/build/al}"
-CLI_ENTRY="compiler/driver/al_pure_cli.al"
+CLI_ENTRY="compiler/driver/al_cli.al"
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/al-seed-boot.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT

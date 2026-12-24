@@ -1,6 +1,6 @@
 # LLVM IR Emission, Target Machine & ARM64 / Multi-Arch Optimization Guide
 
-This document is the engineering reference for **`al`'s 100% pure-`al` LLVM 23 backend** (`compiler/emit/llvm_*.al` and `compiler/driver/al_pure_{llvm*,capi_*}.al`).
+This document is the engineering reference for **`al`'s 100% pure-`al` LLVM 23 backend** (`compiler/emit/llvm_*.al` and `compiler/driver/al_{llvm*,capi_*}.al`).
 
 Primary performance target: **Apple Silicon ARM64 (`apple-m1` / `apple-m2` / `apple-m3` / `apple-m4`)**, with cross-target support for **`x86_64` ELF** (`--target x86_64`) and **`wasm32`** (`--target wasm32`), plus portable ANSI C11 (`al emit-c`, `compiler/emit/c11_*.al`) for Wheeler Diverse Double-Compiling.
 
@@ -14,8 +14,8 @@ Primary performance target: **Apple Silicon ARM64 (`apple-m1` / `apple-m2` / `ap
 
 | Path | Implementation | Input -> Output | Target CPU / Pass Pipeline |
 |---|---|---|---|
-| **Direct Zero-Text `LLVMBuild*` Backend (`build`, `build-obj`)** | `compiler/emit/llvm_bin*.al`, `compiler/driver/al_pure_capi_*.al`, `compiler/driver/al_pure_llvm*.al` | Binary `LlvmBin` -> in-memory `LLVMModuleRef` via `LLVMBuild*` -> `.o` + `/usr/bin/ld` (`ld_prime`) | Host CPU via `LLVMGetHostCPUName()` + `LLVMGetHostCPUFeatures()` (fallback `apple-m1`), `x86-64-v3` (x86-64 ELF), `generic +simd128` (WASM32); New Pass Manager `default<O0..O3>` + explicit `LLVMPassBuilderOptionsSet*` |
-| **In-Process ORC LLJIT (`run`, `test`, `jit`, `repl`, `-e`)** | `compiler/driver/al_pure_llvm.al`, `al_pure_capi_rt*.al` | In-memory `LLVMModuleRef` -> native JIT execution inside `build/al` | Native host CPU with zero subprocess fork |
+| **Direct Zero-Text `LLVMBuild*` Backend (`build`, `build-obj`)** | `compiler/emit/llvm_bin*.al`, `compiler/driver/al_capi_*.al`, `compiler/driver/al_llvm*.al` | Binary `LlvmBin` -> in-memory `LLVMModuleRef` via `LLVMBuild*` -> `.o` + `/usr/bin/ld` (`ld_prime`) | Host CPU via `LLVMGetHostCPUName()` + `LLVMGetHostCPUFeatures()` (fallback `apple-m1`), `x86-64-v3` (x86-64 ELF), `generic +simd128` (WASM32); New Pass Manager `default<O0..O3>` + explicit `LLVMPassBuilderOptionsSet*` |
+| **In-Process ORC LLJIT (`run`, `test`, `jit`, `repl`, `-e`)** | `compiler/driver/al_llvm.al`, `al_capi_rt*.al` | In-memory `LLVMModuleRef` -> native JIT execution inside `build/al` | Native host CPU with zero subprocess fork |
 | **Textual LLVM IR (`emit-llvm`)** | `compiler/emit/llvm_render*.al`, `llvm_builder*.al`, `llvm_expr_*.al` | Checked AST -> `.ll` (opaque `ptr`, LLVM 21/23 syntax) | Inspectable IR for debugging, differential tests, and external toolchains |
 | **Portable C11 (`emit-c`)** | `compiler/emit/c11_{ast,buf,expr,expr_ops,rt,stmt}.al` | Checked AST -> portable ANSI C11 (`.c`) | Reproducible bootstrap seed (`seed/al_seed.c.gz`) verified across Apple Clang, Homebrew LLVM Clang, and GNU GCC |
 
@@ -42,13 +42,13 @@ Primary performance target: **Apple Silicon ARM64 (`apple-m1` / `apple-m2` / `ap
 | `al` Type | LLVM IR Type | Passing Convention (Value / `inout`) | Notes |
 |---|---|---|---|
 | `bool` | `i1` | `i1 noundef` / return `noundef zeroext i1` | Zero-extended at ABI boundary |
-| `u8` / `i8`, `u16` / `i16`, `u32` / `i32`, `u64` / `i64`, `usize` / `isize` | `i8`, `i16`, `i32`, `i64` | `iN noundef` (by value), `ptr` (`inout`) | Natural stack alignment (`1`/`2`/`4`/`8` via `LLVMSetAlignment` in `al_pure_capi_ops.al`) |
+| `u8` / `i8`, `u16` / `i16`, `u32` / `i32`, `u64` / `i64`, `usize` / `isize` | `i8`, `i16`, `i32`, `i64` | `iN noundef` (by value), `ptr` (`inout`) | Natural stack alignment (`1`/`2`/`4`/`8` via `LLVMSetAlignment` in `al_capi_ops.al`) |
 | `u128` / `i128` | `i128` | `i128` (`compiler/emit/llvm_wide128.al`) | Native 128-bit arithmetic and conversions |
 | `f32`, `f64` | `float`, `double` | `float noundef`, `double noundef` | Strict IEEE-754 (`-O0` == `-O3` bit-exact). Use explicit `Math.fma32` / `Math.fma64` (`@llvm.fma.*` -> ARM64 `fmadd`) for single-rounding hardware FMA |
 | `Span<T>` | `{ ptr, i64 }` | Borrowed `(ptr, count)` pair | **Never** `nonnull` (empty slices may have null/dangling `ptr` with `count == 0`); stack-allocated via `Span<T>(stack: N)` |
 | `struct S` / `actor A` | `%struct.S = type { ... }` | Value aggregate; `self` read-only borrow; `mutating` / actor `self` mutable pointer | Actor `self` is **never** `readonly` because it mutates embedded actor lock state |
 | `enum E` | `%enum.E = type { i8, [N x i64] }` | Value aggregate | 1-byte discriminant tag + payload words |
-| `Simd2<u64>`, `Simd4<u32\|f32>`, `Simd16<u8>` | `<2 x i64>`, `<4 x i32\|float>`, `<16 x i8>` | Direct 128-bit NEON (`v0..v31`) / XMM / WASM `v128` register | Zero-overhead register arguments & returns (`al_pure_capi_simd*.al`) |
+| `Simd2<u64>`, `Simd4<u32\|f32>`, `Simd16<u8>` | `<2 x i64>`, `<4 x i32\|float>`, `<16 x i8>` | Direct 128-bit NEON (`v0..v31`) / XMM / WASM `v128` register | Zero-overhead register arguments & returns (`al_capi_simd*.al`) |
 | Closure `(A) -> B` | `{ ptr, ptr }` | `(fn_ptr, env_ptr)` fat pointer | Stack environment; non-escaping |
 | `throws(E) -> T` | `{ i1, T, E }` (or `{ i1, E }` for `void`) | Value-returned tagged struct | Zero C++ exception tables (`nounwind` everywhere) |
 
@@ -56,7 +56,7 @@ Primary performance target: **Apple Silicon ARM64 (`apple-m1` / `apple-m2` / `ap
 
 ## 3. Target Machine & Pass-Pipeline Configuration
 
-Configured in `compiler/driver/al_pure_llvm.al` and `compiler/driver/al_pure_llvm_opt.al`:
+Configured in `compiler/driver/al_llvm.al` and `compiler/driver/al_llvm_opt.al`:
 
 - **Host ARM64 (Apple Silicon):** Auto-detects host CPU & features via `LLVMGetHostCPUName()` / `LLVMGetHostCPUFeatures()` (falling back to `apple-m1`, which enables `+v8.5a,+lse,+sha3,+dotprod,+fp16,+rcpc` so LSE `ldaddal` atomics and ARMv8 crypto intrinsics select cleanly).
 - **Cross-targets:** Deterministic `x86-64-v3` (`--target x86_64`) and `generic +simd128` (`--target wasm32`).
@@ -70,8 +70,8 @@ Configured in `compiler/driver/al_pure_llvm.al` and `compiler/driver/al_pure_llv
 | Attribute / Metadata | Where Emitted | Soundness Invariant | When Explicitly Withheld |
 |---|---|---|---|
 | `nounwind` | All `al` functions | `al` uses value-returned `{ i1, T, E }` typed throws and `@llvm.trap()` (no C++ unwinding) | Never withheld |
-| `noundef` | Scalar integer/bool parameters & returns (`al_pure_capi_decl.al`) | `al` has no uninitialized locals (`Span(stack:)` zero-inits, every `let`/`var` requires an initializer) | Aggregate structs/enums with potential padding bytes |
-| `align N` on `alloca` / `load` / `store` | Typed scalar slots (`al_pure_capi_ops.al`) | Exact natural alignment (`1`/`2`/`4`/`8`) | Byte-addressed `Span<u8>` SIMD loads stay `align 1` |
+| `noundef` | Scalar integer/bool parameters & returns (`al_capi_decl.al`) | `al` has no uninitialized locals (`Span(stack:)` zero-inits, every `let`/`var` requires an initializer) | Aggregate structs/enums with potential padding bytes |
+| `align N` on `alloca` / `load` / `store` | Typed scalar slots (`al_capi_ops.al`) | Exact natural alignment (`1`/`2`/`4`/`8`) | Byte-addressed `Span<u8>` SIMD loads stay `align 1` |
 | Strict IEEE-754 + explicit `Math.fma32`/`fma64` | Scalar `fadd`/`fsub`/`fmul` omit `fast`/`contract` | Bit-exact `-O0` == `-O3` floating-point semantics; explicit `@llvm.fma.*` where hardware FMA is desired | Never silently reorders or contracts float ops |
 
 ---
@@ -88,7 +88,7 @@ Functions declaring `spec { effects constant_time }` preserve side-channel invar
 
 ## 6. Hardware Bit-Manipulation, Crypto & FMA Intrinsics
 
-Lowered in `compiler/emit/` and `compiler/driver/al_pure_capi_simd*.al`:
+Lowered in `compiler/emit/` and `compiler/driver/al_capi_simd*.al`:
 
 | `al` Call | LLVM Intrinsic | ARM64 Instruction | x86-64 Instruction | Zero-Input Semantics |
 |---|---|---|---|---|

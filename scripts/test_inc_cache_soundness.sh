@@ -182,7 +182,7 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
 else
     syms="$(nm -g "$AL_BIN" 2>/dev/null || true)"
 fi
-for sym in alPureShardWorker alPureFeWorker alPureLlvmPreloadWorker; do
+for sym in alShardWorker alFeWorker alLlvmPreloadWorker; do
     if [[ "$syms" != *"$sym"* ]]; then
         WORKERS_OK=0
     fi

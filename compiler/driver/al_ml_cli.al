@@ -1,0 +1,295 @@
+/// Pure-`al` Open-World ML & FFI CLI Driver (`al bindgen` & `al audit --boundaries`).
+///
+/// Dispatches:
+/// - `al bindgen [--c-header | --python] <file.al> [-o out]`
+/// - `al audit --boundaries [--json] [--auto] <file.al>`
+mod compiler.driver.al_ml_cli
+
+use compiler.driver.al_fs
+use compiler.emit.bindgen_emit
+use compiler.verify.boundary_audit
+use compiler.verify.profile_prove
+
+/// Pure-`al` CLI orchestrator for `al bindgen` and `al audit --boundaries`.
+pub struct DriverMlCli {
+    private static fun writeBindgenOutput(t0: u64, isPy: bool, nFns: u32, _ outPath: Str, _ out: Span<u8>, len: usize) -> bool {
+        if DriverFS.strLength(outPath) == 0 {
+            return DriverFS.writeAll(1, out, byteCount: len)
+        }
+        let ok: bool = DriverFS.writeFile(outPath, out, byteCount: len)
+        DriverFS.printStr("al-pure-bindgen: ")
+        DriverFS.printU32(nFns)
+        DriverFS.printStr(isPy ? " Python ctypes bindings -> " : " C11 declarations -> ")
+        DriverFS.printStr(outPath)
+        DriverFS.printStr(" (")
+        DriverFS.printMs(DriverFS.nowNs() -% t0)
+        DriverFS.printStr(")\n")
+        ok
+    }
+
+    private static fun parseBindgenArgs(argc: i32, _ argv: Str, paths: inout Span<u64>, flags: inout Span<u32>) {
+        var i: i32 = 2
+        for i < argc limit 32 {
+            let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
+            if DriverFS.strEquals(a, "--python") {
+                flags[0] = 1
+            } else if DriverFS.strEquals(a, "--c-header") {
+                flags[0] = 0
+            } else if DriverFS.strEquals(a, "-o") && i +% 1 < argc {
+                i +%= 1
+                paths[1] = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) } as u64
+            } else if DriverFS.strLength(a) > 0 && (a as *u8)[0] != '-' {
+                paths[0] = a as u64
+            }
+            i +%= 1
+        }
+    }
+
+    private static fun runBindgen(t0: u64, argc: i32, _ argv: Str) -> i32 {
+        var paths = Span<u64>(stack: 2)
+        var flags = Span<u32>(stack: 1)
+        DriverMlCli.parseBindgenArgs(argc: argc, argv, &paths, &flags)
+        let inPath: Str = paths[0] != 0 ? (paths[0] as Str) : ""
+        let outPath: Str = paths[1] != 0 ? (paths[1] as Str) : ""
+        let isPy: bool = flags[0] != 0
+        if DriverFS.strLength(inPath) == 0 {
+            DriverFS.printStr("usage: al bindgen [--c-header | --python] <file.al> [-o out]\n")
+            return 2
+        }
+        var src = Span<u8>(heap: 524_288)
+        let nBytes: usize = DriverFS.readFileInto(inPath, &src, at: 0)
+        if nBytes == 0xFFFF_FFFF || nBytes == 0 {
+            src.deallocate()
+            return 2
+        }
+        var out = Span<u8>(heap: 524_288)
+        var pos = Span<usize>(stack: 1)
+        let nFns: u32 = isPy ? BindgenEmit.emitPythonCtypes(src[0..nBytes], &out, &pos) : BindgenEmit.emitCHeader(src[0..nBytes], &out, &pos)
+        src.deallocate()
+        let ok: bool = DriverMlCli.writeBindgenOutput(t0: t0, isPy: isPy, nFns: nFns, outPath, out, len: pos[0])
+        out.deallocate()
+        ok ? 0 : 2
+    }
+
+    private static fun printBoundaryJson(_ stats: Span<u32>) {
+        let totalNative: u32 = stats[6] +% stats[7] +% stats[8] +% stats[9] +% stats[10]
+        let pct: u32 = stats[0] > 0 ? ((stats[1] *% 100) / stats[0]) : 0
+        DriverFS.printStr("{\"schema\":\"al-trust-boundary-v1\",\"total_modules\":")
+        DriverFS.printU32(stats[0])
+        DriverFS.printStr(",\"proven_modules\":")
+        DriverFS.printU32(stats[1])
+        DriverFS.printStr(",\"purity_percent\":")
+        DriverFS.printU32(pct)
+        DriverFS.printStr(",\"total_funs\":")
+        DriverFS.printU32(stats[2])
+        DriverFS.printStr(",\"proven_funs\":")
+        DriverFS.printU32(stats[3])
+        DriverFS.printStr(",\"spec_clauses\":")
+        DriverFS.printU32(stats[4])
+        DriverFS.printStr(",\"unsafe_blocks\":")
+        DriverFS.printU32(stats[5])
+        DriverFS.printStr(",\"export_c\":")
+        DriverFS.printU32(stats[11])
+        DriverFS.printStr(",\"linear_types\":")
+        DriverFS.printU32(stats[12])
+        DriverFS.printStr(",\"native_total\":")
+        DriverFS.printU32(totalNative)
+        DriverFS.printStr(",\"native_mmap\":")
+        DriverFS.printU32(stats[6])
+        DriverFS.printStr(",\"native_gpu_objc\":")
+        DriverFS.printU32(stats[7])
+        DriverFS.printStr(",\"native_ffi_dl\":")
+        DriverFS.printU32(stats[8])
+        DriverFS.printStr(",\"native_posix_io\":")
+        DriverFS.printU32(stats[9])
+        DriverFS.printStr(",\"native_other\":")
+        DriverFS.printU32(stats[10])
+        DriverFS.printStr("}\n")
+    }
+
+    private static fun printBoundaryText(t0: u64, _ stats: Span<u32>) {
+        let totalNative: u32 = stats[6] +% stats[7] +% stats[8] +% stats[9] +% stats[10]
+        let pct: u32 = stats[0] > 0 ? ((stats[1] *% 100) / stats[0]) : 0
+        DriverFS.printStr("al-pure-audit-boundaries: ")
+        DriverFS.printU32(stats[1])
+        DriverFS.printStr("/")
+        DriverFS.printU32(stats[0])
+        DriverFS.printStr(" proven mods (")
+        DriverFS.printU32(pct)
+        DriverFS.printStr("%) | ")
+        DriverFS.printU32(stats[3])
+        DriverFS.printStr("/")
+        DriverFS.printU32(stats[2])
+        DriverFS.printStr(" proven funs, ")
+        DriverFS.printU32(stats[4])
+        DriverFS.printStr(" spec clauses | boundaries: ")
+        DriverFS.printU32(stats[5])
+        DriverFS.printStr(" unsafe, ")
+        DriverFS.printU32(stats[11])
+        DriverFS.printStr(" @export, ")
+        DriverFS.printU32(stats[12])
+        DriverFS.printStr(" linear, ")
+        DriverFS.printU32(totalNative)
+        DriverFS.printStr(" native (mmap=")
+        DriverFS.printU32(stats[6])
+        DriverFS.printStr(" gpu=")
+        DriverFS.printU32(stats[7])
+        DriverFS.printStr(" dl=")
+        DriverFS.printU32(stats[8])
+        DriverFS.printStr(" io=")
+        DriverFS.printU32(stats[9])
+        DriverFS.printStr(" other=")
+        DriverFS.printU32(stats[10])
+        DriverFS.printStr(") (")
+        DriverFS.printMs(DriverFS.nowNs() -% t0)
+        DriverFS.printStr(")\n")
+    }
+
+    private static fun runAuditBoundaries(t0: u64, isJson: bool, isAuto: bool, _ entryPath: Str) -> i32 {
+        var stats = Span<u32>(stack: 16)
+        if isAuto {
+            var pathPool = Span<u8>(heap: 262_144)
+            var pathOffs = Span<u32>(heap: 1024)
+            var srcPool = Span<u8>(heap: 8_388_608)
+            var srcMeta = Span<u32>(heap: 2048)
+            var order = Span<u32>(heap: 1024)
+            let fc: usize = DriverFS.discoverGraph(entryPath, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
+            for idx in 0..fc {
+                let fi = order[idx] as usize
+                let so = srcMeta[fi *% 2] as usize
+                let sl = srcMeta[fi *% 2 +% 1] as usize
+                let _p: bool = BoundaryAudit.scanModule(srcPool[so..(so +% sl)], &stats)
+            }
+            pathPool.deallocate()
+            pathOffs.deallocate()
+            srcPool.deallocate()
+            srcMeta.deallocate()
+            order.deallocate()
+        } else {
+            var src = Span<u8>(heap: 524_288)
+            let nBytes: usize = DriverFS.readFileInto(entryPath, &src, at: 0)
+            if nBytes == 0xFFFF_FFFF || nBytes == 0 {
+                src.deallocate()
+                return 2
+            }
+            let _p: bool = BoundaryAudit.scanModule(src[0..nBytes], &stats)
+            src.deallocate()
+        }
+        if isJson {
+            DriverMlCli.printBoundaryJson(stats)
+        } else {
+            DriverMlCli.printBoundaryText(t0: t0, stats)
+        }
+        0
+    }
+
+    private static fun printBinaryAudit(t0: u64, isJson: bool, _ binPath: Str, _ trapSt: Span<u32>, _ symSt: Span<u32>) {
+        if isJson {
+            DriverFS.printStr("{\"schema\":\"al-trust-boundary-binary-v1\",\"text_bytes\":")
+            DriverFS.printU32(trapSt[0])
+            DriverFS.printStr(",\"insns\":")
+            DriverFS.printU32(trapSt[1])
+            DriverFS.printStr(",\"brk_traps\":")
+            DriverFS.printU32(trapSt[2])
+            DriverFS.printStr(",\"svc_syscalls\":")
+            DriverFS.printU32(trapSt[5])
+            DriverFS.printStr(",\"symbol_net\":")
+            DriverFS.printU32(symSt[0])
+            DriverFS.printStr(",\"symbol_exec\":")
+            DriverFS.printU32(symSt[1])
+            DriverFS.printStr(",\"symbol_dl\":")
+            DriverFS.printU32(symSt[2])
+            DriverFS.printStr(",\"symbol_mmap\":")
+            DriverFS.printU32(symSt[3])
+            DriverFS.printStr(",\"symbol_gpu\":")
+            DriverFS.printU32(symSt[4])
+            DriverFS.printStr("}\n")
+            return
+        }
+        DriverFS.printStr("al-trust-boundary-binary: ")
+        DriverFS.printStr(binPath)
+        DriverFS.printStr(" | .text=")
+        DriverFS.printU32(trapSt[0])
+        DriverFS.printStr("B brk_traps=")
+        DriverFS.printU32(trapSt[2])
+        DriverFS.printStr(" svc=")
+        DriverFS.printU32(trapSt[5])
+        DriverFS.printStr(" | symbols(net=")
+        DriverFS.printU32(symSt[0])
+        DriverFS.printStr(" exec=")
+        DriverFS.printU32(symSt[1])
+        DriverFS.printStr(" dl=")
+        DriverFS.printU32(symSt[2])
+        DriverFS.printStr(" mmap=")
+        DriverFS.printU32(symSt[3])
+        DriverFS.printStr(" gpu=")
+        DriverFS.printU32(symSt[4])
+        DriverFS.printStr(") (")
+        DriverFS.printMs(DriverFS.nowNs() -% t0)
+        DriverFS.printStr(")\n")
+    }
+
+    private static fun runAuditBinary(t0: u64, isJson: bool, _ binPath: Str) -> i32 {
+        var buf = Span<u8>(heap: 16_777_216)
+        let nb: usize = DriverFS.readFileInto(binPath, &buf, at: 0)
+        if nb == 0xFFFF_FFFF || nb == 0 {
+            buf.deallocate()
+            DriverFS.printStr("al-trust-boundary-binary: cannot read binary\n")
+            return 2
+        }
+        var trapSt = Span<u32>(stack: 6)
+        var symSt = Span<u32>(stack: 5)
+        let _ok: bool = ProfileProve.analyzeBinaryTraps(buf[0..nb], &trapSt)
+        ProfileProve.scanBinarySymbols(buf[0..nb], &symSt)
+        buf.deallocate()
+        DriverMlCli.printBinaryAudit(t0: t0, isJson: isJson, binPath, trapSt, symSt)
+        0
+    }
+
+    private static fun parseAuditArgs(argc: i32, _ argv: Str, flags: inout Span<u32>) -> Str {
+        var target: Str = ""
+        var i: i32 = 2
+        for i < argc limit 32 {
+            let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
+            if DriverFS.strEquals(a, "--boundaries") {
+                flags[0] |= 1
+            } else if DriverFS.strEquals(a, "--json") {
+                flags[0] |= 2
+            } else if DriverFS.strEquals(a, "--auto") {
+                flags[0] |= 4
+            } else if DriverFS.strEquals(a, "--binary") {
+                flags[0] |= 8
+            } else if DriverFS.strLength(a) > 0 && (a as *u8)[0] != '-' {
+                target = a
+            }
+            i +%= 1
+        }
+        target
+    }
+
+    /// Dispatches `al bindgen ...` and `al audit --boundaries [--binary] ...` (`-1` if unmatched).
+    pub static fun tryMlCli(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
+        if DriverFS.strEquals(cmd, "bindgen") {
+            return DriverMlCli.runBindgen(t0: t0, argc: argc, argv)
+        }
+        if argc < 4 || !DriverFS.strEquals(cmd, "audit") {
+            return -1
+        }
+        var flags = Span<u32>(stack: 1)
+        let target: Str = DriverMlCli.parseAuditArgs(argc: argc, argv, &flags)
+        if (flags[0] & 1) == 0 || DriverFS.strLength(target) == 0 {
+            return -1
+        }
+        if (flags[0] & 8) != 0 {
+            return DriverMlCli.runAuditBinary(t0: t0, isJson: (flags[0] & 2) != 0, target)
+        }
+        DriverMlCli.runAuditBoundaries(t0: t0, isJson: (flags[0] & 2) != 0, isAuto: (flags[0] & 4) != 0, target)
+    }
+}
+
+test "DriverMlCli boundary JSON formatting and bindgen helpers compile cleanly" {
+    var st = Span<u32>(stack: 16)
+    let src: Span<u8> = b"proven mod p\npub fun f() -> i32 { 1 }\n"
+    expect(BoundaryAudit.scanModule(src, &st))
+    expect(st[0] == 1 && st[1] == 1 && st[2] == 1 && st[3] == 1)
+}

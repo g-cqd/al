@@ -66,24 +66,24 @@ echo ""
     cd "$TMP/repo"
 
     echo "[1/4] Front-End, Sema & Formal Verification (compiler graph, ~35k LOC)"
-    run_case "al lint (compiler graph)" "$AL_BIN" lint --auto compiler/driver/al_pure_cli.al
-    run_case "al check (lex+parse+sema+ownership)" "$AL_BIN" check --auto compiler/driver/al_pure_cli.al
-    run_case "al verify (274 RUP-certified formal proofs)" "$AL_BIN" verify --auto compiler/driver/al_pure_cli.al
+    run_case "al lint (compiler graph)" "$AL_BIN" lint --auto compiler/driver/al_cli.al
+    run_case "al check (lex+parse+sema+ownership)" "$AL_BIN" check --auto compiler/driver/al_cli.al
+    run_case "al verify (274 RUP-certified formal proofs)" "$AL_BIN" verify --auto compiler/driver/al_cli.al
 
     echo ""
     echo "[2/4] Cold Builds (124 compiler files + 53-file UI app)"
-    run_case "Cold -O0 (124 files, self-compile)" "$AL_BIN" build -O0 --auto compiler/driver/al_pure_cli.al -o "$TMP/al_o0"
-    run_case "Cold -O2 (124 files, self-compile)" "$AL_BIN" build -O2 --auto compiler/driver/al_pure_cli.al -o "$TMP/al_o2"
-    run_case "Cold -O3 (124 files, self-compile)" "$AL_BIN" build -O3 --auto compiler/driver/al_pure_cli.al -o "$TMP/al_o3"
+    run_case "Cold -O0 (124 files, self-compile)" "$AL_BIN" build -O0 --auto compiler/driver/al_cli.al -o "$TMP/al_o0"
+    run_case "Cold -O2 (124 files, self-compile)" "$AL_BIN" build -O2 --auto compiler/driver/al_cli.al -o "$TMP/al_o2"
+    run_case "Cold -O3 (124 files, self-compile)" "$AL_BIN" build -O3 --auto compiler/driver/al_cli.al -o "$TMP/al_o3"
     run_case "Cold -O0 (53 files, examples/ui_mini_counter)" "$AL_BIN" build -O0 --auto examples/ui_mini_counter.al -o "$TMP/ui_mc"
 
     echo ""
     echo "[3/4] Incremental Builds (--cache on isolated 124-file compiler copy)"
-    run_case "Warmup -O0 (--cache)" "$AL_BIN" build -O0 --cache "$TMP/c0" --auto compiler/driver/al_pure_cli.al -o "$TMP/inc0"
-    run_case "No-op rebuild -O0 (--cache)" "$AL_BIN" build -O0 --cache "$TMP/c0" --auto compiler/driver/al_pure_cli.al -o "$TMP/inc0"
+    run_case "Warmup -O0 (--cache)" "$AL_BIN" build -O0 --cache "$TMP/c0" --auto compiler/driver/al_cli.al -o "$TMP/inc0"
+    run_case "No-op rebuild -O0 (--cache)" "$AL_BIN" build -O0 --cache "$TMP/c0" --auto compiler/driver/al_cli.al -o "$TMP/inc0"
 
     printf '\n// incremental benchmark comment\n' >> compiler/lint/linter.al
-    run_case "1-line comment edit -O0 (--cache)" "$AL_BIN" build -O0 --cache "$TMP/c0" --auto compiler/driver/al_pure_cli.al -o "$TMP/inc0"
+    run_case "1-line comment edit -O0 (--cache)" "$AL_BIN" build -O0 --cache "$TMP/c0" --auto compiler/driver/al_cli.al -o "$TMP/inc0"
 
     python3 - <<'PY'
 p = "compiler/lint/linter.al"
@@ -93,7 +93,7 @@ assert needle in txt, "needle not found"
 with open(p, "w") as f:
     f.write(txt.replace(needle, needle + "        let _incProbe: usize = 1\n", 1))
 PY
-    run_case "1-line body stmt add -O0 (--cache)" "$AL_BIN" build -O0 --cache "$TMP/c0" --auto compiler/driver/al_pure_cli.al -o "$TMP/inc0"
+    run_case "1-line body stmt add -O0 (--cache)" "$AL_BIN" build -O0 --cache "$TMP/c0" --auto compiler/driver/al_cli.al -o "$TMP/inc0"
 
     python3 - <<'PY'
 p = "compiler/lint/linter.al"
@@ -101,10 +101,10 @@ txt = open(p).read()
 with open(p, "w") as f:
     f.write(txt.replace("let _incProbe: usize = 1", "let _incProbe: usize = 2", 1))
 PY
-    run_case "1-line body const edit -O0 (--cache)" "$AL_BIN" build -O0 --cache "$TMP/c0" --auto compiler/driver/al_pure_cli.al -o "$TMP/inc0"
+    run_case "1-line body const edit -O0 (--cache)" "$AL_BIN" build -O0 --cache "$TMP/c0" --auto compiler/driver/al_cli.al -o "$TMP/inc0"
 
-    run_case "Warmup -O2 (--cache)" "$AL_BIN" build -O2 --cache "$TMP/c2" --auto compiler/driver/al_pure_cli.al -o "$TMP/inc2"
-    run_case "No-op rebuild -O2 (--cache)" "$AL_BIN" build -O2 --cache "$TMP/c2" --auto compiler/driver/al_pure_cli.al -o "$TMP/inc2"
+    run_case "Warmup -O2 (--cache)" "$AL_BIN" build -O2 --cache "$TMP/c2" --auto compiler/driver/al_cli.al -o "$TMP/inc2"
+    run_case "No-op rebuild -O2 (--cache)" "$AL_BIN" build -O2 --cache "$TMP/c2" --auto compiler/driver/al_cli.al -o "$TMP/inc2"
 
     python3 - <<'PY'
 p = "compiler/lint/linter.al"
@@ -112,7 +112,7 @@ txt = open(p).read()
 with open(p, "w") as f:
     f.write(txt.replace("let _incProbe: usize = 2", "let _incProbe: usize = 3", 1))
 PY
-    run_case "1-line body const edit -O2 (--cache)" "$AL_BIN" build -O2 --cache "$TMP/c2" --auto compiler/driver/al_pure_cli.al -o "$TMP/inc2"
+    run_case "1-line body const edit -O2 (--cache)" "$AL_BIN" build -O2 --cache "$TMP/c2" --auto compiler/driver/al_cli.al -o "$TMP/inc2"
 
     python3 - <<'PY'
 p = "compiler/lint/linter.al"
@@ -120,7 +120,7 @@ txt = open(p).read()
 with open(p, "w") as f:
     f.write(txt.replace("let _incProbe: usize = 3\n", "let _incProbe: usize = 3\n        let _incProbe2: usize = 4\n", 1))
 PY
-    run_case "1-line body stmt add -O2 (--cache)" "$AL_BIN" build -O2 --cache "$TMP/c2" --auto compiler/driver/al_pure_cli.al -o "$TMP/inc2"
+    run_case "1-line body stmt add -O2 (--cache)" "$AL_BIN" build -O2 --cache "$TMP/c2" --auto compiler/driver/al_cli.al -o "$TMP/inc2"
 )
 
 echo ""

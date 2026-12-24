@@ -1,6 +1,6 @@
 /// LLVM Text-IR Runtime Helpers for NEON/SIMD Kernel Intrinsics & Carryless Multiply (`proven`).
 ///
-/// Mirrors `compiler/driver/al_pure_capi_neon.al`, `al_pure_capi_simd.al`, and `al_pure_capi_simd2.al`
+/// Mirrors `compiler/driver/al_capi_neon.al`, `al_capi_simd.al`, and `al_capi_simd2.al`
 /// so `al emit-llvm` text IR compiles and executes identically to the direct LLVM C-API backend.
 proven mod compiler.emit.llvm_rt_neon
 

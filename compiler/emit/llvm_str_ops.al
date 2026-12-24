@@ -43,7 +43,7 @@ pub struct LlvmStrOps {
         lo == 0x6E69727473627553 && src[off +% 8] == 103
     }
 
-    /// Computes `FNV1a("Owner.init_h<hex>")` for `init(stringLiteral:)` matching `PureCapiFnMap.fnMapPut`.
+    /// Computes `FNV1a("Owner.init_h<hex>")` for `init(stringLiteral:)` matching `DriverCapiFnMap.fnMapPut`.
     /// When `ownerToken != 0xFFFF_FFFF` (same file), emits direct `(ownerToken, 0xFFFF_E000 | tag)`;
     /// when `ownerToken == 0xFFFF_FFFF` (cross-module struct field), emits hashed `fnMap` callee.
     pub static fun stringLiteralInitSynthTok() -> u32 {

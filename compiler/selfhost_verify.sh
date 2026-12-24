@@ -2,12 +2,12 @@
 # End-to-end 100% Pure-`al` Self-Hosting Fixed-Point & Wheeler DDC Verification (SH27):
 #   ZERO C driver shims (`compiler/` has ZERO `.c`/`.h` files!)
 #   PRIMARY (zero Swift, zero C, zero `.ll` text, zero `clang`):
-#     Stage 0 (seed/al_seed.c.gz, ZERO Swift!) -> al_pure_0 -> al_pure_1 -> al_pure_2
-#     Verify: SHA-256(al_pure_1.o) == SHA-256(al_pure_2.o) (native ARM64 Mach-O fixed point)
-#     Verify: SHA-256(al_pure_1.ll) == SHA-256(al_pure_2.ll) (direct LLVM IR fixed point)
+#     Stage 0 (seed/al_seed.c.gz, ZERO Swift!) -> al_0 -> al_1 -> al_2
+#     Verify: SHA-256(al_1.o) == SHA-256(al_2.o) (native ARM64 Mach-O fixed point)
+#     Verify: SHA-256(al_1.ll) == SHA-256(al_2.ll) (direct LLVM IR fixed point)
 #   WHEELER DDC CROSS-CHECK (zero C shims!):
-#     al_pure_1 emit-c -> clang -std=c11 -Wall -Wextra -Werror -> al_pure_c
-#     Verify: SHA-256(al_pure_2.o) == SHA-256(al_pure_c.o) (LLVM-built == C11-built!)
+#     al_1 emit-c -> clang -std=c11 -Wall -Wextra -Werror -> al_c
+#     Verify: SHA-256(al_2.o) == SHA-256(al_c.o) (LLVM-built == C11-built!)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -16,65 +16,65 @@ cd "$ROOT"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/al-selfhost-XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== [Stage 0 -> al_pure_0 | ZERO Swift!] Compiling reproducible seed/al_seed.c.gz ==="
+echo "=== [Stage 0 -> al_0 | ZERO Swift!] Compiling reproducible seed/al_seed.c.gz ==="
 SEED_OPT="${AL_SEED_OPT:--O0}"
 gzip -dc seed/al_seed.c.gz > "$TMP/al_seed.c"
 "${CC:-cc}" -std=c11 "$SEED_OPT" -Wall -Wextra -Werror \
   -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare -Wno-type-limits \
-  "$TMP/al_seed.c" -lm -o "$TMP/al_pure_0"
+  "$TMP/al_seed.c" -lm -o "$TMP/al_0"
 
 echo "=== [Pure-al Import Graph, Strict lowerCamelCase Lint, Check & RUP-Certified Verify] ==="
-PURE_CNT=$("$TMP/al_pure_0" resolve compiler/driver/al_pure_cli.al | wc -l | tr -d ' ')
-echo "al_pure_0 resolved $PURE_CNT transitive pure-al compiler modules (ZERO .c/.h files in compiler/!)"
-"$TMP/al_pure_0" lint --auto compiler/driver/al_pure_cli.al
-"$TMP/al_pure_0" check --auto compiler/driver/al_pure_cli.al
-"$TMP/al_pure_0" verify --auto compiler/driver/al_pure_cli.al
+PURE_CNT=$("$TMP/al_0" resolve compiler/driver/al_cli.al | wc -l | tr -d ' ')
+echo "al_0 resolved $PURE_CNT transitive pure-al compiler modules (ZERO .c/.h files in compiler/!)"
+"$TMP/al_0" lint --auto compiler/driver/al_cli.al
+"$TMP/al_0" check --auto compiler/driver/al_cli.al
+"$TMP/al_0" verify --auto compiler/driver/al_cli.al
 
 echo ""
 echo "=== [Stage 0 -> 1 -> 2 | ZERO Swift, ZERO C, ZERO .ll text, ZERO clang!] 8-Core Parallel + 128-Bit Cached ==="
-"$TMP/al_pure_0" build --auto -O0 -o "$TMP/al_pure_o0" compiler/driver/al_pure_cli.al
-"$TMP/al_pure_0" build --auto -O3 --cache "$TMP/obj_cache" -o "$TMP/al_pure_1" compiler/driver/al_pure_cli.al
-"$TMP/al_pure_1" build --auto -O3 --cache "$TMP/obj_cache" -o "$TMP/al_pure_2" compiler/driver/al_pure_cli.al
+"$TMP/al_0" build --auto -O0 -o "$TMP/al_o0" compiler/driver/al_cli.al
+"$TMP/al_0" build --auto -O3 --cache "$TMP/obj_cache" -o "$TMP/al_1" compiler/driver/al_cli.al
+"$TMP/al_1" build --auto -O3 --cache "$TMP/obj_cache" -o "$TMP/al_2" compiler/driver/al_cli.al
 
-"$TMP/al_pure_1" build-obj --auto -O3 -o "$TMP/al_pure_1.o" compiler/driver/al_pure_cli.al
-"$TMP/al_pure_2" build-obj --auto -O3 -o "$TMP/al_pure_2.o" compiler/driver/al_pure_cli.al
-H_O1=$(shasum -a 256 "$TMP/al_pure_1.o" | awk '{print $1}')
-H_O2=$(shasum -a 256 "$TMP/al_pure_2.o" | awk '{print $1}')
-echo "SHA-256(al_pure_1.o) = $H_O1"
-echo "SHA-256(al_pure_2.o) = $H_O2"
+"$TMP/al_1" build-obj --auto -O3 -o "$TMP/al_1.o" compiler/driver/al_cli.al
+"$TMP/al_2" build-obj --auto -O3 -o "$TMP/al_2.o" compiler/driver/al_cli.al
+H_O1=$(shasum -a 256 "$TMP/al_1.o" | awk '{print $1}')
+H_O2=$(shasum -a 256 "$TMP/al_2.o" | awk '{print $1}')
+echo "SHA-256(al_1.o) = $H_O1"
+echo "SHA-256(al_2.o) = $H_O2"
 if [ "$H_O1" != "$H_O2" ]; then
   echo "FAIL: native ARM64 Mach-O .o fixed point diverged!" >&2
   exit 1
 fi
 
-"$TMP/al_pure_1" emit-llvm --auto -o "$TMP/al_pure_1.ll" compiler/driver/al_pure_cli.al
-"$TMP/al_pure_2" emit-llvm --auto -o "$TMP/al_pure_2.ll" compiler/driver/al_pure_cli.al
-H_L1=$(shasum -a 256 "$TMP/al_pure_1.ll" | awk '{print $1}')
-H_L2=$(shasum -a 256 "$TMP/al_pure_2.ll" | awk '{print $1}')
+"$TMP/al_1" emit-llvm --auto -o "$TMP/al_1.ll" compiler/driver/al_cli.al
+"$TMP/al_2" emit-llvm --auto -o "$TMP/al_2.ll" compiler/driver/al_cli.al
+H_L1=$(shasum -a 256 "$TMP/al_1.ll" | awk '{print $1}')
+H_L2=$(shasum -a 256 "$TMP/al_2.ll" | awk '{print $1}')
 if [ "$H_L1" != "$H_L2" ]; then
   echo "FAIL: direct LLVM IR fixed point diverged!" >&2
   exit 1
 fi
-clang -c -O0 -x ir -Wno-override-module "$TMP/al_pure_1.ll" -o "$TMP/al_pure_1_ll.o" || { echo "FAIL: emitted .ll failed clang parse/codegen!" >&2; exit 1; }
+clang -c -O0 -x ir -Wno-override-module "$TMP/al_1.ll" -o "$TMP/al_1_ll.o" || { echo "FAIL: emitted .ll failed clang parse/codegen!" >&2; exit 1; }
 echo "PASS: ZERO-Swift, ZERO-C, ZERO-text, ZERO-clang native ARM64 .o & LLVM IR fixed point verified!"
 
 echo ""
-echo "=== [Wheeler DDC Cross-Check | ZERO C shims!] LLVM-built al_pure_2 vs C11-built al_pure_c (-std=c11 -Wall -Wextra -Werror) ==="
-"$TMP/al_pure_1" emit-c --auto -o "$TMP/al_pure_c.c" compiler/driver/al_pure_cli.al
-clang "$SEED_OPT" -std=c11 -Wall -Wextra -Werror "$TMP/al_pure_c.c" -o "$TMP/al_pure_c"
-"$TMP/al_pure_c" build-obj --auto -O3 -o "$TMP/al_pure_c.o" compiler/driver/al_pure_cli.al
-H_OC=$(shasum -a 256 "$TMP/al_pure_c.o" | awk '{print $1}')
-echo "SHA-256(al_pure_c.o) = $H_OC"
+echo "=== [Wheeler DDC Cross-Check | ZERO C shims!] LLVM-built al_2 vs C11-built al_c (-std=c11 -Wall -Wextra -Werror) ==="
+"$TMP/al_1" emit-c --auto -o "$TMP/al_c.c" compiler/driver/al_cli.al
+clang "$SEED_OPT" -std=c11 -Wall -Wextra -Werror "$TMP/al_c.c" -o "$TMP/al_c"
+"$TMP/al_c" build-obj --auto -O3 -o "$TMP/al_c.o" compiler/driver/al_cli.al
+H_OC=$(shasum -a 256 "$TMP/al_c.o" | awk '{print $1}')
+echo "SHA-256(al_c.o) = $H_OC"
 if [ "$H_O2" != "$H_OC" ]; then
-  echo "FAIL: Wheeler DDC parity diverged (LLVM-built al_pure_2 != C11-built al_pure_c)!" >&2
+  echo "FAIL: Wheeler DDC parity diverged (LLVM-built al_2 != C11-built al_c)!" >&2
   exit 1
 fi
-echo "PASS: Wheeler Diverse Double-Compiling (DDC) parity verified (al_pure_2.o == al_pure_c.o == $H_O2)!"
+echo "PASS: Wheeler Diverse Double-Compiling (DDC) parity verified (al_2.o == al_c.o == $H_O2)!"
 
 echo ""
 echo "=== [Pure-al Cross-Target Codegen via libLLVM.dylib (x86_64/AVX2 ELF + wasm32/SIMD128)] ==="
-"$TMP/al_pure_2" build-obj -O3 --target x86_64 -o "$TMP/blake_x64.o" std/crypto/blake2b.al
-"$TMP/al_pure_2" build-obj -O3 --target wasm32 -o "$TMP/blake_wasm.o" std/crypto/blake2b.al
+"$TMP/al_2" build-obj -O3 --target x86_64 -o "$TMP/blake_x64.o" std/crypto/blake2b.al
+"$TMP/al_2" build-obj -O3 --target wasm32 -o "$TMP/blake_wasm.o" std/crypto/blake2b.al
 file "$TMP/blake_x64.o" "$TMP/blake_wasm.o"
 
 echo ""
@@ -187,7 +187,7 @@ TEST_FILES=(
   std/ui/motion/animation.al
   std/ui/motion/reactive.al
   std/ui/motion/transition_identity.al
-  compiler/driver/al_pure_cache.al
+  compiler/driver/al_cache.al
   compiler/verify/sat_rup.al
   std/graphics/render/color_science.al
   std/graphics/render/oklab.al
@@ -223,13 +223,13 @@ printf '%s\0' "${TEST_FILES[@]}" | xargs -0 -n 1 -P "$JOBS" -I {} bash -c '
     printf "FAIL: %s\n%s\n" "$tf" "$out" >> "$fail_log"
     exit 1
   }
-' _ "$TMP/al_pure_2" "{}" "$FAIL_LOG" || {
+' _ "$TMP/al_2" "{}" "$FAIL_LOG" || {
   cat "$FAIL_LOG" >&2
   exit 1
 }
 echo "PASS: ${#TEST_FILES[@]}/${#TEST_FILES[@]} stdlib & self-host suites green (-P $JOBS)"
 
-echo "=== [Family 1 Slice P2] al_pure_2 rejects invalid receiver and computed-property forms ==="
+echo "=== [Family 1 Slice P2] al_2 rejects invalid receiver and computed-property forms ==="
 for bad in \
   'pub static fun bad() -> i64 { self.v }' \
   'pub static fun bad(self) -> i64 { 1 }' \
@@ -250,14 +250,14 @@ for bad in \
   'pub var v2: i64 { self.v }
     pub fun v2(_ k: i64) -> i64 { k }'; do
   printf 'mod f1neg\npub struct S {\n    pub var v: i64\n    %s\n}\n' "$bad" > "$TMP/f1neg.al"
-  if "$TMP/al_pure_2" check "$TMP/f1neg.al" >/dev/null 2>&1; then
-    echo "FAIL: al_pure_2 accepted invalid Family 1 member: $bad" >&2
+  if "$TMP/al_2" check "$TMP/f1neg.al" >/dev/null 2>&1; then
+    echo "FAIL: al_2 accepted invalid Family 1 member: $bad" >&2
     exit 1
   fi
 done
 echo "PASS: all invalid Family 1 receiver and computed-property forms rejected"
 
-echo "=== [Family 1 Slice P2c] al_pure_2 ownership: immutability, exclusivity, use after consume, unbound names ==="
+echo "=== [Family 1 Slice P2c] al_2 ownership: immutability, exclusivity, use after consume, unbound names ==="
 OWN_PRELUDE='mod f1own
 pub struct C {
     pub var v: i64
@@ -280,8 +280,8 @@ pub fun eatL(_ l: consuming L) -> i64 { l.close() }
 pub fun f(_ p: i64, _ q: borrowing C) -> i64 {'
 while IFS= read -r bad; do
   printf '%s\n%b\n    0\n}\npub fun put2(a: inout Span<u32>, b: inout Span<u32>) { a[0] = b[0] }\npub fun main() -> i32 { 0 }\n' "$OWN_PRELUDE" "$bad" > "$TMP/f1own.al"
-  if "$TMP/al_pure_2" run "$TMP/f1own.al" >/dev/null 2>&1; then
-    echo "FAIL: al_pure_2 accepted an ownership violation: $bad" >&2
+  if "$TMP/al_2" run "$TMP/f1own.al" >/dev/null 2>&1; then
+    echo "FAIL: al_2 accepted an ownership violation: $bad" >&2
     exit 1
   fi
 done <<'OWNBAD'
@@ -333,14 +333,14 @@ pub struct BadWrap {
 }
 pub fun main() -> i32 { 0 }
 OWNSTRUCT
-if "$TMP/al_pure_2" check "$TMP/own_bad_struct.al" >/dev/null 2>&1; then
-    echo "FAIL: al_pure_2 accepted non-linear struct containing linear field" >&2
+if "$TMP/al_2" check "$TMP/own_bad_struct.al" >/dev/null 2>&1; then
+    echo "FAIL: al_2 accepted non-linear struct containing linear field" >&2
     exit 1
 fi
 while IFS= read -r good; do
   printf '%s\n%b\n    0\n}\npub fun put2(a: inout Span<u32>, b: inout Span<u32>) { a[0] = b[0] }\npub fun main() -> i32 { 0 }\n' "$OWN_PRELUDE" "$good" > "$TMP/f1own.al"
-  if ! "$TMP/al_pure_2" run "$TMP/f1own.al" >/dev/null 2>&1; then
-    echo "FAIL: al_pure_2 rejected valid ownership: $good" >&2
+  if ! "$TMP/al_2" run "$TMP/f1own.al" >/dev/null 2>&1; then
+    echo "FAIL: al_2 rejected valid ownership: $good" >&2
     exit 1
   fi
 done <<'OWNGOOD'
@@ -357,7 +357,7 @@ done <<'OWNGOOD'
     let x: i64 = if p > 0 { 1 } else { 2 }
 OWNGOOD
 echo "PASS: ownership violations rejected, valid ownership accepted"
-"$TMP/al_pure_2" run compiler/tests/sh21_pure_al_native_cli.al
-"$TMP/al_pure_2" build -O3 -o "$TMP/sh21_from_pure" compiler/tests/sh21_pure_al_native_cli.al
+"$TMP/al_2" run compiler/tests/sh21_pure_al_native_cli.al
+"$TMP/al_2" build -O3 -o "$TMP/sh21_from_pure" compiler/tests/sh21_pure_al_native_cli.al
 "$TMP/sh21_from_pure"
-"$TMP/al_pure_2" bench --auto compiler/driver/al_pure_cli.al
+"$TMP/al_2" bench --auto compiler/driver/al_cli.al

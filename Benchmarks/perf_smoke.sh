@@ -14,8 +14,8 @@ export AL_BIN
 
 echo "=== al pure-al perf smoke gate ($(uptime)) ==="
 
-# 1. Self-hosted compiler 100-pass check speed on compiler/driver/al_pure_cli.al
-"$AL_BIN" bench --auto "$ROOT/compiler/driver/al_pure_cli.al"
+# 1. Self-hosted compiler 100-pass check speed on compiler/driver/al_cli.al
+"$AL_BIN" bench --auto "$ROOT/compiler/driver/al_cli.al"
 
 # 2. Pure-al crypto & collections native test smoke
 "$AL_BIN" test --auto "$ROOT/std/crypto/aes_gcm.al" >/dev/null

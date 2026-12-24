@@ -58,10 +58,10 @@ pub struct C11RtEmit {
         C11RtEmit.putString("#define HeapBuf__free(s) _Generic((s), al_span_u8: HeapBuf__free_u8, al_span_u32: HeapBuf__free_u32, al_span_u64: HeapBuf__free_u64)(s)\n", &out, &cur)
         C11RtEmit.putString("AL_FN al_span_u64 HeapBuf__mmap_u64(size_t n) { return HeapBuf__alloc_u64(n); }\n", &out, &cur)
         C11RtEmit.putString("AL_FN void HeapBuf__munmap_u64(al_span_u64 s) { free(s.ptr); }\n", &out, &cur)
-        C11RtEmit.emitPureRuntimeBridge(&out, &cur)
+        C11RtEmit.emitRuntimeBridge(&out, &cur)
     }
 
-    private static fun emitPureRuntimeBridge(out: inout Span<u8>, cur: inout Span<u32>) {
+    private static fun emitRuntimeBridge(out: inout Span<u8>, cur: inout Span<u32>) {
         C11RtEmit.putString("AL_FN const char *UnsafeRawBuffer__argvAt(const char *a, uint64_t i) { return ((const char *const *)a)[i]; }\n", &out, &cur)
         C11RtEmit.putString("AL_FN uint64_t UnsafeRawBuffer__pointerToU64(const char *p) { return (uint64_t)(uintptr_t)p; }\n", &out, &cur)
         C11RtEmit.putString("AL_FN const char *UnsafeRawBuffer__u64ToPointer(uint64_t v) { return (const char *)(uintptr_t)v; }\n", &out, &cur)

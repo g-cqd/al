@@ -1,6 +1,6 @@
 /// Swift-Idiomatic Protocol Auto-Synthesizer for `CaseIterable`, `RawRepresentable`, and `OptionSet` (`proven mod`).
 ///
-/// Synthesizes zero-reflection extensions during `PureDerive` strictly from Swift-style protocol conformances:
+/// Synthesizes zero-reflection extensions during `DriverDerive` strictly from Swift-style protocol conformances:
 /// - `enum E: CaseIterable` -> zero-allocation `EAllCases` collection (`count`, `isEmpty`, `startIndex`,
 ///   `endIndex`, `subscript`, `first()`, `last()`, `for c in E.allCases`) + `static var allCases: EAllCases`
 /// - `enum E: RawRepresentable` -> computed `var rawValue: u32` + failable `init?(rawValue: u32)` returning `nil` on invalid wire values

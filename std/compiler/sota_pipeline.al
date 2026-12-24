@@ -4,7 +4,7 @@
 /// - **W10 (`encodeLlvmRange`):** Wrap-safe LLVM half-open `!range !{iN lo, iN upper}` encoder
 ///   matching `api[109..114]` (`LLVMSetMetadata`) with strict `CT-6` secret suppression.
 /// - **W11 / W12 (`planReleasePipeline`):** ThinLTO (`thinlto-pre-link<O3>`) and PGO
-///   (`pgo-instr-gen` / `pgo-instr-use`) pipeline mode validation for `al_pure_llvm_opt.al`.
+///   (`pgo-instr-gen` / `pgo-instr-use`) pipeline mode validation for `al_llvm_opt.al`.
 /// - **W13 (`planEgraphBudget`):** Bounded acyclic e-graph saturation budget (zero compile-time blowup, CT-6 safe).
 /// - **W14 (`canUseTpdeFast`):** Single-pass `TPDE` fast-dev backend eligibility gate (`--fast` / `al dev`).
 ///

@@ -25,11 +25,11 @@ SUITES=(
     compiler/checker/check.al
     compiler/crypto/sha256.al
     compiler/driver/al1_driver.al
-    compiler/driver/al_pure_cache.al
-    compiler/driver/al_pure_capi_fnmap.al
-    compiler/driver/al_pure_capi_synth.al
-    compiler/driver/al_pure_pkg.al
-    compiler/driver/al_pure_llvm_opt.al
+    compiler/driver/al_cache.al
+    compiler/driver/al_capi_fnmap.al
+    compiler/driver/al_capi_synth.al
+    compiler/driver/al_pkg.al
+    compiler/driver/al_llvm_opt.al
     compiler/emit/c11_ast.al
     compiler/emit/c11_buf.al
     compiler/emit/c11_expr_ops.al
@@ -123,18 +123,18 @@ SUITES=(
     compiler/analyze/cfg.al
     compiler/analyze/deadcode.al
     compiler/ast/parse_mod.al
-    compiler/driver/al_pure_cli_aux.al
-    compiler/driver/al_pure_cert.al
-    compiler/driver/al_pure_derive.al
-    compiler/driver/al_pure_dev_tools.al
-    compiler/driver/al_pure_fe_par.al
-    compiler/driver/al_pure_fs.al
-    compiler/driver/al_pure_lint_dir.al
-    compiler/driver/al_pure_llvm_link.al
-    compiler/driver/al_pure_lsp_ext.al
-    compiler/driver/al_pure_lsp_util.al
-    compiler/driver/al_pure_script.al
-    compiler/driver/al_pure_tools.al
+    compiler/driver/al_cli_aux.al
+    compiler/driver/al_cert.al
+    compiler/driver/al_derive.al
+    compiler/driver/al_dev_tools.al
+    compiler/driver/al_fe_par.al
+    compiler/driver/al_fs.al
+    compiler/driver/al_lint_dir.al
+    compiler/driver/al_llvm_link.al
+    compiler/driver/al_lsp_ext.al
+    compiler/driver/al_lsp_util.al
+    compiler/driver/al_script.al
+    compiler/driver/al_tools.al
     compiler/emit/c11_expr.al
     compiler/emit/c11_rt.al
     compiler/emit/c11_stmt.al
@@ -160,13 +160,13 @@ SUITES=(
     compiler/verify/boundary_audit.al
     compiler/verify/diff_graph.al
     compiler/verify/octagon_pass.al
-    compiler/driver/al_pure_seal.al
+    compiler/driver/al_seal.al
     compiler/verify/manifest_caps.al
     compiler/verify/profile_prove.al
-    compiler/driver/al_pure_docverify.al
-    compiler/driver/al_pure_inspect.al
-    compiler/driver/al_pure_ml_cli.al
-    compiler/driver/al_pure_profile.al
+    compiler/driver/al_docverify.al
+    compiler/driver/al_inspect.al
+    compiler/driver/al_ml_cli.al
+    compiler/driver/al_profile.al
     compiler/emit/result_builder_synth.al
     compiler/emit/tls_synth.al
     compiler/emit/llvm_ast.al

@@ -70,7 +70,7 @@ This atlas catalogs **every feature currently shipped and live-verified** in the
 | Proof-carrying optimizations (`W1–W18`) | 18 PCO & Theory waves (bounds elision, Barrett, pow2 mask, Galois, Hensel, ASCII bitset, ThinLTO, PGO) | **Shipped** · `18/18` `--strict` PASS |
 | Machine-checked proof checkers (`std/formal/`) | RUP, 10 GiB streaming LRAT+RAT (`37.3×` faster than C `lrat-check`), CDCL, `QF_ABV` SMT, MLTT kernel, TLA+ liveness | **Shipped** · `25/25` 5-oracle differential (`Kissat`, `drat-trim`, `lrat-check`, `Z3`, `TLC 2.19`) |
 | Beat-CompCert translation validation | `al cert-llvm`, `al build --cert-llvm`, `al cert-asm`, `al build --cert-tpde` | **Shipped** · `5/5` + `4/4` CLI `--strict` |
-| Post-RA constant-time certification | `effects constant_time`, inline ARMv8.4+ hardware `PSTATE.DIT` (`mrs`/`msr DIT` + `csdb`, 0 PLT `timingsafe_*` calls) + interprocedural & adjacent DIT coalescing (`al_pure_llvm_dit.al`), `al cert-ct`, `--cert-ct`, `--split-secrets-dmp` | **Shipped (`74f849a1` / `d7c409b0`)** · Audited post-RA on ARM64 & x86-64 |
+| Post-RA constant-time certification | `effects constant_time`, inline ARMv8.4+ hardware `PSTATE.DIT` (`mrs`/`msr DIT` + `csdb`, 0 PLT `timingsafe_*` calls) + interprocedural & adjacent DIT coalescing (`al_llvm_dit.al`), `al cert-ct`, `--cert-ct`, `--split-secrets-dmp` | **Shipped (`74f849a1` / `d7c409b0`)** · Audited post-RA on ARM64 & x86-64 |
 | Post-link binary & SVC cap audit | `al audit --boundaries --binary <exe>` (`nm -u` + raw ARM64 `SVC` scan) + 3-Compiler Wheeler DDC | **Shipped** · [Packages & Tooling](/book/10-packages-testing-and-docs/) |
 
 ## 6. Hardware SIMD, Cryptography, Verified ML & Standard Library (`472` Modules)

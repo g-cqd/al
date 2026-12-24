@@ -29,7 +29,7 @@ step_bootstrap() { bash seed/bootstrap.sh "$AL"; }
 step_ddc() { bash seed/verify_ddc.sh; }
 step_lint() {
   if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
-  "$AL" lint --auto compiler/driver/al_pure_cli.al
+  "$AL" lint --auto compiler/driver/al_cli.al
   local all_files=()
   while IFS= read -r f; do
     all_files+=("$f")

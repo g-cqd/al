@@ -1,0 +1,491 @@
+/// Pure-`al` POSIX File I/O, Stdout Formatting & Transitive Import Graph Discovery (SH22).
+///
+/// Zero C driver code, zero Swift, zero libc stdio — talks directly to POSIX `open`/`read`/`write`/`close`
+/// via `native fun` and invokes `al1_extract_imports` + `al1_topo_sort` in pure `al`.
+mod compiler.driver.al_fs
+
+use compiler.driver.al1_driver
+
+native fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
+native fun creat(_ path: Str, _ mode: i32) -> i32
+native fun read(_ fd: i32, _ buf: Str, _ count: usize) -> i64
+native fun write(_ fd: i32, _ buf: Str, _ count: usize) -> i64
+native fun close(_ fd: i32) -> i32
+native fun clock_gettime(_ clockId: i32, _ tsPtr: Str) -> i32
+native fun getenv(_ name: Str) -> Str
+
+/// Pure-`al` POSIX file I/O and transitive module graph loader.
+pub struct DriverFS {
+    /// Returns byte count of NUL-terminated `Str` (via typed `*u8` indexing).
+    pub static fun strLength(_ text: Str) -> usize {
+        var n: usize = 0
+        for (text as *u8)[n] != 0 limit 4096 {
+            n +%= 1
+        }
+        n
+    }
+
+    /// Byte-for-byte equality on two NUL-terminated `Str` pointers.
+    pub static fun strEquals(_ a: Str, _ b: Str) -> bool {
+        var i: usize = 0
+        for i < 4096 limit 4096 {
+            let ba: u8 = (a as *u8)[i]
+            let bb: u8 = (b as *u8)[i]
+            if ba != bb {
+                return false
+            }
+            if ba == 0 {
+                return true
+            }
+            i +%= 1
+        }
+        true
+    }
+
+    /// Writes `byteCount` bytes from `buf` to file descriptor `fd`.
+    pub static fun writeAll(fd: i32, _ buf: Span<u8>, byteCount: usize) -> bool {
+        var written: usize = 0
+        for written < byteCount limit byteCount +% 1 {
+            let chunk: Span<u8> = buf[written..byteCount]
+            let n: i64 = write(fd, chunk.ptr, chunk.count)
+            let nu = n as u64
+            if nu == 0 || nu >= 0x8000_0000_0000_0000 {
+                return false
+            }
+            written +%= (nu as usize)
+        }
+        true
+    }
+
+    /// Prints a NUL-terminated `Str` to stdout (fd 1).
+    pub static fun printStr(_ text: Str) {
+        let _w: i64 = write(1, text, DriverFS.strLength(text))
+    }
+
+    /// Prints an unsigned 32-bit decimal integer to stdout (fd 1).
+    pub static fun printU32(_ value: u32) {
+        var digits = Span<u8>(stack: 16)
+        if value == 0 {
+            digits[0] = 48
+            let _w0: i64 = write(1, digits.ptr, 1)
+            return
+        }
+        var rev = Span<u8>(stack: 16)
+        var v: u32 = value
+        var n: usize = 0
+        for v > 0 && n < 12 limit 12 invariant n <= 12 {
+            let q: u32 = v / 10
+            rev[n] = (48 +% (v -% q *% 10)) as u8
+            v = q
+            n +%= 1
+        }
+        if n > 12 {
+            n = 12
+        }
+        for i in 0..n {
+            if i < digits.count && n -% 1 -% i < rev.count {
+                digits[i] = rev[n -% 1 -% i]
+            }
+        }
+        let _w1: i64 = write(1, digits.ptr, n)
+    }
+
+    /// Returns monotonic uptime timestamp in nanoseconds (POSIX `clock_gettime`).
+    pub static fun nowNs() -> u64 {
+        var ts = Span<u64>(stack: 2)
+        let cid: i32 = Target.os == .linux ? 1 : 8
+        if clock_gettime(cid, ts.ptr) != 0 {
+            return 0
+        }
+        (ts[0] *% 1_000_000_000) +% ts[1]
+    }
+
+    /// Prints an elapsed duration `ns` formatted as `X.XX ms`.
+    pub static fun printMs(_ ns: u64) {
+        let hundredths: u64 = ns / 10_000
+        let whole = (hundredths / 100) as u32
+        let frac = (hundredths -% ((whole as u64) *% 100)) as u32
+        DriverFS.printU32(whole)
+        DriverFS.printStr(".")
+        if frac < 10 {
+            DriverFS.printStr("0")
+        }
+        DriverFS.printU32(frac)
+        DriverFS.printStr(" ms")
+    }
+
+    /// Copies NUL-terminated `text` into `dst[offset...]` including trailing NUL; returns new offset.
+    pub static fun copyStr(_ text: Str, dst: inout Span<u8>, at offset: usize) -> usize {
+        var p: usize = offset
+        let n: usize = DriverFS.strLength(text)
+        for i in 0..n {
+            if p < dst.count {
+                dst[p] = (text as *u8)[i]
+                p +%= 1
+            }
+        }
+        if p < dst.count {
+            dst[p] = 0
+            p +%= 1
+        }
+        p
+    }
+
+    /// Reads an entire file at `path` into `pool[offset...]`; returns bytes read or `0xFFFF_FFFF` on error.
+    pub static fun readFileInto(_ path: Str, pool: inout Span<u8>, at offset: usize) -> usize {
+        let fd: i32 = open(path, 0, 0)
+        if (fd as u32) >= 0x8000_0000 {
+            return 0xFFFF_FFFF
+        }
+        var total: usize = 0
+        for offset +% total < pool.count limit 65536 {
+            let avail: usize = pool.count -% (offset +% total)
+            let want: usize = avail > 65536 ? 65536 : avail
+            let dst: Span<u8> = pool[(offset +% total)..(offset +% total +% want)]
+            let n: i64 = read(fd, dst.ptr, dst.count)
+            let nu = n as u64
+            if nu == 0 || nu >= 0x8000_0000_0000_0000 {
+                break
+            }
+            total +%= (nu as usize)
+        }
+        let _c: i32 = close(fd)
+        total
+    }
+
+    /// Writes `data[0..byteCount]` to `path` (creating/truncating with mode 0644).
+    pub static fun writeFile(_ path: Str, _ data: Span<u8>, byteCount: usize) -> bool {
+        let fd: i32 = creat(path, 420)
+        if (fd as u32) >= 0x8000_0000 {
+            return false
+        }
+        let ok: bool = DriverFS.writeAll(fd: fd, data, byteCount: byteCount)
+        let _c: i32 = close(fd)
+        ok
+    }
+
+    /// Writes two contiguous buffers (`partA` + `partB`) to `path`.
+    pub static fun writeFilePair(_ path: Str, _ partA: Span<u8>, countA: usize, _ partB: Span<u8>, countB: usize) -> bool {
+        let fd: i32 = creat(path, 420)
+        if (fd as u32) >= 0x8000_0000 {
+            return false
+        }
+        let okA: bool = DriverFS.writeAll(fd: fd, partA, byteCount: countA)
+        let okB: bool = okA && DriverFS.writeAll(fd: fd, partB, byteCount: countB)
+        let _c: i32 = close(fd)
+        okB
+    }
+
+    private static fun findExistingPath(_ candidate: Str, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, n: usize) -> usize {
+        for i in 0..n {
+            let off = pathOffs[i] as usize
+            let existing: Span<u8> = pathPool[off..pathPool.count]
+            if DriverFS.strEquals(existing.ptr, candidate) {
+                return i
+            }
+        }
+        0xFFFF_FFFF
+    }
+
+    private static fun copyImportLineRaw(_ buf: Span<u8>, start: usize, end: usize, dst: inout Span<u8>) -> usize {
+        var p: usize = 0
+        for i in start..end {
+            if p +% 1 < dst.count {
+                dst[p] = buf[i]
+                p +%= 1
+            }
+        }
+        if p < dst.count {
+            dst[p] = 0
+        }
+        p
+    }
+
+    private static fun findSrcDirSlash(_ pathPool: Span<u8>, from pOff: usize, to end: usize) -> usize {
+        for k in pOff..end {
+            if k +% 5 <= end && pathPool[k] == 47 && pathPool[k +% 1] == 115 && pathPool[k +% 2] == 114 && pathPool[k +% 3] == 99 && pathPool[k +% 4] == 47 {
+                return k
+            }
+        }
+        end
+    }
+
+    private static fun copySliceBytes(_ src: Span<u8>, from lo: usize, to hi: usize, dst: inout Span<u8>, at pos: usize) -> usize {
+        var p: usize = pos
+        for k in lo..hi {
+            if p +% 1 < dst.count {
+                dst[p] = src[k]
+                p +%= 1
+            }
+        }
+        p
+    }
+
+    private static fun tryPkgSrcPath(_ pathPool: Span<u8>, pOff: usize, pkgEnd: usize, _ rawImp: Span<u8>, rawLen: usize, dst: inout Span<u8>) -> usize {
+        let p0: usize = DriverFS.copySliceBytes(pathPool, from: pOff, to: pkgEnd, &dst, at: 0)
+        let hasSrcPref: bool = rawLen >= 4 && rawImp[0] == 115 && rawImp[1] == 114 && rawImp[2] == 99 && rawImp[3] == 47
+        let s0: usize = DriverFS.copyStr(hasSrcPref ? "/" : "/src/", &dst, at: p0)
+        let s1: usize = DriverFS.copySliceBytes(rawImp, from: 0, to: rawLen, &dst, at: s0 > 0 ? (s0 -% 1) : p0)
+        if s1 < dst.count {
+            dst[s1] = 0
+        }
+        let fd0: i32 = open(dst.ptr, 0, 0)
+        if (fd0 as u32) < 0x8000_0000 {
+            let _c0: i32 = close(fd0)
+            return s1 +% 1
+        }
+        0
+    }
+
+    private static fun tryPackageSrcOrDepPath(
+        fileIdx: usize, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ rawImp: Span<u8>, rawLen: usize,
+        dst: inout Span<u8>
+    ) -> usize {
+        if rawLen < 4 || rawImp[rawLen -% 3] != 46 || fileIdx >= pathOffs.count {
+            return 0
+        }
+        let pOff = pathOffs[fileIdx] as usize
+        var end: usize = pOff
+        for end < pathPool.count && pathPool[end] != 0 limit 256 {
+            end = end +% 1
+        }
+        let pkgEnd: usize = DriverFS.findSrcDirSlash(pathPool, from: pOff, to: end)
+        if pkgEnd == end {
+            return 0
+        }
+        let sr: usize = DriverFS.tryPkgSrcPath(pathPool, pOff: pOff, pkgEnd: pkgEnd, rawImp, rawLen: rawLen, &dst)
+        if sr > 0 {
+            return sr
+        }
+        let p0: usize = DriverFS.copySliceBytes(pathPool, from: pOff, to: pkgEnd, &dst, at: 0)
+        let d0: usize = DriverFS.copyStr("/deps/", &dst, at: p0)
+        let d1: usize = DriverFS.copySliceBytes(rawImp, from: 0, to: rawLen -% 3, &dst, at: d0 > 0 ? (d0 -% 1) : p0)
+        let d2: usize = DriverFS.copyStr("/src/lib.al", &dst, at: d1)
+        let fd1: i32 = open(dst.ptr, 0, 0)
+        if (fd1 as u32) < 0x8000_0000 {
+            let _c1: i32 = close(fd1)
+            return d2
+        }
+        0
+    }
+
+    private static fun tryOpenRelUnder(base: Str, _ mid: Str, _ tail: Span<u8>, tailLo: usize, tailHi: usize, dst: inout Span<u8>) -> usize {
+        var n: usize = DriverFS.copyStr(base, &dst, at: 0)
+        n = n > 0 ? (n -% 1) : 0
+        if n > 0 && dst[n -% 1] == 47 {
+            n -%= 1
+        }
+        let mEnd: usize = DriverFS.copyStr(mid, &dst, at: n)
+        let rStart: usize = mEnd > 0 ? (mEnd -% 1) : n
+        let p: usize = DriverFS.copySliceBytes(tail, from: tailLo, to: tailHi, &dst, at: rStart)
+        let fd: i32 = open(dst.ptr, 0, 0)
+        if (fd as u32) < 0x8000_0000 {
+            let _c: i32 = close(fd)
+            return p +% 1
+        }
+        if p >= 3 && dst[p -% 3] == 46 && dst[p -% 2] == 97 && dst[p -% 1] == 108 && p +% 5 < dst.count {
+            let mLen: usize = DriverFS.copyStr("/mod.al", &dst, at: p -% 3)
+            let fd2: i32 = open(dst.ptr, 0, 0)
+            if (fd2 as u32) < 0x8000_0000 {
+                let _c2: i32 = close(fd2)
+                return mLen
+            }
+        }
+        0
+    }
+
+    private static fun tryStdlibRoot(_ rawImp: Span<u8>, rawLen: usize, dst: inout Span<u8>) -> usize {
+        if rawLen < 7 || rawImp[0] != 115 || rawImp[1] != 116 || rawImp[2] != 100 || rawImp[3] != 47 {
+            return 0
+        }
+        let envStd: Str = getenv("AL_STD_DIR")
+        if (envStd as u64) != 0 {
+            let n1: usize = DriverFS.tryOpenRelUnder(envStd, "/", rawImp, tailLo: 4, tailHi: rawLen, &dst)
+            if n1 > 0 {
+                return n1
+            }
+            let n2: usize = DriverFS.tryOpenRelUnder(envStd, "/std/", rawImp, tailLo: 4, tailHi: rawLen, &dst)
+            if n2 > 0 {
+                return n2
+            }
+        }
+        let envHome: Str = getenv("HOME")
+        if (envHome as u64) != 0 {
+            return DriverFS.tryOpenRelUnder(envHome, "/.local/share/al/std/", rawImp, tailLo: 4, tailHi: rawLen, &dst)
+        }
+        0
+    }
+
+    private static fun copyImportLine(
+        fileIdx: usize, _ buf: Span<u8>, start: usize, end: usize, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, pathCount: usize,
+        dst: inout Span<u8>
+    ) -> usize {
+        let p: usize = DriverFS.copyImportLineRaw(buf, start: start, end: end, &dst)
+        // Fast path: if `<path>.al` is already registered in `pathPool`, skip `open()`/`close()` syscall completely.
+        if DriverFS.findExistingPath(dst.ptr, pathPool, pathOffs, n: pathCount) != 0xFFFF_FFFF {
+            return p +% 1
+        }
+        let fd: i32 = open(dst.ptr, 0, 0)
+        if (fd as u32) < 0x8000_0000 {
+            let _c: i32 = close(fd)
+            return p +% 1
+        }
+        var depBuf = Span<u8>(stack: 256)
+        let depLen: usize = DriverFS.tryPackageSrcOrDepPath(fileIdx: fileIdx, pathPool, pathOffs, dst, rawLen: p, &depBuf)
+        let altLen: usize = depLen > 0 ? depLen : DriverFS.tryStdlibRoot(dst, rawLen: p, &depBuf)
+        if altLen > 0 {
+            for k in 0..altLen {
+                if k < dst.count {
+                    dst[k] = depBuf[k]
+                }
+            }
+            return altLen
+        }
+        if p >= 3 && dst[p -% 3] == 46 && dst[p -% 2] == 97 && dst[p -% 1] == 108 && p +% 5 < dst.count {
+            dst[p -% 3] = 47
+            dst[p -% 2] = 109
+            dst[p -% 1] = 111
+            dst[p] = 100
+            dst[p +% 1] = 46
+            dst[p +% 2] = 97
+            dst[p +% 3] = 108
+            dst[p +% 4] = 0
+            return p +% 5
+        }
+        p +% 1
+    }
+
+    private static fun findOrAddPath(
+        _ candidate: Str, pathPool: inout Span<u8>, pathOffs: inout Span<u32>, counts: inout Span<u32>
+    ) -> usize {
+        let n = counts[0] as usize
+        let found: usize = DriverFS.findExistingPath(candidate, pathPool, pathOffs, n: n)
+        if found != 0xFFFF_FFFF {
+            return found
+        }
+        if n >= pathOffs.count {
+            return 0xFFFF_FFFF
+        }
+        let pOff = counts[1] as usize
+        pathOffs[n] = pOff as u32
+        counts[1] = DriverFS.copyStr(candidate, &pathPool, at: pOff) as u32
+        counts[0] = (n +% 1) as u32
+        n
+    }
+
+    private static fun scanImportsForFile(
+        fileIdx: usize, _ src: Span<u8>, toks: inout Span<u64>, scratch: inout Span<u8>,
+        impBuf: inout Span<u8>, pathPool: inout Span<u8>, pathOffs: inout Span<u32>,
+        counts: inout Span<u32>, edgeFrom: inout Span<u32>, edgeTo: inout Span<u32>
+    ) {
+        var icur = Span<u32>(stack: 4)
+        icur[0] = 0
+        let _ic: u32 = al1_extract_imports(src, &toks, &scratch, &impBuf, &icur)
+        let ilen = icur[0] as usize
+        var p: usize = 0
+        var cand = Span<u8>(stack: 256)
+        for p < ilen limit 128 {
+            var e: usize = p
+            for e < ilen && impBuf[e] != 10 limit 256 {
+                e +%= 1
+            }
+            if e > p {
+                let _cn: usize = DriverFS.copyImportLine(fileIdx: fileIdx, impBuf, start: p, end: e, pathPool, pathOffs, pathCount: counts[0] as usize, &cand)
+                let depIdx: usize = DriverFS.findOrAddPath(cand.ptr, &pathPool, &pathOffs, &counts)
+                let ec = counts[2] as usize
+                if depIdx != 0xFFFF_FFFF && depIdx != fileIdx && ec < edgeFrom.count {
+                    edgeFrom[ec] = depIdx as u32
+                    edgeTo[ec] = fileIdx as u32
+                    counts[2] = (ec +% 1) as u32
+                }
+            }
+            p = e +% 1
+        }
+    }
+
+    private static fun topoSortEdges(
+        nodeCount: usize, edgeCount: usize, _ edgeFrom: Span<u32>, _ edgeTo: Span<u32>, order: inout Span<u32>
+    ) -> usize {
+        var rowPtr = Span<u32>(stack: 1026)
+        var colIdx = Span<u32>(stack: 4096)
+        var indeg = Span<u32>(stack: 1024)
+        var visited = Span<u8>(stack: 1024)
+        for i in 0..edgeCount {
+            let u = edgeFrom[i] as usize
+            if u +% 1 < rowPtr.count {
+                rowPtr[u +% 1] = rowPtr[u +% 1] +% 1
+            }
+        }
+        for i in 0..nodeCount {
+            rowPtr[i +% 1] = rowPtr[i +% 1] +% rowPtr[i]
+        }
+        var cur = Span<u32>(stack: 1024)
+        for i in 0..nodeCount {
+            cur[i] = rowPtr[i]
+        }
+        for i in 0..edgeCount {
+            let u = edgeFrom[i] as usize
+            let pos = cur[u] as usize
+            if pos < colIdx.count {
+                colIdx[pos] = edgeTo[i]
+                cur[u] = (pos +% 1) as u32
+            }
+        }
+        al1_topo_sort(nodeCount, rowPtr, colIdx, &indeg, &visited, &order)
+    }
+
+    /// Discovers all transitive imports from `entryPath` in pure `al`, reads every file into `srcPool`,
+    /// records `(srcOff, srcLen)` pairs in `srcMeta`, and writes topologically sorted file indices into `order`.
+    pub static fun discoverGraph(
+        _ entryPath: Str, pathPool: inout Span<u8>, pathOffs: inout Span<u32>,
+        srcPool: inout Span<u8>, srcMeta: inout Span<u32>, order: inout Span<u32>
+    ) -> usize {
+        var counts = Span<u32>(stack: 4) // [nodeCount, pathPoolUsed, edgeCount, srcPoolUsed]
+        let _root: usize = DriverFS.findOrAddPath(entryPath, &pathPool, &pathOffs, &counts)
+        var toks = Span<u64>.allocate(count: 65536)
+        var scratch = Span<u8>.allocate(count: 32)
+        var impBuf = Span<u8>.allocate(count: 4096)
+        var edgeFrom = Span<u32>.allocate(count: 4096)
+        var edgeTo = Span<u32>.allocate(count: 4096)
+        var i: usize = 0
+        for i < (counts[0] as usize) limit 1024 {
+            let pOff = pathOffs[i] as usize
+            let pSlice: Span<u8> = pathPool[pOff..pathPool.count]
+            let sOff = counts[3] as usize
+            let sLen: usize = DriverFS.readFileInto(pSlice.ptr, &srcPool, at: sOff)
+            if sLen == 0xFFFF_FFFF {
+                DriverFS.printStr("al-pure: cannot read: ")
+                DriverFS.printStr(pSlice.ptr)
+                DriverFS.printStr("\n")
+                toks.deallocate()
+                scratch.deallocate()
+                impBuf.deallocate()
+                edgeFrom.deallocate()
+                edgeTo.deallocate()
+                return 0
+            }
+            srcMeta[i *% 2] = sOff as u32
+            srcMeta[i *% 2 +% 1] = sLen as u32
+            counts[3] = (sOff +% sLen) as u32
+            let srcSlice: Span<u8> = srcPool[sOff..(sOff +% sLen)]
+            DriverFS.scanImportsForFile(fileIdx: i, srcSlice, &toks, &scratch, &impBuf, &pathPool, &pathOffs, &counts, &edgeFrom, &edgeTo)
+            i +%= 1
+        }
+        let n = counts[0] as usize
+        let sorted: usize = DriverFS.topoSortEdges(nodeCount: n, edgeCount: counts[2] as usize, edgeFrom, edgeTo, &order)
+        toks.deallocate()
+        scratch.deallocate()
+        impBuf.deallocate()
+        edgeFrom.deallocate()
+        edgeTo.deallocate()
+        sorted == n ? n : 0
+    }
+}
+
+test "DriverFS string length, equality and monotonic clock work accurately" {
+    expect(DriverFS.strLength("compiler") == 8 && DriverFS.strLength("") == 0)
+    expect(DriverFS.strEquals("al", "al") && !DriverFS.strEquals("al", "a"))
+    let t0: u64 = DriverFS.nowNs()
+    let t1: u64 = DriverFS.nowNs()
+    expect(t1 >= t0 && t0 > 0)
+}

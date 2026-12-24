@@ -1,0 +1,464 @@
+/// 100% Pure-`al` Zero-Text `libLLVM.dylib` C-API Table, Runtime Helpers & Test Runner (SH24).
+///
+/// Loads all 64 `LLVM*` C-API symbols once via `dlsym` into `api: Span<u64>`, builds the
+/// module types (`%al_span`, `%al_obj`, `%LlvmTy`, `%LlvmOp`, `%LlvmVal`), defines internal
+/// `UnsafeRawBuffer__*` / `HeapBuf__*` helpers, and builds the synthetic `@main` test runner directly
+/// via `LLVMBuild*` — ZERO `.ll` text, ZERO C headers, ZERO Swift.
+mod compiler.driver.al_capi_rt
+
+use compiler.driver.al_capi_rt_buf
+use compiler.driver.al_capi_rt_core
+
+use compiler.driver.al_capi_simd
+use compiler.driver.al_capi_simd2
+use compiler.driver.al_fs
+
+native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
+
+/// Pure-`al` LLVM C-API symbol loader, module type/runtime initializer, and test-main emitter.
+pub struct DriverCapiRt {
+    pub static fun loadApi(_ lib: Str, api: inout Span<u64>) -> bool { DriverCapiRtCore.loadApi(lib, &api) }
+    pub static fun attachFnAttrs(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, flags: u32, retId: u32, pLim: usize, w3: u64, w4: u64) { DriverCapiRtCore.attachFnAttrs(api, ct, fnVal: fnVal, flags: flags, retId: retId, pLim: pLim, w3: w3, w4: w4) }
+
+    private static fun initCallTrampolines(_ api: Span<u64>, _ ct: Span<u64>) {
+        let empty: u64 = ""
+        var wps = Span<u64>(stack: 10)
+        var tps = Span<u64>(stack: 10)
+        var cargs = Span<u64>(stack: 10)
+        var nm = Span<u8>(stack: 24)
+        let _cp: usize = DriverFS.copyStr("UnsafeRawBuffer__call0", &nm, at: 0)
+        for ar in 0..8 {
+            nm[21] = (48 +% ar) as u8
+            wps[0] = ct[6]
+            for j in 0..ar {
+                wps[j +% 1] = ct[5]
+                tps[j] = ct[5]
+            }
+            let wty: u64 = DriverCapiRtCore.c4(api[13], ct[5], wps.rawPtr as u64, (ar +% 1) as u64, 0)
+            let tty: u64 = DriverCapiRtCore.c4(api[13], ct[5], ar > 0 ? tps.rawPtr as u64 : 0, ar as u64, 0)
+            let wf: u64 = DriverCapiRtCore.defineInternalFn(api, ct, nm.ptr, fty: wty)
+            for j in 0..ar {
+                cargs[j] = DriverCapiRtCore.c2(api[5], wf, (j +% 1) as u64)
+            }
+            let rv: u64 = DriverCapiRtCore.c6(api[57], ct[19], tty, DriverCapiRtCore.c2(api[5], wf, 0), ar > 0 ? cargs.rawPtr as u64 : 0, ar as u64, empty)
+            let _ret: u64 = DriverCapiRtCore.c2(api[55], ct[19], rv)
+        }
+    }
+
+    private static fun initConstantTimeSelects(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
+        let em: u64 = ""
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
+        for k in 0..3 {
+            let ty: u64 = k == 0 ? ct[2] : (k == 1 ? ct[4] : ct[5])
+            let wty: u64 = k == 2 ? ct[5] : ct[4]
+            let nm: Str = k == 0 ? "ConstantTime__select_u8" : (k == 1 ? "ConstantTime__select_u32" : "ConstantTime__select_u64")
+            ps[0] = ct[1]
+            ps[1] = ty
+            ps[2] = ty
+            let sf: u64 = DriverCapiRtCore.defineInternalFn(api, ct, nm, fty: DriverCapiRtCore.c4(api[13], ty, ps.rawPtr as u64, 3, 0))
+            if targetCode == 2 {
+                // WASM: branchless `select` instruction (no inline asm in WebAssembly MVP)
+                let _rw: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c5(api[61], ct[19], DriverCapiRtCore.c2(api[5], sf, 0), DriverCapiRtCore.c2(api[5], sf, 1), DriverCapiRtCore.c2(api[5], sf, 2), em))
+                continue
+            }
+            let cw: u64 = DriverCapiRtCore.c4(api[46], ct[19], DriverCapiRtCore.c2(api[5], sf, 0), wty, em)
+            let av: u64 = k == 0 ? DriverCapiRtCore.c4(api[46], ct[19], DriverCapiRtCore.c2(api[5], sf, 1), wty, em) : DriverCapiRtCore.c2(api[5], sf, 1)
+            let bv: u64 = k == 0 ? DriverCapiRtCore.c4(api[46], ct[19], DriverCapiRtCore.c2(api[5], sf, 2), wty, em) : DriverCapiRtCore.c2(api[5], sf, 2)
+            ps[0] = wty
+            ps[1] = wty
+            ps[2] = wty
+            let aTy: u64 = DriverCapiRtCore.c4(api[13], wty, ps.rawPtr as u64, 3, 0)
+            let asmS: Str = targetCode == 1 ? "test $1, $1\nmov $3, $0\ncmovne $2, $0" : "cmp $1, #0\ncsel $0, $2, $3, ne"
+            let cselAsm: u64 = DriverCapiRtCore.c5(api[90], aTy, asmS as u64, "=&r,r,r,r,~{cc}" as u64, 1, 0)
+            ca[0] = cw
+            ca[1] = av
+            ca[2] = bv
+            let selW: u64 = DriverCapiRtCore.c6(api[57], ct[19], aTy, cselAsm, ca.rawPtr as u64, 3, em)
+            let _rs: u64 = DriverCapiRtCore.c2(api[55], ct[19], k == 0 ? DriverCapiRtCore.c4(api[47], ct[19], selW, ct[2], em) : selW)
+        }
+    }
+
+    private static fun initConstantTimeBarrier(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
+        let em: u64 = ""
+        var ps = Span<u64>(stack: 2)
+        var ca = Span<u64>(stack: 2)
+        ps[0] = ct[4]
+        let bTy: u64 = DriverCapiRtCore.c4(api[13], ct[4], ps.rawPtr as u64, 1, 0)
+        let bf: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "ConstantTime__barrier", fty: bTy)
+        if targetCode == 2 {
+            let _rbw: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c2(api[5], bf, 0))
+        } else {
+            let barAsm: u64 = DriverCapiRtCore.c5(api[90], bTy, em, "=r,0" as u64, 1, 0)
+            ca[0] = DriverCapiRtCore.c2(api[5], bf, 0)
+            let _rb: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], bTy, barAsm, ca.rawPtr as u64, 1, em))
+        }
+        let vTy: u64 = DriverCapiRtCore.c4(api[13], ct[0], 0, 0, 0)
+        let sbAsm: u64 = DriverCapiRtCore.c5(api[90], vTy, (targetCode == 1 ? "lfence" : ".inst 0xd50330ff") as u64, "~{memory}" as u64, 1, 0)
+        let _sbf: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "ConstantTime__specBarrier", fty: vTy)
+        if targetCode != 2 {
+            let _sbc: u64 = DriverCapiRtCore.c6(api[57], ct[19], vTy, sbAsm, 0, 0, em)
+        }
+        let _sbr: u64 = DriverCapiRtCore.c1(api[56], ct[19])
+    }
+
+    private static fun emitDitHelperPair(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32, _ beginNm: Str, _ endNm: Str) {
+        let em: u64 = ""
+        var ps = Span<u64>(stack: 2)
+        var ca = Span<u64>(stack: 2)
+        let tsEnTy: u64 = DriverCapiRtCore.c4(api[13], ct[5], 0, 0, 0)
+        ps[0] = ct[5]
+        let tsRsTy: u64 = DriverCapiRtCore.c4(api[13], ct[0], ps.rawPtr as u64, 1, 0)
+        let vTy: u64 = DriverCapiRtCore.c4(api[13], ct[0], 0, 0, 0)
+        let useInlineDit: bool = targetCode == 0 && Target.os != .linux
+        let _bt: u64 = DriverCapiRtCore.defineInternalFn(api, ct, beginNm, fty: tsEnTy)
+        if useInlineDit {
+            let ditEnAsm: u64 = DriverCapiRtCore.c5(api[90], tsEnTy, "mrs $0, s3_3_c4_c2_5\n.inst 0xd503415f" as u64, "=r,~{memory}" as u64, 1, 0)
+            let _r0: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], tsEnTy, ditEnAsm, 0, 0, em))
+            let etf: u64 = DriverCapiRtCore.defineInternalFn(api, ct, endNm, fty: tsRsTy)
+            let ditRsAsm: u64 = DriverCapiRtCore.c5(api[90], tsRsTy, "csdb\nmsr s3_3_c4_c2_5, $0" as u64, "r,~{memory}" as u64, 1, 0)
+            ca[0] = DriverCapiRtCore.c2(api[5], etf, 0)
+            let _rs: u64 = DriverCapiRtCore.c6(api[57], ct[19], tsRsTy, ditRsAsm, ca.rawPtr as u64, 1, em)
+            let _r1: u64 = DriverCapiRtCore.c1(api[56], ct[19])
+            return
+        }
+        let tsEnFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], "timingsafe_enable_if_supported" as u64, tsEnTy)
+        let tsRsFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], "timingsafe_restore_if_supported" as u64, tsRsTy)
+        let csdbAsm: u64 = DriverCapiRtCore.c5(api[90], vTy, (targetCode == 1 ? "lfence" : "csdb") as u64, "~{memory}" as u64, 1, 0)
+        let _r0: u64 = DriverCapiRtCore.c2(api[55], ct[19], targetCode == 0 ? DriverCapiRtCore.c6(api[57], ct[19], tsEnTy, tsEnFn, 0, 0, em) : DriverCapiRtCore.c3(api[24], ct[5], 0, 0))
+        let etf: u64 = DriverCapiRtCore.defineInternalFn(api, ct, endNm, fty: tsRsTy)
+        if targetCode != 2 {
+            let _cs: u64 = DriverCapiRtCore.c6(api[57], ct[19], vTy, csdbAsm, 0, 0, em)
+        }
+        if targetCode == 0 {
+            ca[0] = DriverCapiRtCore.c2(api[5], etf, 0)
+            let _rs: u64 = DriverCapiRtCore.c6(api[57], ct[19], tsRsTy, tsRsFn, ca.rawPtr as u64, 1, em)
+        }
+        let _r1: u64 = DriverCapiRtCore.c1(api[56], ct[19])
+    }
+
+    private static fun initConstantTime(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
+        let em: u64 = ""
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
+        DriverCapiRt.initConstantTimeBarrier(api, ct, targetCode: targetCode)
+        DriverCapiRt.initConstantTimeSelects(api, ct, targetCode: targetCode)
+        let tsEnTy: u64 = DriverCapiRtCore.c4(api[13], ct[5], 0, 0, 0)
+        let ditAsm: u64 = DriverCapiRtCore.c5(api[90], tsEnTy, "mrs $0, s3_3_c4_c2_5" as u64, "=r" as u64, 1, 0)
+        for k in 0..2 {
+            DriverCapiRt.emitDitHelperPair(api, ct, targetCode: targetCode, k == 0 ? "ConstantTime__begin_timing_safe" : "ConstantTime__beginTimingSafe", k == 0 ? "ConstantTime__end_timing_safe" : "ConstantTime__endTimingSafe")
+            let _dt: u64 = DriverCapiRtCore.defineInternalFn(api, ct, k == 0 ? "ConstantTime__is_dit_enabled" : "ConstantTime__isDITEnabled", fty: DriverCapiRtCore.c4(api[13], ct[1], 0, 0, 0))
+            if targetCode == 0 {
+                let dr: u64 = DriverCapiRtCore.c6(api[57], ct[19], tsEnTy, ditAsm, 0, 0, em)
+                let dm: u64 = DriverCapiRtCore.c4(api[40], ct[19], dr, DriverCapiRtCore.c3(api[24], ct[5], 16_777_216, 0), em)
+                let _r2: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c5(api[45], ct[19], 33, dm, DriverCapiRtCore.c3(api[24], ct[5], 0, 0), em))
+            } else {
+                let _r2f: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c3(api[24], ct[1], 0, 0))
+            }
+        }
+        ps[0] = ct[7]
+        ps[1] = ct[5]
+        let wf: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "ConstantTime__wipe_bytes", fty: DriverCapiRtCore.c4(api[13], ct[0], ps.rawPtr as u64, 2, 0))
+        let sp: u64 = DriverCapiRtCore.c2(api[5], wf, 0)
+        let wp: u64 = DriverCapiRtCore.c4(api[51], ct[19], sp, 0, em)
+        let wc: u64 = DriverCapiRtCore.c4(api[51], ct[19], sp, 1, em)
+        let wBytes: u64 = DriverCapiRtCore.c4(api[37], ct[19], wc, DriverCapiRtCore.c2(api[5], wf, 1), em)
+        // Use explicit volatile byte-store loop + compiler memory barrier (never eliminated by LLVM -O3 DSE)
+        let msCall: u64 = DriverCapiRtCore.c5(api[60], ct[19], wp, DriverCapiRtCore.c3(api[24], ct[2], 0, 0), wBytes, 1)
+        let _msVol: u64 = DriverCapiRtCore.c2(api[95], msCall, 1)
+        if targetCode != 2 {
+            ps[0] = ct[6]
+            let wBarTy: u64 = DriverCapiRtCore.c4(api[13], ct[0], ps.rawPtr as u64, 1, 0)
+            let wBarAsm: u64 = DriverCapiRtCore.c5(api[90], wBarTy, em, "r,~{memory}" as u64, 1, 0)
+            ca[0] = wp
+            let _wb: u64 = DriverCapiRtCore.c6(api[57], ct[19], wBarTy, wBarAsm, ca.rawPtr as u64, 1, em)
+        }
+        let _r3: u64 = DriverCapiRtCore.c1(api[56], ct[19])
+        // Legacy 1-arg wrapper for Span<u8> direct callers (restore ps[0] = ct[7] %al_span, RT-33 HIGH-2)
+        ps[0] = ct[7]
+        ps[1] = ct[5]
+        let w1f: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "ConstantTime__wipe", fty: DriverCapiRtCore.c4(api[13], ct[0], ps.rawPtr as u64, 1, 0))
+        ca[0] = DriverCapiRtCore.c2(api[5], w1f, 0)
+        ca[1] = DriverCapiRtCore.c3(api[24], ct[5], 1, 0)
+        let _w1c: u64 = DriverCapiRtCore.c6(api[57], ct[19], DriverCapiRtCore.c4(api[13], ct[0], ps.rawPtr as u64, 2, 0), wf, ca.rawPtr as u64, 2, em)
+        let _r4: u64 = DriverCapiRtCore.c1(api[56], ct[19])
+        // No-op callback helper for trailing empty `{}` closures passed to `() -> void` parameters.
+        let _nf: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "__al_noop_fn", fty: DriverCapiRtCore.c4(api[13], ct[0], 0, 0, 0))
+        let _r5: u64 = DriverCapiRtCore.c1(api[56], ct[19])
+    }
+
+    private static fun initSimd16ScanOps(_ api: Span<u64>, _ ct: Span<u64>) {
+        let em: u64 = ""
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
+        let v16: u64 = ct[26]
+        // UnsafeRawBuffer__loadSIMD16(i64, i64) -> <16 x i8> (unaligned 16-byte SIMD load at byte offset)
+        ps[0] = ct[5]
+        ps[1] = ct[5]
+        let rbLdFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "UnsafeRawBuffer__loadSIMD16", fty: DriverCapiRtCore.c4(api[13], v16, ps.rawPtr as u64, 2, 0))
+        let rbPtr: u64 = DriverCapiRtCore.c4(api[49], ct[19], DriverCapiRtCore.c2(api[5], rbLdFn, 0), ct[6], em)
+        ca[0] = DriverCapiRtCore.c2(api[5], rbLdFn, 1)
+        let rbGep: u64 = DriverCapiRtCore.c6(api[50], ct[19], ct[2], rbPtr, ca.rawPtr as u64, 1, em)
+        let rbLdV: u64 = DriverCapiRtCore.c4(api[33], ct[19], v16, rbGep, em)
+        let _rbal: u64 = DriverCapiRtCore.c2(api[68], rbLdV, 1)
+        let _rbret: u64 = DriverCapiRtCore.c2(api[55], ct[19], rbLdV)
+        // Simd16__movemask(<16 x i8>) -> i32 (bitmask of lane MSBs)
+        ps[0] = v16
+        let mmFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "Simd16__movemask", fty: DriverCapiRtCore.c4(api[13], ct[4], ps.rawPtr as u64, 1, 0))
+        let mmMsb: u64 = DriverCapiRtCore.c5(api[45], ct[19], 40, DriverCapiRtCore.c2(api[5], mmFn, 0), DriverCapiRtCore.c1(api[25], v16), em)
+        let mmBits: u64 = DriverCapiRtCore.c4(api[76], ct[19], mmMsb, ct[3], em)
+        let _rmm: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c4(api[46], ct[19], mmBits, ct[4], em))
+        // Simd16__min(<16 x i8>, <16 x i8>) -> <16 x i8> (unsigned lane-wise min)
+        ps[0] = v16
+        ps[1] = v16
+        let mnFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "Simd16__min", fty: DriverCapiRtCore.c4(api[13], v16, ps.rawPtr as u64, 2, 0))
+        let mnA: u64 = DriverCapiRtCore.c2(api[5], mnFn, 0)
+        let mnB: u64 = DriverCapiRtCore.c2(api[5], mnFn, 1)
+        let mnCmp: u64 = DriverCapiRtCore.c5(api[45], ct[19], 36, mnA, mnB, em)
+        let _rmn: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c5(api[61], ct[19], mnCmp, mnA, mnB, em))
+    }
+
+    private static fun emitOneBitCount(_ api: Span<u64>, _ ct: Span<u64>, ity: u64, _ inNm: Str, _ fnNm: Str, withBool: bool) {
+        let em: u64 = ""
+        var ps = Span<u64>(stack: 2)
+        var ca = Span<u64>(stack: 2)
+        ps[0] = ity
+        ps[1] = ct[1]
+        let inTy: u64 = DriverCapiRtCore.c4(api[13], ity, ps.rawPtr as u64, withBool ? 2 : 1, 0)
+        let iFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], inNm as u64, inTy)
+        let wFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, fnNm, fty: DriverCapiRtCore.c4(api[13], ity, ps.rawPtr as u64, 1, 0))
+        ca[0] = DriverCapiRtCore.c2(api[5], wFn, 0)
+        ca[1] = DriverCapiRtCore.c3(api[24], ct[1], 0, 0)
+        let _r: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], inTy, iFn, ca.rawPtr as u64, withBool ? 2 : 1, em))
+    }
+
+    private static fun initBitsIntrinsics(_ api: Span<u64>, _ ct: Span<u64>) {
+        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[4], "llvm.cttz.i32", "Bits__trailingZeros32", withBool: true)
+        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[5], "llvm.cttz.i64", "Bits__trailingZeros64", withBool: true)
+        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[4], "llvm.ctlz.i32", "Bits__leadingZeros32", withBool: true)
+        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[5], "llvm.ctlz.i64", "Bits__leadingZeros64", withBool: true)
+        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[4], "llvm.ctpop.i32", "Bits__popcount32", withBool: false)
+        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[5], "llvm.ctpop.i64", "Bits__popcount64", withBool: false)
+    }
+
+    private static fun emitOneFmaIntrinsic(_ api: Span<u64>, _ ct: Span<u64>, fty: u64, _ intrName: Str, _ fnName: Str) {
+        let em: u64 = ""
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
+        ps[0] = fty
+        ps[1] = fty
+        ps[2] = fty
+        let fnTy: u64 = DriverCapiRtCore.c4(api[13], fty, ps.rawPtr as u64, 3, 0)
+        let intrFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], intrName as u64, fnTy)
+        let wrapFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, fnName, fty: fnTy)
+        ca[0] = DriverCapiRtCore.c2(api[5], wrapFn, 0)
+        ca[1] = DriverCapiRtCore.c2(api[5], wrapFn, 1)
+        ca[2] = DriverCapiRtCore.c2(api[5], wrapFn, 2)
+        let _r: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], fnTy, intrFn, ca.rawPtr as u64, 3, em))
+    }
+
+    private static fun initSimd16AndBits(_ api: Span<u64>, _ ct: Span<u64>) {
+        let em: u64 = ""
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
+        let v16: u64 = ct[26]
+        let trapTy: u64 = DriverCapiRtCore.c4(api[13], ct[0], 0, 0, 0)
+        let trapFn: u64 = DriverCapiRtCore.c2(api[11], ct[18], "llvm.trap" as u64)
+        // Bits__trailingZeros32/64, Bits__leadingZeros32/64, Bits__popcount32/64 -> hardware LLVM intrinsics
+        DriverCapiRt.initBitsIntrinsics(api, ct)
+        // Math__sqrt32(float) -> float & Math__sqrt64(double) -> double
+        ps[0] = ct[24]
+        let f32Ty: u64 = DriverCapiRtCore.c4(api[13], ct[24], ps.rawPtr as u64, 1, 0)
+        let sqI: u64 = DriverCapiRtCore.c3(api[10], ct[18], "llvm.sqrt.f32" as u64, f32Ty)
+        let sqF: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "Math__sqrt32", fty: f32Ty)
+        ca[0] = DriverCapiRtCore.c2(api[5], sqF, 0)
+        let _rsq: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], f32Ty, sqI, ca.rawPtr as u64, 1, em))
+        ps[0] = ct[25]
+        let f64Ty: u64 = DriverCapiRtCore.c4(api[13], ct[25], ps.rawPtr as u64, 1, 0)
+        let sq64I: u64 = DriverCapiRtCore.c3(api[10], ct[18], "llvm.sqrt.f64" as u64, f64Ty)
+        let sq64F: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "Math__sqrt64", fty: f64Ty)
+        ca[0] = DriverCapiRtCore.c2(api[5], sq64F, 0)
+        let _rsq64: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], f64Ty, sq64I, ca.rawPtr as u64, 1, em))
+        DriverCapiRt.emitOneFmaIntrinsic(api, ct, fty: ct[24], "llvm.fma.f32", "Math__fma32")
+        DriverCapiRt.emitOneFmaIntrinsic(api, ct, fty: ct[25], "llvm.fma.f64", "Math__fma64")
+        // Simd16__splat(i8) -> <16 x i8>
+        ps[0] = ct[2]
+        let spFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "Simd16__splat", fty: DriverCapiRtCore.c4(api[13], v16, ps.rawPtr as u64, 1, 0))
+        var vec: u64 = DriverCapiRtCore.c1(api[26], v16)
+        let sv: u64 = DriverCapiRtCore.c2(api[5], spFn, 0)
+        for i in 0..16 {
+            vec = DriverCapiRtCore.c5(api[74], ct[19], vec, sv, DriverCapiRtCore.c3(api[24], ct[4], i as u64, 0), em)
+        }
+        let _rsp: u64 = DriverCapiRtCore.c2(api[55], ct[19], vec)
+        // Simd16__load(%al_span, i64) -> <16 x i8> with overflow-safe bounds check (`idx <= count && count - idx >= 16`) (RT-27 HIGH-3)
+        ps[0] = ct[7]
+        ps[1] = ct[5]
+        let ldFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "Simd16__load", fty: DriverCapiRtCore.c4(api[13], v16, ps.rawPtr as u64, 2, 0))
+        let spArg: u64 = DriverCapiRtCore.c2(api[5], ldFn, 0)
+        let idxArg: u64 = DriverCapiRtCore.c2(api[5], ldFn, 1)
+        let cntVal: u64 = DriverCapiRtCore.c4(api[51], ct[19], spArg, 1, em)
+        let inRng: u64 = DriverCapiRtCore.c5(api[45], ct[19], 37, idxArg, cntVal, em)
+        let rem: u64 = DriverCapiRtCore.c4(api[36], ct[19], cntVal, idxArg, em)
+        let has16: u64 = DriverCapiRtCore.c5(api[45], ct[19], 35, rem, DriverCapiRtCore.c3(api[24], ct[5], 16, 0), em)
+        DriverCapiRtBuf.emitTrapGuard(api, ct, fnVal: ldFn, condVal: DriverCapiRtCore.c4(api[40], ct[19], inRng, has16, em), trapTy: trapTy, trapFn: trapFn)
+        let baseP: u64 = DriverCapiRtCore.c4(api[51], ct[19], spArg, 0, em)
+        ca[0] = idxArg
+        let gepP: u64 = DriverCapiRtCore.c6(api[50], ct[19], ct[2], baseP, ca.rawPtr as u64, 1, em)
+        let ldV: u64 = DriverCapiRtCore.c4(api[33], ct[19], v16, gepP, em)
+        let _al: u64 = DriverCapiRtCore.c2(api[68], ldV, 1)
+        let _rld: u64 = DriverCapiRtCore.c2(api[55], ct[19], ldV)
+        DriverCapiRt.initSimd16ScanOps(api, ct)
+        // Simd16__eq_mask(<16 x i8>, <16 x i8>) -> <16 x i8>
+        ps[0] = v16
+        ps[1] = v16
+        let eqFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "Simd16__eq_mask", fty: DriverCapiRtCore.c4(api[13], v16, ps.rawPtr as u64, 2, 0))
+        let cmpV: u64 = DriverCapiRtCore.c5(api[45], ct[19], 32, DriverCapiRtCore.c2(api[5], eqFn, 0), DriverCapiRtCore.c2(api[5], eqFn, 1), em)
+        let _req: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c4(api[67], ct[19], cmpV, v16, em))
+        // Simd16__any_nonzero(<16 x i8>) -> i1 & Simd16__all_zero(<16 x i8>) -> i1
+        ps[0] = v16
+        for k in 0..2 {
+            let fnV: u64 = DriverCapiRtCore.defineInternalFn(api, ct, k == 0 ? "Simd16__any_nonzero" : "Simd16__all_zero", fty: DriverCapiRtCore.c4(api[13], ct[1], ps.rawPtr as u64, 1, 0))
+            let bc: u64 = DriverCapiRtCore.c4(api[76], ct[19], DriverCapiRtCore.c2(api[5], fnV, 0), ct[23], em)
+            let _ra: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c5(api[45], ct[19], k == 0 ? 33 : 32, bc, DriverCapiRtCore.c3(api[24], ct[23], 0, 0), em))
+        }
+    }
+
+    private static fun getOrDeclareFn(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, fty: u64) -> u64 {
+        let nameU64: u64 = name
+        let existing: u64 = DriverCapiRtCore.c2(api[11], ct[18], nameU64)
+        existing != 0 ? existing : DriverCapiRtCore.c3(api[10], ct[18], nameU64, fty)
+    }
+
+    private static fun initTrapHelpers(_ api: Span<u64>, _ ct: Span<u64>) {
+        let em: u64 = ""
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
+        let fTy: u64 = DriverCapiRtCore.c4(api[13], ct[4], 0, 0, 0)
+        let fDecl: u64 = DriverCapiRt.getOrDeclareFn(api, ct, "fork", fty: fTy)
+        let _tf: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "__al_trap_fork", fty: fTy)
+        let _rf: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], fTy, fDecl, 0, 0, em))
+        ps[0] = ct[4]
+        let eTy: u64 = DriverCapiRtCore.c4(api[13], ct[0], ps.rawPtr as u64, 1, 0)
+        let eDecl: u64 = DriverCapiRt.getOrDeclareFn(api, ct, "_exit", fty: eTy)
+        let _te: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "__al_trap_exit", fty: DriverCapiRtCore.c4(api[13], ct[0], 0, 0, 0))
+        ca[0] = DriverCapiRtCore.c3(api[24], ct[4], 0, 0)
+        let _ce: u64 = DriverCapiRtCore.c6(api[57], ct[19], eTy, eDecl, ca.rawPtr as u64, 1, em)
+        let _re: u64 = DriverCapiRtCore.c1(api[56], ct[19])
+        ps[0] = ct[4]
+        ps[1] = ct[6]
+        ps[2] = ct[4]
+        let wTy: u64 = DriverCapiRtCore.c4(api[13], ct[4], ps.rawPtr as u64, 3, 0)
+        let wDecl: u64 = DriverCapiRt.getOrDeclareFn(api, ct, "waitpid", fty: wTy)
+        let wf: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "__al_trap_wait", fty: DriverCapiRtCore.c4(api[13], ct[1], ps.rawPtr as u64, 1, 0))
+        let slot: u64 = DriverCapiRtCore.c3(api[31], ct[19], ct[4], em)
+        let _st0: u64 = DriverCapiRtCore.c3(api[34], ct[19], DriverCapiRtCore.c3(api[24], ct[4], 0, 0), slot)
+        ca[0] = DriverCapiRtCore.c2(api[5], wf, 0)
+        ca[1] = slot
+        ca[2] = DriverCapiRtCore.c3(api[24], ct[4], 0, 0)
+        let _cw: u64 = DriverCapiRtCore.c6(api[57], ct[19], wTy, wDecl, ca.rawPtr as u64, 3, em)
+        let stVal: u64 = DriverCapiRtCore.c4(api[33], ct[19], ct[4], slot, em)
+        let sigBits: u64 = DriverCapiRtCore.c4(api[40], ct[19], stVal, DriverCapiRtCore.c3(api[24], ct[4], 127, 0), em)
+        let trapped: u64 = DriverCapiRtCore.c5(api[45], ct[19], 33, sigBits, DriverCapiRtCore.c3(api[24], ct[4], 0, 0), em)
+        let _rw: u64 = DriverCapiRtCore.c2(api[55], ct[19], trapped)
+    }
+
+    /// Initializes all LLVM types, globals, and internal runtime helper functions in `modVal`.
+    /// `shardMode`: bits 0..1 = shard kind (`0` monolithic, `1` shard 0, `2` shard >0),
+    /// bits 4..5 = targetCode (`0` arm64, `1` x86_64, `2` wasm32), bit 6 = `--whole-program` atomic demotion,
+    /// bit 7 = `--split-secrets-dmp` 32+32-bit volatile half-load/store lowering.
+    pub static fun initModule(_ api: Span<u64>, ctx: u64, modVal: u64, shardMode: u32, ct: inout Span<u64>) {
+        let rawTgt: u32 = (shardMode >> 4) & 3
+        if ct.count >= 44 {
+            ct[43] = rawTgt == 2 ? 1 : 0
+        }
+        DriverCapiRtCore.initBaseTypes(api, ctx: ctx, modVal: modVal, shardMode: shardMode & 3, &ct)
+        DriverCapiRtBuf.initRawBufCore(api, ct)
+        DriverCapiRtBuf.initRawBufExt(api, ct, splitDmp: (shardMode & 128) != 0)
+        DriverCapiRtBuf.initHeapBuf(api, ct, demoteAtomics: (shardMode & 64) != 0)
+        DriverCapiRt.initCallTrampolines(api, ct)
+        let ctTgt: u32 = (rawTgt == 0 && Target.arch == .x86_64) ? 1 : rawTgt
+        DriverCapiRt.initConstantTime(api, ct, targetCode: ctTgt)
+        DriverCapiRt.initSimd16AndBits(api, ct)
+        DriverCapiSimd.initSimd4(api, ct, isArm64: ctTgt == 0)
+        DriverCapiSimd2.initSimd2AndAes(api, ct, isArm64: ctTgt == 0)
+        if rawTgt != 2 {
+            DriverCapiRt.initTrapHelpers(api, ct)
+        }
+    }
+
+    private static fun makeConstStrGlobal(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, _ text: Str, length: u64) -> u64 {
+        let g: u64 = DriverCapiRtCore.c3(api[27], ct[18], DriverCapiRtCore.c2(api[23], ct[2], length +% 1), name as u64)
+        let _l: u64 = DriverCapiRtCore.c2(api[6], g, 9)
+        let _c: u64 = DriverCapiRtCore.c2(api[29], g, 1)
+        let _i: u64 = DriverCapiRtCore.c2(api[28], g, DriverCapiRtCore.c4(api[30], ct[17], text as u64, length, 0))
+        g
+    }
+
+    /// Writes `__al_test_<id>\0` into `out[0...]`.
+    pub static fun formatTestName(testId: u32, out: inout Span<u8>) {
+        out[0] = 95
+        out[1] = 95
+        out[2] = 97
+        out[3] = 108
+        out[4] = 95
+        out[5] = 116
+        out[6] = 101
+        out[7] = 115
+        out[8] = 116
+        out[9] = 95
+        var rev = Span<u8>(stack: 16)
+        var v: u32 = testId
+        var n: usize = 0
+        if v == 0 {
+            rev[0] = 48
+            n = 1
+        }
+        for v > 0 && n < 12 limit 12 {
+            let q: u32 = v / 10
+            rev[n] = (48 +% (v -% q *% 10)) as u8
+            v = q
+            n +%= 1
+        }
+        for i in 0..n {
+            out[10 +% i] = rev[n -% 1 -% i]
+        }
+        out[10 +% n] = 0
+    }
+
+    /// Emits a synthetic test runner (`entryName` = `"main"` or `"__al_jit_entry"`) calling `@__al_test_0..totalTests-1`.
+    pub static fun emitTestMain(_ api: Span<u64>, _ ct: Span<u64>, totalTests: u32, _ entryName: Str) {
+        if DriverCapiRtCore.c2(api[11], ct[18], entryName as u64) != 0 {
+            return
+        }
+        let empty: u64 = ""
+        var ps = Span<u64>(stack: 4)
+        ps[0] = ct[6]
+        let pfTy: u64 = DriverCapiRtCore.c4(api[13], ct[4], ps.rawPtr as u64, 1, 1)
+        let pfFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], "printf" as u64, pfTy)
+        let mFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], entryName as u64, DriverCapiRtCore.c4(api[13], ct[4], 0, 0, 0))
+        let _p: u64 = DriverCapiRtCore.c2(api[3], ct[19], DriverCapiRtCore.c3(api[4], ct[17], mFn, "entry" as u64))
+        let gp: u64 = DriverCapiRt.makeConstStrGlobal(api, ct, ".al_tp", "[PASS] test #%d\n", length: 16)
+        let gf: u64 = DriverCapiRt.makeConstStrGlobal(api, ct, ".al_tf", "[FAIL] test #%d\n", length: 16)
+        let gs: u64 = DriverCapiRt.makeConstStrGlobal(api, ct, ".al_ts", "al-pure-tests: %d/%d\n", length: 21)
+        var pass: u64 = DriverCapiRtCore.c3(api[24], ct[4], 0, 0)
+        var tname = Span<u8>(stack: 32)
+        for t in 0..(totalTests as usize) {
+            DriverCapiRt.formatTestName(testId: t as u32, &tname)
+            let tfn: u64 = DriverCapiRtCore.c2(api[11], ct[18], tname.rawPtr as u64)
+            if tfn == 0 {
+                continue
+            }
+            let ok: u64 = DriverCapiRtCore.c6(api[57], ct[19], DriverCapiRtCore.c1(api[12], tfn), tfn, 0, 0, empty)
+            pass = DriverCapiRtCore.c4(api[35], ct[19], pass, DriverCapiRtCore.c4(api[46], ct[19], ok, ct[4], empty), empty)
+            ps[0] = DriverCapiRtCore.c5(api[61], ct[19], ok, gp, gf, empty)
+            ps[1] = DriverCapiRtCore.c3(api[24], ct[4], t as u64, 0)
+            let _pr: u64 = DriverCapiRtCore.c6(api[57], ct[19], pfTy, pfFn, ps.rawPtr as u64, 2, empty)
+        }
+        ps[0] = gs
+        ps[1] = pass
+        ps[2] = DriverCapiRtCore.c3(api[24], ct[4], totalTests as u64, 0)
+        let _ps: u64 = DriverCapiRtCore.c6(api[57], ct[19], pfTy, pfFn, ps.rawPtr as u64, 3, empty)
+        let allOk: u64 = DriverCapiRtCore.c5(api[45], ct[19], 32, pass, DriverCapiRtCore.c3(api[24], ct[4], totalTests as u64, 0), empty)
+        let _ret: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c5(api[61], ct[19], allOk, DriverCapiRtCore.c3(api[24], ct[4], 0, 0), DriverCapiRtCore.c3(api[24], ct[4], 1, 0), empty))
+    }
+}

@@ -53,7 +53,7 @@ pub struct Phase51Perf {
         acc
     }
 
-    /// Exercises sequential `constant_time` scopes inside one caller (coalesced by `PureLlvmDit`).
+    /// Exercises sequential `constant_time` scopes inside one caller (coalesced by `DriverLlvmDit`).
     pub static fun sequentialCt(_ key: Span<u8>, _ nonce: Span<u8>, _ pt: Span<u8>, ct: inout Span<u8>, tag: inout Span<u8>)
     spec {
         effects constant_time, no_alloc, no_recursion

@@ -121,7 +121,7 @@ pub struct SemaProto {
         raw != 0 ? raw : 1
     }
 
-    /// Computes FNV-1a hash of `Owner.name_ov<hex3>` matching `PureCapiOps.fnQualHash48` for an explicit 12-bit tag.
+    /// Computes FNV-1a hash of `Owner.name_ov<hex3>` matching `DriverCapiOps.fnQualHash48` for an explicit 12-bit tag.
     pub static fun taggedQualHash(_ src: Span<u8>, _ tokens: Span<u64>, ownerPrefix: u64, nameToken: u32, tag: u32) -> u64 {
         var h: u64 = ownerPrefix != 0 ? ownerPrefix : 14_695_981_039_346_656_037
         if (nameToken as usize) < tokens.count {
@@ -216,7 +216,7 @@ pub struct SemaProto {
         false
     }
 
-    /// Computes FNV-1a hash of `Owner__Arg.member` (matching `PureCapiDecl.fnQualHash48` for `Owner__Arg__member`).
+    /// Computes FNV-1a hash of `Owner__Arg.member` (matching `DriverCapiDecl.fnQualHash48` for `Owner__Arg__member`).
     pub static fun genericSpecQualHash(
         _ src: Span<u8>, _ tokens: Span<u64>, ownerTok: u32, argTok: u32, nameTok: u32
     ) -> u64 {

@@ -1,9 +1,9 @@
-/// Dedicated Pure Compiler Unit Test Suite for C11 `AL_BSPAN` (`b"..."`), compound ops & `PureDerive` idempotency (`proven`).
+/// Dedicated Pure Compiler Unit Test Suite for C11 `AL_BSPAN` (`b"..."`), compound ops & `DriverDerive` idempotency (`proven`).
 proven mod compiler.tests.t_c11_and_derive_suite
 
 use compiler.ast.arena
 use compiler.ast.parse_mod
-use compiler.driver.al_pure_derive
+use compiler.driver.al_derive
 use compiler.emit.c11_expr
 use compiler.emit.c11_stmt
 use compiler.lexer.lexer
@@ -26,7 +26,7 @@ test "C11ExprEmit lowers b\"...\" byte string to AL_BSPAN(...) and C11StmtEmit l
     expect(cur[0] > 60)
 }
 
-test "PureDerive is idempotent when extend methods already exist and fails closed on duplicate @field(N)" {
+test "DriverDerive is idempotent when extend methods already exist and fails closed on duplicate @field(N)" {
     let already: Span<u8> = b"mod m\n@derive(Observable)\npub struct S { pub var n: u64 }\nextend S { pub static fun trackedFieldCount() -> usize { 1 } }\n"
     var pool = Span<u8>(stack: 2048)
     for i in 0..already.count {
@@ -37,7 +37,7 @@ test "PureDerive is idempotent when extend methods already exist and fails close
     meta[1] = already.count as u32
     var order = Span<u32>(stack: 2)
     order[0] = 0
-    expect(PureDerive.expandEligibleFiles(modeCode: 11, fileCount: 1, order, &pool, &meta))
+    expect(DriverDerive.expandEligibleFiles(modeCode: 11, fileCount: 1, order, &pool, &meta))
     expect((meta[1] as usize) == already.count)
 
     let dup: Span<u8> = b"mod m\n@derive(Codable)\npub struct Bad { @field(1) pub let a: u64\n @field(1) pub let b: u64 }\n"
@@ -46,5 +46,5 @@ test "PureDerive is idempotent when extend methods already exist and fails close
     }
     meta[0] = 0
     meta[1] = dup.count as u32
-    expect(!PureDerive.expandEligibleFiles(modeCode: 11, fileCount: 1, order, &pool, &meta))
+    expect(!DriverDerive.expandEligibleFiles(modeCode: 11, fileCount: 1, order, &pool, &meta))
 }
