@@ -62,7 +62,7 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `--auto` | Most commands | Automatically resolves and loads transitive `use` module dependencies, including out-of-tree `std/...` lookup via `$AL_STD_DIR` (`/<rest>.al`, `/<rest>/mod.al`, `/std/<rest>.al`) and `$HOME/.local/share/al/std` (`b9a6bbd5`) |
 | `-o <path>` | `build`, `build-obj`, `emit-llvm`, `emit-c`, `doc`, `sarif` | Sets output file path |
 | `-O0`, `-O1`, `-O2`, `-O3` | `build`, `build-obj` | Selects LLVM New Pass Manager optimization level |
-| `--target <arch>` | `build`, `build-obj` | Selects target architecture: host `arm64` (default), `x86_64` (`x64`), `wasm32` (`wasm`), or `metal-air` (`air64`) |
+| `--target <arch>` | `build`, `build-obj` | Selects target architecture: host `arm64` (default), `arm64-ios`, `arm64-iossim`, `x86_64` (`x64`), `wasm32` (`wasm`), or `metal-air` (`air64`) |
 | `--cache <dir>` | `build`, `build-obj`, `check`, `verify`, `test` | Sets incremental compilation/object cache directory |
 | `--certify-rup` | `verify` | Checks machine-verifiable RUP UNSAT proof certificates |
 | `--cert-ct` | `build`, `build-obj` | Runs post-RA machine-code constant-time certification (`post_ra_ct.al`) after codegen |
@@ -101,6 +101,8 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | Target Value | Emitted Format | Notes |
 | --- | --- | --- |
 | *(default host)* | Host native ARM64 Mach-O / ELF | Native host CPU (`LLVMGetHostCPUName()`, fallback `apple-m1` on macOS ARM64) |
+| `arm64-ios` | Apple iOS ARM64 Mach-O (`platform=2`) | Native iOS device object emission (`74f849a1`) |
+| `arm64-iossim` | Apple iOS Simulator ARM64 Mach-O (`platform=7`) | Native Apple Silicon iOS Simulator object emission (`74f849a1`) |
 | `x86_64` / `x64` | Linux `x86_64` ELF object | Deterministic `x86-64-v3` cross-target emission |
 | `wasm32` / `wasm` | WebAssembly object | Portable `wasm32` (`+simd128`) emission |
 | `metal-air` / `air64` | Metal AIR 2.6 IR | Apple GPU compute shader emission via `std/compiler/metal_emit.al` |
@@ -116,6 +118,6 @@ For textual LLVM IR or portable ANSI C11, use the dedicated `al emit-llvm` and `
 | `compiler/selfhost_verify.sh` | `bash compiler/selfhost_verify.sh` | Full pure-`al` `compiler/` self-host, RUP proofs, cross-target & ORC LLJIT gate |
 | `conformance/run-all.sh` | `bash conformance/run-all.sh` | Pure-`al` conformance gate across 21 core wire/protocol modules (ZERO Swift) |
 
-> **CLI Parity:** All `15/15` P0/P1/P2 CLI subcommands, flags, targets (`arm64`, `x86_64`, `wasm32`, `metal-air`), and Beat-CompCert certification gates (`al cert-llvm`, `al build --cert-llvm`, `al cert-asm`, `al build --cert-tpde`) are shipped (`e916804c`, see `docs/IMPLEMENTATION_GAPS.md`).
+> **CLI Parity:** All `15/15` P0/P1/P2 CLI subcommands, flags, targets (`arm64`, `arm64-ios`, `arm64-iossim`, `x86_64`, `wasm32`, `metal-air`), and Beat-CompCert certification gates (`al cert-llvm`, `al build --cert-llvm`, `al cert-asm`, `al build --cert-tpde`) are shipped (`e916804c` / `74f849a1`, see `docs/IMPLEMENTATION_GAPS.md`).
 
 See also: [Language Reference](/reference/02-language-reference/) and [Official Style Guide](/style-guide/).

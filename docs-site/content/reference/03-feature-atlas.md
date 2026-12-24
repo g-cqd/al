@@ -70,16 +70,16 @@ This atlas catalogs **every feature currently shipped and live-verified** in the
 | Proof-carrying optimizations (`W1–W18`) | 18 PCO & Theory waves (bounds elision, Barrett, pow2 mask, Galois, Hensel, ASCII bitset, ThinLTO, PGO) | **Shipped** · `18/18` `--strict` PASS |
 | Machine-checked proof checkers (`std/formal/`) | RUP, 10 GiB streaming LRAT+RAT (`37.3×` faster than C `lrat-check`), CDCL, `QF_ABV` SMT, MLTT kernel, TLA+ liveness | **Shipped** · `25/25` 5-oracle differential (`Kissat`, `drat-trim`, `lrat-check`, `Z3`, `TLC 2.19`) |
 | Beat-CompCert translation validation | `al cert-llvm`, `al build --cert-llvm`, `al cert-asm`, `al build --cert-tpde` | **Shipped** · `5/5` + `4/4` CLI `--strict` |
-| Post-RA constant-time certification | `effects constant_time`, `al cert-ct`, `--cert-ct`, `--split-secrets-dmp` | **Shipped** · Audited post-RA on ARM64 & x86-64 |
+| Post-RA constant-time certification | `effects constant_time`, interprocedural nested-DIT elision (`al_pure_llvm_dit.al`), `al cert-ct`, `--cert-ct`, `--split-secrets-dmp` | **Shipped (`74f849a1`)** · Audited post-RA on ARM64 & x86-64 |
 | Post-link binary & SVC cap audit | `al audit --boundaries --binary <exe>` (`nm -u` + raw ARM64 `SVC` scan) + 3-Compiler Wheeler DDC | **Shipped** · [Packages & Tooling](/book/10-packages-testing-and-docs/) |
 
-## 6. Hardware SIMD, Cryptography, Verified ML & Standard Library (`468` Modules)
+## 6. Hardware SIMD, Cryptography, Verified ML & Standard Library (`469` Modules)
 
 | Domain | Highlights |
 | --- | --- |
-| **Hardware SIMD & FP16** | `Simd2<f64>`, `Simd4<f32>`, `Simd4<u32>`, `Simd16<u8>`, `fma`, `min`/`max`, `sdot`/`udot`, `tbl`, `movemask64`, `Simd.clmul64` (`pmull.1q`), `Math.f16BitsToF32`/`f32ToF16Bits`, `Simd4.loadF16` (`proven mod`) |
+| **Hardware SIMD, FP16 & Kernel Dispatch** | `Simd2<f64>`, `Simd2<u64>`, `Simd4<f32>`, `Simd4<u32>`, `Simd16<u8>`, 15 native NEON kernel intrinsics (`zip_lo`/`zip_hi`, `umull_lo`/`umull_hi`, `umlal_lo`/`umlal_hi`, bitcast `as_simd*`, lane `shl`/`shr`/`and`/`or`), `fma`, `min`/`max`, `sdot`/`udot`, `tbl`, `movemask64`, `Simd.clmul64` (`pmull.1q`), `Math.f16BitsToF32`/`f32ToF16Bits`, `Simd4.loadF16`, `@inline(always)`, and `target(neon\|scalar)` struct-method dispatch (`proven mod`, `74f849a1`) |
 | **JSON & Text** | `JsonBitmaskScanner` (NEON `tbl`+`PMULL`+carry-add escape, `4.28 ms` / `3.9 GB/s` on 16 MiB), RFC 8259 JSON, Protobuf, TOML, YAML, KDL, CSV, SIMD UTF-8 |
-| **Cryptography** | `SHA-256`, `BLAKE2b`, `ChaCha20-Poly1305`, `AES-GCM`, `X25519`, `Argon2`, `ML-KEM-768`, `ConstantTime` |
+| **Cryptography** | `SHA-256`, `BLAKE2b`, 4-way NEON `ChaCha20-Poly1305` (**1,608 ns / 759 MiB/s** at 1280 B MTU: `+19%` faster than C11 NEON, `+76%` faster than Apple CryptoKit), `AES-GCM`, `X25519` (**24.8 µs**: `+18%` faster than C11), `Argon2`, `ML-KEM-768`, `ConstantTime` (`74f849a1`) |
 | **Verified ML (`std/ml/`)** | Transformer, HF tokenizer/loader, Safetensors/GGUF, GGML `Q4_K`/`Q6_K`/`IQ4_XS` `SDOT`, MLX 4-bit, KIVI-4/2, RoPE, DRY/top-p/top-k (`24/24` faster than Swift 6.4, `23/24` vs C) |
 | **Networking & HTTP** | POSIX sockets, `kqueue`/`io_uring`, HTTP/1.1, HTTP/2 + HPACK, HTTP/3 + QPACK, QUIC v1, TLS 1.3, WebSocket, SSE |
 
@@ -87,7 +87,7 @@ This atlas catalogs **every feature currently shipped and live-verified** in the
 
 | Capability | CLI Commands |
 | --- | --- |
-| Build & targets | `al build` (`-O0..O3`, `--fast` TPDE, `--lto=thin`, `--whole-program`, `--shared`, `--pgo-gen`/`--pgo-use`, `--fp-mode=ieee\|ftz`, Pre-`dlopen` `2.35 ms` Merkle seal), `al build-obj --target arm64\|x86_64\|wasm32\|metal-air`, `al emit-llvm`, `al emit-c`, `al bindgen --c-header\|--python` |
+| Build & targets | `al build` (`-O0..O3`, `--fast` TPDE, `--lto=thin`, `--whole-program`, `--shared`, `--pgo-gen`/`--pgo-use`, `--fp-mode=ieee\|ftz`, Pre-`dlopen` `2.35 ms` Merkle seal), `al build-obj --target arm64\|arm64-ios\|arm64-iossim\|x86_64\|wasm32\|metal-air`, `al emit-llvm`, `al emit-c`, `al bindgen --c-header\|--python` |
 | Testing & PBT | `al test` (`--doc`, `--seed N`, `--shrink-witness`, `--filter`, `--timeout`, `--check-leaks`, `--sanitize`), `std.testing.pbt` & `pbt_tape`, `al coverage`, `al mutate` |
 | Proof & silicon profiling | `al profile --prove --static --asm --json`, `al check --self-profile --trace`, `al-bench` (`std/bench/cli.al`) |
 | Agent & codebase navigation | `al map --sig --deps`, `al show --callers`, `al context <sym> --budget-tokens N`, `al guide`, `al search`, `al lsp`, `al repl`, `al -e` |

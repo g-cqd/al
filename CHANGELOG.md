@@ -1,6 +1,17 @@
 # Changelog
 
-All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-061`).
+All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-062`).
+
+---
+
+## [0.50.0] — Native NEON Kernel Intrinsics, Interprocedural DIT Elision, `@inline(always)`, `target(neon)` Methods & iOS Targets (`J-062`, `74f849a1`)
+
+- **Interprocedural Nested-DIT Elision (`compiler/driver/al_pure_llvm_dit.al`):** strips redundant inner `PSTATE.DIT` transitions from internal `constant_time` callees whose every call site is already `constant_time`, preserving full outer boundary hardware protection.
+- **`@inline(always)` Codegen & `target(neon|scalar)` Struct-Method Dispatch (`llvm_bin_pack.al`, `llvm_bin.al`, `llvm_ast.al`, `parse_mod_members.al`, `symbols_overload.al`):** supports forced inlining on hot kernels and architecture-specialized struct methods without preprocessor macros.
+- **15 Native NEON Kernel Intrinsics (`al_pure_capi_neon.al`, `std/intrinsics/simd.al`):** added `Simd4<u32>.{zip_lo, zip_hi, umull_lo, umull_hi, as_simd2, as_simd16, shl, shr, and}`, `Simd2<u64>.{umlal_lo, umlal_hi, as_simd4, shl, shr, and, or}`, and `Simd16<u8>.as_simd4()`.
+- **Native Apple Multi-Platform Targets (`al_pure_pkg.al`, `al_pure_llvm.al`):** added `--target arm64-ios` (`platform=2`) and `--target arm64-iossim` (`platform=7`).
+- **4-Way NEON `std/crypto` Kernels (`chacha20.al`, `poly1305_neon.al`, `poly1305.al`, `curve25519_field.al`, `x25519.al`):** pure `proven mod` `al` reaches **1,608 ns / 759 MiB/s** ChaCha20-Poly1305 (1280 B MTU — **`+19%` faster than C11 NEON**, **`+76%` faster than Apple CryptoKit**) and **24.8 µs** X25519 (**`+18%` faster than C11**), locked in `sh59_phase50_neon_kernels_and_dit.al` and DevTools E2E **`#48`**.
+- **Live Gate & Bootstrap (`74f849a1`):** `806/806` files `0` lint, `724/724` `al_tests`, `48/48` DevTools E2E, `208/208` formal soundness (`0` XFAIL), `62` journal entries, Stage-2 fixed point `4c210800...`, `seed/al_seed.c` `496acca5...`.
 
 ---
 
