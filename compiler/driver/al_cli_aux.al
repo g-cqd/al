@@ -5,6 +5,7 @@ mod compiler.driver.al_cli_aux
 
 use compiler.checker.check
 use compiler.driver.al1_driver
+use compiler.driver.al_diag
 use compiler.driver.al_fs
 use compiler.driver.al_lint_dir
 use compiler.driver.al_llvm
@@ -80,6 +81,7 @@ pub struct DriverCliAux {
     pub static fun isFlag(_ arg: Str) -> bool {
         DriverFS.strEquals(arg, "--auto") || DriverFS.strEquals(arg, "--single-thread")
             || DriverCliAux.isOptLevelFlag(arg) || DriverCliAux.isFeatureFlag(arg)
+            || DriverDiag.isDiagInlineFlag(arg)
     }
 
     pub static fun recordOverloadAliasesInMap(
@@ -252,7 +254,7 @@ pub struct DriverCliAux {
         var fnMap = Span<u64>.allocate(count: isC11 ? 8 : 8192)
         var fnBuf = Span<u8>.allocate(count: isC11 ? 8 : 65_536)
         var pcur = Span<u32>(stack: 32)
-        var bcur = Span<u32>(stack: 32)
+        var bcur = Span<u32>(stack: 128)
         let optFlags: u32 = fileMeta[8200]
         let symCnt: u32 = fileMeta[8199]
         bcur[10] = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0) | ((optFlags & 256) != 0 ? 512 : 0) | ((optFlags & 1024) != 0 ? 1024 : 0)

@@ -141,6 +141,7 @@ pub struct DriverFePar {
         var scratch = Span<u8>(stack: 32)
         var st = Span<u32>(stack: 8)
         var errFile: u64 = 0
+        var errTok: u64 = 0
         for idx in 0..n {
             if (idx % k) != w {
                 continue
@@ -169,9 +170,11 @@ pub struct DriverFePar {
             fileMeta[mBase +% 5] = actE as u32
             if st[3] != 0 && errFile == 0 {
                 errFile = (idx as u64) +% 1
+                errTok = st[3] as u64
             }
         }
         wStats[w *% 8] = errFile
+        wStats[w *% 8 +% 1] = errTok
     }
 
     private static fun runCheckVerifyLintJob(_ argPtr: Str, w: usize, k: usize, n: usize, subMode: u32) {
@@ -420,9 +423,8 @@ pub struct DriverFePar {
         DriverFePar.dispatch(tmpl, itemCount: fileCount)
         for w in 0..8 {
             if wStats[w *% 8] != 0 {
-                DriverFS.printStr("al: parse error in file #")
-                DriverFS.printU32((wStats[w *% 8] -% 1) as u32)
-                DriverFS.printStr("\n")
+                fileMeta[8206] = wStats[w *% 8] as u32
+                fileMeta[8207] = wStats[w *% 8 +% 1] as u32
                 return false
             }
         }

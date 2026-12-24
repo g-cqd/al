@@ -1,0 +1,399 @@
+/// Formally verified compiler diagnostic formatter (`proven mod`, zero alloc, zero recursion).
+///
+/// Renders `file:line:col` diagnostics with source snippets, caret underlines, optional ANSI color,
+/// and four machine/human output formats:
+/// - `0 = human`: multi-line snippet with line gutter and `^^^` underline carets
+/// - `1 = short`: single-line `file:line:col: level: message`
+/// - `2 = json`:  JSON object `{"level":...,"message":...,"file":...,"line":N,"column":N,"length":N}`
+/// - `3 = xcode`: Apple Xcode / Clang issue matcher `file:line:col: level: message`
+proven mod compiler.lint.diag_fmt
+
+/// Pure verified diagnostic layout and rendering helpers.
+pub struct DiagFmt {
+    /// Format code for multi-line human output with snippet & carets (`0`).
+    pub static fun fmtHuman() -> u32 { 0 }
+    /// Format code for single-line concise output (`1`).
+    pub static fun fmtShort() -> u32 { 1 }
+    /// Format code for newline-delimited JSON output (`2`).
+    pub static fun fmtJson() -> u32 { 2 }
+    /// Format code for Xcode issue matcher output (`3`).
+    pub static fun fmtXcode() -> u32 { 3 }
+
+    /// Severity code for fatal/compile error (`0`).
+    pub static fun sevError() -> u32 { 0 }
+    /// Severity code for warning (`1`).
+    pub static fun sevWarning() -> u32 { 1 }
+    /// Severity code for informational note (`2`).
+    pub static fun sevNote() -> u32 { 2 }
+
+    private static fun pushByte(_ b: u8, out: inout Span<u8>, pos: inout Span<usize>)
+    spec {
+        effects no_alloc, no_recursion
+        requires pos.count >= 1
+    } {
+        let p: usize = pos[0]
+        if p < out.count {
+            out[p] = b
+            pos[0] = p +% 1
+        }
+    }
+
+    private static fun pushBytes(_ s: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>)
+    spec {
+        effects no_alloc, no_recursion
+        requires pos.count >= 1 && s.count <= 65_536
+    } {
+        var i: usize = 0
+        for i < s.count invariant i <= s.count limit s.count - i {
+            DiagFmt.pushByte(s[i], &out, &pos)
+            i += 1
+        }
+    }
+
+    private static fun pushSlice(_ s: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>)
+    spec {
+        effects no_alloc, no_recursion
+        requires pos.count >= 1 && lo <= hi && hi <= s.count && hi - lo <= 65_536
+    } {
+        var i: usize = lo
+        for i < hi invariant i >= lo && i <= hi limit hi - i {
+            DiagFmt.pushByte(s[i], &out, &pos)
+            i += 1
+        }
+    }
+
+    private static fun pushU32(_ n: u32, out: inout Span<u8>, pos: inout Span<usize>)
+    spec {
+        effects no_alloc, no_recursion
+        requires pos.count >= 1
+    } {
+        if n == 0 {
+            DiagFmt.pushByte(48, &out, &pos)
+            return
+        }
+        var tmp = Span<u8>(stack: 12)
+        var cnt: usize = 0
+        var v: u32 = n
+        for _step in 0..10 {
+            if v == 0 {
+                break
+            }
+            let d = (v % 10) as u8
+            if cnt < 12 {
+                tmp[cnt] = 48 +% d
+                cnt +%= 1
+            }
+            v = v / 10
+        }
+        var k: usize = cnt
+        for _step in 0..10 {
+            if k == 0 {
+                break
+            }
+            k -%= 1
+            if k < 12 {
+                DiagFmt.pushByte(tmp[k], &out, &pos)
+            }
+        }
+    }
+
+    private static fun digitCount(_ n: u32) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        ensures result >= 1 && result <= 10
+    } {
+        var v: u32 = n
+        var d: usize = 1
+        for _step in 0..9 {
+            if v < 10 {
+                break
+            }
+            v = v / 10
+            d += 1
+        }
+        d
+    }
+
+    private static fun pushRepeat(_ ch: u8, count: usize, out: inout Span<u8>, pos: inout Span<usize>)
+    spec {
+        effects no_alloc, no_recursion
+        requires pos.count >= 1
+    } {
+        let lim: usize = count <= 256 ? count : 256
+        var i: usize = 0
+        for i < lim invariant i <= lim limit lim - i {
+            DiagFmt.pushByte(ch, &out, &pos)
+            i += 1
+        }
+    }
+
+    private static fun pushJsonEscaped(_ s: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>)
+    spec {
+        effects no_alloc, no_recursion
+        requires pos.count >= 1 && s.count <= 65_536
+    } {
+        var i: usize = 0
+        for i < s.count invariant i <= s.count limit s.count - i {
+            let b: u8 = s[i]
+            if b == 34 {
+                DiagFmt.pushBytes(b"\\\"", &out, &pos)
+            } else if b == 92 {
+                DiagFmt.pushBytes(b"\\\\", &out, &pos)
+            } else if b == 10 {
+                DiagFmt.pushBytes(b"\\n", &out, &pos)
+            } else if b == 13 {
+                DiagFmt.pushBytes(b"\\r", &out, &pos)
+            } else if b == 9 {
+                DiagFmt.pushBytes(b"\\t", &out, &pos)
+            } else if b >= 32 {
+                DiagFmt.pushByte(b, &out, &pos)
+            }
+            i += 1
+        }
+    }
+
+    /// Computes 1-based `(line, col)` and source line span `[lineStart..lineEnd)` for `byteOff`.
+    /// Writes `outMeta[0]=line`, `outMeta[1]=col`, `outMeta[2]=lineStart`, `outMeta[3]=lineEnd`.
+    pub static fun locateLineCol(_ src: Span<u8>, byteOff: usize, outMeta: inout Span<usize>)
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && outMeta.count >= 4
+    } {
+        let target: usize = byteOff <= src.count ? byteOff : src.count
+        var line: usize = 1
+        var lineStart: usize = 0
+        var i: usize = 0
+        for i < target invariant i <= target && lineStart <= i limit target - i {
+            if src[i] == 10 {
+                line +%= 1
+                lineStart = i + 1
+            }
+            i += 1
+        }
+        var lineEnd: usize = target
+        for lineEnd < src.count && src[lineEnd] != 10 invariant lineEnd <= src.count limit src.count - lineEnd {
+            lineEnd += 1
+        }
+        if lineEnd > lineStart && lineEnd <= src.count && src[lineEnd - 1] == 13 {
+            lineEnd -= 1
+        }
+        outMeta[0] = line
+        outMeta[1] = (target -% lineStart) +% 1
+        outMeta[2] = lineStart
+        outMeta[3] = lineEnd
+    }
+
+    private static fun pushAnsi(_ code: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>)
+    spec {
+        effects no_alloc, no_recursion
+        requires pos.count >= 1 && code.count <= 16
+    } {
+        DiagFmt.pushByte(27, &out, &pos)
+        DiagFmt.pushByte(91, &out, &pos)
+        DiagFmt.pushBytes(code, &out, &pos)
+        DiagFmt.pushByte(109, &out, &pos)
+    }
+
+    private static fun pushLevelLabel(level: u32, useColor: bool, out: inout Span<u8>, pos: inout Span<usize>)
+    spec {
+        effects no_alloc, no_recursion
+        requires pos.count >= 1
+    } {
+        if useColor {
+            let colCode: Span<u8> = level == DiagFmt.sevWarning() ? b"1;33" : (level == DiagFmt.sevNote() ? b"1;36" : b"1;31")
+            DiagFmt.pushAnsi(colCode, &out, &pos)
+        }
+        if level == DiagFmt.sevWarning() {
+            DiagFmt.pushBytes(b"warning", &out, &pos)
+        } else if level == DiagFmt.sevNote() {
+            DiagFmt.pushBytes(b"note", &out, &pos)
+        } else {
+            DiagFmt.pushBytes(b"error", &out, &pos)
+        }
+        if useColor {
+            DiagFmt.pushAnsi(b"0", &out, &pos)
+        }
+    }
+
+    private static fun formatJson(
+        level: u32, _ msg: Span<u8>, _ path: Span<u8>, line: u32, col: u32, spanLen: u32,
+        out: inout Span<u8>, pos: inout Span<usize>
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires pos.count >= 1 && msg.count <= 65_536 && path.count <= 65_536
+    } {
+        DiagFmt.pushBytes(b"{\"level\":\"", &out, &pos)
+        DiagFmt.pushLevelLabel(level: level, useColor: false, &out, &pos)
+        DiagFmt.pushBytes(b"\",\"message\":\"", &out, &pos)
+        DiagFmt.pushJsonEscaped(msg, &out, &pos)
+        DiagFmt.pushBytes(b"\",\"file\":\"", &out, &pos)
+        DiagFmt.pushJsonEscaped(path, &out, &pos)
+        DiagFmt.pushBytes(b"\",\"line\":", &out, &pos)
+        DiagFmt.pushU32(line, &out, &pos)
+        DiagFmt.pushBytes(b",\"column\":", &out, &pos)
+        DiagFmt.pushU32(col, &out, &pos)
+        DiagFmt.pushBytes(b",\"length\":", &out, &pos)
+        DiagFmt.pushU32(spanLen > 0 ? spanLen : 1, &out, &pos)
+        DiagFmt.pushBytes(b"}\n", &out, &pos)
+    }
+
+    private static fun pushColoredToken(
+        _ text: Span<u8>, _ code: Span<u8>, useColor: bool, out: inout Span<u8>, pos: inout Span<usize>
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires pos.count >= 1 && text.count <= 65_536 && code.count <= 16
+    } {
+        if useColor {
+            DiagFmt.pushAnsi(code, &out, &pos)
+        }
+        DiagFmt.pushBytes(text, &out, &pos)
+        if useColor {
+            DiagFmt.pushAnsi(b"0", &out, &pos)
+        }
+    }
+
+    private static fun pushCaretLine(
+        level: u32, gw: usize, col: u32, showLen: usize, spanLen: usize,
+        useColor: bool, out: inout Span<u8>, pos: inout Span<usize>
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires pos.count >= 1
+    } {
+        DiagFmt.pushRepeat(32, count: gw +% 1, &out, &pos)
+        DiagFmt.pushColoredToken(b"|", b"1;34", useColor: useColor, &out, &pos)
+        DiagFmt.pushByte(32, &out, &pos)
+        let padCols: usize = col > 1 ? ((col -% 1) as usize) : 0
+        let clippedPad: usize = padCols <= 200 ? padCols : 200
+        DiagFmt.pushRepeat(32, count: clippedPad, &out, &pos)
+        let maxCarets: usize = showLen > clippedPad ? (showLen -% clippedPad) : 1
+        let rawCarets: usize = spanLen > 0 ? spanLen : 1
+        let carets: usize = rawCarets <= maxCarets ? rawCarets : maxCarets
+        if useColor {
+            DiagFmt.pushAnsi(level == DiagFmt.sevWarning() ? b"1;33" : b"1;31", &out, &pos)
+        }
+        DiagFmt.pushRepeat(94, count: carets > 0 ? carets : 1, &out, &pos)
+        if useColor {
+            DiagFmt.pushAnsi(b"0", &out, &pos)
+        }
+        DiagFmt.pushByte(10, &out, &pos)
+    }
+
+    private static fun formatHumanSnippet(
+        level: u32, _ src: Span<u8>, line: u32, col: u32, lineStart: usize, lineEnd: usize,
+        spanLen: usize, useColor: bool, out: inout Span<u8>, pos: inout Span<usize>
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires pos.count >= 1 && lineStart <= lineEnd && lineEnd <= src.count
+    } {
+        let gw: usize = DiagFmt.digitCount(line)
+        DiagFmt.pushRepeat(32, count: gw +% 1, &out, &pos)
+        DiagFmt.pushColoredToken(b"|", b"1;34", useColor: useColor, &out, &pos)
+        DiagFmt.pushByte(10, &out, &pos)
+        if useColor {
+            DiagFmt.pushAnsi(b"1;34", &out, &pos)
+        }
+        DiagFmt.pushU32(line, &out, &pos)
+        DiagFmt.pushBytes(b" |", &out, &pos)
+        if useColor {
+            DiagFmt.pushAnsi(b"0", &out, &pos)
+        }
+        DiagFmt.pushByte(32, &out, &pos)
+        let snipLen: usize = lineEnd - lineStart
+        let showLen: usize = snipLen <= 200 ? snipLen : 200
+        DiagFmt.pushSlice(src, lo: lineStart, hi: lineStart + showLen, &out, &pos)
+        DiagFmt.pushByte(10, &out, &pos)
+        DiagFmt.pushCaretLine(level: level, gw: gw, col: col, showLen: showLen, spanLen: spanLen, useColor: useColor, &out, &pos)
+    }
+
+    private static fun formatShortOrXcode(
+        level: u32, _ msg: Span<u8>, _ path: Span<u8>, line: u32, col: u32,
+        out: inout Span<u8>, pos: inout Span<usize>
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires pos.count >= 1 && msg.count <= 65_536 && path.count <= 65_536
+    } {
+        DiagFmt.pushBytes(path, &out, &pos)
+        DiagFmt.pushByte(58, &out, &pos)
+        DiagFmt.pushU32(line, &out, &pos)
+        DiagFmt.pushByte(58, &out, &pos)
+        DiagFmt.pushU32(col, &out, &pos)
+        DiagFmt.pushBytes(b": ", &out, &pos)
+        DiagFmt.pushLevelLabel(level: level, useColor: false, &out, &pos)
+        DiagFmt.pushBytes(b": ", &out, &pos)
+        DiagFmt.pushBytes(msg, &out, &pos)
+        DiagFmt.pushByte(10, &out, &pos)
+    }
+
+    private static fun formatHumanHeader(
+        level: u32, _ msg: Span<u8>, _ path: Span<u8>, line: u32, col: u32,
+        useColor: bool, out: inout Span<u8>, pos: inout Span<usize>
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires pos.count >= 1 && msg.count <= 65_536 && path.count <= 65_536
+    } {
+        DiagFmt.pushLevelLabel(level: level, useColor: useColor, &out, &pos)
+        DiagFmt.pushBytes(b": ", &out, &pos)
+        DiagFmt.pushColoredToken(msg, b"1", useColor: useColor, &out, &pos)
+        DiagFmt.pushByte(10, &out, &pos)
+        DiagFmt.pushRepeat(32, count: DiagFmt.digitCount(line), &out, &pos)
+        DiagFmt.pushColoredToken(b"-->", b"1;34", useColor: useColor, &out, &pos)
+        DiagFmt.pushByte(32, &out, &pos)
+        DiagFmt.pushBytes(path, &out, &pos)
+        DiagFmt.pushByte(58, &out, &pos)
+        DiagFmt.pushU32(line, &out, &pos)
+        DiagFmt.pushByte(58, &out, &pos)
+        DiagFmt.pushU32(col, &out, &pos)
+        DiagFmt.pushByte(10, &out, &pos)
+    }
+
+    /// Formats a single diagnostic into `out`, returning the number of bytes written.
+    pub static fun render(
+        level: u32, _ msg: Span<u8>, _ path: Span<u8>, _ src: Span<u8>,
+        byteOff: usize, spanLen: usize, formatMode: u32, useColor: bool, out: inout Span<u8>
+    ) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && msg.count <= 65_536 && path.count <= 65_536
+    } {
+        var meta = Span<usize>(stack: 4)
+        DiagFmt.locateLineCol(src, byteOff: byteOff, &meta)
+        let line = meta[0] as u32
+        let col = meta[1] as u32
+        var pos = Span<usize>(stack: 1)
+        pos[0] = 0
+        if formatMode == DiagFmt.fmtJson() {
+            DiagFmt.formatJson(level: level, msg, path, line: line, col: col, spanLen: spanLen as u32, &out, &pos)
+            return pos[0]
+        }
+        if formatMode == DiagFmt.fmtShort() || formatMode == DiagFmt.fmtXcode() {
+            DiagFmt.formatShortOrXcode(level: level, msg, path, line: line, col: col, &out, &pos)
+            return pos[0]
+        }
+        DiagFmt.formatHumanHeader(level: level, msg, path, line: line, col: col, useColor: useColor, &out, &pos)
+        if meta[2] <= meta[3] && meta[3] <= src.count {
+            DiagFmt.formatHumanSnippet(level: level, src, line: line, col: col, lineStart: meta[2], lineEnd: meta[3], spanLen: spanLen, useColor: useColor, &out, &pos)
+        }
+        pos[0]
+    }
+}
+
+test "DiagFmt renders human snippet with carets, short/xcode single-line, and escaped JSON" {
+    let src: Span<u8> = b"mod app\n\npub fun bad(_ x: i64) -> i64 {\n    let y = foo(x)\n}\n"
+    let path: Span<u8> = b"src/app.al"
+    let msg: Span<u8> = b"unresolved call"
+    var out = Span<u8>(stack: 1024)
+    let nHuman: usize = DiagFmt.render(level: DiagFmt.sevError(), msg, path, src, byteOff: 52, spanLen: 3, formatMode: DiagFmt.fmtHuman(), useColor: false, &out)
+    expect(nHuman > 40 && out[0] == 101 && out[5] == 58)
+    let nShort: usize = DiagFmt.render(level: DiagFmt.sevError(), msg, path, src, byteOff: 52, spanLen: 3, formatMode: DiagFmt.fmtShort(), useColor: false, &out)
+    expect(nShort > 20 && out[0] == 115 && out[10] == 58)
+    let nJson: usize = DiagFmt.render(level: DiagFmt.sevError(), msg, path, src, byteOff: 52, spanLen: 3, formatMode: DiagFmt.fmtJson(), useColor: false, &out)
+    expect(nJson > 40 && out[0] == 123 && out[nJson -% 2] == 125)
+    let nXcode: usize = DiagFmt.render(level: DiagFmt.sevWarning(), msg, path, src, byteOff: 52, spanLen: 3, formatMode: DiagFmt.fmtXcode(), useColor: false, &out)
+    expect(nXcode > 20 && out[0] == 115)
+}

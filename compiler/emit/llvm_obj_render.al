@@ -132,15 +132,15 @@ pub struct LlvmObjRender {
         }
     }
 
-    /// Emits `declare <ret> @name(<param_tys>)\n` for `native fun` C-ABI externs (deduped via `cur[10..32]`).
+    /// Emits `declare <ret> @name(<param_tys>)\n` for `native fun` C-ABI externs (deduped via `cur[16..cur.count]`).
     pub static fun renderExternDeclaration(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         functionNode: u32, pOffset: usize, pCount: usize, returnType: LlvmTy, out: inout Span<u8>, cur: inout Span<u32>
     ) {
         let functionToken: u32 = AstArena.nodeToken(ast, functionNode)
-        if cur.count >= 32 && (functionToken as usize) < tokens.count {
+        if cur.count > 16 && (functionToken as usize) < tokens.count {
             let h: u32 = (AstArena.tokenHash(src, tokens[functionToken as usize]) as u32) | 1
-            for k in 10..32 {
+            for k in 16..cur.count {
                 if cur[k] == h {
                     return
                 }

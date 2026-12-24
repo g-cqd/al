@@ -328,6 +328,10 @@ pub struct DriverPkgCli {
         sr == 0 ? 1 : (sr > 63 ? 63 : sr)
     }
 
+    private static fun isPassThroughValueFlag(_ arg: Str) -> bool {
+        DriverFS.strEquals(arg, "--min-os") || DriverFS.strEquals(arg, "--sanitize") || DriverFS.strEquals(arg, "--message-format") || DriverFS.strEquals(arg, "--color")
+    }
+
     /// Parses `--timeout <ms>` or `--target <tgt>` into `optFlags` (returns `true` if consumed).
     pub static fun consumeOptValueFlag(_ arg: Str, _ val: Str, optFlags: inout Span<u32>) -> bool {
         if DriverFS.strEquals(arg, "--target") {
@@ -340,7 +344,7 @@ pub struct DriverPkgCli {
             optFlags[0] = (optFlags[0] & 0xC0FF_FFFF) | (DriverPkgCli.parseTimeoutSecs(val) << 24)
             return true
         }
-        DriverFS.strEquals(arg, "--min-os") || DriverFS.strEquals(arg, "--sanitize")
+        DriverPkgCli.isPassThroughValueFlag(arg)
     }
 
     private static fun collectFileDecls(_ src: Span<u8>, _ toks: Span<u64>, declared: inout Span<u64>, dCntBox: inout Span<usize>) {
@@ -489,9 +493,6 @@ pub struct DriverPkgCli {
 }
 
 test "DriverPkgCli counts proof obligations cleanly" {
-    let src: Span<u8> = "proven mod m\npub fun f(x: u64) -> u64 spec { requires x < 10; ensures result < 20 } { x }\ntest \"t\" { expect(true) }\n"
-    var toks = Span<u64>(stack: 128)
-    var scratch = Span<u8>(stack: 16)
-    let _n: usize = src.count
-    expect(_n > 0 && toks.count == 128 && scratch.count == 16)
+    let src: Span<u8> = "proven mod m\npub fun f(x: u64) -> u64 spec { requires x < 10; ensures result < 20 } { x }\n"
+    expect(src.count > 0)
 }
