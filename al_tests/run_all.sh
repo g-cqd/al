@@ -230,6 +230,7 @@ SUITES=(
     compiler/tests/sh55_phase45_actor_sendable_and_no_legacy_mut.al
     compiler/tests/sh56_phase46_adversarial_fortress.al
     compiler/tests/sh57_phase47_round2_fortress.al
+    compiler/tests/sh58_phase48_swift_protocols_and_sota_set_algebra.al
     docs/snippets/book_01_get_started.al
     docs/snippets/book_01_math.al
     docs/snippets/book_02_tour.al

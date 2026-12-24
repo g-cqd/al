@@ -257,6 +257,18 @@ pub struct LlvmComputedOps {
         0
     }
 
+    /// Resolves the same-file return-owner token of a `static var` computed property (`Type.allCases` -> `TypeAllCases`).
+    pub static fun staticGetterRetOwnerTok(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, _ bst: Span<u32>, ownerToken: u32, nameToken: u32
+    ) -> u32 {
+        let pref: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: ownerToken)
+        if pref == 0 {
+            return 0xFFFF_FFFF
+        }
+        let sg: u32 = LlvmComputedOps.getterSymbol(syms, symbolCount: bst[25], key: LlvmComputedOps.getterKey(src, tokens, ownerPrefix: pref, nameToken: nameToken, isStatic: true))
+        (sg != 0xFFFF_FFFF && SemaTable.symbolFileIdentifier(syms, sg) == bst[78]) ? SemaTable.symbolConstReturnOwnerToken(syms, sg) : 0xFFFF_FFFF
+    }
+
     /// Zero-cost `==` / `!=` comparison on single-word nominal IR types (`LlvmTy` / `LlvmOp`); returns void if inapplicable.
     pub static fun tryEmitNominalIrEq(op: u32, l: LlvmVal, r: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         if (op != 48 && op != 49) || (l.ty.id != 10 && l.ty.id != 11) || r.ty.id != l.ty.id {

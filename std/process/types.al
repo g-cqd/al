@@ -265,13 +265,19 @@ suite "std.process.types — Proven Exit Decoding, Limits & Validation" {
         expect(grace == 10 && $grace)
         grace = 250
         expect(grace == 250 && !$grace)
-        let pe4: ProcessError = ProcessError.fromRawValue(4)
         let peTo: ProcessError = .timedOut
         let epMin: EnvPolicy = .minimal
         let epClr: EnvPolicy = .cleared
-        expect(ProcessError.caseCount() == 7 && EnvPolicy.caseCount() == 2)
-        expect(peTo.rawValue() == 4 && pe4.rawValue() == 4)
-        expect(epMin.rawValue() == 0 && epClr.rawValue() == 1)
+        expect(ProcessError.allCases.count == 7 && EnvPolicy.allCases.count == 2)
+        expect(peTo.rawValue == 4 && ProcessError.timedOut.rawValue == 4)
+        if let pe4 = ProcessError(rawValue: 4) {
+            expect(pe4 == .timedOut && pe4.rawValue == 4)
+        } else {
+            expect(false)
+        }
+        let badPe: ProcessError? = ProcessError(rawValue: 99)
+        expect(badPe == nil)
+        expect(epMin.rawValue == 0 && epClr.rawValue == 1)
         expect(d.maxOutputBytes == stdLim.maxOutputBytes && d.timeoutMs == stdLim.timeoutMs && d.hasTimeout)
         expect(d.maxOutputBytes == 1_048_576 && d.timeoutMs == 30_000 && d.newProcessGroup)
         expect(low.maxOutputBytes == 64 && low.timeoutMs == 3_600_000 && low.killGraceMs == 10)

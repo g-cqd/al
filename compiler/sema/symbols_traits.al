@@ -10,6 +10,7 @@ proven mod compiler.sema.symbols_traits
 
 use compiler.abi.wire
 use compiler.ast.arena
+use compiler.lexer.token
 use compiler.sema.symbols_meta
 use compiler.sema.symbols_ty
 
@@ -156,6 +157,34 @@ pub struct SemaTraits {
         if meta[1] != 0xFFFF_FFFF && SemaTraits.isManualEqOrHashFun(src, tokens, ast, extra, fnNode: functionNode) {
             SemaTraits.clearStructPodBit(src, tokens, ownerToken: meta[1], symCount: symCount, stride: stride, &syms)
         }
+    }
+
+    private static fun isUpperTok(_ src: Span<u8>, _ tokens: Span<u64>, rt: u32) -> bool {
+        let idx = rt as usize
+        if idx >= tokens.count {
+            return false
+        }
+        let off: usize = tokenOffset(tokens[idx])
+        off < src.count && src[off] >= 'A' && src[off] <= 'Z'
+    }
+
+    /// Stamps return-type owner token into `syms[sbase + 8]` for user-struct AND unit-enum returns (`for s in E.allCases`).
+    pub static fun stampRetOwnerTok(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
+        _ meta: Span<u32>, opTok: u32, sbase: usize, stride: usize, syms: inout Span<u64>
+    ) {
+        if meta[9] != 0 || meta[5] == 0 || stride < 10 || sbase +% 8 >= syms.count {
+            return
+        }
+        if meta[0] != SemaTy.typeUser() && meta[0] != SemaTy.typeU32() {
+            return
+        }
+        let rt: u32 = opTok != 0xFFFF_FFFF ? opTok : AstArena.nodeToken(ast, meta[5])
+        if meta[0] == SemaTy.typeU32() && !SemaTraits.isUpperTok(src, tokens, rt: rt) {
+            return
+        }
+        let effRt: u32 = ((rt as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[rt as usize], 0x666C6553, len: 4)) ? meta[1] : rt
+        syms[sbase +% 8] = (effRt as u64) | ((meta[2] as u64) << 32)
     }
 
     /// Packs `(defFields, fidx, tFlags[0..5])` into `metaBits` for `finalizeStructEntry`.

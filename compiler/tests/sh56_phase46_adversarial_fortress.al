@@ -85,8 +85,8 @@ suite "Phase 46 — Adversarial Fortress Regression Lock" {
     }
 
     test "CaseIterable ignores comment 'case ', no-space :Equatable works, and lint rejects @derive(ObsFakeOne)" {
-        expect(CommentColor.caseCount() == 2)
-        expect(CommentColor.caseAt(0) == CommentColor.red && CommentColor.caseAt(1) == CommentColor.blue)
+        expect(CommentColor.allCases.count == 2)
+        expect(CommentColor.allCases[0] == .red && CommentColor.allCases[1] == .blue)
         expect(TightPair(a: 3, b: 4) == TightPair(a: 3, b: 4))
         expect(TightPair(a: 3, b: 4) != TightPair(a: 3, b: 5))
 

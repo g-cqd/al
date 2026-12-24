@@ -243,7 +243,7 @@ test "JSONSchema validates type, string code-point length, exact number range, b
     let mStr = SchemaTypeMask(rawValue: SchemaTypeMask.string as u64)
     let mBoth: SchemaTypeMask = mNum.union(mStr)
     let mEmpty = SchemaTypeMask(rawValue: 0)
-    expect(mEmpty.isEmpty() && mBoth.contains(mNum) && mBoth.intersection(mStr) == mStr)
+    expect(mEmpty.isEmpty && mBoth.count == 2 && mBoth.contains(mNum) && mBoth.intersection(mStr) == mStr)
 }
 
 test "JSONSchema rejects out-of-range numbers, string lengths, container bounds & unknown enum values" {

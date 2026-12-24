@@ -243,5 +243,5 @@ test "HTTP2FrameEncoder encodes preface, SETTINGS, PING, WINDOW_UPDATE, RST_STRE
     let fHdr = HTTP2Flags(rawValue: HTTP2Flags.endHeaders as u64)
     let fBoth: HTTP2Flags = fEnd.union(fHdr)
     let fEmpty = HTTP2Flags(rawValue: 0)
-    expect(fEmpty.isEmpty() && fBoth.contains(fEnd) && fBoth.intersection(fHdr) == fHdr)
+    expect(fEmpty.isEmpty && fBoth.count == 2 && fBoth.contains(fEnd) && fBoth.intersection(fHdr) == fHdr)
 }

@@ -84,12 +84,12 @@ test "Phase 32: @propertyWrapper (wrappedValue + $projectedValue), #macro, @deri
     expect(level == 0 && $level)
 
     expect(pureKernel(6) == 36 && scaleBy7(6) == 42)
-    expect(Suit.caseCount() == 4 && Suit.caseAt(2) == Suit.hearts)
+    expect(Suit.allCases.count == 4 && Suit.allCases[2] == .hearts)
 
     let r = Caps(rawValue: 1)
     let w = Caps(rawValue: 2)
     let rw: Caps = r.union(w)
-    expect(!rw.isEmpty() && rw.contains(r) && rw.contains(w))
+    expect(!rw.isEmpty && rw.count == 2 && rw.contains(r) && rw.contains(w))
 
     tlCounter +%= 5
     expect(tlCounter == 15)

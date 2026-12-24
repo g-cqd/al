@@ -281,7 +281,7 @@ pub struct LlvmExprP1 {
     ) -> u64 {
         let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHashFromPrefix(bPfx, src, tokens, nameToken: mtok))
         if fs != 0xFFFF_FFFF {
-            return SemaTable.symbolReturnOwnerHash(syms, fs)
+            return SemaTable.symbolFlags(syms, fs) == 0x80 ? bPfx : SemaTable.symbolReturnOwnerHash(syms, fs)
         }
         let sg: u32 = LlvmComputedOps.getterSymbol(syms, symbolCount: bst[25], key: LlvmComputedOps.getterKey(src, tokens, ownerPrefix: bPfx, nameToken: mtok, isStatic: true))
         if sg != 0xFFFF_FFFF {

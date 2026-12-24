@@ -378,11 +378,14 @@ pub struct LlvmAstHelpers {
     }
 
     pub static fun bindOptPayload(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ node: u32,
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ node: u32,
         optReg: u32, optTy: u32, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
     ) {
-        let payload: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, LlvmVal(reg: optReg, ty: LlvmTy.fromIdentifier(optTy)), fieldIndex: 1, fieldType: LlvmTy.i64())
-        LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, node), payload, ownerToken: 0xFFFF_FFFF, &lvars, &bst)
+        let rawPayload: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, LlvmVal(reg: optReg, ty: LlvmTy.fromIdentifier(optTy)), fieldIndex: 1, fieldType: LlvmTy.i64())
+        let otok: u32 = LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeA(ast, node), depth: 0)
+        let isEnum: bool = otok != 0xFFFF_FFFF && SemaTable.isEnumOwner(src, tokens, syms, symCount: bst[25], ownerToken: otok)
+        let payload: LlvmVal = isEnum ? LlvmBuilder.coerce(&ir, &bst, rawPayload, to: LlvmTy.i32()) : rawPayload
+        LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, node), payload, ownerToken: isEnum ? otok : 0xFFFF_FFFF, &lvars, &bst)
     }
 
     pub static fun lowerForInInit(

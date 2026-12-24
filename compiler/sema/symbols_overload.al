@@ -8,6 +8,7 @@ proven mod compiler.sema.symbols_overload
 use compiler.sema.symbols_defaults
 use compiler.sema.symbols_meta
 use compiler.sema.symbols_proto
+use compiler.sema.symbols_traits
 use compiler.sema.symbols_ty
 
 use compiler.abi.wire
@@ -453,13 +454,8 @@ pub struct SemaOverload {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ meta: Span<u32>, functionNode: u32, sbase: usize, stride: usize, syms: inout Span<u64>
     ) {
-        if meta[9] != 0 || meta[0] != SemaTy.typeUser() || meta[5] == 0 || stride < 10 || sbase +% 8 >= syms.count {
-            return
-        }
-        let opTok: u32 = (AstArena.nodeAux(ast, meta[5]) & 512) != 0 ? SemaProto.inferOpaqueReturnToken(ast, extra, bodyNode: AstArena.nodeB(ast, functionNode)) : 0xFFFF_FFFF
-        let rt: u32 = opTok != 0xFFFF_FFFF ? opTok : AstArena.nodeToken(ast, meta[5])
-        let effRt: u32 = ((rt as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[rt as usize], 0x666C6553, len: 4)) ? meta[1] : rt
-        syms[sbase +% 8] = (effRt as u64) | ((meta[2] as u64) << 32)
+        let opTok: u32 = (meta[5] != 0 && (AstArena.nodeAux(ast, meta[5]) & 512) != 0) ? SemaProto.inferOpaqueReturnToken(ast, extra, bodyNode: AstArena.nodeB(ast, functionNode)) : 0xFFFF_FFFF
+        SemaTraits.stampRetOwnerTok(src, tokens, ast, meta, opTok: opTok, sbase: sbase, stride: stride, &syms)
     }
 
     pub static fun finishFunExtra(

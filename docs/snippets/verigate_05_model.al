@@ -168,9 +168,9 @@ test "VeriGate data model, linear lease, local view & unified meta work cleanly"
     window = 250
     expect(window == 100 && $window)
     expect(#tagHash(2) == 0x1_3C6E_F372 && scaleBurstBy4(8) == 32)
-    expect(GateStage.caseCount() == 4 && GateStage.caseAt(2) == GateStage.verify)
+    expect(GateStage.allCases.count == 4 && GateStage.allCases[2] == .verify)
     let rw: GateCaps = GateCaps(rawValue: 1).union(GateCaps(rawValue: 2))
-    expect(!rw.isEmpty() && rw.contains(GateCaps(rawValue: 1)))
+    expect(!rw.isEmpty && rw.count == 2 && rw.contains(GateCaps(rawValue: 1)))
     workerPacketSeq +%= 5
     expect(workerPacketSeq == 15)
 }

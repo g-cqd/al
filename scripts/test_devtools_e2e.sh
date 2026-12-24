@@ -1348,6 +1348,26 @@ else
 fi
 }
 
+run_test_46() {
+    local TMP="$BASE_TMP/t_46"
+    local RES_FILE="$BASE_TMP/res_46.txt"
+    mkdir -p "$TMP"
+# 46. Phase 48: Swift-idiomatic CaseIterable (allCases + for-in) & RawRepresentable (var rawValue + fail-closed init?(rawValue:)), Beyond-SOTA OptionSet & SetAlgebra (BitSet256 + Set<T>) & ZERO legacy caseCount()/caseAt()/fromRawValue()!
+SH58="$ROOT/compiler/tests/sh58_phase48_swift_protocols_and_sota_set_algebra.al"
+legacy_proto_api="$(grep -rnE '\.(caseCount|caseAt|fromRawValue)\(' "$ROOT/std" "$ROOT/compiler/tests" "$ROOT/examples" "$ROOT/docs/snippets" | grep -v 'reflect\.caseCount(' || true)"
+if out_p48="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH58" 2>&1)" \
+    && printf '%s' "$out_p48" | grep -q "al-pure-tests: 3/3" \
+    && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH58" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/std/core/protocols.al" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/std/collections/bitset.al" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/std/collections/set.al" >/dev/null 2>&1) \
+    && [[ -z "$legacy_proto_api" ]]; then
+    ok "46. Phase 48 (Swift CaseIterable/RawRepresentable + Beyond-SOTA OptionSet/SetAlgebra + 0 legacy caseCount/fromRawValue) passes live!"
+else
+    fail "46. Phase 48 failed: sh58=$out_p48 legacy_proto_api=$legacy_proto_api"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -1432,7 +1452,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -1476,7 +1496,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 45); do
+for tid in $(seq 1 46); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -1494,4 +1514,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 45 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 46 ]]

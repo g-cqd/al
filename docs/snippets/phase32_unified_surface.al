@@ -71,9 +71,9 @@ test "Phase 32 @propertyWrapper, #macro, @derive & @threadLocal" {
     expect(level == 100 && $level)
 
     expect(#sq(6) == 36 && scaleBy7(6) == 42)
-    expect(Suit.caseCount() == 4 && Suit.caseAt(2) == Suit.hearts)
+    expect(Suit.allCases.count == 4 && Suit.allCases[2] == .hearts)
     let rw: Caps = Caps(rawValue: 1).union(Caps(rawValue: 2))
-    expect(!rw.isEmpty() && rw.contains(Caps(rawValue: 1)))
+    expect(!rw.isEmpty && rw.count == 2 && rw.contains(Caps(rawValue: 1)))
 
     tlCounter +%= 5
     expect(tlCounter == 15)

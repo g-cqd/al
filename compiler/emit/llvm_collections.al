@@ -250,7 +250,7 @@ pub struct LlvmCollections {
         LlvmBuilder.load(&ir, &bst, sSlot, LlvmTy.userObject())
     }
 
-    /// Lowers `for x in col` for indexed collections (`Array`, `String`) having `count()` + `subscript_get(i)`.
+    /// Lowers `for x in col` for indexed collections (`Array`, `String`, `EAllCases`) having `count()` + `subscript_get(i)`.
     pub static fun lowerIndexedForIn(
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>,
         colVal: LlvmVal, colPref: u64, varTok: u32, lvars: inout Span<u64>,
@@ -260,16 +260,23 @@ pub struct LlvmCollections {
         if colPref == 0 {
             return false
         }
-        let cntKey: u64 = LlvmCollections.hashSuffix(colPref, b"count")
+        var cntKey: u64 = LlvmCollections.hashSuffix(colPref, b"count")
+        var cntSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], cntKey)
+        if cntSym == 0xFFFF_FFFF {
+            cntKey = LlvmCollections.hashSuffix(colPref, b"count_ov9b1")
+            cntSym = SemaTable.lookup(syms, symbolCount: bst[25], cntKey)
+        }
         let subKey: u64 = LlvmCollections.hashSuffix(colPref, b"subscript_get")
-        if SemaTable.lookup(syms, symbolCount: bst[25], cntKey) == 0xFFFF_FFFF || SemaTable.lookup(syms, symbolCount: bst[25], subKey) == 0xFFFF_FFFF {
+        let subSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], subKey)
+        if cntSym == 0xFFFF_FFFF || subSym == 0xFFFF_FFFF {
             return false
         }
-        let colPtr: LlvmVal = LlvmObjOps.ensureObjPtr(colVal, &ir, &bst)
+        let cntRecv: LlvmVal = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, cntSym, 0)).id == 6
+        ? LlvmObjOps.ensureObjPtr(colVal, &ir, &bst) : colVal
         var ar = Span<u32>(stack: 1)
         var at = Span<u32>(stack: 1)
-        ar[0] = colPtr.reg
-        at[0] = colPtr.ty.id
+        ar[0] = cntRecv.reg
+        at[0] = cntRecv.ty.id
         let lenV: LlvmVal = LlvmCollections.callHash(cntKey, ar, at, argc: 1, retTy: LlvmTy.i64(), &ir, &bst, &cpool)
         let iSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64())
         LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), into: iSlot, ty: LlvmTy.i64())
@@ -283,8 +290,9 @@ pub struct LlvmCollections {
         LlvmBuilder.conditionBranch(&ir, &bst, LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpUlt(), iv, lenV), thenL: lb, elseL: le)
         LlvmBuilder.pushLoop(&bst, contL: ls, endL: le)
         LlvmBuilder.label(&ir, &bst, lb)
-        let elemV: LlvmVal = LlvmCollections.emitSubscriptGet(syms, ownerPref: colPref, base: colPtr, idx: iv, &ir, &bst, &cpool)
-        LlvmObjOps.lvarBindSSAOwner(src, tokens, varTok, elemV, ownerToken: 0xFFFF_FFFF, &lvars, &bst)
+        let elemV: LlvmVal = LlvmCollections.emitSubscriptGet(syms, ownerPref: colPref, base: colVal, idx: iv, &ir, &bst, &cpool)
+        let elemOwner: u32 = (SemaTable.symbolFileIdentifier(syms, subSym) == bst[78]) ? SemaTable.symbolConstReturnOwnerToken(syms, subSym) : 0xFFFF_FFFF
+        LlvmObjOps.lvarBindSSAOwner(src, tokens, varTok, elemV, ownerToken: elemOwner, &lvars, &bst)
         outLabels[0] = lc
         outLabels[1] = ls
         outLabels[2] = le

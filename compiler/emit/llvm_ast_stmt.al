@@ -49,7 +49,7 @@ pub struct LlvmAstStmt {
             LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, eb, tailReturn: false, &ir, &bst, &cpool)
             LlvmBuilder.br(&ir, &bst, to: lOk)
             LlvmBuilder.label(&ir, &bst, lOk)
-            LlvmAstHelpers.bindOptPayload(src, tokens, ast, node, optReg: oReg[0], optTy: oTy[0], &lvars, &ir, &bst)
+            LlvmAstHelpers.bindOptPayload(src, tokens, ast, extra, syms, node, optReg: oReg[0], optTy: oTy[0], &lvars, &ir, &bst)
             return
         }
         let lt: u32 = LlvmBuilder.nextLabel(&bst)
@@ -58,7 +58,7 @@ pub struct LlvmAstStmt {
         LlvmBuilder.conditionBranch(&ir, &bst, isSome, thenL: lt, elseL: le)
         LlvmBuilder.label(&ir, &bst, lt)
         let saved: u32 = bst[5]
-        LlvmAstHelpers.bindOptPayload(src, tokens, ast, node, optReg: oReg[0], optTy: oTy[0], &lvars, &ir, &bst)
+        LlvmAstHelpers.bindOptPayload(src, tokens, ast, extra, syms, node, optReg: oReg[0], optTy: oTy[0], &lvars, &ir, &bst)
         LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, tb, tailReturn: tailReturn, &ir, &bst, &cpool)
         bst[5] = saved
         LlvmBuilder.br(&ir, &bst, to: lend)

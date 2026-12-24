@@ -1,15 +1,16 @@
-/// Protocol-Driven Auto-Synthesizer for `CaseIterable`, `OptionSet`, and `RawRepresentable` (`proven mod`).
+/// Swift-Idiomatic Protocol Auto-Synthesizer for `CaseIterable`, `RawRepresentable`, and `OptionSet` (`proven mod`).
 ///
-/// Synthesizes zero-reflection `extend` methods during `PureDerive` auto-expansion strictly from
-/// Swift-style protocol conformances (zero `@derive` boilerplate):
-/// - `enum E: CaseIterable` -> `caseCount() -> usize`, `caseAt(_ index: usize) -> E`
-/// - `enum E: RawRepresentable` -> `rawValue() -> u32`, `fromRawValue(_ raw: u32) -> E` (unit enums)
-/// - `struct F: OptionSet` -> `isEmpty()`, `contains`, `union`, `intersection`
+/// Synthesizes zero-reflection extensions during `PureDerive` strictly from Swift-style protocol conformances:
+/// - `enum E: CaseIterable` -> zero-allocation `EAllCases` collection (`count`, `isEmpty`, `startIndex`,
+///   `endIndex`, `subscript`, `first()`, `last()`, `for c in E.allCases`) + `static var allCases: EAllCases`
+/// - `enum E: RawRepresentable` -> computed `var rawValue: u32` + failable `init?(rawValue: u32)` returning `nil` on invalid wire values
+/// - `struct F: OptionSet` -> Beyond-SOTA Boolean-lattice `SetAlgebra` + hardware `popcount`/`tzcnt`/BLSR + CT-6 branchless predicates (`OptionSetSynth`)
 proven mod compiler.emit.attr_synth
 
+use compiler.emit.optionset_synth
 use compiler.emit.synth_core
 
-/// Stateless source-level `CaseIterable`, `OptionSet`, and `RawRepresentable` synthesizer.
+/// Stateless source-level `CaseIterable`, `RawRepresentable`, and `OptionSet` synthesizer.
 pub struct AttrSynth {
     private static fun protoListHasTrait(_ src: Span<u8>, colon: usize, ob: usize, _ traitName: Span<u8>) -> bool {
         var i: usize = colon +% 1
@@ -112,17 +113,19 @@ pub struct AttrSynth {
         }
     }
 
-    private static fun emitEnumSynths(
-        _ src: Span<u8>, _ spanInfo: Span<usize>,
-        wantFlags: u32, _ cOffs: Span<u32>, _ cLens: Span<u32>, _ cVals: Span<u32>, nCases: usize,
-        out: inout Span<u8>, pos: inout Span<usize>
-    ) {
-        if (wantFlags & 1) != 0 && !AttrSynth.bodyContainsMethod(src, openBrace: spanInfo[2], closeBrace: spanInfo[3], b"fun caseCount(") {
-            AttrSynth.emitCaseIterableMethods(src, nStart: spanInfo[0], nEnd: spanInfo[1], cOffs, cLens, nCases: nCases, &out, &pos)
+    private static fun bodyContains(_ src: Span<u8>, openBrace: usize, closeBrace: usize, _ needle: Span<u8>) -> bool {
+        var i: usize = openBrace
+        for i +% needle.count <= closeBrace limit 8192 {
+            if src[i] == '/' && i +% 1 < closeBrace && src[i +% 1] == '/' {
+                i = SynthCore.findByte(src, from: i +% 2, hi: closeBrace, ch: '\n') +% 1
+                continue
+            }
+            if SynthCore.matchAt(src, at: i, hi: closeBrace, needle) {
+                return true
+            }
+            i +%= 1
         }
-        if (wantFlags & 2) != 0 && !AttrSynth.bodyContainsMethod(src, openBrace: spanInfo[2], closeBrace: spanInfo[3], b"fun rawValue(") {
-            AttrSynth.emitRawRepMethods(src, nStart: spanInfo[0], nEnd: spanInfo[1], cOffs, cLens, cVals, nCases: nCases, &out, &pos)
-        }
+        false
     }
 
     private static fun tryParseCaseLine(
@@ -170,30 +173,17 @@ pub struct AttrSynth {
         st[2] as usize
     }
 
-    private static fun bodyContainsMethod(_ src: Span<u8>, openBrace: usize, closeBrace: usize, _ needle: Span<u8>) -> bool {
-        var i: usize = openBrace
-        for i +% needle.count <= closeBrace limit 8192 {
-            if src[i] == '/' && i +% 1 < closeBrace && src[i +% 1] == '/' {
-                i = SynthCore.findByte(src, from: i +% 2, hi: closeBrace, ch: '\n') +% 1
-                continue
-            }
-            if SynthCore.matchAt(src, at: i, hi: closeBrace, needle) {
-                return true
-            }
-            i +%= 1
-        }
-        false
-    }
-
-    private static fun emitCaseIterableMethods(
+    private static fun emitAllCasesCollection(
         _ src: Span<u8>, nStart: usize, nEnd: usize, _ cOffs: Span<u32>, _ cLens: Span<u32>, nCases: usize,
         out: inout Span<u8>, pos: inout Span<usize>
     ) {
-        SynthCore.pushBytes(b"\nextend ", &out, &pos)
+        SynthCore.pushBytes(b"\npub struct ", &out, &pos)
         SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
-        SynthCore.pushBytes(b" {\n    pub static fun caseCount() -> usize { ", &out, &pos)
+        SynthCore.pushBytes(b"AllCases: Sendable {\n    pub let _tag: u8\n    pub var count: usize { ", &out, &pos)
         SynthCore.pushUsize(nCases, &out, &pos)
-        SynthCore.pushBytes(b" }\n    pub static fun caseAt(_ index: usize) -> ", &out, &pos)
+        SynthCore.pushBytes(b" }\n    pub var isEmpty: bool { false }\n    pub var startIndex: usize { 0 }\n    pub var endIndex: usize { ", &out, &pos)
+        SynthCore.pushUsize(nCases, &out, &pos)
+        SynthCore.pushBytes(b" }\n    pub subscript(self, _ index: usize) -> ", &out, &pos)
         SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
         SynthCore.pushBytes(b" {\n        switch index {\n", &out, &pos)
         for k in 0..nCases {
@@ -206,21 +196,40 @@ pub struct AttrSynth {
             SynthCore.pushSlice(src, lo: cLo, hi: cLo +% (cLens[k] as usize), &out, &pos)
             SynthCore.pushBytes(b" }\n", &out, &pos)
         }
+        let c0 = cOffs[0] as usize
+        let cLast = cOffs[nCases -% 1] as usize
         SynthCore.pushBytes(b"            default { ", &out, &pos)
         SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
         SynthCore.pushByte('.', &out, &pos)
-        let c0 = cOffs[0] as usize
         SynthCore.pushSlice(src, lo: c0, hi: c0 +% (cLens[0] as usize), &out, &pos)
-        SynthCore.pushBytes(b" }\n        }\n    }\n}\n", &out, &pos)
+        SynthCore.pushBytes(b" }\n        }\n    }\n    pub fun first() -> ", &out, &pos)
+        SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
+        SynthCore.pushBytes(b"? { ", &out, &pos)
+        SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
+        SynthCore.pushByte('.', &out, &pos)
+        SynthCore.pushSlice(src, lo: c0, hi: c0 +% (cLens[0] as usize), &out, &pos)
+        SynthCore.pushBytes(b" }\n    pub fun last() -> ", &out, &pos)
+        SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
+        SynthCore.pushBytes(b"? { ", &out, &pos)
+        SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
+        SynthCore.pushByte('.', &out, &pos)
+        SynthCore.pushSlice(src, lo: cLast, hi: cLast +% (cLens[nCases -% 1] as usize), &out, &pos)
+        SynthCore.pushBytes(b" }\n}\nextend ", &out, &pos)
+        SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
+        SynthCore.pushBytes(b" {\n    pub static var allCases: ", &out, &pos)
+        SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
+        SynthCore.pushBytes(b"AllCases { ", &out, &pos)
+        SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
+        SynthCore.pushBytes(b"AllCases(_tag: 0) }\n}\n", &out, &pos)
     }
 
-    private static fun emitRawRepMethods(
+    private static fun emitRawRepMembers(
         _ src: Span<u8>, nStart: usize, nEnd: usize, _ cOffs: Span<u32>, _ cLens: Span<u32>, _ cVals: Span<u32>, nCases: usize,
         out: inout Span<u8>, pos: inout Span<usize>
     ) {
         SynthCore.pushBytes(b"\nextend ", &out, &pos)
         SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
-        SynthCore.pushBytes(b" {\n    pub fun rawValue() -> u32 {\n        switch self {\n", &out, &pos)
+        SynthCore.pushBytes(b" {\n    pub var rawValue: u32 {\n        switch self {\n", &out, &pos)
         for k in 0..nCases {
             SynthCore.pushBytes(b"            case .", &out, &pos)
             let cLo = cOffs[k] as usize
@@ -229,72 +238,31 @@ pub struct AttrSynth {
             SynthCore.pushUsize(cVals[k] as usize, &out, &pos)
             SynthCore.pushBytes(b" }\n", &out, &pos)
         }
-        SynthCore.pushBytes(b"        }\n    }\n    pub static fun fromRawValue(_ raw: u32) -> ", &out, &pos)
-        SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
-        SynthCore.pushBytes(b" {\n        switch raw {\n", &out, &pos)
+        SynthCore.pushBytes(b"        }\n    }\n    pub init?(rawValue: u32) {\n", &out, &pos)
         for k in 0..nCases {
-            SynthCore.pushBytes(b"            case ", &out, &pos)
+            SynthCore.pushBytes(b"        if rawValue == ", &out, &pos)
             SynthCore.pushUsize(cVals[k] as usize, &out, &pos)
-            SynthCore.pushBytes(b" { ", &out, &pos)
+            SynthCore.pushBytes(b" { return ", &out, &pos)
             SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
             SynthCore.pushByte('.', &out, &pos)
             let cLo = cOffs[k] as usize
             SynthCore.pushSlice(src, lo: cLo, hi: cLo +% (cLens[k] as usize), &out, &pos)
             SynthCore.pushBytes(b" }\n", &out, &pos)
         }
-        SynthCore.pushBytes(b"            default { ", &out, &pos)
-        SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
-        SynthCore.pushByte('.', &out, &pos)
-        let c0 = cOffs[0] as usize
-        SynthCore.pushSlice(src, lo: c0, hi: c0 +% (cLens[0] as usize), &out, &pos)
-        SynthCore.pushBytes(b" }\n        }\n    }\n}\n", &out, &pos)
+        SynthCore.pushBytes(b"        nil\n    }\n}\n", &out, &pos)
     }
 
-    private static fun emitOptionSetUnionOrInter(
-        _ src: Span<u8>, nStart: usize, nEnd: usize, isUnion: bool, out: inout Span<u8>, pos: inout Span<usize>
+    private static fun emitEnumSynths(
+        _ src: Span<u8>, _ spanInfo: Span<usize>,
+        wantFlags: u32, _ cOffs: Span<u32>, _ cLens: Span<u32>, _ cVals: Span<u32>, nCases: usize,
+        out: inout Span<u8>, pos: inout Span<usize>
     ) {
-        SynthCore.pushBytes(isUnion ? b"    pub fun union(_ other: " : b"    pub fun intersection(_ other: ", &out, &pos)
-        SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
-        SynthCore.pushBytes(b") -> ", &out, &pos)
-        SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
-        SynthCore.pushBytes(b" { ", &out, &pos)
-        SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
-        SynthCore.pushBytes(isUnion ? b"(rawValue: self.rawValue | other.rawValue) }\n" : b"(rawValue: self.rawValue & other.rawValue) }\n", &out, &pos)
-    }
-
-    private static fun emitOptionSetForStruct(
-        _ src: Span<u8>, nStart: usize, nEnd: usize, ob: usize, out: inout Span<u8>, pos: inout Span<usize>
-    ) {
-        if nEnd <= nStart || ob >= src.count {
-            return
+        if (wantFlags & 1) != 0 && !AttrSynth.bodyContains(src, openBrace: spanInfo[2], closeBrace: spanInfo[3], b"var allCases:") {
+            AttrSynth.emitAllCasesCollection(src, nStart: spanInfo[0], nEnd: spanInfo[1], cOffs, cLens, nCases: nCases, &out, &pos)
         }
-        let cb: usize = SynthCore.findMatchingDelim(src, openIdx: ob, hi: src.count, openCh: '{', closeCh: '}')
-        let hasIsEmpty: bool = AttrSynth.bodyContainsMethod(src, openBrace: ob, closeBrace: cb, b"fun isEmpty(")
-            || AttrSynth.bodyContainsMethod(src, openBrace: ob, closeBrace: cb, b"var isEmpty:")
-        let hasContains: bool = AttrSynth.bodyContainsMethod(src, openBrace: ob, closeBrace: cb, b"fun contains(")
-        let hasUnion: bool = AttrSynth.bodyContainsMethod(src, openBrace: ob, closeBrace: cb, b"fun union(")
-        let hasInter: bool = AttrSynth.bodyContainsMethod(src, openBrace: ob, closeBrace: cb, b"fun intersection(")
-        if hasIsEmpty && hasContains && hasUnion && hasInter {
-            return
+        if (wantFlags & 2) != 0 && !AttrSynth.bodyContains(src, openBrace: spanInfo[2], closeBrace: spanInfo[3], b"var rawValue:") {
+            AttrSynth.emitRawRepMembers(src, nStart: spanInfo[0], nEnd: spanInfo[1], cOffs, cLens, cVals, nCases: nCases, &out, &pos)
         }
-        SynthCore.pushBytes(b"\nextend ", &out, &pos)
-        SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
-        SynthCore.pushBytes(b" {\n", &out, &pos)
-        if !hasIsEmpty {
-            SynthCore.pushBytes(b"    pub fun isEmpty() -> bool { self.rawValue == 0 }\n", &out, &pos)
-        }
-        if !hasContains {
-            SynthCore.pushBytes(b"    pub fun contains(_ other: ", &out, &pos)
-            SynthCore.pushSlice(src, lo: nStart, hi: nEnd, &out, &pos)
-            SynthCore.pushBytes(b") -> bool { (self.rawValue & other.rawValue) == other.rawValue }\n", &out, &pos)
-        }
-        if !hasUnion {
-            AttrSynth.emitOptionSetUnionOrInter(src, nStart: nStart, nEnd: nEnd, isUnion: true, &out, &pos)
-        }
-        if !hasInter {
-            AttrSynth.emitOptionSetUnionOrInter(src, nStart: nStart, nEnd: nEnd, isUnion: false, &out, &pos)
-        }
-        SynthCore.pushBytes(b"}\n", &out, &pos)
     }
 
     private static fun processEnumHeader(
@@ -338,9 +306,8 @@ pub struct AttrSynth {
             return
         }
         let colon: usize = SynthCore.findByte(src, from: nEnd, hi: ob, ch: ':')
-        let wantOS: bool = colon < ob && AttrSynth.protoListHasTrait(src, colon: colon, ob: ob, b"OptionSet")
-        if wantOS && AttrSynth.bodyContainsMethod(src, openBrace: ob, closeBrace: SynthCore.findMatchingDelim(src, openIdx: ob, hi: src.count, openCh: '{', closeCh: '}'), b"rawValue:") {
-            AttrSynth.emitOptionSetForStruct(src, nStart: nStart, nEnd: nEnd, ob: ob, &out, &pos)
+        if colon < ob && AttrSynth.protoListHasTrait(src, colon: colon, ob: ob, b"OptionSet") {
+            OptionSetSynth.emitForStruct(src, nStart: nStart, nEnd: nEnd, ob: ob, &out, &pos)
         }
     }
 
@@ -357,7 +324,7 @@ pub struct AttrSynth {
         q
     }
 
-    /// Synthesizes `CaseIterable`, `RawRepresentable`, and `OptionSet` extensions from protocol conformances.
+    /// Synthesizes Swift-idiomatic `CaseIterable`, `RawRepresentable`, and Beyond-SOTA `OptionSet` extensions.
     pub static fun synthesizeModule(_ src: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) {
         if !AttrSynth.containsSynthAttr(src, off: 0, len: src.count) {
             return
@@ -377,11 +344,10 @@ pub struct AttrSynth {
     }
 }
 
-test "AttrSynth auto-synthesizes CaseIterable, RawRepresentable & OptionSet from protocol conformances without @derive" {
-    let src: Span<u8> = b"pub enum Mode: CaseIterable, RawRepresentable {\n    case fast\n    case safe\n}\npub struct Flags: OptionSet {\n    pub let rawValue: u64\n}\n"
-    expect(AttrSynth.containsSynthAttr(src, off: 0, len: src.count))
-    var out = Span<u8>(stack: 2048)
+test "AttrSynth synthesizes Swift allCases collection, var rawValue + init?(rawValue:) & Beyond-SOTA OptionSet" {
+    let src: Span<u8> = b"pub enum Dir: CaseIterable, RawRepresentable {\n    case n = 10\n    case s = 20\n}\npub struct Flags: OptionSet {\n    pub let rawValue: u64\n}\n"
+    var out = Span<u8>(stack: 8192)
     var pos = Span<usize>(stack: 1)
     AttrSynth.synthesizeModule(src, &out, &pos)
-    expect(pos[0] > 200)
+    expect(pos[0] > 600)
 }

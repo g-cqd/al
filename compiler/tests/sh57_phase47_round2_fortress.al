@@ -71,14 +71,16 @@ suite "Phase 47 — Round-2 Deep Adversarial Fortress" {
     }
 
     test "AttrSynth skips /* case fake */ block comments and honors explicit = 200 / = 404 raw values (R2-P1-2/3)" {
-        expect(HttpStatus.caseCount() == 3)
-        expect(HttpStatus.caseAt(0) == HttpStatus.ok)
-        expect(HttpStatus.caseAt(2) == HttpStatus.notFound)
-        expect(HttpStatus.ok.rawValue() == 200)
-        expect(HttpStatus.created.rawValue() == 201)
-        expect(HttpStatus.notFound.rawValue() == 404)
-        expect(HttpStatus.fromRawValue(200) == HttpStatus.ok)
-        expect(HttpStatus.fromRawValue(201) == HttpStatus.created)
-        expect(HttpStatus.fromRawValue(404) == HttpStatus.notFound)
+        expect(HttpStatus.allCases.count == 3)
+        expect(HttpStatus.allCases[0] == .ok)
+        expect(HttpStatus.allCases[2] == .notFound)
+        expect(HttpStatus.ok.rawValue == 200)
+        expect(HttpStatus.created.rawValue == 201)
+        expect(HttpStatus.notFound.rawValue == 404)
+        if let s200 = HttpStatus(rawValue: 200) { expect(s200 == .ok) } else { expect(false) }
+        if let s201 = HttpStatus(rawValue: 201) { expect(s201 == .created) } else { expect(false) }
+        if let s404 = HttpStatus(rawValue: 404) { expect(s404 == .notFound) } else { expect(false) }
+        let sBad: HttpStatus? = HttpStatus(rawValue: 999)
+        expect(sBad == nil)
     }
 }

@@ -1,7 +1,7 @@
 /// Self-hosted end-to-end test suite for protocol synthesis & opaque return types:
 /// - Opaque return types (`-> some Protocol`) statically dispatching concrete protocol methods
-/// - `CaseIterable` protocol auto-synthesis (`caseCount()`, `caseAt(_:)`)
-/// - `OptionSet` protocol auto-synthesis (`isEmpty()`, `contains(_:)`, `union(_:)`, `intersection(_:)`)
+/// - `CaseIterable` protocol auto-synthesis (`allCases.count`, `allCases[i]`, `for d in Direction.allCases`)
+/// - `OptionSet` protocol auto-synthesis (Beyond-SOTA `isEmpty`, `count`, `contains`, `union`, `intersection`, `subtracting`, `symmetricDifference`)
 mod compiler.tests.sh36_opaque_caseiterable_optionset
 
 pub protocol Scorable {
@@ -33,17 +33,17 @@ test "opaque return type -> some Protocol dispatches concrete methods statically
     expect(p.score() == 42)
 }
 
-test "CaseIterable protocol synthesizes caseCount() and caseAt(_:)" {
-    expect(Direction.caseCount() == 4)
-    expect(Direction.caseAt(0) == Direction.north && Direction.caseAt(3) == Direction.west)
+test "CaseIterable protocol synthesizes Swift allCases collection" {
+    expect(Direction.allCases.count == 4)
+    expect(Direction.allCases[0] == .north && Direction.allCases[3] == .west)
 }
 
-test "OptionSet protocol synthesizes isEmpty, contains, union, intersection" {
+test "OptionSet protocol synthesizes Beyond-SOTA SetAlgebra" {
     let readP = FilePerms(rawValue: 1)
     let writeP = FilePerms(rawValue: 2)
     let rw: FilePerms = readP.union(writeP)
     let empty = FilePerms(rawValue: 0)
-    expect(empty.isEmpty() && !rw.isEmpty())
+    expect(empty.isEmpty && !rw.isEmpty && rw.count == 2)
     expect(rw.contains(readP) && rw.contains(writeP))
     expect(rw.intersection(readP).rawValue == 1)
 }

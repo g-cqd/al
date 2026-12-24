@@ -131,7 +131,7 @@ async test "Tour 5: meta, actors, TaskGroup, @threadLocal, SIMD, CT & @export(C)
 
     expect(#mixTag(2) == 0x1_3C6E_F372 && scaleBy3(7) == 21)
     expect(defaultRouteScore() == 42)
-    expect(FlowState.caseCount() == 3 && GatePerms(rawValue: 1).union(GatePerms(rawValue: 2)).rawValue == 3)
+    expect(FlowState.allCases.count == 3 && GatePerms(rawValue: 1).union(GatePerms(rawValue: 2)).rawValue == 3)
 
     workerCounter +%= 1
     expect(workerCounter == 1)

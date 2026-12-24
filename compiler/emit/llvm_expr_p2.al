@@ -465,11 +465,10 @@ pub struct LlvmExprP2 {
                 let itok: u32 = LlvmExprP1.resolveSelfType(src, tokens, bst, tok: rawTok)
                 let cs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: itok, nameToken: AstArena.nodeToken(ast, recvN)))
                 if cs != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, cs) {
-                    if SemaTable.symbolReturnOwnerHash(syms, cs) == SemaTable.ownerPrefixHash(src, tokens, ownerToken: itok) {
-                        return itok
-                    }
-                    return SemaTable.symbolFileIdentifier(syms, cs) == bst[78] ? SemaTable.symbolConstReturnOwnerToken(syms, cs) : 0xFFFF_FFFF
+                    return SemaTable.symbolReturnOwnerHash(syms, cs) == SemaTable.ownerPrefixHash(src, tokens, ownerToken: itok)
+                    ? itok : (SemaTable.symbolFileIdentifier(syms, cs) == bst[78] ? SemaTable.symbolConstReturnOwnerToken(syms, cs) : 0xFFFF_FFFF)
                 }
+                return LlvmComputedOps.staticGetterRetOwnerTok(src, tokens, syms, bst, ownerToken: itok, nameToken: AstArena.nodeToken(ast, recvN))
             }
         }
         rk == AstKind.ident() ? LlvmExprP2.resolveIdentConstOwner(src, tokens, syms, bst, btok: AstArena.nodeToken(ast, recvN)) : 0xFFFF_FFFF

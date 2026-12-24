@@ -22,7 +22,7 @@ pub struct GateFlags: OptionSet, Equatable, Hashable {
     pub var isSingleBit: bool { self.rawValue != 0 && (self.rawValue & (self.rawValue -% 1)) == 0 }
 
     pub static fun checkSelf() -> bool {
-        Self.none.isEmpty()
+        Self.none.isEmpty
             && Self.tls.isSingleBit
             && !Self.none.isSingleBit
             && Self.tls.union(.audit).contains(.tls)
@@ -51,9 +51,9 @@ pub fun isI32Ty(_ ty: LlvmTy) -> bool { ty == .i32Ty }
 
 test "Phase 41: Self chains, cross-module binary & call-arg dot-shorthand, nominal IR ==, comment-safe OptionSet & chained computed props" {
     expect(GateFlags.checkSelf())
-    expect(GateFlags.none.isEmpty())
-    expect(LocalMode.strict.rawValue() == 2)
-    expect(ProcessError.timedOut.rawValue() == 4)
+    expect(GateFlags.none.isEmpty)
+    expect(LocalMode.strict.rawValue == 2)
+    expect(ProcessError.timedOut.rawValue == 4)
 
     expect(Meters.zero == .zero)
     expect(Meters(value: 0) == .zero)

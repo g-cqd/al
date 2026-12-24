@@ -398,9 +398,9 @@ suite "al.std.compiler.proof_opt — PCO-1..PCO-10 & Pass-5 Adversarial Soundnes
         let fNsw = PcoArithFlags(rawValue: PcoArithFlags.nsw as u64)
         let fBoth: PcoArithFlags = fNuw.union(fNsw)
         let fEmpty = PcoArithFlags(rawValue: 0)
-        expect(fEmpty.isEmpty() && fBoth.contains(fNuw) && fBoth.intersection(fNsw) == fNsw)
+        expect(fEmpty.isEmpty && fBoth.count == 2 && fBoth.contains(fNuw) && fBoth.intersection(fNsw) == fNsw)
         let ePure = PcoEffectAttrs(rawValue: PcoEffectAttrs.memoryNone as u64)
         let eEmpty = PcoEffectAttrs(rawValue: 0)
-        expect(eEmpty.isEmpty() && ePure.contains(ePure))
+        expect(eEmpty.isEmpty && ePure.isSingleton && ePure.contains(ePure))
     }
 }

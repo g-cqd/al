@@ -125,6 +125,7 @@ pub struct AstModMembers {
 
     pub static fun parseInitMember(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, flags: u32) -> u32 {
         let nameToken: u32 = AstArena.bump(tokens, &st)
+        let _q: u32 = tokenKind(AstArena.cur(tokens, st)) == 44 ? AstArena.bump(tokens, &st) : 0
         AstParseExt.skipAngleList(tokens, &st)
         let pOffset: u32 = AstModFn.parseParameters(src, tokens, &ast, &extra, &st, receiver: 0, allowSelf: false)
         let pCount: u32 = st[7]
@@ -137,10 +138,7 @@ pub struct AstModMembers {
             divFlag = AstModFn.parseSpecBlock(src, tokens, &ast, &extra, &st)
             specNode = st[6]
         }
-        var body: u32 = 0
-        if tokenKind(AstArena.cur(tokens, st)) == 33 {
-            body = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
-        }
+        let body: u32 = tokenKind(AstArena.cur(tokens, st)) == 33 ? AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st) : 0
         let metadataOffset: u32 = st[2]
         AstArena.pushExtra(&extra, &st, pOffset)
         AstArena.pushExtra(&extra, &st, pCount)
