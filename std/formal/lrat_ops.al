@@ -155,6 +155,9 @@ pub struct LratOps: Sendable {
         effects no_alloc, no_recursion
         requires origCnfLen <= 2_684_354_560 && origCnfLen <= cnf.count
     } {
+        for z in 0..offsets.count {
+            offsets[z] = 0
+        }
         var cid: usize = 0
         var pos: usize = 0
         for _cl in 0..origCnfLen {

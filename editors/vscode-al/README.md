@@ -19,8 +19,8 @@ Full language support, formal verification on save, snippets, and 3-lane build/r
 ## Launch / Install Locally
 
 ```sh
-# 1. Bootstrap the al compiler binary once (ZERO Swift!)
-cd ~/Developer/al && bash seed/bootstrap.sh build/al && cp build/al ~/.local/bin/al
+# 1. Install the relocatable al toolchain once (unlinks old binary before copy for macOS AMFI)
+cd ~/Developer/al && bash install.sh
 
 # 2. Launch VS Code with the extension enabled on the example project
 code --extensionDevelopmentPath="$HOME/Developer/al/editors/vscode-al" "$HOME/Developer/al/examples/hello-project"

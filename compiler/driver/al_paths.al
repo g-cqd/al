@@ -204,6 +204,50 @@ pub struct DriverPaths {
         DriverPaths.resolveStdFromSystem(&outDir)
     }
 
+    /// Creates a unique private temp path `<tmpdir>/<prefix>_<pid>_<ns><suffix>` in `outPath` (never follows symlinks).
+    pub static fun makeUniqueTmpPath(_ prefix: Str, _ suffix: Str, outPath: inout Span<u8>) -> usize {
+        let envTmp: Str = getenv("TMPDIR")
+        let base: Str = ((envTmp as u64) != 0 && (envTmp as *u8)[0] != 0) ? envTmp : "/tmp"
+        var n: usize = DriverPaths.joinTwo(base, "/", &outPath)
+        guard n > 0 else { return 0 }
+        let p0: usize = DriverPaths.joinTwo(outPath.ptr, prefix, &outPath)
+        guard p0 > 0 else { return 0 }
+        let rtld: Str = DriverPaths.rtldDefault()
+        let pidFn: Str = dlsym(rtld, "getpid")
+        let pid: u64 = (pidFn as u64) != 0 ? unsafe { UnsafeRawBuffer.call0(pidFn) } : 0
+        var ts = Span<u64>(stack: 2)
+        let clkFn: Str = dlsym(rtld, "clock_gettime")
+        if (clkFn as u64) != 0 {
+            let _c: u64 = unsafe { UnsafeRawBuffer.call2(clkFn, 6, ts.rawPtr as u64) }
+        }
+        let tag: u64 = (pid *% 1_000_000_007) ^ ts[1] ^ (ts[0] << 17)
+        var pos: usize = p0
+        if pos +% 20 >= outPath.count { return 0 }
+        for d in 0..16 {
+            let nib = ((tag >> ((60 -% (d *% 4)) as u64)) & 15) as u8
+            outPath[pos] = nib < 10 ? (48 +% nib) : (97 +% (nib -% 10))
+            pos +%= 1
+        }
+        outPath[pos] = 0
+        DriverPaths.joinTwo(outPath.ptr, suffix, &outPath)
+    }
+
+    private static fun isAsciiLetter(_ b: u8) -> bool {
+        (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+    }
+
+    /// Returns `true` iff `name` is a valid package identifier `[A-Za-z_][A-Za-z0-9_-]*` (`1..64` chars).
+    pub static fun isValidPkgIdent(_ name: Str) -> bool {
+        let p = name as *u8
+        let len: usize = DriverPaths.strLength(name)
+        guard len >= 1 && len <= 64 && (DriverPaths.isAsciiLetter(p[0]) || p[0] == '_') else { return false }
+        for i in 1..len {
+            let b: u8 = p[i]
+            guard DriverPaths.isAsciiLetter(b) || (b >= '0' && b <= '9') || b == '_' || b == '-' else { return false }
+        }
+        true
+    }
+
     /// Resolves a sibling tool binary (e.g., `"al-bench"`) next to the running `al` executable.
     pub static fun resolveSiblingBin(_ name: Str, outPath: inout Span<u8>) -> usize {
         var exeDir = Span<u8>(stack: 1024)

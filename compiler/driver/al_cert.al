@@ -49,6 +49,10 @@ pub struct DriverCert {
             DriverFS.printStr(")\n")
             return 0
         }
+        if v == 2 {
+            DriverFS.printStr("al cert-llvm: UNKNOWN (unsupported IR construct or missing straight-line body)\n")
+            return 2
+        }
         DriverFS.printStr("al cert-llvm: REFUTED (counterexample p0=")
         DriverFS.printU32(model[0] as u32)
         DriverFS.printStr(", src=")

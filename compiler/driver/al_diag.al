@@ -447,7 +447,7 @@ pub struct DriverDiag {
     private static fun locateLintSpan(_ src: Span<u8>, _ toks: Span<u64>, mask: u32) -> u64 {
         if (mask & 1) != 0 { return ((DiagCodes.locateLine501Offset(src) as u64) << 32) | 1 }
         if (mask & 16) != 0 {
-            let fnSp: u64 = DiagCodes.locateComplexFunSpan(toks)
+            let fnSp: u64 = DiagCodes.locateComplexFunSpan(src, toks)
             if fnSp != 0 { return fnSp }
         }
         for i in 0..toks.count {

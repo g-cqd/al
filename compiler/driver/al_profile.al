@@ -10,6 +10,7 @@ use compiler.driver.al1_driver
 use compiler.driver.al_fs
 use compiler.driver.al_inspect
 use compiler.driver.al_llvm_link
+use compiler.driver.al_paths
 use compiler.emit.llvm_bin
 use compiler.parser.cursor
 use compiler.verify.boundary_audit
@@ -133,7 +134,8 @@ pub struct DriverProfileCli {
     }
 
     private static fun collectAsmTelemetry(_ selfBin: Str, _ entryPath: Str, isAuto: bool, asmSt: inout Span<u32>) {
-        let tmpObj: Str = "/tmp/__al_profile_asm.o"
+        var tmpBuf = Span<u8>(stack: 1024)
+        let _tn: usize = DriverPaths.makeUniqueTmpPath("al_profile_", ".o", &tmpBuf)
         var args = Span<u64>(stack: 10)
         args[0] = selfBin as u64
         args[1] = "build-obj" as u64
@@ -145,18 +147,18 @@ pub struct DriverProfileCli {
         }
         args[idx] = entryPath as u64
         args[idx +% 1] = "-o" as u64
-        args[idx +% 2] = tmpObj as u64
+        args[idx +% 2] = tmpBuf.ptr as u64
         args[idx +% 3] = 0
         let rc: i32 = DriverLlvmLink.spawnAndWait(selfBin, args)
         if rc == 0 {
             var buf = Span<u8>(heap: 4_194_304)
-            let nb: usize = DriverFS.readFileInto(tmpObj, &buf, at: 0)
+            let nb: usize = DriverFS.readFileInto(tmpBuf.ptr, &buf, at: 0)
             if nb != 0xFFFF_FFFF && nb > 0 {
                 let _ok: bool = ProfileProve.analyzeBinaryTraps(buf[0..nb], &asmSt)
             }
             buf.deallocate()
         }
-        let _u: i32 = unlink(tmpObj)
+        let _u: i32 = unlink(tmpBuf.ptr)
     }
 
     private static fun printProfileProveJson(fc: usize, _ totals: Span<u32>, pct: u32, _ asmSt: Span<u32>) {
@@ -439,7 +441,8 @@ pub struct DriverProfileCli {
                 DriverFS.printStr("usage: al profile [--prove | --static] [--asm] [--json] [--auto] <file>\n")
                 return 2
             }
-            let selfBin: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 0) }
+            var selfBuf = Span<u8>(stack: 4096)
+            let selfBin: Str = DriverPaths.resolveExePath(&selfBuf) > 0 ? selfBuf.ptr : unsafe { UnsafeRawBuffer.argvAt(argv, 0) }
             return (flags[0] & 1) != 0 ? DriverProfileCli.printProfileStatic(t0: t0, selfBin, target) : DriverProfileCli.runProfileProve(t0: t0, selfBin, flags: flags[0], target)
         }
         if argc >= 5 && DriverFS.strEquals(cmd, "audit") {

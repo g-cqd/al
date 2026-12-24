@@ -39,7 +39,9 @@ pub struct DriverCliAux {
         var sibBuf = Span<u8>(stack: 1024)
         let sibLen: usize = DriverPaths.resolveSiblingBin("al-bench", &sibBuf)
         let benchPath: Str = sibLen > 0 ? sibBuf.ptr : "build/al-bench"
-        if sibLen == 0 && !DriverCliAux.buildLocalBench(argvPtr[0] as Str) { return 2 }
+        var selfBuf = Span<u8>(stack: 4096)
+        let selfBin: Str = DriverPaths.resolveExePath(&selfBuf) > 0 ? selfBuf.ptr : (argvPtr[0] as Str)
+        if sibLen == 0 && !DriverCliAux.buildLocalBench(selfBin) { return 2 }
         var rArgv = Span<u64>(stack: 64)
         rArgv[0] = benchPath as u64
         var o: usize = 1
@@ -492,7 +494,4 @@ pub struct DriverCliAux {
         0
     }
 }
-
-test "DriverCliAux flag classifiers and parallel-shard policy behave accurately" {
-    expect(DriverCliAux.isOptLevelFlag("-O0") && DriverCliAux.isOptLevelFlag("-O3") && !DriverCliAux.isOptLevelFlag("-O9") && DriverCliAux.isFeatureFlag("--whole-program") && DriverCliAux.isFlag("-O2") && !DriverCliAux.useParallelShards(modeCode: 5, fileCount: 1, optFlags: 0))
-}
+test "DriverCliAux flags" { expect(DriverCliAux.isOptLevelFlag("-O0") && DriverCliAux.isOptLevelFlag("-O3") && !DriverCliAux.isOptLevelFlag("-O9") && DriverCliAux.isFeatureFlag("--whole-program") && DriverCliAux.isFlag("-O2") && !DriverCliAux.useParallelShards(modeCode: 5, fileCount: 1, optFlags: 0)) }

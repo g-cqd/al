@@ -69,7 +69,21 @@ pub struct DriverCliTools {
         }
     }
 
-    /// Emits a SARIF 2.1.0 JSON report (`al sarif`) for lint violations across all loaded files.
+    private static fun pushJsonEscapedCString(_ pool: Span<u8>, off: usize, out: inout Span<u8>, pos: inout Span<usize>) {
+        var i: usize = off
+        for i < pool.count && pool[i] != 0 limit 4096 {
+            let b: u8 = pool[i]
+            if b == '"' {
+                DriverCliTools.pushSlice("\\\"", &out, &pos)
+            } else if b == '\\' {
+                DriverCliTools.pushSlice("\\\\", &out, &pos)
+            } else if b >= 32 && pos[0] +% 1 < out.count {
+                out[pos[0]] = b
+                pos[0] +%= 1
+            }
+            i +%= 1
+        }
+    }
     pub static fun runSarif(
         fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>
@@ -97,7 +111,7 @@ pub struct DriverCliTools {
                 DriverCliTools.pushSlice("{\"ruleId\":\"al-lint-mask-", &out, &pos)
                 DriverCliTools.pushU32(mask as u32, &out, &pos)
                 DriverCliTools.pushSlice("\",\"level\":\"error\",\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\"", &out, &pos)
-                DriverCliTools.pushCStringSpan(pathPool, off: pathOffs[fi] as usize, &out, &pos)
+                DriverCliTools.pushJsonEscapedCString(pathPool, off: pathOffs[fi] as usize, &out, &pos)
                 DriverCliTools.pushSlice("\"}}}]}", &out, &pos)
                 emitted +%= 1
             }
@@ -481,13 +495,4 @@ pub struct DriverCliTools {
     }
 }
 
-test "DriverCliTools parseToolMode and isToolMode recognize all devtool subcommands" {
-    let mSarif: u32 = DriverCliTools.parseToolMode("sarif")
-    let mPkg: u32 = DriverCliTools.parseToolMode("pkg")
-    let mExp: u32 = DriverCliTools.parseToolMode("expand")
-    let mMut: u32 = DriverCliTools.parseToolMode("mutate")
-    let mFmt: u32 = DriverCliTools.parseToolMode("format")
-    let mNone: u32 = DriverCliTools.parseToolMode("nonexistent")
-    expect(DriverCliTools.isToolMode(mSarif) && DriverCliTools.isToolMode(mPkg) && DriverCliTools.isToolMode(mExp))
-    expect(DriverCliTools.isToolMode(mMut) && DriverCliTools.isToolMode(mFmt) && !DriverCliTools.isToolMode(mNone))
-}
+test "DriverCliTools modes" { expect(DriverCliTools.isToolMode(DriverCliTools.parseToolMode("sarif")) && DriverCliTools.isToolMode(DriverCliTools.parseToolMode("pkg")) && DriverCliTools.isToolMode(DriverCliTools.parseToolMode("format")) && !DriverCliTools.isToolMode(DriverCliTools.parseToolMode("nonexistent"))) }

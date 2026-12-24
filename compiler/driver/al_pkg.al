@@ -7,6 +7,7 @@ mod compiler.driver.al_pkg
 use compiler.ast.arena
 use compiler.driver.al_fs
 use compiler.driver.al_llvm_link
+use compiler.driver.al_paths
 use compiler.parser.cursor
 use compiler.semir.pipeline
 use compiler.verify.witness_report
@@ -39,22 +40,28 @@ pub struct DriverPkgCli {
         }
     }
 
-    /// Initializes a minimal `al.toml` manifest + `src/main.al` skeleton in the current directory (`al pkg init [name]`).
+    /// Initializes a minimal `al.toml` manifest in the current directory (`al pkg init [name]`), refusing to clobber existing `al.toml` or accept invalid names.
     pub static fun runPkgInit(t0: u64, argc: i32, _ argv: Str) -> i32 {
         let pkgName: Str = argc >= 4 ? unsafe { UnsafeRawBuffer.argvAt(argv, 3) } : "al_app"
+        guard DriverPaths.isValidPkgIdent(pkgName) else {
+            DriverFS.printStr("al pkg init: invalid package name\n")
+            return 2
+        }
         var toml = Span<u8>(stack: 1024)
         var pos = Span<usize>(stack: 1)
-        pos[0] = 0
         DriverPkgCli.putStr("[package]\nname = \"", &toml, &pos)
         DriverPkgCli.putStr(pkgName, &toml, &pos)
         DriverPkgCli.putStr("\"\nversion = \"0.1.0\"\nedition = \"2026\"\nentry = \"src/main.al\"\n", &toml, &pos)
-        let okManifest: bool = DriverFS.writeFile("al.toml", toml, byteCount: pos[0])
+        if !DriverFS.writeExclusivePrivate("al.toml", toml, byteCount: pos[0]) {
+            DriverFS.printStr("al pkg init: al.toml already exists or cannot be written\n")
+            return 1
+        }
         DriverFS.printStr("al pkg init: wrote al.toml for ")
         DriverFS.printStr(pkgName)
         DriverFS.printStr(" (")
         DriverFS.printMs(DriverFS.nowNs() -% t0)
         DriverFS.printStr(")\n")
-        okManifest ? 0 : 1
+        0
     }
 
     private static fun spawnSelfSubcmd(_ selfBin: Str, _ subcmd: Str, _ arg0: Str, _ arg1: Str) -> i32 {
@@ -74,50 +81,56 @@ pub struct DriverPkgCli {
         DriverLlvmLink.spawnAndWait(selfBin, args)
     }
 
-    /// Handles `al pkg <init|check|build|tree|sbom> [entry.al]` standalone subcommands.
-    pub static fun tryPkgStandalone(t0: u64, argc: i32, _ argv: Str) -> i32 {
-        if argc < 3 {
-            return -1
+    private static fun emitPkgSbom(_ entry: Str) -> i32 {
+        var sb = Span<u8>(stack: 1024)
+        var sp = Span<usize>(stack: 1)
+        DriverPkgCli.putStr("{\"bomFormat\":\"CycloneDX\",\"specVersion\":\"1.5\",\"metadata\":{\"component\":{\"name\":\"", &sb, &sp)
+        let ep = entry as *u8
+        let el: usize = DriverFS.strLength(entry)
+        for i in 0..el {
+            let b: u8 = ep[i]
+            if b == '"' {
+                DriverPkgCli.putStr("\\\"", &sb, &sp)
+            } else if b == '\\' {
+                DriverPkgCli.putStr("\\\\", &sb, &sp)
+            } else if b >= 32 && sp[0] +% 1 < sb.count {
+                sb[sp[0]] = b
+                sp[0] +%= 1
+            }
         }
-        let selfBin: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 0) }
-        let sub: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 2) }
-        if DriverFS.strEquals(sub, "init") {
-            return DriverPkgCli.runPkgInit(t0: t0, argc: argc, argv)
-        }
-        if DriverFS.strEquals(sub, "check") {
-            let entry: Str = argc >= 4 ? unsafe { UnsafeRawBuffer.argvAt(argv, 3) } : "src/main.al"
-            return DriverPkgCli.spawnSelfSubcmd(selfBin, "verify", "--auto", entry)
-        }
-        if DriverFS.strEquals(sub, "build") {
-            let entry: Str = argc >= 4 ? unsafe { UnsafeRawBuffer.argvAt(argv, 3) } : "src/main.al"
-            return DriverPkgCli.spawnSelfSubcmd(selfBin, "build", "--auto", entry)
-        }
-        if DriverFS.strEquals(sub, "tree") {
-            let entry: Str = argc >= 4 ? unsafe { UnsafeRawBuffer.argvAt(argv, 3) } : "src/main.al"
-            return DriverPkgCli.spawnSelfSubcmd(selfBin, "resolve", "--auto", entry)
-        }
-        if DriverFS.strEquals(sub, "sbom") {
-            let entry: Str = argc >= 4 ? unsafe { UnsafeRawBuffer.argvAt(argv, 3) } : "src/main.al"
-            DriverFS.printStr("{\"bomFormat\":\"CycloneDX\",\"specVersion\":\"1.5\",\"metadata\":{\"component\":{\"name\":\"")
-            DriverFS.printStr(entry)
-            DriverFS.printStr("\",\"type\":\"application\"}}}\n")
-            return 0
-        }
-        -1
+        DriverPkgCli.putStr("\",\"type\":\"application\"}}}\n", &sb, &sp)
+        let _w: bool = DriverFS.writeAll(1, sb[0..sp[0]], byteCount: sp[0])
+        0
     }
 
+    /// Handles `al pkg <init|check|build|tree|sbom> [entry.al]` standalone subcommands.
+    pub static fun tryPkgStandalone(t0: u64, argc: i32, _ argv: Str) -> i32 {
+        if argc < 3 { return -1 }
+        var selfBuf = Span<u8>(stack: 4096)
+        let selfBin: Str = DriverPaths.resolveExePath(&selfBuf) > 0 ? selfBuf.ptr : unsafe { UnsafeRawBuffer.argvAt(argv, 0) }
+        let sub: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 2) }
+        if DriverFS.strEquals(sub, "--help") || DriverFS.strEquals(sub, "-h") {
+            DriverFS.printStr("usage: al pkg <init|check|build|tree|sbom> [name_or_entry]\n")
+            return 0
+        }
+        if DriverFS.strEquals(sub, "init") { return DriverPkgCli.runPkgInit(t0: t0, argc: argc, argv) }
+        let arg3: Str = argc >= 4 ? unsafe { UnsafeRawBuffer.argvAt(argv, 3) } : "src/main.al"
+        if DriverFS.strEquals(sub, "check") { return DriverPkgCli.spawnSelfSubcmd(selfBin, "verify", "--auto", arg3) }
+        if DriverFS.strEquals(sub, "build") { return DriverPkgCli.spawnSelfSubcmd(selfBin, "build", "--auto", arg3) }
+        if DriverFS.strEquals(sub, "tree") { return DriverPkgCli.spawnSelfSubcmd(selfBin, "resolve", "--auto", arg3) }
+        DriverFS.strEquals(sub, "sbom") ? DriverPkgCli.emitPkgSbom(arg3) : -1
+    }
     /// Runs `al dev <file.al>` (fast `-O0 --fast` check + build/run dev feedback loop).
     pub static fun runDev(t0: u64, argc: i32, _ argv: Str) -> i32 {
         if argc < 3 {
             DriverFS.printStr("usage: al dev <file.al>\n")
             return 2
         }
-        let selfBin: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 0) }
+        var selfBuf = Span<u8>(stack: 4096)
+        let selfBin: Str = DriverPaths.resolveExePath(&selfBuf) > 0 ? selfBuf.ptr : unsafe { UnsafeRawBuffer.argvAt(argv, 0) }
         let entry: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 2) }
         let crc: i32 = DriverPkgCli.spawnSelfSubcmd(selfBin, "check", "--auto", entry)
-        if crc != 0 {
-            return crc
-        }
+        if crc != 0 { return crc }
         let rrc: i32 = DriverPkgCli.spawnSelfSubcmd(selfBin, "run", "--auto", entry)
         DriverFS.printStr("al dev: fast dev pass complete (")
         DriverFS.printMs(DriverFS.nowNs() -% t0)
@@ -284,35 +297,18 @@ pub struct DriverPkgCli {
         if DriverFS.strEquals(modeStr, "clones") {
             return 20
         }
-        if DriverFS.strEquals(modeStr, "leaks") {
-            return 21
-        }
-        if DriverFS.strEquals(modeStr, "search") {
-            return 22
-        }
-        if DriverFS.strEquals(modeStr, "coverage") {
-            return 23
-        }
+        if DriverFS.strEquals(modeStr, "leaks") { return 21 }
+        if DriverFS.strEquals(modeStr, "search") { return 22 }
+        if DriverFS.strEquals(modeStr, "coverage") { return 23 }
         DriverFS.strEquals(modeStr, "obligations") ? 24 : 0
     }
-
     /// Parses extended tool mode names (`14..24`).
     pub static fun parseExtToolMode(_ modeStr: Str) -> u32 {
-        if DriverFS.strEquals(modeStr, "sarif") {
-            return 14
-        }
-        if DriverFS.strEquals(modeStr, "pkg") {
-            return 15
-        }
-        if DriverFS.strEquals(modeStr, "expand") {
-            return 16
-        }
-        if DriverFS.strEquals(modeStr, "mutate") {
-            return 17
-        }
-        if DriverFS.strEquals(modeStr, "format") || DriverFS.strEquals(modeStr, "style") {
-            return 18
-        }
+        if DriverFS.strEquals(modeStr, "sarif") { return 14 }
+        if DriverFS.strEquals(modeStr, "pkg") { return 15 }
+        if DriverFS.strEquals(modeStr, "expand") { return 16 }
+        if DriverFS.strEquals(modeStr, "mutate") { return 17 }
+        if DriverFS.strEquals(modeStr, "format") || DriverFS.strEquals(modeStr, "style") { return 18 }
         DriverPkgCli.parseExtToolModeTail(modeStr)
     }
 

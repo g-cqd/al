@@ -49,7 +49,7 @@ pub struct InoutSpanOps {
     }
 
     /// Reassigns an `inout Span<u32>` parameter to a caller-supplied replacement span.
-    pub static fun swapTo(dst: inout Span<u32>, _ replacement: Span<u32>) {
+    pub static fun swapTo(dst: inout Span<u32>, _ replacement: inout Span<u32>) {
         dst = replacement
     }
 
@@ -94,8 +94,8 @@ test "repeated doubling pushU64 (4 -> 8 -> 16 -> 32 -> 64 -> 128) with zero leak
 
 test "typed Span<u32> literal reassignment, inout Span<Struct> & native fun raw-ptr interop" {
     var s: Span<u32> = [1, 2]
-    let lit: Span<u32> = [11, 22, 33, 44]
-    InoutSpanOps.swapTo(&s, lit)
+    var lit: Span<u32> = [11, 22, 33, 44]
+    InoutSpanOps.swapTo(&s, &lit)
     expect(s.count == 4 && s[0] == 11 && s[3] == 44)
     s = [5, 6, 7]
     expect(s.count == 3 && s[0] == 5 && s[2] == 7)

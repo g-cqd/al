@@ -134,6 +134,25 @@ pub struct DriverDevTools {
         DriverDevTools.putBytes("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>al API Docs</title><style>body{font-family:system-ui,sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem;background:#0e1116;color:#e6edf3}input{width:100%;padding:.6rem;font-size:1rem;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:6px}.item{padding:.4rem .6rem;margin:.3rem 0;background:#161b22;border-radius:4px}code{color:#79c0ff}.doc{color:#8b949e;margin:.2rem 0 .2rem .6rem}</style></head><body><h1>al API Documentation</h1><input id=\"q\" placeholder=\"Search symbols...\" oninput=\"const s=this.value.toLowerCase();document.querySelectorAll('.item').forEach(e=>e.style.display=e.textContent.toLowerCase().includes(s)?'':'none')\">\n", &out, &pos)
     }
 
+    private static fun emitDocPathHeader(
+        isHtml: bool, _ pathPool: Span<u8>, pOff: usize, out: inout Span<u8>, pos: inout Span<usize>
+    ) {
+        DriverDevTools.putBytes(isHtml ? "<section><h2>" : "## ", &out, &pos)
+        let pLen: usize = DriverFS.strLength(((pathPool.rawPtr as u64) +% (pOff as u64)) as Str)
+        let pHi: usize = pOff +% pLen <= pathPool.count ? (pOff +% pLen) : pathPool.count
+        if isHtml {
+            DriverDevTools.putHtmlEsc(pathPool, lo: pOff, hi: pHi, &out, &pos)
+        } else {
+            for pi in pOff..pHi {
+                if pos[0] < out.count {
+                    out[pos[0]] = pathPool[pi]
+                    pos[0] +%= 1
+                }
+            }
+        }
+        DriverDevTools.putBytes(isHtml ? "</h2>\n" : "\n\n", &out, &pos)
+    }
+
     /// Runs `al doc [--auto] [-o out.md|out.html] <files...>` extracting `///` + `pub` docs.
     pub static fun runDoc(
         t0: u64, outPath: Str, fileCount: usize, _ order: Span<u32>,
@@ -150,14 +169,7 @@ pub struct DriverDevTools {
             let pOff = pathOffs[fi] as usize
             let sOff = srcMeta[fi *% 2] as usize
             let sLen = srcMeta[fi *% 2 +% 1] as usize
-            DriverDevTools.putBytes(isHtml ? "<section><h2>" : "## ", &out, &pos)
-            var pi: usize = pOff
-            for pi < pathPool.count && pathPool[pi] != 0 && pos[0] < out.count limit 512 {
-                out[pos[0]] = pathPool[pi]
-                pos[0] +%= 1
-                pi +%= 1
-            }
-            DriverDevTools.putBytes(isHtml ? "</h2>\n" : "\n\n", &out, &pos)
+            DriverDevTools.emitDocPathHeader(isHtml: isHtml, pathPool, pOff: pOff, &out, &pos)
             DriverDevTools.scanDocFile(srcPool[sOff..(sOff +% sLen)], isHtml: isHtml, &out, &pos, &stats)
             DriverDevTools.putBytes(isHtml ? "</section>\n" : "\n", &out, &pos)
         }

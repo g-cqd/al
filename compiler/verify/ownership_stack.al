@@ -57,11 +57,52 @@ pub struct OwnershipStack {
         off0 < src.count && src[off0] >= 'A' && src[off0] <= 'Z'
     }
 
+    private static fun isStackBackedBlock(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        blk: u32, _ names: Span<u64>, _ flags: Span<u32>, _ state: Span<u32>, depth: u32
+    ) -> bool {
+        if blk == 0 || depth > 12 { return false }
+        if AstArena.nodeKind(ast, blk) != AstKind.block() {
+            return OwnershipStack.isStackBackedDepth(src, tokens, ast, extra, expr: blk, names, flags, state, depth: depth +% 1)
+        }
+        let off = AstArena.nodeA(ast, blk) as usize
+        let cnt = AstArena.nodeB(ast, blk) as usize
+        if cnt == 0 || off +% cnt > extra.count { return false }
+        let last: u32 = extra[off +% cnt -% 1]
+        let lk: u32 = AstArena.nodeKind(ast, last)
+        (lk == AstKind.expressionStatement() || lk == AstKind.returnStatement())
+            && OwnershipStack.isStackBackedDepth(src, tokens, ast, extra, expr: AstArena.nodeA(ast, last), names, flags, state, depth: depth +% 1)
+    }
+
+    private static fun isStackBackedStmtExpr(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        expr: u32, _ names: Span<u64>, _ flags: Span<u32>, _ state: Span<u32>, depth: u32
+    ) -> bool {
+        let k: u32 = AstArena.nodeKind(ast, expr)
+        if k == AstKind.doCatchStatement() {
+            return OwnershipStack.isStackBackedBlock(src, tokens, ast, extra, blk: AstArena.nodeA(ast, expr), names, flags, state, depth: depth)
+                || OwnershipStack.isStackBackedBlock(src, tokens, ast, extra, blk: AstArena.nodeB(ast, expr), names, flags, state, depth: depth)
+        }
+        if k == AstKind.switchStatement() {
+            let off = AstArena.nodeB(ast, expr) as usize
+            let cnt = AstArena.nodeAux(ast, expr) as usize
+            for i in 0..cnt {
+                if off +% i < extra.count && OwnershipStack.isStackBackedBlock(src, tokens, ast, extra, blk: AstArena.nodeB(ast, extra[off +% i]), names, flags, state, depth: depth) {
+                    return true
+                }
+            }
+        }
+        false
+    }
+
     private static fun isStackBackedCompound(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         expr: u32, _ names: Span<u64>, _ flags: Span<u32>, _ state: Span<u32>, depth: u32
     ) -> bool {
         let k: u32 = AstArena.nodeKind(ast, expr)
+        if k == AstKind.doCatchStatement() || k == AstKind.switchStatement() {
+            return OwnershipStack.isStackBackedStmtExpr(src, tokens, ast, extra, expr: expr, names, flags, state, depth: depth)
+        }
         if k == AstKind.ternary() {
             let pair = AstArena.nodeB(ast, expr) as usize
             return pair +% 1 < extra.count
@@ -104,30 +145,56 @@ pub struct OwnershipStack {
         OwnershipStack.isStackBackedDepth(src, tokens, ast, extra, expr: expr, names, flags, state, depth: 0)
     }
 
-    /// Marks `lhsExpr` as stack-backed when reassigned from a stack-backed RHS.
+    private static fun hasImmutableSpanRef(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        expr: u32, _ names: Span<u64>, _ flags: Span<u32>, _ state: Span<u32>, depth: u32
+    ) -> bool {
+        if expr == 0 || depth > 8 { return false }
+        let k: u32 = AstArena.nodeKind(ast, expr)
+        if k == AstKind.ident() {
+            let srcB: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, expr), names, state)
+            return srcB != OwnershipEnv.notFound()
+                && (flags[srcB as usize] & OwnershipEnv.spanFlag()) != 0
+                && (flags[srcB as usize] & OwnershipEnv.mutableFlag()) == 0
+        }
+        if k == AstKind.sliceExpression() {
+            return OwnershipStack.hasImmutableSpanRef(src, tokens, ast, extra, expr: AstArena.nodeA(ast, expr), names, flags, state, depth: depth +% 1)
+        }
+        if k == AstKind.ternary() {
+            let pair = AstArena.nodeB(ast, expr) as usize
+            return pair +% 1 < extra.count
+                && (OwnershipStack.hasImmutableSpanRef(src, tokens, ast, extra, expr: extra[pair], names, flags, state, depth: depth +% 1)
+                    || OwnershipStack.hasImmutableSpanRef(src, tokens, ast, extra, expr: extra[pair +% 1], names, flags, state, depth: depth +% 1))
+        }
+        false
+    }
+
+    /// Marks the root binding of `lhsExpr` (`x = ...` or `w.f = ...`) as stack-backed when RHS is stack-backed,
+    /// and rejects assigning an immutable `Span` into a mutable `var` `Span` binding.
     pub static fun propagateAssignStackFlag(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        lhsExpr: u32, rhsExpr: u32, _ names: Span<u64>, flags: inout Span<u32>, _ state: Span<u32>
+        lhsExpr: u32, rhsExpr: u32, _ names: Span<u64>, flags: inout Span<u32>, state: inout Span<u32>
     ) {
-        guard AstArena.nodeKind(ast, lhsExpr) == AstKind.ident() else { return }
-        guard OwnershipStack.isStackBackedExpr(src, tokens, ast, extra, expr: rhsExpr, names, flags, state) else { return }
-        let bi: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, lhsExpr), names, state)
-        if bi != OwnershipEnv.notFound() && (bi as usize) < flags.count {
+        let root: u32 = OwnershipEnv.placeRoot(ast, lhsExpr)
+        guard root != 0 else { return }
+        let bi: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, root), names, state)
+        guard bi != OwnershipEnv.notFound() && (bi as usize) < flags.count else { return }
+        if OwnershipStack.isStackBackedExpr(src, tokens, ast, extra, expr: rhsExpr, names, flags, state) {
             flags[bi as usize] = flags[bi as usize] | OwnershipEnv.stackLocalFlag()
+        }
+        if root == lhsExpr && (flags[bi as usize] & OwnershipEnv.spanFlag()) != 0
+            && OwnershipStack.hasImmutableSpanRef(src, tokens, ast, extra, expr: rhsExpr, names, flags, state, depth: 0)
+        {
+            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, lhsExpr), code: OwnershipEnv.codeImmutable(), &state)
         }
     }
 
-    /// Rejects copying an immutable `Span` binding into a mutable `var` binding (prevents readonly mutation bypass).
+    /// Rejects copying an immutable `Span` (direct, subslice, or ternary) into a mutable `var` binding.
     pub static fun rejectImmutableSpanAlias(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         bindTok: u32, initNode: u32, _ names: Span<u64>, _ flags: Span<u32>, state: inout Span<u32>
     ) {
-        guard AstArena.nodeKind(ast, initNode) == AstKind.ident() else { return }
-        let srcB: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, initNode), names, state)
-        if srcB != OwnershipEnv.notFound()
-            && (flags[srcB as usize] & OwnershipEnv.spanFlag()) != 0
-            && (flags[srcB as usize] & OwnershipEnv.mutableFlag()) == 0
-        {
+        if OwnershipStack.hasImmutableSpanRef(src, tokens, ast, extra, expr: initNode, names, flags, state, depth: 0) {
             OwnershipEnv.failAt(src, tokens, tok: bindTok, code: OwnershipEnv.codeImmutable(), &state)
         }
     }

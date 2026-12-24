@@ -250,11 +250,16 @@ pub struct AstModParser {
         if mt != 0 {
             return mt == 2 ? (n +% 1) : n
         }
-        let d: u32 = AstModParser.parseTopDeclaration(src, tokens, &ast, &extra, &st)
-        if d != 0 && n < decls.count {
+        AstModParser.pushDeclBounded(AstModParser.parseTopDeclaration(src, tokens, &ast, &extra, &st), n: n, &decls, &st)
+    }
+
+    private static fun pushDeclBounded(d: u32, n: usize, decls: inout Span<u32>, st: inout Span<u32>) -> usize {
+        if d == 0 { return n }
+        if n < decls.count {
             decls[n] = d
-            n +%= 1
+            return n +% 1
         }
+        if st.count > 3 && st[3] == 0 { st[3] = st[0] +% 1 }
         n
     }
 
@@ -263,7 +268,7 @@ pub struct AstModParser {
     pub static fun parseModule(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         AstArena.initializeState(&st)
         var moduleToken: u32 = 0
-        var decls = Span<u32>(stack: 256)
+        var decls = Span<u32>(stack: 1024)
         var n: usize = 0
         for tokenKind(AstArena.cur(tokens, st)) != 0 limit tokens.count {
             let before: u32 = st[0]

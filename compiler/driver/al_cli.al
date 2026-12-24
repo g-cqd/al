@@ -12,6 +12,7 @@ use compiler.driver.al_fs
 use compiler.driver.al_lint_dir
 use compiler.driver.al_llvm
 use compiler.driver.al_par
+use compiler.driver.al_paths
 use compiler.driver.al_pkg
 use compiler.driver.al_script
 use compiler.driver.al_seal
@@ -419,23 +420,18 @@ pub struct DriverCli {
         if argc < 2 {
             return -1
         }
-        let selfBin: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 0) }
+        var selfBuf = Span<u8>(stack: 4096)
+        let selfBin: Str = DriverPaths.resolveExePath(&selfBuf) > 0 ? selfBuf.ptr : unsafe { UnsafeRawBuffer.argvAt(argv, 0) }
         let cmd: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 1) }
-        if DriverFS.strEquals(cmd, "bench-suite") {
-            return DriverCliAux.dispatchBenchSuite(argc: argc, argv)
+        if DriverFS.strEquals(cmd, "--help") || DriverFS.strEquals(cmd, "-h") {
+            DriverFS.printStr("usage: al <new|init|clean|build|run|test|verify|check|lint|format|bundle|release|doctor|--version|resolve|audit|doc|bindgen|profile|map|show|context|guide|sarif|pkg|expand|mutate|emit-llvm|emit-c|build-obj|bench|bench-suite|repl|-e> [--auto] [--message-format=human|short|json|xcode] [--color=auto|always|never] [-O0..-O3] [-o out] <files...>\n")
+            return 0
         }
-        if DriverFS.strEquals(cmd, "lsp") {
-            return DriverDevTools.runLsp()
-        }
-        if DriverFS.strEquals(cmd, "repl") {
-            return DriverScript.runRepl(selfBin)
-        }
-        if argc >= 3 && DriverFS.strEquals(cmd, "-e") {
-            return DriverScript.runEval(selfBin, unsafe { UnsafeRawBuffer.argvAt(argv, 2) })
-        }
-        if DriverScript.isAlFilePath(cmd) {
-            return DriverScript.runDirectScript(selfBin, cmd)
-        }
+        if DriverFS.strEquals(cmd, "bench-suite") { return DriverCliAux.dispatchBenchSuite(argc: argc, argv) }
+        if DriverFS.strEquals(cmd, "lsp") { return DriverDevTools.runLsp() }
+        if DriverFS.strEquals(cmd, "repl") { return DriverScript.runRepl(selfBin) }
+        if argc >= 3 && DriverFS.strEquals(cmd, "-e") { return DriverScript.runEval(selfBin, unsafe { UnsafeRawBuffer.argvAt(argv, 2) }) }
+        if DriverScript.isAlFilePath(cmd) { return DriverScript.runDirectScript(selfBin, cmd) }
         DriverCliTools.tryCertOrPkg(t0: t0, argc: argc, argv, cmd)
     }
 

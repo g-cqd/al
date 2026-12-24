@@ -216,7 +216,7 @@ pub struct Argon2: Sendable {
             let col: u32 = slice *% seg +% idx
             let prev: u32 = col == 0 ? (laneLength -% 1) : (col -% 1)
             let pseudo: u64 = Argon2.nextPseudo(mem, laneBase: laneBase, prev: prev, idx: idx, independent: indep, &address, &input, &scratch)
-            let referenceLane: u32 = (pass == 0 && slice == 0) ? lane : (((pseudo >> 32) as u32) % lanes)
+            let referenceLane: u32 = (pass == 0 && slice == 0) ? lane : Argon2.modU32ConstantTime((pseudo >> 32) as u32, divisor: lanes)
             let referenceCol: u32 = Argon2.referenceColumn(pass: pass, slice: slice, laneLength: laneLength, index: idx, pseudoLow: (pseudo & 0xFFFFFFFF) as u32, sameLane: referenceLane == lane)
             Argon2.compressBlockWithScratch(
                 &mem, destinationOffset: (laneBase + (col as usize)) * 128, previousOffset: (laneBase + (prev as usize)) * 128,
@@ -230,6 +230,25 @@ pub struct Argon2: Sendable {
         ConstantTime.wipe(&address)
         ConstantTime.wipe(&input)
         ConstantTime.wipe(&scratch)
+    }
+
+    private static fun modU32ConstantTime(_ x: u32, divisor: u32) -> u32
+    spec { effects no_alloc, no_recursion; requires divisor > 0 } {
+        if divisor == 1 { return 0 }
+        if (divisor & (divisor -% 1)) == 0 {
+            return x & (divisor -% 1)
+        }
+        // Branchless restoring binary remainder (32 constant-time steps, zero `udiv` instruction).
+        var rem: u32 = 0
+        let d64 = divisor as u64
+        for step in 0..32 {
+            let bit: u32 = (x >> ((31 -% step) as u32)) & 1
+            let nextRem: u64 = ((rem as u64) << 1) | (bit as u64)
+            let diff: u64 = nextRem -% d64
+            let borrowMask: u64 = 0 -% ((diff >> 63) & 1)
+            rem = ((nextRem & borrowMask) | (diff & (borrowMask ^ 0xFFFF_FFFF_FFFF_FFFF))) as u32
+        }
+        rem
     }
 
     private static fun writeLE32(buf: inout Span<u8>, at off: usize, _ v: u32) {
@@ -473,11 +492,6 @@ suite "Timing-Safe RFC 9106 Argon2 (use Blake2b + ConstantTime + NEON+SHA3)" {
         var tagI = Span<u8>(capacity: 32)
         let rcd: i32 = Argon2.hash(pwd, salt, sec, ad, memoryKib: 32, passes: 3, lanes: 4, variant: 0, threads: 2, &tagD)
         let rci: i32 = Argon2.hash(pwd, salt, sec, ad, memoryKib: 32, passes: 3, lanes: 4, variant: 1, threads: 2, &tagI)
-        expect(rcd == 0)
-        expect(rci == 0)
-        expect(tagD[0] == 0x51)
-        expect(tagD[31] == 0xCB)
-        expect(tagI[0] == 0xC8)
-        expect(tagI[31] == 0xE8)
+        expect(rcd == 0 && rci == 0 && tagD[0] == 0x51 && tagD[31] == 0xCB && tagI[0] == 0xC8 && tagI[31] == 0xE8)
     }
 }

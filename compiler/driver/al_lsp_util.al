@@ -16,7 +16,20 @@ pub struct DriverLspUtil {
         }
     }
 
-    /// Appends `src[lo..hi)` into `out` with JSON string escaping (`"`, `\`, `\n`, `\t`).
+    private static fun putJsonCtrl(_ b: u8, out: inout Span<u8>, pos: inout Span<usize>) {
+        if pos[0] +% 6 >= out.count { return }
+        let hiN: u8 = (b >> 4) & 15
+        let loN: u8 = b & 15
+        out[pos[0]] = '\\'
+        out[pos[0] +% 1] = 'u'
+        out[pos[0] +% 2] = '0'
+        out[pos[0] +% 3] = '0'
+        out[pos[0] +% 4] = hiN < 10 ? (48 +% hiN) : (87 +% hiN)
+        out[pos[0] +% 5] = loN < 10 ? (48 +% loN) : (87 +% loN)
+        pos[0] +%= 6
+    }
+
+    /// Appends `src[lo..hi)` into `out` with JSON string escaping (`"`, `\`, `\n`, `\t`, `\u00XX`).
     pub static fun putRangeJson(_ src: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) {
         var i: usize = lo
         for i < hi && i < src.count && pos[0] +% 2 < out.count limit 65_536 {
@@ -25,17 +38,15 @@ pub struct DriverLspUtil {
                 out[pos[0]] = '\\'
                 out[pos[0] +% 1] = b
                 pos[0] +%= 2
-            } else if b == '\n' {
+            } else if b == '\n' || b == '\t' {
                 out[pos[0]] = '\\'
-                out[pos[0] +% 1] = 'n'
+                out[pos[0] +% 1] = b == '\n' ? 'n' : 't'
                 pos[0] +%= 2
-            } else if b == '\t' {
-                out[pos[0]] = '\\'
-                out[pos[0] +% 1] = 't'
-                pos[0] +%= 2
-            } else if b != '\r' {
+            } else if b >= 32 {
                 out[pos[0]] = b
                 pos[0] +%= 1
+            } else if b != '\r' {
+                DriverLspUtil.putJsonCtrl(b, &out, &pos)
             }
             i +%= 1
         }

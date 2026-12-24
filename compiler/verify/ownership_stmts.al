@@ -179,10 +179,10 @@ pub struct OwnershipStmts {
         let tyN: u32 = AstArena.nodeA(ast, s)
         let isVar: bool = AstArena.nodeKind(ast, s) == AstKind.variableStatement()
         let owner: u32 = OwnershipEnv.ownerToken(ast, typeNode: tyN, initNode: initNode)
-        let isStk: bool = AstArena.nodeAux(ast, s) == 0 && OwnershipStack.isStackBackedExpr(src, tokens, ast, extra, expr: initNode, names, flags, state)
+        let isStk: bool = OwnershipStack.isStackBackedExpr(src, tokens, ast, extra, expr: initNode, names, flags, state)
         let spanF: u32 = OwnershipEnv.spanFlagFor(src, tokens, typeToken: owner)
         if isVar && spanF != 0 && AstArena.nodeAux(ast, s) == 0 {
-            OwnershipStack.rejectImmutableSpanAlias(src, tokens, ast, bindTok: AstArena.nodeToken(ast, s), initNode: initNode, names, flags, &state)
+            OwnershipStack.rejectImmutableSpanAlias(src, tokens, ast, extra, bindTok: AstArena.nodeToken(ast, s), initNode: initNode, names, flags, &state)
         }
         let f: u32 = (isVar ? OwnershipEnv.mutableFlag() : 0) | (isStk ? OwnershipEnv.stackLocalFlag() : 0) | spanF | OwnershipLinear.linearFlagFor(src, tokens, syms, owner: owner, state)
         OwnershipEnv.push(src, tokens, tok: AstArena.nodeToken(ast, s), flags: f, owner: owner, &names, &flags, &owners, &state)
@@ -426,7 +426,7 @@ pub struct OwnershipStmts {
             OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, rhsExpr, names, &flags, owners, &state, depth: 0)
             OwnershipCheck.writePlace(src, tokens, ast, extra, syms, lhs: lhsExpr, reinit: AstArena.nodeAux(ast, s) == 47, names, &flags, owners, &state)
             if AstArena.nodeAux(ast, s) == 47 {
-                OwnershipStack.propagateAssignStackFlag(src, tokens, ast, extra, lhsExpr: lhsExpr, rhsExpr: rhsExpr, names, &flags, state)
+                OwnershipStack.propagateAssignStackFlag(src, tokens, ast, extra, lhsExpr: lhsExpr, rhsExpr: rhsExpr, names, &flags, &state)
             }
         } else if k == AstKind.ifStatement() {
             OwnershipStmts.walkIf(src, tokens, ast, extra, syms, s, &names, &flags, &owners, &state, depth: depth)

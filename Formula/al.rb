@@ -1,9 +1,8 @@
 class Al < Formula
   desc "Self-hosted, formally verified systems programming language"
   homepage "https://g-cqd.github.io/al/"
-  url "https://github.com/g-cqd/al.git",
-      tag:      "v0.52.0",
-      revision: "6a485aeac9000000000000000000000000000000"
+  url "https://github.com/g-cqd/al.git", branch: "main"
+  version "0.52.0"
   license "MIT"
   head "https://github.com/g-cqd/al.git", branch: "main"
 

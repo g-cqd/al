@@ -387,15 +387,48 @@ pub struct CertTv {
         0
     }
 
-    /// Validates `preIr` vs `postIr` across `[0..domMax]` and independently RUP-certifies via `SatRup`.
-    /// Returns `0=CERTIFIED`, `1=REFUTED` (writes `outModel[0]=p0, outModel[1]=src, outModel[2]=tgt`), `2=UNKNOWN`.
-    pub static fun validateBodies(
+    private static fun wideProbeAt(_ idx: usize) -> u64 {
+        switch idx {
+            case 0 { 256 }
+            case 1 { 257 }
+            case 2 { 511 }
+            case 3 { 512 }
+            case 4 { 65_535 }
+            case 5 { 65_536 }
+            case 6 { 0x7FFF_FFFF }
+            case 7 { 0x8000_0000 }
+            case 8 { 0xFFFF_FFFF }
+            case 9 { 0x1_0000_0000 }
+            case 10 { 0x7FFF_FFFF_FFFF_FFFF }
+            case 11 { 0x8000_0000_0000_0000 }
+            case 12 { 0xDEAD_BEEF_CAFE_BABE }
+            case 13 { 0xFFFF_FFFF_FFFF_FFFE }
+            default { 0xFFFF_FFFF_FFFF_FFFF }
+        }
+    }
+
+    private static fun checkWideBoundaries(
         _ preIr: Span<u8>, preLen: usize, _ postIr: Span<u8>, postLen: usize,
-        bits: u32, domMax: u64, outModel: inout Span<u64>, outStats: inout Span<u32>
+        bits: u32, usesP1: bool, pow2P1: bool, outModel: inout Span<u64>
     ) -> u32 {
-        let usesP1: bool = CertTv.hasSubstr(preIr, len: preLen, b"%p1") || CertTv.hasSubstr(postIr, len: postLen, b"%p1")
-        let pow2P1: bool = usesP1 && CertTv.hasSubstr(preIr, len: preLen, b"urem") && CertTv.hasSubstr(postIr, len: postLen, b"and")
-        var checked: u32 = 0
+        if bits <= 8 { return 0 }
+        let mask: u64 = CertTv.maskForBits(bits)
+        for idx in 0..15 {
+            let pv: u64 = CertTv.wideProbeAt(idx) & mask
+            let kLim: usize = usesP1 ? 4 : 1
+            for k in 0..kLim {
+                let curP1: u64 = pow2P1 ? ((1 as u64) << ((k as u64) +% 1)) : ((k as u64) +% 1)
+                let rc: u32 = CertTv.checkPoint(preIr, preLen: preLen, postIr, postLen: postLen, bits: bits, p0: pv, p1: curP1, &outModel)
+                if rc != 0 { return rc }
+            }
+        }
+        0
+    }
+
+    private static fun validatePrimaryDomain(
+        _ preIr: Span<u8>, preLen: usize, _ postIr: Span<u8>, postLen: usize,
+        bits: u32, domMax: u64, usesP1: bool, pow2P1: bool, outModel: inout Span<u64>, outChecked: inout Span<u32>
+    ) -> u32 {
         let n0: u64 = domMax < 512 ? domMax : 512
         var p0: u64 = 0
         for p0 <= n0 limit 513 {
@@ -403,15 +436,33 @@ pub struct CertTv {
             for k in 0..kLim {
                 let curP1: u64 = pow2P1 ? ((1 as u64) << (k as u64)) : ((k as u64) +% 1)
                 let rc: u32 = CertTv.checkPoint(preIr, preLen: preLen, postIr, postLen: postLen, bits: bits, p0: p0, p1: curP1, &outModel)
-                if rc != 0 {
-                    return rc
-                }
-                checked +%= 1
+                if rc != 0 { return rc }
+                outChecked[0] +%= 1
             }
             p0 +%= 1
         }
+        0
+    }
+
+    /// Validates `preIr` vs `postIr` across `[0..domMax]` plus full-width bitvector boundary probes (when `domMax >= 255`),
+    /// and independently RUP-certifies via `SatRup`.
+    /// Returns `0=CERTIFIED`, `1=REFUTED` (writes `outModel[0]=p0, outModel[1]=src, outModel[2]=tgt`), `2=UNKNOWN`.
+    pub static fun validateBodies(
+        _ preIr: Span<u8>, preLen: usize, _ postIr: Span<u8>, postLen: usize,
+        bits: u32, domMax: u64, outModel: inout Span<u64>, outStats: inout Span<u32>
+    ) -> u32 {
+        let usesP1: bool = CertTv.hasSubstr(preIr, len: preLen, b"%p1") || CertTv.hasSubstr(postIr, len: postLen, b"%p1")
+        let pow2P1: bool = usesP1 && CertTv.hasSubstr(preIr, len: preLen, b"urem") && CertTv.hasSubstr(postIr, len: postLen, b"and")
+        var chk = Span<u32>(stack: 1)
+        let rc0: u32 = CertTv.validatePrimaryDomain(preIr, preLen: preLen, postIr, postLen: postLen, bits: bits, domMax: domMax, usesP1: usesP1, pow2P1: pow2P1, &outModel, &chk)
+        if rc0 != 0 { return rc0 }
+        if domMax >= 255 {
+            let wRc: u32 = CertTv.checkWideBoundaries(preIr, preLen: preLen, postIr, postLen: postLen, bits: bits, usesP1: usesP1, pow2P1: pow2P1, &outModel)
+            if wRc != 0 { return wRc }
+            if bits > 8 { chk[0] +%= 15 }
+        }
         let rupOk: bool = BvVerify.proveXorInvolutionCertified()
-        outStats[0] = checked
+        outStats[0] = chk[0]
         outStats[1] = rupOk ? 1 : 0
         rupOk ? 0 : 2
     }

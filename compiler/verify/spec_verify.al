@@ -53,20 +53,25 @@ pub struct SpecVerifier {
         0
     }
 
-    private static fun joinIfEnvs(rcT: u32, rcE: u32, _ envT: Span<u64>, _ envE: Span<u64>, env: inout Span<u64>) {
-        if rcE == 1 && rcT == 0 {
-            SpecEval.copyEnv(envT, &env)
-        } else if rcT == 1 && rcE == 0 {
-            SpecEval.copyEnv(envE, &env)
-        } else {
-            SpecEval.joinEnvs(&env, envT, envE)
+    private static fun blockAlwaysReturns(_ ast: Span<u32>, _ extra: Span<u32>, blk: u32) -> bool {
+        if blk == 0 { return false }
+        let k: u32 = AstArena.nodeKind(ast, blk)
+        if k == AstKind.returnStatement() || k == AstKind.throwStatement() { return true }
+        if k != AstKind.block() { return false }
+        let off = AstArena.nodeA(ast, blk) as usize
+        for i in 0..(AstArena.nodeB(ast, blk) as usize) {
+            if off +% i >= extra.count { return false }
+            let sk: u32 = AstArena.nodeKind(ast, extra[off +% i])
+            if sk == AstKind.returnStatement() || sk == AstKind.throwStatement() { return true }
         }
+        false
     }
-
-    private static fun evalIfStmtReturn(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        st: u32, depth: u32, env: inout Span<u64>, out: inout Span<u64>, hasIn: bool
-    ) -> u32 {
+    private static fun joinIfEnvs(mustT: bool, mustE: bool, _ envT: Span<u64>, _ envE: Span<u64>, env: inout Span<u64>) {
+        if mustE && !mustT { SpecEval.copyEnv(envT, &env) }
+        else if mustT && !mustE { SpecEval.copyEnv(envE, &env) }
+        else { SpecEval.joinEnvs(&env, envT, envE) }
+    }
+    private static fun evalIfStmtReturn(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, st: u32, depth: u32, env: inout Span<u64>, out: inout Span<u64>, hasIn: bool) -> u32 {
         let pair = AstArena.nodeB(ast, st) as usize
         guard pair +% 1 < extra.count else { return 2 }
         var envT = Span<u64>(stack: 132)
@@ -84,19 +89,23 @@ pub struct SpecVerifier {
         var tmp = Span<u64>(stack: 4)
         var hasR: bool = hasIn
         var got: u32 = 0
-        let rcT: u32 = extra[pair] != 0 ? SpecVerifier.evalBodyReturn(src, tokens, ast, extra, blk: extra[pair], depth: depth +% 1, &envT, &tmp) : 0
+        let thenBlk: u32 = extra[pair]
+        let elseBlk: u32 = extra[pair +% 1]
+        let rcT: u32 = thenBlk != 0 ? SpecVerifier.evalBodyReturn(src, tokens, ast, extra, blk: thenBlk, depth: depth +% 1, &envT, &tmp) : 0
         guard rcT != 2 else { return 2 }
         if rcT == 1 {
             hasR = SpecEval.mergeRet(&out, hasIn: hasR, tmp)
             got = 1
         }
-        let rcE: u32 = extra[pair +% 1] != 0 ? SpecVerifier.evalBodyReturn(src, tokens, ast, extra, blk: extra[pair +% 1], depth: depth +% 1, &envE, &tmp) : 0
+        let rcE: u32 = elseBlk != 0 ? SpecVerifier.evalBodyReturn(src, tokens, ast, extra, blk: elseBlk, depth: depth +% 1, &envE, &tmp) : 0
         guard rcE != 2 else { return 2 }
         if rcE == 1 {
             let _m: bool = SpecEval.mergeRet(&out, hasIn: hasR, tmp)
             got = 1
         }
-        SpecVerifier.joinIfEnvs(rcT: rcT, rcE: rcE, envT, envE, &env)
+        let mustT: bool = rcT == 1 && SpecVerifier.blockAlwaysReturns(ast, extra, blk: thenBlk)
+        let mustE: bool = rcE == 1 && SpecVerifier.blockAlwaysReturns(ast, extra, blk: elseBlk)
+        SpecVerifier.joinIfEnvs(mustT: mustT, mustE: mustE, envT, envE, &env)
         got
     }
 
@@ -277,31 +286,28 @@ pub struct SpecVerifier {
             && env[1] != (SpecEval.hashTok(src, tokens, AstArena.nodeToken(ast, rhsN)) as u64)
     }
 
-    private static fun checkRelationalEnsures(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>,
-        op: u32, lhsN: u32, rhsN: u32, rep: inout Span<u32>
-    ) -> u32 {
-        var lv = Span<u64>(stack: 4)
-        var rv = Span<u64>(stack: 4)
-        if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: lhsN, depth: 0, &lv)
-            || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: rhsN, depth: 0, &rv)
-            || (lv[2] & 3) != 0 || (rv[2] & 3) != 0 {
-            return 0
-        }
-        if SpecVerifier.isIdentityStrictLiar(src, tokens, ast, env, op: op, lhsN: lhsN, rhsN: rhsN)
-            || SpecVerifier.isWrappedU8GeLiar(src, tokens, ast, env, op: op, lhsN: lhsN, rhsN: rhsN, lv, rv) {
-            return 1
-        }
-        let dLo: i64 = (lv[0] as i64) -% (rv[1] as i64)
-        let dHi: i64 = (lv[1] as i64) -% (rv[0] as i64)
-        if RupIntervalCert.certifyBound(op: op, xLo: dLo, xHi: dHi, c: 0) {
-            if rep.count >= 4 {
-                rep[3] +%= 1
-            }
+    private static fun overflowCmpHolds(op: u32, a: i64, b: i64) -> bool {
+        op == 51 ? (a >= b) : (op == 46 ? (a > b) : (op == 50 ? (a <= b) : (op == 45 ? (a < b) : false)))
+    }
+    private static fun certifyRelDiff(op: u32, lLo: i64, lHi: i64, rLo: i64, rHi: i64, rep: inout Span<u32>) -> u32 {
+        let isGe: bool = op == 51 || op == 46
+        if SpecVerifier.overflowCmpHolds(op: op, a: isGe ? lLo : lHi, b: isGe ? rHi : rLo) {
+            if rep.count >= 4 { rep[3] +%= 1 }
             return 0
         }
         let negOp: u32 = SpecEval.negateCmpOp(op)
-        (negOp != 0 && RupIntervalCert.certifyBound(op: negOp, xLo: dLo, xHi: dHi, c: 0)) ? 1 : 0
+        let isNegGe: bool = negOp == 51 || negOp == 46
+        if negOp != 0 && SpecVerifier.overflowCmpHolds(op: negOp, a: isNegGe ? lLo : lHi, b: isNegGe ? rHi : rLo) {
+            return 1
+        }
+        0
+    }
+    private static fun checkRelationalEnsures(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, op: u32, lhsN: u32, rhsN: u32, rep: inout Span<u32>) -> u32 {
+        var lv = Span<u64>(stack: 4)
+        var rv = Span<u64>(stack: 4)
+        if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: lhsN, depth: 0, &lv) || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: rhsN, depth: 0, &rv) || (lv[2] & 3) != 0 || (rv[2] & 3) != 0 { return 0 }
+        if SpecVerifier.isIdentityStrictLiar(src, tokens, ast, env, op: op, lhsN: lhsN, rhsN: rhsN) || SpecVerifier.isWrappedU8GeLiar(src, tokens, ast, env, op: op, lhsN: lhsN, rhsN: rhsN, lv, rv) { return 1 }
+        SpecVerifier.certifyRelDiff(op: op, lLo: lv[0] as i64, lHi: lv[1] as i64, rLo: rv[0] as i64, rHi: rv[1] as i64, &rep)
     }
 
     private static fun checkOneBoundEnsures(
@@ -403,16 +409,10 @@ pub struct SpecVerifier {
             }
             return 0
         }
-        if k == AstKind.unary() && AstArena.nodeAux(ast, exprN) == 71 {
-            return SpecVerifier.checkNegatedEnsures(src, tokens, ast, extra, env, exprN: exprN, &rep)
-        }
+        if k == AstKind.unary() && AstArena.nodeAux(ast, exprN) == 71 { return SpecVerifier.checkNegatedEnsures(src, tokens, ast, extra, env, exprN: exprN, &rep) }
         k == AstKind.binary() ? SpecVerifier.checkBinaryEnsures(src, tokens, ast, extra, env, bodyNode: bodyNode, exprN: exprN, depth: depth, &rep) : 0
     }
-
-    private static fun checkSpecEnsuresList(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ baseEnv: Span<u64>, _ env: Span<u64>, bodyNode: u32, specNode: u32, rep: inout Span<u32>
-    ) -> u32 {
+    private static fun checkSpecEnsuresList(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ baseEnv: Span<u64>, _ env: Span<u64>, bodyNode: u32, specNode: u32, rep: inout Span<u32>) -> u32 {
         var errs: u32 = 0
         let cOff = AstArena.nodeA(ast, specNode) as usize
         let cCnt = AstArena.nodeB(ast, specNode) as usize
@@ -425,17 +425,11 @@ pub struct SpecVerifier {
         }
         errs
     }
-
     /// Formally verifies every `requires` / `ensures` clause and static safety obligation on `functionNode`.
-    pub static fun verifyFunctionSpecWithRoot(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        moduleRoot: u32, functionNode: u32, rep: inout Span<u32>
-    ) -> u32 {
+    pub static fun verifyFunctionSpecWithRoot(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, functionNode: u32, rep: inout Span<u32>) -> u32 {
         let metaOff = AstArena.nodeA(ast, functionNode) as usize
         let bodyNode: u32 = AstArena.nodeB(ast, functionNode)
-        guard metaOff +% 2 < extra.count && bodyNode != 0 else {
-            return 0
-        }
+        guard metaOff +% 2 < extra.count && bodyNode != 0 else { return 0 }
         let hasSpec: bool = (AstArena.nodeAux(ast, functionNode) & 512) != 0 && metaOff +% 3 < extra.count && extra[metaOff +% 3] != 0
         let specNode: u32 = hasSpec ? extra[metaOff +% 3] : 0
         var baseEnv = Span<u64>(stack: 132)
@@ -457,29 +451,21 @@ pub struct SpecVerifier {
     }
 
     /// Formally verifies every `requires` / `ensures` clause attached to `functionNode`.
-    pub static fun verifyFunctionSpec(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32, rep: inout Span<u32>
-    ) -> u32 {
+    pub static fun verifyFunctionSpec(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32, rep: inout Span<u32>) -> u32 {
         SpecVerifier.verifyFunctionSpecWithRoot(src, tokens, ast, extra, moduleRoot: 0, functionNode: functionNode, &rep)
     }
-
     /// Walks all top-level and struct-scoped functions in `moduleRoot` and verifies their `spec` contracts.
-    pub static fun verifyModuleSpecs(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, rep: inout Span<u32>
-    ) -> u32 {
+    pub static fun verifyModuleSpecs(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, rep: inout Span<u32>) -> u32 {
         var specErrs: u32 = 0
         let dOff = AstArena.nodeA(ast, moduleRoot) as usize
         let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCnt {
-            if dOff +% i >= extra.count {
-                break
-            }
+            if dOff +% i >= extra.count { break }
             let d: u32 = extra[dOff +% i]
             let dk: u32 = AstArena.nodeKind(ast, d)
             if dk == AstKind.funDeclaration() {
                 specErrs +%= SpecVerifier.verifyFunctionSpecWithRoot(src, tokens, ast, extra, moduleRoot: moduleRoot, functionNode: d, &rep)
-            }
-            else if dk == AstKind.structDeclaration() {
+            } else if dk == AstKind.structDeclaration() {
                 let mOff = AstArena.nodeA(ast, d) as usize
                 let mCnt = AstArena.nodeB(ast, d) as usize
                 for j in 0..mCnt {

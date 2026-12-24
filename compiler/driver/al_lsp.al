@@ -345,24 +345,39 @@ pub struct DriverLsp {
         }
     }
 
+    private static fun isMethod(_ body: Span<u8>, len: usize, _ mName: Str, mLen: usize) -> bool {
+        var r = Span<usize>(stack: 2)
+        guard DriverLspUtil.findJsonStringVal(body, len: len, "\"method\"", klen: 8, &r) else { return false }
+        let lo: usize = r[0]
+        let hi: usize = r[1]
+        guard hi > lo && (hi -% lo) == mLen && hi <= body.count else { return false }
+        let mp = mName as *u8
+        for i in 0..mLen {
+            if body[lo +% i] != mp[i] {
+                return false
+            }
+        }
+        true
+    }
+
     private static fun handleMsg(
         _ body: Span<u8>, len: usize, docBuf: inout Span<u8>, docLen: inout Span<usize>,
         uriBuf: inout Span<u8>, uriLen: inout Span<usize>
     ) -> bool {
         let id: u32 = DriverLspUtil.extractJsonU32(body, len: len, "\"id\"", klen: 4)
-        if DriverLspUtil.findSubstr(body, len: len, "\"initialize\"", plen: 12) != 0xFFFF_FFFF {
+        if DriverLsp.isMethod(body, len: len, "initialize", mLen: 10) {
             DriverLspUtil.sendIdReply(id: id, "{\"capabilities\":{\"textDocumentSync\":1,\"hoverProvider\":true,\"definitionProvider\":true,\"completionProvider\":{\"triggerCharacters\":[\".\",\":\"]},\"renameProvider\":true,\"codeLensProvider\":{\"resolveProvider\":false},\"documentFormattingProvider\":true,\"documentSymbolProvider\":true},\"serverInfo\":{\"name\":\"al lsp\",\"version\":\"1.3\"}}")
             return true
         }
-        if DriverLspUtil.findSubstr(body, len: len, "\"shutdown\"", plen: 10) != 0xFFFF_FFFF {
+        if DriverLsp.isMethod(body, len: len, "shutdown", mLen: 8) {
             DriverLspUtil.sendIdReply(id: id, "null")
             return true
         }
-        if DriverLspUtil.findSubstr(body, len: len, "\"exit\"", plen: 6) != 0xFFFF_FFFF {
+        if DriverLsp.isMethod(body, len: len, "exit", mLen: 4) {
             return false
         }
-        if DriverLspUtil.findSubstr(body, len: len, "didOpen", plen: 7) != 0xFFFF_FFFF
-            || DriverLspUtil.findSubstr(body, len: len, "didChange", plen: 9) != 0xFFFF_FFFF
+        if DriverLsp.isMethod(body, len: len, "textDocument/didOpen", mLen: 20)
+            || DriverLsp.isMethod(body, len: len, "textDocument/didChange", mLen: 22)
         {
             DriverLsp.handleDidOpenOrChange(body, len: len, &docBuf, &docLen, &uriBuf, &uriLen)
             return true

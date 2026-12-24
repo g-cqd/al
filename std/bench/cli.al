@@ -113,7 +113,7 @@ pub struct AlBenchCLI: Sendable {
             } else {
                 let cVal: Substring = cur.matchOption("--cluster", short: "", &hit)
                 if hit[0] != 0 {
-                    opts[2] = cVal == "e" ? 2 : 1
+                    opts[2] = (cVal == "e" || cVal == "E") ? 2 : 1
                 } else {
                     let _skip: Substring = cur.next()
                 }

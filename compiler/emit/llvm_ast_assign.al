@@ -164,12 +164,19 @@ pub struct LlvmAstAssign {
         v
     }
 
+    private static fun isSelfIdentAssign(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, lhs: u32, rhsN: u32) -> bool {
+        AstArena.nodeKind(ast, lhs) == AstKind.ident()
+            && AstArena.nodeKind(ast, rhsN) == AstKind.ident()
+            && AstArena.tokenHash(src, tokens[AstArena.nodeToken(ast, lhs) as usize]) == AstArena.tokenHash(src, tokens[AstArena.nodeToken(ast, rhsN) as usize])
+    }
+
     pub static fun lowerAssign(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
         let lhs: u32 = AstArena.nodeA(ast, node)
         let rhsN: u32 = AstArena.nodeB(ast, node)
         let ak: u32 = AstArena.nodeAux(ast, node)
         let v: LlvmVal = LlvmAstAssign.lowerAssignRhs(src, tokens, ast, extra, syms, lvars, lhs: lhs, rhsN: rhsN, ak: ak, &ir, &bst, &cpool)
         if ak == 47 {
+            if LlvmAstAssign.isSelfIdentAssign(src, tokens, ast, lhs: lhs, rhsN: rhsN) { return }
             LlvmRaii.disarmExpr(src, tokens, ast, exprNode: rhsN, &ir, &bst)
         }
         if AstArena.nodeKind(ast, lhs) == AstKind.unary() && AstArena.nodeAux(ast, lhs) == 54 {

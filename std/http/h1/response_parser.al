@@ -104,7 +104,7 @@ pub struct HTTP1ResponseParser: Sendable {
         }
         let bodyless: bool = (code >= 100 && code < 200) || code == 204 || code == 304
         let framing: u8 = HTTP1ResponseParser.selectResponseFraming(bodyless: bodyless, clCount: metadata[2], teCount: metadata[3])
-        let keepAlive: bool = version == HTTPVersion.http11 ? ((metadata[5] & 1) == 0) : ((metadata[5] & 2) != 0)
+        let keepAlive: bool = version == HTTPVersion.http11 ? ((metadata[5] & 1) == 0) : ((metadata[5] & 2) != 0 && (metadata[5] & 1) == 0)
         HTTP1ResponseHead(
             status: HTTPError.ok, version: version, httpStatus: code, headerCount: metadata[0] as u32,
             framing: framing, contentLength: bodyless ? 0 : metadata[4], keepAlive: keepAlive, consumed: metadata[6] as usize

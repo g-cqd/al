@@ -8,6 +8,7 @@ mod compiler.driver.al_docverify
 
 use compiler.driver.al_fs
 use compiler.driver.al_llvm_link
+use compiler.driver.al_paths
 use compiler.emit.doctest_extract
 use compiler.emit.md_doctest
 
@@ -145,22 +146,23 @@ pub struct DriverDocVerify {
         var wrapped = Span<u8>(heap: 262_144)
         var wpos = Span<usize>(stack: 1)
         let act: u32 = MdDocTest.wrapSnippetAsAl(code, &wrapped, &wpos)
-        let tmpPath: Str = "/tmp/__al_docverify_snip.al"
-        let okW: bool = DriverFS.writeFile(tmpPath, wrapped, byteCount: wpos[0])
+        var tmpBuf = Span<u8>(stack: 1024)
+        let _tn: usize = DriverPaths.makeUniqueTmpPath("al_docverify_", ".al", &tmpBuf)
+        let okW: bool = DriverFS.writeExclusivePrivate(tmpBuf.ptr, wrapped, byteCount: wpos[0])
         wrapped.deallocate()
         if !okW {
             return 2
         }
         let rc: i32 = kind == 2
-        ? DriverDocVerify.spawnAl(alBin, "check", "", tmpPath)
+        ? DriverDocVerify.spawnAl(alBin, "check", "", tmpBuf.ptr)
         : (kind == 3
-            ? DriverDocVerify.spawnAl(alBin, "verify", "", tmpPath)
+            ? DriverDocVerify.spawnAl(alBin, "verify", "", tmpBuf.ptr)
             : (act == 1
-                ? DriverDocVerify.spawnAl(alBin, "test", "", tmpPath)
+                ? DriverDocVerify.spawnAl(alBin, "test", "", tmpBuf.ptr)
                 : (act == 2
-                    ? DriverDocVerify.spawnAl(alBin, "run", "", tmpPath)
-                    : DriverDocVerify.spawnAl(alBin, "verify", "", tmpPath))))
-        let _u: i32 = unlink(tmpPath)
+                    ? DriverDocVerify.spawnAl(alBin, "run", "", tmpBuf.ptr)
+                    : DriverDocVerify.spawnAl(alBin, "verify", "", tmpBuf.ptr))))
+        let _u: i32 = unlink(tmpBuf.ptr)
         kind == 3 ? (rc != 0 ? 0 : 1) : rc
     }
 
@@ -483,15 +485,13 @@ pub struct DriverDocVerify {
         if mode == 0 || DriverFS.strLength(target) == 0 {
             return -1
         }
-        DriverDocVerify.runDocMode(t0: t0, unsafe { UnsafeRawBuffer.argvAt(argv, 0) }, mode: mode, target)
+        var selfBuf = Span<u8>(stack: 4096)
+        let selfBin: Str = DriverPaths.resolveExePath(&selfBuf) > 0 ? selfBuf.ptr : unsafe { UnsafeRawBuffer.argvAt(argv, 0) }
+        DriverDocVerify.runDocMode(t0: t0, selfBin, mode: mode, target)
     }
 }
 
 test "DriverDocVerify classifies file extensions and skipped directory names" {
-    expect(DriverDocVerify.fileKindOfPath("docs/book.md") == 1)
-    expect(DriverDocVerify.fileKindOfPath("dist/index.html") == 2)
-    expect(DriverDocVerify.fileKindOfPath("std/core/error.al") == 3)
-    expect(DriverDocVerify.fileKindOfPath("README.txt") == 0)
-    expect(DriverDocVerify.isSkippedDirName(".git") && DriverDocVerify.isSkippedDirName(".esperluette"))
-    expect(!DriverDocVerify.isSkippedDirName("book"))
+    expect(DriverDocVerify.fileKindOfPath("docs/book.md") == 1 && DriverDocVerify.fileKindOfPath("dist/index.html") == 2 && DriverDocVerify.fileKindOfPath("std/core/error.al") == 3 && DriverDocVerify.fileKindOfPath("README.txt") == 0)
+    expect(DriverDocVerify.isSkippedDirName(".git") && DriverDocVerify.isSkippedDirName(".esperluette") && !DriverDocVerify.isSkippedDirName("book"))
 }

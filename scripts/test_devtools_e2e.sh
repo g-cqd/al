@@ -694,7 +694,7 @@ if (cd "$PKG_DIR" && "$AL_BIN" pkg init demo_pkg_e2e >/dev/null 2>&1) \
     && printf '%s' "$out_aud" | grep -q "(set-logic QF_BV)" \
     && printf '%s' "$out_aud" | grep -q "\[strict-ct\]" \
     && out_tl="$(cd "$ROOT" && "$AL_BIN" test --timeout 5000 --check-leaks "$ROOT/std/tools/pkg.al" 2>&1)" \
-    && printf '%s' "$out_tl" | grep -q "0 unfreed arenas"; then
+    && printf '%s' "$out_tl" | grep -q "0 unfreed allocations"; then
     ok "19. al pkg (init/check/tree/sbom/build), coverage, obligations, audit --strict-ct --export-smt & test --check-leaks pass"
 else
     fail "19. al pkg / coverage / obligations / audit / leak-check failed"
@@ -789,7 +789,7 @@ pub fun fmaDemo(a: f64, b: f64, c: f64) -> f64 { Math.fma64(a, b, c) }
 AL
 if out_p26="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$ROOT/compiler/tests/t_inout_span_byref_fma.al" 2>&1)" \
     && printf '%s' "$out_p26" | grep -q "al test: 3/3" \
-    && printf '%s' "$out_p26" | grep -q "0 unfreed arenas" \
+    && printf '%s' "$out_p26" | grep -q "0 unfreed allocations" \
     && (cd "$ROOT" && "$AL_BIN" build --shared -O2 --auto "$TMP/p26_shared.al" -o "$TMP/libp26.$SH_EXT" >/dev/null 2>&1) \
     && [[ -f "$TMP/libp26.$SH_EXT" ]] \
     && out_cdll="$(python3 -c "import ctypes; lib=ctypes.CDLL('$TMP/libp26.$SH_EXT'); lib.addMul.argtypes=[ctypes.c_uint64,ctypes.c_uint64]; lib.addMul.restype=ctypes.c_uint64; print(lib.addMul(11,9))" 2>&1)" \
@@ -964,7 +964,7 @@ if [[ "$(uname -m)" == "arm64" || "$(uname -m)" == "aarch64" ]]; then
 fi
 if out_p29="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$SH41" 2>&1)" \
     && printf '%s' "$out_p29" | grep -q "al test: 2/2" \
-    && printf '%s' "$out_p29" | grep -q "0 unfreed arenas" \
+    && printf '%s' "$out_p29" | grep -q "0 unfreed allocations" \
     && [[ "$p29_arm_ok" -eq 1 ]]; then
     ok "28. (Span<T> struct fields --check-leaks + ARM64 NEON sdot/udot) passes"
 else
@@ -1100,7 +1100,7 @@ rc_p34_ref=0
 (cd "$ROOT" && "$AL_BIN" verify --auto "$ROOT/fixtures/verify/reject/150_reflect_bad_is_linear.al" >/dev/null 2>&1) || rc_p34_ref=$?
 if out_p34="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$SH46" 2>&1)" \
     && printf '%s' "$out_p34" | grep -q "al test: 1/1" \
-    && printf '%s' "$out_p34" | grep -q "0 unfreed arenas" \
+    && printf '%s' "$out_p34" | grep -q "0 unfreed allocations" \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH46" >/dev/null 2>&1) \
     && (cd "$ROOT" && "$AL_BIN" format -i "$TMP/sh46_fmt.al" >/dev/null 2>&1) \
     && grep -Fq '#"{"a":1,"b":2,"c":[3,4]}"#' "$TMP/sh46_fmt.al" \
@@ -1123,7 +1123,7 @@ rc_p36_ref=0
 (cd "$ROOT" && "$AL_BIN" verify --auto "$ROOT/fixtures/verify/reject/152_cross_module_reflect_bad_field.al" >/dev/null 2>&1) || rc_p36_ref=$?
 if out_p36="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$SH47" 2>&1)" \
     && printf '%s' "$out_p36" | grep -q "al test: 1/1" \
-    && printf '%s' "$out_p36" | grep -q "0 unfreed arenas" \
+    && printf '%s' "$out_p36" | grep -q "0 unfreed allocations" \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH47" >/dev/null 2>&1) \
     && [[ "$rc_p36_io" -ne 0 && "$rc_p36_ref" -ne 0 ]]; then
     ok "34. (cross-mod effects io.* & reflect.*, Shared<T>, capture closures, value-pos switch/do, any Protocol) passes"
@@ -1171,7 +1171,7 @@ run_test_37() {
 SH49="$ROOT/compiler/tests/t_subscripts_inline_closures_span_any.al"
 if out_p39="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$SH49" 2>&1)" \
     && printf '%s' "$out_p39" | grep -q "al test: 1/1" \
-    && printf '%s' "$out_p39" | grep -q "0 unfreed arenas" \
+    && printf '%s' "$out_p39" | grep -q "0 unfreed allocations" \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH49" >/dev/null 2>&1) \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$ROOT/std/core/range.al" >/dev/null 2>&1) \
     && (cd "$ROOT" && "$AL_BIN" doc --verify "$ROOT/std/core/range.al" >/dev/null 2>&1); then

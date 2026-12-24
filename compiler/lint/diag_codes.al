@@ -123,8 +123,40 @@ pub struct DiagCodes {
         cc
     }
 
-    /// Scans `toks` for the first `fun <name>` whose body exceeds cyclomatic complexity 12; returns packed `(off << 32) | len` or `0`.
-    pub static fun locateComplexFunSpan(_ toks: Span<u64>) -> u64
+    private static fun isSpecKeyword(_ src: Span<u8>, _ tok: u64) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let off: usize = tokenOffset(tok)
+        let len: usize = tokenLength(tok)
+        len == 4 && off +% 4 <= src.count
+            && src[off] == 's' && src[off +% 1] == 'p' && src[off +% 2] == 'e' && src[off +% 3] == 'c'
+    }
+
+    private static fun findFunBodyBrace(_ src: Span<u8>, _ toks: Span<u64>, from start: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var j: usize = start
+        var parenDepth: u32 = 0
+        var endOut = Span<usize>(stack: 1)
+        for j < toks.count limit 512 {
+            let tk: u8 = tokenKind(toks[j])
+            if tk == 0 { return toks.count }
+            if tk == 35 { parenDepth +%= 1 }
+            else if tk == 36 && parenDepth > 0 { parenDepth -%= 1 }
+            else if tk == 33 && parenDepth == 0 {
+                if j > 0 && DiagCodes.isSpecKeyword(src, toks[j -% 1]) {
+                    let _skipSpec: u32 = DiagCodes.scanFunBodyCc(toks, openIdx: j, &endOut)
+                    j = endOut[0]
+                    continue
+                }
+                return j
+            }
+            j +%= 1
+        }
+        toks.count
+    }
+
+    /// Scans `toks` for the first `fun <name>` (top-level or struct/enum/actor method) whose body exceeds
+    /// cyclomatic complexity 12; returns packed `(off << 32) | len` or `0`.
+    pub static fun locateComplexFunSpan(_ src: Span<u8>, _ toks: Span<u64>) -> u64
     spec { effects no_alloc, no_recursion } {
         var i: usize = 0
         var endOut = Span<usize>(stack: 1)
@@ -133,11 +165,9 @@ pub struct DiagCodes {
             if k == 0 { break }
             if k == 4 && i +% 1 < toks.count {
                 let nameTok: u64 = toks[i +% 1]
-                var j: usize = i +% 2
-                for j < toks.count && tokenKind(toks[j]) != 33 && tokenKind(toks[j]) != 0 limit 512 { j +%= 1 }
+                let j: usize = DiagCodes.findFunBodyBrace(src, toks, from: i +% 2)
                 if j < toks.count && tokenKind(toks[j]) == 33 {
-                    let cc: u32 = DiagCodes.scanFunBodyCc(toks, openIdx: j, &endOut)
-                    if cc > 12 {
+                    if DiagCodes.scanFunBodyCc(toks, openIdx: j, &endOut) > 12 {
                         return ((tokenOffset(nameTok) as u64) << 32) | ((tokenLength(nameTok) as u64) & 0xFFFF_FFFF)
                     }
                     i = endOut[0]

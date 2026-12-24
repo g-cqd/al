@@ -78,6 +78,22 @@ pub struct YAML: Sendable {
         e
     }
 
+    private static fun stepQuote(_ buf: Span<u8>, p: usize, limit: usize, inQ: inout Span<u8>) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires p < limit && limit <= buf.count && inQ.count >= 1
+        ensures result > p && result <= limit
+    } {
+        let c: u8 = buf[p]
+        if inQ[0] == 0 {
+            if c == '"' || c == '\'' { inQ[0] = c }
+            return p + 1
+        }
+        if inQ[0] == '"' && c == '\\' && p + 1 < limit { return p + 2 }
+        if c == inQ[0] { inQ[0] = 0 }
+        p + 1
+    }
+
     private static fun stripComment(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -85,20 +101,12 @@ pub struct YAML: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        var inQuote: u8 = 0
+        var inQ = Span<u8>(stack: 1)
         for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
-            let c: u8 = buf[p]
-            if inQuote == 0 {
-                if c == '#' && (p == start || buf[p - 1] == ' ' || buf[p - 1] == '\t') {
-                    return YAML.trimRight(buf, start: start, end: p)
-                }
-                if c == '"' || c == '\'' {
-                    inQuote = c
-                }
-            } else if c == inQuote {
-                inQuote = 0
+            if inQ[0] == 0 && buf[p] == '#' && (p == start || buf[p - 1] == ' ' || buf[p - 1] == '\t') {
+                return YAML.trimRight(buf, start: start, end: p)
             }
-            p += 1
+            p = YAML.stepQuote(buf, p: p, limit: limit, &inQ)
         }
         YAML.trimRight(buf, start: start, end: limit)
     }
@@ -110,18 +118,12 @@ pub struct YAML: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        var inQuote: u8 = 0
+        var inQ = Span<u8>(stack: 1)
         for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
-            let c: u8 = buf[p]
-            if inQuote == 0 && c == ':' && (p + 1 == limit || buf[p + 1] == ' ' || buf[p + 1] == '\t') {
+            if inQ[0] == 0 && buf[p] == ':' && (p + 1 == limit || buf[p + 1] == ' ' || buf[p + 1] == '\t') {
                 return p
             }
-            if inQuote == 0 && (c == '"' || c == '\'') {
-                inQuote = c
-            } else if c == inQuote {
-                inQuote = 0
-            }
-            p += 1
+            p = YAML.stepQuote(buf, p: p, limit: limit, &inQ)
         }
         limit
     }

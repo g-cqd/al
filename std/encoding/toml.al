@@ -146,24 +146,60 @@ pub struct TOML: Sendable {
         )
     }
 
+    private static fun stepQuote(_ buf: Span<u8>, p: usize, limit: usize, inQuote: inout Span<u8>) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires p < limit && limit <= buf.count && inQuote.count >= 1
+        ensures result > p && result <= limit
+    } {
+        let c: u8 = buf[p]
+        if inQuote[0] == 0 {
+            if c == '"' || c == '\'' { inQuote[0] = c }
+            return p + 1
+        }
+        if inQuote[0] == '"' && c == '\\' && p + 1 < limit { return p + 2 }
+        if c == inQuote[0] { inQuote[0] = 0 }
+        p + 1
+    }
+
+    private static fun isBadLineChar(c: u8, inQ: u8, atEnd: bool) -> bool
+    spec { effects no_alloc, no_recursion } {
+        (c < 32 && c != '\t' && c != '\r') || (inQ == '"' && c == '\\' && atEnd)
+    }
+
+    private static fun hasUnclosedQuoteOrControl(_ buf: Span<u8>, from start: usize, end limit: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
+    } {
+        var p: usize = start
+        var inQ = Span<u8>(stack: 1)
+        var depth: i32 = 0
+        for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
+            let c: u8 = buf[p]
+            if TOML.isBadLineChar(c: c, inQ: inQ[0], atEnd: p + 1 >= limit) { return true }
+            if inQ[0] == 0 {
+                depth = depth +% (c == '[' ? 1 : (c == ']' ? -1 : 0))
+                if depth < 0 { return true }
+            }
+            p = TOML.stepQuote(buf, p: p, limit: limit, &inQ)
+        }
+        inQ[0] != 0 || depth != 0
+    }
+
     private static fun parseKeyValue(_ buf: Span<u8>, start: usize, end: usize, nextLine: usize) -> TOMLEntry
     spec {
         effects no_alloc, no_recursion
         requires start < end && end <= buf.count && buf.count <= 1_000_000_000
     } {
+        if TOML.hasUnclosedQuoteOrControl(buf, from: start, end: end) {
+            return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine)
+        }
         var eq: usize = start
-        var inQuote: u8 = 0
+        var inQ = Span<u8>(stack: 1)
         for eq < end invariant eq >= start && eq <= end limit end - eq + 1 {
-            let c: u8 = buf[eq]
-            if inQuote == 0 && c == '=' {
-                break
-            }
-            if inQuote == 0 && (c == '"' || c == '\'') {
-                inQuote = c
-            } else if c == inQuote {
-                inQuote = 0
-            }
-            eq += 1
+            if inQ[0] == 0 && buf[eq] == '=' { break }
+            eq = TOML.stepQuote(buf, p: eq, limit: end, &inQ)
         }
         if eq >= end {
             return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine)

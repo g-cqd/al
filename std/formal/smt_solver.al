@@ -140,7 +140,11 @@ pub struct SmtSolver: Sendable {
         bs: inout Span<u32>,
         depth: u32
     ) {
-        if bs[3] != 0 || depth > 64 {
+        if bs[3] != 0 {
+            return
+        }
+        if depth > 64 {
+            bs[3] = 1
             return
         }
         let kind: u32 = SmtBlastOps.nodeKind(nodes, id)

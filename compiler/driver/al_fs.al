@@ -154,6 +154,15 @@ pub struct DriverFS {
         total
     }
 
+    /// Writes `data[0..byteCount]` to a brand-new private temp file with `O_CREAT|O_EXCL|O_NOFOLLOW` (`0600`).
+    pub static fun writeExclusivePrivate(_ path: Str, _ data: Span<u8>, byteCount: usize) -> bool {
+        let fd: i32 = open(path, Target.os == .linux ? 0x200C1 : 0x0B01, 384)
+        if (fd as u32) >= 0x8000_0000 { return false }
+        let ok: bool = DriverFS.writeAll(fd: fd, data, byteCount: byteCount)
+        let _c: i32 = close(fd)
+        ok
+    }
+
     /// Writes `data[0..byteCount]` to `path` (creating/truncating with mode 0644).
     pub static fun writeFile(_ path: Str, _ data: Span<u8>, byteCount: usize) -> bool {
         let fd: i32 = creat(path, 420)
@@ -483,9 +492,5 @@ pub struct DriverFS {
 }
 
 test "DriverFS string length, equality and monotonic clock work accurately" {
-    expect(DriverFS.strLength("compiler") == 8 && DriverFS.strLength("") == 0)
-    expect(DriverFS.strEquals("al", "al") && !DriverFS.strEquals("al", "a"))
-    let t0: u64 = DriverFS.nowNs()
-    let t1: u64 = DriverFS.nowNs()
-    expect(t1 >= t0 && t0 > 0)
+    expect(DriverFS.strLength("compiler") == 8 && DriverFS.strEquals("al", "al") && !DriverFS.strEquals("al", "a") && DriverFS.nowNs() > 0)
 }

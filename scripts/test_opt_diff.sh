@@ -362,8 +362,8 @@ out3="$("$TMP/obj_o3" 2>/dev/null || echo ERR3)"
 leak_out="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$TMP/obj_diff.al" 2>&1 || true)"
 if [ "$out0" != "ERR0" ] && [ "$out0" = "$out3" ] \
     && printf '%s' "$leak_out" | grep -q "al test: 1/1" \
-    && printf '%s' "$leak_out" | grep -q "0 unfreed arenas"; then
-    ok "5. Box<u64>, ObjectPool<u64> (ABA) & Shared<u64> match (-O0 == -O3 == 0x$out0, 0 unfreed arenas)"
+    && printf '%s' "$leak_out" | grep -q "0 unfreed allocations"; then
+    ok "5. Box<u64>, ObjectPool<u64> (ABA) & Shared<u64> match (-O0 == -O3 == 0x$out0, 0 unfreed allocations)"
 else
     fail "5. Box/ObjectPool/Shared DIVERGED or leaked (-O0=$out0 vs -O3=$out3, leak=$leak_out)"
 fi
