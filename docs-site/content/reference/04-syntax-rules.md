@@ -14,7 +14,7 @@ Every syntactic choice in `al` is designed to keep code **visually unambiguous t
 | Pillar | Syntax | Role | Examples |
 | --- | --- | --- | --- |
 | **1. Core Keywords** | Bare lowercase identifiers | Fundamental language semantics (control flow, types, ownership, policies) | `fun`, `struct`, `linear`, `local`, `actor`, `spec`, `throws`, `defer`, `proven mod` |
-| **2. Attributes (`@lowerCamelCase`)** | `@name` or `@name(args)` | Declarative metadata, macro synthesis, budgets, storage, and ABI tags attached to declarations | `@derive(Codable, Observable)`, `@field(N)`, `@ignored`, `@threadLocal`, `@propertyWrapper`, `@budget(maxTraps: 0)`, `@export("C")`, `@inline` |
+| **2. Attributes (`@lowerCamelCase`)** | `@name` or `@name(args)` | Declarative metadata, macro synthesis, budgets, storage, and ABI tags attached to declarations (12 canonical fail-closed attributes) | `@derive(Codable, Observable)`, `@field(N)`, `@ignored`, `@threadLocal`, `@propertyWrapper`, `@budget(maxTraps: 0)`, `@export("C")`, `@inline`, `@unroll` |
 | **3. Compile-Time Directives & Macros (`#name(...)`)** | `#name(...)` | Compile-time code expansion and zero-cost local & cross-module compile-time assertions | `#sq(x)`, `#makeScaleFn(scaleBy7, 7)`, `#assert(reflect.fieldCount(ObjectHandle) == 2)`, `#assert(reflect.fieldName(ObjectHandle, 0) == "index")`, `#assert(reflect.caseName(GateDecision, 0) == "allow")` |
 
 ### Binding 4-Tier Protocol vs. Opportunistic Inference vs. Macro Governance

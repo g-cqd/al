@@ -1,6 +1,19 @@
 # Changelog
 
-All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-062`).
+All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-063`).
+
+---
+
+## [0.51.0] — Inline ARMv8.4+ Hardware DIT, `@unroll`, `OutputRawSpan`/`OutputSpan<T>` & `al-bench v0.3.0` (`J-063`, `d7c409b0`, `b7260d6f`)
+
+- **Inline ARMv8.4+ Hardware `PSTATE.DIT` + Adjacent DIT Coalescing (`al_pure_capi_rt.al`, `al_pure_llvm_dit.al`):** emits direct inline `mrs`/`msr DIT` (`0xd503415f`) + `csdb` with `0` PLT `timingsafe_*` calls on Darwin ARM64 and coalesces adjacent DIT scopes.
+- **Compile-Time `@unroll` (`llvm_stmt_cf.al`, `llvm_ast_stmt.al`, `synth_core.al`):** adds `@unroll` as the 12th canonical fail-closed attribute for explicit compile-time loop unrolling on hot kernels.
+- **Swift-6.2-Idiomatic `OutputRawSpan` & `OutputSpan<T>` (`std/collections/output_span.al`):** safe cursor-tracked write-only initialization buffers with `0` upfront `_bzero`, strict `0..<count` `filled()` / `read(at:)` / `subscript` reads, and `wipeAndReset()` zeroizing only live written bytes — locked in `sh60` and DevTools E2E **`#49`**.
+- **`al-bench v0.3.0` (`b7260d6f`, `std/bench/{cmd_runner,process_watch,cli_format,cli_matrix,cli}.al`):**
+  - N-way multi-command benchmark matrix (`matrix`/`cmd` `--cmd "Name:cmd"`, `--md`/`--json`, `--ops`/`--bytes`).
+  - Non-root Apple Silicon hardware energy (`ri_energy_nj` mJ / mW / nJ/op), PMU instructions & IPC, and lifetime peak `phys_footprint` via `waitid(WNOWAIT)` + `proc_pid_rusage(RUSAGE_INFO_V6)`.
+  - P-core vs. E-core pinning (`--cluster P|E`, `--compare-clusters` via `taskpolicy -b`) and live app/daemon profiler (`al-bench watch --duration S --pid PID:Name`).
+- **Live Gate & Bootstrap (`d7c409b0`, `117.89s`):** Stage-2 fixed point `0980d94c...`, `seed/al_seed.c` `34dcdf98...`, `810/810` files `0` lint, `724/724` `al_tests`, **`49/49` DevTools E2E**, `208/208` formal soundness (`0` XFAIL), `63` journal entries.
 
 ---
 
