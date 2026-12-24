@@ -191,7 +191,7 @@ pub struct C11AstEmit {
         if C11AstEmit.seenExtern(src, tokens, fnTok, &cur) {
             return
         }
-        if (fnTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[fnTok as usize], 0x64697074696177, len: 7) {
+        if (fnTok as usize) < tokens.count && (AstArena.tokenIsWord(src, tokens[fnTok as usize], 0x64697074696177, len: 7) || AstArena.tokenIsWord(src, tokens[fnTok as usize], 0x766E65746567, len: 6)) {
             return
         }
         if (fnTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[fnTok as usize], 0x6E65706F, len: 4) {

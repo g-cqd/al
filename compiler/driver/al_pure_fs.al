@@ -12,6 +12,7 @@ native fun read(_ fd: i32, _ buf: Str, _ count: usize) -> i64
 native fun write(_ fd: i32, _ buf: Str, _ count: usize) -> i64
 native fun close(_ fd: i32) -> i32
 native fun clock_gettime(_ clockId: i32, _ tsPtr: Str) -> i32
+native fun getenv(_ name: Str) -> Str
 
 /// Pure-`al` POSIX file I/O and transitive module graph loader.
 pub struct PureFS {
@@ -268,6 +269,53 @@ pub struct PureFS {
         0
     }
 
+    private static fun tryOpenRelUnder(base: Str, _ mid: Str, _ tail: Span<u8>, tailLo: usize, tailHi: usize, dst: inout Span<u8>) -> usize {
+        var n: usize = PureFS.copyStr(base, &dst, at: 0)
+        n = n > 0 ? (n -% 1) : 0
+        if n > 0 && dst[n -% 1] == 47 {
+            n -%= 1
+        }
+        let mEnd: usize = PureFS.copyStr(mid, &dst, at: n)
+        let rStart: usize = mEnd > 0 ? (mEnd -% 1) : n
+        let p: usize = PureFS.copySliceBytes(tail, from: tailLo, to: tailHi, &dst, at: rStart)
+        let fd: i32 = open(dst.ptr, 0, 0)
+        if (fd as u32) < 0x8000_0000 {
+            let _c: i32 = close(fd)
+            return p +% 1
+        }
+        if p >= 3 && dst[p -% 3] == 46 && dst[p -% 2] == 97 && dst[p -% 1] == 108 && p +% 5 < dst.count {
+            let mLen: usize = PureFS.copyStr("/mod.al", &dst, at: p -% 3)
+            let fd2: i32 = open(dst.ptr, 0, 0)
+            if (fd2 as u32) < 0x8000_0000 {
+                let _c2: i32 = close(fd2)
+                return mLen
+            }
+        }
+        0
+    }
+
+    private static fun tryStdlibRoot(_ rawImp: Span<u8>, rawLen: usize, dst: inout Span<u8>) -> usize {
+        if rawLen < 7 || rawImp[0] != 115 || rawImp[1] != 116 || rawImp[2] != 100 || rawImp[3] != 47 {
+            return 0
+        }
+        let envStd: Str = getenv("AL_STD_DIR")
+        if (envStd as u64) != 0 {
+            let n1: usize = PureFS.tryOpenRelUnder(envStd, "/", rawImp, tailLo: 4, tailHi: rawLen, &dst)
+            if n1 > 0 {
+                return n1
+            }
+            let n2: usize = PureFS.tryOpenRelUnder(envStd, "/std/", rawImp, tailLo: 4, tailHi: rawLen, &dst)
+            if n2 > 0 {
+                return n2
+            }
+        }
+        let envHome: Str = getenv("HOME")
+        if (envHome as u64) != 0 {
+            return PureFS.tryOpenRelUnder(envHome, "/.local/share/al/std/", rawImp, tailLo: 4, tailHi: rawLen, &dst)
+        }
+        0
+    }
+
     private static fun copyImportLine(
         fileIdx: usize, _ buf: Span<u8>, start: usize, end: usize, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, pathCount: usize,
         dst: inout Span<u8>
@@ -284,13 +332,14 @@ pub struct PureFS {
         }
         var depBuf = Span<u8>(stack: 256)
         let depLen: usize = PureFS.tryPackageSrcOrDepPath(fileIdx: fileIdx, pathPool, pathOffs, dst, rawLen: p, &depBuf)
-        if depLen > 0 {
-            for k in 0..depLen {
+        let altLen: usize = depLen > 0 ? depLen : PureFS.tryStdlibRoot(dst, rawLen: p, &depBuf)
+        if altLen > 0 {
+            for k in 0..altLen {
                 if k < dst.count {
                     dst[k] = depBuf[k]
                 }
             }
-            return depLen
+            return altLen
         }
         if p >= 3 && dst[p -% 3] == 46 && dst[p -% 2] == 97 && dst[p -% 1] == 108 && p +% 5 < dst.count {
             dst[p -% 3] = 47

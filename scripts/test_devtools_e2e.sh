@@ -1368,6 +1368,36 @@ else
 fi
 }
 
+run_test_47() {
+    local TMP="$BASE_TMP/t_47"
+    local RES_FILE="$BASE_TMP/res_47.txt"
+    mkdir -p "$TMP"
+# 47. Phase 49 DX: out-of-tree --auto stdlib resolution via AL_STD_DIR (from outside repo CWD) + human-readable al lint rule names ([redundant_type_cast], [naming_convention])
+cat > "$TMP/ext_app.al" <<'AL'
+proven mod ext_app
+use al.std.core.protocols
+test "out-of-tree stdlib import works via AL_STD_DIR" {
+    let rw: FilePermissions = FilePermissions.read.union(.write)
+    expect(rw.count == 2 && rw.contains(.read))
+}
+AL
+cat > "$TMP/bad_cast.al" <<'AL'
+mod bad_cast
+pub fun bad_snake(_ x: u32) -> u64 {
+    let y: u64 = (x as u64) as u64
+    y
+}
+AL
+if out_ext="$(cd "$TMP" && AL_STD_DIR="$ROOT/std" "$AL_BIN" test --auto "$TMP/ext_app.al" 2>&1)" \
+    && printf '%s' "$out_ext" | grep -q "al-pure-tests: 1/1" \
+    && out_lint="$(cd "$TMP" && "$AL_BIN" lint "$TMP/bad_cast.al" 2>&1 || true)" \
+    && printf '%s' "$out_lint" | grep -q '\[naming_convention,redundant_type_cast\]'; then
+    ok "47. Phase 49 DX (out-of-tree AL_STD_DIR --auto stdlib resolution + human-readable al lint rule names) passes live!"
+else
+    fail "47. Phase 49 DX failed: ext=$out_ext lint=$out_lint"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -1452,7 +1482,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -1496,7 +1526,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 46); do
+for tid in $(seq 1 47); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -1514,4 +1544,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 46 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 47 ]]

@@ -151,8 +151,11 @@ pub struct PureCli {
                 let fi = order[idx] as usize
                 let pOff = pathOffs[fi] as usize
                 let ps: Span<u8> = pathPool[pOff..pathPool.count]
+                var ruleBuf = Span<u8>(stack: 192)
+                let _rn: usize = PureLintDir.formatLintMask(mask as u32, &ruleBuf)
                 PureFS.printStr("al-pure-lint: violation mask=")
                 PureFS.printU32(mask as u32)
+                PureFS.printStr(ruleBuf.ptr)
                 PureFS.printStr(" in ")
                 PureFS.printStr(ps.ptr)
                 PureFS.printStr("\n")

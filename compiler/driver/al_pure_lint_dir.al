@@ -413,6 +413,59 @@ pub struct PureLintDir {
         let fnMask: u64 = PureLintDir.auditAllFunsWithDirectives(src, tokens, maxFnLines: maxFnLines, maxComplexity: maxComplexity, checkTotal: checkTotal)
         (mask & (255 ^ 24)) | (fnMask & (255 ^ fileSup))
     }
+
+    private static fun pushRuleWord(_ name: Span<u8>, first: bool, out: inout Span<u8>, pos: usize) -> usize {
+        var p: usize = pos
+        if !first && p < out.count {
+            out[p] = 44
+            p +%= 1
+        }
+        for i in 0..name.count {
+            if p < out.count {
+                out[p] = name[i]
+                p +%= 1
+            }
+        }
+        p
+    }
+
+    private static fun ruleNameBytes(_ bit: u32) -> Span<u8> {
+        switch bit {
+            case 1 { b"file_length" }
+            case 2 { b"redundant_total" }
+            case 4 { b"parameter_count" }
+            case 8 { b"function_body_length" }
+            case 16 { b"cyclomatic_complexity" }
+            case 32 { b"naming_convention" }
+            case 64 { b"redundant_type_cast" }
+            default { b"redundant_protocol_derive" }
+        }
+    }
+
+    /// Formats a lint bitmask as NUL-terminated `" [rule1,rule2]"` into `out` for human-readable `al lint` diagnostics.
+    pub static fun formatLintMask(_ mask: u32, out: inout Span<u8>) -> usize {
+        if out.count < 4 {
+            return 0
+        }
+        out[0] = 32
+        out[1] = 91
+        var p: usize = 2
+        var first = true
+        for shift in 0..8 {
+            let bit: u32 = 1 << (shift as u32)
+            if (mask & bit) != 0 {
+                p = PureLintDir.pushRuleWord(PureLintDir.ruleNameBytes(bit), first: first, &out, pos: p)
+                first = false
+            }
+        }
+        if p +% 1 < out.count {
+            out[p] = 93
+            out[p +% 1] = 0
+            return p +% 1
+        }
+        out[out.count -% 1] = 0
+        p
+    }
 }
 
 test "PureLintDir accepts clean module and honors directive suppression" {
