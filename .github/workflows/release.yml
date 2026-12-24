@@ -1,0 +1,45 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release-macos:
+    name: Release (macOS ARM64)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install LLVM
+        run: brew install llvm
+      - name: Run canonical release build & verification
+        run: bash scripts/release.sh
+      - name: Upload macOS release tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: al-macos-arm64
+          path: |
+            dist/*.tar.gz
+            dist/*.sha256
+
+  release-linux:
+    name: Release (Linux x86-64)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install LLVM 18
+        run: sudo apt-get update && sudo apt-get install -y llvm-18 llvm-18-dev clang-18
+      - name: Bootstrap & package Linux tarball
+        run: bash scripts/release.sh --skip-gate
+      - name: Upload Linux release tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: al-linux-x86_64
+          path: |
+            dist/*.tar.gz
+            dist/*.sha256

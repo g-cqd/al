@@ -46,8 +46,12 @@ pub struct DriverBundle {
         args[0] = exe as u64
         args[1] = a1 as u64
         args[2] = a2 as u64
-        args[3] = a3 as u64
-        args[4] = 0
+        var n: usize = 3
+        if DriverFS.strLength(a3) > 0 {
+            args[n] = a3 as u64
+            n +%= 1
+        }
+        args[n] = 0
         DriverLlvmLink.spawnAndWait(exe, args)
     }
 
@@ -312,12 +316,58 @@ pub struct DriverBundle {
         0
     }
 
-    /// Handles `al new`, `al init`, `al clean`, `al bundle`, `al doctor`, and zero-file `al build|run|test|verify|check|lint`.
+    private static fun runRelease(t0: u64, argc: i32, _ argv: Str) -> i32 {
+        let argvPtr = argv as *u64
+        let selfBin = argvPtr[0] as Str
+        var pkgName = Span<u8>(stack: 128)
+        var pkgVer = Span<u8>(stack: 64)
+        var entry = Span<u8>(stack: 256)
+        guard DriverProject.readManifest(&pkgName, &pkgVer, &entry) else {
+            DriverFS.printStr("al release: no al.toml manifest found in cwd\n")
+            return 2
+        }
+        guard DriverBundle.runTool3(selfBin, "lint", entry.ptr, "") == 0 else { return 4 }
+        guard DriverBundle.runTool3(selfBin, "verify", "--auto", entry.ptr) == 0 else { return 4 }
+        guard DriverBundle.runTool3(selfBin, "test", "--auto", entry.ptr) == 0 else { return 4 }
+        var bArgs = Span<u64>(stack: 16)
+        bArgs[0] = selfBin as u64
+        bArgs[1] = "bundle" as u64
+        var o: usize = 2
+        var hasKind: bool = false
+        for i in 2..argc {
+            if o >= 13 { break }
+            let a = argvPtr[i as usize] as Str
+            if DriverBundle.parseBundleKind(a) > 0 { hasKind = true }
+            bArgs[o] = a as u64
+            o +%= 1
+        }
+        if !hasKind {
+            bArgs[o] = "--tarball" as u64
+            o +%= 1
+        }
+        bArgs[o] = 0
+        let rc: i32 = DriverLlvmLink.spawnAndWait(selfBin, bArgs)
+        if rc == 0 {
+            DriverFS.printStr("al release: ")
+            DriverFS.printStr(pkgName.ptr)
+            DriverFS.printStr(" v")
+            DriverFS.printStr(pkgVer.ptr)
+            DriverFS.printStr(" verified & packaged (")
+            DriverFS.printMs(DriverFS.nowNs() -% t0)
+            DriverFS.printStr(")\n")
+        }
+        rc
+    }
+
+    /// Handles `al new`, `al init`, `al clean`, `al bundle`, `al release`, `al doctor`, and zero-file `al build|run|test|verify|check|lint`.
     pub static fun tryStandalone(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
         let docRc: i32 = DriverDoctor.tryStandalone(cmd)
         if docRc >= 0 { return docRc }
         if DriverFS.strEquals(cmd, "bundle") {
             return DriverBundle.runBundle(t0: t0, argc: argc, argv)
+        }
+        if DriverFS.strEquals(cmd, "release") {
+            return DriverBundle.runRelease(t0: t0, argc: argc, argv)
         }
         DriverProject.tryStandalone(t0: t0, argc: argc, argv, cmd)
     }
