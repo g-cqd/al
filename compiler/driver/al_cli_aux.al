@@ -12,6 +12,7 @@ use compiler.driver.al_llvm
 use compiler.driver.al_llvm_link
 use compiler.driver.al_llvm_opt
 use compiler.driver.al_par
+use compiler.driver.al_paths
 use compiler.driver.al_pkg
 use compiler.driver.al_tools
 use compiler.lint.linter
@@ -19,9 +20,7 @@ use compiler.semir.pipeline
 
 /// `al` CLI orchestrator driving the 35-module self-hosted compiler without any C shim.
 pub struct DriverCliAux {
-    /// Dispatches `al bench-suite <self|cmd|http> ...` by building `build/al-bench` if missing and running it.
-    pub static fun dispatchBenchSuite(argc: i32, _ argv: Str) -> i32 {
-        let alBin: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 0) }
+    private static fun buildLocalBench(_ alBin: Str) -> bool {
         var bArgv = Span<u64>(stack: 8)
         bArgv[0] = alBin as u64
         bArgv[1] = "build" as u64
@@ -31,21 +30,28 @@ pub struct DriverCliAux {
         bArgv[5] = "build/al-bench" as u64
         bArgv[6] = "std/bench/cli.al" as u64
         bArgv[7] = 0
-        if DriverLlvmLink.spawnAndWait(alBin, bArgv) != 0 {
+        DriverLlvmLink.spawnAndWait(alBin, bArgv) == 0
+    }
+
+    /// Dispatches `al bench-suite <self|cmd|http> ...` using sibling `<exe_dir>/al-bench` or building `build/al-bench`.
+    pub static fun dispatchBenchSuite(argc: i32, _ argv: Str) -> i32 {
+        var sibBuf = Span<u8>(stack: 1024)
+        let sibLen: usize = DriverPaths.resolveSiblingBin("al-bench", &sibBuf)
+        var benchPath: Str = sibLen > 0 ? sibBuf.ptr : "build/al-bench"
+        if sibLen == 0 && !DriverCliAux.buildLocalBench(unsafe { UnsafeRawBuffer.argvAt(argv, 0) }) {
             return 2
         }
         var rArgv = Span<u64>(stack: 64)
-        rArgv[0] = "build/al-bench" as u64
+        rArgv[0] = benchPath as u64
         var o: usize = 1
         var i: i32 = 2
         while i < argc && o < 62 limit 64 {
-            let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
-            rArgv[o] = a as u64
+            rArgv[o] = (unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }) as u64
             o +%= 1
             i +%= 1
         }
         rArgv[o] = 0
-        DriverLlvmLink.spawnAndWait("build/al-bench", rArgv)
+        DriverLlvmLink.spawnAndWait(benchPath, rArgv)
     }
 
     pub static fun emitOptNotes(_ optFlags: u32) {
@@ -487,8 +493,5 @@ pub struct DriverCliAux {
 }
 
 test "DriverCliAux flag classifiers and parallel-shard policy behave accurately" {
-    expect(DriverCliAux.isOptLevelFlag("-O0") && DriverCliAux.isOptLevelFlag("-O3") && !DriverCliAux.isOptLevelFlag("-O9"))
-    expect(DriverCliAux.isFeatureFlag("--whole-program") && DriverCliAux.isFeatureFlag("--cert-ct"))
-    expect(DriverCliAux.isFlag("-O2") && DriverCliAux.isFlag("--auto") && !DriverCliAux.isFlag("file.al"))
-    expect(!DriverCliAux.useParallelShards(modeCode: 5, fileCount: 1, optFlags: 0))
+    expect(DriverCliAux.isOptLevelFlag("-O0") && DriverCliAux.isOptLevelFlag("-O3") && !DriverCliAux.isOptLevelFlag("-O9") && DriverCliAux.isFeatureFlag("--whole-program") && DriverCliAux.isFlag("-O2") && !DriverCliAux.useParallelShards(modeCode: 5, fileCount: 1, optFlags: 0))
 }

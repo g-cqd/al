@@ -5,6 +5,7 @@
 mod compiler.driver.al_fs
 
 use compiler.driver.al1_driver
+use compiler.driver.al_paths
 
 native fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
 native fun creat(_ path: Str, _ mode: i32) -> i32
@@ -298,20 +299,12 @@ pub struct DriverFS {
         if rawLen < 7 || rawImp[0] != 115 || rawImp[1] != 116 || rawImp[2] != 100 || rawImp[3] != 47 {
             return 0
         }
-        let envStd: Str = getenv("AL_STD_DIR")
-        if (envStd as u64) != 0 {
-            let n1: usize = DriverFS.tryOpenRelUnder(envStd, "/", rawImp, tailLo: 4, tailHi: rawLen, &dst)
-            if n1 > 0 {
-                return n1
+        var stdDir = Span<u8>(stack: 1024)
+        if DriverPaths.resolveStdDir(&stdDir) > 0 {
+            let n0: usize = DriverFS.tryOpenRelUnder(stdDir.ptr, "/", rawImp, tailLo: 4, tailHi: rawLen, &dst)
+            if n0 > 0 {
+                return n0
             }
-            let n2: usize = DriverFS.tryOpenRelUnder(envStd, "/std/", rawImp, tailLo: 4, tailHi: rawLen, &dst)
-            if n2 > 0 {
-                return n2
-            }
-        }
-        let envHome: Str = getenv("HOME")
-        if (envHome as u64) != 0 {
-            return DriverFS.tryOpenRelUnder(envHome, "/.local/share/al/std/", rawImp, tailLo: 4, tailHi: rawLen, &dst)
         }
         0
     }
