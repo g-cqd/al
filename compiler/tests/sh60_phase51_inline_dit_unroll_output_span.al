@@ -23,6 +23,36 @@ pub struct Phase51Perf {
         acc
     }
 
+    /// Helper called inside `@unroll` >200 times to guard against `cpool` >1024-word saturation.
+    @inline(always)
+    pub static fun mixStep(_ a: u64, _ b: u64, _ k: u64) -> u64
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        (a +% b) ^ k
+    }
+
+    /// Emits >240 direct calls inside a single `@unroll` loop (>1,600 `cpool` words) to verify 16K `cpool` headroom.
+    pub static fun heavyUnrolledCalls(_ seed: u64) -> u64
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        var acc: u64 = seed
+        @unroll
+        for r in 0..30 {
+            let rv = r as u64
+            acc = Phase51Perf.mixStep(acc, rv, 0x11)
+            acc = Phase51Perf.mixStep(acc, rv +% 1, 0x22)
+            acc = Phase51Perf.mixStep(acc, rv +% 2, 0x33)
+            acc = Phase51Perf.mixStep(acc, rv +% 3, 0x44)
+            acc = Phase51Perf.mixStep(acc, rv +% 4, 0x55)
+            acc = Phase51Perf.mixStep(acc, rv +% 5, 0x66)
+            acc = Phase51Perf.mixStep(acc, rv +% 6, 0x77)
+            acc = Phase51Perf.mixStep(acc, rv +% 7, 0x88)
+        }
+        acc
+    }
+
     /// Exercises sequential `constant_time` scopes inside one caller (coalesced by `PureLlvmDit`).
     pub static fun sequentialCt(_ key: Span<u8>, _ nonce: Span<u8>, _ pt: Span<u8>, ct: inout Span<u8>, tag: inout Span<u8>)
     spec {
@@ -39,6 +69,20 @@ suite "Phase 51 — Inline ARMv8.4+ DIT, @unroll & Swift-6.2 OutputRawSpan / Out
         expect(Phase51Perf.unrolledHorner(0) == 1636)
         expect(Phase51Perf.unrolledHorner(1) == 8197)
         expect(Phase51Perf.unrolledHorner(7) == 47_563)
+        // Cross-check heavy >240-call @unroll loop against non-unrolled scalar loop
+        var refAcc: u64 = 42
+        for r in 0..30 {
+            let rv = r as u64
+            refAcc = Phase51Perf.mixStep(refAcc, rv, 0x11)
+            refAcc = Phase51Perf.mixStep(refAcc, rv +% 1, 0x22)
+            refAcc = Phase51Perf.mixStep(refAcc, rv +% 2, 0x33)
+            refAcc = Phase51Perf.mixStep(refAcc, rv +% 3, 0x44)
+            refAcc = Phase51Perf.mixStep(refAcc, rv +% 4, 0x55)
+            refAcc = Phase51Perf.mixStep(refAcc, rv +% 5, 0x66)
+            refAcc = Phase51Perf.mixStep(refAcc, rv +% 6, 0x77)
+            refAcc = Phase51Perf.mixStep(refAcc, rv +% 7, 0x88)
+        }
+        expect(Phase51Perf.heavyUnrolledCalls(42) == refAcc)
 
         var raw = OutputRawSpan(stack: 512)
         expect(raw.capacity == 512 && raw.isEmpty && raw.read(at: 0) == nil)

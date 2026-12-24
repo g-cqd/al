@@ -219,7 +219,7 @@ pub struct PureLlvm {
         }
         var vregs = Span<u64>.allocate(count: 8192)
         var bbs = Span<u64>.allocate(count: 2048)
-        var cpool = Span<u32>.allocate(count: 2048)
+        var cpool = Span<u32>.allocate(count: 16_384)
         var phis = Span<u64>.allocate(count: 1024)
         for idx in fStart..fEnd {
             let fi = order[idx] as usize

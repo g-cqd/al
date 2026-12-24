@@ -393,6 +393,8 @@ pub struct LlvmBuilder {
                 }
             }
             bst[6] = (off +% need) as u32
+        } else if bst.count >= 32 {
+            bst[31] +%= 1
         }
         let isVoid: bool = LlvmTy.isEquals(returnType, LlvmTy.voidType())
         let r: u32 = isVoid ? 0 : LlvmBuilderCore.nextVirtualRegister(&bst)

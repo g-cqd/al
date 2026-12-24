@@ -217,7 +217,7 @@ pub struct LlvmAstLower {
         var ir = Span<u64>(heap: 16_384)
         var bst = Span<u32>(stack: 256)
         var lvars = Span<u64>(stack: 256)
-        var cpool = Span<u32>(stack: 1024)
+        var cpool = Span<u32>(heap: 16_384)
         bst[25] = symbolCount
         bst[23] = moduleRoot
         bst[79] = cur.count >= 11 ? cur[10] : 0
