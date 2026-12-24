@@ -28,7 +28,25 @@ for arg in "$@"; do
     esac
 done
 
-VERSION="$(awk -F'"' '/^version *=/{print $2; exit}' al.toml)"
+if [[ -z "$OUT_DIR" || "$OUT_DIR" == "/" || "$OUT_DIR" == -* ]]; then
+    echo "release.sh: unsafe --out directory '$OUT_DIR'" >&2
+    exit 1
+fi
+
+VERSION="$(awk '
+    /^\[package\]/ { in_pkg = 1; next }
+    /^\[/ { in_pkg = 0 }
+    in_pkg && /^version *=/ {
+        gsub(/^[^"]*"|".*$/, "")
+        print
+        exit
+    }
+' al.toml)"
+if [[ -z "$VERSION" ]]; then
+    echo "release.sh: failed to parse [package].version from al.toml" >&2
+    exit 1
+fi
+
 OS_NAME="$(uname -s | tr '[:upper:]' '[:lower:]')"
 ARCH_NAME="$(uname -m)"
 STAGE_NAME="al-${VERSION}-${OS_NAME}-${ARCH_NAME}"
@@ -45,17 +63,22 @@ echo "=== [2/4] Building al-bench & running al doctor ==="
 ./build/al doctor
 
 echo "=== [3/4] Staging relocatable release prefix ($STAGE_NAME) ==="
-mkdir -p "$OUT_DIR"
-rm -rf "${OUT_DIR:?}/${STAGE_NAME:?}" "${OUT_DIR:?}/${STAGE_NAME:?}.tar.gz"
-mkdir -p "$OUT_DIR/$STAGE_NAME/bin" "$OUT_DIR/$STAGE_NAME/share/al"
-cp build/al "$OUT_DIR/$STAGE_NAME/bin/al"
-cp build/al-bench "$OUT_DIR/$STAGE_NAME/bin/al-bench"
-chmod 755 "$OUT_DIR/$STAGE_NAME/bin/al" "$OUT_DIR/$STAGE_NAME/bin/al-bench"
-cp -R std "$OUT_DIR/$STAGE_NAME/share/al/std"
-cp LICENSE README.md CHANGELOG.md install.sh "$OUT_DIR/$STAGE_NAME/"
+mkdir -p -- "$OUT_DIR"
+rm -rf -- "${OUT_DIR:?}/${STAGE_NAME:?}" "${OUT_DIR:?}/${STAGE_NAME:?}.tar.gz"
+mkdir -p -- "$OUT_DIR/$STAGE_NAME/bin" "$OUT_DIR/$STAGE_NAME/share/al"
+cp -- build/al "$OUT_DIR/$STAGE_NAME/bin/al"
+cp -- build/al-bench "$OUT_DIR/$STAGE_NAME/bin/al-bench"
+chmod 755 -- "$OUT_DIR/$STAGE_NAME/bin/al" "$OUT_DIR/$STAGE_NAME/bin/al-bench"
+cp -R -- std "$OUT_DIR/$STAGE_NAME/share/al/std"
+cp -- LICENSE README.md CHANGELOG.md install.sh "$OUT_DIR/$STAGE_NAME/"
 
 echo "=== [4/4] Archiving & computing SHA-256 ==="
-tar -czf "$OUT_DIR/${STAGE_NAME}.tar.gz" -C "$OUT_DIR" "$STAGE_NAME"
-(cd "$OUT_DIR" && shasum -a 256 "${STAGE_NAME}.tar.gz" > "${STAGE_NAME}.sha256")
+tar -czf "$OUT_DIR/${STAGE_NAME}.tar.gz" -C "$OUT_DIR" -- "$STAGE_NAME"
+rm -rf -- "${OUT_DIR:?}/${STAGE_NAME:?}"
+if command -v sha256sum >/dev/null 2>&1; then
+    (cd "$OUT_DIR" && sha256sum "${STAGE_NAME}.tar.gz" > "${STAGE_NAME}.sha256")
+else
+    (cd "$OUT_DIR" && shasum -a 256 "${STAGE_NAME}.tar.gz" > "${STAGE_NAME}.sha256")
+fi
 cat "$OUT_DIR/${STAGE_NAME}.sha256"
 echo "Release artifact ready: $OUT_DIR/${STAGE_NAME}.tar.gz"

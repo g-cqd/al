@@ -28,17 +28,27 @@ for arg in "$@"; do
     esac
 done
 
+if [[ -z "$PREFIX" || "$PREFIX" == "/" || "$PREFIX" == -* ]]; then
+    echo "install.sh: unsafe PREFIX '$PREFIX'" >&2
+    exit 1
+fi
+
 if [[ "$UNINSTALL" -eq 1 ]]; then
-    rm -f "$PREFIX/bin/al" "$PREFIX/bin/al-bench"
-    rm -rf "$PREFIX/share/al"
+    rm -f -- "$PREFIX/bin/al" "$PREFIX/bin/al-bench"
+    rm -rf -- "$PREFIX/share/al"
     echo "al uninstalled from $PREFIX"
     exit 0
+fi
+
+if [[ "$REF" == -* || "$REPO_URL" == -* ]]; then
+    echo "install.sh: unsafe AL_REF or AL_REPO_URL" >&2
+    exit 1
 fi
 
 TMP_CLONE=""
 cleanup() {
     if [[ -n "$TMP_CLONE" && -d "$TMP_CLONE" ]]; then
-        rm -rf "$TMP_CLONE"
+        rm -rf -- "$TMP_CLONE"
     fi
 }
 trap cleanup EXIT
@@ -51,9 +61,9 @@ fi
 if [[ -n "$SCRIPT_DIR" && -f "$SCRIPT_DIR/seed/bootstrap.sh" && -d "$SCRIPT_DIR/std" ]]; then
     SRC_ROOT="$SCRIPT_DIR"
 else
-    TMP_CLONE="$(mktemp -d /tmp/al-install.XXXXXX)"
+    TMP_CLONE="$(mktemp -d "${TMPDIR:-/tmp}/al-install.XXXXXX")"
     echo "=== Cloning al ($REF) ==="
-    git clone --depth 1 --branch "$REF" "$REPO_URL" "$TMP_CLONE/al"
+    git clone --depth 1 --branch "$REF" -- "$REPO_URL" "$TMP_CLONE/al"
     SRC_ROOT="$TMP_CLONE/al"
 fi
 
@@ -63,14 +73,17 @@ bash "$SRC_ROOT/seed/bootstrap.sh" "$SRC_ROOT/build/al"
 echo "=== Building al-bench ==="
 (cd "$SRC_ROOT" && ./build/al build -O3 --auto std/bench/cli.al -o build/al-bench)
 
-echo "=== Installing into $PREFIX ==="
-mkdir -p "$PREFIX/bin" "$PREFIX/share/al"
-rm -f "$PREFIX/bin/al" "$PREFIX/bin/al-bench"
-cp "$SRC_ROOT/build/al" "$PREFIX/bin/al"
-cp "$SRC_ROOT/build/al-bench" "$PREFIX/bin/al-bench"
-chmod 755 "$PREFIX/bin/al" "$PREFIX/bin/al-bench"
-rm -rf "$PREFIX/share/al/std"
-cp -R "$SRC_ROOT/std" "$PREFIX/share/al/std"
+echo "=== Installing atomically into $PREFIX ==="
+mkdir -p -- "$PREFIX/bin" "$PREFIX/share/al"
+cp -- "$SRC_ROOT/build/al" "$PREFIX/bin/.al.tmp.$$"
+cp -- "$SRC_ROOT/build/al-bench" "$PREFIX/bin/.al-bench.tmp.$$"
+chmod 755 -- "$PREFIX/bin/.al.tmp.$$" "$PREFIX/bin/.al-bench.tmp.$$"
+mv -f -- "$PREFIX/bin/.al.tmp.$$" "$PREFIX/bin/al"
+mv -f -- "$PREFIX/bin/.al-bench.tmp.$$" "$PREFIX/bin/al-bench"
+rm -rf -- "$PREFIX/share/al/.std.tmp.$$"
+cp -R -- "$SRC_ROOT/std" "$PREFIX/share/al/.std.tmp.$$"
+rm -rf -- "$PREFIX/share/al/std"
+mv -f -- "$PREFIX/share/al/.std.tmp.$$" "$PREFIX/share/al/std"
 
 echo "=== Verifying installation (al doctor) ==="
 "$PREFIX/bin/al" doctor

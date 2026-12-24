@@ -24,28 +24,69 @@ pub struct DriverPaths {
         n
     }
 
-    private static fun resolveRawExePath(outBuf: inout Span<u8>) -> usize {
-        let rtldDefault: u64 = 0xFFFF_FFFF_FFFF_FFFE
+    /// Returns the OS-appropriate `RTLD_DEFAULT` handle (`0` on Linux, `-2` on Darwin).
+    pub static fun rtldDefault() -> Str {
+        let v: u64 = Target.os == .linux ? 0 : 0xFFFF_FFFF_FFFF_FFFE
+        v as Str
+    }
+
+    /// Returns the host process `char **environ` pointer (or `0` if unavailable) so `posix_spawn` inherits env vars.
+    pub static fun resolveProcessEnviron() -> Str {
+        let rtld: Str = DriverPaths.rtldDefault()
         if Target.os == .linux {
-            let rlFn: Str = dlsym(rtldDefault as Str, "readlink")
-            if (rlFn as u64) == 0 {
-                return 0
-            }
-            let rl: u64 = unsafe { UnsafeRawBuffer.call3(rlFn, "/proc/self/exe" as u64, outBuf.rawPtr as u64, 1023) }
-            if rl > 0 && rl < 1023 {
+            let envSym: Str = dlsym(rtld, "environ")
+            guard (envSym as u64) != 0 else { return 0 as Str }
+            let envPtr = envSym as *u64
+            return envPtr[0] as Str
+        }
+        let getEnvFn: Str = dlsym(rtld, "_NSGetEnviron")
+        guard (getEnvFn as u64) != 0 else { return 0 as Str }
+        let envPtrAddr: u64 = unsafe { UnsafeRawBuffer.call0(getEnvFn) }
+        guard envPtrAddr != 0 else { return 0 as Str }
+        let envPtr = envPtrAddr as *u64
+        envPtr[0] as Str
+    }
+
+    private static fun resolveRawExePath(outBuf: inout Span<u8>) -> usize {
+        let rtld: Str = DriverPaths.rtldDefault()
+        let maxLen: usize = outBuf.count > 1 ? (outBuf.count -% 1) : 0
+        guard maxLen >= 64 else { return 0 }
+        if Target.os == .linux {
+            let rlFn: Str = dlsym(rtld, "readlink")
+            guard (rlFn as u64) != 0 else { return 0 }
+            let rl: u64 = unsafe { UnsafeRawBuffer.call3(rlFn, "/proc/self/exe" as u64, outBuf.rawPtr as u64, maxLen as u64) }
+            if rl > 0 && rl <= (maxLen as u64) {
                 outBuf[rl as usize] = 0
                 return rl as usize
             }
             return 0
         }
-        let fnPtr: Str = dlsym(rtldDefault as Str, "_NSGetExecutablePath")
-        if (fnPtr as u64) == 0 {
-            return 0
-        }
+        let fnPtr: Str = dlsym(rtld, "_NSGetExecutablePath")
+        guard (fnPtr as u64) != 0 else { return 0 }
         var szBuf = Span<u32>(stack: 2)
-        szBuf[0] = 1023
+        szBuf[0] = maxLen as u32
         let rc: u64 = unsafe { UnsafeRawBuffer.call2(fnPtr, outBuf.rawPtr as u64, szBuf.rawPtr as u64) }
         rc == 0 ? DriverPaths.strLength(outBuf.ptr) : 0
+    }
+
+    /// Writes the canonical executable path of the running `al` binary into `outPath` (`>= 4096` bytes recommended).
+    /// Returns byte length (excluding NUL), or `0` if unavailable.
+    pub static fun resolveExePath(outPath: inout Span<u8>) -> usize {
+        guard outPath.count >= 64 else { return 0 }
+        var rawBuf = Span<u8>(stack: 4096)
+        guard DriverPaths.resolveRawExePath(&rawBuf) > 0 else { return 0 }
+        var realBuf = Span<u8>(stack: 4096)
+        let rpFn: Str = dlsym(DriverPaths.rtldDefault(), "realpath")
+        let rp: u64 = (rpFn as u64) != 0 ? unsafe { UnsafeRawBuffer.call2(rpFn, rawBuf.rawPtr as u64, realBuf.rawPtr as u64) } : 0
+        let srcPtr: Str = rp != 0 ? realBuf.ptr : rawBuf.ptr
+        let sp = srcPtr as *u8
+        let n: usize = DriverPaths.strLength(srcPtr)
+        guard n > 0 && n < outPath.count else { return 0 }
+        for i in 0..n {
+            outPath[i] = sp[i]
+        }
+        outPath[n] = 0
+        n
     }
 
     private static fun copyDirSlice(_ srcPtr: Str, outDir: inout Span<u8>) -> usize {
@@ -71,18 +112,10 @@ pub struct DriverPaths {
     /// Writes the canonical directory containing the running `al` executable into `outDir`.
     /// Returns byte length (excluding NUL), or `0` if unavailable.
     pub static fun resolveExeDir(outDir: inout Span<u8>) -> usize {
-        if outDir.count < 64 {
-            return 0
-        }
-        var rawBuf = Span<u8>(stack: 1024)
-        if DriverPaths.resolveRawExePath(&rawBuf) == 0 {
-            return 0
-        }
-        var realBuf = Span<u8>(stack: 1024)
-        let rtldDefault: u64 = 0xFFFF_FFFF_FFFF_FFFE
-        let rpFn: Str = dlsym(rtldDefault as Str, "realpath")
-        let rp: u64 = (rpFn as u64) != 0 ? unsafe { UnsafeRawBuffer.call2(rpFn, rawBuf.rawPtr as u64, realBuf.rawPtr as u64) } : 0
-        DriverPaths.copyDirSlice(rp != 0 ? realBuf.ptr : rawBuf.ptr, &outDir)
+        guard outDir.count >= 64 else { return 0 }
+        var exePath = Span<u8>(stack: 4096)
+        guard DriverPaths.resolveExePath(&exePath) > 0 else { return 0 }
+        DriverPaths.copyDirSlice(exePath.ptr, &outDir)
     }
 
     private static fun pathExists(_ path: Str) -> bool {

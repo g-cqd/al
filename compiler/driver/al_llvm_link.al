@@ -11,6 +11,7 @@ mod compiler.driver.al_llvm_link
 use compiler.driver.al_capi_ops
 use compiler.driver.al_capi_rt
 use compiler.driver.al_fs
+use compiler.driver.al_paths
 
 native fun dlopen(_ path: Str, _ mode: i32) -> Str
 native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
@@ -20,14 +21,16 @@ native fun unlink(_ path: Str) -> i32
 
 /// `al` zero-text LLVM 23 backend: direct `LLVMBuild*`, ORC LLJIT, `.o` codegen & `ld_prime`.
 pub struct DriverLlvmLink {
-    /// Spawns `path` with `argv` and waits for exit, returning its exit code (or `-1` on spawn error).
+    /// Spawns `path` with `argv` inheriting the host process environment, returning its exit code (or `-1` on spawn error).
     pub static fun spawnAndWait(_ path: Str, _ argv: Span<u64>) -> i32 {
         var emptyEnv = Span<u64>(stack: 2)
         emptyEnv[0] = 0
+        let hostEnv: Str = DriverPaths.resolveProcessEnviron()
+        let envp: Str = (hostEnv as u64) != 0 ? hostEnv : emptyEnv.ptr
         var pidBuf = Span<u32>(stack: 2)
         var statusBuf = Span<u32>(stack: 2)
         let nullPtr: Str = 0
-        if posix_spawn(pidBuf.ptr, path, nullPtr, nullPtr, argv.ptr, emptyEnv.ptr) != 0 {
+        if posix_spawn(pidBuf.ptr, path, nullPtr, nullPtr, argv.ptr, envp) != 0 {
             return -1
         }
         let _wp: i32 = waitpid(pidBuf[0] as i32, statusBuf.ptr, 0)

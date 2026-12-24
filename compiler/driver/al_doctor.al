@@ -100,8 +100,16 @@ pub struct DriverDoctor {
     }
 
     /// Handles `al doctor`, `al --version`, and `al -V` standalone commands.
-    pub static fun tryStandalone(_ cmd: Str) -> i32 {
+    pub static fun tryStandalone(argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
         if DriverFS.strEquals(cmd, "doctor") {
+            let argvPtr = argv as *u64
+            for i in 2..argc {
+                let a = argvPtr[i as usize] as Str
+                if DriverFS.strEquals(a, "--help") || DriverFS.strEquals(a, "-h") {
+                    DriverFS.printStr("usage: al doctor  (checks exe-dir, stdlib, libLLVM, linker, SDK & al-bench)\n")
+                    return 0
+                }
+            }
             return DriverDoctor.runDoctor()
         }
         if DriverFS.strEquals(cmd, "--version") || DriverFS.strEquals(cmd, "-V") || DriverFS.strEquals(cmd, "version") {

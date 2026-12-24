@@ -270,20 +270,7 @@ pub struct DriverFS {
         0
     }
 
-    private static fun tryOpenRelUnder(base: Str, _ mid: Str, _ tail: Span<u8>, tailLo: usize, tailHi: usize, dst: inout Span<u8>) -> usize {
-        var n: usize = DriverFS.copyStr(base, &dst, at: 0)
-        n = n > 0 ? (n -% 1) : 0
-        if n > 0 && dst[n -% 1] == 47 {
-            n -%= 1
-        }
-        let mEnd: usize = DriverFS.copyStr(mid, &dst, at: n)
-        let rStart: usize = mEnd > 0 ? (mEnd -% 1) : n
-        let p: usize = DriverFS.copySliceBytes(tail, from: tailLo, to: tailHi, &dst, at: rStart)
-        let fd: i32 = open(dst.ptr, 0, 0)
-        if (fd as u32) < 0x8000_0000 {
-            let _c: i32 = close(fd)
-            return p +% 1
-        }
+    private static fun tryOpenModAl(p: usize, dst: inout Span<u8>) -> usize {
         if p >= 3 && dst[p -% 3] == 46 && dst[p -% 2] == 97 && dst[p -% 1] == 108 && p +% 5 < dst.count {
             let mLen: usize = DriverFS.copyStr("/mod.al", &dst, at: p -% 3)
             let fd2: i32 = open(dst.ptr, 0, 0)
@@ -293,6 +280,26 @@ pub struct DriverFS {
             }
         }
         0
+    }
+
+    private static fun tryOpenRelUnder(base: Str, _ mid: Str, _ tail: Span<u8>, tailLo: usize, tailHi: usize, dst: inout Span<u8>) -> usize {
+        var n: usize = DriverFS.copyStr(base, &dst, at: 0)
+        n = n > 0 ? (n -% 1) : 0
+        if n > 0 && dst[n -% 1] == 47 {
+            n -%= 1
+        }
+        let mEnd: usize = DriverFS.copyStr(mid, &dst, at: n)
+        let rStart: usize = mEnd > 0 ? (mEnd -% 1) : n
+        let p: usize = DriverFS.copySliceBytes(tail, from: tailLo, to: tailHi, &dst, at: rStart)
+        if p < dst.count {
+            dst[p] = 0
+        }
+        let fd: i32 = open(dst.ptr, 0, 0)
+        if (fd as u32) < 0x8000_0000 {
+            let _c: i32 = close(fd)
+            return p +% 1
+        }
+        DriverFS.tryOpenModAl(p: p, &dst)
     }
 
     private static fun tryStdlibRoot(_ rawImp: Span<u8>, rawLen: usize, dst: inout Span<u8>) -> usize {
@@ -323,7 +330,7 @@ pub struct DriverFS {
             let _c: i32 = close(fd)
             return p +% 1
         }
-        var depBuf = Span<u8>(stack: 256)
+        var depBuf = Span<u8>(stack: 1024)
         let depLen: usize = DriverFS.tryPackageSrcOrDepPath(fileIdx: fileIdx, pathPool, pathOffs, dst, rawLen: p, &depBuf)
         let altLen: usize = depLen > 0 ? depLen : DriverFS.tryStdlibRoot(dst, rawLen: p, &depBuf)
         if altLen > 0 {

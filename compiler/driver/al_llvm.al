@@ -20,6 +20,7 @@ use compiler.driver.al_paths
 
 native fun dlopen(_ path: Str, _ mode: i32) -> Str
 native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
+native fun dlclose(_ handle: Str) -> i32
 native fun getenv(_ name: Str) -> Str
 native fun posix_spawn(_ pidOut: Str, _ path: Str, _ fileActs: Str, _ attrp: Str, _ argv: Str, _ envp: Str) -> i32
 native fun waitpid(_ pid: i32, _ statusOut: Str, _ options: i32) -> i32
@@ -27,45 +28,54 @@ native fun unlink(_ path: Str) -> i32
 
 /// `al` zero-text LLVM 23 backend: direct `LLVMBuild*`, ORC LLJIT, `.o` codegen & `ld_prime`.
 pub struct DriverLlvm {
+    private static fun tryOpenValidLlvm(_ path: Str) -> Str {
+        let h: Str = dlopen(path, 1)
+        guard (h as u64) != 0 else { return 0 as Str }
+        let sym: Str = dlsym(h, "LLVMContextCreate")
+        if (sym as u64) != 0 {
+            return h
+        }
+        let _c: i32 = dlclose(h)
+        0 as Str
+    }
+
     private static fun openLibLlvmLinux() -> Str {
-        let l0: Str = dlopen("/usr/lib/llvm-20/lib/libLLVM-20.so", 1)
+        let l0: Str = DriverLlvm.tryOpenValidLlvm("/usr/lib/llvm-20/lib/libLLVM-20.so")
         if l0 as u64 != 0 { return l0 }
-        let l1: Str = dlopen("/usr/lib/llvm-20/lib/libLLVM.so", 1)
+        let l1: Str = DriverLlvm.tryOpenValidLlvm("/usr/lib/llvm-20/lib/libLLVM.so")
         if l1 as u64 != 0 { return l1 }
-        let l2: Str = dlopen("/usr/lib/llvm-19/lib/libLLVM.so", 1)
+        let l2: Str = DriverLlvm.tryOpenValidLlvm("/usr/lib/llvm-19/lib/libLLVM.so")
         if l2 as u64 != 0 { return l2 }
-        let l3: Str = dlopen("/usr/lib/llvm-18/lib/libLLVM-18.so", 1)
+        let l3: Str = DriverLlvm.tryOpenValidLlvm("/usr/lib/llvm-18/lib/libLLVM-18.so")
         if l3 as u64 != 0 { return l3 }
-        let l4: Str = dlopen("/usr/lib/llvm-18/lib/libLLVM.so", 1)
+        let l4: Str = DriverLlvm.tryOpenValidLlvm("/usr/lib/llvm-18/lib/libLLVM.so")
         if l4 as u64 != 0 { return l4 }
-        dlopen("libLLVM.so", 1)
+        DriverLlvm.tryOpenValidLlvm("libLLVM.so")
     }
 
     private static fun openLibLlvmDarwin() -> Str {
-        let h0: Str = dlopen("/opt/homebrew/opt/llvm@23/lib/libLLVM.dylib", 1)
+        let h0: Str = DriverLlvm.tryOpenValidLlvm("/opt/homebrew/opt/llvm@23/lib/libLLVM.dylib")
         if h0 as u64 != 0 { return h0 }
-        let h1: Str = dlopen("/opt/homebrew/opt/llvm/lib/libLLVM.dylib", 1)
+        let h1: Str = DriverLlvm.tryOpenValidLlvm("/opt/homebrew/opt/llvm/lib/libLLVM.dylib")
         if h1 as u64 != 0 { return h1 }
-        let h2: Str = dlopen("/usr/local/opt/llvm/lib/libLLVM.dylib", 1)
+        let h2: Str = DriverLlvm.tryOpenValidLlvm("/usr/local/opt/llvm/lib/libLLVM.dylib")
         if h2 as u64 != 0 { return h2 }
-        dlopen("libLLVM.dylib", 1)
+        DriverLlvm.tryOpenValidLlvm("libLLVM.dylib")
     }
 
     /// Lazily loads `libLLVM.dylib` (macOS) or `libLLVM.so` (Linux) from env, relocatable prefix, Homebrew, or system paths.
+    /// Verifies `LLVMContextCreate` is exported so non-LLVM libraries cannot crash downstream `dlsym` calls.
     pub static fun openLibLlvm() -> Str {
         let envLib: Str = getenv("AL_LLVM_LIB")
         if (envLib as u64) != 0 && (envLib as *u8)[0] != 0 {
-            let e0: Str = dlopen(envLib, 1)
-            if e0 as u64 != 0 {
-                return e0
-            }
+            return DriverLlvm.tryOpenValidLlvm(envLib)
         }
         var exeDir = Span<u8>(stack: 1024)
         let dLen: usize = DriverPaths.resolveExeDir(&exeDir)
         if dLen > 0 && dLen +% 32 < exeDir.count {
             let rel: Str = Target.os == .linux ? "/../lib/libLLVM.so" : "/../lib/libLLVM.dylib"
             let _end: usize = DriverFS.copyStr(rel, &exeDir, at: dLen)
-            let r0: Str = dlopen(exeDir.ptr, 1)
+            let r0: Str = DriverLlvm.tryOpenValidLlvm(exeDir.ptr)
             if r0 as u64 != 0 {
                 return r0
             }
