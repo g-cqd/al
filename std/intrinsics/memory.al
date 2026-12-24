@@ -80,7 +80,7 @@ pub struct UnsafeRawBuffer {
     pub native "intrinsic" static fun pointerToU64(_ s: Str) -> u64
 
     /// Wraps a raw pointer `ptr` and element `count` into a typed `Span<T>`.
-    pub native "intrinsic" static fun makeSpan<T>(_ ptr: u64, count: usize) -> Span<T>
+    pub native "intrinsic" static fun makeSpan<T>(_ ptr: Str, _ count: usize) -> Span<T>
 
     /// Aborts execution immediately via `@llvm.trap()`.
     pub native "intrinsic" static fun trap()
