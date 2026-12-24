@@ -148,7 +148,7 @@ pub struct PureLlvm {
     /// Creates a reusable `(tm, triple, dl)` tuple for compiling multiple units on one worker thread.
     pub static fun createWorkerBackend(_ lib: Str, optLevel: u32, outCtx: inout Span<u64>) -> bool {
         let tgtCode: u32 = (optLevel >> 5) & 3
-        let applePlat: u32 = (optLevel >> 24) & 3
+        let applePlat: u32 = (optLevel >> 30) & 3
         let level: u32 = optLevel & 7
         let triple: u64 = PureLlvm.tripleForTarget(tgtCode, applePlat: applePlat)
         var tgtSlot = Span<u64>(stack: 2)
@@ -339,7 +339,7 @@ pub struct PureLlvm {
             let _dj1: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMOrcDisposeLLJIT"), jit) }
             return 27
         }
-        let ret: i32 = PurePkgCli.runJitEntryWithTimeout(fnAddr: mainAddr[0], timeoutSecs: (optLevel >> 24) & 255, checkLeaks: (optLevel & 2_097_152) != 0)
+        let ret: i32 = PurePkgCli.runJitEntryWithTimeout(fnAddr: mainAddr[0], timeoutSecs: (optLevel >> 24) & 63, checkLeaks: (optLevel & 2_097_152) != 0)
         let _dj: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMOrcDisposeLLJIT"), jit) }
         ret
     }

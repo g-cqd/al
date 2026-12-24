@@ -160,9 +160,11 @@ pub struct SemaOverload {
             let accPref: u64 = SemaMeta.ownerPrefixHash(src, tokens, ownerToken: ownerToken)
             return SemaOverload.overloadQualHash(src, tokens, ownerPrefix: accPref, nameToken: nameToken, pCount: pCount, allLblHash: allLblHash)
         }
-        if ownerToken != 0xFFFF_FFFF && !SemaOverload.hasTargetVariantPrefix(src, tokens, nameToken: nameToken) {
+        if ownerToken != 0xFFFF_FFFF {
             let ex: u32 = SemaMeta.lookup(syms, symbolCount: symCount, baseH)
-            if ex != 0xFFFF_FFFF && (SemaMeta.symbolFlags(syms, ex) & 0x80) == 0 {
+            if ex != 0xFFFF_FFFF && (SemaMeta.symbolFlags(syms, ex) & 0x80) == 0
+                && !(SemaOverload.hasTargetVariantPrefix(src, tokens, nameToken: nameToken) && SemaDefaults.symbolParameterCount(syms, ex) == pCount)
+            {
                 let pref: u64 = SemaMeta.ownerPrefixHash(src, tokens, ownerToken: ownerToken)
                 return SemaOverload.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameToken, pCount: pCount, allLblHash: allLblHash)
             }
@@ -493,6 +495,4 @@ pub struct SemaOverload {
         SemaOverload.registerOverloadDefaultAliases(src, tokens, ast, extra, meta, functionNode: functionNode, sbase: sbase, stride: stride, &syms, &symbolState)
         SemaOverload.registerInitAliases(src, tokens, ast, extra, meta, sbase: sbase, stride: stride, &syms, &symbolState)
     }
-
-    /// Computes the 64-bit FNV-1a lookup key `"#ov:<aliasKey>"` mapping an overload default-arity alias to its primary symbol key.
 }

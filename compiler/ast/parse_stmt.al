@@ -212,9 +212,9 @@ pub struct AstStmtParser {
         if tokenKind(AstArena.cur(tokens, st)) == 33 {
             let _lb: u32 = AstArena.bump(tokens, &st)
         }
-        var arms = Span<u32>(stack: 64)
+        var arms = Span<u32>(stack: 256)
         var armN: usize = 0
-        for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 128 {
+        for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 512 {
             let k: u8 = tokenKind(AstArena.cur(tokens, st))
             if k == 8 {
                 let arm: u32 = AstStmtParser.parseCaseArm(src, tokens, &ast, &extra, &st)

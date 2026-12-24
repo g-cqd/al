@@ -182,7 +182,7 @@ pub struct PureLlvmDit {
             }
             u = PureCapiRtCore.c1(ops[3], u)
         }
-        true
+        u == 0
     }
 
     private static fun stripProtectedCalleeDits(_ ops: Span<u64>, modVal: u64, beginFn: u64, endFn: u64) {
@@ -255,6 +255,10 @@ pub struct PureLlvmDit {
                     let _ra: u64 = PureCapiRtCore.c2(ops[26], inst, lastTok)
                     let _ee: u64 = PureCapiRtCore.c1(ops[19], lastEnd)
                     let _eb: u64 = PureCapiRtCore.c1(ops[19], inst)
+                    lastEnd = 0
+                    lastTok = 0
+                } else if PureCapiRtCore.c1(ops[16], inst) != 0 {
+                    // Any intervening call or inline asm (including `isDITEnabled()` / non-CT FFI) breaks coalescing.
                     lastEnd = 0
                     lastTok = 0
                 }

@@ -1496,6 +1496,53 @@ else
 fi
 }
 
+run_test_50() {
+    local TMP="$BASE_TMP/t_50"
+    local RES_FILE="$BASE_TMP/res_50.txt"
+    mkdir -p "$TMP"
+# 50. Round-3 Audit Fortress & Extended Multi-Tech Matrix: sh61, emit-llvm NEON parity, --timeout + --target=arm64-ios/x86_64/wasm32, al-bench security & JSON escaping!
+SH61="$ROOT/compiler/tests/sh61_phase52_audit_fortress.al"
+cat > "$TMP/neon_text_ir.al" <<'AL'
+proven mod neon_text_ir
+use al.std.intrinsics.simd
+pub fun main() -> i32 {
+    let a = Simd4<u32>.make(10, 20, 30, 40)
+    let b = Simd4<u32>.make(3, 4, 5, 6)
+    let prod: u64 = a.umull_lo(b).umlal_hi(a, b).reduce_add()
+    let z: Simd4<u32> = a.zip_lo(b)
+    let sh: Simd4<u32> = z.shl(1).shr(1).and(Simd4<u32>.splat(0xFF))
+    let r2: Simd2<u64> = a.as_simd2().shl(2).shr(2).or(Simd2<u64>.make(1, 0))
+    let r4: Simd4<u32> = r2.as_simd4().as_simd16().as_simd4()
+    let cl: u64 = Bits.clmul64(0x13, 0x05)
+    (prod == 500 && sh.lane(0) == 10 && r4.lane(0) == 11 && cl == 0x5F) ? 0 : 1
+}
+AL
+if out_sh61="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH61" 2>&1)" \
+    && printf '%s' "$out_sh61" | grep -q "al-pure-tests: 3/3" \
+    && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH61" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$TMP/neon_text_ir.al" -o "$TMP/neon_text_ir.ll" >/dev/null 2>&1) \
+    && clang -O2 "$TMP/neon_text_ir.ll" -o "$TMP/neon_text_ir_bin" 2>/dev/null \
+    && "$TMP/neon_text_ir_bin" \
+    && (cd "$ROOT" && "$AL_BIN" build --timeout 2000 --auto "$TMP/neon_text_ir.al" -o "$TMP/neon_to_bin" >/dev/null 2>&1) \
+    && "$TMP/neon_to_bin" \
+    && (cd "$ROOT" && "$AL_BIN" build-obj -O3 --target=arm64-ios --timeout=5000 --auto "$TMP/neon_text_ir.al" -o "$TMP/neon_ios.o" >/dev/null 2>&1) \
+    && otool -l "$TMP/neon_ios.o" | grep -q "platform 2" \
+    && (cd "$ROOT" && "$AL_BIN" build-obj -O3 --target=x86_64 --auto "$TMP/neon_text_ir.al" -o "$TMP/neon_x64.o" >/dev/null 2>&1) \
+    && file "$TMP/neon_x64.o" | grep -q "x86-64" \
+    && (cd "$ROOT" && "$AL_BIN" build-obj -O3 --target=wasm32 --auto "$TMP/neon_text_ir.al" -o "$TMP/neon_wasm.o" >/dev/null 2>&1) \
+    && file "$TMP/neon_wasm.o" | grep -q "WebAssembly" \
+    && (cd "$ROOT" && "$AL_BIN" build -O3 --auto "$ROOT/std/bench/cli.al" -o "$TMP/al_bench_t50" >/dev/null 2>&1) \
+    && { "$TMP/al_bench_t50" cmd -w 0 -r 1 --alloc-interpose "/dev/null;touch $TMP/pwned;#" --cmd "ok:true" >/dev/null 2>&1 || true; } \
+    && [[ ! -e "$TMP/pwned" ]] \
+    && "$TMP/al_bench_t50" cmd -w 0 -r 1 --cmd "PATH=/usr/bin:/bin true" >/dev/null 2>&1 \
+    && "$TMP/al_bench_t50" cmd -w 0 -r 1 --cmd "echo https://example.com" >/dev/null 2>&1 \
+    && "$TMP/al_bench_t50" cmd -w 0 -r 1 --json --cmd 'bad"quote\x:true' | python3 -m json.tool >/dev/null 2>&1; then
+    ok "50. Audit Fortress & Multi-Tech Matrix (sh61, emit-llvm NEON parity, --timeout+--target=ios/x64/wasm32, al-bench security+JSON) passes live!"
+else
+    fail "50. Audit Fortress failed: sh61=$out_sh61"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -1580,7 +1627,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -1624,7 +1671,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 49); do
+for tid in $(seq 1 50); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -1642,4 +1689,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 49 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 50 ]]

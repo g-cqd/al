@@ -206,7 +206,7 @@ pub struct OwnershipLinear {
 
     private static fun validateStructInitLabels(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
-        ownerTok: u32, off: usize, argc: usize, state: inout Span<u32>
+        ownerTok: u32, inOwner: bool, off: usize, argc: usize, state: inout Span<u32>
     ) {
         var seen: u64 = 0
         for i in 0..argc {
@@ -218,7 +218,8 @@ pub struct OwnershipLinear {
                 continue
             }
             let fs: u32 = SemaTable.lookup(syms, symbolCount: state[2], SemaTable.qualHash(src, tokens, ownerToken: ownerTok, nameToken: rawLbl -% 1))
-            if fs == OwnershipEnv.notFound() || (SemaTable.symbolFlags(syms, fs) & 0x40) == 0 {
+            let fFlags: u32 = fs != OwnershipEnv.notFound() ? SemaTable.symbolFlags(syms, fs) : 0
+            if fs == OwnershipEnv.notFound() || (fFlags & 0x40) == 0 || (!inOwner && (fFlags & 8) != 0) {
                 OwnershipEnv.failAt(src, tokens, tok: rawLbl -% 1, code: OwnershipEnv.codeStructInit(), &state)
                 return
             }
@@ -229,6 +230,19 @@ pub struct OwnershipLinear {
             }
             seen |= bit
         }
+    }
+
+    private static fun isOutputSpanNonScalarCtor(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, rawTok: u32) -> bool {
+        let rt = rawTok as usize
+        if rt +% 2 >= tokens.count || !AstArena.tokenMatches(src, tokens[rt], b"OutputSpan") {
+            return false
+        }
+        let openOff: usize = tokenOffset(tokens[rt +% 1])
+        if openOff >= src.count || src[openOff] != '<' {
+            return false
+        }
+        let argSym: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: rawTok +% 2))
+        argSym != OwnershipEnv.notFound() && SemaTable.symbolFlags(syms, argSym) == 0x20
     }
 
     private static fun hasMatchingCustomInit(
@@ -254,18 +268,16 @@ pub struct OwnershipLinear {
         AstArena.tokenIsWord(src, t, 0x7961727241, len: 5) || AstArena.tokenIsWord(src, t, 0x676E69727453, len: 6)
     }
 
-    /// Validates memberwise struct construction: rejects missing/extra fields, unknown labels, and duplicate field labels.
-    pub static fun validateStructInit(
+    private static fun isInsideOwner(_ src: Span<u8>, _ tokens: Span<u64>, isSelf: bool, ownerTok: u32, _ state: Span<u32>) -> bool {
+        if isSelf { return true }
+        state.count >= 4 && state[3] != OwnershipEnv.notFound()
+            && SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: state[3]) == SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerTok)
+    }
+
+    private static fun checkMemberwiseArgs(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
-        node: u32, callee: u32, state: inout Span<u32>
+        ss: u32, rawTok: u32, ownerTok: u32, isSelf: bool, node: u32, state: inout Span<u32>
     ) {
-        let rawTok: u32 = AstArena.nodeToken(ast, callee)
-        let isSelf: bool = (rawTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[rawTok as usize], 0x666C6553, len: 4)
-        let ownerTok: u32 = (isSelf && state.count >= 4 && state[3] != OwnershipEnv.notFound()) ? state[3] : rawTok
-        let ss: u32 = SemaTable.lookup(syms, symbolCount: state[2], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerTok))
-        if ss == OwnershipEnv.notFound() || SemaTable.symbolFlags(syms, ss) != 0x20 {
-            return
-        }
         let off = AstArena.nodeB(ast, node) as usize
         let argc = AstArena.nodeAux(ast, node) as usize
         if OwnershipLinear.hasMatchingCustomInit(src, tokens, ast, extra, syms, symCount: state[2], ownerTok: ownerTok, off: off, argc: argc)
@@ -279,7 +291,82 @@ pub struct OwnershipLinear {
             OwnershipEnv.failAt(src, tokens, tok: rawTok, code: OwnershipEnv.codeStructInit(), &state)
             return
         }
-        OwnershipLinear.validateStructInitLabels(src, tokens, ast, extra, syms, ownerTok: ownerTok, off: off, argc: argc, &state)
+        let inOwner: bool = OwnershipLinear.isInsideOwner(src, tokens, isSelf: isSelf, ownerTok: ownerTok, state)
+        OwnershipLinear.validateStructInitLabels(src, tokens, ast, extra, syms, ownerTok: ownerTok, inOwner: inOwner, off: off, argc: argc, &state)
+    }
+
+    /// Validates memberwise struct construction: rejects missing/extra fields, unknown labels, private fields from outside, and aggregate `OutputSpan<Struct>`.
+    pub static fun validateStructInit(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
+        node: u32, callee: u32, state: inout Span<u32>
+    ) {
+        let rawTok: u32 = AstArena.nodeToken(ast, callee)
+        let isSelf: bool = (rawTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[rawTok as usize], 0x666C6553, len: 4)
+        let ownerTok: u32 = (isSelf && state.count >= 4 && state[3] != OwnershipEnv.notFound()) ? state[3] : rawTok
+        let ss: u32 = SemaTable.lookup(syms, symbolCount: state[2], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerTok))
+        if ss == OwnershipEnv.notFound() || SemaTable.symbolFlags(syms, ss) != 0x20 {
+            return
+        }
+        if OwnershipLinear.isOutputSpanNonScalarCtor(src, tokens, syms, symCount: state[2], rawTok: rawTok) {
+            OwnershipEnv.failAt(src, tokens, tok: rawTok, code: OwnershipEnv.codeStructInit(), &state)
+            return
+        }
+        OwnershipLinear.checkMemberwiseArgs(src, tokens, ast, extra, syms, ss: ss, rawTok: rawTok, ownerTok: ownerTok, isSelf: isSelf, node: node, &state)
+    }
+
+    private static fun isStackBufferIdent(_ src: Span<u8>, _ tok: u64) -> bool {
+        AstArena.tokenMatches(src, tok, b"OutputRawSpan")
+            || AstArena.tokenMatches(src, tok, b"OutputSpan")
+            || AstArena.tokenMatches(src, tok, b"Span")
+    }
+
+    private static fun isStackCtorExpr(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, expr: u32) -> bool {
+        if expr == 0 || AstArena.nodeKind(ast, expr) != AstKind.call() { return false }
+        let callee: u32 = AstArena.nodeA(ast, expr)
+        let ct = AstArena.nodeToken(ast, callee) as usize
+        if AstArena.nodeKind(ast, callee) != AstKind.ident() || ct >= tokens.count || !OwnershipLinear.isStackBufferIdent(src, tokens[ct]) { return false }
+        let argOff = AstArena.nodeB(ast, expr) as usize
+        if AstArena.nodeAux(ast, expr) != 1 || argOff >= extra.count { return false }
+        let rawLbl: u32 = AstArena.nodeToken(ast, extra[argOff])
+        rawLbl > 0 && ((rawLbl -% 1) as usize) < tokens.count && AstArena.tokenMatches(src, tokens[(rawLbl -% 1) as usize], b"stack")
+    }
+
+    private static fun isFilledCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, expr: u32) -> u32 {
+        if AstArena.nodeKind(ast, expr) != AstKind.call() { return 0 }
+        let callee: u32 = AstArena.nodeA(ast, expr)
+        if AstArena.nodeKind(ast, callee) != AstKind.member() { return 0 }
+        let mt = AstArena.nodeToken(ast, callee) as usize
+        (mt < tokens.count && AstArena.tokenMatches(src, tokens[mt], b"filled")) ? AstArena.nodeA(ast, callee) : 0
+    }
+
+    /// Returns `true` iff `expr` evaluates to a stack-local buffer or a view derived from one (`.filled()` / subslice).
+    pub static fun isStackBackedExpr(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        expr: u32, _ names: Span<u64>, _ flags: Span<u32>, _ state: Span<u32>
+    ) -> bool {
+        if expr == 0 { return false }
+        if OwnershipLinear.isStackCtorExpr(src, tokens, ast, extra, expr: expr) { return true }
+        let k: u32 = AstArena.nodeKind(ast, expr)
+        if k == AstKind.ident() {
+            let idx: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, expr), names, state)
+            return idx != OwnershipEnv.notFound() && (flags[idx as usize] & OwnershipEnv.stackLocalFlag()) != 0
+        }
+        let filledBase: u32 = OwnershipLinear.isFilledCall(src, tokens, ast, expr: expr)
+        if filledBase != 0 {
+            return OwnershipLinear.isStackBackedExpr(src, tokens, ast, extra, expr: filledBase, names, flags, state)
+        }
+        k == AstKind.sliceExpression()
+            && OwnershipLinear.isStackBackedExpr(src, tokens, ast, extra, expr: AstArena.nodeA(ast, expr), names, flags, state)
+    }
+
+    /// Rejects returning a stack-backed `Span` / `OutputRawSpan.filled()` view from a function (stack UAR soundness).
+    pub static fun rejectStackEscape(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        expr: u32, _ names: Span<u64>, _ flags: Span<u32>, state: inout Span<u32>
+    ) {
+        if OwnershipLinear.isStackBackedExpr(src, tokens, ast, extra, expr: expr, names, flags, state) {
+            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, expr), code: OwnershipEnv.codeLinearLeak(), &state)
+        }
     }
 
     /// Checks whether a struct declaration violates linear-field or `local struct`-field rules:

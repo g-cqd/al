@@ -127,7 +127,7 @@ pub struct PureCapiSimd2 {
         }
     }
 
-    private static fun initSimd2OpsAndCrypto(_ api: Span<u64>, _ ct: Span<u64>) {
+    private static fun initSimd2OpsAndCrypto(_ api: Span<u64>, _ ct: Span<u64>, isArm64: bool) {
         let em: u64 = ""
         let v2: u64 = ct[28]
         let v16: u64 = ct[26]
@@ -155,7 +155,7 @@ pub struct PureCapiSimd2 {
         ca[0] = PureCapiSimd2.c2(api[5], bsF, 0)
         let _rbs: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c6(api[57], ct[19], u2Ty, bsI, ca.rawPtr as u64, 1, em))
         // Simd2__pmull & Simd2__pmull_hi via @llvm.aarch64.neon.pmull64(i64, i64) -> <16 x i8> bitcast to <2 x i64> (ARM64 only)
-        if Target.arch == .arm64 {
+        if isArm64 {
             ps[0] = ct[5]
             ps[1] = ct[5]
             let pmTy: u64 = PureCapiSimd2.c4(api[13], v16, ps.rawPtr as u64, 2, 0)
@@ -172,7 +172,7 @@ pub struct PureCapiSimd2 {
         }
     }
 
-    private static fun initSimd16Aes(_ api: Span<u64>, _ ct: Span<u64>) {
+    private static fun initSimd16Aes(_ api: Span<u64>, _ ct: Span<u64>, isArm64: bool) {
         let em: u64 = ""
         let v16: u64 = ct[26]
         var ps = Span<u64>(stack: 4)
@@ -188,7 +188,7 @@ pub struct PureCapiSimd2 {
         let orF: u64 = PureCapiSimd2.defFn(api, ct, "Simd16__or", fty: b16Ty)
         let _ro: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[41], ct[19], PureCapiSimd2.c2(api[5], orF, 0), PureCapiSimd2.c2(api[5], orF, 1), em))
         // Simd16__aese / aesmc via @llvm.aarch64.crypto.{aese,aesmc} (ARM64 only)
-        if Target.arch == .arm64 {
+        if isArm64 {
             let aeI: u64 = PureCapiSimd2.c3(api[10], ct[18], "llvm.aarch64.crypto.aese" as u64, b16Ty)
             let aeF: u64 = PureCapiSimd2.defFn(api, ct, "Simd16__aese", fty: b16Ty)
             PureCapiSimd2.addTargetFeatures(api, ct, fnVal: aeF, "+aes", featLen: 4)
@@ -288,7 +288,7 @@ pub struct PureCapiSimd2 {
         let _ret: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[35], ct[19], PureCapiSimd2.c2(api[5], fnVal, 0), acc, em))
     }
 
-    private static fun initSimd4Dot(_ api: Span<u64>, _ ct: Span<u64>) {
+    private static fun initSimd4Dot(_ api: Span<u64>, _ ct: Span<u64>, isArm64: bool) {
         let em: u64 = ""
         let v4: u64 = ct[27]
         let v16: u64 = ct[26]
@@ -300,7 +300,7 @@ pub struct PureCapiSimd2 {
         let dotTy: u64 = PureCapiSimd2.c4(api[13], v4, ps.rawPtr as u64, 3, 0)
         for k in 0..2 {
             let fnV: u64 = PureCapiSimd2.defFn(api, ct, k == 0 ? "Simd4__sdot" : "Simd4__udot", fty: dotTy)
-            if Target.arch == .arm64 {
+            if isArm64 {
                 PureCapiSimd2.addTargetFeatures(api, ct, fnVal: fnV, "+dotprod", featLen: 8)
                 let intr: u64 = PureCapiSimd2.c3(api[10], ct[18], (k == 0 ? "llvm.aarch64.neon.sdot.v4i32.v16i8" : "llvm.aarch64.neon.udot.v4i32.v16i8") as u64, dotTy)
                 for i in 0..3 {
@@ -313,7 +313,7 @@ pub struct PureCapiSimd2 {
         }
     }
 
-    private static fun emitFp16AndClmul(_ api: Span<u64>, _ ct: Span<u64>) {
+    private static fun emitFp16AndClmul(_ api: Span<u64>, _ ct: Span<u64>, isArm64: bool) {
         let em: u64 = ""
         var ps = Span<u64>(stack: 4)
         var ca = Span<u64>(stack: 4)
@@ -322,7 +322,7 @@ pub struct PureCapiSimd2 {
         ps[1] = ct[5]
         let clTy: u64 = PureCapiSimd2.c4(api[13], ct[5], ps.rawPtr as u64, 2, 0)
         let clFn: u64 = PureCapiSimd2.defFn(api, ct, "Bits__clmul64", fty: clTy)
-        if Target.arch == .arm64 {
+        if isArm64 {
             PureCapiSimd2.addTargetFeatures(api, ct, fnVal: clFn, "+aes", featLen: 4)
             let pmTy: u64 = PureCapiSimd2.c4(api[13], ct[26], ps.rawPtr as u64, 2, 0)
             let pmExisting: u64 = PureCapiSimd2.c2(api[11], ct[18], "llvm.aarch64.neon.pmull64" as u64)
@@ -398,14 +398,14 @@ pub struct PureCapiSimd2 {
     }
 
     /// Initializes all `Simd2<u64>`, AES-128-GCM (`aese`/`aesmc`/`pmull`), `Simd4` `sdot`/`udot`, FP16, `clmul64` & `movemask64` helpers into `ct[18]`.
-    pub static fun initSimd2AndAes(_ api: Span<u64>, _ ct: Span<u64>) {
+    pub static fun initSimd2AndAes(_ api: Span<u64>, _ ct: Span<u64>, isArm64: bool) {
         PureCapiSimd2.initSimd2Constructors(api, ct)
         PureCapiSimd2.initSimd2Mem(api, ct)
-        PureCapiSimd2.initSimd2OpsAndCrypto(api, ct)
+        PureCapiSimd2.initSimd2OpsAndCrypto(api, ct, isArm64: isArm64)
         PureCapiSimd2.initSimd2ArgonAndShuffles(api, ct)
-        PureCapiSimd2.initSimd16Aes(api, ct)
-        PureCapiSimd2.initSimd4Dot(api, ct)
-        PureCapiSimd2.emitFp16AndClmul(api, ct)
+        PureCapiSimd2.initSimd16Aes(api, ct, isArm64: isArm64)
+        PureCapiSimd2.initSimd4Dot(api, ct, isArm64: isArm64)
+        PureCapiSimd2.emitFp16AndClmul(api, ct, isArm64: isArm64)
         PureCapiSimd2.emitSimd16Movemask64(api, ct)
         PureCapiNeon.initNeonKernels(api, ct)
     }

@@ -102,11 +102,33 @@ pub struct AlBenchCliFormat: Sendable {
         sb.copyInto(&out, at: 0)
     }
 
+    /// Appends `s` into `sb` with RFC 8259 JSON string escaping (`\"`, `\\`, `\n`, `\r`, `\t`, control bytes).
+    pub static fun appendJsonEscaped(sb: inout StringBuilder, _ s: Span<u8>) {
+        for i in 0..s.count {
+            let b: u8 = s[i]
+            if b == 34 {
+                sb.append("\\\"")
+            } else if b == 92 {
+                sb.append("\\\\")
+            } else if b == 10 {
+                sb.append("\\n")
+            } else if b == 13 {
+                sb.append("\\r")
+            } else if b == 9 {
+                sb.append("\\t")
+            } else if b >= 32 {
+                sb.appendByte(b)
+            }
+        }
+    }
+
     /// Formats one `al-bench cmd` JSON telemetry record (including energy, instructions, IPC, `phys_footprint`, throughput).
     pub static fun formatCmdJson(out: inout Span<u8>, label: Span<u8>, _ res: CmdBenchResult, ops: u64, bytes: u64) -> usize {
         var sb = StringBuilder(capacity: 512)
         let r = res.rounds as u64
-        sb += "{\"name\":\"\(label)\",\"rounds\":\(r),\"wall_ms_median\":\(res.wallMedianMs, fixed: 2),\"wall_ms_moe95\":\(res.wallMoE95Ms, fixed: 2),\"cpu_ms_median\":\(res.cpuMedianMs, fixed: 2),\"energy_mj_median\":\(res.energyMjMedian, fixed: 3),\"power_mw_median\":\(res.powerMwMedian, fixed: 1),\"instructions_median\":\(res.instructionsMedian, fixed: 0),\"ipc_median\":\(res.ipcMedian, fixed: 2),\"max_phys_kib\":\(res.maxPhysKiBMedian, fixed: 1),\"max_rss_kib\":\(res.maxRssKiBMedian, fixed: 2),\"wakeups_median\":\(res.wakeupsMedian, fixed: 1)"
+        sb.append("{\"name\":\"")
+        AlBenchCliFormat.appendJsonEscaped(&sb, label)
+        sb += "\",\"rounds\":\(r),\"wall_ms_median\":\(res.wallMedianMs, fixed: 2),\"wall_ms_moe95\":\(res.wallMoE95Ms, fixed: 2),\"cpu_ms_median\":\(res.cpuMedianMs, fixed: 2),\"energy_mj_median\":\(res.energyMjMedian, fixed: 3),\"power_mw_median\":\(res.powerMwMedian, fixed: 1),\"instructions_median\":\(res.instructionsMedian, fixed: 0),\"ipc_median\":\(res.ipcMedian, fixed: 2),\"max_phys_kib\":\(res.maxPhysKiBMedian, fixed: 1),\"max_rss_kib\":\(res.maxRssKiBMedian, fixed: 2),\"wakeups_median\":\(res.wakeupsMedian, fixed: 1)"
         if ops > 0 && res.wallMedianMs > 0.0 {
             let nsOp: f64 = (res.wallMedianMs * 1_000_000.0) / (ops as f64)
             let njOp: f64 = (res.energyMjMedian * 1_000_000.0) / (ops as f64)

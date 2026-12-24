@@ -20,7 +20,8 @@ proven mod al.std.collections.output_span
 use al.std.crypto.constant_time
 
 /// Safe write-only initialization view over packed byte storage (`[N x u8]`, Swift 6.2 `OutputRawSpan`).
-pub struct OutputRawSpan {
+/// Declared `local struct` so stack-backed instances cannot escape their defining frame.
+pub local struct OutputRawSpan {
     private let dataPtr: u64
     private let totalCapacity: usize
     private var writtenCount: usize
@@ -223,8 +224,9 @@ pub struct OutputRawSpan {
     }
 }
 
-/// Safe write-only initialization view over typed element storage (Swift 6.2 `OutputSpan<Element>`).
-pub struct OutputSpan<T> {
+/// Safe write-only initialization view over typed scalar element storage (Swift 6.2 `OutputSpan<Element>`).
+/// Declared `local struct` so stack-backed instances cannot escape their defining frame.
+pub local struct OutputSpan<T> {
     private let dataPtr: u64
     private let totalCapacity: usize
     private var writtenCount: usize
@@ -286,6 +288,18 @@ pub struct OutputSpan<T> {
         }
         self.writtenCount = base +% take
         take
+    }
+
+    /// Returns a zero-copy `Span<u64>` viewing **strictly the `0..<count` initialized 64-bit scalar slots**.
+    @inline(always)
+    pub fun filled() -> Span<u64>
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        if self.dataPtr == 0 || self.writtenCount == 0 {
+            return unsafe { UnsafeRawBuffer.makeSpan<u64>(0 as Str, 0) }
+        }
+        unsafe { UnsafeRawBuffer.makeSpan<u64>(self.dataPtr as Str, self.writtenCount) }
     }
 
     /// Safely reads an already-initialized element at `index`, returning `nil` if `index >= count`.

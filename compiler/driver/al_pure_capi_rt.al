@@ -379,8 +379,8 @@ pub struct PureCapiRt {
         let ctTgt: u32 = (rawTgt == 0 && Target.arch == .x86_64) ? 1 : rawTgt
         PureCapiRt.initConstantTime(api, ct, targetCode: ctTgt)
         PureCapiRt.initSimd16AndBits(api, ct)
-        PureCapiSimd.initSimd4(api, ct)
-        PureCapiSimd2.initSimd2AndAes(api, ct)
+        PureCapiSimd.initSimd4(api, ct, isArm64: ctTgt == 0)
+        PureCapiSimd2.initSimd2AndAes(api, ct, isArm64: ctTgt == 0)
         if rawTgt != 2 {
             PureCapiRt.initTrapHelpers(api, ct)
         }

@@ -168,8 +168,8 @@ pub struct PureCapiSimd {
         let _rrl: u64 = PureCapiSimd.c2(api[55], ct[19], outV)
     }
 
-    private static fun initSha256Crypto(_ api: Span<u64>, _ ct: Span<u64>) {
-        if Target.arch != .arm64 {
+    private static fun initSha256Crypto(_ api: Span<u64>, _ ct: Span<u64>, isArm64: bool) {
+        if !isArm64 {
             return
         }
         let em: u64 = ""
@@ -201,10 +201,10 @@ pub struct PureCapiSimd {
         }
     }
 
-    private static fun initSimd16Tbl(_ api: Span<u64>, _ ct: Span<u64>, v16: u64, binTy: u64) {
+    private static fun initSimd16Tbl(_ api: Span<u64>, _ ct: Span<u64>, v16: u64, binTy: u64, isArm64: bool) {
         let em: u64 = ""
         var ca = Span<u64>(stack: 2)
-        if Target.arch == .arm64 {
+        if isArm64 {
             let tblI: u64 = PureCapiSimd.c3(api[10], ct[18], "llvm.aarch64.neon.tbl1.v16i8" as u64, binTy)
             let tblF: u64 = PureCapiSimd.defFn(api, ct, "Simd16__tbl", fty: binTy)
             ca[0] = PureCapiSimd.c2(api[5], tblF, 0)
@@ -236,7 +236,7 @@ pub struct PureCapiSimd {
         let _rtb: u64 = PureCapiSimd.c2(api[55], ct[19], resV)
     }
 
-    private static fun initSimd16Ext(_ api: Span<u64>, _ ct: Span<u64>) {
+    private static fun initSimd16Ext(_ api: Span<u64>, _ ct: Span<u64>, isArm64: bool) {
         let em: u64 = ""
         let v16: u64 = ct[26]
         var ps = Span<u64>(stack: 16)
@@ -258,7 +258,7 @@ pub struct PureCapiSimd {
         ps[0] = v16
         ps[1] = v16
         let binTy: u64 = PureCapiSimd.c4(api[13], v16, ps.rawPtr as u64, 2, 0)
-        PureCapiSimd.initSimd16Tbl(api, ct, v16: v16, binTy: binTy)
+        PureCapiSimd.initSimd16Tbl(api, ct, v16: v16, binTy: binTy, isArm64: isArm64)
         // Simd16__sub(<16 x i8>, <16 x i8>) -> <16 x i8>
         let subF: u64 = PureCapiSimd.defFn(api, ct, "Simd16__sub", fty: binTy)
         let _rsu: u64 = PureCapiSimd.c2(api[55], ct[19], PureCapiSimd.c4(api[36], ct[19], PureCapiSimd.c2(api[5], subF, 0), PureCapiSimd.c2(api[5], subF, 1), em))
@@ -439,13 +439,13 @@ pub struct PureCapiSimd {
     }
 
     /// Initializes all `Simd4<u32>`, `Simd4<f32>`, and extended `Simd16<u8>` runtime helpers into `ct[18]` (`modVal`).
-    pub static fun initSimd4(_ api: Span<u64>, _ ct: Span<u64>) {
+    pub static fun initSimd4(_ api: Span<u64>, _ ct: Span<u64>, isArm64: bool) {
         PureCapiSimd.initMakeAndMem(api, ct)
         PureCapiSimd.initAluAndRot(api, ct)
-        PureCapiSimd.initSha256Crypto(api, ct)
+        PureCapiSimd.initSha256Crypto(api, ct, isArm64: isArm64)
         PureCapiSimd.initSimd4Extra(api, ct)
         PureCapiSimd.initSimd4F32Mem(api, ct)
         PureCapiSimd.initSimd4F32Ops(api, ct)
-        PureCapiSimd.initSimd16Ext(api, ct)
+        PureCapiSimd.initSimd16Ext(api, ct, isArm64: isArm64)
     }
 }

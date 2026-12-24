@@ -22,6 +22,10 @@ pub struct ExplicitSendToken: Sendable {
 pub actor VaultActor {
     private var balance: u64
 
+    pub init(balance: u64) {
+        VaultActor(balance: balance)
+    }
+
     pub mutating fun apply(_ ev: DepositEvent) -> DepositEvent {
         self.balance +%= ev.amountCents
         DepositEvent(accountId: ev.accountId, amountCents: self.balance)

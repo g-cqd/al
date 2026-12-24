@@ -16,6 +16,30 @@ pub struct PureLlvmOpt {
         PureLlvmDit.runDitPrepass(lib, modVal: modVal, tmVal: tmVal, optLevel: optLevel)
     }
 
+    private static fun hasPrefix(_ a: Str, _ p: Str) -> bool {
+        for i in 0..32 {
+            let pb: u8 = unsafe { UnsafeRawBuffer.stringByte(p, at: i) }
+            if pb == 0 { return true }
+            if unsafe { UnsafeRawBuffer.stringByte(a, at: i) } != pb { return false }
+        }
+        false
+    }
+
+    /// Returns the suffix pointer after `--target=` (`kind=1`) or `--timeout=` (`kind=2`), or `""` if unmatched.
+    pub static fun eqOptValue(_ arg: Str, outKind: inout Span<u32>) -> Str {
+        let n: usize = PureFS.strLength(arg)
+        if n > 9 && PureLlvmOpt.hasPrefix(arg, "--target=") {
+            outKind[0] = 1
+            return unsafe { UnsafeRawBuffer.u64ToPointer((arg as u64) +% 9) }
+        }
+        if n > 10 && PureLlvmOpt.hasPrefix(arg, "--timeout=") {
+            outKind[0] = 2
+            return unsafe { UnsafeRawBuffer.u64ToPointer((arg as u64) +% 10) }
+        }
+        outKind[0] = 0
+        ""
+    }
+
     private static fun parseFpAndCertFlag(_ arg: Str, curFlags: u32) -> u32 {
         if PureFS.strEquals(arg, "--cert-llvm") {
             return curFlags | 128

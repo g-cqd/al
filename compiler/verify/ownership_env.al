@@ -21,6 +21,10 @@ pub struct OwnershipEnv {
     /// (only two exclusive uses of the same span in one call conflict), as in Stage-0.
     pub static fun spanFlag() -> u32 { 4 }
 
+    /// Set on bindings backed by a stack frame (`Span(stack:)`, `OutputRawSpan(stack:)`, `OutputSpan(stack:)`,
+    /// or derived views via `.filled()` / subslice) that must never escape via function return.
+    pub static fun stackLocalFlag() -> u32 { 32 }
+
     pub static fun notFound() -> u32 { 0xFFFF_FFFF }
 
     /// Returns the span flag when `typeToken` names `Span`, else `0`.

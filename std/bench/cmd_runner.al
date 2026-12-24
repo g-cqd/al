@@ -30,6 +30,7 @@ native fun waitid(_ idtype: i32, _ id: u32, _ infop: Str, _ options: i32) -> i32
 native fun proc_pid_rusage(_ pid: i32, _ flavor: i32, buffer: inout Span<u64>) -> i32
 native fun wait4(_ pid: i32, _ statusOut: Str, _ options: i32, _ rusageOut: Str) -> i32
 native fun unlink(_ path: Str) -> i32
+native fun getpid() -> i32
 
 /// Resource sample captured from a single subprocess invocation via `waitid(WNOWAIT)` + `proc_pid_rusage` + `wait4`.
 pub struct CmdRunSample: Sendable {
@@ -260,8 +261,8 @@ pub struct CmdBenchRunner: Sendable {
         CmdBenchRunner.runOnceOnCluster(command, cluster: .defaultCluster)
     }
 
-    /// Runs `command` once with `DYLD_INSERT_LIBRARIES=<dylibPath>` (`LD_PRELOAD` on Linux) and captures
-    /// external-binary `[allocs, bytes]` into `outAlloc[0..2)` (`-1.0` if interposer output unavailable).
+    /// Runs `command` once with `DYLD_INSERT_LIBRARIES=<dylibPath>` (`LD_PRELOAD` on Linux) passed strictly via `envp`
+    /// (zero shell string interpolation) and captures external-binary `[allocs, bytes]` into `outAlloc[0..2)`.
     pub static fun probeAllocInterpose(
         _ command: Str,
         interposeLib: Str,
@@ -270,17 +271,22 @@ pub struct CmdBenchRunner: Sendable {
     spec { effects io.fs, io.stdio, io.process } {
         outAlloc[0] = -1.0
         outAlloc[1] = -1.0
-        let tmpPath: Str = "/tmp/al_bench_ext_alloc.json"
+        let pidU = getpid() as u64
+        var pathSb = StringBuilder(capacity: 96)
+        pathSb += "/tmp/al_bench_ext_alloc_\(pidU).json"
+        let tmpPath: Str = pathSb.asSubstring().address
         let _rm0: i32 = unlink(tmpPath)
-        var sb = StringBuilder(capacity: 512)
-        sb.append("AL_BENCH_ALLOC_OUT=")
-        sb.appendSubstring(Substring.fromCString(tmpPath))
-        sb.append(Target.os == .linux ? " LD_PRELOAD=" : " DYLD_INSERT_LIBRARIES=")
-        sb.appendSubstring(Substring.fromCString(interposeLib))
-        sb.append(" ")
-        sb.appendSubstring(Substring.fromCString(command))
-        let wrappedCmd: Str = sb.asSubstring().address
-        let sample: CmdRunSample = CmdBenchRunner.runOnce(wrappedCmd)
+        var outEnv = StringBuilder(capacity: 128)
+        outEnv += "AL_BENCH_ALLOC_OUT="
+        outEnv.appendSubstring(Substring.fromCString(tmpPath))
+        var libEnv = StringBuilder(capacity: 384)
+        libEnv.append(Target.os == .linux ? "LD_PRELOAD=" : "DYLD_INSERT_LIBRARIES=")
+        libEnv.appendSubstring(Substring.fromCString(interposeLib))
+        var envp = Span<u64>(stack: 4)
+        envp[0] = outEnv.asSubstring().address as u64
+        envp[1] = libEnv.asSubstring().address as u64
+        envp[2] = 0
+        let sample: CmdRunSample = CmdBenchRunner.runOnceWithEnv(command, envp)
         var jBuf = Span<u8>(stack: 256)
         let n: usize = BenchBaseline.readFile(tmpPath, &jBuf)
         let _rm1: i32 = unlink(tmpPath)

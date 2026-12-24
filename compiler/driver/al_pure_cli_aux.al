@@ -365,18 +365,10 @@ pub struct PureCliAux {
     }
 
     pub static fun parseOptFlag(_ arg: Str, curFlags: u32) -> u32 {
-        if PureFS.strEquals(arg, "-O0") {
-            return (curFlags & 0xFFFF_FFF8) | 0
-        }
-        if PureFS.strEquals(arg, "-O1") {
-            return (curFlags & 0xFFFF_FFF8) | 1
-        }
-        if PureFS.strEquals(arg, "-O2") {
-            return (curFlags & 0xFFFF_FFF8) | 2
-        }
-        if PureFS.strEquals(arg, "-O3") {
-            return (curFlags & 0xFFFF_FFF8) | 3
-        }
+        if PureFS.strEquals(arg, "-O0") { return (curFlags & 0xFFFF_FFF8) | 0 }
+        if PureFS.strEquals(arg, "-O1") { return (curFlags & 0xFFFF_FFF8) | 1 }
+        if PureFS.strEquals(arg, "-O2") { return (curFlags & 0xFFFF_FFF8) | 2 }
+        if PureFS.strEquals(arg, "-O3") { return (curFlags & 0xFFFF_FFF8) | 3 }
         PureCliAux.parseFeatureFlag(arg, curFlags: curFlags)
     }
     pub static fun parseTargetFlag(_ val: Str, curFlags: u32) -> u32 {
@@ -391,6 +383,16 @@ pub struct PureCliAux {
     }
     pub static fun kindForMode(_ modeCode: u32) -> u32 {
         modeCode == 6 ? 0 : (modeCode == 7 ? 1 : (modeCode == 8 ? 2 : 3))
+    }
+
+    private static fun parseOptOrEqFlag(_ arg: Str, optBox: inout Span<u32>) -> bool {
+        if PureCliAux.isFlag(arg) {
+            optBox[0] = PureCliAux.parseOptFlag(arg, curFlags: optBox[0])
+            return true
+        }
+        var kind = Span<u32>(stack: 1)
+        let val: Str = PureLlvmOpt.eqOptValue(arg, &kind)
+        kind[0] != 0 && PurePkgCli.consumeOptValueFlag(kind[0] == 1 ? "--target" : "--timeout", val, &optBox)
     }
 
     pub static fun isAutoDefault(_ modeCode: u32) -> u64 {
@@ -411,8 +413,7 @@ pub struct PureCliAux {
             if PureFS.strEquals(arg, "--auto") {
                 isAuto = 1
                 i +%= 1
-            } else if PureCliAux.isFlag(arg) {
-                optBox[0] = PureCliAux.parseOptFlag(arg, curFlags: optBox[0])
+            } else if PureCliAux.parseOptOrEqFlag(arg, &optBox) {
                 i +%= 1
             } else if i +% 1 < nArgs && (PureFS.strEquals(arg, "-o") || PureFS.strEquals(arg, "--query") || PureFS.strEquals(arg, "--filter")) {
                 outAddr = (unsafe { UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64) }) as u64

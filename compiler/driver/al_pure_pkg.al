@@ -321,25 +321,23 @@ pub struct PurePkgCli {
         var ms: u32 = 0
         for i in 0..(n < 9 ? n : 9) {
             let b: u8 = (val as *u8)[i]
-            if b < 48 || b > 57 {
-                break
-            }
+            if b < 48 || b > 57 { break }
             ms = ms *% 10 +% ((b -% 48) as u32)
         }
         let sr: u32 = (ms +% 999) / 1000
-        sr == 0 ? 1 : (sr > 255 ? 255 : sr)
+        sr == 0 ? 1 : (sr > 63 ? 63 : sr)
     }
 
     /// Parses `--timeout <ms>` or `--target <tgt>` into `optFlags` (returns `true` if consumed).
     pub static fun consumeOptValueFlag(_ arg: Str, _ val: Str, optFlags: inout Span<u32>) -> bool {
         if PureFS.strEquals(arg, "--target") {
             let tBits: u32 = (PureFS.strEquals(val, "x86_64") || PureFS.strEquals(val, "x64")) ? 32 : ((PureFS.strEquals(val, "wasm32") || PureFS.strEquals(val, "wasm")) ? 64 : ((PureFS.strEquals(val, "metal-air") || PureFS.strEquals(val, "air64")) ? 96 : 0))
-            let pBits: u32 = PureFS.strEquals(val, "arm64-ios") ? 0x0100_0000 : (PureFS.strEquals(val, "arm64-iossim") ? 0x0200_0000 : 0)
-            optFlags[0] = (optFlags[0] & 0xFCFF_FF9F) | tBits | pBits
+            let pBits: u32 = PureFS.strEquals(val, "arm64-ios") ? 0x4000_0000 : (PureFS.strEquals(val, "arm64-iossim") ? 0x8000_0000 : 0)
+            optFlags[0] = (optFlags[0] & 0x3FFF_FF9F) | tBits | pBits
             return true
         }
         if PureFS.strEquals(arg, "--timeout") {
-            optFlags[0] = (optFlags[0] & 0x00FF_FFFF) | (PurePkgCli.parseTimeoutSecs(val) << 24)
+            optFlags[0] = (optFlags[0] & 0xC0FF_FFFF) | (PurePkgCli.parseTimeoutSecs(val) << 24)
             return true
         }
         PureFS.strEquals(arg, "--min-os") || PureFS.strEquals(arg, "--sanitize")

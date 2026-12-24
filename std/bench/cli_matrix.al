@@ -18,13 +18,31 @@ use al.std.text.substring
 /// Executes N-way subprocess matrices (`--cmd "Label:command"`, positional commands, `--md`/`--json`,
 /// `--ops`/`--bytes`, `--cluster P|E`, `--compare-clusters`) and live PID energy watching (`watch`).
 pub struct AlBenchCliMatrix: Sendable {
+    private static fun isLabelPrefix(_ sub: Substring, colonPos: usize) -> bool {
+        let n: usize = sub.count
+        if colonPos == 0 || colonPos +% 1 >= n {
+            return false
+        }
+        // Reject URL schemes (`http://`, `https://`)
+        if colonPos +% 2 < n && sub.byteAt(colonPos +% 1) == 47 && sub.byteAt(colonPos +% 2) == 47 {
+            return false
+        }
+        // Reject env-var assignments (`PATH=...:...`) or file paths (`/...:...`)
+        for i in 0..colonPos {
+            let b: u8 = sub.byteAt(i)
+            if b == 61 || b == 47 || b == 37 {
+                return false
+            }
+        }
+        true
+    }
+
     private static fun parseSpecLabelAndCmd(
         _ raw: Str, defaultIdx: usize, labelOut: inout Span<u8>, labelLen: inout Span<usize>
     ) -> Str {
         let sub: Substring = Substring.fromCString(raw)
-        let n: usize = sub.count
         let colonPos: usize = sub.firstIndex(of: 58)
-        if colonPos > 0 && colonPos +% 1 < n {
+        if AlBenchCliMatrix.isLabelPrefix(sub, colonPos: colonPos) {
             let lbl: Substring = sub.slice(from: 0, to: colonPos)
             labelLen[0] = lbl.copyInto(&labelOut, at: 0)
             return unsafe { UnsafeRawBuffer.u64ToPointer((raw as u64) +% (colonPos as u64) +% 1) }
