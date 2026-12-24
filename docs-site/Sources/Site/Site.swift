@@ -24,10 +24,6 @@ struct AlDocsSite: Site {
         BookStore.self
         ReferenceStore.self
         StyleGuideStore.self
-        JournalEntryStore.self
-        RoadmapStore.self
-        EvidenceRegistryStore.self
-        JournalGuidelinesStore.self
     }
 
     @Routes
@@ -53,12 +49,6 @@ struct AlDocsSite: Site {
             .children {
                 Pages(from: ReferenceStore.self) { doc in
                     ReferenceDetailPage(document: doc)
-                }
-            }
-        JournalPage()
-            .children {
-                Pages(from: JournalEntryStore.self) { entry in
-                    JournalEntryPage(document: entry)
                 }
             }
         StyleGuidePage()

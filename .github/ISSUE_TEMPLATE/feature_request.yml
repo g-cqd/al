@@ -6,7 +6,7 @@ body:
     id: motivation
     attributes:
       label: Problem & Motivation
-      description: What real-world use case does this unlock? Check `docs/IMPLEMENTATION_GAPS.md` first.
+      description: What real-world use case does this unlock? Check existing docs and open issues first.
     validations:
       required: true
   - type: textarea

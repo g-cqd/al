@@ -17,15 +17,14 @@ step_workflows() {
     ruby -ryaml -e 'YAML.load_file(ARGV[0])' "$file" || { echo "gate: invalid YAML: $file" >&2; return 1; }
   done
   ruby -E UTF-8 -ryaml -e '
-    (Dir.glob("docs/journal/entries/*.md") + Dir.glob("docs-site/content/**/*.md")).sort.each do |f|
+    Dir.glob("docs-site/content/**/*.md").sort.each do |f|
       txt = File.read(f, encoding: "UTF-8")
       if txt =~ /\A---\n(.*?)\n---/m
         YAML.safe_load($1, permitted_classes: [Date, Time])
       end
     end
-  ' || { echo "gate: invalid YAML frontmatter in docs/journal or docs-site" >&2; return 1; }
+  ' || { echo "gate: invalid YAML frontmatter in docs-site" >&2; return 1; }
 }
-step_journal() { python3 scripts/verify_journal.py; }
 step_bootstrap() { bash seed/bootstrap.sh "$AL"; }
 step_ddc() { bash seed/verify_ddc.sh; }
 step_lint() {
@@ -94,7 +93,7 @@ step_pco() {
   fi
 }
 
-STEPS=(workflows journal bootstrap ddc lint selfhost tests conformance cache examples devtools soundness pco)
+STEPS=(workflows bootstrap ddc lint selfhost tests conformance cache examples devtools soundness pco)
 
 if [[ "${1:-}" == "--list" ]]; then
   printf '%s\n' "${STEPS[@]//_/-}"

@@ -32,10 +32,7 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           command -v python3 >/dev/null || (apt-get update -qq && apt-get install -y -qq python3)
 
-      - name: Verify live journal & evidence registry
-        run: python3 scripts/verify_journal.py
-
-      - name: Generate pure-al std/ API index (ZERO Swift compiler required)
+      - name: Generate std/ API index
         run: python3 scripts/gen_api_index.py docs-site/api-index.json
 
       - name: Cache Esperluette SwiftPM build
