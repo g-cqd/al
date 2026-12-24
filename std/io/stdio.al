@@ -324,6 +324,25 @@ pub struct IO: Sendable {
         let _b: bool = FDStream.writeAll(fd: StandardFD.stderr, nl, len: 1)
     }
 
+    /// Prints unsigned integer `value` in base-10 to `stdout` (`fd 1`) without a trailing newline.
+    pub static fun printU64(_ value: u64)
+    spec { effects io.stdio, no_alloc, no_recursion } {
+        var buf = Span<u8>(stack: 32)
+        var cur: Span<usize> = [0]
+        let _ok: bool = BufWriter.writeU64(fd: StandardFD.stdout, &buf, &cur, value)
+        let _fl: bool = BufWriter.flush(fd: StandardFD.stdout, buf, &cur)
+    }
+
+    /// Prints unsigned integer `value` in base-10 followed by `'\n'` to `stdout` (`fd 1`).
+    pub static fun printlnU64(_ value: u64)
+    spec { effects io.stdio, no_alloc, no_recursion } {
+        var buf = Span<u8>(stack: 32)
+        var cur: Span<usize> = [0]
+        let _a: bool = BufWriter.writeU64(fd: StandardFD.stdout, &buf, &cur, value)
+        let _b: bool = BufWriter.writeBytes(fd: StandardFD.stdout, &buf, &cur, b"\n", len: 1)
+        let _fl: bool = BufWriter.flush(fd: StandardFD.stdout, buf, &cur)
+    }
+
     /// Prints a NUL-terminated C string `text` to `stdout`.
     pub static fun printCString(_ text: Str)
     spec { effects io.stdio } {

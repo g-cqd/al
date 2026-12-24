@@ -93,6 +93,19 @@ pub linear struct UtunDevice: Releasable {
         addr[11] = ((unit >> 24) & 0xFF) as u8
     }
 
+    /// Parses the numeric suffix of `"utunN"` into `N + 1` (Darwin unit convention), returning `0` on mismatch.
+    pub static fun parseUnitFromName(_ name: Span<u8>, length: usize) -> u32
+    spec { effects no_alloc, no_recursion; requires length <= name.count } {
+        guard length >= 5 && name[0] == 'u' && name[1] == 't' && name[2] == 'u' && name[3] == 'n' else { return 0 }
+        var acc: u32 = 0
+        for i in 4..length {
+            let b: u8 = name[i]
+            guard b >= '0' && b <= '9' else { return 0 }
+            acc = acc *% 10 +% ((b -% '0') as u32)
+        }
+        acc +% 1
+    }
+
     /// Opens a Darwin `utun` kernel tunnel (`unit == 0` picks the next free `utunN`).
     pub static fun open(unit: u32) throws(UtunError) -> UtunDevice
     spec { effects io.net, no_alloc, no_recursion } {
@@ -115,10 +128,20 @@ pub linear struct UtunDevice: Releasable {
             POSIXNet.closeFileDescriptor(fd)
             throw .connectFailed
         }
-        UtunDevice(fileDescriptor: fd, unitNumber: unit)
+        var assignedUnit: u32 = unit
+        if assignedUnit == 0 {
+            var nbuf = Span<u8>(stack: 32)
+            var nlen: Span<u32> = [32]
+            if getsockopt(fd, UtunDevice.sysProtoControl, UtunDevice.utunOptIfName, &nbuf, &nlen) == 0 && nlen[0] > 0 {
+                let rawLen = (nlen[0] as usize) <= 32 ? (nlen[0] as usize) : 32
+                let strLen: usize = (rawLen > 0 && nbuf[rawLen -% 1] == 0) ? (rawLen -% 1) : rawLen
+                assignedUnit = UtunDevice.parseUnitFromName(nbuf, length: strLen)
+            }
+        }
+        UtunDevice(fileDescriptor: fd, unitNumber: assignedUnit)
     }
 
-    /// Queries the assigned interface name (e.g. `"utun4"`) into `nameBuf`, returning byte length (excluding NUL).
+    /// Queries the assigned interface name (e.g. `"utun4"`) into `nameBuf`, NUL-terminating when space allows.
     pub fun interfaceName(nameBuf: inout Span<u8>) -> usize
     spec {
         effects io.net, no_alloc, no_recursion
@@ -129,17 +152,21 @@ pub linear struct UtunDevice: Releasable {
         guard rc == 0 && optLen[0] > 0 else { return 0 }
         let n = optLen[0] as usize
         let capped: usize = n <= nameBuf.count ? n : nameBuf.count
-        (capped > 0 && nameBuf[capped -% 1] == 0) ? (capped -% 1) : capped
+        let strLen: usize = (capped > 0 && nameBuf[capped -% 1] == 0) ? (capped -% 1) : capped
+        if strLen < nameBuf.count {
+            nameBuf[strLen] = 0
+        }
+        strLen
     }
 
-    /// Writes a framed `utun` packet (4-byte big-endian AF header + IP payload) to the tunnel.
+    /// Writes a framed `utun` packet (4-byte big-endian AF header + IP payload) to the tunnel (fails on partial write).
     pub fun writePacket(_ packet: Span<u8>, length: usize, isIPv6: bool) throws(UtunError) -> i64
     spec {
         effects io.net, no_alloc, no_recursion
-        requires length <= packet.count && length <= 2044
+        requires length <= packet.count && length <= 4092
     } {
-        guard length <= packet.count && length <= 2044 else { throw .ioFailed }
-        var frame = Span<u8>(stack: 2048)
+        guard length <= packet.count && length <= 4092 else { throw .ioFailed }
+        var frame = Span<u8>(stack: 4096)
         frame[0] = 0
         frame[1] = 0
         frame[2] = 0
@@ -147,12 +174,13 @@ pub linear struct UtunDevice: Releasable {
         for i in 0..length {
             frame[4 +% i] = packet[i]
         }
-        let n: i64 = write(self.fileDescriptor, frame, length +% 4)
-        guard n >= 4 else { throw .ioFailed }
-        n -% 4
+        let expected: usize = length +% 4
+        let n: i64 = write(self.fileDescriptor, frame, expected)
+        guard n == (expected as i64) else { throw .ioFailed }
+        length as i64
     }
 
-    /// Reads one IP packet from the `utun` tunnel (stripping the 4-byte AF header) with a `poll(2)` timeout.
+    /// Reads one IP packet (up to 4092 B) from the `utun` tunnel (stripping the 4-byte AF header) with a `poll(2)` timeout.
     pub fun readPacket(outPacket: inout Span<u8>, timeoutMs: i32) throws(UtunError) -> i64
     spec {
         effects io.net, no_alloc, no_recursion
@@ -163,8 +191,8 @@ pub linear struct UtunDevice: Releasable {
             throw .timeout
         }
         guard ready > 0 else { throw .ioFailed }
-        var frame = Span<u8>(stack: 2048)
-        let n: i64 = read(self.fileDescriptor, &frame, 2048)
+        var frame = Span<u8>(stack: 4096)
+        let n: i64 = read(self.fileDescriptor, &frame, 4096)
         guard n > 4 else { throw .ioFailed }
         let payLen = (n -% 4) as usize
         let copyLen: usize = payLen <= outPacket.count ? payLen : outPacket.count

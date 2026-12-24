@@ -115,6 +115,17 @@ pub struct Endian: Sendable {
         out[position + 3] = (value & 0xFF) as u8
         position + 4
     }
+    /// Writes `value` big-endian at `out[at..at+8)`; returns `at + 8`.
+    pub static fun storeBE64(out: inout Span<u8>, at position: usize, _ value: u64) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires position <= 1_000_000_000 && position + 8 <= out.count && out.count <= 1_000_000_000
+        ensures result == position + 8
+    } {
+        let _hi: usize = Endian.storeBE32(&out, at: position, (value >> 32) as u32)
+        let _lo: usize = Endian.storeBE32(&out, at: position + 4, (value & 0xFFFF_FFFF) as u32)
+        position + 8
+    }
 }
 
 test "Endian load/store round-trip in both byte orders" {
@@ -123,6 +134,8 @@ test "Endian load/store round-trip in both byte orders" {
     let le: bool = end == 8 && b[0] == 8 && b[7] == 1 && Endian.loadLE64(b, at: 0) == 0x0102_0304_0506_0708 && Endian.loadLE32(b, at: 0) == 0x0506_0708 && Endian.loadLE16(b, at: 6) == 0x0102
     let _e: usize = Endian.storeBE32(&b, at: 8, 0xDEAD_BEEF)
     let be: bool = b[8] == 0xDE && b[11] == 0xEF && Endian.loadBE32(b, at: 8) == 0xDEAD_BEEF && Endian.loadBE16(b, at: 8) == 0xDEAD && Endian.loadBE64(b, at: 4) == 0x0403_0201_DEAD_BEEF
+    let _be64: usize = Endian.storeBE64(&b, at: 0, 0x0123_4567_89AB_CDEF)
+    expect(_be64 == 8 && b[0] == 0x01 && b[7] == 0xEF && Endian.loadBE64(b, at: 0) == 0x0123_4567_89AB_CDEF)
     let _f: usize = Endian.storeBE16(&b, at: 0, 0x1234)
     expect(le)
     expect(be)

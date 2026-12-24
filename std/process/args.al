@@ -41,7 +41,7 @@ pub struct ProcessArgs: Sendable {
         guard (s as u64) != 0 else { return expected.count == 0 }
         let p = s as *u8
         for i in 0..expected.count {
-            if p[i] != expected[i] {
+            if p[i] == 0 || p[i] != expected[i] {
                 return false
             }
         }
@@ -85,7 +85,7 @@ pub struct ProcessArgs: Sendable {
         ""
     }
 
-    /// Parses an unsigned base-10 integer from `s`, returning `fallback` on empty/invalid input.
+    /// Parses an unsigned base-10 integer from `s`, returning `fallback` on empty, invalid, or overflowing input.
     pub static fun parseU64(_ s: Str, fallback: u64) -> u64
     spec { effects no_alloc, no_recursion } {
         let len: usize = ProcessArgs.length(s)
@@ -95,15 +95,21 @@ pub struct ProcessArgs: Sendable {
         for i in 0..len {
             let b: u8 = p[i]
             guard b >= '0' && b <= '9' else { return fallback }
-            acc = acc *% 10 +% ((b -% '0') as u64)
+            let d = (b -% '0') as u64
+            let maxBefore: u64 = (0xFFFF_FFFF_FFFF_FFFF -% d) / 10
+            guard acc <= maxBefore else { return fallback }
+            acc = acc *% 10 +% d
         }
         acc
     }
 }
 
-test "ProcessArgs parses flags, option values, and unsigned integers cleanly" {
+test "ProcessArgs parses flags, option values, overflow-safe u64, and NUL-safe equals cleanly" {
     expect(ProcessArgs.count(argc: -1) == 0 && ProcessArgs.count(argc: 3) == 3)
     expect(ProcessArgs.equals("--utun", b"--utun") && !ProcessArgs.equals("--utun", b"--tcp"))
+    expect(!ProcessArgs.equals("a", b"a\x00b"))
     expect(ProcessArgs.parseU64("4500", fallback: 0) == 4500)
+    expect(ProcessArgs.parseU64("18446744073709551615", fallback: 0) == 0xFFFF_FFFF_FFFF_FFFF)
+    expect(ProcessArgs.parseU64("18446744073709551616", fallback: 777) == 777)
     expect(ProcessArgs.parseU64("invalid", fallback: 99) == 99)
 }

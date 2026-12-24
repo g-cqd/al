@@ -116,12 +116,12 @@ pub struct POSIXNet: Sendable {
         ((address[2] as u16) << 8) | (address[3] as u16)
     }
 
-    /// Queries the OS-assigned local port of a bound socket file descriptor via `getsockname(2)`.
+    /// Queries the OS-assigned local port of a bound IPv4/IPv6 socket via `getsockname(2)` (`0` on error).
     pub static fun boundPort(_ fileDescriptor: i32) -> u16
     spec { effects io.net, no_alloc, no_recursion } {
-        var bound = Span<u8>(stack: 16)
-        var boundLength: Span<u32> = [16]
-        let _result: i32 = getsockname(fileDescriptor, &bound, &boundLength)
+        var bound = Span<u8>(stack: 28)
+        var boundLength: Span<u32> = [28]
+        guard getsockname(fileDescriptor, &bound, &boundLength) == 0 else { return 0 }
         POSIXNet.decodePort(bound)
     }
 
@@ -165,10 +165,11 @@ pub struct POSIXNet: Sendable {
         connect(fileDescriptor, address, length)
     }
 
-    /// Waits up to `timeoutMs` milliseconds for `fileDescriptor` to become readable (`POLLIN`).
-    /// Returns `1` if readable, `0` on timeout, `< 0` on error.
+    /// Waits up to `timeoutMs` milliseconds (`>= 0`, or `-1` for blocking wait) for `fileDescriptor` to become readable.
+    /// Returns `1` if readable (`POLLIN`/`POLLHUP`), `0` on timeout, `-1` on invalid timeout, `POLLERR`/`POLLNVAL`, or error.
     pub static fun waitReadable(_ fileDescriptor: i32, timeoutMs: i32) -> i32
     spec { effects io.net, no_alloc, no_recursion } {
+        guard fileDescriptor >= 0 && timeoutMs >= -1 else { return -1 }
         var pfd = Span<u8>(stack: 8)
         let fdU = fileDescriptor as u32
         pfd[0] = (fdU & 0xFF) as u8
@@ -179,7 +180,15 @@ pub struct POSIXNet: Sendable {
         pfd[5] = 0
         pfd[6] = 0
         pfd[7] = 0
-        poll(&pfd, 1, timeoutMs)
+        let rc: i32 = poll(&pfd, 1, timeoutMs)
+        if rc <= 0 {
+            return rc
+        }
+        let revents: u32 = (pfd[6] as u32) | ((pfd[7] as u32) << 8)
+        if (revents & 0x28) != 0 {
+            return -1
+        }
+        (revents & 0x11) != 0 ? 1 : 0
     }
 
     /// Connects `fileDescriptor` to `127.0.0.1:port`. Returns `0` on success.
@@ -275,10 +284,12 @@ pub struct POSIXNet: Sendable {
     }
 }
 
-test "POSIXNet loopback sockaddr encode/decode round-trip" {
+test "POSIXNet loopback sockaddr encode/decode and waitReadable fail-closed checks" {
     var address = Span<u8>(stack: 16)
     POSIXNet.encodeLoopback(&address, port: 8080)
     expect(POSIXNet.decodePort(address) == 8080)
     expect(address[4] == 127)
     expect(address[7] == 1)
+    expect(POSIXNet.waitReadable(9999, timeoutMs: 10) == -1)
+    expect(POSIXNet.waitReadable(0, timeoutMs: -5) == -1)
 }
