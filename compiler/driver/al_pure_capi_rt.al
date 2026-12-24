@@ -102,33 +102,51 @@ pub struct PureCapiRt {
         let _sbr: u64 = PureCapiRtCore.c1(api[56], ct[19])
     }
 
+    private static fun emitDitHelperPair(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32, _ beginNm: Str, _ endNm: Str) {
+        let em: u64 = ""
+        var ps = Span<u64>(stack: 2)
+        var ca = Span<u64>(stack: 2)
+        let tsEnTy: u64 = PureCapiRtCore.c4(api[13], ct[5], 0, 0, 0)
+        ps[0] = ct[5]
+        let tsRsTy: u64 = PureCapiRtCore.c4(api[13], ct[0], ps.rawPtr as u64, 1, 0)
+        let vTy: u64 = PureCapiRtCore.c4(api[13], ct[0], 0, 0, 0)
+        let useInlineDit: bool = targetCode == 0 && Target.os != .linux
+        let _bt: u64 = PureCapiRtCore.defineInternalFn(api, ct, beginNm, fty: tsEnTy)
+        if useInlineDit {
+            let ditEnAsm: u64 = PureCapiRtCore.c5(api[90], tsEnTy, "mrs $0, s3_3_c4_c2_5\n.inst 0xd503415f" as u64, "=r,~{memory}" as u64, 1, 0)
+            let _r0: u64 = PureCapiRtCore.c2(api[55], ct[19], PureCapiRtCore.c6(api[57], ct[19], tsEnTy, ditEnAsm, 0, 0, em))
+            let etf: u64 = PureCapiRtCore.defineInternalFn(api, ct, endNm, fty: tsRsTy)
+            let ditRsAsm: u64 = PureCapiRtCore.c5(api[90], tsRsTy, "csdb\nmsr s3_3_c4_c2_5, $0" as u64, "r,~{memory}" as u64, 1, 0)
+            ca[0] = PureCapiRtCore.c2(api[5], etf, 0)
+            let _rs: u64 = PureCapiRtCore.c6(api[57], ct[19], tsRsTy, ditRsAsm, ca.rawPtr as u64, 1, em)
+            let _r1: u64 = PureCapiRtCore.c1(api[56], ct[19])
+            return
+        }
+        let tsEnFn: u64 = PureCapiRtCore.c3(api[10], ct[18], "timingsafe_enable_if_supported" as u64, tsEnTy)
+        let tsRsFn: u64 = PureCapiRtCore.c3(api[10], ct[18], "timingsafe_restore_if_supported" as u64, tsRsTy)
+        let csdbAsm: u64 = PureCapiRtCore.c5(api[90], vTy, (targetCode == 1 ? "lfence" : "csdb") as u64, "~{memory}" as u64, 1, 0)
+        let _r0: u64 = PureCapiRtCore.c2(api[55], ct[19], targetCode == 0 ? PureCapiRtCore.c6(api[57], ct[19], tsEnTy, tsEnFn, 0, 0, em) : PureCapiRtCore.c3(api[24], ct[5], 0, 0))
+        let etf: u64 = PureCapiRtCore.defineInternalFn(api, ct, endNm, fty: tsRsTy)
+        if targetCode != 2 {
+            let _cs: u64 = PureCapiRtCore.c6(api[57], ct[19], vTy, csdbAsm, 0, 0, em)
+        }
+        if targetCode == 0 {
+            ca[0] = PureCapiRtCore.c2(api[5], etf, 0)
+            let _rs: u64 = PureCapiRtCore.c6(api[57], ct[19], tsRsTy, tsRsFn, ca.rawPtr as u64, 1, em)
+        }
+        let _r1: u64 = PureCapiRtCore.c1(api[56], ct[19])
+    }
+
     private static fun initConstantTime(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
         let em: u64 = ""
         var ps = Span<u64>(stack: 4)
         var ca = Span<u64>(stack: 4)
         PureCapiRt.initConstantTimeBarrier(api, ct, targetCode: targetCode)
         PureCapiRt.initConstantTimeSelects(api, ct, targetCode: targetCode)
-        // Target-aware timing-safe / DIT / CSDB helpers
         let tsEnTy: u64 = PureCapiRtCore.c4(api[13], ct[5], 0, 0, 0)
-        let tsEnFn: u64 = PureCapiRtCore.c3(api[10], ct[18], "timingsafe_enable_if_supported" as u64, tsEnTy)
-        ps[0] = ct[5]
-        let tsRsTy: u64 = PureCapiRtCore.c4(api[13], ct[0], ps.rawPtr as u64, 1, 0)
-        let tsRsFn: u64 = PureCapiRtCore.c3(api[10], ct[18], "timingsafe_restore_if_supported" as u64, tsRsTy)
-        let vTy: u64 = PureCapiRtCore.c4(api[13], ct[0], 0, 0, 0)
-        let csdbAsm: u64 = PureCapiRtCore.c5(api[90], vTy, (targetCode == 1 ? "lfence" : "csdb") as u64, "~{memory}" as u64, 1, 0)
         let ditAsm: u64 = PureCapiRtCore.c5(api[90], tsEnTy, "mrs $0, s3_3_c4_c2_5" as u64, "=r" as u64, 1, 0)
         for k in 0..2 {
-            let _bt: u64 = PureCapiRtCore.defineInternalFn(api, ct, k == 0 ? "ConstantTime__begin_timing_safe" : "ConstantTime__beginTimingSafe", fty: tsEnTy)
-            let _r0: u64 = PureCapiRtCore.c2(api[55], ct[19], targetCode == 0 ? PureCapiRtCore.c6(api[57], ct[19], tsEnTy, tsEnFn, 0, 0, em) : PureCapiRtCore.c3(api[24], ct[5], 0, 0))
-            let etf: u64 = PureCapiRtCore.defineInternalFn(api, ct, k == 0 ? "ConstantTime__end_timing_safe" : "ConstantTime__endTimingSafe", fty: tsRsTy)
-            if targetCode != 2 {
-                let _cs: u64 = PureCapiRtCore.c6(api[57], ct[19], vTy, csdbAsm, 0, 0, em)
-            }
-            if targetCode == 0 {
-                ca[0] = PureCapiRtCore.c2(api[5], etf, 0)
-                let _rs: u64 = PureCapiRtCore.c6(api[57], ct[19], tsRsTy, tsRsFn, ca.rawPtr as u64, 1, em)
-            }
-            let _r1: u64 = PureCapiRtCore.c1(api[56], ct[19])
+            PureCapiRt.emitDitHelperPair(api, ct, targetCode: targetCode, k == 0 ? "ConstantTime__begin_timing_safe" : "ConstantTime__beginTimingSafe", k == 0 ? "ConstantTime__end_timing_safe" : "ConstantTime__endTimingSafe")
             let _dt: u64 = PureCapiRtCore.defineInternalFn(api, ct, k == 0 ? "ConstantTime__is_dit_enabled" : "ConstantTime__isDITEnabled", fty: PureCapiRtCore.c4(api[13], ct[1], 0, 0, 0))
             if targetCode == 0 {
                 let dr: u64 = PureCapiRtCore.c6(api[57], ct[19], tsEnTy, ditAsm, 0, 0, em)

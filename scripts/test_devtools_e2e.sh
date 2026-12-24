@@ -1447,6 +1447,55 @@ else
 fi
 }
 
+run_test_49() {
+    local TMP="$BASE_TMP/t_49"
+    local RES_FILE="$BASE_TMP/res_49.txt"
+    mkdir -p "$TMP"
+# 49. Phase 51: Inline ARMv8.4+ DIT (0 PLT timingsafe, inline mrs/msr DIT + csdb), @unroll, and Swift-6.2 OutputRawSpan / OutputSpan<T> (0 _bzero)!
+SH60="$ROOT/compiler/tests/sh60_phase51_inline_dit_unroll_output_span.al"
+cat > "$TMP/p51_asm.al" <<'AL'
+proven mod p51_asm
+use al.std.collections.output_span
+use al.std.crypto.chacha20
+use al.std.crypto.poly1305
+@export("C")
+pub fun p51_outspan(_ src: Str, _ dst: Str, _ n: usize) -> usize {
+    let s: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(src, n) }
+    var d: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(dst, n) }
+    var out = OutputRawSpan(stack: 2048)
+    let w: usize = out.appendBytes(s, count: n)
+    let v: Span<u8> = out.filled()
+    for i in 0..v.count { d[i] = v[i] ^ 0x5A }
+    w
+}
+@export("C")
+pub fun p51_seal(_ key: Str, _ nonce: Str, _ pt: Str, _ ct: Str, _ tag: Str, _ n: usize) {
+    let k: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(key, 32) }
+    let nc: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(nonce, 12) }
+    let aad: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(key, 0) }
+    let p: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(pt, n) }
+    var c: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(ct, n) }
+    var t: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(tag, 16) }
+    ChaCha20Poly1305.seal(k, nonce: nc, aad: aad, associatedDataLength: 0, pt: p, plaintextLength: n, &c, &t)
+}
+AL
+if out_p51="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH60" 2>&1)" \
+    && printf '%s' "$out_p51" | grep -q "al-pure-tests: 2/2" \
+    && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH60" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/std/collections/output_span.al" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" build-obj -O3 --auto "$TMP/p51_asm.al" -o "$TMP/p51_asm.o" >/dev/null 2>&1) \
+    && objdump -dr --disassemble-symbols=_p51_outspan "$TMP/p51_asm.o" > "$TMP/outspan.s" 2>/dev/null \
+    && objdump -dr --disassemble-symbols=_p51_seal "$TMP/p51_asm.o" > "$TMP/seal.s" 2>/dev/null \
+    && [[ "$(grep -cE 'bzero|memset' "$TMP/outspan.s" || true)" -eq 0 ]] \
+    && [[ "$(grep -c 'timingsafe' "$TMP/seal.s" || true)" -eq 0 ]] \
+    && grep -q "DIT" "$TMP/seal.s" \
+    && grep -q "csdb" "$TMP/seal.s"; then
+    ok "49. Phase 51 (Inline ARMv8.4+ mrs/msr DIT 0 PLT, @unroll, Swift-6.2 OutputRawSpan/OutputSpan<T> 0 _bzero) passes live!"
+else
+    fail "49. Phase 51 failed: sh60=$out_p51"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -1531,7 +1580,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -1575,7 +1624,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 48); do
+for tid in $(seq 1 49); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -1593,4 +1642,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 48 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 49 ]]

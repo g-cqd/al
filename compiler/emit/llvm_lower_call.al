@@ -18,6 +18,7 @@ use compiler.emit.llvm_expr_p5
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
 use compiler.emit.llvm_obj
+use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_raii
 use compiler.emit.llvm_rt_hdr
 use compiler.emit.llvm_str_ops
@@ -342,6 +343,8 @@ pub struct LlvmCallLower {
             let cntRaw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, sm[2], &ir, &bst, &cpool)
             return LlvmExprEmit.emitSpanHeapAlloc(src, tokens, etok: AstArena.nodeToken(ast, node), isMapped: sm[1] != 0, cntRaw: cntRaw, &ir, &bst, &cpool)
         }
+        let osV: LlvmVal = LlvmObjRender.tryLowerOutputSpanStack(src, tokens, ast, extra, nameToken: nameToken, node: node, &ir, &bst)
+        if osV.ty.id != 0 { return osV }
         LlvmCallLower.lowerStructCtor(src, tokens, ast, extra, syms, lvars, node, &ir, &bst, &cpool)
     }
 

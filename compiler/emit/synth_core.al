@@ -177,9 +177,10 @@ pub struct SynthCore {
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"dynamicMemberLookup")
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"dynamicCallable")
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"budget")
+            || SynthCore.eqWord(src, lo: lo, hi: hi, b"unroll")
     }
 
-    /// Returns `true` iff `src[lo..hi]` names one of the 11 canonical `lowerCamelCase` compiler attributes.
+    /// Returns `true` iff `src[lo..hi]` names one of the 12 canonical `lowerCamelCase` compiler attributes.
     pub static fun isKnownBuiltinAttr(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
         SynthCore.isBuiltinAttrLo(src, lo: lo, hi: hi) || SynthCore.isBuiltinAttrHi(src, lo: lo, hi: hi)
     }

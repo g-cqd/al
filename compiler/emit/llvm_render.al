@@ -83,7 +83,8 @@ pub struct LlvmRender {
             C11Buf.putB(&out, &cur, 10)
         } else if opCode == 27 {
             let elem = LlvmTy.spanElement(ty)
-            let allocN: u64 = word1 > 0 ? word1 : 1
+            let cnt: u64 = word1 & 0x7FFF_FFFF_FFFF_FFFF
+            let allocN: u64 = cnt > 0 ? cnt : 1
             LlvmRenderNames.putS("  %sa_", &out, &cur)
             C11Buf.putU32(&out, &cur, dst)
             LlvmRenderNames.putS(" = alloca [", &out, &cur)
@@ -94,9 +95,10 @@ pub struct LlvmRender {
         }
     }
 
-    private static fun renderStackSpan(_ spanType: LlvmTy, dst: u32, count: u64, out: inout Span<u8>, cur: inout Span<u32>) {
+    private static fun renderStackSpan(_ spanType: LlvmTy, dst: u32, rawAux: u64, out: inout Span<u8>, cur: inout Span<u32>) {
+        let count: u64 = rawAux & 0x7FFF_FFFF_FFFF_FFFF
         let bytes: u64 = count *% LlvmTy.spanElementBytes(spanType)
-        if bytes > 0 {
+        if bytes > 0 && (rawAux & 0x8000_0000_0000_0000) == 0 {
             LlvmRenderNames.putS("  call void @llvm.memset.p0.i64(ptr %sa_", &out, &cur)
             C11Buf.putU32(&out, &cur, dst)
             LlvmRenderNames.putS(", i8 0, i64 ", &out, &cur)

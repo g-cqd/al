@@ -157,16 +157,14 @@ pub struct PureCapiOps {
         let b: u64 = ct[19]
         let em: u64 = ""
         if op == 27 {
-            let elemId: u32 = PureCapiOps.spanElemId(tyId)
             let eb: u64 = PureCapiOps.spanElemBytes(tyId)
-            let aln: u64 = eb > 8 ? 8 : eb
-            let allocN: u64 = aux > 0 ? aux : 1
-            let arr: u64 = PureCapiDecl.buildEntryAlloca(api, ct, fnVal: fnVal, ty: PureCapiNames.tyOf(ct, elemId), count: allocN)
-            if aux > 0 {
-                let _ms: u64 = PureCapiNames.c5(api[60], b, arr, PureCapiNames.c3(api[24], ct[2], 0, 0), PureCapiNames.c3(api[24], ct[5], aux *% eb, 0), aln)
+            let cnt: u64 = aux & 0x7FFF_FFFF_FFFF_FFFF
+            let arr: u64 = PureCapiDecl.buildEntryAlloca(api, ct, fnVal: fnVal, ty: PureCapiNames.tyOf(ct, PureCapiOps.spanElemId(tyId)), count: cnt > 0 ? cnt : 1)
+            if cnt > 0 && (aux & 0x8000_0000_0000_0000) == 0 {
+                let _ms: u64 = PureCapiNames.c5(api[60], b, arr, PureCapiNames.c3(api[24], ct[2], 0, 0), PureCapiNames.c3(api[24], ct[5], cnt *% eb, 0), eb > 8 ? 8 : eb)
             }
             let s0: u64 = PureCapiNames.c5(api[52], b, PureCapiNames.c1(api[26], ct[7]), arr, 0, em)
-            return PureCapiNames.c5(api[52], b, s0, PureCapiNames.c3(api[24], ct[5], aux, 0), 1, em)
+            return PureCapiNames.c5(api[52], b, s0, PureCapiNames.c3(api[24], ct[5], cnt, 0), 1, em)
         }
         if op == 45 {
             let g: u64 = PureCapiDecl.makeStrGlobal(api, ct, src, toks, ti: lhs, sid: rhs)

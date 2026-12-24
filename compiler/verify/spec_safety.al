@@ -78,13 +78,18 @@ pub struct SpecSafety {
         k == AstKind.unary() ? SpecSafety.checkDivByZeroExpr(src, tokens, ast, extra, env, specNode: specNode, node: AstArena.nodeA(ast, node), depth: depth +% 1) : 0
     }
 
+    private static fun isStackBufferCallee(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callee: u32) -> bool {
+        let ct = AstArena.nodeToken(ast, callee) as usize
+        if AstArena.nodeKind(ast, callee) != AstKind.ident() || ct >= tokens.count { return false }
+        let tk: u64 = tokens[ct]
+        AstArena.tokenMatches(src, tk, b"Span") || AstArena.tokenMatches(src, tk, b"OutputSpan") || AstArena.tokenMatches(src, tk, b"OutputRawSpan")
+    }
+
     private static fun parseStackSpanCap(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, initNode: u32) -> i64 {
         if initNode == 0 || AstArena.nodeKind(ast, initNode) != AstKind.call() {
             return -1
         }
-        let callee: u32 = AstArena.nodeA(ast, initNode)
-        let ct = AstArena.nodeToken(ast, callee) as usize
-        if AstArena.nodeKind(ast, callee) != AstKind.ident() || ct >= tokens.count || !AstArena.tokenMatches(src, tokens[ct], b"Span") {
+        if !SpecSafety.isStackBufferCallee(src, tokens, ast, callee: AstArena.nodeA(ast, initNode)) {
             return -1
         }
         let argOff = AstArena.nodeB(ast, initNode) as usize

@@ -217,6 +217,34 @@ pub struct PureLlvmDit {
         }
     }
 
+    /// Merges adjacent/sequential `endTimingSafe(t1)` ... `beginTimingSafe()` pairs within the same basic block
+    /// into one continuous DIT-protected span (replacing all uses of `t2` with `t1` and erasing `end(t1)` + `begin2`).
+    private static fun coalesceAdjacentDitInFn(_ ops: Span<u64>, fnVal: u64, beginFn: u64, endFn: u64) {
+        var bb: u64 = PureCapiRtCore.c1(ops[12], fnVal)
+        for bb != 0 limit 8192 {
+            var lastEnd: u64 = 0
+            var lastTok: u64 = 0
+            var inst: u64 = PureCapiRtCore.c1(ops[14], bb)
+            for inst != 0 limit 16_384 {
+                var nxt: u64 = PureCapiRtCore.c1(ops[15], inst)
+                if PureLlvmDit.isCallTo(ops, inst: inst, targetFn: endFn) {
+                    lastEnd = inst
+                    lastTok = PureCapiRtCore.c2(ops[25], inst, 0)
+                } else if lastEnd != 0 && lastTok != 0 && PureLlvmDit.isCallTo(ops, inst: inst, targetFn: beginFn)
+                    && PureLlvmDit.allUsesAreEnd(ops, tok: inst, endFn: endFn)
+                {
+                    let _ra: u64 = PureCapiRtCore.c2(ops[26], inst, lastTok)
+                    let _ee: u64 = PureCapiRtCore.c1(ops[19], lastEnd)
+                    let _eb: u64 = PureCapiRtCore.c1(ops[19], inst)
+                    lastEnd = 0
+                    lastTok = 0
+                }
+                inst = nxt
+            }
+            bb = PureCapiRtCore.c1(ops[13], bb)
+        }
+    }
+
     private static fun loadOps(_ lib: Str, ops: inout Span<u64>) -> bool {
         ops[0] = PureLlvmDit.loadSym(lib, "LLVMGetNamedFunction")
         ops[1] = PureLlvmDit.loadSym(lib, "LLVMGetModuleContext")
@@ -243,7 +271,9 @@ pub struct PureLlvmDit {
         ops[22] = PureLlvmDit.loadSym(lib, "LLVMGetInstructionParent")
         ops[23] = PureLlvmDit.loadSym(lib, "LLVMGetBasicBlockParent")
         ops[24] = PureLlvmDit.loadSym(lib, "LLVMGetLinkage")
-        for i in 0..25 {
+        ops[25] = PureLlvmDit.loadSym(lib, "LLVMGetOperand")
+        ops[26] = PureLlvmDit.loadSym(lib, "LLVMReplaceAllUsesWith")
+        for i in 0..27 {
             if ops[i] == 0 {
                 return false
             }
@@ -259,6 +289,7 @@ pub struct PureLlvmDit {
                 if outerTok != 0 && PureLlvmDit.isScopedOuterGuard(ops, tok: outerTok, endFn: endFn) {
                     PureLlvmDit.stripInnerPairsInFn(ops, fnVal: fnVal, outerTok: outerTok, beginFn: beginFn, endFn: endFn)
                 }
+                PureLlvmDit.coalesceAdjacentDitInFn(ops, fnVal: fnVal, beginFn: beginFn, endFn: endFn)
             }
             fnVal = PureCapiRtCore.c1(ops[10], fnVal)
         }
@@ -282,7 +313,7 @@ pub struct PureLlvmDit {
         if optLevel < 2 {
             return
         }
-        var ops = Span<u64>(stack: 25)
+        var ops = Span<u64>(stack: 27)
         if !PureLlvmDit.loadOps(lib, &ops) {
             return
         }

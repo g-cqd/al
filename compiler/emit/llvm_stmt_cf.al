@@ -11,6 +11,7 @@ use compiler.emit.llvm_builder
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
 use compiler.emit.llvm_obj
+use compiler.lexer.token
 use compiler.verify.target_facts
 
 /// Control-flow and error-handling IR scaffolding helpers for `LlvmAstStmt`.
@@ -297,6 +298,58 @@ pub struct LlvmStmtCf {
         } else {
             LlvmBuilder.returnDefault(&ir, &bst, expected: LlvmTy.fromIdentifier(bst[24]))
         }
+    }
+    private static fun hasLoopExitStmt(_ ast: Span<u32>, _ extra: Span<u32>, blkN: u32, depth: usize) -> bool {
+        if blkN == 0 || depth >= 8 { return true }
+        let off = AstArena.nodeA(ast, blkN) as usize
+        let cnt = AstArena.nodeB(ast, blkN) as usize
+        for i in 0..cnt {
+            if off +% i >= extra.count { break }
+            let s: u32 = extra[off +% i]
+            let k: u32 = AstArena.nodeKind(ast, s)
+            if k == AstKind.breakStatement() || k == AstKind.continueStatement() || k == AstKind.returnStatement() || k == AstKind.throwStatement() { return true }
+            if k == AstKind.ifStatement() && LlvmStmtCf.hasLoopExitStmt(ast, extra, blkN: AstArena.nodeB(ast, s), depth: depth +% 1) { return true }
+        }
+        false
+    }
+
+    private static fun hasUnrollBefore(_ src: Span<u8>, _ tokens: Span<u64>, ivTok: usize) -> bool {
+        let loScan: usize = ivTok > 12 ? (ivTok -% 12) : 0
+        var p: usize = ivTok
+        for p > loScan limit 12 {
+            p -%= 1
+            let tk: u8 = tokenKind(tokens[p])
+            if tk == 33 || tk == 34 || tk == 40 { return false }
+            if tk == 32 && AstArena.tokenMatches(src, tokens[p], b"@unroll") { return true }
+        }
+        false
+    }
+
+    /// Checks whether a `for i in lo..hi` node has `@unroll` immediately before `for`, constant integer bounds
+    /// (`tripCount <= 32`), and no `break`/`continue`/`return`/`throw` in its body. Writes `[lo, hiExcl]` into `outBounds`.
+    pub static fun checkUnrollForRange(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        node: u32, outBounds: inout Span<u64>
+    ) -> bool {
+        let ivTok = AstArena.nodeToken(ast, node) as usize
+        if ivTok < 2 || ivTok >= tokens.count || !LlvmStmtCf.hasUnrollBefore(src, tokens, ivTok: ivTok) {
+            return false
+        }
+        let pair = AstArena.nodeA(ast, node) as usize
+        let loN: u32 = pair < extra.count ? extra[pair] : 0
+        let hiN: u32 = pair +% 1 < extra.count ? extra[pair +% 1] : 0
+        if AstArena.nodeKind(ast, loN) != AstKind.intLiteral() || AstArena.nodeKind(ast, hiN) != AstKind.intLiteral() {
+            return false
+        }
+        let loV: u64 = LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, loN))
+        let isIncl: bool = (AstArena.nodeAux(ast, node) & 1) != 0
+        let hiV: u64 = LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, hiN)) +% (isIncl ? 1 : 0)
+        if hiV < loV || (hiV -% loV) > 32 || LlvmStmtCf.hasLoopExitStmt(ast, extra, blkN: AstArena.nodeB(ast, node), depth: 0) {
+            return false
+        }
+        outBounds[0] = loV
+        outBounds[1] = hiV
+        true
     }
 }
 
