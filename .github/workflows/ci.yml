@@ -58,15 +58,15 @@ jobs:
       - name: Run Adversarial Formal Verification & Claims Challenge Suite (170/170, 0 gaps)
         run: AL_BIN="$PWD/build/al" bash scripts/test_verify_soundness.sh
       - name: Run Proof-Carrying & SOTA Optimization Suite (14/14 W1-W14 --strict)
-        run: bash scripts/test_pco_redtdd.sh "$PWD/build/al" --strict
+        run: bash scripts/test_pco.sh "$PWD/build/al" --strict
       - name: Run Phase-2 Theory & Logic Optimization Suite (4/4 W15-W18 --strict)
-        run: bash scripts/test_theory_redtdd.sh "$PWD/build/al" --strict
+        run: bash scripts/test_theory_opts.sh "$PWD/build/al" --strict
       - name: Run Beat-CompCert Certified Compilation Suite (4/4 C1-C5 --strict)
-        run: bash scripts/test_cert_compcert.sh "$PWD/build/al" --strict
+        run: bash scripts/test_certified_tv.sh "$PWD/build/al" --strict
       - name: Run Phase 30 Blood-Parity & DiffGraph Suite (6/6 B1-B6 --strict)
-        run: bash scripts/test_blood_parity_phase30.sh "$PWD/build/al" --strict
+        run: bash scripts/test_diffgraph_cli.sh "$PWD/build/al" --strict
       - name: Run Phase 31 Beyond-bSOTA 7-Field Suite (7/7 P31-1..P31-7 --strict)
-        run: bash scripts/test_bsota_phase31.sh "$PWD/build/al" --strict
+        run: bash scripts/test_octagon_simd_tools.sh "$PWD/build/al" --strict
       - name: Run Executable Docs Sync-Check & Verification (docs-site, README, STYLE_GUIDE, std/)
         run: |
           ./build/al lint docs/snippets/*.al
@@ -118,15 +118,15 @@ jobs:
       - name: Run Adversarial Formal Verification Soundness Suite on Linux x86-64
         run: AL_BIN="$PWD/build/al" bash scripts/test_verify_soundness.sh
       - name: Run Proof-Carrying & SOTA Optimization Suite on Linux x86-64 (14/14 W1-W14 --strict)
-        run: bash scripts/test_pco_redtdd.sh "$PWD/build/al" --strict
+        run: bash scripts/test_pco.sh "$PWD/build/al" --strict
       - name: Run Phase-2 Theory & Logic Optimization Suite on Linux x86-64 (4/4 W15-W18 --strict)
-        run: bash scripts/test_theory_redtdd.sh "$PWD/build/al" --strict
+        run: bash scripts/test_theory_opts.sh "$PWD/build/al" --strict
       - name: Run Beat-CompCert Certified Compilation Suite on Linux x86-64 (C1-C5 --strict)
-        run: bash scripts/test_cert_compcert.sh "$PWD/build/al" --strict
+        run: bash scripts/test_certified_tv.sh "$PWD/build/al" --strict
       - name: Run Phase 30 Blood-Parity & DiffGraph Suite on Linux x86-64 (6/6 B1-B6 --strict)
-        run: bash scripts/test_blood_parity_phase30.sh "$PWD/build/al" --strict
+        run: bash scripts/test_diffgraph_cli.sh "$PWD/build/al" --strict
       - name: Run Phase 31 Beyond-bSOTA 7-Field Suite on Linux x86-64 (7/7 P31-1..P31-7 --strict)
-        run: bash scripts/test_bsota_phase31.sh "$PWD/build/al" --strict
+        run: bash scripts/test_octagon_simd_tools.sh "$PWD/build/al" --strict
       - name: Run Executable Docs Sync-Check & Verification on Linux x86-64
         run: |
           ./build/al lint docs/snippets/*.al

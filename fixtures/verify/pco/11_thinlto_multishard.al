@@ -3,16 +3,16 @@
 /// multi-module graphs (combining multi-core shard compile speed with whole-program `-48%` size).
 proven mod fixtures.verify.pco.w11_thinlto_multishard
 
-use al.std.compiler.sota_pipeline
+use al.std.compiler.opt_pipeline
 
-/// Small cross-module kernel invoking `SotaPipeline.encodeLlvmRange` (target for ThinLTO inlining).
+/// Small cross-module kernel invoking `OptPipeline.encodeLlvmRange` (target for ThinLTO inlining).
 pub fun pcoThinLtoWorkload(_ hi: u64) -> u64
 spec {
     effects no_alloc, no_recursion
     requires hi <= 254
     ensures result <= 255
 } {
-    let r: LlvmRangeMeta = SotaPipeline.encodeLlvmRange(lo: 0, hi: hi, bitWidth: 8, isSecretOrCt: false)
+    let r: LlvmRangeMeta = OptPipeline.encodeLlvmRange(lo: 0, hi: hi, bitWidth: 8, isSecretOrCt: false)
     r.valid ? r.upper : 0
 }
 

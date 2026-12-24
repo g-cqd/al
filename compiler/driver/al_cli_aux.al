@@ -361,7 +361,7 @@ pub struct DriverCliAux {
         if DriverFS.strEquals(arg, "--cert-ct") {
             return curFlags | 16_384
         }
-        DriverLlvmOpt.parseSotaFlag(arg, curFlags: curFlags)
+        DriverLlvmOpt.parseOptExtraFlag(arg, curFlags: curFlags)
     }
 
     pub static fun parseOptFlag(_ arg: Str, curFlags: u32) -> u32 {

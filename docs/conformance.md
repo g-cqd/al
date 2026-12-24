@@ -67,7 +67,7 @@ During the initial `std/` port, `al`'s JSON, HTTP/1 + HPACK, and Protobuf wire p
 - HTTP/1: extension methods answered 400 instead of 501; empty `Host` refused; duplicate `Host` accepted on HTTP/1.0; `Content-Length: 5, 5` refused; empty `Transfer-Encoding` elements refused; request-target forms, fragment, scheme grammar, and reg-name pct-encoding not enforced.
 - Chunked: trailers rejected; BWS around `;`/`=` refused; empty extension names accepted; reason phrases for 431/500/505 fixed to match RFC 9110.
 - Server: per-worker connection cap raised 256 -> 16,384; 201/204/401/403/405 status lines fixed.
-- Self-hosted compiler (`compiler/`): string literal decoder fixed for `\r` and `\t` escapes (`sh28_string_escapes`).
+- Self-hosted compiler (`compiler/`): string literal decoder fixed for `\r` and `\t` escapes (`t_string_escapes`).
 
 ---
 

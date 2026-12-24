@@ -23,7 +23,7 @@ All notable milestones of **`al`** — the 100% `al`, zero-Swift, formally verif
 - **`@inline(always)` Codegen & `target(neon|scalar)` Struct-Method Dispatch (`llvm_bin_pack.al`, `llvm_bin.al`, `llvm_ast.al`, `parse_mod_members.al`, `symbols_overload.al`):** supports forced inlining on hot kernels and architecture-specialized struct methods without preprocessor macros.
 - **15 Native NEON Kernel Intrinsics (`al_capi_neon.al`, `std/intrinsics/simd.al`):** added `Simd4<u32>.{zip_lo, zip_hi, umull_lo, umull_hi, as_simd2, as_simd16, shl, shr, and}`, `Simd2<u64>.{umlal_lo, umlal_hi, as_simd4, shl, shr, and, or}`, and `Simd16<u8>.as_simd4()`.
 - **Native Apple Multi-Platform Targets (`al_pkg.al`, `al_llvm.al`):** added `--target arm64-ios` (`platform=2`) and `--target arm64-iossim` (`platform=7`).
-- **4-Way NEON `std/crypto` Kernels (`chacha20.al`, `poly1305_neon.al`, `poly1305.al`, `curve25519_field.al`, `x25519.al`):** pure `proven mod` `al` reaches **1,608 ns / 759 MiB/s** ChaCha20-Poly1305 (1280 B MTU — **`+19%` faster than C11 NEON**, **`+76%` faster than Apple CryptoKit**) and **24.8 µs** X25519 (**`+18%` faster than C11**), locked in `sh59_phase50_neon_kernels_and_dit.al` and DevTools E2E **`#48`**.
+- **4-Way NEON `std/crypto` Kernels (`chacha20.al`, `poly1305_neon.al`, `poly1305.al`, `curve25519_field.al`, `x25519.al`):** pure `proven mod` `al` reaches **1,608 ns / 759 MiB/s** ChaCha20-Poly1305 (1280 B MTU — **`+19%` faster than C11 NEON**, **`+76%` faster than Apple CryptoKit**) and **24.8 µs** X25519 (**`+18%` faster than C11**), locked in `t_neon_kernels_and_dit.al` and DevTools E2E **`#48`**.
 - **Live Gate & Bootstrap (`74f849a1`):** `806/806` files `0` lint, `724/724` `al_tests`, `48/48` DevTools E2E, `208/208` formal soundness (`0` XFAIL), `62` journal entries, Stage-2 fixed point `4c210800...`, `seed/al_seed.c` `496acca5...`.
 
 ---
@@ -62,7 +62,7 @@ Closed every single Round-2 deep adversarial finding, locking **11 new negative 
 
 ## [0.46.0] — Adversarial Audit Fortress: All 15 P0–P2 Findings Closed & `197/197` Formal Soundness (`J-058`, `fff9033a`)
 
-Closed every single live-reproduced finding (**6 P0, 6 P1, 3 P2**) plus 1 false positive uncovered by an independent adversarial red-team audit, locking **14 new negative soundness fixtures (`reject/159..172`, `197/197` PASS, `0` XFAIL)**, `sh56_phase46_adversarial_fortress.al`, and DevTools E2E **`#44`**:
+Closed every single live-reproduced finding (**6 P0, 6 P1, 3 P2**) plus 1 false positive uncovered by an independent adversarial red-team audit, locking **14 new negative soundness fixtures (`reject/159..172`, `197/197` PASS, `0` XFAIL)**, `t_soundness_regressions_round1.al`, and DevTools E2E **`#44`**:
 
 - **P0-1 — Nested manual `operator ==` / `hash(into:)` override preservation:** `SemaProto.isManualEqOrHashFun` + `clearStructPodBit` guarantee outer POD branchless XOR/inline hashing NEVER bypasses a nested struct's custom `operator fun ==` or `fun hash(into:)`.
 - **P0-2 & P0-3 — Closed all 10 `SendableCheck` bypasses:** enforced `Sendable` across `switch`, `else if`, `defer`, `let _ = TaskGroup.run`, `for` headers, unannotated function-return & `.rawPtr`/`as *T` locals, and borrowed `Span<T>` captures in `async let`.

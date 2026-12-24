@@ -192,45 +192,45 @@ SUITES=(
     compiler/semir/lower_expr.al
     compiler/verify/ownership_env.al
     compiler/verify/protocol_axiom_tests.al
-    compiler/tests/sh17_structs_enums_throws.al
-    compiler/tests/sh19_slices_forin_decomp.al
-    compiler/tests/sh22_test_assertions.al
-    compiler/tests/sh23_nested_mut_and_noop.al
-    compiler/tests/sh24_overloads_and_defaults.al
-    compiler/tests/sh25_family1_syntax.al
-    compiler/tests/sh26_contextual_sugar.al
-    compiler/tests/sh27_scope_raii.al
-    compiler/tests/sh28_strings_and_signed_spans.al
-    compiler/tests/sh29_string_eq_and_switch.al
-    compiler/tests/sh30_expressible_and_interp.al
-    compiler/tests/sh31_string_ergonomics.al
-    compiler/tests/sh32_typed_pointers.al
-    compiler/tests/sh33_struct_span_and_init.al
-    compiler/tests/sh34_async_let.al
-    compiler/tests/sh35_guards_defer_err_macros.al
-    compiler/tests/sh36_opaque_caseiterable_optionset.al
-    compiler/tests/sh37_phase24_features.al
-    compiler/tests/sh38_phase25_features.al
-    compiler/tests/sh39_phase26_inout_span.al
-    compiler/tests/sh40_phase28_ml_ffi_docverify.al
-    compiler/tests/sh41_phase29_span_fields_sdot.al
-    compiler/tests/sh42_phase30_blood_upgrades.al
-    compiler/tests/sh43_phase31_bsota_simd_seal.al
-    compiler/tests/sh44_phase32_unified_surface.al
-    compiler/tests/sh45_phase33_caps_budget.al
-    compiler/tests/sh46_phase34_fmt_reflect_objects.al
-    compiler/tests/sh47_phase36_cross_caps_reflect_closures_any.al
-    compiler/tests/sh48_phase37_tier2_meta_closures_xmod_any.al
-    compiler/tests/sh49_phase39_subscripts_inline_closures_span_any.al
-    compiler/tests/sh50_phase40_proto_synthesis_and_props.al
-    compiler/tests/sh51_phase41_self_dot_chains_and_ir_eq.al
-    compiler/tests/sh52_phase42_opportunistic_conformances.al
-    compiler/tests/sh53_phase43_sendable_and_zero_legacy.al
-    compiler/tests/sh54_phase44_nested_pod_and_explicit_branchless.al
-    compiler/tests/sh55_phase45_actor_sendable_and_no_legacy_mut.al
-    compiler/tests/sh56_phase46_adversarial_fortress.al
-    compiler/tests/sh57_phase47_round2_fortress.al
-    compiler/tests/sh58_phase48_swift_protocols_and_sota_set_algebra.al
+    compiler/tests/t_structs_enums_throws.al
+    compiler/tests/t_slices_forin_decomp.al
+    compiler/tests/t_test_assertions.al
+    compiler/tests/t_nested_mut_and_noop.al
+    compiler/tests/t_overloads_and_defaults.al
+    compiler/tests/t_receiver_and_property_syntax.al
+    compiler/tests/t_contextual_sugar.al
+    compiler/tests/t_scope_raii.al
+    compiler/tests/t_strings_and_signed_spans.al
+    compiler/tests/t_string_eq_and_switch.al
+    compiler/tests/t_expressible_and_interp.al
+    compiler/tests/t_string_ergonomics.al
+    compiler/tests/t_typed_pointers.al
+    compiler/tests/t_struct_span_and_init.al
+    compiler/tests/t_async_let.al
+    compiler/tests/t_guards_defer_err_macros.al
+    compiler/tests/t_opaque_caseiterable_optionset.al
+    compiler/tests/t_witnesses_builders_keypaths.al
+    compiler/tests/t_proc_macros_metal_air.al
+    compiler/tests/t_inout_span_byref_fma.al
+    compiler/tests/t_export_c_bindgen_ftz.al
+    compiler/tests/t_span_fields_neon_dot.al
+    compiler/tests/t_diffgraph_pbt_profile.al
+    compiler/tests/t_octagon_simd_merkle_seal.al
+    compiler/tests/t_unified_attributes_macros.al
+    compiler/tests/t_transitive_caps_budget.al
+    compiler/tests/t_raw_strings_reflect_objects.al
+    compiler/tests/t_cross_mod_caps_closures_any.al
+    compiler/tests/t_comptime_reflect_macros_xmod_any.al
+    compiler/tests/t_subscripts_inline_closures_span_any.al
+    compiler/tests/t_protocol_synthesis_and_props.al
+    compiler/tests/t_self_dot_chains_and_ir_eq.al
+    compiler/tests/t_opportunistic_conformances.al
+    compiler/tests/t_sendable_and_macro_derive.al
+    compiler/tests/t_nested_pod_branchless_eq_hash.al
+    compiler/tests/t_actor_sendable_isolation.al
+    compiler/tests/t_soundness_regressions_round1.al
+    compiler/tests/t_soundness_regressions_round2.al
+    compiler/tests/t_caseiterable_rawrep_setalgebra.al
     docs/snippets/book_01_get_started.al
     docs/snippets/book_01_math.al
     docs/snippets/book_02_tour.al
@@ -244,11 +244,11 @@ SUITES=(
     docs/snippets/book_09_systems.al
     docs/snippets/book_10_testing.al
     docs/snippets/hero_score.al
-    docs/snippets/phase30_blood_features.al
-    docs/snippets/phase31_bsota.al
-    docs/snippets/phase32_unified_surface.al
-    docs/snippets/phase32_reflect.al
-    docs/snippets/phase33_caps_budget.al
+    docs/snippets/diffgraph_and_pbt.al
+    docs/snippets/octagon_and_simd_json.al
+    docs/snippets/unified_attributes_and_macros.al
+    docs/snippets/comptime_reflect.al
+    docs/snippets/capabilities_and_budget.al
     docs/snippets/verigate_01_start.al
     docs/snippets/verigate_01_budget.al
     docs/snippets/verigate_02_tour.al
@@ -311,8 +311,8 @@ SUITES=(
     std/concurrency/sync.al
     std/concurrency/task.al
     examples/log-indexer/src/lib.al
-    compiler/tests/sh26_nested_scopes.al
-    compiler/tests/sh28_string_escapes.al
+    compiler/tests/t_nested_scopes.al
+    compiler/tests/t_string_escapes.al
     compiler/tests/t_analyze_suite.al
     compiler/tests/t_ast_parsers_suite.al
     compiler/tests/t_async_stress_suite.al
@@ -349,14 +349,14 @@ SUITES=(
     std/bench/stats_compare.al
     std/collections/ring.al
     std/compiler/algebra_opt.al
-    std/compiler/bsota_opt.al
+    std/compiler/bounds_opt.al
     std/compiler/combinatorics_opt.al
     std/compiler/egraph.al
     std/compiler/metal_emit.al
     std/compiler/pco_lower.al
     std/compiler/proof_abi.al
     std/compiler/proof_opt.al
-    std/compiler/sota_pipeline.al
+    std/compiler/opt_pipeline.al
     std/compiler/theory_opt.al
     std/compiler/tpde_arm64.al
     std/compiler/tpde_obj.al

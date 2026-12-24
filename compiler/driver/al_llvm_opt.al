@@ -59,7 +59,7 @@ pub struct DriverLlvmOpt {
         DriverFS.strEquals(arg, "--check-ffi-preconditions") ? (curFlags | 8192) : curFlags
     }
 
-    private static fun parseSotaFlagExt(_ arg: Str, curFlags: u32) -> u32 {
+    private static fun parseOptExtraFlagExt(_ arg: Str, curFlags: u32) -> u32 {
         if DriverFS.strEquals(arg, "--strict-ct") || DriverFS.strEquals(arg, "--doc") {
             return curFlags | 524_288
         }
@@ -79,7 +79,7 @@ pub struct DriverLlvmOpt {
     }
 
     /// Maps SOTA & ecosystem pipeline flags into CLI flag bits.
-    pub static fun parseSotaFlag(_ arg: Str, curFlags: u32) -> u32 {
+    pub static fun parseOptExtraFlag(_ arg: Str, curFlags: u32) -> u32 {
         if DriverFS.strEquals(arg, "--lto=thin") {
             return curFlags | 32_768
         }
@@ -92,7 +92,7 @@ pub struct DriverLlvmOpt {
         if DriverFS.strEquals(arg, "--fast") {
             return (curFlags & 0xFFFF_FFF8) | 262_144
         }
-        DriverLlvmOpt.parseSotaFlagExt(arg, curFlags: curFlags)
+        DriverLlvmOpt.parseOptExtraFlagExt(arg, curFlags: curFlags)
     }
 
     private static fun isCertOrDebugFlag(_ arg: Str) -> bool {

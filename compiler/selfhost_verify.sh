@@ -206,14 +206,14 @@ TEST_FILES=(
   std/ui/window/platform_kit.al
   std/ui/window/render_backend.al
   std/ui/dsl/environment.al
-  compiler/tests/sh17_structs_enums_throws.al
-  compiler/tests/sh19_slices_forin_decomp.al
-  compiler/tests/sh22_test_assertions.al
-  compiler/tests/sh23_nested_mut_and_noop.al
-  compiler/tests/sh24_overloads_and_defaults.al
-  compiler/tests/sh25_family1_syntax.al
-  compiler/tests/sh26_nested_scopes.al
-  compiler/tests/sh28_string_escapes.al
+  compiler/tests/t_structs_enums_throws.al
+  compiler/tests/t_slices_forin_decomp.al
+  compiler/tests/t_test_assertions.al
+  compiler/tests/t_nested_mut_and_noop.al
+  compiler/tests/t_overloads_and_defaults.al
+  compiler/tests/t_receiver_and_property_syntax.al
+  compiler/tests/t_nested_scopes.al
+  compiler/tests/t_string_escapes.al
 )
 FAIL_LOG="$TMP/suite_fail.log"
 : > "$FAIL_LOG"
@@ -357,7 +357,7 @@ done <<'OWNGOOD'
     let x: i64 = if p > 0 { 1 } else { 2 }
 OWNGOOD
 echo "PASS: ownership violations rejected, valid ownership accepted"
-"$TMP/al_2" run compiler/tests/sh21_pure_al_native_cli.al
-"$TMP/al_2" build -O3 -o "$TMP/sh21_from_pure" compiler/tests/sh21_pure_al_native_cli.al
+"$TMP/al_2" run compiler/tests/t_native_cli_smoke.al
+"$TMP/al_2" build -O3 -o "$TMP/sh21_from_pure" compiler/tests/t_native_cli_smoke.al
 "$TMP/sh21_from_pure"
 "$TMP/al_2" bench --auto compiler/driver/al_cli.al

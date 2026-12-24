@@ -706,7 +706,7 @@ run_test_20() {
     local RES_FILE="$BASE_TMP/res_20.txt"
     mkdir -p "$TMP"
 # 20. Phase 22 language features: switch case if-guards, defer { err in ... } & hygienic declarative macro
-if out_p22t="$(cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/tests/sh35_guards_defer_err_macros.al" 2>&1)" \
+if out_p22t="$(cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/tests/t_guards_defer_err_macros.al" 2>&1)" \
     && printf '%s' "$out_p22t" | grep -q "al test: 4/4"; then
     ok "20. Phase 22 syntax (switch case if-guards, defer { err in }, declarative macro, T4c/T2a) runs 4/4 live!"
 else
@@ -724,7 +724,7 @@ proven mod doc_check_ok
 /// See [[GoodSym]] for details.
 pub fun GoodSym() -> u64 { 1 }
 AL
-if out_p23="$(cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/tests/sh36_opaque_caseiterable_optionset.al" 2>&1)" \
+if out_p23="$(cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/tests/t_opaque_caseiterable_optionset.al" 2>&1)" \
     && printf '%s' "$out_p23" | grep -q "al test: 3/3" \
     && out_dc2="$(cd "$ROOT" && "$AL_BIN" doc --check "$TMP/doc_check_ok.al" 2>&1)" \
     && printf '%s' "$out_dc2" | grep -q "0 broken"; then
@@ -752,7 +752,7 @@ spec {
 AL
 wit_out="$(cd "$ROOT" && "$AL_BIN" verify --auto "$TMP/witness_bad.al" 2>&1 || true)"
 if printf '%s' "$wit_out" | grep -q "verify-witness:" \
-    && out_p24="$(cd "$ROOT" && "$AL_BIN" test --doc --auto "$ROOT/compiler/tests/sh37_phase24_features.al" 2>&1)" \
+    && out_p24="$(cd "$ROOT" && "$AL_BIN" test --doc --auto "$ROOT/compiler/tests/t_witnesses_builders_keypaths.al" 2>&1)" \
     && printf '%s' "$out_p24" | grep -q "al test: 5/5"; then
     ok "22. Phase 24 (verify-witness, @resultBuilder, al test --doc, KeyPaths, threadlocal, @dynamic*) passes live!"
 else
@@ -765,9 +765,9 @@ run_test_23() {
     local RES_FILE="$BASE_TMP/res_23.txt"
     mkdir -p "$TMP"
 # 23. Phase 25: procedural macro fun, --target metal-air (AIR 2.6), 600-element Span literal, Beat-CompCert CLI
-if out_p25="$(cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/tests/sh38_phase25_features.al" 2>&1)" \
+if out_p25="$(cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/compiler/tests/t_proc_macros_metal_air.al" 2>&1)" \
     && printf '%s' "$out_p25" | grep -q "al test: 2/2" \
-    && (cd "$ROOT" && "$AL_BIN" emit-llvm --target metal-air "$ROOT/compiler/tests/sh38_phase25_features.al" -o "$TMP/air.ll" >/dev/null 2>&1) \
+    && (cd "$ROOT" && "$AL_BIN" emit-llvm --target metal-air "$ROOT/compiler/tests/t_proc_macros_metal_air.al" -o "$TMP/air.ll" >/dev/null 2>&1) \
     && grep -q 'air64-apple-macosx14.0.0' "$TMP/air.ll" \
     && grep -q '!air.version' "$TMP/air.ll"; then
     ok "23. Phase 25 (proc macro fun, --target metal-air AIR 2.6, 600-elem Span literal) passes live!"
@@ -787,7 +787,7 @@ use al.std.intrinsics.simd
 pub fun addMul(a: u64, b: u64) -> u64 { (a *% 3) +% b }
 pub fun fmaDemo(a: f64, b: f64, c: f64) -> f64 { Math.fma64(a, b, c) }
 AL
-if out_p26="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$ROOT/compiler/tests/sh39_phase26_inout_span.al" 2>&1)" \
+if out_p26="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$ROOT/compiler/tests/t_inout_span_byref_fma.al" 2>&1)" \
     && printf '%s' "$out_p26" | grep -q "al test: 3/3" \
     && printf '%s' "$out_p26" | grep -q "0 unfreed arenas" \
     && (cd "$ROOT" && "$AL_BIN" build --shared -O2 --auto "$TMP/p26_shared.al" -o "$TMP/libp26.$SH_EXT" >/dev/null 2>&1) \
@@ -911,7 +911,7 @@ int main(void) {
     return (r == 42 && c == 10.0f) ? 0 : 1;
 }
 C11
-SH40="$ROOT/compiler/tests/sh40_phase28_ml_ffi_docverify.al"
+SH40="$ROOT/compiler/tests/t_export_c_bindgen_ftz.al"
 if out_p28b="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH40" 2>&1)" \
     && printf '%s' "$out_p28b" | grep -q "al test: 2/2" \
     && (cd "$ROOT" && "$AL_BIN" build --shared --check-ffi-preconditions -O2 --fp-mode=ftz --auto "$SH40" -o "$TMP/libsh40.$SH_EXT" >/dev/null 2>&1) \
@@ -934,7 +934,7 @@ run_test_28() {
     local RES_FILE="$BASE_TMP/res_28.txt"
     mkdir -p "$TMP"
 # 28. Phase 29: Span<T> struct fields (&h.buf inout grow, --check-leaks) & hardware NEON sdot/udot
-SH41="$ROOT/compiler/tests/sh41_phase29_span_fields_sdot.al"
+SH41="$ROOT/compiler/tests/t_span_fields_neon_dot.al"
 cat > "$TMP/p29_sdot.al" <<'AL'
 mod p29_sdot
 use al.std.intrinsics.simd
@@ -977,7 +977,7 @@ run_test_29() {
     local RES_FILE="$BASE_TMP/res_29.txt"
     mkdir -p "$TMP"
 # 29. Phase 30: Blood-parity DiffGraph bounds elim, al.toml caps, profile, map/show/guide/--self-profile & test --seed
-SH42="$ROOT/compiler/tests/sh42_phase30_blood_upgrades.al"
+SH42="$ROOT/compiler/tests/t_diffgraph_pbt_profile.al"
 if out_p30="$(cd "$ROOT" && "$AL_BIN" test --seed 2026 --auto "$SH42" 2>&1)" \
     && printf '%s' "$out_p30" | grep -q "al test:" \
     && printf '%s' "$out_p30" | grep -qi "seed.*2026" \
@@ -994,7 +994,7 @@ run_test_30() {
     local RES_FILE="$BASE_TMP/res_30.txt"
     mkdir -p "$TMP"
 # 30. Phase 31: Beyond-bSOTA 7-field (Octagon Shar 0-trap, 2ms Pre-dlopen seal, binary cap audit, --asm --json, context, --shrink-witness, hardware tbl+movemask64+PMULL JSON)
-SH43="$ROOT/compiler/tests/sh43_phase31_bsota_simd_seal.al"
+SH43="$ROOT/compiler/tests/t_octagon_simd_merkle_seal.al"
 if out_p31="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH43" 2>&1)" \
     && printf '%s' "$out_p31" | grep -q "al test:" \
     && (cd "$ROOT" && "$AL_BIN" test --auto "$ROOT/std/text/json_simd.al" >/dev/null 2>&1) \
@@ -1010,7 +1010,7 @@ run_test_31() {
     local RES_FILE="$BASE_TMP/res_31.txt"
     mkdir -p "$TMP"
 # 31. Phase 32: Unified @derive/@ignored/@propertyWrapper/#macro/#assert(reflect.*), al expand, fail-closed unknown @attr & effects io.* caps
-SH44="$ROOT/compiler/tests/sh44_phase32_unified_surface.al"
+SH44="$ROOT/compiler/tests/t_unified_attributes_macros.al"
 cat > "$TMP/p32_bad_attr.al" <<'AL'
 mod p32_bad_attr
 @dervie(Equatable)
@@ -1069,7 +1069,7 @@ run_test_32() {
     local RES_FILE="$BASE_TMP/res_32.txt"
     mkdir -p "$TMP"
 # 32. Phase 33: Transitive effects io.* enforcement, compile-time @budget(maxTraps, maxHeapAllocs) & proven mod std/intrinsics/simd.al
-SH45="$ROOT/compiler/tests/sh45_phase33_caps_budget.al"
+SH45="$ROOT/compiler/tests/t_transitive_caps_budget.al"
 rc_p33_io=0
 (cd "$ROOT" && "$AL_BIN" verify --auto "$ROOT/fixtures/verify/reject/146_effect_io_net_transitive_undeclared.al" >/dev/null 2>&1) || rc_p33_io=$?
 rc_p33_heap=0
@@ -1092,7 +1092,7 @@ run_test_33() {
     local RES_FILE="$BASE_TMP/res_33.txt"
     mkdir -p "$TMP"
 # 33. Phase 34: raw-string #"..."# formatter preservation, extended reflect.*, Box<T>/ObjectPool<T> --check-leaks & @budget(Span(capacity:))
-SH46="$ROOT/compiler/tests/sh46_phase34_fmt_reflect_objects.al"
+SH46="$ROOT/compiler/tests/t_raw_strings_reflect_objects.al"
 cp "$SH46" "$TMP/sh46_fmt.al"
 rc_p34_cap=0
 (cd "$ROOT" && "$AL_BIN" verify --auto "$ROOT/fixtures/verify/reject/149_budget_span_capacity.al" >/dev/null 2>&1) || rc_p34_cap=$?
@@ -1116,7 +1116,7 @@ run_test_34() {
     local RES_FILE="$BASE_TMP/res_34.txt"
     mkdir -p "$TMP"
 # 34. Phase 36: cross-module effects io.*, cross-module reflect.*, Shared<T> (--check-leaks), capture-list closures, value-pos switch/do & any Protocol
-SH47="$ROOT/compiler/tests/sh47_phase36_cross_caps_reflect_closures_any.al"
+SH47="$ROOT/compiler/tests/t_cross_mod_caps_closures_any.al"
 rc_p36_io=0
 (cd "$ROOT" && "$AL_BIN" verify --auto "$ROOT/fixtures/verify/reject/151_cross_module_io_undeclared.al" >/dev/null 2>&1) || rc_p36_io=$?
 rc_p36_ref=0
@@ -1137,7 +1137,7 @@ run_test_35() {
     local RES_FILE="$BASE_TMP/res_35.txt"
     mkdir -p "$TMP"
 # 35. Phase 37: Tier-2 reflect.{fields,cases} in #macro, cross-mod any Protocol, SpanOps combinators, effects div fix & 3-hop CrossCaps
-SH48="$ROOT/compiler/tests/sh48_phase37_tier2_meta_closures_xmod_any.al"
+SH48="$ROOT/compiler/tests/t_comptime_reflect_macros_xmod_any.al"
 rc_p37_hop=0
 (cd "$ROOT" && "$AL_BIN" verify --auto "$ROOT/fixtures/verify/reject/153_cross_module_multihop_io.al" >/dev/null 2>&1) || rc_p37_hop=$?
 if out_p37="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH48" 2>&1)" \
@@ -1168,7 +1168,7 @@ run_test_37() {
     local RES_FILE="$BASE_TMP/res_37.txt"
     mkdir -p "$TMP"
 # 37. Phase 39: narrow-int subscripts (u8/u16), inline closures in SpanOps, HeapBuf__alloc_obj Span<any Protocol>, protocol-auto Equatable/Hashable (Range/ClosedRange) & inout Span noalias+SSA hoist
-SH49="$ROOT/compiler/tests/sh49_phase39_subscripts_inline_closures_span_any.al"
+SH49="$ROOT/compiler/tests/t_subscripts_inline_closures_span_any.al"
 if out_p39="$(cd "$ROOT" && "$AL_BIN" test --check-leaks --auto "$SH49" 2>&1)" \
     && printf '%s' "$out_p39" | grep -q "al test: 1/1" \
     && printf '%s' "$out_p39" | grep -q "0 unfreed arenas" \
@@ -1186,7 +1186,7 @@ run_test_38() {
     local RES_FILE="$BASE_TMP/res_38.txt"
     mkdir -p "$TMP"
 # 38. Phase 40: protocol auto-synthesized CaseIterable, RawRepresentable, OptionSet (zero @derive!) + LlvmTy/LlvmOp computed properties + reflect.fieldCount excluding computed vars
-SH50="$ROOT/compiler/tests/sh50_phase40_proto_synthesis_and_props.al"
+SH50="$ROOT/compiler/tests/t_protocol_synthesis_and_props.al"
 if out_p40="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH50" 2>&1)" \
     && printf '%s' "$out_p40" | grep -q "al test: 1/1" \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH50" >/dev/null 2>&1) \
@@ -1202,7 +1202,7 @@ run_test_39() {
     local RES_FILE="$BASE_TMP/res_39.txt"
     mkdir -p "$TMP"
 # 39. Phase 41: Self.<static> chains, cross-module binary & call-arg dot-shorthand, nominal IR ==/!=, comment-safe OptionSet, chained struct computed props & ZERO legacy value/enum @derive in std/
-SH51="$ROOT/compiler/tests/sh51_phase41_self_dot_chains_and_ir_eq.al"
+SH51="$ROOT/compiler/tests/t_self_dot_chains_and_ir_eq.al"
 legacy_std="$(grep -rnE '@derive\((Equatable|Hashable|OptionSet|CaseIterable|RawRepresentable)' "$ROOT/std" || true)"
 if out_p41="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH51" 2>&1)" \
     && printf '%s' "$out_p41" | grep -q "al test: 1/1" \
@@ -1219,7 +1219,7 @@ run_test_40() {
     local RES_FILE="$BASE_TMP/res_40.txt"
     mkdir -p "$TMP"
 # 40. Phase 42: Opportunistic inferred Equatable (branchless POD xor/or IR), Hashable, Identifiable, Sendable, manual override precedence, CT-6 secret firewall & AlStyleLinter redundant_protocol_derive (code 18)
-SH52="$ROOT/compiler/tests/sh52_phase42_opportunistic_conformances.al"
+SH52="$ROOT/compiler/tests/t_opportunistic_conformances.al"
 cat > "$TMP/ct6_secret_eq.al" <<'AL'
 mod ct6_secret_eq
 pub struct SecretKeyBox {
@@ -1249,7 +1249,7 @@ run_test_41() {
     local RES_FILE="$BASE_TMP/res_41.txt"
     mkdir -p "$TMP"
 # 41. Phase 43: Real concurrency Sendable verification (opportunistic + : Sendable + ~Sendable), macro-only @derive(Codable, Observable) enforced by compiler & al lint rule 128, and ZERO legacy protocol @derive across repo!
-SH53="$ROOT/compiler/tests/sh53_phase43_sendable_and_zero_legacy.al"
+SH53="$ROOT/compiler/tests/t_sendable_and_macro_derive.al"
 cat > "$TMP/legacy_eq.al" <<'AL'
 mod legacy_eq
 @derive(Equatable)
@@ -1275,7 +1275,7 @@ run_test_42() {
     local RES_FILE="$BASE_TMP/res_42.txt"
     mkdir -p "$TMP"
 # 42. Phase 44: Recursive nested POD branchless Eq/Hash, explicit : Equatable POD 0-call branchless fast path, recursive Sendable & legacy cpu_blur u64 wrapper removal
-SH54="$ROOT/compiler/tests/sh54_phase44_nested_pod_and_explicit_branchless.al"
+SH54="$ROOT/compiler/tests/t_nested_pod_branchless_eq_hash.al"
 if out_p44="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH54" 2>&1)" \
     && printf '%s' "$out_p44" | grep -q "al test: 2/2" \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH54" >/dev/null 2>&1) \
@@ -1297,8 +1297,8 @@ run_test_43() {
     local RES_FILE="$BASE_TMP/res_43.txt"
     mkdir -p "$TMP"
 # 43. Phase 45: Actor Sendable isolation boundary verification, parser rejection of retired : mut T / : move T & ZERO ': mut ' repo-wide!
-SH55="$ROOT/compiler/tests/sh55_phase45_actor_sendable_and_no_legacy_mut.al"
-legacy_mut="$(grep -rnE --exclude='sh55_phase45_actor_sendable_and_no_legacy_mut.al' ': (mut|move) ' "$ROOT/std" "$ROOT/compiler" "$ROOT/examples" "$ROOT/docs/snippets" "$ROOT/al_tests" | grep -vE ':[0-9]+:[[:space:]]*//' || true)"
+SH55="$ROOT/compiler/tests/t_actor_sendable_isolation.al"
+legacy_mut="$(grep -rnE --exclude='t_actor_sendable_isolation.al' ': (mut|move) ' "$ROOT/std" "$ROOT/compiler" "$ROOT/examples" "$ROOT/docs/snippets" "$ROOT/al_tests" | grep -vE ':[0-9]+:[[:space:]]*//' || true)"
 if out_p45="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH55" 2>&1)" \
     && printf '%s' "$out_p45" | grep -q "al test: 2/2" \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH55" >/dev/null 2>&1) \
@@ -1314,7 +1314,7 @@ run_test_44() {
     local RES_FILE="$BASE_TMP/res_44.txt"
     mkdir -p "$TMP"
 # 44. Phase 46: Adversarial Audit Fortress — nested manual Eq/Hash override precedence, CaseIterable comment safety, recursive reflect.*, TaskGroup inner shadow (no FP), no-space :Equatable/:CaseIterable, exact Observable lint & linear struct Identifiable firewall
-SH56="$ROOT/compiler/tests/sh56_phase46_adversarial_fortress.al"
+SH56="$ROOT/compiler/tests/t_soundness_regressions_round1.al"
 cat > "$TMP/lin_id.al" <<'AL'
 mod lin_id
 pub linear struct LinTok {
@@ -1338,7 +1338,7 @@ run_test_45() {
     local RES_FILE="$BASE_TMP/res_45.txt"
     mkdir -p "$TMP"
 # 45. Phase 47: Round-2 Deep Adversarial Fortress — declaration-order transitive POD invalidation, nested struct opportunistic .id(), block-comment & explicit raw-value AttrSynth, single-line ReflectTraits & 11 new second-order negative fixtures (173..183)
-SH57="$ROOT/compiler/tests/sh57_phase47_round2_fortress.al"
+SH57="$ROOT/compiler/tests/t_soundness_regressions_round2.al"
 if out_p47="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH57" 2>&1)" \
     && printf '%s' "$out_p47" | grep -q "al test: 3/3" \
     && (cd "$ROOT" && "$AL_BIN" verify --auto "$SH57" >/dev/null 2>&1); then
@@ -1353,7 +1353,7 @@ run_test_46() {
     local RES_FILE="$BASE_TMP/res_46.txt"
     mkdir -p "$TMP"
 # 46. Phase 48: Swift-idiomatic CaseIterable (allCases + for-in) & RawRepresentable (var rawValue + fail-closed init?(rawValue:)), Beyond-SOTA OptionSet & SetAlgebra (BitSet256 + Set<T>) & ZERO legacy caseCount()/caseAt()/fromRawValue()!
-SH58="$ROOT/compiler/tests/sh58_phase48_swift_protocols_and_sota_set_algebra.al"
+SH58="$ROOT/compiler/tests/t_caseiterable_rawrep_setalgebra.al"
 legacy_proto_api="$(grep -rnE '\.(caseCount|caseAt|fromRawValue)\(' "$ROOT/std" "$ROOT/compiler/tests" "$ROOT/examples" "$ROOT/docs/snippets" | grep -v 'reflect\.caseCount(' || true)"
 if out_p48="$(cd "$ROOT" && "$AL_BIN" test --auto "$SH58" 2>&1)" \
     && printf '%s' "$out_p48" | grep -q "al test: 3/3" \
@@ -1403,7 +1403,7 @@ run_test_48() {
     local RES_FILE="$BASE_TMP/res_48.txt"
     mkdir -p "$TMP"
 # 48. Phase 50: NEON kernels (zip_lo/hi, umull/umlal, tbl.16b, target(neon) on struct methods), @inline(always), interprocedural nested-DIT elision & --target arm64-ios/arm64-iossim!
-SH59="$ROOT/compiler/tests/sh59_phase50_neon_kernels_and_dit.al"
+SH59="$ROOT/compiler/tests/t_neon_kernels_and_dit.al"
 cat > "$TMP/neon_export.al" <<'AL'
 mod neon_export
 use al.std.crypto.chacha20
@@ -1452,7 +1452,7 @@ run_test_49() {
     local RES_FILE="$BASE_TMP/res_49.txt"
     mkdir -p "$TMP"
 # 49. Phase 51: Inline ARMv8.4+ DIT (0 PLT timingsafe, inline mrs/msr DIT + csdb), @unroll, and Swift-6.2 OutputRawSpan / OutputSpan<T> (0 _bzero)!
-SH60="$ROOT/compiler/tests/sh60_phase51_inline_dit_unroll_output_span.al"
+SH60="$ROOT/compiler/tests/t_inline_dit_unroll_output_span.al"
 cat > "$TMP/p51_asm.al" <<'AL'
 proven mod p51_asm
 use al.std.collections.output_span
@@ -1501,7 +1501,7 @@ run_test_50() {
     local RES_FILE="$BASE_TMP/res_50.txt"
     mkdir -p "$TMP"
 # 50. Round-3 Audit Fortress & Extended Multi-Tech Matrix: sh61, emit-llvm NEON parity, --timeout + --target=arm64-ios/x86_64/wasm32, al-bench security & JSON escaping!
-SH61="$ROOT/compiler/tests/sh61_phase52_audit_fortress.al"
+SH61="$ROOT/compiler/tests/t_soundness_regressions_round3.al"
 cat > "$TMP/neon_text_ir.al" <<'AL'
 proven mod neon_text_ir
 use al.std.intrinsics.simd

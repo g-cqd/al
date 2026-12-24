@@ -171,7 +171,7 @@ Added `bootstrap/emit/llvm_obj.al` (`LlvmObjOps`) + upgraded `parse_expr.al`, `p
 
 | SH17 Verification Target (Compiled & Run by **Zero-Swift, Zero-C11, Zero-Text `al3 jit-bin`**) | Result |
 |---|---|
-| **`bootstrap/tests/sh17_structs_enums_throws.al`** (`Vec2` multi-field struct + `self` methods + `MathErr` enum + `throws`/`try`/`do-catch` + `Span<u8> = "Hello"` + `[10, 20, 30]`) | **1/1 PASS** (`LLVMVerifyModule` + ORC LLJIT!) |
+| **`bootstrap/tests/t_structs_enums_throws.al`** (`Vec2` multi-field struct + `self` methods + `MathErr` enum + `throws`/`try`/`do-catch` + `Span<u8> = "Hello"` + `[10, 20, 30]`) | **1/1 PASS** (`LLVMVerifyModule` + ORC LLJIT!) |
 | **`stdlib/crypto/sha256.al`** (with `[...]` array literal + `let msg: Span<u8> = "abc"`) | **3/3 FIPS 180-4 NIST vectors PASS** |
 | **`stdlib/crypto/chacha20.al`** & **`bootstrap/verify/sat_rup.al`** | **2/2 RFC 8439** & **2/2 RUP-certified SAT** PASS |
 | **24-Module Fixed Point (`al2.ll == al3.ll == al4_zerotext.ll`)** | **`b566958a44...0a9f31`** (`637,712 B` IR, **`4.36–5.17 ms/pass`**, **`51.6–61.1 MB/s`** zero-text binary!) |
@@ -187,6 +187,6 @@ Wired our `al` semantic checker & `MiniSat` + independent `RupChecker` (`bootstr
 |---|---|---|
 | **`al3 check --auto` (`26` files, `481` funs, `1,983` calls)** | **`2.98 ms`** (`101 MB/s`!) | `0` errors; catches inverted `for i in 5..2` in `0.02 ms`! |
 | **`al3 verify --auto` (`MiniSat` + independent `RupChecker`)** | **`6.40 ms`** (`26` RUP-certified 64-lane proofs!) | `0` errors; SAT solver completely outside TCB! |
-| **`al3 jit-bin` (`sh19_slices_forin_decomp.al`, `sha256.al`, `chacha20.al`, `sat_rup.al`, `sh17`)** | **100% PASS** (`LLVMVerifyModule` + ORC LLJIT) | All slice forms, `for x in`, `let [first, ...remaining]`, `Span<u8>(capacity: 32)`! |
+| **`al3 jit-bin` (`t_slices_forin_decomp.al`, `sha256.al`, `chacha20.al`, `sat_rup.al`, `sh17`)** | **100% PASS** (`LLVMVerifyModule` + ORC LLJIT) | All slice forms, `for x in`, `let [first, ...remaining]`, `Span<u8>(capacity: 32)`! |
 | **`al3 build -O3` (ZERO Swift, ZERO C11, ZERO `.ll` text, ZERO `clang`!)** | **`~92 ms` total** (direct `LLVMBuild*` + `/usr/bin/ld` `ld_prime`) | Native Mach-O ARM64 executables pass 100% (`sh19_exe`, `sha256_exe` 3/3 NIST)! |
 | **26-Module Fixed Point (`al2.ll == al3.ll == al4_zerotext.ll`) + Wheeler DDC** | **BIT-IDENTICAL PASS** | Zero Swift, zero C11, zero `.ll` text in binary build! |
