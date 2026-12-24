@@ -1,6 +1,18 @@
 # Changelog
 
-All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-058`).
+All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-059`).
+
+---
+
+## [0.47.0] — Round-2 Deep Adversarial Fortress & `208/208` Formal Soundness (`J-059`, `3eaf1c41`)
+
+Closed every single Round-2 deep adversarial finding, locking **11 new negative soundness fixtures (`reject/173..183`, `208/208` PASS, `0` XFAIL)**, `sh57`, and DevTools E2E **`#45`** in a **`1m 59s`** full 14-step gate:
+
+- **Transitive `Sendable` binding propagation (`reject/173..175`):** tracks non-`Sendable` flow through `ident` aliases, ternary expressions, struct field extraction, `Span<T>`-returning calls, instance methods, and `Span<NoSend>` subscripts.
+- **`async let` return-edge escape & mutable outer `var` write-race rejection (`reject/176`, `181`):** statically rejects returning non-`Sendable` values from `async let` tasks and mutating captured outer `var` bindings across concurrent tasks.
+- **Nested concurrency & `test`-block `Sendable` checking (`reject/177..180`):** verifies `TaskGroup.run` inside `async let`, `async let` inside `TaskGroup.run`, `SendableCheck.checkTest` inside `test` blocks, and RHS-before-shadow evaluation in `TaskGroup.run`; annotated `TCPStream` / `TCPListener: Releasable, Sendable`.
+- **Declaration-order POD clear, recursive CT-6 & `Hashable`/`Equatable` contract (`reject/182..183`):** added transitive declaration-order POD clearing in `SemaTraits` (so `OuterEarly` declared before `extend CustomInner` respects manual overrides), nested struct opportunistic `rec.id()`, recursive CT-6 `Wire.symHasSecretBit()` (bit `60`, `reject/182`), compile-time rejection of manual `operator ==` paired with auto-synthesized `Hashable` (`reject/183`), block-comment-safe & explicit enum raw-value `AttrSynth`, and single-line `ReflectTraits`.
+- **Live Gate (`3eaf1c41`, `1m 59s`):** **`208/208` formal soundness (`0` XFAIL)**, `723/723` `al_tests`, `45/45` DevTools E2E, `800/800` files `0` lint, `59` journal entries.
 
 ---
 
