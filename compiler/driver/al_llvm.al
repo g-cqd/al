@@ -357,7 +357,12 @@ pub struct DriverLlvm {
             let _dj1: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMOrcDisposeLLJIT"), jit) }
             return 27
         }
-        let ret: i32 = DriverPkgCli.runJitEntryWithTimeout(fnAddr: mainAddr[0], timeoutSecs: (optLevel >> 24) & 63, checkLeaks: (optLevel & 2_097_152) != 0)
+        var statAddr = Span<u64>(stack: 2)
+        let checkLeaks: bool = (optLevel & 2_097_152) != 0
+        if checkLeaks {
+            let _sl: u64 = unsafe { UnsafeRawBuffer.call3(dlsym(lib, "LLVMOrcLLJITLookup"), jit, statAddr.rawPtr as u64, "__al_bench_alloc_stat" as u64) }
+        }
+        let ret: i32 = DriverPkgCli.runJitEntryWithTimeout(fnAddr: mainAddr[0], statFnAddr: statAddr[0], timeoutSecs: (optLevel >> 24) & 63, checkLeaks: checkLeaks)
         let _dj: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMOrcDisposeLLJIT"), jit) }
         ret
     }

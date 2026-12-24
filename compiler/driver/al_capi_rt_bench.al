@@ -27,7 +27,9 @@ pub struct DriverCapiRtBench {
         var ps = Span<u64>(stack: 2)
         ps[0] = ct[4]
         let fty: u64 = DriverCapiRtCore.c4(api[13], ct[5], ps.rawPtr as u64, 1, 0)
-        let fnV: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "__al_bench_alloc_stat", fty: fty)
+        let fnV: u64 = DriverCapiRtCore.c3(api[10], ct[18], "__al_bench_alloc_stat" as u64, fty)
+        let _lnk: u64 = DriverCapiRtCore.c2(api[6], fnV, 5)
+        let _eb: u64 = DriverCapiRtCore.c2(api[3], b, DriverCapiRtCore.c3(api[4], ct[17], fnV, "entry" as u64))
         let idx: u64 = DriverCapiRtCore.c2(api[5], fnV, 0)
         let v0: u64 = DriverCapiRtCore.c4(api[33], b, ct[5], gs[0], empty)
         let v1: u64 = DriverCapiRtCore.c4(api[33], b, ct[5], gs[1], empty)

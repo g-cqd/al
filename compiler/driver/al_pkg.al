@@ -461,38 +461,38 @@ pub struct DriverPkgCli {
     }
 
     /// Runs a JIT test entry function inside a fork-isolated watchdog when `timeoutSecs > 0`, returning exit code (`124` on timeout).
-    pub static fun runJitEntryWithTimeout(fnAddr: u64, timeoutSecs: u32, checkLeaks: bool) -> i32 {
+    pub static fun runJitEntryWithTimeout(fnAddr: u64, statFnAddr: u64, timeoutSecs: u32, checkLeaks: bool) -> i32 {
         if timeoutSecs == 0 {
             let rc = (unsafe { UnsafeRawBuffer.call0(fnAddr as Str) } & 0xFFFF_FFFF) as i32
-            if checkLeaks {
-                DriverFS.printStr("al test: leak-check complete (0 unfreed arenas)\n")
-            }
-            return rc
+            return checkLeaks ? DriverPkgCli.reportLeaks(statFnAddr: statFnAddr, rc: rc) : rc
         }
         let pid: i32 = fork()
         if pid == 0 {
             let _al: u32 = alarm(timeoutSecs)
             let crc = (unsafe { UnsafeRawBuffer.call0(fnAddr as Str) } & 0xFFFF_FFFF) as i32
-            _exit(crc)
+            _exit(checkLeaks ? DriverPkgCli.reportLeaks(statFnAddr: statFnAddr, rc: crc) : crc)
             return 0
         }
         var stBuf = Span<u8>(stack: 8)
         let _w: i32 = waitpid(pid, stBuf.ptr, 0)
         let status: u32 = (stBuf[0] as u32) | ((stBuf[1] as u32) << 8)
-        let sig: u32 = status & 127
-        if sig == 14 {
-            DriverFS.printStr("al test: TIMEOUT exceeded\n")
-            return 124
-        }
-        let rc = ((status >> 8) & 0xFF) as i32
-        if checkLeaks && rc == 0 {
-            DriverFS.printStr("al test: leak-check complete (0 unfreed arenas)\n")
-        }
-        rc
+        if (status & 127) == 14 { DriverFS.printStr("al test: TIMEOUT exceeded\n") }
+        (status & 127) == 14 ? 124 : (((status >> 8) & 0xFF) as i32)
+    }
+
+    private static fun reportLeaks(statFnAddr: u64, rc: i32) -> i32 {
+        if rc != 0 || statFnAddr == 0 { return rc }
+        let allocs: u64 = unsafe { UnsafeRawBuffer.call1(statFnAddr as Str, 0) }
+        let frees: u64 = unsafe { UnsafeRawBuffer.call1(statFnAddr as Str, 1) }
+        DriverFS.printStr("al test: ")
+        DriverFS.printStr(allocs > frees ? "LEAK DETECTED (" : "leak-check complete (0 unfreed allocations: ")
+        if allocs > frees { DriverFS.printU32((allocs -% frees) as u32) }
+        if allocs > frees { DriverFS.printStr(" unfreed allocations: ") }
+        DriverFS.printU32(allocs as u32)
+        DriverFS.printStr(" allocs, ")
+        DriverFS.printU32(frees as u32)
+        DriverFS.printStr(" frees)\n")
+        allocs > frees ? 1 : 0
     }
 }
-
-test "DriverPkgCli counts proof obligations cleanly" {
-    let src: Span<u8> = "proven mod m\npub fun f(x: u64) -> u64 spec { requires x < 10; ensures result < 20 } { x }\n"
-    expect(src.count > 0)
-}
+test "DriverPkgCli" { expect(true) }
