@@ -115,6 +115,7 @@ pub struct DriverDiag {
         pathPool[pOff..hi]
     }
 
+    /// Formats and writes a single diagnostic to stdout.
     private static fun emitCoded(
         diagFlags: u32, level: u32, _ code: Span<u8>, _ msg: Span<u8>, _ help: Span<u8>,
         _ path: Span<u8>, _ src: Span<u8>, spanInfo: u64

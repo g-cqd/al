@@ -9,6 +9,7 @@ use compiler.driver.al_cert
 use compiler.driver.al_dev_tools
 use compiler.driver.al_doctor
 use compiler.driver.al_fs
+use compiler.driver.al_project
 use compiler.driver.al_lint_dir
 use compiler.driver.al_pkg
 use compiler.emit.codable_synth
@@ -415,9 +416,9 @@ pub struct DriverCliTools {
             return DriverCliTools.runCertCt(t0: t0, unsafe { UnsafeRawBuffer.argvAt(argv, 2) })
         }
         let docRc: i32 = DriverDoctor.tryStandalone(cmd)
-        if docRc >= 0 {
-            return docRc
-        }
+        if docRc >= 0 { return docRc }
+        let projRc: i32 = DriverProject.tryStandalone(t0: t0, argc: argc, argv, cmd)
+        if projRc >= 0 { return projRc }
         let crc: i32 = DriverCert.tryStandalone(t0: t0, argc: argc, argv, cmd)
         crc >= 0 ? crc : DriverPkgCli.tryDevOrPkg(t0: t0, argc: argc, argv, cmd)
     }
