@@ -24,8 +24,10 @@ native fun recvfrom(
 pub enum UDPError {
     case socketFailed
     case bindFailed
+    case connectFailed
     case sendFailed
     case receiveFailed
+    case timeout
     case optionFailed
 }
 
@@ -130,6 +132,77 @@ pub linear struct UDPSocket: Releasable {
         receivedCount
     }
 
+    /// Connects a linear UDP socket to an arbitrary remote IPv4 endpoint `(a, b, c, d):port`.
+    pub static fun connectIPv4(a: u8, b: u8, c: u8, d: u8, port: u16) throws(UDPError) -> UDPSocket
+    spec { effects io.net, no_alloc, no_recursion } {
+        let fd: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet, kind: POSIXNet.sockDatagram, protocolNumber: POSIXNet.ipProtoUDP)
+        guard fd >= 0 else { throw .socketFailed }
+        var dest = Span<u8>(stack: 16)
+        POSIXNet.encodeIPv4(&dest, a: a, b: b, c: c, d: d, port: port)
+        if POSIXNet.connectAddress(fd, dest, length: 16) != 0 {
+            POSIXNet.closeFileDescriptor(fd)
+            throw .connectFailed
+        }
+        UDPSocket(fileDescriptor: fd, localPort: POSIXNet.boundPort(fd))
+    }
+
+    /// Connects a linear UDP socket to an arbitrary remote IPv6 endpoint `(hi, lo):port`.
+    pub static fun connectIPv6(hi: u64, lo: u64, port: u16) throws(UDPError) -> UDPSocket
+    spec { effects io.net, no_alloc, no_recursion } {
+        let fd: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet6, kind: POSIXNet.sockDatagram, protocolNumber: POSIXNet.ipProtoUDP)
+        guard fd >= 0 else { throw .socketFailed }
+        var dest = Span<u8>(stack: 28)
+        POSIXNet.encodeIPv6(&dest, hi: hi, lo: lo, port: port)
+        if POSIXNet.connectAddress(fd, dest, length: 28) != 0 {
+            POSIXNet.closeFileDescriptor(fd)
+            throw .connectFailed
+        }
+        UDPSocket(fileDescriptor: fd, localPort: POSIXNet.boundPort(fd))
+    }
+
+    /// Sends `buffer[0..length)` to the connected remote peer.
+    pub fun send(_ buffer: Span<u8>, length: usize) throws(UDPError) -> i64
+    spec {
+        effects io.net, no_alloc, no_recursion
+        requires length <= buffer.count
+    } {
+        guard length <= buffer.count else { throw .sendFailed }
+        let n: i64 = POSIXNet.sendSpan(self.fileDescriptor, buffer, length: length)
+        guard n >= 0 else { throw .sendFailed }
+        n
+    }
+
+    /// Receives a datagram from the connected peer with a `timeoutMs` millisecond `poll(2)` deadline.
+    pub fun receive(buffer: inout Span<u8>, length: usize, timeoutMs: i32) throws(UDPError) -> i64
+    spec {
+        effects io.net, no_alloc, no_recursion
+        requires length <= buffer.count
+    } {
+        guard length <= buffer.count else { throw .receiveFailed }
+        let ready: i32 = POSIXNet.waitReadable(self.fileDescriptor, timeoutMs: timeoutMs)
+        if ready == 0 {
+            throw .timeout
+        }
+        guard ready > 0 else { throw .receiveFailed }
+        let n: i64 = POSIXNet.receiveSpan(self.fileDescriptor, &buffer, length: length)
+        guard n >= 0 else { throw .receiveFailed }
+        n
+    }
+
+    /// Sends a single datagram `buffer[0..length)` to an arbitrary IPv4 endpoint `(a, b, c, d):port`.
+    pub fun sendToIPv4(_ buffer: Span<u8>, length: usize, a: u8, b: u8, c: u8, d: u8, port peerPort: u16) throws(UDPError) -> i64
+    spec {
+        effects io.net, no_alloc, no_recursion
+        requires length <= buffer.count
+    } {
+        guard length <= buffer.count else { throw .sendFailed }
+        var destination = Span<u8>(stack: 16)
+        POSIXNet.encodeIPv4(&destination, a: a, b: b, c: c, d: d, port: peerPort)
+        let sentCount: i64 = sendto(self.fileDescriptor, buffer, length, 0, destination, 16)
+        guard sentCount >= 0 else { throw .sendFailed }
+        sentCount
+    }
+
     /// Consumes and closes the UDP socket file descriptor.
     pub consuming fun release()
     spec { effects io.net, no_alloc, no_recursion } { POSIXNet.closeFileDescriptor(self.fileDescriptor) }
@@ -155,4 +228,36 @@ test "UDPSocket loopback datagram round-trip with SO_REUSEPORT" {
         succeeded = false
     }
     expect(succeeded)
+}
+
+test "UDPSocket connectIPv4, send, and receive with timeout round-trip over loopback" {
+    var ok = false
+    do {
+        let server: UDPSocket = try UDPSocket.bindLoopback(port: 0, reusePort: false)
+        let client: UDPSocket = try UDPSocket.connectIPv4(a: 127, b: 0, c: 0, d: 1, port: server.port())
+        let sent: i64 = try client.send(b"WG01", length: 4)
+        var rx = Span<u8>(stack: 16)
+        var peer = Span<u8>(stack: 16)
+        let got: i64 = try server.receiveFrom(&rx, length: 16, &peer)
+        let _echo: i64 = try server.sendToIPv4(rx[0..4], length: 4, a: 127, b: 0, c: 0, d: 1, port: UDP.decodePort(peer))
+        var reply = Span<u8>(stack: 16)
+        let rLen: i64 = try client.receive(&reply, length: 16, timeoutMs: 500)
+        ok = sent == 4 && got == 4 && rLen == 4
+            && reply[0] == 'W' && reply[1] == 'G' && reply[2] == '0' && reply[3] == '1'
+    } catch _ {
+        ok = false
+    }
+    expect(ok)
+}
+
+test "UDPSocket receive throws .timeout when no datagram arrives" {
+    var timedOut = false
+    do {
+        let sock: UDPSocket = try UDPSocket.bindLoopback(port: 0, reusePort: false)
+        var buf = Span<u8>(stack: 16)
+        let _n: i64 = try sock.receive(&buf, length: 16, timeoutMs: 10)
+    } catch e {
+        timedOut = e == UDPError.timeout
+    }
+    expect(timedOut)
 }

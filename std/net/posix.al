@@ -16,6 +16,7 @@ native fun accept(_ fileDescriptor: i32, address: inout Span<u8>, length: inout 
 native fun connect(_ fileDescriptor: i32, _ address: Span<u8>, _ length: u32) -> i32
 native fun send(_ fileDescriptor: i32, _ buffer: Span<u8>, _ length: usize, _ flags: i32) -> i64
 native fun recv(_ fileDescriptor: i32, buffer: inout Span<u8>, _ length: usize, _ flags: i32) -> i64
+native fun poll(_ descriptors: inout Span<u8>, _ descriptorCount: u32, _ timeoutMilliseconds: i32) -> i32
 native fun shutdown(_ fileDescriptor: i32, _ how: i32) -> i32
 native fun close(_ fileDescriptor: i32) -> i32
 
@@ -46,12 +47,12 @@ pub struct POSIXNet: Sendable {
     /// Non-blocking single-call I/O flag (`MSG_DONTWAIT = 0x0040` on Linux, `0x0080` on Darwin).
     pub static let messageDontWait: i32 = Target.os == .linux ? 0x0040 : 0x0080
 
-    /// Encodes a 16-byte OS `struct sockaddr_in` for `127.0.0.1:port` (big-endian port).
-    pub static fun encodeLoopback(address: inout Span<u8>, port: u16)
+    /// Encodes a 16-byte OS `struct sockaddr_in` for an arbitrary IPv4 address `(a, b, c, d):port`.
+    pub static fun encodeIPv4(address: inout Span<u8>, a: u8, b: u8, c: u8, d: u8, port: u16)
     spec {
         effects no_alloc, no_recursion
         requires address.count >= 16
-        ensures address[4] == 127 && address[7] == 1
+        ensures address[4] == a && address[5] == b && address[6] == c && address[7] == d
     } {
         for index in 0..16 {
             address[index] = 0
@@ -65,8 +66,45 @@ pub struct POSIXNet: Sendable {
         }
         address[2] = ((port >> 8) & 0xFF) as u8
         address[3] = (port & 0xFF) as u8
-        address[4] = 127
-        address[7] = 1
+        address[4] = a
+        address[5] = b
+        address[6] = c
+        address[7] = d
+    }
+
+    /// Encodes a 28-byte OS `struct sockaddr_in6` for an arbitrary IPv6 address `(hi, lo)` (big-endian) & `port`.
+    pub static fun encodeIPv6(address: inout Span<u8>, hi: u64, lo: u64, port: u16)
+    spec {
+        effects no_alloc, no_recursion
+        requires address.count >= 28
+    } {
+        for index in 0..28 {
+            address[index] = 0
+        }
+        if Target.os == .linux {
+            address[0] = 10
+            address[1] = 0
+        } else {
+            address[0] = 28
+            address[1] = 30
+        }
+        address[2] = ((port >> 8) & 0xFF) as u8
+        address[3] = (port & 0xFF) as u8
+        for i in 0..8 {
+            let shift: u64 = (7 -% (i as u64)) *% 8
+            address[8 +% i] = ((hi >> shift) & 0xFF) as u8
+            address[16 +% i] = ((lo >> shift) & 0xFF) as u8
+        }
+    }
+
+    /// Encodes a 16-byte OS `struct sockaddr_in` for `127.0.0.1:port` (big-endian port).
+    pub static fun encodeLoopback(address: inout Span<u8>, port: u16)
+    spec {
+        effects no_alloc, no_recursion
+        requires address.count >= 16
+        ensures address[4] == 127 && address[7] == 1
+    } {
+        POSIXNet.encodeIPv4(&address, a: 127, b: 0, c: 0, d: 1, port: port)
     }
 
     /// Decodes the host-order TCP/UDP port from a `sockaddr_in` buffer.
@@ -116,6 +154,32 @@ pub struct POSIXNet: Sendable {
         var address = Span<u8>(stack: 16)
         POSIXNet.encodeLoopback(&address, port: port)
         bind(fileDescriptor, address, 16)
+    }
+
+    /// Connects `fileDescriptor` to an encoded `sockaddr_in` / `sockaddr_in6` buffer. Returns `0` on success.
+    pub static fun connectAddress(_ fileDescriptor: i32, _ address: Span<u8>, length: u32) -> i32
+    spec {
+        effects io.net, no_alloc, no_recursion
+        requires (length as usize) <= address.count
+    } {
+        connect(fileDescriptor, address, length)
+    }
+
+    /// Waits up to `timeoutMs` milliseconds for `fileDescriptor` to become readable (`POLLIN`).
+    /// Returns `1` if readable, `0` on timeout, `< 0` on error.
+    pub static fun waitReadable(_ fileDescriptor: i32, timeoutMs: i32) -> i32
+    spec { effects io.net, no_alloc, no_recursion } {
+        var pfd = Span<u8>(stack: 8)
+        let fdU = fileDescriptor as u32
+        pfd[0] = (fdU & 0xFF) as u8
+        pfd[1] = ((fdU >> 8) & 0xFF) as u8
+        pfd[2] = ((fdU >> 16) & 0xFF) as u8
+        pfd[3] = ((fdU >> 24) & 0xFF) as u8
+        pfd[4] = 1
+        pfd[5] = 0
+        pfd[6] = 0
+        pfd[7] = 0
+        poll(&pfd, 1, timeoutMs)
     }
 
     /// Connects `fileDescriptor` to `127.0.0.1:port`. Returns `0` on success.

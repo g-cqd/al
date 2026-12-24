@@ -27,11 +27,11 @@ native fun isatty(_ fd: i32) -> i32
 pub struct DriverDiag {
     private static fun hasPrefix(_ s: Str, _ pre: Str, preLen: usize) -> bool {
         let sl: usize = DriverFS.strLength(s)
-        if sl < preLen {
-            return false
-        }
+        guard sl >= preLen else { return false }
+        let sp = s as *u8
+        let pp = pre as *u8
         for i in 0..preLen {
-            if (s as *u8)[i] != (pre as *u8)[i] {
+            if sp[i] != pp[i] {
                 return false
             }
         }
@@ -64,18 +64,19 @@ pub struct DriverDiag {
 
     /// Scans CLI `(argc, argv)` and packs `diagFlags = fmtMode | (colorMode << 2)`.
     pub static fun parseFlags(argc: i32, _ argv: Str) -> u32 {
+        let argvPtr = argv as *u64
         var fmtMode: u32 = DiagFmt.fmtHuman()
         var colorMode: u32 = 0
         var i: i32 = 2
         for i < argc limit 2048 {
-            let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, at: i as u64) }
+            let a = argvPtr[i as usize] as Str
             if DriverFS.strEquals(a, "--message-format") && i +% 1 < argc {
-                fmtMode = DriverDiag.parseFormatValue(unsafe { UnsafeRawBuffer.argvAt(argv, at: (i +% 1) as u64) })
+                fmtMode = DriverDiag.parseFormatValue(argvPtr[(i +% 1) as usize] as Str)
                 i +%= 2
                 continue
             }
             if DriverFS.strEquals(a, "--color") && i +% 1 < argc {
-                colorMode = DriverDiag.parseColorValue(unsafe { UnsafeRawBuffer.argvAt(argv, at: (i +% 1) as u64) })
+                colorMode = DriverDiag.parseColorValue(argvPtr[(i +% 1) as usize] as Str)
                 i +%= 2
                 continue
             }

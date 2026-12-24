@@ -16,8 +16,9 @@ native fun getenv(_ name: Str) -> Str
 /// Relocatable executable, stdlib, and sibling-tool path resolver.
 pub struct DriverPaths {
     private static fun strLength(_ text: Str) -> usize {
+        let p = text as *u8
         var n: usize = 0
-        for (text as *u8)[n] != 0 limit 4096 {
+        for p[n] != 0 limit 4096 {
             n +%= 1
         }
         n
@@ -48,21 +49,20 @@ pub struct DriverPaths {
     }
 
     private static fun copyDirSlice(_ srcPtr: Str, outDir: inout Span<u8>) -> usize {
+        let sp = srcPtr as *u8
         let fullLen: usize = DriverPaths.strLength(srcPtr)
         var lastSlash: usize = 0
         var hasSlash: bool = false
         for i in 0..fullLen {
-            if (srcPtr as *u8)[i] == 47 {
+            if sp[i] == '/' {
                 lastSlash = i
                 hasSlash = true
             }
         }
-        if !hasSlash || lastSlash >= outDir.count {
-            return 0
-        }
+        guard hasSlash && lastSlash < outDir.count else { return 0 }
         let dirLen: usize = lastSlash == 0 ? 1 : lastSlash
         for i in 0..dirLen {
-            outDir[i] = (srcPtr as *u8)[i]
+            outDir[i] = sp[i]
         }
         outDir[dirLen] = 0
         dirLen
@@ -95,16 +95,16 @@ pub struct DriverPaths {
     }
 
     private static fun joinTwo(_ base: Str, _ suffix: Str, dst: inout Span<u8>) -> usize {
+        let bp = base as *u8
+        let sp = suffix as *u8
         let bLen: usize = DriverPaths.strLength(base)
         let sLen: usize = DriverPaths.strLength(suffix)
-        if bLen +% sLen +% 1 >= dst.count {
-            return 0
-        }
+        guard bLen +% sLen +% 1 < dst.count else { return 0 }
         for i in 0..bLen {
-            dst[i] = (base as *u8)[i]
+            dst[i] = bp[i]
         }
         for j in 0..sLen {
-            dst[bLen +% j] = (suffix as *u8)[j]
+            dst[bLen +% j] = sp[j]
         }
         dst[bLen +% sLen] = 0
         bLen +% sLen

@@ -7,6 +7,7 @@
 /// - **Process-group timeout teardown:** kills the entire child PGID (`-pid`) on deadline (`SIGTERM` -> grace -> `SIGKILL`).
 proven mod al.std.process
 
+pub use al.std.process.args
 pub use al.std.process.types
 pub use al.std.process.posix
 pub use al.std.process.process
