@@ -16,6 +16,7 @@ use al.std.bench.cmd_runner
 use al.std.bench.counters
 use al.std.bench.hdr_histogram
 use al.std.bench.http_load
+use al.std.bench.process_watch
 use al.std.bench.report
 use al.std.bench.runner
 use al.std.bench.stats

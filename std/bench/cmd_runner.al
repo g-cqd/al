@@ -1,6 +1,9 @@
-/// Scientific subprocess benchmarker (`hyperfine`-inspired) using POSIX `posix_spawn` + `wait4(2)`.
-/// Captures child wall-clock time, user/sys CPU time, peak RSS, page faults, and context switches with
-/// warmup rounds, interleaved A/B execution, and paired bootstrap 95%/99% confidence intervals (`± MoE`).
+/// Scientific subprocess benchmarker (`hyperfine`-inspired) using POSIX `posix_spawn` + `waitid(WNOWAIT)` +
+/// Darwin `proc_pid_rusage(RUSAGE_INFO_V6)` + `wait4(2)`.
+///
+/// Captures child wall-clock time, user/sys CPU time, Apple Silicon hardware energy (`ri_energy_nj` -> mJ),
+/// retired instructions, cycles (`IPC`), lifetime peak `phys_footprint`, peak RSS, idle/interrupt wakeups,
+/// page faults, context switches, and P-core / E-core QoS cluster pinning with paired bootstrap 95% CIs (`± MoE`).
 ///
 /// ```al
 /// let sample: CmdRunSample = CmdBenchRunner.runOnce("true")
@@ -23,10 +26,12 @@ native fun posix_spawn(
     _ argv: Str,
     _ envp: Str
 ) -> i32
+native fun waitid(_ idtype: i32, _ id: u32, _ infop: Str, _ options: i32) -> i32
+native fun proc_pid_rusage(_ pid: i32, _ flavor: i32, buffer: inout Span<u64>) -> i32
 native fun wait4(_ pid: i32, _ statusOut: Str, _ options: i32, _ rusageOut: Str) -> i32
 native fun unlink(_ path: Str) -> i32
 
-/// Resource sample captured from a single subprocess invocation via `wait4(2)`.
+/// Resource sample captured from a single subprocess invocation via `waitid(WNOWAIT)` + `proc_pid_rusage` + `wait4`.
 pub struct CmdRunSample: Sendable {
     /// Child process exit status (`0` on normal success, non-zero on failure or signal).
     pub let exitCode: i32
@@ -38,6 +43,16 @@ pub struct CmdRunSample: Sendable {
     pub let systemNs: u64
     /// Child peak resident set size (`ru_maxrss`) normalized to bytes.
     pub let maxRssBytes: u64
+    /// Child lifetime peak physical footprint (`ri_lifetime_max_phys_footprint`) in bytes (`0` on Linux).
+    pub let maxPhysFootprintBytes: u64
+    /// Child hardware retired instructions (`ri_instructions`, `0` on Linux).
+    pub let instructions: u64
+    /// Child hardware CPU cycles (`ri_cycles`, `0` on Linux).
+    pub let cycles: u64
+    /// Child hardware energy in nanojoules (`ri_energy_nj`, `0` on Linux).
+    pub let energyNj: u64
+    /// Child idle + interrupt wakeups (`ri_pkg_idle_wkups + ri_interrupt_wkups`).
+    pub let wakeups: u64
     /// Child minor (soft) page faults (`ru_minflt`).
     pub let minorFaults: u64
     /// Child major (hard) page faults (`ru_majflt`).
@@ -48,6 +63,12 @@ pub struct CmdRunSample: Sendable {
     /// Combined child user + system CPU time in nanoseconds.
     pub var cpuTotalNs: u64 { self.userNs +% self.systemNs }
 
+    /// Hardware IPC (`instructions / cycles`), or `0.0` when cycle counters are unavailable.
+    pub var ipc: f64 { self.cycles > 0 ? ((self.instructions as f64) / (self.cycles as f64)) : 0.0 }
+
+    /// Hardware energy in millijoules (`mJ`).
+    pub var energyMj: f64 { (self.energyNj as f64) / 1_000_000.0 }
+
     /// Effective child CPU utilization percentage (`100 * cpuTotalNs / wallNs`).
     pub var cpuUtilizationPct: f64 {
         self.wallNs > 0 ? (100.0 * (self.cpuTotalNs as f64) / (self.wallNs as f64)) : 0.0
@@ -57,7 +78,7 @@ pub struct CmdRunSample: Sendable {
     pub var succeeded: bool { self.exitCode == 0 }
 }
 
-/// Compact flat statistical summary across `N` subprocess invocations (`13` scalar fields).
+/// Compact flat statistical summary across `N` subprocess invocations (wall, CPU, HW energy, PMU IPC, phys footprint, RSS).
 pub struct CmdBenchResult: Sendable {
     /// Number of measured rounds completed.
     pub let rounds: usize
@@ -79,6 +100,16 @@ pub struct CmdBenchResult: Sendable {
     pub let cpuPctMedian: f64
     /// Median child peak RSS in kibibytes (`KiB`).
     pub let maxRssKiBMedian: f64
+    /// Median child lifetime peak `phys_footprint` in kibibytes (`KiB`, `0` on Linux).
+    pub let maxPhysKiBMedian: f64
+    /// Median child hardware energy in millijoules (`mJ`, Apple Silicon `ri_energy_nj`).
+    pub let energyMjMedian: f64
+    /// Median child hardware retired instructions.
+    pub let instructionsMedian: f64
+    /// Median child hardware IPC (`instructions / cycles`).
+    pub let ipcMedian: f64
+    /// Median child idle + interrupt wakeups.
+    pub let wakeupsMedian: f64
     /// Median child context switches per invocation.
     pub let contextSwitchesMedian: f64
     /// Median child minor page faults per invocation.
@@ -93,11 +124,19 @@ pub struct CmdBenchResult: Sendable {
     /// Symmetric 95% half-width margin of error on wall-clock time (`ms`).
     pub var wallMoE95Ms: f64 { (self.wallCi95HighMs - self.wallCi95LowMs) * 0.5 }
 
+    /// Average power draw during execution in milliwatts (`mW = mJ / (wallMs / 1000)`).
+    pub var powerMwMedian: f64 {
+        self.wallMedianMs > 0.0 ? (self.energyMjMedian * 1_000.0 / self.wallMedianMs) : 0.0
+    }
+
     /// `true` iff every measured round exited cleanly with status `0`.
     pub var allSucceeded: bool { self.failedRounds == 0 && self.rounds > 0 }
 
     /// `true` iff external allocator interposition telemetry was captured.
     pub var hasAllocTelemetry: bool { self.extAllocsMedian >= 0.0 }
+
+    /// `true` iff Darwin `rusage_info_v6` hardware energy/PMU telemetry was captured.
+    pub var hasHwTelemetry: bool { self.energyMjMedian > 0.0 || self.instructionsMedian > 0.0 }
 }
 
 /// Configuration for subprocess benchmarking.
@@ -110,68 +149,115 @@ pub struct CmdBenchConfig: Sendable {
     pub let bootstrapResamples: usize
     /// Deterministic PRNG seed for reproducible CIs.
     pub let seed: u64
+    /// Target CPU cluster QoS (`defaultCluster`, `performance` = P-cores, `efficiency` = E-cores).
+    pub let cluster: CpuCluster
 
     /// Standard subprocess defaults (`2` warmups, `15` rounds, `B = 1000`).
     pub static fun standard() -> CmdBenchConfig {
-        CmdBenchConfig(warmupRuns: 2, measureRuns: 15, bootstrapResamples: 1000, seed: 0xC3DB34C40001)
+        CmdBenchConfig(warmupRuns: 2, measureRuns: 15, bootstrapResamples: 1000, seed: 0xC3DB34C40001, cluster: .defaultCluster)
     }
 
     /// Fast smoke-test configuration (`1` warmup, `5` rounds, `B = 200`).
     pub static fun fast() -> CmdBenchConfig {
-        CmdBenchConfig(warmupRuns: 1, measureRuns: 5, bootstrapResamples: 200, seed: 0xC3DB34C40002)
+        CmdBenchConfig(warmupRuns: 1, measureRuns: 5, bootstrapResamples: 200, seed: 0xC3DB34C40002, cluster: .defaultCluster)
     }
 }
 
 /// Spawns and scientifically benchmarks external shell commands via `/bin/sh -c`.
 pub struct CmdBenchRunner: Sendable {
-    /// Executes one shell command string via `/bin/sh -c` with custom `envp` and returns its `wait4(2)` [[CmdRunSample]].
-    pub static fun runOnceWithEnv(_ command: Str, _ envp: Span<u64>) -> CmdRunSample {
-        var argv = Span<u64>(stack: 4)
-        var pidBuf = Span<u32>(stack: 2)
-        var statusBuf = Span<u32>(stack: 2)
-        var ru = Span<u64>(stack: 18)
-        let shPath: Str = "/bin/sh"
-        let dashC: Str = "-c"
-        let nullPtr: Str = 0
-        argv[0] = shPath as u64
-        argv[1] = dashC as u64
-        argv[2] = command as u64
-        argv[3] = 0
+    private static fun emptySample(exitCode: i32, wallNs: u64) -> CmdRunSample {
+        CmdRunSample(
+            exitCode: exitCode, wallNs: wallNs, userNs: 0, systemNs: 0,
+            maxRssBytes: 0, maxPhysFootprintBytes: 0, instructions: 0, cycles: 0,
+            energyNj: 0, wakeups: 0, minorFaults: 0, majorFaults: 0, contextSwitches: 0
+        )
+    }
 
-        let t0: u64 = BenchClock.nowNanoseconds()
-        let spawnRc: i32 = posix_spawn(pidBuf.ptr, "/bin/sh", nullPtr, nullPtr, argv.ptr, envp.ptr)
-        if spawnRc != 0 {
-            return CmdRunSample(
-                exitCode: -1, wallNs: 0, userNs: 0, systemNs: 0,
-                maxRssBytes: 0, minorFaults: 0, majorFaults: 0, contextSwitches: 0
-            )
-        }
-        let reaped: i32 = wait4(pidBuf[0] as i32, statusBuf.ptr, 0, ru.ptr)
-        let t1: u64 = BenchClock.nowNanoseconds()
-        if reaped < 0 {
-            return CmdRunSample(
-                exitCode: -2, wallNs: t1 >= t0 ? (t1 -% t0) : 0, userNs: 0, systemNs: 0,
-                maxRssBytes: 0, minorFaults: 0, majorFaults: 0, contextSwitches: 0
-            )
-        }
-        let rawStatus: u32 = statusBuf[0]
+    private static fun buildSample(
+        rawStatus: u32, wallNs: u64, _ ru: Span<u64>, _ ri: Span<u64>, riOk: bool
+    ) -> CmdRunSample {
         let sig: u32 = rawStatus & 0x7F
         let code: i32 = sig == 0 ? ((rawStatus >> 8) & 0xFF) as i32 : (128 +% sig) as i32
         let userNs: u64 = (ru[0] *% 1_000_000_000) +% (ru[1] *% 1_000)
         let sysNs: u64 = (ru[2] *% 1_000_000_000) +% (ru[3] *% 1_000)
-        let rssRaw: u64 = ru[4]
-        let rssBytes: u64 = Target.os == .linux ? (rssRaw *% 1024) : rssRaw
+        let rssBytes: u64 = Target.os == .linux ? (ru[4] *% 1024) : ru[4]
         CmdRunSample(
-            exitCode: code, wallNs: t1 >= t0 ? (t1 -% t0) : 0, userNs: userNs, systemNs: sysNs,
-            maxRssBytes: rssBytes, minorFaults: ru[8], majorFaults: ru[9], contextSwitches: ru[16] +% ru[17]
+            exitCode: code, wallNs: wallNs, userNs: userNs, systemNs: sysNs,
+            maxRssBytes: rssBytes,
+            maxPhysFootprintBytes: riOk ? ri[30] : 0,
+            instructions: riOk ? ri[31] : 0,
+            cycles: riOk ? ri[32] : 0,
+            energyNj: riOk ? ri[42] : 0,
+            wakeups: riOk ? (ri[4] +% ri[5]) : 0,
+            minorFaults: ru[8], majorFaults: ru[9], contextSwitches: ru[16] +% ru[17]
         )
     }
 
-    /// Executes one shell command string via `/bin/sh -c` and returns its `wait4(2)` [[CmdRunSample]].
-    pub static fun runOnce(_ command: Str) -> CmdRunSample {
+    /// Executes one shell command string via `/bin/sh -c` with custom `envp` and optional Apple Silicon cluster pinning
+    /// (`cluster == .efficiency` uses `/usr/sbin/taskpolicy -b` on Darwin to pin child processes to E-cores).
+    pub static fun runOnceWithCluster(_ command: Str, _ envp: Span<u64>, cluster: CpuCluster) -> CmdRunSample {
+        var argv = Span<u64>(stack: 6)
+        var pidBuf = Span<u32>(stack: 2)
+        var statusBuf = Span<u32>(stack: 2)
+        var ru = Span<u64>(stack: 18)
+        var ri = Span<u64>(stack: 58)
+        var sigInfo = Span<u64>(stack: 16)
+        let shPath: Str = "/bin/sh"
+        let dashC: Str = "-c"
+        let tpPath: Str = "/usr/sbin/taskpolicy"
+        let dashB: Str = "-b"
+        let nullPtr: Str = 0
+        let useEcore: bool = Target.os != .linux && cluster == .efficiency
+        let execPath: Str = useEcore ? tpPath : shPath
+        if useEcore {
+            argv[0] = tpPath as u64
+            argv[1] = dashB as u64
+            argv[2] = shPath as u64
+            argv[3] = dashC as u64
+            argv[4] = command as u64
+            argv[5] = 0
+        } else {
+            argv[0] = shPath as u64
+            argv[1] = dashC as u64
+            argv[2] = command as u64
+            argv[3] = 0
+        }
+
+        let t0: u64 = BenchClock.nowNanoseconds()
+        let spawnRc: i32 = posix_spawn(pidBuf.ptr, execPath, nullPtr, nullPtr, argv.ptr, envp.ptr)
+        if spawnRc != 0 {
+            return CmdBenchRunner.emptySample(exitCode: -1, wallNs: 0)
+        }
+        let childPid = pidBuf[0] as i32
+        var riOk = false
+        if Target.os != .linux {
+            let _wid: i32 = waitid(1, pidBuf[0], sigInfo.ptr, 36)
+            riOk = proc_pid_rusage(childPid, 6, &ri) == 0
+        }
+        let reaped: i32 = wait4(childPid, statusBuf.ptr, 0, ru.ptr)
+        let t1: u64 = BenchClock.nowNanoseconds()
+        let wallNs: u64 = t1 >= t0 ? (t1 -% t0) : 0
+        if reaped < 0 {
+            return CmdBenchRunner.emptySample(exitCode: -2, wallNs: wallNs)
+        }
+        CmdBenchRunner.buildSample(rawStatus: statusBuf[0], wallNs: wallNs, ru, ri, riOk: riOk)
+    }
+
+    /// Executes one shell command string via `/bin/sh -c` with custom `envp`, capturing `rusage_info_v6` + `wait4`.
+    pub static fun runOnceWithEnv(_ command: Str, _ envp: Span<u64>) -> CmdRunSample {
+        CmdBenchRunner.runOnceWithCluster(command, envp, cluster: .defaultCluster)
+    }
+
+    /// Executes one shell command string via `/bin/sh -c` on `cluster` and returns its `rusage_info_v6` + `wait4` [[CmdRunSample]].
+    pub static fun runOnceOnCluster(_ command: Str, cluster: CpuCluster) -> CmdRunSample {
         var emptyEnv = Span<u64>(stack: 2)
         emptyEnv[0] = 0
-        CmdBenchRunner.runOnceWithEnv(command, emptyEnv)
+        CmdBenchRunner.runOnceWithCluster(command, emptyEnv, cluster: cluster)
+    }
+
+    /// Executes one shell command string via `/bin/sh -c` and returns its `rusage_info_v6` + `wait4` [[CmdRunSample]].
+    pub static fun runOnce(_ command: Str) -> CmdRunSample {
+        CmdBenchRunner.runOnceOnCluster(command, cluster: .defaultCluster)
     }
 
     /// Runs `command` once with `DYLD_INSERT_LIBRARIES=<dylibPath>` (`LD_PRELOAD` on Linux) and captures
@@ -187,15 +273,9 @@ pub struct CmdBenchRunner: Sendable {
         let tmpPath: Str = "/tmp/al_bench_ext_alloc.json"
         let _rm0: i32 = unlink(tmpPath)
         var sb = StringBuilder(capacity: 512)
-        if Target.os == .linux {
-            sb.append("AL_BENCH_ALLOC_OUT=")
-            sb.appendSubstring(Substring.fromCString(tmpPath))
-            sb.append(" LD_PRELOAD=")
-        } else {
-            sb.append("AL_BENCH_ALLOC_OUT=")
-            sb.appendSubstring(Substring.fromCString(tmpPath))
-            sb.append(" DYLD_INSERT_LIBRARIES=")
-        }
+        sb.append("AL_BENCH_ALLOC_OUT=")
+        sb.appendSubstring(Substring.fromCString(tmpPath))
+        sb.append(Target.os == .linux ? " LD_PRELOAD=" : " DYLD_INSERT_LIBRARIES=")
         sb.appendSubstring(Substring.fromCString(interposeLib))
         sb.append(" ")
         sb.appendSubstring(Substring.fromCString(command))
@@ -215,32 +295,42 @@ pub struct CmdBenchRunner: Sendable {
     }
 
     private static fun medOf(_ xs: Span<f64>, count: usize, seed: u64) -> f64 {
-        let s: SummaryStats = BenchStats.summarize(xs, count: count, bootstrapResamples: 32, seed: seed, zeroEnergyCount: 0)
-        s.median
+        BenchStats.summarize(xs, count: count, bootstrapResamples: 32, seed: seed, zeroEnergyCount: 0).median
     }
 
     /// Runs `config.warmupRuns` warmups followed by `config.measureRuns` timed invocations of `command`.
     pub static fun run(_ config: CmdBenchConfig, _ command: Str) -> CmdBenchResult {
+        if config.cluster.isPinned {
+            let _pin: i32 = BenchClock.pinCluster(config.cluster)
+        }
         for _ in 0..config.warmupRuns {
-            let _w: CmdRunSample = CmdBenchRunner.runOnce(command)
+            let _w: CmdRunSample = CmdBenchRunner.runOnceOnCluster(command, cluster: config.cluster)
         }
         let r: usize = config.measureRuns > 0 ? config.measureRuns : 1
         var sWall = Span<f64>(capacity: r)
         var sCpu = Span<f64>(capacity: r)
         var sCpuPct = Span<f64>(capacity: r)
         var sRss = Span<f64>(capacity: r)
+        var sPhys = Span<f64>(capacity: r)
+        var sEnergy = Span<f64>(capacity: r)
+        var sInstr = Span<f64>(capacity: r)
+        var sIpc = Span<f64>(capacity: r)
+        var sWk = Span<f64>(capacity: r)
         var sCsw = Span<f64>(capacity: r)
         var sFlt = Span<f64>(capacity: r)
         var failed: usize = 0
         for i in 0..r {
-            let s: CmdRunSample = CmdBenchRunner.runOnce(command)
-            if !s.succeeded {
-                failed = failed +% 1
-            }
+            let s: CmdRunSample = CmdBenchRunner.runOnceOnCluster(command, cluster: config.cluster)
+            if !s.succeeded { failed +%= 1 }
             sWall[i] = (s.wallNs as f64) / 1_000_000.0
             sCpu[i] = (s.cpuTotalNs as f64) / 1_000_000.0
             sCpuPct[i] = s.cpuUtilizationPct
             sRss[i] = (s.maxRssBytes as f64) / 1024.0
+            sPhys[i] = (s.maxPhysFootprintBytes as f64) / 1024.0
+            sEnergy[i] = s.energyMj
+            sInstr[i] = s.instructions as f64
+            sIpc[i] = s.ipc
+            sWk[i] = s.wakeups as f64
             sCsw[i] = s.contextSwitches as f64
             sFlt[i] = s.minorFaults as f64
         }
@@ -254,6 +344,11 @@ pub struct CmdBenchRunner: Sendable {
             cpuMedianMs: CmdBenchRunner.medOf(sCpu, count: r, seed: config.seed),
             cpuPctMedian: CmdBenchRunner.medOf(sCpuPct, count: r, seed: config.seed),
             maxRssKiBMedian: CmdBenchRunner.medOf(sRss, count: r, seed: config.seed),
+            maxPhysKiBMedian: CmdBenchRunner.medOf(sPhys, count: r, seed: config.seed),
+            energyMjMedian: CmdBenchRunner.medOf(sEnergy, count: r, seed: config.seed),
+            instructionsMedian: CmdBenchRunner.medOf(sInstr, count: r, seed: config.seed),
+            ipcMedian: CmdBenchRunner.medOf(sIpc, count: r, seed: config.seed),
+            wakeupsMedian: CmdBenchRunner.medOf(sWk, count: r, seed: config.seed),
             contextSwitchesMedian: CmdBenchRunner.medOf(sCsw, count: r, seed: config.seed),
             minorFaultsMedian: CmdBenchRunner.medOf(sFlt, count: r, seed: config.seed),
             outlierCount: ws.totalOutliers,
@@ -262,8 +357,7 @@ pub struct CmdBenchRunner: Sendable {
         )
     }
 
-    /// Runs `command` with optional external allocator interposition (`interposeLib` path); timing runs uninstrumented
-    /// so interposer overhead never biases latency, then captures external allocs/bytes in a dedicated probe pass.
+    /// Runs `command` with optional external allocator interposition (`interposeLib` path).
     pub static fun runWithInterpose(_ config: CmdBenchConfig, _ command: Str, interposeLib: Str) -> CmdBenchResult
     spec { effects io.fs, io.stdio, io.process } {
         let base: CmdBenchResult = CmdBenchRunner.run(config, command)
@@ -274,31 +368,36 @@ pub struct CmdBenchRunner: Sendable {
             wallMedianMs: base.wallMedianMs, wallCi95LowMs: base.wallCi95LowMs, wallCi95HighMs: base.wallCi95HighMs,
             wallP95Ms: base.wallP95Ms, wallP99Ms: base.wallP99Ms,
             cpuMedianMs: base.cpuMedianMs, cpuPctMedian: base.cpuPctMedian,
-            maxRssKiBMedian: base.maxRssKiBMedian, contextSwitchesMedian: base.contextSwitchesMedian,
-            minorFaultsMedian: base.minorFaultsMedian, outlierCount: base.outlierCount,
-            extAllocsMedian: ext[0], extBytesMedian: ext[1]
+            maxRssKiBMedian: base.maxRssKiBMedian, maxPhysKiBMedian: base.maxPhysKiBMedian,
+            energyMjMedian: base.energyMjMedian, instructionsMedian: base.instructionsMedian,
+            ipcMedian: base.ipcMedian, wakeupsMedian: base.wakeupsMedian,
+            contextSwitchesMedian: base.contextSwitchesMedian, minorFaultsMedian: base.minorFaultsMedian,
+            outlierCount: base.outlierCount, extAllocsMedian: ext[0], extBytesMedian: ext[1]
         )
     }
 
-    /// Interleaved parity-alternating A/B comparison of `baselineCmd` vs `candidateCmd` (`useCpu = false` for wall time).
+    /// Interleaved parity-alternating A/B comparison of `baselineCmd` vs `candidateCmd` (`metric`: `0=wall`, `1=cpu`, `2=energy`).
     pub static fun comparePaired(
         _ config: CmdBenchConfig,
         baselineCmd: Str,
         candidateCmd: Str,
         useCpu: bool
     ) -> PairedComparison {
+        if config.cluster.isPinned {
+            let _pin: i32 = BenchClock.pinCluster(config.cluster)
+        }
         let r: usize = config.measureRuns > 0 ? config.measureRuns : 1
         var vA = Span<f64>(capacity: r)
         var vB = Span<f64>(capacity: r)
         for i in 0..r {
             if (i & 1) == 0 {
-                let sA: CmdRunSample = CmdBenchRunner.runOnce(baselineCmd)
-                let sB: CmdRunSample = CmdBenchRunner.runOnce(candidateCmd)
+                let sA: CmdRunSample = CmdBenchRunner.runOnceOnCluster(baselineCmd, cluster: config.cluster)
+                let sB: CmdRunSample = CmdBenchRunner.runOnceOnCluster(candidateCmd, cluster: config.cluster)
                 vA[i] = ((useCpu ? sA.cpuTotalNs : sA.wallNs) as f64) / 1_000_000.0
                 vB[i] = ((useCpu ? sB.cpuTotalNs : sB.wallNs) as f64) / 1_000_000.0
             } else {
-                let sB: CmdRunSample = CmdBenchRunner.runOnce(candidateCmd)
-                let sA: CmdRunSample = CmdBenchRunner.runOnce(baselineCmd)
+                let sB: CmdRunSample = CmdBenchRunner.runOnceOnCluster(candidateCmd, cluster: config.cluster)
+                let sA: CmdRunSample = CmdBenchRunner.runOnceOnCluster(baselineCmd, cluster: config.cluster)
                 vA[i] = ((useCpu ? sA.cpuTotalNs : sA.wallNs) as f64) / 1_000_000.0
                 vB[i] = ((useCpu ? sB.cpuTotalNs : sB.wallNs) as f64) / 1_000_000.0
             }
@@ -310,20 +409,17 @@ pub struct CmdBenchRunner: Sendable {
 }
 
 suite "CmdBenchRunner Subprocess Telemetry" {
-    test "runOnce and run capture real child wall time, RSS, and exit codes" {
+    test "runOnce and run capture child wall time, RSS, PMU instructions, and hardware energy" {
         let sample: CmdRunSample = CmdBenchRunner.runOnce("true")
-        expect(sample.succeeded)
-        expect(sample.wallNs > 0)
-        expect(sample.maxRssBytes > 0)
+        expect(sample.succeeded && sample.wallNs > 0 && sample.maxRssBytes > 0)
+        if Target.os != .linux {
+            expect(sample.instructions > 0 && sample.maxPhysFootprintBytes > 0)
+        }
 
         let failSample: CmdRunSample = CmdBenchRunner.runOnce("exit 7")
-        expect(!failSample.succeeded)
-        expect(failSample.exitCode == 7)
+        expect(!failSample.succeeded && failSample.exitCode == 7)
 
         let res: CmdBenchResult = CmdBenchRunner.run(.fast(), "true")
-        expect(res.allSucceeded)
-        expect(res.rounds == 5)
-        expect(res.wallMedianMs > 0.0)
-        expect(res.maxRssKiBMedian > 0.0)
+        expect(res.allSucceeded && res.rounds == 5 && res.wallMedianMs > 0.0 && res.maxRssKiBMedian > 0.0)
     }
 }

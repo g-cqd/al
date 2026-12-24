@@ -11,6 +11,7 @@ proven mod al.std.bench.cli
 use al.std.bench.baseline
 use al.std.bench.charts
 use al.std.bench.cli_format
+use al.std.bench.cli_matrix
 use al.std.bench.clock
 use al.std.bench.cmd_runner
 use al.std.bench.http_load
@@ -22,13 +23,13 @@ use al.std.cli.command
 use al.std.io.stdio
 use al.std.text.substring
 
-/// Pure-`al` CLI driver for `al-bench` (`self`, `cmd`, `http`, `compare`, `--version`, `--generate-completion-script`).
+/// Pure-`al` CLI driver for `al-bench` (`self`, `cmd`, `matrix`, `watch`, `http`, `compare`, `--version`, `--generate-completion`).
 pub struct AlBenchCLI: Sendable {
     private static fun config() -> CommandConfiguration {
         CommandConfiguration(
             commandName: "al-bench",
-            abstract: "Scientific pure-al benchmarker (time +- MoE, instr, IPC, allocs, RSS, CPU, energy)",
-            version: "0.2.0",
+            abstract: "Scientific pure-al benchmarker (N-way matrix, time +- MoE, HW energy mJ/mW, instr, IPC, phys_footprint, live app watch)",
+            version: "0.3.0",
             usage: "al-bench <subcommand> [options]"
         )
     }
@@ -38,7 +39,9 @@ pub struct AlBenchCLI: Sendable {
         CommandHelp.printHeader(AlBenchCLI.config())
         CommandHelp.printSection("SUBCOMMANDS")
         CommandHelp.printRow("self", help: "Run live Apple Silicon microbenchmark showcase (time, instr, IPC, allocs, energy)")
-        CommandHelp.printRow("cmd", help: "Benchmark 1 or 2 external commands via posix_spawn + wait4 with paired 95% CIs")
+        CommandHelp.printRow("cmd", help: "Benchmark 1..32 commands (--cmd 'Name:cmd', --md/--json, --ops, --bytes, --cluster P|E, HW energy + IPC)")
+        CommandHelp.printRow("matrix", help: "Alias for N-way ranked multi-command matrix (same flags as cmd)")
+        CommandHelp.printRow("watch", help: "Profile live running apps/daemons (--duration S --pid PID:Name --md|--json: mW, wakeups/s, phys_footprint)")
         CommandHelp.printRow("http", help: "Run oha-style HTTP/1.1 load benchmark with HDR percentiles & --chart")
         CommandHelp.printRow("compare", help: "Evaluate saved JSON baselines against CI regression thresholds")
         CommandHelp.printSection("OPTIONS")
@@ -165,87 +168,9 @@ pub struct AlBenchCLI: Sendable {
         0
     }
 
-    private static fun parseCmdCursor(cur: inout ArgCursor, opts: inout Span<u64>) {
-        // opts: [0]=warmup, [1]=rounds, [2]=json, [3]=idxA (0=none), [4]=idxB (0=none), [5]=interposeLibIdx (0=none)
-        opts[0] = 2
-        opts[1] = 9
-        opts[2] = 0
-        opts[3] = 0
-        opts[4] = 0
-        opts[5] = 0
-        var tmp = Span<u64>(stack: 1)
-        while !cur.isAtEnd limit 64 {
-            if cur.consumeTerminator() {
-                continue
-            }
-            if cur.matchFlag("--json", short: "") {
-                opts[2] = 1
-            } else if cur.matchU64Option("--warmup", short: "-w", fallback: 2, &tmp) {
-                opts[0] = tmp[0]
-            } else if cur.matchU64Option("--rounds", short: "-r", fallback: 9, &tmp) {
-                opts[1] = tmp[0]
-            } else if cur.matchFlag("--alloc-interpose", short: "") {
-                if !cur.isAtEnd {
-                    opts[5] = cur.index as u64
-                    let _v: Substring = cur.next()
-                }
-            } else {
-                if opts[3] == 0 {
-                    opts[3] = cur.index as u64
-                } else if opts[4] == 0 {
-                    opts[4] = cur.index as u64
-                }
-                let _pos: Substring = cur.next()
-            }
-        }
-    }
-
     private static fun runCmd(cur: inout ArgCursor) -> i32
     spec { effects io.fs, io.stdio, io.process } {
-        var opts = Span<u64>(stack: 6)
-        AlBenchCLI.parseCmdCursor(&cur, &opts)
-        if opts[3] == 0 {
-            CLIDiagnostics.printError("cmd requires at least one command: al-bench cmd -- '<cmdA>' ['<cmdB>']")
-            return 2
-        }
-        let jsonOut: bool = opts[2] == 1
-        let hasInterpose: bool = opts[5] > 0
-        let libPath: Str = hasInterpose ? cur.rawAt(opts[5] as i32) : ""
-        let cmdA: Str = cur.rawAt(opts[3] as i32)
-        let cfg = CmdBenchConfig(
-            warmupRuns: opts[0] as usize, measureRuns: opts[1] as usize,
-            bootstrapResamples: 1000, seed: 0xC3DB34C40001
-        )
-        var buf = Span<u8>(capacity: 1024)
-        let resA: CmdBenchResult = hasInterpose
-        ? CmdBenchRunner.runWithInterpose(cfg, cmdA, interposeLib: libPath)
-        : CmdBenchRunner.run(cfg, cmdA)
-        let nA: usize = jsonOut
-        ? AlBenchCliFormat.formatCmdJson(&buf, label: "cmd_A", resA)
-        : AlBenchCliFormat.formatCmdLine(&buf, label: "cmd_A", resA)
-        let _wA: bool = IO.writeStdout(buf, len: nA)
-        IO.println("")
-        if opts[4] == 0 {
-            return resA.allSucceeded ? 0 : 1
-        }
-        let cmdB: Str = cur.rawAt(opts[4] as i32)
-        let resB: CmdBenchResult = hasInterpose
-        ? CmdBenchRunner.runWithInterpose(cfg, cmdB, interposeLib: libPath)
-        : CmdBenchRunner.run(cfg, cmdB)
-        let nB: usize = jsonOut
-        ? AlBenchCliFormat.formatCmdJson(&buf, label: "cmd_B", resB)
-        : AlBenchCliFormat.formatCmdLine(&buf, label: "cmd_B", resB)
-        let _wB: bool = IO.writeStdout(buf, len: nB)
-        IO.println("")
-        if !jsonOut {
-            let cmpW: PairedComparison = CmdBenchRunner.comparePaired(cfg, baselineCmd: cmdA, candidateCmd: cmdB, useCpu: false)
-            let cmpC: PairedComparison = CmdBenchRunner.comparePaired(cfg, baselineCmd: cmdA, candidateCmd: cmdB, useCpu: true)
-            let _ww: bool = IO.writeStdout(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "wall_B/A", cmpW))
-            IO.println("")
-            let _wc: bool = IO.writeStdout(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "cpu_B/A", cmpC))
-            IO.println("")
-        }
-        (resA.allSucceeded && resB.allSucceeded) ? 0 : 1
+        AlBenchCliMatrix.runCmdOrMatrix(&cur)
     }
 
     private static fun parseHttpCursor(cur: inout ArgCursor, opts: inout Span<u64>) {
@@ -353,13 +278,13 @@ pub struct AlBenchCLI: Sendable {
         let shell: Substring = cur.next()
         var out = Span<u8>(capacity: 512)
         let n: usize = shell == "bash"
-        ? CommandHelp.formatBashCompletion(&out, commandName: "al-bench", subcommands: "self cmd http compare")
-        : CommandHelp.formatZshCompletion(&out, commandName: "al-bench", subcommands: "self cmd http compare")
+        ? CommandHelp.formatBashCompletion(&out, commandName: "al-bench", subcommands: "self cmd matrix watch http compare")
+        : CommandHelp.formatZshCompletion(&out, commandName: "al-bench", subcommands: "self cmd matrix watch http compare")
         let _w: bool = IO.writeStdout(out, len: n)
         0
     }
 
-    /// Dispatches `al-bench` CLI subcommands (`self`, `cmd`, `http`, `compare`, `--help`, `--version`, `--generate-completion`).
+    /// Dispatches `al-bench` CLI subcommands (`self`, `cmd`, `matrix`, `watch`, `http`, `compare`, `--help`, `--version`, `--generate-completion`).
     pub static fun run(argc: i32, argv: Str) -> i32
     spec { effects io.fs, io.net, io.stdio, io.process } {
         var cur = ArgCursor(argc: argc, argv: argv, startIndex: 1)
@@ -378,6 +303,9 @@ pub struct AlBenchCLI: Sendable {
         switch sub {
             case "self" { return AlBenchCLI.runSelf(&cur) }
             case "cmd" { return AlBenchCLI.runCmd(&cur) }
+            case "matrix" { return AlBenchCLI.runCmd(&cur) }
+            case "watch" { return AlBenchCliMatrix.runWatch(&cur) }
+            case "energy" { return AlBenchCliMatrix.runWatch(&cur) }
             case "http" { return AlBenchCLI.runHttp(&cur) }
             case "compare" { return AlBenchCLI.runCompare(&cur) }
             default {}

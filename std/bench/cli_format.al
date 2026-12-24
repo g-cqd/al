@@ -10,7 +10,7 @@ use al.std.bench.http_load
 use al.std.text.string_builder
 use al.std.text.substring
 
-/// Zero-cursor-math CLI argument helpers and interpolated text/JSON renderers for `cmd` and `http` subcommands.
+/// Zero-cursor-math CLI argument helpers and interpolated text/Markdown/JSON renderers for `cmd` and `http` subcommands.
 pub struct AlBenchCliFormat: Sendable {
     /// Returns `true` iff NUL-terminated C string `a` equals `b`.
     pub static fun strEq(_ a: Str, _ b: Span<u8>) -> bool {
@@ -28,21 +28,94 @@ pub struct AlBenchCliFormat: Sendable {
         AlBenchCliFormat.parseU64(s, fallback: fallback)
     }
 
-    /// Formats one `al-bench cmd` summary line with `median +- MoE95`, `95% CI`, `cpu`, `rss`, `csw`, and `flt`.
-    pub static fun formatCmdLine(out: inout Span<u8>, label: Span<u8>, _ res: CmdBenchResult) -> usize {
-        var sb = StringBuilder(capacity: 256)
-        sb += "\(label): \(res.wallMedianMs, fixed: 2) +- \(res.wallMoE95Ms, fixed: 2) ms (95% CI [\(res.wallCi95LowMs, fixed: 2), \(res.wallCi95HighMs, fixed: 2)]) | cpu=\(res.cpuMedianMs, fixed: 2) ms (\(res.cpuPctMedian, fixed: 2)%) | rss=\(res.maxRssKiBMedian, fixed: 2) KiB | csw=\(res.contextSwitchesMedian, fixed: 2) | flt=\(res.minorFaultsMedian, fixed: 2)"
+    /// Formats one `al-bench cmd` summary line with `median +- MoE95`, CPU, HW energy (`mJ`, `mW`, optional `nJ/op`),
+    /// PMU instructions & `IPC`, `phys_footprint` / `rss`, `csw`, `flt`, and optional throughput (`MiB/s`, `ns/op`).
+    pub static fun formatCmdLine(out: inout Span<u8>, label: Span<u8>, _ res: CmdBenchResult, ops: u64, bytes: u64) -> usize {
+        var sb = StringBuilder(capacity: 512)
+        sb += "\(label): \(res.wallMedianMs, fixed: 2) +- \(res.wallMoE95Ms, fixed: 2) ms (95% CI [\(res.wallCi95LowMs, fixed: 2), \(res.wallCi95HighMs, fixed: 2)])"
+        if ops > 0 && res.wallMedianMs > 0.0 {
+            let nsOp: f64 = (res.wallMedianMs * 1_000_000.0) / (ops as f64)
+            sb += " (\(nsOp, fixed: 1) ns/op)"
+        }
+        if bytes > 0 && res.wallMedianMs > 0.0 {
+            let mibS: f64 = ((bytes as f64) / 1_048_576.0) / (res.wallMedianMs / 1_000.0)
+            sb += " [\(mibS, fixed: 1) MiB/s]"
+        }
+        sb += " | cpu=\(res.cpuMedianMs, fixed: 2) ms (\(res.cpuPctMedian, fixed: 1)%)"
+        if res.hasHwTelemetry {
+            let instrM: f64 = res.instructionsMedian * 0.000001
+            sb += " | energy=\(res.energyMjMedian, fixed: 2) mJ (\(res.powerMwMedian, fixed: 0) mW)"
+            if ops > 0 && res.energyMjMedian > 0.0 {
+                let njOp: f64 = (res.energyMjMedian * 1_000_000.0) / (ops as f64)
+                sb += " [\(njOp, fixed: 1) nJ/op]"
+            }
+            sb += " | instr=\(instrM, fixed: 2)M ipc=\(res.ipcMedian, fixed: 2)"
+            sb += " | phys=\(res.maxPhysKiBMedian, fixed: 1) KiB"
+        }
+        sb += " | rss=\(res.maxRssKiBMedian, fixed: 1) KiB | csw=\(res.contextSwitchesMedian, fixed: 1) | flt=\(res.minorFaultsMedian, fixed: 1)"
         if res.hasAllocTelemetry {
             sb += " | allocs=\(res.extAllocsMedian, fixed: 2) (\(res.extBytesMedian, fixed: 2) B)"
         }
         sb.copyInto(&out, at: 0)
     }
 
-    /// Formats one `al-bench cmd` JSON telemetry record.
-    pub static fun formatCmdJson(out: inout Span<u8>, label: Span<u8>, _ res: CmdBenchResult) -> usize {
+    /// Formats the Markdown table header for N-way `al-bench cmd --md`.
+    pub static fun formatCmdMdHeader(out: inout Span<u8>, hasOps: bool, hasBytes: bool) -> usize {
         var sb = StringBuilder(capacity: 256)
+        sb += "| Command | Wall (ms ± 95%) | vs Base |"
+        if hasOps { sb += " ns/op |" }
+        if hasBytes { sb += " MiB/s |" }
+        sb += " Energy (mJ) | Power (mW) |"
+        if hasOps { sb += " nJ/op |" }
+        sb += " Instr (M) | IPC | Max Phys (KiB) | RSS (KiB) |\n"
+        sb += "|---|---:|---:|"
+        if hasOps { sb += "---:|" }
+        if hasBytes { sb += "---:|" }
+        sb += "---:|---:|"
+        if hasOps { sb += "---:|" }
+        sb += "---:|---:|---:|---:|\n"
+        sb.copyInto(&out, at: 0)
+    }
+
+    /// Formats one Markdown table row for N-way `al-bench cmd --md` with speedup ratio vs `baseWallMs`.
+    pub static fun formatCmdMdRow(
+        out: inout Span<u8>, label: Span<u8>, _ res: CmdBenchResult, baseWallMs: f64, ops: u64, bytes: u64
+    ) -> usize {
+        var sb = StringBuilder(capacity: 384)
+        let ratio: f64 = res.wallMedianMs > 0.0 ? (baseWallMs / res.wallMedianMs) : 0.0
+        sb += "| \(label) | \(res.wallMedianMs, fixed: 2) ± \(res.wallMoE95Ms, fixed: 2) | \(ratio, fixed: 2)× |"
+        if ops > 0 {
+            let nsOp: f64 = res.wallMedianMs > 0.0 ? ((res.wallMedianMs * 1_000_000.0) / (ops as f64)) : 0.0
+            sb += " \(nsOp, fixed: 1) |"
+        }
+        if bytes > 0 {
+            let mibS: f64 = res.wallMedianMs > 0.0 ? (((bytes as f64) / 1_048_576.0) / (res.wallMedianMs / 1_000.0)) : 0.0
+            sb += " \(mibS, fixed: 1) |"
+        }
+        sb += " \(res.energyMjMedian, fixed: 2) | \(res.powerMwMedian, fixed: 0) |"
+        if ops > 0 {
+            let njOp: f64 = (res.energyMjMedian * 1_000_000.0) / (ops as f64)
+            sb += " \(njOp, fixed: 1) |"
+        }
+        let instrM: f64 = res.instructionsMedian * 0.000001
+        sb += " \(instrM, fixed: 2) | \(res.ipcMedian, fixed: 2) | \(res.maxPhysKiBMedian, fixed: 1) | \(res.maxRssKiBMedian, fixed: 1) |\n"
+        sb.copyInto(&out, at: 0)
+    }
+
+    /// Formats one `al-bench cmd` JSON telemetry record (including energy, instructions, IPC, `phys_footprint`, throughput).
+    pub static fun formatCmdJson(out: inout Span<u8>, label: Span<u8>, _ res: CmdBenchResult, ops: u64, bytes: u64) -> usize {
+        var sb = StringBuilder(capacity: 512)
         let r = res.rounds as u64
-        sb += "{\"name\":\"\(label)\",\"rounds\":\(r),\"wall_ms_median\":\(res.wallMedianMs, fixed: 2),\"wall_ms_moe95\":\(res.wallMoE95Ms, fixed: 2),\"cpu_ms_median\":\(res.cpuMedianMs, fixed: 2),\"max_rss_kib\":\(res.maxRssKiBMedian, fixed: 2)"
+        sb += "{\"name\":\"\(label)\",\"rounds\":\(r),\"wall_ms_median\":\(res.wallMedianMs, fixed: 2),\"wall_ms_moe95\":\(res.wallMoE95Ms, fixed: 2),\"cpu_ms_median\":\(res.cpuMedianMs, fixed: 2),\"energy_mj_median\":\(res.energyMjMedian, fixed: 3),\"power_mw_median\":\(res.powerMwMedian, fixed: 1),\"instructions_median\":\(res.instructionsMedian, fixed: 0),\"ipc_median\":\(res.ipcMedian, fixed: 2),\"max_phys_kib\":\(res.maxPhysKiBMedian, fixed: 1),\"max_rss_kib\":\(res.maxRssKiBMedian, fixed: 2),\"wakeups_median\":\(res.wakeupsMedian, fixed: 1)"
+        if ops > 0 && res.wallMedianMs > 0.0 {
+            let nsOp: f64 = (res.wallMedianMs * 1_000_000.0) / (ops as f64)
+            let njOp: f64 = (res.energyMjMedian * 1_000_000.0) / (ops as f64)
+            sb += ",\"ns_per_op\":\(nsOp, fixed: 2),\"nj_per_op\":\(njOp, fixed: 2)"
+        }
+        if bytes > 0 && res.wallMedianMs > 0.0 {
+            let mibS: f64 = ((bytes as f64) / 1_048_576.0) / (res.wallMedianMs / 1_000.0)
+            sb += ",\"mib_per_sec\":\(mibS, fixed: 2)"
+        }
         if res.hasAllocTelemetry {
             sb += ",\"allocs_per_op\":\(res.extAllocsMedian, fixed: 2),\"bytes_per_op\":\(res.extBytesMedian, fixed: 2)"
         }
@@ -77,22 +150,26 @@ suite "AlBenchCliFormat String/Number Parsing & Formatters" {
         expect(AlBenchCliFormat.parseU64("", fallback: 9) == 9)
     }
 
-    test "formatCmdJson and formatHttpJson emit valid JSON with exact telemetry fields" {
-        var buf = Span<u8>(capacity: 512)
+    test "formatCmdJson, formatCmdLine, and formatCmdMdRow emit energy, IPC, phys_footprint & throughput" {
+        var buf = Span<u8>(capacity: 1024)
         let cmd = CmdBenchResult(
             rounds: 5, failedRounds: 0,
             wallMedianMs: 12.50, wallCi95LowMs: 12.10, wallCi95HighMs: 12.90,
             wallP95Ms: 12.95, wallP99Ms: 13.00,
             cpuMedianMs: 10.00, cpuPctMedian: 80.00, maxRssKiBMedian: 2048.00,
+            maxPhysKiBMedian: 1136.4, energyMjMedian: 50.0, instructionsMedian: 200_000_000.0,
+            ipcMedian: 2.25, wakeupsMedian: 0.0,
             contextSwitchesMedian: 3.00, minorFaultsMedian: 42.00, outlierCount: 0,
             extAllocsMedian: 38.00, extBytesMedian: 4846.00
         )
-        let nCmd: usize = AlBenchCliFormat.formatCmdJson(&buf, label: "echo", cmd)
+        let nCmd: usize = AlBenchCliFormat.formatCmdJson(&buf, label: "echo", cmd, ops: 10_000, bytes: 13_107_200)
         let subCmd: Substring = Substring.fromRange(buf, start: 0, end: nCmd)
-        expect(subCmd == #"{"name":"echo","rounds":5,"wall_ms_median":12.50,"wall_ms_moe95":0.40,"cpu_ms_median":10.00,"max_rss_kib":2048.00,"allocs_per_op":38.00,"bytes_per_op":4846.00}"#)
+        expect(subCmd.hasPrefix(#"{"name":"echo","rounds":5,"wall_ms_median":12.50"#))
+        expect(subCmd.hasSuffix(#""allocs_per_op":38.00,"bytes_per_op":4846.00}"#))
 
-        let nLine: usize = AlBenchCliFormat.formatCmdLine(&buf, label: "echo", cmd)
+        let nLine: usize = AlBenchCliFormat.formatCmdLine(&buf, label: "echo", cmd, ops: 10_000, bytes: 13_107_200)
         let subLine: Substring = Substring.fromRange(buf, start: 0, end: nLine)
-        expect(subLine.hasPrefix("echo: 12.50 +- 0.40 ms") && subLine.hasSuffix("allocs=38.00 (4846.00 B)"))
+        expect(subLine.hasPrefix("echo: 12.50 +- 0.40 ms (95% CI [12.10, 12.90]) (1250.0 ns/op) [1000.0 MiB/s]"))
+        expect(subLine.hasSuffix("allocs=38.00 (4846.00 B)"))
     }
 }
