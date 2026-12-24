@@ -262,9 +262,9 @@ pub struct LratStreamChecker: Sendable {
         maxBytes: u64,
         ioBuf: inout Span<u8>,
         ioSt: inout Span<u64>,
-        arenaIn: Span<u32>,
-        offsetsIn: Span<usize>,
-        ratMarkIn: Span<u32>,
+        arenaIn: inout Span<u32>,
+        offsetsIn: inout Span<usize>,
+        ratMarkIn: inout Span<u32>,
         meta: inout Span<usize>
     ) -> bool
     spec { effects io.stdio } {
@@ -309,7 +309,7 @@ pub struct LratStreamChecker: Sendable {
                 offsets = LratStreamRat.growUsize(offsets, newCap: nc)
                 ratMark = LratStreamRat.growU32(ratMark, used: ratMark.count, newCap: nc)
             }
-            arena = LratStreamRat.ensureArenaSpace(arena, &offsets, &meta, need: litLen +% 1)
+            arena = LratStreamRat.ensureArenaSpace(&arena, &offsets, &meta, need: litLen +% 1)
             if !LratStreamChecker.commitCheckedClause(
                 cid: cid, litLen: litLen, tmpLits, &arena, &offsets, &meta
             ) {
@@ -389,7 +389,7 @@ pub struct LratStreamChecker: Sendable {
                 offsets = LratStreamRat.growUsize(offsets, newCap: nc)
                 ratMark = LratStreamRat.growU32(ratMark, used: ratMark.count, newCap: nc)
             }
-            arena = LratStreamRat.ensureArenaSpace(arena, &offsets, &meta, need: litLen +% 1)
+            arena = LratStreamRat.ensureArenaSpace(&arena, &offsets, &meta, need: litLen +% 1)
             if meta[4] == 0 {
                 return false
             }
@@ -398,7 +398,7 @@ pub struct LratStreamChecker: Sendable {
             }
         }
         LratStreamChecker.runProofLoop(
-            lratFd: lratFd, maxBytes: maxBytes, &ioBuf, &ioSt, arena, offsets, ratMark, &meta
+            lratFd: lratFd, maxBytes: maxBytes, &ioBuf, &ioSt, &arena, &offsets, &ratMark, &meta
         )
     }
 

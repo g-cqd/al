@@ -53,40 +53,50 @@ pub struct SpecVerifier {
         0
     }
 
+    private static fun joinIfEnvs(rcT: u32, rcE: u32, _ envT: Span<u64>, _ envE: Span<u64>, env: inout Span<u64>) {
+        if rcE == 1 && rcT == 0 {
+            SpecEval.copyEnv(envT, &env)
+        } else if rcT == 1 && rcE == 0 {
+            SpecEval.copyEnv(envE, &env)
+        } else {
+            SpecEval.joinEnvs(&env, envT, envE)
+        }
+    }
+
     private static fun evalIfStmtReturn(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         st: u32, depth: u32, env: inout Span<u64>, out: inout Span<u64>, hasIn: bool
     ) -> u32 {
         let pair = AstArena.nodeB(ast, st) as usize
-        if pair +% 1 >= extra.count {
-            return 2
-        }
+        guard pair +% 1 < extra.count else { return 2 }
         var envT = Span<u64>(stack: 132)
         var envE = Span<u64>(stack: 132)
         SpecEval.copyEnv(env, &envT)
         SpecEval.copyEnv(env, &envE)
+        let condN: u32 = AstArena.nodeA(ast, st)
+        if condN != 0 && AstArena.nodeAux(ast, st) == 0 {
+            if AstArena.nodeKind(ast, condN) == AstKind.unary() && AstArena.nodeAux(ast, condN) == 71 {
+                SpecEval.applyRequires(src, tokens, ast, exprN: AstArena.nodeA(ast, condN), depth: 0, &envE)
+            } else {
+                SpecEval.applyRequires(src, tokens, ast, exprN: condN, depth: 0, &envT)
+            }
+        }
         var tmp = Span<u64>(stack: 4)
         var hasR: bool = hasIn
         var got: u32 = 0
-        let rcT: u32 = SpecVerifier.evalBodyReturn(src, tokens, ast, extra, blk: extra[pair], depth: depth +% 1, &envT, &tmp)
-        if rcT == 2 {
-            return 2
-        }
+        let rcT: u32 = extra[pair] != 0 ? SpecVerifier.evalBodyReturn(src, tokens, ast, extra, blk: extra[pair], depth: depth +% 1, &envT, &tmp) : 0
+        guard rcT != 2 else { return 2 }
         if rcT == 1 {
             hasR = SpecEval.mergeRet(&out, hasIn: hasR, tmp)
             got = 1
         }
-        if extra[pair +% 1] != 0 {
-            let rcE: u32 = SpecVerifier.evalBodyReturn(src, tokens, ast, extra, blk: extra[pair +% 1], depth: depth +% 1, &envE, &tmp)
-            if rcE == 2 {
-                return 2
-            }
-            if rcE == 1 {
-                let _m: bool = SpecEval.mergeRet(&out, hasIn: hasR, tmp)
-                got = 1
-            }
+        let rcE: u32 = extra[pair +% 1] != 0 ? SpecVerifier.evalBodyReturn(src, tokens, ast, extra, blk: extra[pair +% 1], depth: depth +% 1, &envE, &tmp) : 0
+        guard rcE != 2 else { return 2 }
+        if rcE == 1 {
+            let _m: bool = SpecEval.mergeRet(&out, hasIn: hasR, tmp)
+            got = 1
         }
-        SpecEval.joinEnvs(&env, envT, envE)
+        SpecVerifier.joinIfEnvs(rcT: rcT, rcE: rcE, envT, envE, &env)
         got
     }
 

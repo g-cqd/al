@@ -413,7 +413,7 @@ pub struct OwnershipCheck {
             let arg: u32 = extra[off +% i] & 0x7FFF_FFFF
             let v: u32 = AstArena.nodeKind(ast, arg) == AstKind.callArgument() ? AstArena.nodeA(ast, arg) : arg
             if !isLiteral || (extra[off +% i] & 0x8000_0000) == 0 {
-                OwnershipLinear.moveIfLinear(src, tokens, ast, node: v, names, &flags, &state)
+                OwnershipLinear.moveIfExplicitLinear(src, tokens, ast, node: v, names, &flags, &state)
             }
         }
     }

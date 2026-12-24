@@ -131,7 +131,7 @@ pub struct LratStreamRat: Sendable {
     /// Compacts `arena` if `meta[0] + need > arena.count`, growing up to `10 GiB` when compaction isn't enough.
     /// Sets `meta[4] = 0` on overflow (fail-closed) or `1` on success, returning the active `arena`.
     pub static fun ensureArenaSpace(
-        arenaIn: Span<u32>,
+        arenaIn: inout Span<u32>,
         offsets: inout Span<usize>,
         meta: inout Span<usize>,
         need: usize

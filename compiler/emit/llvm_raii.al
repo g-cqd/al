@@ -118,6 +118,9 @@ pub struct LlvmRaii {
         let r = bst[82] as usize
         let d = bst[32] as usize
         if r >= 16 || d >= 16 {
+            if bst.count >= 32 {
+                bst[31] +%= 1
+            }
             return
         }
         let kind: u32 = meta[0]
@@ -221,6 +224,49 @@ pub struct LlvmRaii {
             if bst[164 +% i] == h32 {
                 let liveReg: u32 = bst[84 +% (i *% 4) +% 2]
                 LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0), into: LlvmVal(reg: liveReg, ty: LlvmTy.pointerType()), ty: LlvmTy.i1())
+                return
+            }
+        }
+    }
+
+    /// Cleans up any live RAII entry for `nameToken` before a reassignment overwrites its slot,
+    /// then re-arms its `liveSlot` flag to `1` so the new value will be released at scope exit.
+    /// Cleans up any live RAII entry for `nameToken` before a reassignment overwrites its slot,
+    /// skipping cleanup if the new pointer matches the old pointer (e.g. `arena = ensureArenaSpace(&arena, ...)`
+    /// returning the same buffer unchanged!), then re-arms its `liveSlot` flag to `1`.
+    pub static fun cleanupBeforeReassign(
+        _ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32, newVal: LlvmVal,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) {
+        if bst.count < 184 || bst[82] == 0 || (nameToken as usize) >= tokens.count {
+            return
+        }
+        let h32 = (AstArena.tokenHash(src, tokens[nameToken as usize]) & 0xFFFF_FFFF) as u32
+        var i = bst[82] as usize
+        for _step in 0..16 {
+            if i == 0 { return }
+            i -%= 1
+            let base: usize = 84 +% (i *% 4)
+            let kind: u32 = bst[base] & 0xFF
+            if kind == 5 { continue }
+            if bst[164 +% i] == h32 {
+                if kind >= 1 && kind <= 3 && LlvmExprP1.isSpanType(newVal.ty.id) {
+                    let oldVal: LlvmVal = LlvmBuilder.load(&ir, &bst, LlvmVal(reg: bst[base +% 1], ty: LlvmTy.pointerType()), newVal.ty)
+                    let oldPtr: LlvmVal = LlvmBuilder.spanPointer(&ir, &bst, oldVal)
+                    let newPtr: LlvmVal = LlvmBuilder.spanPointer(&ir, &bst, newVal)
+                    let isDiff: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpNotEquals(), oldPtr, newPtr)
+                    let lClean: u32 = LlvmBuilder.nextLabel(&bst)
+                    let lSkip: u32 = LlvmBuilder.nextLabel(&bst)
+                    LlvmBuilder.conditionBranch(&ir, &bst, isDiff, thenL: lClean, elseL: lSkip)
+                    LlvmBuilder.label(&ir, &bst, lClean)
+                    LlvmRaii.emitCleanup(idx: i as u32, &ir, &bst, &cpool)
+                    LlvmBuilder.br(&ir, &bst, to: lSkip)
+                    LlvmBuilder.label(&ir, &bst, lSkip)
+                } else {
+                    LlvmRaii.emitCleanup(idx: i as u32, &ir, &bst, &cpool)
+                }
+                let liveReg: u32 = bst[base +% 2]
+                LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 1), into: LlvmVal(reg: liveReg, ty: LlvmTy.pointerType()), ty: LlvmTy.i1())
                 return
             }
         }

@@ -12,6 +12,7 @@ use compiler.emit.llvm_async
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_proto
+use compiler.emit.llvm_raii
 use compiler.emit.llvm_stmt_cf
 
 /// Lowers slot-backed expression statements (`do/catch`, `switch`, and `let`/`var` dispatch).
@@ -38,6 +39,23 @@ pub struct LlvmStmtSlot {
         LlvmBuilder.label(&ir, &bst, lDone)
     }
 
+    private static fun registerSlotRaii(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, _ node: u32, slot: LlvmVal, ty: LlvmTy,
+        ir: inout Span<u64>, bst: inout Span<u32>
+    ) {
+        let otok: u32 = ty.id == 13 && AstArena.nodeA(ast, node) != 0 ? AstArena.nodeToken(ast, AstArena.nodeA(ast, node)) : 0xFFFF_FFFF
+        var rInfo = Span<u32>(stack: 7)
+        rInfo[0] = AstArena.nodeToken(ast, node)
+        rInfo[1] = slot.reg
+        rInfo[2] = ty.id
+        rInfo[3] = 1
+        rInfo[4] = otok
+        rInfo[5] = AstArena.nodeB(ast, node)
+        rInfo[6] = 0
+        LlvmRaii.registerBinding(src, tokens, ast, extra, syms, lvars, rInfo, &ir, &bst)
+    }
+
     /// Lowers `let x = do { ... } catch { ... }`.
     pub static fun lowerLetDoCatch(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -47,6 +65,7 @@ pub struct LlvmStmtSlot {
         let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, ty)
         LlvmStmtSlot.lowerDoCatchIntoSlot(src, tokens, ast, extra, syms, &lvars, dcNode: AstArena.nodeB(ast, node), slot: slot, ty: ty, &ir, &bst, &cpool)
         LlvmStmtCf.bindLetSlotResult(src, tokens, ast, node, slot: slot, ty: ty, &lvars, &bst)
+        LlvmStmtSlot.registerSlotRaii(src, tokens, ast, extra, syms, lvars, node, slot: slot, ty: ty, &ir, &bst)
     }
 
     /// Lowers a runtime `switch` expression storing its matched arm into `slot`.
@@ -97,6 +116,7 @@ pub struct LlvmStmtSlot {
             LlvmStmtSlot.lowerRuntimeSwitchIntoSlot(src, tokens, ast, extra, syms, &lvars, swNode: swNode, slot: slot, ty: ty, &ir, &bst, &cpool)
         }
         LlvmStmtCf.bindLetSlotResult(src, tokens, ast, node, slot: slot, ty: ty, &lvars, &bst)
+        LlvmStmtSlot.registerSlotRaii(src, tokens, ast, extra, syms, lvars, node, slot: slot, ty: ty, &ir, &bst)
     }
 
     /// Lowers `let` and `var` statements (`plain`, `do/catch`, `switch`, and `async let`).

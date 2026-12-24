@@ -191,6 +191,7 @@ pub struct LlvmAstAssign {
         }
         let pointerV = LlvmVal(reg: si.reg, ty: LlvmTy.pointerType())
         if ak == 47 {
+            LlvmRaii.cleanupBeforeReassign(src, tokens, nameToken: AstArena.nodeToken(ast, lhs), newVal: v, &ir, &bst, &cpool)
             LlvmBuilder.store(&ir, &bst, v, into: pointerV, ty: si.ty)
             return
         }

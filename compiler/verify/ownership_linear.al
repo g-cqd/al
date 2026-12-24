@@ -12,6 +12,7 @@ use compiler.parser.cursor
 use compiler.sema.symbols
 use compiler.sema.symbols_meta
 use compiler.verify.ownership_env
+use compiler.verify.ownership_stack
 
 /// Linear bookkeeping over the `OwnershipEnv` tables.
 pub struct OwnershipLinear {
@@ -19,9 +20,12 @@ pub struct OwnershipLinear {
 
     pub static fun borrowedFlag() -> u32 { 16 }
 
-    /// Returns the linear flag when type token `owner` names a `linear` struct that must be consumed explicitly, else `0`.
-    /// A `Releasable` linear type (a zero-argument `release(move self)`) is released automatically at scope exit, as in
-    /// Stage-0's auto-release, so it carries no obligation here.
+    /// Set alongside `linearFlag()` when the linear type implements `Releasable` (auto-dropped at scope exit):
+    /// affine single-use (`consume`/`release`/move ends lifetime; double-release & use-after-release are rejected),
+    /// while scope-exit leak reporting is suppressed because RAII calls `release()` automatically.
+    pub static fun autoReleaseFlag() -> u32 { 64 }
+
+    /// Returns the linear flags when type token `owner` names a `linear` struct, else `0`.
     pub static fun linearFlagFor(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, owner: u32, _ state: Span<u32>) -> u32 {
         if owner == 0xFFFF_FFFF {
             return 0
@@ -30,7 +34,7 @@ pub struct OwnershipLinear {
         if !SemaTable.symbolIsLinearType(syms, ts) {
             return 0
         }
-        OwnershipLinear.isAutoReleased(src, tokens, syms, owner: owner, state) ? 0 : OwnershipLinear.linearFlag()
+        OwnershipLinear.linearFlag() | (OwnershipLinear.isAutoReleased(src, tokens, syms, owner: owner, state) ? OwnershipLinear.autoReleaseFlag() : 0)
     }
 
     private static fun hasAutoReleaseByPrefix(_ syms: Span<u64>, prefixHash: u64, symCount: u32) -> bool {
@@ -70,9 +74,12 @@ pub struct OwnershipLinear {
         false
     }
 
-    /// Returns `true` iff binding flags `f` hold a linear value this scope still owns.
+    /// Returns `true` iff binding flags `f` hold a non-auto-released linear value this scope still must explicitly consume.
     pub static fun isOwnedLive(_ f: u32) -> bool {
-        (f & OwnershipLinear.linearFlag()) != 0 && (f & OwnershipLinear.borrowedFlag()) == 0 && (f & OwnershipEnv.consumedFlag()) == 0
+        (f & OwnershipLinear.linearFlag()) != 0
+            && (f & OwnershipLinear.autoReleaseFlag()) == 0
+            && (f & OwnershipLinear.borrowedFlag()) == 0
+            && (f & OwnershipEnv.consumedFlag()) == 0
     }
 
     /// Consumes binding `b` (already checked as live by the read): a borrowed linear value can't be consumed.
@@ -84,6 +91,18 @@ pub struct OwnershipLinear {
             OwnershipEnv.failAt(src, tokens, tok: tok, code: OwnershipEnv.codeLinearBorrowed(), &state)
         }
         flags[b as usize] = flags[b as usize] | OwnershipEnv.consumedFlag()
+    }
+
+    /// Consumes `node` ONLY when it is a plain identifier naming an explicitly-consumed (non-auto-released) linear binding.
+    pub static fun moveIfExplicitLinear(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, _ names: Span<u64>, flags: inout Span<u32>, state: inout Span<u32>) {
+        if node == 0 || AstArena.nodeKind(ast, node) != AstKind.ident() {
+            return
+        }
+        let tok: u32 = AstArena.nodeToken(ast, node)
+        let b: u32 = OwnershipEnv.find(src, tokens, tok: tok, names, state)
+        if b != OwnershipEnv.notFound() && OwnershipLinear.isOwnedLive(flags[b as usize]) {
+            OwnershipLinear.consume(src, tokens, b: b, tok: tok, &flags, &state)
+        }
     }
 
     /// Consumes `node` when it is a plain identifier naming a linear binding (`let y = x`, `return x`, tail `x`).
@@ -114,8 +133,8 @@ pub struct OwnershipLinear {
     pub static fun reportBranchMismatch(_ src: Span<u8>, _ tokens: Span<u64>, count: usize, _ a: Span<u32>, _ b: Span<u32>, state: inout Span<u32>) {
         let n: usize = count <= a.count && count <= b.count ? count : 0
         for i in 0..n {
-            let isLinear: bool = (a[i] & OwnershipLinear.linearFlag()) != 0
-            if isLinear && ((a[i] ^ b[i]) & OwnershipEnv.consumedFlag()) != 0 {
+            let isExplicitLinear: bool = (a[i] & OwnershipLinear.linearFlag()) != 0 && (a[i] & OwnershipLinear.autoReleaseFlag()) == 0
+            if isExplicitLinear && ((a[i] ^ b[i]) & OwnershipEnv.consumedFlag()) != 0 {
                 OwnershipEnv.failAt(src, tokens, tok: OwnershipEnv.declToken(a[i]), code: OwnershipEnv.codeLinearBranches(), &state)
             }
         }
@@ -197,8 +216,9 @@ pub struct OwnershipLinear {
             return
         }
         let owner: u32 = OwnershipEnv.ownerToken(ast, typeNode: 0, initNode: exprNode)
-        let isLin: bool = (owner != 0xFFFF_FFFF && OwnershipLinear.linearFlagFor(src, tokens, syms, owner: owner, state) != 0)
-            || OwnershipLinear.callReturnsLinear(src, tokens, ast, syms, exprNode: exprNode, state)
+        let f: u32 = owner != 0xFFFF_FFFF ? OwnershipLinear.linearFlagFor(src, tokens, syms, owner: owner, state) : 0
+        let isExplicitLin: bool = (f & OwnershipLinear.linearFlag()) != 0 && (f & OwnershipLinear.autoReleaseFlag()) == 0
+        let isLin: bool = isExplicitLin || OwnershipLinear.callReturnsLinear(src, tokens, ast, syms, exprNode: exprNode, state)
         if isLin {
             OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, exprNode), code: OwnershipEnv.codeLinearLeak(), &state)
         }
@@ -314,49 +334,12 @@ pub struct OwnershipLinear {
         OwnershipLinear.checkMemberwiseArgs(src, tokens, ast, extra, syms, ss: ss, rawTok: rawTok, ownerTok: ownerTok, isSelf: isSelf, node: node, &state)
     }
 
-    private static fun isStackBufferIdent(_ src: Span<u8>, _ tok: u64) -> bool {
-        AstArena.tokenMatches(src, tok, b"OutputRawSpan")
-            || AstArena.tokenMatches(src, tok, b"OutputSpan")
-            || AstArena.tokenMatches(src, tok, b"Span")
-    }
-
-    private static fun isStackCtorExpr(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, expr: u32) -> bool {
-        if expr == 0 || AstArena.nodeKind(ast, expr) != AstKind.call() { return false }
-        let callee: u32 = AstArena.nodeA(ast, expr)
-        let ct = AstArena.nodeToken(ast, callee) as usize
-        if AstArena.nodeKind(ast, callee) != AstKind.ident() || ct >= tokens.count || !OwnershipLinear.isStackBufferIdent(src, tokens[ct]) { return false }
-        let argOff = AstArena.nodeB(ast, expr) as usize
-        if AstArena.nodeAux(ast, expr) != 1 || argOff >= extra.count { return false }
-        let rawLbl: u32 = AstArena.nodeToken(ast, extra[argOff])
-        rawLbl > 0 && ((rawLbl -% 1) as usize) < tokens.count && AstArena.tokenMatches(src, tokens[(rawLbl -% 1) as usize], b"stack")
-    }
-
-    private static fun isFilledCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, expr: u32) -> u32 {
-        if AstArena.nodeKind(ast, expr) != AstKind.call() { return 0 }
-        let callee: u32 = AstArena.nodeA(ast, expr)
-        if AstArena.nodeKind(ast, callee) != AstKind.member() { return 0 }
-        let mt = AstArena.nodeToken(ast, callee) as usize
-        (mt < tokens.count && AstArena.tokenMatches(src, tokens[mt], b"filled")) ? AstArena.nodeA(ast, callee) : 0
-    }
-
-    /// Returns `true` iff `expr` evaluates to a stack-local buffer or a view derived from one (`.filled()` / subslice).
+    /// Returns `true` iff `expr` evaluates to a stack-local buffer or a view derived from one.
     pub static fun isStackBackedExpr(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         expr: u32, _ names: Span<u64>, _ flags: Span<u32>, _ state: Span<u32>
     ) -> bool {
-        if expr == 0 { return false }
-        if OwnershipLinear.isStackCtorExpr(src, tokens, ast, extra, expr: expr) { return true }
-        let k: u32 = AstArena.nodeKind(ast, expr)
-        if k == AstKind.ident() {
-            let idx: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, expr), names, state)
-            return idx != OwnershipEnv.notFound() && (flags[idx as usize] & OwnershipEnv.stackLocalFlag()) != 0
-        }
-        let filledBase: u32 = OwnershipLinear.isFilledCall(src, tokens, ast, expr: expr)
-        if filledBase != 0 {
-            return OwnershipLinear.isStackBackedExpr(src, tokens, ast, extra, expr: filledBase, names, flags, state)
-        }
-        k == AstKind.sliceExpression()
-            && OwnershipLinear.isStackBackedExpr(src, tokens, ast, extra, expr: AstArena.nodeA(ast, expr), names, flags, state)
+        OwnershipStack.isStackBackedExpr(src, tokens, ast, extra, expr: expr, names, flags, state)
     }
 
     /// Rejects returning a stack-backed `Span` / `OutputRawSpan.filled()` view from a function (stack UAR soundness).

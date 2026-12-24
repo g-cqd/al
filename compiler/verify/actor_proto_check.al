@@ -257,7 +257,8 @@ pub struct ActorProtoCheck {
         let b1: u32 = AstArena.tokenMatches(src, tokens[pt], b"Equatable") ? 1 : 0
         let b2: u32 = AstArena.tokenMatches(src, tokens[pt], b"Hashable") ? 2 : 0
         let b4: u32 = (AstArena.tokenMatches(src, tokens[pt], b"RawRepresentable") || AstArena.tokenMatches(src, tokens[pt], b"CaseIterable")) ? 4 : 0
-        b1 | b2 | b4
+        let b64: u32 = AstArena.tokenMatches(src, tokens[pt], b"Sendable") ? 64 : 0
+        b1 | b2 | b4 | b64
     }
 
     private static fun isSynthFun(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, m: u32, isEq: bool) -> bool {
@@ -288,7 +289,10 @@ pub struct ActorProtoCheck {
             return ActorProtoCheck.conformanceProtoBits(src, tokens, ast, m: m)
         }
         if mk == AstKind.fieldDeclaration() {
-            return ActorProtoCheck.fieldIsSecret(src, tokens, ast, syms, symbolCount: symbolCount, ftn: AstArena.nodeA(ast, m)) ? 8 : 0
+            let ftn: u32 = AstArena.nodeA(ast, m)
+            let secBit: u32 = ActorProtoCheck.fieldIsSecret(src, tokens, ast, syms, symbolCount: symbolCount, ftn: ftn) ? 8 : 0
+            let nsBit: u32 = ActorProtoCheck.isTypeNonSendable(src, tokens, ast, syms, symCount: symbolCount, typeNode: ftn) ? 128 : 0
+            return secBit | nsBit
         }
         if mk == AstKind.funDeclaration() {
             let nt = AstArena.nodeToken(ast, m) as usize

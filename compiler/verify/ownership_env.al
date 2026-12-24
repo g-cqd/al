@@ -217,11 +217,12 @@ pub struct OwnershipEnv {
         }
     }
 
-    /// ORs the consumed bit of `other` into the first `count` bindings (a value consumed on any path is consumed).
+    /// ORs the consumed and stack-local bits of `other` into the first `count` bindings.
     pub static fun mergeConsumed(flagTable: inout Span<u32>, count: usize, _ other: Span<u32>) {
         let n: usize = count <= other.count && count <= flagTable.count ? count : 0
+        let mask: u32 = OwnershipEnv.consumedFlag() | OwnershipEnv.stackLocalFlag()
         for i in 0..n {
-            flagTable[i] = flagTable[i] | (other[i] & OwnershipEnv.consumedFlag())
+            flagTable[i] = flagTable[i] | (other[i] & mask)
         }
     }
 
