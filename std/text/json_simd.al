@@ -1,4 +1,4 @@
-/// Pure-`al` **Hardware-SIMD 64-Byte `vqtbl1q` + `movemask64` + `PMULL` (`Simd.clmul64`) JSON Structural Scanner**
+/// `al` **Hardware-SIMD 64-Byte `vqtbl1q` + `movemask64` + `PMULL` (`Simd.clmul64`) JSON Structural Scanner**
 /// (`std/text/json_simd.al`, `proven mod`, `effects no_alloc, no_recursion`).
 ///
 /// Implements Langdale & Lemire's (`simdjson`, VLDB 2019) branchless 64-byte SIMD JSON pipeline using

@@ -1,4 +1,4 @@
-/// Pure-`al` Proof-Profiler & Manifest Capability Audit CLI (`al profile --prove|--static`, `al audit --caps`).
+/// `al` Proof-Profiler & Manifest Capability Audit CLI (`al profile --prove|--static`, `al audit --caps`).
 ///
 /// Mirrors Blood's `blood profile --prove`, `blood profile --static`, and manifest capability enforcement:
 /// - `al profile --prove [--auto] <file.al>`: per-function `PROVED` vs `CHECKED` bounds census + `% loop-proved`.
@@ -18,7 +18,7 @@ use compiler.verify.profile_prove
 
 native fun unlink(_ path: Str) -> i32
 
-/// Pure-`al` CLI handler for `al profile` and `al audit --caps`.
+/// `al` CLI handler for `al profile` and `al audit --caps`.
 pub struct DriverProfileCli {
     private static fun printTok(_ src: Span<u8>, _ toks: Span<u64>, tokIdx: u32) {
         if (tokIdx as usize) >= toks.count {
@@ -391,7 +391,7 @@ pub struct DriverProfileCli {
     }
 
     private static fun runTestWithSeed(t0: u64, argc: i32, _ argv: Str, _ seedVal: Str) -> i32 {
-        DriverFS.printStr("al-pure-test: seed=")
+        DriverFS.printStr("al test: seed=")
         DriverFS.printStr(seedVal)
         DriverFS.printStr(" (deterministic replay enabled)\n")
         let rc: i32 = DriverProfileCli.spawnStrippedSelf(argc: argc, argv, "--seed", skipArg: true)

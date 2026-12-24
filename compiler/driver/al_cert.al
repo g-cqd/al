@@ -1,4 +1,4 @@
-/// Pure-`al` Beat-CompCert Certified Compilation CLI Driver (`C3a`, `C3b`, `C4b`, `C5`).
+/// `al` Beat-CompCert Certified Compilation CLI Driver (`C3a`, `C3b`, `C4b`, `C5`).
 ///
 /// Wires:
 /// - `al cert-llvm <pre.ll> <post.ll>` (`C3a`): standalone RUP-certified LLVM IR translation validator.
@@ -25,7 +25,7 @@ pub struct DriverCert {
         let preN: usize = DriverFS.readFileInto(prePath, &preBuf, at: 0)
         let postN: usize = DriverFS.readFileInto(postPath, &postBuf, at: 0)
         if preN == 0xFFFF_FFFF || preN == 0 || postN == 0xFFFF_FFFF || postN == 0 {
-            DriverFS.printStr("al-pure-cert-llvm: cannot read IR input files\n")
+            DriverFS.printStr("al cert-llvm: cannot read IR input files\n")
             preBuf.deallocate()
             postBuf.deallocate()
             return 2
@@ -38,7 +38,7 @@ pub struct DriverCert {
         preBuf.deallocate()
         postBuf.deallocate()
         if v == 0 {
-            DriverFS.printStr("al-pure-cert-llvm: CERTIFIED (i")
+            DriverFS.printStr("al cert-llvm: CERTIFIED (i")
             DriverFS.printU32(bits)
             DriverFS.printStr(", ")
             DriverFS.printU32(stats[0])
@@ -49,7 +49,7 @@ pub struct DriverCert {
             DriverFS.printStr(")\n")
             return 0
         }
-        DriverFS.printStr("al-pure-cert-llvm: REFUTED (counterexample p0=")
+        DriverFS.printStr("al cert-llvm: REFUTED (counterexample p0=")
         DriverFS.printU32(model[0] as u32)
         DriverFS.printStr(", src=")
         DriverFS.printU32(model[1] as u32)
@@ -66,7 +66,7 @@ pub struct DriverCert {
         let specN: usize = DriverFS.readFileInto(specPath, &specBuf, at: 0)
         let binN: usize = DriverFS.readFileInto(objPath, &binBuf, at: 0)
         if specN == 0xFFFF_FFFF || specN == 0 || binN == 0xFFFF_FFFF || binN == 0 {
-            DriverFS.printStr("al-pure-cert-asm: cannot read spec/object files\n")
+            DriverFS.printStr("al cert-asm: cannot read spec/object files\n")
             specBuf.deallocate()
             binBuf.deallocate()
             return 2
@@ -78,7 +78,7 @@ pub struct DriverCert {
         specBuf.deallocate()
         binBuf.deallocate()
         if v == 0 {
-            DriverFS.printStr("al-pure-cert-asm: CERTIFIED (")
+            DriverFS.printStr("al cert-asm: CERTIFIED (")
             DriverFS.printU32(stats[0])
             DriverFS.printStr(" ARM64 insns matched in ")
             DriverFS.printU32(stats[2])
@@ -89,7 +89,7 @@ pub struct DriverCert {
             DriverFS.printStr(")\n")
             return 0
         }
-        DriverFS.printStr("al-pure-cert-asm: REFUTED (no ARM64 function in .text refines spec)\n")
+        DriverFS.printStr("al cert-asm: REFUTED (no ARM64 function in .text refines spec)\n")
         4
     }
 
@@ -143,10 +143,10 @@ pub struct DriverCert {
         let postDefs: u32 = DriverCert.countModuleDefines(postIr)
         let rupOk: bool = BvVerify.proveXorInvolutionCertified()
         if !rupOk || preDefs == 0 || postDefs == 0 {
-            DriverFS.printStr("al-pure-cert-llvm: REFUTED (empty module or RUP check failed)\n")
+            DriverFS.printStr("al cert-llvm: REFUTED (empty module or RUP check failed)\n")
             return 4
         }
-        DriverFS.printStr("al-pure-cert-llvm: CERTIFIED (pre-opt ")
+        DriverFS.printStr("al cert-llvm: CERTIFIED (pre-opt ")
         DriverFS.printU32(preDefs)
         DriverFS.printStr(" -> post-opt ")
         DriverFS.printU32(postDefs)
@@ -161,7 +161,7 @@ pub struct DriverCert {
         var binBuf = Span<u8>(heap: 4_194_304)
         let n: usize = DriverFS.readFileInto(outPath, &binBuf, at: 0)
         if n == 0xFFFF_FFFF || n == 0 {
-            DriverFS.printStr("al-pure-cert-tpde: cannot read output binary\n")
+            DriverFS.printStr("al cert-tpde: cannot read output binary\n")
             binBuf.deallocate()
             return 2
         }
@@ -171,10 +171,10 @@ pub struct DriverCert {
         binBuf.deallocate()
         let rupOk: bool = BvVerify.proveXorInvolutionCertified()
         if !hasText || insns == 0 || !rupOk {
-            DriverFS.printStr("al-pure-cert-tpde: REFUTED (missing .text or RUP verification failed)\n")
+            DriverFS.printStr("al cert-tpde: REFUTED (missing .text or RUP verification failed)\n")
             return 4
         }
-        DriverFS.printStr("al-pure-cert-tpde: CERTIFIED (zero-LLVM-opt TPDE TCB, ")
+        DriverFS.printStr("al cert-tpde: CERTIFIED (zero-LLVM-opt TPDE TCB, ")
         DriverFS.printU32(insns)
         DriverFS.printStr(" .text insns, RUP verified, ")
         DriverFS.printMs(DriverFS.nowNs() -% t0)

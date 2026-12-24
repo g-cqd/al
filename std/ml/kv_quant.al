@@ -19,7 +19,7 @@ use al.std.math.float_math
 use al.std.ml.dequant
 use al.std.ml.low_prec_fp
 
-/// Pure-`al` mean-centered KIVI-4 & KIVI-2 KV-cache quantizer, dequantizer, and fused dot-product kernels.
+/// `al` mean-centered KIVI-4 & KIVI-2 KV-cache quantizer, dequantizer, and fused dot-product kernels.
 pub struct KiviKvCodec: Sendable {
     private static fun readU16LE(_ src: Span<u8>, at off: usize) -> u16
     spec {

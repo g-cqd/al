@@ -15,7 +15,7 @@ use al.std.math.float_math
 use al.std.ml.dequant
 use al.std.ml.low_prec_fp
 
-/// Pure-`al` GGML `IQ4_NL` (`18 B / 32`) & `IQ4_XS` (`136 B / 256`) dequantizers and SIMD dot/MatVec kernels.
+/// `al` GGML `IQ4_NL` (`18 B / 32`) & `IQ4_XS` (`136 B / 256`) dequantizers and SIMD dot/MatVec kernels.
 pub struct IQuant: Sendable {
     private static fun readU16LE(_ src: Span<u8>, at off: usize) -> u16
     spec {

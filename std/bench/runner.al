@@ -1,6 +1,6 @@
 /// Auto-batching scientific benchmark runner with `zE = 0` energy quantization guard,
 /// Apple Silicon P-core/E-core cluster pinning, live `@__al_bench_alloc_stat` allocation tracking,
-/// and interleaved A/B execution (`100%` pure-`al` `al_pure` self-hosted).
+/// and interleaved A/B execution (`100%` `al` `al_pure` self-hosted).
 ///
 /// ```al
 /// let cfg: BenchConfig = .fast()

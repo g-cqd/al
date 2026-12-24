@@ -16,7 +16,7 @@ use al.std.ml.hf_config
 use al.std.ml.nn_ops
 use al.std.ml.transformer
 
-/// Pure-`al` FlashAttention-2 online softmax & GQA attention kernel (`O(1)` scratch, 4-wide NEON SIMD).
+/// `al` FlashAttention-2 online softmax & GQA attention kernel (`O(1)` scratch, 4-wide NEON SIMD).
 pub struct FlashAttention: Sendable {
     /// Branchless `exp(d)` for `d <= 0.0` (`(P(d/64))^64` on `[-20, 0]`, `< 2e-6` error, zero branches).
     private static fun expNonPos(_ d: f32) -> f32

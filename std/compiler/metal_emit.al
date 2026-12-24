@@ -1,6 +1,6 @@
-/// Pure-`al` Metal Shading Language (MSL) emitter & Dataflow GPU Race/Uniformity Checker (`std/compiler/metal_emit.al`).
+/// `al` Metal Shading Language (MSL) emitter & Dataflow GPU Race/Uniformity Checker (`std/compiler/metal_emit.al`).
 ///
-/// Implements all 4 `AL-SEC-05` GPU race & barrier-deadlock soundness defenses in pure `al`:
+/// Implements all 4 `AL-SEC-05` GPU race & barrier-deadlock soundness defenses in `al`:
 /// 1. Dataflow uniformity lattice (`Uniform ⊑ SimdUniform ⊑ Divergent`) propagated through local aliases (`let idx = tid`).
 /// 2. Affine `(stride, offset)` GCD collision detector (`tid * 2` vs `tid` race caught).
 /// 3. 2-unrolled back-edge loop phase race detection (write in iter `k`, read in iter `k+1` without barrier).
@@ -35,7 +35,7 @@ pub struct GpuLattice: Sendable {
     }
 }
 
-/// Pure-`al` Metal Shading Language kernel emitter & Faial-style GPU race/deadlock analyzer.
+/// `al` Metal Shading Language kernel emitter & Faial-style GPU race/deadlock analyzer.
 pub struct MetalGpuAnalyzer: Sendable {
     private static fun absDiff(_ a: i64, _ b: i64) -> u64 {
         a >= b ? ((a -% b) as u64) : ((b -% a) as u64)

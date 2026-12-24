@@ -23,7 +23,7 @@ for arg in "$@"; do
 done
 
 if [[ ! -x "$AL_BIN" ]]; then
-    echo "FAIL: pure-al binary not found at $AL_BIN" >&2
+    echo "FAIL: al binary not found at $AL_BIN" >&2
     exit 1
 fi
 

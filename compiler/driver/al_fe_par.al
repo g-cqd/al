@@ -1,4 +1,4 @@
-/// 100% Pure-`al` Multi-Core Parallel Front-End & Cache-Verify Worker Pool (Phase S3).
+/// 100% `al` Multi-Core Parallel Front-End & Cache-Verify Worker Pool (Phase S3).
 ///
 /// Parallelizes the 4 embarrassingly-parallel compiler phases across `K = min(8, cores)` POSIX pthreads:
 ///   - `job 0`: Parallel lex + parse (`Al1Driver.lexAndParseOnly`) into disjoint per-file `(tokPool, astPool, extPool)` slices
@@ -420,7 +420,7 @@ pub struct DriverFePar {
         DriverFePar.dispatch(tmpl, itemCount: fileCount)
         for w in 0..8 {
             if wStats[w *% 8] != 0 {
-                DriverFS.printStr("al-pure: parse error in file #")
+                DriverFS.printStr("al: parse error in file #")
                 DriverFS.printU32((wStats[w *% 8] -% 1) as u32)
                 DriverFS.printStr("\n")
                 return false

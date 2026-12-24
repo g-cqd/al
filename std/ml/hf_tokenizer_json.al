@@ -36,7 +36,7 @@ pub struct HfTokenizerMeta: Sendable {
     pub let addedTokenCount: usize
 }
 
-/// Pure-`al` Hugging Face `tokenizer.json` parser & exact GPT-2 byte-level Unicode bijection.
+/// `al` Hugging Face `tokenizer.json` parser & exact GPT-2 byte-level Unicode bijection.
 pub struct HfTokenizerJson: Sendable {
     /// Returns `true` iff raw byte `b` maps to itself (`U+0000..U+00FF`) in OpenAI's GPT-2 `bytes_to_unicode()`.
     pub static fun isDirectGpt2Byte(_ b: u8) -> bool

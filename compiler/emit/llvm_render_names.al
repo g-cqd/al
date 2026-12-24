@@ -1,6 +1,6 @@
 /// Isolated Serializer (`LlvmRender`) for Strongly-Typed `LlvmBuilder` IR Streams (SH11).
 ///
-/// The ONLY place in the pure-`al` LLVM backend that writes textual LLVM IR: walks a validated,
+/// The ONLY place in the `al` LLVM backend that writes textual LLVM IR: walks a validated,
 /// type-checked `ir: Span<u64>` instruction stream produced by `LlvmBuilder` and serializes it
 /// cleanly to standard LLVM IR text (`.ll`) — swappable 1:1 with `libLLVM-C` / binary bitcode.
 proven mod compiler.emit.llvm_render_names

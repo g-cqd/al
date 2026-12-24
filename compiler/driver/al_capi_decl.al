@@ -1,4 +1,4 @@
-/// 100% Pure-`al` Zero-Text Binary `LlvmBuilder` -> Direct `LLVMBuild*` Scalar & Memory Lowering (SH24).
+/// 100% `al` Zero-Text Binary `LlvmBuilder` -> Direct `LLVMBuild*` Scalar & Memory Lowering (SH24).
 ///
 /// Lowers operands, string globals, trap guards, checked division/GEP, entry allocas,
 /// integer ALU/memory ops, and floating-point ops; delegates Pass-A function registration to `DriverCapiFnMap`.
@@ -13,7 +13,7 @@ use compiler.driver.al_fs
 use compiler.emit.string_decode
 use compiler.parser.cursor
 
-/// Pure-`al` binary-IR to `LLVMModuleRef` scalar, memory, trap-guard, and float instruction lowerer.
+/// `al` binary-IR to `LLVMModuleRef` scalar, memory, trap-guard, and float instruction lowerer.
 pub struct DriverCapiDecl {
     /// Resolves an encoded operand (`0xC000` small const, `0x8000` param, or vreg index) to an `LLVMValueRef`.
     pub static fun resolveOp(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ vregs: Span<u64>, enc: u32, tyId: u32) -> u64 {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Automated Formally-Verified (`proven mod`) & Native Pure-`al` Runtime -O3 Throughput Scorecard.
-# Compiles pure-al stdlib kernels at -O3 with zero Swift/C/clang and measures MB/s, req/s & GFLOP/s.
+# Automated Formally-Verified (`proven mod`) & Native `al` Runtime -O3 Throughput Scorecard.
+# Compiles al stdlib kernels at -O3 with zero Swift/C/clang and measures MB/s, req/s & GFLOP/s.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

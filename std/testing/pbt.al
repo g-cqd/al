@@ -1,4 +1,4 @@
-/// Pure-`al` **Deterministic Property-Based Testing, Shrinking, Replay Tokens & Resource Budgets**
+/// `al` **Deterministic Property-Based Testing, Shrinking, Replay Tokens & Resource Budgets**
 /// (`std/testing/pbt.al`).
 ///
 /// Built on `al.std.testing.property.SplitMix64` (`proven mod`, `no_alloc`, `no_recursion`):

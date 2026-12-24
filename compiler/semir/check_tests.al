@@ -1,4 +1,4 @@
-/// Formally verified pure-`al` test suite for `SH-3` `SemIR` safety checkers (`proven`).
+/// Formally verified `al` test suite for `SH-3` `SemIR` safety checkers (`proven`).
 proven mod compiler.semir.check_tests
 
 use compiler.semir.check_effects

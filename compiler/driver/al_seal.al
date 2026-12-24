@@ -242,7 +242,7 @@ pub struct DriverSeal {
     }
 
     private static fun printSealHit(t0: u64, fc: usize, _ outExe: Str, optFlags: u32) {
-        DriverFS.printStr("al-pure-build (pre-dlopen Merkle seal hit): ")
+        DriverFS.printStr("al build (pre-dlopen Merkle seal hit): ")
         DriverFS.printU32(fc as u32)
         DriverFS.printStr(" files -> ")
         DriverFS.printStr(outExe)
@@ -294,7 +294,7 @@ pub struct DriverSeal {
         if modeCode != 6 && modeCode != 7 {
             return
         }
-        let tag: Str = (optFlags & 262_144) != 0 ? "al-pure-build (TPDE --fast single-pass dev backend): " : ((optFlags & 32_768) != 0 ? "al-pure-build (ThinLTO --lto=thin + LLVMBuild* + ld_prime): " : (modeCode == 6 ? "al-pure-build-obj (ZERO Swift/C/text/clang): " : "al-pure-build (ZERO Swift/C/text/clang, parallel LLVMBuild* + ld_prime): "))
+        let tag: Str = (optFlags & 262_144) != 0 ? "al build (TPDE --fast single-pass dev backend): " : ((optFlags & 32_768) != 0 ? "al build (ThinLTO --lto=thin + LLVMBuild* + ld_prime): " : (modeCode == 6 ? "al build-obj: " : "al build: "))
         DriverFS.printStr(tag)
         DriverFS.printU32(fileCount as u32)
         DriverFS.printStr(" files -> ")

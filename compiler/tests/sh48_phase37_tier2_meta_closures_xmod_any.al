@@ -6,7 +6,7 @@ proven mod al.compiler.tests.sh48_phase37_tier2_meta_closures_xmod_any
 use al.std.core.functional
 use al.std.core.object_pool
 
-// 1. Tier-2 structural reflection macro: user-written pure-`al` field-getter codegen!
+// 1. Tier-2 structural reflection macro: user-written `al` field-getter codegen!
 pub struct TelemetrySample {
     pub let latencyUs: u64
     pub let statusCode: u64

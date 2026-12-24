@@ -1,4 +1,4 @@
-/// SOTA pure-`al` SwissTable SIMD 128-bit Fingerprint Set (`al.std.formal.fingerprint_set`).
+/// SOTA `al` SwissTable SIMD 128-bit Fingerprint Set (`al.std.formal.fingerprint_set`).
 ///
 /// Mirrors `AemiFormal.FormalKernels.FingerprintSet` (Roadmap 0012 + 0037) in 100% `safe` `al`:
 /// - **16-way SIMD control-tag probing** via `Simd16<u8>.load` + `eq_mask` + `movemask` + `Bits.trailingZeros32`

@@ -1,4 +1,4 @@
-/// RFC 9114 HTTP/3 over RFC 9000/9001 QUIC v1 Pure-`al` Live UDP Exchange (`safe`, zero external deps).
+/// RFC 9114 HTTP/3 over RFC 9000/9001 QUIC v1 `al` Live UDP Exchange (`safe`, zero external deps).
 ///
 /// ```al
 /// var out = Span<u8>(stack: 512)
@@ -16,7 +16,7 @@ use al.std.net.quic.quic_packet
 use al.std.net.quic.quic_stream
 use al.std.net.udp
 
-/// Pure-`al` HTTP/3 over QUIC v1 request/response framing & live loopback UDP exchange.
+/// `al` HTTP/3 over QUIC v1 request/response framing & live loopback UDP exchange.
 pub struct HTTP3Exchange: Sendable {
     /// Encodes an HTTP/3 `GET /` request (`HEADERS` frame containing RFC 9204 QPACK Huffman fields) into `out[0..)`.
     pub static fun encodeGetRequest(out: inout Span<u8>, authority: Span<u8>) -> usize
@@ -145,7 +145,7 @@ pub struct HTTP3Exchange: Sendable {
     }
 }
 
-serialized throws test "HTTP3Exchange runs full pure-al RFC 9114 HTTP/3 + QPACK + QUIC v1 AES-128-GCM + HP over loopback UDP" {
+serialized throws test "HTTP3Exchange runs full al RFC 9114 HTTP/3 + QPACK + QUIC v1 AES-128-GCM + HP over loopback UDP" {
     let serverSock: UDPSocket = try UDPSocket.bindLoopback(port: 0, reusePort: true)
     let clientSock: UDPSocket = try UDPSocket.bindLoopback(port: 0, reusePort: true)
 

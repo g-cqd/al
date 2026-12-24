@@ -28,7 +28,7 @@ pub struct TurboQuantHeader: Sendable {
     pub let dim: usize
 }
 
-/// Pure-`al` TurboQuant-4 / Extended RaBitQ orthogonal rotation, Lloyd-Max quantizer & unbiased inner product.
+/// `al` TurboQuant-4 / Extended RaBitQ orthogonal rotation, Lloyd-Max quantizer & unbiased inner product.
 pub struct TurboQuant: Sendable {
     /// Non-recursive magnitude lookup for 4-bit standard-normal Lloyd-Max half-codebook (`idx` in `0..7`).
     private static fun unitGaussianNegHalf(_ idx: usize) -> f32

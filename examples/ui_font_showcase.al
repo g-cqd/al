@@ -1,4 +1,4 @@
-/// Native macOS Metal Typography Showcase rendered with 100% pure-`al` CoreFont & SOTA 2026 Retina
+/// Native macOS Metal Typography Showcase rendered with 100% `al` CoreFont & SOTA 2026 Retina
 /// typography (`al.std.ui.{font_io,font,font_gpos,font_outline,font_raster,text_layout,dsl}`):
 /// - Exact 1:1 physical Retina pixel dynamic `R8` glyph cache (`0` bilinear downsample blur)
 /// - Perceptual linear-light gamma stem-contrast correction matching Apple CoreGraphics
@@ -59,7 +59,7 @@ private fun showcaseBody(activeFont: inout i32, fontChanged: inout bool) {
 
         Card(spacing: 8.0) {
             Text(activeFontTitle(activeFont)).font(size: 12.0).tracking(0.8).foregroundColor(0x64D2_FFFF)
-            Text("Pure-al TrueType Engine").font(size: 38.0).tracking(-0.6).foregroundColor(0xFFFF_FFFF)
+            Text("al TrueType Engine").font(size: 38.0).tracking(-0.6).foregroundColor(0xFFFF_FFFF)
             Text("GPOS Kerning: AVATAR  To  Way  Type  LT  Va  Yo  TrueType")
                 .font(size: 19.0)
                 .foregroundColor(0xD8E0_F2FF)

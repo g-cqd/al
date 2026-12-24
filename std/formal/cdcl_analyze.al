@@ -1,4 +1,4 @@
-/// Pure-`al` 1-UIP conflict analysis, recursive clause minimization, LBD & arena compaction for [[CdclEngine]].
+/// `al` 1-UIP conflict analysis, recursive clause minimization, LBD & arena compaction for [[CdclEngine]].
 ///
 /// ```al
 /// var cLits: Span<u32> = [2, 4, 9, 9, 6, 8]

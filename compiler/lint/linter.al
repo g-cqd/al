@@ -5,7 +5,7 @@ use compiler.checker.check
 use compiler.lint.lint_checks
 use compiler.parser.cursor
 
-/// Self-hosted Stage-1 code quality & complexity linter (`SelfHostLinter`) in pure `al`.
+/// Self-hosted Stage-1 code quality & complexity linter (`SelfHostLinter`) in `al`.
 ///
 /// Enforces max file lines (500), max function lines (80), cyclomatic complexity, and naming rules.
 /// max parameter count (12), max cyclomatic complexity (12), `lowerCamelCase`, and forbids redundant `effects total`.

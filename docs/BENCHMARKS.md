@@ -1,6 +1,6 @@
 # `al` Benchmarks & Cross-Language Comparison
 
-All benchmarks in `al` are reproducible from source, driven by `al`'s pure-`al` scientific benchmarking tool **`al-bench`** (`std/bench/cli.al`), bundled in GitHub Actions CI ([`.github/workflows/benchmarks.yml`](../.github/workflows/benchmarks.yml) and [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)), and enforce **100% bit-for-bit output checksum parity** across every compared language.
+All benchmarks in `al` are reproducible from source, driven by `al`'s `al` scientific benchmarking tool **`al-bench`** (`std/bench/cli.al`), bundled in GitHub Actions CI ([`.github/workflows/benchmarks.yml`](../.github/workflows/benchmarks.yml) and [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)), and enforce **100% bit-for-bit output checksum parity** across every compared language.
 
 ---
 
@@ -69,7 +69,7 @@ Measured on Apple Silicon (`-O3`, median across repeated runs via `./Benchmarks/
 
 ---
 
-## 3. Formal Proof Verifier: Pure-`al` 10 GiB Streaming LRAT+RAT vs. Official C `lrat-check`
+## 3. Formal Proof Verifier: `al` 10 GiB Streaming LRAT+RAT vs. Official C `lrat-check`
 
 Measured live on Apple M2 Pro (macOS 27.2, `arm64`, `fee1b106`) via `AL_BIN=build/al bash scripts/bench_proof_checkers.sh`, comparing `al`'s `proven mod` streaming General LRAT + Extended-Resolution RAT verifier (`std/formal/lrat_stream{,_io,_rat}.al`, `-O3`) directly against official C [`marijnheule/lrat-check`](https://github.com/marijnheule/drat-trim) on real Kissat 4.0.5 proofs and heavy streaming compaction:
 

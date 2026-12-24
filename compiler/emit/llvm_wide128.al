@@ -1,5 +1,5 @@
 /// Exact 128-bit integer (`u128` / `i128`) constant folding, wide decimal/hex parsing,
-/// and saturating arithmetic (`+|`, `-|`, `*|`) lowering for the pure-`al` compiler.
+/// and saturating arithmetic (`+|`, `-|`, `*|`) lowering for the `al` compiler.
 proven mod compiler.emit.llvm_wide128
 
 use compiler.ast.arena

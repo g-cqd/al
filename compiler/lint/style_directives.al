@@ -23,7 +23,7 @@ proven mod al.compiler.lint.style_directives
 
 use compiler.lint.format_helpers
 
-/// Pure-`al` unified `// style:...` directive parser (`AlStyleDirectives`) shared by `AlFormatter` and `AlStyleLinter`.
+/// `al` unified `// style:...` directive parser (`AlStyleDirectives`) shared by `AlFormatter` and `AlStyleLinter`.
 pub struct AlStyleDirectives {
     /// Returns the bitmask for a rule code (`0` = format, `1..15` = lint rules, `17` = missing_doc_comment, `18` = redundant_protocol_derive).
     pub static fun ruleBit(_ code: u32) -> u32

@@ -1,4 +1,4 @@
-/// Pure-`al` Type & Extended Expression Parsing Helpers (SH-7 self-hosting stdlib parity).
+/// `al` Type & Extended Expression Parsing Helpers (SH-7 self-hosting stdlib parity).
 proven mod compiler.ast.parse_ext
 
 use compiler.ast.arena

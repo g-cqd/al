@@ -1,4 +1,4 @@
-/// Pure-`al` Family 1 computed-property parser (Slice P2b).
+/// `al` Family 1 computed-property parser (Slice P2b).
 ///
 /// Lowers computed properties to ordinary `funDeclaration` members so sema and both emitters reuse
 /// the method pipeline:

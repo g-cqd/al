@@ -1,4 +1,4 @@
-/// 100% Pure-`al` Zero-Text Binary `LlvmBuilder` -> Direct `LLVMBuild*` Name & Type Helpers (SH24).
+/// 100% `al` Zero-Text Binary `LlvmBuilder` -> Direct `LLVMBuild*` Name & Type Helpers (SH24).
 ///
 /// Maps binary IR type IDs to cached `LLVMTypeRef` slots, invokes indirect C-API function pointers,
 /// and constructs mangled LLVM function symbol names (delegating synthetic tables to `DriverCapiSynth`).
@@ -11,7 +11,7 @@ use compiler.driver.al_capi_synth
 use compiler.driver.al_fs
 use compiler.parser.cursor
 
-/// Pure-`al` C-API type resolver, indirect call trampolines, and LLVM function name builder.
+/// `al` C-API type resolver, indirect call trampolines, and LLVM function name builder.
 pub struct DriverCapiNames {
     /// Invokes a 1-argument C-API function pointer.
     pub static fun c1(_ fnAddr: u64, _ a: u64) -> u64 {

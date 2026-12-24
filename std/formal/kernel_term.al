@@ -1,4 +1,4 @@
-/// Pure-`al` flat De Bruijn MLTT term arena & `β`/`ι` WHNF reduction engine (`std/formal/kernel_term.al`).
+/// `al` flat De Bruijn MLTT term arena & `β`/`ι` WHNF reduction engine (`std/formal/kernel_term.al`).
 ///
 /// Foundation for the predicative Martin-Löf Type Theory kernel in `al.std.formal.kernel`.
 ///

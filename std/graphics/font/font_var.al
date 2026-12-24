@@ -1,4 +1,4 @@
-/// Pure-`al` OpenType Variable Font axis discovery, `avar` piecewise mapping, `HVAR` advance-width
+/// `al` OpenType Variable Font axis discovery, `avar` piecewise mapping, `HVAR` advance-width
 /// deltas, and `MVAR` global metric deltas (`al.std.graphics.font.font_var`, zero CoreText / FreeType).
 ///
 /// ```al
@@ -46,7 +46,7 @@ pub struct VariationAxis: Sendable {
     pub let maxValue: f32
 }
 
-/// Pure-`al` OpenType variable-font table evaluator (`fvar`, `avar`, `HVAR`, `MVAR`).
+/// `al` OpenType variable-font table evaluator (`fvar`, `avar`, `HVAR`, `MVAR`).
 pub struct FontVariation: Sendable {
     /// Returns the number of `fvar` variation axes (`0` for static fonts, capped at `16`).
     pub static fun axisCount(_ face: FontFace) -> u32 {

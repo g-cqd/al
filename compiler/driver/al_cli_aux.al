@@ -1,4 +1,4 @@
-/// 100% Pure-`al` Self-Hosted Compiler Executable (`al_pure`) (SH22–SH26).
+/// 100% `al` Self-Hosted Compiler Executable (`al_pure`) (SH22–SH26).
 /// ZERO Swift, ZERO C, ZERO `.ll` text, ZERO `clang`!
 /// Modes: resolve|lint|check|verify|audit|doc|test|jit|run|build|build-obj|emit-llvm|emit-c|bench
 mod compiler.driver.al_cli_aux
@@ -16,7 +16,7 @@ use compiler.driver.al_tools
 use compiler.lint.linter
 use compiler.semir.pipeline
 
-/// Pure-`al` CLI orchestrator driving the 35-module self-hosted compiler without any C shim.
+/// `al` CLI orchestrator driving the 35-module self-hosted compiler without any C shim.
 pub struct DriverCliAux {
     /// Dispatches `al bench-suite <self|cmd|http> ...` by building `build/al-bench` if missing and running it.
     pub static fun dispatchBenchSuite(argc: i32, _ argv: Str) -> i32 {
@@ -226,11 +226,11 @@ pub struct DriverCliAux {
         _ pout: Span<u8>, _ pcur: Span<u32>, _ bout: Span<u8>, _ bcur: Span<u32>
     ) -> i32 {
         if !isC11 && bcur[8] != 0 {
-            DriverFS.printStr("al-pure-emit: unsupported construct rejected (non-constant stack Span or >32 struct fields)\n")
+            DriverFS.printStr("al emit: unsupported construct rejected (non-constant stack Span or >32 struct fields)\n")
             return 22
         }
         let ok: bool = isC11 ? DriverFS.writeFilePair(outPath, pout, countA: pcur[0] as usize, bout, countB: bcur[0] as usize) : DriverFS.writeFile(outPath, bout, byteCount: bcur[0] as usize)
-        DriverFS.printStr("al-pure: compiled ")
+        DriverFS.printStr("al: compiled ")
         DriverFS.printU32(fileCount as u32)
         DriverFS.printStr(" files -> ")
         DriverFS.printStr(outPath)
@@ -435,7 +435,7 @@ pub struct DriverCliAux {
         parsed[4] = entryAddr
     }
 
-    /// Runs the 100% pure-`al` compiler CLI driver.
+    /// Runs the 100% `al` compiler CLI driver.
 
     pub static fun runBench(
         fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>,
@@ -470,7 +470,7 @@ pub struct DriverCliAux {
             wordsSink +%= (bUsed as u64)
         }
         let dtNs: u64 = DriverFS.nowNs() -% t0
-        DriverFS.printStr("al-pure-bench (100x zero-text bin-IR): ")
+        DriverFS.printStr("al bench (100x zero-text bin-IR): ")
         DriverFS.printU32(fileCount as u32)
         DriverFS.printStr(" files (")
         DriverFS.printU32(totalBytes as u32)

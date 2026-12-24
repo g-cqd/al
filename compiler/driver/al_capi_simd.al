@@ -1,11 +1,11 @@
-/// Pure-`al` Direct LLVM C-API `Simd4<u32>` Runtime Helpers (NEON / ARMv8.2-A Crypto / ChaCha20).
+/// `al` Direct LLVM C-API `Simd4<u32>` Runtime Helpers (NEON / ARMv8.2-A Crypto / ChaCha20).
 ///
 /// Emits `<4 x i32>` hardware SIMD runtime helpers (`make`, `load`, `load_u32`, `store`, `store_u32`,
 /// `add`, `xor`, `rotl`, `bswap`, `rotate_lanes`, `sha256h`, `sha256h2`, `sha256su0`, `sha256su1`)
 /// directly through `libLLVM.dylib` C-API calls (ZERO text IR, ZERO C shims).
 proven mod compiler.driver.al_capi_simd
 
-/// Pure-`al` `Simd4<u32>` LLVM C-API module initializers.
+/// `al` `Simd4<u32>` LLVM C-API module initializers.
 pub struct DriverCapiSimd {
     private static fun c1(_ fnAddr: u64, _ a: u64) -> u64 {
         unsafe { UnsafeRawBuffer.call1(fnAddr as Str, a) }

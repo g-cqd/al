@@ -1,8 +1,8 @@
-/// Formally verified pure-`al` independent RUP UNSAT proof certificate checker (SH8 TCB).
+/// Formally verified `al` independent RUP UNSAT proof certificate checker (SH8 TCB).
 /// Literal encoding: variable `v >= 1`, positive lit = `2*v`, negative lit = `2*v + 1`, `0` = clause terminator.
 proven mod compiler.verify.rup_checker
 
-/// Independent pure-`al` Reverse Unit Propagation (RUP) UNSAT proof certificate checker (SH8).
+/// Independent `al` Reverse Unit Propagation (RUP) UNSAT proof certificate checker (SH8).
 pub struct RupChecker {
     /// Returns the negated literal (`lit ^ 1`).
     pub static fun neg(_ lit: u32) -> u32

@@ -1,4 +1,4 @@
-/// Formally verified pure-`al` iterative, zero-allocation SAT solver (`proven`, `no_alloc`, `no_recursion`).
+/// Formally verified `al` iterative, zero-allocation SAT solver (`proven`, `no_alloc`, `no_recursion`).
 ///
 /// Uses an explicit iterative decision stack (never overflows call stacks), deterministic step budget,
 /// non-chronological conflict backtracking, and DIMACS/packed literal encoding:
@@ -14,7 +14,7 @@
 /// ```
 proven mod al.std.formal.sat
 
-/// Pure-`al` iterative SAT solver with deterministic step budgets and zero dynamic heap allocation.
+/// `al` iterative SAT solver with deterministic step budgets and zero dynamic heap allocation.
 pub struct SatSolver {
     /// Evaluates literal `lit` under `assign` (`0 = unassigned`, `1 = true`, `2 = false`).
     pub static fun evalLit(_ assign: Span<u8>, _ lit: u32) -> u8
@@ -324,7 +324,7 @@ pub struct SatSolver {
     }
 }
 
-/// Top-level C-ABI bootstrap entry point for pure-`al` iterative SAT solving (`std/formal/sat.al`).
+/// Top-level C-ABI bootstrap entry point for `al` iterative SAT solving (`std/formal/sat.al`).
 pub fun al_sat_solve(
     _ cnf: Span<u32>,
     cnfLen: usize,
@@ -343,7 +343,7 @@ spec {
     SatSolver.solve(cnf, cnfLen: cnfLen, numVars: numVars, maxSteps: maxSteps, &assign, &trail, &decStack, &markStack)
 }
 
-suite "std.formal.sat — Pure-al Iterative Zero-Alloc SAT Solver" {
+suite "std.formal.sat — al Iterative Zero-Alloc SAT Solver" {
     test "solves satisfiable implication chain and produces valid model" {
         // (x1) & (~x1 | x2) & (~x2 | x3)  -> SAT with x1=1, x2=1, x3=1
         let cnf: Span<u32> = [2, 0, 3, 4, 0, 5, 6, 0]

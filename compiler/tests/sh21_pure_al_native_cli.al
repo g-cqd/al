@@ -1,4 +1,4 @@
-/// 100% Pure-`al` Standalone Native CLI Executable (SH21):
+/// 100% `al` Standalone Native CLI Executable (SH21):
 /// ZERO Swift, ZERO C11, ZERO `al1_shim.c`, ZERO `.ll` text, ZERO `clang`!
 /// Declares POSIX `open`/`read`/`write`/`close` via `native fun`, uses `.count` on `Span`,
 /// and compiles directly via `al3 build -O3` (`LLVMBuild*` + raw `/usr/bin/ld` `ld_prime`).
@@ -9,9 +9,9 @@ native fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
 native fun read(_ fd: i32, _ buf: Str, _ count: usize) -> i64
 native fun close(_ fd: i32) -> i32
 
-/// Pure-`al` standalone `main()` exercising direct POSIX `write` + `open`/`read`/`close` + `.count`!
+/// `al` standalone `main()` exercising direct POSIX `write` + `open`/`read`/`close` + `.count`!
 pub fun main() -> i32 {
-    let banner: Span<u8> = "SH21 pure-al native CLI: ZERO Swift, ZERO C, ZERO clang!\n"
+    let banner: Span<u8> = "SH21 al native CLI: ZERO Swift, ZERO C, ZERO clang!\n"
     let wrote: i64 = write(1, banner.ptr, banner.count)
     if wrote != (banner.count as i64) {
         return 1

@@ -66,7 +66,7 @@ pub struct ReasoningRanges: Sendable {
     pub let contentEnd: usize
 }
 
-/// Pure-`al` JSON constrained-decoding token masker & `<think>...</think>` reasoning splitter.
+/// `al` JSON constrained-decoding token masker & `<think>...</think>` reasoning splitter.
 pub struct ConstrainedDecode: Sendable {
     private static fun isWs(_ b: u8) -> bool
     spec { effects no_alloc, no_recursion } {

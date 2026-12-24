@@ -27,7 +27,7 @@ pub struct MappedSafetensorsHeader: Sendable {
     pub let fileBytes: u64
 }
 
-/// Pure-`al` Hugging Face file loader for `config.json` and zero-copy `.safetensors` archives.
+/// `al` Hugging Face file loader for `config.json` and zero-copy `.safetensors` archives.
 pub struct HfWeightLoader: Sendable {
     /// Reads and validates a Hugging Face `config.json` directly from disk via `MappedWeightFile`.
     pub static fun loadConfigFile(_ path: Str) -> HfModelConfig

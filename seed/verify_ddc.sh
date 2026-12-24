@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 3-Compiler Wheeler Diverse Double-Compiling (DDC) verification against `seed/al_seed.c.gz`.
-# Proves the pure-al compiler produces bit-identical native ARM64 object code whether bootstrapped
+# Proves the al compiler produces bit-identical native ARM64 object code whether bootstrapped
 # via Apple Clang, Homebrew LLVM Clang, GNU GCC, or itself (Stage 2).
 # Compiles the independent C11 seeds in parallel across cores, then runs deterministic verification.
 set -euo pipefail
@@ -68,10 +68,10 @@ for CC_BIN in "${COMPILERS[@]}"; do
     LAST_BIN="$TMP/seed_$IDX"
 done
 
-echo "=== [Stage 2] Self-hosted pure-al compiler verification ==="
+echo "=== [Stage 2] Self-hosted al compiler verification ==="
 "$LAST_BIN" build -O3 --auto "$CLI_ENTRY" -o "$TMP/al_stage1"
 "$TMP/al_stage1" build-obj -O3 --auto "$CLI_ENTRY" -o "$TMP/stage2.o"
 H2="$(shasum -a 256 "$TMP/stage2.o" | awk '{print $1}')"
-echo "SHA-256(stage2.o via pure-al) = $H2"
+echo "SHA-256(stage2.o via al) = $H2"
 test "$H2" = "$REF_HASH" || { echo "FAIL: Stage-2 mismatch ($H2 != $REF_HASH)!" >&2; exit 1; }
 echo "PASS: ${#COMPILERS[@]}-Compiler Wheeler DDC + Stage-2 fixed point verified ($REF_HASH)!"

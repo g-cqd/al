@@ -1,4 +1,4 @@
-/// Pure-`al` Tseitin CNF gate & arbitrary-width bitvector (1.260 bits) circuit encoder.
+/// `al` Tseitin CNF gate & arbitrary-width bitvector (1.260 bits) circuit encoder.
 ///
 /// ```al
 /// var bs: Span<u32> = [1, 0, 0, 0]

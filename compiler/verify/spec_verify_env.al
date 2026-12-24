@@ -1,4 +1,4 @@
-/// Pure-`al` Spec Interval Environment & Arithmetic Operators (`proven`).
+/// `al` Spec Interval Environment & Arithmetic Operators (`proven`).
 ///
 /// Extracted from `SpecEval` (`compiler.verify.spec_verify_eval`) so variable-environment
 /// bookkeeping, interval joins, and safe checked/wrapping/shift arithmetic stay cleanly

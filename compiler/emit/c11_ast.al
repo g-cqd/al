@@ -1,4 +1,4 @@
-/// Pure-`al` Stage-1/2 C11 declaration, struct, test & module emitter over `AstArena` (SH3/SH6).
+/// `al` Stage-1/2 C11 declaration, struct, test & module emitter over `AstArena` (SH3/SH6).
 proven mod compiler.emit.c11_ast
 
 use compiler.ast.arena
@@ -317,7 +317,7 @@ pub struct C11AstEmit {
     }
 }
 
-/// Exported pure-`al` C-ABI full-subset C11 emitter entry points (SH3/SH6/SH9).
+/// Exported `al` C-ABI full-subset C11 emitter entry points (SH3/SH6/SH9).
 pub fun al_emit_c11_prelude(out: inout Span<u8>, cur: inout Span<u32>) {
     C11Buf.putPrelude(&out, &cur)
     C11RtEmit.emitRuntimeHelpers(&out, &cur)

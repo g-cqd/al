@@ -1,4 +1,4 @@
-/// Pure-`al` Stage-1 Symbol & Type Table (SH2).
+/// `al` Stage-1 Symbol & Type Table (SH2).
 ///
 /// Resolves types (`u8`..`usize`, `bool`, `void`, `Str`, `Span<T>`) and indexes all top-level
 /// functions and `struct` static methods into a flat L1-resident `Span<u64>` symbol table

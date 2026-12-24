@@ -1,4 +1,4 @@
-/// Pure-`al` `β`/`ι` WHNF reduction and definitional equality (`defEq`) for [[MlttKernel]].
+/// `al` `β`/`ι` WHNF reduction and definitional equality (`defEq`) for [[MlttKernel]].
 ///
 /// ```al
 /// var nodes = Span<u32>(stack: 256)

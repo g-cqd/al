@@ -1,4 +1,4 @@
-/// Pure-`al` Executable Documentation & Synced Built-Snippet Driver.
+/// `al` Executable Documentation & Synced Built-Snippet Driver.
 ///
 /// Powers `al doc --verify <file|dir>`, `al doc --sync <file|dir>`, and `al doc --sync-check <file|dir>`:
 /// - Verifies fenced ```` ```al ```` blocks in Markdown (`.md`) files, `<code class="lang-al">` blocks
@@ -16,7 +16,7 @@ native fun readdir(_ dir: Str) -> Str
 native fun closedir(_ dir: Str) -> i32
 native fun unlink(_ path: Str) -> i32
 
-/// Pure-`al` CLI runner for `al doc --verify`, `al doc --sync`, and `al doc --sync-check`.
+/// `al` CLI runner for `al doc --verify`, `al doc --sync`, and `al doc --sync-check`.
 pub struct DriverDocVerify {
     private static fun endsWith(_ s: Str, _ suffix: Str) -> bool {
         let sl: usize = DriverFS.strLength(s)
@@ -418,7 +418,7 @@ pub struct DriverDocVerify {
     }
 
     private static fun printDocSummary(t0: u64, mode: u32, fCount: usize, _ stats: Span<u32>) {
-        DriverFS.printStr(mode == 2 ? "al-pure-doc-sync: " : (mode == 3 ? "al-pure-doc-sync-check: " : "al-pure-doc-verify: "))
+        DriverFS.printStr(mode == 2 ? "al doc --sync: " : (mode == 3 ? "al doc --sync-check: " : "al doc --verify: "))
         DriverFS.printU32(fCount as u32)
         DriverFS.printStr(" files | ")
         DriverFS.printU32(stats[0])

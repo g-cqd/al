@@ -1,4 +1,4 @@
-/// Pure-`al` symbol-graph collector & JSON/HTML documentation emitter (`std/tools/doc.al`).
+/// `al` symbol-graph collector & JSON/HTML documentation emitter (`std/tools/doc.al`).
 ///
 /// Emits structured JSON symbol graphs and XSS-safe HTML-escaped documentation entries into
 /// caller-owned `Span<u8>` buffers with zero dynamic heap allocation.
@@ -10,7 +10,7 @@
 /// ```
 proven mod al.std.tools.doc
 
-/// Pure-`al` documentation symbol-graph & HTML/JSON emitter.
+/// `al` documentation symbol-graph & HTML/JSON emitter.
 pub struct DocEmitter: Sendable {
     private static fun pushSlice(_ s: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) -> bool {
         let p: usize = pos[0]
@@ -87,7 +87,7 @@ pub struct DocEmitter: Sendable {
     }
 }
 
-suite "std.tools.doc — Pure-al Symbol Graph JSON & XSS-Safe HTML Doc Emitter" {
+suite "std.tools.doc — al Symbol Graph JSON & XSS-Safe HTML Doc Emitter" {
     test "emits valid JSON symbol entry and HTML-escapes <script> in doc comments" {
         var jOut = Span<u8>(stack: 256)
         var jPos: Span<usize> = [0]

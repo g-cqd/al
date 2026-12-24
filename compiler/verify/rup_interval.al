@@ -1,4 +1,4 @@
-/// Pure-`al` Real Bit-Blasted Interval Obligation SAT/RUP Certifier (Slice 4b, RT-34 HIGH-5 fix).
+/// `al` Real Bit-Blasted Interval Obligation SAT/RUP Certifier (Slice 4b, RT-34 HIGH-5 fix).
 ///
 /// Encodes an actual arithmetic interval contradiction (`x ∈ [rLo, rHi]` AND `¬(x op rC)`) into a real
 /// 17-variable DIMACS CNF formula over a 4-bit unsigned comparator circuit (order-isomorphic for ANY

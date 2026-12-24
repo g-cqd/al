@@ -1,4 +1,4 @@
-/// Pure-`al` Stage-1 C11 statement & block emitter over the flat SoA `AstArena` (SH3/SH6).
+/// `al` Stage-1 C11 statement & block emitter over the flat SoA `AstArena` (SH3/SH6).
 proven mod compiler.emit.c11_stmt
 
 use compiler.ast.arena

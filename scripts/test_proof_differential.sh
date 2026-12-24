@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Differential Proof-Checker & SMT Oracle Verification Suite.
 #
-# Cross-verifies `al`'s pure-`al` formal proof engines (`LratChecker`, `RupChecker`,
+# Cross-verifies `al`'s `al` formal proof engines (`LratChecker`, `RupChecker`,
 # `CdclEngine`, `SmtSolver`) against official, battle-tested external oracles:
 #   1. Official `marijnheule/drat-trim` + `lrat-check` + `Kissat 4.0.5`:
 #      - 10 real UNSAT benchmarks (PHP(3,2), PHP(4,3), PHP(5,4), XOR parity cycles, random 3-SAT):
@@ -31,7 +31,7 @@ TLA_JAR="${TLA_JAR:-$HOME/.local/share/tla/tla2tools.jar}"
 JAVA_BIN="${JAVA_BIN:-$(command -v java || true)}"
 
 if [[ ! -x "$AL_BIN" ]]; then
-    echo "FAIL: pure-al binary not found at $AL_BIN" >&2
+    echo "FAIL: al binary not found at $AL_BIN" >&2
     exit 1
 fi
 if [[ ! -x "$DRAT_TRIM" || ! -x "$LRAT_CHECK" || ! -x "$KISSAT" ]]; then

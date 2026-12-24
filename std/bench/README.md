@@ -1,6 +1,6 @@
 # `al.std.bench` & `al-bench` — Scientific Benchmarking Suite
 
-Zero-dependency, pure-`al` scientific benchmarking library, standalone CLI (`al-bench`), and stable C ABI (`al_bench.h`) combining:
+Zero-dependency, `al` scientific benchmarking library, standalone CLI (`al-bench`), and stable C ABI (`al_bench.h`) combining:
 - **`ordo-one/package-benchmark` rigor:** retired hardware instructions, CPU cycles/IPC, exact heap allocations/frees/bytes (`<= 16 KiB` small vs large), physical & peak memory footprint, user/sys CPU time, page faults, context switches.
 - **`oha` load testing:** HTTP/1.1 loopback load driver with fixed-QPS pacing, 512-bucket log-linear `HdrHistogram` tail percentiles (`p50..p99.9`), `--latency-correction` coordinated-omission backfilling, and ASCII HDR bar charts (`--chart`).
 - **Apple Silicon hardware energy & non-parametric statistics:** Darwin `proc_pid_rusage(RUSAGE_INFO_V6)` `ri_energy_nj` with auto-batching (`>= 20 ms/round`, `zE = 0` quantization guard), P-core vs E-core cluster pinning (`--compare-clusters`), deterministic `SplitMix64` paired bootstrap **95%/99% CIs + explicit `± MoE`**, Tukey outlier classification, and CI baseline regression gating (`al-bench compare`).
@@ -9,7 +9,7 @@ Zero-dependency, pure-`al` scientific benchmarking library, standalone CLI (`al-
 
 ## 1. Quick Start (`al bench-suite` / Standalone `al-bench`)
 
-Build once with the pure-`al` compiler (produces an `~90 KB` `-O3` native binary in `< 0.5 s`):
+Build once with the `al` compiler (produces an `~90 KB` `-O3` native binary in `< 0.5 s`):
 
 ```bash
 ./build/al build --auto -O3 -o build/al-bench std/bench/cli.al

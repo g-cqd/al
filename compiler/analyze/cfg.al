@@ -1,4 +1,4 @@
-/// Pure-`al` shared compiler Control-Flow Graph (CFG) & bitvector dataflow engine (`proven`).
+/// `al` shared compiler Control-Flow Graph (CFG) & bitvector dataflow engine (`proven`).
 ///
 /// Single flat CSR substrate powering:
 /// - Cooper–Harvey–Kennedy iterative dominators (`compute_idom`) — SSA phi placement & loop detection

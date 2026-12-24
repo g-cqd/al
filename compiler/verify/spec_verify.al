@@ -1,4 +1,4 @@
-/// Pure-`al` Sound Spec-Clause Formal Verifier (`FormalSAT` Slice 4b + RUP implication proofs).
+/// `al` Sound Spec-Clause Formal Verifier (`FormalSAT` Slice 4b + RUP implication proofs).
 /// Packed `env: Span<u64>` (132 words): `env[0]` = count (`0..31`), slot `i` at `4+i*4`: `[keyHash, lo, hi, ub]`.
 proven mod compiler.verify.spec_verify
 

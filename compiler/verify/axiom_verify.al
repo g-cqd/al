@@ -1,6 +1,6 @@
 /// Self-hosted AX-3 Relational Protocol Axiom Verifier (2-safety / 3-safety AST evaluator, purity & R1 non-vacuity).
 ///
-/// Pure-`al`, zero heap allocations:
+/// `al`, zero heap allocations:
 /// - Rejects impure axiom expressions (`try`, `mut` call arguments, statements, unknown calls).
 /// - Inlines pure module/struct helper functions (1- or 2-arg) directly from the parsed `AstArena`.
 /// - Relational grid search & R1 non-vacuity live in `bootstrap.verify.axiom_law`.

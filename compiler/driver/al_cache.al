@@ -1,6 +1,6 @@
-/// Pure-`al` Cryptographic Object Cache Integrity (Scalar FIPS 180-4 SHA-256 + `O_NOFOLLOW` Sidecars) (SH-7).
+/// Cryptographic object cache integrity (scalar FIPS 180-4 SHA-256 + `O_NOFOLLOW` sidecars).
 ///
-/// Authenticates cached `.o` shards on disk with key-bound `.sha256` sidecars (`"al-pure-obj-v1\0" || basename || "\0" || bytes`)
+/// Authenticates cached `.o` shards on disk with key-bound `.sha256` sidecars (`"al-obj-cache-v1\0" || basename || "\0" || bytes`)
 /// opened strictly via `O_NOFOLLOW` (`256` on Darwin), `0o600` sidecar permissions, and `O_DIRECTORY | O_NOFOLLOW`
 /// cache-directory validation, rejecting symlink attacks, cross-key replay, and tampered/truncated object files.
 mod compiler.driver.al_cache
@@ -162,8 +162,8 @@ pub struct DriverCache {
     }
 
     private static fun absorbDomainPrefix(_ path: Str, h: inout Span<u32>, tail: inout Span<u8>, st: inout Span<u64>, _ k: Span<u32>, w: inout Span<u32>) {
-        let dom: Str = "al-pure-obj-v1"
-        for i in 0..14 {
+        let dom: Str = "al-obj-cache-v1"
+        for i in 0..15 {
             DriverCache.absorbByte((dom as *u8)[i], &h, &tail, &st, k, &w)
         }
         DriverCache.absorbByte(0, &h, &tail, &st, k, &w)

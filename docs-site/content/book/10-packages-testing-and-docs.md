@@ -5,7 +5,7 @@ order: 14
 part: "Tooling & Production"
 ---
 
-Every tool needed to build, verify, sandbox, profile, benchmark, and document `VeriGate` ships inside the single `1.5 MiB` pure-`al` `al` binary.
+Every tool needed to build, verify, sandbox, profile, benchmark, and document `VeriGate` ships inside the single `1.5 MiB` `al` `al` binary.
 
 ## Packages & Capability Sandboxing (`al.toml`)
 

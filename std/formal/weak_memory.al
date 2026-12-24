@@ -1,4 +1,4 @@
-/// Pure-`al` GenMC / TruSt stateless axiomatic model checker for RC11 and ARMv8 weak-memory programs.
+/// `al` GenMC / TruSt stateless axiomatic model checker for RC11 and ARMv8 weak-memory programs.
 ///
 /// Uses `al.std.formal.weak_memory_axioms.WeakMemoryAxioms` to check every `(rf, co)` execution graph
 /// for no-thin-air, happens-before, per-location coherence, RMW atomicity, and RC11 `seq_cst` acyclicity.

@@ -94,7 +94,7 @@ pub struct QuantStepArgs: Sendable {
     pub let pos: usize
 }
 
-/// Pure-`al` quantized Hugging Face Transformer decoder (`Q4_0` / `Q8_0` / `Q4_K` + online FlashAttention-2).
+/// `al` quantized Hugging Face Transformer decoder (`Q4_0` / `Q8_0` / `Q4_K` + online FlashAttention-2).
 pub struct QuantTransformer: Sendable {
     private static fun quantMatVec(
         _ qWeights: Span<u8>,

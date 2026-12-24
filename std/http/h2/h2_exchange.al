@@ -1,4 +1,4 @@
-/// RFC 9113 HTTP/2 Pure-`al` End-to-End Server & Client Exchange (`safe`, zero external deps).
+/// RFC 9113 HTTP/2 `al` End-to-End Server & Client Exchange (`safe`, zero external deps).
 ///
 /// ```al
 /// var out = Span<u8>(stack: 128)
@@ -18,7 +18,7 @@ use al.std.http.h2.hpack_encode
 use al.std.http.h2.hpack_huffman
 use al.std.net.tcp
 
-/// Pure-`al` HTTP/2 server & client frame exchange over linear `TCPStream` sockets.
+/// `al` HTTP/2 server & client frame exchange over linear `TCPStream` sockets.
 pub struct HTTP2Exchange: Sendable {
     /// Sends `length` bytes from `buffer[offset..offset+length)` over `stream`.
     pub static fun writeAll(_ stream: TCPStream, _ buffer: Span<u8>, at offset: usize, length: usize) throws(NetError) -> bool
@@ -255,7 +255,7 @@ pub struct HTTP2Exchange: Sendable {
     }
 }
 
-serialized throws test "HTTP2Exchange runs full pure-al RFC 9113 h2c client/server handshake + Huffman GET + 200 DATA over loopback TCP" {
+serialized throws test "HTTP2Exchange runs full al RFC 9113 h2c client/server handshake + Huffman GET + 200 DATA over loopback TCP" {
     let listener: TCPListener = try TCPListener.bindLoopback(port: 0, backlog: 16)
     let client: TCPStream = try TCPStream.connectLoopback(port: listener.port())
     let server: TCPStream = try listener.acceptStream()
@@ -274,7 +274,7 @@ serialized throws test "HTTP2Exchange runs full pure-al RFC 9113 h2c client/serv
         clientTx[pos +% i] = reqFrame[i]
     }
     let sentOk: bool = try HTTP2Exchange.writeAll(client, clientTx, at: 0, length: pos +% reqLen)
-    let servedOk: bool = try HTTP2Exchange.serveSingleRequest(server, responseBody: "hello-h2-pure-al!")
+    let servedOk: bool = try HTTP2Exchange.serveSingleRequest(server, responseBody: "hello-h2-al!")
 
     var rx = Span<u8>(capacity: 16_400)
     var gotSettings = false
@@ -315,7 +315,7 @@ serialized throws test "HTTP2Exchange runs full pure-al RFC 9113 h2c client/serv
             gotHeaders200 = dec.ok && dec.headerCount == 2 && headerMeta[3] == 3
                 && arena[vOff] == '2' && arena[vOff + 1] == '0' && arena[vOff + 2] == '0'
         } else if hdr.frameType == HTTP2FrameType.data && hdr.streamIdentifier == 1 {
-            gotBody = hdr.length == 17 && (hdr.flags & HTTP2Flags.endStream) != 0 && rx[9] == 'h' && rx[25] == '!'
+            gotBody = hdr.length == 12 && (hdr.flags & HTTP2Flags.endStream) != 0 && rx[9] == 'h' && rx[20] == '!'
         }
     }
     expect(sentOk)

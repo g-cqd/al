@@ -1,4 +1,4 @@
-/// Binding table for the pure-`al` ownership checker (Family 1 Slice P2c).
+/// Binding table for the `al` ownership checker (Family 1 Slice P2c).
 ///
 /// Each binding is one entry: `names[i]` (identifier hash), `flags[i]` (bits `0..7`: `1` mutable, `2` consumed, `4` span,
 /// `8` linear, `16` borrowed linear; bits `8..31`: the declaring token), and
@@ -147,7 +147,7 @@ pub struct OwnershipEnv {
         }
     }
 
-    /// Records one ownership error at token `tok` and prints `al-pure-check: line N: message 'name'` to stderr.
+    /// Records one ownership error at token `tok` and prints `al check: line N: message 'name'` to stderr.
     pub static fun failAt(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32, code: u32, state: inout Span<u32>) {
         OwnershipEnv.fail(&state)
         if (tok as usize) >= tokens.count {
@@ -160,7 +160,7 @@ pub struct OwnershipEnv {
                 line +%= 1
             }
         }
-        OwnershipEnv.writeStr("al-pure-check: line ", count: 20)
+        OwnershipEnv.writeStr("al check: line ", count: 15)
         OwnershipEnv.writeU32(line)
         OwnershipEnv.writeMessage(code: code)
         OwnershipEnv.writeBytes(src, offset: off, count: tokenLength(tokens[tok as usize]))

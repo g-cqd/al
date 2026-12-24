@@ -1,4 +1,4 @@
-/// Pure-`al` Statement Control-Flow & Error-Handling IR Scaffolding (`proven`).
+/// `al` Statement Control-Flow & Error-Handling IR Scaffolding (`proven`).
 ///
 /// Extracted from `LlvmAstAssign` (`compiler.emit.llvm_ast_assign`) to isolate `do`/`catch`,
 /// `throw`, `require`, `if`, `for`, `switch`, and `try`-defer IR scaffolding from assignment

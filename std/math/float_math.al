@@ -1,4 +1,4 @@
-/// Deterministic pure-`al` `f32` math kernel (`sqrt`, `exp`, `sin`, `cos`, `floor`, `sanitize`)
+/// Deterministic `al` `f32` math kernel (`sqrt`, `exp`, `sin`, `cos`, `floor`, `sanitize`)
 /// for `al.std.ui`: zero `libm` drift across macOS, iOS, Linux, and headless CI, plus NaN/Inf guards.
 ///
 /// ```al

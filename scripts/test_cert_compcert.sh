@@ -3,7 +3,7 @@
 #
 # Structure:
 #   1. MANDATORY GREEN GATES (FAIL = exit 1):
-#      - C1 (`std/formal/llvm_tv.al`): Pure-al Alive2-style QF_BV + RUP proof verifier.
+#      - C1 (`std/formal/llvm_tv.al`): al Alive2-style QF_BV + RUP proof verifier.
 #      - C2 (`std/formal/llvm_ir_lift.al`): Real LLVM IR pre-opt vs post-opt lifter + RUP TV.
 #      - C4 (`std/formal/arm64_lift.al`): Real Post-RA 32-bit ARM64 binary lifter + RUP TV.
 #      - Live end-to-end verification that `al build-obj -O3` emits the EXACT ARM64 Barrett
@@ -27,7 +27,7 @@ for arg in "$@"; do
 done
 
 if [[ ! -x "$AL_BIN" ]]; then
-    echo "FAIL: pure-al binary not found at $AL_BIN" >&2
+    echo "FAIL: al binary not found at $AL_BIN" >&2
     exit 1
 fi
 

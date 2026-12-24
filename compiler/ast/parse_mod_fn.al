@@ -1,4 +1,4 @@
-/// Pure-`al` declaration & module AST builder (SH1/SH6/SH9).
+/// `al` declaration & module AST builder (SH1/SH6/SH9).
 ///
 /// Parses complete `.al` modules (`mod`, `use`, `struct`, `enum`, `pub`/`private`/`native` `fun`,
 /// `throws(E)`, `spec { ... }`, `suite`/`test`) into the flat SoA `AstArena`.

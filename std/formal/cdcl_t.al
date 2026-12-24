@@ -1,4 +1,4 @@
-/// Pure-`al` Branch-and-Bound Linear Integer Arithmetic (`QF_LIA`) solver over [[SimplexLra]].
+/// `al` Branch-and-Bound Linear Integer Arithmetic (`QF_LIA`) solver over [[SimplexLra]].
 ///
 /// ```al
 /// let matA: Span<i64> = [2, -2]

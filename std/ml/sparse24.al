@@ -12,7 +12,7 @@ proven mod al.std.ml.sparse24
 
 use al.std.math.float_math
 
-/// Pure-`al` 2:4 structured sparsity magnitude pruner, packer, and unrolled register-expansion GEMV.
+/// `al` 2:4 structured sparsity magnitude pruner, packer, and unrolled register-expansion GEMV.
 pub struct Sparse24: Sendable {
     /// Required metadata byte count per row for `cols` columns (`cols % 4 == 0`).
     pub static fun metaBytesPerRow(cols: usize) -> usize

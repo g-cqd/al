@@ -1,4 +1,4 @@
-# Self-Hosting Iterative Benchmarks: Pure-`al` (`al1`/`al2`/`al3`) vs Swift (`al0`)
+# Self-Hosting Iterative Benchmarks: `al` (`al1`/`al2`/`al3`) vs Swift (`al0`)
 
 Every self-hosting milestone (`SH1`–`SH5`) is benchmarked apples-to-apples against the Swift compiler (`-O` release build) on the exact same real `.al` corpus on Apple Silicon (single-threaded, warmed up, in-memory).
 
@@ -14,7 +14,7 @@ Reproduce the full zero-Swift fixed-point bootstrap (`al0 -> al1 -> al2 == al3`)
 **Corpus:** All 28 real `bootstrap/**/*.al` files (`243,879` bytes, `52,836` tokens, `33,283` flat SoA AST nodes, **0 parse errors**).  
 **Harness:** 100–200 passes, `swiftc -O` vs `al` LLVM IR compiled with `clang -O3`.
 
-| Stage | Swift `AlLex` + `AlParse` (`-O`) | Pure-`al` SH1 (`-O3`) | Speedup (`al` vs Swift) |
+| Stage | Swift `AlLex` + `AlParse` (`-O`) | `al` SH1 (`-O3`) | Speedup (`al` vs Swift) |
 |---|---:|---:|---:|
 | **Lex only** | `5.027 ms` (`46.3 MB/s`) | **`0.982 ms` (`236.8 MB/s`)** | **5.1× faster** |
 | **Parse AST** | `48.100 ms` (`4.8 MB/s`) | **`1.136 ms` (`204.8 MB/s`)** | **42.3× faster** |
@@ -26,16 +26,16 @@ Reproduce the full zero-Swift fixed-point bootstrap (`al0 -> al1 -> al2 == al3`)
 
 ## Milestones SH2–SH5 — Full Zero-Swift Fixed-Point Compiler (`al0 -> al1 -> al2 == al3`)
 
-**Corpus:** The complete 13-file pure-`al` Stage-1 self-hosting compiler closure (`119,885` bytes, `200` functions/methods):
+**Corpus:** The complete 13-file `al` Stage-1 self-hosting compiler closure (`119,885` bytes, `200` functions/methods):
 `lexer/{token,scanners,lexer}.al`, `parser/cursor.al`, `ast/{arena,parse_expr,parse_stmt,parse_mod}.al`, `sema/symbols.al`, `emit/{c11_buf,c11_expr,c11_ast}.al`, `driver/al1_driver.al`.
 
-### Iterative Optimization History (Pure-`al` `al1`/`al2`/`al3` vs Swift `al0`)
+### Iterative Optimization History (`al` `al1`/`al2`/`al3` vs Swift `al0`)
 
 | Iteration | Implementation | Full Compile Time (13 files, `119.9 KB` → `~108 KB` C11) | Throughput | Speedup vs Swift `al0` |
 |---|---|---:|---:|---:|
 | **Baseline** | **Swift `al0` (`-O`)**: `AlLex` + `AlParse` + `AlCheck` + `CEmitter.emitBundle` | `27.676 ms` *(Lex+Parse `12.456 ms`, +Check `25.484 ms`, +Emit `27.676 ms`)* | `4.1 MB/s` | `1.0×` |
-| **SH5 Iter 1** | Pure-`al` `al2` (2-pass re-parse, non-`static` C functions) | `11.262 ms` (`al1`: `7.648 ms`) | `9.9 MB/s` | `2.5× faster` |
-| **SH5 Iter 2** | Pure-`al` **`al3`** (**1-pass dual-buffer** proto+body + `AL_FN` `static inline` inlining!) | **`1.833 ms`** (`al1`: `1.928 ms`, `al2`: `2.086 ms`) | **`62.4 MB/s`** | **`15.1× faster!!`** |
+| **SH5 Iter 1** | `al` `al2` (2-pass re-parse, non-`static` C functions) | `11.262 ms` (`al1`: `7.648 ms`) | `9.9 MB/s` | `2.5× faster` |
+| **SH5 Iter 2** | `al` **`al3`** (**1-pass dual-buffer** proto+body + `AL_FN` `static inline` inlining!) | **`1.833 ms`** (`al1`: `1.928 ms`, `al2`: `2.086 ms`) | **`62.4 MB/s`** | **`15.1× faster!!`** |
 
 ### Zero-Swift Fixed-Point Verification Receipt
 
@@ -50,7 +50,7 @@ Reproduce the full zero-Swift fixed-point bootstrap (`al0 -> al1 -> al2 == al3`)
 
 Upgraded `al2` to parse & emit value structs (`typedef struct { ... } T;`), designated struct constructors `(T){ .f = v }`, uniform `T *self` instance methods, `Str` + `RawBuf.str_byte`, and `suite`/`test` native test runners.
 
-| Corpus | Pure-`al` `al2` (ZERO Swift!) | Verification |
+| Corpus | `al` `al2` (ZERO Swift!) | Verification |
 |---|---:|---|
 | **14 self-hosting compiler modules (`132,808 B` → `121,233 B` C11)** | **`1.672 ms/pass` (`75.8 MB/s`)** | Bit-identical `al2.c == al3.c`, **0 warnings** `-std=c11 -Wall -Wextra -Werror`, **`16.6×` faster** than Swift `al0` |
 | **`stdlib/crypto/{sha256,siphash}.al` (`16,513 B` → `11,341 B` C11)** | **`0.134 ms/pass` (`117.9 MB/s`)** | **6/6** official FIPS 180-4 SHA-256 & SipHash-2-4/1-3 test vectors pass natively |
@@ -58,13 +58,13 @@ Upgraded `al2` to parse & emit value structs (`typedef struct { ... } T;`), desi
 
 ---
 
-## Milestones SH7 & SH8 — Pure-`al` Direct LLVM IR Backend & RUP-Certified SAT/BV Verifier (`zero Swift`)
+## Milestones SH7 & SH8 — `al` Direct LLVM IR Backend & RUP-Certified SAT/BV Verifier (`zero Swift`)
 
-| Milestone & Corpus | Pure-`al` Stage-2 `al2` (ZERO Swift!) | Throughput | Verification |
+| Milestone & Corpus | `al` Stage-2 `al2` (ZERO Swift!) | Throughput | Verification |
 |---|---:|---:|---|
 | **Stage-2 Fixed Point (16 modules incl. LLVM backend, `156,659 B` → `144,698 B` C11)** | **`1.452 ms/pass`** | **`102.9 MB/s`** | `sha256(al2.c) == sha256(al3.c) == b53060be...f610`, **0 warnings** `-std=c11 -Wall -Wextra -Werror` |
 | **SH7 Direct LLVM IR (`bootstrap/emit/{llvm_expr,llvm_ast}.al`)** | **`0.005 ms/pass`** (`5 µs`) | **`55.5 MB/s`** | **Wheeler DDC parity PASS** (`al2 emit-c` == `al2 emit-llvm` == `5713252` under `clang -O3`) |
-| **SH8 Pure-`al` `MiniSat` + `RupChecker` (`bootstrap/verify/sat_rup.al`)** | **`118.95 µs` / 64-bit proof** | **`8,407` RUP-certified proofs/sec** | **2/2** tests passed under zero-Swift `al2` (64-lane XOR involution RUP-certified + forged proof rejected) |
+| **SH8 `al` `MiniSat` + `RupChecker` (`bootstrap/verify/sat_rup.al`)** | **`118.95 µs` / 64-bit proof** | **`8,407` RUP-certified proofs/sec** | **2/2** tests passed under zero-Swift `al2` (64-lane XOR involution RUP-certified + forged proof rejected) |
 
 ---
 
@@ -75,7 +75,7 @@ Replaced string-concatenation LLVM emission with a 4-module **strongly-typed LLV
 - `LlvmBuilder` validates operand types at IR construction time, auto-inserts exact `ZExt`/`Trunc`/`icmp ne 0` coercions, and packs validated stride-2 instructions into flat `ir: Span<u64>` with **zero string operations**.
 - Isolated `LlvmRender` serializes validated `LlvmInst` streams (1:1 swappable with `libLLVM-C` / binary bitcode `.bc`).
 
-| Corpus / Stage | Pure-`al` Stage-2 `al2` (ZERO Swift!) | Throughput | Verification |
+| Corpus / Stage | `al` Stage-2 `al2` (ZERO Swift!) | Throughput | Verification |
 |---|---:|---:|---|
 | **19-module Stage-2 Fixed Point (`200,464 B` → `189,844 B` C11, `339` syms)** | **`2.312 ms/pass`** | **`82.7 MB/s`** | `sha256(al2.c) == sha256(al3.c) == 1f2530d6...248b`, **0 warnings** `-std=c11 -Wall -Wextra -Werror` |
 | **SH11 Strongly-Typed LLVM IR (`StackBuf.alloc_u32` + `Span<u32>` + `if`/`else` + `for` + `as` casts)** | **`0.009 ms/pass`** (`9 µs`) | **`52.5 MB/s`** | **Wheeler DDC parity PASS** (`al2 emit-c` == `al2 emit-llvm` == `17275` under `clang -O3`), **0 `al lint` violations** |
@@ -108,9 +108,9 @@ Added strongly-typed value-struct lowering (`LlvmTy`/`LlvmOp`/`LlvmVal` via `Llv
 
 ---
 
-## Milestone SH10 — Pure-`al` Single-Entrypoint Automatic `use`-Import Discovery + Kahn Topo-Sort
+## Milestone SH10 — `al` Single-Entrypoint Automatic `use`-Import Discovery + Kahn Topo-Sort
 
-Added pure-`al` zero-allocation `ImportScanner` (`bootstrap/graph/imports.al`) + wired `SelfHostGraph.kahn_topo_sort` (`bootstrap/graph/scc.al`) directly into `al1_driver.al` and `al1_shim.c` (`resolve` and `--auto`). `selfhost_verify.sh` now has **ZERO hardcoded file lists**: a single entrypoint `bootstrap/driver/al1_driver.al` discovers all **22** transitive compiler modules (`242,603 B`, `391` symbols) in deterministic topological order with import-cycle detection!
+Added `al` zero-allocation `ImportScanner` (`bootstrap/graph/imports.al`) + wired `SelfHostGraph.kahn_topo_sort` (`bootstrap/graph/scc.al`) directly into `al1_driver.al` and `al1_shim.c` (`resolve` and `--auto`). `selfhost_verify.sh` now has **ZERO hardcoded file lists**: a single entrypoint `bootstrap/driver/al1_driver.al` discovers all **22** transitive compiler modules (`242,603 B`, `391` symbols) in deterministic topological order with import-cycle detection!
 
 | Single-Entrypoint `--auto` Benchmark (`22` Modules, `242,603 B`, `391` syms) | Time / Pass | Input Throughput | Verification |
 |---|---:|---:|---|
@@ -154,7 +154,7 @@ Added zero-startup-cost lazy `dlopen("libLLVM.dylib")` loader (`bootstrap/driver
 
 ## Milestone SH16 — 100% Zero-Text Binary Typed IR → Direct `libLLVM.dylib` C-API (`LLVMBuild*`)
 
-Eliminated textual `.ll` formatting (`LlvmRender`) AND textual `.ll` parsing (`LLVMParseIRInContext2`) completely! Pure-`al` `LlvmBinEmit` (`bootstrap/emit/llvm_bin.al`) packs validated `LlvmBuilder` `ir: Span<u64>` + `cpool` straight into binary records (`365 KB` across all 23 compiler modules), and `bootstrap/driver/al1_llvm_capi.h` materializes them directly via `LLVMBuild*` C-API calls inside `libLLVM.dylib` — passing **`LLVMVerifyModule`** with zero errors!
+Eliminated textual `.ll` formatting (`LlvmRender`) AND textual `.ll` parsing (`LLVMParseIRInContext2`) completely! `al` `LlvmBinEmit` (`bootstrap/emit/llvm_bin.al`) packs validated `LlvmBuilder` `ir: Span<u64>` + `cpool` straight into binary records (`365 KB` across all 23 compiler modules), and `bootstrap/driver/al1_llvm_capi.h` materializes them directly via `LLVMBuild*` C-API calls inside `libLLVM.dylib` — passing **`LLVMVerifyModule`** with zero errors!
 
 | Benchmark (`23` Stage-2 Compiler Modules, `254,529 B`, `402` syms) | Time | Throughput / Size | Verification |
 |---|---:|---|---|
@@ -165,7 +165,7 @@ Eliminated textual `.ll` formatting (`LlvmRender`) AND textual `.ll` parsing (`L
 
 ---
 
-## Milestone SH17 — General User Structs (`%al_obj`), `self` Methods, Enums, Typed `throws`/`try`/`do-catch`, Zero-Copy `Span<u8> = "Str"` & `[...]` Array Literals in Pure-`al` `LlvmBuilder` + Direct `libLLVM` C-API
+## Milestone SH17 — General User Structs (`%al_obj`), `self` Methods, Enums, Typed `throws`/`try`/`do-catch`, Zero-Copy `Span<u8> = "Str"` & `[...]` Array Literals in `al` `LlvmBuilder` + Direct `libLLVM` C-API
 
 Added `bootstrap/emit/llvm_obj.al` (`LlvmObjOps`) + upgraded `parse_expr.al`, `parse_mod.al`, `symbols.al`, `llvm_ir_ty.al`, `llvm_builder.al`, `llvm_render.al`, `llvm_lower_expr.al`, `llvm_ast.al`, `llvm_bin.al`, and `al1_llvm_capi.h` (`LLVMVerifyModule` enabled on both `build-obj-bin` and `jit-bin`!). All **24** transitive compiler modules (`279,529 B`, `471` symbols) are discovered automatically from a single entrypoint with **0 `al lint` violations**!
 
@@ -181,7 +181,7 @@ Added `bootstrap/emit/llvm_obj.al` (`LlvmObjOps`) + upgraded `parse_expr.al`, `p
 
 ## Milestones SH18 + SH19 + SH20 — Self-Hosted `al3 check` & RUP-Certified `al3 verify`, Subscript Slicing / `for x in` / Partial Decomposition, and Zero-`clang` `al3 build` (`ld_prime`)
 
-Wired our pure-`al` semantic checker & `MiniSat` + independent `RupChecker` (`bootstrap/verify/{checker,sat_rup}.al`, `109` obligations formally proven by `FormalSAT`!), added zero-copy subscript slicing (`a[lo..hi]`, `a[lo..=hi]`, `a[..hi]`, `a[lo..]`, `a[..]`, nested), `for x in span`, `Span<T>(capacity: N)`, and partial iterable decomposition (`let [first, ...remaining] = xs`) directly into pure-`al` `al3`, and added zero-`clang` native Mach-O ARM64 linking (`al3 build` via direct `LLVMBuild*` + raw `/usr/bin/ld` `ld_prime`).
+Wired our `al` semantic checker & `MiniSat` + independent `RupChecker` (`bootstrap/verify/{checker,sat_rup}.al`, `109` obligations formally proven by `FormalSAT`!), added zero-copy subscript slicing (`a[lo..hi]`, `a[lo..=hi]`, `a[..hi]`, `a[lo..]`, `a[..]`, nested), `for x in span`, `Span<T>(capacity: N)`, and partial iterable decomposition (`let [first, ...remaining] = xs`) directly into `al` `al3`, and added zero-`clang` native Mach-O ARM64 linking (`al3 build` via direct `LLVMBuild*` + raw `/usr/bin/ld` `ld_prime`).
 
 | SH18–SH20 Benchmark (`26` Self-Hosted Compiler Modules, `~316 KB`, `515` syms) | Time / Result | Verification |
 |---|---|---|

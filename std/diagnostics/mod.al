@@ -1,4 +1,4 @@
-/// Semantic umbrella module for `al.std.diagnostics` — pure-`al` SARIF 2.1.0, `AnalyzerReport`,
+/// Semantic umbrella module for `al.std.diagnostics` — `al` SARIF 2.1.0, `AnalyzerReport`,
 /// `CloneDetector` (`dolly`), `DeadwoodAnalyzer` (`deadwood`), and `LeakAnalyzer` (`arcleak`).
 proven mod al.std.diagnostics
 

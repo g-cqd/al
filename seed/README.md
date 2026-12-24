@@ -1,4 +1,4 @@
-# Pure-`al` Reproducible Bootstrap Seed (`seed/`)
+# `al` Reproducible Bootstrap Seed (`seed/`)
 
 This directory provides the reproducible bootstrap chain for the self-hosted `al` compiler with no dependency on a prior `al` or Swift binary.
 
@@ -12,7 +12,7 @@ This directory provides the reproducible bootstrap chain for the self-hosted `al
 ## Usage
 
 ```sh
-# Bootstrap the native pure-al compiler binary -> build/al
+# Bootstrap the native al compiler binary -> build/al
 bash seed/bootstrap.sh build/al
 
 # Run 3-compiler Wheeler Diverse Double-Compiling verification

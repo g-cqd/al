@@ -1,4 +1,4 @@
-/// Pure-`al` `QF_FP` IEEE-754 bit-precise floating-point theory and sound directed-rounding error bounds.
+/// `al` `QF_FP` IEEE-754 bit-precise floating-point theory and sound directed-rounding error bounds.
 ///
 /// Provides:
 /// - Exact IEEE-754 binary32 (`f32`) & binary64 (`f64`) bit-pattern classification (`isNaN`, `isInf`, `isZero`, `isSubnormal`),

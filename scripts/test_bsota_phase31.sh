@@ -2,7 +2,7 @@
 # Phase 31 "Go Beyond bSOTA" 7-Field Red-TDD & Z3 5.3.1 Differential Oracle Suite.
 #
 # Sections 1 & 2 are MANDATORY (must always PASS):
-#   1. Verified pure-al bSOTA stdlib modules (lint + verify + test + doc --verify):
+#   1. Verified al bSOTA stdlib modules (lint + verify + test + doc --verify):
 #      - Field 1: std/formal/octagon.al (Sparse 2V-Node Octagon +-x+-y<=c + Farkas replay)
 #      - Field 6: std/testing/pbt_tape.al (Zero-alloc Conjecture choice-stream shrinking)
 #      - Field 7: std/core/search.al (Shar branchless binary search) & std/text/json_simd.al (64B carry-add escape bitmask)
@@ -30,7 +30,7 @@ done
 
 Z3_BIN="${Z3_BIN:-$(command -v z3 || true)}"
 if [[ ! -x "$AL_BIN" ]]; then
-    echo "FAIL: pure-al binary not found at $AL_BIN" >&2
+    echo "FAIL: al binary not found at $AL_BIN" >&2
     exit 1
 fi
 AL_BIN="$(cd "$(dirname "$AL_BIN")" && pwd)/$(basename "$AL_BIN")"

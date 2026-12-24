@@ -1,4 +1,4 @@
-/// Real Pure-`al` Developer CLI Tools (`al doc` Markdown & searchable HTML, executable `al mutate`, `al lsp 1.3`).
+/// Real `al` Developer CLI Tools (`al doc` Markdown & searchable HTML, executable `al mutate`, `al lsp 1.3`).
 mod compiler.driver.al_dev_tools
 
 use compiler.ast.arena
@@ -168,7 +168,7 @@ pub struct DriverDevTools {
         if hasOut {
             let _ok: bool = DriverFS.writeFile(outPath, out, byteCount: pos[0])
         }
-        DriverFS.printStr("al-pure-doc: ")
+        DriverFS.printStr("al doc: ")
         DriverFS.printU32(fileCount as u32)
         DriverFS.printStr(" files | ")
         DriverFS.printU32(stats[0])
@@ -313,7 +313,7 @@ pub struct DriverDevTools {
                 DriverDevTools.executeSpecMutants(fSrc, fToks, maxMutants: (12 -% (execStats[0] as usize)), &execStats)
             }
         }
-        DriverFS.printStr("al-pure-mutate: ")
+        DriverFS.printStr("al mutate: ")
         DriverFS.printU32(fileCount as u32)
         DriverFS.printStr(" files | ")
         DriverFS.printU32(stats[4])

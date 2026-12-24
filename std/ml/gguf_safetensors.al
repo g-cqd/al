@@ -54,7 +54,7 @@ pub struct VerifiedTensorSpan: Sendable {
     pub let errCode: u32
 }
 
-/// Pure-`al` zero-copy GGUF & Safetensors format validators (zero heap, zero `unsafe`).
+/// `al` zero-copy GGUF & Safetensors format validators (zero heap, zero `unsafe`).
 pub struct WeightFormatValidator: Sendable {
     /// Reads a little-endian `u32` from `buf[off..off+4)`.
     private static fun readU32LE(_ buf: Span<u8>, at off: usize) -> u32

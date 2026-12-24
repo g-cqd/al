@@ -1,6 +1,6 @@
 /// Phase 32 E2E Regression Suite — Unified Lean Surface Grammar:
 /// - Protocol synthesis (`CaseIterable`, `OptionSet`, `Equatable`, `Hashable`) + macro `@derive(Codable, Observable)` + `@ignored`
-/// - Real pure-`al` `@propertyWrapper` (`wrappedValue` + `$projectedValue`, local & struct fields)
+/// - Real `al` `@propertyWrapper` (`wrappedValue` + `$projectedValue`, local & struct fields)
 /// - Unified `macro name(...) = expr` & `macro name(...) -> Code { ... }` invoked strictly via `#name(...)`
 /// - Zero-cost compile-time `#assert(...)` & `reflect.{policy,effects,layout,typeName}`
 /// - `@threadLocal var`, `@budget(maxTraps: 0)`, and canonical `effects io.stdio`

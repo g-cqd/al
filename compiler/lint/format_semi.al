@@ -1,4 +1,4 @@
-/// Formally verified mid-line `;` statement splitter for the pure-`al` formatter (`proven`, zero alloc, zero recursion).
+/// Formally verified mid-line `;` statement splitter for the `al` formatter (`proven`, zero alloc, zero recursion).
 proven mod al.compiler.lint.format_semi
 
 use compiler.lint.format_helpers

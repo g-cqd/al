@@ -1,4 +1,4 @@
-/// Pure-`al` RFC 7693 BLAKE2b cryptographic hash function (`Blake2b.hash`) verified against official RFC test vectors.
+/// `al` RFC 7693 BLAKE2b cryptographic hash function (`Blake2b.hash`) verified against official RFC test vectors.
 ///
 /// ```al
 /// var digest = Span<u8>(stack: 64)
@@ -9,7 +9,7 @@ proven mod al.std.crypto.blake2b
 
 use al.std.crypto.constant_time
 
-/// RFC 7693 BLAKE2b cryptographic hash (1–64 byte digests) written in pure `al`.
+/// RFC 7693 BLAKE2b cryptographic hash (1–64 byte digests) written in `al`.
 /// Uses SWAR nibble-packed `sigma` message schedule (zero table memory traffic).
 pub struct Blake2b: CryptographicDigest, Sendable {
     /// Default BLAKE2b-512 digest length (`64` bytes).
@@ -151,7 +151,7 @@ pub struct Blake2b: CryptographicDigest, Sendable {
     }
 }
 
-suite "RFC 7693 BLAKE2b (Pure al)" {
+suite "RFC 7693 BLAKE2b (al)" {
     test "BLAKE2b-512 matches official RFC 7693 test vector for empty input" {
         var empty = Span<u8>(capacity: 1)
         var digest = Span<u8>(capacity: 64)

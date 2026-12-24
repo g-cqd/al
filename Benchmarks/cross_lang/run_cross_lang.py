@@ -2,7 +2,7 @@
 """
 Cross-language real-world systems benchmark runner powered by `al-bench` (`std/bench/cli.al`).
 
-1. Builds `build/al-bench` if missing using the pure-`al` compiler.
+1. Builds `build/al-bench` if missing using the `al` compiler.
 2. Compiles every available language (`al`, C, C++, Rust, Go, Zig, Swift, plus optional Blood) at peak release flags.
 3. Runs each binary once to collect per-workload timings (`LOG`, `JSON`, `HASH`, `TS`) and
    enforce 100% bit-exact 64-bit checksum parity across all languages.
@@ -131,7 +131,7 @@ def compile_languages(
                 f"Failed to compile {name}:\nCMD: {' '.join(cmd)}\nSTDOUT:\n{res.stdout}\nSTDERR:\n{res.stderr}"
             )
         bin_path = Path(cmd[-1].replace("-femit-bin=", "")) if name == "Zig" else Path(cmd[cmd.index("-o") + 1])
-        ver = "al pure-al stage-2" if name == "al" else tool_version(ver_cmd)
+        ver = "al al stage-2" if name == "al" else tool_version(ver_cmd)
         built.append((name, bin_path, ver))
 
     # Optional 8th language: Blood (`bench.blood`), auto-enabled when `blood` is installed (never fails --require-all).
@@ -237,7 +237,7 @@ def format_rate(ns: int, amount: int, unit: str) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run cross-language systems benchmarks via al-bench.")
-    parser.add_argument("--al-bin", default="build/al", help="Path to pure-al compiler binary.")
+    parser.add_argument("--al-bin", default="build/al", help="Path to al compiler binary.")
     parser.add_argument("--al-bench", default="build/al-bench", help="Path to standalone al-bench binary.")
     parser.add_argument("--al-bench-rounds", type=int, default=5, help="Paired rounds for al-bench cmd (0 to skip).")
     parser.add_argument("--require-all", action="store_true", help="Fail if any of the 7 compilers is missing.")

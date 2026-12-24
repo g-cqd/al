@@ -242,7 +242,7 @@ pub struct LlvmAstLower {
     }
 }
 
-/// Exported pure-`al` C-ABI strongly-typed LLVM IR emitter entrypoint (SH12).
+/// Exported `al` C-ABI strongly-typed LLVM IR emitter entrypoint (SH12).
 pub fun al_emit_llvm_ast(
     _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
     _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, out: inout Span<u8>, cur: inout Span<u32>

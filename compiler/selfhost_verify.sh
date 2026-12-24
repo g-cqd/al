@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end 100% Pure-`al` Self-Hosting Fixed-Point & Wheeler DDC Verification (SH27):
+# End-to-end 100% `al` Self-Hosting Fixed-Point & Wheeler DDC Verification (SH27):
 #   ZERO C driver shims (`compiler/` has ZERO `.c`/`.h` files!)
 #   PRIMARY (zero Swift, zero C, zero `.ll` text, zero `clang`):
 #     Stage 0 (seed/al_seed.c.gz, ZERO Swift!) -> al_0 -> al_1 -> al_2
@@ -23,9 +23,9 @@ gzip -dc seed/al_seed.c.gz > "$TMP/al_seed.c"
   -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare -Wno-type-limits \
   "$TMP/al_seed.c" -lm -o "$TMP/al_0"
 
-echo "=== [Pure-al Import Graph, Strict lowerCamelCase Lint, Check & RUP-Certified Verify] ==="
+echo "=== [al Import Graph, Strict lowerCamelCase Lint, Check & RUP-Certified Verify] ==="
 PURE_CNT=$("$TMP/al_0" resolve compiler/driver/al_cli.al | wc -l | tr -d ' ')
-echo "al_0 resolved $PURE_CNT transitive pure-al compiler modules (ZERO .c/.h files in compiler/!)"
+echo "al_0 resolved $PURE_CNT transitive al compiler modules (ZERO .c/.h files in compiler/!)"
 "$TMP/al_0" lint --auto compiler/driver/al_cli.al
 "$TMP/al_0" check --auto compiler/driver/al_cli.al
 "$TMP/al_0" verify --auto compiler/driver/al_cli.al
@@ -72,13 +72,13 @@ fi
 echo "PASS: Wheeler Diverse Double-Compiling (DDC) parity verified (al_2.o == al_c.o == $H_O2)!"
 
 echo ""
-echo "=== [Pure-al Cross-Target Codegen via libLLVM.dylib (x86_64/AVX2 ELF + wasm32/SIMD128)] ==="
+echo "=== [al Cross-Target Codegen via libLLVM.dylib (x86_64/AVX2 ELF + wasm32/SIMD128)] ==="
 "$TMP/al_2" build-obj -O3 --target x86_64 -o "$TMP/blake_x64.o" std/crypto/blake2b.al
 "$TMP/al_2" build-obj -O3 --target wasm32 -o "$TMP/blake_wasm.o" std/crypto/blake2b.al
 file "$TMP/blake_x64.o" "$TMP/blake_wasm.o"
 
 echo ""
-echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (133/133 PASS, parallel)] ==="
+echo "=== [al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (133/133 PASS, parallel)] ==="
 JOBS="${AL_SELFHOST_JOBS:-6}"
 TEST_FILES=(
   std/collections/ring.al

@@ -1,7 +1,7 @@
 // style:disable:file naming_convention -- C-ABI benchmark entrypoint `count_newlines_al` linked by bench_al.c
 mod bench.log_indexer
 
-/// SIMD-accelerated (`Simd16<u8>`) log-line counter in pure `al` (4x unrolled 64-byte NEON loop).
+/// SIMD-accelerated (`Simd16<u8>`) log-line counter in `al` (4x unrolled 64-byte NEON loop).
 pub fun count_newlines_al(_ buf: Span<u8>) -> usize {
     let nl = Simd16<u8>.splat(10)
     let ones = Simd16<u8>.splat(1)

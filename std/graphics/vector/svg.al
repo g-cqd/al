@@ -88,7 +88,7 @@ struct SVGStateStack {
     }
 }
 
-/// Pure-`al` SVG 1.1 importer compiling `MarkupDocument` flat tapes into layered `VectorOutline` trees.
+/// `al` SVG 1.1 importer compiling `MarkupDocument` flat tapes into layered `VectorOutline` trees.
 pub struct SVGImporter: Sendable {
     private static fun attrFloat(_ doc: MarkupDocument, tok: u32, _ name: Str, fallback: f32) -> f32
     spec { effects unsafe } {

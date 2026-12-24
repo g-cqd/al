@@ -1,4 +1,4 @@
-/// Pure-`al` iterative Tarjan SCC helper for TLA+ Emerson-Lei liveness checking (`std/formal/liveness_scc.al`).
+/// `al` iterative Tarjan SCC helper for TLA+ Emerson-Lei liveness checking (`std/formal/liveness_scc.al`).
 ///
 /// ```al
 /// var scc = Span<u32>(stack: 4)

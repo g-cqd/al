@@ -1,4 +1,4 @@
-/// Pure-`al` Family 1 member-syntax helpers (Slice P2): `static fun`, `mutating fun`, `consuming fun`,
+/// `al` Family 1 member-syntax helpers (Slice P2): `static fun`, `mutating fun`, `consuming fun`,
 /// implicit borrowing `self`, and `inout` / `consuming` / `borrowing` parameter modes.
 ///
 /// Receiver modes passed to `AstModParser.parseFun` (`selfMode`):

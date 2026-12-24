@@ -6,7 +6,7 @@ use compiler.ast.parse_mod
 use compiler.lexer.lexer
 use compiler.verify.invariant_verify
 
-/// Helper running full pure-`al` lex -> parse -> `InvariantVerifier.verifyModuleInvariants` on `bytes`.
+/// Helper running full `al` lex -> parse -> `InvariantVerifier.verifyModuleInvariants` on `bytes`.
 pub struct InvariantTestHarness {
     pub static fun run(_ bytes: Span<u8>, rep: inout Span<u32>) -> u32 {
         if bytes.count > 1_000_000 {

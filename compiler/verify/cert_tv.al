@@ -1,4 +1,4 @@
-/// Pure-`al` RUP-Certified LLVM IR Translation Validator (`proven mod`).
+/// `al` RUP-Certified LLVM IR Translation Validator (`proven mod`).
 ///
 /// Validates straight-line pre-opt vs post-opt LLVM IR bodies (standalone `al cert-llvm` and
 /// live `al build --cert-llvm` pre/post-`LLVMRunPasses` snapshots) with exact `W`-bit unsigned/signed

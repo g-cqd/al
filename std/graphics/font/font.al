@@ -1,4 +1,4 @@
-/// Pure-`al` CoreFont / OpenType (`sfnt`) `FontFace` parser & glyph/metric queries (`al.std.graphics.font.font`).
+/// `al` CoreFont / OpenType (`sfnt`) `FontFace` parser & glyph/metric queries (`al.std.graphics.font.font`).
 ///
 /// Parses `head`, `maxp`, `hhea`, `hmtx`, `OS/2` (`capHeight`/`xHeight`), `cmap` (Format 4 BMP +
 /// Format 12 full Unicode `U+0000..U+10FFFF`), legacy `kern` Format 0, and `loca`/`glyf` boxes.
@@ -293,7 +293,7 @@ pub linear struct FontFace {
     }
 }
 
-suite "Pure-al CoreFont SFNT Parser & Zero-Copy mmap (SF Pro & Inter)" {
+suite "al CoreFont SFNT Parser & Zero-Copy mmap (SF Pro & Inter)" {
     throws test "loads macOS SFNS.ttf via mmap and extracts OS/2 capHeight, xHeight, cmap12, and glyf boxes" {
         let data: FontData = do { try FontCatalog.load(.system) } catch _ { return }
         let face: FontFace = try FontFace.parse(consume data)

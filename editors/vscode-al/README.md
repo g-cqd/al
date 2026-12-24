@@ -5,7 +5,7 @@ Full language support, formal verification on save, snippets, and 3-lane build/r
 ## Features
 
 - **Syntax Highlighting (`syntaxes/al.tmLanguage.json`):** 22 hard keywords, `draft`/`safe`/`proven`/`sealed`, `spec`/`requires`/`ensures`/`limit`/`proves`, `#` compile-time blocks, `\.keypath`, raw `#"..."#` & multiline `#"""..."""#` strings with `\(expr)` interpolation, and nested `/* */` comments.
-- **Verify on Save:** Runs `al verify` (pure-`al` RUP-certified SAT/IC3 verifier) on every save and shows proof status in the status bar + inline error diagnostics.
+- **Verify on Save:** Runs `al verify` (`al` RUP-certified SAT/IC3 verifier) on every save and shows proof status in the status bar + inline error diagnostics.
 - **Format & Lint:** Runs `al format -i` and `al lint` directly on `.al` files.
 - **Editor Title & Command Palette Actions:**
   - `al: Run Current File (ARM64+NEON)`
@@ -19,7 +19,7 @@ Full language support, formal verification on save, snippets, and 3-lane build/r
 ## Launch / Install Locally
 
 ```sh
-# 1. Bootstrap the pure-al compiler binary once (ZERO Swift!)
+# 1. Bootstrap the al compiler binary once (ZERO Swift!)
 cd ~/Developer/al && bash seed/bootstrap.sh build/al && cp build/al ~/.local/bin/al
 
 # 2. Launch VS Code with the extension enabled on the example project

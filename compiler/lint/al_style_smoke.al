@@ -1,4 +1,4 @@
-/// Pure-`al` `al-style` (`AlFormatter` + `AlStyleLinter` + `AlStyleConfig`) End-to-End Integration Suite.
+/// `al` `al-style` (`AlFormatter` + `AlStyleLinter` + `AlStyleConfig`) End-to-End Integration Suite.
 proven mod test.al_style
 
 use compiler.lint.format_helpers

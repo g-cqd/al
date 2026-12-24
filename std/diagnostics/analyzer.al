@@ -1,4 +1,4 @@
-/// Pure-`al` static-analysis CLI bridge (`std/diagnostics/analyzer.al`) unifying `al dead`, `al clones`,
+/// `al` static-analysis CLI bridge (`std/diagnostics/analyzer.al`) unifying `al dead`, `al clones`,
 /// `al dead-stores`, and `al lint` into structured SARIF 2.1.0 / text reports via [[SarifRenderer]].
 ///
 /// ```al
@@ -13,7 +13,7 @@ proven mod al.std.diagnostics.analyzer
 
 use al.std.diagnostics.sarif
 
-/// Unified finding accumulator & SARIF/text report exporter for pure-`al` static analyzers.
+/// Unified finding accumulator & SARIF/text report exporter for `al` static analyzers.
 pub struct AnalyzerReport: Sendable {
     /// Appends one finding string slice (`rule`, `file`, `msg`) into `strBuf` and its 10-word metadata
     /// record into `meta[count[0] * 10 ..]`. Returns `false` on buffer overflow.
@@ -90,7 +90,7 @@ pub struct AnalyzerReport: Sendable {
     }
 }
 
-suite "std.diagnostics.analyzer — Unified Pure-al Analyzer Report & SARIF Export" {
+suite "std.diagnostics.analyzer — Unified al Analyzer Report & SARIF Export" {
     test "accumulates dead-code & dead-store findings, filters suppressions, and exports SARIF 2.1.0" {
         var strBuf = Span<u8>(stack: 512)
         var strPos: Span<usize> = [0]

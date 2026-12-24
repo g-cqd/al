@@ -1,4 +1,4 @@
-/// Pure-`al` Post-RA ARM64 Machine-Code Translation Validator (`proven mod`).
+/// `al` Post-RA ARM64 Machine-Code Translation Validator (`proven mod`).
 ///
 /// Extracts `.text` from real Mach-O 64 or ELF64 object/executable files via `PostRaCtCert`,
 /// decodes 32-bit ARM64 instruction sequences (`MOVZ`, `ADD`, `SUB`, `MUL`, `UDIV`, `AND`, `ORR`,

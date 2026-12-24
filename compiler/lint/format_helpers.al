@@ -1,7 +1,7 @@
-/// Formally verified byte, line, spacing, and import-sorting helpers for the pure-`al` formatter (`proven`).
+/// Formally verified byte, line, spacing, and import-sorting helpers for the `al` formatter (`proven`).
 proven mod al.compiler.lint.format_helpers
 
-/// Pure-`al` low-level formatting primitives (zero allocation, zero recursion, FormalSAT-proven bounds).
+/// `al` low-level formatting primitives (zero allocation, zero recursion, FormalSAT-proven bounds).
 pub struct FormatHelpers {
     /// Returns `true` for ASCII horizontal whitespace (`' '` or `'\t'`).
     pub static fun isHorizSpace(_ b: u8) -> bool

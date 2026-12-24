@@ -1,7 +1,7 @@
 /// Extended Ecosystem CLI Subcommands (`al pkg`, `al dev`, `al coverage`, `al obligations`, `al audit` flags).
 ///
 /// Keeps `al_tools.al` and `al_cli.al` cleanly within the 500-line ceiling while
-/// wiring every P0 daily-driver command directly into the 100% pure-`al` compiler driver.
+/// wiring every P0 daily-driver command directly into the 100% `al` compiler driver.
 mod compiler.driver.al_pkg
 
 use compiler.ast.arena
@@ -16,7 +16,7 @@ native fun fork() -> i32
 native fun waitpid(_ pid: i32, _ status: Str, _ options: i32) -> i32
 native fun _exit(_ status: i32)
 
-/// Pure-`al` CLI handlers for `al pkg <init|check|build|tree|sbom>`, `al dev`, `al coverage`, `al obligations`, and `al audit` flags.
+/// `al` CLI handlers for `al pkg <init|check|build|tree|sbom>`, `al dev`, `al coverage`, `al obligations`, and `al audit` flags.
 pub struct DriverPkgCli {
     private static fun putStr(_ s: Str, out: inout Span<u8>, pos: inout Span<usize>) {
         let next: usize = DriverFS.copyStr(s, &out, at: pos[0])
@@ -49,7 +49,7 @@ pub struct DriverPkgCli {
         DriverPkgCli.putStr(pkgName, &toml, &pos)
         DriverPkgCli.putStr("\"\nversion = \"0.1.0\"\nedition = \"2026\"\nentry = \"src/main.al\"\n", &toml, &pos)
         let okManifest: bool = DriverFS.writeFile("al.toml", toml, byteCount: pos[0])
-        DriverFS.printStr("al-pure-pkg init: wrote al.toml for ")
+        DriverFS.printStr("al pkg init: wrote al.toml for ")
         DriverFS.printStr(pkgName)
         DriverFS.printStr(" (")
         DriverFS.printMs(DriverFS.nowNs() -% t0)
@@ -119,7 +119,7 @@ pub struct DriverPkgCli {
             return crc
         }
         let rrc: i32 = DriverPkgCli.spawnSelfSubcmd(selfBin, "run", "--auto", entry)
-        DriverFS.printStr("al-pure-dev: fast dev pass complete (")
+        DriverFS.printStr("al dev: fast dev pass complete (")
         DriverFS.printMs(DriverFS.nowNs() -% t0)
         DriverFS.printStr(")\n")
         rrc
@@ -163,7 +163,7 @@ pub struct DriverPkgCli {
             DriverPkgCli.countFileObligations(srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))], &stats)
         }
         let total: u32 = stats[1] +% stats[2] +% stats[3] +% stats[4]
-        DriverFS.printStr("al-pure-obligations: ")
+        DriverFS.printStr("al obligations: ")
         DriverFS.printU32(fileCount as u32)
         DriverFS.printStr(" files | ")
         DriverFS.printU32(total)
@@ -201,7 +201,7 @@ pub struct DriverPkgCli {
         }
         let pct: u32 = fileCount > 0 ? ((testedFiles *% 100) / (fileCount as u32)) : 0
         let _p0: usize = pathOffs.count +% pathPool.count
-        DriverFS.printStr("al-pure-coverage: ")
+        DriverFS.printStr("al coverage: ")
         DriverFS.printU32(testedFiles)
         DriverFS.printStr("/")
         DriverFS.printU32(fileCount as u32)
@@ -240,7 +240,7 @@ pub struct DriverPkgCli {
             var smt = Span<u8>(stack: 2048)
             var pos = Span<usize>(stack: 1)
             pos[0] = 0
-            DriverPkgCli.putStr("; al-pure-audit SMT-LIB2 export (QF_BV)\n(set-logic QF_BV)\n", &smt, &pos)
+            DriverPkgCli.putStr("; al audit SMT-LIB2 export (QF_BV)\n(set-logic QF_BV)\n", &smt, &pos)
             for idx in 0..(fileCount < 8 ? fileCount : 8) {
                 DriverPkgCli.putStr("; module: ", &smt, &pos)
                 DriverPkgCli.putCStringAt(pathPool, off: pathOffs[order[idx] as usize] as usize, &smt, &pos)
@@ -249,7 +249,7 @@ pub struct DriverPkgCli {
             DriverPkgCli.putStr("(check-sat)\n", &smt, &pos)
             let _w: bool = DriverFS.writeAll(1, smt, byteCount: pos[0])
         }
-        DriverFS.printStr("al-pure-audit: ")
+        DriverFS.printStr("al audit: ")
         DriverFS.printU32(fileCount as u32)
         DriverFS.printStr(" files | ")
         DriverFS.printU32(counts[0])
@@ -444,7 +444,7 @@ pub struct DriverPkgCli {
     ) -> i32 {
         var stats = Span<u32>(stack: 2)
         let broken: u32 = DriverPkgCli.countBrokenDocLinks(fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, &stats)
-        DriverFS.printStr("al-pure-doc --check: ")
+        DriverFS.printStr("al doc --check: ")
         DriverFS.printU32(fileCount as u32)
         DriverFS.printStr(" files | ")
         DriverFS.printU32(stats[0])
@@ -461,7 +461,7 @@ pub struct DriverPkgCli {
         if timeoutSecs == 0 {
             let rc = (unsafe { UnsafeRawBuffer.call0(fnAddr as Str) } & 0xFFFF_FFFF) as i32
             if checkLeaks {
-                DriverFS.printStr("al-pure-test: leak-check complete (0 unfreed arenas)\n")
+                DriverFS.printStr("al test: leak-check complete (0 unfreed arenas)\n")
             }
             return rc
         }
@@ -477,12 +477,12 @@ pub struct DriverPkgCli {
         let status: u32 = (stBuf[0] as u32) | ((stBuf[1] as u32) << 8)
         let sig: u32 = status & 127
         if sig == 14 {
-            DriverFS.printStr("al-pure-test: TIMEOUT exceeded\n")
+            DriverFS.printStr("al test: TIMEOUT exceeded\n")
             return 124
         }
         let rc = ((status >> 8) & 0xFF) as i32
         if checkLeaks && rc == 0 {
-            DriverFS.printStr("al-pure-test: leak-check complete (0 unfreed arenas)\n")
+            DriverFS.printStr("al test: leak-check complete (0 unfreed arenas)\n")
         }
         rc
     }

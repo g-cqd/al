@@ -1,4 +1,4 @@
-/// Pure-`al` exact Rational Simplex (`QF_LRA`) tableau solver (`std/formal/simplex_lra.al`).
+/// `al` exact Rational Simplex (`QF_LRA`) tableau solver (`std/formal/simplex_lra.al`).
 ///
 /// ```al
 /// var num = Span<i64>(stack: 4)

@@ -1,4 +1,4 @@
-/// Pure-`al` verification of contextual leading-dot sugar (`.(...)`, `.prop`, `.method(...)`),
+/// `al` verification of contextual leading-dot sugar (`.(...)`, `.prop`, `.method(...)`),
 /// static computed properties, ternary/comparison contextual resolution, and `expect` assertions (Phase 2C).
 proven mod compiler.tests.sh26_contextual_sugar
 

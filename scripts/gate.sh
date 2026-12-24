@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pure-`al` local mirror of CI (ZERO Swift, ZERO C compiler source!).
+# `al` local mirror of CI (ZERO Swift, ZERO C compiler source!).
 #
 #   scripts/gate.sh            run every step
 #   scripts/gate.sh --list     print the step names

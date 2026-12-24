@@ -1,6 +1,6 @@
 proven mod scanner
 
-/// Pure-`al` verified SIMD log-line & byte-class scanner (`LogScanner`) with FormalSAT proofs.
+/// `al` verified SIMD log-line & byte-class scanner (`LogScanner`) with FormalSAT proofs.
 pub struct LogScanner {
     /// Returns `true` when `b` is an ASCII newline (`'\n'`).
     pub static fun isNewline(_ b: u8) -> bool

@@ -1,7 +1,7 @@
-/// Pure-`al` POSIX File I/O, Stdout Formatting & Transitive Import Graph Discovery (SH22).
+/// `al` POSIX File I/O, Stdout Formatting & Transitive Import Graph Discovery (SH22).
 ///
 /// Zero C driver code, zero Swift, zero libc stdio — talks directly to POSIX `open`/`read`/`write`/`close`
-/// via `native fun` and invokes `al1_extract_imports` + `al1_topo_sort` in pure `al`.
+/// via `native fun` and invokes `al1_extract_imports` + `al1_topo_sort` in `al`.
 mod compiler.driver.al_fs
 
 use compiler.driver.al1_driver
@@ -14,7 +14,7 @@ native fun close(_ fd: i32) -> i32
 native fun clock_gettime(_ clockId: i32, _ tsPtr: Str) -> i32
 native fun getenv(_ name: Str) -> Str
 
-/// Pure-`al` POSIX file I/O and transitive module graph loader.
+/// `al` POSIX file I/O and transitive module graph loader.
 pub struct DriverFS {
     /// Returns byte count of NUL-terminated `Str` (via typed `*u8` indexing).
     pub static fun strLength(_ text: Str) -> usize {
@@ -434,7 +434,7 @@ pub struct DriverFS {
         al1_topo_sort(nodeCount, rowPtr, colIdx, &indeg, &visited, &order)
     }
 
-    /// Discovers all transitive imports from `entryPath` in pure `al`, reads every file into `srcPool`,
+    /// Discovers all transitive imports from `entryPath` in `al`, reads every file into `srcPool`,
     /// records `(srcOff, srcLen)` pairs in `srcMeta`, and writes topologically sorted file indices into `order`.
     pub static fun discoverGraph(
         _ entryPath: Str, pathPool: inout Span<u8>, pathOffs: inout Span<u32>,
@@ -454,7 +454,7 @@ pub struct DriverFS {
             let sOff = counts[3] as usize
             let sLen: usize = DriverFS.readFileInto(pSlice.ptr, &srcPool, at: sOff)
             if sLen == 0xFFFF_FFFF {
-                DriverFS.printStr("al-pure: cannot read: ")
+                DriverFS.printStr("al: cannot read: ")
                 DriverFS.printStr(pSlice.ptr)
                 DriverFS.printStr("\n")
                 toks.deallocate()

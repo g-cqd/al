@@ -2,7 +2,7 @@
 # Phase 30 Blood-Parity Red-TDD & Z3 5.3.1 Differential Oracle Suite.
 #
 # Sections 1 & 2 are MANDATORY (must always PASS):
-#   1. Verified pure-al modules: `std/formal/diff_graph.al`, `std/testing/pbt.al`,
+#   1. Verified al modules: `std/formal/diff_graph.al`, `std/testing/pbt.al`,
 #      `fixtures/verify/pco/19_bsearch_diff_graph.al`, `fixtures/verify/claims/diff_graph_oracle_runner.al`
 #      (0 lint, 0 verify errors, 100% tests PASS).
 #   2. Z3 5.3.1 Differential Proof Oracle for `DiffGraph` (35 cross-oracle + forgery checks):
@@ -32,7 +32,7 @@ done
 
 Z3_BIN="${Z3_BIN:-$(command -v z3 || true)}"
 if [[ ! -x "$AL_BIN" ]]; then
-    echo "FAIL: pure-al binary not found at $AL_BIN" >&2
+    echo "FAIL: al binary not found at $AL_BIN" >&2
     exit 1
 fi
 AL_BIN="$(cd "$(dirname "$AL_BIN")" && pwd)/$(basename "$AL_BIN")"
@@ -334,7 +334,7 @@ fi
 
 # B6: al test --seed N & @budget(max_heap_allocs: 0)
 out_seed="$(cd "$ROOT" && "$AL_BIN" test --seed 12345 --auto "$ROOT/std/testing/pbt.al" 2>&1 || true)"
-if printf '%s' "$out_seed" | grep -q 'al-pure-tests: 1/1' && printf '%s' "$out_seed" | grep -qi 'seed.*12345'; then
+if printf '%s' "$out_seed" | grep -q 'al test: 1/1' && printf '%s' "$out_seed" | grep -qi 'seed.*12345'; then
     b_green "B6: al test --seed N deterministic replay & @budget" "(test --seed live)"
 else
     b_red   "B6: al test --seed N deterministic replay & @budget" "(test --seed / @budget pending)"

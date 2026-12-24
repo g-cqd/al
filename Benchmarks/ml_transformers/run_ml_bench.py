@@ -147,7 +147,7 @@ def main():
             p_str = f"{py_med[k]:10.2f} us" if k in py_med else "          n/a"
             print(f"{k:<26} {a:7.2f} us {p_str} {c:7.2f} us {s:8.2f} us {c/a:7.2f}x {s/a:9.2f}x")
 
-        print("\nParity checksums (exact or <=1% float rounding across libm vs pure-al FloatMath):")
+        print("\nParity checksums (exact or <=1% float rounding across libm vs al FloatMath):")
         for k in all_keys:
             p_chk = py_chk.get(k, "n/a")
             print(f"  {k:<26} al={al_chk[k]}  py_dylib={p_chk}  c={c_chk[k]}  swift={sw_chk[k]}")

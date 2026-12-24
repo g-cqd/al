@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Builds or tests the pure-al compiler in a Linux container with Apple's `container` CLI (zero Swift / Docker).
+# Builds or tests the al compiler in a Linux container with Apple's `container` CLI (zero Swift / Docker).
 #
-#   scripts/linux.sh build               Bootstrap Stage-0 C11 seed -> pure-al self-hosted compiler
+#   scripts/linux.sh build               Bootstrap Stage-0 C11 seed -> al self-hosted compiler
 #   scripts/linux.sh test [file.al]      Bootstrap + al lint + al_tests/run_all.sh (or single file test)
-#   scripts/linux.sh gate                Full pure-al CI gate inside Linux
+#   scripts/linux.sh gate                Full al CI gate inside Linux
 #
 # The working tree is mounted read-only and copied inside the container, so nothing is written to the host tree.
 # Env: LINUX_IMAGE (default ubuntu:24.04), CPUS (8), MEMORY (16G).

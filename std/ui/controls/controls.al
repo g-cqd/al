@@ -262,7 +262,7 @@ suite "al.std.ui.controls.controls workspace components and ScrollView" {
                         SidebarItem("Inbox", count: 4, selected: selected == 0, theme: theme) { selected = 0 }
                         SidebarItem("Starred", count: 1, selected: selected == 1, theme: theme) { selected = 1 }
                     }, detail: {
-                        Toolbar("Workspace", subtitle: "Pure-al Metal", theme: theme) {
+                        Toolbar("Workspace", subtitle: "al Metal", theme: theme) {
                             Badge("120 Hz", tint: theme.success)
                         }
                         ScrollView(&scrollY, contentHeight: 600.0, viewportHeight: 200.0, id: 900, theme: theme) {

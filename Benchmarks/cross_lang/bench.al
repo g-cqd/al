@@ -1,4 +1,4 @@
-/// Cross-language real-world systems benchmark suite in pure `al` (`proven mod`).
+/// Cross-language real-world systems benchmark suite in `al` (`proven mod`).
 ///
 /// Benchmarks 4 real-world systems kernels (HTTP log triage, JSON structural scan,
 /// streaming FNV-1a digest, time-series binary search) using 100% safe `Span<T>` loops

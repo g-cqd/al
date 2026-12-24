@@ -1,4 +1,4 @@
-/// Pure-`al` Lean-class **Proof Tactics Library** (`std/formal/tactics.al`) targeting [[MlttKernel]].
+/// `al` Lean-class **Proof Tactics Library** (`std/formal/tactics.al`) targeting [[MlttKernel]].
 ///
 /// Every tactic produces an explicit proof term verified by the small trusted MLTT kernel
 /// (`MlttKernel.check` / `MlttKernel.reflectLrat`) — **tactics are NEVER in the TCB.**
@@ -96,7 +96,7 @@ pub struct Tactics: Sendable {
         !SimplexSolver.checkLia(nVars: nVars, nRows: totRows, augA, augB, loVal, hiVal, &witness)
     }
 
-    /// `bvDecide` tactic: discharges an SMT-LIB2 `QF_ABV` negated-goal formula using pure-`al` [[SmtSolver]]
+    /// `bvDecide` tactic: discharges an SMT-LIB2 `QF_ABV` negated-goal formula using `al` [[SmtSolver]]
     /// with **mandatory independent RUP certification** (`certifyRup = true`).
     ///
     /// Returns `true` iff the negated goal is **certified UNSAT** (`0`).

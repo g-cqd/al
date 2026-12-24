@@ -1,4 +1,4 @@
-/// Pure-`al` Bounded Actor DPOR & Concurrency Safety Checker (`al.std.formal.dpor`, absorbing `FCheck`'s
+/// `al` Bounded Actor DPOR & Concurrency Safety Checker (`al.std.formal.dpor`, absorbing `FCheck`'s
 /// Actor DPOR + Reentrancy / Lock-Gap / Stale-Index static & bounded exploration directly into `al.std.formal`).
 ///
 /// ```al
@@ -23,7 +23,7 @@ pub struct TraceEvent: Sendable {
     pub let isSuspension: bool
 }
 
-/// Deterministic bounded concurrency & FCheck-grade reentrancy / lock-gap / race analyzer in pure `al`.
+/// Deterministic bounded concurrency & FCheck-grade reentrancy / lock-gap / race analyzer in `al`.
 pub struct ConcurrencyChecker {
     /// Detects classic Actor Reentrancy bugs (`FCheck` `reentrancy`):
     /// an actor reads resource `R`, hits an `await` suspension point, and later writes or relies on `R`
@@ -80,7 +80,7 @@ pub struct ConcurrencyChecker {
     }
 }
 
-suite "std.formal.dpor — Pure-al FCheck Actor Reentrancy & DPOR Independence" {
+suite "std.formal.dpor — al FCheck Actor Reentrancy & DPOR Independence" {
     test "detects actor state mutation across await suspension (reentrancy hazard)" {
         let trace: Span<TraceEvent> = [
             TraceEvent(actorId: 1, resourceId: 100, isWrite: false, isSuspension: false),

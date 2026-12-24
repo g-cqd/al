@@ -1,7 +1,7 @@
-/// Formally verified pure-`al` unbounded `session` State-Machine Reachability & IC3/PDR Safety Verifier
+/// Formally verified `al` unbounded `session` State-Machine Reachability & IC3/PDR Safety Verifier
 /// (`proven`, `no_alloc`, `no_recursion`).
 ///
-/// Pure-`al` IC3/PDR session-type safety verifier (`proven mod`, zero external TLA+ dependencies).
+/// `al` IC3/PDR session-type safety verifier (`proven mod`, zero external TLA+ dependencies).
 /// directly over CSR transition graphs (`stateCount <= 1024`), computing the exact reachable fixed point
 /// `R = lfp(Init | Post(R))` (an inductive invariant stronger than `Inv`!) and reporting exact minimum
 /// counterexample depth `d` if any forbidden state is reachable.
@@ -11,7 +11,7 @@
 /// - `>= 1` = COUNTEREXAMPLE FOUND at exact BFS depth `result - 1` (violating state ID stored in `outMeta[0]`)
 proven mod al.compiler.verify.session_ic3
 
-/// Exact pure-`al` fixed-point / IC3 safety checker for `al` actor `session` state machines.
+/// Exact `al` fixed-point / IC3 safety checker for `al` actor `session` state machines.
 pub struct SessionSafetyChecker {
     private static fun expandFrontier(
         stateCount: usize,
@@ -130,7 +130,7 @@ pub struct SessionSafetyChecker {
     }
 }
 
-/// Top-level C-ABI bootstrap entry point for pure-`al` unbounded `session` safety verification.
+/// Top-level C-ABI bootstrap entry point for `al` unbounded `session` safety verification.
 pub fun al_session_verify_safety(
     stateCount: usize,
     _ rowPtr: Span<u32>,
@@ -146,7 +146,7 @@ spec {
     SessionSafetyChecker.checkSessionSafety(stateCount: stateCount, rowPtr, colIdx, forbiddenMask, &dist, &outMeta)
 }
 
-suite "bootstrap.verify.session_ic3 — Pure-al Unbounded Session Safety Verifier" {
+suite "bootstrap.verify.session_ic3 — al Unbounded Session Safety Verifier" {
     test "proves safe Handshake session unboundedly and catches LeakyHandshake counterexample at exact depth" {
         // Safe Handshake: 0 -> 1 -> 2, 2 -> 2; state 3 (compromised) unreachable
         let rowOk: Span<u32> = [0, 1, 2, 3, 3]

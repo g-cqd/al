@@ -1,4 +1,4 @@
-/// Pure-`al` `// style:...` directive filter for `al-pure lint` (honors `-- <reason>` suppressions).
+/// `al` `// style:...` directive filter for `al lint` (honors `-- <reason>` suppressions).
 ///
 /// Directive scanner honoring `// style:disable` / `// style:enable` pragmas across multiline strings & nested `/* */`.
 /// block comments across full source buffers (no 64 KiB cap), requires strict word boundaries after
@@ -9,7 +9,7 @@ use compiler.lexer.lexer
 use compiler.lexer.token
 use compiler.lint.linter
 
-/// Pure-`al` directive-aware wrapper around `SelfHostLinter` for `al_cli`.
+/// `al` directive-aware wrapper around `SelfHostLinter` for `al_cli`.
 pub struct DriverLintDir {
     private static fun startsWith(_ src: Span<u8>, at lo: usize, to hi: usize, _ pat: Str) -> bool {
         var i: usize = 0

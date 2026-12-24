@@ -24,7 +24,7 @@ proven mod al.std.ml.moe_router
 use al.std.math.float_math
 use al.std.ml.nn_ops
 
-/// Pure-`al` fail-closed MoE Top-K router and shared-expert gating engine.
+/// `al` fail-closed MoE Top-K router and shared-expert gating engine.
 pub struct MoeRouter: Sendable {
     /// Single-pass fail-closed logit validator + Top-K insertion for `normalizeTopK == true`.
     /// Validates `NaN`/`+inf`, tracks `maxV`, and maintains the sorted Top-K buffer in ONE scan over `logits`!

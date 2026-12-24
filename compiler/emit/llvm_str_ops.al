@@ -1,4 +1,4 @@
-/// Pure-`al` string equality (`==`/`!=`), string `switch`, and implicit `"..."` -> `Substring` lowering (`compiler/emit/llvm_str_ops.al`).
+/// `al` string equality (`==`/`!=`), string `switch`, and implicit `"..."` -> `Substring` lowering (`compiler/emit/llvm_str_ops.al`).
 ///
 /// Works uniformly across all 3 string representations in `al`:
 /// - `Str` (`ty.id == 6`, NUL-terminated `ptr`)

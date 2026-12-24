@@ -1,4 +1,4 @@
-/// Pure-`al` low-level literal/trail propagation helpers for [[LratChecker]] (`proven`, `no_alloc`, `no_recursion`).
+/// `al` low-level literal/trail propagation helpers for [[LratChecker]] (`proven`, `no_alloc`, `no_recursion`).
 ///
 /// ```al
 /// var offs = Span<u32>(stack: 8)

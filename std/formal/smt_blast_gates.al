@@ -1,4 +1,4 @@
-/// Pure-`al` Tseitin CNF gate primitives and bitvector add/sub/compare circuits (`std/formal/smt_blast_gates.al`).
+/// `al` Tseitin CNF gate primitives and bitvector add/sub/compare circuits (`std/formal/smt_blast_gates.al`).
 ///
 /// ```al
 /// var cnf = Span<u32>(stack: 64)

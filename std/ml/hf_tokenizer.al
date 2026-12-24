@@ -19,7 +19,7 @@ pub enum HfChatDialect: u32 {
     case gemma = 2
 }
 
-/// Pure-`al` greedy lowest-rank BPE encoder, UTF-8 decoder, and HF chat template formatter.
+/// `al` greedy lowest-rank BPE encoder, UTF-8 decoder, and HF chat template formatter.
 pub struct HfBpeTokenizer: Sendable {
     private static fun pushBytes(_ bytes: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) -> bool
     spec { effects no_alloc, no_recursion } {

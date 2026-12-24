@@ -70,7 +70,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq clang llvm-18 llvm-18-dev libllvm18 lld-18
-      - name: Bootstrap pure-al compiler from seed/al_seed.c.gz (ZERO Swift)
+      - name: Bootstrap al compiler from seed/al_seed.c.gz (ZERO Swift)
         run: CC=clang bash seed/bootstrap.sh build/al
       - name: Verify synced snippets & executable docs (docs-site, README, STYLE_GUIDE, std/)
         run: |

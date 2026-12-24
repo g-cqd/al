@@ -1,4 +1,4 @@
-/// Standalone 100% pure-`al` scientific benchmarking CLI (`al-bench`), dogfooding `std/io/stdio` (`Console`),
+/// Standalone 100% `al` scientific benchmarking CLI (`al-bench`), dogfooding `std/io/stdio` (`Console`),
 /// `std/text/substring` (`Substring`), and `std/cli` (`ArgCursor`, `CommandConfiguration`, `CommandHelp`,
 /// `CLIDiagnostics`) — zero raw `native fun write`, zero `UnsafeRawBuffer.stringByte`, zero `argvAt`!
 ///
@@ -23,12 +23,12 @@ use al.std.cli.command
 use al.std.io.stdio
 use al.std.text.substring
 
-/// Pure-`al` CLI driver for `al-bench` (`self`, `cmd`, `matrix`, `watch`, `http`, `compare`, `--version`, `--generate-completion`).
+/// `al` CLI driver for `al-bench` (`self`, `cmd`, `matrix`, `watch`, `http`, `compare`, `--version`, `--generate-completion`).
 pub struct AlBenchCLI: Sendable {
     private static fun config() -> CommandConfiguration {
         CommandConfiguration(
             commandName: "al-bench",
-            abstract: "Scientific pure-al benchmarker (N-way matrix, time +- MoE, HW energy mJ/mW, instr, IPC, phys_footprint, live app watch)",
+            abstract: "Scientific al benchmarker (N-way matrix, time +- MoE, HW energy mJ/mW, instr, IPC, phys_footprint, live app watch)",
             version: "0.3.0",
             usage: "al-bench <subcommand> [options]"
         )

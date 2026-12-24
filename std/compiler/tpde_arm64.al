@@ -1,4 +1,4 @@
-/// Pure-`al` single-pass ARM64 TPDE machine-code encoder & lock-free Seam hot-patch table (`std/compiler/tpde_arm64.al`).
+/// `al` single-pass ARM64 TPDE machine-code encoder & lock-free Seam hot-patch table (`std/compiler/tpde_arm64.al`).
 ///
 /// Closes `AL-SEC-28`, `AL-SEC-29`, `AL-BUG-30`, `AL-BUG-31`, and `AL-BUG-32`:
 /// - Width-exact 32/64-bit encodings (`sf` bit 31) and **`ASRV`** (`0x9AC0_2800` / `0x1AC0_2800`) for signed `>>`
@@ -14,7 +14,7 @@
 /// ```
 proven mod al.std.compiler.tpde_arm64
 
-/// Pure-`al` ARM64 single-pass instruction encoder (`AL-SEC-28` / `AL-BUG-31`).
+/// `al` ARM64 single-pass instruction encoder (`AL-SEC-28` / `AL-BUG-31`).
 pub struct TpdeArm64: Sendable {
     private static fun pushInsn(_ word: u32, code: inout Span<u32>, pos: inout Span<usize>) -> bool {
         let p: usize = pos[0]
@@ -171,7 +171,7 @@ pub struct SeamTable: Sendable {
     }
 }
 
-suite "std.compiler.tpde_arm64 — Pure-al TPDE ARM64 Encoder & Seam Hot-Patch Safety (AL-SEC-28/29)" {
+suite "std.compiler.tpde_arm64 — al TPDE ARM64 Encoder & Seam Hot-Patch Safety (AL-SEC-28/29)" {
     test "emits ASRV for signed shr, overflow trap for unchecked add, recycles regs, and enforces Seam subtyping + QSBR" {
         var code = Span<u32>(stack: 16)
         var pos: Span<usize> = [0]

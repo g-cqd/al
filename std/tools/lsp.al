@@ -1,4 +1,4 @@
-/// Pure-`al` LSP JSON-RPC 2.0 framing & Spec-Boundary Early-Cutoff incremental index (`std/tools/lsp.al`).
+/// `al` LSP JSON-RPC 2.0 framing & Spec-Boundary Early-Cutoff incremental index (`std/tools/lsp.al`).
 ///
 /// Closes `AL-BUG-25` and `AL-BUG-26`:
 /// - Strict `Content-Length: N\r\n\r\n` JSON-RPC 2.0 header framing & parsing (zero heap alloc).
@@ -14,7 +14,7 @@
 /// ```
 proven mod al.std.tools.lsp
 
-/// Pure-`al` LSP JSON-RPC 2.0 wire framing & Spec-Boundary Early-Cutoff query engine.
+/// `al` LSP JSON-RPC 2.0 wire framing & Spec-Boundary Early-Cutoff query engine.
 pub struct LspEngine: Sendable {
     private static fun pushSlice(_ s: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) -> bool {
         let p: usize = pos[0]

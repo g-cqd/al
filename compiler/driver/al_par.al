@@ -1,4 +1,4 @@
-/// 100% Pure-`al` Multi-Core Parallel LLVM Codegen & Content-Addressed Incremental Object Cache (SH25–SH26 / S1–S2).
+/// 100% `al` Multi-Core Parallel LLVM Codegen & Content-Addressed Incremental Object Cache (SH25–SH26 / S1–S2).
 ///
 /// - Cold builds (`--cache` omitted): splits into `K = min(8, cores)` weight-balanced topological shards across pthreads.
 /// - Incremental builds (`--cache <dir>`): compiles **1 `.o` per module** (`fileCount` units) with body-invariant
@@ -19,7 +19,7 @@ native fun pthread_create(_ threadOut: Str, _ attr: Str, _ startRoutine: Str, _ 
 native fun pthread_join(_ thread: u64, _ retvalOut: Str) -> i32
 native fun mkdir(_ path: Str, _ mode: i32) -> i32
 
-/// Pure-`al` multi-core parallel shard & per-module incremental compiler with SHA-256 verified `.o` cache.
+/// `al` multi-core parallel shard & per-module incremental compiler with SHA-256 verified `.o` cache.
 pub struct DriverPar {
     /// POSIX pthread worker compiling all missed units `m` where `m % numWorkers == workerId`,
     /// reusing ONE pre-loaded `api` table and ONE `LLVMContext` across all assigned units.
@@ -311,7 +311,7 @@ pub struct DriverPar {
         }
         let lib: Str = DriverLlvm.openLibLlvm()
         if lib as u64 == 0 {
-            DriverFS.printStr("al-pure-par: cannot dlopen libLLVM.dylib\n")
+            DriverFS.printStr("al par: cannot dlopen libLLVM.dylib\n")
             return lib
         }
         DriverLlvm.initTarget(lib, targetCode: 0)

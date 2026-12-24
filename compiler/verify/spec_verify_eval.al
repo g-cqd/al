@@ -1,4 +1,4 @@
-/// Pure-`al` Spec Interval Evaluator & Precondition Narrowing (`proven`).
+/// `al` Spec Interval Evaluator & Precondition Narrowing (`proven`).
 ///
 /// Evaluates expressions over `SpecEnv` intervals (literals, variables, checked/wrapping arithmetic,
 /// constant masks, shifts, ternaries) and extracts variable bounds from `requires` clauses.

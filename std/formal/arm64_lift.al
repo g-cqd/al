@@ -1,4 +1,4 @@
-/// `al.std.formal.arm64_lift` — Pure-`al` **Post-RA ARM64 Machine-Code Symbolic Lifter &
+/// `al.std.formal.arm64_lift` — `al` **Post-RA ARM64 Machine-Code Symbolic Lifter &
 /// RUP-Certified Binary Translation Validator** (`proven`, `C4` of `beating-compcert-certified-compilation.md`).
 ///
 /// Decodes real 32-bit ARM64 machine-code instructions (`ADD`, `SUB`, `MUL`, `UDIV`, `AND`,
@@ -23,7 +23,7 @@ proven mod al.std.formal.arm64_lift
 use al.std.formal.llvm_tv
 use al.std.formal.smt_buf
 
-/// Pure-`al` ARM64 32-bit machine-code decoder & symbolic `QF_BV` verifier (`proven`).
+/// `al` ARM64 32-bit machine-code decoder & symbolic `QF_BV` verifier (`proven`).
 pub struct Arm64Lift: Sendable {
     /// Emits symbolic versioned register name `r<reg>_<ver>` into `out` (or `p0`/`p1` for initial `x0`/`x1`).
     private static fun putReg(out: inout Span<u8>, st: inout Span<usize>, reg: u32, ver: u32, bits: u32)

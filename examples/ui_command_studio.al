@@ -80,7 +80,7 @@ private fun presetBar(
 private fun architectureNotes(theme: UITheme) {
     let p1: Str = "Every circular SDF gauge, spring transition, and wrapped paragraph renders in one Metal draw call."
     let p2: Str = "Press Cmd+K for the Command Palette, Cmd+Z to undo presets, or click chips for 120 Hz springs."
-    Text("Pure-al Metal + CoreFont 4-Bin Subpixel Engine")
+    Text("al Metal + CoreFont 4-Bin Subpixel Engine")
         .font(size: 14.0)
         .underline()
         .foregroundColor(theme.accent)

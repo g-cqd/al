@@ -1,4 +1,4 @@
-/// 100% Pure-`al` Self-Hosted Compiler Executable (`al_pure`, ZERO Swift/C/clang).
+/// 100% `al` Self-Hosted Compiler Executable (`al_pure`, ZERO Swift/C/clang).
 mod compiler.driver.al_cli
 
 use compiler.checker.check
@@ -20,7 +20,7 @@ use compiler.semir.pipeline
 use compiler.verify.cross_caps
 use compiler.verify.trust_boundary
 
-/// Pure-`al` CLI orchestrator driving the 35-module self-hosted compiler without any C shim.
+/// `al` CLI orchestrator driving the 35-module self-hosted compiler without any C shim.
 pub struct DriverCli {
     private static fun isValueFlag(_ arg: Str) -> bool {
         DriverFS.strEquals(arg, "-o") || DriverFS.strEquals(arg, "--cache") || DriverFS.strEquals(arg, "--target")
@@ -53,7 +53,7 @@ pub struct DriverCli {
                 pOff = DriverFS.copyStr(arg, &pathPool, at: pOff)
                 let slen: usize = DriverFS.readFileInto(arg, &srcPool, at: sOff)
                 if slen == 0xFFFF_FFFF {
-                    DriverFS.printStr("al-pure: cannot read: ")
+                    DriverFS.printStr("al: cannot read: ")
                     DriverFS.printStr(arg)
                     DriverFS.printStr("\n")
                     return 0
@@ -153,7 +153,7 @@ pub struct DriverCli {
                 let ps: Span<u8> = pathPool[pOff..pathPool.count]
                 var ruleBuf = Span<u8>(stack: 192)
                 let _rn: usize = DriverLintDir.formatLintMask(mask as u32, &ruleBuf)
-                DriverFS.printStr("al-pure-lint: violation mask=")
+                DriverFS.printStr("al lint: violation mask=")
                 DriverFS.printU32(mask as u32)
                 DriverFS.printStr(ruleBuf.ptr)
                 DriverFS.printStr(" in ")
@@ -161,7 +161,7 @@ pub struct DriverCli {
                 DriverFS.printStr("\n")
             }
         }
-        DriverFS.printStr("al-pure-lint: ")
+        DriverFS.printStr("al lint: ")
         DriverFS.printU32(fileCount as u32)
         DriverFS.printStr(" files | ")
         DriverFS.printU32(totalViol)
@@ -209,7 +209,7 @@ pub struct DriverCli {
         var rep = Span<u32>(stack: 8)
         DriverCli.dispatchCheckOrVerify(subMode: 0, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symCnt, &rep)
         if rep[2] != 0 {
-            DriverFS.printStr("al-pure-check: ")
+            DriverFS.printStr("al check: ")
             DriverFS.printU32(rep[2])
             DriverFS.printStr(" errors; nothing was compiled\n")
         }
@@ -228,7 +228,7 @@ pub struct DriverCli {
             rep[2] +%= TrustBoundary.checkProvenImports(fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
             DriverPkgCli.maybeEmitVerifyWitnesses(isVerify: true, errs: rep[2], fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta)
         }
-        DriverFS.printStr(isVerify ? "al-pure-verify: " : "al-pure-check: ")
+        DriverFS.printStr(isVerify ? "al verify: " : "al check: ")
         DriverFS.printU32(fileCount as u32)
         DriverFS.printStr(" files | ")
         DriverFS.printU32(rep[0])
@@ -306,7 +306,7 @@ pub struct DriverCli {
             rejCnt = bcur[8]
         }
         if rejCnt != 0 {
-            DriverFS.printStr("al-pure-emit: unsupported construct rejected (non-constant stack Span or >64 struct words)\n")
+            DriverFS.printStr("al emit: unsupported construct rejected (non-constant stack Span or >64 struct words)\n")
             binPool.deallocate()
             return 22
         }
@@ -434,7 +434,7 @@ pub struct DriverCli {
         }
         let modeCode: u32 = DriverCliAux.parseMode(unsafe { UnsafeRawBuffer.argvAt(argv, 1) })
         if modeCode == 0 {
-            DriverFS.printStr("al-pure: unknown mode\n")
+            DriverFS.printStr("al: unknown mode\n")
             return 1
         }
         var parsed = Span<u64>(stack: 8)
@@ -481,5 +481,5 @@ pub struct DriverCli {
     }
 }
 
-/// 100% pure-`al` native OS entry point (`main(argc, argv)` — ZERO C driver, ZERO Swift).
+/// 100% `al` native OS entry point (`main(argc, argv)` — ZERO C driver, ZERO Swift).
 pub fun main(_ argc: i32, _ argv: Str) -> i32 { DriverCli.run(argc: argc, argv) }

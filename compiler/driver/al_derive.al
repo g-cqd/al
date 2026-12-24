@@ -116,7 +116,7 @@ pub struct DriverDerive {
         }
         AttrSynth.synthesizeModule(fSrc, &genBuf, &genPos)
         if cStats[1] != 0 || oStats[1] != 0 {
-            DriverFS.printStr("al-pure-derive: @derive error (duplicate @field(N) tag or >64 tracked @derive(Observable) fields)\n")
+            DriverFS.printStr("al derive: @derive error (duplicate @field(N) tag or >64 tracked @derive(Observable) fields)\n")
             return false
         }
         true
@@ -323,7 +323,7 @@ pub struct DriverDerive {
         var errLine = Span<u32>(stack: 1)
         let cLen: usize = ComptimeReflect.evaluateAndStripInUniverse(srcPool[sOff..(sOff +% sLen)], universe: srcPool[0..tail[0]], &genBuf, &errLine)
         if errLine[0] > 0 {
-            DriverFS.printStr("al-pure-comptime: #assert failed at line ")
+            DriverFS.printStr("al comptime: #assert failed at line ")
             DriverFS.printU32(errLine[0])
             DriverFS.printStr("\n")
             return false
@@ -387,7 +387,7 @@ pub struct DriverDerive {
         if DriverDerive.hasAnyLineAttr(srcPool, sOff: sOff, sLen: sLen) {
             let badLine: u32 = SynthCore.validateAttributes(srcPool[sOff..(sOff +% sLen)])
             if badLine > 0 {
-                DriverFS.printStr("al-pure-attr: unknown or invalid @attribute at line ")
+                DriverFS.printStr("al attr: unknown or invalid @attribute at line ")
                 DriverFS.printU32(badLine)
                 DriverFS.printStr("\n")
                 return false

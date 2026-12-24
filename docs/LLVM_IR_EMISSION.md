@@ -1,6 +1,6 @@
 # LLVM IR Emission, Target Machine & ARM64 / Multi-Arch Optimization Guide
 
-This document is the engineering reference for **`al`'s 100% pure-`al` LLVM 23 backend** (`compiler/emit/llvm_*.al` and `compiler/driver/al_{llvm*,capi_*}.al`).
+This document is the engineering reference for **`al`'s 100% `al` LLVM 23 backend** (`compiler/emit/llvm_*.al` and `compiler/driver/al_{llvm*,capi_*}.al`).
 
 Primary performance target: **Apple Silicon ARM64 (`apple-m1` / `apple-m2` / `apple-m3` / `apple-m4`)**, with cross-target support for **`x86_64` ELF** (`--target x86_64`) and **`wasm32`** (`--target wasm32`), plus portable ANSI C11 (`al emit-c`, `compiler/emit/c11_*.al`) for Wheeler Diverse Double-Compiling.
 
@@ -8,9 +8,9 @@ Primary performance target: **Apple Silicon ARM64 (`apple-m1` / `apple-m2` / `ap
 
 ---
 
-## 1. End-to-End Pure-`al` Compilation Architecture
+## 1. End-to-End `al` Compilation Architecture
 
-`al` drives LLVM 23 directly from pure `al` via `dlopen(libLLVM.dylib)` (zero Swift, zero intermediate textual `.ll` parsing on the hot path):
+`al` drives LLVM 23 directly from `al` via `dlopen(libLLVM.dylib)` (zero Swift, zero intermediate textual `.ll` parsing on the hot path):
 
 | Path | Implementation | Input -> Output | Target CPU / Pass Pipeline |
 |---|---|---|---|

@@ -1,4 +1,4 @@
-/// Pure-`al` Tier-1 deterministic fuel-bounded bytecode VM for `macro name(...) -> Code` (`#macro(...)`) compile-time evaluation.
+/// `al` Tier-1 deterministic fuel-bounded bytecode VM for `macro name(...) -> Code` (`#macro(...)`) compile-time evaluation.
 ///
 /// Side-effect-free, zero-I/O, zero-FFI stack bytecode VM with strict fuel cap (`<= 4096` steps) and
 /// fail-closed division/overflow checks so compile-time `#macro(...)` evaluators can never diverge or escape the sandbox.

@@ -1,4 +1,4 @@
-/// Shared pure-`al` string-literal & interpolation scanner/decoder (`compiler/emit/string_decode.al`).
+/// Shared `al` string-literal & interpolation scanner/decoder (`compiler/emit/string_decode.al`).
 proven mod compiler.emit.string_decode
 
 use compiler.lexer.lexer

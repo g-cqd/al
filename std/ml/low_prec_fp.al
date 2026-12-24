@@ -9,7 +9,7 @@ proven mod al.std.ml.low_prec_fp
 
 use al.std.formal.ieee_fp
 
-/// Pure-`al` IEEE-754 `f16` / `bf16` / OCP `fp8` bit-exact conversions.
+/// `al` IEEE-754 `f16` / `bf16` / OCP `fp8` bit-exact conversions.
 pub struct LowPrecFp: Sendable {
     private static fun scalePosPow2(_ v: f32, e: u32) -> f32 {
         var r: f32 = v

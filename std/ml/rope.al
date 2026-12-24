@@ -64,7 +64,7 @@ pub struct RopeScalingConfig: Sendable {
     }
 }
 
-/// Pure-`al` RoPE inverse-frequency table generator and NeoX / interleaved rotation kernels.
+/// `al` RoPE inverse-frequency table generator and NeoX / interleaved rotation kernels.
 pub struct RotaryEmbedding: Sendable {
     private static fun applyLlama3Scale(_ baseFreq: f32, _ cfg: RopeScalingConfig) -> f32
     spec { effects no_alloc, no_recursion } {

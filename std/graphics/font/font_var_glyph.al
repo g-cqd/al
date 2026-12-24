@@ -1,4 +1,4 @@
-/// Pure-`al` OpenType `gvar` glyph variation decoder with full OpenType IUP emitting directly
+/// `al` OpenType `gvar` glyph variation decoder with full OpenType IUP emitting directly
 /// into `VectorOutline` (`al.std.graphics.font.font_var_glyph`).
 ///
 /// ```al
@@ -223,7 +223,7 @@ struct GvarExecutor {
     }
 }
 
-/// Pure-`al` variable-font glyph outline extractor (`glyf` + `gvar` + IUP + `HVAR` -> `VectorOutline`).
+/// `al` variable-font glyph outline extractor (`glyf` + `gvar` + IUP + `HVAR` -> `VectorOutline`).
 pub struct VariableGlyphOutline: Sendable {
     private static fun runSlice(
         _ sl: GvarSlice, gd: u64, tvRaw: u32, serInit: u64, work: GlyphPointWork, coords: Span<f32>, coordCount: u32

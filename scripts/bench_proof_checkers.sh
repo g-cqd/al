@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Heavy-Proof Benchmark Suite: pure-al 10 GiB Streaming LRAT/RAT vs official C lrat-check & drat-trim.
+# Heavy-Proof Benchmark Suite: al 10 GiB Streaming LRAT/RAT vs official C lrat-check & drat-trim.
 #
 # Measures median wall-clock time, speedup, and MB/s across:
 #   - Default Kissat 4.0.5 FULL-inprocessing + Extended-Resolution RAT proofs (PHP(7,6), PHP(8,7),

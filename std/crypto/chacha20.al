@@ -9,7 +9,7 @@ proven mod al.std.crypto.chacha20
 use al.std.crypto.constant_time
 use al.std.intrinsics.simd
 
-/// RFC 8439 ChaCha20 stream cipher in pure `al` (`effects constant_time, no_alloc, no_recursion`).
+/// RFC 8439 ChaCha20 stream cipher in `al` (`effects constant_time, no_alloc, no_recursion`).
 ///
 /// Features a 4-block structure-of-arrays (SOA) ARM64 NEON kernel (`target(neon)`) with ZERO
 /// intra-round lane shuffles and single-pass `ZIP1`/`ZIP2` 4×4 matrix transpose, plus an

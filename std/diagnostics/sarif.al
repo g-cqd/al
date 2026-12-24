@@ -1,4 +1,4 @@
-/// Pure-`al` SARIF 2.1.0, JSON, and human-readable diagnostic finding renderer (`std/diagnostics/sarif.al`).
+/// `al` SARIF 2.1.0, JSON, and human-readable diagnostic finding renderer (`std/diagnostics/sarif.al`).
 ///
 /// First-class public `std/` API shared by the `al` compiler, `al lint`, `al audit`, `al dead`,
 /// `al clones`, `al dead-stores`, and user-written static analyzers. Zero external JSON libraries.
@@ -201,7 +201,7 @@ pub struct SarifRenderer: Sendable {
     }
 }
 
-suite "std.diagnostics.sarif — Pure-al SARIF 2.1.0 & Text Diagnostic Renderer" {
+suite "std.diagnostics.sarif — al SARIF 2.1.0 & Text Diagnostic Renderer" {
     test "renders valid SARIF 2.1.0 with JSON escaping, region, suppression & plain text summary" {
         let strs: Span<u8> = #"dead_storefoo.alunused "x""#.utf8
         // Finding 0: error, L12:C4, rule="dead_store"(0,10), file="foo.al"(10,6), msg="unused \"x\""(16,10), suppressed=0

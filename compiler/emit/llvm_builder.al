@@ -195,7 +195,7 @@ pub struct LlvmBuilder {
         LlvmBuilder.store(&ir, &bst, val, into: LlvmVal(reg: gep, ty: LlvmTy.pointerType()), ty: elementType)
     }
 
-    /// Stores `val` into `span[idx]` (bounds-checked) or typed pointer `ptr[idx]` (mutability enforced by `al-pure-check` via `let`/`var`/`inout`).
+    /// Stores `val` into `span[idx]` (bounds-checked) or typed pointer `ptr[idx]` (mutability enforced by `al check` via `let`/`var`/`inout`).
     pub static fun storeSpan(ir: inout Span<u64>, bst: inout Span<u32>, _ span: LlvmVal, _ idx: LlvmVal, _ val: LlvmVal) {
         if LlvmTy.isTypedPtr(span.ty) {
             let ep: LlvmVal = LlvmBuilder.ptrElementPointer(&ir, &bst, span, idx)

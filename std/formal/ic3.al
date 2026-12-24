@@ -1,4 +1,4 @@
-/// Pure-`al` symbolic SAT-backed IC3/PDR safety prover (`std/formal/ic3.al`).
+/// `al` symbolic SAT-backed IC3/PDR safety prover (`std/formal/ic3.al`).
 ///
 /// Implements Bradley's Incremental Construction of Inductive Clauses (`IC3`/`PDR`) on top of
 /// `al.std.formal.cdcl.CdclEngine` and `al.std.formal.ic3_frames.Ic3Frames`.

@@ -1,4 +1,4 @@
-/// Pure-`al` collection lowering helpers (`Array<T>`/`[T]`, `Dictionary<K,V>`/`[K:V]`, `String`,
+/// `al` collection lowering helpers (`Array<T>`/`[T]`, `Dictionary<K,V>`/`[K:V]`, `String`,
 /// user-defined `subscript`, spread literals `[...s]`, `hello.utf8`, `for x in col`, `Array(s)`, `String(a)`).
 proven mod compiler.emit.llvm_collections
 

@@ -1,4 +1,4 @@
-/// Pure-`al` Slot-Expression Statement Lowering (`let x = do/catch`, `let x = switch`, `let`/`var` dispatch) (`proven`).
+/// `al` Slot-Expression Statement Lowering (`let x = do/catch`, `let x = switch`, `let`/`var` dispatch) (`proven`).
 ///
 /// Extracted from `LlvmAstStmt` (`compiler.emit.llvm_ast_stmt`) as a dedicated top layer
 /// (`llvm_stmt_slot` -> `llvm_ast_stmt` -> `llvm_ast_assign` + `llvm_stmt_cf`) keeping the module DAG acyclic.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pure-al zero-Swift test suite runner (`al_tests/` + `compiler/` + `std/` — 240+ suites).
+# al zero-Swift test suite runner (`al_tests/` + `compiler/` + `std/` — 240+ suites).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

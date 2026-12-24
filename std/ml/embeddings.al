@@ -29,7 +29,7 @@ pub enum PoolingMode: u32 {
     case weightedMean = 3
 }
 
-/// Pure-`al` embedding pooling, Matryoshka L2 normalization, and SIMD Top-K cosine retrieval engine.
+/// `al` embedding pooling, Matryoshka L2 normalization, and SIMD Top-K cosine retrieval engine.
 pub struct Embeddings: Sendable {
     /// Normalizes `vec[0..dim)` in place to unit L2 norm (`v / max(||v||_2, 1e-12)`) using 4-wide NEON SIMD.
     pub static fun l2NormalizeInPlace(vec: inout Span<f32>, dim: usize) -> bool

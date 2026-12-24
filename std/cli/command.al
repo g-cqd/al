@@ -126,7 +126,7 @@ suite "CommandHelp Completion Script Generation" {
     test "generates valid zsh and bash completion scripts and constructs CommandConfiguration via ExpressibleByStringLiteral" {
         let cfg = CommandConfiguration(
             commandName: "al-bench",
-            abstract: "Scientific pure-al benchmarker",
+            abstract: "Scientific al benchmarker",
             version: "0.2.0",
             usage: "al-bench <subcommand>"
         )

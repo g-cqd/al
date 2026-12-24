@@ -1,4 +1,4 @@
-/// Pure-`al` recursive-descent type & Pratt expression AST builder (SH1).
+/// `al` recursive-descent type & Pratt expression AST builder (SH1).
 ///
 /// Parses the full expression & type grammar used across `bootstrap/`:
 /// - Types: primitives, `Span<T>`, generic `Named<T>`

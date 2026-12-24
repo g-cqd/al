@@ -88,7 +88,7 @@ pub struct HttpLoadResult: Sendable {
     }
 }
 
-/// Pure-`al` HTTP/1.1 load generator with HDR tail-latency tracking and coordinated-omission correction.
+/// `al` HTTP/1.1 load generator with HDR tail-latency tracking and coordinated-omission correction.
 pub struct HttpLoadBench: Sendable {
     /// Parses the 3-digit HTTP status code from `"HTTP/1.x NNN ..."` (`0` if malformed).
     pub static fun parseStatusCode(_ buf: Span<u8>, len: usize) -> u32

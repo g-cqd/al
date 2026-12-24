@@ -1,4 +1,4 @@
-/// 100% Pure-`al` Zero-Text `LLVMBuild*` Backend, In-Process ORC LLJIT & Raw `/usr/bin/ld` Linker (SH23–SH25).
+/// 100% `al` Zero-Text `LLVMBuild*` Backend, In-Process ORC LLJIT & Raw `/usr/bin/ld` Linker (SH23–SH25).
 ///
 /// ZERO Swift, ZERO C, ZERO `al1_shim.c`, ZERO `al1_llvm_capi.h`, ZERO `.ll` text, ZERO `clang`!
 /// Supports:
@@ -18,7 +18,7 @@ native fun posix_spawn(_ pidOut: Str, _ path: Str, _ fileActs: Str, _ attrp: Str
 native fun waitpid(_ pid: i32, _ statusOut: Str, _ options: i32) -> i32
 native fun unlink(_ path: Str) -> i32
 
-/// Pure-`al` zero-text LLVM 23 backend: direct `LLVMBuild*`, ORC LLJIT, `.o` codegen & `ld_prime`.
+/// `al` zero-text LLVM 23 backend: direct `LLVMBuild*`, ORC LLJIT, `.o` codegen & `ld_prime`.
 pub struct DriverLlvmLink {
     /// Spawns `path` with `argv` and waits for exit, returning its exit code (or `-1` on spawn error).
     pub static fun spawnAndWait(_ path: Str, _ argv: Span<u64>) -> i32 {

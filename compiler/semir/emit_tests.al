@@ -1,4 +1,4 @@
-/// Pure-`al` integration tests for SH-5 (`SemIR` -> binary LLVM IR, strict C11 Wheeler DDC, and CT/DMP audit).
+/// `al` integration tests for SH-5 (`SemIR` -> binary LLVM IR, strict C11 Wheeler DDC, and CT/DMP audit).
 proven mod compiler.semir.emit_tests
 
 use compiler.semir.emit_c11

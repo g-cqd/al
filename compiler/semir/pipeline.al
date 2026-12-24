@@ -1,6 +1,6 @@
-/// Pure-`al` Unified `SemIR` Driver Pipeline (`SH-7` / `t207` / `t209`).
+/// `al` Unified `SemIR` Driver Pipeline (`SH-7` / `t207` / `t209`).
 ///
-/// Orchestrates EVERY formally proven `bootstrap/semir/` pass in one pure-`al` entrypoint
+/// Orchestrates EVERY formally proven `bootstrap/semir/` pass in one `al` entrypoint
 /// invoked directly by `al_pure` (`check`, `verify`, `audit`, `doc`):
 ///   1. `SemAstLower` + `SemAstAudit` (AST `secret`/`untrusted` IFC + CSR call-graph builder)
 ///   2. `SemIfcCheck` (4-bit safety qualifier lattice) + `SemOwnCheck` (linear/local/async ownership)
@@ -29,7 +29,7 @@ use compiler.semir.verify_pass
 use compiler.semir.verify_pentagon
 use compiler.semir.verify_tnum
 
-/// Pure-`al` unified `SemIR` checking, verification, incremental hashing, capability audit, and emission pipeline.
+/// `al` unified `SemIR` checking, verification, incremental hashing, capability audit, and emission pipeline.
 pub struct SemPipeline {
     /// Verifies a built-in UNSAT tautology through `SemLratChecker` (O(|P|) linear-time LRAT TCB self-check).
     pub static fun verifyLratSelfCheck() -> bool {

@@ -1,6 +1,6 @@
 /// Minimal interactive native Metal macOS Counter app in ~20 lines of pure declarative `al`!
 ///
-/// Automatically gets pure-`al` SF Pro Retina typography (OpenType GPOS kerning + R8 atlas),
+/// Automatically gets `al` SF Pro Retina typography (OpenType GPOS kerning + R8 atlas),
 /// tear-free `presentsWithTransaction` 120 Hz live resize, and `0.0%` idle CPU via `UIApp.run`.
 ///
 /// Build and run:

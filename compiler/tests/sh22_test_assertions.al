@@ -1,10 +1,10 @@
-/// Pure-`al` self-host verification of first-class `expect`/`require`, void test bodies,
+/// `al` self-host verification of first-class `expect`/`require`, void test bodies,
 /// float parameterized cases, and `pub fun main()` coexistence (Slice T3).
 proven mod compiler.tests.sh22_test_assertions
 
 pub fun main() -> i32 { 0 }
 
-suite "Pure-al Test Assertions & Parameterized Floats" {
+suite "al Test Assertions & Parameterized Floats" {
     test "void body with expect and require passes" {
         let a: i64 = 21
         let b: i64 = a * 2

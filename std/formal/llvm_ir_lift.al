@@ -1,4 +1,4 @@
-/// `al.std.formal.llvm_ir_lift` — Pure-`al` LLVM IR SSA Basic-Block Lifter & Alive2-Style
+/// `al.std.formal.llvm_ir_lift` — `al` LLVM IR SSA Basic-Block Lifter & Alive2-Style
 /// RUP-Certified Middle-End Translation Validator (`proven`, `C2` of `beating-compcert-certified-compilation.md`).
 ///
 /// Parses real LLVM IR basic-block instruction streams (`add`, `sub`, `mul`, `udiv`, `urem`,
@@ -22,7 +22,7 @@ proven mod al.std.formal.llvm_ir_lift
 use al.std.formal.llvm_tv
 use al.std.formal.smt_buf
 
-/// Pure-`al` LLVM IR SSA parser & `QF_BV` SMT-LIB2 translation validator (`proven`).
+/// `al` LLVM IR SSA parser & `QF_BV` SMT-LIB2 translation validator (`proven`).
 pub struct LlvmIrLift: Sendable {
     /// Returns `true` if `b` is horizontal whitespace (`' '` or `'\t'`).
     private static fun isWS(_ b: u8) -> bool
@@ -397,7 +397,7 @@ pub struct LlvmIrLift: Sendable {
     }
 }
 
-suite "al.std.formal.llvm_ir_lift — Pure-al Real LLVM IR Lifting & RUP Translation Validation (C2)" {
+suite "al.std.formal.llvm_ir_lift — al Real LLVM IR Lifting & RUP Translation Validation (C2)" {
     test "lifts real pre-opt vs post-opt LLVM IR bodies (W8 Barrett, W15 Pow2, W13 E-Graph) & refutes broken opt" {
         var model = Span<u64>(stack: 8)
         var stats = Span<u32>(stack: 4)

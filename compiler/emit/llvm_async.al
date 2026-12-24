@@ -18,7 +18,7 @@ use compiler.emit.llvm_obj
 use compiler.emit.llvm_raii
 use compiler.parser.cursor
 
-/// Pure-`al` structured concurrency (`async let` / `await`) capture & thunk outliner.
+/// `al` structured concurrency (`async let` / `await`) capture & thunk outliner.
 pub struct LlvmAsync {
     /// Synthetic `ownerToken` marking an outlined `@__al_async_<id>` worker function reference.
     pub static fun asyncFnOwnerTag() -> u32 { 0xFFFF_FFDD }

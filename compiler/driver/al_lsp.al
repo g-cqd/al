@@ -1,4 +1,4 @@
-/// Pure-`al` LSP 3.17 JSON-RPC Stdio Server (`al lsp 1.3`).
+/// `al` LSP 3.17 JSON-RPC Stdio Server (`al lsp 1.3`).
 ///
 /// Implements the stdio framing loop, document synchronization (`didOpen`/`didChange`),
 /// live syntax and `al-style` diagnostics, `documentSymbol`, `hover`, `definition`, and
@@ -110,7 +110,7 @@ pub struct DriverLsp {
         DriverLspUtil.putU32(ln, &out, &pos)
         DriverLspUtil.putBytes(",\"character\":1}},\"severity\":", &out, &pos)
         DriverLspUtil.putU32(sev, &out, &pos)
-        DriverLspUtil.putBytes(",\"source\":\"al-pure-lsp\",\"message\":\"", &out, &pos)
+        DriverLspUtil.putBytes(",\"source\":\"al lsp\",\"message\":\"", &out, &pos)
         DriverLspUtil.putBytes(msg, &out, &pos)
         if code != 0 {
             DriverLspUtil.putU32(code, &out, &pos)
@@ -231,7 +231,7 @@ pub struct DriverLsp {
         let ch: u32 = DriverLspUtil.extractJsonU32(req, len: reqLen, "\"character\"", klen: 11)
         var wSpan = Span<usize>(stack: 2)
         if !DriverLspUtil.findWordAtPos(doc, docLen: docLen, targetLine: line, targetChar: ch, &wSpan) {
-            DriverLspUtil.sendIdReply(id: id, "{\"contents\":{\"kind\":\"markdown\",\"value\":\"**al-pure-lsp**: verified pure-al module\"}}")
+            DriverLspUtil.sendIdReply(id: id, "{\"contents\":{\"kind\":\"markdown\",\"value\":\"**al lsp**: verified al module\"}}")
             return
         }
         var cur: usize = 0
@@ -258,7 +258,7 @@ pub struct DriverLsp {
         if DriverLspExt.lookupImportedSymbol(id: id, isHover: true, doc, docLen: docLen, wLo: wSpan[0], wHi: wSpan[1]) {
             return
         }
-        DriverLspUtil.sendIdReply(id: id, "{\"contents\":{\"kind\":\"markdown\",\"value\":\"**al-pure-lsp**: verified pure-al module\"}}")
+        DriverLspUtil.sendIdReply(id: id, "{\"contents\":{\"kind\":\"markdown\",\"value\":\"**al lsp**: verified al module\"}}")
     }
 
     private static fun handleDefinition(
@@ -349,7 +349,7 @@ pub struct DriverLsp {
     ) -> bool {
         let id: u32 = DriverLspUtil.extractJsonU32(body, len: len, "\"id\"", klen: 4)
         if DriverLspUtil.findSubstr(body, len: len, "\"initialize\"", plen: 12) != 0xFFFF_FFFF {
-            DriverLspUtil.sendIdReply(id: id, "{\"capabilities\":{\"textDocumentSync\":1,\"hoverProvider\":true,\"definitionProvider\":true,\"completionProvider\":{\"triggerCharacters\":[\".\",\":\"]},\"renameProvider\":true,\"codeLensProvider\":{\"resolveProvider\":false},\"documentFormattingProvider\":true,\"documentSymbolProvider\":true},\"serverInfo\":{\"name\":\"al-pure-lsp\",\"version\":\"1.3\"}}")
+            DriverLspUtil.sendIdReply(id: id, "{\"capabilities\":{\"textDocumentSync\":1,\"hoverProvider\":true,\"definitionProvider\":true,\"completionProvider\":{\"triggerCharacters\":[\".\",\":\"]},\"renameProvider\":true,\"codeLensProvider\":{\"resolveProvider\":false},\"documentFormattingProvider\":true,\"documentSymbolProvider\":true},\"serverInfo\":{\"name\":\"al lsp\",\"version\":\"1.3\"}}")
             return true
         }
         if DriverLspUtil.findSubstr(body, len: len, "\"shutdown\"", plen: 10) != 0xFFFF_FFFF {
@@ -369,7 +369,7 @@ pub struct DriverLsp {
         true
     }
 
-    /// Runs the pure-`al` LSP 3.17 JSON-RPC stdio server loop.
+    /// Runs the `al` LSP 3.17 JSON-RPC stdio server loop.
     pub static fun run() -> i32 {
         var body = Span<u8>(heap: 262_144)
         var docBuf = Span<u8>(heap: 65_536)

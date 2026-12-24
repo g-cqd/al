@@ -1,4 +1,4 @@
-/// Pure-`al` Synthetic Runtime & Builtin Symbol Name Tables (`proven`).
+/// `al` Synthetic Runtime & Builtin Symbol Name Tables (`proven`).
 ///
 /// Maps synthetic token tags emitted by the LLVM binary-IR lowerer (`0xFFFF_FF10..0xFFFF_FFEE`)
 /// to their canonical C/LLVM runtime symbol names (`Simd*`, `HeapBuf*`, `UnsafeRawBuffer*`,

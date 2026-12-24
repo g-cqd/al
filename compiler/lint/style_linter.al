@@ -7,7 +7,7 @@ use compiler.lint.format_helpers
 use compiler.lint.format_helpers_emit
 use compiler.lint.style_directives
 
-/// Pure-`al` unified style & static linter (`AlStyleLinter`), driven by shared `cfg[0..16)`.
+/// `al` unified style & static linter (`AlStyleLinter`), driven by shared `cfg[0..16)`.
 /// Codes: `1=line_length 2=file_length 3=fn_len 4=type_len 5=cc 6=nest 7=trail_ws 8=newline 9=blanks 10=semi 11=void 12=imports 13=indent 14=comma 15=todo 16=reason`.
 pub struct AlStyleLinter {
     /// Fills `cfg[0..16)` with official `al` defaults (4sp/120col, 500/60/250/CC12, flexible braces, no `;`/`,`).
@@ -419,7 +419,7 @@ pub struct AlStyleLinter {
     }
 }
 
-/// Top-level C-ABI bootstrap entry point for unified pure-`al` style & static linting.
+/// Top-level C-ABI bootstrap entry point for unified `al` style & static linting.
 pub fun al_style_lint_source(_ src: Span<u8>, _ cfg: Span<u32>, diagLines: inout Span<u32>, diagCodes: inout Span<u32>) -> usize
 spec {
     effects no_alloc, no_recursion

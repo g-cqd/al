@@ -1,4 +1,4 @@
-/// `al.std.compiler.tpde_x86_64` — Pure-`al` single-pass x86-64 System V TPDE machine-code
+/// `al.std.compiler.tpde_x86_64` — `al` single-pass x86-64 System V TPDE machine-code
 /// encoder (`proven`, `no_alloc`, `no_recursion`), pairing with `tpde_arm64.al` to provide
 /// fast single-pass codegen on Linux/macOS x86-64 (`AL-SEC-28` checked `ADD`/`SUB` + `JO +2; UD2`
 /// overflow traps, `SAR`/`SHR` width-exact shifts, forward `JMP rel32` patching, `RET`, and
@@ -11,7 +11,7 @@
 /// ```
 proven mod al.std.compiler.tpde_x86_64
 
-/// Pure-`al` single-pass x86-64 System V instruction encoder (`proven`, `no_alloc`, `no_recursion`).
+/// `al` single-pass x86-64 System V instruction encoder (`proven`, `no_alloc`, `no_recursion`).
 pub struct TpdeX86_64: Sendable {
     /// System V AMD64 caller-saved integer register mask (`rax=0, rcx=1, rdx=2, rsi=6, rdi=7, r8..r11=8..11`).
     pub static let sysvCallerSavedMask: u32 = 0x0FC7

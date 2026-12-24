@@ -229,7 +229,7 @@ pub struct FontBookViews {
         y = FontBookViews.drawSpecimenRow(dl, atlas, label: "22 pt Uppercase & Punctuation", sample: "PACK MY BOX WITH FIVE DOZEN LIQUOR JUGS — &?!@#", x: x0, y: y, size: 22.0, ascR: ascR, descR: descR, maxW: maxW, scale: scale)
         y = FontBookViews.drawSpecimenRow(dl, atlas, label: "18 pt OpenType GPOS Kerning Pairs", sample: "AVATAR  To  Tr  Wa  We  Yo  Wave  Typography", x: x0, y: y, size: 18.0, ascR: ascR, descR: descR, maxW: maxW, scale: scale)
         y = FontBookViews.drawSpecimenRow(dl, atlas, label: "16 pt Unicode Accents & Math", sample: "café résumé naïve über  •  ± × ÷ ≠ ≤ ≥ → ←  •  € £ ¥ § ©", x: x0, y: y, size: 16.0, ascR: ascR, descR: descR, maxW: maxW, scale: scale)
-        y = FontBookViews.drawSpecimenRow(dl, atlas, label: "13 pt Body Copy", sample: "Pure-al CoreFont zero-copy mmap SFNT + OpenType GPOS kerning + analytical R8 scanline rasterizer.", x: x0, y: y, size: 13.0, ascR: ascR, descR: descR, maxW: maxW, scale: scale)
+        y = FontBookViews.drawSpecimenRow(dl, atlas, label: "13 pt Body Copy", sample: "al CoreFont zero-copy mmap SFNT + OpenType GPOS kerning + analytical R8 scanline rasterizer.", x: x0, y: y, size: 13.0, ascR: ascR, descR: descR, maxW: maxW, scale: scale)
         let card = Rect(x: x0, y: y, width: FloatMath.min(maxW, 560.0), height: 74.0)
         let _card: bool = dl.squircle(card, color: FontBookViews.rgba(26, 27, 34, 255), radius: 12.0)
         let _cbrd: bool = dl.border(card, color: FontBookViews.rgba(48, 50, 62, 255), radius: 12.0, width: 1.0)

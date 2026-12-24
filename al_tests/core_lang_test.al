@@ -1,6 +1,6 @@
-/// Pure-`al` core language soundness regression suite (`al_tests/core_lang_test.al`).
+/// `al` core language soundness regression suite (`al_tests/core_lang_test.al`).
 ///
-/// Exercises pure-`al` semantics directly under `al_pure test --auto` (zero Swift, zero C):
+/// Exercises `al` semantics directly under `al_pure test --auto` (zero Swift, zero C):
 /// arithmetic wrapping/signed shifts, fixed stack spans, mutating value methods, slices,
 /// early return, switch dispatch, and bitwise ops.
 safe mod al.tests.core_lang
@@ -43,7 +43,7 @@ pub struct CoreLangChecks: Sendable {
     }
 }
 
-suite "al_tests.core_lang — Pure-al Core Language & Ownership Soundness" {
+suite "al_tests.core_lang — al Core Language & Ownership Soundness" {
     test "mutating struct methods, signed arithmetic shift, slices, and switch dispatch" {
         var c = Counter(value: 10)
         c.add(5)

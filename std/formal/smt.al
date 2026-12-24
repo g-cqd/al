@@ -1,6 +1,6 @@
-/// Formally verified pure-`al` `QF_BV` Bit-Vector Bit-Blaster & Certified SAT/SMT Engine (`al.std.formal.smt`).
+/// Formally verified `al` `QF_BV` Bit-Vector Bit-Blaster & Certified SAT/SMT Engine (`al.std.formal.smt`).
 ///
-/// Provides zero-allocation, deterministic bit-precise `QF_BV` reasoning written in pure `al`:
+/// Provides zero-allocation, deterministic bit-precise `QF_BV` reasoning written in `al`:
 /// - Tseitin CNF gate encoders (`and`, `or`, `xor`, `not`, `eq`, `add` ripple-carry, `ult`/`ule` comparators)
 /// - Word-level constant folding & interval pre-solver
 /// - Direct integration with `al.std.formal.sat.SatSolver` (`proven`) for SAT/UNSAT verdicts and
@@ -16,7 +16,7 @@ proven mod al.std.formal.smt
 
 use al.std.formal.sat
 
-/// Pure-`al` QF_BV bit-blaster that lowers bit-vector operations into packed 0-terminated CNF clauses
+/// `al` QF_BV bit-blaster that lowers bit-vector operations into packed 0-terminated CNF clauses
 /// solvable by `SatSolver.solve` with zero dynamic heap allocation.
 pub struct QfBvBlaster {
     /// Allocates `width` contiguous SAT variable IDs starting at `state[0]`, advancing `state[0] += width`.
@@ -251,7 +251,7 @@ pub struct QfBvBlaster {
     }
 }
 
-suite "std.formal.smt — Pure-al QF_BV Bit-Blaster & Counterexample Model Extraction" {
+suite "std.formal.smt — al QF_BV Bit-Blaster & Counterexample Model Extraction" {
     test "proves 4-bit commutativity x + y == y + x UNSAT on negation" {
         var cnf = Span<u32>(stack: 2048)
         var st: Span<u32> = [1, 0]

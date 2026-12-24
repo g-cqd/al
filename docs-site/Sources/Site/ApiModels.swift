@@ -197,7 +197,7 @@ struct ApiModule: Sendable, Decodable {
             case "collections":
                 "Cache-friendly Array, Swiss-table Dictionary, Deque, BTreeMap, BitSet256, and MinHeap."
             case "compiler":
-                "Pure-al E-graph optimizer, WASM/Metal AIR/TPDE emitters, and proof-carrying optimization passes."
+                "al E-graph optimizer, WASM/Metal AIR/TPDE emitters, and proof-carrying optimization passes."
             case "concurrency": "Structured TaskGroup concurrency, actors, atomics, mutexes, and channels."
             case "core":
                 "Core protocols, numeric lattice, RegionSlab/BumpArena, spans, checked arithmetic, and errors."
@@ -208,7 +208,7 @@ struct ApiModule: Sendable, Decodable {
                 "CDCL SAT, 10 GiB streaming LRAT+RAT, RUP, MLTT kernel, QF_ABV SMT, TLA+ liveness, and ARM64/LLVM translation validation."
             case "graphics":
                 "TrueType/variable font rasterization, OKLab color science, Metal/CPU surfaces, and vector outlines."
-            case "http": "Pure-al HTTP/1.1, HTTP/2, HTTP/3, HPACK/QPACK, SSE, and server routing."
+            case "http": "al HTTP/1.1, HTTP/2, HTTP/3, HPACK/QPACK, SSE, and server routing."
             case "intrinsics": "Compiler-backed SIMD, atomic, memory, and target capability intrinsics."
             case "io": "Buffered streams, file descriptors, atomic files, and mmap views."
             case "math": "Sanitized floating-point math, geometry, wide integers, decimals, and SIMD math."

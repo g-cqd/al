@@ -1,4 +1,4 @@
-# Dependabot configuration for `al` (pure-`al` compiler & stdlib; Esperluette Swift docs-site only).
+# Dependabot configuration for `al` (`al` compiler & stdlib; Esperluette Swift docs-site only).
 # github-actions: actions pinned by commit SHA with version comments.
 # swift: scoped strictly to `/docs-site` (Esperluette documentation site).
 version: 2

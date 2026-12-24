@@ -1,9 +1,9 @@
 # `zed-al` — First-Class `al` Language Extension for Zed
 
-Native Zed extension for the pure-`al` programming language:
+Native Zed extension for the `al` programming language:
 
 - **Tree-sitter Grammar (`grammars/tree-sitter-al`):** Full syntax highlighting for `draft`/`safe`/`proven`/`sealed` modules, structs, linear structs, enums, protocols, actors, `spec { requires/ensures/effects/invariant }`, typed `*T` pointers, `"\(expr)"` string interpolation, raw `#"..."#` / `##"..."##` & multiline `"""..."""` strings, char literals, `@Macro` / `#comptime`, and `suite`/`test` blocks.
-- **Native Pure-`al` Language Server (`al lsp`):** Live syntax/parse errors + `al lint` diagnostics, `documentSymbol` outline, `///` doc-aware hover, Cmd+Click `definition`, and `AlFormatter` format-on-save (`textDocument/formatting`).
+- **Native `al` Language Server (`al lsp`):** Live syntax/parse errors + `al lint` diagnostics, `documentSymbol` outline, `///` doc-aware hover, Cmd+Click `definition`, and `AlFormatter` format-on-save (`textDocument/formatting`).
 - **Zed Outline, Runnables & Tasks:** One-click run/test gutters on `fun main`, `suite "..."`, and `test "..."`, plus `al test`, `al run`, `al verify`, and `al lint` tasks.
 
 ## Build & Install Locally

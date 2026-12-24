@@ -50,7 +50,7 @@ pub struct GgufTensorEntry: Sendable {
     pub let byteCount: u64
 }
 
-/// Pure-`al` GGUF v2/v3 binary cursor & tensor lookup reader over `MappedWeightFile`.
+/// `al` GGUF v2/v3 binary cursor & tensor lookup reader over `MappedWeightFile`.
 pub struct GgufLoader: Sendable {
     private static fun readU32(_ buf: Span<u8>, at off: usize) -> u32 {
         (buf[off] as u32)

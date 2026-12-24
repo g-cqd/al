@@ -1,4 +1,4 @@
-/// Pure-`al` `deadwood` engine: leveled CSR reachability & dead-cluster root grouping (`proven`).
+/// `al` `deadwood` engine: leveled CSR reachability & dead-cluster root grouping (`proven`).
 ///
 /// Operates directly on flat CSR declaration/reference graphs (`row_ptr`, `col_idx`), powering
 /// both `al deadcode` (via `CAlBootstrap`) and self-hosted `al3`:

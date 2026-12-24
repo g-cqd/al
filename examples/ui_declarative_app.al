@@ -1,6 +1,6 @@
 /// Rich SwiftUI-grade declarative native macOS app built with ZERO imperative window/event/GPU code.
 ///
-/// Automatically powered by `UIApp.run` (pure-`al` SF Pro Retina + OpenType GPOS kerning +
+/// Automatically powered by `UIApp.run` (`al` SF Pro Retina + OpenType GPOS kerning +
 /// tear-free `presentsWithTransaction` 120 Hz live resize + `0.0%` idle CPU), live Dark/Light
 /// `UITheme` toggling, `TabButton`, `Section`, `Toggle`, `StepperRow`, `SliderBar`, `ProgressBar`,
 /// `StatCard`, `Badge`, `Divider`, and deterministic `Sheet`.
@@ -90,7 +90,7 @@ spec { effects io.window } {
                 .gradientBackground(top: theme.canvasTop, bottom: theme.canvasBottom)
 
             Sheet(isPresented: showAbout, title: "al.std.ui", theme: theme, onDismiss: { showAbout = false }) {
-                Text("100% pure-al declarative GPU UI").font(size: 14.0).foregroundColor(theme.secondaryText)
+                Text("100% al declarative GPU UI").font(size: 14.0).foregroundColor(theme.secondaryText)
                 Text("SF Pro Retina + 0% idle CPU").font(size: 14.0).foregroundColor(theme.secondaryText)
                 ProgressBar(1.0, tint: theme.success, track: theme.track, height: 8.0)
             }

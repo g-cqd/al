@@ -1,4 +1,4 @@
-/// Semantic umbrella module for `al.std.tools` — pure-`al` ecosystem tooling libraries (`audit`,
+/// Semantic umbrella module for `al.std.tools` — `al` ecosystem tooling libraries (`audit`,
 /// `bindgen`, `bindgen_emit`, `dev_watch`, `doc`, `harness`, `lsp`, `mutate`, `pkg`,
 /// `pkg_manifest`, `pkg_lock`, `pkg_sbom`, and `search`).
 proven mod al.std.tools

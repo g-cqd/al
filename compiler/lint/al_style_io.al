@@ -1,4 +1,4 @@
-/// `al-style` IO & Diagnostic Printer (100% pure `al`).
+/// `al-style` IO & Diagnostic Printer (100% `al`).
 ///
 /// Subcommands:
 /// - `al-style check [--strict] [--config <path>] <file.al>...`   — lint + verify canonical formatting (CI gate)
@@ -6,7 +6,7 @@
 /// - `al-style lint [--strict] [--config <path>] <file.al>...`    — run unified style & complexity lint rules
 /// - `al-style fix [--config <path>] <file.al>...` — format in-place, then report remaining lint issues
 ///
-/// 100% pure `al`: zero Swift, zero C glue, zero external dependencies — backed by the FormalSAT-proven
+/// 100% `al`: zero Swift, zero C glue, zero external dependencies — backed by the FormalSAT-proven
 /// `AlFormatter`, `AlStyleLinter`, and `AlStyleConfig` engines in `bootstrap/lint/`.
 mod al.compiler.lint.al_style_io
 
@@ -23,7 +23,7 @@ native fun rename(_ from: Str, _ to: Str) -> i32
 native fun unlink(_ path: Str) -> i32
 native fun getpid() -> i32
 
-/// Pure-`al` CLI runner for `al-style` (unified formatter + linter).
+/// `al` CLI runner for `al-style` (unified formatter + linter).
 pub struct AlStyleIO {
     pub static fun strLen(_ s: Str) -> usize {
         var n: usize = 0

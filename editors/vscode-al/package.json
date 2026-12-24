@@ -93,7 +93,7 @@
           "type": "string",
           "scope": "machine-overridable",
           "default": "al",
-          "description": "Path to the pure-al compiler binary (defaults to `~/.local/bin/al`, `<workspace>/build/al` in trusted workspaces, or `al` on `PATH`)."
+          "description": "Path to the al compiler binary (defaults to `~/.local/bin/al`, `<workspace>/build/al` in trusted workspaces, or `al` on `PATH`)."
         },
         "al.verifyOnSave": {
           "type": "boolean",

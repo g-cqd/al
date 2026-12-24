@@ -1,4 +1,4 @@
-/// Pure-`al` system TrueType font discovery (`al.std.graphics.font.font_discovery`) —
+/// `al` system TrueType font discovery (`al.std.graphics.font.font_discovery`) —
 /// primary type `SystemFontIndex` (POSIX `opendir`/`readdir`/`openat` catalog grouped by Typeface family).
 ///
 /// ```al

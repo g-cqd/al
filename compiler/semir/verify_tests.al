@@ -1,4 +1,4 @@
-/// Formally verified pure-`al` test suite for `SH-4` 4-tier `SemIR` verifier (`proven`).
+/// Formally verified `al` test suite for `SH-4` 4-tier `SemIR` verifier (`proven`).
 proven mod compiler.semir.verify_tests
 
 use compiler.semir.inst

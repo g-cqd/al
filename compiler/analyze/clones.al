@@ -1,4 +1,4 @@
-/// Pure-`al` `dolly` clone-detection engine tuned to `al`'s 8-byte packed tokens (`proven`).
+/// `al` `dolly` clone-detection engine tuned to `al`'s 8-byte packed tokens (`proven`).
 ///
 /// Operates directly on `al`'s `Lexer` `u64` token stream `[kind:8 | flags:4 | len:20 | off:32]`:
 /// - `normalize_tokens`: Type-1 exact (FNV-1a of kind+bytes) & Type-2 near/structural (`$ID`/`$NUM`/`$STR`
@@ -7,7 +7,7 @@
 ///   + `RepetitionRatio` lookup-table noise filter + non-overlapping maximal clone pair extraction.
 proven mod al.compiler.analyze.clones
 
-/// Pure-`al` Suffix Array + Kasai LCP + `RepetitionRatio` clone detector (`proven`, `no_alloc`, `no_recursion`).
+/// `al` Suffix Array + Kasai LCP + `RepetitionRatio` clone detector (`proven`, `no_alloc`, `no_recursion`).
 pub struct CloneKernel {
     pub static fun sentinelBase() -> u32 spec { ensures result == 0x7FFF_0000 } { 0x7FFF_0000 }
     pub static fun normalizedIdentifier() -> u32 spec { ensures result == 0x7000_0001 } {

@@ -1,5 +1,5 @@
 /// Zero-overhead runtime allocation telemetry hooks (`@__al_bench_alloc_stat`) emitted into every
-/// pure-`al` binary so `std/bench/alloc_tracker.al` captures exact `allocs`, `frees`, `smallAllocs`
+/// `al` binary so `std/bench/alloc_tracker.al` captures exact `allocs`, `frees`, `smallAllocs`
 /// (`<= 16 KiB`), and `bytesAllocated` with ~1 ns overhead and zero external `jemalloc` dependency.
 mod compiler.driver.al_capi_rt_bench
 

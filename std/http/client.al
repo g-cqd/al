@@ -1,4 +1,4 @@
-/// Pure-`al` HTTP/0.9 & HTTP/1.1 client (`proven`) with live loopback integration tests.
+/// `al` HTTP/0.9 & HTTP/1.1 client (`proven`) with live loopback integration tests.
 ///
 /// ```al
 /// let resp = ClientResponse(status: HTTPError.ok, httpStatus: 200, bodyOffset: 38, bodyLength: 13)
@@ -26,7 +26,7 @@ pub struct ClientResponse: Sendable {
     pub let bodyLength: usize
 }
 
-/// Pure-`al` sans-I/O + live-socket HTTP/0.9 & HTTP/1.1 client (`proven`, zero heap).
+/// `al` sans-I/O + live-socket HTTP/0.9 & HTTP/1.1 client (`proven`, zero heap).
 pub struct HTTPClient: Sendable {
     /// Performs a live TCP HTTP/0.9 Simple-Request (`GET <path>\r\n`) to `127.0.0.1:port`,
     /// reading raw response bytes into `rx_buf` until EOF.

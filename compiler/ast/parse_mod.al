@@ -1,4 +1,4 @@
-/// Pure-`al` declaration & module AST builder (SH1/SH6/SH9).
+/// `al` declaration & module AST builder (SH1/SH6/SH9).
 ///
 /// Parses complete `.al` modules (`mod`, `use`, `struct`, `enum`, `pub`/`private`/`native` `fun`,
 /// `throws(E)`, `spec { ... }`, `suite`/`test`) into the flat SoA `AstArena`.
@@ -293,7 +293,7 @@ pub struct AstModParser {
     }
 }
 
-/// Exported pure-`al` C-ABI AST parser entry point (SH1/SH9).
+/// Exported `al` C-ABI AST parser entry point (SH1/SH9).
 pub fun al_parse_module_ast(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
     AstModParser.parseModule(src, tokens, &ast, &extra, &st)
 }

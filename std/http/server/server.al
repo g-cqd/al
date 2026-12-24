@@ -1,4 +1,4 @@
-/// Pure-`al` zero-copy HTTP/0.9, 1.0 & 1.1 parity connection processor & pipelining engine (`proven`).
+/// `al` zero-copy HTTP/0.9, 1.0 & 1.1 parity connection processor & pipelining engine (`proven`).
 ///
 /// ```al
 /// let req: Span<u8> = "GET /plaintext HTTP/1.1\r\nHost: a\r\n\r\n"

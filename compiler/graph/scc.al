@@ -1,7 +1,7 @@
 /// Formally verified CSR Kahn topological sort, iterative Tarjan SCC & DAG cycle detector (`proven`, zero heap alloc).
 proven mod al.compiler.graph.scc
 
-/// Self-hosted directed-graph topological sort & cycle detector in pure `al`.
+/// Self-hosted directed-graph topological sort & cycle detector in `al`.
 ///
 /// Operates on compact CSR (Compressed Sparse Row) graphs (`row_ptr[0..n]`, `col_idx[0..m]`)
 /// with zero dynamic heap allocation (`effects no_alloc, no_recursion`), computing reverse
@@ -348,7 +348,7 @@ pub struct SelfHostGraph {
     }
 }
 
-/// Top-level C-ABI bootstrap entry point for pure-`al` iterative Tarjan SCC (`bootstrap/graph/scc.al`).
+/// Top-level C-ABI bootstrap entry point for `al` iterative Tarjan SCC (`bootstrap/graph/scc.al`).
 pub fun al_graph_tarjan_scc(
     nodeCount2: usize,
     _ rowPointer: Span<u32>,

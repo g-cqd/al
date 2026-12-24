@@ -1,4 +1,4 @@
-/// Pure-`al` Self-Hosted Type Representation `invariant { ... }` Predicate Checker (AX-2).
+/// `al` Self-Hosted Type Representation `invariant { ... }` Predicate Checker (AX-2).
 proven mod compiler.verify.invariant_pred
 
 use compiler.ast.arena

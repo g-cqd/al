@@ -23,7 +23,7 @@ pub struct PrefixMatchResult: Sendable {
     pub let lastNode: u32
 }
 
-/// Pure-`al` flat-arena Radix-Tree KV Prefix Cache (`proven`, zero heap allocations per query/insert).
+/// `al` flat-arena Radix-Tree KV Prefix Cache (`proven`, zero heap allocations per query/insert).
 ///
 /// Arena arrays (caller-provided `Span`s of capacity `maxNodes`):
 /// - `nodeTok`: token ID stored on node `n` (`node 0` is virtual root).

@@ -1,4 +1,4 @@
-/// Pure-`al` Stage-1 Self-Hosting Compiler Driver (`al1`, SH4).
+/// `al` Stage-1 Self-Hosting Compiler Driver (`al1`, SH4).
 ///
 /// Single-parse per file: lexes & parses each `.al` module ONCE into the flat SoA `AstArena`,
 /// indexes its symbols into `SemaTable`, and emits both forward prototypes and C11 definitions.
@@ -29,7 +29,7 @@ use compiler.sema.symbols
 use compiler.verify.checker
 use compiler.verify.sat_rup
 
-/// Stage-1 pure-`al` single-parse compiler driver (`al1`).
+/// Stage-1 `al` single-parse compiler driver (`al1`).
 pub struct Al1Driver {
     /// Lexes & parses `src` into disjoint `(toks, ast, extra)` slices WITHOUT touching `syms` (100% thread-safe for parallel Phase S3).
     pub static fun lexAndParseOnly(
@@ -126,7 +126,7 @@ pub struct Al1Driver {
     }
 }
 
-/// Exported pure-`al` C-ABI Stage-1 parse+index entrypoint (`al1` -> `al2` -> `al3`).
+/// Exported `al` C-ABI Stage-1 parse+index entrypoint (`al1` -> `al2` -> `al3`).
 pub fun al1_parse_and_index(
     _ src: Span<u8>,
     fileIdentifier: u32,
@@ -143,7 +143,7 @@ pub fun al1_parse_and_index(
     )
 }
 
-/// Exported pure-`al` C-ABI Stage-1 dual-buffer C11 emit entrypoint (`al1` -> `al2` -> `al3`).
+/// Exported `al` C-ABI Stage-1 dual-buffer C11 emit entrypoint (`al1` -> `al2` -> `al3`).
 pub fun al1_emit_both(
     _ src: Span<u8>,
     _ toks: Span<u64>,
@@ -160,7 +160,7 @@ pub fun al1_emit_both(
     )
 }
 
-/// Exported pure-`al` C-ABI Stage-2 strongly-typed LLVM IR emit entrypoint (SH12).
+/// Exported `al` C-ABI Stage-2 strongly-typed LLVM IR emit entrypoint (SH12).
 pub fun al1_emit_llvm(
     _ src: Span<u8>,
     _ toks: Span<u64>,
@@ -175,7 +175,7 @@ pub fun al1_emit_llvm(
     LlvmAstLower.emitModule(src, toks, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, &out, &cur)
 }
 
-/// Exported pure-`al` C-ABI zero-text binary typed-IR packer entrypoint (SH16).
+/// Exported `al` C-ABI zero-text binary typed-IR packer entrypoint (SH16).
 pub fun al1_emit_llvm_bin(
     _ src: Span<u8>,
     _ toks: Span<u64>,
@@ -190,7 +190,7 @@ pub fun al1_emit_llvm_bin(
     LlvmBinEmit.emitModuleBinary(src, toks, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, &binaryOutput, &cur)
 }
 
-/// Exported pure-`al` C-ABI `use`-import extractor entrypoint (SH10).
+/// Exported `al` C-ABI `use`-import extractor entrypoint (SH10).
 pub fun al1_extract_imports(
     _ src: Span<u8>,
     toks: inout Span<u64>,
@@ -201,7 +201,7 @@ pub fun al1_extract_imports(
     ImportScanner.extractImports(src, &toks, &scratch, &out, &cur)
 }
 
-/// Exported pure-`al` C-ABI Kahn topological sort entrypoint (SH10).
+/// Exported `al` C-ABI Kahn topological sort entrypoint (SH10).
 pub fun al1_topo_sort(
     nodeCount2: usize,
     _ rowPointer: Span<u32>,
@@ -215,7 +215,7 @@ pub fun al1_topo_sort(
     )
 }
 
-/// Exported pure-`al` C-ABI semantic checker entrypoint (`al3 check`, SH18).
+/// Exported `al` C-ABI semantic checker entrypoint (`al3 check`, SH18).
 pub fun al1_check_module(
     _ src: Span<u8>,
     _ toks: Span<u64>,
@@ -229,7 +229,7 @@ pub fun al1_check_module(
     SelfHostCheck.checkModule(src, toks, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, &rep)
 }
 
-/// Exported pure-`al` C-ABI RUP-certified verifier entrypoint (`al3 verify`, SH18).
+/// Exported `al` C-ABI RUP-certified verifier entrypoint (`al3 verify`, SH18).
 pub fun al1_verify_module(
     _ src: Span<u8>,
     _ toks: Span<u64>,
@@ -243,7 +243,7 @@ pub fun al1_verify_module(
     SelfHostCheck.verifyModule2(src, toks, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, &rep)
 }
 
-test "Al1Driver lexes, parses, indexes, and RUP-verifies a valid pure-al module end-to-end" {
+test "Al1Driver lexes, parses, indexes, and RUP-verifies a valid al module end-to-end" {
     let src: Span<u8> = "proven mod demo\npub fun inc(_ x: u64) -> u64\nspec { effects no_alloc, no_recursion }\n{ x +% 1 }\n"
     var toks = Span<u64>(stack: 128)
     var scratch = Span<u8>(stack: 32)

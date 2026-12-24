@@ -1,4 +1,4 @@
-/// Small, auditable, pure-`al` **Predicative Martin-Löf Type Theory (MLTT) Proof Kernel** (`std/formal/kernel.al`).
+/// Small, auditable, `al` **Predicative Martin-Löf Type Theory (MLTT) Proof Kernel** (`std/formal/kernel.al`).
 ///
 /// Built on `al.std.formal.kernel_term` (`TermTag`, `MlttTerm`) and `al.std.formal.lrat` (`LratChecker`),
 /// enforcing strictly predicative universes (`Type_u : Type_{u+1}`), conversion (`defEq`), bidirectional

@@ -1,4 +1,4 @@
-/// Pure-`al` Open-World ML & FFI CLI Driver (`al bindgen` & `al audit --boundaries`).
+/// `al` Open-World ML & FFI CLI Driver (`al bindgen` & `al audit --boundaries`).
 ///
 /// Dispatches:
 /// - `al bindgen [--c-header | --python] <file.al> [-o out]`
@@ -10,14 +10,14 @@ use compiler.emit.bindgen_emit
 use compiler.verify.boundary_audit
 use compiler.verify.profile_prove
 
-/// Pure-`al` CLI orchestrator for `al bindgen` and `al audit --boundaries`.
+/// `al` CLI orchestrator for `al bindgen` and `al audit --boundaries`.
 pub struct DriverMlCli {
     private static fun writeBindgenOutput(t0: u64, isPy: bool, nFns: u32, _ outPath: Str, _ out: Span<u8>, len: usize) -> bool {
         if DriverFS.strLength(outPath) == 0 {
             return DriverFS.writeAll(1, out, byteCount: len)
         }
         let ok: bool = DriverFS.writeFile(outPath, out, byteCount: len)
-        DriverFS.printStr("al-pure-bindgen: ")
+        DriverFS.printStr("al bindgen: ")
         DriverFS.printU32(nFns)
         DriverFS.printStr(isPy ? " Python ctypes bindings -> " : " C11 declarations -> ")
         DriverFS.printStr(outPath)
@@ -110,7 +110,7 @@ pub struct DriverMlCli {
     private static fun printBoundaryText(t0: u64, _ stats: Span<u32>) {
         let totalNative: u32 = stats[6] +% stats[7] +% stats[8] +% stats[9] +% stats[10]
         let pct: u32 = stats[0] > 0 ? ((stats[1] *% 100) / stats[0]) : 0
-        DriverFS.printStr("al-pure-audit-boundaries: ")
+        DriverFS.printStr("al audit --boundaries: ")
         DriverFS.printU32(stats[1])
         DriverFS.printStr("/")
         DriverFS.printU32(stats[0])

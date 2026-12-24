@@ -1,4 +1,4 @@
-/// Pure-`al` RFC 9112 HTTP/1.0 & HTTP/1.1 client response head parser (`proven`, `no_alloc`, `no_recursion`).
+/// `al` RFC 9112 HTTP/1.0 & HTTP/1.1 client response head parser (`proven`, `no_alloc`, `no_recursion`).
 ///
 /// ```al
 /// var hdrs = Span<u64>(stack: 32)

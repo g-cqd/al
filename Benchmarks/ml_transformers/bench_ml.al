@@ -1,4 +1,4 @@
-/// Head-to-head ML & Hugging Face Transformer benchmark in pure `al` (`proven mod`).
+/// Head-to-head ML & Hugging Face Transformer benchmark in `al` (`proven mod`).
 ///
 /// Measures the exact 4 ML workloads against bespoke C (`clang -O3 -mcpu=native`) and
 /// Swift 6.4 (`swiftc -O`, Basalt pendant), printing elapsed nanoseconds and parity checksums.

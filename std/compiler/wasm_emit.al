@@ -1,4 +1,4 @@
-/// Pure-`al` WebAssembly MVP + SIMD128 binary emitter (`std/compiler/wasm_emit.al`).
+/// `al` WebAssembly MVP + SIMD128 binary emitter (`std/compiler/wasm_emit.al`).
 ///
 /// Emits canonical `.wasm` binary modules directly into caller-owned `Span<u8>` buffers with
 /// exact signed vs unsigned comparison and shift opcodes (`i64.lt_s`/`lt_u`, `i64.shr_s`/`shr_u`,
@@ -76,7 +76,7 @@ pub struct WasmOp: Sendable {
     pub static fun simdV128Xor() -> u32 { 0x51 }
 }
 
-/// Pure-`al` zero-allocation WebAssembly binary encoder.
+/// `al` zero-allocation WebAssembly binary encoder.
 pub struct WasmEmitter: Sendable {
     /// Appends one byte `b` to `out[pos[0]]`.
     pub static fun pushByte(_ b: u8, out: inout Span<u8>, pos: inout Span<usize>) -> bool {
@@ -236,7 +236,7 @@ pub struct WasmEmitter: Sendable {
     }
 }
 
-suite "std.compiler.wasm_emit — Pure-al WebAssembly MVP + SIMD128 Binary Emitter (HIGH-07)" {
+suite "std.compiler.wasm_emit — al WebAssembly MVP + SIMD128 Binary Emitter (HIGH-07)" {
     test "emits valid .wasm binary module with signed i64.shr_s vs unsigned i64.shr_u and SIMD128" {
         var body = Span<u8>(stack: 32)
         var bPos: Span<usize> = [0]

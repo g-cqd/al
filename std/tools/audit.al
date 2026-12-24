@@ -1,4 +1,4 @@
-/// Pure-`al` independent proof-bundle manifest & SHA-256 + LRAT/RUP verifier (`std/tools/audit.al`).
+/// `al` independent proof-bundle manifest & SHA-256 + LRAT/RUP verifier (`std/tools/audit.al`).
 ///
 /// Re-checks `al-audit` proof bundles without trusting the compiler: computes SHA-256 over the
 /// serialized proof payload via `al.std.crypto.sha256` and verifies LRAT certificates via `al.std.formal.lrat`.
@@ -14,7 +14,7 @@ proven mod al.std.tools.audit
 use al.std.crypto.sha256
 use al.std.formal.lrat
 
-/// Pure-`al` proof-bundle integrity & LRAT certificate auditor.
+/// `al` proof-bundle integrity & LRAT certificate auditor.
 pub struct AuditBundle: Sendable {
     /// Verifies that `SHA-256(payload)` equals `expectedDigest[0..32]` in constant time.
     pub static fun verifyPayloadDigest(_ payload: Span<u8>, _ expectedDigest: Span<u8>) -> bool {
@@ -63,7 +63,7 @@ pub struct AuditBundle: Sendable {
     }
 }
 
-suite "std.tools.audit — Pure-al Proof-Bundle SHA-256 & LRAT Verifier" {
+suite "std.tools.audit — al Proof-Bundle SHA-256 & LRAT Verifier" {
     test "accepts valid SHA-256 + LRAT proof bundle and rejects tampered digest" {
         let payload: Span<u8> = "al-proof-bundle-v1".utf8
         var digest = Span<u8>(stack: 32)

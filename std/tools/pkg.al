@@ -1,4 +1,4 @@
-/// Pure-`al` package resolver, SemVer comparator & diamond-safe capability attenuator (`std/tools/pkg.al`).
+/// `al` package resolver, SemVer comparator & diamond-safe capability attenuator (`std/tools/pkg.al`).
 ///
 /// Closes `AL-SEC-36` (diamond capability bypass): computes the greatest fixpoint of attenuated
 /// capabilities across a dependency DAG (`eff[v] = ⋂_{u -> v} (eff[u] & grant[u -> v])`) so a stricter

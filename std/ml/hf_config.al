@@ -67,7 +67,7 @@ pub struct HfSafetensorsEntry: Sendable {
     pub let byteCount: u64
 }
 
-/// Pure-`al` Hugging Face `config.json` & Safetensors header metadata parser.
+/// `al` Hugging Face `config.json` & Safetensors header metadata parser.
 pub struct HfConfigParser: Sendable {
     private static fun failConfig(_ code: u32) -> HfModelConfig
     spec { effects no_alloc, no_recursion } {

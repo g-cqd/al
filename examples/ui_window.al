@@ -4,7 +4,7 @@
 ///   `al run examples/ui_window.al`
 ///
 /// Features:
-/// - 100% pure-`al` AppKit `NSWindow` + `CAMetalLayer` + triple-buffered Metal SDF/Glyph pipeline
+/// - 100% `al` AppKit `NSWindow` + `CAMetalLayer` + triple-buffered Metal SDF/Glyph pipeline
 /// - Protocol-oriented `RoundedRectangle.fill` with `some ShapeStyle` (`ColorStyle` / `LinearGradientStyle`)
 /// - Analytical closed-form `Spring` animation + event-driven Mach runloop wait (0.0% idle CPU when settled)
 /// - Live interactive `- 1` / `+ 1` / `RESET` buttons + keyboard (`+`, `-`, `Esc`) + responsive resize
@@ -158,7 +158,7 @@ pub fun springTargetFor(counter: i64) -> f32 {
 
 pub fun main() -> i32
 spec { effects io.window } {
-    let window = NativeWindow.open(title: "al.std.ui - Pure-al Metal Window", width: 720.0, height: 460.0)
+    let window = NativeWindow.open(title: "al.std.ui - al Metal Window", width: 720.0, height: 460.0)
     let displayList = DisplayList(capacity: 512)
     defer {
         displayList.release()

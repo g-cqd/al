@@ -3,7 +3,7 @@ proven mod al.std.core.error
 
 use al.std.core.protocols
 
-/// Domain error enum demonstrating zero-cost typed `throws(MathError)` propagation in pure `al`.
+/// Domain error enum demonstrating zero-cost typed `throws(MathError)` propagation in `al`.
 pub enum MathError: Error, Sendable {
     case divisionByZero
     case outOfBounds(usize)
@@ -31,7 +31,7 @@ pub enum MathError: Error, Sendable {
     }
 }
 
-/// Pure-`al` throwing helpers demonstrating typed `throws(MathError)`, `try`, `do/catch`,
+/// `al` throwing helpers demonstrating typed `throws(MathError)`, `try`, `do/catch`,
 /// `defer`, and `defer(on_error)` with zero stack-unwinding overhead.
 pub struct CheckedMath: Sendable {
     /// Divides `a` by `b`, throwing [[MathError]] when `b == 0`.

@@ -1,4 +1,4 @@
-/// Pure-`al` proof-gated mutation oracle & vacuity-checked equivalence classifier (`std/tools/mutate.al`).
+/// `al` proof-gated mutation oracle & vacuity-checked equivalence classifier (`std/tools/mutate.al`).
 ///
 /// Closes `AL-SEC-41` and `AL-SEC-42`:
 /// - `AL-SEC-41`: Counts ONLY `.refuted` (concrete counterexample) as `killedByProof`; solver
@@ -71,7 +71,7 @@ pub struct MutVerdict: Sendable {
     } { 5 }
 }
 
-/// Pure-`al` sound proof-gated mutation testing oracle (`AL-SEC-41` / `AL-SEC-42`).
+/// `al` sound proof-gated mutation testing oracle (`AL-SEC-41` / `AL-SEC-42`).
 pub struct MutationOracle: Sendable {
     /// Classifies a single mutant given:
     /// - `smtStatus`: verifier result on the mutated function (`MutVerdict.smt*`)

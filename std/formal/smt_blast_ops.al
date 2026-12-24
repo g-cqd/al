@@ -1,4 +1,4 @@
-/// Pure-`al` SMT-LIB2 Boolean/bitvector blasters, Ackermannization & model extractor (`std/formal/smt_blast_ops.al`).
+/// `al` SMT-LIB2 Boolean/bitvector blasters, Ackermannization & model extractor (`std/formal/smt_blast_ops.al`).
 ///
 /// ```al
 /// let satVals: Span<u8> = [0, 1, 2, 1]

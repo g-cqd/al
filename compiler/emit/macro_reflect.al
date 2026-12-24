@@ -2,7 +2,7 @@
 ///
 /// Powers `Code.forFields(T, "...")` (or `Code.repeat(reflect.fields(T), "...")`) and
 /// `Code.forCases(E, "...")` (or `Code.repeat(reflect.cases(E), "...")`) inside `macro ... -> Code`,
-/// enabling pure-`al` user-written `@derive`-style code generation (`#field`, `#fieldType`, `#case`, `#i`).
+/// enabling `al` user-written `@derive`-style code generation (`#field`, `#fieldType`, `#case`, `#i`).
 proven mod compiler.emit.macro_reflect
 
 use compiler.emit.synth_core

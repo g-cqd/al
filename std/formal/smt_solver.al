@@ -1,4 +1,4 @@
-/// Pure-`al` `QF_ABV` + `EUF` SMT-LIB2 solver backed by `CdclEngine` & independent `RupChecker` certification.
+/// `al` `QF_ABV` + `EUF` SMT-LIB2 solver backed by `CdclEngine` & independent `RupChecker` certification.
 ///
 /// ```al
 /// let s: Span<u8> = b"(set-logic QF_BV)\n(declare-const x (_ BitVec 8))\n(assert (not (= x x)))\n(check-sat)\n"
@@ -15,7 +15,7 @@ use al.std.formal.smt_blast_dag
 use al.std.formal.smt_blast_ops
 use al.std.formal.smt_parser
 
-/// Pure-`al` `QF_ABV` + `EUF` SMT-LIB2 solver with optional RUP UNSAT certification and concrete model extraction.
+/// `al` `QF_ABV` + `EUF` SMT-LIB2 solver with optional RUP UNSAT certification and concrete model extraction.
 pub struct SmtSolver: Sendable {
     private static fun solveBlastedCnf(
         _ cnf: Span<u32>,
@@ -282,7 +282,7 @@ pub fun al_smt_check_certified(
     )
 }
 
-suite "std.formal.smt_solver — Pure-al QF_ABV + EUF + RUP-Certified SMT-LIB2 Solver" {
+suite "std.formal.smt_solver — al QF_ABV + EUF + RUP-Certified SMT-LIB2 Solver" {
     test "proves QF_BV arithmetic identity UNSAT with independent RUP certificate" {
         let script: Span<u8> = "(set-logic QF_BV)\n(declare-const x (_ BitVec 16))\n(declare-const y (_ BitVec 16))\n(assert (not (= (bvadd x y) (bvadd y x))))\n(check-sat)\n"
         var model = Span<u64>(stack: 8)

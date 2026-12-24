@@ -1,4 +1,4 @@
-/// Pure-`al` cross-subsystem formal & security regression suite (`al_tests/formal_and_security_test.al`).
+/// `al` cross-subsystem formal & security regression suite (`al_tests/formal_and_security_test.al`).
 ///
 /// End-to-end verification under `al_pure test --auto` (zero Swift, zero C) locking regressions for:
 /// `AL-SEC-05`, `AL-SEC-08`, `AL-SEC-23`, `AL-SEC-24`, `AL-SEC-28`, `AL-SEC-29`,
@@ -19,7 +19,7 @@ use al.std.tools.lsp
 use al.std.tools.mutate
 use al.std.tools.pkg
 
-suite "al_tests.formal_and_security — Pure-al End-to-End Security & Compiler Regression Suite" {
+suite "al_tests.formal_and_security — al End-to-End Security & Compiler Regression Suite" {
     test "AL-SEC-05/23/24/28/29: GPU race, macro hygiene, TPDE ASRV & Seam subtyping" {
         let gpuOk: bool = MetalGpuAnalyzer.affineCanCollide(stride1: 2, offset1: 0, stride2: 1, offset2: 0, groupSize: 64)
             && MetalGpuAnalyzer.checkBarrier(

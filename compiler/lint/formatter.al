@@ -6,7 +6,7 @@ use compiler.lint.format_helpers_emit
 use compiler.lint.format_semi
 use compiler.lint.style_directives
 
-/// Pure-`al` canonical source formatter (`AlFormatter`), unified with `AlStyleLinter` via shared `cfg: Span<u32>`.
+/// `al` canonical source formatter (`AlFormatter`), unified with `AlStyleLinter` via shared `cfg: Span<u32>`.
 pub struct AlFormatter {
     /// Finds the index of the next `\n` (`10`) in `src[from..src.count)`, or `src.count` if none.
     pub static fun findLineEnd(_ src: Span<u8>, from lo: usize) -> usize
@@ -287,7 +287,7 @@ pub struct AlFormatter {
     }
 }
 
-/// Top-level C-ABI bootstrap entry point for canonical pure-`al` source formatting.
+/// Top-level C-ABI bootstrap entry point for canonical `al` source formatting.
 pub fun al_format_source(_ src: Span<u8>, out: inout Span<u8>, _ cfg: Span<u32>) -> usize
 spec {
     effects no_alloc, no_recursion

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Packages a self-contained pure-al release archive into dist/al-<version>-<os>-<arch>.tar.gz
+# Packages a self-contained al release archive into dist/al-<version>-<os>-<arch>.tar.gz
 # (+ SHA-256 checksum) and smoke-tests extraction + `./bin/al verify --auto` in a clean temp dir.
 #
 # Usage:

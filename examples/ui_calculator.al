@@ -1,6 +1,6 @@
-/// Native macOS Metal-rendered Calculator written in 100% pure `al`:
+/// Native macOS Metal-rendered Calculator written in 100% `al`:
 /// - SwiftUI-ergonomic declarative UI DSL (`VStack`, `HStack`, `Text`, `TextBytes`, `Button`, `Spacer`).
-/// - Pure-`al` CoreFont / TrueType engine (`mmap` zero-copy `SFNS.ttf`, exact 1:1 Retina pixel R8
+/// - `al` CoreFont / TrueType engine (`mmap` zero-copy `SFNS.ttf`, exact 1:1 Retina pixel R8
 ///   dynamic glyph cache, OpenType `GPOS` kerning, perceptual gamma stem contrast, optical cap-height
 ///   button centering, and real math Unicode `±`, `÷`, `×`, `−`).
 /// - Instantaneous 120 Hz live window resize via AppKit `NSWindowDelegate` (`windowDidResize:`).

@@ -1,4 +1,4 @@
-/// Pure-`al` **Sparse Demand-Driven `2V`-Node Octagon Solver (`±x ± y <= c`) & Zero-Alloc Farkas Witness Checker**
+/// `al` **Sparse Demand-Driven `2V`-Node Octagon Solver (`±x ± y <= c`) & Zero-Alloc Farkas Witness Checker**
 /// (`std/formal/octagon.al`, `proven mod`, `effects no_alloc, no_recursion`).
 ///
 /// Extends [[DiffGraph]] (`x - y <= c`) to full two-variable Octagonal constraints (`±x ± y <= c`) using

@@ -35,7 +35,7 @@ struct ApiIndexPage: Page {
             id: "verification-ml",
             title: "Formal Verification, ML & Compiler",
             lead:
-                "10 GiB streaming LRAT+RAT, SMT/MLTT/TLA+ checkers, verified Transformer/GGML/MLX inference, and pure-al optimization & backend passes.",
+                "10 GiB streaming LRAT+RAT, SMT/MLTT/TLA+ checkers, verified Transformer/GGML/MLX inference, and al optimization & backend passes.",
             keys: ["formal", "ml", "compiler"]
         ),
         DomainBand(

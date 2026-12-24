@@ -1,4 +1,4 @@
-/// Pure-`al` **Proof-Certified Shar Branchless Binary Search** (`std/core/search.al`, `proven mod`).
+/// `al` **Proof-Certified Shar Branchless Binary Search** (`std/core/search.al`, `proven mod`).
 ///
 /// Implements Khuong & Morin's (JEA 2017) branchless Shar lower-bound search (`1.58×` faster than
 /// checked binary search on Apple M2 Pro, `69.06 ms` vs `109.21 ms` across `2M` queries):

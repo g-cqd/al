@@ -1,4 +1,4 @@
-/// Pure-`al` Zero-Text Binary LLVM IR Record Packer & Metadata Helpers (`proven`).
+/// `al` Zero-Text Binary LLVM IR Record Packer & Metadata Helpers (`proven`).
 ///
 /// Extracted from `LlvmBinEmit` (`compiler.emit.llvm_bin`) to separate low-level binary
 /// stream encoding, header/flag packing, and native ABI extern declarations from function

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Pure-al 6-axis quality, safety, security, correctness & performance harness runner (ZERO Swift).
+# al 6-axis quality, safety, security, correctness & performance harness runner (ZERO Swift).
 #
 # Axes:
 #   A = Language / Lint / Reproducible DDC
 #   B = Formal Proofs (RUP verify + MutDafny spec/body mutation)
-#   C = Safety / Correctness (pure-al DudectStats + Cache Soundness + Full Suite in --profile=full)
+#   C = Safety / Correctness (al DudectStats + Cache Soundness + Full Suite in --profile=full)
 #   D = Security / Post-RA CT+DMP / Soundness / DevTools (16/16 E2E)
 #   E = Performance (compiler & runtime benchmarks in --profile=full)
 #   F = Examples Build Smoke (12/12) + Bit-for-Bit Reproducible Object Check
@@ -63,7 +63,7 @@ run_step() {
   fi
 }
 
-echo "=== al Pure-al 6-Axis SOTA Harness (profile=$PROFILE, axes=$AXES) ==="
+echo "=== al al 6-Axis SOTA Harness (profile=$PROFILE, axes=$AXES) ==="
 echo "Binary : $AL_BIN"
 
 if has_axis A; then
@@ -86,7 +86,7 @@ if has_axis B; then
 fi
 
 if has_axis C; then
-  run_step "Axis C: pure-al DudectStats Welch t-test (harness.al)" \
+  run_step "Axis C: al DudectStats Welch t-test (harness.al)" \
     "$AL_BIN" test --auto std/tools/harness.al
   run_step "Axis C: Incremental Cache Soundness (11/11)" \
     bash scripts/test_inc_cache_soundness.sh

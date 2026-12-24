@@ -1,6 +1,6 @@
 ---
 title: "Get Started"
-summary: "Bootstrap the pure-al compiler from its C11 seed, build and verify your first VeriGate gateway module, and run tests natively."
+summary: "Bootstrap the al compiler from its C11 seed, build and verify your first VeriGate gateway module, and run tests natively."
 order: 1
 part: "Getting Started"
 ---
@@ -18,7 +18,7 @@ Bootstrapping `al` requires **zero Swift and zero external build plugins** — o
 
 ## Build the Compiler
 
-Bootstrap the 100% pure-`al` Stage-2 compiler directly from the verified ANSI C11 seed (`seed/al_seed.c.gz`):
+Bootstrap the 100% `al` Stage-2 compiler directly from the verified ANSI C11 seed (`seed/al_seed.c.gz`):
 
 ```sh
 git clone https://github.com/g-cqd/al.git
@@ -27,7 +27,7 @@ bash seed/bootstrap.sh build/al
 ./build/al --version
 ```
 
-The bootstrap compiles `seed/al_seed.c.gz` into a Stage-1 compiler, rebuilds the pure-`al` compiler from `compiler/` into Stage-2 (`build/al`), and verifies fixed-point stability. To run the 3-compiler Wheeler Diverse Double-Compiling verification (`Apple Clang == LLVM Clang == GCC == Stage-2`), run `bash seed/verify_ddc.sh`.
+The bootstrap compiles `seed/al_seed.c.gz` into a Stage-1 compiler, rebuilds the `al` compiler from `compiler/` into Stage-2 (`build/al`), and verifies fixed-point stability. To run the 3-compiler Wheeler Diverse Double-Compiling verification (`Apple Clang == LLVM Clang == GCC == Stage-2`), run `bash seed/verify_ddc.sh`.
 
 ## Your First `VeriGate` Program
 

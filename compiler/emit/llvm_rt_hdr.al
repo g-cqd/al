@@ -1,4 +1,4 @@
-/// Pure-`al` LLVM IR Module Header & Runtime Helper Emission (SH22/SH23).
+/// `al` LLVM IR Module Header & Runtime Helper Emission (SH22/SH23).
 ///
 /// Emits `%al_span`, `%al_obj`, `%LlvmTy`, `%LlvmOp`, `%LlvmVal`, error globals,
 /// `HeapBuf__alloc*`/`free`, `UnsafeRawBuffer__str_byte`/`argv_at`/`ptr_to_u64`/`u64_to_ptr`,

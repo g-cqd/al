@@ -1,8 +1,8 @@
-# Conformance of `std` (Pure-`al` Gate & Aemi Differential History)
+# Conformance of `std` (`al` Gate & Aemi Differential History)
 
-`al`'s core wire, encoding, and protocol modules are verified and tested natively by the **100% pure-`al` conformance gate (`conformance/run-all.sh`, ZERO Swift)** using `./build/al verify --auto` and `./build/al test --auto`.
+`al`'s core wire, encoding, and protocol modules are verified and tested natively by the **100% `al` conformance gate (`conformance/run-all.sh`, ZERO Swift)** using `./build/al verify --auto` and `./build/al test --auto`.
 
-Run the full pure-`al` gate:
+Run the full `al` gate:
 
 ```sh
 bash conformance/run-all.sh
@@ -12,16 +12,16 @@ Each of the 21 core wire/protocol modules prints `[PASS]` / `[FAIL]` after passi
 
 ---
 
-## Current Pure-`al` Standard Library Coverage (`std/`)
+## Current `al` Standard Library Coverage (`std/`)
 
 | Domain | Ported & `proven` Modules in `std/` | Notes |
 |---|---|---|
 | **Core primitives** | `std/core/{bytes,endian,tape}.al`, `std/text/ascii.al` | Shared zero-allocation byte, endian, ASCII, and flat-tape primitives |
 | **JSON** | `std/encoding/json/{json,writer,query,codec,json_patch,json_path,json_schema,json_simd}.al` | Strict RFC 8259 parser/writer, RFC 6901 JSON Pointer, RFC 6902 JSON Patch, JSONPath, JSON Schema, SIMD scanner, and `Codable` codec |
-| **Structured text formats** | `std/encoding/{toml,yaml,kdl,csv}.al` | Pure-`al` parsers & serializers for TOML, YAML, KDL, and RFC 4180 CSV |
+| **Structured text formats** | `std/encoding/{toml,yaml,kdl,csv}.al` | `al` parsers & serializers for TOML, YAML, KDL, and RFC 4180 CSV |
 | **Protobuf** | `std/encoding/protobuf/{wire,index,fields,codec,proto_json,proto_schema}.al` | Wire format (varint, zig-zag, packed fields, groups, last-occurrence-wins), ProtoJSON, and Protobuf schema descriptors |
 | **HTTP/1.1, HTTP/2 & HTTP/3** | `std/http/{headers,validation}.al`, `std/http/h1/{parser,chunked,serializer,head_scan}.al`, `std/http/h2/{hpack,hpack_codec,frame,connection,h2_server}.al`, `std/http/h3/{qpack,qpack_codec,frame,connection}.al`, `std/http/server/{deadline_wheel,conn_slab}.al` | RFC 9110/9112 HTTP/1.1, RFC 7541 HPACK & RFC 9113 HTTP/2, RFC 9114/9204 HTTP/3 & QPACK, and bounded server state machines |
-| **TLS 1.3 & WebSocket** | `std/net/tls/` (`record`, `handshake`, `key_schedule`, `x509`), `std/http/ws/` | Pure-`al` TLS 1.3 & RFC 6455 WebSocket modules |
+| **TLS 1.3 & WebSocket** | `std/net/tls/` (`record`, `handshake`, `key_schedule`, `x509`), `std/http/ws/` | `al` TLS 1.3 & RFC 6455 WebSocket modules |
 
 ---
 
@@ -44,8 +44,8 @@ During the initial `std/` port, `al`'s JSON, HTTP/1 + HPACK, and Protobuf wire p
 | HTTP/1 chunked corpus + fuzz (`chunk_diff.py`) | 36 RFC cases + >=800k mutated bodies, 0 mismatches |
 | Status-line table | `al` reason phrases == `AemiHTTP` `HTTPStatus` table |
 | Protobuf wire (`pb_diff.py`, `pb_enc_diff.py`) | Independent Python encoder -> both decoders agree on all valid messages; mutated/malformed inputs match verdict and index; encoders byte-identical |
-| Pure-`al` Conformance Gate (`conformance/run-all.sh`) | 21/21 PASS (`al verify --auto` + `al test --auto`, ZERO Swift) |
-| Self-host & Wheeler DDC Gate (`compiler/selfhost_verify.sh`, `seed/verify_ddc.sh`) | Passes bit-identical fixed point across Apple Clang, Homebrew LLVM Clang, GNU GCC, and Stage-2 pure-`al` |
+| `al` Conformance Gate (`conformance/run-all.sh`) | 21/21 PASS (`al verify --auto` + `al test --auto`, ZERO Swift) |
+| Self-host & Wheeler DDC Gate (`compiler/selfhost_verify.sh`, `seed/verify_ddc.sh`) | Passes bit-identical fixed point across Apple Clang, Homebrew LLVM Clang, GNU GCC, and Stage-2 `al` |
 
 ---
 

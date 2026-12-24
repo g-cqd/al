@@ -1,4 +1,4 @@
-/// Pure-`al` Developer/Agent Inspection & Built-In Reference Guide CLI (`al map`, `al show`, `al guide`).
+/// `al` Developer/Agent Inspection & Built-In Reference Guide CLI (`al map`, `al show`, `al guide`).
 ///
 /// Mirrors Blood's agent-first developer commands:
 /// - `al map [--sig] [--deps] [--auto] <file.al>`: compact module/signature/dependency map.
@@ -8,7 +8,7 @@ mod compiler.driver.al_inspect
 
 use compiler.driver.al_fs
 
-/// Pure-`al` CLI handler for `al map`, `al show`, and `al guide`.
+/// `al` CLI handler for `al map`, `al show`, and `al guide`.
 pub struct DriverInspectCli {
     private static fun isIdentByte(_ b: u8) -> bool {
         (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
@@ -100,7 +100,7 @@ pub struct DriverInspectCli {
     /// Prints built-in topic documentation (`al guide [topic]`).
     pub static fun runGuide(_ topic: Str) -> i32 {
         if DriverFS.strLength(topic) == 0 || DriverFS.strEquals(topic, "overview") {
-            DriverFS.printStr("al guide (overview) — Pure-al Self-Hosted Verified Systems Language\n")
+            DriverFS.printStr("al guide (overview) — al Self-Hosted Verified Systems Language\n")
             DriverFS.printStr("  Core laws: proven mod (0 unsafe), spec { requires/ensures/effects }, Span<T> bounds-checked, linear RAII.\n")
             DriverFS.printStr("  Everyday: al check | al verify | al test [--doc|--check-leaks] | al build [-O3|--fast|--shared]\n")
             DriverFS.printStr("  Cert/DX:  al profile --prove|--static | al map --sig | al show --callers | al audit --boundaries|--caps\n")

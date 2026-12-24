@@ -1,4 +1,4 @@
-/// Pure-`al` equality saturation e-graph (`std/compiler/egraph.al`) for AlIR algebraic optimization.
+/// `al` equality saturation e-graph (`std/compiler/egraph.al`) for AlIR algebraic optimization.
 ///
 /// Represents canonical e-nodes in flat caller-owned arenas (`nodes: Span<u64>`, `uf: Span<u32>`)
 /// with path-compressing union-find, algebraic rewrite rules (`x+0=x`, `x*1=x`, `x*0=0`, `x-x=0`,
@@ -16,7 +16,7 @@
 /// ```
 proven mod al.std.compiler.egraph
 
-/// E-node opcode constants for pure-`al` equality saturation.
+/// E-node opcode constants for `al` equality saturation.
 pub struct EOp: Sendable {
     /// Constant integer leaf e-node (`0`).
     pub static fun constVal() -> u32 { 0 }
@@ -34,7 +34,7 @@ pub struct EOp: Sendable {
     pub static fun bitXor() -> u32 { 6 }
 }
 
-/// Pure-`al` equality saturation engine (`EGraph`).
+/// `al` equality saturation engine (`EGraph`).
 ///
 /// Layout per node `i` (4 `u64` words at `nodes[i*4 .. i*4+4]`):
 /// - word 0: `op` (`EOp.*`)
@@ -296,7 +296,7 @@ pub struct EGraph: Sendable {
     }
 }
 
-suite "std.compiler.egraph — Pure-al Equality Saturation Optimizer" {
+suite "std.compiler.egraph — al Equality Saturation Optimizer" {
     test "rewrites (x * 2) + (y ^ y) to lower-cost shl and folds constants via equality saturation" {
         var nodes = Span<u64>(stack: 256)
         var uf = Span<u32>(stack: 64)

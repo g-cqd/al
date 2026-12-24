@@ -1,7 +1,7 @@
 /// 100% Pure-CPU Live macOS `NSWindow` Host (`al.std.ui.window.cpu_window`) — ZERO Metal, ZERO `MTLDevice`, ZERO GPU.
 ///
 /// Built on `al.std.platform.objc.objc_runtime` (`ObjCObject`, `ObjCClass`, linear `AutoreleaseScope`) with zero
-/// raw `ObjC.*` calls. Presents a pure-`al` CPU `Framebuffer` directly to a native macOS `NSWindow`
+/// raw `ObjC.*` calls. Presents a `al` CPU `Framebuffer` directly to a native macOS `NSWindow`
 /// via CoreGraphics `CGBitmapContextCreateImage` -> `CALayer.setContents:` with hardware WindowServer
 /// materials (`NSVisualEffectView`, macOS 26 `NSGlassEffectView`, and `CGSSetWindowBackgroundBlurRadius`).
 ///

@@ -1,4 +1,4 @@
-/// Pure-`al` recursive DAG bit-blaster (array select/store, UF calls & compound expressions).
+/// `al` recursive DAG bit-blaster (array select/store, UF calls & compound expressions).
 ///
 /// ```al
 /// expect(!SmtBlastDag.hasSecondOperand(4) && SmtBlastDag.hasSecondOperand(17))

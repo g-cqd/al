@@ -1,9 +1,9 @@
-/// Pure-`al` Zero-Allocation SAT Solver & Certified BV Verifier (SH8), backed by `proven` `RupChecker`.
+/// `al` Zero-Allocation SAT Solver & Certified BV Verifier (SH8), backed by `proven` `RupChecker`.
 proven mod compiler.verify.sat_rup
 
 use compiler.verify.rup_checker
 
-/// Zero-allocation pure-`al` DPLL/CDCL SAT solver with complete RUP UNSAT proof recording (SH8).
+/// Zero-allocation `al` DPLL/CDCL SAT solver with complete RUP UNSAT proof recording (SH8).
 pub struct MiniSat {
     private static fun recordConflictClause(
         _ decisionLiterals: Span<u32>, depth: usize, proof: inout Span<u32>, pLength: inout Span<u32>
@@ -236,11 +236,11 @@ pub struct BvVerify {
     }
 }
 
-test "SH8: pure-al MiniSat + independent RupChecker certify BV XOR involution UNSAT" {
+test "SH8: al MiniSat + independent RupChecker certify BV XOR involution UNSAT" {
     expect(BvVerify.proveXorInvolutionCertified())
 }
 
-test "SH8: pure-al RupChecker rejects forged proof on SAT formula" {
+test "SH8: al RupChecker rejects forged proof on SAT formula" {
     // Formula: (x1) -> SAT, NOT UNSAT A forged empty-clause proof `[0]` MUST be rejected.
     var cnf = Span<u32>(stack: 32)
     cnf[0] = 2

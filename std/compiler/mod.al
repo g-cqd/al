@@ -1,4 +1,4 @@
-/// Semantic umbrella module for `al.std.compiler` — pure-`al` compiler IR optimization,
+/// Semantic umbrella module for `al.std.compiler` — `al` compiler IR optimization,
 /// proof-carrying, SOTA & algebraic/combinatorial planners (`proof_opt`, `proof_abi`,
 /// `bsota_opt`, `sota_pipeline`, `theory_opt`, `algebra_opt`, `combinatorics_opt`, `pco_lower`),
 /// & single-pass native/GPU/Wasm backends (`egraph`, `metal_emit`, `tpde_arm64`, `tpde_x86_64`,

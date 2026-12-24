@@ -88,7 +88,7 @@ idx.setdefault("extensions", {})["al"] = {
         "name": "al",
         "version": "0.5.0",
         "schema_version": 1,
-        "description": "First-class al language support for Zed: syntax highlighting, outline, runnables, and native pure-al LSP (`al lsp`).",
+        "description": "First-class al language support for Zed: syntax highlighting, outline, runnables, and native al LSP (`al lsp`).",
         "repository": "https://github.com/g-cqd/al",
         "authors": ["Aemi Studio <https://github.com/g-cqd>"],
         "lib": {"kind": "Rust", "version": "0.7.0"},

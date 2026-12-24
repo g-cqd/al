@@ -1,4 +1,4 @@
-/// Pure-`al` self-host verification of Slice 5o: overloaded struct methods (by arity + first label),
+/// `al` self-host verification of Slice 5o: overloaded struct methods (by arity + first label),
 /// non-trailing & qualified-constant default parameters (`ColorSpace.oklab`, `HueMethod.shorter`),
 /// and nil-coalescing (`??`) parsing/lowering.
 proven mod compiler.tests.sh24_overloads_and_defaults

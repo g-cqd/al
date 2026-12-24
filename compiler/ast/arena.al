@@ -1,4 +1,4 @@
-/// Flat Structure-of-Arrays (SoA) AST Arena for Stage-1 pure-`al` self-hosting (SH1).
+/// Flat Structure-of-Arrays (SoA) AST Arena for Stage-1 `al` self-hosting (SH1).
 ///
 /// Zero heap pointers, zero escaping `Span`s: callers pass flat `Span<u32>` buffers:
 /// - `ast`: stride-4 words per node `[kind | (aux << 16), tok_idx, a, b]` (node `0` = `NONE`).

@@ -1,6 +1,6 @@
 name: CI
 
-# Pure-`al` Self-Hosted CI (ZERO Swift, ZERO C compiler source!)
+# `al` Self-Hosted CI (ZERO Swift, ZERO C compiler source!)
 on:
   push:
     branches: [main]
@@ -19,8 +19,8 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') && github.event_name != 'schedule' }}
 
 jobs:
-  pure-al-selfhost:
-    name: Pure-al Bootstrap, Wheeler DDC, Self-Host & Tests (macOS)
+  al-selfhost:
+    name: al Bootstrap, Wheeler DDC, Self-Host & Tests (macOS)
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -34,7 +34,7 @@ jobs:
         run: |
           OVER="$(find compiler std examples al_tests Benchmarks -name '*.al' -exec wc -l {} + | awk '$1 > 500 && $2 != "total" {print $1, $2}')"
           test -z "$OVER" || { echo "$OVER"; exit 1; }
-      - name: Bootstrap pure-al compiler from seed/al_seed.c.gz (ZERO Swift!)
+      - name: Bootstrap al compiler from seed/al_seed.c.gz (ZERO Swift!)
         run: bash seed/bootstrap.sh build/al
       - name: Run repo-wide single-command al lint (0 violations)
         run: |
@@ -43,11 +43,11 @@ jobs:
           ./build/al lint "${ALL_FILES[@]}"
       - name: Verify Wheeler Diverse Double-Compiling (DDC) & Stage-2 fixed point
         run: bash seed/verify_ddc.sh
-      - name: Run full pure-al selfhost verification (130+ modules, RUP proofs, x86_64/wasm32, ORC JIT)
+      - name: Run full al selfhost verification (130+ modules, RUP proofs, x86_64/wasm32, ORC JIT)
         run: bash compiler/selfhost_verify.sh
-      - name: Run all pure-al regression & stdlib suites (100% repo coverage)
+      - name: Run all al regression & stdlib suites (100% repo coverage)
         run: bash al_tests/run_all.sh build/al
-      - name: Run pure-al RFC conformance suite (21/21, ZERO Swift)
+      - name: Run al RFC conformance suite (21/21, ZERO Swift)
         run: AL_BIN="$PWD/build/al" bash conformance/run-all.sh
       - name: Run adversarial incremental cache soundness suite (12/12 + workers)
         run: AL_BIN="$PWD/build/al" bash scripts/test_inc_cache_soundness.sh --strict-workers
@@ -82,8 +82,8 @@ jobs:
           python3 Benchmarks/cross_lang/run_cross_lang.py --al-bin build/al --al-bench-rounds 0 --markdown-out bench-ci.md
           cat bench-ci.md >> "$GITHUB_STEP_SUMMARY"
 
-  pure-al-linux-x86_64:
-    name: Pure-al Bootstrap, Self-Host, Conformance & Soundness (Linux x86-64)
+  al-linux-x86_64:
+    name: al Bootstrap, Self-Host, Conformance & Soundness (Linux x86-64)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -94,14 +94,14 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq clang llvm-18 llvm-18-dev libllvm18 lld-18
           ls -la /usr/lib/llvm-18/lib/libLLVM-18.so
-      - name: Bootstrap pure-al compiler from seed/al_seed.c.gz on Linux x86-64 (ZERO Swift!)
+      - name: Bootstrap al compiler from seed/al_seed.c.gz on Linux x86-64 (ZERO Swift!)
         run: CC=clang bash seed/bootstrap.sh build/al
       - name: Run repo-wide al lint on Linux x86-64 (0 violations)
         run: |
           ALL_FILES=()
           while IFS= read -r f; do ALL_FILES+=("$f"); done < <(find compiler std examples Benchmarks -name '*.al' | sort)
           ./build/al lint "${ALL_FILES[@]}"
-      - name: Run pure-al RFC conformance suite on Linux x86-64 (21/21)
+      - name: Run al RFC conformance suite on Linux x86-64 (21/21)
         run: AL_BIN="$PWD/build/al" bash conformance/run-all.sh
       - name: Run adversarial incremental cache soundness suite on Linux x86-64 (11/11 + workers)
         run: AL_BIN="$PWD/build/al" bash scripts/test_inc_cache_soundness.sh --strict-workers

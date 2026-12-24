@@ -1,8 +1,8 @@
-/// Full SwiftUI+-grade macOS Workspace app built 100% declaratively in pure `al`!
+/// Full SwiftUI+-grade macOS Workspace app built 100% declaratively in `al`!
 ///
 /// Showcases every finding from our 4-pass UI pipeline study running live:
 /// - `UIApp.runSpec(WindowSpec.desktop(...))` — zero imperative window, event, or GPU code
-/// - Pure-`al` SF Pro Retina with CoreGraphics/GPUI 4-bin horizontal subpixel glyph quantization
+/// - `al` SF Pro Retina with CoreGraphics/GPUI 4-bin horizontal subpixel glyph quantization
 /// - Tear-free `CAMetalLayer.presentsWithTransaction` synchronous 120 Hz live resize
 /// - RenderBox-style `DisplayList.contentHash()` identical-frame GPU skip + hover coalescing
 /// - `NavigationSplitView`, `Toolbar`, `SidebarItem`, live-filtering `TextField`, GPU-clipped
@@ -112,7 +112,7 @@ private fun inspectorPanel(theme: UITheme, selected: i32, darkMode: bool, showRe
         Section("PIPELINE TELEMETRY", theme: theme, spacing: 6.0) {
             KeyValueRow("Selected Note", noteTitle(selected), theme: theme)
             Divider(color: theme.separator)
-            KeyValueRow("Text Rasterizer", "Pure-al 4-Bin Subpixel R8", theme: theme)
+            KeyValueRow("Text Rasterizer", "al 4-Bin Subpixel R8", theme: theme)
             Divider(color: theme.separator)
             KeyValueRow("Resize Sync", "CAMetalLayer Transaction", theme: theme)
             Divider(color: theme.separator)
@@ -153,7 +153,7 @@ spec { effects io.window } {
                 }, detail: {
                     Toolbar(
                         section == 0 ? "Architecture Notes" : "Pipeline Inspector",
-                        subtitle: "100% pure-al declarative UI (SF Pro 4-Bin Subpixel)",
+                        subtitle: "100% al declarative UI (SF Pro 4-Bin Subpixel)",
                         theme: theme
                     ) {
                         Badge(darkMode ? "Dark" : "Light", tint: theme.warning)

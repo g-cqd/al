@@ -1,4 +1,4 @@
-/// Pure-`al` compile-time constant validator (`static let` & module-level `let`).
+/// `al` compile-time constant validator (`static let` & module-level `let`).
 ///
 /// Validates B2 invariants: rejects forbidden `Span`/`Secret` constant types, duplicate/enum/static-fn
 /// name clashes, non-constant calls inside constant initializers, and direct/mutual constant cycles.

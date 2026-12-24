@@ -5,7 +5,7 @@ use compiler.lint.format_helpers
 use compiler.lint.format_helpers_emit
 use compiler.lint.style_directives
 
-/// Pure-`al` unified style & static linter (`AlStyleLinter`), driven by shared `cfg[0..16)`.
+/// `al` unified style & static linter (`AlStyleLinter`), driven by shared `cfg[0..16)`.
 /// Codes: `1=line_length 2=file_length 3=fn_len 4=type_len 5=cc 6=nest 7=trail_ws 8=newline 9=blanks 10=semi 11=void 12=imports 13=indent 14=comma 15=todo 16=reason`.
 pub struct AlStyleScan {
     pub static fun matchWord3(_ src: Span<u8>, at lo: usize, to hi: usize, _ b0: u8, _ b1: u8, _ b2: u8) -> bool

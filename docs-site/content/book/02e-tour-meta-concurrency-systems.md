@@ -10,7 +10,7 @@ The final stop of our `VeriGate` tour brings together compile-time synthesis, da
 ## What This Stop Covers
 
 - **Protocol synthesis & macro-only `@derive(Codable, Observable)`:** `Equatable`/`Hashable`/`Identifiable`/`Sendable` infer opportunistically, `CaseIterable`/`RawRepresentable`/`OptionSet` synthesize directly via `: Protocol`, and `@derive(...)` is reserved strictly for storage/wire macros (`Codable`, `Observable` + `@ignored`) — inspectable via `al expand <file.al>`.
-- **`@propertyWrapper` & `@resultBuilder`:** real pure-`al` property wrappers (`wrappedValue` + `$projectedValue`) and declarative DSL builders (`buildPartialBlock`, `buildBlock`, `buildEither`, `buildOptional`).
+- **`@propertyWrapper` & `@resultBuilder`:** real `al` property wrappers (`wrappedValue` + `$projectedValue`) and declarative DSL builders (`buildPartialBlock`, `buildBlock`, `buildEither`, `buildOptional`).
 - **Unified `#macro(...)` sigil:** both declarative expression macros (`macro mixTag(x) = ...`) and Tier-1 sandboxed procedural macros (`macro makeScaler(name, k) -> Code { ... }`) invoke cleanly as `#name(...)`.
 - **Actors, `TaskGroup` & `@threadLocal`:** isolate shared mutable state in `actor QuotaGate`, fan out parallel CPU work across POSIX threads with `TaskGroup<u64>.run(workers: 4)` + `Atomic<u64>`, and keep lock-free per-worker counters in `@threadLocal var`.
 - **Hardware SIMD, Constant-Time Crypto & C/WASM Targets:** hardware NEON FMA (`Simd4<f32>.fma`) & carry-less multiply (`Simd.clmul64` → `pmull.1q`), post-RA constant-time certification (`effects constant_time` + `al cert-ct`), `@export("C")` for `al build --shared` & `al bindgen`, and cross-target emission (`--target arm64|x86_64|wasm32|metal-air`).

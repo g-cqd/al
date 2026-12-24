@@ -21,7 +21,7 @@ use compiler.sema.symbols_proto
 use compiler.verify.const_check
 use compiler.verify.target_facts
 
-/// Pure-`al` zero-text binary typed-IR module emitter.
+/// `al` zero-text binary typed-IR module emitter.
 pub struct LlvmBinEmit {
     private static fun checkConstDecl(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,

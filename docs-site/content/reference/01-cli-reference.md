@@ -5,7 +5,7 @@ order: 1
 part: "Tooling"
 ---
 
-The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compilation, in-process ORC LLJIT execution, RUP-certified formal verification, testing, formatting, linting, documentation extraction, SARIF reporting, and post-RA constant-time certification.
+The `al` CLI (`build/al`) is a 100% `al` self-hosted binary providing compilation, in-process ORC LLJIT execution, RUP-certified formal verification, testing, formatting, linting, documentation extraction, SARIF reporting, and post-RA constant-time certification.
 
 ## Core Commands
 
@@ -20,15 +20,15 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `al emit-llvm` | `al emit-llvm [--auto] <file.al> -o <out.ll>` | Emits textual LLVM IR for inspection |
 | `al emit-c` | `al emit-c [--auto] <file.al> -o <out.c>` | Emits portable ANSI C11 (used for Wheeler DDC seed regeneration) |
 | `al resolve` | `al resolve [--auto] <file.al>` | Prints the resolved transitive module import graph |
-| `al expand` | `al expand [--auto] <file.al>` | Emits full expanded pure-`al` source for `@derive(Codable, Observable)`, protocol synthesis, `@propertyWrapper`, `#macro(...)`, `@threadLocal`, and `#assert(...)` |
-| `al repl` | `al repl` | Starts the interactive pure-`al` REPL |
+| `al expand` | `al expand [--auto] <file.al>` | Emits full expanded `al` source for `@derive(Codable, Observable)`, protocol synthesis, `@propertyWrapper`, `#macro(...)`, `@threadLocal`, and `#assert(...)` |
+| `al repl` | `al repl` | Starts the interactive `al` REPL |
 | `al -e` | `al -e "<expr>"` | Evaluates a single `al` expression via ORC LLJIT |
 
 ## Formatting, Linting, Documentation & Auditing
 
 | Command | Usage | Description |
 | --- | --- | --- |
-| `al format` / `al style` | `al format [-i\|--in-place\|--check] <file_or_dir>...` | Pure-`al` formatter driven by `.al-style.toml` (`al style` is an alias for `al format`) |
+| `al format` / `al style` | `al format [-i\|--in-place\|--check] <file_or_dir>...` | `al` formatter driven by `.al-style.toml` (`al style` is an alias for `al format`) |
 | `al lint` | `al lint [--auto] <file_or_dir>` | Runs unified lint rules (strict 500-line ceiling, complexity, nesting, `lowerCamelCase`, rule `128` `redundant_protocol_derive`) and prints human-readable `[rule_name,...]` alongside `mask=N` (e.g. `mask=64 [redundant_type_cast]`) |
 | `al deadcode` | `al deadcode [--auto] <file_or_dir>` | Static unreachable-code & unused-declaration analyzer (`std/diagnostics/deadwood.al`) |
 | `al clones` | `al clones [--auto] <file_or_dir>` | Detects duplicated code blocks across modules (`std/diagnostics/dolly.al`) |
@@ -51,7 +51,7 @@ The `al` CLI (`build/al`) is a 100% pure-`al` self-hosted binary providing compi
 | `al mutate` | `al mutate [--auto] <file.al>` | Runs mutation testing against your `suite`/`test` coverage |
 | `al pkg` | `al pkg <init\|check\|build\|tree\|sbom> [path]` | Package manifest, dependency tree, build, and SBOM workflows |
 | `al dev` | `al dev <file.al>` | Fast single-pass TPDE development runner |
-| `al bench` | `al bench <file.al>` | Runs pure-`al` microbenchmarks |
+| `al bench` | `al bench <file.al>` | Runs `al` microbenchmarks |
 | `al bench-suite` | `al bench-suite` | Runs the built-in compiler and stdlib benchmark suite |
 | `al lsp` | `al lsp` | Starts the built-in Language Server Protocol server over stdio |
 
@@ -115,8 +115,8 @@ For textual LLVM IR or portable ANSI C11, use the dedicated `al emit-llvm` and `
 | --- | --- | --- |
 | `seed/bootstrap.sh` | `bash seed/bootstrap.sh build/al` | Reproducible zero-Swift bootstrap from `seed/al_seed.c.gz` (`Stage-1 == Stage-2`) |
 | `seed/verify_ddc.sh` | `bash seed/verify_ddc.sh` | 3-Compiler Wheeler Diverse Double-Compiling (`Apple Clang == LLVM Clang == GCC == Stage-2`) |
-| `compiler/selfhost_verify.sh` | `bash compiler/selfhost_verify.sh` | Full pure-`al` `compiler/` self-host, RUP proofs, cross-target & ORC LLJIT gate |
-| `conformance/run-all.sh` | `bash conformance/run-all.sh` | Pure-`al` conformance gate across 21 core wire/protocol modules (ZERO Swift) |
+| `compiler/selfhost_verify.sh` | `bash compiler/selfhost_verify.sh` | Full `al` `compiler/` self-host, RUP proofs, cross-target & ORC LLJIT gate |
+| `conformance/run-all.sh` | `bash conformance/run-all.sh` | `al` conformance gate across 21 core wire/protocol modules (ZERO Swift) |
 
 > **CLI Parity:** All `15/15` P0/P1/P2 CLI subcommands, flags, targets (`arm64`, `arm64-ios`, `arm64-iossim`, `x86_64`, `wasm32`, `metal-air`), and Beat-CompCert certification gates (`al cert-llvm`, `al build --cert-llvm`, `al cert-asm`, `al build --cert-tpde`) are shipped (`e916804c` / `74f849a1`, see `docs/IMPLEMENTATION_GAPS.md`).
 

@@ -1,4 +1,4 @@
-/// Pure-`al` Proof-Carrying C/Swift FFI wrapper emitter (`std/tools/bindgen.al`).
+/// `al` Proof-Carrying C/Swift FFI wrapper emitter (`std/tools/bindgen.al`).
 ///
 /// Closes `AL-SEC-37` (Cross-FFI invariant & `requires` bypass):
 /// - Emits Swift `init?` / boundary shims that validate every `struct` `invariant` and `fun` `requires`
@@ -13,7 +13,7 @@
 /// ```
 proven mod al.std.tools.bindgen
 
-/// Pure-`al` proof-carrying C/Swift bindgen wrapper emitter (`AL-SEC-37`).
+/// `al` proof-carrying C/Swift bindgen wrapper emitter (`AL-SEC-37`).
 pub struct BindgenEmitter: Sendable {
     private static fun pushSlice(_ s: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) -> bool {
         let p: usize = pos[0]

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Zero-Swift reproducible bootstrap of the pure-`al` compiler from `seed/al_seed.c.gz`.
+# Zero-Swift reproducible bootstrap of the `al` compiler from `seed/al_seed.c.gz`.
 # Requires ONLY a POSIX C11 compiler (`cc` / `clang` / `gcc`), `gzip`, and `libLLVM`.
 set -euo pipefail
 
@@ -37,7 +37,7 @@ fi
     -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare -Wno-type-limits \
     "$TMP/al_seed.c" $EXTRA_LIBS -o "$TMP/al_seed"
 
-echo "=== [3/4] Stage-0 seed compiles pure-al Stage-1 -> Stage-2 ==="
+echo "=== [3/4] Stage-0 seed compiles al Stage-1 -> Stage-2 ==="
 mkdir -p "$(dirname "$OUT")"
 "$TMP/al_seed" build -O3 --auto "$CLI_ENTRY" -o "$TMP/al_stage1"
 # Default to 8-shard parallel `-O3` (~2s, bit-identical output, identical build-obj speed);
@@ -65,4 +65,4 @@ if [ "$H1" != "$H2" ] || [ "$H1B" != "$H2" ]; then
     diff -u "$TMP/s0.ll" "$TMP/s2.ll" | head -n 60 || true
     exit 1
 fi
-echo "PASS: Bootstrapped pure-al compiler -> $OUT (ZERO Swift, bit-identical SHA-256 $H2)"
+echo "PASS: Bootstrapped al compiler -> $OUT (ZERO Swift, bit-identical SHA-256 $H2)"

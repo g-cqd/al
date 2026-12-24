@@ -76,7 +76,7 @@ pub struct SummaryStats: Sendable {
     pub var hasZeroEnergyQuantization: bool { self.zeroEnergyCount > 0 }
 }
 
-/// Pure-`al` distribution-free statistical engine for microbenchmarks and A/B experiments.
+/// `al` distribution-free statistical engine for microbenchmarks and A/B experiments.
 pub struct BenchStats: Sendable {
     /// Maximum supported sample count per in-place stack/heap sort buffer (`4096`).
     pub static let maxSamples: usize = 4096

@@ -1,6 +1,6 @@
 /// Scope-exit RAII auto-release & heap/mapped `Span<T>` cleanup lowering (`compiler/emit/llvm_raii.al`).
 ///
-/// Closes P0 (silent memory leak in pure-`al` codegen):
+/// Closes P0 (silent memory leak in `al` codegen):
 /// - Automatically emits LIFO cleanup calls on every scope exit (block end, `return`, tail return,
 ///   `break`, `continue`, `try` error propagation) for:
 ///   1. Scope-managed `Span<T>(heap: N)`, `Span<T>(capacity: N)` (dynamic `N`), and `Span<T>(mapped: N)`

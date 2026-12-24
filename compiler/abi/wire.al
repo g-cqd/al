@@ -1,4 +1,4 @@
-/// The values the pure-`al` compiler's stages agree on: bit layouts of node and parameter `aux` words, bits of the symbol
+/// The values the `al` compiler's stages agree on: bit layouts of node and parameter `aux` words, bits of the symbol
 /// table's word 9, and the tag of a hashed callee. Every producer and consumer names them here, so a layout change is one
 /// edit and a diff, never a search for raw literals.
 proven mod compiler.abi.wire

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fast (<15s) pure-al performance smoke gate (ZERO Swift!): checks self-host compile speed & crypto/SIMD throughput.
+# Fast (<15s) al performance smoke gate (ZERO Swift!): checks self-host compile speed & crypto/SIMD throughput.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -12,12 +12,12 @@ if [[ ! -x "$AL_BIN" ]]; then
 fi
 export AL_BIN
 
-echo "=== al pure-al perf smoke gate ($(uptime)) ==="
+echo "=== al al perf smoke gate ($(uptime)) ==="
 
 # 1. Self-hosted compiler 100-pass check speed on compiler/driver/al_cli.al
 "$AL_BIN" bench --auto "$ROOT/compiler/driver/al_cli.al"
 
-# 2. Pure-al crypto & collections native test smoke
+# 2. al crypto & collections native test smoke
 "$AL_BIN" test --auto "$ROOT/std/crypto/aes_gcm.al" >/dev/null
 "$AL_BIN" test --auto "$ROOT/std/crypto/x25519.al" >/dev/null
 "$AL_BIN" test --auto "$ROOT/std/crypto/argon2.al" >/dev/null

@@ -19,7 +19,7 @@ use al.std.math.float_math
 use al.std.ml.nn_ops
 use al.std.ml.sampling_spec
 
-/// Pure-`al` fail-closed LLM sampling transforms and DRY penalty engine.
+/// `al` fail-closed LLM sampling transforms and DRY penalty engine.
 pub struct SamplersExt: Sendable {
     private static fun tallyHistory(_ history: Span<u32>, histLen: usize, vocabSize: usize, counts: inout Span<u32>)
     spec { effects no_alloc, no_recursion } {

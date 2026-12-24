@@ -128,7 +128,7 @@ suite "Task<T> & TaskGroup<T>" {
         expect(TaskGroup<u32>.join((count as u32) + 1) == (count as u32))
     }
 
-    test "Pure-al TaskGroup.run spawns 8 real POSIX threads updating Atomic<u64> and Mutex<u64> with zero C harness" {
+    test "al TaskGroup.run spawns 8 real POSIX threads updating Atomic<u64> and Mutex<u64> with zero C harness" {
         var hits = Atomic<u64>(0)
         var widSum = Mutex<u64>(0)
         TaskGroup<u64>.run(workers: 8) { wid in

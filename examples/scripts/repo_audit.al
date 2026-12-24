@@ -21,7 +21,7 @@ pub fun main() throws(ProcessError) -> i32 {
     let gitArgs: Span<u64> = [revFlag as u64, shortFlag as u64, headArg as u64]
     let gitOut: ProcessOutput = try Process.run("/usr/bin/git", args: gitArgs)
 
-    let msg: Str = "pure-al scripting"
+    let msg: Str = "al scripting"
     let a1: Span<u64> = [msg as u64]
     let lo: Str = "a-z"
     let hi: Str = "A-Z"
@@ -36,7 +36,7 @@ pub fun main() throws(ProcessError) -> i32 {
     enc.fieldBool("gitOk", gitOut.succeeded)
     enc.fieldBool("pipeOk", piped.succeeded)
     enc.fieldBool("globOk", globOk)
-    enc.fieldString("banner", "PURE-AL SCRIPTING")
+    enc.fieldString("banner", "AL SCRIPTING")
     enc.endObject()
     IO.println("repo_audit: \(enc.asSubstring())")
     gitOut.succeeded && piped.succeeded && globOk ? 0 : 1

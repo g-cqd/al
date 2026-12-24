@@ -1,4 +1,4 @@
-/// End-to-end native AOT showcase exercising pure-`al` `proven mod` stdlib parity modules
+/// End-to-end native AOT showcase exercising `al` `proven mod` stdlib parity modules
 /// across encoding, markup, text, color science, observability, and UI virtualization.
 proven mod examples.stdlib_parity_demo
 
@@ -115,7 +115,7 @@ pub struct StdlibParityChecks: Sendable {
     }
 }
 
-/// Runs all end-to-end pure-`al` stdlib parity checks and prints `stdlib_parity_demo: ALL PASS` on success.
+/// Runs all end-to-end `al` stdlib parity checks and prints `stdlib_parity_demo: ALL PASS` on success.
 pub fun main() -> i32 {
     let ok0: bool = StdlibParityChecks.checkConfigFormats()
     let ok1: bool = StdlibParityChecks.checkLisp()

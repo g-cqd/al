@@ -1,7 +1,7 @@
 /// Formally verified `@derive(Codable)` & `@field(N)` zero-reflection JSON + Protobuf codec synthesizer (`proven`).
 ///
 /// Walks `@derive(Codable)` structs (`aux & 0x4000 != 0`), validates unique `@field(N)` tags (`1..=255`,
-/// failing closed on duplicates), and emits canonical pure-`al` `extend <Struct>` codecs backed by
+/// failing closed on duplicates), and emits canonical `al` `extend <Struct>` codecs backed by
 /// `JSONEncoder`/`JSONCodec` and `ProtoEncoder`/`ProtoCodec` — zero runtime reflection.
 proven mod compiler.emit.codable_synth
 

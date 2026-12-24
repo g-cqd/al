@@ -1,4 +1,4 @@
-/// Pure-`al` statement & block AST builder (SH1).
+/// `al` statement & block AST builder (SH1).
 ///
 /// Parses `let`, `var`, assignments (`=`, `+=`, `-=`, `*=`, `|=`, `&=`, `^=`), `if`/`else`,
 /// `switch`/`case`/`default`, `for i in a..b`, `for cond [invariant ...] [limit ...]`,

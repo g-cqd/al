@@ -39,7 +39,7 @@ pub struct AdamWConfig: Sendable {
     pub let bc2: f32
 }
 
-/// Pure-`al` verified training ops: Cross-Entropy + Softmax backward, AdamW, gradient clipping, and LoRA forward/backward.
+/// `al` verified training ops: Cross-Entropy + Softmax backward, AdamW, gradient clipping, and LoRA forward/backward.
 pub struct TrainingOps: Sendable {
     /// Computes numerically stable cross-entropy loss `-log(softmax(logits)[targetId])` AND writes exact gradient
     /// `gradOut[i] = softmax(logits)[i] - (i == targetId ? 1.0 : 0.0)` into `gradOut[0..vocabSize)`.

@@ -1,4 +1,4 @@
-/// Pure-`al` Direct LLVM C-API NEON Widening, Transpose, Bitcast & Shift Kernel Intrinsics (`proven`).
+/// `al` Direct LLVM C-API NEON Widening, Transpose, Bitcast & Shift Kernel Intrinsics (`proven`).
 ///
 /// Emits portable LLVM vector IR lowering directly to single-instruction Apple Silicon ARM64 NEON:
 ///   - `Simd4<u32>.zip_lo` / `zip_hi`       -> `zip1.4s` / `zip2.4s` (4-way SOA ChaCha20 transpose)

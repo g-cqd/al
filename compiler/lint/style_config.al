@@ -1,9 +1,9 @@
-/// Formally verified `.al-style.toml` configuration parser for the unified pure-`al` formatter & linter (`proven`).
+/// Formally verified `.al-style.toml` configuration parser for the unified `al` formatter & linter (`proven`).
 proven mod al.compiler.lint.style_config
 
 use compiler.lint.format_helpers
 
-/// Pure-`al` `.al-style.toml` parser filling the shared `cfg[0..16)` array used by both `AlFormatter` and `AlStyleLinter`.
+/// `al` `.al-style.toml` parser filling the shared `cfg[0..16)` array used by both `AlFormatter` and `AlStyleLinter`.
 ///
 /// Supported `.al-style.toml` configuration keys:
 /// - `indent_width` -> `cfg[0]` (1..8, default 4)

@@ -1,4 +1,4 @@
-/// Pure-`al` CLI Code-Intelligence & Static-Analysis Subcommands (`compiler/driver/al_analyze.al`).
+/// `al` CLI Code-Intelligence & Static-Analysis Subcommands (`compiler/driver/al_analyze.al`).
 ///
 /// Wires `al deadcode` (unreachable private decls & constant-folded dead branches),
 /// `al clones` (Type-1/Type-2 token-window clone detector matching `dolly`),
@@ -12,7 +12,7 @@ use compiler.ast.parse_mod
 use compiler.driver.al_fs
 use compiler.parser.cursor
 
-/// Pure-`al` CLI handlers for `deadcode`, `clones`, `leaks`, and `search`.
+/// `al` CLI handlers for `deadcode`, `clones`, `leaks`, and `search`.
 pub struct DriverAnalyze {
     private static fun printPathAt(_ pathPool: Span<u8>, _ pathOffs: Span<u32>, fi: usize) {
         let pOff = pathOffs[fi] as usize
@@ -138,7 +138,7 @@ pub struct DriverAnalyze {
                 deadTotal +%= DriverAnalyze.checkDeadPrivateInFile(fSrc, fToks, ast, extra, root: root, pathPool, pathOffs, fi: fi)
             }
         }
-        DriverFS.printStr("al-pure-deadcode: ")
+        DriverFS.printStr("al deadcode: ")
         DriverFS.printU32(fileCount as u32)
         DriverFS.printStr(" files | ")
         DriverFS.printU32(deadTotal)
@@ -209,7 +209,7 @@ pub struct DriverAnalyze {
                 }
             }
         }
-        DriverFS.printStr("al-pure-clones: ")
+        DriverFS.printStr("al clones: ")
         DriverFS.printU32(fileCount as u32)
         DriverFS.printStr(" files | ")
         DriverFS.printU32(clones)
@@ -260,7 +260,7 @@ pub struct DriverAnalyze {
                 findings +%= unbal
             }
         }
-        DriverFS.printStr("al-pure-leaks: ")
+        DriverFS.printStr("al leaks: ")
         DriverFS.printU32(fileCount as u32)
         DriverFS.printStr(" files | ")
         DriverFS.printU32(findings)
@@ -385,7 +385,7 @@ pub struct DriverAnalyze {
                 hits +%= DriverAnalyze.emitMatchingDecls(fSrc, fToks, ast, extra, root: root, effQuery, qLen: qLen, pathPool, pathOffs, fi: fi)
             }
         }
-        DriverFS.printStr("al-pure-search: ")
+        DriverFS.printStr("al search: ")
         DriverFS.printU32(fileCount as u32)
         DriverFS.printStr(" files | ")
         DriverFS.printU32(hits)

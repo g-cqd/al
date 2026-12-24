@@ -21,7 +21,7 @@ use al.std.math.float_math
 use al.std.ml.dequant
 use al.std.ml.nn_ops
 
-/// Pure-`al` Vision Transformer patchify, spatial merge, and bidirectional self-attention engine.
+/// `al` Vision Transformer patchify, spatial merge, and bidirectional self-attention engine.
 pub struct VisionPatch: Sendable {
     /// Extracts `gridH × gridW` non-overlapping patches of size `patchSize × patchSize × 3` from HWC `image[H*W*3]`
     /// into `outPatches[patchCount * patchDim]` (`patchDim = 3 * patchSize * patchSize`).

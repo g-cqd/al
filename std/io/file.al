@@ -287,14 +287,14 @@ suite "FileSystem Protocol (Linear File + Typed throws(IOError) & InMemoryFileSy
     }
 
     serialized throws test "Linear File writes & reads a real file via throws(IOError) with automatic release" {
-        let path: Str = "/tmp/al-pure-posix-io-test.txt"
+        let path: Str = "/tmp/al-posix-io-test.txt"
         defer {
             let _u: i32 = unlink(path)
         }
 
         let wf: File = try File.createWrite(path: path)
         let wfFileDescriptor: i32 = wf.rawFileDescriptor()
-        let wrote: i64 = try wf.writeString("al-pure-posix", len: 13)
+        let wrote: i64 = try wf.writeString("al-file-posix", len: 13)
 
         let rf: File = try File.openRead(path: path)
         var buf = Span<u8>(stack: 32)

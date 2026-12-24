@@ -44,7 +44,7 @@ jobs:
           zig version
           swiftc --version | head -n 1
 
-      - name: Bootstrap pure-al compiler & build standalone al-bench
+      - name: Bootstrap al compiler & build standalone al-bench
         run: |
           bash seed/bootstrap.sh build/al
           ./build/al build --auto -O3 -o build/al-bench std/bench/cli.al
@@ -104,7 +104,7 @@ jobs:
           go version
           zig version || true
 
-      - name: Bootstrap pure-al compiler & build standalone al-bench (Linux x86-64)
+      - name: Bootstrap al compiler & build standalone al-bench (Linux x86-64)
         run: |
           CC=clang bash seed/bootstrap.sh build/al
           ./build/al build --auto -O3 -o build/al-bench std/bench/cli.al

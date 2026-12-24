@@ -1,4 +1,4 @@
-/// 100% Pure-`al` Zero-Text `libLLVM.dylib` C-API Table, Runtime Helpers & Test Runner (SH24).
+/// 100% `al` Zero-Text `libLLVM.dylib` C-API Table, Runtime Helpers & Test Runner (SH24).
 ///
 /// Loads all 64 `LLVM*` C-API symbols once via `dlsym` into `api: Span<u64>`, builds the
 /// module types (`%al_span`, `%al_obj`, `%LlvmTy`, `%LlvmOp`, `%LlvmVal`), defines internal
@@ -12,7 +12,7 @@ use compiler.driver.al_fs
 
 native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
 
-/// Pure-`al` LLVM C-API symbol loader, module type/runtime initializer, and test-main emitter.
+/// `al` LLVM C-API symbol loader, module type/runtime initializer, and test-main emitter.
 pub struct DriverCapiRtCore {
     pub static fun sym(_ lib: Str, _ name: Str) -> u64 {
         (dlsym(lib, name)) as u64
@@ -160,7 +160,7 @@ pub struct DriverCapiRtCore {
         DriverCapiRtCore.loadPart2(lib, &api)
         for i in 0..116 {
             if api[i] == 0 {
-                DriverFS.printStr("al-pure-llvm: missing LLVM C-API slot #")
+                DriverFS.printStr("al llvm: missing LLVM C-API slot #")
                 DriverFS.printU32(i as u32)
                 DriverFS.printStr("\n")
                 return false

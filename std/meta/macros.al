@@ -1,4 +1,4 @@
-/// Pure-`al` Tier-0 **token-aware hygienic declarative `#macro(...)` expander** (`std/meta/macros.al`).
+/// `al` Tier-0 **token-aware hygienic declarative `#macro(...)` expander** (`std/meta/macros.al`).
 ///
 /// Implements the canonical Phase 32 `#name(...)` expansion hygiene primitives (`macro name(params) = expr` /
 /// `macro name(params) -> Code`), hardened against `AL-SEC-24` (Frontier I):

@@ -1,4 +1,4 @@
-/// Formally verified pure-`al` inline test suite for `bootstrap/semir/{types,inst,hash}.al` (`proven`).
+/// Formally verified `al` inline test suite for `bootstrap/semir/{types,inst,hash}.al` (`proven`).
 proven mod compiler.semir.tests
 
 use compiler.semir.hash

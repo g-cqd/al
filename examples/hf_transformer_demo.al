@@ -1,4 +1,4 @@
-/// End-to-End Hugging Face Transformer Inference Demo in Pure `al` (`examples/hf_transformer_demo.al`).
+/// End-to-End Hugging Face Transformer Inference Demo in `al` (`examples/hf_transformer_demo.al`).
 ///
 /// Demonstrates a complete Hugging Face model pipeline compiled natively with zero Swift/C/Python runtime:
 /// 1. Parses real Hugging Face `config.json` (`model_type: "llama"`, GQA 4Q/2KV, tied embeddings).

@@ -1,4 +1,4 @@
-/// Pure-`al` constant-time `dudect` Welch's `t`-test statistical engine (`std/tools/harness.al`).
+/// `al` constant-time `dudect` Welch's `t`-test statistical engine (`std/tools/harness.al`).
 ///
 /// Closes `AL-SEC-08`: computes two-sample Welch's `t`-statistic across randomized class-A/class-B
 /// cycle timing samples with 5-crop outlier trimming (`max_ct_welch_t = 4.5`) and mandatory positive
@@ -11,7 +11,7 @@
 /// ```
 proven mod al.std.tools.harness
 
-/// Pure-`al` Welford online variance & Welch's `t`-test constant-time leak detector (`AL-SEC-08`).
+/// `al` Welford online variance & Welch's `t`-test constant-time leak detector (`AL-SEC-08`).
 pub struct DudectStats: Sendable {
     /// Standard `dudect` threshold `|t| < 4.5` (`AL-SEC-08`).
     pub static fun defaultMaxWelchT() -> f64 { 4.5 }

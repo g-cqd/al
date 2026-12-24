@@ -1,4 +1,4 @@
-/// Pure-`al` Stage-2 Semantic Checker & RUP-Certified Formal Verifier (SH18).
+/// `al` Stage-2 Semantic Checker & RUP-Certified Formal Verifier (SH18).
 ///
 /// Powers zero-Swift `al3 check` and `al3 verify`:
 /// - `SelfHostCheck.check_module`: verifies cross-file call arity/resolution, constant-time
@@ -36,7 +36,7 @@ use compiler.verify.sat_rup
 use compiler.verify.sendable_check
 use compiler.verify.spec_verify
 
-/// Pure-`al` semantic checker & RUP-certified verifier for zero-Swift `al3`.
+/// `al` semantic checker & RUP-certified verifier for zero-Swift `al3`.
 pub struct SelfHostCheck {
     private static fun detectPolicy(_ src: Span<u8>, _ tokens: Span<u64>) -> u32 {
         if tokens.count == 0 {

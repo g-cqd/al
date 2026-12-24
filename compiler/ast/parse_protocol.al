@@ -1,4 +1,4 @@
-/// Pure-`al` parsing of `protocol` declarations with relational `axiom` laws, and `struct S: P, Q` conformances (AX-3).
+/// `al` parsing of `protocol` declarations with relational `axiom` laws, and `struct S: P, Q` conformances (AX-3).
 ///
 /// - `protocol P [: Parents] { requirements...; axiom name(a: Self, b: Self) [where guard] { preds } }`
 ///   becomes `protocolDeclaration` (tok = name, a/b = member list) whose members are `axiomDeclaration` nodes

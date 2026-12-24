@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pure-`al` Conformance Gate (ZERO Swift!): verifies & tests every RFC/wire/protocol stdlib module
+# `al` Conformance Gate (ZERO Swift!): verifies & tests every RFC/wire/protocol stdlib module
 # using the self-hosted `build/al` compiler (`al verify --auto` + `al test --auto`).
 set -euo pipefail
 
@@ -36,7 +36,7 @@ FILES=(
 
 FAILED=0
 PASSED=0
-echo "=== Pure-al Conformance Gate ($AL) ==="
+echo "=== al Conformance Gate ($AL) ==="
 for f in "${FILES[@]}"; do
     out=""
     if out="$(cd "$ROOT" && "$AL" verify --auto "$f" 2>&1)" \

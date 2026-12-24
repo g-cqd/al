@@ -1,4 +1,4 @@
-/// 100% Pure-`al` Zero-Text `libLLVM.dylib` C-API Table, Runtime Helpers & Test Runner (SH24).
+/// 100% `al` Zero-Text `libLLVM.dylib` C-API Table, Runtime Helpers & Test Runner (SH24).
 ///
 /// Loads all 64 `LLVM*` C-API symbols once via `dlsym` into `api: Span<u64>`, builds the
 /// module types (`%al_span`, `%al_obj`, `%LlvmTy`, `%LlvmOp`, `%LlvmVal`), defines internal
@@ -16,7 +16,7 @@ use compiler.driver.al_fs
 
 native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
 
-/// Pure-`al` LLVM C-API symbol loader, module type/runtime initializer, and test-main emitter.
+/// `al` LLVM C-API symbol loader, module type/runtime initializer, and test-main emitter.
 pub struct DriverCapiRtBuf {
     pub static fun emitSplitDmpRawU64(_ api: Span<u64>, _ ct: Span<u64>, _ ps: Span<u64>) {
         let em: u64 = ""

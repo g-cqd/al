@@ -1,4 +1,4 @@
-/// Pure-`al` Stage-1 Default-Parameter Literal Packing Helpers (`proven`).
+/// `al` Stage-1 Default-Parameter Literal Packing Helpers (`proven`).
 ///
 /// Extracted from `SemaMeta` (`compiler.sema.symbols_meta`) so radix/integer/scientific-float
 /// default-argument packing lives cleanly apart from symbol-table hashing and type resolution.

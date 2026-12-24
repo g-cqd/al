@@ -1,4 +1,4 @@
-/// Pure-`al` Stage-2 C11 Runtime Prelude Helpers (`ConstantTime`, `HeapBuf`, `UnsafeRawBuffer`, typed `throws`) (SH9).
+/// `al` Stage-2 C11 Runtime Prelude Helpers (`ConstantTime`, `HeapBuf`, `UnsafeRawBuffer`, typed `throws`) (SH9).
 ///
 /// Emits strict `-std=c11 -Wall -Wextra -Werror` inline helpers for hardware timing-safety
 /// (`PSTATE.DIT` on ARM64, `volatile` wipe, branchless `select_*`, `barrier`), `HeapBuf`, and

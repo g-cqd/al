@@ -1,4 +1,4 @@
-/// Independent pure-`al` Reverse Unit Propagation (RUP) UNSAT proof verifier (`std/formal/rup.al`).
+/// Independent `al` Reverse Unit Propagation (RUP) UNSAT proof verifier (`std/formal/rup.al`).
 ///
 /// Hardened fail-closed TCB (`CRIT-03` closed):
 ///   - Rejects any literal `< 2` (var 0 / invalid encoding) or `(lit >> 1) > numVars`.

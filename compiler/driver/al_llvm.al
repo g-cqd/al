@@ -1,4 +1,4 @@
-/// 100% Pure-`al` Zero-Text `LLVMBuild*` Backend, In-Process ORC LLJIT & Raw `/usr/bin/ld` Linker (SH23–SH25).
+/// 100% `al` Zero-Text `LLVMBuild*` Backend, In-Process ORC LLJIT & Raw `/usr/bin/ld` Linker (SH23–SH25).
 ///
 /// ZERO Swift, ZERO C, ZERO `al1_shim.c`, ZERO `al1_llvm_capi.h`, ZERO `.ll` text, ZERO `clang`!
 /// Supports:
@@ -23,7 +23,7 @@ native fun posix_spawn(_ pidOut: Str, _ path: Str, _ fileActs: Str, _ attrp: Str
 native fun waitpid(_ pid: i32, _ statusOut: Str, _ options: i32) -> i32
 native fun unlink(_ path: Str) -> i32
 
-/// Pure-`al` zero-text LLVM 23 backend: direct `LLVMBuild*`, ORC LLJIT, `.o` codegen & `ld_prime`.
+/// `al` zero-text LLVM 23 backend: direct `LLVMBuild*`, ORC LLJIT, `.o` codegen & `ld_prime`.
 pub struct DriverLlvm {
     /// Lazily loads `libLLVM.dylib` (macOS) or `libLLVM.so` (Linux) from Homebrew or system paths.
     pub static fun openLibLlvm() -> Str {
@@ -136,7 +136,7 @@ pub struct DriverLlvm {
         if (vrc & 0xFFFF_FFFF) == 0 {
             return true
         }
-        DriverFS.printStr("al-pure-llvm: LLVMVerifyModule failed:\n")
+        DriverFS.printStr("al llvm: LLVMVerifyModule failed:\n")
         if vMsg[0] != 0 {
             DriverFS.printStr(vMsg[0] as Str)
             DriverFS.printStr("\n")
@@ -257,7 +257,7 @@ pub struct DriverLlvm {
     ) -> u64 {
         var api = Span<u64>(stack: 122)
         if !DriverCapiRt.loadApi(lib, &api) {
-            DriverFS.printStr("al-pure-llvm: C-API symbol load failed\n")
+            DriverFS.printStr("al llvm: C-API symbol load failed\n")
             return 0
         }
         DriverLlvm.buildShardModuleWithApi(api, ctx: ctx, cfg, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta)
@@ -295,7 +295,7 @@ pub struct DriverLlvm {
     pub static fun emitModToObj(_ lib: Str, modVal: u64, optLevel: u32, _ outObj: Str) -> i32 {
         var wCtx = Span<u64>(stack: 6)
         if !DriverLlvm.createWorkerBackend(lib, optLevel: optLevel, &wCtx) {
-            DriverFS.printStr("al-pure-llvm: target lookup failed\n")
+            DriverFS.printStr("al llvm: target lookup failed\n")
             return 22
         }
         let rc: i32 = DriverLlvm.emitModToObjWithBackend(lib, wCtx, modVal: modVal, optLevel: optLevel, outObj)
@@ -306,7 +306,7 @@ pub struct DriverLlvm {
     private static fun runModOrcJit(_ lib: Str, ctx: u64, preTsc: u64, modVal: u64, optLevel: u32, _ entryName: Str) -> i32 {
         var jitSlot = Span<u64>(stack: 2)
         if unsafe { UnsafeRawBuffer.call2(dlsym(lib, "LLVMOrcCreateLLJIT"), jitSlot.rawPtr as u64, 0) } != 0 {
-            DriverFS.printStr("al-pure-jit: LLVMOrcCreateLLJIT failed\n")
+            DriverFS.printStr("al jit: LLVMOrcCreateLLJIT failed\n")
             return 25
         }
         let jit: u64 = jitSlot[0]
@@ -322,7 +322,7 @@ pub struct DriverLlvm {
         let tsc: u64 = preTsc != 0 ? preTsc : unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMOrcCreateNewThreadSafeContextFromLLVMContext"), ctx) }
         let tsm: u64 = unsafe { UnsafeRawBuffer.call2(dlsym(lib, "LLVMOrcCreateNewThreadSafeModule"), modVal, tsc) }
         if unsafe { UnsafeRawBuffer.call3(dlsym(lib, "LLVMOrcLLJITAddLLVMIRModule"), jit, jd, tsm) } != 0 {
-            DriverFS.printStr("al-pure-jit: AddLLVMIRModule failed\n")
+            DriverFS.printStr("al jit: AddLLVMIRModule failed\n")
             let _dj0: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMOrcDisposeLLJIT"), jit) }
             return 26
         }
@@ -333,7 +333,7 @@ pub struct DriverLlvm {
         }
         var mainAddr = Span<u64>(stack: 2)
         if unsafe { UnsafeRawBuffer.call3(dlsym(lib, "LLVMOrcLLJITLookup"), jit, mainAddr.rawPtr as u64, entryName as u64) } != 0 {
-            DriverFS.printStr("al-pure-jit: Lookup failed for ")
+            DriverFS.printStr("al jit: Lookup failed for ")
             DriverFS.printStr(entryName)
             DriverFS.printStr("\n")
             let _dj1: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMOrcDisposeLLJIT"), jit) }
@@ -395,7 +395,7 @@ pub struct DriverLlvm {
         if kind == 2 && totalTests == 0 {
             let _dmd: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeModule"), modVal) }
             DriverLlvm.disposeMonolithicCtx(lib, ctx: ctx, preTsc: preTsc)
-            DriverFS.printStr("al-pure-tests: 0/0\n")
+            DriverFS.printStr("al test: 0/0\n")
             return 0
         }
         DriverLlvm.runModOrcJit(lib, ctx: ctx, preTsc: preTsc, modVal: modVal, optLevel: optLevel, kind == 3 ? "__al_jit_user_main" : "__al_jit_entry")
@@ -416,7 +416,7 @@ pub struct DriverLlvm {
     ) -> i32 {
         let lib: Str = DriverLlvm.openLibLlvm()
         if lib as u64 == 0 {
-            DriverFS.printStr("al-pure-llvm: cannot dlopen libLLVM\n")
+            DriverFS.printStr("al llvm: cannot dlopen libLLVM\n")
             return 20
         }
         DriverLlvm.initTarget(lib, targetCode: (optLevel >> 5) & 3)

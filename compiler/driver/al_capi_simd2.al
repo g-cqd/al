@@ -1,4 +1,4 @@
-/// Pure-`al` Direct LLVM C-API `Simd2<u64>` & ARMv8.2-A AES-GCM/PMULL Runtime Helpers.
+/// `al` Direct LLVM C-API `Simd2<u64>` & ARMv8.2-A AES-GCM/PMULL Runtime Helpers.
 ///
 /// Emits `<2 x i64>` (`zero`, `splat`, `make`, `load`, `load_u64`, `store`, `store_u64`, `lane`,
 /// `add`, `xor`, `bswap`, ARMv8 `pmull`/`pmull_hi`) and `<16 x i8>` AES (`aese`, `aesmc`, `xor`)
@@ -7,7 +7,7 @@ proven mod compiler.driver.al_capi_simd2
 
 use compiler.driver.al_capi_neon
 
-/// Pure-`al` `Simd2<u64>` + AES-128-GCM LLVM C-API module initializers.
+/// `al` `Simd2<u64>` + AES-128-GCM LLVM C-API module initializers.
 pub struct DriverCapiSimd2 {
     private static fun c1(_ fnAddr: u64, _ a: u64) -> u64 {
         unsafe { UnsafeRawBuffer.call1(fnAddr as Str, a) }

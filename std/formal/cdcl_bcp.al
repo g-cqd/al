@@ -1,4 +1,4 @@
-/// Pure-`al` 2-Watched-Literal Boolean Constraint Propagation (BCP) and backtracking for [[CdclEngine]].
+/// `al` 2-Watched-Literal Boolean Constraint Propagation (BCP) and backtracking for [[CdclEngine]].
 ///
 /// ```al
 /// var vBytes = Span<u8>(stack: 16)

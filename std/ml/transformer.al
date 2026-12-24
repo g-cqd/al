@@ -143,7 +143,7 @@ pub struct HfLayerOffsets: Sendable {
     }
 }
 
-/// Pure-`al` Hugging Face Transformer decoder engine (Llama / Qwen2 / Qwen3 / Mistral / Gemma / SmolLM2).
+/// `al` Hugging Face Transformer decoder engine (Llama / Qwen2 / Qwen3 / Mistral / Gemma / SmolLM2).
 pub struct HfTransformer: Sendable {
     private static fun writeKvSlot(
         _ kvLayout: KvCacheLayout, layer: usize, pos: usize, _ kVec: Span<f32>, _ vVec: Span<f32>,

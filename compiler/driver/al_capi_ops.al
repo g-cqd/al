@@ -1,4 +1,4 @@
-/// 100% Pure-`al` Zero-Text Binary `LlvmBuilder` -> Direct `LLVMBuild*` Lowering Engine (SH24).
+/// 100% `al` Zero-Text Binary `LlvmBuilder` -> Direct `LLVMBuild*` Lowering Engine (SH24).
 ///
 /// Consumes compact stride-2 binary word streams emitted by `al1_emit_llvm_bin` directly in pure
 /// `al` and constructs verified LLVM IR in-memory via `libLLVM.dylib` C-API calls — ZERO `.ll`
@@ -16,7 +16,7 @@ use compiler.emit.llvm_pco
 use compiler.parser.cursor
 use compiler.verify.diff_graph
 
-/// Pure-`al` binary-IR to `LLVMModuleRef` builder (Pass A declarations + Pass B instruction lowering).
+/// `al` binary-IR to `LLVMModuleRef` builder (Pass A declarations + Pass B instruction lowering).
 pub struct DriverCapiOps {
     pub static fun declareFileFns(
         _ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>,
@@ -86,7 +86,7 @@ pub struct DriverCapiOps {
         }
         let callee: u64 = DriverCapiOps.lookupOrDefineCallee(api, ct, ot: ot, nt: nt, cname)
         if callee == 0 {
-            DriverFS.printStr("al-pure-capi: unresolved callee: ")
+            DriverFS.printStr("al capi: unresolved callee: ")
             DriverFS.printStr(cname.ptr)
             DriverFS.printStr("\n")
             ct[22] +%= 1

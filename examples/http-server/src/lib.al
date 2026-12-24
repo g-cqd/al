@@ -1,4 +1,4 @@
-/// Pure-`al` multi-threaded HTTP/1.1 loopback server powered by `al.std.http.*` (`proven`),
+/// `al` multi-threaded HTTP/1.1 loopback server powered by `al.std.http.*` (`proven`),
 /// linear [[TCPListener]]/[[TCPStream]], RFC 9110 `Clock.formatIMFFixdate`, and `async let`.
 proven mod http_server
 
@@ -45,7 +45,7 @@ pub struct ExampleHTTPServer {
     }
 }
 
-suite "Pure-al HTTP/1.1 Server powered by al.std.http.* (Linear TCP + async let)" {
+suite "al HTTP/1.1 Server powered by al.std.http.* (Linear TCP + async let)" {
     serialized async throws test "Serves RFC 9112 /plaintext & rejects CL+TE smuggling over loopback TCP" {
         let listener: TCPListener = try TCPListener.bindLoopback(port: 0, backlog: 64)
         let port: u16 = listener.port()

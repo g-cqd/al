@@ -1,4 +1,4 @@
-/// Pure-`al` Zero-Allocation `use`-Import Discovery Scanner (SH10 / S3).
+/// `al` Zero-Allocation `use`-Import Discovery Scanner (SH10 / S3).
 ///
 /// Scans top-level `use a.b.c` declarations directly from raw `.al` source bytes in a single
 /// zero-lex pass (skipping `//` comments, `"..."` strings, and nested `{...}` blocks) and writes
@@ -8,7 +8,7 @@ proven mod compiler.graph.imports
 
 use compiler.emit.c11_buf
 
-/// Pure-`al` top-level `use`-import extractor feeding `SelfHostGraph.kahn_topo_sort`.
+/// `al` top-level `use`-import extractor feeding `SelfHostGraph.kahn_topo_sort`.
 pub struct ImportScanner {
     private static fun isIdentByte(_ b: u8) -> bool {
         (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || (b >= 48 && b <= 57) || b == 95

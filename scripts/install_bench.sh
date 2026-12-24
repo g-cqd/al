@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs `al-bench` (100% pure-al native binary) + optional `libalbench_interpose` into ~/.local/bin & ~/.local/lib.
+# Installs `al-bench` (100% al native binary) + optional `libalbench_interpose` into ~/.local/bin & ~/.local/lib.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -8,7 +8,7 @@ BIN_DIR="${PREFIX_BIN:-$HOME/.local/bin}"
 LIB_DIR="${PREFIX_LIB:-$HOME/.local/lib}"
 
 if [ ! -x "$AL" ]; then
-    echo "Bootstrapping pure-al compiler at $AL..."
+    echo "Bootstrapping al compiler at $AL..."
     bash "$ROOT/seed/bootstrap.sh" "$AL"
 fi
 

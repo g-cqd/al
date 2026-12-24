@@ -1,4 +1,4 @@
-/// `al-style` — Unified Pure-`al` Formatter & Linter CLI (100% pure `al`, FormalSAT-proven).
+/// `al-style` — Unified `al` Formatter & Linter CLI (100% `al`, FormalSAT-proven).
 ///
 /// Subcommands:
 /// - `al-style check [--strict] [--config <path>] <file.al>...`   — lint + verify canonical formatting (CI gate)
@@ -6,7 +6,7 @@
 /// - `al-style lint [--strict] [--config <path>] <file.al>...`    — run unified style & complexity lint rules
 /// - `al-style fix [--config <path>] <file.al>...` — format in-place, then report remaining lint issues
 ///
-/// 100% pure `al`: zero Swift, zero C glue, zero external dependencies — backed by the FormalSAT-proven
+/// 100% `al`: zero Swift, zero C glue, zero external dependencies — backed by the FormalSAT-proven
 /// `AlFormatter`, `AlStyleLinter`, and `AlStyleConfig` engines in `bootstrap/lint/`.
 mod al.compiler.lint.al_style
 
@@ -25,10 +25,10 @@ native fun rename(_ from: Str, _ to: Str) -> i32
 native fun unlink(_ path: Str) -> i32
 native fun getpid() -> i32
 
-/// Pure-`al` CLI runner for `al-style` (unified formatter + linter).
+/// `al` CLI runner for `al-style` (unified formatter + linter).
 pub struct AlStyleCLI {
     private static fun printUsage() {
-        AlStyleIO.print("al-style — unified pure-al formatter & linter\n")
+        AlStyleIO.print("al-style — unified al formatter & linter\n")
         AlStyleIO.print("Usage:\n")
         AlStyleIO.print("  al-style check  [--strict] [--config <file>] <file.al>...\n")
         AlStyleIO.print("  al-style format [-i|--in-place] [--check] [--config <file>] <file.al>...\n")

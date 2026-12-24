@@ -114,7 +114,7 @@ Full results & reproduction: [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) · [`Ben
 | Path | Role |
 | --- | --- |
 | `compiler/` · `seed/` | Self-hosted compiler (`203` self-host modules, `<= 500` lines, `810/810` files `0` lint; inline ARMv8.4+ DIT + coalescing, `@unroll`, `@inline(always)`, `target(neon)`, `arm64-ios`/`arm64-iossim`) + timestamp-free ANSI C11 seed & 3-compiler Wheeler DDC. |
-| `std/` · `al_tests/` · `conformance/` | `472` stdlib modules (`99.1%` `proven mod`, incl. `OutputRawSpan`/`OutputSpan<T>` & `al-bench v0.3.0`), `724/724` regression suites, `49/49` DevTools E2E, `18/18` examples (incl. `examples/verigate/`), and `21/21` pure-`al` RFC wire conformance tests. |
+| `std/` · `al_tests/` · `conformance/` | `472` stdlib modules (`99.1%` `proven mod`, incl. `OutputRawSpan`/`OutputSpan<T>` & `al-bench v0.3.0`), `724/724` regression suites, `49/49` DevTools E2E, `18/18` examples (incl. `examples/verigate/`), and `21/21` `al` RFC wire conformance tests. |
 | `Benchmarks/` · `editors/` · `docs-site/` | Cross-language & ML benchmarks (`al-bench v0.3.0` `matrix`/`watch`/Apple Silicon HW energy), VS Code & Zed LSP extensions, and executable Esperluette docs. |
 
 ```sh

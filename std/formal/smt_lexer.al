@@ -1,4 +1,4 @@
-/// Pure-`al` SMT-LIB2 S-expression lexer, numeral decoders, sort & opcode recognizers (`std/formal/smt_lexer.al`).
+/// `al` SMT-LIB2 S-expression lexer, numeral decoders, sort & opcode recognizers (`std/formal/smt_lexer.al`).
 ///
 /// ```al
 /// expect(SmtLexer.matchOpCode(b"bvadd", off: 0, len: 5) == 17)

@@ -1,4 +1,4 @@
-/// Pure-`al` Stage-1 C11 expression emitter over the flat SoA `AstArena` (SH3).
+/// `al` Stage-1 C11 expression emitter over the flat SoA `AstArena` (SH3).
 ///
 /// Emits all expressions in the `bootstrap/` language subset into strict `-std=c11 -Wall -Wextra -Werror`
 /// C11: literals, identifiers, `Span` indexing (`s.ptr[i]`), `.count`, `Struct.fn` -> `Struct__fn`,

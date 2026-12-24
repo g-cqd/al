@@ -1,4 +1,4 @@
-/// Pure-`al` **Difference-Constraint Graph Solver & Zero-Alloc Farkas Witness Checker** (`std/formal/diff_graph.al`).
+/// `al` **Difference-Constraint Graph Solver & Zero-Alloc Farkas Witness Checker** (`std/formal/diff_graph.al`).
 ///
 /// Solves systems of difference constraints `x_v - x_u <= c` (`Bellman-Ford` over `i64` weights with
 /// exact overflow-checked arithmetic) and independently verifies compact proof witnesses in strictly

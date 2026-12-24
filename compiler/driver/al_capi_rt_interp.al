@@ -1,4 +1,4 @@
-/// Pure-`al` string interpolation runtime helpers (`compiler/driver/al_capi_rt_interp.al`).
+/// `al` string interpolation runtime helpers (`compiler/driver/al_capi_rt_interp.al`).
 ///
 /// Emits self-contained internal LLVM functions for `"\(expr)"` and `"""...\(expr)..."""`:
 /// - `@__al_interp_new() -> %al_span` (`{ ptr, i64 }` buffer with `ptr = calloc(4096, 1)`, `len = 0`)

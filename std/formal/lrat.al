@@ -1,4 +1,4 @@
-/// Formally verified pure-`al` strictly linear `O(|proof|)` LRAT UNSAT proof verifier (`proven`, `no_alloc`, `no_recursion`).
+/// Formally verified `al` strictly linear `O(|proof|)` LRAT UNSAT proof verifier (`proven`, `no_alloc`, `no_recursion`).
 ///
 /// Unlike RUP checking (`O(|proof| * |clauses|)`), LRAT carries explicit clause-ID hint chains so every
 /// derived clause and the final empty clause `⊥` are verified in strictly linear `O(|proof|)` time,

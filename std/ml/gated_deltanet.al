@@ -55,7 +55,7 @@ pub struct DeltaNetGeometry: Sendable {
     }
 }
 
-/// Pure-`al` Gated DeltaNet linear-attention recurrence engine (SIMD inner state loops, zero heap).
+/// `al` Gated DeltaNet linear-attention recurrence engine (SIMD inner state loops, zero heap).
 pub struct GatedDeltaNet: Sendable {
     /// Causal `K`-tap convolution over `projMixed[0..C)` + `history[(K-1)*C)` followed by `SiLU`, updating `history`.
     pub static fun causalConvSiluStep(

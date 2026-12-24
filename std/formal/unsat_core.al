@@ -1,4 +1,4 @@
-/// Pure-`al` incremental `push`/`pop` assertion stack and minimal UNSAT core (MUS) extractor.
+/// `al` incremental `push`/`pop` assertion stack and minimal UNSAT core (MUS) extractor.
 ///
 /// ```al
 /// var model = Span<u8>(stack: 8)

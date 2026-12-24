@@ -1,6 +1,6 @@
 # Changelog
 
-All notable milestones of **`al`** — the 100% pure-`al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-063`).
+All notable milestones of **`al`** — the 100% `al`, zero-Swift, formally verified systems language — traced to its engineering journal (`docs/journal/entries/`, `J-001` through `J-063`).
 
 ---
 
@@ -199,6 +199,6 @@ Closed every single live-reproduced finding (**6 P0, 6 P1, 3 P2**) plus 1 false 
 
 ---
 
-## [0.1.0] — Pure-`al` Self-Hosting Cutover & Wheeler DDC (`J-001`–`J-021`)
+## [0.1.0] — `al` Self-Hosting Cutover & Wheeler DDC (`J-001`–`J-021`)
 
-- **Zero-Swift Self-Hosted Compiler (`1.5 MiB` native binary):** pure-`al` lexer, parser, checker, FormalSAT/CDCL/RUP/LRAT/IC3/MLTT/TLA+ formal backbone, direct `libLLVM` C-API + TPDE backends, and deterministic C11 bootstrap seed (`seed/al_seed.c.gz`) verified bit-for-bit across **3-Compiler Wheeler Diverse Double-Compiling (DDC)** (`clang`, `gcc`, pure-`al`).
+- **Zero-Swift Self-Hosted Compiler (`1.5 MiB` native binary):** `al` lexer, parser, checker, FormalSAT/CDCL/RUP/LRAT/IC3/MLTT/TLA+ formal backbone, direct `libLLVM` C-API + TPDE backends, and deterministic C11 bootstrap seed (`seed/al_seed.c.gz`) verified bit-for-bit across **3-Compiler Wheeler Diverse Double-Compiling (DDC)** (`clang`, `gcc`, `al`).

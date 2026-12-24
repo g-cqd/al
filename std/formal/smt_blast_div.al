@@ -1,4 +1,4 @@
-/// Pure-`al` Tseitin bitvector division (`bvUdivRem`/`bvSdivRem`) & signed comparator (`bvSlt`) circuits.
+/// `al` Tseitin bitvector division (`bvUdivRem`/`bvSdivRem`) & signed comparator (`bvSlt`) circuits.
 ///
 /// ```al
 /// var bitPool = Span<u32>(capacity: 512)

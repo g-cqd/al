@@ -41,7 +41,7 @@ pub struct SpeculativeBatchResult: Sendable {
     pub let valid: bool
 }
 
-/// Pure-`al` lossless speculative rejection sampling, residual distribution, and draft-tree mask builder.
+/// `al` lossless speculative rejection sampling, residual distribution, and draft-tree mask builder.
 pub struct SpeculativeEngine: Sendable {
     /// Writes normalized residual distribution `norm(max(0, target - draft))` into `outResidual[0..vocabSize)`.
     /// Falls back to `target` if `target == draft` everywhere (keeps the operator total).

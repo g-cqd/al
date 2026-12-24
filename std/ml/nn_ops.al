@@ -15,7 +15,7 @@ proven mod al.std.ml.nn_ops
 use al.std.math.float_math
 use al.std.ml.dequant
 
-/// Pure-`al` deterministic Transformer math & linear-algebra kernels (`proven`, zero heap).
+/// `al` deterministic Transformer math & linear-algebra kernels (`proven`, zero heap).
 pub struct NnOps: Sendable {
     private static fun scalePosPow2(_ v: f32, e: u32) -> f32
     spec { effects no_alloc, no_recursion } {

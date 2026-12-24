@@ -1,4 +1,4 @@
-/// Zero-cost single-use typestate proof witnesses (`al.std.formal.witness`) in pure `al`.
+/// Zero-cost single-use typestate proof witnesses (`al.std.formal.witness`) in `al`.
 ///
 /// Mirrors `Contracts.LinearWitness` / Verus `Tracked<T>` natively using `al`'s `linear struct`
 /// without any runtime overhead or macros: a linear witness cannot be dropped or duplicated, so

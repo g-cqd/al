@@ -286,21 +286,21 @@ suite "ComputeDevice Protocol (Metal & CPUReferenceDevice)" {
         expect(dev.dispatches == 1)
     }
 
-    serialized throws test "Pure-al Metal dispatches 1,048,576-element vec_add_u32 via linear MetalDevice + throws(MetalError)" {
+    serialized throws test "al Metal dispatches 1,048,576-element vec_add_u32 via linear MetalDevice + throws(MetalError)" {
         if !Metal.supportsLiveCompute() {
             return
         }
         expect(try Metal.runVectorAddU32(count: 1_048_576, threadsPerGroup: 256))
     }
 
-    serialized throws test "Pure-al Metal dispatches 2D tiled 128x128 mat_add_2d via linear MetalDevice + throws(MetalError)" {
+    serialized throws test "al Metal dispatches 2D tiled 128x128 mat_add_2d via linear MetalDevice + throws(MetalError)" {
         if !Metal.supportsLiveCompute() {
             return
         }
         expect(try Metal.runTiledMatAddU32(rows: 128, cols: 128, tile: 16))
     }
 
-    serialized throws test "Pure-al Metal dispatches 2D shared-memory tiled 64x64 f32 FMA GEMM on Apple Silicon GPU" {
+    serialized throws test "al Metal dispatches 2D shared-memory tiled 64x64 f32 FMA GEMM on Apple Silicon GPU" {
         if !Metal.supportsLiveCompute() {
             return
         }

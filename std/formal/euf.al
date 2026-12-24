@@ -1,4 +1,4 @@
-/// Pure-`al` exact reduced rational arithmetic (`Rational`) and `QF_UF` congruence closure (`EufSolver`).
+/// `al` exact reduced rational arithmetic (`Rational`) and `QF_UF` congruence closure (`EufSolver`).
 ///
 /// Shared foundation for `al.std.formal.cdcl_t` (Exact Rational Simplex `QF_LRA`/`QF_LIA` and `CDCL(T)`).
 ///

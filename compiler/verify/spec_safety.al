@@ -1,4 +1,4 @@
-/// Pure-`al` Spec Static Safety & Loop/Call Obligations (`proven`).
+/// `al` Spec Static Safety & Loop/Call Obligations (`proven`).
 ///
 /// Dedicated verifier pass (`compiler.verify.spec_safety`) called by `SpecVerifier`
 /// (`compiler.verify.spec_verify`) for division-by-zero checks, loop-invariant entry

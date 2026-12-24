@@ -1,4 +1,4 @@
-/// Pure-`al` SOTA 2-Watched-Literal CDCL SAT engine with 1-UIP, VSIDS, LBD `reduceDB`, phase saving,
+/// `al` SOTA 2-Watched-Literal CDCL SAT engine with 1-UIP, VSIDS, LBD `reduceDB`, phase saving,
 /// Luby restarts, and optional RUP UNSAT proof recording.
 ///
 /// ```al

@@ -1,4 +1,4 @@
-/// Pure-`al` Self-Hosted Type Representation `invariant { ... }` Verifier (AX-2, RT-AX-2P1 hardened).
+/// `al` Self-Hosted Type Representation `invariant { ... }` Verifier (AX-2, RT-AX-2P1 hardened).
 proven mod compiler.verify.invariant_verify
 
 use compiler.ast.arena

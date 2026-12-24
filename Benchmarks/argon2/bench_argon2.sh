@@ -9,7 +9,7 @@ AL="${AL_BIN:-$HOME/.local/bin/al}"
 CAEMI="$HOME/Developer/family/Aemi/Sources/CAemiArgon2"
 CAEMICPU="$HOME/Developer/family/Aemi/Sources/CAemiCPU"
 
-echo "=== Compiling Pure-al Argon2id (Lane 2 LLVM -O3 -mcpu=native) ==="
+echo "=== Compiling al Argon2id (Lane 2 LLVM -O3 -mcpu=native) ==="
 "$AL" build stdlib/crypto/argon2.al --target llvm -o "$TMP/argon2_al.ll" >/dev/null
 
 echo "=== Compiling Rust Argon2id (rustc -O -C target-cpu=native) ==="

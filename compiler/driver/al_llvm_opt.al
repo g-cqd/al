@@ -234,7 +234,7 @@ pub struct DriverLlvmOpt {
                 let _dp0: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeMessage"), preIrPtr) }
             }
             let msg: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMGetErrorMessage"), err) }
-            DriverFS.printStr("al-pure-llvm: LLVMRunPasses failed: ")
+            DriverFS.printStr("al llvm: LLVMRunPasses failed: ")
             if msg != 0 {
                 DriverFS.printStr(msg as Str)
                 let _dm: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeErrorMessage"), msg) }

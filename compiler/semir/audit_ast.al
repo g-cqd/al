@@ -1,4 +1,4 @@
-/// Pure-`al` AST-level IFC (`secret`/`untrusted`), capability scan, and transitive module call-graph effect auditor.
+/// `al` AST-level IFC (`secret`/`untrusted`), capability scan, and transitive module call-graph effect auditor.
 proven mod compiler.semir.audit_ast
 
 use compiler.ast.arena

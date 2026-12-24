@@ -1,9 +1,9 @@
-/// `al.std.formal.llvm_tv` — Pure-`al` Alive2-style **Bit-Exact RUP-Certified LLVM IR
+/// `al.std.formal.llvm_tv` — `al` Alive2-style **Bit-Exact RUP-Certified LLVM IR
 /// Translation Validator** (`proven`).
 ///
 /// Proves semantic refinement (`Target <= Source`: whenever `Source` is non-poison, `Target` is
 /// non-poison and produces the identical bit-vector result for EVERY possible input in `2^W`)
-/// using `al`'s own pure-`al` `QF_BV` SMT solver (`SmtSolver` + `CdclEngine` + independent
+/// using `al`'s own `al` `QF_BV` SMT solver (`SmtSolver` + `CdclEngine` + independent
 /// `RupChecker` UNSAT certificate verification — zero external Z3/C++/Python dependencies).
 ///
 /// Certifies real `al` PCO & Theory-Opt lowering rewrites with mathematical certainty:
@@ -36,7 +36,7 @@ pub struct TvVerdict: Sendable {
     pub static let rupFailed: u32 = 3
 }
 
-/// Pure-`al` RUP-certified Alive2-style LLVM Translation Validator (`proven`).
+/// `al` RUP-certified Alive2-style LLVM Translation Validator (`proven`).
 pub struct LlvmTv: Sendable {
     /// Runs `SmtSolver.checkScript(smt2Query, certifyRup: true)` on a bit-vector refinement negation query:
     ///   `assert (and precond (or tgt_poison (not (= src tgt))))`
@@ -78,7 +78,7 @@ pub struct LlvmTv: Sendable {
     }
 }
 
-suite "al.std.formal.llvm_tv — Pure-al Alive2-Style RUP-Certified LLVM Translation Validation" {
+suite "al.std.formal.llvm_tv — al Alive2-Style RUP-Certified LLVM Translation Validation" {
     test "RUP-certifies W8 Barrett [0,80]/9, W15 Pow2 mod, W16 Galois mod, W17 Hensel & Z3 Dietz" {
         var model = Span<u64>(stack: 8)
         var stats = Span<u32>(stack: 4)

@@ -1,4 +1,4 @@
-/// Pure-`al` CNF frame-query & clause-storage helpers for [[Ic3Solver]] (`std/formal/ic3_frames.al`).
+/// `al` CNF frame-query & clause-storage helpers for [[Ic3Solver]] (`std/formal/ic3_frames.al`).
 ///
 /// ```al
 /// var q = Span<u32>(stack: 4)

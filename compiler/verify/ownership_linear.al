@@ -1,4 +1,4 @@
-/// Linear-value rules of the pure-`al` ownership checker (Family 1 Slice P2d), matching Stage-0:
+/// Linear-value rules of the `al` ownership checker (Family 1 Slice P2d), matching Stage-0:
 /// - a binding of a `linear` type must be consumed exactly once before it goes out of scope (`consume x`, a
 ///   `consuming` method, `let y = x`, `return x`, or the function's tail value);
 /// - passing it by value without `consume` only borrows it;

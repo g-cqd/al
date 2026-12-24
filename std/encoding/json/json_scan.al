@@ -1,4 +1,4 @@
-/// Pure-`al` SIMD-accelerated RFC 8259 JSON lexical scanners (`proven`, `no_alloc`, `no_recursion`).
+/// `al` SIMD-accelerated RFC 8259 JSON lexical scanners (`proven`, `no_alloc`, `no_recursion`).
 ///
 /// ```al
 /// let src: Span<u8> = "  123"

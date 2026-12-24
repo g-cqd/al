@@ -1,4 +1,4 @@
-/// Pure-`al` ecosystem subcommand handlers (`compiler/driver/al_tools.al`):
+/// `al` ecosystem subcommand handlers (`compiler/driver/al_tools.al`):
 /// `al sarif`, `al pkg`, `al expand`, `al mutate`, `al bindgen`, `al lsp`, `al harness`.
 mod compiler.driver.al_tools
 
@@ -18,7 +18,7 @@ use compiler.lint.formatter
 use compiler.semir.pipeline
 use compiler.verify.post_ra_ct
 
-/// Pure-`al` CLI ecosystem subcommand dispatcher (Workstream 3).
+/// `al` CLI ecosystem subcommand dispatcher (Workstream 3).
 pub struct DriverCliTools {
     private static fun pushSlice(_ s: Str, out: inout Span<u8>, pos: inout Span<usize>) {
         let next: usize = DriverFS.copyStr(s, &out, at: pos[0])
@@ -111,7 +111,7 @@ pub struct DriverCliTools {
     pub static fun runPkg(
         t0: u64, fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>
     ) -> i32 {
-        DriverFS.printStr("al-pure-pkg: resolved ")
+        DriverFS.printStr("al pkg: resolved ")
         DriverFS.printU32(fileCount as u32)
         DriverFS.printStr(" modules (")
         DriverFS.printMs(DriverFS.nowNs() -% t0)
@@ -126,7 +126,7 @@ pub struct DriverCliTools {
         0
     }
 
-    /// Dispatches standalone pure-`al` ecosystem tools (`14..24`).
+    /// Dispatches standalone `al` ecosystem tools (`14..24`).
     pub static fun isToolMode(_ modeCode: u32) -> bool {
         modeCode >= 14 && modeCode <= 24
     }
@@ -186,13 +186,13 @@ pub struct DriverCliTools {
                 if inPlace && !checkOnly {
                     let _ok: bool = DriverFS.writeFile(pStr, outBuf, byteCount: outLen)
                 } else {
-                    DriverFS.printStr("al-pure-format: needs formatting: ")
+                    DriverFS.printStr("al format: needs formatting: ")
                     DriverFS.printStr(pStr)
                     DriverFS.printStr("\n")
                 }
             }
         }
-        DriverFS.printStr("al-pure-format: ")
+        DriverFS.printStr("al format: ")
         DriverFS.printU32(fileCount as u32)
         DriverFS.printStr(" files | ")
         DriverFS.printU32(changed)
@@ -217,7 +217,7 @@ pub struct DriverCliTools {
             let tC = fileMeta[mBase +% 1] as usize
             SemPipeline.auditSourceCapabilities(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], &counts)
         }
-        DriverFS.printStr(isDoc ? "al-pure-doc: " : "al-pure-audit: ")
+        DriverFS.printStr(isDoc ? "al doc: " : "al audit: ")
         DriverFS.printU32(fileCount as u32)
         DriverFS.printStr(" files | ")
         if isDoc {
@@ -321,7 +321,7 @@ pub struct DriverCliTools {
         } else if pos > 0 {
             let _w: bool = DriverFS.writeAll(1, out, byteCount: pos)
         }
-        DriverFS.printStr("al-pure-expand: ")
+        DriverFS.printStr("al expand: ")
         DriverFS.printU32(fileCount as u32)
         DriverFS.printStr(" files | ")
         DriverFS.printU32(pos as u32)
@@ -416,14 +416,14 @@ pub struct DriverCliTools {
         var buf = Span<u8>(heap: 8_388_608)
         let n: usize = DriverFS.readFileInto(path, &buf, at: 0)
         if n == 0xFFFF_FFFF || n == 0 {
-            DriverFS.printStr("al-pure-cert-ct: cannot read binary: ")
+            DriverFS.printStr("al cert-ct: cannot read binary: ")
             DriverFS.printStr(path)
             DriverFS.printStr("\n")
             return 2
         }
         var stats = Span<u32>(stack: 6)
         let mask: u32 = PostRaCtCert.certifyBinary(buf[0..n], secretGprMask: 0xFF, secretVecMask: 0xFF, requireBarrier: true, requireDit: true, &stats)
-        DriverFS.printStr("al-pure-cert-ct: ")
+        DriverFS.printStr("al cert-ct: ")
         DriverFS.printStr(path)
         DriverFS.printStr(mask == 0 ? " | CERTIFIED (" : " | REJECT mask=")
         if mask != 0 {

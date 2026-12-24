@@ -1,4 +1,4 @@
-/// Pure-`al` end-to-end integration tests for SH-2: AST -> iterative `SemIR` lowering -> IFC/Ownership -> 4-Tier Verifier.
+/// `al` end-to-end integration tests for SH-2: AST -> iterative `SemIR` lowering -> IFC/Ownership -> 4-Tier Verifier.
 proven mod compiler.semir.lower_tests
 
 use compiler.semir.check_ifc

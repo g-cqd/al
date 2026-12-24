@@ -1,4 +1,4 @@
-/// Pure-`al` VSIDS binary max-heap, Luby sequence, trail enqueue & RUP recorder for [[CdclEngine]].
+/// `al` VSIDS binary max-heap, Luby sequence, trail enqueue & RUP recorder for [[CdclEngine]].
 ///
 /// ```al
 /// expect(CdclHeap.luby(1) == 1 && CdclHeap.luby(2) == 1 && CdclHeap.luby(3) == 2)

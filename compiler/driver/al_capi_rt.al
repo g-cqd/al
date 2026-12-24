@@ -1,4 +1,4 @@
-/// 100% Pure-`al` Zero-Text `libLLVM.dylib` C-API Table, Runtime Helpers & Test Runner (SH24).
+/// 100% `al` Zero-Text `libLLVM.dylib` C-API Table, Runtime Helpers & Test Runner (SH24).
 ///
 /// Loads all 64 `LLVM*` C-API symbols once via `dlsym` into `api: Span<u64>`, builds the
 /// module types (`%al_span`, `%al_obj`, `%LlvmTy`, `%LlvmOp`, `%LlvmVal`), defines internal
@@ -15,7 +15,7 @@ use compiler.driver.al_fs
 
 native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
 
-/// Pure-`al` LLVM C-API symbol loader, module type/runtime initializer, and test-main emitter.
+/// `al` LLVM C-API symbol loader, module type/runtime initializer, and test-main emitter.
 pub struct DriverCapiRt {
     pub static fun loadApi(_ lib: Str, api: inout Span<u64>) -> bool { DriverCapiRtCore.loadApi(lib, &api) }
     pub static fun attachFnAttrs(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, flags: u32, retId: u32, pLim: usize, w3: u64, w4: u64) { DriverCapiRtCore.attachFnAttrs(api, ct, fnVal: fnVal, flags: flags, retId: retId, pLim: pLim, w3: w3, w4: w4) }
@@ -439,7 +439,7 @@ pub struct DriverCapiRt {
         let _p: u64 = DriverCapiRtCore.c2(api[3], ct[19], DriverCapiRtCore.c3(api[4], ct[17], mFn, "entry" as u64))
         let gp: u64 = DriverCapiRt.makeConstStrGlobal(api, ct, ".al_tp", "[PASS] test #%d\n", length: 16)
         let gf: u64 = DriverCapiRt.makeConstStrGlobal(api, ct, ".al_tf", "[FAIL] test #%d\n", length: 16)
-        let gs: u64 = DriverCapiRt.makeConstStrGlobal(api, ct, ".al_ts", "al-pure-tests: %d/%d\n", length: 21)
+        let gs: u64 = DriverCapiRt.makeConstStrGlobal(api, ct, ".al_ts", "al test: %d/%d\n", length: 21)
         var pass: u64 = DriverCapiRtCore.c3(api[24], ct[4], 0, 0)
         var tname = Span<u8>(stack: 32)
         for t in 0..(totalTests as usize) {

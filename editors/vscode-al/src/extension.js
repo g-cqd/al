@@ -13,7 +13,7 @@ const ALLOWED_TASK_COMMANDS = new Set(["run", "verify", "check", "build", "pkg",
 const ALLOWED_TASK_TARGETS = new Set(["arm64", "x86_64", "wasm32", "wasm", "llvm", "metal-air"]);
 
 /**
- * Resolves the pure-`al` compiler invocation from configuration, `~/.local/bin/al`,
+ * Resolves the `al` compiler invocation from configuration, `~/.local/bin/al`,
  * or (only in trusted workspaces) `<workspace>/build/al`.
  */
 function resolveAlCommand() {

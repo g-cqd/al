@@ -1,4 +1,4 @@
-/// Semantic umbrella module for `al.std.formal` — pure-`al` linear proof witnesses, SAT, SOTA 2WL CDCL,
+/// Semantic umbrella module for `al.std.formal` — `al` linear proof witnesses, SAT, SOTA 2WL CDCL,
 /// independent RUP & linear-time LRAT verifiers, SwissTable `FingerprintSet`, full `QF_ABV` + `EUF` SMT-LIB2 solver,
 /// multi-theory `CDCL(T)` (EUF + exact Rational Simplex LRA/LIA + incremental unsat cores), `QF_FP` IEEE-754 theory,
 /// symbolic SAT-backed IC3/PDR + TLA+ WF/SF liveness checker, GenMC/TruSt RC11/ARMv8 weak-memory checker,

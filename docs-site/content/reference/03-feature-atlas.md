@@ -5,7 +5,7 @@ order: 3
 part: "Specification"
 ---
 
-This atlas catalogs **every feature currently shipped and live-verified** in the 100% pure-`al` self-hosted compiler (`build/al`), grouped by subsystem with cross-links to [The `al` Book](/book/01-get-started/) and the [Standard Library API](/api/). Next-frontier items beyond the closed 15/15 core ledger are tracked transparently in `docs/IMPLEMENTATION_GAPS.md`.
+This atlas catalogs **every feature currently shipped and live-verified** in the 100% `al` self-hosted compiler (`build/al`), grouped by subsystem with cross-links to [The `al` Book](/book/01-get-started/) and the [Standard Library API](/api/). Next-frontier items beyond the closed 15/15 core ledger are tracked transparently in `docs/IMPLEMENTATION_GAPS.md`.
 
 ## 1. Types, Memory Layout & Object Model (No `class`)
 

@@ -2,7 +2,7 @@
 ///
 /// Abstracts 100% of native window creation across BOTH Metal GPU and 100% Pure-CPU backends
 /// (`RenderSurface`), hardware WindowServer Liquid Glass / Vibrancy / Desktop Blur (`WindowStyle`),
-/// pure-`al` CoreFont (`SFNS.ttf` / `SFNSRounded.ttf` / `SFNSMono.ttf` / `InterVariable.ttf`)
+/// `al` CoreFont (`SFNS.ttf` / `SFNSRounded.ttf` / `SFNSMono.ttf` / `InterVariable.ttf`)
 /// zero-copy `mmap` + 4-bin subpixel `R8` `FontAtlas` caching, tear-free `presentsWithTransaction`
 /// synchronous 120 Hz ProMotion live resize, RenderBox-style `DisplayList` fingerprint skipping,
 /// automatic `TextField` focus + keyboard routing, `ScrollView` trackpad/wheel routing, `0.0%`

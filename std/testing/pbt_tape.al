@@ -1,4 +1,4 @@
-/// Pure-`al` **Zero-Alloc Conjecture Choice-Stream Property-Testing Tape (`std/testing/pbt_tape.al`)**.
+/// `al` **Zero-Alloc Conjecture Choice-Stream Property-Testing Tape (`std/testing/pbt_tape.al`)**.
 ///
 /// Implements the Hypothesis Conjecture IR paradigm (MacIver & Donaldson, ECOOP 2020) inside a
 /// fixed stack-backed `Span<u64>` (`proven mod`, `effects no_alloc, no_recursion`):

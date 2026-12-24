@@ -9,7 +9,7 @@ proven mod al.std.crypto.sha256
 
 use al.std.crypto.constant_time
 
-/// FIPS 180-4 SHA-256 cryptographic hash in pure `al` (`effects no_alloc, no_recursion`,
+/// FIPS 180-4 SHA-256 cryptographic hash in `al` (`effects no_alloc, no_recursion`,
 /// constant-time ARX primitives, zero dynamic allocation, verified against NIST FIPS 180-4 vectors).
 pub struct SHA256: CryptographicDigest, Sendable {
     /// Digest size in bytes (`32` bytes = 256 bits).

@@ -1,4 +1,4 @@
-/// RFC 6455 WebSocket Handshake (`Sec-WebSocket-Accept` via pure-`al` SHA-1 + Base64)
+/// RFC 6455 WebSocket Handshake (`Sec-WebSocket-Accept` via `al` SHA-1 + Base64)
 /// & Frame Codec (`proven`, `no_alloc`, `no_recursion`, zero external deps).
 ///
 /// Enforces every RFC 6455 §5.1–§5.5 wire invariant:
@@ -55,7 +55,7 @@ pub struct WebSocketFrame: Sendable {
     pub let frameBytes: usize
 }
 
-/// Pure-`al` RFC 6455 WebSocket handshake & framing engine (`proven`, zero heap).
+/// `al` RFC 6455 WebSocket handshake & framing engine (`proven`, zero heap).
 pub struct WebSocket: Sendable {
     private static fun rotl32(_ x: u32, _ n: u32) -> u32
     spec {

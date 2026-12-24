@@ -1,4 +1,4 @@
-/// Extended pure-`al` string operations (`compiler/emit/llvm_str_ops2.al`):
+/// Extended `al` string operations (`compiler/emit/llvm_str_ops2.al`):
 /// - `\(val, fixed: N)` inline precision formatting (`@__al_interp_f64_fixed`)
 /// - `+` string concatenation (`"a" + "/" + "b"`, `sub + "/bar"`, `sp1 + sp2`)
 /// - `+=` on `StringBuilder` / appendable structs (`sb += "hello"`, `sb += "n=\(n)"`, `sb += sub`)

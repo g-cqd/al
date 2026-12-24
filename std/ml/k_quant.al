@@ -16,7 +16,7 @@ use al.std.math.float_math
 use al.std.ml.dequant
 use al.std.ml.low_prec_fp
 
-/// Pure-`al` byte-offset `Q4_K`, `Q6_K`, and MLX Affine 4-bit dequantizers and fused SIMD dot-product / MatVec kernels.
+/// `al` byte-offset `Q4_K`, `Q6_K`, and MLX Affine 4-bit dequantizers and fused SIMD dot-product / MatVec kernels.
 pub struct KQuant: Sendable {
     private static fun readU16LE(_ src: Span<u8>, at off: usize) -> u16
     spec {

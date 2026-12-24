@@ -1,4 +1,4 @@
-/// Pure-`al` Stage-2 Semantic Checker & RUP-Certified Formal Verifier (SH18).
+/// `al` Stage-2 Semantic Checker & RUP-Certified Formal Verifier (SH18).
 ///
 /// Powers zero-Swift `al3 check` and `al3 verify`:
 /// - `SelfHostCheck.check_module`: verifies cross-file call arity/resolution, constant-time
@@ -30,7 +30,7 @@ use compiler.verify.protocol_axioms
 use compiler.verify.sat_rup
 use compiler.verify.spec_verify
 
-/// Pure-`al` semantic checker & RUP-certified verifier for zero-Swift `al3`.
+/// `al` semantic checker & RUP-certified verifier for zero-Swift `al3`.
 pub struct SelfHostCheckWalk {
     /// Computes a deterministic 32-bit FNV-1a key from a token's identifier text.
     pub static fun hashIdentTok(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32) -> u32 {

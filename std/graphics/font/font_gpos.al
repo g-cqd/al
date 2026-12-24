@@ -1,4 +1,4 @@
-/// Pure-`al` OpenType `GPOS` Pair Adjustment Positioning (`LookupType 2` & `LookupType 9` Extension,
+/// `al` OpenType `GPOS` Pair Adjustment Positioning (`LookupType 2` & `LookupType 9` Extension,
 /// PairPos Format 1 PairSet + Format 2 ClassDef1/ClassDef2) horizontal kerning engine (`al.std.graphics.font.font_gpos`).
 ///
 /// Delivers exact OpenType kerning for modern variable/static fonts like **Apple SF Pro (`SFNS.ttf`)**,
@@ -220,7 +220,7 @@ pub struct OpenTypeGPOS: Sendable {
     }
 }
 
-suite "Pure-al OpenType GPOS PairPos Kerning (SF Pro & InterVariable)" {
+suite "al OpenType GPOS PairPos Kerning (SF Pro & InterVariable)" {
     throws test "extracts exact OpenType GPOS kerning for SFNS.ttf and InterVariable.ttf" {
         let sfData: FontData = do { try FontCatalog.load(.system) } catch _ { return }
         let sf: FontFace = try FontFace.parse(consume sfData)
