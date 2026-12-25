@@ -7,6 +7,7 @@ proven mod compiler.verify.const_check
 use compiler.ast.arena
 use compiler.parser.cursor
 use compiler.sema.symbols
+use compiler.verify.ast_walk
 
 /// Static constant expression and cycle validator shared by `LlvmBinEmit` and `SelfHostCheck`.
 pub struct ConstCheck {
@@ -168,35 +169,18 @@ pub struct ConstCheck {
             && AstArena.tokenMatches(src, tokens[AstArena.nodeToken(ast, rhs) as usize], b"0")
     }
 
-    private static fun checkBinaryExpr(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, _ ctx: Span<u32>, exprNode: u32, targetKey: u64, depth: u32
-    ) -> bool {
-        !ConstCheck.isConstZeroDiv(src, tokens, ast, exprNode: exprNode)
-            && ConstCheck.checkExpr(src, tokens, ast, extra, syms, ctx, exprNode: AstArena.nodeA(ast, exprNode), targetKey: targetKey, depth: depth +% 1)
-            && ConstCheck.checkExpr(src, tokens, ast, extra, syms, ctx, exprNode: AstArena.nodeB(ast, exprNode), targetKey: targetKey, depth: depth +% 1)
-    }
-
     private static fun checkCompound(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ ctx: Span<u32>, exprNode: u32, targetKey: u64, depth: u32
     ) -> bool {
         let k: u32 = AstArena.nodeKind(ast, exprNode)
-        if k == AstKind.binary() {
-            return ConstCheck.checkBinaryExpr(src, tokens, ast, extra, syms, ctx, exprNode: exprNode, targetKey: targetKey, depth: depth)
+        if k == AstKind.binary() && ConstCheck.isConstZeroDiv(src, tokens, ast, exprNode: exprNode) {
+            return false
         }
-        if k == AstKind.unary() || k == AstKind.castExpression() || k == AstKind.member() {
-            return ConstCheck.checkExpr(src, tokens, ast, extra, syms, ctx, exprNode: AstArena.nodeA(ast, exprNode), targetKey: targetKey, depth: depth +% 1)
-        }
-        if k == AstKind.ternary() {
-            let pair = AstArena.nodeB(ast, exprNode) as usize
-            if !ConstCheck.checkExpr(src, tokens, ast, extra, syms, ctx, exprNode: AstArena.nodeA(ast, exprNode), targetKey: targetKey, depth: depth +% 1) {
-                return false
-            }
-            if pair < extra.count && !ConstCheck.checkExpr(src, tokens, ast, extra, syms, ctx, exprNode: extra[pair], targetKey: targetKey, depth: depth +% 1) {
-                return false
-            }
-            if pair +% 1 < extra.count && !ConstCheck.checkExpr(src, tokens, ast, extra, syms, ctx, exprNode: extra[pair +% 1], targetKey: targetKey, depth: depth +% 1) {
+        var kids = Span<u32>(stack: 16)
+        let n: usize = AstExprWalk.directChildren(ast, extra, node: exprNode, includeCallee: true, &kids)
+        for i in 0..n {
+            if !ConstCheck.checkExpr(src, tokens, ast, extra, syms, ctx, exprNode: kids[i], targetKey: targetKey, depth: depth +% 1) {
                 return false
             }
         }

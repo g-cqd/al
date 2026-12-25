@@ -8,33 +8,19 @@ proven mod compiler.emit.observable_synth
 
 use compiler.ast.arena
 use compiler.ast.parse_mod
+use compiler.emit.synth_core
 use compiler.lexer.lexer
 use compiler.parser.cursor
 
 /// Zero-reflection `@derive(Observable)` reactive property synthesizer (`proven`).
 pub struct ObservableSynth {
     private static fun putStr(_ s: Str, out: inout Span<u8>, pos: inout Span<usize>) {
-        var i: usize = 0
-        for pos[0] < out.count limit 256 {
-            let b: u8 = (s as *u8)[i]
-            if b == 0 {
-                break
-            }
-            out[pos[0]] = b
-            pos[0] +%= 1
-            i +%= 1
-        }
+        SynthCore.pushStr(s, &out, &pos)
     }
 
     private static fun putTok(_ src: Span<u8>, _ tok: u64, out: inout Span<u8>, pos: inout Span<usize>) {
         let off: usize = tokenOffset(tok)
-        let len: usize = tokenLength(tok)
-        for i in 0..len {
-            if off +% i < src.count && pos[0] < out.count {
-                out[pos[0]] = src[off +% i]
-                pos[0] +%= 1
-            }
-        }
+        SynthCore.pushSlice(src, lo: off, hi: off +% tokenLength(tok), &out, &pos)
     }
 
     private static fun putCapTok(_ src: Span<u8>, _ tok: u64, out: inout Span<u8>, pos: inout Span<usize>) {
@@ -50,25 +36,7 @@ pub struct ObservableSynth {
     }
 
     private static fun putU32(_ v: u32, out: inout Span<u8>, pos: inout Span<usize>) {
-        var tmp = Span<u8>(stack: 12)
-        var n: usize = 0
-        var x: u32 = v
-        if x == 0 {
-            tmp[0] = '0'
-            n = 1
-        } else {
-            for x > 0 && n < 12 limit 12 {
-                tmp[n] = ('0' as u8) +% ((x % 10) as u8)
-                x = x / 10
-                n +%= 1
-            }
-        }
-        var k: usize = n
-        for k > 0 && pos[0] < out.count limit 12 {
-            k -%= 1
-            out[pos[0]] = tmp[k]
-            pos[0] +%= 1
-        }
+        SynthCore.pushUsize(v as usize, &out, &pos)
     }
 
     /// Returns `true` when the field's type token is a primitive scalar supporting `==` early-cutoff.

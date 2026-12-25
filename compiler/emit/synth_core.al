@@ -145,6 +145,20 @@ pub struct SynthCore {
         pos[0] = p +% take
     }
 
+    /// Copies NUL-terminated C string `s` into `out[pos[0]..)` (bounded at 256 bytes).
+    pub static fun pushStr(_ s: Str, out: inout Span<u8>, pos: inout Span<usize>) {
+        var i: usize = 0
+        for pos[0] < out.count limit 256 {
+            let b: u8 = (s as *u8)[i]
+            if b == 0 {
+                break
+            }
+            out[pos[0]] = b
+            pos[0] +%= 1
+            i +%= 1
+        }
+    }
+
     /// Bulk-copies `src[lo..min(hi, src.count))` into `out[pos[0]..)` with a single hoisted capacity check.
     pub static fun pushSlice(_ src: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) {
         let p: usize = pos[0]

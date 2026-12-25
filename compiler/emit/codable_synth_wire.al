@@ -14,24 +14,18 @@ use compiler.lexer.lexer
 /// Stateless Protobuf, TOML, and YAML encoder/decoder source emitter for `CodableSynth`.
 pub struct CodableSynthWire {
     private static fun putTok(_ src: Span<u8>, _ tok: u64, out: inout Span<u8>, pos: inout Span<usize>) {
-        let off: usize = tokenOffset(tok)
-        let len: usize = tokenLength(tok)
-        if off <= src.count && len <= src.count -% off {
-            SynthCore.pushSlice(src, lo: off, hi: off +% len, &out, &pos)
-        }
+        CodableSynthJson.putTok(src, tok, &out, &pos)
     }
 
     private static fun putTypeName(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, fnNode: u32,
         out: inout Span<u8>, pos: inout Span<usize>
     ) {
-        let tn: u32 = AstArena.nodeA(ast, fnNode)
-        let ti = tn != 0 ? (AstArena.nodeToken(ast, tn) as usize) : tokens.count
-        if ti < tokens.count { CodableSynthWire.putTok(src, tokens[ti], &out, &pos) }
+        CodableSynthJson.putTypeName(src, tokens, ast, fnNode: fnNode, &out, &pos)
     }
 
-    private static fun isSigned(_ k: u32) -> bool { (k >= 2 && k <= 5) || k == 11 }
-    private static fun isUnsigned(_ k: u32) -> bool { k >= 6 && k <= 10 }
+    private static fun isSigned(_ k: u32) -> bool { CodableSynthJson.isSignedKind(k) }
+    private static fun isUnsigned(_ k: u32) -> bool { CodableSynthJson.isUnsignedKind(k) }
 
     private static fun emitProtoPutCall(_ baseK: u32, out: inout Span<u8>, pos: inout Span<usize>) {
         if baseK == 1 { SynthCore.pushBytes(b": bool = enc.putBool(&out, field: ", &out, &pos) }
@@ -254,19 +248,8 @@ pub struct CodableSynthWire {
         SynthCore.pushUsize(idx, &out, &pos)
         SynthCore.pushBytes(isS ? b": i64? = " : b": u64? = ", &out, &pos)
         SynthCore.pushBytes(decCls, &out, &pos)
-        SynthCore.pushBytes(isS ? b".entryI64(doc, _e)\n                if _o" : b".entryU64(doc, _e)\n                if _o", &out, &pos)
-        SynthCore.pushUsize(idx, &out, &pos)
-        SynthCore.pushBytes(b" == nil { throw CodingError.typeMismatch }\n", &out, &pos)
-        if baseK == 2 || baseK == 6 || baseK == 10 || baseK == 11 {
-            SynthCore.pushBytes(b"                _f", &out, &pos)
-            SynthCore.pushUsize(idx, &out, &pos)
-            SynthCore.pushBytes(b" = (_o", &out, &pos)
-            SynthCore.pushUsize(idx, &out, &pos)
-            let castTail: Span<u8> = baseK == 10 ? b" ?? 0) as usize\n" : (baseK == 11 ? b" ?? 0) as isize\n" : b" ?? 0)\n")
-            SynthCore.pushBytes(castTail, &out, &pos)
-        } else {
-            CodableSynthJson.emitNarrowCheck(baseK: baseK, idx: idx, rawVarPrefix: b"_o", &out, &pos)
-        }
+        SynthCore.pushBytes(isS ? b".entryI64(doc, _e)\n" : b".entryU64(doc, _e)\n", &out, &pos)
+        CodableSynthJson.emitDecodeNumTail(baseK: baseK, idx: idx, &out, &pos)
     }
 
     private static fun emitKvDecOther(_ decCls: Span<u8>, baseK: u32, idx: usize, out: inout Span<u8>, pos: inout Span<usize>) {
@@ -275,13 +258,8 @@ pub struct CodableSynthWire {
             SynthCore.pushUsize(idx, &out, &pos)
             SynthCore.pushBytes(b": f64? = ", &out, &pos)
             SynthCore.pushBytes(decCls, &out, &pos)
-            SynthCore.pushBytes(b".entryF64(doc, _e)\n                if _o", &out, &pos)
-            SynthCore.pushUsize(idx, &out, &pos)
-            SynthCore.pushBytes(b" == nil { throw CodingError.typeMismatch }\n                _f", &out, &pos)
-            SynthCore.pushUsize(idx, &out, &pos)
-            SynthCore.pushBytes(b" = (_o", &out, &pos)
-            SynthCore.pushUsize(idx, &out, &pos)
-            SynthCore.pushBytes(baseK == 13 ? b" ?? 0.0) as f32\n" : b" ?? 0.0)\n", &out, &pos)
+            SynthCore.pushBytes(b".entryF64(doc, _e)\n", &out, &pos)
+            CodableSynthJson.emitDecodeFloatTail(baseK: baseK, idx: idx, &out, &pos)
             return
         }
         if baseK == 14 || baseK == 15 {
@@ -289,18 +267,8 @@ pub struct CodableSynthWire {
             SynthCore.pushUsize(idx, &out, &pos)
             SynthCore.pushBytes(b": CodingSlice = ", &out, &pos)
             SynthCore.pushBytes(decCls, &out, &pos)
-            SynthCore.pushBytes(b".entryStringSlice(doc, _e)\n                if !_s", &out, &pos)
-            SynthCore.pushUsize(idx, &out, &pos)
-            SynthCore.pushBytes(b".ok { throw CodingError.typeMismatch }\n                _f", &out, &pos)
-            SynthCore.pushUsize(idx, &out, &pos)
-            SynthCore.pushBytes(baseK == 14 ? b" = _s" : b" = doc[_s", &out, &pos)
-            SynthCore.pushUsize(idx, &out, &pos)
-            if baseK == 14 { SynthCore.pushBytes(b".substring(doc)\n", &out, &pos) }
-            else {
-                SynthCore.pushBytes(b".start.._s", &out, &pos)
-                SynthCore.pushUsize(idx, &out, &pos)
-                SynthCore.pushBytes(b".end]\n", &out, &pos)
-            }
+            SynthCore.pushBytes(b".entryStringSlice(doc, _e)\n", &out, &pos)
+            CodableSynthJson.emitDecodeSliceTail(baseK: baseK, idx: idx, &out, &pos)
         }
     }
 

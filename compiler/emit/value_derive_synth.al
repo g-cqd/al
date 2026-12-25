@@ -14,27 +14,12 @@ use compiler.parser.cursor
 /// Zero-reflection `@derive(Equatable)` & `@derive(Hashable)` synthesizer (`proven`).
 pub struct ValueDeriveSynth {
     private static fun putStr(_ s: Str, out: inout Span<u8>, pos: inout Span<usize>) {
-        var i: usize = 0
-        for pos[0] < out.count limit 256 {
-            let b: u8 = (s as *u8)[i]
-            if b == 0 {
-                break
-            }
-            out[pos[0]] = b
-            pos[0] +%= 1
-            i +%= 1
-        }
+        SynthCore.pushStr(s, &out, &pos)
     }
 
     private static fun putTok(_ src: Span<u8>, _ tok: u64, out: inout Span<u8>, pos: inout Span<usize>) {
         let off: usize = tokenOffset(tok)
-        let len: usize = tokenLength(tok)
-        for i in 0..len {
-            if off +% i < src.count && pos[0] < out.count {
-                out[pos[0]] = src[off +% i]
-                pos[0] +%= 1
-            }
-        }
+        SynthCore.pushSlice(src, lo: off, hi: off +% tokenLength(tok), &out, &pos)
     }
 
     private static fun collectFields(_ ast: Span<u32>, _ extra: Span<u32>, structNode: u32, fieldNodes: inout Span<u32>) -> usize {
