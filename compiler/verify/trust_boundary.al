@@ -42,10 +42,26 @@ pub struct UnsafeEffectAudit {
     private static fun isRawMemOp(_ src: Span<u8>, tok: u64) -> bool {
         AstArena.tokenMatches(src, tok, b"loadU8") || AstArena.tokenMatches(src, tok, b"storeU8")
             || AstArena.tokenMatches(src, tok, b"loadU64") || AstArena.tokenMatches(src, tok, b"storeU64")
+            || AstArena.tokenMatches(src, tok, b"alloc") || AstArena.tokenMatches(src, tok, b"free")
+            || AstArena.tokenMatches(src, tok, b"realloc")
     }
 
     private static fun isUnsafeOpen(_ src: Span<u8>, _ toks: Span<u64>, i: usize) -> bool {
         tokenKind(toks[i]) == 25 && AstArena.tokenMatches(src, toks[i], b"unsafe") && i +% 1 < toks.count && tokenKind(toks[i +% 1]) == 33
+    }
+
+    private static fun isUnaryStarOrIndex(_ toks: Span<u64>, i: usize) -> bool {
+        let k: u8 = tokenKind(toks[i])
+        if k == 54 {
+            let prev: u8 = i > 0 ? tokenKind(toks[i -% 1]) : 33
+            return prev != 25 && prev != 26 && prev != 36 && prev != 38 && i +% 1 < toks.count && tokenKind(toks[i +% 1]) == 25
+        }
+        k == 25 && i +% 1 < toks.count && tokenKind(toks[i +% 1]) == 37
+    }
+
+    private static fun isRawBodyAccess(_ src: Span<u8>, _ toks: Span<u64>, i: usize, hasPtrParam: bool, unsafeDepth: u32) -> bool {
+        (hasPtrParam && UnsafeEffectAudit.isUnaryStarOrIndex(toks, i: i))
+            || (unsafeDepth != 0 && tokenKind(toks[i]) == 25 && UnsafeEffectAudit.isRawMemOp(src, toks[i]))
     }
 
     private static fun bodyHasRawUnsafeBlock(_ src: Span<u8>, _ toks: Span<u64>, bodyLb: usize, hasPtrParam: bool, outEnd: inout Span<u32>) -> bool {
@@ -61,7 +77,7 @@ pub struct UnsafeEffectAudit {
             } else if UnsafeEffectAudit.isUnsafeOpen(src, toks, i: i) {
                 hit = hit || hasPtrParam
                 unsafeDepth = depth +% 1
-            } else if unsafeDepth != 0 && kind == 25 && UnsafeEffectAudit.isRawMemOp(src, toks[i]) {
+            } else if UnsafeEffectAudit.isRawBodyAccess(src, toks, i: i, hasPtrParam: hasPtrParam, unsafeDepth: unsafeDepth) {
                 hit = true
             }
             i +%= 1

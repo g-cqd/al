@@ -195,16 +195,17 @@ pub struct C11StmtEmit {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, initNode: u32,
         out: inout Span<u8>, cur: inout Span<u32>, inferredOwner: inout Span<u32>
     ) -> u32 {
-        let ik: u32 = AstArena.nodeKind(ast, initNode)
+        let eff: u32 = (AstArena.nodeKind(ast, initNode) == AstKind.unary() && AstArena.nodeAux(ast, initNode) == 99) ? AstArena.nodeA(ast, initNode) : initNode
+        let ik: u32 = AstArena.nodeKind(ast, eff)
         if ik == AstKind.boolLiteral() {
             C11Buf.putCType(&out, &cur, SemaTy.typeBool())
             return SemaTy.typeBool()
         }
         if ik == AstKind.call() {
-            return C11StmtEmit.emitInferredCallType(src, tokens, ast, initNode: initNode, &out, &cur, &inferredOwner)
+            return C11StmtEmit.emitInferredCallType(src, tokens, ast, initNode: eff, &out, &cur, &inferredOwner)
         }
         if ik == AstKind.castExpression() {
-            return C11Buf.putTypeNode(src, tokens, ast, AstArena.nodeB(ast, initNode), &out, &cur)
+            return C11Buf.putTypeNode(src, tokens, ast, AstArena.nodeB(ast, eff), &out, &cur)
         }
         C11Buf.putCType(&out, &cur, SemaTy.typeU64())
         SemaTy.typeU64()

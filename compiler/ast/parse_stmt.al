@@ -359,15 +359,13 @@ pub struct AstStmtParser {
     private static fun parseBlockKeywordStmt(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, t: u64
     ) -> u32 {
-        if tokenKind(AstArena.peek(tokens, st, 1)) != 33 {
-            return 0
-        }
-        if AstArena.tokenIsWord(src, t, 0x6F64, len: 2) {
-            return AstStmtParser.parseDoCatch(src, tokens, &ast, &extra, &st)
-        }
+        if tokenKind(AstArena.peek(tokens, st, 1)) != 33 { return 0 }
+        if AstArena.tokenIsWord(src, t, 0x6F64, len: 2) { return AstStmtParser.parseDoCatch(src, tokens, &ast, &extra, &st) }
         if AstArena.tokenIsWord(src, t, 0x6566_6173_6E75, len: 6) {
             let _uk: u32 = AstArena.bump(tokens, &st)
-            return AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
+            let blk: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
+            if blk != 0 && ((blk as usize) *% 4) < ast.count { ast[(blk as usize) *% 4] = AstArena.packHeader(AstKind.block(), aux: 2) }
+            return blk
         }
         if AstArena.tokenMatches(src, t, b"expectTrap") {
             let et: u32 = AstArena.bump(tokens, &st)

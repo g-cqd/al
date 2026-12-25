@@ -283,6 +283,10 @@ pub struct C11ExprEmit {
         _ node: u32, out: inout Span<u8>, cur: inout Span<u32>
     ) {
         let op: u32 = AstArena.nodeAux(ast, node)
+        if op == 99 {
+            C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeA(ast, node), &out, &cur)
+            return
+        }
         C11Buf.putB(&out, &cur, 40)
         if op == 54 {
             C11Buf.putB(&out, &cur, 42)

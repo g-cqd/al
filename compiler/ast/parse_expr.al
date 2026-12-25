@@ -234,10 +234,10 @@ pub struct AstExprParser {
             let dt: u32 = AstParseExt.skipDoCatchExpr(src, tokens, &st)
             return AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: Wire.unsupportedExpressionAux(), tok: dt, a: 0, b: 0)
         }
-        // `unsafe { <expression> }` marks a trusted raw access for the Stage-0 gate; the self-hosted compiler treats it
-        // as the wrapped expression (it has no effect checker). A multi-statement `unsafe` block is not supported here.
+        // `unsafe { <expression> }` is preserved in the AST as `AstKind.unary()` (`aux: 99`, `a: wrapped`) so
+        // verifiers observe the unsafe boundary while LLVM/C11 emitters lower `op == 99` as a zero-cost pass-through.
         if k == 25 && AstArena.tokenIsWord(src, cur, 0x6566_6173_6E75, len: 6) && tokenKind(AstArena.peek(tokens, st, 1)) == 33 {
-            let _kw: u32 = AstArena.bump(tokens, &st)
+            let kwTok: u32 = AstArena.bump(tokens, &st)
             let _lb: u32 = AstArena.bump(tokens, &st)
             let wrapped: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
             if tokenKind(AstArena.cur(tokens, st)) == 34 {
@@ -246,7 +246,7 @@ pub struct AstExprParser {
             else {
                 AstArena.fail(&st)
             }
-            return wrapped
+            return AstArena.alloc(&ast, &st, kind: AstKind.unary(), aux: 99, tok: kwTok, a: wrapped, b: 0)
         }
         switch k {
             case 26 { return AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: AstArena.bump(tokens, &st), a: 0, b: 0) }
