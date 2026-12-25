@@ -33,14 +33,14 @@ pub struct HTTP2Exchange: Sendable {
         (try stream.sendBytes(slice, length: length)) == (length as i64)
     }
 
-    /// Reads exactly `exactLength` bytes from `stream` into `buffer[offset..offset+exactLength)`.
+    /// Reads exactly `exactLength` bytes from `stream` into `buffer[offset..offset+exactLength)` using a zero-heap stack chunk.
     pub static fun readExact(_ stream: TCPStream, buffer: inout Span<u8>, at offset: usize, exactLength: usize) throws(NetError) -> bool
     spec {
         effects io.net
         requires offset <= 1_000_000 && exactLength <= 65_536 && offset + exactLength <= buffer.count
     } {
         var got: usize = 0
-        var chunk = Span<u8>(capacity: 4096)
+        var chunk = Span<u8>(stack: 4096)
         for _ in 0..1024 {
             if got >= exactLength {
                 return true
@@ -178,11 +178,8 @@ pub struct HTTP2Exchange: Sendable {
         if pLen > 4096 || pStart > 12_000 || (pStart + pLen) > rxBuf.count {
             return false
         }
-        var blockBuf = Span<u8>(capacity: 4096)
-        for k in 0..pLen {
-            blockBuf[k] = rxBuf[pStart + k]
-        }
-        if !HTTP2Exchange.decodeAndValidateHeaders(blockBuf, length: pLen, conn) {
+        let blockSlice: Span<u8> = rxBuf[pStart..(pStart +% pLen)]
+        if !HTTP2Exchange.decodeAndValidateHeaders(blockSlice, length: pLen, conn) {
             return false
         }
         let validSid: bool = hdr.streamIdentifier >= 1 && hdr.streamIdentifier <= 2_147_483_647
@@ -216,18 +213,22 @@ pub struct HTTP2Exchange: Sendable {
         true
     }
 
-    /// Serves one full RFC 9113 HTTP/2 connection exchange on `serverStream`.
-    pub static fun serveSingleRequest(_ serverStream: TCPStream, responseBody: Span<u8>) throws(NetError) -> bool
+    /// Serves one full RFC 9113 HTTP/2 connection exchange using caller-owned reusable `txBuf`/`rxBuf` (zero heap alloc).
+    pub static fun serveSingleRequestWithBuffers(
+        _ serverStream: TCPStream,
+        responseBody: Span<u8>,
+        txBuf: inout Span<u8>,
+        rxBuf: inout Span<u8>
+    ) throws(NetError) -> bool
     spec {
         effects io.net
+        requires txBuf.count >= 17_000 && rxBuf.count >= 16_400
     } {
-        var preface = Span<u8>(capacity: 32)
+        var preface = Span<u8>(stack: 32)
         if !(try HTTP2Exchange.readExact(serverStream, &preface, at: 0, exactLength: 24)) || !HTTP2FrameEncoder.isClientPreface(preface, length: 24) {
             return false
         }
         var conn = HTTP2Connection(isServer: true, maxConcurrentStreams: 128, maxResetsAllowed: 16)
-        var txBuf = Span<u8>(capacity: 17_000)
-        var rxBuf = Span<u8>(capacity: 16_400)
         let srvSetLen: usize = HTTP2FrameEncoder.encodeSettings(&txBuf, at: 0, isAck: false, maxConcurrentStreams: 128, initialWindowSize: 65_535, maxFrameSize: 16_384)
         if srvSetLen > txBuf.count || !(try HTTP2Exchange.writeAll(serverStream, txBuf, at: 0, length: srvSetLen)) {
             return false
@@ -252,6 +253,16 @@ pub struct HTTP2Exchange: Sendable {
             }
         }
         false
+    }
+
+    /// Serves one full RFC 9113 HTTP/2 connection exchange on `serverStream`.
+    pub static fun serveSingleRequest(_ serverStream: TCPStream, responseBody: Span<u8>) throws(NetError) -> bool
+    spec {
+        effects io.net
+    } {
+        var txBuf = Span<u8>(capacity: 17_000)
+        var rxBuf = Span<u8>(capacity: 16_400)
+        try HTTP2Exchange.serveSingleRequestWithBuffers(serverStream, responseBody: responseBody, &txBuf, &rxBuf)
     }
 }
 

@@ -5,6 +5,7 @@ proven mod al.std.encoding
 use al.std.encoding.base64
 use al.std.encoding.binary
 use al.std.encoding.codable
+use al.std.encoding.config_codec
 use al.std.encoding.config_lines
 use al.std.encoding.csv
 use al.std.encoding.front_matter

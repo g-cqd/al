@@ -452,6 +452,7 @@ SUITES=(
     std/encoding/protobuf/schema.al
     std/encoding/protobuf/text_format.al
     std/encoding/protobuf/wire.al
+    std/encoding/config_codec.al
     std/encoding/scalar_codec.al
     std/encoding/toml.al
     std/encoding/toml_codec.al

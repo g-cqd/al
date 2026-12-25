@@ -14,10 +14,9 @@
 proven mod al.std.encoding.yaml_codec
 
 use al.std.core.bytes
+use al.std.encoding.config_codec
 use al.std.encoding.json.builder
-use al.std.encoding.json.json_string
 use al.std.encoding.scalar_codec
-use al.std.encoding.toml_codec
 use al.std.encoding.yaml
 use al.std.text.substring
 
@@ -53,7 +52,7 @@ pub struct YAMLEncoder: Sendable {
         effects no_alloc, no_recursion
         requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000
     } {
-        if self.overflowed || self.depth > 64 || !TOMLEncoder.isSafeKey(key) {
+        if self.overflowed || self.depth > 64 || !ConfigScalarEmit.isSafeKey(key) {
             self.overflowed = true
             return
         }
@@ -68,7 +67,7 @@ pub struct YAMLEncoder: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
-        if self.overflowed || self.depth >= 64 || !TOMLEncoder.isSafeKey(key) {
+        if self.overflowed || self.depth >= 64 || !ConfigScalarEmit.isSafeKey(key) {
             self.overflowed = true
             return
         }
@@ -91,10 +90,7 @@ pub struct YAMLEncoder: Sendable {
         effects no_alloc, no_recursion
         requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
         self.writeKeyPrefix(&out, key)
-        if self.overflowed { return }
-        var o: usize = JSONBuilder.boolean(&out, at: self.pos, value)
-        o = JSONBuilder.byte(&out, at: o, '\n')
-        self.commit(o, cap: out.count)
+        if !self.overflowed { self.commit(ConfigScalarEmit.appendBoolLine(&out, at: self.pos, value), cap: out.count) }
     }
 
     /// Emits `<indent>key: -123\n`.
@@ -103,10 +99,7 @@ pub struct YAMLEncoder: Sendable {
         effects no_alloc, no_recursion
         requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
         self.writeKeyPrefix(&out, key)
-        if self.overflowed { return }
-        var o: usize = JSONBuilder.int64(&out, at: self.pos, value)
-        o = JSONBuilder.byte(&out, at: o, '\n')
-        self.commit(o, cap: out.count)
+        if !self.overflowed { self.commit(ConfigScalarEmit.appendI64Line(&out, at: self.pos, value), cap: out.count) }
     }
 
     /// Emits `<indent>key: 123\n`.
@@ -115,10 +108,7 @@ pub struct YAMLEncoder: Sendable {
         effects no_alloc, no_recursion
         requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
         self.writeKeyPrefix(&out, key)
-        if self.overflowed { return }
-        var o: usize = JSONBuilder.uint64(&out, at: self.pos, value)
-        o = JSONBuilder.byte(&out, at: o, '\n')
-        self.commit(o, cap: out.count)
+        if !self.overflowed { self.commit(ConfigScalarEmit.appendU64Line(&out, at: self.pos, value), cap: out.count) }
     }
 
     /// Emits `<indent>key: 12.34\n`.
@@ -127,10 +117,7 @@ pub struct YAMLEncoder: Sendable {
         effects no_alloc, no_recursion
         requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
         self.writeKeyPrefix(&out, key)
-        if self.overflowed { return }
-        var o: usize = ScalarCodec.putF64(&out, at: self.pos, value)
-        o = JSONBuilder.byte(&out, at: o, '\n')
-        self.commit(o, cap: out.count)
+        if !self.overflowed { self.commit(ConfigScalarEmit.appendF64Line(&out, at: self.pos, value), cap: out.count) }
     }
 
     /// Emits `<indent>key: "escaped"\n` (JSON-quoted YAML double-quoted scalar prevents newline/key injection).
@@ -140,10 +127,7 @@ pub struct YAMLEncoder: Sendable {
         requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 && value.count <= 1_000_000_000
     } {
         self.writeKeyPrefix(&out, key)
-        if self.overflowed { return }
-        var o: usize = JSONBuilder.string(&out, at: self.pos, value, length: value.count)
-        o = JSONBuilder.byte(&out, at: o, '\n')
-        self.commit(o, cap: out.count)
+        if !self.overflowed { self.commit(ConfigScalarEmit.appendStringLine(&out, at: self.pos, value), cap: out.count) }
     }
 
     /// Emits `<indent>key: "escaped"\n` from a borrowed `Substring` (zero heap).
@@ -152,15 +136,7 @@ pub struct YAMLEncoder: Sendable {
         effects no_alloc, no_recursion
         requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
         self.writeKeyPrefix(&out, key)
-        if self.overflowed { return }
-        self.commit(JSONBuilder.byte(&out, at: self.pos, '"'), cap: out.count)
-        var tmp = Span<u8>(stack: 1)
-        for i in 0..value.count {
-            if self.overflowed { return }
-            tmp[0] = value.byteAt(i)
-            self.commit(JSONString.appendEscaped(&out, at: self.pos, tmp, length: 1), cap: out.count)
-        }
-        if !self.overflowed { self.commit(JSONBuilder.raw(&out, at: self.pos, b"\"\n"), cap: out.count) }
+        if !self.overflowed { self.commit(ConfigScalarEmit.appendSubstringLine(&out, at: self.pos, value), cap: out.count) }
     }
 }
 
