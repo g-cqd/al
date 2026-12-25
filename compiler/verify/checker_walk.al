@@ -22,6 +22,7 @@ use compiler.semir.types
 use compiler.semir.verify_pass
 use compiler.semir.verify_pentagon
 use compiler.semir.verify_tnum
+use compiler.verify.ast_walk
 use compiler.verify.const_check
 use compiler.verify.invariant_verify
 use compiler.verify.ownership_linear
@@ -250,25 +251,51 @@ pub struct SelfHostCheckWalk {
         if node == 0 || depth > 24 {
             return
         }
-        switch AstArena.nodeKind(ast, node) {
-            case 38 {
-                SelfHostCheckWalk.checkCallNode(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, node: node, &rep)
-                let off = AstArena.nodeB(ast, node) as usize
-                let cnt = AstArena.nodeAux(ast, node) as usize
-                for i in 0..cnt {
-                    if off +% i < extra.count {
-                        SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, node: AstArena.nodeA(ast, extra[off +% i]), depth: depth +% 1, &rep)
-                    }
+        let k: u32 = AstArena.nodeKind(ast, node)
+        if k == AstKind.call() {
+            SelfHostCheckWalk.checkCallNode(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, node: node, &rep)
+        }
+        var kids = Span<u32>(stack: 16)
+        let n: usize = AstExprWalk.directChildren(ast, extra, node: node, includeCallee: k != AstKind.call(), &kids)
+        for i in 0..n {
+            SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, node: kids[i], depth: depth +% 1, &rep)
+        }
+    }
+
+    private static fun checkControlStmt(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, symbolCount: u32, lkeys: inout Span<u32>, lowners: inout Span<u32>, lcnt: inout Span<u32>,
+        st: u32, depth: u32, rep: inout Span<u32>
+    ) {
+        let k: u32 = AstArena.nodeKind(ast, st)
+        if k == AstKind.ifStatement() {
+            SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeA(ast, st), depth: 0, &rep)
+            let pair = AstArena.nodeB(ast, st) as usize
+            if pair +% 1 < extra.count {
+                SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: extra[pair], depth: depth +% 1, &rep)
+                SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: extra[pair +% 1], depth: depth +% 1, &rep)
+            }
+            return
+        }
+        if k == AstKind.switchStatement() {
+            SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeA(ast, st), depth: 0, &rep)
+            let off = AstArena.nodeB(ast, st) as usize
+            let cnt = AstArena.nodeAux(ast, st) as usize
+            for i in 0..cnt {
+                if off +% i < extra.count {
+                    SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: AstArena.nodeB(ast, extra[off +% i]), depth: depth +% 1, &rep)
                 }
             }
-            case 36, 39 {
-                SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, node: AstArena.nodeA(ast, node), depth: depth +% 1, &rep)
-                SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, node: AstArena.nodeB(ast, node), depth: depth +% 1, &rep)
-            }
-            case 35, 40, 41, 44 {
-                SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, node: AstArena.nodeA(ast, node), depth: depth +% 1, &rep)
-            }
-            default {}
+            return
+        }
+        if k == AstKind.doCatchStatement() {
+            SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: AstArena.nodeA(ast, st), depth: depth +% 1, &rep)
+            SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: AstArena.nodeB(ast, st), depth: depth +% 1, &rep)
+            return
+        }
+        if k == AstKind.deferStatement() || k == AstKind.block() {
+            let blk: u32 = k == AstKind.block() ? st : AstArena.nodeA(ast, st)
+            SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: blk, depth: depth +% 1, &rep)
         }
     }
 
@@ -277,7 +304,8 @@ pub struct SelfHostCheckWalk {
         _ syms: Span<u64>, symbolCount: u32, lkeys: inout Span<u32>, lowners: inout Span<u32>, lcnt: inout Span<u32>,
         st: u32, depth: u32, rep: inout Span<u32>
     ) {
-        switch AstArena.nodeKind(ast, st) {
+        let k: u32 = AstArena.nodeKind(ast, st)
+        switch k {
             case 18 {
                 if AstArena.nodeAux(ast, st) == 0 && rep.count >= 7 && rep[5] >= 2 && (rep[6] & 1) == 0 {
                     rep[2] +%= 1
@@ -291,22 +319,15 @@ pub struct SelfHostCheckWalk {
             }
             case 11, 12 {
                 SelfHostCheckWalk.recordLocalOwner(src, tokens, ast, nameTok: AstArena.nodeToken(ast, st), typeNode: AstArena.nodeA(ast, st), initNode: AstArena.nodeB(ast, st), &lkeys, &lowners, &lcnt)
-                SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeB(ast, st), depth: 0, &rep)
-            }
-            case 13 { SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeB(ast, st), depth: 0, &rep) }
-            case 19, 22, 24 { SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeA(ast, st), depth: 0, &rep) }
-            case 14 {
-                SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeA(ast, st), depth: 0, &rep)
-                let pair = AstArena.nodeB(ast, st) as usize
-                if pair +% 1 < extra.count {
-                    SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: extra[pair], depth: depth +% 1, &rep)
-                    SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: extra[pair +% 1], depth: depth +% 1, &rep)
+                if AstArena.nodeAux(ast, st) != 0 {
+                    SelfHostCheckWalk.checkStatementWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, st: AstArena.nodeB(ast, st), depth: depth +% 1, &rep)
+                } else {
+                    SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeB(ast, st), depth: 0, &rep)
                 }
             }
-            case 23 {
-                SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: AstArena.nodeA(ast, st), depth: depth +% 1, &rep)
-            }
-            default {}
+            case 13 { SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeB(ast, st), depth: 0, &rep) }
+            case 19, 22, 24, 25 { SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeA(ast, st), depth: 0, &rep) }
+            default { SelfHostCheckWalk.checkControlStmt(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, st: st, depth: depth, &rep) }
         }
     }
 

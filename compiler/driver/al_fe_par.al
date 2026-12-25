@@ -36,17 +36,22 @@ pub struct DriverFePar {
         k < 1 ? 1 : k
     }
 
-    private static fun mixA(_ h: u64, _ x: u64) -> u64 {
+    /// SplitMix64 mixing step A (shared with `DriverPar` incremental cache hashing).
+    @inline(always)
+    pub static fun mixA(_ h: u64, _ x: u64) -> u64 {
         let z: u64 = (h ^ x) *% 0x9E37_79B9_7F4A_7C15
         z ^ (z >> 30)
     }
 
-    private static fun mixB(_ h: u64, _ x: u64) -> u64 {
+    /// SplitMix64 mixing step B (shared with `DriverPar` incremental cache hashing).
+    @inline(always)
+    pub static fun mixB(_ h: u64, _ x: u64) -> u64 {
         let z: u64 = (h ^ x) *% 0xBF58_476D_1CE4_E5B9
         z ^ (z >> 27)
     }
 
-    private static fun putHex64(_ v: u64, buf: inout Span<u8>, at off: usize) -> usize {
+    /// Writes 16 lowercase hex digits of `v` into `buf[off..off+16)` (shared with `DriverPar`).
+    pub static fun putHex64(_ v: u64, buf: inout Span<u8>, at off: usize) -> usize {
         var p: usize = off
         for nib in 0..16 {
             let shift = ((15 -% nib) *% 4) as u64

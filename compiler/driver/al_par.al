@@ -79,28 +79,9 @@ pub struct DriverPar {
         0 as Str
     }
 
-    private static fun mixA(_ h: u64, _ x: u64) -> u64 {
-        let z: u64 = (h ^ x) *% 0x9E37_79B9_7F4A_7C15
-        z ^ (z >> 30)
-    }
-
-    private static fun mixB(_ h: u64, _ x: u64) -> u64 {
-        let z: u64 = (h ^ x) *% 0xBF58_476D_1CE4_E5B9
-        z ^ (z >> 27)
-    }
-
-    private static fun putHex64(_ v: u64, buf: inout Span<u8>, at off: usize) -> usize {
-        var p: usize = off
-        for nib in 0..16 {
-            let shift = ((15 -% nib) *% 4) as u64
-            let d = ((v >> shift) & 0xF) as u8
-            if p < buf.count {
-                buf[p] = d < 10 ? (48 +% d) : (87 +% d)
-                p +%= 1
-            }
-        }
-        p
-    }
+    private static fun mixA(_ h: u64, _ x: u64) -> u64 { DriverFePar.mixA(h, x) }
+    private static fun mixB(_ h: u64, _ x: u64) -> u64 { DriverFePar.mixB(h, x) }
+    private static fun putHex64(_ v: u64, buf: inout Span<u8>, at off: usize) -> usize { DriverFePar.putHex64(v, &buf, at: off) }
 
     /// Body-invariant API hash of `SemaTable` (`syms`): masks out `ownerToken` (`syms[sb+1] >> 32`)
     /// and AST/token indices (`syms[sb+2]` for non-fn entries) so private body edits NEVER bust other units.
