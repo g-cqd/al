@@ -188,55 +188,121 @@ pub struct TOML: Sendable {
         inQ == '"' && c == '\\'
     }
 
-    /// Single-pass TOML key-value validator & `=` locator (zero stack Spans; checks control bytes, quotes, `[]`/`{}` balance, and finds top-level `=`).
-    /// Returns `end` if invalid or missing `=`.
-    private static fun scanKeyValueEq(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
+    @inline(always)
+    private static fun isLineTerm(_ c: u8) -> bool
+    spec { effects no_alloc, no_recursion } {
+        c == '\n'
+    }
+
+    @inline(always)
+    private static fun isBadDquoteEsc(_ buf: Span<u8>, p: usize, limit: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires p < limit && limit <= buf.count
+    } {
+        p + 1 >= limit || buf[p + 1] == '\n'
+    }
+
+    private static fun finishKeyValueLine(_ buf: Span<u8>, start: usize, eq: usize, codeEnd: usize, nextP: usize, ok: bool) -> TOMLEntry
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= codeEnd && codeEnd <= buf.count && buf.count <= 1_000_000_000
+    } {
+        if !ok { return TOML.emptyEntry(TOMLLineKind.invalid, next: nextP) }
+        let endTrim: usize = TOML.trimRightWS(buf, start: start, end: codeEnd)
+        if eq >= endTrim { return TOML.emptyEntry(TOMLLineKind.invalid, next: nextP) }
+        let ke: usize = TOML.trimRightWS(buf, start: start, end: eq)
+        let vs: usize = TOML.skipWS(buf, from: eq + 1, end: endTrim)
+        if start >= ke || vs >= endTrim { return TOML.emptyEntry(TOMLLineKind.invalid, next: nextP) }
+        TOMLEntry(kind: TOMLLineKind.keyValue, keyStart: start, keyEnd: ke, valueStart: vs, valueEnd: endTrim, nextOffset: nextP)
+    }
+
+    /// Scans from just after an opening quote (`"` or `'`) until the matching closing quote, returning the index
+    /// after the closing quote, or `limit + 1` on unclosed quote / control byte / trailing `\` before `\n`.
+    @inline(always)
+    private static fun skipQuoted(_ buf: Span<u8>, from start: usize, limit: usize, quote: u8) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
+        ensures result >= start && result <= limit + 1
+    } {
+        var p: usize = start
+        for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
+            let c: u8 = buf[p]
+            if c == '\n' || TOML.isCtrlByte(c) { return limit + 1 }
+            if quote == '"' && c == '\\' {
+                if TOML.isBadDquoteEsc(buf, p: p, limit: limit) { return limit + 1 }
+                p += 2
+            } else if c == quote {
+                return p + 1
+            } else {
+                p += 1
+            }
+        }
+        limit + 1
+    }
+
+    @inline(always)
+    private static fun nextLineAfter(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
         ensures result >= start && result <= limit
     } {
-        var p: usize = start
-        var eq: usize = limit
-        var inQ: u8 = 0
-        var arrD: i32 = 0
-        var brcD: i32 = 0
-        for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
-            let c: u8 = buf[p]
-            if TOML.isCtrlByte(c) { return limit }
-            if inQ == 0 {
-                if TOML.isTopEq(c: c, eq: eq, limit: limit, arrD: arrD, brcD: brcD) { eq = p }
-                inQ = TOML.isQuoteByte(c) ? c : 0
-                arrD +%= TOML.bracketDelta(c)
-                brcD +%= TOML.braceDelta(c)
-                if (arrD | brcD) < 0 { return limit }
-                p += 1
-            } else if TOML.isDquoteEsc(inQ: inQ, c: c) {
-                if p + 1 >= limit { return limit }
-                p += 2
-            } else {
-                inQ = c == inQ ? 0 : inQ
-                p += 1
-            }
-        }
-        TOML.isBalanced(inQ: inQ, arrD: arrD, brcD: brcD) ? eq : limit
+        let eol: usize = TOML.lineEnd(buf, from: start, end: limit)
+        eol < limit ? (eol + 1) : limit
     }
 
-    private static fun parseKeyValue(_ buf: Span<u8>, start: usize, end: usize, nextLine: usize) -> TOMLEntry
+    @inline(always)
+    private static fun isPlainTomlByte(_ c: u8) -> bool
+    spec { effects no_alloc, no_recursion } {
+        (c -% 97) < 26 || (c -% 45) <= 12 || (c -% 65) < 26 || c == ' ' || c == '_'
+    }
+
+    /// Single-pass `key = value` line scanner: reads `buf[start..limit)` once until `\n`, stripping `#` comments,
+    /// validating control bytes, quotes, `[]`/`{}` balance, and locating top-level `=`.
+    private static fun parseKeyValueLine(_ buf: Span<u8>, start: usize, limit: usize) -> TOMLEntry
     spec {
         effects no_alloc, no_recursion
-        requires start < end && end <= buf.count && buf.count <= 1_000_000_000
+        requires start < limit && limit <= buf.count && buf.count <= 1_000_000_000
     } {
-        let eq: usize = TOML.scanKeyValueEq(buf, from: start, end: end)
-        if eq >= end {
-            return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine)
+        var p: usize = start
+        var eq: usize = limit
+        var codeEnd: usize = limit
+        var arrD: i32 = 0
+        var brcD: i32 = 0
+        var bad = false
+        for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
+            let c: u8 = buf[p]
+            if TOML.isPlainTomlByte(c) {
+                p += 1
+                continue
+            }
+            if c == '\n' {
+                codeEnd = p
+                p += 1
+                break
+            }
+            if c == '#' {
+                codeEnd = p
+                p = TOML.nextLineAfter(buf, from: p + 1, end: limit)
+                break
+            }
+            if TOML.isQuoteByte(c) {
+                let qp: usize = TOML.skipQuoted(buf, from: p + 1, limit: limit, quote: c)
+                if qp > limit {
+                    return TOML.emptyEntry(TOMLLineKind.invalid, next: TOML.nextLineAfter(buf, from: p + 1, end: limit))
+                }
+                p = qp
+                continue
+            }
+            if TOML.isTopEq(c: c, eq: eq, limit: limit, arrD: arrD, brcD: brcD) { eq = p }
+            arrD +%= TOML.bracketDelta(c)
+            brcD +%= TOML.braceDelta(c)
+            bad = bad || TOML.isCtrlByte(c) || (arrD | brcD) < 0
+            p += 1
         }
-        let ke: usize = TOML.trimRightWS(buf, start: start, end: eq)
-        let vs: usize = TOML.skipWS(buf, from: eq + 1, end: end)
-        if start >= ke || vs >= end {
-            return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine)
-        }
-        TOMLEntry(kind: TOMLLineKind.keyValue, keyStart: start, keyEnd: ke, valueStart: vs, valueEnd: end, nextOffset: nextLine)
+        TOML.finishKeyValueLine(buf, start: start, eq: eq, codeEnd: codeEnd, nextP: p, ok: !bad && TOML.isBalanced(inQ: 0, arrD: arrD, brcD: brcD))
     }
 
     /// Scans the next TOML table header or `key = value` entry from `buf[from..end)`, skipping blank and `#` comment lines.
@@ -247,17 +313,23 @@ pub struct TOML: Sendable {
     } {
         var p: usize = start
         for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
-            let eol: usize = TOML.lineEnd(buf, from: p, end: limit)
-            let nextLine: usize = eol < limit ? (eol + 1) : limit
-            let s: usize = TOML.skipWS(buf, from: p, end: eol)
-            let e: usize = TOML.stripComment(buf, from: s, end: eol)
-            if s < e {
-                if buf[s] == '[' {
-                    return TOML.parseTableHeader(buf, start: s, end: e, nextLine: nextLine)
-                }
-                return TOML.parseKeyValue(buf, start: s, end: e, nextLine: nextLine)
+            let c: u8 = buf[p]
+            if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+                p += 1
+                continue
             }
-            p = nextLine
+            if c == '#' {
+                let eol: usize = TOML.lineEnd(buf, from: p + 1, end: limit)
+                p = eol < limit ? (eol + 1) : limit
+                continue
+            }
+            if c == '[' {
+                let eol: usize = TOML.lineEnd(buf, from: p, end: limit)
+                let nextLine: usize = eol < limit ? (eol + 1) : limit
+                let e: usize = TOML.stripComment(buf, from: p, end: eol)
+                return TOML.parseTableHeader(buf, start: p, end: e, nextLine: nextLine)
+            }
+            return TOML.parseKeyValueLine(buf, start: p, limit: limit)
         }
         TOML.emptyEntry(TOMLLineKind.eof, next: limit)
     }

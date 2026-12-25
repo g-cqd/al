@@ -145,35 +145,46 @@ pub struct JSONScan: Sendable {
         JSONScan.scanLowSurrogate(buf, at: nextPos, end: end)
     }
 
-    /// Scans a string from its opening quote; returns `(endIndexAfterQuote << 1) | hasEscape`, or `0` if invalid.
-    pub static fun scanString(_ buf: Span<u8>, from start: usize, end: usize) -> u64
+    private static fun scanStringSlow(_ buf: Span<u8>, from p0: usize, end: usize) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires start < end && end <= buf.count && buf.count <= 1_000_000_000
-        ensures result == 0 || ((result >> 1) > (start as u64) + 1 && (result >> 1) <= (end as u64))
+        requires p0 <= end && end <= buf.count && buf.count <= 1_000_000_000
     } {
-        var p: usize = JSONScan.skipPlainStringBytes(buf, from: start + 1, end: end)
+        var p: usize = p0 + 16 <= end ? JSONScan.skipPlainStringBytes(buf, from: p0, end: end) : p0
         var escaped: u64 = 0
-        for p < end invariant p >= start + 1 && p <= end && escaped <= 1 limit end - p {
+        for p < end invariant p >= p0 && p <= end && escaped <= 1 limit end - p {
             let c: u8 = buf[p]
-            if c == '"' {
-                return (((p + 1) as u64) << 1) | escaped
-            }
-            if c < 0x20 {
-                return 0
-            }
+            if c == '"' { return (((p + 1) as u64) << 1) | escaped }
+            if c < 0x20 { return 0 }
             if c == '\\' {
                 escaped = 1
                 let nextP: usize = JSONScan.scanEscape(buf, at: p, end: end)
-                if nextP == 0 {
-                    return 0
-                }
+                if nextP == 0 { return 0 }
                 p = JSONScan.skipPlainStringBytes(buf, from: nextP, end: end)
             } else {
                 p += 1
             }
         }
         0
+    }
+
+    /// Scans a string from its opening quote; returns `(endIndexAfterQuote << 1) | hasEscape`, or `0` if invalid.
+    /// Fast-paths short unescaped keys/values (`<= 16` bytes) directly in registers before engaging NEON `scanStringSlow`.
+    @inline(always)
+    pub static fun scanString(_ buf: Span<u8>, from start: usize, end: usize) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        requires start < end && end <= buf.count && buf.count <= 1_000_000_000
+    } {
+        var p: usize = start + 1
+        let fastLim: usize = (end - p) < 16 ? end : (p + 16)
+        for p < fastLim invariant p >= start + 1 && p <= end limit 16 {
+            let c: u8 = buf[p]
+            if c == '"' { return ((p + 1) as u64) << 1 }
+            if c == '\\' || c < 0x20 { return JSONScan.scanStringSlow(buf, from: p, end: end) }
+            p += 1
+        }
+        JSONScan.scanStringSlow(buf, from: p, end: end)
     }
 
     /// Advances past zero or more ASCII decimal digits starting at `start`.

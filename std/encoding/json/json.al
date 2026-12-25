@@ -83,6 +83,7 @@ pub struct JSONTape: Sendable {
     }
 
     /// Closes the container on top of `stack`, patching its opening tape slot and incrementing any enclosing parent.
+    @inline(always)
     private static fun closeTopContainer(
         expectedTag: u64,
         count: u64,
@@ -111,6 +112,7 @@ pub struct JSONTape: Sendable {
     }
 
     /// Handles state `1` (immediately after a value): finishes at top-level or consumes `,`, `}`, or `]`.
+    @inline(always)
     private static fun stepAfterValue(
         _ buf: Span<u8>,
         length n: usize,
@@ -149,6 +151,7 @@ pub struct JSONTape: Sendable {
     }
 
     /// Handles states `2` and `3` (object key or closing `}` on an empty object).
+    @inline(always)
     private static fun stepObjectKey(
         _ buf: Span<u8>,
         length n: usize,
@@ -185,7 +188,7 @@ pub struct JSONTape: Sendable {
         }
         tape[cur.slots] = TapeSlot.packScalar(4, offset: (cur.pos + 1) as u64, length: (after - cur.pos - 2) as u64, flags: scanned & 1)
         cur.slots += 1
-        let colonPos: usize = JSONScan.skipWhitespace(buf, from: after, end: n)
+        let colonPos: usize = (after < n && buf[after] == ':') ? after : JSONScan.skipWhitespace(buf, from: after, end: n)
         if colonPos >= n || buf[colonPos] != ':' {
             return JSONStatus.invalid
         }
@@ -195,6 +198,7 @@ pub struct JSONTape: Sendable {
     }
 
     /// Parses a string or number scalar into `tape[cur.slots]`, returning `JSONStatus.*`.
+    @inline(always)
     private static fun scanStringOrNumber(
         _ buf: Span<u8>,
         length n: usize,
@@ -225,6 +229,7 @@ pub struct JSONTape: Sendable {
     }
 
     /// Parses one scalar value (string, number, `true`, `false`, or `null`) at `cur.pos`.
+    @inline(always)
     private static fun stepScalar(
         _ buf: Span<u8>,
         length n: usize,
@@ -264,6 +269,7 @@ pub struct JSONTape: Sendable {
     }
 
     /// Handles states `0` and `4` (any JSON value, or closing `]` on an empty array).
+    @inline(always)
     private static fun stepValue(
         _ buf: Span<u8>,
         length n: usize,
@@ -329,7 +335,8 @@ pub struct JSONTape: Sendable {
         UTF8.isValid(whole) ? JSONStatus.ok : JSONStatus.invalid
     }
 
-    /// Executes one state-machine transition for `cur.state`.
+    /// Executes one state-machine transition for `cur.state` (fast-pathing non-whitespace compact JSON).
+    @inline(always)
     private static fun dispatchStep(
         _ buf: Span<u8>,
         length n: usize,
@@ -343,6 +350,9 @@ pub struct JSONTape: Sendable {
         requires n <= buf.count && buf.count <= 1_000_000_000 && tape.count <= 1_000_000_000
         requires maxDepth >= 1 && maxDepth <= 1_000_000 && stack.count <= 2_000_000_000
     } {
+        if cur.pos < n && buf[cur.pos] <= ' ' {
+            cur.pos = JSONScan.skipWhitespace(buf, from: cur.pos, end: n)
+        }
         if cur.state == 1 {
             return JSONTape.stepAfterValue(buf, length: n, &cur, &tape, &stack)
         }
@@ -362,24 +372,15 @@ pub struct JSONTape: Sendable {
         ensures (result >> 32) <= 4
     } {
         let initSt: u64 = JSONTape.validateInput(buf, length: n, stackLen: stack.count, maxDepth: maxDepth)
-        if initSt != JSONStatus.ok {
-            return JSONTape.result(initSt, 0)
-        }
+        if initSt != JSONStatus.ok { return JSONTape.result(initSt, 0) }
         // RFC 8259 §8.1: tolerate and skip a leading UTF-8 byte-order mark.
         let startPos: usize = (n >= 3 && buf[0] == 0xEF && buf[1] == 0xBB && buf[2] == 0xBF) ? 3 : 0
         var cur = JSONParseCursor(pos: startPos, slots: 0, depth: 0, state: 0, done: false)
         for _ in 0..(n + 2) * 2 invariant cur.pos <= n {
-            cur.pos = JSONScan.skipWhitespace(buf, from: cur.pos, end: n)
             let st: u64 = JSONTape.dispatchStep(buf, length: n, maxDepth: maxDepth, &cur, &tape, &stack)
-            if st != JSONStatus.ok {
-                return JSONTape.result(st <= 4 ? st : JSONStatus.invalid, cur.slots)
-            }
-            if cur.done {
-                return JSONTape.result(JSONStatus.ok, cur.slots)
-            }
-            if cur.pos > n {
-                return JSONTape.result(JSONStatus.invalid, cur.slots)
-            }
+            if st != JSONStatus.ok { return JSONTape.result(st <= 4 ? st : JSONStatus.invalid, cur.slots) }
+            if cur.done { return JSONTape.result(JSONStatus.ok, cur.slots) }
+            if cur.pos > n { return JSONTape.result(JSONStatus.invalid, cur.slots) }
         }
         JSONTape.result(JSONStatus.invalid, cur.slots)
     }
