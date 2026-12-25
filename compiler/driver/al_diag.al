@@ -407,19 +407,15 @@ pub struct DriverDiag {
         let ast: Span<u32> = astPool[(fileMeta[mBase +% 2] as usize)..((fileMeta[mBase +% 2] as usize) +% (fileMeta[mBase +% 3] as usize))]
         let ext: Span<u32> = extPool[(fileMeta[mBase +% 4] as usize)..((fileMeta[mBase +% 4] as usize) +% (fileMeta[mBase +% 5] as usize))]
         let modRoot: u32 = fileMeta[mBase +% 6]
-        var rep = Span<u32>(stack: 8)
+        var rep = Span<u32>(stack: 12)
         rep[7] = fIdx as u32
         let errs: u32 = isVerify ? al1_verify_module(src, toks, ast, ext, syms, symCnt, modRoot, &rep) : al1_check_module(src, toks, ast, ext, syms, symCnt, modRoot, &rep)
-        if errs == 0 {
-            return 0
-        }
+        if errs == 0 { return 0 }
         let path: Span<u8> = DriverDiag.pathSliceAt(pathPool, pathOffs, fi: fi)
         let lexCnt: u32 = DriverDiag.diagInvalidTokens(diagFlags: diagFlags, path, src, toks)
         let declCnt: u32 = DriverDiag.diagModuleDecls(diagFlags: diagFlags | (isVerify ? 16 : 0), path, ctx, fIdx: fIdx, modRoot: modRoot)
-        if lexCnt +% declCnt > 0 {
-            return lexCnt +% declCnt
-        }
-        DriverDiag.emitKind(diagFlags: diagFlags, kind: isVerify ? 14 : 0, path, src, toks, tokIdx: AstArena.nodeToken(ast, modRoot))
+        if lexCnt +% declCnt > 0 { return lexCnt +% declCnt }
+        DriverDiag.emitKind(diagFlags: diagFlags, kind: isVerify ? 14 : 0, path, src, toks, tokIdx: rep[9] != 0 ? rep[8] : AstArena.nodeToken(ast, modRoot))
         1
     }
 
@@ -490,8 +486,12 @@ pub struct DriverDiag {
 
     /// Emits a coded lint diagnostic with fix-it hint for a file with non-zero violation `mask`.
     pub static fun emitLintViolation(diagFlags: u32, mask: u32, _ ruleMsg: Span<u8>, _ path: Span<u8>, _ src: Span<u8>, _ toks: Span<u64>) {
-        let sp: u64 = DriverDiag.locateLintSpan(src, toks, mask: mask)
+        var cc = Span<u32>(stack: 1)
+        let sp: u64 = (mask & 16) != 0 ? DiagCodes.locateComplexFunSpanAndCc(src, toks, &cc) : DriverDiag.locateLintSpan(src, toks, mask: mask)
+        var mb = Span<u8>(stack: 64)
+        let mn: usize = ((mask & 16) != 0 && cc[0] > 12) ? DiagCodes.formatComplexMsg(cc: cc[0], &mb) : 0
         let start: usize = (ruleMsg.count > 0 && ruleMsg[0] == 32) ? 1 : 0
-        DriverDiag.emitCoded(diagFlags: diagFlags, level: DiagFmt.sevWarning(), DiagCodes.lintCode(mask), ruleMsg[start..ruleMsg.count], DiagCodes.lintHelp(mask), path, src, spanInfo: sp)
+        let msg: Span<u8> = mn > 0 ? mb[0..mn] : ruleMsg[start..ruleMsg.count]
+        DriverDiag.emitCoded(diagFlags: diagFlags, level: DiagFmt.sevWarning(), DiagCodes.lintCode(mask), msg, DiagCodes.lintHelp(mask), path, src, spanInfo: sp != 0 ? sp : 1)
     }
 }

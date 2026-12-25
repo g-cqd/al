@@ -375,7 +375,7 @@ pub struct ComptimeReflect {
         0
     }
 
-    private static fun evalCmpExpr(_ src: Span<u8>, _ uni: Span<u8>, lo: usize, hi: usize) -> bool {
+    private static fun evalCmpExpr(_ src: Span<u8>, _ uni: Span<u8>, lo: usize, hi: usize, errLine: inout Span<u32>) -> bool {
         var opInfo = Span<usize>(stack: 2)
         let opCode: u32 = ComptimeReflect.findCmpOp(src, lo: lo, hi: hi, &opInfo)
         if opCode == 0 {
@@ -388,7 +388,7 @@ pub struct ComptimeReflect {
         if ok[0] == 0 {
             return false
         }
-        switch opCode {
+        let passed: bool = switch opCode {
             case 1 { lhs == rhs }
             case 2 { lhs != rhs }
             case 3 { lhs >= rhs }
@@ -396,6 +396,12 @@ pub struct ComptimeReflect {
             case 5 { lhs > rhs }
             default { lhs < rhs }
         }
+        if !passed && errLine.count >= 4 {
+            errLine[1] = 1
+            errLine[2] = lhs as u32
+            errLine[3] = rhs as u32
+        }
+        passed
     }
 
     private static fun evalTypeNamePred(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
@@ -407,7 +413,7 @@ pub struct ComptimeReflect {
         isNe ? !eq : eq
     }
 
-    private static fun evalBoolPredicate(_ src: Span<u8>, _ uni: Span<u8>, lo0: usize, hi0: usize) -> bool {
+    private static fun evalBoolPredicate(_ src: Span<u8>, _ uni: Span<u8>, lo0: usize, hi0: usize, errLine: inout Span<u32>) -> bool {
         var lo: usize = SynthCore.skipHorizWs(src, pos0: lo0, hi: hi0)
         let hi: usize = SynthCore.trimEnd(src, lo: lo, hi0: hi0)
         var neg = false
@@ -429,7 +435,7 @@ pub struct ComptimeReflect {
         } else if SynthCore.matchAt(src, at: lo, hi: hi, b"reflect.typeName(") {
             res = ComptimeReflect.evalTypeNamePred(src, lo: lo, hi: hi)
         } else {
-            res = ComptimeReflect.evalCmpExpr(src, uni, lo: lo, hi: hi)
+            res = ComptimeReflect.evalCmpExpr(src, uni, lo: lo, hi: hi, &errLine)
         }
         neg ? !res : res
     }
@@ -437,6 +443,7 @@ pub struct ComptimeReflect {
     /// Evaluates every `#assert(...)` gate in `src` (with cross-module lookup in `universe`), stripping passing gates into `out`.
     pub static fun evaluateAndStripInUniverse(_ src: Span<u8>, universe: Span<u8>, out: inout Span<u8>, errLine: inout Span<u32>) -> usize {
         errLine[0] = 0
+        if errLine.count >= 2 { errLine[1] = 0 }
         if !ComptimeReflect.containsComptimeAssert(src, off: 0, len: src.count) {
             return 0
         }
@@ -448,7 +455,7 @@ pub struct ComptimeReflect {
             let p: usize = SynthCore.skipHorizWs(src, pos0: lineStart, hi: le)
             if SynthCore.matchAt(src, at: p, hi: le, b"#assert(") {
                 let rp: usize = SynthCore.findMatchingDelim(src, openIdx: p +% 7, hi: le, openCh: '(', closeCh: ')')
-                if rp >= le || !ComptimeReflect.evalBoolPredicate(src, universe, lo0: p +% 8, hi0: rp) {
+                if rp >= le || !ComptimeReflect.evalBoolPredicate(src, universe, lo0: p +% 8, hi0: rp, &errLine) {
                     errLine[0] = lineNo
                     return 0
                 }

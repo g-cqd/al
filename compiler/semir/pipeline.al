@@ -130,9 +130,10 @@ pub struct SemPipeline {
     }
 
     /// Builds a CSR call graph across `fnNodes[0..fnCount]` and runs transitive Kahn-SCC `SemEffectCheck`.
-    pub static fun auditModuleCallGraphEffects(
+    /// When `diagOut.count >= 2`, writes `(errCode, offendingFnIndex)` into `diagOut[0..2]`.
+    pub static fun auditModuleCallGraphEffectsDiag(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
-        _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize
+        _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize, diagOut: inout Span<u32>
     ) -> u32 {
         if fnCount == 0 || fnCount > 64 {
             return 0
@@ -159,7 +160,23 @@ pub struct SemPipeline {
             cur = SemAstAudit.scanBodyCalls(src, tokens, ast, bodyNode: AstArena.nodeB(ast, fnNodes[i]), fnHashes, fnOwners, fnCount: fnCount, callerIdx: i, &colIdx, edgeCursor: cur)
             rowPtr[i +% 1] = cur as u32
         }
-        SemPipeline.auditModuleEffects(fnCount: fnCount, rowPtr, colIdx, declEff, dirEff)
+        var actual = Span<u64>(stack: 64)
+        var indeg = Span<u32>(stack: 64)
+        var visited = Span<u8>(stack: 64)
+        var topoOrder = Span<u32>(stack: 64)
+        SemEffectCheck.checkModuleEffects(
+            fnCount: fnCount, rowPtr, colIdx, declEff, dirEff,
+            &actual, &indeg, &visited, &topoOrder, &diagOut
+        )
+    }
+
+    /// Builds a CSR call graph across `fnNodes[0..fnCount]` and runs transitive Kahn-SCC `SemEffectCheck`.
+    pub static fun auditModuleCallGraphEffects(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
+        _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize
+    ) -> u32 {
+        var diag = Span<u32>(stack: 4)
+        SemPipeline.auditModuleCallGraphEffectsDiag(src, tokens, ast, fnNodes, fnOwnerToks, fnCount: fnCount, &diag)
     }
 
     /// Audits module-level transitive effects (`no_alloc`, `no_recursion`, `unsafe`, `io<Cap>`, `constant_time`).

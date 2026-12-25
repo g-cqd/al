@@ -200,12 +200,13 @@ pub struct EffectCaps {
         }
     }
 
-    /// Checks all `@budget(maxTraps, maxHeapAllocs)` annotations across `fnNodes[0..fnCount]`.
-    /// Returns count of budget violations (`0` = all functions satisfy their declared budgets).
-    pub static fun auditModuleBudgets(
+    /// Checks all `@budget(maxTraps, maxHeapAllocs)` annotations across `fnNodes[0..fnCount]`,
+    /// recording the first violating function index into `firstFnIdxOut[0]` (`0xFFFF_FFFF` if clean).
+    pub static fun auditModuleBudgetsDiag(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
-        _ fnNodes: Span<u32>, fnCount: usize
+        _ fnNodes: Span<u32>, fnCount: usize, firstFnIdxOut: inout Span<u32>
     ) -> u32 {
+        firstFnIdxOut[0] = 0xFFFF_FFFF
         var viols: u32 = 0
         for i in 0..fnCount {
             if i >= fnNodes.count {
@@ -222,19 +223,42 @@ pub struct EffectCaps {
             var costs = Span<u32>(stack: 2)
             EffectCaps.countBodyBudgetCosts(src, tokens, ast, bodyNode: bodyNode, &costs)
             if (budget[0] != 0 && costs[0] > budget[1]) || (budget[2] != 0 && costs[1] > budget[3]) {
+                if firstFnIdxOut[0] == 0xFFFF_FFFF {
+                    firstFnIdxOut[0] = i as u32
+                }
                 viols +%= 1
             }
         }
         viols
     }
 
-    /// Runs BOTH transitive `effects io.*` capability checking (via Kahn-SCC `SemEffectCheck`)
-    /// AND static `@budget(maxTraps, maxHeapAllocs)` enforcement across `fnNodes[0..fnCount]`.
-    pub static fun auditModuleIoCapsAndBudgets(
+    /// Checks all `@budget(maxTraps, maxHeapAllocs)` annotations across `fnNodes[0..fnCount]`.
+    pub static fun auditModuleBudgets(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
-        _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize
+        _ fnNodes: Span<u32>, fnCount: usize
     ) -> u32 {
-        let budgetErrs: u32 = EffectCaps.auditModuleBudgets(src, tokens, ast, fnNodes, fnCount: fnCount)
+        var firstIdx = Span<u32>(stack: 1)
+        EffectCaps.auditModuleBudgetsDiag(src, tokens, ast, fnNodes, fnCount: fnCount, &firstIdx)
+    }
+
+    private static fun recordCapDiag(subKind: u32, fnIdx: u32, diagOut: inout Span<u32>) {
+        if diagOut.count >= 2 && diagOut[0] == 0 {
+            diagOut[0] = subKind
+            diagOut[1] = fnIdx
+        }
+    }
+
+    /// Runs BOTH transitive `effects io.*` capability checking AND `@budget(...)` enforcement,
+    /// recording `(subKind, offendingFnIdx)` into `diagOut[0..2]` (`subKind`: `4` = budget, `3` = io cap).
+    pub static fun auditModuleIoCapsAndBudgetsDiag(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
+        _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize, diagOut: inout Span<u32>
+    ) -> u32 {
+        var bFirst = Span<u32>(stack: 1)
+        let budgetErrs: u32 = EffectCaps.auditModuleBudgetsDiag(src, tokens, ast, fnNodes, fnCount: fnCount, &bFirst)
+        if budgetErrs != 0 {
+            EffectCaps.recordCapDiag(subKind: 4, fnIdx: bFirst[0], &diagOut)
+        }
         if fnCount == 0 || fnCount > 64 {
             return budgetErrs
         }
@@ -249,13 +273,9 @@ pub struct EffectCaps {
             fnOwners[i] = ot != 0xFFFF_FFFF ? SemAstAudit.hashIdentTok(src, tokens, tokIdx: ot) : 0
             let m: u64 = EffectCaps.declaredIoMaskForFn(src, tokens, ast, fnNode: fnNode)
             declIo[i] = m
-            if m != 0 {
-                anyIo = true
-            }
+            if m != 0 { anyIo = true }
         }
-        if !anyIo {
-            return budgetErrs
-        }
+        if !anyIo { return budgetErrs }
         var rowPtr = Span<u32>(stack: 65)
         var colIdx = Span<u32>(stack: 256)
         var cur: usize = 0
@@ -268,12 +288,21 @@ pub struct EffectCaps {
         var indeg = Span<u32>(stack: 64)
         var visited = Span<u8>(stack: 64)
         var topoOrder = Span<u32>(stack: 64)
-        var diag = Span<u32>(stack: 4)
-        let ioErrs: u32 = SemEffectCheck.checkModuleEffects(
-            fnCount: fnCount, rowPtr, colIdx, declIo, declIo,
-            &actual, &indeg, &visited, &topoOrder, &diag
-        )
+        var ioDiag = Span<u32>(stack: 4)
+        let ioErrs: u32 = SemEffectCheck.checkModuleEffects(fnCount: fnCount, rowPtr, colIdx, declIo, declIo, &actual, &indeg, &visited, &topoOrder, &ioDiag)
+        if ioErrs != 0 {
+            EffectCaps.recordCapDiag(subKind: 3, fnIdx: ioDiag[1], &diagOut)
+        }
         budgetErrs +% (ioErrs != 0 ? 1 : 0)
+    }
+
+    /// Runs BOTH transitive `effects io.*` capability checking AND static `@budget(...)` enforcement.
+    pub static fun auditModuleIoCapsAndBudgets(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
+        _ fnNodes: Span<u32>, _ fnOwnerToks: Span<u32>, fnCount: usize
+    ) -> u32 {
+        var diag = Span<u32>(stack: 4)
+        EffectCaps.auditModuleIoCapsAndBudgetsDiag(src, tokens, ast, fnNodes, fnOwnerToks, fnCount: fnCount, &diag)
     }
 }
 

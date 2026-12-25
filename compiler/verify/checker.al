@@ -292,6 +292,25 @@ pub struct SelfHostCheck {
         : fnIdx
     }
 
+    private static fun auditModuleEffectsAndCaps(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
+        _ fnNodes: Span<u32>, fnIdx: usize, rep: inout Span<u32>
+    ) {
+        var effDiag = Span<u32>(stack: 4)
+        let effErrs: u32 = SemPipeline.auditModuleCallGraphEffectsDiag(src, tokens, ast, fnNodes[0..64], fnNodes[64..128], fnCount: fnIdx, &effDiag)
+        if effErrs != 0 && rep.count >= 10 && rep[9] == 0 && (effDiag[1] as usize) < fnIdx {
+            rep[8] = AstArena.nodeToken(ast, fnNodes[effDiag[1] as usize])
+            rep[9] = effDiag[0] == 2 ? 2 : 1
+        }
+        var capDiag = Span<u32>(stack: 4)
+        let capErrs: u32 = EffectCaps.auditModuleIoCapsAndBudgetsDiag(src, tokens, ast, fnNodes[0..64], fnNodes[64..128], fnCount: fnIdx, &capDiag)
+        if capErrs != 0 && rep.count >= 10 && rep[9] == 0 && (capDiag[1] as usize) < fnIdx {
+            rep[8] = AstArena.nodeToken(ast, fnNodes[capDiag[1] as usize])
+            rep[9] = capDiag[0]
+        }
+        rep[2] +%= (effErrs != 0 ? 1 : 0) +% capErrs
+    }
+
     /// Semantically checks all declarations in `mod_root`, updating `rep`:
     /// `rep[0]` = checked functions, `rep[1]` = checked calls, `rep[2]` = error count,
     /// `rep[3]` = verified RUP proofs, `rep[4]` = checked constant range/bounds obligations,
@@ -317,9 +336,7 @@ pub struct SelfHostCheck {
             fnIdx = SelfHostCheck.checkModuleDecl(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, decl: extra[dOffset +% i], &rep, &fnNodes, fnIdx: fnIdx)
         }
         if fnIdx > 0 && rep.count >= 3 {
-            let effErrs: u32 = SemPipeline.auditModuleCallGraphEffects(src, tokens, ast, fnNodes[0..64], fnNodes[64..128], fnCount: fnIdx)
-            let capErrs: u32 = EffectCaps.auditModuleIoCapsAndBudgets(src, tokens, ast, fnNodes[0..64], fnNodes[64..128], fnCount: fnIdx)
-            rep[2] +%= (effErrs != 0 ? 1 : 0) +% capErrs
+            SelfHostCheck.auditModuleEffectsAndCaps(src, tokens, ast, fnNodes, fnIdx: fnIdx, &rep)
         }
         let invErrs: u32 = InvariantVerifier.verifyModuleInvariants(src, tokens, ast, extra, moduleRoot: moduleRoot, &rep)
         let swErrs: u32 = SwitchExhaust.checkModule(src, tokens, ast, extra, syms, symCount: symbolCount, moduleRoot: moduleRoot)

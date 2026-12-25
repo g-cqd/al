@@ -7,6 +7,7 @@
 mod compiler.driver.al_derive
 
 use compiler.ast.parse_mod
+use compiler.driver.al_diag_emit
 use compiler.driver.al_fs
 use compiler.emit.attr_synth
 use compiler.emit.codable_synth
@@ -318,12 +319,10 @@ pub struct DriverDerive {
         if !ComptimeReflect.containsComptimeAssert(srcPool, off: sOff, len: sLen) {
             return true
         }
-        var errLine = Span<u32>(stack: 1)
+        var errLine = Span<u32>(stack: 4)
         let cLen: usize = ComptimeReflect.evaluateAndStripInUniverse(srcPool[sOff..(sOff +% sLen)], universe: srcPool[0..tail[0]], &genBuf, &errLine)
         if errLine[0] > 0 {
-            DriverFS.printStr("al comptime: #assert failed at line ")
-            DriverFS.printU32(errLine[0])
-            DriverFS.printStr("\n")
+            DriverDiagEmit.printComptimeAssertFail(errLine)
             return false
         }
         if cLen > 0 {

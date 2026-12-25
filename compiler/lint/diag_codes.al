@@ -154,10 +154,11 @@ pub struct DiagCodes {
         toks.count
     }
 
-    /// Scans `toks` for the first `fun <name>` (top-level or struct/enum/actor method) whose body exceeds
-    /// cyclomatic complexity 12; returns packed `(off << 32) | len` or `0`.
-    pub static fun locateComplexFunSpan(_ src: Span<u8>, _ toks: Span<u64>) -> u64
-    spec { effects no_alloc, no_recursion } {
+    /// Scans `toks` for the first `fun <name>` whose body exceeds cyclomatic complexity 12;
+    /// writes the measured CC into `outCc[0]` and returns packed `(off << 32) | len` or `0`.
+    pub static fun locateComplexFunSpanAndCc(_ src: Span<u8>, _ toks: Span<u64>, outCc: inout Span<u32>) -> u64
+    spec { effects no_alloc, no_recursion; requires outCc.count >= 1 } {
+        outCc[0] = 0
         var i: usize = 0
         var endOut = Span<usize>(stack: 1)
         for i < toks.count limit 262_144 {
@@ -167,7 +168,9 @@ pub struct DiagCodes {
                 let nameTok: u64 = toks[i +% 1]
                 let j: usize = DiagCodes.findFunBodyBrace(src, toks, from: i +% 2)
                 if j < toks.count && tokenKind(toks[j]) == 33 {
-                    if DiagCodes.scanFunBodyCc(toks, openIdx: j, &endOut) > 12 {
+                    let cc: u32 = DiagCodes.scanFunBodyCc(toks, openIdx: j, &endOut)
+                    if cc > 12 {
+                        outCc[0] = cc
                         return ((tokenOffset(nameTok) as u64) << 32) | ((tokenLength(nameTok) as u64) & 0xFFFF_FFFF)
                     }
                     i = endOut[0]
@@ -177,6 +180,53 @@ pub struct DiagCodes {
             i +%= 1
         }
         0
+    }
+
+    /// Scans `toks` for the first `fun <name>` (top-level or struct/enum/actor method) whose body exceeds
+    /// cyclomatic complexity 12; returns packed `(off << 32) | len` or `0`.
+    pub static fun locateComplexFunSpan(_ src: Span<u8>, _ toks: Span<u64>) -> u64
+    spec { effects no_alloc, no_recursion } {
+        var cc = Span<u32>(stack: 1)
+        DiagCodes.locateComplexFunSpanAndCc(src, toks, &cc)
+    }
+
+    /// Formats `"[cyclomatic_complexity] measured <cc> > limit 12"` into `out[0..result)`.
+    pub static fun formatComplexMsg(cc: u32, out: inout Span<u8>) -> usize
+    spec { effects no_alloc, no_recursion } {
+        let pfx: Span<u8> = b"[cyclomatic_complexity] measured "
+        let sfx: Span<u8> = b" > limit 12"
+        var p: usize = 0
+        for i in 0..pfx.count {
+            if p < out.count {
+                out[p] = pfx[i]
+                p +%= 1
+            }
+        }
+        var d = Span<u8>(stack: 12)
+        var dn: usize = 0
+        var v: u32 = cc
+        if v == 0 {
+            d[0] = '0'
+            dn = 1
+        }
+        for v > 0 && dn < 10 limit 10 {
+            d[dn] = ('0' as u8) +% ((v % 10) as u8)
+            v = v / 10
+            dn +%= 1
+        }
+        for i in 0..dn {
+            if p < out.count {
+                out[p] = d[dn -% 1 -% i]
+                p +%= 1
+            }
+        }
+        for i in 0..sfx.count {
+            if p < out.count {
+                out[p] = sfx[i]
+                p +%= 1
+            }
+        }
+        p
     }
 
     /// Locates the byte offset of line 501 in `src` (or `0` if shorter).

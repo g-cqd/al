@@ -245,23 +245,56 @@ pub struct OwnershipCheck {
         }
     }
 
-    /// `roots[0 ..< rootCount[0]]` are all exclusive roots of the call; `rootCount[1]` counts how many leading entries of
-    /// `readRoots` are non-span roots that no other operand may read. A `mutating` receiver is exclusive of other exclusive
-    /// accesses only: its by-value arguments are evaluated before the call (`self.absorb(self.pending)`, as in Stage-0).
+    /// Extracts the direct stored-field hash when `place` is `root.field` (a single member projection on `root`),
+    /// returning `0` for whole-root borrows or indexed/nested projections (fail-closed!).
+    private static fun directFieldHash(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, place: u32, root: u32) -> u64 {
+        if place == 0 || place == root || AstArena.nodeKind(ast, place) != AstKind.member() || AstArena.nodeA(ast, place) != root {
+            return 0
+        }
+        let fh: u64 = OwnershipEnv.nameHash(src, tokens, tok: AstArena.nodeToken(ast, place))
+        fh != 0 ? fh : 1
+    }
+
+    private static fun conflictsExclusive(rootHash: u64, fieldHash: u64, _ roots: Span<u64>, count: usize) -> bool {
+        // `roots` stores interleaved pairs `[rootHash_0, fieldHash_0, rootHash_1, fieldHash_1, ...]` (`count <= 16`)
+        for i in 0..count {
+            let p: usize = i *% 2
+            if p +% 1 < roots.count && roots[p] == rootHash {
+                if fieldHash == 0 || roots[p +% 1] == 0 || roots[p +% 1] == fieldHash {
+                    return true
+                }
+            }
+        }
+        false
+    }
+
+    /// `roots[0 ..< 2*rootCount[0]]` holds interleaved `(rootHash, fieldHash)` exclusive accesses of the call
+    /// (allowing provably disjoint stored fields `&ws.a, &ws.b` while rejecting `&ws.a, &ws.a` and `&ws, &ws.a`);
+    /// `rootCount[1]` counts leading entries of `readRoots` that no other operand may read.
     private static fun exclusiveAccess(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, root: u32, _ names: Span<u64>, _ flags: Span<u32>,
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, place: u32, _ names: Span<u64>, _ flags: Span<u32>,
         roots: inout Span<u64>, readRoots: inout Span<u64>, rootCount: inout Span<u32>, state: inout Span<u32>, exclusiveOfReads: bool
     ) {
+        let root: u32 = OwnershipEnv.placeRoot(ast, place)
+        if root == 0 {
+            return
+        }
         let b: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, root), names, state)
         if b == OwnershipEnv.notFound() || !OwnershipEnv.isWritable(flags[b as usize]) {
             OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, root), code: OwnershipEnv.codeImmutable(), &state)
             return
         }
         let h: u64 = names[b as usize]
-        if OwnershipCheck.isRoot(h, roots, count: rootCount[0] as usize) {
+        let fh: u64 = OwnershipCheck.directFieldHash(src, tokens, ast, place: place, root: root)
+        if OwnershipCheck.conflictsExclusive(rootHash: h, fieldHash: fh, roots, count: rootCount[0] as usize) {
             OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, root), code: OwnershipEnv.codeExclusive(), &state)
         }
-        OwnershipCheck.appendRoot(h, &roots, &rootCount, slot: 0)
+        let n = rootCount[0] as usize
+        if n *% 2 +% 1 < roots.count {
+            roots[n *% 2] = h
+            roots[n *% 2 +% 1] = fh
+            rootCount[0] = (n +% 1) as u32
+        }
         if exclusiveOfReads && (flags[b as usize] & OwnershipEnv.spanFlag()) == 0 {
             OwnershipCheck.appendRoot(h, &readRoots, &rootCount, slot: 1)
         }
@@ -314,7 +347,7 @@ pub struct OwnershipCheck {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ node: u32,
         _ names: Span<u64>, flags: inout Span<u32>, _ owners: Span<u32>, state: inout Span<u32>, depth: u32
     ) {
-        var roots = Span<u64>(stack: 16)
+        var roots = Span<u64>(stack: 32)
         var readRoots = Span<u64>(stack: 16)
         var rootCount = Span<u32>(stack: 2)
         rootCount[0] = 0
@@ -327,12 +360,13 @@ pub struct OwnershipCheck {
         var method: u32 = OwnershipEnv.notFound()
         var receiverRoot: u32 = 0
         if AstArena.nodeKind(ast, callee) == AstKind.member() {
-            let root: u32 = OwnershipEnv.placeRoot(ast, AstArena.nodeA(ast, callee))
-            OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeA(ast, callee), names, &flags, owners, &state, depth: depth +% 1)
+            let recvNode: u32 = AstArena.nodeA(ast, callee)
+            let root: u32 = OwnershipEnv.placeRoot(ast, recvNode)
+            OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, recvNode, names, &flags, owners, &state, depth: depth +% 1)
             method = OwnershipCheck.receiverMethod(src, tokens, ast, syms, callee: callee, root: root, names, owners, state)
             receiverRoot = root
             if OwnershipCheck.isMutatingMethod(syms, method) {
-                OwnershipCheck.exclusiveAccess(src, tokens, ast, root: root, names, flags, &roots, &readRoots, &rootCount, &state, exclusiveOfReads: false)
+                OwnershipCheck.exclusiveAccess(src, tokens, ast, place: recvNode, names, flags, &roots, &readRoots, &rootCount, &state, exclusiveOfReads: false)
             } else {
                 readsReceiver = true
             }
@@ -345,9 +379,8 @@ pub struct OwnershipCheck {
             let arg: u32 = extra[off +% i]
             let v: u32 = AstArena.nodeKind(ast, arg) == AstKind.callArgument() ? AstArena.nodeA(ast, arg) : arg
             OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, v, names, &flags, owners, &state, depth: depth +% 1)
-            let root: u32 = OwnershipEnv.placeRoot(ast, v)
-            if OwnershipCheck.isMutArgument(ast, arg) && root != 0 {
-                OwnershipCheck.exclusiveAccess(src, tokens, ast, root: root, names, flags, &roots, &readRoots, &rootCount, &state, exclusiveOfReads: true)
+            if OwnershipCheck.isMutArgument(ast, arg) {
+                OwnershipCheck.exclusiveAccess(src, tokens, ast, place: v, names, flags, &roots, &readRoots, &rootCount, &state, exclusiveOfReads: true)
             }
         }
         OwnershipCheck.rejectSharedReads(src, tokens, ast, extra, node, readsReceiver: readsReceiver, readRoots, count: rootCount[1] as usize, &state)

@@ -51,6 +51,13 @@ pub struct SelfHostCheckWalk {
         h
     }
 
+    private static fun recordFirstErrTok(rep: inout Span<u32>, tok: u32, subKind: u32) {
+        if rep.count >= 10 && rep[9] == 0 {
+            rep[8] = tok
+            rep[9] = subKind
+        }
+    }
+
     pub static fun checkConstRange(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32, rep: inout Span<u32>
     ) {
@@ -67,6 +74,7 @@ pub struct SelfHostCheckWalk {
                 rep[4] +%= 1
             }
             if lo > hi && rep.count >= 3 {
+                SelfHostCheckWalk.recordFirstErrTok(&rep, tok: AstArena.nodeToken(ast, lowN), subKind: 5)
                 rep[2] +%= 1
             }
         }
@@ -80,12 +88,13 @@ pub struct SelfHostCheckWalk {
         (fl & 8) != 0 && SemaTable.symbolFileIdentifier(syms, symIdx) != curFileId
     }
 
-    pub static fun checkResolvedSymbol(_ syms: Span<u64>, symIdx: u32, argc: u32, curFileId: u32, rep: inout Span<u32>) {
+    pub static fun checkResolvedSymbol(_ syms: Span<u64>, symIdx: u32, argc: u32, curFileId: u32, callTok: u32, rep: inout Span<u32>) {
         if symIdx == 0xFFFF_FFFF || rep.count < 3 {
             return
         }
         let fl: u32 = SemaTable.symbolFlags(syms, symIdx)
         if SelfHostCheckWalk.isPrivateViolation(syms, symIdx: symIdx, curFileId: curFileId) {
+            SelfHostCheckWalk.recordFirstErrTok(&rep, tok: callTok, subKind: 5)
             rep[2] +%= 1
         }
         if (fl & 0xE0) == 0 {
@@ -93,6 +102,7 @@ pub struct SelfHostCheckWalk {
             let defA: u32 = SemaTable.symbolDefaultParameterCount(syms, symIdx)
             let minA: u32 = maxA >= defA ? (maxA -% defA) : 0
             if argc < minA || argc > maxA {
+                SelfHostCheckWalk.recordFirstErrTok(&rep, tok: callTok, subKind: 5)
                 rep[2] +%= 1
             }
         }
@@ -134,7 +144,7 @@ pub struct SelfHostCheckWalk {
         let lblH: u32 = SemaTable.callArgLabelsHash16(src, tokens, ast, extra, argOffset: AstArena.nodeB(ast, callNode) as usize, argc: argc as usize)
         let ovIdx: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.overloadQualHash(src, tokens, ownerPrefix: SemaTable.ownerPrefixHash(src, tokens, ownerToken: otok), nameToken: AstArena.nodeToken(ast, callee), pCount: effArgc, allLblHash: lblH))
         let symIdx: u32 = ovIdx != 0xFFFF_FFFF ? ovIdx : SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: otok, nameToken: AstArena.nodeToken(ast, callee)))
-        SelfHostCheckWalk.checkResolvedSymbol(syms, symIdx: symIdx, argc: effArgc, curFileId: curFileId, &rep)
+        SelfHostCheckWalk.checkResolvedSymbol(syms, symIdx: symIdx, argc: effArgc, curFileId: curFileId, callTok: AstArena.nodeToken(ast, callee), &rep)
     }
 
     private static fun isHeapSpanLabel(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32) -> bool {
@@ -195,14 +205,16 @@ pub struct SelfHostCheckWalk {
         let noAlloc: bool = rep.count >= 7 && (rep[6] & 2) != 0
         if ck == AstKind.ident() {
             if noAlloc && SelfHostCheckWalk.isHeapAllocSpanCtor(src, tokens, ast, extra, node: node, callee: callee, argc: argc) && rep.count >= 3 {
+                SelfHostCheckWalk.recordFirstErrTok(&rep, tok: AstArena.nodeToken(ast, callee), subKind: 1)
                 rep[2] +%= 1
             }
             let symIdx: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, callee)))
-            SelfHostCheckWalk.checkResolvedSymbol(syms, symIdx: symIdx, argc: argc, curFileId: curFileId, &rep)
+            SelfHostCheckWalk.checkResolvedSymbol(syms, symIdx: symIdx, argc: argc, curFileId: curFileId, callTok: AstArena.nodeToken(ast, callee), &rep)
             return
         }
         if ck == AstKind.member() {
             if noAlloc && SelfHostCheckWalk.isHeapAllocMember(src, tokens, ast, callee: callee) && rep.count >= 3 {
+                SelfHostCheckWalk.recordFirstErrTok(&rep, tok: AstArena.nodeToken(ast, callee), subKind: 1)
                 rep[2] +%= 1
             }
             SelfHostCheckWalk.checkMemberCall(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, callNode: node, curFileId: curFileId, &rep)
@@ -308,6 +320,7 @@ pub struct SelfHostCheckWalk {
         switch k {
             case 18 {
                 if AstArena.nodeAux(ast, st) == 0 && rep.count >= 7 && rep[5] >= 2 && (rep[6] & 1) == 0 {
+                    SelfHostCheckWalk.recordFirstErrTok(&rep, tok: AstArena.nodeToken(ast, st), subKind: 5)
                     rep[2] +%= 1
                 }
                 SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeA(ast, st), depth: 0, &rep)

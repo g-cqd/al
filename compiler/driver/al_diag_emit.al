@@ -44,6 +44,20 @@ pub struct DriverDiagEmit {
         outInfo[2] = 0
     }
 
+    /// Prints an informative `al comptime: #assert failed` message including evaluated LHS vs RHS when available.
+    pub static fun printComptimeAssertFail(_ errLine: Span<u32>) {
+        DriverFS.printStr("al comptime: #assert failed at line ")
+        DriverFS.printU32(errLine[0])
+        if errLine.count >= 4 && errLine[1] != 0 {
+            DriverFS.printStr(" (evaluated: ")
+            DriverFS.printU32(errLine[2])
+            DriverFS.printStr(" vs ")
+            DriverFS.printU32(errLine[3])
+            DriverFS.printStr(")")
+        }
+        DriverFS.printStr("\n")
+    }
+
     /// Emits a pinpointed `E0204` diagnostic for `TrustBoundary` / `UnsafeEffectAudit` (pointing at the exact `use` or `fun` token!).
     /// Returns `true` iff a trust-boundary or `effects unsafe` violation was located and emitted.
     pub static fun emitTrustBoundaryIfAny(diagFlags: u32, _ ctx: Span<u64>) -> bool {
