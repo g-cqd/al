@@ -13,18 +13,15 @@
 /// ```
 proven mod al.std.tools.bindgen
 
+use al.std.core.byte_writer
+
 /// `al` proof-carrying C/Swift bindgen wrapper emitter (`AL-SEC-37`).
 pub struct BindgenEmitter: Sendable {
     private static fun pushSlice(_ s: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) -> bool {
-        let p: usize = pos[0]
-        if p +% s.count > out.count {
-            return false
-        }
-        for i in 0..s.count {
-            out[p +% i] = s[i]
-        }
-        pos[0] = p +% s.count
-        true
+        var w = CheckedByteWriter.at(pos[0], poisoned: false)
+        let ok: bool = w.putSlice(&out, s)
+        pos[0] = w.len
+        ok
     }
 
     private static fun emitSwiftSig(

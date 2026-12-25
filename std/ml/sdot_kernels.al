@@ -15,14 +15,16 @@
 /// ```
 proven mod al.std.ml.sdot_kernels
 
+use al.std.core.endian
+
 /// Hardware ARM64 NEON `vqtbl1q` (`TBL.16B`) + `SDOT.4S` + `FCVT` FP16 quantized matrix-vector kernels.
 pub struct SdotKernels: Sendable {
     private static fun readU16LE(_ src: Span<u8>, at off: usize) -> u16
     spec {
         effects no_alloc, no_recursion
-        requires off +% 2 <= src.count
+        requires off <= 1_000_000_000 && off + 2 <= src.count && src.count <= 1_000_000_000
     } {
-        (src[off] as u16) | ((src[off +% 1] as u16) << 8)
+        Endian.loadLE16(src, at: off)
     }
 
     /// Fused `Q8_0` × `Q8_0` integer dot product using hardware ARM64 NEON `SDOT.4S` + 1-cycle `FCVT s, h`.

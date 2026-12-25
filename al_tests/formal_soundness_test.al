@@ -5,6 +5,7 @@
 proven mod al.tests.formal_soundness
 
 use al.std.compiler.egraph
+use al.std.core.byte_writer
 use al.std.core.endian
 use al.std.formal.arm64_lift
 use al.std.formal.cdcl
@@ -25,6 +26,7 @@ use al.std.formal.llvm_ir_lift
 use al.std.formal.llvm_tv
 use al.std.formal.lrat
 use al.std.formal.lrat_stream_rat
+use al.std.formal.model_eval
 use al.std.formal.octagon
 use al.std.formal.octagon_witness
 use al.std.formal.rup
@@ -44,6 +46,9 @@ use al.std.text.ascii_num
 #assert(!reflect.isLinear(ProofVerdict))
 #assert(reflect.sizeOf(CheckedI64) == 16)
 #assert(reflect.sizeOf(CheckedU32Writer) == 16)
+#assert(reflect.sizeOf(CheckedByteWriter) == 16)
+#assert(reflect.isValueType(CheckedByteWriter))
+#assert(!reflect.isLinear(CheckedByteWriter))
 #assert(reflect.sizeOf(FarkasCheck) == 24)
 #assert(reflect.isValueType(FarkasCheck))
 #assert(reflect.sizeOf(Rational) == 16)
@@ -349,10 +354,41 @@ suite "Formal Soundness & Proof-Checking Regression Suite" {
         }
         expect(rsRc == 0 && !sawForbidden && sawValidChain)
 
-        // 5. Endian loadBE24 / storeBE24 / loadBE31 round-trip
+        // 5. Endian loadBE24 / storeBE24 / loadBE31 / storeLE16 round-trip
         var eb = Span<u8>(stack: 8)
         expect(Endian.storeBE24(&eb, at: 0, 0x0012_3456) == 3 && Endian.loadBE24(eb, at: 0) == 0x12_3456)
         let _s4: usize = Endian.storeBE32(&eb, at: 4, 0x8000_0007)
         expect(Endian.loadBE31(eb, at: 4) == 7)
+        expect(Endian.storeLE16(&eb, at: 0, 0xBEEF) == 2 && Endian.loadLE16(eb, at: 0) == 0xBEEF)
+    }
+
+    test "TCB ModelEvalKernel, CdclEngine.solveCertified, RupChecker.verifyUnsatVerdict & CheckedByteWriter" {
+        // 1. CdclEngine.solveCertified certifies both RUP-verified UNSAT and ModelEval-verified SAT
+        let unsatCnf: Span<u32> = [2, 4, 0, 3, 4, 0, 2, 5, 0, 3, 5, 0]
+        var vals = Span<u8>(stack: 8)
+        var rup = Span<u32>(stack: 64)
+        var rupLen: Span<usize> = [0]
+        let vUnsat: ProofVerdict = CdclEngine.solveCertified(
+            unsatCnf, cnfLen: 12, numVars: 2, maxConflicts: 100, &vals, &rup, &rupLen
+        )
+        let vRup: ProofVerdict = RupChecker.verifyUnsatVerdict(
+            unsatCnf, cnfLen: 12, rup, rupLen: rupLen[0], numVars: 2
+        )
+        let vBadRup: ProofVerdict = RupChecker.verifyUnsatVerdict(
+            [2, 0], cnfLen: 2, [3, 2, 0, 0], rupLen: 4, numVars: 1
+        )
+        expect(vUnsat.isProven && vRup.isProven && vBadRup.isUnknown)
+
+        let satCnf: Span<u32> = [2, 4, 0, 3, 4, 0]
+        let vSat: ProofVerdict = CdclEngine.solveCertified(
+            satCnf, cnfLen: 6, numVars: 2, maxConflicts: 100, &vals, &rup, &rupLen
+        )
+        expect(vSat.isRefuted && ModelEvalKernel.verifyCnfModel(satCnf, cnfLen: 6, numVars: 2, vals).isProven)
+
+        // 2. CheckedByteWriter poison-latched emission
+        var bwBuf = Span<u8>(stack: 8)
+        var bw = CheckedByteWriter()
+        expect(bw.putSlice(&bwBuf, b"ok:") && bw.putI64(&bwBuf, -7) && bw.isHealthy && bw.len == 5)
+        expect(!bw.putSlice(&bwBuf, b"overflow") && bw.poisoned && bw.len == 5)
     }
 }

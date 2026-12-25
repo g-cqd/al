@@ -6,6 +6,8 @@
 /// ```
 proven mod al.std.crypto.siphash
 
+use al.std.core.endian
+
 /// The four 64-bit SipHash lanes.
 pub struct SipState {
     var v0: u64
@@ -89,17 +91,13 @@ pub struct SipHash: Sendable {
         (x << n) | (x >> (64 - n))
     }
 
-    /// Little-endian 64-bit load of `buf[off..off + 8]`.
+    /// Little-endian 64-bit load of `buf[off..off + 8]`, backed by [[Endian.loadLE64]].
     pub static fun loadLE64(_ buf: Span<u8>, at off: usize) -> u64
     spec {
         effects constant_time, no_alloc, no_recursion
-        requires off <= 1_000_000_000 && off + 8 <= buf.count
+        requires off <= 1_000_000_000 && off + 8 <= buf.count && buf.count <= 1_000_000_000
     } {
-        var w: u64 = 0
-        for j in 0..8 {
-            w = w | ((buf[off + j] as u64) << ((8 * j) as u64))
-        }
-        w
+        Endian.loadLE64(buf, at: off)
     }
 
     /// SipHash-c-d of `msg[0..count]` under key `(k0, k1)`.

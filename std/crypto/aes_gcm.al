@@ -12,6 +12,7 @@
 /// ```
 proven mod al.std.crypto.aes_gcm
 
+use al.std.core.endian
 use al.std.crypto.constant_time
 
 /// Hardware-accelerated constant-time NIST FIPS 197 AES-128 & SP 800-38D AES-128-GCM (`proven`).
@@ -83,21 +84,17 @@ pub struct AES128GCM: Sendable {
     private static fun loadBE64(_ b: Span<u8>, at off: usize) -> u64
     spec {
         effects constant_time, no_alloc, no_recursion
-        requires off <= 1_000_000 && off + 8 <= b.count
+        requires off <= 1_000_000 && off + 8 <= b.count && b.count <= 1_000_000_000
     } {
-        let hi: u64 = ((b[off] as u64) << 56) | ((b[off + 1] as u64) << 48) | ((b[off + 2] as u64) << 40) | ((b[off + 3] as u64) << 32)
-        let lo: u64 = ((b[off + 4] as u64) << 24) | ((b[off + 5] as u64) << 16) | ((b[off + 6] as u64) << 8) | (b[off + 7] as u64)
-        hi | lo
+        Endian.loadBE64(b, at: off)
     }
 
     private static fun storeBE64(out: inout Span<u8>, at off: usize, _ v: u64)
     spec {
         effects constant_time, no_alloc, no_recursion
-        requires off <= 1_000_000 && off + 8 <= out.count
+        requires off <= 1_000_000 && off + 8 <= out.count && out.count <= 1_000_000_000
     } {
-        for i in 0..8 {
-            out[off + i] = ((v >> (((7 -% i) *% 8) as u64)) & 0xFF) as u8
-        }
+        let _end: usize = Endian.storeBE64(&out, at: off, v)
     }
 
     /// Constant-time `GF(2^128)` multiply (`x^128 + x^7 + x^2 + x + 1`, SP 800-38D §6.3) via

@@ -13,6 +13,8 @@
 /// ```
 proven mod al.std.formal.rup
 
+use al.std.formal.verdict
+
 /// Independently verifies Reverse Unit Propagation (RUP) UNSAT proof certificates.
 pub struct RupChecker: Sendable {
     private static fun litVar(_ lit: u32) -> usize {
@@ -366,6 +368,26 @@ pub struct RupChecker: Sendable {
             return false
         }
         RupChecker.runProofLoop(rup, rupLen: rupLen, &db, &meta, &vals, &trail, &st)
+    }
+
+    /// 3-state fail-closed RUP UNSAT proof verifier (`proven` = valid refutation, `unknown` = invalid/capacity/rejected).
+    pub static fun verifyUnsatVerdict(
+        _ cnf: Span<u32>,
+        cnfLen: usize,
+        _ rup: Span<u32>,
+        rupLen: usize,
+        numVars: usize
+    ) -> ProofVerdict {
+        let cap: usize = 2_684_354_560
+        if numVars == 0 || numVars > 16_777_215 || rupLen > rup.count || cnfLen > cnf.count {
+            return ProofVerdict.unknown(.invalidInput)
+        }
+        if cnfLen > cap || rupLen > cap || cnfLen +% rupLen > cap {
+            return ProofVerdict.unknown(.capacityOverflow)
+        }
+        RupChecker.verifyUnsat(cnf, cnfLen: cnfLen, rup, rupLen: rupLen, numVars: numVars)
+            ? ProofVerdict.proven()
+            : ProofVerdict.unknown(.selfCheckFailed)
     }
 }
 

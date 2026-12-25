@@ -10,6 +10,7 @@ proven mod al.std.bench.report
 
 use al.std.bench.runner
 use al.std.bench.stats_compare
+use al.std.core.byte_writer
 use al.std.text.substring
 
 /// Deterministic buffer-writing formatter for benchmark telemetry (zero heap allocation).
@@ -28,35 +29,13 @@ pub struct BenchReport: Sendable {
         cur
     }
 
-    /// Writes an unsigned decimal `u64` into `out[pos..)` and returns the updated cursor position.
+    /// Writes an unsigned decimal `u64` into `out[pos..)` and returns the updated cursor position,
+    /// backed by [[CheckedByteWriter]].
     pub static fun writeU64(out: inout Span<u8>, pos: usize, _ value: u64) -> usize
     spec { effects no_alloc, no_recursion } {
-        if pos >= out.count {
-            return pos
-        }
-        if value == 0 {
-            out[pos] = '0'
-            return pos +% 1
-        }
-        var digits = Span<u8>(stack: 24)
-        var n: usize = 0
-        var v: u64 = value
-        while v > 0 && n < 24 limit 24 {
-            digits[n] = '0' +% ((v % 10) as u8)
-            v = v / 10
-            n +%= 1
-        }
-        var cur: usize = pos
-        var k: usize = n
-        while k > 0 limit 24 {
-            k -%= 1
-            if cur >= out.count || k >= 24 {
-                break
-            }
-            out[cur] = digits[k]
-            cur +%= 1
-        }
-        cur
+        var w = CheckedByteWriter.at(pos, poisoned: false)
+        let _ok: bool = w.putU64(&out, value)
+        w.len
     }
 
     /// Writes a signed or non-negative `f64` with `2` fixed decimal places (e.g. `12.34`) into `out[pos..)`.

@@ -199,10 +199,9 @@ pub struct IOURingCodec: Sendable {
     private static fun storeLE16(out: inout Span<u8>, at offset: usize, _ value: u16)
     spec {
         effects no_alloc, no_recursion
-        requires offset <= 1_048_574 && offset + 2 <= out.count
+        requires offset <= 1_048_574 && offset + 2 <= out.count && out.count <= 1_000_000_000
     } {
-        out[offset] = (value & 0xFF) as u8
-        out[offset + 1] = ((value >> 8) & 0xFF) as u8
+        let _end: usize = Endian.storeLE16(&out, at: offset, value)
     }
 
     /// Encodes a 64-byte multishot `IORING_OP_RECV` SQE selecting from provided buffer group `bgid`.

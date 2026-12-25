@@ -10,6 +10,7 @@ proven mod al.std.http.h1.chunked
 
 use al.std.core.bytes
 use al.std.http.types
+use al.std.text.ascii_num
 
 /// Result of decoding one chunked HTTP/1.1 payload from `src[0..n)` into `dst`.
 pub struct ChunkDecodeResult: Sendable {
@@ -25,16 +26,7 @@ pub struct ChunkDecodeResult: Sendable {
 pub struct ChunkedCodec: Sendable {
     private static fun hexValue(_ b: u8) -> u8
     spec { effects no_alloc, no_recursion } {
-        if b >= '0' && b <= '9' {
-            return b -% '0'
-        }
-        if b >= 'A' && b <= 'F' {
-            return (b -% 'A') +% 10
-        }
-        if b >= 'a' && b <= 'f' {
-            return (b -% 'a') +% 10
-        }
-        255
+        AsciiNum.hexNibble(b)
     }
 
     /// RFC 9110 `tchar`.

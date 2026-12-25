@@ -10,46 +10,30 @@
 /// ```
 proven mod al.std.tools.doc
 
+use al.std.core.byte_writer
+
 /// `al` documentation symbol-graph & HTML/JSON emitter.
 pub struct DocEmitter: Sendable {
     private static fun pushSlice(_ s: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) -> bool {
-        let p: usize = pos[0]
-        if p +% s.count > out.count {
-            return false
-        }
-        for i in 0..s.count {
-            out[p +% i] = s[i]
-        }
-        pos[0] = p +% s.count
-        true
+        var w = CheckedByteWriter.at(pos[0], poisoned: false)
+        let ok: bool = w.putSlice(&out, s)
+        pos[0] = w.len
+        ok
     }
 
     private static fun pushByte(_ b: u8, out: inout Span<u8>, pos: inout Span<usize>) -> bool {
-        let p: usize = pos[0]
-        if p >= out.count {
-            return false
-        }
-        out[p] = b
-        pos[0] = p +% 1
-        true
+        var w = CheckedByteWriter.at(pos[0], poisoned: false)
+        let ok: bool = w.putByte(&out, b)
+        pos[0] = w.len
+        ok
     }
 
-    /// Emits HTML-escaped bytes (`&`, `<`, `>`, `"`) to prevent XSS in generated doc pages.
+    /// Emits HTML-escaped bytes (`&`, `<`, `>`, `"`) to prevent XSS in generated doc pages, backed by [[CheckedByteWriter]].
     pub static fun emitHtmlEscaped(_ text: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) -> bool {
-        for i in 0..text.count {
-            let b: u8 = text[i]
-            let ok: bool = switch b {
-                case '&' { DocEmitter.pushSlice("&amp;".utf8, &out, &pos) }
-                case '<' { DocEmitter.pushSlice("&lt;".utf8, &out, &pos) }
-                case '>' { DocEmitter.pushSlice("&gt;".utf8, &out, &pos) }
-                case '"' { DocEmitter.pushSlice("&quot;".utf8, &out, &pos) }
-                default { DocEmitter.pushByte(b, &out, &pos) }
-            }
-            if !ok {
-                return false
-            }
-        }
-        true
+        var w = CheckedByteWriter.at(pos[0], poisoned: false)
+        let ok: bool = w.putHtmlEscaped(&out, text)
+        pos[0] = w.len
+        ok
     }
 
     /// Emits a JSON symbol-graph entry `{"kind":"...","name":"...","doc":"..."}` into `out[pos[0]..]`.

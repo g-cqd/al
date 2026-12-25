@@ -6,6 +6,9 @@ proven mod al.std.core
 use al.std.core.arena
 use al.std.core.batch_lookup
 use al.std.core.box
+use al.std.core.byte_writer
+use al.std.core.bytes
+use al.std.core.endian
 use al.std.core.error
 use al.std.core.eytzinger
 use al.std.core.floating_point

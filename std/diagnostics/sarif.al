@@ -12,6 +12,8 @@
 /// ```
 proven mod al.std.diagnostics.sarif
 
+use al.std.core.byte_writer
+
 /// Severity constants for structured static-analysis findings.
 pub struct FindingSeverity: Sendable {
     /// Diagnostic error (`"error"`).
@@ -25,26 +27,21 @@ pub struct FindingSeverity: Sendable {
 /// Zero-dependency SARIF 2.1.0 & plain-text diagnostic renderer writing directly into caller-owned `Span<u8>`.
 pub struct SarifRenderer: Sendable {
     private static fun putByte(_ b: u8, out: inout Span<u8>, pos: inout Span<usize>) {
-        let p: usize = pos[0]
-        if p < out.count {
-            out[p] = b
-            pos[0] = p +% 1
-        }
+        var w = CheckedByteWriter.at(pos[0], poisoned: false)
+        let _ok: bool = w.putByte(&out, b)
+        pos[0] = w.len
     }
 
     private static fun putStr(_ s: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) {
-        for i in 0..s.count {
-            SarifRenderer.putByte(s[i], &out, &pos)
-        }
+        var w = CheckedByteWriter.at(pos[0], poisoned: false)
+        let _ok: bool = w.putSlice(&out, s)
+        pos[0] = w.len
     }
 
     private static fun putSlice(_ buf: Span<u8>, off: usize, len: usize, out: inout Span<u8>, pos: inout Span<usize>) {
-        if off +% len > buf.count {
-            return
-        }
-        for i in 0..len {
-            SarifRenderer.putByte(buf[off +% i], &out, &pos)
-        }
+        var w = CheckedByteWriter.at(pos[0], poisoned: false)
+        let _ok: bool = w.putRange(&out, buf, start: off, count: len)
+        pos[0] = w.len
     }
 
     private static fun putJsonEscaped(
@@ -54,45 +51,15 @@ pub struct SarifRenderer: Sendable {
         out: inout Span<u8>,
         pos: inout Span<usize>
     ) {
-        if off +% len > buf.count {
-            return
-        }
-        for i in 0..len {
-            let b: u8 = buf[off +% i]
-            if b == '"' || b == '\\' {
-                SarifRenderer.putByte('\\', &out, &pos)
-                SarifRenderer.putByte(b, &out, &pos)
-            } else if b == '\n' {
-                SarifRenderer.putStr("\\n".utf8, &out, &pos)
-            } else if b == '\r' {
-                SarifRenderer.putStr("\\r".utf8, &out, &pos)
-            } else if b == '\t' {
-                SarifRenderer.putStr("\\t".utf8, &out, &pos)
-            } else if b >= ' ' {
-                SarifRenderer.putByte(b, &out, &pos)
-            }
-        }
+        var w = CheckedByteWriter.at(pos[0], poisoned: false)
+        let _ok: bool = w.putJsonEscapedRange(&out, buf, start: off, count: len)
+        pos[0] = w.len
     }
 
     private static fun putU32(_ v0: u32, out: inout Span<u8>, pos: inout Span<usize>) {
-        if v0 == 0 {
-            SarifRenderer.putByte('0', &out, &pos)
-            return
-        }
-        var digits = Span<u8>(stack: 12)
-        var n: usize = 0
-        var v: u32 = v0
-        for _d in 0..12 {
-            if v == 0 {
-                break
-            }
-            digits[n] = '0' +% ((v % 10) as u8)
-            v = v / 10
-            n = n +% 1
-        }
-        for k in 0..n {
-            SarifRenderer.putByte(digits[n -% 1 -% k], &out, &pos)
-        }
+        var w = CheckedByteWriter.at(pos[0], poisoned: false)
+        let _ok: bool = w.putU64(&out, v0 as u64)
+        pos[0] = w.len
     }
 
     private static fun putLevel(_ sev: u32, out: inout Span<u8>, pos: inout Span<usize>) {

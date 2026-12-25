@@ -12,6 +12,8 @@
 /// ```
 proven mod al.std.text.markup.entities
 
+use al.std.text.ascii_num
+
 /// Decoded character reference result returned by `MarkupEntities.decodeRef`.
 pub struct EntityDecodeResult: Sendable {
     /// `true` iff a valid character reference was decoded starting at `&`.
@@ -108,19 +110,10 @@ pub struct MarkupEntities: Sendable {
         core != 0 ? core : MarkupEntities.lookupHTMLNamed(src, start: start, end: end)
     }
 
-    /// Returns hex digit value `0..=15` or `255` if `c` is not a hex digit.
+    /// Returns hex digit value `0..=15` or `255` if `c` is not a hex digit, backed by [[AsciiNum.hexNibble]].
     private static fun hexVal(_ c: u8) -> u8
     spec { effects no_alloc, no_recursion } {
-        if c >= '0' && c <= '9' {
-            return c -% '0'
-        }
-        if c >= 'a' && c <= 'f' {
-            return (c -% 'a') +% 10
-        }
-        if c >= 'A' && c <= 'F' {
-            return (c -% 'A') +% 10
-        }
-        255
+        AsciiNum.hexNibble(c)
     }
 
     /// Parses one decimal or hexadecimal digit byte (`255` when invalid).

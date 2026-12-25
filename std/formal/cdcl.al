@@ -12,7 +12,9 @@ proven mod al.std.formal.cdcl
 use al.std.formal.cdcl_analyze
 use al.std.formal.cdcl_bcp
 use al.std.formal.cdcl_heap
+use al.std.formal.model_eval
 use al.std.formal.rup
+use al.std.formal.verdict
 
 /// SOTA 2-Watched-Literal CDCL SAT engine (`solve`, `solveWithRup`, `luby`).
 pub struct CdclEngine: Sendable {
@@ -228,6 +230,19 @@ pub struct CdclEngine: Sendable {
         need < 4096 ? 4096 : (need > 4_194_304 ? 4_194_304 : need)
     }
 
+    private static fun finalizeSatModel(
+        _ cnf: Span<u32>,
+        cnfLen: usize,
+        numVars: usize,
+        _ vBytes: Span<u8>,
+        outValues: inout Span<u8>
+    ) -> u32 {
+        for v in 1..(numVars +% 1) {
+            outValues[v] = vBytes[v << 1]
+        }
+        ModelEvalKernel.verifyCnfModel(cnf, cnfLen: cnfLen, numVars: numVars, outValues).isProven ? 1 : 2
+    }
+
     /// Solves `cnf[0..cnfLen)` via 2WL CDCL with VSIDS, LBD `reduceDB`, phase saving, and Luby restarts,
     /// recording every learned clause into `outRup[0..outRupLen[0])` for independent RUP UNSAT verification.
     pub static fun solveWithRup(
@@ -274,15 +289,39 @@ pub struct CdclEngine: Sendable {
             return loaded
         }
         let res: u32 = CdclEngine.runSearchLoop(origClauses: st[3] as usize, maxConflicts: maxConflicts, &cLits, &cMeta, &wHead, &wArena, &vBytes, &vData, &learnt, &lbdMark, &outRup, &st)
-        if res == 1 {
-            for v in 1..(numVars +% 1) {
-                outValues[v] = vBytes[v << 1]
-            }
-        }
         if outRupLen.count > 0 {
             outRupLen[0] = st[13] as usize
         }
+        if res == 1 {
+            return CdclEngine.finalizeSatModel(cnf, cnfLen: cnfLen, numVars: numVars, vBytes, &outValues)
+        }
         res
+    }
+
+    /// Sealed 3-state certified SAT/UNSAT wrapper (`ProofVerdict.proven` iff UNSAT is independently
+    /// RUP-verified by [[RupChecker]]; `ProofVerdict.refuted` iff SAT model passes [[ModelEvalKernel]]).
+    pub static fun solveCertified(
+        _ cnf: Span<u32>,
+        cnfLen: usize,
+        numVars: usize,
+        maxConflicts: u32,
+        outValues: inout Span<u8>,
+        outRup: inout Span<u32>,
+        outRupLen: inout Span<usize>
+    ) -> ProofVerdict {
+        let rc: u32 = CdclEngine.solveWithRup(
+            cnf, cnfLen: cnfLen, numVars: numVars, maxConflicts: maxConflicts, &outValues, &outRup, &outRupLen
+        )
+        if rc == 1 {
+            return ProofVerdict.refuted()
+        }
+        if rc == 0 {
+            let rupLen: usize = outRupLen.count > 0 ? outRupLen[0] : 0
+            return RupChecker.verifyUnsat(cnf, cnfLen: cnfLen, outRup, rupLen: rupLen, numVars: numVars)
+                ? ProofVerdict.proven()
+                : ProofVerdict.unknown(.selfCheckFailed)
+        }
+        ProofVerdict.unknown(.budgetExhausted)
     }
 
     /// Solves packed 0-terminated CNF `cnf[0..cnfLen)` over `numVars` (`1..numVars`) without proof recording.

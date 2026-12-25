@@ -15,6 +15,7 @@
 /// ```
 proven mod al.std.ml.kv_quant
 
+use al.std.core.endian
 use al.std.math.float_math
 use al.std.ml.dequant
 use al.std.ml.low_prec_fp
@@ -24,18 +25,17 @@ pub struct KiviKvCodec: Sendable {
     private static fun readU16LE(_ src: Span<u8>, at off: usize) -> u16
     spec {
         effects no_alloc, no_recursion
-        requires off +% 2 <= src.count
+        requires off <= 1_000_000_000 && off + 2 <= src.count && src.count <= 1_000_000_000
     } {
-        (src[off] as u16) | ((src[off +% 1] as u16) << 8)
+        Endian.loadLE16(src, at: off)
     }
 
     private static fun writeU16LE(_ v: u16, dst: inout Span<u8>, at off: usize)
     spec {
         effects no_alloc, no_recursion
-        requires off +% 2 <= dst.count
+        requires off <= 1_000_000_000 && off + 2 <= dst.count && dst.count <= 1_000_000_000
     } {
-        dst[off] = (v & 0xFF) as u8
-        dst[off +% 1] = ((v >> 8) & 0xFF) as u8
+        let _end: usize = Endian.storeLE16(&dst, at: off, v)
     }
 
     /// Encodes a finite `f32` to IEEE-754 `f16` bits (`u16`) via hardware 1-cycle `Math.f32ToF16Bits` (`FCVT h, s`),

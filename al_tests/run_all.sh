@@ -379,6 +379,7 @@ SUITES=(
     std/core/range.al
     std/core/shared.al
     std/core/batch_lookup.al
+    std/core/byte_writer.al
     std/core/bytes.al
     std/core/endian.al
     std/core/eytzinger.al
@@ -645,6 +646,7 @@ SUITES=(
     std/formal/lrat_stream_io.al
     std/formal/lrat_stream_rat.al
     std/formal/lrat_stream.al
+    std/formal/model_eval.al
     std/formal/diff_graph.al
     std/formal/octagon.al
     std/formal/octagon_witness.al

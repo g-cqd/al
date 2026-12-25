@@ -13,6 +13,7 @@ proven mod al.std.formal.simplex_lra
 
 use al.std.formal.checked_math
 use al.std.formal.euf
+use al.std.formal.model_eval
 use al.std.formal.verdict
 
 /// Dutertre–de Moura Exact Rational Simplex decision procedure for `QF_LRA`.
@@ -241,38 +242,6 @@ pub struct SimplexLra: Sendable {
         true
     }
 
-    private static fun verifyModel(
-        nVars: usize,
-        nRows: usize,
-        _ matA: Span<i64>,
-        _ rhsB: Span<i64>,
-        _ loVal: Span<i64>,
-        _ hiVal: Span<i64>,
-        _ valN: Span<i64>,
-        _ valD: Span<i64>
-    ) -> bool {
-        for j in 0..nVars {
-            let xj: Rational = SimplexLra.readRat(valN, valD, idx: j)
-            if !xj.isValid || Rational.cmp(xj, Rational.fromInt(loVal[j])) < 0 || Rational.cmp(xj, Rational.fromInt(hiVal[j])) > 0 {
-                return false
-            }
-        }
-        for r in 0..nRows {
-            var acc = Rational.fromInt(0)
-            for j in 0..nVars {
-                let term: Rational = Rational.mulChecked(Rational.fromInt(matA[r *% nVars +% j]), SimplexLra.readRat(valN, valD, idx: j))
-                acc = Rational.addChecked(acc, term)
-                if !term.isValid || !acc.isValid {
-                    return false
-                }
-            }
-            if Rational.cmp(acc, Rational.fromInt(rhsB[r])) > 0 {
-                return false
-            }
-        }
-        true
-    }
-
     private static fun copySolution(
         nVars: usize,
         _ valN: Span<i64>,
@@ -351,7 +320,10 @@ pub struct SimplexLra: Sendable {
                 nVars: nVars, nRows: nRows, basicVar, valN, valD, loN, hiN, &dirOut
             )
             if badRow == 0xFFFF_FFFF {
-                if !SimplexLra.verifyModel(nVars: nVars, nRows: nRows, matA, rhsB, loVal, hiVal, valN, valD) {
+                let mv: ProofVerdict = ModelEvalKernel.verifyRationalLraModel(
+                    nVars: nVars, nRows: nRows, matA, rhsB, loVal, hiVal, valN, valD
+                )
+                if !mv.isProven {
                     return ProofVerdict.unknown(.selfCheckFailed)
                 }
                 SimplexLra.copySolution(nVars: nVars, valN, valD, &outNum, &outDen)

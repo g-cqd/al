@@ -6,6 +6,7 @@
 /// ```
 proven mod al.std.crypto.argon2
 
+use al.std.core.endian
 use al.std.crypto.blake2b
 use al.std.crypto.constant_time
 
@@ -252,12 +253,10 @@ pub struct Argon2: Sendable {
         rem
     }
 
-    private static fun writeLE32(buf: inout Span<u8>, at off: usize, _ v: u32) {
-        buf[off] = (v & 0xFF) as u8
-        buf[off + 1] = ((v >> 8) & 0xFF) as u8
-        buf[off + 2] = ((v >> 16) & 0xFF) as u8
-        buf[off + 3] = ((v >> 24) & 0xFF) as u8
-    }
+    private static fun writeLE32(buf: inout Span<u8>, at off: usize, _ v: u32) spec {
+        effects constant_time, no_alloc, no_recursion
+        requires off <= 1_000_000_000 && off + 4 <= buf.count && buf.count <= 1_000_000_000
+    } { let _end: usize = Endian.storeLE32(&buf, at: off, v) }
 
     private static fun variableHash(_ input: Span<u8>, inLength: usize, out: inout Span<u8>, targetLength: usize) {
         var prefixed = Span<u8>(heap: inLength + 4)

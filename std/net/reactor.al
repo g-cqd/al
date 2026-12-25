@@ -5,6 +5,7 @@
 /// ```
 proven mod al.std.net.reactor
 
+use al.std.core.endian
 use al.std.core.ops
 use al.std.net.posix
 
@@ -52,23 +53,17 @@ pub struct Reactor: Sendable {
     private static fun writeU64(buffer: inout Span<u8>, at offset: usize, _ value: u64)
     spec {
         effects no_alloc, no_recursion
-        requires offset <= 1_000_000 && offset + 8 <= buffer.count
+        requires offset <= 1_000_000 && offset + 8 <= buffer.count && buffer.count <= 1_000_000_000
     } {
-        for index in 0..8 {
-            buffer[offset + index] = ((value >> ((index as u64) * 8)) & 0xFF) as u8
-        }
+        let _end: usize = Endian.storeLE64(&buffer, at: offset, value)
     }
 
     private static fun readU64(_ buffer: Span<u8>, at offset: usize) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires offset <= 1_000_000 && offset + 8 <= buffer.count
+        requires offset <= 1_000_000 && offset + 8 <= buffer.count && buffer.count <= 1_000_000_000
     } {
-        var accumulator: u64 = 0
-        for index in 0..8 {
-            accumulator = accumulator | ((buffer[offset + index] as u64) << ((index as u64) * 8))
-        }
-        accumulator
+        Endian.loadLE64(buffer, at: offset)
     }
 
     /// Encodes one 32-byte Darwin `struct kevent` entry into `buffer[offset..offset+32)`.

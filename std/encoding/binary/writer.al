@@ -14,6 +14,7 @@
 /// ```
 proven mod al.std.encoding.binary.writer
 
+use al.std.core.endian
 use al.std.encoding.binary.verified_view
 
 /// Zero-allocation builder for `VerifiedView` binary frames (`proven`, `no_alloc`, `no_recursion`).
@@ -40,30 +41,25 @@ pub struct BinaryViewWriter: Sendable {
     private static fun writeLE16(out: inout Span<u8>, at: usize, _ v: u16)
     spec {
         effects no_alloc, no_recursion
-        requires at <= 67_108_864 && at + 2 <= out.count
+        requires at <= 67_108_864 && at + 2 <= out.count && out.count <= 1_000_000_000
     } {
-        out[at] = (v & 0xFF) as u8
-        out[at +% 1] = ((v >> 8) & 0xFF) as u8
+        let _end: usize = Endian.storeLE16(&out, at: at, v)
     }
 
     private static fun writeLE32(out: inout Span<u8>, at: usize, _ v: u32)
     spec {
         effects no_alloc, no_recursion
-        requires at <= 67_108_864 && at + 4 <= out.count
+        requires at <= 67_108_864 && at + 4 <= out.count && out.count <= 1_000_000_000
     } {
-        out[at] = (v & 0xFF) as u8
-        out[at +% 1] = ((v >> 8) & 0xFF) as u8
-        out[at +% 2] = ((v >> 16) & 0xFF) as u8
-        out[at +% 3] = ((v >> 24) & 0xFF) as u8
+        let _end: usize = Endian.storeLE32(&out, at: at, v)
     }
 
     private static fun writeLE64(out: inout Span<u8>, at: usize, _ v: u64)
     spec {
         effects no_alloc, no_recursion
-        requires at <= 67_108_864 && at + 8 <= out.count
+        requires at <= 67_108_864 && at + 8 <= out.count && out.count <= 1_000_000_000
     } {
-        BinaryViewWriter.writeLE32(&out, at: at, (v & 0xFFFF_FFFF) as u32)
-        BinaryViewWriter.writeLE32(&out, at: at +% 4, ((v >> 32) & 0xFFFF_FFFF) as u32)
+        let _end: usize = Endian.storeLE64(&out, at: at, v)
     }
 
     private mutating fun writeEntry(out: inout Span<u8>, tag: u16, kind: u8, off: usize, len: usize) -> bool

@@ -13,6 +13,7 @@
 /// ```
 proven mod al.std.crypto.curve25519_field
 
+use al.std.core.endian
 use al.std.crypto.constant_time
 use al.std.intrinsics.simd
 
@@ -27,28 +28,24 @@ pub struct Field25519: Sendable {
         0x7FFFF_FFFFFFFF
     }
 
-    /// Loads 8 little-endian bytes from `b[off ..< off + 8]`.
+    /// Loads 8 little-endian bytes from `b[off ..< off + 8]`, backed by [[Endian.loadLE64]].
     @inline(always)
     pub static fun loadLE64(_ b: Span<u8>, at off: usize) -> u64
     spec {
         effects constant_time, no_alloc, no_recursion
-        requires off <= 24 && off + 8 <= b.count
+        requires off <= 24 && off + 8 <= b.count && b.count <= 1_000_000_000
     } {
-        let lo: u64 = (b[off] as u64) | ((b[off + 1] as u64) << 8) | ((b[off + 2] as u64) << 16) | ((b[off + 3] as u64) << 24)
-        let hi: u64 = ((b[off + 4] as u64) << 32) | ((b[off + 5] as u64) << 40) | ((b[off + 6] as u64) << 48) | ((b[off + 7] as u64) << 56)
-        lo | hi
+        Endian.loadLE64(b, at: off)
     }
 
-    /// Stores `v` as 8 little-endian bytes at `out[off ..< off + 8]`.
+    /// Stores `v` as 8 little-endian bytes at `out[off ..< off + 8]`, backed by [[Endian.storeLE64]].
     @inline(always)
     pub static fun storeLE64(out: inout Span<u8>, at off: usize, _ v: u64)
     spec {
         effects constant_time, no_alloc, no_recursion
-        requires off <= 24 && off + 8 <= out.count
+        requires off <= 24 && off + 8 <= out.count && out.count <= 1_000_000_000
     } {
-        for i in 0..8 {
-            out[off + i] = ((v >> ((i *% 8) as u64)) & 0xFF) as u8
-        }
+        let _end: usize = Endian.storeLE64(&out, at: off, v)
     }
 
     /// Decodes 32 little-endian bytes (`u`-coordinate, clearing bit 255 per RFC 7748 §5) into 5 × 51-bit limbs.

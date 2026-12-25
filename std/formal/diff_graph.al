@@ -14,46 +14,34 @@
 /// ```
 proven mod al.std.formal.diff_graph
 
+use al.std.formal.checked_math
+use al.std.formal.model_eval
+use al.std.formal.verdict
+
 /// Verified difference-constraint solver and `O(|witness|)` zero-allocation witness checker.
 pub struct DiffGraph: Sendable {
-    /// Exact overflow-checked `i64` addition (`ok[0] = 1` iff exact, `0` on signed overflow/underflow).
+    /// Exact overflow-checked `i64` addition (`ok[0] = 1` iff exact, `0` on signed overflow/underflow),
+    /// backed by canonical [[CheckedI64.add]].
     pub static fun checkedAdd(_ a: i64, _ b: i64, ok: inout Span<u8>) -> i64
     spec {
         effects no_alloc, no_recursion
         requires ok.count >= 1
     } {
-        let hi: i64 = 9223372036854775807
-        let lo: i64 = -9223372036854775807 -% 1
-        if b > 0 && a > hi -% b {
-            ok[0] = 0
-            return hi
-        }
-        if b < 0 && a < lo -% b {
-            ok[0] = 0
-            return lo
-        }
-        ok[0] = 1
-        a +% b
+        let r: CheckedI64 = CheckedI64.add(a, b)
+        ok[0] = r.valid ? 1 : 0
+        r.valid ? r.value : (b > 0 ? CheckedI64.maxVal : CheckedI64.minVal)
     }
 
-    /// Exact overflow-checked `i64` subtraction `a - b` (`ok[0] = 1` iff exact, `0` on overflow).
+    /// Exact overflow-checked `i64` subtraction `a - b` (`ok[0] = 1` iff exact, `0` on overflow),
+    /// backed by canonical [[CheckedI64.sub]].
     pub static fun checkedSub(_ a: i64, _ b: i64, ok: inout Span<u8>) -> i64
     spec {
         effects no_alloc, no_recursion
         requires ok.count >= 1
     } {
-        let hi: i64 = 9223372036854775807
-        let lo: i64 = -9223372036854775807 -% 1
-        if b < 0 && a > hi +% b {
-            ok[0] = 0
-            return hi
-        }
-        if b > 0 && a < lo +% b {
-            ok[0] = 0
-            return lo
-        }
-        ok[0] = 1
-        a -% b
+        let r: CheckedI64 = CheckedI64.sub(a, b)
+        ok[0] = r.valid ? 1 : 0
+        r.valid ? r.value : (b < 0 ? CheckedI64.maxVal : CheckedI64.minVal)
     }
 
     /// Validates graph dimensions and edge endpoints (`numNodes in 1..256`, every endpoint `< numNodes`).
@@ -76,7 +64,8 @@ pub struct DiffGraph: Sendable {
         true
     }
 
-    /// Independently checks that `model[0..numNodes)` satisfies every difference constraint `x_dst - x_src <= wt`.
+    /// Independently checks that `model[0..numNodes)` satisfies every difference constraint `x_dst - x_src <= wt`,
+    /// backed by canonical [[ModelEvalKernel.verifyDiffModel]].
     pub static fun checkSatModel(
         numNodes: usize,
         edgeCount: usize,
@@ -86,21 +75,7 @@ pub struct DiffGraph: Sendable {
         _ model: Span<i64>
     ) -> bool
     spec { effects no_alloc, no_recursion } {
-        if !DiffGraph.validateGraph(numNodes: numNodes, edgeCount: edgeCount, src, dst, wt) || model.count < numNodes {
-            return false
-        }
-        var ok = Span<u8>(stack: 1)
-        for e in 0..edgeCount {
-            let rhs: i64 = DiffGraph.checkedAdd(model[src[e] as usize], wt[e], &ok)
-            if ok[0] != 0 {
-                if model[dst[e] as usize] > rhs {
-                    return false
-                }
-            } else if wt[e] < 0 {
-                return false
-            }
-        }
-        true
+        ModelEvalKernel.verifyDiffModel(numNodes: numNodes, edgeCount: edgeCount, src, dst, wt, model).isProven
     }
 
     /// Replays a contiguous edge chain from `startNode`, accumulating checked weight sum into `outSum[0]`.

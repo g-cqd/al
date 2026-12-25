@@ -10,6 +10,7 @@
 /// ```
 proven mod al.std.tools.pkg_sbom
 
+use al.std.core.byte_writer
 use al.std.tools.pkg
 
 /// One resolved package entry for CycloneDX 1.5 SBOM and `al.lock` emission.
@@ -28,56 +29,40 @@ pub struct ResolvedPackage: Sendable {
 
 /// Zero-allocation CycloneDX 1.5 JSON SBOM and deterministic `al.lock` emitter (`proven`).
 pub struct PackageSBOM: Sendable {
-    /// Appends one byte to `out`, setting `st[1] = 1` on capacity overflow.
+    /// Appends one byte to `out`, setting `st[1] = 1` on capacity overflow, backed by [[CheckedByteWriter]].
     private static fun putB(out: inout Span<u8>, st: inout Span<usize>, _ b: u8)
     spec {
         effects no_alloc, no_recursion
         requires st.count >= 2
     } {
-        if st[1] != 0 || st[0] >= out.count {
-            st[1] = 1
-            return
-        }
-        let p: usize = st[0]
-        out[p] = b
-        st[0] = p +% 1
+        var w = CheckedByteWriter.at(st[0], poisoned: st[1] != 0)
+        let _ok: bool = w.putByte(&out, b)
+        st[0] = w.len
+        st[1] = w.poisoned ? 1 : 0
     }
 
-    /// Appends raw slice `src[start..start+len)` into `out`.
+    /// Appends raw slice `src[start..start+len)` into `out`, backed by [[CheckedByteWriter]].
     private static fun putSlice(out: inout Span<u8>, st: inout Span<usize>, _ src: Span<u8>, start: usize, len: usize)
     spec {
         effects no_alloc, no_recursion
         requires st.count >= 2 && start +% len <= src.count && len <= 65_536
     } {
-        for i in 0..len {
-            PackageSBOM.putB(&out, &st, src[start +% i])
-        }
+        var w = CheckedByteWriter.at(st[0], poisoned: st[1] != 0)
+        let _ok: bool = w.putRange(&out, src, start: start, count: len)
+        st[0] = w.len
+        st[1] = w.poisoned ? 1 : 0
     }
 
-    /// Appends decimal `u32` into `out`.
+    /// Appends decimal `u32` into `out`, backed by [[CheckedByteWriter]].
     private static fun putU32(out: inout Span<u8>, st: inout Span<usize>, _ val: u32)
     spec {
         effects no_alloc, no_recursion
         requires st.count >= 2
     } {
-        if val == 0 {
-            PackageSBOM.putB(&out, &st, '0')
-            return
-        }
-        var digits = Span<u8>(stack: 12)
-        var n: usize = 0
-        var v: u32 = val
-        for _ in 0..10 invariant n <= 10 {
-            if v == 0 {
-                break
-            }
-            digits[n] = ('0' as u8) +% ((v % 10) as u8)
-            n +%= 1
-            v = v / 10
-        }
-        for i in 0..n {
-            PackageSBOM.putB(&out, &st, digits[n -% 1 -% i])
-        }
+        var w = CheckedByteWriter.at(st[0], poisoned: st[1] != 0)
+        let _ok: bool = w.putU64(&out, val as u64)
+        st[0] = w.len
+        st[1] = w.poisoned ? 1 : 0
     }
 
     /// Appends `MAJOR.MINOR.PATCH` into `out`.

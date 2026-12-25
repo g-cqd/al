@@ -13,8 +13,11 @@
 /// ```
 proven mod al.std.text.markup.xml_writer
 
+use al.std.core.byte_writer
+
 /// Cursor state (`pos`, `overflow`) passed by `inout Span<usize>` (`[0] = pos`, `[1] = overflow`).
-/// Zero-allocation XML 1.0 writer emitting UTF-8 bytes into caller-owned `Span<u8>`.
+/// Zero-allocation XML 1.0 writer emitting UTF-8 bytes into caller-owned `Span<u8>`,
+/// backed by canonical [[CheckedByteWriter]].
 pub struct XMLWriter: Sendable {
     /// Writes a single byte into `out`, marking `state[1] = 1` on capacity overflow.
     private static fun putByte(out: inout Span<u8>, state: inout Span<usize>, _ b: u8)
@@ -22,13 +25,10 @@ pub struct XMLWriter: Sendable {
         effects no_alloc, no_recursion
         requires state.count >= 2
     } {
-        if state[1] != 0 || state[0] >= out.count {
-            state[1] = 1
-            return
-        }
-        let p: usize = state[0]
-        out[p] = b
-        state[0] = p +% 1
+        var w = CheckedByteWriter.at(state[0], poisoned: state[1] != 0)
+        let _ok: bool = w.putByte(&out, b)
+        state[0] = w.len
+        state[1] = w.poisoned ? 1 : 0
     }
 
     /// Writes raw bytes `src[0..length)` into `out` without escaping.
@@ -37,9 +37,10 @@ pub struct XMLWriter: Sendable {
         effects no_alloc, no_recursion
         requires state.count >= 2 && length <= src.count && length <= 1_000_000
     } {
-        for i in 0..length {
-            XMLWriter.putByte(&out, &state, src[i])
-        }
+        var w = CheckedByteWriter.at(state[0], poisoned: state[1] != 0)
+        let _ok: bool = w.putRange(&out, src, start: 0, count: length)
+        state[0] = w.len
+        state[1] = w.poisoned ? 1 : 0
     }
 
     /// Writes the standard UTF-8 XML 1.0 declaration `<?xml version="1.0" encoding="UTF-8"?>`.

@@ -10,6 +10,7 @@
 /// ```
 mod al.std.ml.gguf_loader
 
+use al.std.core.endian
 use al.std.io.mmap
 use al.std.ml.gguf_safetensors
 use al.std.ml.quant_types
@@ -52,17 +53,20 @@ pub struct GgufTensorEntry: Sendable {
 
 /// `al` GGUF v2/v3 binary cursor & tensor lookup reader over `MappedWeightFile`.
 pub struct GgufLoader: Sendable {
-    private static fun readU32(_ buf: Span<u8>, at off: usize) -> u32 {
-        (buf[off] as u32)
-        | ((buf[off +% 1] as u32) << 8)
-        | ((buf[off +% 2] as u32) << 16)
-        | ((buf[off +% 3] as u32) << 24)
+    private static fun readU32(_ buf: Span<u8>, at off: usize) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires off <= 1_000_000_000 && off + 4 <= buf.count && buf.count <= 1_000_000_000
+    } {
+        Endian.loadLE32(buf, at: off)
     }
 
-    private static fun readU64(_ buf: Span<u8>, at off: usize) -> u64 {
-        let lo = GgufLoader.readU32(buf, at: off) as u64
-        let hi = GgufLoader.readU32(buf, at: off +% 4) as u64
-        lo | (hi << 32)
+    private static fun readU64(_ buf: Span<u8>, at off: usize) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        requires off <= 1_000_000_000 && off + 8 <= buf.count && buf.count <= 1_000_000_000
+    } {
+        Endian.loadLE64(buf, at: off)
     }
 
     private static fun bytesEqual(_ buf: Span<u8>, off: usize, len: usize, _ lit: Span<u8>) -> bool {

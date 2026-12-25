@@ -14,46 +14,22 @@
 /// ```
 proven mod al.std.tools.lsp
 
+use al.std.core.byte_writer
+
 /// `al` LSP JSON-RPC 2.0 wire framing & Spec-Boundary Early-Cutoff query engine.
 pub struct LspEngine: Sendable {
     private static fun pushSlice(_ s: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) -> bool {
-        let p: usize = pos[0]
-        if p +% s.count > out.count {
-            return false
-        }
-        for i in 0..s.count {
-            out[p +% i] = s[i]
-        }
-        pos[0] = p +% s.count
-        true
+        var w = CheckedByteWriter.at(pos[0], poisoned: false)
+        let ok: bool = w.putSlice(&out, s)
+        pos[0] = w.len
+        ok
     }
 
     private static fun pushDecimal(_ n0: usize, out: inout Span<u8>, pos: inout Span<usize>) -> bool {
-        var digits = Span<u8>(stack: 24)
-        var dLen: usize = 0
-        var n: usize = n0
-        if n == 0 {
-            digits[0] = 48
-            dLen = 1
-        } else {
-            for _step in 0..20 {
-                if n == 0 {
-                    break
-                }
-                digits[dLen] = (48 +% (n % 10)) as u8
-                dLen = dLen +% 1
-                n = n / 10
-            }
-        }
-        let p: usize = pos[0]
-        if p +% dLen > out.count {
-            return false
-        }
-        for i in 0..dLen {
-            out[p +% i] = digits[dLen -% 1 -% i]
-        }
-        pos[0] = p +% dLen
-        true
+        var w = CheckedByteWriter.at(pos[0], poisoned: false)
+        let ok: bool = w.putU64(&out, n0 as u64)
+        pos[0] = w.len
+        ok
     }
 
     /// Frames a JSON-RPC 2.0 `payload` with `Content-Length: <len>\r\n\r\n<payload>` into `out[0..outLen[0])`.

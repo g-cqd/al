@@ -15,6 +15,7 @@
 /// ```
 proven mod al.std.ml.dequant
 
+use al.std.core.endian
 use al.std.ml.low_prec_fp
 use al.std.ml.sdot_kernels
 
@@ -105,13 +106,13 @@ spec {
 
 /// Pure byte-offset block dequantizers and fused quantized dot products matching GGML & Basalt byte-for-byte.
 pub struct BlockDequant: Sendable {
-    /// Reads a little-endian `u16` from `src[off..off+2)` without alignment assumptions.
+    /// Reads a little-endian `u16` from `src[off..off+2)` without alignment assumptions, backed by [[Endian.loadLE16]].
     private static fun readU16LE(_ src: Span<u8>, at off: usize) -> u16
     spec {
         effects no_alloc, no_recursion
-        requires off +% 2 <= src.count
+        requires off <= 1_000_000_000 && off + 2 <= src.count && src.count <= 1_000_000_000
     } {
-        ((src[off] as u16) | ((src[off +% 1] as u16) << 8))
+        Endian.loadLE16(src, at: off)
     }
 
     /// Converts an unsigned byte encoding a two's-complement `i8` (`0..255`) into signed `i32` (`-128..127`).

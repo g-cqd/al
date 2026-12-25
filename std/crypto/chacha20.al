@@ -6,6 +6,7 @@
 /// ```
 proven mod al.std.crypto.chacha20
 
+use al.std.core.endian
 use al.std.crypto.constant_time
 use al.std.intrinsics.simd
 
@@ -56,35 +57,28 @@ pub struct ChaCha20: Sendable {
         (x << n) | (x >> (32 - n))
     }
 
-    /// Little-endian `u32` load from `buf[off..off+4)`.
+    /// Little-endian `u32` load from `buf[off..off+4)`, backed by [[Endian.loadLE32]].
     ///
     /// @req(RFC-8439)
     @inline(always)
     pub static fun loadLE32(_ buf: Span<u8>, at off: usize) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
-        requires off <= 1_000_000_000 && off + 4 <= buf.count
+        requires off <= 1_000_000_000 && off + 4 <= buf.count && buf.count <= 1_000_000_000
     } {
-        let b0 = buf[off] as u32
-        let b1: u32 = (buf[off + 1] as u32) << 8
-        let b2: u32 = (buf[off + 2] as u32) << 16
-        let b3: u32 = (buf[off + 3] as u32) << 24
-        b0 | b1 | b2 | b3
+        Endian.loadLE32(buf, at: off)
     }
 
-    /// Little-endian `u32` store into `out[off..off+4)`.
+    /// Little-endian `u32` store into `out[off..off+4)`, backed by [[Endian.storeLE32]].
     ///
     /// @req(RFC-8439)
     @inline(always)
     pub static fun storeLE32(out: inout Span<u8>, at off: usize, _ v: u32)
     spec {
         effects constant_time, no_alloc, no_recursion
-        requires off <= 1_000_000_000 && off + 4 <= out.count
+        requires off <= 1_000_000_000 && off + 4 <= out.count && out.count <= 1_000_000_000
     } {
-        out[off] = (v & 0xFF) as u8
-        out[off + 1] = ((v >> 8) & 0xFF) as u8
-        out[off + 2] = ((v >> 16) & 0xFF) as u8
-        out[off + 3] = ((v >> 24) & 0xFF) as u8
+        let _end: usize = Endian.storeLE32(&out, at: off, v)
     }
 
     @inline(always)

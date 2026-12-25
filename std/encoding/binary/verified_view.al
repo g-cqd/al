@@ -29,6 +29,8 @@
 ///   is **`O(1)`**, zero-copy directly on `Span<u8>` (or `mmap` buffer), with zero deserialization allocation.
 proven mod al.std.encoding.binary.verified_view
 
+use al.std.core.endian
+
 /// Field wire type tags for `VerifiedView`.
 pub struct BinaryFieldKind: Sendable {
     pub static let u64Val: u8 = 1
@@ -89,36 +91,31 @@ pub struct VerifiedView: Equatable, Sendable {
         VerifiedView(status: .valid, fieldCount: fieldCount, totalBytes: totalBytes, payloadStart: payloadStart)
     }
 
-    /// Reads little-endian `u16` from `buf[at..at+2)`.
+    /// Reads little-endian `u16` from `buf[at..at+2)`, backed by [[Endian.loadLE16]].
     pub static fun readLE16(_ buf: Span<u8>, at: usize) -> u16
     spec {
         effects no_alloc, no_recursion
-        requires at <= 67_108_864 && at + 2 <= buf.count
+        requires at <= 67_108_864 && at + 2 <= buf.count && buf.count <= 1_000_000_000
     } {
-        (buf[at] as u16) | ((buf[at + 1] as u16) << 8)
+        Endian.loadLE16(buf, at: at)
     }
 
-    /// Reads little-endian `u32` from `buf[at..at+4)`.
+    /// Reads little-endian `u32` from `buf[at..at+4)`, backed by [[Endian.loadLE32]].
     pub static fun readLE32(_ buf: Span<u8>, at: usize) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires at <= 67_108_864 && at + 4 <= buf.count
+        requires at <= 67_108_864 && at + 4 <= buf.count && buf.count <= 1_000_000_000
     } {
-        (buf[at] as u32)
-            | ((buf[at + 1] as u32) << 8)
-            | ((buf[at + 2] as u32) << 16)
-            | ((buf[at + 3] as u32) << 24)
+        Endian.loadLE32(buf, at: at)
     }
 
-    /// Reads little-endian `u64` from `buf[at..at+8)`.
+    /// Reads little-endian `u64` from `buf[at..at+8)`, backed by [[Endian.loadLE64]].
     pub static fun readLE64(_ buf: Span<u8>, at: usize) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires at <= 67_108_864 && at + 8 <= buf.count
+        requires at <= 67_108_864 && at + 8 <= buf.count && buf.count <= 1_000_000_000
     } {
-        let lo = VerifiedView.readLE32(buf, at: at) as u64
-        let hi = VerifiedView.readLE32(buf, at: at + 4) as u64
-        lo | (hi << 32)
+        Endian.loadLE64(buf, at: at)
     }
 
     /// Computes deterministic 32-bit FNV-1a integrity checksum over header `[0..12)` + body `[16..totalBytes)`.

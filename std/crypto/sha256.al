@@ -7,6 +7,7 @@
 /// ```
 proven mod al.std.crypto.sha256
 
+use al.std.core.endian
 use al.std.crypto.constant_time
 
 /// FIPS 180-4 SHA-256 cryptographic hash in `al` (`effects no_alloc, no_recursion`,
@@ -64,33 +65,26 @@ pub struct SHA256: CryptographicDigest, Sendable {
         (x & y) ^ (x & z) ^ (y & z)
     }
 
-    /// Big-endian `u32` load from `buf[off..off+4)`.
+    /// Big-endian `u32` load from `buf[off..off+4)`, backed by [[Endian.loadBE32]].
     ///
     /// @req(FIPS-180-4)
     pub static fun loadBE32(_ buf: Span<u8>, at off: usize) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
-        requires off <= 1_000_000_000 && off + 4 <= buf.count
+        requires off <= 1_000_000_000 && off + 4 <= buf.count && buf.count <= 1_000_000_000
     } {
-        let b0: u32 = (buf[off] as u32) << 24
-        let b1: u32 = (buf[off + 1] as u32) << 16
-        let b2: u32 = (buf[off + 2] as u32) << 8
-        let b3 = buf[off + 3] as u32
-        b0 | b1 | b2 | b3
+        Endian.loadBE32(buf, at: off)
     }
 
-    /// Big-endian `u32` store into `out[off..off+4)`.
+    /// Big-endian `u32` store into `out[off..off+4)`, backed by [[Endian.storeBE32]].
     ///
     /// @req(FIPS-180-4)
     pub static fun storeBE32(out: inout Span<u8>, at off: usize, _ v: u32)
     spec {
         effects constant_time, no_alloc, no_recursion
-        requires off <= 1_000_000_000 && off + 4 <= out.count
+        requires off <= 1_000_000_000 && off + 4 <= out.count && out.count <= 1_000_000_000
     } {
-        out[off] = ((v >> 24) & 0xFF) as u8
-        out[off + 1] = ((v >> 16) & 0xFF) as u8
-        out[off + 2] = ((v >> 8) & 0xFF) as u8
-        out[off + 3] = (v & 0xFF) as u8
+        let _end: usize = Endian.storeBE32(&out, at: off, v)
     }
 
     private static fun initializeConstantsLow(k: inout Span<u32>)

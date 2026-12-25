@@ -5,8 +5,10 @@
 /// (`AF_INET = 2` / `AF_INET6 = 30`) and automatic descriptor release via `Releasable`.
 proven mod al.std.net.utun
 
+use al.std.core.endian
 use al.std.core.ops
 use al.std.net.posix
+use al.std.text.ascii_num
 
 native fun ioctl(_ fileDescriptor: i32, _ request: u64, arg: inout Span<u8>) -> i32
 native fun getsockopt(_ fileDescriptor: i32, _ level: i32, _ option: i32, value: inout Span<u8>, length: inout Span<u32>) -> i32
@@ -74,7 +76,7 @@ pub linear struct UtunDevice: Releasable {
     pub static fun encodeSockaddrCtl(addr: inout Span<u8>, ctlId: u32, unit: u32)
     spec {
         effects no_alloc, no_recursion
-        requires addr.count >= 32
+        requires addr.count >= 32 && addr.count <= 1_000_000_000
     } {
         for i in 0..32 {
             addr[i] = 0
@@ -83,27 +85,17 @@ pub linear struct UtunDevice: Releasable {
         addr[1] = 32
         addr[2] = 2
         addr[3] = 0
-        addr[4] = (ctlId & 0xFF) as u8
-        addr[5] = ((ctlId >> 8) & 0xFF) as u8
-        addr[6] = ((ctlId >> 16) & 0xFF) as u8
-        addr[7] = ((ctlId >> 24) & 0xFF) as u8
-        addr[8] = (unit & 0xFF) as u8
-        addr[9] = ((unit >> 8) & 0xFF) as u8
-        addr[10] = ((unit >> 16) & 0xFF) as u8
-        addr[11] = ((unit >> 24) & 0xFF) as u8
+        let _c: usize = Endian.storeLE32(&addr, at: 4, ctlId)
+        let _u: usize = Endian.storeLE32(&addr, at: 8, unit)
     }
 
-    /// Parses the numeric suffix of `"utunN"` into `N + 1` (Darwin unit convention), returning `0` on mismatch.
+    /// Parses the numeric suffix of `"utunN"` into `N + 1` (Darwin unit convention), returning `0` on mismatch or overflow.
     pub static fun parseUnitFromName(_ name: Span<u8>, length: usize) -> u32
-    spec { effects no_alloc, no_recursion; requires length <= name.count } {
+    spec { effects no_alloc, no_recursion; requires length <= name.count && length <= 1_000_000 } {
         guard length >= 5 && name[0] == 'u' && name[1] == 't' && name[2] == 'u' && name[3] == 'n' else { return 0 }
-        var acc: u32 = 0
-        for i in 4..length {
-            let b: u8 = name[i]
-            guard b >= '0' && b <= '9' else { return 0 }
-            acc = acc *% 10 +% ((b -% '0') as u32)
-        }
-        acc +% 1
+        let parsed: ParsedU64 = AsciiNum.parseU64Checked(name, start: 4, end: length)
+        guard parsed.valid && parsed.value < 0xFFFF_FFFF else { return 0 }
+        (parsed.value as u32) +% 1
     }
 
     /// Opens a Darwin `utun` kernel tunnel (`unit == 0` picks the next free `utunN`).
@@ -118,10 +110,7 @@ pub linear struct UtunDevice: Releasable {
             POSIXNet.closeFileDescriptor(fd)
             throw .ctlInfoFailed
         }
-        let ctlId: u32 = (info[0] as u32)
-            | ((info[1] as u32) << 8)
-            | ((info[2] as u32) << 16)
-            | ((info[3] as u32) << 24)
+        let ctlId: u32 = Endian.loadLE32(info, at: 0)
         var sc = Span<u8>(stack: 32)
         UtunDevice.encodeSockaddrCtl(&sc, ctlId: ctlId, unit: unit)
         if POSIXNet.connectAddress(fd, sc, length: 32) != 0 {

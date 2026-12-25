@@ -9,7 +9,10 @@
 /// ```
 proven mod al.std.formal.smt_buf
 
-/// Zero-allocation byte-buffer emitter for SMT-LIB2 query synthesis (`st[0] = pos, st[1] = overflow`).
+use al.std.core.byte_writer
+
+/// Zero-allocation byte-buffer emitter for SMT-LIB2 query synthesis (`st[0] = pos, st[1] = overflow`),
+/// backed by canonical [[CheckedByteWriter]].
 pub struct SmtBuf: Sendable {
     /// Appends one byte into `out`.
     pub static fun putB(out: inout Span<u8>, st: inout Span<usize>, _ b: u8)
@@ -17,13 +20,10 @@ pub struct SmtBuf: Sendable {
         effects no_alloc, no_recursion
         requires st.count >= 2
     } {
-        if st[1] != 0 || st[0] >= out.count {
-            st[1] = 1
-            return
-        }
-        let p: usize = st[0]
-        out[p] = b
-        st[0] = p +% 1
+        var w = CheckedByteWriter.at(st[0], poisoned: st[1] != 0)
+        let _ok: bool = w.putByte(&out, b)
+        st[0] = w.len
+        st[1] = w.poisoned ? 1 : 0
     }
 
     /// Appends `src[start..start+len)` into `out`.
@@ -32,9 +32,10 @@ pub struct SmtBuf: Sendable {
         effects no_alloc, no_recursion
         requires st.count >= 2 && start +% len <= src.count && len <= 65_536
     } {
-        for i in 0..len {
-            SmtBuf.putB(&out, &st, src[start +% i])
-        }
+        var w = CheckedByteWriter.at(st[0], poisoned: st[1] != 0)
+        let _ok: bool = w.putRange(&out, src, start: start, count: len)
+        st[0] = w.len
+        st[1] = w.poisoned ? 1 : 0
     }
 
     /// Appends decimal unsigned integer `val` into `out`.
@@ -43,24 +44,10 @@ pub struct SmtBuf: Sendable {
         effects no_alloc, no_recursion
         requires st.count >= 2
     } {
-        if val == 0 {
-            SmtBuf.putB(&out, &st, '0')
-            return
-        }
-        var digs = Span<u8>(stack: 24)
-        var n: usize = 0
-        var v: u64 = val
-        for _ in 0..20 invariant n <= 20 {
-            if v == 0 {
-                break
-            }
-            digs[n] = ('0' as u8) +% ((v % 10) as u8)
-            n +%= 1
-            v = v / 10
-        }
-        for i in 0..n {
-            SmtBuf.putB(&out, &st, digs[n -% 1 -% i])
-        }
+        var w = CheckedByteWriter.at(st[0], poisoned: st[1] != 0)
+        let _ok: bool = w.putU64(&out, val)
+        st[0] = w.len
+        st[1] = w.poisoned ? 1 : 0
     }
 
     /// Emits `(_ bv<val> <bits>)` into `out`.
