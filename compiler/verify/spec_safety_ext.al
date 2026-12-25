@@ -240,29 +240,20 @@ pub struct SpecSafetyExt {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         blk: u32, subMap: inout Span<u32>, depth: u32
     ) -> u32 {
-        if blk == 0 || depth > 12 || AstArena.nodeKind(ast, blk) != AstKind.block() {
+        if blk == 0 || depth > 16 {
             return 0
         }
+        let k: u32 = AstArena.nodeKind(ast, blk)
         var errs: u32 = 0
-        let off = AstArena.nodeA(ast, blk) as usize
-        let cnt = AstArena.nodeB(ast, blk) as usize
-        for i in 0..cnt {
-            if off +% i >= extra.count {
-                break
-            }
-            let st: u32 = extra[off +% i]
-            let sk: u32 = AstArena.nodeKind(ast, st)
-            if sk == AstKind.variableStatement() || sk == AstKind.letStatement() {
-                SpecSafetyExt.recordSubspanOrigin(src, tokens, ast, extra, st: st, &subMap)
-            } else if sk == AstKind.expressionStatement() && AstArena.nodeKind(ast, AstArena.nodeA(ast, st)) == AstKind.call() {
-                errs +%= SpecSafetyExt.checkCallSubspanAlias(src, tokens, ast, extra, callN: AstArena.nodeA(ast, st), subMap)
-            } else if sk == AstKind.ifStatement() {
-                let pair = AstArena.nodeB(ast, st) as usize
-                if pair +% 1 < extra.count {
-                    errs +%= SpecSafetyExt.walkSubspanBlock(src, tokens, ast, extra, blk: extra[pair], &subMap, depth: depth +% 1)
-                    errs +%= SpecSafetyExt.walkSubspanBlock(src, tokens, ast, extra, blk: extra[pair +% 1], &subMap, depth: depth +% 1)
-                }
-            }
+        if k == AstKind.variableStatement() || k == AstKind.letStatement() {
+            SpecSafetyExt.recordSubspanOrigin(src, tokens, ast, extra, st: blk, &subMap)
+        } else if k == AstKind.call() {
+            errs +%= SpecSafetyExt.checkCallSubspanAlias(src, tokens, ast, extra, callN: blk, subMap)
+        }
+        var kids = Span<u32>(stack: 32)
+        let n: usize = AstExprWalk.directSubNodes(ast, extra, node: blk, &kids)
+        for i in 0..n {
+            errs +%= SpecSafetyExt.walkSubspanBlock(src, tokens, ast, extra, blk: kids[i], &subMap, depth: depth +% 1)
         }
         errs
     }

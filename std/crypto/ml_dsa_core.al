@@ -313,5 +313,26 @@ pub struct MLDSACore: Sendable {
             MLDSAPoly.packW1(w1Poly, aOff: 0, gamma2Is95232: g2Is95, &w1Packed, outOff: i * w1PolyBytes)
         }
     }
+}
 
+suite "al.std.crypto.ml_dsa_core — FIPS 204 Parameter Sets & Domain-Separated Mu Hashing" {
+    test "loadParams matches FIPS 204 ML-DSA-44/65/87 and computeMu separates context & message bits" {
+        var p = Span<usize>(stack: 8)
+        MLDSACore.loadParams(level: 44, &p)
+        expect(p[0] == 4 && p[1] == 4 && p[3] == 39 && p[7] == 32)
+        MLDSACore.loadParams(level: 65, &p)
+        expect(p[0] == 6 && p[1] == 5 && p[3] == 49 && p[7] == 48)
+        MLDSACore.loadParams(level: 87, &p)
+        expect(p[0] == 8 && p[1] == 7 && p[3] == 60 && p[7] == 64)
+
+        var tr = Span<u8>(stack: 64)
+        for i in 0..64 { tr[i] = i as u8 }
+        var mu1 = Span<u8>(stack: 64)
+        var mu2 = Span<u8>(stack: 64)
+        var mu3 = Span<u8>(stack: 64)
+        MLDSACore.computeMu(tr, b"hello", msgLen: 5, b"ctxA", ctxLen: 4, pure: true, &mu1)
+        MLDSACore.computeMu(tr, b"hello", msgLen: 5, b"ctxB", ctxLen: 4, pure: true, &mu2)
+        MLDSACore.computeMu(tr, b"hellO", msgLen: 5, b"ctxA", ctxLen: 4, pure: true, &mu3)
+        expect(!ConstantTime.equalBytes(mu1, mu2) && !ConstantTime.equalBytes(mu1, mu3))
+    }
 }

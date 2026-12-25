@@ -11,6 +11,7 @@ proven mod al.std.encoding.json.jsonpath_steps
 
 use al.std.core.tape
 use al.std.encoding.json.query
+use al.std.text.ascii_num
 
 /// Low-level selector step helpers shared by `JSONPath`.
 pub struct JSONPathSteps: Sendable {
@@ -161,23 +162,20 @@ pub struct JSONPathSteps: Sendable {
         ensures result >= pos && result <= end
     } {
         var p: usize = pos
-        var neg = false
-        if p < end && path[p] == '-' {
-            neg = true
+        let neg: bool = p < end && path[p] == '-'
+        if neg {
             p +%= 1
         }
         let dStart: usize = p
-        var mag: i64 = 0
         for p < end && path[p] >= '0' && path[p] <= '9' invariant p >= dStart && p <= end limit (end -% p) +% 1 {
-            if mag < 1_000_000_000 {
-                mag = mag *% 10 +% ((path[p] -% '0') as i64)
-            }
             p +%= 1
         }
         if p == dStart {
             return pos
         }
-        outVal[0] = neg ? (0 -% mag) : mag
+        let parsed: ParsedU64 = AsciiNum.parseU64Checked(path, start: dStart, end: p)
+        let clamped: i64 = (parsed.valid && parsed.value <= 1_000_000_000) ? (parsed.value as i64) : 1_000_000_000
+        outVal[0] = neg ? (0 -% clamped) : clamped
         p
     }
 
@@ -265,5 +263,22 @@ pub struct JSONPathSteps: Sendable {
             }
         }
         true
+    }
+}
+
+suite "al.std.encoding.json.jsonpath_steps — RFC 9535 Selector Primitives & Bounds" {
+    test "parseSigned handles negatives, clamping, and non-digits; pushMatch fails closed when full" {
+        var outVal = Span<i64>(stack: 1)
+        let s1: Span<u8> = b"-42x"
+        let s2: Span<u8> = b"999999999999"
+        let s3: Span<u8> = b"-abc"
+        expect(JSONPathSteps.parseSigned(s1, from: 0, end: 4, &outVal) == 3 && outVal[0] == -42)
+        expect(JSONPathSteps.parseSigned(s2, from: 0, end: 12, &outVal) == 12 && outVal[0] == 1_000_000_000)
+        expect(JSONPathSteps.parseSigned(s3, from: 0, end: 4, &outVal) == 0)
+
+        var dst = Span<u32>(stack: 2)
+        var cnt: Span<usize> = [0]
+        expect(JSONPathSteps.pushMatch(&dst, &cnt, 7) && JSONPathSteps.pushMatch(&dst, &cnt, 9))
+        expect(!JSONPathSteps.pushMatch(&dst, &cnt, 11) && cnt[0] == 2 && dst[0] == 7 && dst[1] == 9)
     }
 }

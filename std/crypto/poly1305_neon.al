@@ -223,3 +223,21 @@ pub struct Poly1305Neon: Sendable {
         ConstantTime.wipe(&acc)
     }
 }
+
+suite "al.std.crypto.poly1305_neon — 4-Way Parallel NEON Accumulator Sanity & Mutation Resistance" {
+    test "feedQuads updates 44-bit limbs deterministically and detects 1-bit message mutation" {
+        var r44: Span<u64> = [0x0123_4567_89AB, 0x0FED_CBA9_8765, 0x0011_2233_4455, 0, 0]
+        var msg = Span<u8>(stack: 128)
+        for i in 0..128 { msg[i] = (i as u8) +% 1 }
+        var h1: Span<u64> = [0, 0, 0]
+        var h2: Span<u64> = [0, 0, 0]
+        Poly1305Neon.feedQuads(&h1, r44, msg, quads: 2)
+        Poly1305Neon.feedQuads(&h2, r44, msg, quads: 2)
+        expect(h1[0] == h2[0] && h1[1] == h2[1] && h1[2] == h2[2] && (h1[0] | h1[1] | h1[2]) != 0)
+
+        msg[63] ^= 1
+        var h3: Span<u64> = [0, 0, 0]
+        Poly1305Neon.feedQuads(&h3, r44, msg, quads: 2)
+        expect(h3[0] != h1[0] || h3[1] != h1[1] || h3[2] != h1[2])
+    }
+}

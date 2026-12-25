@@ -2,14 +2,15 @@
 /// Multi-limb (`N = 4` or `6`) modular addition, subtraction, serialization, and binary EGCD for NIST P-256 / P-384 (zero heap).
 proven mod al.std.crypto.nist_ec_field
 
+use al.std.core.endian
+use al.std.crypto.constant_time
+
 /// Core multi-limb field helpers for NIST P-256 (`n = 4`) and P-384 (`n = 6`).
 pub struct NistField: Sendable {
     @inline(always)
     pub static fun ctSelectU64(_ cond: bool, _ ifTrue: u64, _ ifFalse: u64) -> u64
     spec { effects no_alloc, no_recursion } {
-        let bit: u64 = cond ? 1 : 0
-        let mask: u64 = 0 -% bit
-        (ifTrue & mask) | (ifFalse & (~mask))
+        ConstantTime.selectU64(cond, ifTrue, ifFalse)
     }
 
     @inline(always)
@@ -20,32 +21,25 @@ pub struct NistField: Sendable {
         acc == 0
     }
 
-    /// Loads `n * 8` big-endian bytes into `out[0..n)` (little-endian 64-bit limbs).
+    /// Loads `n * 8` big-endian bytes into `out[0..n)` (little-endian 64-bit limbs), backed by [[Endian.loadBE64]].
     pub static fun fromBEBytes(_ src: Span<u8>, at off: usize, n: usize, out: inout Span<u64>)
-    spec { effects no_alloc, no_recursion; requires (n == 4 || n == 6) && off <= 1_000_000 && off + n * 8 <= src.count && out.count >= n } {
+    spec {
+        effects no_alloc, no_recursion
+        requires (n == 4 || n == 6) && off <= 1_000_000 && off + n * 8 <= src.count && src.count <= 1_000_000_000 && out.count >= n
+    } {
         for i in 0..n {
-            let bOff: usize = off + (n - 1 - i) * 8
-            out[i] = ((src[bOff] as u64) << 56) | ((src[bOff + 1] as u64) << 48)
-                | ((src[bOff + 2] as u64) << 40) | ((src[bOff + 3] as u64) << 32)
-                | ((src[bOff + 4] as u64) << 24) | ((src[bOff + 5] as u64) << 16)
-                | ((src[bOff + 6] as u64) << 8) | (src[bOff + 7] as u64)
+            out[i] = Endian.loadBE64(src, at: off + (n - 1 - i) * 8)
         }
     }
 
-    /// Stores `a[0..n)` into `out[off..off + n*8)` in big-endian byte order.
+    /// Stores `a[0..n)` into `out[off..off + n*8)` in big-endian byte order, backed by [[Endian.storeBE64]].
     pub static fun toBEBytes(_ a: Span<u64>, n: usize, out: inout Span<u8>, at off: usize)
-    spec { effects no_alloc, no_recursion; requires (n == 4 || n == 6) && a.count >= n && off <= 1_000_000 && off + n * 8 <= out.count } {
+    spec {
+        effects no_alloc, no_recursion
+        requires (n == 4 || n == 6) && a.count >= n && off <= 1_000_000 && off + n * 8 <= out.count && out.count <= 1_000_000_000
+    } {
         for i in 0..n {
-            let v: u64 = a[n - 1 - i]
-            let bOff: usize = off + i * 8
-            out[bOff] = ((v >> 56) & 0xFF) as u8
-            out[bOff + 1] = ((v >> 48) & 0xFF) as u8
-            out[bOff + 2] = ((v >> 40) & 0xFF) as u8
-            out[bOff + 3] = ((v >> 32) & 0xFF) as u8
-            out[bOff + 4] = ((v >> 24) & 0xFF) as u8
-            out[bOff + 5] = ((v >> 16) & 0xFF) as u8
-            out[bOff + 6] = ((v >> 8) & 0xFF) as u8
-            out[bOff + 7] = (v & 0xFF) as u8
+            let _end: usize = Endian.storeBE64(&out, at: off + i * 8, a[n - 1 - i])
         }
     }
 
@@ -302,5 +296,28 @@ pub struct NistField: Sendable {
         for i in 1..n { if u[i] != 0 { uDone = false } }
         for i in 0..n { out[i] = uDone ? x1[i] : x2[i] }
     }
+}
 
+suite "al.std.crypto.nist_ec_field — Multi-Limb ModArith, BE Serialization & Constant-Time Select" {
+    test "fromBEBytes/toBEBytes round-trip, modAdd/modSub inverse law, and ctSelectU64" {
+        var raw = Span<u8>(stack: 32)
+        var back = Span<u8>(stack: 32)
+        for i in 0..32 { raw[i] = (i as u8) *% 7 +% 3 }
+        var limbs = Span<u64>(stack: 4)
+        NistField.fromBEBytes(raw, at: 0, n: 4, &limbs)
+        NistField.toBEBytes(limbs, n: 4, &back, at: 0)
+        expect(ConstantTime.equalBytes(raw, back))
+
+        // Mod P-256 prime p: (a + b) - b == a mod p
+        let p256: Span<u64> = [0xFFFF_FFFF_FFFF_FFFF, 0x0000_0000_FFFF_FFFF, 0x0000_0000_0000_0000, 0xFFFF_FFFF_0000_0001]
+        let a: Span<u64> = [0xDEAD_BEEF_1234_5678, 42, 7, 1]
+        let b: Span<u64> = [0xFFFF_FFFF_FFFF_FFFE, 0x0000_0000_FFFF_FFFE, 0, 0xFFFF_FFFF_0000_0000]
+        var sum = Span<u64>(stack: 4)
+        var diff = Span<u64>(stack: 4)
+        NistField.modAdd(a, b, p256, n: 4, &sum)
+        NistField.modSub(sum, b, p256, n: 4, &diff)
+        expect(diff[0] == a[0] && diff[1] == a[1] && diff[2] == a[2] && diff[3] == a[3])
+        expect(NistField.lessThan(a, p256, n: 4) && !NistField.lessThan(p256, a, n: 4))
+        expect(NistField.ctSelectU64(true, 99, 1) == 99 && NistField.ctSelectU64(false, 99, 1) == 1)
+    }
 }

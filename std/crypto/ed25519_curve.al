@@ -7,12 +7,11 @@ use al.std.crypto.curve25519_field
 
 /// Extended twisted Edwards curve & field helpers (`no_alloc`, `no_recursion`).
 pub struct Ed25519Curve: Sendable {
-    /// Branchless constant-time 64-bit select (caller holds outer `constant_time` DIT scope).
+    /// Branchless constant-time 64-bit select, backed by canonical [[ConstantTime.selectU64]].
     @inline(always)
     pub static fun ctSelectU64(_ cond: bool, _ ifTrue: u64, _ ifFalse: u64) -> u64
     spec { effects no_alloc, no_recursion } {
-        let mask: u64 = 0 -% (cond as u64)
-        (ifTrue & mask) | (ifFalse & (~mask))
+        ConstantTime.selectU64(cond, ifTrue, ifFalse)
     }
 
     @inline(always)
@@ -334,5 +333,28 @@ pub struct Ed25519Curve: Sendable {
             out[15 + i] = ot[i]
         }
     }
+}
 
+suite "al.std.crypto.ed25519_curve — Field Inversion & Twisted Edwards Group Laws" {
+    test "feInvert satisfies z * z^-1 == 1 mod p, and pointIdentity is additive neutral with 2*O == O" {
+        var z = Span<u64>(stack: 5)
+        var inv = Span<u64>(stack: 5)
+        var prod = Span<u64>(stack: 5)
+        var bytes = Span<u8>(stack: 32)
+        for i in 0..5 { z[i] = 0 }
+        z[0] = 37
+        Ed25519Curve.feInvert(z, &inv)
+        Field25519.mul(z, inv, &prod)
+        Field25519.encode(prod, &bytes)
+        expect(bytes[0] == 1 && bytes[1] == 0 && bytes[31] == 0)
+
+        var idPt = Span<u64>(stack: 20)
+        var dbl = Span<u64>(stack: 20)
+        Ed25519Curve.pointIdentity(&idPt)
+        Ed25519Curve.pointDouble(idPt, &dbl)
+        // Neutral element has X=0, Y=Z=1 -> doubled X must remain 0
+        var xBytes = Span<u8>(stack: 32)
+        Field25519.encode(dbl[0..5], &xBytes)
+        expect(xBytes[0] == 0 && xBytes[31] == 0 && Ed25519Curve.ctSelectU64(true, 11, 22) == 11 && Ed25519Curve.ctSelectU64(false, 11, 22) == 22)
+    }
 }

@@ -336,3 +336,31 @@ pub struct ChaCha20Neon: Sendable {
         ChaCha20.xorStreamSimd(key, counter: 1, nonce: nonce, input: input, len: n, &out)
     }
 }
+
+suite "al.std.crypto.chacha20_neon — Fused OTK + 4-Block SOA NEON vs Scalar Equivalence" {
+    test "otkAndXorStream matches ChaCha20 scalar OTK & ciphertext across 256 bytes and decrypts back" {
+        var key = Span<u8>(stack: 32)
+        var nonce = Span<u8>(stack: 12)
+        var pt = Span<u8>(stack: 256)
+        for i in 0..32 { key[i] = (i as u8) +% 1 }
+        for i in 0..12 { nonce[i] = (i as u8) *% 3 +% 5 }
+        for i in 0..256 { pt[i] = (i as u8) ^ 0x5A }
+
+        var ctNeon = Span<u8>(stack: 256)
+        var otkNeon = Span<u8>(stack: 32)
+        ChaCha20Neon.otkAndXorStream(key, nonce: nonce, pt, len: 256, &ctNeon, &otkNeon)
+
+        var fullRef = Span<u8>(stack: 64)
+        var ctRef = Span<u8>(stack: 256)
+        ChaCha20.blockSimd(key, counter: 0, nonce: nonce, &fullRef)
+        ChaCha20.xorStreamSimd(key, counter: 1, nonce: nonce, input: pt, len: 256, &ctRef)
+
+        expect(ConstantTime.equalBytes(otkNeon, fullRef[0..32]))
+        expect(ConstantTime.equalBytes(ctNeon, ctRef))
+        // Involution property: encrypting ciphertext again recovers plaintext!
+        var dec = Span<u8>(stack: 256)
+        var otk2 = Span<u8>(stack: 32)
+        ChaCha20Neon.otkAndXorStream(key, nonce: nonce, ctNeon, len: 256, &dec, &otk2)
+        expect(ConstantTime.equalBytes(dec, pt))
+    }
+}

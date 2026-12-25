@@ -401,19 +401,25 @@ SUITES=(
     std/crypto/blake2b.al
     std/crypto/blake2s.al
     std/crypto/chacha20.al
+    std/crypto/chacha20_neon.al
     std/crypto/constant_time.al
     std/crypto/csprng.al
     std/crypto/curve25519_field.al
     std/crypto/dmp_slot.al
     std/crypto/dnssec.al
+    std/crypto/ed25519_curve.al
+    std/crypto/ed25519_scalar.al
     std/crypto/hkdf.al
     std/crypto/hmac.al
     std/crypto/keccak.al
+    std/crypto/ml_dsa_core.al
     std/crypto/ml_kem.al
     std/crypto/ml_kem_ntt.al
     std/crypto/ml_kem_ntt16.al
+    std/crypto/nist_ec_field.al
     std/crypto/obfuscation.al
     std/crypto/poly1305.al
+    std/crypto/poly1305_neon.al
     std/crypto/replay.al
     std/crypto/sha256.al
     std/crypto/siphash.al
@@ -437,6 +443,7 @@ SUITES=(
     std/encoding/json/json_tests.al
     std/encoding/json/jsonpath.al
     std/encoding/json/jsonpath_filter.al
+    std/encoding/json/jsonpath_steps.al
     std/encoding/json/number.al
     std/encoding/json/patch.al
     std/encoding/json/query.al

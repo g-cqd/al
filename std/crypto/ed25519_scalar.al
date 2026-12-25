@@ -245,3 +245,35 @@ pub struct Ed25519Group: Sendable {
         ConstantTime.wipe(&prod64)
     }
 }
+
+suite "al.std.crypto.ed25519_scalar — Mod-L Scalar Arithmetic & Basepoint Mult" {
+    test "scalarMulAddModL computes (r + k*s) mod L exactly and [0]*B == identity" {
+        var r = Span<u8>(stack: 32)
+        var k = Span<u8>(stack: 32)
+        var s = Span<u8>(stack: 32)
+        var out = Span<u8>(stack: 32)
+        for i in 0..32 {
+            r[i] = 0
+            k[i] = 0
+            s[i] = 0
+        }
+        r[0] = 5
+        k[0] = 7
+        s[0] = 11
+        Ed25519Group.scalarMulAddModL(r, k, s, &out)
+        expect(out[0] == 82 && out[1] == 0 && out[31] == 0)
+
+        var zero = Span<u8>(stack: 32)
+        for i in 0..32 { zero[i] = 0 }
+        var pt = Span<u64>(stack: 20)
+        Ed25519Group.scalarMultBase(zero, &pt)
+        // Neutral element in extended coordinates has X == 0 and Y == Z (nonzero)
+        var xBytes = Span<u8>(stack: 32)
+        var yBytes = Span<u8>(stack: 32)
+        var zBytes = Span<u8>(stack: 32)
+        Field25519.encode(pt[0..5], &xBytes)
+        Field25519.encode(pt[5..10], &yBytes)
+        Field25519.encode(pt[10..15], &zBytes)
+        expect(xBytes[0] == 0 && xBytes[31] == 0 && ConstantTime.equalBytes(yBytes, zBytes))
+    }
+}

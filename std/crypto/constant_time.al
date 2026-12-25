@@ -55,6 +55,16 @@ pub struct ConstantTime: Sendable {
         (1 & ((diff -% 1) >> 8)) == 1
     }
 
+    /// Branchless constant-time 64-bit select: returns `ifTrue` when `cond`, else `ifFalse`.
+    /// Callers in secret-bearing paths hold the outer `effects constant_time` (`PSTATE.DIT`) scope.
+    @inline(always)
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
+    pub static fun selectU64(_ cond: bool, _ ifTrue: u64, _ ifFalse: u64) -> u64
+    spec { effects constant_time, no_alloc, no_recursion } {
+        let mask: u64 = 0 -% (cond as u64)
+        (ifTrue & mask) | (ifFalse & (~mask))
+    }
+
     /// Helper verifying hardware `PSTATE.DIT` is active inside any `effects constant_time` function.
     pub static fun checkDITActive() -> bool
     spec {

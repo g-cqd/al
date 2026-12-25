@@ -56,7 +56,8 @@ pub struct SpecSafety {
         loZero && hiZero
     }
 
-    /// Scans `expr` for any `/` or `%` whose divisor interval includes `0` (`lo <= 0 <= hi` or unbounded).
+    /// Scans `node` (expressions AND nested `if`/`switch`/`do-catch`/`for`/blocks) for any `/` or `%`
+    /// whose divisor interval includes `0` (`lo <= 0 <= hi` or unbounded).
     pub static fun checkDivByZeroExpr(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>,
         specNode: u32, node: u32, depth: u32
@@ -64,19 +65,20 @@ pub struct SpecSafety {
         if node == 0 || depth > 16 {
             return 0
         }
-        let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.binary() {
+        var errs: u32 = 0
+        if AstArena.nodeKind(ast, node) == AstKind.binary() {
             let op: u32 = AstArena.nodeAux(ast, node)
-            let lhs: u32 = AstArena.nodeA(ast, node)
-            let rhs: u32 = AstArena.nodeB(ast, node)
-            var errs: u32 = SpecSafety.checkDivByZeroExpr(src, tokens, ast, extra, env, specNode: specNode, node: lhs, depth: depth +% 1)
-            +% SpecSafety.checkDivByZeroExpr(src, tokens, ast, extra, env, specNode: specNode, node: rhs, depth: depth +% 1)
-            if (op == 55 || op == 56) && SpecSafety.isDivisorPossiblyZero(src, tokens, ast, extra, env, specNode: specNode, rhs: rhs) {
+            if (op == 55 || op == 56)
+                && SpecSafety.isDivisorPossiblyZero(src, tokens, ast, extra, env, specNode: specNode, rhs: AstArena.nodeB(ast, node)) {
                 errs +%= 1
             }
-            return errs
         }
-        k == AstKind.unary() ? SpecSafety.checkDivByZeroExpr(src, tokens, ast, extra, env, specNode: specNode, node: AstArena.nodeA(ast, node), depth: depth +% 1) : 0
+        var kids = Span<u32>(stack: 32)
+        let n: usize = AstExprWalk.directSubNodes(ast, extra, node: node, &kids)
+        for i in 0..n {
+            errs +%= SpecSafety.checkDivByZeroExpr(src, tokens, ast, extra, env, specNode: specNode, node: kids[i], depth: depth +% 1)
+        }
+        errs
     }
 
     private static fun isStackBufferCallee(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callee: u32) -> bool {
@@ -384,6 +386,8 @@ pub struct SpecSafety {
                     errs +%= SpecSafety.checkDivByZeroExpr(src, tokens, ast, extra, env, specNode: specNode, node: ex, depth: 0)
                 }
                 errs +%= SpecSafetyExt.checkSingleExprSafety(src, tokens, ast, extra, env, specNode: specNode, expr: ex)
+            } else if specNode != 0 {
+                errs +%= SpecSafety.checkDivByZeroExpr(src, tokens, ast, extra, env, specNode: specNode, node: st, depth: 0)
             }
         }
         errs
