@@ -136,7 +136,8 @@ pub struct SmoothScrollAxis {
             return
         }
         if self.config.targetBehavior != ScrollTargetBehavior.free {
-            self.finishDragOrSnap(hi: hi, viewportExtent: viewportExtent, carryVelocity: self.velocity)
+            let carryVel: f32 = self.velocity
+            self.finishDragOrSnap(hi: hi, viewportExtent: viewportExtent, carryVelocity: carryVel)
             return
         }
         if FloatMath.abs(self.velocity) > 80.0 {
@@ -149,7 +150,8 @@ pub struct SmoothScrollAxis {
 
     private mutating fun handleTrackpadTouch(delta: f32, phase: u32, hi: f32, viewportExtent: f32, dtEv: f32) {
         if (phase & 24) != 0 {
-            self.finishDragOrSnap(hi: hi, viewportExtent: viewportExtent, carryVelocity: self.velocity)
+            let carryVel: f32 = self.velocity
+            self.finishDragOrSnap(hi: hi, viewportExtent: viewportExtent, carryVelocity: carryVel)
             return
         }
         self.mode = 0

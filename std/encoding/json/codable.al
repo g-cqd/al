@@ -61,39 +61,36 @@ pub struct JSONKeyedEncoder: Sendable {
         if self.overflowed || self.depth == 0 || self.depth > 64 { return }
         let bit: u64 = (1 as u64) << ((self.depth -% 1) as u64)
         if (self.hasItemMask & bit) != 0 {
-            self.commit(JSONBuilder.byte(&out, at: self.pos, ','), cap: out.count)
+            let p: usize = JSONBuilder.byte(&out, at: self.pos, ',')
+            self.commit(p, cap: out.count)
         } else {
             self.hasItemMask |= bit
         }
     }
 
     private mutating fun pushContainer(out: inout Span<u8>, _ openByte: u8)
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 1_000_000_000
-    } {
+    spec { effects no_alloc, no_recursion; requires out.count <= 1_000_000_000 } {
         if self.overflowed || self.depth >= 64 {
             self.overflowed = true
             return
         }
         self.beforeItem(&out)
-        self.commit(JSONBuilder.byte(&out, at: self.pos, openByte), cap: out.count)
+        let p: usize = JSONBuilder.byte(&out, at: self.pos, openByte)
+        self.commit(p, cap: out.count)
         let bit: u64 = (1 as u64) << (self.depth as u64)
         self.hasItemMask &= ~bit
         self.depth +%= 1
     }
 
     private mutating fun popContainer(out: inout Span<u8>, _ closeByte: u8)
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 1_000_000_000
-    } {
+    spec { effects no_alloc, no_recursion; requires out.count <= 1_000_000_000 } {
         if self.overflowed || self.depth == 0 {
             self.overflowed = true
             return
         }
         self.depth -%= 1
-        self.commit(JSONBuilder.byte(&out, at: self.pos, closeByte), cap: out.count)
+        let p: usize = JSONBuilder.byte(&out, at: self.pos, closeByte)
+        self.commit(p, cap: out.count)
     }
 
     /// Starts a JSON object `{`.
@@ -118,7 +115,8 @@ pub struct JSONKeyedEncoder: Sendable {
         effects no_alloc, no_recursion
         requires out.count <= 1_000_000_000 } {
         if self.overflowed { return }
-        self.commit(JSONBuilder.raw(&out, at: self.pos, literal), cap: out.count)
+        let p: usize = JSONBuilder.raw(&out, at: self.pos, literal)
+        self.commit(p, cap: out.count)
     }
 
     private mutating fun writeKey(out: inout Span<u8>, _ key: Span<u8>)
@@ -128,53 +126,58 @@ pub struct JSONKeyedEncoder: Sendable {
     } {
         if self.overflowed { return }
         self.beforeItem(&out)
-        self.commit(JSONBuilder.key(&out, at: self.pos, key, comma: false), cap: out.count)
+        let p: usize = JSONBuilder.key(&out, at: self.pos, key, comma: false)
+        self.commit(p, cap: out.count)
     }
 
     /// Emits a named `bool` field `"key":true|false`.
     pub mutating fun fieldBool(out: inout Span<u8>, _ key: Span<u8>, _ value: bool)
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
+    spec { effects no_alloc, no_recursion; requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
         self.writeKey(&out, key)
-        if !self.overflowed { self.commit(JSONBuilder.boolean(&out, at: self.pos, value), cap: out.count) }
+        if !self.overflowed {
+            let p: usize = JSONBuilder.boolean(&out, at: self.pos, value)
+            self.commit(p, cap: out.count)
+        }
     }
 
     /// Emits a named signed integer field `"key":123`.
     pub mutating fun fieldI64(out: inout Span<u8>, _ key: Span<u8>, _ value: i64)
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
+    spec { effects no_alloc, no_recursion; requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
         self.writeKey(&out, key)
-        if !self.overflowed { self.commit(JSONBuilder.int64(&out, at: self.pos, value), cap: out.count) }
+        if !self.overflowed {
+            let p: usize = JSONBuilder.int64(&out, at: self.pos, value)
+            self.commit(p, cap: out.count)
+        }
     }
 
     /// Emits a named unsigned integer field `"key":123`.
     pub mutating fun fieldU64(out: inout Span<u8>, _ key: Span<u8>, _ value: u64)
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
+    spec { effects no_alloc, no_recursion; requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
         self.writeKey(&out, key)
-        if !self.overflowed { self.commit(JSONBuilder.uint64(&out, at: self.pos, value), cap: out.count) }
+        if !self.overflowed {
+            let p: usize = JSONBuilder.uint64(&out, at: self.pos, value)
+            self.commit(p, cap: out.count)
+        }
     }
 
     /// Emits a named finite floating-point field `"key":12.34`.
     pub mutating fun fieldF64(out: inout Span<u8>, _ key: Span<u8>, _ value: f64)
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
+    spec { effects no_alloc, no_recursion; requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
         self.writeKey(&out, key)
-        if !self.overflowed { self.commit(ScalarCodec.putF64(&out, at: self.pos, value), cap: out.count) }
+        if !self.overflowed {
+            let p: usize = ScalarCodec.putF64(&out, at: self.pos, value)
+            self.commit(p, cap: out.count)
+        }
     }
 
     /// Emits a named string field `"key":"escaped"`.
     pub mutating fun fieldString(out: inout Span<u8>, _ key: Span<u8>, _ value: Span<u8>)
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 && value.count <= 1_000_000_000
-    } {
+    spec { effects no_alloc, no_recursion; requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 && value.count <= 1_000_000_000 } {
         self.writeKey(&out, key)
-        if !self.overflowed { self.commit(JSONBuilder.string(&out, at: self.pos, value, length: value.count), cap: out.count) }
+        if !self.overflowed {
+            let p: usize = JSONBuilder.string(&out, at: self.pos, value, length: value.count)
+            self.commit(p, cap: out.count)
+        }
     }
 
     /// Writes `"<escaped>"` from a `Substring` with a branch-light ASCII fast path (zero heap).
@@ -205,23 +208,25 @@ pub struct JSONKeyedEncoder: Sendable {
     pub mutating fun fieldSubstring(out: inout Span<u8>, _ key: Span<u8>, _ value: Substring)
     spec { effects no_alloc, no_recursion; requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
         self.writeKey(&out, key)
-        if !self.overflowed { self.commit(JSONKeyedEncoder.putQuotedSubstring(&out, at: self.pos, value), cap: out.count) }
+        if !self.overflowed {
+            let p: usize = JSONKeyedEncoder.putQuotedSubstring(&out, at: self.pos, value)
+            self.commit(p, cap: out.count)
+        }
     }
 
     /// Emits a named `null` field `"key":null`.
     pub mutating fun fieldNull(out: inout Span<u8>, _ key: Span<u8>)
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
+    spec { effects no_alloc, no_recursion; requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
         self.writeKey(&out, key)
-        if !self.overflowed { self.commit(JSONBuilder.nullValue(&out, at: self.pos), cap: out.count) }
+        if !self.overflowed {
+            let p: usize = JSONBuilder.nullValue(&out, at: self.pos)
+            self.commit(p, cap: out.count)
+        }
     }
 
     /// Writes a field key `"key":` ready for a nested `encodeJsonBytes(&out, at: enc.pos)` call.
     pub mutating fun beginFieldRawValue(out: inout Span<u8>, _ key: Span<u8>)
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
+    spec { effects no_alloc, no_recursion; requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
         self.writeKey(&out, key)
     }
 
@@ -245,7 +250,8 @@ pub struct JSONKeyedEncoder: Sendable {
             return
         }
         self.writeKey(&out, key)
-        self.commit(JSONBuilder.byte(&out, at: self.pos, '{'), cap: out.count)
+        let p: usize = JSONBuilder.byte(&out, at: self.pos, '{')
+        self.commit(p, cap: out.count)
         let bit: u64 = (1 as u64) << (self.depth as u64)
         self.hasItemMask &= ~bit
         self.depth +%= 1
@@ -366,7 +372,7 @@ pub struct JSONDecoder: Sendable {
         effects no_alloc, no_recursion
         requires doc.count <= 1_000_000_000 && tape.count <= 1_000_000
     } {
-        guard idx < tape.count && TapeSlot.tag(tape[idx]) == 4 else { return CodingSlice.none }
+        guard idx < tape.count && TapeSlot.tag(tape[idx]) == 4 && TapeSlot.flags(tape[idx]) == 0 else { return CodingSlice.none }
         let start = TapeSlot.low(tape[idx]) as usize
         let length = TapeSlot.length(tape[idx]) as usize
         guard start <= doc.count && length <= doc.count - start else { return CodingSlice.none }

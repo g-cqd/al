@@ -100,57 +100,62 @@ pub struct TOMLEncoder: Sendable {
 
     /// Emits `key = true|false\n`.
     pub mutating fun fieldBool(out: inout Span<u8>, _ key: Span<u8>, _ value: bool)
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
+    spec { effects no_alloc, no_recursion; requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
         self.writeKeyPrefix(&out, key)
-        if !self.overflowed { self.commit(ConfigScalarEmit.appendBoolLine(&out, at: self.pos, value), cap: out.count) }
+        if !self.overflowed {
+            let p: usize = ConfigScalarEmit.appendBoolLine(&out, at: self.pos, value)
+            self.commit(p, cap: out.count)
+        }
     }
 
     /// Emits `key = -123\n`.
     pub mutating fun fieldI64(out: inout Span<u8>, _ key: Span<u8>, _ value: i64)
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
+    spec { effects no_alloc, no_recursion; requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
         self.writeKeyPrefix(&out, key)
-        if !self.overflowed { self.commit(ConfigScalarEmit.appendI64Line(&out, at: self.pos, value), cap: out.count) }
+        if !self.overflowed {
+            let p: usize = ConfigScalarEmit.appendI64Line(&out, at: self.pos, value)
+            self.commit(p, cap: out.count)
+        }
     }
 
     /// Emits `key = 123\n`.
     pub mutating fun fieldU64(out: inout Span<u8>, _ key: Span<u8>, _ value: u64)
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
+    spec { effects no_alloc, no_recursion; requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
         self.writeKeyPrefix(&out, key)
-        if !self.overflowed { self.commit(ConfigScalarEmit.appendU64Line(&out, at: self.pos, value), cap: out.count) }
+        if !self.overflowed {
+            let p: usize = ConfigScalarEmit.appendU64Line(&out, at: self.pos, value)
+            self.commit(p, cap: out.count)
+        }
     }
 
     /// Emits `key = 12.34\n`.
     pub mutating fun fieldF64(out: inout Span<u8>, _ key: Span<u8>, _ value: f64)
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
+    spec { effects no_alloc, no_recursion; requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
         self.writeKeyPrefix(&out, key)
-        if !self.overflowed { self.commit(ConfigScalarEmit.appendF64Line(&out, at: self.pos, value), cap: out.count) }
+        if !self.overflowed {
+            let p: usize = ConfigScalarEmit.appendF64Line(&out, at: self.pos, value)
+            self.commit(p, cap: out.count)
+        }
     }
 
     /// Emits `key = "escaped"\n`.
     pub mutating fun fieldString(out: inout Span<u8>, _ key: Span<u8>, _ value: Span<u8>)
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 && value.count <= 1_000_000_000
-    } {
+    spec { effects no_alloc, no_recursion; requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 && value.count <= 1_000_000_000 } {
         self.writeKeyPrefix(&out, key)
-        if !self.overflowed { self.commit(ConfigScalarEmit.appendStringLine(&out, at: self.pos, value), cap: out.count) }
+        if !self.overflowed {
+            let p: usize = ConfigScalarEmit.appendStringLine(&out, at: self.pos, value)
+            self.commit(p, cap: out.count)
+        }
     }
 
     /// Emits `key = "escaped"\n` from a borrowed `Substring` (zero heap).
     pub mutating fun fieldSubstring(out: inout Span<u8>, _ key: Span<u8>, _ value: Substring)
-    spec {
-        effects no_alloc, no_recursion
-        requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
+    spec { effects no_alloc, no_recursion; requires out.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
         self.writeKeyPrefix(&out, key)
-        if !self.overflowed { self.commit(ConfigScalarEmit.appendSubstringLine(&out, at: self.pos, value), cap: out.count) }
+        if !self.overflowed {
+            let p: usize = ConfigScalarEmit.appendSubstringLine(&out, at: self.pos, value)
+            self.commit(p, cap: out.count)
+        }
     }
 }
 

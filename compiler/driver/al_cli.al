@@ -324,12 +324,12 @@ pub struct DriverCli {
         var cacheStats = Span<u32>(stack: 4)
         cacheStats[2] = bcur[3]
         var rc: i32 = 0
-        let sotaBits: u32 = optFlags & 0xFF3F_A080
+        let sotaBits: u32 = optFlags & 0xFF3F_B280
         let passSpec: u32 = optLevel | targetBits | demoteBits | dmpBits | sotaBits
         if DriverCliAux.useParallelShards(modeCode: modeCode, fileCount: fileCount, optFlags: optFlags) {
             rc = DriverPar.buildParallel(optLevel: passSpec, outPath, cacheDir, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, &cacheStats)
         } else {
-            rc = DriverLlvm.executeMonolithic(kind: DriverCliAux.kindForMode(modeCode), optLevel: passSpec, outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: bcur[3])
+            rc = DriverLlvm.executeMonolithicOrDualSan(kind: DriverCliAux.kindForMode(modeCode), optLevel: passSpec, outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: bcur[3])
         }
         if rc == 0 {
             DriverSeal.printBuildBanner(t0, modeCode: modeCode, fileCount: fileCount, outPath, optLevel: optLevel, optFlags: optFlags, cacheStats)

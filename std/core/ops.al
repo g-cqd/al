@@ -95,7 +95,8 @@ pub struct Hasher: Sendable {
         let nextCount: u32 = count + 1
         self.totalBytes +%= 1
         if nextCount == 8 {
-            self.absorbWord(self.pending)
+            let word: u64 = self.pending
+            self.absorbWord(word)
             self.pending = 0
             self.pendingBytes = 0
         } else {

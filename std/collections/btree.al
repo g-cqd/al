@@ -157,12 +157,15 @@ pub linear struct BTreeMap: Releasable {
         let right: usize = self.allocNode(isLeaf: isLeaf)
         let rBase: usize = right << 4
         for j in 0..7 {
-            self.keys.set(rBase +% j, self.keys.get(fBase +% 8 +% j))
-            self.vals.set(rBase +% j, self.vals.get(fBase +% 8 +% j))
+            let fk: u64 = self.keys.get(fBase +% 8 +% j)
+            let fv: u64 = self.vals.get(fBase +% 8 +% j)
+            self.keys.set(rBase +% j, fk)
+            self.vals.set(rBase +% j, fv)
         }
         if !isLeaf {
             for j in 0..8 {
-                self.children.set(rBase +% j, self.children.get(fBase +% 8 +% j))
+                let fc: u64 = self.children.get(fBase +% 8 +% j)
+                self.children.set(rBase +% j, fc)
             }
         }
         self.nodeCounts.set(right, 7)
@@ -170,14 +173,19 @@ pub linear struct BTreeMap: Releasable {
         let pCnt = self.nodeCounts.get(parent) as usize
         var j: usize = pCnt
         for j > childIdx limit 16 {
-            self.children.set(pBase +% j +% 1, self.children.get(pBase +% j))
-            self.keys.set(pBase +% j, self.keys.get(pBase +% j -% 1))
-            self.vals.set(pBase +% j, self.vals.get(pBase +% j -% 1))
+            let pc: u64 = self.children.get(pBase +% j)
+            let pk: u64 = self.keys.get(pBase +% j -% 1)
+            let pv: u64 = self.vals.get(pBase +% j -% 1)
+            self.children.set(pBase +% j +% 1, pc)
+            self.keys.set(pBase +% j, pk)
+            self.vals.set(pBase +% j, pv)
             j = j -% 1
         }
         self.children.set(pBase +% childIdx +% 1, right as u64)
-        self.keys.set(pBase +% childIdx, self.keys.get(fBase +% 7))
-        self.vals.set(pBase +% childIdx, self.vals.get(fBase +% 7))
+        let mk: u64 = self.keys.get(fBase +% 7)
+        let mv: u64 = self.vals.get(fBase +% 7)
+        self.keys.set(pBase +% childIdx, mk)
+        self.vals.set(pBase +% childIdx, mv)
         self.nodeCounts.set(parent, (pCnt +% 1) as u64)
     }
 
@@ -186,8 +194,10 @@ pub linear struct BTreeMap: Releasable {
         let cnt = self.nodeCounts.get(node) as usize
         var j: usize = cnt
         for j > pos limit 16 {
-            self.keys.set(base +% j, self.keys.get(base +% j -% 1))
-            self.vals.set(base +% j, self.vals.get(base +% j -% 1))
+            let lk: u64 = self.keys.get(base +% j -% 1)
+            let lv: u64 = self.vals.get(base +% j -% 1)
+            self.keys.set(base +% j, lk)
+            self.vals.set(base +% j, lv)
             j = j -% 1
         }
         self.keys.set(base +% pos, key)

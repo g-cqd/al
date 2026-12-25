@@ -36,6 +36,14 @@ pub struct ReplayWindow: Sendable {
         }
     }
 
+    /// Effective RFC 6479 sliding-window span (`2048 - 64 = 1984`): reserves one redundant 64-bit word
+    /// in the 32-word ring so advancing into block `b + 32` never clears counters still within the window.
+    pub static fun windowSize() -> u64
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 1984
+    } { 1984 }
+
     /// Read-only pre-check (`wouldAccept`) to reject stale/replayed counters BEFORE running AEAD decryption (DoS resistance).
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun wouldAccept(state: Span<u64>, counter: u64) -> bool
@@ -47,14 +55,13 @@ pub struct ReplayWindow: Sendable {
         let highest: u64 = state[32]
         if counter > highest { return true }
         let delta: u64 = highest - counter
-        if delta >= 2048 { return false }
+        if delta >= ReplayWindow.windowSize() { return false }
         let wordIdx = ((counter >> 6) & 31) as usize
         let bitMask: u64 = 1 << (counter & 63)
         (state[wordIdx] & bitMask) == 0
     }
 
-    /// Checks and atomically records `counter` in the 2048-bit sliding window.
-    /// Returns `true` iff `counter` is strictly fresh and within `[highest - 2047, maxCounter]`.
+    /// Checks and atomically records `counter` in the RFC 6479 sliding window (`[highest - 1983, maxCounter]`).
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun accept(state: inout Span<u64>, counter: u64) -> bool
     spec {
@@ -90,7 +97,7 @@ pub struct ReplayWindow: Sendable {
         }
 
         let delta: u64 = highest - counter
-        if delta >= 2048 {
+        if delta >= ReplayWindow.windowSize() {
             return false
         }
         if (state[wordIdx] & bitMask) != 0 {
@@ -101,8 +108,8 @@ pub struct ReplayWindow: Sendable {
     }
 }
 
-suite "RFC 6479 2048-bit Anti-Replay Window" {
-    test "Accepts fresh, out-of-order within 2047, rejects duplicates, stale >=2048 & big jumps" {
+suite "RFC 6479 Anti-Replay Window" {
+    test "Accepts fresh, out-of-order within 1983, rejects duplicates, stale >=1984 & block-boundary replays" {
         var st = Span<u64>(stack: 33)
         ReplayWindow.init(&st)
         expect(ReplayWindow.accept(&st, counter: 0))
@@ -112,9 +119,31 @@ suite "RFC 6479 2048-bit Anti-Replay Window" {
         expect(!ReplayWindow.accept(&st, counter: 50))
         expect(ReplayWindow.accept(&st, counter: 2048))
         expect(!ReplayWindow.accept(&st, counter: 0))
-        expect(ReplayWindow.accept(&st, counter: 1))
+        expect(!ReplayWindow.accept(&st, counter: 64))
+        expect(ReplayWindow.accept(&st, counter: 65))
+        expect(!ReplayWindow.accept(&st, counter: 65))
         expect(ReplayWindow.accept(&st, counter: 10_000))
-        expect(!ReplayWindow.accept(&st, counter: 7_952))
-        expect(ReplayWindow.accept(&st, counter: 7_953))
+        expect(!ReplayWindow.accept(&st, counter: 8_016))
+        expect(ReplayWindow.accept(&st, counter: 8_017))
+
+        // Regression for RFC 6479 block-wrap replay attack (63 -> 2047 -> 2048 -> 63; 65 -> 2048 -> 65).
+        ReplayWindow.init(&st)
+        expect(ReplayWindow.accept(&st, counter: 63))
+        expect(ReplayWindow.accept(&st, counter: 65))
+        expect(ReplayWindow.accept(&st, counter: 2047))
+        expect(!ReplayWindow.wouldAccept(st, counter: 63))
+        expect(!ReplayWindow.accept(&st, counter: 63))
+        expect(ReplayWindow.accept(&st, counter: 2048))
+        expect(!ReplayWindow.wouldAccept(st, counter: 63))
+        expect(!ReplayWindow.accept(&st, counter: 63))
+        expect(!ReplayWindow.wouldAccept(st, counter: 65))
+        expect(!ReplayWindow.accept(&st, counter: 65))
+
+        // Regression for block 1 -> block 33 wrap (65 -> 2112 -> 65).
+        ReplayWindow.init(&st)
+        expect(ReplayWindow.accept(&st, counter: 65))
+        expect(ReplayWindow.accept(&st, counter: 2112))
+        expect(!ReplayWindow.wouldAccept(st, counter: 65))
+        expect(!ReplayWindow.accept(&st, counter: 65))
     }
 }

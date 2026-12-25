@@ -94,7 +94,12 @@ step_pco() {
   fi
 }
 
-STEPS=(workflows bootstrap ddc lint selfhost tests conformance cache examples devtools soundness pco)
+step_sanitizers() {
+  if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
+  AL_BIN="$AL" bash scripts/test_sanitizers.sh
+}
+
+STEPS=(workflows bootstrap ddc lint selfhost tests conformance cache examples devtools soundness sanitizers pco)
 
 if [[ "${1:-}" == "--list" ]]; then
   printf '%s\n' "${STEPS[@]//_/-}"

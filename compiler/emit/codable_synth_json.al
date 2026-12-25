@@ -237,7 +237,8 @@ pub struct CodableSynthJson {
         SynthCore.pushBytes(b"        var _f", &out, &pos)
         SynthCore.pushUsize(idx, &out, &pos)
         SynthCore.pushBytes(b": ", &out, &pos)
-        CodableSynthJson.putTypeName(src, tokens, ast, fnNode: fnNode, &out, &pos)
+        if baseK == 15 { SynthCore.pushBytes(b"Span<u8>", &out, &pos) }
+        else { CodableSynthJson.putTypeName(src, tokens, ast, fnNode: fnNode, &out, &pos) }
         if (fk & 0x100) != 0 {
             SynthCore.pushBytes(b"? = nil\n", &out, &pos)
             return

@@ -110,6 +110,15 @@ pub struct CodableSynth {
         (off < src.count && src[off] >= 'A' && src[off] <= 'Z') ? 16 : 0
     }
 
+    private static fun spanFieldKind(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, typeNode: u32, optBit: u32, secBit: u32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        let elemN: u32 = AstArena.nodeA(ast, typeNode)
+        if elemN == 0 { return 0x200 }
+        let eti = AstArena.nodeToken(ast, elemN) as usize
+        if eti >= tokens.count { return 0x200 }
+        AstArena.tokenMatches(src, tokens[eti], b"u8") ? (15 | optBit | secBit) : 0x200
+    }
+
     /// Classifies a field's type node:
     /// low 8 bits: `1=bool, 2..5=i64..i8, 6..9=u64..u8, 10=usize, 11=isize, 12=f64, 13=f32, 14=Substring, 15=Str/Span, 16=NestedStruct`
     /// bit 8 (`0x100`): optional `T?`; bit 9 (`0x200`): `secret`/`Secret` (CT-6 forbidden).
@@ -123,9 +132,79 @@ pub struct CodableSynth {
         guard ti < tokens.count else { return secBit }
         let tk: u64 = tokens[ti]
         if AstArena.tokenMatches(src, tk, b"Secret") { return 0x200 }
+        if AstArena.tokenMatches(src, tk, b"Span") { return CodableSynth.spanFieldKind(src, tokens, ast, typeNode: typeNode, optBit: optBit, secBit: secBit) }
         let ik: u32 = CodableSynth.intFieldKind(src, tk)
         let base: u32 = ik != 0 ? ik : CodableSynth.nonIntFieldKind(src, tk)
         base | optBit | secBit
+    }
+
+    private static fun findStructByTok(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        moduleRoot: u32, typeTok: u64
+    ) -> u32 {
+        let dOff = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
+        let tOff: usize = tokenOffset(typeTok)
+        let tLen: usize = tokenLength(typeTok)
+        for i in 0..dCnt {
+            if dOff +% i >= extra.count { break }
+            let d: u32 = extra[dOff +% i]
+            if AstArena.nodeKind(ast, d) != AstKind.structDeclaration() { continue }
+            let ti = AstArena.nodeToken(ast, d) as usize
+            if ti < tokens.count && tokenLength(tokens[ti]) == tLen
+                && SynthCore.sliceEq(src, aLo: tokenOffset(tokens[ti]), aHi: tokenOffset(tokens[ti]) +% tLen, bLo: tOff, bHi: tOff +% tLen)
+            {
+                return d
+            }
+        }
+        0
+    }
+
+    private static fun scanStructFieldsForSecret(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        moduleRoot: u32, structNode: u32, work: inout Span<u32>, tailBox: inout Span<usize>
+    ) -> bool {
+        let mOff = AstArena.nodeA(ast, structNode) as usize
+        let mCnt = AstArena.nodeB(ast, structNode) as usize
+        for j in 0..mCnt {
+            if mOff +% j >= extra.count { break }
+            let m: u32 = extra[mOff +% j]
+            if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration() { continue }
+            let ft: u32 = AstArena.nodeA(ast, m)
+            let fk: u32 = CodableSynth.fieldTypeKind(src, tokens, ast, typeNode: ft)
+            if (AstArena.nodeAux(ast, m) & 32) != 0 || (fk & 0x200) != 0 { return true }
+            if (fk & 0xFF) == 16 && ft != 0 && (AstArena.nodeToken(ast, ft) as usize) < tokens.count {
+                let child: u32 = CodableSynth.findStructByTok(src, tokens, ast, extra, moduleRoot: moduleRoot, typeTok: tokens[AstArena.nodeToken(ast, ft) as usize])
+                if child != 0 {
+                    if tailBox[0] >= work.count { return true }
+                    work[tailBox[0]] = child
+                    tailBox[0] +%= 1
+                }
+            }
+        }
+        false
+    }
+
+    private static fun nestedStructHasSecret(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        moduleRoot: u32, typeTok: u64
+    ) -> bool {
+        let first: u32 = CodableSynth.findStructByTok(src, tokens, ast, extra, moduleRoot: moduleRoot, typeTok: typeTok)
+        if first == 0 { return false }
+        var work = Span<u32>(stack: 16)
+        var tailBox = Span<usize>(stack: 1)
+        work[0] = first
+        tailBox[0] = 1
+        var head: usize = 0
+        for _ in 0..16 {
+            if head >= tailBox[0] { return false }
+            let cur: u32 = work[head]
+            head +%= 1
+            if CodableSynth.scanStructFieldsForSecret(src, tokens, ast, extra, moduleRoot: moduleRoot, structNode: cur, &work, &tailBox) {
+                return true
+            }
+        }
+        head < tailBox[0]
     }
 
     private static fun structCodingMode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, d: u32) -> u32 {
@@ -149,7 +228,7 @@ pub struct CodableSynth {
     }
 
     private static fun collectStructFields(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, structNode: u32,
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, structNode: u32,
         fieldNodes: inout Span<u32>, fieldTags: inout Span<u32>, fieldKinds: inout Span<u32>, outCount: inout Span<usize>
     ) -> bool {
         let mOff = AstArena.nodeA(ast, structNode) as usize
@@ -163,8 +242,12 @@ pub struct CodableSynth {
             if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration() { continue }
             guard n < 63 && n < fieldNodes.count else { return false }
             let fAux: u32 = AstArena.nodeAux(ast, m)
-            let fk: u32 = CodableSynth.fieldTypeKind(src, tokens, ast, typeNode: AstArena.nodeA(ast, m))
+            let ft: u32 = AstArena.nodeA(ast, m)
+            let fk: u32 = CodableSynth.fieldTypeKind(src, tokens, ast, typeNode: ft)
             guard (fAux & 32) == 0 && (fk & 0x200) == 0 else { return false }
+            if (fk & 0xFF) == 16 && ft != 0 && (AstArena.nodeToken(ast, ft) as usize) < tokens.count {
+                guard !CodableSynth.nestedStructHasSecret(src, tokens, ast, extra, moduleRoot: moduleRoot, typeTok: tokens[AstArena.nodeToken(ast, ft) as usize]) else { return false }
+            }
             let rawTag: u32 = (fAux >> 8) & 0xFF
             let tag: u32 = rawTag != 0 ? rawTag : nextTag
             guard tag > 0 && tag <= 255 else { return false }
@@ -349,7 +432,7 @@ pub struct CodableSynth {
             if AstArena.nodeKind(ast, d) != AstKind.structDeclaration() || (AstArena.nodeAux(ast, d) & 32) != 0 { continue }
             let mode: u32 = CodableSynth.structCodingMode(src, tokens, ast, extra, d: d)
             if mode == 0 { continue }
-            if !CodableSynth.collectStructFields(src, tokens, ast, extra, structNode: d, &fNodes, &fTags, &fKinds, &fCnt) {
+            if !CodableSynth.collectStructFields(src, tokens, ast, extra, moduleRoot: moduleRoot, structNode: d, &fNodes, &fTags, &fKinds, &fCnt) {
                 stats[1] +%= 1
                 continue
             }

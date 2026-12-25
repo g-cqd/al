@@ -1,22 +1,14 @@
 /// 100% `al` Zero-Text `LLVMBuild*` Backend, In-Process ORC LLJIT & Raw `/usr/bin/ld` Linker.
-///
-/// ZERO Swift, ZERO C, ZERO `al1_shim.c`, ZERO `al1_llvm_capi.h`, ZERO `.ll` text, ZERO `clang`!
-/// Supports:
-///   - Proper per-level `CodeGenOptLevel` (`-O0` = None/FastISel, `-O1` = Less, `-O2` = Default, `-O3` = Aggressive)
-///   - Shard-aware zero-text `buildShardModule` (used by both monolithic and multi-core `DriverPar` builds)
-///   - In-process LLVM 23 ORC LLJIT for `test`, `jit`, and `run` (renaming user `main` -> `__al_jit_user_main`)
-///   - Single- or multi-object raw `/usr/bin/ld` (`ld_prime`) Mach-O ARM64 linking with zero warnings.
 mod compiler.driver.al_llvm
-
-use compiler.driver.al_llvm_link
-use compiler.driver.al_pkg
 
 use compiler.driver.al_capi_ops
 use compiler.driver.al_capi_rt
 use compiler.driver.al_capi_rt_core
 use compiler.driver.al_fs
+use compiler.driver.al_llvm_link
 use compiler.driver.al_llvm_opt
 use compiler.driver.al_paths
+use compiler.driver.al_pkg
 
 native fun dlopen(_ path: Str, _ mode: i32) -> Str
 native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
@@ -424,8 +416,8 @@ pub struct DriverLlvm {
         DriverLlvm.runModOrcJit(lib, ctx: ctx, preTsc: preTsc, modVal: modVal, optLevel: optLevel, kind == 3 ? "__al_jit_user_main" : "__al_jit_entry")
     }
 
-    private static fun packMonoFlags(kind: u32, optLevel: u32) -> u32 {
-        let jitBits: u32 = (kind == 2 ? 1 : 0) | (kind == 3 ? 2 : 0)
+    private static fun packMonoFlags(kind: u32, optLevel: u32, isJit: bool, sanRun: bool) -> u32 {
+        let jitBits: u32 = isJit ? ((kind == 2 ? 1 : 0) | (kind == 3 ? 2 : 0)) : ((sanRun && kind == 2) ? 2 : 0)
         let tgtBits: u32 = ((optLevel >> 5) & 3) << 2
         let optBits: u32 = ((optLevel & 256) != 0 ? 16 : 0) | ((optLevel & 1024) != 0 ? 32 : 0)
         jitBits | tgtBits | optBits
@@ -443,7 +435,9 @@ pub struct DriverLlvm {
             return 20
         }
         DriverLlvm.initTarget(lib, targetCode: (optLevel >> 5) & 3)
-        let isJit: bool = kind == 2 || kind == 3
+        let sanMode: u32 = DriverLlvmOpt.sanitizerMode(optLevel)
+        let sanRun: bool = (kind == 2 || kind == 3) && (sanMode == 1 || sanMode == 2)
+        let isJit: bool = (kind == 2 || kind == 3) && !sanRun
         var tscSlot = Span<u64>(stack: 2)
         let ctx: u64 = DriverLlvm.allocMonolithicCtx(lib, isJit: isJit, &tscSlot)
         let preTsc: u64 = tscSlot[0]
@@ -453,35 +447,50 @@ pub struct DriverLlvm {
         cfg[2] = fileCount as u32
         cfg[3] = 0
         cfg[4] = totalTests
-        cfg[5] = DriverLlvm.packMonoFlags(kind: kind, optLevel: optLevel)
-        let modVal: u64 = DriverLlvm.buildShardModule(
-            lib, ctx: ctx, cfg, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta
-        )
+        cfg[5] = DriverLlvm.packMonoFlags(kind: kind, optLevel: optLevel, isJit: isJit, sanRun: sanRun)
+        let modVal: u64 = DriverLlvm.buildShardModule(lib, ctx: ctx, cfg, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta)
         if modVal == 0 {
             DriverLlvm.disposeMonolithicCtx(lib, ctx: ctx, preTsc: preTsc)
             return 21
         }
-        if isJit {
-            return DriverLlvm.runMonoJit(lib, ctx: ctx, preTsc: preTsc, modVal: modVal, optLevel: optLevel, kind: kind, totalTests: totalTests)
-        }
+        if isJit { return DriverLlvm.runMonoJit(lib, ctx: ctx, preTsc: preTsc, modVal: modVal, optLevel: optLevel, kind: kind, totalTests: totalTests) }
+        DriverLlvm.finishMonoAot(lib, ctx: ctx, modVal: modVal, kind: kind, optLevel: optLevel, sanMode: sanMode, sanRun: sanRun, outPath, fileMeta)
+    }
+
+    private static fun finishMonoAot(
+        _ lib: Str, ctx: u64, modVal: u64, kind: u32, optLevel: u32, sanMode: u32, sanRun: bool, _ outPath: Str, _ fileMeta: Span<u32>
+    ) -> i32 {
         var objBuf = Span<u8>(stack: 512)
-        var targetObj: Str = outPath
-        if kind == 1 {
-            DriverLlvm.writeTempObjPath(outPath, &objBuf)
+        var exeBuf = Span<u8>(stack: 512)
+        let effExe: Str = sanRun ? DriverLlvmLink.makeTempSanExePath(&exeBuf) : outPath
+        var targetObj: Str = effExe
+        if kind == 1 || sanRun {
+            DriverLlvm.writeTempObjPath(effExe, &objBuf)
             targetObj = objBuf.ptr
         }
         let orc: i32 = DriverLlvm.emitModToObj(lib, modVal: modVal, optLevel: optLevel, targetObj)
         let _dmd: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeModule"), modVal) }
         let _dctx: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMContextDispose"), ctx) }
-        if orc != 0 || kind == 0 {
-            return orc
+        if orc != 0 || kind == 0 { return orc }
+        let linkFlags: u32 = (fileMeta.count > 8201 ? fileMeta[8201] : 0) | ((optLevel & 65_536) != 0 ? 2 : 0) | (sanMode == 1 ? 16 : (sanMode == 2 ? 32 : 0))
+        DriverLlvmLink.finishSingleObjLink(targetObj, effExe, linkFlags: linkFlags, sanRun: sanRun)
+    }
+
+    /// Runs monolithic backend (or dual-pass ASan+TSan when `optLevel` encodes `--sanitize=all` on `kind == 2`).
+    pub static fun executeMonolithicOrDualSan(
+        kind: u32, optLevel: u32, _ outPath: Str, fileCount: usize, _ order: Span<u32>,
+        _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>,
+        _ binPool: Span<u64>, _ binMeta: Span<u32>, totalTests: u32
+    ) -> i32 {
+        let sanMode: u32 = DriverLlvmOpt.sanitizerMode(optLevel)
+        if sanMode == 3 && kind != 2 {
+            DriverFS.printStr("error[E0012]: --sanitize=all (ASan+TSan) is mutually exclusive in a single binary; use --sanitize=asan,ubsan or --sanitize=tsan, or run 'al test --sanitize=all'\n")
+            return 2
         }
-        var objPtrs = Span<u64>(stack: 2)
-        objPtrs[0] = targetObj as u64
-        let pgoFlag: u32 = (optLevel & 65_536) != 0 ? 2 : 0
-        let linkFlags: u32 = (fileMeta.count > 8201 ? fileMeta[8201] : 0) | pgoFlag
-        let lrc: i32 = DriverLlvmLink.linkMachOMultiWithFlags(objPtrs, objCount: 1, outPath, linkFlags: linkFlags)
-        let _u: i32 = unlink(targetObj)
-        lrc
+        if sanMode == 3 {
+            let rc1: i32 = DriverLlvm.executeMonolithic(kind: 2, optLevel: optLevel & 0xFFFF_EFFF, outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: totalTests)
+            return rc1 != 0 ? rc1 : DriverLlvm.executeMonolithic(kind: 2, optLevel: optLevel & 0xFFFF_FDFF, outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: totalTests)
+        }
+        DriverLlvm.executeMonolithic(kind: kind, optLevel: optLevel, outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: totalTests)
     }
 }

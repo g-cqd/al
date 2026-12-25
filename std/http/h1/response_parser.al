@@ -109,11 +109,17 @@ pub struct HTTP1ResponseParser: Sendable {
         }
         let bodyless: bool = (code >= 100 && code < 200) || code == 204 || code == 304
         let framing: u8 = HTTP1ResponseParser.selectResponseFraming(bodyless: bodyless, clCount: metadata[2], teCount: metadata[3])
-        let keepAlive: bool = version == HTTPVersion.http11 ? ((metadata[5] & 1) == 0) : ((metadata[5] & 2) != 0 && (metadata[5] & 1) == 0)
+        let connAlive: bool = version == HTTPVersion.http11 ? ((metadata[5] & 1) == 0) : ((metadata[5] & 2) != 0 && (metadata[5] & 1) == 0)
+        let keepAlive: bool = framing != BodyFraming.untilEOF && connAlive
         HTTP1ResponseHead(
             status: HTTPError.ok, version: version, httpStatus: code, headerCount: metadata[0] as u32,
             framing: framing, contentLength: bodyless ? 0 : metadata[4], keepAlive: keepAlive, consumed: metadata[6] as usize
         )
+    }
+
+    private static fun incompleteOrTooLarge(n: usize, limits: HTTPLimits) -> HTTP1ResponseHead
+    spec { effects no_alloc, no_recursion } {
+        HTTP1ResponseParser.errorResponse(n > limits.maximumHeaderBytes ? HTTPError.headersTooLarge : HTTPError.incomplete)
     }
 
     /// Parses an HTTP/1.0 or HTTP/1.1 response head (client side) from `buffer[0..n)`.
@@ -127,34 +133,24 @@ pub struct HTTP1ResponseParser: Sendable {
         effects no_alloc, no_recursion
         requires n <= buffer.count && n <= 990_000
     } {
-        if n < 14 {
-            return HTTP1ResponseParser.errorResponse(HTTPError.incomplete)
-        }
+        if n < 14 { return HTTP1ResponseParser.errorResponse(HTTPError.incomplete) }
         let limit: usize = HTTP1ResponseParser.clampLimit(n: n, capacity: limits.maximumHeaderBytes)
         let lineFeed: usize = HTTP1Scanner.simdFindLineFeed(buffer, from: 0, limit: limit)
-        if lineFeed == limit {
-            return HTTP1ResponseParser.errorResponse(HTTPError.incomplete)
-        }
-        if !HTTP1ResponseParser.isValidStatusLine(buffer, lineFeed: lineFeed) {
-            return HTTP1ResponseParser.errorResponse(HTTPError.invalidRequestLine)
-        }
+        if lineFeed == limit { return HTTP1ResponseParser.incompleteOrTooLarge(n: n, limits: limits) }
+        if !HTTP1ResponseParser.isValidStatusLine(buffer, lineFeed: lineFeed) { return HTTP1ResponseParser.errorResponse(HTTPError.invalidRequestLine) }
         let version: u8 = HTTP1Scanner.parseVersion8(buffer, offset: 0)
         let code: u16 = HTTP1ResponseParser.parseStatusCode(buffer)
-        if version == 255 || code < 100 || code > 599 {
-            return HTTP1ResponseParser.errorResponse(HTTPError.invalidRequestLine)
-        }
-        if lineFeed + 1 > limit {
-            return HTTP1ResponseParser.errorResponse(HTTPError.incomplete)
-        }
+        if version == 255 || code < 100 || code > 599 { return HTTP1ResponseParser.errorResponse(HTTPError.invalidRequestLine) }
+        if lineFeed + 1 > limit { return HTTP1ResponseParser.incompleteOrTooLarge(n: n, limits: limits) }
         var metadata = Span<u64>(stack: 9)
-        for k in 0..9 {
-            metadata[k] = 0
-        }
+        for k in 0..9 { metadata[k] = 0 }
         let headerResultCode: u32 = HTTP1Scanner.parseHeaders(
             buffer, from: lineFeed + 1, limit: limit, limits: limits, &headersOutput, &metadata
         )
         if headerResultCode != HTTPError.ok {
-            return HTTP1ResponseParser.errorResponse(headerResultCode)
+            return headerResultCode == HTTPError.incomplete
+                ? HTTP1ResponseParser.incompleteOrTooLarge(n: n, limits: limits)
+                : HTTP1ResponseParser.errorResponse(headerResultCode)
         }
         HTTP1ResponseParser.finalizeResponse(version: version, code: code, metadata: metadata)
     }

@@ -9,6 +9,7 @@ use compiler.emit.c11_expr_ops
 
 use compiler.ast.arena
 use compiler.emit.c11_buf
+use compiler.emit.c11_raii
 use compiler.parser.cursor
 use compiler.sema.symbols
 use compiler.sema.symbols_ty
@@ -192,8 +193,7 @@ pub struct C11ExprEmit {
         }
         let mt: u64 = tokens[mtok as usize]
         if argc == 0 && AstArena.tokenIsLongWord(src, mt, 0x61636F6C6C616564, 0x6574, len: 10) {
-            C11Buf.putW(&out, &cur, 0x5F66754270616548, len: 8)
-            C11Buf.putW(&out, &cur, 0x28656572665F, len: 6)
+            C11Raii.emitDeallocPrefix(isIdent: AstArena.nodeKind(ast, base) == AstKind.ident(), &out, &cur)
             C11ExprEmit.emitExpression(src, tokens, ast, extra, base, &out, &cur)
             C11Buf.putB(&out, &cur, 41)
             return true

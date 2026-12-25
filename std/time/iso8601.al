@@ -117,6 +117,7 @@ pub struct RFC3339: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires length <= source.count && length <= 1_000_000_000
+        ensures result >= -62167219200 && result <= 253402300799
     } {
         if length < 20 {
             throw .malformed
@@ -124,7 +125,11 @@ pub struct RFC3339: Sendable {
         let days: i64 = try RFC3339.parseDate(source)
         let timeOfDay: i32 = try RFC3339.parseTime(source)
         let offset: i64 = try RFC3339.parseZoneOffset(source, length: length)
-        days * 86400 + (timeOfDay as i64) - offset
+        let sec: i64 = days * 86400 + (timeOfDay as i64) - offset
+        if sec < RFC3339.minimumSeconds() || sec > RFC3339.maximumSeconds() {
+            throw .outOfRange
+        }
+        sec
     }
 
     /// Days since 1970-01-01 of the `YYYY-MM-DD` at `source[0..10]`.

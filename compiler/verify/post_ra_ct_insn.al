@@ -95,18 +95,26 @@ pub struct PostRaCtInsn {
             && (w & 0x2000_0000) != 0)
     }
 
+    /// Returns `true` when `w` is an indirect branch or call (`BR`/`BLR Xn`).
+    pub static fun isIndirectBranchReg(_ w: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        (w & 0xFFFF_FC1F) == 0xD61F_0000 || (w & 0xFFFF_FC1F) == 0xD63F_0000
+    }
+
     /// Returns `true` when `w` encodes a register-offset load or store (`[Xn, Xm]`).
     pub static fun isRegOffsetMem(_ w: u32) -> bool
     spec { effects no_alloc, no_recursion } {
         (w & 0x3B20_0C00) == 0x3820_0800
     }
 
-    /// Returns `true` when `w` encodes a base+immediate load or store (`[Xn, #imm]`, `LDUR`/`STUR`, `LDP`/`STP`).
+    /// Returns `true` when `w` encodes a base+immediate or atomic/exclusive load/store (`[Xn, #imm]`, `LDUR`/`STUR`, `LDP`/`STP`, `LDAR`/`STLR`/`LDAXR`/`LDADD`/`CAS`).
     pub static fun isBaseOffsetMem(_ w: u32) -> bool
     spec { effects no_alloc, no_recursion } {
         (w & 0x3B00_0000) == 0x3900_0000
             || (w & 0x3B20_0000) == 0x3800_0000
             || (w & 0x3A00_0000) == 0x2800_0000
+            || (w & 0x3F00_0000) == 0x0800_0000
+            || (w & 0x3B20_0C00) == 0x3820_0000
     }
 
     private static fun setGprBit(st: inout Span<u64>, rd: u32, tainted: bool, setFlags: bool)
@@ -260,7 +268,9 @@ pub struct PostRaCtInsn {
         var vio: u32 = 0
         let gpr = st[0] as u32
         let rt: u32 = w & 31
+        let rn: u32 = (w >> 5) & 31
         if (PostRaCtInsn.isCondBranchReg(w) && PostRaCtInsn.isRegTainted(gpr, rt))
+            || (PostRaCtInsn.isIndirectBranchReg(w) && PostRaCtInsn.isRegTainted(gpr, rn))
             || (PostRaCtInsn.isCondBranchFlags(w) && st[2] != 0)
         {
             vio |= PostRaCtInsn.maskSecretBranch()

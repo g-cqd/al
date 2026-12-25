@@ -290,32 +290,36 @@ pub struct LlvmExprP1 {
         ig != 0xFFFF_FFFF ? SemaTable.symbolReturnOwnerHash(syms, ig) : 0
     }
 
+    private static fun unwrapOwnerExpr(_ ast: Span<u32>, exprNode: u32) -> u32 {
+        var cur: u32 = exprNode
+        for _ in 0..8 {
+            if cur == 0 { break }
+            let k: u32 = AstArena.nodeKind(ast, cur)
+            if k == AstKind.index() || k == AstKind.sliceExpression() || k == AstKind.tryExpression()
+                || (k == AstKind.unary() && AstArena.nodeAux(ast, cur) == 99)
+            {
+                cur = AstArena.nodeA(ast, cur)
+            } else {
+                break
+            }
+        }
+        cur
+    }
+
     pub static fun inferExprOwnerPrefix(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>,
         exprNode: u32, depth: u32
     ) -> u64 {
-        if exprNode == 0 || depth > 8 {
-            return 0
-        }
-        let k: u32 = AstArena.nodeKind(ast, exprNode)
-        if k == AstKind.castExpression() {
-            return SemaTable.ownerPrefixHash(src, tokens, ownerToken: AstArena.nodeToken(ast, AstArena.nodeB(ast, exprNode)))
-        }
-        if k == AstKind.ident() {
-            return LlvmExprP1.inferIdentOwnerPrefix(src, tokens, syms, lvars, bst, nameTok: AstArena.nodeToken(ast, exprNode))
-        }
-        if k == AstKind.call() {
-            return LlvmExprP1.inferCallOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: exprNode, depth: depth)
-        }
-        if k == AstKind.ternary() {
-            return LlvmExprP1.inferTernaryOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: exprNode, depth: depth)
-        }
-        if k == AstKind.index() || k == AstKind.sliceExpression() {
-            return LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeA(ast, exprNode), depth: depth +% 1)
-        }
+        let cur: u32 = LlvmExprP1.unwrapOwnerExpr(ast, exprNode: exprNode)
+        if cur == 0 || depth > 8 { return 0 }
+        let k: u32 = AstArena.nodeKind(ast, cur)
+        if k == AstKind.castExpression() { return SemaTable.ownerPrefixHash(src, tokens, ownerToken: AstArena.nodeToken(ast, AstArena.nodeB(ast, cur))) }
+        if k == AstKind.ident() { return LlvmExprP1.inferIdentOwnerPrefix(src, tokens, syms, lvars, bst, nameTok: AstArena.nodeToken(ast, cur)) }
+        if k == AstKind.call() { return LlvmExprP1.inferCallOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: cur, depth: depth) }
+        if k == AstKind.ternary() { return LlvmExprP1.inferTernaryOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: cur, depth: depth) }
         if k == AstKind.member() {
-            let bPfx: u64 = LlvmExprP1.inferMemberBasePrefix(src, tokens, ast, extra, syms, lvars, bst, recvN: AstArena.nodeA(ast, exprNode), depth: depth +% 1)
-            return bPfx != 0 ? LlvmExprP1.inferMemberReturnPrefix(src, tokens, syms, bst, bPfx: bPfx, mtok: AstArena.nodeToken(ast, exprNode)) : 0
+            let bPfx: u64 = LlvmExprP1.inferMemberBasePrefix(src, tokens, ast, extra, syms, lvars, bst, recvN: AstArena.nodeA(ast, cur), depth: depth +% 1)
+            return bPfx != 0 ? LlvmExprP1.inferMemberReturnPrefix(src, tokens, syms, bst, bPfx: bPfx, mtok: AstArena.nodeToken(ast, cur)) : 0
         }
         0
     }

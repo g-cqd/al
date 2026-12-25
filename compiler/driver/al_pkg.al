@@ -1,12 +1,10 @@
 /// Extended Ecosystem CLI Subcommands (`al pkg`, `al dev`, `al coverage`, `al obligations`, `al audit` flags).
-///
-/// Keeps `al_tools.al` and `al_cli.al` cleanly within the 500-line ceiling while
-/// wiring every P0 daily-driver command directly into the 100% `al` compiler driver.
 mod compiler.driver.al_pkg
 
 use compiler.ast.arena
 use compiler.driver.al_fs
 use compiler.driver.al_llvm_link
+use compiler.driver.al_llvm_opt
 use compiler.driver.al_paths
 use compiler.parser.cursor
 use compiler.semir.pipeline
@@ -330,10 +328,10 @@ pub struct DriverPkgCli {
     }
 
     private static fun isPassThroughValueFlag(_ arg: Str) -> bool {
-        DriverFS.strEquals(arg, "--min-os") || DriverFS.strEquals(arg, "--sanitize") || DriverFS.strEquals(arg, "--message-format") || DriverFS.strEquals(arg, "--color")
+        DriverFS.strEquals(arg, "--min-os") || DriverFS.strEquals(arg, "--message-format") || DriverFS.strEquals(arg, "--color")
     }
 
-    /// Parses `--timeout <ms>` or `--target <tgt>` into `optFlags` (returns `true` if consumed).
+    /// Parses `--timeout <ms>`, `--target <tgt>`, or `--sanitize <mode>` into `optFlags` (returns `true` if consumed).
     pub static fun consumeOptValueFlag(_ arg: Str, _ val: Str, optFlags: inout Span<u32>) -> bool {
         if DriverFS.strEquals(arg, "--target") {
             let tBits: u32 = (DriverFS.strEquals(val, "x86_64") || DriverFS.strEquals(val, "x64")) ? 32 : ((DriverFS.strEquals(val, "wasm32") || DriverFS.strEquals(val, "wasm")) ? 64 : ((DriverFS.strEquals(val, "metal-air") || DriverFS.strEquals(val, "air64")) ? 96 : 0))
@@ -345,16 +343,18 @@ pub struct DriverPkgCli {
             optFlags[0] = (optFlags[0] & 0xC0FF_FFFF) | (DriverPkgCli.parseTimeoutSecs(val) << 24)
             return true
         }
+        if DriverFS.strEquals(arg, "--sanitize") {
+            optFlags[0] = DriverLlvmOpt.parseSanitizeVal(val, curFlags: optFlags[0])
+            return true
+        }
         DriverPkgCli.isPassThroughValueFlag(arg)
     }
 
     private static fun collectFileDecls(_ src: Span<u8>, _ toks: Span<u64>, declared: inout Span<u64>, dCntBox: inout Span<usize>) {
         for k in 0..toks.count {
             let tk: u8 = tokenKind(toks[k])
-            let isDecl: bool = tk == 4 || tk == 6 || tk == 7 || tk == 8
-            if isDecl && k +% 1 < toks.count && tokenKind(toks[k +% 1]) == 25 && dCntBox[0] < 1024 {
-                let nt: u64 = toks[k +% 1]
-                declared[dCntBox[0]] = DriverPkgCli.hashSlice(src, lo: tokenOffset(nt), len: tokenLength(nt))
+            if (tk == 4 || tk == 6 || tk == 7 || tk == 8) && k +% 1 < toks.count && tokenKind(toks[k +% 1]) == 25 && dCntBox[0] < 1024 {
+                declared[dCntBox[0]] = DriverPkgCli.hashSlice(src, lo: tokenOffset(toks[k +% 1]), len: tokenLength(toks[k +% 1]))
                 dCntBox[0] +%= 1
             }
         }

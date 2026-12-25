@@ -90,11 +90,19 @@ pub struct DriverLlvmLink {
         args[2] = (isShared ? "-fPIC" : "-Wl,--gc-sections") as u64
         args[3] = "-o" as u64
         args[4] = outExe as u64
+        var idx: usize = 5
         if (linkFlags & 2) != 0 {
-            args[5] = "-fprofile-instr-generate" as u64
-            return 6
+            args[idx] = "-fprofile-instr-generate" as u64
+            idx +%= 1
         }
-        5
+        if (linkFlags & 16) != 0 {
+            args[idx] = "-fsanitize=address" as u64
+            idx +%= 1
+        } else if (linkFlags & 32) != 0 {
+            args[idx] = "-fsanitize=thread" as u64
+            idx +%= 1
+        }
+        idx
     }
 
     pub static fun linkLinuxMultiWithFlags(_ objPtrs: Span<u64>, lim: usize, _ outExe: Str, linkFlags: u32) -> i32 {
@@ -149,6 +157,72 @@ pub struct DriverLlvmLink {
         DriverLlvmLink.pathReadable(p2) ? p2 : ""
     }
 
+    private static fun findMacOSSanRt(isTsan: bool) -> Str {
+        let p0: Str = isTsan
+            ? "/opt/homebrew/opt/llvm/lib/clang/23/lib/darwin/libclang_rt.tsan_osx_dynamic.dylib"
+            : "/opt/homebrew/opt/llvm/lib/clang/23/lib/darwin/libclang_rt.asan_osx_dynamic.dylib"
+        if DriverLlvmLink.pathReadable(p0) { return p0 }
+        let p1: Str = isTsan
+            ? "/Library/Developer/CommandLineTools/usr/lib/clang/21/lib/darwin/libclang_rt.tsan_osx_dynamic.dylib"
+            : "/Library/Developer/CommandLineTools/usr/lib/clang/21/lib/darwin/libclang_rt.asan_osx_dynamic.dylib"
+        if DriverLlvmLink.pathReadable(p1) { return p1 }
+        let p2: Str = isTsan
+            ? "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/lib/darwin/libclang_rt.tsan_osx_dynamic.dylib"
+            : "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/lib/darwin/libclang_rt.asan_osx_dynamic.dylib"
+        DriverLlvmLink.pathReadable(p2) ? p2 : ""
+    }
+
+    private static fun macOSSanRpath(_ rtPath: Str) -> Str {
+        if (rtPath as *u8)[1] == 111 { return "/opt/homebrew/opt/llvm/lib/clang/23/lib/darwin" }
+        if (rtPath as *u8)[1] == 76 { return "/Library/Developer/CommandLineTools/usr/lib/clang/21/lib/darwin" }
+        "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/clang/21/lib/darwin"
+    }
+
+    private static fun appendMacSanRt(linkFlags: u32, args: inout Span<u64>, at idx: usize) -> usize {
+        let isAsan: bool = (linkFlags & 16) != 0
+        let isTsan: bool = !isAsan && (linkFlags & 32) != 0
+        if !isAsan && !isTsan { return idx }
+        let rt: Str = DriverLlvmLink.findMacOSSanRt(isTsan: isTsan)
+        if DriverFS.strLength(rt) == 0 { return idx }
+        args[idx] = rt as u64
+        args[idx +% 1] = "-rpath" as u64
+        args[idx +% 2] = DriverLlvmLink.macOSSanRpath(rt) as u64
+        idx +% 3
+    }
+
+    /// Formats a unique temporary executable path for sanitized AOT `test`/`run` execution.
+    pub static fun makeTempSanExePath(buf: inout Span<u8>) -> Str {
+        let _c: usize = DriverFS.copyStr("/tmp/al_san_run_", &buf, at: 0)
+        let v: u64 = DriverFS.nowNs()
+        for i in 0..16 {
+            let sh: u64 = (15 -% i) *% 4
+            let d = ((v >> sh) & 15) as u8
+            buf[16 +% i] = d < 10 ? (48 +% d) : (87 +% d)
+        }
+        buf[32] = 0
+        buf.ptr
+    }
+
+    /// Links `targetObj` into `effExe`, removes `targetObj`, and spawns+cleans up `effExe` when `sanRun` is true.
+    pub static fun finishSingleObjLink(_ targetObj: Str, _ effExe: Str, linkFlags: u32, sanRun: bool) -> i32 {
+        var objPtrs = Span<u64>(stack: 2)
+        objPtrs[0] = targetObj as u64
+        let lrc: i32 = DriverLlvmLink.linkMachOMultiWithFlags(objPtrs, objCount: 1, effExe, linkFlags: linkFlags)
+        let _u: i32 = unlink(targetObj)
+        if lrc != 0 || !sanRun { return lrc }
+        DriverLlvmLink.runAndCleanupTempExe(effExe)
+    }
+
+    /// Spawns a freshly linked sanitized AOT executable (`exePath`), unlinks it, and returns its exit code.
+    pub static fun runAndCleanupTempExe(_ exePath: Str) -> i32 {
+        var argv = Span<u64>(stack: 2)
+        argv[0] = exePath as u64
+        argv[1] = 0
+        let rc: i32 = DriverLlvmLink.spawnAndWait(exePath, argv)
+        let _u: i32 = unlink(exePath)
+        rc
+    }
+
     private static fun appendMacUIFrameworks(args: inout Span<u64>, at idx: usize) -> usize {
         args[idx] = "-lobjc" as u64
         args[idx +% 1] = "-framework" as u64
@@ -188,7 +262,7 @@ pub struct DriverLlvmLink {
                 aIdx +%= 1
             }
         }
-        aIdx
+        DriverLlvmLink.appendMacSanRt(linkFlags: linkFlags, &args, at: aIdx)
     }
 
     private static fun linkRelocatableObj(_ objPtrs: Span<u64>, objCount: usize, _ outObj: Str) -> i32 {

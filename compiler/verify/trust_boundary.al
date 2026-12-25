@@ -20,7 +20,33 @@ pub struct UnsafeEffectAudit {
         false
     }
 
-    private static fun scanSpecUnsafeEffect(_ src: Span<u8>, _ toks: Span<u64>, specLb: usize, outEnd: inout Span<u32>) -> u32 {
+    private static fun isStdOrCompilerMod(_ src: Span<u8>, _ toks: Span<u64>) -> bool {
+        var i: usize = 0
+        for i +% 3 < toks.count limit 16 {
+            if tokenKind(toks[i]) == 1 {
+                let t1: u64 = toks[i +% 1]
+                if AstArena.tokenMatches(src, t1, b"compiler") { return true }
+                if AstArena.tokenMatches(src, t1, b"al") && tokenKind(toks[i +% 2]) == 42 && AstArena.tokenMatches(src, toks[i +% 3], b"std") {
+                    return true
+                }
+                return false
+            }
+            i +%= 1
+        }
+        false
+    }
+
+    private static fun hashIdentTok(_ src: Span<u8>, tok: u64) -> u64 {
+        let off: usize = tokenOffset(tok)
+        let len: usize = tokenLength(tok)
+        var h: u64 = 14_695_981_039_346_656_037
+        for k in 0..len {
+            if off +% k < src.count { h = (h ^ (src[off +% k] as u64)) *% 1_099_511_628_211 }
+        }
+        h
+    }
+
+    private static fun scanSpecFlags(_ src: Span<u8>, _ toks: Span<u64>, specLb: usize, outEnd: inout Span<u32>) -> u32 {
         var depth: u32 = 1
         var hasEffects = false
         var hasUnsafeEff = false
@@ -36,7 +62,7 @@ pub struct UnsafeEffectAudit {
             i +%= 1
         }
         outEnd[0] = i as u32
-        (hasEffects && !hasUnsafeEff) ? 1 : 0
+        (hasEffects ? 1 : 0) | (hasUnsafeEff ? 2 : 0)
     }
 
     private static fun isRawMemOp(_ src: Span<u8>, tok: u64) -> bool {
@@ -54,17 +80,35 @@ pub struct UnsafeEffectAudit {
         let k: u8 = tokenKind(toks[i])
         if k == 54 {
             let prev: u8 = i > 0 ? tokenKind(toks[i -% 1]) : 33
-            return prev != 25 && prev != 26 && prev != 36 && prev != 38 && i +% 1 < toks.count && tokenKind(toks[i +% 1]) == 25
+            let next: u8 = i +% 1 < toks.count ? tokenKind(toks[i +% 1]) : 0
+            return prev != 25 && prev != 26 && prev != 36 && prev != 38 && (next == 25 || next == 35)
         }
         k == 25 && i +% 1 < toks.count && tokenKind(toks[i +% 1]) == 37
     }
 
-    private static fun isRawBodyAccess(_ src: Span<u8>, _ toks: Span<u64>, i: usize, hasPtrParam: bool, unsafeDepth: u32) -> bool {
-        (hasPtrParam && UnsafeEffectAudit.isUnaryStarOrIndex(toks, i: i))
-            || (unsafeDepth != 0 && tokenKind(toks[i]) == 25 && UnsafeEffectAudit.isRawMemOp(src, toks[i]))
+    private static fun callsUnsafeFn(_ src: Span<u8>, _ toks: Span<u64>, i: usize, _ unsafeFns: Span<u64>, uCnt: usize) -> bool {
+        if uCnt == 0 || tokenKind(toks[i]) != 25 || i +% 1 >= toks.count || tokenKind(toks[i +% 1]) != 35 { return false }
+        let h: u64 = UnsafeEffectAudit.hashIdentTok(src, toks[i])
+        for k in 0..uCnt {
+            if unsafeFns[k] == h { return true }
+        }
+        false
     }
 
-    private static fun bodyHasRawUnsafeBlock(_ src: Span<u8>, _ toks: Span<u64>, bodyLb: usize, hasPtrParam: bool, outEnd: inout Span<u32>) -> bool {
+    private static fun isRawBodyAccess(
+        _ src: Span<u8>, _ toks: Span<u64>, i: usize, hasPtrParam: bool, isTrustedMod: bool, unsafeDepth: u32,
+        _ unsafeFns: Span<u64>, uCnt: usize
+    ) -> bool {
+        if hasPtrParam && UnsafeEffectAudit.isUnaryStarOrIndex(toks, i: i) { return true }
+        if !isTrustedMod && tokenKind(toks[i]) == 25 && AstArena.tokenMatches(src, toks[i], b"UnsafeRawBuffer") { return true }
+        if !isTrustedMod && UnsafeEffectAudit.callsUnsafeFn(src, toks, i: i, unsafeFns, uCnt: uCnt) { return true }
+        unsafeDepth != 0 && tokenKind(toks[i]) == 25 && UnsafeEffectAudit.isRawMemOp(src, toks[i])
+    }
+
+    private static fun bodyHasRawUnsafeBlock(
+        _ src: Span<u8>, _ toks: Span<u64>, bodyLb: usize, hasPtrParam: bool, isTrustedMod: bool,
+        _ unsafeFns: Span<u64>, uCnt: usize, outEnd: inout Span<u32>
+    ) -> bool {
         var depth: u32 = 1
         var hit = false
         var unsafeDepth: u32 = 0
@@ -75,9 +119,30 @@ pub struct UnsafeEffectAudit {
                 depth = kind == 33 ? (depth +% 1) : (depth -% 1)
                 unsafeDepth = depth < unsafeDepth ? 0 : unsafeDepth
             } else if UnsafeEffectAudit.isUnsafeOpen(src, toks, i: i) {
-                hit = hit || hasPtrParam
+                hit = hit || hasPtrParam || !isTrustedMod
                 unsafeDepth = depth +% 1
-            } else if UnsafeEffectAudit.isRawBodyAccess(src, toks, i: i, hasPtrParam: hasPtrParam, unsafeDepth: unsafeDepth) {
+            } else if UnsafeEffectAudit.isRawBodyAccess(src, toks, i: i, hasPtrParam: hasPtrParam, isTrustedMod: isTrustedMod, unsafeDepth: unsafeDepth, unsafeFns, uCnt: uCnt) {
+                hit = true
+            }
+            i +%= 1
+        }
+        outEnd[0] = i as u32
+        hit
+    }
+
+    private static fun bodyHasUnguardedPtrOp(_ src: Span<u8>, _ toks: Span<u64>, bodyLb: usize, outEnd: inout Span<u32>) -> bool {
+        var depth: u32 = 1
+        var hit = false
+        var unsafeDepth: u32 = 0
+        var i: usize = bodyLb +% 1
+        for i < toks.count && depth > 0 limit 2048 {
+            let kind: u8 = tokenKind(toks[i])
+            if kind == 33 || kind == 34 {
+                depth = kind == 33 ? (depth +% 1) : (depth -% 1)
+                unsafeDepth = depth < unsafeDepth ? 0 : unsafeDepth
+            } else if UnsafeEffectAudit.isUnsafeOpen(src, toks, i: i) {
+                unsafeDepth = depth +% 1
+            } else if unsafeDepth == 0 && UnsafeEffectAudit.isUnaryStarOrIndex(toks, i: i) {
                 hit = true
             }
             i +%= 1
@@ -103,38 +168,87 @@ pub struct UnsafeEffectAudit {
         tokenKind(toks[j]) == 25 && AstArena.tokenMatches(src, toks[j], b"spec") && j +% 1 < toks.count && tokenKind(toks[j +% 1]) == 33
     }
 
+    private static fun recordUnsafeFnIfSpec(_ src: Span<u8>, _ toks: Span<u64>, funIdx: usize, outFns: inout Span<u64>, cntBox: inout Span<usize>) -> usize {
+        var ptrBox = Span<u32>(stack: 1)
+        var endBox = Span<u32>(stack: 1)
+        let nameTok: u64 = toks[funIdx +% 1]
+        var j: usize = UnsafeEffectAudit.skipToParamEnd(toks, funIdx: funIdx, &ptrBox)
+        for j < toks.count && tokenKind(toks[j]) != 33 && tokenKind(toks[j]) != 0 limit 64 {
+            if UnsafeEffectAudit.isSpecOpen(src, toks, j: j) {
+                let fl: u32 = UnsafeEffectAudit.scanSpecFlags(src, toks, specLb: j +% 1, &endBox)
+                if (fl & 2) != 0 && cntBox[0] < outFns.count {
+                    outFns[cntBox[0]] = UnsafeEffectAudit.hashIdentTok(src, nameTok)
+                    cntBox[0] +%= 1
+                }
+                return endBox[0] as usize
+            }
+            j +%= 1
+        }
+        j
+    }
+
+    private static fun collectUnsafeFns(_ src: Span<u8>, _ toks: Span<u64>, outFns: inout Span<u64>) -> usize {
+        var cntBox = Span<usize>(stack: 1)
+        var i: usize = 0
+        for i < toks.count limit 16_384 {
+            let kind: u8 = tokenKind(toks[i])
+            if kind == 0 { break }
+            if kind == 4 && i +% 1 < toks.count && tokenKind(toks[i +% 1]) == 25 {
+                let nxt: usize = UnsafeEffectAudit.recordUnsafeFnIfSpec(src, toks, funIdx: i, &outFns, &cntBox)
+                i = nxt > i ? nxt : (i +% 1)
+            } else {
+                i +%= 1
+            }
+        }
+        cntBox[0]
+    }
+
+    private static fun checkUnannotatedPtrFun(
+        _ src: Span<u8>, _ toks: Span<u64>, j: usize, hasPtr: bool, isTrustedMod: bool, nextOut: inout Span<u32>
+    ) -> u32 {
+        var endBox = Span<u32>(stack: 1)
+        if !isTrustedMod && hasPtr && j < toks.count && tokenKind(toks[j]) == 33 {
+            let bad: bool = UnsafeEffectAudit.bodyHasUnguardedPtrOp(src, toks, bodyLb: j, &endBox)
+            nextOut[0] = endBox[0]
+            return bad ? 1 : 0
+        }
+        nextOut[0] = j as u32
+        0
+    }
+
     private static fun checkFunSpecUnsafe(
-        _ src: Span<u8>, _ toks: Span<u64>, funIdx: usize, nextOut: inout Span<u32>
+        _ src: Span<u8>, _ toks: Span<u64>, funIdx: usize, isTrustedMod: bool,
+        _ unsafeFns: Span<u64>, uCnt: usize, nextOut: inout Span<u32>
     ) -> u32 {
         var ptrBox = Span<u32>(stack: 1)
         var j: usize = UnsafeEffectAudit.skipToParamEnd(toks, funIdx: funIdx, &ptrBox)
         var endBox = Span<u32>(stack: 1)
         for j < toks.count && tokenKind(toks[j]) != 33 && tokenKind(toks[j]) != 0 limit 64 {
             if UnsafeEffectAudit.isSpecOpen(src, toks, j: j) {
-                let restricted: u32 = UnsafeEffectAudit.scanSpecUnsafeEffect(src, toks, specLb: j +% 1, &endBox)
+                let fl: u32 = UnsafeEffectAudit.scanSpecFlags(src, toks, specLb: j +% 1, &endBox)
                 let bodyIdx = endBox[0] as usize
-                let bad: bool = restricted != 0 && bodyIdx < toks.count && tokenKind(toks[bodyIdx]) == 33
-                    && UnsafeEffectAudit.bodyHasRawUnsafeBlock(src, toks, bodyLb: bodyIdx, hasPtrParam: ptrBox[0] != 0, &endBox)
+                let bad: bool = (fl & 1) != 0 && (fl & 2) == 0 && bodyIdx < toks.count && tokenKind(toks[bodyIdx]) == 33
+                    && UnsafeEffectAudit.bodyHasRawUnsafeBlock(src, toks, bodyLb: bodyIdx, hasPtrParam: ptrBox[0] != 0, isTrustedMod: isTrustedMod, unsafeFns, uCnt: uCnt, &endBox)
                 nextOut[0] = endBox[0]
                 return bad ? 1 : 0
             }
             j +%= 1
         }
-        nextOut[0] = j as u32
-        0
+        UnsafeEffectAudit.checkUnannotatedPtrFun(src, toks, j: j, hasPtr: ptrBox[0] != 0, isTrustedMod: isTrustedMod, &nextOut)
     }
 
     /// Returns the 0-based token index of the first `fun` violating `effects unsafe` (`0xFFFF_FFFF` if clean).
     pub static fun findFirstUnsafeEffectTok(_ src: Span<u8>, _ toks: Span<u64>) -> u32 {
+        let isTrusted: bool = UnsafeEffectAudit.isStdOrCompilerMod(src, toks)
+        var unsafeFns = Span<u64>(stack: 64)
+        let uCnt: usize = isTrusted ? 0 : UnsafeEffectAudit.collectUnsafeFns(src, toks, &unsafeFns)
         var i: usize = 0
         var nextBox = Span<u32>(stack: 1)
         for i < toks.count limit 16_384 {
             let kind: u8 = tokenKind(toks[i])
-            if kind == 0 {
-                break
-            }
+            if kind == 0 { break }
             if kind == 4 {
-                if UnsafeEffectAudit.checkFunSpecUnsafe(src, toks, funIdx: i, &nextBox) != 0 {
+                if UnsafeEffectAudit.checkFunSpecUnsafe(src, toks, funIdx: i, isTrustedMod: isTrusted, unsafeFns, uCnt: uCnt, &nextBox) != 0 {
                     return (i +% 1 < toks.count) ? ((i +% 1) as u32) : (i as u32)
                 }
                 let nxt = nextBox[0] as usize
@@ -146,18 +260,19 @@ pub struct UnsafeEffectAudit {
         0xFFFF_FFFF
     }
 
-    /// Rejects `unsafe { ... }` blocks on raw-pointer parameters when `spec { effects ... }` omits `unsafe`.
+    /// Rejects `unsafe { ... }` blocks, raw `*T` deref/index, and interprocedural unsafe calls when `spec { effects ... }` omits `unsafe`.
     pub static fun checkFileUnsafeEffects(_ src: Span<u8>, _ toks: Span<u64>) -> u32 {
+        let isTrusted: bool = UnsafeEffectAudit.isStdOrCompilerMod(src, toks)
+        var unsafeFns = Span<u64>(stack: 64)
+        let uCnt: usize = isTrusted ? 0 : UnsafeEffectAudit.collectUnsafeFns(src, toks, &unsafeFns)
         var errs: u32 = 0
         var i: usize = 0
         var nextBox = Span<u32>(stack: 1)
         for i < toks.count limit 16_384 {
             let kind: u8 = tokenKind(toks[i])
-            if kind == 0 {
-                break
-            }
+            if kind == 0 { break }
             if kind == 4 {
-                errs +%= UnsafeEffectAudit.checkFunSpecUnsafe(src, toks, funIdx: i, &nextBox)
+                errs +%= UnsafeEffectAudit.checkFunSpecUnsafe(src, toks, funIdx: i, isTrustedMod: isTrusted, unsafeFns, uCnt: uCnt, &nextBox)
                 let nxt = nextBox[0] as usize
                 i = nxt > i ? nxt : (i +% 1)
             } else {

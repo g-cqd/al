@@ -135,8 +135,9 @@ pub struct ProtoEncoder: Sendable {
             self.overflowed = true
             return false
         }
-        let p2: usize = ProtoWire.putLengthDelimited(&out, at: self.pos, number: field, bytes, length: bytes.count)
-        self.advanceOrFail(p2, minNext: self.pos, cap: out.count)
+        let startPos: usize = self.pos
+        let p2: usize = ProtoWire.putLengthDelimited(&out, at: startPos, number: field, bytes, length: bytes.count)
+        self.advanceOrFail(p2, minNext: startPos, cap: out.count)
     }
 }
 

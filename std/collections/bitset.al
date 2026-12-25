@@ -73,7 +73,8 @@ pub struct BitSet256: SetAlgebra, Equatable, Hashable, Sendable {
     } {
         let wi: usize = bit >> 6
         let mask: u64 = 1 << ((bit & 63) as u64)
-        self.setWord(wi, self.wordAt(wi) | mask)
+        let curWord: u64 = self.wordAt(wi)
+        self.setWord(wi, curWord | mask)
     }
 
     /// Removes bit `bit` (`0 <= bit < 256`).
@@ -84,7 +85,8 @@ pub struct BitSet256: SetAlgebra, Equatable, Hashable, Sendable {
     } {
         let wi: usize = bit >> 6
         let mask: u64 = 1 << ((bit & 63) as u64)
-        self.setWord(wi, self.wordAt(wi) & (0xFFFF_FFFF_FFFF_FFFF ^ mask))
+        let curWord: u64 = self.wordAt(wi)
+        self.setWord(wi, curWord & (0xFFFF_FFFF_FFFF_FFFF ^ mask))
     }
 
     /// Returns `true` iff bit `bit` is set.

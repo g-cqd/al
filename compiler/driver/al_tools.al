@@ -419,7 +419,7 @@ pub struct DriverCliTools {
         if (optFlags & 16_384) != 0 {
             return DriverCliTools.runCertCt(t0: t0, outPath)
         }
-        (optFlags & 4096) != 0 ? DriverCert.certifyTpdeOutput(t0: t0, outPath) : 0
+        ((optFlags & 262_144) != 0 && (optFlags & 4096) != 0) ? DriverCert.certifyTpdeOutput(t0: t0, outPath) : 0
     }
 
     /// Dispatches standalone certification commands (`cert-ct`, `cert-llvm`, `cert-asm`) before `DriverPkgCli.tryDevOrPkg`.

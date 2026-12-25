@@ -274,8 +274,13 @@ pub struct SemaIndex {
         let cOffset = AstArena.nodeA(ast, enNode) as usize
         let cCount = AstArena.nodeB(ast, enNode) as usize
         let enRetTy: u32 = (AstArena.nodeAux(ast, enNode) & 2) != 0 ? SemaTy.typeUser() : SemaTy.typeU32()
+        var caseTotal: u32 = 0
+        for k in 0..cCount {
+            if cOffset +% k >= extra.count { break }
+            if AstArena.nodeKind(ast, extra[cOffset +% k]) != AstKind.funDeclaration() { caseTotal +%= 1 }
+        }
         let eh: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: enToken)
-        SemaDefaults.registerEntry(eh, returnType: enRetTy, parameterCount: cCount as u32, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: enNode, nameToken: enToken, packed: 0, &syms, &symbolState)
+        SemaDefaults.registerEntry(eh, returnType: enRetTy, parameterCount: caseTotal, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: enNode, nameToken: enToken, packed: 0, &syms, &symbolState)
         var cidx: u32 = 0
         for j in 0..cCount {
             if cOffset +% j >= extra.count {

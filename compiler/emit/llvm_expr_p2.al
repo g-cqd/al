@@ -101,27 +101,29 @@ pub struct LlvmExprP2 {
         eo != 0xFFFF_FFFF ? eo : LlvmExprP2.resolveFieldRecvOwner(src, tokens, ast, syms, lvars, bst, recvN: exprNode)
     }
 
+    private static fun unwrapTryOrParen(_ ast: Span<u32>, exprNode: u32) -> u32 {
+        var cur: u32 = exprNode
+        for _ in 0..8 {
+            if cur == 0 { break }
+            let k: u32 = AstArena.nodeKind(ast, cur)
+            if k == AstKind.tryExpression() || (k == AstKind.unary() && AstArena.nodeAux(ast, cur) == 99) { cur = AstArena.nodeA(ast, cur) }
+            else { break }
+        }
+        cur
+    }
+
     /// Infers the owning struct token of an arbitrary expression (`ident`, `member`, `call`, `binary`, or `ternary`).
     pub static fun inferStructOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, exprNode: u32, depth: u32) -> u32 {
-        if exprNode == 0 || depth > 16 {
-            return 0xFFFF_FFFF
-        }
-        let k: u32 = AstArena.nodeKind(ast, exprNode)
-        if k == AstKind.ident() {
-            return LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, exprNode), lvars, bst)
-        }
-        if k == AstKind.member() {
-            return LlvmExprP2.inferMemberOwner(src, tokens, ast, syms, lvars, bst, exprNode: exprNode)
-        }
-        if k == AstKind.call() {
-            return LlvmExprP2.inferCallOwner(src, tokens, ast, syms, lvars, bst, exprNode: exprNode)
-        }
-        if k == AstKind.binary() {
-            let lo: u32 = LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeA(ast, exprNode), depth: depth +% 1)
-            return lo != 0xFFFF_FFFF ? lo : LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeB(ast, exprNode), depth: depth +% 1)
-        }
+        let cur: u32 = LlvmExprP2.unwrapTryOrParen(ast, exprNode: exprNode)
+        if cur == 0 || depth > 16 { return 0xFFFF_FFFF }
+        let k: u32 = AstArena.nodeKind(ast, cur)
+        if k == AstKind.ident() { return LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, cur), lvars, bst) }
+        if k == AstKind.member() { return LlvmExprP2.inferMemberOwner(src, tokens, ast, syms, lvars, bst, exprNode: cur) }
+        if k == AstKind.call() { return LlvmExprP2.inferCallOwner(src, tokens, ast, syms, lvars, bst, exprNode: cur) }
+        let lo: u32 = LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeA(ast, cur), depth: depth +% 1)
+        if k == AstKind.binary() { return lo != 0xFFFF_FFFF ? lo : LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeB(ast, cur), depth: depth +% 1) }
         if k == AstKind.ternary() {
-            let pair = AstArena.nodeB(ast, exprNode) as usize
+            let pair = AstArena.nodeB(ast, cur) as usize
             let to: u32 = pair < extra.count ? LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: extra[pair], depth: depth +% 1) : 0xFFFF_FFFF
             return to != 0xFFFF_FFFF ? to : (pair +% 1 < extra.count ? LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: extra[pair +% 1], depth: depth +% 1) : 0xFFFF_FFFF)
         }
@@ -171,8 +173,8 @@ pub struct LlvmExprP2 {
         LlvmObjOps.unpackCompactToObj(&ir, &bst, LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ownerToken, nameToken: tokOut[0], ar, at, argc: 1, returnType: LlvmTy.fromIdentifier(cRetId)))
     }
 
-    private static fun coerceOpRecv(_ syms: Span<u64>, _ bst: Span<u32>, opH: u64, _ val: LlvmVal, ir: inout Span<u64>, bstMut: inout Span<u32>) -> LlvmVal {
-        let s: u32 = SemaTable.lookup(syms, symbolCount: bst[25], opH)
+    private static fun coerceOpRecv(_ syms: Span<u64>, opH: u64, _ val: LlvmVal, ir: inout Span<u64>, bstMut: inout Span<u32>) -> LlvmVal {
+        let s: u32 = SemaTable.lookup(syms, symbolCount: bstMut[25], opH)
         (s != 0xFFFF_FFFF && LlvmTy.fromSema(SemaTable.symbolParameterType(syms, s, 0)).id == 6) ? LlvmObjOps.ensureObjPtr(val, &ir, &bstMut) : val
     }
 
@@ -219,7 +221,7 @@ pub struct LlvmExprP2 {
             return podEq
         }
         let retTy: LlvmTy = LlvmExprP2.structOpReturnType(syms, symCount: bst[25], h: opH, opCode: opCode)
-        let first: LlvmVal = LlvmExprP2.coerceOpRecv(syms, bst, opH: opH, (op == 50 || op == 46) ? cr : cl, &ir, &bst)
+        let first: LlvmVal = LlvmExprP2.coerceOpRecv(syms, opH: opH, (op == 50 || op == 46) ? cr : cl, &ir, &bst)
         let second: LlvmVal = (op == 50 || op == 46) ? cl : cr
         var ar = Span<u32>(stack: 2)
         var at = Span<u32>(stack: 2)

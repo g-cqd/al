@@ -12,20 +12,6 @@ use compiler.sema.symbols_ty
 
 /// Statement & block C11 code generator over `AstArena`.
 pub struct C11StmtEmit {
-    private static fun emitAssignOpcode(_ ak: u32, out: inout Span<u8>, cur: inout Span<u32>) {
-        switch ak {
-            case 47 { C11Buf.putW(&out, &cur, 0x203D20, len: 3) }
-            case 79, 92 { C11Buf.putW(&out, &cur, 0x203D2B20, len: 4) }
-            case 80, 93 { C11Buf.putW(&out, &cur, 0x203D2D20, len: 4) }
-            case 81, 94 { C11Buf.putW(&out, &cur, 0x203D2A20, len: 4) }
-            case 82 { C11Buf.putW(&out, &cur, 0x203D7C20, len: 4) }
-            case 83 { C11Buf.putW(&out, &cur, 0x203D2620, len: 4) }
-            case 84 { C11Buf.putW(&out, &cur, 0x203D5E20, len: 4) }
-            case 95 { C11Buf.putW(&out, &cur, 0x203D3C3C20, len: 5) }
-            default { C11Buf.putW(&out, &cur, 0x203D3E3E20, len: 5) }
-        }
-    }
-
     private static fun emitIf(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ node: u32, tailReturn: bool, out: inout Span<u8>, cur: inout Span<u32>
@@ -110,49 +96,26 @@ pub struct C11StmtEmit {
         let hi: u32 = pair +% 1 < extra.count ? extra[pair +% 1] : 0
         let isWild: bool = (ivarToken as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[ivarToken as usize], 95, len: 1)
         let wid: u32 = cur.count >= 3 ? cur[2] : 0
-        if cur.count >= 3 {
-            cur[2] = wid +% 1
-        }
+        if cur.count >= 3 { cur[2] = wid +% 1 }
         C11Buf.putIndent(&out, &cur)
         C11Buf.putW(&out, &cur, 0x732820726F66, len: 6)
         C11Buf.putW(&out, &cur, 0x20745F657A69, len: 6)
-        if isWild {
-            C11Buf.putW(&out, &cur, 0x775F, len: 2)
-            C11Buf.putU32(&out, &cur, wid)
-        }
-        else {
-            C11Buf.putToken(src, tokens, ivarToken, &out, &cur)
-        }
+        C11Raii.emitLoopVar(src, tokens, isWild: isWild, wid: wid, ivarToken: ivarToken, &out, &cur)
         C11Buf.putW(&out, &cur, 0x28203D20, len: 4)
         C11Buf.putW(&out, &cur, 0x2829745F657A6973, len: 8)
         C11ExprEmit.emitExpression(src, tokens, ast, extra, lo, &out, &cur)
         C11Buf.putW(&out, &cur, 0x203B29, len: 3)
-        if isWild {
-            C11Buf.putW(&out, &cur, 0x775F, len: 2)
-            C11Buf.putU32(&out, &cur, wid)
-        }
-        else {
-            C11Buf.putToken(src, tokens, ivarToken, &out, &cur)
-        }
-        if isIncl {
-            C11Buf.putW(&out, &cur, 0x203D3C20, len: 4)
-        }
-        else {
-            C11Buf.putW(&out, &cur, 0x203C20, len: 3)
-        }
+        C11Raii.emitLoopVar(src, tokens, isWild: isWild, wid: wid, ivarToken: ivarToken, &out, &cur)
+        C11Buf.putW(&out, &cur, isIncl ? 0x203D3C20 : 0x203C20, len: isIncl ? 4 : 3)
         C11Buf.putW(&out, &cur, 0x657A697328, len: 5)
         C11Buf.putW(&out, &cur, 0x2829745F, len: 4)
         C11ExprEmit.emitExpression(src, tokens, ast, extra, hi, &out, &cur)
         C11Buf.putW(&out, &cur, 0x2B2B203B29, len: 5)
-        if isWild {
-            C11Buf.putW(&out, &cur, 0x775F, len: 2)
-            C11Buf.putU32(&out, &cur, wid)
-        }
-        else {
-            C11Buf.putToken(src, tokens, ivarToken, &out, &cur)
-        }
+        C11Raii.emitLoopVar(src, tokens, isWild: isWild, wid: wid, ivarToken: ivarToken, &out, &cur)
         C11Buf.putW(&out, &cur, 0x0A7B2029, len: 4)
+        let prevLoop: u32 = C11Raii.pushWatermark(slot: 58, &cur)
         C11StmtEmit.emitBlockBody(src, tokens, ast, extra, AstArena.nodeB(ast, node), tailReturn: false, &out, &cur)
+        C11Raii.popWatermark(slot: 58, prev: prevLoop, &cur)
         C11Buf.putIndent(&out, &cur)
         C11Buf.putW(&out, &cur, 0x0A7D, len: 2)
     }
@@ -254,7 +217,7 @@ pub struct C11StmtEmit {
         C11StmtEmit.emitLetRhs(src, tokens, ast, extra, ty: ty, hasType: typeNode != 0, initNode: initNode, &out, &cur)
         C11Buf.putW(&out, &cur, 0x0A3B, len: 2)
         if AstArena.nodeKind(ast, initNode) == AstKind.tryExpression() {
-            C11StmtEmit.emitTryCheck(&out, &cur)
+            C11StmtEmit.emitTryCheck(src, tokens, ast, extra, &out, &cur)
         }
         if (nt as usize) < tokens.count {
             let toff: usize = tokenOffset(tokens[nt as usize])
@@ -267,31 +230,50 @@ pub struct C11StmtEmit {
         }
     }
 
-    private static fun emitErrorReturn(out: inout Span<u8>, cur: inout Span<u32>) {
-        // Inside `do { ... } catch` (cur[30] > 0) jump to catch label; otherwise return from function.
-        if cur.count >= 32 && cur[30] > 0 {
-            C11Buf.putW(&out, &cur, 0x6F746F67, len: 4) // "goto"
-            C11Buf.putW(&out, &cur, 0x635F6C615F20, len: 6) // " _al_c"
-            C11Buf.putU32(&out, &cur, cur[30])
-            C11Buf.putW(&out, &cur, 0x0A3B, len: 2)
-            return
-        }
-        if cur.count >= 32 && cur[31] != 0 {
-            C11Buf.putW(&out, &cur, 0x6E7275746572, len: 6)
-            C11Buf.putW(&out, &cur, 0x0A3B, len: 2)
-        } else {
-            C11Buf.putW(&out, &cur, 0x206E7275746572, len: 7)
-            C11Buf.putW(&out, &cur, 0x0A3B30, len: 3)
+    private static fun emitCleanupsRange(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        from: usize, to: usize, isError: bool, skipRetId: u32, out: inout Span<u8>, cur: inout Span<u32>
+    ) {
+        if cur.count < 64 || to <= from { return }
+        var i: usize = to
+        for i > from limit 24 {
+            i -%= 1
+            let entry: u32 = cur[33 +% i]
+            if (entry & 0x8000_0000) != 0 {
+                if (entry & 0x4000_0000) == 0 || isError {
+                    C11StmtEmit.emitBlockBody(src, tokens, ast, extra, blk: entry & 0x3FFF_FFFF, tailReturn: false, &out, &cur)
+                }
+            } else {
+                C11Raii.emitSpanFree(src, tokens, nt: entry, skipRetId: skipRetId, &out, &cur)
+            }
         }
     }
 
-    private static fun emitTryCheck(out: inout Span<u8>, cur: inout Span<u32>) {
+    private static fun emitErrorReturn(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        out: inout Span<u8>, cur: inout Span<u32>
+    ) {
+        let inCatch: bool = cur.count >= 32 && cur[30] > 0
+        let fromMark: usize = (inCatch && cur.count >= 64) ? (cur[59] as usize) : 0
+        let toMark: usize = C11Raii.mark(cur)
+        if C11Raii.hasActive(cur, from: fromMark, to: toMark) {
+            C11StmtEmit.emitCleanupsRange(src, tokens, ast, extra, from: fromMark, to: toMark, isError: true, skipRetId: 0, &out, &cur)
+            C11Buf.putIndent(&out, &cur)
+        }
+        C11Raii.emitErrorJumpOrReturn(src, tokens, ast, inCatch: inCatch, &out, &cur)
+    }
+
+    private static fun emitTryCheck(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        out: inout Span<u8>, cur: inout Span<u32>
+    ) {
         C11Buf.putIndent(&out, &cur)
         C11Buf.putW(&out, &cur, 0x28206669, len: 4) // "if ("
         C11Buf.putW(&out, &cur, 0x72655F6C615F, len: 6) // "_al_er"
         C11Buf.putW(&out, &cur, 0x67616C665F72, len: 6) // "r_flag"
-        C11Buf.putW(&out, &cur, 0x207B2029, len: 4) // ") { "
-        C11StmtEmit.emitErrorReturn(&out, &cur)
+        C11Buf.putW(&out, &cur, 0x0A7B2029, len: 4) // ") {\n"
+        C11Buf.putIndent(&out, &cur)
+        C11StmtEmit.emitErrorReturn(src, tokens, ast, extra, &out, &cur)
         C11Buf.putIndent(&out, &cur)
         C11Buf.putW(&out, &cur, 0x0A7D, len: 2)
     }
@@ -301,17 +283,18 @@ pub struct C11StmtEmit {
         _ node: u32, out: inout Span<u8>, cur: inout Span<u32>
     ) {
         C11Buf.putIndent(&out, &cur)
-        C11Buf.putW(&out, &cur, 0x72655F6C615F, len: 6) // "_al_er"
-        C11Buf.putW(&out, &cur, 0x65646F635F72, len: 6) // "r_code"
-        C11Buf.putW(&out, &cur, 0x6928203D20, len: 5) // " = (i"
-        C11Buf.putW(&out, &cur, 0x745F3436746E, len: 6) // "nt64_t"
+        C11Buf.putW(&out, &cur, 0x72655F6C615F, len: 6)
+        C11Buf.putW(&out, &cur, 0x65646F635F72, len: 6)
+        C11Buf.putW(&out, &cur, 0x6928203D20, len: 5)
+        C11Buf.putW(&out, &cur, 0x745F3436746E, len: 6)
         C11Buf.putW(&out, &cur, 0x2829, len: 2)
         C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeA(ast, node), &out, &cur)
-        C11Buf.putW(&out, &cur, 0x5F203B29, len: 4) // "); _"
-        C11Buf.putW(&out, &cur, 0x7272655F6C61, len: 6) // "al_err"
-        C11Buf.putW(&out, &cur, 0x67616C665F, len: 5) // "_flag"
-        C11Buf.putW(&out, &cur, 0x203B31203D20, len: 6) // " = 1; "
-        C11StmtEmit.emitErrorReturn(&out, &cur)
+        C11Buf.putW(&out, &cur, 0x5F203B29, len: 4)
+        C11Buf.putW(&out, &cur, 0x7272655F6C61, len: 6)
+        C11Buf.putW(&out, &cur, 0x67616C665F, len: 5)
+        C11Buf.putW(&out, &cur, 0x0A3B31203D20, len: 6)
+        C11Buf.putIndent(&out, &cur)
+        C11StmtEmit.emitErrorReturn(src, tokens, ast, extra, &out, &cur)
     }
 
     private static fun emitDoCatch(
@@ -319,33 +302,23 @@ pub struct C11StmtEmit {
         _ node: u32, tailReturn: bool, out: inout Span<u8>, cur: inout Span<u32>
     ) {
         let cid: u32 = cur.count >= 3 ? (cur[2] +% 1) : 1
-        if cur.count >= 3 {
-            cur[2] = cid
-        }
+        if cur.count >= 3 { cur[2] = cid }
         let previousCatch: u32 = cur.count >= 32 ? cur[30] : 0
-        if cur.count >= 32 {
-            cur[30] = cid
-        }
-        C11Buf.putIndent(&out, &cur)
-        C11Buf.putW(&out, &cur, 0x72655F6C615F, len: 6)
-        C11Buf.putW(&out, &cur, 0x67616C665F72, len: 6)
-        C11Buf.putW(&out, &cur, 0x0A3B30203D20, len: 6) // " = 0;\n"
+        if cur.count >= 32 { cur[30] = cid }
+        let prevCatchMark: u32 = C11Raii.pushWatermark(slot: 59, &cur)
+        C11Raii.emitClearErrFlag(&out, &cur)
         C11StmtEmit.emitBlockBody(src, tokens, ast, extra, AstArena.nodeA(ast, node), tailReturn: tailReturn, &out, &cur)
-        if cur.count >= 32 {
-            cur[30] = previousCatch
-        }
+        C11Raii.popWatermark(slot: 59, prev: prevCatchMark, &cur)
+        if cur.count >= 32 { cur[30] = previousCatch }
         C11Buf.putIndent(&out, &cur)
-        C11Buf.putW(&out, &cur, 0x635F6C615F, len: 5) // "_al_c"
+        C11Buf.putW(&out, &cur, 0x635F6C615F, len: 5)
         C11Buf.putU32(&out, &cur, cid)
-        C11Buf.putW(&out, &cur, 0x6669203B3A, len: 5) // ":; if"
-        C11Buf.putW(&out, &cur, 0x615F2820, len: 4) // " (_a"
-        C11Buf.putW(&out, &cur, 0x7272655F6C, len: 5) // "l_err"
-        C11Buf.putW(&out, &cur, 0x67616C665F, len: 5) // "_flag"
-        C11Buf.putW(&out, &cur, 0x0A7B2029, len: 4) // ") {\n"
-        C11Buf.putIndent(&out, &cur)
-        C11Buf.putW(&out, &cur, 0x72655F6C615F, len: 6)
-        C11Buf.putW(&out, &cur, 0x67616C665F72, len: 6)
-        C11Buf.putW(&out, &cur, 0x0A3B30203D20, len: 6)
+        C11Buf.putW(&out, &cur, 0x6669203B3A, len: 5)
+        C11Buf.putW(&out, &cur, 0x615F2820, len: 4)
+        C11Buf.putW(&out, &cur, 0x7272655F6C, len: 5)
+        C11Buf.putW(&out, &cur, 0x67616C665F, len: 5)
+        C11Buf.putW(&out, &cur, 0x0A7B2029, len: 4)
+        C11Raii.emitClearErrFlag(&out, &cur)
         let etok: u32 = AstArena.nodeToken(ast, node)
         if etok > 0 && ((etok -% 1) as usize) < tokens.count {
             let eOffset: usize = tokenOffset(tokens[(etok -% 1) as usize])
@@ -369,20 +342,20 @@ pub struct C11StmtEmit {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         rv: u32, out: inout Span<u8>, cur: inout Span<u32>
     ) {
-        C11Raii.disarmExpr(src, tokens, ast, exprNode: rv, &cur)
-        let hasRaii: bool = cur.count >= 64 && C11Raii.hasActive(cur, from: 0, to: cur[32] as usize)
-        if hasRaii && rv != 0 {
+        let toMark: usize = C11Raii.mark(cur)
+        let hasRaii: bool = C11Raii.hasActive(cur, from: 0, to: toMark)
+        if hasRaii && rv != 0 && cur.count >= 64 && cur[57] != 0 {
             let rid: u32 = cur[2] +% 1
             cur[2] = rid
             C11Buf.putIndent(&out, &cur)
-            C11Buf.putW(&out, &cur, 0x6F7475615F5F, len: 6) // "__auto"
-            C11Buf.putW(&out, &cur, 0x20657079745F, len: 6) // "_type "
-            C11Buf.putW(&out, &cur, 0x725F6C615F, len: 5) // "_al_r"
+            C11Raii.emitRetType(src, tokens, ast, &out, &cur)
+            C11Buf.putW(&out, &cur, 0x725F6C615F20, len: 6)
             C11Buf.putU32(&out, &cur, rid)
             C11Buf.putW(&out, &cur, 0x203D20, len: 3)
             C11ExprEmit.emitExpression(src, tokens, ast, extra, rv, &out, &cur)
             C11Buf.putW(&out, &cur, 0x0A3B, len: 2)
-            C11Raii.emitCleanups(src, tokens, from: 0, to: cur[32] as usize, &out, &cur)
+            let skipId: u32 = C11Raii.isSpanRetType(src, tokens, ast, cur) ? rid : 0
+            C11StmtEmit.emitCleanupsRange(src, tokens, ast, extra, from: 0, to: toMark, isError: false, skipRetId: skipId, &out, &cur)
             C11Buf.putIndent(&out, &cur)
             C11Buf.putW(&out, &cur, 0x206E7275746572, len: 7)
             C11Buf.putW(&out, &cur, 0x725F6C615F, len: 5)
@@ -391,7 +364,7 @@ pub struct C11StmtEmit {
             return
         }
         if hasRaii {
-            C11Raii.emitCleanups(src, tokens, from: 0, to: cur[32] as usize, &out, &cur)
+            C11StmtEmit.emitCleanupsRange(src, tokens, ast, extra, from: 0, to: toMark, isError: false, skipRetId: 0, &out, &cur)
         }
         C11Buf.putIndent(&out, &cur)
         C11Buf.putW(&out, &cur, 0x6E7275746572, len: 6)
@@ -402,20 +375,35 @@ pub struct C11StmtEmit {
         C11Buf.putW(&out, &cur, 0x0A3B, len: 2)
     }
 
+    private static fun emitAssignStmt(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ node: u32, out: inout Span<u8>, cur: inout Span<u32>
+    ) {
+        let lhs: u32 = AstArena.nodeA(ast, node)
+        let rhs: u32 = AstArena.nodeB(ast, node)
+        if AstArena.nodeAux(ast, node) == 47 && AstArena.nodeKind(ast, lhs) == AstKind.ident()
+            && C11Raii.isTrackedIdent(src, tokens, target: AstArena.nodeToken(ast, lhs), cur)
+            && C11Raii.isHeapSpanInit(src, tokens, ast, extra, initNode: rhs)
+        {
+            C11Raii.emitSpanFree(src, tokens, nt: AstArena.nodeToken(ast, lhs), skipRetId: 0, &out, &cur)
+        }
+        C11Buf.putIndent(&out, &cur)
+        C11ExprEmit.emitExpression(src, tokens, ast, extra, lhs, &out, &cur)
+        C11Raii.emitAssignOpcode(AstArena.nodeAux(ast, node), &out, &cur)
+        C11ExprEmit.emitExpression(src, tokens, ast, extra, rhs, &out, &cur)
+        C11Buf.putW(&out, &cur, 0x0A3B, len: 2)
+        if AstArena.nodeKind(ast, rhs) == AstKind.tryExpression() {
+            C11StmtEmit.emitTryCheck(src, tokens, ast, extra, &out, &cur)
+        }
+    }
+
     private static fun emitStatement(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ node: u32, tailReturn: bool, out: inout Span<u8>, cur: inout Span<u32>
     ) {
-        let k: u32 = AstArena.nodeKind(ast, node)
-        switch k {
+        switch AstArena.nodeKind(ast, node) {
             case 11, 12 { C11StmtEmit.emitLetStatement(src, tokens, ast, extra, node, &out, &cur) }
-            case 13 {
-                C11Buf.putIndent(&out, &cur)
-                C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeA(ast, node), &out, &cur)
-                C11StmtEmit.emitAssignOpcode(AstArena.nodeAux(ast, node), &out, &cur)
-                C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeB(ast, node), &out, &cur)
-                C11Buf.putW(&out, &cur, 0x0A3B, len: 2)
-            }
+            case 13 { C11StmtEmit.emitAssignStmt(src, tokens, ast, extra, node, &out, &cur) }
             case 14 { C11StmtEmit.emitIf(src, tokens, ast, extra, node, tailReturn: tailReturn, &out, &cur) }
             case 15 { C11StmtEmit.emitSwitch(src, tokens, ast, extra, node, tailReturn: tailReturn, &out, &cur) }
             case 17 { C11StmtEmit.emitForRange(src, tokens, ast, extra, node, &out, &cur) }
@@ -424,16 +412,20 @@ pub struct C11StmtEmit {
                 C11Buf.putW(&out, &cur, 0x2820656C696877, len: 7)
                 C11ExprEmit.emitUnparen(src, tokens, ast, extra, AstArena.nodeA(ast, node), &out, &cur)
                 C11Buf.putW(&out, &cur, 0x0A7B2029, len: 4)
+                let prevLoop: u32 = C11Raii.pushWatermark(slot: 58, &cur)
                 C11StmtEmit.emitBlockBody(src, tokens, ast, extra, AstArena.nodeB(ast, node), tailReturn: false, &out, &cur)
+                C11Raii.popWatermark(slot: 58, prev: prevLoop, &cur)
                 C11Buf.putIndent(&out, &cur)
                 C11Buf.putW(&out, &cur, 0x0A7D, len: 2)
             }
             case 19 { C11StmtEmit.emitReturnWithRaii(src, tokens, ast, extra, rv: AstArena.nodeA(ast, node), &out, &cur) }
             case 20 {
+                if cur.count >= 64 { C11StmtEmit.emitCleanupsRange(src, tokens, ast, extra, from: cur[58] as usize, to: cur[32] as usize, isError: false, skipRetId: 0, &out, &cur) }
                 C11Buf.putIndent(&out, &cur)
                 C11Buf.putW(&out, &cur, 0x0A3B6B61657262, len: 7)
             }
             case 21 {
+                if cur.count >= 64 { C11StmtEmit.emitCleanupsRange(src, tokens, ast, extra, from: cur[58] as usize, to: cur[32] as usize, isError: false, skipRetId: 0, &out, &cur) }
                 C11Buf.putIndent(&out, &cur)
                 C11Buf.putW(&out, &cur, 0x65756E69746E6F63, len: 8)
                 C11Buf.putW(&out, &cur, 0x0A3B, len: 2)
@@ -444,13 +436,14 @@ pub struct C11StmtEmit {
                     C11StmtEmit.emitReturnWithRaii(src, tokens, ast, extra, rv: inner, &out, &cur)
                     return
                 }
-                C11Raii.disarmExpr(src, tokens, ast, exprNode: inner, &cur)
                 C11Buf.putIndent(&out, &cur)
                 C11ExprEmit.emitExpression(src, tokens, ast, extra, inner, &out, &cur)
                 C11Buf.putW(&out, &cur, 0x0A3B, len: 2)
-                if AstArena.nodeKind(ast, inner) == AstKind.tryExpression() {
-                    C11StmtEmit.emitTryCheck(&out, &cur)
-                }
+                if AstArena.nodeKind(ast, inner) == AstKind.tryExpression() { C11StmtEmit.emitTryCheck(src, tokens, ast, extra, &out, &cur) }
+            }
+            case 23 {
+                let aux: u32 = AstArena.nodeAux(ast, node)
+                if aux <= 1 { C11Raii.recordDefer(blk: AstArena.nodeA(ast, node), onErr: aux == 1, &cur) }
             }
             case 10 { C11StmtEmit.emitBlockBody(src, tokens, ast, extra, blk: node, tailReturn: tailReturn, &out, &cur) }
             case 24 { C11StmtEmit.emitThrow(src, tokens, ast, extra, node, &out, &cur) }
@@ -469,12 +462,18 @@ pub struct C11StmtEmit {
         if cur.count >= 2 { cur[1] +%= 1 }
         let off = AstArena.nodeA(ast, blk) as usize
         let cnt = AstArena.nodeB(ast, blk) as usize
+        var lastKind: u32 = 0
         for i in 0..cnt {
             if off +% i < extra.count {
-                C11StmtEmit.emitStatement(src, tokens, ast, extra, extra[off +% i], tailReturn: tailReturn && (i +% 1 == cnt), &out, &cur)
+                let st: u32 = extra[off +% i]
+                lastKind = AstArena.nodeKind(ast, st)
+                C11StmtEmit.emitStatement(src, tokens, ast, extra, st, tailReturn: tailReturn && (i +% 1 == cnt), &out, &cur)
             }
         }
-        C11Raii.exitScope(src, tokens, raiiMark: raiiMark, tailReturn: tailReturn, &out, &cur)
+        if C11Raii.needsScopeExitCleanup(cur, raiiMark: raiiMark, tailReturn: tailReturn, lastKind: lastKind) {
+            C11StmtEmit.emitCleanupsRange(src, tokens, ast, extra, from: raiiMark, to: cur[32] as usize, isError: false, skipRetId: 0, &out, &cur)
+        }
+        if cur.count >= 64 { cur[32] = raiiMark as u32 }
         if cur.count >= 2 && cur[1] > 0 { cur[1] -%= 1 }
     }
 }

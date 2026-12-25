@@ -234,12 +234,18 @@ pub struct C11AstEmit {
             cur[30] = 0
             cur[31] = 0
         }
+        C11Raii.resetScope(&cur, retTypeNode: 0xFFFF_FFFE)
         C11StmtEmit.emitBlockBody(src, tokens, ast, extra, body, tailReturn: true, &out, &cur)
         C11Buf.putW(&out, &cur, 0x0A7D, len: 2)
     }
 
     private static fun isMainToken(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, fnTok: u32) -> bool {
         ownerToken == 0xFFFF_FFFF && (fnTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[fnTok as usize], 0x6E69616D, len: 4)
+    }
+
+    private static fun retTypeNodeOf(_ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32) -> u32 {
+        let metaOff = AstArena.nodeA(ast, functionNode) as usize
+        metaOff +% 2 < extra.count ? extra[metaOff +% 2] : 0
     }
 
     private static fun emitOneFunction(
@@ -275,7 +281,7 @@ pub struct C11AstEmit {
             cur[30] = 0
             cur[31] = returnType == 0 ? 1 : 0
         }
-        C11Raii.resetScope(&cur)
+        C11Raii.resetScope(&cur, retTypeNode: C11AstEmit.retTypeNodeOf(ast, extra, functionNode: functionNode))
         C11Buf.putW(&out, &cur, 0x0A7B20, len: 3)
         C11StmtEmit.emitBlockBody(src, tokens, ast, extra, body, tailReturn: returnType != 0, &out, &cur)
         C11Buf.putW(&out, &cur, 0x0A7D, len: 2)

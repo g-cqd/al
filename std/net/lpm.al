@@ -52,12 +52,14 @@ pub struct CryptoKeyRouter: Sendable {
     }
 
     /// Loads big-endian IPv4 source (`isIngress=true`) or destination (`isIngress=false`) from raw packet.
+    /// Returns `0` when the packet header is not IPv4 (`version != 4`) or has an invalid IHL (`< 5`).
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun extractIPv4Address(_ packet: Span<u8>, packetLen: usize, isIngress: bool) -> u32
     spec {
         effects no_alloc, no_recursion
         requires packetLen <= packet.count && packetLen >= 20
     } {
+        if (packet[0] >> 4) != 4 || (packet[0] & 0x0F) < 5 { return 0 }
         let off: usize = if isIngress { 12 } else { 16 }
         Endian.loadBE32(packet, at: off)
     }

@@ -159,7 +159,8 @@ pub linear struct MinMaxHeap: Releasable {
 
     private mutating fun swapAt(_ a: usize, _ b: usize) {
         let tmp: u64 = self.data.get(a)
-        self.data.set(a, self.data.get(b))
+        let vb: u64 = self.data.get(b)
+        self.data.set(a, vb)
         self.data.set(b, tmp)
     }
 

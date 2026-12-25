@@ -55,7 +55,12 @@ pub struct C11RtEmit {
         C11RtEmit.putString("AL_FN al_span_u64 HeapBuf__alloc_u64(size_t n) { return (al_span_u64){ (uint64_t *)calloc(n ? n : 1, sizeof(uint64_t)), n }; }\n", &out, &cur)
         C11RtEmit.putString("AL_FN al_span_u64 HeapBuf__alloc_obj(size_t n) { return (al_span_u64){ (uint64_t *)calloc(n ? n : 1, 512), n }; }\n", &out, &cur)
         C11RtEmit.putString("AL_FN void HeapBuf__free_u64(al_span_u64 s) { free(s.ptr); }\n", &out, &cur)
+        C11RtEmit.putString("AL_FN void HeapBuf__free_u8_p(al_span_u8 *s) { if (s->ptr) { free(s->ptr); s->ptr = NULL; s->count = 0; } }\n", &out, &cur)
+        C11RtEmit.putString("AL_FN void HeapBuf__free_u32_p(al_span_u32 *s) { if (s->ptr) { free(s->ptr); s->ptr = NULL; s->count = 0; } }\n", &out, &cur)
+        C11RtEmit.putString("AL_FN void HeapBuf__free_u64_p(al_span_u64 *s) { if (s->ptr) { free(s->ptr); s->ptr = NULL; s->count = 0; } }\n", &out, &cur)
         C11RtEmit.putString("#define HeapBuf__free(s) _Generic((s), al_span_u8: HeapBuf__free_u8, al_span_u32: HeapBuf__free_u32, al_span_u64: HeapBuf__free_u64)(s)\n", &out, &cur)
+        C11RtEmit.putString("#define AL_FREE_SPAN(s) _Generic((s), al_span_u8: HeapBuf__free_u8_p, al_span_u32: HeapBuf__free_u32_p, al_span_u64: HeapBuf__free_u64_p)(&(s))\n", &out, &cur)
+        C11RtEmit.putString("#define AL_FREE_IF_NE(s, p) do { if ((const void *)(s).ptr != (const void *)(p)) { AL_FREE_SPAN(s); } } while (0)\n", &out, &cur)
         C11RtEmit.putString("AL_FN al_span_u64 HeapBuf__mmap_u64(size_t n) { return HeapBuf__alloc_u64(n); }\n", &out, &cur)
         C11RtEmit.putString("AL_FN void HeapBuf__munmap_u64(al_span_u64 s) { free(s.ptr); }\n", &out, &cur)
         C11RtEmit.emitRuntimeBridge(&out, &cur)
@@ -92,7 +97,7 @@ pub struct C11RtEmit {
 }
 
 test "C11RtEmit emits C11 runtime helpers cleanly into buffer" {
-    var out = Span<u8>(stack: 8192)
+    var out = Span<u8>(stack: 12_288)
     var cur = Span<u32>(stack: 2)
     cur[0] = 0
     C11RtEmit.emitRuntimeHelpers(&out, &cur)

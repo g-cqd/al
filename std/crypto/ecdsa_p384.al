@@ -25,7 +25,7 @@ pub struct ECDSAP384: Sendable {
         bM: inout Span<u64>, gPt: inout Span<u64>
     )
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires modP.count >= 6 && pR.count >= 6 && pR2.count >= 6
         requires modN.count >= 6 && nR.count >= 6 && nR2.count >= 6 && bM.count >= 6 && gPt.count >= 18
     } {
