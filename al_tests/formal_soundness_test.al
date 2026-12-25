@@ -14,6 +14,7 @@ use al.std.formal.checked_buf
 use al.std.formal.checked_math
 use al.std.formal.contracts
 use al.std.formal.diff_graph
+use al.std.formal.diff_spfa
 use al.std.formal.euf
 use al.std.formal.farkas
 use al.std.formal.fingerprint_set
@@ -34,6 +35,7 @@ use al.std.formal.sat
 use al.std.formal.simplex_lra
 use al.std.formal.smt
 use al.std.formal.smt_solver
+use al.std.formal.smt_workspace
 use al.std.formal.tactics
 use al.std.formal.verdict
 use al.std.formal.weak_memory
@@ -390,5 +392,51 @@ suite "Formal Soundness & Proof-Checking Regression Suite" {
         var bw = CheckedByteWriter()
         expect(bw.putSlice(&bwBuf, b"ok:") && bw.putI64(&bwBuf, -7) && bw.isHealthy && bw.len == 5)
         expect(!bw.putSlice(&bwBuf, b"overflow") && bw.poisoned && bw.len == 5)
+    }
+
+    test "Wave 4A shared DiffSpfa CSR+SPFA and SmtWorkspace batch zero-reallocation reuse" {
+        // 1. DiffSpfa sparse 32-node chain proves x31 - x0 <= -31 via CSR+SPFA
+        var cSrc = Span<u32>(stack: 32)
+        var cDst = Span<u32>(stack: 32)
+        var cWt = Span<i64>(stack: 32)
+        for i in 0..31 {
+            cSrc[i] = i as u32
+            cDst[i] = (i +% 1) as u32
+            cWt[i] = -1
+        }
+        var path = Span<u32>(stack: 64)
+        let pLen: usize = DiffGraph.proveUpperBound(
+            numNodes: 32, edgeCount: 31, cSrc, cDst, cWt, fromNode: 0, toNode: 31, bound: -31, &path
+        )
+        expect(pLen == 31 && DiffGraph.replayDiffPath(
+            numNodes: 32, edgeCount: 31, cSrc, cDst, cWt, path, pathLen: pLen, fromNode: 0, toNode: 31, bound: -31
+        ))
+
+        // 2. Reusable SmtWorkspace 12 MiB slabs serve multiple SAT & RUP-certified UNSAT queries with zero stale leakage
+        var bitPool = Span<u32>(heap: SmtWorkspace.bitPoolCap)
+        var cnf = Span<u32>(heap: SmtWorkspace.cnfCap)
+        var rupBuf = Span<u32>(heap: SmtWorkspace.rupCap)
+        var m = Span<u64>(stack: 8)
+        var st: Span<u32> = [0, 0, 0, 0]
+        let qSat: Span<u8> = b"(set-logic QF_BV)(declare-const x (_ BitVec 8))(assert (= (bvadd x (_ bv3 8)) (_ bv10 8)))(check-sat)"
+        let qUnsat: Span<u8> = b"(set-logic QF_BV)(declare-const x (_ BitVec 8))(assert (not (= (bvadd x (_ bv1 8)) (bvadd (_ bv1 8) x))))(check-sat)"
+        let r1: u32 = SmtSolver.checkScriptWithSlabs(
+            qSat, srcLen: qSat.count, maxConflicts: 5000, certifyRup: true,
+            &bitPool, &cnf, &rupBuf, &m, &st
+        )
+        expect(r1 == 1 && m[0] == 7)
+        let r2: u32 = SmtSolver.checkScriptWithSlabs(
+            qUnsat, srcLen: qUnsat.count, maxConflicts: 5000, certifyRup: true,
+            &bitPool, &cnf, &rupBuf, &m, &st
+        )
+        expect(r2 == 0 && st[1] > 0)
+        let r3: u32 = SmtSolver.checkScriptWithSlabs(
+            qSat, srcLen: qSat.count, maxConflicts: 5000, certifyRup: true,
+            &bitPool, &cnf, &rupBuf, &m, &st
+        )
+        expect(r3 == 1 && m[0] == 7)
+        bitPool.deallocate()
+        cnf.deallocate()
+        rupBuf.deallocate()
     }
 }

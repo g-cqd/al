@@ -15,6 +15,7 @@ use al.std.formal.checked_buf
 use al.std.formal.checked_math
 use al.std.formal.contracts
 use al.std.formal.diff_graph
+use al.std.formal.diff_spfa
 use al.std.formal.dpor
 use al.std.formal.euf
 use al.std.formal.farkas
@@ -51,6 +52,7 @@ use al.std.formal.smt_dag
 use al.std.formal.smt_lexer
 use al.std.formal.smt_parser
 use al.std.formal.smt_solver
+use al.std.formal.smt_workspace
 use al.std.formal.tactics
 use al.std.formal.unsat_core
 use al.std.formal.verdict

@@ -481,6 +481,7 @@ SUITES=(
     std/formal/smt_parser.al
     std/formal/verdict.al
     std/formal/smt_solver.al
+    std/formal/smt_workspace.al
     std/formal/tactics.al
     std/formal/unsat_core.al
     std/formal/weak_memory.al
@@ -648,6 +649,7 @@ SUITES=(
     std/formal/lrat_stream.al
     std/formal/model_eval.al
     std/formal/diff_graph.al
+    std/formal/diff_spfa.al
     std/formal/octagon.al
     std/formal/octagon_witness.al
     std/testing/pbt.al

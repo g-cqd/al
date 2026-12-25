@@ -26,6 +26,7 @@
 proven mod al.std.formal.octagon
 
 use al.std.formal.diff_graph
+use al.std.formal.diff_spfa
 
 /// Sparse `2V`-node Octagon (`±x ± y <= c`) solver with CSR+SPFA fast-path & zero-alloc Farkas witnesses.
 pub struct Octagon: Sendable {
@@ -186,151 +187,6 @@ pub struct Octagon: Sendable {
             && Octagon.addDiffLe(v: baseVar, u: probeVar, c: -1, &src, &dst, &wt, &ec)
     }
 
-    private static fun buildCsr(
-        numNodes: usize, edgeCount: usize, _ src: Span<u32>, _ dst: Span<u32>,
-        row: inout Span<u32>, col: inout Span<u32>, eid: inout Span<u32>
-    )
-    spec { effects no_alloc, no_recursion } {
-        for i in 0..(numNodes +% 1) {
-            row[i] = 0
-        }
-        for e in 0..edgeCount {
-            let u = src[e] as usize
-            row[u +% 1] = row[u +% 1] +% 1
-        }
-        for i in 0..numNodes {
-            row[i +% 1] = row[i +% 1] +% row[i]
-        }
-        var cur = Span<u32>(stack: 256)
-        for i in 0..numNodes {
-            cur[i] = row[i]
-        }
-        for e in 0..edgeCount {
-            let u = src[e] as usize
-            let p = cur[u] as usize
-            cur[u] = cur[u] +% 1
-            col[p] = dst[e]
-            eid[p] = e as u32
-        }
-    }
-
-    private static fun relaxCsrNode(
-        u: usize, numNodes: usize,
-        _ row: Span<u32>, _ col: Span<u32>, _ eid: Span<u32>, _ wt: Span<i64>,
-        outDist: inout Span<i64>, outPred: inout Span<u32>,
-        stFlags: inout Span<u8>, qBuf: inout Span<u32>
-    ) -> bool
-    spec { effects no_alloc, no_recursion } {
-        // stFlags layout: [0..256)=act, [256..512)=inq; qBuf layout: [0..256)=ring, [256..512)=cnt, [512]=head, [513]=tail
-        var ok = Span<u8>(stack: 1)
-        let e0 = row[u] as usize
-        let e1 = row[u +% 1] as usize
-        for p in e0..e1 {
-            let e = eid[p] as usize
-            let v = col[p] as usize
-            let cand: i64 = DiffGraph.checkedAdd(outDist[u], wt[e], &ok)
-            if ok[0] == 0 {
-                if wt[e] < 0 {
-                    return false
-                }
-                continue
-            }
-            if stFlags[v] == 0 || cand < outDist[v] {
-                outDist[v] = cand
-                outPred[v] = e as u32
-                stFlags[v] = 1
-                if stFlags[256 +% v] == 0 {
-                    let c: u32 = qBuf[256 +% v] +% 1
-                    qBuf[256 +% v] = c
-                    if (c as usize) >= numNodes {
-                        return false
-                    }
-                    stFlags[256 +% v] = 1
-                    let tail = qBuf[513] as usize
-                    qBuf[tail & 255] = v as u32
-                    qBuf[513] = (tail +% 1) as u32
-                }
-            }
-        }
-        true
-    }
-
-    private static fun runSpfaFrom(
-        numNodes: usize, edgeCount: usize, _ src: Span<u32>, _ dst: Span<u32>, _ wt: Span<i64>,
-        fromNode: u32, outDist: inout Span<i64>, outPred: inout Span<u32>, outAct: inout Span<u8>
-    ) -> bool
-    spec { effects no_alloc, no_recursion } {
-        if numNodes == 0 || numNodes > 256 || edgeCount > 512 {
-            return false
-        }
-        var row = Span<u32>(stack: 257)
-        var col = Span<u32>(stack: 512)
-        var eid = Span<u32>(stack: 512)
-        Octagon.buildCsr(numNodes: numNodes, edgeCount: edgeCount, src, dst, &row, &col, &eid)
-        var stFlags = Span<u8>(stack: 512)
-        var qBuf = Span<u32>(stack: 514)
-        for i in 0..numNodes {
-            outDist[i] = 0
-            outPred[i] = 0xFFFF_FFFF
-            stFlags[i] = 0
-            stFlags[256 +% i] = 0
-            qBuf[256 +% i] = 0
-        }
-        stFlags[fromNode as usize] = 1
-        stFlags[256 +% (fromNode as usize)] = 1
-        qBuf[0] = fromNode
-        qBuf[512] = 0
-        qBuf[513] = 1
-        let budget: usize = numNodes *% (edgeCount +% 1)
-        for _iter in 0..budget {
-            if qBuf[512] == qBuf[513] {
-                for i in 0..numNodes {
-                    outAct[i] = stFlags[i]
-                }
-                return true
-            }
-            let head = qBuf[512] as usize
-            let u = qBuf[head & 255] as usize
-            qBuf[512] = (head +% 1) as u32
-            stFlags[256 +% u] = 0
-            if !Octagon.relaxCsrNode(
-                u: u, numNodes: numNodes, row, col, eid, wt, &outDist, &outPred, &stFlags, &qBuf
-            ) {
-                return false
-            }
-        }
-        false
-    }
-
-    private static fun unwindWitness(
-        numNodes: usize, edgeCount: usize, _ src: Span<u32>, _ pred: Span<u32>,
-        fromNode: u32, toNode: u32, outPath: inout Span<u32>
-    ) -> usize
-    spec { effects no_alloc, no_recursion } {
-        var rev = Span<u32>(stack: 256)
-        var len: usize = 0
-        var cur: u32 = toNode
-        for _k in 0..numNodes {
-            if cur == fromNode {
-                break
-            }
-            let pe = pred[cur as usize] as usize
-            if pe >= edgeCount {
-                return 0xFFFF_FFFF
-            }
-            rev[len] = pe as u32
-            len +%= 1
-            cur = src[pe]
-        }
-        if cur != fromNode {
-            return 0xFFFF_FFFF
-        }
-        for i in 0..len {
-            outPath[i] = rev[len -% 1 -% i]
-        }
-        len
-    }
-
     private static fun isValidQuery(
         numVars: usize, edgeCount: usize, _ src: Span<u32>, _ dst: Span<u32>, _ wt: Span<i64>,
         fromNode: u32, toNode: u32, outCap: usize
@@ -364,12 +220,12 @@ pub struct Octagon: Sendable {
         var dist = Span<i64>(stack: 256)
         var pred = Span<u32>(stack: 256)
         var act = Span<u8>(stack: 256)
-        if !Octagon.runSpfaFrom(
+        if !DiffSpfa.runFrom(
             numNodes: numNodes, edgeCount: edgeCount, src, dst, wt, fromNode: fromNode, &dist, &pred, &act
         ) || act[toNode as usize] == 0 || dist[toNode as usize] > bound {
             return 0xFFFF_FFFF
         }
-        let len: usize = Octagon.unwindWitness(
+        let len: usize = DiffSpfa.unwindPath(
             numNodes: numNodes, edgeCount: edgeCount, src, pred, fromNode: fromNode, toNode: toNode, &outPath
         )
         if len == 0xFFFF_FFFF {
@@ -420,9 +276,9 @@ pub struct Octagon: Sendable {
         var d2 = Span<i64>(stack: 256)
         var p2 = Span<u32>(stack: 256)
         var a2 = Span<u8>(stack: 256)
-        if !Octagon.runSpfaFrom(
+        if !DiffSpfa.runFrom(
             numNodes: numNodes, edgeCount: edgeCount, src, dst, wt, fromNode: (u << 1) | 1, &d1, &p1, &a1
-        ) || !Octagon.runSpfaFrom(
+        ) || !DiffSpfa.runFrom(
             numNodes: numNodes, edgeCount: edgeCount, src, dst, wt, fromNode: (v << 1) | 1, &d2, &p2, &a2
         ) || a1[(u << 1) as usize] == 0 || a2[(v << 1) as usize] == 0 {
             return 0xFFFF_FFFF

@@ -15,6 +15,7 @@
 proven mod al.std.formal.diff_graph
 
 use al.std.formal.checked_math
+use al.std.formal.diff_spfa
 use al.std.formal.model_eval
 use al.std.formal.verdict
 
@@ -365,6 +366,11 @@ pub struct DiffGraph: Sendable {
         active: inout Span<u8>
     ) -> bool
     spec { effects no_alloc, no_recursion } {
+        if edgeCount <= DiffSpfa.maxEdges {
+            return DiffSpfa.runFrom(
+                numNodes: numNodes, edgeCount: edgeCount, src, dst, wt, fromNode: fromNode, &dist, &pred, &active
+            )
+        }
         var lastNode: Span<u32> = [0]
         for i in 0..numNodes {
             dist[i] = 0

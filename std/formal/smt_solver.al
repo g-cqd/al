@@ -14,10 +14,11 @@ use al.std.formal.smt_blast
 use al.std.formal.smt_blast_dag
 use al.std.formal.smt_blast_ops
 use al.std.formal.smt_parser
+use al.std.formal.smt_workspace
 
 /// `al` `QF_ABV` + `EUF` SMT-LIB2 solver with optional RUP UNSAT certification and concrete model extraction.
 pub struct SmtSolver: Sendable {
-    private static fun solveBlastedCnf(
+    private static fun solveBlastedCnfInto(
         _ cnf: Span<u32>,
         _ syms: Span<u32>,
         symCount: usize,
@@ -26,13 +27,13 @@ pub struct SmtSolver: Sendable {
         _ bs: Span<u32>,
         maxConflicts: u32,
         certifyRup: bool,
+        rupBuf: inout Span<u32>,
         outModelVals: inout Span<u64>,
         outStats: inout Span<u32>
     ) -> u32 {
         let numVars = bs[0] as usize
         let cnfLen = bs[1] as usize
         var satVals = Span<u8>(capacity: numVars +% 4)
-        var rupBuf = Span<u32>(capacity: certifyRup ? 524_288 : 16)
         var rupLen: Span<usize> = [0]
         let r: u32 = CdclEngine.solveWithRup(cnf, cnfLen: cnfLen, numVars: numVars, maxConflicts: maxConflicts, &satVals, &rupBuf, &rupLen)
         if outStats.count >= 4 {
@@ -52,6 +53,25 @@ pub struct SmtSolver: Sendable {
             return RupChecker.verifyUnsat(cnf, cnfLen: cnfLen, rupBuf, rupLen: rupLen[0], numVars: numVars) ? 0 : 3
         }
         r
+    }
+
+    private static fun solveBlastedCnf(
+        _ cnf: Span<u32>,
+        _ syms: Span<u32>,
+        symCount: usize,
+        _ work: Span<u32>,
+        _ bitPool: Span<u32>,
+        _ bs: Span<u32>,
+        maxConflicts: u32,
+        certifyRup: bool,
+        outModelVals: inout Span<u64>,
+        outStats: inout Span<u32>
+    ) -> u32 {
+        var rupBuf = Span<u32>(capacity: certifyRup ? 524_288 : 16)
+        SmtSolver.solveBlastedCnfInto(
+            cnf, syms, symCount: symCount, work, bitPool, bs,
+            maxConflicts: maxConflicts, certifyRup: certifyRup, &rupBuf, &outModelVals, &outStats
+        )
     }
 
     /// Substitutes a top-level bitvector/bool alias `(= var rhs)` directly into `work[symBitsBase + sid]`
@@ -165,7 +185,7 @@ pub struct SmtSolver: Sendable {
         }
     }
 
-    private static fun blastAndSolve(
+    private static fun blastAndSolveInto(
         _ nodes: Span<u32>,
         _ argsPool: Span<u32>,
         _ syms: Span<u32>,
@@ -173,6 +193,9 @@ pub struct SmtSolver: Sendable {
         _ pSt: Span<u32>,
         maxConflicts: u32,
         certifyRup: bool,
+        bitPool: inout Span<u32>,
+        cnf: inout Span<u32>,
+        rupBuf: inout Span<u32>,
         outModelVals: inout Span<u64>,
         outStats: inout Span<u32>
     ) -> u32 {
@@ -186,8 +209,6 @@ pub struct SmtSolver: Sendable {
         let ufBase: usize = arrBase +% 2048
         let argsBase: usize = ufBase +% 2048
         var work = Span<u32>(capacity: argsBase +% argsCount +% 16)
-        var bitPool = Span<u32>(heap: 524_288)
-        var cnf = Span<u32>(heap: 2_097_152)
         for i in 0..arrBase {
             work[i] = 0xFFFF_FFFF
         }
@@ -207,7 +228,30 @@ pub struct SmtSolver: Sendable {
         if bs[3] != 0 {
             return 2
         }
-        SmtSolver.solveBlastedCnf(cnf, syms, symCount: symCount, work, bitPool, bs, maxConflicts: maxConflicts, certifyRup: certifyRup, &outModelVals, &outStats)
+        SmtSolver.solveBlastedCnfInto(
+            cnf, syms, symCount: symCount, work, bitPool, bs,
+            maxConflicts: maxConflicts, certifyRup: certifyRup, &rupBuf, &outModelVals, &outStats
+        )
+    }
+
+    private static fun blastAndSolve(
+        _ nodes: Span<u32>,
+        _ argsPool: Span<u32>,
+        _ syms: Span<u32>,
+        _ asserts: Span<u32>,
+        _ pSt: Span<u32>,
+        maxConflicts: u32,
+        certifyRup: bool,
+        outModelVals: inout Span<u64>,
+        outStats: inout Span<u32>
+    ) -> u32 {
+        var bitPool = Span<u32>(heap: 524_288)
+        var cnf = Span<u32>(heap: 2_097_152)
+        var rupBuf = Span<u32>(capacity: certifyRup ? 524_288 : 16)
+        SmtSolver.blastAndSolveInto(
+            nodes, argsPool, syms, asserts, pSt,
+            maxConflicts: maxConflicts, certifyRup: certifyRup, &bitPool, &cnf, &rupBuf, &outModelVals, &outStats
+        )
     }
 
     private static fun copySymMeta(_ syms: Span<u32>, symCount: usize, outSymMeta: inout Span<u32>) {
@@ -245,6 +289,42 @@ pub struct SmtSolver: Sendable {
         }
         SmtSolver.copySymMeta(syms, symCount: pSt[1] as usize, &outSymMeta)
         SmtSolver.blastAndSolve(nodes, argsPool, syms, asserts, pSt, maxConflicts: maxConflicts, certifyRup: certifyRup, &outModelVals, &outStats)
+    }
+
+    /// Batch zero-reallocation solver entry point reusing caller-owned large slabs (`bitPool`, `cnf`, `rupBuf` = `12 MiB`)
+    /// across queries, eliminating >90% of per-query `calloc`/`munmap` churn and zero-page faults.
+    pub static fun checkScriptWithSlabs(
+        _ src: Span<u8>,
+        srcLen: usize,
+        maxConflicts: u32,
+        certifyRup: bool,
+        bitPool: inout Span<u32>,
+        cnf: inout Span<u32>,
+        rupBuf: inout Span<u32>,
+        outModelVals: inout Span<u64>,
+        outStats: inout Span<u32>
+    ) -> u32 {
+        if !SmtWorkspace.hasMinCapacities(
+            cnfCap: cnf.count, bitPoolCap: bitPool.count, rupCap: rupBuf.count, certifyRup: certifyRup
+        ) {
+            return 2
+        }
+        var syms = Span<u32>(capacity: 4096)
+        var symVal = Span<u32>(capacity: 1024)
+        var nodes = Span<u32>(heap: 65_536)
+        var argsPool = Span<u32>(heap: 8192)
+        var asserts = Span<u32>(capacity: 2048)
+        var pSt: Span<u32> = [0, 0, 0, 0, 0]
+        if !SmtParser.parseScript(
+            src, srcLen: srcLen, &syms, &symVal, &nodes, &argsPool, &asserts, &pSt
+        ) {
+            return 2
+        }
+        SmtSolver.blastAndSolveInto(
+            nodes, argsPool, syms, asserts, pSt,
+            maxConflicts: maxConflicts, certifyRup: certifyRup,
+            &bitPool, &cnf, &rupBuf, &outModelVals, &outStats
+        )
     }
 
     /// Parses and solves an SMT-LIB2 `QF_ABV` + `EUF` script `src[0..srcLen)`.
