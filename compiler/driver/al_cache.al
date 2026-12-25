@@ -281,6 +281,37 @@ pub struct DriverCache {
         }
     }
 
+    /// Streams scalar FIPS 180-4 SHA-256 hex digest of an already-opened fd `fd` (up to 512 MiB).
+    pub static fun sha256StreamFdScalar(fd: i32, hexOut: inout Span<u8>) -> bool {
+        var h = Span<u32>(stack: 8)
+        var k = Span<u32>(stack: 64)
+        var w = Span<u32>(stack: 64)
+        var tail = Span<u8>(stack: 64)
+        var st = Span<u64>(stack: 2)
+        var ioBuf = Span<u8>(heap: 65_536)
+        DriverCache.initH(&h)
+        DriverCache.initKPart1(&k)
+        DriverCache.initKPart2(&k)
+        var fileBytes: u64 = 0
+        var ok = true
+        for _iter in 0..8192 {
+            let nr: i64 = read(fd, ioBuf.ptr, 65_536)
+            let nu = nr as u64
+            if nu == 0 { break }
+            if nu >= 0x8000_0000_0000_0000 {
+                ok = false
+                break
+            }
+            DriverCache.absorbChunk(ioBuf, got: nu as usize, &h, &tail, &st, k, &w)
+            fileBytes +%= nu
+        }
+        ioBuf.deallocate()
+        if !ok || fileBytes == 0 { return false }
+        DriverCache.finalizeSha256(&h, &tail, tailLen: st[0] as usize, totalBytes: st[1], k, &w)
+        DriverCache.digestToHex(h, &hexOut)
+        true
+    }
+
     private static fun hashFileKeyBoundNoFollow(_ path: Str, hexOut: inout Span<u8>) -> bool {
         let fd: i32 = open(path, DriverCache.openReadNoFollowFlags(), 0)
         if (fd as u32) >= 0x8000_0000 {

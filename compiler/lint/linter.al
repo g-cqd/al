@@ -251,6 +251,9 @@ pub struct SelfHostLinter {
         }
         j = ModuleChecker.findFunSpecOrBody(src, tokens, from: j)
         mask |= SelfHostLinter.checkSpecRedundantTotal(src, tokens, at: j, checkTotal: checkTotal)
+        if LintChecks.hasRedundantInlineDit(src, tokens, funPos: funPosition, specPos: j) {
+            mask |= 256
+        }
         let bodyPos: usize = SelfHostLinter.skipSpecBlock(src, tokens, at: j)
         mask | SelfHostLinter.auditBodyWith(src, tokens, at: bodyPos, maximumFunctionLines: maximumFunctionLines, maximumComplexity: maximumComplexity)
     }
@@ -273,7 +276,21 @@ pub struct SelfHostLinter {
         LintChecks.hasRedundantTypeCast(src, tokens, at: index)
     }
 
-    /// Lints an entire `.al` module with explicit limits; returns `0` if clean or violation bitmask (`1|2|4|8|16|32|64`).
+    private static fun lintTokenAt(_ src: Span<u8>, _ tokens: Span<u64>, at i: usize, checkSeed: bool) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000 && i < tokens.count
+    } {
+        var m: u64 = 0
+        if LintChecks.hasSnakeCaseDecl(src, tokens, at: i) { m |= 32 }
+        if LintChecks.hasRedundantTypeCast(src, tokens, at: i) { m |= 64 }
+        if LintChecks.hasRedundantProtocolDerive(src, tokens, at: i) { m |= 128 }
+        if checkSeed && LintChecks.hasCompilerSeedUnsafeAt(src, tokens, at: i) { m |= 512 }
+        m
+    }
+
+    /// Lints an entire `.al` module with explicit limits; returns `0` if clean or violation bitmask
+    /// (`1|2|4|8|16|32|64|128|256=W0206|512=W0207`).
     pub static fun lintModuleWith(
         _ src: Span<u8>,
         _ tokens: Span<u64>,
@@ -286,24 +303,19 @@ pub struct SelfHostLinter {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000
     } {
-        var mask: u64 = 0
-        if SelfHostLinter.countLinesIn(src, from: 0, to: src.count) > maximumFileLines {
-            mask |= 1
-        }
-        let n: usize = tokens.count
-        for i in 0..n {
-            if LintChecks.hasSnakeCaseDecl(src, tokens, at: i) {
-                mask |= 32
-            }
-            if LintChecks.hasRedundantTypeCast(src, tokens, at: i) {
-                mask |= 64
-            }
-            if LintChecks.hasRedundantProtocolDerive(src, tokens, at: i) {
-                mask |= 128
-            }
+        var mask: u64 = SelfHostLinter.countLinesIn(src, from: 0, to: src.count) > maximumFileLines ? 1 : 0
+        let isSeedMod: bool = LintChecks.isCompilerSeedModule(src, tokens)
+        var braceDepth: u32 = 0
+        var inTests = false
+        for i in 0..tokens.count {
+            let tk: u8 = tokenKind(tokens[i])
+            if braceDepth == 0 && LintChecks.isTopTestOrSuite(src, tokens, at: i) { inTests = true }
+            if tk == 33 { braceDepth +%= 1 }
+            else if tk == 34 && braceDepth > 0 { braceDepth -%= 1 }
+            mask |= SelfHostLinter.lintTokenAt(src, tokens, at: i, checkSeed: isSeedMod && !inTests)
             let isNative: bool = i > 0 && isWord(src, tokens[i - 1], expected: 0x65766974616e, expectedLength: 6)
-            if tokenKind(tokens[i]) == 4 && !isNative {
-                mask = mask | SelfHostLinter.auditFunctionWith(
+            if tk == 4 && !isNative {
+                mask |= SelfHostLinter.auditFunctionWith(
                     src, tokens, at: i, maximumFunctionLines: maximumFunctionLines, maximumComplexity: maximumComplexity, checkTotal: checkTotal
                 )
             }

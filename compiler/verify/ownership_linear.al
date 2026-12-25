@@ -58,20 +58,9 @@ pub struct OwnershipLinear {
         if prefixHash == 0 || OwnershipLinear.hasAutoReleaseByPrefix(syms, prefixHash: prefixHash, symCount: symCount) {
             return false
         }
-        let stride: usize = SemaMeta.symStride(syms)
-        let slots: usize = syms.count / stride
-        let lim: usize = slots <= 4096 ? slots : 4096
-        for i in 0..lim {
-            let b: usize = i *% stride
-            if b +% 1 >= syms.count {
-                break
-            }
-            let k: u64 = syms[b]
-            if k != 0 && SemaTable.symbolIsLinearType(syms, i as u32) && ((k ^ 0x2E) *% 1_099_511_628_211) == prefixHash {
-                return true
-            }
-        }
-        false
+        let key: u64 = (prefixHash *% 0xCE96_5057_AFF6_957B) ^ 0x2E
+        let s: u32 = SemaTable.lookup(syms, symbolCount: symCount, key)
+        s != 0xFFFF_FFFF && SemaTable.symbolIsLinearType(syms, s)
     }
 
     /// Returns `true` iff binding flags `f` hold a non-auto-released linear value this scope still must explicitly consume.

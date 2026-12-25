@@ -225,24 +225,15 @@ pub struct SemaQuery {
     }
 
     /// Returns the compact register struct return type (`%al_reg1..4`, IDs `45..48`) for struct symbol `ownerPrefHash`
-    /// (`"Owner."`) by scanning `syms` word 3/5 (`flags == 0x20` struct symbols store word width in word 5).
+    /// (`"Owner."`) in `O(1)` via FNV-1a inverse lookup.
     pub static fun compactObjTyByPrefix(_ syms: Span<u64>, symCount: u32, ownerPrefHash: u64) -> u32 {
-        if ownerPrefHash == 0 || symCount == 0 {
+        let s: u32 = SemaMeta.lookupStructByPrefix(syms, symCount: symCount, ownerPrefHash: ownerPrefHash)
+        if s == 0xFFFF_FFFF {
             return 13
         }
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 {
-            return 13
-        }
-        let slots: usize = syms.count / stride
-        for i in 0..slots {
-            let b: usize = i *% stride
-            if syms[b] != 0 && SemaMeta.metadataFlags(syms[b +% 1]) == 0x20 && syms[b +% 8] == ownerPrefHash {
-                let w = (syms[b +% 5] & 0xFFFF_FFFF) as u32
-                return (w >= 1 && w <= 4) ? (44 +% w) : 13
-            }
-        }
-        13
+        let b: usize = (s as usize) *% SemaMeta.symStride(syms)
+        let w = (syms[b +% 5] & 0xFFFF_FFFF) as u32
+        (w >= 1 && w <= 4) ? (44 +% w) : 13
     }
 
     /// Returns the compact register struct return type (`%al_obj1..4` -> `45..48`, else `13`) for a function symbol.
@@ -274,65 +265,38 @@ pub struct SemaQuery {
         idx < syms.count && ((syms[idx] >> Wire.symSynthHashBit()) & 1) != 0
     }
 
-    /// Returns `true` iff `syms` contains a struct with `ownerPrefHash` that has word-9 bit `bit` set.
+    /// Returns `true` iff `syms` contains a struct with `ownerPrefHash` that has word-9 bit `bit` set (`O(1)`).
     pub static fun structHasW9BitByPrefix(_ syms: Span<u64>, symCount: u32, ownerPrefHash: u64, bit: u64) -> bool {
-        if ownerPrefHash == 0 || symCount == 0 {
+        let s: u32 = SemaMeta.lookupStructByPrefix(syms, symCount: symCount, ownerPrefHash: ownerPrefHash)
+        if s == 0xFFFF_FFFF {
             return false
         }
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 {
-            return false
-        }
-        let slots: usize = syms.count / stride
-        for i in 0..slots {
-            let b: usize = i *% stride
-            if syms[b] != 0 && SemaMeta.metadataFlags(syms[b +% 1]) == 0x20 && syms[b +% 8] == ownerPrefHash {
-                return ((syms[b +% 9] >> bit) & 1) != 0
-            }
-        }
-        false
+        let b: usize = (s as usize) *% SemaMeta.symStride(syms)
+        b +% 9 < syms.count && ((syms[b +% 9] >> bit) & 1) != 0
     }
 
-    /// Returns `true` iff `syms` contains a struct with `ownerPrefHash` that is NOT `Sendable` (`Wire.symSendableBit() == 0`).
+    /// Returns `true` iff `syms` contains a struct with `ownerPrefHash` that is NOT `Sendable` (`O(1)`).
     pub static fun isNonSendableStructByPrefix(_ syms: Span<u64>, symCount: u32, ownerPrefHash: u64) -> bool {
-        if ownerPrefHash == 0 || symCount == 0 {
+        let s: u32 = SemaMeta.lookupStructByPrefix(syms, symCount: symCount, ownerPrefHash: ownerPrefHash)
+        if s == 0xFFFF_FFFF {
             return false
         }
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 {
-            return false
-        }
-        let slots: usize = syms.count / stride
-        for i in 0..slots {
-            let b: usize = i *% stride
-            if syms[b] != 0 && SemaMeta.metadataFlags(syms[b +% 1]) == 0x20 && syms[b +% 8] == ownerPrefHash {
-                return ((syms[b +% 9] >> Wire.symSendableBit()) & 1) == 0
-            }
-        }
-        false
+        let b: usize = (s as usize) *% SemaMeta.symStride(syms)
+        b +% 9 < syms.count && ((syms[b +% 9] >> Wire.symSendableBit()) & 1) == 0
     }
 
-    /// Returns the flattened word count (`1..8`) iff the struct with `ownerPrefHash` is opportunistic POD `Equatable`/`Hashable`-eligible (bit 61), else `0`.
+    /// Returns the flattened word count (`1..8`) iff the struct with `ownerPrefHash` is opportunistic POD `Equatable`/`Hashable`-eligible (bit 61), else `0` (`O(1)`).
     pub static fun podWordCountByPrefix(_ syms: Span<u64>, symCount: u32, ownerPrefHash: u64) -> u32 {
-        if ownerPrefHash == 0 || symCount == 0 {
+        let s: u32 = SemaMeta.lookupStructByPrefix(syms, symCount: symCount, ownerPrefHash: ownerPrefHash)
+        if s == 0xFFFF_FFFF {
             return 0
         }
-        let stride: usize = SemaMeta.symStride(syms)
-        if stride < 10 {
+        let b: usize = (s as usize) *% SemaMeta.symStride(syms)
+        if b +% 9 >= syms.count || ((syms[b +% 9] >> Wire.symPodEqHashBit()) & 1) == 0 {
             return 0
         }
-        let slots: usize = syms.count / stride
-        for i in 0..slots {
-            let b: usize = i *% stride
-            if syms[b] != 0 && SemaMeta.metadataFlags(syms[b +% 1]) == 0x20 && syms[b +% 8] == ownerPrefHash {
-                if ((syms[b +% 9] >> Wire.symPodEqHashBit()) & 1) == 0 {
-                    return 0
-                }
-                let w = (syms[b +% 5] & 0xFFFF_FFFF) as u32
-                return (w >= 1 && w <= 8) ? w : 0
-            }
-        }
-        0
+        let w = (syms[b +% 5] & 0xFFFF_FFFF) as u32
+        (w >= 1 && w <= 8) ? w : 0
     }
 
     /// Returns `true` iff symbol `symbolIndex` is a computed-property getter (`var name: T { ... }`).

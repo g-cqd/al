@@ -261,9 +261,140 @@ pub struct LintChecks {
         }
         false
     }
+
+    private static fun tokEqBytes(_ src: Span<u8>, _ tok: u64, _ pat: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let len: usize = tokenLength(tok)
+        let off: usize = tokenOffset(tok)
+        if len != pat.count || off > src.count || len > src.count -% off {
+            return false
+        }
+        for i in 0..pat.count {
+            if src[off +% i] != pat[i] {
+                return false
+            }
+        }
+        true
+    }
+
+    private static fun isInlineAlwaysAt(_ src: Span<u8>, _ tokens: Span<u64>, at idx: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        idx +% 3 < tokens.count && tokenKind(tokens[idx]) == 32
+            && LintChecks.tokEqBytes(src, tokens[idx], b"@inline")
+            && tokenKind(tokens[idx +% 1]) == 35
+            && LintChecks.tokEqBytes(src, tokens[idx +% 2], b"always")
+            && tokenKind(tokens[idx +% 3]) == 36
+    }
+
+    private static fun isPrivateOrInlineAlwaysFun(_ src: Span<u8>, _ tokens: Span<u64>, funPos: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let lo: usize = funPos > 8 ? (funPos -% 8) : 0
+        var i: usize = funPos
+        for _step in 0..8 {
+            if i <= lo { break }
+            i -%= 1
+            let tk: u8 = tokenKind(tokens[i])
+            if tk == 33 || tk == 34 || tk == 40 || tk == 4 { break }
+            if tk == 25 && LintChecks.tokEqBytes(src, tokens[i], b"private") {
+                return true
+            }
+            if LintChecks.isInlineAlwaysAt(src, tokens, at: i) {
+                return true
+            }
+        }
+        false
+    }
+
+    private static fun specHasConstantTime(_ src: Span<u8>, _ tokens: Span<u64>, bracePos: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if bracePos >= tokens.count || tokenKind(tokens[bracePos]) != 33 {
+            return false
+        }
+        var depth: u32 = 1
+        var j: usize = bracePos +% 1
+        for j < tokens.count && depth > 0 limit 256 {
+            let tk: u8 = tokenKind(tokens[j])
+            if tk == 33 { depth +%= 1 }
+            else if tk == 34 { depth -%= 1 }
+            else if tk == 25 && LintChecks.tokEqBytes(src, tokens[j], b"constant_time") {
+                return true
+            }
+            j +%= 1
+        }
+        false
+    }
+
+    /// `W0206` (`redundant_inline_dit`, lint bit `256`): flags `private` or `@inline(always)` functions
+    /// declaring `effects ... constant_time` (nested DIT barriers cause 4.76x–24.7x pipeline-flush regressions).
+    pub static fun hasRedundantInlineDit(_ src: Span<u8>, _ tokens: Span<u64>, funPos: usize, specPos: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if specPos +% 1 >= tokens.count || !LintChecks.tokEqBytes(src, tokens[specPos], b"spec") {
+            return false
+        }
+        LintChecks.isPrivateOrInlineAlwaysFun(src, tokens, funPos: funPos)
+            && LintChecks.specHasConstantTime(src, tokens, bracePos: specPos +% 1)
+    }
+
+    /// Returns `true` when the module header declares `compiler.*` or `al.compiler.*` (excluding `compiler.tests.*`).
+    pub static fun isCompilerSeedModule(_ src: Span<u8>, _ tokens: Span<u64>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var i: usize = 0
+        for i < tokens.count limit 64 {
+            if tokenKind(tokens[i]) == 1 && i +% 1 < tokens.count {
+                var p: usize = i +% 1
+                if LintChecks.tokEqBytes(src, tokens[p], b"al") && p +% 2 < tokens.count {
+                    p +%= 2
+                }
+                if !LintChecks.tokEqBytes(src, tokens[p], b"compiler") {
+                    return false
+                }
+                if p +% 2 < tokens.count && LintChecks.tokEqBytes(src, tokens[p +% 2], b"tests") {
+                    return false
+                }
+                return true
+            }
+            i +%= 1
+        }
+        false
+    }
+
+    /// Returns `true` if `tokens[index]` begins a top-level `test` or `suite` block.
+    pub static fun isTopTestOrSuite(_ src: Span<u8>, _ tokens: Span<u64>, at index: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        index < tokens.count && tokenKind(tokens[index]) == 25
+            && (LintChecks.tokEqBytes(src, tokens[index], b"test") || LintChecks.tokEqBytes(src, tokens[index], b"suite"))
+    }
+
+    private static fun hasSpanArrayLiteralAt(_ src: Span<u8>, _ tokens: Span<u64>, at index: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if index +% 5 >= tokens.count || tokenKind(tokens[index]) != 25
+            || !LintChecks.tokEqBytes(src, tokens[index], b"Span") || tokenKind(tokens[index +% 1]) != 45 {
+            return false
+        }
+        var depth: u32 = 1
+        var j: usize = index +% 2
+        for j < tokens.count && depth > 0 limit 32 {
+            let tk: u8 = tokenKind(tokens[j])
+            if tk == 45 { depth +%= 1 }
+            else if tk == 46 { depth -%= 1 }
+            j +%= 1
+        }
+        depth == 0 && j +% 1 < tokens.count && tokenKind(tokens[j]) == 47 && tokenKind(tokens[j +% 1]) == 37
+    }
+
+    /// `W0207` (`compiler_seed_unsafe_construct`, lint bit `512`): flags `pub static let` and `Span<T> = [...]`
+    /// literals inside `compiler/` C11-seed modules.
+    pub static fun hasCompilerSeedUnsafeAt(_ src: Span<u8>, _ tokens: Span<u64>, at index: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if index +% 2 < tokens.count && tokenKind(tokens[index]) == 3
+            && LintChecks.tokEqBytes(src, tokens[index +% 1], b"static") && tokenKind(tokens[index +% 2]) == 11 {
+            return true
+        }
+        LintChecks.hasSpanArrayLiteralAt(src, tokens, at: index)
+    }
 }
 
-test "LintChecks flags snake_case identifiers while exempting discards and ABI hooks" {
+test "LintChecks flags snake_case, W0206 redundant inline/private DIT, and W0207 seed-unsafe constructs" {
     let src: Span<u8> = "bad_name _ok al_abi op_add goodName"
     let tBad: u64 = ((25 as u64) << 56) | ((8 as u64) << 32) | 0
     let tDisc: u64 = ((25 as u64) << 56) | ((3 as u64) << 32) | 9
@@ -275,4 +406,38 @@ test "LintChecks flags snake_case identifiers while exempting discards and ABI h
     expect(!LintChecks.isSnakeCaseIdentifier(src, tAbi))
     expect(!LintChecks.isSnakeCaseIdentifier(src, tOp))
     expect(!LintChecks.isSnakeCaseIdentifier(src, tGood))
+
+    // W0207: pub static let in compiler.demo flagged; test module exempt
+    let cSrc: Span<u8> = "mod compiler.demo pub static let x"
+    var cToks = Span<u64>(stack: 8)
+    cToks[0] = ((1 as u64) << 56) | ((3 as u64) << 32) | 0
+    cToks[1] = ((25 as u64) << 56) | ((8 as u64) << 32) | 4
+    cToks[2] = ((42 as u64) << 56) | ((1 as u64) << 32) | 12
+    cToks[3] = ((25 as u64) << 56) | ((4 as u64) << 32) | 13
+    cToks[4] = ((3 as u64) << 56) | ((3 as u64) << 32) | 18
+    cToks[5] = ((25 as u64) << 56) | ((6 as u64) << 32) | 22
+    cToks[6] = ((11 as u64) << 56) | ((3 as u64) << 32) | 29
+    cToks[7] = ((25 as u64) << 56) | ((1 as u64) << 32) | 33
+    expect(LintChecks.isCompilerSeedModule(cSrc, cToks))
+    expect(LintChecks.hasCompilerSeedUnsafeAt(cSrc, cToks, at: 4))
+    expect(!LintChecks.hasCompilerSeedUnsafeAt(cSrc, cToks, at: 0))
+
+    // W0206: private fun ... spec { effects constant_time } flagged; pub fun exempt
+    let ctSrc: Span<u8> = "private fun f() spec { effects constant_time } {}"
+    var ctToks = Span<u64>(stack: 12)
+    ctToks[0] = ((25 as u64) << 56) | ((7 as u64) << 32) | 0
+    ctToks[1] = ((4 as u64) << 56) | ((3 as u64) << 32) | 8
+    ctToks[2] = ((25 as u64) << 56) | ((1 as u64) << 32) | 12
+    ctToks[3] = ((35 as u64) << 56) | ((1 as u64) << 32) | 13
+    ctToks[4] = ((36 as u64) << 56) | ((1 as u64) << 32) | 14
+    ctToks[5] = ((25 as u64) << 56) | ((4 as u64) << 32) | 16
+    ctToks[6] = ((33 as u64) << 56) | ((1 as u64) << 32) | 21
+    ctToks[7] = ((25 as u64) << 56) | ((7 as u64) << 32) | 23
+    ctToks[8] = ((25 as u64) << 56) | ((13 as u64) << 32) | 31
+    ctToks[9] = ((34 as u64) << 56) | ((1 as u64) << 32) | 45
+    ctToks[10] = ((33 as u64) << 56) | ((1 as u64) << 32) | 47
+    ctToks[11] = ((34 as u64) << 56) | ((1 as u64) << 32) | 48
+    expect(LintChecks.hasRedundantInlineDit(ctSrc, ctToks, funPos: 1, specPos: 5))
+    ctToks[0] = ((3 as u64) << 56) | ((3 as u64) << 32) | 0
+    expect(!LintChecks.hasRedundantInlineDit(ctSrc, ctToks, funPos: 1, specPos: 5))
 }

@@ -17,6 +17,7 @@ native fun close(_ fd: i32) -> i32
 native fun fchmod(_ fd: i32, _ mode: i32) -> i32
 native fun unlink(_ path: Str) -> i32
 native fun lstat(_ path: Str, _ statBuf: Str) -> i32
+native fun dlsym(_ handle: Str, _ sym: Str) -> Str
 
 /// Pre-`dlopen` Merkle build seal reader & writer (`<outExe>.alseal`).
 pub struct DriverSeal {
@@ -34,11 +35,12 @@ pub struct DriverSeal {
             return false
         }
         if Target.os == .linux {
-            // Linux x86-64 struct stat: st_ino@8 (st[1]), st_size@48 (st[6]), st_mtim@88 (st[11], st[12])
+            // Linux x86-64: st_ino@8 (st[1]), st_size@48 (st[6]), st_mtim@88 (st[11], st[12]).
+            // Linux arm64:  st_ino@8 (st[1]), st_size@48 (st[6]), st_mtim@72 (st[9], st[10]).
             out[0] = st[1]
             out[1] = st[6]
-            out[2] = st[11]
-            out[3] = st[12]
+            out[2] = Target.arch == .arm64 ? st[9] : st[11]
+            out[3] = Target.arch == .arm64 ? st[10] : st[12]
         } else {
             // Darwin arm64 struct stat: st_ino@8 (st[1]), st_mtimespec@48 (st[6], st[7]), st_size@96 (st[12])
             out[0] = st[1]
@@ -112,20 +114,54 @@ pub struct DriverSeal {
         wrote
     }
 
+    private static fun bytesToHex32(_ digest: Span<u8>, hexOut: inout Span<u8>) {
+        for i in 0..32 {
+            let b: u8 = digest[i]
+            let hi: u8 = (b >> 4) & 15
+            let lo: u8 = b & 15
+            hexOut[i *% 2] = hi < 10 ? (48 +% hi) : (87 +% hi)
+            hexOut[i *% 2 +% 1] = lo < 10 ? (48 +% lo) : (87 +% lo)
+        }
+    }
+
+    private static fun hashFileDarwinCC(fd: i32, hexOut: inout Span<u8>) -> i32 {
+        if Target.os == .linux { return 0 }
+        let rtldAddr: usize = 0 -% 2
+        let rtldDef = rtldAddr as Str
+        let fnInit: Str = dlsym(rtldDef, "CC_SHA256_Init")
+        let fnUpd: Str = dlsym(rtldDef, "CC_SHA256_Update")
+        let fnFin: Str = dlsym(rtldDef, "CC_SHA256_Final")
+        if (fnInit as u64) == 0 || (fnUpd as u64) == 0 || (fnFin as u64) == 0 { return 0 }
+        var ctx = Span<u8>(stack: 128)
+        let _i: u64 = unsafe { UnsafeRawBuffer.call1(fnInit, ctx.rawPtr as u64) }
+        var ioBuf = Span<u8>(heap: 65_536)
+        var totalBytes: u64 = 0
+        var ok = true
+        for _iter in 0..8192 {
+            let nr: i64 = read(fd, ioBuf.ptr, 65_536)
+            let nu = nr as u64
+            if nu == 0 { break }
+            if nu >= 0x8000_0000_0000_0000 {
+                ok = false
+                break
+            }
+            let _u: u64 = unsafe { UnsafeRawBuffer.call3(fnUpd, ctx.rawPtr as u64, ioBuf.rawPtr as u64, nu) }
+            totalBytes +%= nu
+        }
+        ioBuf.deallocate()
+        if !ok || totalBytes == 0 { return -1 }
+        var digest = Span<u8>(stack: 32)
+        let _f: u64 = unsafe { UnsafeRawBuffer.call2(fnFin, digest.rawPtr as u64, ctx.rawPtr as u64) }
+        DriverSeal.bytesToHex32(digest, &hexOut)
+        1
+    }
+
     private static fun hashOutFile(_ path: Str, hexOut: inout Span<u8>) -> bool {
         let fd: i32 = open(path, DriverSeal.openReadNoFollowFlags(), 0)
-        if (fd as u32) >= 0x8000_0000 {
-            return false
-        }
-        var buf = Span<u8>(heap: 4_194_304)
-        let nr: i64 = read(fd, buf.ptr, 4_194_304)
+        if (fd as u32) >= 0x8000_0000 { return false }
+        let ccRc: i32 = DriverSeal.hashFileDarwinCC(fd: fd, &hexOut)
+        let ok: bool = ccRc != 0 ? (ccRc > 0) : DriverCache.sha256StreamFdScalar(fd: fd, &hexOut)
         let _cl: i32 = close(fd)
-        var ok = false
-        if nr > 0 && (nr as usize) < 4_194_304 {
-            DriverCache.sha256HexBytes(buf, dataLen: nr as usize, &hexOut)
-            ok = true
-        }
-        buf.deallocate()
         ok
     }
 
@@ -278,7 +314,7 @@ pub struct DriverSeal {
         var fc: usize = 0
         if nr >= 184 {
             fc = DriverSeal.getU64LE(buf, at: 16) as usize
-            ok = fc > 0 && fc <= 1024 && DriverSeal.verifyHeader(buf, selfBin, outExe, optFlags: optFlags)
+            ok = fc > 0 && fc <= 16_384 && DriverSeal.verifyHeader(buf, selfBin, outExe, optFlags: optFlags)
                 && DriverSeal.verifySourceStats(buf, nBytes: nr as usize, fileCount: fc)
                 && DriverSeal.verifyExeHash(outExe, buf)
         }

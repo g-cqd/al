@@ -33,10 +33,10 @@ pub struct DriverDiagEmit {
             outInfo[2] = bcur[34]
             return
         }
-        if fileMeta.count >= 8215 && fileMeta[8212] != 0 {
-            outInfo[0] = fileMeta[8212]
-            outInfo[1] = fileMeta[8213]
-            outInfo[2] = fileMeta[8214]
+        if fileMeta.count >= 32_791 && fileMeta[32_788] != 0 {
+            outInfo[0] = fileMeta[32_788]
+            outInfo[1] = fileMeta[32_789]
+            outInfo[2] = fileMeta[32_790]
             return
         }
         outInfo[0] = LlvmEmitErr.unsupportedExpr()
@@ -63,13 +63,13 @@ pub struct DriverDiagEmit {
     pub static fun emitTrustBoundaryIfAny(diagFlags: u32, _ ctx: Span<u64>) -> bool {
         let fileCount = ctx[0] as usize
         if fileCount == 0 { return false }
-        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[1] as Str, 1024) }
-        let pathPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(ctx[2] as Str, 131_072) }
-        let pathOffs: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[3] as Str, 1024) }
-        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(ctx[4] as Str, 12_582_912) }
-        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[5] as Str, 2048) }
+        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[1] as Str, 4096) }
+        let pathPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(ctx[2] as Str, 524_288) }
+        let pathOffs: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[3] as Str, 4096) }
+        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(ctx[4] as Str, 48_000_000) }
+        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[5] as Str, 8192) }
         let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(ctx[6] as Str, ctx[12] as usize) }
-        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[9] as Str, 8224) }
+        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[9] as Str, 32_800) }
         var vInfo = Span<u32>(stack: 4)
         if !TrustBoundary.findFirstViolation(fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, &vInfo) {
             return false
@@ -122,14 +122,14 @@ pub struct DriverDiagEmit {
         DriverFS.printStr("\n")
     }
 
-    /// Emits a rich coded `file:line:col` diagnostic for a typed LLVM-IR emit rejection (`bcur[32..34]` or `fileMeta[8212..8214]`).
+    /// Emits a rich coded `file:line:col` diagnostic for a typed LLVM-IR emit rejection (`bcur[32..34]` or `fileMeta[32_788..32_790]`).
     pub static fun emitRejection(_ fileMeta: Span<u32>, _ bcur: Span<u32>) {
         var info = Span<u32>(stack: 4)
         DriverDiagEmit.readRejectionInfo(fileMeta, bcur, &info)
         let code: u32 = info[0]
         let tokIdx: u32 = info[1]
         let fPlus1: u32 = info[2]
-        let dcAddr: u64 = (fileMeta[8210] as u64) | ((fileMeta[8211] as u64) << 32)
+        let dcAddr: u64 = (fileMeta[32_786] as u64) | ((fileMeta[32_787] as u64) << 32)
         if dcAddr == 0 || fPlus1 == 0 {
             DriverDiagEmit.printFallback(code: code)
             return
@@ -140,11 +140,11 @@ pub struct DriverDiagEmit {
             DriverDiagEmit.printFallback(code: code)
             return
         }
-        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[1] as Str, 1024) }
-        let pathPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(ctx[2] as Str, 131_072) }
-        let pathOffs: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[3] as Str, 1024) }
-        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(ctx[4] as Str, 12_582_912) }
-        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[5] as Str, 2048) }
+        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[1] as Str, 4096) }
+        let pathPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(ctx[2] as Str, 524_288) }
+        let pathOffs: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[3] as Str, 4096) }
+        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(ctx[4] as Str, 48_000_000) }
+        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[5] as Str, 8192) }
         let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(ctx[6] as Str, ctx[12] as usize) }
         let fi = order[fIdx] as usize
         let sOff = srcMeta[fi *% 2] as usize
@@ -155,7 +155,7 @@ pub struct DriverDiagEmit {
         let off: u64 = validT ? (tokenOffset(toks[tokIdx as usize]) as u64) : 0
         let len: u64 = validT ? (tokenLength(toks[tokIdx as usize]) as u64) : 1
         DriverDiag.emitCoded(
-            diagFlags: fileMeta[8208], level: DiagFmt.sevError(),
+            diagFlags: fileMeta[32_784], level: DiagFmt.sevError(),
             LlvmEmitErr.errorCode(code), LlvmEmitErr.errorMessage(code), LlvmEmitErr.errorHelp(code),
             DriverDiag.pathSliceAt(pathPool, pathOffs, fi: fi), src, spanInfo: (off << 32) | (len & 0xFFFF_FFFF)
         )

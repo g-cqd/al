@@ -410,23 +410,17 @@ pub struct DriverFS {
     private static fun topoSortEdges(
         nodeCount: usize, edgeCount: usize, _ edgeFrom: Span<u32>, _ edgeTo: Span<u32>, order: inout Span<u32>
     ) -> usize {
-        var rowPtr = Span<u32>(stack: 1026)
-        var colIdx = Span<u32>(stack: 4096)
-        var indeg = Span<u32>(stack: 1024)
-        var visited = Span<u8>(stack: 1024)
+        var rowPtr = Span<u32>.allocate(count: nodeCount +% 2)
+        var colIdx = Span<u32>.allocate(count: edgeCount +% 1)
+        var indeg = Span<u32>.allocate(count: nodeCount +% 1)
+        var visited = Span<u8>.allocate(count: nodeCount +% 1)
+        var cur = Span<u32>.allocate(count: nodeCount +% 1)
         for i in 0..edgeCount {
             let u = edgeFrom[i] as usize
-            if u +% 1 < rowPtr.count {
-                rowPtr[u +% 1] = rowPtr[u +% 1] +% 1
-            }
+            if u +% 1 < rowPtr.count { rowPtr[u +% 1] = rowPtr[u +% 1] +% 1 }
         }
-        for i in 0..nodeCount {
-            rowPtr[i +% 1] = rowPtr[i +% 1] +% rowPtr[i]
-        }
-        var cur = Span<u32>(stack: 1024)
-        for i in 0..nodeCount {
-            cur[i] = rowPtr[i]
-        }
+        for i in 0..nodeCount { rowPtr[i +% 1] = rowPtr[i +% 1] +% rowPtr[i] }
+        for i in 0..nodeCount { cur[i] = rowPtr[i] }
         for i in 0..edgeCount {
             let u = edgeFrom[i] as usize
             let pos = cur[u] as usize
@@ -435,7 +429,13 @@ pub struct DriverFS {
                 cur[u] = (pos +% 1) as u32
             }
         }
-        al1_topo_sort(nodeCount, rowPtr, colIdx, &indeg, &visited, &order)
+        let sorted: usize = al1_topo_sort(nodeCount, rowPtr, colIdx, &indeg, &visited, &order)
+        rowPtr.deallocate()
+        colIdx.deallocate()
+        indeg.deallocate()
+        visited.deallocate()
+        cur.deallocate()
+        sorted
     }
 
     /// Discovers all transitive imports from `entryPath` in `al`, reads every file into `srcPool`,
@@ -448,11 +448,11 @@ pub struct DriverFS {
         let _root: usize = DriverFS.findOrAddPath(entryPath, &pathPool, &pathOffs, &counts)
         var stdDir = Span<u8>(stack: 1024)
         let hasStdDir: bool = DriverPaths.resolveStdDir(&stdDir) > 0
-        var impBuf = Span<u8>.allocate(count: 4096)
-        var edgeFrom = Span<u32>.allocate(count: 4096)
-        var edgeTo = Span<u32>.allocate(count: 4096)
+        var impBuf = Span<u8>.allocate(count: 8192)
+        var edgeFrom = Span<u32>.allocate(count: 32_768)
+        var edgeTo = Span<u32>.allocate(count: 32_768)
         var i: usize = 0
-        for i < (counts[0] as usize) limit 1024 {
+        for i < (counts[0] as usize) limit 4096 {
             let pOff = pathOffs[i] as usize
             let pSlice: Span<u8> = pathPool[pOff..pathPool.count]
             let sOff = counts[3] as usize
@@ -474,7 +474,7 @@ pub struct DriverFS {
             i +%= 1
         }
         let n = counts[0] as usize
-        let sorted: usize = DriverFS.topoSortEdges(nodeCount: n, edgeCount: counts[2] as usize, edgeFrom, edgeTo, &order)
+        let sorted: usize = i < n ? 0 : DriverFS.topoSortEdges(nodeCount: n, edgeCount: counts[2] as usize, edgeFrom, edgeTo, &order)
         impBuf.deallocate()
         edgeFrom.deallocate()
         edgeTo.deallocate()

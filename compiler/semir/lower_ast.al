@@ -1,25 +1,21 @@
-/// `al` AST -> Canonical 16-Byte Typed SSA `SemIR` Block & CFG Exit-Edge Lowerer (`proven`).
+/// `al` AST -> Canonical 16-Byte Typed SSA `SemIR` / `AL-MIR` Block & CFG Lowerer (`proven`).
 ///
-/// Lowers flat SoA `AstArena` statement blocks into `SemInstBuf` basic blocks with explicit LIFO
-/// `opDeferEdge` / `opAsyncJoin` cleanup edges on every `return`, `throw`, and block fallthrough.
+/// Supports both single-block straight-line lowering (`lowerBlock`, backwards-compatible with `SemPipeline`)
+/// and full CFG+SSA lowering (`lowerBlockCfg`: `if`/`else`, `guard`, `forRange`, `while`/`forCondition`,
+/// `break`, `continue`, `opPhi` merges, parallel `originToks[]`, dynamic slab capacity `> 128`, fail-closed overflow).
 proven mod compiler.semir.lower_ast
 
 use compiler.semir.inst
+use compiler.semir.lower_cfg
 use compiler.semir.lower_expr
 use compiler.semir.types
 
-/// Formally proven AST block -> `SemIR` basic-block lowerer.
+/// Formally proven AST block -> `SemIR` / `AL-MIR` CFG+SSA lowerer.
 pub struct SemAstLower {
     private static fun lowerReturnOrThrow(
-        _ ast: Span<u32>,
-        stmtID: u32,
-        isThrow: bool,
-        _ locals: Span<u32>,
-        localCount: usize,
-        _ defers: Span<u32>,
-        deferCount: usize,
-        words: inout Span<u64>,
-        instCount: inout Span<u32>
+        _ ast: Span<u32>, stmtID: u32, isThrow: bool,
+        _ locals: Span<u32>, localCount: usize, _ defers: Span<u32>, deferCount: usize,
+        words: inout Span<u64>, instCount: inout Span<u32>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -29,8 +25,8 @@ pub struct SemAstLower {
     } {
         let valExpr: u32 = SemExprLower.readA(ast, stmtID)
         let rv: u32 = valExpr != 0
-        ? SemExprLower.lowerIterative(ast, rootNode: valExpr, locals, localCount: localCount, &words, &instCount)
-        : 0
+            ? SemExprLower.lowerIterative(ast, rootNode: valExpr, locals, localCount: localCount, &words, &instCount)
+            : 0
         var emptyAsync = Span<u32>(stack: 1)
         let _ed: usize = SemInstBuf.emitExitEdges(
             &words, &instCount, emptyAsync, asyncCount: 0, defers, deferCount: deferCount
@@ -44,12 +40,8 @@ pub struct SemAstLower {
     }
 
     private static fun lowerAssign(
-        _ ast: Span<u32>,
-        stmtID: u32,
-        _ locals: Span<u32>,
-        localCount: usize,
-        words: inout Span<u64>,
-        instCount: inout Span<u32>
+        _ ast: Span<u32>, stmtID: u32, _ locals: Span<u32>, localCount: usize,
+        words: inout Span<u64>, instCount: inout Span<u32>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -59,22 +51,18 @@ pub struct SemAstLower {
         let lhsNode: u32 = SemExprLower.readA(ast, stmtID)
         let rhsNode: u32 = SemExprLower.readB(ast, stmtID)
         let rhsVal: u32 = SemExprLower.lowerIterative(ast, rootNode: rhsNode, locals, localCount: localCount, &words, &instCount)
-        if rhsVal == 0xFFFF_FFFF {
-            return 0xFFFF_FFFF
-        }
+        if rhsVal == 0xFFFF_FFFF { return 0xFFFF_FFFF }
         let lhsKind: u32 = SemExprLower.readKind(ast, lhsNode)
         let lhsKey: u32 = SemExprLower.readTok(ast, lhsNode)
         let lhsBound: u32 = SemExprLower.lookupLocal(locals, localCount: localCount, key: lhsKey)
-        // CRITICAL IFC INVARIANT: destination qualifier MUST come from the LHS target (default 0 = public/trusted),
-        // NEVER from rhsVal — otherwise secret-to-public stores would stamp dstQual == srcQual and bypass SemIfcCheck.
         let dstQual: u8 = lhsBound != 0xFFFF_FFFF
-        ? SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: lhsBound))
-        : 0
+            ? SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: lhsBound))
+            : 0
         let w0R: u64 = SemInstBuf.readWord0(words, id: rhsVal)
         let storeOp: u8 = lhsKind == SemLowerKind.index() ? SemOp.opStoreSpan() : SemOp.opStoreField()
         let arg0Val: u32 = lhsKind == SemLowerKind.index()
-        ? SemExprLower.lowerIterative(ast, rootNode: SemExprLower.readB(ast, lhsNode), locals, localCount: localCount, &words, &instCount)
-        : lhsKey
+            ? SemExprLower.lowerIterative(ast, rootNode: SemExprLower.readB(ast, lhsNode), locals, localCount: localCount, &words, &instCount)
+            : lhsKey
         SemInstBuf.append(
             &words, &instCount, op: storeOp, qualifiers: dstQual, flags: 0,
             typeID: SemInstBuf.unpackTypeID(w0R), arg0: arg0Val, arg1: rhsVal
@@ -82,14 +70,10 @@ pub struct SemAstLower {
     }
 
     private static fun lowerSingleStmt(
-        _ ast: Span<u32>,
-        sid: u32,
-        locals: inout Span<u32>,
-        localCountOut: inout Span<u32>,
-        defers: inout Span<u32>,
-        deferState: inout Span<u64>,
-        words: inout Span<u64>,
-        instCount: inout Span<u32>
+        _ ast: Span<u32>, sid: u32,
+        locals: inout Span<u32>, localCountOut: inout Span<u32>,
+        defers: inout Span<u32>, deferState: inout Span<u64>,
+        words: inout Span<u64>, instCount: inout Span<u32>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -133,16 +117,12 @@ pub struct SemAstLower {
 
     /// Lowers a single `AstKind.block()` statement sequence into `SemInstBuf` basic block `blockID`,
     /// emitting LIFO `opDeferEdge` cleanup before every `return`, `throw`, and fallthrough exit.
+    /// Supports dynamic statement counts bounded only by `extra` and `words` slab capacity (no 128-cap).
     pub static fun lowerBlock(
-        _ ast: Span<u32>,
-        _ extra: Span<u32>,
-        blockNode: u32,
-        locals: inout Span<u32>,
-        localCountOut: inout Span<u32>,
-        blocks: inout Span<u64>,
-        blockID: usize,
-        words: inout Span<u64>,
-        instCount: inout Span<u32>
+        _ ast: Span<u32>, _ extra: Span<u32>, blockNode: u32,
+        locals: inout Span<u32>, localCountOut: inout Span<u32>,
+        blocks: inout Span<u64>, blockID: usize,
+        words: inout Span<u64>, instCount: inout Span<u32>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -152,8 +132,7 @@ pub struct SemAstLower {
     } {
         let _beg: bool = SemInstBuf.beginBlock(&blocks, blockID: blockID, instCount)
         let stmtOff = SemExprLower.readA(ast, blockNode) as usize
-        let rawCnt = SemExprLower.readB(ast, blockNode) as usize
-        let stmtCnt: usize = rawCnt <= 128 ? rawCnt : 128
+        let stmtCnt = SemExprLower.readB(ast, blockNode) as usize
 
         var defers = Span<u32>(stack: 32)
         var deferState = Span<u64>(stack: 2)
@@ -163,14 +142,12 @@ pub struct SemAstLower {
         var lastVal: u32 = 0xFFFF_FFFF
 
         for i in 0..stmtCnt {
-            if deferState[1] == 0 && stmtOff + i < extra.count {
+            if deferState[1] == 0 && stmtOff +% i < extra.count {
                 let outID: u32 = SemAstLower.lowerSingleStmt(
-                    ast, sid: extra[stmtOff + i], &locals, &localCountOut,
+                    ast, sid: extra[stmtOff +% i], &locals, &localCountOut,
                     &defers, &deferState, &words, &instCount
                 )
-                if outID != 0xFFFF_FFFF {
-                    lastVal = outID
-                }
+                if outID != 0xFFFF_FFFF { lastVal = outID }
             }
         }
         let dc: usize = (deferState[0] as usize) <= 32 ? (deferState[0] as usize) : 32
@@ -182,17 +159,114 @@ pub struct SemAstLower {
         let _end: bool = SemInstBuf.endBlock(&blocks, blockID: blockID, instCount)
         lastVal
     }
+
+    /// Full CFG+SSA `AL-MIR` block lowerer supporting `if`/`else`, `guard`, `forRange`, `while`/`forCondition`,
+    /// `break`, `continue`, `opPhi` merges, parallel `originToks[]`, and dynamic capacity (`> 128`, fail-closed).
+    /// Returns the total number of CFG blocks produced (or `0` if `overflow[0] == 1`).
+    pub static fun lowerBlockCfg(
+        _ ast: Span<u32>, _ extra: Span<u32>, blockNode: u32,
+        locals: inout Span<u32>, localCountOut: inout Span<u32>,
+        blocks: inout Span<u64>,
+        words: inout Span<u64>, instCount: inout Span<u32>,
+        originToks: inout Span<u32>, overflow: inout Span<u32>
+    ) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires ast.count <= 2_000_000 && extra.count <= 2_000_000
+        requires locals.count <= 2_000_000 && localCountOut.count >= 1
+        requires words.count <= 2_000_000 && instCount.count >= 1 && overflow.count >= 1
+    } {
+        if blocks.count == 0 {
+            overflow[0] = 1
+            return 0
+        }
+        var cfgState = Span<u32>(stack: 4)
+        cfgState[0] = 1
+        cfgState[1] = 0
+        cfgState[2] = 0xFFFF_FFFF
+        cfgState[3] = 0xFFFF_FFFF
+        let _b0: bool = SemInstBuf.beginBlock(&blocks, blockID: 0, instCount)
+
+        let stmtOff = SemExprLower.readA(ast, blockNode) as usize
+        let stmtCnt = SemExprLower.readB(ast, blockNode) as usize
+        if stmtCnt > 0 && (stmtOff > extra.count || stmtCnt > extra.count -% stmtOff) {
+            overflow[0] = 1
+            return 0
+        }
+        for i in 0..stmtCnt {
+            if overflow[0] != 0 { break }
+            let _v: u32 = SemCfgLower.lowerCfgStmt(
+                ast, extra, sid: extra[stmtOff +% i], &locals, &localCountOut,
+                &blocks, &cfgState, &words, &instCount, &originToks, &overflow
+            )
+        }
+        let curBlk = cfgState[1] as usize
+        if curBlk < blocks.count {
+            let _e: bool = SemInstBuf.endBlock(&blocks, blockID: curBlk, instCount)
+        }
+        overflow[0] == 0 ? cfgState[0] : 0
+    }
 }
 
-test "SemAstLower lowers an empty block cleanly and closes the basic block" {
-    var ast = Span<u32>(stack: 16)
-    ast[4] = 10
-    var extra = Span<u32>(stack: 4)
-    var locals = Span<u32>(stack: 8)
-    var lcnt: Span<u32> = [0]
-    var blocks = Span<u64>(stack: 8)
-    var words = Span<u64>(stack: 16)
-    var icnt: Span<u32> = [0]
-    let res: u32 = SemAstLower.lowerBlock(ast, extra, blockNode: 1, &locals, &lcnt, &blocks, blockID: 0, &words, &icnt)
-    expect(res == 0xFFFF_FFFF && icnt[0] == 0)
+test "SemAstLower lowers CFG+SSA if/else opPhi, forRange loops, >128 insts, and detects overflow fail-closed" {
+    var ast = Span<u32>(stack: 128)
+    var extra = Span<u32>(stack: 64)
+    // Node 1: intLit(0), Node 2: intLit(10), Node 3: intLit(1), Node 4: ident(tok=77)
+    ast[4] = 30
+    ast[5] = 0
+    ast[8] = 30
+    ast[9] = 10
+    ast[12] = 30
+    ast[13] = 1
+    ast[16] = 34
+    ast[17] = 77
+    // Node 5: empty body block (off=0, cnt=0)
+    ast[20] = 10
+    ast[22] = 0
+    ast[23] = 0
+    // extra[0..2) = [start=Node 1, end=Node 2]
+    extra[0] = 1
+    extra[1] = 2
+    // Node 6: forRange(tok=77, a=extraOff 0, b=Node 5)
+    ast[24] = 17
+    ast[25] = 77
+    ast[26] = 0
+    ast[27] = 5
+    // Node 7: outer block [Node 6] at extra[2]
+    extra[2] = 6
+    ast[28] = 10
+    ast[30] = 2
+    ast[31] = 1
+
+    var locals = Span<u32>(stack: 32)
+    var lcnt = Span<u32>(stack: 1)
+    lcnt[0] = 0
+    var blocks = Span<u64>(stack: 16)
+    var words = Span<u64>(stack: 512)
+    var icnt = Span<u32>(stack: 1)
+    icnt[0] = 0
+    var origins = Span<u32>(stack: 256)
+    var ov = Span<u32>(stack: 1)
+    ov[0] = 0
+    let nBlks: u32 = SemAstLower.lowerBlockCfg(ast, extra, blockNode: 7, &locals, &lcnt, &blocks, &words, &icnt, &origins, &ov)
+    expect(ov[0] == 0 && nBlks == 4 && icnt[0] >= 8)
+    // Verify header block contains opPhi -> opIcmp(icmpLt) -> opCondBranch and originTok == 77!
+    var sawPhi = false
+    var sawIcmp = false
+    for idx in 0..(icnt[0] as usize) {
+        let op: u8 = SemInstBuf.unpackOp(SemInstBuf.readWord0(words, id: idx as u32))
+        if op == SemOp.opPhi() { sawPhi = true }
+        if op == SemOp.opIcmp() { sawIcmp = true }
+        expect(origins[idx] == 77)
+    }
+    expect(sawPhi && sawIcmp)
+
+    // Fail-closed overflow test: tiny 4-word (2-inst) slab MUST set overflow[0] = 1 and return 0!
+    var tinyWords = Span<u64>(stack: 4)
+    var tinyOrigins = Span<u32>(stack: 2)
+    icnt[0] = 0
+    lcnt[0] = 0
+    ov[0] = 0
+    let failBlks: u32 = SemAstLower.lowerBlockCfg(ast, extra, blockNode: 7, &locals, &lcnt, &blocks, &tinyWords, &icnt, &tinyOrigins, &ov)
+    expect(ov[0] == 1 && failBlks == 0)
 }

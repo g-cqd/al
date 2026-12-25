@@ -1,6 +1,7 @@
 /// 100% `al` Zero-Text `LLVMBuild*` Backend, In-Process ORC LLJIT & Raw `/usr/bin/ld` Linker.
 mod compiler.driver.al_llvm
 
+use compiler.driver.al_capi_fnmap
 use compiler.driver.al_capi_ops
 use compiler.driver.al_capi_rt
 use compiler.driver.al_capi_rt_core
@@ -209,24 +210,12 @@ pub struct DriverLlvm {
         let modVal: u64 = unsafe { UnsafeRawBuffer.call2(api[0] as Str, "al_bin" as u64, ctx) }
         var ct = Span<u64>(stack: 56)
         DriverCapiRt.initModule(api, ctx: ctx, modVal: modVal, shardMode: cfg[3] | ((cfg[5] & 12) << 2) | ((cfg[5] & 16) << 2) | ((cfg[5] & 32) << 2), &ct)
-        var fnMap = Span<u64>.allocate(count: 8192)
+        var fnMap = Span<u64>.allocate(count: 32_768)
         ct[31] = fnMap.rawPtr as u64
-        let fileCount = cfg[0] as usize
         let fStart = cfg[1] as usize
         let fEnd = cfg[2] as usize
         let renameMain: bool = (cfg[5] & 2) != 0
-        let isShard: bool = cfg[3] != 0
-        for idx in 0..fileCount {
-            let fi = order[idx] as usize
-            let mBase: usize = idx *% 8
-            let sOff = srcMeta[fi *% 2] as usize
-            let sLen = srcMeta[fi *% 2 +% 1] as usize
-            let tO = fileMeta[mBase] as usize
-            let tC = fileMeta[mBase +% 1] as usize
-            let bO = binMeta[idx *% 2] as usize
-            let bW = binMeta[idx *% 2 +% 1] as usize
-            DriverCapiOps.declareFileFns(api, ct, srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], binPool[bO..(bO +% bW)], isShard: isShard, renameMain: renameMain)
-        }
+        DriverCapiFnMap.declareShardFiles(api, ct, cfg, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta)
         var vregs = Span<u64>.allocate(count: 8192)
         var bbs = Span<u64>.allocate(count: 2048)
         var cpool = Span<u32>.allocate(count: 16_384)
@@ -472,7 +461,7 @@ pub struct DriverLlvm {
         let _dmd: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeModule"), modVal) }
         let _dctx: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMContextDispose"), ctx) }
         if orc != 0 || kind == 0 { return orc }
-        let linkFlags: u32 = (fileMeta.count > 8201 ? fileMeta[8201] : 0) | ((optLevel & 65_536) != 0 ? 2 : 0) | (sanMode == 1 ? 16 : (sanMode == 2 ? 32 : 0))
+        let linkFlags: u32 = (fileMeta.count > 32_777 ? fileMeta[32_777] : 0) | ((optLevel & 65_536) != 0 ? 2 : 0) | (sanMode == 1 ? 16 : (sanMode == 2 ? 32 : 0))
         DriverLlvmLink.finishSingleObjLink(targetObj, effExe, linkFlags: linkFlags, sanRun: sanRun)
     }
 
@@ -483,6 +472,10 @@ pub struct DriverLlvm {
         _ binPool: Span<u64>, _ binMeta: Span<u32>, totalTests: u32
     ) -> i32 {
         let sanMode: u32 = DriverLlvmOpt.sanitizerMode(optLevel)
+        if sanMode != 0 && (optLevel & 16_384) != 0 {
+            DriverFS.printStr("error[E0013]: --cert-ct cannot be combined with --sanitize (sanitizer shadow checks violate constant-time guarantees)\n")
+            return 2
+        }
         if sanMode == 3 && kind != 2 {
             DriverFS.printStr("error[E0012]: --sanitize=all (ASan+TSan) is mutually exclusive in a single binary; use --sanitize=asan,ubsan or --sanitize=tsan, or run 'al test --sanitize=all'\n")
             return 2

@@ -124,24 +124,29 @@ pub struct DriverFePar {
             pathBuf[p] = 46
             pathBuf[p +% 1] = 111
             pathBuf[p +% 2] = 0
-        } else if !hasCache && p +% 8 <= pathBuf.count {
+        } else if !hasCache && p +% 10 <= pathBuf.count {
+            let h2 = ((u >> 8) & 15) as u8
+            let h1 = ((u >> 4) & 15) as u8
+            let h0 = (u & 15) as u8
             pathBuf[p] = 46
             pathBuf[p +% 1] = 115
-            pathBuf[p +% 2] = (48 +% (u & 7)) as u8
-            pathBuf[p +% 3] = 46
-            pathBuf[p +% 4] = 111
-            pathBuf[p +% 5] = 0
+            pathBuf[p +% 2] = h2 < 10 ? (48 +% h2) : (87 +% h2)
+            pathBuf[p +% 3] = h1 < 10 ? (48 +% h1) : (87 +% h1)
+            pathBuf[p +% 4] = h0 < 10 ? (48 +% h0) : (87 +% h0)
+            pathBuf[p +% 5] = 46
+            pathBuf[p +% 6] = 111
+            pathBuf[p +% 7] = 0
         }
     }
 
     private static fun runParseJob(_ argPtr: Str, w: usize, k: usize, n: usize) {
-        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[6]) as Str, 1024) }
-        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(((argPtr as *u64)[7]) as Str, 12_582_912) }
-        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[8]) as Str, 2048) }
+        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[6]) as Str, 4096) }
+        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(((argPtr as *u64)[7]) as Str, 48_000_000) }
+        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[8]) as Str, 8192) }
         var tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[9]) as Str, 8_388_608) }
         var astPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[10]) as Str, 33_554_432) }
         var extPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[11]) as Str, 16_777_216) }
-        var fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[12]) as Str, 8224) }
+        var fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[12]) as Str, 32_800) }
         var wStats: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[16]) as Str, 64) }
         var scratch = Span<u8>(stack: 32)
         var st = Span<u32>(stack: 8)
@@ -184,15 +189,15 @@ pub struct DriverFePar {
 
     private static fun runCheckVerifyLintJob(_ argPtr: Str, w: usize, k: usize, n: usize, subMode: u32) {
         let symCnt = (argPtr as *u64)[5] as u32
-        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[6]) as Str, 1024) }
-        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(((argPtr as *u64)[7]) as Str, 12_582_912) }
-        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[8]) as Str, 2048) }
+        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[6]) as Str, 4096) }
+        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(((argPtr as *u64)[7]) as Str, 48_000_000) }
+        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[8]) as Str, 8192) }
         let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[9]) as Str, 8_388_608) }
         let astPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[10]) as Str, 33_554_432) }
         let extPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[11]) as Str, 16_777_216) }
-        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[12]) as Str, 8224) }
-        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[13]) as Str, n > 128 ? 163_840 : 40_960) }
-        var outMasks: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[14]) as Str, 1024) }
+        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[12]) as Str, 32_800) }
+        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[13]) as Str, n > 512 ? 655_360 : (n > 128 ? 163_840 : 40_960)) }
+        var outMasks: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[14]) as Str, 4096) }
         var wStats: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[16]) as Str, 64) }
         let ruleMask: u64 = (argPtr as *u64)[17]
         var rep = Span<u32>(stack: 8)
@@ -230,16 +235,16 @@ pub struct DriverFePar {
 
     private static fun runEmitBinJob(_ argPtr: Str, w: usize, k: usize, n: usize, targetMeta: u32) {
         let symCnt = (argPtr as *u64)[5] as u32
-        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[6]) as Str, 1024) }
-        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(((argPtr as *u64)[7]) as Str, 12_582_912) }
-        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[8]) as Str, 2048) }
+        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[6]) as Str, 4096) }
+        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(((argPtr as *u64)[7]) as Str, 48_000_000) }
+        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[8]) as Str, 8192) }
         let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[9]) as Str, 8_388_608) }
         let astPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[10]) as Str, 33_554_432) }
         let extPool: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[11]) as Str, 16_777_216) }
-        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[12]) as Str, 8224) }
-        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[13]) as Str, n > 128 ? 163_840 : 40_960) }
-        var binPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[14]) as Str, 16_777_216) }
-        var binMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[15]) as Str, 2048) }
+        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[12]) as Str, 32_800) }
+        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[13]) as Str, n > 512 ? 655_360 : (n > 128 ? 163_840 : 40_960)) }
+        var binPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[14]) as Str, 33_554_432) }
+        var binMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[15]) as Str, 8192) }
         var wStats: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[16]) as Str, 64) }
         var bcur = Span<u32>(stack: 40)
         bcur[10] = targetMeta
@@ -275,17 +280,17 @@ pub struct DriverFePar {
         let optLevel = (packedOpt >> 32) as u64
         let totalTests = (packedOpt & 0xFFFF_FFFF) as u64
         let hasCache: bool = (argPtr as *u64)[5] != 0
-        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[6]) as Str, 1024) }
-        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(((argPtr as *u64)[7]) as Str, 12_582_912) }
-        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[8]) as Str, 2048) }
+        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[6]) as Str, 4096) }
+        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(((argPtr as *u64)[7]) as Str, 48_000_000) }
+        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[8]) as Str, 8192) }
         let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[9]) as Str, 8_388_608) }
-        var pathBuf: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(((argPtr as *u64)[10]) as Str, 262_144) }
-        var unitMeta: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[11]) as Str, 4096) }
-        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[12]) as Str, 8224) }
+        var pathBuf: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(((argPtr as *u64)[10]) as Str, 1_048_576) }
+        var unitMeta: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[11]) as Str, 16_384) }
+        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[12]) as Str, 32_800) }
         let apiH: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[13]) as Str, 4) }
-        let binPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[14]) as Str, 16_777_216) }
-        let binMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[15]) as Str, 2048) }
-        var unitHashes: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[16]) as Str, 2048) }
+        let binPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[14]) as Str, 33_554_432) }
+        let binMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[15]) as Str, 8192) }
+        var unitHashes: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[16]) as Str, 8192) }
         let strPair: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[17]) as Str, 2) }
         let cacheDir: Str = strPair[0]
         let outExe: Str = strPair[1]
@@ -424,8 +429,8 @@ pub struct DriverFePar {
         DriverFePar.dispatch(tmpl, itemCount: fileCount)
         for w in 0..8 {
             if wStats[w *% 8] != 0 {
-                fileMeta[8206] = wStats[w *% 8] as u32
-                fileMeta[8207] = wStats[w *% 8 +% 1] as u32
+                fileMeta[32_782] = wStats[w *% 8] as u32
+                fileMeta[32_783] = wStats[w *% 8 +% 1] as u32
                 return false
             }
         }
@@ -433,7 +438,7 @@ pub struct DriverFePar {
     }
 
     /// Parallel zero-text binary IR lowering across `K` pthreads (`modeCode != 8`); `cfgBits = (symCnt << 32) | targetMeta`.
-    /// Records the first emit rejection `(code, tok, fileIdx+1)` into `fileMeta[8212..8214]` when `rejCnt > 0`.
+    /// Records the first emit rejection `(code, tok, fileIdx+1)` into `fileMeta[32_788..32_790]` when `rejCnt > 0`.
     pub static fun emitBinParallel(
         fileCount: usize, cfgBits: u64, _ order: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ astPool: Span<u32>,
@@ -466,15 +471,15 @@ pub struct DriverFePar {
         tmpl[15] = binMeta.rawPtr as u64
         tmpl[16] = wStats.rawPtr as u64
         DriverFePar.dispatch(tmpl, itemCount: fileCount)
-        fileMeta[8212] = 0
-        fileMeta[8213] = 0xFFFF_FFFF
-        fileMeta[8214] = 0
+        fileMeta[32_788] = 0
+        fileMeta[32_789] = 0xFFFF_FFFF
+        fileMeta[32_790] = 0
         var rejCnt: u32 = 0
         for w in 0..8 {
-            if wStats[w *% 8] != 0 && fileMeta[8212] == 0 {
-                fileMeta[8212] = wStats[w *% 8 +% 1] as u32
-                fileMeta[8213] = wStats[w *% 8 +% 2] as u32
-                fileMeta[8214] = wStats[w *% 8 +% 3] as u32
+            if wStats[w *% 8] != 0 && fileMeta[32_788] == 0 {
+                fileMeta[32_788] = wStats[w *% 8 +% 1] as u32
+                fileMeta[32_789] = wStats[w *% 8 +% 2] as u32
+                fileMeta[32_790] = wStats[w *% 8 +% 3] as u32
             }
             rejCnt = rejCnt +% (wStats[w *% 8] as u32)
         }

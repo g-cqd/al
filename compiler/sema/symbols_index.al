@@ -70,6 +70,7 @@ pub struct SemaIndex {
         if stride >= 8 && sbase +% 4 < syms.count {
             syms[sbase +% 4] = packed[1]
         }
+        SemaMeta.stampFileIdHi(&syms, sbase: sbase, stride: stride, fileId: fileIdentifier)
         let isNewFlag: u32 = isNew ? 1 : 0
         symbolState[0] +%= isNewFlag
         var fm = Span<u32>(stack: 12)
@@ -473,10 +474,14 @@ pub struct SemaIndex {
         sc
     }
 
-    /// Looks up a symbol by 64-bit qualified hash in O(1) (open-addressed table when `syms.count >= 8192`).
+    /// Returns the full 16-bit `fileIdentifier` (`0..65535`) of `symbolIndex` (low 8 bits in word 1, high 8 bits in word 9 bits 24..31).
     pub static fun symbolFileIdentifier(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
-        let base: usize = (symbolIndex as usize) *% SemaMeta.symStride(syms)
-        base +% 1 < syms.count ? SemaMeta.metadataFileIdentifier(syms[base +% 1]) : 0
+        let stride: usize = SemaMeta.symStride(syms)
+        let base: usize = (symbolIndex as usize) *% stride
+        if base +% 1 >= syms.count { return 0 }
+        let lo: u32 = SemaMeta.metadataFileIdentifier(syms[base +% 1])
+        let hi: u32 = (stride >= 10 && base +% 9 < syms.count) ? (((syms[base +% 9] >> 24) & 0xFF) as u32) : 0
+        lo | (hi << 8)
     }
 
     pub static fun symbolDefaultParameterCount(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {

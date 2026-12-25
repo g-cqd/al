@@ -69,9 +69,11 @@ pub struct C11Buf {
         let off: usize = tokenOffset(tok)
         let len: usize = tokenLength(tok)
         var p = cur[0] as usize
+        var isFloat = false
         for i in 0..len {
             if off +% i < src.count {
                 let b: u8 = src[off +% i]
+                if b == 46 || b == 101 || b == 69 { isFloat = true }
                 if b != 95 && p < out.count {
                     out[p] = b
                     p +%= 1
@@ -79,8 +81,8 @@ pub struct C11Buf {
             }
         }
         cur[0] = p as u32
-        // Append ULL suffix for large (> 9-digit or 0x > 8-digit) literals so C11 never warns on 64-bit constants.
-        if len >= 10 {
+        // Append ULL suffix for large integer literals only (never float literals like 4294967296.0).
+        if !isFloat && len >= 10 {
             C11Buf.putW(&out, &cur, 0x4C4C55, len: 3)
         }
     }

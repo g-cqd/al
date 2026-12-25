@@ -12,99 +12,30 @@
 ///    - Binary-search midpoint `mid = lo + ((hi - lo) >> 1)` inside `while lo < hi` where `hi <= len`.
 proven mod compiler.verify.diff_graph
 
+use compiler.tcb.diff_replay
 use compiler.verify.octagon_pass
 
-/// Zero-search difference-constraint witness checker & Bin-IR relational bounds eliminator.
+/// Zero-search difference-constraint witness checker (`TcbDiffReplay` facade) & Bin-IR relational bounds eliminator.
 pub struct DiffGraph {
-    private static fun checkedAddI64(_ a: i64, _ b: i64, ok: inout Span<u32>) -> i64 {
-        let sum: i64 = a +% b
-        if (b > 0 && sum < a) || (b < 0 && sum > a) {
-            ok[0] = 0
-        }
-        sum
-    }
-
-    private static fun walkWitnessEdges(
-        _ edges: Span<i64>, edgeCount: usize, nodeLimit: i64, startNode: i64,
-        _ witness: Span<u32>, wLen: usize, outNode: inout Span<u64>, outTotal: inout Span<u64>
-    ) -> bool {
-        var cur: i64 = startNode
-        var total: i64 = 0
-        var ok = Span<u32>(stack: 1)
-        ok[0] = 1
-        for i in 0..wLen {
-            let eIdx = witness[i] as usize
-            if eIdx >= edgeCount {
-                return false
-            }
-            let base: usize = eIdx *% 3
-            let u: i64 = edges[base]
-            let v: i64 = edges[base +% 1]
-            let w: i64 = edges[base +% 2]
-            if u != cur || v < 0 || v >= nodeLimit {
-                return false
-            }
-            total = DiffGraph.checkedAddI64(total, w, &ok)
-            if ok[0] == 0 {
-                return false
-            }
-            cur = v
-        }
-        outNode[0] = cur as u64
-        outTotal[0] = total as u64
-        true
-    }
-
-    /// Zero-search, zero-alloc difference-path witness replay.
-    ///
-    /// Edge `e` at `edges[e*3 .. e*3+3]` encodes constraint `v - u <= w` (`u=edges[e*3]`, `v=edges[e*3+1]`,
-    /// `w=edges[e*3+2]`). Returns `true` iff `witness[0..wLen]` is a valid contiguous path from `src` to
-    /// `dst` whose checked weight sum satisfies `sum <= bound` (proving `dst - src <= bound`).
+    /// Zero-search, zero-alloc difference-path witness replay (delegated to `compiler.tcb.diff_replay`).
     pub static fun replayDiffPath(
         _ edges: Span<i64>, edgeCount: usize, nodeLimit: i64,
         src: i64, dst: i64, bound: i64,
         _ witness: Span<u32>, wLen: usize
     ) -> bool
     spec { effects no_alloc, no_recursion } {
-        if edgeCount *% 3 > edges.count || wLen > witness.count {
-            return false
-        }
-        if wLen == 0 {
-            return src == dst && 0 <= bound
-        }
-        if nodeLimit <= 0 || src < 0 || src >= nodeLimit || dst < 0 || dst >= nodeLimit {
-            return false
-        }
-        var endNode = Span<u64>(stack: 1)
-        var total = Span<u64>(stack: 1)
-        DiffGraph.walkWitnessEdges(edges, edgeCount: edgeCount, nodeLimit: nodeLimit, startNode: src, witness, wLen: wLen, &endNode, &total)
-            && (endNode[0] as i64) == dst && (total[0] as i64) <= bound
+        TcbDiffReplay.replayDiffPath(
+            edges, edgeCount: edgeCount, nodeLimit: nodeLimit, src: src, dst: dst, bound: bound, witness, wLen: wLen
+        )
     }
 
-    /// Zero-search, zero-alloc negative-cycle witness replay (proves UNSAT / infeasible branch).
-    ///
-    /// Empty witness always fails. Returns `true` iff `witness[0..wLen]` forms a non-empty closed cycle
-    /// over valid edges in `[0..nodeLimit)` whose checked weight sum is strictly negative (`total < 0`).
+    /// Zero-search, zero-alloc negative-cycle witness replay (delegated to `compiler.tcb.diff_replay`).
     pub static fun replayNegCycle(
         _ edges: Span<i64>, edgeCount: usize, nodeLimit: i64,
         _ witness: Span<u32>, wLen: usize
     ) -> bool
     spec { effects no_alloc, no_recursion } {
-        if wLen == 0 || edgeCount *% 3 > edges.count || wLen > witness.count || nodeLimit <= 0 {
-            return false
-        }
-        let firstE = witness[0] as usize
-        if firstE >= edgeCount {
-            return false
-        }
-        let startNode: i64 = edges[firstE *% 3]
-        if startNode < 0 || startNode >= nodeLimit {
-            return false
-        }
-        var endNode = Span<u64>(stack: 1)
-        var total = Span<u64>(stack: 1)
-        DiffGraph.walkWitnessEdges(edges, edgeCount: edgeCount, nodeLimit: nodeLimit, startNode: startNode, witness, wLen: wLen, &endNode, &total)
-            && (endNode[0] as i64) == startNode && (total[0] as i64) < 0
+        TcbDiffReplay.replayNegCycle(edges, edgeCount: edgeCount, nodeLimit: nodeLimit, witness, wLen: wLen)
     }
 
     private static fun resolveSpanOrig(_ reg: u32, _ spanOrig: Span<u32>, _ lenOrig: Span<u32>) -> u32 {

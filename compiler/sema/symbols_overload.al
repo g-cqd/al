@@ -262,7 +262,7 @@ pub struct SemaOverload {
             let effRt: u32 = ((rt as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[rt as usize], 0x666C6553, len: 4)) ? ownerToken : rt
             syms[sbase +% 8] = (effRt as u64) | ((meta[2] as u64) << 32)
         }
-        syms[sbase +% 9] = meta9
+        syms[sbase +% 9] = (syms[sbase +% 9] & 0x0000_0000_FF00_0000) | meta9
         if ownerToken != 0xFFFF_FFFF {
             SemaOverload.registerDotConstAlias(src, tokens, nameToken: AstArena.nodeToken(ast, functionNode), sbase: sbase, stride: stride, &syms, &symbolState)
         }

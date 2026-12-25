@@ -209,9 +209,40 @@ pub struct SemaMeta {
         base < syms.count ? SemaMeta.metadataFlags(syms[base]) : 0
     }
 
-    /// Computes power-of-2 open-addressed slot mask (`2047` / `4095` / `8191` / `16383`) from `syms.count`.
+    /// Stamps the high 8 bits (`fileId >> 8`) of a 16-bit `fileIdentifier` into word 9 bits `24..31`.
+    pub static fun stampFileIdHi(syms: inout Span<u64>, sbase: usize, stride: usize, fileId: u32) {
+        if stride >= 10 && sbase +% 9 < syms.count {
+            syms[sbase +% 9] = (syms[sbase +% 9] & 0xFFFF_FFFF_00FF_FFFF) | ((((fileId >> 8) & 0xFF) as u64) << 24)
+        }
+    }
+
+    /// Resolves a struct symbol (`flags == 0x20`) by its `ownerPrefHash` (`"Owner."`) in `O(1)` using
+    /// the exact modular inverse of the 64-bit FNV-1a prime (`1_099_511_628_211 * 0xCE96_5057_AFF6_957B == 1 mod 2^64`).
+    pub static fun lookupStructByPrefix(_ syms: Span<u64>, symCount: u32, ownerPrefHash: u64) -> u32 {
+        if ownerPrefHash == 0 || symCount == 0 {
+            return 0xFFFF_FFFF
+        }
+        let stride: usize = SemaMeta.symStride(syms)
+        if stride < 10 {
+            return 0xFFFF_FFFF
+        }
+        let key: u64 = (ownerPrefHash *% 0xCE96_5057_AFF6_957B) ^ 0x2E
+        let s: u32 = SemaMeta.lookup(syms, symbolCount: symCount, key)
+        if s == 0xFFFF_FFFF {
+            return 0xFFFF_FFFF
+        }
+        let b: usize = (s as usize) *% stride
+        (b +% 8 < syms.count && SemaMeta.metadataFlags(syms[b +% 1]) == 0x20 && syms[b +% 8] == ownerPrefHash) ? s : 0xFFFF_FFFF
+    }
+
+    /// Returns the stride-10 `SemaTable` backing `u64` capacity (`40,960` / `163,840` / `655,360`) for `fileCount`.
+    pub static fun symTableCap(fileCount: usize) -> usize {
+        fileCount > 512 ? 655_360 : (fileCount > 128 ? 163_840 : 40_960)
+    }
+
+    /// Computes power-of-2 open-addressed slot mask (`2047`..`65535`) from `syms.count`.
     pub static fun symMask(_ syms: Span<u64>) -> usize {
-        syms.count >= 163_840 ? 16_383 : (syms.count >= 81_920 ? 8191 : (syms.count >= 32_768 ? 4095 : 2047))
+        syms.count >= 655_360 ? 65_535 : (syms.count >= 163_840 ? 16_383 : (syms.count >= 81_920 ? 8191 : (syms.count >= 32_768 ? 4095 : 2047)))
     }
 
     /// Computes a nonzero 16-bit FNV-1a label hash (`1..65535`) for parameter/argument matching, or `0` for `_`/unlabeled.
@@ -221,7 +252,7 @@ pub struct SemaMeta {
         if syms.count >= 8192 {
             let mask: usize = SemaMeta.symMask(syms)
             var probe: usize = (key as usize) & mask
-            for _ in 0..16_384 {
+            for _ in 0..65_536 {
                 let k: u64 = syms[probe *% stride]
                 if k == key {
                     return probe as u32
@@ -345,7 +376,7 @@ pub struct SemaMeta {
         let stride: usize = SemaMeta.symStride(syms)
         let mask: usize = SemaMeta.symMask(syms)
         var probe: usize = (key as usize) & mask
-        for _ in 0..16_384 {
+        for _ in 0..65_536 {
             let k: u64 = syms[probe *% stride]
             if k == 0 || k == key {
                 return probe

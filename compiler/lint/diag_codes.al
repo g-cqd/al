@@ -88,6 +88,8 @@ pub struct DiagCodes {
         if (mask & 32) != 0 { return b"W0032" }
         if (mask & 64) != 0 { return b"W0064" }
         if (mask & 128) != 0 { return b"W0128" }
+        if (mask & 256) != 0 { return b"W0206" }
+        if (mask & 512) != 0 { return b"W0207" }
         b"W0000"
     }
 
@@ -98,6 +100,8 @@ pub struct DiagCodes {
         if (mask & 16) != 0 { return b"extract focused helper functions so cyclomatic complexity stays <= 12" }
         if (mask & 64) != 0 { return b"omit the redundant `as T` cast or infer the type directly" }
         if (mask & 128) != 0 { return b"conform via `: Protocol` instead of `@derive(...)`; reserve `@derive` for Codable/Observable" }
+        if (mask & 256) != 0 { return b"omit `constant_time` on private/@inline(always) helpers; keep DIT on outer secret entrypoints" }
+        if (mask & 512) != 0 { return b"use `pub static fun` and `Span<T>(stack: N)` inside `compiler/` for C11 seed safety" }
         b"run `al format -i <file>` or inspect `docs/STYLE_GUIDE.md`"
     }
 
@@ -251,6 +255,10 @@ test "DiagCodes maps error kinds and lint masks to stable E/W codes and hints" {
     let h3: Span<u8> = DiagCodes.errorHelp(3)
     let w64: Span<u8> = DiagCodes.lintCode(64)
     let wh64: Span<u8> = DiagCodes.lintHelp(64)
+    let w206: Span<u8> = DiagCodes.lintCode(256)
+    let w207: Span<u8> = DiagCodes.lintCode(512)
     expect(c3.count == 5 && c3[0] == 69 && m3.count > 10 && h3.count > 10)
     expect(w64.count == 5 && w64[0] == 87 && wh64.count > 10)
+    expect(w206.count == 5 && w206[3] == '0' && w206[4] == '6' && DiagCodes.lintHelp(256).count > 10)
+    expect(w207.count == 5 && w207[3] == '0' && w207[4] == '7' && DiagCodes.lintHelp(512).count > 10)
 }

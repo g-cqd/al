@@ -212,6 +212,7 @@ pub struct SemaDefaults {
         )
         syms[sbase +% 2] = (node as u64) | ((nameToken as u64) << 32)
         syms[sbase +% 3] = packed
+        SemaMeta.stampFileIdHi(&syms, sbase: sbase, stride: stride, fileId: fileIdentifier)
         if isNew {
             symbolState[0] = (idx +% 1) as u32
         }

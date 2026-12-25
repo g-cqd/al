@@ -182,7 +182,7 @@ pub struct DriverLlvmOpt {
         }
     }
 
-    /// Maps optimization level + SOTA pipeline flags (`32768=ThinLTO`, `65536=PGO-gen`, `262144=TPDE-fast`, `8192=ASan`, `4096=TSan`) to LLVM PassBuilder string.
+    /// Maps optimization level + SOTA pipeline flags (`32768=ThinLTO`, `65536=PGO-gen`, `262144=TPDE-fast`, `512=ASan`, `4096=TSan`) to LLVM PassBuilder string.
     pub static fun optPassForSpec(_ optSpec: u32) -> Str {
         let level: u32 = optSpec & 7
         if (optSpec & 262_144) != 0 { return "" }
