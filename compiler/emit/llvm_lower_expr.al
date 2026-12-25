@@ -9,6 +9,7 @@ use compiler.ast.arena
 use compiler.emit.llvm_async
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_collections
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_expr_emit
 use compiler.emit.llvm_expr_emit2
 use compiler.emit.llvm_expr_p1
@@ -295,13 +296,13 @@ pub struct LlvmExprLower {
                 idxPack[2] = idxPack[2] +% ((ntMask >> (idxPack[0] as u32)) & 1) as usize
                 idxPack[0] +%= 1
             }
-            if idxPack[1] != argc && bst.count >= 32 {
-                bst[31] +%= 1
+            if idxPack[1] != argc {
+                LlvmEmitErr.record(&bst, code: LlvmEmitErr.arityMismatch(), tok: AstArena.nodeToken(ast, callMeta[5]))
             }
             return idxPack[0]
         }
-        if SemaTable.symbolIsComputedAccessor(syms, callMeta[0]) && bst.count >= 32 {
-            bst[31] +%= 1
+        if SemaTable.symbolIsComputedAccessor(syms, callMeta[0]) {
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.callComputedAccessor(), tok: AstArena.nodeToken(ast, callMeta[5]))
         }
         var nArgs = callMeta[4] as usize
         for i in 0..argc {
@@ -339,7 +340,7 @@ pub struct LlvmExprLower {
     private static fun lowerNilCoalesce(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         let lhs: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool)
         if lhs.ty.id != 13 {
-            bst[31] +%= (bst.count >= 32 ? 1 : 0)
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.nonOptionalCoalesce(), tok: AstArena.nodeToken(ast, node))
             return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
         }
         var meta = Span<u32>(stack: 3)
@@ -355,7 +356,9 @@ pub struct LlvmExprLower {
     ) -> LlvmVal {
         let tcmp: u32 = TargetFactsEval.evalEnumCompare(src, tokens, ast, node: node, targetCode: bst.count >= 80 ? bst[79] : 0)
         if tcmp != 0 {
-            bst[31] +%= ((tcmp == 3 && bst.count >= 32) ? 1 : 0)
+            if tcmp == 3 {
+                LlvmEmitErr.record(&bst, code: LlvmEmitErr.runtimeTargetFact(), tok: AstArena.nodeToken(ast, node))
+            }
             return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), tcmp == 2 ? 1 : 0)
         }
         let op: u32 = AstArena.nodeAux(ast, node)
@@ -458,8 +461,8 @@ pub struct LlvmExprLower {
     ) -> LlvmVal {
         var pk = Span<u32>(stack: 16)
         let cnt = AstArena.nodeAux(ast, node) as usize
-        if cnt > 8 && bst.count >= 32 {
-            bst[31] +%= 1
+        if cnt > 8 {
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.tupleOver8(), tok: AstArena.nodeToken(ast, node))
         }
         var cfg = Span<usize>(stack: 4)
         LlvmStrOps.packEvalCfg(off: AstArena.nodeA(ast, node) as usize, cnt: cnt <= 8 ? cnt : 8, maxN: 8, unwrap: 0, &cfg)

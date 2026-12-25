@@ -6,6 +6,7 @@ mod compiler.driver.al_cli_aux
 use compiler.checker.check
 use compiler.driver.al1_driver
 use compiler.driver.al_diag
+use compiler.driver.al_diag_emit
 use compiler.driver.al_fs
 use compiler.driver.al_lint_dir
 use compiler.driver.al_llvm
@@ -224,11 +225,11 @@ pub struct DriverCliAux {
     }
 
     pub static fun finishEmitText(
-        t0: u64, isC11: bool, outPath: Str, fileCount: usize,
+        t0: u64, isC11: bool, outPath: Str, fileCount: usize, _ fileMeta: Span<u32>,
         _ pout: Span<u8>, _ pcur: Span<u32>, _ bout: Span<u8>, _ bcur: Span<u32>
     ) -> i32 {
         if !isC11 && bcur[8] != 0 {
-            DriverFS.printStr("al emit: unsupported construct rejected (non-constant stack Span or >32 struct fields)\n")
+            DriverDiagEmit.emitRejection(fileMeta, bcur)
             return 22
         }
         let ok: bool = isC11 ? DriverFS.writeFilePair(outPath, pout, countA: pcur[0] as usize, bout, countB: bcur[0] as usize) : DriverFS.writeFile(outPath, bout, byteCount: bcur[0] as usize)
@@ -282,10 +283,11 @@ pub struct DriverCliAux {
             }
             else {
                 bcur[11] = idx as u32
+                bcur[11] = idx as u32
                 let _em: usize = al1_emit_llvm(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &bout, &bcur)
             }
         }
-        let rc: i32 = DriverCliAux.finishEmitText(t0: t0, isC11: isC11, outPath: outPath, fileCount: fileCount, pout, pcur, bout, bcur)
+        let rc: i32 = DriverCliAux.finishEmitText(t0: t0, isC11: isC11, outPath: outPath, fileCount: fileCount, fileMeta, pout, pcur, bout, bcur)
         fnMap.deallocate()
         fnBuf.deallocate()
         pout.deallocate()

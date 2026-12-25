@@ -15,6 +15,7 @@ use compiler.emit.c11_buf
 use compiler.emit.llvm_bin_pack
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_computed
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
 use compiler.emit.llvm_obj
@@ -120,6 +121,7 @@ pub struct LlvmAstLower {
         }
         if cur.count >= 9 && bst.count >= 32 {
             cur[8] +%= bst[31]
+            LlvmEmitErr.flushToCur(bst, &cur)
         }
     }
 

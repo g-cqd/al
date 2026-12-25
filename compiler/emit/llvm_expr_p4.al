@@ -13,6 +13,7 @@ use compiler.abi.wire
 use compiler.ast.arena
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_computed
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
@@ -125,15 +126,15 @@ pub struct LlvmExprP4 {
         let defCnt = SemaTable.symbolDefaultParameterCount(syms, symIdx) as usize
         let givenTotal: usize = (callMeta[4] as usize) +% (AstArena.nodeAux(ast, callMeta[5]) as usize)
         if defCnt > 0 && fullP >= defCnt && givenTotal < fullP {
-            if givenTotal < (fullP -% defCnt) && bst.count >= 32 {
-                bst[31] +%= 1
+            if givenTotal < (fullP -% defCnt) {
+                LlvmEmitErr.record(&bst, code: LlvmEmitErr.arityMismatch(), tok: AstArena.nodeToken(ast, callMeta[5]))
             }
             callMeta[6] = fullP as u32
             callMeta[7] = (fullP -% defCnt) as u32
             return true
         }
-        if defCnt == 0 && fullP > 0 && givenTotal < fullP && bst.count >= 32 {
-            bst[31] +%= 1
+        if defCnt == 0 && fullP > 0 && givenTotal < fullP {
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.arityMismatch(), tok: AstArena.nodeToken(ast, callMeta[5]))
         }
         false
     }

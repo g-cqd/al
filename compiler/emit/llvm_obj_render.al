@@ -12,6 +12,7 @@ use compiler.ast.arena
 use compiler.ast.parse_family1
 use compiler.emit.c11_buf
 use compiler.emit.llvm_builder
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_ir_ty
 use compiler.parser.cursor
 use compiler.sema.symbols
@@ -363,7 +364,7 @@ pub struct LlvmObjRender {
         if (lblTok as usize) >= tokens.count || !AstArena.tokenMatches(src, tokens[lblTok as usize], b"stack") { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
         let argExpr: u32 = AstArena.nodeA(ast, aw)
         if AstArena.nodeKind(ast, argExpr) != AstKind.intLiteral() {
-            if bst.count >= 32 { bst[31] +%= 1 }
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.nonConstStackSpan(), tok: AstArena.nodeToken(ast, argExpr))
             return LlvmObjOps.objectZero(&ir, &bst)
         }
         let sty = LlvmTy.fromIdentifier(isRawBytes ? 7 : 9)
@@ -386,9 +387,7 @@ pub struct LlvmObjRender {
         let sty = LlvmTy.fromIdentifier(LlvmObjRender.spanCtorTypeId(src, tokens, etok: etok))
         let argumentE: u32 = argumentOffset < extra.count ? AstArena.nodeA(ast, extra[argumentOffset]) : 0
         if AstArena.nodeKind(ast, argumentE) != AstKind.intLiteral() {
-            if bst.count >= 32 {
-                bst[31] +%= 1
-            }
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.nonConstStackSpan(), tok: AstArena.nodeToken(ast, argumentE))
             return LlvmBuilder.stackSpan(&ir, &bst, spanType: sty, count: 0)
         }
         LlvmBuilder.stackSpan(&ir, &bst, spanType: sty, count: LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, argumentE)))

@@ -7,6 +7,7 @@ use compiler.driver.al_cli_aux
 use compiler.driver.al_derive
 use compiler.driver.al_dev_tools
 use compiler.driver.al_diag
+use compiler.driver.al_diag_emit
 use compiler.driver.al_fe_par
 use compiler.driver.al_fs
 use compiler.driver.al_lint_dir
@@ -272,13 +273,13 @@ pub struct DriverCli {
     private static fun runZeroTextBackend(
         t0: u64, modeCode: u32, optFlags: u32, outPath: Str, fileCount: usize, _ order: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ astPool: Span<u32>,
-        _ extPool: Span<u32>, _ fileMeta: Span<u32>
+        _ extPool: Span<u32>, fileMeta: inout Span<u32>
     ) -> i32 {
         let srcBytes: usize = DriverCli.totalSourceBytes(fileCount: fileCount, order, srcMeta)
         let binCap: usize = DriverCli.cappedPoolSize(need: srcBytes *% 3 +% (fileCount *% 4096) +% 65_536, lo: 131_072, hi: 16_777_216)
         var binPool = Span<u64>.allocate(count: binCap)
         var binMeta = Span<u32>(stack: 2048)
-        var bcur = Span<u32>(stack: 32)
+        var bcur = Span<u32>(stack: 40)
         let targetMeta: u32 = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0)
         bcur[10] = targetMeta
         DriverDevTools.packFilterWords(active: modeCode == 8, outPath, &bcur, lenSlot: 14, maxBytes: 64)
@@ -287,7 +288,7 @@ pub struct DriverCli {
         let symCnt: u32 = fileMeta[8199]
         var rejCnt: u32 = 0
         if modeCode != 8 && fileCount >= 8 {
-            rejCnt = DriverFePar.emitBinParallel(fileCount: fileCount, cfgBits: ((symCnt as u64) << 32) | (targetMeta as u64), order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, &binPool, &binMeta)
+            rejCnt = DriverFePar.emitBinParallel(fileCount: fileCount, cfgBits: ((symCnt as u64) << 32) | (targetMeta as u64), order, srcPool, srcMeta, tokPool, astPool, extPool, &fileMeta, syms, &binPool, &binMeta)
         } else {
             var bUsed: usize = 0
             for idx in 0..fileCount {
@@ -312,7 +313,7 @@ pub struct DriverCli {
             rejCnt = bcur[8]
         }
         if rejCnt != 0 {
-            DriverFS.printStr("al emit: unsupported construct rejected (non-constant stack Span or >64 struct words)\n")
+            DriverDiagEmit.emitRejection(fileMeta, bcur)
             binPool.deallocate()
             return 22
         }
@@ -404,7 +405,7 @@ pub struct DriverCli {
         } else if modeCode >= 12 {
             rc = DriverCliTools.dispatchAuditDocOrTool(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta)
         } else {
-            rc = DriverCli.runZeroTextBackend(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta)
+            rc = DriverCli.runZeroTextBackend(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, &fileMeta)
         }
         tokPool.deallocate()
         astPool.deallocate()

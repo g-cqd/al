@@ -1,6 +1,7 @@
 /// Core SSA builder state, instruction push, constants, and type coercion for [[LlvmBuilder]].
 proven mod compiler.emit.llvm_builder_core
 
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_ir_ty
 
 pub struct LlvmBuilderCore {
@@ -38,6 +39,7 @@ pub struct LlvmBuilderCore {
             bst[238] = 0
             bst[239] = 0
             bst[240] = 0
+            LlvmEmitErr.reset(&bst)
         }
     }
 

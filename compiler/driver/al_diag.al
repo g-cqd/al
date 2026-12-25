@@ -101,7 +101,8 @@ pub struct DriverDiag {
         isatty(1) != 0
     }
 
-    private static fun pathSliceAt(_ pathPool: Span<u8>, _ pathOffs: Span<u32>, fi: usize) -> Span<u8> {
+    /// Returns the path slice of file `fi` from `(pathPool, pathOffs)`.
+    pub static fun pathSliceAt(_ pathPool: Span<u8>, _ pathOffs: Span<u32>, fi: usize) -> Span<u8> {
         let pOff = pathOffs[fi] as usize
         let pStr = ((pathPool.rawPtr as u64) +% (pOff as u64)) as Str
         let pLen: usize = DriverFS.strLength(pStr)
@@ -109,8 +110,8 @@ pub struct DriverDiag {
         pathPool[pOff..hi]
     }
 
-    /// Formats and writes a single diagnostic to stdout.
-    private static fun emitCoded(
+    /// Formats and writes a single diagnostic to stdout (shared with `DriverDiag` helpers).
+    pub static fun emitCoded(
         diagFlags: u32, level: u32, _ code: Span<u8>, _ msg: Span<u8>, _ help: Span<u8>,
         _ path: Span<u8>, _ src: Span<u8>, spanInfo: u64
     ) {

@@ -10,6 +10,7 @@ use compiler.ast.arena
 use compiler.emit.llvm_async
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_computed
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_expr_p1
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
@@ -326,9 +327,7 @@ pub struct LlvmExprP2 {
             return mv
         }
         // Reject unbound identifiers instead of silently lowering as `0`.
-        if bst.count >= 32 {
-            bst[31] +%= 1
-        }
+        LlvmEmitErr.record(&bst, code: LlvmEmitErr.unboundIdent(), tok: tok)
         LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
     }
 
@@ -337,8 +336,8 @@ pub struct LlvmExprP2 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
         let laux: u32 = AstArena.nodeAux(ast, node)
-        if laux == Wire.unsupportedExpressionAux() && bst.count >= 32 {
-            bst[31] +%= 1
+        if laux == Wire.unsupportedExpressionAux() {
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.unsupportedExpr(), tok: AstArena.nodeToken(ast, node))
         }
         if laux == 2 {
             return LlvmBuilder.fnRef(&ir, &bst, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF40)

@@ -241,37 +241,33 @@ pub struct DriverFePar {
         var binPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[14]) as Str, 16_777_216) }
         var binMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(((argPtr as *u64)[15]) as Str, 2048) }
         var wStats: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((argPtr as *u64)[16]) as Str, 64) }
-        var bcur = Span<u32>(stack: 32)
+        var bcur = Span<u32>(stack: 40)
         bcur[10] = targetMeta
         var rejCnt: u64 = 0
         for idx in 0..n {
-            if (idx % k) != w {
-                continue
-            }
+            if (idx % k) != w { continue }
             let fi = order[idx] as usize
             let mBase: usize = idx *% 8
             let sOff = srcMeta[fi *% 2] as usize
-            let sLen = srcMeta[fi *% 2 +% 1] as usize
             let tO = fileMeta[mBase] as usize
-            let tC = fileMeta[mBase +% 1] as usize
             let aO = fileMeta[mBase +% 2] as usize
-            let aC = fileMeta[mBase +% 3] as usize
             let eO = fileMeta[mBase +% 4] as usize
-            let eC = fileMeta[mBase +% 5] as usize
             let bO = binMeta[idx *% 2] as usize
-            let bCap = binMeta[idx *% 2 +% 1] as usize
             bcur[0] = 0
             bcur[7] = 0
             bcur[8] = 0
             bcur[9] = (idx as u32) *% 1024
             bcur[11] = idx as u32
             bcur[12] = (idx as u32) *% 64
-            var bSlice: Span<u64> = binPool[bO..(bO +% bCap)]
-            let wCnt: usize = al1_emit_llvm_bin(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &bSlice, &bcur)
+            var bSlice: Span<u64> = binPool[bO..(bO +% (binMeta[idx *% 2 +% 1] as usize))]
+            let wCnt: usize = al1_emit_llvm_bin(srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))], astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))], extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))], syms, symCnt, fileMeta[mBase +% 6], &bSlice, &bcur)
             binMeta[idx *% 2 +% 1] = wCnt as u32
             rejCnt +%= (bcur[8] as u64)
         }
         wStats[w *% 8] = rejCnt
+        wStats[w *% 8 +% 1] = bcur[32] as u64
+        wStats[w *% 8 +% 2] = bcur[33] as u64
+        wStats[w *% 8 +% 3] = bcur[34] as u64
     }
 
     private static fun runPrepareUnitsJob(_ argPtr: Str, w: usize, k: usize, numUnits: usize) {
@@ -437,10 +433,11 @@ pub struct DriverFePar {
     }
 
     /// Parallel zero-text binary IR lowering across `K` pthreads (`modeCode != 8`); `cfgBits = (symCnt << 32) | targetMeta`.
+    /// Records the first emit rejection `(code, tok, fileIdx+1)` into `fileMeta[8212..8214]` when `rejCnt > 0`.
     pub static fun emitBinParallel(
         fileCount: usize, cfgBits: u64, _ order: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ astPool: Span<u32>,
-        _ extPool: Span<u32>, _ fileMeta: Span<u32>, _ syms: Span<u64>,
+        _ extPool: Span<u32>, fileMeta: inout Span<u32>, _ syms: Span<u64>,
         binPool: inout Span<u64>, binMeta: inout Span<u32>
     ) -> u32 {
         var bOff: usize = 0
@@ -469,8 +466,16 @@ pub struct DriverFePar {
         tmpl[15] = binMeta.rawPtr as u64
         tmpl[16] = wStats.rawPtr as u64
         DriverFePar.dispatch(tmpl, itemCount: fileCount)
+        fileMeta[8212] = 0
+        fileMeta[8213] = 0xFFFF_FFFF
+        fileMeta[8214] = 0
         var rejCnt: u32 = 0
         for w in 0..8 {
+            if wStats[w *% 8] != 0 && fileMeta[8212] == 0 {
+                fileMeta[8212] = wStats[w *% 8 +% 1] as u32
+                fileMeta[8213] = wStats[w *% 8 +% 2] as u32
+                fileMeta[8214] = wStats[w *% 8 +% 3] as u32
+            }
             rejCnt = rejCnt +% (wStats[w *% 8] as u32)
         }
         rejCnt

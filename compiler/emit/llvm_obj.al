@@ -6,6 +6,7 @@
 proven mod compiler.emit.llvm_obj
 
 use compiler.emit.llvm_builder
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lvar
 use compiler.sema.symbols
@@ -179,9 +180,7 @@ pub struct LlvmObjOps {
     /// Inserts scalar `val` at word `fieldIndex` inside `%al_obj` aggregate `obj`.
     pub static fun objectSet(ir: inout Span<u64>, bst: inout Span<u32>, _ obj: LlvmVal, fieldIndex: u32, _ val: LlvmVal) -> LlvmVal {
         if fieldIndex >= 64 {
-            if bst.count >= 32 {
-                bst[31] +%= 1
-            }
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.structOver64Words(), tok: 0xFFFF_FFFF)
             return obj
         }
         let v64: LlvmVal = LlvmObjOps.packFieldWord(&ir, &bst, val)
@@ -193,9 +192,7 @@ pub struct LlvmObjOps {
     /// Extracts scalar field at word `fieldIndex` from `%al_obj` aggregate `obj`.
     pub static fun objectGet(ir: inout Span<u64>, bst: inout Span<u32>, _ obj: LlvmVal, fieldIndex: u32, fieldType: LlvmTy) -> LlvmVal {
         if fieldIndex >= 64 {
-            if bst.count >= 32 {
-                bst[31] +%= 1
-            }
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.structOver64Words(), tok: 0xFFFF_FFFF)
             return LlvmBuilder.iconst(&ir, &bst, fieldType, 0)
         }
         let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
@@ -220,9 +217,7 @@ pub struct LlvmObjOps {
         }
         let w: u32 = width > 0 ? width : 1
         if fieldIndex +% w > 64 {
-            if bst.count >= 32 {
-                bst[31] +%= 1
-            }
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.structOver64Words(), tok: 0xFFFF_FFFF)
             return obj
         }
         var curReg: u32 = obj.reg

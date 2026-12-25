@@ -35,6 +35,7 @@ SUITES=(
     compiler/emit/c11_buf.al
     compiler/emit/c11_expr_ops.al
     compiler/emit/llvm_builder.al
+    compiler/emit/llvm_emit_err.al
     compiler/emit/llvm_bin_pack.al
     compiler/emit/llvm_builder_core.al
     compiler/emit/llvm_cf_emit.al
@@ -341,6 +342,7 @@ SUITES=(
     std/bench/alloc_tracker.al
     std/bench/capi.al
     std/bench/cli.al
+    std/bench/cli_interleaved.al
     std/bench/clock.al
     std/bench/cmd_runner.al
     std/bench/counters.al

@@ -10,6 +10,7 @@ use compiler.ast.arena
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_collections
 use compiler.emit.llvm_computed
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
@@ -139,9 +140,7 @@ pub struct LlvmExprP1 {
         let ds: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.dotHash(src, tokens, nameToken: etok))
         if ds != 0xFFFF_FFFF {
             if SemaTable.symbolIsAmbiguousDot(syms, ds) {
-                if bst.count >= 32 {
-                    bst[31] +%= 1
-                }
+                LlvmEmitErr.record(&bst, code: LlvmEmitErr.ambiguousDotEnum(), tok: etok)
                 return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), 0)
             }
             if SemaTable.symbolIsConstant(syms, ds) && SemaTable.symbolFileIdentifier(syms, ds) == bst[78] {
@@ -389,9 +388,7 @@ pub struct LlvmExprP1 {
             return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), TargetFactsEval.activeScalar(5, targetCode: tc))
         }
         // Target.os/arch/environment as a runtime value, or unknown/minimumOS fact -> fail loud rc=22.
-        if bst.count >= 32 {
-            bst[31] +%= 1
-        }
+        LlvmEmitErr.record(&bst, code: LlvmEmitErr.runtimeTargetFact(), tok: AstArena.nodeToken(ast, node))
         LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
     }
 
@@ -449,9 +446,7 @@ pub struct LlvmExprP1 {
                 return base
             }
         }
-        if bst.count >= 32 {
-            bst[31] = bst[31] +% 1
-        }
+        LlvmEmitErr.record(&bst, code: LlvmEmitErr.unknownSpanMember(), tok: mtok)
         base
     }
 

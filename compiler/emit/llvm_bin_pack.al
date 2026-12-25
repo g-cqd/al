@@ -7,6 +7,7 @@ proven mod compiler.emit.llvm_bin_pack
 
 use compiler.abi.wire
 use compiler.ast.arena
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_proto
@@ -63,13 +64,14 @@ pub struct LlvmBinPack {
         cur[0] = (p +% cpWords2) as u32
     }
 
-    /// Flushes string-ID counter (`bst[26]`) and rejection count (`bst[31]`) back into `cur`.
+    /// Flushes string-ID counter (`bst[26]`), rejection count (`bst[31]`), and first emit-error diagnostic (`bst[241..242]`) into `cur`.
     pub static fun flushMeta(_ bst: Span<u32>, cur: inout Span<u32>) {
         if cur.count >= 10 {
             cur[9] = bst[26]
         }
         if cur.count >= 9 && bst.count >= 32 {
             cur[8] +%= bst[31]
+            LlvmEmitErr.flushToCur(bst, &cur)
         }
     }
 
