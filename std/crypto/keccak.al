@@ -233,6 +233,60 @@ pub struct Keccak: CryptographicDigest, Sendable {
         Keccak.sponge(msg, len: count, rate: 168, pad: 0x1f, &out, outputLength: outputLength)
     }
 
+    /// Streaming absorb into Keccak state `a[0..25)` with cursor `pos < rate`.
+    pub static fun absorb(a: inout Span<u64>, pos: inout usize, rate: usize, _ msg: Span<u8>, len count: usize)
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires a.count >= 25 && rate >= 8 && rate <= 168 && rate % 8 == 0
+        requires pos < rate && count <= msg.count && count <= 1_000_000_000
+        ensures pos < rate
+    } {
+        for i in 0..count invariant pos < rate {
+            Keccak.xorByte(&a, at: pos, msg[i])
+            pos += 1
+            if pos >= rate {
+                Keccak.permute(&a)
+                pos = 0
+            }
+        }
+    }
+
+    /// Finalizes Keccak XOF (`pad = 0x1f` for SHAKE128/256, `0x06` for SHA3) and permutes once, ready to squeeze.
+    pub static fun finalizeSponge(a: inout Span<u64>, pos: usize, rate: usize, pad: u8)
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires a.count >= 25 && rate >= 8 && rate <= 168 && rate % 8 == 0 && pos < rate
+    } {
+        Keccak.xorByte(&a, at: pos, pad)
+        Keccak.xorByte(&a, at: rate - 1, 0x80)
+        Keccak.permute(&a)
+    }
+
+    /// Squeezes `outputLength` bytes from finalized Keccak state `a` with squeeze cursor `spos <= rate`.
+    pub static fun squeeze(a: inout Span<u64>, spos: inout usize, rate: usize, out: inout Span<u8>, outputLength: usize)
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires a.count >= 25 && rate >= 8 && rate <= 168 && rate % 8 == 0
+        requires spos <= rate && outputLength <= out.count && outputLength <= 1_000_000_000
+        ensures spos <= rate
+    } {
+        var o: usize = 0
+        for o < outputLength invariant o <= outputLength && spos <= rate limit outputLength - o {
+            if spos >= rate {
+                Keccak.permute(&a)
+                spos = 0
+            }
+            let avail: usize = rate - spos
+            let left: usize = outputLength - o
+            let take: usize = left < avail ? left : avail
+            for j in 0..take {
+                out[o + j] = Keccak.stateByte(a, at: spos + j)
+            }
+            spos += take
+            o += take
+        }
+    }
+
     /// SHAKE256 (FIPS 202): `out_len` bytes of output for `msg[0..len]`.
     pub static fun shake256(_ msg: Span<u8>, len count: usize, out: inout Span<u8>, outputLength: usize)
     spec {

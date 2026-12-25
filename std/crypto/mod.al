@@ -1,4 +1,7 @@
-/// Semantic umbrella module for `al.std.crypto` — exposes AEAD (`AES-GCM`, `ChaCha20-Poly1305`), hashes (`SHA-256`, `BLAKE2b`, `Keccak`), KDFs (`HMAC`, `HKDF`, `Argon2`), `X25519`, `ML-KEM`, `CSPRNG`, and `ConstantTime`.
+/// Semantic umbrella module for `al.std.crypto` — exposes AEAD (`AES-GCM`, `ChaCha20-Poly1305`),
+/// hashes (`SHA-256`, `SHA-384`, `SHA-512`, `BLAKE2b`, `Keccak`/`SHAKE`), KDFs (`HMAC`, `HKDF`, `Argon2`),
+/// key exchange (`X25519`, `ML-KEM`), signatures (`Ed25519`, `ECDSA P-256`, `ECDSA P-384`, `ML-DSA-44/65/87`),
+/// `CSPRNG`, and `ConstantTime`.
 proven mod al.std.crypto
 
 use al.std.crypto.aes_gcm
@@ -8,11 +11,20 @@ use al.std.crypto.chacha20
 use al.std.crypto.constant_time
 use al.std.crypto.csprng
 use al.std.crypto.dmp_slot
+use al.std.crypto.ecdsa_p256
+use al.std.crypto.ecdsa_p384
+use al.std.crypto.ed25519
+use al.std.crypto.ed25519_scalar
 use al.std.crypto.hkdf
 use al.std.crypto.hmac
 use al.std.crypto.keccak
+use al.std.crypto.ml_dsa
+use al.std.crypto.ml_dsa_ntt
+use al.std.crypto.ml_dsa_poly
 use al.std.crypto.ml_kem
 use al.std.crypto.ml_kem_ntt16
+use al.std.crypto.nist_ec
 use al.std.crypto.poly1305
 use al.std.crypto.sha256
+use al.std.crypto.sha512
 use al.std.crypto.x25519
