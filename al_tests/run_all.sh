@@ -463,6 +463,7 @@ SUITES=(
     std/formal/checked_math.al
     std/formal/contracts.al
     std/formal/euf.al
+    std/formal/farkas.al
     std/formal/fingerprint_set.al
     std/formal/ic3.al
     std/formal/ieee_fp.al
@@ -646,6 +647,7 @@ SUITES=(
     std/formal/lrat_stream.al
     std/formal/diff_graph.al
     std/formal/octagon.al
+    std/formal/octagon_witness.al
     std/testing/pbt.al
     std/testing/pbt_tape.al
     std/core/search.al

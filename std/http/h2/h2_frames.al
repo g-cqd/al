@@ -5,6 +5,7 @@
 /// ```
 proven mod al.std.http.h2.h2_frames
 
+use al.std.core.endian
 use al.std.core.ops
 use al.std.core.protocols
 use al.std.http.h2.h2
@@ -96,25 +97,22 @@ pub struct HTTP2StreamState: Sendable {
 
 /// RFC 9113 wire frame encoders for preface, SETTINGS, PING, WINDOW_UPDATE, RST_STREAM & GOAWAY (`proven`).
 pub struct HTTP2FrameEncoder: Sendable {
-    /// Big-endian 31-bit integer reader (clears reserved MSB per RFC 9113).
+    /// Big-endian 31-bit integer reader (clears reserved MSB per RFC 9113), backed by [[Endian.loadBE31]].
     pub static fun readBe31(_ buf: Span<u8>, at off: usize) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_050 && off + 4 <= buf.count
+        requires off <= 1_000_050 && off + 4 <= buf.count && buf.count <= 1_000_000_000
     } {
-        (((buf[off] & 0x7F) as u32) << 24) | ((buf[off + 1] as u32) << 16) | ((buf[off + 2] as u32) << 8) | (buf[off + 3] as u32)
+        Endian.loadBE31(buf, at: off)
     }
 
-    /// Big-endian 32-bit integer writer.
+    /// Big-endian 32-bit integer writer, backed by [[Endian.storeBE32]].
     pub static fun writeBe32(out: inout Span<u8>, at off: usize, value: u32)
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_050 && off + 4 <= out.count
+        requires off <= 1_000_050 && off + 4 <= out.count && out.count <= 1_000_000_000
     } {
-        out[off] = ((value >> 24) & 0xFF) as u8
-        out[off + 1] = ((value >> 16) & 0xFF) as u8
-        out[off + 2] = ((value >> 8) & 0xFF) as u8
-        out[off + 3] = (value & 0xFF) as u8
+        let _end: usize = Endian.storeBE32(&out, at: off, value)
     }
 
     /// Exact 24-byte RFC 9113 §3.5 client connection preface check (`PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n`).

@@ -5,6 +5,7 @@
 proven mod al.tests.formal_soundness
 
 use al.std.compiler.egraph
+use al.std.core.endian
 use al.std.formal.arm64_lift
 use al.std.formal.cdcl
 use al.std.formal.cdcl_t
@@ -13,7 +14,9 @@ use al.std.formal.checked_math
 use al.std.formal.contracts
 use al.std.formal.diff_graph
 use al.std.formal.euf
+use al.std.formal.farkas
 use al.std.formal.fingerprint_set
+use al.std.formal.ic3_frames
 use al.std.formal.ieee_fp
 use al.std.formal.kernel
 use al.std.formal.kernel_conv
@@ -23,6 +26,7 @@ use al.std.formal.llvm_tv
 use al.std.formal.lrat
 use al.std.formal.lrat_stream_rat
 use al.std.formal.octagon
+use al.std.formal.octagon_witness
 use al.std.formal.rup
 use al.std.formal.sat
 use al.std.formal.simplex_lra
@@ -40,6 +44,8 @@ use al.std.text.ascii_num
 #assert(!reflect.isLinear(ProofVerdict))
 #assert(reflect.sizeOf(CheckedI64) == 16)
 #assert(reflect.sizeOf(CheckedU32Writer) == 16)
+#assert(reflect.sizeOf(FarkasCheck) == 24)
+#assert(reflect.isValueType(FarkasCheck))
 #assert(reflect.sizeOf(Rational) == 16)
 #assert(reflect.sizeOf(ParsedU64) == 24)
 #assert(reflect.sizeOf(ParsedI64) == 24)
@@ -274,5 +280,79 @@ suite "Formal Soundness & Proof-Checking Regression Suite" {
         let _it: usize = EGraph.saturate(maxIters: 4, &egNodes, &egUf, &egMeta)
         expect(EGraph.find(ex1, &egUf) == EGraph.find(ey1, &egUf))
         expect(EGraph.find(ezx, &egUf) == EGraph.find(ex, &egUf))
+    }
+
+    test "TCB FarkasKernel, replayable OctagonWitness, Ic3 aux-var separation, WeakMemory RMW & Endian" {
+        // 1. FarkasKernel verifies genuine duals, rejects forged/negative duals, fails closed on overflow
+        let fOk: FarkasCheck = FarkasKernel.evaluateDual(
+            nVars: 2, nRows: 3, [1, 1, -1, 0, 0, -1], [4, -3, -3], [0, 0], [10, 10], dualY: [1, 1, 1]
+        )
+        let fBad: ProofVerdict = FarkasKernel.verifyInfeasible(nVars: 1, nRows: 1, [1], [5], [0], [10], dualY: [1])
+        let fNeg: ProofVerdict = FarkasKernel.verifyInfeasible(nVars: 1, nRows: 1, [1], [5], [0], [10], dualY: [-1])
+        expect(fOk.verdict.isProven && fOk.dualRhs == -2 && fBad.isRefuted && fNeg.isUnknown)
+
+        // 2. OctagonWitness extracts & independently replays Miné tightening witnesses (x0 <= 3, x1 <= 4 => x0+x1 <= 7)
+        var oSrc = Span<u32>(stack: 16)
+        var oDst = Span<u32>(stack: 16)
+        var oWt = Span<i64>(stack: 16)
+        var oEc: Span<usize> = [0]
+        oSrc[0] = 1
+        oDst[0] = 0
+        oWt[0] = 7
+        oSrc[1] = 3
+        oDst[1] = 2
+        oWt[1] = 9
+        oEc[0] = 2
+        var pU = Span<u32>(stack: 8)
+        var pV = Span<u32>(stack: 8)
+        var pLens: Span<usize> = [0, 0]
+        let ov: ProofVerdict = OctagonWitness.proveSumCertified(
+            numVars: 2, edgeCount: oEc[0], oSrc, oDst, oWt, u: 0, v: 1, bound: 7, &pU, &pV, &pLens
+        )
+        let ovBad: ProofVerdict = OctagonWitness.replayTightenedSum(
+            numVars: 2, edgeCount: oEc[0], oSrc, oDst, oWt, u: 0, v: 1, bound: 6, pU, lenU: pLens[0], pV, lenV: pLens[1]
+        )
+        expect(ov.isProven && pLens[0] == 1 && pLens[1] == 1 && ovBad.isRefuted)
+
+        // 3. Ic3Frames.appendPrimedCnfWithAux shifts aux vars (v > numLatches) without colliding with transCnf
+        let badCnf: Span<u32> = [2, 6, 0]
+        var dstCnf = Span<u32>(stack: 8)
+        var dstPos: Span<usize> = [0]
+        expect(Ic3Frames.appendPrimedCnfWithAux(badCnf, len: 3, numLatches: 1, auxShift: 10, &dstCnf, &dstPos))
+        // Latch var 1 (lit 2) -> primed var 2 (lit 4); aux var 3 (lit 6) -> var 13 (lit 26)!
+        expect(dstPos[0] == 3 && dstCnf[0] == 4 && dstCnf[1] == 26 && dstCnf[2] == 0)
+
+        // 4. WeakMemory C11/RC11 release sequence through relaxed RMW:
+        //    T0: write(x=1, rlx), write(y=1, rel) | T1: r0=rmw(y=2, rlx) | T2: r1=read(y, acq), r2=read(x, rlx)
+        //    When T1's RMW reads y=1 (r0=1) from T0's release write AND T2 reads y=2 (r1=2), T2 MUST see x=1 (r2=1);
+        //    outcome (r0=1, r1=2, r2=0) is FORBIDDEN under C11/RC11!
+        let relSeq: Span<u32> = [
+            0, 1, 0, 0, 1, 0,
+            0, 1, 1, 2, 1, 0,
+            1, 3, 1, 0, 2, 0,
+            2, 0, 1, 1, 0, 1,
+            2, 0, 0, 0, 0, 2
+        ]
+        var rsOut = Span<u32>(stack: 128)
+        var rsStats: Span<u32> = [0, 0, 0]
+        let rsRc: u32 = WeakMemoryChecker.explore(relSeq, numEvents: 5, numLocs: 2, numRegs: 3, &rsOut, &rsStats)
+        var sawForbidden = false
+        var sawValidChain = false
+        for i in 0..(rsStats[1] as usize) {
+            let b: usize = i *% 3
+            if rsOut[b] == 1 && rsOut[b +% 1] == 2 && rsOut[b +% 2] == 0 {
+                sawForbidden = true
+            }
+            if rsOut[b] == 1 && rsOut[b +% 1] == 2 && rsOut[b +% 2] == 1 {
+                sawValidChain = true
+            }
+        }
+        expect(rsRc == 0 && !sawForbidden && sawValidChain)
+
+        // 5. Endian loadBE24 / storeBE24 / loadBE31 round-trip
+        var eb = Span<u8>(stack: 8)
+        expect(Endian.storeBE24(&eb, at: 0, 0x0012_3456) == 3 && Endian.loadBE24(eb, at: 0) == 0x12_3456)
+        let _s4: usize = Endian.storeBE32(&eb, at: 4, 0x8000_0007)
+        expect(Endian.loadBE31(eb, at: 4) == 7)
     }
 }

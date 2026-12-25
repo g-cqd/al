@@ -142,6 +142,7 @@ pub struct WeakMemoryChecker: Sendable {
         var perms = Span<u32>(stack: 64)
         var coRank = Span<u32>(stack: 64)
         WeakMemoryChecker.collectWritesPerLoc(ev, n: n, numLocs: numLocs, &locWrites, &locCnt, &perms, &coRank)
+        var coComplete = false
         for _step in 0..4096 {
             for loc in 0..numLocs {
                 for pos in 0..locCnt[loc] {
@@ -155,8 +156,12 @@ pub struct WeakMemoryChecker: Sendable {
                 WeakMemoryChecker.recordOutcome(ev, n: n, rf, numRegs: numRegs, &outOutcomes, &outStats)
             }
             if !WeakMemoryChecker.advanceCoOdometer(numLocs: numLocs, locCnt, &perms) {
+                coComplete = true
                 break
             }
+        }
+        if !coComplete && outStats.count >= 3 {
+            outStats[2] = 1
         }
     }
 
@@ -235,7 +240,19 @@ pub struct WeakMemoryChecker: Sendable {
         outStats.count >= 2 && numLocs > 0 && numLocs <= 8 && numRegs <= 16 && numEvents <= 24 && numEvents *% 6 <= events.count
     }
 
+    private static fun finishExploreStatus(rfComplete: bool, outStats: inout Span<u32>) -> u32 {
+        let coTrunc: bool = outStats.count >= 3 && outStats[2] != 0
+        if !rfComplete || coTrunc {
+            if outStats.count >= 3 {
+                outStats[2] = 1
+            }
+            return 2
+        }
+        0
+    }
+
     /// Explores all consistent RC11 / ARMv8 execution graphs of `events[0 .. numEvents * 6)`.
+    /// Returns `0` = exhaustive complete, `1` = invalid input, `2` = exploration cap truncated.
     pub static fun explore(
         _ events: Span<u32>,
         numEvents: usize,
@@ -249,6 +266,9 @@ pub struct WeakMemoryChecker: Sendable {
         }
         outStats[0] = 0
         outStats[1] = 0
+        if outStats.count >= 3 {
+            outStats[2] = 0
+        }
         let n: usize = numLocs +% numEvents
         var ev = Span<u32>(stack: 256)
         WeakMemoryChecker.buildEventTable(events, numEvents: numEvents, numLocs: numLocs, &ev)
@@ -261,6 +281,7 @@ pub struct WeakMemoryChecker: Sendable {
         for r in 0..readCnt {
             rfChoice[r] = 0
         }
+        var rfComplete = false
         for _rfStep in 0..65_536 {
             var selfRf = false
             for k in 0..readCnt {
@@ -276,10 +297,11 @@ pub struct WeakMemoryChecker: Sendable {
                 )
             }
             if !WeakMemoryChecker.advanceRfChoice(ev, reads, readCnt: readCnt, candCnt, &rfChoice) {
+                rfComplete = true
                 break
             }
         }
-        0
+        WeakMemoryChecker.finishExploreStatus(rfComplete: rfComplete, &outStats)
     }
 
     /// Checks whether a specific 2-register outcome `(v0, v1)` is present in `outcomes[0 .. count * 2)`.

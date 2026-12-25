@@ -10,6 +10,7 @@
 /// ```
 mod al.std.ml.hf_loader
 
+use al.std.core.endian
 use al.std.io.mmap
 use al.std.ml.gguf_safetensors
 use al.std.ml.hf_config
@@ -69,16 +70,21 @@ pub struct HfWeightLoader: Sendable {
         mapped.readInto(offset: 8, &outJson, count: hdr.headerBytes)
     }
 
-    /// Reads little-endian IEEE-754 `f32` bit pattern from `buf[off..off+4)` and converts via `LowPrecFp` / bit-exact math.
-    private static fun readU32LE(_ buf: Span<u8>, at off: usize) -> u32 {
-        (buf[off] as u32)
-        | ((buf[off +% 1] as u32) << 8)
-        | ((buf[off +% 2] as u32) << 16)
-        | ((buf[off +% 3] as u32) << 24)
+    /// Reads little-endian IEEE-754 `f32` bit pattern from `buf[off..off+4)`, backed by [[Endian.loadLE32]].
+    private static fun readU32LE(_ buf: Span<u8>, at off: usize) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires off <= 1_000_000_000 && off + 4 <= buf.count && buf.count <= 1_000_000_000
+    } {
+        Endian.loadLE32(buf, at: off)
     }
 
-    private static fun readU16LE(_ buf: Span<u8>, at off: usize) -> u16 {
-        (buf[off] as u16) | ((buf[off +% 1] as u16) << 8)
+    private static fun readU16LE(_ buf: Span<u8>, at off: usize) -> u16
+    spec {
+        effects no_alloc, no_recursion
+        requires off <= 1_000_000_000 && off + 2 <= buf.count && buf.count <= 1_000_000_000
+    } {
+        Endian.loadLE16(buf, at: off)
     }
 
     private static fun scalePow2Loop(_ v: f32, exp: i32) -> f32 {

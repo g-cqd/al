@@ -17,6 +17,7 @@ use al.std.formal.contracts
 use al.std.formal.diff_graph
 use al.std.formal.dpor
 use al.std.formal.euf
+use al.std.formal.farkas
 use al.std.formal.fingerprint_set
 use al.std.formal.ic3
 use al.std.formal.ic3_frames
@@ -33,7 +34,9 @@ use al.std.formal.lrat_ops
 use al.std.formal.lrat_stream
 use al.std.formal.lrat_stream_io
 use al.std.formal.lrat_stream_rat
+use al.std.formal.model_eval
 use al.std.formal.octagon
+use al.std.formal.octagon_witness
 use al.std.formal.rup
 use al.std.formal.sat
 use al.std.formal.simplex_lra

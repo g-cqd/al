@@ -14,6 +14,8 @@
 /// ```
 proven mod al.std.ml.gguf_safetensors
 
+use al.std.core.endian
+
 use al.std.ml.quant_types
 
 /// Parsed & verified 24-byte GGUF v2/v3 file preamble.
@@ -56,27 +58,22 @@ pub struct VerifiedTensorSpan: Sendable {
 
 /// `al` zero-copy GGUF & Safetensors format validators (zero heap, zero `unsafe`).
 pub struct WeightFormatValidator: Sendable {
-    /// Reads a little-endian `u32` from `buf[off..off+4)`.
+    /// Reads a little-endian `u32` from `buf[off..off+4)`, backed by [[Endian.loadLE32]].
     private static fun readU32LE(_ buf: Span<u8>, at off: usize) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires off +% 4 <= buf.count
+        requires off <= 1_000_000_000 && off + 4 <= buf.count && buf.count <= 1_000_000_000
     } {
-        (buf[off] as u32)
-        | ((buf[off +% 1] as u32) << 8)
-        | ((buf[off +% 2] as u32) << 16)
-        | ((buf[off +% 3] as u32) << 24)
+        Endian.loadLE32(buf, at: off)
     }
 
-    /// Reads a little-endian `u64` from `buf[off..off+8)`.
+    /// Reads a little-endian `u64` from `buf[off..off+8)`, backed by [[Endian.loadLE64]].
     private static fun readU64LE(_ buf: Span<u8>, at off: usize) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires off +% 8 <= buf.count
+        requires off <= 1_000_000_000 && off + 8 <= buf.count && buf.count <= 1_000_000_000
     } {
-        let lo = WeightFormatValidator.readU32LE(buf, at: off) as u64
-        let hi = WeightFormatValidator.readU32LE(buf, at: off +% 4) as u64
-        lo | (hi << 32)
+        Endian.loadLE64(buf, at: off)
     }
 
     /// Aligns `offset` upward to `alignment` (must be `> 0` and a multiple of `8`); returns `0` on overflow/invalid alignment.

@@ -55,11 +55,13 @@ pub struct Ic3Frames: Sendable {
         true
     }
 
-    /// Appends `src[0..len)` with state latch variables `1..numLatches` shifted to primed latches.
-    pub static fun appendPrimedCnf(
+    /// Appends `src[0..len)` with state latch variables `1..numLatches` shifted to primed latches (`+numLatches`),
+    /// and any auxiliary variables (`v > numLatches`) shifted by `auxShift` to prevent collision with `transCnf`!
+    pub static fun appendPrimedCnfWithAux(
         _ src: Span<u32>,
         len: usize,
         numLatches: usize,
+        auxShift: u32,
         dst: inout Span<u32>,
         pos: inout Span<usize>
     ) -> bool {
@@ -75,12 +77,23 @@ pub struct Ic3Frames: Sendable {
             } else {
                 let v: u32 = w >> 1
                 let neg: u32 = w & 1
-                let nv: u32 = (v >= 1 && v <= nl32) ? (v +% nl32) : v
+                let nv: u32 = (v >= 1 && v <= nl32) ? (v +% nl32) : (v +% auxShift)
                 dst[p +% i] = (nv << 1) | neg
             }
         }
         pos[0] = p +% len
         true
+    }
+
+    /// Appends `src[0..len)` with state latch variables `1..numLatches` shifted to primed latches.
+    pub static fun appendPrimedCnf(
+        _ src: Span<u32>,
+        len: usize,
+        numLatches: usize,
+        dst: inout Span<u32>,
+        pos: inout Span<usize>
+    ) -> bool {
+        Ic3Frames.appendPrimedCnfWithAux(src, len: len, numLatches: numLatches, auxShift: 0, &dst, &pos)
     }
 
     /// Appends all blocking clauses at frame level `>= frameIdx`.
