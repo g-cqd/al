@@ -1,11 +1,11 @@
 # `al` Total Comprehensive BSOTA Roadmap (Cross-Thread Converged, 0 Blind Spots Remaining)
 
-**Status:** **100% Converged & Mutually Signed Off across all 5 BSOTA Research Domains**
-**Baseline Shipped + In-Flight Wave 11:** `HEAD = 1fcf0413` + Wave 11A/11B/Sanitizer Gate (`ownership.al`, `switch_exhaust.al`, `trust_boundary.al`, `post_ra_ct_insn.al`, `codable_synth*.al`, `llvm_expr_p{1,2}.al`, ISO C11 `-Wpedantic` `c11_raii`/`defer`/`errdefer`, `replay.al` RFC 6479, `lpm.al` IPv4 check, `ecdsa_p{256,384}.al` DIT, `response_parser.al`, `iso8601.al`, `json/codable.al`, first-class `--sanitize={asan,ubsan,tsan,all}` + `scripts/test_sanitizers.sh` wired into `scripts/gate.sh`).
+**Status:** **100% Converged & Mutually Signed Off across ALL 7 BSOTA Research Domains (`80 / 80` Blind Spots Closed)**
+**Baseline Shipped (`5fddeb7a`):** Wave 11A/11B/Sanitizer Gate (`ownership.al`, `switch_exhaust.al`, `trust_boundary.al`, `post_ra_ct_insn.al`, `codable_synth*.al`, `llvm_expr_p{1,2}.al`, ISO C11 `-Wpedantic` `c11_raii`/`defer`/`defer(onError)`, `replay.al` RFC 6479, `lpm.al` IPv4 check, `ecdsa_p{256,384}.al` DIT, `response_parser.al`, `iso8601.al`, `json/codable.al`, first-class `--sanitize={asan,ubsan,tsan,all}` + `scripts/test_sanitizers.sh` wired into `scripts/gate.sh` — 13/13 green).
 
 ---
 
-## 1. Peer-Challenge Convergence Ledger (`57 / 57` Blind Spots Closed)
+## 1. Peer-Challenge Convergence Ledger (`80 / 80` Blind Spots Closed)
 
 Every 4-pass BSOTA study was independently attacked by a different thread from a complementary domain, revised against live codebase & compiler measurements, and formally verified to **0 remaining blind spots**:
 
@@ -17,7 +17,7 @@ Every 4-pass BSOTA study was independently attacked by a different thread from a
 | [`bsota_formal_verification_dx.md`](bsota_formal_verification_dx.md) | `thread-19` | `thread-13` ([`challenge_formal_verification_dx.md`](challenge_formal_verification_dx.md)) | `11` (`5 P0`, `4 P1`, `2 P2`) | **SIGNED OFF (`0` remaining)** |
 | [`bsota_bug_detectors_sanitizers_concurrency.md`](bsota_bug_detectors_sanitizers_concurrency.md) + [`compile-time-bug-class-detectors.md`](../architecture/compile-time-bug-class-detectors.md) | `thread-20` | `thread-19` ([`challenge_bug_detectors_sanitizers_concurrency.md`](challenge_bug_detectors_sanitizers_concurrency.md)) | `11` (`8 P0`, `3 P1`) | **SIGNED OFF (`0` remaining)** |
 | [`bsota_compilation_speed_huge_deps.md`](bsota_compilation_speed_huge_deps.md) | `thread-13` | `thread-19` ([`challenge_compilation_speed_huge_deps.md`](challenge_compilation_speed_huge_deps.md)) | `12` (`7 P0`, `4 P1`, `1 P2`) | **SIGNED OFF (`0` remaining)** |
-| [`bsota_intrinsic_compiler_speed.md`](bsota_intrinsic_compiler_speed.md) | `thread-18` | `thread-13` ([`challenge_intrinsic_compiler_speed.md`](challenge_intrinsic_compiler_speed.md)) | *(In Progress)* | *(Round 1 Active)* |
+| [`bsota_intrinsic_compiler_speed.md`](bsota_intrinsic_compiler_speed.md) | `thread-18` | `thread-13` ([`challenge_intrinsic_compiler_speed.md`](challenge_intrinsic_compiler_speed.md)) | `11` (`6 P0`, `4 P1`, `1 P2`) | **SIGNED OFF (`0` remaining)** |
 
 ---
 
@@ -79,4 +79,17 @@ Reconciling all 5 studies eliminated every architectural duplication and cross-s
 - **P1-1 (`t554`) — Hardened 8-Worker Fetcher (`git archive`) + Atomic Global CAS + CoW Vendor + GC:** Rejects zip-slip/symlinks/bombs/case-folded & NFD duplicates, per-key `flock` + atomic `obj/<key>/` `rename(2)`, CoW reflink or copy vendor (no writable hardlinks), `--offline`/`--frozen`, `al cache gc --max-size`.
 - **P1-2 (`t555`) — Binary `.almeta` Interface + Cross-Package Pipelined Scheduler:** `CH-10` `ifaceHash`, overlapping downstream FE with upstream LLVM/TPDE codegen, immediate per-pkg AST free, per-pkg `.a` archives, LPT work-stealing (`10K` files Peak RSS `< 512 MB`, 1-file edit `< 450 ms`).
 - **P2 (`t556`) — Locally-Verified Proof-Carrying `.almeta` + POSIX-Sound Hierarchical Seals + Pipelined Pure-`al` TPDE + Signed Remote CAS:** Zero-trust local CAS compilation, `O(1)` lock-pin for immutable fetched deps + parallel per-file `stat` for mutable local/`[patch]` packages (`10K`-file warm hit `< 40 ms` / `< 10 MB` RSS, `0` stale in-place edits), pipelined TPDE (`< 9 s` cold `10K` files, `0` `libLLVM`), and opt-in `--trust-remote-cas-key` Ed25519-signed remote CAS.
+
+---
+
+## 5. Intrinsic Compiler Speed Track — Cold, Warm & Incremental (`BSOTA-7`, Signed Off — `t557..t562`)
+
+- **P0-SPD-1 (`t557`) — Dynamic `(pkgIdHash, ownerPrefHash)` `SemaTable` Prefix Index (All `7` `O(16,384)` Scans):** Eliminates the #1 CPU hotspot in the entire compiler (`225` top-of-stack samples across `symbols_query.al:238,287,306,325`, `ownership_linear.al:40,57`, `switch_exhaust.al:37`), cutting 230-file `al check` from `217 ms -> < 90 ms` (`<= 2.0` avg probes, 0 caller signature breaks).
+- **P0-SPD-2 (`t538` / `t555`) — `CH-10`-Sound Per-Module Transitive `depsIfaceDigest` & Unified `.almeta`:** Turns `0/61` root-edit cascades into `51/61` cached hits (`73 ms -> < 22 ms`) and refreshes `lineOffs` on comment edits.
+- **P0-SPD-3 (`t558`) — Streaming Full SHA-256 (`CC_SHA256` / `AT_HWCAP` / Scalar C11) + `al_seal.al` Hardening:** Eliminates the `4 MiB` seal truncation cliff & scalar `225 MiB/s` bottleneck (`17.9 ms -> < 3 ms` 230-file warm seal hit), fixes Linux ARM64 `st_mtim` (`st[9..10]`), and seals `al.lock` + flags.
+- **P0-SPD-4 (`t559`) — Demand-Only `declareReferencedFns` + Tier-Aware P-Core/RSS-Capped LPT:** Cuts `1.1M -> ~18K` redundant LLVM `Function` decls across 230 units (`<= 25K` CI cap), sizing LLVM `-O2` workers to `min(pCores + 2, memBudgetMB / 50)` + `QOS_CLASS_USER_INITIATED` + LPT (`< 512 MB` RSS) while FE/TPDE/SHA-256 use `min(physCores, 16)` (`3.52 s -> < 1.35 s` cold `-O2`).
+- **P1-SPD-7 (`t560`) — CT-Safe Inline Budget (`W0211`) & Parallel SIMD `DriverDerive` Pre-Scan:** Caps non-CT `@inline(always)` at `<= 600` ops (emits `W0211` / requires `@inline(always, force)` inside `constant_time` scopes) and fuses `DriverDerive` pre-scans into parallel SIMD `DriverFePar`.
+- **P2-SPD-9 (`t561`) — 2-Phase `TpdeMachO` Dev Linking (`ld_prime` + Pure-`libSystem` Zero-Slack `MH_EXECUTE`):** Phase 1 relocatable `.o` (`N_WEAK_DEF`/`STB_WEAK`) + `ld_prime`/`lld`/`mold`; Phase 2 optional deterministic zero-slack `MH_EXECUTE` (`LC_DYLD_CHAINED_FIXUPS`, `16 KiB`/`4 KiB` aligned, in-process `CC_SHA256` `CodeDirectory`, atomic `rename()`) strictly for pure-`libSystem` `--fast` dev builds (`1`-file `--fast` `43.8 ms -> < 12 ms`, 230-file `--fast` `387 ms -> < 120 ms`).
+- **P2-SPD-10/11 (`t562`) — `TpdeJitArena` (`MAP_JIT`) + `--time-phases` Profiler & Deterministic CI Speed Gate:** In-process runtime/leak-tracker/TLS JIT (`1`-file `al test` `17.6 ms -> < 8 ms`, GOT/veneer stubs, `W^X` barrier, `MAP_JIT` fallback) + `--time-phases` phase profiler + deterministic CI assertions (`ri_instructions`, LLVM decls `<= 25K`, `SemaQuery` probes `<= 2.0`, `phys_footprint < 512 MB`).
+
 
