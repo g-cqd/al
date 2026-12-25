@@ -175,7 +175,23 @@ pub struct Ed25519: Sendable {
         ConstantTime.wipe(&sBytes)
     }
 
-    /// Strict RFC 8032 §5.1.7 Ed25519 verification (`[S]B - [k]A == R`, canonical `S < L` & `y < p`).
+    /// Rejects all 8 small-order torsion points (orders 1, 2, 4, 8) by verifying `[8]P != O` (`X != 0 mod p`).
+    private static fun isSmallOrderPoint(_ p: Span<u64>) -> bool
+    spec { effects no_alloc, no_recursion; requires p.count >= 20 } {
+        var d1 = Span<u64>(stack: 20)
+        var d2 = Span<u64>(stack: 20)
+        var d3 = Span<u64>(stack: 20)
+        Ed25519Curve.pointDouble(p, &d1)
+        Ed25519Curve.pointDouble(d1, &d2)
+        Ed25519Curve.pointDouble(d2, &d3)
+        var xBytes = Span<u8>(stack: 32)
+        Field25519.encode(d3[0..5], &xBytes)
+        var xOr: u8 = 0
+        for i in 0..32 { xOr |= xBytes[i] }
+        xOr == 0
+    }
+
+    /// Strict RFC 8032 §5.1.7 Ed25519 verification (`[S]B - [k]A == R`, canonical `S < L` & `y < p`, rejects small-order keys).
     ///
     /// @req(RFC-8032)
     @budget(maxTraps: 0, maxHeapAllocs: 0)
@@ -184,6 +200,7 @@ pub struct Ed25519: Sendable {
         if !Ed25519Group.isCanonicalScalar(sig[32..64]) { return false }
         var aPt = Span<u64>(stack: 20)
         if !Ed25519.pointDecode(pubKey, &aPt) { return false }
+        if Ed25519.isSmallOrderPoint(aPt) { return false }
         var rCheck = Span<u64>(stack: 20)
         if !Ed25519.pointDecode(sig[0..32], &rCheck) { return false }
         var kHash = Span<u8>(stack: 64)

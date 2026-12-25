@@ -158,19 +158,26 @@ pub struct MLDSACore: Sendable {
             MLDSARing.pointwiseMul(&tmp, cOff: 0, cHat, aOff: 0, t0Hat, bOff: i * 256)
             MLDSARing.invNttToMont(&tmp, at: 0, zetas)
             MLDSARing.polyReduce(&tmp, at: 0)
-            if !MLDSARing.checkNorm(tmp, at: 0, bound: gamma2) { return false }
+            if !MLDSARing.checkNorm(tmp, at: 0, bound: gamma2) {
+                ConstantTime.wipe(&tmp)
+                return false
+            }
             let rowOff: usize = i * 256
             for n in 0..256 {
                 let ct0Val: i32 = tmp[n]
                 let rVal: i32 = wVec[rowOff + n] -% cs2[rowOff + n] +% ct0Val
                 if MLDSARing.makeHint(0 -% ct0Val, rVal, gamma2Is95232: g2Is95) != 0 {
-                    if hCount >= omega { return false }
+                    if hCount >= omega {
+                        ConstantTime.wipe(&tmp)
+                        return false
+                    }
                     hintBytes[hCount] = n as u8
                     hCount += 1
                 }
             }
             hintBytes[omega + i] = hCount as u8
         }
+        ConstantTime.wipe(&tmp)
         true
     }
 
@@ -188,8 +195,12 @@ pub struct MLDSACore: Sendable {
             MLDSARing.pointwiseMul(&cs2, cOff: i * 256, cHat, aOff: 0, s2Hat, bOff: i * 256)
             MLDSARing.invNttToMont(&cs2, at: i * 256, zetas)
             for n in 0..256 { tmp[n] = MLDSARing.reduce32(w0Vec[i * 256 + n] -% cs2[i * 256 + n]) }
-            if !MLDSARing.checkNorm(tmp, at: 0, bound: bound) { return false }
+            if !MLDSARing.checkNorm(tmp, at: 0, bound: bound) {
+                ConstantTime.wipe(&tmp)
+                return false
+            }
         }
+        ConstantTime.wipe(&tmp)
         true
     }
 
@@ -226,18 +237,33 @@ pub struct MLDSACore: Sendable {
             MLDSARing.pointwiseMul(&tmp, cOff: 0, cHat, aOff: 0, s1Hat, bOff: j * 256)
             MLDSARing.invNttToMont(&tmp, at: 0, zetas)
             for n in 0..256 { zVec[j * 256 + n] = MLDSARing.reduce32(y[j * 256 + n] +% tmp[n]) }
-            if !MLDSARing.checkNorm(zVec, at: j * 256, bound: gamma1 -% beta) { return false }
+            if !MLDSARing.checkNorm(zVec, at: j * 256, bound: gamma1 -% beta) {
+                ConstantTime.wipe(&tmp)
+                ConstantTime.wipe(&zVec)
+                return false
+            }
         }
         var cs2 = Span<i32>(stack: 2048)
-        if !MLDSACore.checkLowBitsNorm(k: k, bound: gamma2 -% beta, cHat, s2Hat, w0Vec, zetas, &cs2) { return false }
+        if !MLDSACore.checkLowBitsNorm(k: k, bound: gamma2 -% beta, cHat, s2Hat, w0Vec, zetas, &cs2) {
+            ConstantTime.wipe(&tmp)
+            ConstantTime.wipe(&zVec)
+            ConstantTime.wipe(&cs2)
+            return false
+        }
         var hintBytes = Span<u8>(stack: 96)
         if !MLDSACore.buildHints(k: k, omega: omega, gamma2: gamma2, g2Is95: g2Is95, cHat, t0Hat, wVec, cs2, zetas, &hintBytes) {
+            ConstantTime.wipe(&tmp)
+            ConstantTime.wipe(&zVec)
+            ConstantTime.wipe(&cs2)
             return false
         }
         for i in 0..cLen { sig[i] = cTilde[i] }
         for j in 0..l { MLDSAPoly.packZ(zVec, aOff: j * 256, gamma1Bits: g1Bits, &sig, outOff: cLen + j * zPolyBytes) }
         let hintOff: usize = cLen + l * zPolyBytes
         for i in 0..(omega + k) { sig[hintOff + i] = hintBytes[i] }
+        ConstantTime.wipe(&tmp)
+        ConstantTime.wipe(&zVec)
+        ConstantTime.wipe(&cs2)
         true
     }
 

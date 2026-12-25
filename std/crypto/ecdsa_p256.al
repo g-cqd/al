@@ -1,3 +1,4 @@
+// style:disable:file lint function_body_length -- Constant-time ECDSA P-256 sign/verify with complete stack secret zeroization
 /// NIST FIPS 186-5 ECDSA over P-256 (secp256r1 / SHA-256, DNSSEC Algorithm 13, `proven`, `constant_time`, zero heap).
 ///
 /// Supports raw `r || s` (64-byte IEEE P1363 / RFC 6605 DNSSEC) signing & verification and
@@ -115,8 +116,16 @@ pub struct ECDSAP256: Sendable {
         NistField.fromBEBytes(privKey32, at: 0, n: 4, &d)
         NistField.fromBEBytes(k32, at: 0, n: 4, &k)
         NistField.fromBEBytes(digest32, at: 0, n: 4, &z)
-        if NistField.isZero(d, n: 4) || !NistField.lessThan(d, modN, n: 4) { return false }
-        if NistField.isZero(k, n: 4) || !NistField.lessThan(k, modN, n: 4) { return false }
+        if NistField.isZero(d, n: 4) || !NistField.lessThan(d, modN, n: 4) {
+            ConstantTime.wipe(&d)
+            ConstantTime.wipe(&k)
+            return false
+        }
+        if NistField.isZero(k, n: 4) || !NistField.lessThan(k, modN, n: 4) {
+            ConstantTime.wipe(&d)
+            ConstantTime.wipe(&k)
+            return false
+        }
         if !NistField.lessThan(z, modN, n: 4) { NistField.modSub(z, modN, modN, n: 4, &z) }
 
         var loTbl = Span<u64>(stack: 128)
@@ -132,7 +141,14 @@ pub struct ECDSAP256: Sendable {
         NistMontMul.montMul(rPt[0..4], zInvM, modP, m0Inv: 1, n: 4, &rxM)
         NistMontMul.montMul(rxM, one, modP, m0Inv: 1, n: 4, &r)
         if !NistField.lessThan(r, modN, n: 4) { NistField.modSub(r, modN, modN, n: 4, &r) }
-        if NistField.isZero(r, n: 4) { return false }
+        if NistField.isZero(r, n: 4) {
+            ConstantTime.wipe(&d)
+            ConstantTime.wipe(&k)
+            ConstantTime.wipe(&rPt)
+            ConstantTime.wipe(&zInvM)
+            ConstantTime.wipe(&rxM)
+            return false
+        }
 
         // s = k^(-1) * (z + r * d) mod n
         var kM = Span<u64>(stack: 4)
@@ -161,9 +177,15 @@ pub struct ECDSAP256: Sendable {
             NistField.modAdd(zero, zero, modN, n: 4, &s)
         }
         ConstantTime.wipe(&d)
+        ConstantTime.wipe(&dM)
         ConstantTime.wipe(&k)
         ConstantTime.wipe(&kM)
         ConstantTime.wipe(&kInvM)
+        ConstantTime.wipe(&rdM)
+        ConstantTime.wipe(&sumM)
+        ConstantTime.wipe(&rPt)
+        ConstantTime.wipe(&zInvM)
+        ConstantTime.wipe(&rxM)
         ok
     }
 

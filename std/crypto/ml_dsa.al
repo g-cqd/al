@@ -83,6 +83,7 @@ pub struct MLDSA: Sendable {
         ConstantTime.wipe(&s1)
         ConstantTime.wipe(&s1Hat)
         ConstantTime.wipe(&s2)
+        ConstantTime.wipe(&tVec)
         ConstantTime.wipe(&t0Poly)
     }
 
@@ -148,6 +149,8 @@ pub struct MLDSA: Sendable {
         let ok: bool = MLDSACore.checkResponseAndHints(p, cTilde, y, wVec, w0Vec, s1Hat, s2Hat, t0Hat, zetas, &sig)
         ConstantTime.wipe(&y)
         ConstantTime.wipe(&yHat)
+        ConstantTime.wipe(&wVec)
+        ConstantTime.wipe(&w0Vec)
         ok
     }
 

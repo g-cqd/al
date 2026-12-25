@@ -230,12 +230,10 @@ pub struct Ed25519Group: Sendable {
                 acc[i + j] = (prod & 0xFFFF_FFFF_FFFF_FFFF) as u64
                 carry = prod >> 64
             }
-            var pos: usize = i + 4
-            for carry > 0 && pos < 8 limit 8 invariant pos <= 8 {
+            for pos in (i + 4)..8 {
                 let sum: u128 = (acc[pos] as u128) +% carry
                 acc[pos] = (sum & 0xFFFF_FFFF_FFFF_FFFF) as u64
                 carry = sum >> 64
-                pos += 1
             }
         }
         var prod64 = Span<u8>(stack: 64)

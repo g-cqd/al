@@ -1,3 +1,4 @@
+// style:disable:file lint function_body_length -- Constant-time ECDSA P-384 sign/verify with complete stack secret zeroization
 /// NIST FIPS 186-5 ECDSA over P-384 (secp384r1 / SHA-384, DNSSEC Algorithm 14, `proven`, `constant_time`, zero heap).
 ///
 /// Supports raw `r || s` (96-byte IEEE P1363 / RFC 6605 DNSSEC) signing & verification and
@@ -116,8 +117,16 @@ pub struct ECDSAP384: Sendable {
         NistField.fromBEBytes(privKey48, at: 0, n: 6, &d)
         NistField.fromBEBytes(k48, at: 0, n: 6, &k)
         NistField.fromBEBytes(digest48, at: 0, n: 6, &z)
-        if NistField.isZero(d, n: 6) || !NistField.lessThan(d, modN, n: 6) { return false }
-        if NistField.isZero(k, n: 6) || !NistField.lessThan(k, modN, n: 6) { return false }
+        if NistField.isZero(d, n: 6) || !NistField.lessThan(d, modN, n: 6) {
+            ConstantTime.wipe(&d)
+            ConstantTime.wipe(&k)
+            return false
+        }
+        if NistField.isZero(k, n: 6) || !NistField.lessThan(k, modN, n: 6) {
+            ConstantTime.wipe(&d)
+            ConstantTime.wipe(&k)
+            return false
+        }
         if !NistField.lessThan(z, modN, n: 6) { NistField.modSub(z, modN, modN, n: 6, &z) }
 
         var loTbl = Span<u64>(stack: 192)
@@ -133,7 +142,14 @@ pub struct ECDSAP384: Sendable {
         NistMontMul.montMul(rPt[0..6], zInvM, modP, m0Inv: p0Inv, n: 6, &rxM)
         NistMontMul.montMul(rxM, one, modP, m0Inv: p0Inv, n: 6, &r)
         if !NistField.lessThan(r, modN, n: 6) { NistField.modSub(r, modN, modN, n: 6, &r) }
-        if NistField.isZero(r, n: 6) { return false }
+        if NistField.isZero(r, n: 6) {
+            ConstantTime.wipe(&d)
+            ConstantTime.wipe(&k)
+            ConstantTime.wipe(&rPt)
+            ConstantTime.wipe(&zInvM)
+            ConstantTime.wipe(&rxM)
+            return false
+        }
 
         var kM = Span<u64>(stack: 6)
         var kInvM = Span<u64>(stack: 6)
@@ -159,9 +175,15 @@ pub struct ECDSAP384: Sendable {
             NistField.toBEBytes(s, n: 6, &sig96, at: 48)
         }
         ConstantTime.wipe(&d)
+        ConstantTime.wipe(&dM)
         ConstantTime.wipe(&k)
         ConstantTime.wipe(&kM)
         ConstantTime.wipe(&kInvM)
+        ConstantTime.wipe(&rdM)
+        ConstantTime.wipe(&sumM)
+        ConstantTime.wipe(&rPt)
+        ConstantTime.wipe(&zInvM)
+        ConstantTime.wipe(&rxM)
         ok
     }
 
