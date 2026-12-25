@@ -382,6 +382,24 @@ pub struct LintChecks {
         depth == 0 && j +% 1 < tokens.count && tokenKind(tokens[j]) == 47 && tokenKind(tokens[j +% 1]) == 37
     }
 
+    /// `W0211` (`inline_budget_explosion`, lint bit `1024`): returns `true` iff `funPos` is preceded by
+    /// `@inline(always)` WITHOUT an explicit `, force` opt-in (`@inline(always, force)` is exempt).
+    pub static fun hasUnforcedInlineAlways(_ src: Span<u8>, _ tokens: Span<u64>, funPos: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let lo: usize = funPos > 12 ? (funPos -% 12) : 0
+        var i: usize = funPos
+        for _step in 0..12 {
+            if i <= lo { break }
+            i -%= 1
+            let tk: u8 = tokenKind(tokens[i])
+            if tk == 33 || tk == 34 || tk == 40 || tk == 4 { break }
+            if LintChecks.isInlineAlwaysAt(src, tokens, at: i) {
+                return true
+            }
+        }
+        false
+    }
+
     /// `W0207` (`compiler_seed_unsafe_construct`, lint bit `512`): flags `pub static let` and `Span<T> = [...]`
     /// literals inside `compiler/` C11-seed modules.
     pub static fun hasCompilerSeedUnsafeAt(_ src: Span<u8>, _ tokens: Span<u64>, at index: usize) -> bool
@@ -394,7 +412,7 @@ pub struct LintChecks {
     }
 }
 
-test "LintChecks flags snake_case, W0206 redundant inline/private DIT, and W0207 seed-unsafe constructs" {
+test "LintChecks flags snake_case, W0206 DIT, W0207 seed-unsafe, and W0211 unforced @inline(always)" {
     let src: Span<u8> = "bad_name _ok al_abi op_add goodName"
     let tBad: u64 = ((25 as u64) << 56) | ((8 as u64) << 32) | 0
     let tDisc: u64 = ((25 as u64) << 56) | ((3 as u64) << 32) | 9
@@ -440,4 +458,22 @@ test "LintChecks flags snake_case, W0206 redundant inline/private DIT, and W0207
     expect(LintChecks.hasRedundantInlineDit(ctSrc, ctToks, funPos: 1, specPos: 5))
     ctToks[0] = ((3 as u64) << 56) | ((3 as u64) << 32) | 0
     expect(!LintChecks.hasRedundantInlineDit(ctSrc, ctToks, funPos: 1, specPos: 5))
+
+    // W0211: @inline(always) flagged as unforced; @inline(always, force) exempt!
+    let inlSrc: Span<u8> = "@inline(always) fun f() {} @inline(always, force) fun g() {}"
+    var inlToks = Span<u64>(stack: 12)
+    inlToks[0] = ((32 as u64) << 56) | ((7 as u64) << 32) | 0
+    inlToks[1] = ((35 as u64) << 56) | ((1 as u64) << 32) | 7
+    inlToks[2] = ((25 as u64) << 56) | ((6 as u64) << 32) | 8
+    inlToks[3] = ((36 as u64) << 56) | ((1 as u64) << 32) | 14
+    inlToks[4] = ((4 as u64) << 56) | ((3 as u64) << 32) | 16
+    inlToks[5] = ((32 as u64) << 56) | ((7 as u64) << 32) | 27
+    inlToks[6] = ((35 as u64) << 56) | ((1 as u64) << 32) | 34
+    inlToks[7] = ((25 as u64) << 56) | ((6 as u64) << 32) | 35
+    inlToks[8] = ((39 as u64) << 56) | ((1 as u64) << 32) | 41
+    inlToks[9] = ((25 as u64) << 56) | ((5 as u64) << 32) | 43
+    inlToks[10] = ((36 as u64) << 56) | ((1 as u64) << 32) | 48
+    inlToks[11] = ((4 as u64) << 56) | ((3 as u64) << 32) | 50
+    expect(LintChecks.hasUnforcedInlineAlways(inlSrc, inlToks, funPos: 4))
+    expect(!LintChecks.hasUnforcedInlineAlways(inlSrc, inlToks, funPos: 11))
 }

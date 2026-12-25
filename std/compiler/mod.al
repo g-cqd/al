@@ -17,6 +17,9 @@ use al.std.compiler.proof_abi
 use al.std.compiler.proof_opt
 use al.std.compiler.theory_opt
 use al.std.compiler.tpde_arm64
+use al.std.compiler.tpde_arm64_ext
+use al.std.compiler.tpde_jit
+use al.std.compiler.tpde_macho_exec
 use al.std.compiler.tpde_obj
 use al.std.compiler.tpde_x86_64
 use al.std.compiler.wasm_emit

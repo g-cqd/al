@@ -220,8 +220,32 @@ pub struct SelfHostLinter {
         0
     }
 
+    /// Maximum body lines permitted for unforced `@inline(always)` before `W0211` (`inline_budget_explosion`).
+    pub static fun maxInlineAlwaysLines() -> usize
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == 80
+    } { 80 }
+
+    private static fun checkInlineBudget(
+        _ src: Span<u8>, _ tokens: Span<u64>, funPos: usize, bodyPos: usize
+    ) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000 && bodyPos <= tokens.count
+    } {
+        if bodyPos >= tokens.count || tokenKind(tokens[bodyPos]) != 33 { return 0 }
+        if !LintChecks.hasUnforcedInlineAlways(src, tokens, funPos: funPos) { return 0 }
+        let bodyEnd: usize = ModuleChecker.skipBalanced(tokens, start: bodyPos, openK: 33, closeK: 34)
+        if bodyEnd <= bodyPos || bodyEnd > tokens.count { return 0 }
+        let bStart: usize = tokenOffset(tokens[bodyPos])
+        let bEnd: usize = tokenOffset(tokens[bodyEnd - 1])
+        SelfHostLinter.countLinesIn(src, from: bStart, to: bEnd) > SelfHostLinter.maxInlineAlwaysLines() ? 1024 : 0
+    }
+
     /// Audits one `fun` declaration with configurable thresholds; returns violation bitmask:
-    /// `2` = redundant_total, `4` = parameter_count, `8` = function_length, `16` = cyclomatic_complexity.
+    /// `2` = redundant_total, `4` = parameter_count, `8` = function_length, `16` = cyclomatic_complexity,
+    /// `256` = W0206 redundant_inline_dit, `1024` = W0211 inline_budget_explosion.
     pub static fun auditFunctionWith(
         _ src: Span<u8>,
         _ tokens: Span<u64>,
@@ -255,6 +279,7 @@ pub struct SelfHostLinter {
             mask |= 256
         }
         let bodyPos: usize = SelfHostLinter.skipSpecBlock(src, tokens, at: j)
+        mask |= SelfHostLinter.checkInlineBudget(src, tokens, funPos: funPosition, bodyPos: bodyPos)
         mask | SelfHostLinter.auditBodyWith(src, tokens, at: bodyPos, maximumFunctionLines: maximumFunctionLines, maximumComplexity: maximumComplexity)
     }
 
@@ -290,7 +315,7 @@ pub struct SelfHostLinter {
     }
 
     /// Lints an entire `.al` module with explicit limits; returns `0` if clean or violation bitmask
-    /// (`1|2|4|8|16|32|64|128|256=W0206|512=W0207`).
+    /// (`1|2|4|8|16|32|64|128|256=W0206|512=W0207|1024=W0211`).
     pub static fun lintModuleWith(
         _ src: Span<u8>,
         _ tokens: Span<u64>,
@@ -370,4 +395,63 @@ spec {
         maximumComplexity: maximumComplexity,
         checkTotal: checkTotal
     )
+}
+
+test "SelfHostLinter flags W0211 (bit 1024) on >80-line @inline(always) unless @inline(always, force)" {
+    // Build a synthetic 85-line body buffer: "@inline(always) pub fun f() {\n...\n}"
+    var src = Span<u8>(stack: 160)
+    let hdr: Span<u8> = b"@inline(always) pub fun f() {"
+    for i in 0..hdr.count { src[i] = hdr[i] }
+    var p: usize = hdr.count
+    for _ in 0..85 {
+        src[p] = '\n'
+        p +%= 1
+    }
+    src[p] = '}'
+    let endOff: usize = p
+    var toks = Span<u64>(stack: 11)
+    toks[0] = ((32 as u64) << 56) | ((7 as u64) << 32) | 0
+    toks[1] = ((35 as u64) << 56) | ((1 as u64) << 32) | 7
+    toks[2] = ((25 as u64) << 56) | ((6 as u64) << 32) | 8
+    toks[3] = ((36 as u64) << 56) | ((1 as u64) << 32) | 14
+    toks[4] = ((3 as u64) << 56) | ((3 as u64) << 32) | 16
+    toks[5] = ((4 as u64) << 56) | ((3 as u64) << 32) | 20
+    toks[6] = ((25 as u64) << 56) | ((1 as u64) << 32) | 24
+    toks[7] = ((35 as u64) << 56) | ((1 as u64) << 32) | 25
+    toks[8] = ((36 as u64) << 56) | ((1 as u64) << 32) | 26
+    toks[9] = ((33 as u64) << 56) | ((1 as u64) << 32) | 28
+    toks[10] = ((34 as u64) << 56) | ((1 as u64) << 32) | (endOff as u64)
+    let mBig: u64 = SelfHostLinter.lintModuleWith(src, toks, maximumFileLines: 500, maximumFunctionLines: 200, maximumComplexity: 12, checkTotal: true)
+    expect((mBig & 1024) == 1024)
+
+    // Shortening body to <= 80 lines clears W0211
+    toks[10] = ((34 as u64) << 56) | ((1 as u64) << 32) | 40
+    let mSmall: u64 = SelfHostLinter.lintModuleWith(src, toks, maximumFileLines: 500, maximumFunctionLines: 200, maximumComplexity: 12, checkTotal: true)
+    expect((mSmall & 1024) == 0)
+
+    // Switching attribute to @inline(always, force) clears W0211 even on 85-line body!
+    var fSrc = Span<u8>(stack: 180)
+    let fHdr: Span<u8> = b"@inline(always, force) fun f() {"
+    for i in 0..fHdr.count { fSrc[i] = fHdr[i] }
+    var fp: usize = fHdr.count
+    for _ in 0..85 {
+        fSrc[fp] = '\n'
+        fp +%= 1
+    }
+    fSrc[fp] = '}'
+    var fToks = Span<u64>(stack: 12)
+    fToks[0] = ((32 as u64) << 56) | ((7 as u64) << 32) | 0
+    fToks[1] = ((35 as u64) << 56) | ((1 as u64) << 32) | 7
+    fToks[2] = ((25 as u64) << 56) | ((6 as u64) << 32) | 8
+    fToks[3] = ((39 as u64) << 56) | ((1 as u64) << 32) | 14
+    fToks[4] = ((25 as u64) << 56) | ((5 as u64) << 32) | 16
+    fToks[5] = ((36 as u64) << 56) | ((1 as u64) << 32) | 21
+    fToks[6] = ((4 as u64) << 56) | ((3 as u64) << 32) | 23
+    fToks[7] = ((25 as u64) << 56) | ((1 as u64) << 32) | 27
+    fToks[8] = ((35 as u64) << 56) | ((1 as u64) << 32) | 28
+    fToks[9] = ((36 as u64) << 56) | ((1 as u64) << 32) | 29
+    fToks[10] = ((33 as u64) << 56) | ((1 as u64) << 32) | 31
+    fToks[11] = ((34 as u64) << 56) | ((1 as u64) << 32) | (fp as u64)
+    let mForce: u64 = SelfHostLinter.lintModuleWith(fSrc, fToks, maximumFileLines: 500, maximumFunctionLines: 200, maximumComplexity: 12, checkTotal: true)
+    expect((mForce & 1024) == 0)
 }

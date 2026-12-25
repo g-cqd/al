@@ -187,36 +187,50 @@ pub struct DriverFS {
         okB
     }
 
-    private static fun findExistingPath(_ candidate: Str, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, n: usize) -> usize {
-        for i in 0..n {
-            let off = pathOffs[i] as usize
+    private static fun hashPathStr(_ s: Str) -> u64 {
+        var h: u64 = 14_695_981_039_346_656_037
+        for i in 0..4096 {
+            let b: u8 = (s as *u8)[i]
+            if b == 0 { break }
+            h = (h ^ (b as u64)) *% 1_099_511_628_211
+        }
+        h
+    }
+
+    private static fun findExistingPath(_ candidate: Str, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ pathHash: Span<u32>) -> usize {
+        var slot = (DriverFS.hashPathStr(candidate) & 8191) as usize
+        for _ in 0..8192 {
+            let v: u32 = pathHash[slot]
+            if v == 0 { return 0xFFFF_FFFF }
+            let idx = (v -% 1) as usize
+            let off = pathOffs[idx] as usize
             let existing: Span<u8> = pathPool[off..pathPool.count]
-            if DriverFS.strEquals(existing.ptr, candidate) {
-                return i
-            }
+            if DriverFS.strEquals(existing.ptr, candidate) { return idx }
+            slot = (slot +% 1) & 8191
         }
         0xFFFF_FFFF
     }
 
-    private static fun copyImportLineRaw(_ buf: Span<u8>, start: usize, end: usize, dst: inout Span<u8>) -> usize {
-        var p: usize = 0
-        for i in start..end {
-            if p +% 1 < dst.count {
-                dst[p] = buf[i]
-                p +%= 1
+    private static fun insertPathHash(_ candidate: Str, idx: usize, pathHash: inout Span<u32>) {
+        var slot = (DriverFS.hashPathStr(candidate) & 8191) as usize
+        for _ in 0..8192 {
+            if pathHash[slot] == 0 {
+                pathHash[slot] = (idx +% 1) as u32
+                return
             }
+            slot = (slot +% 1) & 8191
         }
-        if p < dst.count {
-            dst[p] = 0
-        }
+    }
+
+    private static fun copyImportLineRaw(_ buf: Span<u8>, start: usize, end: usize, dst: inout Span<u8>) -> usize {
+        let p: usize = DriverFS.copySliceBytes(buf, from: start, to: end, &dst, at: 0)
+        if p < dst.count { dst[p] = 0 }
         p
     }
 
     private static fun findSrcDirSlash(_ pathPool: Span<u8>, from pOff: usize, to end: usize) -> usize {
         for k in pOff..end {
-            if k +% 5 <= end && pathPool[k] == 47 && pathPool[k +% 1] == 115 && pathPool[k +% 2] == 114 && pathPool[k +% 3] == 99 && pathPool[k +% 4] == 47 {
-                return k
-            }
+            if k +% 5 <= end && pathPool[k] == 47 && pathPool[k +% 1] == 115 && pathPool[k +% 2] == 114 && pathPool[k +% 3] == 99 && pathPool[k +% 4] == 47 { return k }
         }
         end
     }
@@ -320,12 +334,12 @@ pub struct DriverFS {
     }
 
     private static fun copyImportLine(
-        fileIdx: usize, _ buf: Span<u8>, start: usize, end: usize, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, pathCount: usize,
+        fileIdx: usize, _ buf: Span<u8>, start: usize, end: usize, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ pathHash: Span<u32>,
         _ stdDir: Span<u8>, hasStdDir: bool, dst: inout Span<u8>
     ) -> usize {
         let p: usize = DriverFS.copyImportLineRaw(buf, start: start, end: end, &dst)
         // Fast path: if `<path>.al` is already registered in `pathPool`, skip `open()`/`close()` syscall completely.
-        if DriverFS.findExistingPath(dst.ptr, pathPool, pathOffs, n: pathCount) != 0xFFFF_FFFF {
+        if DriverFS.findExistingPath(dst.ptr, pathPool, pathOffs, pathHash) != 0xFFFF_FFFF {
             return p +% 1
         }
         let fd: i32 = open(dst.ptr, 0, 0)
@@ -359,26 +373,23 @@ pub struct DriverFS {
     }
 
     private static fun findOrAddPath(
-        _ candidate: Str, pathPool: inout Span<u8>, pathOffs: inout Span<u32>, counts: inout Span<u32>
+        _ candidate: Str, pathPool: inout Span<u8>, pathOffs: inout Span<u32>, pathHash: inout Span<u32>, counts: inout Span<u32>
     ) -> usize {
+        let found: usize = DriverFS.findExistingPath(candidate, pathPool, pathOffs, pathHash)
+        if found != 0xFFFF_FFFF { return found }
         let n = counts[0] as usize
-        let found: usize = DriverFS.findExistingPath(candidate, pathPool, pathOffs, n: n)
-        if found != 0xFFFF_FFFF {
-            return found
-        }
-        if n >= pathOffs.count {
-            return 0xFFFF_FFFF
-        }
+        if n >= pathOffs.count { return 0xFFFF_FFFF }
         let pOff = counts[1] as usize
         pathOffs[n] = pOff as u32
         counts[1] = DriverFS.copyStr(candidate, &pathPool, at: pOff) as u32
         counts[0] = (n +% 1) as u32
+        DriverFS.insertPathHash(candidate, idx: n, &pathHash)
         n
     }
 
     private static fun scanImportsForFile(
         fileIdx: usize, _ src: Span<u8>, _ stdDir: Span<u8>, hasStdDir: bool,
-        impBuf: inout Span<u8>, pathPool: inout Span<u8>, pathOffs: inout Span<u32>,
+        impBuf: inout Span<u8>, pathPool: inout Span<u8>, pathOffs: inout Span<u32>, pathHash: inout Span<u32>,
         counts: inout Span<u32>, edgeFrom: inout Span<u32>, edgeTo: inout Span<u32>
     ) {
         var icur = Span<u32>(stack: 4)
@@ -390,12 +401,10 @@ pub struct DriverFS {
         var cand = Span<u8>(stack: 256)
         for p < ilen limit 128 {
             var e: usize = p
-            for e < ilen && impBuf[e] != 10 limit 256 {
-                e +%= 1
-            }
+            for e < ilen && impBuf[e] != 10 limit 256 { e +%= 1 }
             if e > p {
-                let _cn: usize = DriverFS.copyImportLine(fileIdx: fileIdx, impBuf, start: p, end: e, pathPool, pathOffs, pathCount: counts[0] as usize, stdDir, hasStdDir: hasStdDir, &cand)
-                let depIdx: usize = DriverFS.findOrAddPath(cand.ptr, &pathPool, &pathOffs, &counts)
+                let _cn: usize = DriverFS.copyImportLine(fileIdx: fileIdx, impBuf, start: p, end: e, pathPool, pathOffs, pathHash, stdDir, hasStdDir: hasStdDir, &cand)
+                let depIdx: usize = DriverFS.findOrAddPath(cand.ptr, &pathPool, &pathOffs, &pathHash, &counts)
                 let ec = counts[2] as usize
                 if depIdx != 0xFFFF_FFFF && depIdx != fileIdx && ec < edgeFrom.count {
                     edgeFrom[ec] = depIdx as u32
@@ -445,13 +454,15 @@ pub struct DriverFS {
         srcPool: inout Span<u8>, srcMeta: inout Span<u32>, order: inout Span<u32>
     ) -> usize {
         var counts = Span<u32>(stack: 4) // [nodeCount, pathPoolUsed, edgeCount, srcPoolUsed]
-        let _root: usize = DriverFS.findOrAddPath(entryPath, &pathPool, &pathOffs, &counts)
+        var pathHash = Span<u32>.allocate(count: 8192)
+        let _root: usize = DriverFS.findOrAddPath(entryPath, &pathPool, &pathOffs, &pathHash, &counts)
         var stdDir = Span<u8>(stack: 1024)
         let hasStdDir: bool = DriverPaths.resolveStdDir(&stdDir) > 0
         var impBuf = Span<u8>.allocate(count: 8192)
         var edgeFrom = Span<u32>.allocate(count: 32_768)
         var edgeTo = Span<u32>.allocate(count: 32_768)
         var i: usize = 0
+        var readOk = true
         for i < (counts[0] as usize) limit 4096 {
             let pOff = pathOffs[i] as usize
             let pSlice: Span<u8> = pathPool[pOff..pathPool.count]
@@ -461,20 +472,19 @@ pub struct DriverFS {
                 DriverFS.printStr("al: cannot read: ")
                 DriverFS.printStr(pSlice.ptr)
                 DriverFS.printStr("\n")
-                impBuf.deallocate()
-                edgeFrom.deallocate()
-                edgeTo.deallocate()
-                return 0
+                readOk = false
+                break
             }
             srcMeta[i *% 2] = sOff as u32
             srcMeta[i *% 2 +% 1] = sLen as u32
             counts[3] = (sOff +% sLen) as u32
             let srcSlice: Span<u8> = srcPool[sOff..(sOff +% sLen)]
-            DriverFS.scanImportsForFile(fileIdx: i, srcSlice, stdDir, hasStdDir: hasStdDir, &impBuf, &pathPool, &pathOffs, &counts, &edgeFrom, &edgeTo)
+            DriverFS.scanImportsForFile(fileIdx: i, srcSlice, stdDir, hasStdDir: hasStdDir, &impBuf, &pathPool, &pathOffs, &pathHash, &counts, &edgeFrom, &edgeTo)
             i +%= 1
         }
         let n = counts[0] as usize
-        let sorted: usize = i < n ? 0 : DriverFS.topoSortEdges(nodeCount: n, edgeCount: counts[2] as usize, edgeFrom, edgeTo, &order)
+        let sorted: usize = (readOk && i == n) ? DriverFS.topoSortEdges(nodeCount: n, edgeCount: counts[2] as usize, edgeFrom, edgeTo, &order) : 0
+        pathHash.deallocate()
         impBuf.deallocate()
         edgeFrom.deallocate()
         edgeTo.deallocate()
