@@ -240,7 +240,7 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
     }
 
     private mutating fun grow()
-    spec { effects io.rng } {
+    spec { effects io.rng, unsafe } {
         let oldCapacity: usize = self.ctrlPtr == 0 ? 0 : (self.bucketMask +% 1)
         if oldCapacity >= 16_777_216 && self.entryCount *% 8 >= oldCapacity *% 4 {
             unsafe { UnsafeRawBuffer.trap() }

@@ -100,7 +100,7 @@ pub linear struct Set<T>: Releasable {
     }
 
     private mutating fun rehash(newBucketCount: usize)
-    spec { effects io.rng } {
+    spec { effects io.rng, unsafe } {
         let base: u64 = Set<T>.allocRawBlock(bucketCount: newBucketCount)
         if base == 0 {
             return
