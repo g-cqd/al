@@ -135,5 +135,5 @@ spec {
 
 ## Key Takeaways
 
-- **All `177/177` adversarial soundness checks pass with `0` XFAILs**, cross-verified against 5 independent external proof oracles (`Kissat`, `drat-trim`, `lrat-check`, `Z3`, `TLA+ TLC`).
+- **All `242/242` adversarial soundness checks pass with `0` XFAILs**, cross-verified against 5 independent external proof oracles (`Kissat`, `drat-trim`, `lrat-check`, `Z3`, `TLA+ TLC`) and a 6-theory SMT differential oracle.
 - **Continue to [Tour 5: Metaprogramming, Concurrency & Systems](/book/02e-tour-meta-concurrency-systems/)** (or read [Policies, Verification, Capabilities & Budgets](/book/07-policies-and-verification/) in full).

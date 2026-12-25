@@ -4,6 +4,25 @@ All notable releases and changes in `al`, the self-hosted, formally verified sys
 
 ---
 
+## [Unreleased] — Swift-Style `Codable`, Verified Cryptography Suite & Deep Soundness Waves (`e8678c31`..`0d578ef9`)
+
+- **Swift-style `Codable` / `Encodable` / `Decodable` synthesis & zero-alloc codecs (`e8678c31`, `2a129061`, `69723cfb`):**
+  - Added `proven`, zero-allocation `std/encoding/{scalar_codec,codable,toml_codec,yaml_codec}.al`, `std/encoding/json/codable.al`, and `std/encoding/protobuf/codable.al` (`0` heap allocations).
+  - Synthesizes `: Codable` / `: Encodable` / `: Decodable` directly from protocol conformance (format-aware from imports, pre-quoted compile-time JSON keys, single-pass `O(N)` `decodeJson`/`decodeProto`/`decodeToml`/`decodeYaml`, optionals `T?`, nested `Codable` structs, manual override precedence, CT-6 `secret` field and duplicate `@field(N)` firewalls).
+  - Added 1-cycle IEEE-754 bitcasts (`Math.f32ToBits`/`bitsToF32`/`f64ToBits`/`bitsToF64`), fixed `T?` 2-word struct layout and memberwise `Optional.some` wrapping, and deduplicated TOML/YAML emitters onto `ConfigScalarEmit`.
+- **Verified constant-time cryptography & networking expansion (`d491f01c`, `5509efac`, `cbe9c7dd`, `cc16a32a`, `dee3dfc8`, `0d578ef9`):**
+  - Added `proven`, zero-heap `SHA-512` / `SHA-384`, `Ed25519` (small-order torsion rejection, constant-time carry-free arithmetic, full secret stack-frame zeroization on every return path), FIPS 204 `ML-DSA-44/65/87`, `ECDSA` P-256 / P-384, `BLAKE2s`, `XChaCha20`, `ReplayWindow`, `TAI64N`, `DNSSEC`, and IPv4/IPv6 `LpmTable` (`std/net/lpm.al`), expanding `std/` to `516` modules (`6,965` public symbols).
+  - Added ARMv8.2 SHA3 `EOR3`/`XAR` Keccak×2, 2-stride 4-comb Niels/Montgomery tables, mul-free CIOS P-256/P-384, register squaring, batch-inverted Jacobian wNAF, and inner DIT pipeline flush elimination (outperforming Apple CryptoKit across 14/14 crypto workloads by `1.24×–4.57×`), plus `@inline(always) @budget(0, 0) ConstantTime.selectU64`.
+- **Formal verification, soundness & compiler architecture (`febaddaf`..`0d578ef9` — `242/242` soundness checks, `0` XFAILs):**
+  - Preserved `unsafe { ... }` boundaries in the AST (`82c00aff`) and closed raw `*T` effect bypasses (`d4cf9d31`), `tupleLiteral` stack-escape holes (`ec9f6832`), `ConstCheck` composite bypasses (`69723cfb`), `SelfHostCheckWalk` `switch`/`ternary`/`do-catch` blind spots (`423cdd00`), and whole-body `div/0` & subspan-alias checks (`0d578ef9`, `reject/216..217`).
+  - Required explicit `@unchecked Sendable` for types with non-`Sendable` fields, wired `InvariantVerifier` into `al check`/`al test`, added exhaustive `catch e` `switch` verification (`b1b5d6ec`), C11 scope-exit RAII cleanup, and structured JSON diagnostics for pre-pipeline/check-mode invariant errors (`32b0d53e`).
+  - Added Farkas dual TCB kernel & replayable Octagon witnesses (`f6a17790`), shared `DiffSpfa` CSR+SPFA engine & `14.8×` faster `SmtWorkspace` slab reuse (`a55921b3`), 100% `std/formal` inline tests + 6-theory differential oracle (`82d642cd`), and unified AST traversal (`AstExprWalk.directSubNodes`) + 7 synthesizers onto `SynthCore`.
+- **Parser hardening & toolchain speed (`c136418b`, `b710e3ca`, `2a129061`):**
+  - Fixed `ProtoCodec.getSInt64(i64.min)` sentinel collision, TOML/YAML emitter injection, `JSONString` exact-fit & strict escape validation, `JSONEncoder` depth-65 comma corruption, RFC 6901 `~0`/`~1` pointer escapes, and `JSONTape.member`/`JSONQuery.member` last-key-wins parity.
+  - Added `300×` faster `$PATH` Merkle seal lookup, 8-core parallel shards for `--fast` TPDE builds (`771 ms → 342 ms`), and zero-copy TLS & HTTP/2 exchanges.
+
+---
+
 ## [0.52.0] — Diagnostics, Relocatable Toolchain, Packaging, Networking & Soundness Hardening
 
 - **Unified `al.toml` configuration:** merged `.al-style.toml` into `[format]` and `[lint]` sections of `al.toml` (with ancestor walk up to 4 levels, 64 KiB read buffer, and strict numeric/boolean validation).

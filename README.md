@@ -69,14 +69,14 @@ Single-file workflows also work directly:
 
 ---
 
-## Standard Library (`std/` — 475 modules)
+## Standard Library (`std/` — 516 modules)
 
 | Domain | Modules & Capabilities |
 | --- | --- |
 | **Core & Collections** | `Span<T>`, `OutputRawSpan` / `OutputSpan<T>` (cursor-tracked stack buffers without upfront `bzero`), `Range` / `ClosedRange`, `BidirectionalCollection`, `SetAlgebra` / `OptionSet`, `BitSet256`, `Box<T>`, generational `ObjectPool<T>` / `ObjectHandle`, `Shared<T>`, `Array<T>`, `Deque<T>`, SwissTable `Dictionary` / `Set`, `BTreeMap`, `MinMaxHeap`, `VerifiedView`, `Mmap` |
-| **Cryptography (`constant_time`)** | `SHA-256` (ARMv8 SHA2), `BLAKE2b`, 4-way NEON `ChaCha20-Poly1305` (fused Block-0 OTK + 4-way Poly1305), `AES-GCM`, `X25519`, `Argon2`, `ML-KEM-768`, `ConstantTime` (inline ARMv8.4+ `PSTATE.DIT` + `csdb`) |
-| **Network, OS & Encodings** | POSIX TCP/UDP (loopback & arbitrary remote IPv4/IPv6 with `poll(2)` timeouts), Darwin `UtunDevice: Releasable` (`std/net/utun.al`), `ProcessArgs` (`std/process/args.al`), `kqueue` / `io_uring`, HTTP/1.1, HTTP/2, HTTP/3, QUIC v1, TLS 1.3, WebSocket, RFC 8259 JSON (scalar & NEON/PMULL SIMD), Protobuf, TOML, YAML |
-| **Concurrency & Formal** | `actor`, `async`/`await`, `TaskGroup`, `Atomic<T>`, `al-bench` (N-way `matrix`, `watch`, Apple Silicon hardware energy & PMU IPC), CDCL SAT, streaming LRAT+RAT, `DiffGraph`, `Octagon`, MLTT kernel, TLA+ liveness |
+| **Cryptography (`constant_time`)** | `SHA-256` (ARMv8 SHA2), `SHA-512` / `SHA-384`, `SHA-3` / `Keccak` (ARMv8.2 EOR3/XAR), `BLAKE2b`, `BLAKE2s`, 4-way NEON `ChaCha20-Poly1305` (fused Block-0 OTK), `XChaCha20`, `AES-GCM`, `X25519`, `Ed25519`, `ECDSA` P-256 / P-384, FIPS 204 `ML-DSA-44/65/87`, `ML-KEM-768`, `Argon2`, `ReplayWindow`, `TAI64N`, `DNSSEC`, `ConstantTime` (inline ARMv8.4+ `PSTATE.DIT` + `csdb`) |
+| **Network, OS & Encodings** | POSIX TCP/UDP (loopback & arbitrary remote IPv4/IPv6 with `poll(2)` timeouts), Darwin `UtunDevice: Releasable` (`std/net/utun.al`), IPv4/IPv6 `LpmTable` (`std/net/lpm.al`), `ProcessArgs` (`std/process/args.al`), `kqueue` / `io_uring`, HTTP/1.1, HTTP/2 (zero-copy exchange), HTTP/3, QUIC v1, TLS 1.3 (zero-copy), WebSocket, Swift-style zero-alloc `Codable` / `Encodable` / `Decodable` across RFC 8259 JSON (scalar & NEON/PMULL SIMD), Protobuf, TOML, and YAML |
+| **Concurrency & Formal** | `actor`, `async`/`await`, `TaskGroup`, `Atomic<T>`, `Sendable` / `~Sendable` / `@unchecked Sendable`, `al-bench` (N-way `matrix`, `watch`, Apple Silicon hardware energy & PMU IPC), CDCL SAT, streaming LRAT+RAT, `DiffGraph`, `Octagon` (Farkas dual witness replay), `SmtWorkspace` (6-theory differential oracle), MLTT kernel, TLA+ liveness |
 | **ML (`std/ml/`)** | Transformer decoder, Safetensors & GGUF loaders, `Q4_0` / `Q4_K` / `IQ4_XS` / `MLX4` NEON `SDOT`+FP16 kernels, KIVI KV-cache, FlashAttention-2, Metal GPU |
 | **Graphics & UI** | `ColorRGB` / `OKLCH`, SDF, vector/font rasterizer, Metal/Window bridges, reactive `@derive(Observable)` |
 
@@ -99,7 +99,7 @@ Single-file workflows also work directly:
 | Workload | `al` | Reference |
 | --- | ---: | --- |
 | `ChaCha20-Poly1305` AEAD (1280 B MTU, NEON) | 1,608 ns (759 MiB/s) | C11 NEON: 1,917 ns · Apple CryptoKit: 2,833 ns |
-| `X25519` Diffie-Hellman (32 B, `constant_time`) | 24.8 µs | C11 5×51-bit: 30.3 µs |
+| `X25519` / `Ed25519` / `ECDSA` P-256 & P-384 / `ML-DSA` (`constant_time`) | `X25519`: 24.8 µs · 14/14 crypto suite | C11 `X25519`: 30.3 µs · Apple CryptoKit: 1.24×–4.57× slower across 14/14 workloads |
 | `find_byte` / constant-time `ct_eq` (NEON) | 57.3 GB/s / 29.4 GB/s | C `memchr`: 58.0 / `arm_neon.h`: 28.6 GB/s |
 | `JsonBitmaskScanner` (16 MiB escaped JSON, `tbl`+`PMULL`) | 4.28 ms (3.9 GB/s) | C scalar: 17.50 ms · Blood: 15.65 ms |
 | `std/ml/` Quantized MatVec (`IQ4_XS` `SDOT`) | 13.17 µs | C scalar: 85.9 µs · Swift 6.4: 83.4 µs |
@@ -113,8 +113,8 @@ Reproduction details: [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) · [`Benchmarks
 
 | Path | Role |
 | --- | --- |
-| `compiler/` · `seed/` | Self-hosted compiler (`222` self-hosted compiler modules, `<= 500` lines per file, `824/824` files `0` lint) + ANSI C11 bootstrap seed verified by 3-compiler Wheeler Diverse Double-Compiling (Apple Clang, Homebrew LLVM Clang, GCC 16, Stage-2). |
-| `std/` · `al_tests/` · `conformance/` | `475` stdlib modules, `725/725` regression suites, `50/50` DevTools/CT/audit E2E tests, `18/18` native examples, `21/21` wire conformance tests. |
+| `compiler/` · `seed/` | Self-hosted compiler (`228` self-hosted compiler modules, `<= 500` lines per file, `0` lint) + ANSI C11 bootstrap seed (`535 KiB`) verified by 3-compiler Wheeler Diverse Double-Compiling (Apple Clang, Homebrew LLVM Clang, GCC 16, Stage-2). |
+| `std/` · `al_tests/` · `conformance/` | `516` stdlib modules (`6,965` public symbols), `735` regression suites, `50/50` DevTools/CT/audit E2E tests, `18/18` native examples, `21/21` wire conformance tests. |
 | `Benchmarks/` · `editors/` · `docs-site/` | Cross-language & ML benchmarks (`al-bench`), VS Code & Zed LSP extensions, Homebrew `Formula/al.rb`, `install.sh`, `scripts/release.sh`, and Esperluette documentation site. |
 
 ```sh
@@ -128,5 +128,5 @@ bash scripts/release.sh    # Canonical reproducible release packaging + SHA-256
 ## Documentation, Assurance & License
 
 - **Documentation:** https://g-cqd.github.io/al/ ([Book](https://g-cqd.github.io/al/book/01-get-started/) · [Standard Library API](https://g-cqd.github.io/al/api/) · [CLI & Language Reference](https://g-cqd.github.io/al/reference/01-cli-reference/))
-- **Verification Suite:** `225/225` formal verification soundness checks (`0` XFAIL), `6/6` `-O0`/`-O3` differential checks, `25/25` 5-oracle differential proof checks (`Kissat`, `drat-trim`, `lrat-check`, `Z3`, `TLA+ TLC`), `4/4` translation-validation CLI gates (`al cert-llvm`, `al cert-asm`, `al build --cert-tpde`), and verified executable doc snippets (`al doc --sync-check` and `al doc --verify`).
+- **Verification Suite:** `242/242` formal verification soundness checks (`0` XFAIL), `6/6` `-O0`/`-O3` differential checks, `25/25` 5-oracle differential proof checks (`Kissat`, `drat-trim`, `lrat-check`, `Z3`, `TLA+ TLC`) + 6-theory SMT differential oracle, `4/4` translation-validation CLI gates (`al cert-llvm`, `al cert-asm`, `al build --cert-tpde`), and verified executable doc snippets (`al doc --sync-check` and `al doc --verify`).
 - **Policies:** [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`docs/STYLE_GUIDE.md`](docs/STYLE_GUIDE.md) · [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) · [`docs/SOUNDNESS_RECORD.md`](docs/SOUNDNESS_RECORD.md) · [`CHANGELOG.md`](CHANGELOG.md) · [`SECURITY.md`](SECURITY.md) · [`PRIVACY.md`](PRIVACY.md) · [MIT License](LICENSE).
