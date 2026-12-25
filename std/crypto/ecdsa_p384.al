@@ -215,38 +215,30 @@ pub struct ECDSAP384: Sendable {
         NistEC.fromBEBytes(digest48, at: 0, n: 6, &z)
         if !NistEC.lessThan(z, modN, n: 6) { NistEC.modSub(z, modN, modN, n: 6, &z) }
 
-        var sM = Span<u64>(stack: 6)
+        var wRaw = Span<u64>(stack: 6)
         var wM = Span<u64>(stack: 6)
-        var zM = Span<u64>(stack: 6)
-        var rM = Span<u64>(stack: 6)
-        var u1M = Span<u64>(stack: 6)
-        var u2M = Span<u64>(stack: 6)
         var u1 = Span<u64>(stack: 6)
         var u2 = Span<u64>(stack: 6)
-        NistEC.montMul(s, nR2, modN, m0Inv: n0Inv, n: 6, &sM)
-        NistEC.montInvert(sM, modN, m0Inv: n0Inv, nR, n: 6, &wM)
-        NistEC.montMul(z, nR2, modN, m0Inv: n0Inv, n: 6, &zM)
-        NistEC.montMul(r, nR2, modN, m0Inv: n0Inv, n: 6, &rM)
-        NistEC.montMul(zM, wM, modN, m0Inv: n0Inv, n: 6, &u1M)
-        NistEC.montMul(rM, wM, modN, m0Inv: n0Inv, n: 6, &u2M)
-        NistEC.montMul(u1M, one, modN, m0Inv: n0Inv, n: 6, &u1)
-        NistEC.montMul(u2M, one, modN, m0Inv: n0Inv, n: 6, &u2)
+        NistEC.modInvertModNPublic(s, modN, n: 6, &wRaw)
+        NistEC.montMul(wRaw, nR2, modN, m0Inv: n0Inv, n: 6, &wM)
+        NistEC.montMul(z, wM, modN, m0Inv: n0Inv, n: 6, &u1)
+        NistEC.montMul(r, wM, modN, m0Inv: n0Inv, n: 6, &u2)
 
-        var loTbl = Span<u64>(stack: 192)
-        var hiTbl = Span<u64>(stack: 192)
-        NistECTable.loadP384Lo(&loTbl)
-        NistECTable.loadP384Hi(&hiTbl)
+        var gOddAff = Span<u64>(stack: 192)
+        NistECTable.loadP384OddG(&gOddAff)
         var sum = Span<u64>(stack: 18)
-        NistEC.doubleScalarMultWithComb(u1, loTbl, hiTbl, u2, qPt, bM, modP, p0Inv: p0Inv, pR, n: 6, &sum)
+        NistEC.doubleScalarMultJacobianWNAF(u1, gOddAff, u2, qPt, modP, p0Inv: p0Inv, pR, pR2, n: 6, &sum)
         if NistEC.isZero(sum[12..18], n: 6) { return false }
 
-        // ZERO-INVERSION VERIFY CHECK! `X == r * Z (mod p)` or `X == (r + n) * Z (mod p)` (saves full 384-bit montInvert!)
+        // ZERO-INVERSION JACOBIAN VERIFY CHECK! `X == r * Z^2 (mod p)` or `X == (r + n) * Z^2 (mod p)`
+        var z2 = Span<u64>(stack: 6)
+        NistEC.montMul(sum[12..18], sum[12..18], modP, m0Inv: p0Inv, n: 6, &z2)
         var rModP = Span<u64>(stack: 6)
-        var rZ = Span<u64>(stack: 6)
+        var rZ2 = Span<u64>(stack: 6)
         NistEC.montMul(r, pR2, modP, m0Inv: p0Inv, n: 6, &rModP)
-        NistEC.montMul(rModP, sum[12..18], modP, m0Inv: p0Inv, n: 6, &rZ)
+        NistEC.montMul(rModP, z2, modP, m0Inv: p0Inv, n: 6, &rZ2)
         var diff1: u64 = 0
-        for i in 0..6 { diff1 |= sum[i] ^ rZ[i] }
+        for i in 0..6 { diff1 |= sum[i] ^ rZ2[i] }
         if diff1 == 0 { return true }
         var pMinusN = Span<u64>(stack: 6)
         NistEC.modSub(modP, modN, modP, n: 6, &pMinusN)
@@ -254,9 +246,9 @@ pub struct ECDSAP384: Sendable {
         var rPlusN = Span<u64>(stack: 6)
         NistEC.modAdd(r, modN, modP, n: 6, &rPlusN)
         NistEC.montMul(rPlusN, pR2, modP, m0Inv: p0Inv, n: 6, &rModP)
-        NistEC.montMul(rModP, sum[12..18], modP, m0Inv: p0Inv, n: 6, &rZ)
+        NistEC.montMul(rModP, z2, modP, m0Inv: p0Inv, n: 6, &rZ2)
         var diff2: u64 = 0
-        for i in 0..6 { diff2 |= sum[i] ^ rZ[i] }
+        for i in 0..6 { diff2 |= sum[i] ^ rZ2[i] }
         diff2 == 0
     }
 

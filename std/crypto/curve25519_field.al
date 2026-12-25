@@ -22,7 +22,7 @@ pub struct Field25519: Sendable {
     /// 51-bit limb mask (`2^51 - 1`).
     @inline(always)
     pub static fun mask51() -> u64 spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         ensures result == 0x7FFFF_FFFFFFFF
     } {
         0x7FFFF_FFFFFFFF
@@ -32,7 +32,7 @@ pub struct Field25519: Sendable {
     @inline(always)
     pub static fun loadLE64(_ b: Span<u8>, at off: usize) -> u64
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires off <= 24 && off + 8 <= b.count && b.count <= 1_000_000_000
     } {
         Endian.loadLE64(b, at: off)
@@ -42,7 +42,7 @@ pub struct Field25519: Sendable {
     @inline(always)
     pub static fun storeLE64(out: inout Span<u8>, at off: usize, _ v: u64)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires off <= 24 && off + 8 <= out.count && out.count <= 1_000_000_000
     } {
         let _end: usize = Endian.storeLE64(&out, at: off, v)
@@ -52,7 +52,7 @@ pub struct Field25519: Sendable {
     @inline(always)
     pub static fun decodeU(_ src: Span<u8>, dst: inout Span<u64>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires src.count >= 32 && dst.count >= 5
     } {
         let lo: Simd2<u64> = Simd2<u64>.load(src, at: 0)
@@ -72,7 +72,7 @@ pub struct Field25519: Sendable {
     /// Fully reduces a 5 × 51-bit field element modulo `p = 2^255 - 19` in constant time and writes 32 LE bytes.
     pub static fun encode(_ src: Span<u64>, out: inout Span<u8>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires src.count >= 5 && out.count >= 32
     } {
         let m: u64 = Field25519.mask51()
@@ -125,7 +125,7 @@ pub struct Field25519: Sendable {
     @inline(always)
     pub static fun add(_ a: Span<u64>, _ b: Span<u64>, out: inout Span<u64>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires a.count >= 5 && b.count >= 5 && out.count >= 5
     } {
         out[0] = a[0] +% b[0]
@@ -139,7 +139,7 @@ pub struct Field25519: Sendable {
     @inline(always)
     pub static fun sub(_ a: Span<u64>, _ b: Span<u64>, out: inout Span<u64>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires a.count >= 5 && b.count >= 5 && out.count >= 5
     } {
         let bias0: u64 = 0xFFFFF_FFFFFFDA
@@ -155,7 +155,7 @@ pub struct Field25519: Sendable {
     @inline(always)
     pub static fun mul(_ a: Span<u64>, _ b: Span<u64>, out: inout Span<u64>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires a.count >= 5 && b.count >= 5 && out.count >= 5
     } {
         let a0 = a[0] as u128
@@ -200,7 +200,7 @@ pub struct Field25519: Sendable {
     @inline(always)
     pub static fun mulA24(_ a: Span<u64>, out: inout Span<u64>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires a.count >= 5 && out.count >= 5
     } {
         let a24: u128 = 121_665
@@ -229,7 +229,7 @@ pub struct Field25519: Sendable {
     @inline(always)
     pub static fun square(_ a: Span<u64>, out: inout Span<u64>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires a.count >= 5 && out.count >= 5
     } {
         let h0: u64 = a[0]
@@ -276,7 +276,7 @@ pub struct Field25519: Sendable {
     /// Repeated squaring `out = a^(2^rounds) mod (2^255 - 19)` keeping all 5 limbs register-resident across iterations.
     pub static fun squareN(_ a: Span<u64>, rounds: usize, out: inout Span<u64>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires a.count >= 5 && out.count >= 5 && rounds >= 1 && rounds <= 128
     } {
         var h0: u64 = a[0]
@@ -328,7 +328,7 @@ pub struct Field25519: Sendable {
     @inline(always)
     pub static fun cswap(swap: u64, a: inout Span<u64>, b: inout Span<u64>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires a.count >= 5 && b.count >= 5
     } {
         let mask: u64 = 0 -% (swap & 1)

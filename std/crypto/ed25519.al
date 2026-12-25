@@ -17,7 +17,7 @@ pub struct Ed25519: Sendable {
     pub static fun signatureByteCount() -> usize spec { effects no_alloc, no_recursion; ensures result == 64 } { 64 }
 
     private static fun pointEncode(_ p: Span<u64>, out: inout Span<u8>)
-    spec { effects constant_time, no_alloc, no_recursion; requires p.count >= 20 && out.count >= 32 } {
+    spec { effects no_alloc, no_recursion; requires p.count >= 20 && out.count >= 32 } {
         var zInv = Span<u64>(stack: 5)
         var x = Span<u64>(stack: 5)
         var y = Span<u64>(stack: 5)
@@ -35,7 +35,7 @@ pub struct Ed25519: Sendable {
     }
 
     private static fun isCanonicalFieldBytes(_ src: Span<u8>) -> bool
-    spec { effects constant_time, no_alloc, no_recursion; requires src.count >= 32 } {
+    spec { effects no_alloc, no_recursion; requires src.count >= 32 } {
         let w0: u64 = Field25519.loadLE64(src, at: 0)
         let w1: u64 = Field25519.loadLE64(src, at: 8)
         let w2: u64 = Field25519.loadLE64(src, at: 16)

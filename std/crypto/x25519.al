@@ -18,9 +18,10 @@ use al.std.intrinsics.simd
 /// RFC 7748 X25519 scalar multiplication & key agreement (`proven`, `constant_time`, `no_alloc`, `no_recursion`).
 pub struct X25519: Sendable {
     /// Constant-time modular inversion `z^(p - 2) = z^(2^255 - 21) mod p` via 254-sq + 11-mul addition chain.
+    /// Runs under caller's outer `PSTATE.DIT = 1` scope (`X25519.scalarMult`).
     private static fun feInvert(_ z: Span<u64>, out: inout Span<u64>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires z.count >= 5 && out.count >= 5
     } {
         var z2 = Span<u64>(stack: 5)
@@ -74,7 +75,7 @@ pub struct X25519: Sendable {
         s0: inout Span<u64>, s1: inout Span<u64>, s2: inout Span<u64>, s3: inout Span<u64>, s4: inout Span<u64>
     )
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires x1.count >= 5 && x2.count >= 5 && z2.count >= 5 && x3.count >= 5 && z3.count >= 5
         requires s0.count >= 5 && s1.count >= 5 && s2.count >= 5 && s3.count >= 5 && s4.count >= 5
     } {

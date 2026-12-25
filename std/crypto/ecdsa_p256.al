@@ -215,50 +215,41 @@ pub struct ECDSAP256: Sendable {
         NistEC.fromBEBytes(digest32, at: 0, n: 4, &z)
         if !NistEC.lessThan(z, modN, n: 4) { NistEC.modSub(z, modN, modN, n: 4, &z) }
 
-        var sM = Span<u64>(stack: 4)
+        var wRaw = Span<u64>(stack: 4)
         var wM = Span<u64>(stack: 4)
-        var zM = Span<u64>(stack: 4)
-        var rM = Span<u64>(stack: 4)
-        var u1M = Span<u64>(stack: 4)
-        var u2M = Span<u64>(stack: 4)
         var u1 = Span<u64>(stack: 4)
         var u2 = Span<u64>(stack: 4)
-        NistEC.montMul(s, nR2, modN, m0Inv: n0Inv, n: 4, &sM)
-        NistEC.montInvert(sM, modN, m0Inv: n0Inv, nR, n: 4, &wM)
-        NistEC.montMul(z, nR2, modN, m0Inv: n0Inv, n: 4, &zM)
-        NistEC.montMul(r, nR2, modN, m0Inv: n0Inv, n: 4, &rM)
-        NistEC.montMul(zM, wM, modN, m0Inv: n0Inv, n: 4, &u1M)
-        NistEC.montMul(rM, wM, modN, m0Inv: n0Inv, n: 4, &u2M)
-        NistEC.montMul(u1M, one, modN, m0Inv: n0Inv, n: 4, &u1)
-        NistEC.montMul(u2M, one, modN, m0Inv: n0Inv, n: 4, &u2)
+        NistEC.modInvertModNPublic(s, modN, n: 4, &wRaw)
+        NistEC.montMul(wRaw, nR2, modN, m0Inv: n0Inv, n: 4, &wM)
+        // montMul(z, wM) = z * (w * R) * R^(-1) = z * w mod n directly (saves 4 montMuls + full 256-bit exponentiation!)
+        NistEC.montMul(z, wM, modN, m0Inv: n0Inv, n: 4, &u1)
+        NistEC.montMul(r, wM, modN, m0Inv: n0Inv, n: 4, &u2)
 
-        var loTbl = Span<u64>(stack: 128)
-        var hiTbl = Span<u64>(stack: 128)
-        NistECTable.loadP256Lo(&loTbl)
-        NistECTable.loadP256Hi(&hiTbl)
+        var gOddAff = Span<u64>(stack: 128)
+        NistECTable.loadP256OddG(&gOddAff)
         var sum = Span<u64>(stack: 12)
-        NistEC.doubleScalarMultWithComb(u1, loTbl, hiTbl, u2, qPt, bM, modP, p0Inv: 1, pR, n: 4, &sum)
+        NistEC.doubleScalarMultJacobianWNAF(u1, gOddAff, u2, qPt, modP, p0Inv: 1, pR, pR2, n: 4, &sum)
         if NistEC.isZero(sum[8..12], n: 4) { return false }
 
-        // ZERO-INVERSION VERIFY CHECK! `x = X / Z == r (mod n)` <-> `X == r * Z (mod p)` OR `X == (r + n) * Z (mod p)`!
-        // Eliminates the final 256-bit `montInvert(Z)` completely (~45µs saved per P-256 verify)!
+        // ZERO-INVERSION JACOBIAN VERIFY CHECK! `x = X / Z^2 == r (mod n)` <-> `X == r * Z^2 (mod p)` OR `X == (r + n) * Z^2 (mod p)`!
+        var z2 = Span<u64>(stack: 4)
+        NistEC.montMul(sum[8..12], sum[8..12], modP, m0Inv: 1, n: 4, &z2)
         var rModP = Span<u64>(stack: 4)
-        var rZ = Span<u64>(stack: 4)
+        var rZ2 = Span<u64>(stack: 4)
         NistEC.montMul(r, pR2, modP, m0Inv: 1, n: 4, &rModP)
-        NistEC.montMul(rModP, sum[8..12], modP, m0Inv: 1, n: 4, &rZ)
+        NistEC.montMul(rModP, z2, modP, m0Inv: 1, n: 4, &rZ2)
         var diff1: u64 = 0
-        for i in 0..4 { diff1 |= sum[i] ^ rZ[i] }
+        for i in 0..4 { diff1 |= sum[i] ^ rZ2[i] }
         if diff1 == 0 { return true }
-        // Check rare case `x = r + n < p` (only possible when `r < p - n`):
         var pMinusN = Span<u64>(stack: 4)
         NistEC.modSub(modP, modN, modP, n: 4, &pMinusN)
         if !NistEC.lessThan(r, pMinusN, n: 4) { return false }
         var rPlusN = Span<u64>(stack: 4)
         NistEC.modAdd(r, modN, modP, n: 4, &rPlusN)
         NistEC.montMul(rPlusN, pR2, modP, m0Inv: 1, n: 4, &rModP)
-        NistEC.montMul(rModP, sum[8..12], modP, m0Inv: 1, n: 4, &rZ)
+        NistEC.montMul(rModP, z2, modP, m0Inv: 1, n: 4, &rZ2)
         var diff2: u64 = 0
-        for i in 0..4 { diff2 |= sum[i] ^ rZ[i] }
+        for i in 0..4 { diff2 |= sum[i] ^ rZ2[i] }
         diff2 == 0
     }
 

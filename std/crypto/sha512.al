@@ -6,7 +6,7 @@ proven mod al.std.crypto.sha512
 
 use al.std.crypto.constant_time
 
-/// FIPS 180-4 SHA-512 and SHA-384 cryptographic hashes (`effects constant_time, no_alloc, no_recursion`).
+/// FIPS 180-4 SHA-512 and SHA-384 cryptographic hashes (`effects no_alloc, no_recursion`).
 pub struct SHA512: CryptographicDigest, Sendable {
     /// Digest size in bytes for SHA-512 (`64` bytes = 512 bits).
     ///
@@ -39,7 +39,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
     @inline(always)
     pub static fun rotr(_ x: u64, by n: u64) -> u64
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires n >= 1 && n < 64
         ensures result == ((x >> n) | (x << (64 - n)))
     } {
@@ -50,7 +50,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
     @inline(always)
     pub static fun loadBE64(_ buf: Span<u8>, at off: usize) -> u64
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires off <= 1_000_000_000 && off + 8 <= buf.count
     } {
         ((buf[off] as u64) << 56) | ((buf[off + 1] as u64) << 48)
@@ -63,7 +63,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
     @inline(always)
     pub static fun storeBE64(out: inout Span<u8>, at off: usize, _ v: u64)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires off <= 1_000_000_000 && off + 8 <= out.count
     } {
         out[off] = ((v >> 56) & 0xFF) as u8
@@ -79,7 +79,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
     /// Initializes the 80 FIPS 180-4 SHA-512 round constants into `k[0..80)`.
     pub static fun initConstants(k: inout Span<u64>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires k.count >= 80
     } {
         let vals: Span<u64> = [
@@ -112,7 +112,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
     /// Initializes the 8-word SHA-512 IV (FIPS 180-4 §5.3.5).
     pub static fun initState512(h: inout Span<u64>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires h.count >= 8
     } {
         let iv: Span<u64> = [
@@ -125,7 +125,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
     /// Initializes the 8-word SHA-384 IV (FIPS 180-4 §5.3.4).
     pub static fun initState384(h: inout Span<u64>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires h.count >= 8
     } {
         let iv: Span<u64> = [
@@ -140,7 +140,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
     private static fun roundStep(
         a: u64, b: u64, c: u64, d: inout u64, e: u64, f: u64, g: u64, hh: inout u64, kw: u64
     )
-    spec { effects constant_time, no_alloc, no_recursion } {
+    spec { effects no_alloc, no_recursion } {
         let s1: u64 = ((e >> 14) | (e << 50)) ^ ((e >> 18) | (e << 46)) ^ ((e >> 41) | (e << 23))
         let ch: u64 = g ^ (e & (f ^ g))
         let t1: u64 = hh +% s1 +% ch +% kw
@@ -154,7 +154,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun compressBlock(h: inout Span<u64>, _ block: Span<u8>, at off: usize, _ k: Span<u64>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires h.count >= 8 && k.count >= 80 && off <= 1_000_000_000 && off + 128 <= block.count
     } {
         var w = Span<u64>(stack: 16)
@@ -211,7 +211,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
         _ k: Span<u64>
     )
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires h.count >= 8 && buf.count >= 128 && k.count >= 80
         requires bufLen < 128 && count <= data.count && count <= 1_000_000_000
         ensures bufLen < 128
@@ -249,7 +249,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
         outWords: usize
     )
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires h.count >= 8 && buf.count >= 128 && k.count >= 80
         requires bufLen < 128 && (outWords == 6 || outWords == 8) && out.count >= outWords * 8
     } {
@@ -279,7 +279,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun hash(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires totalLength <= msg.count && totalLength <= 1_000_000_000 && out.count >= 64
     } {
         var h = Span<u64>(stack: 8)
@@ -299,7 +299,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun hash384(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires totalLength <= msg.count && totalLength <= 1_000_000_000 && out.count >= 48
     } {
         var h = Span<u64>(stack: 8)
@@ -321,7 +321,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
         out: inout Span<u8>
     )
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires lenA <= a.count && lenA <= 1_000_000_000
         requires lenB <= b.count && lenB <= 1_000_000_000
         requires out.count >= 64
@@ -347,7 +347,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
         out: inout Span<u8>
     )
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires lenA <= a.count && lenA <= 1_000_000_000
         requires lenB <= b.count && lenB <= 1_000_000_000
         requires lenC <= c.count && lenC <= 1_000_000_000

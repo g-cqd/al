@@ -30,7 +30,7 @@ pub struct MLDSA: Sendable {
         muOut: inout Span<u8>
     )
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires tr.count >= 64 && msgLen <= msg.count && msgLen <= 1_000_000_000
         requires ctxLen <= ctx.count && ctxLen <= 255 && muOut.count >= 64
     } {
@@ -149,7 +149,7 @@ pub struct MLDSA: Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun keyGen(level: usize, _ xi: Span<u8>, pk: inout Span<u8>, sk: inout Span<u8>)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires (level == 44 || level == 65 || level == 87) && xi.count >= 32
         requires pk.count >= (level == 44 ? 1312 : (level == 65 ? 1952 : 2592))
         requires sk.count >= (level == 44 ? 2560 : (level == 65 ? 4032 : 4896))
@@ -392,7 +392,7 @@ pub struct MLDSA: Sendable {
         _ ctx: Span<u8>, ctxLen: usize, _ rnd: Span<u8>, pure: bool, sig: inout Span<u8>
     ) -> bool
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires (level == 44 || level == 65 || level == 87) && rnd.count >= 32
         requires msgLen <= msg.count && msgLen <= 1_000_000_000 && ctxLen <= ctx.count && ctxLen <= 255
         requires sk.count >= (level == 44 ? 2560 : (level == 65 ? 4032 : 4896))

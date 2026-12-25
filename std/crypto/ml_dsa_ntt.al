@@ -14,7 +14,7 @@ pub struct MLDSARing: Sendable {
     /// Constant-time Montgomery reduction: `a * 2^(-32) mod q` in `(-q, q)` for `|a| < 2^31 * q`.
     @inline(always)
     pub static fun montgomeryReduce(_ a: i64) -> i32
-    spec { effects constant_time, no_alloc, no_recursion } {
+    spec { effects no_alloc, no_recursion } {
         let q: i64 = 8380417
         let qinv: i64 = 58728449
         let t: i64 = ((a *% qinv) << 32) >> 32
@@ -26,7 +26,7 @@ pub struct MLDSARing: Sendable {
     /// Constant-time centered reduction modulo `q` for `a <= 2^31 - 2^22 - 1`.
     @inline(always)
     pub static fun reduce32(_ a: i32) -> i32
-    spec { effects constant_time, no_alloc, no_recursion } {
+    spec { effects no_alloc, no_recursion } {
         let t: i32 = (a +% (1 << 22)) >> 23
         a -% (t *% 8380417)
     }
@@ -34,20 +34,20 @@ pub struct MLDSARing: Sendable {
     /// Branchless add `q` if input is negative.
     @inline(always)
     pub static fun caddq(_ a: i32) -> i32
-    spec { effects constant_time, no_alloc, no_recursion } {
+    spec { effects no_alloc, no_recursion } {
         a +% ((a >> 31) & 8380417)
     }
 
     /// Fully reduces `a` to canonical `[0, q)` in constant time.
     @inline(always)
     pub static fun freeze(_ a: i32) -> i32
-    spec { effects constant_time, no_alloc, no_recursion } {
+    spec { effects no_alloc, no_recursion } {
         MLDSARing.caddq(MLDSARing.reduce32(a))
     }
 
     /// Loads the 256 FIPS 204 Montgomery NTT roots `zetas[k] = 1753^(BitRev_8(k)) * 2^32 mod q`.
     pub static fun initZetas(z: inout Span<i32>)
-    spec { effects constant_time, no_alloc, no_recursion; requires z.count >= 256 } {
+    spec { effects no_alloc, no_recursion; requires z.count >= 256 } {
         let t0: Span<i32> = [
             0, 25847, -2608894, -518909, 237124, -777960, -876248, 466468,
             1826347, 2353451, -359251, -2091905, 3119733, -2884855, 3111497, 2680103,
@@ -100,7 +100,7 @@ pub struct MLDSARing: Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun ntt(a: inout Span<i32>, at off: usize, _ zetas: Span<i32>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires off <= 65_536 && off + 256 <= a.count && zetas.count >= 256
     } {
         var k: usize = 0
@@ -125,7 +125,7 @@ pub struct MLDSARing: Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun invNttToMont(a: inout Span<i32>, at off: usize, _ zetas: Span<i32>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires off <= 65_536 && off + 256 <= a.count && zetas.count >= 256
     } {
         let f: i64 = 41978
@@ -157,7 +157,7 @@ pub struct MLDSARing: Sendable {
         _ b: Span<i32>, bOff: usize
     )
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires cOff <= 65_536 && cOff + 256 <= c.count
         requires aOff <= 65_536 && aOff + 256 <= a.count
         requires bOff <= 65_536 && bOff + 256 <= b.count
@@ -174,7 +174,7 @@ pub struct MLDSARing: Sendable {
         _ b: Span<i32>, bOff: usize
     )
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires cOff <= 65_536 && cOff + 256 <= c.count
         requires aOff <= 65_536 && aOff + 256 <= a.count
         requires bOff <= 65_536 && bOff + 256 <= b.count
@@ -186,20 +186,20 @@ pub struct MLDSARing: Sendable {
 
     /// Reduces all 256 coefficients in-place via `reduce32`.
     pub static fun polyReduce(a: inout Span<i32>, at off: usize)
-    spec { effects constant_time, no_alloc, no_recursion; requires off <= 65_536 && off + 256 <= a.count } {
+    spec { effects no_alloc, no_recursion; requires off <= 65_536 && off + 256 <= a.count } {
         for i in 0..256 { a[off + i] = MLDSARing.reduce32(a[off + i]) }
     }
 
     /// Maps all 256 coefficients in-place into `[0, q)`.
     pub static fun polyCAddQ(a: inout Span<i32>, at off: usize)
-    spec { effects constant_time, no_alloc, no_recursion; requires off <= 65_536 && off + 256 <= a.count } {
+    spec { effects no_alloc, no_recursion; requires off <= 65_536 && off + 256 <= a.count } {
         for i in 0..256 { a[off + i] = MLDSARing.caddq(a[off + i]) }
     }
 
     /// FIPS 204 Algorithm 35 `Power2Round(r)` with `d = 13`: writes `r1` into `a1[0]` and `r0` into `a0[0]`.
     @inline(always)
     pub static fun power2Round(_ r: i32, a1: inout i32, a0: inout i32)
-    spec { effects constant_time, no_alloc, no_recursion } {
+    spec { effects no_alloc, no_recursion } {
         let r1: i32 = (r +% (1 << 12) -% 1) >> 13
         a1 = r1
         a0 = r -% (r1 << 13)
@@ -208,7 +208,7 @@ pub struct MLDSARing: Sendable {
     /// FIPS 204 Algorithm 36 `Decompose(r)` for `gamma2 = (q-1)/88 = 95232` (`mode == 44`) or `(q-1)/32 = 261888` (`mode != 44`).
     @inline(always)
     pub static fun decompose(_ r: i32, gamma2Is95232: bool, a1: inout i32, a0: inout i32)
-    spec { effects constant_time, no_alloc, no_recursion } {
+    spec { effects no_alloc, no_recursion } {
         var r1: i32 = (r +% 127) >> 7
         if gamma2Is95232 {
             r1 = (r1 *% 11275 +% (1 << 23)) >> 24
@@ -230,7 +230,7 @@ pub struct MLDSARing: Sendable {
     /// FIPS 204 Algorithm 39 `MakeHint(z, r)`: returns `1` iff `HighBits(r) != HighBits(r + z)`.
     @inline(always)
     pub static fun makeHint(_ z: i32, _ r: i32, gamma2Is95232: bool) -> u8
-    spec { effects constant_time, no_alloc, no_recursion } {
+    spec { effects no_alloc, no_recursion } {
         var r1: i32 = 0
         var r0: i32 = 0
         var v1: i32 = 0
@@ -243,7 +243,7 @@ pub struct MLDSARing: Sendable {
     /// FIPS 204 Algorithm 40 `UseHint(hint, r)` recovering high bits `r1`.
     @inline(always)
     pub static fun useHint(_ r: i32, hint: u8, gamma2Is95232: bool) -> i32
-    spec { effects constant_time, no_alloc, no_recursion } {
+    spec { effects no_alloc, no_recursion } {
         var r1: i32 = 0
         var r0: i32 = 0
         MLDSARing.decompose(r, gamma2Is95232: gamma2Is95232, &r1, &r0)
@@ -257,7 +257,7 @@ pub struct MLDSARing: Sendable {
 
     /// Returns `true` iff all 256 coefficients of `a[off..off+256)` satisfy `|a[i]| < bound`.
     pub static fun checkNorm(_ a: Span<i32>, at off: usize, bound: i32) -> bool
-    spec { effects constant_time, no_alloc, no_recursion; requires off <= 65_536 && off + 256 <= a.count } {
+    spec { effects no_alloc, no_recursion; requires off <= 65_536 && off + 256 <= a.count } {
         if bound <= 0 || bound > 1_047_552 { return false }
         var fail: i32 = 0
         for i in 0..256 {

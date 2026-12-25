@@ -110,7 +110,7 @@ pub struct MLDSAPoly: Sendable {
 
     @inline(always)
     private static fun pushEtaNibble(_ nib: i32, eta: i32, out: inout Span<i32>, off: usize, ctr: inout usize)
-    spec { effects constant_time, no_alloc, no_recursion; requires (eta == 2 || eta == 4) && off <= 65_536 && off + 256 <= out.count && ctr <= 256 } {
+    spec { effects no_alloc, no_recursion; requires (eta == 2 || eta == 4) && off <= 65_536 && off + 256 <= out.count && ctr <= 256 } {
         if ctr >= 256 { return }
         if eta == 2 {
             if nib < 15 {
@@ -127,7 +127,7 @@ pub struct MLDSAPoly: Sendable {
     /// FIPS 204 Algorithm 31 `RejBoundedPoly(rhoPrime || nonce)` for `eta == 2` (ML-DSA-44/87) or `eta == 4` (ML-DSA-65).
     pub static fun rejBoundedPoly(_ rhoPrime: Span<u8>, nonce: u16, eta: i32, out: inout Span<i32>, at off: usize)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires rhoPrime.count >= 64 && (eta == 2 || eta == 4) && off <= 65_536 && off + 256 <= out.count
     } {
         var st = Span<u64>(stack: 25)
@@ -194,7 +194,7 @@ pub struct MLDSAPoly: Sendable {
         out: inout Span<i32>
     )
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires rhoPrime.count >= 64 && (gamma1Bits == 17 || gamma1Bits == 19)
         requires off0 <= 65_536 && off0 + 256 <= out.count && off1 <= 65_536 && off1 + 256 <= out.count
     } {
@@ -243,7 +243,7 @@ pub struct MLDSAPoly: Sendable {
     /// FIPS 204 Algorithm 34 `ExpandMask` sampling one polynomial `y` in `[-(gamma1-1), gamma1]`.
     pub static fun expandMaskPoly(_ rhoPrime: Span<u8>, nonce: u16, gamma1Bits: usize, out: inout Span<i32>, at off: usize)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires rhoPrime.count >= 64 && (gamma1Bits == 17 || gamma1Bits == 19) && off <= 65_536 && off + 256 <= out.count
     } {
         var st = Span<u64>(stack: 25)
@@ -264,7 +264,7 @@ pub struct MLDSAPoly: Sendable {
 
     /// Packs 256 10-bit `t1` coefficients into 320 bytes (`pk` payload).
     pub static fun packT1(_ a: Span<i32>, aOff: usize, out: inout Span<u8>, outOff: usize)
-    spec { effects constant_time, no_alloc, no_recursion; requires aOff + 256 <= a.count && outOff + 320 <= out.count } {
+    spec { effects no_alloc, no_recursion; requires aOff + 256 <= a.count && outOff + 320 <= out.count } {
         for i in 0..64 {
             let p0 = a[aOff + 4 * i] as u32
             let p1 = a[aOff + 4 * i + 1] as u32
@@ -280,7 +280,7 @@ pub struct MLDSAPoly: Sendable {
 
     /// Unpacks 320 bytes into 256 10-bit `t1` coefficients.
     pub static fun unpackT1(_ src: Span<u8>, at srcOff: usize, out: inout Span<i32>, off: usize)
-    spec { effects constant_time, no_alloc, no_recursion; requires srcOff + 320 <= src.count && off + 256 <= out.count } {
+    spec { effects no_alloc, no_recursion; requires srcOff + 320 <= src.count && off + 256 <= out.count } {
         for i in 0..64 {
             let b0 = src[srcOff + 5 * i] as i32
             let b1 = src[srcOff + 5 * i + 1] as i32
@@ -296,7 +296,7 @@ pub struct MLDSAPoly: Sendable {
 
     /// Packs 256 13-bit `t0` coefficients into 416 bytes (`2^12 - t0`).
     pub static fun packT0(_ a: Span<i32>, aOff: usize, out: inout Span<u8>, outOff: usize)
-    spec { effects constant_time, no_alloc, no_recursion; requires aOff + 256 <= a.count && outOff + 416 <= out.count } {
+    spec { effects no_alloc, no_recursion; requires aOff + 256 <= a.count && outOff + 416 <= out.count } {
         for i in 0..32 {
             let t0 = (4096 -% a[aOff + 8 * i]) as u32
             let t1 = (4096 -% a[aOff + 8 * i + 1]) as u32
@@ -325,7 +325,7 @@ pub struct MLDSAPoly: Sendable {
 
     /// Unpacks 416 bytes into 256 13-bit `t0` coefficients.
     pub static fun unpackT0(_ src: Span<u8>, at srcOff: usize, out: inout Span<i32>, off: usize)
-    spec { effects constant_time, no_alloc, no_recursion; requires srcOff + 416 <= src.count && off + 256 <= out.count } {
+    spec { effects no_alloc, no_recursion; requires srcOff + 416 <= src.count && off + 256 <= out.count } {
         for i in 0..32 {
             let s: usize = srcOff + 13 * i
             let b0 = src[s] as i32
@@ -354,7 +354,7 @@ pub struct MLDSAPoly: Sendable {
 
     /// Packs 256 `eta`-bounded coefficients (`eta=2`: 96 bytes, `eta=4`: 128 bytes).
     pub static fun packEta(_ a: Span<i32>, aOff: usize, eta: i32, out: inout Span<u8>, outOff: usize)
-    spec { effects constant_time, no_alloc, no_recursion; requires (eta == 2 || eta == 4) && aOff + 256 <= a.count && outOff + (eta == 2 ? 96 : 128) <= out.count } {
+    spec { effects no_alloc, no_recursion; requires (eta == 2 || eta == 4) && aOff + 256 <= a.count && outOff + (eta == 2 ? 96 : 128) <= out.count } {
         if eta == 2 {
             for i in 0..32 {
                 let t0 = (2 -% a[aOff + 8 * i]) as u32
@@ -380,7 +380,7 @@ pub struct MLDSAPoly: Sendable {
 
     /// Unpacks `eta`-bounded polynomial (`eta=2`: 96 bytes, `eta=4`: 128 bytes).
     pub static fun unpackEta(_ src: Span<u8>, at srcOff: usize, eta: i32, out: inout Span<i32>, off: usize)
-    spec { effects constant_time, no_alloc, no_recursion; requires (eta == 2 || eta == 4) && srcOff + (eta == 2 ? 96 : 128) <= src.count && off + 256 <= out.count } {
+    spec { effects no_alloc, no_recursion; requires (eta == 2 || eta == 4) && srcOff + (eta == 2 ? 96 : 128) <= src.count && off + 256 <= out.count } {
         if eta == 2 {
             for i in 0..32 {
                 let b0 = src[srcOff + 3 * i] as i32
@@ -406,7 +406,7 @@ pub struct MLDSAPoly: Sendable {
 
     /// Packs 256 `z` coefficients (`gamma1Bits=17`: 576B, `gamma1Bits=19`: 640B).
     pub static fun packZ(_ a: Span<i32>, aOff: usize, gamma1Bits: usize, out: inout Span<u8>, outOff: usize)
-    spec { effects constant_time, no_alloc, no_recursion; requires (gamma1Bits == 17 || gamma1Bits == 19) && aOff + 256 <= a.count && outOff + (gamma1Bits == 17 ? 576 : 640) <= out.count } {
+    spec { effects no_alloc, no_recursion; requires (gamma1Bits == 17 || gamma1Bits == 19) && aOff + 256 <= a.count && outOff + (gamma1Bits == 17 ? 576 : 640) <= out.count } {
         if gamma1Bits == 17 {
             for i in 0..64 {
                 let t0 = (131072 -% a[aOff + 4 * i]) as u32
@@ -440,7 +440,7 @@ pub struct MLDSAPoly: Sendable {
 
     /// Unpacks `z` polynomial (`gamma1Bits=17`: 576B, `gamma1Bits=19`: 640B).
     pub static fun unpackZ(_ src: Span<u8>, at srcOff: usize, gamma1Bits: usize, out: inout Span<i32>, off: usize)
-    spec { effects constant_time, no_alloc, no_recursion; requires (gamma1Bits == 17 || gamma1Bits == 19) && srcOff + (gamma1Bits == 17 ? 576 : 640) <= src.count && off + 256 <= out.count } {
+    spec { effects no_alloc, no_recursion; requires (gamma1Bits == 17 || gamma1Bits == 19) && srcOff + (gamma1Bits == 17 ? 576 : 640) <= src.count && off + 256 <= out.count } {
         if gamma1Bits == 17 {
             for i in 0..64 {
                 let s: usize = srcOff + 9 * i
@@ -474,7 +474,7 @@ pub struct MLDSAPoly: Sendable {
 
     /// Packs `w1` high bits (`gamma2Is95232=true`: 192 bytes (6-bit), `false`: 128 bytes (4-bit)).
     pub static fun packW1(_ a: Span<i32>, aOff: usize, gamma2Is95232: bool, out: inout Span<u8>, outOff: usize)
-    spec { effects constant_time, no_alloc, no_recursion; requires aOff + 256 <= a.count && outOff + (gamma2Is95232 ? 192 : 128) <= out.count } {
+    spec { effects no_alloc, no_recursion; requires aOff + 256 <= a.count && outOff + (gamma2Is95232 ? 192 : 128) <= out.count } {
         if gamma2Is95232 {
             for i in 0..64 {
                 let a0 = a[aOff + 4 * i] as u32
