@@ -143,9 +143,48 @@ def compile_cross_lang(comp_dir: Path, root: Path, tmp: Path, al_bin: Path) -> t
             raise RuntimeError(f"Failed to build {name}:\n{r.stdout}\n{r.stderr}")
         out = Path(cmd[-1].replace("-femit-bin=", "")) if name == "Zig" else Path(cmd[cmd.index("-o") + 1])
         built.append((name, out, tool_version(ver_cmd)))
-    for opt_name, opt_exe in [("Blood", "blood"), ("Rattle", "rattle")]:
-        if not shutil.which(opt_exe):
-            skipped.append(f"{opt_name} ({opt_exe} not installed, optional)")
+
+    # Blood (`anomalyco/blood`, macOS arm64 + Linux x86_64/arm64)
+    blood_src = comp_dir / "suite.blood"
+    blood_exe = os.environ.get("BLOOD_BIN") or shutil.which("blood")
+    if blood_src.exists() and blood_exe and os.access(blood_exe, os.X_OK):
+        bpkg = tmp / "blood_pkg"
+        (bpkg / "src").mkdir(parents=True, exist_ok=True)
+        (bpkg / "package.blood").write_text(
+            'Package {\n    name: "comp_suite"\n    version: "0.1.0"\n    entry: "comp_suite.main"\n}\n',
+            encoding="utf-8",
+        )
+        shutil.copy2(blood_src, bpkg / "src" / "comp_suite.blood")
+        blood_out = tmp / "suite_blood"
+        rb = run_cmd([blood_exe, "build", "--release", "--opt", "3", "-o", str(blood_out)], cwd=bpkg)
+        if rb.returncode != 0:
+            raise RuntimeError(f"Failed to build Blood:\n{rb.stdout}\n{rb.stderr}")
+        built.append(("Blood", blood_out, tool_version([blood_exe, "--version"])))
+    else:
+        skipped.append("Blood (blood not installed, optional)")
+
+    # Rattle (`anthropics/rattle`, x86-64 Linux with AVX2 only)
+    rattle_src = comp_dir / "suite.rt"
+    rattle_exe = os.environ.get("RATTLE_BIN") or shutil.which("rattle")
+    rattle_lib = os.environ.get("RATTLE_LIB_DIR", "")
+    if rattle_src.exists() and rattle_exe and os.access(rattle_exe, os.X_OK) and platform.system() == "Linux" and platform.machine() == "x86_64":
+        rattle_out = tmp / "suite_rattle"
+        rt_cmd = [rattle_exe, "build", "--unproved", "--crate-name", "comp_suite", "--output", str(rattle_out)]
+        lib_crates = ["core", "os", "access", "heap", "global", "alloc", "std"]
+        if rattle_lib and all((Path(rattle_lib) / c / f"{c}.rti").exists() for c in lib_crates):
+            rt_cmd.extend(["--library-crates", ",".join(lib_crates)])
+            for c in lib_crates:
+                rt_cmd.append(f"{c}={Path(rattle_lib) / c / f'{c}.rti'}")
+            rt_cmd.append(f"comp_suite={rattle_src},core,std")
+        else:
+            rt_cmd.append(str(rattle_src))
+        rr = run_cmd(rt_cmd, cwd=root)
+        if rr.returncode == 0 and rattle_out.exists():
+            built.append(("Rattle", rattle_out, tool_version([rattle_exe, "--version"])))
+        else:
+            skipped.append(f"Rattle (build failed or stdlib .rti missing: {(rr.stderr or rr.stdout).strip()[:120]})")
+    else:
+        skipped.append("Rattle (x86-64 Linux + AVX2 only; run via benchmarks-x86_64.yml)")
     return built, skipped
 
 
@@ -191,6 +230,7 @@ def main() -> int:
 
     tmp = Path(tempfile.mkdtemp(prefix="al-comp-bench."))
     wt_path: Path | None = None
+    head_wt: Path | None = None
     try:
         print(f"=== [1/4] Compiling & Parity-Checking 8-Scenario Cross-Language Suite ===")
         built, skipped = compile_cross_lang(comp_dir, root, tmp, al_bin)
@@ -246,7 +286,11 @@ def main() -> int:
             )
             print(evo_std_out)
 
-            # 3C: Compiler & toolchain benchmarks (v0.52.0 vs HEAD) — using `exec` for exact target binary PMU energy/IPC/phys!
+            # 3C: Compiler & toolchain benchmarks (v0.52.0 vs HEAD) — both run from clean detached worktrees!
+            head_wt = tmp / "head_wt"
+            r_hwt = run_cmd(["git", "worktree", "add", "--detach", str(head_wt), "HEAD"], cwd=root)
+            if r_hwt.returncode != 0:
+                raise RuntimeError(f"git worktree add HEAD failed:\n{r_hwt.stderr}")
             pdir_b = tmp / "pbin_base"
             pdir_h = tmp / "pbin_head"
             pdir_b.mkdir()
@@ -256,28 +300,28 @@ def main() -> int:
             c_base = tmp / "cache_base"
             c_head = tmp / "cache_head"
             run_cmd(["sh", "-c", f"cd '{wt_path}' && PATH='{pdir_b}:$PATH' al_base_path build -O3 --auto --cache '{c_base}' compiler/driver/al_cli.al -o '{tmp}/cli_b' >/dev/null 2>&1"])
-            run_cmd(["sh", "-c", f"cd '{root}' && PATH='{pdir_h}:$PATH' al_head_path build -O3 --auto --cache '{c_head}' compiler/driver/al_cli.al -o '{tmp}/cli_h' >/dev/null 2>&1"])
+            run_cmd(["sh", "-c", f"cd '{head_wt}' && PATH='{pdir_h}:$PATH' al_head_path build -O3 --auto --cache '{c_head}' compiler/driver/al_cli.al -o '{tmp}/cli_h' >/dev/null 2>&1"])
 
             tc_scenarios = [
-                ("build --fast (self-host al_cli, 228 files)",
+                ("build --fast (self-host al_cli, 230 files)",
                  f"cd '{wt_path}' && exec '{base_bin}' build --fast --auto compiler/driver/al_cli.al -o '{tmp}/tc_fb' >/dev/null 2>&1",
-                 f"cd '{root}' && exec '{al_bin}' build --fast --auto compiler/driver/al_cli.al -o '{tmp}/tc_fh' >/dev/null 2>&1",
+                 f"cd '{head_wt}' && exec '{al_bin}' build --fast --auto compiler/driver/al_cli.al -o '{tmp}/tc_fh' >/dev/null 2>&1",
                  5, 1),
                 ("build -O3 cold (stdlib_evo, 32 files)",
                  f"cd '{wt_path}' && exec '{base_bin}' build -O3 --auto '{comp_dir}/stdlib_evo.al' -o '{tmp}/tc_ob' >/dev/null 2>&1",
-                 f"cd '{root}' && exec '{al_bin}' build -O3 --auto '{comp_dir}/stdlib_evo.al' -o '{tmp}/tc_oh' >/dev/null 2>&1",
+                 f"cd '{head_wt}' && exec '{al_bin}' build -O3 --auto '{comp_dir}/stdlib_evo.al' -o '{tmp}/tc_oh' >/dev/null 2>&1",
                  5, 1),
                 ("build --cache warm via $PATH (al_cli, Merkle seal)",
                  f"cd '{wt_path}' && PATH='{pdir_b}:$PATH' exec al_base_path build -O3 --auto --cache '{c_base}' compiler/driver/al_cli.al -o '{tmp}/cli_b' >/dev/null 2>&1",
-                 f"cd '{root}' && PATH='{pdir_h}:$PATH' exec al_head_path build -O3 --auto --cache '{c_head}' compiler/driver/al_cli.al -o '{tmp}/cli_h' >/dev/null 2>&1",
+                 f"cd '{head_wt}' && PATH='{pdir_h}:$PATH' exec al_head_path build -O3 --auto --cache '{c_head}' compiler/driver/al_cli.al -o '{tmp}/cli_h' >/dev/null 2>&1",
                  7, 2),
                 ("verify --auto (self-host al_cli)",
                  f"cd '{wt_path}' && exec '{base_bin}' verify --auto compiler/driver/al_cli.al >/dev/null 2>&1",
-                 f"cd '{root}' && exec '{al_bin}' verify --auto compiler/driver/al_cli.al >/dev/null 2>&1",
+                 f"cd '{head_wt}' && exec '{al_bin}' verify --auto compiler/driver/al_cli.al >/dev/null 2>&1",
                  7, 2),
                 ("lint compiler/ (all compiler .al files)",
                  f"cd '{wt_path}' && exec '{base_bin}' lint compiler/ >/dev/null 2>&1",
-                 f"cd '{root}' && exec '{al_bin}' lint compiler/ >/dev/null 2>&1",
+                 f"cd '{head_wt}' && exec '{al_bin}' lint compiler/ >/dev/null 2>&1",
                  7, 2),
             ]
             tc_rows = []
@@ -471,6 +515,8 @@ def main() -> int:
     finally:
         if wt_path is not None:
             run_cmd(["git", "worktree", "remove", "--force", str(wt_path)], cwd=root)
+        if head_wt is not None:
+            run_cmd(["git", "worktree", "remove", "--force", str(head_wt)], cwd=root)
         shutil.rmtree(tmp, ignore_errors=True)
 
 

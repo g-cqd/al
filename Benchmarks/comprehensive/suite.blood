@@ -1,0 +1,575 @@
+/// Comprehensive 8-scenario cross-language benchmark suite in Blood (`v0.0.23`).
+///
+/// 100% bit-exact 64-bit checksum parity with `Benchmarks/comprehensive/suite.{al,c,cpp,rs,go,zig,swift,rt}`
+/// across LOG, JSON, HASH, BSEARCH, PROTO, SORT, MATMUL, and CHACHA.
+namespace comp_suite;
+
+const LOG_BYTES: u64 = 33554432u64;
+const JSON_BYTES: u64 = 16777216u64;
+const TS_COUNT: u64 = 262144u64;
+const QUERY_COUNT: u64 = 2000000u64;
+const PROTO_COUNT: u64 = 500000u64;
+const SORT_COUNT: u64 = 500000u64;
+const MAT_N: u64 = 160u64;
+const MAT_REPS: u64 = 8u64;
+const CHACHA_BYTES: u64 = 16777216u64;
+
+@overflow(wrap)
+fn splitmix64(mut state: u64) -> u64 {
+    state = state + 0x9E3779B97F4A7C15u64;
+    let z: u64 = state;
+    z = (z ^ (z >> 30u64)) * 0xBF58476D1CE4E5B9u64;
+    z = (z ^ (z >> 27u64)) * 0x94D049BB133111EBu64;
+    z ^ (z >> 31u64)
+}
+
+@overflow(wrap)
+fn rotl32(x: u32, n: u32) -> u32 {
+    (x << n) | (x >> (32u32 - n))
+}
+
+@overflow(wrap)
+fn scan_logs(buf: [u8], salt: u64) -> u64 {
+    let n: u64 = buf.len();
+    let lines: u64 = 0u64;
+    let err5xx: u64 = 0u64;
+    let acc: u64 = salt;
+    let i: u64 = 0u64;
+    while i < n {
+        let b: u8 = buf[i];
+        if b == 10u8 {
+            lines = lines + 1u64;
+            acc = acc + i;
+        } else if b == 53u8 && i > 0u64 && i + 2u64 < n && buf[i - 1u64] == 32u8 {
+            let d1: u8 = buf[i + 1u64];
+            let d2: u8 = buf[i + 2u64];
+            if d1 >= 48u8 && d1 <= 57u8 && d2 >= 48u8 && d2 <= 57u8 {
+                err5xx = err5xx + 1u64;
+                acc = acc ^ i;
+            }
+        }
+        i = i + 1u64;
+    }
+    (lines << 32u64) ^ (err5xx << 16u64) ^ (acc & 0xFFFFFFFFu64)
+}
+
+@overflow(wrap)
+fn scan_json(buf: [u8], salt: u64) -> u64 {
+    let n: u64 = buf.len();
+    let in_str: bool = false;
+    let esc: bool = false;
+    let structural: u64 = 0u64;
+    let strings: u64 = 0u64;
+    let pos_hash: u64 = salt;
+    let i: u64 = 0u64;
+    while i < n {
+        let b: u8 = buf[i];
+        if in_str {
+            if esc {
+                esc = false;
+            } else if b == 92u8 {
+                esc = true;
+            } else if b == 34u8 {
+                in_str = false;
+                strings = strings + 1u64;
+            }
+        } else if b == 34u8 {
+            in_str = true;
+        } else if b == 123u8 || b == 125u8 || b == 91u8 || b == 93u8 || b == 58u8 || b == 44u8 {
+            structural = structural + 1u64;
+            pos_hash = (pos_hash * 31u64) + i + b.to_u64();
+        }
+        i = i + 1u64;
+    }
+    (structural << 32u64) ^ (strings << 16u64) ^ (pos_hash & 0xFFFFFFFFu64)
+}
+
+@overflow(wrap)
+fn fnv1a64(buf: [u8], salt: u64) -> u64 {
+    let n: u64 = buf.len();
+    let h: u64 = 0xCBF29CE484222325u64 ^ salt;
+    let i: u64 = 0u64;
+    while i < n {
+        h = (h ^ buf[i].to_u64()) * 0x00000100000001B3u64;
+        i = i + 1u64;
+    }
+    h
+}
+
+@overflow(wrap)
+fn query_timestamps(ts: [u64], queries: [u64], salt: u64) -> u64 {
+    let n: u64 = ts.len();
+    let qn: u64 = queries.len();
+    let acc: u64 = salt;
+    let qi: u64 = 0u64;
+    while qi < qn {
+        let target: u64 = queries[qi];
+        let lo: u64 = 0u64;
+        let hi: u64 = n;
+        while lo < hi {
+            let mid: u64 = lo + ((hi - lo) >> 1u64);
+            if ts[mid] < target {
+                lo = mid + 1u64;
+            } else {
+                hi = mid;
+            }
+        }
+        let v: u64 = if lo < n { ts[lo] } else { 0u64 };
+        acc = (acc * 131u64) + lo + v;
+        qi = qi + 1u64;
+    }
+    acc
+}
+
+@overflow(wrap)
+fn put_varint(mut buf: Vec<u8>, pos0: u64, v0: u64) -> u64 {
+    let p: u64 = pos0;
+    let v: u64 = v0;
+    let step: u64 = 0u64;
+    while step < 10u64 {
+        if v < 0x80u64 {
+            if p < buf.len() {
+                buf[p] = v.to_u8();
+                p = p + 1u64;
+            }
+            return p;
+        }
+        if p < buf.len() {
+            buf[p] = ((v & 0x7Fu64) | 0x80u64).to_u8();
+            p = p + 1u64;
+        }
+        v = v >> 7u64;
+        step = step + 1u64;
+    }
+    p
+}
+
+@overflow(wrap)
+fn bench_proto_wire(mut wire: Vec<u8>, count: u64) -> u64 {
+    let p: u64 = 0u64;
+    let seed: u64 = 0x517CC1B727220A95u64;
+    let i: u64 = 0u64;
+    while i < count {
+        let id: u64 = splitmix64(mut seed) & 0x0FFFFFFFu64;
+        let raw_d: u64 = splitmix64(mut seed) & 0xFFFFFFFFu64;
+        let delta: i64 = raw_d.to_i64() - 0x7FFFFFFFi64;
+        let ts: u64 = splitmix64(mut seed);
+        let sign_mask: u64 = if delta < 0i64 { 0xFFFFFFFFFFFFFFFFu64 } else { 0u64 };
+        let zz: u64 = (delta.to_u64() << 1u64) ^ sign_mask;
+        if p < wire.len() {
+            wire[p] = 0x08u8;
+            p = p + 1u64;
+        }
+        p = put_varint(mut wire, p, id);
+        if p < wire.len() {
+            wire[p] = 0x10u8;
+            p = p + 1u64;
+        }
+        p = put_varint(mut wire, p, zz);
+        if p + 9u64 <= wire.len() {
+            wire[p] = 0x19u8;
+            p = p + 1u64;
+            let k: u64 = 0u64;
+            while k < 8u64 {
+                wire[p + k] = ((ts >> (k * 8u64)) & 0xFFu64).to_u8();
+                k = k + 1u64;
+            }
+            p = p + 8u64;
+        }
+        i = i + 1u64;
+    }
+    let r: u64 = 0u64;
+    let acc: u64 = p;
+    while r < p {
+        let tag: u8 = wire[r];
+        r = r + 1u64;
+        if tag == 0x08u8 || tag == 0x10u8 {
+            let v: u64 = 0u64;
+            let sh: u64 = 0u64;
+            let s: u64 = 0u64;
+            while s < 10u64 && r < p {
+                let b: u8 = wire[r];
+                r = r + 1u64;
+                v = v | ((b & 0x7Fu8).to_u64() << sh);
+                if (b & 0x80u8) == 0u8 {
+                    s = 10u64;
+                } else {
+                    sh = sh + 7u64;
+                    s = s + 1u64;
+                }
+            }
+            if tag == 0x08u8 {
+                acc = (acc * 131u64) + v;
+            } else {
+                let d: u64 = (v >> 1u64) ^ (0u64 - (v & 1u64));
+                acc = acc ^ d;
+            }
+        } else if tag == 0x19u8 && r + 8u64 <= p {
+            let v64: u64 = 0u64;
+            let k: u64 = 0u64;
+            while k < 8u64 {
+                v64 = v64 | (wire[r + k].to_u64() << (k * 8u64));
+                k = k + 1u64;
+            }
+            r = r + 8u64;
+            acc = acc + v64;
+        } else {
+            return acc;
+        }
+    }
+    acc
+}
+
+@overflow(wrap)
+fn radix_pass(src: [u64], mut dst: Vec<u64>, shift: u64, mut counts: Vec<u32>) {
+    let b: u64 = 0u64;
+    while b < 256u64 {
+        counts[b] = 0u32;
+        b = b + 1u64;
+    }
+    let n: u64 = src.len();
+    let i: u64 = 0u64;
+    while i < n {
+        let bucket: u64 = (src[i] >> shift) & 0xFFu64;
+        counts[bucket] = counts[bucket] + 1u32;
+        i = i + 1u64;
+    }
+    let sum: u32 = 0u32;
+    b = 0u64;
+    while b < 256u64 {
+        let c: u32 = counts[b];
+        counts[b] = sum;
+        sum = sum + c;
+        b = b + 1u64;
+    }
+    i = 0u64;
+    while i < n {
+        let v: u64 = src[i];
+        let bucket: u64 = (v >> shift) & 0xFFu64;
+        let idx: u64 = counts[bucket].to_u64();
+        counts[bucket] = (idx + 1u64).to_u32();
+        dst[idx] = v;
+        i = i + 1u64;
+    }
+}
+
+@overflow(wrap)
+fn bench_radix_sort(mut a: Vec<u64>, mut b: Vec<u64>) -> u64 {
+    let counts = Vec.with_capacity<u32>(256u64);
+    let c0: u64 = 0u64;
+    while c0 < 256u64 {
+        counts.push(0u32);
+        c0 = c0 + 1u64;
+    }
+    let pass: u64 = 0u64;
+    while pass < 4u64 {
+        let sh0: u64 = pass * 16u64;
+        radix_pass(a, mut b, sh0, mut counts);
+        radix_pass(b, mut a, sh0 + 8u64, mut counts);
+        pass = pass + 1u64;
+    }
+    let acc: u64 = 0u64;
+    let ok: u64 = 1u64;
+    let i: u64 = 0u64;
+    let n: u64 = a.len();
+    while i < n {
+        if i > 0u64 && a[i - 1u64] > a[i] {
+            ok = 0u64;
+        }
+        acc = (acc * 31u64) ^ a[i];
+        i = i + 1u64;
+    }
+    acc ^ ok
+}
+
+@overflow(wrap)
+fn bench_matmul(a: [f64], b: [f64], mut c: Vec<f64>, n: u64, reps: u64) -> u64 {
+    let acc: u64 = 0u64;
+    let cells: u64 = n * n;
+    let rep: u64 = 0u64;
+    while rep < reps {
+        let idx: u64 = 0u64;
+        while idx < cells {
+            c[idx] = 0.0f64;
+            idx = idx + 1u64;
+        }
+        let i: u64 = 0u64;
+        while i < n {
+            let row: u64 = i * n;
+            let k: u64 = 0u64;
+            while k < n {
+                let aik: f64 = a[row + k];
+                let boff: u64 = k * n;
+                let j: u64 = 0u64;
+                while j < n {
+                    c[row + j] = c[row + j] + aik * b[boff + j];
+                    j = j + 1u64;
+                }
+                k = k + 1u64;
+            }
+            i = i + 1u64;
+        }
+        let sum: u64 = 0u64;
+        idx = 0u64;
+        while idx < cells {
+            sum = sum + c[idx].to_u64();
+            idx = idx + 1u64;
+        }
+        acc = (acc * 131u64) + sum + rep;
+        rep = rep + 1u64;
+    }
+    acc
+}
+
+@overflow(wrap)
+fn qr(mut s: Vec<u32>, a: u64, b: u64, c: u64, d: u64) {
+    s[a] = s[a] + s[b];
+    s[d] = rotl32(s[d] ^ s[a], 16u32);
+    s[c] = s[c] + s[d];
+    s[b] = rotl32(s[b] ^ s[c], 12u32);
+    s[a] = s[a] + s[b];
+    s[d] = rotl32(s[d] ^ s[a], 8u32);
+    s[c] = s[c] + s[d];
+    s[b] = rotl32(s[b] ^ s[c], 7u32);
+}
+
+@overflow(wrap)
+fn bench_chacha20(mut buf: Vec<u8>) -> u64 {
+    let init_st = Vec.with_capacity<u32>(16u64);
+    init_st.push(0x61707865u32);
+    init_st.push(0x3320646Eu32);
+    init_st.push(0x79622D32u32);
+    init_st.push(0x6B206574u32);
+    let i: u32 = 0u32;
+    while i < 8u32 {
+        let kv: u32 = 0x03020100u32 + i * 0x04040404u32;
+        init_st.push(move kv);
+        i = i + 1u32;
+    }
+    init_st.push(1u32);
+    init_st.push(0x09000000u32);
+    init_st.push(0x4A000000u32);
+    init_st.push(0u32);
+
+    let st = Vec.with_capacity<u32>(16u64);
+    let si: u64 = 0u64;
+    while si < 16u64 {
+        st.push(0u32);
+        si = si + 1u64;
+    }
+    let blocks: u64 = buf.len() / 64u64;
+    let blk: u64 = 0u64;
+    while blk < blocks {
+        let wi: u64 = 0u64;
+        while wi < 16u64 {
+            st[wi] = init_st[wi];
+            wi = wi + 1u64;
+        }
+        st[12u64] = (blk + 1u64).to_u32();
+        let r: u64 = 0u64;
+        while r < 10u64 {
+            qr(mut st, 0u64, 4u64, 8u64, 12u64);
+            qr(mut st, 1u64, 5u64, 9u64, 13u64);
+            qr(mut st, 2u64, 6u64, 10u64, 14u64);
+            qr(mut st, 3u64, 7u64, 11u64, 15u64);
+            qr(mut st, 0u64, 5u64, 10u64, 15u64);
+            qr(mut st, 1u64, 6u64, 11u64, 12u64);
+            qr(mut st, 2u64, 7u64, 8u64, 13u64);
+            qr(mut st, 3u64, 4u64, 9u64, 14u64);
+            r = r + 1u64;
+        }
+        let base: u64 = blk * 64u64;
+        let w: u64 = 0u64;
+        while w < 16u64 {
+            let add_v: u32 = if w == 12u64 { (blk + 1u64).to_u32() } else { init_st[w] };
+            let ks: u32 = st[w] + add_v;
+            let off: u64 = base + w * 4u64;
+            let v: u32 = buf[off].to_u32()
+                | (buf[off + 1u64].to_u32() << 8u32)
+                | (buf[off + 2u64].to_u32() << 16u32)
+                | (buf[off + 3u64].to_u32() << 24u32);
+            let x: u32 = v ^ ks;
+            buf[off] = (x & 0xFFu32).to_u8();
+            buf[off + 1u64] = ((x >> 8u32) & 0xFFu32).to_u8();
+            buf[off + 2u64] = ((x >> 16u32) & 0xFFu32).to_u8();
+            buf[off + 3u64] = ((x >> 24u32) & 0xFFu32).to_u8();
+            w = w + 1u64;
+        }
+        blk = blk + 1u64;
+    }
+    let h: u64 = 0xCBF29CE484222325u64;
+    let p: u64 = 0u64;
+    while p < buf.len() {
+        h = (h ^ buf[p].to_u64()) * 0x00000100000001B3u64;
+        p = p + 64u64;
+    }
+    h
+}
+
+fn fill_logs() -> Vec<u8> {
+    let ok: str = "2026-04-12T10:15:30Z GET /api/v1/orders/98412 200 1421\n";
+    let err: str = "2026-04-12T10:15:31Z POST /api/v1/checkout 503 88420\n";
+    let b = std.bytes.Bytes.with_capacity(LOG_BYTES);
+    let pos: u64 = 0u64;
+    let row: u64 = 0u64;
+    while pos < LOG_BYTES {
+        let is_err: bool = (row & 7u64) == 5u64;
+        let ln: u64 = if is_err { err.len() } else { ok.len() };
+        let k: u64 = 0u64;
+        while k < ln && pos < LOG_BYTES {
+            let ch: u8 = if is_err { err.byte(k) } else { ok.byte(k) };
+            b.push_byte(ch);
+            pos = pos + 1u64;
+            k = k + 1u64;
+        }
+        row = row + 1u64;
+    }
+    std.bytes.Bytes.into_vec(move b)
+}
+
+fn fill_json() -> Vec<u8> {
+    let rec: str = "{\"id\":48219,\"service\":\"edge-gw\",\"msg\":\"ok \\\"quoted\\\" path\",\"lat_us\":312,\"tags\":[\"prod\",\"eu\"]},";
+    let b = std.bytes.Bytes.with_capacity(JSON_BYTES);
+    let rl: u64 = rec.len();
+    let pos: u64 = 0u64;
+    while pos < JSON_BYTES {
+        let k: u64 = 0u64;
+        while k < rl && pos < JSON_BYTES {
+            b.push_byte(rec.byte(k));
+            pos = pos + 1u64;
+            k = k + 1u64;
+        }
+    }
+    std.bytes.Bytes.into_vec(move b)
+}
+
+fn emit_row(mut out: std.bytes.Bytes, name: str, ns: u64, chk: u64) {
+    out.push_str("WORKLOAD=");
+    out.push_str(name);
+    out.push_str(" NS=");
+    out.push_u64(ns);
+    out.push_str(" CHK=");
+    out.push_u64(chk);
+    out.push_byte(10u8);
+}
+
+@overflow(wrap)
+pub fn main() {
+    provide { std.sys.Host } {
+        let log_buf = fill_logs();
+        let json_buf = fill_json();
+
+        let ts = Vec.with_capacity<u64>(TS_COUNT);
+        let seed: u64 = 0x243F6A8885A308D3u64;
+        let cur: u64 = 1700000000u64;
+        let i: u64 = 0u64;
+        while i < TS_COUNT {
+            cur = cur + (splitmix64(mut seed) & 255u64) + 1u64;
+            let cv: u64 = cur;
+            ts.push(move cv);
+            i = i + 1u64;
+        }
+        let span_ts: u64 = cur - 1700000000u64 + 64u64;
+        let queries = Vec.with_capacity<u64>(QUERY_COUNT);
+        i = 0u64;
+        while i < QUERY_COUNT {
+            let qv: u64 = 1700000000u64 + (splitmix64(mut seed) % span_ts);
+            queries.push(move qv);
+            i = i + 1u64;
+        }
+        let wire = Vec.with_capacity<u8>(16777216u64);
+        i = 0u64;
+        while i < 16777216u64 {
+            wire.push(0u8);
+            i = i + 1u64;
+        }
+        let sort_a = Vec.with_capacity<u64>(SORT_COUNT);
+        let sort_b = Vec.with_capacity<u64>(SORT_COUNT);
+        i = 0u64;
+        while i < SORT_COUNT {
+            let sv: u64 = splitmix64(mut seed);
+            sort_a.push(move sv);
+            sort_b.push(0u64);
+            i = i + 1u64;
+        }
+        let mat_a = Vec.with_capacity<f64>(MAT_N * MAT_N);
+        let mat_b = Vec.with_capacity<f64>(MAT_N * MAT_N);
+        let mat_c = Vec.with_capacity<f64>(MAT_N * MAT_N);
+        i = 0u64;
+        while i < MAT_N {
+            let j: u64 = 0u64;
+            while j < MAT_N {
+                let av: f64 = ((i * 7u64 + j * 13u64) & 7u64).to_f64();
+                let bv: f64 = ((i * 11u64 + j * 5u64 + 3u64) & 7u64).to_f64();
+                mat_a.push(move av);
+                mat_b.push(move bv);
+                mat_c.push(0.0f64);
+                j = j + 1u64;
+            }
+            i = i + 1u64;
+        }
+        let cc_buf = Vec.with_capacity<u8>(CHACHA_BYTES);
+        i = 0u64;
+        while i < CHACHA_BYTES {
+            let cv: u8 = ((i * 37u64 + 11u64) & 0xFFu64).to_u8();
+            cc_buf.push(move cv);
+            i = i + 1u64;
+        }
+
+        let out = std.bytes.Bytes.new();
+        let total: u64 = 0u64;
+
+        let t = std.time.Timer.start();
+        let chk: u64 = scan_logs(log_buf, 0u64);
+        let dt: u64 = t.elapsed_ns();
+        total = total + dt;
+        emit_row(mut out, "LOG", dt, chk);
+
+        t = std.time.Timer.start();
+        chk = scan_json(json_buf, 0u64);
+        dt = t.elapsed_ns();
+        total = total + dt;
+        emit_row(mut out, "JSON", dt, chk);
+
+        t = std.time.Timer.start();
+        chk = fnv1a64(log_buf, 0u64);
+        dt = t.elapsed_ns();
+        total = total + dt;
+        emit_row(mut out, "HASH", dt, chk);
+
+        t = std.time.Timer.start();
+        chk = query_timestamps(ts, queries, 0u64);
+        dt = t.elapsed_ns();
+        total = total + dt;
+        emit_row(mut out, "BSEARCH", dt, chk);
+
+        t = std.time.Timer.start();
+        chk = bench_proto_wire(mut wire, PROTO_COUNT);
+        dt = t.elapsed_ns();
+        total = total + dt;
+        emit_row(mut out, "PROTO", dt, chk);
+
+        t = std.time.Timer.start();
+        chk = bench_radix_sort(mut sort_a, mut sort_b);
+        dt = t.elapsed_ns();
+        total = total + dt;
+        emit_row(mut out, "SORT", dt, chk);
+
+        t = std.time.Timer.start();
+        chk = bench_matmul(mat_a, mat_b, mut mat_c, MAT_N, MAT_REPS);
+        dt = t.elapsed_ns();
+        total = total + dt;
+        emit_row(mut out, "MATMUL", dt, chk);
+
+        t = std.time.Timer.start();
+        chk = bench_chacha20(mut cc_buf);
+        dt = t.elapsed_ns();
+        total = total + dt;
+        emit_row(mut out, "CHACHA", dt, chk);
+
+        out.push_str("TOTAL_NS=");
+        out.push_u64(total);
+        out.push_byte(10u8);
+        let _ = try { std.sys.Stdio.write_out(out.view_of())? } catch { std.sys.IoError { .. } => () };
+    }
+}

@@ -1,0 +1,184 @@
+name: Comprehensive Benchmarks (Linux x86-64 — Blood & Rattle)
+
+# Comprehensive 8-scenario cross-language & al-evolution benchmark workflow on Linux x86-64:
+#   - Compares `al` against C, C++20, Rust, Zig, Go, Blood (anomalyco/blood), and Rattle (anthropics/rattle)
+#   - Compares `al HEAD` against latest released `al v0.52.0` (093973af) across 8 systems scenarios,
+#     8 verified stdlib kernels, 5 compiler/toolchain scenarios, and post-v0.52.0 capabilities
+#   - Rattle (`anthropics/rattle`) targets x86-64 Linux with AVX2 and has no prebuilt releases
+#     (4-6h AnTT + Bazel source bootstrap). Enable `build_rattle=true` via workflow_dispatch (ideally on
+#     a larger x86-64 runner) to bootstrap & cache `build/rattle` + `library/*/*.rti` for all future runs!
+on:
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: "Interleaved al-bench matrix rounds"
+        required: false
+        default: "7"
+      baseline_rev:
+        description: "Baseline git ref/SHA for al evolution comparison"
+        required: false
+        default: "093973af"
+      build_rattle:
+        description: "Bootstrap anthropics/rattle from source on cache miss (requires x86-64 AVX2, 32 GiB RAM, 4-6h first time)"
+        type: boolean
+        required: false
+        default: false
+      runner:
+        description: "GitHub x86-64 Linux runner label (e.g. ubuntu-24.04 or larger runner for Rattle bootstrap)"
+        required: false
+        default: "ubuntu-24.04"
+  push:
+    branches: [main]
+    paths:
+      - "Benchmarks/comprehensive/**"
+      - ".github/workflows/benchmarks-x86_64.yml"
+  schedule:
+    - cron: "30 4 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmarks-x86_64-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+
+env:
+  BLOOD_VERSION: "0.0.23"
+
+jobs:
+  comprehensive-linux-x86_64:
+    name: Comprehensive Benchmarks (Linux x86-64 — al, C, C++20, Rust, Zig, Go, Blood, Rattle)
+    runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
+    timeout-minutes: ${{ inputs.build_rattle && 360 || 45 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install Clang, LLVM 18, Rust, Go & Zig toolchains
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang llvm-18 llvm-18-dev libllvm18 lld-18 golang-go curl tar xz-utils
+          command -v rustc >/dev/null || sudo apt-get install -y -qq rustc
+          if ! command -v zig >/dev/null; then
+            sudo snap install zig --classic --beta || true
+          fi
+          clang --version | head -n 1
+          clang++ --version | head -n 1
+          rustc --version
+          go version
+          zig version || true
+
+      - name: Install Blood v${{ env.BLOOD_VERSION }} (Linux x86-64, SHA-256 verified)
+        run: |
+          mkdir -p "$HOME/.local/opt/blood" "$HOME/.local/bin"
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          BASE_URL="https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}"
+          ARCHIVE="blood-${BLOOD_VERSION}-linux-x86_64.tar.gz"
+          curl -fsSL "$BASE_URL/SHA256SUMS.txt" -o "$TMP/SHA256SUMS.txt"
+          curl -fsSL "$BASE_URL/$ARCHIVE" -o "$TMP/$ARCHIVE"
+          (cd "$TMP" && grep "$ARCHIVE" SHA256SUMS.txt | sha256sum -c -)
+          tar -xzf "$TMP/$ARCHIVE" -C "$HOME/.local/opt/blood"
+          BLOOD_EXE="$(find "$HOME/.local/opt/blood" -name blood -type f -executable | head -n 1)"
+          ln -sf "$BLOOD_EXE" "$HOME/.local/bin/blood"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "BLOOD_BIN=$BLOOD_EXE" >> "$GITHUB_ENV"
+          "$BLOOD_EXE" --version
+
+      - name: Resolve anthropics/rattle HEAD commit for cache key
+        id: rattle_meta
+        run: |
+          RATTLE_SHA="$(git ls-remote https://github.com/anthropics/rattle.git HEAD | awk '{print $1}')"
+          echo "sha=${RATTLE_SHA:-main}" >> "$GITHUB_OUTPUT"
+          echo "Rattle upstream HEAD: ${RATTLE_SHA:-main}"
+
+      - name: Restore cached Rattle x86-64 Linux toolchain & stdlib .rti crates
+        id: rattle_cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/opt/rattle-prebuilt
+          key: rattle-x86_64-linux-${{ steps.rattle_meta.outputs.sha }}
+          restore-keys: |
+            rattle-x86_64-linux-
+
+      - name: Bootstrap anthropics/rattle from source (only when build_rattle=true and cache missed)
+        if: ${{ inputs.build_rattle == true && steps.rattle_cache.outputs.cache-hit != 'true' }}
+        run: |
+          set -euo pipefail
+          grep -qw avx2 /proc/cpuinfo || { echo "Runner lacks AVX2 required by Rattle"; exit 1; }
+          if ! command -v bazel >/dev/null; then
+            curl -fsSL "https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-amd64" -o "$HOME/.local/bin/bazel"
+            chmod +x "$HOME/.local/bin/bazel"
+            export PATH="$HOME/.local/bin:$PATH"
+          fi
+          rustup target add x86_64-unknown-linux-musl
+          RATTLE_SRC="$RUNNER_TEMP/rattle-src"
+          git clone --depth 1 https://github.com/anthropics/rattle.git "$RATTLE_SRC"
+          (cd "$RATTLE_SRC/rattle" && ./bootstrap.sh)
+          (cd "$RATTLE_SRC/rattle" && bazel build --output_groups=code //library/{core,os,access,heap,global,alloc,std})
+          DEST="$HOME/.local/opt/rattle-prebuilt"
+          mkdir -p "$DEST/bin" "$DEST/lib"
+          cp "$RATTLE_SRC/rattle/build/rattle" "$DEST/bin/rattle"
+          chmod +x "$DEST/bin/rattle"
+          for c in core os access heap global alloc std; do
+            mkdir -p "$DEST/lib/$c"
+            cp "$RATTLE_SRC/rattle/bazel-bin/library/$c/$c.rti" "$DEST/lib/$c/$c.rti"
+          done
+
+      - name: Export Rattle paths when available in cache
+        run: |
+          DEST="$HOME/.local/opt/rattle-prebuilt"
+          if [ -x "$DEST/bin/rattle" ] && [ -f "$DEST/lib/std/std.rti" ]; then
+            echo "RATTLE_BIN=$DEST/bin/rattle" >> "$GITHUB_ENV"
+            echo "RATTLE_LIB_DIR=$DEST/lib" >> "$GITHUB_ENV"
+            echo "Rattle ready: $DEST/bin/rattle"
+          else
+            echo "Rattle cache not yet populated (trigger workflow_dispatch with build_rattle=true on an AVX2 32 GiB runner to populate cache)."
+          fi
+
+      - name: Bootstrap al compiler & build al-bench 0.4.0 (Linux x86-64)
+        run: |
+          CC=clang bash seed/bootstrap.sh build/al
+          ./build/al build --auto -O3 -o build/al-bench std/bench/cli.al
+          ./build/al --version
+          ./build/al-bench --version
+
+      - name: Lint & formally verify comprehensive al benchmark suites
+        run: |
+          ./build/al lint Benchmarks/comprehensive/suite.al Benchmarks/comprehensive/stdlib_evo.al Benchmarks/comprehensive/new_features_bench.al
+          ./build/al verify --auto Benchmarks/comprehensive/suite.al
+          ./build/al verify --auto Benchmarks/comprehensive/stdlib_evo.al
+          ./build/al verify --auto Benchmarks/comprehensive/new_features_bench.al
+
+      - name: Run Comprehensive 8-Scenario Cross-Language & al-Evolution Benchmarks (al-bench 0.4.0)
+        run: |
+          python3 Benchmarks/comprehensive/run_comprehensive.py \
+            --al-bin build/al \
+            --al-bench build/al-bench \
+            --baseline-rev "${{ inputs.baseline_rev || '093973af' }}" \
+            --rounds "${{ inputs.rounds || '7' }}" \
+            --warmup 2 \
+            --out-md bench-comprehensive-x86_64.md \
+            --out-json bench-comprehensive-x86_64.json
+          cat bench-comprehensive-x86_64.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run 4-Kernel Cross-Language Suite (with Blood & Rattle when available)
+        run: |
+          python3 Benchmarks/cross_lang/run_cross_lang.py \
+            --al-bin build/al \
+            --al-bench build/al-bench \
+            --al-bench-rounds 3 \
+            --markdown-out bench-cross-lang-x86_64.md \
+            --json-out bench-cross-lang-x86_64.json
+          cat bench-cross-lang-x86_64.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Linux x86-64 Comprehensive Benchmark Artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmarks-comprehensive-linux-x86_64
+          path: |
+            bench-comprehensive-x86_64.md
+            bench-comprehensive-x86_64.json
+            bench-cross-lang-x86_64.md
+            bench-cross-lang-x86_64.json
