@@ -131,12 +131,7 @@ pub struct DriverLsp {
         if !DriverLspUtil.findJsonStringVal(buf, len: len, "\"text\"", klen: 6, &tSpan) {
             return
         }
-        let uCnt: usize = uSpan[1] -% uSpan[0]
-        let uLim: usize = uCnt <= uriBuf.count ? uCnt : uriBuf.count
-        for k in 0..uLim {
-            uriBuf[k] = buf[uSpan[0] +% k]
-        }
-        uriLen[0] = uLim
+        uriLen[0] = DriverLspUtil.unescapeJsonText(buf, lo: uSpan[0], hi: uSpan[1], &uriBuf)
         let uLen: usize = DriverLspUtil.unescapeJsonText(buf, lo: tSpan[0], hi: tSpan[1], &docBuf)
         docLen[0] = uLen
         let src: Span<u8> = docBuf[0..uLen]
@@ -151,7 +146,7 @@ pub struct DriverLsp {
         var pos = Span<usize>(stack: 1)
         pos[0] = 0
         DriverLspUtil.putBytes("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"", &out, &pos)
-        DriverLspUtil.putRangeJson(buf, lo: uSpan[0], hi: uSpan[1], &out, &pos)
+        DriverLspUtil.putRangeJson(uriBuf, lo: 0, hi: uriLen[0], &out, &pos)
         DriverLspUtil.putBytes("\",\"diagnostics\":[", &out, &pos)
         var emitted: usize = 0
         if parseErr {
@@ -212,17 +207,18 @@ pub struct DriverLsp {
     private static fun emitHoverMatch(
         id: u32, _ doc: Span<u8>, lo: usize, eol: usize, prevDocLo: usize, prevDocHi: usize
     ) {
-        var out = Span<u8>(stack: 2048)
+        var out = Span<u8>(heap: 16_384)
         var pos = Span<usize>(stack: 1)
-        pos[0] = 0
+        let sigHi: usize = (eol > lo && eol -% lo > 2048) ? (lo +% 2048) : eol
+        let docHi: usize = (prevDocHi > prevDocLo && prevDocHi -% prevDocLo > 2048) ? (prevDocLo +% 2048) : prevDocHi
         DriverLspUtil.putBytes("{\"jsonrpc\":\"2.0\",\"id\":", &out, &pos)
         DriverLspUtil.putU32(id, &out, &pos)
         DriverLspUtil.putBytes(",\"result\":{\"contents\":{\"kind\":\"markdown\",\"value\":\"```al\\n", &out, &pos)
-        DriverLspUtil.putRangeJson(doc, lo: lo, hi: eol, &out, &pos)
+        DriverLspUtil.putRangeJson(doc, lo: lo, hi: sigHi, &out, &pos)
         DriverLspUtil.putBytes("\\n```", &out, &pos)
-        if prevDocHi > prevDocLo {
+        if docHi > prevDocLo {
             DriverLspUtil.putBytes("\\n\\n", &out, &pos)
-            DriverLspUtil.putRangeJson(doc, lo: prevDocLo, hi: prevDocHi, &out, &pos)
+            DriverLspUtil.putRangeJson(doc, lo: prevDocLo, hi: docHi, &out, &pos)
         }
         DriverLspUtil.putBytes("\"}}}", &out, &pos)
         DriverLspUtil.sendJson(out, len: pos[0])

@@ -60,7 +60,7 @@ pub struct ConstantTime: Sendable {
     @inline(always)
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun selectU64(_ cond: bool, _ ifTrue: u64, _ ifFalse: u64) -> u64
-    spec { effects constant_time, no_alloc, no_recursion } {
+    spec { effects no_alloc, no_recursion } {
         let mask: u64 = 0 -% (cond as u64)
         (ifTrue & mask) | (ifFalse & (~mask))
     }

@@ -53,9 +53,7 @@ pub struct DriverCliTools {
             dLen = 1
         } else {
             for _step in 0..10 {
-                if n == 0 {
-                    break
-                }
+                if n == 0 { break }
                 digits[dLen] = (48 +% (n % 10)) as u8
                 dLen +%= 1
                 n = n / 10
@@ -71,12 +69,16 @@ pub struct DriverCliTools {
 
     private static fun pushJsonEscapedCString(_ pool: Span<u8>, off: usize, out: inout Span<u8>, pos: inout Span<usize>) {
         var i: usize = off
+        let hex: Span<u8> = b"0123456789abcdef"
         for i < pool.count && pool[i] != 0 limit 4096 {
             let b: u8 = pool[i]
-            if b == '"' {
-                DriverCliTools.pushSlice("\\\"", &out, &pos)
-            } else if b == '\\' {
-                DriverCliTools.pushSlice("\\\\", &out, &pos)
+            if b == '"' { DriverCliTools.pushSlice("\\\"", &out, &pos) }
+            else if b == '\\' { DriverCliTools.pushSlice("\\\\", &out, &pos) }
+            else if b < 32 && pos[0] +% 6 < out.count {
+                DriverCliTools.pushSlice("\\u00", &out, &pos)
+                out[pos[0]] = hex[(b >> 4) as usize]
+                out[pos[0] +% 1] = hex[(b & 15) as usize]
+                pos[0] +%= 2
             } else if b >= 32 && pos[0] +% 1 < out.count {
                 out[pos[0]] = b
                 pos[0] +%= 1
@@ -479,17 +481,12 @@ pub struct DriverCliTools {
     /// Returns `1` iff the module graph imports macOS ObjC/AppKit/Metal/Window platform modules (`std/platform/{objc,gpu}` or `std/ui/window`).
     pub static fun detectMacUILinkFlags(fileCount: usize, _ order: Span<u32>, _ pathPool: Span<u8>, _ pathOffs: Span<u32>) -> u32 {
         for idx in 0..fileCount {
-            let fi = order[idx] as usize
-            let pOff = pathOffs[fi] as usize
+            let pOff = pathOffs[order[idx] as usize] as usize
             var pLen: usize = 0
-            for pOff +% pLen < pathPool.count && pathPool[pOff +% pLen] != 0 limit 512 {
-                pLen +%= 1
-            }
+            for pOff +% pLen < pathPool.count && pathPool[pOff +% pLen] != 0 limit 512 { pLen +%= 1 }
             if DriverCliTools.hasSubstr4(pathPool, off: pOff, len: pLen, 47, 111, 98, 106)
                 || DriverCliTools.hasSubstr4(pathPool, off: pOff, len: pLen, 47, 103, 112, 117)
-                || DriverCliTools.hasSubstr4(pathPool, off: pOff, len: pLen, 47, 119, 105, 110) {
-                return 1
-            }
+                || DriverCliTools.hasSubstr4(pathPool, off: pOff, len: pLen, 47, 119, 105, 110) { return 1 }
         }
         0
     }

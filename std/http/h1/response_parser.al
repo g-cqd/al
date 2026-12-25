@@ -91,6 +91,11 @@ pub struct HTTP1ResponseParser: Sendable {
         clCount > 0 ? BodyFraming.contentLength : BodyFraming.untilEOF
     }
 
+    private static fun teForbiddenForResponse(version: u8, code: u16) -> bool
+    spec { effects no_alloc, no_recursion } {
+        version == HTTPVersion.http10 || (code >= 100 && code < 200) || code == 204
+    }
+
     private static fun finalizeResponse(version: u8, code: u16, metadata: Span<u64>) -> HTTP1ResponseHead
     spec {
         effects no_alloc, no_recursion
@@ -99,7 +104,7 @@ pub struct HTTP1ResponseParser: Sendable {
         if metadata[2] > 0 && metadata[3] > 0 {
             return HTTP1ResponseParser.errorResponse(HTTPError.smugglingContentLengthTransferEncoding)
         }
-        if version == HTTPVersion.http10 && metadata[3] > 0 {
+        if metadata[3] > 0 && HTTP1ResponseParser.teForbiddenForResponse(version: version, code: code) {
             return HTTP1ResponseParser.errorResponse(HTTPError.unsupportedTransferEncoding)
         }
         let bodyless: bool = (code >= 100 && code < 200) || code == 204 || code == 304
@@ -170,5 +175,9 @@ suite "HTTP1ResponseParser Framing & Smuggling Rejection" {
         let smug: Span<u8> = "HTTP/1.1 200 OK\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n"
         let bad: HTTP1ResponseHead = HTTP1ResponseParser.parseResponse(smug, length: smug.count, limits: lim, &hdrs)
         expect(bad.status == HTTPError.smugglingContentLengthTransferEncoding)
+
+        let bad204: Span<u8> = "HTTP/1.1 204 No Content\r\nTransfer-Encoding: chunked\r\n\r\n"
+        let r204: HTTP1ResponseHead = HTTP1ResponseParser.parseResponse(bad204, length: bad204.count, limits: lim, &hdrs)
+        expect(r204.status == HTTPError.unsupportedTransferEncoding)
     }
 }

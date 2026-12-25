@@ -24,9 +24,7 @@ pub struct JSONNumber: Sendable {
         }
         var mag: i64 = 0
         for p < limit && buf[p] >= '0' && buf[p] <= '9' invariant p >= start && p <= limit && mag >= 0 && mag <= 1_000_000 limit limit - p + 1 {
-            if mag < 100_000 {
-                mag = mag * 10 + ((buf[p] - '0') as i64)
-            }
+            mag = mag < 100_000 ? (mag * 10 + ((buf[p] - '0') as i64)) : 1_000_000
             p += 1
         }
         neg ? (0 - mag) : mag
@@ -151,7 +149,11 @@ pub struct JSONNumber: Sendable {
         }
         var exp: i64 = state[1]
         if p < limit && (buf[p] == 'e' || buf[p] == 'E') {
-            exp = JSONNumber.addExponent(base: exp, parsed: JSONNumber.parseExpValue(buf, from: p + 1, end: limit))
+            let parsedExp: i64 = JSONNumber.parseExpValue(buf, from: p + 1, end: limit)
+            if parsedExp >= 1_000_000 || parsedExp <= -1_000_000 {
+                state[2] = 1
+            }
+            exp = JSONNumber.addExponent(base: exp, parsed: parsedExp)
         }
         JSONNumber.normalizeInto(&out, neg: neg, mantissa: state[0], exp: exp, trunc: state[2])
         true
@@ -301,4 +303,7 @@ test "JSONNumber exact decimal equality & ordering (1 == 1.0 == 1e0, -0 == 0, -2
     expect(JSONNumber.equals(z1, aStart: 0, aEnd: 6, z2, bStart: 0, bEnd: 1))
     expect(JSONNumber.compare(a, aStart: 0, aEnd: 4, z2, bStart: 0, bEnd: 1) == -1)
     expect(JSONNumber.compare(b, aStart: 0, aEnd: 4, c, bStart: 0, bEnd: 3) == -1)
+    let big1: Span<u8> = "1e1000000"
+    let big2: Span<u8> = "1e1000001"
+    expect(!JSONNumber.equals(big1, aStart: 0, aEnd: big1.count, big2, bStart: 0, bEnd: big2.count))
 }

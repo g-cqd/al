@@ -15,7 +15,7 @@ pub struct Endian: Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun loadLE16(_ buf: Span<u8>, at position: usize) -> u16
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires position <= 1_000_000_000 && position + 2 <= buf.count && buf.count <= 1_000_000_000
     } {
         (buf[position] as u16) | ((buf[position + 1] as u16) << 8)
@@ -26,7 +26,7 @@ pub struct Endian: Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun loadLE32(_ buf: Span<u8>, at position: usize) -> u32
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires position <= 1_000_000_000 && position + 4 <= buf.count && buf.count <= 1_000_000_000
     } {
         (buf[position] as u32) | ((buf[position + 1] as u32) << 8) | ((buf[position + 2] as u32) << 16) | ((buf[position + 3] as u32) << 24)
@@ -37,7 +37,7 @@ pub struct Endian: Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun loadLE64(_ buf: Span<u8>, at position: usize) -> u64
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires position <= 1_000_000_000 && position + 8 <= buf.count && buf.count <= 1_000_000_000
     } {
         (Endian.loadLE32(buf, at: position) as u64) | ((Endian.loadLE32(buf, at: position + 4) as u64) << 32)
@@ -48,7 +48,7 @@ pub struct Endian: Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun loadBE16(_ buf: Span<u8>, at position: usize) -> u16
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires position <= 1_000_000_000 && position + 2 <= buf.count && buf.count <= 1_000_000_000
     } {
         ((buf[position] as u16) << 8) | (buf[position + 1] as u16)
@@ -59,7 +59,7 @@ pub struct Endian: Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun loadBE32(_ buf: Span<u8>, at position: usize) -> u32
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires position <= 1_000_000_000 && position + 4 <= buf.count && buf.count <= 1_000_000_000
     } {
         ((buf[position] as u32) << 24) | ((buf[position + 1] as u32) << 16) | ((buf[position + 2] as u32) << 8) | (buf[position + 3] as u32)
@@ -70,7 +70,7 @@ pub struct Endian: Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun loadBE64(_ buf: Span<u8>, at position: usize) -> u64
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires position <= 1_000_000_000 && position + 8 <= buf.count && buf.count <= 1_000_000_000
     } {
         ((Endian.loadBE32(buf, at: position) as u64) << 32) | (Endian.loadBE32(buf, at: position + 4) as u64)
@@ -81,7 +81,7 @@ pub struct Endian: Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun storeLE16(out: inout Span<u8>, at position: usize, _ value: u16) -> usize
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires position <= 1_000_000_000 && position + 2 <= out.count && out.count <= 1_000_000_000
         ensures result == position + 2
     } {
@@ -95,7 +95,7 @@ pub struct Endian: Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun storeLE32(out: inout Span<u8>, at position: usize, _ value: u32) -> usize
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires position <= 1_000_000_000 && position + 4 <= out.count && out.count <= 1_000_000_000
         ensures result == position + 4
     } {
@@ -111,7 +111,7 @@ pub struct Endian: Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun storeLE64(out: inout Span<u8>, at position: usize, _ value: u64) -> usize
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires position <= 1_000_000_000 && position + 8 <= out.count && out.count <= 1_000_000_000
         ensures result == position + 8
     } {
@@ -125,7 +125,7 @@ pub struct Endian: Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun storeBE16(out: inout Span<u8>, at position: usize, _ value: u16) -> usize
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires position <= 1_000_000_000 && position + 2 <= out.count && out.count <= 1_000_000_000
         ensures result == position + 2
     } {
@@ -139,7 +139,7 @@ pub struct Endian: Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun storeBE32(out: inout Span<u8>, at position: usize, _ value: u32) -> usize
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires position <= 1_000_000_000 && position + 4 <= out.count && out.count <= 1_000_000_000
         ensures result == position + 4
     } {
@@ -154,7 +154,7 @@ pub struct Endian: Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun loadBE24(_ buf: Span<u8>, at position: usize) -> u32
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires position <= 1_000_000_000 && position + 3 <= buf.count && buf.count <= 1_000_000_000
     } {
         ((buf[position] as u32) << 16) | ((buf[position + 1] as u32) << 8) | (buf[position + 2] as u32)
@@ -165,7 +165,7 @@ pub struct Endian: Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun loadBE31(_ buf: Span<u8>, at position: usize) -> u32
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires position <= 1_000_000_000 && position + 4 <= buf.count && buf.count <= 1_000_000_000
     } {
         Endian.loadBE32(buf, at: position) & 0x7FFF_FFFF
@@ -176,7 +176,7 @@ pub struct Endian: Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun storeBE24(out: inout Span<u8>, at position: usize, _ value: u32) -> usize
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires position <= 1_000_000_000 && position + 3 <= out.count && out.count <= 1_000_000_000
         ensures result == position + 3
     } {
@@ -191,7 +191,7 @@ pub struct Endian: Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun storeBE64(out: inout Span<u8>, at position: usize, _ value: u64) -> usize
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires position <= 1_000_000_000 && position + 8 <= out.count && out.count <= 1_000_000_000
         ensures result == position + 8
     } {

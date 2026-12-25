@@ -101,6 +101,14 @@ pub struct PostRaCtInsn {
         (w & 0x3B20_0C00) == 0x3820_0800
     }
 
+    /// Returns `true` when `w` encodes a base+immediate load or store (`[Xn, #imm]`, `LDUR`/`STUR`, `LDP`/`STP`).
+    pub static fun isBaseOffsetMem(_ w: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        (w & 0x3B00_0000) == 0x3900_0000
+            || (w & 0x3B20_0000) == 0x3800_0000
+            || (w & 0x3A00_0000) == 0x2800_0000
+    }
+
     private static fun setGprBit(st: inout Span<u64>, rd: u32, tainted: bool, setFlags: bool)
     spec {
         effects no_alloc, no_recursion
@@ -123,6 +131,10 @@ pub struct PostRaCtInsn {
         let rd: u32 = w & 31
         let rn: u32 = (w >> 5) & 31
         if PostRaCtInsn.isDataProcImm(w) {
+            if (w & 0x1F00_0000) == 0x1000_0000 {
+                PostRaCtInsn.setGprBit(&st, rd: rd, tainted: false, setFlags: false)
+                return
+            }
             if (w & 0x1F80_0000) == 0x1280_0000 {
                 if (w & 0x6000_0000) != 0x6000_0000 {
                     PostRaCtInsn.setGprBit(&st, rd: rd, tainted: false, setFlags: false)
@@ -228,7 +240,10 @@ pub struct PostRaCtInsn {
         requires st.count >= 4 && stats.count >= 6
     } {
         let gpr = st[0] as u32
-        if PostRaCtInsn.isRegOffsetMem(w) && (PostRaCtInsn.isRegTainted(gpr, (w >> 16) & 31) || PostRaCtInsn.isRegTainted(gpr, (w >> 5) & 31)) {
+        let rn: u32 = (w >> 5) & 31
+        let regOffHit: bool = PostRaCtInsn.isRegOffsetMem(w) && (PostRaCtInsn.isRegTainted(gpr, (w >> 16) & 31) || PostRaCtInsn.isRegTainted(gpr, rn))
+        let baseOffHit: bool = PostRaCtInsn.isBaseOffsetMem(w) && PostRaCtInsn.isRegTainted(gpr, rn)
+        if regOffHit || baseOffHit {
             if collectStats {
                 stats[3] +%= 1
             }
@@ -292,9 +307,17 @@ pub struct PostRaCtInsn {
     }
 }
 
-test "PostRaCtInsn classifies ARM64 branches, divisions, register-offset loads, and stack spills accurately" {
+test "PostRaCtInsn classifies ARM64 branches, divisions, register-offset & tainted-base loads, and stack spills accurately" {
     expect(PostRaCtInsn.isCondBranchReg(0x3600_0042) && !PostRaCtInsn.isCondBranchReg(0xD503_30FF))
     expect(PostRaCtInsn.isCondBranchFlags(0x5400_0040) && PostRaCtInsn.isDivInsn(0x9AC1_0800))
     expect(PostRaCtInsn.isGprSpillToSp(0xF900_07E0) && PostRaCtInsn.isNeonSpillToSp(0xAD00_07E0))
     expect(PostRaCtInsn.isRegOffsetMem(0x3860_6862) && !PostRaCtInsn.isRegOffsetMem(0xCA01_0002))
+    expect(PostRaCtInsn.isBaseOffsetMem(0x3940_0108))
+    var st = Span<u64>(stack: 4)
+    var stats = Span<u32>(stack: 6)
+    st[0] = 1 << 8
+    expect((PostRaCtInsn.auditOne(0x3940_0108, &st, &stats, collectStats: true) & PostRaCtInsn.maskSecretMemIndex()) != 0)
+    // Stack load [sp, #0] (`rn == 31`) must NOT false-positive.
+    st[0] = 0xFFFF_FFFF
+    expect((PostRaCtInsn.auditOne(0xF940_03E0, &st, &stats, collectStats: false) & PostRaCtInsn.maskSecretMemIndex()) == 0)
 }
