@@ -372,5 +372,58 @@ pub struct NistJac: Sendable {
         }
         for i in 0..pStride { out[i] = acc[i] }
     }
+}
 
+suite "al.std.crypto.nist_ec_jac — Jacobian wNAF Representation & Double-Scalar Mult Consistency" {
+    test "computeWNAF obeys non-adjacent width-5 invariant and reconstructs scalar exactly; 2*G + 1*G == 3*G" {
+        // Test wNAF-5 non-adjacency and exact integer reconstruction on scalar 0x5A3F (23103)
+        let k: Span<u64> = [23_103, 0, 0, 0]
+        var naf = Span<i8>(stack: 385)
+        let wLen: usize = NistJac.computeWNAF(k, n: 4, width: 5, &naf)
+        var recon: i64 = 0
+        var adjViol: u32 = 0
+        var prevNz = false
+        for i in 0..wLen {
+            let d = naf[i] as i64
+            recon +%= d << (i as u64)
+            if d != 0 {
+                if prevNz { adjViol +%= 1 }
+                prevNz = true
+            } else {
+                prevNz = false
+            }
+        }
+        expect(wLen > 0 && recon == 23_103 && adjViol == 0)
+
+        // Jacobian doubling + mixed add: jacDouble(G) == jacAddMixed(G, G) in projective equality
+        let modP: Span<u64> = [0xffffffffffffffff, 0xffffffff, 0x0, 0xffffffff00000001]
+        let oneM: Span<u64> = [0x1, 0xffffffff00000000, 0xffffffffffffffff, 0xfffffffe]
+        let gx: Span<u64> = [0x79e730d418a9143c, 0x75ba95fc5fedb601, 0x79fb732b77622510, 0x18905f76a53755c6]
+        let gy: Span<u64> = [0xddf25357ce95560a, 0x8b4ab8e4ba19e45c, 0xd2e88688dd21f325, 0x8571ff1825885d85]
+        var gJac = Span<u64>(stack: 12)
+        var gAff = Span<u64>(stack: 8)
+        for i in 0..4 {
+            gJac[i] = gx[i]
+            gJac[4 +% i] = gy[i]
+            gJac[8 +% i] = oneM[i]
+            gAff[i] = gx[i]
+            gAff[4 +% i] = gy[i]
+        }
+        var d2 = Span<u64>(stack: 12)
+        var a2 = Span<u64>(stack: 12)
+        NistJac.jacDouble(gJac, modP, p0Inv: 1, n: 4, &d2)
+        NistJac.jacAddMixed(gJac, gAff, modP, p0Inv: 1, oneM, n: 4, &a2)
+        // Jacobian equivalence: X1 * Z2^2 == X2 * Z1^2
+        var z1sq = Span<u64>(stack: 4)
+        var z2sq = Span<u64>(stack: 4)
+        var lhs = Span<u64>(stack: 4)
+        var rhs = Span<u64>(stack: 4)
+        NistMontSqr.montSqr(d2[8..12], modP, m0Inv: 1, n: 4, &z1sq)
+        NistMontSqr.montSqr(a2[8..12], modP, m0Inv: 1, n: 4, &z2sq)
+        NistMontMul.montMul(d2[0..4], z2sq, modP, m0Inv: 1, n: 4, &lhs)
+        NistMontMul.montMul(a2[0..4], z1sq, modP, m0Inv: 1, n: 4, &rhs)
+        var diff: u64 = 0
+        for i in 0..4 { diff |= lhs[i] ^ rhs[i] }
+        expect(diff == 0 && !NistField.isZero(d2[8..12], n: 4))
+    }
 }

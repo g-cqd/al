@@ -48,3 +48,27 @@ pub struct Ed25519Table: Sendable {
         }
     }
 }
+
+suite "al.std.crypto.ed25519_table — RFC 8032 Comb & Odd-B Niels Table Invariants" {
+    test "neutral slot [0], basepoint cross-table identity, and 51-bit limb bounds across all 720 limbs" {
+        var lo = Span<u64>(stack: 240)
+        var hi = Span<u64>(stack: 240)
+        var odd = Span<u64>(stack: 240)
+        Ed25519Table.loadCombLo(&lo)
+        Ed25519Table.loadCombHi(&hi)
+        Ed25519Table.loadOddBNiels(&odd)
+        // Neutral Niels entry [0] has (y+x = 1, y-x = 1, 2d*xy = 0)
+        expect(lo[0] == 1 && lo[5] == 1 && lo[10] == 0 && hi[0] == 1 && hi[5] == 1 && hi[10] == 0)
+        // Entry [1] of loadCombLo is 1*B, which MUST match entry [0] of loadOddBNiels bit-for-bit!
+        var baseDiff: u64 = 0
+        for i in 0..15 { baseDiff |= lo[15 +% i] ^ odd[i] }
+        expect(baseDiff == 0 && odd[0] != 0)
+        // Every 51-bit radix-2^51 limb across all 3 tables must satisfy limb < 2^51
+        let maxLimb: u64 = 0x0007_FFFF_FFFF_FFFF
+        var over: u64 = 0
+        for i in 0..240 {
+            if lo[i] > maxLimb || hi[i] > maxLimb || odd[i] > maxLimb { over +%= 1 }
+        }
+        expect(over == 0)
+    }
+}

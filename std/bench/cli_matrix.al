@@ -381,3 +381,24 @@ pub struct AlBenchCliMatrix: Sendable {
         anyValid ? 0 : 1
     }
 }
+
+suite "al.std.bench.cli_matrix — PID/Spec Parsing & Matrix Flag Detection" {
+    test "parsePidSpec splits PID:Name, handles bare PID and invalid input, and detects enhanced flags" {
+        var lbl = Span<u8>(stack: 64)
+        var len = Span<usize>(stack: 1)
+        let p1: i32 = AlBenchCliMatrix.parsePidSpec("1234:MyApp", &lbl, &len)
+        expect(p1 == 1234 && len[0] == 5 && lbl[0] == 'M' && lbl[4] == 'p')
+
+        let p2: i32 = AlBenchCliMatrix.parsePidSpec("42", &lbl, &len)
+        expect(p2 == 42 && len[0] == 2 && lbl[0] == '4' && lbl[1] == '2')
+
+        let p3: i32 = AlBenchCliMatrix.parsePidSpec("notapid:Bad", &lbl, &len)
+        expect(p3 == 0 && len[0] == 3)
+
+        var opts = Span<u64>(stack: 16)
+        for i in 0..16 { opts[i] = 0 }
+        expect(!AlBenchCliMatrix.hasEnhancedMatrixFlags(opts))
+        opts[8] = 1
+        expect(AlBenchCliMatrix.hasEnhancedMatrixFlags(opts))
+    }
+}

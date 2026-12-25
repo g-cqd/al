@@ -208,3 +208,43 @@ pub struct NistEC: Sendable {
         diff == 0
     }
 }
+
+suite "al.std.crypto.nist_ec — Complete Projective P-256 Group Laws & On-Curve Check" {
+    test "G is on curve, 1-bit mutated G is rejected, and complete pointDouble(G) matches pointAddMixed(G, G)" {
+        let modP: Span<u64> = [0xffffffffffffffff, 0xffffffff, 0x0, 0xffffffff00000001]
+        let oneM: Span<u64> = [0x1, 0xffffffff00000000, 0xffffffffffffffff, 0xfffffffe]
+        let bM: Span<u64> = [0xd89cdf6229c4bddf, 0xacf005cd78843090, 0xe5a220abf7212ed6, 0xdc30061d04874834]
+        var gx: Span<u64> = [0x79e730d418a9143c, 0x75ba95fc5fedb601, 0x79fb732b77622510, 0x18905f76a53755c6]
+        let gy: Span<u64> = [0xddf25357ce95560a, 0x8b4ab8e4ba19e45c, 0xd2e88688dd21f325, 0x8571ff1825885d85]
+        expect(NistEC.isOnCurve(gx, gy, bM, modP, p0Inv: 1, n: 4))
+        gx[0] ^= 1
+        expect(!NistEC.isOnCurve(gx, gy, bM, modP, p0Inv: 1, n: 4))
+        gx[0] ^= 1
+
+        var gProj = Span<u64>(stack: 12)
+        var gAff = Span<u64>(stack: 8)
+        for i in 0..4 {
+            gProj[i] = gx[i]
+            gProj[4 +% i] = gy[i]
+            gProj[8 +% i] = oneM[i]
+            gAff[i] = gx[i]
+            gAff[4 +% i] = gy[i]
+        }
+        var dbl = Span<u64>(stack: 12)
+        var addSelf = Span<u64>(stack: 12)
+        NistEC.pointDouble(gProj, bM, modP, p0Inv: 1, n: 4, &dbl)
+        NistEC.pointAddMixed(gProj, gAff, bM, modP, p0Inv: 1, n: 4, &addSelf)
+        // Projective equivalence: X1*Z2 == X2*Z1 and Y1*Z2 == Y2*Z1
+        var x1z2 = Span<u64>(stack: 4)
+        var x2z1 = Span<u64>(stack: 4)
+        var y1z2 = Span<u64>(stack: 4)
+        var y2z1 = Span<u64>(stack: 4)
+        NistMontMul.montMul(dbl[0..4], addSelf[8..12], modP, m0Inv: 1, n: 4, &x1z2)
+        NistMontMul.montMul(addSelf[0..4], dbl[8..12], modP, m0Inv: 1, n: 4, &x2z1)
+        NistMontMul.montMul(dbl[4..8], addSelf[8..12], modP, m0Inv: 1, n: 4, &y1z2)
+        NistMontMul.montMul(addSelf[4..8], dbl[8..12], modP, m0Inv: 1, n: 4, &y2z1)
+        var diff: u64 = 0
+        for i in 0..4 { diff |= (x1z2[i] ^ x2z1[i]) | (y1z2[i] ^ y2z1[i]) }
+        expect(diff == 0 && !NistField.isZero(dbl[8..12], n: 4))
+    }
+}

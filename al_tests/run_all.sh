@@ -343,6 +343,7 @@ SUITES=(
     std/bench/capi.al
     std/bench/cli.al
     std/bench/cli_interleaved.al
+    std/bench/cli_matrix.al
     std/bench/clock.al
     std/bench/cmd_runner.al
     std/bench/counters.al
@@ -411,6 +412,7 @@ SUITES=(
     std/crypto/dnssec.al
     std/crypto/ed25519_curve.al
     std/crypto/ed25519_scalar.al
+    std/crypto/ed25519_table.al
     std/crypto/hkdf.al
     std/crypto/hmac.al
     std/crypto/keccak.al
@@ -418,7 +420,12 @@ SUITES=(
     std/crypto/ml_kem.al
     std/crypto/ml_kem_ntt.al
     std/crypto/ml_kem_ntt16.al
+    std/crypto/nist_ec.al
     std/crypto/nist_ec_field.al
+    std/crypto/nist_ec_jac.al
+    std/crypto/nist_ec_mont_mul.al
+    std/crypto/nist_ec_mont_sqr.al
+    std/crypto/nist_ec_table.al
     std/crypto/obfuscation.al
     std/crypto/poly1305.al
     std/crypto/poly1305_neon.al
@@ -552,6 +559,7 @@ SUITES=(
     std/http/sse.al
     std/http/types.al
     std/http/validation.al
+    std/intrinsics/simd.al
     std/io/posix.al
     std/math/decimal.al
     std/math/float_math.al

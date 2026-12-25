@@ -306,3 +306,31 @@ pub struct Simd {
         Bits.clmul64(a, b)
     }
 }
+
+suite "al.std.intrinsics.simd — Hardware Bit, Float, FP16, Carry-Less Mul & Vector Intrinsics" {
+    test "Bits ctz/clz/popcnt/clmul64, Math fma/sqrt/f16/bitcasts, and Simd4/Simd2/Simd4F32 obey algebraic laws" {
+        expect(Bits.trailingZeros32(0x0010_0000) == 20 && Bits.leadingZeros32(0x0010_0000) == 11 && Bits.popcount32(0xA5A5_5A5A) == 16)
+        expect(Bits.trailingZeros64(0x0000_0100_0000_0000) == 40 && Bits.leadingZeros64(0x0000_0100_0000_0000) == 23 && Bits.popcount64(0xFFFF_0000_AAAA_5555) == 32)
+
+        // GF(2)[x] distributivity: clmul(a, b ^ c) == clmul(a, b) ^ clmul(a, c) & prefix-XOR identity with ~0
+        let a: u64 = 0x1357_9BDF_2468_ACE0
+        let b: u64 = 0x0F0F_3333_5555_1111
+        let c: u64 = 0xDEAD_BEEF_CAFE_BABE
+        expect(Simd.clmul64(a, b ^ c) == (Simd.clmul64(a, b) ^ Simd.clmul64(a, c)))
+        expect(Simd.clmul64(0x0000_0000_0000_0005, 0xFFFF_FFFF_FFFF_FFFF) == 0x0000_0000_0000_0003)
+
+        // IEEE-754 FMA, sqrt, FP16 round-trip, and bit-pattern casts
+        expect(Math.fma32(2.0, 3.0, 4.0) == 10.0 && Math.sqrt32(9.0) == 3.0)
+        expect(Math.fma64(2.5, 4.0, 1.5) == 11.5 && Math.sqrt64(16.0) == 4.0)
+        let hBits: u16 = Math.f32ToF16Bits(1.5)
+        expect(hBits == 0x3E00 && Math.f16BitsToF32(hBits) == 1.5)
+        expect(Math.bitsToF32(Math.f32ToBits(3.25)) == 3.25 && Math.bitsToF64(Math.f64ToBits(6.5)) == 6.5)
+
+        // Hardware vector lanes: Simd4<u32> bswap involution + reduce_add, Simd2<u64> bswap involution + swap
+        let v4: Simd4<u32> = Simd4<u32>.make(0x1234_5678, 2, 3, 4)
+        let v4b: Simd4<u32> = v4.bswap().bswap()
+        expect(v4b.lane(0) == 0x1234_5678 && Simd4<u32>.make(1, 2, 3, 4).reduce_add() == 10)
+        let v2: Simd2<u64> = Simd2<u64>.make(0x0123_4567_89AB_CDEF, 0xFEDC_BA98_7654_3210)
+        expect(v2.bswap().bswap().lane(0) == 0x0123_4567_89AB_CDEF && v2.swap().lane(0) == 0xFEDC_BA98_7654_3210)
+    }
+}

@@ -77,3 +77,35 @@ pub struct NistECTable: Sendable {
         }
     }
 }
+
+suite "al.std.crypto.nist_ec_table — P-256 & P-384 Comb & Odd-G Table Invariants" {
+    test "neutral slot [0] is zero and generator slot [1] matches OddG[0] bit-for-bit for P-256 and P-384" {
+        var p256Lo = Span<u64>(stack: 128)
+        var p256Hi = Span<u64>(stack: 128)
+        var p256Odd = Span<u64>(stack: 128)
+        NistECTable.loadP256Lo(&p256Lo)
+        NistECTable.loadP256Hi(&p256Hi)
+        NistECTable.loadP256OddG(&p256Odd)
+        var z256: u64 = 0
+        var g256Diff: u64 = 0
+        for i in 0..8 {
+            z256 |= p256Lo[i] | p256Hi[i]
+            g256Diff |= p256Lo[8 +% i] ^ p256Odd[i]
+        }
+        expect(z256 == 0 && g256Diff == 0 && p256Odd[0] == 0x79e730d418a9143c)
+
+        var p384Lo = Span<u64>(stack: 192)
+        var p384Hi = Span<u64>(stack: 192)
+        var p384Odd = Span<u64>(stack: 192)
+        NistECTable.loadP384Lo(&p384Lo)
+        NistECTable.loadP384Hi(&p384Hi)
+        NistECTable.loadP384OddG(&p384Odd)
+        var z384: u64 = 0
+        var g384Diff: u64 = 0
+        for i in 0..12 {
+            z384 |= p384Lo[i] | p384Hi[i]
+            g384Diff |= p384Lo[12 +% i] ^ p384Odd[i]
+        }
+        expect(z384 == 0 && g384Diff == 0 && p384Odd[0] == 0x3dd0756649c0b528)
+    }
+}

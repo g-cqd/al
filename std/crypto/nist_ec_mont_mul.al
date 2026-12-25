@@ -292,5 +292,60 @@ pub struct NistMontMul: Sendable {
         let useSub: bool = (t6 != 0) || (borrow == 0)
         for i in 0..6 { out[i] = NistField.ctSelectU64(useSub, d[i], t[i]) }
     }
+}
 
+suite "al.std.crypto.nist_ec_mont_mul — P-256 & P-384 Montgomery Ring Laws" {
+    test "P-256 and P-384 montMul satisfy identity, commutativity, associativity, distributivity, and mutation sensitivity" {
+        // P-256 prime p, R mod p, R^2 mod p (p0Inv = 1)
+        let p256: Span<u64> = [0xffffffffffffffff, 0xffffffff, 0x0, 0xffffffff00000001]
+        let r256: Span<u64> = [0x1, 0xffffffff00000000, 0xffffffffffffffff, 0xfffffffe]
+        let a: Span<u64> = [0x1234_5678_9abc_def0, 0x0fed_cba9_8765_4321, 0x55aa_55aa_1122_3344, 0x0102_0304_0506_0708]
+        let b: Span<u64> = [0xdead_beef_cafe_babe, 0x0011_2233_4455_6677, 0x8899_aabb_ccdd_eeff, 0x0000_0000_0000_0007]
+        let c: Span<u64> = [0x1111_2222_3333_4444, 0x5555_6666_7777_8888, 0x9999_aaaa_bbbb_cccc, 0x0000_0000_0000_0003]
+        var idOut = Span<u64>(stack: 4)
+        var ab = Span<u64>(stack: 4)
+        var ba = Span<u64>(stack: 4)
+        var abc1 = Span<u64>(stack: 4)
+        var bc = Span<u64>(stack: 4)
+        var abc2 = Span<u64>(stack: 4)
+        var bPlusC = Span<u64>(stack: 4)
+        var distL = Span<u64>(stack: 4)
+        var ac = Span<u64>(stack: 4)
+        var distR = Span<u64>(stack: 4)
+        NistMontMul.montMul(a, r256, p256, m0Inv: 1, n: 4, &idOut)
+        NistMontMul.montMul(a, b, p256, m0Inv: 1, n: 4, &ab)
+        NistMontMul.montMul(b, a, p256, m0Inv: 1, n: 4, &ba)
+        NistMontMul.montMul(ab, c, p256, m0Inv: 1, n: 4, &abc1)
+        NistMontMul.montMul(b, c, p256, m0Inv: 1, n: 4, &bc)
+        NistMontMul.montMul(a, bc, p256, m0Inv: 1, n: 4, &abc2)
+        NistField.modAdd(b, c, p256, n: 4, &bPlusC)
+        NistMontMul.montMul(a, bPlusC, p256, m0Inv: 1, n: 4, &distL)
+        NistMontMul.montMul(a, c, p256, m0Inv: 1, n: 4, &ac)
+        NistField.modAdd(ab, ac, p256, n: 4, &distR)
+        var diff256: u64 = 0
+        for i in 0..4 { diff256 |= (idOut[i] ^ a[i]) | (ab[i] ^ ba[i]) | (abc1[i] ^ abc2[i]) | (distL[i] ^ distR[i]) }
+        expect(diff256 == 0)
+
+        // P-384 prime p, R mod p (p0Inv = 0x100000001): identity + commutativity + 1-bit mutation check
+        let p384: Span<u64> = [0xffffffff, 0xffffffff00000000, 0xfffffffffffffffe, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff]
+        let r384: Span<u64> = [0xffffffff00000001, 0xffffffff, 0x1, 0x0, 0x0, 0x0]
+        let x384: Span<u64> = [0x11, 0x22, 0x33, 0x44, 0x55, 0x66]
+        var y384: Span<u64> = [0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc]
+        var id384 = Span<u64>(stack: 6)
+        var xy = Span<u64>(stack: 6)
+        var yx = Span<u64>(stack: 6)
+        var xyMut = Span<u64>(stack: 6)
+        NistMontMul.montMul(x384, r384, p384, m0Inv: 0x100000001, n: 6, &id384)
+        NistMontMul.montMul(x384, y384, p384, m0Inv: 0x100000001, n: 6, &xy)
+        NistMontMul.montMul(y384, x384, p384, m0Inv: 0x100000001, n: 6, &yx)
+        y384[0] ^= 1
+        NistMontMul.montMul(x384, y384, p384, m0Inv: 0x100000001, n: 6, &xyMut)
+        var d384: u64 = 0
+        var mutDiff: u64 = 0
+        for i in 0..6 {
+            d384 |= (id384[i] ^ x384[i]) | (xy[i] ^ yx[i])
+            mutDiff |= xy[i] ^ xyMut[i]
+        }
+        expect(d384 == 0 && mutDiff != 0)
+    }
 }

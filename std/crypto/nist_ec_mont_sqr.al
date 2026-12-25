@@ -307,5 +307,38 @@ pub struct NistMontSqr: Sendable {
         ConstantTime.wipe(&tmp)
         ConstantTime.wipe(&cur)
     }
+}
 
+suite "al.std.crypto.nist_ec_mont_sqr — Dedicated Squaring Equivalence & Modular Inversion Law" {
+    test "montSqr(a) == montMul(a, a) and montInvert(a) * a == oneM for both P-256 and P-384" {
+        let p256: Span<u64> = [0xffffffffffffffff, 0xffffffff, 0x0, 0xffffffff00000001]
+        let r256: Span<u64> = [0x1, 0xffffffff00000000, 0xffffffffffffffff, 0xfffffffe]
+        let a4: Span<u64> = [0x79e730d418a9143c, 0x75ba95fc5fedb601, 0x79fb732b77622510, 0x18905f76a53755c6]
+        var sq4 = Span<u64>(stack: 4)
+        var mm4 = Span<u64>(stack: 4)
+        var inv4 = Span<u64>(stack: 4)
+        var chk4 = Span<u64>(stack: 4)
+        NistMontSqr.montSqr(a4, p256, m0Inv: 1, n: 4, &sq4)
+        NistMontMul.montMul(a4, a4, p256, m0Inv: 1, n: 4, &mm4)
+        NistMontSqr.montInvert(a4, p256, m0Inv: 1, r256, n: 4, &inv4)
+        NistMontMul.montMul(a4, inv4, p256, m0Inv: 1, n: 4, &chk4)
+        var d4: u64 = 0
+        for i in 0..4 { d4 |= (sq4[i] ^ mm4[i]) | (chk4[i] ^ r256[i]) }
+        expect(d4 == 0)
+
+        let p384: Span<u64> = [0xffffffff, 0xffffffff00000000, 0xfffffffffffffffe, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff]
+        let r384: Span<u64> = [0xffffffff00000001, 0xffffffff, 0x1, 0x0, 0x0, 0x0]
+        let a6: Span<u64> = [0x3dd0756649c0b528, 0x20e378e2a0d6ce38, 0x879c3afc541b4d6e, 0x6454868459a30eff, 0x812ff723614ede2b, 0x4d3aadc2299e1513]
+        var sq6 = Span<u64>(stack: 6)
+        var mm6 = Span<u64>(stack: 6)
+        var inv6 = Span<u64>(stack: 6)
+        var chk6 = Span<u64>(stack: 6)
+        NistMontSqr.montSqr(a6, p384, m0Inv: 0x100000001, n: 6, &sq6)
+        NistMontMul.montMul(a6, a6, p384, m0Inv: 0x100000001, n: 6, &mm6)
+        NistMontSqr.montInvert(a6, p384, m0Inv: 0x100000001, r384, n: 6, &inv6)
+        NistMontMul.montMul(a6, inv6, p384, m0Inv: 0x100000001, n: 6, &chk6)
+        var d6: u64 = 0
+        for i in 0..6 { d6 |= (sq6[i] ^ mm6[i]) | (chk6[i] ^ r384[i]) }
+        expect(d6 == 0)
+    }
 }
