@@ -6,88 +6,19 @@
 /// at runtime entry with zero `unsafe` boilerplate.
 proven mod compiler.emit.ffi_export_synth
 
+use compiler.emit.synth_core
+
 /// Stateless `@export("C")` / `@export("name")` source transform.
 pub struct FfiExportSynth {
-    private static fun pushByte(_ b: u8, out: inout Span<u8>, pos: inout Span<usize>) {
-        if pos[0] < out.count {
-            out[pos[0]] = b
-            pos[0] +%= 1
-        }
-    }
-
-    private static fun pushBytes(_ s: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) {
-        for i in 0..s.count {
-            FfiExportSynth.pushByte(s[i], &out, &pos)
-        }
-    }
-
-    private static fun pushSlice(_ s: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) {
-        var i: usize = lo
-        for i < hi && i < s.count limit 65_536 {
-            FfiExportSynth.pushByte(s[i], &out, &pos)
-            i +%= 1
-        }
-    }
-
-    private static fun matchAt(_ s: Span<u8>, at idx: usize, hi: usize, _ pat: Span<u8>) -> bool {
-        if idx +% pat.count > hi || idx +% pat.count > s.count {
-            return false
-        }
-        for j in 0..pat.count {
-            if s[idx +% j] != pat[j] {
-                return false
-            }
-        }
-        true
-    }
-
-    private static fun isIdentByte(_ b: u8) -> bool {
-        (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
-    }
-
-    private static fun skipWs(_ s: Span<u8>, pos0: usize, hi: usize) -> usize {
-        var i: usize = pos0
-        for i < hi && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r' || s[i] == '\n') limit 4096 {
-            i +%= 1
-        }
-        i
-    }
-
-    private static fun scanIdentEnd(_ s: Span<u8>, pos0: usize, hi: usize) -> usize {
-        var i: usize = pos0
-        for i < hi && FfiExportSynth.isIdentByte(s[i]) limit 128 {
-            i +%= 1
-        }
-        i
-    }
-
-    private static fun findByte(_ s: Span<u8>, from: usize, hi: usize, ch: u8) -> usize {
-        var i: usize = from
-        for i < hi limit 16_384 {
-            if s[i] == ch {
-                return i
-            }
-            i +%= 1
-        }
-        hi
-    }
-
-    private static fun findMatchingParen(_ s: Span<u8>, openIdx: usize, hi: usize) -> usize {
-        var d: u32 = 0
-        var i: usize = openIdx
-        for i < hi limit 4096 {
-            if s[i] == '(' {
-                d +%= 1
-            } else if s[i] == ')' {
-                d -%= 1
-                if d == 0 {
-                    return i
-                }
-            }
-            i +%= 1
-        }
-        hi
-    }
+    private static fun pushByte(_ b: u8, out: inout Span<u8>, pos: inout Span<usize>) { SynthCore.pushByte(b, &out, &pos) }
+    private static fun pushBytes(_ s: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) { SynthCore.pushBytes(s, &out, &pos) }
+    private static fun pushSlice(_ s: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) { SynthCore.pushSlice(s, lo: lo, hi: hi, &out, &pos) }
+    private static fun matchAt(_ s: Span<u8>, at idx: usize, hi: usize, _ pat: Span<u8>) -> bool { SynthCore.matchAt(s, at: idx, hi: hi, pat) }
+    private static fun isIdentByte(_ b: u8) -> bool { SynthCore.isIdentByte(b) }
+    private static fun skipWs(_ s: Span<u8>, pos0: usize, hi: usize) -> usize { SynthCore.skipWs(s, pos0: pos0, hi: hi) }
+    private static fun scanIdentEnd(_ s: Span<u8>, pos0: usize, hi: usize) -> usize { SynthCore.scanIdentEnd(s, pos0: pos0, hi: hi) }
+    private static fun findByte(_ s: Span<u8>, from: usize, hi: usize, ch: u8) -> usize { SynthCore.findByte(s, from: from, hi: hi, ch: ch) }
+    private static fun findMatchingParen(_ s: Span<u8>, openIdx: usize, hi: usize) -> usize { SynthCore.findMatchingDelim(s, openIdx: openIdx, hi: hi, openCh: '(', closeCh: ')') }
 
     private static fun isExportAtLineStart(_ src: Span<u8>, at i: usize, base: usize, end: usize) -> bool {
         if src[i] != '@' || !FfiExportSynth.matchAt(src, at: i, hi: end, b"@export(") {

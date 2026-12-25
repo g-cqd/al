@@ -8,34 +8,18 @@
 ///   - `Simd4<u32>.{and,shl,shr}` & `Simd2<u64>.{and,or,shl,shr}` (poison-free masked lane shifts).
 proven mod compiler.driver.al_capi_neon
 
+use compiler.driver.al_capi_core
+
 /// Direct LLVM C-API emitter for NEON kernel intrinsics.
 pub struct DriverCapiNeon {
-    private static fun c1(_ fnAddr: u64, _ a: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call1(fnAddr as Str, a) }
-    }
-    private static fun c2(_ fnAddr: u64, _ a: u64, _ b: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call2(fnAddr as Str, a, b) }
-    }
-    private static fun c3(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call3(fnAddr as Str, a, b, c) }
-    }
-    private static fun c4(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call4(fnAddr as Str, a, b, c, d) }
-    }
-    private static fun c5(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call5(fnAddr as Str, a, b, c, d, e) }
-    }
+    private static fun c1(_ fnAddr: u64, _ a: u64) -> u64 { DriverCapiCore.c1(fnAddr, a) }
+    private static fun c2(_ fnAddr: u64, _ a: u64, _ b: u64) -> u64 { DriverCapiCore.c2(fnAddr, a, b) }
+    private static fun c3(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64) -> u64 { DriverCapiCore.c3(fnAddr, a, b, c) }
+    private static fun c4(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64) -> u64 { DriverCapiCore.c4(fnAddr, a, b, c, d) }
+    private static fun c5(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64) -> u64 { DriverCapiCore.c5(fnAddr, a, b, c, d, e) }
 
     private static fun defFn(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, fty: u64) -> u64 {
-        let fnVal: u64 = DriverCapiNeon.c3(api[10], ct[18], name as u64, fty)
-        let _lk: u64 = DriverCapiNeon.c2(api[6], fnVal, 8)
-        let _sa: u64 = DriverCapiNeon.c3(api[9], fnVal, 0xFFFF_FFFF, ct[16])
-        if ct.count >= 37 && ct[36] != 0 {
-            let _ai: u64 = DriverCapiNeon.c3(api[9], fnVal, 0xFFFF_FFFF, ct[36])
-        }
-        let bb: u64 = DriverCapiNeon.c3(api[4], ct[17], fnVal, "entry" as u64)
-        let _p: u64 = DriverCapiNeon.c2(api[3], ct[19], bb)
-        fnVal
+        DriverCapiCore.defFn(api, ct, name, fty: fty, alwaysInline: true)
     }
 
     private static fun buildUmullHalf(_ api: Span<u64>, _ ct: Span<u64>, aVal: u64, bVal: u64, hiHalf: bool) -> u64 {

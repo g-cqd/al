@@ -6,78 +6,19 @@
 /// Zero overhead when neither attribute is present.
 proven mod compiler.emit.dynamic_synth
 
+use compiler.emit.synth_core
+
 /// Stateless `@dynamicMemberLookup` and `@dynamicCallable` desugarer.
 pub struct DynamicSynth {
-    private static fun isIdentByte(_ b: u8) -> bool {
-        (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
-    }
-
-    private static fun isIdentStart(_ b: u8) -> bool {
-        (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '_'
-    }
-
-    private static fun pushByte(_ b: u8, out: inout Span<u8>, pos: inout Span<usize>) {
-        if pos[0] < out.count {
-            out[pos[0]] = b
-            pos[0] +%= 1
-        }
-    }
-
-    private static fun pushBytes(_ s: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) {
-        for i in 0..s.count {
-            DynamicSynth.pushByte(s[i], &out, &pos)
-        }
-    }
-
-    private static fun pushSlice(_ src: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) {
-        for i in lo..hi {
-            if i < src.count {
-                DynamicSynth.pushByte(src[i], &out, &pos)
-            }
-        }
-    }
-
-    private static fun matchAt(_ src: Span<u8>, at idx: usize, hi: usize, _ pat: Span<u8>) -> bool {
-        if idx +% pat.count > hi {
-            return false
-        }
-        for j in 0..pat.count {
-            if src[idx +% j] != pat[j] {
-                return false
-            }
-        }
-        true
-    }
-
-    private static fun isAtLineStart(_ src: Span<u8>, idx: usize, off: usize) -> bool {
-        var k: usize = idx
-        for k > off limit 64 {
-            k -%= 1
-            if src[k] == '\n' {
-                return true
-            }
-            if src[k] != ' ' && src[k] != '\t' {
-                return false
-            }
-        }
-        k == off
-    }
-
-    private static fun skipWs(_ src: Span<u8>, pos0: usize, hi: usize) -> usize {
-        var i: usize = pos0
-        for i < hi && (src[i] == ' ' || src[i] == '\t') limit 256 {
-            i +%= 1
-        }
-        i
-    }
-
-    private static fun scanIdentEnd(_ src: Span<u8>, pos0: usize, hi: usize) -> usize {
-        var i: usize = pos0
-        for i < hi && DynamicSynth.isIdentByte(src[i]) limit 128 {
-            i +%= 1
-        }
-        i
-    }
+    private static fun isIdentByte(_ b: u8) -> bool { SynthCore.isIdentByte(b) }
+    private static fun isIdentStart(_ b: u8) -> bool { SynthCore.isIdentStart(b) }
+    private static fun pushByte(_ b: u8, out: inout Span<u8>, pos: inout Span<usize>) { SynthCore.pushByte(b, &out, &pos) }
+    private static fun pushBytes(_ s: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) { SynthCore.pushBytes(s, &out, &pos) }
+    private static fun pushSlice(_ src: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) { SynthCore.pushSlice(src, lo: lo, hi: hi, &out, &pos) }
+    private static fun matchAt(_ src: Span<u8>, at idx: usize, hi: usize, _ pat: Span<u8>) -> bool { SynthCore.matchAt(src, at: idx, hi: hi, pat) }
+    private static fun isAtLineStart(_ src: Span<u8>, idx: usize, off: usize) -> bool { SynthCore.isAtLineStart(src, idx: idx, off: off) }
+    private static fun skipWs(_ src: Span<u8>, pos0: usize, hi: usize) -> usize { SynthCore.skipHorizWs(src, pos0: pos0, hi: hi) }
+    private static fun scanIdentEnd(_ src: Span<u8>, pos0: usize, hi: usize) -> usize { SynthCore.scanIdentEnd(src, pos0: pos0, hi: hi) }
 
     private static fun findLineEnd(_ src: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0

@@ -12,21 +12,29 @@ proven mod compiler.emit.synth_core
 
 /// Stateless synthesizer utilities and fail-closed attribute validator.
 pub struct SynthCore {
+    @inline(always)
     pub static fun isIdentByte(_ b: u8) -> bool {
         (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
     }
 
+    @inline(always)
     pub static fun isIdentStart(_ b: u8) -> bool {
         (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '_'
     }
 
+    @inline(always)
     pub static fun isDigit(_ b: u8) -> bool {
         b >= '0' && b <= '9'
     }
 
+    @inline(always)
+    pub static fun isWs(_ b: u8) -> bool {
+        b == ' ' || b == '\t' || b == '\n' || b == '\r'
+    }
+
     pub static fun skipWs(_ src: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
-        for i < hi && (src[i] == ' ' || src[i] == '\t' || src[i] == '\n' || src[i] == '\r') limit 4096 {
+        for i < hi && SynthCore.isWs(src[i]) limit 4096 {
             i +%= 1
         }
         i
@@ -43,6 +51,15 @@ pub struct SynthCore {
     pub static fun trimEnd(_ src: Span<u8>, lo: usize, hi0: usize) -> usize {
         var hi: usize = hi0
         for hi > lo && (src[hi -% 1] == ' ' || src[hi -% 1] == '\t' || src[hi -% 1] == '\r') limit 256 {
+            hi -%= 1
+        }
+        hi
+    }
+
+    /// Trims trailing whitespace including `\n` across `[lo, hi0)`.
+    pub static fun trimEndAllWs(_ src: Span<u8>, lo: usize, hi0: usize) -> usize {
+        var hi: usize = hi0
+        for hi > lo && SynthCore.isWs(src[hi -% 1]) limit 512 {
             hi -%= 1
         }
         hi
@@ -106,6 +123,7 @@ pub struct SynthCore {
         k == off
     }
 
+    @inline(always)
     pub static fun pushByte(_ b: u8, out: inout Span<u8>, pos: inout Span<usize>) {
         if pos[0] < out.count {
             out[pos[0]] = b
@@ -113,18 +131,34 @@ pub struct SynthCore {
         }
     }
 
+    /// Bulk-copies `s` into `out[pos[0]..)` with a single hoisted capacity calculation.
     pub static fun pushBytes(_ s: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) {
-        for i in 0..s.count {
-            SynthCore.pushByte(s[i], &out, &pos)
+        let p: usize = pos[0]
+        if p >= out.count {
+            return
         }
+        let avail: usize = out.count -% p
+        let take: usize = s.count <= avail ? s.count : avail
+        for i in 0..take {
+            out[p +% i] = s[i]
+        }
+        pos[0] = p +% take
     }
 
+    /// Bulk-copies `src[lo..min(hi, src.count))` into `out[pos[0]..)` with a single hoisted capacity check.
     pub static fun pushSlice(_ src: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) {
-        var i: usize = lo
-        for i < hi && i < src.count limit 65_536 {
-            SynthCore.pushByte(src[i], &out, &pos)
-            i +%= 1
+        let p: usize = pos[0]
+        if p >= out.count || lo >= hi || lo >= src.count {
+            return
         }
+        let end: usize = hi <= src.count ? hi : src.count
+        let req: usize = end -% lo
+        let avail: usize = out.count -% p
+        let take: usize = req <= avail ? req : avail
+        for i in 0..take {
+            out[p +% i] = src[lo +% i]
+        }
+        pos[0] = p +% take
     }
 
     pub static fun pushUsize(_ n0: usize, out: inout Span<u8>, pos: inout Span<usize>) {

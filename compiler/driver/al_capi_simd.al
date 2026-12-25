@@ -5,62 +5,27 @@
 /// directly through `libLLVM.dylib` C-API calls (ZERO text IR, ZERO C shims).
 proven mod compiler.driver.al_capi_simd
 
+use compiler.driver.al_capi_core
+
 /// `al` `Simd4<u32>` LLVM C-API module initializers.
 pub struct DriverCapiSimd {
-    private static fun c1(_ fnAddr: u64, _ a: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call1(fnAddr as Str, a) }
-    }
-    private static fun c2(_ fnAddr: u64, _ a: u64, _ b: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call2(fnAddr as Str, a, b) }
-    }
-    private static fun c3(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call3(fnAddr as Str, a, b, c) }
-    }
-    private static fun c4(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call4(fnAddr as Str, a, b, c, d) }
-    }
-    private static fun c5(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call5(fnAddr as Str, a, b, c, d, e) }
-    }
-    private static fun c6(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ f: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call6(fnAddr as Str, a, b, c, d, e, f) }
-    }
+    private static fun c1(_ fnAddr: u64, _ a: u64) -> u64 { DriverCapiCore.c1(fnAddr, a) }
+    private static fun c2(_ fnAddr: u64, _ a: u64, _ b: u64) -> u64 { DriverCapiCore.c2(fnAddr, a, b) }
+    private static fun c3(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64) -> u64 { DriverCapiCore.c3(fnAddr, a, b, c) }
+    private static fun c4(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64) -> u64 { DriverCapiCore.c4(fnAddr, a, b, c, d) }
+    private static fun c5(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64) -> u64 { DriverCapiCore.c5(fnAddr, a, b, c, d, e) }
+    private static fun c6(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ f: u64) -> u64 { DriverCapiCore.c6(fnAddr, a, b, c, d, e, f) }
 
     private static fun addTargetFeatures(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ feats: Str, featLen: u64) {
-        if api[116] == 0 {
-            return
-        }
-        let kPtr: u64 = "target-features"
-        let vPtr: u64 = feats
-        let attr: u64 = DriverCapiSimd.c5(api[116], ct[17], kPtr, 15, vPtr, featLen)
-        let _add: u64 = DriverCapiSimd.c3(api[9], fnVal, 0xFFFF_FFFF, attr)
+        DriverCapiCore.addTargetFeatures(api, ct, fnVal: fnVal, feats, featLen: featLen)
     }
 
     private static fun defFn(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, fty: u64) -> u64 {
-        let fnVal: u64 = DriverCapiSimd.c3(api[10], ct[18], name as u64, fty)
-        let _lk: u64 = DriverCapiSimd.c2(api[6], fnVal, 8)
-        let _sa: u64 = DriverCapiSimd.c3(api[9], fnVal, 0xFFFF_FFFF, ct[16])
-        let bb: u64 = DriverCapiSimd.c3(api[4], ct[17], fnVal, "entry" as u64)
-        let _p: u64 = DriverCapiSimd.c2(api[3], ct[19], bb)
-        fnVal
+        DriverCapiCore.defFn(api, ct, name, fty: fty, alwaysInline: false)
     }
 
     private static fun emitBoundsTrap(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, spArg: u64, idxArg: u64, minElems: u64) {
-        let em: u64 = ""
-        let trapTy: u64 = DriverCapiSimd.c4(api[13], ct[0], 0, 0, 0)
-        let trapFn: u64 = DriverCapiSimd.c2(api[11], ct[18], "llvm.trap" as u64)
-        let cntVal: u64 = DriverCapiSimd.c4(api[51], ct[19], spArg, 1, em)
-        let inRng: u64 = DriverCapiSimd.c5(api[45], ct[19], 37, idxArg, cntVal, em)
-        let rem: u64 = DriverCapiSimd.c4(api[36], ct[19], cntVal, idxArg, em)
-        let hasN: u64 = DriverCapiSimd.c5(api[45], ct[19], 35, rem, DriverCapiSimd.c3(api[24], ct[5], minElems, 0), em)
-        let ok: u64 = DriverCapiSimd.c4(api[40], ct[19], inRng, hasN, em)
-        let okBb: u64 = DriverCapiSimd.c3(api[4], ct[17], fnVal, "ok" as u64)
-        let badBb: u64 = DriverCapiSimd.c3(api[4], ct[17], fnVal, "trap" as u64)
-        let _br: u64 = DriverCapiSimd.c4(api[54], ct[19], ok, okBb, badBb)
-        let _p0: u64 = DriverCapiSimd.c2(api[3], ct[19], badBb)
-        let _tc: u64 = DriverCapiSimd.c6(api[57], ct[19], trapTy, trapFn, 0, 0, em)
-        let _ur: u64 = DriverCapiSimd.c1(api[72], ct[19])
-        let _p1: u64 = DriverCapiSimd.c2(api[3], ct[19], okBb)
+        DriverCapiCore.emitBoundsTrap(api, ct, fnVal: fnVal, spArg: spArg, idxArg: idxArg, minElems: minElems)
     }
 
     private static fun initMakeAndMem(_ api: Span<u64>, _ ct: Span<u64>) {

@@ -9,93 +9,20 @@
 proven mod compiler.emit.proc_macro_synth
 
 use compiler.emit.macro_reflect
+use compiler.emit.synth_core
 
 /// Stateless sandboxed procedural `macro` evaluator.
 pub struct ProcMacroSynth {
-    private static fun isIdentByte(_ b: u8) -> bool {
-        (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
-    }
-
-    private static fun isDigit(_ b: u8) -> bool {
-        b >= '0' && b <= '9'
-    }
-
-    private static fun pushByte(_ b: u8, out: inout Span<u8>, pos: inout Span<usize>) {
-        if pos[0] < out.count {
-            out[pos[0]] = b
-            pos[0] +%= 1
-        }
-    }
-
-    private static fun pushSlice(_ src: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) {
-        for i in lo..hi {
-            if i < src.count {
-                ProcMacroSynth.pushByte(src[i], &out, &pos)
-            }
-        }
-    }
-
-    private static fun pushUsize(_ n0: usize, out: inout Span<u8>, pos: inout Span<usize>) {
-        if n0 == 0 {
-            ProcMacroSynth.pushByte('0', &out, &pos)
-            return
-        }
-        var digits = Span<u8>(stack: 12)
-        var dn: usize = 0
-        var nc: usize = n0
-        for nc > 0 && dn < 12 limit 12 {
-            digits[dn] = ('0' as u8) +% ((nc % 10) as u8)
-            nc = nc / 10
-            dn +%= 1
-        }
-        for k in 0..dn {
-            ProcMacroSynth.pushByte(digits[dn -% 1 -% k], &out, &pos)
-        }
-    }
-
-    private static fun matchAt(_ src: Span<u8>, at idx: usize, hi: usize, _ pat: Span<u8>) -> bool {
-        if idx +% pat.count > hi {
-            return false
-        }
-        for j in 0..pat.count {
-            if src[idx +% j] != pat[j] {
-                return false
-            }
-        }
-        true
-    }
-
-    private static fun skipWs(_ src: Span<u8>, pos0: usize, hi: usize) -> usize {
-        var i: usize = pos0
-        for i < hi && (src[i] == ' ' || src[i] == '\t' || src[i] == '\n' || src[i] == '\r') limit 512 {
-            i +%= 1
-        }
-        i
-    }
-
-    private static fun trimEnd(_ src: Span<u8>, lo: usize, hi0: usize) -> usize {
-        var hi: usize = hi0
-        for hi > lo && (src[hi -% 1] == ' ' || src[hi -% 1] == '\t' || src[hi -% 1] == '\n' || src[hi -% 1] == '\r') limit 512 {
-            hi -%= 1
-        }
-        hi
-    }
-
-    private static fun scanIdentEnd(_ src: Span<u8>, pos0: usize, hi: usize) -> usize {
-        var i: usize = pos0
-        for i < hi && ProcMacroSynth.isIdentByte(src[i]) limit 128 {
-            i +%= 1
-        }
-        i
-    }
-
-    private static fun findByte(_ src: Span<u8>, from pos0: usize, hi: usize, ch: u8) -> usize {
-        var i: usize = pos0
-        for i < hi && src[i] != ch limit 4096 {
-            i +%= 1
-        }
-        i
-    }
+    private static fun isIdentByte(_ b: u8) -> bool { SynthCore.isIdentByte(b) }
+    private static fun isDigit(_ b: u8) -> bool { SynthCore.isDigit(b) }
+    private static fun pushByte(_ b: u8, out: inout Span<u8>, pos: inout Span<usize>) { SynthCore.pushByte(b, &out, &pos) }
+    private static fun pushSlice(_ src: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) { SynthCore.pushSlice(src, lo: lo, hi: hi, &out, &pos) }
+    private static fun pushUsize(_ n0: usize, out: inout Span<u8>, pos: inout Span<usize>) { SynthCore.pushUsize(n0, &out, &pos) }
+    private static fun matchAt(_ src: Span<u8>, at idx: usize, hi: usize, _ pat: Span<u8>) -> bool { SynthCore.matchAt(src, at: idx, hi: hi, pat) }
+    private static fun skipWs(_ src: Span<u8>, pos0: usize, hi: usize) -> usize { SynthCore.skipWs(src, pos0: pos0, hi: hi) }
+    private static fun trimEnd(_ src: Span<u8>, lo: usize, hi0: usize) -> usize { SynthCore.trimEndAllWs(src, lo: lo, hi0: hi0) }
+    private static fun scanIdentEnd(_ src: Span<u8>, pos0: usize, hi: usize) -> usize { SynthCore.scanIdentEnd(src, pos0: pos0, hi: hi) }
+    private static fun findByte(_ src: Span<u8>, from pos0: usize, hi: usize, ch: u8) -> usize { SynthCore.findByte(src, from: pos0, hi: hi, ch: ch) }
 
     private static fun findMatchingDelim(_ src: Span<u8>, openIdx: usize, hi: usize, openCh: u8, closeCh: u8) -> usize {
         var depth: u32 = 1
@@ -115,19 +42,7 @@ pub struct ProcMacroSynth {
         depth == 0 ? (i -% 1) : hi
     }
 
-    private static fun isAtLineStart(_ src: Span<u8>, idx: usize, off: usize) -> bool {
-        var k: usize = idx
-        for k > off limit 64 {
-            k -%= 1
-            if src[k] == '\n' {
-                return true
-            }
-            if src[k] != ' ' && src[k] != '\t' {
-                return false
-            }
-        }
-        k == off
-    }
+    private static fun isAtLineStart(_ src: Span<u8>, idx: usize, off: usize) -> bool { SynthCore.isAtLineStart(src, idx: idx, off: off) }
 
     private static fun isProcMacroDeclAt(_ src: Span<u8>, at i: usize, hi: usize) -> bool {
         if src[i] != 'm' || !ProcMacroSynth.matchAt(src, at: i, hi: hi, b"macro ") {
