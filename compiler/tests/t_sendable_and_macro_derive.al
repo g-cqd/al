@@ -13,8 +13,8 @@ pub struct JobPayload {
     pub let weight: i64
 }
 
-/// Manual `: Sendable` override on a struct holding a raw handle — manual conformance ALWAYS wins!
-pub struct ExplicitSendHandle: Sendable {
+/// Manual `@unchecked Sendable` override on a struct holding a raw handle — explicit opt-in required!
+pub struct ExplicitSendHandle: @unchecked Sendable {
     pub let rawAddr: *u8
     pub let tag: u64
 }

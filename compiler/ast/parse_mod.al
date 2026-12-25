@@ -209,10 +209,12 @@ pub struct AstModParser {
         AstModParser.skipSuiteTestModifiers(src, tokens, &st)
         if st[0] != savedPos && AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x74736574, len: 4) {
             let td: u32 = AstModParser.parseTestDeclaration(src, tokens, &ast, &extra, &st)
-            if td != 0 && n < decls.count {
+            if td == 0 { return 1 }
+            if n < decls.count {
                 decls[n] = td
                 return 2
             }
+            if st.count > 3 && st[3] == 0 { st[3] = st[0] +% 1 }
             return 1
         }
         st[0] = savedPos
@@ -223,34 +225,25 @@ pub struct AstModParser {
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>,
         st: inout Span<u32>, decls: inout Span<u32>, at nIn: usize
     ) -> usize {
-        var n: usize = nIn
         let cur: u64 = AstArena.cur(tokens, st)
         if tokenKind(cur) == 2 {
             let _u: u32 = AstArena.bump(tokens, &st)
             let ut: u32 = AstModParser.skipDottedPath(tokens, &st)
             let un: u32 = AstArena.alloc(&ast, &st, kind: AstKind.useDeclaration(), aux: 0, tok: ut, a: 0, b: 0)
-            if n < decls.count {
-                decls[n] = un
-                n +%= 1
-            }
-            return n
+            return AstModParser.pushDeclBounded(un, n: nIn, &decls, &st)
         }
         if AstArena.tokenIsWord(src, cur, 0x74736574, len: 4) {
             let td: u32 = AstModParser.parseTestDeclaration(src, tokens, &ast, &extra, &st)
-            if td != 0 && n < decls.count {
-                decls[n] = td
-                n +%= 1
-            }
-            return n
+            return AstModParser.pushDeclBounded(td, n: nIn, &decls, &st)
         }
         if AstArena.tokenIsWord(src, cur, 0x6574697573, len: 5) {
-            return AstModParser.parseSuiteTests(src, tokens, &ast, &extra, &st, &decls, at: n)
+            return AstModParser.parseSuiteTests(src, tokens, &ast, &extra, &st, &decls, at: nIn)
         }
-        let mt: u32 = AstModParser.tryParseModifiedTest(src, tokens, &ast, &extra, &st, &decls, at: n)
+        let mt: u32 = AstModParser.tryParseModifiedTest(src, tokens, &ast, &extra, &st, &decls, at: nIn)
         if mt != 0 {
-            return mt == 2 ? (n +% 1) : n
+            return mt == 2 ? (nIn +% 1) : nIn
         }
-        AstModParser.pushDeclBounded(AstModParser.parseTopDeclaration(src, tokens, &ast, &extra, &st), n: n, &decls, &st)
+        AstModParser.pushDeclBounded(AstModParser.parseTopDeclaration(src, tokens, &ast, &extra, &st), n: nIn, &decls, &st)
     }
 
     private static fun pushDeclBounded(d: u32, n: usize, decls: inout Span<u32>, st: inout Span<u32>) -> usize {

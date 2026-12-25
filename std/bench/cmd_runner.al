@@ -31,6 +31,7 @@ native fun proc_pid_rusage(_ pid: i32, _ flavor: i32, buffer: inout Span<u64>) -
 native fun wait4(_ pid: i32, _ statusOut: Str, _ options: i32, _ rusageOut: Str) -> i32
 native fun unlink(_ path: Str) -> i32
 native fun getpid() -> i32
+native fun getenv(_ name: Str) -> u64
 
 /// Resource sample captured from a single subprocess invocation via `waitid(WNOWAIT)` + `proc_pid_rusage` + `wait4`.
 pub struct CmdRunSample: Sendable {
@@ -249,11 +250,41 @@ pub struct CmdBenchRunner: Sendable {
         CmdBenchRunner.runOnceWithCluster(command, envp, cluster: .defaultCluster)
     }
 
-    /// Executes one shell command string via `/bin/sh -c` on `cluster` and returns its `rusage_info_v6` + `wait4` [[CmdRunSample]].
+    private static fun appendEnvVar(_ key: Span<u8>, _ keyC: Str, buf: inout Span<u8>, cur: inout usize, envp: inout Span<u64>, eCnt: inout usize) {
+        let val: u64 = getenv(keyC)
+        if val == 0 || eCnt +% 1 >= envp.count { return }
+        let vs: Substring = Substring.fromCString(val as Str)
+        if cur +% key.count +% 1 +% vs.count +% 1 > buf.count { return }
+        let start: usize = cur
+        for i in 0..key.count {
+            buf[cur] = key[i]
+            cur +%= 1
+        }
+        buf[cur] = '='
+        cur +%= 1
+        for i in 0..vs.count {
+            buf[cur] = vs.byteAt(i)
+            cur +%= 1
+        }
+        buf[cur] = 0
+        cur +%= 1
+        envp[eCnt] = (buf.rawPtr as u64) +% (start as u64)
+        eCnt +%= 1
+    }
+
+    /// Executes one shell command string via `/bin/sh -c` on `cluster`, forwarding standard host env vars (`PATH`, `HOME`, `TMPDIR`, `TERM`, `LANG`).
     pub static fun runOnceOnCluster(_ command: Str, cluster: CpuCluster) -> CmdRunSample {
-        var emptyEnv = Span<u64>(stack: 2)
-        emptyEnv[0] = 0
-        CmdBenchRunner.runOnceWithCluster(command, emptyEnv, cluster: cluster)
+        var envBuf = Span<u8>(stack: 4096)
+        var envp = Span<u64>(stack: 8)
+        var cur: usize = 0
+        var eCnt: usize = 0
+        CmdBenchRunner.appendEnvVar(b"PATH", "PATH", &envBuf, &cur, &envp, &eCnt)
+        CmdBenchRunner.appendEnvVar(b"HOME", "HOME", &envBuf, &cur, &envp, &eCnt)
+        CmdBenchRunner.appendEnvVar(b"TMPDIR", "TMPDIR", &envBuf, &cur, &envp, &eCnt)
+        CmdBenchRunner.appendEnvVar(b"TERM", "TERM", &envBuf, &cur, &envp, &eCnt)
+        CmdBenchRunner.appendEnvVar(b"LANG", "LANG", &envBuf, &cur, &envp, &eCnt)
+        envp[eCnt] = 0
+        CmdBenchRunner.runOnceWithCluster(command, envp, cluster: cluster)
     }
 
     /// Executes one shell command string via `/bin/sh -c` and returns its `rusage_info_v6` + `wait4` [[CmdRunSample]].

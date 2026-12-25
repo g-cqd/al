@@ -273,12 +273,12 @@ pub struct SemaProto {
         SemaTraits.markSynthValueMethod(src, tokens, ast, extra, meta, functionNode: functionNode, sbase: sbase, stride: stride, symCount: symCount, &syms)
     }
 
-    /// Records explicit `: Sendable` (`|= 1`) or `~Sendable` (`|= 2`) conformance override (`~Sendable` always dominates).
+    /// Records explicit `: Sendable` / `@unchecked Sendable` (`|= 1`) or `~Sendable` (`|= 2`) conformance override (`~Sendable` always dominates).
     pub static fun updateConformanceTraitFlags(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, confNode: u32, tFlags: inout Span<u32>) {
         let pTok = AstArena.nodeToken(ast, confNode) as usize
         if pTok < tokens.count && AstArena.tokenMatches(src, tokens[pTok], b"Sendable") {
             let cAux: u32 = AstArena.nodeAux(ast, confNode)
-            if cAux == 0 {
+            if cAux == 0 || cAux == 3 {
                 tFlags[3] |= 1
             } else if cAux == 2 {
                 tFlags[3] |= 2

@@ -58,11 +58,6 @@ pub struct DriverLlvmLink {
         }
         let _s: usize = DriverFS.copyStr(".al_objs.txt", &listPath, at: p)
         let _u: i32 = unlink(listPath.ptr)
-        let fl: i32 = Target.os == .linux ? 577 : 1537
-        let fd: i32 = open(listPath.ptr, fl, 384)
-        if (fd as u32) >= 0x8000_0000 {
-            return false
-        }
         var buf = Span<u8>.allocate(count: 131_072)
         var pos: usize = 0
         for i in 0..objCount {
@@ -79,8 +74,7 @@ pub struct DriverLlvmLink {
                 pos +%= 1
             }
         }
-        let ok: bool = DriverFS.writeAll(fd: fd, buf, byteCount: pos)
-        let _cl: i32 = close(fd)
+        let ok: bool = DriverFS.writeExclusivePrivate(listPath.ptr, buf, byteCount: pos)
         buf.deallocate()
         ok
     }

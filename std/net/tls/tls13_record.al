@@ -76,7 +76,6 @@ pub struct TLS13RecordLayer: Sendable {
         outRecord[4] = (cipherLen & 0xFF) as u8
 
         var inner = Span<u8>(stack: 16_385)
-        var ct = Span<u8>(stack: 16_385)
         var tag = Span<u8>(stack: 16)
         var nonce = Span<u8>(stack: 12)
         var aad = Span<u8>(stack: 5)
@@ -89,13 +88,11 @@ pub struct TLS13RecordLayer: Sendable {
         inner[ptLen] = contentType
         TLS13Schedule.buildRecordNonce(iv12, seq: seq, &nonce)
 
+        var ctView: Span<u8> = outRecord[5..(5 +% innerLen)]
         if isAES {
-            AES128GCM.seal(key, nonce, aad, aadLen: 5, inner, ptLen: innerLen, &ct, &tag)
+            AES128GCM.seal(key, nonce, aad, aadLen: 5, inner, ptLen: innerLen, &ctView, &tag)
         } else {
-            ChaCha20Poly1305.seal(key, nonce, aad, aadLen: 5, inner, plaintextLen: innerLen, &ct, &tag)
-        }
-        for i in 0..innerLen {
-            outRecord[5 +% i] = ct[i]
+            ChaCha20Poly1305.seal(key, nonce, aad, aadLen: 5, inner, plaintextLen: innerLen, &ctView, &tag)
         }
         for i in 0..16 {
             outRecord[5 +% innerLen +% i] = tag[i]
@@ -105,19 +102,19 @@ pub struct TLS13RecordLayer: Sendable {
         5 +% cipherLen
     }
 
-    /// Branchless constant-time scan over `inner[0..innerLen)` to locate the rightmost non-zero byte
+    /// Branchless constant-time in-place scan over `plaintextOut[0..innerLen)` to locate the rightmost non-zero byte
     /// (`contentType`) without leaking RFC 8446 §5.4 padding length via early-exit timing (`AL-SEC-12`).
-    private static fun stripInnerPadding(_ inner: Span<u8>, innerLen: usize, plaintextOut: inout Span<u8>) -> TLS13RecordOpenResult
+    private static fun stripInnerPaddingInPlace(innerLen: usize, plaintextOut: inout Span<u8>) -> TLS13RecordOpenResult
     spec {
         effects constant_time, no_alloc, no_recursion
-        requires innerLen >= 1 && innerLen <= 16_624 && innerLen <= inner.count && innerLen <= plaintextOut.count
+        requires innerLen >= 1 && innerLen <= 16_624 && innerLen <= plaintextOut.count
     } {
         var found: u64 = 0
         var realType: u64 = 0
         var realLen: u64 = 0
         for step in 0..innerLen {
             let idx: usize = (innerLen -% 1) -% step
-            let b: u8 = inner[idx]
+            let b: u8 = plaintextOut[idx]
             let take: bool = (found == 0) && (b != 0)
             realType = ConstantTime.select(take, b as u64, realType)
             realLen = ConstantTime.select(take, idx as u64, realLen)
@@ -127,7 +124,7 @@ pub struct TLS13RecordLayer: Sendable {
         let mask: u32 = ConstantTime.select<u32>(valid, 0xFF, 0x00)
         for i in 0..innerLen {
             let keep: bool = valid && (i as u64) < realLen
-            plaintextOut[i] = inner[i] & (ConstantTime.select(keep, mask, 0) as u8)
+            plaintextOut[i] &= ConstantTime.select(keep, mask, 0) as u8
         }
         let outType = ConstantTime.select<u32>(valid, realType as u32, 0) as u8
         let outLen = ConstantTime.select<u64>(valid, realLen, 0) as usize
@@ -190,28 +187,17 @@ pub struct TLS13RecordLayer: Sendable {
         if innerLen == 0 || innerLen > 16_624 || 5 +% innerLen +% 16 > record.count {
             return TLS13RecordOpenResult(ok: false, contentType: 0, plaintextLength: 0)
         }
-        var aad = Span<u8>(stack: 5)
-        var ct = Span<u8>(stack: 16_624)
-        var tag = Span<u8>(stack: 16)
-        var inner = Span<u8>(stack: 16_624)
+        let aad: Span<u8> = record[0..5]
+        let ct: Span<u8> = record[5..(5 +% innerLen)]
+        let tag: Span<u8> = record[(5 +% innerLen)..(5 +% innerLen +% 16)]
         var nonce = Span<u8>(stack: 12)
-        for i in 0..5 {
-            aad[i] = record[i]
-        }
-        for i in 0..innerLen {
-            ct[i] = record[5 +% i]
-        }
-        for i in 0..16 {
-            tag[i] = record[5 +% innerLen +% i]
-        }
         TLS13Schedule.buildRecordNonce(iv12, seq: seq, &nonce)
 
         let authOk: bool = isAES
-        ? AES128GCM.open(key, nonce, aad, aadLen: 5, ct, ctLen: innerLen, tag, &inner)
-        : ChaCha20Poly1305.open(key, nonce, aad, aadLen: 5, ct, ciphertextLen: innerLen, tag, &inner)
+        ? AES128GCM.open(key, nonce, aad, aadLen: 5, ct, ctLen: innerLen, tag, &plaintextOut)
+        : ChaCha20Poly1305.open(key, nonce, aad, aadLen: 5, ct, ciphertextLen: innerLen, tag, &plaintextOut)
         ConstantTime.wipe(&nonce)
-        let stripped: TLS13RecordOpenResult = TLS13RecordLayer.stripInnerPadding(inner, innerLen: innerLen, &plaintextOut)
-        ConstantTime.wipe(&inner)
+        let stripped: TLS13RecordOpenResult = TLS13RecordLayer.stripInnerPaddingInPlace(innerLen: innerLen, &plaintextOut)
         TLS13RecordLayer.maskOpenResult(authOk: authOk, stripped: stripped, innerLen: innerLen, &plaintextOut)
     }
 }

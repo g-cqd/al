@@ -175,6 +175,7 @@ pub struct ProtoIndex: Sendable {
     }
 
     /// Reads one non-group field body (`varint`, `fixed64`, `fixed32`, or length-delimited).
+    @inline(always)
     private static fun readBodyField(
         _ buf: Span<u8>,
         tagWire: u8,
@@ -215,6 +216,7 @@ pub struct ProtoIndex: Sendable {
 
     /// Indexes one field at `position` into `entries[base..base+4)`.
     /// Returns `(status << 32) | nextPosition`.
+    @inline(always)
     private static fun indexOneField(
         _ buf: Span<u8>,
         at position: usize,

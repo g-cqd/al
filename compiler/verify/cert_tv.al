@@ -10,49 +10,31 @@ use compiler.verify.sat_rup
 
 /// Stateless LLVM IR SSA evaluator and translation validator.
 pub struct CertTv {
-    private static fun isWs(_ b: u8) -> bool {
-        b == ' ' || b == '\t' || b == '\r'
-    }
-
-    private static fun isDigit(_ b: u8) -> bool {
-        b >= '0' && b <= '9'
-    }
-
-    private static fun isIdChar(_ b: u8) -> bool {
-        (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_' || b == '.'
-    }
+    private static fun isWs(_ b: u8) -> bool { b == ' ' || b == '\t' || b == '\r' }
+    private static fun isDigit(_ b: u8) -> bool { b >= '0' && b <= '9' }
+    private static fun isIdChar(_ b: u8) -> bool { (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_' || b == '.' }
 
     private static fun matchAt(_ s: Span<u8>, at i: usize, hi: usize, _ pat: Span<u8>) -> bool {
-        if i +% pat.count > hi {
-            return false
-        }
+        if i +% pat.count > hi { return false }
         for k in 0..pat.count {
-            if s[i +% k] != pat[k] {
-                return false
-            }
+            if s[i +% k] != pat[k] { return false }
         }
         true
     }
 
     private static fun skipWs(_ s: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
-        for i < hi && CertTv.isWs(s[i]) limit 256 {
-            i +%= 1
-        }
+        for i < hi && CertTv.isWs(s[i]) limit 256 { i +%= 1 }
         i
     }
 
     private static fun findLineEnd(_ s: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
-        for i < hi && s[i] != '\n' limit 4096 {
-            i +%= 1
-        }
+        for i < hi && s[i] != '\n' limit 4096 { i +%= 1 }
         i
     }
 
-    private static fun maskForBits(_ bits: u32) -> u64 {
-        bits >= 64 ? 0xFFFF_FFFF_FFFF_FFFF : (((1 as u64) << (bits as u64)) -% 1)
-    }
+    private static fun maskForBits(_ bits: u32) -> u64 { bits >= 64 ? 0xFFFF_FFFF_FFFF_FFFF : (((1 as u64) << (bits as u64)) -% 1) }
 
     private static fun parseU64(_ s: Span<u8>, pos0: usize, hi: usize, outEnd: inout Span<usize>) -> u64 {
         var i: usize = pos0
@@ -104,11 +86,15 @@ pub struct CertTv {
         0
     }
 
-    /// Auto-detects primary integer bitwidth (`8`, `16`, `32`, `64`) from `iN` types in `ir`.
+    /// Auto-detects primary integer bitwidth (`8`, `16`, `32`, `64`) from `iN` types in `ir` (skipping `;` comments).
     pub static fun detectBits(_ ir: Span<u8>, irLen: usize) -> u32 {
         let lim: usize = irLen <= ir.count ? irLen : ir.count
         var i: usize = 0
         for i +% 2 < lim limit 65_536 {
+            if ir[i] == ';' {
+                i = CertTv.findLineEnd(ir, pos0: i, hi: lim) +% 1
+                continue
+            }
             if ir[i] == 'i' && (i == 0 || !CertTv.isIdChar(ir[i -% 1])) && CertTv.isDigit(ir[i +% 1]) {
                 var e = Span<usize>(stack: 1)
                 let w: u64 = CertTv.parseU64(ir, pos0: i +% 1, hi: lim, &e)
@@ -205,49 +191,69 @@ pub struct CertTv {
         0
     }
 
-    private static fun markNuwIf(cond: bool, isNuw: bool, poison: inout Span<u32>) {
-        if isNuw && cond {
-            poison[0] = 1
-        }
+    private static fun markPoisonIf(cond: bool, enabled: bool, poison: inout Span<u32>) {
+        if enabled && cond { poison[0] = 1 }
     }
 
-    private static fun evalBinOp(op: u32, a: u64, b: u64, bits: u32, isNuw: bool, poison: inout Span<u32>) -> u64 {
-        let mask: u64 = CertTv.maskForBits(bits)
-        let am: u64 = a & mask
-        let bm: u64 = b & mask
+    private static fun signedSignBit(_ bits: u32) -> u64 {
+        (1 as u64) << ((bits >= 64 ? 63 : (bits -% 1)) as u64)
+    }
+
+    private static fun evalAddSubMul(op: u32, am: u64, bm: u64, bits: u32, mask: u64, flags: u32, poison: inout Span<u32>) -> u64 {
+        let nuw: bool = (flags & 1) != 0
+        let nsw: bool = (flags & 2) != 0
+        let sb: u64 = CertTv.signedSignBit(bits)
         if op == 1 {
             let s: u64 = am +% bm
-            CertTv.markNuwIf(cond: bits < 64 && s > mask, isNuw: isNuw, &poison)
+            CertTv.markPoisonIf(cond: bits >= 64 ? (s < am) : (s > mask), enabled: nuw, &poison)
+            CertTv.markPoisonIf(cond: (((~(am ^ bm)) & (am ^ s)) & sb) != 0, enabled: nsw, &poison)
             return s & mask
         }
         if op == 2 {
-            CertTv.markNuwIf(cond: am < bm, isNuw: isNuw, &poison)
-            return (am -% bm) & mask
+            let d: u64 = (am -% bm) & mask
+            CertTv.markPoisonIf(cond: am < bm, enabled: nuw, &poison)
+            CertTv.markPoisonIf(cond: (((am ^ bm) & (am ^ d)) & sb) != 0, enabled: nsw, &poison)
+            return d
         }
-        if op == 3 {
-            let p: u64 = am *% bm
-            CertTv.markNuwIf(cond: bits < 64 && p > mask, isNuw: isNuw, &poison)
-            return p & mask
+        let p: u64 = am *% bm
+        CertTv.markPoisonIf(cond: bits >= 64 ? (am != 0 && (p / am) != bm) : (p > mask), enabled: nuw, &poison)
+        CertTv.markPoisonIf(cond: nsw && (am != 0 && bm != 0), enabled: nsw && (bits >= 64 ? (((am as i64) *% (bm as i64)) / (am as i64) != (bm as i64) || (am == sb && bm == mask)) : ((p & mask) != p)), &poison)
+        p & mask
+    }
+
+    private static fun evalBinOp(op: u32, a: u64, b: u64, bits: u32, flags: u32, poison: inout Span<u32>) -> u64 {
+        let mask: u64 = CertTv.maskForBits(bits)
+        let am: u64 = a & mask
+        let bm: u64 = b & mask
+        if op >= 1 && op <= 3 {
+            return CertTv.evalAddSubMul(op: op, am: am, bm: bm, bits: bits, mask: mask, flags: flags, &poison)
         }
-        if op == 4 {
-            return bm == 0 ? 0 : (am / bm)
-        }
-        if op == 5 {
-            return bm == 0 ? 0 : (am % bm)
+        if op == 4 || op == 5 {
+            if bm == 0 {
+                poison[0] = 1
+                return 0
+            }
+            if op == 4 {
+                CertTv.markPoisonIf(cond: (am % bm) != 0, enabled: (flags & 4) != 0, &poison)
+                return am / bm
+            }
+            return am % bm
         }
         CertTv.evalBitOp(op: op, a: a, b: b, mask: mask)
     }
 
-    private static fun skipFlags(_ s: Span<u8>, pos0: usize, hi: usize, isNuw: inout Span<u32>) -> usize {
+    private static fun skipFlags(_ s: Span<u8>, pos0: usize, hi: usize, flags: inout Span<u32>) -> usize {
         var i: usize = pos0
         for _step in 0..4 {
             i = CertTv.skipWs(s, pos0: i, hi: hi)
             if CertTv.matchAt(s, at: i, hi: hi, b"nuw") && (i +% 3 >= hi || s[i +% 3] == ' ') {
-                isNuw[0] = 1
+                flags[0] |= 1
                 i +%= 3
             } else if CertTv.matchAt(s, at: i, hi: hi, b"nsw") && (i +% 3 >= hi || s[i +% 3] == ' ') {
+                flags[0] |= 2
                 i +%= 3
             } else if CertTv.matchAt(s, at: i, hi: hi, b"exact") && (i +% 5 >= hi || s[i +% 5] == ' ') {
+                flags[0] |= 4
                 i +%= 5
             } else {
                 break
@@ -296,7 +302,7 @@ pub struct CertTv {
         if ok2[0] == 0 {
             return false
         }
-        let res: u64 = CertTv.evalBinOp(op: op, a: a, b: b, bits: bits, isNuw: nuw[0] != 0, &poison)
+        let res: u64 = CertTv.evalBinOp(op: op, a: a, b: b, bits: bits, flags: nuw[0], &poison)
         CertTv.putReg(CertTv.hashReg(s, lo: rs, hi: re), res, &keys, &vals, &cnt)
         true
     }

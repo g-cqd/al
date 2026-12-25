@@ -242,6 +242,19 @@ pub struct ProtocolAxiomVerifier {
         true
     }
 
+    private static fun finishAxiomStats(_ stats: Span<u32>, rep: inout Span<u32>) -> u32 {
+        if stats[0] == 0 {
+            return 1
+        }
+        if stats[1] != 0 {
+            return stats[1]
+        }
+        if rep.count >= 5 {
+            rep[4] +%= 1
+        }
+        0
+    }
+
     /// Checks one axiom on one conforming struct: `0` = holds on all points, otherwise an error count.
     private static fun verifyAxiom(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -258,7 +271,7 @@ pub struct ProtocolAxiomVerifier {
         var fKinds = Span<u32>(stack: 6)
         var fHashes = Span<u32>(stack: 6)
         let fCnt: usize = ProtocolAxiomVerifier.recordFields(src, tokens, ast, extra, structNode: structNode, &fKinds, &fHashes)
-        if pCnt == 0 || pCnt > 4 {
+        if pCnt > 4 {
             return 1
         }
         if !ProtocolAxiomVerifier.classifyParams(src, tokens, ast, extra, pOff: pOff, pCnt: pCnt, fCnt: fCnt, &pKinds, &pHashes) {
@@ -267,7 +280,6 @@ pub struct ProtocolAxiomVerifier {
         var env = Span<u64>(stack: 64)
         var pool = Span<u64>(stack: 32)
         var pLenBox = Span<u32>(stack: 1)
-        pLenBox[0] = 0
         ProtocolAxiomVerifier.collectConstPool(src, tokens, ast, extra, node: structNode, depth: 0, &pool, &pLenBox)
         var meta4 = Span<u32>(stack: 4)
         meta4[0] = pCnt as u32
@@ -275,23 +287,15 @@ pub struct ProtocolAxiomVerifier {
         meta4[2] = pLenBox[0]
         meta4[3] = structNode
         var stats = Span<u32>(stack: 2)
-        stats[0] = 0
-        stats[1] = 0
-        let totalPts: usize = 512 +% (pLenBox[0] as usize)
+        let totalPts: usize = pCnt == 0 ? 1 : (512 +% (pLenBox[0] as usize))
         for t in 0..totalPts {
-            ProtocolAxiomVerifier.bindPoint(t: t, pHashes, pKinds, fKinds, fHashes, pool, meta4, &env)
+            env[0] = 0
+            if pCnt > 0 {
+                ProtocolAxiomVerifier.bindPoint(t: t, pHashes, pKinds, fKinds, fHashes, pool, meta4, &env)
+            }
             ProtocolAxiomVerifier.checkPoint(src, tokens, ast, extra, moduleRoot: moduleRoot, meta: meta, env, &stats)
         }
-        if stats[0] == 0 {
-            return 1
-        }
-        if stats[1] != 0 {
-            return stats[1]
-        }
-        if rep.count >= 5 {
-            rep[4] +%= 1
-        }
-        0
+        ProtocolAxiomVerifier.finishAxiomStats(stats, &rep)
     }
 
     private static fun findProtocol(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, nameHash: u32) -> u32 {

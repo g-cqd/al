@@ -87,13 +87,13 @@ pub struct DriverPkgCli {
         DriverPkgCli.putStr("{\"bomFormat\":\"CycloneDX\",\"specVersion\":\"1.5\",\"metadata\":{\"component\":{\"name\":\"", &sb, &sp)
         let ep = entry as *u8
         let el: usize = DriverFS.strLength(entry)
+        let maxNameEnd: usize = sb.count -% 48
         for i in 0..el {
+            if sp[0] +% 2 >= maxNameEnd { break }
             let b: u8 = ep[i]
-            if b == '"' {
-                DriverPkgCli.putStr("\\\"", &sb, &sp)
-            } else if b == '\\' {
-                DriverPkgCli.putStr("\\\\", &sb, &sp)
-            } else if b >= 32 && sp[0] +% 1 < sb.count {
+            if b == '"' { DriverPkgCli.putStr("\\\"", &sb, &sp) }
+            else if b == '\\' { DriverPkgCli.putStr("\\\\", &sb, &sp) }
+            else if b >= 32 {
                 sb[sp[0]] = b
                 sp[0] +%= 1
             }
@@ -252,11 +252,18 @@ pub struct DriverPkgCli {
         if (optFlags & 1_048_576) != 0 {
             var smt = Span<u8>(stack: 2048)
             var pos = Span<usize>(stack: 1)
-            pos[0] = 0
             DriverPkgCli.putStr("; al audit SMT-LIB2 export (QF_BV)\n(set-logic QF_BV)\n", &smt, &pos)
             for idx in 0..(fileCount < 8 ? fileCount : 8) {
                 DriverPkgCli.putStr("; module: ", &smt, &pos)
-                DriverPkgCli.putCStringAt(pathPool, off: pathOffs[order[idx] as usize] as usize, &smt, &pos)
+                var pi = pathOffs[order[idx] as usize] as usize
+                for pi < pathPool.count && pathPool[pi] != 0 && pos[0] +% 32 < smt.count limit 512 {
+                    let b: u8 = pathPool[pi]
+                    if b >= 32 && b != '\r' && b != '\n' {
+                        smt[pos[0]] = b
+                        pos[0] +%= 1
+                    }
+                    pi +%= 1
+                }
                 DriverPkgCli.putStr("\n", &smt, &pos)
             }
             DriverPkgCli.putStr("(check-sat)\n", &smt, &pos)
@@ -273,9 +280,7 @@ pub struct DriverPkgCli {
         DriverFS.printStr(" HeapBuf, ")
         DriverFS.printU32(obStats[1] +% obStats[2] +% obStats[3])
         DriverFS.printStr(" obligations")
-        if (optFlags & 524_288) != 0 {
-            DriverFS.printStr(" [strict-ct]")
-        }
+        if (optFlags & 524_288) != 0 { DriverFS.printStr(" [strict-ct]") }
         DriverFS.printStr(" (")
         DriverFS.printMs(DriverFS.nowNs() -% t0)
         DriverFS.printStr(")\n")

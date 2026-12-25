@@ -131,7 +131,7 @@ pub struct OwnershipStack {
         if filledBase != 0 {
             return OwnershipStack.isStackBackedDepth(src, tokens, ast, extra, expr: filledBase, names, flags, state, depth: depth +% 1)
         }
-        if k == AstKind.sliceExpression() {
+        if k == AstKind.sliceExpression() || k == AstKind.member() {
             return OwnershipStack.isStackBackedDepth(src, tokens, ast, extra, expr: AstArena.nodeA(ast, expr), names, flags, state, depth: depth +% 1)
         }
         OwnershipStack.isStackBackedCompound(src, tokens, ast, extra, expr: expr, names, flags, state, depth: depth)

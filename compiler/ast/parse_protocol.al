@@ -40,8 +40,15 @@ pub struct AstProtocolParser {
             && tokenKind(AstArena.cur(tokens, st)) == 70 && tokenKind(AstArena.peek(tokens, st, 1)) == 25
     }
 
+    private static fun shouldRecordUncheckedConformance(inWhere: bool, angle: u32, prevKind: u8, _ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>) -> bool {
+        !inWhere && angle == 0 && (prevKind == 41 || prevKind == 39)
+            && tokenKind(AstArena.cur(tokens, st)) == 32
+            && AstArena.tokenMatches(src, AstArena.cur(tokens, st), b"@unchecked")
+            && tokenKind(AstArena.peek(tokens, st, 1)) == 25
+    }
+
     private static fun tryRecordOneConformance(
-        inWhere: bool, angle: u32, prevKind: u8, _ tokens: Span<u64>, ast: inout Span<u32>, st: inout Span<u32>, members: inout Span<u32>, nIn: usize
+        inWhere: bool, angle: u32, prevKind: u8, _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, st: inout Span<u32>, members: inout Span<u32>, nIn: usize
     ) -> usize {
         if nIn >= members.count {
             return nIn
@@ -50,6 +57,12 @@ pub struct AstProtocolParser {
             let _tl: u32 = AstArena.bump(tokens, &st)
             let pTok: u32 = AstArena.bump(tokens, &st)
             members[nIn] = AstArena.alloc(&ast, &st, kind: AstKind.conformanceDeclaration(), aux: 2, tok: pTok, a: 0, b: 0)
+            return nIn +% 1
+        }
+        if AstProtocolParser.shouldRecordUncheckedConformance(inWhere: inWhere, angle: angle, prevKind: prevKind, src, tokens, st) {
+            let _at: u32 = AstArena.bump(tokens, &st)
+            let pTok: u32 = AstArena.bump(tokens, &st)
+            members[nIn] = AstArena.alloc(&ast, &st, kind: AstKind.conformanceDeclaration(), aux: 3, tok: pTok, a: 0, b: 0)
             return nIn +% 1
         }
         if AstProtocolParser.shouldRecordConformance(inWhere: inWhere, angle: angle, prevKind: prevKind, nextKind: tokenKind(AstArena.cur(tokens, st))) {
@@ -84,7 +97,7 @@ pub struct AstProtocolParser {
                 angle = angle -% 1
             }
             let _t: u32 = AstArena.bump(tokens, &st)
-            n = AstProtocolParser.tryRecordOneConformance(inWhere: inWhere, angle: angle, prevKind: k, tokens, &ast, &st, &members, nIn: n)
+            n = AstProtocolParser.tryRecordOneConformance(inWhere: inWhere, angle: angle, prevKind: k, src, tokens, &ast, &st, &members, nIn: n)
         }
         n
     }

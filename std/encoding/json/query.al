@@ -167,12 +167,12 @@ pub struct JSONQuery: Sendable {
     }
 
     /// Unescapes one RFC 6901 reference token `pointer[start..end)` (`~1` -> `/`, `~0` -> `~`) into `tokenBuf`.
-    /// Returns the decoded byte length, or `tokenBuf.count + 1` if `tokenBuf` is too small.
+    /// Returns the decoded byte length, `tokenBuf.count + 1` on overflow, or `tokenBuf.count + 2` on invalid `~` escape.
     private static fun unescapeToken(_ pointer: Span<u8>, start: usize, end: usize, tokenBuf: inout Span<u8>) -> usize
     spec {
         effects no_alloc, no_recursion
         requires start <= end && end <= pointer.count && pointer.count <= 1_000_000_000 && tokenBuf.count <= 1_000_000_000
-        ensures result <= tokenBuf.count + 1
+        ensures result <= tokenBuf.count + 2
     } {
         var length: usize = 0
         var i: usize = start
@@ -181,7 +181,10 @@ pub struct JSONQuery: Sendable {
                 return tokenBuf.count + 1
             }
             let c: u8 = pointer[i]
-            if c == '~' && i + 1 < end && (pointer[i + 1] == '1' || pointer[i + 1] == '0') {
+            if c == '~' {
+                if i + 1 >= end || (pointer[i + 1] != '1' && pointer[i + 1] != '0') {
+                    return tokenBuf.count + 2
+                }
                 tokenBuf[length] = pointer[i + 1] == '1' ? '/' : '~'
                 i += 2
             } else {
@@ -304,6 +307,9 @@ pub struct JSONQuery: Sendable {
         for _ in 0..(pointerLength + 1) invariant position >= 1 && position <= pointerLength + 1 && node <= tape.count {
             let end: usize = JSONQuery.findNextSlash(pointer, from: position, end: pointerLength)
             let length: usize = JSONQuery.unescapeToken(pointer, start: position, end: end, &tokenBuf)
+            if length == tokenBuf.count + 2 {
+                return (JSONQueryStatus.invalidSyntax as u64) << 32
+            }
             if length > tokenBuf.count {
                 return (JSONQueryStatus.scratchTooSmall as u64) << 32
             }

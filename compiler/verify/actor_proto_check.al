@@ -250,9 +250,13 @@ pub struct ActorProtoCheck {
     }
 
     private static fun conformanceProtoBits(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, m: u32) -> u32 {
-        let pt = AstArena.nodeAux(ast, m) == 0 ? (AstArena.nodeToken(ast, m) as usize) : tokens.count
+        let cAux: u32 = AstArena.nodeAux(ast, m)
+        let pt = (cAux == 0 || cAux == 3) ? (AstArena.nodeToken(ast, m) as usize) : tokens.count
         if pt >= tokens.count {
             return 0
+        }
+        if cAux == 3 {
+            return AstArena.tokenMatches(src, tokens[pt], b"Sendable") ? 256 : 0
         }
         let b1: u32 = AstArena.tokenMatches(src, tokens[pt], b"Equatable") ? 1 : 0
         let b2: u32 = AstArena.tokenMatches(src, tokens[pt], b"Hashable") ? 2 : 0
@@ -323,7 +327,8 @@ pub struct ActorProtoCheck {
 
     private static fun hasProtoContractError(_ flags: u32) -> bool {
         let ct6Err: bool = (flags & 8) != 0 && (((flags & 1) != 0 && (flags & 16) == 0) || ((flags & 2) != 0 && (flags & 32) == 0))
-        ct6Err || ((flags & 16) != 0 && (flags & 2) != 0 && (flags & 32) == 0)
+        let sendErr: bool = (flags & 64) != 0 && (flags & 128) != 0 && (flags & 256) == 0
+        ct6Err || sendErr || ((flags & 16) != 0 && (flags & 2) != 0 && (flags & 32) == 0)
     }
 
     /// Enforces CT-6 (direct/nested `secret` struct conforming to `Equatable`/`Hashable` without manual CT method),

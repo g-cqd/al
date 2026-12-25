@@ -62,7 +62,7 @@ pub struct DriverCliAux {
 
     pub static fun useParallelShards(modeCode: u32, fileCount: usize, optFlags: u32) -> bool {
         let isParMode: bool = modeCode == 7 || (modeCode == 6 && (optFlags & 96) == 0 && (optFlags & 16_384) == 0)
-        isParMode && fileCount >= 16 && (optFlags & 8) == 0 && (optFlags & 256) == 0 && (optFlags & 491_520) == 0
+        isParMode && fileCount >= 16 && (optFlags & 8) == 0 && (optFlags & 256) == 0 && (optFlags & 229_376) == 0
     }
 
     pub static fun isOptLevelFlag(_ arg: Str) -> bool {

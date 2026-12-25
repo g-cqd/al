@@ -12,8 +12,8 @@ pub struct DepositEvent {
     pub let amountCents: u64
 }
 
-/// Manual `: Sendable` override — permitted across `actor` boundaries!
-pub struct ExplicitSendToken: Sendable {
+/// Manual `@unchecked Sendable` override — permitted across `actor` boundaries!
+pub struct ExplicitSendToken: @unchecked Sendable {
     pub let rawAddr: *u8
     pub let epoch: u64
 }

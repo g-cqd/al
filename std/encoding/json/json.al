@@ -404,7 +404,7 @@ pub struct JSONTape: Sendable {
     }
 
     /// Tape index of the value of member `key` of the object at tape index `object`, or `0xFFFF_FFFF` if absent / not an object.
-    /// First match wins. Keys are compared on their raw (still escaped) bytes.
+    /// Last duplicate key wins (matching `JSONQuery.member` and `JSONDecoder`). Keys are compared on their raw bytes.
     pub static fun member(_ buf: Span<u8>, _ tape: Span<u64>, object: usize, key: Span<u8>) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -419,20 +419,21 @@ pub struct JSONTape: Sendable {
         }
         let count = TapeSlot.aux(head) as usize
         var i: usize = object + 1
+        var matched: usize = 0xFFFF_FFFF
         for _ in 0..count invariant i >= object + 1 && i <= tape.count {
             if i + 1 >= tape.count {
-                return 0xFFFF_FFFF
+                return matched
             }
             if JSONTape.rawKeyMatches(buf, tape[i], key: key) {
-                return i + 1
+                matched = i + 1
             }
             let following = TapeSlot.next(after: (i + 1) as u64, tape[i + 1]) as usize
             if following > tape.count || following <= i {
-                return 0xFFFF_FFFF
+                return matched
             }
             i = following
         }
-        0xFFFF_FFFF
+        matched
     }
 
     /// Kind (`JSONKind.*`) of the value at tape index `index`, or `0xFF` if out of range.

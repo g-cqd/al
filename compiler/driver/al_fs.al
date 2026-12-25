@@ -312,23 +312,16 @@ pub struct DriverFS {
         DriverFS.tryOpenModAl(p: p, &dst)
     }
 
-    private static fun tryStdlibRoot(_ rawImp: Span<u8>, rawLen: usize, dst: inout Span<u8>) -> usize {
-        if rawLen < 7 || rawImp[0] != 115 || rawImp[1] != 116 || rawImp[2] != 100 || rawImp[3] != 47 {
+    private static fun tryStdlibRoot(_ rawImp: Span<u8>, rawLen: usize, _ stdDir: Span<u8>, hasStdDir: bool, dst: inout Span<u8>) -> usize {
+        if !hasStdDir || rawLen < 7 || rawImp[0] != 115 || rawImp[1] != 116 || rawImp[2] != 100 || rawImp[3] != 47 {
             return 0
         }
-        var stdDir = Span<u8>(stack: 1024)
-        if DriverPaths.resolveStdDir(&stdDir) > 0 {
-            let n0: usize = DriverFS.tryOpenRelUnder(stdDir.ptr, "/", rawImp, tailLo: 4, tailHi: rawLen, &dst)
-            if n0 > 0 {
-                return n0
-            }
-        }
-        0
+        DriverFS.tryOpenRelUnder(stdDir.ptr, "/", rawImp, tailLo: 4, tailHi: rawLen, &dst)
     }
 
     private static fun copyImportLine(
         fileIdx: usize, _ buf: Span<u8>, start: usize, end: usize, _ pathPool: Span<u8>, _ pathOffs: Span<u32>, pathCount: usize,
-        dst: inout Span<u8>
+        _ stdDir: Span<u8>, hasStdDir: bool, dst: inout Span<u8>
     ) -> usize {
         let p: usize = DriverFS.copyImportLineRaw(buf, start: start, end: end, &dst)
         // Fast path: if `<path>.al` is already registered in `pathPool`, skip `open()`/`close()` syscall completely.
@@ -342,7 +335,7 @@ pub struct DriverFS {
         }
         var depBuf = Span<u8>(stack: 1024)
         let depLen: usize = DriverFS.tryPackageSrcOrDepPath(fileIdx: fileIdx, pathPool, pathOffs, dst, rawLen: p, &depBuf)
-        let altLen: usize = depLen > 0 ? depLen : DriverFS.tryStdlibRoot(dst, rawLen: p, &depBuf)
+        let altLen: usize = depLen > 0 ? depLen : DriverFS.tryStdlibRoot(dst, rawLen: p, stdDir, hasStdDir: hasStdDir, &depBuf)
         if altLen > 0 {
             for k in 0..altLen {
                 if k < dst.count {
@@ -384,13 +377,14 @@ pub struct DriverFS {
     }
 
     private static fun scanImportsForFile(
-        fileIdx: usize, _ src: Span<u8>, toks: inout Span<u64>, scratch: inout Span<u8>,
+        fileIdx: usize, _ src: Span<u8>, _ stdDir: Span<u8>, hasStdDir: bool,
         impBuf: inout Span<u8>, pathPool: inout Span<u8>, pathOffs: inout Span<u32>,
         counts: inout Span<u32>, edgeFrom: inout Span<u32>, edgeTo: inout Span<u32>
     ) {
         var icur = Span<u32>(stack: 4)
-        icur[0] = 0
-        let _ic: u32 = al1_extract_imports(src, &toks, &scratch, &impBuf, &icur)
+        var dummyToks = Span<u64>(stack: 1)
+        var dummyScratch = Span<u8>(stack: 1)
+        let _ic: u32 = al1_extract_imports(src, &dummyToks, &dummyScratch, &impBuf, &icur)
         let ilen = icur[0] as usize
         var p: usize = 0
         var cand = Span<u8>(stack: 256)
@@ -400,7 +394,7 @@ pub struct DriverFS {
                 e +%= 1
             }
             if e > p {
-                let _cn: usize = DriverFS.copyImportLine(fileIdx: fileIdx, impBuf, start: p, end: e, pathPool, pathOffs, pathCount: counts[0] as usize, &cand)
+                let _cn: usize = DriverFS.copyImportLine(fileIdx: fileIdx, impBuf, start: p, end: e, pathPool, pathOffs, pathCount: counts[0] as usize, stdDir, hasStdDir: hasStdDir, &cand)
                 let depIdx: usize = DriverFS.findOrAddPath(cand.ptr, &pathPool, &pathOffs, &counts)
                 let ec = counts[2] as usize
                 if depIdx != 0xFFFF_FFFF && depIdx != fileIdx && ec < edgeFrom.count {
@@ -452,8 +446,8 @@ pub struct DriverFS {
     ) -> usize {
         var counts = Span<u32>(stack: 4) // [nodeCount, pathPoolUsed, edgeCount, srcPoolUsed]
         let _root: usize = DriverFS.findOrAddPath(entryPath, &pathPool, &pathOffs, &counts)
-        var toks = Span<u64>.allocate(count: 65536)
-        var scratch = Span<u8>.allocate(count: 32)
+        var stdDir = Span<u8>(stack: 1024)
+        let hasStdDir: bool = DriverPaths.resolveStdDir(&stdDir) > 0
         var impBuf = Span<u8>.allocate(count: 4096)
         var edgeFrom = Span<u32>.allocate(count: 4096)
         var edgeTo = Span<u32>.allocate(count: 4096)
@@ -467,8 +461,6 @@ pub struct DriverFS {
                 DriverFS.printStr("al: cannot read: ")
                 DriverFS.printStr(pSlice.ptr)
                 DriverFS.printStr("\n")
-                toks.deallocate()
-                scratch.deallocate()
                 impBuf.deallocate()
                 edgeFrom.deallocate()
                 edgeTo.deallocate()
@@ -478,13 +470,11 @@ pub struct DriverFS {
             srcMeta[i *% 2 +% 1] = sLen as u32
             counts[3] = (sOff +% sLen) as u32
             let srcSlice: Span<u8> = srcPool[sOff..(sOff +% sLen)]
-            DriverFS.scanImportsForFile(fileIdx: i, srcSlice, &toks, &scratch, &impBuf, &pathPool, &pathOffs, &counts, &edgeFrom, &edgeTo)
+            DriverFS.scanImportsForFile(fileIdx: i, srcSlice, stdDir, hasStdDir: hasStdDir, &impBuf, &pathPool, &pathOffs, &counts, &edgeFrom, &edgeTo)
             i +%= 1
         }
         let n = counts[0] as usize
         let sorted: usize = DriverFS.topoSortEdges(nodeCount: n, edgeCount: counts[2] as usize, edgeFrom, edgeTo, &order)
-        toks.deallocate()
-        scratch.deallocate()
         impBuf.deallocate()
         edgeFrom.deallocate()
         edgeTo.deallocate()

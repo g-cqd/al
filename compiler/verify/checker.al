@@ -320,6 +320,10 @@ pub struct SelfHostCheck {
             let capErrs: u32 = EffectCaps.auditModuleIoCapsAndBudgets(src, tokens, ast, fnNodes[0..64], fnNodes[64..128], fnCount: fnIdx)
             rep[2] +%= (effErrs != 0 ? 1 : 0) +% capErrs
         }
+        let invErrs: u32 = InvariantVerifier.verifyModuleInvariants(src, tokens, ast, extra, moduleRoot: moduleRoot, &rep)
+        if invErrs != 0 && rep.count >= 3 {
+            rep[2] +%= invErrs
+        }
         rep.count >= 3 ? rep[2] : 0
     }
 
@@ -334,9 +338,8 @@ pub struct SelfHostCheck {
             return errs
         }
         let specErrs: u32 = SpecVerifier.verifyModuleSpecs(src, tokens, ast, extra, moduleRoot: moduleRoot, &rep)
-        let invErrs: u32 = InvariantVerifier.verifyModuleInvariants(src, tokens, ast, extra, moduleRoot: moduleRoot, &rep)
         let axErrs: u32 = ProtocolAxiomVerifier.verifyModuleAxioms(src, tokens, ast, extra, moduleRoot: moduleRoot, &rep)
-        let totalVerifyErrs: u32 = specErrs +% invErrs +% axErrs
+        let totalVerifyErrs: u32 = specErrs +% axErrs
         if totalVerifyErrs != 0 {
             if rep.count >= 3 {
                 rep[2] +%= totalVerifyErrs

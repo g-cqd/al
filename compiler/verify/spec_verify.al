@@ -157,18 +157,34 @@ pub struct SpecVerifier {
         var hasR: bool = hasIn
         var got: u32 = 0
         var tmp = Span<u64>(stack: 4)
+        var joinedEnv = Span<u64>(stack: 132)
+        var hasJoined = false
         for i in 0..aCnt {
             let arm: u32 = extra[aOff +% i]
+            let armBlk: u32 = AstArena.nodeB(ast, arm)
             var armEnv = Span<u64>(stack: 132)
             SpecEval.copyEnv(env, &armEnv)
-            let rc: u32 = SpecVerifier.evalBodyReturn(src, tokens, ast, extra, blk: AstArena.nodeB(ast, arm), depth: depth +% 1, &armEnv, &tmp)
-            if rc == 2 {
-                return 2
-            }
+            let rc: u32 = SpecVerifier.evalBodyReturn(src, tokens, ast, extra, blk: armBlk, depth: depth +% 1, &armEnv, &tmp)
+            if rc == 2 { return 2 }
             if rc == 1 {
                 hasR = SpecEval.mergeRet(&out, hasIn: hasR, tmp)
                 got = 1
             }
+            if !(rc == 1 && SpecVerifier.blockAlwaysReturns(ast, extra, blk: armBlk)) {
+                if !hasJoined {
+                    SpecEval.copyEnv(armEnv, &joinedEnv)
+                    hasJoined = true
+                } else {
+                    var prevJ = Span<u64>(stack: 132)
+                    SpecEval.copyEnv(joinedEnv, &prevJ)
+                    SpecEval.joinEnvs(&joinedEnv, prevJ, armEnv)
+                }
+            }
+        }
+        if hasJoined {
+            var prevE = Span<u64>(stack: 132)
+            SpecEval.copyEnv(env, &prevE)
+            SpecEval.joinEnvs(&env, prevE, joinedEnv)
         }
         got
     }

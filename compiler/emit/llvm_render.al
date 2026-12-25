@@ -12,8 +12,10 @@ use compiler.emit.c11_buf
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
+use compiler.emit.llvm_pco
 use compiler.emit.llvm_rt_hdr
 use compiler.parser.cursor
+use compiler.verify.diff_graph
 
 /// Pure serializer from validated `LlvmOp`/`LlvmTy` instructions to LLVM IR text.
 pub struct LlvmRender {
@@ -290,11 +292,25 @@ pub struct LlvmRender {
         LlvmRenderNames.putS(", i64 0\n", &out, &cur)
     }
 
+    private static fun renderBoundsGuard(rhs: u32, aux: u64, bPlan: u32, out: inout Span<u8>, cur: inout Span<u32>) {
+        if aux == 0 || bPlan == 1 { return }
+        LlvmRenderNames.putS("  call void @__al_bounds_chk(i64 ", &out, &cur)
+        if (bPlan & 0x8000_0000) != 0 {
+            LlvmRenderNames.putU64(&out, &cur, (bPlan & 0x7FFF_FFFF) as u64)
+        } else {
+            LlvmRenderNames.putRegister(&out, &cur, rhs)
+        }
+        LlvmRenderNames.putS(", i64 ", &out, &cur)
+        LlvmRenderNames.putRegister(&out, &cur, aux as u32)
+        LlvmRenderNames.putS(")\n", &out, &cur)
+    }
+
     private static fun renderGepOrCtrl(
-        _ op: LlvmOp, _ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32, aux: u64, out: inout Span<u8>, cur: inout Span<u32>
+        _ op: LlvmOp, _ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32, aux: u64, bPlan: u32, out: inout Span<u8>, cur: inout Span<u32>
     ) {
         switch op.code {
             case 24 {
+                LlvmRender.renderBoundsGuard(rhs: rhs, aux: aux, bPlan: bPlan, &out, &cur)
                 LlvmRenderNames.putS("  ", &out, &cur)
                 LlvmRenderNames.putRegister(&out, &cur, dst)
                 LlvmRenderNames.putS(" = getelementptr inbounds ", &out, &cur)
@@ -347,7 +363,7 @@ pub struct LlvmRender {
 
     private static fun renderOne(
         _ src: Span<u8>, _ tokens: Span<u64>, _ cpool: Span<u32>,
-        _ w0: u64, _ aux: u64, out: inout Span<u8>, cur: inout Span<u32>
+        _ w0: u64, _ aux: u64, bPlan: u32, out: inout Span<u8>, cur: inout Span<u32>
     ) {
         let op: LlvmOp = LlvmInstPack.instructionOpcode(w0)
         let ty: LlvmTy = LlvmInstPack.instructionType(w0)
@@ -389,16 +405,19 @@ pub struct LlvmRender {
             LlvmRenderNames.putS(", i64 0, i64 0\n", &out, &cur)
             return
         }
-        LlvmRender.renderGepOrCtrl(op, ty, dst: dst, lhs: lhs, rhs: rhs, aux: aux, &out, &cur)
+        LlvmRender.renderGepOrCtrl(op, ty, dst: dst, lhs: lhs, rhs: rhs, aux: aux, bPlan: bPlan, &out, &cur)
     }
 
     /// Serializes an entire validated `LlvmBuilder` instruction stream `ir[0..inst_cnt*2]` into `out`.
     /// Two-pass render: pass 1 hoists every static `alloca` (`op == 2/33/27`) into `entry:` so loops
-    /// never leak stack frames or defeat LLVM `mem2reg`/SROA.
+    /// never leak stack frames or defeat LLVM `mem2reg`/SROA, and shares `LlvmPco`/`DiffGraph` bounds elision.
     pub static fun renderBody(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ir: Span<u64>, _ cpool: Span<u32>,
         instructionCount: usize, out: inout Span<u8>, cur: inout Span<u32>
     ) {
+        var bPlan = Span<u32>(stack: 1024)
+        LlvmPco.computeBoundsPlan(ir, instOff: 0, instCnt: instructionCount, &bPlan)
+        let _dg: u32 = DiffGraph.refineBoundsPlan(ir, instCnt: instructionCount, &bPlan)
         for i in 0..instructionCount {
             let base: usize = i *% 2
             if base +% 1 < ir.count {
@@ -408,7 +427,8 @@ pub struct LlvmRender {
         for i in 0..instructionCount {
             let base: usize = i *% 2
             if base +% 1 < ir.count {
-                LlvmRender.renderOne(src, tokens, cpool, ir[base], ir[base +% 1], &out, &cur)
+                let bp: u32 = i < bPlan.count ? bPlan[i] : 0
+                LlvmRender.renderOne(src, tokens, cpool, ir[base], ir[base +% 1], bPlan: bp, &out, &cur)
             }
         }
     }

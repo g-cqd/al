@@ -179,21 +179,36 @@ pub struct TOML: Sendable {
         depths[0] >= 0 && depths[1] >= 0
     }
 
-    private static fun hasUnclosedQuoteOrControl(_ buf: Span<u8>, from start: usize, end limit: usize) -> bool
+    private static fun isTopLevelEq(c: u8, eq: usize, limit: usize, _ depths: Span<i32>) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires depths.count >= 2
+    } {
+        c == '=' && eq == limit && depths[0] == 0 && depths[1] == 0
+    }
+
+    /// Single-pass TOML key-value validator & `=` locator: checks control bytes, quotes, `[]`/`{}` balance, and finds top-level `=`.
+    /// Returns `end` if invalid or missing `=`.
+    private static fun scanKeyValueEq(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
+        ensures result >= start && result <= limit
     } {
         var p: usize = start
+        var eq: usize = limit
         var inQ = Span<u8>(stack: 1)
         var depths = Span<i32>(stack: 2)
-        for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
+        for p < limit invariant p >= start && p <= limit && eq >= start && eq <= limit limit limit - p + 1 {
             let c: u8 = buf[p]
-            if TOML.isBadLineChar(c: c, inQ: inQ[0], atEnd: p + 1 >= limit) { return true }
-            if inQ[0] == 0 && !TOML.updateBracketDepth(c: c, &depths) { return true }
+            if TOML.isBadLineChar(c: c, inQ: inQ[0], atEnd: p + 1 >= limit) { return limit }
+            if inQ[0] == 0 {
+                if TOML.isTopLevelEq(c: c, eq: eq, limit: limit, depths) { eq = p }
+                if !TOML.updateBracketDepth(c: c, &depths) { return limit }
+            }
             p = TOML.stepQuote(buf, p: p, limit: limit, &inQ)
         }
-        inQ[0] != 0 || depths[0] != 0 || depths[1] != 0
+        (inQ[0] != 0 || depths[0] != 0 || depths[1] != 0) ? limit : eq
     }
 
     private static fun parseKeyValue(_ buf: Span<u8>, start: usize, end: usize, nextLine: usize) -> TOMLEntry
@@ -201,15 +216,7 @@ pub struct TOML: Sendable {
         effects no_alloc, no_recursion
         requires start < end && end <= buf.count && buf.count <= 1_000_000_000
     } {
-        if TOML.hasUnclosedQuoteOrControl(buf, from: start, end: end) {
-            return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine)
-        }
-        var eq: usize = start
-        var inQ = Span<u8>(stack: 1)
-        for eq < end invariant eq >= start && eq <= end limit end - eq + 1 {
-            if inQ[0] == 0 && buf[eq] == '=' { break }
-            eq = TOML.stepQuote(buf, p: eq, limit: end, &inQ)
-        }
+        let eq: usize = TOML.scanKeyValueEq(buf, from: start, end: end)
         if eq >= end {
             return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine)
         }
