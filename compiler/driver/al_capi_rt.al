@@ -122,18 +122,24 @@ pub struct DriverCapiRt {
             let _r1: u64 = DriverCapiRtCore.c1(api[56], ct[19])
             return
         }
+        if targetCode != 0 {
+            let _r0: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c3(api[24], ct[5], 0, 0))
+            let _etf: u64 = DriverCapiRtCore.defineInternalFn(api, ct, endNm, fty: tsRsTy)
+            if targetCode == 1 {
+                let lfAsm: u64 = DriverCapiRtCore.c5(api[90], vTy, "lfence" as u64, "~{memory}" as u64, 1, 0)
+                let _lf: u64 = DriverCapiRtCore.c6(api[57], ct[19], vTy, lfAsm, 0, 0, em)
+            }
+            let _r1: u64 = DriverCapiRtCore.c1(api[56], ct[19])
+            return
+        }
         let tsEnFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], "timingsafe_enable_if_supported" as u64, tsEnTy)
         let tsRsFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], "timingsafe_restore_if_supported" as u64, tsRsTy)
-        let csdbAsm: u64 = DriverCapiRtCore.c5(api[90], vTy, (targetCode == 1 ? "lfence" : "csdb") as u64, "~{memory}" as u64, 1, 0)
-        let _r0: u64 = DriverCapiRtCore.c2(api[55], ct[19], targetCode == 0 ? DriverCapiRtCore.c6(api[57], ct[19], tsEnTy, tsEnFn, 0, 0, em) : DriverCapiRtCore.c3(api[24], ct[5], 0, 0))
+        let csdbAsm: u64 = DriverCapiRtCore.c5(api[90], vTy, "csdb" as u64, "~{memory}" as u64, 1, 0)
+        let _r0: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], tsEnTy, tsEnFn, 0, 0, em))
         let etf: u64 = DriverCapiRtCore.defineInternalFn(api, ct, endNm, fty: tsRsTy)
-        if targetCode != 2 {
-            let _cs: u64 = DriverCapiRtCore.c6(api[57], ct[19], vTy, csdbAsm, 0, 0, em)
-        }
-        if targetCode == 0 {
-            ca[0] = DriverCapiRtCore.c2(api[5], etf, 0)
-            let _rs: u64 = DriverCapiRtCore.c6(api[57], ct[19], tsRsTy, tsRsFn, ca.rawPtr as u64, 1, em)
-        }
+        let _cs: u64 = DriverCapiRtCore.c6(api[57], ct[19], vTy, csdbAsm, 0, 0, em)
+        ca[0] = DriverCapiRtCore.c2(api[5], etf, 0)
+        let _rs: u64 = DriverCapiRtCore.c6(api[57], ct[19], tsRsTy, tsRsFn, ca.rawPtr as u64, 1, em)
         let _r1: u64 = DriverCapiRtCore.c1(api[56], ct[19])
     }
 
@@ -202,12 +208,19 @@ pub struct DriverCapiRt {
         let rbLdV: u64 = DriverCapiRtCore.c4(api[33], ct[19], v16, rbGep, em)
         let _rbal: u64 = DriverCapiRtCore.c2(api[68], rbLdV, 1)
         let _rbret: u64 = DriverCapiRtCore.c2(api[55], ct[19], rbLdV)
-        // Simd16__movemask(<16 x i8>) -> i32 (bitmask of lane MSBs)
+        // Simd16__movemask(<16 x i8>) -> i32 (bitmask of lane MSBs; direct `i8x16.bitmask` on wasm32)
         ps[0] = v16
-        let mmFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "Simd16__movemask", fty: DriverCapiRtCore.c4(api[13], ct[4], ps.rawPtr as u64, 1, 0))
-        let mmMsb: u64 = DriverCapiRtCore.c5(api[45], ct[19], 40, DriverCapiRtCore.c2(api[5], mmFn, 0), DriverCapiRtCore.c1(api[25], v16), em)
-        let mmBits: u64 = DriverCapiRtCore.c4(api[76], ct[19], mmMsb, ct[3], em)
-        let _rmm: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c4(api[46], ct[19], mmBits, ct[4], em))
+        let mmTy: u64 = DriverCapiRtCore.c4(api[13], ct[4], ps.rawPtr as u64, 1, 0)
+        let mmFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "Simd16__movemask", fty: mmTy)
+        if ct.count >= 44 && ct[43] != 0 {
+            let bmI: u64 = DriverCapiRtCore.c3(api[10], ct[18], "llvm.wasm.bitmask.v16i8" as u64, mmTy)
+            ca[0] = DriverCapiRtCore.c2(api[5], mmFn, 0)
+            let _rmw: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], mmTy, bmI, ca.rawPtr as u64, 1, em))
+        } else {
+            let mmMsb: u64 = DriverCapiRtCore.c5(api[45], ct[19], 40, DriverCapiRtCore.c2(api[5], mmFn, 0), DriverCapiRtCore.c1(api[25], v16), em)
+            let mmBits: u64 = DriverCapiRtCore.c4(api[76], ct[19], mmMsb, ct[3], em)
+            let _rmm: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c4(api[46], ct[19], mmBits, ct[4], em))
+        }
         // Simd16__min(<16 x i8>, <16 x i8>) -> <16 x i8> (unsigned lane-wise min)
         ps[0] = v16
         ps[1] = v16
@@ -389,8 +402,8 @@ pub struct DriverCapiRt {
         let ctTgt: u32 = (rawTgt == 0 && Target.arch == .x86_64) ? 1 : rawTgt
         DriverCapiRt.initConstantTime(api, ct, targetCode: ctTgt)
         DriverCapiRt.initSimd16AndBits(api, ct)
-        DriverCapiSimd.initSimd4(api, ct, isArm64: ctTgt == 0)
-        DriverCapiSimd2.initSimd2AndAes(api, ct, isArm64: ctTgt == 0)
+        DriverCapiSimd.initSimd4(api, ct, targetCode: ctTgt)
+        DriverCapiSimd2.initSimd2AndAes(api, ct, targetCode: ctTgt)
         if rawTgt != 2 {
             DriverCapiRt.initTrapHelpers(api, ct)
         }

@@ -22,4 +22,6 @@ use al.std.compiler.tpde_jit
 use al.std.compiler.tpde_macho_exec
 use al.std.compiler.tpde_obj
 use al.std.compiler.tpde_x86_64
+use al.std.compiler.tpde_x86_64_ext
 use al.std.compiler.wasm_emit
+use al.std.compiler.wasm_simd_emit

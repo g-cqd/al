@@ -359,6 +359,24 @@ pub struct ChaCha20: Sendable {
         )
     }
 
+    private target(simd) static fun xorBlocksNeonLoop(
+        _ key: Span<u8>, counter: u32, _ nonce: Span<u8>, _ input: Span<u8>, len n: usize, out: inout Span<u8>
+    ) -> usize
+    spec { effects no_alloc, no_recursion; requires key.count >= 32 && nonce.count >= 12 && n <= input.count && n <= out.count && n <= 1_000_000_000; ensures result <= n } {
+        var initW = Span<u32>(stack: 16)
+        ChaCha20.loadInitWords(key, counter: counter, nonce, &initW)
+        let rot8Tbl: Simd16<u8> = Simd4<u32>.make(0x0201_0003, 0x0605_0407, 0x0A09_080B, 0x0E0D_0C0F).as_simd16()
+        var off: usize = 0
+        var ctr: u32 = counter
+        for off + 256 <= n limit n - off invariant off <= n {
+            ChaCha20.pass4Block(initW, ctr: ctr, rot8Tbl, input, at: off, &out)
+            off += 256
+            ctr +%= 4
+        }
+        ConstantTime.wipe(&initW)
+        off
+    }
+
     private target(neon) static fun xorBlocksNeonLoop(
         _ key: Span<u8>, counter: u32, _ nonce: Span<u8>, _ input: Span<u8>, len n: usize, out: inout Span<u8>
     ) -> usize

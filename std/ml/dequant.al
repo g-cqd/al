@@ -35,6 +35,34 @@ spec {
     acc
 }
 
+/// WebAssembly SIMD128 4-wide `f32x4` (`mul`+`add`, zero `fmaf` import) specialization of `dotF32`.
+target(wasm_simd)
+pub fun dotF32(_ a: Span<f32>, _ b: Span<f32>, count: usize) -> f32
+spec {
+    effects no_alloc, no_recursion
+    requires count <= a.count && count <= b.count
+} {
+    var v0 = Simd4<f32>.splat(0.0)
+    var v1 = Simd4<f32>.splat(0.0)
+    var i: usize = 0
+    for i +% 8 <= count limit 131_072 {
+        v0 = v0.add(Simd4<f32>.load(a, at: i).mul(Simd4<f32>.load(b, at: i)))
+        v1 = v1.add(Simd4<f32>.load(a, at: i +% 4).mul(Simd4<f32>.load(b, at: i +% 4)))
+        i +%= 8
+    }
+    var vAcc: Simd4<f32> = v0.add(v1)
+    for i +% 4 <= count limit 2 {
+        vAcc = vAcc.add(Simd4<f32>.load(a, at: i).mul(Simd4<f32>.load(b, at: i)))
+        i +%= 4
+    }
+    var acc: f32 = vAcc.reduce_add()
+    for i < count limit 4 {
+        acc += a[i] * b[i]
+        i +%= 1
+    }
+    acc
+}
+
 /// ARM64 NEON 4-wide `Simd4<f32>.fma` (`FMLA.4S`) specialization of `dotF32`.
 target(neon)
 pub fun dotF32(_ a: Span<f32>, _ b: Span<f32>, count: usize) -> f32
@@ -221,7 +249,7 @@ pub struct BlockDequant: Sendable {
         true
     }
 
-    /// Fused `Q8_0` × `f32` dot product over `blocks` blocks (1-cycle hardware `FCVT s, h` + SIMD `dotF32`).
+    /// Fused `Q8_0` × `f32` dot product over `blocks` blocks (hardware `FCVT` / WASM inline `f16ToF32` + multi-target SIMD `dotF32`).
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun dotQ8ZeroF32(_ wQ8: Span<u8>, _ x: Span<f32>, blocks: usize) -> f32
     spec { effects no_alloc, no_recursion } {
@@ -233,17 +261,57 @@ pub struct BlockDequant: Sendable {
         for blk in 0..blocks {
             let sOff: usize = blk *% 34
             let xOff: usize = blk *% 32
-            let scale: f32 = Math.f16BitsToF32(BlockDequant.readU16LE(wQ8, at: sOff))
+            let scale: f32 = BlockDequant.f16Scale(BlockDequant.readU16LE(wQ8, at: sOff))
             for j in 0..32 {
                 tmpW[j] = BlockDequant.byteToSignedI32(wQ8[sOff +% 2 +% j]) as f32
             }
             let xSlice: Span<f32> = x[xOff..(xOff +% 32)]
-            acc = Math.fma32(scale, dotF32(tmpW, xSlice, count: 32), acc)
+            acc += scale * dotF32(tmpW, xSlice, count: 32)
         }
         acc
     }
 
-    /// Fused `Q4_0` × `f32` dot product over `blocks` blocks (1-cycle hardware `FCVT s, h` + 2-pipe NEON `FMLA.4S`).
+    @inline(always)
+    private target(wasm_simd) static fun dotQ4BlockF32(_ tmpW: Span<f32>, _ x: Span<f32>, xOff: usize) -> f32
+    spec { effects no_alloc, no_recursion; requires tmpW.count >= 32 && xOff <= 1_000_000_000 && xOff + 32 <= x.count } {
+        var v0: Simd4<f32> = Simd4<f32>.load(tmpW, at: 0).mul(Simd4<f32>.load(x, at: xOff))
+        var v1: Simd4<f32> = Simd4<f32>.load(tmpW, at: 4).mul(Simd4<f32>.load(x, at: xOff +% 4))
+        v0 = v0.add(Simd4<f32>.load(tmpW, at: 8).mul(Simd4<f32>.load(x, at: xOff +% 8)))
+        v1 = v1.add(Simd4<f32>.load(tmpW, at: 12).mul(Simd4<f32>.load(x, at: xOff +% 12)))
+        v0 = v0.add(Simd4<f32>.load(tmpW, at: 16).mul(Simd4<f32>.load(x, at: xOff +% 16)))
+        v1 = v1.add(Simd4<f32>.load(tmpW, at: 20).mul(Simd4<f32>.load(x, at: xOff +% 20)))
+        v0 = v0.add(Simd4<f32>.load(tmpW, at: 24).mul(Simd4<f32>.load(x, at: xOff +% 24)))
+        v1 = v1.add(Simd4<f32>.load(tmpW, at: 28).mul(Simd4<f32>.load(x, at: xOff +% 28)))
+        v0.add(v1).reduce_add()
+    }
+
+    @inline(always)
+    private target(scalar) static fun dotQ4BlockF32(_ tmpW: Span<f32>, _ x: Span<f32>, xOff: usize) -> f32
+    spec { effects no_alloc, no_recursion; requires tmpW.count >= 32 && xOff <= 1_000_000_000 && xOff + 32 <= x.count } {
+        var v0: Simd4<f32> = Simd4<f32>.load(tmpW, at: 0).mul(Simd4<f32>.load(x, at: xOff))
+        var v1: Simd4<f32> = Simd4<f32>.load(tmpW, at: 4).mul(Simd4<f32>.load(x, at: xOff +% 4))
+        v0 = Simd4<f32>.load(tmpW, at: 8).fma(Simd4<f32>.load(x, at: xOff +% 8), v0)
+        v1 = Simd4<f32>.load(tmpW, at: 12).fma(Simd4<f32>.load(x, at: xOff +% 12), v1)
+        v0 = Simd4<f32>.load(tmpW, at: 16).fma(Simd4<f32>.load(x, at: xOff +% 16), v0)
+        v1 = Simd4<f32>.load(tmpW, at: 20).fma(Simd4<f32>.load(x, at: xOff +% 20), v1)
+        v0 = Simd4<f32>.load(tmpW, at: 24).fma(Simd4<f32>.load(x, at: xOff +% 24), v0)
+        v1 = Simd4<f32>.load(tmpW, at: 28).fma(Simd4<f32>.load(x, at: xOff +% 28), v1)
+        v0.add(v1).reduce_add()
+    }
+
+    @inline(always)
+    private target(wasm_simd) static fun f16Scale(_ bits: u16) -> f32
+    spec { effects no_alloc, no_recursion } {
+        LowPrecFp.f16ToF32(bits)
+    }
+
+    @inline(always)
+    private target(scalar) static fun f16Scale(_ bits: u16) -> f32
+    spec { effects no_alloc, no_recursion } {
+        Math.f16BitsToF32(bits)
+    }
+
+    /// Fused `Q4_0` × `f32` dot product over `blocks` blocks (hardware `FMLA.4S` / `VFMADD` / WASM `f32x4.mul+add`).
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun dotQ4ZeroF32(_ wQ4: Span<u8>, _ x: Span<f32>, blocks: usize) -> f32
     spec { effects no_alloc, no_recursion } {
@@ -255,21 +323,13 @@ pub struct BlockDequant: Sendable {
         for blk in 0..blocks {
             let sOff: usize = blk *% 18
             let xOff: usize = blk *% 32
-            let scale: f32 = Math.f16BitsToF32(BlockDequant.readU16LE(wQ4, at: sOff))
+            let scale: f32 = BlockDequant.f16Scale(BlockDequant.readU16LE(wQ4, at: sOff))
             for j in 0..16 {
                 let packed: u8 = wQ4[sOff +% 2 +% j]
                 tmpW[j] = (((packed & 0x0F) as i32) - 8) as f32
                 tmpW[16 +% j] = ((((packed >> 4) & 0x0F) as i32) - 8) as f32
             }
-            var v0: Simd4<f32> = Simd4<f32>.load(tmpW, at: 0).mul(Simd4<f32>.load(x, at: xOff))
-            var v1: Simd4<f32> = Simd4<f32>.load(tmpW, at: 4).mul(Simd4<f32>.load(x, at: xOff +% 4))
-            v0 = Simd4<f32>.load(tmpW, at: 8).fma(Simd4<f32>.load(x, at: xOff +% 8), v0)
-            v1 = Simd4<f32>.load(tmpW, at: 12).fma(Simd4<f32>.load(x, at: xOff +% 12), v1)
-            v0 = Simd4<f32>.load(tmpW, at: 16).fma(Simd4<f32>.load(x, at: xOff +% 16), v0)
-            v1 = Simd4<f32>.load(tmpW, at: 20).fma(Simd4<f32>.load(x, at: xOff +% 20), v1)
-            v0 = Simd4<f32>.load(tmpW, at: 24).fma(Simd4<f32>.load(x, at: xOff +% 24), v0)
-            v1 = Simd4<f32>.load(tmpW, at: 28).fma(Simd4<f32>.load(x, at: xOff +% 28), v1)
-            acc = Math.fma32(scale, v0.add(v1).reduce_add(), acc)
+            acc += scale * BlockDequant.dotQ4BlockF32(tmpW, x, xOff: xOff)
         }
         acc
     }

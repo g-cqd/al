@@ -166,42 +166,37 @@ pub struct DriverCapiSimd {
         }
     }
 
-    private static fun initSimd16Tbl(_ api: Span<u64>, _ ct: Span<u64>, v16: u64, binTy: u64, isArm64: bool) {
+    private static fun initSimd16Tbl(_ api: Span<u64>, _ ct: Span<u64>, v16: u64, binTy: u64, targetCode: u32) {
         let em: u64 = ""
         var ca = Span<u64>(stack: 2)
-        if isArm64 {
-            let tblI: u64 = DriverCapiSimd.c3(api[10], ct[18], "llvm.aarch64.neon.tbl1.v16i8" as u64, binTy)
-            let tblF: u64 = DriverCapiSimd.defFn(api, ct, "Simd16__tbl", fty: binTy)
+        let tblF: u64 = DriverCapiCore.defFn(api, ct, "Simd16__tbl", fty: binTy, alwaysInline: true)
+        if targetCode == 0 || targetCode == 2 {
+            // ARM64 `tbl1` (`vqtbl1q`) & WASM32 `i8x16.swizzle` both implement exact `idx < 16 ? table[idx] : 0` in 1 insn!
+            let intrNm: Str = targetCode == 0 ? "llvm.aarch64.neon.tbl1.v16i8" : "llvm.wasm.swizzle"
+            let tblI: u64 = DriverCapiSimd.c3(api[10], ct[18], intrNm as u64, binTy)
             ca[0] = DriverCapiSimd.c2(api[5], tblF, 0)
             ca[1] = DriverCapiSimd.c2(api[5], tblF, 1)
             let _rtb: u64 = DriverCapiSimd.c2(api[55], ct[19], DriverCapiSimd.c6(api[57], ct[19], binTy, tblI, ca.rawPtr as u64, 2, em))
             return
         }
-        // Portable 16-byte lookup table (`idx < 16 ? table[idx] : 0`) for x86_64 / wasm32.
-        let tblF: u64 = DriverCapiSimd.defFn(api, ct, "Simd16__tbl", fty: binTy)
+        // x86_64 SSSE3/AVX2 `vpshufb`: zeroes when bit 7 is set; setting bit 7 for `idx > 15` (`vpcmpeqb` + `vpshufb`) is exact in 2 insns!
         let tblV: u64 = DriverCapiSimd.c2(api[5], tblF, 0)
         let idxV: u64 = DriverCapiSimd.c2(api[5], tblF, 1)
-        let buf: u64 = DriverCapiSimd.c3(api[31], ct[19], v16, em)
-        let _sb: u64 = DriverCapiSimd.c3(api[34], ct[19], tblV, buf)
-        let c0: u64 = DriverCapiSimd.c3(api[24], ct[2], 0, 0)
         let c15: u64 = DriverCapiSimd.c3(api[24], ct[2], 15, 0)
-        let c16: u64 = DriverCapiSimd.c3(api[24], ct[2], 16, 0)
-        var resV: u64 = DriverCapiSimd.c1(api[26], v16)
+        var v15: u64 = DriverCapiSimd.c1(api[26], v16)
         for i in 0..16 {
-            let ic: u64 = DriverCapiSimd.c3(api[24], ct[4], i as u64, 0)
-            let rawI: u64 = DriverCapiSimd.c4(api[75], ct[19], idxV, ic, em)
-            let inRng: u64 = DriverCapiSimd.c5(api[45], ct[19], 36, rawI, c16, em)
-            let safeI: u64 = DriverCapiSimd.c4(api[40], ct[19], rawI, c15, em)
-            ca[0] = DriverCapiSimd.c4(api[46], ct[19], safeI, ct[5], em)
-            let ep: u64 = DriverCapiSimd.c6(api[50], ct[19], ct[2], buf, ca.rawPtr as u64, 1, em)
-            let lv: u64 = DriverCapiSimd.c4(api[33], ct[19], ct[2], ep, em)
-            let bv: u64 = DriverCapiSimd.c5(api[61], ct[19], inRng, lv, c0, em)
-            resV = DriverCapiSimd.c5(api[74], ct[19], resV, bv, ic, em)
+            v15 = DriverCapiSimd.c5(api[74], ct[19], v15, c15, DriverCapiSimd.c3(api[24], ct[4], i as u64, 0), em)
         }
-        let _rtb: u64 = DriverCapiSimd.c2(api[55], ct[19], resV)
+        let oob: u64 = DriverCapiSimd.c5(api[45], ct[19], 34, idxV, v15, em)
+        let oobMask: u64 = DriverCapiSimd.c4(api[67], ct[19], oob, v16, em)
+        let safeIdx: u64 = DriverCapiSimd.c4(api[41], ct[19], idxV, oobMask, em)
+        let pshufI: u64 = DriverCapiSimd.c3(api[10], ct[18], "llvm.x86.ssse3.pshuf.b.128" as u64, binTy)
+        ca[0] = tblV
+        ca[1] = safeIdx
+        let _rx: u64 = DriverCapiSimd.c2(api[55], ct[19], DriverCapiSimd.c6(api[57], ct[19], binTy, pshufI, ca.rawPtr as u64, 2, em))
     }
 
-    private static fun initSimd16Ext(_ api: Span<u64>, _ ct: Span<u64>, isArm64: bool) {
+    private static fun initSimd16Ext(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
         let em: u64 = ""
         let v16: u64 = ct[26]
         var ps = Span<u64>(stack: 16)
@@ -223,7 +218,7 @@ pub struct DriverCapiSimd {
         ps[0] = v16
         ps[1] = v16
         let binTy: u64 = DriverCapiSimd.c4(api[13], v16, ps.rawPtr as u64, 2, 0)
-        DriverCapiSimd.initSimd16Tbl(api, ct, v16: v16, binTy: binTy, isArm64: isArm64)
+        DriverCapiSimd.initSimd16Tbl(api, ct, v16: v16, binTy: binTy, targetCode: targetCode)
         // Simd16__sub(<16 x i8>, <16 x i8>) -> <16 x i8>
         let subF: u64 = DriverCapiSimd.defFn(api, ct, "Simd16__sub", fty: binTy)
         let _rsu: u64 = DriverCapiSimd.c2(api[55], ct[19], DriverCapiSimd.c4(api[36], ct[19], DriverCapiSimd.c2(api[5], subF, 0), DriverCapiSimd.c2(api[5], subF, 1), em))
@@ -404,13 +399,13 @@ pub struct DriverCapiSimd {
     }
 
     /// Initializes all `Simd4<u32>`, `Simd4<f32>`, and extended `Simd16<u8>` runtime helpers into `ct[18]` (`modVal`).
-    pub static fun initSimd4(_ api: Span<u64>, _ ct: Span<u64>, isArm64: bool) {
+    pub static fun initSimd4(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
         DriverCapiSimd.initMakeAndMem(api, ct)
         DriverCapiSimd.initAluAndRot(api, ct)
-        DriverCapiSimd.initSha256Crypto(api, ct, isArm64: isArm64)
+        DriverCapiSimd.initSha256Crypto(api, ct, isArm64: targetCode == 0)
         DriverCapiSimd.initSimd4Extra(api, ct)
         DriverCapiSimd.initSimd4F32Mem(api, ct)
         DriverCapiSimd.initSimd4F32Ops(api, ct)
-        DriverCapiSimd.initSimd16Ext(api, ct, isArm64: isArm64)
+        DriverCapiSimd.initSimd16Ext(api, ct, targetCode: targetCode)
     }
 }

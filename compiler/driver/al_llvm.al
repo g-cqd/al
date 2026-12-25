@@ -133,7 +133,10 @@ pub struct DriverLlvm {
     }
 
     private static fun featuresForTarget(_ targetCode: u32) -> Str {
-        targetCode == 2 ? "+simd128,+bulk-memory,+sign-ext,+mutable-globals,+nontrapping-fptoint" : ""
+        if targetCode == 1 {
+            return "+pclmul,+aes"
+        }
+        targetCode == 2 ? "+simd128,+bulk-memory,+sign-ext,+mutable-globals,+nontrapping-fptoint,+multivalue,+tail-call" : ""
     }
 
     /// Maps optimization level (`0..3`) to the LLVM New Pass Manager pipeline string.
@@ -461,7 +464,8 @@ pub struct DriverLlvm {
         let _dmd: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeModule"), modVal) }
         let _dctx: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMContextDispose"), ctx) }
         if orc != 0 || kind == 0 { return orc }
-        let linkFlags: u32 = (fileMeta.count > 32_777 ? fileMeta[32_777] : 0) | ((optLevel & 65_536) != 0 ? 2 : 0) | (sanMode == 1 ? 16 : (sanMode == 2 ? 32 : 0))
+        let wasmFlag: u32 = ((optLevel >> 5) & 3) == 2 ? 64 : 0
+        let linkFlags: u32 = (fileMeta.count > 32_777 ? fileMeta[32_777] : 0) | ((optLevel & 65_536) != 0 ? 2 : 0) | (sanMode == 1 ? 16 : (sanMode == 2 ? 32 : 0)) | wasmFlag
         DriverLlvmLink.finishSingleObjLink(targetObj, effExe, linkFlags: linkFlags, sanRun: sanRun)
     }
 

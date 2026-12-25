@@ -299,8 +299,8 @@ pub struct ChaCha20Neon: Sendable {
         off
     }
 
-    /// Fused `target(neon)` pass: generates 32-byte Poly1305 `otk` (counter `0`) + encrypts `input[0..n)` -> `out[0..n)`.
-    pub target(neon) static fun otkAndXorStream(
+    /// Fused `target(simd)` pass: generates 32-byte Poly1305 `otk` (counter `0`) + encrypts `input[0..n)` -> `out[0..n)`.
+    pub target(simd) static fun otkAndXorStream(
         _ key: Span<u8>, nonce: Span<u8>, _ input: Span<u8>, len n: usize,
         out: inout Span<u8>, otk: inout Span<u8>
     )

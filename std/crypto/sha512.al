@@ -159,10 +159,10 @@ pub struct SHA512: CryptographicDigest, Sendable {
         SHA512.roundStep(hh, a, b, &c, d, e, f, &g, kw: kw.lane(1))
     }
 
-    /// Compresses a single 128-byte block `block[off..off+128)` into `h[0..8)` using NEON `Simd2<u64>` message schedule.
+    /// Compresses a single 128-byte block `block[off..off+128)` into `h[0..8)` using portable SIMD `Simd2<u64>` message schedule.
     @inline(always)
     @budget(maxTraps: 0, maxHeapAllocs: 0)
-    pub target(neon) static fun compressBlock(h: inout Span<u64>, _ block: Span<u8>, at off: usize, _ k: Span<u64>)
+    pub target(simd) static fun compressBlock(h: inout Span<u64>, _ block: Span<u8>, at off: usize, _ k: Span<u64>)
     spec {
         effects no_alloc, no_recursion
         requires h.count >= 8 && k.count >= 80 && off <= 1_000_000_000 && off + 128 <= block.count

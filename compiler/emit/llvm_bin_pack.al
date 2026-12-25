@@ -145,7 +145,9 @@ pub struct LlvmBinPack {
         if AstArena.tokenMatches(src, at, b"scalar") { return 1 }
         if AstArena.tokenMatches(src, at, b"neon") { return 2 }
         if AstArena.tokenMatches(src, at, b"avx2") { return 3 }
-        AstArena.tokenMatches(src, at, b"avx512") ? 4 : 5
+        if AstArena.tokenMatches(src, at, b"avx512") { return 4 }
+        if AstArena.tokenMatches(src, at, b"wasm_simd") { return 6 }
+        AstArena.tokenMatches(src, at, b"simd") ? 7 : 5
     }
 
     /// Scans tokens immediately preceding `nameToken` for `@inline(always)` / `@inline(__always)`.
@@ -250,35 +252,47 @@ pub struct LlvmBinPack {
         false
     }
 
-    /// Selects whether a `target(scalar|neon|avx2|avx512)` function or struct-method variant should be emitted for the active target.
+    private static fun preferredTargetCode(_ targetCode: u32) -> u32 {
+        switch targetCode {
+            case 0 { 2 }
+            case 1 { 3 }
+            case 2 { 6 }
+            default { 1 }
+        }
+    }
+
+    private static fun scanSiblingTargetMask(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        dOffset: usize, dCount: usize, pref: u32, myHash: u64
+    ) -> u32 {
+        var foundMask: u32 = 0
+        for i in 0..dCount {
+            if dOffset +% i >= extra.count { break }
+            let d: u32 = extra[dOffset +% i]
+            if AstArena.nodeKind(ast, d) != AstKind.funDeclaration() { continue }
+            let dTok: u32 = AstArena.nodeToken(ast, d)
+            let dt: u32 = LlvmBinPack.targetCodeForFun(src, tokens, nameToken: dTok)
+            if (dt == pref || dt == 7) && SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: dTok) == myHash {
+                foundMask = foundMask | (dt == pref ? 1 : 2)
+            }
+        }
+        foundMask
+    }
+
+    /// Selects whether a `target(scalar|neon|avx2|avx512|wasm_simd|simd)` function or struct-method variant should be emitted for the active target.
     pub static fun shouldEmitTargetVariant(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         dOffset: usize, dCount: usize, fnNode: u32, targetCode: u32
     ) -> bool {
         let myTok: u32 = AstArena.nodeToken(ast, fnNode)
         let tCode: u32 = LlvmBinPack.targetCodeForFun(src, tokens, nameToken: myTok)
-        if tCode == 0 {
-            return true
-        }
-        let pref: u32 = targetCode == 0 ? 2 : (targetCode == 1 ? 3 : 1)
+        if tCode == 0 { return true }
+        let pref: u32 = LlvmBinPack.preferredTargetCode(targetCode)
         let myHash: u64 = SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: myTok)
-        var hasPref = false
-        for i in 0..dCount {
-            if dOffset +% i >= extra.count {
-                break
-            }
-            let d: u32 = extra[dOffset +% i]
-            if AstArena.nodeKind(ast, d) != AstKind.funDeclaration() {
-                continue
-            }
-            let dTok: u32 = AstArena.nodeToken(ast, d)
-            let dt: u32 = LlvmBinPack.targetCodeForFun(src, tokens, nameToken: dTok)
-            if dt == pref && SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: dTok) == myHash {
-                hasPref = true
-                break
-            }
-        }
-        hasPref ? (tCode == pref) : (tCode == 1)
+        let foundMask: u32 = LlvmBinPack.scanSiblingTargetMask(src, tokens, ast, extra, dOffset: dOffset, dCount: dCount, pref: pref, myHash: myHash)
+        if (foundMask & 1) != 0 { return tCode == pref }
+        if targetCode <= 2 && (foundMask & 2) != 0 { return tCode == 7 }
+        tCode == 1
     }
 }
 

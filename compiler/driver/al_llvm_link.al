@@ -203,11 +203,33 @@ pub struct DriverLlvmLink {
         buf.ptr
     }
 
+    private static fun linkWasmObj(_ targetObj: Str, _ outWasm: Str) -> i32 {
+        var args = Span<u64>(stack: 14)
+        args[0] = "/usr/bin/env" as u64
+        args[1] = "wasm-ld" as u64
+        args[2] = "--no-entry" as u64
+        args[3] = "--export-dynamic" as u64
+        args[4] = "--gc-sections" as u64
+        args[5] = "--strip-debug" as u64
+        args[6] = "--allow-undefined" as u64
+        args[7] = "-O3" as u64
+        args[8] = "-o" as u64
+        args[9] = outWasm as u64
+        args[10] = targetObj as u64
+        args[11] = 0
+        DriverLlvmLink.spawnAndWait("/usr/bin/env", args)
+    }
+
     /// Links `targetObj` into `effExe`, removes `targetObj`, and spawns+cleans up `effExe` when `sanRun` is true.
     pub static fun finishSingleObjLink(_ targetObj: Str, _ effExe: Str, linkFlags: u32, sanRun: bool) -> i32 {
-        var objPtrs = Span<u64>(stack: 2)
-        objPtrs[0] = targetObj as u64
-        let lrc: i32 = DriverLlvmLink.linkMachOMultiWithFlags(objPtrs, objCount: 1, effExe, linkFlags: linkFlags)
+        var lrc: i32 = 0
+        if (linkFlags & 64) != 0 {
+            lrc = DriverLlvmLink.linkWasmObj(targetObj, effExe)
+        } else {
+            var objPtrs = Span<u64>(stack: 2)
+            objPtrs[0] = targetObj as u64
+            lrc = DriverLlvmLink.linkMachOMultiWithFlags(objPtrs, objCount: 1, effExe, linkFlags: linkFlags)
+        }
         let _u: i32 = unlink(targetObj)
         if lrc != 0 || !sanRun { return lrc }
         DriverLlvmLink.runAndCleanupTempExe(effExe)
