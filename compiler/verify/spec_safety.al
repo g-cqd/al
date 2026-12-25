@@ -8,6 +8,7 @@ proven mod compiler.verify.spec_safety
 
 use compiler.ast.arena
 use compiler.lexer.token
+use compiler.verify.ast_walk
 use compiler.verify.rup_interval
 use compiler.verify.spec_safety_ext
 use compiler.verify.spec_verify_env
@@ -122,37 +123,23 @@ pub struct SpecSafety {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         blk: u32, spanCaps: inout Span<u64>, depth: u32
     ) -> u32 {
-        if blk == 0 || depth > 12 {
+        if blk == 0 || depth > 16 {
             return 0
         }
-        switch AstArena.nodeKind(ast, blk) {
-            case 39 { SpecSafety.checkConstIndexOob(src, tokens, ast, spanCaps, node: blk) }
-            case 11, 12 {
-                let initN: u32 = AstArena.nodeB(ast, blk)
-                let cap: i64 = SpecSafety.parseStackSpanCap(src, tokens, ast, extra, initNode: initN)
-                if cap >= 0 {
-                    SpecEnv.bindVar(&spanCaps, k: SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, blk)), lo: cap, hi: cap, ub: 0)
-                }
-                SpecSafety.checkStaticSpanOob(src, tokens, ast, extra, blk: initN, &spanCaps, depth: depth +% 1)
+        let k: u32 = AstArena.nodeKind(ast, blk)
+        var errs: u32 = k == AstKind.index() ? SpecSafety.checkConstIndexOob(src, tokens, ast, spanCaps, node: blk) : 0
+        if k == AstKind.letStatement() || k == AstKind.variableStatement() {
+            let cap: i64 = SpecSafety.parseStackSpanCap(src, tokens, ast, extra, initNode: AstArena.nodeB(ast, blk))
+            if cap >= 0 {
+                SpecEnv.bindVar(&spanCaps, k: SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, blk)), lo: cap, hi: cap, ub: 0)
             }
-            case 19, 22, 35 { SpecSafety.checkStaticSpanOob(src, tokens, ast, extra, blk: AstArena.nodeA(ast, blk), &spanCaps, depth: depth +% 1) }
-            case 13, 36 {
-                SpecSafety.checkStaticSpanOob(src, tokens, ast, extra, blk: AstArena.nodeA(ast, blk), &spanCaps, depth: depth +% 1)
-                +% SpecSafety.checkStaticSpanOob(src, tokens, ast, extra, blk: AstArena.nodeB(ast, blk), &spanCaps, depth: depth +% 1)
-            }
-            case 10 {
-                var errs: u32 = 0
-                let off = AstArena.nodeA(ast, blk) as usize
-                let cnt = AstArena.nodeB(ast, blk) as usize
-                for i in 0..cnt {
-                    if off +% i < extra.count {
-                        errs +%= SpecSafety.checkStaticSpanOob(src, tokens, ast, extra, blk: extra[off +% i], &spanCaps, depth: depth +% 1)
-                    }
-                }
-                errs
-            }
-            default { 0 }
         }
+        var kids = Span<u32>(stack: 32)
+        let n: usize = AstExprWalk.directSubNodes(ast, extra, node: blk, &kids)
+        for i in 0..n {
+            errs +%= SpecSafety.checkStaticSpanOob(src, tokens, ast, extra, blk: kids[i], &spanCaps, depth: depth +% 1)
+        }
+        errs
     }
 
     /// Checks a loop `invariant` or `requires` bound expression against `env`.
@@ -243,38 +230,30 @@ pub struct SpecSafety {
         0
     }
 
-    /// Walks `blk` checking direct calls to same-module functions whose `requires` clauses are violated by constant arguments.
+    /// Walks `node` checking direct calls to same-module functions whose `requires` clauses are violated by constant arguments.
     pub static fun checkCallSiteRequires(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, node: u32, depth: u32
     ) -> u32 {
-        if node == 0 || depth > 12 {
+        if node == 0 || depth > 16 {
             return 0
         }
-        switch AstArena.nodeKind(ast, node) {
-            case 38 {
-                let callee: u32 = AstArena.nodeA(ast, node)
-                if AstArena.nodeKind(ast, callee) != AstKind.ident() {
-                    return 0
-                }
+        var errs: u32 = 0
+        if AstArena.nodeKind(ast, node) == AstKind.call() {
+            let callee: u32 = AstArena.nodeA(ast, node)
+            if AstArena.nodeKind(ast, callee) == AstKind.ident() {
                 let fnN: u32 = SpecSafety.findTopLevelFn(src, tokens, ast, extra, moduleRoot: moduleRoot, nameHash: SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, callee)))
-                fnN != 0 ? SpecSafety.checkCalleeRequiresOne(src, tokens, ast, extra, calleeFn: fnN, callNode: node) : 0
-            }
-            case 10 {
-                var errs: u32 = 0
-                let off = AstArena.nodeA(ast, node) as usize
-                let cnt = AstArena.nodeB(ast, node) as usize
-                for i in 0..cnt {
-                    if off +% i < extra.count {
-                        errs +%= SpecSafety.checkCallSiteRequires(src, tokens, ast, extra, moduleRoot: moduleRoot, node: extra[off +% i], depth: depth +% 1)
-                    }
+                if fnN != 0 {
+                    errs +%= SpecSafety.checkCalleeRequiresOne(src, tokens, ast, extra, calleeFn: fnN, callNode: node)
                 }
-                errs
             }
-            case 19, 22, 35 { SpecSafety.checkCallSiteRequires(src, tokens, ast, extra, moduleRoot: moduleRoot, node: AstArena.nodeA(ast, node), depth: depth +% 1) }
-            case 11, 12 { SpecSafety.checkCallSiteRequires(src, tokens, ast, extra, moduleRoot: moduleRoot, node: AstArena.nodeB(ast, node), depth: depth +% 1) }
-            default { 0 }
         }
+        var kids = Span<u32>(stack: 32)
+        let n: usize = AstExprWalk.directSubNodes(ast, extra, node: node, &kids)
+        for i in 0..n {
+            errs +%= SpecSafety.checkCallSiteRequires(src, tokens, ast, extra, moduleRoot: moduleRoot, node: kids[i], depth: depth +% 1)
+        }
+        errs
     }
 
     /// Extracts a constant integer range `lo..hi` (or `lo...hi`) with `<= 64` iterations into `out = [lo, trips]`.

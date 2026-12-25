@@ -11,6 +11,7 @@ proven mod compiler.verify.spec_safety_ext
 
 use compiler.ast.arena
 use compiler.parser.cursor
+use compiler.verify.ast_walk
 use compiler.verify.spec_verify_env
 use compiler.verify.spec_verify_eval
 
@@ -126,51 +127,28 @@ pub struct SpecSafetyExt {
         0
     }
 
-    private static fun checkInvertedSliceChildren(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, k: u32, node: u32, depth: u32
-    ) -> u32 {
-        if k == AstKind.letStatement() || k == AstKind.variableStatement() || k == AstKind.assignStatement() {
-            return SpecSafetyExt.checkInvertedSliceInNode(src, tokens, ast, extra, node: AstArena.nodeB(ast, node), depth: depth)
-        }
-        if k == AstKind.expressionStatement() || k == AstKind.returnStatement() {
-            return SpecSafetyExt.checkInvertedSliceInNode(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth)
-        }
-        if k == AstKind.ifStatement() {
-            let pair = AstArena.nodeB(ast, node) as usize
-            return pair +% 1 < extra.count
-            ? (SpecSafetyExt.checkInvertedSliceInNode(src, tokens, ast, extra, node: extra[pair], depth: depth)
-                +% SpecSafetyExt.checkInvertedSliceInNode(src, tokens, ast, extra, node: extra[pair +% 1], depth: depth))
-            : 0
-        }
-        0
-    }
-
     private static fun checkInvertedSliceInNode(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32, depth: u32
     ) -> u32 {
-        if node == 0 || depth > 14 {
+        if node == 0 || depth > 16 {
             return 0
         }
-        let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.sliceExpression() {
+        var errs: u32 = 0
+        if AstArena.nodeKind(ast, node) == AstKind.sliceExpression() {
             let rOff = AstArena.nodeB(ast, node) as usize
             var loV = Span<u64>(stack: 4)
             var hiV = Span<u64>(stack: 4)
-            return (rOff +% 1 < extra.count && SpecEnv.evalIntLit(src, tokens, ast, node: extra[rOff], &loV)
-                && SpecEnv.evalIntLit(src, tokens, ast, node: extra[rOff +% 1], &hiV) && (loV[0] as i64) > (hiV[0] as i64)) ? 1 : 0
-        }
-        if k == AstKind.block() {
-            var errs: u32 = 0
-            let off = AstArena.nodeA(ast, node) as usize
-            let cnt = AstArena.nodeB(ast, node) as usize
-            for i in 0..cnt {
-                if off +% i < extra.count {
-                    errs +%= SpecSafetyExt.checkInvertedSliceInNode(src, tokens, ast, extra, node: extra[off +% i], depth: depth +% 1)
-                }
+            if rOff +% 1 < extra.count && SpecEnv.evalIntLit(src, tokens, ast, node: extra[rOff], &loV)
+                && SpecEnv.evalIntLit(src, tokens, ast, node: extra[rOff +% 1], &hiV) && (loV[0] as i64) > (hiV[0] as i64) {
+                errs +%= 1
             }
-            return errs
         }
-        SpecSafetyExt.checkInvertedSliceChildren(src, tokens, ast, extra, k: k, node: node, depth: depth +% 1)
+        var kids = Span<u32>(stack: 32)
+        let n: usize = AstExprWalk.directSubNodes(ast, extra, node: node, &kids)
+        for i in 0..n {
+            errs +%= SpecSafetyExt.checkInvertedSliceInNode(src, tokens, ast, extra, node: kids[i], depth: depth +% 1)
+        }
+        errs
     }
 
     private static fun recordSubspanOrigin(

@@ -15,6 +15,7 @@ use al.std.core.byte_writer
 /// backed by canonical [[CheckedByteWriter]].
 pub struct SmtBuf: Sendable {
     /// Appends one byte into `out`.
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun putB(out: inout Span<u8>, st: inout Span<usize>, _ b: u8)
     spec {
         effects no_alloc, no_recursion
@@ -27,6 +28,7 @@ pub struct SmtBuf: Sendable {
     }
 
     /// Appends `src[start..start+len)` into `out`.
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun putSlice(out: inout Span<u8>, st: inout Span<usize>, _ src: Span<u8>, start: usize, len: usize)
     spec {
         effects no_alloc, no_recursion
@@ -39,6 +41,7 @@ pub struct SmtBuf: Sendable {
     }
 
     /// Appends decimal unsigned integer `val` into `out`.
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun putU64(out: inout Span<u8>, st: inout Span<usize>, _ val: u64)
     spec {
         effects no_alloc, no_recursion
@@ -84,5 +87,21 @@ pub struct SmtBuf: Sendable {
             SmtBuf.putSlice(&out, &st, precondSmt, start: 0, len: preLen)
             SmtBuf.putB(&out, &st, '\n')
         }
+    }
+}
+
+suite "al.std.formal.smt_buf — Zero-Alloc SMT-LIB2 Buffer Emitter" {
+    test "emits QF_BV headers, constants, and latches sticky overflow cleanly" {
+        var out = Span<u8>(stack: 128)
+        var st: Span<usize> = [0, 0]
+        SmtBuf.putHeader2Params(&out, &st, bits: 8, b"(assert true)", preLen: 13)
+        SmtBuf.putBvConst(&out, &st, val: 255, bits: 8)
+        // 46 + 1 + 31 + 1 + 3 + 13 + 1 + 11 = 107 bytes ("(_ bv255 8)" is 11 bytes)
+        expect(st[1] == 0 && st[0] == 107 && out[0] == '(' && out[st[0] -% 1] == ')')
+
+        var tiny = Span<u8>(stack: 4)
+        var tst: Span<usize> = [0, 0]
+        SmtBuf.putBvConst(&tiny, &tst, val: 42, bits: 8)
+        expect(tst[1] == 1 && tst[0] <= 4)
     }
 }

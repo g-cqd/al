@@ -399,11 +399,13 @@ SUITES=(
     std/crypto/aes_gcm.al
     std/crypto/argon2.al
     std/crypto/blake2b.al
+    std/crypto/blake2s.al
     std/crypto/chacha20.al
     std/crypto/constant_time.al
     std/crypto/csprng.al
     std/crypto/curve25519_field.al
     std/crypto/dmp_slot.al
+    std/crypto/dnssec.al
     std/crypto/hkdf.al
     std/crypto/hmac.al
     std/crypto/keccak.al
@@ -412,9 +414,12 @@ SUITES=(
     std/crypto/ml_kem_ntt16.al
     std/crypto/obfuscation.al
     std/crypto/poly1305.al
+    std/crypto/replay.al
     std/crypto/sha256.al
     std/crypto/siphash.al
+    std/crypto/tai64n.al
     std/crypto/x25519.al
+    std/crypto/xchacha20.al
     std/diagnostics/analyzer.al
     std/diagnostics/arcleak.al
     std/diagnostics/deadwood.al
@@ -479,6 +484,7 @@ SUITES=(
     std/formal/smt.al
     std/formal/smt_blast.al
     std/formal/smt_blast_gates.al
+    std/formal/smt_buf.al
     std/formal/smt_lexer.al
     std/formal/smt_parser.al
     std/formal/verdict.al
@@ -546,6 +552,7 @@ SUITES=(
     std/net/addr.al
     std/net/epoll.al
     std/net/io_uring.al
+    std/net/lpm.al
     std/net/posix.al
     std/net/quic/quic.al
     std/net/quic/quic_packet.al

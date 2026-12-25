@@ -225,6 +225,80 @@ pub struct AstExprWalk {
         }
         AstExprWalk.stmtExprChildren(ast, extra, node: node, k: k, includeControl: false, &outKids)
     }
+
+    private static fun stmtBranchSubNodes(
+        _ ast: Span<u32>,
+        _ extra: Span<u32>,
+        node: u32,
+        k: u32,
+        outKids: inout Span<u32>
+    ) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var cnt: usize = 0
+        if k == AstKind.ifStatement() {
+            cnt = AstExprWalk.pushChild(AstArena.nodeA(ast, node), &outKids, cnt: cnt)
+            return AstExprWalk.pushExtraRange(ast, extra, off: AstArena.nodeB(ast, node) as usize, n: 2, unwrapCallArg: false, &outKids, cnt0: cnt)
+        }
+        if k == AstKind.switchStatement() {
+            cnt = AstExprWalk.pushChild(AstArena.nodeA(ast, node), &outKids, cnt: cnt)
+            let off = AstArena.nodeB(ast, node) as usize
+            let n = AstArena.nodeAux(ast, node) as usize
+            for i in 0..n {
+                if off +% i >= extra.count || cnt >= outKids.count {
+                    break
+                }
+                cnt = AstExprWalk.pushChild(AstArena.nodeB(ast, extra[off +% i]), &outKids, cnt: cnt)
+            }
+            return cnt
+        }
+        if k == AstKind.doCatchStatement() || k == AstKind.forCondition() || k == AstKind.assignStatement() {
+            cnt = AstExprWalk.pushChild(AstArena.nodeA(ast, node), &outKids, cnt: cnt)
+            return AstExprWalk.pushChild(AstArena.nodeB(ast, node), &outKids, cnt: cnt)
+        }
+        0
+    }
+
+    @inline(always)
+    private static fun isStmtBranchKind(_ k: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        k == AstKind.ifStatement() || k == AstKind.switchStatement()
+            || k == AstKind.doCatchStatement() || k == AstKind.forCondition() || k == AstKind.assignStatement()
+    }
+
+    @inline(always)
+    private static fun isUnaryStmtKind(_ k: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        k == AstKind.deferStatement() || k == AstKind.throwStatement() || k == AstKind.decompStatement()
+    }
+
+    /// Populates `outKids[0..result)` with ALL direct sub-statements, sub-blocks, and child expressions of `node`
+    /// (for exhaustive whole-body safety passes that must descend into full `if`/`switch`/`do-catch`/`for`/`defer`
+    /// blocks as well as every expression kind).
+    pub static fun directSubNodes(
+        _ ast: Span<u32>,
+        _ extra: Span<u32>,
+        node: u32,
+        outKids: inout Span<u32>
+    ) -> usize
+    spec { effects no_alloc, no_recursion } {
+        if node == 0 || outKids.count == 0 {
+            return 0
+        }
+        let k: u32 = AstArena.nodeKind(ast, node)
+        if k == AstKind.block() {
+            return AstExprWalk.pushExtraRange(ast, extra, off: AstArena.nodeA(ast, node) as usize, n: AstArena.nodeB(ast, node) as usize, unwrapCallArg: false, &outKids, cnt0: 0)
+        }
+        if k == AstKind.letStatement() || k == AstKind.variableStatement() || k == AstKind.forIn() {
+            return AstExprWalk.pushChild(AstArena.nodeB(ast, node), &outKids, cnt: 0)
+        }
+        if AstExprWalk.isUnaryStmtKind(k) {
+            return AstExprWalk.pushChild(AstArena.nodeA(ast, node), &outKids, cnt: 0)
+        }
+        if AstExprWalk.isStmtBranchKind(k) {
+            return AstExprWalk.stmtBranchSubNodes(ast, extra, node: node, k: k, &outKids)
+        }
+        AstExprWalk.directChildren(ast, extra, node: node, includeCallee: true, &outKids)
+    }
 }
 
 suite "compiler.verify.ast_walk — Exhaustive Zero-Alloc AstExprWalk" {
