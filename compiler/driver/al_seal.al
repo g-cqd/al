@@ -21,11 +21,11 @@ native fun lstat(_ path: Str, _ statBuf: Str) -> i32
 /// Pre-`dlopen` Merkle build seal reader & writer (`<outExe>.alseal`).
 pub struct DriverSeal {
     private static fun openReadNoFollowFlags() -> i32 {
-        Target.os == .linux ? 131_072 : 256
+        Target.os == .linux ? (Target.arch == .arm64 ? 32_768 : 131_072) : 256
     }
 
     private static fun openWriteCreateNoFollowFlags() -> i32 {
-        Target.os == .linux ? 131_649 : 1793
+        Target.os == .linux ? (Target.arch == .arm64 ? 33_345 : 131_649) : 1793
     }
 
     private static fun statMeta(_ path: Str, out: inout Span<u64>) -> bool {

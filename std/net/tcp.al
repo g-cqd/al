@@ -198,7 +198,11 @@ pub struct TCP: SocketTransport, Sendable {
         if ready < 0 {
             throw .kqueueFailed
         }
-        ready > 0
+        let revents: u32 = (pollDescriptor[6] as u32) | ((pollDescriptor[7] as u32) << 8)
+        if (revents & 0x28) != 0 {
+            throw .kqueueFailed
+        }
+        ready > 0 && (revents & 0x11) != 0
     }
 
     /// Clamps a listen backlog to safe POSIX bounds `[1, 4096]`.

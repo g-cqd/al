@@ -48,6 +48,7 @@ pub struct Argon2: Sendable {
         x +% y +% (2 *% ((x & 0xFFFFFFFF) *% (y & 0xFFFFFFFF)))
     }
 
+    @inline(always)
     private static fun permuteStripe(z: inout Span<u64>, base: usize, s: usize) {
         var a0 = Simd2<u64>.load(z, at: base)
         var a1 = Simd2<u64>.load(z, at: base + s)

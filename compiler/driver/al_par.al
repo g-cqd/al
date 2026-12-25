@@ -136,7 +136,7 @@ pub struct DriverPar {
     private static fun chooseCoreCount(limitN: usize) -> usize {
         let scOnln: i32 = Target.os == .linux ? 84 : 58
         let coresRaw: i64 = sysconf(scOnln)
-        var k: usize = coresRaw > 1 && coresRaw < 16 ? (coresRaw as usize) : 4
+        var k: usize = coresRaw > 1 ? (coresRaw <= 8 ? (coresRaw as usize) : 8) : 4
         if k > 8 {
             k = 8
         }

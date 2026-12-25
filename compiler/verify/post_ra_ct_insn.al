@@ -205,7 +205,8 @@ pub struct PostRaCtInsn {
                 if collectStats {
                     stats[3] +%= 1
                 }
-                st[3] |= (1 as u64) << (((w >> 10) & 63) as u64)
+                let slotBit: u32 = isPair ? ((w >> 15) & 63) : ((w >> 10) & 63)
+                st[3] |= (1 as u64) << (slotBit as u64)
                 return PostRaCtInsn.maskSecretDmpSpill()
             }
         } else if PostRaCtInsn.isNeonSpillToSp(w) {
@@ -226,7 +227,8 @@ pub struct PostRaCtInsn {
         effects no_alloc, no_recursion
         requires st.count >= 4 && stats.count >= 6
     } {
-        if PostRaCtInsn.isRegOffsetMem(w) && PostRaCtInsn.isRegTainted(st[0] as u32, (w >> 16) & 31) {
+        let gpr = st[0] as u32
+        if PostRaCtInsn.isRegOffsetMem(w) && (PostRaCtInsn.isRegTainted(gpr, (w >> 16) & 31) || PostRaCtInsn.isRegTainted(gpr, (w >> 5) & 31)) {
             if collectStats {
                 stats[3] +%= 1
             }
@@ -276,7 +278,7 @@ pub struct PostRaCtInsn {
             }
             return 0
         }
-        if w == 0xD503_415F || (w & 0xFC00_0000) == 0x9400_0000 {
+        if w == 0xD503_415F {
             if collectStats {
                 stats[5] +%= 1
             }

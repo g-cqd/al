@@ -121,40 +121,75 @@ pub struct BoundaryAudit {
         }
     }
 
+    private static fun matchNativeDeclOffset(_ src: Span<u8>, at p: usize, hi: usize) -> usize {
+        if BoundaryAudit.matchAt(src, at: p, hi: hi, b"native fun ") { return p +% 11 }
+        if BoundaryAudit.matchAt(src, at: p, hi: hi, b"pub native fun ") { return p +% 15 }
+        if BoundaryAudit.matchAt(src, at: p, hi: hi, b"private native fun ") { return p +% 19 }
+        0
+    }
+
+    private static fun skipBlockCommentLine(_ src: Span<u8>, pos0: usize, hi: usize, depth: inout Span<u32>) -> usize {
+        var p: usize = pos0
+        for p +% 1 < hi limit 4096 {
+            if src[p] == '/' && src[p +% 1] == '*' {
+                depth[0] +%= 1
+                p +%= 2
+            } else if src[p] == '*' && src[p +% 1] == '/' {
+                depth[0] = depth[0] > 0 ? (depth[0] -% 1) : 0
+                p +%= 2
+                if depth[0] == 0 { return BoundaryAudit.skipHorizWs(src, pos0: p, hi: hi) }
+            } else {
+                p +%= 1
+            }
+        }
+        hi
+    }
+
+    private static fun scanHeaderProven(_ src: Span<u8>, stats: inout Span<u32>) -> bool {
+        var pos: usize = 0
+        var cDepth = Span<u32>(stack: 1)
+        for pos < src.count limit 65_536 {
+            let le: usize = BoundaryAudit.findLineEnd(src, pos0: pos, hi: src.count)
+            var p: usize = BoundaryAudit.skipHorizWs(src, pos0: pos, hi: le)
+            if cDepth[0] > 0 || (p +% 1 < le && src[p] == '/' && src[p +% 1] == '*') {
+                p = BoundaryAudit.skipBlockCommentLine(src, pos0: p, hi: le, &cDepth)
+            }
+            if cDepth[0] == 0 && p < le {
+                if BoundaryAudit.matchAt(src, at: p, hi: le, b"proven mod ") || BoundaryAudit.matchAt(src, at: p, hi: le, b"sealed mod ") {
+                    stats[1] +%= 1
+                    return true
+                }
+                if BoundaryAudit.matchAt(src, at: p, hi: le, b"mod ") { return false }
+            }
+            pos = le < src.count ? (le +% 1) : src.count
+        }
+        false
+    }
+
     /// Scans one `.al` module and accumulates Open-World Trust Boundary counters into `stats[0..13]`:
     /// `[0]=totalMods, [1]=provenMods, [2]=totalFuns, [3]=provenFuns, [4]=specClauses, [5]=unsafeBlocks,`
     /// `[6]=nativeMmap, [7]=nativeGpuObjc, [8]=nativeDlFfi, [9]=nativePosixIo, [10]=nativeOther,`
     /// `[11]=exportC, [12]=linearTypes`. Returns `true` iff the module is `proven mod` or `sealed mod`.
     pub static fun scanModule(_ src: Span<u8>, stats: inout Span<u32>) -> bool {
-        if stats.count < 13 {
-            return false
-        }
+        if stats.count < 13 { return false }
         stats[0] +%= 1
-        var isProven = false
+        let isProven: bool = BoundaryAudit.scanHeaderProven(src, &stats)
         var pos: usize = 0
+        var cDepth = Span<u32>(stack: 1)
         for pos < src.count limit 65_536 {
             let le: usize = BoundaryAudit.findLineEnd(src, pos0: pos, hi: src.count)
-            let p: usize = BoundaryAudit.skipHorizWs(src, pos0: pos, hi: le)
-            if BoundaryAudit.matchAt(src, at: p, hi: le, b"proven mod ") || BoundaryAudit.matchAt(src, at: p, hi: le, b"sealed mod ") {
-                isProven = true
-                stats[1] +%= 1
-                break
+            var p: usize = BoundaryAudit.skipHorizWs(src, pos0: pos, hi: le)
+            if cDepth[0] > 0 || (p +% 1 < le && src[p] == '/' && src[p +% 1] == '*') {
+                p = BoundaryAudit.skipBlockCommentLine(src, pos0: p, hi: le, &cDepth)
             }
-            if BoundaryAudit.matchAt(src, at: p, hi: le, b"mod ") {
-                break
-            }
-            pos = le < src.count ? (le +% 1) : src.count
-        }
-        pos = 0
-        for pos < src.count limit 65_536 {
-            let le: usize = BoundaryAudit.findLineEnd(src, pos0: pos, hi: src.count)
-            let p: usize = BoundaryAudit.skipHorizWs(src, pos0: pos, hi: le)
-            if BoundaryAudit.matchAt(src, at: p, hi: le, b"native fun ") {
-                let ns: usize = BoundaryAudit.skipHorizWs(src, pos0: p +% 11, hi: le)
-                let cat: usize = BoundaryAudit.classifyNativeName(src, lo: ns, hi: le)
-                stats[cat] +%= 1
-            } else {
-                BoundaryAudit.scanLineTokens(src, lo: p, hi: le, isProven: isProven, &stats)
+            if cDepth[0] == 0 && p < le {
+                let natOff: usize = BoundaryAudit.matchNativeDeclOffset(src, at: p, hi: le)
+                if natOff > 0 {
+                    let ns: usize = BoundaryAudit.skipHorizWs(src, pos0: natOff, hi: le)
+                    stats[BoundaryAudit.classifyNativeName(src, lo: ns, hi: le)] +%= 1
+                } else {
+                    BoundaryAudit.scanLineTokens(src, lo: p, hi: le, isProven: isProven, &stats)
+                }
             }
             pos = le < src.count ? (le +% 1) : src.count
         }

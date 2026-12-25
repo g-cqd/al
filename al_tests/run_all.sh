@@ -13,6 +13,7 @@ fi
 SUITES=(
     al_tests/core_lang_test.al
     al_tests/formal_and_security_test.al
+    al_tests/formal_soundness_test.al
     compiler/abi/wire.al
     compiler/analyze/clones.al
     compiler/ast/arena.al
@@ -330,6 +331,7 @@ SUITES=(
     compiler/tests/t_semir_pipeline_suite.al
     compiler/tests/t_stdlib_integration_suite.al
     compiler/tests/t_sugar_and_auto_derive.al
+    compiler/tests/t_swift_codable_suite.al
     compiler/tests/t_verify_and_lint_suite.al
     compiler/verify/axiom_tests.al
     compiler/verify/invariant_tests.al
@@ -422,7 +424,9 @@ SUITES=(
     std/encoding/csv.al
     std/encoding/front_matter.al
     std/encoding/json/builder.al
+    std/encoding/json/codable.al
     std/encoding/json/codec.al
+    std/encoding/json/json_string.al
     std/encoding/json/json_tests.al
     std/encoding/json/jsonpath.al
     std/encoding/json/jsonpath_filter.al
@@ -437,6 +441,7 @@ SUITES=(
     std/encoding/lisp.al
     std/encoding/lisp_fmt.al
     std/encoding/lisp_scan.al
+    std/encoding/protobuf/codable.al
     std/encoding/protobuf/codec.al
     std/encoding/protobuf/fields.al
     std/encoding/protobuf/frames.al
@@ -446,11 +451,16 @@ SUITES=(
     std/encoding/protobuf/schema.al
     std/encoding/protobuf/text_format.al
     std/encoding/protobuf/wire.al
+    std/encoding/scalar_codec.al
     std/encoding/toml.al
+    std/encoding/toml_codec.al
     std/encoding/yaml.al
+    std/encoding/yaml_codec.al
     std/formal/cdcl.al
     std/formal/cdcl_heap.al
     std/formal/cdcl_t.al
+    std/formal/checked_buf.al
+    std/formal/checked_math.al
     std/formal/contracts.al
     std/formal/euf.al
     std/formal/fingerprint_set.al
@@ -467,6 +477,7 @@ SUITES=(
     std/formal/smt_blast_gates.al
     std/formal/smt_lexer.al
     std/formal/smt_parser.al
+    std/formal/verdict.al
     std/formal/smt_solver.al
     std/formal/tactics.al
     std/formal/unsat_core.al
@@ -548,6 +559,7 @@ SUITES=(
     std/testing/simulator.al
     std/testing/task_spy.al
     std/text/ascii.al
+    std/text/ascii_num.al
     std/text/diff.al
     std/text/glob.al
     std/text/interner.al

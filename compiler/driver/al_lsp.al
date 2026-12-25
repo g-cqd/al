@@ -297,7 +297,7 @@ pub struct DriverLsp {
     private static fun dispatchLsp13(
         id: u32, _ body: Span<u8>, len: usize, _ docBuf: Span<u8>, docLen: usize, _ uriBuf: Span<u8>, uriLen: usize
     ) -> bool {
-        if DriverLspUtil.findSubstr(body, len: len, "textDocument/completion", plen: 23) != 0xFFFF_FFFF {
+        if DriverLsp.isMethod(body, len: len, "textDocument/completion", mLen: 23) {
             let ln: u32 = DriverLspUtil.extractJsonU32(body, len: len, "\"line\"", klen: 6)
             let ch: u32 = DriverLspUtil.extractJsonU32(body, len: len, "\"character\"", klen: 11)
             var ws = Span<usize>(stack: 2)
@@ -305,7 +305,7 @@ pub struct DriverLsp {
             DriverLspExt.handleCompletion(id: id, docBuf, docLen: docLen, pLo: ok ? ws[0] : 0, pHi: ok ? ws[1] : 0)
             return true
         }
-        if DriverLspUtil.findSubstr(body, len: len, "textDocument/rename", plen: 19) != 0xFFFF_FFFF {
+        if DriverLsp.isMethod(body, len: len, "textDocument/rename", mLen: 19) {
             let ln: u32 = DriverLspUtil.extractJsonU32(body, len: len, "\"line\"", klen: 6)
             let ch: u32 = DriverLspUtil.extractJsonU32(body, len: len, "\"character\"", klen: 11)
             var ws = Span<usize>(stack: 2)
@@ -319,7 +319,7 @@ pub struct DriverLsp {
             }
             return true
         }
-        if DriverLspUtil.findSubstr(body, len: len, "textDocument/codeLens", plen: 21) != 0xFFFF_FFFF {
+        if DriverLsp.isMethod(body, len: len, "textDocument/codeLens", mLen: 21) {
             DriverLspExt.handleCodeLens(id: id, docBuf, docLen: docLen)
             return true
         }
@@ -332,13 +332,13 @@ pub struct DriverLsp {
         if DriverLsp.dispatchLsp13(id: id, body, len: len, docBuf, docLen: docLen, uriBuf, uriLen: uriLen) {
             return
         }
-        if DriverLspUtil.findSubstr(body, len: len, "textDocument/hover", plen: 18) != 0xFFFF_FFFF {
+        if DriverLsp.isMethod(body, len: len, "textDocument/hover", mLen: 18) {
             DriverLsp.handleHover(id: id, body, reqLen: len, docBuf, docLen: docLen)
-        } else if DriverLspUtil.findSubstr(body, len: len, "textDocument/definition", plen: 23) != 0xFFFF_FFFF {
+        } else if DriverLsp.isMethod(body, len: len, "textDocument/definition", mLen: 23) {
             DriverLsp.handleDefinition(id: id, body, reqLen: len, docBuf, docLen: docLen, uriBuf, uriLen: uriLen)
-        } else if DriverLspUtil.findSubstr(body, len: len, "textDocument/formatting", plen: 23) != 0xFFFF_FFFF {
+        } else if DriverLsp.isMethod(body, len: len, "textDocument/formatting", mLen: 23) {
             DriverLspExt.handleFormatting(id: id, docBuf, docLen: docLen)
-        } else if DriverLspUtil.findSubstr(body, len: len, "documentSymbol", plen: 14) != 0xFFFF_FFFF {
+        } else if DriverLsp.isMethod(body, len: len, "textDocument/documentSymbol", mLen: 27) {
             DriverLsp.handleDocumentSymbol(id: id, docBuf, docLen: docLen)
         } else if id != 0 {
             DriverLspUtil.sendIdReply(id: id, "null")

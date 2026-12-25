@@ -414,14 +414,15 @@ pub struct DriverCli {
         rc
     }
 
+    private static fun resolveSelfBin(_ argv: Str, buf: inout Span<u8>) -> Str {
+        DriverPaths.resolveExePath(&buf) > 0 ? buf.ptr : unsafe { UnsafeRawBuffer.argvAt(argv, 0) }
+    }
+
     /// Handles standalone subcommands (`bench-suite`, `lsp`, `repl`, `-e`, direct `.al`, `cert-ct`) that do not run the source pipeline.
-    /// Returns `-1` when not matched, else the command exit code (`>= 0`).
     pub static fun tryStandaloneMode(t0: u64, argc: i32, _ argv: Str) -> i32 {
-        if argc < 2 {
-            return -1
-        }
+        if argc < 2 { return -1 }
         var selfBuf = Span<u8>(stack: 4096)
-        let selfBin: Str = DriverPaths.resolveExePath(&selfBuf) > 0 ? selfBuf.ptr : unsafe { UnsafeRawBuffer.argvAt(argv, 0) }
+        let selfBin: Str = DriverCli.resolveSelfBin(argv, &selfBuf)
         let cmd: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 1) }
         if DriverFS.strEquals(cmd, "--help") || DriverFS.strEquals(cmd, "-h") {
             DriverFS.printStr("usage: al <new|init|clean|build|run|test|verify|check|lint|format|bundle|release|doctor|--version|resolve|audit|doc|bindgen|profile|map|show|context|guide|sarif|pkg|expand|mutate|emit-llvm|emit-c|build-obj|bench|bench-suite|repl|-e> [--auto] [--message-format=human|short|json|xcode] [--color=auto|always|never] [-O0..-O3] [-o out] <files...>\n")
@@ -453,7 +454,8 @@ pub struct DriverCli {
         var parsed = Span<u64>(stack: 8)
         DriverCliAux.parseCliArgs(argc: argc, argv, modeCode: modeCode, &parsed)
         let optFlagsAll: u32 = (parsed[1] as u32) | (parsed[0] != 0 ? 2048 : 0)
-        let selfBin: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 0) }
+        var selfBuf = Span<u8>(stack: 4096)
+        let selfBin: Str = DriverCli.resolveSelfBin(argv, &selfBuf)
         if DriverSeal.tryFastHit(t0: t0, modeCode: modeCode, selfBin, parsed[2] as Str, parsed[3] as Str, optFlags: optFlagsAll) { return 0 }
         var preThread = Span<u64>(stack: 1)
         var preBuf = Span<u64>(stack: 128)

@@ -160,8 +160,11 @@ pub struct DriverScript {
     private static fun makeTempScriptPath(seq: u32, pathOut: inout Span<u8>) {
         var pos = Span<usize>(stack: 1)
         pos[0] = 0
+        let ns: u64 = DriverFS.nowNs()
         DriverScript.putStr("/tmp/al_script_", &pathOut, &pos)
         DriverScript.putU32(getpid() as u32, &pathOut, &pos)
+        DriverScript.putStr("_", &pathOut, &pos)
+        DriverScript.putU32((ns & 0xFFFF_FFFF) as u32, &pathOut, &pos)
         DriverScript.putStr("_", &pathOut, &pos)
         DriverScript.putU32(seq, &pathOut, &pos)
         DriverScript.putStr(".al", &pathOut, &pos)
@@ -190,9 +193,9 @@ pub struct DriverScript {
         }
         var wrapped = Span<u8>(stack: 16_384)
         let wLen: usize = DriverScript.wrapScriptBody(raw, len: lim, &wrapped)
-        var tmpPath = Span<u8>(stack: 64)
+        var tmpPath = Span<u8>(stack: 96)
         DriverScript.makeTempScriptPath(seq: 0, &tmpPath)
-        if !DriverFS.writeFile(tmpPath.ptr, wrapped, byteCount: wLen) {
+        if !DriverFS.writeExclusivePrivate(tmpPath.ptr, wrapped, byteCount: wLen) {
             return 1
         }
         let rc: i32 = DriverScript.execViaSelfRun(selfBin, tmpPath.ptr)
@@ -214,9 +217,9 @@ pub struct DriverScript {
         }
         var wrapped = Span<u8>(heap: 163_840)
         let wLen: usize = DriverScript.wrapScriptBody(raw, len: rLen, &wrapped)
-        var tmpPath = Span<u8>(stack: 64)
+        var tmpPath = Span<u8>(stack: 96)
         DriverScript.makeTempScriptPath(seq: 1, &tmpPath)
-        if !DriverFS.writeFile(tmpPath.ptr, wrapped, byteCount: wLen) {
+        if !DriverFS.writeExclusivePrivate(tmpPath.ptr, wrapped, byteCount: wLen) {
             return 1
         }
         let rc: i32 = DriverScript.execViaSelfRun(selfBin, tmpPath.ptr)
@@ -229,7 +232,7 @@ pub struct DriverScript {
         DriverFS.printStr("al repl (ORC LLJIT — type :q or Ctrl-D to exit)\n")
         var line = Span<u8>(stack: 4096)
         var wrapped = Span<u8>(stack: 8192)
-        var tmpPath = Span<u8>(stack: 64)
+        var tmpPath = Span<u8>(stack: 96)
         var eofBuf = Span<u8>(stack: 1)
         for seq in 0..10_000 {
             DriverFS.printStr("al> ")
@@ -245,7 +248,7 @@ pub struct DriverScript {
             }
             let wLen: usize = DriverScript.wrapScriptBody(line, len: n, &wrapped)
             DriverScript.makeTempScriptPath(seq: (seq +% 10) as u32, &tmpPath)
-            if DriverFS.writeFile(tmpPath.ptr, wrapped, byteCount: wLen) {
+            if DriverFS.writeExclusivePrivate(tmpPath.ptr, wrapped, byteCount: wLen) {
                 let _rc: i32 = DriverScript.execViaSelfRun(selfBin, tmpPath.ptr)
                 let _u: i32 = unlink(tmpPath.ptr)
             }

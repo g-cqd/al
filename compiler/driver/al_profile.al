@@ -364,7 +364,8 @@ pub struct DriverProfileCli {
 
     private static fun spawnStrippedSelf(argc: i32, _ argv: Str, _ skipFlag: Str, skipArg: bool) -> i32 {
         var args = Span<u64>(stack: 40)
-        let selfBin: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 0) }
+        var selfBuf = Span<u8>(stack: 4096)
+        let selfBin: Str = DriverPaths.resolveExePath(&selfBuf) > 0 ? selfBuf.ptr : unsafe { UnsafeRawBuffer.argvAt(argv, 0) }
         args[0] = selfBin as u64
         var outI: usize = 1
         var i: i32 = 1

@@ -86,13 +86,8 @@ pub struct DriverBundle {
         DriverLlvmLink.spawnAndWait(exe, args)
     }
 
-    private static fun mkdirP(_ dir: Str) -> i32 {
-        DriverBundle.runTool3("/bin/mkdir", "-p", "--", dir)
-    }
-
-    private static fun rmRf(_ path: Str) {
-        let _r: i32 = DriverBundle.runTool3("/bin/rm", "-rf", "--", path)
-    }
+    private static fun mkdirP(_ dir: Str) -> i32 { DriverBundle.runTool3("/bin/mkdir", "-p", "--", dir) }
+    private static fun rmRf(_ path: Str) { let _r: i32 = DriverBundle.runTool3("/bin/rm", "-rf", "--", path) }
 
     private static fun runBuildObj(_ selfBin: Str, _ target: Str, _ entry: Str, _ outObj: Str) -> i32 {
         var args = Span<u64>(stack: 10)
@@ -109,21 +104,35 @@ pub struct DriverBundle {
         DriverLlvmLink.spawnAndWait(selfBin, args)
     }
 
+    private static fun cIdentByte(_ c: u8) -> u8 { ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') ? c : '_' }
+
+    private static fun appendCIdent(_ s: Str, out: inout Span<u8>, pos: inout Span<usize>) {
+        let p: *u8 = s
+        let len: usize = DriverFS.strLength(s)
+        if len > 0 && p[0] >= '0' && p[0] <= '9' && pos[0] < out.count {
+            out[pos[0]] = '_'
+            pos[0] +%= 1
+        }
+        for i in 0..len {
+            if pos[0] >= out.count { break }
+            out[pos[0]] = DriverBundle.cIdentByte(p[i])
+            pos[0] +%= 1
+        }
+    }
+
     private static fun emitHeaderAndModulemap(_ selfBin: Str, _ entry: Str, _ incDir: Str, _ name: Str) -> i32 {
         guard DriverBundle.mkdirP(incDir) == 0 else { return 1 }
         var hdrPath = Span<u8>(stack: 512)
-        let _h: usize = DriverBundle.writeJoined(incDir, "/", name, &hdrPath)
         var hdrFull = Span<u8>(stack: 512)
-        let _hf: usize = DriverBundle.writeJoined(hdrPath.ptr, ".h", "", &hdrFull)
-        let rc: i32 = DriverBundle.runTool5(selfBin, "bindgen", "--c-header", entry, "-o", hdrFull.ptr)
-        guard rc == 0 else { return rc }
         var mmPath = Span<u8>(stack: 512)
-        let _mp: usize = DriverBundle.writeJoined(incDir, "/module.modulemap", "", &mmPath)
         var mmBuf = Span<u8>(stack: 512)
         var mp = Span<usize>(stack: 1)
-        mp[0] = 0
+        let _h: usize = DriverBundle.writeJoined(incDir, "/", name, &hdrPath)
+        let _hf: usize = DriverBundle.writeJoined(hdrPath.ptr, ".h", "", &hdrFull)
+        guard DriverBundle.runTool5(selfBin, "bindgen", "--c-header", entry, "-o", hdrFull.ptr) == 0 else { return 1 }
+        let _mp: usize = DriverBundle.writeJoined(incDir, "/module.modulemap", "", &mmPath)
         DriverBundle.appendCStr("module ", &mmBuf, &mp)
-        DriverBundle.appendCStr(name, &mmBuf, &mp)
+        DriverBundle.appendCIdent(name, &mmBuf, &mp)
         DriverBundle.appendCStr(" {\n    header \"", &mmBuf, &mp)
         DriverBundle.appendCStr(name, &mmBuf, &mp)
         DriverBundle.appendCStr(".h\"\n    export *\n}\n", &mmBuf, &mp)

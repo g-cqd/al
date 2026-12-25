@@ -156,7 +156,8 @@ pub struct DriverFS {
 
     /// Writes `data[0..byteCount]` to a brand-new private temp file with `O_CREAT|O_EXCL|O_NOFOLLOW` (`0600`).
     pub static fun writeExclusivePrivate(_ path: Str, _ data: Span<u8>, byteCount: usize) -> bool {
-        let fd: i32 = open(path, Target.os == .linux ? 0x200C1 : 0x0B01, 384)
+        let flags: i32 = Target.os == .linux ? (Target.arch == .arm64 ? 0x80C1 : 0x200C1) : 0x0B01
+        let fd: i32 = open(path, flags, 384)
         if (fd as u32) >= 0x8000_0000 { return false }
         let ok: bool = DriverFS.writeAll(fd: fd, data, byteCount: byteCount)
         let _c: i32 = close(fd)
