@@ -19,6 +19,7 @@ pub struct ContractWitness: Sendable {
     pub let valid: bool
 
     /// Mints a `ContractWitness` iff `predicateHolds` is `true` (fails closed with `valid: false` otherwise).
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun certify(claimTag: u32, subjectHash: u64, predicateHolds: bool) -> ContractWitness
     spec {
         effects no_alloc, no_recursion
@@ -113,6 +114,20 @@ pub struct SnapshotU64: Sendable {
         after == self.before +% delta
     }
 }
+
+#assert(reflect.sizeOf(ContractWitness) == 24)
+#assert(reflect.alignOf(ContractWitness) == 8)
+#assert(reflect.hasField(ContractWitness, "valid"))
+#assert(reflect.isValueType(ContractWitness))
+#assert(!reflect.isLinear(ContractWitness))
+#assert(reflect.sizeOf(RefinedRangeU64) == 32)
+#assert(reflect.hasField(RefinedRangeU64, "ok"))
+#assert(reflect.isValueType(RefinedRangeU64))
+#assert(reflect.sizeOf(NonZeroU64) == 16)
+#assert(reflect.hasField(NonZeroU64, "value"))
+#assert(reflect.isValueType(NonZeroU64))
+#assert(reflect.sizeOf(SnapshotU64) == 8)
+#assert(reflect.isValueType(SnapshotU64))
 
 suite "al.std.formal.contracts — ContractWitness, RefinedRangeU64, NonZeroU64 & SnapshotU64" {
     test "validates bounded refinements, non-zero divisors, witnesses & pre-state snapshots" {

@@ -203,28 +203,75 @@ pub struct EGraph: Sendable {
         false
     }
 
+    private static fun applyAddZero(cls: u32, keep: u32, isZero: bool, uf: inout Span<u32>) -> bool {
+        if isZero && cls != keep {
+            let _m: u32 = EGraph.merge(cls, keep, &uf)
+            return true
+        }
+        false
+    }
+
     private static fun applyAlgebraic(
         op: u32,
         cls: u32,
         l: u32,
         r: u32,
+        hasCa: bool,
+        ca: u64,
         hasCb: bool,
         cb: u64,
         nodes: inout Span<u64>,
         uf: inout Span<u32>,
         meta: inout Span<u32>
     ) -> bool {
-        if op == EOp.add() && hasCb && cb == 0 && cls != l {
-            let _m: u32 = EGraph.merge(cls, l, &uf)
-            return true
+        if op == EOp.add() {
+            return EGraph.applyAddZero(cls: cls, keep: l, isZero: hasCb && cb == 0, &uf)
+                || EGraph.applyAddZero(cls: cls, keep: r, isZero: hasCa && ca == 0, &uf)
         }
-        if op == EOp.mul() && hasCb {
-            return EGraph.applyMulRules(cls: cls, l: l, cb: cb, &nodes, &uf, &meta)
+        if op == EOp.mul() {
+            if hasCb && EGraph.applyMulRules(cls: cls, l: l, cb: cb, &nodes, &uf, &meta) {
+                return true
+            }
+            return hasCa && EGraph.applyMulRules(cls: cls, l: r, cb: ca, &nodes, &uf, &meta)
         }
         if (op == EOp.sub() || op == EOp.bitXor()) && l == r {
             return EGraph.tryMergeZero(cls: cls, &nodes, &uf, &meta)
         }
         false
+    }
+
+    /// Rebuilds congruence closure across all binary e-nodes: if `find(l1) == find(l2)` and
+    /// `find(r1) == find(r2)` for the same `op`, merges their enclosing e-classes.
+    private static fun rebuildCongruence(
+        _ nodes: Span<u64>,
+        nCnt: usize,
+        uf: inout Span<u32>
+    ) -> bool {
+        var changed = false
+        for i in 0..nCnt {
+            let oi: usize = i *% 4
+            let opI = nodes[oi] as u32
+            if opI == EOp.constVal() || opI == EOp.symVar() {
+                continue
+            }
+            let lI: u32 = EGraph.find(nodes[oi +% 1] as u32, &uf)
+            let rI: u32 = EGraph.find(nodes[oi +% 2] as u32, &uf)
+            let cI: u32 = EGraph.find(nodes[oi +% 3] as u32, &uf)
+            for j in (i +% 1)..nCnt {
+                let oj: usize = j *% 4
+                if (nodes[oj] as u32) != opI {
+                    continue
+                }
+                let lJ: u32 = EGraph.find(nodes[oj +% 1] as u32, &uf)
+                let rJ: u32 = EGraph.find(nodes[oj +% 2] as u32, &uf)
+                let cJ: u32 = EGraph.find(nodes[oj +% 3] as u32, &uf)
+                if lI == lJ && rI == rJ && cI != cJ {
+                    let _m: u32 = EGraph.merge(cI, cJ, &uf)
+                    changed = true
+                }
+            }
+        }
+        changed
     }
 
     private static fun applyNodeRules(
@@ -249,10 +296,13 @@ pub struct EGraph: Sendable {
         if flagA[0] != 0 && flagB[0] != 0 && EGraph.tryFoldConst(op: op, cls: cls, ca: ca, cb: cb, &nodes, &uf, &meta) {
             return true
         }
-        EGraph.applyAlgebraic(op: op, cls: cls, l: l, r: r, hasCb: flagB[0] != 0, cb: cb, &nodes, &uf, &meta)
+        EGraph.applyAlgebraic(
+            op: op, cls: cls, l: l, r: r, hasCa: flagA[0] != 0, ca: ca, hasCb: flagB[0] != 0, cb: cb,
+            &nodes, &uf, &meta
+        )
     }
 
-    /// Runs equality saturation up to `maxIters` iterations, returning iterations performed.
+    /// Runs equality saturation with congruence-closure rebuilding up to `maxIters` iterations.
     pub static fun saturate(
         maxIters: usize,
         nodes: inout Span<u64>,
@@ -264,11 +314,14 @@ pub struct EGraph: Sendable {
         var iters: usize = 0
         for _it in 0..maxIters {
             let nCnt = meta[0] as usize
-            var changed = false
+            var changed: bool = EGraph.rebuildCongruence(nodes, nCnt: nCnt, &uf)
             for i in 0..nCnt {
                 if EGraph.applyNodeRules(idx: i, &nodes, &uf, &meta, &flagA, &flagB) {
                     changed = true
                 }
+            }
+            if EGraph.rebuildCongruence(nodes, nCnt: meta[0] as usize, &uf) {
+                changed = true
             }
             iters = iters +% 1
             if !changed {

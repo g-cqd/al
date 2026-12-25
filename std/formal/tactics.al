@@ -25,8 +25,10 @@
 proven mod al.std.formal.tactics
 
 use al.std.formal.cdcl_t
+use al.std.formal.checked_math
 use al.std.formal.kernel
 use al.std.formal.smt_solver
+use al.std.formal.verdict
 
 /// Proof tactics engine producing kernel-checked proofs (`rfl`, `omega`, `bvDecide`, `inductionNat`).
 pub struct Tactics: Sendable {
@@ -64,7 +66,8 @@ pub struct Tactics: Sendable {
     }
 
     /// `omega` tactic: proves `(A * x <= b ∧ lo <= x <= hi) => (goalRow · x <= goalRhs)` over integers `ℤ`
-    /// by checking that the negated conclusion `-(goalRow · x) <= -(goalRhs + 1)` is `QF_LIA`-UNSAT via [[SimplexSolver.checkLia]].
+    /// by checking that the negated conclusion `-(goalRow · x) <= -(goalRhs + 1)` is certified `QF_LIA`-UNSAT
+    /// via [[SimplexSolver.checkLiaVerdict]] (fail-closed: budget exhaustion and overflow NEVER return `true`!).
     pub static fun omega(
         nVars: usize,
         nHyps: usize,
@@ -78,6 +81,14 @@ pub struct Tactics: Sendable {
         if nVars == 0 || nVars > 12 || nHyps >= 12 || nHyps *% nVars > matA.count || nVars > goalRow.count {
             return false
         }
+        let plus1: CheckedI64 = CheckedI64.add(goalRhs, 1)
+        if !plus1.valid {
+            return false
+        }
+        let negRhs: CheckedI64 = CheckedI64.neg(plus1.value)
+        if !negRhs.valid {
+            return false
+        }
         let totRows: usize = nHyps +% 1
         var augA = Span<i64>(stack: 144)
         var augB = Span<i64>(stack: 16)
@@ -89,11 +100,15 @@ pub struct Tactics: Sendable {
         }
         // Negate `goalRow · x <= goalRhs` over integers: `goalRow · x >= goalRhs + 1` <=> `-goalRow · x <= -(goalRhs + 1)`.
         for j in 0..nVars {
-            augA[nHyps *% nVars +% j] = 0 -% goalRow[j]
+            let negC: CheckedI64 = CheckedI64.neg(goalRow[j])
+            if !negC.valid {
+                return false
+            }
+            augA[nHyps *% nVars +% j] = negC.value
         }
-        augB[nHyps] = 0 -% (goalRhs +% 1)
+        augB[nHyps] = negRhs.value
         var witness = Span<i64>(stack: 12)
-        !SimplexSolver.checkLia(nVars: nVars, nRows: totRows, augA, augB, loVal, hiVal, &witness)
+        SimplexSolver.checkLiaVerdict(nVars: nVars, nRows: totRows, augA, augB, loVal, hiVal, &witness).isProven
     }
 
     /// `bvDecide` tactic: discharges an SMT-LIB2 `QF_ABV` negated-goal formula using `al` [[SmtSolver]]

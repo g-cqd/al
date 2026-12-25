@@ -10,12 +10,21 @@
 /// ```
 proven mod al.std.formal.euf
 
-/// Exact reduced rational number `num / den` (`den > 0`, `gcd(|num|, den) == 1`).
-pub struct Rational: Sendable {
+use al.std.core.ops
+use al.std.formal.checked_math
+
+/// Exact reduced rational number `num / den` (`den > 0`, `gcd(|num|, den) == 1`; `den == 0` denotes overflow sentinel).
+pub struct Rational: Equatable, Hashable, Sendable {
     /// Signed numerator.
     pub let num: i64
-    /// Strictly positive denominator (`>= 1`).
+    /// Strictly positive denominator (`>= 1` for valid rationals; `0` denotes arithmetic overflow).
     pub let den: i64
+
+    /// `true` iff this rational did not overflow (`den > 0`).
+    pub var isValid: bool { self.den > 0 }
+
+    /// Overflow sentinel (`0 / 0`).
+    pub static fun overflow() -> Rational { Rational(num: 0, den: 0) }
 
     private static fun absI64(_ x: i64) -> u64 {
         x < 0 ? (0 -% (x as u64)) : (x as u64)
@@ -61,31 +70,101 @@ pub struct Rational: Sendable {
     /// Returns the integer rational `v / 1`.
     pub static fun fromInt(_ v: i64) -> Rational { Rational(num: v, den: 1) }
 
+    /// Exact checked rational addition `a + b` (returns `Rational.overflow()` on `i64` overflow).
+    pub static fun addChecked(_ a: Rational, _ b: Rational) -> Rational {
+        if a.den <= 0 || b.den <= 0 {
+            return Rational.overflow()
+        }
+        let g: u64 = Rational.gcdU64(a.den as u64, b.den as u64)
+        let ad: i64 = a.den / (g as i64)
+        let bd: i64 = b.den / (g as i64)
+        let p1: CheckedI64 = CheckedI64.mul(a.num, bd)
+        let p2: CheckedI64 = CheckedI64.mul(b.num, ad)
+        let den: CheckedI64 = CheckedI64.mul(a.den, bd)
+        if !p1.valid || !p2.valid || !den.valid {
+            return Rational.overflow()
+        }
+        let sum: CheckedI64 = CheckedI64.add(p1.value, p2.value)
+        if !sum.valid {
+            return Rational.overflow()
+        }
+        Rational.make(sum.value, den.value)
+    }
+
+    /// Exact checked rational subtraction `a - b` (returns `Rational.overflow()` on `i64` overflow).
+    pub static fun subChecked(_ a: Rational, _ b: Rational) -> Rational {
+        let nb: CheckedI64 = CheckedI64.neg(b.num)
+        if !nb.valid {
+            return Rational.overflow()
+        }
+        Rational.addChecked(a, Rational(num: nb.value, den: b.den))
+    }
+
+    /// Exact checked rational multiplication `a * b` (returns `Rational.overflow()` on `i64` overflow).
+    pub static fun mulChecked(_ a: Rational, _ b: Rational) -> Rational {
+        if a.den <= 0 || b.den <= 0 {
+            return Rational.overflow()
+        }
+        if a.num == 0 || b.num == 0 {
+            return Rational(num: 0, den: 1)
+        }
+        let g1: u64 = Rational.gcdU64(Rational.absI64(a.num), b.den as u64)
+        let g2: u64 = Rational.gcdU64(Rational.absI64(b.num), a.den as u64)
+        let num: CheckedI64 = CheckedI64.mul(a.num / (g1 as i64), b.num / (g2 as i64))
+        let den: CheckedI64 = CheckedI64.mul(a.den / (g2 as i64), b.den / (g1 as i64))
+        if !num.valid || !den.valid {
+            return Rational.overflow()
+        }
+        Rational.make(num.value, den.value)
+    }
+
+    /// Exact checked rational division `a / b` (returns `Rational.overflow()` on division by 0 or `i64` overflow).
+    pub static fun divChecked(_ a: Rational, _ b: Rational) -> Rational {
+        if b.num == 0 || a.den <= 0 || b.den <= 0 {
+            return Rational.overflow()
+        }
+        if b.num == CheckedI64.minVal {
+            return Rational.overflow()
+        }
+        let inv: Rational = b.num < 0 ? Rational(num: 0 -% b.den, den: 0 -% b.num) : Rational(num: b.den, den: b.num)
+        Rational.mulChecked(a, inv)
+    }
+
     /// Exact rational addition `a + b`.
     pub static fun add(_ a: Rational, _ b: Rational) -> Rational {
-        Rational.make(a.num *% b.den +% b.num *% a.den, a.den *% b.den)
+        let r: Rational = Rational.addChecked(a, b)
+        r.isValid ? r : Rational(num: 0, den: 1)
     }
 
     /// Exact rational subtraction `a - b`.
     pub static fun sub(_ a: Rational, _ b: Rational) -> Rational {
-        Rational.make(a.num *% b.den -% b.num *% a.den, a.den *% b.den)
+        let r: Rational = Rational.subChecked(a, b)
+        r.isValid ? r : Rational(num: 0, den: 1)
     }
 
     /// Exact rational multiplication `a * b`.
     pub static fun mul(_ a: Rational, _ b: Rational) -> Rational {
-        Rational.make(a.num *% b.num, a.den *% b.den)
+        let r: Rational = Rational.mulChecked(a, b)
+        r.isValid ? r : Rational(num: 0, den: 1)
     }
 
     /// Exact rational division `a / b` (returns `0/1` if `b.num == 0`).
     pub static fun div(_ a: Rational, _ b: Rational) -> Rational {
-        b.num == 0 ? Rational(num: 0, den: 1) : Rational.make(a.num *% b.den, a.den *% b.num)
+        let r: Rational = Rational.divChecked(a, b)
+        r.isValid ? r : Rational(num: 0, den: 1)
     }
 
-    /// Returns `-1` if `a < b`, `0` if `a == b`, `1` if `a > b`.
-    pub static fun cmp(_ a: Rational, _ b: Rational) -> i32 {
-        let lhs: i64 = a.num *% b.den
-        let rhs: i64 = b.num *% a.den
-        lhs < rhs ? -1 : (lhs > rhs ? 1 : 0)
+    /// Overflow-free exact comparison over `ℚ`: `-1` if `a < b`, `0` if `a == b`, `1` if `a > b`.
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
+    pub static fun cmp(_ a: Rational, _ b: Rational) -> i32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result >= -1 && result <= 1
+    } {
+        if a.den <= 0 || b.den <= 0 {
+            return 0
+        }
+        CheckedI64.cmpSignedPosProducts(a.num, b.den, b.num, a.den)
     }
 
     /// Returns `true` iff `r` is an exact integer (`den == 1`).
@@ -237,6 +316,12 @@ pub struct EufSolver: Sendable {
         true
     }
 }
+
+#assert(reflect.sizeOf(Rational) == 16)
+#assert(reflect.alignOf(Rational) == 8)
+#assert(reflect.hasField(Rational, "num"))
+#assert(reflect.hasField(Rational, "den"))
+#assert(reflect.isValueType(Rational))
 
 suite "std.formal.euf — Rational Arithmetic & EUF Congruence Closure" {
     test "EUF congruence closure proves a==b => f(f(a))==f(f(b)) and detects disequality conflict" {

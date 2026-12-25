@@ -12,6 +12,8 @@
 /// ```
 proven mod al.std.formal.ieee_fp
 
+use al.std.formal.checked_math
+
 /// IEEE-754 rounding mode tags (`QF_FP` standard).
 pub struct FpRounding: Sendable {
     /// Round to Nearest, ties to Even (`RNE` / `roundNearestTiesToEven`).
@@ -231,15 +233,13 @@ pub struct IeeeFp: Sendable {
     /// Sound outward-rounded IEEE-754 absolute error upper bound for `a + b` or `a * b`
     /// using integer ULPs and an explicit GPU `--ftz` subnormal flush-to-zero floor (resolves `AL-SEC-06`).
     ///
-    /// Computes an upper bound on rounding error `eps(format) * maxMag + ftzFloor` scaled in `u64` units
-    /// where `unitEpsNum` / `unitEpsShift` represent the exact unit roundoff (`f32`: `2^-24`, `f16`: `2^-11`).
-    pub static fun soundRoundErrorFloor(maxMagScaled: u64, unitEpsShift: u32, ftzFloorScaled: u64) -> u64 {
-        if unitEpsShift >= 63 {
-            return ftzFloorScaled +% 1
-        }
-        let sh = unitEpsShift as u64
-        let roundUp: u64 = (maxMagScaled +% (((1 as u64) << sh) -% 1)) >> sh
-        roundUp +% ftzFloorScaled
+    /// Computes a saturating outward-rounded upper bound on rounding error `ceil(maxMagScaled / 2^unitEpsShift) + ftzFloorScaled`.
+    /// Never wraps `u64.max` to `0` (`CheckedU64.ceilShiftRight` + `CheckedU64.addSat`).
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
+    pub static fun soundRoundErrorFloor(maxMagScaled: u64, unitEpsShift: u32, ftzFloorScaled: u64) -> u64
+    spec { effects no_alloc, no_recursion } {
+        let roundUp: u64 = CheckedU64.ceilShiftRight(maxMagScaled, shift: unitEpsShift)
+        CheckedU64.addSat(roundUp, ftzFloorScaled)
     }
 }
 

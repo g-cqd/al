@@ -87,7 +87,7 @@ pub struct MlttConv: Sendable {
         if tag == TermTag.natRec() {
             return MlttConv.defEqNatRec(o1: o1, o2: o2, depth: depth, &nodes, &meta)
         }
-        true
+        tag == TermTag.natTy() || tag == TermTag.zero()
     }
 
     /// Definitional equality (`t1 ≡ t2`) up to `β`/`ι`-reduction (`WHNF`).

@@ -22,6 +22,7 @@
 /// ```
 proven mod al.std.formal.llvm_tv
 
+use al.std.formal.smt_buf
 use al.std.formal.smt_solver
 
 /// Translation Validation verdict returned by `LlvmTv.checkRefinement`.
@@ -62,19 +63,27 @@ pub struct LlvmTv: Sendable {
 
     /// Certifies an Alive2-style `nuw` flag attachment `add x y  ==>  add nuw x y` under precondition
     /// `x <= xMax && y <= yMax` at 8-bit width (exact bit-vector poison semantics: `nuw` is sound iff
-    /// `x + y >= x` in unsigned 8-bit arithmetic for EVERY `(x, y)` satisfying the precondition).
+    /// `x + y >= x` in unsigned 8-bit arithmetic for EVERY `(x, y)` satisfying `x <= xMax && y <= yMax`).
     pub static fun verifyNuwAdd8(
         xMax: u8,
         yMax: u8,
         outCounterexample: inout Span<u64>,
         outStats: inout Span<u32>
     ) -> u32 {
-        if xMax <= 127 && yMax <= 127 {
-            let safeQuery: Span<u8> = "(set-logic QF_BV)\n(declare-const x (_ BitVec 8))\n(declare-const y (_ BitVec 8))\n(assert (bvule x (_ bv127 8)))\n(assert (bvule y (_ bv127 8)))\n(assert (bvult (bvadd x y) x))\n(check-sat)\n"
-            return LlvmTv.checkRefinement(safeQuery, maxConflicts: 20_000, &outCounterexample, &outStats)
+        var q = Span<u8>(stack: 512)
+        var st: Span<usize> = [0, 0]
+        let p1: Span<u8> = "(set-logic QF_BV)\n(declare-const x (_ BitVec 8))\n(declare-const y (_ BitVec 8))\n(assert (bvule x (_ bv"
+        let p2: Span<u8> = " 8)))\n(assert (bvule y (_ bv"
+        let p3: Span<u8> = " 8)))\n(assert (bvult (bvadd x y) x))\n(check-sat)\n"
+        SmtBuf.putSlice(&q, &st, p1, start: 0, len: p1.count)
+        SmtBuf.putU64(&q, &st, xMax as u64)
+        SmtBuf.putSlice(&q, &st, p2, start: 0, len: p2.count)
+        SmtBuf.putU64(&q, &st, yMax as u64)
+        SmtBuf.putSlice(&q, &st, p3, start: 0, len: p3.count)
+        if st[1] != 0 || st[0] > q.count {
+            return TvVerdict.unknown
         }
-        let unsafeQuery: Span<u8> = "(set-logic QF_BV)\n(declare-const x (_ BitVec 8))\n(declare-const y (_ BitVec 8))\n(assert (bvule x (_ bv200 8)))\n(assert (bvule y (_ bv200 8)))\n(assert (bvult (bvadd x y) x))\n(check-sat)\n"
-        LlvmTv.checkRefinement(unsafeQuery, maxConflicts: 20_000, &outCounterexample, &outStats)
+        LlvmTv.checkRefinement(q[0..st[0]], maxConflicts: 20_000, &outCounterexample, &outStats)
     }
 }
 

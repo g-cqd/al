@@ -124,6 +124,29 @@ pub struct Arm64Lift: Sendable {
         regVer[rd as usize] = nv
     }
 
+    private static fun liftAddSubImm(
+        _ opName: Span<u8>,
+        _ insn: u32,
+        rd: u32,
+        rn: u32,
+        bits: u32,
+        regVer: inout Span<u32>,
+        out: inout Span<u8>,
+        st: inout Span<usize>
+    ) -> u8
+    spec {
+        effects no_alloc, no_recursion
+        requires opName.count <= 16 && rd <= 31 && rn <= 31 && regVer.count >= 32 && st.count >= 2
+    } {
+        if rn == 31 || rd == 31 || (bits == 64 && (insn >> 31) == 0) {
+            return 0
+        }
+        let rawImm = ((insn >> 10) & 0xFFF) as u64
+        let imm: u64 = ((insn >> 22) & 1) != 0 ? (rawImm << 12) : rawImm
+        Arm64Lift.emitRegImmOp(opName, rd: rd, rn: rn, imm: imm, bits: bits, &regVer, &out, &st)
+        1
+    }
+
     /// Decodes ARM64 immediate instructions (`MOVZ`, `ADD imm`, `SUB imm`, `LSR imm`).
     /// Returns `1` if lifted, `0` otherwise.
     private static fun liftImmInsn(
@@ -137,26 +160,31 @@ pub struct Arm64Lift: Sendable {
     ) -> u8
     spec {
         effects no_alloc, no_recursion
-        requires rd <= 30 && rn <= 31 && regVer.count >= 32 && st.count >= 2
+        requires rd <= 31 && rn <= 31 && regVer.count >= 32 && st.count >= 2
     } {
         if (insn & 0x7FE0_0000) == 0x5280_0000 {
-            let imm16 = ((insn >> 5) & 0xFFFF) as u64
-            let nv: u32 = Arm64Lift.beginRegDef(rd: rd, bits: bits, &regVer, &out, &st)
-            SmtBuf.putBvConst(&out, &st, val: imm16, bits: bits)
-            SmtBuf.putSlice(&out, &st, "))\n", start: 0, len: 3)
-            regVer[rd as usize] = nv
+            if rd != 31 {
+                let imm16 = ((insn >> 5) & 0xFFFF) as u64
+                let nv: u32 = Arm64Lift.beginRegDef(rd: rd, bits: bits, &regVer, &out, &st)
+                SmtBuf.putBvConst(&out, &st, val: imm16, bits: bits)
+                SmtBuf.putSlice(&out, &st, "))\n", start: 0, len: 3)
+                regVer[rd as usize] = nv
+            }
             return 1
         }
         if (insn & 0x7F80_0000) == 0x1100_0000 {
-            Arm64Lift.emitRegImmOp("bvadd", rd: rd, rn: rn, imm: ((insn >> 10) & 0xFFF) as u64, bits: bits, &regVer, &out, &st)
-            return 1
+            return Arm64Lift.liftAddSubImm("bvadd", insn, rd: rd, rn: rn, bits: bits, &regVer, &out, &st)
         }
         if (insn & 0x7F80_0000) == 0x5100_0000 {
-            Arm64Lift.emitRegImmOp("bvsub", rd: rd, rn: rn, imm: ((insn >> 10) & 0xFFF) as u64, bits: bits, &regVer, &out, &st)
-            return 1
+            return Arm64Lift.liftAddSubImm("bvsub", insn, rd: rd, rn: rn, bits: bits, &regVer, &out, &st)
         }
         if (insn & 0xFFC0_FC00) == 0xD340_FC00 || (insn & 0xFFC0_FC00) == 0x5300_7C00 {
-            Arm64Lift.emitRegImmOp("bvlshr", rd: rd, rn: rn, imm: ((insn >> 16) & 63) as u64, bits: bits, &regVer, &out, &st)
+            if bits == 64 && (insn >> 31) == 0 {
+                return 0
+            }
+            if rd != 31 {
+                Arm64Lift.emitRegImmOp("bvlshr", rd: rd, rn: rn, imm: ((insn >> 16) & 63) as u64, bits: bits, &regVer, &out, &st)
+            }
             return 1
         }
         0
@@ -175,9 +203,20 @@ pub struct Arm64Lift: Sendable {
     ) -> u8
     spec {
         effects no_alloc, no_recursion
-        requires rd <= 30 && rn <= 31 && rm <= 31 && regVer.count >= 32 && st.count >= 2
+        requires rd <= 31 && rn <= 31 && rm <= 31 && regVer.count >= 32 && st.count >= 2
     } {
+        if bits == 64 && (insn >> 31) == 0 {
+            return 0
+        }
         let masked: u32 = insn & 0x7FE0_FC00
+        let isKnownAlu: bool = masked == 0x0B00_0000 || masked == 0x4B00_0000 || masked == 0x0A00_0000
+            || masked == 0x2A00_0000 || masked == 0x4A00_0000 || masked == 0x1B00_7C00 || masked == 0x1AC0_0800
+        if !isKnownAlu {
+            return 0
+        }
+        if rd == 31 {
+            return 1
+        }
         switch masked {
             case 0x0B00_0000 {
                 Arm64Lift.emitRegBinOp("bvadd", rd: rd, rn: rn, rm: rm, bits: bits, &regVer, &out, &st)
@@ -230,9 +269,6 @@ pub struct Arm64Lift: Sendable {
         let rd: u32 = insn & 31
         let rn: u32 = (insn >> 5) & 31
         let rm: u32 = (insn >> 16) & 31
-        if rd == 31 {
-            return 1
-        }
         let immRes: u8 = Arm64Lift.liftImmInsn(insn, rd: rd, rn: rn, bits: bits, &regVer, &out, &st)
         immRes != 0 ? immRes : Arm64Lift.liftRegAluInsn(insn, rd: rd, rn: rn, rm: rm, bits: bits, &regVer, &out, &st)
     }

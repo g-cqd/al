@@ -85,7 +85,11 @@ pub struct SmtParser: Sendable {
         }
         let argW: u32 = nodes[(arg as usize) *% 6 +% 1]
         if SmtLexer.sliceEq(src, off: opOff, len: opLen, "extract") {
-            let outW: u32 = n1 >= n2 ? (n1 -% n2 +% 1) : 1
+            if argW == 0 || argW >= 0x10000 || n1 < n2 || n1 >= argW {
+                st[4] = 1
+                return 0xFFFF_FFFF
+            }
+            let outW: u32 = n1 -% n2 +% 1
             return SmtDag.addNode(&nodes, &st, kind: 36, sort: outW, a: arg, b: 0, c: n1, d: n2)
         }
         if SmtLexer.sliceEq(src, off: opOff, len: opLen, "zero_extend") {
@@ -178,20 +182,25 @@ pub struct SmtParser: Sendable {
     ) -> usize {
         var tok: Span<usize> = [0, 0]
         var argc: usize = 0
+        var closed: bool = false
         for _a in 0..64 {
             let npk: u32 = SmtLexer.peekKind(src, srcLen: srcLen, p)
             if npk == 2 || npk == 0 {
                 let _rp: u32 = SmtLexer.nextTok(src, srcLen: srcLen, &p, &tok)
+                closed = true
                 break
             }
             let ch: u32 = SmtParser.parseExpr(src, srcLen: srcLen, &p, &syms, &symVal, &nodes, &argsPool, &st, depth: depth +% 1)
-            if ch == 0xFFFF_FFFF {
+            if ch == 0xFFFF_FFFF || argc >= argIds.count {
+                st[4] = 1
                 return 0xFFFF_FFFF
             }
-            if argc < argIds.count {
-                argIds[argc] = ch
-                argc +%= 1
-            }
+            argIds[argc] = ch
+            argc +%= 1
+        }
+        if !closed {
+            st[4] = 1
+            return 0xFFFF_FFFF
         }
         argc
     }

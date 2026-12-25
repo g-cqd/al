@@ -239,19 +239,21 @@ private fun runMlttAuditMode() -> i32 {
         propTy: zero, &cnf, origCnfLen: 4, &offs, validLrat, proofLen: 5, numVars: 1, &nodes, &meta
     )
     pass +%= incIf(badRefl == TermTag.invalid())
+    let natTy: u32 = MlttKernel.mkNode(tag: TermTag.natTy(), a: 0, b: 0, c: 0, &nodes, &meta)
+    let eq00: u32 = MlttKernel.mkEq(ty: natTy, lhs: zero, rhs: zero, &nodes, &meta)
     var cnf2: Span<u32> = [2, 0, 3, 0, 0, 0]
     var offs2: Span<u32> = [0, 0, 0, 0]
     let goodRefl: u32 = MlttKernel.reflectLrat(
-        propTy: impProp, &cnf2, origCnfLen: 4, &offs2, validLrat, proofLen: 5, numVars: 1, &nodes, &meta
+        propTy: eq00, &cnf2, origCnfLen: 4, &offs2, validLrat, proofLen: 5, numVars: 1, &nodes, &meta
     )
     let goodOk: bool = goodRefl != TermTag.invalid()
-        && MlttKernel.check(term: goodRefl, expectedTy: impProp, &ctx, ctxLen: 0, &nodes, &meta)
+        && MlttKernel.check(term: goodRefl, expectedTy: eq00, &ctx, ctxLen: 0, &nodes, &meta)
     pass +%= incIf(goodOk)
     var cnf3: Span<u32> = [2, 0, 3, 0, 0, 0]
     var offs3: Span<u32> = [0, 0, 0, 0]
     let badLrat: Span<u32> = [3, 0, 1, 0]
     let rejLrat: u32 = MlttKernel.reflectLrat(
-        propTy: impProp, &cnf3, origCnfLen: 4, &offs3, badLrat, proofLen: 4, numVars: 1, &nodes, &meta
+        propTy: eq00, &cnf3, origCnfLen: 4, &offs3, badLrat, proofLen: 4, numVars: 1, &nodes, &meta
     )
     pass +%= incIf(rejLrat == TermTag.invalid())
     if pass == 16 {

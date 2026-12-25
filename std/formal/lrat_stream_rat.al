@@ -12,12 +12,55 @@ use al.std.formal.lrat_stream_io
 
 /// Dynamic `10 GiB` clause arena manager and Resolution Asymmetric Tautology (`RAT`) verifier.
 pub struct LratStreamRat: Sendable {
-    /// Compacts live clauses in `arena` in place, reclaiming space from deleted clauses.
+    private static fun isMonotonicOffsets(_ offsets: Span<usize>, maxCid: usize) -> bool {
+        var prev: usize = 0
+        for cid in 1..(maxCid +% 1) {
+            if cid >= offsets.count || offsets[cid] == 0 {
+                continue
+            }
+            if offsets[cid] < prev {
+                return false
+            }
+            prev = offsets[cid]
+        }
+        true
+    }
+
+    private static fun copyClause(_ src: Span<u32>, from oldStart: usize, dst: inout Span<u32>, at writePos0: usize) -> usize {
+        var wp: usize = writePos0
+        var p: usize = oldStart
+        let rem: usize = src.count -% oldStart
+        for _k in 0..rem {
+            let lit: u32 = src[p]
+            dst[wp] = lit
+            wp +%= 1
+            p +%= 1
+            if lit == 0 {
+                break
+            }
+        }
+        wp
+    }
+
+    /// Compacts live clauses in `arena`, reclaiming space from deleted clauses safely even if CIDs are out of order.
     pub static fun compactArena(
         arena: inout Span<u32>,
         offsets: inout Span<usize>,
         maxCid: usize
     ) -> usize {
+        if LratStreamRat.isMonotonicOffsets(offsets, maxCid: maxCid) {
+            var writePos: usize = 0
+            for cid in 1..(maxCid +% 1) {
+                if cid >= offsets.count || offsets[cid] == 0 {
+                    continue
+                }
+                let oldStart: usize = offsets[cid] -% 1
+                offsets[cid] = writePos +% 1
+                writePos = LratStreamRat.copyClause(arena, from: oldStart, &arena, at: writePos)
+            }
+            return writePos
+        }
+        var tmp = Span<u32>(capacity: arena.count)
         var writePos: usize = 0
         for cid in 1..(maxCid +% 1) {
             if cid >= offsets.count || offsets[cid] == 0 {
@@ -25,17 +68,10 @@ pub struct LratStreamRat: Sendable {
             }
             let oldStart: usize = offsets[cid] -% 1
             offsets[cid] = writePos +% 1
-            var p: usize = oldStart
-            let rem: usize = arena.count -% oldStart
-            for _k in 0..rem {
-                let lit: u32 = arena[p]
-                arena[writePos] = lit
-                writePos +%= 1
-                p +%= 1
-                if lit == 0 {
-                    break
-                }
-            }
+            writePos = LratStreamRat.copyClause(arena, from: oldStart, &tmp, at: writePos)
+        }
+        for i in 0..writePos {
+            arena[i] = tmp[i]
         }
         writePos
     }

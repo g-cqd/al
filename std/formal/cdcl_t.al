@@ -13,6 +13,7 @@ proven mod al.std.formal.cdcl_t
 
 use al.std.formal.euf
 use al.std.formal.simplex_lra
+use al.std.formal.verdict
 
 /// Exact Rational Simplex (`QF_LRA`) and Branch-and-Bound (`QF_LIA`) decision procedure.
 pub struct SimplexSolver: Sendable {
@@ -82,8 +83,90 @@ pub struct SimplexSolver: Sendable {
         }
     }
 
-    /// Checks `QF_LIA` integer feasibility of `A * x <= b` (`lo[j] <= x[j] <= hi[j]`, `x[j] ∈ ℤ`)
-    /// via iterative Branch-and-Bound over [[SimplexLra.checkLra]].
+    private static fun pushBranches(
+        nVars: usize,
+        _ curLo: Span<i64>,
+        _ curHi: Span<i64>,
+        frac: usize,
+        _ r: Rational,
+        sp: inout Span<usize>,
+        stackLo: inout Span<i64>,
+        stackHi: inout Span<i64>
+    ) -> bool {
+        let fl: i64 = Rational.floorInt(r)
+        let cl: i64 = Rational.ceilInt(r)
+        if fl >= curLo[frac] {
+            if sp[0] >= 64 {
+                return false
+            }
+            sp[0] = SimplexSolver.pushBox(
+                nVars: nVars, curLo, curHi, frac: frac, newBound: fl, isUpper: true, sp: sp[0], &stackLo, &stackHi
+            )
+        }
+        if cl <= curHi[frac] {
+            if sp[0] >= 64 {
+                return false
+            }
+            sp[0] = SimplexSolver.pushBox(
+                nVars: nVars, curLo, curHi, frac: frac, newBound: cl, isUpper: false, sp: sp[0], &stackLo, &stackHi
+            )
+        }
+        true
+    }
+
+    /// 3-state fail-closed `QF_LIA` feasibility check (`proven` = UNSAT, `refuted` = integer SAT, `unknown` = budget/overflow).
+    pub static fun checkLiaVerdict(
+        nVars: usize,
+        nRows: usize,
+        _ matA: Span<i64>,
+        _ rhsB: Span<i64>,
+        _ loVal: Span<i64>,
+        _ hiVal: Span<i64>,
+        outInt: inout Span<i64>
+    ) -> ProofVerdict {
+        if nVars == 0 || nVars > 12 || nRows > 12 {
+            return ProofVerdict.unknown(.invalidInput)
+        }
+        var stackLo = Span<i64>(capacity: 64 *% 12)
+        var stackHi = Span<i64>(capacity: 64 *% 12)
+        for j in 0..nVars {
+            stackLo[j] = loVal[j]
+            stackHi[j] = hiVal[j]
+        }
+        var sp: Span<usize> = [1]
+        var curLo = Span<i64>(stack: 12)
+        var curHi = Span<i64>(stack: 12)
+        var numBuf = Span<i64>(stack: 12)
+        var denBuf = Span<i64>(stack: 12)
+        for _node in 0..256 {
+            if sp[0] == 0 {
+                return ProofVerdict.proven()
+            }
+            sp[0] -%= 1
+            SimplexSolver.popBox(nVars: nVars, sp: sp[0], stackLo, stackHi, &curLo, &curHi)
+            let lv: ProofVerdict = SimplexLra.checkLraVerdict(
+                nVars: nVars, nRows: nRows, matA, rhsB, curLo, curHi, &numBuf, &denBuf
+            )
+            if lv.isProven {
+                continue
+            }
+            if lv.isUnknown {
+                return lv
+            }
+            let frac: usize = SimplexSolver.findFractionalVar(nVars: nVars, denBuf)
+            if frac == 0xFFFF_FFFF {
+                SimplexSolver.copyIntOut(nVars: nVars, numBuf, &outInt)
+                return ProofVerdict.refuted()
+            }
+            let r = Rational(num: numBuf[frac], den: denBuf[frac])
+            if !SimplexSolver.pushBranches(nVars: nVars, curLo, curHi, frac: frac, r, &sp, &stackLo, &stackHi) {
+                return ProofVerdict.unknown(.capacityOverflow)
+            }
+        }
+        ProofVerdict.unknown(.budgetExhausted)
+    }
+
+    /// Checks `QF_LIA` integer feasibility of `A * x <= b` (`true` iff integer-SAT model found).
     pub static fun checkLia(
         nVars: usize,
         nRows: usize,
@@ -93,51 +176,7 @@ pub struct SimplexSolver: Sendable {
         _ hiVal: Span<i64>,
         outInt: inout Span<i64>
     ) -> bool {
-        if nVars == 0 || nVars > 12 || nRows > 12 {
-            return false
-        }
-        var stackLo = Span<i64>(capacity: 64 *% 12)
-        var stackHi = Span<i64>(capacity: 64 *% 12)
-        for j in 0..nVars {
-            stackLo[j] = loVal[j]
-            stackHi[j] = hiVal[j]
-        }
-        var sp: usize = 1
-        var curLo = Span<i64>(stack: 12)
-        var curHi = Span<i64>(stack: 12)
-        var numBuf = Span<i64>(stack: 12)
-        var denBuf = Span<i64>(stack: 12)
-        for _node in 0..256 {
-            if sp == 0 {
-                return false
-            }
-            sp -%= 1
-            SimplexSolver.popBox(nVars: nVars, sp: sp, stackLo, stackHi, &curLo, &curHi)
-            if !SimplexLra.checkLra(nVars: nVars, nRows: nRows, matA, rhsB, curLo, curHi, &numBuf, &denBuf) {
-                continue
-            }
-            let frac: usize = SimplexSolver.findFractionalVar(nVars: nVars, denBuf)
-            if frac == 0xFFFF_FFFF {
-                SimplexSolver.copyIntOut(nVars: nVars, numBuf, &outInt)
-                return true
-            }
-            let r = Rational(num: numBuf[frac], den: denBuf[frac])
-            let fl: i64 = Rational.floorInt(r)
-            let cl: i64 = Rational.ceilInt(r)
-            let loBound: i64 = curLo[frac]
-            let hiBound: i64 = curHi[frac]
-            if fl >= loBound {
-                sp = SimplexSolver.pushBox(
-                    nVars: nVars, curLo, curHi, frac: frac, newBound: fl, isUpper: true, sp: sp, &stackLo, &stackHi
-                )
-            }
-            if cl <= hiBound {
-                sp = SimplexSolver.pushBox(
-                    nVars: nVars, curLo, curHi, frac: frac, newBound: cl, isUpper: false, sp: sp, &stackLo, &stackHi
-                )
-            }
-        }
-        false
+        SimplexSolver.checkLiaVerdict(nVars: nVars, nRows: nRows, matA, rhsB, loVal, hiVal, &outInt).isRefuted
     }
 }
 

@@ -21,6 +21,7 @@ proven mod al.std.formal.llvm_ir_lift
 
 use al.std.formal.llvm_tv
 use al.std.formal.smt_buf
+use al.std.text.ascii_num
 
 /// `al` LLVM IR SSA parser & `QF_BV` SMT-LIB2 translation validator (`proven`).
 pub struct LlvmIrLift: Sendable {
@@ -75,54 +76,26 @@ pub struct LlvmIrLift: Sendable {
         true
     }
 
-    /// Maps an LLVM IR binary opcode token (`add`/`sub`/`mul`/`udiv`/`urem`) to `1..=5`, or `0`.
     private static fun mapArithOp(_ src: Span<u8>, start s: usize, end e: usize) -> u8
-    spec {
-        effects no_alloc, no_recursion
-        requires s <= e && e <= src.count
-    } {
-        if LlvmIrLift.eqLit(src, start: s, end: e, "add") {
-            return 1
-        }
-        if LlvmIrLift.eqLit(src, start: s, end: e, "sub") {
-            return 2
-        }
-        if LlvmIrLift.eqLit(src, start: s, end: e, "mul") {
-            return 3
-        }
-        if LlvmIrLift.eqLit(src, start: s, end: e, "udiv") {
-            return 4
-        }
+    spec { effects no_alloc, no_recursion; requires s <= e && e <= src.count } {
+        if LlvmIrLift.eqLit(src, start: s, end: e, "add") { return 1 }
+        if LlvmIrLift.eqLit(src, start: s, end: e, "sub") { return 2 }
+        if LlvmIrLift.eqLit(src, start: s, end: e, "mul") { return 3 }
+        if LlvmIrLift.eqLit(src, start: s, end: e, "udiv") { return 4 }
         LlvmIrLift.eqLit(src, start: s, end: e, "urem") ? 5 : 0
     }
 
-    /// Maps an LLVM IR bitwise/shift opcode token (`and`/`or`/`xor`/`shl`/`lshr`) to `6..=10`, or `0`.
     private static fun mapBitOp(_ src: Span<u8>, start s: usize, end e: usize) -> u8
-    spec {
-        effects no_alloc, no_recursion
-        requires s <= e && e <= src.count
-    } {
-        if LlvmIrLift.eqLit(src, start: s, end: e, "and") {
-            return 6
-        }
-        if LlvmIrLift.eqLit(src, start: s, end: e, "or") {
-            return 7
-        }
-        if LlvmIrLift.eqLit(src, start: s, end: e, "xor") {
-            return 8
-        }
-        if LlvmIrLift.eqLit(src, start: s, end: e, "shl") {
-            return 9
-        }
+    spec { effects no_alloc, no_recursion; requires s <= e && e <= src.count } {
+        if LlvmIrLift.eqLit(src, start: s, end: e, "and") { return 6 }
+        if LlvmIrLift.eqLit(src, start: s, end: e, "or") { return 7 }
+        if LlvmIrLift.eqLit(src, start: s, end: e, "xor") { return 8 }
+        if LlvmIrLift.eqLit(src, start: s, end: e, "shl") { return 9 }
         LlvmIrLift.eqLit(src, start: s, end: e, "lshr") ? 10 : 0
     }
 
-    /// Maps an LLVM IR binary opcode token to its SMT-LIB2 `QF_BV` operator (`1..=10`, `0` = unsupported).
     private static fun mapBinOp(_ src: Span<u8>, start s: usize, end e: usize) -> u8
-    spec {
-        effects no_alloc, no_recursion
-        requires s <= e && e <= src.count
-    } {
+    spec { effects no_alloc, no_recursion; requires s <= e && e <= src.count } {
         let a: u8 = LlvmIrLift.mapArithOp(src, start: s, end: e)
         a != 0 ? a : LlvmIrLift.mapBitOp(src, start: s, end: e)
     }
@@ -148,23 +121,7 @@ pub struct LlvmIrLift: Sendable {
         }
     }
 
-    /// Parses an unsigned decimal integer `src[s..e)` (returns `0` on non-digit).
-    private static fun parseDec(_ src: Span<u8>, start s: usize, end e: usize) -> u64
-    spec {
-        effects no_alloc, no_recursion
-        requires s <= e && e <= src.count
-    } {
-        var acc: u64 = 0
-        for i in s..e {
-            let b: u8 = src[i]
-            if b >= '0' && b <= '9' {
-                acc = (acc *% 10) +% ((b -% '0') as u64)
-            }
-        }
-        acc
-    }
-
-    /// Emits an LLVM SSA operand (`%p0`, `%t1`, or integer constant `57`) into SMT-LIB2,
+    /// Emits an LLVM SSA operand (`%p0`, `%t1`, or signed integer constant `-1`/`57`) into SMT-LIB2,
     /// prefixing local temporaries (not `%p0`/`%p1`) with `tag` (`'s'` or `'t'`).
     private static fun putOperand(
         out: inout Span<u8>,
@@ -188,32 +145,120 @@ pub struct LlvmIrLift: Sendable {
             SmtBuf.putSlice(&out, &st, src, start: s +% 1, len: e -% (s +% 1))
             return
         }
-        let val: u64 = LlvmIrLift.parseDec(src, start: s, end: e)
-        SmtBuf.putBvConst(&out, &st, val: val, bits: bits)
+        if s < e && src[s] == '-' {
+            let pi: ParsedI64 = AsciiNum.parseI64Checked(src, start: s, end: e)
+            if !pi.valid {
+                st[1] = 1
+                return
+            }
+            let mask: u64 = bits >= 64 ? 0xFFFF_FFFF_FFFF_FFFF : (((1 as u64) << (bits as u64)) -% 1)
+            SmtBuf.putBvConst(&out, &st, val: (pi.value as u64) & mask, bits: bits)
+            return
+        }
+        let pu: ParsedU64 = AsciiNum.parseU64Checked(src, start: s, end: e)
+        if !pu.valid {
+            st[1] = 1
+            return
+        }
+        SmtBuf.putBvConst(&out, &st, val: pu.value, bits: bits)
     }
 
-    /// Skips optional LLVM poison flags (`nuw`, `nsw`, `exact`, `disjoint`) and integer type (`i8`/`i16`/`i32`/`i64`).
-    private static fun skipFlagsAndType(_ src: Span<u8>, from pos: usize, end: usize) -> usize
+    private static fun flagBit(_ src: Span<u8>, start p: usize, end te: usize) -> u32
+    spec { effects no_alloc, no_recursion; requires p <= te && te <= src.count } {
+        if LlvmIrLift.eqLit(src, start: p, end: te, "nuw") { return 1 }
+        if LlvmIrLift.eqLit(src, start: p, end: te, "nsw") { return 2 }
+        if LlvmIrLift.eqLit(src, start: p, end: te, "exact") { return 4 }
+        LlvmIrLift.eqLit(src, start: p, end: te, "disjoint") ? 8 : 0
+    }
+
+    /// Parses optional LLVM poison flags (`nuw`=1, `nsw`=2, `exact`=4, `disjoint`=8) and validates `iN == bits`.
+    private static fun parseFlagsAndType(
+        _ src: Span<u8>,
+        from pos: usize,
+        end: usize,
+        bits: u32,
+        outFlags: inout Span<u32>
+    ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires pos <= end && end <= src.count && end <= 1_000_000
+        requires pos <= end && end <= src.count && end <= 1_000_000 && outFlags.count >= 2
         ensures result >= pos && result <= end
     } {
+        outFlags[0] = 0
+        outFlags[1] = 0
         var p: usize = pos
         for _ in 0..4 invariant p >= pos && p <= end {
             p = LlvmIrLift.skipSep(src, from: p, end: end)
             let te: usize = LlvmIrLift.scanTok(src, from: p, end: end)
-            let isFlagOrTy: bool = LlvmIrLift.eqLit(src, start: p, end: te, "nuw")
-                || LlvmIrLift.eqLit(src, start: p, end: te, "nsw")
-                || LlvmIrLift.eqLit(src, start: p, end: te, "exact")
-                || LlvmIrLift.eqLit(src, start: p, end: te, "disjoint")
-                || (te > p && src[p] == 'i')
-            if !isFlagOrTy {
-                return p
+            let fb: u32 = LlvmIrLift.flagBit(src, start: p, end: te)
+            if fb != 0 {
+                outFlags[0] |= fb
+                p = te
+                continue
             }
-            p = te
+            if te > p +% 1 && src[p] == 'i' {
+                let w: ParsedU64 = AsciiNum.parseU64Checked(src, start: p +% 1, end: te)
+                if !w.valid || w.value != (bits as u64) {
+                    outFlags[1] = 1
+                }
+                p = te
+                continue
+            }
+            return p
         }
         LlvmIrLift.skipSep(src, from: p, end: end)
+    }
+
+    private static fun putZextOp(
+        out: inout Span<u8>,
+        st: inout Span<usize>,
+        _ src: Span<u8>,
+        s: usize,
+        e: usize,
+        bits: u32
+    ) {
+        SmtBuf.putSlice(&out, &st, "((_ zero_extend ", start: 0, len: 16)
+        SmtBuf.putU64(&out, &st, bits as u64)
+        SmtBuf.putSlice(&out, &st, ") ", start: 0, len: 2)
+        LlvmIrLift.putOperand(&out, &st, src, start: s, end: e, tag: 't', bits: bits)
+        SmtBuf.putB(&out, &st, ')')
+    }
+
+    /// Emits Alive2 `nuw` unsigned-overflow poison obligation `t_p<k>` for target `add`/`sub`/`mul`.
+    private static fun emitTargetNuwPoison(
+        _ src: Span<u8>,
+        _ spans: Span<usize>,
+        opCode: u8,
+        bits: u32,
+        out: inout Span<u8>,
+        st: inout Span<usize>
+    ) -> bool {
+        if st.count < 3 || opCode < 1 || opCode > 3 || (opCode == 3 && bits > 32) {
+            return false
+        }
+        let pid: usize = st[2]
+        st[2] = pid +% 1
+        SmtBuf.putSlice(&out, &st, "(declare-const t_p", start: 0, len: 18)
+        SmtBuf.putU64(&out, &st, pid as u64)
+        SmtBuf.putSlice(&out, &st, " Bool)\n(assert (= t_p", start: 0, len: 21)
+        SmtBuf.putU64(&out, &st, pid as u64)
+        if opCode != 3 {
+            let b: usize = opCode == 1 ? 0 : 2
+            SmtBuf.putSlice(&out, &st, " (bvult ", start: 0, len: 8)
+            LlvmIrLift.putOperand(&out, &st, src, start: spans[b], end: spans[b +% 1], tag: 't', bits: bits)
+            SmtBuf.putB(&out, &st, ' ')
+            LlvmIrLift.putOperand(&out, &st, src, start: spans[b +% 2], end: spans[b +% 3], tag: 't', bits: bits)
+            SmtBuf.putSlice(&out, &st, ")))\n", start: 0, len: 4)
+            return true
+        }
+        SmtBuf.putSlice(&out, &st, " (not (= (bvmul ", start: 0, len: 16)
+        LlvmIrLift.putZextOp(&out, &st, src, s: spans[2], e: spans[3], bits: bits)
+        SmtBuf.putB(&out, &st, ' ')
+        LlvmIrLift.putZextOp(&out, &st, src, s: spans[4], e: spans[5], bits: bits)
+        SmtBuf.putSlice(&out, &st, ") ", start: 0, len: 2)
+        LlvmIrLift.putZextOp(&out, &st, src, s: spans[0], e: spans[1], bits: bits)
+        SmtBuf.putSlice(&out, &st, "))))\n", start: 0, len: 5)
+        true
     }
 
     /// Emits `(declare-const <dst> (_ BitVec N))` and `(assert (= <dst> (<op> <lhs> <rhs>)))`.
@@ -248,6 +293,25 @@ pub struct LlvmIrLift: Sendable {
         SmtBuf.putSlice(&out, &st, ")))\n", start: 0, len: 4)
     }
 
+    private static fun checkTargetFlags(
+        _ src: Span<u8>,
+        _ sp: Span<usize>,
+        opCode: u8,
+        tag: u8,
+        flags: u32,
+        bits: u32,
+        out: inout Span<u8>,
+        st: inout Span<usize>
+    ) -> bool {
+        if tag != 't' || flags == 0 {
+            return true
+        }
+        if (flags & 14) != 0 {
+            return false
+        }
+        LlvmIrLift.emitTargetNuwPoison(src, sp, opCode: opCode, bits: bits, &out, &st)
+    }
+
     /// Lifts one LLVM IR assignment line `%dst = <op> [flags] iN <lhs>, <rhs>` into SMT-LIB2.
     private static fun liftAssignLine(
         _ src: Span<u8>,
@@ -275,22 +339,17 @@ pub struct LlvmIrLift: Sendable {
         if !LlvmIrLift.eqLit(src, start: eqS, end: eqE, "=") || opCode == 0 {
             return false
         }
-        let aS: usize = LlvmIrLift.skipFlagsAndType(src, from: opE, end: lineEnd)
+        var flags: Span<u32> = [0, 0]
+        let aS: usize = LlvmIrLift.parseFlagsAndType(src, from: opE, end: lineEnd, bits: bits, &flags)
         let aE: usize = LlvmIrLift.scanTok(src, from: aS, end: lineEnd)
         let bS: usize = LlvmIrLift.skipSep(src, from: aE, end: lineEnd)
         let bE: usize = LlvmIrLift.scanTok(src, from: bS, end: lineEnd)
-        if aE <= aS || bE <= bS || aE -% aS > 64 || bE -% bS > 64 {
+        if flags[1] != 0 || aE <= aS || bE <= bS || aE -% aS > 64 || bE -% bS > 64 {
             return false
         }
-        var sp = Span<usize>(stack: 6)
-        sp[0] = dS
-        sp[1] = dE
-        sp[2] = aS
-        sp[3] = aE
-        sp[4] = bS
-        sp[5] = bE
+        var sp: Span<usize> = [dS, dE, aS, aE, bS, bE]
         LlvmIrLift.emitBinSmt(src, sp, opCode: opCode, tag: tag, bits: bits, &out, &st)
-        true
+        LlvmIrLift.checkTargetFlags(src, sp, opCode: opCode, tag: tag, flags: flags[0], bits: bits, &out, &st)
     }
 
     /// Lifts a `ret iN <val>` line binding the function return value to `<tag>_ret`.
@@ -307,9 +366,10 @@ pub struct LlvmIrLift: Sendable {
         effects no_alloc, no_recursion
         requires afterRet <= nl && nl <= ir.count && nl <= 1_000_000 && st.count >= 2
     } {
-        let vS: usize = LlvmIrLift.skipFlagsAndType(ir, from: afterRet, end: nl)
+        var flags: Span<u32> = [0, 0]
+        let vS: usize = LlvmIrLift.parseFlagsAndType(ir, from: afterRet, end: nl, bits: bits, &flags)
         let vE: usize = LlvmIrLift.scanTok(ir, from: vS, end: nl)
-        if vE <= vS || vE -% vS > 64 {
+        if flags[1] != 0 || vE <= vS || vE -% vS > 64 {
             return false
         }
         SmtBuf.putSlice(&out, &st, "(declare-const ", start: 0, len: 15)
@@ -362,6 +422,19 @@ pub struct LlvmIrLift: Sendable {
         false
     }
 
+    private static fun emitRefinementGoal(out: inout Span<u8>, st: inout Span<usize>) {
+        if st[2] == 0 {
+            SmtBuf.putSlice(&out, &st, "(assert (not (= s_ret t_ret)))\n(check-sat)\n", start: 0, len: 43)
+            return
+        }
+        SmtBuf.putSlice(&out, &st, "(assert (or (not (= s_ret t_ret))", start: 0, len: 33)
+        for k in 0..st[2] {
+            SmtBuf.putSlice(&out, &st, " t_p", start: 0, len: 4)
+            SmtBuf.putU64(&out, &st, k as u64)
+        }
+        SmtBuf.putSlice(&out, &st, "))\n(check-sat)\n", start: 0, len: 15)
+    }
+
     /// Translates TWO LLVM IR bodies (`srcIr` = pre-opt, `tgtIr` = post-opt) + optional SMT-LIB2
     /// precondition `precondSmt` into a complete `QF_BV` refinement query and certifies equivalence
     /// through `LlvmTv.checkRefinement` (`SmtSolver` + `CdclEngine` + independent `RupChecker`).
@@ -377,9 +450,7 @@ pub struct LlvmIrLift: Sendable {
         outStats: inout Span<u32>
     ) -> u32 {
         var smt = Span<u8>(stack: 8192)
-        var st = Span<usize>(stack: 2)
-        st[0] = 0
-        st[1] = 0
+        var st: Span<usize> = [0, 0, 0]
         if preLen > precondSmt.count || preLen > 4096 || srcLen > srcIr.count || tgtLen > tgtIr.count || srcLen > 1_000_000 || tgtLen > 1_000_000 {
             return TvVerdict.unknown
         }
@@ -389,7 +460,7 @@ pub struct LlvmIrLift: Sendable {
         if !okS || !okT || st[1] != 0 {
             return TvVerdict.unknown
         }
-        SmtBuf.putSlice(&smt, &st, "(assert (not (= s_ret t_ret)))\n(check-sat)\n", start: 0, len: 43)
+        LlvmIrLift.emitRefinementGoal(&smt, &st)
         if st[1] != 0 || st[0] > smt.count {
             return TvVerdict.unknown
         }

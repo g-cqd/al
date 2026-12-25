@@ -4,6 +4,7 @@
 proven mod al.std.text
 
 use al.std.text.ascii
+use al.std.text.ascii_num
 use al.std.text.diff
 use al.std.text.glob
 use al.std.text.interner

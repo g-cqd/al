@@ -13,6 +13,8 @@
 /// ```
 proven mod al.std.formal.fingerprint_set
 
+use al.std.formal.verdict
+
 /// 128-bit state fingerprint value (`lo`, `hi`).
 pub struct Fingerprint128: Sendable {
     /// Lower 64 bits (used for bucket group selection).
@@ -53,7 +55,8 @@ pub struct FingerprintSet {
     }
 
     /// Probes for `(lo, hi)` inside `(ctrl, slots)` of power-of-two capacity `cap >= 16`.
-    /// Returns `(idx << 1) | 1` when found at `idx`, or `(emptyIdx << 1)` when absent.
+    /// Returns `(idx << 1) | 1` when found at `idx`, `(emptyIdx << 1)` when absent,
+    /// or `(cap << 1)` when full or invalid (fail-closed, never aliases slot `0`).
     pub static fun probe(
         _ ctrl: Span<u8>,
         _ slots: Span<u64>,
@@ -61,8 +64,8 @@ pub struct FingerprintSet {
         lo: u64,
         hi: u64
     ) -> usize {
-        if cap < 16 || ctrl.count < cap +% 16 || slots.count < (cap << 1) {
-            return 0
+        if cap < 16 || (cap & (cap -% 1)) != 0 || ctrl.count < cap +% 16 || slots.count < (cap << 1) {
+            return cap << 1
         }
         let mask: usize = cap -% 1
         let tag: u8 = FingerprintSet.controlTag((hi & 0xFF) as u8)
@@ -95,7 +98,7 @@ pub struct FingerprintSet {
             jump +%= 16
             groupStart = (groupStart +% jump) & mask
         }
-        0
+        cap << 1
     }
 
     /// Returns `true` iff `(lo, hi)` is already stored in `(ctrl, slots)`.
@@ -109,22 +112,25 @@ pub struct FingerprintSet {
         (FingerprintSet.probe(ctrl, slots, cap: cap, lo: lo, hi: hi) & 1) != 0
     }
 
-    /// Inserts `(lo, hi)` into `(ctrl, slots)` if absent; returns `true` iff newly inserted.
-    pub static fun insert(
+    /// Inserts `(lo, hi)` returning a 3-state [[InsertStatus]] (`inserted`, `duplicate`, or `full`).
+    pub static fun insertStatus(
         ctrl: inout Span<u8>,
         slots: inout Span<u64>,
         cap: usize,
         lo: u64,
         hi: u64
-    ) -> bool {
-        if cap < 16 || ctrl.count < cap +% 16 || slots.count < (cap << 1) {
-            return false
+    ) -> InsertStatus {
+        if cap < 16 || (cap & (cap -% 1)) != 0 || ctrl.count < cap +% 16 || slots.count < (cap << 1) {
+            return InsertStatus.full
         }
         let outcome: usize = FingerprintSet.probe(ctrl, slots, cap: cap, lo: lo, hi: hi)
         if (outcome & 1) != 0 {
-            return false
+            return InsertStatus.duplicate
         }
         let idx: usize = outcome >> 1
+        if idx >= cap {
+            return InsertStatus.full
+        }
         let tag: u8 = FingerprintSet.controlTag((hi & 0xFF) as u8)
         ctrl[idx] = tag
         if idx < 16 {
@@ -133,7 +139,19 @@ pub struct FingerprintSet {
         let sOff: usize = idx << 1
         slots[sOff] = lo
         slots[sOff | 1] = hi
-        true
+        InsertStatus.inserted
+    }
+
+    /// Inserts `(lo, hi)` into `(ctrl, slots)` if absent; returns `true` iff newly inserted (`false` if duplicate or full).
+    pub static fun insert(
+        ctrl: inout Span<u8>,
+        slots: inout Span<u64>,
+        cap: usize,
+        lo: u64,
+        hi: u64
+    ) -> bool {
+        let st: InsertStatus = FingerprintSet.insertStatus(&ctrl, &slots, cap: cap, lo: lo, hi: hi)
+        st == InsertStatus.inserted
     }
 }
 

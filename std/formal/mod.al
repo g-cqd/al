@@ -11,6 +11,8 @@ use al.std.formal.cdcl_analyze
 use al.std.formal.cdcl_bcp
 use al.std.formal.cdcl_heap
 use al.std.formal.cdcl_t
+use al.std.formal.checked_buf
+use al.std.formal.checked_math
 use al.std.formal.contracts
 use al.std.formal.diff_graph
 use al.std.formal.dpor
@@ -48,6 +50,7 @@ use al.std.formal.smt_parser
 use al.std.formal.smt_solver
 use al.std.formal.tactics
 use al.std.formal.unsat_core
+use al.std.formal.verdict
 use al.std.formal.weak_memory
 use al.std.formal.weak_memory_axioms
 use al.std.formal.witness

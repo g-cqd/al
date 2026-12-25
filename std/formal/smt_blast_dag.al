@@ -30,14 +30,16 @@ pub struct SmtBlastDag: Sendable {
         }
         let rIdx = bs[4] as usize
         let base: usize = (bs[8] as usize) +% (rIdx *% 5)
-        if base +% 5 <= work.count {
-            work[base] = arrSymId
-            work[base +% 1] = idxOff as u32
-            work[base +% 2] = idxW as u32
-            work[base +% 3] = resOff as u32
-            work[base +% 4] = elemW as u32
-            bs[4] = (rIdx +% 1) as u32
+        if base +% 5 > work.count {
+            bs[3] = 1
+            return 0
         }
+        work[base] = arrSymId
+        work[base +% 1] = idxOff as u32
+        work[base +% 2] = idxW as u32
+        work[base +% 3] = resOff as u32
+        work[base +% 4] = elemW as u32
+        bs[4] = (rIdx +% 1) as u32
         resOff
     }
 
@@ -116,13 +118,15 @@ pub struct SmtBlastDag: Sendable {
         }
         let uIdx = bs[5] as usize
         let base: usize = (bs[9] as usize) +% (uIdx *% 4)
-        if base +% 4 <= work.count {
-            work[base] = id
-            work[base +% 1] = resOff as u32
-            work[base +% 2] = w as u32
-            work[base +% 3] = SmtBlastOps.nodeA(nodes, id)
-            bs[5] = (uIdx +% 1) as u32
+        if base +% 4 > work.count {
+            bs[3] = 1
+            return 0
         }
+        work[base] = id
+        work[base +% 1] = resOff as u32
+        work[base +% 2] = w as u32
+        work[base +% 3] = SmtBlastOps.nodeA(nodes, id)
+        bs[5] = (uIdx +% 1) as u32
         resOff
     }
 

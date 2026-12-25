@@ -192,6 +192,41 @@ pub struct SmtDag: Sendable {
         SmtDag.nodeSort(nodes, a)
     }
 
+    private static fun parseBitChunks(
+        _ src: Span<u8>,
+        base: usize,
+        digits: usize,
+        isHex: bool,
+        nodes: inout Span<u32>,
+        st: inout Span<u32>
+    ) -> u32 {
+        let bitsPerDigit: usize = isHex ? 4 : 1
+        let chunkDigits: usize = isHex ? 16 : 64
+        var acc: u32 = 0xFFFF_FFFF
+        var accBits: u32 = 0
+        var pos: usize = 0
+        for _chunk in 0..8 {
+            if pos >= digits {
+                break
+            }
+            let rem: usize = digits -% pos
+            let firstRem: usize = pos == 0 ? (rem % chunkDigits) : chunkDigits
+            let take: usize = (firstRem == 0 || firstRem > rem) ? (rem < chunkDigits ? rem : chunkDigits) : firstRem
+            let chunkW = (take *% bitsPerDigit) as u32
+            let val: u64 = isHex
+                ? SmtLexer.parseHexU64(src, off: base +% pos, len: take)
+                : SmtLexer.parseBinU64(src, off: base +% pos, len: take)
+            let piece: u32 = SmtDag.addBvConst64(&nodes, &st, width: chunkW, val: val)
+            if piece == 0xFFFF_FFFF {
+                return 0xFFFF_FFFF
+            }
+            acc = acc == 0xFFFF_FFFF ? piece : SmtDag.addNode(&nodes, &st, kind: 35, sort: accBits +% chunkW, a: acc, b: piece, c: 0, d: 0)
+            accBits +%= chunkW
+            pos +%= take
+        }
+        acc
+    }
+
     private static fun parseBitLiteral(
         _ src: Span<u8>,
         off: usize,
@@ -199,32 +234,16 @@ pub struct SmtDag: Sendable {
         nodes: inout Span<u32>,
         st: inout Span<u32>
     ) -> u32 {
-        if len >= 2 && src[off] == '#' {
-            if src[off +% 1] == 'b' {
-                let bits: usize = len -% 2
-                if bits <= 64 {
-                    let v: u64 = SmtLexer.parseBinU64(src, off: off +% 2, len: bits)
-                    return SmtDag.addBvConst64(&nodes, &st, width: bits as u32, val: v)
-                }
-                let hiBits: usize = bits -% 64
-                let hiN: u32 = SmtDag.addBvConst64(&nodes, &st, width: hiBits as u32, val: SmtLexer.parseBinU64(src, off: off +% 2, len: hiBits))
-                let loN: u32 = SmtDag.addBvConst64(&nodes, &st, width: 64, val: SmtLexer.parseBinU64(src, off: off +% 2 +% hiBits, len: 64))
-                return SmtDag.addNode(&nodes, &st, kind: 35, sort: bits as u32, a: hiN, b: loN, c: 0, d: 0)
-            }
-            if src[off +% 1] == 'x' {
-                let nibs: usize = len -% 2
-                let bits: usize = nibs *% 4
-                if bits <= 64 {
-                    let v: u64 = SmtLexer.parseHexU64(src, off: off +% 2, len: nibs)
-                    return SmtDag.addBvConst64(&nodes, &st, width: bits as u32, val: v)
-                }
-                let hiNibs: usize = nibs -% 16
-                let hiN: u32 = SmtDag.addBvConst64(&nodes, &st, width: (hiNibs *% 4) as u32, val: SmtLexer.parseHexU64(src, off: off +% 2, len: hiNibs))
-                let loN: u32 = SmtDag.addBvConst64(&nodes, &st, width: 64, val: SmtLexer.parseHexU64(src, off: off +% 2 +% hiNibs, len: 16))
-                return SmtDag.addNode(&nodes, &st, kind: 35, sort: bits as u32, a: hiN, b: loN, c: 0, d: 0)
-            }
+        if len < 2 || src[off] != '#' || (src[off +% 1] != 'b' && src[off +% 1] != 'x') {
+            return 0xFFFF_FFFF
         }
-        0xFFFF_FFFF
+        let isHex: bool = src[off +% 1] == 'x'
+        let digits: usize = len -% 2
+        if digits == 0 || digits *% (isHex ? 4 : 1) > 512 {
+            st[4] = 1
+            return 0xFFFF_FFFF
+        }
+        SmtDag.parseBitChunks(src, base: off +% 2, digits: digits, isHex: isHex, &nodes, &st)
     }
 
     /// Public fun `parseAtomExpr`.

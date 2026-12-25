@@ -19,6 +19,41 @@ pub struct CdclEngine: Sendable {
     /// Reluctant-doubling Luby restart sequence (1-based: 1, 1, 2, 1, 1, 2, 4, ...).
     pub static fun luby(_ idx: u32) -> u32 { CdclHeap.luby(idx) }
 
+    /// Reads one 0-terminated clause into `cLits[startPos..]` (`out[0]=nextPos, out[1]=len, out[2]=ok`).
+    private static fun readClauseIntoLits(
+        _ cnf: Span<u32>,
+        cnfLen: usize,
+        pos0: usize,
+        startPos: usize,
+        cLits: inout Span<u32>,
+        out: inout Span<usize>
+    ) {
+        var pos: usize = pos0
+        var len: usize = 0
+        var sawZero = false
+        var overflow = false
+        for _l in 0..4096 {
+            if pos >= cnfLen {
+                break
+            }
+            let lit: u32 = cnf[pos]
+            pos +%= 1
+            if lit == 0 {
+                sawZero = true
+                break
+            }
+            if startPos +% len < cLits.count {
+                cLits[startPos +% len] = lit
+                len +%= 1
+            } else {
+                overflow = true
+            }
+        }
+        out[0] = pos
+        out[1] = len
+        out[2] = (!overflow && sawZero) ? 1 : 0
+    }
+
     private static fun loadCnf(
         _ cnf: Span<u32>,
         cnfLen: usize,
@@ -31,25 +66,17 @@ pub struct CdclEngine: Sendable {
         st: inout Span<u32>
     ) -> u32 {
         var pos: usize = 0
+        var clOut = Span<usize>(stack: 3)
         for _cl in 0..1_048_576 {
             if pos >= cnfLen {
                 break
             }
-            var len: usize = 0
             let startPos = st[8] as usize
-            for _l in 0..4096 {
-                if pos >= cnfLen {
-                    break
-                }
-                let lit: u32 = cnf[pos]
-                pos +%= 1
-                if lit == 0 {
-                    break
-                }
-                if startPos +% len < cLits.count {
-                    cLits[startPos +% len] = lit
-                    len +%= 1
-                }
+            CdclEngine.readClauseIntoLits(cnf, cnfLen: cnfLen, pos0: pos, startPos: startPos, &cLits, &clOut)
+            pos = clOut[0]
+            let len: usize = clOut[1]
+            if clOut[2] == 0 {
+                return 2
             }
             if len == 0 {
                 return 0

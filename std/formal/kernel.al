@@ -317,8 +317,10 @@ pub struct MlttKernel: Sendable {
         MlttKernel.defEq(inferred, expectedTy, depth: 0, &nodes, &meta)
     }
 
-    /// **Trustless `ReflectLRAT` Kernel Reflection Bridge:**
-    /// Verifies `propTy` is a valid type and checks an LRAT UNSAT proof (up to `10 GiB`) before minting a proof term.
+    /// **Sound `ReflectLRAT` Kernel Reflection Bridge:**
+    /// Verifies `propTy` is a kernel-verified equality `Eq(ty, lhs, rhs)` with `lhs ≡ rhs` (blocking false
+    /// propositions such as `Eq(Nat, 0, 1)` or `⊥ = Π(P : Sort 0), P`) AND independently verifies the LRAT UNSAT
+    /// certificate via [[LratChecker.verifyUnsatLarge]] before minting a `lratProof` node.
     pub static fun reflectLrat(
         propTy: u32,
         cnf: inout Span<u32>,
@@ -340,6 +342,17 @@ pub struct MlttKernel: Sendable {
         var emptyCtx = Span<u32>(stack: 4)
         let pSort: u32 = MlttKernel.infer(propTy, &emptyCtx, ctxLen: 0, depth: 0, &nodes, &meta)
         if MlttConv.sortLevel(pSort, &nodes, &meta) == TermTag.invalid() {
+            return TermTag.invalid()
+        }
+        let pw: u32 = MlttConv.whnf(propTy, fuel: 32, &nodes, &meta)
+        if pw == TermTag.invalid() {
+            return TermTag.invalid()
+        }
+        let po: usize = (pw as usize) *% 4
+        if po +% 3 >= nodes.count || nodes[po] != TermTag.eqTy() {
+            return TermTag.invalid()
+        }
+        if !MlttKernel.defEq(nodes[po +% 2], nodes[po +% 3], depth: 0, &nodes, &meta) {
             return TermTag.invalid()
         }
         let ok: bool = LratChecker.verifyUnsatLarge(

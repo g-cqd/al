@@ -39,7 +39,24 @@ pub struct QfBvBlaster {
         if pos < cnf.count {
             cnf[pos] = lit
             state[1] = (pos +% 1) as u32
+        } else {
+            // Sticky overflow latch: mark state[2] = 1 when 3-word state is provided,
+            // and saturate state[1] = 0xFFFF_FFFF so 2-word callers can also detect overflow via `hasOverflow`.
+            state[1] = 0xFFFF_FFFF
+            if state.count >= 3 {
+                state[2] = 1
+            }
         }
+    }
+
+    /// Returns `true` iff any clause write overflowed `cnf` (callers MUST fail closed to `unknown`).
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
+    pub static fun hasOverflow(_ state: Span<u32>) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires state.count >= 2
+    } {
+        state[1] == 0xFFFF_FFFF || (state.count >= 3 && state[2] != 0)
     }
 
     /// Appends a unit clause `(a)` terminated by `0`.

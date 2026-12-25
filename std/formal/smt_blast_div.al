@@ -167,11 +167,9 @@ pub struct SmtBlastDiv: Sendable {
         if wantRem {
             return SmtGates.bvIte(&bitPool, cond: aNeg, tOff: negRes, eOff: uRes, w: w, &cnf, &bs)
         }
-        var bNz: u32 = 3
-        for i in 0..w {
-            bNz = SmtGates.gateOr(bNz, bitPool[bOff +% i], &cnf, &bs)
-        }
-        let wantNeg: u32 = SmtGates.gateAnd(bNz, SmtGates.gateXor(aNeg, bNeg, &cnf, &bs), &cnf, &bs)
+        // Per SMT-LIB2 FixedSizeBitVectors: bvsdiv(a, 0) == (a < 0 ? +1 : -1).
+        // When b == 0, uRes == all-1s (-1), bNeg == 0, so wantNeg == (aNeg ^ bNeg) == aNeg yields -(-1) == +1 for a < 0!
+        let wantNeg: u32 = SmtGates.gateXor(aNeg, bNeg, &cnf, &bs)
         SmtGates.bvIte(&bitPool, cond: wantNeg, tOff: negRes, eOff: uRes, w: w, &cnf, &bs)
     }
 }

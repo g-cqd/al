@@ -89,6 +89,60 @@ pub struct WeakMemoryAxioms: Sendable {
         }
     }
 
+    private static fun addSyncFromSource(
+        _ ev: Span<u32>,
+        n: usize,
+        src: usize,
+        r: usize,
+        hb: inout Span<u8>
+    ) {
+        if WeakMemoryAxioms.hasAcquire(ev[r *% 6 +% 3]) {
+            hb[src *% n +% r] = 1
+        }
+        let tr: u32 = ev[r *% 6]
+        if tr == 0xFFFF_FFFF {
+            return
+        }
+        for f in (r +% 1)..n {
+            if ev[f *% 6] == tr && ev[f *% 6 +% 1] == 2 && WeakMemoryAxioms.hasAcquire(ev[f *% 6 +% 3]) {
+                hb[src *% n +% f] = 1
+            }
+        }
+    }
+
+    private static fun addSyncEdgesForRf(
+        _ ev: Span<u32>,
+        n: usize,
+        _ rf: Span<u32>,
+        w0: usize,
+        r: usize,
+        hb: inout Span<u8>
+    ) {
+        // Walk C11/RC11 release sequence through RMW chains (`w_rel -rf-> rmw_rlx* -rf-> r`).
+        var w: usize = w0
+        for _step in 0..16 {
+            if WeakMemoryAxioms.hasRelease(ev[w *% 6 +% 3]) {
+                WeakMemoryAxioms.addSyncFromSource(ev, n: n, src: w, r: r, &hb)
+            }
+            let tw: u32 = ev[w *% 6]
+            if tw != 0xFFFF_FFFF {
+                for f in 0..w {
+                    if ev[f *% 6] == tw && ev[f *% 6 +% 1] == 2 && WeakMemoryAxioms.hasRelease(ev[f *% 6 +% 3]) {
+                        WeakMemoryAxioms.addSyncFromSource(ev, n: n, src: f, r: r, &hb)
+                    }
+                }
+            }
+            if ev[w *% 6 +% 1] != 3 {
+                break
+            }
+            let prev = rf[w] as usize
+            if prev >= n || prev == w {
+                break
+            }
+            w = prev
+        }
+    }
+
     /// Builds `po ∪ rf` and `hb = (po ∪ sw)+`; returns `false` on thin-air or `hb` cycle.
     pub static fun buildPoRfAndHb(
         _ ev: Span<u32>,
@@ -107,13 +161,7 @@ pub struct WeakMemoryAxioms: Sendable {
                 return false
             }
             poRf[w *% n +% r] = 1
-            let wRel: bool = WeakMemoryAxioms.hasRelease(ev[w *% 6 +% 3])
-                || WeakMemoryAxioms.hasAdjacentFence(ev, n: n, idx: w, before: true, wantRelease: true)
-            let rAcq: bool = WeakMemoryAxioms.hasAcquire(ev[r *% 6 +% 3])
-                || WeakMemoryAxioms.hasAdjacentFence(ev, n: n, idx: r, before: false, wantRelease: false)
-            if wRel && rAcq {
-                hb[w *% n +% r] = 1
-            }
+            WeakMemoryAxioms.addSyncEdgesForRf(ev, n: n, rf, w0: w, r: r, &hb)
         }
         WeakMemoryAxioms.closureAcyclic(&poRf, n: n) && WeakMemoryAxioms.closureAcyclic(&hb, n: n)
     }

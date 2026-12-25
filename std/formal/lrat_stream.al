@@ -34,7 +34,7 @@ pub struct LratStreamChecker: Sendable {
         offsets: inout Span<usize>,
         meta: inout Span<usize>
     ) -> bool {
-        if cid >= offsets.count || offsets[cid] != 0 || meta[0] +% litLen +% 1 > arena.count {
+        if cid <= meta[1] || cid >= offsets.count || offsets[cid] != 0 || meta[0] +% litLen +% 1 > arena.count {
             return false
         }
         let pos: usize = meta[0]
