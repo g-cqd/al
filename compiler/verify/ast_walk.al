@@ -75,6 +75,7 @@ pub struct AstExprWalk {
         _ extra: Span<u32>,
         node: u32,
         k: u32,
+        includeControl: bool,
         outKids: inout Span<u32>
     ) -> usize
     spec { effects no_alloc, no_recursion } {
@@ -85,6 +86,9 @@ pub struct AstExprWalk {
             return cnt
         }
         if k == AstKind.switchStatement() {
+            if includeControl {
+                cnt = AstExprWalk.pushChild(AstArena.nodeA(ast, node), &outKids, cnt: cnt)
+            }
             let off = AstArena.nodeB(ast, node) as usize
             let n = AstArena.nodeAux(ast, node) as usize
             for i in 0..n {
@@ -97,6 +101,9 @@ pub struct AstExprWalk {
             return cnt
         }
         if k == AstKind.ifStatement() {
+            if includeControl {
+                cnt = AstExprWalk.pushChild(AstArena.nodeA(ast, node), &outKids, cnt: cnt)
+            }
             let pair = AstArena.nodeB(ast, node) as usize
             if pair +% 1 < extra.count {
                 cnt = AstExprWalk.pushChild(AstExprWalk.tailExprOfBlock(ast, extra, blk: extra[pair]), &outKids, cnt: cnt)
@@ -119,9 +126,15 @@ pub struct AstExprWalk {
             var cnt: usize = AstExprWalk.pushChild(AstArena.nodeA(ast, node), &outKids, cnt: 0)
             return AstExprWalk.pushExtraRange(ast, extra, off: AstArena.nodeB(ast, node) as usize, n: 2, unwrapCallArg: false, &outKids, cnt0: cnt)
         }
-        if k == AstKind.structLiteral() || k == AstKind.tupleLiteral() {
+        if k == AstKind.structLiteral() {
             return AstExprWalk.pushExtraRange(
                 ast, extra, off: AstArena.nodeA(ast, node) as usize, n: AstArena.nodeB(ast, node) as usize,
+                unwrapCallArg: true, &outKids, cnt0: 0
+            )
+        }
+        if k == AstKind.tupleLiteral() {
+            return AstExprWalk.pushExtraRange(
+                ast, extra, off: AstArena.nodeA(ast, node) as usize, n: AstArena.nodeAux(ast, node) as usize,
                 unwrapCallArg: true, &outKids, cnt0: 0
             )
         }
@@ -136,7 +149,7 @@ pub struct AstExprWalk {
             var cnt: usize = AstExprWalk.pushChild(AstArena.nodeA(ast, node), &outKids, cnt: 0)
             return AstExprWalk.pushExtraRange(ast, extra, off: AstArena.nodeB(ast, node) as usize, n: 2, unwrapCallArg: false, &outKids, cnt0: cnt)
         }
-        AstExprWalk.stmtExprChildren(ast, extra, node: node, k: k, &outKids)
+        AstExprWalk.stmtExprChildren(ast, extra, node: node, k: k, includeControl: true, &outKids)
     }
 
     @inline(always)
@@ -195,21 +208,27 @@ pub struct AstExprWalk {
         if k == AstKind.ternary() {
             return AstExprWalk.pushExtraRange(ast, extra, off: AstArena.nodeB(ast, node) as usize, n: 2, unwrapCallArg: false, &outKids, cnt0: 0)
         }
-        if k == AstKind.structLiteral() || k == AstKind.tupleLiteral() {
+        if k == AstKind.structLiteral() {
             return AstExprWalk.pushExtraRange(
                 ast, extra, off: AstArena.nodeA(ast, node) as usize, n: AstArena.nodeB(ast, node) as usize,
+                unwrapCallArg: true, &outKids, cnt0: 0
+            )
+        }
+        if k == AstKind.tupleLiteral() {
+            return AstExprWalk.pushExtraRange(
+                ast, extra, off: AstArena.nodeA(ast, node) as usize, n: AstArena.nodeAux(ast, node) as usize,
                 unwrapCallArg: true, &outKids, cnt0: 0
             )
         }
         if k == AstKind.block() {
             return AstExprWalk.pushChild(AstExprWalk.tailExprOfBlock(ast, extra, blk: node), &outKids, cnt: 0)
         }
-        AstExprWalk.stmtExprChildren(ast, extra, node: node, k: k, &outKids)
+        AstExprWalk.stmtExprChildren(ast, extra, node: node, k: k, includeControl: false, &outKids)
     }
 }
 
 suite "compiler.verify.ast_walk — Exhaustive Zero-Alloc AstExprWalk" {
-    test "enumerates children across ternary, structLiteral, slice, switch, and do/catch uniformly" {
+    test "enumerates children across ternary, tupleLiteral (aux count), slice, switch, and do/catch uniformly" {
         var ast = Span<u32>(stack: 128)
         var extra = Span<u32>(stack: 64)
         var st = Span<u32>(stack: 8)
@@ -223,6 +242,11 @@ suite "compiler.verify.ast_walk — Exhaustive Zero-Alloc AstExprWalk" {
         var kids = Span<u32>(stack: 8)
         expect(AstExprWalk.directChildren(ast, extra, node: tern, includeCallee: true, &kids) == 3 && kids[0] == id1 && kids[1] == id2)
         expect(AstExprWalk.valueFlowChildren(ast, extra, node: tern, &kids) == 2 && kids[0] == id2 && kids[1] == id1)
+
+        // Build: tupleLiteral(id1, id2) encoded with aux=2, b=0 (matching parse_expr.al!)
+        let tup: u32 = AstArena.alloc(&ast, &st, kind: AstKind.tupleLiteral(), aux: 2, tok: 0, a: pairOff, b: 0)
+        expect(AstExprWalk.directChildren(ast, extra, node: tup, includeCallee: true, &kids) == 2 && kids[0] == id2 && kids[1] == id1)
+        expect(AstExprWalk.valueFlowChildren(ast, extra, node: tup, &kids) == 2 && kids[0] == id2 && kids[1] == id1)
 
         // Build: do { id1 } catch { id2 } -> valueFlowChildren yields both tail expressions!
         let es1: u32 = AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement(), aux: 0, tok: 0, a: id1, b: 0)

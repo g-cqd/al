@@ -6,6 +6,7 @@
 proven mod compiler.verify.witness_report
 
 use compiler.ast.arena
+use compiler.emit.synth_core
 use compiler.parser.cursor
 use compiler.verify.spec_safety
 use compiler.verify.spec_verify
@@ -14,16 +15,11 @@ use compiler.verify.spec_verify_env
 /// Pure counterexample witness synthesizer for failing `al verify` obligations.
 pub struct WitnessReport {
     private static fun pushByte(_ b: u8, out: inout Span<u8>, pos: inout Span<usize>) {
-        if pos[0] < out.count {
-            out[pos[0]] = b
-            pos[0] +%= 1
-        }
+        SynthCore.pushByte(b, &out, &pos)
     }
 
     private static fun pushBytes(_ s: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) {
-        for i in 0..s.count {
-            WitnessReport.pushByte(s[i], &out, &pos)
-        }
+        SynthCore.pushBytes(s, &out, &pos)
     }
 
     private static fun pushTok(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32, out: inout Span<u8>, pos: inout Span<usize>) {
@@ -32,12 +28,7 @@ pub struct WitnessReport {
         }
         let tk: u64 = tokens[tokIdx as usize]
         let off: usize = tokenOffset(tk)
-        let len: usize = tokenLength(tk)
-        for i in 0..len {
-            if off +% i < src.count {
-                WitnessReport.pushByte(src[off +% i], &out, &pos)
-            }
-        }
+        SynthCore.pushSlice(src, lo: off, hi: off +% tokenLength(tk), &out, &pos)
     }
 
     private static fun pushI64(_ v0: i64, out: inout Span<u8>, pos: inout Span<usize>) {

@@ -13,6 +13,7 @@ use compiler.ast.arena
 use compiler.emit.llvm_ir_ty
 use compiler.parser.cursor
 use compiler.sema.symbols
+use compiler.verify.ast_walk
 use compiler.verify.ownership_env
 use compiler.verify.ownership_linear
 
@@ -162,31 +163,15 @@ pub struct OwnershipCheck {
         }
     }
 
-    private static fun hasFirstOperand(_ k: u32) -> bool {
-        k == AstKind.unary() || k == AstKind.binary() || k == AstKind.member() || k == AstKind.index() || k == AstKind.castExpression()
-    }
-
-    private static fun hasSecondOperand(_ k: u32) -> bool {
-        k == AstKind.binary() || k == AstKind.index()
-    }
-
-    private static fun hasOperandList(_ k: u32) -> bool {
-        k == AstKind.call() || k == AstKind.ternary() || k == AstKind.structLiteral()
-    }
-
     private static fun walkChildren(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ node: u32,
         _ names: Span<u64>, flags: inout Span<u32>, _ owners: Span<u32>, state: inout Span<u32>, depth: u32
     ) {
-        let k: u32 = AstArena.nodeKind(ast, node)
-        if OwnershipCheck.hasFirstOperand(k) || k == AstKind.sliceExpression() {
-            OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeA(ast, node), names, &flags, owners, &state, depth: depth +% 1)
-        }
-        if OwnershipCheck.hasSecondOperand(k) {
-            OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeB(ast, node), names, &flags, owners, &state, depth: depth +% 1)
-        }
-        if k == AstKind.sliceExpression() {
-            OwnershipCheck.walkList(src, tokens, ast, extra, syms, offset: AstArena.nodeB(ast, node) as usize, count: 2, names, &flags, owners, &state, depth: depth)
+        var kids = Span<u32>(stack: 16)
+        let n: usize = AstExprWalk.directChildren(ast, extra, node: node, includeCallee: true, &kids)
+        for i in 0..n {
+            let child: u32 = kids[i]
+            OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, child, names, &flags, owners, &state, depth: depth +% 1)
         }
     }
 
@@ -300,34 +285,19 @@ pub struct OwnershipCheck {
         if k == AstKind.ident() {
             return OwnershipCheck.isRoot(OwnershipEnv.nameHash(src, tokens, tok: AstArena.nodeToken(ast, node)), roots, count: count)
         }
-        if OwnershipCheck.hasOperandList(k) {
-            return OwnershipCheck.mentionsList(src, tokens, ast, extra, node, roots, count: count, depth: depth)
-        }
-        let a: bool = (OwnershipCheck.hasFirstOperand(k) || k == AstKind.tryExpression() || k == AstKind.callArgument()) && OwnershipCheck.mentions(src, tokens, ast, extra, AstArena.nodeA(ast, node), roots, count: count, depth: depth +% 1)
-        a || (OwnershipCheck.hasSecondOperand(k) && OwnershipCheck.mentions(src, tokens, ast, extra, AstArena.nodeB(ast, node), roots, count: count, depth: depth +% 1))
-    }
-
-    private static fun isRoot(_ h: u64, _ roots: Span<u64>, count: usize) -> bool {
-        for i in 0..count {
-            if i < roots.count && roots[i] == h {
+        var kids = Span<u32>(stack: 16)
+        let n: usize = AstExprWalk.directChildren(ast, extra, node: node, includeCallee: true, &kids)
+        for i in 0..n {
+            if OwnershipCheck.mentions(src, tokens, ast, extra, kids[i], roots, count: count, depth: depth +% 1) {
                 return true
             }
         }
         false
     }
 
-    private static fun mentionsList(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ node: u32, _ roots: Span<u64>, count: usize, depth: u32) -> bool {
-        let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.call() && OwnershipCheck.mentions(src, tokens, ast, extra, AstArena.nodeA(ast, node), roots, count: count, depth: depth +% 1) {
-            return true
-        }
-        if k == AstKind.ternary() && OwnershipCheck.mentions(src, tokens, ast, extra, AstArena.nodeA(ast, node), roots, count: count, depth: depth +% 1) {
-            return true
-        }
-        let off = (k == AstKind.structLiteral() ? AstArena.nodeA(ast, node) : AstArena.nodeB(ast, node)) as usize
-        let n: usize = k == AstKind.ternary() ? 2 : ((k == AstKind.structLiteral() ? AstArena.nodeB(ast, node) : AstArena.nodeAux(ast, node)) as usize)
-        for i in 0..n {
-            if off +% i < extra.count && OwnershipCheck.mentions(src, tokens, ast, extra, extra[off +% i] & 0x7FFF_FFFF, roots, count: count, depth: depth +% 1) {
+    private static fun isRoot(_ h: u64, _ roots: Span<u64>, count: usize) -> bool {
+        for i in 0..count {
+            if i < roots.count && roots[i] == h {
                 return true
             }
         }

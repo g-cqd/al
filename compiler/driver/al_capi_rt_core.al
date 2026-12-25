@@ -6,6 +6,7 @@
 /// via `LLVMBuild*` — ZERO `.ll` text, ZERO C headers, ZERO Swift.
 mod compiler.driver.al_capi_rt_core
 
+use compiler.driver.al_capi_core
 use compiler.driver.al_capi_simd
 use compiler.driver.al_capi_simd2
 use compiler.driver.al_fs
@@ -169,24 +170,12 @@ pub struct DriverCapiRtCore {
         true
     }
 
-    pub static fun c1(_ fnAddr: u64, _ a: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call1(fnAddr as Str, a) }
-    }
-    pub static fun c2(_ fnAddr: u64, _ a: u64, _ b: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call2(fnAddr as Str, a, b) }
-    }
-    pub static fun c3(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call3(fnAddr as Str, a, b, c) }
-    }
-    pub static fun c4(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call4(fnAddr as Str, a, b, c, d) }
-    }
-    pub static fun c5(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call5(fnAddr as Str, a, b, c, d, e) }
-    }
-    pub static fun c6(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ g: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call6(fnAddr as Str, a, b, c, d, e, g) }
-    }
+    pub static fun c1(_ fnAddr: u64, _ a: u64) -> u64 { DriverCapiCore.c1(fnAddr, a) }
+    pub static fun c2(_ fnAddr: u64, _ a: u64, _ b: u64) -> u64 { DriverCapiCore.c2(fnAddr, a, b) }
+    pub static fun c3(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64) -> u64 { DriverCapiCore.c3(fnAddr, a, b, c) }
+    pub static fun c4(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64) -> u64 { DriverCapiCore.c4(fnAddr, a, b, c, d) }
+    pub static fun c5(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64) -> u64 { DriverCapiCore.c5(fnAddr, a, b, c, d, e) }
+    pub static fun c6(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ g: u64) -> u64 { DriverCapiCore.c6(fnAddr, a, b, c, d, e, g) }
     pub static fun c7(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ g: u64, _ h: u64) -> u64 {
         unsafe { UnsafeRawBuffer.call7(fnAddr as Str, a, b, c, d, e, g, h) }
     }

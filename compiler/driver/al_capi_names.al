@@ -5,6 +5,7 @@
 mod compiler.driver.al_capi_names
 
 use compiler.abi.wire
+use compiler.driver.al_capi_core
 use compiler.driver.al_capi_objc
 use compiler.driver.al_capi_rt
 use compiler.driver.al_capi_synth
@@ -14,34 +15,17 @@ use compiler.parser.cursor
 /// `al` C-API type resolver, indirect call trampolines, and LLVM function name builder.
 pub struct DriverCapiNames {
     /// Invokes a 1-argument C-API function pointer.
-    pub static fun c1(_ fnAddr: u64, _ a: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call1(fnAddr as Str, a) }
-    }
-
+    pub static fun c1(_ fnAddr: u64, _ a: u64) -> u64 { DriverCapiCore.c1(fnAddr, a) }
     /// Invokes a 2-argument C-API function pointer.
-    pub static fun c2(_ fnAddr: u64, _ a: u64, _ b: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call2(fnAddr as Str, a, b) }
-    }
-
+    pub static fun c2(_ fnAddr: u64, _ a: u64, _ b: u64) -> u64 { DriverCapiCore.c2(fnAddr, a, b) }
     /// Invokes a 3-argument C-API function pointer.
-    pub static fun c3(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call3(fnAddr as Str, a, b, c) }
-    }
-
+    pub static fun c3(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64) -> u64 { DriverCapiCore.c3(fnAddr, a, b, c) }
     /// Invokes a 4-argument C-API function pointer.
-    pub static fun c4(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call4(fnAddr as Str, a, b, c, d) }
-    }
-
+    pub static fun c4(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64) -> u64 { DriverCapiCore.c4(fnAddr, a, b, c, d) }
     /// Invokes a 5-argument C-API function pointer.
-    pub static fun c5(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call5(fnAddr as Str, a, b, c, d, e) }
-    }
-
+    pub static fun c5(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64) -> u64 { DriverCapiCore.c5(fnAddr, a, b, c, d, e) }
     /// Invokes a 6-argument C-API function pointer.
-    pub static fun c6(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ g: u64) -> u64 {
-        unsafe { UnsafeRawBuffer.call6(fnAddr as Str, a, b, c, d, e, g) }
-    }
+    pub static fun c6(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ g: u64) -> u64 { DriverCapiCore.c6(fnAddr, a, b, c, d, e, g) }
 
     private static fun tyOfHi(_ ct: Span<u64>, _ id: u32) -> u64 {
         if id >= 44 && id <= 48 && ct.count >= 50 {
