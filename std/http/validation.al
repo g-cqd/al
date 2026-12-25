@@ -53,70 +53,132 @@ pub struct FieldValidation: Sendable {
         accumulator <= 65_535
     }
 
-    private static fun isHexDigit(_ b: u8) -> bool
-    spec { effects no_alloc, no_recursion } {
+    private static fun isHexDigit(_ b: u8) -> bool spec { effects no_alloc, no_recursion } {
         (b >= '0' && b <= '9') || (b >= 'A' && b <= 'F') || (b >= 'a' && b <= 'f')
     }
 
-    private static fun isIPv6Byte(_ b: u8) -> bool
-    spec { effects no_alloc, no_recursion } {
-        FieldValidation.isHexDigit(b) || b == ':' || b == '.'
-    }
+    private static fun isIPv6Byte(_ b: u8) -> bool spec { effects no_alloc, no_recursion } { FieldValidation.isHexDigit(b) || b == ':' || b == '.' }
 
-    /// RFC 3986 §3.2.2 `reg-name` octet: `unreserved` / `sub-delims` / `%` (the start of a `pct-encoded` triplet).
-    private static fun isRegisteredHostByte(_ b: u8) -> bool
-    spec { effects no_alloc, no_recursion } {
-        if (b >= '0' && b <= '9') || (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') {
-            return true
-        }
+    private static fun isRegisteredHostByte(_ b: u8) -> bool spec { effects no_alloc, no_recursion } {
+        if (b >= '0' && b <= '9') || (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') { return true }
         switch b {
             case '!', '$', '%', '&', '\'', '(', ')', '*', '+', ',', '-', '.', ';', '=', '_', '~' { true }
             default { false }
         }
     }
 
-    /// `buffer[at]` is `%` followed by two hex digits inside `buffer[start..end)`.
     private static fun isPercentTriplet(_ buffer: Span<u8>, at position: usize, end: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires position <= 1_010_000 && end <= buffer.count && end <= 1_010_000
-    } {
-        if position + 2 >= end {
-            return false
+    spec { effects no_alloc, no_recursion; requires position <= 1_010_000 && end <= buffer.count && end <= 1_010_000 } {
+        position + 2 < end && FieldValidation.isHexDigit(buffer[position + 1]) && FieldValidation.isHexDigit(buffer[position + 2])
+    }
+
+    private static fun isDigit(_ b: u8) -> bool spec { effects no_alloc, no_recursion } { b >= '0' && b <= '9' }
+
+    /// Parses one RFC 3986 decimal octet (`0..255`, no leading zeros); returns new offset, or `pos` if invalid.
+    private static fun scanIPv4Octet(_ buffer: Span<u8>, from pos: usize, to end: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires pos <= end && end <= buffer.count && end <= 1_000_255; ensures result >= pos && result <= end } {
+        if pos >= end || !FieldValidation.isDigit(buffer[pos]) { return pos }
+        let firstZero: bool = buffer[pos] == '0'
+        var val: u32 = 0
+        var p: usize = pos
+        for p < end && FieldValidation.isDigit(buffer[p]) invariant p >= pos && p <= end limit (end -% p) +% 1 {
+            if p -% pos >= 3 { return pos }
+            val = (val *% 10) +% ((buffer[p] -% '0') as u32)
+            p +%= 1
         }
-        FieldValidation.isHexDigit(buffer[position + 1]) && FieldValidation.isHexDigit(buffer[position + 2])
+        let digits: usize = p -% pos
+        if (firstZero && digits > 1) || val > 255 { return pos }
+        p
+    }
+
+    private static fun isValidIPv4Range(_ buffer: Span<u8>, from start: usize, to end: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= buffer.count && end <= 1_000_255 } {
+        var pos: usize = start
+        for octet in 0..4 {
+            if octet > 0 {
+                if pos >= end || buffer[pos] != '.' { return false }
+                pos +%= 1
+            }
+            let next: usize = FieldValidation.scanIPv4Octet(buffer, from: pos, to: end)
+            if next == pos { return false }
+            pos = next
+        }
+        pos == end
+    }
+
+    private static fun scanIPv6Hextet(_ buffer: Span<u8>, from pos: usize, to end: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires pos <= end && end <= buffer.count && end <= 1_000_255; ensures result >= pos && result <= end } {
+        var p: usize = pos
+        for p < end && FieldValidation.isHexDigit(buffer[p]) invariant p >= pos && p <= end limit (end -% p) +% 1 {
+            if p -% pos >= 4 { return pos }
+            p +%= 1
+        }
+        p
+    }
+
+    /// Consumes a `:` or `::` separator at `pos`; returns new offset, or `end +% 1` on error.
+    private static fun stepIPv6Sep(_ buffer: Span<u8>, at pos: usize, to end: usize, hasDC: inout Span<bool>) -> usize
+    spec { effects no_alloc, no_recursion; requires pos < end && end <= buffer.count && end <= 1_000_255 && hasDC.count >= 1; ensures result <= end +% 1 } {
+        if buffer[pos] != ':' || pos +% 1 >= end { return end +% 1 }
+        if buffer[pos +% 1] != ':' { return pos +% 1 }
+        if hasDC[0] { return end +% 1 }
+        hasDC[0] = true
+        pos +% 2
+    }
+
+    private static fun isValidEmbeddedIPv4(_ buffer: Span<u8>, from pos: usize, to end: usize, groups: usize, hasDC: bool) -> bool
+    spec { effects no_alloc, no_recursion; requires pos <= end && end <= buffer.count && end <= 1_000_255 } {
+        groups <= 6 && FieldValidation.isValidIPv4Range(buffer, from: pos, to: end) && (hasDC ? (groups < 6) : (groups == 6))
+    }
+
+    private static fun isValidIPv6Body(_ buffer: Span<u8>, from start: usize, to end: usize, hasDC: inout Span<bool>) -> bool
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= buffer.count && end <= 1_000_255 && hasDC.count >= 1 } {
+        var pos: usize = start
+        var groups: usize = 0
+        for pos < end invariant pos >= start && pos <= end limit (end -% pos) +% 1 {
+            if groups >= 8 { return false }
+            let hexEnd: usize = FieldValidation.scanIPv6Hextet(buffer, from: pos, to: end)
+            if hexEnd < end && buffer[hexEnd] == '.' {
+                return FieldValidation.isValidEmbeddedIPv4(buffer, from: pos, to: end, groups: groups, hasDC: hasDC[0])
+            }
+            if hexEnd == pos { return false }
+            groups +%= 1
+            if hexEnd == end { break }
+            pos = FieldValidation.stepIPv6Sep(buffer, at: hexEnd, to: end, &hasDC)
+            if pos > end { return false }
+        }
+        hasDC[0] ? (groups < 8) : (groups == 8)
+    }
+
+    private static fun isValidIPv6Address(_ buffer: Span<u8>, from start: usize, to end: usize) -> bool
+    spec { effects no_alloc, no_recursion; requires start <= end && end <= buffer.count && end <= 1_000_255 } {
+        if end -% start < 2 { return false }
+        var hasDC: Span<bool> = [false]
+        var pos: usize = start
+        if buffer[pos] == ':' {
+            if pos +% 1 >= end || buffer[pos +% 1] != ':' { return false }
+            hasDC[0] = true
+            pos +%= 2
+            if pos == end { return true }
+        }
+        FieldValidation.isValidIPv6Body(buffer, from: pos, to: end, &hasDC)
     }
 
     /// Validates bracketed IPv6 literal `[::1]` with optional `:port` (RFC 3986 §3.2.2).
     private static fun isValidIPv6Host(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires offset <= 1_000_000 && n >= 1 && n <= 255 && offset + n <= buffer.count
-    } {
+    spec { effects no_alloc, no_recursion; requires offset <= 1_000_000 && n >= 1 && n <= 255 && offset + n <= buffer.count } {
         var close: usize = n
         for i in 1..n {
             if buffer[offset + i] == ']' {
                 close = i
                 break
             }
-            if !FieldValidation.isIPv6Byte(buffer[offset + i]) {
-                return false
-            }
+            if !FieldValidation.isIPv6Byte(buffer[offset + i]) { return false }
         }
-        if close <= 1 || close >= n {
-            return false
-        }
-        if close + 1 == n {
-            return true
-        }
-        if buffer[offset + close + 1] != ':' {
-            return false
-        }
-        let portStart: usize = close + 2
-        if portStart > n {
-            return false
-        }
-        FieldValidation.isValidPort(buffer, offset: offset + portStart, length: n - portStart)
+        if close <= 1 || close >= n || !FieldValidation.isValidIPv6Address(buffer, from: offset + 1, to: offset + close) { return false }
+        if close + 1 == n { return true }
+        if buffer[offset + close + 1] != ':' || close + 2 > n { return false }
+        FieldValidation.isValidPort(buffer, offset: offset + close + 2, length: n - (close + 2))
     }
 
     /// RFC 9110 §7.2 / RFC 3986 §3.2.2 strict `Host = uri-host [ ":" port ]` validator.
@@ -159,54 +221,29 @@ pub struct FieldValidation: Sendable {
         true
     }
 
-    /// Returns `true` when `b` is a valid RFC 3986 §3.1 scheme character at position `index`.
-    private static fun isSchemeByte(_ b: u8, at index: usize) -> bool
-    spec { effects no_alloc, no_recursion } {
-        if (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') {
-            return true
-        }
-        if index == 0 {
-            return false
-        }
-        (b >= '0' && b <= '9') || b == '+' || b == '-' || b == '.'
+    private static fun isSchemeByte(_ b: u8, at index: usize) -> bool spec { effects no_alloc, no_recursion } {
+        if (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') { return true }
+        index != 0 && ((b >= '0' && b <= '9') || b == '+' || b == '-' || b == '.')
     }
 
-    /// Detects any RFC 3986 `scheme "://"` prefix (returns offset right after `://`, or `0` if none).
     private static fun uriSchemeAuthorityStart(_ buffer: Span<u8>, offset: usize, length n: usize) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count
-        ensures result <= n
-    } {
+    spec { effects no_alloc, no_recursion; requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count; ensures result <= n } {
         let maxScan: usize = n < 32 ? n : 32
         for i in 0..maxScan {
             let b: u8 = buffer[offset + i]
             if b == ':' {
-                if i >= 1 && i + 3 <= n && buffer[offset + i + 1] == '/' && buffer[offset + i + 2] == '/' {
-                    return i + 3
-                }
-                return 0
+                return (i >= 1 && i + 3 <= n && buffer[offset + i + 1] == '/' && buffer[offset + i + 2] == '/') ? (i + 3) : 0
             }
-            if !FieldValidation.isSchemeByte(b, at: i) {
-                return 0
-            }
+            if !FieldValidation.isSchemeByte(b, at: i) { return 0 }
         }
         0
     }
 
-    /// Case-sensitive exact comparison of `buffer[0..methodLength)` against `literal`.
     private static fun matchesMethod(_ buffer: Span<u8>, methodLength: usize, _ literal: Span<u8>) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires methodLength <= 64 && methodLength <= buffer.count
-    } {
-        if methodLength != literal.count {
-            return false
-        }
+    spec { effects no_alloc, no_recursion; requires methodLength <= 64 && methodLength <= buffer.count } {
+        if methodLength != literal.count { return false }
         for i in 0..methodLength {
-            if buffer[i] != literal[i] {
-                return false
-            }
+            if buffer[i] != literal[i] { return false }
         }
         true
     }
@@ -235,35 +272,34 @@ pub struct FieldValidation: Sendable {
         FieldValidation.uriSchemeAuthorityStart(buffer, offset: targetOffset, length: targetLength) != 0
     }
 
+    private static fun findAuthorityColon(_ buffer: Span<u8>, offset: usize, length n: usize) -> usize
+    spec { effects no_alloc, no_recursion; requires offset <= 1_000_000 && n >= 1 && n <= 255 && offset + n <= buffer.count; ensures result <= n } {
+        if buffer[offset] == '[' {
+            for i in 1..n {
+                if buffer[offset + i] == ']' {
+                    return (i + 2 < n && buffer[offset + i + 1] == ':') ? (i + 1) : n
+                }
+            }
+            return n
+        }
+        var colon: usize = n
+        for i in 0..n {
+            if buffer[offset + i] == ':' { colon = i }
+        }
+        colon
+    }
+
     /// `authority-form` = `uri-host ":" port`: a non-empty host and a one-to-five digit port (RFC 9112 §3.2.3).
-    private static fun isAuthorityForm(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
+    pub static fun isAuthorityForm(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count
     } {
-        if n < 3 || n > 255 {
-            return false
-        }
-        var colon: usize = n
-        for i in 0..n {
-            if buffer[offset + i] == ':' {
-                colon = i
-            }
-        }
-        if colon >= n || colon == 0 || n - colon < 2 {
-            return false
-        }
-        let portStart: usize = colon + 1
-        if n - portStart > 5 {
-            return false
-        }
-        for i in portStart..n {
-            let d: u8 = buffer[offset + i]
-            if d < '0' || d > '9' {
-                return false
-            }
-        }
-        FieldValidation.isValidHost(buffer, offset: offset, length: n)
+        if n < 3 || n > 255 { return false }
+        let colon: usize = FieldValidation.findAuthorityColon(buffer, offset: offset, length: n)
+        if colon >= n || colon == 0 || n - colon < 2 || n - (colon + 1) > 5 { return false }
+        FieldValidation.isValidPort(buffer, offset: offset + colon + 1, length: n - (colon + 1))
+            && FieldValidation.isValidHost(buffer, offset: offset, length: n)
     }
 
     /// RFC 9112 §3.2.2: if request-target is `absolute-form` (`scheme://authority/...`), rejects `@`
@@ -425,4 +461,17 @@ test "regression: Host reg-name follows RFC 3986 — unreserved/sub-delims/pct-e
     expect(!FieldValidation.isValidHost(pct1, offset: 0, length: 4))
     expect(!FieldValidation.isValidHost(pct2, offset: 0, length: 3))
     expect(!FieldValidation.isValidHost(pct3, offset: 0, length: 2))
+
+    // RFC 3986 §3.2.2 strict IPv6 literal checks
+    let g1: Span<u8> = "[2001:db8::1]:443"
+    let g2: Span<u8> = "[::ffff:192.0.2.1]"
+    let g3: Span<u8> = "[::]"
+    let b1: Span<u8> = "[:::::]"
+    let b2: Span<u8> = "[.]"
+    let b3: Span<u8> = "[1.2.3.4]"
+    let b4: Span<u8> = "[::1::2]"
+    let b5: Span<u8> = "[1:2:3:4:5:6:7]"
+    expect(FieldValidation.isValidHost(g1, offset: 0, length: g1.count) && FieldValidation.isValidHost(g2, offset: 0, length: g2.count) && FieldValidation.isValidHost(g3, offset: 0, length: g3.count))
+    expect(!FieldValidation.isValidHost(b1, offset: 0, length: b1.count) && !FieldValidation.isValidHost(b2, offset: 0, length: b2.count) && !FieldValidation.isValidHost(b3, offset: 0, length: b3.count))
+    expect(!FieldValidation.isValidHost(b4, offset: 0, length: b4.count) && !FieldValidation.isValidHost(b5, offset: 0, length: b5.count))
 }

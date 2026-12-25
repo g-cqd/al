@@ -7,6 +7,7 @@
 /// ```
 proven mod al.std.encoding.json.json_scan
 
+use al.std.core.endian
 use al.std.text.ascii
 
 /// Low-level RFC 8259 whitespace, string, number, and literal scanners used by [[JSONTape]].
@@ -26,7 +27,11 @@ pub struct JSONScan: Sendable {
         for p + 16 <= end invariant p >= start && p <= end limit end - p {
             let chunk = Simd16<u8>.load(buf, at: p)
             let isWS: Simd16<u8> = chunk.eq_mask(vSp) | chunk.eq_mask(vTab) | chunk.eq_mask(vLf) | chunk.eq_mask(vCr)
-            if (isWS ^ vAll).any_nonzero() { break }
+            let nonWS: u32 = (isWS ^ vAll).movemask()
+            if nonWS != 0 {
+                let target: usize = p + (Bits.trailingZeros32(nonWS) as usize)
+                return target <= end ? target : end
+            }
             p += 16
         }
         if p < start || p > end { return start }
@@ -37,7 +42,7 @@ pub struct JSONScan: Sendable {
     }
 
     /// Skips RFC 8259 whitespace (`SP`, `HTAB`, `LF`, `CR`) with a 1-branch non-WS fast-exit
-    /// and a 16-byte `Simd16<u8>` fast-path before scalar tail checks.
+    /// and a 16-byte `Simd16<u8>` + `TZCNT` fast-path before scalar tail checks.
     @inline(always)
     pub static fun skipWhitespace(_ buf: Span<u8>, from start: usize, end: usize) -> usize
     spec {
@@ -49,8 +54,7 @@ pub struct JSONScan: Sendable {
         JSONScan.skipWhitespaceSlow(buf, from: start + 1, end: end)
     }
 
-    /// Advances past 16-byte blocks of plain unescaped JSON string bytes (no `"`, no `\`, no control `< 0x20`).
-    /// Uses unsigned SIMD range/equality masks (`Simd16<u8>`, zero allocations, verified bounds).
+    /// Advances past plain unescaped JSON string bytes (no `"`, no `\`, no control `< 0x20`) using `Simd16<u8>` + `TZCNT`.
     pub static fun skipPlainStringBytes(_ buf: Span<u8>, from start: usize, end: usize) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -65,28 +69,25 @@ pub struct JSONScan: Sendable {
         for p + 16 <= end invariant p >= start && p <= end limit end - p {
             let chunk = Simd16<u8>.load(buf, at: p)
             let special: Simd16<u8> = chunk.eq_mask(vQuote) | chunk.eq_mask(vSlash) | (chunk & vCtrlMask).eq_mask(vZero)
-            if special.any_nonzero() {
-                break
+            let mask: u32 = special.movemask()
+            if mask != 0 {
+                let target: usize = p + (Bits.trailingZeros32(mask) as usize)
+                return target <= end ? target : end
             }
             p += 16
         }
         p < start ? start : (p > end ? end : p)
     }
 
-    /// Reads 4 hex digits at `buf[position..position+4)`; returns `0x1_0000` if truncated or non-hex.
     private static fun scanHexUnit(_ buf: Span<u8>, at position: usize, end: usize) -> u32
     spec {
         effects no_alloc, no_recursion
         requires position <= end && end <= buf.count && buf.count <= 1_000_000_000
         ensures result <= 65_536
     } {
-        if position + 4 > end {
-            return 65_536
-        }
+        if position + 4 > end { return 65_536 }
         for i in 0..4 {
-            if !ASCII.isHexDigit(buf[position + i]) {
-                return 65_536
-            }
+            if !ASCII.isHexDigit(buf[position + i]) { return 65_536 }
         }
         (ASCII.hexValue(buf[position]) << 12)
             | (ASCII.hexValue(buf[position + 1]) << 8)
@@ -94,54 +95,37 @@ pub struct JSONScan: Sendable {
             | ASCII.hexValue(buf[position + 3])
     }
 
-    /// Returns `true` when `byte` is a valid RFC 8259 §7 single-character escape code.
-    private static fun isSimpleEscape(_ byte: u8) -> bool
-    spec { effects no_alloc, no_recursion } {
+    private static fun isSimpleEscape(_ byte: u8) -> bool spec { effects no_alloc, no_recursion } {
         switch byte {
             case '"', '\\', '/', 'b', 'f', 'n', 'r', 't' { true }
             default { false }
         }
     }
 
-    /// Validates the low-surrogate `\uDC00..\uDFFF` pair starting at `nextPos`, returning `nextPos + 6` or `0`.
     private static fun scanLowSurrogate(_ buf: Span<u8>, at nextPos: usize, end: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires nextPos <= end && end <= buf.count && buf.count <= 1_000_000_000
         ensures result == 0 || (result > nextPos && result <= end)
     } {
-        if nextPos + 6 > end || buf[nextPos] != '\\' || buf[nextPos + 1] != 'u' {
-            return 0
-        }
+        if nextPos + 6 > end || buf[nextPos] != '\\' || buf[nextPos + 1] != 'u' { return 0 }
         let low: u32 = JSONScan.scanHexUnit(buf, at: nextPos + 2, end: end)
-        if low < 0xDC00 || low > 0xDFFF {
-            return 0
-        }
-        nextPos + 6
+        (low < 0xDC00 || low > 0xDFFF) ? 0 : (nextPos + 6)
     }
 
-    /// Validates an escape sequence starting at the backslash `buf[position]`, returning the next index or `0` if invalid.
     private static fun scanEscape(_ buf: Span<u8>, at position: usize, end: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires position < end && end <= buf.count && buf.count <= 1_000_000_000
         ensures result == 0 || (result > position && result <= end)
     } {
-        if position + 1 >= end {
-            return 0
-        }
+        if position + 1 >= end { return 0 }
         let e: u8 = buf[position + 1]
-        if e != 'u' {
-            return JSONScan.isSimpleEscape(e) ? position + 2 : 0
-        }
+        if e != 'u' { return JSONScan.isSimpleEscape(e) ? position + 2 : 0 }
         let unit: u32 = JSONScan.scanHexUnit(buf, at: position + 2, end: end)
-        if unit > 0xFFFF || (unit >= 0xDC00 && unit <= 0xDFFF) {
-            return 0
-        }
+        if unit > 0xFFFF || (unit >= 0xDC00 && unit <= 0xDFFF) { return 0 }
         let nextPos: usize = position + 6
-        if unit < 0xD800 || unit > 0xDBFF {
-            return nextPos
-        }
+        if unit < 0xD800 || unit > 0xDBFF { return nextPos }
         JSONScan.scanLowSurrogate(buf, at: nextPos, end: end)
     }
 
@@ -187,7 +171,7 @@ pub struct JSONScan: Sendable {
         JSONScan.scanStringSlow(buf, from: p, end: end)
     }
 
-    /// Advances past zero or more ASCII decimal digits starting at `start`.
+    @inline(always)
     private static fun skipDigits(_ buf: Span<u8>, from start: usize, end: usize) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -195,13 +179,12 @@ pub struct JSONScan: Sendable {
         ensures result >= start && result <= end
     } {
         var p: usize = start
-        for p < end && buf[p] >= '0' && buf[p] <= '9' invariant p >= start && p <= end limit end - p {
+        for p < end && (buf[p] -% '0') <= 9 invariant p >= start && p <= end limit end - p {
             p += 1
         }
         p
     }
 
-    /// Scans an exponent `[+-]?DIGITS` starting right after `e`/`E`; returns end index or `0` if no digits follow.
     private static fun scanExponent(_ buf: Span<u8>, from position: usize, end: usize) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -209,15 +192,11 @@ pub struct JSONScan: Sendable {
         ensures result == 0 || (result > position && result <= end)
     } {
         var expPos: usize = position
-        if expPos < end && (buf[expPos] == '+' || buf[expPos] == '-') {
-            expPos += 1
-        }
+        if expPos < end && (buf[expPos] == '+' || buf[expPos] == '-') { expPos += 1 }
         let afterExp: usize = JSONScan.skipDigits(buf, from: expPos, end: end)
         afterExp == expPos ? 0 : afterExp
     }
 
-    /// Scans an optional fractional part (`.DIGITS`) and optional exponent (`[eE][+-]?DIGITS`) starting at `position`.
-    /// Returns `(endIndex << 1) | isInteger`, or `0` if malformed.
     private static fun scanNumberTail(_ buf: Span<u8>, from position: usize, end: usize) -> u64
     spec {
         effects no_alloc, no_recursion
@@ -229,23 +208,21 @@ pub struct JSONScan: Sendable {
         if p < end && buf[p] == '.' {
             integer = 0
             let afterFrac: usize = JSONScan.skipDigits(buf, from: p + 1, end: end)
-            if afterFrac == p + 1 {
-                return 0
-            }
+            if afterFrac == p + 1 { return 0 }
             p = afterFrac
         }
         if p < end && (buf[p] == 'e' || buf[p] == 'E') {
             integer = 0
             let afterExp: usize = JSONScan.scanExponent(buf, from: p + 1, end: end)
-            if afterExp == 0 {
-                return 0
-            }
+            if afterExp == 0 { return 0 }
             p = afterExp
         }
         ((p as u64) << 1) | integer
     }
 
     /// Scans an RFC 8259 number; returns `(endIndex << 1) | isInteger`, or `0` if invalid.
+    /// Fast-paths common integers without calling `scanNumberTail` when the byte after digits is not `.`/`e`/`E`.
+    @inline(always)
     pub static fun scanNumber(_ buf: Span<u8>, from start: usize, end: usize) -> u64
     spec {
         effects no_alloc, no_recursion
@@ -253,54 +230,39 @@ pub struct JSONScan: Sendable {
         ensures result == 0 || ((result >> 1) > (start as u64) && (result >> 1) <= (end as u64))
     } {
         var p: usize = start
-        if p < end && buf[p] == '-' {
+        if buf[p] == '-' {
             p += 1
+            if p >= end { return 0 }
         }
-        if p >= end {
-            return 0
-        }
-        if buf[p] == '0' {
+        let d0: u8 = buf[p]
+        if d0 == '0' {
             p += 1
-        } else if buf[p] >= '1' && buf[p] <= '9' {
+        } else if (d0 -% '1') <= 8 {
             p = JSONScan.skipDigits(buf, from: p + 1, end: end)
         } else {
             return 0
         }
+        if p >= end || (buf[p] != '.' && buf[p] != 'e' && buf[p] != 'E') {
+            return ((p as u64) << 1) | 1
+        }
         JSONScan.scanNumberTail(buf, from: p, end: end)
     }
 
-    /// Returns `true` when `buf[start..end)` begins with exact ASCII bytes `literal`.
-    private static fun matchesLiteral(_ buf: Span<u8>, at start: usize, end: usize, _ literal: Span<u8>) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires start <= end && end <= buf.count && buf.count <= 1_000_000_000
-    } {
-        if end - start < literal.count {
-            return false
-        }
-        for i in 0..literal.count {
-            if buf[start + i] != literal[i] {
-                return false
-            }
-        }
-        true
-    }
-
-    /// Matches `true`/`false`/`null` at `start`; returns `(endIndex << 4) | kind`, or `0` if none matches.
+    /// Matches `true`/`false`/`null` at `start` via 1-instruction `Endian.loadLE32`; returns `(endIndex << 4) | kind`, or `0`.
+    @inline(always)
     pub static fun scanLiteral(_ buf: Span<u8>, from start: usize, end: usize) -> u64
     spec {
         effects no_alloc, no_recursion
         requires start < end && end <= buf.count && buf.count <= 1_000_000_000
         ensures result == 0 || ((result >> 4) > (start as u64) && (result >> 4) <= (end as u64) && (result >> 4) <= (start as u64) + 5)
     } {
-        if JSONScan.matchesLiteral(buf, at: start, end: end, "true") {
-            return (((start + 4) as u64) << 4) | 2
-        }
-        if JSONScan.matchesLiteral(buf, at: start, end: end, "false") {
+        let rem: usize = end - start
+        if rem < 4 { return 0 }
+        let w: u32 = Endian.loadLE32(buf, at: start)
+        if w == 0x6575_7274 { return (((start + 4) as u64) << 4) | 2 }
+        if w == 0x6C6C_756E { return (((start + 4) as u64) << 4) | 8 }
+        if w == 0x736C_6166 && rem >= 5 && buf[start + 4] == 'e' {
             return (((start + 5) as u64) << 4) | 1
-        }
-        if JSONScan.matchesLiteral(buf, at: start, end: end, "null") {
-            return (((start + 4) as u64) << 4) | 8
         }
         0
     }

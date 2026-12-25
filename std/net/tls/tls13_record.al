@@ -51,62 +51,95 @@ pub struct TLS13RecordOpenResult: Sendable {
 
 /// RFC 8446 §5.2 AEAD Record Layer (`proven`, `no_alloc`, `no_recursion`); the key schedule is [[TLS13KeySchedule]].
 pub struct TLS13RecordLayer: Sendable {
-    /// Seals one RFC 8446 §5.2 `TLSCiphertext` record into `outRecord[0 .. 5 + ptLen + 1 + 16)`.
-    /// Returns total wire record bytes (`0` on unsupported cipher suite, invalid contentType, or sequence exhaustion).
-    pub static fun sealRecord(
+    /// Seals one RFC 8446 §5.2 `TLSCiphertext` record with explicit RFC 8446 §5.4 zero padding (`padLen` bytes)
+    /// in-place into `outRecord[0 .. 5 + ptLen + 1 + padLen + 16)` (zero `16 KiB` stack buffer!).
+    /// Uses backward copy to prevent overlapping `plaintext`/`outRecord` aliasing corruption and wipes `outRecord` on error.
+    pub static fun sealRecordPadded(
         cipherSuite: u16, _ key: Span<u8>, _ iv12: Span<u8>, seq: u64,
-        contentType: u8, _ plaintext: Span<u8>, ptLen: usize, outRecord: inout Span<u8>
+        contentType: u8, _ plaintext: Span<u8>, ptLen: usize, padLen: usize, outRecord: inout Span<u8>
     ) -> usize
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires key.count >= 32 && iv12.count >= 12 && ptLen <= plaintext.count
-        requires ptLen <= 16_384 && outRecord.count >= 5 + ptLen + 17
+        requires ptLen <= 16_384 && padLen <= 255 && ptLen + 1 + padLen <= 16_624
+        requires outRecord.count >= 5 + ptLen + 1 + padLen + 16
     } {
         let isAES: bool = cipherSuite == TLS13Constants.aes128GcmSha256
         let isCC: bool = cipherSuite == TLS13Constants.chacha20Poly1305Sha256
-        if (!isAES && !isCC) || contentType == 0 || TLS13Schedule.needsKeyUpdate(seq: seq, isAESGCM: isAES) {
+        let innerLen: usize = ptLen +% 1 +% padLen
+        let cipherLen: usize = innerLen +% 16
+        let wireLen: usize = 5 +% cipherLen
+        if (!isAES && !isCC) || contentType == 0 || innerLen > 16_624 || TLS13Schedule.needsKeyUpdate(seq: seq, isAESGCM: isAES) {
+            var zView: Span<u8> = outRecord[0..wireLen]
+            ConstantTime.wipe(&zView)
             return 0
         }
-        let innerLen: usize = ptLen +% 1
-        let cipherLen: usize = innerLen +% 16
+        // Backward 16-byte SIMD / scalar copy into `outRecord[5 .. 5 + ptLen)` so aliased `plaintext == outRecord` never corrupts!
+        var rem: usize = ptLen
+        for rem >= 16 limit 1024 {
+            rem -%= 16
+            Simd16<u8>.load(plaintext, at: rem).store(&outRecord, at: 5 +% rem)
+        }
+        for rem > 0 limit 16 {
+            rem -%= 1
+            outRecord[5 +% rem] = plaintext[rem]
+        }
+        outRecord[5 +% ptLen] = contentType
+        for p in 0..padLen {
+            outRecord[5 +% ptLen +% 1 +% p] = 0
+        }
         outRecord[0] = TLS13Constants.contentApplicationData
         outRecord[1] = 0x03
         outRecord[2] = 0x03
         outRecord[3] = ((cipherLen >> 8) & 0xFF) as u8
         outRecord[4] = (cipherLen & 0xFF) as u8
 
-        var inner = Span<u8>(stack: 16_385)
         var tag = Span<u8>(stack: 16)
         var nonce = Span<u8>(stack: 12)
         var aad = Span<u8>(stack: 5)
         for i in 0..5 {
             aad[i] = outRecord[i]
         }
-        for i in 0..ptLen {
-            inner[i] = plaintext[i]
-        }
-        inner[ptLen] = contentType
         TLS13Schedule.buildRecordNonce(iv12, seq: seq, &nonce)
 
         var ctView: Span<u8> = outRecord[5..(5 +% innerLen)]
+        let ptView: Span<u8> = outRecord[5..(5 +% innerLen)]
         if isAES {
-            AES128GCM.seal(key, nonce, aad, aadLen: 5, inner, ptLen: innerLen, &ctView, &tag)
+            AES128GCM.seal(key, nonce, aad, aadLen: 5, ptView, ptLen: innerLen, &ctView, &tag)
         } else {
-            ChaCha20Poly1305.seal(key, nonce, aad, aadLen: 5, inner, plaintextLen: innerLen, &ctView, &tag)
+            ChaCha20Poly1305.seal(key, nonce, aad, aadLen: 5, ptView, plaintextLen: innerLen, &ctView, &tag)
         }
         for i in 0..16 {
             outRecord[5 +% innerLen +% i] = tag[i]
         }
-        ConstantTime.wipe(&inner)
+        ConstantTime.wipe(&tag)
         ConstantTime.wipe(&nonce)
-        5 +% cipherLen
+        wireLen
+    }
+
+    /// Seals one RFC 8446 §5.2 `TLSCiphertext` record into `outRecord[0 .. 5 + ptLen + 1 + 16)` (in-place, zero 16 KiB stack).
+    /// Returns total wire record bytes (`0` on unsupported cipher suite, invalid contentType, or sequence exhaustion).
+    pub static fun sealRecord(
+        cipherSuite: u16, _ key: Span<u8>, _ iv12: Span<u8>, seq: u64,
+        contentType: u8, _ plaintext: Span<u8>, ptLen: usize, outRecord: inout Span<u8>
+    ) -> usize
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires key.count >= 32 && iv12.count >= 12 && ptLen <= plaintext.count
+        requires ptLen <= 16_384 && outRecord.count >= 5 + ptLen + 17
+    } {
+        TLS13RecordLayer.sealRecordPadded(
+            cipherSuite: cipherSuite, key, iv12, seq: seq,
+            contentType: contentType, plaintext, ptLen: ptLen, padLen: 0, &outRecord
+        )
     }
 
     /// Branchless constant-time in-place scan over `plaintextOut[0..innerLen)` to locate the rightmost non-zero byte
     /// (`contentType`) without leaking RFC 8446 §5.4 padding length via early-exit timing (`AL-SEC-12`).
+    /// Called strictly inside `openRecord`'s outer `effects constant_time` DIT scope (zero nested DIT!).
     private static fun stripInnerPaddingInPlace(innerLen: usize, plaintextOut: inout Span<u8>) -> TLS13RecordOpenResult
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires innerLen >= 1 && innerLen <= 16_624 && innerLen <= plaintextOut.count
     } {
         var found: u64 = 0
@@ -154,7 +187,7 @@ pub struct TLS13RecordLayer: Sendable {
         plaintextOut: inout Span<u8>
     ) -> TLS13RecordOpenResult
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires innerLen <= 16_624 && innerLen <= plaintextOut.count
     } {
         let ok: bool = authOk && stripped.ok
@@ -167,14 +200,14 @@ pub struct TLS13RecordLayer: Sendable {
         TLS13RecordOpenResult(ok: ok, contentType: outType, plaintextLength: outLen)
     }
 
-    /// Opens & authenticates one RFC 8446 §5.2 `TLSCiphertext` record from `record[0..recordLen)`.
+    /// Opens & authenticates one RFC 8446 §5.2 `TLSCiphertext` record from `record[0..recordLen)` in a single `PSTATE.DIT` scope.
     /// Rejects unsupported cipher suites, strips §5.4 zero padding branchlessly, and wipes output on auth failure.
     pub static fun openRecord(
         cipherSuite: u16, _ key: Span<u8>, _ iv12: Span<u8>, seq: u64,
         _ record: Span<u8>, recordLen: usize, plaintextOut: inout Span<u8>
     ) -> TLS13RecordOpenResult
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires key.count >= 32 && iv12.count >= 12 && recordLen <= record.count && recordLen <= 16_645
         requires plaintextOut.count >= 16_624
     } {
@@ -319,4 +352,25 @@ test "TLS13RecordLayer round-trips zero-length plaintext & rejects truncated/ove
     )
     expect(wLen == 22 && opened.ok && opened.plaintextLength == 0 && opened.contentType == 23)
     expect(!trunc.ok)
+
+    // RFC 8446 §5.4 padded sealing + aliased in-place backward copy + error wipe verification
+    var padRec = Span<u8>(stack: 64)
+    let hello: Span<u8> = "hello!"
+    for i in 0..hello.count { padRec[i] = hello[i] }
+    let padLenOut: usize = TLS13RecordLayer.sealRecordPadded(
+        TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 8,
+        contentType: TLS13Constants.contentApplicationData, padRec, ptLen: hello.count, padLen: 17, &padRec
+    )
+    let padOpened: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(
+        TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 8, padRec, recordLen: padLenOut, &ptOut
+    )
+    expect(padLenOut == 5 +% hello.count +% 1 +% 17 +% 16)
+    expect(padOpened.ok && padOpened.plaintextLength == hello.count && ptOut[0] == 'h' && ptOut[5] == '!')
+
+    // Invalid contentType=0 must fail closed and wipe output record bytes
+    let badCt: usize = TLS13RecordLayer.sealRecordPadded(
+        TLS13Constants.aes128GcmSha256, key, iv, seq: 9,
+        contentType: 0, hello, ptLen: hello.count, padLen: 4, &padRec
+    )
+    expect(badCt == 0 && padRec[0] == 0 && padRec[5] == 0)
 }

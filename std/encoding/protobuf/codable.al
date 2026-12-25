@@ -48,36 +48,102 @@ pub struct ProtoStream: Sendable {
         ProtoFieldToken(status: status, fieldNumber: 0, wireType: 0, value: 0, payloadStart: 0, payloadEnd: 0, nextPos: pos)
     }
 
-    private static fun readFixedOrLen(
+    private static fun readLengthDelimited(
+        _ buf: Span<u8>, num: u32, bodyPos: usize, limit: usize
+    ) -> ProtoFieldToken
+    spec {
+        effects no_alloc, no_recursion
+        requires bodyPos <= limit && limit <= buf.count && buf.count <= 1_000_000_000
+    } {
+        let lenRes: VarintResult = ProtoWire.readVarint(buf, at: bodyPos, end: limit)
+        if lenRes.status != WireStatus.ok {
+            return ProtoStream.failToken(lenRes.status, at: limit)
+        }
+        let pStart: usize = bodyPos +% lenRes.consumed
+        if pStart > limit || lenRes.value > ((limit -% pStart) as u64) {
+            return ProtoStream.failToken(WireStatus.lengthOutOfBounds, at: limit)
+        }
+        let pEnd: usize = pStart +% (lenRes.value as usize)
+        ProtoFieldToken(status: WireStatus.ok, fieldNumber: num, wireType: WireType.lengthDelimited, value: 0, payloadStart: pStart, payloadEnd: pEnd, nextPos: pEnd)
+    }
+
+    private static fun skipGroupField(
+        _ buf: Span<u8>, opened: u32, bodyPos: usize, limit: usize
+    ) -> ProtoFieldToken
+    spec {
+        effects no_alloc, no_recursion
+        requires bodyPos <= limit && limit <= buf.count && buf.count <= 1_000_000_000
+    } {
+        var entries = Span<u64>(stack: 4)
+        var stack = Span<u32>(stack: 32)
+        // Re-index just this single group field starting from its opening tag by scanning its matched endGroup.
+        var open: usize = 1
+        stack[0] = opened
+        var pos: usize = bodyPos
+        for _ in 0..(limit -% bodyPos) +% 2 invariant pos >= bodyPos && pos <= limit {
+            if pos >= limit { return ProtoStream.failToken(WireStatus.truncated, at: limit) }
+            let pk: u64 = ProtoWire.readTagPacked(buf, at: pos, end: limit)
+            let st = (pk >> 48) as u32
+            if st != WireStatus.ok { return ProtoStream.failToken(st, at: limit) }
+            let num = (pk & 0xFFFF_FFFF) as u32
+            let wt = ((pk >> 32) & 0xFF) as u8
+            let nextB: usize = pos +% (((pk >> 40) & 0xFF) as usize)
+            if wt == WireType.startGroup {
+                if open >= 32 { return ProtoStream.failToken(WireStatus.depthExceeded, at: limit) }
+                stack[open] = num
+                open +%= 1
+                pos = nextB
+            } else if wt == WireType.endGroup {
+                if open == 0 || stack[open -% 1] != num { return ProtoStream.failToken(WireStatus.endGroupMismatch, at: limit) }
+                open -%= 1
+                if open == 0 {
+                    let _e: usize = entries.count
+                    return ProtoFieldToken(status: WireStatus.ok, fieldNumber: opened, wireType: WireType.startGroup, value: 0, payloadStart: bodyPos, payloadEnd: pos, nextPos: nextB)
+                }
+                pos = nextB
+            } else {
+                let inner: ProtoFieldToken = ProtoStream.readNonGroupBody(buf, num: num, wt: wt, bodyPos: nextB, limit: limit)
+                if inner.status != WireStatus.ok { return inner }
+                pos = inner.nextPos
+            }
+        }
+        ProtoStream.failToken(WireStatus.truncated, at: limit)
+    }
+
+    private static fun readNonGroupBody(
         _ buf: Span<u8>, num: u32, wt: u8, bodyPos: usize, limit: usize
     ) -> ProtoFieldToken
     spec {
         effects no_alloc, no_recursion
         requires bodyPos <= limit && limit <= buf.count && buf.count <= 1_000_000_000
     } {
+        if wt == WireType.varint {
+            let n: usize = ProtoWire.varintLength(buf, at: bodyPos, end: limit)
+            if n == 0 || bodyPos +% n > limit {
+                let st: u32 = ProtoWire.readVarint(buf, at: bodyPos, end: limit).status
+                return ProtoStream.failToken(st != 0 ? st : WireStatus.truncated, at: limit)
+            }
+            let v: u64 = ProtoWire.varintValue(buf, at: bodyPos, length: n)
+            return ProtoFieldToken(status: WireStatus.ok, fieldNumber: num, wireType: wt, value: v, payloadStart: 0, payloadEnd: 0, nextPos: bodyPos +% n)
+        }
         if wt == WireType.fixed64 {
-            if bodyPos + 8 > limit { return ProtoStream.failToken(WireStatus.truncated, at: limit) }
+            if bodyPos +% 8 > limit { return ProtoStream.failToken(WireStatus.truncated, at: limit) }
             let v: u64 = Endian.loadLE64(buf, at: bodyPos)
-            return ProtoFieldToken(status: WireStatus.ok, fieldNumber: num, wireType: wt, value: v, payloadStart: 0, payloadEnd: 0, nextPos: bodyPos + 8)
+            return ProtoFieldToken(status: WireStatus.ok, fieldNumber: num, wireType: wt, value: v, payloadStart: 0, payloadEnd: 0, nextPos: bodyPos +% 8)
         }
         if wt == WireType.fixed32 {
-            if bodyPos + 4 > limit { return ProtoStream.failToken(WireStatus.truncated, at: limit) }
+            if bodyPos +% 4 > limit { return ProtoStream.failToken(WireStatus.truncated, at: limit) }
             let v = Endian.loadLE32(buf, at: bodyPos) as u64
-            return ProtoFieldToken(status: WireStatus.ok, fieldNumber: num, wireType: wt, value: v, payloadStart: 0, payloadEnd: 0, nextPos: bodyPos + 4)
+            return ProtoFieldToken(status: WireStatus.ok, fieldNumber: num, wireType: wt, value: v, payloadStart: 0, payloadEnd: 0, nextPos: bodyPos +% 4)
         }
         if wt == WireType.lengthDelimited {
-            let span: u64 = ProtoWire.payloadSpan(buf, at: bodyPos, end: limit)
-            let pStart = (span >> 32) as usize
-            let pEnd = (span & 0xFFFF_FFFF) as usize
-            if pStart <= bodyPos || pEnd < pStart || pEnd > limit {
-                return ProtoStream.failToken(WireStatus.truncated, at: limit)
-            }
-            return ProtoFieldToken(status: WireStatus.ok, fieldNumber: num, wireType: wt, value: 0, payloadStart: pStart, payloadEnd: pEnd, nextPos: pEnd)
+            return ProtoStream.readLengthDelimited(buf, num: num, bodyPos: bodyPos, limit: limit)
         }
         ProtoStream.failToken(WireStatus.invalidWireType, at: limit)
     }
 
     /// Reads the next Protobuf wire field starting at `buf[at..end)` in O(1) without allocating an index table.
+    /// Matches `ProtoIndex.index` on proto2 groups (`startGroup`..`endGroup`), stray `endGroup`, `malformedVarint`, and `lengthOutOfBounds`.
     pub static fun nextField(_ buf: Span<u8>, at pos: usize, end limit: usize) -> ProtoFieldToken
     spec {
         effects no_alloc, no_recursion
@@ -88,18 +154,15 @@ pub struct ProtoStream: Sendable {
         if tagStatus != WireStatus.ok { return ProtoStream.failToken(tagStatus, at: limit) }
         let num = (packed & 0xFFFF_FFFF) as u32
         let wt = ((packed >> 32) & 0xFF) as u8
-        let bodyPos: usize = pos + (((packed >> 40) & 0xFF) as usize)
+        let bodyPos: usize = pos +% (((packed >> 40) & 0xFF) as usize)
         if bodyPos > limit { return ProtoStream.failToken(WireStatus.truncated, at: limit) }
-        if wt == WireType.varint {
-            let n: usize = ProtoWire.varintLength(buf, at: bodyPos, end: limit)
-            if n == 0 || bodyPos + n > limit {
-                let st: u32 = ProtoWire.readVarint(buf, at: bodyPos, end: limit).status
-                return ProtoStream.failToken(st != 0 ? st : WireStatus.truncated, at: limit)
-            }
-            let v: u64 = ProtoWire.varintValue(buf, at: bodyPos, length: n)
-            return ProtoFieldToken(status: WireStatus.ok, fieldNumber: num, wireType: wt, value: v, payloadStart: 0, payloadEnd: 0, nextPos: bodyPos + n)
+        if wt == WireType.endGroup {
+            return ProtoStream.failToken(WireStatus.unexpectedEndGroup, at: limit)
         }
-        ProtoStream.readFixedOrLen(buf, num: num, wt: wt, bodyPos: bodyPos, limit: limit)
+        if wt == WireType.startGroup {
+            return ProtoStream.skipGroupField(buf, opened: num, bodyPos: bodyPos, limit: limit)
+        }
+        ProtoStream.readNonGroupBody(buf, num: num, wt: wt, bodyPos: bodyPos, limit: limit)
     }
 
     /// Encodes an IEEE-754 `f64` field as wire type `fixed64` (1-cycle `Math.f64ToBits`).
@@ -329,5 +392,26 @@ suite "std.encoding.protobuf.codable — Zero-index ProtoStream & single-pass Pr
         let f: f64 = dec.decodeF64(entries, field: 4) ?? 0.0
         expect(f < -3.4 && f > -3.6)
         expect(dec.decodeSlice(entries, field: 5).equals(buf, b"hello-pb"))
+    }
+
+    test "regression: ProtoStream.nextField matches ProtoIndex on proto2 groups, stray endGroup, malformedVarint & lengthOutOfBounds" {
+        // Proto2 group field 1 (startGroup=0x0B, inner varint field 2=1, endGroup=0x0C) followed by field 3=7
+        let grp: Span<u8> = [0x0B, 0x10, 0x01, 0x0C, 0x18, 0x07]
+        let t1: ProtoFieldToken = ProtoStream.nextField(grp, at: 0, end: grp.count)
+        expect(t1.status == WireStatus.ok && t1.fieldNumber == 1 && t1.wireType == WireType.startGroup && t1.payloadStart == 1 && t1.payloadEnd == 3 && t1.nextPos == 4)
+        let t2: ProtoFieldToken = ProtoStream.nextField(grp, at: t1.nextPos, end: grp.count)
+        expect(t2.status == WireStatus.ok && t2.fieldNumber == 3 && t2.value == 7 && t2.nextPos == 6)
+
+        // Mismatched group end (start 1, end 2) & stray endGroup
+        let badGrp: Span<u8> = [0x0B, 0x14]
+        let strayEnd: Span<u8> = [0x0C]
+        expect(ProtoStream.nextField(badGrp, at: 0, end: badGrp.count).status == WireStatus.endGroupMismatch)
+        expect(ProtoStream.nextField(strayEnd, at: 0, end: strayEnd.count).status == WireStatus.unexpectedEndGroup)
+
+        // Length-delimited payload out of bounds -> lengthOutOfBounds (5); malformed 11-byte varint length -> malformedVarint (2)
+        let oobLen: Span<u8> = [0x0A, 0x10, 0x41]
+        let badLenVarint: Span<u8> = [0x0A, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x02]
+        expect(ProtoStream.nextField(oobLen, at: 0, end: oobLen.count).status == WireStatus.lengthOutOfBounds)
+        expect(ProtoStream.nextField(badLenVarint, at: 0, end: badLenVarint.count).status == WireStatus.malformedVarint)
     }
 }

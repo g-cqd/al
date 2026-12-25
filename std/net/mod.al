@@ -3,6 +3,7 @@ proven mod al.std.net
 
 use al.std.net.addr
 use al.std.net.lpm
+use al.std.net.lpm_poptrie
 use al.std.net.reactor
 use al.std.net.tcp
 use al.std.net.udp

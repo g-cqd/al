@@ -7,7 +7,7 @@ use al.std.crypto.nist_ec_field
 /// Specialized CIOS Montgomery multiplication kernels (`no_alloc`, `no_recursion`).
 pub struct NistMontMul: Sendable {
     /// Branchless constant-time Montgomery multiplication `out = a * b * 2^(-64*n) mod m`.
-    @inline(always)
+    @inline(never)
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun montMul(_ a: Span<u64>, _ b: Span<u64>, _ m: Span<u64>, m0Inv: u64, n: usize, out: inout Span<u64>)
     spec { effects no_alloc, no_recursion; requires (n == 4 || n == 6) && a.count >= n && b.count >= n && m.count >= n && out.count >= n } {
@@ -27,8 +27,8 @@ pub struct NistMontMul: Sendable {
     }
 
     /// Specialized mul-free CIOS Montgomery multiply for P-256 base field (`a * b * R^(-1) mod p`, ZERO 64×64 muls in reduction).
-    @inline(always)
-    private static fun montMulP256Field(_ a: Span<u64>, _ b: Span<u64>, _ m: Span<u64>, out: inout Span<u64>)
+    @inline(never)
+    pub static fun montMulP256Field(_ a: Span<u64>, _ b: Span<u64>, _ m: Span<u64>, out: inout Span<u64>)
     spec { effects no_alloc, no_recursion; requires a.count >= 4 && b.count >= 4 && m.count >= 4 && out.count >= 4 } {
         let b0 = b[0] as u128
         let b1 = b[1] as u128
@@ -83,8 +83,8 @@ pub struct NistMontMul: Sendable {
     }
 
     /// General 4-limb CIOS Montgomery multiply (used for P-256 scalar ring `mod n`).
-    @inline(always)
-    private static fun montMul4Gen(_ a: Span<u64>, _ b: Span<u64>, _ m: Span<u64>, m0Inv: u64, out: inout Span<u64>)
+    @inline(never)
+    pub static fun montMul4Gen(_ a: Span<u64>, _ b: Span<u64>, _ m: Span<u64>, m0Inv: u64, out: inout Span<u64>)
     spec { effects no_alloc, no_recursion; requires a.count >= 4 && b.count >= 4 && m.count >= 4 && out.count >= 4 } {
         let b0 = b[0] as u128
         let b1 = b[1] as u128
@@ -143,8 +143,8 @@ pub struct NistMontMul: Sendable {
     }
 
     /// Specialized mul-free CIOS Montgomery multiply for P-384 base field (ZERO 64×64 multiplies in all 36 reduction steps!).
-    @inline(always)
-    private static fun montMulP384Field(_ a: Span<u64>, _ b: Span<u64>, _ m: Span<u64>, out: inout Span<u64>)
+    @inline(never)
+    pub static fun montMulP384Field(_ a: Span<u64>, _ b: Span<u64>, _ m: Span<u64>, out: inout Span<u64>)
     spec { effects no_alloc, no_recursion; requires a.count >= 6 && b.count >= 6 && m.count >= 6 && out.count >= 6 } {
         let b0 = b[0] as u128
         let b1 = b[1] as u128
@@ -217,8 +217,8 @@ pub struct NistMontMul: Sendable {
     }
 
     /// General 6-limb CIOS Montgomery multiply (used for P-384 scalar ring `mod n`).
-    @inline(always)
-    private static fun montMul6Gen(_ a: Span<u64>, _ b: Span<u64>, _ m: Span<u64>, m0Inv: u64, out: inout Span<u64>)
+    @inline(never)
+    pub static fun montMul6Gen(_ a: Span<u64>, _ b: Span<u64>, _ m: Span<u64>, m0Inv: u64, out: inout Span<u64>)
     spec { effects no_alloc, no_recursion; requires a.count >= 6 && b.count >= 6 && m.count >= 6 && out.count >= 6 } {
         let b0 = b[0] as u128
         let b1 = b[1] as u128

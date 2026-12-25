@@ -57,8 +57,8 @@ pub struct NistField: Sendable {
     }
 
     /// Unrolled register-resident 4-limb modular addition `out = (a + b) mod m` (zero stack arrays, zero loops).
-    @inline(always)
-    private static fun modAdd4(_ a: Span<u64>, _ b: Span<u64>, _ m: Span<u64>, out: inout Span<u64>)
+    @inline(never)
+    pub static fun modAdd4(_ a: Span<u64>, _ b: Span<u64>, _ m: Span<u64>, out: inout Span<u64>)
     spec { effects no_alloc, no_recursion; requires a.count >= 4 && b.count >= 4 && m.count >= 4 && out.count >= 4 } {
         let s0: u128 = (a[0] as u128) +% (b[0] as u128)
         let r0 = (s0 & 0xFFFF_FFFF_FFFF_FFFF) as u64
@@ -89,8 +89,8 @@ pub struct NistField: Sendable {
     }
 
     /// Unrolled register-resident 4-limb modular subtraction `out = (a - b) mod m`.
-    @inline(always)
-    private static fun modSub4(_ a: Span<u64>, _ b: Span<u64>, _ m: Span<u64>, out: inout Span<u64>)
+    @inline(never)
+    pub static fun modSub4(_ a: Span<u64>, _ b: Span<u64>, _ m: Span<u64>, out: inout Span<u64>)
     spec { effects no_alloc, no_recursion; requires a.count >= 4 && b.count >= 4 && m.count >= 4 && out.count >= 4 } {
         let d0: u64 = a[0] -% b[0]
         let c0: u64 = NistField.ctSelectU64(a[0] < b[0], 1, 0)
@@ -118,8 +118,8 @@ pub struct NistField: Sendable {
     }
 
     /// Unrolled register-resident 6-limb modular addition `out = (a + b) mod m`.
-    @inline(always)
-    private static fun modAdd6(_ a: Span<u64>, _ b: Span<u64>, _ m: Span<u64>, out: inout Span<u64>)
+    @inline(never)
+    pub static fun modAdd6(_ a: Span<u64>, _ b: Span<u64>, _ m: Span<u64>, out: inout Span<u64>)
     spec { effects no_alloc, no_recursion; requires a.count >= 6 && b.count >= 6 && m.count >= 6 && out.count >= 6 } {
         let s0: u128 = (a[0] as u128) +% (b[0] as u128)
         let r0 = (s0 & 0xFFFF_FFFF_FFFF_FFFF) as u64
@@ -162,8 +162,8 @@ pub struct NistField: Sendable {
     }
 
     /// Unrolled register-resident 6-limb modular subtraction `out = (a - b) mod m`.
-    @inline(always)
-    private static fun modSub6(_ a: Span<u64>, _ b: Span<u64>, _ m: Span<u64>, out: inout Span<u64>)
+    @inline(never)
+    pub static fun modSub6(_ a: Span<u64>, _ b: Span<u64>, _ m: Span<u64>, out: inout Span<u64>)
     spec { effects no_alloc, no_recursion; requires a.count >= 6 && b.count >= 6 && m.count >= 6 && out.count >= 6 } {
         let d0: u64 = a[0] -% b[0]
         let c0: u64 = NistField.ctSelectU64(a[0] < b[0], 1, 0)
@@ -203,14 +203,14 @@ pub struct NistField: Sendable {
     }
 
     /// Constant-time N-limb modular addition `out = (a + b) mod m`.
-    @inline(always)
+    @inline(never)
     pub static fun modAdd(_ a: Span<u64>, _ b: Span<u64>, _ m: Span<u64>, n: usize, out: inout Span<u64>)
     spec { effects no_alloc, no_recursion; requires (n == 4 || n == 6) && a.count >= n && b.count >= n && m.count >= n && out.count >= n } {
         if n == 4 { NistField.modAdd4(a, b, m, &out) } else { NistField.modAdd6(a, b, m, &out) }
     }
 
     /// Constant-time N-limb modular subtraction `out = (a - b) mod m`.
-    @inline(always)
+    @inline(never)
     pub static fun modSub(_ a: Span<u64>, _ b: Span<u64>, _ m: Span<u64>, n: usize, out: inout Span<u64>)
     spec { effects no_alloc, no_recursion; requires (n == 4 || n == 6) && a.count >= n && b.count >= n && m.count >= n && out.count >= n } {
         if n == 4 { NistField.modSub4(a, b, m, &out) } else { NistField.modSub6(a, b, m, &out) }

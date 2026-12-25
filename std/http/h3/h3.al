@@ -24,6 +24,13 @@ pub struct HTTP3FrameType: Sendable {
     /// RFC 9114 §7.2.7 `MAX_PUSH_ID` frame (`0x0d`).
     pub static let maximumPushIdentifier: u64 = 13
 
+    /// RFC 9114 §7.2.4.1 / RFC 9204 §5 HTTP/3 `SETTINGS` parameter identifiers.
+    pub static let settingQpackMaxTableCapacity: u64 = 1
+    /// RFC 9114 §7.2.4.1 `SETTINGS_MAX_FIELD_SECTION_SIZE` (`0x06`).
+    pub static let settingMaxFieldSectionSize: u64 = 6
+    /// RFC 9204 §5 `SETTINGS_QPACK_BLOCKED_STREAMS` (`0x07`).
+    pub static let settingQpackBlockedStreams: u64 = 7
+
     /// RFC 9114 §7.2.8 GREASE / reserved frame type predicate (`0x1f * N + 0x21`).
     pub static fun isGREASE(_ ft: u64) -> bool
     spec {

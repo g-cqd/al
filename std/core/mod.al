@@ -24,4 +24,5 @@ use al.std.core.range
 use al.std.core.region_slab
 use al.std.core.search
 use al.std.core.shared
+use al.std.core.spectre
 use al.std.core.succinct_sparse

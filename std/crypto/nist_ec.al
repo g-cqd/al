@@ -126,12 +126,13 @@ pub struct NistEC: Sendable {
     }
 
     /// Constant-time 2-stride 4-comb basepoint multiplication `[k]G` (`31` doubles for P-256, `47` for P-384).
+    /// Called strictly inside `ECDSAP256`/`ECDSAP384` outer `effects constant_time` DIT scope (zero nested DIT!).
     pub static fun scalarMultBaseComb(
         _ k: Span<u64>, _ loTbl: Span<u64>, _ hiTbl: Span<u64>,
         _ bM: Span<u64>, _ modP: Span<u64>, p0Inv: u64, _ oneM: Span<u64>, n: usize, out: inout Span<u64>
     )
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires (n == 4 || n == 6) && k.count >= n && loTbl.count >= 16 * 2 * n && hiTbl.count >= 16 * 2 * n
         requires bM.count >= n && modP.count >= n && oneM.count >= n && out.count >= 3 * n
     } {

@@ -204,42 +204,114 @@ pub struct TOMLDecoder: Sendable {
         ScalarCodec.parseBool(doc, start: e.valueStart, end: e.valueEnd)
     }
 
-    /// Decodes `e`'s value as a signed `i64` (supports `_` separators & optional `+`/`-`), or `nil`.
+    private static fun isValidZeroPrefixInt(_ doc: Span<u8>, at p: usize, end limit: usize, signed: bool, allowRadix: bool) -> bool
+    spec { effects no_alloc, no_recursion; requires p +% 1 < limit && limit <= doc.count && doc.count <= 1_000_000_000 } {
+        let r: u8 = doc[p +% 1]
+        if r == 'x' || r == 'o' || r == 'b' {
+            return allowRadix && !signed && p +% 2 < limit && doc[p +% 2] != '_' && doc[limit -% 1] != '_'
+        }
+        false
+    }
+
+    /// Validates TOML v1.0 integer syntax: rejects leading zeros (`01`, `-01`), uppercase radix (`0X1`, `0B1`, `0O1`),
+    /// signed radix (`+0x1`, `-0x1`), and invalid underscore placement (`_1`, `1_`).
+    private static fun isValidTOMLInt(_ doc: Span<u8>, start: usize, end limit: usize, allowSign: bool, allowRadix: bool) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= limit && limit <= doc.count && doc.count <= 1_000_000_000
+    } {
+        if start >= limit { return false }
+        var p: usize = start
+        let signed: bool = doc[p] == '+' || doc[p] == '-'
+        if signed {
+            if !allowSign || p +% 1 >= limit { return false }
+            p +%= 1
+        }
+        if p +% 1 < limit && doc[p] == '0' {
+            return TOMLDecoder.isValidZeroPrefixInt(doc, at: p, end: limit, signed: signed, allowRadix: allowRadix)
+        }
+        doc[p] != '_' && doc[limit -% 1] != '_'
+    }
+
+    /// Strips valid TOML v1.0 float `_` separators (strictly between two ASCII digits) into `dst`, returning length or `dst.count +% 1`.
+    private static fun normalizeTOMLFloat(_ doc: Span<u8>, start: usize, end limit: usize, dst: inout Span<u8>) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= limit && limit <= doc.count && doc.count <= 1_000_000_000 && dst.count <= 128
+        ensures result <= dst.count +% 1
+    } {
+        if start >= limit || limit -% start > dst.count { return dst.count +% 1 }
+        var o: usize = 0
+        for i in start..limit {
+            let c: u8 = doc[i]
+            if c == '_' {
+                if i == start || i +% 1 >= limit { return dst.count +% 1 }
+                let prev: u8 = doc[i -% 1]
+                let next: u8 = doc[i +% 1]
+                if !(prev >= '0' && prev <= '9' && next >= '0' && next <= '9') { return dst.count +% 1 }
+            } else {
+                dst[o] = c
+                o +%= 1
+            }
+        }
+        o
+    }
+
+    /// Decodes `e`'s value as a signed `i64` (TOML v1.0: supports `_` & `+`/`-`, rejects leading zeros / signed radix / uppercase radix), or `nil`.
     pub static fun entryI64(_ doc: Span<u8>, _ e: TOMLEntry) -> i64?
     spec {
         effects no_alloc, no_recursion
         requires doc.count <= 1_000_000_000 && e.valueStart <= e.valueEnd && e.valueEnd <= doc.count
     } {
+        if !TOMLDecoder.isValidTOMLInt(doc, start: e.valueStart, end: e.valueEnd, allowSign: true, allowRadix: false) {
+            return nil
+        }
         ScalarCodec.parseI64(doc, start: e.valueStart, end: e.valueEnd, allowUnderscore: true)
     }
 
-    /// Decodes `e`'s value as an unsigned `u64` (supports `0x`/`0o`/`0b` & `_` separators), or `nil`.
+    /// Decodes `e`'s value as an unsigned `u64` (TOML v1.0: supports lowercase `0x`/`0o`/`0b` & `_`, rejects leading zeros / uppercase or signed radix), or `nil`.
     pub static fun entryU64(_ doc: Span<u8>, _ e: TOMLEntry) -> u64?
     spec {
         effects no_alloc, no_recursion
         requires doc.count <= 1_000_000_000 && e.valueStart <= e.valueEnd && e.valueEnd <= doc.count
     } {
+        if !TOMLDecoder.isValidTOMLInt(doc, start: e.valueStart, end: e.valueEnd, allowSign: false, allowRadix: true) {
+            return nil
+        }
         ScalarCodec.parseU64(doc, start: e.valueStart, end: e.valueEnd, allowRadix: true)
     }
 
-    /// Decodes `e`'s value as a finite `f64`, or `nil`.
+    /// Decodes `e`'s value as a finite `f64` (supporting TOML v1.0 `_` digit separators like `1_000.5`), or `nil`.
     pub static fun entryF64(_ doc: Span<u8>, _ e: TOMLEntry) -> f64?
     spec {
         effects no_alloc, no_recursion
         requires doc.count <= 1_000_000_000 && e.valueStart <= e.valueEnd && e.valueEnd <= doc.count
     } {
-        ScalarCodec.parseF64(doc, start: e.valueStart, end: e.valueEnd)
+        var buf = Span<u8>(stack: 128)
+        let n: usize = TOMLDecoder.normalizeTOMLFloat(doc, start: e.valueStart, end: e.valueEnd, &buf)
+        if n > buf.count { return nil }
+        ScalarCodec.parseF64(buf, start: 0, end: n)
     }
 
-    /// Decodes `e`'s quoted string value as a zero-copy `CodingSlice` (`CodingSlice.none` if not quoted).
+    /// Decodes `e`'s quoted string value into `out` (unescaping basic `"..."` strings like `"a\nb"` and rejecting `"a" junk "b"`).
+    /// Returns decoded byte length, or `out.count +% 1` if malformed or `out` is too small.
+    pub static fun entryUnescapedString(_ doc: Span<u8>, _ e: TOMLEntry, out: inout Span<u8>) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires doc.count <= 1_000_000_000 && e.valueStart <= e.valueEnd && e.valueEnd <= doc.count && out.count <= 1_000_000_000
+        ensures result <= out.count +% 1
+    } {
+        ConfigScalarEmit.decodeQuotedString(doc, start: e.valueStart, end: e.valueEnd, &out)
+    }
+
+    /// Decodes `e`'s quoted string value as a zero-copy `CodingSlice` (`CodingSlice.none` if malformed, contains junk `"a" junk "b"`, or needs unescaping).
     pub static fun entryStringSlice(_ doc: Span<u8>, _ e: TOMLEntry) -> CodingSlice
     spec {
         effects no_alloc, no_recursion
         requires doc.count <= 1_000_000_000 && e.valueStart <= e.valueEnd && e.valueEnd <= doc.count
     } {
-        if e.valueEnd < e.valueStart +% 2 { return CodingSlice.none }
-        let q: u8 = doc[e.valueStart]
-        if (q != '"' && q != '\'') || doc[e.valueEnd -% 1] != q { return CodingSlice.none }
+        let kind: u8 = ConfigScalarEmit.validateQuotedString(doc, start: e.valueStart, end: e.valueEnd)
+        if kind == 0 { return CodingSlice.none }
         CodingSlice(ok: true, start: e.valueStart +% 1, end: e.valueEnd -% 1)
     }
 
@@ -308,6 +380,18 @@ pub struct TOMLDecoder: Sendable {
         TOMLDecoder.entryF64(doc, e)
     }
 
+    /// Decodes a quoted string key into `out` (unescaping `"a\nb"` cleanly); returns decoded length or `out.count +% 1`.
+    pub fun decodeString(_ doc: Span<u8>, _ key: Span<u8>, out: inout Span<u8>) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires doc.count <= 1_000_000_000 && out.count <= 1_000_000_000
+        ensures result <= out.count +% 1
+    } {
+        let e: TOMLEntry = self.findEntry(doc, key)
+        guard e.kind == TOMLLineKind.keyValue && e.valueStart <= e.valueEnd && e.valueEnd <= doc.count else { return out.count +% 1 }
+        TOMLDecoder.entryUnescapedString(doc, e, &out)
+    }
+
     /// Decodes a quoted string key as a zero-copy `CodingSlice`.
     pub fun decodeStringSlice(_ doc: Span<u8>, _ key: Span<u8>) -> CodingSlice
     spec {
@@ -320,7 +404,7 @@ pub struct TOMLDecoder: Sendable {
 }
 
 suite "std.encoding.toml_codec — Zero-alloc TOMLEncoder & section-aware TOMLDecoder" {
-    test "round-trips root & [section] entries and rejects key injection payloads" {
+    test "round-trips root & [section] entries, escaped strings, float underscores & rejects TOML v1.0 violations" {
         var out = Span<u8>(stack: 256)
         var enc = TOMLEncoder.begin()
         enc.fieldU64(&out, b"version", 2)
@@ -330,6 +414,7 @@ suite "std.encoding.toml_codec — Zero-alloc TOMLEncoder & section-aware TOMLDe
         enc.fieldBool(&out, b"tls", true)
         enc.fieldF64(&out, b"timeout", 2.5)
         enc.fieldSubstring(&out, b"host", "127.0.0.1")
+        enc.fieldString(&out, b"note", b"a\nb")
         expect(!enc.overflowed && enc.written > 0)
 
         let doc: Span<u8> = out[0..enc.written]
@@ -341,10 +426,26 @@ suite "std.encoding.toml_codec — Zero-alloc TOMLEncoder & section-aware TOMLDe
         let t: f64 = srv.decodeF64(doc, b"timeout") ?? 0.0
         expect(t > 2.49 && t < 2.51)
         expect(srv.decodeStringSlice(doc, b"host").equals(doc, b"127.0.0.1"))
+        var noteOut = Span<u8>(stack: 16)
+        let noteLen: usize = srv.decodeString(doc, b"note", &noteOut)
+        expect(noteLen == 3 && noteOut[0] == 'a' && noteOut[1] == '\n' && noteOut[2] == 'b')
 
-        // Key injection attempt fails closed!
+        // Regression: float underscores (`1_000.5`), reject two-quote junk, leading-zero/uppercase/signed radix ints, and `..` keys!
+        let extra: Span<u8> = "f = 1_000.5\njunk = \"a\" junk \"b\"\nlead = 01\nuphex = 0X10\nsignhex = -0x10\nokhex = 0x1_0\n"
+        let rootDec: TOMLDecoder = TOMLDecoder.root()
+        let fVal: f64 = rootDec.decodeF64(extra, b"f") ?? 0.0
+        expect(fVal > 1000.4 && fVal < 1000.6)
+        expect(!rootDec.decodeStringSlice(extra, b"junk").ok)
+        expect(rootDec.decodeI64(extra, b"lead") == nil && rootDec.decodeU64(extra, b"lead") == nil)
+        expect(rootDec.decodeU64(extra, b"uphex") == nil && rootDec.decodeI64(extra, b"signhex") == nil)
+        expect((rootDec.decodeU64(extra, b"okhex") ?? 0) == 16)
+
+        // Key injection & invalid dotted key attempts fail closed!
         var bad = TOMLEncoder.begin()
         bad.fieldString(&out, b"k = 1\n[evil]\nx", b"v")
         expect(bad.overflowed && bad.written == 0)
+        var badDot = TOMLEncoder.begin()
+        badDot.table(&out, b"a..b")
+        expect(badDot.overflowed && badDot.written == 0)
     }
 }

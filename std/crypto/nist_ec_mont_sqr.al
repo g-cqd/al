@@ -9,8 +9,8 @@ use al.std.crypto.nist_ec_mont_mul
 /// Specialized Montgomery squaring & modular inversion kernels (`no_alloc`, `no_recursion`).
 pub struct NistMontSqr: Sendable {
     /// Specialized squaring `out = a^2 * R^(-1) mod p` for P-256 base field (10 muls vs 16 + mul-free reduction!).
-    @inline(always)
-    private static fun montSqrP256Field(_ a: Span<u64>, _ m: Span<u64>, out: inout Span<u64>)
+    @inline(never)
+    pub static fun montSqrP256Field(_ a: Span<u64>, _ m: Span<u64>, out: inout Span<u64>)
     spec { effects no_alloc, no_recursion; requires a.count >= 4 && m.count >= 4 && out.count >= 4 } {
         let a0 = a[0] as u128
         let a1 = a[1] as u128
@@ -105,8 +105,8 @@ pub struct NistMontSqr: Sendable {
 
     /// Fully unrolled register-resident squaring `out = a^2 * R^(-1) mod p` for P-384 base field
     /// (21 muls vs 36, ZERO stack arrays, ZERO nested loops, mul-free reduction!).
-    @inline(always)
-    private static fun montSqrP384Field(_ a: Span<u64>, _ m: Span<u64>, out: inout Span<u64>)
+    @inline(never)
+    pub static fun montSqrP384Field(_ a: Span<u64>, _ m: Span<u64>, out: inout Span<u64>)
     spec { effects no_alloc, no_recursion; requires a.count >= 6 && m.count >= 6 && out.count >= 6 } {
         let a0 = a[0] as u128
         let a1 = a[1] as u128
@@ -250,7 +250,7 @@ pub struct NistMontSqr: Sendable {
         out[5] = NistField.ctSelectU64(useSub, d5, t5)
     }
 
-    @inline(always)
+    @inline(never)
     pub static fun montSqr(_ a: Span<u64>, _ m: Span<u64>, m0Inv: u64, n: usize, out: inout Span<u64>)
     spec { effects no_alloc, no_recursion; requires (n == 4 || n == 6) && a.count >= n && m.count >= n && out.count >= n } {
         if n == 4 && m0Inv == 1 {

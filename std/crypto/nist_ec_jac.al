@@ -8,14 +8,69 @@ use al.std.crypto.nist_ec_mont_sqr
 
 /// Public Jacobian `a = -3` ECDSA verification kernels (`no_alloc`, `no_recursion`).
 pub struct NistJac: Sendable {
+    /// Fast P-256 Jacobian point doubling `out = 2 * P` (DBL-2001-b: 3M+5S, zero `n == 4` runtime dispatch).
+    private static fun jacDouble4(_ p: Span<u64>, _ modP: Span<u64>, out: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires p.count >= 12 && modP.count >= 4 && out.count >= 12 } {
+        let px = p[0..4]
+        let py = p[4..8]
+        let pz = p[8..12]
+        if NistField.isZero(pz, n: 4) || NistField.isZero(py, n: 4) {
+            for i in 0..12 { out[i] = 0 }
+            return
+        }
+        var delta = Span<u64>(stack: 4)
+        var gamma = Span<u64>(stack: 4)
+        var beta = Span<u64>(stack: 4)
+        var alpha = Span<u64>(stack: 4)
+        var t0 = Span<u64>(stack: 4)
+        var t1 = Span<u64>(stack: 4)
+        var x3 = Span<u64>(stack: 4)
+        var y3 = Span<u64>(stack: 4)
+        var z3 = Span<u64>(stack: 4)
+        NistMontSqr.montSqrP256Field(pz, modP, &delta)
+        NistMontSqr.montSqrP256Field(py, modP, &gamma)
+        NistMontMul.montMulP256Field(px, gamma, modP, &beta)
+        NistField.modSub4(px, delta, modP, &t0)
+        NistField.modAdd4(px, delta, modP, &t1)
+        NistMontMul.montMulP256Field(t0, t1, modP, &alpha)
+        NistField.modAdd4(alpha, alpha, modP, &t0)
+        NistField.modAdd4(alpha, t0, modP, &alpha)
+        NistMontSqr.montSqrP256Field(alpha, modP, &x3)
+        NistField.modAdd4(beta, beta, modP, &t0)
+        NistField.modAdd4(t0, t0, modP, &t0)
+        NistField.modAdd4(t0, t0, modP, &t1)
+        NistField.modSub4(x3, t1, modP, &x3)
+        NistField.modAdd4(py, pz, modP, &t1)
+        NistMontSqr.montSqrP256Field(t1, modP, &z3)
+        NistField.modSub4(z3, gamma, modP, &z3)
+        NistField.modSub4(z3, delta, modP, &z3)
+        NistField.modSub4(t0, x3, modP, &t0)
+        NistMontMul.montMulP256Field(alpha, t0, modP, &y3)
+        NistMontSqr.montSqrP256Field(gamma, modP, &t1)
+        NistField.modAdd4(t1, t1, modP, &t1)
+        NistField.modAdd4(t1, t1, modP, &t1)
+        NistField.modAdd4(t1, t1, modP, &t1)
+        NistField.modSub4(y3, t1, modP, &y3)
+        for i in 0..4 {
+            out[i] = x3[i]
+            out[4 + i] = y3[i]
+            out[8 + i] = z3[i]
+        }
+    }
+
     /// Fast Jacobian point doubling `out = 2 * P` on `y^2 = x^3 - 3x + b` (DBL-2001-b: **only 8 field muls**!).
+    /// Dispatches directly to `jacDouble4` for P-256 and specialized 6-limb P-384 ops for `n == 6`.
     private static fun jacDouble(_ p: Span<u64>, _ modP: Span<u64>, p0Inv: u64, n: usize, out: inout Span<u64>)
     spec { effects no_alloc, no_recursion; requires (n == 4 || n == 6) && p.count >= 3 * n && modP.count >= n && out.count >= 3 * n } {
-        let px = p[0..n]
-        let py = p[n..(2 * n)]
-        let pz = p[(2 * n)..(3 * n)]
-        if NistField.isZero(pz, n: n) || NistField.isZero(py, n: n) {
-            for i in 0..(3 * n) { out[i] = 0 }
+        if n == 4 && p0Inv == 1 {
+            NistJac.jacDouble4(p, modP, &out)
+            return
+        }
+        let px = p[0..6]
+        let py = p[6..12]
+        let pz = p[12..18]
+        if NistField.isZero(pz, n: 6) || NistField.isZero(py, n: 6) {
+            for i in 0..18 { out[i] = 0 }
             return
         }
         var delta = Span<u64>(stack: 6)
@@ -27,34 +82,34 @@ pub struct NistJac: Sendable {
         var x3 = Span<u64>(stack: 6)
         var y3 = Span<u64>(stack: 6)
         var z3 = Span<u64>(stack: 6)
-        NistMontSqr.montSqr(pz, modP, m0Inv: p0Inv, n: n, &delta)
-        NistMontSqr.montSqr(py, modP, m0Inv: p0Inv, n: n, &gamma)
-        NistMontMul.montMul(px, gamma, modP, m0Inv: p0Inv, n: n, &beta)
-        NistField.modSub(px, delta, modP, n: n, &t0)
-        NistField.modAdd(px, delta, modP, n: n, &t1)
-        NistMontMul.montMul(t0, t1, modP, m0Inv: p0Inv, n: n, &alpha)
-        NistField.modAdd(alpha, alpha, modP, n: n, &t0)
-        NistField.modAdd(alpha, t0, modP, n: n, &alpha)
-        NistMontSqr.montSqr(alpha, modP, m0Inv: p0Inv, n: n, &x3)
-        NistField.modAdd(beta, beta, modP, n: n, &t0) // 2*beta
-        NistField.modAdd(t0, t0, modP, n: n, &t0)     // 4*beta
-        NistField.modAdd(t0, t0, modP, n: n, &t1)     // 8*beta
-        NistField.modSub(x3, t1, modP, n: n, &x3)
-        NistField.modAdd(py, pz, modP, n: n, &t1)
-        NistMontSqr.montSqr(t1, modP, m0Inv: p0Inv, n: n, &z3)
-        NistField.modSub(z3, gamma, modP, n: n, &z3)
-        NistField.modSub(z3, delta, modP, n: n, &z3)
-        NistField.modSub(t0, x3, modP, n: n, &t0)
-        NistMontMul.montMul(alpha, t0, modP, m0Inv: p0Inv, n: n, &y3)
-        NistMontSqr.montSqr(gamma, modP, m0Inv: p0Inv, n: n, &t1)
-        NistField.modAdd(t1, t1, modP, n: n, &t1)
-        NistField.modAdd(t1, t1, modP, n: n, &t1)
-        NistField.modAdd(t1, t1, modP, n: n, &t1)
-        NistField.modSub(y3, t1, modP, n: n, &y3)
-        for i in 0..n {
+        NistMontSqr.montSqrP384Field(pz, modP, &delta)
+        NistMontSqr.montSqrP384Field(py, modP, &gamma)
+        NistMontMul.montMulP384Field(px, gamma, modP, &beta)
+        NistField.modSub6(px, delta, modP, &t0)
+        NistField.modAdd6(px, delta, modP, &t1)
+        NistMontMul.montMulP384Field(t0, t1, modP, &alpha)
+        NistField.modAdd6(alpha, alpha, modP, &t0)
+        NistField.modAdd6(alpha, t0, modP, &alpha)
+        NistMontSqr.montSqrP384Field(alpha, modP, &x3)
+        NistField.modAdd6(beta, beta, modP, &t0)
+        NistField.modAdd6(t0, t0, modP, &t0)
+        NistField.modAdd6(t0, t0, modP, &t1)
+        NistField.modSub6(x3, t1, modP, &x3)
+        NistField.modAdd6(py, pz, modP, &t1)
+        NistMontSqr.montSqrP384Field(t1, modP, &z3)
+        NistField.modSub6(z3, gamma, modP, &z3)
+        NistField.modSub6(z3, delta, modP, &z3)
+        NistField.modSub6(t0, x3, modP, &t0)
+        NistMontMul.montMulP384Field(alpha, t0, modP, &y3)
+        NistMontSqr.montSqrP384Field(gamma, modP, &t1)
+        NistField.modAdd6(t1, t1, modP, &t1)
+        NistField.modAdd6(t1, t1, modP, &t1)
+        NistField.modAdd6(t1, t1, modP, &t1)
+        NistField.modSub6(y3, t1, modP, &y3)
+        for i in 0..6 {
             out[i] = x3[i]
-            out[n + i] = y3[i]
-            out[2 * n + i] = z3[i]
+            out[6 + i] = y3[i]
+            out[12 + i] = z3[i]
         }
     }
 

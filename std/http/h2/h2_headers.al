@@ -102,7 +102,7 @@ pub struct HTTP2HeaderValidator: Sendable {
     }
 
     private static fun isSchemeChar(_ b: u8) -> bool spec { effects no_alloc, no_recursion } {
-        (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '+' || b == '-' || b == '.'
+        (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '+' || b == '-' || b == '.'
     }
 
     private static fun isValidScheme(_ arena: Span<u8>, at off: usize, length n: usize) -> bool
@@ -114,7 +114,7 @@ pub struct HTTP2HeaderValidator: Sendable {
             return false
         }
         let c0: u8 = arena[off]
-        if !((c0 >= 'a' && c0 <= 'z') || (c0 >= 'A' && c0 <= 'Z')) {
+        if !(c0 >= 'a' && c0 <= 'z') {
             return false
         }
         for i in 1..n {
@@ -291,13 +291,27 @@ pub struct HTTP2HeaderValidator: Sendable {
         HTTP2HeaderValidator.validateRegular(arena, nOff: nOff, nLen: nLen, vOff: vOff, vLen: vLen, &st)
     }
 
+    private static fun checkConnectPseudo(_ st: HTTP2PseudoState, _ arena: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if !st.seenMethod || !st.seenAuthority || st.seenScheme || st.seenPath {
+            return false
+        }
+        if st.authOff > 1_000_000 || st.authLen > 65_536 || st.authOff +% st.authLen > arena.count {
+            return false
+        }
+        FieldValidation.isAuthorityForm(arena, offset: st.authOff, length: st.authLen)
+    }
+
     private static fun checkFinalPseudoState(_ st: HTTP2PseudoState, _ arena: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion } {
         if st.seenAuthority && st.seenHost && !HTTP2HeaderValidator.bytesEqualCI(arena, off1: st.authOff, len1: st.authLen, off2: st.hostOff, len2: st.hostLen) {
             return false
         }
         if st.isConnect {
-            return st.seenMethod && st.seenAuthority && !st.seenScheme && !st.seenPath
+            return HTTP2HeaderValidator.checkConnectPseudo(st, arena)
+        }
+        if st.isHttpScheme && !st.seenAuthority && !st.seenHost {
+            return false
         }
         st.seenMethod && st.seenScheme && st.seenPath && (!st.pathIsStar || st.isOptions)
     }
@@ -364,4 +378,18 @@ test "HTTP2HeaderValidator blocks TE, uppercase, SP in method/path, @ in authori
     let badHostMismatch: bool = !HTTP2HeaderValidator.validateRequestHeaders(meta, headerCount: 5, arena: arena)
     expect(okReq)
     expect(badHostMismatch)
+
+    // Regression: CONNECT requires authority-form host:port; uppercase :scheme is rejected; http/https requires :authority or host.
+    let connNoPort: Span<u8> = ":methodCONNECT:authorityexample.com"
+    var cMeta: Span<u32> = [0, 7, 7, 7, 0, 14, 10, 24, 11, 0]
+    expect(!HTTP2HeaderValidator.validateRequestHeaders(cMeta, headerCount: 2, arena: connNoPort))
+
+    let connWithPort: Span<u8> = ":methodCONNECT:authorityexample.com:443"
+    cMeta[8] = 15
+    expect(HTTP2HeaderValidator.validateRequestHeaders(cMeta, headerCount: 2, arena: connWithPort))
+
+    let upperScheme: Span<u8> = ":methodGET:schemeHTTPS:path/:authorityexample.com"
+    let uMeta: Span<u32> = [0, 7, 7, 3, 0, 10, 7, 17, 5, 0, 22, 5, 27, 1, 0, 28, 10, 38, 11, 0]
+    expect(!HTTP2HeaderValidator.validateRequestHeaders(uMeta, headerCount: 4, arena: upperScheme))
+    expect(!HTTP2HeaderValidator.validateRequestHeaders(meta, headerCount: 3, arena: arena))
 }

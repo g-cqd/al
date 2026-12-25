@@ -93,17 +93,22 @@ pub struct Blake2s: Sendable {
     }
 
     /// Fully unrolled 1-cycle ARM64 `ROR` scalar BLAKE2s compression (10 rounds, zero vector gathers).
+    /// Loads the 16 32-bit message words directly via `Simd4<u32>.load` (`4` NEON loads -> `0` byte-bounds checks!).
     @budget(maxTraps: 0, maxHeapAllocs: 0)
-    private static fun compress(h: inout Span<u32>, _ block: Span<u8>, t0: u32, t1: u32, isLast: bool)
+    private static fun compressAt(h: inout Span<u32>, _ src: Span<u8>, at off: usize, t0: u32, t1: u32, isLast: bool)
     spec {
         effects no_alloc, no_recursion
-        requires h.count >= 8 && block.count >= 64
+        requires h.count >= 8 && off +% 64 <= src.count
     } {
+        let w0: Simd4<u32> = Simd16<u8>.load(src, at: off).as_simd4()
+        let w1: Simd4<u32> = Simd16<u8>.load(src, at: off +% 16).as_simd4()
+        let w2: Simd4<u32> = Simd16<u8>.load(src, at: off +% 32).as_simd4()
+        let w3: Simd4<u32> = Simd16<u8>.load(src, at: off +% 48).as_simd4()
         var m = Span<u32>(stack: 16)
-        @unroll
-        for i in 0..16 {
-            m[i] = Endian.loadLE32(block, at: i * 4)
-        }
+        w0.store(&m, at: 0)
+        w1.store(&m, at: 4)
+        w2.store(&m, at: 8)
+        w3.store(&m, at: 12)
         var v0: u32 = h[0]
         var v1: u32 = h[1]
         var v2: u32 = h[2]
@@ -146,7 +151,26 @@ pub struct Blake2s: Sendable {
         ConstantTime.wipe(&m)
     }
 
+    private static fun addCounter(_ inc: u32, t0: inout u32, t1: inout u32)
+    spec { effects no_alloc, no_recursion } {
+        let nextT0: u32 = t0 +% inc
+        if nextT0 < t0 { t1 +%= 1 }
+        t0 = nextT0
+    }
+
+    private static fun compressKeyBlock(_ key: Span<u8>, keyLength: usize, isOnlyBlock: bool, h: inout Span<u32>, buf: inout Span<u8>, t0: inout u32)
+    spec {
+        effects no_alloc, no_recursion
+        requires keyLength >= 1 && keyLength <= 32 && keyLength <= key.count && h.count >= 8 && buf.count >= 64
+    } {
+        for i in 0..64 { buf[i] = 0 }
+        for i in 0..keyLength { buf[i] = key[i] }
+        t0 = 64
+        Blake2s.compressAt(&h, buf, at: 0, t0: t0, t1: 0, isLast: isOnlyBlock)
+    }
+
     /// Computes keyed or unkeyed BLAKE2s (`keyLength` in `0..=32`, `digestLength` in `1..=32`).
+    /// Compresses full 64-byte input blocks directly from `input` with zero byte-by-byte staging copies.
     pub static fun keyedHash(
         _ input: Span<u8>,
         count: usize,
@@ -168,33 +192,31 @@ pub struct Blake2s: Sendable {
         h[0] = h[0] ^ (0x0101_0000 | ((keyLength as u32) << 8) | (digestLength as u32))
 
         var buf = Span<u8>(stack: 64)
-        var buflen: usize = 0
         var t0: u32 = 0
         var t1: u32 = 0
 
         if keyLength > 0 {
-            for i in 0..64 { buf[i] = 0 }
-            for i in 0..keyLength { buf[i] = key[i] }
-            buflen = 64
+            Blake2s.compressKeyBlock(key, keyLength: keyLength, isOnlyBlock: count == 0, &h, &buf, &t0)
         }
 
-        for i in 0..count {
-            if buflen == 64 {
-                let nextT0: u32 = t0 +% 64
-                if nextT0 < t0 { t1 +%= 1 }
-                t0 = nextT0
-                Blake2s.compress(&h, buf, t0: t0, t1: t1, isLast: false)
-                buflen = 0
+        // Direct 64-byte slice compression for all non-final full blocks (keeps final 1..64 bytes for `isLast: true`).
+        if count > 0 || keyLength == 0 {
+            var pos: usize = 0
+            for pos +% 64 < count limit 16_777_216 {
+                Blake2s.addCounter(64, &t0, &t1)
+                Blake2s.compressAt(&h, input, at: pos, t0: t0, t1: t1, isLast: false)
+                pos +%= 64
             }
-            buf[buflen] = input[i]
-            buflen += 1
+            let rem: usize = count -% pos
+            Blake2s.addCounter(rem as u32, &t0, &t1)
+            if rem == 64 {
+                Blake2s.compressAt(&h, input, at: pos, t0: t0, t1: t1, isLast: true)
+            } else {
+                for i in 0..rem { buf[i] = input[pos +% i] }
+                for i in rem..64 { buf[i] = 0 }
+                Blake2s.compressAt(&h, buf, at: 0, t0: t0, t1: t1, isLast: true)
+            }
         }
-
-        let finalT0: u32 = t0 +% (buflen as u32)
-        if finalT0 < t0 { t1 +%= 1 }
-        t0 = finalT0
-        for i in buflen..64 { buf[i] = 0 }
-        Blake2s.compress(&h, buf, t0: t0, t1: t1, isLast: true)
 
         var raw = Span<u8>(stack: 32)
         for i in 0..8 {
@@ -310,5 +332,20 @@ suite "RFC 7693 BLAKE2s-256 Official Vectors" {
         Blake2s.hash(wgName, count: 37, &wgOut, digestLength: 32)
         expect(wgOut[0] == 0x60 && wgOut[1] == 0xe2 && wgOut[2] == 0x6d && wgOut[3] == 0xae)
         expect(wgOut[30] == 0xcd && wgOut[31] == 0x36)
+
+        // Multi-block direct-slice boundary checks (64, 65, 128, 193 bytes, keyed & unkeyed)
+        var blk = Span<u8>(stack: 193)
+        for i in 0..193 { blk[i] = (i & 0xFF) as u8 }
+        var k32 = Span<u8>(stack: 32)
+        for i in 0..32 { k32[i] = (i +% 1) as u8 }
+        var d64 = Span<u8>(stack: 32)
+        var d65 = Span<u8>(stack: 32)
+        var dk0 = Span<u8>(stack: 32)
+        var dk128 = Span<u8>(stack: 32)
+        Blake2s.hash(blk, count: 64, &d64, digestLength: 32)
+        Blake2s.hash(blk, count: 65, &d65, digestLength: 32)
+        Blake2s.keyedHash(blk, count: 0, key: k32, keyLength: 32, &dk0, digestLength: 32)
+        Blake2s.keyedHash(blk, count: 128, key: k32, keyLength: 32, &dk128, digestLength: 32)
+        expect(!ConstantTime.equalBytes(d64, d65) && !ConstantTime.equalBytes(dk0, dk128))
     }
 }

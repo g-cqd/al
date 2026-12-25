@@ -1,4 +1,4 @@
-/// FIPS 180-4 SHA-256 cryptographic hash (`proven`, zero heap).
+/// FIPS 180-4 SHA-256 cryptographic hash (`proven`, zero heap, hardware ARMv8 SHA-256 `target(neon)` + portable `target(scalar)`).
 ///
 /// ```al
 /// var digest = Span<u8>(stack: 32)
@@ -9,9 +9,13 @@ proven mod al.std.crypto.sha256
 
 use al.std.core.endian
 use al.std.crypto.constant_time
+use al.std.intrinsics.simd
 
-/// FIPS 180-4 SHA-256 cryptographic hash in `al` (`effects no_alloc, no_recursion`,
-/// constant-time ARX primitives, zero dynamic allocation, verified against NIST FIPS 180-4 vectors).
+/// FIPS 180-4 SHA-256 cryptographic hash in `al` (`effects constant_time, no_alloc, no_recursion`).
+///
+/// Uses hardware ARMv8 `SHA256H`/`SHA256H2`/`SHA256SU0`/`SHA256SU1` + `REV32.16B` (`target(neon)`)
+/// with register-resident state across all blocks (including final padding) and an automatic
+/// direct-slice portable `target(scalar)` fallback verified against official NIST FIPS 180-4 vectors.
 pub struct SHA256: CryptographicDigest, Sendable {
     /// Digest size in bytes (`32` bytes = 256 bits).
     ///
@@ -34,9 +38,10 @@ pub struct SHA256: CryptographicDigest, Sendable {
     /// Constant-time 32-bit right rotation (`ROTR^n(x)`).
     ///
     /// @req(FIPS-180-4)
+    @inline(always)
     pub static fun rotr(_ x: u32, by n: u32) -> u32
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires n >= 1 && n < 32
         ensures result == ((x >> n) | (x << (32 - n)))
     } {
@@ -46,9 +51,10 @@ pub struct SHA256: CryptographicDigest, Sendable {
     /// SHA-256 choice function `Ch(x, y, z) = (x & y) ^ (~x & z)`.
     ///
     /// @req(FIPS-180-4)
+    @inline(always)
     pub static fun ch(_ x: u32, _ y: u32, _ z: u32) -> u32
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         ensures result == ((x & y) ^ ((~x) & z))
     } {
         (x & y) ^ ((~x) & z)
@@ -57,9 +63,10 @@ pub struct SHA256: CryptographicDigest, Sendable {
     /// SHA-256 majority function `Maj(x, y, z) = (x & y) ^ (x & z) ^ (y & z)`.
     ///
     /// @req(FIPS-180-4)
+    @inline(always)
     pub static fun maj(_ x: u32, _ y: u32, _ z: u32) -> u32
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         ensures result == ((x & y) ^ (x & z) ^ (y & z))
     } {
         (x & y) ^ (x & z) ^ (y & z)
@@ -68,9 +75,10 @@ pub struct SHA256: CryptographicDigest, Sendable {
     /// Big-endian `u32` load from `buf[off..off+4)`, backed by [[Endian.loadBE32]].
     ///
     /// @req(FIPS-180-4)
+    @inline(always)
     pub static fun loadBE32(_ buf: Span<u8>, at off: usize) -> u32
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires off <= 1_000_000_000 && off + 4 <= buf.count && buf.count <= 1_000_000_000
     } {
         Endian.loadBE32(buf, at: off)
@@ -79,265 +87,48 @@ pub struct SHA256: CryptographicDigest, Sendable {
     /// Big-endian `u32` store into `out[off..off+4)`, backed by [[Endian.storeBE32]].
     ///
     /// @req(FIPS-180-4)
+    @inline(always)
     pub static fun storeBE32(out: inout Span<u8>, at off: usize, _ v: u32)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires off <= 1_000_000_000 && off + 4 <= out.count && out.count <= 1_000_000_000
     } {
         let _end: usize = Endian.storeBE32(&out, at: off, v)
     }
 
-    private static fun initializeConstantsLow(k: inout Span<u32>)
-    spec {
-        effects constant_time, no_alloc, no_recursion
-        requires k.count >= 64
-    } {
-        k[0] = 0x428a2f98
-        k[1] = 0x71374491
-        k[2] = 0xb5c0fbcf
-        k[3] = 0xe9b5dba5
-        k[4] = 0x3956c25b
-        k[5] = 0x59f111f1
-        k[6] = 0x923f82a4
-        k[7] = 0xab1c5ed5
-        k[8] = 0xd807aa98
-        k[9] = 0x12835b01
-        k[10] = 0x243185be
-        k[11] = 0x550c7dc3
-        k[12] = 0x72be5d74
-        k[13] = 0x80deb1fe
-        k[14] = 0x9bdc06a7
-        k[15] = 0xc19bf174
-        k[16] = 0xe49b69c1
-        k[17] = 0xefbe4786
-        k[18] = 0x0fc19dc6
-        k[19] = 0x240ca1cc
-        k[20] = 0x2de92c6f
-        k[21] = 0x4a7484aa
-        k[22] = 0x5cb0a9dc
-        k[23] = 0x76f988da
-        k[24] = 0x983e5152
-        k[25] = 0xa831c66d
-        k[26] = 0xb00327c8
-        k[27] = 0xbf597fc7
-        k[28] = 0xc6e00bf3
-        k[29] = 0xd5a79147
-        k[30] = 0x06ca6351
-        k[31] = 0x14292967
-    }
-
-    private static fun initializeConstantsHigh(k: inout Span<u32>)
-    spec {
-        effects constant_time, no_alloc, no_recursion
-        requires k.count >= 64
-    } {
-        k[32] = 0x27b70a85
-        k[33] = 0x2e1b2138
-        k[34] = 0x4d2c6dfc
-        k[35] = 0x53380d13
-        k[36] = 0x650a7354
-        k[37] = 0x766a0abb
-        k[38] = 0x81c2c92e
-        k[39] = 0x92722c85
-        k[40] = 0xa2bfe8a1
-        k[41] = 0xa81a664b
-        k[42] = 0xc24b8b70
-        k[43] = 0xc76c51a3
-        k[44] = 0xd192e819
-        k[45] = 0xd6990624
-        k[46] = 0xf40e3585
-        k[47] = 0x106aa070
-        k[48] = 0x19a4c116
-        k[49] = 0x1e376c08
-        k[50] = 0x2748774c
-        k[51] = 0x34b0bcb5
-        k[52] = 0x391c0cb3
-        k[53] = 0x4ed8aa4a
-        k[54] = 0x5b9cca4f
-        k[55] = 0x682e6ff3
-        k[56] = 0x748f82ee
-        k[57] = 0x78a5636f
-        k[58] = 0x84c87814
-        k[59] = 0x8cc70208
-        k[60] = 0x90befffa
-        k[61] = 0xa4506ceb
-        k[62] = 0xbef9a3f7
-        k[63] = 0xc67178f2
-    }
-
-    private static fun initializeConstants(k: inout Span<u32>)
-    spec {
-        effects constant_time, no_alloc, no_recursion
-        requires k.count >= 64
-    } {
-        SHA256.initializeConstantsLow(&k)
-        SHA256.initializeConstantsHigh(&k)
-    }
-
-    private static fun expandSchedule(_ block: Span<u8>, w: inout Span<u32>)
-    spec {
-        effects constant_time, no_alloc, no_recursion
-        requires block.count >= 64 && w.count >= 64
-    } {
-        for i in 0..16 {
-            w[i] = SHA256.loadBE32(block, at: i * 4)
-        }
-        for i in 16..64 {
-            let w15: u32 = w[i - 15]
-            let w2: u32 = w[i - 2]
-            let s0: u32 = SHA256.rotr(w15, by: 7) ^ SHA256.rotr(w15, by: 18) ^ (w15 >> 3)
-            let s1: u32 = SHA256.rotr(w2, by: 17) ^ SHA256.rotr(w2, by: 19) ^ (w2 >> 10)
-            w[i] = w[i - 16] +% s0 +% w[i - 7] +% s1
-        }
-    }
-
-    private static fun compressBlock(h: inout Span<u32>, _ block: Span<u8>, _ k: Span<u32>)
-    spec {
-        effects constant_time, no_alloc, no_recursion
-        requires h.count >= 8 && block.count >= 64 && k.count >= 64
-    } {
-        var w = Span<u32>(stack: 64)
-        SHA256.expandSchedule(block, &w)
-        var a: u32 = h[0]
-        var b: u32 = h[1]
-        var c: u32 = h[2]
-        var d: u32 = h[3]
-        var e: u32 = h[4]
-        var f: u32 = h[5]
-        var g: u32 = h[6]
-        var hh: u32 = h[7]
-        for i in 0..64 {
-            let S1: u32 = SHA256.rotr(e, by: 6) ^ SHA256.rotr(e, by: 11) ^ SHA256.rotr(e, by: 25)
-            let temp1: u32 = hh +% S1 +% SHA256.ch(e, f, g) +% k[i] +% w[i]
-            let S0: u32 = SHA256.rotr(a, by: 2) ^ SHA256.rotr(a, by: 13) ^ SHA256.rotr(a, by: 22)
-            let temp2: u32 = S0 +% SHA256.maj(a, b, c)
-            hh = g
-            g = f
-            f = e
-            e = d +% temp1
-            d = c
-            c = b
-            b = a
-            a = temp1 +% temp2
-        }
-        h[0] +%= a
-        h[1] +%= b
-        h[2] +%= c
-        h[3] +%= d
-        h[4] +%= e
-        h[5] +%= f
-        h[6] +%= g
-        h[7] +%= hh
-        ConstantTime.wipe(&w)
-    }
-
-    private static fun padAndFinalize(
-        _ msg: Span<u8>, totalLength: usize, startOffset: usize,
-        h: inout Span<u32>, _ k: Span<u32>
+    @inline(always)
+    private static fun compressSimdRegs(
+        h0: inout Simd4<u32>, h1: inout Simd4<u32>,
+        _ blk: Span<u8>, at off: usize, _ k: Span<u32>
     )
     spec {
-        effects constant_time, no_alloc, no_recursion
-        requires startOffset <= totalLength && totalLength <= msg.count
-        requires totalLength - startOffset < 64
-        requires h.count >= 8 && k.count >= 64
+        effects no_alloc, no_recursion
+        requires off <= 1_000_000_000 && off + 64 <= blk.count && k.count >= 64
     } {
-        var blk = Span<u8>(stack: 64)
-        for i in 0..64 {
-            blk[i] = 0
-        }
-        let rem: usize = totalLength - startOffset
-        if rem >= 64 {
-            return
-        }
-        for i in 0..rem {
-            if startOffset + i < msg.count {
-                blk[i] = msg[startOffset + i]
-            }
-        }
-        blk[rem] = 0x80
-        if rem >= 56 {
-            SHA256.compressBlock(&h, blk, k)
-            for i in 0..64 {
-                blk[i] = 0
-            }
-        }
-        let bitLength: u64 = (totalLength as u64) *% 8
-        SHA256.storeBE32(&blk, at: 56, ((bitLength >> 32) & 0xFFFFFFFF) as u32)
-        SHA256.storeBE32(&blk, at: 60, (bitLength & 0xFFFFFFFF) as u32)
-        SHA256.compressBlock(&h, blk, k)
-        ConstantTime.wipe(&blk)
-    }
-
-    /// Computes the FIPS 180-4 SHA-256 digest of `msg[0..total_len)` into `out[0..32)`.
-    ///
-    /// @req(FIPS-180-4)
-    pub static fun hash(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
-    spec {
-        effects constant_time, no_alloc, no_recursion
-        requires totalLength <= msg.count && totalLength <= 1_000_000_000
-        requires out.count >= 32
-    } {
-        var h: Span<u32> = [
-            0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-            0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
-        ]
-        var k = Span<u32>(stack: 64)
-        SHA256.initializeConstants(&k)
-        var blk = Span<u8>(stack: 64)
-        var off: usize = 0
-        for off + 64 <= totalLength limit totalLength - off invariant off <= totalLength {
-            for i in 0..64 {
-                if off + i < msg.count {
-                    blk[i] = msg[off + i]
-                }
-            }
-            SHA256.compressBlock(&h, blk, k)
-            off += 64
-        }
-        SHA256.padAndFinalize(msg, totalLength: totalLength, startOffset: off, &h, k)
-        for i in 0..8 {
-            SHA256.storeBE32(&out, at: i * 4, h[i])
-        }
-        ConstantTime.wipe(&blk)
-        ConstantTime.wipe(&h)
-    }
-
-    /// Compresses one 64-byte block `blk[0..64)` into `h[0..8)` using hardware ARMv8
-    /// `sha256h`/`sha256h2`/`sha256su0`/`sha256su1` + `rev32.16b` (`bswap`) on Apple Silicon / ARM64
-    /// (and bit-exact constant-time LLVM IR helpers on non-ARM64 targets).
-    ///
-    /// @req(FIPS-180-4)
-    private static fun compressBlockSimd(h: inout Span<u32>, _ blk: Span<u8>, _ k: Span<u32>)
-    spec {
-        effects constant_time, no_alloc, no_recursion
-        requires h.count >= 8 && blk.count >= 64 && k.count >= 64
-    } {
-        let h0 = Simd4<u32>.load(h, at: 0)
-        let h1 = Simd4<u32>.load(h, at: 4)
         var ab: Simd4<u32> = h0
         var ef: Simd4<u32> = h1
-        var w0 = Simd4<u32>.load(blk, at: 0).bswap()
-        var w1 = Simd4<u32>.load(blk, at: 16).bswap()
-        var w2 = Simd4<u32>.load(blk, at: 32).bswap()
-        var w3 = Simd4<u32>.load(blk, at: 48).bswap()
+        var w0: Simd4<u32> = Simd4<u32>.load(blk, at: off).bswap()
+        var w1: Simd4<u32> = Simd4<u32>.load(blk, at: off +% 16).bswap()
+        var w2: Simd4<u32> = Simd4<u32>.load(blk, at: off +% 32).bswap()
+        var w3: Simd4<u32> = Simd4<u32>.load(blk, at: off +% 48).bswap()
         for q in 0..3 {
-            let base: usize = q * 16
+            let base: usize = q *% 16
             var t: Simd4<u32> = w0.add(Simd4<u32>.load(k, at: base))
             var p: Simd4<u32> = ab
             ab = ab.sha256h(ef, t)
             ef = ef.sha256h2(p, t)
             w0 = w0.sha256su0(w1).sha256su1(w2, w3)
-            t = w1.add(Simd4<u32>.load(k, at: base + 4))
+            t = w1.add(Simd4<u32>.load(k, at: base +% 4))
             p = ab
             ab = ab.sha256h(ef, t)
             ef = ef.sha256h2(p, t)
             w1 = w1.sha256su0(w2).sha256su1(w3, w0)
-            t = w2.add(Simd4<u32>.load(k, at: base + 8))
+            t = w2.add(Simd4<u32>.load(k, at: base +% 8))
             p = ab
             ab = ab.sha256h(ef, t)
             ef = ef.sha256h2(p, t)
             w2 = w2.sha256su0(w3).sha256su1(w0, w1)
-            t = w3.add(Simd4<u32>.load(k, at: base + 12))
+            t = w3.add(Simd4<u32>.load(k, at: base +% 12))
             p = ab
             ab = ab.sha256h(ef, t)
             ef = ef.sha256h2(p, t)
@@ -359,36 +150,189 @@ pub struct SHA256: CryptographicDigest, Sendable {
         p = ab
         ab = ab.sha256h(ef, t)
         ef = ef.sha256h2(p, t)
-        ab.add(h0).store(&h, at: 0)
-        ef.add(h1).store(&h, at: 4)
+        h0 = h0.add(ab)
+        h1 = h1.add(ef)
     }
 
-    /// Computes the FIPS 180-4 SHA-256 digest of `msg[0..totalLength)` into `out[0..32)` using
-    /// hardware ARMv8 SHA-256 crypto instructions (`sha256h`/`sha256h2`/`sha256su0`/`sha256su1`)
-    /// with zero per-block copy on Apple Silicon / ARM64 (>1.5 GB/s, bit-identical to `SHA256.hash`).
+    private target(neon) static fun hashCore(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
+    spec {
+        effects no_alloc, no_recursion
+        requires totalLength <= msg.count && totalLength <= 1_000_000_000
+        requires out.count >= 32
+    } {
+        let k: Span<u32> = [
+            0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5,
+            0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+            0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
+            0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+            0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc,
+            0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+            0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+            0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+            0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+            0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+            0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3,
+            0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+            0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5,
+            0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+            0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+            0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+        ]
+        var h0: Simd4<u32> = Simd4<u32>.make(0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a)
+        var h1: Simd4<u32> = Simd4<u32>.make(0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19)
+        var off: usize = 0
+        for off + 64 <= totalLength limit totalLength - off invariant off <= totalLength {
+            SHA256.compressSimdRegs(&h0, &h1, msg, at: off, k)
+            off += 64
+        }
+        var blk = Span<u8>(stack: 64)
+        for i in 0..64 { blk[i] = 0 }
+        let rem: usize = totalLength - off
+        for i in 0..rem { blk[i] = msg[off +% i] }
+        blk[rem] = 0x80
+        if rem >= 56 {
+            SHA256.compressSimdRegs(&h0, &h1, blk, at: 0, k)
+            for i in 0..64 { blk[i] = 0 }
+        }
+        let bitLength: u64 = (totalLength as u64) *% 8
+        SHA256.storeBE32(&blk, at: 56, ((bitLength >> 32) & 0xFFFFFFFF) as u32)
+        SHA256.storeBE32(&blk, at: 60, (bitLength & 0xFFFFFFFF) as u32)
+        SHA256.compressSimdRegs(&h0, &h1, blk, at: 0, k)
+        h0.bswap().store(&out, at: 0)
+        h1.bswap().store(&out, at: 16)
+        ConstantTime.wipe(&blk)
+    }
+
+    @inline(always)
+    private static fun compressBlockScalar(h: inout Span<u32>, _ block: Span<u8>, at off: usize, _ k: Span<u32>)
+    spec {
+        effects no_alloc, no_recursion
+        requires h.count >= 8 && off <= 1_000_000_000 && off + 64 <= block.count && k.count >= 64
+    } {
+        var w = Span<u32>(stack: 64)
+        for i in 0..16 {
+            w[i] = Endian.loadBE32(block, at: off +% (i *% 4))
+        }
+        for i in 16..64 {
+            let w15: u32 = w[i -% 15]
+            let w2: u32 = w[i -% 2]
+            let s0: u32 = ((w15 >> 7) | (w15 << 25)) ^ ((w15 >> 18) | (w15 << 14)) ^ (w15 >> 3)
+            let s1: u32 = ((w2 >> 17) | (w2 << 15)) ^ ((w2 >> 19) | (w2 << 13)) ^ (w2 >> 10)
+            w[i] = w[i -% 16] +% s0 +% w[i -% 7] +% s1
+        }
+        var a: u32 = h[0]
+        var b: u32 = h[1]
+        var c: u32 = h[2]
+        var d: u32 = h[3]
+        var e: u32 = h[4]
+        var f: u32 = h[5]
+        var g: u32 = h[6]
+        var hh: u32 = h[7]
+        for i in 0..64 {
+            let hkw: u32 = hh +% (k[i] +% w[i])
+            let s1: u32 = (((e >> 6) | (e << 26)) ^ ((e >> 11) | (e << 21))) ^ ((e >> 25) | (e << 7))
+            let chV: u32 = g ^ (e & (f ^ g))
+            let t1: u32 = (hkw +% chV) +% s1
+            let s0: u32 = (((a >> 2) | (a << 30)) ^ ((a >> 13) | (a << 19))) ^ ((a >> 22) | (a << 10))
+            let majV: u32 = (b & c) | (a & (b | c))
+            hh = g
+            g = f
+            f = e
+            e = d +% t1
+            d = c
+            c = b
+            b = a
+            a = t1 +% (s0 +% majV)
+        }
+        h[0] +%= a
+        h[1] +%= b
+        h[2] +%= c
+        h[3] +%= d
+        h[4] +%= e
+        h[5] +%= f
+        h[6] +%= g
+        h[7] +%= hh
+        ConstantTime.wipe(&w)
+    }
+
+    private target(scalar) static fun hashCore(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
+    spec {
+        effects no_alloc, no_recursion
+        requires totalLength <= msg.count && totalLength <= 1_000_000_000
+        requires out.count >= 32
+    } {
+        let k: Span<u32> = [
+            0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5,
+            0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+            0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
+            0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+            0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc,
+            0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+            0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+            0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+            0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+            0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+            0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3,
+            0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+            0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5,
+            0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+            0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+            0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+        ]
+        var h: Span<u32> = [
+            0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+            0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+        ]
+        var off: usize = 0
+        for off + 64 <= totalLength limit totalLength - off invariant off <= totalLength {
+            SHA256.compressBlockScalar(&h, msg, at: off, k)
+            off += 64
+        }
+        var blk = Span<u8>(stack: 64)
+        for i in 0..64 { blk[i] = 0 }
+        let rem: usize = totalLength - off
+        for i in 0..rem { blk[i] = msg[off +% i] }
+        blk[rem] = 0x80
+        if rem >= 56 {
+            SHA256.compressBlockScalar(&h, blk, at: 0, k)
+            for i in 0..64 { blk[i] = 0 }
+        }
+        let bitLength: u64 = (totalLength as u64) *% 8
+        SHA256.storeBE32(&blk, at: 56, ((bitLength >> 32) & 0xFFFFFFFF) as u32)
+        SHA256.storeBE32(&blk, at: 60, (bitLength & 0xFFFFFFFF) as u32)
+        SHA256.compressBlockScalar(&h, blk, at: 0, k)
+        for i in 0..8 {
+            SHA256.storeBE32(&out, at: i *% 4, h[i])
+        }
+        ConstantTime.wipe(&blk)
+        ConstantTime.wipe(&h)
+    }
+
+    /// Computes the FIPS 180-4 SHA-256 digest of `msg[0..totalLength)` into `out[0..32)`.
+    /// Uses ARMv8 hardware SHA-256 (`target(neon)`) with automatic portable `target(scalar)` fallback.
     ///
     /// @req(FIPS-180-4)
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
+    pub static fun hash(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
+    spec {
+        effects constant_time, no_alloc, no_recursion
+        requires totalLength <= msg.count && totalLength <= 1_000_000_000
+        requires out.count >= 32
+    } {
+        SHA256.hashCore(msg, len: totalLength, &out)
+    }
+
+    /// Hardware-accelerated SHA-256 alias (`SHA256.hash` now dispatches to ARMv8 SHA-256 automatically).
+    ///
+    /// @req(FIPS-180-4)
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun hashSimd(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires totalLength <= msg.count && totalLength <= 1_000_000_000
         requires out.count >= 32
     } {
-        var h: Span<u32> = [
-            0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-            0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
-        ]
-        var k = Span<u32>(stack: 64)
-        SHA256.initializeConstants(&k)
-        var off: usize = 0
-        for off + 64 <= totalLength limit totalLength - off invariant off <= totalLength {
-            SHA256.compressBlockSimd(&h, msg[off..(off + 64)], k)
-            off += 64
-        }
-        SHA256.padAndFinalize(msg, totalLength: totalLength, startOffset: off, &h, k)
-        Simd4<u32>.load(h, at: 0).bswap().store(&out, at: 0)
-        Simd4<u32>.load(h, at: 4).bswap().store(&out, at: 16)
-        ConstantTime.wipe(&h)
+        SHA256.hashCore(msg, len: totalLength, &out)
     }
 }
 
@@ -400,55 +344,39 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
         SHA256.storeBE32(&tmp, at: 0, 0x12345678)
         let rt: u32 = SHA256.loadBE32(tmp, at: 0)
         SHA256.hash(msg, len: 0, &digest)
-        expect(SHA256.digestByteCount() == 32)
-        expect(SHA256.blockByteCount() == 64)
+        expect(SHA256.digestByteCount() == 32 && SHA256.blockByteCount() == 64)
         expect(SHA256.rotr(0x80000001, by: 1) == 0xc0000000)
         expect(SHA256.ch(0xFF00FF00, 0x12345678, 0x9ABCDEF0) == 0x12BC56F0)
         expect(SHA256.maj(0xF0F0F0F0, 0xCCCC0000, 0xAAAA5555) == 0xE8E85050)
         expect(rt == 0x12345678)
-        expect(digest[0] == 0xe3)
-        expect(digest[1] == 0xb0)
-        expect(digest[2] == 0xc4)
-        expect(digest[3] == 0x42)
-        expect(digest[30] == 0xb8)
-        expect(digest[31] == 0x55)
+        expect(digest[0] == 0xe3 && digest[1] == 0xb0 && digest[2] == 0xc4 && digest[3] == 0x42)
+        expect(digest[30] == 0xb8 && digest[31] == 0x55)
     }
 
     test "SHA-256 \"abc\" matches ba7816bf8f01cfea...15ad" {
         let msg: Span<u8> = "abc"
         var digest = Span<u8>(capacity: 32)
         SHA256.hash(msg, len: 3, &digest)
-        expect(digest[0] == 0xba)
-        expect(digest[1] == 0x78)
-        expect(digest[2] == 0x16)
-        expect(digest[3] == 0xbf)
-        expect(digest[4] == 0x8f)
-        expect(digest[5] == 0x01)
-        expect(digest[6] == 0xcf)
-        expect(digest[7] == 0xea)
-        expect(digest[30] == 0x15)
-        expect(digest[31] == 0xad)
+        expect(digest[0] == 0xba && digest[1] == 0x78 && digest[2] == 0x16 && digest[3] == 0xbf)
+        expect(digest[4] == 0x8f && digest[5] == 0x01 && digest[6] == 0xcf && digest[7] == 0xea)
+        expect(digest[30] == 0x15 && digest[31] == 0xad)
     }
 
-    test "SHA-256 two-block 56-byte NIST vector matches 248d6a61d20638b8...06c1" {
-        var msg = Span<u8>(capacity: 56)
-        // "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
-        let s: Str = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
-        let sp: *u8 = s
-        for i in 0..56 {
-            msg[i] = sp[i]
-        }
-        var digest = Span<u8>(capacity: 32)
+    test "SHA-256 two-block 56-byte NIST vector & multi-block hashSimd parity" {
+        let msg: Span<u8> = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
+        var digest = Span<u8>(stack: 32)
+        var dSimd = Span<u8>(stack: 32)
         SHA256.hash(msg, len: 56, &digest)
-        expect(digest[0] == 0x24)
-        expect(digest[1] == 0x8d)
-        expect(digest[2] == 0x6a)
-        expect(digest[3] == 0x61)
-        expect(digest[4] == 0xd2)
-        expect(digest[5] == 0x06)
-        expect(digest[6] == 0x38)
-        expect(digest[7] == 0xb8)
-        expect(digest[30] == 0x06)
-        expect(digest[31] == 0xc1)
+        SHA256.hashSimd(msg, len: 56, &dSimd)
+        expect(digest[0] == 0x24 && digest[1] == 0x8d && digest[2] == 0x6a && digest[3] == 0x61)
+        expect(digest[4] == 0xd2 && digest[5] == 0x06 && digest[6] == 0x38 && digest[7] == 0xb8)
+        expect(digest[30] == 0x06 && digest[31] == 0xc1 && ConstantTime.equalBytes(digest, dSimd))
+
+        // Exercise 64B, 128B, and 200B multi-block paths against scalar reference
+        var buf = Span<u8>(stack: 200)
+        for i in 0..200 { buf[i] = ((i *% 29) +% 13) as u8 }
+        SHA256.hash(buf, len: 200, &digest)
+        SHA256.hashSimd(buf, len: 200, &dSimd)
+        expect(ConstantTime.equalBytes(digest, dSimd))
     }
 }

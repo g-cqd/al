@@ -9,6 +9,7 @@ use al.std.compiler.algebra_opt
 use al.std.compiler.bounds_opt
 use al.std.compiler.combinatorics_opt
 use al.std.compiler.egraph
+use al.std.compiler.egraph_explain
 use al.std.compiler.metal_emit
 use al.std.compiler.opt_pipeline
 use al.std.compiler.pco_lower

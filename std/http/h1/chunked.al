@@ -79,7 +79,8 @@ pub struct ChunkedCodec: Sendable {
         ChunkedCodec.isFieldTextByte(b) && b != '"' && b != '\\'
     }
 
-    /// Index after the closing DQUOTE of the quoted-string opening at `start`, or `limit +% 1` if malformed/unterminated.
+    /// Index after the closing DQUOTE of the quoted-string opening at `start`, `limit` if truncated,
+    /// or `limit +% 1` if malformed (control octet or invalid escape).
     private static fun skipQuotedString(_ source: Span<u8>, from start: usize, limit: usize) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -93,7 +94,10 @@ pub struct ChunkedCodec: Sendable {
                 return p +% 1
             }
             if c == '\\' {
-                if p +% 1 >= limit || !ChunkedCodec.isFieldTextByte(source[p +% 1]) {
+                if p +% 1 >= limit {
+                    return limit
+                }
+                if !ChunkedCodec.isFieldTextByte(source[p +% 1]) {
                     return limit +% 1
                 }
                 p +%= 2
@@ -103,19 +107,20 @@ pub struct ChunkedCodec: Sendable {
                 return limit +% 1
             }
         }
-        limit +% 1
+        limit
     }
 
-    /// Parses an optional `= (token / quoted-string)` chunk-extension value starting at `afterBWS`.
+    /// Parses an optional `= (token / quoted-string)` chunk-extension value starting at `afterBWS` (`source[afterBWS] == '='`).
+    /// Returns the end offset, `limit` when truncated inside a valid prefix, or `limit +% 1` when malformed.
     private static fun skipExtensionValue(_ source: Span<u8>, from afterBWS: usize, limit: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires afterBWS <= limit && limit <= source.count && limit <= 1_000_000
+        requires afterBWS < limit && limit <= source.count && limit <= 1_000_000
         ensures result >= afterBWS && result <= limit +% 1
     } {
         let position: usize = ChunkedCodec.skipBWS(source, from: afterBWS +% 1, limit: limit)
         if position >= limit {
-            return limit +% 1
+            return limit
         }
         if source[position] == '"' {
             return ChunkedCodec.skipQuotedString(source, from: position, limit: limit)
@@ -125,8 +130,8 @@ pub struct ChunkedCodec: Sendable {
     }
 
     /// Validates the RFC 9112 §7.1.1 `chunk-ext` that starts at `start` and ends at the line's CR (`limit` bounds the buffer);
-    /// returns the index of that CR, or `limit +% 1` when the extension is malformed (control octet, empty name, bad quoting,
-    /// dangling whitespace, bare LF) — the request-smuggling guard.
+    /// returns the index of that CR, `limit` when truncated mid-extension (valid prefix -> `HTTPError.incomplete`),
+    /// or `limit +% 1` when malformed (control octet, empty name, bad quoting, dangling whitespace, bare LF).
     private static fun skipToCarriageReturn(_ source: Span<u8>, from start: usize, limit: usize) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -139,20 +144,29 @@ pub struct ChunkedCodec: Sendable {
                 return position
             }
             position = ChunkedCodec.skipBWS(source, from: position, limit: limit)
-            if position >= limit || source[position] != ';' {
+            if position >= limit {
+                return limit
+            }
+            if source[position] != ';' {
                 return limit +% 1
             }
             position = ChunkedCodec.skipBWS(source, from: position +% 1, limit: limit)
+            if position >= limit {
+                return limit
+            }
             let nameEnd: usize = ChunkedCodec.skipToken(source, from: position, limit: limit)
             if nameEnd == position {
                 return limit +% 1
             }
             position = nameEnd
             let afterBWS: usize = ChunkedCodec.skipBWS(source, from: position, limit: limit)
-            if afterBWS < limit && source[afterBWS] == '=' {
+            if afterBWS >= limit {
+                return limit
+            }
+            if source[afterBWS] == '=' {
                 position = ChunkedCodec.skipExtensionValue(source, from: afterBWS, limit: limit)
-                if position > limit {
-                    return limit +% 1
+                if position >= limit {
+                    return position
                 }
             }
         }
@@ -460,4 +474,15 @@ test "regression: chunk-ext & trailer smuggling guards reject empty names, bad q
     expect(ChunkedCodec.decode(foldedTrailer, length: foldedTrailer.count, &dst, maximumBody: 1000).status == HTTPError.invalidChunk)
     expect(ChunkedCodec.decode(bareLFTrailer, length: bareLFTrailer.count, &dst, maximumBody: 1000).status == HTTPError.invalidChunk)
     expect(ChunkedCodec.decode(incompleteTrailer, length: incompleteTrailer.count, &dst, maximumBody: 1000).status == HTTPError.incomplete)
+}
+
+test "regression: prefix-monotonicity holds for all truncated chunk-ext prefixes" {
+    var dst = Span<u8>(stack: 64)
+    let full: Span<u8> = "1 ; a = \"hi\\\"x\"; b=2\r\nx\r\n0\r\nX-T: 1\r\n\r\n"
+    for prefixLen in 0..full.count {
+        let r: ChunkDecodeResult = ChunkedCodec.decode(full, length: prefixLen, &dst, maximumBody: 1000)
+        expect(r.status == HTTPError.incomplete)
+    }
+    let done: ChunkDecodeResult = ChunkedCodec.decode(full, length: full.count, &dst, maximumBody: 1000)
+    expect(done.status == HTTPError.ok && done.written == 1 && dst[0] == 'x')
 }

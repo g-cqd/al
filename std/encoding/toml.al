@@ -1,5 +1,6 @@
 /// TOML v1.0 line/entry scanner & emitter (port of `AemiSerialization` TOML support).
-/// Proven, zero-heap scanner for `[section]`, `[[array]]`, `key = value`, comments (`#`), and quoted/bare keys.
+/// Proven, zero-heap scanner accelerated with `Simd16<u8>` newline, comment, quote, and nibble-LUT delimiter scanning
+/// for `[section]`, `[[array]]`, `key = value`, comments (`#`), and quoted/bare keys.
 ///
 /// ```al
 /// let doc: Span<u8> = "[pkg]\nname = \"al\"\n"
@@ -42,76 +43,68 @@ pub struct TOMLEntry: Sendable {
     pub let nextOffset: usize
 }
 
-/// TOML v1.0 streaming line parser and writer (`proven`, zero heap).
+/// Register-resident 16-byte SIMD delimiter window for `parseKeyValueLine`.
+private struct TOMLSimdWindow: Sendable {
+    var base: usize
+    var end: usize
+    var mask: u32
+}
+
+/// TOML v1.0 streaming line parser and writer (`proven`, zero heap, `Simd16<u8>`-accelerated).
 pub struct TOML: Sendable {
-    private static fun emptyEntry(_ kind: u32, next: usize) -> TOMLEntry
-    spec { effects no_alloc, no_recursion } {
+    private static fun emptyEntry(_ kind: u32, next: usize) -> TOMLEntry spec { effects no_alloc, no_recursion } {
         TOMLEntry(kind: kind, keyStart: 0, keyEnd: 0, valueStart: 0, valueEnd: 0, nextOffset: next)
     }
 
+    @inline(always)
     private static fun skipWS(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
-        ensures result >= start && result <= limit
-    } {
+    spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= limit } {
         var p: usize = start
-        for p < limit && (buf[p] == ' ' || buf[p] == '\t') invariant p >= start && p <= limit limit limit - p + 1 {
-            p += 1
-        }
+        for p < limit && (buf[p] == ' ' || buf[p] == '\t') invariant p >= start && p <= limit limit limit - p + 1 { p += 1 }
         p
     }
 
+    @inline(always)
     private static fun trimRightWS(_ buf: Span<u8>, start: usize, end limit: usize) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
-        ensures result >= start && result <= limit
-    } {
+    spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= limit } {
         var e: usize = limit
-        for e > start && (buf[e - 1] == ' ' || buf[e - 1] == '\t' || buf[e - 1] == '\r') invariant e >= start && e <= limit limit e - start + 1 {
-            e -= 1
-        }
+        for e > start && (buf[e - 1] == ' ' || buf[e - 1] == '\t' || buf[e - 1] == '\r') invariant e >= start && e <= limit limit e - start + 1 { e -= 1 }
         e
     }
 
+    /// SIMD 16-byte scan for `\n` (fast comment & end-of-line skipping).
+    @inline(always)
     private static fun lineEnd(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
-        ensures result >= start && result <= limit
-    } {
+    spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= limit } {
         var p: usize = start
-        for p < limit && buf[p] != '\n' invariant p >= start && p <= limit limit limit - p + 1 {
-            p += 1
+        let vLf = Simd16<u8>.splat('\n')
+        for p + 16 <= limit invariant p >= start && p <= limit limit limit - p + 1 {
+            let chunk = Simd16<u8>.load(buf, at: p)
+            let mask: u32 = chunk.eq_mask(vLf).movemask()
+            if mask != 0 {
+                let target: usize = p + (Bits.trailingZeros32(mask) as usize)
+                return target <= limit ? target : limit
+            }
+            p += 16
         }
+        for p < limit && buf[p] != '\n' invariant p >= start && p <= limit limit limit - p + 1 { p += 1 }
         p
     }
 
     private static fun stripComment(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
-        ensures result >= start && result <= limit
-    } {
+    spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= limit } {
         var p: usize = start
         var inQuote: u8 = 0
         for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
             let c: u8 = buf[p]
             if inQuote == 0 {
-                if c == '#' {
-                    return TOML.trimRightWS(buf, start: start, end: p)
-                }
-                if c == '"' || c == '\'' {
-                    inQuote = c
-                }
+                if c == '#' { return TOML.trimRightWS(buf, start: start, end: p) }
+                if c == '"' || c == '\'' { inQuote = c }
                 p += 1
             } else if inQuote == '"' && c == '\\' && p + 1 < limit {
                 p += 2
             } else {
-                if c == inQuote {
-                    inQuote = 0
-                }
+                if c == inQuote { inQuote = 0 }
                 p += 1
             }
         }
@@ -119,95 +112,35 @@ pub struct TOML: Sendable {
     }
 
     private static fun parseTableHeader(_ buf: Span<u8>, start: usize, end: usize, nextLine: usize) -> TOMLEntry
-    spec {
-        effects no_alloc, no_recursion
-        requires start < end && end <= buf.count && buf.count <= 1_000_000_000
-    } {
+    spec { effects no_alloc, no_recursion; requires start < end && end <= buf.count && buf.count <= 1_000_000_000 } {
         let isArray: bool = start + 1 < end && buf[start + 1] == '['
         let openLen: usize = isArray ? 2 : 1
-        if end < start + openLen * 2 || buf[end - 1] != ']' {
-            return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine)
-        }
-        if isArray && buf[end - 2] != ']' {
-            return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine)
-        }
+        if end < start + openLen * 2 || buf[end - 1] != ']' { return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine) }
+        if isArray && buf[end - 2] != ']' { return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine) }
         let ks: usize = TOML.skipWS(buf, from: start + openLen, end: end - openLen)
         let ke: usize = TOML.trimRightWS(buf, start: ks, end: end - openLen)
-        if ks >= ke {
-            return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine)
-        }
-        TOMLEntry(
-            kind: isArray ? TOMLLineKind.arrayTable : TOMLLineKind.table,
-            keyStart: ks,
-            keyEnd: ke,
-            valueStart: 0,
-            valueEnd: 0,
-            nextOffset: nextLine
-        )
+        if ks >= ke { return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine) }
+        TOMLEntry(kind: isArray ? TOMLLineKind.arrayTable : TOMLLineKind.table, keyStart: ks, keyEnd: ke, valueStart: 0, valueEnd: 0, nextOffset: nextLine)
     }
 
     @inline(always)
-    private static fun bracketDelta(_ c: u8) -> i32
-    spec { effects no_alloc, no_recursion } {
-        c == '[' ? 1 : (c == ']' ? -1 : 0)
-    }
-
+    private static fun bracketDelta(_ c: u8) -> i32 spec { effects no_alloc, no_recursion } { c == '[' ? 1 : (c == ']' ? -1 : 0) }
     @inline(always)
-    private static fun braceDelta(_ c: u8) -> i32
-    spec { effects no_alloc, no_recursion } {
-        c == '{' ? 1 : (c == '}' ? -1 : 0)
-    }
-
+    private static fun braceDelta(_ c: u8) -> i32 spec { effects no_alloc, no_recursion } { c == '{' ? 1 : (c == '}' ? -1 : 0) }
     @inline(always)
-    private static fun isCtrlByte(_ c: u8) -> bool
-    spec { effects no_alloc, no_recursion } {
-        c < 32 && c != '\t' && c != '\r'
-    }
-
+    private static fun isCtrlByte(_ c: u8) -> bool spec { effects no_alloc, no_recursion } { c < 32 && c != '\t' && c != '\r' }
     @inline(always)
-    private static fun isQuoteByte(_ c: u8) -> bool
-    spec { effects no_alloc, no_recursion } {
-        c == '"' || c == '\''
-    }
-
+    private static fun isQuoteByte(_ c: u8) -> bool spec { effects no_alloc, no_recursion } { c == '"' || c == '\'' }
     @inline(always)
-    private static fun isTopEq(c: u8, eq: usize, limit: usize, arrD: i32, brcD: i32) -> bool
-    spec { effects no_alloc, no_recursion } {
+    private static fun isTopEq(c: u8, eq: usize, limit: usize, arrD: i32, brcD: i32) -> bool spec { effects no_alloc, no_recursion } {
         c == '=' && eq == limit && arrD == 0 && brcD == 0
     }
-
-    @inline(always)
-    private static fun isBalanced(inQ: u8, arrD: i32, brcD: i32) -> bool
-    spec { effects no_alloc, no_recursion } {
-        inQ == 0 && arrD == 0 && brcD == 0
-    }
-
-    @inline(always)
-    private static fun isDquoteEsc(inQ: u8, c: u8) -> bool
-    spec { effects no_alloc, no_recursion } {
-        inQ == '"' && c == '\\'
-    }
-
-    @inline(always)
-    private static fun isLineTerm(_ c: u8) -> bool
-    spec { effects no_alloc, no_recursion } {
-        c == '\n'
-    }
-
     @inline(always)
     private static fun isBadDquoteEsc(_ buf: Span<u8>, p: usize, limit: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires p < limit && limit <= buf.count
-    } {
-        p + 1 >= limit || buf[p + 1] == '\n'
-    }
+    spec { effects no_alloc, no_recursion; requires p < limit && limit <= buf.count } { p + 1 >= limit || buf[p + 1] == '\n' }
 
     private static fun finishKeyValueLine(_ buf: Span<u8>, start: usize, eq: usize, codeEnd: usize, nextP: usize, ok: bool) -> TOMLEntry
-    spec {
-        effects no_alloc, no_recursion
-        requires start <= codeEnd && codeEnd <= buf.count && buf.count <= 1_000_000_000
-    } {
+    spec { effects no_alloc, no_recursion; requires start <= codeEnd && codeEnd <= buf.count && buf.count <= 1_000_000_000 } {
         if !ok { return TOML.emptyEntry(TOMLLineKind.invalid, next: nextP) }
         let endTrim: usize = TOML.trimRightWS(buf, start: start, end: codeEnd)
         if eq >= endTrim { return TOML.emptyEntry(TOMLLineKind.invalid, next: nextP) }
@@ -217,17 +150,38 @@ pub struct TOML: Sendable {
         TOMLEntry(kind: TOMLLineKind.keyValue, keyStart: start, keyEnd: ke, valueStart: vs, valueEnd: endTrim, nextOffset: nextP)
     }
 
+    /// SIMD 16-byte scan inside a quoted TOML string (skips plain bytes until quote, `\`, or `< 0x20`).
+    @inline(always)
+    private static fun skipPlainQuotedSimd(_ buf: Span<u8>, from start: usize, limit: usize, quote: u8) -> usize
+    spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= limit } {
+        var p: usize = start
+        let vQ = Simd16<u8>.splat(quote)
+        let escB: u8 = quote == '"' ? '\\' : quote
+        let vBs = Simd16<u8>.splat(escB)
+        let vCtrl = Simd16<u8>.splat(0xE0)
+        let vZero = Simd16<u8>.zero()
+        for p + 16 <= limit invariant p >= start && p <= limit limit limit - p + 1 {
+            let chunk = Simd16<u8>.load(buf, at: p)
+            let special: Simd16<u8> = chunk.eq_mask(vQ) | chunk.eq_mask(vBs) | (chunk & vCtrl).eq_mask(vZero)
+            let mask: u32 = special.movemask()
+            if mask != 0 {
+                let target: usize = p + (Bits.trailingZeros32(mask) as usize)
+                return target <= limit ? target : limit
+            }
+            p += 16
+        }
+        p
+    }
+
     /// Scans from just after an opening quote (`"` or `'`) until the matching closing quote, returning the index
     /// after the closing quote, or `limit + 1` on unclosed quote / control byte / trailing `\` before `\n`.
     @inline(always)
     private static fun skipQuoted(_ buf: Span<u8>, from start: usize, limit: usize, quote: u8) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
-        ensures result >= start && result <= limit + 1
-    } {
+    spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= limit + 1 } {
         var p: usize = start
         for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
+            if p + 16 <= limit { p = TOML.skipPlainQuotedSimd(buf, from: p, limit: limit, quote: quote) }
+            if p >= limit { return limit + 1 }
             let c: u8 = buf[p]
             if c == '\n' || TOML.isCtrlByte(c) { return limit + 1 }
             if quote == '"' && c == '\\' {
@@ -244,28 +198,80 @@ pub struct TOML: Sendable {
 
     @inline(always)
     private static fun nextLineAfter(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
-        ensures result >= start && result <= limit
-    } {
+    spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= limit } {
         let eol: usize = TOML.lineEnd(buf, from: start, end: limit)
         eol < limit ? (eol + 1) : limit
     }
 
+    /// Advances `p` to the next TOML delimiter (`"`, `#`, `'`, `=`, `[`, `]`, `{`, `}`, `< 0x20`) using a
+    /// cached 16-byte `Simd16<u8>` `vqtbl1q` bitmask window (1 `TZCNT` per delimiter, zero redundant loads).
     @inline(always)
-    private static fun isPlainTomlByte(_ c: u8) -> bool
-    spec { effects no_alloc, no_recursion } {
-        (c -% 97) < 26 || (c -% 45) <= 12 || (c -% 65) < 26 || c == ' ' || c == '_'
+    private static fun nextSpecialPos(
+        _ buf: Span<u8>,
+        from pIn: usize,
+        limit: usize,
+        _ loLut: Simd16<u8>,
+        _ hiLut: Simd16<u8>,
+        win: inout TOMLSimdWindow
+    ) -> usize
+    spec { effects no_alloc, no_recursion; requires pIn <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= pIn && result <= limit } {
+        var p: usize = pIn
+        let loMask = Simd16<u8>.splat(0x0F)
+        let vCtrl = Simd16<u8>.splat(0xE0)
+        let vZero = Simd16<u8>.zero()
+        let vAll = Simd16<u8>.splat(0xFF)
+        for p < limit invariant p >= pIn && p <= limit limit limit - p + 1 {
+            if p < win.end && p >= win.base {
+                let off = (p - win.base) as u32
+                let remM: u32 = off < 16 ? (win.mask & (0xFFFF << off)) : 0
+                if remM != 0 {
+                    let hit: usize = win.base + (Bits.trailingZeros32(remM) as usize)
+                    win.mask = remM & (remM -% 1)
+                    return hit <= limit ? hit : limit
+                }
+                p = win.end
+                win.mask = 0
+                if p >= limit { return limit }
+            }
+            if p + 16 > limit { return p }
+            let v = Simd16<u8>.load(buf, at: p)
+            let cls: Simd16<u8> = loLut.tbl(v & loMask) & hiLut.tbl(v.shr(4))
+            let m: u32 = ((cls.eq_mask(vZero) ^ vAll) | (v & vCtrl).eq_mask(vZero)).movemask()
+            win.base = p
+            win.end = p + 16
+            if m != 0 {
+                win.mask = m & (m -% 1)
+                let hit: usize = p + (Bits.trailingZeros32(m) as usize)
+                return hit <= limit ? hit : limit
+            }
+            win.mask = 0
+            p += 16
+        }
+        limit
     }
 
-    /// Single-pass `key = value` line scanner: reads `buf[start..limit)` once until `\n`, stripping `#` comments,
-    /// validating control bytes, quotes, `[]`/`{}` balance, and locating top-level `=`.
+    @inline(always)
+    private static fun isBadStructState(c: u8, arrD: i32, brcD: i32) -> bool spec { effects no_alloc, no_recursion } {
+        TOML.isCtrlByte(c) || (arrD | brcD) < 0
+    }
+
+    @inline(always)
+    private static fun isLineOrComment(_ c: u8) -> bool spec { effects no_alloc, no_recursion } { c == '\n' || c == '#' }
+
+    @inline(always)
+    private static fun isValidKvFinal(bad: bool, arrD: i32, brcD: i32) -> bool spec { effects no_alloc, no_recursion } {
+        !bad && arrD == 0 && brcD == 0
+    }
+
+    /// Single-pass `key = value` line scanner: uses cached 16-byte `Simd16<u8>` `vqtbl1q` delimiter bitmasks
+    /// to jump directly between TOML tokens (`=`, `"`, `'`, `#`, `[`, `]`, `{`, `}`, `\n`, ctrl).
     private static fun parseKeyValueLine(_ buf: Span<u8>, start: usize, limit: usize) -> TOMLEntry
-    spec {
-        effects no_alloc, no_recursion
-        requires start < limit && limit <= buf.count && buf.count <= 1_000_000_000
-    } {
+    spec { effects no_alloc, no_recursion; requires start < limit && limit <= buf.count && buf.count <= 1_000_000_000 } {
+        let loBytes: Span<u8> = [0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 12, 0, 14, 0, 0]
+        let hiBytes: Span<u8> = [0, 0, 1, 2, 0, 4, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0]
+        let loLut = Simd16<u8>.load(loBytes, at: 0)
+        let hiLut = Simd16<u8>.load(hiBytes, at: 0)
+        var win = TOMLSimdWindow(base: 0, end: 0, mask: 0)
         var p: usize = start
         var eq: usize = limit
         var codeEnd: usize = limit
@@ -273,19 +279,12 @@ pub struct TOML: Sendable {
         var brcD: i32 = 0
         var bad = false
         for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
+            p = TOML.nextSpecialPos(buf, from: p, limit: limit, loLut, hiLut, &win)
+            if p >= limit { break }
             let c: u8 = buf[p]
-            if TOML.isPlainTomlByte(c) {
-                p += 1
-                continue
-            }
-            if c == '\n' {
+            if TOML.isLineOrComment(c) {
                 codeEnd = p
-                p += 1
-                break
-            }
-            if c == '#' {
-                codeEnd = p
-                p = TOML.nextLineAfter(buf, from: p + 1, end: limit)
+                p = c == '\n' ? (p + 1) : TOML.nextLineAfter(buf, from: p + 1, end: limit)
                 break
             }
             if TOML.isQuoteByte(c) {
@@ -296,21 +295,18 @@ pub struct TOML: Sendable {
                 p = qp
                 continue
             }
-            if TOML.isTopEq(c: c, eq: eq, limit: limit, arrD: arrD, brcD: brcD) { eq = p }
+            eq = TOML.isTopEq(c: c, eq: eq, limit: limit, arrD: arrD, brcD: brcD) ? p : eq
             arrD +%= TOML.bracketDelta(c)
             brcD +%= TOML.braceDelta(c)
-            bad = bad || TOML.isCtrlByte(c) || (arrD | brcD) < 0
+            bad = bad || TOML.isBadStructState(c: c, arrD: arrD, brcD: brcD)
             p += 1
         }
-        TOML.finishKeyValueLine(buf, start: start, eq: eq, codeEnd: codeEnd, nextP: p, ok: !bad && TOML.isBalanced(inQ: 0, arrD: arrD, brcD: brcD))
+        TOML.finishKeyValueLine(buf, start: start, eq: eq, codeEnd: codeEnd, nextP: p, ok: TOML.isValidKvFinal(bad: bad, arrD: arrD, brcD: brcD))
     }
 
     /// Scans the next TOML table header or `key = value` entry from `buf[from..end)`, skipping blank and `#` comment lines.
     pub static fun nextEntry(_ buf: Span<u8>, from start: usize, end limit: usize) -> TOMLEntry
-    spec {
-        effects no_alloc, no_recursion
-        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
-    } {
+    spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000 } {
         var p: usize = start
         for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
             let c: u8 = buf[p]
@@ -334,8 +330,7 @@ pub struct TOML: Sendable {
         TOML.emptyEntry(TOMLLineKind.eof, next: limit)
     }
 
-    private static fun isSafeBareKey(_ key: Span<u8>) -> bool
-    spec { effects no_alloc, no_recursion } {
+    private static fun isSafeBareKey(_ key: Span<u8>) -> bool spec { effects no_alloc, no_recursion } {
         if key.count == 0 { return false }
         for i in 0..key.count {
             let c: u8 = key[i]
@@ -353,9 +348,7 @@ pub struct TOML: Sendable {
         requires cursor <= out.count + 1 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        if !TOML.isSafeBareKey(key) {
-            return out.count + 1
-        }
+        if !TOML.isSafeBareKey(key) { return out.count + 1 }
         var o: usize = JSONBuilder.raw(&out, at: cursor, key)
         o = JSONBuilder.raw(&out, at: o, " = ")
         o = JSONBuilder.string(&out, at: o, value, length: n)
@@ -365,8 +358,9 @@ pub struct TOML: Sendable {
 
 test "TOML scans table headers, array-of-tables, key=value with inline comments and emits entries" {
     let doc: Span<u8> = """
-        # config
+        # config comment exceeding sixteen bytes for SIMD path
         [server]
+        host = "api-gateway-internal-01.prod.example.com#literal" # trailing
         port = 8080 # http
         [[workers]]
         name = "w1"
@@ -375,36 +369,23 @@ test "TOML scans table headers, array-of-tables, key=value with inline comments 
     let e2: TOMLEntry = TOML.nextEntry(doc, from: e1.nextOffset, end: doc.count)
     let e3: TOMLEntry = TOML.nextEntry(doc, from: e2.nextOffset, end: doc.count)
     let e4: TOMLEntry = TOML.nextEntry(doc, from: e3.nextOffset, end: doc.count)
+    let e5: TOMLEntry = TOML.nextEntry(doc, from: e4.nextOffset, end: doc.count)
     var out = Span<u8>(stack: 64)
     let val: Span<u8> = "w1"
     let w: usize = TOML.writeStringEntry(&out, at: 0, "name", val, length: 2)
-    expect(e1.kind == TOMLLineKind.table)
-    expect(Bytes.equals(doc, at: e1.keyStart, len: e1.keyEnd - e1.keyStart, "server"))
-    expect(e2.kind == TOMLLineKind.keyValue)
-    expect(Bytes.equals(doc, at: e2.valueStart, len: e2.valueEnd - e2.valueStart, "8080"))
-    expect(e3.kind == TOMLLineKind.arrayTable)
-    expect(Bytes.equals(doc, at: e3.keyStart, len: e3.keyEnd - e3.keyStart, "workers"))
-    expect(e4.kind == TOMLLineKind.keyValue)
-    expect(w == 12)
-    expect(Bytes.equals(out, at: 0, len: w, "name = \"w1\"\n"))
+    expect(e1.kind == TOMLLineKind.table && Bytes.equals(doc, at: e1.keyStart, len: e1.keyEnd - e1.keyStart, "server"))
+    expect(e2.kind == TOMLLineKind.keyValue && Bytes.equals(doc, at: e2.valueStart, len: e2.valueEnd - e2.valueStart, "\"api-gateway-internal-01.prod.example.com#literal\""))
+    expect(e3.kind == TOMLLineKind.keyValue && Bytes.equals(doc, at: e3.valueStart, len: e3.valueEnd - e3.valueStart, "8080"))
+    expect(e4.kind == TOMLLineKind.arrayTable && Bytes.equals(doc, at: e4.keyStart, len: e4.keyEnd - e4.keyStart, "workers"))
+    expect(e5.kind == TOMLLineKind.keyValue && w == 12 && Bytes.equals(out, at: 0, len: w, "name = \"w1\"\n"))
 }
 
 test "TOML reaches EOF cleanly & rejects malformed table headers and missing equals" {
-    let onlyComments: Span<u8> = "# just a comment\n   \n"
-    let eof: TOMLEntry = TOML.nextEntry(onlyComments, from: 0, end: onlyComments.count)
-    expect(eof.kind == TOMLLineKind.eof)
-
-    let badTable: Span<u8> = "[unclosed\n"
-    let eBad1: TOMLEntry = TOML.nextEntry(badTable, from: 0, end: badTable.count)
-    expect(eBad1.kind == TOMLLineKind.invalid)
-
-    let noEq: Span<u8> = "orphan_key_without_value\n"
-    let eBad2: TOMLEntry = TOML.nextEntry(noEq, from: 0, end: noEq.count)
-    expect(eBad2.kind == TOMLLineKind.invalid)
-
-    let badBrace: Span<u8> = "tbl = { a = 1\n"
-    expect(TOML.nextEntry(badBrace, from: 0, end: badBrace.count).kind == TOMLLineKind.invalid)
-
+    let onlyComments: Span<u8> = "# just a long comment spanning more than sixteen bytes\n   \n"
+    expect(TOML.nextEntry(onlyComments, from: 0, end: onlyComments.count).kind == TOMLLineKind.eof)
+    expect(TOML.nextEntry(b"[unclosed\n", from: 0, end: 10).kind == TOMLLineKind.invalid)
+    expect(TOML.nextEntry(b"orphan_key_without_value\n", from: 0, end: 25).kind == TOMLLineKind.invalid)
+    expect(TOML.nextEntry(b"tbl = { a = 1\n", from: 0, end: 14).kind == TOMLLineKind.invalid)
     var out = Span<u8>(stack: 64)
     expect(TOML.writeStringEntry(&out, at: 0, "bad\n[sec]", "v", length: 1) > out.count)
 }

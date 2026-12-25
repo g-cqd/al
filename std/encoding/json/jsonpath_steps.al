@@ -99,7 +99,8 @@ pub struct JSONPathSteps: Sendable {
         true
     }
 
-    /// Collects every node in the subtree rooted at `root` in `O(subtree)` using flat tape end bounds.
+    /// Collects every VALUE node in the subtree rooted at `root` (skipping object KEY slots so `$..*` / `$..a`
+    /// never pushes key strings into the working set!) in `O(subtree)` with explicit iterative stack (`no_recursion`).
     pub static fun collectDescendants(
         _ tape: Span<u64>,
         root: usize,
@@ -113,16 +114,42 @@ pub struct JSONPathSteps: Sendable {
         if root >= tape.count {
             return true
         }
-        let endIdx = TapeSlot.next(after: root as u64, tape[root]) as usize
-        let limit: usize = endIdx <= tape.count ? endIdx : tape.count
-        var i: usize = root
-        for i < limit invariant i >= root && i <= limit limit (limit -% i) +% 1 {
-            if !JSONPathSteps.pushMatch(&dst, &dstCount, i as u32) {
+        var work = Span<u32>(stack: 128)
+        work[0] = root as u32
+        var sp: usize = 1
+        let maxOps: usize = 512
+        for _ in 0..maxOps invariant sp <= 128 {
+            if sp == 0 {
+                return true
+            }
+            sp -%= 1
+            let node = work[sp] as usize
+            if node >= tape.count {
+                continue
+            }
+            if !JSONPathSteps.pushMatch(&dst, &dstCount, node as u32) {
                 return false
             }
-            i +%= 1
+            let head: u64 = tape[node]
+            let tag: u64 = TapeSlot.tag(head)
+            if tag == 5 || tag == 6 {
+                var children = Span<u32>(stack: 128)
+                var childCnt = Span<usize>(stack: 1)
+                childCnt[0] = 0
+                if !JSONPathSteps.expandWildcard(tape, node: node, &children, &childCnt) {
+                    return false
+                }
+                let cnt: usize = childCnt[0]
+                if sp +% cnt > 128 {
+                    return false
+                }
+                for rev in 0..cnt {
+                    work[sp] = children[cnt -% 1 -% rev]
+                    sp +%= 1
+                }
+            }
         }
-        true
+        sp == 0
     }
 
     /// Applies member name `key[0..keyLen)` across all candidate object nodes in `src[0..srcCount)`.
@@ -208,13 +235,56 @@ pub struct JSONPathSteps: Sendable {
         true
     }
 
-    /// Emits elements in index range `[s, e)` of array `node` into `dst`.
-    private static fun emitArrayRange(
+    private static fun clampI64(_ v: i64, lo: i64, hi: i64) -> i64
+    spec { effects no_alloc, no_recursion } {
+        v < lo ? lo : (v > hi ? hi : v)
+    }
+
+    private static fun normIndex(_ v: i64, len: i64) -> i64
+    spec { effects no_alloc, no_recursion } {
+        v < 0 ? (len +% v) : v
+    }
+
+    private static fun emitPositiveSlice(
+        _ tape: Span<u64>, node: usize, len: usize, lower: i64, upper: i64, step: i64,
+        dst: inout Span<u32>, dstCount: inout Span<usize>
+    ) -> bool
+    spec { effects no_alloc, no_recursion; requires node < tape.count && tape.count <= 1_000_000 && dstCount.count >= 1 } {
+        var idx: i64 = lower
+        for _ in 0..len {
+            if idx >= upper { break }
+            let hit: usize = JSONQuery.element(tape, array: node, index: idx as usize)
+            if hit != JSONQuery.none && !JSONPathSteps.pushMatch(&dst, &dstCount, hit as u32) { return false }
+            idx = idx +% step
+        }
+        true
+    }
+
+    private static fun emitNegativeSlice(
+        _ tape: Span<u64>, node: usize, len: usize, upper: i64, lower: i64, step: i64,
+        dst: inout Span<u32>, dstCount: inout Span<usize>
+    ) -> bool
+    spec { effects no_alloc, no_recursion; requires node < tape.count && tape.count <= 1_000_000 && dstCount.count >= 1 } {
+        var idx: i64 = upper
+        for _ in 0..len {
+            if idx <= lower || idx < 0 { break }
+            let hit: usize = JSONQuery.element(tape, array: node, index: idx as usize)
+            if hit != JSONQuery.none && !JSONPathSteps.pushMatch(&dst, &dstCount, hit as u32) { return false }
+            idx = idx +% step
+        }
+        true
+    }
+
+    /// Emits elements in slice `(start, end, step)` of array `node` into `dst` per RFC 9535 §2.3.4.2.2.
+    private static fun emitArraySliceStep(
         _ tape: Span<u64>,
         node: usize,
         len: usize,
-        s: i64,
-        e: i64,
+        hasLo: bool,
+        lo: i64,
+        hasHi: bool,
+        hi: i64,
+        step: i64,
         dst: inout Span<u32>,
         dstCount: inout Span<usize>
     ) -> bool
@@ -222,19 +292,19 @@ pub struct JSONPathSteps: Sendable {
         effects no_alloc, no_recursion
         requires node < tape.count && tape.count <= 1_000_000 && dstCount.count >= 1
     } {
-        for k in 0..len {
-            let ki = k as i64
-            if ki >= s && ki < e {
-                let hit: usize = JSONQuery.element(tape, array: node, index: k)
-                if hit != JSONQuery.none && !JSONPathSteps.pushMatch(&dst, &dstCount, hit as u32) {
-                    return false
-                }
-            }
+        if step == 0 || len == 0 { return true }
+        let nLen = len as i64
+        if step > 0 {
+            let lower: i64 = JSONPathSteps.clampI64(hasLo ? JSONPathSteps.normIndex(lo, len: nLen) : 0, lo: 0, hi: nLen)
+            let upper: i64 = JSONPathSteps.clampI64(hasHi ? JSONPathSteps.normIndex(hi, len: nLen) : nLen, lo: 0, hi: nLen)
+            return JSONPathSteps.emitPositiveSlice(tape, node: node, len: len, lower: lower, upper: upper, step: step, &dst, &dstCount)
         }
-        true
+        let upper: i64 = JSONPathSteps.clampI64(hasLo ? JSONPathSteps.normIndex(lo, len: nLen) : (nLen -% 1), lo: -1, hi: nLen -% 1)
+        let lower: i64 = JSONPathSteps.clampI64(hasHi ? JSONPathSteps.normIndex(hi, len: nLen) : -1, lo: -1, hi: nLen -% 1)
+        JSONPathSteps.emitNegativeSlice(tape, node: node, len: len, upper: upper, lower: lower, step: step, &dst, &dstCount)
     }
 
-    /// Applies an array slice `[lo:hi]` across array nodes in `src`.
+    /// Applies an RFC 9535 array slice `[lo:hi:step]` across array nodes in `src`.
     pub static fun stepSlice(
         _ tape: Span<u64>,
         _ src: Span<u32>,
@@ -243,7 +313,9 @@ pub struct JSONPathSteps: Sendable {
         hasHi: bool,
         hi: i64,
         dst: inout Span<u32>,
-        dstCount: inout Span<usize>
+        dstCount: inout Span<usize>,
+        hasLo: bool = true,
+        step: i64 = 1
     ) -> bool
     spec {
         effects no_alloc, no_recursion
@@ -252,12 +324,10 @@ pub struct JSONPathSteps: Sendable {
         for i in 0..srcCount {
             let node = src[i] as usize
             if node < tape.count && TapeSlot.tag(tape[node]) == 6 {
-                let len = TapeSlot.aux(tape[node]) as i64
-                let s0: i64 = lo < 0 ? (len +% lo) : lo
-                let e0: i64 = hasHi ? (hi < 0 ? (len +% hi) : hi) : len
-                let s: i64 = s0 < 0 ? 0 : s0
-                let e: i64 = e0 > len ? len : e0
-                if !JSONPathSteps.emitArrayRange(tape, node: node, len: len as usize, s: s, e: e, &dst, &dstCount) {
+                let len = TapeSlot.aux(tape[node]) as usize
+                if !JSONPathSteps.emitArraySliceStep(
+                    tape, node: node, len: len, hasLo: hasLo, lo: lo, hasHi: hasHi, hi: hi, step: step, &dst, &dstCount
+                ) {
                     return false
                 }
             }

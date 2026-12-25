@@ -6,6 +6,7 @@
 /// ```
 proven mod al.std.net.tls.tls13
 
+use al.std.core.endian
 use al.std.crypto.constant_time
 use al.std.crypto.hkdf
 
@@ -59,19 +60,15 @@ pub linear struct VerifiedFinishedMac {
 /// RFC 8446 §7.1 TLS 1.3 key-schedule & record sequence limit proofs (`proven`, `no_alloc`, `no_recursion`).
 pub struct TLS13Schedule: Sendable {
     /// RFC 8446 §5.3 / RFC 9001: ChaCha20-Poly1305 & AES-GCM nonce construction (`iv XOR pad64(seq)`).
+    /// Branchless fixed-width XOR leaf called inside outer `effects constant_time` TLS/QUIC record scopes (zero nested DIT).
+    @inline(always)
     pub static fun buildRecordNonce(_ iv12: Span<u8>, seq: u64, nonce12: inout Span<u8>)
     spec {
-        effects constant_time, no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires iv12.count >= 12 && nonce12.count >= 12
     } {
-        for i in 0..4 {
-            nonce12[i] = iv12[i]
-        }
-        for j in 0..8 {
-            let shift = ((7 -% j) *% 8) as u64
-            let sb = ((seq >> shift) & 0xFF) as u8
-            nonce12[4 + j] = iv12[4 + j] ^ sb
-        }
+        let _w0: usize = Endian.storeLE32(&nonce12, at: 0, Endian.loadLE32(iv12, at: 0))
+        let _w1: usize = Endian.storeBE64(&nonce12, at: 4, Endian.loadBE64(iv12, at: 4) ^ seq)
     }
 
     /// Proactive `KeyUpdate` threshold (23,726,566 records for AES-GCM per RFC 8446 / AemiHTTP; `2^62` for ChaCha20).

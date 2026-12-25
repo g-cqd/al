@@ -87,16 +87,21 @@ pub struct MLDSA: Sendable {
         ConstantTime.wipe(&t0Poly)
     }
 
+    /// Non-destructive low-stack rejection-sampling signing attempt:
+    /// keeps time-domain `y` intact, streams `yHatPoly` 1 poly at a time (`1 KiB`), and recomputes `lowBits(w)` on the fly
+    /// (eliminates both `7 KiB` `yHat` and `8 KiB` `w0Vec` from the stack with zero extra Keccak/NTT on ML-DSA-44!).
+    @inline(never)
     private static fun trySignAttempt(
         _ p: Span<usize>,
-        _ matA: Span<i32>, _ rhoPP: Span<u8>, _ mu: Span<u8>,
+        useCachedA: bool, _ matA: Span<i32>, _ rho: Span<u8>, _ rhoPP: Span<u8>, _ mu: Span<u8>,
         _ s1Hat: Span<i32>, _ s2Hat: Span<i32>, _ t0Hat: Span<i32>,
         _ zetas: Span<i32>, kappa: u16, sig: inout Span<u8>
     ) -> bool
     spec {
         effects no_alloc, no_recursion
         requires p.count >= 8 && p[0] <= 8 && p[1] <= 7 && (p[5] == 17 || p[5] == 19) && p[6] <= 80 && p[7] <= 64
-        requires matA.count >= p[0] * p[1] * 256 && rhoPP.count >= 64 && mu.count >= 64
+        requires rho.count >= 32 && rhoPP.count >= 64 && mu.count >= 64
+        requires !useCachedA || matA.count >= p[0] * p[1] * 256
         requires s1Hat.count >= 1792 && s2Hat.count >= 2048 && t0Hat.count >= 2048 && zetas.count >= 256 && sig.count >= 2420
     } {
         let k: usize = p[0]
@@ -106,7 +111,6 @@ pub struct MLDSA: Sendable {
         let w1PolyBytes: usize = g2Is95 ? 192 : 128
 
         var y = Span<i32>(stack: 1792)
-        var yHat = Span<i32>(stack: 1792)
         var jMask: usize = 0
         for jMask + 2 <= l limit 4 invariant jMask <= l {
             MLDSASample.expandMaskPoly2x(
@@ -120,16 +124,10 @@ pub struct MLDSA: Sendable {
         if jMask < l {
             MLDSASample.expandMaskPoly(rhoPP, nonce: kappa +% (jMask as u16), gamma1Bits: g1Bits, &y, at: jMask * 256)
         }
-        for j in 0..l {
-            let off: usize = j * 256
-            for n in 0..256 { yHat[off + n] = y[off + n] }
-            MLDSARing.ntt(&yHat, at: off, zetas)
-        }
         var wVec = Span<i32>(stack: 2048)
-        MLDSACore.matVecMulCached(matA, yHat, k: k, l: l, zetas, &wVec)
+        MLDSACore.matVecMulStreamY(useCachedA: useCachedA, matA, rho, y, k: k, l: l, zetas, &wVec)
 
         var w1Poly = Span<i32>(stack: 256)
-        var w0Vec = Span<i32>(stack: 2048)
         var w1Packed = Span<u8>(stack: 1024)
         for i in 0..k {
             let rowOff: usize = i * 256
@@ -140,21 +138,64 @@ pub struct MLDSA: Sendable {
                 var r0: i32 = 0
                 MLDSARing.decompose(v, gamma2Is95232: g2Is95, &r1, &r0)
                 w1Poly[n] = r1
-                w0Vec[rowOff + n] = r0
             }
             MLDSAPoly.packW1(w1Poly, aOff: 0, gamma2Is95232: g2Is95, &w1Packed, outOff: i * w1PolyBytes)
         }
         var cTilde = Span<u8>(stack: 64)
         MLDSACore.hashChallenge(mu, w1Packed, w1Len: k * w1PolyBytes, cLen: p[7], &cTilde)
-        let ok: bool = MLDSACore.checkResponseAndHints(p, cTilde, y, wVec, w0Vec, s1Hat, s2Hat, t0Hat, zetas, &sig)
+        let ok: bool = MLDSACore.checkResponseAndHints(p, cTilde, y, wVec, s1Hat, s2Hat, t0Hat, zetas, &sig)
         ConstantTime.wipe(&y)
-        ConstantTime.wipe(&yHat)
         ConstantTime.wipe(&wVec)
-        ConstantTime.wipe(&w0Vec)
         ok
     }
 
+    @inline(never)
+    private static fun signLoopCached44(
+        _ p: Span<usize>, _ rho: Span<u8>, _ rhoPP: Span<u8>, _ mu: Span<u8>,
+        _ s1Hat: Span<i32>, _ s2Hat: Span<i32>, _ t0Hat: Span<i32>, _ zetas: Span<i32>, sig: inout Span<u8>
+    ) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires p.count >= 8 && p[0] == 4 && p[1] == 4 && (p[5] == 17 || p[5] == 19) && p[6] <= 80 && p[7] <= 64
+        requires rho.count >= 32 && rhoPP.count >= 64 && mu.count >= 64
+        requires s1Hat.count >= 1792 && s2Hat.count >= 2048 && t0Hat.count >= 2048 && zetas.count >= 256 && sig.count >= 2420
+    } {
+        // ML-DSA-44 only needs 4*4*256 = 4096 i32s (16 KiB) vs 57 KiB for level 87!
+        var matA44 = Span<i32>(stack: 4096)
+        MLDSACore.expandMatrixA(rho, k: 4, l: 4, &matA44)
+        for attempt in 0..256 {
+            let kappa = ((attempt * 4) & 0xFFFF) as u16
+            if MLDSA.trySignAttempt(p, useCachedA: true, matA44, rho, rhoPP, mu, s1Hat, s2Hat, t0Hat, zetas, kappa: kappa, &sig) {
+                return true
+            }
+        }
+        false
+    }
+
+    @inline(never)
+    private static fun signLoopStreaming(
+        _ p: Span<usize>, _ rho: Span<u8>, _ rhoPP: Span<u8>, _ mu: Span<u8>,
+        _ s1Hat: Span<i32>, _ s2Hat: Span<i32>, _ t0Hat: Span<i32>, _ zetas: Span<i32>, sig: inout Span<u8>
+    ) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires p.count >= 8 && p[0] <= 8 && p[1] <= 7 && (p[5] == 17 || p[5] == 19) && p[6] <= 80 && p[7] <= 64
+        requires rho.count >= 32 && rhoPP.count >= 64 && mu.count >= 64
+        requires s1Hat.count >= 1792 && s2Hat.count >= 2048 && t0Hat.count >= 2048 && zetas.count >= 256 && sig.count >= 2420
+    } {
+        var dummyA = Span<i32>(stack: 1)
+        let l: usize = p[1]
+        for attempt in 0..256 {
+            let kappa = ((attempt * l) & 0xFFFF) as u16
+            if MLDSA.trySignAttempt(p, useCachedA: false, dummyA, rho, rhoPP, mu, s1Hat, s2Hat, t0Hat, zetas, kappa: kappa, &sig) {
+                return true
+            }
+        }
+        false
+    }
+
     /// FIPS 204 Algorithm 2/7 `ML-DSA.Sign` (pure FIPS 204 when `pure == true`).
+    /// Low-stack non-destructive implementation (`<= 48 KiB` frame across all levels 44/65/87).
     ///
     /// @req(FIPS-204)
     @budget(maxTraps: 0, maxHeapAllocs: 0)
@@ -202,16 +243,9 @@ pub struct MLDSA: Sendable {
             MLDSAPoly.unpackT0(sk, at: 128 + (l + k) * etaBytes + i * 416, &t0Hat, off: i * 256)
             MLDSARing.ntt(&t0Hat, at: i * 256, zetas)
         }
-        var matA = Span<i32>(stack: 14336)
-        MLDSACore.expandMatrixA(sk[0..32], k: k, l: l, &matA)
-        var ok: bool = false
-        for attempt in 0..256 {
-            let kappa = ((attempt * l) & 0xFFFF) as u16
-            if MLDSA.trySignAttempt(p, matA, rhoPP, mu, s1Hat, s2Hat, t0Hat, zetas, kappa: kappa, &sig) {
-                ok = true
-                break
-            }
-        }
+        let ok: bool = level == 44
+            ? MLDSA.signLoopCached44(p, sk[0..32], rhoPP, mu, s1Hat, s2Hat, t0Hat, zetas, &sig)
+            : MLDSA.signLoopStreaming(p, sk[0..32], rhoPP, mu, s1Hat, s2Hat, t0Hat, zetas, &sig)
         ConstantTime.wipe(&rhoPPIn)
         ConstantTime.wipe(&rhoPP)
         ConstantTime.wipe(&s1Hat)

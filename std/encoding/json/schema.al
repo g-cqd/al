@@ -265,3 +265,15 @@ test "JSONSchema rejects out-of-range numbers, string lengths, container bounds 
     expect(!JSONSchema.checkStringLength(doc, tape, index: nameNode, minLen: 3, maxLen: 10, &scratch))
     expect(!JSONSchema.checkContainerBounds(tape, index: tagsNode, expectedTag: 6, minCount: 1, maxCount: 2))
 }
+
+test "JSONSchema blocks >18-digit and huge-exponent range bypasses (1.0000000000000000001 > 1)" {
+    var tape = Span<u64>(stack: 16)
+    var stack = Span<u32>(stack: 8)
+    let eps: Span<u8> = "1.0000000000000000001"
+    let _r1: u64 = JSONTape.parse(eps, length: eps.count, &tape, &stack, maxDepth: 4)
+    expect(!JSONSchema.checkNumberRange(eps, tape, index: 0, b"", hasMin: false, exclusiveMin: false, b"1", hasMax: true, exclusiveMax: false))
+    expect(JSONSchema.checkNumberRange(eps, tape, index: 0, b"1", hasMin: true, exclusiveMin: true, b"", hasMax: false, exclusiveMax: false))
+    let big: Span<u8> = "1e2000000"
+    let _r2: u64 = JSONTape.parse(big, length: big.count, &tape, &stack, maxDepth: 4)
+    expect(!JSONSchema.checkNumberRange(big, tape, index: 0, b"", hasMin: false, exclusiveMin: false, b"1e1000000", hasMax: true, exclusiveMax: false))
+}

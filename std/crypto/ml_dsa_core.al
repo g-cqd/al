@@ -181,20 +181,65 @@ pub struct MLDSACore: Sendable {
         true
     }
 
-    pub static fun checkLowBitsNorm(
-        k: usize, bound: i32, _ cHat: Span<i32>, _ s2Hat: Span<i32>, _ w0Vec: Span<i32>,
+    /// Streams `yHatPoly` 1 polynomial at a time (`1 KiB` scratch instead of `7 KiB` `yHat` vector!),
+    /// keeping time-domain `y` intact for FIPS 204 Alg 7 Step 21 (`z = y + INTT(cHat·s1Hat)`).
+    /// When `useCachedA == true`, multiplies against pre-expanded `matA`; otherwise streams `A` row-by-row from `rho` (`2 KiB`!).
+    pub static fun matVecMulStreamY(
+        useCachedA: bool, _ matA: Span<i32>, _ rho: Span<u8>, _ y: Span<i32>,
+        k: usize, l: usize, _ zetas: Span<i32>, outVec: inout Span<i32>
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires k >= 1 && k <= 8 && l >= 1 && l <= 7 && zetas.count >= 256
+        requires rho.count >= 32 && y.count >= l * 256 && outVec.count >= k * 256
+        requires !useCachedA || matA.count >= k * l * 256
+    } {
+        for i in 0..(k * 256) { outVec[i] = 0 }
+        var yHatPoly = Span<i32>(stack: 256)
+        var aPoly = Span<i32>(stack: 256)
+        for j in 0..l {
+            let yOff: usize = j * 256
+            for n in 0..256 { yHatPoly[n] = y[yOff + n] }
+            MLDSARing.ntt(&yHatPoly, at: 0, zetas)
+            for i in 0..k {
+                let rowOff: usize = i * 256
+                if useCachedA {
+                    MLDSARing.pointwiseMac(&outVec, cOff: rowOff, matA, aOff: (i * l + j) * 256, yHatPoly, bOff: 0)
+                } else {
+                    MLDSASample.rejNTTPoly(rho, colJ: j as u8, rowI: i as u8, &aPoly, at: 0)
+                    MLDSARing.pointwiseMac(&outVec, cOff: rowOff, aPoly, aOff: 0, yHatPoly, bOff: 0)
+                }
+            }
+        }
+        for i in 0..k {
+            let rowOff: usize = i * 256
+            MLDSARing.polyReduce(&outVec, at: rowOff)
+            MLDSARing.invNttToMont(&outVec, at: rowOff, zetas)
+        }
+        ConstantTime.wipe(&yHatPoly)
+    }
+
+    /// Recomputes `lowBits(w)` on the fly from `wVec` instead of storing an `8 KiB` `w0Vec` on the stack!
+    pub static fun checkLowBitsNormOnTheFly(
+        k: usize, bound: i32, g2Is95: bool, _ cHat: Span<i32>, _ s2Hat: Span<i32>, _ wVec: Span<i32>,
         _ zetas: Span<i32>, cs2: inout Span<i32>
     ) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires k <= 8 && cHat.count >= 256 && s2Hat.count >= 2048 && w0Vec.count >= 2048
+        requires k <= 8 && cHat.count >= 256 && s2Hat.count >= 2048 && wVec.count >= 2048
         requires zetas.count >= 256 && cs2.count >= 2048
     } {
         var tmp = Span<i32>(stack: 256)
         for i in 0..k {
-            MLDSARing.pointwiseMul(&cs2, cOff: i * 256, cHat, aOff: 0, s2Hat, bOff: i * 256)
-            MLDSARing.invNttToMont(&cs2, at: i * 256, zetas)
-            for n in 0..256 { tmp[n] = MLDSARing.reduce32(w0Vec[i * 256 + n] -% cs2[i * 256 + n]) }
+            let rowOff: usize = i * 256
+            MLDSARing.pointwiseMul(&cs2, cOff: rowOff, cHat, aOff: 0, s2Hat, bOff: rowOff)
+            MLDSARing.invNttToMont(&cs2, at: rowOff, zetas)
+            for n in 0..256 {
+                var r1: i32 = 0
+                var r0: i32 = 0
+                MLDSARing.decompose(wVec[rowOff + n], gamma2Is95232: g2Is95, &r1, &r0)
+                tmp[n] = MLDSARing.reduce32(r0 -% cs2[rowOff + n])
+            }
             if !MLDSARing.checkNorm(tmp, at: 0, bound: bound) {
                 ConstantTime.wipe(&tmp)
                 return false
@@ -205,14 +250,14 @@ pub struct MLDSACore: Sendable {
     }
 
     pub static fun checkResponseAndHints(
-        _ p: Span<usize>, _ cTilde: Span<u8>, _ y: Span<i32>, _ wVec: Span<i32>, _ w0Vec: Span<i32>,
+        _ p: Span<usize>, _ cTilde: Span<u8>, _ y: Span<i32>, _ wVec: Span<i32>,
         _ s1Hat: Span<i32>, _ s2Hat: Span<i32>, _ t0Hat: Span<i32>, _ zetas: Span<i32>,
         sig: inout Span<u8>
     ) -> bool
     spec {
         effects no_alloc, no_recursion
         requires p.count >= 8 && p[0] <= 8 && p[1] <= 7 && (p[5] == 17 || p[5] == 19) && p[6] <= 80 && p[7] <= 64
-        requires cTilde.count >= 64 && y.count >= 1792 && wVec.count >= 2048 && w0Vec.count >= 2048
+        requires cTilde.count >= 64 && y.count >= 1792 && wVec.count >= 2048
         requires s1Hat.count >= 1792 && s2Hat.count >= 2048 && t0Hat.count >= 2048 && zetas.count >= 256
         requires sig.count >= 2420
     } {
@@ -244,7 +289,7 @@ pub struct MLDSACore: Sendable {
             }
         }
         var cs2 = Span<i32>(stack: 2048)
-        if !MLDSACore.checkLowBitsNorm(k: k, bound: gamma2 -% beta, cHat, s2Hat, w0Vec, zetas, &cs2) {
+        if !MLDSACore.checkLowBitsNormOnTheFly(k: k, bound: gamma2 -% beta, g2Is95: g2Is95, cHat, s2Hat, wVec, zetas, &cs2) {
             ConstantTime.wipe(&tmp)
             ConstantTime.wipe(&zVec)
             ConstantTime.wipe(&cs2)

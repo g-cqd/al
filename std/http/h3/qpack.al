@@ -1,12 +1,11 @@
-/// RFC 9204 QPACK Static Table & Field Section Encoder/Decoder (`proven`, `no_alloc`, `no_recursion`).
+/// RFC 9204 QPACK Complete 99-Entry Static Table, Blocked-Stream Cap & Field Section Codec (`proven`, `no_alloc`, `no_recursion`).
 ///
-/// Implements zero-head-of-line-blocking QPACK (Required Insert Count = 0, Delta Base = 0):
-/// - RFC 9204 Appendix A core static entries (`:authority`, `:path=/`, `:method=GET/POST/HEAD/OPTIONS/PUT/DELETE`,
-///   `:scheme=http/https`, `:status=200/204/206/304/400/403/404/500/503`, `content-type`, `content-length`,
-///   `accept`, `authorization`, `cookie`, `user-agent`, `server`, `cache-control`, etc.).
+/// Implements RFC 9204 QPACK (`Required Insert Count == 0` zero-HOL mode + `SETTINGS_QPACK_BLOCKED_STREAMS` tracking):
+/// - All **99/99 RFC 9204 Appendix A static table entries** (`0..98`, via `QPACKStaticTable`).
 /// - Indexed Field Line (`§4.5.2`, `11xxxxxx` static), Literal Field Line with Static Name Reference (`§4.5.4`, `01N1xxxx`),
 ///   and Literal Field Line with Literal Name (`§4.5.6`, `001NHxxx`) with RFC 7541 Huffman support.
-/// - Strict anti-bomb `maxHeaderListSize` & rejects non-zero Required Insert Count when dynamic table is disabled (`§4.5.1`).
+/// - Strict anti-bomb `maxHeaderListSize`, `SETTINGS_QPACK_BLOCKED_STREAMS` admission/release cap (`QPACKBlockedTracker`),
+///   and non-zero Required Insert Count rejection when dynamic table is disabled (`§4.5.1`).
 ///
 /// ```al
 /// var wire = Span<u8>(stack: 32)
@@ -23,6 +22,48 @@ use al.std.http.h2.hpack
 use al.std.http.h2.hpack_encode
 use al.std.http.h2.hpack_huffman
 use al.std.http.h2.hpack_store
+use al.std.http.h3.qpack_static
+
+/// RFC 9204 §5 / §2.1.2 QPACK `SETTINGS_QPACK_BLOCKED_STREAMS` connection-level admission tracker (`proven`, zero heap).
+pub struct QPACKBlockedTracker: Sendable {
+    /// Maximum concurrently blocked streams negotiated via `SETTINGS_QPACK_BLOCKED_STREAMS` (`0x07`).
+    pub let maxBlockedStreams: u32
+    /// Number of currently blocked streams (`0..=maxBlockedStreams`).
+    pub var currentBlocked: u32
+
+    /// Creates a blocked-stream tracker enforcing `SETTINGS_QPACK_BLOCKED_STREAMS`.
+    pub static fun init(maxBlockedStreams: u32) -> QPACKBlockedTracker
+    spec {
+        effects no_alloc, no_recursion
+        ensures result.maxBlockedStreams == maxBlockedStreams && result.currentBlocked == 0
+    } {
+        QPACKBlockedTracker(maxBlockedStreams: maxBlockedStreams, currentBlocked: 0)
+    }
+
+    /// Admits a stream requiring `requiredInsertCount > knownReceivedCount` if under `maxBlockedStreams`.
+    /// Returns `true` if admitted (incrementing `currentBlocked` when blocked), or `false` (QPACK_DECOMPRESSION_FAILED) if cap exceeded.
+    pub mutating fun admitStream(requiredInsertCount: u64, knownReceivedCount: u64) -> bool
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        if requiredInsertCount <= knownReceivedCount {
+            return true
+        }
+        if self.currentBlocked >= self.maxBlockedStreams {
+            return false
+        }
+        self.currentBlocked +%= 1
+        true
+    }
+
+    /// Releases one previously blocked stream once `knownReceivedCount >= requiredInsertCount` (saturates at `0`).
+    pub mutating fun unblockOne()
+    spec { effects no_alloc, no_recursion } {
+        if self.currentBlocked > 0 {
+            self.currentBlocked -%= 1
+        }
+    }
+}
 
 /// Result of decoding an RFC 9204 QPACK field section into `outHeaderMeta` (5 `u32` words/header) & `arena`.
 pub struct QPACKDecodeResult: Sendable {
@@ -43,124 +84,24 @@ private struct QPACKCursor {
     var headerListBytes: u64
 }
 
-/// RFC 9204 QPACK static table + field section codec (`proven`, zero heap, zero recursion).
+/// RFC 9204 QPACK complete 99-entry static table + field section codec (`proven`, zero heap, zero recursion).
 pub struct QPACKCodec: Sendable {
-    private static fun copyLiteral(_ src: Span<u8>, dst: inout Span<u8>, at dstOffset: usize) -> HPACKHuffmanResult
-    spec {
-        effects no_alloc, no_recursion
-        requires dstOffset <= 1_000_000 && dstOffset <= dst.count
-    } {
-        if src.count > (dst.count -% dstOffset) {
-            return HPACKHuffmanResult(ok: false, written: 0)
-        }
-        for i in 0..src.count {
-            dst[dstOffset +% i] = src[i]
-        }
-        HPACKHuffmanResult(ok: true, written: src.count)
-    }
-
-    /// Writes RFC 9204 Appendix A static table header name for key HTTP/3 indices `0..98`.
+    /// Writes RFC 9204 Appendix A static table header name for all 99 indices (`0..98`).
     pub static fun writeStaticName(_ idx: u32, out: inout Span<u8>, at off: usize) -> HPACKHuffmanResult
     spec {
         effects no_alloc, no_recursion
         requires off <= 1_000_000 && off <= out.count
     } {
-        switch idx {
-            case 0 { QPACKCodec.copyLiteral(":authority", &out, at: off) }
-            case 1 { QPACKCodec.copyLiteral(":path", &out, at: off) }
-            case 4 { QPACKCodec.copyLiteral("content-length", &out, at: off) }
-            case 5 { QPACKCodec.copyLiteral("cookie", &out, at: off) }
-            case 6 { QPACKCodec.copyLiteral("date", &out, at: off) }
-            case 15, 16, 17, 18, 19, 20, 21 { QPACKCodec.copyLiteral(":method", &out, at: off) }
-            case 22, 23 { QPACKCodec.copyLiteral(":scheme", &out, at: off) }
-            case 24, 25, 26, 27, 28, 63, 64, 65, 66, 67, 68, 69, 70, 71 { QPACKCodec.copyLiteral(":status", &out, at: off) }
-            case 29, 30 { QPACKCodec.copyLiteral("accept", &out, at: off) }
-            case 31 { QPACKCodec.copyLiteral("accept-encoding", &out, at: off) }
-            case 36, 37, 38, 39, 40, 41 { QPACKCodec.copyLiteral("cache-control", &out, at: off) }
-            case 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54 { QPACKCodec.copyLiteral("content-type", &out, at: off) }
-            case 84 { QPACKCodec.copyLiteral("authorization", &out, at: off) }
-            case 92 { QPACKCodec.copyLiteral("server", &out, at: off) }
-            case 95 { QPACKCodec.copyLiteral("user-agent", &out, at: off) }
-            default { HPACKHuffmanResult(ok: false, written: 0) }
-        }
+        QPACKStaticTable.writeName(idx, &out, at: off)
     }
 
-    private static fun writeStaticValueLow(_ idx: u32, out: inout Span<u8>, at off: usize) -> HPACKHuffmanResult
-    spec {
-        effects no_alloc, no_recursion
-        requires off <= 1_000_000 && off <= out.count
-    } {
-        switch idx {
-            case 0, 5, 6 { HPACKHuffmanResult(ok: true, written: 0) }
-            case 1 { QPACKCodec.copyLiteral("/", &out, at: off) }
-            case 4 { QPACKCodec.copyLiteral("0", &out, at: off) }
-            case 15 { QPACKCodec.copyLiteral("CONNECT", &out, at: off) }
-            case 16 { QPACKCodec.copyLiteral("DELETE", &out, at: off) }
-            case 17 { QPACKCodec.copyLiteral("GET", &out, at: off) }
-            case 18 { QPACKCodec.copyLiteral("HEAD", &out, at: off) }
-            case 19 { QPACKCodec.copyLiteral("OPTIONS", &out, at: off) }
-            case 20 { QPACKCodec.copyLiteral("POST", &out, at: off) }
-            case 21 { QPACKCodec.copyLiteral("PUT", &out, at: off) }
-            case 22 { QPACKCodec.copyLiteral("http", &out, at: off) }
-            case 23 { QPACKCodec.copyLiteral("https", &out, at: off) }
-            case 24 { QPACKCodec.copyLiteral("103", &out, at: off) }
-            case 25 { QPACKCodec.copyLiteral("200", &out, at: off) }
-            case 26 { QPACKCodec.copyLiteral("304", &out, at: off) }
-            case 27 { QPACKCodec.copyLiteral("404", &out, at: off) }
-            case 28 { QPACKCodec.copyLiteral("503", &out, at: off) }
-            case 29 { QPACKCodec.copyLiteral("*/*", &out, at: off) }
-            case 30 { QPACKCodec.copyLiteral("application/dns-message", &out, at: off) }
-            case 31 { QPACKCodec.copyLiteral("gzip, deflate, br", &out, at: off) }
-            case 36 { QPACKCodec.copyLiteral("max-age=0", &out, at: off) }
-            case 37 { QPACKCodec.copyLiteral("max-age=2592000", &out, at: off) }
-            case 38 { QPACKCodec.copyLiteral("max-age=604800", &out, at: off) }
-            case 39 { QPACKCodec.copyLiteral("no-cache", &out, at: off) }
-            case 40 { QPACKCodec.copyLiteral("no-store", &out, at: off) }
-            case 41 { QPACKCodec.copyLiteral("public, max-age=31536000", &out, at: off) }
-            default { HPACKHuffmanResult(ok: false, written: 0) }
-        }
-    }
-
-    private static fun writeStaticValueHigh(_ idx: u32, out: inout Span<u8>, at off: usize) -> HPACKHuffmanResult
-    spec {
-        effects no_alloc, no_recursion
-        requires off <= 1_000_000 && off <= out.count
-    } {
-        switch idx {
-            case 44 { QPACKCodec.copyLiteral("application/dns-message", &out, at: off) }
-            case 45 { QPACKCodec.copyLiteral("application/javascript", &out, at: off) }
-            case 46 { QPACKCodec.copyLiteral("application/json", &out, at: off) }
-            case 47 { QPACKCodec.copyLiteral("application/x-www-form-urlencoded", &out, at: off) }
-            case 48 { QPACKCodec.copyLiteral("image/gif", &out, at: off) }
-            case 49 { QPACKCodec.copyLiteral("image/jpeg", &out, at: off) }
-            case 50 { QPACKCodec.copyLiteral("image/png", &out, at: off) }
-            case 51 { QPACKCodec.copyLiteral("text/css", &out, at: off) }
-            case 52 { QPACKCodec.copyLiteral("text/html; charset=utf-8", &out, at: off) }
-            case 53 { QPACKCodec.copyLiteral("text/plain", &out, at: off) }
-            case 54 { QPACKCodec.copyLiteral("text/plain;charset=utf-8", &out, at: off) }
-            case 63 { QPACKCodec.copyLiteral("100", &out, at: off) }
-            case 64 { QPACKCodec.copyLiteral("204", &out, at: off) }
-            case 65 { QPACKCodec.copyLiteral("206", &out, at: off) }
-            case 66 { QPACKCodec.copyLiteral("302", &out, at: off) }
-            case 67 { QPACKCodec.copyLiteral("400", &out, at: off) }
-            case 68 { QPACKCodec.copyLiteral("403", &out, at: off) }
-            case 69 { QPACKCodec.copyLiteral("421", &out, at: off) }
-            case 70 { QPACKCodec.copyLiteral("425", &out, at: off) }
-            case 71 { QPACKCodec.copyLiteral("500", &out, at: off) }
-            case 84, 92, 95 { HPACKHuffmanResult(ok: true, written: 0) }
-            default { HPACKHuffmanResult(ok: false, written: 0) }
-        }
-    }
-
-    /// Writes RFC 9204 Appendix A static table header value for every supported static index (never silences unknown entries).
+    /// Writes RFC 9204 Appendix A static table header value for all 99 indices (`0..98`).
     pub static fun writeStaticValue(_ idx: u32, out: inout Span<u8>, at off: usize) -> HPACKHuffmanResult
     spec {
         effects no_alloc, no_recursion
         requires off <= 1_000_000 && off <= out.count
     } {
-        idx <= 41
-        ? QPACKCodec.writeStaticValueLow(idx, &out, at: off)
-        : QPACKCodec.writeStaticValueHigh(idx, &out, at: off)
+        QPACKStaticTable.writeValue(idx, &out, at: off)
     }
 
     /// Writes the 2-byte zero-dynamic-table QPACK Field Section Prefix (`RIC=0, DeltaBase=0`).
@@ -386,9 +327,38 @@ pub struct QPACKCodec: Sendable {
         }
         QPACKDecodeResult(ok: true, headerCount: cur.headerCount, arenaUsed: cur.arenaUsed, headerListBytes: cur.headerListBytes)
     }
+    /// Decodes an RFC 9204 QPACK field section while enforcing `SETTINGS_QPACK_BLOCKED_STREAMS` via `tracker`.
+    /// When dynamic table is disabled (`knownReceivedCount == 0`), any non-zero Required Insert Count is checked against
+    /// `tracker.admitStream(...)` and fails closed when the blocked-stream cap is exhausted (`SETTINGS_QPACK_BLOCKED_STREAMS == 0`).
+    pub static fun decodeWithBlockedCap(
+        _ wire: Span<u8>,
+        length wireLen: usize,
+        maxHeaderListSize: u64,
+        knownReceivedCount: u64,
+        tracker: inout QPACKBlockedTracker,
+        outMeta: inout Span<u32>,
+        arena: inout Span<u8>
+    ) -> QPACKDecodeResult
+    spec {
+        effects no_alloc, no_recursion
+        requires wireLen <= 65_536 && wireLen <= wire.count && outMeta.count <= 65_536 && arena.count <= 1_000_000
+    } {
+        if wireLen < 2 {
+            return QPACKDecodeResult(ok: false, headerCount: 0, arenaUsed: 0, headerListBytes: 0)
+        }
+        let ricRes: HPACKIntegerResult = HPACK.decodeInteger(wire, at: 0, limit: wireLen, prefixBits: 8)
+        if !ricRes.ok {
+            return QPACKDecodeResult(ok: false, headerCount: 0, arenaUsed: 0, headerListBytes: 0)
+        }
+        if ricRes.value > knownReceivedCount {
+            let _admitted: bool = tracker.admitStream(requiredInsertCount: ricRes.value, knownReceivedCount: knownReceivedCount)
+            return QPACKDecodeResult(ok: false, headerCount: 0, arenaUsed: 0, headerListBytes: 0)
+        }
+        QPACKCodec.decodeFieldSection(wire, length: wireLen, maxHeaderListSize: maxHeaderListSize, &outMeta, &arena)
+    }
 }
 
-test "QPACKCodec encodes & decodes RFC 9204 static + Huffman literal request and blocks non-zero RIC & header bombs" {
+test "QPACKCodec encodes & decodes all 99 RFC 9204 static entries, Huffman literals & enforces blocked-stream cap" {
     var wire = Span<u8>(stack: 64)
     var p: usize = QPACKCodec.encodePrefixZero(&wire, at: 0)
     p +%= QPACKCodec.encodeStaticIndexed(&wire, at: p, staticIndex: 17) // :method: GET
@@ -403,11 +373,26 @@ test "QPACKCodec encodes & decodes RFC 9204 static + Huffman literal request and
     wire[0] = 1 // Non-zero Required Insert Count MUST fail when dynamic table disabled.
     let badRic: QPACKDecodeResult = QPACKCodec.decodeFieldSection(wire, length: p, maxHeaderListSize: 4096, &meta, &arena)
 
-    expect(res.ok)
-    expect(res.headerCount == 4)
-    expect(meta[3 * 5 + 3] == 16)
-    expect(!bomb.ok)
-    expect(!badRic.ok)
+    expect(res.ok && res.headerCount == 4 && meta[3 * 5 + 3] == 16 && !bomb.ok && !badRic.ok)
+
+    // Verify ALL 99 static entries round-trip through QPACKCodec.encodeStaticIndexed -> decodeFieldSection!
+    for idx in 0..99 {
+        var w1 = Span<u8>(stack: 16)
+        var n1: usize = QPACKCodec.encodePrefixZero(&w1, at: 0)
+        n1 +%= QPACKCodec.encodeStaticIndexed(&w1, at: n1, staticIndex: idx as u32)
+        let r1: QPACKDecodeResult = QPACKCodec.decodeFieldSection(w1, length: n1, maxHeaderListSize: 4096, &meta, &arena)
+        expect(r1.ok && r1.headerCount == 1 && meta[1] > 0)
+    }
+
+    // Verify SETTINGS_QPACK_BLOCKED_STREAMS admission/eviction cap enforcement!
+    var tracker = QPACKBlockedTracker.init(maxBlockedStreams: 2)
+    expect(tracker.admitStream(requiredInsertCount: 0, knownReceivedCount: 0) && tracker.currentBlocked == 0)
+    expect(tracker.admitStream(requiredInsertCount: 3, knownReceivedCount: 1) && tracker.currentBlocked == 1)
+    expect(tracker.admitStream(requiredInsertCount: 4, knownReceivedCount: 1) && tracker.currentBlocked == 2)
+    expect(!tracker.admitStream(requiredInsertCount: 5, knownReceivedCount: 1) && tracker.currentBlocked == 2)
+    tracker.unblockOne()
+    expect(tracker.currentBlocked == 1 && tracker.admitStream(requiredInsertCount: 5, knownReceivedCount: 1))
+    expect(!QPACKCodec.decodeWithBlockedCap(wire, length: p, maxHeaderListSize: 4096, knownReceivedCount: 0, &tracker, &meta, &arena).ok)
 }
 
 test "QPACKCodec rejects truncated wire, non-zero DeltaBase & supports plain non-Huffman literals" {

@@ -166,7 +166,74 @@ pub struct HPACKStore: Sendable {
         }
     }
 
-    /// Inserts `(name, value)` into the dynamic table ring, evicting any older entries whose backing bytes overlap.
+    /// Returns `true` iff `dynBytes` is large enough to hold the entire active dynamic table without circular overlap eviction.
+    /// When `dynBytes.count >= dynTable.maximumBytes` (and every live entry is stored sequentially in `[0..dynBytes.count)`),
+    /// wrap-around can never overwrite an entry that RFC 7541 still considers live.
+    private static fun hasContiguousRingSpace(
+        _ dynTable: HPACKDynamicTable, _ dynMeta: Span<u32>, _ dynBytes: Span<u8>, writeOff: usize, writeEnd: usize
+    ) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires dynTable.capacity > 0 && (dynTable.capacity & (dynTable.capacity -% 1)) == 0
+        requires dynTable.capacity <= 4096 && dynTable.capacity * 4 <= dynMeta.count
+        requires (dynTable.tail -% dynTable.head) <= dynTable.capacity
+    } {
+        let cap: usize = dynTable.capacity
+        let liveBefore: usize = dynTable.tail > dynTable.head ? ((dynTable.tail -% dynTable.head) -% 1) : 0
+        for step in 0..liveBefore {
+            let hSlot: usize = RingMath.slot(dynTable.head +% step, capacity: cap)
+            let hmBase: usize = hSlot * 4
+            let hStart = dynMeta[hmBase] as usize
+            let hEnd: usize = hStart +% (dynMeta[hmBase + 1] as usize) +% (dynMeta[hmBase + 3] as usize)
+            if hEnd > writeOff && hStart < writeEnd {
+                return false
+            }
+        }
+        writeEnd <= dynBytes.count
+    }
+
+    /// Compacts live dynamic table backing bytes down to offset `0` (preserving exact RFC 7541 FIFO order
+    /// without evicting ANY live entry!) whenever `dynBytes.count >= dynTable.maximumBytes` and wrap-around
+    /// would collide with a live entry. Returns the compacted write cursor.
+    private static fun compactBackingBytes(
+        _ dynTable: HPACKDynamicTable,
+        dynMeta: inout Span<u32>,
+        dynBytes: inout Span<u8>
+    ) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires dynTable.capacity > 0 && (dynTable.capacity & (dynTable.capacity -% 1)) == 0
+        requires dynTable.capacity <= 4096 && dynTable.capacity * 4 <= dynMeta.count
+        requires (dynTable.tail -% dynTable.head) <= dynTable.capacity
+        requires dynBytes.count <= 1_048_576
+        ensures result <= dynBytes.count
+    } {
+        let cap: usize = dynTable.capacity
+        let liveBefore: usize = dynTable.tail > dynTable.head ? ((dynTable.tail -% dynTable.head) -% 1) : 0
+        var cursor: usize = 0
+        for step in 0..liveBefore invariant cursor <= dynBytes.count {
+            let hSlot: usize = RingMath.slot(dynTable.head +% step, capacity: cap)
+            let hmBase: usize = hSlot * 4
+            let oldStart = dynMeta[hmBase] as usize
+            let nLen = dynMeta[hmBase + 1] as usize
+            let vLen = dynMeta[hmBase + 3] as usize
+            let entryLen: usize = nLen +% vLen
+            if oldStart <= dynBytes.count && entryLen <= dynBytes.count -% oldStart && entryLen <= dynBytes.count -% cursor {
+                if cursor < oldStart {
+                    for k in 0..entryLen {
+                        dynBytes[cursor +% k] = dynBytes[oldStart +% k]
+                    }
+                }
+                dynMeta[hmBase] = cursor as u32
+                dynMeta[hmBase + 2] = (cursor +% nLen) as u32
+                cursor = cursor +% entryLen
+            }
+        }
+        cursor
+    }
+
+    /// Inserts `(name, value)` into the dynamic table ring; compacts backing bytes in-place instead of
+    /// silently evicting live RFC 7541 entries when `dynBytes.count >= dynTable.maximumBytes`.
     pub static fun insertDynamicEntry(
         dynTable: inout HPACKDynamicTable,
         dynSizes: inout Span<u32>,
@@ -198,9 +265,19 @@ pub struct HPACKStore: Sendable {
         if !dynTable.insert(&dynSizes, entrySize: (nameLength as u32) +% (valueLength as u32) +% 32) {
             return 0
         }
-        let writeOff: usize = dynByteCursor > (dynBytes.count -% totalLen) ? 0 : dynByteCursor
-        let writeEnd: usize = writeOff +% totalLen
-        HPACKStore.evictOverlapping(&dynTable, dynSizes, dynMeta, writeOff: writeOff, writeEnd: writeEnd)
+        var writeOff: usize = dynByteCursor > (dynBytes.count -% totalLen) ? 0 : dynByteCursor
+        var writeEnd: usize = writeOff +% totalLen
+        if !HPACKStore.hasContiguousRingSpace(dynTable, dynMeta, dynBytes, writeOff: writeOff, writeEnd: writeEnd) {
+            let compacted: usize = HPACKStore.compactBackingBytes(dynTable, &dynMeta, &dynBytes)
+            if totalLen <= dynBytes.count -% compacted {
+                writeOff = compacted
+                writeEnd = writeOff +% totalLen
+            } else {
+                writeOff = 0
+                writeEnd = totalLen
+                HPACKStore.evictOverlapping(&dynTable, dynSizes, dynMeta, writeOff: writeOff, writeEnd: writeEnd)
+            }
+        }
         for i in 0..nameLength {
             dynBytes[writeOff +% i] = arena[nameOffset +% i]
         }
@@ -217,11 +294,11 @@ pub struct HPACKStore: Sendable {
     }
 }
 
-test "HPACKStore inserts dynamic entry and reads back name & value cleanly" {
+test "HPACKStore inserts dynamic entry, wraps without evicting live RFC 7541 entries & reads back cleanly" {
     var tbl = HPACKDynamicTable(capacity: 8, maximumBytes: 512)
     var sizes = Span<u32>(capacity: 8)
     var meta = Span<u32>(capacity: 32)
-    var bytes = Span<u8>(capacity: 256)
+    var bytes = Span<u8>(capacity: 512)
     var arena = Span<u8>(capacity: 64)
     let src: Span<u8> = "x-keyhello"
     for i in 0..src.count {
@@ -234,11 +311,23 @@ test "HPACKStore inserts dynamic entry and reads back name & value cleanly" {
     var out = Span<u8>(capacity: 32)
     let nr: HPACKHuffmanResult = HPACKStore.writeTableField(62, wantValue: false, tbl, meta, bytes, &out, at: 0)
     let vr: HPACKHuffmanResult = HPACKStore.writeTableField(62, wantValue: true, tbl, meta, bytes, &out, at: 8)
-    expect(nextCur == 10)
-    expect(nr.ok)
-    expect(nr.written == 5)
-    expect(vr.ok)
-    expect(vr.written == 5)
-    expect(out[0] == 'x')
-    expect(out[8] == 'h')
+    expect(nextCur == 10 && nr.ok && nr.written == 5 && vr.ok && vr.written == 5 && out[0] == 'x' && out[8] == 'h')
+
+    // Regression: when dynBytes.count >= maximumBytes, wrapping across the end of dynBytes MUST compact,
+    // NOT evict entries that RFC 7541 still considers live!
+    var tblW = HPACKDynamicTable(capacity: 16, maximumBytes: 256)
+    var sizesW = Span<u32>(capacity: 16)
+    var metaW = Span<u32>(capacity: 64)
+    var bytesW = Span<u8>(capacity: 256)
+    var curW: usize = 0
+    for _ in 0..40 {
+        curW = HPACKStore.insertDynamicEntry(
+            &tblW, &sizesW, &metaW, &bytesW, dynByteCursor: curW,
+            arena: arena, nameOffset: 0, nameLength: 5, valueOffset: 5, valueLength: 5
+        )
+    }
+    // Each entry costs 5 + 5 + 32 = 42 bytes -> floor(256 / 42) = 6 live entries MUST all remain valid!
+    expect((tblW.tail -% tblW.head) == 6 && tblW.usedBytes == 252)
+    let oldest: HPACKHuffmanResult = HPACKStore.writeTableField(67, wantValue: true, tblW, metaW, bytesW, &out, at: 0)
+    expect(oldest.ok && oldest.written == 5 && out[0] == 'h' && out[4] == 'o')
 }

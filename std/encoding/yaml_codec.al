@@ -149,11 +149,20 @@ pub struct YAMLEncoder: Sendable {
 pub struct YAMLDecoder: Sendable {
     /// Required indentation column (`0` for root mapping).
     pub let targetIndent: usize
+    /// Optional parent mapping key scoping nested indentation blocks (`Substring.empty` = root).
+    pub let targetSection: Substring
 
     /// Creates a decoder scoped to indentation column `indent` (`0` = root).
     pub static fun root(indent: usize = 0) -> YAMLDecoder
     spec { effects no_alloc, no_recursion } {
-        YAMLDecoder(targetIndent: indent)
+        YAMLDecoder(targetIndent: indent, targetSection: Substring.empty)
+    }
+
+    /// Creates a decoder scoped strictly to entries nested directly under top-level mapping `section:`
+    /// (prevents cross-section leakage between sibling indented blocks like `a:\n  port: 1\nb:\n  port: 2`).
+    pub static fun section(_ name: Span<u8>, indent: usize = 2) -> YAMLDecoder
+    spec { effects no_alloc, no_recursion } {
+        YAMLDecoder(targetIndent: indent, targetSection: Substring.fromSpan(name))
     }
 
     /// Returns `true` iff `e`'s key equals `key` (stripping outer quotes if quoted).
@@ -201,6 +210,25 @@ pub struct YAMLDecoder: Sendable {
         ScalarCodec.parseF64(doc, start: e.valueStart, end: e.valueEnd)
     }
 
+    /// Decodes `e`'s plain or quoted string value into `out` (unescaping `"a\nb"` cleanly);
+    /// returns decoded length or `out.count +% 1` on syntax/capacity error.
+    pub static fun entryUnescapedString(_ doc: Span<u8>, _ e: YAMLEntry, out: inout Span<u8>) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires doc.count <= 1_000_000_000 && e.valueStart <= e.valueEnd && e.valueEnd <= doc.count && out.count <= 1_000_000_000
+        ensures result <= out.count +% 1
+    } {
+        if e.valueStart >= e.valueEnd { return out.count +% 1 }
+        let first: u8 = doc[e.valueStart]
+        if first == '"' || first == '\'' {
+            return ConfigScalarEmit.decodeQuotedString(doc, start: e.valueStart, end: e.valueEnd, &out)
+        }
+        let n: usize = e.valueEnd -% e.valueStart
+        if n > out.count { return out.count +% 1 }
+        for i in 0..n { out[i] = doc[e.valueStart +% i] }
+        n
+    }
+
     /// Decodes `e`'s plain or quoted string value as a zero-copy `CodingSlice`.
     pub static fun entryStringSlice(_ doc: Span<u8>, _ e: YAMLEntry) -> CodingSlice
     spec {
@@ -208,16 +236,44 @@ pub struct YAMLDecoder: Sendable {
         requires doc.count <= 1_000_000_000 && e.valueStart <= e.valueEnd && e.valueEnd <= doc.count
     } {
         if e.valueStart >= e.valueEnd { return CodingSlice.none }
-        ScalarCodec.unquotedSlice(doc, start: e.valueStart, end: e.valueEnd)
+        let first: u8 = doc[e.valueStart]
+        if first == '"' || first == '\'' {
+            if ConfigScalarEmit.validateQuotedString(doc, start: e.valueStart, end: e.valueEnd) == 0 {
+                return CodingSlice.none
+            }
+            return CodingSlice(ok: true, start: e.valueStart +% 1, end: e.valueEnd -% 1)
+        }
+        CodingSlice(ok: true, start: e.valueStart, end: e.valueEnd)
     }
 
-    /// Finds the last mapping entry matching `key` at `self.targetIndent`.
+    private static fun updateSectionScope(
+        _ doc: Span<u8>, _ e: YAMLEntry, targetIndent: usize, targetSection: Substring,
+        inSec: inout Span<u8>, parentIndent: inout Span<usize>
+    )
+    spec { effects no_alloc, no_recursion; requires doc.count <= 1_000_000_000 && inSec.count >= 1 && parentIndent.count >= 1 } {
+        if targetSection.isEmpty { return }
+        if e.kind == YAMLLineKind.mapping && e.indent < targetIndent {
+            let matches: bool = e.valueStart == e.valueEnd
+                && Substring.fromRange(doc, from: e.keyStart, to: e.keyEnd) == targetSection
+            inSec[0] = matches ? 1 : 0
+            parentIndent[0] = e.indent
+        } else if inSec[0] != 0 && e.indent <= parentIndent[0] {
+            inSec[0] = 0
+        }
+    }
+
+    /// Finds the last mapping entry matching `key` within `self.targetSection` (or root at `self.targetIndent`),
+    /// enforcing strict parent-mapping scope isolation when descending into nested blocks.
     pub fun findEntry(_ doc: Span<u8>, _ key: Span<u8>) -> YAMLEntry
     spec {
         effects no_alloc, no_recursion
         requires doc.count <= 1_000_000_000
     } {
         var pos: usize = 0
+        var inSec = Span<u8>(stack: 1)
+        inSec[0] = self.targetSection.isEmpty ? 1 : 0
+        var secParentIndent = Span<usize>(stack: 1)
+        secParentIndent[0] = 0
         var found = YAMLEntry(kind: YAMLLineKind.eof, indent: 0, keyStart: 0, keyEnd: 0, valueStart: 0, valueEnd: 0, nextOffset: 0)
         for pos < doc.count limit 65_536 {
             let e: YAMLEntry = YAML.nextEntry(doc, from: pos, end: doc.count)
@@ -225,7 +281,8 @@ pub struct YAMLDecoder: Sendable {
             if e.kind == YAMLLineKind.invalid {
                 return YAMLEntry(kind: YAMLLineKind.invalid, indent: 0, keyStart: 0, keyEnd: 0, valueStart: 0, valueEnd: 0, nextOffset: e.nextOffset)
             }
-            if e.kind == YAMLLineKind.mapping && e.indent == self.targetIndent && YAMLDecoder.entryKeyEquals(doc, e, key) {
+            YAMLDecoder.updateSectionScope(doc, e, targetIndent: self.targetIndent, targetSection: self.targetSection, &inSec, &secParentIndent)
+            if inSec[0] != 0 && e.kind == YAMLLineKind.mapping && e.indent == self.targetIndent && YAMLDecoder.entryKeyEquals(doc, e, key) {
                 found = e
             }
             pos = e.nextOffset
@@ -273,6 +330,18 @@ pub struct YAMLDecoder: Sendable {
         YAMLDecoder.entryF64(doc, e)
     }
 
+    /// Decodes a string key into `out` (unescaping `"a\nb"` cleanly); returns decoded length or `out.count +% 1`.
+    pub fun decodeString(_ doc: Span<u8>, _ key: Span<u8>, out: inout Span<u8>) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires doc.count <= 1_000_000_000 && out.count <= 1_000_000_000
+        ensures result <= out.count +% 1
+    } {
+        let e: YAMLEntry = self.findEntry(doc, key)
+        guard e.kind == YAMLLineKind.mapping && e.valueStart <= e.valueEnd && e.valueEnd <= doc.count else { return out.count +% 1 }
+        YAMLDecoder.entryUnescapedString(doc, e, &out)
+    }
+
     /// Decodes a string key at `self.targetIndent` as a zero-copy `CodingSlice`.
     pub fun decodeStringSlice(_ doc: Span<u8>, _ key: Span<u8>) -> CodingSlice
     spec {
@@ -285,7 +354,7 @@ pub struct YAMLDecoder: Sendable {
 }
 
 suite "std.encoding.yaml_codec — Zero-alloc YAMLEncoder & YAMLDecoder" {
-    test "round-trips bool, i64, u64, f64 & escaped strings without newline injection" {
+    test "round-trips bool, i64, u64, f64, escaped strings & parent-mapping scope isolation" {
         var out = Span<u8>(stack: 256)
         var enc = YAMLEncoder.begin()
         enc.fieldU64(&out, b"port", 9090)
@@ -293,6 +362,12 @@ suite "std.encoding.yaml_codec — Zero-alloc YAMLEncoder & YAMLDecoder" {
         enc.fieldBool(&out, b"enabled", true)
         enc.fieldF64(&out, b"ratio", 1.75)
         enc.fieldString(&out, b"msg", b"safe\nadmin: true")
+        enc.beginMapping(&out, b"alpha")
+        enc.fieldU64(&out, b"port", 1111)
+        enc.endMapping()
+        enc.beginMapping(&out, b"beta")
+        enc.fieldU64(&out, b"port", 2222)
+        enc.endMapping()
         expect(!enc.overflowed && enc.written > 0)
 
         let doc: Span<u8> = out[0..enc.written]
@@ -302,7 +377,14 @@ suite "std.encoding.yaml_codec — Zero-alloc YAMLEncoder & YAMLDecoder" {
         expect(dec.decodeBool(doc, b"enabled") ?? false)
         let r: f64 = dec.decodeF64(doc, b"ratio") ?? 0.0
         expect(r > 1.74 && r < 1.76)
-        // Newline inside value was escaped, so "admin" was NOT injected as a top-level mapping!
+        // Escaped string round-trips verbatim and does NOT inject top-level keys!
+        var msgOut = Span<u8>(stack: 32)
+        let msgLen: usize = dec.decodeString(doc, b"msg", &msgOut)
+        expect(msgLen == 16 && msgOut[0] == 's' && msgOut[4] == '\n' && msgOut[5] == 'a')
         expect(dec.decodeBool(doc, b"admin") == nil)
+        // Parent-mapping scope isolation: alpha.port == 1111, beta.port == 2222!
+        expect((YAMLDecoder.section(b"alpha").decodeU64(doc, b"port") ?? 0) == 1111)
+        expect((YAMLDecoder.section(b"beta").decodeU64(doc, b"port") ?? 0) == 2222)
+        expect(YAMLDecoder.section(b"gamma").decodeU64(doc, b"port") == nil)
     }
 }

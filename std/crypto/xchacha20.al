@@ -6,6 +6,7 @@
 proven mod al.std.crypto.xchacha20
 
 use al.std.core.endian
+use al.std.crypto.chacha20
 use al.std.crypto.constant_time
 use al.std.crypto.poly1305
 use al.std.intrinsics.simd
@@ -29,7 +30,8 @@ pub struct XChaCha20Poly1305: Sendable {
     @inline(always)
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     private static fun doubleRound(
-        r0: inout Simd4<u32>, r1: inout Simd4<u32>, r2: inout Simd4<u32>, r3: inout Simd4<u32>
+        r0: inout Simd4<u32>, r1: inout Simd4<u32>, r2: inout Simd4<u32>, r3: inout Simd4<u32>,
+        _ rot8Tbl: Simd16<u8>
     )
     spec {
         effects no_alloc, no_recursion
@@ -39,7 +41,7 @@ pub struct XChaCha20Poly1305: Sendable {
         r2 = r2.add(r3)
         r1 = r1.xor(r2).rotl(12)
         r0 = r0.add(r1)
-        r3 = r3.xor(r0).rotl(8)
+        r3 = r3.xor(r0).as_simd16().tbl(rot8Tbl).as_simd4()
         r2 = r2.add(r3)
         r1 = r1.xor(r2).rotl(7)
         r1 = r1.rotate_lanes(1)
@@ -50,12 +52,41 @@ pub struct XChaCha20Poly1305: Sendable {
         r2 = r2.add(r3)
         r1 = r1.xor(r2).rotl(12)
         r0 = r0.add(r1)
-        r3 = r3.xor(r0).rotl(8)
+        r3 = r3.xor(r0).as_simd16().tbl(rot8Tbl).as_simd4()
         r2 = r2.add(r3)
         r1 = r1.xor(r2).rotl(7)
         r1 = r1.rotate_lanes(3)
         r2 = r2.rotate_lanes(2)
         r3 = r3.rotate_lanes(1)
+    }
+
+    @inline(always)
+    private static fun hchacha20Core(_ key32: Span<u8>, nonce16: Span<u8>, out32: inout Span<u8>)
+    spec {
+        effects no_alloc, no_recursion
+        requires key32.count >= 32 && nonce16.count >= 16 && out32.count >= 32
+    } {
+        var r0: Simd4<u32> = Simd4<u32>.make(0x61707865, 0x3320646e, 0x79622d32, 0x6b206574)
+        var r1: Simd4<u32> = Simd4<u32>.load(key32, at: 0)
+        var r2: Simd4<u32> = Simd4<u32>.load(key32, at: 16)
+        var r3: Simd4<u32> = Simd4<u32>.load(nonce16, at: 0)
+        let rot8Tbl: Simd16<u8> = Simd4<u32>.make(0x0201_0003, 0x0605_0407, 0x0A09_080B, 0x0E0D_0C0F).as_simd16()
+        for _ in 0..10 {
+            XChaCha20Poly1305.doubleRound(&r0, &r1, &r2, &r3, rot8Tbl)
+        }
+        r0.store(&out32, at: 0)
+        r3.store(&out32, at: 16)
+    }
+
+    @inline(always)
+    private static fun buildSubNonce(_ nonce24: Span<u8>, nonce12: inout Span<u8>)
+    spec {
+        effects no_alloc, no_recursion
+        requires nonce24.count >= 24 && nonce12.count >= 12
+    } {
+        let _w0: usize = Endian.storeLE32(&nonce12, at: 0, 0)
+        let _w1: usize = Endian.storeLE32(&nonce12, at: 4, Endian.loadLE32(nonce24, at: 16))
+        let _w2: usize = Endian.storeLE32(&nonce12, at: 8, Endian.loadLE32(nonce24, at: 20))
     }
 
     /// Derives a 32-byte HChaCha20 subkey from `(key32, nonce16)` per `draft-irtf-cfrg-xchacha-03 §2.2`.
@@ -65,30 +96,7 @@ pub struct XChaCha20Poly1305: Sendable {
         effects constant_time, no_alloc, no_recursion
         requires key32.count >= 32 && nonce16.count >= 16 && out32.count >= 32
     } {
-        var r0: Simd4<u32> = Simd4<u32>.make(0x61707865, 0x3320646e, 0x79622d32, 0x6b206574)
-        var r1: Simd4<u32> = Simd4<u32>.make(
-            Endian.loadLE32(key32, at: 0), Endian.loadLE32(key32, at: 4),
-            Endian.loadLE32(key32, at: 8), Endian.loadLE32(key32, at: 12)
-        )
-        var r2: Simd4<u32> = Simd4<u32>.make(
-            Endian.loadLE32(key32, at: 16), Endian.loadLE32(key32, at: 20),
-            Endian.loadLE32(key32, at: 24), Endian.loadLE32(key32, at: 28)
-        )
-        var r3: Simd4<u32> = Simd4<u32>.make(
-            Endian.loadLE32(nonce16, at: 0), Endian.loadLE32(nonce16, at: 4),
-            Endian.loadLE32(nonce16, at: 8), Endian.loadLE32(nonce16, at: 12)
-        )
-        for _ in 0..10 {
-            XChaCha20Poly1305.doubleRound(&r0, &r1, &r2, &r3)
-        }
-        let _w0: usize = Endian.storeLE32(&out32, at: 0, r0.lane(0))
-        let _w1: usize = Endian.storeLE32(&out32, at: 4, r0.lane(1))
-        let _w2: usize = Endian.storeLE32(&out32, at: 8, r0.lane(2))
-        let _w3: usize = Endian.storeLE32(&out32, at: 12, r0.lane(3))
-        let _w4: usize = Endian.storeLE32(&out32, at: 16, r3.lane(0))
-        let _w5: usize = Endian.storeLE32(&out32, at: 20, r3.lane(1))
-        let _w6: usize = Endian.storeLE32(&out32, at: 24, r3.lane(2))
-        let _w7: usize = Endian.storeLE32(&out32, at: 28, r3.lane(3))
+        XChaCha20Poly1305.hchacha20Core(key32, nonce16: nonce16, &out32)
     }
 
     /// Seals plaintext with AEAD_XChaCha20_Poly1305 (`nonce24` = 24 bytes).
@@ -105,18 +113,21 @@ pub struct XChaCha20Poly1305: Sendable {
     spec {
         effects constant_time, no_alloc, no_recursion
         requires key32.count >= 32 && nonce24.count >= 24 && tagOut16.count >= 16
-        requires aadLen <= aad.count && aadLen <= 1_000_000
-        requires ptLen <= pt.count && ptLen <= ctOut.count && ptLen <= 1_000_000
+        requires aadLen <= aad.count && aadLen <= 1_000_000_000
+        requires ptLen <= pt.count && ptLen <= ctOut.count && ptLen <= 1_000_000_000
     } {
         var subkey = Span<u8>(stack: 32)
         var nonce12 = Span<u8>(stack: 12)
-        XChaCha20Poly1305.hchacha20(key32, nonce16: nonce24, &subkey)
-        for i in 0..4 { nonce12[i] = 0 }
-        for i in 0..8 { nonce12[4 + i] = nonce24[16 + i] }
-        ChaCha20Poly1305.seal(
-            subkey, nonce: nonce12, aad: aad, associatedDataLength: aadLen,
-            pt: pt, plaintextLength: ptLen, &ctOut, &tagOut16
+        var otk = Span<u8>(stack: 64)
+        XChaCha20Poly1305.hchacha20Core(key32, nonce16: nonce24, &subkey)
+        XChaCha20Poly1305.buildSubNonce(nonce24, &nonce12)
+        ChaCha20.blockSimd(subkey, counter: 0, nonce12, &otk)
+        ChaCha20.xorStreamSimd(subkey, counter: 1, nonce12, pt, len: ptLen, &ctOut)
+        Poly1305.macAEAD(
+            otk, aad: aad, associatedDataLength: aadLen,
+            ct: ctOut, ciphertextLength: ptLen, &tagOut16
         )
+        ConstantTime.wipe(&otk)
         ConstantTime.wipe(&subkey)
         ConstantTime.wipe(&nonce12)
     }
@@ -135,14 +146,13 @@ pub struct XChaCha20Poly1305: Sendable {
     spec {
         effects constant_time, no_alloc, no_recursion
         requires key32.count >= 32 && nonce24.count >= 24 && tag16.count >= 16
-        requires aadLen <= aad.count && aadLen <= 1_000_000
-        requires ctLen <= ct.count && ctLen <= ptOut.count && ctLen <= 1_000_000
+        requires aadLen <= aad.count && aadLen <= 1_000_000_000
+        requires ctLen <= ct.count && ctLen <= ptOut.count && ctLen <= 1_000_000_000
     } {
         var subkey = Span<u8>(stack: 32)
         var nonce12 = Span<u8>(stack: 12)
-        XChaCha20Poly1305.hchacha20(key32, nonce16: nonce24, &subkey)
-        for i in 0..4 { nonce12[i] = 0 }
-        for i in 0..8 { nonce12[4 + i] = nonce24[16 + i] }
+        XChaCha20Poly1305.hchacha20Core(key32, nonce16: nonce24, &subkey)
+        XChaCha20Poly1305.buildSubNonce(nonce24, &nonce12)
         let ok: bool = ChaCha20Poly1305.open(
             subkey, nonce: nonce12, aad: aad, associatedDataLength: aadLen,
             ct: ct, ciphertextLength: ctLen, tag: tag16, &ptOut

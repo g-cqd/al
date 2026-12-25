@@ -1,10 +1,13 @@
 /// FIPS 180-4 SHA-512 & SHA-384 cryptographic hashes (`proven`, `constant_time`, zero heap).
 ///
-/// Supports one-shot `SHA512.hash`, `SHA512.hash384`, and zero-copy multi-part hashing
-/// (`hashParts2`, `hashParts3`) for RFC 8032 Ed25519 and FIPS 186-5 ECDSA P-384.
+/// Features a `target(neon)` `Simd2<u64>` vectorized message schedule (`REV64.16B` + `XAR` + `EOR3`)
+/// paired with critical-path-reassociated 64-bit scalar rounds and a register-resident `target(scalar)`
+/// fallback, supporting one-shot `SHA512.hash`, `SHA512.hash384`, and zero-copy multi-part hashing.
 proven mod al.std.crypto.sha512
 
+use al.std.core.endian
 use al.std.crypto.constant_time
+use al.std.intrinsics.simd
 
 /// FIPS 180-4 SHA-512 and SHA-384 cryptographic hashes (`effects no_alloc, no_recursion`).
 pub struct SHA512: CryptographicDigest, Sendable {
@@ -12,28 +15,19 @@ pub struct SHA512: CryptographicDigest, Sendable {
     ///
     /// @req(FIPS-180-4)
     pub static fun digestByteCount() -> usize
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == 64
-    } { 64 }
+    spec { effects no_alloc, no_recursion; ensures result == 64 } { 64 }
 
     /// Digest size in bytes for SHA-384 (`48` bytes = 384 bits).
     ///
     /// @req(FIPS-180-4)
     pub static fun digestByteCount384() -> usize
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == 48
-    } { 48 }
+    spec { effects no_alloc, no_recursion; ensures result == 48 } { 48 }
 
     /// Block size in bytes (`128` bytes = 1024 bits).
     ///
     /// @req(FIPS-180-4)
     pub static fun blockByteCount() -> usize
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == 128
-    } { 128 }
+    spec { effects no_alloc, no_recursion; ensures result == 128 } { 128 }
 
     /// Constant-time 64-bit right rotation (`ROTR^n(x)`).
     @inline(always)
@@ -46,34 +40,24 @@ pub struct SHA512: CryptographicDigest, Sendable {
         (x >> n) | (x << (64 - n))
     }
 
-    /// Big-endian `u64` load from `buf[off..off+8)`.
+    /// Big-endian `u64` load from `buf[off..off+8)`, backed by [[Endian.loadBE64]].
     @inline(always)
     pub static fun loadBE64(_ buf: Span<u8>, at off: usize) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000_000 && off + 8 <= buf.count
+        requires off <= 1_000_000_000 && off + 8 <= buf.count && buf.count <= 1_000_000_000
     } {
-        ((buf[off] as u64) << 56) | ((buf[off + 1] as u64) << 48)
-            | ((buf[off + 2] as u64) << 40) | ((buf[off + 3] as u64) << 32)
-            | ((buf[off + 4] as u64) << 24) | ((buf[off + 5] as u64) << 16)
-            | ((buf[off + 6] as u64) << 8) | (buf[off + 7] as u64)
+        Endian.loadBE64(buf, at: off)
     }
 
-    /// Big-endian `u64` store into `out[off..off+8)`.
+    /// Big-endian `u64` store into `out[off..off+8)`, backed by [[Endian.storeBE64]].
     @inline(always)
     pub static fun storeBE64(out: inout Span<u8>, at off: usize, _ v: u64)
     spec {
         effects no_alloc, no_recursion
-        requires off <= 1_000_000_000 && off + 8 <= out.count
+        requires off <= 1_000_000_000 && off + 8 <= out.count && out.count <= 1_000_000_000
     } {
-        out[off] = ((v >> 56) & 0xFF) as u8
-        out[off + 1] = ((v >> 48) & 0xFF) as u8
-        out[off + 2] = ((v >> 40) & 0xFF) as u8
-        out[off + 3] = ((v >> 32) & 0xFF) as u8
-        out[off + 4] = ((v >> 24) & 0xFF) as u8
-        out[off + 5] = ((v >> 16) & 0xFF) as u8
-        out[off + 6] = ((v >> 8) & 0xFF) as u8
-        out[off + 7] = (v & 0xFF) as u8
+        let _end: usize = Endian.storeBE64(&out, at: off, v)
     }
 
     /// Initializes the 80 FIPS 180-4 SHA-512 round constants into `k[0..80)`.
@@ -104,17 +88,12 @@ pub struct SHA512: CryptographicDigest, Sendable {
             0x28db77f523047d84, 0x32caab7b40c72493, 0x3c9ebe0a15c9bebc, 0x431d67c49c100d4c,
             0x4cc5d4becb3e42b6, 0x597f299cfc657e2a, 0x5fcb6fab3ad6faec, 0x6c44198c4a475817
         ]
-        for i in 0..80 {
-            k[i] = vals[i]
-        }
+        for i in 0..80 { k[i] = vals[i] }
     }
 
     /// Initializes the 8-word SHA-512 IV (FIPS 180-4 §5.3.5).
     pub static fun initState512(h: inout Span<u64>)
-    spec {
-        effects no_alloc, no_recursion
-        requires h.count >= 8
-    } {
+    spec { effects no_alloc, no_recursion; requires h.count >= 8 } {
         let iv: Span<u64> = [
             0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1,
             0x510e527fade682d1, 0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179
@@ -124,10 +103,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
 
     /// Initializes the 8-word SHA-384 IV (FIPS 180-4 §5.3.4).
     pub static fun initState384(h: inout Span<u64>)
-    spec {
-        effects no_alloc, no_recursion
-        requires h.count >= 8
-    } {
+    spec { effects no_alloc, no_recursion; requires h.count >= 8 } {
         let iv: Span<u64> = [
             0xcbbb9d5dc1059ed8, 0x629a292a367cd507, 0x9159015a3070dd17, 0x152fecd8f70e5939,
             0x67332667ffc00b31, 0x8eb44a8768581511, 0xdb0c2e0d64f98fa7, 0x47b5481dbefa4fa4
@@ -135,30 +111,124 @@ pub struct SHA512: CryptographicDigest, Sendable {
         for i in 0..8 { h[i] = iv[i] }
     }
 
-    /// Compresses a single 128-byte block `block[off..off+128)` into `h[0..8)` (8-way unrolled, zero word-copy shifts!).
     @inline(always)
     private static fun roundStep(
         a: u64, b: u64, c: u64, d: inout u64, e: u64, f: u64, g: u64, hh: inout u64, kw: u64
     )
     spec { effects no_alloc, no_recursion } {
-        let s1: u64 = ((e >> 14) | (e << 50)) ^ ((e >> 18) | (e << 46)) ^ ((e >> 41) | (e << 23))
-        let ch: u64 = g ^ (e & (f ^ g))
-        let t1: u64 = hh +% s1 +% ch +% kw
-        let s0: u64 = ((a >> 28) | (a << 36)) ^ ((a >> 34) | (a << 30)) ^ ((a >> 39) | (a << 25))
-        let maj: u64 = (a & b) | (c & (a | b))
-        d = d +% t1
-        hh = t1 +% s0 +% maj
+        let hkw: u64 = hh +% kw
+        let fg: u64 = f ^ g
+        let bcOr: u64 = b | c
+        let bcAnd: u64 = b & c
+        let s1: u64 = (((e >> 14) | (e << 50)) ^ ((e >> 18) | (e << 46))) ^ ((e >> 41) | (e << 23))
+        let ch: u64 = g ^ (e & fg)
+        let t1: u64 = (hkw +% ch) +% s1
+        let s0: u64 = (((a >> 28) | (a << 36)) ^ ((a >> 34) | (a << 30))) ^ ((a >> 39) | (a << 25))
+        let maj: u64 = bcAnd | (a & bcOr)
+        d +%= t1
+        hh = t1 +% (s0 +% maj)
     }
 
-    /// Compresses a single 128-byte block `block[off..off+128)` into `h[0..8)`.
+    @inline(always)
+    private static fun schedVec2(
+        _ w0: Simd2<u64>, _ w1: Simd2<u64>, _ w4: Simd2<u64>, _ w5: Simd2<u64>, _ w7: Simd2<u64>
+    ) -> Simd2<u64>
+    spec { effects no_alloc, no_recursion } {
+        let w15: Simd2<u64> = Simd2<u64>.make(w0.lane(1), w1.lane(0))
+        let w7v: Simd2<u64> = Simd2<u64>.make(w4.lane(1), w5.lane(0))
+        let z = Simd2<u64>.splat(0)
+        let s0: Simd2<u64> = w15.xar(z, 1).eor3(w15.xar(z, 8), w15.shr(7))
+        let s1: Simd2<u64> = w7.xar(z, 19).eor3(w7.xar(z, 61), w7.shr(6))
+        w0.add(s0).add(w7v).add(s1)
+    }
+
+    @inline(always)
+    private static fun schedScalar(_ w0: u64, _ w1: u64, _ w9: u64, _ w14: u64) -> u64
+    spec { effects no_alloc, no_recursion } {
+        let s0: u64 = ((w1 >> 1) | (w1 << 63)) ^ ((w1 >> 8) | (w1 << 56)) ^ (w1 >> 7)
+        let s1: u64 = ((w14 >> 19) | (w14 << 45)) ^ ((w14 >> 61) | (w14 << 3)) ^ (w14 >> 6)
+        w0 +% s0 +% w9 +% s1
+    }
+
+    @inline(always)
+    private static fun roundPair(
+        a: u64, b: u64, c: inout u64, d: inout u64, e: u64, f: u64, g: inout u64, hh: inout u64, kw: Simd2<u64>
+    )
+    spec { effects no_alloc, no_recursion } {
+        SHA512.roundStep(a, b, c, &d, e, f, g, &hh, kw: kw.lane(0))
+        SHA512.roundStep(hh, a, b, &c, d, e, f, &g, kw: kw.lane(1))
+    }
+
+    /// Compresses a single 128-byte block `block[off..off+128)` into `h[0..8)` using NEON `Simd2<u64>` message schedule.
+    @inline(always)
     @budget(maxTraps: 0, maxHeapAllocs: 0)
-    pub static fun compressBlock(h: inout Span<u64>, _ block: Span<u8>, at off: usize, _ k: Span<u64>)
+    pub target(neon) static fun compressBlock(h: inout Span<u64>, _ block: Span<u8>, at off: usize, _ k: Span<u64>)
+    spec {
+        effects no_alloc, no_recursion
+        requires h.count >= 8 && k.count >= 80 && off <= 1_000_000_000 && off + 128 <= block.count
+    } {
+        var v0: Simd2<u64> = Simd2<u64>.load(block, at: off).bswap()
+        var v1: Simd2<u64> = Simd2<u64>.load(block, at: off +% 16).bswap()
+        var v2: Simd2<u64> = Simd2<u64>.load(block, at: off +% 32).bswap()
+        var v3: Simd2<u64> = Simd2<u64>.load(block, at: off +% 48).bswap()
+        var v4: Simd2<u64> = Simd2<u64>.load(block, at: off +% 64).bswap()
+        var v5: Simd2<u64> = Simd2<u64>.load(block, at: off +% 80).bswap()
+        var v6: Simd2<u64> = Simd2<u64>.load(block, at: off +% 96).bswap()
+        var v7: Simd2<u64> = Simd2<u64>.load(block, at: off +% 112).bswap()
+        var a: u64 = h[0]
+        var b: u64 = h[1]
+        var c: u64 = h[2]
+        var d: u64 = h[3]
+        var e: u64 = h[4]
+        var f: u64 = h[5]
+        var g: u64 = h[6]
+        var hh: u64 = h[7]
+        SHA512.roundPair(a, b, &c, &d, e, f, &g, &hh, kw: v0.add(Simd2<u64>.load(k, at: 0)))
+        SHA512.roundPair(g, hh, &a, &b, c, d, &e, &f, kw: v1.add(Simd2<u64>.load(k, at: 2)))
+        SHA512.roundPair(e, f, &g, &hh, a, b, &c, &d, kw: v2.add(Simd2<u64>.load(k, at: 4)))
+        SHA512.roundPair(c, d, &e, &f, g, hh, &a, &b, kw: v3.add(Simd2<u64>.load(k, at: 6)))
+        SHA512.roundPair(a, b, &c, &d, e, f, &g, &hh, kw: v4.add(Simd2<u64>.load(k, at: 8)))
+        SHA512.roundPair(g, hh, &a, &b, c, d, &e, &f, kw: v5.add(Simd2<u64>.load(k, at: 10)))
+        SHA512.roundPair(e, f, &g, &hh, a, b, &c, &d, kw: v6.add(Simd2<u64>.load(k, at: 12)))
+        SHA512.roundPair(c, d, &e, &f, g, hh, &a, &b, kw: v7.add(Simd2<u64>.load(k, at: 14)))
+        for blk in 1..5 {
+            let kb: usize = blk *% 16
+            v0 = SHA512.schedVec2(v0, v1, v4, v5, v7)
+            SHA512.roundPair(a, b, &c, &d, e, f, &g, &hh, kw: v0.add(Simd2<u64>.load(k, at: kb)))
+            v1 = SHA512.schedVec2(v1, v2, v5, v6, v0)
+            SHA512.roundPair(g, hh, &a, &b, c, d, &e, &f, kw: v1.add(Simd2<u64>.load(k, at: kb +% 2)))
+            v2 = SHA512.schedVec2(v2, v3, v6, v7, v1)
+            SHA512.roundPair(e, f, &g, &hh, a, b, &c, &d, kw: v2.add(Simd2<u64>.load(k, at: kb +% 4)))
+            v3 = SHA512.schedVec2(v3, v4, v7, v0, v2)
+            SHA512.roundPair(c, d, &e, &f, g, hh, &a, &b, kw: v3.add(Simd2<u64>.load(k, at: kb +% 6)))
+            v4 = SHA512.schedVec2(v4, v5, v0, v1, v3)
+            SHA512.roundPair(a, b, &c, &d, e, f, &g, &hh, kw: v4.add(Simd2<u64>.load(k, at: kb +% 8)))
+            v5 = SHA512.schedVec2(v5, v6, v1, v2, v4)
+            SHA512.roundPair(g, hh, &a, &b, c, d, &e, &f, kw: v5.add(Simd2<u64>.load(k, at: kb +% 10)))
+            v6 = SHA512.schedVec2(v6, v7, v2, v3, v5)
+            SHA512.roundPair(e, f, &g, &hh, a, b, &c, &d, kw: v6.add(Simd2<u64>.load(k, at: kb +% 12)))
+            v7 = SHA512.schedVec2(v7, v0, v3, v4, v6)
+            SHA512.roundPair(c, d, &e, &f, g, hh, &a, &b, kw: v7.add(Simd2<u64>.load(k, at: kb +% 14)))
+        }
+        h[0] +%= a
+        h[1] +%= b
+        h[2] +%= c
+        h[3] +%= d
+        h[4] +%= e
+        h[5] +%= f
+        h[6] +%= g
+        h[7] +%= hh
+    }
+
+    /// Portable scalar fallback for `compressBlock` (register-resident `w0..w15`, zero `SIGILL`).
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
+    pub target(scalar) static fun compressBlock(h: inout Span<u64>, _ block: Span<u8>, at off: usize, _ k: Span<u64>)
     spec {
         effects no_alloc, no_recursion
         requires h.count >= 8 && k.count >= 80 && off <= 1_000_000_000 && off + 128 <= block.count
     } {
         var w = Span<u64>(stack: 16)
-        for i in 0..16 { w[i] = SHA512.loadBE64(block, at: off + i * 8) }
+        for i in 0..16 { w[i] = Endian.loadBE64(block, at: off +% (i *% 8)) }
         var a: u64 = h[0]
         var b: u64 = h[1]
         var c: u64 = h[2]
@@ -168,35 +238,31 @@ pub struct SHA512: CryptographicDigest, Sendable {
         var g: u64 = h[6]
         var hh: u64 = h[7]
         for r in 0..10 {
-            let base: usize = r * 8
+            let base: usize = r *% 8
             if r >= 2 {
                 for j in 0..8 {
-                    let idx: usize = (base + j) & 15
-                    let w15: u64 = w[(idx + 1) & 15]
-                    let w2: u64 = w[(idx + 14) & 15]
-                    let s0: u64 = ((w15 >> 1) | (w15 << 63)) ^ ((w15 >> 8) | (w15 << 56)) ^ (w15 >> 7)
-                    let s1: u64 = ((w2 >> 19) | (w2 << 45)) ^ ((w2 >> 61) | (w2 << 3)) ^ (w2 >> 6)
-                    w[idx] = w[idx] +% s0 +% w[(idx + 9) & 15] +% s1
+                    let idx: usize = (base +% j) & 15
+                    w[idx] = SHA512.schedScalar(w[idx], w[(idx +% 1) & 15], w[(idx +% 9) & 15], w[(idx +% 14) & 15])
                 }
             }
-            let wOff: usize = (r & 1) * 8
+            let wOff: usize = (r & 1) *% 8
             SHA512.roundStep(a, b, c, &d, e, f, g, &hh, kw: k[base] +% w[wOff])
-            SHA512.roundStep(hh, a, b, &c, d, e, f, &g, kw: k[base + 1] +% w[wOff + 1])
-            SHA512.roundStep(g, hh, a, &b, c, d, e, &f, kw: k[base + 2] +% w[wOff + 2])
-            SHA512.roundStep(f, g, hh, &a, b, c, d, &e, kw: k[base + 3] +% w[wOff + 3])
-            SHA512.roundStep(e, f, g, &hh, a, b, c, &d, kw: k[base + 4] +% w[wOff + 4])
-            SHA512.roundStep(d, e, f, &g, hh, a, b, &c, kw: k[base + 5] +% w[wOff + 5])
-            SHA512.roundStep(c, d, e, &f, g, hh, a, &b, kw: k[base + 6] +% w[wOff + 6])
-            SHA512.roundStep(b, c, d, &e, f, g, hh, &a, kw: k[base + 7] +% w[wOff + 7])
+            SHA512.roundStep(hh, a, b, &c, d, e, f, &g, kw: k[base +% 1] +% w[wOff +% 1])
+            SHA512.roundStep(g, hh, a, &b, c, d, e, &f, kw: k[base +% 2] +% w[wOff +% 2])
+            SHA512.roundStep(f, g, hh, &a, b, c, d, &e, kw: k[base +% 3] +% w[wOff +% 3])
+            SHA512.roundStep(e, f, g, &hh, a, b, c, &d, kw: k[base +% 4] +% w[wOff +% 4])
+            SHA512.roundStep(d, e, f, &g, hh, a, b, &c, kw: k[base +% 5] +% w[wOff +% 5])
+            SHA512.roundStep(c, d, e, &f, g, hh, a, &b, kw: k[base +% 6] +% w[wOff +% 6])
+            SHA512.roundStep(b, c, d, &e, f, g, hh, &a, kw: k[base +% 7] +% w[wOff +% 7])
         }
-        h[0] = h[0] +% a
-        h[1] = h[1] +% b
-        h[2] = h[2] +% c
-        h[3] = h[3] +% d
-        h[4] = h[4] +% e
-        h[5] = h[5] +% f
-        h[6] = h[6] +% g
-        h[7] = h[7] +% hh
+        h[0] +%= a
+        h[1] +%= b
+        h[2] +%= c
+        h[3] +%= d
+        h[4] +%= e
+        h[5] +%= f
+        h[6] +%= g
+        h[7] +%= hh
         ConstantTime.wipe(&w)
     }
 
@@ -216,13 +282,11 @@ pub struct SHA512: CryptographicDigest, Sendable {
         requires bufLen < 128 && count <= data.count && count <= 1_000_000_000
         ensures bufLen < 128
     } {
-        totalBytes = totalBytes +% (count as u64)
+        totalBytes +%= count as u64
         var pos: usize = 0
         if bufLen > 0 && bufLen + count >= 128 {
             let need: usize = 128 - bufLen
-            for i in 0..need {
-                buf[bufLen + i] = data[i]
-            }
+            for i in 0..need { buf[bufLen +% i] = data[i] }
             SHA512.compressBlock(&h, buf, at: 0, k)
             pos = need
             bufLen = 0
@@ -232,9 +296,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
             pos += 128
         }
         let rem: usize = count - pos
-        for i in 0..rem {
-            buf[bufLen + i] = data[pos + i]
-        }
+        for i in 0..rem { buf[bufLen +% i] = data[pos +% i] }
         bufLen += rem
     }
 
@@ -266,9 +328,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
         SHA512.storeBE64(&buf, at: 112, bitLenHi)
         SHA512.storeBE64(&buf, at: 120, bitLenLo)
         SHA512.compressBlock(&h, buf, at: 0, k)
-        for i in 0..outWords {
-            SHA512.storeBE64(&out, at: i * 8, h[i])
-        }
+        for i in 0..outWords { SHA512.storeBE64(&out, at: i *% 8, h[i]) }
         ConstantTime.wipe(&buf)
         ConstantTime.wipe(&h)
     }
@@ -279,7 +339,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun hash(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires totalLength <= msg.count && totalLength <= 1_000_000_000 && out.count >= 64
     } {
         var h = Span<u64>(stack: 8)
@@ -299,7 +359,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun hash384(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires totalLength <= msg.count && totalLength <= 1_000_000_000 && out.count >= 48
     } {
         var h = Span<u64>(stack: 8)
@@ -316,15 +376,12 @@ pub struct SHA512: CryptographicDigest, Sendable {
     /// Zero-copy two-part SHA-512 (`SHA512(a || b)`) for Ed25519 nonce derivation.
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun hashParts2(
-        _ a: Span<u8>, lenA: usize,
-        _ b: Span<u8>, lenB: usize,
-        out: inout Span<u8>
+        _ a: Span<u8>, lenA: usize, _ b: Span<u8>, lenB: usize, out: inout Span<u8>
     )
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires lenA <= a.count && lenA <= 1_000_000_000
-        requires lenB <= b.count && lenB <= 1_000_000_000
-        requires out.count >= 64
+        requires lenB <= b.count && lenB <= 1_000_000_000 && out.count >= 64
     } {
         var h = Span<u64>(stack: 8)
         var k = Span<u64>(stack: 80)
@@ -341,17 +398,13 @@ pub struct SHA512: CryptographicDigest, Sendable {
     /// Zero-copy three-part SHA-512 (`SHA512(a || b || c)`) for Ed25519 `H(R || A || M)`.
     @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun hashParts3(
-        _ a: Span<u8>, lenA: usize,
-        _ b: Span<u8>, lenB: usize,
-        _ c: Span<u8>, lenC: usize,
-        out: inout Span<u8>
+        _ a: Span<u8>, lenA: usize, _ b: Span<u8>, lenB: usize, _ c: Span<u8>, lenC: usize, out: inout Span<u8>
     )
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires lenA <= a.count && lenA <= 1_000_000_000
         requires lenB <= b.count && lenB <= 1_000_000_000
-        requires lenC <= c.count && lenC <= 1_000_000_000
-        requires out.count >= 64
+        requires lenC <= c.count && lenC <= 1_000_000_000 && out.count >= 64
     } {
         var h = Span<u64>(stack: 8)
         var k = Span<u64>(stack: 80)
@@ -402,7 +455,6 @@ suite "FIPS 180-4 SHA-512 & SHA-384 Official NIST Test Vectors" {
         SHA512.hash384(empty, len: 0, &d0)
         expect(d0[0] == 0x38 && d0[1] == 0xb0 && d0[2] == 0x60 && d0[3] == 0xa7)
         expect(d0[44] == 0x48 && d0[45] == 0x98 && d0[46] == 0xb9 && d0[47] == 0x5b)
-
         let abc: Span<u8> = "abc"
         var d1 = Span<u8>(stack: 48)
         SHA512.hash384(abc, len: 3, &d1)
@@ -411,16 +463,15 @@ suite "FIPS 180-4 SHA-512 & SHA-384 Official NIST Test Vectors" {
         expect(d1[44] == 0x34 && d1[45] == 0xc8 && d1[46] == 0x25 && d1[47] == 0xa7)
     }
 
-    test "Zero-copy hashParts2 & hashParts3 match contiguous SHA-512 across block boundary" {
-        var full = Span<u8>(stack: 150)
-        for i in 0..150 { full[i] = ((i * 37 + 11) & 0xFF) as u8 }
+    test "Zero-copy hashParts2 & hashParts3 match contiguous SHA-512 across multi-block boundary" {
+        var full = Span<u8>(stack: 300)
+        for i in 0..300 { full[i] = ((i *% 37 +% 11) & 0xFF) as u8 }
         var dFull = Span<u8>(stack: 64)
         var d2 = Span<u8>(stack: 64)
         var d3 = Span<u8>(stack: 64)
-        SHA512.hash(full, len: 150, &dFull)
-        SHA512.hashParts2(full[0..64], lenA: 64, full[64..150], lenB: 86, &d2)
-        SHA512.hashParts3(full[0..32], lenA: 32, full[32..64], lenB: 32, full[64..150], lenC: 86, &d3)
-        expect(ConstantTime.equalBytes(dFull, d2))
-        expect(ConstantTime.equalBytes(dFull, d3))
+        SHA512.hash(full, len: 300, &dFull)
+        SHA512.hashParts2(full[0..64], lenA: 64, full[64..300], lenB: 236, &d2)
+        SHA512.hashParts3(full[0..32], lenA: 32, full[32..160], lenB: 128, full[160..300], lenC: 140, &d3)
+        expect(ConstantTime.equalBytes(dFull, d2) && ConstantTime.equalBytes(dFull, d3))
     }
 }
