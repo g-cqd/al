@@ -141,6 +141,13 @@ pub struct DriverDiag {
         )
     }
 
+    /// Emits a standalone pre-pipeline error (e.g. unreadable input or failed derive expansion), honoring `--message-format=json`.
+    pub static fun emitPrePipelineError(diagFlags: u32, _ code: Span<u8>, _ msg: Span<u8>, _ pathStr: Str) {
+        if (diagFlags & 3) != DiagFmt.fmtJson() { return }
+        let pSl: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(pathStr, DriverFS.strLength(pathStr)) }
+        DriverDiag.emitCoded(diagFlags: diagFlags, level: DiagFmt.sevError(), code, msg, b"check input path, imports, and @derive/Codable annotations", pSl, b"", spanInfo: 1)
+    }
+
     /// Emits a rich `file:line:col` diagnostic for a parse error stored in `fileMeta[8206..8208]`.
     pub static fun emitParseError(diagFlags: u32, _ ctx: Span<u64>) {
         let fileCount = ctx[0] as usize
@@ -329,9 +336,7 @@ pub struct DriverDiag {
         let dOff = AstArena.nodeA(ast, modRoot) as usize
         let dCnt = AstArena.nodeB(ast, modRoot) as usize
         for i in 0..dCnt {
-            if dOff +% i >= ext.count || emitted >= 12 {
-                break
-            }
+            if dOff +% i >= ext.count || emitted >= 12 { break }
             let d: u32 = ext[dOff +% i]
             let dk: u32 = AstArena.nodeKind(ast, d)
             if dk == AstKind.funDeclaration() {
@@ -347,7 +352,7 @@ pub struct DriverDiag {
                 }
             }
         }
-        if (diagFlags & 16) != 0 && emitted < 12 {
+        if emitted < 12 {
             emitted +%= DriverDiag.diagModuleInvariantsAndAxioms(diagFlags: diagFlags, path, ctx, fIdx: fIdx, modRoot: modRoot)
         }
         emitted
@@ -375,7 +380,7 @@ pub struct DriverDiag {
             DriverDiag.emitKind(diagFlags: diagFlags, kind: 11, path, src, toks, tokIdx: AstArena.nodeToken(ast, modRoot))
             emitted +%= 1
         }
-        if ProtocolAxiomVerifier.verifyModuleAxioms(src, toks, ast, ext, moduleRoot: modRoot, &vRep) > 0 {
+        if (diagFlags & 16) != 0 && ProtocolAxiomVerifier.verifyModuleAxioms(src, toks, ast, ext, moduleRoot: modRoot, &vRep) > 0 {
             DriverDiag.emitKind(diagFlags: diagFlags, kind: 12, path, src, toks, tokIdx: AstArena.nodeToken(ast, modRoot))
             emitted +%= 1
         }
@@ -422,9 +427,7 @@ pub struct DriverDiag {
         let fileCount = ctx[0] as usize
         var totalEmitted: u32 = 0
         for idx in 0..fileCount {
-            if totalEmitted >= 20 {
-                break
-            }
+            if totalEmitted >= 20 { break }
             totalEmitted +%= DriverDiag.diagFileCheckOrVerify(diagFlags: diagFlags, isVerify: isVerify, ctx, fIdx: idx)
         }
         if totalEmitted == 0 && isVerify && fileCount > 0 {

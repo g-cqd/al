@@ -414,9 +414,7 @@ pub struct DriverCli {
         rc
     }
 
-    private static fun resolveSelfBin(_ argv: Str, buf: inout Span<u8>) -> Str {
-        DriverPaths.resolveExePath(&buf) > 0 ? buf.ptr : unsafe { UnsafeRawBuffer.argvAt(argv, 0) }
-    }
+    private static fun resolveSelfBin(_ argv: Str, buf: inout Span<u8>) -> Str { DriverPaths.resolveExePath(&buf) > 0 ? buf.ptr : unsafe { UnsafeRawBuffer.argvAt(argv, 0) } }
 
     /// Handles standalone subcommands (`bench-suite`, `lsp`, `repl`, `-e`, direct `.al`, `cert-ct`) that do not run the source pipeline.
     pub static fun tryStandaloneMode(t0: u64, argc: i32, _ argv: Str) -> i32 {
@@ -468,8 +466,10 @@ pub struct DriverCli {
         let nFiles: usize = parsed[0] != 0
         ? DriverFS.discoverGraph(parsed[4] as Str, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
         : DriverCli.loadExplicitFiles(argc: argc, argv, firstArg: 2, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
+        let diagFlags: u32 = DriverDiag.parseFlags(argc: argc, argv)
         if nFiles == 0 {
             let _jp0: u64 = DriverPar.finishLlvmPreload(&preThread, preBuf)
+            DriverDiag.emitPrePipelineError(diagFlags: diagFlags, b"E0001", b"failed to read source file or resolve module graph", parsed[4] as Str)
             pathPool.deallocate()
             srcPool.deallocate()
             return 5
@@ -479,12 +479,13 @@ pub struct DriverCli {
             rc = DriverSeal.printResolvedPaths(fileCount: nFiles, order, pathPool, pathOffs)
         } else if !DriverDerive.expandEligibleFiles(modeCode: (modeCode == 8 && ((parsed[1] as u32) & 524_288) != 0) ? 108 : modeCode, fileCount: nFiles, order, &srcPool, &srcMeta) {
             let _jp2: u64 = DriverPar.finishLlvmPreload(&preThread, preBuf)
+            DriverDiag.emitPrePipelineError(diagFlags: diagFlags, b"E0106", b"derive, Codable, or macro expansion failed", parsed[4] as Str)
             rc = 4
         } else {
             var preMeta = Span<u64>(stack: 4)
             preMeta[0] = preThread.rawPtr as u64
             preMeta[1] = preBuf.rawPtr as u64
-            preMeta[2] = DriverDiag.parseFlags(argc: argc, argv) as u64
+            preMeta[2] = diagFlags as u64
             rc = DriverCli.runPipeline(t0: t0, modeCode: modeCode, optFlags: optFlagsAll, outPath: parsed[2] as Str, cacheDir: parsed[3] as Str, fileCount: nFiles, order, pathPool, pathOffs, srcPool, srcMeta, preMeta)
             let _jp1: u64 = DriverPar.finishLlvmPreload(&preThread, preBuf)
             DriverSeal.maybeWriteSeal(rc: rc, modeCode: modeCode, selfBin, parsed[2] as Str, parsed[3] as Str, optFlags: optFlagsAll, fileCount: nFiles, order, pathPool, pathOffs)
