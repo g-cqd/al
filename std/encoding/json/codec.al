@@ -19,10 +19,12 @@ use al.std.encoding.json.query
 use al.std.text.string_builder
 use al.std.text.substring
 
-/// Streaming RFC 8259 JSON encoder backed by a RAII `StringBuilder` (auto-comma tracking via depth bitset).
+/// Streaming RFC 8259 JSON encoder backed by a RAII `StringBuilder` (auto-comma tracking via depth bitset, fail-closed at depth `>= 64`).
 pub linear struct JSONEncoder {
     /// Underlying string builder accumulating UTF-8 JSON bytes.
     pub var out: StringBuilder
+    /// `true` iff nesting exceeded 64 levels (fail-closed latch preventing corrupt commas).
+    pub var overflowed: bool
     private var depth: u32
     private var hasItemMask: u64
 
@@ -30,7 +32,7 @@ pub linear struct JSONEncoder {
 
     /// Creates a new JSON encoder with `capacity` initial bytes.
     pub init(capacity: usize = 256) {
-        JSONEncoder(out: StringBuilder(capacity: capacity), depth: 0, hasItemMask: 0)
+        JSONEncoder(out: StringBuilder(capacity: capacity), overflowed: false, depth: 0, hasItemMask: 0)
     }
 
     /// Consumes and frees the underlying `StringBuilder`.
@@ -42,7 +44,7 @@ pub linear struct JSONEncoder {
     pub fun asSubstring() -> Substring { self.out.asSubstring() }
 
     private mutating fun beforeItem() {
-        if self.depth == 0 || self.depth > 64 {
+        if self.overflowed || self.depth == 0 || self.depth > 64 {
             return
         }
         let bit: u64 = (1 as u64) << ((self.depth -% 1) as u64)
@@ -54,20 +56,24 @@ pub linear struct JSONEncoder {
     }
 
     private mutating fun pushContainer(_ openByte: u8) {
-        self.beforeItem()
-        self.out.appendByte(openByte)
-        if self.depth < 64 {
+        if !self.overflowed && self.depth < 64 {
+            self.beforeItem()
+            self.out.appendByte(openByte)
             let bit: u64 = (1 as u64) << (self.depth as u64)
             self.hasItemMask &= ~bit
             self.depth +%= 1
+        } else {
+            self.overflowed = true
         }
     }
 
     private mutating fun popContainer(_ closeByte: u8) {
-        if self.depth > 0 {
+        if !self.overflowed && self.depth > 0 {
             self.depth -%= 1
+            self.out.appendByte(closeByte)
+        } else {
+            self.overflowed = true
         }
-        self.out.appendByte(closeByte)
     }
 
     /// Starts a JSON object `{`.
@@ -129,23 +135,27 @@ pub linear struct JSONEncoder {
 
     /// Emits a named nested object header `"key":{` (pair with `endObject()`).
     pub mutating fun beginFieldObject(_ key: Span<u8>) {
-        self.writeKey(key)
-        self.out.appendByte('{')
-        if self.depth < 64 {
+        if !self.overflowed && self.depth < 64 {
+            self.writeKey(key)
+            self.out.appendByte('{')
             let bit: u64 = (1 as u64) << (self.depth as u64)
             self.hasItemMask &= ~bit
             self.depth +%= 1
+        } else {
+            self.overflowed = true
         }
     }
 
     /// Emits a named nested array header `"key":[` (pair with `endArray()`).
     pub mutating fun beginFieldArray(_ key: Span<u8>) {
-        self.writeKey(key)
-        self.out.appendByte('[')
-        if self.depth < 64 {
+        if !self.overflowed && self.depth < 64 {
+            self.writeKey(key)
+            self.out.appendByte('[')
             let bit: u64 = (1 as u64) << (self.depth as u64)
             self.hasItemMask &= ~bit
             self.depth +%= 1
+        } else {
+            self.overflowed = true
         }
     }
 

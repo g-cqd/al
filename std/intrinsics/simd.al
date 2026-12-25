@@ -288,6 +288,14 @@ pub struct Math {
     pub native "intrinsic" static fun f16BitsToF32(_ bits: u16) -> f32
     /// Hardware `f32` -> IEEE-754 binary16 bit pattern (`FCVT h, s`).
     pub native "intrinsic" static fun f32ToF16Bits(_ v: f32) -> u16
+    /// Hardware 1-cycle IEEE-754 `f32` -> raw `u32` bit pattern (`FMOV w, s`).
+    pub native "intrinsic" static fun f32ToBits(_ v: f32) -> u32
+    /// Hardware 1-cycle raw `u32` bit pattern -> IEEE-754 `f32` (`FMOV s, w`).
+    pub native "intrinsic" static fun bitsToF32(_ bits: u32) -> f32
+    /// Hardware 1-cycle IEEE-754 `f64` -> raw `u64` bit pattern (`FMOV x, d`).
+    pub native "intrinsic" static fun f64ToBits(_ v: f64) -> u64
+    /// Hardware 1-cycle raw `u64` bit pattern -> IEEE-754 `f64` (`FMOV d, x`).
+    pub native "intrinsic" static fun bitsToF64(_ bits: u64) -> f64
 }
 
 /// Convenience namespace exposing `Simd.clmul64` for branchless SIMD prefix-XOR JSON/CRC scanning.

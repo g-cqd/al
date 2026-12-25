@@ -346,6 +346,19 @@ pub struct DriverCapiSimd2 {
             }
             let _rcl2: u64 = DriverCapiSimd2.c2(api[55], ct[19], acc)
         }
+        // Math__f32ToBits(float) -> i32, Math__bitsToF32(i32) -> float, Math__f64ToBits(double) -> i64, Math__bitsToF64(i64) -> double
+        ps[0] = ct[24]
+        let f32B: u64 = DriverCapiSimd2.defFn(api, ct, "Math__f32ToBits", fty: DriverCapiSimd2.c4(api[13], ct[4], ps.rawPtr as u64, 1, 0))
+        let _r32b: u64 = DriverCapiSimd2.c2(api[55], ct[19], DriverCapiSimd2.c4(api[76], ct[19], DriverCapiSimd2.c2(api[5], f32B, 0), ct[4], em))
+        ps[0] = ct[4]
+        let bF32: u64 = DriverCapiSimd2.defFn(api, ct, "Math__bitsToF32", fty: DriverCapiSimd2.c4(api[13], ct[24], ps.rawPtr as u64, 1, 0))
+        let _rbf32: u64 = DriverCapiSimd2.c2(api[55], ct[19], DriverCapiSimd2.c4(api[76], ct[19], DriverCapiSimd2.c2(api[5], bF32, 0), ct[24], em))
+        ps[0] = ct[25]
+        let f64B: u64 = DriverCapiSimd2.defFn(api, ct, "Math__f64ToBits", fty: DriverCapiSimd2.c4(api[13], ct[5], ps.rawPtr as u64, 1, 0))
+        let _r64b: u64 = DriverCapiSimd2.c2(api[55], ct[19], DriverCapiSimd2.c4(api[76], ct[19], DriverCapiSimd2.c2(api[5], f64B, 0), ct[5], em))
+        ps[0] = ct[5]
+        let bF64: u64 = DriverCapiSimd2.defFn(api, ct, "Math__bitsToF64", fty: DriverCapiSimd2.c4(api[13], ct[25], ps.rawPtr as u64, 1, 0))
+        let _rbf64: u64 = DriverCapiSimd2.c2(api[55], ct[19], DriverCapiSimd2.c4(api[76], ct[19], DriverCapiSimd2.c2(api[5], bF64, 0), ct[25], em))
         if api.count < 121 || api[120] == 0 {
             return
         }

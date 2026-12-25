@@ -170,15 +170,34 @@ pub struct ProtoCodec: Sendable {
         found
     }
 
-    /// Returns the last ZigZag-decoded `sint64` value for `field`, or `fallback`.
+    /// Returns the last ZigZag-decoded `sint64` value for `field`, or `fallback` (supports exact `i64.min`).
     pub static fun getSInt64(_ buf: Span<u8>, length: usize, field: u32, fallback: i64 = 0) -> i64
     spec {
         effects no_alloc, no_recursion
         requires length <= buf.count && buf.count <= 1_000_000_000
     } {
-        let sentinel: u64 = 0xFFFF_FFFF_FFFF_FFFF
-        let raw: u64 = ProtoCodec.getVarint(buf, length: length, field: field, fallback: sentinel)
-        raw == sentinel ? fallback : ProtoWire.unzigzag64(raw)
+        var entries = Span<u64>(stack: 512)
+        var stack = Span<u32>(stack: 32)
+        let r: u64 = ProtoIndex.index(buf, start: 0, end: length, &entries, &stack, maxDepth: 32)
+        if (r >> 32) != (WireStatus.ok as u64) {
+            return fallback
+        }
+        let count = (r & 0xFFFF_FFFF) as usize
+        var found = false
+        var raw: u64 = 0
+        for i in 0..count {
+            let base: usize = i *% ProtoIndex.entryWords
+            if base +% 3 < entries.count {
+                let head: u64 = entries[base]
+                let num = (head & 0xFFFF_FFFF) as u32
+                let wt = ((head >> 32) & 0xFF) as u8
+                if num == field && wt == WireType.varint {
+                    found = true
+                    raw = entries[base +% 1]
+                }
+            }
+        }
+        found ? ProtoWire.unzigzag64(raw) : fallback
     }
 
     /// Returns the last `fixed64` value for `field`, or `fallback`.
@@ -265,9 +284,12 @@ suite "std.encoding.protobuf.codec — Ergonomic ProtoEncoder & ProtoCodec" {
         expect(enc.putSInt64(&buf, field: 1, -1))
         expect(enc.putSInt64(&buf, field: 2, 0))
         expect(enc.putFixed32(&buf, field: 3, 0xDEAD_BEEF))
+        let i64Min: i64 = -9_223_372_036_854_775_807 - 1
+        expect(enc.putSInt64(&buf, field: 4, i64Min))
         expect(!enc.overflowed && enc.pos > 0)
         expect(ProtoCodec.getSInt64(buf, length: enc.pos, field: 1, fallback: 99) == -1)
         expect(ProtoCodec.getSInt64(buf, length: enc.pos, field: 2, fallback: 99) == 0)
+        expect(ProtoCodec.getSInt64(buf, length: enc.pos, field: 4, fallback: 99) == i64Min)
 
         var tiny = Span<u8>(stack: 4)
         var ov = ProtoEncoder.begin()

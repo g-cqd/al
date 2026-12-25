@@ -4,6 +4,7 @@ proven mod al.std.encoding
 
 use al.std.encoding.base64
 use al.std.encoding.binary
+use al.std.encoding.codable
 use al.std.encoding.config_lines
 use al.std.encoding.csv
 use al.std.encoding.front_matter
@@ -13,5 +14,8 @@ use al.std.encoding.leb128
 use al.std.encoding.lisp
 use al.std.encoding.lisp_fmt
 use al.std.encoding.protobuf
+use al.std.encoding.scalar_codec
 use al.std.encoding.toml
+use al.std.encoding.toml_codec
 use al.std.encoding.yaml
+use al.std.encoding.yaml_codec

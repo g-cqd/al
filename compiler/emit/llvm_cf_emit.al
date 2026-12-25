@@ -82,13 +82,27 @@ pub struct LlvmCfEmit {
         someRaw
     }
 
-    /// Finishes nil-coalesce (`??`) `none` branch and closing `phi2`.
+    /// Finishes nil-coalesce (`??`) `none` branch and closing `phi2`, preserving `bool`/`f32`/`f64` fallback types.
     pub static fun endNilCoalesce(someRaw: LlvmVal, rhsRaw: LlvmVal, _ meta: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        let rhs64: LlvmVal = LlvmBuilder.coerce(&ir, &bst, rhsRaw, to: LlvmTy.i64())
+        let rhs64: LlvmVal = rhsRaw.ty.id == 19
+            ? LlvmBuilder.bitcast(&ir, &bst, rhsRaw, to: LlvmTy.i64())
+            : (rhsRaw.ty.id == 18
+                ? LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.bitcast(&ir, &bst, rhsRaw, to: LlvmTy.i32()), to: LlvmTy.i64())
+                : LlvmBuilder.coerce(&ir, &bst, rhsRaw, to: LlvmTy.i64()))
         let predNone: u32 = bst.count >= 30 ? bst[29] : meta[0]
         LlvmBuilder.br(&ir, &bst, to: meta[1])
         LlvmBuilder.label(&ir, &bst, meta[1])
-        LlvmBuilder.phi2(&ir, &bst, ty: LlvmTy.i64(), valueA: someRaw, labelA: meta[2], valueB: rhs64, labelB: predNone)
+        let merged: LlvmVal = LlvmBuilder.phi2(&ir, &bst, ty: LlvmTy.i64(), valueA: someRaw, labelA: meta[2], valueB: rhs64, labelB: predNone)
+        if rhsRaw.ty.id == 19 {
+            return LlvmBuilder.bitcast(&ir, &bst, merged, to: LlvmTy.f64())
+        }
+        if rhsRaw.ty.id == 18 {
+            return LlvmBuilder.bitcast(&ir, &bst, LlvmBuilder.coerce(&ir, &bst, merged, to: LlvmTy.i32()), to: LlvmTy.f32())
+        }
+        if rhsRaw.ty.id == 1 {
+            return LlvmBuilder.coerce(&ir, &bst, merged, to: LlvmTy.i1())
+        }
+        merged
     }
 
     /// Emits short-circuit (`&&` / `||`) left-hand branch, writing `[predL, lRight, lEnd]` into `outMeta`.

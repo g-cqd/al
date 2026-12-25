@@ -141,11 +141,50 @@ pub struct YAML: Sendable {
         p
     }
 
+    private static fun hasUnclosedQuoteOrControl(_ buf: Span<u8>, from start: usize, end limit: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
+    } {
+        var p: usize = start
+        var inQ = Span<u8>(stack: 1)
+        for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
+            let c: u8 = buf[p]
+            if (c < 32 && c != '\t' && c != '\r') || (inQ[0] == '"' && c == '\\' && p + 1 >= limit) {
+                return true
+            }
+            p = YAML.stepQuote(buf, p: p, limit: limit, &inQ)
+        }
+        inQ[0] != 0
+    }
+
+    private static fun isSafeYamlKey(_ key: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if key.count == 0 { return false }
+        for i in 0..key.count {
+            let c: u8 = key[i]
+            let ok: bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.'
+            if !ok { return false }
+        }
+        true
+    }
+
+    private static fun hasLineBreakOrControl(_ value: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        for i in 0..value.count {
+            if value[i] < 32 && value[i] != '\t' { return true }
+        }
+        false
+    }
+
     private static fun classifyLine(_ buf: Span<u8>, start: usize, end: usize, indent: usize, nextLine: usize) -> YAMLEntry
     spec {
         effects no_alloc, no_recursion
         requires start < end && end <= buf.count && buf.count <= 1_000_000_000
     } {
+        if YAML.hasUnclosedQuoteOrControl(buf, from: start, end: end) {
+            return YAML.emptyEntry(YAMLLineKind.invalid, indent: indent, next: nextLine)
+        }
         if indent == 0 && end - start == 3 {
             if Bytes.equals(buf, at: start, len: 3, "---") || Bytes.equals(buf, at: start, len: 3, "...") {
                 return YAML.emptyEntry(YAMLLineKind.documentMarker, indent: 0, next: nextLine)
@@ -191,7 +230,7 @@ pub struct YAML: Sendable {
         YAML.emptyEntry(YAMLLineKind.eof, indent: 0, next: limit)
     }
 
-    /// Writes `<indent>key: value\n` into `out[at..)`; returns new cursor or `out.count + 1`.
+    /// Writes `<indent>key: value\n` into `out[at..)`; rejects unsafe keys or control/newline injection returning `out.count + 1`.
     pub static fun writeMapping(out: inout Span<u8>, at cursor: usize, depth: usize, _ key: Span<u8>, _ value: Span<u8>) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -199,6 +238,9 @@ pub struct YAML: Sendable {
         requires key.count <= 1_000_000_000 && value.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
+        if !YAML.isSafeYamlKey(key) || YAML.hasLineBreakOrControl(value) {
+            return out.count + 1
+        }
         var o: usize = JSONBuilder.indent(&out, at: cursor, depth: depth)
         o = JSONBuilder.raw(&out, at: o, key)
         o = JSONBuilder.raw(&out, at: o, ": ")
@@ -247,4 +289,11 @@ test "YAML handles comment-only EOF cleanly & writeMapping fails closed on tiny 
     var tiny = Span<u8>(stack: 4)
     let w: usize = YAML.writeMapping(&tiny, at: 0, depth: 1, "host", "localhost")
     expect(w > tiny.count)
+
+    let unclosed: Span<u8> = "key: \"unterminated\n"
+    expect(YAML.nextEntry(unclosed, from: 0, end: unclosed.count).kind == YAMLLineKind.invalid)
+
+    var out = Span<u8>(stack: 64)
+    expect(YAML.writeMapping(&out, at: 0, depth: 0, "k", "v\nevil: true") > out.count)
+    expect(YAML.writeMapping(&out, at: 0, depth: 0, "bad:key", "v") > out.count)
 }

@@ -2,6 +2,7 @@
 /// field accessors, frames, text format, WKTs, `.proto` IDL parser, `ProtoSchemaChecker`, and `ProtoJSON`.
 proven mod al.std.encoding.protobuf
 
+use al.std.encoding.protobuf.codable
 use al.std.encoding.protobuf.codec
 use al.std.encoding.protobuf.fields
 use al.std.encoding.protobuf.frames

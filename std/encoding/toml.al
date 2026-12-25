@@ -167,6 +167,18 @@ pub struct TOML: Sendable {
         (c < 32 && c != '\t' && c != '\r') || (inQ == '"' && c == '\\' && atEnd)
     }
 
+    private static fun updateBracketDepth(c: u8, depths: inout Span<i32>) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires depths.count >= 2
+    } {
+        if c == '[' { depths[0] +%= 1 }
+        else if c == ']' { depths[0] -%= 1 }
+        else if c == '{' { depths[1] +%= 1 }
+        else if c == '}' { depths[1] -%= 1 }
+        depths[0] >= 0 && depths[1] >= 0
+    }
+
     private static fun hasUnclosedQuoteOrControl(_ buf: Span<u8>, from start: usize, end limit: usize) -> bool
     spec {
         effects no_alloc, no_recursion
@@ -174,17 +186,14 @@ pub struct TOML: Sendable {
     } {
         var p: usize = start
         var inQ = Span<u8>(stack: 1)
-        var depth: i32 = 0
+        var depths = Span<i32>(stack: 2)
         for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
             let c: u8 = buf[p]
             if TOML.isBadLineChar(c: c, inQ: inQ[0], atEnd: p + 1 >= limit) { return true }
-            if inQ[0] == 0 {
-                depth = depth +% (c == '[' ? 1 : (c == ']' ? -1 : 0))
-                if depth < 0 { return true }
-            }
+            if inQ[0] == 0 && !TOML.updateBracketDepth(c: c, &depths) { return true }
             p = TOML.stepQuote(buf, p: p, limit: limit, &inQ)
         }
-        inQ[0] != 0 || depth != 0
+        inQ[0] != 0 || depths[0] != 0 || depths[1] != 0
     }
 
     private static fun parseKeyValue(_ buf: Span<u8>, start: usize, end: usize, nextLine: usize) -> TOMLEntry
@@ -235,7 +244,18 @@ pub struct TOML: Sendable {
         TOML.emptyEntry(TOMLLineKind.eof, next: limit)
     }
 
-    /// Writes `key = "escaped"\n` into `out[at..)`; returns new cursor or `out.count + 1`.
+    private static fun isSafeBareKey(_ key: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if key.count == 0 { return false }
+        for i in 0..key.count {
+            let c: u8 = key[i]
+            let ok: bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.'
+            if !ok { return false }
+        }
+        true
+    }
+
+    /// Writes `key = "escaped"\n` into `out[at..)`; rejects unsafe keys (newline/table injection) returning `out.count + 1`.
     pub static fun writeStringEntry(out: inout Span<u8>, at cursor: usize, _ key: Span<u8>, _ value: Span<u8>, length n: usize) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -243,6 +263,9 @@ pub struct TOML: Sendable {
         requires cursor <= out.count + 1 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
+        if !TOML.isSafeBareKey(key) {
+            return out.count + 1
+        }
         var o: usize = JSONBuilder.raw(&out, at: cursor, key)
         o = JSONBuilder.raw(&out, at: o, " = ")
         o = JSONBuilder.string(&out, at: o, value, length: n)
@@ -288,4 +311,10 @@ test "TOML reaches EOF cleanly & rejects malformed table headers and missing equ
     let noEq: Span<u8> = "orphan_key_without_value\n"
     let eBad2: TOMLEntry = TOML.nextEntry(noEq, from: 0, end: noEq.count)
     expect(eBad2.kind == TOMLLineKind.invalid)
+
+    let badBrace: Span<u8> = "tbl = { a = 1\n"
+    expect(TOML.nextEntry(badBrace, from: 0, end: badBrace.count).kind == TOMLLineKind.invalid)
+
+    var out = Span<u8>(stack: 64)
+    expect(TOML.writeStringEntry(&out, at: 0, "bad\n[sec]", "v", length: 1) > out.count)
 }

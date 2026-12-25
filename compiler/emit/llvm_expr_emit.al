@@ -449,8 +449,7 @@ pub struct LlvmExprEmit {
     pub static fun wrapOptionalSome(v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let z: LlvmVal = LlvmObjOps.objectUndef(&ir, &bst)
         let tagged: LlvmVal = LlvmObjOps.objectSet(&ir, &bst, z, fieldIndex: 0, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1))
-        let v64: LlvmVal = LlvmBuilder.coerce(&ir, &bst, v, to: LlvmTy.i64())
-        LlvmObjOps.objectSet(&ir, &bst, tagged, fieldIndex: 1, v64)
+        LlvmObjOps.objectSet(&ir, &bst, tagged, fieldIndex: 1, v)
     }
 
     /// Resolves `lowerMemberwiseObject` one field write from pre-evaluated `rawFv`.
@@ -460,7 +459,9 @@ pub struct LlvmExprEmit {
         ir: inout Span<u64>, bst: inout Span<u32>
     ) -> u32 {
         let expTy: LlvmTy = LlvmExprP5.memberwiseFieldType(src, tokens, ast, syms, symCount: bst[25], ownerToken: effOwner, structSym: ss, argWrap: wrap, idx: idx, rawTy: rawFv.ty)
-        let fv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, rawFv, to: expTy)
+        let fv: LlvmVal = (expTy.id == 13 && rawFv.ty.id != 13)
+            ? LlvmExprEmit.wrapOptionalSome(v: rawFv, &ir, &bst)
+            : LlvmBuilder.coerce(&ir, &bst, rawFv, to: expTy)
         let fSlot: u32 = LlvmExprP5.memberwiseFieldSlot(src, tokens, ast, syms, symCount: bst[25], ownerToken: effOwner, structSym: ss, argWrap: wrap, idx: idx)
         let fWid: u32 = LlvmExprP5.memberwiseFieldWidth(src, tokens, ast, syms, symCount: bst[25], ownerToken: effOwner, structSym: ss, argWrap: wrap, idx: idx)
         LlvmObjOps.objectSetRange(&ir, &bst, LlvmVal(reg: curReg, ty: LlvmTy.userObject()), fieldIndex: fSlot, width: fWid, fv).reg

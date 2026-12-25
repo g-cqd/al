@@ -108,15 +108,13 @@ pub struct DriverDerive {
         let wantEq: bool = true
         let wantHash: bool = true
         ValueDeriveSynth.synthesizeModule(fSrc, toks[0..tn], ast, extra, moduleRoot: root, wantEq: wantEq, wantHash: wantHash, &genBuf, &genPos, &vStats)
-        if !DriverDerive.hasSubstr(fSrc, b"fun encodeJson(") {
-            CodableSynth.synthesizeModule(fSrc, toks[0..tn], ast, extra, moduleRoot: root, &genBuf, &genPos, &cStats)
-        }
+        CodableSynth.synthesizeModule(fSrc, toks[0..tn], ast, extra, moduleRoot: root, &genBuf, &genPos, &cStats)
         if !DriverDerive.hasSubstr(fSrc, b"fun trackedFieldCount(") {
             ObservableSynth.synthesizeModule(fSrc, toks[0..tn], ast, extra, moduleRoot: root, &genBuf, &genPos, &oStats)
         }
         AttrSynth.synthesizeModule(fSrc, &genBuf, &genPos)
         if cStats[1] != 0 || oStats[1] != 0 {
-            DriverFS.printStr("al derive: @derive error (duplicate @field(N) tag or >64 tracked @derive(Observable) fields)\n")
+            DriverFS.printStr("al derive: Codable/Observable synthesis error (duplicate @field(N), secret Codable field, or >64 tracked fields)\n")
             return false
         }
         true
@@ -203,7 +201,7 @@ pub struct DriverDerive {
             let sOff = srcMeta[fi *% 2] as usize
             let sLen = srcMeta[fi *% 2 +% 1] as usize
             if DriverDerive.scanFileNeedsExpand(modeCode: modeCode, srcPool, off: sOff, len: sLen)
-                || (modeCode != 10 && (ValueDeriveSynth.containsAutoProtoConformance(srcPool, off: sOff, len: sLen) || AttrSynth.containsSynthAttr(srcPool, off: sOff, len: sLen))) { return true }
+                || (modeCode != 10 && (ValueDeriveSynth.containsAutoProtoConformance(srcPool, off: sOff, len: sLen) || AttrSynth.containsSynthAttr(srcPool, off: sOff, len: sLen) || CodableSynth.containsCodableConformance(srcPool, off: sOff, len: sLen))) { return true }
         }
         false
     }
@@ -412,7 +410,7 @@ pub struct DriverDerive {
     }
 
     private static fun needsDeriveExpansion(modeCode: u32, _ srcPool: Span<u8>, sOff: usize, sLen: usize) -> bool {
-        modeCode != 10 && (DriverDerive.containsDeriveAttr(srcPool, off: sOff, len: sLen) || AttrSynth.containsSynthAttr(srcPool, off: sOff, len: sLen) || ValueDeriveSynth.containsAutoProtoConformance(srcPool, off: sOff, len: sLen))
+        modeCode != 10 && (DriverDerive.containsDeriveAttr(srcPool, off: sOff, len: sLen) || AttrSynth.containsSynthAttr(srcPool, off: sOff, len: sLen) || ValueDeriveSynth.containsAutoProtoConformance(srcPool, off: sOff, len: sLen) || CodableSynth.containsCodableConformance(srcPool, off: sOff, len: sLen))
     }
 
     private static fun expandExistentialUniverse(
