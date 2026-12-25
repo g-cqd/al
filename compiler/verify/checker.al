@@ -35,6 +35,7 @@ use compiler.verify.protocol_axioms
 use compiler.verify.sat_rup
 use compiler.verify.sendable_check
 use compiler.verify.spec_verify
+use compiler.verify.switch_exhaust
 
 /// `al` semantic checker & RUP-certified verifier for zero-Swift `al3`.
 pub struct SelfHostCheck {
@@ -321,8 +322,9 @@ pub struct SelfHostCheck {
             rep[2] +%= (effErrs != 0 ? 1 : 0) +% capErrs
         }
         let invErrs: u32 = InvariantVerifier.verifyModuleInvariants(src, tokens, ast, extra, moduleRoot: moduleRoot, &rep)
-        if invErrs != 0 && rep.count >= 3 {
-            rep[2] +%= invErrs
+        let swErrs: u32 = SwitchExhaust.checkModule(src, tokens, ast, extra, syms, symCount: symbolCount, moduleRoot: moduleRoot)
+        if (invErrs +% swErrs) != 0 && rep.count >= 3 {
+            rep[2] +%= invErrs +% swErrs
         }
         rep.count >= 3 ? rep[2] : 0
     }

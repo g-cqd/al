@@ -4,6 +4,7 @@ proven mod compiler.emit.c11_ast
 use compiler.ast.arena
 use compiler.emit.c11_buf
 use compiler.emit.c11_expr
+use compiler.emit.c11_raii
 use compiler.emit.c11_rt
 use compiler.emit.c11_stmt
 use compiler.parser.cursor
@@ -274,6 +275,7 @@ pub struct C11AstEmit {
             cur[30] = 0
             cur[31] = returnType == 0 ? 1 : 0
         }
+        C11Raii.resetScope(&cur)
         C11Buf.putW(&out, &cur, 0x0A7B20, len: 3)
         C11StmtEmit.emitBlockBody(src, tokens, ast, extra, body, tailReturn: returnType != 0, &out, &cur)
         C11Buf.putW(&out, &cur, 0x0A7D, len: 2)
