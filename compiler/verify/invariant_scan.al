@@ -2,6 +2,7 @@
 proven mod compiler.verify.invariant_scan
 
 use compiler.ast.arena
+use compiler.verify.ast_walk
 use compiler.verify.invariant_env
 use compiler.verify.invariant_eval
 
@@ -52,16 +53,11 @@ pub struct InvariantScan {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         node: u32, k: u32, depth: u32, _ fHashes: Span<u32>, fCnt: usize, refFlags: inout Span<u32>
     ) {
-        if k == AstKind.binary() || k == AstKind.index() {
-            InvariantScan.scanFields(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth, fHashes, fCnt: fCnt, &refFlags)
-            InvariantScan.scanFields(src, tokens, ast, extra, node: AstArena.nodeB(ast, node), depth: depth, fHashes, fCnt: fCnt, &refFlags)
-        } else if k == AstKind.unary() || k == AstKind.castExpression() || k == AstKind.callArgument() {
-            InvariantScan.scanFields(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth, fHashes, fCnt: fCnt, &refFlags)
-        } else if k == AstKind.ternary() {
-            InvariantScan.scanFields(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth, fHashes, fCnt: fCnt, &refFlags)
-            InvariantScan.scanList(src, tokens, ast, extra, off: AstArena.nodeB(ast, node) as usize, n: 2, depth: depth, fHashes, fCnt: fCnt, &refFlags)
-        } else if k == AstKind.call() {
-            InvariantScan.scanList(src, tokens, ast, extra, off: AstArena.nodeB(ast, node) as usize, n: AstArena.nodeAux(ast, node) as usize, depth: depth, fHashes, fCnt: fCnt, &refFlags)
+        let _unused: u32 = k
+        var kids = Span<u32>(stack: 16)
+        let n: usize = AstExprWalk.directChildren(ast, extra, node: node, includeCallee: false, &kids)
+        for i in 0..n {
+            InvariantScan.scanFields(src, tokens, ast, extra, node: kids[i], depth: depth, fHashes, fCnt: fCnt, &refFlags)
         }
     }
 

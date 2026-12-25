@@ -181,7 +181,7 @@ pub struct OwnershipStmts {
         let owner: u32 = OwnershipEnv.ownerToken(ast, typeNode: tyN, initNode: initNode)
         let isStk: bool = OwnershipStack.isStackBackedExpr(src, tokens, ast, extra, expr: initNode, names, flags, state)
         let spanF: u32 = OwnershipEnv.spanFlagFor(src, tokens, typeToken: owner)
-        if isVar && spanF != 0 && AstArena.nodeAux(ast, s) == 0 {
+        if isVar && spanF != 0 {
             OwnershipStack.rejectImmutableSpanAlias(src, tokens, ast, extra, bindTok: AstArena.nodeToken(ast, s), initNode: initNode, names, flags, &state)
         }
         let f: u32 = (isVar ? OwnershipEnv.mutableFlag() : 0) | (isStk ? OwnershipEnv.stackLocalFlag() : 0) | spanF | OwnershipLinear.linearFlagFor(src, tokens, syms, owner: owner, state)

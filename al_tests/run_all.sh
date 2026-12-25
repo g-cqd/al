@@ -91,6 +91,7 @@ SUITES=(
     compiler/semir/verify_pentagon.al
     compiler/semir/verify_tests.al
     compiler/semir/verify_tnum.al
+    compiler/verify/ast_walk.al
     compiler/verify/axiom_env.al
     compiler/verify/axiom_law.al
     compiler/verify/axiom_verify.al

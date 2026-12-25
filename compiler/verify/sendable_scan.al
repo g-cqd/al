@@ -9,6 +9,7 @@ use compiler.ast.arena
 use compiler.lexer.token
 use compiler.sema.symbols
 use compiler.verify.actor_proto_check
+use compiler.verify.ast_walk
 
 /// Stateless concurrent-body scanner for `SendableCheck`.
 pub struct SendableScan {
@@ -79,14 +80,15 @@ pub struct SendableScan {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
         _ keys: Span<u64>, _ kinds: Span<u32>, _ shadows: Span<u64>, _ sc: Span<u32>, expr: u32
     ) -> u32 {
-        let k: u32 = AstArena.nodeKind(ast, expr)
         var nsc = Span<u32>(stack: 4)
         SendableScan.childSc(sc, sCnt: sc[2] as usize, &nsc)
-        let a: u32 = AstArena.nodeA(ast, expr)
-        let b: u32 = AstArena.nodeB(ast, expr)
-        let e1: u32 = a != 0 ? SendableScan.scanExpr(src, tokens, ast, extra, syms, keys, kinds, shadows, nsc, expr: a) : 0
-        let skipB: bool = b == 0 || k == AstKind.member() || k == AstKind.castExpression()
-        e1 +% (skipB ? 0 : SendableScan.scanExpr(src, tokens, ast, extra, syms, keys, kinds, shadows, nsc, expr: b))
+        var kids = Span<u32>(stack: 16)
+        let n: usize = AstExprWalk.directChildren(ast, extra, node: expr, includeCallee: true, &kids)
+        var errs: u32 = 0
+        for i in 0..n {
+            errs +%= SendableScan.scanExpr(src, tokens, ast, extra, syms, keys, kinds, shadows, nsc, expr: kids[i])
+        }
+        errs
     }
 
     private static fun scanExpr(

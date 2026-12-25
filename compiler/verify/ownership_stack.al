@@ -7,6 +7,7 @@ proven mod compiler.verify.ownership_stack
 
 use compiler.ast.arena
 use compiler.parser.cursor
+use compiler.verify.ast_walk
 use compiler.verify.ownership_env
 
 /// Stack-escape analysis helpers for the ownership checker.
@@ -57,65 +58,6 @@ pub struct OwnershipStack {
         off0 < src.count && src[off0] >= 'A' && src[off0] <= 'Z'
     }
 
-    private static fun isStackBackedBlock(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        blk: u32, _ names: Span<u64>, _ flags: Span<u32>, _ state: Span<u32>, depth: u32
-    ) -> bool {
-        if blk == 0 || depth > 12 { return false }
-        if AstArena.nodeKind(ast, blk) != AstKind.block() {
-            return OwnershipStack.isStackBackedDepth(src, tokens, ast, extra, expr: blk, names, flags, state, depth: depth +% 1)
-        }
-        let off = AstArena.nodeA(ast, blk) as usize
-        let cnt = AstArena.nodeB(ast, blk) as usize
-        if cnt == 0 || off +% cnt > extra.count { return false }
-        let last: u32 = extra[off +% cnt -% 1]
-        let lk: u32 = AstArena.nodeKind(ast, last)
-        (lk == AstKind.expressionStatement() || lk == AstKind.returnStatement())
-            && OwnershipStack.isStackBackedDepth(src, tokens, ast, extra, expr: AstArena.nodeA(ast, last), names, flags, state, depth: depth +% 1)
-    }
-
-    private static fun isStackBackedStmtExpr(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        expr: u32, _ names: Span<u64>, _ flags: Span<u32>, _ state: Span<u32>, depth: u32
-    ) -> bool {
-        let k: u32 = AstArena.nodeKind(ast, expr)
-        if k == AstKind.doCatchStatement() {
-            return OwnershipStack.isStackBackedBlock(src, tokens, ast, extra, blk: AstArena.nodeA(ast, expr), names, flags, state, depth: depth)
-                || OwnershipStack.isStackBackedBlock(src, tokens, ast, extra, blk: AstArena.nodeB(ast, expr), names, flags, state, depth: depth)
-        }
-        if k == AstKind.switchStatement() {
-            let off = AstArena.nodeB(ast, expr) as usize
-            let cnt = AstArena.nodeAux(ast, expr) as usize
-            for i in 0..cnt {
-                if off +% i < extra.count && OwnershipStack.isStackBackedBlock(src, tokens, ast, extra, blk: AstArena.nodeB(ast, extra[off +% i]), names, flags, state, depth: depth) {
-                    return true
-                }
-            }
-        }
-        false
-    }
-
-    private static fun isStackBackedCompound(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        expr: u32, _ names: Span<u64>, _ flags: Span<u32>, _ state: Span<u32>, depth: u32
-    ) -> bool {
-        let k: u32 = AstArena.nodeKind(ast, expr)
-        if k == AstKind.doCatchStatement() || k == AstKind.switchStatement() {
-            return OwnershipStack.isStackBackedStmtExpr(src, tokens, ast, extra, expr: expr, names, flags, state, depth: depth)
-        }
-        if k == AstKind.ternary() {
-            let pair = AstArena.nodeB(ast, expr) as usize
-            return pair +% 1 < extra.count
-                && (OwnershipStack.isStackBackedDepth(src, tokens, ast, extra, expr: extra[pair], names, flags, state, depth: depth +% 1)
-                    || OwnershipStack.isStackBackedDepth(src, tokens, ast, extra, expr: extra[pair +% 1], names, flags, state, depth: depth +% 1))
-        }
-        if k == AstKind.structLiteral() || k == AstKind.tupleLiteral() {
-            return OwnershipStack.isStackBackedList(src, tokens, ast, extra, off: AstArena.nodeA(ast, expr) as usize, cnt: AstArena.nodeB(ast, expr) as usize, names, flags, state, depth: depth)
-        }
-        k == AstKind.call() && OwnershipStack.isUpperIdentCall(src, tokens, ast, expr: expr)
-            && OwnershipStack.isStackBackedList(src, tokens, ast, extra, off: AstArena.nodeB(ast, expr) as usize, cnt: AstArena.nodeAux(ast, expr) as usize, names, flags, state, depth: depth)
-    }
-
     private static fun isStackBackedDepth(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         expr: u32, _ names: Span<u64>, _ flags: Span<u32>, _ state: Span<u32>, depth: u32
@@ -131,10 +73,17 @@ pub struct OwnershipStack {
         if filledBase != 0 {
             return OwnershipStack.isStackBackedDepth(src, tokens, ast, extra, expr: filledBase, names, flags, state, depth: depth +% 1)
         }
-        if k == AstKind.sliceExpression() || k == AstKind.member() {
-            return OwnershipStack.isStackBackedDepth(src, tokens, ast, extra, expr: AstArena.nodeA(ast, expr), names, flags, state, depth: depth +% 1)
+        if k == AstKind.call() && OwnershipStack.isUpperIdentCall(src, tokens, ast, expr: expr) {
+            return OwnershipStack.isStackBackedList(src, tokens, ast, extra, off: AstArena.nodeB(ast, expr) as usize, cnt: AstArena.nodeAux(ast, expr) as usize, names, flags, state, depth: depth)
         }
-        OwnershipStack.isStackBackedCompound(src, tokens, ast, extra, expr: expr, names, flags, state, depth: depth)
+        var kids = Span<u32>(stack: 16)
+        let n: usize = AstExprWalk.valueFlowChildren(ast, extra, node: expr, &kids)
+        for i in 0..n {
+            if OwnershipStack.isStackBackedDepth(src, tokens, ast, extra, expr: kids[i], names, flags, state, depth: depth +% 1) {
+                return true
+            }
+        }
+        false
     }
 
     /// Returns `true` iff `expr` evaluates to a stack-local buffer or a view derived from one.
@@ -149,7 +98,7 @@ pub struct OwnershipStack {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         expr: u32, _ names: Span<u64>, _ flags: Span<u32>, _ state: Span<u32>, depth: u32
     ) -> bool {
-        if expr == 0 || depth > 8 { return false }
+        if expr == 0 || depth > 12 { return false }
         let k: u32 = AstArena.nodeKind(ast, expr)
         if k == AstKind.ident() {
             let srcB: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, expr), names, state)
@@ -157,14 +106,15 @@ pub struct OwnershipStack {
                 && (flags[srcB as usize] & OwnershipEnv.spanFlag()) != 0
                 && (flags[srcB as usize] & OwnershipEnv.mutableFlag()) == 0
         }
-        if k == AstKind.sliceExpression() {
-            return OwnershipStack.hasImmutableSpanRef(src, tokens, ast, extra, expr: AstArena.nodeA(ast, expr), names, flags, state, depth: depth +% 1)
+        if k == AstKind.structLiteral() || k == AstKind.tupleLiteral() {
+            return false
         }
-        if k == AstKind.ternary() {
-            let pair = AstArena.nodeB(ast, expr) as usize
-            return pair +% 1 < extra.count
-                && (OwnershipStack.hasImmutableSpanRef(src, tokens, ast, extra, expr: extra[pair], names, flags, state, depth: depth +% 1)
-                    || OwnershipStack.hasImmutableSpanRef(src, tokens, ast, extra, expr: extra[pair +% 1], names, flags, state, depth: depth +% 1))
+        var kids = Span<u32>(stack: 16)
+        let n: usize = AstExprWalk.valueFlowChildren(ast, extra, node: expr, &kids)
+        for i in 0..n {
+            if OwnershipStack.hasImmutableSpanRef(src, tokens, ast, extra, expr: kids[i], names, flags, state, depth: depth +% 1) {
+                return true
+            }
         }
         false
     }
