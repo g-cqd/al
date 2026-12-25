@@ -50,13 +50,19 @@ if ! grep -q "AddressSanitizer: heap-use-after-free" "$TMP/uaf.err"; then
 fi
 echo "  ok: AddressSanitizer caught live heap-use-after-free"
 
-echo "[sanitizers] 3/4: E0012 mutual-exclusion guard on al build --sanitize=all"
+echo "[sanitizers] 3/4: E0012 (--sanitize=all) & E0013 (--cert-ct + --sanitize) mutual-exclusion guards"
 if "$AL" build --sanitize=all "$TMP/uaf.al" -o "$TMP/bad_bin" >"$TMP/e0012.out" 2>&1; then
   echo "FAIL: al build --sanitize=all should fail with E0012!" >&2
   exit 1
 fi
 grep -q "E0012" "$TMP/e0012.out"
 echo "  ok: E0012 rejected al build --sanitize=all"
+if "$AL" build-obj --cert-ct --sanitize=asan "$TMP/uaf.al" -o "$TMP/bad_ct.o" >"$TMP/e0013.out" 2>&1; then
+  echo "FAIL: al build-obj --cert-ct --sanitize=asan should fail with E0013!" >&2
+  exit 1
+fi
+grep -q "E0013" "$TMP/e0013.out"
+echo "  ok: E0013 rejected al build-obj --cert-ct --sanitize=asan"
 
 echo "[sanitizers] 4/4: ISO C11 -std=c11 -Wpedantic -Wall -Wextra -Werror under ASan+UBSan and TSan"
 cat > "$TMP/c11_raii.al" <<'EOF'

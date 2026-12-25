@@ -80,6 +80,15 @@ step_devtools() {
 step_soundness() {
   if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
   AL_BIN="$AL" bash scripts/test_verify_soundness.sh
+  "$AL" test --auto compiler/tests/ast_completeness_test.al
+  AL_BIN="$AL" bash scripts/test_cert_ct_adversarial.sh
+  AL_BIN="$AL" bash scripts/test_cert_corrupt_fuzz.sh
+  AL_BIN="$AL" bash scripts/test_verifier_soundness_fuzz.sh
+}
+step_scale() {
+  if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
+  AL_BIN="$AL" bash scripts/test_huge_deps.sh
+  AL_BIN="$AL" bash scripts/test_compiler_speed_gate.sh
 }
 step_pco() {
   if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
@@ -97,9 +106,10 @@ step_pco() {
 step_sanitizers() {
   if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
   AL_BIN="$AL" bash scripts/test_sanitizers.sh
+  AL_BIN="$AL" bash scripts/test_concurrency_san.sh
 }
 
-STEPS=(workflows bootstrap ddc lint selfhost tests conformance cache examples devtools soundness sanitizers pco)
+STEPS=(workflows bootstrap ddc lint selfhost tests conformance cache examples devtools soundness sanitizers scale pco)
 
 if [[ "${1:-}" == "--list" ]]; then
   printf '%s\n' "${STEPS[@]//_/-}"
