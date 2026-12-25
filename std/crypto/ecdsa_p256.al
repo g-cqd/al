@@ -6,6 +6,10 @@ proven mod al.std.crypto.ecdsa_p256
 
 use al.std.crypto.constant_time
 use al.std.crypto.nist_ec
+use al.std.crypto.nist_ec_field
+use al.std.crypto.nist_ec_jac
+use al.std.crypto.nist_ec_mont_mul
+use al.std.crypto.nist_ec_mont_sqr
 use al.std.crypto.nist_ec_table
 use al.std.crypto.sha256
 
@@ -62,8 +66,8 @@ pub struct ECDSAP256: Sendable {
         ECDSAP256.loadCurve(&modP, &pR, &pR2, &modN, &nR, &nR2, &bM, &gPt)
 
         var d = Span<u64>(stack: 4)
-        NistEC.fromBEBytes(privKey32, at: 0, n: 4, &d)
-        if NistEC.isZero(d, n: 4) || !NistEC.lessThan(d, modN, n: 4) { return false }
+        NistField.fromBEBytes(privKey32, at: 0, n: 4, &d)
+        if NistField.isZero(d, n: 4) || !NistField.lessThan(d, modN, n: 4) { return false }
 
         var loTbl = Span<u64>(stack: 128)
         var hiTbl = Span<u64>(stack: 128)
@@ -77,13 +81,13 @@ pub struct ECDSAP256: Sendable {
         var x = Span<u64>(stack: 4)
         var y = Span<u64>(stack: 4)
         let one: Span<u64> = [1, 0, 0, 0]
-        NistEC.montInvert(qPt[8..12], modP, m0Inv: 1, pR, n: 4, &zInvM)
-        NistEC.montMul(qPt[0..4], zInvM, modP, m0Inv: 1, n: 4, &xM)
-        NistEC.montMul(qPt[4..8], zInvM, modP, m0Inv: 1, n: 4, &yM)
-        NistEC.montMul(xM, one, modP, m0Inv: 1, n: 4, &x)
-        NistEC.montMul(yM, one, modP, m0Inv: 1, n: 4, &y)
-        NistEC.toBEBytes(x, n: 4, &pubKey64, at: 0)
-        NistEC.toBEBytes(y, n: 4, &pubKey64, at: 32)
+        NistMontSqr.montInvert(qPt[8..12], modP, m0Inv: 1, pR, n: 4, &zInvM)
+        NistMontMul.montMul(qPt[0..4], zInvM, modP, m0Inv: 1, n: 4, &xM)
+        NistMontMul.montMul(qPt[4..8], zInvM, modP, m0Inv: 1, n: 4, &yM)
+        NistMontMul.montMul(xM, one, modP, m0Inv: 1, n: 4, &x)
+        NistMontMul.montMul(yM, one, modP, m0Inv: 1, n: 4, &y)
+        NistField.toBEBytes(x, n: 4, &pubKey64, at: 0)
+        NistField.toBEBytes(y, n: 4, &pubKey64, at: 32)
         ConstantTime.wipe(&d)
         true
     }
@@ -108,12 +112,12 @@ pub struct ECDSAP256: Sendable {
         var d = Span<u64>(stack: 4)
         var k = Span<u64>(stack: 4)
         var z = Span<u64>(stack: 4)
-        NistEC.fromBEBytes(privKey32, at: 0, n: 4, &d)
-        NistEC.fromBEBytes(k32, at: 0, n: 4, &k)
-        NistEC.fromBEBytes(digest32, at: 0, n: 4, &z)
-        if NistEC.isZero(d, n: 4) || !NistEC.lessThan(d, modN, n: 4) { return false }
-        if NistEC.isZero(k, n: 4) || !NistEC.lessThan(k, modN, n: 4) { return false }
-        if !NistEC.lessThan(z, modN, n: 4) { NistEC.modSub(z, modN, modN, n: 4, &z) }
+        NistField.fromBEBytes(privKey32, at: 0, n: 4, &d)
+        NistField.fromBEBytes(k32, at: 0, n: 4, &k)
+        NistField.fromBEBytes(digest32, at: 0, n: 4, &z)
+        if NistField.isZero(d, n: 4) || !NistField.lessThan(d, modN, n: 4) { return false }
+        if NistField.isZero(k, n: 4) || !NistField.lessThan(k, modN, n: 4) { return false }
+        if !NistField.lessThan(z, modN, n: 4) { NistField.modSub(z, modN, modN, n: 4, &z) }
 
         var loTbl = Span<u64>(stack: 128)
         var hiTbl = Span<u64>(stack: 128)
@@ -124,11 +128,11 @@ pub struct ECDSAP256: Sendable {
         var zInvM = Span<u64>(stack: 4)
         var rxM = Span<u64>(stack: 4)
         var r = Span<u64>(stack: 4)
-        NistEC.montInvert(rPt[8..12], modP, m0Inv: 1, pR, n: 4, &zInvM)
-        NistEC.montMul(rPt[0..4], zInvM, modP, m0Inv: 1, n: 4, &rxM)
-        NistEC.montMul(rxM, one, modP, m0Inv: 1, n: 4, &r)
-        if !NistEC.lessThan(r, modN, n: 4) { NistEC.modSub(r, modN, modN, n: 4, &r) }
-        if NistEC.isZero(r, n: 4) { return false }
+        NistMontSqr.montInvert(rPt[8..12], modP, m0Inv: 1, pR, n: 4, &zInvM)
+        NistMontMul.montMul(rPt[0..4], zInvM, modP, m0Inv: 1, n: 4, &rxM)
+        NistMontMul.montMul(rxM, one, modP, m0Inv: 1, n: 4, &r)
+        if !NistField.lessThan(r, modN, n: 4) { NistField.modSub(r, modN, modN, n: 4, &r) }
+        if NistField.isZero(r, n: 4) { return false }
 
         // s = k^(-1) * (z + r * d) mod n
         var kM = Span<u64>(stack: 4)
@@ -140,21 +144,21 @@ pub struct ECDSAP256: Sendable {
         var sumM = Span<u64>(stack: 4)
         var sM = Span<u64>(stack: 4)
         var s = Span<u64>(stack: 4)
-        NistEC.montMul(k, nR2, modN, m0Inv: n0Inv, n: 4, &kM)
-        NistEC.montInvert(kM, modN, m0Inv: n0Inv, nR, n: 4, &kInvM)
-        NistEC.montMul(r, nR2, modN, m0Inv: n0Inv, n: 4, &rM)
-        NistEC.montMul(d, nR2, modN, m0Inv: n0Inv, n: 4, &dM)
-        NistEC.montMul(z, nR2, modN, m0Inv: n0Inv, n: 4, &zM)
-        NistEC.montMul(rM, dM, modN, m0Inv: n0Inv, n: 4, &rdM)
-        NistEC.modAdd(zM, rdM, modN, n: 4, &sumM)
-        NistEC.montMul(kInvM, sumM, modN, m0Inv: n0Inv, n: 4, &sM)
-        NistEC.montMul(sM, one, modN, m0Inv: n0Inv, n: 4, &s)
-        let ok: bool = !NistEC.isZero(s, n: 4)
+        NistMontMul.montMul(k, nR2, modN, m0Inv: n0Inv, n: 4, &kM)
+        NistMontSqr.montInvert(kM, modN, m0Inv: n0Inv, nR, n: 4, &kInvM)
+        NistMontMul.montMul(r, nR2, modN, m0Inv: n0Inv, n: 4, &rM)
+        NistMontMul.montMul(d, nR2, modN, m0Inv: n0Inv, n: 4, &dM)
+        NistMontMul.montMul(z, nR2, modN, m0Inv: n0Inv, n: 4, &zM)
+        NistMontMul.montMul(rM, dM, modN, m0Inv: n0Inv, n: 4, &rdM)
+        NistField.modAdd(zM, rdM, modN, n: 4, &sumM)
+        NistMontMul.montMul(kInvM, sumM, modN, m0Inv: n0Inv, n: 4, &sM)
+        NistMontMul.montMul(sM, one, modN, m0Inv: n0Inv, n: 4, &s)
+        let ok: bool = !NistField.isZero(s, n: 4)
         if ok {
-            NistEC.toBEBytes(r, n: 4, &sig64, at: 0)
-            NistEC.toBEBytes(s, n: 4, &sig64, at: 32)
+            NistField.toBEBytes(r, n: 4, &sig64, at: 0)
+            NistField.toBEBytes(s, n: 4, &sig64, at: 32)
         } else {
-            NistEC.modAdd(zero, zero, modN, n: 4, &s)
+            NistField.modAdd(zero, zero, modN, n: 4, &s)
         }
         ConstantTime.wipe(&d)
         ConstantTime.wipe(&k)
@@ -169,13 +173,13 @@ pub struct ECDSAP256: Sendable {
     spec { effects no_alloc, no_recursion; requires pubKey64.count >= 64 && bM.count >= 4 && modP.count >= 4 && pR.count >= 4 && pR2.count >= 4 && qPt.count >= 12 } {
         var qx = Span<u64>(stack: 4)
         var qy = Span<u64>(stack: 4)
-        NistEC.fromBEBytes(pubKey64, at: 0, n: 4, &qx)
-        NistEC.fromBEBytes(pubKey64, at: 32, n: 4, &qy)
-        if !NistEC.lessThan(qx, modP, n: 4) || !NistEC.lessThan(qy, modP, n: 4) { return false }
+        NistField.fromBEBytes(pubKey64, at: 0, n: 4, &qx)
+        NistField.fromBEBytes(pubKey64, at: 32, n: 4, &qy)
+        if !NistField.lessThan(qx, modP, n: 4) || !NistField.lessThan(qy, modP, n: 4) { return false }
         var qxM = Span<u64>(stack: 4)
         var qyM = Span<u64>(stack: 4)
-        NistEC.montMul(qx, pR2, modP, m0Inv: 1, n: 4, &qxM)
-        NistEC.montMul(qy, pR2, modP, m0Inv: 1, n: 4, &qyM)
+        NistMontMul.montMul(qx, pR2, modP, m0Inv: 1, n: 4, &qxM)
+        NistMontMul.montMul(qy, pR2, modP, m0Inv: 1, n: 4, &qyM)
         if !NistEC.isOnCurve(qxM, qyM, bM, modP, p0Inv: 1, n: 4) { return false }
         for i in 0..4 {
             qPt[i] = qxM[i]
@@ -203,51 +207,51 @@ pub struct ECDSAP256: Sendable {
 
         var r = Span<u64>(stack: 4)
         var s = Span<u64>(stack: 4)
-        NistEC.fromBEBytes(sig64, at: 0, n: 4, &r)
-        NistEC.fromBEBytes(sig64, at: 32, n: 4, &s)
-        if NistEC.isZero(r, n: 4) || !NistEC.lessThan(r, modN, n: 4) { return false }
-        if NistEC.isZero(s, n: 4) || !NistEC.lessThan(s, modN, n: 4) { return false }
+        NistField.fromBEBytes(sig64, at: 0, n: 4, &r)
+        NistField.fromBEBytes(sig64, at: 32, n: 4, &s)
+        if NistField.isZero(r, n: 4) || !NistField.lessThan(r, modN, n: 4) { return false }
+        if NistField.isZero(s, n: 4) || !NistField.lessThan(s, modN, n: 4) { return false }
 
         var qPt = Span<u64>(stack: 12)
         if !ECDSAP256.decodePublicKey(pubKey64, bM, modP, pR, pR2, &qPt) { return false }
 
         var z = Span<u64>(stack: 4)
-        NistEC.fromBEBytes(digest32, at: 0, n: 4, &z)
-        if !NistEC.lessThan(z, modN, n: 4) { NistEC.modSub(z, modN, modN, n: 4, &z) }
+        NistField.fromBEBytes(digest32, at: 0, n: 4, &z)
+        if !NistField.lessThan(z, modN, n: 4) { NistField.modSub(z, modN, modN, n: 4, &z) }
 
         var wRaw = Span<u64>(stack: 4)
         var wM = Span<u64>(stack: 4)
         var u1 = Span<u64>(stack: 4)
         var u2 = Span<u64>(stack: 4)
-        NistEC.modInvertModNPublic(s, modN, n: 4, &wRaw)
-        NistEC.montMul(wRaw, nR2, modN, m0Inv: n0Inv, n: 4, &wM)
+        NistField.modInvertModNPublic(s, modN, n: 4, &wRaw)
+        NistMontMul.montMul(wRaw, nR2, modN, m0Inv: n0Inv, n: 4, &wM)
         // montMul(z, wM) = z * (w * R) * R^(-1) = z * w mod n directly (saves 4 montMuls + full 256-bit exponentiation!)
-        NistEC.montMul(z, wM, modN, m0Inv: n0Inv, n: 4, &u1)
-        NistEC.montMul(r, wM, modN, m0Inv: n0Inv, n: 4, &u2)
+        NistMontMul.montMul(z, wM, modN, m0Inv: n0Inv, n: 4, &u1)
+        NistMontMul.montMul(r, wM, modN, m0Inv: n0Inv, n: 4, &u2)
 
         var gOddAff = Span<u64>(stack: 128)
         NistECTable.loadP256OddG(&gOddAff)
         var sum = Span<u64>(stack: 12)
-        NistEC.doubleScalarMultJacobianWNAF(u1, gOddAff, u2, qPt, modP, p0Inv: 1, pR, pR2, n: 4, &sum)
-        if NistEC.isZero(sum[8..12], n: 4) { return false }
+        NistJac.doubleScalarMultJacobianWNAF(u1, gOddAff, u2, qPt, modP, p0Inv: 1, pR, pR2, n: 4, &sum)
+        if NistField.isZero(sum[8..12], n: 4) { return false }
 
         // ZERO-INVERSION JACOBIAN VERIFY CHECK! `x = X / Z^2 == r (mod n)` <-> `X == r * Z^2 (mod p)` OR `X == (r + n) * Z^2 (mod p)`!
         var z2 = Span<u64>(stack: 4)
-        NistEC.montMul(sum[8..12], sum[8..12], modP, m0Inv: 1, n: 4, &z2)
+        NistMontMul.montMul(sum[8..12], sum[8..12], modP, m0Inv: 1, n: 4, &z2)
         var rModP = Span<u64>(stack: 4)
         var rZ2 = Span<u64>(stack: 4)
-        NistEC.montMul(r, pR2, modP, m0Inv: 1, n: 4, &rModP)
-        NistEC.montMul(rModP, z2, modP, m0Inv: 1, n: 4, &rZ2)
+        NistMontMul.montMul(r, pR2, modP, m0Inv: 1, n: 4, &rModP)
+        NistMontMul.montMul(rModP, z2, modP, m0Inv: 1, n: 4, &rZ2)
         var diff1: u64 = 0
         for i in 0..4 { diff1 |= sum[i] ^ rZ2[i] }
         if diff1 == 0 { return true }
         var pMinusN = Span<u64>(stack: 4)
-        NistEC.modSub(modP, modN, modP, n: 4, &pMinusN)
-        if !NistEC.lessThan(r, pMinusN, n: 4) { return false }
+        NistField.modSub(modP, modN, modP, n: 4, &pMinusN)
+        if !NistField.lessThan(r, pMinusN, n: 4) { return false }
         var rPlusN = Span<u64>(stack: 4)
-        NistEC.modAdd(r, modN, modP, n: 4, &rPlusN)
-        NistEC.montMul(rPlusN, pR2, modP, m0Inv: 1, n: 4, &rModP)
-        NistEC.montMul(rModP, z2, modP, m0Inv: 1, n: 4, &rZ2)
+        NistField.modAdd(r, modN, modP, n: 4, &rPlusN)
+        NistMontMul.montMul(rPlusN, pR2, modP, m0Inv: 1, n: 4, &rModP)
+        NistMontMul.montMul(rModP, z2, modP, m0Inv: 1, n: 4, &rZ2)
         var diff2: u64 = 0
         for i in 0..4 { diff2 |= sum[i] ^ rZ2[i] }
         diff2 == 0

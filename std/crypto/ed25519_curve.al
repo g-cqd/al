@@ -1,0 +1,338 @@
+// style:disable:file lint function_body_length -- Unrolled extended twisted Edwards point & GF(2^255-19) helpers
+/// Extended twisted Edwards point arithmetic & GF(2^255 - 19) helpers for RFC 8032 Ed25519 (zero heap).
+proven mod al.std.crypto.ed25519_curve
+
+use al.std.crypto.constant_time
+use al.std.crypto.curve25519_field
+
+/// Extended twisted Edwards curve & field helpers (`no_alloc`, `no_recursion`).
+pub struct Ed25519Curve: Sendable {
+    /// Branchless constant-time 64-bit select (caller holds outer `constant_time` DIT scope).
+    @inline(always)
+    pub static fun ctSelectU64(_ cond: bool, _ ifTrue: u64, _ ifFalse: u64) -> u64
+    spec { effects no_alloc, no_recursion } {
+        let mask: u64 = 0 -% (cond as u64)
+        (ifTrue & mask) | (ifFalse & (~mask))
+    }
+
+    @inline(always)
+    pub static fun feCopy(_ src: Span<u64>, dst: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires src.count >= 5 && dst.count >= 5 } {
+        for i in 0..5 { dst[i] = src[i] }
+    }
+
+    @inline(always)
+    pub static fun feCarry(a: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires a.count >= 5 } {
+        let m: u64 = Field25519.mask51()
+        var c: u64 = a[0] >> 51
+        a[0] = a[0] & m
+        a[1] = a[1] +% c
+        c = a[1] >> 51
+        a[1] = a[1] & m
+        a[2] = a[2] +% c
+        c = a[2] >> 51
+        a[2] = a[2] & m
+        a[3] = a[3] +% c
+        c = a[3] >> 51
+        a[3] = a[3] & m
+        a[4] = a[4] +% c
+        c = a[4] >> 51
+        a[4] = a[4] & m
+        a[0] = a[0] +% (c *% 19)
+    }
+
+    @inline(always)
+    pub static fun feNeg(_ a: Span<u64>, out: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires a.count >= 5 && out.count >= 5 } {
+        let z: Span<u64> = [0, 0, 0, 0, 0]
+        var t = Span<u64>(stack: 5)
+        Ed25519Curve.feCopy(a, &t)
+        Ed25519Curve.feCarry(&t)
+        Field25519.sub(z, t, &out)
+        Ed25519Curve.feCarry(&out)
+    }
+
+    @inline(always)
+    pub static fun feSubNorm(_ a: Span<u64>, _ b: Span<u64>, out: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires a.count >= 5 && b.count >= 5 && out.count >= 5 } {
+        var bn = Span<u64>(stack: 5)
+        Ed25519Curve.feCopy(b, &bn)
+        Ed25519Curve.feCarry(&bn)
+        Field25519.sub(a, bn, &out)
+        Ed25519Curve.feCarry(&out)
+    }
+
+    /// Constant-time modular inversion `z^(p - 2) mod p` (outer `publicKey`/`sign` holds `DIT`).
+    pub static fun feInvert(_ z: Span<u64>, out: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires z.count >= 5 && out.count >= 5 } {
+        var z2 = Span<u64>(stack: 5)
+        var z9 = Span<u64>(stack: 5)
+        var z11 = Span<u64>(stack: 5)
+        var t0 = Span<u64>(stack: 5)
+        var t1 = Span<u64>(stack: 5)
+        var z2p5 = Span<u64>(stack: 5)
+        var z2p10 = Span<u64>(stack: 5)
+        var z2p20 = Span<u64>(stack: 5)
+        var z2p50 = Span<u64>(stack: 5)
+        var z2p100 = Span<u64>(stack: 5)
+        Field25519.square(z, &z2)
+        Field25519.squareN(z2, rounds: 2, &t0)
+        Field25519.mul(t0, z, &z9)
+        Field25519.mul(z9, z2, &z11)
+        Field25519.square(z11, &t0)
+        Field25519.mul(t0, z9, &z2p5)
+        Field25519.squareN(z2p5, rounds: 5, &t0)
+        Field25519.mul(t0, z2p5, &z2p10)
+        Field25519.squareN(z2p10, rounds: 10, &t0)
+        Field25519.mul(t0, z2p10, &z2p20)
+        Field25519.squareN(z2p20, rounds: 20, &t0)
+        Field25519.mul(t0, z2p20, &t1)
+        Field25519.squareN(t1, rounds: 10, &t0)
+        Field25519.mul(t0, z2p10, &z2p50)
+        Field25519.squareN(z2p50, rounds: 50, &t0)
+        Field25519.mul(t0, z2p50, &z2p100)
+        Field25519.squareN(z2p100, rounds: 100, &t0)
+        Field25519.mul(t0, z2p100, &t1)
+        Field25519.squareN(t1, rounds: 50, &t0)
+        Field25519.mul(t0, z2p50, &t1)
+        Field25519.squareN(t1, rounds: 5, &t0)
+        Field25519.mul(t0, z11, &out)
+        ConstantTime.wipe(&z2)
+        ConstantTime.wipe(&z9)
+        ConstantTime.wipe(&z11)
+        ConstantTime.wipe(&t0)
+        ConstantTime.wipe(&t1)
+        ConstantTime.wipe(&z2p5)
+        ConstantTime.wipe(&z2p10)
+        ConstantTime.wipe(&z2p20)
+        ConstantTime.wipe(&z2p50)
+        ConstantTime.wipe(&z2p100)
+    }
+
+    /// Computes `z^((p - 5) / 8) = z^(2^252 - 3) mod p`.
+    pub static fun fePow22523(_ z: Span<u64>, out: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires z.count >= 5 && out.count >= 5 } {
+        var t0 = Span<u64>(stack: 5)
+        var t1 = Span<u64>(stack: 5)
+        var t2 = Span<u64>(stack: 5)
+        var t3 = Span<u64>(stack: 5)
+        Field25519.square(z, &t0)
+        Field25519.squareN(t0, rounds: 2, &t1)
+        Field25519.mul(z, t1, &t1)
+        Field25519.mul(t0, t1, &t0)
+        Field25519.square(t0, &t0)
+        Field25519.mul(t1, t0, &t0)
+        Field25519.squareN(t0, rounds: 5, &t1)
+        Field25519.mul(t1, t0, &t0)
+        Field25519.squareN(t0, rounds: 10, &t1)
+        Field25519.mul(t1, t0, &t1)
+        Field25519.squareN(t1, rounds: 20, &t2)
+        Field25519.mul(t2, t1, &t1)
+        Field25519.squareN(t1, rounds: 10, &t1)
+        Field25519.mul(t1, t0, &t0)
+        Field25519.squareN(t0, rounds: 50, &t1)
+        Field25519.mul(t1, t0, &t1)
+        Field25519.squareN(t1, rounds: 100, &t2)
+        Field25519.mul(t2, t1, &t1)
+        Field25519.squareN(t1, rounds: 50, &t1)
+        Field25519.mul(t1, t0, &t0)
+        Field25519.squareN(t0, rounds: 2, &t3)
+        Field25519.mul(t3, z, &out)
+    }
+
+    pub static fun pointIdentity(p: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires p.count >= 20 } {
+        for i in 0..20 { p[i] = 0 }
+        p[5] = 1
+        p[10] = 1
+    }
+
+    pub static fun pointBase(p: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires p.count >= 20 } {
+        let bx: Span<u64> = [0x62d608f25d51a, 0x412a4b4f6592a, 0x75b7171a4b31d, 0x1ff60527118fe, 0x216936d3cd6e5]
+        let by: Span<u64> = [0x6666666666658, 0x4cccccccccccc, 0x1999999999999, 0x3333333333333, 0x6666666666666]
+        let bt: Span<u64> = [0x68ab3a5b7dda3, 0x00eea2a5eadbb, 0x2af8df483c27e, 0x332b375274732, 0x67875f0fd78b7]
+        for i in 0..5 {
+            p[i] = bx[i]
+            p[5 + i] = by[i]
+            p[10 + i] = 0
+            p[15 + i] = bt[i]
+        }
+        p[10] = 1
+    }
+
+    /// Unified complete extended twisted Edwards point addition `out = p + q` (HWCD 2008 §3.1, `a = -1`).
+    pub static fun pointAdd(_ p: Span<u64>, _ q: Span<u64>, out: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires p.count >= 20 && q.count >= 20 && out.count >= 20 } {
+        let d2: Span<u64> = [0x69b9426b2f159, 0x35050762add7a, 0x3cf44c0038052, 0x6738cc7407977, 0x2406d9dc56dff]
+        var a = Span<u64>(stack: 5)
+        var b = Span<u64>(stack: 5)
+        var c = Span<u64>(stack: 5)
+        var d = Span<u64>(stack: 5)
+        var e = Span<u64>(stack: 5)
+        var f = Span<u64>(stack: 5)
+        var g = Span<u64>(stack: 5)
+        var h = Span<u64>(stack: 5)
+        var t0 = Span<u64>(stack: 5)
+        var t1 = Span<u64>(stack: 5)
+        Ed25519Curve.feSubNorm(p[5..10], p[0..5], &t0)
+        Ed25519Curve.feSubNorm(q[5..10], q[0..5], &t1)
+        Field25519.mul(t0, t1, &a)
+        Field25519.add(p[5..10], p[0..5], &t0)
+        Field25519.add(q[5..10], q[0..5], &t1)
+        Field25519.mul(t0, t1, &b)
+        Field25519.mul(p[15..20], q[15..20], &t0)
+        Field25519.mul(t0, d2, &c)
+        Field25519.mul(p[10..15], q[10..15], &t0)
+        Field25519.add(t0, t0, &d)
+        Ed25519Curve.feSubNorm(b, a, &e)
+        Ed25519Curve.feSubNorm(d, c, &f)
+        Field25519.add(d, c, &g)
+        Field25519.add(b, a, &h)
+        var ox = Span<u64>(stack: 5)
+        var oy = Span<u64>(stack: 5)
+        var oz = Span<u64>(stack: 5)
+        var ot = Span<u64>(stack: 5)
+        Field25519.mul(e, f, &ox)
+        Field25519.mul(g, h, &oy)
+        Field25519.mul(f, g, &oz)
+        Field25519.mul(e, h, &ot)
+        for i in 0..5 {
+            out[i] = ox[i]
+            out[5 + i] = oy[i]
+            out[10 + i] = oz[i]
+            out[15 + i] = ot[i]
+        }
+    }
+
+    /// Dedicated extended twisted Edwards point doubling `out = 2 * p` (`a = -1`, 4M + 4S).
+    pub static fun pointDouble(_ p: Span<u64>, out: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires p.count >= 20 && out.count >= 20 } {
+        var a = Span<u64>(stack: 5)
+        var b = Span<u64>(stack: 5)
+        var c = Span<u64>(stack: 5)
+        var e = Span<u64>(stack: 5)
+        var f = Span<u64>(stack: 5)
+        var g = Span<u64>(stack: 5)
+        var h = Span<u64>(stack: 5)
+        var t0 = Span<u64>(stack: 5)
+        var t1 = Span<u64>(stack: 5)
+        Field25519.square(p[0..5], &a)
+        Field25519.square(p[5..10], &b)
+        Field25519.square(p[10..15], &t0)
+        Field25519.add(t0, t0, &c)
+        Field25519.add(a, b, &h)
+        Field25519.add(p[0..5], p[5..10], &t0)
+        Field25519.square(t0, &t1)
+        Ed25519Curve.feSubNorm(h, t1, &e)
+        Ed25519Curve.feSubNorm(a, b, &g)
+        Field25519.add(c, g, &f)
+        Ed25519Curve.feCarry(&f)
+        var ox = Span<u64>(stack: 5)
+        var oy = Span<u64>(stack: 5)
+        var oz = Span<u64>(stack: 5)
+        var ot = Span<u64>(stack: 5)
+        Field25519.mul(e, f, &ox)
+        Field25519.mul(g, h, &oy)
+        Field25519.mul(f, g, &oz)
+        Field25519.mul(e, h, &ot)
+        for i in 0..5 {
+            out[i] = ox[i]
+            out[5 + i] = oy[i]
+            out[10 + i] = oz[i]
+            out[15 + i] = ot[i]
+        }
+    }
+
+    pub static fun pointNegate(_ p: Span<u64>, out: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires p.count >= 20 && out.count >= 20 } {
+        var nx = Span<u64>(stack: 5)
+        var nt = Span<u64>(stack: 5)
+        Ed25519Curve.feNeg(p[0..5], &nx)
+        Ed25519Curve.feNeg(p[15..20], &nt)
+        for i in 0..5 {
+            out[i] = nx[i]
+            out[5 + i] = p[5 + i]
+            out[10 + i] = p[10 + i]
+            out[15 + i] = nt[i]
+        }
+    }
+
+    /// Fast mixed extended + affine Niels addition `out = p + niels` (`niels = (y+x, y-x, 2d*x*y)`, 7M, zero `Z` mul!).
+    pub static fun pointAddNiels(_ p: Span<u64>, _ niels: Span<u64>, out: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires p.count >= 20 && niels.count >= 15 && out.count >= 20 } {
+        var a = Span<u64>(stack: 5)
+        var b = Span<u64>(stack: 5)
+        var c = Span<u64>(stack: 5)
+        var d = Span<u64>(stack: 5)
+        var e = Span<u64>(stack: 5)
+        var f = Span<u64>(stack: 5)
+        var g = Span<u64>(stack: 5)
+        var h = Span<u64>(stack: 5)
+        var t0 = Span<u64>(stack: 5)
+        Ed25519Curve.feSubNorm(p[5..10], p[0..5], &t0)
+        Field25519.mul(t0, niels[5..10], &a)
+        Field25519.add(p[5..10], p[0..5], &t0)
+        Field25519.mul(t0, niels[0..5], &b)
+        Field25519.mul(p[15..20], niels[10..15], &c)
+        Field25519.add(p[10..15], p[10..15], &d)
+        Ed25519Curve.feSubNorm(b, a, &e)
+        Ed25519Curve.feSubNorm(d, c, &f)
+        Field25519.add(d, c, &g)
+        Field25519.add(b, a, &h)
+        var ox = Span<u64>(stack: 5)
+        var oy = Span<u64>(stack: 5)
+        var oz = Span<u64>(stack: 5)
+        var ot = Span<u64>(stack: 5)
+        Field25519.mul(e, f, &ox)
+        Field25519.mul(g, h, &oy)
+        Field25519.mul(f, g, &oz)
+        Field25519.mul(e, h, &ot)
+        for i in 0..5 {
+            out[i] = ox[i]
+            out[5 + i] = oy[i]
+            out[10 + i] = oz[i]
+            out[15 + i] = ot[i]
+        }
+    }
+
+    /// Fast mixed extended + affine Niels subtraction `out = p - niels` (swaps `y+x`/`y-x`, negates `2d*x*y`!).
+    pub static fun pointSubNiels(_ p: Span<u64>, _ niels: Span<u64>, out: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires p.count >= 20 && niels.count >= 15 && out.count >= 20 } {
+        var a = Span<u64>(stack: 5)
+        var b = Span<u64>(stack: 5)
+        var c = Span<u64>(stack: 5)
+        var d = Span<u64>(stack: 5)
+        var e = Span<u64>(stack: 5)
+        var f = Span<u64>(stack: 5)
+        var g = Span<u64>(stack: 5)
+        var h = Span<u64>(stack: 5)
+        var t0 = Span<u64>(stack: 5)
+        Ed25519Curve.feSubNorm(p[5..10], p[0..5], &t0)
+        Field25519.mul(t0, niels[0..5], &a)
+        Field25519.add(p[5..10], p[0..5], &t0)
+        Field25519.mul(t0, niels[5..10], &b)
+        Field25519.mul(p[15..20], niels[10..15], &c)
+        Field25519.add(p[10..15], p[10..15], &d)
+        Ed25519Curve.feSubNorm(b, a, &e)
+        Field25519.add(d, c, &f)
+        Ed25519Curve.feSubNorm(d, c, &g)
+        Field25519.add(b, a, &h)
+        var ox = Span<u64>(stack: 5)
+        var oy = Span<u64>(stack: 5)
+        var oz = Span<u64>(stack: 5)
+        var ot = Span<u64>(stack: 5)
+        Field25519.mul(e, f, &ox)
+        Field25519.mul(g, h, &oy)
+        Field25519.mul(f, g, &oz)
+        Field25519.mul(e, h, &ot)
+        for i in 0..5 {
+            out[i] = ox[i]
+            out[5 + i] = oy[i]
+            out[10 + i] = oz[i]
+            out[15 + i] = ot[i]
+        }
+    }
+
+}

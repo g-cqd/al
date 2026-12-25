@@ -6,6 +6,7 @@ proven mod al.std.crypto.ed25519
 
 use al.std.crypto.constant_time
 use al.std.crypto.curve25519_field
+use al.std.crypto.ed25519_curve
 use al.std.crypto.ed25519_scalar
 use al.std.crypto.sha512
 
@@ -22,7 +23,7 @@ pub struct Ed25519: Sendable {
         var x = Span<u64>(stack: 5)
         var y = Span<u64>(stack: 5)
         var xBytes = Span<u8>(stack: 32)
-        Ed25519Group.feInvert(p[10..15], &zInv)
+        Ed25519Curve.feInvert(p[10..15], &zInv)
         Field25519.mul(p[0..5], zInv, &x)
         Field25519.mul(p[5..10], zInv, &y)
         Field25519.encode(x, &xBytes)
@@ -69,16 +70,16 @@ pub struct Ed25519: Sendable {
         var vx2Bytes = Span<u8>(stack: 32)
         Field25519.decodeU(src, &y)
         Field25519.square(y, &y2)
-        Ed25519Group.feSubNorm(y2, one, &u)
+        Ed25519Curve.feSubNorm(y2, one, &u)
         Field25519.mul(d, y2, &v)
         Field25519.add(v, one, &v)
-        Ed25519Group.feCarry(&v)
+        Ed25519Curve.feCarry(&v)
         Field25519.square(v, &x2)
         Field25519.mul(x2, v, &v3)
         Field25519.square(v3, &v7)
         Field25519.mul(v7, v, &v7)
         Field25519.mul(u, v7, &uv7)
-        Ed25519Group.fePow22523(uv7, &pow)
+        Ed25519Curve.fePow22523(uv7, &pow)
         Field25519.mul(u, v3, &x)
         Field25519.mul(x, pow, &x)
         Field25519.square(x, &x2)
@@ -88,12 +89,12 @@ pub struct Ed25519: Sendable {
         if !ConstantTime.equalBytes(vx2Bytes, uBytes) {
             var negU = Span<u64>(stack: 5)
             var negUBytes = Span<u8>(stack: 32)
-            Ed25519Group.feNeg(u, &negU)
+            Ed25519Curve.feNeg(u, &negU)
             Field25519.encode(negU, &negUBytes)
             if !ConstantTime.equalBytes(vx2Bytes, negUBytes) { return false }
             var xm = Span<u64>(stack: 5)
             Field25519.mul(x, sqrtm1, &xm)
-            Ed25519Group.feCopy(xm, &x)
+            Ed25519Curve.feCopy(xm, &x)
         }
         var xBytes = Span<u8>(stack: 32)
         Field25519.encode(x, &xBytes)
@@ -102,8 +103,8 @@ pub struct Ed25519: Sendable {
         if xOr == 0 && signBit == 1 { return false }
         if (xBytes[0] & 1) != signBit {
             var nx = Span<u64>(stack: 5)
-            Ed25519Group.feNeg(x, &nx)
-            Ed25519Group.feCopy(nx, &x)
+            Ed25519Curve.feNeg(x, &nx)
+            Ed25519Curve.feCopy(nx, &x)
         }
         var t = Span<u64>(stack: 5)
         Field25519.mul(x, y, &t)
@@ -191,7 +192,7 @@ pub struct Ed25519: Sendable {
         Ed25519Group.reduceScalar512(kHash, &kScalar)
         var negAPt = Span<u64>(stack: 20)
         var computedR = Span<u64>(stack: 20)
-        Ed25519Group.pointNegate(aPt, &negAPt)
+        Ed25519Curve.pointNegate(aPt, &negAPt)
         Ed25519Group.doubleScalarMultPublic(sig[32..64], kScalar, negAPt, &computedR)
         // ZERO-INVERSION VERIFY CHECK! `computedR == rCheck` in projective coordinates:
         // `X1 * Z2 == X2 * Z1 (mod p)` AND `Y1 * Z2 == Y2 * Z1 (mod p)` (rCheck has Z2 = 1 -> `X1 == X2 * Z1 && Y1 == Y2 * Z1`!)
