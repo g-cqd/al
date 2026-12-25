@@ -146,48 +146,49 @@ pub struct TOML: Sendable {
         )
     }
 
-    private static fun stepQuote(_ buf: Span<u8>, p: usize, limit: usize, inQuote: inout Span<u8>) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires p < limit && limit <= buf.count && inQuote.count >= 1
-        ensures result > p && result <= limit
-    } {
-        let c: u8 = buf[p]
-        if inQuote[0] == 0 {
-            if c == '"' || c == '\'' { inQuote[0] = c }
-            return p + 1
-        }
-        if inQuote[0] == '"' && c == '\\' && p + 1 < limit { return p + 2 }
-        if c == inQuote[0] { inQuote[0] = 0 }
-        p + 1
-    }
-
-    private static fun isBadLineChar(c: u8, inQ: u8, atEnd: bool) -> bool
+    @inline(always)
+    private static fun bracketDelta(_ c: u8) -> i32
     spec { effects no_alloc, no_recursion } {
-        (c < 32 && c != '\t' && c != '\r') || (inQ == '"' && c == '\\' && atEnd)
+        c == '[' ? 1 : (c == ']' ? -1 : 0)
     }
 
-    private static fun updateBracketDepth(c: u8, depths: inout Span<i32>) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires depths.count >= 2
-    } {
-        if c == '[' { depths[0] +%= 1 }
-        else if c == ']' { depths[0] -%= 1 }
-        else if c == '{' { depths[1] +%= 1 }
-        else if c == '}' { depths[1] -%= 1 }
-        depths[0] >= 0 && depths[1] >= 0
+    @inline(always)
+    private static fun braceDelta(_ c: u8) -> i32
+    spec { effects no_alloc, no_recursion } {
+        c == '{' ? 1 : (c == '}' ? -1 : 0)
     }
 
-    private static fun isTopLevelEq(c: u8, eq: usize, limit: usize, _ depths: Span<i32>) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires depths.count >= 2
-    } {
-        c == '=' && eq == limit && depths[0] == 0 && depths[1] == 0
+    @inline(always)
+    private static fun isCtrlByte(_ c: u8) -> bool
+    spec { effects no_alloc, no_recursion } {
+        c < 32 && c != '\t' && c != '\r'
     }
 
-    /// Single-pass TOML key-value validator & `=` locator: checks control bytes, quotes, `[]`/`{}` balance, and finds top-level `=`.
+    @inline(always)
+    private static fun isQuoteByte(_ c: u8) -> bool
+    spec { effects no_alloc, no_recursion } {
+        c == '"' || c == '\''
+    }
+
+    @inline(always)
+    private static fun isTopEq(c: u8, eq: usize, limit: usize, arrD: i32, brcD: i32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        c == '=' && eq == limit && arrD == 0 && brcD == 0
+    }
+
+    @inline(always)
+    private static fun isBalanced(inQ: u8, arrD: i32, brcD: i32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        inQ == 0 && arrD == 0 && brcD == 0
+    }
+
+    @inline(always)
+    private static fun isDquoteEsc(inQ: u8, c: u8) -> bool
+    spec { effects no_alloc, no_recursion } {
+        inQ == '"' && c == '\\'
+    }
+
+    /// Single-pass TOML key-value validator & `=` locator (zero stack Spans; checks control bytes, quotes, `[]`/`{}` balance, and finds top-level `=`).
     /// Returns `end` if invalid or missing `=`.
     private static fun scanKeyValueEq(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
     spec {
@@ -197,18 +198,28 @@ pub struct TOML: Sendable {
     } {
         var p: usize = start
         var eq: usize = limit
-        var inQ = Span<u8>(stack: 1)
-        var depths = Span<i32>(stack: 2)
-        for p < limit invariant p >= start && p <= limit && eq >= start && eq <= limit limit limit - p + 1 {
+        var inQ: u8 = 0
+        var arrD: i32 = 0
+        var brcD: i32 = 0
+        for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
             let c: u8 = buf[p]
-            if TOML.isBadLineChar(c: c, inQ: inQ[0], atEnd: p + 1 >= limit) { return limit }
-            if inQ[0] == 0 {
-                if TOML.isTopLevelEq(c: c, eq: eq, limit: limit, depths) { eq = p }
-                if !TOML.updateBracketDepth(c: c, &depths) { return limit }
+            if TOML.isCtrlByte(c) { return limit }
+            if inQ == 0 {
+                if TOML.isTopEq(c: c, eq: eq, limit: limit, arrD: arrD, brcD: brcD) { eq = p }
+                inQ = TOML.isQuoteByte(c) ? c : 0
+                arrD +%= TOML.bracketDelta(c)
+                brcD +%= TOML.braceDelta(c)
+                if (arrD | brcD) < 0 { return limit }
+                p += 1
+            } else if TOML.isDquoteEsc(inQ: inQ, c: c) {
+                if p + 1 >= limit { return limit }
+                p += 2
+            } else {
+                inQ = c == inQ ? 0 : inQ
+                p += 1
             }
-            p = TOML.stepQuote(buf, p: p, limit: limit, &inQ)
         }
-        (inQ[0] != 0 || depths[0] != 0 || depths[1] != 0) ? limit : eq
+        TOML.isBalanced(inQ: inQ, arrD: arrD, brcD: brcD) ? eq : limit
     }
 
     private static fun parseKeyValue(_ buf: Span<u8>, start: usize, end: usize, nextLine: usize) -> TOMLEntry

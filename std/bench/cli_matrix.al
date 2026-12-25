@@ -4,6 +4,7 @@
 proven mod al.std.bench.cli_matrix
 
 use al.std.bench.cli_format
+use al.std.bench.cli_interleaved
 use al.std.bench.clock
 use al.std.bench.cmd_runner
 use al.std.bench.process_watch
@@ -87,9 +88,7 @@ pub struct AlBenchCliMatrix: Sendable {
     }
 
     private static fun parseModeFlags(cur: inout ArgCursor, opts: inout Span<u64>) -> bool {
-        if cur.consumeTerminator() {
-            return true
-        }
+        if cur.consumeTerminator() { return true }
         if cur.matchFlag("--json", short: "") {
             opts[2] = 1
             return true
@@ -98,32 +97,56 @@ pub struct AlBenchCliMatrix: Sendable {
             opts[2] = 2
             return true
         }
+        if cur.matchFlag("--csv", short: "") {
+            opts[2] = 3
+            return true
+        }
         if cur.matchFlag("--compare-clusters", short: "") {
             opts[7] = 1
+            return true
+        }
+        if cur.matchFlag("--interleaved", short: "-i") {
+            opts[8] = 1
+            return true
+        }
+        if cur.matchFlag("--sort", short: "") {
+            opts[9] = 1
+            return true
+        }
+        if cur.matchFlag("--chart", short: "") {
+            opts[10] = 1
+            return true
+        }
+        var tmp = Span<u64>(stack: 1)
+        if cur.matchU64Option("--fail-regression", short: "", fallback: 0, &tmp) {
+            opts[15] = tmp[0]
             return true
         }
         AlBenchCliMatrix.parseNumericOpt(&cur, &opts) || AlBenchCliMatrix.parseClusterOpt(&cur, &opts)
     }
 
+    private static fun matchPathSlot(cur: inout ArgCursor, _ flag: Span<u8>, opts: inout Span<u64>, slot: usize) -> bool {
+        if !cur.matchFlag(flag, short: "") || cur.isAtEnd { return false }
+        opts[slot] = cur.index as u64
+        let _v: Substring = cur.next()
+        true
+    }
+
+    private static fun parsePathOpt(cur: inout ArgCursor, opts: inout Span<u64>) -> bool {
+        AlBenchCliMatrix.matchPathSlot(&cur, "--alloc-interpose", &opts, slot: 3)
+            || AlBenchCliMatrix.matchPathSlot(&cur, "--prepare", &opts, slot: 11)
+            || AlBenchCliMatrix.matchPathSlot(&cur, "--export-json", &opts, slot: 12)
+            || AlBenchCliMatrix.matchPathSlot(&cur, "--export-md", &opts, slot: 13)
+            || AlBenchCliMatrix.matchPathSlot(&cur, "--export-csv", &opts, slot: 14)
+    }
+
     private static fun parseCmdArgs(cur: inout ArgCursor, opts: inout Span<u64>, cmdIdxs: inout Span<u64>) -> usize {
         opts[0] = 2
         opts[1] = 9
-        opts[2] = 0
-        opts[3] = 0
-        opts[4] = 0
-        opts[5] = 0
-        opts[6] = 0
-        opts[7] = 0
+        for k in 2..16 { opts[k] = 0 }
         var count: usize = 0
         while !cur.isAtEnd limit 128 {
-            if AlBenchCliMatrix.parseModeFlags(&cur, &opts) {
-                continue
-            }
-            if cur.matchFlag("--alloc-interpose", short: "") {
-                if !cur.isAtEnd {
-                    opts[3] = cur.index as u64
-                    let _v: Substring = cur.next()
-                }
+            if AlBenchCliMatrix.parseModeFlags(&cur, &opts) || AlBenchCliMatrix.parsePathOpt(&cur, &opts) {
                 continue
             }
             if cur.matchFlag("--cmd", short: "-c") && !cur.isAtEnd {
@@ -227,15 +250,22 @@ pub struct AlBenchCliMatrix: Sendable {
         allOk ? 0 : 1
     }
 
+    private static fun hasEnhancedMatrixFlags(_ opts: Span<u64>) -> bool {
+        var any: u64 = opts[2] == 3 ? 1 : 0
+        for k in 8..16 { any |= opts[k] }
+        any != 0
+    }
+
     /// Runs 1..32 commands in `al-bench cmd` / `al-bench matrix` with Apple Silicon HW energy, PMU IPC,
-    /// lifetime peak `phys_footprint`, `--ops`/`--bytes` throughput, `--cluster P|E`, `--md`, and `--json`.
+    /// lifetime peak `phys_footprint`, `--interleaved`, `--sort`, `--chart`, `--prepare`, `--export-{json,md,csv}`,
+    /// `--fail-regression`, `--ops`/`--bytes` throughput, `--cluster P|E`, `--md`, `--csv`, and `--json`.
     pub static fun runCmdOrMatrix(cur: inout ArgCursor) -> i32
     spec { effects io.fs, io.stdio, io.process } {
-        var opts = Span<u64>(stack: 8)
+        var opts = Span<u64>(stack: 16)
         var cmdIdxs = Span<u64>(stack: 32)
         let cnt: usize = AlBenchCliMatrix.parseCmdArgs(&cur, &opts, &cmdIdxs)
         if cnt == 0 {
-            CLIDiagnostics.printError("cmd/matrix requires at least one command: al-bench cmd [--cmd 'Name:cmd' ...] [--md|--json] [--ops N] [--bytes N]")
+            CLIDiagnostics.printError("cmd/matrix requires at least one command: al-bench matrix -i --sort --chart --cmd 'Name:cmd' ...")
             return 2
         }
         let hasInterpose: bool = opts[3] > 0
@@ -248,6 +278,14 @@ pub struct AlBenchCliMatrix: Sendable {
             return AlBenchCliMatrix.runClusterCompare(opts, cmd0, lblBuf[0..lblLen[0]], hasInterpose: hasInterpose, libPath: libPath)
         }
         let cfg = CmdBenchConfig(warmupRuns: opts[0] as usize, measureRuns: opts[1] as usize, bootstrapResamples: 1000, seed: 0xC3DB34C40001, cluster: cl)
+        if !hasInterpose && AlBenchCliMatrix.hasEnhancedMatrixFlags(opts) {
+            let extra = MatrixExtraOpts(
+                interleaved: opts[8] != 0, sortFastest: opts[9] != 0, showChart: opts[10] != 0,
+                fmtMode: opts[2], prepareIdx: opts[11], exportJsonIdx: opts[12], exportMdIdx: opts[13],
+                exportCsvIdx: opts[14], failRegressPct: opts[15], ops: opts[4], bytes: opts[5]
+            )
+            return AlBenchInterleaved.runMatrix(cur, cfg: cfg, cmdIdxs, cnt: cnt, extra: extra)
+        }
         AlBenchCliMatrix.runMatrixLoop(cur, cfg: cfg, opts, cmdIdxs, cnt: cnt, hasInterpose: hasInterpose, libPath: libPath)
     }
 

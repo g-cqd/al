@@ -122,13 +122,14 @@ pub struct AlBenchCliFormat: Sendable {
         }
     }
 
-    /// Formats one `al-bench cmd` JSON telemetry record (including energy, instructions, IPC, `phys_footprint`, throughput).
+    /// Formats one `al-bench cmd` JSON telemetry record (including 95% CI, p95/p99, outliers, energy, IPC, `phys_footprint`, throughput).
     pub static fun formatCmdJson(out: inout Span<u8>, label: Span<u8>, _ res: CmdBenchResult, ops: u64, bytes: u64) -> usize {
-        var sb = StringBuilder(capacity: 512)
+        var sb = StringBuilder(capacity: 768)
         let r = res.rounds as u64
+        let outl = res.outlierCount as u64
         sb.append("{\"name\":\"")
         AlBenchCliFormat.appendJsonEscaped(&sb, label)
-        sb += "\",\"rounds\":\(r),\"wall_ms_median\":\(res.wallMedianMs, fixed: 2),\"wall_ms_moe95\":\(res.wallMoE95Ms, fixed: 2),\"cpu_ms_median\":\(res.cpuMedianMs, fixed: 2),\"energy_mj_median\":\(res.energyMjMedian, fixed: 3),\"power_mw_median\":\(res.powerMwMedian, fixed: 1),\"instructions_median\":\(res.instructionsMedian, fixed: 0),\"ipc_median\":\(res.ipcMedian, fixed: 2),\"max_phys_kib\":\(res.maxPhysKiBMedian, fixed: 1),\"max_rss_kib\":\(res.maxRssKiBMedian, fixed: 2),\"wakeups_median\":\(res.wakeupsMedian, fixed: 1)"
+        sb += "\",\"rounds\":\(r),\"wall_ms_median\":\(res.wallMedianMs, fixed: 2),\"wall_ms_moe95\":\(res.wallMoE95Ms, fixed: 2),\"wall_ms_ci95_lo\":\(res.wallCi95LowMs, fixed: 2),\"wall_ms_ci95_hi\":\(res.wallCi95HighMs, fixed: 2),\"wall_ms_p95\":\(res.wallP95Ms, fixed: 2),\"wall_ms_p99\":\(res.wallP99Ms, fixed: 2),\"outliers\":\(outl),\"cpu_ms_median\":\(res.cpuMedianMs, fixed: 2),\"energy_mj_median\":\(res.energyMjMedian, fixed: 3),\"power_mw_median\":\(res.powerMwMedian, fixed: 1),\"instructions_median\":\(res.instructionsMedian, fixed: 0),\"ipc_median\":\(res.ipcMedian, fixed: 2),\"max_phys_kib\":\(res.maxPhysKiBMedian, fixed: 1),\"max_rss_kib\":\(res.maxRssKiBMedian, fixed: 2),\"wakeups_median\":\(res.wakeupsMedian, fixed: 1)"
         if ops > 0 && res.wallMedianMs > 0.0 {
             let nsOp: f64 = (res.wallMedianMs * 1_000_000.0) / (ops as f64)
             let njOp: f64 = (res.energyMjMedian * 1_000_000.0) / (ops as f64)
@@ -142,6 +143,47 @@ pub struct AlBenchCliFormat: Sendable {
             sb += ",\"allocs_per_op\":\(res.extAllocsMedian, fixed: 2),\"bytes_per_op\":\(res.extBytesMedian, fixed: 2)"
         }
         sb += "}"
+        sb.copyInto(&out, at: 0)
+    }
+
+    /// Formats the CSV header for `al-bench matrix --csv`.
+    pub static fun formatCmdCsvHeader(out: inout Span<u8>) -> usize {
+        let hdr: Span<u8> = "name,rounds,wall_ms_median,wall_ms_moe95,wall_ms_p95,wall_ms_p99,vs_base,cpu_ms_median,energy_mj,power_mw,instructions,ipc,max_phys_kib,max_rss_kib,outliers\n"
+        Substring.fromSpan(hdr).copyInto(&out, at: 0)
+    }
+
+    /// Formats one CSV row for `al-bench matrix --csv`.
+    pub static fun formatCmdCsvRow(out: inout Span<u8>, label: Span<u8>, _ res: CmdBenchResult, baseWallMs: f64) -> usize {
+        var sb = StringBuilder(capacity: 384)
+        let r = res.rounds as u64
+        let outl = res.outlierCount as u64
+        let ratio: f64 = res.wallMedianMs > 0.0 ? (baseWallMs / res.wallMedianMs) : 0.0
+        sb.appendByte('"')
+        for i in 0..label.count {
+            let b: u8 = label[i]
+            if b == '"' { sb.append("\"\"") } else if b >= 32 { sb.appendByte(b) }
+        }
+        sb += "\",\(r),\(res.wallMedianMs, fixed: 3),\(res.wallMoE95Ms, fixed: 3),\(res.wallP95Ms, fixed: 3),\(res.wallP99Ms, fixed: 3),\(ratio, fixed: 3),\(res.cpuMedianMs, fixed: 3),\(res.energyMjMedian, fixed: 3),\(res.powerMwMedian, fixed: 1),\(res.instructionsMedian, fixed: 0),\(res.ipcMedian, fixed: 3),\(res.maxPhysKiBMedian, fixed: 1),\(res.maxRssKiBMedian, fixed: 1),\(outl)\n"
+        sb.copyInto(&out, at: 0)
+    }
+
+    /// Renders one horizontal ASCII speed bar (`maxVal` scales to `barWidth` `#` characters).
+    pub static fun formatBarChartLine(
+        out: inout Span<u8>, label: Span<u8>, value: f64, maxVal: f64, unit: Span<u8>, ratioVsBase: f64, barWidth: usize
+    ) -> usize {
+        var sb = StringBuilder(capacity: 256)
+        let w: usize = barWidth > 0 && barWidth <= 48 ? barWidth : 32
+        sb.append("  ")
+        let lblLim: usize = label.count <= 20 ? label.count : 20
+        for i in 0..lblLim { sb.appendByte(label[i]) }
+        if lblLim < 20 { sb.appendRepeated(' ', count: 20 -% lblLim) }
+        sb.append(" |")
+        let ratio: f64 = maxVal > 0.0 ? (value / maxVal) : 0.0
+        let rawFill = (ratio * (w as f64)) as usize
+        let filled: usize = rawFill == 0 ? 1 : (rawFill <= w ? rawFill : w)
+        sb.appendRepeated('#', count: filled)
+        if filled < w { sb.appendRepeated(' ', count: w -% filled) }
+        sb += "| \(value, fixed: 2) \(unit) (\(ratioVsBase, fixed: 2)× vs base)\n"
         sb.copyInto(&out, at: 0)
     }
 

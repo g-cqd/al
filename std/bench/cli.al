@@ -29,7 +29,7 @@ pub struct AlBenchCLI: Sendable {
         CommandConfiguration(
             commandName: "al-bench",
             abstract: "Scientific al benchmarker (N-way matrix, time +- MoE, HW energy mJ/mW, instr, IPC, phys_footprint, live app watch)",
-            version: "0.3.0",
+            version: "0.4.0",
             usage: "al-bench <subcommand> [options]"
         )
     }
@@ -39,8 +39,8 @@ pub struct AlBenchCLI: Sendable {
         CommandHelp.printHeader(AlBenchCLI.config())
         CommandHelp.printSection("SUBCOMMANDS")
         CommandHelp.printRow("self", help: "Run live Apple Silicon microbenchmark showcase (time, instr, IPC, allocs, energy)")
-        CommandHelp.printRow("cmd", help: "Benchmark 1..32 commands (--cmd 'Name:cmd', --md/--json, --ops, --bytes, --cluster P|E, HW energy + IPC)")
-        CommandHelp.printRow("matrix", help: "Alias for N-way ranked multi-command matrix (same flags as cmd)")
+        CommandHelp.printRow("cmd", help: "Benchmark 1..32 commands (--cmd 'Name:cmd', -i/--interleaved, --sort, --chart, --prepare, --md/--json/--csv, --export-*, --fail-regression)")
+        CommandHelp.printRow("matrix", help: "Alias for N-way ranked multi-command matrix (paired 95% CI, HW energy + IPC + phys_footprint)")
         CommandHelp.printRow("watch", help: "Profile live running apps/daemons (--duration S --pid PID:Name --md|--json: mW, wakeups/s, phys_footprint)")
         CommandHelp.printRow("http", help: "Run oha-style HTTP/1.1 load benchmark with HDR percentiles & --chart")
         CommandHelp.printRow("compare", help: "Evaluate saved JSON baselines against CI regression thresholds")

@@ -11,9 +11,7 @@ use al.std.text.ascii
 
 /// Low-level RFC 8259 whitespace, string, number, and literal scanners used by [[JSONTape]].
 pub struct JSONScan: Sendable {
-    /// Skips RFC 8259 whitespace (`SP`, `HTAB`, `LF`, `CR`) using a 16-byte `Simd16<u8>` fast-path
-    /// before falling back to scalar tail checks (Langdale & Lemire `simdjson` Stage-1 technique).
-    pub static fun skipWhitespace(_ buf: Span<u8>, from start: usize, end: usize) -> usize
+    private static fun skipWhitespaceSlow(_ buf: Span<u8>, from start: usize, end: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires start <= end && end <= buf.count && buf.count <= 1_000_000_000
@@ -28,18 +26,27 @@ pub struct JSONScan: Sendable {
         for p + 16 <= end invariant p >= start && p <= end limit end - p {
             let chunk = Simd16<u8>.load(buf, at: p)
             let isWS: Simd16<u8> = chunk.eq_mask(vSp) | chunk.eq_mask(vTab) | chunk.eq_mask(vLf) | chunk.eq_mask(vCr)
-            if (isWS ^ vAll).any_nonzero() {
-                break
-            }
+            if (isWS ^ vAll).any_nonzero() { break }
             p += 16
         }
-        if p < start || p > end {
-            return start
-        }
+        if p < start || p > end { return start }
         for p < end && ASCII.isJSONSpace(buf[p]) invariant p >= start && p <= end limit end - p {
             p += 1
         }
         p
+    }
+
+    /// Skips RFC 8259 whitespace (`SP`, `HTAB`, `LF`, `CR`) with a 1-branch non-WS fast-exit
+    /// and a 16-byte `Simd16<u8>` fast-path before scalar tail checks.
+    @inline(always)
+    pub static fun skipWhitespace(_ buf: Span<u8>, from start: usize, end: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= end && end <= buf.count && buf.count <= 1_000_000_000
+        ensures result >= start && result <= end
+    } {
+        if start >= end || !ASCII.isJSONSpace(buf[start]) { return start }
+        JSONScan.skipWhitespaceSlow(buf, from: start + 1, end: end)
     }
 
     /// Advances past 16-byte blocks of plain unescaped JSON string bytes (no `"`, no `\`, no control `< 0x20`).

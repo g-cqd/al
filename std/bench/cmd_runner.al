@@ -195,9 +195,36 @@ pub struct CmdBenchRunner: Sendable {
         )
     }
 
+    private static fun isShellMeta(_ b: u8) -> bool {
+        b == ';' || b == '|' || b == '&' || b == '(' || b == ')' || b == '\n' || b == '='
+    }
+
+    private static fun buildExecCmd(_ command: Str, buf: inout Span<u8>) -> Str {
+        let sub: Substring = Substring.fromCString(command)
+        let n: usize = sub.count
+        if n == 0 || n +% 6 >= buf.count || sub.hasPrefix(b"exec ") || sub.hasPrefix(b"true") || sub.hasPrefix(b"exit ") {
+            return command
+        }
+        var ok = sub.byteAt(0) == '/' || sub.byteAt(0) == '.'
+        for i in 0..n {
+            let b: u8 = sub.byteAt(i)
+            if CmdBenchRunner.isShellMeta(b) { return command }
+            if b == ' ' { ok = true }
+        }
+        if !ok { return command }
+        let prefix: Span<u8> = b"exec "
+        for k in 0..5 { buf[k] = prefix[k] }
+        let copied: usize = sub.copyInto(&buf, at: 5)
+        buf[5 +% copied] = 0
+        buf.ptr
+    }
+
     /// Executes one shell command string via `/bin/sh -c` with custom `envp` and optional Apple Silicon cluster pinning
     /// (`cluster == .efficiency` uses `/usr/sbin/taskpolicy -b` on Darwin to pin child processes to E-cores).
+    /// Simple commands auto-wrap with `exec` so `proc_pid_rusage` captures the target binary's real HW PMU energy/IPC/`phys_footprint`.
     pub static fun runOnceWithCluster(_ command: Str, _ envp: Span<u64>, cluster: CpuCluster) -> CmdRunSample {
+        var execBuf = Span<u8>(stack: 1024)
+        let effCmd: Str = CmdBenchRunner.buildExecCmd(command, &execBuf)
         var argv = Span<u64>(stack: 6)
         var pidBuf = Span<u32>(stack: 2)
         var statusBuf = Span<u32>(stack: 2)
@@ -216,12 +243,12 @@ pub struct CmdBenchRunner: Sendable {
             argv[1] = dashB as u64
             argv[2] = shPath as u64
             argv[3] = dashC as u64
-            argv[4] = command as u64
+            argv[4] = effCmd as u64
             argv[5] = 0
         } else {
             argv[0] = shPath as u64
             argv[1] = dashC as u64
-            argv[2] = command as u64
+            argv[2] = effCmd as u64
             argv[3] = 0
         }
 
@@ -335,15 +362,10 @@ pub struct CmdBenchRunner: Sendable {
         BenchStats.summarize(xs, count: count, bootstrapResamples: 32, seed: seed, zeroEnergyCount: 0).median
     }
 
-    /// Runs `config.warmupRuns` warmups followed by `config.measureRuns` timed invocations of `command`.
-    pub static fun run(_ config: CmdBenchConfig, _ command: Str) -> CmdBenchResult {
-        if config.cluster.isPinned {
-            let _pin: i32 = BenchClock.pinCluster(config.cluster)
-        }
-        for _ in 0..config.warmupRuns {
-            let _w: CmdRunSample = CmdBenchRunner.runOnceOnCluster(command, cluster: config.cluster)
-        }
-        let r: usize = config.measureRuns > 0 ? config.measureRuns : 1
+    /// Summarizes `count` [[CmdRunSample]]s starting at `samples[offset..offset+count)` into a [[CmdBenchResult]].
+    pub static fun summarizeSamplesAt(_ samples: Span<CmdRunSample>, offset: usize, count: usize, _ config: CmdBenchConfig) -> CmdBenchResult {
+        let avail: usize = offset < samples.count ? (samples.count -% offset) : 0
+        let r: usize = count > 0 && count <= avail ? count : (avail > 0 ? avail : 1)
         var sWall = Span<f64>(capacity: r)
         var sCpu = Span<f64>(capacity: r)
         var sCpuPct = Span<f64>(capacity: r)
@@ -357,7 +379,7 @@ pub struct CmdBenchRunner: Sendable {
         var sFlt = Span<f64>(capacity: r)
         var failed: usize = 0
         for i in 0..r {
-            let s: CmdRunSample = CmdBenchRunner.runOnceOnCluster(command, cluster: config.cluster)
+            let s: CmdRunSample = samples[offset +% i]
             if !s.succeeded { failed +%= 1 }
             sWall[i] = (s.wallNs as f64) / 1_000_000.0
             sCpu[i] = (s.cpuTotalNs as f64) / 1_000_000.0
@@ -392,6 +414,16 @@ pub struct CmdBenchRunner: Sendable {
             extAllocsMedian: -1.0,
             extBytesMedian: -1.0
         )
+    }
+
+    /// Runs `config.warmupRuns` warmups followed by `config.measureRuns` timed invocations of `command`.
+    pub static fun run(_ config: CmdBenchConfig, _ command: Str) -> CmdBenchResult {
+        if config.cluster.isPinned { let _pin: i32 = BenchClock.pinCluster(config.cluster) }
+        for _ in 0..config.warmupRuns { let _w: CmdRunSample = CmdBenchRunner.runOnceOnCluster(command, cluster: config.cluster) }
+        let r: usize = config.measureRuns > 0 ? config.measureRuns : 1
+        var samples = Span<CmdRunSample>(capacity: r)
+        for i in 0..r { samples[i] = CmdBenchRunner.runOnceOnCluster(command, cluster: config.cluster) }
+        CmdBenchRunner.summarizeSamplesAt(samples, offset: 0, count: r, config)
     }
 
     /// Runs `command` with optional external allocator interposition (`interposeLib` path).

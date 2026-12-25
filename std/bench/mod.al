@@ -11,6 +11,8 @@ use al.std.bench.alloc_tracker
 use al.std.bench.baseline
 use al.std.bench.capi
 use al.std.bench.charts
+use al.std.bench.cli_format
+use al.std.bench.cli_interleaved
 use al.std.bench.clock
 use al.std.bench.cmd_runner
 use al.std.bench.counters
