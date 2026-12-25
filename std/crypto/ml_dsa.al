@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- FIPS 204 ML-DSA-44/65/87 KeyGen/Sign/Verify + cached 2-way ARMv8.2 matrix A expansion kept together for LLVM inlining
 /// NIST FIPS 204 ML-DSA (Post-Quantum Digital Signatures: ML-DSA-44, ML-DSA-65, ML-DSA-87; DNSSEC Algorithm 18).
 ///
 /// Full zero-heap FIPS 204 KeyGen, Sign, and Strict Canonical Verify built on
@@ -66,6 +67,49 @@ pub struct MLDSA: Sendable {
         Keccak.squeeze(&st, &spos, rate: 136, &cOut, outputLength: cLen)
     }
 
+    private static fun expandMatrixA(_ rho: Span<u8>, k: usize, l: usize, matA: inout Span<i32>)
+    spec { effects no_alloc, no_recursion; requires rho.count >= 32 && k <= 8 && l <= 7 && matA.count >= k * l * 256 } {
+        var idx: usize = 0
+        let total: usize = k * l
+        for idx + 2 <= total limit 56 invariant idx <= total {
+            let i0: usize = idx / l
+            let j0: usize = idx % l
+            let i1: usize = (idx + 1) / l
+            let j1: usize = (idx + 1) % l
+            MLDSAPoly.rejNTTPoly2x(
+                rho,
+                colJ0: j0 as u8, rowI0: i0 as u8, off0: idx * 256,
+                colJ1: j1 as u8, rowI1: i1 as u8, off1: (idx + 1) * 256,
+                &matA
+            )
+            idx += 2
+        }
+        if idx < total {
+            let i0: usize = idx / l
+            let j0: usize = idx % l
+            MLDSAPoly.rejNTTPoly(rho, colJ: j0 as u8, rowI: i0 as u8, &matA, at: idx * 256)
+        }
+    }
+
+    private static fun matVecMulCached(
+        _ matA: Span<i32>, _ vecHat: Span<i32>, k: usize, l: usize, _ zetas: Span<i32>, outVec: inout Span<i32>
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires k >= 1 && k <= 8 && l >= 1 && l <= 7 && zetas.count >= 256
+        requires matA.count >= k * l * 256 && vecHat.count >= l * 256 && outVec.count >= k * 256
+    } {
+        for i in 0..k {
+            let rowOff: usize = i * 256
+            for n in 0..256 { outVec[rowOff + n] = 0 }
+            for j in 0..l {
+                MLDSARing.pointwiseMac(&outVec, cOff: rowOff, matA, aOff: (i * l + j) * 256, vecHat, bOff: j * 256)
+            }
+            MLDSARing.polyReduce(&outVec, at: rowOff)
+            MLDSARing.invNttToMont(&outVec, at: rowOff, zetas)
+        }
+    }
+
     private static fun matVecMul(
         _ rho: Span<u8>, _ vecHat: Span<i32>, k: usize, l: usize, _ zetas: Span<i32>, outVec: inout Span<i32>
     )
@@ -74,13 +118,25 @@ pub struct MLDSA: Sendable {
         requires rho.count >= 32 && k >= 1 && k <= 8 && l >= 1 && l <= 7 && zetas.count >= 256
         requires vecHat.count >= l * 256 && outVec.count >= k * 256
     } {
-        var aPoly = Span<i32>(stack: 256)
+        var aPair = Span<i32>(stack: 512)
         for i in 0..k {
             let rowOff: usize = i * 256
             for n in 0..256 { outVec[rowOff + n] = 0 }
-            for j in 0..l {
-                MLDSAPoly.rejNTTPoly(rho, colJ: j as u8, rowI: i as u8, &aPoly, at: 0)
-                MLDSARing.pointwiseMac(&outVec, cOff: rowOff, aPoly, aOff: 0, vecHat, bOff: j * 256)
+            var j: usize = 0
+            for j + 2 <= l limit 4 invariant j <= l {
+                MLDSAPoly.rejNTTPoly2x(
+                    rho,
+                    colJ0: j as u8, rowI0: i as u8, off0: 0,
+                    colJ1: (j + 1) as u8, rowI1: i as u8, off1: 256,
+                    &aPair
+                )
+                MLDSARing.pointwiseMac(&outVec, cOff: rowOff, aPair, aOff: 0, vecHat, bOff: j * 256)
+                MLDSARing.pointwiseMac(&outVec, cOff: rowOff, aPair, aOff: 256, vecHat, bOff: (j + 1) * 256)
+                j += 2
+            }
+            if j < l {
+                MLDSAPoly.rejNTTPoly(rho, colJ: j as u8, rowI: i as u8, &aPair, at: 0)
+                MLDSARing.pointwiseMac(&outVec, cOff: rowOff, aPair, aOff: 0, vecHat, bOff: j * 256)
             }
             MLDSARing.polyReduce(&outVec, at: rowOff)
             MLDSARing.invNttToMont(&outVec, at: rowOff, zetas)
@@ -264,14 +320,14 @@ pub struct MLDSA: Sendable {
 
     private static fun trySignAttempt(
         _ p: Span<usize>,
-        _ rho: Span<u8>, _ rhoPP: Span<u8>, _ mu: Span<u8>,
+        _ matA: Span<i32>, _ rhoPP: Span<u8>, _ mu: Span<u8>,
         _ s1Hat: Span<i32>, _ s2Hat: Span<i32>, _ t0Hat: Span<i32>,
         _ zetas: Span<i32>, kappa: u16, sig: inout Span<u8>
     ) -> bool
     spec {
         effects no_alloc, no_recursion
         requires p.count >= 8 && p[0] <= 8 && p[1] <= 7 && (p[5] == 17 || p[5] == 19) && p[6] <= 80 && p[7] <= 64
-        requires rho.count >= 32 && rhoPP.count >= 64 && mu.count >= 64
+        requires matA.count >= p[0] * p[1] * 256 && rhoPP.count >= 64 && mu.count >= 64
         requires s1Hat.count >= 1792 && s2Hat.count >= 2048 && t0Hat.count >= 2048 && zetas.count >= 256 && sig.count >= 2420
     } {
         let k: usize = p[0]
@@ -282,13 +338,26 @@ pub struct MLDSA: Sendable {
 
         var y = Span<i32>(stack: 1792)
         var yHat = Span<i32>(stack: 1792)
+        var jMask: usize = 0
+        for jMask + 2 <= l limit 4 invariant jMask <= l {
+            MLDSAPoly.expandMaskPoly2x(
+                rhoPP,
+                nonce0: kappa +% (jMask as u16), off0: jMask * 256,
+                nonce1: kappa +% ((jMask + 1) as u16), off1: (jMask + 1) * 256,
+                gamma1Bits: g1Bits, &y
+            )
+            jMask += 2
+        }
+        if jMask < l {
+            MLDSAPoly.expandMaskPoly(rhoPP, nonce: kappa +% (jMask as u16), gamma1Bits: g1Bits, &y, at: jMask * 256)
+        }
         for j in 0..l {
-            MLDSAPoly.expandMaskPoly(rhoPP, nonce: kappa +% (j as u16), gamma1Bits: g1Bits, &y, at: j * 256)
-            for n in 0..256 { yHat[j * 256 + n] = y[j * 256 + n] }
-            MLDSARing.ntt(&yHat, at: j * 256, zetas)
+            let off: usize = j * 256
+            for n in 0..256 { yHat[off + n] = y[off + n] }
+            MLDSARing.ntt(&yHat, at: off, zetas)
         }
         var wVec = Span<i32>(stack: 2048)
-        MLDSA.matVecMul(rho, yHat, k: k, l: l, zetas, &wVec)
+        MLDSA.matVecMulCached(matA, yHat, k: k, l: l, zetas, &wVec)
 
         var w1Poly = Span<i32>(stack: 256)
         var w0Vec = Span<i32>(stack: 2048)
@@ -362,10 +431,12 @@ pub struct MLDSA: Sendable {
             MLDSAPoly.unpackT0(sk, at: 128 + (l + k) * etaBytes + i * 416, &t0Hat, off: i * 256)
             MLDSARing.ntt(&t0Hat, at: i * 256, zetas)
         }
+        var matA = Span<i32>(stack: 14336)
+        MLDSA.expandMatrixA(sk[0..32], k: k, l: l, &matA)
         var ok: bool = false
         for attempt in 0..256 {
             let kappa = ((attempt * l) & 0xFFFF) as u16
-            if MLDSA.trySignAttempt(p, sk[0..32], rhoPP, mu, s1Hat, s2Hat, t0Hat, zetas, kappa: kappa, &sig) {
+            if MLDSA.trySignAttempt(p, matA, rhoPP, mu, s1Hat, s2Hat, t0Hat, zetas, kappa: kappa, &sig) {
                 ok = true
                 break
             }
@@ -388,16 +459,28 @@ pub struct MLDSA: Sendable {
         requires cHat.count >= 256 && hints.count >= 2048 && zetas.count >= 256 && w1Packed.count >= 1024
     } {
         let w1PolyBytes: usize = g2Is95 ? 192 : 128
-        var aPoly = Span<i32>(stack: 256)
+        var aPair = Span<i32>(stack: 512)
         var t1Poly = Span<i32>(stack: 256)
         var rowAcc = Span<i32>(stack: 256)
         var ct1 = Span<i32>(stack: 256)
         var w1Poly = Span<i32>(stack: 256)
         for i in 0..k {
             for n in 0..256 { rowAcc[n] = 0 }
-            for j in 0..l {
-                MLDSAPoly.rejNTTPoly(pk[0..32], colJ: j as u8, rowI: i as u8, &aPoly, at: 0)
-                MLDSARing.pointwiseMac(&rowAcc, cOff: 0, aPoly, aOff: 0, zHat, bOff: j * 256)
+            var j: usize = 0
+            for j + 2 <= l limit 4 invariant j <= l {
+                MLDSAPoly.rejNTTPoly2x(
+                    pk[0..32],
+                    colJ0: j as u8, rowI0: i as u8, off0: 0,
+                    colJ1: (j + 1) as u8, rowI1: i as u8, off1: 256,
+                    &aPair
+                )
+                MLDSARing.pointwiseMac(&rowAcc, cOff: 0, aPair, aOff: 0, zHat, bOff: j * 256)
+                MLDSARing.pointwiseMac(&rowAcc, cOff: 0, aPair, aOff: 256, zHat, bOff: (j + 1) * 256)
+                j += 2
+            }
+            if j < l {
+                MLDSAPoly.rejNTTPoly(pk[0..32], colJ: j as u8, rowI: i as u8, &aPair, at: 0)
+                MLDSARing.pointwiseMac(&rowAcc, cOff: 0, aPair, aOff: 0, zHat, bOff: j * 256)
             }
             MLDSAPoly.unpackT1(pk, at: 32 + i * 320, &t1Poly, off: 0)
             for n in 0..256 { t1Poly[n] = t1Poly[n] << 13 }

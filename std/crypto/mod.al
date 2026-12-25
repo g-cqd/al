@@ -15,6 +15,7 @@ use al.std.crypto.ecdsa_p256
 use al.std.crypto.ecdsa_p384
 use al.std.crypto.ed25519
 use al.std.crypto.ed25519_scalar
+use al.std.crypto.ed25519_table
 use al.std.crypto.hkdf
 use al.std.crypto.hmac
 use al.std.crypto.keccak
@@ -24,6 +25,7 @@ use al.std.crypto.ml_dsa_poly
 use al.std.crypto.ml_kem
 use al.std.crypto.ml_kem_ntt16
 use al.std.crypto.nist_ec
+use al.std.crypto.nist_ec_table
 use al.std.crypto.poly1305
 use al.std.crypto.sha256
 use al.std.crypto.sha512

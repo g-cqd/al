@@ -135,23 +135,30 @@ pub struct SHA512: CryptographicDigest, Sendable {
         for i in 0..8 { h[i] = iv[i] }
     }
 
+    /// Compresses a single 128-byte block `block[off..off+128)` into `h[0..8)` (8-way unrolled, zero word-copy shifts!).
+    @inline(always)
+    private static fun roundStep(
+        a: u64, b: u64, c: u64, d: inout u64, e: u64, f: u64, g: u64, hh: inout u64, kw: u64
+    )
+    spec { effects constant_time, no_alloc, no_recursion } {
+        let s1: u64 = ((e >> 14) | (e << 50)) ^ ((e >> 18) | (e << 46)) ^ ((e >> 41) | (e << 23))
+        let ch: u64 = g ^ (e & (f ^ g))
+        let t1: u64 = hh +% s1 +% ch +% kw
+        let s0: u64 = ((a >> 28) | (a << 36)) ^ ((a >> 34) | (a << 30)) ^ ((a >> 39) | (a << 25))
+        let maj: u64 = (a & b) | (c & (a | b))
+        d = d +% t1
+        hh = t1 +% s0 +% maj
+    }
+
     /// Compresses a single 128-byte block `block[off..off+128)` into `h[0..8)`.
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun compressBlock(h: inout Span<u64>, _ block: Span<u8>, at off: usize, _ k: Span<u64>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires h.count >= 8 && k.count >= 80 && off <= 1_000_000_000 && off + 128 <= block.count
     } {
-        var w = Span<u64>(stack: 80)
-        for i in 0..16 {
-            w[i] = SHA512.loadBE64(block, at: off + i * 8)
-        }
-        for i in 16..80 {
-            let w15: u64 = w[i - 15]
-            let w2: u64 = w[i - 2]
-            let s0: u64 = SHA512.rotr(w15, by: 1) ^ SHA512.rotr(w15, by: 8) ^ (w15 >> 7)
-            let s1: u64 = SHA512.rotr(w2, by: 19) ^ SHA512.rotr(w2, by: 61) ^ (w2 >> 6)
-            w[i] = w[i - 16] +% s0 +% w[i - 7] +% s1
-        }
+        var w = Span<u64>(stack: 16)
+        for i in 0..16 { w[i] = SHA512.loadBE64(block, at: off + i * 8) }
         var a: u64 = h[0]
         var b: u64 = h[1]
         var c: u64 = h[2]
@@ -160,21 +167,27 @@ pub struct SHA512: CryptographicDigest, Sendable {
         var f: u64 = h[5]
         var g: u64 = h[6]
         var hh: u64 = h[7]
-        for i in 0..80 {
-            let bigS1: u64 = SHA512.rotr(e, by: 14) ^ SHA512.rotr(e, by: 18) ^ SHA512.rotr(e, by: 41)
-            let ch: u64 = (e & f) ^ ((~e) & g)
-            let temp1: u64 = hh +% bigS1 +% ch +% k[i] +% w[i]
-            let bigS0: u64 = SHA512.rotr(a, by: 28) ^ SHA512.rotr(a, by: 34) ^ SHA512.rotr(a, by: 39)
-            let maj: u64 = (a & b) ^ (a & c) ^ (b & c)
-            let temp2: u64 = bigS0 +% maj
-            hh = g
-            g = f
-            f = e
-            e = d +% temp1
-            d = c
-            c = b
-            b = a
-            a = temp1 +% temp2
+        for r in 0..10 {
+            let base: usize = r * 8
+            if r >= 2 {
+                for j in 0..8 {
+                    let idx: usize = (base + j) & 15
+                    let w15: u64 = w[(idx + 1) & 15]
+                    let w2: u64 = w[(idx + 14) & 15]
+                    let s0: u64 = ((w15 >> 1) | (w15 << 63)) ^ ((w15 >> 8) | (w15 << 56)) ^ (w15 >> 7)
+                    let s1: u64 = ((w2 >> 19) | (w2 << 45)) ^ ((w2 >> 61) | (w2 << 3)) ^ (w2 >> 6)
+                    w[idx] = w[idx] +% s0 +% w[(idx + 9) & 15] +% s1
+                }
+            }
+            let wOff: usize = (r & 1) * 8
+            SHA512.roundStep(a, b, c, &d, e, f, g, &hh, kw: k[base] +% w[wOff])
+            SHA512.roundStep(hh, a, b, &c, d, e, f, &g, kw: k[base + 1] +% w[wOff + 1])
+            SHA512.roundStep(g, hh, a, &b, c, d, e, &f, kw: k[base + 2] +% w[wOff + 2])
+            SHA512.roundStep(f, g, hh, &a, b, c, d, &e, kw: k[base + 3] +% w[wOff + 3])
+            SHA512.roundStep(e, f, g, &hh, a, b, c, &d, kw: k[base + 4] +% w[wOff + 4])
+            SHA512.roundStep(d, e, f, &g, hh, a, b, &c, kw: k[base + 5] +% w[wOff + 5])
+            SHA512.roundStep(c, d, e, &f, g, hh, a, &b, kw: k[base + 6] +% w[wOff + 6])
+            SHA512.roundStep(b, c, d, &e, f, g, hh, &a, kw: k[base + 7] +% w[wOff + 7])
         }
         h[0] = h[0] +% a
         h[1] = h[1] +% b

@@ -6,6 +6,7 @@ proven mod al.std.crypto.ecdsa_p384
 
 use al.std.crypto.constant_time
 use al.std.crypto.nist_ec
+use al.std.crypto.nist_ec_table
 use al.std.crypto.sha512
 
 /// FIPS 186-5 ECDSA P-384 (secp384r1 + SHA-384, DNSSEC Alg 14, `effects no_alloc, no_recursion`).
@@ -66,8 +67,12 @@ pub struct ECDSAP384: Sendable {
         NistEC.fromBEBytes(privKey48, at: 0, n: 6, &d)
         if NistEC.isZero(d, n: 6) || !NistEC.lessThan(d, modN, n: 6) { return false }
 
+        var loTbl = Span<u64>(stack: 192)
+        var hiTbl = Span<u64>(stack: 192)
+        NistECTable.loadP384Lo(&loTbl)
+        NistECTable.loadP384Hi(&hiTbl)
         var qPt = Span<u64>(stack: 18)
-        NistEC.scalarMult(d, gPt, bM, modP, p0Inv: p0Inv, pR, n: 6, &qPt)
+        NistEC.scalarMultBaseComb(d, loTbl, hiTbl, bM, modP, p0Inv: p0Inv, pR, n: 6, &qPt)
         var zInvM = Span<u64>(stack: 6)
         var xM = Span<u64>(stack: 6)
         var yM = Span<u64>(stack: 6)
@@ -111,8 +116,12 @@ pub struct ECDSAP384: Sendable {
         if NistEC.isZero(k, n: 6) || !NistEC.lessThan(k, modN, n: 6) { return false }
         if !NistEC.lessThan(z, modN, n: 6) { NistEC.modSub(z, modN, modN, n: 6, &z) }
 
+        var loTbl = Span<u64>(stack: 192)
+        var hiTbl = Span<u64>(stack: 192)
+        NistECTable.loadP384Lo(&loTbl)
+        NistECTable.loadP384Hi(&hiTbl)
         var rPt = Span<u64>(stack: 18)
-        NistEC.scalarMult(k, gPt, bM, modP, p0Inv: p0Inv, pR, n: 6, &rPt)
+        NistEC.scalarMultBaseComb(k, loTbl, hiTbl, bM, modP, p0Inv: p0Inv, pR, n: 6, &rPt)
         var zInvM = Span<u64>(stack: 6)
         var rxM = Span<u64>(stack: 6)
         var r = Span<u64>(stack: 6)
@@ -223,24 +232,32 @@ pub struct ECDSAP384: Sendable {
         NistEC.montMul(u1M, one, modN, m0Inv: n0Inv, n: 6, &u1)
         NistEC.montMul(u2M, one, modN, m0Inv: n0Inv, n: 6, &u2)
 
-        var p1 = Span<u64>(stack: 18)
-        var p2 = Span<u64>(stack: 18)
+        var loTbl = Span<u64>(stack: 192)
+        var hiTbl = Span<u64>(stack: 192)
+        NistECTable.loadP384Lo(&loTbl)
+        NistECTable.loadP384Hi(&hiTbl)
         var sum = Span<u64>(stack: 18)
-        NistEC.scalarMult(u1, gPt, bM, modP, p0Inv: p0Inv, pR, n: 6, &p1)
-        NistEC.scalarMult(u2, qPt, bM, modP, p0Inv: p0Inv, pR, n: 6, &p2)
-        NistEC.pointAdd(p1, p2, bM, modP, p0Inv: p0Inv, n: 6, &sum)
+        NistEC.doubleScalarMultWithComb(u1, loTbl, hiTbl, u2, qPt, bM, modP, p0Inv: p0Inv, pR, n: 6, &sum)
         if NistEC.isZero(sum[12..18], n: 6) { return false }
 
-        var zInvM = Span<u64>(stack: 6)
-        var xM = Span<u64>(stack: 6)
-        var v = Span<u64>(stack: 6)
-        NistEC.montInvert(sum[12..18], modP, m0Inv: p0Inv, pR, n: 6, &zInvM)
-        NistEC.montMul(sum[0..6], zInvM, modP, m0Inv: p0Inv, n: 6, &xM)
-        NistEC.montMul(xM, one, modP, m0Inv: p0Inv, n: 6, &v)
-        if !NistEC.lessThan(v, modN, n: 6) { NistEC.modSub(v, modN, modN, n: 6, &v) }
-        var diff: u64 = 0
-        for i in 0..6 { diff |= v[i] ^ r[i] }
-        diff == 0
+        // ZERO-INVERSION VERIFY CHECK! `X == r * Z (mod p)` or `X == (r + n) * Z (mod p)` (saves full 384-bit montInvert!)
+        var rModP = Span<u64>(stack: 6)
+        var rZ = Span<u64>(stack: 6)
+        NistEC.montMul(r, pR2, modP, m0Inv: p0Inv, n: 6, &rModP)
+        NistEC.montMul(rModP, sum[12..18], modP, m0Inv: p0Inv, n: 6, &rZ)
+        var diff1: u64 = 0
+        for i in 0..6 { diff1 |= sum[i] ^ rZ[i] }
+        if diff1 == 0 { return true }
+        var pMinusN = Span<u64>(stack: 6)
+        NistEC.modSub(modP, modN, modP, n: 6, &pMinusN)
+        if !NistEC.lessThan(r, pMinusN, n: 6) { return false }
+        var rPlusN = Span<u64>(stack: 6)
+        NistEC.modAdd(r, modN, modP, n: 6, &rPlusN)
+        NistEC.montMul(rPlusN, pR2, modP, m0Inv: p0Inv, n: 6, &rModP)
+        NistEC.montMul(rModP, sum[12..18], modP, m0Inv: p0Inv, n: 6, &rZ)
+        var diff2: u64 = 0
+        for i in 0..6 { diff2 |= sum[i] ^ rZ[i] }
+        diff2 == 0
     }
 
     /// Verifies an ECDSA P-384 + SHA-384 signature over raw message `msg[0..msgLen)` (DNSSEC Algorithm 14).
