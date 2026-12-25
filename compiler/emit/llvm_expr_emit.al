@@ -285,21 +285,24 @@ pub struct LlvmExprEmit {
         LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: effSynth, ar, at, argc: wantValArgs +% 1, returnType: retTy)
     }
 
-    /// Emits `expect(cond)` / `require(cond)` assertion branch from pre-evaluated `condRaw`.
+    /// Emits `expect(cond)` / `require(cond)` assertion branch from pre-evaluated `condRaw`,
+    /// printing the failing 1-based source line via `__al_expect_fail(line)` on the cold failure branch.
     pub static fun emitTestAssertBranch(
-        kind: u32, condRaw: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>
+        kind: u32, condRaw: LlvmVal, failLine: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        let condVal: LlvmVal = LlvmBuilder.coerce(&ir, &bst, condRaw, to: LlvmTy.i1())
         let lOk: u32 = LlvmBuilder.nextLabel(&bst)
         let lFail: u32 = LlvmBuilder.nextLabel(&bst)
-        LlvmBuilder.conditionBranch(&ir, &bst, condVal, thenL: lOk, elseL: lFail)
+        LlvmBuilder.conditionBranch(&ir, &bst, LlvmBuilder.coerce(&ir, &bst, condRaw, to: LlvmTy.i1()), thenL: lOk, elseL: lFail)
         LlvmBuilder.label(&ir, &bst, lFail)
-        LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 1), into: LlvmVal(reg: bst[75], ty: LlvmTy.pointerType()), ty: LlvmTy.i1())
-        if kind == 2 {
-            LlvmBuilder.ret(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0), expected: LlvmTy.i1())
-        } else {
-            LlvmBuilder.br(&ir, &bst, to: lOk)
+        if failLine != 0 {
+            var ar = Span<u32>(stack: 1)
+            var at = Span<u32>(stack: 1)
+            ar[0] = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), failLine as u64).reg
+            at[0] = LlvmTy.i32().id
+            let _ef: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF9E, ar, at, argc: 1, returnType: LlvmTy.voidType())
         }
+        LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 1), into: LlvmVal(reg: bst[75], ty: LlvmTy.pointerType()), ty: LlvmTy.i1())
+        if kind == 2 { LlvmBuilder.ret(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0), expected: LlvmTy.i1()) } else { LlvmBuilder.br(&ir, &bst, to: lOk) }
         LlvmBuilder.label(&ir, &bst, lOk)
         LlvmVal(reg: 0xFFFF_FFFF, ty: LlvmTy.voidType())
     }

@@ -360,6 +360,16 @@ pub struct DriverCapiRt {
         let sigBits: u64 = DriverCapiRtCore.c4(api[40], ct[19], stVal, DriverCapiRtCore.c3(api[24], ct[4], 127, 0), em)
         let trapped: u64 = DriverCapiRtCore.c5(api[45], ct[19], 33, sigBits, DriverCapiRtCore.c3(api[24], ct[4], 0, 0), em)
         let _rw: u64 = DriverCapiRtCore.c2(api[55], ct[19], trapped)
+        // __al_expect_fail(line: i32) -> void: cold test-failure diagnostic helper (pruned in non-test builds)
+        ps[0] = ct[6]
+        let pfTy: u64 = DriverCapiRtCore.c4(api[13], ct[4], ps.rawPtr as u64, 1, 1)
+        let pfDecl: u64 = DriverCapiRt.getOrDeclareFn(api, ct, "printf", fty: pfTy)
+        ps[0] = ct[4]
+        let efFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "__al_expect_fail", fty: DriverCapiRtCore.c4(api[13], ct[0], ps.rawPtr as u64, 1, 0))
+        ca[0] = DriverCapiRt.makeConstStrGlobal(api, ct, ".al_ef", "  [expect failed at line %d]\n", length: 29)
+        ca[1] = DriverCapiRtCore.c2(api[5], efFn, 0)
+        let _ep: u64 = DriverCapiRtCore.c6(api[57], ct[19], pfTy, pfDecl, ca.rawPtr as u64, 2, em)
+        let _er: u64 = DriverCapiRtCore.c1(api[56], ct[19])
     }
 
     /// Initializes all LLVM types, globals, and internal runtime helper functions in `modVal`.
@@ -434,7 +444,7 @@ pub struct DriverCapiRt {
         var ps = Span<u64>(stack: 4)
         ps[0] = ct[6]
         let pfTy: u64 = DriverCapiRtCore.c4(api[13], ct[4], ps.rawPtr as u64, 1, 1)
-        let pfFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], "printf" as u64, pfTy)
+        let pfFn: u64 = DriverCapiRt.getOrDeclareFn(api, ct, "printf", fty: pfTy)
         let mFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], entryName as u64, DriverCapiRtCore.c4(api[13], ct[4], 0, 0, 0))
         let _p: u64 = DriverCapiRtCore.c2(api[3], ct[19], DriverCapiRtCore.c3(api[4], ct[17], mFn, "entry" as u64))
         let gp: u64 = DriverCapiRt.makeConstStrGlobal(api, ct, ".al_tp", "[PASS] test #%d\n", length: 16)

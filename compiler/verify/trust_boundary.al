@@ -124,6 +124,28 @@ pub struct UnsafeEffectAudit {
         0
     }
 
+    /// Returns the 0-based token index of the first `fun` violating `effects unsafe` (`0xFFFF_FFFF` if clean).
+    pub static fun findFirstUnsafeEffectTok(_ src: Span<u8>, _ toks: Span<u64>) -> u32 {
+        var i: usize = 0
+        var nextBox = Span<u32>(stack: 1)
+        for i < toks.count limit 16_384 {
+            let kind: u8 = tokenKind(toks[i])
+            if kind == 0 {
+                break
+            }
+            if kind == 4 {
+                if UnsafeEffectAudit.checkFunSpecUnsafe(src, toks, funIdx: i, &nextBox) != 0 {
+                    return (i +% 1 < toks.count) ? ((i +% 1) as u32) : (i as u32)
+                }
+                let nxt = nextBox[0] as usize
+                i = nxt > i ? nxt : (i +% 1)
+            } else {
+                i +%= 1
+            }
+        }
+        0xFFFF_FFFF
+    }
+
     /// Rejects `unsafe { ... }` blocks on raw-pointer parameters when `spec { effects ... }` omits `unsafe`.
     pub static fun checkFileUnsafeEffects(_ src: Span<u8>, _ toks: Span<u64>) -> u32 {
         var errs: u32 = 0
@@ -185,17 +207,21 @@ pub struct TrustBoundary {
         false
     }
 
-    private static fun hasUnprovedImport(_ src: Span<u8>, _ toks: Span<u64>, _ unprovedHashes: Span<u64>, uCnt: usize) -> bool {
+    private static fun findUnprovedImportTok(_ src: Span<u8>, _ toks: Span<u64>, _ unprovedHashes: Span<u64>, uCnt: usize) -> u32 {
         for k in 0..toks.count {
             let kind: u8 = tokenKind(toks[k])
             if kind == 0 {
-                return false
+                return 0xFFFF_FFFF
             }
             if kind == 2 && TrustBoundary.hashInList(unprovedHashes, uCnt: uCnt, target: TrustBoundary.parseModNameHash(src, toks, startIdx: k +% 1)) {
-                return true
+                return k as u32
             }
         }
-        false
+        0xFFFF_FFFF
+    }
+
+    private static fun hasUnprovedImport(_ src: Span<u8>, _ toks: Span<u64>, _ unprovedHashes: Span<u64>, uCnt: usize) -> bool {
+        TrustBoundary.findUnprovedImportTok(src, toks, unprovedHashes, uCnt: uCnt) != 0xFFFF_FFFF
     }
 
     private static fun classifyFileMod(_ src: Span<u8>, _ toks: Span<u64>, outHash: inout Span<u64>) -> bool {
@@ -233,6 +259,41 @@ pub struct TrustBoundary {
             }
         }
         uCnt
+    }
+
+    /// Locates the first cross-module trust-boundary or `effects unsafe` violation in the compilation unit.
+    /// Writes `outInfo[0] = fIdx`, `outInfo[1] = tokIdx`, `outInfo[2] = subKind` (`1` = unproved `use`, `2` = missing `effects unsafe`).
+    /// Returns `true` iff a violation was found.
+    pub static fun findFirstViolation(
+        fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>,
+        outInfo: inout Span<u32>
+    ) -> bool {
+        var unproved = Span<u64>(stack: 256)
+        var isProv = Span<u8>(stack: 512)
+        let uCnt: usize = TrustBoundary.collectUnproved(fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, &isProv, &unproved)
+        for idx in 0..fileCount {
+            if idx >= isProv.count || isProv[idx] == 0 { continue }
+            let fi = order[idx] as usize
+            let sOff = srcMeta[fi *% 2] as usize
+            let tO = fileMeta[idx *% 8] as usize
+            let fSrc: Span<u8> = srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))]
+            let fToks: Span<u64> = tokPool[tO..(tO +% (fileMeta[idx *% 8 +% 1] as usize))]
+            let uTok: u32 = uCnt > 0 ? TrustBoundary.findUnprovedImportTok(fSrc, fToks, unproved, uCnt: uCnt) : 0xFFFF_FFFF
+            if uTok != 0xFFFF_FFFF {
+                outInfo[0] = idx as u32
+                outInfo[1] = uTok
+                outInfo[2] = 1
+                return true
+            }
+            let eTok: u32 = UnsafeEffectAudit.findFirstUnsafeEffectTok(fSrc, fToks)
+            if eTok != 0xFFFF_FFFF {
+                outInfo[0] = idx as u32
+                outInfo[1] = eTok
+                outInfo[2] = 2
+                return true
+            }
+        }
+        false
     }
 
     /// Rejects any `proven mod` that directly imports a non-`proven` module OR executes an `unsafe { ... }`

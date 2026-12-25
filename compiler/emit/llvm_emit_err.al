@@ -10,6 +10,8 @@
 /// - `bcur[34]`: `firstErrFileIdxPlus1` (`idx + 1` of the first file that rejected an unsupported construct)
 proven mod compiler.emit.llvm_emit_err
 
+use compiler.parser.cursor
+
 /// Typed emit-rejection catalog (`E0301..E0316`) and zero-overhead `bst[241..242]` recorder.
 pub struct LlvmEmitErr {
     /// `1`: unbound identifier in expression.
@@ -77,6 +79,22 @@ pub struct LlvmEmitErr {
             cur[33] = bst[242]
             cur[34] = cur[11] +% 1
         }
+    }
+
+    /// Computes 1-based line number of `tokIdx` in `src` (cold compile-time helper for test assertions).
+    pub static fun tokenLineNumber(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32) -> u32 {
+        if (tokIdx as usize) >= tokens.count {
+            return 0
+        }
+        let off: usize = tokenOffset(tokens[tokIdx as usize])
+        let lim: usize = off <= src.count ? off : src.count
+        var line: u32 = 1
+        for i in 0..lim {
+            if src[i] == 10 {
+                line +%= 1
+            }
+        }
+        line
     }
 
     /// Returns the stable `E03xx` diagnostic code string for emit error `code`.

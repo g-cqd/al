@@ -265,6 +265,7 @@ pub struct DriverCapiSynth {
             case 0xFFFF_FF9B { "__al_trap_fork" }
             case 0xFFFF_FF9C { "__al_trap_exit" }
             case 0xFFFF_FF9D { "__al_trap_wait" }
+            case 0xFFFF_FF9E { "__al_expect_fail" }
             default { "" }
         }
     }

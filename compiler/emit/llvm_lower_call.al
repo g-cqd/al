@@ -9,6 +9,7 @@ use compiler.ast.parse_expr
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_collections
 use compiler.emit.llvm_computed
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_expr_emit
 use compiler.emit.llvm_expr_emit2
 use compiler.emit.llvm_expr_p1
@@ -375,7 +376,7 @@ pub struct LlvmCallLower {
         }
         bst[76] = 1
         let condRaw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, extra[argOff]), &ir, &bst, &cpool)
-        let _a: LlvmVal = LlvmExprEmit.emitTestAssertBranch(kind: kind, condRaw: condRaw, &ir, &bst)
+        let _a: LlvmVal = LlvmExprEmit.emitTestAssertBranch(kind: kind, condRaw: condRaw, failLine: LlvmEmitErr.tokenLineNumber(src, tokens, tokIdx: AstArena.nodeToken(ast, AstArena.nodeA(ast, node))), &ir, &bst, &cpool)
         LlvmVal(reg: 0, ty: LlvmTy.voidType())
     }
 

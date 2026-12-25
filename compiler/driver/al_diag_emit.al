@@ -8,8 +8,10 @@ mod compiler.driver.al_diag_emit
 use compiler.driver.al_diag
 use compiler.driver.al_fs
 use compiler.emit.llvm_emit_err
+use compiler.lint.diag_codes
 use compiler.lint.diag_fmt
 use compiler.parser.cursor
+use compiler.verify.trust_boundary
 
 /// Failure-only renderer for `bst[241..242]` / `bcur[32..34]` emit rejections.
 pub struct DriverDiagEmit {
@@ -40,6 +42,70 @@ pub struct DriverDiagEmit {
         outInfo[0] = LlvmEmitErr.unsupportedExpr()
         outInfo[1] = 0xFFFF_FFFF
         outInfo[2] = 0
+    }
+
+    /// Emits a pinpointed `E0204` diagnostic for `TrustBoundary` / `UnsafeEffectAudit` (pointing at the exact `use` or `fun` token!).
+    /// Returns `true` iff a trust-boundary or `effects unsafe` violation was located and emitted.
+    pub static fun emitTrustBoundaryIfAny(diagFlags: u32, _ ctx: Span<u64>) -> bool {
+        let fileCount = ctx[0] as usize
+        if fileCount == 0 { return false }
+        let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[1] as Str, 1024) }
+        let pathPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(ctx[2] as Str, 131_072) }
+        let pathOffs: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[3] as Str, 1024) }
+        let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(ctx[4] as Str, 12_582_912) }
+        let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[5] as Str, 2048) }
+        let tokPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(ctx[6] as Str, ctx[12] as usize) }
+        let fileMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(ctx[9] as Str, 8224) }
+        var vInfo = Span<u32>(stack: 4)
+        if !TrustBoundary.findFirstViolation(fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, &vInfo) {
+            return false
+        }
+        let fIdx = vInfo[0] as usize
+        let fi = order[fIdx] as usize
+        let sOff = srcMeta[fi *% 2] as usize
+        let src: Span<u8> = srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))]
+        let tO = fileMeta[fIdx *% 8] as usize
+        let toks: Span<u64> = tokPool[tO..(tO +% (fileMeta[fIdx *% 8 +% 1] as usize))]
+        let tokIdx = vInfo[1] as usize
+        let off: u64 = tokIdx < toks.count ? (tokenOffset(toks[tokIdx]) as u64) : 0
+        let len: u64 = tokIdx < toks.count ? (tokenLength(toks[tokIdx]) as u64) : 1
+        let msg: Span<u8> = vInfo[2] == 2
+            ? b"unsafe block or raw pointer access requires `effects unsafe` in function spec"
+            : b"proven module imports non-proven module (trust boundary violation)"
+        let help: Span<u8> = vInfo[2] == 2
+            ? b"add `unsafe` to `spec { effects ... }` or remove the raw pointer/unsafe operation"
+            : b"promote the imported module to `proven mod` or remove this `use` from the proven module"
+        DriverDiag.emitCoded(
+            diagFlags: diagFlags, level: DiagFmt.sevError(),
+            DiagCodes.errorCode(13), msg, help,
+            DriverDiag.pathSliceAt(pathPool, pathOffs, fi: fi), src, spanInfo: (off << 32) | (len & 0xFFFF_FFFF)
+        )
+        true
+    }
+
+    /// Prints an informative `al capi: unresolved callee` diagnostic including caller function & 1-based line number.
+    pub static fun printUnresolvedCallee(_ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, _ cname: Span<u8>, nt: u32) {
+        DriverFS.printStr("al capi: unresolved callee '")
+        DriverFS.printStr(cname.ptr)
+        DriverFS.printStr("'")
+        if ct.count >= 53 && ct[52] != 0 {
+            DriverFS.printStr(" called from '")
+            DriverFS.printStr(ct[52] as Str)
+            DriverFS.printStr("'")
+        }
+        if nt < 0xFFFF_0000 {
+            let rawTok = (nt & 0xFFFFF) as usize
+            if rawTok < toks.count {
+                let off: usize = tokenOffset(toks[rawTok])
+                let lim: usize = off <= src.count ? off : src.count
+                var line: u32 = 1
+                for i in 0..lim { if src[i] == 10 { line +%= 1 } }
+                DriverFS.printStr(" (line ")
+                DriverFS.printU32(line)
+                DriverFS.printStr(")")
+            }
+        }
+        DriverFS.printStr("\n")
     }
 
     /// Emits a rich coded `file:line:col` diagnostic for a typed LLVM-IR emit rejection (`bcur[32..34]` or `fileMeta[8212..8214]`).

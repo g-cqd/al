@@ -11,6 +11,7 @@ use compiler.driver.al_capi_names
 use compiler.abi.wire
 use compiler.driver.al_capi_objc
 use compiler.driver.al_capi_rt
+use compiler.driver.al_diag_emit
 use compiler.driver.al_fs
 use compiler.emit.llvm_pco
 use compiler.parser.cursor
@@ -86,9 +87,7 @@ pub struct DriverCapiOps {
         }
         let callee: u64 = DriverCapiOps.lookupOrDefineCallee(api, ct, ot: ot, nt: nt, cname)
         if callee == 0 {
-            DriverFS.printStr("al capi: unresolved callee: ")
-            DriverFS.printStr(cname.ptr)
-            DriverFS.printStr("\n")
+            DriverDiagEmit.printUnresolvedCallee(ct, src, toks, cname, nt: nt)
             ct[22] +%= 1
             return 0
         }
@@ -488,6 +487,7 @@ pub struct DriverCapiOps {
                 DriverCapiNames.buildFnName(src, toks, flags: flags, testId: testId, ownerTok: ownerTok, nameTok: nameTok, renameMain: renameMain, &fname)
                 let fnVal: u64 = DriverCapiNames.c2(api[11], ct[18], fname.rawPtr as u64)
                 if fnVal != 0 {
+                    if ct.count >= 53 { ct[52] = fname.rawPtr as u64 }
                     DriverCapiOps.emitOneBody(api, &ct, src, toks, bin[(pos +% 5)..bin.count], instCnt: instCnt, cpCnt: cpCnt, fnVal: fnVal, &vregs, &bbs, &cpool, &phis)
                 }
             }

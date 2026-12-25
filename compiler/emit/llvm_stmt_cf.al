@@ -8,6 +8,7 @@ proven mod compiler.emit.llvm_stmt_cf
 use compiler.ast.arena
 use compiler.emit.llvm_ast_helpers
 use compiler.emit.llvm_builder
+use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
 use compiler.emit.llvm_obj
@@ -103,6 +104,16 @@ pub struct LlvmStmtCf {
         LlvmObjOps.emitThrow(&ir, &bst, ev, returnType: LlvmTy.fromIdentifier(bst[24]))
     }
 
+    /// Emits a cold call to `__al_expect_fail(failLine)` on the failure path of `expect(...)` / `require(...)`.
+    pub static fun emitExpectFailCall(failLine: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
+        if failLine == 0 { return }
+        var ar = Span<u32>(stack: 1)
+        var at = Span<u32>(stack: 1)
+        ar[0] = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), failLine as u64).reg
+        at[0] = LlvmTy.i32().id
+        let _ef: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF9E, ar, at, argc: 1, returnType: LlvmTy.voidType())
+    }
+
     /// Emits the condition check and failure-flag store for a `require(cond)` test assertion statement.
     pub static fun beginRequireBranch(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -121,6 +132,7 @@ pub struct LlvmStmtCf {
         let lFail: u32 = LlvmBuilder.nextLabel(&bst)
         LlvmBuilder.conditionBranch(&ir, &bst, condVal, thenL: lOk, elseL: lFail)
         LlvmBuilder.label(&ir, &bst, lFail)
+        LlvmStmtCf.emitExpectFailCall(failLine: LlvmEmitErr.tokenLineNumber(src, tokens, tokIdx: AstArena.nodeToken(ast, AstArena.nodeA(ast, exprN))), &ir, &bst, &cpool)
         LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 1), into: LlvmVal(reg: bst[75], ty: LlvmTy.pointerType()), ty: LlvmTy.i1())
         lOk
     }

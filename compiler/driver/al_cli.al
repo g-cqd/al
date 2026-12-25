@@ -251,7 +251,7 @@ pub struct DriverCli {
         }
         if rep[2] != 0 {
             let diagCtx: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(((fileMeta[8210] as u64) | ((fileMeta[8211] as u64) << 32)) as Str, 16) }
-            DriverDiag.emitCheckVerifyErrors(diagFlags: fileMeta[8208], isVerify: isVerify, diagCtx)
+            if !isVerify || !DriverDiagEmit.emitTrustBoundaryIfAny(diagFlags: fileMeta[8208], diagCtx) { DriverDiag.emitCheckVerifyErrors(diagFlags: fileMeta[8208], isVerify: isVerify, diagCtx) }
         }
         DriverDiag.printCheckSummary(diagFlags: fileMeta[8208], t0: t0, isVerify: isVerify, fileCount: fileCount, rep)
         rep[2] == 0 ? 0 : 4
