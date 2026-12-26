@@ -379,6 +379,13 @@ pub struct DriverCapiOps {
         callee
     }
 
+    private static fun lowerFNegInst(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ vregs: Span<u64>, tyId: u32, lhs: u32) -> u64 {
+        let rtldDef: u64 = Target.os == .linux ? 0 : (0 -% 2)
+        let fnegFn: u64 = DriverCapiRtCore.sym(rtldDef as Str, "LLVMBuildFNeg")
+        let v: u64 = DriverCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, tyId)
+        fnegFn != 0 ? DriverCapiNames.c3(fnegFn, ct[19], v, "" as u64) : DriverCapiNames.c4(api[79], ct[19], DriverCapiNames.c1(api[25], DriverCapiNames.tyOf(ct, tyId)), v, "" as u64)
+    }
+
     private static fun lowerInst(
         _ api: Span<u64>, ct: inout Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, fnVal: u64,
         _ vregs: Span<u64>, bbs: inout Span<u64>, _ cpool: Span<u32>, cpCnt: usize, iw: u64, aux: u64
@@ -388,28 +395,13 @@ pub struct DriverCapiOps {
         let dst = ((iw >> 16) & 0xFFFF) as u32
         let lhs = ((iw >> 32) & 0xFFFF) as u32
         let rhs = ((iw >> 48) & 0xFFFF) as u32
-        if op == 30 {
-            ct[29] = dst as u64
-        }
-        if op == 69 {
-            return DriverCapiOps.lowerFnRefInst(api, &ct, src, toks, aux: aux)
-        }
-        if DriverCapiOps.isAluOrMemOp(op) {
-            return DriverCapiDecl.lowerAluOrMem(api, &ct, fnVal, vregs, &bbs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux)
-        }
-        if op >= 55 && op <= 68 {
-            return DriverCapiDecl.lowerFloatOp(api, ct, src, toks, fnVal, vregs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux)
-        }
-        if op == 34 {
-            return DriverCapiOps.lowerCallInst(api, &ct, src, toks, fnVal, vregs, cpool, cpCnt: cpCnt, off: lhs as usize, retTyId: tyId)
-        }
-        if DriverCapiOps.isErrOrCtrlOp(op) {
-            return DriverCapiOps.lowerErrOrCtrl(api, ct, fnVal, vregs, bbs, op: op, tyId: tyId, dst: dst, lhs: lhs, rhs: rhs, aux: aux)
-        }
-        if op != 0 {
-            return DriverCapiOps.lowerSpanOrObj(api, &ct, src, toks, fnVal, vregs, &bbs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux)
-        }
-        0
+        if op == 30 { ct[29] = dst as u64 }
+        if op >= 69 { return op == 69 ? DriverCapiOps.lowerFnRefInst(api, &ct, src, toks, aux: aux) : DriverCapiOps.lowerFNegInst(api, ct, fnVal, vregs, tyId: tyId, lhs: lhs) }
+        if DriverCapiOps.isAluOrMemOp(op) { return DriverCapiDecl.lowerAluOrMem(api, &ct, fnVal, vregs, &bbs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux) }
+        if op >= 55 && op <= 68 { return DriverCapiDecl.lowerFloatOp(api, ct, src, toks, fnVal, vregs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux) }
+        if op == 34 { return DriverCapiOps.lowerCallInst(api, &ct, src, toks, fnVal, vregs, cpool, cpCnt: cpCnt, off: lhs as usize, retTyId: tyId) }
+        if DriverCapiOps.isErrOrCtrlOp(op) { return DriverCapiOps.lowerErrOrCtrl(api, ct, fnVal, vregs, bbs, op: op, tyId: tyId, dst: dst, lhs: lhs, rhs: rhs, aux: aux) }
+        op != 0 ? DriverCapiOps.lowerSpanOrObj(api, &ct, src, toks, fnVal, vregs, &bbs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux) : 0
     }
 
     private static fun setCurBoundsPlan(ct: inout Span<u64>, _ bPlan: Span<u32>, k: usize) {

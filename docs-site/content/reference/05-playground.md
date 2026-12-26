@@ -1,19 +1,18 @@
 ---
 title: "WASM Playground"
-summary: "Run al's zero-import WebAssembly (`wasm32`) checker, formatter, early-cutoff hasher, and verified demo kernels right in the browser."
+summary: "Run al's real self-hosted compiler, SAT/RUP verifier, linter, formatter, and arbitrary-code evaluator directly in the browser via WebAssembly (wasm32)."
 order: 5
 part: "Interactive"
 ---
 
-The interactive **al Browser WASM Playground** compiles a pure, zero-`unsafe`, `proven mod` engine (`docs-site/playground/al_playground_wasm.al`) directly to standalone WebAssembly using `al build-obj -O3 --target wasm32` and `wasm-ld`.
+The interactive **al Browser Compiler & Verifier Playground** compiles `al`'s real self-hosted compiler front-end, semantic checker, SAT/RUP formal verifier, linter, formatter, and pure-`al` AST evaluator (`compiler/lexer/`, `compiler/ast/`, `compiler/sema/`, `compiler/verify/`, `compiler/lint/`, `docs-site/playground/al_playground_eval.al`, `docs-site/playground/al_playground_wasm.al`) directly into WebAssembly (`docs-site/playground/al_playground.wasm`) via `al build-obj -O2 --target wasm32`.
 
-## Live Capabilities
+## Live Capabilities (100% Client-Side, Arbitrary User Code)
 
-- **Zero-import `wasm32` binary (~10 KiB):** runs completely client-side in any modern browser or Node.js V8 with zero server round-trips.
-- **Lexical & structural diagnostics (`pg_check_source`):** tokenizes `al` source, detects unbalanced delimiters and unterminated literals, tallies `fun` / `struct` / `spec` / `test` declarations, and reports JSON diagnostics.
-- **Span-free `H_iface` / `H_body` early-cutoff hashing:** computes whitespace- and comment-independent interface and body digests so you can observe zero-invalidation early-cutoff live as you edit.
-- **Canonical 4-space formatter (`pg_format_source`):** normalizes indentation and blank lines directly in WebAssembly linear memory.
-- **Verified `wasm32` kernels (`pg_demo_eval`):** executes overflow-free midpoint, Euclidean GCD, FNV-1a, and iterative Fibonacci directly in WebAssembly.
+- **Run (`pg_run_source`):** Parses, type-checks, verifies, and dynamically executes arbitrary user-written `al` code — top-level `fun` and `struct` `static fun` definitions (including fuel-bounded recursion), `let`/`var` bindings and compound assignments, full arithmetic/bitwise/boolean/ternary expressions, `if`/`else`, `for`/`while`/`switch`, `IO.println("... \(x) ...")` stdout capture, `main()`, and inline `test "..."` blocks with `expect(...)` / `require(...)`.
+- **Check & Verify (`pg_check_verify`):** Runs `al`'s real `SemaTable`, `SelfHostCheck`, and `SpecVerifier` (SAT/RUP proof engine), reporting verified function/call/range-check/RUP-proof counts and rejecting broken `spec { requires / ensures }` contracts live.
+- **Lint (`pg_lint_source`):** Runs `SelfHostLinter` across all 13 default lint rules (`W0001`–`W0213`).
+- **Format (`pg_format_source`):** Formats source using `al`'s real `AlFormatter`.
 
 ## Building & Verifying Locally
 
@@ -21,23 +20,25 @@ The interactive **al Browser WASM Playground** compiles a pure, zero-`unsafe`, `
 bash docs-site/playground/build_wasm.sh
 ```
 
-The script verifies `al lint`, `al verify`, and `al test --auto --sanitize=all`, compiles `al_playground_wasm.al` with `al build-obj -O3 --target wasm32`, links `docs-site/playground/al_playground.wasm`, and runs a live Node.js V8 integration test.
+The build script runs `al lint`, `al check`, `al verify`, and `al test --sanitize=all` across the full transitive compiler + playground graph (`109` files, `100/100` tests), compiles `al_playground.wasm` with `al build-obj -O2 --target wasm32` + `wasm-ld`, and executes a live Node.js V8 test suite covering arbitrary user code (recursive factorial, Collatz `while` loop, `IO.println`, verified `spec` contracts, failing `spec` contracts, failing `expect`, `W0032` lint detection, and `AlFormatter`).
 
-## Verified `wasm32`-Portable Kernel Example
-
-Every kernel exported by the playground uses 32-bit-safe, `no_alloc`, `no_recursion` arithmetic:
+## Verified Executable Example
 
 ```al
 proven mod wasm_playground_doc
 
-/// Overflow-free unsigned midpoint portable across `wasm32` and `arm64`.
-pub fun midpoint(_ a: u32, _ b: u32) -> u32
-spec { effects no_alloc, no_recursion } {
-    (a & b) +% ((a ^ b) >> 1)
+/// Clamps `value` to `0...max`, proven by `al verify` both natively and in WASM32.
+pub fun clampScore(_ value: i64, max: i64) -> i64
+spec {
+    requires max >= 0
+    ensures result >= 0 && result <= max
+} {
+    if value < 0 { 0 } else if value > max { max } else { value }
 }
 
-test "midpoint never overflows near u32 max" {
-    expect(midpoint(0xFFFF_FFF0, 0xFFFF_FFFE) == 0xFFFF_FFF7)
-    expect(midpoint(10, 20) == 15)
+test "clampScore enforces bounds" {
+    expect(clampScore(-5, max: 100) == 0)
+    expect(clampScore(42, max: 100) == 42)
+    expect(clampScore(150, max: 100) == 100)
 }
 ```

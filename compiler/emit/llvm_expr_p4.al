@@ -391,8 +391,9 @@ pub struct LlvmExprP4 {
             let subN: u32 = AstArena.nodeA(ast, initializeN)
             if AstArena.nodeKind(ast, subN) == AstKind.intLiteral && AstArena.nodeAux(ast, subN) == 1 {
                 let fv: LlvmVal = LlvmBuilder.fconst(&ir, &bst, LlvmTy.f64, tok: AstArena.nodeToken(ast, subN))
-                let z: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0), to: LlvmTy.f64)
-                return LlvmBuilder.binop(&ir, &bst, LlvmOp.sub, z, fv)
+                let dst: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+                LlvmBuilder.push(&ir, &bst, LlvmOp.fneg, LlvmTy.f64, dst: dst, lhs: fv.reg, rhs: 0, aux: 0)
+                return LlvmVal(reg: dst, ty: LlvmTy.f64)
             }
         }
         LlvmVal(reg: 0, ty: LlvmTy.voidType)

@@ -17,6 +17,7 @@ use compiler.driver.al_llvm_opt
 use compiler.driver.al_par
 use compiler.driver.al_paths
 use compiler.driver.al_pkg
+use compiler.driver.al_runner
 use compiler.driver.al_tools
 use compiler.lint.linter
 use compiler.semir.pipeline
@@ -80,10 +81,9 @@ pub struct DriverCliAux {
     }
 
     pub static fun isFlag(_ arg: Str) -> bool {
-        DriverFS.strEquals(arg, "--auto") || DriverFS.strEquals(arg, "--single-thread")
-            || DriverFS.strEquals(arg, "--list") || DriverFS.strEquals(arg, "--json")
-            || DriverCliAux.isOptLevelFlag(arg) || DriverCliAux.isFeatureFlag(arg)
-            || DriverDiag.isDiagInlineFlag(arg)
+        DriverFS.strEquals(arg, "--auto") || DriverFS.strEquals(arg, "--single-thread") || DriverFS.strEquals(arg, "--list")
+            || DriverFS.strEquals(arg, "--json") || DriverRunner.isRunnerInlineFlag(arg)
+            || DriverCliAux.isOptLevelFlag(arg) || DriverCliAux.isFeatureFlag(arg) || DriverDiag.isDiagInlineFlag(arg)
     }
 
     pub static fun recordOverloadAliasesInMap(
@@ -340,12 +340,14 @@ pub struct DriverCliAux {
         kind[0] != 0 && DriverPkgCli.consumeOptValueFlag("--timeout", val, &optBox)
     }
 
-    /// Dispatches `al test --list` (`t745`), `--concurrency=pct` (`t620`), or `--batch` (`t622`), returning `-1` for normal test execution.
+    /// Dispatches `al test --list` (`t745`), `--strict-targets` (`t751`), `--concurrency=pct` (`t620`), `--batch` (`t622`), or parallel `al test <dir>` (`t751`).
     pub static fun trySpecialTestMode(_ selfBin: Str, argc: i32, _ argv: Str) -> i32 {
         let lrc: i32 = DriverDiscover.tryRunTestList(argc: argc, argv)
         if lrc >= 0 { return lrc }
+        DriverRunner.applyStrictTargetsEnv(argc: argc, argv)
         if DriverAsmTargets.hasPctFlag(argc: argc, argv) { return DriverAsmTargets.runPctTest(selfBin, argc: argc, argv) }
-        DriverCliAux.hasBatchFlag(argc: argc, argv) ? DriverCliAux.runBatchTest(selfBin, argc: argc, argv) : -1
+        if DriverCliAux.hasBatchFlag(argc: argc, argv) { return DriverCliAux.runBatchTest(selfBin, argc: argc, argv) }
+        DriverRunner.tryRunParallelSuites(selfBin, argc: argc, argv)
     }
 
     /// Returns `true` when `--batch` appears in `argv[2..argc)`.
@@ -428,7 +430,7 @@ pub struct DriverCliAux {
                 return 2 }
             if DriverFS.strEquals(arg, "--target") { optBox[0] = DriverCliAux.parseTargetFlag(argvPtr[i +% 1] as Str, curFlags: optBox[0])
                 return 2 }
-            if DriverPkgCli.consumeOptValueFlag(arg, argvPtr[i +% 1] as Str, &optBox) { return 2 }
+            if DriverRunner.isRunnerValueFlag(arg) || DriverPkgCli.consumeOptValueFlag(arg, argvPtr[i +% 1] as Str, &optBox) { return 2 }
         }
         parsed[4] = arg as u64
         counts[0] +%= 1

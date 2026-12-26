@@ -23,6 +23,7 @@ test "DriverCache SHA-256 hex fingerprinting is deterministic, edit-sensitive an
         }
     }
     expect(same && diff)
-    // `/private/tmp` is a real directory; `/tmp` on macOS is a symlink rejected by O_NOFOLLOW.
-    expect(DriverCache.isSafeCacheDirectory("/private/tmp") && !DriverCache.isSafeCacheDirectory("/nonexistent_al_cache_xyz"))
+    // `/private/tmp` on macOS (where `/tmp` is a symlink rejected by O_NOFOLLOW); `/tmp` on Linux.
+    let safeTmp: Str = Target.os == .linux ? "/tmp" : "/private/tmp"
+    expect(DriverCache.isSafeCacheDirectory(safeTmp) && !DriverCache.isSafeCacheDirectory("/nonexistent_al_cache_xyz"))
 }

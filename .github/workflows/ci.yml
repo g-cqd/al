@@ -195,28 +195,45 @@ jobs:
         run: AL_BIN="$PWD/build/al" bash scripts/test_sandbox.sh
 
   al-multiarch-exec:
-    name: al Cross-Target Live Execution (i686, RISC-V 64/RVV, WASM32)
+    name: al Cross-Target Live Execution (${{ matrix.target }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [x86, riscv64]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Install cross-target toolchains (i686 multilib, RISC-V 64, QEMU, LLVM 18 / wasm-ld, Node.js, unzip)
+      - name: Install cross-target toolchain (${{ matrix.target }}, QEMU, LLVM 18)
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq \
-            clang llvm-18 llvm-18-dev libllvm18 lld-18 \
-            gcc-multilib libc6-dev-i386 \
-            gcc-riscv64-linux-gnu libc6-dev-riscv64-cross \
-            qemu-user nodejs unzip curl
+          case "${{ matrix.target }}" in
+            x86)
+              sudo apt-get install -y -qq \
+                clang llvm-18 llvm-18-dev libllvm18 lld-18 \
+                gcc-i686-linux-gnu libc6-dev-i386-cross qemu-user
+              ;;
+            riscv64)
+              sudo apt-get install -y -qq \
+                clang llvm-18 llvm-18-dev libllvm18 lld-18 \
+                gcc-riscv64-linux-gnu libc6-dev-riscv64-cross qemu-user
+              ;;
+          esac
           echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
       - name: Bootstrap al compiler from seed/al_seed.c.gz
         run: CC=clang bash seed/bootstrap.sh build/al
-      - name: Live-execute x86 (i686), riscv64 & riscv64-rvv (RVV 1.0 + Zbb + Zbc + Zicond) binaries
+      - name: Live-execute ${{ matrix.target }} binaries
         run: |
-          AL_BIN="$PWD/build/al" bash scripts/test_multiarch_exec.sh --arch x86 --strict
-          AL_BIN="$PWD/build/al" bash scripts/test_multiarch_exec.sh --arch riscv64 --strict
-          AL_BIN="$PWD/build/al" bash scripts/test_multiarch_exec.sh --arch riscv64-rvv --strict
+          case "${{ matrix.target }}" in
+            x86)
+              AL_BIN="$PWD/build/al" bash scripts/test_multiarch_exec.sh --arch x86 --strict
+              ;;
+            riscv64)
+              AL_BIN="$PWD/build/al" bash scripts/test_multiarch_exec.sh --arch riscv64 --strict
+              AL_BIN="$PWD/build/al" bash scripts/test_multiarch_exec.sh --arch riscv64-rvv --strict
+              ;;
+          esac
 
   al-wasm-matrix:
     name: al WASM32 SIMD128 Live Execution Matrix (${{ matrix.runtime }})

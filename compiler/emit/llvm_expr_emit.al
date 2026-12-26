@@ -386,13 +386,16 @@ pub struct LlvmExprEmit {
         op: u32, tok: u32, sub: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         if op == 99 { return sub }
+        if op == 53 && (LlvmTy.isFloat(sub.ty) || LlvmSimdOps.isSimdFloatTy(sub.ty)) {
+            let dst: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.fneg, sub.ty, dst: dst, lhs: sub.reg, rhs: 0, aux: 0)
+            return LlvmVal(reg: dst, ty: sub.ty)
+        }
         let sv: LlvmVal = LlvmSimdOps.tryEmitUnary(op: op, sub: sub, &ir, &bst, &cpool)
         if sv.ty.id != 0 { return sv }
         if op == 54 {
-            if !LlvmTy.isAnyPtr(sub.ty) {
-                LlvmEmitErr.record(&bst, code: LlvmEmitErr.derefNonPointer(), tok: tok)
-                return LlvmVal(reg: 0, ty: LlvmTy.i64)
-            }
+            if !LlvmTy.isAnyPtr(sub.ty) { LlvmEmitErr.record(&bst, code: LlvmEmitErr.derefNonPointer(), tok: tok)
+                return LlvmVal(reg: 0, ty: LlvmTy.i64) }
             return LlvmBuilder.load(&ir, &bst, sub, LlvmTy.ptrElement(sub.ty))
         }
         if op == 53 {
@@ -400,9 +403,7 @@ pub struct LlvmExprEmit {
             let z: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0), to: negTy)
             return LlvmBuilder.binop(&ir, &bst, LlvmOp.sub, z, LlvmBuilder.coerce(&ir, &bst, sub, to: negTy))
         }
-        if op == 70 {
-            return LlvmBuilder.binop(&ir, &bst, LlvmOp.bitXor, sub, LlvmBuilder.iconst(&ir, &bst, sub.ty, 0xFFFF_FFFF_FFFF_FFFF))
-        }
+        if op == 70 { return LlvmBuilder.binop(&ir, &bst, LlvmOp.bitXor, sub, LlvmBuilder.iconst(&ir, &bst, sub.ty, 0xFFFF_FFFF_FFFF_FFFF)) }
         LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpEquals, sub, LlvmBuilder.iconst(&ir, &bst, sub.ty, 0))
     }
 

@@ -1,416 +1,205 @@
-/// Self-contained `al` Browser Playground WebAssembly (`wasm32`) Engine.
+/// Real In-Browser `al` Compiler, Verifier, Linter, Formatter & Arbitrary-Code Evaluator in WebAssembly (`t752`).
 ///
-/// Compiles directly with `al build-obj -O3 --target wasm32` and links with `wasm-ld`
-/// into a zero-import standalone `.wasm` module providing live lexical/structural checking,
-/// span-free `H_iface`/`H_body` hashing, canonical 4-space formatting, and verified demo kernels.
+/// Compiles the REAL self-hosted `al` compiler front-end + verifier + linter + formatter + AST interpreter
+/// (`compiler.lexer.lexer`, `compiler.ast.parse_mod`, `compiler.sema.symbols`, `compiler.verify.checker`,
+/// `compiler.lint.linter`, `compiler.lint.formatter`, `docs_site.playground.al_playground_eval`)
+/// directly to standalone WebAssembly via `al build-obj -O2 --target wasm32 --auto`.
 proven mod al_playground_wasm
 
-/// Pure, zero-allocation, zero-`unsafe` playground engine compiled to WebAssembly (`wasm32`).
+use compiler.ast.arena
+use compiler.ast.parse_mod
+use compiler.lexer.lexer
+use compiler.lint.formatter
+use compiler.lint.linter
+use compiler.sema.symbols
+use compiler.verify.checker
+
+/// Real compiler-in-WASM entry points (`pg_check_verify`, `pg_lint_source`, `pg_format_source`, `pg_run_source`).
 pub struct PlaygroundWasm {
-    private static fun isIdent(_ b: u8) -> bool
+    private static fun emitLintRule(_ label: Span<u8>, active: bool, env: inout Span<i64>, out: inout Span<u8>)
+    spec { effects no_alloc; requires env.count >= 528 } {
+        if !active { return }
+        if env[522] == 0 { PlaygroundEval.putS(b", ", &env, &out) }
+        PlaygroundEval.putS(label, &env, &out)
+        env[522] = 0
+    }
+
+    private static fun emitLintMaskSummary(mask: u64, env: inout Span<i64>, out: inout Span<u8>)
+    spec { effects no_alloc; requires env.count >= 528 } {
+        if mask == 0 {
+            PlaygroundEval.putS(b"al lint: 0 violations (all 13 rules pass)\n", &env, &out)
+            return
+        }
+        PlaygroundEval.putS(b"al lint: violations [", &env, &out)
+        env[522] = 1
+        PlaygroundWasm.emitLintRule(b"W0001:file_length", active: (mask & 1) != 0, &env, &out)
+        PlaygroundWasm.emitLintRule(b"W0002:line_length", active: (mask & 2) != 0, &env, &out)
+        PlaygroundWasm.emitLintRule(b"W0004:parameter_count", active: (mask & 4) != 0, &env, &out)
+        PlaygroundWasm.emitLintRule(b"W0008:nesting_depth", active: (mask & 8) != 0, &env, &out)
+        PlaygroundWasm.emitLintRule(b"W0016:cyclomatic_complexity", active: (mask & 16) != 0, &env, &out)
+        PlaygroundWasm.emitLintRule(b"W0032:naming_convention", active: (mask & 32) != 0, &env, &out)
+        PlaygroundWasm.emitLintRule(b"W0064:redundant_type_cast", active: (mask & 64) != 0, &env, &out)
+        PlaygroundWasm.emitLintRule(b"W0128:redundant_protocol_derive", active: (mask & 128) != 0, &env, &out)
+        PlaygroundWasm.emitLintRule(b"W0211:inline_budget_explosion", active: (mask & 1024) != 0, &env, &out)
+        PlaygroundWasm.emitLintRule(b"W0212:prefer_computed_property", active: (mask & 2048) != 0, &env, &out)
+        PlaygroundWasm.emitLintRule(b"W0213:write_only_private_field", active: (mask & 4096) != 0, &env, &out)
+        PlaygroundEval.putS(b"] (mask=", &env, &out)
+        PlaygroundEval.putI64(val: mask as i64, &env, &out)
+        PlaygroundEval.putS(b")\n", &env, &out)
+    }
+
+    private static fun countLintBits(mask: u64) -> u32
     spec { effects no_alloc, no_recursion } {
-        (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '_'
+        var m: u64 = mask & 8191
+        var c: u32 = 0
+        for m != 0 limit 16 {
+            c +%= (m & 1) as u32
+            m = m >> 1
+        }
+        c
     }
 
-    private static fun isSpace(_ b: u8) -> bool
-    spec { effects no_alloc, no_recursion } {
-        b == ' ' || b == '\t' || b == '\r' || b == '\n'
+    private static fun runVerifyPipeline(
+        _ src: Span<u8>, _ toks: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        root: u32, work: inout Span<u64>, rep: inout Span<u32>
+    ) -> u32 {
+        for i in 0..work.count { work[i] = 0 }
+        var symSt = Span<u32>(stack: 4)
+        let sc: u32 = SemaTable.indexModule(src, toks, ast, extra, moduleRoot: root, fileIdentifier: 0, &work, &symSt)
+        SelfHostCheck.verifyModule2(src, toks, ast, extra, work, symbolCount: sc, moduleRoot: root, &rep)
     }
 
-    private static fun putByte(out: inout Span<u8>, pos: usize, _ b: u8) -> usize
-    spec { effects no_alloc, no_recursion } {
-        if pos < out.count {
-            out[pos] = b
-            return pos +% 1
+    /// Compiles, type-checks, and formally verifies `src` via the REAL `al` compiler & SAT/RUP verifier.
+    /// Writes a human-readable report to `out` and returns `(errCount << 16) | outBytes`.
+    @export("pg_check_verify")
+    pub static fun checkAndVerify(_ src: Span<u8>, out: inout Span<u8>, work: inout Span<u64>) -> u32 {
+        var env = Span<i64>(stack: 528)
+        var toks = Span<u64>(stack: 2048)
+        var scr = Span<u8>(stack: 32)
+        let tn: usize = lexTokenize(src, &toks, &scr)
+        var ast = Span<u32>(stack: 4096)
+        var extra = Span<u32>(stack: 2048)
+        var st = Span<u32>(stack: 12)
+        let root: u32 = AstModParser.parseModule(src, toks[0..tn], &ast, &extra, &st)
+        if st[3] != 0 {
+            PlaygroundEval.putS(b"error[E0001]: syntax/parse error near token #", &env, &out)
+            PlaygroundEval.putI64(val: (st[3] -% 1) as i64, &env, &out)
+            PlaygroundEval.putB('\n', &env, &out)
+            return (1 << 16) | ((env[520] as u32) & 0xFFFF)
         }
-        pos
+        var rep = Span<u32>(stack: 12)
+        let errs: u32 = PlaygroundWasm.runVerifyPipeline(src, toks[0..tn], ast, extra, root: root, &work, &rep)
+        let lm: u64 = SelfHostLinter.lintModule(src, toks[0..tn])
+        let nLint: u32 = PlaygroundWasm.countLintBits(lm)
+        PlaygroundEval.putS(errs == 0 ? b"al verify: PASS | " : b"al verify: FAIL | ", &env, &out)
+        PlaygroundEval.putI64(val: rep[0] as i64, &env, &out)
+        PlaygroundEval.putS(b" funs, ", &env, &out)
+        PlaygroundEval.putI64(val: rep[1] as i64, &env, &out)
+        PlaygroundEval.putS(b" calls, ", &env, &out)
+        PlaygroundEval.putI64(val: rep[4] as i64, &env, &out)
+        PlaygroundEval.putS(b" range-checks, ", &env, &out)
+        PlaygroundEval.putI64(val: rep[3] as i64, &env, &out)
+        PlaygroundEval.putS(b" RUP-certified proofs, ", &env, &out)
+        PlaygroundEval.putI64(val: errs as i64, &env, &out)
+        PlaygroundEval.putS(b" errors, ", &env, &out)
+        PlaygroundEval.putI64(val: nLint as i64, &env, &out)
+        PlaygroundEval.putS(b" lint warnings\n", &env, &out)
+        if errs != 0 {
+            PlaygroundEval.putS(b"error[E0201]: semantic check or `spec` contract obligation failed\n", &env, &out)
+        }
+        PlaygroundWasm.emitLintMaskSummary(lm, &env, &out)
+        ((errs & 0xFFFF) << 16) | ((env[520] as u32) & 0xFFFF)
     }
 
-    private static fun putBytes(out: inout Span<u8>, pos0: usize, _ lit: Span<u8>) -> usize
-    spec { effects no_alloc, no_recursion } {
-        var pos: usize = pos0
-        for i in 0..lit.count {
-            pos = PlaygroundWasm.putByte(&out, pos: pos, lit[i])
-        }
-        pos
+    /// Runs the REAL `SelfHostLinter` (all 13 rules `W0001`–`W0213`) on `src`.
+    /// Returns `(violationCount << 16) | outBytes`.
+    @export("pg_lint_source")
+    pub static fun lintSource(_ src: Span<u8>, out: inout Span<u8>) -> u32 {
+        var env = Span<i64>(stack: 528)
+        var toks = Span<u64>(stack: 2048)
+        var scr = Span<u8>(stack: 32)
+        let tn: usize = lexTokenize(src, &toks, &scr)
+        let lm: u64 = SelfHostLinter.lintModule(src, toks[0..tn])
+        let nLint: u32 = PlaygroundWasm.countLintBits(lm)
+        PlaygroundWasm.emitLintMaskSummary(lm, &env, &out)
+        ((nLint & 0xFFFF) << 16) | ((env[520] as u32) & 0xFFFF)
     }
 
-    private static fun putU32(out: inout Span<u8>, pos0: usize, val: u32) -> usize
-    spec { effects no_alloc, no_recursion } {
-        var tmp = Span<u8>(stack: 12)
-        var n: usize = 0
-        var v: u32 = val
-        if v == 0 {
-            tmp[0] = '0'
-            n = 1
-        } else {
-            for v > 0 && n < 12 limit 12 {
-                tmp[n] = '0' +% ((v % 10) as u8)
-                v = v / 10
-                n +%= 1
-            }
-        }
-        var pos: usize = pos0
-        var k: usize = n
-        for k > 0 limit 12 {
-            k -%= 1
-            pos = PlaygroundWasm.putByte(&out, pos: pos, tmp[k])
-        }
-        pos
-    }
-
-    private static fun putHex32(out: inout Span<u8>, pos0: usize, val: u32) -> usize
-    spec { effects no_alloc, no_recursion } {
-        var pos: usize = pos0
-        var shift: u32 = 28
-        for _d in 0..8 {
-            let nib = ((val >> shift) & 15) as u8
-            let ch: u8 = nib < 10 ? ('0' +% nib) : ('a' +% (nib -% 10))
-            pos = PlaygroundWasm.putByte(&out, pos: pos, ch)
-            shift = shift >= 4 ? (shift -% 4) : 0
-        }
-        pos
-    }
-
-    private static fun kwEq(_ src: Span<u8>, lo: usize, hi: usize, _ kw: Span<u8>) -> bool
-    spec { effects no_alloc, no_recursion } {
-        if hi -% lo != kw.count || hi > src.count { return false }
-        for i in 0..kw.count {
-            if src[lo +% i] != kw[i] { return false }
-        }
-        true
-    }
-
-    private static fun mixTok(h0: u32, _ src: Span<u8>, lo: usize, hi: usize) -> u32
-    spec { effects no_alloc, no_recursion } {
-        var h: u32 = h0
-        var i: usize = lo
-        let lim: usize = hi <= src.count ? hi : src.count
-        for i < lim limit 256 {
-            h = (h ^ (src[i] as u32)) *% 16_777_619
-            i +%= 1
-        }
-        (h ^ 0xFF) *% 16_777_619
-    }
-
-    private static fun skipLineOrBlockComment(_ src: Span<u8>, from i0: usize) -> usize
-    spec { effects no_alloc, no_recursion } {
-        let n: usize = src.count
-        if i0 +% 1 >= n || src[i0] != '/' { return i0 }
-        let nxt: u8 = src[i0 +% 1]
-        if nxt == '/' {
-            var i: usize = i0 +% 2
-            for i < n && src[i] != '\n' limit 4096 { i +%= 1 }
-            return i
-        }
-        if nxt == '*' {
-            var i: usize = i0 +% 2
-            for i +% 1 < n && !(src[i] == '*' && src[i +% 1] == '/') limit 16_384 {
-                i +%= 1
-            }
-            return (i +% 1 < n) ? (i +% 2) : n
-        }
-        i0
-    }
-
-    private static fun skipTrivia(_ src: Span<u8>, from i0: usize) -> usize
-    spec { effects no_alloc, no_recursion } {
-        let n: usize = src.count
-        var i: usize = i0
-        for i < n limit 32_768 {
-            if PlaygroundWasm.isSpace(src[i]) {
-                i +%= 1
-            } else {
-                let c: usize = PlaygroundWasm.skipLineOrBlockComment(src, from: i)
-                if c == i { break }
-                i = c
-            }
-        }
-        i
-    }
-
-    private static fun scanStringEnd(_ src: Span<u8>, from i0: usize, q: u8, err: inout Span<u32>) -> usize
-    spec { effects no_alloc, no_recursion; requires err.count >= 1 } {
-        let n: usize = src.count
-        var i: usize = i0 +% 1
-        for i < n limit 4096 {
-            let b: u8 = src[i]
-            if b == '\\' && i +% 1 < n {
-                i +%= 2
-            } else if b == q {
-                return i +% 1
-            } else if b == '\n' {
-                err[0] = err[0] | 1
-                return i
-            } else {
-                i +%= 1
-            }
-        }
-        err[0] = err[0] | 1
-        n
-    }
-
-    private static fun scanTokEnd(_ src: Span<u8>, from i: usize, err: inout Span<u32>) -> usize
-    spec { effects no_alloc, no_recursion; requires err.count >= 1 } {
-        let n: usize = src.count
-        if i >= n { return n }
-        let b: u8 = src[i]
-        if b == '"' || b == '\'' {
-            return PlaygroundWasm.scanStringEnd(src, from: i, q: b, &err)
-        }
-        if PlaygroundWasm.isIdent(b) {
-            var e: usize = i +% 1
-            for e < n && PlaygroundWasm.isIdent(src[e]) limit 256 { e +%= 1 }
-            return e
-        }
-        i +% 1
-    }
-
-    private static fun tallyKeyword(_ src: Span<u8>, lo: usize, hi: usize, stats: inout Span<u32>)
-    spec { effects no_alloc, no_recursion; requires stats.count >= 14 } {
-        // stats: [0]=toks [1]=funs [2]=structs [3]=specs [4]=tests [5]=hasMod [6]=hasProven
-        //        [7]=braceD [8]=parenD [9]=brackD [10]=errMask [11]=pendFun [12]=nextSpec [13]=inBody/bodyD
-        if PlaygroundWasm.kwEq(src, lo: lo, hi: hi, b"fun") {
-            stats[1] +%= 1
-            if (stats[13] & 1) == 0 { stats[11] = 1 }
-        } else if PlaygroundWasm.kwEq(src, lo: lo, hi: hi, b"struct") {
-            stats[2] +%= 1
-        } else if PlaygroundWasm.kwEq(src, lo: lo, hi: hi, b"spec") {
-            stats[3] +%= 1
-            if (stats[13] & 1) == 0 { stats[12] = 1 }
-        } else if PlaygroundWasm.kwEq(src, lo: lo, hi: hi, b"test") {
-            stats[4] +%= 1
-        } else if PlaygroundWasm.kwEq(src, lo: lo, hi: hi, b"mod") {
-            stats[5] = 1
-        } else if PlaygroundWasm.kwEq(src, lo: lo, hi: hi, b"proven") {
-            stats[6] = 1
-        }
-    }
-
-    private static fun stepBraces(_ b: u8, stats: inout Span<u32>)
-    spec { effects no_alloc, no_recursion; requires stats.count >= 14 } {
-        if b == '{' {
-            if (stats[13] & 1) == 0 && stats[11] != 0 && stats[12] == 0 {
-                stats[13] = 1 | (stats[7] << 1)
-                stats[11] = 0
-            }
-            stats[12] = 0
-            stats[7] +%= 1
-        } else if stats[7] == 0 {
-            stats[10] = stats[10] | 2
-        } else {
-            stats[7] -%= 1
-            if (stats[13] & 1) != 0 && stats[7] == (stats[13] >> 1) { stats[13] = 0 }
-        }
-    }
-
-    private static fun stepDelims(_ b: u8, stats: inout Span<u32>)
-    spec { effects no_alloc, no_recursion; requires stats.count >= 14 } {
-        if b == '{' || b == '}' { PlaygroundWasm.stepBraces(b, &stats) }
-        else if b == '(' { stats[8] +%= 1 }
-        else if b == ')' { if stats[8] == 0 { stats[10] = stats[10] | 4 } else { stats[8] -%= 1 } }
-        else if b == '[' { stats[9] +%= 1 }
-        else if b == ']' { if stats[9] == 0 { stats[10] = stats[10] | 8 } else { stats[9] -%= 1 } }
-    }
-
-    private static fun emitDiagJson(out: inout Span<u8>, pos0: usize, errMask: u32, hasMod: u32) -> usize
-    spec { effects no_alloc, no_recursion } {
-        var pos: usize = PlaygroundWasm.putBytes(&out, pos0: pos0, b",\"diagnostics\":[")
-        var n: u32 = 0
-        if (errMask & 1) != 0 {
-            pos = PlaygroundWasm.putBytes(&out, pos0: pos, b"\"E0001: unterminated string or char literal\"")
-            n +%= 1
-        }
-        if (errMask & 2) != 0 {
-            if n > 0 { pos = PlaygroundWasm.putByte(&out, pos: pos, ',') }
-            pos = PlaygroundWasm.putBytes(&out, pos0: pos, b"\"E0002: unbalanced '{' / '}' braces\"")
-            n +%= 1
-        }
-        if (errMask & 12) != 0 {
-            if n > 0 { pos = PlaygroundWasm.putByte(&out, pos: pos, ',') }
-            pos = PlaygroundWasm.putBytes(&out, pos0: pos, b"\"E0003: unbalanced parentheses or brackets\"")
-            n +%= 1
-        }
-        if hasMod == 0 {
-            if n > 0 { pos = PlaygroundWasm.putByte(&out, pos: pos, ',') }
-            pos = PlaygroundWasm.putBytes(&out, pos0: pos, b"\"W0001: missing module header (`mod` or `proven mod`)\"")
-        }
-        PlaygroundWasm.putBytes(&out, pos0: pos, b"]}")
-    }
-
-    private static fun emitSummaryJson(
-        out: inout Span<u8>, _ stats: Span<u32>, hIface: u32, hBody: u32
-    ) -> usize
-    spec { effects no_alloc, no_recursion; requires stats.count >= 14 } {
-        let mask: u32 = stats[10] | (stats[7] != 0 ? 2 : 0) | (stats[8] != 0 ? 4 : 0) | (stats[9] != 0 ? 8 : 0)
-        let errCnt: u32 = ((mask & 1) != 0 ? 1 : 0) +% ((mask & 2) != 0 ? 1 : 0) +% ((mask & 12) != 0 ? 1 : 0)
-        var pos: usize = PlaygroundWasm.putBytes(&out, pos0: 0, errCnt == 0 ? b"{\"ok\":true,\"errors\":" : b"{\"ok\":false,\"errors\":")
-        pos = PlaygroundWasm.putU32(&out, pos0: pos, val: errCnt)
-        pos = PlaygroundWasm.putBytes(&out, pos0: pos, b",\"proven\":")
-        pos = PlaygroundWasm.putBytes(&out, pos0: pos, stats[6] != 0 ? b"true" : b"false")
-        pos = PlaygroundWasm.putBytes(&out, pos0: pos, b",\"tokens\":")
-        pos = PlaygroundWasm.putU32(&out, pos0: pos, val: stats[0])
-        pos = PlaygroundWasm.putBytes(&out, pos0: pos, b",\"funs\":")
-        pos = PlaygroundWasm.putU32(&out, pos0: pos, val: stats[1])
-        pos = PlaygroundWasm.putBytes(&out, pos0: pos, b",\"structs\":")
-        pos = PlaygroundWasm.putU32(&out, pos0: pos, val: stats[2])
-        pos = PlaygroundWasm.putBytes(&out, pos0: pos, b",\"specs\":")
-        pos = PlaygroundWasm.putU32(&out, pos0: pos, val: stats[3])
-        pos = PlaygroundWasm.putBytes(&out, pos0: pos, b",\"tests\":")
-        pos = PlaygroundWasm.putU32(&out, pos0: pos, val: stats[4])
-        pos = PlaygroundWasm.putBytes(&out, pos0: pos, b",\"hIface\":\"")
-        pos = PlaygroundWasm.putHex32(&out, pos0: pos, val: hIface)
-        pos = PlaygroundWasm.putBytes(&out, pos0: pos, b"\",\"hBody\":\"")
-        pos = PlaygroundWasm.putHex32(&out, pos0: pos, val: hBody)
-        pos = PlaygroundWasm.putByte(&out, pos: pos, '"')
-        PlaygroundWasm.emitDiagJson(&out, pos0: pos, errMask: mask, hasMod: stats[5])
-    }
-
-    /// Runs the lexical, structural, and `H_iface`/`H_body` analysis pass, writing a JSON report to `out`.
-    @export("pg_check_source")
-    pub static fun checkSource(_ src: Span<u8>, out: inout Span<u8>) -> u32
-    spec { effects no_alloc, no_recursion } {
-        var stats = Span<u32>(stack: 14)
-        var errTmp = Span<u32>(stack: 1)
-        var hIface: u32 = 2_166_136_261
-        var hBody: u32 = 2_166_136_261
-        var i: usize = 0
-        for i < src.count limit 32_768 {
-            i = PlaygroundWasm.skipTrivia(src, from: i)
-            if i >= src.count { break }
-            errTmp[0] = 0
-            let e: usize = PlaygroundWasm.scanTokEnd(src, from: i, &errTmp)
-            stats[10] = stats[10] | errTmp[0]
-            stats[0] +%= 1
-            PlaygroundWasm.tallyKeyword(src, lo: i, hi: e, &stats)
-            if e -% i == 1 { PlaygroundWasm.stepDelims(src[i], &stats) }
-            hBody = PlaygroundWasm.mixTok(h0: hBody, src, lo: i, hi: e)
-            if (stats[13] & 1) == 0 { hIface = PlaygroundWasm.mixTok(h0: hIface, src, lo: i, hi: e) }
-            i = e
-        }
-        PlaygroundWasm.emitSummaryJson(&out, stats, hIface: hIface, hBody: hBody) as u32
-    }
-
-    private static fun lineBraceDelta(_ src: Span<u8>, lo: usize, hi: usize) -> i32
-    spec { effects no_alloc, no_recursion } {
-        var delta: i32 = 0
-        var inStr = false
-        var i: usize = lo
-        let lim: usize = hi <= src.count ? hi : src.count
-        for i < lim limit 1024 {
-            let b: u8 = src[i]
-            if b == '"' { inStr = !inStr }
-            if !inStr {
-                if b == '/' && i +% 1 < lim && src[i +% 1] == '/' { break }
-                if b == '{' { delta +%= 1 }
-                else if b == '}' { delta -%= 1 }
-            }
-            i +%= 1
-        }
-        delta
-    }
-
-    private static fun emitFormattedLine(
-        _ src: Span<u8>, lo: usize, hi: usize, depth: i32, out: inout Span<u8>, pos0: usize
-    ) -> usize
-    spec { effects no_alloc, no_recursion } {
-        var pos: usize = pos0
-        let startsClose: bool = lo < src.count && src[lo] == '}'
-        let indentLvl: i32 = (startsClose && depth > 0) ? (depth -% 1) : depth
-        let spCnt: usize = indentLvl > 0 ? ((indentLvl as usize) *% 4) : 0
-        for _s in 0..spCnt { pos = PlaygroundWasm.putByte(&out, pos: pos, ' ') }
-        var k: usize = lo
-        let lim: usize = hi <= src.count ? hi : src.count
-        for k < lim limit 1024 {
-            pos = PlaygroundWasm.putByte(&out, pos: pos, src[k])
-            k +%= 1
-        }
-        PlaygroundWasm.putByte(&out, pos: pos, '\n')
-    }
-
-    private static fun trimLineBounds(_ src: Span<u8>, lineStart: usize, eol: usize, outRange: inout Span<usize>)
-    spec { effects no_alloc, no_recursion; requires outRange.count >= 2 } {
-        let lim: usize = eol <= src.count ? eol : src.count
-        var lo: usize = lineStart
-        for lo < lim && (src[lo] == ' ' || src[lo] == '\t') limit 256 { lo +%= 1 }
-        var hi: usize = lim
-        for hi > lo && PlaygroundWasm.isSpace(src[hi -% 1]) limit 256 { hi -%= 1 }
-        outRange[0] = lo
-        outRange[1] = hi
-    }
-
-    /// Formats `al` source with canonical 4-space brace indentation, stripped trailing spaces, and collapsed blank lines.
+    /// Formats `src` using the REAL `AlFormatter` compiler module (canonical 4-space config). Returns written byte count.
     @export("pg_format_source")
-    pub static fun formatSource(_ src: Span<u8>, out: inout Span<u8>) -> u32
-    spec { effects no_alloc, no_recursion } {
-        var i: usize = 0
-        var pos: usize = 0
-        var depth: i32 = 0
-        var prevBlank = true
-        var bounds = Span<usize>(stack: 2)
-        for i < src.count limit 4096 {
-            var eol: usize = i
-            for eol < src.count && src[eol] != '\n' limit 1024 { eol +%= 1 }
-            PlaygroundWasm.trimLineBounds(src, lineStart: i, eol: eol, &bounds)
-            if bounds[1] == bounds[0] {
-                if !prevBlank {
-                    pos = PlaygroundWasm.putByte(&out, pos: pos, '\n')
-                    prevBlank = true
-                }
-            } else {
-                pos = PlaygroundWasm.emitFormattedLine(src, lo: bounds[0], hi: bounds[1], depth: depth, &out, pos0: pos)
-                depth +%= PlaygroundWasm.lineBraceDelta(src, lo: bounds[0], hi: bounds[1])
-                if depth < 0 { depth = 0 }
-                prevBlank = false
-            }
-            i = eol < src.count ? (eol +% 1) : src.count
-        }
-        pos as u32
+    pub static fun formatSource(_ src: Span<u8>, out: inout Span<u8>) -> u32 {
+        var cfg = Span<u32>(stack: 16)
+        cfg[0] = 4
+        cfg[1] = 120
+        cfg[2] = 1
+        cfg[3] = 500
+        cfg[4] = 80
+        cfg[5] = 300
+        cfg[6] = 12
+        cfg[7] = 4
+        cfg[8] = 6
+        cfg[9] = 8191
+        AlFormatter.formatSource(src, &out, cfg) as u32
     }
 
-    /// Verified `wasm32` demo kernels: `0`=overflow-free midpoint, `1`=GCD, `2`=FNV-1a(a,b), `3`=Fibonacci(a<=46).
-    @export("pg_demo_eval")
-    pub static fun demoEval(demoId: u32, a: u32, b: u32) -> u32
-    spec { effects no_alloc, no_recursion } {
-        if demoId == 0 {
-            return (a & b) +% ((a ^ b) >> 1)
+    /// Parses, type-checks, verifies, and dynamically EXECUTES arbitrary user `al` code (`test "..."` + `main()`).
+    /// Returns `(totalFails << 16) | outBytes`.
+    @export("pg_run_source")
+    pub static fun runSource(_ src: Span<u8>, out: inout Span<u8>, work: inout Span<u64>) -> u32 {
+        var env = Span<i64>(stack: 528)
+        var toks = Span<u64>(stack: 2048)
+        var scr = Span<u8>(stack: 32)
+        let tn: usize = lexTokenize(src, &toks, &scr)
+        var ast = Span<u32>(stack: 4096)
+        var extra = Span<u32>(stack: 2048)
+        var st = Span<u32>(stack: 12)
+        let root: u32 = AstModParser.parseModule(src, toks[0..tn], &ast, &extra, &st)
+        if st[3] != 0 {
+            PlaygroundEval.putS(b"error[E0001]: syntax/parse error near token #", &env, &out)
+            PlaygroundEval.putI64(val: (st[3] -% 1) as i64, &env, &out)
+            PlaygroundEval.putB('\n', &env, &out)
+            return (1 << 16) | ((env[520] as u32) & 0xFFFF)
         }
-        if demoId == 1 {
-            var x: u32 = a
-            var y: u32 = b
-            for y != 0 limit 64 {
-                let r: u32 = x % y
-                x = y
-                y = r
-            }
-            return x
+        var rep = Span<u32>(stack: 12)
+        let verifyErrs: u32 = PlaygroundWasm.runVerifyPipeline(src, toks[0..tn], ast, extra, root: root, &work, &rep)
+        if verifyErrs != 0 {
+            PlaygroundEval.putS(b"error[E0201]: check/verify failed (", &env, &out)
+            PlaygroundEval.putI64(val: verifyErrs as i64, &env, &out)
+            PlaygroundEval.putS(b" error(s)) — fix contract or type errors before running\n", &env, &out)
+            return ((verifyErrs & 0xFFFF) << 16) | ((env[520] as u32) & 0xFFFF)
         }
-        if demoId == 2 {
-            var h: u32 = 2_166_136_261
-            h = (h ^ a) *% 16_777_619
-            return (h ^ b) *% 16_777_619
+        var summary = Span<u32>(stack: 5)
+        PlaygroundEval.runModule(src, toks[0..tn], ast, extra, root: root, &out, &summary)
+        env[520] = summary[4] as i64
+        let totTests: u32 = summary[0] +% summary[1]
+        if totTests > 0 {
+            PlaygroundEval.putS(b"al test: ", &env, &out)
+            PlaygroundEval.putI64(val: summary[0] as i64, &env, &out)
+            PlaygroundEval.putB('/', &env, &out)
+            PlaygroundEval.putI64(val: totTests as i64, &env, &out)
+            PlaygroundEval.putS(b" (", &env, &out)
+            PlaygroundEval.putI64(val: rep[3] as i64, &env, &out)
+            PlaygroundEval.putS(b" RUP proofs)\n", &env, &out)
+        } else if summary[2] == 0 {
+            PlaygroundEval.putS(b"(compiled & verified cleanly; add `test \"...\" { ... }` or `fun main() -> i32` to run)\n", &env, &out)
         }
-        let lim: u32 = a <= 46 ? a : 46
-        var f0: u32 = 0
-        var f1: u32 = 1
-        for _k in 0..lim {
-            let nxt: u32 = f0 +% f1
-            f0 = f1
-            f1 = nxt
-        }
-        f0
+        ((summary[1] & 0xFFFF) << 16) | ((env[520] as u32) & 0xFFFF)
     }
 }
 
-test "PlaygroundWasm checks, hashes, formats, and evaluates verified kernels" {
-    let sample: Span<u8> = b"proven mod demo\npub fun mid(_ a: u32, _ b: u32) -> u32\nspec { effects no_alloc }\n{\n(a & b) +% ((a ^ b) >> 1)\n}\n"
-    var out = Span<u8>(stack: 512)
-    let n: u32 = PlaygroundWasm.checkSource(sample, &out)
-    expect(n > 40 && out[0] == '{' && out[6] == 't')
-    var fmt = Span<u8>(stack: 512)
-    let fnLen: u32 = PlaygroundWasm.formatSource(sample, &fmt)
-    expect(fnLen > sample.count as u32)
-    expect(PlaygroundWasm.demoEval(demoId: 0, a: 0xFFFF_FFF0, b: 0xFFFF_FFFE) == 0xFFFF_FFF7)
-    expect(PlaygroundWasm.demoEval(demoId: 1, a: 48, b: 18) == 6)
-    expect(PlaygroundWasm.demoEval(demoId: 3, a: 10, b: 0) == 55)
+test "PlaygroundWasm compiles, verifies, formats, lints, and dynamically executes arbitrary al programs" {
+    let prog: Span<u8> = b"proven mod demo\npub fun fact(_ n: i64) -> i64 { if n <= 1 { 1 } else { n *% fact(n -% 1) } }\ntest \"fact(6) == 720\" { expect(fact(6) == 720) }\n"
+    var out = Span<u8>(stack: 1024)
+    var work = Span<u64>(heap: 40_960)
+    let rCheck: u32 = PlaygroundWasm.checkAndVerify(prog, &out, &work)
+    expect((rCheck >> 16) == 0 && (rCheck & 0xFFFF) > 20)
+    let rRun: u32 = PlaygroundWasm.runSource(prog, &out, &work)
+    expect((rRun >> 16) == 0 && (rRun & 0xFFFF) > 20)
+    let badTest: Span<u8> = b"proven mod bad\ntest \"fails\" { expect(2 +% 2 == 5) }\n"
+    let rFail: u32 = PlaygroundWasm.runSource(badTest, &out, &work)
+    expect((rFail >> 16) == 1)
+    let badSpec: Span<u8> = b"proven mod liar\npub fun f(_ x: i64, max: i64) -> i64 spec { requires max >= 0\n ensures result >= 0 && result <= max } { x }\n"
+    let rSpec: u32 = PlaygroundWasm.checkAndVerify(badSpec, &out, &work)
+    expect((rSpec >> 16) >= 1)
+    work.deallocate()
 }

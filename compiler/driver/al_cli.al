@@ -33,7 +33,7 @@ pub struct DriverCli {
         DriverFS.strEquals(arg, "-o") || DriverFS.strEquals(arg, "--cache") || DriverFS.strEquals(arg, "--target")
             || DriverFS.strEquals(arg, "--query") || DriverFS.strEquals(arg, "--filter") || DriverFS.strEquals(arg, "--timeout")
             || DriverFS.strEquals(arg, "--min-os") || DriverFS.strEquals(arg, "--sanitize") || DriverFS.strEquals(arg, "--partition")
-            || DriverDiag.isDiagValueFlag(arg)
+            || DriverFS.strEquals(arg, "-j") || DriverFS.strEquals(arg, "--jobs") || DriverDiag.isDiagValueFlag(arg)
     }
 
     private static fun loadExplicitFiles(

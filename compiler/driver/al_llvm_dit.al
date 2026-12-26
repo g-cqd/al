@@ -358,20 +358,127 @@ pub struct DriverLlvmDit {
         let _dp: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposePassBuilderOptions"), pbo) }
     }
 
-    /// Runs interprocedural nested-DIT elision + `function(sroa),cgscc(inline)` before `default<O2/O3>`.
+    private static fun loadFenceOps(_ lib: Str, fops: inout Span<u64>) -> bool {
+        fops[0] = DriverLlvmDit.loadSym(lib, "LLVMCountParams")
+        fops[1] = DriverLlvmDit.loadSym(lib, "LLVMGetParam")
+        fops[2] = DriverLlvmDit.loadSym(lib, "LLVMTypeOf")
+        fops[3] = DriverLlvmDit.loadSym(lib, "LLVMGetTypeKind")
+        fops[4] = DriverLlvmDit.loadSym(lib, "LLVMGetIntTypeWidth")
+        fops[5] = DriverLlvmDit.loadSym(lib, "LLVMInt32TypeInContext")
+        fops[6] = DriverLlvmDit.loadSym(lib, "LLVMFunctionType")
+        fops[7] = DriverLlvmDit.loadSym(lib, "LLVMConstInlineAsm")
+        fops[8] = DriverLlvmDit.loadSym(lib, "LLVMCreateBuilderInContext")
+        fops[9] = DriverLlvmDit.loadSym(lib, "LLVMPositionBuilderBefore")
+        fops[10] = DriverLlvmDit.loadSym(lib, "LLVMBuildCall2")
+        fops[11] = DriverLlvmDit.loadSym(lib, "LLVMBuildZExt")
+        fops[12] = DriverLlvmDit.loadSym(lib, "LLVMBuildTrunc")
+        fops[13] = DriverLlvmDit.loadSym(lib, "LLVMGetNumOperands")
+        fops[14] = DriverLlvmDit.loadSym(lib, "LLVMSetOperand")
+        fops[15] = DriverLlvmDit.loadSym(lib, "LLVMGetTarget")
+        fops[16] = DriverLlvmDit.loadSym(lib, "LLVMDisposeBuilder")
+        fops[17] = DriverLlvmDit.loadSym(lib, "LLVMVoidTypeInContext")
+        for i in 0..18 { if fops[i] == 0 { return false } }
+        true
+    }
+
+    private static fun emitAsmFence(_ fops: Span<u64>, bld: u64, ty: u64, val: u64) -> u64 {
+        var ps = Span<u64>(stack: 2)
+        ps[0] = ty
+        let fnTy: u64 = DriverCapiRtCore.c4(fops[6], ty, ps.rawPtr as u64, 1, 0)
+        var ca = Span<u64>(stack: 2)
+        ca[0] = val
+        DriverCapiRtCore.c6(fops[10], bld, fnTy, DriverCapiRtCore.c5(fops[7], fnTy, "" as u64, "=r,0,~{memory}" as u64, 1, 0), ca.rawPtr as u64, 1, "" as u64)
+    }
+
+    private static fun emitReturnSinkFence(_ fops: Span<u64>, ctx: u64, bld: u64, val: u64) {
+        let vTy: u64 = DriverCapiRtCore.c1(fops[2], val)
+        let tk: u64 = DriverCapiRtCore.c1(fops[3], vTy) & 0xFFFF_FFFF
+        var sinkTy: u64 = vTy
+        var sinkVal: u64 = val
+        if tk == 8 {
+            let bw: u64 = DriverCapiRtCore.c1(fops[4], vTy) & 0xFFFF_FFFF
+            if bw == 1 { sinkTy = DriverCapiRtCore.c1(fops[5], ctx)
+                sinkVal = DriverCapiRtCore.c4(fops[11], bld, val, sinkTy, "" as u64) }
+            else if bw != 8 && bw != 16 && bw != 32 && bw != 64 { return }
+        } else if tk != 12 { return }
+        var ps = Span<u64>(stack: 2)
+        ps[0] = sinkTy
+        let fnTy: u64 = DriverCapiRtCore.c4(fops[6], DriverCapiRtCore.c1(fops[17], ctx), ps.rawPtr as u64, 1, 0)
+        var ca = Span<u64>(stack: 2)
+        ca[0] = sinkVal
+        let _c: u64 = DriverCapiRtCore.c6(fops[10], bld, fnTy, DriverCapiRtCore.c5(fops[7], fnTy, "" as u64, "r,~{memory}" as u64, 1, 0), ca.rawPtr as u64, 1, "" as u64)
+    }
+
+    private static fun buildValueFence(_ fops: Span<u64>, ctx: u64, bld: u64, val: u64, fixOut: inout Span<u64>) -> u64 {
+        fixOut[0] = 0
+        let vTy: u64 = DriverCapiRtCore.c1(fops[2], val)
+        let tk: u64 = DriverCapiRtCore.c1(fops[3], vTy) & 0xFFFF_FFFF
+        if tk == 12 { fixOut[0] = DriverLlvmDit.emitAsmFence(fops, bld: bld, ty: vTy, val: val)
+            return fixOut[0] }
+        if tk != 8 { return 0 }
+        let bw: u64 = DriverCapiRtCore.c1(fops[4], vTy) & 0xFFFF_FFFF
+        if bw == 1 {
+            let i32Ty: u64 = DriverCapiRtCore.c1(fops[5], ctx)
+            fixOut[0] = DriverCapiRtCore.c4(fops[11], bld, val, i32Ty, "" as u64)
+            return DriverCapiRtCore.c4(fops[12], bld, DriverLlvmDit.emitAsmFence(fops, bld: bld, ty: i32Ty, val: fixOut[0]), vTy, "" as u64)
+        }
+        if bw != 8 && bw != 16 && bw != 32 && bw != 64 { return 0 }
+        fixOut[0] = DriverLlvmDit.emitAsmFence(fops, bld: bld, ty: vTy, val: val)
+        fixOut[0]
+    }
+
+    private static fun fenceCtFn(_ ops: Span<u64>, _ fops: Span<u64>, ctx: u64, bld: u64, fnVal: u64, outerTok: u64) {
+        var fixOut = Span<u64>(stack: 1)
+        let afterTok: u64 = DriverCapiRtCore.c1(ops[15], outerTok)
+        if afterTok != 0 {
+            let nP: u64 = DriverCapiRtCore.c1(fops[0], fnVal) & 0xFFFF_FFFF
+            for pi in 0..(nP <= 16 ? nP : 16) {
+                let p: u64 = DriverCapiRtCore.c2(fops[1], fnVal, pi)
+                if DriverCapiRtCore.c1(ops[2], p) == 0 { continue }
+                let _pb: u64 = DriverCapiRtCore.c2(fops[9], bld, afterTok)
+                let nf: u64 = DriverLlvmDit.buildValueFence(fops, ctx: ctx, bld: bld, val: p, &fixOut)
+                if nf != 0 && fixOut[0] != 0 { let _ra: u64 = DriverCapiRtCore.c2(ops[26], p, nf)
+                    let _so: u64 = DriverCapiRtCore.c3(fops[14], fixOut[0], 0, p) }
+            }
+        }
+        var u: u64 = DriverCapiRtCore.c1(ops[2], outerTok)
+        for u != 0 limit 64 {
+            let endCall: u64 = DriverCapiRtCore.c1(ops[4], u)
+            let retInst: u64 = DriverCapiRtCore.c1(ops[15], endCall)
+            if retInst != 0 && (DriverCapiRtCore.c1(fops[13], retInst) & 0xFFFF_FFFF) == 1 {
+                let _pb2: u64 = DriverCapiRtCore.c2(fops[9], bld, endCall)
+                DriverLlvmDit.emitReturnSinkFence(fops, ctx: ctx, bld: bld, val: DriverCapiRtCore.c2(ops[25], retInst, 0))
+            }
+            u = DriverCapiRtCore.c1(ops[3], u)
+        }
+    }
+
+    private static fun insertDitSchedFences(_ lib: Str, _ ops: Span<u64>, ctx: u64, modVal: u64, beginFn: u64, endFn: u64) {
+        var fops = Span<u64>(stack: 18)
+        if !DriverLlvmDit.loadFenceOps(lib, &fops) { return }
+        let tgtRaw: u64 = DriverCapiRtCore.c1(fops[15], modVal)
+        if tgtRaw != 0 && (tgtRaw as *u8)[0] == 'w' { return }
+        let bld: u64 = DriverCapiRtCore.c1(fops[8], ctx)
+        if bld == 0 { return }
+        var fnVal: u64 = DriverCapiRtCore.c1(ops[9], modVal)
+        for fnVal != 0 limit 16_384 {
+            if fnVal != beginFn && fnVal != endFn && (DriverCapiRtCore.c1(ops[11], fnVal) & 0xFFFF_FFFF) == 0 {
+                let outerTok: u64 = DriverLlvmDit.findOuterEntryBegin(ops, fnVal: fnVal, beginFn: beginFn)
+                if outerTok != 0 && DriverLlvmDit.isScopedOuterGuard(ops, tok: outerTok, endFn: endFn) { DriverLlvmDit.fenceCtFn(ops, fops, ctx: ctx, bld: bld, fnVal: fnVal, outerTok: outerTok) }
+            }
+            fnVal = DriverCapiRtCore.c1(ops[10], fnVal)
+        }
+        let _db: u64 = DriverCapiRtCore.c1(fops[16], bld)
+    }
+
+    /// Runs interprocedural nested-DIT elision + scheduling fences + `function(sroa),cgscc(inline)` before `default<O2/O3>`.
     pub static fun runDitPrepass(_ lib: Str, modVal: u64, tmVal: u64, optLevel: u32) {
-        if optLevel < 2 {
-            return
-        }
+        if optLevel < 2 { return }
         var ops = Span<u64>(stack: 27)
-        if !DriverLlvmDit.loadOps(lib, &ops) {
-            return
-        }
+        if !DriverLlvmDit.loadOps(lib, &ops) { return }
         let beginFn: u64 = DriverCapiRtCore.c2(ops[0], modVal, "ConstantTime__beginTimingSafe" as u64)
         let endFn: u64 = DriverCapiRtCore.c2(ops[0], modVal, "ConstantTime__endTimingSafe" as u64)
-        if beginFn == 0 || endFn == 0 || DriverCapiRtCore.c1(ops[2], beginFn) == 0 {
-            return
-        }
+        if beginFn == 0 || endFn == 0 || DriverCapiRtCore.c1(ops[2], beginFn) == 0 { return }
         let ctx: u64 = DriverCapiRtCore.c1(ops[1], modVal)
         DriverLlvmDit.setAttr(ops, ctx: ctx, fnVal: beginFn, "alwaysinline", len: 12, add: false)
         DriverLlvmDit.setAttr(ops, ctx: ctx, fnVal: endFn, "alwaysinline", len: 12, add: false)
@@ -381,9 +488,8 @@ pub struct DriverLlvmDit {
         var pinned = Span<u64>(stack: 128)
         let pinCnt: usize = DriverLlvmDit.pinCtBoundaries(ops, ctx: ctx, modVal: modVal, beginFn: beginFn, endFn: endFn, &pinned)
         DriverLlvmDit.runInlineStripRounds(lib, ops, modVal: modVal, tmVal: tmVal, beginFn: beginFn, endFn: endFn)
-        for i in 0..pinCnt {
-            DriverLlvmDit.setAttr(ops, ctx: ctx, fnVal: pinned[i], "noinline", len: 8, add: false)
-        }
+        DriverLlvmDit.insertDitSchedFences(lib, ops, ctx: ctx, modVal: modVal, beginFn: beginFn, endFn: endFn)
+        for i in 0..pinCnt { DriverLlvmDit.setAttr(ops, ctx: ctx, fnVal: pinned[i], "noinline", len: 8, add: false) }
         DriverLlvmDit.setAttr(ops, ctx: ctx, fnVal: beginFn, "noinline", len: 8, add: false)
         DriverLlvmDit.setAttr(ops, ctx: ctx, fnVal: endFn, "noinline", len: 8, add: false)
         DriverLlvmDit.setAttr(ops, ctx: ctx, fnVal: beginFn, "alwaysinline", len: 12, add: true)

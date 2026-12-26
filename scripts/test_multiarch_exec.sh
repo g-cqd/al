@@ -403,26 +403,42 @@ run_x86() {
     "$AL_BIN" build-obj --auto -O2 --target x86 "$ROOT/examples/hello-project/src/lib.al" -o "$hello_obj" >/dev/null
     "$AL_BIN" build-obj --auto -O2 --target x86 "$ROOT/examples/stdlib_parity_demo.al" -o "$std_obj" >/dev/null
 
-    local cc32=""
-    for c in gcc clang; do
-        if command -v "$c" >/dev/null 2>&1 && "$c" -m32 -x c - -o "$TMP/probe32" <<<'int main(void){return 0;}' >/dev/null 2>&1; then
-            cc32="$c"
-            break
+    local cc32=()
+    local cross_sysroot=""
+    if command -v i686-linux-gnu-gcc >/dev/null 2>&1; then
+        if i686-linux-gnu-gcc -static -x c - -o "$TMP/probe32" <<<'int main(void){return 0;}' >/dev/null 2>&1; then
+            cc32=(i686-linux-gnu-gcc -static)
+        elif i686-linux-gnu-gcc -x c - -o "$TMP/probe32" <<<'int main(void){return 0;}' >/dev/null 2>&1; then
+            cc32=(i686-linux-gnu-gcc)
+            cross_sysroot="/usr/i686-linux-gnu"
         fi
-    done
-    if [[ -z "$cc32" ]]; then
-        record_skip "x86" "no 32-bit multilib C linker (gcc -m32 / clang -m32)"
+    fi
+    if [[ "${#cc32[@]}" -eq 0 ]]; then
+        local c
+        for c in gcc clang; do
+            if command -v "$c" >/dev/null 2>&1 && "$c" -m32 -x c - -o "$TMP/probe32" <<<'int main(void){return 0;}' >/dev/null 2>&1; then
+                cc32=("$c" -m32)
+                break
+            fi
+        done
+    fi
+    if [[ "${#cc32[@]}" -eq 0 ]]; then
+        record_skip "x86" "no 32-bit C cross/multilib linker (i686-linux-gnu-gcc / gcc -m32 / clang -m32)"
         return
     fi
 
-    "$cc32" -m32 -O2 "$TMP/driver.c" "$obj" -lm -o "$TMP/harness_x86"
-    "$cc32" -m32 -O2 "$hello_obj" -lm -o "$TMP/hello_x86"
-    "$cc32" -m32 -O2 "$std_obj" -lm -o "$TMP/std_x86"
+    "${cc32[@]}" -O2 "$TMP/driver.c" "$obj" -lm -o "$TMP/harness_x86"
+    "${cc32[@]}" -O2 "$hello_obj" -lm -o "$TMP/hello_x86"
+    "${cc32[@]}" -O2 "$std_obj" -lm -o "$TMP/std_x86"
 
     local runner=()
     if ! "$TMP/probe32" >/dev/null 2>&1; then
         if command -v qemu-i386 >/dev/null 2>&1; then
-            runner=(qemu-i386)
+            if [[ -n "$cross_sysroot" && -d "$cross_sysroot" ]]; then
+                runner=(qemu-i386 -L "$cross_sysroot")
+            else
+                runner=(qemu-i386)
+            fi
         else
             record_skip "x86" "host cannot execute 32-bit ELF and qemu-i386 not found"
             return

@@ -81,7 +81,7 @@ pub struct DriverCapiRt {
         let bf: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "ConstantTime__barrier", fty: bTy)
         if targetCode == 2 { let _rbw: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c2(api[5], bf, 0)) } else {
             ca[0] = DriverCapiRtCore.c2(api[5], bf, 0)
-            let _rb: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], bTy, DriverCapiRtCore.c5(api[90], bTy, em, "=r,0" as u64, 1, 0), ca.rawPtr as u64, 1, em))
+            let _rb: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], bTy, DriverCapiRtCore.c5(api[90], bTy, em, "=r,0,~{memory}" as u64, 1, 0), ca.rawPtr as u64, 1, em))
         }
         let vTy: u64 = DriverCapiRtCore.c4(api[13], ct[0], 0, 0, 0)
         let _sbf: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "ConstantTime__specBarrier", fty: vTy)

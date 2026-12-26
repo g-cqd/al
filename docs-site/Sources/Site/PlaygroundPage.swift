@@ -16,7 +16,7 @@ struct PlaygroundPage: Page {
         PageMetadata(
             title: "Playground · al",
             description:
-                "Interactive zero-import WebAssembly (wasm32) playground for al: live checker, formatter, H_iface/H_body early-cutoff hasher, and verified kernels."
+                "Interactive in-browser al compiler, SAT/RUP verifier, linter, formatter, and arbitrary-code evaluator compiled directly to WebAssembly (wasm32)."
         )
     }
 
@@ -33,10 +33,10 @@ struct PlaygroundPage: Page {
             .ariaLabel("Breadcrumb")
 
             div(classes: .class(DocsTheme.docsPageHead)) {
-                span("Interactive · Zero-Import WASM32", classes: .class(DocsTheme.docsEyebrow))
-                h1("al WASM Playground")
+                span("Interactive · Real Compiler in WASM32", classes: .class(DocsTheme.docsEyebrow))
+                h1("al Compiler Playground")
                 p(
-                    "Powered by a standalone ~10 KiB WebAssembly binary compiled directly from al via al build-obj -O3 --target wasm32."
+                    "Write, verify, lint, format, and execute arbitrary al code directly in your browser using al's real self-hosted compiler modules compiled to WebAssembly."
                 )
                 .class(DocsTheme.docsLede)
             }
@@ -44,120 +44,110 @@ struct PlaygroundPage: Page {
             rawHTML(
                 interactiveHTML,
                 markdownFallback:
-                    "Interactive al WebAssembly (`wasm32`) playground. Run `bash docs-site/playground/build_wasm.sh` to build and test locally."
+                    "Interactive al Compiler-in-WASM playground. Run `bash docs-site/playground/build_wasm.sh` to build and test locally."
             )
         }
     }
 
     private static func playgroundHTML(wasmBase64: String) -> String {
         """
-        <div id="al-pg-root" class="docs-pg-root">
-          <div class="docs-pg-row">
-            <select id="al-pg-preset" class="docs-pg-select" aria-label="Code preset">
-              <option value="clamp">Proven Midpoint (no_alloc)</option>
-              <option value="contract">RUP Contract &amp; Tests</option>
-              <option value="cutoff">Blank-Line / Comment Early-Cutoff</option>
-              <option value="broken">Syntax &amp; Delimiter Diagnostics</option>
+        <div id="al-pg-root" class="al-pg-root">
+          <div class="al-pg-bar">
+            <select id="al-pg-preset" class="al-pg-ctl" aria-label="Starter example">
+              <option value="contracts">Verified Contract + Tests + IO.println</option>
+              <option value="collatz">Recursive Factorial + Collatz (while)</option>
+              <option value="liar">Broken Spec (Caught by SAT/RUP Verifier)</option>
+              <option value="lint">Lint Rule Demo (W0032 snake_case)</option>
             </select>
-            <button id="al-pg-check" type="button" class="docs-pg-btn-primary">Check &amp; Hash (WASM)</button>
-            <button id="al-pg-format" type="button" class="docs-pg-btn">Format (WASM)</button>
-            <span id="al-pg-status" class="docs-pg-status">Loading WASM32…</span>
+            <button id="al-pg-run" type="button" class="al-pg-btn al-pg-primary">Run (Tests &amp; main)</button>
+            <button id="al-pg-verify" type="button" class="al-pg-btn">Check &amp; Verify</button>
+            <button id="al-pg-lint" type="button" class="al-pg-btn">Lint</button>
+            <button id="al-pg-format" type="button" class="al-pg-btn">Format</button>
+            <span id="al-pg-status" class="al-pg-status">Loading compiler WASM32…</span>
           </div>
-          <textarea id="al-pg-editor" class="docs-pg-editor" spellcheck="false" aria-label="al source code editor"></textarea>
-          <div id="al-pg-metrics" class="docs-pg-metrics"></div>
-          <pre id="al-pg-diag" class="docs-pg-output">Waiting for WebAssembly module…</pre>
-          <div class="docs-pg-row">
-            <strong>Verified WASM32 Kernel:</strong>
-            <select id="al-pg-kernel" class="docs-pg-select" aria-label="Verified kernel">
-              <option value="0">midpoint(a, b)</option>
-              <option value="1">gcd(a, b)</option>
-              <option value="2">fnv1a32(a, b)</option>
-              <option value="3">fib(a &lt;= 46)</option>
-            </select>
-            <input id="al-pg-a" class="docs-pg-input" type="number" value="4294967280" aria-label="Kernel argument a" />
-            <input id="al-pg-b" class="docs-pg-input" type="number" value="4294967294" aria-label="Kernel argument b" />
-            <button id="al-pg-eval" type="button" class="docs-pg-btn">Run</button>
+          <textarea id="al-pg-editor" class="al-pg-editor" rows="16" spellcheck="false" aria-label="al source editor"></textarea>
+          <div class="al-pg-head">
+            <strong id="al-pg-out-title">Output</strong>
+            <span id="al-pg-badge" class="al-pg-status">Ready</span>
           </div>
-          <pre id="al-pg-eval-out" class="docs-pg-output">Click Run to invoke pg_demo_eval in WebAssembly.</pre>
+          <pre id="al-pg-out" class="al-pg-out">Instantiating real al compiler in WebAssembly…</pre>
         </div>
         <script>
         (function(){
           const WASM_B64 = "\(wasmBase64)";
           const PRESETS = {
-            clamp: "proven mod clamp\\n\\n/// Overflow-free midpoint safe on wasm32 & arm64.\\npub fun midpoint(_ a: u32, _ b: u32) -> u32\\nspec { effects no_alloc, no_recursion }\\n{\\n(a & b) +% ((a ^ b) >> 1)\\n}\\n",
-            contract: "proven mod contracts\\n\\npub fun clampScore(_ v: i64, max: i64) -> i64\\nspec {\\n    requires max >= 0\\n    ensures result >= 0 && result <= max\\n} {\\n    if v < 0 { 0 } else if v > max { max } else { v }\\n}\\n",
-            cutoff: "// Add blank lines or comments — H_iface & H_body stay identical!\\nproven mod early_cutoff\\n\\npub fun addPair(_ a: i32, _ b: i32) -> i32\\nspec { requires a >= 0 }\\n{\\n    a +% b\\n}\\n",
-            broken: "pub fun broken(a: i32 -> i32 {\\n    let s = \\"unterminated\\n"
+            contracts: "proven mod app.score\\n\\n/// Keeps value within 0...max, verified by al's SAT/RUP prover in WASM.\\npub fun clampScore(_ value: i64, max: i64) -> i64\\nspec {\\n    requires max >= 0\\n    ensures result >= 0 && result <= max\\n} {\\n    if value < 0 {\\n        0\\n    } else if value > max {\\n        max\\n    } else {\\n        value\\n    }\\n}\\n\\npub fun main() -> i32 {\\n    let s: i64 = clampScore(142, max: 100)\\n    IO.println(\\"clamped score = \\\\(s)\\")\\n    0\\n}\\n\\ntest \\"clampScore enforces bounds\\" {\\n    expect(clampScore(-5, max: 100) == 0)\\n    expect(clampScore(42, max: 100) == 42)\\n    expect(clampScore(150, max: 100) == 100)\\n}\\n",
+            collatz: "proven mod app.collatz\\n\\npub struct MathBox {\\n    pub static fun collatzSteps(_ start: i64) -> i64 {\\n        var n: i64 = start\\n        var steps: i64 = 0\\n        while n > 1 limit 256 {\\n            if n % 2 == 0 {\\n                n = n / 2\\n            } else {\\n                n = n *% 3 +% 1\\n            }\\n            steps +%= 1\\n        }\\n        steps\\n    }\\n}\\n\\npub fun fact(_ n: i64) -> i64 {\\n    if n <= 1 { 1 } else { n *% fact(n -% 1) }\\n}\\n\\npub fun main() -> i32 {\\n    let f: i64 = fact(7)\\n    let c: i64 = MathBox.collatzSteps(27)\\n    IO.println(\\"fact(7)=\\\\(f) collatz(27)=\\\\(c)\\")\\n    0\\n}\\n\\ntest \\"factorial & Collatz execute dynamically\\" {\\n    expect(fact(7) == 5040)\\n    expect(MathBox.collatzSteps(27) == 111)\\n}\\n",
+            liar: "proven mod app.liar\\n\\n/// Intentionally violates its ensures postcondition — click Check & Verify!\\npub fun badClamp(_ value: i64, max: i64) -> i64\\nspec {\\n    requires max >= 0\\n    ensures result >= 0 && result <= max\\n} {\\n    value\\n}\\n",
+            lint: "proven mod app.style_demo\\n\\npub fun bad_snake_name(_ x: i64) -> i64 {\\nx +% 1\\n}\\n\\ntest \\"runs but triggers W0032 lint\\" {\\n    expect(bad_snake_name(41) == 42)\\n}\\n"
           };
           const ed = document.getElementById("al-pg-editor");
           const st = document.getElementById("al-pg-status");
-          const mt = document.getElementById("al-pg-metrics");
-          const dg = document.getElementById("al-pg-diag");
-          const eo = document.getElementById("al-pg-eval-out");
-          ed.value = PRESETS.clamp;
-          let cli = null, prev = null;
+          const ot = document.getElementById("al-pg-out-title");
+          const bg = document.getElementById("al-pg-badge");
+          const op = document.getElementById("al-pg-out");
+          ed.value = PRESETS.contracts;
+          let cli = null;
           function decodeB64(s) {
-            const bin = atob(s);
-            const u8 = new Uint8Array(bin.length);
+            const bin = atob(s), u8 = new Uint8Array(bin.length);
             for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
             return u8;
           }
-          function runCheck() {
+          function runAction(kind) {
             if (!cli) return;
             const t0 = performance.now();
-            const r = cli.check(ed.value);
-            const dt = (performance.now() - t0).toFixed(2);
-            let cut = "cold";
-            if (prev) {
-              if (prev.hIface === r.hIface && prev.hBody === r.hBody) cut = "FULL CUTOFF (0 re-parse / 0 downstream)";
-              else if (prev.hIface === r.hIface) cut = "IFACE CUTOFF (0 downstream)";
-              else cut = "iface changed";
+            if (kind === "format") {
+              ed.value = cli.format(ed.value);
+              ot.textContent = "Format (Real AlFormatter)";
+              bg.textContent = "Formatted in " + (performance.now() - t0).toFixed(1) + " ms";
+              op.textContent = "Formatted cleanly with al's real self-hosted formatter.";
+              return;
             }
-            prev = { hIface: r.hIface, hBody: r.hBody };
-            mt.textContent = (r.ok ? "OK" : r.errors + " error(s)") + " | tokens: " + r.tokens + " | funs: " + r.funs + " | specs: " + r.specs + " | H_iface: " + r.hIface + " | H_body: " + r.hBody + " | " + cut + " | " + dt + " ms";
-            dg.textContent = r.diagnostics.length ? r.diagnostics.join("\\n") : "0 errors — verified in WASM32.";
-          }
-          function runEval() {
-            if (!cli) return;
-            const id = Number(document.getElementById("al-pg-kernel").value) >>> 0;
-            const a = Number(document.getElementById("al-pg-a").value) >>> 0;
-            const b = Number(document.getElementById("al-pg-b").value) >>> 0;
-            const res = cli.evalKernel(id, a, b);
-            eo.textContent = "pg_demo_eval(" + id + ", " + a + ", " + b + ") = " + res + " (0x" + res.toString(16) + ")";
+            const r = kind === "run" ? cli.run(ed.value) : (kind === "verify" ? cli.verify(ed.value) : cli.lint(ed.value));
+            ot.textContent = kind === "run" ? "Run Output (Tests & main)" : (kind === "verify" ? "Check & Verify Output" : "Lint Output");
+            bg.textContent = (r.fails === 0 ? "PASS" : r.fails + " issue(s)") + " · " + (performance.now() - t0).toFixed(1) + " ms";
+            op.textContent = r.text;
           }
           document.getElementById("al-pg-preset").addEventListener("change", function(e) {
-            ed.value = PRESETS[e.target.value] || PRESETS.clamp; prev = null; runCheck();
+            ed.value = PRESETS[e.target.value] || PRESETS.contracts; runAction("run");
           });
-          document.getElementById("al-pg-check").addEventListener("click", runCheck);
-          document.getElementById("al-pg-format").addEventListener("click", function() { if (cli) { ed.value = cli.format(ed.value); runCheck(); } });
-          document.getElementById("al-pg-eval").addEventListener("click", runEval);
+          document.getElementById("al-pg-run").addEventListener("click", function() { runAction("run"); });
+          document.getElementById("al-pg-verify").addEventListener("click", function() { runAction("verify"); });
+          document.getElementById("al-pg-lint").addEventListener("click", function() { runAction("lint"); });
+          document.getElementById("al-pg-format").addEventListener("click", function() { runAction("format"); });
           (async () => {
             try {
               const bytes = decodeB64(WASM_B64);
-              const { instance } = await WebAssembly.instantiate(bytes);
-              const { memory, __heap_base, pg_check_source, pg_format_source, pg_demo_eval } = instance.exports;
-              const base = typeof __heap_base === "number" ? __heap_base : __heap_base.value;
-              const srcOff = (base + 15) & ~15, outOff = srcOff + 16384, outLenOff = outOff + 16384;
+              const mod = await WebAssembly.compile(bytes);
+              let memRef = null, witness = "";
               const enc = new TextEncoder(), dec = new TextDecoder();
+              const instance = await WebAssembly.instantiate(mod, {
+                env: {
+                  write(_fd, ptr, len) {
+                    if (memRef) { const n = Number(len); witness += dec.decode(new Uint8Array(memRef.buffer, ptr, n)); return BigInt(n); }
+                    return 0n;
+                  }
+                }
+              });
+              const { memory, __heap_base, pg_check_verify, pg_lint_source, pg_format_source, pg_run_source } = instance.exports;
+              memRef = memory;
+              const base = typeof __heap_base === "number" ? __heap_base : __heap_base.value;
+              const srcOff = (base + 15) & ~15, outOff = srcOff + 32768, workOff = (outOff + 32768 + 15) & ~15;
+              const outLenOff = (workOff + 40960 * 8 + 15) & ~15, workLenOff = outLenOff + 16;
+              function putSrc(txt) {
+                const mem = new Uint8Array(memory.buffer), s = enc.encode(txt);
+                mem.set(s, srcOff); return { mem, len: BigInt(s.length) };
+              }
               cli = {
-                check(txt) {
-                  const mem = new Uint8Array(memory.buffer), src = enc.encode(txt);
-                  mem.set(src, srcOff);
-                  const n = pg_check_source(srcOff, BigInt(src.length), outOff, 16384n, outLenOff);
-                  return JSON.parse(dec.decode(mem.subarray(outOff, outOff + n)));
-                },
-                format(txt) {
-                  const mem = new Uint8Array(memory.buffer), src = enc.encode(txt);
-                  mem.set(src, srcOff);
-                  const n = pg_format_source(srcOff, BigInt(src.length), outOff, 16384n, outLenOff);
-                  return dec.decode(mem.subarray(outOff, outOff + n));
-                },
-                evalKernel(id, a, b) { return pg_demo_eval(id, a, b) >>> 0; }
+                run(txt) { witness = ""; const { mem, len } = putSrc(txt); const p = pg_run_source(srcOff, len, outOff, 32768n, outLenOff, workOff, 40960n, workLenOff) >>> 0; const b = dec.decode(mem.subarray(outOff, outOff + (p & 0xFFFF))); return { fails: p >>> 16, text: witness.trim() ? witness.trim() + "\\n" + b : b }; },
+                verify(txt) { witness = ""; const { mem, len } = putSrc(txt); const p = pg_check_verify(srcOff, len, outOff, 32768n, outLenOff, workOff, 40960n, workLenOff) >>> 0; const b = dec.decode(mem.subarray(outOff, outOff + (p & 0xFFFF))); return { fails: p >>> 16, text: witness.trim() ? witness.trim() + "\\n" + b : b }; },
+                lint(txt) { const { mem, len } = putSrc(txt); const p = pg_lint_source(srcOff, len, outOff, 32768n, outLenOff) >>> 0; return { fails: p >>> 16, text: dec.decode(mem.subarray(outOff, outOff + (p & 0xFFFF))) }; },
+                format(txt) { const { mem, len } = putSrc(txt); const n = pg_format_source(srcOff, len, outOff, 32768n, outLenOff) >>> 0; return dec.decode(mem.subarray(outOff, outOff + n)); }
               };
-              st.textContent = "WASM32 ready (" + bytes.byteLength + " B · 0 imports)";
-              runCheck(); runEval();
+              st.textContent = "Real al Compiler WASM ready (" + (bytes.byteLength / 1024).toFixed(0) + " KiB)";
+              runAction("run");
             } catch (err) {
-              st.textContent = "WASM init failed"; dg.textContent = String(err);
+              st.textContent = "WASM init failed"; op.textContent = String(err);
             }
           })();
         })();

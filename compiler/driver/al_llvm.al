@@ -208,19 +208,14 @@ pub struct DriverLlvm {
         cpool.deallocate()
         phis.deallocate()
         fnMap.deallocate()
-        if cfg[4] > 0 && cfg[3] != 2 {
-            DriverCapiRt.emitTestMain(api, ct, totalTests: cfg[4], (cfg[5] & 1) != 0 ? "__al_jit_entry" : "main")
-        }
+        if cfg[4] > 0 && cfg[3] != 2 { DriverCapiRt.emitTestMain(api, ct, totalTests: cfg[4], (cfg[5] & 1) != 0 ? "__al_jit_entry" : "main") }
         let _db: u64 = unsafe { UnsafeRawBuffer.call1(api[2] as Str, ct[19]) }
-        if ct[22] != 0 {
-            return 0
-        }
+        if ct[22] != 0 { return 0 }
         DriverLlvmOpt.pruneDeadModuleFns(api, modVal: modVal)
         DriverLlvm.verifyModule(api, modVal: modVal) ? modVal : 0
     }
 
     /// Builds a verified in-memory `LLVMModuleRef` for files `[fStart..fEnd)` (declaring cross-shard `pub` fns).
-    /// `cfg` packs `[fileCount, fStart, fEnd, shardMode, totalTests, flags]` (`flags`: bit 0 = isJit, bit 1 = renameMain).
     pub static fun buildShardModule(
         _ lib: Str, ctx: u64, _ cfg: Span<u32>, _ order: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>,
@@ -234,13 +229,18 @@ pub struct DriverLlvm {
         DriverLlvm.buildShardModuleWithApi(api, ctx: ctx, cfg, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta)
     }
 
+    private static fun resolveHostCpuPtr(hostCpu: u64) -> u64 {
+        let fallbackCpu: Str = Target.os == .linux ? "generic" : "apple-m1"
+        let isVirtMac: bool = Target.os == .macOS && Target.arch == .arm64 && DriverFS.strEquals(hostCpu as Str, "generic")
+        (hostCpu == 0 || (hostCpu as *u8)[0] == 0 || isVirtMac) ? fallbackCpu as u64 : hostCpu
+    }
+
     private static fun createHostTargetMachine(_ lib: Str, tgt: u64, triple: u64, cgOpt: u64, reloc: u64) -> u64 {
         let hcFn: Str = dlsym(lib, "LLVMGetHostCPUName")
         let hfFn: Str = dlsym(lib, "LLVMGetHostCPUFeatures")
         let hostCpu: u64 = (hcFn as u64) != 0 ? unsafe { UnsafeRawBuffer.call0(hcFn) } : 0
         let hostFeat: u64 = (hfFn as u64) != 0 ? unsafe { UnsafeRawBuffer.call0(hfFn) } : 0
-        let fallbackCpu: Str = Target.os == .linux ? "generic" : "apple-m1"
-        let cpuPtr: u64 = (hostCpu != 0 && (hostCpu as *u8)[0] != 0) ? hostCpu : fallbackCpu as u64
+        let cpuPtr: u64 = DriverLlvm.resolveHostCpuPtr(hostCpu: hostCpu)
         let featPtr: u64 = hostFeat != 0 ? hostFeat : "" as u64
         let tm: u64 = unsafe { UnsafeRawBuffer.call7(dlsym(lib, "LLVMCreateTargetMachine"), tgt, triple, cpuPtr, featPtr, cgOpt, reloc, 0) }
         let disp: Str = dlsym(lib, "LLVMDisposeMessage")

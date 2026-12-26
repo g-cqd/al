@@ -388,6 +388,16 @@ pub struct LlvmRender {
         let dst: u32 = LlvmInstPack.instructionDestination(w0)
         let lhs: u32 = LlvmInstPack.instructionLeft(w0)
         let rhs: u32 = LlvmInstPack.instructionRight(w0)
+        if op.code == 70 {
+            LlvmRenderNames.putS("  ", &out, &cur)
+            LlvmRenderNames.putRegister(&out, &cur, dst)
+            LlvmRenderNames.putS(" = fneg ", &out, &cur)
+            LlvmRenderNames.putType(&out, &cur, ty)
+            C11Buf.putB(&out, &cur, 32)
+            LlvmRenderNames.putRegister(&out, &cur, lhs)
+            C11Buf.putB(&out, &cur, 10)
+            return
+        }
         if op.code == 69 {
             LlvmRender.renderFnRefOp(src, tokens, dst: dst, aux: aux, &out, &cur)
             return

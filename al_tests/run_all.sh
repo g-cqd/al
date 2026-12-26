@@ -281,14 +281,8 @@ SUITES=(
     std/process/types.al
     std/http/client.al
     examples/http-server/src/lib.al
-    std/testing/clock.al
-    std/testing/probe.al
-    std/ui/core/surface.al
     std/ui/dsl/accessibility_tree.al
-    std/ui/dsl/app.al
-    std/ui/dsl/app_loop.al
     std/ui/dsl/dsl.al
-    std/ui/dsl/scene_dsl.al
     std/ui/controls/components.al
     std/ui/controls/controls.al
     std/ui/controls/text_field.al
@@ -311,8 +305,6 @@ SUITES=(
     std/core/floating_point.al
     std/core/functional.al
     std/graphics/render/protocols.al
-    std/concurrency/sync.al
-    std/concurrency/task.al
     examples/log-indexer/src/lib.al
     compiler/tests/t_nested_scopes.al
     compiler/tests/t_string_escapes.al
@@ -340,17 +332,10 @@ SUITES=(
     compiler/tcb/sat_core.al
     compiler/verify/session_ic3.al
     std/bench/alloc_tracker.al
-    std/bench/capi.al
-    std/bench/cli.al
     std/bench/cli_interleaved.al
-    std/bench/cli_matrix.al
-    std/bench/clock.al
-    std/bench/cmd_runner.al
     std/bench/counters.al
     std/bench/hdr_histogram.al
     std/bench/http_load.al
-    std/bench/report.al
-    std/bench/runner.al
     std/bench/stats.al
     std/bench/stats_compare.al
     std/collections/ring.al
@@ -625,8 +610,6 @@ SUITES=(
     std/ui/core/layout.al
     std/ui/core/theme.al
     std/ui/dsl/commands.al
-    std/ui/dsl/environment.al
-    std/ui/dsl/menu_dsl.al
     std/ui/motion/animation.al
     std/ui/motion/color_transition.al
     std/ui/motion/frame_pacer.al
@@ -636,7 +619,6 @@ SUITES=(
     std/ui/motion/transition_identity.al
     std/ui/motion/transition_shape.al
     std/bench/baseline.al
-    std/bench/charts.al
     std/encoding/json/json.al
     std/encoding/json/json_scan.al
     std/encoding/json/json_string.al
@@ -709,7 +691,6 @@ SUITES=(
     std/ml/vision_patch.al
     std/ml/gguf_loader.al
     std/ml/iquant.al
-    std/ml/metal_ml.al
     std/ml/c_api.al
     std/ml/quant_transformer.al
     std/ml/training_ops.al
@@ -734,7 +715,6 @@ SUITES=(
     std/graphics/vector/svg_shapes.al
     std/graphics/vector/vector_types.al
     std/observation/undo_history.al
-    std/ui/window/appkit_events.al
     std/graphics/font/font_scanline.al
     std/graphics/vector/svg_path.al
     std/http/h1/head_scan.al
@@ -760,6 +740,16 @@ SUITES=(
 
 if [ "$(uname -s)" = "Darwin" ]; then
     SUITES+=(
+        std/bench/capi.al
+        std/bench/charts.al
+        std/bench/cli.al
+        std/bench/cli_matrix.al
+        std/bench/clock.al
+        std/bench/cmd_runner.al
+        std/bench/report.al
+        std/bench/runner.al
+        std/concurrency/sync.al
+        std/concurrency/task.al
         std/graphics/font/font.al
         std/graphics/font/font_discovery.al
         std/graphics/font/font_gpos.al
@@ -771,15 +761,25 @@ if [ "$(uname -s)" = "Darwin" ]; then
         std/graphics/font/unicode_map.al
         std/graphics/render/metal_renderer.al
         std/graphics/vector/sf_symbols.al
+        std/ml/metal_ml.al
         std/platform/gpu/device.al
         std/platform/gpu/kernels.al
         std/platform/gpu/metal.al
         std/platform/objc/objc_object.al
         std/platform/objc/objc_runtime.al
+        std/testing/clock.al
+        std/testing/probe.al
+        std/ui/core/surface.al
+        std/ui/dsl/app.al
+        std/ui/dsl/app_loop.al
+        std/ui/dsl/environment.al
         std/ui/dsl/kit_bridge.al
+        std/ui/dsl/menu_dsl.al
+        std/ui/dsl/scene_dsl.al
         std/ui/motion/symbol_outline_bridge.al
         std/ui/motion/symbol_renderer.al
         std/ui/motion/symbol_transition.al
+        std/ui/window/appkit_events.al
         std/ui/window/platform.al
         std/ui/window/window_backdrop.al
         std/ui/window/platform_kit.al

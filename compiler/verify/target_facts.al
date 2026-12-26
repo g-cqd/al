@@ -240,7 +240,10 @@ pub struct TargetFactsEval {
 }
 
 test "TargetFactsEval resolves macOS/arm64, Linux/x86_64, wasm32/x86 32-bit pointerWidth, riscv64/RVV, hasNeon..hasSha512, and isDebug" {
-    expect(TargetFactsEval.activeCase(1, targetCode: 0) == 1 && TargetFactsEval.activeCase(2, targetCode: 0) == 1)
+    let hostOs: u32 = Target.os == .linux ? 3 : 1
+    let hostArch: u32 = Target.arch == .x86_64 ? 2 : 1
+    let isArm64Host: bool = Target.arch != .x86_64
+    expect(TargetFactsEval.activeCase(1, targetCode: 0) == hostOs && TargetFactsEval.activeCase(2, targetCode: 0) == hostArch)
     expect(TargetFactsEval.activeCase(1, targetCode: 1) == 3 && TargetFactsEval.activeCase(2, targetCode: 1) == 2)
     expect(TargetFactsEval.activeCase(2, targetCode: 2) == 3)
     expect(TargetFactsEval.activeCase(1, targetCode: 512) == 2 && TargetFactsEval.activeCase(3, targetCode: 1024) == 2)
@@ -249,7 +252,8 @@ test "TargetFactsEval resolves macOS/arm64, Linux/x86_64, wasm32/x86 32-bit poin
     expect(TargetFactsEval.activeCase(2, targetCode: 5 << 12) == 4 && TargetFactsEval.activeScalar(4, targetCode: 5 << 12) == 64)
     expect(TargetFactsEval.activeCase(2, targetCode: 6 << 12) == 4 && TargetFactsEval.activeCase(1, targetCode: 6 << 12) == 3)
     expect(TargetFactsEval.activeScalar(5, targetCode: 0) == 0 && TargetFactsEval.activeScalar(5, targetCode: 256) == 1)
-    expect(TargetFactsEval.activeScalar(6, targetCode: 0) == 1 && TargetFactsEval.activeScalar(10, targetCode: 0) == 1)
+    expect(TargetFactsEval.activeScalar(6, targetCode: 0) == (isArm64Host ? 1 : 0) && TargetFactsEval.activeScalar(7, targetCode: 0) == (isArm64Host ? 0 : 1))
+    expect(TargetFactsEval.activeScalar(10, targetCode: 0) == (isArm64Host ? 1 : 0))
     expect(TargetFactsEval.activeScalar(7, targetCode: 1) == 1 && TargetFactsEval.activeScalar(10, targetCode: 1) == 0)
     expect(TargetFactsEval.activeScalar(8, targetCode: 2 | (6 << 12)) == 1 && TargetFactsEval.activeScalar(9, targetCode: 2) == 1)
 }

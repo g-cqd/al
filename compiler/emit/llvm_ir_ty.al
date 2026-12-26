@@ -320,6 +320,7 @@ pub struct LlvmOp {
     pub static var fpCast: LlvmOp { LlvmOp(code: 67) }
     pub static var bitcast: LlvmOp { LlvmOp(code: 68) }
     pub static var fnRef: LlvmOp { LlvmOp(code: 69) }
+    pub static var fneg: LlvmOp { LlvmOp(code: 70) }
 
     /// Maps an integer binary/compare op to its IEEE-754 floating-point counterpart (`56..66`).
     pub static fun floatVariant(_ op: LlvmOp) -> LlvmOp {

@@ -1,20 +1,35 @@
 #!/usr/bin/env bash
-# Reproducible build & Node.js V8 smoke verification for the al Browser WASM Playground.
+# Reproducible build & Node.js V8 dynamic verification for the REAL al Compiler-in-WASM Playground (`t752`).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DIR="$ROOT/docs-site/playground"
 AL="${AL_BIN:-$HOME/.local/bin/al}"
 WASM_LD="${WASM_LD:-$(command -v wasm-ld || echo /Users/gc/.swiftly/bin/wasm-ld)}"
 
-"$AL" lint "$DIR/al_playground_wasm.al"
-"$AL" verify "$DIR/al_playground_wasm.al"
-"$AL" test --auto --sanitize=all "$DIR/al_playground_wasm.al"
-"$AL" build-obj -O3 --target wasm32 "$DIR/al_playground_wasm.al" -o "$DIR/al_playground.o"
-"$WASM_LD" --no-entry --initial-memory=131072 \
+"$AL" lint "$DIR/al_playground_eval.al" "$DIR/al_playground_wasm.al"
+
+# Resolve transitive compiler modules for al_playground_wasm.al (lexer, parser, sema, checker/verifier, linter, formatter)
+# and prepend al_playground_eval.al immediately before al_playground_wasm.al so both build cleanly as one unit.
+DEPS=()
+while IFS= read -r f; do
+  if [ "$f" != "docs-site/playground/al_playground_wasm.al" ] && [ "$f" != "$DIR/al_playground_wasm.al" ]; then
+    DEPS+=("$f")
+  fi
+done < <("$AL" resolve --auto "$DIR/al_playground_wasm.al")
+DEPS+=("$DIR/al_playground_eval.al" "$DIR/al_playground_wasm.al")
+
+"$AL" check "${DEPS[@]}"
+"$AL" verify "${DEPS[@]}"
+"$AL" test --sanitize=all "${DEPS[@]}"
+
+"$AL" build-obj -O2 --target wasm32 "${DEPS[@]}" -o "$DIR/al_playground.o"
+"$WASM_LD" --no-entry --initial-memory=8388608 --max-memory=33554432 \
+  -z stack-size=2097152 --allow-undefined \
   --export=__heap_base \
-  --export=pg_check_source \
+  --export=pg_check_verify \
+  --export=pg_lint_source \
   --export=pg_format_source \
-  --export=pg_demo_eval \
+  --export=pg_run_source \
   -o "$DIR/al_playground.wasm" "$DIR/al_playground.o"
 rm -f "$DIR/al_playground.o"
 base64 < "$DIR/al_playground.wasm" | tr -d '\n' > "$DIR/al_playground.wasm.b64"
@@ -27,64 +42,169 @@ const wasmPath = process.argv[2];
 const bytes = fs.readFileSync(wasmPath);
 
 (async () => {
-  const { instance } = await WebAssembly.instantiate(bytes);
-  const { memory, __heap_base, pg_check_source, pg_format_source, pg_demo_eval } = instance.exports;
-  const heapBase = typeof __heap_base === "number" ? __heap_base : __heap_base.value;
-  const srcOff = (heapBase + 15) & ~15;
-  const outOff = srcOff + 16384;
-  const outLenOff = outOff + 16384;
-  const mem = new Uint8Array(memory.buffer);
-  const view = new DataView(memory.buffer);
+  const mod = new WebAssembly.Module(bytes);
+  let witnessLog = "";
+  let memRef = null;
   const enc = new TextEncoder();
   const dec = new TextDecoder();
 
-  function runCheck(code) {
-    const src = enc.encode(code);
-    mem.set(src, srcOff);
-    view.setBigUint64(outLenOff, 0n, true);
-    const n = pg_check_source(srcOff, BigInt(src.length), outOff, 16384n, outLenOff);
-    const outCount = view.getBigUint64(outLenOff, true);
-    if (outCount !== 16384n) throw new Error("Unexpected out span count: " + outCount);
-    return JSON.parse(dec.decode(mem.subarray(outOff, outOff + n)));
+  const instance = await WebAssembly.instantiate(mod, {
+    env: {
+      write(_fd, ptr, len) {
+        if (memRef) {
+          const n = Number(len);
+          witnessLog += dec.decode(new Uint8Array(memRef.buffer, ptr, n));
+          return BigInt(n);
+        }
+        return 0n;
+      }
+    }
+  });
+
+  const { memory, __heap_base, pg_check_verify, pg_lint_source, pg_format_source, pg_run_source } = instance.exports;
+  memRef = memory;
+  const base = typeof __heap_base === "number" ? __heap_base : __heap_base.value;
+  const srcOff = (base + 15) & ~15;
+  const outOff = srcOff + 32768;
+  const workOff = (outOff + 32768 + 15) & ~15;
+  const outLenOff = (workOff + 40960 * 8 + 15) & ~15;
+  const workLenOff = outLenOff + 16;
+
+  function callCheckVerify(code) {
+    witnessLog = "";
+    const mem = new Uint8Array(memory.buffer);
+    const s = enc.encode(code);
+    mem.set(s, srcOff);
+    const packed = pg_check_verify(srcOff, BigInt(s.length), outOff, 32768n, outLenOff, workOff, 40960n, workLenOff) >>> 0;
+    const errs = packed >>> 16;
+    const n = packed & 0xFFFF;
+    return { errs, text: dec.decode(mem.subarray(outOff, outOff + n)), witness: witnessLog.trim() };
   }
 
-  function runFormat(code) {
-    const src = enc.encode(code);
-    mem.set(src, srcOff);
-    view.setBigUint64(outLenOff, 0n, true);
-    const n = pg_format_source(srcOff, BigInt(src.length), outOff, 16384n, outLenOff);
-    const outCount = view.getBigUint64(outLenOff, true);
-    if (outCount !== 16384n) throw new Error("Unexpected format out span count: " + outCount);
+  function callLint(code) {
+    const mem = new Uint8Array(memory.buffer);
+    const s = enc.encode(code);
+    mem.set(s, srcOff);
+    const packed = pg_lint_source(srcOff, BigInt(s.length), outOff, 32768n, outLenOff) >>> 0;
+    return { violations: packed >>> 16, text: dec.decode(mem.subarray(outOff, outOff + (packed & 0xFFFF))) };
+  }
+
+  function callFormat(code) {
+    const mem = new Uint8Array(memory.buffer);
+    const s = enc.encode(code);
+    mem.set(s, srcOff);
+    const n = pg_format_source(srcOff, BigInt(s.length), outOff, 32768n, outLenOff) >>> 0;
     return dec.decode(mem.subarray(outOff, outOff + n));
   }
 
-  const baseSrc = `proven mod clamp\npub fun mid(_ a: u32, _ b: u32) -> u32\nspec { effects no_alloc, no_recursion }\n{\n(a & b) +% ((a ^ b) >> 1)\n}\n`;
-  const triviaSrc = `\n// blank + comment edit\n` + baseSrc + `\n/* trailing */\n`;
-  const r1 = runCheck(baseSrc);
-  const r2 = runCheck(triviaSrc);
-  if (!r1.ok || r1.errors !== 0 || !r1.proven || r1.funs !== 1 || r1.specs !== 1) {
-    throw new Error("Unexpected check result: " + JSON.stringify(r1));
-  }
-  if (r1.hIface !== r2.hIface || r1.hBody !== r2.hBody) {
-    throw new Error("Span-free early-cutoff hash mismatch!");
-  }
-
-  const bad = runCheck(`mod broken\npub fun f( -> i32 { "unterminated\n`);
-  if (bad.ok || bad.errors < 2) {
-    throw new Error("Expected syntax errors on broken input: " + JSON.stringify(bad));
+  function callRun(code) {
+    witnessLog = "";
+    const mem = new Uint8Array(memory.buffer);
+    const s = enc.encode(code);
+    mem.set(s, srcOff);
+    const packed = pg_run_source(srcOff, BigInt(s.length), outOff, 32768n, outLenOff, workOff, 40960n, workLenOff) >>> 0;
+    const fails = packed >>> 16;
+    const n = packed & 0xFFFF;
+    return { fails, text: dec.decode(mem.subarray(outOff, outOff + n)), witness: witnessLog.trim() };
   }
 
-  const formatted = runFormat(baseSrc);
-  if (!formatted.includes("    (a & b) +% ((a ^ b) >> 1)\n")) {
-    throw new Error("Formatter did not indent body: " + JSON.stringify(formatted));
+  // 1. Arbitrary brand-new program NEVER hardcoded in WASM: recursive factorial + Collatz while-loop + struct static fun + IO.println + tests!
+  const dynamicProg = `proven mod user_custom_app
+
+pub struct MathBox {
+    pub static fun collatzSteps(_ start: i64) -> i64 {
+        var n: i64 = start
+        var steps: i64 = 0
+        while n > 1 limit 256 {
+            if n % 2 == 0 {
+                n = n / 2
+            } else {
+                n = n *% 3 +% 1
+            }
+            steps +%= 1
+        }
+        steps
+    }
+}
+
+pub fun fact(_ n: i64) -> i64 {
+    if n <= 1 { 1 } else { n *% fact(n -% 1) }
+}
+
+pub fun clampScore(_ v: i64, max: i64) -> i64
+spec {
+    requires max >= 0
+    ensures result >= 0 && result <= max
+} {
+    if v < 0 { 0 } else if v > max { max } else { v }
+}
+
+pub fun main() -> i32 {
+    let f7: i64 = fact(7)
+    let c27: i64 = MathBox.collatzSteps(27)
+    IO.println("fact(7)=\\(f7) collatz(27)=\\(c27)")
+    0
+}
+
+test "brand new arbitrary code runs dynamically in WASM" {
+    expect(fact(7) == 5040)
+    expect(MathBox.collatzSteps(27) == 111)
+    expect(clampScore(-9, max: 100) == 0 && clampScore(140, max: 100) == 100)
+}
+`;
+
+  const cv = callCheckVerify(dynamicProg);
+  if (cv.errs !== 0 || !cv.text.includes("al verify: PASS") || !cv.text.includes("RUP-certified proofs")) {
+    throw new Error("Dynamic verify failed: " + JSON.stringify(cv));
+  }
+  const runOk = callRun(dynamicProg);
+  if (runOk.fails !== 0 || !runOk.text.includes("[PASS] test #0") || !runOk.text.includes("fact(7)=5040 collatz(27)=111") || !runOk.text.includes("main() -> 0")) {
+    throw new Error("Dynamic execution failed: " + JSON.stringify(runOk));
   }
 
-  const mid = pg_demo_eval(0, 0xfffffff0, 0xfffffffe) >>> 0;
-  const gcd = pg_demo_eval(1, 84, 36) >>> 0;
-  const fib = pg_demo_eval(3, 10, 0) >>> 0;
-  if (mid !== 0xfffffff7 || gcd !== 12 || fib !== 55) {
-    throw new Error(`Kernel mismatch: mid=${mid} gcd=${gcd} fib=${fib}`);
+  // 2. Broken `spec` contract MUST be rejected by REAL SAT/RUP verifier in WASM!
+  const liarProg = `proven mod liar
+pub fun badClamp(_ v: i64, max: i64) -> i64
+spec {
+    requires max >= 0
+    ensures result >= 0 && result <= max
+} {
+    v
+}
+`;
+  const cvBad = callCheckVerify(liarProg);
+  if (cvBad.errs === 0 || !cvBad.text.includes("al verify: FAIL")) {
+    throw new Error("Expected real verifier to reject broken spec: " + JSON.stringify(cvBad));
   }
-  console.log("WASM32_PLAYGROUND_NODE_V8_PASS:", JSON.stringify({ bytes: bytes.length, check: r1, mid, gcd, fib }));
+
+  // 3. Failing `expect(false)` test MUST report [FAIL] dynamically!
+  const failTestProg = `proven mod failing
+test "intentionally failing assertion" {
+    expect(2 +% 2 == 5)
+}
+`;
+  const runFail = callRun(failTestProg);
+  if (runFail.fails !== 1 || !runFail.text.includes("[FAIL] test #0")) {
+    throw new Error("Expected dynamic [FAIL] on bad expect: " + JSON.stringify(runFail));
+  }
+
+  // 4. Real linter catches snake_case naming violation (W0032)!
+  const badLint = callLint(`proven mod lint_bad\npub fun bad_snake_name(_ x: i64) -> i64 { x }\n`);
+  if (badLint.violations === 0 || !badLint.text.includes("W0032")) {
+    throw new Error("Expected real linter W0032 violation: " + JSON.stringify(badLint));
+  }
+
+  // 5. Real formatter normalizes messy indentation!
+  const messy = `proven mod f\npub fun sq(_ x: i64) -> i64 {\nx *% x\n}\n`;
+  const formatted = callFormat(messy);
+  if (!formatted.includes("    x *% x\n")) {
+    throw new Error("Real formatter failed: " + JSON.stringify(formatted));
+  }
+
+  console.log("REAL_COMPILER_IN_WASM_NODE_V8_PASS:", JSON.stringify({
+    wasmBytes: bytes.length,
+    verifyLine: cv.text.split("\n")[0],
+    runOut: runOk.text.trim().split("\n")
+  }));
 })();
 NODE

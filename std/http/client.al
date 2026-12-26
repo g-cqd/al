@@ -94,6 +94,7 @@ pub struct HTTPClient: Sendable {
     }
 }
 
+target(macos)
 test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over loopback TCP" {
     var ok = false
     do {
