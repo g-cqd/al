@@ -10,6 +10,7 @@
 proven mod al.std.crypto.chacha20_neon
 
 use al.std.crypto.chacha20
+use al.std.crypto.chacha20_avx2
 use al.std.crypto.constant_time
 use al.std.intrinsics.simd
 
@@ -310,7 +311,9 @@ pub struct ChaCha20Neon: Sendable {
     } {
         ChaCha20Neon.fusedPass0(key, nonce, input, len: n, &out, &otk)
         if n > 192 {
-            let done: usize = ChaCha20Neon.xorBlocks4From(key, nonce, input, startOff: 192, startCtr: 4, len: n, &out)
+            let done: usize = (Target.arch == .x86_64 || Target.arch == .riscv64)
+                ? ChaCha20Avx2.xorBlocks8Loop(key, counter: 4, nonce, input, startOff: 192, len: n, &out)
+                : ChaCha20Neon.xorBlocks4From(key, nonce, input, startOff: 192, startCtr: 4, len: n, &out)
             if done < n {
                 let nextCtr: u32 = 1 +% ((done >> 6) as u32)
                 ChaCha20.xorTailSimd(key, counter: nextCtr, nonce, input, startOff: done, len: n, &out)

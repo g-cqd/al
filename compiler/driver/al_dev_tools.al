@@ -7,6 +7,7 @@ use compiler.driver.al_fs
 use compiler.driver.al_lsp
 use compiler.driver.al_matrix
 use compiler.driver.al_pipeline
+use compiler.driver.al_pipeline_cache
 use compiler.lexer.lexer
 use compiler.verify.spec_verify
 
@@ -365,6 +366,7 @@ pub struct DriverDevTools {
             let a = argvPtr[i] as Str
             if DriverFS.strEquals(a, "--dry-run") { flags = flags | 1 }
             else if DriverFS.strEquals(a, "--json") { flags = flags | 2 }
+            else if DriverFS.strEquals(a, "--no-cache") { flags = flags | 8 }
             else if DriverFS.strEquals(a, "--manifest") && i +% 1 < (argc as usize) {
                 i +%= 1
                 outPaths[0] = argvPtr[i]
@@ -375,12 +377,12 @@ pub struct DriverDevTools {
         flags
     }
 
-    /// Runs `al pipeline [name] [--manifest path] [--dry-run] [--json]` — parses CLI flags and delegates to `DriverPipeline`.
+    /// Runs `al pipeline [name] [--manifest path] [--dry-run] [--json] [--no-cache]` — parses CLI flags and delegates to `DriverPipeline`.
     pub static fun runPipeline(t0: u64, argc: i32, _ argv: Str) -> i32 {
         var paths = Span<u64>(stack: 2)
         let flags: u32 = DriverDevTools.parsePipelineArgs(argc: argc, argv as *u64, &paths)
         if flags == 4 {
-            DriverFS.printStr("usage: al pipeline [name] [--manifest al.toml] [--dry-run] [--json]\n")
+            DriverFS.printStr("usage: al pipeline [name] [--manifest al.toml] [--dry-run] [--json] [--no-cache]\n")
             return 0
         }
         var toml = Span<u8>(heap: 65_536)
@@ -400,7 +402,8 @@ pub struct DriverDevTools {
             let _w: bool = DriverFS.writeAll(1, out[0..outLen], byteCount: outLen)
             return err as i32
         }
-        let rc: i32 = DriverPipeline.executeWaves(toml[0..nRead], meta, counts)
+        let useCache: bool = (flags & 8) == 0 && DriverPipelineCache.envCacheEnabled()
+        let rc: i32 = DriverPipeline.executeWavesEx(toml[0..nRead], meta, counts, cacheDir: ".al-cache/pipeline", useCache: useCache)
         if (flags & 2) != 0 {
             let _wj: bool = DriverFS.writeAll(1, out[0..outLen], byteCount: outLen)
         } else {

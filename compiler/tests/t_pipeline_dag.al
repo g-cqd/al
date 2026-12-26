@@ -8,7 +8,11 @@
 /// 4. JSON dry-run output is valid and deterministic, AND live concurrent `executeWaves` runs real shell steps!
 mod compiler.tests.t_pipeline_dag
 
+use compiler.driver.al_fs
 use compiler.driver.al_pipeline
+use compiler.driver.al_pipeline_cache
+
+native fun unlink(_ path: Str) -> i32
 
 fun spanContains(_ hay: Span<u8>, hayLen: usize, _ needle: Span<u8>) -> bool {
     if needle.count == 0 || needle.count > hayLen || hayLen > hay.count { return false }
@@ -100,5 +104,42 @@ suite "Declarative Pipeline DAG Engine (BSOTA-16 Phase 4)" {
         let errOk: u32 = DriverPipeline.planPipeline(failToml, "f", &meta, &rawDeps, &pipeSteps, &counts)
         expect(errOk == 0)
         expect(DriverPipeline.executeWaves(failToml, meta, counts) == 7)
+    }
+
+    test "content-addressed step cache: cold run executes, warm hits [CACHED], 1-byte edit busts, --no-cache bypasses" {
+        DriverPipelineCache.ensureCacheDir("/tmp/al_t769_work/cache")
+        let _rm0: i32 = unlink("/tmp/al_t769_work/marker.txt")
+        let _rm1: i32 = unlink("/tmp/al_t769_work/cache/buildstep.seal")
+        expect(DriverFS.writeFile("/tmp/al_t769_work/input.al", b"mod m\npub fun f() -> u32 { 1 }\n", byteCount: 31))
+
+        let toml: Span<u8> = b"[step.buildstep]\ncmd = \"printf X >> /tmp/al_t769_work/marker.txt\"\ncache = true\ninputs = [\"/tmp/al_t769_work/input.al\"]\n[pipeline.p]\nsteps = [\"buildstep\"]\n"
+        var meta = Span<u32>(stack: 512)
+        var rawDeps = Span<u32>(stack: 768)
+        var pipeSteps = Span<u32>(stack: 128)
+        var counts = Span<u32>(stack: 8)
+        expect(DriverPipeline.planPipeline(toml, "p", &meta, &rawDeps, &pipeSteps, &counts) == 0)
+        expect((meta[6] & 4) == 4)
+
+        // 1. Cold run: executes step -> marker has 1 byte ('X') and .seal is written
+        expect(DriverPipeline.executeWavesEx(toml, meta, counts, cacheDir: "/tmp/al_t769_work/cache", useCache: true) == 0)
+        var mk = Span<u8>(stack: 32)
+        expect(DriverFS.readFileInto("/tmp/al_t769_work/marker.txt", &mk, at: 0) == 1)
+
+        // 2. Warm run: hits [CACHED] -> command skipped, marker stays 1 byte!
+        expect(DriverPipeline.executeWavesEx(toml, meta, counts, cacheDir: "/tmp/al_t769_work/cache", useCache: true) == 0)
+        expect(DriverFS.readFileInto("/tmp/al_t769_work/marker.txt", &mk, at: 0) == 1)
+
+        // 3. 1-byte edit to input.al ('1' -> '2', same size!) deterministically busts cache -> marker grows to 2 bytes!
+        expect(DriverFS.writeFile("/tmp/al_t769_work/input.al", b"mod m\npub fun f() -> u32 { 2 }\n", byteCount: 31))
+        expect(DriverPipeline.executeWavesEx(toml, meta, counts, cacheDir: "/tmp/al_t769_work/cache", useCache: true) == 0)
+        expect(DriverFS.readFileInto("/tmp/al_t769_work/marker.txt", &mk, at: 0) == 2)
+
+        // 4. --no-cache (useCache: false) forces re-execution even when inputs unchanged -> marker grows to 3 bytes!
+        expect(DriverPipeline.executeWavesEx(toml, meta, counts, cacheDir: "/tmp/al_t769_work/cache", useCache: false) == 0)
+        expect(DriverFS.readFileInto("/tmp/al_t769_work/marker.txt", &mk, at: 0) == 3)
+
+        let _c0: i32 = unlink("/tmp/al_t769_work/marker.txt")
+        let _c1: i32 = unlink("/tmp/al_t769_work/input.al")
+        let _c2: i32 = unlink("/tmp/al_t769_work/cache/buildstep.seal")
     }
 }

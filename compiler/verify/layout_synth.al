@@ -30,13 +30,13 @@ pub struct LayoutPlan: Sendable {
 /// Refinement-to-Representation layout synthesizer with machine-checked pack/unpack bijection verifier.
 pub struct LayoutSynth {
     /// Flag bit: struct crosses C/FFI ABI boundary (`@packed` / `extern`).
-    pub static fun flagFfi() -> u32 spec { effects no_alloc, no_recursion } { 1 }
+    pub static var flagFfi: u32 spec { effects no_alloc, no_recursion } { 1 }
     /// Flag bit: any field carries `secret` qualifier or DMP protection.
-    pub static fun flagSecret() -> u32 spec { effects no_alloc, no_recursion } { 2 }
+    pub static var flagSecret: u32 spec { effects no_alloc, no_recursion } { 2 }
     /// Flag bit: any field is atomic / shared across concurrent threads.
-    pub static fun flagAtomic() -> u32 spec { effects no_alloc, no_recursion } { 4 }
+    pub static var flagAtomic: u32 spec { effects no_alloc, no_recursion } { 4 }
     /// Flag bit: caller takes interior `&field` pointer references.
-    pub static fun flagAddressTaken() -> u32 spec { effects no_alloc, no_recursion } { 8 }
+    pub static var flagAddressTaken: u32 spec { effects no_alloc, no_recursion } { 8 }
 
     /// Minimum unsigned bit-width needed to represent `[lo, hi]` with bias `lo` (`0` iff `lo == hi`).
     pub static fun requiredBits(lo: u64, hi: u64) -> u32
@@ -276,7 +276,7 @@ test "LayoutSynth compresses 4-field refined struct 8x (32B -> 4B), certifies bi
     }
 
     // Soundness barrier: secret/FFI/atomic/address-taken structs MUST NOT be packed.
-    let blocked: LayoutPlan = LayoutSynth.synthesize(los, his, fieldCount: 4, barrierFlags: LayoutSynth.flagSecret(), elementCount: 16, &offs, &wids)
+    let blocked: LayoutPlan = LayoutSynth.synthesize(los, his, fieldCount: 4, barrierFlags: LayoutSynth.flagSecret, elementCount: 16, &offs, &wids)
     expect(blocked.strategy == 0 && blocked.packedBytes == 32)
 
     // Large array (>= 1024) selects columnar SoA SIMD strategy (3)

@@ -18,27 +18,36 @@ pub struct DriverCapiObjC {
     private static fun c5(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64) -> u64 { DriverCapiCore.c5(fnAddr, a, b, c, d, e) }
     private static fun c6(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ g: u64) -> u64 { DriverCapiCore.c6(fnAddr, a, b, c, d, e, g) }
 
-    private static fun ensureExt(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, fty: u64) -> u64 {
+    private static fun ensureExt(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, fty: u64, isVoid: bool) -> u64 {
         let ex: u64 = DriverCapiObjC.c2(api[11], ct[18], name as u64)
-        ex != 0 ? ex : DriverCapiObjC.c3(api[10], ct[18], name as u64, fty)
+        if ex != 0 { return ex }
+        let f: u64 = DriverCapiObjC.c3(api[10], ct[18], name as u64, fty)
+        if Target.os != .macOS {
+            let _l: u64 = DriverCapiObjC.c2(api[6], f, 8)
+            let sb: u64 = DriverCapiObjC.c1(api[1], ct[17])
+            let _p: u64 = DriverCapiObjC.c2(api[3], sb, DriverCapiObjC.c3(api[4], ct[17], f, "entry" as u64))
+            let _r: u64 = isVoid ? DriverCapiObjC.c1(api[56], sb) : DriverCapiObjC.c2(api[55], sb, DriverCapiObjC.c1(api[25], ct[6]))
+            let _d: u64 = DriverCapiObjC.c1(api[2], sb)
+        }
+        f
     }
 
     private static fun ensureMsgSend(_ api: Span<u64>, _ ct: Span<u64>) -> u64 {
         var ps = Span<u64>(stack: 2)
         ps[0] = ct[6]
         ps[1] = ct[6]
-        DriverCapiObjC.ensureExt(api, ct, "objc_msgSend", fty: DriverCapiObjC.c4(api[13], ct[6], ps.rawPtr as u64, 2, 1))
+        DriverCapiObjC.ensureExt(api, ct, "objc_msgSend", fty: DriverCapiObjC.c4(api[13], ct[6], ps.rawPtr as u64, 2, 1), isVoid: false)
     }
 
     private static fun ensureSelReg(_ api: Span<u64>, _ ct: Span<u64>) -> u64 {
         var ps = Span<u64>(stack: 1)
         ps[0] = ct[6]
-        DriverCapiObjC.ensureExt(api, ct, "sel_registerName", fty: DriverCapiObjC.c4(api[13], ct[6], ps.rawPtr as u64, 1, 0))
+        DriverCapiObjC.ensureExt(api, ct, "sel_registerName", fty: DriverCapiObjC.c4(api[13], ct[6], ps.rawPtr as u64, 1, 0), isVoid: false)
     }
     private static fun ensureGetClass(_ api: Span<u64>, _ ct: Span<u64>) -> u64 {
         var ps = Span<u64>(stack: 1)
         ps[0] = ct[6]
-        DriverCapiObjC.ensureExt(api, ct, "objc_getClass", fty: DriverCapiObjC.c4(api[13], ct[6], ps.rawPtr as u64, 1, 0))
+        DriverCapiObjC.ensureExt(api, ct, "objc_getClass", fty: DriverCapiObjC.c4(api[13], ct[6], ps.rawPtr as u64, 1, 0), isVoid: false)
     }
     private static fun strConst(_ api: Span<u64>, _ ct: Span<u64>, _ gname: Str, _ text: Str, len: u64) -> u64 {
         let ex: u64 = DriverCapiObjC.c2(api[11], ct[18], gname as u64)
@@ -87,7 +96,7 @@ pub struct DriverCapiObjC {
             let isMtl: bool = DriverFS.strEquals(name, "ObjC__metalDevice")
             let f: u64 = DriverCapiObjC.startFn(api, ct, ob: ob, name, fty: DriverCapiObjC.c4(api[13], ct[5], 0, 0, 0))
             let eTy: u64 = DriverCapiObjC.c4(api[13], ct[6], 0, 0, 0)
-            let eFn: u64 = DriverCapiObjC.ensureExt(api, ct, isMtl ? "MTLCreateSystemDefaultDevice" : "objc_autoreleasePoolPush", fty: eTy)
+            let eFn: u64 = DriverCapiObjC.ensureExt(api, ct, isMtl ? "MTLCreateSystemDefaultDevice" : "objc_autoreleasePoolPush", fty: eTy, isVoid: false)
             let p: u64 = DriverCapiObjC.c6(api[57], ob, eTy, eFn, 0, 0, em)
             let _r: u64 = DriverCapiObjC.c2(api[55], ob, DriverCapiObjC.c4(api[48], ob, p, ct[5], em))
             return f
@@ -98,7 +107,7 @@ pub struct DriverCapiObjC {
             ps[0] = ct[6]
             let eTy: u64 = DriverCapiObjC.c4(api[13], ct[0], ps.rawPtr as u64, 1, 0)
             ca[0] = DriverCapiObjC.c4(api[49], ob, DriverCapiObjC.c2(api[5], f, 0), ct[6], em)
-            let _c: u64 = DriverCapiObjC.c6(api[57], ob, eTy, DriverCapiObjC.ensureExt(api, ct, "objc_autoreleasePoolPop", fty: eTy), ca.rawPtr as u64, 1, em)
+            let _c: u64 = DriverCapiObjC.c6(api[57], ob, eTy, DriverCapiObjC.ensureExt(api, ct, "objc_autoreleasePoolPop", fty: eTy, isVoid: true), ca.rawPtr as u64, 1, em)
             let _r: u64 = DriverCapiObjC.c1(api[56], ob)
             return f
         }
@@ -383,8 +392,10 @@ pub struct DriverCapiObjC {
 
     /// Defines an `ObjC__*` runtime helper on demand in `ct[18]` using an isolated builder, returning its `LLVMValueRef` (or `0`).
     pub static fun defineHelper(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str) -> u64 {
-        let _fnd: Str = dlopen("/System/Library/Frameworks/Foundation.framework/Foundation", 9)
-        let _mtl: Str = dlopen("/System/Library/Frameworks/Metal.framework/Metal", 9)
+        if Target.os == .macOS {
+            let _fnd: Str = dlopen("/System/Library/Frameworks/Foundation.framework/Foundation", 9)
+            let _mtl: Str = dlopen("/System/Library/Frameworks/Metal.framework/Metal", 9)
+        }
         let ob: u64 = DriverCapiObjC.c1(api[1], ct[17])
         var fnVal: u64 = DriverCapiObjC.defCore(api, ct, ob: ob, name)
         if fnVal == 0 {

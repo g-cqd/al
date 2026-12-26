@@ -7,17 +7,29 @@
 /// ```
 proven mod al.std.net.posix
 
+target(posix)
 native fun socket(_ domain: i32, _ kind: i32, _ protocolNumber: i32) -> i32
+target(posix)
 native fun setsockopt(_ fileDescriptor: i32, _ level: i32, _ option: i32, _ value: Span<u32>, _ length: u32) -> i32
+target(posix)
 native fun bind(_ fileDescriptor: i32, _ address: Span<u8>, _ length: u32) -> i32
+target(posix)
 native fun listen(_ fileDescriptor: i32, _ backlog: i32) -> i32
+target(posix)
 native fun getsockname(_ fileDescriptor: i32, address: inout Span<u8>, length: inout Span<u32>) -> i32
+target(posix)
 native fun accept(_ fileDescriptor: i32, address: inout Span<u8>, length: inout Span<u32>) -> i32
+target(posix)
 native fun connect(_ fileDescriptor: i32, _ address: Span<u8>, _ length: u32) -> i32
+target(posix)
 native fun send(_ fileDescriptor: i32, _ buffer: Span<u8>, _ length: usize, _ flags: i32) -> i64
+target(posix)
 native fun recv(_ fileDescriptor: i32, buffer: inout Span<u8>, _ length: usize, _ flags: i32) -> i64
+target(posix)
 native fun poll(_ descriptors: inout Span<u8>, _ descriptorCount: u32, _ timeoutMilliseconds: i32) -> i32
+target(posix)
 native fun shutdown(_ fileDescriptor: i32, _ how: i32) -> i32
+target(posix)
 native fun close(_ fileDescriptor: i32) -> i32
 
 /// Shared POSIX/Darwin socket constants, `sockaddr_in` helpers, and zero-allocation syscall wrappers (`proven`).
@@ -119,21 +131,33 @@ pub struct POSIXNet: Sendable {
     /// Queries the OS-assigned local port of a bound IPv4/IPv6 socket via `getsockname(2)` (`0` on error).
     pub static fun boundPort(_ fileDescriptor: i32) -> u16
     spec { effects io.net, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return 0 }
         var bound = Span<u8>(stack: 28)
         var boundLength: Span<u32> = [28]
-        guard getsockname(fileDescriptor, &bound, &boundLength) == 0 else { return 0 }
+        let rc: i32 = switch Target.os {
+            case .macOS, .iOS, .linux { getsockname(fileDescriptor, &bound, &boundLength) }
+        }
+        guard rc == 0 else { return 0 }
         POSIXNet.decodePort(bound)
     }
 
     /// Opens a raw socket file descriptor (`socket(2)`).
     pub static fun openSocket(domain: i32, kind: i32, protocolNumber: i32) -> i32
-    spec { effects io.net, no_alloc, no_recursion } { socket(domain, kind, protocolNumber) }
+    spec { effects io.net, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os {
+            case .macOS, .iOS, .linux { socket(domain, kind, protocolNumber) }
+        }
+    }
 
     /// Sets an integer socket option (`setsockopt(2)`).
     pub static fun setOptionU32(_ fileDescriptor: i32, level: i32, option: i32, value: u32) -> i32
     spec { effects io.net, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
         let optionValue: Span<u32> = [value]
-        setsockopt(fileDescriptor, level, option, optionValue, 4)
+        switch Target.os {
+            case .macOS, .iOS, .linux { setsockopt(fileDescriptor, level, option, optionValue, 4) }
+        }
     }
 
     /// Applies `TCP_NODELAY` (and `SO_NOSIGPIPE` on Darwin) to an accepted or connected TCP socket.
@@ -151,9 +175,12 @@ pub struct POSIXNet: Sendable {
     /// Binds `fileDescriptor` to `127.0.0.1:port`. Returns `0` on success.
     pub static fun bindLoopbackFileDescriptor(_ fileDescriptor: i32, port: u16) -> i32
     spec { effects io.net, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
         var address = Span<u8>(stack: 16)
         POSIXNet.encodeLoopback(&address, port: port)
-        bind(fileDescriptor, address, 16)
+        switch Target.os {
+            case .macOS, .iOS, .linux { bind(fileDescriptor, address, 16) }
+        }
     }
 
     /// Connects `fileDescriptor` to an encoded `sockaddr_in` / `sockaddr_in6` buffer. Returns `0` on success.
@@ -162,7 +189,18 @@ pub struct POSIXNet: Sendable {
         effects io.net, no_alloc, no_recursion
         requires (length as usize) <= address.count
     } {
-        connect(fileDescriptor, address, length)
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os {
+            case .macOS, .iOS, .linux { connect(fileDescriptor, address, length) }
+        }
+    }
+
+    private static fun rawPoll(_ pfd: inout Span<u8>, timeoutMs: i32) -> i32
+    spec { effects io.net, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os {
+            case .macOS, .iOS, .linux { poll(&pfd, 1, timeoutMs) }
+        }
     }
 
     /// Waits up to `timeoutMs` milliseconds (`>= 0`, or `-1` for blocking wait) for `fileDescriptor` to become readable.
@@ -180,7 +218,7 @@ pub struct POSIXNet: Sendable {
         pfd[5] = 0
         pfd[6] = 0
         pfd[7] = 0
-        let rc: i32 = poll(&pfd, 1, timeoutMs)
+        let rc: i32 = POSIXNet.rawPoll(&pfd, timeoutMs: timeoutMs)
         if rc <= 0 {
             return rc
         }
@@ -194,16 +232,22 @@ pub struct POSIXNet: Sendable {
     /// Connects `fileDescriptor` to `127.0.0.1:port`. Returns `0` on success.
     pub static fun connectLoopbackFileDescriptor(_ fileDescriptor: i32, port: u16) -> i32
     spec { effects io.net, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
         var address = Span<u8>(stack: 16)
         POSIXNet.encodeLoopback(&address, port: port)
-        connect(fileDescriptor, address, 16)
+        switch Target.os {
+            case .macOS, .iOS, .linux { connect(fileDescriptor, address, 16) }
+        }
     }
 
     /// Calls `listen(2)` on `fileDescriptor` with backlog clamped to `[1, 4096]`.
     pub static fun listenFileDescriptor(_ fileDescriptor: i32, backlog: i32) -> i32
     spec { effects io.net, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
         let clampedBacklog: i32 = backlog < 1 ? 1 : (backlog > 4096 ? 4096 : backlog)
-        listen(fileDescriptor, clampedBacklog)
+        switch Target.os {
+            case .macOS, .iOS, .linux { listen(fileDescriptor, clampedBacklog) }
+        }
     }
 
     /// Accepts one peer on `listenFileDescriptor` and writes peer `sockaddr_in` into `peerAddress[0..16)`.
@@ -212,11 +256,13 @@ pub struct POSIXNet: Sendable {
         effects io.net, no_alloc, no_recursion
         requires peerAddress.count >= 16
     } {
-        if peerAddress.count < 16 {
+        if Target.arch == .wasm32 || peerAddress.count < 16 {
             return -1
         }
         var peerLength: Span<u32> = [16]
-        accept(listenFileDescriptor, &peerAddress, &peerLength)
+        switch Target.os {
+            case .macOS, .iOS, .linux { accept(listenFileDescriptor, &peerAddress, &peerLength) }
+        }
     }
 
     /// Sends `buffer[0..length)` over `fileDescriptor` (blocking).
@@ -225,10 +271,12 @@ pub struct POSIXNet: Sendable {
         effects io.net, no_alloc, no_recursion
         requires length <= buffer.count
     } {
-        if length > buffer.count {
+        if Target.arch == .wasm32 || length > buffer.count {
             return -1
         }
-        send(fileDescriptor, buffer, length, 0)
+        switch Target.os {
+            case .macOS, .iOS, .linux { send(fileDescriptor, buffer, length, 0) }
+        }
     }
 
     /// Sends `buffer[0..length)` over `fileDescriptor` without blocking (`MSG_DONTWAIT`).
@@ -237,10 +285,12 @@ pub struct POSIXNet: Sendable {
         effects io.net, no_alloc, no_recursion
         requires length <= buffer.count
     } {
-        if length > buffer.count {
+        if Target.arch == .wasm32 || length > buffer.count {
             return -1
         }
-        send(fileDescriptor, buffer, length, POSIXNet.messageDontWait)
+        switch Target.os {
+            case .macOS, .iOS, .linux { send(fileDescriptor, buffer, length, POSIXNet.messageDontWait) }
+        }
     }
 
     /// Receives up to `length` bytes into `buffer[0..length)` from `fileDescriptor` (blocking).
@@ -249,10 +299,12 @@ pub struct POSIXNet: Sendable {
         effects io.net, no_alloc, no_recursion
         requires length <= buffer.count
     } {
-        if length > buffer.count {
+        if Target.arch == .wasm32 || length > buffer.count {
             return -1
         }
-        recv(fileDescriptor, &buffer, length, 0)
+        switch Target.os {
+            case .macOS, .iOS, .linux { recv(fileDescriptor, &buffer, length, 0) }
+        }
     }
 
     /// Receives up to `length` bytes into `buffer[0..length)` from `fileDescriptor` without blocking (`MSG_DONTWAIT`).
@@ -261,25 +313,33 @@ pub struct POSIXNet: Sendable {
         effects io.net, no_alloc, no_recursion
         requires length <= buffer.count
     } {
-        if length > buffer.count {
+        if Target.arch == .wasm32 || length > buffer.count {
             return -1
         }
-        recv(fileDescriptor, &buffer, length, POSIXNet.messageDontWait)
+        switch Target.os {
+            case .macOS, .iOS, .linux { recv(fileDescriptor, &buffer, length, POSIXNet.messageDontWait) }
+        }
     }
 
     /// Half-closes the write side (`SHUT_WR = 1`) for RFC 9112 §9.6 graceful tear-down.
     pub static fun shutdownWrite(_ fileDescriptor: i32)
     spec { effects io.net, no_alloc, no_recursion } {
-        if fileDescriptor >= 0 {
-            let _status: i32 = shutdown(fileDescriptor, 1)
+        if Target.arch == .wasm32 || fileDescriptor < 0 {
+            return
+        }
+        let _status: i32 = switch Target.os {
+            case .macOS, .iOS, .linux { shutdown(fileDescriptor, 1) }
         }
     }
 
     /// Closes a raw socket file descriptor safely.
     pub static fun closeFileDescriptor(_ fileDescriptor: i32)
     spec { effects io.net, no_alloc, no_recursion } {
-        if fileDescriptor >= 0 {
-            let _status: i32 = close(fileDescriptor)
+        if Target.arch == .wasm32 || fileDescriptor < 0 {
+            return
+        }
+        let _status: i32 = switch Target.os {
+            case .macOS, .iOS, .linux { close(fileDescriptor) }
         }
     }
 }

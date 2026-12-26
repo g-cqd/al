@@ -8,7 +8,9 @@ proven mod al.std.net.tcp
 use al.std.core.ops
 use al.std.net.posix
 
+target(posix)
 native fun poll(pollDescriptors: inout Span<u8>, _ descriptorCount: u32, _ timeoutMilliseconds: i32) -> i32
+target(posix)
 native fun getpid() -> i32
 
 /// Typed error domain for POSIX TCP socket and listener operations.
@@ -181,6 +183,18 @@ pub struct TCP: SocketTransport, Sendable {
     /// Disable Nagle's algorithm (`TCP_NODELAY = 0x01`).
     pub static let tcpNoDelay: i32 = POSIXNet.tcpNoDelay
 
+    private static fun rawPoll(_ pollDescriptor: inout Span<u8>, timeoutMs: i32) -> i32
+    spec { effects io.net, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { poll(&pollDescriptor, 1, timeoutMs) } }
+    }
+
+    private static fun currentProcessId() -> i32
+    spec { effects no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return 0 }
+        switch Target.os { case .macOS, .iOS, .linux { getpid() } }
+    }
+
     /// Waits for `fileDescriptor` to become readable via portable POSIX `poll(2)` (1-second timeout).
     pub static fun waitReadableFileDescriptor(_ fileDescriptor: i32) throws(NetError) -> bool
     spec { effects io.net } {
@@ -194,7 +208,7 @@ pub struct TCP: SocketTransport, Sendable {
         pollDescriptor[2] = ((descriptorBits >> 16) & 0xFF) as u8
         pollDescriptor[3] = ((descriptorBits >> 24) & 0xFF) as u8
         pollDescriptor[4] = 1
-        let ready: i32 = poll(&pollDescriptor, 1, 1000)
+        let ready: i32 = TCP.rawPoll(&pollDescriptor, timeoutMs: 1000)
         if ready < 0 {
             throw .kqueueFailed
         }
@@ -289,7 +303,7 @@ suite "SocketTransport Protocol (Linear TCPListener/TCPStream + throws(NetError)
     }
 
     serialized throws test "Linear TCPListener & TCPStream run full loopback accept/send/recv via throws(NetError)" {
-        let processIdentifier: i32 = getpid()
+        let processIdentifier: i32 = TCP.currentProcessId()
         let listener: TCPListener = try TCPListener.bindLoopback(port: 0, backlog: 128)
         let client: TCPStream = try TCPStream.connectLoopback(port: listener.port())
         let server: TCPStream = try listener.acceptStream()

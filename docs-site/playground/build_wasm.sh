@@ -6,17 +6,17 @@ DIR="$ROOT/docs-site/playground"
 AL="${AL_BIN:-$HOME/.local/bin/al}"
 WASM_LD="${WASM_LD:-$(command -v wasm-ld || echo /Users/gc/.swiftly/bin/wasm-ld)}"
 
-"$AL" lint "$DIR/al_playground_eval_ops.al" "$DIR/al_playground_eval.al" "$DIR/al_playground_wasm.al"
+"$AL" lint "$DIR/al_playground_eval_fp.al" "$DIR/al_playground_eval_ops.al" "$DIR/al_playground_eval.al" "$DIR/al_playground_wasm.al"
 
 # Resolve transitive compiler modules for al_playground_wasm.al (lexer, parser, sema, checker/verifier, linter, formatter)
-# and append al_playground_eval_ops.al + al_playground_eval.al + al_playground_wasm.al so all compile as one unit.
+# and append al_playground_eval_fp.al + al_playground_eval_ops.al + al_playground_eval.al + al_playground_wasm.al so all compile as one unit.
 DEPS=()
 while IFS= read -r f; do
   if [ "$f" != "docs-site/playground/al_playground_wasm.al" ] && [ "$f" != "$DIR/al_playground_wasm.al" ]; then
     DEPS+=("$f")
   fi
 done < <("$AL" resolve --auto "$DIR/al_playground_wasm.al")
-DEPS+=("$DIR/al_playground_eval_ops.al" "$DIR/al_playground_eval.al" "$DIR/al_playground_wasm.al")
+DEPS+=("$DIR/al_playground_eval_fp.al" "$DIR/al_playground_eval_ops.al" "$DIR/al_playground_eval.al" "$DIR/al_playground_wasm.al")
 
 "$AL" check "${DEPS[@]}"
 "$AL" verify "${DEPS[@]}"
@@ -319,12 +319,57 @@ test "raw enums, switch, Optional/nil, if let, guard let, and while let run dyna
     throw new Error("Dynamic enum/switch/while-let execution failed: " + JSON.stringify(ewRun));
   }
 
+  // 8. Brand-new arbitrary floating-point program: Newton-Raphson f64 sqrt, circle area, f32/f64/i64 casts, exact -0.0 sign bit, and formatted IO.println!
+  const floatMathProg = `proven mod user_float_math
+
+pub fun newtonSqrt(_ x: f64) -> f64 {
+    if x <= 0.0 { return 0.0 }
+    var g: f64 = x > 1.0 ? x * 0.5 : 1.0
+    for _i in 0..16 {
+        g = 0.5 * (g + x / g)
+    }
+    g
+}
+
+pub fun circleArea(_ r: f64) -> f64 {
+    3.141592653589793 * r * r
+}
+
+pub fun main() -> i32 {
+    let s2: f64 = newtonSqrt(2.0)
+    let a2: f64 = circleArea(2.0)
+    let nz: f64 = -0.0
+    IO.println("sqrt(2)=\\(s2) area(2)=\\(a2) neg0=\\(nz)")
+    0
+}
+
+test "f64/f32 Newton sqrt, casts, comparisons, and exact -0.0 run dynamically in WASM" {
+    let s2: f64 = newtonSqrt(2.0)
+    expect((s2 * s2 - 2.0).abs < 1e-12)
+    expect(s2 > 1.414213 && s2 < 1.414214)
+    let s9: f64 = newtonSqrt(9.0)
+    expect((s9 as i64) == 3)
+    let f32x: f32 = 3.5 as f32
+    expect((f32x as f64) == 3.5)
+    let n: i64 = 7
+    expect((n as f64) * 0.5 == 3.5)
+    let nz: f64 = -0.0
+    expect(nz == 0.0 && nz.bitPattern == 0x8000_0000_0000_0000)
+    expect((circleArea(2.0) - 12.566370614359172).abs < 1e-9)
+}
+`;
+  const fpRun = callRun(floatMathProg);
+  if (fpRun.fails !== 0 || !fpRun.text.includes("[PASS] test #0") || !fpRun.text.includes("sqrt(2)=1.414214 area(2)=12.566371 neg0=-0.0") || !fpRun.text.includes("main() -> 0")) {
+    throw new Error("Dynamic float execution failed: " + JSON.stringify(fpRun));
+  }
+
   console.log("REAL_COMPILER_IN_WASM_NODE_V8_PASS:", JSON.stringify({
     wasmBytes: bytes.length,
     verifyLine: cv.text.split("\n")[0],
     runOut: runOk.text.trim().split("\n"),
     structSpanOut: ssRun.text.trim().split("\n"),
-    enumWhileLetOut: ewRun.text.trim().split("\n")
+    enumWhileLetOut: ewRun.text.trim().split("\n"),
+    floatMathOut: fpRun.text.trim().split("\n")
   }));
 })();
 NODE

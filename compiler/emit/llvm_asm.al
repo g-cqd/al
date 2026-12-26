@@ -13,25 +13,25 @@ use compiler.emit.llvm_emit_err
 /// Pure, zero-allocation typed inline-assembly validator, template translator, and constraint synthesizer.
 pub struct LlvmAsm {
     /// Target architecture tags (`1 = arm64`, `2 = x86_64`, `3 = wasm32`).
-    pub static fun archArm64() -> u32 spec { effects no_alloc, no_recursion } { 1 }
-    pub static fun archX64() -> u32 spec { effects no_alloc, no_recursion } { 2 }
-    pub static fun archWasm32() -> u32 spec { effects no_alloc, no_recursion } { 3 }
+    pub static var archArm64: u32 spec { effects no_alloc, no_recursion } { 1 }
+    pub static var archX64: u32 spec { effects no_alloc, no_recursion } { 2 }
+    pub static var archWasm32: u32 spec { effects no_alloc, no_recursion } { 3 }
 
     /// LLVM inline-asm dialect tags (`0 = ATT`, `1 = Intel`).
-    pub static fun dialectAtt() -> u32 spec { effects no_alloc, no_recursion } { 0 }
-    pub static fun dialectIntel() -> u32 spec { effects no_alloc, no_recursion } { 1 }
+    pub static var dialectAtt: u32 spec { effects no_alloc, no_recursion } { 0 }
+    pub static var dialectIntel: u32 spec { effects no_alloc, no_recursion } { 1 }
 
     /// Diagnostic error codes (`W0207`, `E0414`, `E0415`, `E0416`, `E0419`).
-    pub static fun diagCompilerBan() -> u32 spec { effects no_alloc, no_recursion } { 207 }
-    pub static fun diagBadArch() -> u32 spec { effects no_alloc, no_recursion } { 414 }
-    pub static fun diagBadTemplate() -> u32 spec { effects no_alloc, no_recursion } { 415 }
-    pub static fun diagReservedReg() -> u32 spec { effects no_alloc, no_recursion } { 416 }
-    pub static fun diagMissingUnsafe() -> u32 spec { effects no_alloc, no_recursion } { 419 }
+    pub static var diagCompilerBan: u32 spec { effects no_alloc, no_recursion } { 207 }
+    pub static var diagBadArch: u32 spec { effects no_alloc, no_recursion } { 414 }
+    pub static var diagBadTemplate: u32 spec { effects no_alloc, no_recursion } { 415 }
+    pub static var diagReservedReg: u32 spec { effects no_alloc, no_recursion } { 416 }
+    pub static var diagMissingUnsafe: u32 spec { effects no_alloc, no_recursion } { 419 }
 
     /// Flags bitmask constants for `validateAsm`.
-    pub static fun flagInUnsafe() -> u32 spec { effects no_alloc, no_recursion } { 1 }
-    pub static fun flagInCompilerMod() -> u32 spec { effects no_alloc, no_recursion } { 2 }
-    pub static fun flagClobberAbiC() -> u32 spec { effects no_alloc, no_recursion } { 4 }
+    pub static var flagInUnsafe: u32 spec { effects no_alloc, no_recursion } { 1 }
+    pub static var flagInCompilerMod: u32 spec { effects no_alloc, no_recursion } { 2 }
+    pub static var flagClobberAbiC: u32 spec { effects no_alloc, no_recursion } { 4 }
 
     private static fun isWordChar(_ b: u8) -> bool spec { effects no_alloc, no_recursion } {
         (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || (b >= 48 && b <= 57) || b == 95
@@ -244,21 +244,21 @@ pub struct LlvmAsm {
 }
 
 test "LlvmAsm enforces W0207, E0414, E0415, E0416, translates {0}->$0, and synthesizes early-clobber constraints" {
-    let okF: u32 = LlvmAsm.flagInUnsafe()
-    let arm: u32 = LlvmAsm.archArm64()
-    let x64: u32 = LlvmAsm.archX64()
-    let wasm: u32 = LlvmAsm.archWasm32()
+    let okF: u32 = LlvmAsm.flagInUnsafe
+    let arm: u32 = LlvmAsm.archArm64
+    let x64: u32 = LlvmAsm.archX64
+    let wasm: u32 = LlvmAsm.archWasm32
     expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"mrs {0}, cntvct_el0", b"=r", flags: okF) == 0)
     expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"add {0}, {1}, {2}", b"=&r,r,r", flags: okF) == 0)
     // W0207: unconditional ban inside compiler/
-    expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"nop", b"~{memory}", flags: okF | LlvmAsm.flagInCompilerMod()) == 207)
+    expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"nop", b"~{memory}", flags: okF | LlvmAsm.flagInCompilerMod) == 207)
     // E0414: WASM32 & arch mismatch
     expect(LlvmAsm.validateAsm(archKind: wasm, activeArch: wasm, dialect: 0, b"nop", b"", flags: okF) == 414)
     expect(LlvmAsm.validateAsm(archKind: x64, activeArch: arm, dialect: 1, b"nop", b"", flags: okF) == 414)
     // E0415: placeholder overflow & call without clobberAbi: .c
     expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"add {0}, {1}, {2}", b"=r,r", flags: okF) == 415)
     expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"bl _foo", b"~{memory}", flags: okF) == 415)
-    expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"bl _foo", b"~{memory}", flags: okF | LlvmAsm.flagClobberAbiC()) == 0)
+    expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"bl _foo", b"~{memory}", flags: okF | LlvmAsm.flagClobberAbiC) == 0)
     // E0416: reserved registers x18/x29/sp/x30 (ARM64) & rbp/rsp (x86_64)
     expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"nop", b"~{x18}", flags: okF) == 416)
     expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"nop", b"~{x29}", flags: okF) == 416)

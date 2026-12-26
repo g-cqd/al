@@ -19,18 +19,18 @@ pub struct PlaygroundWasm {
     private static fun emitLintRule(_ label: Span<u8>, active: bool, env: inout Span<i64>, out: inout Span<u8>)
     spec { effects no_alloc; requires env.count >= 528 } {
         if !active { return }
-        if env[522] == 0 { PlaygroundEval.putS(b", ", &env, &out) }
-        PlaygroundEval.putS(label, &env, &out)
+        if env[522] == 0 { PlaygroundEvalOps.putS(b", ", &env, &out) }
+        PlaygroundEvalOps.putS(label, &env, &out)
         env[522] = 0
     }
 
     private static fun emitLintMaskSummary(mask: u64, env: inout Span<i64>, out: inout Span<u8>)
     spec { effects no_alloc; requires env.count >= 528 } {
         if mask == 0 {
-            PlaygroundEval.putS(b"al lint: 0 violations (all 13 rules pass)\n", &env, &out)
+            PlaygroundEvalOps.putS(b"al lint: 0 violations (all 13 rules pass)\n", &env, &out)
             return
         }
-        PlaygroundEval.putS(b"al lint: violations [", &env, &out)
+        PlaygroundEvalOps.putS(b"al lint: violations [", &env, &out)
         env[522] = 1
         PlaygroundWasm.emitLintRule(b"W0001:file_length", active: (mask & 1) != 0, &env, &out)
         PlaygroundWasm.emitLintRule(b"W0002:line_length", active: (mask & 2) != 0, &env, &out)
@@ -43,9 +43,9 @@ pub struct PlaygroundWasm {
         PlaygroundWasm.emitLintRule(b"W0211:inline_budget_explosion", active: (mask & 1024) != 0, &env, &out)
         PlaygroundWasm.emitLintRule(b"W0212:prefer_computed_property", active: (mask & 2048) != 0, &env, &out)
         PlaygroundWasm.emitLintRule(b"W0213:write_only_private_field", active: (mask & 4096) != 0, &env, &out)
-        PlaygroundEval.putS(b"] (mask=", &env, &out)
-        PlaygroundEval.putI64(val: mask as i64, &env, &out)
-        PlaygroundEval.putS(b")\n", &env, &out)
+        PlaygroundEvalOps.putS(b"] (mask=", &env, &out)
+        PlaygroundEvalOps.putI64(val: mask as i64, &env, &out)
+        PlaygroundEvalOps.putS(b")\n", &env, &out)
     }
 
     private static fun countLintBits(mask: u64) -> u32
@@ -82,30 +82,30 @@ pub struct PlaygroundWasm {
         var st = Span<u32>(stack: 12)
         let root: u32 = AstModParser.parseModule(src, toks[0..tn], &ast, &extra, &st)
         if st[3] != 0 {
-            PlaygroundEval.putS(b"error[E0001]: syntax/parse error near token #", &env, &out)
-            PlaygroundEval.putI64(val: (st[3] -% 1) as i64, &env, &out)
-            PlaygroundEval.putB('\n', &env, &out)
+            PlaygroundEvalOps.putS(b"error[E0001]: syntax/parse error near token #", &env, &out)
+            PlaygroundEvalOps.putI64(val: (st[3] -% 1) as i64, &env, &out)
+            PlaygroundEvalOps.putB('\n', &env, &out)
             return (1 << 16) | ((env[520] as u32) & 0xFFFF)
         }
         var rep = Span<u32>(stack: 12)
         let errs: u32 = PlaygroundWasm.runVerifyPipeline(src, toks[0..tn], ast, extra, root: root, &work, &rep)
         let lm: u64 = SelfHostLinter.lintModule(src, toks[0..tn])
         let nLint: u32 = PlaygroundWasm.countLintBits(lm)
-        PlaygroundEval.putS(errs == 0 ? b"al verify: PASS | " : b"al verify: FAIL | ", &env, &out)
-        PlaygroundEval.putI64(val: rep[0] as i64, &env, &out)
-        PlaygroundEval.putS(b" funs, ", &env, &out)
-        PlaygroundEval.putI64(val: rep[1] as i64, &env, &out)
-        PlaygroundEval.putS(b" calls, ", &env, &out)
-        PlaygroundEval.putI64(val: rep[4] as i64, &env, &out)
-        PlaygroundEval.putS(b" range-checks, ", &env, &out)
-        PlaygroundEval.putI64(val: rep[3] as i64, &env, &out)
-        PlaygroundEval.putS(b" RUP-certified proofs, ", &env, &out)
-        PlaygroundEval.putI64(val: errs as i64, &env, &out)
-        PlaygroundEval.putS(b" errors, ", &env, &out)
-        PlaygroundEval.putI64(val: nLint as i64, &env, &out)
-        PlaygroundEval.putS(b" lint warnings\n", &env, &out)
+        PlaygroundEvalOps.putS(errs == 0 ? b"al verify: PASS | " : b"al verify: FAIL | ", &env, &out)
+        PlaygroundEvalOps.putI64(val: rep[0] as i64, &env, &out)
+        PlaygroundEvalOps.putS(b" funs, ", &env, &out)
+        PlaygroundEvalOps.putI64(val: rep[1] as i64, &env, &out)
+        PlaygroundEvalOps.putS(b" calls, ", &env, &out)
+        PlaygroundEvalOps.putI64(val: rep[4] as i64, &env, &out)
+        PlaygroundEvalOps.putS(b" range-checks, ", &env, &out)
+        PlaygroundEvalOps.putI64(val: rep[3] as i64, &env, &out)
+        PlaygroundEvalOps.putS(b" RUP-certified proofs, ", &env, &out)
+        PlaygroundEvalOps.putI64(val: errs as i64, &env, &out)
+        PlaygroundEvalOps.putS(b" errors, ", &env, &out)
+        PlaygroundEvalOps.putI64(val: nLint as i64, &env, &out)
+        PlaygroundEvalOps.putS(b" lint warnings\n", &env, &out)
         if errs != 0 {
-            PlaygroundEval.putS(b"error[E0201]: semantic check or `spec` contract obligation failed\n", &env, &out)
+            PlaygroundEvalOps.putS(b"error[E0201]: semantic check or `spec` contract obligation failed\n", &env, &out)
         }
         PlaygroundWasm.emitLintMaskSummary(lm, &env, &out)
         ((errs & 0xFFFF) << 16) | ((env[520] as u32) & 0xFFFF)
@@ -155,17 +155,17 @@ pub struct PlaygroundWasm {
         var st = Span<u32>(stack: 12)
         let root: u32 = AstModParser.parseModule(src, toks[0..tn], &ast, &extra, &st)
         if st[3] != 0 {
-            PlaygroundEval.putS(b"error[E0001]: syntax/parse error near token #", &env, &out)
-            PlaygroundEval.putI64(val: (st[3] -% 1) as i64, &env, &out)
-            PlaygroundEval.putB('\n', &env, &out)
+            PlaygroundEvalOps.putS(b"error[E0001]: syntax/parse error near token #", &env, &out)
+            PlaygroundEvalOps.putI64(val: (st[3] -% 1) as i64, &env, &out)
+            PlaygroundEvalOps.putB('\n', &env, &out)
             return (1 << 16) | ((env[520] as u32) & 0xFFFF)
         }
         var rep = Span<u32>(stack: 12)
         let verifyErrs: u32 = PlaygroundWasm.runVerifyPipeline(src, toks[0..tn], ast, extra, root: root, &work, &rep)
         if verifyErrs != 0 {
-            PlaygroundEval.putS(b"error[E0201]: check/verify failed (", &env, &out)
-            PlaygroundEval.putI64(val: verifyErrs as i64, &env, &out)
-            PlaygroundEval.putS(b" error(s)) — fix contract or type errors before running\n", &env, &out)
+            PlaygroundEvalOps.putS(b"error[E0201]: check/verify failed (", &env, &out)
+            PlaygroundEvalOps.putI64(val: verifyErrs as i64, &env, &out)
+            PlaygroundEvalOps.putS(b" error(s)) — fix contract or type errors before running\n", &env, &out)
             return ((verifyErrs & 0xFFFF) << 16) | ((env[520] as u32) & 0xFFFF)
         }
         var summary = Span<u32>(stack: 5)
@@ -173,15 +173,15 @@ pub struct PlaygroundWasm {
         env[520] = summary[4] as i64
         let totTests: u32 = summary[0] +% summary[1]
         if totTests > 0 {
-            PlaygroundEval.putS(b"al test: ", &env, &out)
-            PlaygroundEval.putI64(val: summary[0] as i64, &env, &out)
-            PlaygroundEval.putB('/', &env, &out)
-            PlaygroundEval.putI64(val: totTests as i64, &env, &out)
-            PlaygroundEval.putS(b" (", &env, &out)
-            PlaygroundEval.putI64(val: rep[3] as i64, &env, &out)
-            PlaygroundEval.putS(b" RUP proofs)\n", &env, &out)
+            PlaygroundEvalOps.putS(b"al test: ", &env, &out)
+            PlaygroundEvalOps.putI64(val: summary[0] as i64, &env, &out)
+            PlaygroundEvalOps.putB('/', &env, &out)
+            PlaygroundEvalOps.putI64(val: totTests as i64, &env, &out)
+            PlaygroundEvalOps.putS(b" (", &env, &out)
+            PlaygroundEvalOps.putI64(val: rep[3] as i64, &env, &out)
+            PlaygroundEvalOps.putS(b" RUP proofs)\n", &env, &out)
         } else if summary[2] == 0 {
-            PlaygroundEval.putS(b"(compiled & verified cleanly; add `test \"...\" { ... }` or `fun main() -> i32` to run)\n", &env, &out)
+            PlaygroundEvalOps.putS(b"(compiled & verified cleanly; add `test \"...\" { ... }` or `fun main() -> i32` to run)\n", &env, &out)
         }
         ((summary[1] & 0xFFFF) << 16) | ((env[520] as u32) & 0xFFFF)
     }

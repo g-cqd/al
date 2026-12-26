@@ -113,12 +113,19 @@ pub struct PlaygroundEvalOps {
             env[512] = (top +% 1) as i64 }
     }
 
+    /// Appends either a formatted float (`f64`) or signed decimal (`i64`) value into `out`.
+    pub static fun putVal(val: i64, env: inout Span<i64>, out: inout Span<u8>)
+    spec { effects no_alloc; requires env.count >= 528 } {
+        if PlaygroundEvalFp.isFloatHandle(val) { PlaygroundEvalFp.putF64(val: val, &env, &out) }
+        else { PlaygroundEvalOps.putI64(val: val, &env, &out) }
+    }
+
     private static fun emitInterpSlot(_ src: Span<u8>, lo: usize, hi: usize, env: inout Span<i64>, out: inout Span<u8>)
     spec { effects no_alloc; requires env.count >= 528 } {
         var h: u64 = 14_695_981_039_346_656_037
         for k in lo..hi { h = (h ^ (src[k] as u64)) *% 1_099_511_628_211 }
         let slot: usize = PlaygroundEvalOps.lookupSlot(key: h as i64, env)
-        if slot != 0xFFFF_FFFF { PlaygroundEvalOps.putI64(val: env[256 +% slot], &env, &out)
+        if slot != 0xFFFF_FFFF { PlaygroundEvalOps.putVal(val: env[256 +% slot], &env, &out)
             return }
         for k in lo..hi { PlaygroundEvalOps.putB(src[k], &env, &out) }
     }
@@ -387,9 +394,12 @@ pub struct PlaygroundEvalOps {
         ((l < 0) != (r < 0)) ? (0 -% q) : q
     }
 
-    /// Evaluates binary arithmetic/bitwise/comparison opcode `op` on `(l, r)`.
+    /// Evaluates binary arithmetic/bitwise/comparison opcode `op` on `(l, r)` (integer or float).
     pub static fun evalBinOp(op: u32, l: i64, r: i64, env: inout Span<i64>) -> i64
     spec { effects no_alloc; requires env.count >= 528 } {
+        if PlaygroundEvalFp.isFloatHandle(l) || PlaygroundEvalFp.isFloatHandle(r) {
+            return PlaygroundEvalFp.evalFloatBinOp(op: op, l: l, r: r, &env)
+        }
         switch op {
             case 45 { l < r ? 1 : 0 }
             case 46 { l > r ? 1 : 0 }
@@ -412,10 +422,13 @@ pub struct PlaygroundEvalOps {
     }
 
     /// Applies assignment opcode `op` (`=`, `+=`, `-%=`, `*%=`, etc.) to `(cur, rhs)`.
-    pub static fun applyAssign(op: u32, cur: i64, rhs: i64) -> i64
-    spec { effects no_alloc, no_recursion } {
+    pub static fun applyAssign(op: u32, cur: i64, rhs: i64, env: inout Span<i64>) -> i64
+    spec { effects no_alloc; requires env.count >= 528 } {
+        if op == 47 { return rhs }
+        if PlaygroundEvalFp.isFloatHandle(cur) || PlaygroundEvalFp.isFloatHandle(rhs) {
+            return PlaygroundEvalFp.applyFloatAssign(op: op, cur: cur, rhs: rhs, &env)
+        }
         switch op {
-            case 47 { rhs }
             case 79, 92 { cur +% rhs }
             case 80, 93 { cur -% rhs }
             case 81, 94 { cur *% rhs }

@@ -10,7 +10,9 @@ proven mod al.std.net.udp
 use al.std.core.ops
 use al.std.net.posix
 
+target(posix)
 native fun sendto(_ fileDescriptor: i32, _ buffer: Span<u8>, _ length: usize, _ flags: i32, _ address: Span<u8>, _ addressLength: u32) -> i64
+target(posix)
 native fun recvfrom(
     _ fileDescriptor: i32,
     buffer: inout Span<u8>,
@@ -83,6 +85,18 @@ pub linear struct UDPSocket: Releasable {
         UDPSocket(fileDescriptor: descriptor, localPort: POSIXNet.boundPort(descriptor))
     }
 
+    private static fun rawSendTo(_ fd: i32, _ buffer: Span<u8>, _ length: usize, _ flags: i32, _ destination: Span<u8>) -> i64
+    spec { effects io.net, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { sendto(fd, buffer, length, flags, destination, 16) } }
+    }
+
+    private static fun rawRecvFrom(_ fd: i32, buffer: inout Span<u8>, _ length: usize, peerAddress: inout Span<u8>, peerLength: inout Span<u32>) -> i64
+    spec { effects io.net, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { recvfrom(fd, &buffer, length, 0, &peerAddress, &peerLength) } }
+    }
+
     /// Sends a single datagram `buffer[0..length)` to `127.0.0.1:peerPort`.
     pub fun sendToLoopback(_ buffer: Span<u8>, length: usize, port peerPort: u16) throws(UDPError) -> i64
     spec {
@@ -94,7 +108,7 @@ pub linear struct UDPSocket: Releasable {
         }
         var destination = Span<u8>(stack: 16)
         POSIXNet.encodeLoopback(&destination, port: peerPort)
-        let sentCount: i64 = sendto(self.fileDescriptor, buffer, length, 0, destination, 16)
+        let sentCount: i64 = UDPSocket.rawSendTo(self.fileDescriptor, buffer, length, 0, destination)
         if sentCount < 0 {
             throw .sendFailed
         }
@@ -112,7 +126,7 @@ pub linear struct UDPSocket: Releasable {
         }
         var destination = Span<u8>(stack: 16)
         POSIXNet.encodeLoopback(&destination, port: peerPort)
-        sendto(self.fileDescriptor, buffer, length, POSIXNet.messageDontWait, destination, 16)
+        UDPSocket.rawSendTo(self.fileDescriptor, buffer, length, POSIXNet.messageDontWait, destination)
     }
 
     /// Receives a datagram into `buffer[0..length)` and writes sender `sockaddr_in` into `peerAddress[0..16)`.
@@ -125,7 +139,7 @@ pub linear struct UDPSocket: Releasable {
             throw .receiveFailed
         }
         var peerLength: Span<u32> = [16]
-        let receivedCount: i64 = recvfrom(self.fileDescriptor, &buffer, length, 0, &peerAddress, &peerLength)
+        let receivedCount: i64 = UDPSocket.rawRecvFrom(self.fileDescriptor, &buffer, length, &peerAddress, &peerLength)
         if receivedCount < 0 {
             throw .receiveFailed
         }
@@ -198,7 +212,7 @@ pub linear struct UDPSocket: Releasable {
         guard length <= buffer.count else { throw .sendFailed }
         var destination = Span<u8>(stack: 16)
         POSIXNet.encodeIPv4(&destination, a: a, b: b, c: c, d: d, port: peerPort)
-        let sentCount: i64 = sendto(self.fileDescriptor, buffer, length, 0, destination, 16)
+        let sentCount: i64 = UDPSocket.rawSendTo(self.fileDescriptor, buffer, length, 0, destination)
         guard sentCount >= 0 else { throw .sendFailed }
         sentCount
     }

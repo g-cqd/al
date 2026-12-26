@@ -92,19 +92,19 @@ pub struct SelfHostCheckWalk {
             let minA: u32 = IntrinsicRegistry.descMinArity(desc)
             let maxA: u32 = IntrinsicRegistry.descMaxArity(desc)
             if (argc < minA || argc > maxA) && rep.count >= 3 {
-                SelfHostCheckWalk.recordFirstErrTok(&rep, tok: callTok, subKind: IntrinsicRegistry.diagUnknownOrArity())
+                SelfHostCheckWalk.recordFirstErrTok(&rep, tok: callTok, subKind: IntrinsicRegistry.diagUnknownOrArity)
                 rep[2] +%= 1
                 return true
             }
             let reqFeat: u32 = TargetProp.requiredFeaturesForIntrinsic(src, tokens, ownerKind: ownerKind, nameTok: callTok, desc: desc)
             if reqFeat != 0 && rep.count >= 3 && !TargetProp.isFeatureAvailable(rep.count >= 11 ? rep[10] : 0, reqFeat: reqFeat) {
-                SelfHostCheckWalk.recordFirstErrTok(&rep, tok: callTok, subKind: IntrinsicRegistry.diagMissingFeature())
+                SelfHostCheckWalk.recordFirstErrTok(&rep, tok: callTok, subKind: IntrinsicRegistry.diagMissingFeature)
                 rep[2] +%= 1
             }
             return true
         }
         if symIdx == 0xFFFF_FFFF && IntrinsicRegistry.isClosedIntrinsicOwner(ownerKind) && rep.count >= 3 {
-            SelfHostCheckWalk.recordFirstErrTok(&rep, tok: callTok, subKind: IntrinsicRegistry.diagUnknownOrArity())
+            SelfHostCheckWalk.recordFirstErrTok(&rep, tok: callTok, subKind: IntrinsicRegistry.diagUnknownOrArity)
             rep[2] +%= 1
             return true
         }
@@ -483,7 +483,7 @@ test "SelfHostCheckWalk enforces E0412/E0413/E0418/E0213 and empty/non-block dis
     expect(rep[2] == 1 && rep[9] == 412)
     rep[2] = 0
     rep[9] = 0
-    rep[10] = IntrinsicRegistry.encodeTargetMask(IntrinsicRegistry.wasm32Features())
+    rep[10] = IntrinsicRegistry.encodeTargetMask(IntrinsicRegistry.wasm32Features)
     SelfHostCheckWalk.checkCallNode(src, toks, ast, extra, syms, symbolCount: 0, lk, lo, lcnt: 0, node: AstArena.alloc(&ast, &st, kind: AstKind.call, aux: 2, tok: 4, a: AstArena.alloc(&ast, &st, kind: AstKind.member, aux: 0, tok: 4, a: AstArena.alloc(&ast, &st, kind: AstKind.ident, aux: 0, tok: 3, a: 0, b: 0), b: 0), b: 0), &rep)
     expect(rep[2] == 1 && rep[9] == 413)
     var rep2 = Span<u32>(stack: 12)

@@ -32,32 +32,62 @@ pub struct MLDSARing: Sendable {
     }
 
     /// Constant-time 4-lane NEON signed Montgomery multiplication (`a * b * 2^(-32) mod q`) over `Simd4<u32>`.
-    /// Bit-for-bit identical to `MLDSARing.montgomeryReduce((a as i64) *% (b as i64))` for all `i32` lanes.
     @inline(always)
     private static fun montMul4(_ va: Simd4<u32>, _ vb: Simd4<u32>) -> Simd4<u32>
     spec { effects no_alloc, no_recursion } {
         let vZero = Simd4<u32>.splat(0)
         let vQ = Simd4<u32>.splat(8380417)
-        let vQinv = Simd4<u32>.splat(58728449)
         let pLo: Simd2<u64> = va.umullLo(vb)
         let pHi: Simd2<u64> = va.umullHi(vb)
-        let uProdHi = Simd4<u32>.make(
-            (pLo.lane(0) >> 32) as u32, (pLo.lane(1) >> 32) as u32,
-            (pHi.lane(0) >> 32) as u32, (pHi.lane(1) >> 32) as u32
-        )
-        let corrA: Simd4<u32> = (vZero -% (va >> 31)) & vb
-        let corrB: Simd4<u32> = (vZero -% (vb >> 31)) & va
-        let sProdHi: Simd4<u32> = uProdHi -% corrA -% corrB
-
-        let vt: Simd4<u32> = (va *% vb) *% vQinv
+        let uProdHi = Simd4<u32>.make((pLo.lane(0) >> 32) as u32, (pLo.lane(1) >> 32) as u32, (pHi.lane(0) >> 32) as u32, (pHi.lane(1) >> 32) as u32)
+        let sProdHi: Simd4<u32> = uProdHi -% ((vZero -% (va >> 31)) & vb) -% ((vZero -% (vb >> 31)) & va)
+        let vt: Simd4<u32> = (va *% vb) *% Simd4<u32>.splat(58728449)
         let rLo: Simd2<u64> = vt.umullLo(vQ)
         let rHi: Simd2<u64> = vt.umullHi(vQ)
-        let uTqHi = Simd4<u32>.make(
-            (rLo.lane(0) >> 32) as u32, (rLo.lane(1) >> 32) as u32,
-            (rHi.lane(0) >> 32) as u32, (rHi.lane(1) >> 32) as u32
-        )
-        let sTqHi: Simd4<u32> = uTqHi -% ((vZero -% (vt >> 31)) & vQ)
-        sProdHi -% sTqHi
+        let uTqHi = Simd4<u32>.make((rLo.lane(0) >> 32) as u32, (rLo.lane(1) >> 32) as u32, (rHi.lane(0) >> 32) as u32, (rHi.lane(1) >> 32) as u32)
+        sProdHi -% (uTqHi -% ((vZero -% (vt >> 31)) & vQ))
+    }
+
+    @inline(always)
+    private static fun smulHi8(_ va: Simd8<u32>, _ vb: Simd8<u32>) -> Simd8<u32>
+    spec { effects no_alloc, no_recursion } {
+        let vZero = Simd8<u32>.splat(0)
+        let vMask = Simd8<u32>.splat(0xFFFF)
+        let aL: Simd8<u32> = va & vMask
+        let aH: Simd8<u32> = va >> 16
+        let bL: Simd8<u32> = vb & vMask
+        let bH: Simd8<u32> = vb >> 16
+        let p0: Simd8<u32> = aL *% bL
+        let p1: Simd8<u32> = aL *% bH
+        let p2: Simd8<u32> = aH *% bL
+        let mid: Simd8<u32> = (p0 >> 16) +% (p1 & vMask) +% (p2 & vMask)
+        let uHi: Simd8<u32> = (aH *% bH) +% (p1 >> 16) +% (p2 >> 16) +% (mid >> 16)
+        uHi -% ((vZero -% (va >> 31)) & vb) -% ((vZero -% (vb >> 31)) & va)
+    }
+
+    /// Constant-time 8-lane 256-bit `Simd8<u32>` signed Montgomery multiplication (`a * b * 2^(-32) mod q`) for AVX2/RVV.
+    @inline(always)
+    pub static fun montMul8(_ va: Simd8<u32>, _ vb: Simd8<u32>) -> Simd8<u32>
+    spec { effects no_alloc, no_recursion } {
+        let vQ = Simd8<u32>.splat(8380417)
+        let vt: Simd8<u32> = (va *% vb) *% Simd8<u32>.splat(58728449)
+        MLDSARing.smulHi8(va, vb) -% MLDSARing.smulHi8(vt, vQ)
+    }
+
+    /// Constant-time 8-lane 256-bit `Simd8<u32>` centered reduction modulo `q`.
+    @inline(always)
+    private static fun reduce32Vec8(_ va: Simd8<u32>) -> Simd8<u32>
+    spec { effects no_alloc, no_recursion } {
+        let v256 = Simd8<u32>.splat(256)
+        let t: Simd8<u32> = (((va +% Simd8<u32>.splat(4_194_304)) >> 23) ^ v256) -% v256
+        va -% (t *% Simd8<u32>.splat(8380417))
+    }
+
+    /// Constant-time 8-lane 256-bit `Simd8<u32>` branchless add `q` if negative.
+    @inline(always)
+    private static fun caddqVec8(_ va: Simd8<u32>) -> Simd8<u32>
+    spec { effects no_alloc, no_recursion } {
+        va +% ((Simd8<u32>.splat(0) -% (va >> 31)) & Simd8<u32>.splat(8380417))
     }
 
     /// Constant-time 4-lane NEON centered reduction modulo `q` (`(a + 2^22) >>_s 23`).
@@ -73,77 +103,46 @@ pub struct MLDSARing: Sendable {
 
     /// Constant-time 4-lane NEON branchless add `q` if negative.
     @inline(always)
-    private static fun caddqVec4(_ va: Simd4<u32>) -> Simd4<u32>
-    spec { effects no_alloc, no_recursion } {
-        let vZero = Simd4<u32>.splat(0)
-        let vQ = Simd4<u32>.splat(8380417)
-        va +% ((vZero -% (va >> 31)) & vQ)
-    }
+    private static fun caddqVec4(_ va: Simd4<u32>) -> Simd4<u32> spec { effects no_alloc, no_recursion } { va +% ((Simd4<u32>.splat(0) -% (va >> 31)) & Simd4<u32>.splat(8380417)) }
 
     /// Constant-time centered reduction modulo `q` for `a <= 2^31 - 2^22 - 1`.
     @inline(always)
-    pub static fun reduce32(_ a: i32) -> i32
-    spec { effects no_alloc, no_recursion } {
-        let t: i32 = (a +% (1 << 22)) >> 23
-        a -% (t *% 8380417)
-    }
+    pub static fun reduce32(_ a: i32) -> i32 spec { effects no_alloc, no_recursion } { a -% (((a +% (1 << 22)) >> 23) *% 8380417) }
 
     /// Branchless add `q` if input is negative.
     @inline(always)
-    pub static fun caddq(_ a: i32) -> i32
-    spec { effects no_alloc, no_recursion } {
-        a +% ((a >> 31) & 8380417)
-    }
+    pub static fun caddq(_ a: i32) -> i32 spec { effects no_alloc, no_recursion } { a +% ((a >> 31) & 8380417) }
 
     /// Fully reduces `a` to canonical `[0, q)` in constant time.
     @inline(always)
-    pub static fun freeze(_ a: i32) -> i32
-    spec { effects no_alloc, no_recursion } {
-        MLDSARing.caddq(MLDSARing.reduce32(a))
-    }
+    pub static fun freeze(_ a: i32) -> i32 spec { effects no_alloc, no_recursion } { MLDSARing.caddq(MLDSARing.reduce32(a)) }
 
     /// Loads the 256 FIPS 204 Montgomery NTT roots `zetas[k] = 1753^(BitRev_8(k)) * 2^32 mod q`.
     pub static fun initZetas(z: inout Span<i32>)
     spec { effects no_alloc, no_recursion; requires z.count >= 256 } {
         let t0: Span<i32> = [
-            0, 25847, -2608894, -518909, 237124, -777960, -876248, 466468,
-            1826347, 2353451, -359251, -2091905, 3119733, -2884855, 3111497, 2680103,
-            2725464, 1024112, -1079900, 3585928, -549488, -1119584, 2619752, -2108549,
-            -2118186, -3859737, -1399561, -3277672, 1757237, -19422, 4010497, 280005,
-            2706023, 95776, 3077325, 3530437, -1661693, -3592148, -2537516, 3915439,
-            -3861115, -3043716, 3574422, -2867647, 3539968, -300467, 2348700, -539299,
-            -1699267, -1643818, 3505694, -3821735, 3507263, -2140649, -1600420, 3699596,
-            811944, 531354, 954230, 3881043, 3900724, -2556880, 2071892, -2797779
+            0, 25847, -2608894, -518909, 237124, -777960, -876248, 466468, 1826347, 2353451, -359251, -2091905, 3119733, -2884855, 3111497, 2680103,
+            2725464, 1024112, -1079900, 3585928, -549488, -1119584, 2619752, -2108549, -2118186, -3859737, -1399561, -3277672, 1757237, -19422, 4010497, 280005,
+            2706023, 95776, 3077325, 3530437, -1661693, -3592148, -2537516, 3915439, -3861115, -3043716, 3574422, -2867647, 3539968, -300467, 2348700, -539299,
+            -1699267, -1643818, 3505694, -3821735, 3507263, -2140649, -1600420, 3699596, 811944, 531354, 954230, 3881043, 3900724, -2556880, 2071892, -2797779
         ]
         let t1: Span<i32> = [
-            -3930395, -1528703, -3677745, -3041255, -1452451, 3475950, 2176455, -1585221,
-            -1257611, 1939314, -4083598, -1000202, -3190144, -3157330, -3632928, 126922,
-            3412210, -983419, 2147896, 2715295, -2967645, -3693493, -411027, -2477047,
-            -671102, -1228525, -22981, -1308169, -381987, 1349076, 1852771, -1430430,
-            -3343383, 264944, 508951, 3097992, 44288, -1100098, 904516, 3958618,
-            -3724342, -8578, 1653064, -3249728, 2389356, -210977, 759969, -1316856,
-            189548, -3553272, 3159746, -1851402, -2409325, -177440, 1315589, 1341330,
-            1285669, -1584928, -812732, -1439742, -3019102, -3881060, -3628969, 3839961
+            -3930395, -1528703, -3677745, -3041255, -1452451, 3475950, 2176455, -1585221, -1257611, 1939314, -4083598, -1000202, -3190144, -3157330, -3632928, 126922,
+            3412210, -983419, 2147896, 2715295, -2967645, -3693493, -411027, -2477047, -671102, -1228525, -22981, -1308169, -381987, 1349076, 1852771, -1430430,
+            -3343383, 264944, 508951, 3097992, 44288, -1100098, 904516, 3958618, -3724342, -8578, 1653064, -3249728, 2389356, -210977, 759969, -1316856,
+            189548, -3553272, 3159746, -1851402, -2409325, -177440, 1315589, 1341330, 1285669, -1584928, -812732, -1439742, -3019102, -3881060, -3628969, 3839961
         ]
         let t2: Span<i32> = [
-            2091667, 3407706, 2316500, 3817976, -3342478, 2244091, -2446433, -3562462,
-            266997, 2434439, -1235728, 3513181, -3520352, -3759364, -1197226, -3193378,
-            900702, 1859098, 909542, 819034, 495491, -1613174, -43260, -522500,
-            -655327, -3122442, 2031748, 3207046, -3556995, -525098, -768622, -3595838,
-            342297, 286988, -2437823, 4108315, 3437287, -3342277, 1735879, 203044,
-            2842341, 2691481, -2590150, 1265009, 4055324, 1247620, 2486353, 1595974,
-            -3767016, 1250494, 2635921, -3548272, -2994039, 1869119, 1903435, -1050970,
-            -1333058, 1237275, -3318210, -1430225, -451100, 1312455, 3306115, -1962642
+            2091667, 3407706, 2316500, 3817976, -3342478, 2244091, -2446433, -3562462, 266997, 2434439, -1235728, 3513181, -3520352, -3759364, -1197226, -3193378,
+            900702, 1859098, 909542, 819034, 495491, -1613174, -43260, -522500, -655327, -3122442, 2031748, 3207046, -3556995, -525098, -768622, -3595838,
+            342297, 286988, -2437823, 4108315, 3437287, -3342277, 1735879, 203044, 2842341, 2691481, -2590150, 1265009, 4055324, 1247620, 2486353, 1595974,
+            -3767016, 1250494, 2635921, -3548272, -2994039, 1869119, 1903435, -1050970, -1333058, 1237275, -3318210, -1430225, -451100, 1312455, 3306115, -1962642
         ]
         let t3: Span<i32> = [
-            -1279661, 1917081, -2546312, -1374803, 1500165, 777191, 2235880, 3406031,
-            -542412, -2831860, -1671176, -1846953, -2584293, -3724270, 594136, -3776993,
-            -2013608, 2432395, 2454455, -164721, 1957272, 3369112, 185531, -1207385,
-            -3183426, 162844, 1616392, 3014001, 810149, 1652634, -3694233, -1799107,
-            -3038916, 3523897, 3866901, 269760, 2213111, -975884, 1717735, 472078,
-            -426683, 1723600, -1803090, 1910376, -1667432, -1104333, -260646, -3833893,
-            -2939036, -2235985, -420899, -2286327, 183443, -976891, 1612842, -3545687,
-            -554416, 3919660, -48306, -1362209, 3937738, 1400424, -846154, 1976782
+            -1279661, 1917081, -2546312, -1374803, 1500165, 777191, 2235880, 3406031, -542412, -2831860, -1671176, -1846953, -2584293, -3724270, 594136, -3776993,
+            -2013608, 2432395, 2454455, -164721, 1957272, 3369112, 185531, -1207385, -3183426, 162844, 1616392, 3014001, 810149, 1652634, -3694233, -1799107,
+            -3038916, 3523897, 3866901, 269760, 2213111, -975884, 1717735, 472078, -426683, 1723600, -1803090, 1910376, -1667432, -1104333, -260646, -3833893,
+            -2939036, -2235985, -420899, -2286327, 183443, -976891, 1612842, -3545687, -554416, 3919660, -48306, -1362209, 3937738, 1400424, -846154, 1976782
         ]
         for i in 0..64 {
             z[i] = t0[i]
@@ -155,6 +154,20 @@ pub struct MLDSARing: Sendable {
 
     private static fun nttVecLayer(u: inout Span<u32>, off: usize, len: usize, start: usize, zetaU: u32)
     spec { effects no_alloc, no_recursion; requires off <= 65_536 && off + 256 <= u.count && start + len * 2 <= 256 } {
+        if (Target.arch == .x86_64 || Target.arch == .riscv64) && len >= 8 {
+            let vz8 = Simd8<u32>.splat(zetaU)
+            var j: usize = start
+            let end: usize = start +% len
+            for j < end limit 32 {
+                let va = Simd8<u32>.load(u, off +% j)
+                let vb = Simd8<u32>.load(u, off +% j +% len)
+                let vt: Simd8<u32> = MLDSARing.montMul8(vz8, vb)
+                (va -% vt).store(&u, off +% j +% len)
+                (va +% vt).store(&u, off +% j)
+                j +%= 8
+            }
+            return
+        }
         let vz = Simd4<u32>.splat(zetaU)
         var j: usize = start
         let end: usize = start +% len
@@ -206,6 +219,19 @@ pub struct MLDSARing: Sendable {
 
     private static fun invNttVecLayer(u: inout Span<u32>, off: usize, len: usize, start: usize, negZetaU: u32)
     spec { effects no_alloc, no_recursion; requires off <= 65_536 && off + 256 <= u.count && start + len * 2 <= 256 } {
+        if (Target.arch == .x86_64 || Target.arch == .riscv64) && len >= 8 {
+            let vz8 = Simd8<u32>.splat(negZetaU)
+            var j: usize = start
+            let end: usize = start +% len
+            for j < end limit 32 {
+                let va = Simd8<u32>.load(u, off +% j)
+                let vb = Simd8<u32>.load(u, off +% j +% len)
+                (va +% vb).store(&u, off +% j)
+                MLDSARing.montMul8(vz8, va -% vb).store(&u, off +% j +% len)
+                j +%= 8
+            }
+            return
+        }
         let vz = Simd4<u32>.splat(negZetaU)
         var j: usize = start
         let end: usize = start +% len
@@ -253,80 +279,92 @@ pub struct MLDSARing: Sendable {
             }
             len = len << 1
         }
-        let vf = Simd4<u32>.splat(41978)
-        for idx in 0..64 {
-            let p: usize = off +% (idx *% 4)
-            MLDSARing.montMul4(vf, Simd4<u32>.load(u, at: p)).store(&u, at: p)
+        if Target.arch == .x86_64 || Target.arch == .riscv64 {
+            let vf8 = Simd8<u32>.splat(41978)
+            for idx in 0..32 {
+                let p: usize = off +% (idx *% 8)
+                MLDSARing.montMul8(vf8, Simd8<u32>.load(u, p)).store(&u, p)
+            }
+        } else {
+            let vf = Simd4<u32>.splat(41978)
+            for idx in 0..64 {
+                let p: usize = off +% (idx *% 4)
+                MLDSARing.montMul4(vf, Simd4<u32>.load(u, at: p)).store(&u, at: p)
+            }
         }
     }
 
-    /// 4-lane NEON pointwise Montgomery multiplication `c[cOff+i] = a[aOff+i] * b[bOff+i] * 2^(-32) mod q`.
+    /// Vectorized pointwise Montgomery multiplication (`Simd8<u32>` on x86-64/RVV, `Simd4<u32>` NEON on ARM64).
     pub static fun pointwiseMul(
-        c: inout Span<i32>, cOff: usize,
-        _ a: Span<i32>, aOff: usize,
-        _ b: Span<i32>, bOff: usize
+        c: inout Span<i32>, cOff: usize, _ a: Span<i32>, aOff: usize, _ b: Span<i32>, bOff: usize
     )
     spec {
         effects no_alloc, no_recursion
-        requires cOff <= 65_536 && cOff + 256 <= c.count
-        requires aOff <= 65_536 && aOff + 256 <= a.count
-        requires bOff <= 65_536 && bOff + 256 <= b.count
+        requires cOff <= 65_536 && cOff + 256 <= c.count && aOff <= 65_536 && aOff + 256 <= a.count && bOff <= 65_536 && bOff + 256 <= b.count
     } {
         var uc: Span<u32> = unsafe { Span(c.ptr as *u32, count: c.count) }
         let ua: Span<u32> = unsafe { Span(a.ptr as *u32, count: a.count) }
         let ub: Span<u32> = unsafe { Span(b.ptr as *u32, count: b.count) }
-        for idx in 0..64 {
-            let s: usize = idx *% 4
-            MLDSARing.montMul4(Simd4<u32>.load(ua, at: aOff +% s), Simd4<u32>.load(ub, at: bOff +% s)).store(&uc, at: cOff +% s)
+        if Target.arch == .x86_64 || Target.arch == .riscv64 {
+            for idx in 0..32 { let s: usize = idx *% 8
+                MLDSARing.montMul8(Simd8<u32>.load(ua, aOff +% s), Simd8<u32>.load(ub, bOff +% s)).store(&uc, cOff +% s) }
+        } else {
+            for idx in 0..64 { let s: usize = idx *% 4
+                MLDSARing.montMul4(Simd4<u32>.load(ua, at: aOff +% s), Simd4<u32>.load(ub, at: bOff +% s)).store(&uc, at: cOff +% s) }
         }
     }
 
-    /// 4-lane NEON pointwise Montgomery multiply-accumulate `c[cOff+i] += a[aOff+i] * b[bOff+i] * 2^(-32) mod q`.
+    /// Vectorized pointwise Montgomery multiply-accumulate (`Simd8<u32>` on x86-64/RVV, `Simd4<u32>` NEON on ARM64).
     pub static fun pointwiseMac(
-        c: inout Span<i32>, cOff: usize,
-        _ a: Span<i32>, aOff: usize,
-        _ b: Span<i32>, bOff: usize
+        c: inout Span<i32>, cOff: usize, _ a: Span<i32>, aOff: usize, _ b: Span<i32>, bOff: usize
     )
     spec {
         effects no_alloc, no_recursion
-        requires cOff <= 65_536 && cOff + 256 <= c.count
-        requires aOff <= 65_536 && aOff + 256 <= a.count
-        requires bOff <= 65_536 && bOff + 256 <= b.count
+        requires cOff <= 65_536 && cOff + 256 <= c.count && aOff <= 65_536 && aOff + 256 <= a.count && bOff <= 65_536 && bOff + 256 <= b.count
     } {
         var uc: Span<u32> = unsafe { Span(c.ptr as *u32, count: c.count) }
         let ua: Span<u32> = unsafe { Span(a.ptr as *u32, count: a.count) }
         let ub: Span<u32> = unsafe { Span(b.ptr as *u32, count: b.count) }
-        for idx in 0..64 {
-            let s: usize = idx *% 4
-            let prod: Simd4<u32> = MLDSARing.montMul4(Simd4<u32>.load(ua, at: aOff +% s), Simd4<u32>.load(ub, at: bOff +% s))
-            (Simd4<u32>.load(uc, at: cOff +% s) +% prod).store(&uc, at: cOff +% s)
+        if Target.arch == .x86_64 || Target.arch == .riscv64 {
+            for idx in 0..32 { let s: usize = idx *% 8
+                let prod: Simd8<u32> = MLDSARing.montMul8(Simd8<u32>.load(ua, aOff +% s), Simd8<u32>.load(ub, bOff +% s))
+                (Simd8<u32>.load(uc, cOff +% s) +% prod).store(&uc, cOff +% s) }
+        } else {
+            for idx in 0..64 { let s: usize = idx *% 4
+                let prod: Simd4<u32> = MLDSARing.montMul4(Simd4<u32>.load(ua, at: aOff +% s), Simd4<u32>.load(ub, at: bOff +% s))
+                (Simd4<u32>.load(uc, at: cOff +% s) +% prod).store(&uc, at: cOff +% s) }
         }
     }
 
-    /// Reduces all 256 coefficients in-place via 4-lane NEON `reduce32`.
+    /// Reduces all 256 coefficients in-place via vectorized `reduce32` (`Simd8<u32>` on x86-64/RVV, `Simd4<u32>` on ARM64).
     pub static fun polyReduce(a: inout Span<i32>, at off: usize)
     spec { effects no_alloc, no_recursion; requires off <= 65_536 && off + 256 <= a.count } {
         var u: Span<u32> = unsafe { Span(a.ptr as *u32, count: a.count) }
-        for idx in 0..64 {
-            let p: usize = off +% (idx *% 4)
-            MLDSARing.reduce32Vec4(Simd4<u32>.load(u, at: p)).store(&u, at: p)
+        if Target.arch == .x86_64 || Target.arch == .riscv64 {
+            for idx in 0..32 { let p: usize = off +% (idx *% 8)
+                MLDSARing.reduce32Vec8(Simd8<u32>.load(u, p)).store(&u, p) }
+        } else {
+            for idx in 0..64 { let p: usize = off +% (idx *% 4)
+                MLDSARing.reduce32Vec4(Simd4<u32>.load(u, at: p)).store(&u, at: p) }
         }
     }
 
-    /// Maps all 256 coefficients in-place into `[0, q)` via 4-lane NEON `caddq`.
+    /// Maps all 256 coefficients in-place into `[0, q)` via vectorized `caddq` (`Simd8<u32>` on x86-64/RVV, `Simd4<u32>` on ARM64).
     pub static fun polyCAddQ(a: inout Span<i32>, at off: usize)
     spec { effects no_alloc, no_recursion; requires off <= 65_536 && off + 256 <= a.count } {
         var u: Span<u32> = unsafe { Span(a.ptr as *u32, count: a.count) }
-        for idx in 0..64 {
-            let p: usize = off +% (idx *% 4)
-            MLDSARing.caddqVec4(Simd4<u32>.load(u, at: p)).store(&u, at: p)
+        if Target.arch == .x86_64 || Target.arch == .riscv64 {
+            for idx in 0..32 { let p: usize = off +% (idx *% 8)
+                MLDSARing.caddqVec8(Simd8<u32>.load(u, p)).store(&u, p) }
+        } else {
+            for idx in 0..64 { let p: usize = off +% (idx *% 4)
+                MLDSARing.caddqVec4(Simd4<u32>.load(u, at: p)).store(&u, at: p) }
         }
     }
 
     /// FIPS 204 Algorithm 35 `Power2Round(r)` with `d = 13`: writes `r1` into `a1` and `r0` into `a0`.
     @inline(always)
-    pub static fun power2Round(_ r: i32, a1: inout i32, a0: inout i32)
-    spec { effects no_alloc, no_recursion } {
+    pub static fun power2Round(_ r: i32, a1: inout i32, a0: inout i32) spec { effects no_alloc, no_recursion } {
         let r1: i32 = (r +% (1 << 12) -% 1) >> 13
         a1 = r1
         a0 = r -% (r1 << 13)
@@ -334,30 +372,25 @@ pub struct MLDSARing: Sendable {
 
     /// FIPS 204 Algorithm 36 `Decompose(r)` for `gamma2 = (q-1)/88 = 95232` (`mode == 44`) or `(q-1)/32 = 261888` (`mode != 44`).
     @inline(always)
-    pub static fun decompose(_ r: i32, gamma2Is95232: bool, a1: inout i32, a0: inout i32)
-    spec { effects no_alloc, no_recursion } {
+    pub static fun decompose(_ r: i32, gamma2Is95232: bool, a1: inout i32, a0: inout i32) spec { effects no_alloc, no_recursion } {
         var r1: i32 = (r +% 127) >> 7
         if gamma2Is95232 {
             r1 = (r1 *% 11275 +% (1 << 23)) >> 24
             r1 = r1 ^ (((43 -% r1) >> 31) & r1)
-            var r0: i32 = r -% (r1 *% 190464)
-            r0 = r0 -% ((((4190208 -% r0) >> 31) & 8380417))
+            let r0: i32 = r -% (r1 *% 190464)
             a1 = r1
-            a0 = r0
+            a0 = r0 -% (((4190208 -% r0) >> 31) & 8380417)
         } else {
-            r1 = (r1 *% 1025 +% (1 << 21)) >> 22
-            r1 = r1 & 15
-            var r0: i32 = r -% (r1 *% 523776)
-            r0 = r0 -% ((((4190208 -% r0) >> 31) & 8380417))
+            r1 = ((r1 *% 1025 +% (1 << 21)) >> 22) & 15
+            let r0: i32 = r -% (r1 *% 523776)
             a1 = r1
-            a0 = r0
+            a0 = r0 -% (((4190208 -% r0) >> 31) & 8380417)
         }
     }
 
     /// FIPS 204 Algorithm 39 `MakeHint(z, r)`: returns `1` iff `HighBits(r) != HighBits(r + z)`.
     @inline(always)
-    pub static fun makeHint(_ z: i32, _ r: i32, gamma2Is95232: bool) -> u8
-    spec { effects no_alloc, no_recursion } {
+    pub static fun makeHint(_ z: i32, _ r: i32, gamma2Is95232: bool) -> u8 spec { effects no_alloc, no_recursion } {
         var r1: i32 = 0
         var r0: i32 = 0
         var v1: i32 = 0
@@ -369,17 +402,13 @@ pub struct MLDSARing: Sendable {
 
     /// FIPS 204 Algorithm 40 `UseHint(hint, r)` recovering high bits `r1`.
     @inline(always)
-    pub static fun useHint(_ r: i32, hint: u8, gamma2Is95232: bool) -> i32
-    spec { effects no_alloc, no_recursion } {
+    pub static fun useHint(_ r: i32, hint: u8, gamma2Is95232: bool) -> i32 spec { effects no_alloc, no_recursion } {
         var r1: i32 = 0
         var r0: i32 = 0
         MLDSARing.decompose(r, gamma2Is95232: gamma2Is95232, &r1, &r0)
         if hint == 0 { return r1 }
-        if gamma2Is95232 {
-            if r0 > 0 { return r1 == 43 ? 0 : (r1 +% 1) }
-            return r1 == 0 ? 43 : (r1 -% 1)
-        }
-        if r0 > 0 { (r1 +% 1) & 15 } else { (r1 -% 1) & 15 }
+        if gamma2Is95232 { return r0 > 0 ? (r1 == 43 ? 0 : (r1 +% 1)) : (r1 == 0 ? 43 : (r1 -% 1)) }
+        r0 > 0 ? ((r1 +% 1) & 15) : ((r1 -% 1) & 15)
     }
 
     /// Returns `true` iff all 256 coefficients of `a[off..off+256)` satisfy `|a[i]| < bound`.
@@ -432,6 +461,15 @@ suite "FIPS 204 ML-DSA NEON Montgomery NTT, Negacyclic Convolution, Power2Round 
         MLDSARing.polyReduce(&cNtt, at: 0)
         MLDSARing.polyCAddQ(&cNtt, at: 0)
         expect(cNtt[0] >= 0 && cNtt[0] < 8380417)
+        // Verify 8-lane Simd8<u32> montMul8 matches scalar montgomeryReduce across signed edge lanes
+        let va8 = Simd8<u32>.make(0, 1, 0 -% 1, 25847, 0 -% 2608894, 8380416, 0 -% 8380416, 41978)
+        let vb8 = Simd8<u32>.make(25847, 0 -% 2608894, 41978, 41978, 0 -% 518909, 8380416, 25847, 0 -% 1)
+        let vr8: Simd8<u32> = MLDSARing.montMul8(va8, vb8)
+        for lane in 0..8 {
+            let ea = (va8[lane] as i32) as i64
+            let eb = (vb8[lane] as i32) as i64
+            expect((vr8[lane] as i32) == MLDSARing.montgomeryReduce(ea *% eb))
+        }
     }
 
     test "Power2Round & Decompose exact algebraic identities for ML-DSA-44 and ML-DSA-65/87" {

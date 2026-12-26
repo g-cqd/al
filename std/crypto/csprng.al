@@ -12,6 +12,7 @@
 proven mod al.std.crypto.csprng
 
 /// OS kernel CSPRNG syscall (max 256 bytes per call per POSIX/Darwin/Linux contract).
+target(posix)
 native fun getentropy(buffer: inout Span<u8>, _ length: usize) -> i32
 
 /// Error returned when the OS CSPRNG fails.
@@ -35,7 +36,13 @@ pub struct CSPRNG: Sendable {
         if length == 0 {
             return
         }
-        if getentropy(&output, length) != 0 {
+        if Target.arch == .wasm32 {
+            throw .entropyFailed
+        }
+        let status: i32 = switch Target.os {
+            case .macOS, .iOS, .linux { getentropy(&output, length) }
+        }
+        if status != 0 {
             throw .entropyFailed
         }
     }

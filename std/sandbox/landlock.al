@@ -209,7 +209,7 @@ pub struct Landlock: Sendable {
 
     private static fun openPathFlags() -> i32
     spec { effects no_alloc, no_recursion } {
-        Target.arch == .arm64 ? 0x0029_0000 : 0x002A_0000
+        Target.arch == .arm64 ? 0x0028_8000 : 0x002A_0000
     }
 
     /// Probes host Linux kernel Landlock ABI version (`0` on macOS or unsupported kernel; `1..=5` on Linux >= 5.13).

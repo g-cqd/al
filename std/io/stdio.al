@@ -13,11 +13,17 @@
 /// ```
 proven mod al.std.io.stdio
 
+target(posix)
 native fun write(_ fd: i32, _ buf: Str, _ len: usize) -> i64
+target(posix)
 native fun read(_ fd: i32, _ buf: Str, _ len: usize) -> i64
+target(posix)
 native fun isatty(_ fd: i32) -> i32
+target(posix)
 native fun getenv(_ name: Str) -> u64
+target(darwin)
 native fun __error() -> u64
+target(linux)
 native fun __errno_location() -> u64
 
 /// Standard POSIX file descriptors (`stdin = 0`, `stdout = 1`, `stderr = 2`).
@@ -38,26 +44,66 @@ pub struct FDStream: Sendable {
     /// Reads the calling thread's current POSIX `errno` (`__error()` on Darwin, `__errno_location()` on Linux).
     pub static fun lastErrno() -> i32
     spec { effects no_alloc, no_recursion } {
+        if Target.arch == .wasm32 {
+            return 0
+        }
         let addr: u64 = switch Target.os {
             case .linux { __errno_location() }
-            default { __error() }
+            case .macOS, .iOS { __error() }
         }
         addr == 0 ? 0 : unsafe { *(addr as *i32) }
+    }
+
+    private static fun rawGetenv(_ name: Str) -> u64
+    spec { effects no_alloc, no_recursion } {
+        if Target.arch == .wasm32 {
+            return 0
+        }
+        switch Target.os {
+            case .macOS, .iOS, .linux { getenv(name) }
+        }
+    }
+
+    private static fun rawWrite(fd: i32, _ ptr: Str, len: usize) -> i64
+    spec { effects io.stdio, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 {
+            return -1
+        }
+        let raw: i64 = switch Target.os {
+            case .macOS, .iOS, .linux { write(fd, ptr, len) }
+        }
+        FDStream.normSsize(raw)
+    }
+
+    private static fun rawRead(fd: i32, _ ptr: Str, len: usize) -> i64
+    spec { effects io.stdio, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 {
+            return -1
+        }
+        let raw: i64 = switch Target.os {
+            case .macOS, .iOS, .linux { read(fd, ptr, len) }
+        }
+        FDStream.normSsize(raw)
     }
 
     /// Returns `true` iff file descriptor `fd` is connected to an interactive terminal (`isatty(fd) == 1`).
     pub static fun isTTY(_ fd: i32) -> bool
     spec { effects io.stdio, no_alloc, no_recursion } {
-        isatty(fd) == 1
+        if Target.arch == .wasm32 {
+            return false
+        }
+        switch Target.os {
+            case .macOS, .iOS, .linux { isatty(fd) == 1 }
+        }
     }
 
     private static fun envPresentNonEmpty(_ name: Str) -> bool {
-        let addr: u64 = getenv(name)
+        let addr: u64 = FDStream.rawGetenv(name)
         addr != 0 && unsafe { *(addr as *u8) } != 0
     }
 
     private static var isDumbTerm: bool {
-        let addr: u64 = getenv("TERM")
+        let addr: u64 = FDStream.rawGetenv("TERM")
         if addr == 0 {
             return false
         }
@@ -88,7 +134,7 @@ pub struct FDStream: Sendable {
         while written < total && retries < 1_000_000 limit 1_000_000 {
             let base: u64 = (data.rawPtr as u64) +% (written as u64)
             let ptr: Str = base
-            let rc: i64 = FDStream.normSsize(write(fd, ptr, total -% written))
+            let rc: i64 = FDStream.rawWrite(fd: fd, ptr, len: total -% written)
             if rc > 0 {
                 written = written +% (rc as usize)
                 retries +%= 1
@@ -114,7 +160,7 @@ pub struct FDStream: Sendable {
         while written < total && retries < 1_000_000 limit 1_000_000 {
             let base: u64 = (text as u64) +% (written as u64)
             let ptr: Str = base
-            let rc: i64 = FDStream.normSsize(write(fd, ptr, total -% written))
+            let rc: i64 = FDStream.rawWrite(fd: fd, ptr, len: total -% written)
             if rc > 0 {
                 written = written +% (rc as usize)
                 retries +%= 1
@@ -135,7 +181,7 @@ pub struct FDStream: Sendable {
             return 0
         }
         for _ in 0..1024 {
-            let rc: i64 = FDStream.normSsize(read(fd, dst.ptr, cap))
+            let rc: i64 = FDStream.rawRead(fd: fd, dst.ptr, len: cap)
             if rc >= 0 {
                 return rc
             }

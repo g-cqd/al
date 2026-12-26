@@ -327,17 +327,40 @@ pub struct DriverSandbox {
         rc == 0 ? 0 : (sbMode == 2 ? DriverSandbox.exitStrictFail() : 0)
     }
 
-    private static fun addLinuxPathRules(_ sysFn: Str, rsFd: i64, fsMask: u64, _ pool: Span<u8>, _ pOffs: Span<u32>, _ pModes: Span<u32>, pCount: usize) {
+    private static fun addLinuxOnePath(_ sysFn: Str, rsFd: i64, fsMask: u64, _ pStr: Str, access: u64, isDir: bool) {
+        let fd: i32 = open(pStr, 0x0028_0000, 0)
+        if (fd as u32) >= 0x8000_0000 { return }
         var pbAttr = Span<u64>(stack: 2)
+        pbAttr[0] = access & fsMask
+        pbAttr[1] = (fd as u32) as u64
+        let rc = unsafe { UnsafeRawBuffer.call6(sysFn, 445, rsFd as u64, 1, pbAttr.ptr as u64, 0, 0) } as i64
+        if rc < 0 && isDir {
+            pbAttr[0] = ((access & 2) != 0 ? 16390 : 4) & fsMask
+            let _r2: u64 = unsafe { UnsafeRawBuffer.call6(sysFn, 445, rsFd as u64, 1, pbAttr.ptr as u64, 0, 0) }
+        }
+        let _cl: i32 = close(fd)
+    }
+
+    private static fun addLinuxSystemPaths(_ sysFn: Str, rsFd: i64, fsMask: u64) {
+        DriverSandbox.addLinuxOnePath(sysFn, rsFd: rsFd, fsMask: fsMask, "/usr", access: 13, isDir: true)
+        DriverSandbox.addLinuxOnePath(sysFn, rsFd: rsFd, fsMask: fsMask, "/lib", access: 13, isDir: true)
+        DriverSandbox.addLinuxOnePath(sysFn, rsFd: rsFd, fsMask: fsMask, "/lib64", access: 13, isDir: true)
+        DriverSandbox.addLinuxOnePath(sysFn, rsFd: rsFd, fsMask: fsMask, "/bin", access: 13, isDir: true)
+        DriverSandbox.addLinuxOnePath(sysFn, rsFd: rsFd, fsMask: fsMask, "/etc/ld.so.conf.d", access: 13, isDir: true)
+        DriverSandbox.addLinuxOnePath(sysFn, rsFd: rsFd, fsMask: fsMask, "/etc/alternatives", access: 13, isDir: true)
+        DriverSandbox.addLinuxOnePath(sysFn, rsFd: rsFd, fsMask: fsMask, "/proc/self", access: 13, isDir: true)
+        DriverSandbox.addLinuxOnePath(sysFn, rsFd: rsFd, fsMask: fsMask, "/etc/ld.so.cache", access: 4, isDir: false)
+        DriverSandbox.addLinuxOnePath(sysFn, rsFd: rsFd, fsMask: fsMask, "/etc/ld.so.conf", access: 4, isDir: false)
+        DriverSandbox.addLinuxOnePath(sysFn, rsFd: rsFd, fsMask: fsMask, "/dev/urandom", access: 4, isDir: false)
+        DriverSandbox.addLinuxOnePath(sysFn, rsFd: rsFd, fsMask: fsMask, "/dev/random", access: 4, isDir: false)
+        DriverSandbox.addLinuxOnePath(sysFn, rsFd: rsFd, fsMask: fsMask, "/dev/null", access: 16390, isDir: false)
+    }
+
+    private static fun addLinuxPathRules(_ sysFn: Str, rsFd: i64, fsMask: u64, _ pool: Span<u8>, _ pOffs: Span<u32>, _ pModes: Span<u32>, pCount: usize) {
+        DriverSandbox.addLinuxSystemPaths(sysFn, rsFd: rsFd, fsMask: fsMask)
         for i in 0..pCount {
             let pStr = ((pool.ptr as u64) +% (pOffs[i] as u64)) as Str
-            let fd: i32 = open(pStr, 0x0029_0000, 0)
-            if (fd as u32) < 0x8000_0000 {
-                pbAttr[0] = (pModes[i] != 0 ? 0x7FFF : 13) & fsMask
-                pbAttr[1] = (fd as u32) as u64
-                let _ar: u64 = unsafe { UnsafeRawBuffer.call6(sysFn, 445, rsFd as u64, 1, pbAttr.ptr as u64, 0, 0) }
-                let _cl: i32 = close(fd)
-            }
+            DriverSandbox.addLinuxOnePath(sysFn, rsFd: rsFd, fsMask: fsMask, pStr, access: pModes[i] != 0 ? 0x7FFF : 13, isDir: true)
         }
     }
 

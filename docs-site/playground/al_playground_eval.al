@@ -1,4 +1,4 @@
-/// Pure-`al` AST Interpreter & Test Runner for the Real In-Browser WASM Playground (`t762`).
+/// Pure-`al` AST Interpreter & Test Runner for the Real In-Browser WASM Playground (`t772`).
 proven mod al_playground_eval
 
 use compiler.ast.arena
@@ -6,18 +6,6 @@ use compiler.parser.cursor
 
 /// Pure, zero-`unsafe`, fuel-bounded AST evaluator running inside WebAssembly (`wasm32`).
 pub struct PlaygroundEval {
-    /// Delegates byte append to `PlaygroundEvalOps.putB`.
-    pub static fun putB(_ b: u8, env: inout Span<i64>, out: inout Span<u8>)
-    spec { effects no_alloc; requires env.count >= 528 } { PlaygroundEvalOps.putB(b, &env, &out) }
-
-    /// Delegates byte-slice append to `PlaygroundEvalOps.putS`.
-    pub static fun putS(_ s: Span<u8>, env: inout Span<i64>, out: inout Span<u8>)
-    spec { effects no_alloc; requires env.count >= 528 } { PlaygroundEvalOps.putS(s, &env, &out) }
-
-    /// Delegates signed decimal append to `PlaygroundEvalOps.putI64`.
-    pub static fun putI64(val: i64, env: inout Span<i64>, out: inout Span<u8>)
-    spec { effects no_alloc; requires env.count >= 528 } { PlaygroundEvalOps.putI64(val: val, &env, &out) }
-
     private static fun evalPrintCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, callNode: u32, env: inout Span<i64>, out: inout Span<u8>) {
         let aOff = AstArena.nodeB(ast, callNode) as usize
         let argc = AstArena.nodeAux(ast, callNode) as usize
@@ -29,7 +17,7 @@ pub struct PlaygroundEval {
             if AstArena.nodeKind(ast, argE) == AstKind.stringLiteral {
                 let st = AstArena.nodeToken(ast, argE) as usize
                 if st < tokens.count { PlaygroundEvalOps.emitStringTok(src, tokens[st], interp: true, &env, &out) }
-            } else { PlaygroundEvalOps.putI64(val: PlaygroundEval.evalExpr(src, tokens, ast, extra, node: argE, &env, &out), &env, &out) }
+            } else { PlaygroundEvalOps.putVal(val: PlaygroundEval.evalExpr(src, tokens, ast, extra, node: argE, &env, &out), &env, &out) }
         }
         if addNl { PlaygroundEvalOps.putB('\n', &env, &out) }
     }
@@ -182,6 +170,7 @@ pub struct PlaygroundEval {
             }
         }
         let baseV: i64 = PlaygroundEval.evalExpr(src, tokens, ast, extra, node: baseN, &env, &out)
+        if PlaygroundEvalFp.isFloatHandle(baseV) { return PlaygroundEvalFp.evalFloatMember(src, tokens[mt], baseV, &env) }
         if PlaygroundEvalOps.isSpanHandle(baseV) && AstArena.tokenMatches(src, tokens[mt], b"count") { return PlaygroundEvalOps.spanCount(baseV, env) }
         if !PlaygroundEvalOps.isStructHandle(baseV) && AstArena.tokenMatches(src, tokens[mt], b"rawValue") { return baseV }
         let fSlot: usize = PlaygroundEvalOps.structFieldSlot(baseV, fieldHash: mHash, env)
@@ -230,13 +219,18 @@ pub struct PlaygroundEval {
             return sl != 0xFFFF_FFFF ? env[sl] : 0
         }
         if k == AstKind.structLiteral { return PlaygroundEval.evalArrayLit(src, tokens, ast, extra, node: node, &env, &out) }
-        (k == AstKind.castExpression || k == 44) ? PlaygroundEval.evalExpr(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), &env, &out) : 0
+        if k == AstKind.castExpression {
+            let iv: i64 = PlaygroundEval.evalExpr(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), &env, &out)
+            return PlaygroundEvalFp.evalCast(src, tokens, ast, tyNode: AstArena.nodeB(ast, node), val: iv, &env)
+        }
+        k == 44 ? PlaygroundEval.evalExpr(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), &env, &out) : 0
     }
 
     private static fun evalUnaryExpr(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32, env: inout Span<i64>, out: inout Span<u8>) -> i64 {
         let op: u32 = AstArena.nodeAux(ast, node)
         let v: i64 = PlaygroundEval.evalExpr(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), &env, &out)
-        op == 53 ? (0 -% v) : (op == 70 ? (~v) : (op == 99 ? v : (v == 0 ? 1 : 0)))
+        if op == 53 { return PlaygroundEvalFp.isFloatHandle(v) ? PlaygroundEvalFp.negateFloat(v, &env) : (0 -% v) }
+        op == 70 ? (~v) : (op == 99 ? v : (v == 0 ? 1 : 0))
     }
 
     private static fun evalIdentExpr(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32, _ env: Span<i64>) -> i64 {
@@ -256,8 +250,11 @@ pub struct PlaygroundEval {
         if node == 0 || env[513] != 0 || env[514] <= 0 { return 0 }
         env[514] -%= 1
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.intLiteral { let ti = AstArena.nodeToken(ast, node) as usize
-            return ti < tokens.count ? PlaygroundEvalOps.parseIntToken(src, tokens[ti]) : 0 }
+        if k == AstKind.intLiteral {
+            let ti = AstArena.nodeToken(ast, node) as usize
+            if ti >= tokens.count { return 0 }
+            return AstArena.nodeAux(ast, node) == 1 ? PlaygroundEvalFp.boxF64Bits(bits: PlaygroundEvalFp.parseFloatToken(src, tokens[ti]), &env) : PlaygroundEvalOps.parseIntToken(src, tokens[ti])
+        }
         if k == AstKind.boolLiteral { return AstArena.nodeAux(ast, node) != 0 ? 1 : 0 }
         if k == AstKind.ident { return PlaygroundEval.evalIdentExpr(src, tokens, ast, extra, node: node, env) }
         if k == AstKind.unary { return PlaygroundEval.evalUnaryExpr(src, tokens, ast, extra, node: node, &env, &out) }
@@ -324,7 +321,8 @@ pub struct PlaygroundEval {
             if nt < tokens.count {
                 let key = AstArena.tokenHash(src, tokens[nt]) as i64
                 let sl: usize = PlaygroundEvalOps.lookupSlot(key: key, env)
-                PlaygroundEvalOps.bindVar(key: key, val: PlaygroundEvalOps.applyAssign(op: op, cur: sl != 0xFFFF_FFFF ? env[256 +% sl] : 0, rhs: rhs), &env)
+                let nv: i64 = PlaygroundEvalOps.applyAssign(op: op, cur: sl != 0xFFFF_FFFF ? env[256 +% sl] : 0, rhs: rhs, &env)
+                PlaygroundEvalOps.bindVar(key: key, val: nv, &env)
             }
             return
         }
@@ -333,7 +331,7 @@ pub struct PlaygroundEval {
             let mt = AstArena.nodeToken(ast, lhs) as usize
             if mt < tokens.count {
                 let fSlot: usize = PlaygroundEvalOps.structFieldSlot(baseV, fieldHash: AstArena.tokenHash(src, tokens[mt]), env)
-                if fSlot != 0xFFFF_FFFF { env[fSlot] = PlaygroundEvalOps.applyAssign(op: op, cur: env[fSlot], rhs: rhs) }
+                if fSlot != 0xFFFF_FFFF { env[fSlot] = PlaygroundEvalOps.applyAssign(op: op, cur: env[fSlot], rhs: rhs, &env) }
             }
             return
         }
@@ -341,7 +339,7 @@ pub struct PlaygroundEval {
             let b: i64 = PlaygroundEval.evalExpr(src, tokens, ast, extra, node: AstArena.nodeA(ast, lhs), &env, &out)
             let ix: i64 = PlaygroundEval.evalExpr(src, tokens, ast, extra, node: AstArena.nodeB(ast, lhs), &env, &out)
             let sl: usize = PlaygroundEvalOps.spanElemSlot(b, idx: ix, &env)
-            if sl != 0xFFFF_FFFF { env[sl] = PlaygroundEvalOps.applyAssign(op: op, cur: env[sl], rhs: rhs) }
+            if sl != 0xFFFF_FFFF { env[sl] = PlaygroundEvalOps.applyAssign(op: op, cur: env[sl], rhs: rhs, &env) }
         }
     }
 
@@ -466,7 +464,7 @@ pub struct PlaygroundEval {
 
     /// Runs every `test "..."` block AND `main()` (if defined) from the parsed AST, writing stdout to `out`.
     pub static fun runModule(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, root: u32, out: inout Span<u8>, summary: inout Span<u32>) {
-        var env = Span<i64>(stack: 4096)
+        var env = Span<i64>(stack: 16_384)
         let dOff = AstArena.nodeA(ast, root) as usize
         let dCnt = AstArena.nodeB(ast, root) as usize
         var meta = Span<u32>(stack: 3)

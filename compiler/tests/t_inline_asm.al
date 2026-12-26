@@ -21,21 +21,21 @@ test "Live native inline assembly executes nop, mrs cntvct_el0, and add $0,$1,$2
 }
 
 test "LlvmAsm enforces W0207 compiler ban, E0414 WASM32/arch mismatch, E0415 template/call rules, and E0416 reserved regs" {
-    let okF: u32 = LlvmAsm.flagInUnsafe()
-    let arm: u32 = LlvmAsm.archArm64()
-    let x64: u32 = LlvmAsm.archX64()
-    let wasm: u32 = LlvmAsm.archWasm32()
+    let okF: u32 = LlvmAsm.flagInUnsafe
+    let arm: u32 = LlvmAsm.archArm64
+    let x64: u32 = LlvmAsm.archX64
+    let wasm: u32 = LlvmAsm.archWasm32
     expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"mrs {0}, cntvct_el0", b"=r,~{memory}", flags: okF) == 0)
     expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"add {0}, {1}, {2}", b"=&r,r,r", flags: okF) == 0)
-    expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"nop", b"~{memory}", flags: okF | LlvmAsm.flagInCompilerMod()) == LlvmAsm.diagCompilerBan())
-    expect(LlvmAsm.validateAsm(archKind: wasm, activeArch: wasm, dialect: 0, b"nop", b"", flags: okF) == LlvmAsm.diagBadArch())
-    expect(LlvmAsm.validateAsm(archKind: x64, activeArch: arm, dialect: 1, b"nop", b"", flags: okF) == LlvmAsm.diagBadArch())
-    expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"add {0}, {1}, {2}", b"=r,r", flags: okF) == LlvmAsm.diagBadTemplate())
-    expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"bl _ext", b"~{memory}", flags: okF) == LlvmAsm.diagBadTemplate())
-    expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"bl _ext", b"~{memory}", flags: okF | LlvmAsm.flagClobberAbiC()) == 0)
-    expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"nop", b"~{x18}", flags: okF) == LlvmAsm.diagReservedReg())
-    expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"nop", b"~{x29}", flags: okF) == LlvmAsm.diagReservedReg())
-    expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"nop", b"~{sp}", flags: okF) == LlvmAsm.diagReservedReg())
-    expect(LlvmAsm.validateAsm(archKind: x64, activeArch: x64, dialect: 1, b"nop", b"~{rbp}", flags: okF) == LlvmAsm.diagReservedReg())
-    expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"nop", b"~{memory}", flags: 0) == LlvmAsm.diagMissingUnsafe())
+    expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"nop", b"~{memory}", flags: okF | LlvmAsm.flagInCompilerMod) == LlvmAsm.diagCompilerBan)
+    expect(LlvmAsm.validateAsm(archKind: wasm, activeArch: wasm, dialect: 0, b"nop", b"", flags: okF) == LlvmAsm.diagBadArch)
+    expect(LlvmAsm.validateAsm(archKind: x64, activeArch: arm, dialect: 1, b"nop", b"", flags: okF) == LlvmAsm.diagBadArch)
+    expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"add {0}, {1}, {2}", b"=r,r", flags: okF) == LlvmAsm.diagBadTemplate)
+    expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"bl _ext", b"~{memory}", flags: okF) == LlvmAsm.diagBadTemplate)
+    expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"bl _ext", b"~{memory}", flags: okF | LlvmAsm.flagClobberAbiC) == 0)
+    expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"nop", b"~{x18}", flags: okF) == LlvmAsm.diagReservedReg)
+    expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"nop", b"~{x29}", flags: okF) == LlvmAsm.diagReservedReg)
+    expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"nop", b"~{sp}", flags: okF) == LlvmAsm.diagReservedReg)
+    expect(LlvmAsm.validateAsm(archKind: x64, activeArch: x64, dialect: 1, b"nop", b"~{rbp}", flags: okF) == LlvmAsm.diagReservedReg)
+    expect(LlvmAsm.validateAsm(archKind: arm, activeArch: arm, dialect: 0, b"nop", b"~{memory}", flags: 0) == LlvmAsm.diagMissingUnsafe)
 }

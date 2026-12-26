@@ -1583,8 +1583,8 @@ if o_lint="$(cd "$ROOT" && "$AL_BIN" lint compiler/pkg 2>&1)" \
     && o_mat="$(cd "$ROOT" && "$AL_BIN" test --emit-matrix 2>&1)" \
     && printf '%s\n' "$o_mat" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert isinstance(d.get("include"),list) and len(d["include"])==9' \
     && o_dag="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_pipeline_dag.al 2>&1)" \
-    && printf '%s\n' "$o_dag" | grep -q '^al test: 4/4$'; then
-    ok "52. BSOTA-16 discovery (al lint/test --list --json/test -j 4 compiler/pkg, --emit-matrix 9 rows, t_pipeline_dag 4/4) passes"
+    && printf '%s\n' "$o_dag" | grep -q '^al test: 5/5$'; then
+    ok "52. BSOTA-16 discovery (al lint/test --list --json/test -j 4 compiler/pkg, --emit-matrix 9 rows, t_pipeline_dag 5/5 + cache) passes"
 else
     fail "52. BSOTA-16 discovery/runner/matrix/pipeline gate failed: lint=$o_lint list=$o_list par=$o_par mat=$o_mat dag=$o_dag"
 fi

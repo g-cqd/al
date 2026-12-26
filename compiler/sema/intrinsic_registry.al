@@ -20,9 +20,9 @@ use compiler.parser.cursor
 /// Pure, allocation-free intrinsic descriptor catalog and lookup engine.
 pub struct IntrinsicRegistry {
     /// Diagnostic subKind code for `E0412` (unknown intrinsic or arity mismatch).
-    pub static fun diagUnknownOrArity() -> u32 spec { effects no_alloc, no_recursion } { 412 }
+    pub static var diagUnknownOrArity: u32 spec { effects no_alloc, no_recursion } { 412 }
     /// Diagnostic subKind code for `E0413` (intrinsic requires unavailable target feature).
-    pub static fun diagMissingFeature() -> u32 spec { effects no_alloc, no_recursion } { 413 }
+    pub static var diagMissingFeature: u32 spec { effects no_alloc, no_recursion } { 413 }
 
     /// Owner kind constants (`1..13`).
     pub static fun ownerMath() -> u8 spec { effects no_alloc, no_recursion } { 1 }
@@ -41,37 +41,37 @@ pub struct IntrinsicRegistry {
 
     /// Target architecture feature bits (`requiredFeatureMask`).
     /// `featArm64Sha512` (`8`) is distinct from `featArm64Sha2` (`2`, also covered by x86_64 SHA-NI).
-    pub static fun featArm64Aes() -> u32 spec { effects no_alloc, no_recursion } { 1 }
-    pub static fun featArm64Sha2() -> u32 spec { effects no_alloc, no_recursion } { 2 }
-    pub static fun featClmul() -> u32 spec { effects no_alloc, no_recursion } { 4 }
-    pub static fun featArm64Sha512() -> u32 spec { effects no_alloc, no_recursion } { 8 }
+    pub static var featArm64Aes: u32 spec { effects no_alloc, no_recursion } { 1 }
+    pub static var featArm64Sha2: u32 spec { effects no_alloc, no_recursion } { 2 }
+    pub static var featClmul: u32 spec { effects no_alloc, no_recursion } { 4 }
+    pub static var featArm64Sha512: u32 spec { effects no_alloc, no_recursion } { 8 }
 
     /// Default feature masks per architecture (`arm64 = AES|SHA2|CLMUL|SHA512`, `x86_64 = AES-NI|SHA-NI|PCLMULQDQ`, `wasm32 = 0`).
-    pub static fun arm64Features() -> u32 spec { effects no_alloc, no_recursion } { 15 }
-    pub static fun x64Features() -> u32 spec { effects no_alloc, no_recursion } { 7 }
-    pub static fun wasm32Features() -> u32 spec { effects no_alloc, no_recursion } { 0 }
+    pub static var arm64Features: u32 spec { effects no_alloc, no_recursion } { 15 }
+    pub static var x64Features: u32 spec { effects no_alloc, no_recursion } { 7 }
+    pub static var wasm32Features: u32 spec { effects no_alloc, no_recursion } { 0 }
 
     /// Encodes an explicit feature mask for `rep[10]` (bit `12` marks explicit override so `0` means default host).
     pub static fun encodeTargetMask(_ featMask: u32) -> u32 spec { effects no_alloc, no_recursion } { 0x1000 | (featMask & 0xFF) }
 
     /// Returns the compile-time host target feature mask.
-    pub static fun hostFeatureMask() -> u32 spec { effects no_alloc, no_recursion } {
+    pub static var hostFeatureMask: u32 spec { effects no_alloc, no_recursion } {
         if Target.arch == .arm64 { return 15 }
         Target.arch == .x86_64 ? 7 : 0
     }
 
-    /// Resolves the active feature mask from `rep[10]` (or `hostFeatureMask()` when `encoded == 0`).
+    /// Resolves the active feature mask from `rep[10]` (or `hostFeatureMask` when `encoded == 0`).
     pub static fun resolveFeatureMask(_ encoded: u32) -> u32 spec { effects no_alloc, no_recursion } {
-        (encoded & 0x1000) != 0 ? (encoded & 0xFF) : IntrinsicRegistry.hostFeatureMask()
+        (encoded & 0x1000) != 0 ? (encoded & 0xFF) : IntrinsicRegistry.hostFeatureMask
     }
 
     /// FormalSAT/Tnum proof rule tags (`0..5`).
-    pub static fun proofNone() -> u8 spec { effects no_alloc, no_recursion } { 0 }
-    pub static fun proofRange0W() -> u8 spec { effects no_alloc, no_recursion } { 1 }
-    pub static fun proofRange0WNzLt() -> u8 spec { effects no_alloc, no_recursion } { 2 }
-    pub static fun proofFNonNegFinite() -> u8 spec { effects no_alloc, no_recursion } { 3 }
-    pub static fun proofBitcastBijection() -> u8 spec { effects no_alloc, no_recursion } { 4 }
-    pub static fun proofWidthMask() -> u8 spec { effects no_alloc, no_recursion } { 5 }
+    pub static var proofNone: u8 spec { effects no_alloc, no_recursion } { 0 }
+    pub static var proofRange0W: u8 spec { effects no_alloc, no_recursion } { 1 }
+    pub static var proofRange0WNzLt: u8 spec { effects no_alloc, no_recursion } { 2 }
+    pub static var proofFNonNegFinite: u8 spec { effects no_alloc, no_recursion } { 3 }
+    pub static var proofBitcastBijection: u8 spec { effects no_alloc, no_recursion } { 4 }
+    pub static var proofWidthMask: u8 spec { effects no_alloc, no_recursion } { 5 }
 
     /// Packs descriptor fields into a non-zero `u64` (`id` must be in `1..511`).
     pub static fun packDesc(
@@ -369,27 +369,27 @@ pub struct IntrinsicRegistry {
 test "IntrinsicRegistry resolves Bits, Math, Simd*, ConstantTime, UnsafeRawBuffer & Atomic accurately" {
     let dPop: u64 = IntrinsicRegistry.lookupBytes(IntrinsicRegistry.ownerBits(), b"popcount32", nameOff: 0, nameLen: 10)
     expect(dPop != 0 && IntrinsicRegistry.descMinArity(dPop) == 1 && IntrinsicRegistry.descMaxArity(dPop) == 1)
-    expect(IntrinsicRegistry.descProofRule(dPop) == IntrinsicRegistry.proofRange0W() && IntrinsicRegistry.descRequiredFeatures(dPop) == 0)
+    expect(IntrinsicRegistry.descProofRule(dPop) == IntrinsicRegistry.proofRange0W && IntrinsicRegistry.descRequiredFeatures(dPop) == 0)
 
     let dFma: u64 = IntrinsicRegistry.lookupBytes(IntrinsicRegistry.ownerMath(), b"fma32", nameOff: 0, nameLen: 5)
     expect(dFma != 0 && IntrinsicRegistry.descMinArity(dFma) == 3 && IntrinsicRegistry.descMaxArity(dFma) == 3)
 
     let dBit: u64 = IntrinsicRegistry.lookupBytes(IntrinsicRegistry.ownerMath(), b"bitsToF32", nameOff: 0, nameLen: 9)
-    expect(dBit != 0 && IntrinsicRegistry.descProofRule(dBit) == IntrinsicRegistry.proofBitcastBijection())
+    expect(dBit != 0 && IntrinsicRegistry.descProofRule(dBit) == IntrinsicRegistry.proofBitcastBijection)
 
     let dSha: u64 = IntrinsicRegistry.lookupBytes(IntrinsicRegistry.ownerSimd4(), b"sha256h", nameOff: 0, nameLen: 7)
-    expect(dSha != 0 && IntrinsicRegistry.descMinArity(dSha) == 2 && IntrinsicRegistry.descRequiredFeatures(dSha) == IntrinsicRegistry.featArm64Sha2())
+    expect(dSha != 0 && IntrinsicRegistry.descMinArity(dSha) == 2 && IntrinsicRegistry.descRequiredFeatures(dSha) == IntrinsicRegistry.featArm64Sha2)
 
     let dSha512: u64 = IntrinsicRegistry.lookupBytes(IntrinsicRegistry.ownerSimd2(), b"sha512h", nameOff: 0, nameLen: 7)
     let f512: u32 = IntrinsicRegistry.descRequiredFeatures(dSha512)
-    expect(dSha512 != 0 && f512 == IntrinsicRegistry.featArm64Sha512())
-    expect((f512 & IntrinsicRegistry.arm64Features()) == f512 && (f512 & IntrinsicRegistry.x64Features()) == 0)
+    expect(dSha512 != 0 && f512 == IntrinsicRegistry.featArm64Sha512)
+    expect((f512 & IntrinsicRegistry.arm64Features) == f512 && (f512 & IntrinsicRegistry.x64Features) == 0)
 
     let dAes: u64 = IntrinsicRegistry.lookupBytes(IntrinsicRegistry.ownerSimd16(), b"aese", nameOff: 0, nameLen: 4)
-    expect(dAes != 0 && IntrinsicRegistry.descRequiredFeatures(dAes) == IntrinsicRegistry.featArm64Aes())
+    expect(dAes != 0 && IntrinsicRegistry.descRequiredFeatures(dAes) == IntrinsicRegistry.featArm64Aes)
 
     let dPm: u64 = IntrinsicRegistry.lookupBytes(IntrinsicRegistry.ownerSimd2(), b"pmull", nameOff: 0, nameLen: 5)
-    expect(dPm != 0 && IntrinsicRegistry.descRequiredFeatures(dPm) == IntrinsicRegistry.featClmul())
+    expect(dPm != 0 && IntrinsicRegistry.descRequiredFeatures(dPm) == IntrinsicRegistry.featClmul)
 
     let dMk16: u64 = IntrinsicRegistry.lookupBytes(IntrinsicRegistry.ownerSimd16(), b"make", nameOff: 0, nameLen: 4)
     expect(dMk16 != 0 && IntrinsicRegistry.descMinArity(dMk16) == 16 && IntrinsicRegistry.descMaxArity(dMk16) == 16)

@@ -29,12 +29,18 @@ strict = false
 
 [step.lint]
 cmd = "${AL_BIN:-./build/al} lint compiler std examples Benchmarks"
+cache = true
+inputs = ["compiler", "std", "examples", "Benchmarks"]
 
 [step.check]
 cmd = "${AL_BIN:-./build/al} check --auto compiler/driver/al_cli.al"
+cache = true
+inputs = ["compiler", "std"]
 
 [step.verify]
 cmd = "${AL_BIN:-./build/al} verify --auto compiler/driver/al_cli.al"
+cache = true
+inputs = ["compiler", "std"]
 
 [step.tests]
 cmd = "${AL_BIN:-./build/al} test -j 4 compiler/pkg"

@@ -10,6 +10,7 @@ mod compiler.driver.al_pipeline
 use compiler.driver.al_fs
 use compiler.driver.al_llvm_link
 use compiler.driver.al_paths
+use compiler.driver.al_pipeline_cache
 use compiler.graph.scc
 
 /// Declarative pipeline DAG parser, Tarjan/Kahn scheduler, JSON dry-run formatter & wave executor.
@@ -150,6 +151,8 @@ pub struct DriverPipeline {
             meta[b +% 5] = q[1]
         } else if DriverPipeline.sliceMatch(toml, lo: kLo, hi: kHi, "exclusive", exact: true) {
             meta[b +% 6] = DriverPipeline.sliceMatch(toml, lo: vLo, hi: vHi, "true", exact: true) ? (meta[b +% 6] | 1) : (meta[b +% 6] & 0xFFFF_FFFE)
+        } else if DriverPipeline.sliceMatch(toml, lo: kLo, hi: kHi, "cache", exact: true) {
+            meta[b +% 6] = DriverPipeline.sliceMatch(toml, lo: vLo, hi: vHi, "true", exact: true) ? (meta[b +% 6] | 4) : (meta[b +% 6] & 0xFFFF_FFFB)
         } else if DriverPipeline.sliceMatch(toml, lo: kLo, hi: kHi, "depends", exact: true) {
             DriverPipeline.parseStrArr(toml, lo: vLo, hi: vHi, stepIdx: idx as u32, isDeps: true, &rawDeps, &pipeSteps, &counts)
         }
@@ -325,34 +328,24 @@ pub struct DriverPipeline {
             n +%= 1
         }
         for i in 0..n {
-            if pos[0] < out.count {
-                out[pos[0]] = rev[n -% 1 -% i]
-                pos[0] +%= 1
-            }
+            if pos[0] < out.count { out[pos[0]] = rev[n -% 1 -% i]
+                pos[0] +%= 1 }
         }
     }
     private static fun putEsc(_ s: Span<u8>, off: usize, len: usize, escJson: bool, out: inout Span<u8>, pos: inout Span<usize>) {
         for i in 0..len {
             if off +% i >= s.count || pos[0] +% 2 >= out.count { return }
             let b: u8 = s[off +% i]
-            if escJson && (b == '"' || b == '\\') {
-                out[pos[0]] = '\\'
-                pos[0] +%= 1
-            }
+            if escJson && (b == '"' || b == '\\') { out[pos[0]] = '\\'
+                pos[0] +%= 1 }
             out[pos[0]] = b
             pos[0] +%= 1
         }
     }
-    private static fun errReason(_ code: u32) -> Str {
-        if code == 1 { return "pipeline_not_found" }
-        if code == 2 { return "unknown_dependency" }
-        code == 3 ? "cycle_detected" : (code == 4 ? "empty_pipeline" : "step_limit_exceeded")
-    }
+    private static fun errReason(_ code: u32) -> Str { code == 1 ? "pipeline_not_found" : (code == 2 ? "unknown_dependency" : (code == 3 ? "cycle_detected" : (code == 4 ? "empty_pipeline" : "step_limit_exceeded"))) }
     private static fun fmtStep(_ toml: Span<u8>, _ meta: Span<u32>, i: usize, asJson: bool, out: inout Span<u8>, pos: inout Span<usize>) {
-        if !asJson {
-            DriverPipeline.putEsc(toml, off: meta[i *% 8] as usize, len: meta[i *% 8 +% 1] as usize, escJson: false, &out, &pos)
-            return
-        }
+        if !asJson { DriverPipeline.putEsc(toml, off: meta[i *% 8] as usize, len: meta[i *% 8 +% 1] as usize, escJson: false, &out, &pos)
+            return }
         DriverPipeline.putStr("{\"id\":\"", &out, &pos)
         DriverPipeline.putEsc(toml, off: meta[i *% 8] as usize, len: meta[i *% 8 +% 1] as usize, escJson: true, &out, &pos)
         DriverPipeline.putStr("\",\"cmd\":\"", &out, &pos)
@@ -406,12 +399,9 @@ pub struct DriverPipeline {
         for i in 0..n { if (meta[i *% 8 +% 6] & 2) != 0 { activeN +%= 1 } }
         DriverPipeline.putStr(asJson ? "{\"status\":\"ok\",\"steps\":" : "al pipeline: ", &out, &pos)
         DriverPipeline.putU32(activeN, &out, &pos)
-        if asJson { DriverPipeline.putStr(",\"waves\":[", &out, &pos) }
-        else {
-            DriverPipeline.putStr(" steps in ", &out, &pos)
+        if asJson { DriverPipeline.putStr(",\"waves\":[", &out, &pos) } else { DriverPipeline.putStr(" steps in ", &out, &pos)
             DriverPipeline.putU32(counts[4], &out, &pos)
-            DriverPipeline.putStr(" waves\n", &out, &pos)
-        }
+            DriverPipeline.putStr(" waves\n", &out, &pos) }
         for w in 0..(counts[4] as usize) { DriverPipeline.fmtWave(toml, w: w as u32, n: n, meta, asJson: asJson, &out, &pos) }
         if asJson { DriverPipeline.putStr("]}\n", &out, &pos) }
         pos[0]
@@ -431,40 +421,69 @@ pub struct DriverPipeline {
         pids[slot] = pidBuf[0] as i32
         true
     }
-    private static fun waitWave(_ pids: Span<i32>, spawned: usize) -> i32 {
+    private static fun waitWaveAndSeal(
+        _ toml: Span<u8>, _ meta: Span<u32>, _ cacheDir: Str, _ pids: Span<i32>, _ stepIds: Span<u32>,
+        _ hasSeal: Span<u8>, _ sealBuf: Span<u8>, spawned: usize
+    ) -> i32 {
         var stBuf = Span<u32>(stack: 2)
         var waveRc: i32 = 0
         for k in 0..spawned {
             stBuf[0] = 0
             let _wp: i32 = waitpid(pids[k], stBuf.ptr, 0)
             let rc: i32 = (stBuf[0] & 0x7F) != 0 ? 128 : (((stBuf[0] >> 8) & 0xFF) as i32)
-            if rc != 0 && waveRc == 0 { waveRc = rc }
+            if rc == 0 && hasSeal[k] != 0 { DriverPipelineCache.saveSlotSeal(cacheDir, toml, meta, stepIdx: stepIds[k], sealBuf, slot: k) }
+            else if rc != 0 && waveRc == 0 { waveRc = rc }
         }
         waveRc
     }
 
-    /// Executes every scheduled wave concurrently via `posix_spawn` + `waitpid`, failing fast on first non-zero exit.
-    pub static fun executeWaves(_ toml: Span<u8>, _ meta: Span<u32>, _ counts: Span<u32>) -> i32 {
+    private static fun tryRunWaveStep(
+        _ toml: Span<u8>, _ meta: Span<u32>, i: usize, _ cacheDir: Str, useCache: bool,
+        pids: inout Span<i32>, stepIds: inout Span<u32>, hasSeal: inout Span<u8>, sealBuf: inout Span<u8>, spawned: inout Span<usize>
+    ) -> bool {
+        let b: usize = i *% 8
+        let cOff = meta[b +% 2] as usize
+        let cLen = meta[b +% 3] as usize
+        if cLen == 0 || cOff +% cLen > toml.count || cLen >= 2048 { return true }
+        let isC: bool = (meta[b +% 6] & 4) != 0
+        var seal = Span<u8>(stack: 64)
+        if isC && DriverPipelineCache.checkOrPrepareStep(toml, meta, i: i, cacheDir, useCache: useCache, &seal) { return true }
+        var cmdBuf = Span<u8>(stack: 2048)
+        for k in 0..cLen { cmdBuf[k] = toml[cOff +% k] }
+        cmdBuf[cLen] = 0
+        let slot: usize = spawned[0]
+        if !DriverPipeline.spawnSh(cmdBuf.ptr, &pids, slot: slot) { return false }
+        stepIds[slot] = i as u32
+        hasSeal[slot] = isC ? 1 : 0
+        if isC { for k in 0..64 { sealBuf[slot *% 64 +% k] = seal[k] } }
+        spawned[0] = slot +% 1
+        true
+    }
+
+    /// Executes every scheduled wave concurrently with optional content-addressed `.seal` step caching.
+    pub static fun executeWavesEx(_ toml: Span<u8>, _ meta: Span<u32>, _ counts: Span<u32>, cacheDir: Str, useCache: bool) -> i32 {
         if counts[5] != 0 { return counts[5] as i32 }
         let n = counts[0] as usize
-        var cmdBuf = Span<u8>(stack: 2048)
         var pids = Span<i32>(stack: 64)
+        var stepIds = Span<u32>(stack: 64)
+        var hasSeal = Span<u8>(stack: 64)
+        var sealBuf = Span<u8>(stack: 4096)
+        var spawned = Span<usize>(stack: 1)
         for w in 0..(counts[4] as usize) {
-            var spawned: usize = 0
+            spawned[0] = 0
             for i in 0..n {
                 if (meta[i *% 8 +% 6] & 2) == 0 || meta[i *% 8 +% 7] != (w as u32) { continue }
-                let cOff = meta[i *% 8 +% 2] as usize
-                let cLen = meta[i *% 8 +% 3] as usize
-                if cLen == 0 || cOff +% cLen > toml.count || cLen >= cmdBuf.count { continue }
-                for k in 0..cLen { cmdBuf[k] = toml[cOff +% k] }
-                cmdBuf[cLen] = 0
-                if !DriverPipeline.spawnSh(cmdBuf.ptr, &pids, slot: spawned) { return 127 }
-                spawned +%= 1
+                if !DriverPipeline.tryRunWaveStep(toml, meta, i: i, cacheDir, useCache: useCache, &pids, &stepIds, &hasSeal, &sealBuf, &spawned) { return 127 }
             }
-            let waveRc: i32 = DriverPipeline.waitWave(pids, spawned: spawned)
+            let waveRc: i32 = DriverPipeline.waitWaveAndSeal(toml, meta, cacheDir, pids, stepIds, hasSeal, sealBuf, spawned: spawned[0])
             if waveRc != 0 { return waveRc }
         }
         0
+    }
+
+    /// Executes every scheduled wave concurrently via `posix_spawn` + `waitpid`, using `.al-cache/pipeline` step seals.
+    pub static fun executeWaves(_ toml: Span<u8>, _ meta: Span<u32>, _ counts: Span<u32>) -> i32 {
+        DriverPipeline.executeWavesEx(toml, meta, counts, cacheDir: ".al-cache/pipeline", useCache: DriverPipelineCache.envCacheEnabled())
     }
 }
 

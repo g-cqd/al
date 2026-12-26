@@ -6,10 +6,15 @@ use al.std.text.string_builder
 use al.std.text.substring
 
 /// Direct POSIX / Darwin `libSystem.B.dylib` file I/O syscalls (zero Swift runtime).
+target(posix)
 native fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32
+target(posix)
 native fun write(_ fd: i32, _ buf: Span<u8>, _ len: usize) -> i64
+target(posix)
 native fun read(_ fd: i32, buf: inout Span<u8>, _ len: usize) -> i64
+target(posix)
 native fun close(_ fd: i32) -> i32
+target(posix)
 native fun unlink(_ path: Str) -> i32
 
 /// Typed error enum for POSIX & in-memory file system operations.
@@ -75,10 +80,50 @@ pub linear struct File: Releasable {
         Target.os == .linux ? 0x00080000 : 0x01000000
     }
 
+    private static fun rawOpen(_ path: Str, _ flags: i32, _ mode: u32) -> i32
+    spec { effects io.fs, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os {
+            case .macOS, .iOS, .linux { open(path, flags, mode) }
+        }
+    }
+
+    private static fun rawWrite(_ fd: i32, _ buf: Span<u8>, _ len: usize) -> i64
+    spec { effects io.fs, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os {
+            case .macOS, .iOS, .linux { write(fd, buf, len) }
+        }
+    }
+
+    private static fun rawRead(_ fd: i32, buf: inout Span<u8>, _ len: usize) -> i64
+    spec { effects io.fs, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os {
+            case .macOS, .iOS, .linux { read(fd, &buf, len) }
+        }
+    }
+
+    private static fun rawClose(_ fd: i32) -> i32
+    spec { effects io.fs, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os {
+            case .macOS, .iOS, .linux { close(fd) }
+        }
+    }
+
+    private static fun rawUnlink(_ path: Str) -> i32
+    spec { effects io.fs, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os {
+            case .macOS, .iOS, .linux { unlink(path) }
+        }
+    }
+
     /// Opens a file for atomic write/create, throwing `IOError.open_failed` on error.
     pub static fun createWrite(path: Str) throws(IOError) -> File
     spec { effects io.fs } {
-        let fd: i32 = open(path, File.writeCreateFlags(), File.defaultMode())
+        let fd: i32 = File.rawOpen(path, File.writeCreateFlags(), File.defaultMode())
         if fd < 0 {
             throw .openFailed
         }
@@ -88,7 +133,7 @@ pub linear struct File: Releasable {
     /// Opens an existing file read-only, throwing `IOError.open_failed` on error.
     pub static fun openRead(path: Str) throws(IOError) -> File
     spec { effects io.fs } {
-        let fd: i32 = open(path, File.readOnlyFlags(), 0)
+        let fd: i32 = File.rawOpen(path, File.readOnlyFlags(), 0)
         if fd < 0 {
             throw .openFailed
         }
@@ -101,7 +146,7 @@ pub linear struct File: Releasable {
         if len > data.count {
             throw .writeFailed
         }
-        let n: i64 = write(self.fd, data, len)
+        let n: i64 = File.rawWrite(self.fd, data, len)
         if n != (len as i64) {
             throw .writeFailed
         }
@@ -114,7 +159,7 @@ pub linear struct File: Releasable {
         if len > buf.count {
             throw .readFailed
         }
-        let n: i64 = read(self.fd, &buf, len)
+        let n: i64 = File.rawRead(self.fd, &buf, len)
         if n < 0 {
             throw .readFailed
         }
@@ -124,7 +169,7 @@ pub linear struct File: Releasable {
     /// Consumes this linear `File` handle and closes the POSIX file descriptor.
     pub consuming fun release()
     spec { effects io.fs } {
-        let _c: i32 = close(self.fd)
+        let _c: i32 = File.rawClose(self.fd)
     }
 
     /// Python-style one-liner: writes `text` to `path` atomically (`O_CREAT|O_TRUNC`), throwing `IOError` on failure.
@@ -134,7 +179,7 @@ pub linear struct File: Releasable {
         var sent: usize = 0
         for sent < text.count limit 1_048_576 {
             let chunk: Span<u8> = text[sent..text.count]
-            let nw: i64 = write(wf.fd, chunk, chunk.count)
+            let nw: i64 = File.rawWrite(wf.fd, chunk, chunk.count)
             if nw <= 0 {
                 throw .writeFailed
             }
@@ -149,7 +194,7 @@ pub linear struct File: Releasable {
         var out = StringBuilder(capacity: 256)
         var scratch = Span<u8>(stack: 4096)
         for _ in 0..4096 {
-            let n: i64 = read(rf.fd, &scratch, scratch.count)
+            let n: i64 = File.rawRead(rf.fd, &scratch, scratch.count)
             if n < 0 {
                 throw .readFailed
             }
@@ -168,11 +213,11 @@ pub linear struct File: Releasable {
     /// Returns `true` iff `path` can be opened for reading.
     pub static fun exists(path: Str) -> bool
     spec { effects io.fs } {
-        let fd: i32 = open(path, File.readOnlyFlags(), 0)
+        let fd: i32 = File.rawOpen(path, File.readOnlyFlags(), 0)
         if fd < 0 {
             return false
         }
-        let _c: i32 = close(fd)
+        let _c: i32 = File.rawClose(fd)
         true
     }
 }
@@ -288,7 +333,7 @@ suite "FileSystem Protocol (Linear File + Typed throws(IOError) & InMemoryFileSy
     serialized throws test "Linear File writes & reads a real file via throws(IOError) with automatic release" {
         let path: Str = "/tmp/al-posix-io-test.txt"
         defer {
-            let _u: i32 = unlink(path)
+            let _u: i32 = File.rawUnlink(path)
         }
 
         let wf: File = try File.createWrite(path: path)
@@ -321,9 +366,9 @@ suite "FileSystem Protocol (Linear File + Typed throws(IOError) & InMemoryFileSy
     serialized throws test "File.writeText, File.readText & File.exists provide Python-like scripting ergonomics" {
         let path: Str = "/tmp/al-file-text-ergo.txt"
         defer {
-            let _u: i32 = unlink(path)
+            let _u: i32 = File.rawUnlink(path)
         }
-        let _rm0: i32 = unlink(path)
+        let _rm0: i32 = File.rawUnlink(path)
         expect(!File.exists(path: path))
         try File.writeText(path: path, "hello scripting\nline 2\n")
         expect(File.exists(path: path))
