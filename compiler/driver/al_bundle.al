@@ -3,7 +3,7 @@
 /// Produces production artifacts directly from `al.toml` (or an explicit entry `.al`):
 /// - `al bundle --static-lib [-o dist]`   -> `lib<name>.a` + `include/<name>.h` + `module.modulemap`
 /// - `al bundle --shared-lib [-o dist]`   -> `lib<name>.dylib`/`.so` + `include/<name>.h`
-/// - `al bundle --xcframework [-o dist]`  -> `<name>.xcframework` (macOS + iOS + iOS Simulator)
+/// - `al bundle --xcframework [--spm] [-o dist]` -> `<name>.xcframework` (+ optional `Package.swift` & Swift 6 shim)
 /// - `al bundle --app [-o dist]`          -> macOS `<name>.app` bundle (`Contents/MacOS/<name>` + `Info.plist`)
 /// - `al bundle --tarball [-o dist]`      -> `<name>-<version>.tar.gz` CLI distribution tarball
 /// - `al release [--tarball|--app|...]`   -> lint + verify + test + bundle
@@ -13,6 +13,7 @@ use compiler.driver.al_doctor
 use compiler.driver.al_fs
 use compiler.driver.al_llvm_link
 use compiler.driver.al_project
+use compiler.emit.bindgen_emit
 
 /// Production artifact packager for static libs, shared libs, Apple XCFrameworks, macOS `.app`s, and CLI tarballs.
 pub struct DriverBundle {
@@ -34,18 +35,12 @@ pub struct DriverBundle {
         var i: usize = 0
         for p[i] != 0 limit 512 {
             let b: u8 = p[i]
-            if b == '&' {
-                DriverBundle.appendCStr("&amp;", &out, &pos)
-            } else if b == '<' {
-                DriverBundle.appendCStr("&lt;", &out, &pos)
-            } else if b == '>' {
-                DriverBundle.appendCStr("&gt;", &out, &pos)
-            } else if b == '"' {
-                DriverBundle.appendCStr("&quot;", &out, &pos)
-            } else if pos[0] +% 1 < out.count {
-                out[pos[0]] = b
-                pos[0] +%= 1
-            }
+            if b == '&' { DriverBundle.appendCStr("&amp;", &out, &pos) }
+            else if b == '<' { DriverBundle.appendCStr("&lt;", &out, &pos) }
+            else if b == '>' { DriverBundle.appendCStr("&gt;", &out, &pos) }
+            else if b == '"' { DriverBundle.appendCStr("&quot;", &out, &pos) }
+            else if pos[0] +% 1 < out.count { out[pos[0]] = b
+                pos[0] +%= 1 }
             i +%= 1
         }
         if pos[0] < out.count { out[pos[0]] = 0 }
@@ -53,7 +48,6 @@ pub struct DriverBundle {
 
     private static fun writeJoined(_ a: Str, _ b: Str, _ c: Str, dst: inout Span<u8>) -> usize {
         var pos = Span<usize>(stack: 1)
-        pos[0] = 0
         DriverBundle.appendCStr(a, &dst, &pos)
         DriverBundle.appendCStr(b, &dst, &pos)
         DriverBundle.appendCStr(c, &dst, &pos)
@@ -65,24 +59,21 @@ pub struct DriverBundle {
         args[0] = exe as u64
         args[1] = a1 as u64
         args[2] = a2 as u64
-        var n: usize = 3
-        if DriverFS.strLength(a3) > 0 {
-            args[n] = a3 as u64
-            n +%= 1
-        }
-        args[n] = 0
+        args[3] = DriverFS.strLength(a3) > 0 ? (a3 as u64) : 0
+        args[4] = 0
         DriverLlvmLink.spawnAndWait(exe, args)
     }
 
-    private static fun runTool5(_ exe: Str, _ a1: Str, _ a2: Str, _ a3: Str, _ a4: Str, _ a5: Str) -> i32 {
-        var args = Span<u64>(stack: 8)
+    private static fun runTool6(_ exe: Str, _ a1: Str, _ a2: Str, _ a3: Str, _ a4: Str, _ a5: Str, _ a6: Str) -> i32 {
+        var args = Span<u64>(stack: 9)
         args[0] = exe as u64
         args[1] = a1 as u64
         args[2] = a2 as u64
         args[3] = a3 as u64
         args[4] = a4 as u64
         args[5] = a5 as u64
-        args[6] = 0
+        args[6] = DriverFS.strLength(a6) > 0 ? (a6 as u64) : 0
+        args[7] = 0
         DriverLlvmLink.spawnAndWait(exe, args)
     }
 
@@ -109,10 +100,8 @@ pub struct DriverBundle {
     private static fun appendCIdent(_ s: Str, out: inout Span<u8>, pos: inout Span<usize>) {
         let p: *u8 = s
         let len: usize = DriverFS.strLength(s)
-        if len > 0 && p[0] >= '0' && p[0] <= '9' && pos[0] < out.count {
-            out[pos[0]] = '_'
-            pos[0] +%= 1
-        }
+        if len > 0 && p[0] >= '0' && p[0] <= '9' && pos[0] < out.count { out[pos[0]] = '_'
+            pos[0] +%= 1 }
         for i in 0..len {
             if pos[0] >= out.count { break }
             out[pos[0]] = DriverBundle.cIdentByte(p[i])
@@ -129,7 +118,7 @@ pub struct DriverBundle {
         var mp = Span<usize>(stack: 1)
         let _h: usize = DriverBundle.writeJoined(incDir, "/", name, &hdrPath)
         let _hf: usize = DriverBundle.writeJoined(hdrPath.ptr, ".h", "", &hdrFull)
-        guard DriverBundle.runTool5(selfBin, "bindgen", "--c-header", entry, "-o", hdrFull.ptr) == 0 else { return 1 }
+        guard DriverBundle.runTool6(selfBin, "bindgen", "--c-header", entry, "-o", hdrFull.ptr, "") == 0 else { return 1 }
         let _mp: usize = DriverBundle.writeJoined(incDir, "/module.modulemap", "", &mmPath)
         DriverBundle.appendCStr("module ", &mmBuf, &mp)
         DriverBundle.appendCIdent(name, &mmBuf, &mp)
@@ -151,17 +140,7 @@ pub struct DriverBundle {
         let _l: usize = DriverBundle.writeJoined(outDir, "/lib", name, &libPre)
         let _lf: usize = DriverBundle.writeJoined(libPre.ptr, ".a", "", &libFull)
         let _id: usize = DriverBundle.writeJoined(outDir, "/include", "", &incDir)
-
-        var bArgs = Span<u64>(stack: 8)
-        bArgs[0] = selfBin as u64
-        bArgs[1] = "build-obj" as u64
-        bArgs[2] = "-O3" as u64
-        bArgs[3] = "--auto" as u64
-        bArgs[4] = "-o" as u64
-        bArgs[5] = objFull.ptr as u64
-        bArgs[6] = entry as u64
-        bArgs[7] = 0
-        guard DriverLlvmLink.spawnAndWait(selfBin, bArgs) == 0 else { return 2 }
+        guard DriverBundle.runTool6(selfBin, "build-obj", "-O3", "--auto", "-o", objFull.ptr, entry) == 0 else { return 2 }
         DriverBundle.rmRf(libFull.ptr)
         let arRc: i32 = DriverBundle.runTool3("/usr/bin/ar", "rcs", libFull.ptr, objFull.ptr)
         DriverBundle.rmRf(objFull.ptr)
@@ -183,8 +162,7 @@ pub struct DriverBundle {
         let _lp: usize = DriverBundle.writeJoined(outDir, "/lib", name, &libPre)
         let _lf: usize = DriverBundle.writeJoined(libPre.ptr, Target.os == .linux ? ".so" : ".dylib", "", &libFull)
         let _id: usize = DriverBundle.writeJoined(outDir, "/include", "", &incDir)
-
-        var bArgs = Span<u64>(stack: 10)
+        var bArgs = Span<u64>(stack: 9)
         bArgs[0] = selfBin as u64
         bArgs[1] = "build" as u64
         bArgs[2] = "-O3" as u64
@@ -217,34 +195,92 @@ pub struct DriverBundle {
         rc
     }
 
-    private static fun bundleXcframework(_ selfBin: Str, _ entry: Str, _ name: Str, _ outDir: Str) -> i32 {
+    /// Emits a ready-to-import Swift 6 `Package.swift` wrapping `<name>.xcframework` + deduplicated Swift bridge target.
+    pub static fun emitSpmManifest(_ name: Str, out: inout Span<u8>, pos: inout Span<usize>) {
+        var modId = Span<u8>(stack: 128)
+        var mp = Span<usize>(stack: 1)
+        DriverBundle.appendCIdent(name, &modId, &mp)
+        if mp[0] < modId.count { modId[mp[0]] = 0 }
+        DriverBundle.appendCStr("// swift-tools-version: 6.0\n// Auto-generated by al bundle --xcframework --spm\nimport PackageDescription\n\nlet package = Package(\n    name: \"", &out, &pos)
+        DriverBundle.appendCStr(modId.ptr, &out, &pos)
+        DriverBundle.appendCStr("\",\n    platforms: [.macOS(.v13), .iOS(.v16)],\n    products: [\n        .library(name: \"", &out, &pos)
+        DriverBundle.appendCStr(modId.ptr, &out, &pos)
+        DriverBundle.appendCStr("Swift\", targets: [\"", &out, &pos)
+        DriverBundle.appendCStr(modId.ptr, &out, &pos)
+        DriverBundle.appendCStr("Swift\"])\n    ],\n    targets: [\n        .binaryTarget(name: \"", &out, &pos)
+        DriverBundle.appendCStr(modId.ptr, &out, &pos)
+        DriverBundle.appendCStr("\", path: \"", &out, &pos)
+        DriverBundle.appendCStr(name, &out, &pos)
+        DriverBundle.appendCStr(".xcframework\"),\n        .target(name: \"", &out, &pos)
+        DriverBundle.appendCStr(modId.ptr, &out, &pos)
+        DriverBundle.appendCStr("Swift\", dependencies: [\"", &out, &pos)
+        DriverBundle.appendCStr(modId.ptr, &out, &pos)
+        DriverBundle.appendCStr("\"], path: \"Sources/", &out, &pos)
+        DriverBundle.appendCStr(modId.ptr, &out, &pos)
+        DriverBundle.appendCStr("Swift\")\n    ]\n)\n", &out, &pos)
+    }
+
+    private static fun emitSpmFiles(_ entry: Str, _ name: Str, _ outDir: Str) -> i32 {
+        var modId = Span<u8>(stack: 128)
+        var mp = Span<usize>(stack: 1)
+        DriverBundle.appendCIdent(name, &modId, &mp)
+        if mp[0] < modId.count { modId[mp[0]] = 0 }
+        var pkgPath = Span<u8>(stack: 512)
+        var srcDir = Span<u8>(stack: 512)
+        var swDir = Span<u8>(stack: 512)
+        var fileP = Span<u8>(stack: 512)
+        let _pp: usize = DriverBundle.writeJoined(outDir, "/Package.swift", "", &pkgPath)
+        let _sd: usize = DriverBundle.writeJoined(outDir, "/Sources/", modId.ptr, &srcDir)
+        let _sd2: usize = DriverBundle.writeJoined(srcDir.ptr, "Swift", "", &swDir)
+        guard DriverBundle.mkdirP(swDir.ptr) == 0 else { return 1 }
+        var buf = Span<u8>(stack: 4096)
+        var pos = Span<usize>(stack: 1)
+        DriverBundle.emitSpmManifest(name, &buf, &pos)
+        guard DriverFS.writeFile(pkgPath.ptr, buf, byteCount: pos[0]) else { return 4 }
+        pos[0] = 0
+        BindgenEmit.emitSwiftRuntime(&buf, &pos)
+        let _rf: usize = DriverBundle.writeJoined(swDir.ptr, "/AlRuntime.swift", "", &fileP)
+        guard DriverFS.writeFile(fileP.ptr, buf, byteCount: pos[0]) else { return 4 }
+        var swPre = Span<u8>(stack: 512)
+        let _sp1: usize = DriverBundle.writeJoined(swDir.ptr, "/", modId.ptr, &swPre)
+        let _sp2: usize = DriverBundle.writeJoined(swPre.ptr, "Swift.swift", "", &fileP)
+        var src = Span<u8>(heap: 262_144)
+        defer { src.deallocate() }
+        let nBytes: usize = DriverFS.readFileInto(entry, &src, at: 0)
+        guard nBytes != 0xFFFF_FFFF && nBytes > 0 else { return 4 }
+        var swBuf = Span<u8>(heap: 262_144)
+        defer { swBuf.deallocate() }
+        var swPos = Span<usize>(stack: 1)
+        DriverBundle.appendCStr("import ", &swBuf, &swPos)
+        DriverBundle.appendCStr(modId.ptr, &swBuf, &swPos)
+        DriverBundle.appendCStr("\n", &swBuf, &swPos)
+        let _nf: u32 = BindgenEmit.emitSwiftBridgeWithOptions(src[0..nBytes], includeRuntime: false, &swBuf, &swPos)
+        DriverFS.writeFile(fileP.ptr, swBuf, byteCount: swPos[0]) ? 0 : 4
+    }
+
+    private static fun bundleXcframework(_ selfBin: Str, _ entry: Str, _ name: Str, _ outDir: Str, withSpm: bool) -> i32 {
         guard DriverBundle.mkdirP(outDir) == 0 else { return 1 }
         var stageDir = Span<u8>(stack: 512)
         var incDir = Span<u8>(stack: 512)
         let _sd: usize = DriverBundle.writeJoined(outDir, "/.al_xcf_stage", "", &stageDir)
         let _id: usize = DriverBundle.writeJoined(stageDir.ptr, "/include", "", &incDir)
         DriverBundle.rmRf(stageDir.ptr)
-        guard DriverBundle.emitHeaderAndModulemap(selfBin, entry, incDir.ptr, name) == 0 else {
-            DriverBundle.rmRf(stageDir.ptr)
-            return 4
-        }
+        guard DriverBundle.emitHeaderAndModulemap(selfBin, entry, incDir.ptr, name) == 0 else { DriverBundle.rmRf(stageDir.ptr)
+            return 4 }
         var macLib = Span<u8>(stack: 512)
         var iosLib = Span<u8>(stack: 512)
         var simLib = Span<u8>(stack: 512)
         let okA: bool = DriverBundle.buildArchArchive(selfBin, "arm64", entry, stageDir.ptr, "macos", &macLib) == 0
             && DriverBundle.buildArchArchive(selfBin, "arm64-ios", entry, stageDir.ptr, "ios", &iosLib) == 0
             && DriverBundle.buildArchArchive(selfBin, "arm64-iossim", entry, stageDir.ptr, "iossim", &simLib) == 0
-        guard okA else {
-            DriverBundle.rmRf(stageDir.ptr)
-            return 2
-        }
-
+        guard okA else { DriverBundle.rmRf(stageDir.ptr)
+            return 2 }
         var xcfPre = Span<u8>(stack: 512)
         var xcfFull = Span<u8>(stack: 512)
         let _xp: usize = DriverBundle.writeJoined(outDir, "/", name, &xcfPre)
         let _xf: usize = DriverBundle.writeJoined(xcfPre.ptr, ".xcframework", "", &xcfFull)
         DriverBundle.rmRf(xcfFull.ptr)
-        var xArgs = Span<u64>(stack: 20)
+        var xArgs = Span<u64>(stack: 18)
         xArgs[0] = "/usr/bin/xcodebuild" as u64
         xArgs[1] = "-create-xcframework" as u64
         xArgs[2] = "-library" as u64
@@ -265,7 +301,8 @@ pub struct DriverBundle {
         let xRc: i32 = DriverLlvmLink.spawnAndWait("/usr/bin/xcodebuild", xArgs)
         DriverBundle.rmRf(stageDir.ptr)
         guard xRc == 0 else { return 5 }
-        DriverFS.printStr("al bundle (--xcframework): ")
+        if withSpm { guard DriverBundle.emitSpmFiles(entry, name, outDir) == 0 else { return 4 } }
+        DriverFS.printStr(withSpm ? "al bundle (--xcframework --spm): " : "al bundle (--xcframework): ")
         DriverFS.printStr(xcfFull.ptr)
         DriverFS.printStr("\n")
         0
@@ -300,16 +337,7 @@ pub struct DriverBundle {
         let _ep: usize = DriverBundle.writeJoined(macosDir.ptr, "/", name, &exePath)
         let _pp: usize = DriverBundle.writeJoined(appDir.ptr, "/Contents/Info.plist", "", &plistPath)
         guard DriverBundle.mkdirP(macosDir.ptr) == 0 else { return 1 }
-        var bArgs = Span<u64>(stack: 8)
-        bArgs[0] = selfBin as u64
-        bArgs[1] = "build" as u64
-        bArgs[2] = "-O3" as u64
-        bArgs[3] = "--auto" as u64
-        bArgs[4] = "-o" as u64
-        bArgs[5] = exePath.ptr as u64
-        bArgs[6] = entry as u64
-        bArgs[7] = 0
-        guard DriverLlvmLink.spawnAndWait(selfBin, bArgs) == 0 else { return 2 }
+        guard DriverBundle.runTool6(selfBin, "build", "-O3", "--auto", "-o", exePath.ptr, entry) == 0 else { return 2 }
         guard DriverBundle.writeAppPlist(plistPath.ptr, name, version) else { return 4 }
         DriverFS.printStr("al bundle (--app): ")
         DriverFS.printStr(appDir.ptr)
@@ -330,29 +358,9 @@ pub struct DriverBundle {
         let _tp: usize = DriverBundle.writeJoined(stageDir.ptr, ".tar.gz", "", &tarPath)
         DriverBundle.rmRf(stageDir.ptr)
         guard DriverBundle.mkdirP(binDir.ptr) == 0 else { return 1 }
-        var bArgs = Span<u64>(stack: 8)
-        bArgs[0] = selfBin as u64
-        bArgs[1] = "build" as u64
-        bArgs[2] = "-O3" as u64
-        bArgs[3] = "--auto" as u64
-        bArgs[4] = "-o" as u64
-        bArgs[5] = exePath.ptr as u64
-        bArgs[6] = entry as u64
-        bArgs[7] = 0
-        guard DriverLlvmLink.spawnAndWait(selfBin, bArgs) == 0 else {
-            DriverBundle.rmRf(stageDir.ptr)
-            return 2
-        }
-        var tArgs = Span<u64>(stack: 8)
-        tArgs[0] = "/usr/bin/tar" as u64
-        tArgs[1] = "-czf" as u64
-        tArgs[2] = tarPath.ptr as u64
-        tArgs[3] = "-C" as u64
-        tArgs[4] = outDir as u64
-        tArgs[5] = "--" as u64
-        tArgs[6] = stagePre.ptr as u64
-        tArgs[7] = 0
-        let tRc: i32 = DriverLlvmLink.spawnAndWait("/usr/bin/tar", tArgs)
+        if DriverBundle.runTool6(selfBin, "build", "-O3", "--auto", "-o", exePath.ptr, entry) != 0 { DriverBundle.rmRf(stageDir.ptr)
+            return 2 }
+        let tRc: i32 = DriverBundle.runTool6("/usr/bin/tar", "-czf", tarPath.ptr, "-C", outDir, "--", stagePre.ptr)
         DriverBundle.rmRf(stageDir.ptr)
         guard tRc == 0 else { return 5 }
         DriverFS.printStr("al bundle (--tarball): ")
@@ -370,11 +378,11 @@ pub struct DriverBundle {
         0
     }
 
-    private static fun dispatchBundleKind(kind: u32, _ selfBin: Str, _ entry: Str, _ name: Str, _ ver: Str, _ outDir: Str) -> i32 {
+    private static fun dispatchBundleKind(kind: u32, withSpm: bool, _ selfBin: Str, _ entry: Str, _ name: Str, _ ver: Str, _ outDir: Str) -> i32 {
         switch kind {
             case 1 { DriverBundle.bundleStaticLib(selfBin, entry, name, outDir) }
             case 2 { DriverBundle.bundleSharedLib(selfBin, entry, name, outDir) }
-            case 3 { DriverBundle.bundleXcframework(selfBin, entry, name, outDir) }
+            case 3 { DriverBundle.bundleXcframework(selfBin, entry, name, outDir, withSpm: withSpm) }
             case 4 { DriverBundle.bundleMacApp(selfBin, entry, name, ver, outDir) }
             default { DriverBundle.bundleTarball(selfBin, entry, name, ver, outDir) }
         }
@@ -387,12 +395,10 @@ pub struct DriverBundle {
             && DriverProject.isSafePath(entry, allowAbs: true)
     }
 
-    /// Dispatches `al bundle <--static-lib|--shared-lib|--xcframework|--app|--tarball> [-o dist] [entry.al]`.
+    /// Dispatches `al bundle <--static-lib|--shared-lib|--xcframework [--spm]|--app|--tarball> [-o dist] [entry.al]`.
     pub static fun runBundle(t0: u64, argc: i32, _ argv: Str) -> i32 {
-        if DriverProject.hasHelpFlag(argc: argc, argv) {
-            DriverFS.printStr("usage: al bundle <--static-lib|--shared-lib|--xcframework|--app|--tarball> [-o dist] [entry.al]\n")
-            return 0
-        }
+        if DriverProject.hasHelpFlag(argc: argc, argv) { DriverFS.printStr("usage: al bundle <--static-lib|--shared-lib|--xcframework [--spm]|--app|--tarball> [-o dist] [entry.al]\n")
+            return 0 }
         var selfBuf = Span<u8>(stack: 4096)
         let selfBin: Str = DriverProject.resolveSelfBin(argv, &selfBuf)
         let argvPtr = argv as *u64
@@ -405,29 +411,26 @@ pub struct DriverBundle {
             let _e: usize = DriverFS.copyStr("src/main.al", &entryBuf, at: 0)
         }
         var kind: u32 = 5
+        var withSpm = false
         var outDir: Str = "dist"
         var entryOverride: Str = ""
         var i: i32 = 2
         for i < argc limit 64 {
             let a = argvPtr[i as usize] as Str
             let k: u32 = DriverBundle.parseBundleKind(a)
-            if k > 0 {
-                kind = k
-            } else if DriverFS.strEquals(a, "-o") && i +% 1 < argc {
+            if k > 0 { kind = k }
+            else if DriverFS.strEquals(a, "--spm") { withSpm = true }
+            else if DriverFS.strEquals(a, "-o") && i +% 1 < argc {
                 outDir = argvPtr[(i +% 1) as usize] as Str
                 i +%= 2
                 continue
-            } else if (a as *u8)[0] != '-' {
-                entryOverride = a
-            }
+            } else if (a as *u8)[0] != '-' { entryOverride = a }
             i +%= 1
         }
         let entry: Str = DriverFS.strLength(entryOverride) > 0 ? entryOverride : entryBuf.ptr
-        guard DriverBundle.validateBundleInputs(pkgName.ptr, pkgVer.ptr, outDir, entry) else {
-            DriverFS.printStr("al bundle: invalid package name, version, entry, or output path\n")
-            return 2
-        }
-        let rc: i32 = DriverBundle.dispatchBundleKind(kind: kind, selfBin, entry, pkgName.ptr, pkgVer.ptr, outDir)
+        guard DriverBundle.validateBundleInputs(pkgName.ptr, pkgVer.ptr, outDir, entry) else { DriverFS.printStr("al bundle: invalid package name, version, entry, or output path\n")
+            return 2 }
+        let rc: i32 = DriverBundle.dispatchBundleKind(kind: kind, withSpm: withSpm, selfBin, entry, pkgName.ptr, pkgVer.ptr, outDir)
         if rc == 0 {
             DriverFS.printStr("al bundle: done (")
             DriverFS.printMs(DriverFS.nowNs() -% t0)
@@ -437,24 +440,18 @@ pub struct DriverBundle {
     }
 
     private static fun runRelease(t0: u64, argc: i32, _ argv: Str) -> i32 {
-        if DriverProject.hasHelpFlag(argc: argc, argv) {
-            DriverFS.printStr("usage: al release [--tarball|--app|--static-lib|--shared-lib|--xcframework] [-o dist]\n")
-            return 0
-        }
+        if DriverProject.hasHelpFlag(argc: argc, argv) { DriverFS.printStr("usage: al release [--tarball|--app|--static-lib|--shared-lib|--xcframework] [-o dist]\n")
+            return 0 }
         var selfBuf = Span<u8>(stack: 4096)
         let selfBin: Str = DriverProject.resolveSelfBin(argv, &selfBuf)
         let argvPtr = argv as *u64
         var pkgName = Span<u8>(stack: 128)
         var pkgVer = Span<u8>(stack: 64)
         var entry = Span<u8>(stack: 256)
-        guard DriverProject.readManifest(&pkgName, &pkgVer, &entry) else {
-            DriverFS.printStr("al release: no al.toml manifest found in cwd\n")
-            return 2
-        }
-        guard DriverProject.isValidPkgName(pkgName.ptr) && DriverProject.isValidVersion(pkgVer.ptr) && DriverProject.isSafePath(entry.ptr, allowAbs: false) else {
-            DriverFS.printStr("al release: invalid package name, version, or entry in al.toml\n")
-            return 2
-        }
+        guard DriverProject.readManifest(&pkgName, &pkgVer, &entry) else { DriverFS.printStr("al release: no al.toml manifest found in cwd\n")
+            return 2 }
+        guard DriverProject.isValidPkgName(pkgName.ptr) && DriverProject.isValidVersion(pkgVer.ptr) && DriverProject.isSafePath(entry.ptr, allowAbs: false) else { DriverFS.printStr("al release: invalid package name, version, or entry in al.toml\n")
+            return 2 }
         guard DriverBundle.runTool3(selfBin, "lint", entry.ptr, "") == 0 else { return 4 }
         guard DriverBundle.runTool3(selfBin, "verify", "--auto", entry.ptr) == 0 else { return 4 }
         guard DriverBundle.runTool3(selfBin, "test", "--auto", entry.ptr) == 0 else { return 4 }
@@ -462,7 +459,7 @@ pub struct DriverBundle {
         bArgs[0] = selfBin as u64
         bArgs[1] = "bundle" as u64
         var o: usize = 2
-        var hasKind: bool = false
+        var hasKind = false
         for i in 2..argc {
             if o >= 13 { break }
             let a = argvPtr[i as usize] as Str
@@ -470,10 +467,8 @@ pub struct DriverBundle {
             bArgs[o] = a as u64
             o +%= 1
         }
-        if !hasKind {
-            bArgs[o] = "--tarball" as u64
-            o +%= 1
-        }
+        if !hasKind { bArgs[o] = "--tarball" as u64
+            o +%= 1 }
         bArgs[o] = 0
         let rc: i32 = DriverLlvmLink.spawnAndWait(selfBin, bArgs)
         if rc == 0 {

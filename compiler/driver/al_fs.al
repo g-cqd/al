@@ -1,19 +1,21 @@
 /// `al` POSIX File I/O, Stdout Formatting & Transitive Import Graph Discovery.
 ///
 /// Zero C driver code, zero Swift, zero libc stdio — talks directly to POSIX `open`/`read`/`write`/`close`
-/// via `native fun` and invokes `driverExtractImports` + `driverTopoSort` in `al`.
+/// via `extern "C"` and invokes `driverExtractImports` + `driverTopoSort` in `al`.
 mod compiler.driver.al_fs
 
 use compiler.driver.al1_driver
 use compiler.driver.al_paths
 
-native fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
-native fun creat(_ path: Str, _ mode: i32) -> i32
-native fun read(_ fd: i32, _ buf: Str, _ count: usize) -> i64
-native fun write(_ fd: i32, _ buf: Str, _ count: usize) -> i64
-native fun close(_ fd: i32) -> i32
-native fun clock_gettime(_ clockId: i32, _ tsPtr: Str) -> i32
-native fun getenv(_ name: Str) -> Str
+extern "C" {
+    fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
+    fun creat(_ path: Str, _ mode: i32) -> i32
+    fun read(_ fd: i32, _ buf: Str, _ count: usize) -> i64
+    fun write(_ fd: i32, _ buf: Str, _ count: usize) -> i64
+    fun close(_ fd: i32) -> i32
+    fun clock_gettime(_ clockId: i32, _ tsPtr: Str) -> i32
+    fun getenv(_ name: Str) -> Str
+}
 
 /// `al` POSIX file I/O and transitive module graph loader.
 pub struct DriverFS {

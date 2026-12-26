@@ -34,15 +34,15 @@ pub struct AstModParser {
     private static fun parseDeclModifiers(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
         var flags: u32 = 0
         for true limit 16 {
-            let cur: u64 = AstArena.cur(tokens, st)
-            if tokenKind(cur) == 32 {
-                flags |= AstParseExt.parseAttributeFlags(src, tokens, &st)
-                continue
-            }
             let prevPos: u32 = st[0]
             let tf: u32 = AstModMembers.parseTargetModifier(src, tokens, &st)
             if st[0] != prevPos {
                 flags |= tf
+                continue
+            }
+            let cur: u64 = AstArena.cur(tokens, st)
+            if tokenKind(cur) == 32 {
+                flags |= AstParseExt.parseAttributeFlags(src, tokens, &st)
                 continue
             }
             let isExtern: bool = AstArena.tokenMatches(src, cur, b"extern")

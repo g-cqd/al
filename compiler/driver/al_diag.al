@@ -1,8 +1,8 @@
-/// `al` Compiler Diagnostic Driver (`--message-format=human|short|json|xcode`, `--color=auto|always|never`).
+/// `al` Compiler Diagnostic Driver (`--message-format=human|short|json|sarif|xcode`, `--color=auto|always|never`).
 ///
 /// Renders structured `E`/`W` coded diagnostics with `file:line:col`, source snippets, underline carets,
 /// `help:` fix-it hints, `E0419`/`E0420` target-gating diagnostics, JSON-embedded `witness` payloads,
-/// multi-error recovery, and optional ANSI color (zero hot-path overhead on clean builds).
+/// real SARIF 2.1.0 envelopes via `DiagBag.renderSarif`, multi-error recovery, and optional ANSI color.
 mod compiler.driver.al_diag
 
 use compiler.ast.arena
@@ -32,22 +32,26 @@ native fun dup2(_ oldfd: i32, _ newfd: i32) -> i32
 native fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
 native fun close(_ fd: i32) -> i32
 
-/// Failure-only diagnostic locator, multi-error collector, and coded formatter for the `al` CLI driver.
+/// Failure-only diagnostic locator, multi-error collector, and coded/SARIF formatter for the `al` CLI driver.
 pub struct DriverDiag {
     private static fun hasPrefix(_ s: Str, _ pre: Str, preLen: usize) -> bool {
         let sl: usize = DriverFS.strLength(s)
         guard sl >= preLen else { return false }
-        let sp = s as *u8
-        let pp = pre as *u8
-        for i in 0..preLen { if sp[i] != pp[i] { return false } }
+        for i in 0..preLen { if (s as *u8)[i] != (pre as *u8)[i] { return false } }
         true
     }
     private static fun parseFormatValue(_ v: Str) -> u32 {
         if DriverFS.strEquals(v, "short") { return DiagFmt.fmtShort() }
         if DriverFS.strEquals(v, "json") { return DiagFmt.fmtJson() }
+        if DriverFS.strEquals(v, "sarif") { return DiagFmt.fmtJson() | 64 }
         DriverFS.strEquals(v, "xcode") ? DiagFmt.fmtXcode() : DiagFmt.fmtHuman()
     }
     private static fun parseColorValue(_ v: Str) -> u32 { DriverFS.strEquals(v, "always") ? 1 : (DriverFS.strEquals(v, "never") ? 2 : 0) }
+    private static fun parseCodeNum(_ code: Span<u8>) -> u32 {
+        var n: u32 = 0
+        for i in 1..code.count { if code[i] >= 48 && code[i] <= 57 { n = n *% 10 +% ((code[i] -% 48) as u32) } }
+        (code.count > 0 && code[0] == 87) ? (DiagBag.warnCodeBase +% n) : n
+    }
 
     /// Computes dynamic source-slab capacity (`AL_SRC_POOL_MB` env clamped `4..1024` MiB, else `4` MiB single-file / `64` MiB graph).
     pub static fun resolveSrcPoolCap(cArgc: i32, isAuto: bool) -> usize {
@@ -84,22 +88,20 @@ pub struct DriverDiag {
             else if DriverDiag.hasPrefix(a, "--color=", preLen: 8) { colorMode = DriverDiag.parseColorValue(((a as u64) +% 8) as Str) }
             i +%= 1
         }
-        (fmtMode & 3) | ((colorMode & 3) << 2)
+        (fmtMode & 67) | ((colorMode & 3) << 2)
     }
 
-    private static fun muteStderrForJson() {
+    private static fun muteStderr() {
         let nullFd: i32 = open("/dev/null", 1, 0)
-        if nullFd >= 0 {
-            let _d: i32 = dup2(nullFd, 2)
-            let _c: i32 = close(nullFd)
-        }
+        if nullFd >= 0 { let _d: i32 = dup2(nullFd, 2)
+            let _c: i32 = close(nullFd) }
     }
 
-    /// Scans CLI `(argc, argv)` and packs `diagFlags = fmtMode | (colorMode << 2)`.
-    /// When `--message-format=json` is active, silences legacy raw stderr prints so JSON output stays 100% pure.
+    /// Scans CLI `(argc, argv)` and packs `diagFlags = fmtMode | (colorMode << 2)` (bit `64` = SARIF 2.1.0).
+    /// When `--message-format=json|sarif` is active, silences legacy raw stderr prints so stdout stays 100% pure JSON.
     pub static fun parseFlags(argc: i32, _ argv: Str) -> u32 {
         let flags: u32 = DriverDiag.parseFlagsLoop(argc: argc, argv as *u64)
-        if (flags & 3) == DiagFmt.fmtJson() { DriverDiag.muteStderrForJson() }
+        if (flags & 3) == DiagFmt.fmtJson() { DriverDiag.muteStderr() }
         flags
     }
 
@@ -118,8 +120,7 @@ pub struct DriverDiag {
     /// Returns the path slice of file `fi` from `(pathPool, pathOffs)`.
     pub static fun pathSliceAt(_ pathPool: Span<u8>, _ pathOffs: Span<u32>, fi: usize) -> Span<u8> {
         let pOff = pathOffs[fi] as usize
-        let pStr = ((pathPool.rawPtr as u64) +% (pOff as u64)) as Str
-        let pLen: usize = DriverFS.strLength(pStr)
+        let pLen: usize = DriverFS.strLength(((pathPool.rawPtr as u64) +% (pOff as u64)) as Str)
         let hi: usize = pOff +% pLen <= pathPool.count ? (pOff +% pLen) : pathPool.count
         pathPool[pOff..hi]
     }
@@ -136,11 +137,31 @@ pub struct DriverDiag {
         ((hasT ? (tokenOffset(toks[ti]) as u64) : 0) << 32) | ((hasT ? (tokenLength(toks[ti]) as u64) : 1) & 0xFFFF_FFFF)
     }
 
-    /// Formats and writes a single diagnostic to stdout (shared with `DriverDiag` helpers).
+    private static fun emitSingleSarif(level: u32, _ code: Span<u8>, _ msg: Span<u8>, _ help: Span<u8>, _ path: Span<u8>, _ src: Span<u8>, spanInfo: u64) {
+        var loc = Span<usize>(stack: 4)
+        DiagFmt.locateLineCol(src, byteOff: (spanInfo >> 32) as usize, &loc)
+        var records = Span<u32>(stack: 20)
+        var fMeta = Span<u32>(stack: 4)
+        var text = Span<u8>(stack: 2048)
+        var meta = Span<u32>(stack: 4)
+        DiagBag.reset(&meta)
+        let fid: u32 = DiagBag.addFile(path, &fMeta, &text, &meta)
+        let sev: u32 = level == DiagFmt.sevError ? DiagBag.sevError : (level == DiagFmt.sevWarning ? DiagBag.sevWarning : DiagBag.sevNote)
+        let _r: u32 = DiagBag.push(severity: sev, codeNum: DriverDiag.parseCodeNum(code), fileId: fid, line: loc[0] as u32, col: loc[1] as u32, spanLen: (spanInfo & 0xFFFF_FFFF) as u32, msg, help, &records, &text, &meta)
+        var out = Span<u8>(stack: 4096)
+        let n: usize = DiagBag.renderSarif(records, fMeta, text, meta, &out)
+        if n > 0 && n <= out.count { let _w: bool = DriverFS.writeAll(1, out[0..n], byteCount: n) }
+    }
+
+    /// Formats and writes a single diagnostic to stdout (human, short, JSON, SARIF 2.1.0, or Xcode).
     pub static fun emitCoded(
         diagFlags: u32, level: u32, _ code: Span<u8>, _ msg: Span<u8>, _ help: Span<u8>,
         _ path: Span<u8>, _ src: Span<u8>, spanInfo: u64
     ) {
+        if (diagFlags & 64) != 0 {
+            DriverDiag.emitSingleSarif(level: level, code, msg, help, path, src, spanInfo: spanInfo)
+            return
+        }
         var out = Span<u8>.allocate(count: 8192)
         defer { out.deallocate() }
         let n: usize = DiagFmt.renderCoded(
@@ -152,19 +173,11 @@ pub struct DriverDiag {
     }
 
     private static fun emitKind(diagFlags: u32, kind: u32, _ path: Span<u8>, _ src: Span<u8>, _ toks: Span<u64>, tokIdx: u32) {
-        DriverDiag.emitCoded(
-            diagFlags: diagFlags, level: DiagFmt.sevError,
-            DiagCodes.errorCode(kind), DiagCodes.errorMessage(kind), DiagCodes.errorHelp(kind),
-            path, src, spanInfo: DriverDiag.tokSpanInfo(toks, tokIdx: tokIdx)
-        )
+        DriverDiag.emitCoded(diagFlags: diagFlags, level: DiagFmt.sevError, DiagCodes.errorCode(kind), DiagCodes.errorMessage(kind), DiagCodes.errorHelp(kind), path, src, spanInfo: DriverDiag.tokSpanInfo(toks, tokIdx: tokIdx))
     }
 
     private static fun emitTargetMismatch(diagFlags: u32, code: u32, _ path: Span<u8>, _ src: Span<u8>, _ toks: Span<u64>, tokIdx: u32) {
-        DriverDiag.emitCoded(
-            diagFlags: diagFlags, level: DiagFmt.sevError,
-            SymbolsTarget.diagCodeText(code), SymbolsTarget.diagMessageText(code), SymbolsTarget.diagHelpText(code),
-            path, src, spanInfo: DriverDiag.tokSpanInfo(toks, tokIdx: tokIdx)
-        )
+        DriverDiag.emitCoded(diagFlags: diagFlags, level: DiagFmt.sevError, SymbolsTarget.diagCodeText(code), SymbolsTarget.diagMessageText(code), SymbolsTarget.diagHelpText(code), path, src, spanInfo: DriverDiag.tokSpanInfo(toks, tokIdx: tokIdx))
     }
 
     private static fun emitSpecErrorWithWitness(
@@ -181,22 +194,19 @@ pub struct DriverDiag {
         var loc = Span<usize>(stack: 4)
         DiagFmt.locateLineCol(src, byteOff: (sp >> 32) as usize, &loc)
         var records = Span<u32>(stack: 20)
-        var fileMeta = Span<u32>(stack: 4)
+        var fMeta = Span<u32>(stack: 4)
         var text = Span<u8>(stack: 1024)
         var meta = Span<u32>(stack: 4)
         DiagBag.reset(&meta)
-        let fid: u32 = DiagBag.addFile(path, &fileMeta, &text, &meta)
-        let rIdx: u32 = DiagBag.push(
-            severity: DiagBag.sevError, codeNum: 201, fileId: fid, line: loc[0] as u32, col: loc[1] as u32,
-            spanLen: (sp & 0xFFFF_FFFF) as u32, DiagCodes.errorMessage(10), DiagCodes.errorHelp(10), &records, &text, &meta
-        )
+        let fid: u32 = DiagBag.addFile(path, &fMeta, &text, &meta)
+        let rIdx: u32 = DiagBag.push(severity: DiagBag.sevError, codeNum: 201, fileId: fid, line: loc[0] as u32, col: loc[1] as u32, spanLen: (sp & 0xFFFF_FFFF) as u32, DiagCodes.errorMessage(10), DiagCodes.errorHelp(10), &records, &text, &meta)
         if wLen > 0 && wLen <= wBuf.count { DiagBag.attachWitness(recIdx: rIdx, wBuf[0..wLen], &records, &text, &meta) }
         var out = Span<u8>(stack: 2048)
-        let n: usize = DiagBag.renderNdjson(records, fileMeta, text, meta, &out)
+        let n: usize = (diagFlags & 64) != 0 ? DiagBag.renderSarif(records, fMeta, text, meta, &out) : DiagBag.renderNdjson(records, fMeta, text, meta, &out)
         if n > 0 && n <= out.count { let _w: bool = DriverFS.writeAll(1, out[0..n], byteCount: n) }
     }
 
-    /// Emits a standalone pre-pipeline error (e.g. unreadable input or failed derive expansion), honoring `--message-format=json`.
+    /// Emits a standalone pre-pipeline error (e.g. unreadable input or failed derive expansion), honoring `--message-format=json|sarif`.
     pub static fun emitPrePipelineError(diagFlags: u32, _ code: Span<u8>, _ msg: Span<u8>, _ pathStr: Str) {
         if (diagFlags & 3) != DiagFmt.fmtJson() { return }
         let pSl: Span<u8> = unsafe { Span(pathStr as *u8, count: DriverFS.strLength(pathStr)) }
@@ -217,13 +227,11 @@ pub struct DriverDiag {
         if failPlus1 == 0 || ((failPlus1 -% 1) as usize) >= fileCount { return }
         let failIdx = (failPlus1 -% 1) as usize
         let fi = order[failIdx] as usize
-        let sOff = srcMeta[fi *% 2] as usize
-        let sLen = srcMeta[fi *% 2 +% 1] as usize
-        let fSrc: Span<u8> = srcPool[sOff..(sOff +% sLen)]
+        let fSrc: Span<u8> = srcPool[(srcMeta[fi *% 2] as usize)..((srcMeta[fi *% 2] as usize) +% (srcMeta[fi *% 2 +% 1] as usize))]
         let tO = fileMeta[failIdx *% 8] as usize
         let tC = fileMeta[failIdx *% 8 +% 1] as usize
         let tokIdx: usize = fileMeta[32_783] > 0 ? ((fileMeta[32_783] -% 1) as usize) : 0
-        var byteOff = sLen as u64
+        var byteOff = fSrc.count as u64
         var spanLen: u64 = 1
         var kind: u32 = 15
         if tokIdx < tC && tO +% tokIdx < tokPool.count && tokenKind(tokPool[tO +% tokIdx]) != 0 {
@@ -232,11 +240,7 @@ pub struct DriverDiag {
             spanLen = tokenLength(tok) as u64
             kind = (AstArena.tokenMatches(fSrc, tok, b"mut") || AstArena.tokenMatches(fSrc, tok, b"move")) ? 3 : 2
         }
-        DriverDiag.emitCoded(
-            diagFlags: diagFlags, level: DiagFmt.sevError,
-            DiagCodes.errorCode(kind), DiagCodes.errorMessage(kind), DiagCodes.errorHelp(kind),
-            DriverDiag.pathSliceAt(pathPool, pathOffs, fi: fi), fSrc, spanInfo: (byteOff << 32) | (spanLen & 0xFFFF_FFFF)
-        )
+        DriverDiag.emitCoded(diagFlags: diagFlags, level: DiagFmt.sevError, DiagCodes.errorCode(kind), DiagCodes.errorMessage(kind), DiagCodes.errorHelp(kind), DriverDiag.pathSliceAt(pathPool, pathOffs, fi: fi), fSrc, spanInfo: (byteOff << 32) | (spanLen & 0xFFFF_FFFF))
     }
 
     private static fun diagInvalidTokens(diagFlags: u32, _ path: Span<u8>, _ src: Span<u8>, _ toks: Span<u64>) -> u32 {
@@ -244,10 +248,8 @@ pub struct DriverDiag {
         for ti in 0..toks.count {
             let tk: u8 = tokenKind(toks[ti])
             if tk == 0 || cnt >= 4 { break }
-            if tk == 86 {
-                DriverDiag.emitKind(diagFlags: diagFlags, kind: 1, path, src, toks, tokIdx: ti as u32)
-                cnt +%= 1
-            }
+            if tk == 86 { DriverDiag.emitKind(diagFlags: diagFlags, kind: 1, path, src, toks, tokIdx: ti as u32)
+                cnt +%= 1 }
         }
         cnt
     }
@@ -258,22 +260,14 @@ pub struct DriverDiag {
     ) -> u32 {
         let fnTok: u32 = AstArena.nodeToken(ast, fnNode)
         var emitted: u32 = 0
-        if !ConstCheck.isValidConstant(src, toks, ast, ext, syms, symCount: symCnt, moduleRoot: modRoot, ownerToken: ownerTok, functionNode: fnNode) {
-            DriverDiag.emitKind(diagFlags: diagFlags, kind: 4, path, src, toks, tokIdx: fnTok)
-            emitted +%= 1
-        }
-        if OwnershipStmts.checkFunction(src, toks, ast, ext, syms, symbolCount: symCnt, functionNode: fnNode, ownerToken: ownerTok) > 0 {
-            DriverDiag.emitKind(diagFlags: diagFlags, kind: 5, path, src, toks, tokIdx: fnTok)
-            emitted +%= 1
-        }
-        if OwnershipLinear.checkLocalReturnEscape(src, toks, ast, ext, syms, symbolCount: symCnt, functionNode: fnNode) > 0 {
-            DriverDiag.emitKind(diagFlags: diagFlags, kind: 6, path, src, toks, tokIdx: fnTok)
-            emitted +%= 1
-        }
-        if SendableCheck.checkFunction(src, toks, ast, ext, syms, symbolCount: symCnt, functionNode: fnNode) > 0 {
-            DriverDiag.emitKind(diagFlags: diagFlags, kind: 7, path, src, toks, tokIdx: fnTok)
-            emitted +%= 1
-        }
+        if !ConstCheck.isValidConstant(src, toks, ast, ext, syms, symCount: symCnt, moduleRoot: modRoot, ownerToken: ownerTok, functionNode: fnNode) { DriverDiag.emitKind(diagFlags: diagFlags, kind: 4, path, src, toks, tokIdx: fnTok)
+            emitted +%= 1 }
+        if OwnershipStmts.checkFunction(src, toks, ast, ext, syms, symbolCount: symCnt, functionNode: fnNode, ownerToken: ownerTok) > 0 { DriverDiag.emitKind(diagFlags: diagFlags, kind: 5, path, src, toks, tokIdx: fnTok)
+            emitted +%= 1 }
+        if OwnershipLinear.checkLocalReturnEscape(src, toks, ast, ext, syms, symbolCount: symCnt, functionNode: fnNode) > 0 { DriverDiag.emitKind(diagFlags: diagFlags, kind: 6, path, src, toks, tokIdx: fnTok)
+            emitted +%= 1 }
+        if SendableCheck.checkFunction(src, toks, ast, ext, syms, symbolCount: symCnt, functionNode: fnNode) > 0 { DriverDiag.emitKind(diagFlags: diagFlags, kind: 7, path, src, toks, tokIdx: fnTok)
+            emitted +%= 1 }
         if (diagFlags & 16) != 0 {
             var sRep = Span<u32>(stack: 8)
             if SpecVerifier.verifyFunctionSpecWithRoot(src, toks, ast, ext, moduleRoot: modRoot, functionNode: fnNode, &sRep) > 0 {
@@ -295,10 +289,8 @@ pub struct DriverDiag {
         let bad: u32 = mk == AstKind.funDeclaration
             ? ActorProtoCheck.checkActorMethod(src, toks, ast, ext, syms, symbolCount: symCnt, functionNode: member)
             : (mk == AstKind.fieldDeclaration ? ActorProtoCheck.checkActorField(src, toks, ast, syms, symbolCount: symCnt, fieldNode: member) : 0)
-        if bad > 0 {
-            DriverDiag.emitKind(diagFlags: diagFlags, kind: 7, path, src, toks, tokIdx: AstArena.nodeToken(ast, member))
-            return 1
-        }
+        if bad > 0 { DriverDiag.emitKind(diagFlags: diagFlags, kind: 7, path, src, toks, tokIdx: AstArena.nodeToken(ast, member))
+            return 1 }
         0
     }
 
@@ -313,10 +305,8 @@ pub struct DriverDiag {
             ? OwnershipLinear.checkStructLinearFields(src, toks, ast, ext, syms, symbolCount: symCnt, structNode: node)
             : OwnershipLinear.checkEnumLocalPayloads(src, toks, ast, ext, syms, symbolCount: symCnt, enumNode: node))
             +% ActorProtoCheck.checkStructOrEnumProtocols(src, toks, ast, ext, syms, symbolCount: symCnt, containerNode: node)
-        if hdrErr > 0 {
-            DriverDiag.emitKind(diagFlags: diagFlags, kind: 8, path, src, toks, tokIdx: cTok)
-            emitted +%= 1
-        }
+        if hdrErr > 0 { DriverDiag.emitKind(diagFlags: diagFlags, kind: 8, path, src, toks, tokIdx: cTok)
+            emitted +%= 1 }
         let mOff = AstArena.nodeA(ast, node) as usize
         let mCnt = AstArena.nodeB(ast, node) as usize
         let isActor: bool = sk == AstKind.structDeclaration && cTok > 0 && ((cTok -% 1) as usize) < toks.count && AstArena.tokenMatches(src, toks[(cTok -% 1) as usize], b"actor")
@@ -326,6 +316,18 @@ pub struct DriverDiag {
             if isActor { emitted +%= DriverDiag.diagActorMember(diagFlags: diagFlags, path, src, toks, ast, ext, syms, symCnt: symCnt, member: m) }
             if AstArena.nodeKind(ast, m) == AstKind.funDeclaration { emitted +%= DriverDiag.diagOneFn(diagFlags: diagFlags, path, src, toks, ast, ext, syms, symCnt: symCnt, fIdx: fIdx, modRoot: modRoot, ownerTok: cTok, fnNode: m) }
         }
+        emitted
+    }
+
+    private static fun diagModuleInvariants(
+        diagFlags: u32, _ path: Span<u8>, _ src: Span<u8>, _ toks: Span<u64>, _ ast: Span<u32>, _ ext: Span<u32>,
+        modRoot: u32, vRep: inout Span<u32>
+    ) -> u32 {
+        var emitted: u32 = 0
+        if InvariantVerifier.verifyModuleInvariants(src, toks, ast, ext, moduleRoot: modRoot, &vRep) > 0 { DriverDiag.emitKind(diagFlags: diagFlags, kind: 11, path, src, toks, tokIdx: AstArena.nodeToken(ast, modRoot))
+            emitted +%= 1 }
+        if (diagFlags & 16) != 0 && ProtocolAxiomVerifier.verifyModuleAxioms(src, toks, ast, ext, moduleRoot: modRoot, &vRep) > 0 { DriverDiag.emitKind(diagFlags: diagFlags, kind: 12, path, src, toks, tokIdx: AstArena.nodeToken(ast, modRoot))
+            emitted +%= 1 }
         emitted
     }
 
@@ -345,34 +347,14 @@ pub struct DriverDiag {
             } else if dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration {
                 emitted +%= DriverDiag.diagContainer(diagFlags: diagFlags, path, src, toks, ast, ext, syms, symCnt: symCnt, fIdx: fIdx, modRoot: modRoot, node: d)
             } else if dk == AstKind.testDeclaration {
-                let te: u32 = OwnershipStmts.checkTest(src, toks, ast, ext, syms, symbolCount: symCnt, testNode: d)
-                    +% SendableCheck.checkTest(src, toks, ast, ext, syms, symbolCount: symCnt, testNode: d)
-                if te > 0 {
+                if OwnershipStmts.checkTest(src, toks, ast, ext, syms, symbolCount: symCnt, testNode: d) +% SendableCheck.checkTest(src, toks, ast, ext, syms, symbolCount: symCnt, testNode: d) > 0 {
                     DriverDiag.emitKind(diagFlags: diagFlags, kind: 9, path, src, toks, tokIdx: AstArena.nodeToken(ast, d))
                     emitted +%= 1
                 }
             }
         }
         var vRep = Span<u32>(stack: 8)
-        if emitted < 12 {
-            emitted +%= DriverDiag.diagModuleInvariants(diagFlags: diagFlags, path, src, toks, ast, ext, modRoot: modRoot, &vRep)
-        }
-        emitted
-    }
-
-    private static fun diagModuleInvariants(
-        diagFlags: u32, _ path: Span<u8>, _ src: Span<u8>, _ toks: Span<u64>, _ ast: Span<u32>, _ ext: Span<u32>,
-        modRoot: u32, vRep: inout Span<u32>
-    ) -> u32 {
-        var emitted: u32 = 0
-        if InvariantVerifier.verifyModuleInvariants(src, toks, ast, ext, moduleRoot: modRoot, &vRep) > 0 {
-            DriverDiag.emitKind(diagFlags: diagFlags, kind: 11, path, src, toks, tokIdx: AstArena.nodeToken(ast, modRoot))
-            emitted +%= 1
-        }
-        if (diagFlags & 16) != 0 && ProtocolAxiomVerifier.verifyModuleAxioms(src, toks, ast, ext, moduleRoot: modRoot, &vRep) > 0 {
-            DriverDiag.emitKind(diagFlags: diagFlags, kind: 12, path, src, toks, tokIdx: AstArena.nodeToken(ast, modRoot))
-            emitted +%= 1
-        }
+        if emitted < 12 { emitted +%= DriverDiag.diagModuleInvariants(diagFlags: diagFlags, path, src, toks, ast, ext, modRoot: modRoot, &vRep) }
         emitted
     }
 
@@ -422,17 +404,15 @@ pub struct DriverDiag {
     /// Emits coded `file:line:col` diagnostics for all failing modules after `al check`, `al verify`, or `al build`.
     pub static fun emitCheckVerifyErrors(diagFlags: u32, isVerify: bool, _ ctx: Span<u64>) {
         let savedErr: i32 = (diagFlags & 3) == DiagFmt.fmtJson() ? -1 : dup(2)
-        if savedErr >= 0 { DriverDiag.muteStderrForJson() }
+        if savedErr >= 0 { DriverDiag.muteStderr() }
         let fileCount = ctx[0] as usize
         var totalEmitted: u32 = 0
         for idx in 0..fileCount {
             if totalEmitted >= 20 { break }
             totalEmitted +%= DriverDiag.diagFileCheckOrVerify(diagFlags: diagFlags, isVerify: isVerify, ctx, fIdx: idx)
         }
-        if savedErr >= 0 {
-            let _r: i32 = dup2(savedErr, 2)
-            let _c2: i32 = close(savedErr)
-        }
+        if savedErr >= 0 { let _r: i32 = dup2(savedErr, 2)
+            let _c2: i32 = close(savedErr) }
         if totalEmitted == 0 && isVerify && fileCount > 0 {
             let order: Span<u32> = unsafe { Span(ctx[1] as *u32, count: 4096) }
             let pathPool: Span<u8> = unsafe { Span(ctx[2] as *u8, count: 524_288) }
@@ -462,8 +442,13 @@ pub struct DriverDiag {
         1
     }
 
-    /// Prints the standard `al check` / `al verify` summary unless in JSON mode.
+    /// Prints the standard `al check` / `al verify` summary unless in JSON/SARIF mode (emits empty SARIF 2.1.0 when `rep[2] == 0`).
     pub static fun printCheckSummary(diagFlags: u32, t0: u64, isVerify: bool, fileCount: usize, _ rep: Span<u32>) {
+        if (diagFlags & 64) != 0 && rep[2] == 0 {
+            let emptySarif: Span<u8> = b"{\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"al\"}},\"results\":[]}]}\n"
+            let _w: bool = DriverFS.writeAll(1, emptySarif, byteCount: emptySarif.count)
+            return
+        }
         if (diagFlags & 3) == DiagFmt.fmtJson() { return }
         DriverFS.printStr(isVerify ? "al verify: " : "al check: ")
         DriverFS.printU32(fileCount as u32)
@@ -474,11 +459,9 @@ pub struct DriverDiag {
         DriverFS.printStr(" calls, ")
         DriverFS.printU32(rep[4])
         DriverFS.printStr(" range-checks")
-        if isVerify {
-            DriverFS.printStr(", ")
+        if isVerify { DriverFS.printStr(", ")
             DriverFS.printU32(rep[3])
-            DriverFS.printStr(" RUP-certified proofs")
-        }
+            DriverFS.printStr(" RUP-certified proofs") }
         DriverFS.printStr(", ")
         DriverFS.printU32(rep[2])
         DriverFS.printStr(" errors (")

@@ -227,6 +227,19 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
         }
     }
 
+    /// Zero-copy borrowed byte view of the live initialized elements `[0..self.count * stride<T>())`.
+    /// Note: `Array<T>` stores elements in uniform 8-byte slots (`stride<T>() == 8`), so `asSpan().count == self.count * 8`.
+    @inline(always)
+    pub fun asSpan() -> Span<u8>
+    spec { effects no_alloc, no_recursion } {
+        if self.elementCount == 0 || self.dataPtr == 0 {
+            return unsafe { Span(0 as *u8, count: 0) }
+        }
+        let stride: u64 = unsafe { UnsafeRawBuffer.stride<T>() }
+        let byteLen: u64 = (self.elementCount as u64) *% stride
+        unsafe { Span(self.dataPtr as *u8, count: byteLen as usize) }
+    }
+
     /// Zero-copy borrowed byte view of the live initialized element bytes `[0..self.count * stride<T>())`.
     /// Valid while `self` is not mutated or released.
     pub fun asRawByteSpan() -> Span<u8>
@@ -293,6 +306,8 @@ suite "Array" {
         expect(a[0] == 65 && b[0] == 66 && c[0] == 67 && d[0] == 68 && e[0] == 69 && f[0] == 70)
         expect(g.capacity >= 16 && g[0] == 71 && g.isHeap && !g.isInline)
         expect(numbers.count == 4 && !numbers.isEmpty && numbers[1] == 25)
+        let aView: Span<u8> = a.asSpan()
+        expect(aView.count == 8 && aView[0] == 65 && numbers.asSpan().count == 32)
         expect((numbers.first() ?? 0) == 10 && (numbers.last() ?? 0) == 40)
         expect(total == 105 && first == 100 && remaining.count == 3 && remainingSum == 900)
     }

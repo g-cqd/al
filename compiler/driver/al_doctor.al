@@ -14,9 +14,11 @@ use compiler.driver.al_llvm
 use compiler.driver.al_llvm_link
 use compiler.driver.al_paths
 
-native fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
-native fun close(_ fd: i32) -> i32
-native fun dlclose(_ handle: Str) -> i32
+extern "C" {
+    fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
+    fun close(_ fd: i32) -> i32
+    fun dlclose(_ handle: Str) -> i32
+}
 
 /// Standalone `al doctor` & `al --version` CLI handler.
 pub struct DriverDoctor {

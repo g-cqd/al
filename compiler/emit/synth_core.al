@@ -4,7 +4,8 @@
 /// canonical `lowerCamelCase` attribute grammar:
 /// - Compiler attributes: `@derive`, `@field`, `@ignored`, `@threadLocal`, `@export`,
 ///   `@propertyWrapper`, `@resultBuilder`, `@dynamicMemberLookup`, `@dynamicCallable`,
-///   `@budget`, `@inline`, `@unroll`, `@trustedBoundary`
+///   `@budget`, `@inline`, `@unroll`, `@trustedBoundary`, `@unchecked`, `@repr`,
+///   `@target`, `@packed`, `@bits`
 /// - `@derive(...)` traits: `Codable`, `Observable` ONLY (layout/wire-format/AST macros).
 ///   Structural value/enum traits (`Equatable`, `Hashable`, `CaseIterable`, `RawRepresentable`, `OptionSet`,
 ///   `Identifiable`, `Sendable`) are pure protocols — NEVER `@derive(...)` macros!
@@ -219,6 +220,8 @@ pub struct SynthCore {
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"export")
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"inline")
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"repr")
+            || SynthCore.eqWord(src, lo: lo, hi: hi, b"target")
+            || SynthCore.eqWord(src, lo: lo, hi: hi, b"packed")
     }
 
     private static fun isBuiltinAttrHi(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
@@ -230,9 +233,10 @@ pub struct SynthCore {
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"unroll")
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"trustedBoundary")
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"unchecked")
+            || SynthCore.eqWord(src, lo: lo, hi: hi, b"bits")
     }
 
-    /// Returns `true` iff `src[lo..hi]` names one of the 15 canonical `lowerCamelCase` compiler attributes.
+    /// Returns `true` iff `src[lo..hi]` names one of the 18 canonical `lowerCamelCase` compiler attributes.
     pub static fun isKnownBuiltinAttr(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
         SynthCore.isBuiltinAttrLo(src, lo: lo, hi: hi) || SynthCore.isBuiltinAttrHi(src, lo: lo, hi: hi)
     }

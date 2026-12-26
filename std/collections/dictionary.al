@@ -343,6 +343,21 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
         slot < (self.bucketMask +% 1) ? unsafe { UnsafeRawBuffer.load<V>(self.valuesPtr, at: slot as u64) } : fallback
     }
 
+    /// Removes all entries in O(capacity) while keeping the allocated bucket table and random SipHash seed for reuse.
+    pub mutating fun clear()
+    spec { effects no_alloc, no_recursion } {
+        if self.ctrlPtr != 0 {
+            let bucketCount: usize = self.bucketMask +% 1
+            let totalCtrl: usize = bucketCount +% 16
+            var ctrl: *u8 = self.ctrlPtr
+            for i in 0..totalCtrl {
+                unsafe { ctrl[i] = 0x80 }
+            }
+        }
+        self.entryCount = 0
+        self.tombstoneCount = 0
+    }
+
     /// Removes `key` if present, marking its slot `DELETED` (`0xFE`) and returning the previous value (`nil` if absent).
     pub mutating fun remove(_ key: K) -> V? {
         if self.ctrlPtr == 0 {
@@ -447,6 +462,10 @@ suite "Simd16 SwissTable Dictionary (Keyed SipHash-1-3 + Hashable)" {
         expect(scores[1] == 100)
         expect(scores[2] == 275)
         expect(scores[3] == 500)
+        scores.clear()
+        expect(scores.isEmpty && scores.count == 0 && !scores.contains(1))
+        scores[9] = 900
+        expect(scores.count == 1 && scores[9] == 900)
     }
 
     test "Keyed SipHash-1-3 deterministic createSeeded and distinct OS-CSPRNG per-table seeds" {

@@ -13,10 +13,10 @@ use compiler.driver.al_fs
 use compiler.driver.al_lint_dir
 use compiler.parser.cursor
 
-native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
-native fun sysconf(_ name: i32) -> i64
-native fun pthread_create(_ threadOut: Str, _ attr: Str, _ startRoutine: Str, _ arg: Str) -> i32
-native fun pthread_join(_ thread: u64, _ retvalOut: Str) -> i32
+extern "C" fun dlsym(_ handle: Str, _ symbol: Str) -> Str
+extern "C" fun sysconf(_ name: i32) -> i64
+extern "C" fun pthread_create(_ threadOut: Str, _ attr: Str, _ startRoutine: Str, _ arg: Str) -> i32
+extern "C" fun pthread_join(_ thread: u64, _ retvalOut: Str) -> i32
 
 /// Multi-core parallel front-end & cache verification dispatcher.
 pub struct DriverFePar {

@@ -7,6 +7,8 @@
 /// ```
 proven mod al.std.graphics.font.font_io
 
+use al.std.core.protocols
+
 target(posix)
 native fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32
 target(posix)
@@ -19,12 +21,29 @@ target(posix)
 native fun munmap(_ addr: u64, _ len: usize) -> i32
 
 /// Typed font parsing and loading errors.
-pub enum FontError: Sendable {
+pub enum FontError: Error, Sendable {
     case ioFailed
     case truncated
     case badMagic(u32)
     case missingTable(u32)
     case unsupportedCmap
+
+    /// Numeric `Error` code (`1..5`).
+    pub fun errorCode() -> i32 spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .ioFailed { 1 } case .truncated { 2 } case .badMagic(_) { 3 }
+            case .missingTable(_) { 4 } case .unsupportedCmap { 5 }
+        }
+    }
+
+    /// Human-readable diagnostic description.
+    pub fun description() -> Str spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .ioFailed { "font IO failed" } case .truncated { "font data truncated" }
+            case .badMagic(_) { "invalid font magic" } case .missingTable(_) { "missing required font table" }
+            case .unsupportedCmap { "unsupported font cmap" }
+        }
+    }
 }
 
 /// Semantic system font family selector (CoreFont / `CTFontUIFontType` equivalent).

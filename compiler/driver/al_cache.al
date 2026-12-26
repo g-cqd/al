@@ -7,8 +7,10 @@ mod compiler.driver.al_cache
 
 use compiler.driver.al_fs
 
-native fun unlink(_ path: Str) -> i32
-native fun fchmod(_ fd: i32, _ mode: i32) -> i32
+extern "C" {
+    fun unlink(_ path: Str) -> i32
+    fun fchmod(_ fd: i32, _ mode: i32) -> i32
+}
 
 /// Scalar FIPS 180-4 SHA-256 and key-bound `O_NOFOLLOW` object-cache sidecar verifier.
 pub struct DriverCache {

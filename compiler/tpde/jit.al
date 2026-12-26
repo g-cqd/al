@@ -8,7 +8,7 @@
 /// Strictly C11-seed-safe: zero `al.std.*` imports (`W0207`-clean), zero `pub static let`, zero `Span=[...]`.
 mod compiler.tpde.jit
 
-native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
+extern "C" fun dlsym(_ handle: Str, _ symbol: Str) -> Str
 
 /// Live Apple Silicon `MAP_JIT` executable arena & strict `W^X` state machine.
 pub struct TpdeJit {

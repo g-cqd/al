@@ -6,6 +6,7 @@
 proven mod al.std.net.tcp
 
 use al.std.core.ops
+use al.std.core.protocols
 use al.std.net.posix
 
 target(posix)
@@ -14,7 +15,7 @@ target(posix)
 native fun getpid() -> i32
 
 /// Typed error domain for POSIX TCP socket and listener operations.
-pub enum NetError {
+pub enum NetError: Error, Sendable {
     case socketFailed
     case bindFailed
     case listenFailed
@@ -23,6 +24,24 @@ pub enum NetError {
     case acceptFailed
     case sendFailed
     case receiveFailed
+
+    /// Numeric `Error` code (`1..8`).
+    pub fun errorCode() -> i32 spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .socketFailed { 1 } case .bindFailed { 2 } case .listenFailed { 3 } case .connectFailed { 4 }
+            case .kqueueFailed { 5 } case .acceptFailed { 6 } case .sendFailed { 7 } case .receiveFailed { 8 }
+        }
+    }
+
+    /// Human-readable diagnostic description.
+    pub fun description() -> Str spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .socketFailed { "socket failed" } case .bindFailed { "bind failed" }
+            case .listenFailed { "listen failed" } case .connectFailed { "connect failed" }
+            case .kqueueFailed { "kqueue failed" } case .acceptFailed { "accept failed" }
+            case .sendFailed { "send failed" } case .receiveFailed { "receive failed" }
+        }
+    }
 }
 
 /// Protocol seam separating real OS sockets ([[TCP]]) from deterministic in-memory

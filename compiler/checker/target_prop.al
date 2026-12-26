@@ -328,7 +328,7 @@ pub struct TargetProp: Sendable {
         0
     }
     private static fun isDeclStop(_ tk: u8, sawFun: bool) -> bool spec { effects no_alloc, no_recursion } { tk == 33 || tk == 34 || tk == 40 || tk == 47 || tk == 59 || (tk == 4 && sawFun) }
-    private static fun isTargetHead(_ src: Span<u8>, _ tokens: Span<u64>, at i: usize, hi: usize) -> bool spec { effects no_alloc, no_recursion } { tokenKind(tokens[i]) == 25 && AstArena.tokenMatches(src, tokens[i], b"target") && i +% 2 < hi && tokenKind(tokens[i +% 1]) == 35 }
+    private static fun isTargetHead(_ src: Span<u8>, _ tokens: Span<u64>, at i: usize, hi: usize) -> bool spec { effects no_alloc, no_recursion } { ((tokenKind(tokens[i]) == 25 && AstArena.tokenMatches(src, tokens[i], b"target")) || (tokenKind(tokens[i]) == 32 && AstArena.tokenMatches(src, tokens[i], b"@target"))) && i +% 2 < hi && tokenKind(tokens[i +% 1]) == 35 }
     /// Extracts the combined `target(a, b, ...)` mask preceding `fun` `nameToken` (`0` if unannotated).
     pub static fun funVariantMask(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 {
         let hi = nameToken as usize

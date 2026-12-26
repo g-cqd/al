@@ -8,6 +8,7 @@
 proven mod al.std.net.udp
 
 use al.std.core.ops
+use al.std.core.protocols
 use al.std.net.posix
 
 target(posix)
@@ -23,7 +24,7 @@ native fun recvfrom(
 ) -> i64
 
 /// Typed error domain for UDP socket operations.
-pub enum UDPError {
+pub enum UDPError: Error, Sendable {
     case socketFailed
     case bindFailed
     case connectFailed
@@ -31,6 +32,24 @@ pub enum UDPError {
     case receiveFailed
     case timeout
     case optionFailed
+
+    /// Numeric `Error` code (`1..7`).
+    pub fun errorCode() -> i32 spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .socketFailed { 1 } case .bindFailed { 2 } case .connectFailed { 3 } case .sendFailed { 4 }
+            case .receiveFailed { 5 } case .timeout { 6 } case .optionFailed { 7 }
+        }
+    }
+
+    /// Human-readable diagnostic description.
+    pub fun description() -> Str spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .socketFailed { "UDP socket failed" } case .bindFailed { "UDP bind failed" }
+            case .connectFailed { "UDP connect failed" } case .sendFailed { "UDP send failed" }
+            case .receiveFailed { "UDP receive failed" } case .timeout { "UDP timeout" }
+            case .optionFailed { "UDP option failed" }
+        }
+    }
 }
 
 /// UDP helper facade delegating to shared `POSIXNet` (`proven`).

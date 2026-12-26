@@ -12,10 +12,12 @@ use compiler.driver.al_paths
 use compiler.emit.doctest_extract
 use compiler.emit.md_doctest
 
-native fun opendir(_ path: Str) -> Str
-native fun readdir(_ dir: Str) -> Str
-native fun closedir(_ dir: Str) -> i32
-native fun unlink(_ path: Str) -> i32
+extern "C" {
+    fun opendir(_ path: Str) -> Str
+    fun readdir(_ dir: Str) -> Str
+    fun closedir(_ dir: Str) -> i32
+    fun unlink(_ path: Str) -> i32
+}
 
 /// `al` CLI runner for `al doc --verify`, `al doc --sync`, and `al doc --sync-check`.
 pub struct DriverDocVerify {

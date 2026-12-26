@@ -8,6 +8,7 @@ proven mod al.std.math.decimal
 
 use al.std.core.literals
 use al.std.core.ops
+use al.std.core.protocols
 
 /// Rounding discipline for exact base-10 financial arithmetic (ISO 20022 / IEEE 754-2008).
 pub enum RoundingMode {
@@ -18,11 +19,27 @@ pub enum RoundingMode {
 }
 
 /// Typed financial arithmetic failure mode (zero-cost register return, zero float NaN/Inf).
-pub enum FinanceError {
+pub enum FinanceError: Error, Sendable {
     case overflow
     case insufficientFunds
     case invalidDivisor
     case invalidBasisPoints
+
+    /// Numeric `Error` code (`1..4`).
+    pub fun errorCode() -> i32 spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .overflow { 1 } case .insufficientFunds { 2 }
+            case .invalidDivisor { 3 } case .invalidBasisPoints { 4 }
+        }
+    }
+
+    /// Human-readable diagnostic description.
+    pub fun description() -> Str spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .overflow { "decimal overflow" } case .insufficientFunds { "insufficient funds" }
+            case .invalidDivisor { "invalid divisor" } case .invalidBasisPoints { "invalid basis points" }
+        }
+    }
 }
 
 /// Exact base-10 fixed-point financial amount scaled by `10_000` (4 fractional decimal digits:

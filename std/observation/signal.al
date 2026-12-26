@@ -7,11 +7,26 @@
 ///   (equality cutoff), downstream subscribers transition back to `Clean` and skip re-evaluation entirely.
 proven mod al.std.observation.signal
 
+use al.std.core.protocols
+
 /// Typed errors for reactive graph construction and cycle rejection.
-pub enum ReactiveError {
-    case CapacityExceeded
-    case InvalidNode
-    case CycleDetected
+pub enum ReactiveError: Error, Sendable {
+    case capacityExceeded
+    case invalidNode
+    case cycleDetected
+
+    /// Numeric `Error` code (`1..3`).
+    pub fun errorCode() -> i32 spec { effects no_alloc, no_recursion } {
+        switch self { case .capacityExceeded { 1 } case .invalidNode { 2 } case .cycleDetected { 3 } }
+    }
+
+    /// Human-readable diagnostic description.
+    pub fun description() -> Str spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .capacityExceeded { "reactive graph capacity exceeded" }
+            case .invalidNode { "invalid reactive node" } case .cycleDetected { "reactive cycle detected" }
+        }
+    }
 }
 
 /// Static `ReadMask` for zero-overhead `observable struct` subtree skipping (`AL-REACT-003`):
@@ -199,7 +214,7 @@ pub struct ReactiveEngine: Sendable {
         requires count <= vals.count && count <= states.count && count <= 1024
     } {
         if sourceIdentifier >= count || ops[sourceIdentifier] != 0 {
-            throw ReactiveError.InvalidNode
+            throw ReactiveError.invalidNode
         }
         if !SignalFlags.shouldPropagate(oldValue: vals[sourceIdentifier], newValue: newValue) {
             return false

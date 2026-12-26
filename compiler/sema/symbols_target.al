@@ -48,6 +48,10 @@ pub struct SymbolsTarget {
         (archU != 0 ? archU : TargetMask.archAll) | (osU != 0 ? osU : TargetMask.osAll) | ptrM | featM
     }
     private static fun isDeclStopTok(_ tk: u8) -> bool spec { effects no_alloc, no_recursion } { tk == 33 || tk == 34 || tk == 40 || tk == 43 || tk == 47 }
+    private static fun isTargetHeadAt(_ src: Span<u8>, _ tokens: Span<u64>, i: usize, hi: usize) -> bool spec { effects no_alloc, no_recursion } {
+        let tk: u8 = tokenKind(tokens[i])
+        i +% 2 < hi && tokenKind(tokens[i +% 1]) == 35 && ((tk == 25 && AstArena.tokenMatches(src, tokens[i], b"target")) || (tk == 32 && AstArena.tokenMatches(src, tokens[i], b"@target")))
+    }
     private static fun findTargetBeforeSimple(_ src: Span<u8>, _ tokens: Span<u64>, hi: usize, maxScan: usize) -> usize spec { effects no_alloc, no_recursion } {
         if hi == 0 || hi >= tokens.count { return 0xFFFF_FFFF }
         let lo: usize = hi > maxScan ? (hi -% maxScan) : 0
@@ -59,7 +63,7 @@ pub struct SymbolsTarget {
             if SymbolsTarget.isDeclStopTok(tk) { return 0xFFFF_FFFF }
             if tk == 4 { if sawFun { return 0xFFFF_FFFF }
                 sawFun = true }
-            if i +% 2 < hi && tk == 25 && AstArena.tokenMatches(src, tokens[i], b"target") && tokenKind(tokens[i +% 1]) == 35 { return i +% 1 }
+            if SymbolsTarget.isTargetHeadAt(src, tokens, i: i, hi: hi) { return i +% 1 }
         }
         0xFFFF_FFFF
     }

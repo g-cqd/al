@@ -2,6 +2,7 @@
 proven mod al.std.io.file
 
 use al.std.core.ops
+use al.std.core.protocols
 use al.std.text.string_builder
 use al.std.text.substring
 
@@ -18,11 +19,27 @@ target(posix)
 native fun unlink(_ path: Str) -> i32
 
 /// Typed error enum for POSIX & in-memory file system operations.
-pub enum IOError: Sendable {
+pub enum IOError: Error, Sendable {
     case openFailed
     case writeFailed
     case readFailed
     case permissionDenied(i32)
+
+    /// Numeric `Error` code (`1..4`).
+    pub fun errorCode() -> i32 spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .openFailed { 1 } case .writeFailed { 2 }
+            case .readFailed { 3 } case .permissionDenied(_) { 4 }
+        }
+    }
+
+    /// Human-readable diagnostic description.
+    pub fun description() -> Str spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .openFailed { "file open failed" } case .writeFailed { "file write failed" }
+            case .readFailed { "file read failed" } case .permissionDenied(_) { "permission denied" }
+        }
+    }
 }
 
 /// Protocol seam abstracting file I/O so code defaults to `PosixFileSystem` in production

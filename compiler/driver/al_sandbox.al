@@ -13,10 +13,12 @@ mod compiler.driver.al_sandbox
 use compiler.driver.al_fs
 use compiler.driver.al_paths
 
-native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
-native fun getenv(_ name: Str) -> Str
-native fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
-native fun close(_ fd: i32) -> i32
+extern "C" {
+    fun dlsym(_ handle: Str, _ symbol: Str) -> Str
+    fun getenv(_ name: Str) -> Str
+    fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
+    fun close(_ fd: i32) -> i32
+}
 
 /// C11-seed-safe OS sandbox flag parser, SBPL/Landlock compiler & in-process enforcer.
 pub struct DriverSandbox {

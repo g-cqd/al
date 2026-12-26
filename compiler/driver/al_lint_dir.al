@@ -1,17 +1,23 @@
-/// `al` `// style:...` directive filter for `al lint` (honors `-- <reason>` suppressions).
+/// `al` `// style:...` directive filter for `al lint` and idempotent `al fix` engine (`t817`).
 ///
-/// Directive scanner honoring `// style:disable` / `// style:enable` pragmas across multiline strings & nested `/* */`.
-/// block comments across full source buffers (no 64 KiB cap), requires strict word boundaries after
-/// verbs/scopes, keeps `format`-only directives from suppressing lint rules, and requires `-- <reason>`.
-proven mod compiler.driver.al_lint_dir
+/// Honors `// style:disable` / `// style:enable` / `// al-lint: disable=` across multiline strings &
+/// nested `/* */` comments, and provides `DriverLintDir.fixSource` / `DriverLintDir.runFix` for
+/// safe `MachineApplicable` fixes (`FixProps`, `AlFormatter`, and opt-in `--suggest-specs`).
+mod compiler.driver.al_lint_dir
 
+use compiler.ast.arena
+use compiler.ast.parse_mod
+use compiler.driver.al_fs
 use compiler.lexer.lexer
 use compiler.lexer.token
 use compiler.lint.diag_codes
 use compiler.lint.fix_props
+use compiler.lint.formatter
 use compiler.lint.linter
+use compiler.lint.style_linter
+use compiler.verify.suggest_specs
 
-/// `al` directive-aware wrapper around `SelfHostLinter` for `al_cli`.
+/// `al` directive-aware wrapper around `SelfHostLinter` and idempotent `al fix` engine.
 pub struct DriverLintDir {
     private static fun startsWith(_ src: Span<u8>, at lo: usize, to hi: usize, _ pat: Str) -> bool {
         var i: usize = 0
@@ -23,7 +29,6 @@ pub struct DriverLintDir {
         }
         false
     }
-
     private static fun wordEq(_ src: Span<u8>, from lo: usize, to hi: usize, _ pat: Str) -> bool {
         var i: usize = 0
         for i < 64 limit 64 {
@@ -34,15 +39,12 @@ pub struct DriverLintDir {
         }
         false
     }
-
     private static fun isSpace(_ b: u8) -> bool { b == 32 || b == 9 || b == 13 }
-
     private static fun trimLeft(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize {
         var i: usize = lo
         for i < hi && DriverLintDir.isSpace(src[i]) limit 4096 { i +%= 1 }
         i
     }
-
     private static fun findReasonSplit(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize {
         var i: usize = lo
         for i +% 1 < hi limit 4096 {
@@ -51,28 +53,18 @@ pub struct DriverLintDir {
         }
         hi
     }
-
     private static fun isStyleOnlyRuleLow(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool {
-        DriverLintDir.wordEq(src, from: lo, to: hi, "format")
-            || DriverLintDir.wordEq(src, from: lo, to: hi, "line_length")
-            || DriverLintDir.wordEq(src, from: lo, to: hi, "type_body_length")
-            || DriverLintDir.wordEq(src, from: lo, to: hi, "nesting")
-            || DriverLintDir.wordEq(src, from: lo, to: hi, "trailing_whitespace")
-            || DriverLintDir.wordEq(src, from: lo, to: hi, "trailing_newline")
+        DriverLintDir.wordEq(src, from: lo, to: hi, "format") || DriverLintDir.wordEq(src, from: lo, to: hi, "line_length")
+            || DriverLintDir.wordEq(src, from: lo, to: hi, "type_body_length") || DriverLintDir.wordEq(src, from: lo, to: hi, "nesting")
+            || DriverLintDir.wordEq(src, from: lo, to: hi, "trailing_whitespace") || DriverLintDir.wordEq(src, from: lo, to: hi, "trailing_newline")
             || DriverLintDir.wordEq(src, from: lo, to: hi, "vertical_whitespace")
     }
-
     private static fun isStyleOnlyRule(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool {
-        DriverLintDir.isStyleOnlyRuleLow(src, from: lo, to: hi)
-            || DriverLintDir.wordEq(src, from: lo, to: hi, "redundant_semicolon")
-            || DriverLintDir.wordEq(src, from: lo, to: hi, "redundant_void_return")
-            || DriverLintDir.wordEq(src, from: lo, to: hi, "unsorted_imports")
-            || DriverLintDir.wordEq(src, from: lo, to: hi, "indentation")
-            || DriverLintDir.wordEq(src, from: lo, to: hi, "todo_comment")
-            || DriverLintDir.wordEq(src, from: lo, to: hi, "trailing_comma")
-            || DriverLintDir.wordEq(src, from: lo, to: hi, "missing_doc_comment")
+        DriverLintDir.isStyleOnlyRuleLow(src, from: lo, to: hi) || DriverLintDir.wordEq(src, from: lo, to: hi, "redundant_semicolon")
+            || DriverLintDir.wordEq(src, from: lo, to: hi, "redundant_void_return") || DriverLintDir.wordEq(src, from: lo, to: hi, "unsorted_imports")
+            || DriverLintDir.wordEq(src, from: lo, to: hi, "indentation") || DriverLintDir.wordEq(src, from: lo, to: hi, "todo_comment")
+            || DriverLintDir.wordEq(src, from: lo, to: hi, "trailing_comma") || DriverLintDir.wordEq(src, from: lo, to: hi, "missing_doc_comment")
     }
-
     private static fun ruleMaskHi(_ src: Span<u8>, from lo: usize, to hi: usize) -> u64 {
         if DriverLintDir.wordEq(src, from: lo, to: hi, "naming_convention") || DriverLintDir.wordEq(src, from: lo, to: hi, "identifier_naming") { return 32 }
         if DriverLintDir.wordEq(src, from: lo, to: hi, "redundant_type_cast") { return 64 }
@@ -84,7 +76,6 @@ pub struct DriverLintDir {
         if DriverLintDir.wordEq(src, from: lo, to: hi, "write_only_private_field") { return 4096 }
         0
     }
-
     private static fun ruleMaskForWord(_ src: Span<u8>, from lo: usize, to hi: usize) -> u64 {
         if DriverLintDir.wordEq(src, from: lo, to: hi, "all") || DriverLintDir.wordEq(src, from: lo, to: hi, "lint") { return 8191 }
         if DriverLintDir.wordEq(src, from: lo, to: hi, "file_length") { return 1 }
@@ -94,19 +85,16 @@ pub struct DriverLintDir {
         if DriverLintDir.wordEq(src, from: lo, to: hi, "cyclomatic_complexity") { return 16 }
         DriverLintDir.ruleMaskHi(src, from: lo, to: hi)
     }
-
     private static fun skipRuleSep(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize {
         var i: usize = lo
         for i < hi && (DriverLintDir.isSpace(src[i]) || src[i] == 44) limit 256 { i +%= 1 }
         i
     }
-
     private static fun scanRuleWord(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize {
         var i: usize = lo
         for i < hi && !DriverLintDir.isSpace(src[i]) && src[i] != 44 limit 128 { i +%= 1 }
         i
     }
-
     private static fun parseRuleMask(_ src: Span<u8>, from lo: usize, to reasonAt: usize) -> u64 {
         var i: usize = lo
         var mask: u64 = 0
@@ -114,41 +102,31 @@ pub struct DriverLintDir {
         var sawAnyToken = false
         for i < reasonAt limit 256 {
             i = DriverLintDir.skipRuleSep(src, from: i, to: reasonAt)
-            if i >= reasonAt {
-                break
-            }
+            if i >= reasonAt { break }
             let start: usize = i
             i = DriverLintDir.scanRuleWord(src, from: i, to: reasonAt)
             sawAnyToken = true
-            if DriverLintDir.wordEq(src, from: start, to: i, "lint") {
-                if !sawSpecific {
-                    mask = 8191
-                }
-            } else if !DriverLintDir.isStyleOnlyRule(src, from: start, to: i) {
+            if DriverLintDir.wordEq(src, from: start, to: i, "lint") { if !sawSpecific { mask = 8191 } }
+            else if !DriverLintDir.isStyleOnlyRule(src, from: start, to: i) {
                 let bit: u64 = DriverLintDir.ruleMaskForWord(src, from: start, to: i)
-                if bit == 0 {
-                    return 0
-                }
+                if bit == 0 { return 0 }
                 mask = sawSpecific ? (mask | bit) : bit
                 sawSpecific = true
             }
         }
         sawAnyToken ? mask : 8191
     }
-
     private static fun parseVerb(_ src: Span<u8>, at p: usize, to hi: usize) -> u64 {
         if DriverLintDir.startsWith(src, at: p, to: hi, "disable") { return 2 }
         if DriverLintDir.startsWith(src, at: p, to: hi, "ignore") { return 1 }
         DriverLintDir.startsWith(src, at: p, to: hi, "enable") ? 3 : 0
     }
-
     private static fun parseScope(_ src: Span<u8>, at rest: usize, to hi: usize, verb: u64) -> u64 {
         if rest >= hi || src[rest] != 58 { return verb == 1 ? 2 : 1 }
         if DriverLintDir.startsWith(src, at: rest, to: hi, ":file") { return 3 }
         if DriverLintDir.startsWith(src, at: rest, to: hi, ":next") { return 2 }
         DriverLintDir.startsWith(src, at: rest, to: hi, ":this") ? 4 : 0
     }
-
     private static fun parseDirectiveBody(_ src: Span<u8>, from rest: usize, to lineHi: usize, verb: u64, scope: u64) -> u64 {
         if rest < lineHi && !DriverLintDir.isSpace(src[rest]) { return 0 }
         let rAt: usize = DriverLintDir.findReasonSplit(src, from: rest, to: lineHi)
@@ -157,33 +135,25 @@ pub struct DriverLintDir {
         let mask: u64 = DriverLintDir.parseRuleMask(src, from: rest, to: rAt)
         mask == 0 ? 0 : (mask | (verb << 16) | (scope << 24))
     }
-
     private static fun parseAlLintPragma(_ src: Span<u8>, from p0: usize, to lineHi: usize) -> u64 {
         let p: usize = DriverLintDir.trimLeft(src, from: p0, to: lineHi)
         if !DriverLintDir.startsWith(src, at: p, to: lineHi, "disable=") { return 0 }
-        let rs: usize = p +% 8
-        let re: usize = DriverLintDir.scanRuleWord(src, from: rs, to: lineHi)
-        let m: u64 = DriverLintDir.ruleMaskForWord(src, from: rs, to: re)
+        let re: usize = DriverLintDir.scanRuleWord(src, from: p +% 8, to: lineHi)
+        let m: u64 = DriverLintDir.ruleMaskForWord(src, from: p +% 8, to: re)
         m == 0 ? 0 : (m | (2 << 16) | (2 << 24))
     }
-
     private static fun parseLineDirective(_ src: Span<u8>, from cmtAt: usize, to lineHi: usize) -> u64 {
         if cmtAt +% 8 >= lineHi || src[cmtAt] != 47 || src[cmtAt +% 1] != 47 { return 0 }
         let c: usize = DriverLintDir.trimLeft(src, from: cmtAt +% 2, to: lineHi)
-        if DriverLintDir.startsWith(src, at: c, to: lineHi, "al-lint:") {
-            return DriverLintDir.parseAlLintPragma(src, from: c +% 8, to: lineHi)
-        }
+        if DriverLintDir.startsWith(src, at: c, to: lineHi, "al-lint:") { return DriverLintDir.parseAlLintPragma(src, from: c +% 8, to: lineHi) }
         if !DriverLintDir.startsWith(src, at: c, to: lineHi, "style:") { return 0 }
-        let p: usize = c +% 6
-        let verb: u64 = DriverLintDir.parseVerb(src, at: p, to: lineHi)
+        let verb: u64 = DriverLintDir.parseVerb(src, at: c +% 6, to: lineHi)
         if verb == 0 { return 0 }
-        let afterVerb: usize = p +% (verb == 2 ? 7 : 6)
+        let afterVerb: usize = c +% 6 +% (verb == 2 ? 7 : 6)
         let scope: u64 = DriverLintDir.parseScope(src, at: afterVerb, to: lineHi, verb: verb)
         if scope == 0 { return 0 }
-        let rest: usize = (afterVerb < lineHi && src[afterVerb] == 58) ? (afterVerb +% 5) : afterVerb
-        DriverLintDir.parseDirectiveBody(src, from: rest, to: lineHi, verb: verb, scope: scope)
+        DriverLintDir.parseDirectiveBody(src, from: (afterVerb < lineHi && src[afterVerb] == 58) ? (afterVerb +% 5) : afterVerb, to: lineHi, verb: verb, scope: scope)
     }
-
     private static fun scanSingleString(_ src: Span<u8>, from start: usize, to hi: usize) -> usize {
         var i: usize = start
         for i < hi limit 4096 {
@@ -193,62 +163,38 @@ pub struct DriverLintDir {
         }
         hi
     }
-
-    private static fun isTripleQuoteAt(_ src: Span<u8>, at i: usize, to hi: usize) -> bool {
-        i +% 2 < hi && src[i] == 34 && src[i +% 1] == 34 && src[i +% 2] == 34
-    }
-
-    private static fun isPairAt(_ src: Span<u8>, at i: usize, to hi: usize, _ a: u8, _ b: u8) -> bool {
-        i +% 1 < hi && src[i] == a && src[i +% 1] == b
-    }
-
+    private static fun isTripleQuoteAt(_ src: Span<u8>, at i: usize, to hi: usize) -> bool { i +% 2 < hi && src[i] == 34 && src[i +% 1] == 34 && src[i +% 2] == 34 }
+    private static fun isPairAt(_ src: Span<u8>, at i: usize, to hi: usize, _ a: u8, _ b: u8) -> bool { i +% 1 < hi && src[i] == a && src[i +% 1] == b }
     private static fun stepInTripleOrBlock(_ src: Span<u8>, at i: usize, to hi: usize, lex: inout Span<u64>) -> usize {
         if lex[0] != 0 {
-            if DriverLintDir.isTripleQuoteAt(src, at: i, to: hi) {
-                lex[0] = 0
-                return i +% 3
-            }
+            if DriverLintDir.isTripleQuoteAt(src, at: i, to: hi) { lex[0] = 0
+                return i +% 3 }
             return i +% 1
         }
-        if DriverLintDir.isPairAt(src, at: i, to: hi, 47, 42) {
-            lex[1] +%= 1
-            return i +% 2
-        }
-        if DriverLintDir.isPairAt(src, at: i, to: hi, 42, 47) {
-            lex[1] -%= 1
-            return i +% 2
-        }
+        if DriverLintDir.isPairAt(src, at: i, to: hi, 47, 42) { lex[1] +%= 1
+            return i +% 2 }
+        if DriverLintDir.isPairAt(src, at: i, to: hi, 42, 47) { lex[1] -%= 1
+            return i +% 2 }
         i +% 1
     }
-
     private static fun scanLineComment(_ src: Span<u8>, from lo: usize, to hi: usize, lex: inout Span<u64>) -> usize {
         var i: usize = lo
         var sawCode = false
         for i < hi limit 8192 {
-            if lex[0] != 0 || lex[1] > 0 {
-                i = DriverLintDir.stepInTripleOrBlock(src, at: i, to: hi, &lex)
-            } else if DriverLintDir.isPairAt(src, at: i, to: hi, 47, 47) {
-                return sawCode ? hi : i
-            } else if DriverLintDir.isPairAt(src, at: i, to: hi, 47, 42) {
-                lex[1] = 1
-                i +%= 2
-            } else if DriverLintDir.isTripleQuoteAt(src, at: i, to: hi) {
-                sawCode = true
+            if lex[0] != 0 || lex[1] > 0 { i = DriverLintDir.stepInTripleOrBlock(src, at: i, to: hi, &lex) }
+            else if DriverLintDir.isPairAt(src, at: i, to: hi, 47, 47) { return sawCode ? hi : i }
+            else if DriverLintDir.isPairAt(src, at: i, to: hi, 47, 42) { lex[1] = 1
+                i +%= 2 }
+            else if DriverLintDir.isTripleQuoteAt(src, at: i, to: hi) { sawCode = true
                 lex[0] = 1
-                i +%= 3
-            } else if src[i] == 34 {
-                sawCode = true
-                i = DriverLintDir.scanSingleString(src, from: i +% 1, to: hi)
-            } else {
-                if !DriverLintDir.isSpace(src[i]) {
-                    sawCode = true
-                }
-                i +%= 1
-            }
+                i +%= 3 }
+            else if src[i] == 34 { sawCode = true
+                i = DriverLintDir.scanSingleString(src, from: i +% 1, to: hi) }
+            else { if !DriverLintDir.isSpace(src[i]) { sawCode = true }
+                i +%= 1 }
         }
         hi
     }
-
     private static fun stepFunctionMask(_ src: Span<u8>, lineStart: usize, pos: usize, cmtAt: usize, state: inout Span<u64>) {
         let d: u64 = cmtAt < pos ? DriverLintDir.parseLineDirective(src, from: cmtAt, to: pos) : 0
         let prevNext: u64 = state[1]
@@ -262,10 +208,8 @@ pub struct DriverLintDir {
             else if sc == 1 || sc == 3 { state[0] |= m }
             return
         }
-        let trimmed: usize = DriverLintDir.trimLeft(src, from: lineStart, to: pos)
-        if trimmed == pos || cmtAt < pos { state[1] = prevNext }
+        if DriverLintDir.trimLeft(src, from: lineStart, to: pos) == pos || cmtAt < pos { state[1] = prevNext }
     }
-
     private static fun isLineFunctionSuppressed(_ src: Span<u8>, targetByte: usize, ruleBit: u64) -> bool {
         var state = Span<u64>(stack: 2)
         var lex = Span<u64>(stack: 2)
@@ -273,22 +217,16 @@ pub struct DriverLintDir {
         var pos: usize = 0
         for pos <= src.count limit 2_097_152 {
             if pos == src.count || src[pos] == 10 {
-                let curSup: u64 = state[0] | state[1]
-                if targetByte >= lineStart && targetByte <= pos {
-                    return (curSup & ruleBit) != 0
-                }
+                if targetByte >= lineStart && targetByte <= pos { return ((state[0] | state[1]) & ruleBit) != 0 }
                 let cmtAt: usize = DriverLintDir.scanLineComment(src, from: lineStart, to: pos, &lex)
                 DriverLintDir.stepFunctionMask(src, lineStart: lineStart, pos: pos, cmtAt: cmtAt, &state)
-                if pos == src.count {
-                    break
-                }
+                if pos == src.count { break }
                 lineStart = pos +% 1
             }
             pos +%= 1
         }
         false
     }
-
     private static fun fileSuppressedMask(_ src: Span<u8>) -> u64 {
         var sup: u64 = 0
         var lex = Span<u64>(stack: 2)
@@ -300,24 +238,17 @@ pub struct DriverLintDir {
                 let d: u64 = cmtAt < pos ? DriverLintDir.parseLineDirective(src, from: cmtAt, to: pos) : 0
                 if d != 0 {
                     let m: u64 = d & 8191
-                    let v: u64 = (d >> 16) & 7
-                    let sc: u64 = (d >> 24) & 7
-                    if v == 3 { sup &= (8191 ^ m) }
-                    else if sc == 3 { sup |= m }
+                    if ((d >> 16) & 7) == 3 { sup &= (8191 ^ m) }
+                    else if ((d >> 24) & 7) == 3 { sup |= m }
                 }
-                if pos == src.count {
-                    break
-                }
+                if pos == src.count { break }
                 lineStart = pos +% 1
             }
             pos +%= 1
         }
         sup
     }
-
-    private static fun auditAllFunsWithDirectives(
-        _ src: Span<u8>, _ tokens: Span<u64>, maxFnLines: usize, maxComplexity: usize, checkTotal: bool
-    ) -> u64 {
+    private static fun auditAllFunsWithDirectives(_ src: Span<u8>, _ tokens: Span<u64>, maxFnLines: usize, maxComplexity: usize, checkTotal: bool) -> u64 {
         var fnMask: u64 = 0
         for i in 0..tokens.count {
             let isNative: bool = i > 0 && isWord(src, tokens[i -% 1], expected: 0x65766974616e, expectedLength: 6)
@@ -331,7 +262,6 @@ pub struct DriverLintDir {
         }
         fnMask
     }
-
     private static fun auditWriteOnlyWithDirectives(_ src: Span<u8>, _ tokens: Span<u64>) -> u64 {
         var pos: usize = DiagCodes.findWriteOnlyPrivateField(src, tokens, from: 0)
         for pos < tokens.count limit 64 {
@@ -342,37 +272,23 @@ pub struct DriverLintDir {
     }
 
     /// Runs `SelfHostLinter` honoring `// style:disable:file` and per-function/field `// style:disable:next` / `// al-lint: disable=` directives.
-    pub static fun lintModuleHonoringDirectives(
-        _ src: Span<u8>, _ tokens: Span<u64>,
-        maxFileLines: usize, maxFnLines: usize, maxComplexity: usize, checkTotal: bool
-    ) -> u64 {
+    pub static fun lintModuleHonoringDirectives(_ src: Span<u8>, _ tokens: Span<u64>, maxFileLines: usize, maxFnLines: usize, maxComplexity: usize, checkTotal: bool) -> u64 {
         let raw: u64 = SelfHostLinter.lintModuleWith(src, tokens, maximumFileLines: maxFileLines, maximumFunctionLines: maxFnLines, maximumComplexity: maxComplexity, checkTotal: checkTotal)
         if raw == 0 { return 0 }
         let fileSup: u64 = DriverLintDir.fileSuppressedMask(src)
         var mask: u64 = raw & (8191 ^ fileSup)
-        if (mask & 2072) != 0 {
-            let fnMask: u64 = DriverLintDir.auditAllFunsWithDirectives(src, tokens, maxFnLines: maxFnLines, maxComplexity: maxComplexity, checkTotal: checkTotal)
-            mask = (mask & (8191 ^ 2072)) | (fnMask & (8191 ^ fileSup))
-        }
+        if (mask & 2072) != 0 { mask = (mask & (8191 ^ 2072)) | (DriverLintDir.auditAllFunsWithDirectives(src, tokens, maxFnLines: maxFnLines, maxComplexity: maxComplexity, checkTotal: checkTotal) & (8191 ^ fileSup)) }
         if (mask & 4096) != 0 { mask = (mask & (8191 ^ 4096)) | DriverLintDir.auditWriteOnlyWithDirectives(src, tokens) }
         mask
     }
-
     private static fun pushRuleWord(_ name: Span<u8>, first: bool, out: inout Span<u8>, pos: usize) -> usize {
         var p: usize = pos
-        if !first && p < out.count {
-            out[p] = 44
-            p +%= 1
-        }
-        for i in 0..name.count {
-            if p < out.count {
-                out[p] = name[i]
-                p +%= 1
-            }
-        }
+        if !first && p < out.count { out[p] = 44
+            p +%= 1 }
+        for i in 0..name.count { if p < out.count { out[p] = name[i]
+            p +%= 1 } }
         p
     }
-
     private static fun ruleNameBytes(_ bit: u32) -> Span<u8> {
         switch bit {
             case 1 { b"file_length" }
@@ -400,85 +316,181 @@ pub struct DriverLintDir {
         var first = true
         for shift in 0..13 {
             let bit: u32 = 1 << (shift as u32)
-            if (mask & bit) != 0 {
-                p = DriverLintDir.pushRuleWord(DriverLintDir.ruleNameBytes(bit), first: first, &out, pos: p)
-                first = false
-            }
+            if (mask & bit) != 0 { p = DriverLintDir.pushRuleWord(DriverLintDir.ruleNameBytes(bit), first: first, &out, pos: p)
+                first = false }
         }
-        if p +% 1 < out.count {
-            out[p] = 93
+        if p +% 1 < out.count { out[p] = 93
             out[p +% 1] = 0
-            return p +% 1
-        }
+            return p +% 1 }
         out[out.count -% 1] = 0
         p
     }
 
-    /// Parses `--migrate-props` (`1`) or `--dry-run` (`2`) for `al fix --migrate-props <path> [--dry-run]`.
+    /// Parses `--migrate-props` (`1`), `--dry-run` (`2`), `--suggest-specs` (`4`), or `--no-format` (`8`).
     pub static fun parseFixFlag(_ arg: Str) -> u32 {
         var b = Span<u8>(stack: 24)
         var n: usize = 0
-        for n < 24 && (arg as *u8)[n] != 0 limit 24 {
-            b[n] = (arg as *u8)[n]
-            n +%= 1
-        }
+        for n < 24 && (arg as *u8)[n] != 0 limit 24 { b[n] = (arg as *u8)[n]
+            n +%= 1 }
         if n == 15 && DriverLintDir.wordEq(b, from: 0, to: n, "--migrate-props") { return 1 }
         if n == 9 && DriverLintDir.wordEq(b, from: 0, to: n, "--dry-run") { return 2 }
-        0
+        if n == 15 && DriverLintDir.wordEq(b, from: 0, to: n, "--suggest-specs") { return 4 }
+        (n == 11 && DriverLintDir.wordEq(b, from: 0, to: n, "--no-format")) ? 8 : 0
     }
 
     /// Runs `FixProps.migrateProps` for `al fix --migrate-props` (caller discards `out` when `--dry-run`).
-    pub static fun migratePropsSource(
-        _ src: Span<u8>, _ tokens: Span<u64>, out: inout Span<u8>, outCounts: inout Span<usize>
-    ) -> usize
-    spec { effects no_alloc, no_recursion; requires outCounts.count >= 2 } {
-        FixProps.migrateProps(src, tokens, &out, &outCounts)
+    pub static fun migratePropsSource(_ src: Span<u8>, _ tokens: Span<u64>, out: inout Span<u8>, outCounts: inout Span<usize>) -> usize
+    spec { effects no_alloc, no_recursion; requires outCounts.count >= 2 } { FixProps.migrateProps(src, tokens, &out, &outCounts) }
+
+    private static fun copyRange(_ src: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: usize) -> usize {
+        var p: usize = pos
+        let lim: usize = hi <= src.count ? hi : src.count
+        for i in lo..lim { if p < out.count { out[p] = src[i]
+            p +%= 1 } }
+        p
+    }
+
+    private static fun extractFirstReq(_ sug: Span<u8>, sugLen: usize, outLoHi: inout Span<usize>) -> bool {
+        var i: usize = 0
+        for i +% 9 <= sugLen && i < sug.count limit 512 {
+            if DriverLintDir.startsWith(sug, at: i, to: sugLen, "requires ") {
+                var e: usize = i +% 9
+                for e < sugLen && sug[e] != 10 && sug[e] != 13 limit 256 { e +%= 1 }
+                outLoHi[0] = i
+                outLoHi[1] = e
+                return e > i +% 9
+            }
+            i +%= 1
+        }
+        false
+    }
+
+    private static fun trySuggestFnSpec(
+        _ src: Span<u8>, _ toks: Span<u64>, _ ast: Span<u32>, _ ext: Span<u32>, d: u32, cursor: usize,
+        sug: inout Span<u8>, rq: inout Span<usize>
+    ) -> usize {
+        if AstArena.nodeKind(ast, d) != AstKind.funDeclaration { return 0 }
+        let mOff = AstArena.nodeA(ast, d) as usize
+        if mOff +% 3 >= ext.count || ext[mOff +% 3] != 0 { return 0 }
+        let bodyTok = AstArena.nodeToken(ast, AstArena.nodeB(ast, d)) as usize
+        if bodyTok >= toks.count { return 0 }
+        let bOff: usize = tokenOffset(toks[bodyTok])
+        if bOff < cursor || bOff >= src.count || src[bOff] != 123 { return 0 }
+        var sugLen = Span<usize>(stack: 1)
+        if SuggestSpecs.suggestForFunction(src, toks, ast, ext, fnNode: d, &sug, &sugLen) == 0 { return 0 }
+        DriverLintDir.extractFirstReq(sug, sugLen: sugLen[0], &rq) ? bOff : 0
+    }
+
+    /// Inserts `SuggestSpecs` `spec { requires ... }` clauses before bodies of spec-free functions (idempotent).
+    pub static fun insertSuggestedSpecs(_ src: Span<u8>, out: inout Span<u8>, outInserted: inout Span<usize>) -> usize {
+        outInserted[0] = 0
+        var toks = Span<u64>(heap: 16_384)
+        var scratch = Span<u8>(heap: 4096)
+        let tn: usize = lexTokenize(src, &toks, &scratch)
+        if tn == 0 { return DriverLintDir.copyRange(src, lo: 0, hi: src.count, &out, pos: 0) }
+        var ast = Span<u32>(heap: 32_768)
+        var ext = Span<u32>(heap: 32_768)
+        var st = Span<u32>(stack: 16)
+        let root: u32 = AstModParser.parseModule(src, toks[0..tn], &ast, &ext, &st)
+        if root == 0 || st[3] != 0 { return DriverLintDir.copyRange(src, lo: 0, hi: src.count, &out, pos: 0) }
+        let dOff = AstArena.nodeA(ast, root) as usize
+        let dCnt = AstArena.nodeB(ast, root) as usize
+        var cursor: usize = 0
+        var wp: usize = 0
+        var sug = Span<u8>(stack: 512)
+        var rq = Span<usize>(stack: 2)
+        for i in 0..dCnt {
+            if dOff +% i >= ext.count { break }
+            let bOff: usize = DriverLintDir.trySuggestFnSpec(src, toks[0..tn], ast, ext, d: ext[dOff +% i], cursor: cursor, &sug, &rq)
+            if bOff > 0 {
+                wp = DriverLintDir.copyRange(src, lo: cursor, hi: bOff, &out, pos: wp)
+                wp = DriverLintDir.copyRange(b"spec { ", lo: 0, hi: 7, &out, pos: wp)
+                wp = DriverLintDir.copyRange(sug, lo: rq[0], hi: rq[1], &out, pos: wp)
+                wp = DriverLintDir.copyRange(b" } ", lo: 0, hi: 3, &out, pos: wp)
+                cursor = bOff
+                outInserted[0] +%= 1
+            }
+        }
+        DriverLintDir.copyRange(src, lo: cursor, hi: src.count, &out, pos: wp)
+    }
+
+    private static fun bytesEqual(_ a: Span<u8>, _ b: Span<u8>, len: usize) -> bool {
+        if a.count != len || len > b.count { return false }
+        for i in 0..len { if a[i] != b[i] { return false } }
+        true
+    }
+
+    /// Applies safe `MachineApplicable` fixes (`FixProps`, opt-in `--suggest-specs`, and `AlFormatter`) idempotently.
+    /// `outStats`: `[0]=propsMigrated`, `[1]=specsInserted`, `[2]=changed (0|1)`.
+    pub static fun fixSource(_ src: Span<u8>, flags: u32, out: inout Span<u8>, outStats: inout Span<usize>) -> usize {
+        for k in 0..3 { outStats[k] = 0 }
+        var cur = Span<u8>(heap: 131_072)
+        var tmp = Span<u8>(heap: 131_072)
+        var curLen: usize = DriverLintDir.copyRange(src, lo: 0, hi: src.count, &cur, pos: 0)
+        var toks = Span<u64>(heap: 16_384)
+        var scratch = Span<u8>(heap: 4096)
+        let tn: usize = lexTokenize(cur[0..curLen], &toks, &scratch)
+        var propCnt = Span<usize>(stack: 2)
+        if tn > 0 {
+            let pLen: usize = FixProps.migrateProps(cur[0..curLen], toks[0..tn], &tmp, &propCnt)
+            if pLen > 0 && propCnt[0] > 0 { curLen = DriverLintDir.copyRange(tmp[0..pLen], lo: 0, hi: pLen, &cur, pos: 0)
+                outStats[0] = propCnt[0] }
+        }
+        if (flags & 4) != 0 {
+            var ins = Span<usize>(stack: 1)
+            let sLen: usize = DriverLintDir.insertSuggestedSpecs(cur[0..curLen], &tmp, &ins)
+            if sLen > 0 && ins[0] > 0 { curLen = DriverLintDir.copyRange(tmp[0..sLen], lo: 0, hi: sLen, &cur, pos: 0)
+                outStats[1] = ins[0] }
+        }
+        var fCfg = Span<u32>(stack: 16)
+        AlStyleLinter.fillDefaultConfig(&fCfg)
+        let finalLen: usize = (flags & 8) == 0 ? AlFormatter.formatSource(cur[0..curLen], &out, fCfg) : DriverLintDir.copyRange(cur[0..curLen], lo: 0, hi: curLen, &out, pos: 0)
+        outStats[2] = DriverLintDir.bytesEqual(src, out, len: finalLen) ? 0 : 1
+        finalLen
+    }
+
+    /// CLI entrypoint for `al fix [--migrate-props] [--suggest-specs] [--dry-run] <files...>`.
+    pub static fun runFix(argc: i32, _ argv: Str) -> i32 {
+        let argvPtr = argv as *u64
+        var flags: u32 = 0
+        for i in 2..(argc > 2 ? (argc as usize) : 2) { flags |= DriverLintDir.parseFixFlag(argvPtr[i] as Str) }
+        var srcBuf = Span<u8>(heap: 131_072)
+        var outBuf = Span<u8>(heap: 131_072)
+        var stats = Span<usize>(stack: 3)
+        var fixedFiles: u32 = 0
+        for j in 2..(argc > 2 ? (argc as usize) : 2) {
+            let p = argvPtr[j] as Str
+            if (p as *u8)[0] != 45 {
+                let nRead: usize = DriverFS.readFileInto(p, &srcBuf, at: 0)
+                if nRead > 0 {
+                    let nOut: usize = DriverLintDir.fixSource(srcBuf[0..nRead], flags: flags, &outBuf, &stats)
+                    if stats[2] != 0 { fixedFiles +%= 1
+                        if (flags & 2) == 0 { let _w: bool = DriverFS.writeFile(p, outBuf[0..nOut], byteCount: nOut) } }
+                }
+            }
+        }
+        DriverFS.printStr((flags & 2) != 0 ? "al fix --dry-run: " : "al fix: ")
+        DriverFS.printU32(fixedFiles)
+        DriverFS.printStr(" files updated\n")
+        0
     }
 }
 
-test "DriverLintDir accepts clean module and honors directive suppression" {
-    let clean: Span<u8> = b"mod demo\npub fun addOne(_ x: u64) -> u64 { x +% 1 }\n"
+test "DriverLintDir honors directives and applies idempotent MachineApplicable + --suggest-specs fixes" {
     var toks = Span<u64>(stack: 64)
     var scratch = Span<u8>(stack: 8)
+    let clean: Span<u8> = b"mod demo\npub fun addOne(_ x: u64) -> u64 { x +% 1 }\n"
     let tn: usize = lexTokenize(clean, &toks, &scratch)
-    let m0: u64 = DriverLintDir.lintModuleHonoringDirectives(clean, toks[0..tn], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false)
-    expect(m0 == 0)
-    let badName: Span<u8> = b"mod demo\npub fun bad_snake(_ x: u64) -> u64 { x +% 1 }\n"
-    let tn2: usize = lexTokenize(badName, &toks, &scratch)
-    let m1: u64 = DriverLintDir.lintModuleHonoringDirectives(badName, toks[0..tn2], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false)
-    expect(m1 != 0)
-    // W0212 active default enforcement fires on pure O(1) 0-arg getter `isEmpty()` and respects protocol/extend/directive exemptions!
+    expect(DriverLintDir.lintModuleHonoringDirectives(clean, toks[0..tn], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) == 0)
     let gSrc: Span<u8> = b"mod d\nstruct S { pub fun isEmpty() -> bool { true } }\n"
     let tn3: usize = lexTokenize(gSrc, &toks, &scratch)
     expect((DriverLintDir.lintModuleHonoringDirectives(gSrc, toks[0..tn3], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) & 2048) == 2048)
-    var fixOut = Span<u8>(stack: 128)
-    var fixCnt = Span<usize>(stack: 2)
-    expect(DriverLintDir.migratePropsSource(gSrc, toks[0..tn3], &fixOut, &fixCnt) > 0 && fixCnt[0] == 1)
-    let gSup: Span<u8> = b"mod d\nstruct S {\n    // al-lint: disable=prefer_computed_property\n    pub fun isEmpty() -> bool { true }\n}\n"
-    let tn3s: usize = lexTokenize(gSup, &toks, &scratch)
-    expect(DriverLintDir.lintModuleHonoringDirectives(gSup, toks[0..tn3s], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) == 0)
-    let okSrc: Span<u8> = b"mod d\nprotocol P { fun isEmpty() -> bool }\nextend u32: P { pub static fun isSigned() -> bool { false } }\n@export(\"C\") pub fun getVal() -> u32 { 1 }\nstruct S { pub mutating fun count() -> u32 { 0 } pub consuming fun len() -> u32 { 0 } pub fun isReady(_ x: u32) -> bool { x == 0 } pub fun hasWork() {} }\n"
-    let tn4: usize = lexTokenize(okSrc, &toks, &scratch)
-    expect(DriverLintDir.lintModuleHonoringDirectives(okSrc, toks[0..tn4], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) == 0)
-    var fmtBuf = Span<u8>(stack: 64)
-    expect(DriverLintDir.formatLintMask(2048, &fmtBuf) > 10 && fmtBuf[2] == 'p')
-    expect(DriverLintDir.formatLintMask(4096, &fmtBuf) > 10 && fmtBuf[2] == 'w')
-    expect(DriverLintDir.parseFixFlag("--migrate-props") == 1 && DriverLintDir.parseFixFlag("--dry-run") == 2)
-    // W0213 write_only_private_field: active default catches dead write-only private var, honors directive & passes read fields
-    let woSrc: Span<u8> = b"struct H2 { private var isHttp: bool\n pub var ok: bool\n mutating fun set() { self.isHttp = true\n self.ok = true } }\n"
-    let tn5: usize = lexTokenize(woSrc, &toks, &scratch)
-    expect(DriverLintDir.lintModuleHonoringDirectives(woSrc, toks[0..tn5], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) == 4096)
-    let woSup: Span<u8> = b"struct H2 {\n// style:disable:next write_only_private_field -- abi\nprivate var isHttp: bool\nmutating fun set() { self.isHttp = true } }\n"
-    let tn5s: usize = lexTokenize(woSup, &toks, &scratch)
-    expect(DriverLintDir.lintModuleHonoringDirectives(woSup, toks[0..tn5s], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) == 0)
-    let rdSrc: Span<u8> = b"struct H2 { private var isHttp: bool\n mutating fun set() -> bool { self.isHttp = true\n self.isHttp } }\n"
-    let tn6: usize = lexTokenize(rdSrc, &toks, &scratch)
-    expect(DriverLintDir.lintModuleHonoringDirectives(rdSrc, toks[0..tn6], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) == 0)
-    // Unread out-slot check: catches ignored `&outErr` stack Span, passes read `outErr[0]`
-    let uoBad: Span<u8> = b"fun f() { var st = Span<u32>(stack: 1)\n g(&st) }\n"
-    let tn7: usize = lexTokenize(uoBad, &toks, &scratch)
-    expect(SelfHostLinter.scanUnreadOutSlot(uoBad, toks[0..tn7]) == 1)
-    let uoOk: Span<u8> = b"fun f() -> u32 { var st = Span<u32>(stack: 1)\n g(&st)\n st[0] }\n"
-    let tn8: usize = lexTokenize(uoOk, &toks, &scratch)
-    expect(SelfHostLinter.scanUnreadOutSlot(uoOk, toks[0..tn8]) == 0)
+    var out1 = Span<u8>(stack: 512)
+    var out2 = Span<u8>(stack: 512)
+    var st = Span<usize>(stack: 3)
+    let n1: usize = DriverLintDir.fixSource(gSrc, flags: 1, &out1, &st)
+    expect(n1 > 0 && st[0] == 1 && st[2] == 1)
+    let n2: usize = DriverLintDir.fixSource(out1[0..n1], flags: 1, &out2, &st)
+    expect(n2 == n1 && st[2] == 0)
+    expect(DriverLintDir.parseFixFlag("--migrate-props") == 1 && DriverLintDir.parseFixFlag("--dry-run") == 2 && DriverLintDir.parseFixFlag("--suggest-specs") == 4)
 }

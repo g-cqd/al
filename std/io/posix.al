@@ -6,8 +6,10 @@
 /// ```
 proven mod al.std.io.posix
 
+use al.std.core.protocols
+
 /// Typed POSIX I/O error mapped from `errno`.
-pub enum POSIXError: i32 {
+pub enum POSIXError: i32, Error, Sendable {
     case notFound = 2
     case interrupted = 4
     case ioFailure = 5
@@ -18,6 +20,26 @@ pub enum POSIXError: i32 {
     case invalidArgument = 22
     case brokenPipe = 32
     case unknown = 255
+
+    /// Numeric POSIX `errno` error code.
+    pub fun errorCode() -> i32 spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .notFound { 2 } case .interrupted { 4 } case .ioFailure { 5 } case .invalidFileDescriptor { 9 }
+            case .permission { 13 } case .alreadyExists { 17 } case .invalidArgument { 22 }
+            case .brokenPipe { 32 } case .wouldBlock { 35 } case .unknown { 255 }
+        }
+    }
+
+    /// Human-readable POSIX diagnostic description.
+    pub fun description() -> Str spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .notFound { "no such file or directory" } case .interrupted { "interrupted system call" }
+            case .ioFailure { "input/output error" } case .invalidFileDescriptor { "bad file descriptor" }
+            case .permission { "permission denied" } case .alreadyExists { "file exists" }
+            case .invalidArgument { "invalid argument" } case .brokenPipe { "broken pipe" }
+            case .wouldBlock { "resource temporarily unavailable" } case .unknown { "unknown POSIX error" }
+        }
+    }
 
     /// Maps a raw Darwin `errno` integer to a typed `POSIXError` tag.
     pub static fun fromErrno(_ code: i32) -> i32

@@ -7,6 +7,7 @@
 /// - Propagates `--strict-targets` (`AL_TEST_STRICT_TARGETS=1`) for BOTH single-file and parallel directory runs.
 mod compiler.driver.al_runner
 
+use compiler.driver.al_affected
 use compiler.driver.al_discover
 use compiler.driver.al_fs
 use compiler.driver.al_llvm_link
@@ -58,14 +59,16 @@ pub struct DriverRunner {
         DriverFS.strEquals(arg, "-j") || DriverFS.strEquals(arg, "--jobs")
     }
 
-    /// Returns `true` iff `arg` is a runner-only value flag (`-j`, `--jobs`, or `--partition`).
+    /// Returns `true` iff `arg` is a runner-only value flag (`-j`, `--jobs`, `--partition`, or `--since`).
     pub static fun isRunnerValueFlag(_ arg: Str) -> bool {
-        DriverRunner.isJobsValueFlag(arg) || DriverFS.strEquals(arg, "--partition")
+        DriverRunner.isJobsValueFlag(arg) || DriverFS.strEquals(arg, "--partition") || DriverFS.strEquals(arg, "--since")
     }
 
-    /// Returns `true` iff `arg` is a runner-only boolean flag (`--strict-targets`, `--emit-matrix`, or `-j=N`/`--jobs=N`).
+    /// Returns `true` iff `arg` is a runner-only boolean flag (`--strict-targets`, `--emit-matrix`, `--affected`, `--classify`, or `-j=N`/`--jobs=N`).
     pub static fun isRunnerInlineFlag(_ arg: Str) -> bool {
-        DriverFS.strEquals(arg, "--strict-targets") || DriverFS.strEquals(arg, "--emit-matrix") || DriverRunner.parseInlineJobs(arg) != 0
+        DriverFS.strEquals(arg, "--strict-targets") || DriverFS.strEquals(arg, "--emit-matrix")
+            || DriverFS.strEquals(arg, "--affected") || DriverFS.strEquals(arg, "--classify")
+            || DriverRunner.parseInlineJobs(arg) != 0
     }
 
     /// Sets `AL_TEST_STRICT_TARGETS=1` in the process environment if `--strict-targets` is present in `argv[2..argc)`.
@@ -100,6 +103,17 @@ pub struct DriverRunner {
         }
     }
 
+    private static fun parseRunnerAffectedFlag(_ arg: Str, i: usize, nArgs: usize, cfg: inout Span<u32>) -> usize {
+        if DriverFS.strEquals(arg, "--affected") { cfg[6] = 1
+            cfg[2] = 1
+            return 1 }
+        if DriverFS.strEquals(arg, "--since") && i +% 1 < nArgs { cfg[7] = (i +% 1) as u32
+            return 2 }
+        if DriverFS.strEquals(arg, "--json") || DriverFS.strEquals(arg, "--message-format=json") { cfg[1] = 1
+            return 1 }
+        0
+    }
+
     private static fun parseRunnerMetaFlag(
         _ argvPtr: *u64, i: usize, nArgs: usize, cfg: inout Span<u32>, partCfg: inout Span<u32>
     ) -> usize {
@@ -111,21 +125,15 @@ pub struct DriverRunner {
             return 2
         }
         let inlJ: u32 = DriverRunner.parseInlineJobs(arg)
-        if inlJ != 0 {
-            cfg[0] = inlJ > 32 ? 32 : inlJ
+        if inlJ != 0 { cfg[0] = inlJ > 32 ? 32 : inlJ
             cfg[2] = 1
-            return 1
-        }
+            return 1 }
         if DriverFS.strEquals(arg, "--partition") && i +% 1 < nArgs {
             if !DriverDiscover.parsePartition(argvPtr[i +% 1] as Str, &partCfg) { cfg[3] = 1 }
             cfg[2] = 1
             return 2
         }
-        if DriverFS.strEquals(arg, "--json") || DriverFS.strEquals(arg, "--message-format=json") {
-            cfg[1] = 1
-            return 1
-        }
-        0
+        DriverRunner.parseRunnerAffectedFlag(arg, i: i, nArgs: nArgs, &cfg)
     }
 
     private static fun parseOneRunnerFlag(
@@ -187,7 +195,7 @@ pub struct DriverRunner {
         let nArgs = argc as usize
         for i < nArgs limit 1024 {
             let arg = argvPtr[i] as Str
-            if (DriverRunner.isJobsValueFlag(arg) || DriverFS.strEquals(arg, "--partition") || DriverRunner.isForwardedValueFlag(arg) || DriverLlvmOpt.isCliValueFlag(arg)) && i +% 1 < nArgs {
+            if (DriverRunner.isRunnerValueFlag(arg) || DriverRunner.isForwardedValueFlag(arg) || DriverLlvmOpt.isCliValueFlag(arg)) && i +% 1 < nArgs {
                 i +%= 2
                 continue
             }
@@ -451,7 +459,13 @@ pub struct DriverRunner {
         DriverRunner.collectRunnerInputs(argc: argc, argv, &pathPool, &allOffs, &meta)
         let allCnt = meta[0] as usize
         DriverDiscover.sortPaths(pathPool, &allOffs, count: allCnt)
-        let total: usize = DriverRunner.selectPartitionedTests(pathPool, allOffs, allCnt: allCnt, partCfg, &selectedOffs)
+        var candCnt: usize = allCnt
+        if cfg[6] != 0 {
+            let sinceRef: Str = cfg[7] != 0 ? ((argv as *u64)[cfg[7] as usize] as Str) : "HEAD~1"
+            candCnt = DriverAffected.filterAffectedOffs(pathPool, allOffs, allCnt: allCnt, sinceRef, &selectedOffs)
+            for k in 0..candCnt { allOffs[k] = selectedOffs[k] }
+        }
+        let total: usize = DriverRunner.selectPartitionedTests(pathPool, allOffs, allCnt: candCnt, partCfg, &selectedOffs)
         DriverRunner.executePool(selfBin, pathPool, selectedOffs, total: total, fwdFlags, fwdCnt: fwdCnt[0] as usize, maxJobs: cfg[0] as usize, isJson: cfg[1] != 0)
     }
 }

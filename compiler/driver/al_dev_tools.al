@@ -3,6 +3,7 @@ mod compiler.driver.al_dev_tools
 
 use compiler.ast.arena
 use compiler.ast.parse_mod
+use compiler.driver.al_affected
 use compiler.driver.al_fs
 use compiler.driver.al_lsp
 use compiler.driver.al_matrix
@@ -357,32 +358,53 @@ pub struct DriverDevTools {
         DriverLsp.run()
     }
 
+    private static fun pipelineBoolFlag(_ a: Str) -> u32 {
+        if DriverFS.strEquals(a, "--dry-run") { return 1 }
+        if DriverFS.strEquals(a, "--json") { return 2 }
+        if DriverFS.strEquals(a, "--no-cache") { return 8 }
+        DriverFS.strEquals(a, "--affected") ? 16 : 0
+    }
+
     private static fun parsePipelineArgs(argc: i32, _ argvPtr: *u64, outPaths: inout Span<u64>) -> u32 {
         outPaths[0] = "al.toml" as u64
         outPaths[1] = "" as u64
+        outPaths[2] = "HEAD~1" as u64
         var flags: u32 = 0
         var i: usize = 2
         for i < (argc as usize) limit 64 {
             let a = argvPtr[i] as Str
-            if DriverFS.strEquals(a, "--dry-run") { flags = flags | 1 }
-            else if DriverFS.strEquals(a, "--json") { flags = flags | 2 }
-            else if DriverFS.strEquals(a, "--no-cache") { flags = flags | 8 }
-            else if DriverFS.strEquals(a, "--manifest") && i +% 1 < (argc as usize) {
-                i +%= 1
-                outPaths[0] = argvPtr[i]
-            } else if DriverFS.strEquals(a, "--help") || DriverFS.strEquals(a, "-h") { return 4 }
+            let bf: u32 = DriverDevTools.pipelineBoolFlag(a)
+            if bf != 0 { flags = flags | bf }
+            else if DriverFS.strEquals(a, "--since") && i +% 1 < (argc as usize) { i +%= 1
+                outPaths[2] = argvPtr[i] }
+            else if DriverFS.strEquals(a, "--manifest") && i +% 1 < (argc as usize) { i +%= 1
+                outPaths[0] = argvPtr[i] }
+            else if DriverFS.strEquals(a, "--help") || DriverFS.strEquals(a, "-h") { return 4 }
             else if (a as *u8)[0] != '-' { outPaths[1] = argvPtr[i] }
             i +%= 1
         }
         flags
     }
 
-    /// Runs `al pipeline [name] [--manifest path] [--dry-run] [--json] [--no-cache]` — parses CLI flags and delegates to `DriverPipeline`.
+    private static fun prunePipelineAffected(_ toml: Span<u8>, _ sinceRef: Str, meta: inout Span<u32>, counts: Span<u32>) {
+        var chBuf = Span<u8>.allocate(count: 65_536)
+        defer { chBuf.deallocate() }
+        let chLen: usize = DriverAffected.readGitChangedFiles(sinceRef, &chBuf)
+        let n = counts[0] as usize
+        for i in 0..n {
+            if (meta[i *% 8 +% 6] & 2) == 0 { continue }
+            if !DriverAffected.stepInputsAffected(toml, stepOff: meta[i *% 8] as usize, chBuf, changedLen: chLen) {
+                meta[i *% 8 +% 6] = meta[i *% 8 +% 6] & 0xFFFF_FFFD
+            }
+        }
+    }
+
+    /// Runs `al pipeline [name] [--manifest path] [--dry-run] [--json] [--no-cache] [--affected] [--since ref]`.
     pub static fun runPipeline(t0: u64, argc: i32, _ argv: Str) -> i32 {
-        var paths = Span<u64>(stack: 2)
+        var paths = Span<u64>(stack: 3)
         let flags: u32 = DriverDevTools.parsePipelineArgs(argc: argc, argv as *u64, &paths)
         if flags == 4 {
-            DriverFS.printStr("usage: al pipeline [name] [--manifest al.toml] [--dry-run] [--json] [--no-cache]\n")
+            DriverFS.printStr("usage: al pipeline [name] [--manifest al.toml] [--dry-run] [--json] [--no-cache] [--affected] [--since HEAD~1]\n")
             return 0
         }
         var toml = Span<u8>(heap: 65_536)
@@ -396,6 +418,7 @@ pub struct DriverDevTools {
         var pipeSteps = Span<u32>(stack: 128)
         var counts = Span<u32>(stack: 8)
         let err: u32 = DriverPipeline.planPipeline(toml[0..nRead], paths[1] as Str, &meta, &rawDeps, &pipeSteps, &counts)
+        if err == 0 && (flags & 16) != 0 { DriverDevTools.prunePipelineAffected(toml[0..nRead], paths[2] as Str, &meta, counts) }
         var out = Span<u8>(heap: 32_768)
         let outLen: usize = DriverPipeline.formatPlan(toml[0..nRead], meta, counts, asJson: (flags & 2) != 0, &out)
         if err != 0 || (flags & 1) != 0 {

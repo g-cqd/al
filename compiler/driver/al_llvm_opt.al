@@ -8,7 +8,7 @@ use compiler.driver.al_fs
 use compiler.driver.al_llvm_dit
 use compiler.driver.al_llvm_pco
 
-native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
+extern "C" fun dlsym(_ handle: Str, _ symbol: Str) -> Str
 
 pub struct DriverLlvmOpt {
     /// Runs interprocedural nested-DIT elision + `function(sroa),cgscc(inline)` before `default<O2/O3>`.

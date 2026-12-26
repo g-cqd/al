@@ -4,6 +4,7 @@
 /// `al lint <dir|files...>` recursive expansion, zero-alloc `hasTestBlock`, and FNV-1a/slice sharding.
 mod compiler.driver.al_discover
 
+use compiler.driver.al_affected
 use compiler.driver.al_diag
 use compiler.driver.al_fs
 use compiler.driver.al_llvm_opt
@@ -264,20 +265,6 @@ pub struct DriverDiscover {
         ((DriverDiscover.fnv1a64(path) % (n as u64)) as usize) == (m -% 1)
     }
 
-    private static fun printJsonEscaped(_ bytes: Span<u8>) {
-        var buf = Span<u8>(stack: 1024)
-        var pos: usize = 0
-        for i in 0..bytes.count {
-            let c: u8 = bytes[i]
-            if (c == '"' || c == '\\') && pos +% 2 < buf.count { buf[pos] = '\\'
-                pos +%= 1 }
-            if pos +% 1 < buf.count { buf[pos] = c
-                pos +%= 1 }
-        }
-        buf[pos] = 0
-        DriverFS.printStr(buf.ptr)
-    }
-
     private static fun parseListFlags(argc: i32, _ argv: Str, cfg: inout Span<u32>, partCfg: inout Span<u32>) -> bool {
         let argvPtr = argv as *u64
         var i: usize = 2
@@ -288,10 +275,12 @@ pub struct DriverDiscover {
                 i +%= 1 }
             else if DriverFS.strEquals(arg, "--json") || DriverFS.strEquals(arg, "--message-format=json") { cfg[1] = 1
                 i +%= 1 }
+            else if DriverFS.strEquals(arg, "--classify") { cfg[3] = 1
+                i +%= 1 }
             else if DriverFS.strEquals(arg, "--partition") && i +% 1 < nArgs {
                 if !DriverDiscover.parsePartition(argvPtr[i +% 1] as Str, &partCfg) { cfg[2] = 1 }
                 i +%= 2
-            } else if DriverLlvmOpt.isCliValueFlag(arg) && i +% 1 < nArgs { i +%= 2 }
+            } else if (DriverFS.strEquals(arg, "--since") || DriverLlvmOpt.isCliValueFlag(arg)) && i +% 1 < nArgs { i +%= 2 }
             else { i +%= 1 }
         }
         cfg[0] != 0
@@ -304,7 +293,7 @@ pub struct DriverDiscover {
         let nArgs = argc as usize
         for i < nArgs limit 4160 {
             let arg = argvPtr[i] as Str
-            if DriverFS.strEquals(arg, "--partition") || DriverLlvmOpt.isCliValueFlag(arg) { i +%= 2
+            if DriverFS.strEquals(arg, "--partition") || DriverFS.strEquals(arg, "--since") || DriverLlvmOpt.isCliValueFlag(arg) { i +%= 2
                 continue }
             if (arg as *u8)[0] == '-' { i +%= 1
                 continue }
@@ -331,7 +320,9 @@ pub struct DriverDiscover {
         kept
     }
 
-    private static fun emitTestList(_ pathPool: Span<u8>, _ testOffs: Span<u32>, kept: usize, isJson: bool, _ partCfg: Span<u32>) {
+    private static fun emitTestList(_ pathPool: Span<u8>, _ testOffs: Span<u32>, kept: usize, isJson: bool, classify: bool, _ partCfg: Span<u32>) {
+        var scratch = Span<u8>.allocate(count: classify ? 1_048_576 : 16)
+        defer { scratch.deallocate() }
         if isJson { DriverFS.printStr("[") }
         var first = true
         for i in 0..kept {
@@ -339,21 +330,13 @@ pub struct DriverDiscover {
             let pStr: Str = pathPool[off..pathPool.count].ptr
             let pSlice: Span<u8> = pathPool[off..(off +% DriverFS.strLength(pStr))]
             if !DriverDiscover.matchesPartition(idx: i, total: kept, pSlice, partCfg) { continue }
-            if isJson {
-                if !first { DriverFS.printStr(",") }
-                DriverFS.printStr("{\"path\":\"")
-                DriverDiscover.printJsonEscaped(pSlice)
-                DriverFS.printStr("\",\"hasTests\":true}")
-            } else {
-                DriverFS.printStr(pStr)
-                DriverFS.printStr("\n")
-            }
+            DriverAffected.emitClassifiedListEntry(pStr, pSlice, isJson: isJson, classify: classify, first: first, &scratch)
             first = false
         }
         if isJson { DriverFS.printStr("]\n") }
     }
 
-    /// Executes `al test --list [--json] [--partition slice:m/n|hash:m/n] [dirs|files...]`, returning `-1` if `--list` is absent.
+    /// Executes `al test --list [--classify] [--json] [--partition slice:m/n|hash:m/n] [dirs|files...]`, returning `-1` if `--list` is absent.
     pub static fun tryRunTestList(argc: i32, _ argv: Str) -> i32 {
         var cfg = Span<u32>(stack: 4)
         var partCfg = Span<u32>(stack: 4)
@@ -373,7 +356,7 @@ pub struct DriverDiscover {
         let allCnt = meta[0] as usize
         DriverDiscover.sortPaths(pathPool, &allOffs, count: allCnt)
         let kept: usize = DriverDiscover.filterTestFiles(pathPool, allOffs, allCnt: allCnt, &testOffs)
-        DriverDiscover.emitTestList(pathPool, testOffs, kept: kept, isJson: cfg[1] != 0, partCfg)
+        DriverDiscover.emitTestList(pathPool, testOffs, kept: kept, isJson: cfg[1] != 0, classify: cfg[3] != 0, partCfg)
         0
     }
 

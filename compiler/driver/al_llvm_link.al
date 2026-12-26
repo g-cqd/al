@@ -13,11 +13,13 @@ use compiler.driver.al_capi_rt
 use compiler.driver.al_fs
 use compiler.driver.al_paths
 
-native fun dlopen(_ path: Str, _ mode: i32) -> Str
-native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
-native fun posix_spawn(_ pidOut: Str, _ path: Str, _ fileActs: Str, _ attrp: Str, _ argv: Str, _ envp: Str) -> i32
-native fun waitpid(_ pid: i32, _ statusOut: Str, _ options: i32) -> i32
-native fun unlink(_ path: Str) -> i32
+extern "C" {
+    fun dlopen(_ path: Str, _ mode: i32) -> Str
+    fun dlsym(_ handle: Str, _ symbol: Str) -> Str
+    fun posix_spawn(_ pidOut: Str, _ path: Str, _ fileActs: Str, _ attrp: Str, _ argv: Str, _ envp: Str) -> i32
+    fun waitpid(_ pid: i32, _ statusOut: Str, _ options: i32) -> i32
+    fun unlink(_ path: Str) -> i32
+}
 
 /// `al` zero-text LLVM 23 backend: direct `LLVMBuild*`, ORC LLJIT, `.o` codegen & `ld_prime`.
 pub struct DriverLlvmLink {

@@ -11,13 +11,15 @@ mod compiler.driver.al_seal
 use compiler.driver.al_cache
 use compiler.driver.al_fs
 
-native fun open(_ path: Str, _ flags: i32, _ mode: i32) -> i32
-native fun read(_ fd: i32, _ buf: Str, _ count: usize) -> i64
-native fun close(_ fd: i32) -> i32
-native fun fchmod(_ fd: i32, _ mode: i32) -> i32
-native fun unlink(_ path: Str) -> i32
-native fun lstat(_ path: Str, _ statBuf: Str) -> i32
-native fun dlsym(_ handle: Str, _ sym: Str) -> Str
+extern "C" {
+    fun open(_ path: Str, _ flags: i32, _ mode: i32) -> i32
+    fun read(_ fd: i32, _ buf: Str, _ count: usize) -> i64
+    fun close(_ fd: i32) -> i32
+    fun fchmod(_ fd: i32, _ mode: i32) -> i32
+    fun unlink(_ path: Str) -> i32
+    fun lstat(_ path: Str, _ statBuf: Str) -> i32
+    fun dlsym(_ handle: Str, _ sym: Str) -> Str
+}
 
 /// Pre-`dlopen` Merkle build seal reader & writer (`<outExe>.alseal`).
 pub struct DriverSeal {

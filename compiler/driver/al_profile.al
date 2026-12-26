@@ -17,7 +17,7 @@ use compiler.verify.boundary_audit
 use compiler.verify.manifest_caps
 use compiler.verify.profile_prove
 
-native fun unlink(_ path: Str) -> i32
+extern "C" fun unlink(_ path: Str) -> i32
 
 /// `al` CLI handler for `al profile` and `al audit --caps`.
 pub struct DriverProfileCli {

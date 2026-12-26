@@ -257,10 +257,11 @@ pub struct AstModMembers {
             || AstArena.tokenMatches(src, tok, b"ptr64") || AstArena.tokenMatches(src, tok, b"ptr32")
     }
 
-    /// Parses `target(<predicates>)` (single or comma-separated) cleanly without colliding with `Wire.funAccessorMask` (`0x2000`/`0x4000`) on struct methods.
+    /// Parses `@target(<predicates>)` or legacy `target(<predicates>)` (single or comma-separated) cleanly without colliding with `Wire.funAccessorMask` (`0x2000`/`0x4000`) on struct methods.
     pub static fun parseTargetModifier(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
         let cur: u64 = AstArena.cur(tokens, st)
-        if !AstArena.tokenIsWord(src, cur, 0x746567726174, len: 6) || tokenKind(AstArena.peek(tokens, st, 1)) != 35 { return 0 }
+        let isTgt: bool = AstArena.tokenIsWord(src, cur, 0x746567726174, len: 6) || (tokenKind(cur) == 32 && AstArena.tokenMatches(src, cur, b"@target"))
+        if !isTgt || tokenKind(AstArena.peek(tokens, st, 1)) != 35 { return 0 }
         let _tk: u32 = AstArena.bump(tokens, &st)
         let _lp: u32 = AstArena.bump(tokens, &st)
         var saw = false

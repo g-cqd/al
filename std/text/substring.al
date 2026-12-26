@@ -42,11 +42,17 @@ pub struct Substring: Sendable, ExpressibleByStringLiteral {
             : 0
     }
 
+    /// Constructs a `Substring` viewing `bytes[0..bytes.count)` (O(1), zero copy).
+    pub init(_ bytes: Span<u8>)
+    spec { effects no_alloc, no_recursion } {
+        let addr: u64 = bytes.count > 0 ? (bytes.rawPtr as u64) : 0
+        Self(address: addr, count: bytes.count)
+    }
+
     /// Creates a `Substring` viewing `bytes[0..bytes.count)` (O(1), zero copy).
     pub static fun fromSpan(_ bytes: Span<u8>) -> Substring
     spec { effects no_alloc, no_recursion } {
-        let addr: u64 = bytes.count > 0 ? (bytes.rawPtr as u64) : 0
-        Substring(address: addr, count: bytes.count)
+        Substring(bytes)
     }
 
     /// Creates a `Substring` viewing `bytes[start..end)` clamped safely to `bytes.count`.
@@ -296,7 +302,7 @@ pub struct Substring: Sendable, ExpressibleByStringLiteral {
 suite "Substring Swift-Idiomatic Slice, Parsing & Typo Distance" {
     test "slices, trims, compares with ==/switch, parses integers, bridges C strings, and computes edit distance" {
         let raw: Span<u8> = "  --rounds=21 \r\n"
-        let trimmed: Substring = Substring.fromSpan(raw).trimmed()
+        let trimmed: Substring = Substring(raw).trimmed()
         expect(trimmed.hasPrefix("--"))
         expect(trimmed.hasSuffix("21"))
         let eqIdx: usize = trimmed.firstIndex(of: '=')

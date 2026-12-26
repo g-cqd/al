@@ -10,12 +10,23 @@ use al.std.collections.array
 use al.std.collections.sequence
 use al.std.core.literals
 use al.std.core.ops
+use al.std.core.protocols
 use al.std.crypto.constant_time
 
 /// Typed error domain for linear heap-growing [[String]] operations.
-pub enum StringError: Sendable {
+pub enum StringError: Error, Sendable {
     case allocationFailed
     case indexOutOfBounds(usize)
+
+    /// Numeric `Error` code (`1..2`).
+    pub fun errorCode() -> i32 spec { effects no_alloc, no_recursion } {
+        switch self { case .allocationFailed { 1 } case .indexOutOfBounds(_) { 2 } }
+    }
+
+    /// Human-readable diagnostic description.
+    pub fun description() -> Str spec { effects no_alloc, no_recursion } {
+        switch self { case .allocationFailed { "string allocation failed" } case .indexOutOfBounds(_) { "string index out of bounds" } }
+    }
 }
 
 /// 24-byte inline-SSO / auto-growing NUL-terminated UTF-8 string (`String`).
@@ -77,23 +88,15 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         let n: usize = bytes.count
         if n <= 16 {
             var s = String(dataPtr: 0, byteCount: 0, byteCapacity: String.ssoHeader(n))
-            for i in 0..n {
-                s.setInlineByte(at: i, bytes[i])
-            }
+            for i in 0..n { s.setInlineByte(at: i, bytes[i]) }
             return s
         }
-        if n > 1_000_000_000 {
-            return String()
-        }
+        if n > 1_000_000_000 { return String() }
         let initialCapacity: usize = n + 1
         let ptr: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: (initialCapacity + 1) as u64) }
-        if ptr == 0 {
-            return String()
-        }
+        if ptr == 0 { return String() }
         var p: *u8 = ptr
-        for i in 0..n {
-            unsafe { p[i] = bytes[i] }
-        }
+        for i in 0..n { unsafe { p[i] = bytes[i] } }
         unsafe { p[n] = 0 }
         String(dataPtr: ptr, byteCount: n, byteCapacity: initialCapacity)
     }
@@ -102,25 +105,17 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     pub init(stringLiteral text: Str) {
         let raw = text as *u8
         var n: usize = 0
-        for unsafe { raw[n] } != 0 limit 1_000_000 {
-            n +%= 1
-        }
+        for unsafe { raw[n] } != 0 limit 1_000_000 { n +%= 1 }
         if n <= 16 {
             var s = String(dataPtr: 0, byteCount: 0, byteCapacity: String.ssoHeader(n))
-            for i in 0..n {
-                s.setInlineByte(at: i, unsafe { raw[i] })
-            }
+            for i in 0..n { s.setInlineByte(at: i, unsafe { raw[i] }) }
             return s
         }
         let initialCapacity: usize = n +% 1
         let ptr: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: (initialCapacity +% 1) as u64) }
-        if ptr == 0 {
-            return String()
-        }
+        if ptr == 0 { return String() }
         var p: *u8 = ptr
-        for i in 0..n {
-            unsafe { p[i] = raw[i] }
-        }
+        for i in 0..n { unsafe { p[i] = raw[i] } }
         unsafe { p[n] = 0 }
         String(dataPtr: ptr, byteCount: n, byteCapacity: initialCapacity)
     }
@@ -297,55 +292,29 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         unsafe { p[self.byteCount] = 0 }
     }
 
-    /// Appends a single byte and keeps the buffer NUL-terminated.
-    pub mutating fun pushByte(_ byte: u8) throws(StringError) {
-        try self.ensureCapacity(extra: 1)
-        if self.isInline {
-            let cur: usize = self.inlineLen()
-            self.setInlineByte(at: cur, byte)
-            self.byteCapacity = String.ssoHeader(cur +% 1)
-            return
-        }
-        var p: *u8 = self.dataPtr
-        unsafe { p[self.byteCount] = byte }
-        self.byteCount +%= 1
-        unsafe { p[self.byteCount] = 0 }
+    /// Appends bytes from a `Span<u8>` slice (`s.appendBytes(b"hello")`), auto-promoting past 16B SSO.
+    pub mutating fun appendBytes(_ bytes: Span<u8>) {
+        if bytes.count == 0 { return }
+        for i in 0..bytes.count { self.append(bytes[i]) }
     }
 
-    /// Appends up to `length` bytes from a NUL-terminated `Str` literal, stopping cleanly at NUL (prevents `.rodata` OOB reads).
-    pub mutating fun pushString(_ text: Str, count length: usize) throws(StringError) {
+    /// Appends a NUL-terminated `Str` (`s.appendStr("hello")`), auto-promoting past 16B SSO.
+    pub mutating fun appendStr(_ text: Str) {
         let raw = text as *u8
-        var actual: usize = 0
-        for actual < length && actual < 1_000_000 limit 1_000_000 {
-            if unsafe { raw[actual] } == 0 {
-                break
-            }
-            actual +%= 1
+        var i: usize = 0
+        for unsafe { raw[i] } != 0 limit 1_000_000 {
+            self.append(unsafe { raw[i] })
+            i +%= 1
         }
-        try self.ensureCapacity(extra: actual)
-        if self.isInline {
-            let base: usize = self.inlineLen()
-            for i in 0..actual {
-                self.setInlineByte(at: base +% i, unsafe { raw[i] })
-            }
-            self.byteCapacity = String.ssoHeader(base +% actual)
-            return
-        }
-        var p: *u8 = self.dataPtr
-        for i in 0..actual {
-            unsafe { p[self.byteCount +% i] = raw[i] }
-        }
-        self.byteCount +%= actual
-        unsafe { p[self.byteCount] = 0 }
     }
 
-    /// Formats an unsigned 64-bit integer in base-10 and appends it to this [[String]].
-    pub mutating fun pushU64(_ value: u64) throws(StringError) {
+    /// Formats an unsigned 64-bit integer in base-10 and appends it (`s.appendU64(42)`).
+    pub mutating fun appendU64(_ value: u64) {
         if value == 0 {
-            try self.pushByte('0')
+            self.append('0')
             return
         }
-        var digits = Span<u8>(capacity: 24)
+        var digits = Span<u8>(stack: 24)
         var n: u64 = value
         var digitCount: usize = 0
         for n > 0 && digitCount < 24 limit 24 - digitCount invariant digitCount <= 24 {
@@ -354,11 +323,59 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
             digitCount += 1
         }
         for i in 0..digitCount {
-            let index: usize = digitCount - 1 - i
-            if index < digits.count {
-                try self.pushByte(digits[index])
-            }
+            self.append(digits[digitCount - 1 - i])
         }
+    }
+
+    /// Resets length to `0` in O(1) while preserving heap capacity (or resetting inline SSO to empty).
+    pub mutating fun clear()
+    spec { effects no_alloc, no_recursion } {
+        if self.isInline {
+            self.dataPtr = 0
+            self.byteCount = 0
+            self.byteCapacity = String.ssoHeader(0)
+            return
+        }
+        self.byteCount = 0
+        if self.dataPtr != 0 {
+            var p: *u8 = self.dataPtr
+            unsafe { p[0] = 0 }
+        }
+    }
+
+    /// Zero-copy borrowed UTF-8 byte view of heap-backed bytes (or promotes inline SSO safely into `self.utf8`).
+    /// For zero-alloc views including <=16B inline SSO, prefer the built-in `self.utf8` property.
+    pub mutating fun asSpan() -> Span<u8> {
+        let n: usize = self.count
+        if n == 0 { return unsafe { Span(0 as *u8, count: 0) } }
+        if self.isInline && !self.promoteToHeap(minCapacity: n) {
+            return unsafe { Span(0 as *u8, count: 0) }
+        }
+        unsafe { Span(self.dataPtr as *u8, count: self.byteCount) }
+    }
+
+    /// Appends a single byte and keeps the buffer NUL-terminated.
+    pub mutating fun pushByte(_ byte: u8) throws(StringError) {
+        try self.ensureCapacity(extra: 1)
+        self.append(byte)
+    }
+
+    /// Appends up to `length` bytes from a NUL-terminated `Str` literal, stopping cleanly at NUL.
+    pub mutating fun pushString(_ text: Str, count length: usize) throws(StringError) {
+        let raw = text as *u8
+        var actual: usize = 0
+        for actual < length && actual < 1_000_000 limit 1_000_000 {
+            if unsafe { raw[actual] } == 0 { break }
+            actual +%= 1
+        }
+        try self.ensureCapacity(extra: actual)
+        for i in 0..actual { self.append(unsafe { raw[i] }) }
+    }
+
+    /// Formats an unsigned 64-bit integer in base-10 and appends it to this [[String]].
+    pub mutating fun pushU64(_ value: u64) throws(StringError) {
+        try self.ensureCapacity(extra: 20)
+        self.appendU64(value)
     }
 
     /// Returns the byte at `index`, throwing `StringError.indexOutOfBounds(index)` if out of range.
@@ -372,11 +389,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     /// Returns `true` when `needle` occurs at least once in this [[String]].
     pub fun containsByte(_ needle: u8) -> bool {
         let n: usize = self.count
-        for i in 0..n {
-            if self[i] == needle {
-                return true
-            }
-        }
+        for i in 0..n { if self[i] == needle { return true } }
         false
     }
 
@@ -384,25 +397,17 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     pub fun countSplits(by delimiter: u8) -> usize {
         var parts: usize = 1
         let n: usize = self.count
-        for i in 0..n {
-            if self[i] == delimiter {
-                parts +%= 1
-            }
-        }
+        for i in 0..n { if self[i] == delimiter { parts +%= 1 } }
         parts
     }
 
     /// Returns `true` when the contents match NUL-terminated `other` (bounded by `otherCount`) without reading past NUL.
     pub fun equalsString(_ other: Str, count otherCount: usize) -> bool {
-        if self.count != otherCount {
-            return false
-        }
+        if self.count != otherCount { return false }
         let raw = other as *u8
         for i in 0..otherCount {
             let ch: u8 = unsafe { raw[i] }
-            if ch == 0 || self[i] != ch {
-                return false
-            }
+            if ch == 0 || self[i] != ch { return false }
         }
         true
     }
@@ -411,16 +416,12 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     pub fun hash(into hasher: inout Hasher) {
         let n: usize = self.count
         hasher.combineU64(n as u64)
-        for i in 0..n {
-            hasher.combineU8(self[i])
-        }
+        for i in 0..n { hasher.combineU8(self[i]) }
     }
 
     /// Consumes this linear [[String]] and frees its heap buffer only when promoted past 16-byte SSO.
     pub consuming fun release() {
-        if !self.isInline && self.dataPtr != 0 {
-            unsafe { UnsafeRawBuffer.free(self.dataPtr) }
-        }
+        if !self.isInline && self.dataPtr != 0 { unsafe { UnsafeRawBuffer.free(self.dataPtr) } }
     }
 
     /// Scrubs all heap bytes with `ConstantTime.barrier` before freeing (for passwords/tokens/keys).
@@ -453,6 +454,14 @@ suite "First-Class 24-Byte SSO UTF-8 String" {
         }
         var reserved = String(capacity: 64)
         reserved.append('A')
+        reserved.appendBytes(b"BC")
+        reserved.appendStr("=")
+        reserved.appendU64(99)
+        let rSpan: Span<u8> = reserved.asSpan()
+        let rSpanOk: bool = rSpan.count == 6 && rSpan[0] == 'A' && rSpan[5] == '9'
+        reserved.clear()
+        let clearedOk: bool = reserved.isEmpty && reserved.count == 0
+        reserved.append('A')
         let hello: String = "Hello"
         let hello2: String = "Hello"
         let rawSpan: Span<u8> = "Hello"
@@ -466,7 +475,7 @@ suite "First-Class 24-Byte SSO UTF-8 String" {
         let rebuilt = String(a1)
 
         expect(s.count == 20 && firstByte == 'p' && commas == 1 && s.containsByte('=') && s.countSplits(by: ',') == 2)
-        expect(s.equalsString("port=8080,workers=16", count: 20) && reserved.capacity == 64 && reserved.count == 1)
+        expect(s.equalsString("port=8080,workers=16", count: 20) && reserved.capacity == 64 && reserved.count == 1 && rSpanOk && clearedOk)
         expect(reserved[0] == 'A' && hello.capacity == 16 && hello == hello2 && hello[0] == 'H' && rawSpan.count == 5)
         expect(utf8View.count == 5 && utf8View[0] == 'H' && utf8View[4] == 'o' && middleSlice.count == 3)
         expect(middleSlice[0] == 'e' && middleSlice[2] == 'l' && firstChar == 'H' && remainingChars.count == 4)

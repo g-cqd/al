@@ -7,6 +7,7 @@ proven mod al.std.net.utun
 
 use al.std.core.endian
 use al.std.core.ops
+use al.std.core.protocols
 use al.std.net.posix
 use al.std.text.ascii_num
 
@@ -16,13 +17,30 @@ target(darwin) native fun read(_ fileDescriptor: i32, buffer: inout Span<u8>, _ 
 target(darwin) native fun write(_ fileDescriptor: i32, _ buffer: Span<u8>, _ length: usize) -> i64
 
 /// Typed error domain for Darwin `utun` kernel control tunnel operations.
-pub enum UtunError {
+pub enum UtunError: Error, Sendable {
     case unsupportedPlatform
     case socketFailed
     case ctlInfoFailed
     case connectFailed
     case ioFailed
     case timeout
+
+    /// Numeric `Error` code (`1..6`).
+    pub fun errorCode() -> i32 spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .unsupportedPlatform { 1 } case .socketFailed { 2 } case .ctlInfoFailed { 3 }
+            case .connectFailed { 4 } case .ioFailed { 5 } case .timeout { 6 }
+        }
+    }
+
+    /// Human-readable diagnostic description.
+    pub fun description() -> Str spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .unsupportedPlatform { "utun unsupported on platform" } case .socketFailed { "utun socket failed" }
+            case .ctlInfoFailed { "utun ctl info failed" } case .connectFailed { "utun connect failed" }
+            case .ioFailed { "utun IO failed" } case .timeout { "utun timeout" }
+        }
+    }
 }
 
 /// Linear Darwin `utun` kernel tunnel interface — automatically closed via `Releasable`.

@@ -7,9 +7,11 @@ mod compiler.driver.al_script
 use compiler.driver.al_fs
 use compiler.driver.al_llvm_link
 
-native fun getpid() -> i32
-native fun read(_ fd: i32, _ buf: Str, _ count: usize) -> i64
-native fun unlink(_ path: Str) -> i32
+extern "C" {
+    fun getpid() -> i32
+    fun read(_ fd: i32, _ buf: Str, _ count: usize) -> i64
+    fun unlink(_ path: Str) -> i32
+}
 
 pub struct DriverScript {
     private static fun putStr(_ s: Str, out: inout Span<u8>, pos: inout Span<usize>) {

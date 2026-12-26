@@ -2,12 +2,23 @@
 /// Fractional seconds are accepted and truncated; leap seconds (`:60`) are rejected, as POSIX time has none.
 proven mod al.std.time.iso8601
 
+use al.std.core.protocols
 use al.std.time.date
 
 /// Why a timestamp could not be parsed.
-pub enum TimestampError {
+pub enum TimestampError: Error, Sendable {
     case malformed
     case outOfRange
+
+    /// Numeric `Error` code (`1..2`).
+    pub fun errorCode() -> i32 spec { effects no_alloc, no_recursion } {
+        switch self { case .malformed { 1 } case .outOfRange { 2 } }
+    }
+
+    /// Human-readable diagnostic description.
+    pub fun description() -> Str spec { effects no_alloc, no_recursion } {
+        switch self { case .malformed { "malformed RFC 3339 timestamp" } case .outOfRange { "timestamp out of range" } }
+    }
 }
 
 /// Semantic `ISO8601` alias for `RFC3339` (Apple/Swift naming alongside backwards-compatible `RFC3339`).

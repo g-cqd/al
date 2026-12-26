@@ -12,8 +12,10 @@ use compiler.driver.al_capi_synth
 use compiler.driver.al_fs
 use compiler.parser.cursor
 
-native fun dlopen(_ path: Str, _ mode: i32) -> Str
-native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
+extern "C" {
+    fun dlopen(_ path: Str, _ mode: i32) -> Str
+    fun dlsym(_ handle: Str, _ symbol: Str) -> Str
+}
 
 /// `al` C-API type resolver, indirect call trampolines, and LLVM function name builder.
 pub struct DriverCapiNames {

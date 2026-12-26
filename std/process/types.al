@@ -12,7 +12,7 @@ use al.std.core.ops
 use al.std.core.protocols
 
 /// Subprocess execution error categories (`CaseIterable` & `RawRepresentable` synthesized from protocol conformance).
-pub enum ProcessError: CaseIterable, RawRepresentable, Equatable, Hashable, Sendable {
+pub enum ProcessError: Error, CaseIterable, RawRepresentable, Equatable, Hashable, Sendable {
     case emptyExecutable
     case invalidArgument
     case pipeFailed
@@ -20,6 +20,24 @@ pub enum ProcessError: CaseIterable, RawRepresentable, Equatable, Hashable, Send
     case timedOut
     case waitFailed
     case outputLimitExceeded
+
+    /// Numeric `Error` code (`1..7`).
+    pub fun errorCode() -> i32 spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .emptyExecutable { 1 } case .invalidArgument { 2 } case .pipeFailed { 3 }
+            case .spawnFailed { 4 } case .timedOut { 5 } case .waitFailed { 6 } case .outputLimitExceeded { 7 }
+        }
+    }
+
+    /// Human-readable diagnostic description.
+    pub fun description() -> Str spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .emptyExecutable { "empty executable path" } case .invalidArgument { "invalid process argument" }
+            case .pipeFailed { "pipe creation failed" } case .spawnFailed { "process spawn failed" }
+            case .timedOut { "process timed out" } case .waitFailed { "process wait failed" }
+            case .outputLimitExceeded { "process output limit exceeded" }
+        }
+    }
 }
 
 /// Environment inheritance policy for child processes (`CaseIterable` & `RawRepresentable` synthesized).

@@ -12,7 +12,7 @@ use compiler.driver.al_llvm_link
 use compiler.driver.al_llvm_opt
 use compiler.parser.cursor
 
-native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
+extern "C" fun dlsym(_ handle: Str, _ symbol: Str) -> Str
 
 /// Pure-`al` `LLVMPrintModuleToString` text serializer & cross-LLVM IR normalizer.
 pub struct DriverEmitLlvm {
@@ -169,6 +169,15 @@ pub struct DriverEmitLlvm {
         var ok = Span<u32>(stack: 1)
         let u32v: u32 = DriverEmitLlvm.parseHex8(raw, at: i +% 3, hi: hi, &ok)
         if ok[0] == 0 { return i }
+        // LLVM 23 emits `f0x` + 16 hex digits for `double` (strip leading `f` -> `0x...`) and `f0x` + 8 hex digits for `float`!
+        if i +% 11 < hi && DriverEmitLlvm.hexVal(raw[i +% 11]) <= 15 {
+            var okLo = Span<u32>(stack: 1)
+            let _lo: u32 = DriverEmitLlvm.parseHex8(raw, at: i +% 11, hi: hi, &okLo)
+            if okLo[0] != 0 {
+                DriverEmitLlvm.putSlice(raw, lo: i +% 1, hi: i +% 19, &out, &pos)
+                return i +% 19
+            }
+        }
         DriverEmitLlvm.f32BitsToF64Hex(u32v, &out, &pos)
         i +% 11
     }
@@ -384,14 +393,36 @@ pub struct DriverEmitLlvm {
         }
     }
 
+    private static fun stampTargetCpuAttrs(_ lib: Str, ctx: u64, modVal: u64, tgtCode: u32, subTgt: u32) {
+        let cpu: Str = DriverLlvmLink.cpuForSpec(tgtCode: tgtCode, subTgt: subTgt)
+        let cpuLen: usize = DriverFS.strLength(cpu)
+        if cpuLen == 0 { return }
+        let mkStr: Str = dlsym(lib, "LLVMCreateStringAttribute")
+        let addAttr: Str = dlsym(lib, "LLVMAddAttributeAtIndex")
+        let firstFn: Str = dlsym(lib, "LLVMGetFirstFunction")
+        let nextFn: Str = dlsym(lib, "LLVMGetNextFunction")
+        let isDecl: Str = dlsym(lib, "LLVMIsDeclaration")
+        if (mkStr as u64) == 0 || (addAttr as u64) == 0 || (firstFn as u64) == 0 || (nextFn as u64) == 0 || (isDecl as u64) == 0 { return }
+        let attr: u64 = unsafe { UnsafeRawBuffer.call5(mkStr, ctx, "target-cpu" as u64, 10, cpu as u64, cpuLen as u64) }
+        if attr == 0 { return }
+        var fnVal: u64 = unsafe { UnsafeRawBuffer.call1(firstFn, modVal) }
+        for fnVal != 0 limit 65_536 {
+            if (unsafe { UnsafeRawBuffer.call1(isDecl, fnVal) } & 0xFFFF_FFFF) == 0 {
+                let _a: u64 = unsafe { UnsafeRawBuffer.call3(addAttr, fnVal, 0xFFFF_FFFF, attr) }
+            }
+            fnVal = unsafe { UnsafeRawBuffer.call1(nextFn, fnVal) }
+        }
+    }
+
     /// Prints verified `modVal` via `LLVMPrintModuleToString`, normalizes cross-LLVM syntax, and writes `outPath`.
-    pub static fun emitModuleToFile(_ lib: Str, modVal: u64, optLevel: u32, _ outPath: Str, outBytes: inout Span<u64>) -> i32 {
+    pub static fun emitModuleToFile(_ lib: Str, ctx: u64, modVal: u64, optLevel: u32, _ outPath: Str, outBytes: inout Span<u64>) -> i32 {
         let tgtCode: u32 = (optLevel >> 5) & 3
         let subTgt: u32 = tgtCode != 0 ? ((optLevel >> 24) & 7) : (((optLevel >> 30) & 3) == 3 ? 1 : 0)
         let isMetalAir: bool = tgtCode == 3
         if !isMetalAir {
             let triple: u64 = DriverLlvmLink.tripleForSpec(tgtCode: tgtCode, subTgt: subTgt, applePlat: (optLevel >> 30) & 3)
             let _st: u64 = unsafe { UnsafeRawBuffer.call2(dlsym(lib, "LLVMSetTarget"), modVal, triple) }
+            DriverEmitLlvm.stampTargetCpuAttrs(lib, ctx: ctx, modVal: modVal, tgtCode: tgtCode, subTgt: subTgt)
         }
         let rawPtr: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMPrintModuleToString"), modVal) }
         if rawPtr == 0 {
@@ -416,7 +447,7 @@ pub struct DriverEmitLlvm {
     ) -> i32 {
         DriverEmitLlvm.attachSpecRanges(lib, ctx: ctx, modVal: modVal, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
         var outBytes = Span<u64>(stack: 1)
-        let erc: i32 = DriverEmitLlvm.emitModuleToFile(lib, modVal: modVal, optLevel: optLevel, outPath, &outBytes)
+        let erc: i32 = DriverEmitLlvm.emitModuleToFile(lib, ctx: ctx, modVal: modVal, optLevel: optLevel, outPath, &outBytes)
         let _dmd: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeModule"), modVal) }
         let _dctx: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMContextDispose"), ctx) }
         if erc == 0 {

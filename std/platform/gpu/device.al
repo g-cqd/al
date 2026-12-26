@@ -14,15 +14,34 @@
 proven mod al.std.platform.gpu.device
 
 use al.std.core.ops
+use al.std.core.protocols
 
 /// Typed error domain for Apple Silicon Metal GPU device, pipeline, and buffer operations.
-pub enum MetalError {
+pub enum MetalError: Error, Sendable {
     case noDevice
     case queueCreationFailed
     case shaderCompileFailed
     case functionNotFound
     case pipelineCreationFailed
     case bufferAllocationFailed
+
+    /// Numeric `Error` code (`1..6`).
+    pub fun errorCode() -> i32 spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .noDevice { 1 } case .queueCreationFailed { 2 } case .shaderCompileFailed { 3 }
+            case .functionNotFound { 4 } case .pipelineCreationFailed { 5 } case .bufferAllocationFailed { 6 }
+        }
+    }
+
+    /// Human-readable diagnostic description.
+    pub fun description() -> Str spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .noDevice { "no Metal device available" } case .queueCreationFailed { "Metal queue creation failed" }
+            case .shaderCompileFailed { "Metal shader compile failed" } case .functionNotFound { "Metal function not found" }
+            case .pipelineCreationFailed { "Metal pipeline creation failed" }
+            case .bufferAllocationFailed { "Metal buffer allocation failed" }
+        }
+    }
 }
 
 /// Linear zero-copy Apple Silicon Unified Memory buffer (`MTLBuffer`, `storageModeShared`).

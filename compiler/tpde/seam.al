@@ -11,7 +11,7 @@ mod compiler.tpde.seam
 
 use compiler.tpde.jit
 
-native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
+extern "C" fun dlsym(_ handle: Str, _ symbol: Str) -> Str
 
 /// Lock-free seam table, behavioral-subtyping gate, and Epoch-QSBR `MAP_JIT` reclaimer.
 pub struct TpdeSeam {

@@ -11,9 +11,9 @@ use compiler.driver.al_llvm_link
 use compiler.driver.al_paths
 use compiler.lint.style_config
 
-native fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
-native fun close(_ fd: i32) -> i32
-native fun mkdir(_ path: Str, _ mode: i32) -> i32
+extern "C" fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
+extern "C" fun close(_ fd: i32) -> i32
+extern "C" fun mkdir(_ path: Str, _ mode: i32) -> i32
 
 /// `al.toml` project manifest parser, input validator, and developer lifecycle CLI driver.
 pub struct DriverProject {

@@ -7,6 +7,7 @@ proven mod al.std.net.reactor
 
 use al.std.core.endian
 use al.std.core.ops
+use al.std.core.protocols
 use al.std.net.posix
 
 target(darwin) native fun kqueue() -> i32
@@ -20,13 +21,30 @@ target(darwin) native fun kevent(
 ) -> i32
 
 /// Typed error domain for `KqueueReactor` operations.
-pub enum ReactorError {
+pub enum ReactorError: Error, Sendable {
     case kqueueFailed
     case keventFailed
     case socketFailed
     case bindFailed
     case listenFailed
     case connectFailed
+
+    /// Numeric `Error` code (`1..6`).
+    pub fun errorCode() -> i32 spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .kqueueFailed { 1 } case .keventFailed { 2 } case .socketFailed { 3 }
+            case .bindFailed { 4 } case .listenFailed { 5 } case .connectFailed { 6 }
+        }
+    }
+
+    /// Human-readable diagnostic description.
+    pub fun description() -> Str spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .kqueueFailed { "kqueue failed" } case .keventFailed { "kevent failed" }
+            case .socketFailed { "socket failed" } case .bindFailed { "bind failed" }
+            case .listenFailed { "listen failed" } case .connectFailed { "connect failed" }
+        }
+    }
 }
 
 /// Darwin `struct kevent` (32-byte ARM64/x86_64) layout helpers & reactor socket API (`proven`).

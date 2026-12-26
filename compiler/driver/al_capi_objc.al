@@ -7,7 +7,7 @@ mod compiler.driver.al_capi_objc
 use compiler.driver.al_capi_core
 use compiler.driver.al_fs
 
-native fun dlopen(_ path: Str, _ mode: i32) -> Str
+extern "C" fun dlopen(_ path: Str, _ mode: i32) -> Str
 
 /// Lazily generates exact AAPCS64 `objc_msgSend` / Metal / HFA LLVM IR helpers via libLLVM C-API.
 pub struct DriverCapiObjC {

@@ -10,10 +10,10 @@ use compiler.parser.cursor
 use compiler.semir.pipeline
 use compiler.verify.witness_report
 
-native fun alarm(_ seconds: u32) -> u32
-native fun fork() -> i32
-native fun waitpid(_ pid: i32, _ status: Str, _ options: i32) -> i32
-native fun _exit(_ status: i32)
+extern "C" fun alarm(_ seconds: u32) -> u32
+extern "C" fun fork() -> i32
+extern "C" fun waitpid(_ pid: i32, _ status: Str, _ options: i32) -> i32
+extern "C" fun _exit(_ status: i32)
 
 /// `al` CLI handlers for `al pkg <init|check|build|tree|sbom>`, `al dev`, `al coverage`, `al obligations`, and `al audit` flags.
 pub struct DriverPkgCli {

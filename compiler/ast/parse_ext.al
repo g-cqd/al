@@ -255,68 +255,77 @@ pub struct AstParseExt {
     private static fun attrKind(_ src: Span<u8>, _ tok: u64) -> u32
     spec {
         effects no_alloc, no_recursion
-        ensures result <= 4
+        ensures result <= 6
     } {
         let off: usize = tokenOffset(tok)
         let len: usize = tokenLength(tok)
-        if AstParseExt.isIgnoredAttr(src, off: off, len: len) {
-            return 3
-        }
-        if AstParseExt.isThreadLocalAttr(src, off: off, len: len) {
-            return 4
-        }
+        if AstParseExt.isIgnoredAttr(src, off: off, len: len) { return 3 }
+        if AstParseExt.isThreadLocalAttr(src, off: off, len: len) { return 4 }
+        if AstArena.tokenMatches(src, tok, b"@packed") { return 5 }
+        if AstArena.tokenMatches(src, tok, b"@bits") { return 6 }
         AstParseExt.isDeriveOrFieldAttr(src, off: off, len: len)
+    }
+
+    private static fun packedOrBitsArgFlag(_ src: Span<u8>, _ cur: u64, ak: u32) -> u32 {
+        if ak == 5 {
+            if AstArena.tokenMatches(src, cur, b"be") { return 0x0080 }
+            return AstArena.tokenMatches(src, cur, b"le") ? 0x0100 : 0
+        }
+        if ak == 6 && tokenKind(cur) == 26 {
+            let bits: u32 = AstParseExt.parseSmallDec(src, cur)
+            return (bits >= 1 && bits <= 64) ? (0x0080 | ((bits & 0x7F) << 8)) : 0
+        }
+        0
     }
 
     private static fun attrArgFlag(_ src: Span<u8>, _ cur: u64, ak: u32) -> u32 {
         if ak == 1 {
-            if AstArena.tokenMatches(src, cur, b"Codable") {
-                return 0x4000
-            }
-            if AstArena.tokenMatches(src, cur, b"Observable") {
-                return 0x8000
-            }
+            if AstArena.tokenMatches(src, cur, b"Codable") { return 0x4000 }
+            return AstArena.tokenMatches(src, cur, b"Observable") ? 0x8000 : 0
         }
         if ak == 2 && tokenKind(cur) == 26 {
             let tag: u32 = AstParseExt.parseSmallDec(src, cur)
             // Bit 5 (`32`) marks an invalid `@field(N)` (`N == 0` or `N > 255`) within the 16-bit AST `aux` field.
             return (tag > 0 && tag <= 255) ? (tag << 8) : 32
         }
-        0
+        AstParseExt.packedOrBitsArgFlag(src, cur, ak: ak)
     }
 
-    /// Parses `@derive(Codable, Observable)` (`0x4000`/`0x8000`), `@field(N)` (`(N & 0xFF) << 8`), `@ignored` (`64`), and `@threadLocal` (`2048`).
-    pub static fun parseAttributeFlags(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
-        let ak: u32 = AstParseExt.attrKind(src, AstArena.cur(tokens, st))
-        let _at: u32 = AstArena.bump(tokens, &st)
-        guard ak != 3 else {
-            return 64
-        }
-        guard ak != 4 else {
-            return 2048
-        }
-        AstParseExt.skipAttrGenerics(tokens, &st)
-        guard tokenKind(AstArena.cur(tokens, st)) == 35 else {
-            return 0
-        }
+    private static fun isStrictSingleArgAttr(_ ak: u32) -> bool { ak == 5 || ak == 6 }
+
+    private static fun parseAttrArgList(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>, ak: u32) -> u32 {
         let _lp: u32 = AstArena.bump(tokens, &st)
         var depth: u32 = 1
         var outFlags: u32 = 0
+        var argCount: u32 = 0
         for depth > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
             let cur: u64 = AstArena.cur(tokens, st)
             let k: u8 = tokenKind(cur)
-            if k == 35 {
-                depth +%= 1
-            }
-            else if k == 36 {
-                depth -%= 1
-            }
-            else if depth == 1 {
+            if k == 35 { depth +%= 1 }
+            else if k == 36 { depth -%= 1 }
+            else if depth == 1 && k != 39 {
+                argCount +%= 1
                 outFlags |= AstParseExt.attrArgFlag(src, cur, ak: ak)
             }
             let _x: u32 = AstArena.bump(tokens, &st)
         }
+        if AstParseExt.isStrictSingleArgAttr(ak) && (argCount != 1 || outFlags == 0) { AstArena.fail(&st) }
         outFlags
+    }
+
+    /// Parses `@derive(Codable, Observable)` (`0x4000`/`0x8000`), `@field(N)` (`(N & 0xFF) << 8`), `@ignored` (`64`),
+    /// `@threadLocal` (`2048`), `@packed(be|le)` (`0x0080`=be / `0x0100`=le), and `@bits(1..64)` (`0x0080 | (N << 8)`).
+    pub static fun parseAttributeFlags(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
+        let ak: u32 = AstParseExt.attrKind(src, AstArena.cur(tokens, st))
+        let _at: u32 = AstArena.bump(tokens, &st)
+        if ak == 3 { return 64 }
+        if ak == 4 { return 2048 }
+        AstParseExt.skipAttrGenerics(tokens, &st)
+        if tokenKind(AstArena.cur(tokens, st)) != 35 {
+            if AstParseExt.isStrictSingleArgAttr(ak) { AstArena.fail(&st) }
+            return 0
+        }
+        AstParseExt.parseAttrArgList(src, tokens, &st, ak: ak)
     }
 }
 

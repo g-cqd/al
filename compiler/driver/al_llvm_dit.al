@@ -10,7 +10,7 @@ mod compiler.driver.al_llvm_dit
 
 use compiler.driver.al_capi_rt_core
 
-native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
+extern "C" fun dlsym(_ handle: Str, _ symbol: Str) -> Str
 
 /// Sound interprocedural nested-DIT elision pass executed before `default<O2/O3>`.
 pub struct DriverLlvmDit {

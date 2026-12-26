@@ -66,47 +66,52 @@ pub struct LintChecks {
         false
     }
 
+    private static fun isExternHeaderAt(_ src: Span<u8>, _ tokens: Span<u64>, at pos: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        pos >= 2 && tokenKind(tokens[pos -% 1]) == 29 && isWord(src, tokens[pos -% 2], expected: 0x6e7265747865, expectedLength: 6)
+    }
+
+    private static fun isExternCFun(_ src: Span<u8>, _ tokens: Span<u64>, funPos: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if LintChecks.isExternHeaderAt(src, tokens, at: funPos) { return true }
+        if funPos >= 1 && tokenKind(tokens[funPos -% 1]) == 3 && LintChecks.isExternHeaderAt(src, tokens, at: funPos -% 1) { return true }
+        var depth: u32 = 0
+        var i: usize = funPos
+        for _step in 0..256 {
+            if i == 0 { break }
+            i -%= 1
+            let tk: u8 = tokenKind(tokens[i])
+            if tk == 34 { depth +%= 1 }
+            else if tk == 33 {
+                if depth == 0 { return LintChecks.isExternHeaderAt(src, tokens, at: i) }
+                depth -%= 1
+            }
+        }
+        false
+    }
+
     /// Checks whether a declaration keyword at `index` (`fun`/`let`/`var`/`case`) introduces a `snake_case` name.
-    /// Exempts `native fun` and `@export("C")` / `@export("sym")` function declarations (while still checking local vars).
+    /// Exempts `native fun`, `extern "C"`, and `@export("C")` / `@export("sym")` function declarations.
     pub static fun hasSnakeCaseDecl(_ src: Span<u8>, _ tokens: Span<u64>, at index: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000 && index < tokens.count
     } {
         let kind: u8 = tokenKind(tokens[index])
-        if kind != 4 && kind != 8 && kind != 11 && kind != 12 {
-            return false
-        }
-        if index + 1 >= tokens.count {
-            return false
-        }
-        if kind == 4 && index > 0 && isWord(src, tokens[index - 1], expected: 0x65766974616e, expectedLength: 6) {
-            return false
-        }
-        if kind == 4 && LintChecks.hasExportAttrBefore(src, tokens, funPos: index) {
-            return false
-        }
+        if (kind != 4 && kind != 8 && kind != 11 && kind != 12) || index + 1 >= tokens.count { return false }
+        if kind == 4 && index > 0 && isWord(src, tokens[index - 1], expected: 0x65766974616e, expectedLength: 6) { return false }
+        if kind == 4 && (LintChecks.hasExportAttrBefore(src, tokens, funPos: index) || LintChecks.isExternCFun(src, tokens, funPos: index)) { return false }
         LintChecks.isSnakeCaseIdentifier(src, tokens[index + 1])
     }
 
     private static fun tokensEqual(_ src: Span<u8>, _ a: u64, _ b: u64) -> bool
-    spec {
-        effects no_alloc, no_recursion
-    } {
+    spec { effects no_alloc, no_recursion } {
         let len: usize = tokenLength(a)
-        if tokenKind(a) != tokenKind(b) || len != tokenLength(b) || len == 0 {
-            return false
-        }
+        if tokenKind(a) != tokenKind(b) || len != tokenLength(b) || len == 0 { return false }
         let oa: usize = tokenOffset(a)
         let ob: usize = tokenOffset(b)
-        if oa > src.count || ob > src.count || len > src.count - oa || len > src.count - ob {
-            return false
-        }
-        for k in 0..len {
-            if src[oa + k] != src[ob + k] {
-                return false
-            }
-        }
+        if oa > src.count || ob > src.count || len > src.count - oa || len > src.count - ob { return false }
+        for k in 0..len { if src[oa + k] != src[ob + k] { return false } }
         true
     }
 

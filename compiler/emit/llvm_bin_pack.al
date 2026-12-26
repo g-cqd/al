@@ -214,7 +214,9 @@ pub struct LlvmBinPack {
             i -%= 1
             let tk: u8 = tokenKind(tokens[i])
             if LlvmBinPack.isDeclBoundaryTok(tk) { return 0xFFFF_FFFF }
-            if tk == 25 && AstArena.tokenMatches(src, tokens[i], b"target") && i +% 2 < hi && tokenKind(tokens[i +% 1]) == 35 {
+            let isTgt: bool = (tk == 25 && AstArena.tokenMatches(src, tokens[i], b"target"))
+                || (tk == 32 && AstArena.tokenMatches(src, tokens[i], b"@target"))
+            if isTgt && i +% 2 < hi && tokenKind(tokens[i +% 1]) == 35 {
                 return i +% 1
             }
         }

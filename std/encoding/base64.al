@@ -9,11 +9,26 @@
 /// ```
 proven mod al.std.encoding.base64
 
+use al.std.core.protocols
+
 /// Why decoding failed.
-pub enum EncodingError {
+pub enum EncodingError: Error, Sendable {
     case badLength
     case badCharacter
     case outputTooSmall
+
+    /// Numeric `Error` code (`1..3`).
+    pub fun errorCode() -> i32 spec { effects no_alloc, no_recursion } {
+        switch self { case .badLength { 1 } case .badCharacter { 2 } case .outputTooSmall { 3 } }
+    }
+
+    /// Human-readable diagnostic description.
+    pub fun description() -> Str spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .badLength { "invalid base64 length" } case .badCharacter { "invalid base64 character" }
+            case .outputTooSmall { "output buffer too small" }
+        }
+    }
 }
 
 /// Base64 encoding and decoding (hardware-accelerated via `Simd16<u8>.tbl`).

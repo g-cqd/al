@@ -193,7 +193,7 @@ msgs = b"".join([
 p = subprocess.run([al_bin, "lsp"], input=msgs, capture_output=True, timeout=10)
 out = p.stdout.decode("utf-8", errors="replace")
 assert p.returncode == 0, f"rc={p.returncode}"
-assert '"id":1' in out and '"al lsp"' in out and '"version":"1.3"' in out, f"missing initialize 1.3: {out}"
+assert '"id":1' in out and '"al lsp"' in out and '"version":"2.0"' in out, f"missing initialize 2.0: {out}"
 assert '"textDocument/publishDiagnostics"' in out and demo_uri in out, f"missing clean diags: {out}"
 assert '"id":2' in out and '"addPair"' in out and '"BoxedVal"' in out, f"missing documentSymbol: {out}"
 assert '"id":3' in out and 'Adds two signed 32-bit integers.' in out, f"missing semantic hover doc: {out}"

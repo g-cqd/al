@@ -80,14 +80,23 @@ pub struct ByteRing {
         ensures result.head == 0 && result.tail == 0 && result.capacity == capacity
     } { ByteRing(head: 0, tail: 0, capacity: capacity) }
 
-    /// Resets `head` and `tail` to empty in `O(1)` (`Resettable`).
-    pub mutating fun reset()
+    /// Resets `head` and `tail` to empty in `O(1)` (`Collection` parity with `Array.clear`/`Set.clear`/`Dictionary.clear`).
+    pub mutating fun clear()
     spec {
         effects no_alloc, no_recursion
         ensures self.head == 0 && self.tail == 0
     } {
         self.head = 0
         self.tail = 0
+    }
+
+    /// Resets `head` and `tail` to empty in `O(1)` (`Resettable`).
+    pub mutating fun reset()
+    spec {
+        effects no_alloc, no_recursion
+        ensures self.head == 0 && self.tail == 0
+    } {
+        self.clear()
     }
 
     /// `true` iff no unread bytes are currently buffered (`head == tail`).
@@ -143,6 +152,17 @@ pub struct ByteRing {
         take
     }
 
+    /// Appends up to `source.count` bytes into `buffer[0..capacity)` (`Collection` parity with `Array.append`).
+    pub mutating fun append(buffer: inout Span<u8>, _ source: Span<u8>) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires self.capacity > 0 && (self.capacity & (self.capacity -% 1)) == 0 && self.capacity <= buffer.count
+        requires (self.tail -% self.head) <= self.capacity && source.count <= 1_000_000
+        ensures result <= source.count && result <= self.capacity
+    } {
+        self.push(&buffer, source, length: source.count)
+    }
+
     /// Drains up to `length` bytes from `buffer[0..capacity)` into `destination[0..length)`. Returns number of bytes read.
     pub mutating fun pop(_ buffer: Span<u8>, destination: inout Span<u8>, length: usize) -> usize
     spec {
@@ -176,11 +196,11 @@ test "ByteRing wraps across power-of-2 boundary without loss" {
     let firstRead: usize = ring.pop(backing, &firstOutput, length: 4)
 
     let secondSource: Span<u8> = "abcde"
-    let secondWritten: usize = ring.push(&backing, secondSource, length: secondSource.count)
+    let secondWritten: usize = ring.append(&backing, secondSource)
 
     var secondOutput = Span<u8>(capacity: 8)
     let secondRead: usize = ring.pop(backing, &secondOutput, length: 7)
-    ring.reset()
+    ring.clear()
 
     expect(firstWritten == 6)
     expect(firstRead == 4)

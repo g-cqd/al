@@ -14,7 +14,7 @@ use compiler.driver.al_capi_simd
 use compiler.driver.al_capi_simd2
 use compiler.driver.al_fs
 
-native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
+extern "C" fun dlsym(_ handle: Str, _ symbol: Str) -> Str
 
 /// `al` LLVM C-API symbol loader, module type/runtime initializer, and test-main emitter.
 pub struct DriverCapiRtBuf {

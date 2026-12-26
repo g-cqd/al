@@ -4,7 +4,7 @@
 /// and is not thread-safe):
 /// - Every state transition is monotonic (`Uninit -> Initializing -> Ready` or `Poisoned`) and proven
 ///   by `FormalSAT` never to revert from `Ready` or allow re-entrant double-initialization.
-/// - Read-only access (`try_get`) is strictly non-mutating (`self`) and reports `LazyError.Uninitialized`
+/// - Read-only access (`try_get`) is strictly non-mutating (`self`) and reports `LazyError.uninitialized`
 ///   via zero-cost typed `throws(LazyError)`.
 /// - Initialization (`try_begin_init`, `commit_init`, `get_or_set`) makes mutation explicit (`mutating fun`).
 ///
@@ -16,13 +16,30 @@
 proven mod al.std.core.lazy
 
 use al.std.core.ops
+use al.std.core.protocols
 
 /// Typed errors for lazy initialization cells (zero-cost `throws(LazyError)`).
-pub enum LazyError {
-    case Uninitialized
-    case AlreadyInitialized
-    case ReentrantInit
-    case Poisoned
+pub enum LazyError: Error, Sendable {
+    case uninitialized
+    case alreadyInitialized
+    case reentrantInit
+    case poisoned
+
+    /// Numeric `Error` code (`1..4`).
+    pub fun errorCode() -> i32 spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .uninitialized { 1 } case .alreadyInitialized { 2 }
+            case .reentrantInit { 3 } case .poisoned { 4 }
+        }
+    }
+
+    /// Human-readable diagnostic description.
+    pub fun description() -> Str spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .uninitialized { "lazy cell uninitialized" } case .alreadyInitialized { "lazy cell already initialized" }
+            case .reentrantInit { "reentrant lazy initialization" } case .poisoned { "lazy cell poisoned" }
+        }
+    }
 }
 
 /// Verified monotonic state machine for single-owner (`LazyCell`) and concurrent (`OnceLock`) cells.
@@ -93,7 +110,7 @@ pub struct LazyState: Sendable {
 /// Single-owner, zero-allocation lazy cell storing a `u64` value with explicit initialization lifecycle.
 ///
 /// Unlike `lazy var`, reading (`try_get`) never mutates `self`, and re-entrant initialization
-/// (`state == 1`) deterministically throws `LazyError.ReentrantInit` instead of recursing forever.
+/// (`state == 1`) deterministically throws `LazyError.reentrantInit` instead of recursing forever.
 pub struct LazyCell {
     var state: u8
     var value: u64
@@ -127,12 +144,12 @@ pub struct LazyCell {
             return self.value
         }
         if self.state == 1 {
-            throw LazyError.ReentrantInit
+            throw LazyError.reentrantInit
         }
         if self.state == 3 {
-            throw LazyError.Poisoned
+            throw LazyError.poisoned
         }
-        throw LazyError.Uninitialized
+        throw LazyError.uninitialized
     }
 
     /// Begins explicit two-phase initialization (`Uninit -> Initializing`), catching re-entrancy.
@@ -142,13 +159,13 @@ pub struct LazyCell {
         effects no_alloc, no_recursion
     } {
         if self.state == 2 {
-            throw LazyError.AlreadyInitialized
+            throw LazyError.alreadyInitialized
         }
         if self.state == 1 {
-            throw LazyError.ReentrantInit
+            throw LazyError.reentrantInit
         }
         if self.state == 3 {
-            throw LazyError.Poisoned
+            throw LazyError.poisoned
         }
         self.state = 1
     }
@@ -160,13 +177,13 @@ pub struct LazyCell {
         effects no_alloc, no_recursion
     } {
         if self.state == 2 {
-            throw LazyError.AlreadyInitialized
+            throw LazyError.alreadyInitialized
         }
         if self.state == 3 {
-            throw LazyError.Poisoned
+            throw LazyError.poisoned
         }
         if self.state != 1 {
-            throw LazyError.Uninitialized
+            throw LazyError.uninitialized
         }
         self.value = val
         self.state = 2
@@ -193,10 +210,10 @@ pub struct LazyCell {
             return self.value
         }
         if self.state == 1 {
-            throw LazyError.ReentrantInit
+            throw LazyError.reentrantInit
         }
         if self.state == 3 {
-            throw LazyError.Poisoned
+            throw LazyError.poisoned
         }
         self.value = val
         self.state = 2
@@ -207,7 +224,7 @@ pub struct LazyCell {
 /// Write-once concurrent-ready cell (`OnceLock`) with first-writer-wins immutability.
 ///
 /// Once `set` succeeds, the stored value is guaranteed never to be overwritten, and subsequent
-/// `set` attempts fail explicitly with `LazyError.AlreadyInitialized`.
+/// `set` attempts fail explicitly with `LazyError.alreadyInitialized`.
 pub struct OnceLock {
     var state: u8
     var value: u64
@@ -229,12 +246,12 @@ pub struct OnceLock {
         ensures result == (self.state == 2)
     } { self.state == 2 }
 
-    /// Protocol conformance: non-mutating read, throwing `LazyError.Uninitialized` if unset.
+    /// Protocol conformance: non-mutating read, throwing `LazyError.uninitialized` if unset.
     /// @req(LAZY-003)
     pub fun tryGet() throws(LazyError) -> u64
     spec { effects no_alloc, no_recursion } {
         if self.state != 2 {
-            throw LazyError.Uninitialized
+            throw LazyError.uninitialized
         }
         self.value
     }
@@ -246,27 +263,27 @@ pub struct OnceLock {
         ensures result == (self.state == 2)
     } { self.state == 2 }
 
-    /// Sets the value exactly once; fails with `LazyError.AlreadyInitialized` on any second write.
+    /// Sets the value exactly once; fails with `LazyError.alreadyInitialized` on any second write.
     /// @req(LAZY-003)
     pub mutating fun set(_ val: u64) throws(LazyError)
     spec {
         effects no_alloc, no_recursion
     } {
         if self.state != 0 {
-            throw LazyError.AlreadyInitialized
+            throw LazyError.alreadyInitialized
         }
         self.value = val
         self.state = 2
     }
 
-    /// Non-mutating read of the initialized value; throws `LazyError.Uninitialized` if unset.
+    /// Non-mutating read of the initialized value; throws `LazyError.uninitialized` if unset.
     /// @req(LAZY-003)
     pub fun get() throws(LazyError) -> u64
     spec {
         effects no_alloc, no_recursion
     } {
         if self.state != 2 {
-            throw LazyError.Uninitialized
+            throw LazyError.uninitialized
         }
         self.value
     }

@@ -8,6 +8,7 @@
 /// ```
 proven mod al.std.text.markup.tape
 
+use al.std.core.protocols
 use al.std.text.scan
 
 /// Markup token tag constants packed into the upper bits of a 64-bit `MarkupTapeSlot`.
@@ -31,7 +32,7 @@ pub struct MarkupTag: Sendable {
 }
 
 /// Well-formedness and security error codes matching `AemiXML.XMLError.Reason`.
-pub enum MarkupError: Sendable {
+pub enum MarkupError: Error, Sendable {
     case expected(u32)
     case unterminated(u32)
     case mismatchedEndTag(u32)
@@ -48,6 +49,30 @@ pub enum MarkupError: Sendable {
     case tooManyAttributes(u32)
     case illegalCharacter(u32)
     case capacityExceeded(u32)
+
+    /// Numeric `Error` code (`1..16`).
+    pub fun errorCode() -> i32 spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .expected(_) { 1 } case .unterminated(_) { 2 } case .mismatchedEndTag(_) { 3 } case .unclosedElement(_) { 4 }
+            case .duplicateAttribute(_) { 5 } case .undefinedEntity(_) { 6 } case .unsupportedEncoding(_) { 7 } case .textOutsideRoot(_) { 8 }
+            case .secondRoot(_) { 9 } case .noRoot(_) { 10 } case .misplacedDeclaration(_) { 11 } case .doctypeNotAllowed(_) { 12 }
+            case .tooDeep(_) { 13 } case .tooManyAttributes(_) { 14 } case .illegalCharacter(_) { 15 } case .capacityExceeded(_) { 16 }
+        }
+    }
+
+    /// Human-readable diagnostic description.
+    pub fun description() -> Str spec { effects no_alloc, no_recursion } {
+        switch self {
+            case .expected(_) { "unexpected markup token" } case .unterminated(_) { "unterminated markup construct" }
+            case .mismatchedEndTag(_) { "mismatched end tag" } case .unclosedElement(_) { "unclosed markup element" }
+            case .duplicateAttribute(_) { "duplicate markup attribute" } case .undefinedEntity(_) { "undefined entity reference" }
+            case .unsupportedEncoding(_) { "unsupported markup encoding" } case .textOutsideRoot(_) { "text outside root element" }
+            case .secondRoot(_) { "multiple root elements" } case .noRoot(_) { "missing root element" }
+            case .misplacedDeclaration(_) { "misplaced XML declaration" } case .doctypeNotAllowed(_) { "DOCTYPE not allowed" }
+            case .tooDeep(_) { "markup nesting too deep" } case .tooManyAttributes(_) { "too many attributes" }
+            case .illegalCharacter(_) { "illegal markup character" } case .capacityExceeded(_) { "markup tape capacity exceeded" }
+        }
+    }
 }
 
 /// 64-bit packed tape slot encoder/decoder (ported from `AemiHTML.TapeRange` / `AemiKernel.MarkupTapeSlot`)
