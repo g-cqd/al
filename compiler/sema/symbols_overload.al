@@ -13,6 +13,7 @@ use compiler.sema.symbols_ty
 
 use compiler.abi.wire
 use compiler.ast.arena
+use compiler.ast.tok_hash
 use compiler.parser.cursor
 
 /// Compact 4-bit type tags (`0..15`) for Stage-1 self-hosting (`bootstrap/` subset).
@@ -20,27 +21,7 @@ pub struct SemaOverload {
     pub static fun overloadQualHash(
         _ src: Span<u8>, _ tokens: Span<u64>, ownerPrefix: u64, nameToken: u32, pCount: u32, allLblHash: u32
     ) -> u64 {
-        let tag: u32 = SemaDefaults.overloadTag(pCount: pCount, allLblHash: allLblHash)
-        var h: u64 = ownerPrefix != 0 ? ownerPrefix : 14_695_981_039_346_656_037
-        if (nameToken as usize) < tokens.count {
-            let nt: u64 = tokens[nameToken as usize]
-            let no: usize = tokenOffset(nt)
-            let nl: usize = tokenLength(nt)
-            for i in 0..nl {
-                if no +% i < src.count {
-                    h = (h ^ (src[no +% i] as u64)) *% 1_099_511_628_211
-                }
-            }
-        }
-        h = (h ^ 95) *% 1_099_511_628_211
-        h = (h ^ 111) *% 1_099_511_628_211
-        h = (h ^ 118) *% 1_099_511_628_211
-        for i in 0..3 {
-            let nib: u32 = (tag >> ((8 -% (i *% 4)) as u32)) & 0xF
-            let ch = (nib < 10 ? (48 +% nib) : (87 +% nib)) as u64
-            h = (h ^ ch) *% 1_099_511_628_211
-        }
-        h
+        SemaProto.taggedQualHash(src, tokens, ownerPrefix: ownerPrefix, nameToken: nameToken, tag: SemaDefaults.overloadTag(pCount: pCount, allLblHash: allLblHash))
     }
 
     /// Returns a 12-bit overload tag (`1..4095`) if `functionNode` was registered as a secondary method overload, or `0`.
@@ -71,59 +52,35 @@ pub struct SemaOverload {
         if ll == 1 && lo < src.count && src[lo] == 95 {
             return pCount < 16 ? (0xFFFF_FF80 +% pCount) : 0xFFFF_FFDD
         }
-        var h: u64 = 14_695_981_039_346_656_037 ^ (pCount as u64)
-        for i in 0..ll {
-            if lo +% i < src.count {
-                h = (h ^ (src[lo +% i] as u64)) *% 1_099_511_628_211
-            }
-        }
+        let h: u64 = TokHash.fnv64Continue(TokHash.basis64 ^ (pCount as u64), src, off: lo, len: ll)
         let tag = (((h ^ (h >> 32)) ^ (h >> 16)) & 0x0FFF) as u32
         0xFFFF_E000 | tag
     }
 
     pub static fun hashFirstLabel(_ hIn: u64, _ src: Span<u8>, _ tokens: Span<u64>, lblTok: u32) -> u64 {
-        var h: u64 = hIn
         if lblTok == 0xFFFF_FFFF || (lblTok as usize) >= tokens.count {
-            return h
+            return hIn
         }
         let lt: u64 = tokens[lblTok as usize]
         let lo: usize = tokenOffset(lt)
         let ll: usize = tokenLength(lt)
         if ll == 1 && lo < src.count && src[lo] == 95 {
-            return h
+            return hIn
         }
-        h = (h ^ 58) *% 1_099_511_628_211
-        for i in 0..ll {
-            if lo +% i < src.count {
-                h = (h ^ (src[lo +% i] as u64)) *% 1_099_511_628_211
-            }
-        }
-        h
+        TokHash.fnv64Continue(TokHash.fnv64Mix(hIn, 58), src, off: lo, len: ll)
     }
 
     /// Computes FNV-1a hash of `Owner.init#<pCount>[:<firstLabel>]` for overloaded `init(...)`.
     pub static fun initMethodHash(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, pCount: u32, firstLabelTok: u32) -> u64 {
         var h: u64 = (ownerToken == 0xFFFF_FE01 || ownerToken == 0xFFFF_FE02)
-        ? SemaMeta.ownerPrefixHash(src, tokens, ownerToken: ownerToken)
-        : 14_695_981_039_346_656_037
+            ? SemaMeta.ownerPrefixHash(src, tokens, ownerToken: ownerToken)
+            : TokHash.basis64
         if ownerToken != 0xFFFF_FFFF && (ownerToken as usize) < tokens.count {
-            let ot: u64 = tokens[ownerToken as usize]
-            let oo: usize = tokenOffset(ot)
-            let ol: usize = tokenLength(ot)
-            for i in 0..ol {
-                if oo +% i < src.count {
-                    h = (h ^ (src[oo +% i] as u64)) *% 1_099_511_628_211
-                }
-            }
-            h = (h ^ 0x2E) *% 1_099_511_628_211
+            h = TokHash.fnv64Mix(TokHash.fnv64ContinueTokenAt(h, src, tokens, ownerToken), 0x2E)
         }
-        h = (h ^ 105) *% 1_099_511_628_211
-        h = (h ^ 110) *% 1_099_511_628_211
-        h = (h ^ 105) *% 1_099_511_628_211
-        h = (h ^ 116) *% 1_099_511_628_211
+        h = TokHash.fnv64Continue(h, b"init", off: 0, len: 4)
         if pCount < 16 {
-            h = (h ^ 35) *% 1_099_511_628_211
-            h = (h ^ ((48 +% (pCount & 15)) as u64)) *% 1_099_511_628_211
+            h = TokHash.fnv64Mix(TokHash.fnv64Mix(h, 35), (48 +% (pCount & 15)) as u8)
         }
         SemaOverload.hashFirstLabel(h, src, tokens, lblTok: firstLabelTok)
     }

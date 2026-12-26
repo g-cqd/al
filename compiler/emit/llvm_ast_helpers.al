@@ -19,7 +19,6 @@ use compiler.emit.llvm_lower_expr
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_proto
-use compiler.emit.llvm_render
 use compiler.emit.llvm_str_ops
 use compiler.parser.cursor
 use compiler.sema.symbols

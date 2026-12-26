@@ -6,28 +6,14 @@
 proven mod compiler.verify.spec_verify_env
 
 use compiler.ast.arena
+use compiler.ast.tok_hash
 use compiler.emit.llvm_obj
 use compiler.lexer.token
 
 /// Flat variable-interval environment and arithmetic combinators for `SpecVerifier`.
 pub struct SpecEnv {
     /// Computes a 32-bit FNV-1a key for token `tokIdx`.
-    pub static fun hashTok(_ src: Span<u8>, _ tokens: Span<u64>, _ tokIdx: u32) -> u32 {
-        let ti = tokIdx as usize
-        if ti >= tokens.count {
-            return tokIdx
-        }
-        let t: u64 = tokens[ti]
-        let off: usize = tokenOffset(t)
-        let len: usize = tokenLength(t)
-        var h: u32 = 2166136261
-        for i in 0..len {
-            if off +% i < src.count {
-                h = (h ^ (src[off +% i] as u32)) *% 16777619
-            }
-        }
-        h
-    }
+    pub static fun hashTok(_ src: Span<u8>, _ tokens: Span<u64>, _ tokIdx: u32) -> u32 { TokHash.fnv32TokenAt(src, tokens, tokIdx, fallback: tokIdx) }
 
     /// Looks up key `k` in `env` (`[0]=count`, entries at `4 + 4*i`), returning its slot offset or `0xFFFF_FFFF`.
     pub static fun findVar(_ env: Span<u64>, k: u32) -> usize {

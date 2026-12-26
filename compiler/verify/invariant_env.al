@@ -2,26 +2,13 @@
 proven mod compiler.verify.invariant_env
 
 use compiler.ast.arena
+use compiler.ast.tok_hash
 use compiler.emit.llvm_obj
 use compiler.lexer.token
 
 /// Flat stack-allocated field-interval environment `[count, ..., k, lo, hi, ub]` for `InvariantVerifier`.
 pub struct InvariantEnv {
-    pub static fun hashTok(_ src: Span<u8>, _ tokens: Span<u64>, ti: u32) -> u32 {
-        if (ti as usize) >= tokens.count {
-            return 0
-        }
-        let t: u64 = tokens[ti as usize]
-        let off: usize = tokenOffset(t)
-        let len: usize = tokenLength(t)
-        var h: u32 = 2166136261
-        for i in 0..len {
-            if off +% i < src.count {
-                h = (h ^ (src[off +% i] as u32)) *% 16777619
-            }
-        }
-        h
-    }
+    pub static fun hashTok(_ src: Span<u8>, _ tokens: Span<u64>, ti: u32) -> u32 { TokHash.fnv32TokenAt(src, tokens, ti, fallback: 0) }
 
     pub static fun isSelfIdent(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> bool {
         if AstArena.nodeKind(ast, node) != AstKind.ident {

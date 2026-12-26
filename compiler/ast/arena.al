@@ -6,6 +6,7 @@
 /// - `st`: 8-word parser state `[0=tok_pos, 1=node_cnt, 2=extra_cnt, 3=err_tok, 4=depth, 5=flags, 6=tmp0, 7=tmp1]`.
 proven mod compiler.ast.arena
 
+use compiler.ast.tok_hash
 use compiler.parser.cursor
 
 /// Flat AST node kind constants and verified stride-4 arena operations.
@@ -265,17 +266,7 @@ pub struct AstArena {
     }
 
     /// Computes a deterministic 64-bit FNV-1a hash of a token's source bytes.
-    pub static fun tokenHash(_ src: Span<u8>, _ tok: u64) -> u64 {
-        let off: usize = tokenOffset(tok)
-        let len: usize = tokenLength(tok)
-        var h: u64 = 14_695_981_039_346_656_037
-        for i in 0..len {
-            if off +% i < src.count {
-                h = (h ^ (src[off +% i] as u64)) *% 1_099_511_628_211
-            }
-        }
-        h
-    }
+    pub static fun tokenHash(_ src: Span<u8>, _ tok: u64) -> u64 { TokHash.fnv64Token(src, tok) }
 }
 
 test "AstArena packs headers, allocates stride-4 nodes & matches ASCII words" {

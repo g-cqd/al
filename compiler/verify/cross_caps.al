@@ -7,6 +7,7 @@
 proven mod compiler.verify.cross_caps
 
 use compiler.ast.arena
+use compiler.ast.tok_hash
 use compiler.emit.synth_core
 use compiler.parser.cursor
 use compiler.verify.effect_caps
@@ -15,29 +16,17 @@ use compiler.verify.effect_caps
 pub struct CrossCaps {
     private static fun hashSlice(_ src: Span<u8>, lo: usize, hi: usize, seed: u64) -> u64
     spec { effects no_alloc, no_recursion } {
-        var h: u64 = seed
         let end: usize = hi <= src.count ? hi : src.count
-        var i: usize = lo
-        for i < end limit 256 {
-            h = (h ^ (src[i] as u64)) *% 1_099_511_628_211
-            i +%= 1
-        }
-        h
+        lo < end ? TokHash.fnv64Continue(seed, src, off: lo, len: end -% lo) : seed
     }
 
     private static fun hashIdentTok(_ src: Span<u8>, tok: u64) -> u64
-    spec { effects no_alloc, no_recursion } {
-        let lo: usize = tokenOffset(tok)
-        CrossCaps.hashSlice(src, lo: lo, hi: lo +% tokenLength(tok), seed: 14_695_981_039_346_656_037)
-    }
+    spec { effects no_alloc, no_recursion } { TokHash.fnv64Token(src, tok) }
 
     private static fun hashQualToks(_ src: Span<u8>, ownerTok: u64, fnTok: u64) -> u64
     spec { effects no_alloc, no_recursion } {
-        let oLo: usize = tokenOffset(ownerTok)
-        let h1: u64 = CrossCaps.hashSlice(src, lo: oLo, hi: oLo +% tokenLength(ownerTok), seed: 14_695_981_039_346_656_037)
-        let h2: u64 = (h1 ^ 46) *% 1_099_511_628_211
-        let fLo: usize = tokenOffset(fnTok)
-        CrossCaps.hashSlice(src, lo: fLo, hi: fLo +% tokenLength(fnTok), seed: h2)
+        let h2: u64 = TokHash.fnv64Mix(TokHash.fnv64Token(src, ownerTok), 46)
+        TokHash.fnv64Continue(h2, src, off: tokenOffset(fnTok), len: tokenLength(fnTok))
     }
 
     private static fun recordCap(

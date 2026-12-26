@@ -19,6 +19,8 @@
 /// - `report[3]` = category bitmask (`1` = net, `2` = fs, `4` = proc, `8` = ffi/dynload)
 proven mod compiler.verify.binary_audit
 
+use compiler.ast.tok_hash
+
 /// Pure, zero-allocation Mach-O 64-bit & ELF64 post-link binary boundary symbol auditor.
 pub struct BinaryAudit {
     /// Category bitmask constants (`report[3]`).
@@ -44,15 +46,7 @@ pub struct BinaryAudit {
 
     /// Computes FNV-1a 32-bit hash of a normalized C symbol slice `buf[off ..< off + len]`.
     pub static fun hashSymbol(_ buf: Span<u8>, off: usize, len: usize) -> u32
-    spec { effects no_alloc, no_recursion } {
-        var h: u32 = 2166136261
-        for i in 0..len {
-            if off +% i < buf.count {
-                h = (h ^ (buf[off +% i] as u32)) *% 16777619
-            }
-        }
-        h
-    }
+    spec { effects no_alloc, no_recursion } { TokHash.fnv32Slice(buf, off: off, len: len) }
 
     private static fun matchSlice(_ buf: Span<u8>, off: usize, len: usize, _ lit: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion } {

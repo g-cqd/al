@@ -2,7 +2,7 @@
 ///
 /// ```al
 /// expect(TestClock.isDeterministic && !SystemClock.isDeterministic)
-/// let t1: u64 = Clock<Nanoseconds>.advance(1000, by: 250)
+/// let t1: u64 = MockClock<Nanoseconds>.advance(1000, by: 250)
 /// expect(t1 == 1250)
 /// ```
 proven mod al.std.testing.clock
@@ -73,8 +73,8 @@ pub struct SystemClock: ClockSource, Sendable {
     spec { ensures result == false } { false }
 }
 
-/// Generic clock operations parameterized by an `Instant` unit (`Clock<Nanoseconds>`).
-pub struct Clock<T: Instant> {
+/// Generic clock operations parameterized by an `Instant` unit (`MockClock<Nanoseconds>`).
+pub struct MockClock<T: Instant> {
     var nowNanoseconds: u64
 
     /// Advances a monotonic timestamp by `delta_ns` with saturating overflow protection.
@@ -164,7 +164,7 @@ pub struct TestClock: ControllableClock {
         ensures result >= nowNanoseconds
         ensures result >= furthestDeadlineNanoseconds
     } {
-        Clock<Nanoseconds>.advanceTo(nowNanoseconds, target: furthestDeadlineNanoseconds)
+        MockClock<Nanoseconds>.advanceTo(nowNanoseconds, target: furthestDeadlineNanoseconds)
     }
 
     /// Constructs a fresh `TestClock` starting at `initial_ns`.
@@ -185,7 +185,7 @@ pub struct TestClock: ControllableClock {
     /// Instance method: advances this clock in place by `delta_ns`.
     pub mutating fun advanceBy(_ deltaNanoseconds: u64) -> u64
     spec { ensures result >= self.nowNanoseconds } {
-        self.nowNanoseconds = Clock<Nanoseconds>.advance(self.nowNanoseconds, by: deltaNanoseconds)
+        self.nowNanoseconds = MockClock<Nanoseconds>.advance(self.nowNanoseconds, by: deltaNanoseconds)
         self.nowNanoseconds
     }
 
@@ -216,13 +216,13 @@ suite "ClockSource, ControllableClock & TestClock" {
         expect(TestClock.isDeterministic)
     }
 
-    test "Clock advances monotonically across arbitrary deltas" for delta in [0, 1, 500_000, 1_000_000] {
-        let t1: u64 = Clock<Nanoseconds>.advance(1_000_000, by: delta as u64)
-        let t2: u64 = Clock<Nanoseconds>.advanceTo(t1, target: 1_200_000)
+    test "MockClock advances monotonically across arbitrary deltas" for delta in [0, 1, 500_000, 1_000_000] {
+        let t1: u64 = MockClock<Nanoseconds>.advance(1_000_000, by: delta as u64)
+        let t2: u64 = MockClock<Nanoseconds>.advanceTo(t1, target: 1_200_000)
         expect(t1 >= 1_000_000)
         expect(t2 >= t1)
         expect(t2 >= 1_200_000)
-        expect(Clock<Nanoseconds>.deadlineReached(t2, deadline: 1_200_000))
+        expect(MockClock<Nanoseconds>.deadlineReached(t2, deadline: 1_200_000))
         expect(TestClock.rendezvousMet(2, atLeast: 1))
         expect(TestClock.registrationsMet(5, after: 2, count: 3))
     }

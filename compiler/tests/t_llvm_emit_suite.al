@@ -1,4 +1,4 @@
-/// Dedicated Pure Compiler Unit Test Suite for `llvm_obj`, `llvm_render_names`, `llvm_rt_hdr`, `llvm_bin` & `llvm_collections` (`proven`).
+/// Dedicated Pure Compiler Unit Test Suite for `llvm_obj`, `llvm_rt_hdr`, `llvm_bin` & `llvm_collections` (`proven`).
 proven mod compiler.tests.t_llvm_emit_suite
 
 use compiler.ast.parse_mod
@@ -7,12 +7,11 @@ use compiler.emit.llvm_builder
 use compiler.emit.llvm_collections
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
-use compiler.emit.llvm_render_names
 use compiler.emit.llvm_rt_hdr
 use compiler.lexer.lexer
 use compiler.sema.symbols
 
-test "LlvmObjOps compoundOpcode, objectUndef/objectZero & LlvmRenderNames emit exact typed IR" {
+test "LlvmObjOps compoundOpcode, objectUndef/objectZero & LlvmRtHeader classify typed IR cleanly" {
     expect(LlvmObjOps.compoundOpcode(79).code == LlvmOp.add.code)
     expect(LlvmObjOps.compoundOpcode(92).code == LlvmOp.add.code)
     expect(LlvmObjOps.compoundOpcode(93).code == LlvmOp.sub.code)
@@ -27,17 +26,12 @@ test "LlvmObjOps compoundOpcode, objectUndef/objectZero & LlvmRenderNames emit e
     let u: LlvmVal = LlvmObjOps.objectUndef(&ir, &bst)
     expect(z.ty.id == LlvmTy.userObject.id && u.ty.id == LlvmTy.userObject.id && bst[0] == 2)
 
-    var out = Span<u8>(stack: 256)
-    var cur = Span<u32>(stack: 2)
-    LlvmRenderNames.putRegister(&out, &cur, 12)
-    LlvmRenderNames.putS(" : ", &out, &cur)
-    LlvmRenderNames.putType(&out, &cur, LlvmTy.i64)
-    expect(cur[0] == 10 && out[0] == '%' && out[1] == 'v')
-
-    var hdr = Span<u8>(stack: 8192)
-    cur[0] = 0
-    LlvmRtHeader.emit(&hdr, &cur)
-    expect(cur[0] > 500)
+    let rtSrc: Span<u8> = b"Math.sqrt64"
+    var rtToks = Span<u64>(stack: 16)
+    var rtScr = Span<u8>(stack: 8)
+    let rtn: usize = lexTokenize(rtSrc, &rtToks, &rtScr)
+    expect(rtn >= 3 && LlvmRtHeader.builtinRtKind(rtSrc, rtToks[0..rtn], ownerToken: 0, mtok: 2) == 10)
+    expect(LlvmRtHeader.builtinReturnId(rtSrc, rtToks[0..rtn], rtKind: 10, mtok: 2) == 19)
     expect(LlvmCollections.arrayPrefixHash() != LlvmCollections.dictPrefixHash())
 }
 

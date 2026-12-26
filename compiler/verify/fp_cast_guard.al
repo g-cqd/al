@@ -8,6 +8,7 @@
 /// Strictly C11-seed-safe (`pub static fun`, zero `use al.std.*`, zero `Span=[...]`, `no_alloc`, `no_recursion`).
 proven mod compiler.verify.fp_cast_guard
 
+use compiler.ast.tok_hash
 use compiler.parser.cursor
 
 /// Exact IEEE-754 float-to-integer range-guard checker (`E0212`).
@@ -86,10 +87,7 @@ pub struct FpCastGuard {
         let off: usize = tokenOffset(tok)
         let len: usize = tokenLength(tok)
         if off > src.count || len > src.count -% off { return 0 }
-        var h: u64 = 0xCBF2_9CE4_8422_2325
-        for i in 0..len {
-            h = (h ^ (src[off +% i] as u64)) *% 0x1000_0000_1B3
-        }
+        let h: u64 = TokHash.fnv64Slice(src, off: off, len: len)
         h == 0 ? 1 : h
     }
 

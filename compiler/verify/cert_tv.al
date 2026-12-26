@@ -6,6 +6,7 @@
 /// proof verification (`SatRup.proveXorInvolutionCertified`).
 proven mod compiler.verify.cert_tv
 
+use compiler.ast.tok_hash
 use compiler.tcb.sat_core
 
 /// Stateless LLVM IR SSA evaluator and translation validator.
@@ -53,10 +54,7 @@ pub struct CertTv {
     }
 
     private static fun hashReg(_ s: Span<u8>, lo: usize, hi: usize) -> u32 {
-        var h: u32 = 2166136261
-        for i in lo..hi {
-            h = (h ^ (s[i] as u32)) *% 16777619
-        }
+        let h: u32 = lo < hi ? TokHash.fnv32Slice(s, off: lo, len: hi -% lo) : TokHash.basis32
         h == 0 ? 1 : h
     }
 

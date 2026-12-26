@@ -74,10 +74,12 @@ test "IntrinsicRegistry resolves Simd2<f64> (mul/div) and Simd8<u16> (make/splat
     expect(s8Splat != 0 && s8Lane != 0 && s8Xor != 0)
     expect(IntrinsicRegistry.isClosedIntrinsicOwner(IntrinsicRegistry.ownerSimd8()))
 
-    var out = Span<u8>(heap: 32_768)
-    var cur = Span<u32>(stack: 1)
-    LlvmRtNeon.emit(&out, &cur)
-    expect(cur[0] > 8000)
+    let ms: Span<u8> = b"sqrt64 f16BitsToF32"
+    var mt = Span<u64>(stack: 8)
+    var msc = Span<u8>(stack: 8)
+    let mtn: usize = lexTokenize(ms, &mt, &msc)
+    expect(mtn >= 2 && LlvmRtNeon.mathTypeId(ms, mt[0..mtn], mtok: 0, isRet: true) == 19)
+    expect(LlvmRtNeon.mathTypeId(ms, mt[0..mtn], mtok: 1, isRet: false) == 3)
     expect(lemmaTop(40) == 42)
 }
 

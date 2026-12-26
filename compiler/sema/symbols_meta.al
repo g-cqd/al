@@ -10,6 +10,7 @@ use compiler.sema.symbols_ty
 
 use compiler.abi.wire
 use compiler.ast.arena
+use compiler.ast.tok_hash
 use compiler.parser.cursor
 
 /// Compact 4-bit type tags (`0..15`) for Stage-1 self-hosting (`bootstrap/` subset).
@@ -178,29 +179,11 @@ pub struct SemaMeta {
         if ownerToken == 0xFFFF_FE01 || ownerToken == 0xFFFF_FE02 {
             return SemaMeta.qualHashFromPrefix(SemaMeta.ownerPrefixHash(src, tokens, ownerToken: ownerToken), src, tokens, nameToken: nameToken)
         }
-        var h: u64 = 14_695_981_039_346_656_037
+        var h: u64 = TokHash.basis64
         if ownerToken != 0xFFFF_FFFF && (ownerToken as usize) < tokens.count {
-            let ot: u64 = tokens[ownerToken as usize]
-            let oo: usize = tokenOffset(ot)
-            let ol: usize = tokenLength(ot)
-            for i in 0..ol {
-                if oo +% i < src.count {
-                    h = (h ^ (src[oo +% i] as u64)) *% 1_099_511_628_211
-                }
-            }
-            h = (h ^ 0x2E) *% 1_099_511_628_211 // '.'
+            h = TokHash.fnv64Mix(TokHash.fnv64ContinueTokenAt(h, src, tokens, ownerToken), 0x2E)
         }
-        if (nameToken as usize) < tokens.count {
-            let nt: u64 = tokens[nameToken as usize]
-            let no: usize = tokenOffset(nt)
-            let nl: usize = tokenLength(nt)
-            for i in 0..nl {
-                if no +% i < src.count {
-                    h = (h ^ (src[no +% i] as u64)) *% 1_099_511_628_211
-                }
-            }
-        }
-        h
+        TokHash.fnv64ContinueTokenAt(h, src, tokens, nameToken)
     }
 
     /// Returns the canonical 10-word `SemaTable` stride (full 8-bit params, defaults, 16-bit label hashes, and word-9 flags/fileIdHi).
@@ -313,39 +296,18 @@ pub struct SemaMeta {
             return 0
         }
         let ot: u64 = tokens[ownerToken as usize]
-        let oo: usize = tokenOffset(ot)
-        let ol: usize = tokenLength(ot)
-        if ol == 0 {
-            return 0
-        }
-        var h: u64 = 14_695_981_039_346_656_037
-        for i in 0..ol {
-            if oo +% i < src.count {
-                h = (h ^ (src[oo +% i] as u64)) *% 1_099_511_628_211
-            }
-        }
-        (h ^ 0x2E) *% 1_099_511_628_211
+        if tokenLength(ot) == 0 { return 0 }
+        TokHash.fnv64Mix(TokHash.fnv64Token(src, ot), 0x2E)
     }
 
     /// Extends an `ownerPrefixHash` (`"Owner."`) with `nameToken` to form the exact `qualHash("Owner.name")`.
     pub static fun qualHashFromPrefix(_ prefixHash: u64, _ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u64 {
-        var h: u64 = prefixHash != 0 ? prefixHash : 14_695_981_039_346_656_037
-        if (nameToken as usize) < tokens.count {
-            let nt: u64 = tokens[nameToken as usize]
-            let no: usize = tokenOffset(nt)
-            let nl: usize = tokenLength(nt)
-            for i in 0..nl {
-                if no +% i < src.count {
-                    h = (h ^ (src[no +% i] as u64)) *% 1_099_511_628_211
-                }
-            }
-        }
-        h
+        TokHash.fnv64ContinueTokenAt(prefixHash != 0 ? prefixHash : TokHash.basis64, src, tokens, nameToken)
     }
 
     /// Computes the 64-bit FNV-1a hash of `.name` for implicit leading-dot enum case and static constant lookups.
     pub static fun dotHash(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u64 {
-        SemaMeta.qualHashFromPrefix((14_695_981_039_346_656_037 ^ 0x2E) *% 1_099_511_628_211, src, tokens, nameToken: nameToken)
+        SemaMeta.qualHashFromPrefix(TokHash.fnv64Mix(TokHash.basis64, 0x2E), src, tokens, nameToken: nameToken)
     }
 
     /// Computes a deterministic 64-bit hash for `owner.name` (or just `name` when `owner_tok == 0xFFFF_FFFF`).
@@ -359,12 +321,7 @@ pub struct SemaMeta {
         if ll == 0 || (ll == 1 && lo < src.count && src[lo] == 95) {
             return 0
         }
-        var h: u64 = 14_695_981_039_346_656_037
-        for i in 0..ll {
-            if lo +% i < src.count {
-                h = (h ^ (src[lo +% i] as u64)) *% 1_099_511_628_211
-            }
-        }
+        let h: u64 = TokHash.fnv64Slice(src, off: lo, len: ll)
         let tag = (((h ^ (h >> 32)) ^ (h >> 16)) & 0xFFFF) as u32
         tag != 0 ? tag : 1
     }

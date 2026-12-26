@@ -111,12 +111,12 @@ pub struct MarkupParseState {
     /// Compares source name slot `slotA` against `ptr[startB..endB]` (exact in XML, case-folded in HTML).
     pub fun sameSlice(slotA: u64, startB: u64, endB: u64) -> bool
     spec { effects unsafe } {
-        let lenA = TapeSlot.rangeLength(slotA) as u64
+        let lenA = MarkupTapeSlot.rangeLength(slotA) as u64
         if lenA != endB -% startB {
             return false
         }
         let p: *u8 = self.ptr
-        let offA = TapeSlot.low(slotA) as u64
+        let offA = MarkupTapeSlot.low(slotA) as u64
         for i in 0..(lenA as usize) {
             let a: u8 = p[offA +% (i as u64)]
             let b: u8 = p[startB +% (i as u64)]
@@ -228,7 +228,7 @@ pub struct MarkupLexer: Sendable {
             throw .capacityExceeded(start as u32)
         }
         if try MarkupLexer.checkFastPath(st, start: start, end: end, isAttr: isAttr) {
-            return TapeSlot.packRange(tag: tag, offset: start as u32, length: (end -% start) as u32, inScratch: false)
+            return MarkupTapeSlot.packRange(tag: tag, offset: start as u32, length: (end -% start) as u32, inScratch: false)
         }
         let scStart = doc.scratchCount() as u64
         let scCap: u64 = doc.scratchCapacity()
@@ -244,7 +244,7 @@ pub struct MarkupLexer: Sendable {
             throw .capacityExceeded(cur as u32)
         }
         doc.setScratchCount(outPos)
-        TapeSlot.packRange(tag: tag, offset: scStart as u32, length: (outPos -% scStart) as u32, inScratch: true)
+        MarkupTapeSlot.packRange(tag: tag, offset: scStart as u32, length: (outPos -% scStart) as u32, inScratch: true)
     }
 
     /// Reads an XML/HTML name slice starting at `pos` (rejects names > 256 bytes cleanly).
@@ -265,7 +265,7 @@ pub struct MarkupLexer: Sendable {
         if pos < st.len && MarkupCodec.isNameByte(src[pos]) {
             throw .capacityExceeded(pos as u32)
         }
-        TapeSlot.packRange(tag: MarkupTag.name(), offset: start as u32, length: (pos -% start) as u32, inScratch: false)
+        MarkupTapeSlot.packRange(tag: MarkupTag.name(), offset: start as u32, length: (pos -% start) as u32, inScratch: false)
     }
 
     private static fun stepDoctypeByte(b: u8, quote: inout u8, depth: inout i32) throws(MarkupError) -> bool {

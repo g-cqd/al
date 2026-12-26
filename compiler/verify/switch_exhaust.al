@@ -12,24 +12,14 @@
 proven mod compiler.verify.switch_exhaust
 
 use compiler.ast.arena
+use compiler.ast.tok_hash
 use compiler.lexer.token
 use compiler.sema.symbols
 use compiler.verify.ast_walk
 
 /// Stateless exhaustive enum, `catch e`, and `f32`/`f64` `NaN`-fence `switch` verifier.
 pub struct SwitchExhaust {
-    private static fun hashIdent(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32) -> u32 {
-        let ti = tok as usize
-        if ti >= tokens.count { return 0 }
-        let t: u64 = tokens[ti]
-        let off: usize = tokenOffset(t)
-        let len: usize = tokenLength(t)
-        var h: u32 = 2166136261
-        for i in 0..len {
-            if off +% i < src.count { h = (h ^ (src[off +% i] as u32)) *% 16777619 }
-        }
-        h
-    }
+    private static fun hashIdent(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32) -> u32 { TokHash.fnv32TokenAt(src, tokens, tok, fallback: 0) }
 
     private static fun isFloatTypeNode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, typeNode: u32) -> bool {
         if typeNode == 0 || AstArena.nodeKind(ast, typeNode) != AstKind.typeReference { return false }

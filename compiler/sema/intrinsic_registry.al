@@ -15,6 +15,7 @@
 /// - `bits 52..59`: `ownerKind` (`1..13`)
 proven mod compiler.sema.intrinsic_registry
 
+use compiler.ast.tok_hash
 use compiler.parser.cursor
 
 /// Pure, allocation-free intrinsic descriptor catalog and lookup engine.
@@ -97,15 +98,7 @@ pub struct IntrinsicRegistry {
 
     /// Computes a deterministic 32-bit FNV-1a hash of `bytes[off ..< off + len]`.
     pub static fun hashBytes(_ bytes: Span<u8>, off: usize, len: usize) -> u32
-    spec { effects no_alloc, no_recursion } {
-        var h: u32 = 2166136261
-        for i in 0..len {
-            if off +% i < bytes.count {
-                h = (h ^ (bytes[off +% i] as u32)) *% 16777619
-            }
-        }
-        h
-    }
+    spec { effects no_alloc, no_recursion } { TokHash.fnv32Slice(bytes, off: off, len: len) }
 
     /// Returns `true` iff `ownerKind` is one of the 9 closed builtin intrinsic namespaces checked for `E0412`.
     pub static fun isClosedIntrinsicOwner(_ ownerKind: u8) -> bool

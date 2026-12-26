@@ -7,8 +7,7 @@
 /// ```
 proven mod al.std.concurrency.parallel
 
-/// Apple Silicon cache-line-aligned parallel work partitioning (`Parallel`)
-/// and bounded lock-free ring math (`RingBuffer`).
+/// Apple Silicon cache-line-aligned parallel work partitioning (`Parallel`).
 pub struct Parallel: Sendable {
     /// Apple Silicon (M1–M4) L1/L2 cache-line size is 128 bytes.
     pub static fun cachelineBytes() -> usize
@@ -68,31 +67,7 @@ pub struct Parallel: Sendable {
     }
 }
 
-/// Lock-free bounded SPSC/MPMC ring buffer cursor arithmetic.
-pub struct RingBuffer {
-    var head: usize
-    var tail: usize
-
-    /// Maps a monotonic cursor into `[0, cap)` for a power-of-two capacity `cap`.
-    pub static fun slot(_ cursor: usize, cap: usize) -> usize
-    spec {
-        requires cap > 0 && (cap & (cap - 1)) == 0
-        ensures result < cap
-    } {
-        cursor & (cap - 1)
-    }
-
-    /// Computes queued item count (`tail - head`).
-    pub static fun count(_ head: usize, tail: usize) -> usize
-    spec {
-        requires tail >= head
-        ensures result == tail - head
-    } {
-        tail - head
-    }
-}
-
-suite "Parallel & RingBuffer" {
+suite "Parallel" {
     test "Parallel 128-byte alignment and disjoint chunk bounds" for w in [1, 4, 8] {
         let stride: usize = Parallel.chunkStride(4096, workers: w as usize)
         let s: usize = Parallel.chunkStart(0, stride: stride, totalLength: 4096)
@@ -102,10 +77,5 @@ suite "Parallel & RingBuffer" {
         expect((stride & 127) == 0)
         expect(s <= e)
         expect(e <= 4096)
-    }
-
-    test "RingBuffer power-of-two slot wraps inside capacity" {
-        expect(RingBuffer.slot(1029, cap: 1024) == 5)
-        expect(RingBuffer.count(10, tail: 16) == 6)
     }
 }

@@ -18,7 +18,6 @@ use compiler.emit.llvm_bin
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
-use compiler.emit.llvm_render
 use compiler.graph.imports
 use compiler.graph.scc
 use compiler.lexer.lexer
@@ -157,21 +156,6 @@ pub fun driverEmitBoth(
     Al1Driver.emitBoth(
         src, toks, ast, extra, moduleRoot: moduleRoot, &prototypeOutput, &pcur, &bodyOutput, &bcur
     )
-}
-
-/// Exported `al` C-ABI Stage-2 strongly-typed LLVM IR emit entrypoint.
-pub fun driverEmitLlvm(
-    _ src: Span<u8>,
-    _ toks: Span<u64>,
-    _ ast: Span<u32>,
-    _ extra: Span<u32>,
-    _ syms: Span<u64>,
-    symbolCount: u32,
-    moduleRoot: u32,
-    out: inout Span<u8>,
-    cur: inout Span<u32>
-) -> usize {
-    LlvmAstLower.emitModule(src, toks, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, &out, &cur)
 }
 
 /// Exported `al` C-ABI zero-text binary typed-IR packer entrypoint.

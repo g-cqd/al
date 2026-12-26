@@ -14,6 +14,8 @@
 /// ```
 proven mod al.std.formal.sat
 
+use al.std.formal.lrat_ops
+
 /// `al` iterative SAT solver with deterministic step budgets and zero dynamic heap allocation.
 pub struct SatSolver {
     /// Evaluates literal `lit` under `assign` (`0 = unassigned`, `1 = true`, `2 = false`).
@@ -22,18 +24,7 @@ pub struct SatSolver {
         effects no_alloc, no_recursion
         ensures result <= 2
     } {
-        let v = (lit >> 1) as usize
-        if v == 0 || v >= assign.count {
-            return 0
-        }
-        let a: u8 = assign[v]
-        if a == 0 {
-            return 0
-        }
-        if (lit & 1) == 0 {
-            return a == 1 ? 1 : 2
-        }
-        a == 2 ? 1 : 2
+        LratOps.litValue(assign, lit)
     }
 
     private static fun assignLit(
@@ -46,16 +37,8 @@ pub struct SatSolver {
         effects no_alloc, no_recursion
         requires state.count >= 4
     } {
-        let v = (lit >> 1) as usize
-        let val: u8 = (lit & 1) == 0 ? 1 : 2
-        if v > 0 && v < assign.count {
-            assign[v] = val
-        }
-        let tLen = state[0] as usize
-        if tLen < trail.count {
-            trail[tLen] = v as u32
-            state[0] = (tLen +% 1) as u32
-        }
+        let numVars: usize = assign.count > 0 ? (assign.count -% 1) : 0
+        let _ar: u32 = LratOps.assignLit(lit, numVars: numVars, &assign, &trail, &state)
     }
 
     /// Scans one 0-terminated clause starting at `cStart` in `cnf[0..cnfLen)`.
@@ -174,25 +157,7 @@ pub struct SatSolver {
         effects no_alloc, no_recursion
         requires state.count >= 4
     } {
-        var tLen = state[0] as usize
-        if tLen > trail.count {
-            tLen = trail.count
-        }
-        let maxSteps: usize = tLen
-        for _step in 0..maxSteps {
-            if tLen <= toMark || tLen == 0 {
-                break
-            }
-            tLen -= 1
-            if tLen >= trail.count {
-                break
-            }
-            let v = trail[tLen] as usize
-            if v < assign.count {
-                assign[v] = 0
-            }
-        }
-        state[0] = tLen as u32
+        LratOps.unwind(&assign, trail, &state, to: toMark as u32)
     }
 
     private static fun backtrack(

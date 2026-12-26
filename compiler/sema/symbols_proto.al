@@ -6,6 +6,7 @@
 proven mod compiler.sema.symbols_proto
 
 use compiler.ast.arena
+use compiler.ast.tok_hash
 use compiler.sema.symbols_defaults
 use compiler.sema.symbols_meta
 use compiler.sema.symbols_traits
@@ -123,23 +124,11 @@ pub struct SemaProto {
 
     /// Computes FNV-1a hash of `Owner.name_ov<hex3>` matching `DriverCapiOps.fnQualHash48` for an explicit 12-bit tag.
     pub static fun taggedQualHash(_ src: Span<u8>, _ tokens: Span<u64>, ownerPrefix: u64, nameToken: u32, tag: u32) -> u64 {
-        var h: u64 = ownerPrefix != 0 ? ownerPrefix : 14_695_981_039_346_656_037
-        if (nameToken as usize) < tokens.count {
-            let nt: u64 = tokens[nameToken as usize]
-            let no: usize = tokenOffset(nt)
-            let nl: usize = tokenLength(nt)
-            for i in 0..nl {
-                if no +% i < src.count {
-                    h = (h ^ (src[no +% i] as u64)) *% 1_099_511_628_211
-                }
-            }
-        }
-        h = (h ^ 95) *% 1_099_511_628_211
-        h = (h ^ 111) *% 1_099_511_628_211
-        h = (h ^ 118) *% 1_099_511_628_211
+        var h: u64 = TokHash.fnv64ContinueTokenAt(ownerPrefix != 0 ? ownerPrefix : TokHash.basis64, src, tokens, nameToken)
+        h = TokHash.fnv64Mix(TokHash.fnv64Mix(TokHash.fnv64Mix(h, 95), 111), 118)
         for i in 0..3 {
             let nib: u32 = (tag >> ((8 -% (i *% 4)) as u32)) & 0xF
-            h = (h ^ ((nib < 10 ? (48 +% nib) : (87 +% nib)) as u64)) *% 1_099_511_628_211
+            h = TokHash.fnv64Mix(h, (nib < 10 ? (48 +% nib) : (87 +% nib)) as u8)
         }
         h
     }
@@ -220,41 +209,9 @@ pub struct SemaProto {
     pub static fun genericSpecQualHash(
         _ src: Span<u8>, _ tokens: Span<u64>, ownerTok: u32, argTok: u32, nameTok: u32
     ) -> u64 {
-        var h: u64 = 14_695_981_039_346_656_037
-        if (ownerTok as usize) < tokens.count {
-            let ot: u64 = tokens[ownerTok as usize]
-            let oo: usize = tokenOffset(ot)
-            let ol: usize = tokenLength(ot)
-            for i in 0..ol {
-                if oo +% i < src.count {
-                    h = (h ^ (src[oo +% i] as u64)) *% 1_099_511_628_211
-                }
-            }
-        }
-        h = (h ^ 0x2E) *% 1_099_511_628_211
-        if (argTok as usize) < tokens.count {
-            let at: u64 = tokens[argTok as usize]
-            let ao: usize = tokenOffset(at)
-            let al: usize = tokenLength(at)
-            for i in 0..al {
-                if ao +% i < src.count {
-                    h = (h ^ (src[ao +% i] as u64)) *% 1_099_511_628_211
-                }
-            }
-        }
-        h = (h ^ 95) *% 1_099_511_628_211
-        h = (h ^ 95) *% 1_099_511_628_211
-        if (nameTok as usize) < tokens.count {
-            let nt: u64 = tokens[nameTok as usize]
-            let no: usize = tokenOffset(nt)
-            let nl: usize = tokenLength(nt)
-            for i in 0..nl {
-                if no +% i < src.count {
-                    h = (h ^ (src[no +% i] as u64)) *% 1_099_511_628_211
-                }
-            }
-        }
-        h
+        let h1: u64 = TokHash.fnv64Mix(TokHash.fnv64ContinueTokenAt(TokHash.basis64, src, tokens, ownerTok), 0x2E)
+        let h2: u64 = TokHash.fnv64Mix(TokHash.fnv64Mix(TokHash.fnv64ContinueTokenAt(h1, src, tokens, argTok), 95), 95)
+        TokHash.fnv64ContinueTokenAt(h2, src, tokens, nameTok)
     }
     /// Returns `true` when `tok` names a builtin collection/string/optional struct that stays `%al_obj`.
     pub static fun isBuiltinFullObjStruct(_ src: Span<u8>, tok: u64) -> bool {

@@ -80,166 +80,37 @@ pub struct DriverCliAux {
             || DriverCliAux.isOptLevelFlag(arg) || DriverCliAux.isFeatureFlag(arg) || DriverDiag.isDiagInlineFlag(arg)
     }
 
-    pub static fun recordOverloadAliasesInMap(
-        _ src: Span<u8>, _ toks: Span<u64>, _ ast: Span<u32>, _ ext: Span<u32>,
-        ownerTok: u32, fnNode: u32, start: u32, len: u32, fnMap: inout Span<u64>
-    ) {
-        let mOff = AstArena.nodeA(ast, fnNode) as usize
-        if mOff +% 1 >= ext.count { return }
-        let pOff = ext[mOff] as usize
-        let pCnt: u32 = ext[mOff +% 1]
-        let pref: u64 = SemaTable.ownerPrefixHash(src, toks, ownerToken: ownerTok)
-        let fnTok: u32 = AstArena.nodeToken(ast, fnNode)
-        var k: u32 = 1
-        for k <= 4 limit 4 {
-            if k < pCnt {
-                let subP: u32 = pCnt -% k
-                let subLblH: u32 = SemaTable.paramLabelsHash16(src, toks, ast, ext, pOffset: pOff, pCount: subP as usize)
-                let ah: u64 = SemaTable.overloadQualHash(src, toks, ownerPrefix: pref, nameToken: fnTok, pCount: subP, allLblHash: subLblH)
-                DriverCliAux.putFnMapEntry(key: (ah & 0xFFFF_FFFF_FFFF) | 0x0001_0000_0000_0000, start: start, len: len, &fnMap)
-            }
-            k +%= 1
-        }
-    }
-
-    pub static fun putFnMapEntry(key: u64, start: u32, len: u32, fnMap: inout Span<u64>) {
-        var probe: usize = (key as usize) & 16_383
-        for _ in 0..16_384 {
-            let slot: usize = probe *% 2
-            if fnMap[slot] == 0 || fnMap[slot] == key {
-                fnMap[slot] = key
-                fnMap[slot +% 1] = ((start as u64) << 16) | ((len & 0xFFFF) as u64)
-                return
-            }
-            probe = (probe +% 1) & 16_383
-        }
-    }
-
-    pub static fun recordMethodName(
-        _ src: Span<u8>, _ toks: Span<u64>, _ ast: Span<u32>, _ ext: Span<u32>,
-        _ syms: Span<u64>, symCnt: u32, ownerTok: u32, fnNode: u32,
-        fnMap: inout Span<u64>, fnBuf: inout Span<u8>, fnCur: inout Span<u32>
-    ) {
-        let fnTok: u32 = AstArena.nodeToken(ast, fnNode)
-        let mOff = AstArena.nodeA(ast, fnNode) as usize
-        let pOff: usize = mOff +% 1 < ext.count ? (ext[mOff] as usize) : 0
-        let pCnt: usize = mOff +% 1 < ext.count ? (ext[mOff +% 1] as usize) : 0
-        let ovTag: u32 = SemaTable.methodOverloadTagForDecl(src, toks, ast, ext, syms, symCount: symCnt, ownerToken: ownerTok, functionNode: fnNode, pOffset: pOff, pCount: pCnt)
-        let start: u32 = fnCur[0]
-        C11Buf.putToken(src, toks, ownerTok, &fnBuf, &fnCur)
-        C11Buf.putW(&fnBuf, &fnCur, 0x5F5F, len: 2)
-        C11Buf.putToken(src, toks, fnTok, &fnBuf, &fnCur)
-        if ovTag != 0 {
-            C11Buf.putW(&fnBuf, &fnCur, 0x766F5F, len: 3)
-            for i in 0..3 {
-                let nib: u32 = (ovTag >> ((8 -% (i *% 4)) as u32)) & 0xF
-                C11Buf.putB(&fnBuf, &fnCur, (nib < 10 ? (48 +% nib) : (87 +% nib)) as u8)
-            }
-        }
-        let len: u32 = fnCur[0] -% start
-        let rawH: u64 = ovTag != 0
-            ? SemaTable.overloadQualHash(src, toks, ownerPrefix: SemaTable.ownerPrefixHash(src, toks, ownerToken: ownerTok), nameToken: fnTok, pCount: pCnt as u32, allLblHash: SemaTable.paramLabelsHash16(src, toks, ast, ext, pOffset: pOff, pCount: pCnt))
-            : SemaTable.qualHash(src, toks, ownerToken: ownerTok, nameToken: fnTok)
-        DriverCliAux.putFnMapEntry(key: (rawH & 0xFFFF_FFFF_FFFF) | 0x0001_0000_0000_0000, start: start, len: len, &fnMap)
-        if ovTag != 0 { DriverCliAux.recordOverloadAliasesInMap(src, toks, ast, ext, ownerTok: ownerTok, fnNode: fnNode, start: start, len: len, &fnMap) }
-    }
-
-    pub static fun indexOneFileMethodNames(
-        _ src: Span<u8>, _ toks: Span<u64>, _ ast: Span<u32>, _ ext: Span<u32>,
-        _ syms: Span<u64>, symCnt: u32, modRoot: u32,
-        fnMap: inout Span<u64>, fnBuf: inout Span<u8>, fnCur: inout Span<u32>
-    ) {
-        let dOff = AstArena.nodeA(ast, modRoot) as usize
-        let dCnt = AstArena.nodeB(ast, modRoot) as usize
-        for di in 0..dCnt {
-            if dOff +% di >= ext.count { break }
-            let d: u32 = ext[dOff +% di]
-            let dk: u32 = AstArena.nodeKind(ast, d)
-            if dk == AstKind.structDeclaration || dk == AstKind.enumDeclaration {
-                let oTok: u32 = AstArena.nodeToken(ast, d)
-                let mOff = AstArena.nodeA(ast, d) as usize
-                let mCnt = AstArena.nodeB(ast, d) as usize
-                for mi in 0..mCnt {
-                    if mOff +% mi < ext.count && AstArena.nodeKind(ast, ext[mOff +% mi]) == AstKind.funDeclaration {
-                        DriverCliAux.recordMethodName(src, toks, ast, ext, syms, symCnt: symCnt, ownerTok: oTok, fnNode: ext[mOff +% mi], &fnMap, &fnBuf, &fnCur)
-                    }
-                }
-            }
-        }
-    }
-
-    pub static fun indexTextMethodNames(
-        fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>,
-        _ tokPool: Span<u64>, _ astPool: Span<u32>, _ extPool: Span<u32>, _ fileMeta: Span<u32>,
-        _ syms: Span<u64>, fnMap: inout Span<u64>, fnBuf: inout Span<u8>, fnCur: inout Span<u32>
-    ) {
-        let symCnt: u32 = fileMeta[32_775]
-        for idx in 0..fileCount {
-            let fi = order[idx] as usize
-            let mBase: usize = idx *% 8
-            let sOff = srcMeta[fi *% 2] as usize
-            let tO = fileMeta[mBase] as usize
-            let aO = fileMeta[mBase +% 2] as usize
-            let eO = fileMeta[mBase +% 4] as usize
-            DriverCliAux.indexOneFileMethodNames(srcPool[sOff..(sOff +% (srcMeta[fi *% 2 +% 1] as usize))], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))], astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))], extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))], syms, symCnt: symCnt, modRoot: fileMeta[mBase +% 6], &fnMap, &fnBuf, &fnCur)
-        }
-    }
-
-    pub static fun setupTextFnMap(
-        fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>,
-        _ tokPool: Span<u64>, _ astPool: Span<u32>, _ extPool: Span<u32>, _ fileMeta: Span<u32>,
-        _ syms: Span<u64>, fnMap: inout Span<u64>, fnBuf: inout Span<u8>, bcur: inout Span<u32>
-    ) {
-        var fnCur = Span<u32>(stack: 2)
-        DriverCliAux.indexTextMethodNames(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, &fnMap, &fnBuf, &fnCur)
-        let mAddr: u64 = fnMap.rawPtr
-        let bAddr: u64 = fnBuf.rawPtr
-        bcur[12] = (mAddr & 0xFFFF_FFFF) as u32
-        bcur[13] = (mAddr >> 32) as u32
-        bcur[14] = (bAddr & 0xFFFF_FFFF) as u32
-        bcur[15] = (bAddr >> 32) as u32
-    }
-
     pub static fun finishEmitText(
-        t0: u64, isC11: bool, outPath: Str, fileCount: usize, _ fileMeta: Span<u32>,
-        _ pout: Span<u8>, _ pcur: Span<u32>, _ bout: Span<u8>, _ bcur: Span<u32>
+        t0: u64, outPath: Str, fileCount: usize, _ pout: Span<u8>, _ pcur: Span<u32>, _ bout: Span<u8>, _ bcur: Span<u32>
     ) -> i32 {
-        if !isC11 && bcur[8] != 0 {
-            DriverDiagEmit.emitRejection(fileMeta, bcur)
-            return 22
-        }
-        let ok: bool = isC11 ? DriverFS.writeFilePair(outPath, pout, countA: pcur[0] as usize, bout, countB: bcur[0] as usize) : DriverFS.writeFile(outPath, bout, byteCount: bcur[0] as usize)
+        let ok: bool = DriverFS.writeFilePair(outPath, pout, countA: pcur[0] as usize, bout, countB: bcur[0] as usize)
         DriverFS.printStr("al: compiled ")
         DriverFS.printU32(fileCount as u32)
         DriverFS.printStr(" files -> ")
         DriverFS.printStr(outPath)
         DriverFS.printStr(" (")
-        DriverFS.printU32(isC11 ? (pcur[0] +% bcur[0]) : bcur[0])
-        DriverFS.printStr(isC11 ? " B C11, " : " B LLVM-IR, ")
+        DriverFS.printU32(pcur[0] +% bcur[0])
+        DriverFS.printStr(" B C11, ")
         DriverFS.printMs(DriverFS.nowNs() -% t0)
         DriverFS.printStr(")\n")
         ok ? 0 : 4
     }
 
     pub static fun runEmitText(
-        t0: u64, isC11: bool, outPath: Str, fileCount: usize, _ order: Span<u32>,
+        t0: u64, outPath: Str, fileCount: usize, _ order: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ astPool: Span<u32>,
-        _ extPool: Span<u32>, _ fileMeta: Span<u32>, _ syms: Span<u64>
+        _ extPool: Span<u32>, _ fileMeta: Span<u32>
     ) -> i32 {
-        var pout = Span<u8>.allocate(count: isC11 ? 2_097_152 : 16)
+        var pout = Span<u8>.allocate(count: 2_097_152)
         var bout = Span<u8>.allocate(count: 16_777_216)
-        var fnMap = Span<u64>.allocate(count: isC11 ? 8 : 32_768)
-        var fnBuf = Span<u8>.allocate(count: isC11 ? 8 : 262_144)
         var pcur = Span<u32>(stack: 32)
         var bcur = Span<u32>.allocate(count: 4096)
         defer { bcur.deallocate() }
         let optFlags: u32 = fileMeta[32_776]
-        let symCnt: u32 = fileMeta[32_775]
         let tgtB: u32 = ((optFlags & 96) >> 5) & 3
         bcur[10] = tgtB | ((optFlags & 7) == 0 ? 256 : 0) | ((optFlags & 256) != 0 ? 512 : 0) | ((optFlags & 1024) != 0 ? 1024 : 0) | (tgtB != 0 ? (((optFlags >> 24) & 7) << 12) : 0)
         DriverCliAux.emitOptNotes(optFlags)
-        if !isC11 { DriverCliAux.setupTextFnMap(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, &fnMap, &fnBuf, &bcur) }
-        if isC11 { emitC11Prelude(&pout, &pcur) }
+        emitC11Prelude(&pout, &pcur)
         for idx in 0..fileCount {
             let fi = order[idx] as usize
             let mBase: usize = idx *% 8
@@ -251,15 +122,9 @@ pub struct DriverCliAux {
             let tSl: Span<u64> = tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))]
             let aSl: Span<u32> = astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))]
             let eSl: Span<u32> = extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))]
-            if isC11 { driverEmitBoth(sSl, tSl, aSl, eSl, fileMeta[mBase +% 6], &pout, &pcur, &bout, &bcur) }
-            else {
-                bcur[11] = idx as u32
-                let _em: usize = driverEmitLlvm(sSl, tSl, aSl, eSl, syms, symCnt, fileMeta[mBase +% 6], &bout, &bcur)
-            }
+            driverEmitBoth(sSl, tSl, aSl, eSl, fileMeta[mBase +% 6], &pout, &pcur, &bout, &bcur)
         }
-        let rc: i32 = DriverCliAux.finishEmitText(t0: t0, isC11: isC11, outPath: outPath, fileCount: fileCount, fileMeta, pout, pcur, bout, bcur)
-        fnMap.deallocate()
-        fnBuf.deallocate()
+        let rc: i32 = DriverCliAux.finishEmitText(t0: t0, outPath: outPath, fileCount: fileCount, pout, pcur, bout, bcur)
         pout.deallocate()
         bout.deallocate()
         rc
@@ -324,7 +189,7 @@ pub struct DriverCliAux {
     /// Maps CLI `optFlags` target bits into the encoded `IntrinsicRegistry` `rep[10]` feature mask (`0x1000 | avail`, or `0` for host default).
     pub static fun targetMaskForOptFlags(_ optFlags: u32) -> u32 { ((optFlags >> 5) & 3) == 1 ? 0x1007 : (((optFlags >> 5) & 3) >= 2 ? 0x1000 : 0) }
     pub static fun resolveCheckTargetMask(optFlags: u32, cliCtxMask: u32) -> u32 { DriverProject.resolveCheckTargetMask(optFlags: optFlags, cliCtxMask: cliCtxMask) }
-    pub static fun kindForMode(_ modeCode: u32) -> u32 { modeCode == 6 ? 0 : (modeCode == 7 ? 1 : (modeCode == 8 ? 2 : 3)) }
+    pub static fun kindForMode(_ modeCode: u32) -> u32 { modeCode == 4 ? 4 : (modeCode == 6 ? 0 : (modeCode == 7 ? 1 : (modeCode == 8 ? 2 : 3))) }
     pub static fun isAutoDefault(_ modeCode: u32) -> u64 { modeCode >= 1 && modeCode <= 5 ? 1 : 0 }
 
     private static fun parseOptOrEqFlag(_ arg: Str, optBox: inout Span<u32>, parsed: inout Span<u64>) -> bool {

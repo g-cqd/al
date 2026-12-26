@@ -5,13 +5,13 @@ proven mod examples.stdlib_parity_demo
 use al.std.encoding.config_lines
 use al.std.encoding.front_matter
 use al.std.encoding.kdl
-use al.std.encoding.lisp
 use al.std.encoding.protobuf.proto_idl
 use al.std.encoding.protobuf.schema
 use al.std.graphics.render.apca
 use al.std.graphics.render.color_mix
 use al.std.graphics.render.oklab
 use al.std.io.stdio
+use al.std.lisp.parser
 use al.std.observation.metrics
 use al.std.text.glob
 use al.std.text.interner
@@ -35,13 +35,15 @@ pub struct StdlibParityChecks: Sendable {
         fm.hasFrontMatter && kdlItem.kind == KDLItemKind.node && e1.kind == ConfigLineKind.section && e2.kind == ConfigLineKind.pair
     }
 
-    /// Verifies `LispParser` S-expression parsing.
+    /// Verifies `SExprParser` S-expression parsing (`al.std.lisp`).
     pub static fun checkLisp() -> bool
     spec { effects no_alloc, no_recursion } {
-        let sexp: Span<u8> = "(allow file-read*)"
-        var nodes = Span<LispNode>(stack: 8)
-        let lr: LispParseResult = LispParser.parse(sexp, length: sexp.count, maxDepth: 8, &nodes)
-        lr.isOk && lr.nodeCount == 3
+        let sexp: Span<u8> = b"(allow file-read*)"
+        var nodes = Span<u32>(stack: 32)
+        var cnt = Span<usize>(stack: 1)
+        var roots = Span<u32>(stack: 4)
+        let lr: SExprParseResult = SExprParser.parse(sexp, &nodes, &cnt, &roots)
+        lr.errorCode == 0 && lr.rootCount == 1 && cnt[0] == 3
     }
 
     /// Verifies `ProtoIDLParser` and `ProtoSchemaChecker` wire-compatibility checking.
@@ -98,7 +100,7 @@ pub struct StdlibParityChecks: Sendable {
     pub static fun checkGraphicsMetricsUI() -> bool
     spec { effects no_alloc, no_recursion } {
         let lc: f32 = APCAContrast.contrast(text: SRGBColor.fromRGBA(0x000000FF), background: SRGBColor.fromRGBA(0xFFFFFFFF))
-        let mixed: MixedColor = ColorMix.mix(space: .oklab, first: ColorRGB.rgb(1.0, 0.0, 0.0), p1: 50.0, second: ColorRGB.rgb(0.0, 0.0, 1.0), p2: 50.0)
+        let mixed: CSSColorMixResult = CSSColorMix.mix(space: .oklab, first: ColorRGB.rgb(1.0, 0.0, 0.0), p1: 50.0, second: ColorRGB.rgb(0.0, 0.0, 1.0), p2: 50.0)
         var bounds = Span<u64>(stack: 3)
         bounds[0] = 10
         bounds[1] = 50

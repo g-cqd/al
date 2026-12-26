@@ -1,5 +1,5 @@
 /// `al.std.compiler.pco_lower` — End-to-end Proof-Carrying Optimization lowering bridge
-/// connecting `ProofOpt` (PCO-1..PCO-10) directly to `TpdeArm64`, `TpdeX8664`, and
+/// connecting `ProofOpt` (PCO-1..PCO-10) directly to ARM64, x86-64, and
 /// `WasmEmitter`, plus verified PCO-6 4-way associative monoid reduction and PCO-7
 /// zero-division Sudoku `[0, 80] / 9` Barrett lowering (`proven`, `no_alloc`, `no_recursion`).
 ///
@@ -12,8 +12,6 @@
 proven mod al.std.compiler.pco_lower
 
 use al.std.compiler.proof_opt
-use al.std.compiler.tpde_arm64
-use al.std.compiler.tpde_x86_64
 use al.std.compiler.wasm_emit
 
 /// Verified operand interval & security context passed to `PcoLower.emitArm64Add` / `emitX64Add`.
@@ -52,6 +50,24 @@ pub struct PcoLower: Sendable {
         p.isSigned ? ((flags & PcoArithFlags.nsw) != 0) : ((flags & PcoArithFlags.nuw) != 0)
     }
 
+    private static fun pushArm64(_ word: u32, code: inout Span<u32>, pos: inout Span<usize>) -> bool
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
+        let p: usize = pos[0]
+        if p >= code.count { return false }
+        code[p] = word
+        pos[0] = p +% 1
+        true
+    }
+
+    private static fun pushX64(_ byte: u8, code: inout Span<u8>, pos: inout Span<usize>) -> bool
+    spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
+        let p: usize = pos[0]
+        if p >= code.count { return false }
+        code[p] = byte
+        pos[0] = p +% 1
+        true
+    }
+
     /// PCO-1+2 ARM64 lowering: emits 1-word trap-free `ADD` when `ProofOpt` certifies no overflow
     /// (and `!isSecretOrCt && !isRawFfi`), otherwise emits 3-word checked `ADDS + B.VC + BRK #1`.
     pub static fun emitArm64Add(
@@ -67,7 +83,12 @@ pub struct PcoLower: Sendable {
         requires pos.count >= 1
     } {
         let provenSafe: bool = PcoLower.hasAddProof(proof)
-        TpdeArm64.emitAddSub(isSub: false, is64: proof.is64, provenNoOverflow: provenSafe, rd: rd, rn: rn, rm: rm, &code, &pos)
+        let sf: u32 = proof.is64 ? 0x8000_0000 : 0x0000_0000
+        let base: u32 = sf | 0x0B00_0000 | (provenSafe ? 0 : 0x2000_0000)
+        let insn: u32 = base | ((rm & 31) << 16) | ((rn & 31) << 5) | (rd & 31)
+        if !PcoLower.pushArm64(insn, &code, &pos) { return false }
+        if provenSafe { return true }
+        PcoLower.pushArm64(0x5400_0047, &code, &pos) && PcoLower.pushArm64(0xD420_0020, &code, &pos)
     }
 
     /// PCO-1+2 x86-64 lowering: emits 3-byte trap-free `ADD` when `ProofOpt` certifies no overflow
@@ -84,7 +105,13 @@ pub struct PcoLower: Sendable {
         requires pos.count >= 1
     } {
         let provenSafe: bool = PcoLower.hasAddProof(proof)
-        TpdeX8664.emitAddSub(isSub: false, is64: proof.is64, provenNoOverflow: provenSafe, dst: dst, src: src, &code, &pos)
+        let rex: u8 = 0x40 | (proof.is64 ? 0x08 : 0) | (((src >> 3) & 1) << 2) | ((dst >> 3) & 1)
+        if rex != 0x40 && !PcoLower.pushX64(rex, &code, &pos) { return false }
+        let modrm: u8 = 0xC0 | ((src & 7) << 3) | (dst & 7)
+        if !PcoLower.pushX64(0x01, &code, &pos) || !PcoLower.pushX64(modrm, &code, &pos) { return false }
+        if provenSafe { return true }
+        PcoLower.pushX64(0x71, &code, &pos) && PcoLower.pushX64(0x02, &code, &pos)
+            && PcoLower.pushX64(0x0F, &code, &pos) && PcoLower.pushX64(0x0B, &code, &pos)
     }
 
     /// PCO-7 WASM32 lowering for `x / divisor` (`x` already on WASM operand stack, `0 <= x <= maxVal`):

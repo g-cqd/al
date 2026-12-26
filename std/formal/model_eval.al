@@ -17,22 +17,21 @@ proven mod al.std.formal.model_eval
 
 use al.std.core.ops
 use al.std.formal.checked_math
+use al.std.formal.lrat_ops
 use al.std.formal.verdict
 
 /// Zero-search, zero-allocation independent model evaluator for CNF, `DiffGraph`, and rational `LRA` (`@budget(0, 0)`).
 pub struct ModelEvalKernel: Sendable {
     private static fun litSatisfied(_ lit: u32, numVars: usize, _ model: Span<u8>) -> i32
     spec { effects no_alloc, no_recursion } {
+        if !LratOps.isValidLit(lit, numVars: numVars) {
+            return -1
+        }
         let v = (lit >> 1) as usize
-        if lit < 2 || v == 0 || v > numVars || v >= model.count {
+        if v >= model.count || (model[v] != 1 && model[v] != 2) {
             return -1
         }
-        let s: u8 = model[v]
-        if s != 1 && s != 2 {
-            return -1
-        }
-        let want: u8 = (lit & 1) == 0 ? 1 : 2
-        s == want ? 1 : 0
+        LratOps.litValue(model, lit) == 1 ? 1 : 0
     }
 
     /// Verifies that `model[1..=numVars]` (`1` = true, `2` = false) satisfies EVERY clause in `cnf[0..cnfLen)`.

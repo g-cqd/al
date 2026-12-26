@@ -180,8 +180,8 @@ pub struct HTMLRules: Sendable {
         let lim: usize = depth <= 256 ? (depth as usize) : 256
         for i in 0..lim {
             let slot: u64 = stk[i]
-            let off = TapeSlot.low(slot) as u64
-            let end: u64 = off +% (TapeSlot.rangeLength(slot) as u64)
+            let off = MarkupTapeSlot.low(slot) as u64
+            let end: u64 = off +% (MarkupTapeSlot.rangeLength(slot) as u64)
             if MarkupCodec.eqLowerASCII(ptr, start: off, end: end, "svg")
                 || MarkupCodec.eqLowerASCII(ptr, start: off, end: end, "math") {
                 return true
@@ -233,11 +233,11 @@ pub struct HTMLRules: Sendable {
         _ doc: MarkupDocument, ptr: u64, len: u64, nameSlot: u64, pos: inout u64
     ) throws(MarkupError)
     spec { effects unsafe } {
-        let nOff = TapeSlot.low(nameSlot) as u64
-        let nLen = TapeSlot.rangeLength(nameSlot) as u64
+        let nOff = MarkupTapeSlot.low(nameSlot) as u64
+        let nLen = MarkupTapeSlot.rangeLength(nameSlot) as u64
         let rawEnd: u64 = HTMLRules.findRawTextClose(ptr, from: pos, len: len, tagStart: nOff, tagLen: nLen)
         if rawEnd > pos {
-            let tSlot: u64 = TapeSlot.packRange(
+            let tSlot: u64 = MarkupTapeSlot.packRange(
                 tag: MarkupTag.text(), offset: pos as u32, length: (rawEnd -% pos) as u32, inScratch: false
             )
             let _ts: u32 = try doc.pushSlot(tSlot)

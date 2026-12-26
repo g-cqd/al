@@ -26,10 +26,6 @@ pub struct Rational: Equatable, Hashable, Sendable {
     /// Overflow sentinel (`0 / 0`).
     pub static fun overflow() -> Rational { Rational(num: 0, den: 0) }
 
-    private static fun absI64(_ x: i64) -> u64 {
-        x < 0 ? (0 -% (x as u64)) : (x as u64)
-    }
-
     private static fun gcdU64(_ a0: u64, _ b0: u64) -> u64 {
         var a: u64 = a0
         var b: u64 = b0
@@ -54,7 +50,7 @@ pub struct Rational: Equatable, Hashable, Sendable {
         if n1 == 0 || d1 <= 0 {
             return Rational(num: 0, den: 1)
         }
-        let g: u64 = Rational.gcdU64(Rational.absI64(n1), d1 as u64)
+        let g: u64 = Rational.gcdU64(CheckedI64.absU64(n1), d1 as u64)
         let gn = g as i64
         if gn <= 0 {
             return Rational(num: n1, den: d1)
@@ -108,8 +104,8 @@ pub struct Rational: Equatable, Hashable, Sendable {
         if a.num == 0 || b.num == 0 {
             return Rational(num: 0, den: 1)
         }
-        let g1: u64 = Rational.gcdU64(Rational.absI64(a.num), b.den as u64)
-        let g2: u64 = Rational.gcdU64(Rational.absI64(b.num), a.den as u64)
+        let g1: u64 = Rational.gcdU64(CheckedI64.absU64(a.num), b.den as u64)
+        let g2: u64 = Rational.gcdU64(CheckedI64.absU64(b.num), a.den as u64)
         let num: CheckedI64 = CheckedI64.mul(a.num / (g1 as i64), b.num / (g2 as i64))
         let den: CheckedI64 = CheckedI64.mul(a.den / (g2 as i64), b.den / (g1 as i64))
         if !num.valid || !den.valid {

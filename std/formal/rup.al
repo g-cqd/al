@@ -1,6 +1,7 @@
 /// Independent `al` Reverse Unit Propagation (RUP) UNSAT proof verifier (`std/formal/rup.al`).
 ///
-/// Hardened fail-closed TCB (`CRIT-03` closed):
+/// Hardened fail-closed TCB (`CRIT-03` closed) delegating literal validation, evaluation,
+/// trail assignment, and `O(active)` trail unwinding to the shared [[LratOps]] kernel (`t810`):
 ///   - Rejects any literal `< 2` (var 0 / invalid encoding) or `(lit >> 1) > numVars`.
 ///   - Rejects malformed unterminated clauses and clauses exceeding buffer capacity (never truncates).
 ///   - Handles tautological clauses (`x ∨ ¬x`) explicitly without corrupting the clause database.
@@ -13,80 +14,17 @@
 /// ```
 proven mod al.std.formal.rup
 
+use al.std.formal.lrat_ops
 use al.std.formal.verdict
 
 /// Independently verifies Reverse Unit Propagation (RUP) UNSAT proof certificates.
 pub struct RupChecker: Sendable {
-    private static fun litVar(_ lit: u32) -> usize {
-        (lit >> 1) as usize
-    }
-
-    private static fun litVal(_ vals: Span<u8>, _ lit: u32) -> u8 {
-        let v: usize = RupChecker.litVar(lit)
-        if v == 0 || v >= vals.count {
-            return 0
-        }
-        let s: u8 = vals[v]
-        if s == 0 {
-            return 0
-        }
-        let neg: bool = (lit & 1) != 0
-        neg ? (s == 2 ? 1 : 2) : s
-    }
-
-    /// Assigns `lit` to true (`1` if pos, `2` if neg), pushing variable onto `trail`.
-    /// Returns `0` = already true, `1` = newly assigned, `2` = conflict, `3` = invalid literal.
-    private static fun assignLit(
-        vals: inout Span<u8>,
-        trail: inout Span<u32>,
-        st: inout Span<usize>,
-        _ lit: u32
-    ) -> u32 {
-        let numVars: usize = st[2]
-        let v: usize = RupChecker.litVar(lit)
-        if lit < 2 || v == 0 || v > numVars || v >= vals.count {
-            return 3
-        }
-        let want: u8 = (lit & 1) == 0 ? 1 : 2
-        let cur: u8 = vals[v]
-        if cur == 0 {
-            vals[v] = want
-            let tl: usize = st[3]
-            if tl < trail.count {
-                trail[tl] = v as u32
-                st[3] = tl +% 1
-            }
-            return 1
-        }
-        cur == want ? 0 : 2
-    }
-
-    private static fun unwindTrail(vals: inout Span<u8>, _ trail: Span<u32>, st: inout Span<usize>, to mark: usize) {
-        var tl: usize = st[3]
-        let steps: usize = tl > mark ? (tl -% mark) : 0
-        for _u in 0..steps {
-            if tl <= mark {
-                break
-            }
-            tl -%= 1
-            if tl < trail.count {
-                let v = trail[tl] as usize
-                if v < vals.count {
-                    vals[v] = 0
-                }
-            }
-        }
-        st[3] = mark
-    }
-
     private static fun validateClauseLits(_ buf: Span<u32>, from: usize, to: usize, numVars: usize) -> bool {
         if to > buf.count || from > to {
             return false
         }
         for k in from..to {
-            let lit: u32 = buf[k]
-            let v: usize = RupChecker.litVar(lit)
-            if lit < 2 || v == 0 || v > numVars {
+            if !LratOps.isValidLit(buf[k], numVars: numVars) {
                 return false
             }
         }
@@ -97,9 +35,10 @@ pub struct RupChecker: Sendable {
         _ db: Span<u32>,
         start: usize,
         end: usize,
+        numVars: usize,
         vals: inout Span<u8>,
         trail: inout Span<u32>,
-        st: inout Span<usize>
+        trailLen: inout Span<u32>
     ) -> u32 {
         var unassigned: u32 = 0
         var unitLit: u32 = 0
@@ -108,7 +47,7 @@ pub struct RupChecker: Sendable {
                 return 3
             }
             let lit: u32 = db[p]
-            let lv: u8 = RupChecker.litVal(vals, lit)
+            let lv: u8 = LratOps.litValue(vals, lit)
             if lv == 1 {
                 return 0
             }
@@ -120,7 +59,7 @@ pub struct RupChecker: Sendable {
                 unitLit = lit
             }
         }
-        unassigned == 0 ? 2 : RupChecker.assignLit(&vals, &trail, &st, unitLit)
+        unassigned == 0 ? 2 : LratOps.assignLit(unitLit, numVars: numVars, &vals, &trail, &trailLen)
     }
 
     private static fun watchSkipsClause(_ db: Span<u32>, _ meta: Span<u32>, _ vals: Span<u8>, ci: usize) -> bool {
@@ -128,13 +67,13 @@ pub struct RupChecker: Sendable {
         let s = meta[base] as usize
         let e = meta[base +% 1] as usize
         let p0 = meta[base +% 2] as usize
-        let v0: u8 = p0 < db.count ? RupChecker.litVal(vals, db[p0]) : 2
+        let v0: u8 = p0 < db.count ? LratOps.litValue(vals, db[p0]) : 2
         if v0 == 1 {
             return true
         }
         if e -% s >= 2 {
             let p1 = meta[base +% 3] as usize
-            let v1: u8 = p1 < db.count ? RupChecker.litVal(vals, db[p1]) : 2
+            let v1: u8 = p1 < db.count ? LratOps.litValue(vals, db[p1]) : 2
             return v1 == 1 || (v0 == 0 && v1 == 0 && p0 != p1)
         }
         false
@@ -144,12 +83,13 @@ pub struct RupChecker: Sendable {
     private static fun propagateIndexed(
         _ db: Span<u32>,
         _ meta: Span<u32>,
+        numClauses: usize,
+        numVars: usize,
         vals: inout Span<u8>,
         trail: inout Span<u32>,
-        st: inout Span<usize>
+        trailLen: inout Span<u32>
     ) -> u32 {
-        let numClauses: usize = st[1]
-        let maxRounds: usize = st[2] +% 2
+        let maxRounds: usize = numVars +% 2
         for _fix in 0..maxRounds {
             var changed = false
             for ci in 0..numClauses {
@@ -162,7 +102,9 @@ pub struct RupChecker: Sendable {
                 if RupChecker.watchSkipsClause(db, meta, vals, ci: ci) {
                     continue
                 }
-                let r: u32 = RupChecker.evalIndexedClause(db, start: s, end: e, &vals, &trail, &st)
+                let r: u32 = RupChecker.evalIndexedClause(
+                    db, start: s, end: e, numVars: numVars, &vals, &trail, &trailLen
+                )
                 if r == 2 || r == 3 {
                     return r
                 }
@@ -277,17 +219,19 @@ pub struct RupChecker: Sendable {
         end: usize,
         vals: inout Span<u8>,
         trail: inout Span<u32>,
-        st: inout Span<usize>
+        trailLen: inout Span<u32>,
+        _ st: Span<usize>
     ) -> u32 {
-        if !RupChecker.validateClauseLits(rup, from: start, to: end, numVars: st[2]) {
+        let numVars: usize = st[2]
+        if !RupChecker.validateClauseLits(rup, from: start, to: end, numVars: numVars) {
             return 0
         }
-        let mark: usize = st[3]
+        let mark: u32 = trailLen[0]
         var tautology = false
         for k in start..end {
-            let ar: u32 = RupChecker.assignLit(&vals, &trail, &st, rup[k] ^ 1)
+            let ar: u32 = LratOps.assignLit(rup[k] ^ 1, numVars: numVars, &vals, &trail, &trailLen)
             if ar == 3 {
-                RupChecker.unwindTrail(&vals, trail, &st, to: mark)
+                LratOps.unwind(&vals, trail, &trailLen, to: mark)
                 return 0
             }
             if ar == 2 {
@@ -295,11 +239,13 @@ pub struct RupChecker: Sendable {
             }
         }
         if tautology {
-            RupChecker.unwindTrail(&vals, trail, &st, to: mark)
+            LratOps.unwind(&vals, trail, &trailLen, to: mark)
             return 2
         }
-        let pr: u32 = RupChecker.propagateIndexed(db, meta, &vals, &trail, &st)
-        RupChecker.unwindTrail(&vals, trail, &st, to: mark)
+        let pr: u32 = RupChecker.propagateIndexed(
+            db, meta, numClauses: st[1], numVars: numVars, &vals, &trail, &trailLen
+        )
+        LratOps.unwind(&vals, trail, &trailLen, to: mark)
         pr == 2 ? 1 : 0
     }
 
@@ -310,6 +256,7 @@ pub struct RupChecker: Sendable {
         meta: inout Span<u32>,
         vals: inout Span<u8>,
         trail: inout Span<u32>,
+        trailLen: inout Span<u32>,
         st: inout Span<usize>
     ) -> bool {
         var pos: usize = 0
@@ -322,7 +269,9 @@ pub struct RupChecker: Sendable {
                 return false
             }
             let end: usize = nextP -% 1
-            let ok: u32 = RupChecker.checkRupStep(db, meta, rup, start: pos, end: end, &vals, &trail, &st)
+            let ok: u32 = RupChecker.checkRupStep(
+                db, meta, rup, start: pos, end: end, &vals, &trail, &trailLen, st
+            )
             if ok == 0 {
                 return false
             }
@@ -362,12 +311,13 @@ pub struct RupChecker: Sendable {
         for i in 0..(numVars +% 2) {
             vals[i] = 0
         }
-        // st: [0]=dbLen, [1]=numClauses, [2]=numVars, [3]=trailLen
-        var st: Span<usize> = [0, 0, numVars, 0]
+        // st: [0]=dbLen, [1]=numClauses, [2]=numVars; trailLen: [0]=active trail length
+        var st: Span<usize> = [0, 0, numVars]
+        var trailLen: Span<u32> = [0]
         if !RupChecker.loadOriginalCnf(cnf, cnfLen: cnfLen, &db, &meta, &st) {
             return false
         }
-        RupChecker.runProofLoop(rup, rupLen: rupLen, &db, &meta, &vals, &trail, &st)
+        RupChecker.runProofLoop(rup, rupLen: rupLen, &db, &meta, &vals, &trail, &trailLen, &st)
     }
 
     /// 3-state fail-closed RUP UNSAT proof verifier (`proven` = valid refutation, `unknown` = invalid/capacity/rejected).

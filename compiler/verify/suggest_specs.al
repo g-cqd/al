@@ -12,6 +12,7 @@ proven mod compiler.verify.suggest_specs
 
 use compiler.ast.arena
 use compiler.ast.parse_mod
+use compiler.ast.tok_hash
 use compiler.lexer.lexer
 use compiler.parser.cursor
 
@@ -49,11 +50,7 @@ pub struct SuggestSpecs {
 
     private static fun hashRange(_ buf: Span<u8>, lo: usize, hi: usize) -> u64
     spec { effects no_alloc, no_recursion } {
-        var h: u64 = 14_695_981_039_346_656_037
-        for i in lo..hi {
-            if i < buf.count { h = (h ^ (buf[i] as u64)) *% 1_099_511_628_211 }
-        }
-        h
+        lo < hi ? TokHash.fnv64Slice(buf, off: lo, len: hi -% lo) : TokHash.basis64
     }
 
     private static fun commitUniqueLine(

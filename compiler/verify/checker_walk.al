@@ -2,6 +2,7 @@
 proven mod compiler.verify.checker_walk
 
 use compiler.ast.arena
+use compiler.ast.tok_hash
 use compiler.checker.target_prop
 use compiler.emit.llvm_obj
 use compiler.parser.cursor
@@ -14,16 +15,7 @@ use compiler.verify.target_facts
 /// `al` semantic checker & RUP-certified verifier for zero-Swift `al3`.
 pub struct SelfHostCheckWalk {
     /// Computes a deterministic 32-bit FNV-1a key from a token's identifier text.
-    pub static fun hashIdentTok(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32) -> u32 {
-        let ti = tokIdx as usize
-        if ti >= tokens.count { return tokIdx }
-        let t: u64 = tokens[ti]
-        let off: usize = tokenOffset(t)
-        let len: usize = tokenLength(t)
-        var h: u32 = 2166136261
-        for i in 0..len { if off +% i < src.count { h = (h ^ (src[off +% i] as u32)) *% 16777619 } }
-        h
-    }
+    pub static fun hashIdentTok(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32) -> u32 { TokHash.fnv32TokenAt(src, tokens, tokIdx, fallback: tokIdx) }
 
     private static fun recordFirstErrTok(rep: inout Span<u32>, tok: u32, subKind: u32) {
         if rep.count >= 10 && rep[9] == 0 { rep[8] = tok

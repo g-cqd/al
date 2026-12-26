@@ -23,7 +23,6 @@ use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_pco_monoid
 use compiler.emit.llvm_proto
 use compiler.emit.llvm_raii
-use compiler.emit.llvm_render
 use compiler.parser.cursor
 use compiler.sema.symbols
 use compiler.verify.target_facts

@@ -5,26 +5,13 @@
 proven mod compiler.verify.axiom_env
 
 use compiler.ast.arena
+use compiler.ast.tok_hash
 use compiler.lexer.token
 
 /// Binding-table primitives shared by `AxiomVerifier` and `ProtocolAxiomVerifier` (AX-3).
 pub struct AxiomEnv {
     /// FNV-1a hash of token `ti`.
-    pub static fun hashTok(_ src: Span<u8>, _ tokens: Span<u64>, ti: u32) -> u32 {
-        if (ti as usize) >= tokens.count {
-            return 0
-        }
-        let t: u64 = tokens[ti as usize]
-        let off: usize = tokenOffset(t)
-        let len: usize = tokenLength(t)
-        var h: u32 = 2166136261
-        for i in 0..len {
-            if off +% i < src.count {
-                h = (h ^ (src[off +% i] as u32)) *% 16777619
-            }
-        }
-        h
-    }
+    pub static fun hashTok(_ src: Span<u8>, _ tokens: Span<u64>, ti: u32) -> u32 { TokHash.fnv32TokenAt(src, tokens, ti, fallback: 0) }
 
     /// Key of field `f` of record variable `v`.
     pub static fun fieldKey(v: u32, f: u32) -> u32 {

@@ -317,7 +317,7 @@ pub linear struct MarkupTree {
     }
 
     private fun stepToken(_ doc: MarkupDocument, tok: u32, curParent: u32, isHTML: bool) -> u32 {
-        let tag: u8 = TapeSlot.tag(doc.slot(tok))
+        let tag: u8 = MarkupTapeSlot.tag(doc.slot(tok))
         let pDepth: u32 = self.depth(curParent)
         let pNS: u8 = self.namespace(curParent)
         if tag == MarkupTag.startElement() {

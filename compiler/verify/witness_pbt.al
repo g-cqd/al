@@ -6,17 +6,13 @@
 /// counterexamples in property-based tests (`no_alloc`, `no_recursion`, C11-seed-safe).
 proven mod compiler.verify.witness_pbt
 
+use compiler.ast.tok_hash
+
 /// Pure, zero-allocation formal-counterexample to `PbtTape` choice-stream bridge.
 pub struct WitnessPbt {
     /// Computes the canonical 64-bit FNV-1a variable hash matching verifier witness tables.
     pub static fun hashVarName(_ name: Span<u8>) -> u64
-    spec { effects no_alloc, no_recursion } {
-        var h: u64 = 14_695_981_039_346_656_037
-        for i in 0..name.count {
-            h = (h ^ (name[i] as u64)) *% 1_099_511_628_211
-        }
-        h
-    }
+    spec { effects no_alloc, no_recursion } { TokHash.fnv64Slice(name, off: 0, len: name.count) }
 
     /// Encodes a single concrete signed `val` into a `PbtTape` choice-stream delta in `[0 .. hi - lo]`.
     /// Clamps `val` safely into `[lo, hi]` with zero signed-overflow UB.

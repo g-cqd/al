@@ -7,11 +7,11 @@
 /// let name: Span<u8> = "al_hash"
 /// let params: Span<u8> = [BindgenType.u64Ty]
 /// var out = Span<u8>(stack: 128)
-/// BindgenEmitter.emitCPrototype(name, nameLen: name.count, retType: BindgenType.u32Ty, params, paramCount: 1, &out) > 20
+/// ABIBindgenEmitter.emitCPrototype(name, nameLen: name.count, retType: BindgenType.u32Ty, params, paramCount: 1, &out) > 20
 /// ```
 proven mod al.std.tools.bindgen_emit
 
-/// Canonical ABI primitive type codes supported by `BindgenEmitter`.
+/// Canonical ABI primitive type codes supported by `ABIBindgenEmitter`.
 pub struct BindgenType: Sendable {
     /// `void` (`0`).
     pub static let voidTy: u8 = 0
@@ -36,7 +36,7 @@ pub struct BindgenType: Sendable {
 }
 
 /// Zero-allocation C11 & Swift 6 FFI declaration generator (`proven`, `no_alloc`, `no_recursion`).
-pub struct BindgenEmitter: Sendable {
+pub struct ABIBindgenEmitter: Sendable {
     /// Appends one byte into `out`, marking `st[1] = 1` on capacity overflow.
     private static fun putB(out: inout Span<u8>, st: inout Span<usize>, _ b: u8)
     spec {
@@ -59,7 +59,7 @@ pub struct BindgenEmitter: Sendable {
         requires st.count >= 2 && len <= src.count && len <= 1024
     } {
         for i in 0..len {
-            BindgenEmitter.putB(&out, &st, src[i])
+            ABIBindgenEmitter.putB(&out, &st, src[i])
         }
     }
 
@@ -70,17 +70,17 @@ pub struct BindgenEmitter: Sendable {
         requires st.count >= 2
     } {
         switch tyCode {
-            case 0 { BindgenEmitter.putRaw(&out, &st, "void", len: 4) }
-            case 1 { BindgenEmitter.putRaw(&out, &st, "bool", len: 4) }
-            case 2 { BindgenEmitter.putRaw(&out, &st, "uint8_t", len: 7) }
-            case 3 { BindgenEmitter.putRaw(&out, &st, "uint32_t", len: 8) }
-            case 4 { BindgenEmitter.putRaw(&out, &st, "uint64_t", len: 8) }
-            case 5 { BindgenEmitter.putRaw(&out, &st, "int32_t", len: 7) }
-            case 6 { BindgenEmitter.putRaw(&out, &st, "int64_t", len: 7) }
-            case 7 { BindgenEmitter.putRaw(&out, &st, "float", len: 5) }
-            case 8 { BindgenEmitter.putRaw(&out, &st, "double", len: 6) }
-            case 9 { BindgenEmitter.putRaw(&out, &st, "al_span_u8", len: 10) }
-            default { BindgenEmitter.putRaw(&out, &st, "uint64_t", len: 8) }
+            case 0 { ABIBindgenEmitter.putRaw(&out, &st, "void", len: 4) }
+            case 1 { ABIBindgenEmitter.putRaw(&out, &st, "bool", len: 4) }
+            case 2 { ABIBindgenEmitter.putRaw(&out, &st, "uint8_t", len: 7) }
+            case 3 { ABIBindgenEmitter.putRaw(&out, &st, "uint32_t", len: 8) }
+            case 4 { ABIBindgenEmitter.putRaw(&out, &st, "uint64_t", len: 8) }
+            case 5 { ABIBindgenEmitter.putRaw(&out, &st, "int32_t", len: 7) }
+            case 6 { ABIBindgenEmitter.putRaw(&out, &st, "int64_t", len: 7) }
+            case 7 { ABIBindgenEmitter.putRaw(&out, &st, "float", len: 5) }
+            case 8 { ABIBindgenEmitter.putRaw(&out, &st, "double", len: 6) }
+            case 9 { ABIBindgenEmitter.putRaw(&out, &st, "al_span_u8", len: 10) }
+            default { ABIBindgenEmitter.putRaw(&out, &st, "uint64_t", len: 8) }
         }
     }
 
@@ -91,17 +91,17 @@ pub struct BindgenEmitter: Sendable {
         requires st.count >= 2
     } {
         switch tyCode {
-            case 0 { BindgenEmitter.putRaw(&out, &st, "Void", len: 4) }
-            case 1 { BindgenEmitter.putRaw(&out, &st, "Bool", len: 4) }
-            case 2 { BindgenEmitter.putRaw(&out, &st, "UInt8", len: 5) }
-            case 3 { BindgenEmitter.putRaw(&out, &st, "UInt32", len: 6) }
-            case 4 { BindgenEmitter.putRaw(&out, &st, "UInt64", len: 6) }
-            case 5 { BindgenEmitter.putRaw(&out, &st, "Int32", len: 5) }
-            case 6 { BindgenEmitter.putRaw(&out, &st, "Int64", len: 5) }
-            case 7 { BindgenEmitter.putRaw(&out, &st, "Float", len: 5) }
-            case 8 { BindgenEmitter.putRaw(&out, &st, "Double", len: 6) }
-            case 9 { BindgenEmitter.putRaw(&out, &st, "AlSpanU8", len: 8) }
-            default { BindgenEmitter.putRaw(&out, &st, "UInt64", len: 6) }
+            case 0 { ABIBindgenEmitter.putRaw(&out, &st, "Void", len: 4) }
+            case 1 { ABIBindgenEmitter.putRaw(&out, &st, "Bool", len: 4) }
+            case 2 { ABIBindgenEmitter.putRaw(&out, &st, "UInt8", len: 5) }
+            case 3 { ABIBindgenEmitter.putRaw(&out, &st, "UInt32", len: 6) }
+            case 4 { ABIBindgenEmitter.putRaw(&out, &st, "UInt64", len: 6) }
+            case 5 { ABIBindgenEmitter.putRaw(&out, &st, "Int32", len: 5) }
+            case 6 { ABIBindgenEmitter.putRaw(&out, &st, "Int64", len: 5) }
+            case 7 { ABIBindgenEmitter.putRaw(&out, &st, "Float", len: 5) }
+            case 8 { ABIBindgenEmitter.putRaw(&out, &st, "Double", len: 6) }
+            case 9 { ABIBindgenEmitter.putRaw(&out, &st, "AlSpanU8", len: 8) }
+            default { ABIBindgenEmitter.putRaw(&out, &st, "UInt64", len: 6) }
         }
     }
 
@@ -122,23 +122,23 @@ pub struct BindgenEmitter: Sendable {
         var st = Span<usize>(stack: 2)
         st[0] = 0
         st[1] = 0
-        BindgenEmitter.putCType(&out, &st, retType)
-        BindgenEmitter.putB(&out, &st, ' ')
-        BindgenEmitter.putRaw(&out, &st, fnName, len: nameLen)
-        BindgenEmitter.putB(&out, &st, '(')
+        ABIBindgenEmitter.putCType(&out, &st, retType)
+        ABIBindgenEmitter.putB(&out, &st, ' ')
+        ABIBindgenEmitter.putRaw(&out, &st, fnName, len: nameLen)
+        ABIBindgenEmitter.putB(&out, &st, '(')
         if paramCount == 0 {
-            BindgenEmitter.putRaw(&out, &st, "void", len: 4)
+            ABIBindgenEmitter.putRaw(&out, &st, "void", len: 4)
         } else {
             for i in 0..paramCount {
                 if i > 0 {
-                    BindgenEmitter.putRaw(&out, &st, ", ", len: 2)
+                    ABIBindgenEmitter.putRaw(&out, &st, ", ", len: 2)
                 }
-                BindgenEmitter.putCType(&out, &st, paramTypes[i])
-                BindgenEmitter.putRaw(&out, &st, " a", len: 2)
-                BindgenEmitter.putB(&out, &st, ('0' as u8) +% (i as u8))
+                ABIBindgenEmitter.putCType(&out, &st, paramTypes[i])
+                ABIBindgenEmitter.putRaw(&out, &st, " a", len: 2)
+                ABIBindgenEmitter.putB(&out, &st, ('0' as u8) +% (i as u8))
             }
         }
-        BindgenEmitter.putRaw(&out, &st, ");\n", len: 3)
+        ABIBindgenEmitter.putRaw(&out, &st, ");\n", len: 3)
         st[1] == 0 && st[0] <= out.count ? st[0] : 0
     }
 
@@ -162,25 +162,25 @@ pub struct BindgenEmitter: Sendable {
         let attrPre: Span<u8> = #"@_silgen_name(""#
         let attrMid: Span<u8> = #"")"#
         let pubFn: Span<u8> = "public func "
-        BindgenEmitter.putRaw(&out, &st, attrPre, len: attrPre.count)
-        BindgenEmitter.putRaw(&out, &st, fnName, len: nameLen)
-        BindgenEmitter.putRaw(&out, &st, attrMid, len: attrMid.count)
-        BindgenEmitter.putB(&out, &st, '\n')
-        BindgenEmitter.putRaw(&out, &st, pubFn, len: pubFn.count)
-        BindgenEmitter.putRaw(&out, &st, fnName, len: nameLen)
-        BindgenEmitter.putB(&out, &st, '(')
+        ABIBindgenEmitter.putRaw(&out, &st, attrPre, len: attrPre.count)
+        ABIBindgenEmitter.putRaw(&out, &st, fnName, len: nameLen)
+        ABIBindgenEmitter.putRaw(&out, &st, attrMid, len: attrMid.count)
+        ABIBindgenEmitter.putB(&out, &st, '\n')
+        ABIBindgenEmitter.putRaw(&out, &st, pubFn, len: pubFn.count)
+        ABIBindgenEmitter.putRaw(&out, &st, fnName, len: nameLen)
+        ABIBindgenEmitter.putB(&out, &st, '(')
         for i in 0..paramCount {
             if i > 0 {
-                BindgenEmitter.putRaw(&out, &st, ", ", len: 2)
+                ABIBindgenEmitter.putRaw(&out, &st, ", ", len: 2)
             }
-            BindgenEmitter.putRaw(&out, &st, "_ a", len: 3)
-            BindgenEmitter.putB(&out, &st, ('0' as u8) +% (i as u8))
-            BindgenEmitter.putRaw(&out, &st, ": ", len: 2)
-            BindgenEmitter.putSwiftType(&out, &st, paramTypes[i])
+            ABIBindgenEmitter.putRaw(&out, &st, "_ a", len: 3)
+            ABIBindgenEmitter.putB(&out, &st, ('0' as u8) +% (i as u8))
+            ABIBindgenEmitter.putRaw(&out, &st, ": ", len: 2)
+            ABIBindgenEmitter.putSwiftType(&out, &st, paramTypes[i])
         }
-        BindgenEmitter.putRaw(&out, &st, ") -> ", len: 5)
-        BindgenEmitter.putSwiftType(&out, &st, retType)
-        BindgenEmitter.putB(&out, &st, '\n')
+        ABIBindgenEmitter.putRaw(&out, &st, ") -> ", len: 5)
+        ABIBindgenEmitter.putSwiftType(&out, &st, retType)
+        ABIBindgenEmitter.putB(&out, &st, '\n')
         st[1] == 0 && st[0] <= out.count ? st[0] : 0
     }
 }
@@ -190,7 +190,7 @@ suite "al.std.tools.bindgen_emit — C11 & Swift 6 FFI Bridge Emitter" {
         let name: Span<u8> = "al_sha256_hash"
         let params: Span<u8> = [BindgenType.spanU8Ty, BindgenType.u64Ty]
         var cOut = Span<u8>(stack: 128)
-        let cLen: usize = BindgenEmitter.emitCPrototype(name, nameLen: name.count, retType: BindgenType.u32Ty, params, paramCount: 2, &cOut)
+        let cLen: usize = ABIBindgenEmitter.emitCPrototype(name, nameLen: name.count, retType: BindgenType.u32Ty, params, paramCount: 2, &cOut)
         let cExp: Span<u8> = "uint32_t al_sha256_hash(al_span_u8 a0, uint64_t a1);\n"
         expect(cLen == cExp.count)
         var cSame: bool = true
@@ -202,7 +202,7 @@ suite "al.std.tools.bindgen_emit — C11 & Swift 6 FFI Bridge Emitter" {
         expect(cSame)
 
         var swOut = Span<u8>(stack: 256)
-        let swLen: usize = BindgenEmitter.emitSwiftBridge(name, nameLen: name.count, retType: BindgenType.u32Ty, params, paramCount: 2, &swOut)
+        let swLen: usize = ABIBindgenEmitter.emitSwiftBridge(name, nameLen: name.count, retType: BindgenType.u32Ty, params, paramCount: 2, &swOut)
         let swExp: Span<u8> = "@_silgen_name(\"al_sha256_hash\")\npublic func al_sha256_hash(_ a0: AlSpanU8, _ a1: UInt64) -> UInt32\n"
         expect(swLen == swExp.count)
     }

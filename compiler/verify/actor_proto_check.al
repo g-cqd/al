@@ -14,6 +14,7 @@ proven mod compiler.verify.actor_proto_check
 
 use compiler.abi.wire
 use compiler.ast.arena
+use compiler.ast.tok_hash
 use compiler.lexer.token
 use compiler.sema.symbols
 
@@ -24,21 +25,7 @@ pub struct ActorProtoCheck {
     }
 
     /// Computes FNV-1a hash of identifier token `tok`.
-    pub static fun hashIdent(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32) -> u64 {
-        if (tok as usize) >= tokens.count {
-            return 0
-        }
-        let t: u64 = tokens[tok as usize]
-        let off: usize = tokenOffset(t)
-        let len: usize = tokenLength(t)
-        var h: u64 = 14_695_981_039_346_656_037
-        for i in 0..len {
-            if off +% i < src.count {
-                h = (h ^ (src[off +% i] as u64)) *% 1_099_511_628_211
-            }
-        }
-        h
-    }
+    pub static fun hashIdent(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32) -> u64 { TokHash.fnv64TokenAt(src, tokens, tok) }
 
     private static fun lookupLocal(_ keys: Span<u64>, _ kinds: Span<u32>, _ prefs: Span<u64>, cnt: usize, h: u64, outPref: inout Span<u64>) -> u32 {
         var i: usize = cnt

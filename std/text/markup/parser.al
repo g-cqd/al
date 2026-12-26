@@ -22,8 +22,8 @@ struct MarkupTagReader {
         let _sp: bool = st.skipSpaces(&pos)
         let dataStart: u64 = pos <= endIdx ? pos : endIdx
         pos = endIdx +% 2
-        let tOff = TapeSlot.low(targetSlot) as u64
-        let tLen = TapeSlot.rangeLength(targetSlot) as u64
+        let tOff = MarkupTapeSlot.low(targetSlot) as u64
+        let tLen = MarkupTapeSlot.rangeLength(targetSlot) as u64
         if st.opts.strictXML && MarkupCodec.eqLowerASCII(st.ptr, start: tOff, end: tOff +% tLen, "xml") {
             let atStart: bool = start == 0 || (start == 3 && st.matches(at: 0, "\u{FEFF}"))
             if !atStart || !MarkupCodec.eqBytes(st.ptr, start: tOff, end: tOff +% tLen, "xml") {
@@ -33,11 +33,11 @@ struct MarkupTagReader {
         }
         let headerIdx: u32 = try doc.pushSlot(0)
         let _t: u32 = try doc.pushSlot(targetSlot)
-        let dataSlot: u64 = TapeSlot.packRange(
+        let dataSlot: u64 = MarkupTapeSlot.packRange(
             tag: MarkupTag.value(), offset: dataStart as u32, length: (endIdx -% dataStart) as u32, inScratch: false
         )
         let _d: u32 = try doc.pushSlot(dataSlot)
-        doc.setSlot(at: headerIdx, TapeSlot.pack(tag: MarkupTag.processingInstruction(), aux: 0, low: doc.slotCount()))
+        doc.setSlot(at: headerIdx, MarkupTapeSlot.pack(tag: MarkupTag.processingInstruction(), aux: 0, low: doc.slotCount()))
     }
 
     static fun readCommentOrCData(_ st: MarkupParseState, _ doc: MarkupDocument, pos: inout u64) throws(MarkupError)
@@ -52,7 +52,7 @@ struct MarkupTagReader {
                 throw .expected(endIdx as u32)
             }
             let cLen = (endIdx -% (pos +% 4)) as u32
-            let cSlot: u64 = TapeSlot.packRange(
+            let cSlot: u64 = MarkupTapeSlot.packRange(
                 tag: MarkupTag.comment(), offset: (pos +% 4) as u32, length: cLen, inScratch: false
             )
             let _c: u32 = try doc.pushSlot(cSlot)
@@ -67,7 +67,7 @@ struct MarkupTagReader {
             throw .unterminated(start as u32)
         }
         let cdLen = (endIdx -% (pos +% 9)) as u32
-        let cd: u64 = TapeSlot.packRange(
+        let cd: u64 = MarkupTapeSlot.packRange(
             tag: MarkupTag.cdata(), offset: (pos +% 9) as u32, length: cdLen, inScratch: false
         )
         let _s: u32 = try doc.pushSlot(cd)
@@ -112,8 +112,8 @@ pub struct MarkupParser: Sendable {
         if !st.opts.strictXML {
             return
         }
-        let aStart = TapeSlot.low(aName) as u64
-        let aEnd: u64 = aStart +% (TapeSlot.rangeLength(aName) as u64)
+        let aStart = MarkupTapeSlot.low(aName) as u64
+        let aEnd: u64 = aStart +% (MarkupTapeSlot.rangeLength(aName) as u64)
         for prev in 0..(attrCnt as usize) {
             if st.sameSlice(doc.slot(headerIdx +% 2 +% ((prev as u32) *% 2)), startB: aStart, endB: aEnd) {
                 throw .duplicateAttribute(aStart as u32)
@@ -129,7 +129,7 @@ pub struct MarkupParser: Sendable {
         try MarkupParser.checkDuplicateAttr(st, doc, headerIdx: headerIdx, attrCnt: attrCnt, aName: aName)
         let _sp2: bool = st.skipSpaces(&pos)
         let hasEq: bool = pos < st.len && (st.ptr as *u8)[pos] == '='
-        var aVal: u64 = TapeSlot.packRange(tag: MarkupTag.value(), offset: pos as u32, length: 0, inScratch: false)
+        var aVal: u64 = MarkupTapeSlot.packRange(tag: MarkupTag.value(), offset: pos as u32, length: 0, inScratch: false)
         if hasEq {
             pos +%= 1
             aVal = try MarkupLexer.readAttrValue(st, doc, &pos)
@@ -180,7 +180,7 @@ pub struct MarkupParser: Sendable {
         if selfClosing {
             let eHdr: u32 = try doc.pushSlot(0)
             let _en: u32 = try doc.pushSlot(nameSlot)
-            doc.setSlot(at: eHdr, TapeSlot.pack(tag: MarkupTag.endElement(), aux: 0, low: doc.slotCount()))
+            doc.setSlot(at: eHdr, MarkupTapeSlot.pack(tag: MarkupTag.endElement(), aux: 0, low: doc.slotCount()))
             return
         }
         var stk: *u64 = st.openStack
@@ -216,7 +216,7 @@ pub struct MarkupParser: Sendable {
             }
         }
         let aux: u32 = (attrCnt & 0x0FFF) | (selfClosing ? 0x1000 : 0)
-        doc.setSlot(at: headerIdx, TapeSlot.pack(tag: MarkupTag.startElement(), aux: aux, low: doc.slotCount()))
+        doc.setSlot(at: headerIdx, MarkupTapeSlot.pack(tag: MarkupTag.startElement(), aux: aux, low: doc.slotCount()))
         st.markRoot()
         try MarkupParser.finishOpenElement(st, doc, d: d, nameSlot: nameSlot, selfClosing: selfClosing, &pos)
     }
@@ -232,8 +232,8 @@ pub struct MarkupParser: Sendable {
         }
         pos +%= 1
         let d: u32 = st.depth()
-        let nOff = TapeSlot.low(nameSlot) as u64
-        let nEnd: u64 = nOff +% (TapeSlot.rangeLength(nameSlot) as u64)
+        let nOff = MarkupTapeSlot.low(nameSlot) as u64
+        let nEnd: u64 = nOff +% (MarkupTapeSlot.rangeLength(nameSlot) as u64)
         let topOpen: u64 = d > 0 ? (st.openStack as *u64)[(d - 1) as u64] : 0
         if d == 0 || !st.sameSlice(topOpen, startB: nOff, endB: nEnd) {
             if st.opts.strictXML {
@@ -245,7 +245,7 @@ pub struct MarkupParser: Sendable {
         }
         let eHdr: u32 = try doc.pushSlot(0)
         let _en: u32 = try doc.pushSlot(nameSlot)
-        doc.setSlot(at: eHdr, TapeSlot.pack(tag: MarkupTag.endElement(), aux: 0, low: doc.slotCount()))
+        doc.setSlot(at: eHdr, MarkupTapeSlot.pack(tag: MarkupTag.endElement(), aux: 0, low: doc.slotCount()))
     }
 
     private static fun stepMarkup(_ st: MarkupParseState, _ doc: MarkupDocument, pos: inout u64) throws(MarkupError)

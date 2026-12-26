@@ -177,26 +177,26 @@ pub linear struct MarkupDocument {
     /// Returns the next token slot index following token `idx`.
     pub fun nextToken(_ idx: u32) -> u32 {
         let s: u64 = self.slot(idx)
-        let t: u8 = TapeSlot.tag(s)
+        let t: u8 = MarkupTapeSlot.tag(s)
         if t == MarkupTag.startElement() || t == MarkupTag.endElement()
             || t == MarkupTag.processingInstruction() {
-            return TapeSlot.low(s)
+            return MarkupTapeSlot.low(s)
         }
         idx +% 1
     }
 
     /// Resolves the backing byte pointer (`source` or `scratch`) for range-shaped `slot` (`effects unsafe`).
     pub fun rangeBuffer(_ rangeSlot: u64) -> u64 spec { effects unsafe } {
-        TapeSlot.inScratch(rangeSlot) ? self.scratch : self.source
+        MarkupTapeSlot.inScratch(rangeSlot) ? self.scratch : self.source
     }
 
     /// Returns the bounds-checked valid byte length of `rangeSlot` (`0` if out of range).
     pub fun rangeSafeLength(_ rangeSlot: u64) -> u32 {
-        let inSc: bool = TapeSlot.inScratch(rangeSlot)
+        let inSc: bool = MarkupTapeSlot.inScratch(rangeSlot)
         let buf: u64 = inSc ? self.scratch : self.source
         let cap: u64 = inSc ? self.scratchCap : self.sourceLen
-        let off = TapeSlot.low(rangeSlot) as u64
-        let len = TapeSlot.rangeLength(rangeSlot) as u64
+        let off = MarkupTapeSlot.low(rangeSlot) as u64
+        let len = MarkupTapeSlot.rangeLength(rangeSlot) as u64
         if buf == 0 || off > cap || len > cap -% off {
             return 0
         }
@@ -209,17 +209,17 @@ pub linear struct MarkupDocument {
         if index >= safeLen {
             return 0
         }
-        let buf: *u8 = TapeSlot.inScratch(rangeSlot) ? self.scratch : self.source
-        let off = TapeSlot.low(rangeSlot) as u64
+        let buf: *u8 = MarkupTapeSlot.inScratch(rangeSlot) ? self.scratch : self.source
+        let off = MarkupTapeSlot.low(rangeSlot) as u64
         unsafe { buf[off +% (index as u64)] }
     }
 
     /// Returns `true` when `rangeSlot` begins with lowercase ASCII `prefix` (case-insensitive, bounds-checked).
     pub fun rangeHasPrefixLower(_ rangeSlot: u64, _ prefix: Str) -> bool {
         let safeLen: u32 = self.rangeSafeLength(rangeSlot)
-        let buf: *u8 = TapeSlot.inScratch(rangeSlot) ? self.scratch : self.source
+        let buf: *u8 = MarkupTapeSlot.inScratch(rangeSlot) ? self.scratch : self.source
         let pp = prefix as *u8
-        let off = TapeSlot.low(rangeSlot) as u64
+        let off = MarkupTapeSlot.low(rangeSlot) as u64
         for i in 0..64 {
             let pb: u8 = unsafe { pp[i] }
             if pb == 0 {
@@ -239,11 +239,11 @@ pub linear struct MarkupDocument {
 
     /// Compares a range-shaped `slot` against static string `lit` (case-sensitive, bounds-checked).
     pub fun rangeEquals(_ rangeSlot: u64, _ lit: Str) -> bool {
-        let inSc: bool = TapeSlot.inScratch(rangeSlot)
+        let inSc: bool = MarkupTapeSlot.inScratch(rangeSlot)
         let buf: u64 = inSc ? self.scratch : self.source
         let cap: u64 = inSc ? self.scratchCap : self.sourceLen
-        let off = TapeSlot.low(rangeSlot) as u64
-        let len = TapeSlot.rangeLength(rangeSlot) as u64
+        let off = MarkupTapeSlot.low(rangeSlot) as u64
+        let len = MarkupTapeSlot.rangeLength(rangeSlot) as u64
         if buf == 0 || off > cap || len > cap -% off {
             return false
         }
@@ -252,11 +252,11 @@ pub linear struct MarkupDocument {
 
     /// Compares a range-shaped `slot` against lowercase `lit` (ASCII case-insensitive, bounds-checked).
     pub fun rangeEqualsLower(_ rangeSlot: u64, _ lit: Str) -> bool {
-        let inSc: bool = TapeSlot.inScratch(rangeSlot)
+        let inSc: bool = MarkupTapeSlot.inScratch(rangeSlot)
         let buf: u64 = inSc ? self.scratch : self.source
         let cap: u64 = inSc ? self.scratchCap : self.sourceLen
-        let off = TapeSlot.low(rangeSlot) as u64
-        let len = TapeSlot.rangeLength(rangeSlot) as u64
+        let off = MarkupTapeSlot.low(rangeSlot) as u64
+        let len = MarkupTapeSlot.rangeLength(rangeSlot) as u64
         if buf == 0 || off > cap || len > cap -% off {
             return false
         }
@@ -266,13 +266,13 @@ pub linear struct MarkupDocument {
     /// Returns the number of attributes on a `startElement` token at `idx`.
     pub fun attributeCount(_ idx: u32) -> u32 {
         let s: u64 = self.slot(idx)
-        TapeSlot.tag(s) == MarkupTag.startElement() ? (TapeSlot.aux(s) & 0x0FFF) : 0
+        MarkupTapeSlot.tag(s) == MarkupTag.startElement() ? (MarkupTapeSlot.aux(s) & 0x0FFF) : 0
     }
 
     /// Returns `true` when the `startElement` token at `idx` was self-closing (`<tag/>`).
     pub fun isSelfClosing(_ idx: u32) -> bool {
         let s: u64 = self.slot(idx)
-        TapeSlot.tag(s) == MarkupTag.startElement() && (TapeSlot.aux(s) & 0x1000) != 0
+        MarkupTapeSlot.tag(s) == MarkupTag.startElement() && (MarkupTapeSlot.aux(s) & 0x1000) != 0
     }
 
     /// Returns the name slot of a `startElement` or `endElement` token at `idx`.
@@ -302,10 +302,10 @@ suite "MarkupDocument Linear Tape & Bounds-Checked Attribute Queries" {
         }
         var ok = true
         do {
-            let startSlot: u64 = TapeSlot.packRange(tag: MarkupTag.startElement(), offset: 0, length: 0, inScratch: false) | ((1 as u64) << 32)
-            let nameSlot: u64 = TapeSlot.packRange(tag: MarkupTag.name(), offset: 0, length: 3, inScratch: false)
-            let attrKey: u64 = TapeSlot.packRange(tag: MarkupTag.name(), offset: 3, length: 2, inScratch: false)
-            let attrVal: u64 = TapeSlot.packRange(tag: MarkupTag.value(), offset: 5, length: 3, inScratch: false)
+            let startSlot: u64 = MarkupTapeSlot.packRange(tag: MarkupTag.startElement(), offset: 0, length: 0, inScratch: false) | ((1 as u64) << 32)
+            let nameSlot: u64 = MarkupTapeSlot.packRange(tag: MarkupTag.name(), offset: 0, length: 3, inScratch: false)
+            let attrKey: u64 = MarkupTapeSlot.packRange(tag: MarkupTag.name(), offset: 3, length: 2, inScratch: false)
+            let attrVal: u64 = MarkupTapeSlot.packRange(tag: MarkupTag.value(), offset: 5, length: 3, inScratch: false)
             let _i0: u32 = try doc.pushSlot(startSlot)
             let _i1: u32 = try doc.pushSlot(nameSlot)
             let _i2: u32 = try doc.pushSlot(attrKey)

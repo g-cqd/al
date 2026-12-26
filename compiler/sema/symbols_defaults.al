@@ -10,6 +10,7 @@ use compiler.sema.symbols_ty
 
 use compiler.abi.wire
 use compiler.ast.arena
+use compiler.ast.tok_hash
 use compiler.parser.cursor
 
 /// Compact 4-bit type tags (`0..15`) for Stage-1 self-hosting (`bootstrap/` subset).
@@ -404,33 +405,18 @@ pub struct SemaDefaults {
 
     /// Computes FNV-1a hash of `Owner.op_<code>` (`1..6`) or `Owner.subscript_{get,set}` (`7..8`) from an `Owner.` prefix hash.
     pub static fun opMethodHashFromPrefix(ownerPrefix: u64, opCode: u32) -> u64 {
-        var h: u64 = ownerPrefix != 0 ? ownerPrefix : 14_695_981_039_346_656_037
+        let base: u64 = ownerPrefix != 0 ? ownerPrefix : TokHash.basis64
         if opCode == 7 || opCode == 8 {
-            let nm: Span<u8> = opCode == 7 ? b"subscript_get" : b"subscript_set"
-            for i in 0..13 {
-                h = (h ^ (nm[i] as u64)) *% 1_099_511_628_211
-            }
-            return h
+            return TokHash.fnv64Continue(base, opCode == 7 ? b"subscript_get" : b"subscript_set", off: 0, len: 13)
         }
-        h = (h ^ 111) *% 1_099_511_628_211
-        h = (h ^ 112) *% 1_099_511_628_211
-        h = (h ^ 95) *% 1_099_511_628_211
-        (h ^ ((48 +% (opCode & 7)) as u64)) *% 1_099_511_628_211
+        TokHash.fnv64Mix(TokHash.fnv64Mix(TokHash.fnv64Mix(TokHash.fnv64Mix(base, 111), 112), 95), (48 +% (opCode & 7)) as u8)
     }
 
     /// Computes FNV-1a hash of `Owner.op_<code>` (`1..6`) or `Owner.subscript_{get,set}` (`7..8`).
     pub static fun opMethodHash(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, opCode: u32) -> u64 {
-        var h: u64 = 14_695_981_039_346_656_037
+        var h: u64 = TokHash.basis64
         if ownerToken != 0xFFFF_FFFF && (ownerToken as usize) < tokens.count {
-            let ot: u64 = tokens[ownerToken as usize]
-            let oo: usize = tokenOffset(ot)
-            let ol: usize = tokenLength(ot)
-            for i in 0..ol {
-                if oo +% i < src.count {
-                    h = (h ^ (src[oo +% i] as u64)) *% 1_099_511_628_211
-                }
-            }
-            h = (h ^ 0x2E) *% 1_099_511_628_211
+            h = TokHash.fnv64Mix(TokHash.fnv64ContinueTokenAt(h, src, tokens, ownerToken), 0x2E)
         }
         SemaDefaults.opMethodHashFromPrefix(ownerPrefix: h, opCode: opCode)
     }

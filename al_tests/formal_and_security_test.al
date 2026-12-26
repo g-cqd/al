@@ -7,7 +7,6 @@ safe mod al.tests.formal_and_security
 
 use al.std.compiler.egraph
 use al.std.compiler.metal_emit
-use al.std.compiler.tpde_arm64
 use al.std.compiler.wasm_emit
 use al.std.diagnostics.analyzer
 use al.std.diagnostics.sarif
@@ -18,6 +17,8 @@ use al.std.tools.harness
 use al.std.tools.lsp
 use al.std.tools.mutate
 use al.std.tools.pkg
+use compiler.tpde.arm64
+use compiler.tpde.seam
 
 suite "al_tests.formal_and_security — al End-to-End Security & Compiler Regression Suite" {
     test "AL-SEC-05/23/24/28/29: GPU race, macro hygiene, TPDE ASRV & Seam subtyping" {
@@ -36,12 +37,11 @@ suite "al_tests.formal_and_security — al End-to-End Security & Compiler Regres
         ) && mLen[0] == 10 && !MacroExpander.scopesResolve(defScopes: 3, refScopes: 1)
         var code = Span<u32>(stack: 4)
         var pos: Span<usize> = [0]
-        let tpdeOk: bool = TpdeArm64.emitShr(isSigned: true, is64: true, rd: 0, rn: 0, rm: 1, &code, &pos)
+        let oldC: Span<u64> = [1, 0, 100, 0, 100, 1]
+        let newC: Span<u64> = [2, 0, 100, 0, 100, 3]
+        let tpdeOk: bool = TpdeArm64Enc.emitAlu64(op: 6, rd: 0, rn: 0, rm: 1, &code, &pos)
             && code[0] == 0x9AC1_2800
-            && !SeamTable.canHotPatch(
-            oldAbiHash: 1, newAbiHash: 1, oldEffects: 1, newEffects: 3,
-            preImplied: true, postImplied: true, oldLayoutHash: 1, newLayoutHash: 1, hasVerifiedLens: false
-        )
+            && TpdeSeam.validateSwap(newFnPtr: 0x1000, oldC, newC) == TpdeSeam.errEffectEscalated
         expect(gpuOk)
         expect(macroOk)
         expect(tpdeOk)

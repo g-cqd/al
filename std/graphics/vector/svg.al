@@ -97,8 +97,8 @@ pub struct SVGImporter: Sendable {
             return fallback
         }
         let ptr: u64 = doc.rangeBuffer(val)
-        var p = TapeSlot.low(val) as u64
-        let end: u64 = p +% (TapeSlot.rangeLength(val) as u64)
+        var p = MarkupTapeSlot.low(val) as u64
+        let end: u64 = p +% (MarkupTapeSlot.rangeLength(val) as u64)
         var ok = false
         let v: f32 = SVGScanner.parseFloat(ptr, &p, end: end, &ok)
         ok ? v : fallback
@@ -111,8 +111,8 @@ pub struct SVGImporter: Sendable {
             return fallback
         }
         let ptr: u64 = doc.rangeBuffer(val)
-        let s = TapeSlot.low(val) as u64
-        SVGAttrParser.parseColor(ptr, start: s, end: s +% (TapeSlot.rangeLength(val) as u64), fallback: fallback)
+        let s = MarkupTapeSlot.low(val) as u64
+        SVGAttrParser.parseColor(ptr, start: s, end: s +% (MarkupTapeSlot.rangeLength(val) as u64), fallback: fallback)
     }
 
     private static fun inheritState(_ doc: MarkupDocument, tok: u32, parent: SVGGroupState) -> SVGGroupState
@@ -120,14 +120,14 @@ pub struct SVGImporter: Sendable {
         let xfVal: u64 = doc.findAttributeValue(tokenIdx: tok, "transform")
         let xf: SVGMatrix = xfVal != 0
         ? parent.transform.concat(SVGAttrParser.parseTransform(
-                doc.rangeBuffer(xfVal), start: TapeSlot.low(xfVal) as u64,
-                end: (TapeSlot.low(xfVal) as u64) +% (TapeSlot.rangeLength(xfVal) as u64)
+                doc.rangeBuffer(xfVal), start: MarkupTapeSlot.low(xfVal) as u64,
+                end: (MarkupTapeSlot.low(xfVal) as u64) +% (MarkupTapeSlot.rangeLength(xfVal) as u64)
         ))
         : parent.transform
         let idVal: u64 = doc.findAttributeValue(tokenIdx: tok, "id")
         let idH: u64 = idVal != 0
         ? VectorHash.raw64(
-            doc.rangeBuffer(idVal), offset: TapeSlot.low(idVal) as u64, length: TapeSlot.rangeLength(idVal) as u64
+            doc.rangeBuffer(idVal), offset: MarkupTapeSlot.low(idVal) as u64, length: MarkupTapeSlot.rangeLength(idVal) as u64
         )
         : parent.idHash
         let frVal: u64 = doc.findAttributeValue(tokenIdx: tok, "fill-rule")
@@ -152,8 +152,8 @@ pub struct SVGImporter: Sendable {
         let vb: u64 = doc.findAttributeValue(tokenIdx: tok, "viewBox")
         if vb != 0 {
             let ptr: u64 = doc.rangeBuffer(vb)
-            var p = TapeSlot.low(vb) as u64
-            let e: u64 = p +% (TapeSlot.rangeLength(vb) as u64)
+            var p = MarkupTapeSlot.low(vb) as u64
+            let e: u64 = p +% (MarkupTapeSlot.rangeLength(vb) as u64)
             var o0 = false
             var o1 = false
             var o2 = false
@@ -183,9 +183,9 @@ pub struct SVGImporter: Sendable {
         if doc.rangeEquals(nameSlot, "path") {
             let dVal: u64 = doc.findAttributeValue(tokenIdx: tok, "d")
             if dVal != 0 {
-                let s = TapeSlot.low(dVal) as u64
+                let s = MarkupTapeSlot.low(dVal) as u64
                 let _n: u32 = SVGPathParser.parseData(
-                    doc.rangeBuffer(dVal), start: s, end: s +% (TapeSlot.rangeLength(dVal) as u64),
+                    doc.rangeBuffer(dVal), start: s, end: s +% (MarkupTapeSlot.rangeLength(dVal) as u64),
                     transform: xf, into: out
                 )
             }
@@ -229,9 +229,9 @@ pub struct SVGImporter: Sendable {
         if isPoly || doc.rangeEquals(nameSlot, "polyline") {
             let pts: u64 = doc.findAttributeValue(tokenIdx: tok, "points")
             if pts != 0 {
-                let s = TapeSlot.low(pts) as u64
+                let s = MarkupTapeSlot.low(pts) as u64
                 SVGShapes.emitPoly(
-                    doc.rangeBuffer(pts), start: s, end: s +% (TapeSlot.rangeLength(pts) as u64),
+                    doc.rangeBuffer(pts), start: s, end: s +% (MarkupTapeSlot.rangeLength(pts) as u64),
                     out, xf, closed: isPoly
                 )
             }
@@ -270,7 +270,7 @@ pub struct SVGImporter: Sendable {
         let totalSlots: u32 = doc.slotCount()
         var tok: u32 = 0
         for tok < totalSlots limit 65_536 {
-            let tag: u8 = TapeSlot.tag(doc.slot(tok))
+            let tag: u8 = MarkupTapeSlot.tag(doc.slot(tok))
             let curIdx: usize = trueDepth < 128 ? trueDepth : 127
             if tag == MarkupTag.startElement() {
                 let nameSlot: u64 = doc.elementNameSlot(tok)

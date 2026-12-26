@@ -6,6 +6,8 @@
 /// `ffi_dl`, `posix_io`, `other_native`) for `al audit --boundaries [--json]`.
 proven mod compiler.verify.boundary_audit
 
+use compiler.ast.tok_hash
+
 /// Stateless open-world trust boundary ledger scanner.
 pub struct BoundaryAudit {
     private static fun isIdentByte(_ b: u8) -> bool {
@@ -200,10 +202,7 @@ pub struct BoundaryAudit {
     pub static fun hashBoundaryBytes(_ s: Span<u8>, from lo: usize, to hi: usize) -> u64
     spec { effects no_alloc, no_recursion } {
         if lo >= hi || hi > s.count { return 0 }
-        var h: u64 = 0xCBF2_9CE4_8422_2325
-        for i in lo..hi {
-            h = (h ^ (s[i] as u64)) *% 0x0000_0100_0000_01B3
-        }
+        let h: u64 = TokHash.fnv64Slice(s, off: lo, len: hi -% lo)
         h != 0 ? h : 1
     }
 

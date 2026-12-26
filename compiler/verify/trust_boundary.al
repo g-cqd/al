@@ -6,6 +6,7 @@
 proven mod compiler.verify.trust_boundary
 
 use compiler.ast.arena
+use compiler.ast.tok_hash
 use compiler.lexer.lexer
 use compiler.parser.cursor
 
@@ -29,13 +30,7 @@ pub struct UnsafeEffectAudit {
         false
     }
 
-    private static fun hashIdentTok(_ src: Span<u8>, tok: u64) -> u64 {
-        let off: usize = tokenOffset(tok)
-        let len: usize = tokenLength(tok)
-        var h: u64 = 14_695_981_039_346_656_037
-        for k in 0..len { if off +% k < src.count { h = (h ^ (src[off +% k] as u64)) *% 1_099_511_628_211 } }
-        h
-    }
+    private static fun hashIdentTok(_ src: Span<u8>, tok: u64) -> u64 { TokHash.fnv64Token(src, tok) }
 
     private static fun scanSpecFlags(_ src: Span<u8>, _ toks: Span<u64>, specLb: usize, outEnd: inout Span<u32>) -> u32 {
         var depth: u32 = 1
@@ -307,13 +302,11 @@ pub struct TrustBoundary {
         let off: usize = tokenOffset(tok)
         let len: usize = tokenLength(tok)
         if isFirst && len == 2 && off +% 1 < src.count && src[off] == 97 && src[off +% 1] == 108 { return hIn }
-        var h: u64 = hIn
-        for k in 0..len { h = off +% k < src.count ? ((h ^ (src[off +% k] as u64)) *% 1_099_511_628_211) : h }
-        (h ^ 46) *% 1_099_511_628_211
+        TokHash.fnv64Mix(TokHash.fnv64Continue(hIn, src, off: off, len: len), 46)
     }
 
     private static fun parseModNameHash(_ src: Span<u8>, _ toks: Span<u64>, startIdx: usize) -> u64 {
-        var h: u64 = 14_695_981_039_346_656_037
+        var h: u64 = TokHash.basis64
         var i: usize = startIdx
         for i < toks.count limit 32 {
             let kind: u8 = tokenKind(toks[i])

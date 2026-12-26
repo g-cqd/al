@@ -3,14 +3,14 @@
 /// `XMLReader+Lexing`, `validateXML10Source`) into zero-object flat-tape `al`!
 ///
 /// ```al
-/// let slot: u64 = TapeSlot.packRange(tag: MarkupTag.text(), offset: 4, length: 12, inScratch: false)
-/// expect(TapeSlot.tag(slot) == MarkupTag.text() && TapeSlot.low(slot) == 4 && TapeSlot.rangeLength(slot) == 12)
+/// let slot: u64 = MarkupTapeSlot.packRange(tag: MarkupTag.text(), offset: 4, length: 12, inScratch: false)
+/// expect(MarkupTapeSlot.tag(slot) == MarkupTag.text() && MarkupTapeSlot.low(slot) == 4 && MarkupTapeSlot.rangeLength(slot) == 12)
 /// ```
 proven mod al.std.text.markup.tape
 
 use al.std.text.scan
 
-/// Markup token tag constants packed into the upper bits of a 64-bit `TapeSlot`.
+/// Markup token tag constants packed into the upper bits of a 64-bit `MarkupTapeSlot`.
 pub struct MarkupTag: Sendable {
     /// Start element tag (`aux = attrCount | (selfClosing << 12)`, `low = nextTokenSlot`).
     pub static fun startElement() -> u8 { 1 }
@@ -50,12 +50,12 @@ pub enum MarkupError: Sendable {
     case capacityExceeded(u32)
 }
 
-/// 64-bit packed tape slot encoder/decoder (ported from `AemiHTML.TapeRange` / `AemiKernel.TapeSlot`)
+/// 64-bit packed tape slot encoder/decoder (ported from `AemiHTML.TapeRange` / `AemiKernel.MarkupTapeSlot`)
 /// with FormalSAT bit-isolation proof contracts.
 ///
 /// Layout: `[63..60] tag (4 bits) | [59..32] aux (28 bits) | [31..0] low (32 bits)`.
 /// For range-shaped slots: `aux = (byteLength << 1) | inScratch`, `low = byteOffset`.
-pub struct TapeSlot: Sendable {
+pub struct MarkupTapeSlot: Sendable {
     /// Packs `tag` (`0..15`), `aux` (`28` bits), and `low` (`32` bits) into one `u64`.
     pub static fun pack(tag: u8, aux: u32, low: u32) -> u64
     spec {
@@ -74,7 +74,7 @@ pub struct TapeSlot: Sendable {
         ensures (((result >> 32) & 0x0FFF_FFFF) >> 1) <= 0x07FF_FFFF
     } {
         let clamped: u32 = length <= 0x07FF_FFFF ? length : 0x07FF_FFFF
-        TapeSlot.pack(tag: tag, aux: (clamped << 1) | (inScratch ? 1 : 0), low: offset)
+        MarkupTapeSlot.pack(tag: tag, aux: (clamped << 1) | (inScratch ? 1 : 0), low: offset)
     }
 
     /// Extracts the 4-bit `MarkupTag`.
@@ -87,9 +87,9 @@ pub struct TapeSlot: Sendable {
     pub static fun low(_ slot: u64) -> u32 { (slot & 0xFFFF_FFFF) as u32 }
     /// Extracts byte length from a range-shaped slot.
     pub static fun rangeLength(_ slot: u64) -> u32
-    spec { ensures result <= 0x07FF_FFFF } { TapeSlot.aux(slot) >> 1 }
+    spec { ensures result <= 0x07FF_FFFF } { MarkupTapeSlot.aux(slot) >> 1 }
     /// Returns `true` when a range-shaped slot points into `scratch` rather than raw `source`.
-    pub static fun inScratch(_ slot: u64) -> bool { (TapeSlot.aux(slot) & 1) != 0 }
+    pub static fun inScratch(_ slot: u64) -> bool { (MarkupTapeSlot.aux(slot) & 1) != 0 }
 }
 
 /// XML 1.0 (5th ed.) §2.2 character validation, UTF-8 decoding, and entity reference expansion.
@@ -374,13 +374,13 @@ pub struct MarkupCodec: Sendable {
     }
 }
 
-suite "TapeSlot Bit-Packing & MarkupCodec XML Entities" {
-    test "TapeSlot round-trips tag, offset, length, and scratch flag; expandEntity decodes named & numeric refs" {
-        let slot: u64 = TapeSlot.packRange(tag: MarkupTag.text(), offset: 123, length: 45, inScratch: true)
-        expect(TapeSlot.tag(slot) == MarkupTag.text())
-        expect(TapeSlot.low(slot) == 123)
-        expect(TapeSlot.rangeLength(slot) == 45)
-        expect(TapeSlot.inScratch(slot))
+suite "MarkupTapeSlot Bit-Packing & MarkupCodec XML Entities" {
+    test "MarkupTapeSlot round-trips tag, offset, length, and scratch flag; expandEntity decodes named & numeric refs" {
+        let slot: u64 = MarkupTapeSlot.packRange(tag: MarkupTag.text(), offset: 123, length: 45, inScratch: true)
+        expect(MarkupTapeSlot.tag(slot) == MarkupTag.text())
+        expect(MarkupTapeSlot.low(slot) == 123)
+        expect(MarkupTapeSlot.rangeLength(slot) == 45)
+        expect(MarkupTapeSlot.inScratch(slot))
 
         var out = Span<u8>(stack: 16)
         let dst: u64 = out.rawPtr
