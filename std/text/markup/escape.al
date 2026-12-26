@@ -212,7 +212,7 @@ pub struct HTMLScriptEscape: Sendable {
     spec { effects unsafe } {
         let sp: *u8 = src
         var i: u64 = start
-        for i < end limit 1_048_576 {
+        while i < end limit 1_048_576 {
             dst.pushByte(sp[i])
             i +%= 1
         }
@@ -254,7 +254,7 @@ pub struct HTMLScriptEscape: Sendable {
         let out = MarkupBuffer(capacity: length *% 3 +% 64)
         if ptr == 0 || !out.isValid { return out }
         var pos: u64 = 0
-        for pos < length limit 1_048_576 {
+        while pos < length limit 1_048_576 {
             let lt: u64 = ByteScan.findByte(ptr, from: pos, to: length, needle: '<')
             HTMLScriptEscape.copySpan(out, ptr, from: pos, to: lt)
             pos = lt
@@ -299,7 +299,7 @@ pub struct HTMLScriptEscape: Sendable {
         let out = MarkupBuffer(capacity: length *% 2 +% 32)
         if ptr == 0 || !out.isValid { return out }
         var pos: u64 = 0
-        for pos < length limit 1_048_576 {
+        while pos < length limit 1_048_576 {
             let lt: u64 = ByteScan.findByte(ptr, from: pos, to: length, needle: '<')
             HTMLScriptEscape.copySpan(out, ptr, from: pos, to: lt)
             pos = lt

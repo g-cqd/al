@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # al zero-Swift test suite runner (`al_tests/` + `compiler/` + `std/` + `docs/snippets/` + `examples/`).
-# Uses native `al test --list` auto-discovery (BSOTA-16 P16-7) instead of a hardcoded file array.
+# Uses native `al test --list --classify` auto-discovery & compiler-driven Target/OS classification (BSOTA-29 t820).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -16,39 +16,27 @@ ARCH_NAME="$(uname -m)"
 
 # Files excluded from standalone `al test --auto`:
 # - `compiler/emit/llvm_lower_call.al`: cyclic with `llvm_expr_init.al` (covered by `t_llvm_emit_suite.al`)
-# - Darwin-only suites skipped on Linux CI (`std/platform/{objc,gpu}`, Metal/AppKit/CoreText, `std/bench`, `tpde/jit`)
-# - ARM64-only inline-asm suite (`t_inline_asm.al`) skipped on non-ARM64 hosts
+# - On Linux: suites classified `darwin` by `al test --list --classify` plus transitive Darwin UI/font/bench/JIT trees
+# - On non-ARM64 hosts: ARM64 inline-asm suite (`t_inline_asm.al`)
 should_skip() {
-    case "$1" in
+    local path="$1"
+    local cls="${2:-portable}"
+    case "$path" in
         compiler/emit/llvm_lower_call.al) return 0 ;;
     esac
     if [ "$OS_NAME" != "Darwin" ]; then
-        case "$1" in
-            compiler/tpde/jit.al|\
-            std/bench/capi.al|std/bench/charts.al|std/bench/cli.al|std/bench/cli_matrix.al|\
-            std/bench/clock.al|std/bench/cmd_runner.al|std/bench/report.al|std/bench/runner.al|\
-            std/concurrency/sync.al|std/concurrency/task.al|\
-            std/graphics/font/font.al|std/graphics/font/font_discovery.al|\
-            std/graphics/font/font_gpos.al|std/graphics/font/font_outline.al|\
-            std/graphics/font/font_raster.al|std/graphics/font/font_var.al|\
-            std/graphics/font/font_var_glyph.al|std/graphics/font/text_layout.al|\
-            std/graphics/font/unicode_map.al|std/graphics/render/metal_renderer.al|\
-            std/graphics/vector/sf_symbols.al|std/ml/metal_ml.al|\
-            std/platform/gpu/*|std/platform/objc/*|\
-            std/testing/clock.al|std/testing/probe.al|\
-            std/ui/core/surface.al|std/ui/dsl/app.al|std/ui/dsl/app_loop.al|\
-            std/ui/dsl/environment.al|std/ui/dsl/kit_bridge.al|std/ui/dsl/menu_dsl.al|\
-            std/ui/dsl/scene_dsl.al|std/ui/motion/*|\
-            std/ui/window/appkit_events.al|std/ui/window/platform.al|\
-            std/ui/window/platform_kit.al|std/ui/window/render_backend.al|\
-            std/ui/window/window_backdrop.al)
+        if [ "$cls" = "darwin" ]; then
+            return 0
+        fi
+        case "$path" in
+            compiler/tpde/jit.al|std/bench/*|std/concurrency/task.al|std/graphics/font/*|std/platform/gpu/*|std/platform/objc/*|std/testing/clock.al|std/testing/probe.al|std/ui/*)
                 return 0 ;;
         esac
     fi
     case "$ARCH_NAME" in
         arm64|aarch64) ;;
         *)
-            case "$1" in
+            case "$path" in
                 compiler/tests/t_inline_asm.al) return 0 ;;
             esac
             ;;
@@ -66,12 +54,17 @@ EXTRA_SUITES=(
 
 cd "$ROOT"
 SUITES=()
-while IFS= read -r s; do
+while IFS=$'\t' read -r s cls; do
     [ -n "$s" ] || continue
-    if ! should_skip "$s"; then
+    if ! should_skip "$s" "$cls"; then
         SUITES+=("$s")
     fi
-done < <({ "$AL" test --list al_tests compiler std docs/snippets examples; printf "%s\n" "${EXTRA_SUITES[@]}"; } | sort -u)
+done < <({
+    "$AL" test --list --classify al_tests compiler std docs/snippets examples
+    for ex in "${EXTRA_SUITES[@]}"; do
+        printf "%s\tportable\n" "$ex"
+    done
+} | sort -u -t $'\t' -k1,1)
 
 TMPDIR_RUN="$(mktemp -d)"
 trap 'rm -rf "$TMPDIR_RUN"' EXIT

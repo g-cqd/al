@@ -146,7 +146,7 @@ pub struct MarkupParser: Sendable {
     spec { effects unsafe } {
         let src: *u8 = st.ptr
         var attrCnt: u32 = 0
-        for pos < st.len limit 512 {
+        while pos < st.len limit 512 {
             let spaced: bool = st.skipSpaces(&pos)
             if pos >= st.len {
                 throw .unterminated(start as u32)
@@ -267,7 +267,7 @@ pub struct MarkupParser: Sendable {
     spec { effects unsafe } {
         let src: *u8 = st.ptr
         var pos: u64 = startPos
-        for pos < st.len limit 1_048_576 {
+        while pos < st.len limit 1_048_576 {
             if src[pos] != '<' {
                 try MarkupTagReader.readTextRun(st, doc, &pos)
             }

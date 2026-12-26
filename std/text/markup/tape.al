@@ -196,7 +196,7 @@ pub struct MarkupCodec: Sendable {
     spec { effects unsafe } {
         let p: *u8 = ptr
         var j: u64 = start
-        for j < len limit 16_777_216 {
+        while j < len limit 16_777_216 {
             let next: u64 = ByteScan.findControlOrNonASCII(ptr, from: j, to: len)
             if next >= len {
                 return
@@ -290,7 +290,7 @@ pub struct MarkupCodec: Sendable {
     spec { effects unsafe } {
         let p: *u8 = ptr
         var pos: u64 = start
-        for pos < end limit 64 {
+        while pos < end limit 64 {
             if p[pos] != '0' {
                 break
             }
@@ -313,7 +313,7 @@ pub struct MarkupCodec: Sendable {
         }
         let base: u32 = hex ? 16 : 10
         var acc: u32 = 0
-        for pos < end limit 8 {
+        while pos < end limit 8 {
             let d: u32 = MarkupCodec.digitVal(p[pos], hex: hex)
             if d >= base {
                 return 0

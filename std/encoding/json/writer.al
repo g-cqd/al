@@ -84,7 +84,7 @@ pub struct JSONTapeWriter: Sendable {
         if sp > stack.count {
             return out.count + 1
         }
-        for sp > 0 && (stack[sp - 1] & 0xFFFF_FFFF) == (tapeIndex as u64) invariant sp <= stack.count && o <= out.count + 1 limit sp + 1 {
+        while sp > 0 && (stack[sp - 1] & 0xFFFF_FFFF) == (tapeIndex as u64) invariant sp <= stack.count && o <= out.count + 1 limit sp + 1 {
             let closeTok: Span<u8> = ((stack[sp - 1] >> 32) & 1) == 1 ? "}" : "]"
             o = JSONTapeWriter.emit(&out, at: o, closeTok)
             sp -= 1

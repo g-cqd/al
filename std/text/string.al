@@ -105,7 +105,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     pub init(stringLiteral text: Str) {
         let raw = text as *u8
         var n: usize = 0
-        for unsafe { raw[n] } != 0 limit 1_000_000 { n +%= 1 }
+        while unsafe { raw[n] } != 0 limit 1_000_000 { n +%= 1 }
         if n <= 16 {
             var s = String(dataPtr: 0, byteCount: 0, byteCapacity: String.ssoHeader(n))
             for i in 0..n { s.setInlineByte(at: i, unsafe { raw[i] }) }
@@ -196,7 +196,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
             return false
         }
         var nextCapacity: usize = 32
-        for nextCapacity < minCapacity
+        while nextCapacity < minCapacity
         invariant nextCapacity >= 32 && nextCapacity <= 1_000_000_000
         limit 32 {
             nextCapacity = nextCapacity >= 500_000_000 ? 1_000_000_000 : (nextCapacity * 2)
@@ -222,7 +222,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
             return false
         }
         var nextCapacity: usize = self.byteCapacity < 32 ? 32 : (self.byteCapacity > 1_000_000_000 ? 1_000_000_000 : self.byteCapacity)
-        for nextCapacity < minCapacity
+        while nextCapacity < minCapacity
         invariant nextCapacity >= 32 && nextCapacity <= 1_000_000_000
         limit 32 {
             nextCapacity = nextCapacity >= 500_000_000 ? 1_000_000_000 : (nextCapacity * 2)
@@ -302,7 +302,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     pub mutating fun appendStr(_ text: Str) {
         let raw = text as *u8
         var i: usize = 0
-        for unsafe { raw[i] } != 0 limit 1_000_000 {
+        while unsafe { raw[i] } != 0 limit 1_000_000 {
             self.append(unsafe { raw[i] })
             i +%= 1
         }
@@ -317,7 +317,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         var digits = Span<u8>(stack: 24)
         var n: u64 = value
         var digitCount: usize = 0
-        for n > 0 && digitCount < 24 limit 24 - digitCount invariant digitCount <= 24 {
+        while n > 0 && digitCount < 24 limit 24 - digitCount invariant digitCount <= 24 {
             digits[digitCount] = '0' + ((n % 10) as u8)
             n = n / 10
             digitCount += 1
@@ -364,7 +364,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     pub mutating fun pushString(_ text: Str, count length: usize) throws(StringError) {
         let raw = text as *u8
         var actual: usize = 0
-        for actual < length && actual < 1_000_000 limit 1_000_000 {
+        while actual < length && actual < 1_000_000 limit 1_000_000 {
             if unsafe { raw[actual] } == 0 { break }
             actual +%= 1
         }

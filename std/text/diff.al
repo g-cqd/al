@@ -137,7 +137,7 @@ pub struct LineDiff: Sendable {
     } {
         let minN: usize = oldCount < newCount ? oldCount : newCount
         var prefix: usize = 0
-        for prefix < minN invariant prefix <= minN limit (minN -% prefix) +% 1 {
+        while prefix < minN invariant prefix <= minN limit (minN -% prefix) +% 1 {
             let ol: DiffLine = oldLines[prefix]
             let nl: DiffLine = newLines[prefix]
             if !LineDiff.linesEqual(oldSrc, ol, newSrc, nl) {
@@ -168,7 +168,7 @@ pub struct LineDiff: Sendable {
         let newRem: usize = newCount -% prefix
         let maxSuf: usize = oldRem < newRem ? oldRem : newRem
         var suffix: usize = 0
-        for suffix < maxSuf invariant suffix <= maxSuf limit (maxSuf -% suffix) +% 1 {
+        while suffix < maxSuf invariant suffix <= maxSuf limit (maxSuf -% suffix) +% 1 {
             let ol: DiffLine = oldLines[oldCount -% 1 -% suffix]
             let nl: DiffLine = newLines[newCount -% 1 -% suffix]
             if !LineDiff.linesEqual(oldSrc, ol, newSrc, nl) {
@@ -213,7 +213,7 @@ pub struct LineDiff: Sendable {
         for j in 0..newMid {
             if keep[j] == 1 {
                 let targetOld = oldPos[j] as usize
-                for curOld < targetOld && curOld < oldMid invariant curOld <= oldMid limit oldMid -% curOld {
+                while curOld < targetOld && curOld < oldMid invariant curOld <= oldMid limit oldMid -% curOld {
                     LineDiff.recordEdit(&edits, &counters, kind: DiffOpKind.delete, oldLine: (prefix +% curOld) as u32, newLine: LineDiff.noneLine)
                     curOld +%= 1
                 }
@@ -223,7 +223,7 @@ pub struct LineDiff: Sendable {
                 LineDiff.recordEdit(&edits, &counters, kind: DiffOpKind.insert, oldLine: LineDiff.noneLine, newLine: (prefix +% j) as u32)
             }
         }
-        for curOld < oldMid invariant curOld <= oldMid limit oldMid -% curOld {
+        while curOld < oldMid invariant curOld <= oldMid limit oldMid -% curOld {
             LineDiff.recordEdit(&edits, &counters, kind: DiffOpKind.delete, oldLine: (prefix +% curOld) as u32, newLine: LineDiff.noneLine)
             curOld +%= 1
         }

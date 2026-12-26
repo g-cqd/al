@@ -61,7 +61,7 @@ pub struct ConfigScalarEmit: Sendable {
         }
         let innerEnd: usize = limit -% 1
         var p: usize = start +% 1
-        for p < innerEnd invariant p > start && p <= innerEnd limit (innerEnd -% p) +% 1 {
+        while p < innerEnd invariant p > start && p <= innerEnd limit (innerEnd -% p) +% 1 {
             let c: u8 = buf[p]
             if q == '"' && c == '\\' {
                 if p +% 1 >= innerEnd {

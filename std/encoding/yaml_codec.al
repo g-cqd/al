@@ -275,7 +275,7 @@ pub struct YAMLDecoder: Sendable {
         var secParentIndent = Span<usize>(stack: 1)
         secParentIndent[0] = 0
         var found = YAMLEntry(kind: YAMLLineKind.eof, indent: 0, keyStart: 0, keyEnd: 0, valueStart: 0, valueEnd: 0, nextOffset: 0)
-        for pos < doc.count limit 65_536 {
+        while pos < doc.count limit 65_536 {
             let e: YAMLEntry = YAML.nextEntry(doc, from: pos, end: doc.count)
             if e.kind == YAMLLineKind.eof { break }
             if e.kind == YAMLLineKind.invalid {

@@ -4,7 +4,7 @@
 /// - `bits  0..7`  (`ArchMask`):    `arm64 | x86_64 | x86 | riscv64 | riscv64-rvv | wasm32 | metal-air`
 /// - `bits  8..15` (`OsMask`):      `macos | linux | ios | iossim | wasi | freestanding`
 /// - `bits 16..17` (`PtrMask`):     `ptr32 | ptr64`
-/// - `bits 18..29` (`ReqFeatMask`): `neon | sha2 | sha512 | aes | avx2 | avx512 | shani | rvv | zbc | simd128 | clmul`
+/// - `bits 18..29` (`ReqFeatMask`): `neon | sha2 | sha512 | aes | avx2 | avx512 | shani | rvv | zbc | simd128 | clmul | sme`
 ///
 /// Strictly `no_alloc`, `no_recursion`, and C11-seed-safe (zero `pub static let`, zero `al.std.*` imports).
 proven mod compiler.sema.target_mask
@@ -51,6 +51,8 @@ pub struct TargetMask {
     pub static var featZbc: u32 spec { effects no_alloc, no_recursion } { 0x400_0000 }
     pub static var featSimd128: u32 spec { effects no_alloc, no_recursion } { 0x800_0000 }
     pub static var featClmul: u32 spec { effects no_alloc, no_recursion } { 0x1000_0000 }
+    /// Official ARMv9 / Apple M4+ Scalable Matrix Extension (`@target(sme)`, App Store Guideline 2.5.1 safe, zero raw AMX).
+    pub static var featArm64Sme: u32 spec { effects no_alloc, no_recursion } { 0x2000_0000 }
 
     /// Unconstrained portable mask: every arch, every OS, 32/64-bit pointers, zero extra ISA features.
     pub static var portable: u32 spec { effects no_alloc, no_recursion } { 0x0003_FFFF }
@@ -102,10 +104,17 @@ pub struct TargetMask {
         true
     }
 
-    private static fun archArmX86FromName(_ src: Span<u8>, off: usize, len: usize) -> u32
+    private static fun archArmFromName(_ src: Span<u8>, off: usize, len: usize) -> u32
     spec { effects no_alloc, no_recursion } {
         if TargetMask.eqBytes(src, off: off, len: len, b"arm64") || TargetMask.eqBytes(src, off: off, len: len, b"aarch64") { return TargetMask.archArm64 | TargetMask.osAll | TargetMask.ptr64 }
         if TargetMask.eqBytes(src, off: off, len: len, b"neon") { return TargetMask.archArm64 | TargetMask.osAll | TargetMask.ptr64 | TargetMask.featNeon }
+        (TargetMask.eqBytes(src, off: off, len: len, b"sme") || TargetMask.eqBytes(src, off: off, len: len, b"arm64-sme")) ? (TargetMask.archArm64 | TargetMask.osAll | TargetMask.ptr64 | TargetMask.featArm64Sme) : 0
+    }
+
+    private static fun archArmX86FromName(_ src: Span<u8>, off: usize, len: usize) -> u32
+    spec { effects no_alloc, no_recursion } {
+        let arm: u32 = TargetMask.archArmFromName(src, off: off, len: len)
+        if arm != 0 { return arm }
         if TargetMask.eqBytes(src, off: off, len: len, b"x86_64") || TargetMask.eqBytes(src, off: off, len: len, b"x64") { return TargetMask.archX64 | TargetMask.osAll | TargetMask.ptr64 }
         if TargetMask.eqBytes(src, off: off, len: len, b"avx2") { return TargetMask.archX64 | TargetMask.osAll | TargetMask.ptr64 | TargetMask.featAvx2 }
         if TargetMask.eqBytes(src, off: off, len: len, b"avx512") || TargetMask.eqBytes(src, off: off, len: len, b"x86_64-avx512") { return TargetMask.archX64 | TargetMask.osAll | TargetMask.ptr64 | TargetMask.featAvx2 | TargetMask.featAvx512 }
@@ -221,6 +230,16 @@ pub struct TargetMask {
         if (mask & TargetMask.ptr64) != 0 { TargetMask.appendTag(&out, &pos, b"ptr64") }
     }
 
+    private static fun formatFeatBitsHi(_ mask: u32, out: inout Span<u8>, pos: inout Span<usize>)
+    spec { effects no_alloc, no_recursion } {
+        if (mask & TargetMask.featShani) != 0 { TargetMask.appendTag(&out, &pos, b"shani") }
+        if (mask & TargetMask.featRvv) != 0 { TargetMask.appendTag(&out, &pos, b"rvv") }
+        if (mask & TargetMask.featZbc) != 0 { TargetMask.appendTag(&out, &pos, b"zbc") }
+        if (mask & TargetMask.featSimd128) != 0 { TargetMask.appendTag(&out, &pos, b"simd128") }
+        if (mask & TargetMask.featClmul) != 0 { TargetMask.appendTag(&out, &pos, b"clmul") }
+        if (mask & TargetMask.featArm64Sme) != 0 { TargetMask.appendTag(&out, &pos, b"sme") }
+    }
+
     private static fun formatFeatBits(_ mask: u32, out: inout Span<u8>, pos: inout Span<usize>)
     spec { effects no_alloc, no_recursion } {
         if (mask & TargetMask.featNeon) != 0 { TargetMask.appendTag(&out, &pos, b"neon") }
@@ -229,11 +248,7 @@ pub struct TargetMask {
         if (mask & TargetMask.featAes) != 0 { TargetMask.appendTag(&out, &pos, b"aes") }
         if (mask & TargetMask.featAvx2) != 0 { TargetMask.appendTag(&out, &pos, b"avx2") }
         if (mask & TargetMask.featAvx512) != 0 { TargetMask.appendTag(&out, &pos, b"avx512") }
-        if (mask & TargetMask.featShani) != 0 { TargetMask.appendTag(&out, &pos, b"shani") }
-        if (mask & TargetMask.featRvv) != 0 { TargetMask.appendTag(&out, &pos, b"rvv") }
-        if (mask & TargetMask.featZbc) != 0 { TargetMask.appendTag(&out, &pos, b"zbc") }
-        if (mask & TargetMask.featSimd128) != 0 { TargetMask.appendTag(&out, &pos, b"simd128") }
-        if (mask & TargetMask.featClmul) != 0 { TargetMask.appendTag(&out, &pos, b"clmul") }
+        TargetMask.formatFeatBitsHi(mask, &out, &pos)
     }
 
     /// Formats the set bits of `mask` as comma-separated ASCII tags into `out` and returns bytes written.

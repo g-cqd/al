@@ -9,6 +9,7 @@ proven mod compiler.emit.bindgen_emit
 
 use compiler.emit.bindgen_lex
 use compiler.emit.synth_core
+use compiler.emit.wit_component
 
 /// Stateless C11 header & Python `ctypes` code generator.
 pub struct BindgenEmit {
@@ -22,7 +23,6 @@ pub struct BindgenEmit {
     private static fun scanIdentEnd(_ s: Span<u8>, pos0: usize, hi: usize) -> usize { SynthCore.scanIdentEnd(s, pos0: pos0, hi: hi) }
     private static fun findByte(_ s: Span<u8>, from: usize, hi: usize, ch: u8) -> usize { SynthCore.findByte(s, from: from, hi: hi, ch: ch) }
     private static fun findMatchingParen(_ s: Span<u8>, openIdx: usize, hi: usize) -> usize { SynthCore.findMatchingDelim(s, openIdx: openIdx, hi: hi, openCh: '(', closeCh: ')') }
-
     private static fun pushPackedSlot(_ code: u32, _ tbl: Span<u8>, _ fallback: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) {
         var i: usize = 0
         var idx: u32 = 1
@@ -35,7 +35,6 @@ pub struct BindgenEmit {
         }
         BindgenEmit.pushBytes(fallback, &out, &pos)
     }
-
     private static fun emitCScalarOrUser(_ s: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) {
         let sc: u32 = BindgenLex.scalarCode(s, lo: lo, hi: hi)
         if sc != 0 { BindgenLex.pushCScalar(sc, &out, &pos)
@@ -55,7 +54,6 @@ pub struct BindgenEmit {
             return }
         BindgenEmit.pushBytes(b"UnsafeMutableRawPointer?", &out, &pos)
     }
-
     private static fun emitCType(_ s: Span<u8>, lo0: usize, hi0: usize, out: inout Span<u8>, pos: inout Span<usize>) {
         var lo: usize = BindgenEmit.skipWs(s, pos0: lo0, hi: hi0)
         let hi: usize = BindgenEmit.trimEnd(s, lo: lo, hi0: hi0)
@@ -79,7 +77,6 @@ pub struct BindgenEmit {
         }
         BindgenEmit.emitCScalarOrUser(s, lo: lo, hi: hi, &out, &pos)
     }
-
     private static fun emitPyType(_ s: Span<u8>, lo0: usize, hi0: usize, out: inout Span<u8>, pos: inout Span<usize>) {
         var lo: usize = BindgenEmit.skipWs(s, pos0: lo0, hi: hi0)
         let hi: usize = BindgenEmit.trimEnd(s, lo: lo, hi0: hi0)
@@ -105,12 +102,10 @@ pub struct BindgenEmit {
         }
         BindgenEmit.emitPyScalarType(s, lo: lo, hi: hi, &out, &pos)
     }
-
     private static fun pushCParamName(_ s: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) {
         BindgenEmit.pushSlice(s, lo: lo, hi: hi, &out, &pos)
         if BindgenLex.isCKeyword(s, lo: lo, hi: hi) { BindgenEmit.pushByte('_', &out, &pos) }
     }
-
     private static fun emitSwiftType(_ s: Span<u8>, lo0: usize, hi0: usize, out: inout Span<u8>, pos: inout Span<usize>) {
         var lo: usize = BindgenEmit.skipWs(s, pos0: lo0, hi: hi0)
         let hi: usize = BindgenEmit.trimEnd(s, lo: lo, hi0: hi0)
@@ -471,6 +466,10 @@ pub struct BindgenEmit {
 
     /// Emits a standalone Proof-Carrying Swift 6 bridge (with `#if !AL_SHARED_RUNTIME`-guarded `AlSecretBytes`); returns bound count.
     pub static fun emitSwiftBridge(_ src: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) -> u32 { BindgenEmit.emitSwiftBridgeWithOptions(src, includeRuntime: true, &out, &pos) }
+    /// Emits a WebAssembly Component Model WIT package (`--wit`); returns exported function count.
+    pub static fun emitWitPackage(_ src: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) -> u32 { WitComponentEmit.emitWitPackage(src, &out, &pos) }
+    /// Emits a zero-`BigInt` ES module wrapper (`--js`); returns exported function count.
+    pub static fun emitJsGlue(_ src: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) -> u32 { WitComponentEmit.emitJsGlue(src, &out, &pos) }
 }
 
 test "BindgenEmit emits C11 headers, Python ctypes, CMake target, and AL-SEC-37 Swift 6 proof-carrying bridges" {

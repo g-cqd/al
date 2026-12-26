@@ -194,7 +194,7 @@ pub struct JSONPathSteps: Sendable {
             p +%= 1
         }
         let dStart: usize = p
-        for p < end && path[p] >= '0' && path[p] <= '9' invariant p >= dStart && p <= end limit (end -% p) +% 1 {
+        while p < end && path[p] >= '0' && path[p] <= '9' invariant p >= dStart && p <= end limit (end -% p) +% 1 {
             p +%= 1
         }
         if p == dStart {

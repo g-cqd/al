@@ -55,7 +55,7 @@ pub struct CSV: Sendable {
     } {
         var p: usize = start + 1
         var o: usize = 0
-        for p < limit invariant p > start && p <= limit && o <= out.count limit limit - p + 1 {
+        while p < limit invariant p > start && p <= limit && o <= out.count limit limit - p + 1 {
             let c: u8 = buf[p]
             if c == '"' {
                 if p + 1 < limit && buf[p + 1] == '"' {
@@ -113,7 +113,7 @@ pub struct CSV: Sendable {
     } {
         var p: usize = start
         var o: usize = 0
-        for p < limit invariant p >= start && p <= limit && o <= out.count limit limit - p + 1 {
+        while p < limit invariant p >= start && p <= limit && o <= out.count limit limit - p + 1 {
             let c: u8 = buf[p]
             if c == '"' {
                 return CSV.failField(CSVStatus.invalidQuote, next: p)

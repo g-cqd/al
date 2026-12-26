@@ -395,6 +395,17 @@ pub struct JSONTape: Sendable {
         JSONTape.parseSimdBlocks(buf, length: n, startPos: startPos, maxDepth: maxDepth, &tape, &stack)
     }
 
+    /// Slice-first overload parsing all of `buf` into `tape` (`maxDepth` defaults to `32`).
+    pub static fun parseSpan(_ buf: Span<u8>, tape: inout Span<u64>, stack: inout Span<u32>, maxDepth: usize = 32) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000_000
+        requires maxDepth >= 1 && maxDepth <= 1_000_000 && stack.count <= 2_000_000_000
+        ensures (result >> 32) <= 4
+    } {
+        JSONTape.parse(buf, length: buf.count, &tape, &stack, maxDepth: maxDepth)
+    }
+
     private static fun rawKeyMatches(_ buf: Span<u8>, _ k: u64, key: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion; requires buf.count <= 1_000_000_000 && key.count <= 1_000_000_000 } {
         let off = TapeSlot.low(k) as usize
@@ -437,7 +448,7 @@ suite "JSONTape Zero-Alloc RFC 8259 Tape Parser & Member Lookup" {
         let src: Span<u8> = #"{"ok":true,"n":42,"arr":[1,2]}"#
         var tape = Span<u64>(stack: 32)
         var stack = Span<u32>(stack: 32)
-        let rc: u64 = JSONTape.parse(src, length: src.count, &tape, &stack, maxDepth: 16)
+        let rc: u64 = JSONTape.parseSpan(src, &tape, &stack, maxDepth: 16)
         expect((rc >> 32) == JSONStatus.ok && JSONTape.kind(tape, index: 0) == JSONKind.object)
         let okIdx: usize = JSONTape.member(src, tape, object: 0, key: "ok")
         let nIdx: usize = JSONTape.member(src, tape, object: 0, key: "n")

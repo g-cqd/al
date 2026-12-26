@@ -60,7 +60,7 @@ pub struct TOML: Sendable {
     private static fun skipWS(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
     spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= limit } {
         var p: usize = start
-        for p < limit && (buf[p] == ' ' || buf[p] == '\t') invariant p >= start && p <= limit limit limit - p + 1 { p += 1 }
+        while p < limit && (buf[p] == ' ' || buf[p] == '\t') invariant p >= start && p <= limit limit limit - p + 1 { p += 1 }
         p
     }
 
@@ -68,7 +68,7 @@ pub struct TOML: Sendable {
     private static fun trimRightWS(_ buf: Span<u8>, start: usize, end limit: usize) -> usize
     spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= limit } {
         var e: usize = limit
-        for e > start && (buf[e - 1] == ' ' || buf[e - 1] == '\t' || buf[e - 1] == '\r') invariant e >= start && e <= limit limit e - start + 1 { e -= 1 }
+        while e > start && (buf[e - 1] == ' ' || buf[e - 1] == '\t' || buf[e - 1] == '\r') invariant e >= start && e <= limit limit e - start + 1 { e -= 1 }
         e
     }
 
@@ -78,7 +78,7 @@ pub struct TOML: Sendable {
     spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= limit } {
         var p: usize = start
         let vLf = Simd16<u8>.splat('\n')
-        for p + 16 <= limit invariant p >= start && p <= limit limit limit - p + 1 {
+        while p + 16 <= limit invariant p >= start && p <= limit limit limit - p + 1 {
             let chunk = Simd16<u8>.load(buf, at: p)
             let mask: u32 = chunk.eqMask(vLf).movemask()
             if mask != 0 {
@@ -87,7 +87,7 @@ pub struct TOML: Sendable {
             }
             p += 16
         }
-        for p < limit && buf[p] != '\n' invariant p >= start && p <= limit limit limit - p + 1 { p += 1 }
+        while p < limit && buf[p] != '\n' invariant p >= start && p <= limit limit limit - p + 1 { p += 1 }
         p
     }
 
@@ -95,7 +95,7 @@ pub struct TOML: Sendable {
     spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= limit } {
         var p: usize = start
         var inQuote: u8 = 0
-        for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
+        while p < limit invariant p >= start && p <= limit limit limit - p + 1 {
             let c: u8 = buf[p]
             if inQuote == 0 {
                 if c == '#' { return TOML.trimRightWS(buf, start: start, end: p) }
@@ -160,7 +160,7 @@ pub struct TOML: Sendable {
         let vBs = Simd16<u8>.splat(escB)
         let vCtrl = Simd16<u8>.splat(0xE0)
         let vZero = Simd16<u8>.zero()
-        for p + 16 <= limit invariant p >= start && p <= limit limit limit - p + 1 {
+        while p + 16 <= limit invariant p >= start && p <= limit limit limit - p + 1 {
             let chunk = Simd16<u8>.load(buf, at: p)
             let special: Simd16<u8> = chunk.eqMask(vQ) | chunk.eqMask(vBs) | (chunk & vCtrl).eqMask(vZero)
             let mask: u32 = special.movemask()
@@ -179,7 +179,7 @@ pub struct TOML: Sendable {
     private static fun skipQuoted(_ buf: Span<u8>, from start: usize, limit: usize, quote: u8) -> usize
     spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000; ensures result >= start && result <= limit + 1 } {
         var p: usize = start
-        for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
+        while p < limit invariant p >= start && p <= limit limit limit - p + 1 {
             if p + 16 <= limit { p = TOML.skipPlainQuotedSimd(buf, from: p, limit: limit, quote: quote) }
             if p >= limit { return limit + 1 }
             let c: u8 = buf[p]
@@ -220,7 +220,7 @@ pub struct TOML: Sendable {
         let vCtrl = Simd16<u8>.splat(0xE0)
         let vZero = Simd16<u8>.zero()
         let vAll = Simd16<u8>.splat(0xFF)
-        for p < limit invariant p >= pIn && p <= limit limit limit - p + 1 {
+        while p < limit invariant p >= pIn && p <= limit limit limit - p + 1 {
             if p < win.end && p >= win.base {
                 let off = (p - win.base) as u32
                 let remM: u32 = off < 16 ? (win.mask & (0xFFFF << off)) : 0
@@ -278,7 +278,7 @@ pub struct TOML: Sendable {
         var arrD: i32 = 0
         var brcD: i32 = 0
         var bad = false
-        for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
+        while p < limit invariant p >= start && p <= limit limit limit - p + 1 {
             p = TOML.nextSpecialPos(buf, from: p, limit: limit, loLut, hiLut, &win)
             if p >= limit { break }
             let c: u8 = buf[p]
@@ -308,7 +308,7 @@ pub struct TOML: Sendable {
     pub static fun nextEntry(_ buf: Span<u8>, from start: usize, end limit: usize) -> TOMLEntry
     spec { effects no_alloc, no_recursion; requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000 } {
         var p: usize = start
-        for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
+        while p < limit invariant p >= start && p <= limit limit limit - p + 1 {
             let c: u8 = buf[p]
             if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
                 p += 1

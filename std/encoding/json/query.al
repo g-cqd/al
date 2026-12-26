@@ -154,7 +154,7 @@ pub struct JSONQuery: Sendable {
         var p: usize = start
         var ti: usize = 0
         var adv = Span<usize>(stack: 2)
-        for p < limit invariant p >= start && p <= limit && ti <= tokenLength limit limit - p + 1 {
+        while p < limit invariant p >= start && p <= limit && ti <= tokenLength limit limit - p + 1 {
             if !JSONQuery.stepEscapedMatch(buf, pIn: p, end: limit, token, ti: ti, tokenLength: tokenLength, &adv) {
                 return false
             }
@@ -251,7 +251,7 @@ pub struct JSONQuery: Sendable {
     } {
         var length: usize = 0
         var i: usize = start
-        for i < end invariant i >= start && i <= end && length <= tokenBuf.count limit end - i + 1 {
+        while i < end invariant i >= start && i <= end && length <= tokenBuf.count limit end - i + 1 {
             if length >= tokenBuf.count { return tokenBuf.count + 1 }
             let c: u8 = pointer[i]
             if c == '~' {
@@ -297,7 +297,7 @@ pub struct JSONQuery: Sendable {
         ensures result >= start && result <= end
     } {
         var pos: usize = start
-        for pos < end && pointer[pos] != '/' invariant pos >= start && pos <= end limit end - pos + 1 { pos += 1 }
+        while pos < end && pointer[pos] != '/' invariant pos >= start && pos <= end limit end - pos + 1 { pos += 1 }
         pos
     }
 

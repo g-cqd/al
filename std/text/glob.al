@@ -171,7 +171,7 @@ pub struct GlobMatcher: Sendable {
             }
         }
         var pi: usize = st[0]
-        for pi < patEnd && pat[pi] == '*' invariant pi <= patEnd limit (patEnd -% pi) +% 1 {
+        while pi < patEnd && pat[pi] == '*' invariant pi <= patEnd limit (patEnd -% pi) +% 1 {
             pi +%= 1
         }
         pi == patEnd && st[1] == textLen

@@ -32,7 +32,7 @@ pub struct JSONNumber: Sendable {
             p += 1
         }
         var mag: i64 = 0
-        for p < limit && buf[p] >= '0' && buf[p] <= '9' invariant p >= start && p <= limit && mag >= 0 && mag <= 1_000_000 limit limit - p + 1 {
+        while p < limit && buf[p] >= '0' && buf[p] <= '9' invariant p >= start && p <= limit && mag >= 0 && mag <= 1_000_000 limit limit - p + 1 {
             mag = mag < 100_000 ? (mag * 10 + ((buf[p] - '0') as i64)) : 1_000_000
             p += 1
         }
@@ -52,7 +52,7 @@ pub struct JSONNumber: Sendable {
         }
         var mag: i128 = 0
         let cap: i128 = 100_000_000_000_000_000_000_000_000_000_000_000
-        for p < limit && buf[p] >= '0' && buf[p] <= '9' invariant p >= start && p <= limit limit limit - p + 1 {
+        while p < limit && buf[p] >= '0' && buf[p] <= '9' invariant p >= start && p <= limit limit limit - p + 1 {
             if mag < cap { mag = mag * 10 + ((buf[p] - '0') as i128) }
             p += 1
         }
@@ -69,7 +69,7 @@ pub struct JSONNumber: Sendable {
         var m: i64 = state[0]
         var e: i64 = state[1]
         var trunc: i64 = state[2]
-        for p < limit && buf[p] >= '0' && buf[p] <= '9' invariant p >= start && p <= limit limit limit - p + 1 {
+        while p < limit && buf[p] >= '0' && buf[p] <= '9' invariant p >= start && p <= limit limit limit - p + 1 {
             let d = (buf[p] - '0') as i64
             if m >= 0 && m < 99_999_999_999_999_999 {
                 m = m * 10 + d
@@ -95,7 +95,7 @@ pub struct JSONNumber: Sendable {
         var m: i64 = state[0]
         var e: i64 = state[1]
         var trunc: i64 = state[2]
-        for p < limit && buf[p] >= '0' && buf[p] <= '9' invariant p >= start && p <= limit limit limit - p + 1 {
+        while p < limit && buf[p] >= '0' && buf[p] <= '9' invariant p >= start && p <= limit limit limit - p + 1 {
             let d = (buf[p] - '0') as i64
             if m >= 0 && m < 99_999_999_999_999_999 {
                 m = m * 10 + d
@@ -173,7 +173,7 @@ pub struct JSONNumber: Sendable {
         var p: usize = pStart
         var dotPos: usize = limit
         var firstNz: usize = limit
-        for p < limit invariant p >= pStart && p <= limit limit limit - p + 1 {
+        while p < limit invariant p >= pStart && p <= limit limit limit - p + 1 {
             let c: u8 = buf[p]
             if c == 'e' || c == 'E' { break }
             if c == '.' {

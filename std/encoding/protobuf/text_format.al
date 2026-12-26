@@ -69,7 +69,7 @@ pub struct ProtoTextFormat: Sendable {
         ensures result > start && result <= limit
     } {
         var p: usize = start + 1
-        for p < limit && buf[p] != '\n' invariant p > start && p <= limit limit limit - p + 1 {
+        while p < limit && buf[p] != '\n' invariant p > start && p <= limit limit limit - p + 1 {
             p += 1
         }
         p
@@ -82,7 +82,7 @@ pub struct ProtoTextFormat: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
+        while p < limit invariant p >= start && p <= limit limit limit - p + 1 {
             if ProtoTextFormat.isSpace(buf[p]) {
                 p += 1
             } else if buf[p] == '#' {
@@ -105,7 +105,7 @@ pub struct ProtoTextFormat: Sendable {
     } {
         let quote: u8 = buf[start]
         var p: usize = start + 1
-        for p < limit invariant p > start && p <= limit limit limit - p + 1 {
+        while p < limit invariant p > start && p <= limit limit limit - p + 1 {
             let c: u8 = buf[p]
             if c == '\n' || c == '\r' {
                 return ProtoTextToken(kind: ProtoTextTokenKind.invalid, start: start, end: p)
@@ -146,14 +146,14 @@ pub struct ProtoTextFormat: Sendable {
         let c: u8 = buf[p]
         if ProtoTextFormat.isIdentStart(c) {
             var e: usize = p + 1
-            for e < limit && ProtoTextFormat.isIdentContinue(buf[e]) invariant e > p && e <= limit limit limit - e + 1 {
+            while e < limit && ProtoTextFormat.isIdentContinue(buf[e]) invariant e > p && e <= limit limit limit - e + 1 {
                 e += 1
             }
             return ProtoTextToken(kind: ProtoTextTokenKind.identifier, start: p, end: e)
         }
         if (c >= '0' && c <= '9') || c == '-' || c == '.' {
             var e: usize = p + 1
-            for e < limit && ProtoTextFormat.isNumberByte(buf[e]) invariant e > p && e <= limit limit limit - e + 1 {
+            while e < limit && ProtoTextFormat.isNumberByte(buf[e]) invariant e > p && e <= limit limit limit - e + 1 {
                 e += 1
             }
             return ProtoTextToken(kind: ProtoTextTokenKind.number, start: p, end: e)

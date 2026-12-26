@@ -184,7 +184,7 @@ pub struct JSONString: Sendable {
         var o: usize = 0
         var p: usize = start
         var np = Span<usize>(stack: 1)
-        for p < end invariant p >= start && p <= end && o <= out.count limit end - p {
+        while p < end invariant p >= start && p <= end && o <= out.count limit end - p {
             let c: u8 = buf[p]
             if c != '\\' {
                 if o >= out.count { return out.count + 1 }

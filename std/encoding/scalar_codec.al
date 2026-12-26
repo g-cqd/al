@@ -119,7 +119,7 @@ pub struct ScalarCodec: Sendable {
         let maxRem: u64 = ScalarCodec.radixMaxRem(base)
         var acc: u64 = 0
         var flags: u32 = 0
-        for p < limit limit limit - p + 1 {
+        while p < limit limit limit - p + 1 {
             let c: u8 = buf[p]
             if allowRadix && c == '_' {
                 guard (flags & 1) != 0 && (flags & 2) == 0 && p +% 1 < limit else { return nil }
@@ -172,7 +172,7 @@ pub struct ScalarCodec: Sendable {
         var sig: u64 = st[1]
         var adjExp = st[2] as i64
         var trunc: u64 = st[3]
-        for p < limit && buf[p] >= '0' && buf[p] <= '9' limit limit - p + 1 {
+        while p < limit && buf[p] >= '0' && buf[p] <= '9' limit limit - p + 1 {
             let d = (buf[p] -% '0') as u64
             if sig < 19 {
                 if w != 0 || d != 0 {
@@ -202,7 +202,7 @@ pub struct ScalarCodec: Sendable {
         }
         var exp: i64 = 0
         var saw = false
-        for p < limit limit limit - p + 1 {
+        while p < limit limit limit - p + 1 {
             let c: u8 = buf[p]
             if c < '0' || c > '9' {
                 okOut[0] = 0
@@ -404,7 +404,7 @@ pub struct ScalarCodec: Sendable {
         let innerEnd: usize = limit -% 1
         var p: usize = start +% 1
         var w: usize = 0
-        for p < innerEnd limit innerEnd - p + 1 {
+        while p < innerEnd limit innerEnd - p + 1 {
             guard w < out.count else { return nil }
             let c: u8 = buf[p]
             if q == '"' && c == '\\' {

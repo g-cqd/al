@@ -318,11 +318,40 @@ pub struct ActorProtoCheck {
         ct6Err || sendErr || ((flags & 16) != 0 && (flags & 2) != 0 && (flags & 32) == 0)
     }
 
-    /// H5: returns `true` iff `await actor.method()` is allowed in the enclosing context
-    /// (`TaskGroup` closure, `test` declaration, or `async fun`), preventing false isolation rejections.
-    pub static fun isAsyncActorAwaitAllowed(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, enclosingNode: u32, inTaskGroup: bool
-    ) -> bool spec { effects no_alloc, no_recursion } {
+    private static fun hasPrefixAt(_ src: Span<u8>, off: usize, _ pref: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if off > src.count || pref.count > src.count -% off { return false }
+        for k in 0..pref.count { if src[off +% k] != pref[k] { return false } }
+        true
+    }
+    private static fun tokIsExistentialType(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if (tok as usize) >= tokens.count { return false }
+        let off: usize = tokenOffset(tokens[tok as usize])
+        let len: usize = tokenLength(tokens[tok as usize])
+        (len >= 6 && ActorProtoCheck.hasPrefixAt(src, off: off, b"AlAny")) || (len >= 9 && ActorProtoCheck.hasPrefixAt(src, off: off, b"AlRefAny"))
+    }
+    /// CT-6 / BSOTA-21 hard compile-time ban: returns `1` iff a `constant_time` function (`funAux & 1024 != 0`)
+    /// accepts an existential (`&any P`, `inout any P`, `AlRefAnyP`, `AlAnyP`), preventing indirect-branch BTB side channels!
+    pub static fun checkConstantTimeExistentialBan(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if functionNode == 0 || AstArena.nodeKind(ast, functionNode) != AstKind.funDeclaration { return 0 }
+        if (AstArena.nodeAux(ast, functionNode) & 1024) == 0 { return 0 }
+        let mOff = AstArena.nodeA(ast, functionNode) as usize
+        if mOff +% 1 >= extra.count { return 0 }
+        let pOff = extra[mOff] as usize
+        let pCnt = extra[mOff +% 1] as usize
+        for i in 0..pCnt {
+            if pOff +% i >= extra.count { break }
+            let tyN: u32 = AstArena.nodeA(ast, extra[pOff +% i])
+            if tyN != 0 && ActorProtoCheck.tokIsExistentialType(src, tokens, tok: AstArena.nodeToken(ast, tyN)) { return 1 }
+        }
+        0
+    }
+
+    /// H5: returns `true` iff `await actor.method()` is allowed (`TaskGroup`, `test`, or `async fun`).
+    pub static fun isAsyncActorAwaitAllowed(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, enclosingNode: u32, inTaskGroup: bool) -> bool
+    spec { effects no_alloc, no_recursion } {
         if inTaskGroup { return true }
         if enclosingNode == 0 { return false }
         let k: u32 = AstArena.nodeKind(ast, enclosingNode)
@@ -338,8 +367,7 @@ pub struct ActorProtoCheck {
         }
         false
     }
-
-    /// H6: returns `true` iff `structNode` is a `global actor` declaration (prefixed by `global` or `@globalActor`).
+    /// H6: returns `true` iff `structNode` is a `global actor` declaration.
     pub static fun isGlobalActorDecl(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, structNode: u32) -> bool
     spec { effects no_alloc, no_recursion } {
         if structNode == 0 || AstArena.nodeKind(ast, structNode) != AstKind.structDeclaration { return false }
@@ -348,46 +376,31 @@ pub struct ActorProtoCheck {
         var i: usize = nt
         while i > lo limit 6 {
             i -%= 1
-            if i < tokens.count && (AstArena.tokenMatches(src, tokens[i], b"global") || AstArena.tokenMatches(src, tokens[i], b"globalActor")) {
-                return true
-            }
+            if i < tokens.count && (AstArena.tokenMatches(src, tokens[i], b"global") || AstArena.tokenMatches(src, tokens[i], b"globalActor")) { return true }
         }
         false
     }
-
-    /// H6: allows `global actor` `var` field access inside isolated actor methods (`inIsolatedMethod == true`)
-    /// while preserving `Sendable` isolation checks on non-isolated crossings.
-    pub static fun checkGlobalActorField(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32,
-        containerNode: u32, fieldNode: u32, inIsolatedMethod: bool
-    ) -> u32 {
-        if inIsolatedMethod && ActorProtoCheck.isGlobalActorDecl(src, tokens, ast, structNode: containerNode) {
-            return 0
-        }
+    /// H6: allows `global actor` `var` field access inside isolated actor methods (`inIsolatedMethod == true`).
+    pub static fun checkGlobalActorField(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, containerNode: u32, fieldNode: u32, inIsolatedMethod: bool) -> u32 {
+        if inIsolatedMethod && ActorProtoCheck.isGlobalActorDecl(src, tokens, ast, structNode: containerNode) { return 0 }
         ActorProtoCheck.checkActorField(src, tokens, ast, syms, symbolCount: symbolCount, fieldNode: fieldNode)
     }
-
-    /// Returns `true` iff `containerNode` declares an explicit `unsafe Sendable` conformance (for audit receipts).
-    pub static fun hasUnsafeSendable(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, containerNode: u32
-    ) -> bool spec { effects no_alloc, no_recursion } {
+    /// Returns `true` iff `containerNode` declares an explicit `unsafe Sendable` conformance.
+    pub static fun hasUnsafeSendable(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, containerNode: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
         if containerNode == 0 { return false }
         let mOff = AstArena.nodeA(ast, containerNode) as usize
         let mCnt = AstArena.nodeB(ast, containerNode) as usize
         for j in 0..mCnt {
             if mOff +% j >= extra.count { break }
             let m: u32 = extra[mOff +% j]
-            if AstArena.nodeKind(ast, m) == AstKind.conformanceDeclaration && (ActorProtoCheck.conformanceProtoBits(src, tokens, ast, m: m) & 256) != 0 {
-                return true
-            }
+            if AstArena.nodeKind(ast, m) == AstKind.conformanceDeclaration && (ActorProtoCheck.conformanceProtoBits(src, tokens, ast, m: m) & 256) != 0 { return true }
         }
         false
     }
-
-    /// Counts all `unsafe Sendable` opt-out declarations across `moduleRoot` so verification receipts track them explicitly.
-    pub static fun countUnsafeSendableDecls(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32
-    ) -> u32 spec { effects no_alloc, no_recursion } {
+    /// Counts `unsafe Sendable` opt-outs across `moduleRoot`.
+    pub static fun countUnsafeSendableDecls(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32) -> u32
+    spec { effects no_alloc, no_recursion } {
         if moduleRoot == 0 { return 0 }
         let dOff = AstArena.nodeA(ast, moduleRoot) as usize
         let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
@@ -395,9 +408,7 @@ pub struct ActorProtoCheck {
         for i in 0..dCnt {
             if dOff +% i >= extra.count { break }
             let d: u32 = extra[dOff +% i]
-            if AstArena.nodeKind(ast, d) == AstKind.structDeclaration && ActorProtoCheck.hasUnsafeSendable(src, tokens, ast, extra, containerNode: d) {
-                total +%= 1
-            }
+            if AstArena.nodeKind(ast, d) == AstKind.structDeclaration && ActorProtoCheck.hasUnsafeSendable(src, tokens, ast, extra, containerNode: d) { total +%= 1 }
         }
         total
     }
@@ -416,7 +427,9 @@ pub struct ActorProtoCheck {
         var flags: u32 = 0
         for j in 0..mCnt {
             if mOff +% j < extra.count {
-                flags |= ActorProtoCheck.memberProtoBits(src, tokens, ast, extra, syms, symbolCount: symbolCount, m: extra[mOff +% j])
+                let m: u32 = extra[mOff +% j]
+                flags |= ActorProtoCheck.memberProtoBits(src, tokens, ast, extra, syms, symbolCount: symbolCount, m: m)
+                if AstArena.nodeKind(ast, m) == AstKind.funDeclaration && ActorProtoCheck.checkConstantTimeExistentialBan(src, tokens, ast, extra, functionNode: m) != 0 { return 1 }
             }
         }
         ActorProtoCheck.hasProtoContractError(flags) ? 1 : 0

@@ -145,7 +145,7 @@ pub struct UTF8: Sendable {
     } {
         var index: usize = start
         let count: usize = bytes.count
-        for index < count
+        while index < count
         invariant index <= count
         limit count - index {
             let step: usize = UTF8.validSequenceLength(bytes, at: index)
@@ -178,7 +178,7 @@ pub struct UTF8: Sendable {
         var errAcc = Simd16<u8>.zero()
         var prevNonAscii = false
         var index: usize = start
-        for index + 16 <= count
+        while index + 16 <= count
         invariant index >= 3 && index <= count
         limit count - index {
             let curr = Simd16<u8>.load(bytes, at: index)
@@ -212,7 +212,7 @@ pub struct UTF8: Sendable {
     } {
         let count: usize = bytes.count
         var index: usize = 0
-        for index < count && index < 3
+        while index < count && index < 3
         invariant index <= count
         limit 4 {
             let step: usize = UTF8.validSequenceLength(bytes, at: index)

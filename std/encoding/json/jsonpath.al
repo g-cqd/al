@@ -85,7 +85,7 @@ pub struct JSONPath: Sendable {
         var norm = Span<u8>(stack: 256)
         var nLen: Span<usize> = [0]
         var p: usize = start
-        for p < end invariant p >= start && p <= end && nLen[0] <= 256 limit (end -% p) +% 1 {
+        while p < end invariant p >= start && p <= end && nLen[0] <= 256 limit (end -% p) +% 1 {
             let c: u8 = path[p]
             if c == '\\' {
                 let st: u8 = JSONPath.pushQuotedEscape(path, at: p, end: end, quote: quote, &norm, &nLen)
@@ -110,7 +110,7 @@ pub struct JSONPath: Sendable {
     spec { effects no_alloc, no_recursion; requires p < pathLen && pathLen <= path.count && pathLen <= 1_000_000 && hasEscape.count >= 1; ensures result <= pathLen } {
         let q: u8 = path[p]
         var kEnd: usize = p +% 1
-        for kEnd < pathLen invariant kEnd >= p +% 1 && kEnd <= pathLen limit (pathLen -% kEnd) +% 1 {
+        while kEnd < pathLen invariant kEnd >= p +% 1 && kEnd <= pathLen limit (pathLen -% kEnd) +% 1 {
             let c: u8 = path[kEnd]
             if c == q { return kEnd }
             if c == '\\' {
@@ -287,7 +287,7 @@ pub struct JSONPath: Sendable {
         ensures result >= p && result <= pathLen
     } {
         var kEnd: usize = p
-        for kEnd < pathLen && path[kEnd] != '.' && path[kEnd] != '[' invariant kEnd >= p && kEnd <= pathLen limit (pathLen -% kEnd) +% 1 {
+        while kEnd < pathLen && path[kEnd] != '.' && path[kEnd] != '[' invariant kEnd >= p && kEnd <= pathLen limit (pathLen -% kEnd) +% 1 {
             kEnd +%= 1
         }
         kEnd

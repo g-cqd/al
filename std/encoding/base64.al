@@ -154,14 +154,14 @@ pub struct Base64: Sendable {
     } {
         var i: usize = 0
         var o: usize = 0
-        for i + 16 <= count && o + 16 <= out.count
+        while i + 16 <= count && o + 16 <= out.count
         invariant i <= count && o <= 2 * count && 4 *% i == 3 *% o
         limit count - i {
             Base64.encodeSimdChunk(src, at: i, &out, outAt: o, url: url)
             i += 12
             o += 16
         }
-        for i + 3 <= count
+        while i + 3 <= count
         invariant i <= count && o <= 2 * count && 4 *% i == 3 *% o
         limit count - i {
             let w: u32 = ((src[i] as u32) << 16) | ((src[i + 1] as u32) << 8) | (src[i + 2] as u32)
@@ -237,7 +237,7 @@ pub struct Base64: Sendable {
     } {
         var i: usize = startIn
         var o: usize = startOut
-        for i < count
+        while i < count
         invariant i <= count && i % 4 == 0 && o == (i / 4) * 3 - (i == count ? finalPad : 0)
         limit count - i {
             let pad: usize = (i + 4 == count) ? finalPad : 0
@@ -275,7 +275,7 @@ pub struct Base64: Sendable {
         }
         var i: usize = 0
         var o: usize = 0
-        for i + 20 <= count && o + 16 <= exactOut
+        while i + 20 <= count && o + 16 <= exactOut
         invariant i < count && i % 4 == 0 && o <= exactOut && o == (i / 4) * 3
         limit count - i {
             if !Base64.decodeSimdChunk(src, at: i, &out, outAt: o, url: url) {
@@ -286,10 +286,33 @@ pub struct Base64: Sendable {
         }
         try Base64.decodeTail(src, from: i, len: count, &out, outOffset: o, finalPad: finalPad, url: url)
     }
+
+    /// Encodes all bytes of `src` into `out` (`url` selects `-_` alphabet); returns encoded byte count.
+    pub static fun encodeSpan(_ src: Span<u8>, out: inout Span<u8>, url: bool = false) -> usize
+    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000_000 && out.count >= ((src.count + 2) / 3) * 4 } {
+        Base64.encode(src, len: src.count, &out, url: url)
+    }
+
+    /// Decodes all bytes of `src` into `out` (`url` selects `-_` alphabet); returns decoded byte count.
+    pub static fun decodeSpan(_ src: Span<u8>, out: inout Span<u8>, url: bool = false) throws(EncodingError) -> usize
+    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000_000 } {
+        try Base64.decode(src, len: src.count, &out, url: url)
+    }
 }
 
 /// Lowercase hexadecimal.
 pub struct Hex: Sendable {
+    /// Writes `2 * src.count` lowercase hex characters for `src` into `out`.
+    pub static fun encodeSpan(_ src: Span<u8>, out: inout Span<u8>)
+    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000_000 && out.count >= src.count * 2 } {
+        Hex.encode(src, len: src.count, &out)
+    }
+
+    /// Decodes all hex digits of `src` into `out`; returns the number of bytes written.
+    pub static fun decodeSpan(_ src: Span<u8>, out: inout Span<u8>) throws(EncodingError) -> usize
+    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000_000 } {
+        try Hex.decode(src, len: src.count, &out)
+    }
     /// Encoded length (`2 * n` hex digits) of `n` input bytes.
     pub static fun encodedLength(_ n: usize) -> usize
     spec {
@@ -432,9 +455,9 @@ suite "RFC 4648 Base64 and hex" {
     throws test "hex round trip and rejects non-hex digits" {
         let src: Span<u8> = [0, 171, 255]
         var enc = Span<u8>(stack: 6)
-        Hex.encode(src, len: 3, &enc)
+        Hex.encodeSpan(src, &enc)
         var dec = Span<u8>(stack: 3)
-        let n: usize = try Hex.decode(enc, len: 6, &dec)
+        let n: usize = try Hex.decodeSpan(enc, &dec)
         enc[2] = 'x'
         let rejected: bool = do {
             let _m: usize = try Hex.decode(enc, len: 6, &dec)
@@ -451,9 +474,9 @@ suite "RFC 4648 Base64 and hex" {
     throws test "Base64 URL-safe alphabet (-/_) round-trips & handles empty input cleanly" {
         let src: Span<u8> = [0xFB, 0xEF, 0xFF, 0x3E, 0x3F]
         var enc = Span<u8>(stack: 16)
-        let nEnc: usize = Base64.encode(src, len: src.count, &enc, url: true)
+        let nEnc: usize = Base64.encodeSpan(src, &enc, url: true)
         var dec = Span<u8>(stack: 16)
-        let nDec: usize = try Base64.decode(enc, len: nEnc, &dec, url: true)
+        let nDec: usize = try Base64.decodeSpan(enc[0..nEnc], &dec, url: true)
         let empty: Span<u8> = ""
         expect(Base64.encode(empty, len: 0, &enc, url: false) == 0)
         expect(try Base64.decode(empty, len: 0, &dec, url: false) == 0)

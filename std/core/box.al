@@ -1,5 +1,10 @@
 /// Single-owner heap-allocated linear box (`Box<T>`) — deterministic heap object ownership without `class` or GC.
 ///
+/// The canonical explicit heap wrapper for recursive types (`enum Expr`), large structs, and
+/// heap-owned dynamic values (`Box<any P>` / `Box<AlAnyP>`, zero hidden Swift-style `>24 B` spills!).
+/// Combine `box.address` with `AlRefAnyP(boxAddress: box.address, vtablePtr: ...)` to project a
+/// non-escaping 2-word borrowed `&any P` directly onto heap-owned storage without copying.
+///
 /// Allocates exact `UnsafeRawBuffer.stride<T>()` bytes (`t639`, retiring hardcoded `8`) via `UnsafeRawBuffer.load<T>` /
 /// `store<T>`, and also offers `Box<T>(bytes:)` for multi-word raw heap allocations with deterministic linear cleanup.
 ///

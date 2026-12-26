@@ -18,6 +18,7 @@ The interactive **al Browser Compiler & Verifier Playground** compiles `al`'s re
   - Typed raw-value `enum` declarations (`enum Status: u8 { case ok = 1; ... }`), `Status.ok` / `.ok` / `.rawValue`, and multi-pattern/guarded `switch`,
   - `Optional` / `nil` / `??` nil-coalescing, `if let`, `guard let`, and `while let` loops,
   - Top-level `fun` and `struct` `static fun` calls (fuel-bounded recursion), `let`/`var` bindings & compound assignments, full arithmetic/bitwise/boolean/ternary expressions, `IO.println("... \(x) ...")` stdout capture, `main()`, and inline `test "..."` blocks with `expect(...)` / `require(...)`.
+- **Compile to WASM (`pg_compile_wasm`):** Zero-LLVM single-pass TPDE WASM32 backend compiled directly inside `al_playground.wasm` — compiles arbitrary user `al` source directly to a fresh executable `.wasm` binary right inside the browser (WASM-compiles-WASM!) with zero server round-trips.
 - **Check & Verify (`pg_check_verify`):** Runs `al`'s real `SemaTable`, `SelfHostCheck`, and `SpecVerifier` (SAT/RUP proof engine), reporting verified function/call/range-check/RUP-proof counts and rejecting broken `spec { requires / ensures }` contracts live.
 - **Lint (`pg_lint_source`):** Runs `SelfHostLinter` across all 13 default lint rules (`W0001`–`W0213`).
 - **Format (`pg_format_source`):** Formats source using `al`'s real `AlFormatter`.

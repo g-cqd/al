@@ -288,19 +288,58 @@ pub struct AstModParser {
         n
     }
 
+    /// Bit 15 in `AstKind.moduleNode`'s `aux` word marking a `seam mod` hot-reloadable module.
+    pub static var seamModuleFlag: u32 { 0x8000 }
+
+    /// Returns `true` iff `root` was declared as `seam mod` (or `proven seam mod` / `seam proven mod`).
+    pub static fun isSeamModule(_ ast: Span<u32>, root: u32) -> bool {
+        (AstArena.nodeAux(ast, root) & AstModParser.seamModuleFlag) != 0
+    }
+
+    private static fun tryParseModHeader(
+        _ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>, outTok: inout Span<u32>, outFlags: inout Span<u32>
+    ) -> bool {
+        let cur: u64 = AstArena.cur(tokens, st)
+        if tokenKind(cur) == 1 {
+            let _m: u32 = AstArena.bump(tokens, &st)
+            outTok[0] = AstModParser.skipDottedPath(tokens, &st)
+            return true
+        }
+        let isSeam: bool = AstArena.tokenIsWord(src, cur, 0x6D616573, len: 4)
+        let isProv: bool = AstArena.tokenIsWord(src, cur, 0x6E65766F7270, len: 6)
+        if isSeam && tokenKind(AstArena.peek(tokens, st, 1)) == 1 {
+            let _s: u32 = AstArena.bump(tokens, &st)
+            let _m2: u32 = AstArena.bump(tokens, &st)
+            outTok[0] = AstModParser.skipDottedPath(tokens, &st)
+            outFlags[0] |= AstModParser.seamModuleFlag
+            return true
+        }
+        let p1: u64 = AstArena.peek(tokens, st, 1)
+        let p2IsMod: bool = tokenKind(AstArena.peek(tokens, st, 2)) == 1
+        if p2IsMod && ((isSeam && AstArena.tokenIsWord(src, p1, 0x6E65766F7270, len: 6))
+            || (isProv && AstArena.tokenIsWord(src, p1, 0x6D616573, len: 4)))
+        {
+            let _a: u32 = AstArena.bump(tokens, &st)
+            let _b: u32 = AstArena.bump(tokens, &st)
+            let _m3: u32 = AstArena.bump(tokens, &st)
+            outTok[0] = AstModParser.skipDottedPath(tokens, &st)
+            outFlags[0] |= AstModParser.seamModuleFlag
+            return true
+        }
+        false
+    }
+
     /// Parses an entire tokenized `.al` module into the flat SoA `AstArena`.
     /// Returns the root `AstKind.moduleNode` ID (`st[3] == 0` means zero parse errors).
     pub static fun parseModule(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         AstArena.initializeState(&st)
-        var moduleToken: u32 = 0
+        var modTokBox = Span<u32>(stack: 1)
+        var modFlagBox = Span<u32>(stack: 1)
         var decls = Span<u32>(stack: 1024)
         var n: usize = 0
         while tokenKind(AstArena.cur(tokens, st)) != 0 limit tokens.count {
             let before: u32 = st[0]
-            if tokenKind(AstArena.cur(tokens, st)) == 1 {
-                let _m: u32 = AstArena.bump(tokens, &st)
-                moduleToken = AstModParser.skipDottedPath(tokens, &st)
-            } else {
+            if !AstModParser.tryParseModHeader(src, tokens, &st, &modTokBox, &modFlagBox) {
                 n = AstModParser.parseModuleItem(src, tokens, &ast, &extra, &st, &decls, at: n)
             }
             if st[0] == before {
@@ -308,7 +347,7 @@ pub struct AstModParser {
             }
         }
         let off: u32 = AstArena.commitList(&extra, &st, decls, count: n)
-        AstArena.alloc(&ast, &st, kind: AstKind.moduleNode, aux: n as u32, tok: moduleToken, a: off, b: n as u32)
+        AstArena.alloc(&ast, &st, kind: AstKind.moduleNode, aux: (n as u32) | modFlagBox[0], tok: modTokBox[0], a: off, b: n as u32)
     }
 
     private static fun putWord(buf: inout Span<u8>, at pos: usize, _ word: u64, len n: usize) -> usize {

@@ -91,7 +91,7 @@ pub struct ByteScan: Sendable {
         }
         var p: u64 = start
         let vn = Simd16<u8>.splat(needle)
-        for end -% p >= 16 limit 16_777_216 {
+        while end -% p >= 16 limit 16_777_216 {
             let chunk: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(ptr, at: p)
             let m: u32 = chunk.eqMask(vn).movemask()
             if m != 0 {
@@ -103,7 +103,7 @@ pub struct ByteScan: Sendable {
             return p
         }
         let bytes: *u8 = ptr
-        for p < end limit 16 {
+        while p < end limit 16 {
             if bytes[p] == needle {
                 return p
             }
@@ -121,7 +121,7 @@ pub struct ByteScan: Sendable {
         var p: u64 = start
         let v0 = Simd16<u8>.splat(n0)
         let v1 = Simd16<u8>.splat(n1)
-        for end -% p >= 16 limit 16_777_216 {
+        while end -% p >= 16 limit 16_777_216 {
             let c: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(ptr, at: p)
             let m: u32 = (c.eqMask(v0) | c.eqMask(v1)).movemask()
             if m != 0 {
@@ -133,7 +133,7 @@ pub struct ByteScan: Sendable {
             return p
         }
         let bytes: *u8 = ptr
-        for p < end limit 16 {
+        while p < end limit 16 {
             let b: u8 = bytes[p]
             if b == n0 || b == n1 {
                 return p
@@ -155,7 +155,7 @@ pub struct ByteScan: Sendable {
         let v1 = Simd16<u8>.splat(n1)
         let v2 = Simd16<u8>.splat(n2)
         let v3 = Simd16<u8>.splat(n3)
-        for end -% p >= 16 limit 16_777_216 {
+        while end -% p >= 16 limit 16_777_216 {
             let c: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(ptr, at: p)
             let hit: Simd16<u8> = c.eqMask(v0) | c.eqMask(v1) | c.eqMask(v2) | c.eqMask(v3)
             let m: u32 = hit.movemask()
@@ -168,7 +168,7 @@ pub struct ByteScan: Sendable {
             return p
         }
         let bytes: *u8 = ptr
-        for p < end limit 16 {
+        while p < end limit 16 {
             let b: u8 = bytes[p]
             if b == n0 || b == n1 || b == n2 || b == n3 {
                 return p
@@ -190,7 +190,7 @@ pub struct ByteScan: Sendable {
         let vHT = Simd16<u8>.splat('\t')
         let vLF = Simd16<u8>.splat('\n')
         let vCR = Simd16<u8>.splat('\r')
-        for end -% p >= 16 limit 16_777_216 {
+        while end -% p >= 16 limit 16_777_216 {
             let c: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(ptr, at: p)
             let wsMask: u32 = (c.eqMask(vSP) | c.eqMask(vHT) | c.eqMask(vLF) | c.eqMask(vCR)).movemask()
             let nonWs: u32 = (wsMask ^ 0xFFFF) & 0xFFFF
@@ -203,7 +203,7 @@ pub struct ByteScan: Sendable {
             return p
         }
         let bytes: *u8 = ptr
-        for p < end limit 16 {
+        while p < end limit 16 {
             let b: u8 = bytes[p]
             if b != ' ' && b != '\t' && b != '\n' && b != '\r' {
                 return p
@@ -225,7 +225,7 @@ pub struct ByteScan: Sendable {
         var p: u64 = start
         let v20 = Simd16<u8>.splat(0x20)
         let v60 = Simd16<u8>.splat(0x60)
-        for end -% p >= 16 limit 16_777_216 {
+        while end -% p >= 16 limit 16_777_216 {
             let c: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(ptr, at: p)
             // Byte `b` is printable ASCII (`0x20..0x7F`) iff `(b -% 0x20) < 0x60`,
             // i.e. `min(b -% 0x20, 0x60) != 0x60`. Single horizontal `umaxv` per 16 bytes.
@@ -239,7 +239,7 @@ pub struct ByteScan: Sendable {
             return p
         }
         let bytes: *u8 = ptr
-        for p < end limit 16 {
+        while p < end limit 16 {
             let b: u8 = bytes[p]
             if b < 0x20 || b >= 0x80 {
                 return p

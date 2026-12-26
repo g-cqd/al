@@ -66,7 +66,7 @@ pub struct URLRules: Sendable {
         var n: usize = 0
         sawLongColon = false
         var idx: u32 = start
-        for idx < end limit 65_536 {
+        while idx < end limit 65_536 {
             let b: u8 = doc.rangeByte(valSlot, at: idx)
             idx +%= 1
             if b <= 0x20 || b == 0x7F {
@@ -144,7 +144,7 @@ pub struct URLRules: Sendable {
     private static fun scanURLToken(_ doc: MarkupDocument, _ valSlot: u64, pos: inout u32, len: u32, hitCap: inout bool) -> u32 {
         hitCap = false
         var dataCommas: u32 = URLRules.hasDataPrefix(doc, valSlot, at: pos, len: len) ? 1 : 0
-        for pos < len limit 4096 {
+        while pos < len limit 4096 {
             let b: u8 = doc.rangeByte(valSlot, at: pos)
             if URLRules.isHTMLSpace(b) {
                 return pos
@@ -166,7 +166,7 @@ pub struct URLRules: Sendable {
     private static fun nextSrcsetCandidate(
         _ doc: MarkupDocument, _ valSlot: u64, pos: inout u32, len: u32, allowDataImages: bool
     ) -> bool {
-        for pos < len limit 4096 {
+        while pos < len limit 4096 {
             let b: u8 = doc.rangeByte(valSlot, at: pos)
             if !URLRules.isHTMLSpace(b) && b != ',' {
                 break
@@ -182,7 +182,7 @@ pub struct URLRules: Sendable {
         if hitCap {
             return false
         }
-        for pos < len limit 4096 {
+        while pos < len limit 4096 {
             let hit: bool = doc.rangeByte(valSlot, at: pos) == ','
             pos +%= 1
             if hit {
@@ -196,7 +196,7 @@ pub struct URLRules: Sendable {
     pub static fun isSafeSrcset(_ doc: MarkupDocument, _ valSlot: u64, allowDataImages: bool = false) -> bool {
         let len: u32 = doc.rangeSafeLength(valSlot)
         var pos: u32 = 0
-        for pos < len limit 256 {
+        while pos < len limit 256 {
             if !URLRules.nextSrcsetCandidate(doc, valSlot, &pos, len: len, allowDataImages: allowDataImages) {
                 return false
             }

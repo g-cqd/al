@@ -195,7 +195,7 @@ pub struct FloatCodec: Sendable {
     private static fun decTrim(_ digs: Span<u8>, count nIn: usize) -> usize
     spec { effects no_alloc, no_recursion; requires nIn <= digs.count && digs.count <= 1024; ensures result <= nIn } {
         var n: usize = nIn
-        for n > 0 && digs[n - 1] == 0 limit n + 1 { n -= 1 }
+        while n > 0 && digs[n - 1] == 0 limit n + 1 { n -= 1 }
         n
     }
 
@@ -208,13 +208,13 @@ pub struct FloatCodec: Sendable {
         var r: usize = 0
         var w: usize = 0
         var acc: u64 = 0
-        for acc < lim limit 12 {
+        while acc < lim limit 12 {
             acc = acc *% 10 +% (r < nIn ? (digs[r] as u64) : 0)
             r +%= 1
             dp -%= 1
         }
         dp +%= 1
-        for r < nIn limit 769 {
+        while r < nIn limit 769 {
             let q: u64 = acc >> (k as u64)
             acc = (acc -% (q << (k as u64))) *% 10 +% (digs[r] as u64)
             if w < 768 {
@@ -223,7 +223,7 @@ pub struct FloatCodec: Sendable {
             } else if q != 0 { trunc = 1 }
             r += 1
         }
-        for acc > 0 limit 12 {
+        while acc > 0 limit 12 {
             let q: u64 = acc >> (k as u64)
             acc = (acc -% (q << (k as u64))) *% 10
             if w < 768 {
@@ -242,20 +242,20 @@ pub struct FloatCodec: Sendable {
         if nIn == 0 { return }
         var c: u64 = 0
         var idx: usize = nIn
-        for idx > 0 limit 769 {
+        while idx > 0 limit 769 {
             idx -= 1
             c = (((digs[idx] as u64) << (k as u64)) +% c) / 10
         }
         var delta: usize = 0
         var tc: u64 = c
-        for tc > 0 limit 12 {
+        while tc > 0 limit 12 {
             tc = tc / 10
             delta += 1
         }
         c = 0
         var trunc: i64 = meta[2]
         idx = nIn
-        for idx > 0 limit 769 {
+        while idx > 0 limit 769 {
             idx -= 1
             let v: u64 = ((digs[idx] as u64) << (k as u64)) +% c
             c = v / 10
@@ -265,7 +265,7 @@ pub struct FloatCodec: Sendable {
             } else if d != 0 { trunc = 1 }
         }
         var dIdx: usize = delta
-        for dIdx > 0 limit 12 {
+        while dIdx > 0 limit 12 {
             dIdx -= 1
             if dIdx < 768 { digs[dIdx] = (c % 10) as u8 }
             c = c / 10
@@ -350,19 +350,19 @@ pub struct FloatCodec: Sendable {
     private static fun normalizeToUnit(digs: inout Span<u8>, meta: inout Span<i64>) -> i64
     spec { effects no_alloc, no_recursion; requires digs.count == 768 && meta.count >= 3 } {
         var exp2: i64 = 0
-        for meta[1] > 1 limit 64 {
+        while meta[1] > 1 limit 64 {
             let step: i64 = (meta[1] - 1) * 3
             let k = (step > 28 ? 28 : (step < 1 ? 1 : step)) as u32
             FloatCodec.decRightShift(&digs, &meta, bits: k)
             exp2 += k as i64
         }
-        for meta[1] <= 0 limit 64 {
+        while meta[1] <= 0 limit 64 {
             let step: i64 = (1 - meta[1]) * 3
             let k = (step > 28 ? 28 : (step < 1 ? 1 : step)) as u32
             FloatCodec.decLeftShift(&digs, &meta, bits: k)
             exp2 -= k as i64
         }
-        for (meta[1] > 1 || (meta[0] > 0 && digs[0] >= 2)) limit 8 {
+        while (meta[1] > 1 || (meta[0] > 0 && digs[0] >= 2)) limit 8 {
             FloatCodec.decRightShift(&digs, &meta, bits: 1)
             exp2 += 1
         }
@@ -380,7 +380,7 @@ pub struct FloatCodec: Sendable {
             if shiftLeft == -1 { return (meta[0] == 1 && digs[0] == 1 && meta[2] == 0) ? 0 : 1 }
             biased = 0
         }
-        for shiftLeft > 0 limit 4 {
+        while shiftLeft > 0 limit 4 {
             let k = (shiftLeft > 28 ? 28 : shiftLeft) as u32
             FloatCodec.decLeftShift(&digs, &meta, bits: k)
             shiftLeft -= k as i64
@@ -456,7 +456,7 @@ pub struct FloatCodec: Sendable {
         let vbr: u64 = FloatCodec.schubfachRop(gHi: gHi, gLo: gLo, (vb4 + 2) << sh)
         var dOut: u64 = FloatCodec.pickSchubfachDigits(vb: vb, vbl: vbl, vbr: vbr, out: c & 1)
         var expOut: i64 = k
-        for dOut >= 10 && (dOut % 10) == 0 limit 18 {
+        while dOut >= 10 && (dOut % 10) == 0 limit 18 {
             dOut = dOut / 10
             expOut += 1
         }

@@ -226,6 +226,83 @@ pub struct AlCertBundle {
         expectedLen == bufLen && AlCertBundle.getU64(buf, at: 16) == (bufLen as u64) && AlCertBundle.hasZeroReserved(buf)
     }
 
+    /// Opt-in `--embed-manifest` fixed binary `SafetyManifest` size (`352` B, zero symbol strings).
+    pub static fun embeddedManifestBytes() -> usize spec { effects no_alloc, no_recursion } { 352 }
+    /// Magic `"ALSM"` (`0x414C_534D`) identifying an embedded `SafetyManifest` binary header.
+    pub static fun embeddedManifestMagic() -> u32 spec { effects no_alloc, no_recursion } { 0x414C_534D }
+
+    /// Encodes a fixed `352`-byte opt-in `--embed-manifest` binary `SafetyManifest` header into `outBuf`
+    /// (`magic "ALSM"`, version `1`, `policyFlags`, `targetMask`, `effectMask`, `proofCount`, `sha256[32]`,
+    /// `ed25519PubKey[32]`, `ed25519Sig[64]`, zeroed reserved block, and trailing FIPS SHA-256 over `[0..320)`).
+    /// Returns `352` on success or `0` on undersized buffers.
+    pub static fun encodeEmbeddedManifest(
+        policyFlags: u32, targetMask: u32, effectMask: u64, proofCount: u32,
+        _ binarySha256: Span<u8>, _ pubKey: Span<u8>, _ sig64: Span<u8>,
+        outBuf: inout Span<u8>
+    ) -> usize
+    spec { effects no_alloc, no_recursion } {
+        if outBuf.count < 352 || binarySha256.count < 32 { return 0 }
+        let hasSig: bool = (policyFlags & AlCertBundle.flagSignedEd25519) != 0
+        if hasSig && (pubKey.count < 32 || sig64.count < 64) { return 0 }
+        for i in 0..352 { outBuf[i] = 0 }
+        AlCertBundle.putU32(&outBuf, at: 0, AlCertBundle.embeddedManifestMagic())
+        AlCertBundle.putU32(&outBuf, at: 4, AlCertBundle.formatVersion())
+        AlCertBundle.putU32(&outBuf, at: 8, policyFlags)
+        AlCertBundle.putU32(&outBuf, at: 12, targetMask)
+        AlCertBundle.putU64(&outBuf, at: 16, effectMask)
+        AlCertBundle.putU32(&outBuf, at: 24, proofCount)
+        for i in 0..32 { outBuf[32 +% i] = binarySha256[i] }
+        if hasSig {
+            for i in 0..32 { outBuf[64 +% i] = pubKey[i] }
+            for i in 0..64 { outBuf[96 +% i] = sig64[i] }
+        }
+        var dig = Span<u64>(stack: 4)
+        AlCertBundle.hash256(outBuf, start: 0, len: 320, domain: 0x414C_534D, &dig)
+        AlCertBundle.writeDigest4(&outBuf, at: 320, dig, srcOff: 0)
+        352
+    }
+
+    private static fun checkEmbeddedReservedZero(_ buf: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var acc: u8 = buf[28] | buf[29] | buf[30] | buf[31]
+        for i in 160..320 { acc |= buf[i] }
+        acc == 0
+    }
+
+    private static fun checkEmbeddedSigAndKey(_ buf: Span<u8>, _ expectedPubKey: Span<u8>) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if expectedPubKey.count < 32 { return AlCertBundle.errPubKeyMismatch }
+        var keyDiff: u8 = 0
+        for i in 0..32 { keyDiff |= buf[64 +% i] ^ expectedPubKey[i] }
+        if keyDiff != 0 { return AlCertBundle.errPubKeyMismatch }
+        var sigNz: u8 = 0
+        for i in 0..64 { sigNz |= buf[96 +% i] }
+        sigNz != 0 ? AlCertBundle.ok() : AlCertBundle.errMissingSig
+    }
+
+    /// Fail-closed verifier for the `352`-byte embedded `SafetyManifest` binary header (`--embed-manifest`):
+    /// validates magic `"ALSM"`, version `1`, zeroed reserved bytes, FIPS SHA-256 integrity over `[0..320)`
+    /// (rejecting any 1-bit tamper anywhere in `0..351`), required policy flags, and Ed25519 key/signature.
+    pub static fun verifyEmbeddedManifest(
+        _ buf: Span<u8>, requiredPolicyFlags: u32, requireSigned: bool, _ expectedPubKey: Span<u8>
+    ) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if buf.count < 352 { return AlCertBundle.errFormat }
+        if AlCertBundle.getU32(buf, at: 0) != AlCertBundle.embeddedManifestMagic()
+            || AlCertBundle.getU32(buf, at: 4) != AlCertBundle.formatVersion()
+            || !AlCertBundle.checkEmbeddedReservedZero(buf) { return AlCertBundle.errFormat }
+        var dig = Span<u64>(stack: 4)
+        AlCertBundle.hash256(buf, start: 0, len: 320, domain: 0x414C_534D, &dig)
+        if !AlCertBundle.eqDigest4(buf, at: 320, dig) { return AlCertBundle.errIntegrity }
+        let flags: u32 = AlCertBundle.getU32(buf, at: 8)
+        if (flags & requiredPolicyFlags) != requiredPolicyFlags { return AlCertBundle.errPolicyFlag }
+        if requireSigned {
+            if (flags & AlCertBundle.flagSignedEd25519) == 0 { return AlCertBundle.errMissingSig }
+            return AlCertBundle.checkEmbeddedSigAndKey(buf, expectedPubKey)
+        }
+        AlCertBundle.ok()
+    }
+
     /// Single-pass fail-closed verifier for `.alcert` v1 release bundles:
     /// checks framing, reserved bytes, 256-bit whole-bundle integrity, embedded cert digest,
     /// optional live `AlCertKernel.verify` replay, required policy flags, and Ed25519 key/sig presence.

@@ -49,7 +49,7 @@ pub struct ProtoJSON: Sendable {
             return false
         }
         var b64 = Span<u8>(stack: 256)
-        let n: usize = Base64.encode(data, len: data.count, &b64, url: false)
+        let n: usize = Base64.encodeSpan(data, &b64)
         let encodedSlice: Span<u8> = b64[0..n]
         enc.fieldString(camelKey, encodedSlice)
         true
@@ -71,7 +71,7 @@ pub struct ProtoJSON: Sendable {
             rev[0] = '0'
             n = 1
         } else {
-            for mag > 0 && n < 20 limit 22 {
+            while mag > 0 && n < 20 limit 22 {
                 rev[n] = '0' +% ((mag % 10) as u8)
                 mag = mag / 10
                 n +%= 1

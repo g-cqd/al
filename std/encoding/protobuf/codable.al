@@ -350,7 +350,7 @@ suite "std.encoding.protobuf.codable — Zero-index ProtoStream & single-pass Pr
         // 1. Zero-index streaming decode
         var pos: usize = 0
         var seen: u32 = 0
-        for pos < enc.pos limit 32 {
+        while pos < enc.pos limit 32 {
             let tok: ProtoFieldToken = ProtoStream.nextField(buf, at: pos, end: enc.pos)
             expect(tok.status == WireStatus.ok)
             switch tok.fieldNumber {

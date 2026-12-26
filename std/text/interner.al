@@ -29,6 +29,12 @@ pub struct StringInterner: Sendable {
     /// Sentinel returned when the pool, symbol table, or hash table is exhausted.
     pub static let invalidId: u32 = 0xFFFF_FFFF
 
+    /// Computes FNV-1a 64-bit hash of all bytes in `src` (slice-first convenience).
+    pub static fun hashSpan(_ src: Span<u8>) -> u64
+    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000 } {
+        StringInterner.hashBytes(src, length: src.count)
+    }
+
     /// Computes FNV-1a 64-bit hash of `src[0..length)`.
     pub static fun hashBytes(_ src: Span<u8>, length: usize) -> u64
     spec {
@@ -157,6 +163,22 @@ pub struct StringInterner: Sendable {
         }
         StringInterner.invalidId
     }
+    /// Slice-first lookup for all bytes in `src`, returning its `u32` `SymbolId` or `invalidId`.
+    pub static fun lookupSpan(
+        _ pool: Span<u8>, _ entries: Span<InternedSpan>, _ buckets: Span<u32>, _ src: Span<u8>
+    ) -> u32
+    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000 && buckets.count <= 1_000_000 } {
+        StringInterner.lookup(pool, entries, buckets, src, length: src.count)
+    }
+
+    /// Slice-first intern for all bytes in `src`, deduplicating or inserting into `pool`/`entries`/`buckets`.
+    pub static fun internSpan(
+        pool: inout Span<u8>, entries: inout Span<InternedSpan>, buckets: inout Span<u32>,
+        meta: inout Span<usize>, _ src: Span<u8>
+    ) -> u32
+    spec { effects no_alloc, no_recursion; requires src.count <= 1_000_000 && buckets.count <= 1_000_000 && meta.count >= 2 } {
+        StringInterner.intern(&pool, &entries, &buckets, &meta, src, length: src.count)
+    }
 }
 
 suite "al.std.text.interner — Zero-Alloc Open-Addressed StringInterner" {
@@ -174,12 +196,13 @@ suite "al.std.text.interner — Zero-Alloc Open-Addressed StringInterner" {
         let sA: Span<u8> = "alpha"
         let sB: Span<u8> = "beta"
         let sMissing: Span<u8> = "gamma"
-        let idA1: u32 = StringInterner.intern(&pool, &entries, &buckets, &meta, sA, length: sA.count)
-        let idB: u32 = StringInterner.intern(&pool, &entries, &buckets, &meta, sB, length: sB.count)
-        let idA2: u32 = StringInterner.intern(&pool, &entries, &buckets, &meta, sA, length: sA.count)
+        let idA1: u32 = StringInterner.internSpan(&pool, &entries, &buckets, &meta, sA)
+        let idB: u32 = StringInterner.internSpan(&pool, &entries, &buckets, &meta, sB)
+        let idA2: u32 = StringInterner.internSpan(&pool, &entries, &buckets, &meta, sA)
         expect(idA1 == 0 && idB == 1 && idA2 == 0)
         expect(meta[1] == 2 && meta[0] == 9)
-        expect(StringInterner.lookup(pool, entries, buckets, sB, length: sB.count) == 1)
-        expect(StringInterner.lookup(pool, entries, buckets, sMissing, length: sMissing.count) == StringInterner.invalidId)
+        expect(StringInterner.lookupSpan(pool, entries, buckets, sB) == 1)
+        expect(StringInterner.lookupSpan(pool, entries, buckets, sMissing) == StringInterner.invalidId)
+        expect(StringInterner.hashSpan(sA) != StringInterner.hashSpan(sB))
     }
 }

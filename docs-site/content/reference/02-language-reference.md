@@ -35,17 +35,19 @@ A dense, scannable reference for `al`'s type system, operators, keywords, formal
 | Selection, casts & sugar | `cond ? a : b`, `expr as T`, `.(...)` | Ternary expression, explicit numeric cast, and contextual leading-dot construction |
 | Ranges | `a..b` | Half-open range `[a, b)` for `for i in a..b` loops |
 
-## Keywords
+## Keywords (20 Hard Keywords + Contextual Modifiers)
 
-| Group | Keywords |
+`al` keeps a lean core of **20 hard keywords** (`with` and `mut` are retired; contextual modifiers like `yield`, `while`, `extern`, `limit`, `spec`, `requires`, `ensures`, `invariant`, `effects`, `where`, `async`, `await`, `actor`, `linear`, `local`, `draft`, `safe`, `proven`, `sealed` remain valid identifiers outside their syntactic slots):
+
+| Group | Keywords & Contextual Modifiers |
 | --- | --- |
 | Modules & visibility | `mod`, `use`, `pub`, `private`, `local` |
-| Declarations | `struct`, `linear`, `enum`, `linear enum`, `case`, `protocol`, `associatedtype`, `extend`, `actor`, `global`, `session`, `fun`, `init`, `macro`, `type`, `native` |
-| Bindings & ownership | `let`, `var`, `static`, `mutating`, `consuming`, `borrowing`, `inout`, `consume`, `self`, `Self` |
+| Declarations & FFI | `struct`, `linear`, `enum`, `linear enum`, `case`, `protocol`, `associatedtype`, `extend`, `actor`, `global`, `session`, `fun`, `init`, `macro`, `type`, `extern "C"`, `native` |
+| Bindings, projections & ownership | `let`, `var`, `static`, `mutating`, `consuming`, `borrowing`, `inout`, `consume`, `yield`, `yield mut`, `self`, `Self` |
 | Control flow | `if`, `else`, `guard`, `for`, `in`, `while`, `limit`, `switch`, `default`, `return`, `break`, `continue`, `defer`, `on_error` |
 | Error handling | `throws`, `throw`, `try`, `do`, `catch` |
 | Concurrency | `async`, `await`, `for await`, `isolated`, `nonisolated`, `concurrent` |
-| Policies & verification | `draft`, `safe`, `proven`, `sealed`, `spec`, `requires`, `ensures`, `invariant`, `effects`, `ghost`, `unsafe` |
+| Policies & verification | `draft`, `safe`, `proven`, `sealed`, `spec`, `requires`, `ensures`, `invariant`, `effects`, `effects(f)`, `ghost`, `unsafe` |
 | Testing & literals | `suite`, `test`, `expect`, `require`, `true`, `false`, `nil`, `as`, `is`, `where` |
 
 ## Compile-Time Attributes, Protocols, Macros & `#assert` (`al expand`)
@@ -61,7 +63,7 @@ Compile-time synthesis uses a **fail-closed `lowerCamelCase` attribute registry*
 | Compile-time `#assert` & `reflect.*` | `#assert(reflect.{policy, effects, layout, typeName, sizeOf, alignOf, hasField, fieldCount, fieldName, caseCount, caseName, isLinear, isActor, isValueType, isSendable, isEquatable, isHashable, isIdentifiable})` | **Shipped:** zero-cost local & cross-module compile-time checks on policies, effects, layouts, field/case names, trait predicates, and `Target.*` |
 | Thread-local storage & KeyPaths | `@threadLocal var`, `\Type.field`, `\.field`, `obj[keyPath: kp]` | **Shipped:** per-thread lazy-initialized TLS and typed read/write KeyPaths |
 | DSLs & dynamic dispatch | `@resultBuilder`, `@dynamicMemberLookup`, `@dynamicCallable` | **Shipped:** `buildBlock`/`buildPartialBlock`/`buildEither`/`buildOptional` (ordered after `@propertyWrapper`) and dynamic member/call lowering |
-| Budgets, FFI, trust boundaries & inlining | `@budget(maxTraps: 0, maxHeapAllocs: 0)`, `@export("C")`, `@trustedBoundary("reason")`, `@inline`, `@unroll` | **Shipped:** fail-closed compile-time trap & heap-allocation budgets enforced in `al check`/`al verify`/`al build`, C-ABI exports (up to 24 parameters), audited OS/FFI trust boundaries (`al audit --boundaries`), and inline/unroll hints |
+| Budgets, wire layouts, FFI, trust boundaries & inlining | `@budget(maxTraps: 0, maxHeapAllocs: 0)`, `@packed(be\|le)`, `@bits(N)`, `@target(...)`, `@export("C")`, `@trustedBoundary("reason")`, `@inline`, `@unroll` | **Shipped:** fail-closed compile-time trap & heap-allocation budgets enforced in `al check`/`al verify`/`al build`, zero-copy big/little-endian packed bitfield wire structs (`@packed(be\|le)` + `@bits(N)`), attribute-form `@target(...)`, C-ABI exports (up to 24 parameters) & `extern "C"` blocks, audited OS/FFI trust boundaries (`al audit --boundaries`), and inline/unroll hints |
 
 ## Receivers, Parameter Modes & Computed Properties
 
@@ -79,7 +81,7 @@ Parameters are borrowed by default. Write the mode after the colon: `_ x: inout 
 
 Operators and subscripts keep an explicit `self` parameter (`operator fun ==(self, _ other: Self) -> bool`, `subscript(mut self, _ index: usize, _ value: T)`), since they have no implicit receiver.
 
-Computed properties are members without storage: `var area: f32 { self.width * self.height }`, or `var side: f32 { get { ... } set { ... } }` where the setter receives `newValue` (or `set(name)`). A type-level property is `static var count: usize { ... }`, a constant is `static let name: T = value`. A property is read as `x.area` and assigned as `x.side = 2.0`; it is not callable as a method.
+Computed properties are members without storage: `var area: f32 { self.width * self.height }`, `var side: f32 { get { ... } set { ... } }` (setter receives `newValue` or `set(name)`), or zero-copy borrowing accessors via `yield` / `yield mut` coroutines. A type-level property is `static var count: usize { ... }`, a constant is `static let name: T = value`. A property is read as `x.area` and assigned as `x.side = 2.0`; it is not callable as a method.
 
 ## Module Policies
 
@@ -101,6 +103,7 @@ Computed properties are members without storage: `var area: f32 { self.width * s
 | `unsafe` | `effects unsafe` | Permits typed `*T` pointer dereference, low-level allocators, FFI `native fun`, and unchecked platform bridges |
 | `io.*` | `effects io.stdio`, `io.fs`, `io.net`, `io.clock`, `io.env`, `io.rng`, `io.process`, `io.window`, `io.gpu`, `io.mmap` | Canonical scoped I/O capabilities **transitively enforced** by `al check`/`al verify` (`4685a84e`) and aligned with `al.toml` `[capabilities]` |
 | `constant_time` | `effects constant_time` | Audited for secret-independent control flow and memory access across ARM64 and `x86_64` (`al cert-ct` / `--cert-ct` `PostRaCtCert`, `9/9` `x86_64` crypto fixtures certified) |
+| Effect polymorphism | `spec { effects(f) }` · `effects(f) \| no_alloc` | Forwards higher-order function parameter effects (`f`) through generic combinators and iterator adapters without duplicating pure vs effectful signatures |
 | `no_alloc` / `no_recursion` | `effects no_alloc, no_recursion` | Prohibits heap allocation or recursive call graphs; linear RAII cleanup on throwing paths (`let x = try ...`) flushes strictly already-initialized bindings (ASan/UBSan + TSan clean) |
 
 ## Compile-Time `Target` Facts & Composable `target(...)` Modifiers
@@ -120,7 +123,7 @@ Computed properties are members without storage: `var area: f32 { self.width * s
 | Intrinsic / Module | Purpose |
 | --- | --- |
 | `al.std.core.literals` (`ExpressibleByStringLiteral`, `ExpressibleByIntegerLiteral`, `ExpressibleByBooleanLiteral`) | Protocol-dispatched literal construction across `String`, `Substring`, `StringBuilder`, `Span<u8>`, and user types |
-| Typed `*T` pointers, `Box<T>`, `ObjectPool<T>`, `Shared<T>` (`al.std.core.{box,object_pool,shared}`) | Safe single-owner heap boxes (`Box<T>`), generational ABA-safe arenas (`ObjectPool<T>`/`ObjectHandle`), cycle-free atomic refcounted sharing (`Shared<T>`, `0` leaks), and checked-effect `*T` raw memory ops (`0` legacy `u64ToPointer` in `compiler/`) |
+| Typed `*T` pointers, `Box<T>`, `ObjectPool<T>`, `Shared<T>`, `SpanIter<T>` (`al.std.core.{box,object_pool,shared}`, `al.std.collections.iter`) | Safe single-owner heap boxes (`Box<T>`), generational 24-byte ABA-safe arenas (`ObjectPool<T>`/`ObjectHandle`), cycle-free atomic refcounted sharing (`Shared<T>`, `0` leaks), zero-alloc monomorphized pull+fused-`fold` iterators (`SpanIter<T>`, `RangeIter`, `.filter().map().take().skip().fold().collectInto(&out)`), and checked-effect `*T` raw memory ops (`0` legacy `u64ToPointer` in `compiler/`) |
 | `Simd2<f64>`, `Simd4<f32>`, `Simd4<u32>`, `Simd16<u8>` (`al.std.intrinsics.simd`) | Portable hardware SIMD lanes (NEON / SSE / AVX / WASM, including `fma`, `min`, `max`, `sdot`/`udot`, `zero`, `loadF16` `fcvtl`, `tbl`, `movemask64`, `Simd.clmul64`/`Bits.clmul64` `pmull.1q`) plus hardware `Math.fma32`/`fma64`, FP16 `Math.f16BitsToF32`/`f32ToF16Bits` (`fcvt`), and 1-cycle IEEE-754 bitcasts `Math.f32ToBits`/`bitsToF32`/`f64ToBits`/`bitsToF64` |
 | `Atomic<T>` (`al.std.concurrency.atomic`) | Hardware atomic load, store, fetch-add, compare-exchange |
 | `ConstantTime` (`al.std.crypto.constant_time`) | Side-channel-free select, compare, wipe, and `barrier` zeroization |

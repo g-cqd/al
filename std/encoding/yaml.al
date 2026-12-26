@@ -59,7 +59,7 @@ pub struct YAML: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        for p < limit && buf[p] != '\n' invariant p >= start && p <= limit limit limit - p + 1 {
+        while p < limit && buf[p] != '\n' invariant p >= start && p <= limit limit limit - p + 1 {
             p += 1
         }
         p
@@ -72,7 +72,7 @@ pub struct YAML: Sendable {
         ensures result >= start && result <= limit
     } {
         var e: usize = limit
-        for e > start && (buf[e - 1] == ' ' || buf[e - 1] == '\t' || buf[e - 1] == '\r') invariant e >= start && e <= limit limit e - start + 1 {
+        while e > start && (buf[e - 1] == ' ' || buf[e - 1] == '\t' || buf[e - 1] == '\r') invariant e >= start && e <= limit limit e - start + 1 {
             e -= 1
         }
         e
@@ -102,7 +102,7 @@ pub struct YAML: Sendable {
     } {
         var p: usize = start
         var inQ = Span<u8>(stack: 1)
-        for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
+        while p < limit invariant p >= start && p <= limit limit limit - p + 1 {
             if inQ[0] == 0 && buf[p] == '#' && (p == start || buf[p - 1] == ' ' || buf[p - 1] == '\t') {
                 return YAML.trimRight(buf, start: start, end: p)
             }
@@ -119,7 +119,7 @@ pub struct YAML: Sendable {
     } {
         var p: usize = start
         var inQ = Span<u8>(stack: 1)
-        for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
+        while p < limit invariant p >= start && p <= limit limit limit - p + 1 {
             if inQ[0] == 0 && buf[p] == ':' && (p + 1 == limit || buf[p + 1] == ' ' || buf[p + 1] == '\t') {
                 return p
             }
@@ -135,7 +135,7 @@ pub struct YAML: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        for p < limit && (buf[p] == ' ' || (allowTab && buf[p] == '\t')) invariant p >= start && p <= limit limit limit - p + 1 {
+        while p < limit && (buf[p] == ' ' || (allowTab && buf[p] == '\t')) invariant p >= start && p <= limit limit limit - p + 1 {
             p += 1
         }
         p
@@ -148,7 +148,7 @@ pub struct YAML: Sendable {
     } {
         var p: usize = start
         var inQ = Span<u8>(stack: 1)
-        for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
+        while p < limit invariant p >= start && p <= limit limit limit - p + 1 {
             let c: u8 = buf[p]
             if (c < 32 && c != '\t' && c != '\r') || (inQ[0] == '"' && c == '\\' && p + 1 >= limit) {
                 return true
@@ -211,11 +211,11 @@ pub struct YAML: Sendable {
         requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
     } {
         var p: usize = start
-        for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
+        while p < limit invariant p >= start && p <= limit limit limit - p + 1 {
             let eol: usize = YAML.lineEnd(buf, from: p, end: limit)
             let nextLine: usize = eol < limit ? (eol + 1) : limit
             var s: usize = p
-            for s < eol && buf[s] == ' ' invariant s >= p && s <= eol limit eol - s + 1 {
+            while s < eol && buf[s] == ' ' invariant s >= p && s <= eol limit eol - s + 1 {
                 s += 1
             }
             if s < eol && buf[s] == '\t' {

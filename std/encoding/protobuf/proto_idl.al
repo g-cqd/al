@@ -103,12 +103,12 @@ pub struct ProtoIDLParser: Sendable {
         ensures result >= pos && result <= end
     } {
         var p: usize = pos
-        for p < end invariant p >= pos && p <= end limit (end -% p) +% 1 {
+        while p < end invariant p >= pos && p <= end limit (end -% p) +% 1 {
             let c: u8 = src[p]
             if ProtoIDLParser.isSpace(c) {
                 p +%= 1
             } else if c == '/' && p +% 1 < end && src[p +% 1] == '/' {
-                for p < end && src[p] != '\n' invariant p >= pos && p <= end limit (end -% p) +% 1 {
+                while p < end && src[p] != '\n' invariant p >= pos && p <= end limit (end -% p) +% 1 {
                     p +%= 1
                 }
             } else {
@@ -132,7 +132,7 @@ pub struct ProtoIDLParser: Sendable {
         ensures result >= pos && result <= end
     } {
         var p: usize = pos
-        for p < end && ProtoIDLParser.isIdentByte(src[p]) invariant p >= pos && p <= end limit (end -% p) +% 1 {
+        while p < end && ProtoIDLParser.isIdentByte(src[p]) invariant p >= pos && p <= end limit (end -% p) +% 1 {
             p +%= 1
         }
         p
@@ -147,7 +147,7 @@ pub struct ProtoIDLParser: Sendable {
     } {
         var p: usize = pos
         var v: u64 = 0
-        for p < end && src[p] >= '0' && src[p] <= '9' invariant p >= pos && p <= end limit (end -% p) +% 1 {
+        while p < end && src[p] >= '0' && src[p] <= '9' invariant p >= pos && p <= end limit (end -% p) +% 1 {
             if v < 600_000_000 {
                 v = v *% 10 +% ((src[p] -% '0') as u64)
             }

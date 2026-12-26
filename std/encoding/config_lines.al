@@ -54,7 +54,7 @@ pub struct ConfigLines: Sendable {
         ensures result >= start && result <= end
     } {
         var p: usize = start
-        for p < end && ConfigLines.isHSpace(src[p]) invariant p >= start && p <= end limit (end -% p) +% 1 {
+        while p < end && ConfigLines.isHSpace(src[p]) invariant p >= start && p <= end limit (end -% p) +% 1 {
             p +%= 1
         }
         p
@@ -68,7 +68,7 @@ pub struct ConfigLines: Sendable {
         ensures result >= start && result <= end
     } {
         var e: usize = end
-        for e > start && ConfigLines.isHSpace(src[e -% 1]) invariant e >= start && e <= end limit (e -% start) +% 1 {
+        while e > start && ConfigLines.isHSpace(src[e -% 1]) invariant e >= start && e <= end limit (e -% start) +% 1 {
             e -%= 1
         }
         e
@@ -82,7 +82,7 @@ pub struct ConfigLines: Sendable {
         ensures result >= start && result <= end
     } {
         var p: usize = start
-        for p < end && src[p] != '\n' invariant p >= start && p <= end limit (end -% p) +% 1 {
+        while p < end && src[p] != '\n' invariant p >= start && p <= end limit (end -% p) +% 1 {
             p +%= 1
         }
         p
@@ -112,7 +112,7 @@ pub struct ConfigLines: Sendable {
         requires s < contentEnd && contentEnd <= src.count && contentEnd <= 1_000_000_000
     } {
         var sep: usize = s
-        for sep < contentEnd invariant sep >= s && sep <= contentEnd limit (contentEnd -% sep) +% 1 {
+        while sep < contentEnd invariant sep >= s && sep <= contentEnd limit (contentEnd -% sep) +% 1 {
             let b: u8 = src[sep]
             if b == '=' || (allowColon && b == ':') {
                 break

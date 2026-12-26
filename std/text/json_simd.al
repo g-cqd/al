@@ -174,6 +174,12 @@ pub struct JSONBitmaskCursor: Sendable {
         self.blockBase +% (Bits.trailingZeros64(nc) as usize)
     }
 
+    /// Slice-first structural indexer over all bytes of `buf` into `outIdx`.
+    pub static fun indexSpan(_ buf: Span<u8>, outIdx: inout Span<u32>) -> usize
+    spec { effects no_alloc, no_recursion; requires buf.count <= 1_000_000_000 } {
+        JSONBitmaskCursor.indexStructurals(buf, length: buf.count, &outIdx)
+    }
+
     /// Extracts structural token offsets (`{ } [ ] : ,`, opening `"`, scalar starts) into `outIdx[0..cap)`.
     /// Uses guard-page-safe 64-byte tail staging. Returns total indices written (or `cap + 1` on overflow).
     pub static fun indexStructurals(_ buf: Span<u8>, length n: usize, outIdx: inout Span<u32>) -> usize
@@ -329,7 +335,7 @@ suite "std.text.json_simd — Hardware SIMD Scanner & Guard-Page-Safe JSONBitmas
         let s1: Span<u8> = b"{\"id\":1,\"msg\":\"escaped \\\"quote\\\" and \\\\ slash and \\\\\\\"triple\\\\\\\"\",\"ok\":true}\n"
         expect(JsonBitmaskScanner.scanBitmask64(s1, salt: 7) == JsonBitmaskScanner.scanScalarRef(s1, salt: 7))
         var idx = Span<u32>(stack: 64)
-        let cnt: usize = JSONBitmaskCursor.indexStructurals(s1, length: s1.count, &idx)
+        let cnt: usize = JSONBitmaskCursor.indexSpan(s1, &idx)
         expect(cnt == 13 && idx[0] == 0 && idx[1] == 1 && idx[2] == 5 && idx[3] == 6)
         let tiny: Span<u8> = b"  {\"abc\":\"xyz\"}"
         var cur2: JSONBitmaskCursor = JSONBitmaskCursor.begin()

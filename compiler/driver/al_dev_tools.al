@@ -10,6 +10,7 @@ use compiler.driver.al_lsp
 use compiler.driver.al_matrix
 use compiler.driver.al_pipeline
 use compiler.driver.al_pipeline_cache
+use compiler.driver.al_seam_hot
 use compiler.lexer.lexer
 use compiler.verify.spec_verify
 
@@ -456,12 +457,14 @@ pub struct DriverDevTools {
         2
     }
 
-    /// Dispatches standalone developer commands (`lsp`, `pipeline`, `ci`, `hooks`), returning `-1` if unmatched.
+    /// Dispatches standalone developer commands (`lsp`, `pipeline`, `ci`, `hooks`, `dev --hot`, `ctl`), returning `-1` if unmatched.
     pub static fun tryRunDevCmd(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
         if DriverFS.strEquals(cmd, "lsp") { return DriverDevTools.runLsp() }
         if DriverFS.strEquals(cmd, "pipeline") { return DriverDevTools.runPipeline(t0: t0, argc: argc, argv) }
         if DriverFS.strEquals(cmd, "ci") { return DriverDevTools.runCi(argc: argc, argv) }
         if DriverFS.strEquals(cmd, "hooks") { return DriverCiPlan.runHooks(argc: argc, argv) }
+        if DriverFS.strEquals(cmd, "dev") { return DriverSeamHot.tryRunDevHot(t0: t0, argc: argc, argv) }
+        if DriverFS.strEquals(cmd, "ctl") { return DriverSeamHot.runCtl(t0: t0, argc: argc, argv) }
         -1
     }
 }

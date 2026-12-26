@@ -96,7 +96,7 @@ pub struct FrontMatter: Sendable {
             }
         }
         var p: usize = pos +% 3
-        for p < end && (buf[p] == ' ' || buf[p] == '\t') invariant p >= pos +% 3 && p <= end limit (end -% p) +% 1 {
+        while p < end && (buf[p] == ' ' || buf[p] == '\t') invariant p >= pos +% 3 && p <= end limit (end -% p) +% 1 {
             p +%= 1
         }
         FrontMatter.finishLine(buf, at: p, end: end)
@@ -110,7 +110,7 @@ pub struct FrontMatter: Sendable {
         ensures result >= pos && result <= end
     } {
         var p: usize = pos
-        for p < end && buf[p] != '\n' invariant p >= pos && p <= end limit (end -% p) +% 1 {
+        while p < end && buf[p] != '\n' invariant p >= pos && p <= end limit (end -% p) +% 1 {
             p +%= 1
         }
         p < end ? p +% 1 : end

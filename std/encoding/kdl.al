@@ -70,7 +70,7 @@ pub struct KDLParser: Sendable {
     } {
         var nest: u32 = 1
         var p: usize = start +% 2
-        for p < end && nest > 0 invariant p >= start +% 2 && p <= end limit (end -% p) +% 1 {
+        while p < end && nest > 0 invariant p >= start +% 2 && p <= end limit (end -% p) +% 1 {
             if src[p] == '/' && p +% 1 < end && src[p +% 1] == '*' {
                 nest +%= 1
                 p +%= 2
@@ -93,7 +93,7 @@ pub struct KDLParser: Sendable {
     } {
         if src[start +% 1] == '/' {
             var p: usize = start +% 2
-            for p < end && src[p] != '\n' invariant p >= start +% 2 && p <= end limit (end -% p) +% 1 {
+            while p < end && src[p] != '\n' invariant p >= start +% 2 && p <= end limit (end -% p) +% 1 {
                 p +%= 1
             }
             return p
@@ -118,7 +118,7 @@ pub struct KDLParser: Sendable {
         ensures result >= start && result <= end +% 1
     } {
         var p: usize = start
-        for p < end invariant p >= start && p <= end limit (end -% p) +% 1 {
+        while p < end invariant p >= start && p <= end limit (end -% p) +% 1 {
             let c: u8 = src[p]
             if KDLParser.isIgnorableSpace(c, skipNewlines: skipNewlines) {
                 p +%= 1
@@ -145,7 +145,7 @@ pub struct KDLParser: Sendable {
     } {
         if src[start] == '"' {
             var p: usize = start +% 1
-            for p < end invariant p > start && p <= end limit (end -% p) +% 1 {
+            while p < end invariant p > start && p <= end limit (end -% p) +% 1 {
                 if src[p] == '"' {
                     return p +% 1
                 }
@@ -161,7 +161,7 @@ pub struct KDLParser: Sendable {
             return end +% 1
         }
         var p: usize = start
-        for p < end && !KDLParser.isBareStop(src[p]) invariant p >= start && p <= end limit (end -% p) +% 1 {
+        while p < end && !KDLParser.isBareStop(src[p]) invariant p >= start && p <= end limit (end -% p) +% 1 {
             p +%= 1
         }
         p == start ? end +% 1 : p

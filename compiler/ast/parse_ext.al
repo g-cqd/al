@@ -302,10 +302,13 @@ pub struct AstParseExt {
         (len == 6 && off +% 6 <= src.count && src[off] == '@' && src[off +% 1] == 'f' && src[off +% 5] == 'd') ? 2 : 0
     }
 
+    /// Bit 9 (`0x0200`) in `AstKind.structDeclaration`'s `aux` marking a `@seamState` hot-migratable state struct.
+    pub static var seamStateFlag: u32 { 0x0200 }
+
     private static fun attrKind(_ src: Span<u8>, _ tok: u64) -> u32
     spec {
         effects no_alloc, no_recursion
-        ensures result <= 6
+        ensures result <= 8
     } {
         let off: usize = tokenOffset(tok)
         let len: usize = tokenLength(tok)
@@ -313,7 +316,24 @@ pub struct AstParseExt {
         if AstParseExt.isThreadLocalAttr(src, off: off, len: len) { return 4 }
         if AstArena.tokenMatches(src, tok, b"@packed") { return 5 }
         if AstArena.tokenMatches(src, tok, b"@bits") { return 6 }
+        if AstArena.tokenMatches(src, tok, b"@seamState") { return 7 }
+        if AstArena.tokenMatches(src, tok, b"@migrate") { return 8 }
         AstParseExt.isDeriveOrFieldAttr(src, off: off, len: len)
+    }
+
+    private static fun parseMigrateArgList(_ tokens: Span<u64>, st: inout Span<u32>) {
+        let _lp: u32 = AstArena.bump(tokens, &st)
+        var depth: u32 = 1
+        var mask: u32 = 0
+        while depth > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
+            let k: u8 = tokenKind(AstArena.cur(tokens, st))
+            if k == 35 { depth +%= 1 }
+            else if k == 36 { depth -%= 1 }
+            else if depth == 1 && k == 72 { mask |= 2 }
+            else if depth == 1 && k == 25 { mask |= (mask & 2) == 0 ? 1 : 4 }
+            let _x: u32 = AstArena.bump(tokens, &st)
+        }
+        if mask != 7 { AstArena.fail(&st) }
     }
 
     private static fun packedOrBitsArgFlag(_ src: Span<u8>, _ cur: u64, ak: u32) -> u32 {
@@ -364,15 +384,21 @@ pub struct AstParseExt {
     }
 
     /// Parses `@derive(Codable, Observable)` (`0x4000`/`0x8000`), `@field(N)` (`(N & 0xFF) << 8`), `@ignored` (`64`),
-    /// `@threadLocal` (`2048`), `@packed(be|le)` (`0x0080`=be / `0x0100`=le), and `@bits(1..64)` (`0x0080 | (N << 8)`).
+    /// `@threadLocal` (`2048`), `@packed(be|le)` (`0x0080`/`0x0100`), `@bits(1..64)` (`0x0080 | (N << 8)`),
+    /// `@seamState` (`0x0200`), and `@migrate` / `@migrate(OldState -> NewState)` (`0`).
     pub static fun parseAttributeFlags(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
         let ak: u32 = AstParseExt.attrKind(src, AstArena.cur(tokens, st))
         let _at: u32 = AstArena.bump(tokens, &st)
         if ak == 3 { return 64 }
         if ak == 4 { return 2048 }
+        if ak == 7 { return AstParseExt.seamStateFlag }
         AstParseExt.skipAttrGenerics(tokens, &st)
         if tokenKind(AstArena.cur(tokens, st)) != 35 {
             if AstParseExt.isStrictSingleArgAttr(ak) { AstArena.fail(&st) }
+            return 0
+        }
+        if ak == 8 {
+            AstParseExt.parseMigrateArgList(tokens, &st)
             return 0
         }
         AstParseExt.parseAttrArgList(src, tokens, &st, ak: ak)

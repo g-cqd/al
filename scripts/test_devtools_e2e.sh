@@ -1663,6 +1663,70 @@ else
 fi
 }
 
+run_test_56() {
+    local TMP="$BASE_TMP/t_56"
+    local RES_FILE="$BASE_TMP/res_56.txt"
+    mkdir -p "$TMP"
+# 56. Wave 42–47 Permanent Gate (`t820`): Shared<T> (--sanitize=all), ObjectPool<T>, AlCertBundle,
+#     t_grammar_cleanup (20 hard keywords), t_diag_bag + t_json_diag_clean + t_lsp_diag_sarif_fix (SARIF 2.1.0),
+#     al guide agent (<1500 tokens), al ci plan --format ci-plan-v1 (strict JSON), t_affected_and_classify,
+#     t_packed_wire_codec, t_yield_addressor, t_effects_poly, std/collections/iter.al, t_tpde_wasm32_e2e,
+#     AND emit-llvm target-cpu + lossless 0x400921FB54442D18 + 0 freeze!
+local o_sh="" o_op="" o_ac="" o_gr="" o_db="" o_jd="" o_ls="" o_sr="" o_gd="" o_cp="" o_af="" o_pk="" o_yd="" o_ef="" o_it="" o_tw="" o_ll=""
+local gd_words=0 ll_ok=0
+cat > "$TMP/emit_probe.al" <<'EOF'
+proven mod tmp.t56_emit_probe
+pub fun piMul(_ x: f64) -> f64 { x * 3.141592653589793 }
+EOF
+if o_sh="$(cd "$ROOT" && "$AL_BIN" test --auto --sanitize=all std/core/shared.al 2>&1)" \
+    && printf '%s\n' "$o_sh" | grep -q '^al test: 2/2$' \
+    && o_op="$(cd "$ROOT" && "$AL_BIN" test --auto std/core/object_pool.al 2>&1)" \
+    && printf '%s\n' "$o_op" | grep -q '^al test: 2/2$' \
+    && o_ac="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/pkg/alcert_bundle.al 2>&1)" \
+    && printf '%s\n' "$o_ac" | grep -q '^al test: 2/2$' \
+    && o_gr="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_grammar_cleanup.al 2>&1)" \
+    && printf '%s\n' "$o_gr" | grep -q '^al test: 2/2$' \
+    && o_db="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_diag_bag.al 2>&1)" \
+    && printf '%s\n' "$o_db" | grep -q '^al test: 2/2$' \
+    && o_jd="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_json_diag_clean.al 2>&1)" \
+    && printf '%s\n' "$o_jd" | grep -q '^al test: 2/2$' \
+    && o_ls="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_lsp_diag_sarif_fix.al 2>&1)" \
+    && printf '%s\n' "$o_ls" | grep -q '^al test: 3/3$' \
+    && o_sr="$(cd "$ROOT" && "$AL_BIN" verify --message-format=sarif --auto std/collections/iter.al 2>&1)" \
+    && printf '%s\n' "$o_sr" | grep -q '"version":"2.1.0"' \
+    && o_gd="$(cd "$ROOT" && "$AL_BIN" guide agent 2>&1)" \
+    && gd_words="$(printf '%s\n' "$o_gd" | wc -w | tr -d ' ')" \
+    && [[ "$gd_words" -gt 100 && "$gd_words" -lt 1500 ]] \
+    && o_cp="$(cd "$ROOT" && "$AL_BIN" ci plan --format ci-plan-v1 2>&1)" \
+    && printf '%s\n' "$o_cp" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["schema"]=="ci-plan/v1" and len(d["jobs"])==7' \
+    && o_af="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_affected_and_classify.al 2>&1)" \
+    && printf '%s\n' "$o_af" | grep -q '^al test: 3/3$' \
+    && o_pk="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_packed_wire_codec.al 2>&1)" \
+    && printf '%s\n' "$o_pk" | grep -q '^al test: 2/2$' \
+    && o_yd="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_yield_addressor.al 2>&1)" \
+    && printf '%s\n' "$o_yd" | grep -q '^al test: 2/2$' \
+    && o_ef="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_effects_poly.al 2>&1)" \
+    && printf '%s\n' "$o_ef" | grep -q '^al test: 2/2$' \
+    && o_it="$(cd "$ROOT" && "$AL_BIN" test --auto --sanitize=all std/collections/iter.al 2>&1)" \
+    && printf '%s\n' "$o_it" | grep -q '^al test: 2/2$' \
+    && o_tw="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_tpde_wasm32_e2e.al 2>&1)" \
+    && printf '%s\n' "$o_tw" | grep -q '^al test: 2/2$' \
+    && o_ll="$(cd "$ROOT" && "$AL_BIN" emit-llvm --auto "$TMP/emit_probe.al" -o "$TMP/emit_probe.ll" 2>&1)" \
+    && grep -q '0x400921FB54442D18' "$TMP/emit_probe.ll" \
+    && ! grep -qw 'freeze' "$TMP/emit_probe.ll"; then
+    if [[ "$(uname -s)" == "Darwin" && "$(uname -m)" == "arm64" ]]; then
+        grep -q '"target-cpu"="apple-m1"' "$TMP/emit_probe.ll" && ll_ok=1
+    else
+        grep -q '"target-cpu"=' "$TMP/emit_probe.ll" && ll_ok=1
+    fi
+fi
+if [[ "$ll_ok" -eq 1 ]]; then
+    ok "56. Wave 42-47 gate (Shared/ObjectPool/AlCertBundle, 20-kw grammar, DiagBag/JSON/SARIF 2.1.0, guide agent ${gd_words}w, ci-plan/v1, affected/classify, packed/yield/effects_poly/iter/tpde_wasm32, emit-llvm target-cpu+hexfloat+0 freeze) passes"
+else
+    fail "56. Wave 42-47 gate failed: sh=$o_sh op=$o_op ac=$o_ac gr=$o_gr db=$o_db jd=$o_jd ls=$o_ls sr=$o_sr gd_words=$gd_words cp=$o_cp af=$o_af pk=$o_pk yd=$o_yd ef=$o_ef it=$o_it tw=$o_tw ll=$o_ll"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -1747,7 +1811,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -1791,7 +1855,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 55); do
+for tid in $(seq 1 56); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -1809,4 +1873,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 55 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 56 ]]

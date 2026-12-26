@@ -222,6 +222,7 @@ pub struct SynthCore {
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"repr")
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"target")
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"packed")
+            || SynthCore.eqWord(src, lo: lo, hi: hi, b"seamState")
     }
 
     private static fun isBuiltinAttrHi(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
@@ -234,9 +235,10 @@ pub struct SynthCore {
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"trustedBoundary")
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"unchecked")
             || SynthCore.eqWord(src, lo: lo, hi: hi, b"bits")
+            || SynthCore.eqWord(src, lo: lo, hi: hi, b"migrate")
     }
 
-    /// Returns `true` iff `src[lo..hi]` names one of the 18 canonical `lowerCamelCase` compiler attributes.
+    /// Returns `true` iff `src[lo..hi]` names one of the 20 canonical `lowerCamelCase` compiler attributes.
     pub static fun isKnownBuiltinAttr(_ src: Span<u8>, lo: usize, hi: usize) -> bool {
         SynthCore.isBuiltinAttrLo(src, lo: lo, hi: hi) || SynthCore.isBuiltinAttrHi(src, lo: lo, hi: hi)
     }

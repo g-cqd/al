@@ -6,3 +6,4 @@ use al.std.io.atomic_file
 use al.std.io.file
 use al.std.io.posix
 use al.std.io.stdio
+use al.std.io.stream

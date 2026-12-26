@@ -343,7 +343,7 @@ pub linear struct MarkupTree {
         let total: u32 = doc.slotCount()
         var tok: u32 = 0
         var curParent: u32 = 0
-        for tok < total limit 1_048_576 {
+        while tok < total limit 1_048_576 {
             curParent = self.stepToken(doc, tok: tok, curParent: curParent, isHTML: isHTML)
             let nxt: u32 = doc.nextToken(tok)
             if nxt <= tok {

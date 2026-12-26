@@ -24,7 +24,7 @@ pub struct JSONScan: Sendable {
         let vLf = Simd16<u8>.splat('\n')
         let vCr = Simd16<u8>.splat('\r')
         let vAll = Simd16<u8>.splat(0xFF)
-        for p + 16 <= end invariant p >= start && p <= end limit end - p {
+        while p + 16 <= end invariant p >= start && p <= end limit end - p {
             let chunk = Simd16<u8>.load(buf, at: p)
             let isWS: Simd16<u8> = chunk.eqMask(vSp) | chunk.eqMask(vTab) | chunk.eqMask(vLf) | chunk.eqMask(vCr)
             let nonWS: u32 = (isWS ^ vAll).movemask()
@@ -35,7 +35,7 @@ pub struct JSONScan: Sendable {
             p += 16
         }
         if p < start || p > end { return start }
-        for p < end && ASCII.isJSONSpace(buf[p]) invariant p >= start && p <= end limit end - p {
+        while p < end && ASCII.isJSONSpace(buf[p]) invariant p >= start && p <= end limit end - p {
             p += 1
         }
         p
@@ -66,7 +66,7 @@ pub struct JSONScan: Sendable {
         let vSlash = Simd16<u8>.splat('\\')
         let vCtrlMask = Simd16<u8>.splat(0xE0)
         let vZero = Simd16<u8>.zero()
-        for p + 16 <= end invariant p >= start && p <= end limit end - p {
+        while p + 16 <= end invariant p >= start && p <= end limit end - p {
             let chunk = Simd16<u8>.load(buf, at: p)
             let special: Simd16<u8> = chunk.eqMask(vQuote) | chunk.eqMask(vSlash) | (chunk & vCtrlMask).eqMask(vZero)
             let mask: u32 = special.movemask()
@@ -136,7 +136,7 @@ pub struct JSONScan: Sendable {
     } {
         var p: usize = p0 + 16 <= end ? JSONScan.skipPlainStringBytes(buf, from: p0, end: end) : p0
         var escaped: u64 = 0
-        for p < end invariant p >= p0 && p <= end && escaped <= 1 limit end - p {
+        while p < end invariant p >= p0 && p <= end && escaped <= 1 limit end - p {
             let c: u8 = buf[p]
             if c == '"' { return (((p + 1) as u64) << 1) | escaped }
             if c < 0x20 { return 0 }
@@ -162,7 +162,7 @@ pub struct JSONScan: Sendable {
     } {
         var p: usize = start + 1
         let fastLim: usize = (end - p) < 16 ? end : (p + 16)
-        for p < fastLim invariant p >= start + 1 && p <= end limit 16 {
+        while p < fastLim invariant p >= start + 1 && p <= end limit 16 {
             let c: u8 = buf[p]
             if c == '"' { return ((p + 1) as u64) << 1 }
             if c == '\\' || c < 0x20 { return JSONScan.scanStringSlow(buf, from: p, end: end) }
@@ -179,7 +179,7 @@ pub struct JSONScan: Sendable {
         ensures result >= start && result <= end
     } {
         var p: usize = start
-        for p < end && (buf[p] -% '0') <= 9 invariant p >= start && p <= end limit end - p {
+        while p < end && (buf[p] -% '0') <= 9 invariant p >= start && p <= end limit end - p {
             p += 1
         }
         p

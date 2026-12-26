@@ -204,7 +204,7 @@ pub struct HTMLRules: Sendable {
     spec { effects unsafe } {
         let bytes: *u8 = ptr
         var p: u64 = start
-        for p < len limit 1_048_576 {
+        while p < len limit 1_048_576 {
             let lt: u64 = ByteScan.findByte(ptr, from: p, to: len, needle: '<')
             if lt >= len {
                 return len

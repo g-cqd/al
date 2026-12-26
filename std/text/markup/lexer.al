@@ -71,7 +71,7 @@ pub struct MarkupParseState {
     spec { effects unsafe } {
         let b0: u8 = *(lit as *u8)
         var p: u64 = start
-        for p < self.len limit 1_048_576 {
+        while p < self.len limit 1_048_576 {
             p = ByteScan.findByte(self.ptr, from: p, to: self.len, needle: b0)
             if p >= self.len {
                 return 0xFFFF_FFFF_FFFF_FFFF
@@ -98,7 +98,7 @@ pub struct MarkupParseState {
     spec { effects unsafe } {
         let stk: *u64 = self.openStack
         var d: u32 = self.depth()
-        for d > 0 limit 256 {
+        while d > 0 limit 256 {
             let slot: u64 = stk[(d - 1) as u64]
             if self.sameSlice(slot, startB: startB, endB: endB) {
                 self.setDepth(d - 1)
@@ -147,7 +147,7 @@ pub struct MarkupLexer: Sendable {
         }
         let src: *u8 = st.ptr
         var p: u64 = start
-        for p < end limit 65_536 {
+        while p < end limit 65_536 {
             let stop: u64 = ByteScan.findAny4(st.ptr, from: p, to: end, '&', '\r', ']', ']')
             if stop >= end {
                 return true
@@ -235,7 +235,7 @@ pub struct MarkupLexer: Sendable {
         let dst: u64 = doc.rawScratch
         var outPos: u64 = scStart
         var cur: u64 = start
-        for cur < end limit 16_777_216 {
+        while cur < end limit 16_777_216 {
             try MarkupLexer.stepDecodeByte(
                 st, &cur, end: end, dst: dst, &outPos, scCap: scCap, isAttr: isAttr
             )
@@ -256,7 +256,7 @@ pub struct MarkupLexer: Sendable {
             throw .expected(pos as u32)
         }
         pos +%= 1
-        for pos < st.len limit 256 {
+        while pos < st.len limit 256 {
             if !MarkupCodec.isNameByte(src[pos]) {
                 break
             }
@@ -302,7 +302,7 @@ pub struct MarkupLexer: Sendable {
         let src: *u8 = st.ptr
         var depth: i32 = 0
         var quote: u8 = 0
-        for pos < st.len limit 65_536 {
+        while pos < st.len limit 65_536 {
             if quote == 0 && depth > 0 && st.matches(at: pos, "<!--") {
                 let cEnd: u64 = st.findBytes(from: pos +% 4, "-->")
                 if cEnd == 0xFFFF_FFFF_FFFF_FFFF {
@@ -429,7 +429,7 @@ pub struct MarkupLexer: Sendable {
             throw .expected(pos as u32)
         }
         let uStart: u64 = pos
-        for pos < st.len limit 1024 {
+        while pos < st.len limit 1024 {
             let b: u8 = src[pos]
             if MarkupCodec.isSpace(b) || b == '>' || b == '/' {
                 break

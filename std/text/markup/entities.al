@@ -172,7 +172,7 @@ pub struct MarkupEntities: Sendable {
         }
         let scanMax: usize = (pos +% 16 < length) ? (pos +% 16) : length
         var semi: usize = pos +% 1
-        for semi < scanMax && src[semi] != ';' invariant semi <= scanMax limit (scanMax -% semi) +% 1 {
+        while semi < scanMax && src[semi] != ';' invariant semi <= scanMax limit (scanMax -% semi) +% 1 {
             semi +%= 1
         }
         if semi >= scanMax || src[semi] != ';' || semi <= pos +% 1 {

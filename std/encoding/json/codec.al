@@ -185,7 +185,7 @@ pub struct JSONCodec: Sendable {
         var tape = Span<u64>(stack: 512)
         var stack = Span<u32>(stack: 64)
         var scratch = Span<u8>(stack: 512)
-        let parsed: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 32)
+        let parsed: u64 = JSONTape.parseSpan(doc, &tape, &stack)
         if (parsed >> 32) != 0 {
             return fallback
         }
@@ -209,7 +209,7 @@ pub struct JSONCodec: Sendable {
         var tape = Span<u64>(stack: 512)
         var stack = Span<u32>(stack: 64)
         var scratch = Span<u8>(stack: 512)
-        let parsed: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 32)
+        let parsed: u64 = JSONTape.parseSpan(doc, &tape, &stack)
         if (parsed >> 32) != 0 {
             return fallback
         }
@@ -240,7 +240,7 @@ pub struct JSONCodec: Sendable {
         var tape = Span<u64>(stack: 512)
         var stack = Span<u32>(stack: 64)
         var scratch = Span<u8>(stack: 512)
-        let parsed: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 32)
+        let parsed: u64 = JSONTape.parseSpan(doc, &tape, &stack)
         if (parsed >> 32) != 0 {
             return 0
         }

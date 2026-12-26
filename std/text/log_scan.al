@@ -115,7 +115,7 @@ pub struct LogScan: Sendable {
                 break
             }
             var end: usize = pos
-            for end < length && src[end] != '\n' invariant end >= pos && end <= length limit (length -% end) +% 1 {
+            while end < length && src[end] != '\n' invariant end >= pos && end <= length limit (length -% end) +% 1 {
                 end +%= 1
             }
             lines +%= 1

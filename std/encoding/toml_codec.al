@@ -323,7 +323,7 @@ pub struct TOMLDecoder: Sendable {
         var inSec: bool = self.targetSection.isEmpty
         var pos: usize = 0
         var found = TOMLEntry(kind: TOMLLineKind.eof, keyStart: 0, keyEnd: 0, valueStart: 0, valueEnd: 0, nextOffset: 0)
-        for pos < doc.count limit 65_536 {
+        while pos < doc.count limit 65_536 {
             let e: TOMLEntry = TOML.nextEntry(doc, from: pos, end: doc.count)
             if e.kind == TOMLLineKind.eof { break }
             if e.kind == TOMLLineKind.invalid {

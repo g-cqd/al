@@ -74,7 +74,7 @@ pub struct ProtoWKT: Sendable {
         var p: usize = start
         var v: i64 = 0
         var digits: i64 = 0
-        for p < limit invariant p >= start && p <= limit && v >= 0 && v <= 999_999_999 && digits >= 0 && digits <= 10 limit limit - p + 1 {
+        while p < limit invariant p >= start && p <= limit && v >= 0 && v <= 999_999_999 && digits >= 0 && digits <= 10 limit limit - p + 1 {
             let b: u8 = buf[p]
             if b < '0' || b > '9' {
                 break
@@ -274,7 +274,7 @@ pub struct ProtoWKT: Sendable {
     } {
         var p: usize = start
         var whole: i64 = 0
-        for p < limit && buf[p] >= '0' && buf[p] <= '9' invariant p >= start && p <= limit && whole >= 0 && whole <= 1_000_000_000_000 limit limit - p + 1 {
+        while p < limit && buf[p] >= '0' && buf[p] <= '9' invariant p >= start && p <= limit && whole >= 0 && whole <= 1_000_000_000_000 limit limit - p + 1 {
             if p - start >= 12 || whole > 99_999_999_999 {
                 return -1
             }
