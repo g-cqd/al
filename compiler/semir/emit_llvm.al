@@ -82,8 +82,8 @@ pub struct SemLlvmEmit {
         if !allowOpt {
             return 0
         }
-        let nuw: u16 = (semFlags & SemOp.flagNuw()) != 0 ? SemLlvmOp.irFlagNuw() : 0
-        let nsw: u16 = (semFlags & SemOp.flagNsw()) != 0 ? SemLlvmOp.irFlagNsw() : 0
+        let nuw: u16 = (semFlags & SemOp.flagNuw) != 0 ? SemLlvmOp.irFlagNuw() : 0
+        let nsw: u16 = (semFlags & SemOp.flagNsw) != 0 ? SemLlvmOp.irFlagNsw() : 0
         nuw | nsw
     }
 
@@ -96,7 +96,7 @@ pub struct SemLlvmEmit {
         requires irOut.count <= 2_000_000 && irCount.count >= 1 && nextReg.count >= 1
         ensures result <= 1
     } {
-        if allowProofs && (semFlags & SemOp.flagOverflowProven()) != 0 {
+        if allowProofs && (semFlags & SemOp.flagOverflowProven) != 0 {
             let f: u16 = SemLlvmEmit.arithIrFlags(semFlags: semFlags, allowOpt: allowOpt)
             let _ok1: bool = SemLlvmBuf.pushInstFlags(&irOut, &irCount, op: llvmOp, ty: llvmTy, irFlags: f, dst: dst, a: a, b: b)
             return 0
@@ -127,8 +127,8 @@ pub struct SemLlvmEmit {
         requires irOut.count <= 2_000_000 && irCount.count >= 1 && nextReg.count >= 1
         ensures result <= 1
     } {
-        let exactF: u16 = (allowOpt && (semFlags & SemOp.flagExact()) != 0) ? SemLlvmOp.irFlagExact() : 0
-        if allowProofs && (semFlags & SemOp.flagNonZero()) != 0 {
+        let exactF: u16 = (allowOpt && (semFlags & SemOp.flagExact) != 0) ? SemLlvmOp.irFlagExact() : 0
+        if allowProofs && (semFlags & SemOp.flagNonZero) != 0 {
             let _ok: bool = SemLlvmBuf.pushInstFlags(
                 &irOut, &irCount, op: SemLlvmOp.udiv(), ty: llvmTy, irFlags: exactF, dst: dst, a: a, b: b
             )
@@ -164,7 +164,7 @@ pub struct SemLlvmEmit {
         ensures result <= 1
     } {
         effIdxOut[0] = idxReg
-        if (flags & SemOp.flagCtMasked()) != 0 {
+        if (flags & SemOp.flagCtMasked) != 0 {
             let cmpR: u32 = nextReg[0]
             nextReg[0] = cmpR +% 1
             let mask64: u32 = nextReg[0]
@@ -177,7 +177,7 @@ pub struct SemLlvmEmit {
             effIdxOut[0] = mskR
             return 1
         }
-        if !allowProofs || (flags & SemOp.flagBoundsProven()) == 0 {
+        if !allowProofs || (flags & SemOp.flagBoundsProven) == 0 {
             let cmpR: u32 = nextReg[0]
             nextReg[0] = cmpR +% 1
             let okLbl: u32 = nextReg[0]
@@ -211,7 +211,7 @@ pub struct SemLlvmEmit {
         )
         let gepR: u32 = nextReg[0]
         nextReg[0] = gepR +% 1
-        let inbF: u16 = (allowOpt && (flags & SemOp.flagBoundsProven()) != 0 && (flags & SemOp.flagCtMasked()) == 0)
+        let inbF: u16 = (allowOpt && (flags & SemOp.flagBoundsProven) != 0 && (flags & SemOp.flagCtMasked) == 0)
         ? SemLlvmOp.irFlagInbounds()
         : 0
         let _g: bool = SemLlvmBuf.pushInstFlags(
@@ -232,18 +232,18 @@ pub struct SemLlvmEmit {
         effects no_alloc, no_recursion
         requires irOut.count <= 2_000_000 && irCount.count >= 1
     } {
-        if op == SemOp.opOr() {
-            let f: u16 = (allowOpt && (flags & SemOp.flagDisjoint()) != 0) ? SemLlvmOp.irFlagDisjoint() : 0
+        if op == SemOp.opOr {
+            let f: u16 = (allowOpt && (flags & SemOp.flagDisjoint) != 0) ? SemLlvmOp.irFlagDisjoint() : 0
             let _ok: bool = SemLlvmBuf.pushInstFlags(&irOut, &irCount, op: SemLlvmOp.bitOr(), ty: ty, irFlags: f, dst: dst, a: a, b: b)
             return true
         }
-        if op == SemOp.opLshr() {
-            let f: u16 = (allowOpt && (flags & SemOp.flagExact()) != 0) ? SemLlvmOp.irFlagExact() : 0
+        if op == SemOp.opLshr {
+            let f: u16 = (allowOpt && (flags & SemOp.flagExact) != 0) ? SemLlvmOp.irFlagExact() : 0
             let _ok: bool = SemLlvmBuf.pushInstFlags(&irOut, &irCount, op: SemLlvmOp.lshr(), ty: ty, irFlags: f, dst: dst, a: a, b: b)
             return true
         }
-        if op == SemOp.opZext() {
-            let f: u16 = (allowOpt && (flags & SemOp.flagNneg()) != 0) ? SemLlvmOp.irFlagNneg() : 0
+        if op == SemOp.opZext {
+            let f: u16 = (allowOpt && (flags & SemOp.flagNneg) != 0) ? SemLlvmOp.irFlagNneg() : 0
             let _ok: bool = SemLlvmBuf.pushInstFlags(&irOut, &irCount, op: SemLlvmOp.zext(), ty: ty, irFlags: f, dst: dst, a: a, b: 0)
             return true
         }
@@ -258,15 +258,15 @@ pub struct SemLlvmEmit {
         effects no_alloc, no_recursion
         requires irOut.count <= 2_000_000 && irCount.count >= 1
     } {
-        if op == SemOp.opConst() {
+        if op == SemOp.opConst {
             let _ok: bool = SemLlvmBuf.pushInst(&irOut, &irCount, op: SemLlvmOp.iconst(), ty: ty, dst: dst, a: a, b: 0)
             return true
         }
-        if op == SemOp.opParam() {
+        if op == SemOp.opParam {
             let _ok: bool = SemLlvmBuf.pushInst(&irOut, &irCount, op: SemLlvmOp.paramBind(), ty: ty, dst: dst, a: a, b: 0)
             return true
         }
-        if op == SemOp.opAddWrap() {
+        if op == SemOp.opAddWrap {
             let _ok: bool = SemLlvmBuf.pushInst(&irOut, &irCount, op: SemLlvmOp.add(), ty: ty, dst: dst, a: a, b: b)
             return true
         }
@@ -297,25 +297,25 @@ pub struct SemLlvmEmit {
         if SemLlvmEmit.emitSimpleValueOp(&irOut, &irCount, op: op, ty: ty, dst: dst, a: a, b: b, flags: flags, allowOpt: allowOpt) {
             return 0
         }
-        if op == SemOp.opAddChecked() || op == SemOp.opSubChecked() || op == SemOp.opMulChecked() {
-            let llvmOp: u32 = op == SemOp.opAddChecked()
+        if op == SemOp.opAddChecked || op == SemOp.opSubChecked || op == SemOp.opMulChecked {
+            let llvmOp: u32 = op == SemOp.opAddChecked
             ? SemLlvmOp.add()
-            : (op == SemOp.opSubChecked() ? SemLlvmOp.sub() : SemLlvmOp.mul())
+            : (op == SemOp.opSubChecked ? SemLlvmOp.sub() : SemLlvmOp.mul())
             return SemLlvmEmit.emitCheckedArith(
                 &irOut, &irCount, &nextReg, llvmOp: llvmOp, llvmTy: ty, dst: dst, a: a, b: b,
                 semFlags: flags, allowProofs: allowProofs, allowOpt: allowOpt
             )
         }
-        if op == SemOp.opUdiv() {
+        if op == SemOp.opUdiv {
             return SemLlvmEmit.emitUdivChecked(
                 &irOut, &irCount, &nextReg, llvmTy: ty, dst: dst, a: a, b: b,
                 semFlags: flags, allowProofs: allowProofs, allowOpt: allowOpt
             )
         }
-        if op == SemOp.opLoadSpan() || op == SemOp.opStoreSpan() {
+        if op == SemOp.opLoadSpan || op == SemOp.opStoreSpan {
             return SemLlvmEmit.emitSpanAccess(
                 &irOut, &irCount, &nextReg, llvmTy: ty, dst: dst, baseOrLen: a, idxOrVal: b,
-                flags: flags, allowProofs: allowProofs, allowOpt: allowOpt, isStore: op == SemOp.opStoreSpan()
+                flags: flags, allowProofs: allowProofs, allowOpt: allowOpt, isStore: op == SemOp.opStoreSpan
             )
         }
         SemLlvmEmit.emitControlOrMem(&irOut, &irCount, op: op, ty: ty, dst: dst, a: a, b: b)
@@ -324,8 +324,8 @@ pub struct SemLlvmEmit {
 
     private static fun isCallLikeOp(_ op: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        op == SemOp.opCall() || op == SemOp.opRelease() || op == SemOp.opDeferEdge()
-            || op == SemOp.opAsyncSpawn() || op == SemOp.opAsyncJoin()
+        op == SemOp.opCall || op == SemOp.opRelease || op == SemOp.opDeferEdge
+            || op == SemOp.opAsyncSpawn || op == SemOp.opAsyncJoin
     }
 
     private static fun emitControlOrMem(
@@ -335,15 +335,15 @@ pub struct SemLlvmEmit {
         effects no_alloc, no_recursion
         requires irOut.count <= 2_000_000 && irCount.count >= 1
     } {
-        if op == SemOp.opStoreField() {
+        if op == SemOp.opStoreField {
             let _ok: bool = SemLlvmBuf.pushInst(&irOut, &irCount, op: SemLlvmOp.store(), ty: ty, dst: 0, a: b, b: a)
             return
         }
-        if op == SemOp.opLoadField() {
+        if op == SemOp.opLoadField {
             let _ok: bool = SemLlvmBuf.pushInst(&irOut, &irCount, op: SemLlvmOp.fieldGet(), ty: ty, dst: dst, a: a, b: b)
             return
         }
-        if op == SemOp.opMove() {
+        if op == SemOp.opMove {
             let _ok: bool = SemLlvmBuf.pushInst(&irOut, &irCount, op: SemLlvmOp.add(), ty: ty, dst: dst, a: a, b: 0)
             return
         }
@@ -351,17 +351,17 @@ pub struct SemLlvmEmit {
             let _ok: bool = SemLlvmBuf.pushInst(&irOut, &irCount, op: SemLlvmOp.callOp(), ty: ty, dst: dst, a: a, b: b)
             return
         }
-        if op == SemOp.opBranch() {
+        if op == SemOp.opBranch {
             let _ok: bool = SemLlvmBuf.pushInst(&irOut, &irCount, op: SemLlvmOp.br(), ty: 0, dst: 0, a: a, b: 0)
             return
         }
-        if op == SemOp.opCondBr() {
+        if op == SemOp.opCondBr {
             let thenBlk: u32 = (b >> 16) & 0xFFFF
             let elseBlk: u32 = b & 0xFFFF
             let _ok: bool = SemLlvmBuf.pushInst(&irOut, &irCount, op: SemLlvmOp.condBr(), ty: 0, dst: a, a: thenBlk, b: elseBlk)
             return
         }
-        if op == SemOp.opRet() || op == SemOp.opThrow() {
+        if op == SemOp.opRet || op == SemOp.opThrow {
             let _ok: bool = SemLlvmBuf.pushInst(&irOut, &irCount, op: SemLlvmOp.ret(), ty: ty, dst: 0, a: a, b: 0)
         }
     }
@@ -448,14 +448,14 @@ pub struct SemLlvmEmit {
 
 test "SemLlvmEmit elides runtime check when flagOverflowProven is set on public add" {
     var words = Span<u64>(stack: 6)
-    words[0] = SemInstBuf.packWord0(op: SemOp.opParam(), qualifiers: 0, flags: 0, typeID: SemType.typeU64())
+    words[0] = SemInstBuf.packWord0(op: SemOp.opParam, qualifiers: 0, flags: 0, typeID: SemType.typeU64())
     words[1] = 0
-    words[2] = SemInstBuf.packWord0(op: SemOp.opAddChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU64())
+    words[2] = SemInstBuf.packWord0(op: SemOp.opAddChecked, qualifiers: 0, flags: 0, typeID: SemType.typeU64())
     words[3] = SemInstBuf.packWord1(arg0: 0, arg1: 0)
     var irOut = Span<u64>(stack: 32)
     var irCnt: Span<u32> = [0]
     let rUnproven: usize = SemLlvmEmit.emitFunction(words, instCount: 2, &irOut, &irCnt)
-    words[2] = SemInstBuf.packWord0(op: SemOp.opAddChecked(), qualifiers: 0, flags: SemOp.flagOverflowProven(), typeID: SemType.typeU64())
+    words[2] = SemInstBuf.packWord0(op: SemOp.opAddChecked, qualifiers: 0, flags: SemOp.flagOverflowProven, typeID: SemType.typeU64())
     irCnt[0] = 0
     let rProven: usize = SemLlvmEmit.emitFunction(words, instCount: 2, &irOut, &irCnt)
     expect(rUnproven == 1 && rProven == 0)

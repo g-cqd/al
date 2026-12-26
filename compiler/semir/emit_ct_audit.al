@@ -2,10 +2,10 @@
 ///
 /// Enforces two hardware-level cryptographic invariants directly over verified `SemInstBuf`:
 /// 1. **Constant-Time / Blade SLH:** Zero `secret`-tainted `opCondBr`, and every `secret`-tainted
-///    `opLoadSpan` must carry `SemOp.flagCtMasked()` (branchless index mask + speculation barrier).
+///    `opLoadSpan` must carry `SemOp.flagCtMasked` (branchless index mask + speculation barrier).
 /// 2. **Apple Silicon M1/M2 DMP Pointer-Chasing Immunity:** Every `secret`-tainted `opStoreSpan` or
 ///    `opStoreField` of a 64-bit value (`typeU64`/`typeI64`/`typeUsize`/`typeF64`) must carry
-///    `SemOp.flagDmpSafe()` (proving upper bits `< (1 << 52)`, so Apple's DMP cannot dereference
+///    `SemOp.flagDmpSafe` (proving upper bits `< (1 << 52)`, so Apple's DMP cannot dereference
 ///    secret limb values as heap pointers).
 proven mod compiler.semir.emit_ct_audit
 
@@ -65,7 +65,7 @@ pub struct SemCtDmpAudit {
     } {
         if isSpanStore {
             let idxQ: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg0))
-            if !SemType.canBranchOrIndex(idxQ) && (flags & SemOp.flagCtMasked()) == 0 {
+            if !SemType.canBranchOrIndex(idxQ) && (flags & SemOp.flagCtMasked) == 0 {
                 return SemCtDmpAudit.diagUnmaskedSecretLoad()
             }
         }
@@ -73,7 +73,7 @@ pub struct SemCtDmpAudit {
         let isSecret: bool = !SemType.canBranchOrIndex(qual) || !SemType.canBranchOrIndex(valQ)
         // Flag both 64-bit scalars AND aggregate struct/enum types (typeID >= 13) unless DMP-safe proven.
         let mayContainPtr: bool = SemCtDmpAudit.isWide64Scalar(typeID) || typeID >= 13
-        if isSecret && mayContainPtr && (flags & SemOp.flagDmpSafe()) == 0 {
+        if isSecret && mayContainPtr && (flags & SemOp.flagDmpSafe) == 0 {
             return SemCtDmpAudit.diagUnsafeDmpSecretStore()
         }
         SemCtDmpAudit.diagOk()
@@ -106,7 +106,7 @@ pub struct SemCtDmpAudit {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && qual <= 15
     } {
-        if (flags & SemOp.flagProofOptMask()) == 0 {
+        if (flags & SemOp.flagProofOptMask) == 0 {
             return false
         }
         isConstantTimeFn || !SemType.canBranchOrIndex(qual)
@@ -121,17 +121,17 @@ pub struct SemCtDmpAudit {
         requires words.count <= 2_000_000 && qual <= 15
         ensures result <= 4
     } {
-        if op == SemOp.opLoadSpan() {
+        if op == SemOp.opLoadSpan {
             let idxQ: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg1))
             let secretAccess: bool = !SemType.canBranchOrIndex(idxQ) || !SemType.canBranchOrIndex(qual)
-            return secretAccess && (flags & SemOp.flagCtMasked()) == 0
+            return secretAccess && (flags & SemOp.flagCtMasked) == 0
             ? SemCtDmpAudit.diagUnmaskedSecretLoad()
             : SemCtDmpAudit.diagOk()
         }
-        if op == SemOp.opStoreSpan() || op == SemOp.opStoreField() {
+        if op == SemOp.opStoreSpan || op == SemOp.opStoreField {
             return SemCtDmpAudit.auditStoreDmp(
                 words, qual: qual, flags: flags, typeID: typeID,
-                arg0: arg0, arg1: arg1, isSpanStore: op == SemOp.opStoreSpan()
+                arg0: arg0, arg1: arg1, isSpanStore: op == SemOp.opStoreSpan
             )
         }
         SemCtDmpAudit.diagOk()
@@ -157,7 +157,7 @@ pub struct SemCtDmpAudit {
         ) {
             return SemCtDmpAudit.diagSecretProofOpt()
         }
-        if op == SemOp.opCondBr() {
+        if op == SemOp.opCondBr {
             let condQ: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg0))
             return (!SemType.canBranchOrIndex(qual) || !SemType.canBranchOrIndex(condQ))
             ? SemCtDmpAudit.diagSecretBranch()
@@ -212,7 +212,7 @@ pub struct SemCtDmpAudit {
             var code: u32 = SemCtDmpAudit.auditInst(words, at: i, isConstantTimeFn: isConstantTimeFn)
             if code == 0 && tainted {
                 let flags: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: i as u32))
-                if (flags & SemOp.flagProofOptMask()) != 0 {
+                if (flags & SemOp.flagProofOptMask) != 0 {
                     code = SemCtDmpAudit.diagSecretProofOpt()
                 }
             }
@@ -251,12 +251,12 @@ test "SemCtDmpAudit blocks proof-driven opt flags on secret/constant_time instru
     var codes = Span<u32>(stack: 4)
     var insts = Span<u32>(stack: 4)
     // Inst 0: secret param; Inst 1: add with flagNuw on secret -> must reject.
-    words[0] = SemInstBuf.packWord0(op: SemOp.opParam(), qualifiers: SemType.qualSecret(), flags: 0, typeID: SemType.typeU64())
+    words[0] = SemInstBuf.packWord0(op: SemOp.opParam, qualifiers: SemType.qualSecret(), flags: 0, typeID: SemType.typeU64())
     words[1] = 0
-    words[2] = SemInstBuf.packWord0(op: SemOp.opAddWrap(), qualifiers: 0, flags: SemOp.flagNuw(), typeID: SemType.typeU64())
+    words[2] = SemInstBuf.packWord0(op: SemOp.opAddWrap, qualifiers: 0, flags: SemOp.flagNuw, typeID: SemType.typeU64())
     words[3] = SemInstBuf.packWord1(arg0: 0, arg1: 0)
     expect(SemCtDmpAudit.auditFunctionWithCt(words, instCount: 2, isConstantTimeFn: true, &codes, &insts) >= 1)
     // Clean CT add with zero opt flags -> 0 errors
-    words[2] = SemInstBuf.packWord0(op: SemOp.opAddWrap(), qualifiers: 0, flags: 0, typeID: SemType.typeU64())
+    words[2] = SemInstBuf.packWord0(op: SemOp.opAddWrap, qualifiers: 0, flags: 0, typeID: SemType.typeU64())
     expect(SemCtDmpAudit.auditFunctionWithCt(words, instCount: 2, isConstantTimeFn: true, &codes, &insts) == 0)
 }

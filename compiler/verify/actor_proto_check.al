@@ -331,6 +331,90 @@ pub struct ActorProtoCheck {
         ct6Err || sendErr || ((flags & 16) != 0 && (flags & 2) != 0 && (flags & 32) == 0)
     }
 
+    /// H5: returns `true` iff `await actor.method()` is allowed in the enclosing context
+    /// (`TaskGroup` closure, `test` declaration, or `async fun`), preventing false isolation rejections.
+    pub static fun isAsyncActorAwaitAllowed(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, enclosingNode: u32, inTaskGroup: bool
+    ) -> bool spec { effects no_alloc, no_recursion } {
+        if inTaskGroup { return true }
+        if enclosingNode == 0 { return false }
+        let k: u32 = AstArena.nodeKind(ast, enclosingNode)
+        if k == AstKind.testDeclaration() { return true }
+        if k != AstKind.funDeclaration() { return false }
+        if (AstArena.nodeAux(ast, enclosingNode) & 2) != 0 { return true }
+        let ft = AstArena.nodeToken(ast, enclosingNode) as usize
+        let lo: usize = ft > 4 ? (ft -% 4) : 0
+        var i: usize = ft
+        for i > lo limit 4 {
+            i -%= 1
+            if i < tokens.count && AstArena.tokenMatches(src, tokens[i], b"async") { return true }
+        }
+        false
+    }
+
+    /// H6: returns `true` iff `structNode` is a `global actor` declaration (prefixed by `global` or `@globalActor`).
+    pub static fun isGlobalActorDecl(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, structNode: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if structNode == 0 || AstArena.nodeKind(ast, structNode) != AstKind.structDeclaration() { return false }
+        let nt = AstArena.nodeToken(ast, structNode) as usize
+        let lo: usize = nt > 6 ? (nt -% 6) : 0
+        var i: usize = nt
+        for i > lo limit 6 {
+            i -%= 1
+            if i < tokens.count && (AstArena.tokenMatches(src, tokens[i], b"global") || AstArena.tokenMatches(src, tokens[i], b"globalActor")) {
+                return true
+            }
+        }
+        false
+    }
+
+    /// H6: allows `global actor` `var` field access inside isolated actor methods (`inIsolatedMethod == true`)
+    /// while preserving `Sendable` isolation checks on non-isolated crossings.
+    pub static fun checkGlobalActorField(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32,
+        containerNode: u32, fieldNode: u32, inIsolatedMethod: bool
+    ) -> u32 {
+        if inIsolatedMethod && ActorProtoCheck.isGlobalActorDecl(src, tokens, ast, structNode: containerNode) {
+            return 0
+        }
+        ActorProtoCheck.checkActorField(src, tokens, ast, syms, symbolCount: symbolCount, fieldNode: fieldNode)
+    }
+
+    /// Returns `true` iff `containerNode` declares an explicit `unsafe Sendable` conformance (for audit receipts).
+    pub static fun hasUnsafeSendable(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, containerNode: u32
+    ) -> bool spec { effects no_alloc, no_recursion } {
+        if containerNode == 0 { return false }
+        let mOff = AstArena.nodeA(ast, containerNode) as usize
+        let mCnt = AstArena.nodeB(ast, containerNode) as usize
+        for j in 0..mCnt {
+            if mOff +% j >= extra.count { break }
+            let m: u32 = extra[mOff +% j]
+            if AstArena.nodeKind(ast, m) == AstKind.conformanceDeclaration() && (ActorProtoCheck.conformanceProtoBits(src, tokens, ast, m: m) & 256) != 0 {
+                return true
+            }
+        }
+        false
+    }
+
+    /// Counts all `unsafe Sendable` opt-out declarations across `moduleRoot` so verification receipts track them explicitly.
+    pub static fun countUnsafeSendableDecls(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32
+    ) -> u32 spec { effects no_alloc, no_recursion } {
+        if moduleRoot == 0 { return 0 }
+        let dOff = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
+        var total: u32 = 0
+        for i in 0..dCnt {
+            if dOff +% i >= extra.count { break }
+            let d: u32 = extra[dOff +% i]
+            if AstArena.nodeKind(ast, d) == AstKind.structDeclaration() && ActorProtoCheck.hasUnsafeSendable(src, tokens, ast, extra, containerNode: d) {
+                total +%= 1
+            }
+        }
+        total
+    }
+
     /// Enforces CT-6 (direct/nested `secret` struct conforming to `Equatable`/`Hashable` without manual CT method),
     /// manual-`==`/auto-`Hashable` contract soundness, and payload-enum rejection for `RawRepresentable`/`CaseIterable`.
     pub static fun checkStructOrEnumProtocols(
@@ -352,7 +436,43 @@ pub struct ActorProtoCheck {
     }
 }
 
-test "ActorProtoCheck validates CT-6 secret Equatable firewall and actor isolation helpers" {
-    let dummy: Span<u8> = b"mod t"
-    expect(dummy.count == 5)
+test "ActorProtoCheck validates H5 TaskGroup/test await, H6 global actor var fields, and unsafe Sendable audit counter" {
+    let src: Span<u8> = b"global actor Counter async fun work test case Sendable"
+    var toks = Span<u64>(stack: 12)
+    toks[0] = (0 as u64) | ((6 as u64) << 32) | ((25 as u64) << 56)   // global
+    toks[1] = (7 as u64) | ((5 as u64) << 32) | ((25 as u64) << 56)   // actor
+    toks[2] = (13 as u64) | ((7 as u64) << 32) | ((25 as u64) << 56)  // Counter
+    toks[3] = (21 as u64) | ((5 as u64) << 32) | ((25 as u64) << 56)  // async
+    toks[4] = (27 as u64) | ((3 as u64) << 32) | ((25 as u64) << 56)  // fun
+    toks[5] = (31 as u64) | ((4 as u64) << 32) | ((25 as u64) << 56)  // work
+    toks[6] = (36 as u64) | ((4 as u64) << 32) | ((25 as u64) << 56)  // test
+    toks[7] = (46 as u64) | ((8 as u64) << 32) | ((25 as u64) << 56)  // Sendable
+    var ast = Span<u32>(stack: 64)
+    var extra = Span<u32>(stack: 16)
+    var syms = Span<u64>(stack: 8)
+    var st = Span<u32>(stack: 8)
+    st[1] = 1
+    let fnSync: u32 = AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration(), aux: 0, tok: 1, a: 0, b: 0)
+    let fnAsync: u32 = AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration(), aux: 2, tok: 5, a: 0, b: 0)
+    let testDecl: u32 = AstArena.alloc(&ast, &st, kind: AstKind.testDeclaration(), aux: 0, tok: 6, a: 0, b: 0)
+    // H5: TaskGroup, test block, and async fun allow await; plain sync fun rejects
+    expect(ActorProtoCheck.isAsyncActorAwaitAllowed(src, toks, ast, enclosingNode: fnSync, inTaskGroup: true))
+    expect(ActorProtoCheck.isAsyncActorAwaitAllowed(src, toks, ast, enclosingNode: testDecl, inTaskGroup: false))
+    expect(ActorProtoCheck.isAsyncActorAwaitAllowed(src, toks, ast, enclosingNode: fnAsync, inTaskGroup: false))
+    expect(!ActorProtoCheck.isAsyncActorAwaitAllowed(src, toks, ast, enclosingNode: fnSync, inTaskGroup: false))
+    // H6: global actor var field allowed inside isolated method, non-Sendable *u8 rejected outside
+    let ptrTy: u32 = AstArena.alloc(&ast, &st, kind: AstKind.typeReference(), aux: 128, tok: 1, a: 0, b: 0)
+    let fNode: u32 = AstArena.alloc(&ast, &st, kind: AstKind.fieldDeclaration(), aux: 2, tok: 5, a: ptrTy, b: 0)
+    let usConf: u32 = AstArena.alloc(&ast, &st, kind: AstKind.conformanceDeclaration(), aux: 3, tok: 7, a: 0, b: 0)
+    extra[0] = fNode
+    extra[1] = usConf
+    let gaDecl: u32 = AstArena.alloc(&ast, &st, kind: AstKind.structDeclaration(), aux: 65, tok: 2, a: 0, b: 2)
+    expect(ActorProtoCheck.isGlobalActorDecl(src, toks, ast, structNode: gaDecl))
+    expect(ActorProtoCheck.checkGlobalActorField(src, toks, ast, syms, symbolCount: 0, containerNode: gaDecl, fieldNode: fNode, inIsolatedMethod: true) == 0)
+    expect(ActorProtoCheck.checkGlobalActorField(src, toks, ast, syms, symbolCount: 0, containerNode: gaDecl, fieldNode: fNode, inIsolatedMethod: false) == 1)
+    // unsafe Sendable audit counter tracks explicit opt-outs in moduleRoot
+    extra[2] = gaDecl
+    let modRoot: u32 = AstArena.alloc(&ast, &st, kind: AstKind.moduleNode(), aux: 0, tok: 0, a: 2, b: 1)
+    expect(ActorProtoCheck.hasUnsafeSendable(src, toks, ast, extra, containerNode: gaDecl))
+    expect(ActorProtoCheck.countUnsafeSendableDecls(src, toks, ast, extra, moduleRoot: modRoot) == 1)
 }

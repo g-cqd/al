@@ -18,23 +18,23 @@ native fun write(_ fd: i32, _ buf: Str, _ count: usize) -> i64
 
 /// Flat, stack-allocated binding environment with scope truncation, branch merging, 64-bit origin masks, and slice intervals.
 pub struct OwnershipEnv {
-    pub static fun mutableFlag() -> u32 { 1 }
-    pub static fun consumedFlag() -> u32 { 2 }
-    pub static fun spanFlag() -> u32 { 4 }
-    pub static fun stackLocalFlag() -> u32 { 32 }
-    pub static fun aliasFlag() -> u32 { 64 }
-    pub static fun ffiBorrowFlag() -> u32 { 128 }
-    pub static fun notFound() -> u32 { 0xFFFF_FFFF }
-    pub static fun stickyOriginBit() -> u64 { (1 as u64) << 63 }
+    pub static var mutableFlag: u32 { 1 }
+    pub static var consumedFlag: u32 { 2 }
+    pub static var spanFlag: u32 { 4 }
+    pub static var stackLocalFlag: u32 { 32 }
+    pub static var aliasFlag: u32 { 64 }
+    pub static var ffiBorrowFlag: u32 { 128 }
+    pub static var notFound: u32 { 0xFFFF_FFFF }
+    pub static var stickyOriginBit: u64 { (1 as u64) << 63 }
 
     /// Exact origin bit for binding slot `slot`: `slot < 63 ? (1 << slot) : (1 << 63)`.
     pub static fun slotOriginBit(_ slot: usize) -> u64 {
-        slot < 63 ? ((1 as u64) << (slot as u64)) : OwnershipEnv.stickyOriginBit()
+        slot < 63 ? ((1 as u64) << (slot as u64)) : OwnershipEnv.stickyOriginBit
     }
 
     /// Reads the 64-bit `originMask` of binding `idx` (`>= 48` yields sticky bit 63 in the 256-word slab).
     pub static fun getOrigin(_ flagTable: Span<u32>, idx: usize) -> u64 {
-        if idx >= 48 { return OwnershipEnv.stickyOriginBit() }
+        if idx >= 48 { return OwnershipEnv.stickyOriginBit }
         let off: usize = 128 +% (idx *% 2)
         if off +% 1 >= flagTable.count { return OwnershipEnv.slotOriginBit(idx) }
         let m: u64 = (flagTable[off] as u64) | ((flagTable[off +% 1] as u64) << 32)
@@ -230,7 +230,7 @@ pub struct OwnershipEnv {
                 return
             }
         }
-        let _w: bool = OwnershipEnv.orOrigin(&flagTable, idx: dst, mask: OwnershipEnv.stickyOriginBit())
+        let _w: bool = OwnershipEnv.orOrigin(&flagTable, idx: dst, mask: OwnershipEnv.stickyOriginBit)
     }
 
     private static fun stepLoopClosure(flagTable: inout Span<u32>) -> bool {
@@ -261,7 +261,7 @@ pub struct OwnershipEnv {
         OwnershipEnv.recordLoopEdge(&flagTable, dst: dst, srcMask: srcMask)
         for pass in 0..4 {
             if !OwnershipEnv.stepLoopClosure(&flagTable) { break }
-            if pass == 3 { let _sw: bool = OwnershipEnv.orOrigin(&flagTable, idx: dst, mask: OwnershipEnv.stickyOriginBit()) }
+            if pass == 3 { let _sw: bool = OwnershipEnv.orOrigin(&flagTable, idx: dst, mask: OwnershipEnv.stickyOriginBit) }
         }
         for slot in 0..4 {
             let off: usize = 242 +% (slot *% 2)
@@ -272,7 +272,7 @@ pub struct OwnershipEnv {
             if (OwnershipEnv.getOrigin(flagTable, idx: bA) & OwnershipEnv.getOrigin(flagTable, idx: bB)) != 0
                 && !OwnershipEnv.slicesProvablyDisjoint(flagTable, bA: bA, bB: bB)
             {
-                OwnershipEnv.failAt(src, tokens, tok: flagTable[off +% 1], code: OwnershipEnv.codeExclusive(), &state)
+                OwnershipEnv.failAt(src, tokens, tok: flagTable[off +% 1], code: OwnershipEnv.codeExclusive, &state)
                 flagTable[off] = 0
             }
         }
@@ -318,27 +318,27 @@ pub struct OwnershipEnv {
 
     /// Returns the span flag when `typeToken` names `Span`, else `0`.
     pub static fun spanFlagFor(_ src: Span<u8>, _ tokens: Span<u64>, typeToken: u32) -> u32 {
-        ((typeToken as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[typeToken as usize], 0x6E617053, len: 4)) ? OwnershipEnv.spanFlag() : 0
+        ((typeToken as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[typeToken as usize], 0x6E617053, len: 4)) ? OwnershipEnv.spanFlag : 0
     }
 
-    pub static fun isWritable(_ f: u32) -> bool { (f & 3) == OwnershipEnv.mutableFlag() }
+    pub static fun isWritable(_ f: u32) -> bool { (f & 3) == OwnershipEnv.mutableFlag }
 
     pub static fun fail(state: inout Span<u32>) {
         if state.count >= 2 { state[1] +%= 1 }
     }
 
-    pub static fun codeImmutable() -> u32 { 1 }
-    pub static fun codeConsumed() -> u32 { 2 }
-    pub static fun codeExclusive() -> u32 { 3 }
-    pub static fun codeUnbound() -> u32 { 4 }
-    pub static fun codeUnsupported() -> u32 { 5 }
-    pub static fun codeLoopConsume() -> u32 { 6 }
-    pub static fun codeLinearLeak() -> u32 { 7 }
-    pub static fun codeLinearBranches() -> u32 { 8 }
-    pub static fun codeLinearBorrowed() -> u32 { 9 }
-    pub static fun codeLinearShadow() -> u32 { 10 }
-    pub static fun codeLinearOverwrite() -> u32 { 11 }
-    pub static fun codeStructInit() -> u32 { 12 }
+    pub static var codeImmutable: u32 { 1 }
+    pub static var codeConsumed: u32 { 2 }
+    pub static var codeExclusive: u32 { 3 }
+    pub static var codeUnbound: u32 { 4 }
+    pub static var codeUnsupported: u32 { 5 }
+    pub static var codeLoopConsume: u32 { 6 }
+    pub static var codeLinearLeak: u32 { 7 }
+    pub static var codeLinearBranches: u32 { 8 }
+    pub static var codeLinearBorrowed: u32 { 9 }
+    pub static var codeLinearShadow: u32 { 10 }
+    pub static var codeLinearOverwrite: u32 { 11 }
+    pub static var codeStructInit: u32 { 12 }
     pub static fun declToken(_ f: u32) -> u32 { f >> 8 }
 
     private static fun writeMessageHi(code: u32) {
@@ -410,8 +410,8 @@ pub struct OwnershipEnv {
             OwnershipEnv.fail(&state)
             return
         }
-        let isSpan: bool = (flags & OwnershipEnv.spanFlag()) != 0
-        let aliasBit: u32 = (isSpan || pendingOrig != 0) ? OwnershipEnv.aliasFlag() : 0
+        let isSpan: bool = (flags & OwnershipEnv.spanFlag) != 0
+        let aliasBit: u32 = (isSpan || pendingOrig != 0) ? OwnershipEnv.aliasFlag : 0
         names[n] = OwnershipEnv.nameHash(src, tokens, tok: tok)
         flagTable[n] = ((flags | aliasBit) & 0xFF) | ((tok & 0xFF_FFFF) << 8)
         owners[n] = owner
@@ -427,7 +427,7 @@ pub struct OwnershipEnv {
             i -%= 1
             if i < names.count && names[i] == h { return i as u32 }
         }
-        OwnershipEnv.notFound()
+        OwnershipEnv.notFound
     }
 
     pub static fun snapshot(_ flagTable: Span<u32>, count: usize, out: inout Span<u32>) {
@@ -442,14 +442,14 @@ pub struct OwnershipEnv {
 
     pub static fun mergeConsumed(flagTable: inout Span<u32>, count: usize, _ other: Span<u32>) {
         let n: usize = count <= other.count && count <= flagTable.count ? count : 0
-        let mask: u32 = OwnershipEnv.consumedFlag() | OwnershipEnv.stackLocalFlag() | OwnershipEnv.aliasFlag() | OwnershipEnv.ffiBorrowFlag()
+        let mask: u32 = OwnershipEnv.consumedFlag | OwnershipEnv.stackLocalFlag | OwnershipEnv.aliasFlag | OwnershipEnv.ffiBorrowFlag
         for i in 0..n { flagTable[i] = flagTable[i] | (other[i] & mask) }
     }
 
     pub static fun consumedSince(_ flagTable: Span<u32>, count: usize, _ before: Span<u32>) -> bool {
         let n: usize = count <= before.count && count <= flagTable.count ? count : 0
         for i in 0..n {
-            if (flagTable[i] & OwnershipEnv.consumedFlag()) != 0 && (before[i] & OwnershipEnv.consumedFlag()) == 0 { return true }
+            if (flagTable[i] & OwnershipEnv.consumedFlag) != 0 && (before[i] & OwnershipEnv.consumedFlag) == 0 { return true }
         }
         false
     }
@@ -479,9 +479,9 @@ pub struct OwnershipEnv {
 }
 
 test "OwnershipEnv 64-bit originMask, ffiBorrowFlag, sticky bit 63, and disjoint subslice invariants hold" {
-    expect(OwnershipEnv.isWritable(OwnershipEnv.mutableFlag()) && !OwnershipEnv.isWritable(0) && OwnershipEnv.ffiBorrowFlag() == 128 && (OwnershipEnv.ffiBorrowFlag() & OwnershipEnv.aliasFlag()) == 0)
-    expect(OwnershipEnv.slotOriginBit(0) == 1 && OwnershipEnv.slotOriginBit(63) == OwnershipEnv.stickyOriginBit())
-    expect(OwnershipEnv.slotOriginBit(99) == OwnershipEnv.stickyOriginBit())
+    expect(OwnershipEnv.isWritable(OwnershipEnv.mutableFlag) && !OwnershipEnv.isWritable(0) && OwnershipEnv.ffiBorrowFlag == 128 && (OwnershipEnv.ffiBorrowFlag & OwnershipEnv.aliasFlag) == 0)
+    expect(OwnershipEnv.slotOriginBit(0) == 1 && OwnershipEnv.slotOriginBit(63) == OwnershipEnv.stickyOriginBit)
+    expect(OwnershipEnv.slotOriginBit(99) == OwnershipEnv.stickyOriginBit)
     var fl = Span<u32>(stack: 256)
     var st = Span<u32>(stack: 40)
     OwnershipEnv.setOrigin(&fl, idx: 2, mask: 5)

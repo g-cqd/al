@@ -184,7 +184,7 @@ pub struct CPUMaterialRenderer: Sendable {
     }
 
     private static fun downsampleRegion(_ fb: Framebuffer, aBuf: u64, rx0: u32, ry0: u32, bw: u32, bh: u32, down: u32) spec { effects unsafe } {
-        let fbPix: *u32 = fb.rawPixels()
+        let fbPix: *u32 = fb.rawPixels
         var dst: *u32 = aBuf
         let fbW = fb.width as u64
         for y in 0..(bh as usize) {
@@ -249,7 +249,7 @@ pub struct CPUMaterialRenderer: Sendable {
         )
         let cornerIn: f32 = cornerRadius * s * 1.53 + 2.0
         let pass = SurfacePass(
-            blurBuf: aBuf, fbPix: fb.rawPixels(), fbW: fb.width as u64, bw: bw, bh: bh, rx0: rx0, ry0: ry0, rw: rw, rh: rh,
+            blurBuf: aBuf, fbPix: fb.rawPixels, fbW: fb.width as u64, bw: bw, bh: bh, rx0: rx0, ry0: ry0, rw: rw, rh: rh,
             cx: (rect.x + rect.width * 0.5) * s, cy: (rect.y + rect.height * 0.5) * s,
             hw: rect.width * 0.5 * s, hh: rect.height * 0.5 * s, rad: cornerRadius * s,
             scale: s, curve: cornerCurve, invDown: 1.0 / (down as f32), stepX256: 256 / down,
@@ -261,7 +261,7 @@ pub struct CPUMaterialRenderer: Sendable {
     }
 
     private static fun blitGlyphR8(_ fb: Framebuffer, atlasPix: u64, aw: u32, g: BakedGlyph, dx0: i32, dy0: i32, rgba: u32) spec { effects unsafe } {
-        var fbPix: *u32 = fb.rawPixels()
+        var fbPix: *u32 = fb.rawPixels
         let atlas: *u8 = atlasPix
         let fbW = fb.width as u64
         for row in 0..(g.pixelHeight as usize) {
@@ -294,7 +294,7 @@ pub struct CPUMaterialRenderer: Sendable {
         let px = FloatMath.clamp(FloatMath.floor(fontSize * s + 0.5), lower: 8.0, upper: 256.0) as u32
         let invS: f32 = 1.0 / s
         let hdr: u64 = unsafe { atlas.headerAddress() }
-        let atlasPix: u64 = unsafe { atlas.rawPixels() }
+        let atlasPix: u64 = unsafe { atlas.rawPixels }
         let src = text as *u8
         var buf = Span<u8>(capacity: 256)
         var n: usize = 0

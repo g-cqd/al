@@ -215,6 +215,44 @@ if [ "$H1" != "$H1B" ] || [ "$H1B" != "$H2" ]; then
   exit 1
 fi
 
+PGO_ENABLED="false"
+if [ "${AL_BOOTSTRAP_PGO:-0}" = "1" ]; then
+  echo "=== [PGO] Deterministic single-threaded PGO (--pgo-gen -> merge -> --pgo-use) + DDC parity (SH-C10) ==="
+  LLVM_PROFDATA="${LLVM_PROFDATA:-}"
+  if [ -z "$LLVM_PROFDATA" ]; then
+    for cand in /opt/homebrew/opt/llvm/bin/llvm-profdata /usr/local/opt/llvm/bin/llvm-profdata /usr/bin/llvm-profdata; do
+      if [ -x "$cand" ]; then LLVM_PROFDATA="$cand"; break; fi
+    done
+  fi
+  if [ -z "$LLVM_PROFDATA" ] && command -v llvm-profdata >/dev/null 2>&1; then
+    LLVM_PROFDATA="$(command -v llvm-profdata)"
+  fi
+  if [ -z "$LLVM_PROFDATA" ] && command -v xcrun >/dev/null 2>&1; then
+    LLVM_PROFDATA="$(xcrun -f llvm-profdata 2>/dev/null || true)"
+  fi
+  if [ -z "$LLVM_PROFDATA" ] || [ ! -x "$LLVM_PROFDATA" ]; then
+    echo "FAIL: AL_BOOTSTRAP_PGO=1 requires llvm-profdata (set LLVM_PROFDATA)" >&2
+    exit 1
+  fi
+  mkdir -p "$TMP/pgo"
+  AL_JOBS=1 run_confined "$TMP/al_stage1" build -O3 --single-thread --pgo-gen="$TMP/pgo/al_pgo.profraw" --auto compiler/driver/al_cli.al -o "$TMP/pgo/al_pgo_gen"
+  AL_JOBS=1 run_confined "$TMP/pgo/al_pgo_gen" build-obj -O2 --single-thread --auto compiler/driver/al_cli.al -o "$TMP/pgo/train.o"
+  "$LLVM_PROFDATA" merge -o "$TMP/pgo/al_pgo.profdata" "$TMP/pgo/al_pgo.profraw"
+  AL_JOBS=1 run_confined "$TMP/al_stage1" build -O3 --single-thread --pgo-use="$TMP/pgo/al_pgo.profdata" --auto compiler/driver/al_cli.al -o "$OUT"
+  run_confined "$OUT" build-obj -O3 --auto compiler/driver/al_cli.al -o "$TMP/pgo/stage2_pgo.o"
+  H2_PGO="$(sha256_file "$TMP/pgo/stage2_pgo.o")"
+  H_BIN="$(sha256_file "$OUT")"
+  echo "  SHA-256(stage2_pgo.o) [-O3 PGO]   = $H2_PGO"
+  if [ "$H2_PGO" != "$H1" ]; then
+    echo "FAIL: PGO Stage-2 diverged from Wheeler DDC Stage-1 fixed point!" >&2
+    echo "  expected (stage1.o):     $H1" >&2
+    echo "  got      (stage2_pgo.o): $H2_PGO" >&2
+    exit 1
+  fi
+  PGO_ENABLED="true"
+  echo "  PGO + Wheeler DDC parity VERIFIED: stage2_pgo.o == stage1.o ($H2_PGO)"
+fi
+
 if [ -n "${AL_BOOTSTRAP_HASH_OUT:-}" ]; then
   printf '%s\n' "$H2" > "$AL_BOOTSTRAP_HASH_OUT"
 fi
@@ -235,6 +273,7 @@ cat > "$CERT_PATH" <<EOF
   "stage2_o_sha256": "$H2",
   "stage2_bin_sha256": "$H_BIN",
   "sandbox_enforced": $SANDBOX_ENFORCED,
+  "pgo_enabled": $PGO_ENABLED,
   "reproducible_link": true
 }
 EOF

@@ -232,7 +232,7 @@ pub struct MarkupLexer: Sendable {
         }
         let scStart = doc.scratchCount() as u64
         let scCap: u64 = doc.scratchCapacity()
-        let dst: u64 = doc.rawScratch()
+        let dst: u64 = doc.rawScratch
         var outPos: u64 = scStart
         var cur: u64 = start
         for cur < end limit 16_777_216 {

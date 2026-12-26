@@ -213,8 +213,8 @@ suite "al.std.text.markup.sanitize AemiHTML HTMLScriptEscape & mXSS-safe HTMLSan
         let c1: MarkupBuffer = HTMLSanitizer.sanitize(p1)
         let c2: MarkupBuffer = HTMLSanitizer.sanitize(p2)
         let c3: MarkupBuffer = HTMLSanitizer.sanitize(p3)
-        let idem1: MarkupBuffer = unsafe { HTMLSanitizer.sanitizeBytes(c1.rawBytes(), length: c1.byteCount) }
-        let idem3: MarkupBuffer = unsafe { HTMLSanitizer.sanitizeBytes(c3.rawBytes(), length: c3.byteCount) }
+        let idem1: MarkupBuffer = unsafe { HTMLSanitizer.sanitizeBytes(c1.rawBytes, length: c1.byteCount) }
+        let idem3: MarkupBuffer = unsafe { HTMLSanitizer.sanitizeBytes(c3.rawBytes, length: c3.byteCount) }
         expect(escOK)
         expect(!c1.containsLower("onclick"))
         expect(!c1.containsLower("javascript:"))

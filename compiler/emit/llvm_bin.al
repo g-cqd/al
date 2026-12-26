@@ -8,6 +8,7 @@ use compiler.emit.llvm_ast_helpers
 use compiler.emit.llvm_async
 use compiler.emit.llvm_bin_pack
 use compiler.emit.llvm_builder
+use compiler.emit.llvm_egraph_opt
 use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_expr_init
 use compiler.emit.llvm_ir_ty
@@ -219,6 +220,8 @@ pub struct LlvmBinEmit {
         bst[21] = savedRet
         LlvmAstHelpers.emitCtEpilogueIfOpen(&ir, &bst, &cpool)
         LlvmObjOps.emitInitOrDefaultReturn(&ir, &bst, isInit: isInit, initSelf: initSelf, expected: returnType)
+        let isCtOpt: bool = (AstArena.nodeAux(ast, functionNode) & 32) != 0
+        let _eg: u32 = LlvmEgraphOpt.rewriteAlgebraicStream(&ir, instOff: 0, instCnt: bst[0] as usize, isConstantTime: isCtOpt)
         LlvmBinPack.flushMeta(bst, &cur)
         let emitNameTok: u32 = LlvmBinPack.emitFunNameToken(src, tokens, ast, extra, syms, symCount: bst[25], ownerToken: ownerToken, functionNode: functionNode, pOffset: pOffset, pCount: pCount, specTag: LlvmBinEmit.activeSpecTag(bst))
         let w0: u64 = LlvmBinPack.packHeader(flags: LlvmBinPack.packFnFlags(src, tokens, ast, extra, functionNode: functionNode, ownerToken: ownerToken, pOffset: pOffset, pCount: pCount), returnIdentifier: LlvmBinEmit.effectiveRetId(bst, returnType.id), pCount: pCount, testIdentifier: 0)

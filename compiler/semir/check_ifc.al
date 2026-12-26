@@ -50,15 +50,15 @@ pub struct SemIfcCheck {
         requires words.count <= 2_000_000 && instCount <= 1_000_000
         ensures result <= 2
     } {
-        if op == SemOp.opCondBr() || op == SemOp.opSwitch() {
+        if op == SemOp.opCondBr || op == SemOp.opSwitch {
             let condQ: u8 = SemIfcCheck.valueQual(words, instCount: instCount, id: arg0)
             return SemType.canBranchOrIndex(condQ) ? 0 : SemIfcCheck.diagSecretBranch()
         }
-        if op == SemOp.opLoadSpan() {
+        if op == SemOp.opLoadSpan {
             let idxQ: u8 = SemIfcCheck.valueQual(words, instCount: instCount, id: arg1)
             return SemType.canBranchOrIndex(idxQ) ? 0 : SemIfcCheck.diagSecretIndex()
         }
-        if op == SemOp.opStoreSpan() {
+        if op == SemOp.opStoreSpan {
             let idxQ: u8 = SemIfcCheck.valueQual(words, instCount: instCount, id: arg0)
             return SemType.canBranchOrIndex(idxQ) ? 0 : SemIfcCheck.diagSecretIndex()
         }
@@ -74,15 +74,15 @@ pub struct SemIfcCheck {
         requires instQual <= 15 && retQual <= 15
         ensures result <= 5
     } {
-        if op == SemOp.opStoreSpan() || op == SemOp.opStoreField() {
+        if op == SemOp.opStoreSpan || op == SemOp.opStoreField {
             let valQ: u8 = SemIfcCheck.valueQual(words, instCount: instCount, id: arg1)
             return SemType.isIllegalFlow(srcQual: valQ, dstQual: instQual) ? SemIfcCheck.diagStoreFlow() : 0
         }
-        if op == SemOp.opCall() {
+        if op == SemOp.opCall {
             let argQ: u8 = SemIfcCheck.valueQual(words, instCount: instCount, id: arg1)
             return SemType.isIllegalFlow(srcQual: argQ, dstQual: instQual) ? SemIfcCheck.diagCallFlow() : 0
         }
-        if op == SemOp.opRet() {
+        if op == SemOp.opRet {
             let valQ: u8 = SemIfcCheck.valueQual(words, instCount: instCount, id: arg0)
             return SemType.isIllegalFlow(srcQual: valQ, dstQual: retQual) ? SemIfcCheck.diagRetFlow() : 0
         }
@@ -140,7 +140,7 @@ pub struct SemIfcCheck {
 
     private static fun isUnaryFlowOp(_ op: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        op == SemOp.opMove() || op == SemOp.opZext() || op == SemOp.opLoadField() || op == SemOp.opAtomic()
+        op == SemOp.opMove || op == SemOp.opZext || op == SemOp.opLoadField || op == SemOp.opAtomic
     }
 
     private static fun readTaint(_ taint: Span<u8>, _ id: u32, lim: usize) -> u8
@@ -157,7 +157,7 @@ pub struct SemIfcCheck {
         let arg0: u32 = SemInstBuf.unpackArg0(w1)
         let arg1: u32 = SemInstBuf.unpackArg1(w1)
         var q: u8 = taint[i] & 15
-        if SemIfcCheck.isBinaryFlowOp(op) || op == SemOp.opLoadSpan() {
+        if SemIfcCheck.isBinaryFlowOp(op) || op == SemOp.opLoadSpan {
             q = (q | SemIfcCheck.readTaint(taint, arg0, lim: lim) | SemIfcCheck.readTaint(taint, arg1, lim: lim)) & 15
         } else if SemIfcCheck.isUnaryFlowOp(op) {
             q = (q | SemIfcCheck.readTaint(taint, arg0, lim: lim)) & 15
@@ -187,15 +187,15 @@ pub struct SemIfcCheck {
 
     private static fun checkSsaControlOrIndex(_ taint: Span<u8>, lim: usize, op: u8, arg0: u32, arg1: u32) -> u32
     spec { effects no_alloc, no_recursion } {
-        if op == SemOp.opCondBranch() || op == SemOp.opSwitch() {
+        if op == SemOp.opCondBranch || op == SemOp.opSwitch {
             let condQ: u8 = SemIfcCheck.readTaint(taint, arg0, lim: lim)
             return SemType.canBranchOrIndex(condQ) ? 0 : SemIfcCheck.diagW0209SecretLoopOrBranch()
         }
-        if op == SemOp.opLoadSpan() {
+        if op == SemOp.opLoadSpan {
             let idxQ: u8 = SemIfcCheck.readTaint(taint, arg1, lim: lim)
             return SemType.canBranchOrIndex(idxQ) ? 0 : SemIfcCheck.diagSecretIndex()
         }
-        if op == SemOp.opStoreSpan() {
+        if op == SemOp.opStoreSpan {
             let idxQ: u8 = SemIfcCheck.readTaint(taint, arg0, lim: lim)
             return SemType.canBranchOrIndex(idxQ) ? 0 : SemIfcCheck.diagSecretIndex()
         }
@@ -206,15 +206,15 @@ pub struct SemIfcCheck {
         _ taint: Span<u8>, lim: usize, op: u8, instQual: u8, flags: u16, retQual: u8, arg0: u32, arg1: u32
     ) -> u32
     spec { effects no_alloc, no_recursion; requires instQual <= 15 && retQual <= 15 } {
-        if op == SemOp.opStoreSpan() || op == SemOp.opStoreField() {
+        if op == SemOp.opStoreSpan || op == SemOp.opStoreField {
             let valQ: u8 = SemIfcCheck.readTaint(taint, arg1, lim: lim)
             return SemType.isIllegalFlow(srcQual: valQ, dstQual: instQual) ? SemIfcCheck.diagStoreFlow() : 0
         }
-        if op == SemOp.opCall() && (flags & SemOp.flagCtMasked()) == 0 {
+        if op == SemOp.opCall && (flags & SemOp.flagCtMasked) == 0 {
             let argQ: u8 = SemIfcCheck.readTaint(taint, arg1, lim: lim)
             return SemType.isIllegalFlow(srcQual: argQ, dstQual: instQual) ? SemIfcCheck.diagCallFlow() : 0
         }
-        if op == SemOp.opRet() {
+        if op == SemOp.opRet {
             let valQ: u8 = SemIfcCheck.readTaint(taint, arg0, lim: lim)
             return SemType.isIllegalFlow(srcQual: valQ, dstQual: retQual) ? SemIfcCheck.diagRetFlow() : 0
         }
@@ -223,8 +223,8 @@ pub struct SemIfcCheck {
 
     private static fun isWipeMarker(op: u8, flags: u16) -> bool
     spec { effects no_alloc, no_recursion } {
-        op == SemOp.opRelease() || op == SemOp.opDeferEdge()
-            || (op == SemOp.opCall() && (flags & SemOp.flagCtMasked()) != 0)
+        op == SemOp.opRelease || op == SemOp.opDeferEdge
+            || (op == SemOp.opCall && (flags & SemOp.flagCtMasked) != 0)
     }
 
     private static fun recordDiag(diagOut: inout Span<u32>, code: u32, at idx: usize) -> u32
@@ -281,15 +281,15 @@ suite "compiler.semir.check_ifc — SSA Information-Flow Control (W0208 & W0209)
     test "legacy single-pass checkFunction rejects secret branch & index and passes public" {
         var words = Span<u64>(stack: 8)
         var diag = Span<u32>(stack: 2)
-        words[0] = SemInstBuf.packWord0(op: SemOp.opParam(), qualifiers: SemType.qualSecret(), flags: 0, typeID: SemType.typeU64())
+        words[0] = SemInstBuf.packWord0(op: SemOp.opParam, qualifiers: SemType.qualSecret(), flags: 0, typeID: SemType.typeU64())
         words[1] = 0
-        words[2] = SemInstBuf.packWord0(op: SemOp.opCondBr(), qualifiers: 0, flags: 0, typeID: SemType.typeVoid())
+        words[2] = SemInstBuf.packWord0(op: SemOp.opCondBr, qualifiers: 0, flags: 0, typeID: SemType.typeVoid())
         words[3] = SemInstBuf.packWord1(arg0: 0, arg1: 0)
         expect(SemIfcCheck.checkFunction(words, instCount: 2, retQual: 0, &diag) == SemIfcCheck.diagSecretBranch() && diag[1] == 1)
-        words[2] = SemInstBuf.packWord0(op: SemOp.opLoadSpan(), qualifiers: 0, flags: 0, typeID: SemType.typeU8())
+        words[2] = SemInstBuf.packWord0(op: SemOp.opLoadSpan, qualifiers: 0, flags: 0, typeID: SemType.typeU8())
         words[3] = SemInstBuf.packWord1(arg0: 1, arg1: 0)
         expect(SemIfcCheck.checkFunction(words, instCount: 2, retQual: 0, &diag) == SemIfcCheck.diagSecretIndex())
-        words[0] = SemInstBuf.packWord0(op: SemOp.opParam(), qualifiers: 0, flags: 0, typeID: SemType.typeU64())
+        words[0] = SemInstBuf.packWord0(op: SemOp.opParam, qualifiers: 0, flags: 0, typeID: SemType.typeU64())
         expect(SemIfcCheck.checkFunction(words, instCount: 2, retQual: 0, &diag) == SemIfcCheck.diagOk())
     }
 
@@ -299,28 +299,28 @@ suite "compiler.semir.check_ifc — SSA Information-Flow Control (W0208 & W0209)
         var pubW = Span<u64>(stack: 24)
         var pc = Span<u32>(stack: 1)
         pc[0] = 0
-        let p0: u32 = SemInstBuf.append(&pubW, &pc, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: 1, arg0: 0, arg1: 0)
-        let pubN: u32 = SemInstBuf.append(&pubW, &pc, op: SemOp.opParam(), qualifiers: 0, flags: 0, typeID: 1, arg0: 0, arg1: 0)
-        let pPhi: u32 = SemInstBuf.append(&pubW, &pc, op: SemOp.opPhi(), qualifiers: 0, flags: 0, typeID: 1, arg0: p0, arg1: p0)
-        let pCmp: u32 = SemInstBuf.append(&pubW, &pc, op: SemOp.opIcmp(), qualifiers: 0, flags: SemOp.icmpLt(), typeID: 2, arg0: pPhi, arg1: pubN)
-        let _pBr: u32 = SemInstBuf.append(&pubW, &pc, op: SemOp.opCondBranch(), qualifiers: 0, flags: 0, typeID: 0, arg0: pCmp, arg1: 1)
-        let _pRet: u32 = SemInstBuf.append(&pubW, &pc, op: SemOp.opRet(), qualifiers: 0, flags: 0, typeID: 1, arg0: p0, arg1: 0)
+        let p0: u32 = SemInstBuf.append(&pubW, &pc, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: 1, arg0: 0, arg1: 0)
+        let pubN: u32 = SemInstBuf.append(&pubW, &pc, op: SemOp.opParam, qualifiers: 0, flags: 0, typeID: 1, arg0: 0, arg1: 0)
+        let pPhi: u32 = SemInstBuf.append(&pubW, &pc, op: SemOp.opPhi, qualifiers: 0, flags: 0, typeID: 1, arg0: p0, arg1: p0)
+        let pCmp: u32 = SemInstBuf.append(&pubW, &pc, op: SemOp.opIcmp, qualifiers: 0, flags: SemOp.icmpLt, typeID: 2, arg0: pPhi, arg1: pubN)
+        let _pBr: u32 = SemInstBuf.append(&pubW, &pc, op: SemOp.opCondBranch, qualifiers: 0, flags: 0, typeID: 0, arg0: pCmp, arg1: 1)
+        let _pRet: u32 = SemInstBuf.append(&pubW, &pc, op: SemOp.opRet, qualifiers: 0, flags: 0, typeID: 1, arg0: p0, arg1: 0)
         expect(SemIfcCheck.checkFunctionSsa(pubW, instCount: pc[0] as usize, retQual: 0, requireSecretWipe: true, &diag) == SemIfcCheck.diagOk())
 
         // 2. Secret-tainted loop bound: icmp(phi < secretN) -> condBranch(cmp) => W0209!
-        pubW[2] = SemInstBuf.packWord0(op: SemOp.opParam(), qualifiers: SemType.qualSecret(), flags: 0, typeID: 1)
+        pubW[2] = SemInstBuf.packWord0(op: SemOp.opParam, qualifiers: SemType.qualSecret(), flags: 0, typeID: 1)
         expect(SemIfcCheck.checkFunctionSsa(pubW, instCount: pc[0] as usize, retQual: 0, requireSecretWipe: false, &diag) == SemIfcCheck.diagW0209SecretLoopOrBranch())
 
         // 3. Secret propagated through opPhi backedge into opSwitch => W0209!
         var phiW = Span<u64>(stack: 24)
         var fc = Span<u32>(stack: 1)
         fc[0] = 0
-        let c0: u32 = SemInstBuf.append(&phiW, &fc, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: 1, arg0: 0, arg1: 0)
-        let sec: u32 = SemInstBuf.append(&phiW, &fc, op: SemOp.opParam(), qualifiers: SemType.qualSecret(), flags: 0, typeID: 1, arg0: 0, arg1: 0)
-        let phi: u32 = SemInstBuf.append(&phiW, &fc, op: SemOp.opPhi(), qualifiers: 0, flags: 0, typeID: 1, arg0: c0, arg1: c0)
-        let mix: u32 = SemInstBuf.append(&phiW, &fc, op: SemOp.opBitXor(), qualifiers: 0, flags: 0, typeID: 1, arg0: phi, arg1: sec)
+        let c0: u32 = SemInstBuf.append(&phiW, &fc, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: 1, arg0: 0, arg1: 0)
+        let sec: u32 = SemInstBuf.append(&phiW, &fc, op: SemOp.opParam, qualifiers: SemType.qualSecret(), flags: 0, typeID: 1, arg0: 0, arg1: 0)
+        let phi: u32 = SemInstBuf.append(&phiW, &fc, op: SemOp.opPhi, qualifiers: 0, flags: 0, typeID: 1, arg0: c0, arg1: c0)
+        let mix: u32 = SemInstBuf.append(&phiW, &fc, op: SemOp.opBitXor, qualifiers: 0, flags: 0, typeID: 1, arg0: phi, arg1: sec)
         let _patch: bool = SemInstBuf.patchArgs(&phiW, id: phi, arg0: c0, arg1: mix)
-        let _sw: u32 = SemInstBuf.append(&phiW, &fc, op: SemOp.opSwitch(), qualifiers: 0, flags: 0, typeID: 0, arg0: phi, arg1: 2)
+        let _sw: u32 = SemInstBuf.append(&phiW, &fc, op: SemOp.opSwitch, qualifiers: 0, flags: 0, typeID: 0, arg0: phi, arg1: 2)
         expect(SemIfcCheck.checkFunctionSsa(phiW, instCount: fc[0] as usize, retQual: 0, requireSecretWipe: false, &diag) == SemIfcCheck.diagW0209SecretLoopOrBranch())
     }
 
@@ -329,22 +329,22 @@ suite "compiler.semir.check_ifc — SSA Information-Flow Control (W0208 & W0209)
         var w = Span<u64>(stack: 16)
         var c = Span<u32>(stack: 1)
         c[0] = 0
-        let pubZ: u32 = SemInstBuf.append(&w, &c, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: 1, arg0: 0, arg1: 0)
-        let sec: u32 = SemInstBuf.append(&w, &c, op: SemOp.opParam(), qualifiers: SemType.qualSecret(), flags: 0, typeID: 1, arg0: 0, arg1: 0)
-        let _retUnwiped: u32 = SemInstBuf.append(&w, &c, op: SemOp.opRet(), qualifiers: 0, flags: 0, typeID: 1, arg0: pubZ, arg1: 0)
+        let pubZ: u32 = SemInstBuf.append(&w, &c, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: 1, arg0: 0, arg1: 0)
+        let sec: u32 = SemInstBuf.append(&w, &c, op: SemOp.opParam, qualifiers: SemType.qualSecret(), flags: 0, typeID: 1, arg0: 0, arg1: 0)
+        let _retUnwiped: u32 = SemInstBuf.append(&w, &c, op: SemOp.opRet, qualifiers: 0, flags: 0, typeID: 1, arg0: pubZ, arg1: 0)
         // Unwiped secret local at exit -> W0208!
         expect(SemIfcCheck.checkFunctionSsa(w, instCount: c[0] as usize, retQual: 0, requireSecretWipe: true, &diag) == SemIfcCheck.diagW0208UnwipedSecret())
 
         // Returning derived secret value to non-secret retQual=0 -> diagRetFlow (5)!
         c[0] = 2
-        let masked: u32 = SemInstBuf.append(&w, &c, op: SemOp.opAddWrap(), qualifiers: 0, flags: 0, typeID: 1, arg0: sec, arg1: pubZ)
-        let _retLeak: u32 = SemInstBuf.append(&w, &c, op: SemOp.opRet(), qualifiers: 0, flags: 0, typeID: 1, arg0: masked, arg1: 0)
+        let masked: u32 = SemInstBuf.append(&w, &c, op: SemOp.opAddWrap, qualifiers: 0, flags: 0, typeID: 1, arg0: sec, arg1: pubZ)
+        let _retLeak: u32 = SemInstBuf.append(&w, &c, op: SemOp.opRet, qualifiers: 0, flags: 0, typeID: 1, arg0: masked, arg1: 0)
         expect(SemIfcCheck.checkFunctionSsa(w, instCount: c[0] as usize, retQual: 0, requireSecretWipe: false, &diag) == SemIfcCheck.diagRetFlow())
 
         // Properly wiped secret exit (`ConstantTime.wipe` call with `flagCtMasked`) -> PASS!
         c[0] = 2
-        let _wipe: u32 = SemInstBuf.append(&w, &c, op: SemOp.opCall(), qualifiers: 0, flags: SemOp.flagCtMasked(), typeID: 0, arg0: 0, arg1: sec)
-        let _retOk: u32 = SemInstBuf.append(&w, &c, op: SemOp.opRet(), qualifiers: 0, flags: 0, typeID: 1, arg0: pubZ, arg1: 0)
+        let _wipe: u32 = SemInstBuf.append(&w, &c, op: SemOp.opCall, qualifiers: 0, flags: SemOp.flagCtMasked, typeID: 0, arg0: 0, arg1: sec)
+        let _retOk: u32 = SemInstBuf.append(&w, &c, op: SemOp.opRet, qualifiers: 0, flags: 0, typeID: 1, arg0: pubZ, arg1: 0)
         expect(SemIfcCheck.checkFunctionSsa(w, instCount: c[0] as usize, retQual: 0, requireSecretWipe: true, &diag) == SemIfcCheck.diagOk())
     }
 }

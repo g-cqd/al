@@ -117,8 +117,8 @@ pub struct OwnershipStack {
     private static fun isMutableArrayLitSlot(_ flags: Span<u32>, _ state: Span<u32>, idx: u32) -> bool {
         idx < 32 && state.count >= 38 && state[5] < 16
             && (state[37] & ((1 as u32) << idx)) != 0
-            && (flags[idx as usize] & OwnershipEnv.mutableFlag()) != 0
-            && (flags[idx as usize] & OwnershipEnv.spanFlag()) != 0
+            && (flags[idx as usize] & OwnershipEnv.mutableFlag) != 0
+            && (flags[idx as usize] & OwnershipEnv.spanFlag) != 0
     }
 
     /// Returns `true` iff tokens strictly between `fromTok` and `toTok` have an unclosed `{` (nested block scope).
@@ -175,7 +175,7 @@ pub struct OwnershipStack {
         _ names: Span<u64>, _ flags: Span<u32>, _ state: Span<u32>
     ) -> bool {
         let idx: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, expr), names, state)
-        idx != OwnershipEnv.notFound() && ((flags[idx as usize] & OwnershipEnv.stackLocalFlag()) != 0 || OwnershipStack.isMutableArrayLitSlot(flags, state, idx: idx))
+        idx != OwnershipEnv.notFound && ((flags[idx as usize] & OwnershipEnv.stackLocalFlag) != 0 || OwnershipStack.isMutableArrayLitSlot(flags, state, idx: idx))
     }
 
     private static fun isStackBackedDepth(
@@ -218,9 +218,9 @@ pub struct OwnershipStack {
         let k: u32 = AstArena.nodeKind(ast, expr)
         if k == AstKind.ident() {
             let srcB: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, expr), names, state)
-            return srcB != OwnershipEnv.notFound()
-                && (flags[srcB as usize] & OwnershipEnv.spanFlag()) != 0
-                && (flags[srcB as usize] & OwnershipEnv.mutableFlag()) == 0
+            return srcB != OwnershipEnv.notFound
+                && (flags[srcB as usize] & OwnershipEnv.spanFlag) != 0
+                && (flags[srcB as usize] & OwnershipEnv.mutableFlag) == 0
         }
         if k == AstKind.structLiteral() || k == AstKind.tupleLiteral() { return false }
         var kids = Span<u32>(stack: 16)
@@ -235,11 +235,11 @@ pub struct OwnershipStack {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
         bi: u32, bFlags: u32, lhsExpr: u32, rhsExpr: u32, state: inout Span<u32>
     ) {
-        if (bFlags & OwnershipEnv.spanFlag()) == 0 { return }
+        if (bFlags & OwnershipEnv.spanFlag) == 0 { return }
         let inLoop: bool = state.count > 4 && state[4] > 0 && bi < state[4]
         let inInnerBlk: bool = OwnershipStack.hasUnclosedBraceBetween(tokens, fromTok: OwnershipEnv.declToken(bFlags), toTok: AstArena.nodeToken(ast, rhsExpr))
         if inLoop || inInnerBlk {
-            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, lhsExpr), code: OwnershipEnv.codeLinearLeak(), &state)
+            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, lhsExpr), code: OwnershipEnv.codeLinearLeak, &state)
         }
     }
 
@@ -252,18 +252,18 @@ pub struct OwnershipStack {
         let root: u32 = OwnershipEnv.placeRoot(ast, lhsExpr)
         guard root != 0 else { return }
         let bi: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, root), names, state)
-        guard bi != OwnershipEnv.notFound() && (bi as usize) < flags.count else { return }
+        guard bi != OwnershipEnv.notFound && (bi as usize) < flags.count else { return }
         let hasArrLit: bool = OwnershipStack.containsArrayLiteral(ast, extra, expr: rhsExpr, depth: 0)
         if hasArrLit || OwnershipStack.isStackBackedExpr(src, tokens, ast, extra, expr: rhsExpr, names, flags, state) {
-            flags[bi as usize] = flags[bi as usize] | OwnershipEnv.stackLocalFlag()
+            flags[bi as usize] = flags[bi as usize] | OwnershipEnv.stackLocalFlag
         }
         if hasArrLit {
             OwnershipStack.checkInnerArrayLitReassign(src, tokens, ast, bi: bi, bFlags: flags[bi as usize], lhsExpr: lhsExpr, rhsExpr: rhsExpr, &state)
         }
-        if root == lhsExpr && (flags[bi as usize] & OwnershipEnv.spanFlag()) != 0
+        if root == lhsExpr && (flags[bi as usize] & OwnershipEnv.spanFlag) != 0
             && OwnershipStack.hasImmutableSpanRef(src, tokens, ast, extra, expr: rhsExpr, names, flags, state, depth: 0)
         {
-            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, lhsExpr), code: OwnershipEnv.codeImmutable(), &state)
+            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, lhsExpr), code: OwnershipEnv.codeImmutable, &state)
         }
     }
 
@@ -282,7 +282,7 @@ pub struct OwnershipStack {
             }
         }
         if OwnershipStack.hasImmutableSpanRef(src, tokens, ast, extra, expr: initNode, names, flags, state, depth: 0) {
-            OwnershipEnv.failAt(src, tokens, tok: bindTok, code: OwnershipEnv.codeImmutable(), &state)
+            OwnershipEnv.failAt(src, tokens, tok: bindTok, code: OwnershipEnv.codeImmutable, &state)
         }
     }
 }
@@ -317,7 +317,7 @@ test "OwnershipStack allows static-const let Span literals while rejecting mutab
     expect(OwnershipStack.isStackBackedExpr(src, toks, ast, extra, expr: rtArr, names, flags, state))
     // Mutable var a: Span = [1] marks state[37] so returning `a` is rejected as stack-backed
     OwnershipStack.rejectImmutableSpanAlias(src, toks, ast, extra, bindTok: 0, initNode: constArr, names, flags, &state)
-    OwnershipEnv.push(src, toks, tok: 0, flags: OwnershipEnv.mutableFlag() | OwnershipEnv.spanFlag(), owner: 0xFFFF_FFFF, &names, &flags, &owners, &state)
+    OwnershipEnv.push(src, toks, tok: 0, flags: OwnershipEnv.mutableFlag | OwnershipEnv.spanFlag, owner: 0xFFFF_FFFF, &names, &flags, &owners, &state)
     expect(OwnershipStack.isStackBackedExpr(src, toks, ast, extra, expr: idA, names, flags, state))
     // Same-scope reassignment (tok 2, no unclosed `{` after tok 0) allowed; inner-block reassignment (tok 4, after `{` at tok 3) rejected!
     OwnershipStack.propagateAssignStackFlag(src, toks, ast, extra, lhsExpr: idA, rhsExpr: constArr, names, &flags, &state)

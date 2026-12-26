@@ -281,17 +281,17 @@ pub linear struct SystemFontIndex {
             return
         }
         let data: FontData = do { try unsafe { SystemFontIndex.mmapPath(pathPtr) } } catch _ { return }
-        let nameOff: u64 = unsafe { SystemFontIndex.hasRequiredTables(unsafe { data.rawPointer() }, data.byteCount) }
+        let nameOff: u64 = unsafe { SystemFontIndex.hasRequiredTables(unsafe { data.rawPointer }, data.byteCount) }
         if nameOff == 0 {
             return
         }
-        let famLen: u32 = self.readNameOrFallback(buf: unsafe { data.rawPointer() }, len: data.byteCount, nameOff: nameOff, primary: 16, fallback: 1, dstOff: famOff, maxOut: 64)
+        let famLen: u32 = self.readNameOrFallback(buf: unsafe { data.rawPointer }, len: data.byteCount, nameOff: nameOff, primary: 16, fallback: 1, dstOff: famOff, maxOut: 64)
         var strs: *u8 = self.strings
         if famLen == 0 || famLen >= 64 || unsafe { strs[famOff as u64] } == '.' {
             return
         }
         let styleOff: u32 = famOff +% famLen +% 1
-        var styleLen: u32 = self.readNameOrFallback(buf: unsafe { data.rawPointer() }, len: data.byteCount, nameOff: nameOff, primary: 17, fallback: 2, dstOff: styleOff, maxOut: 48)
+        var styleLen: u32 = self.readNameOrFallback(buf: unsafe { data.rawPointer }, len: data.byteCount, nameOff: nameOff, primary: 17, fallback: 2, dstOff: styleOff, maxOut: 48)
         if styleLen == 0 || styleLen >= 48 {
             unsafe { strs[styleOff as u64] = 'R' }
             styleLen = 1

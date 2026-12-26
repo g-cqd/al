@@ -31,7 +31,7 @@ pub struct SemAstLower {
         let _ed: usize = SemInstBuf.emitExitEdges(
             &words, &instCount, emptyAsync, asyncCount: 0, defers, deferCount: deferCount
         )
-        let exitOp: u8 = isThrow ? SemOp.opThrow() : SemOp.opRet()
+        let exitOp: u8 = isThrow ? SemOp.opThrow : SemOp.opRet
         let w0: u64 = SemInstBuf.readWord0(words, id: rv)
         SemInstBuf.append(
             &words, &instCount, op: exitOp, qualifiers: SemInstBuf.unpackQualifiers(w0), flags: 0,
@@ -59,7 +59,7 @@ pub struct SemAstLower {
             ? SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: lhsBound))
             : 0
         let w0R: u64 = SemInstBuf.readWord0(words, id: rhsVal)
-        let storeOp: u8 = lhsKind == SemLowerKind.index() ? SemOp.opStoreSpan() : SemOp.opStoreField()
+        let storeOp: u8 = lhsKind == SemLowerKind.index() ? SemOp.opStoreSpan : SemOp.opStoreField
         let arg0Val: u32 = lhsKind == SemLowerKind.index()
             ? SemExprLower.lowerIterative(ast, rootNode: SemExprLower.readB(ast, lhsNode), locals, localCount: localCount, &words, &instCount)
             : lhsKey
@@ -255,8 +255,8 @@ test "SemAstLower lowers CFG+SSA if/else opPhi, forRange loops, >128 insts, and 
     var sawIcmp = false
     for idx in 0..(icnt[0] as usize) {
         let op: u8 = SemInstBuf.unpackOp(SemInstBuf.readWord0(words, id: idx as u32))
-        if op == SemOp.opPhi() { sawPhi = true }
-        if op == SemOp.opIcmp() { sawIcmp = true }
+        if op == SemOp.opPhi { sawPhi = true }
+        if op == SemOp.opIcmp { sawIcmp = true }
         expect(origins[idx] == 77)
     }
     expect(sawPhi && sawIcmp)

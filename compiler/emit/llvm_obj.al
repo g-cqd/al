@@ -30,8 +30,37 @@ pub struct LlvmObjOps {
     /// Delegates function-pointer return metadata encoding to `LlvmLvar.fnPtrReturnMeta`.
     pub static fun fnPtrReturnMeta(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, typeN: u32, _ bst: Span<u32>) -> u32 { LlvmLvar.fnPtrReturnMeta(src, tokens, ast, syms, typeN: typeN, bst) }
 
-    /// Delegates function parameter binding to `LlvmLvar.bindFunctionParam`.
-    pub static fun bindFunctionParam(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, pn: u32, paramIdx: u32, pty: LlvmTy, ownerToken: u32, bodyNode: u32, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>) { LlvmLvar.bindFunctionParam(src, tokens, ast, syms, pn: pn, paramIdx: paramIdx, pty: pty, ownerToken: ownerToken, bodyNode: bodyNode, &lvars, &ir, &bst) }
+    private static fun recordParamStructWords(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
+        pn: u32, paramIdx: u32, pty: LlvmTy, ownerToken: u32, bst: inout Span<u32>
+    ) {
+        if bst.count < 247 { return }
+        if paramIdx == 0 {
+            bst[243] = 0
+            bst[244] = 0
+            bst[245] = 0
+            bst[246] = 0
+        }
+        if paramIdx >= 16 || (pty.id != 13 && pty.id != 6) { return }
+        let pOtok: u32 = LlvmLvar.parameterOwnerToken(ast, pn, pty: pty, ownerToken: ownerToken)
+        if pOtok == 0xFFFF_FFFF { return }
+        let ss: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: pOtok))
+        if ss == 0xFFFF_FFFF { return }
+        let rawW: u32 = SemaTable.symbolFieldWordWidth(syms, ss)
+        let w: u32 = rawW > 64 ? 64 : (rawW == 0 ? 1 : rawW)
+        let slot: usize = 243 +% ((paramIdx >> 2) as usize)
+        let sh: u32 = (paramIdx & 3) *% 8
+        bst[slot] = (bst[slot] & ~(0xFF << sh)) | ((w & 0xFF) << sh)
+    }
+
+    /// Returns the recorded field word count (`1..64`, or `0` if unknown) for struct parameter `paramIdx`.
+    pub static fun paramStructWords(_ bst: Span<u32>, paramIdx: u32) -> u32 { (paramIdx >= 16 || bst.count < 247) ? 0 : ((bst[243 +% ((paramIdx >> 2) as usize)] >> ((paramIdx & 3) *% 8)) & 0xFF) }
+
+    /// Delegates function parameter binding to `LlvmLvar.bindFunctionParam` while recording struct param word counts in `bst[243..246]`.
+    pub static fun bindFunctionParam(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, pn: u32, paramIdx: u32, pty: LlvmTy, ownerToken: u32, bodyNode: u32, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>) {
+        LlvmObjOps.recordParamStructWords(src, tokens, ast, syms, pn: pn, paramIdx: paramIdx, pty: pty, ownerToken: ownerToken, &bst)
+        LlvmLvar.bindFunctionParam(src, tokens, ast, syms, pn: pn, paramIdx: paramIdx, pty: pty, ownerToken: ownerToken, bodyNode: bodyNode, &lvars, &ir, &bst)
+    }
 
     /// Delegates parameter owner-token resolution to `LlvmLvar.parameterOwnerToken`.
     pub static fun parameterOwnerToken(_ ast: Span<u32>, _ pn: u32, pty: LlvmTy, ownerToken: u32) -> u32 { LlvmLvar.parameterOwnerToken(ast, pn, pty: pty, ownerToken: ownerToken) }
@@ -278,24 +307,14 @@ pub struct LlvmObjOps {
         LlvmVal(reg: curReg, ty: LlvmTy.userObject())
     }
 
-    private static fun resolveRetStructTok(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        functionNode: u32, ownerToken: u32
-    ) -> u32 {
-        let isInit: bool = (AstArena.nodeAux(ast, functionNode) & 16) != 0
-        if isInit {
-            return ownerToken
-        }
+    private static fun resolveRetStructTok(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32, ownerToken: u32) -> u32 {
+        if (AstArena.nodeAux(ast, functionNode) & 16) != 0 { return ownerToken }
         let mOff = AstArena.nodeA(ast, functionNode) as usize
         let rtNode: u32 = mOff +% 2 < extra.count ? extra[mOff +% 2] : 0
-        if rtNode == 0 {
-            return 0xFFFF_FFFF
-        }
+        if rtNode == 0 { return 0xFFFF_FFFF }
         if (AstArena.nodeAux(ast, rtNode) & 512) != 0 {
             let opTok: u32 = SemaTable.inferOpaqueReturnToken(ast, extra, bodyNode: AstArena.nodeB(ast, functionNode))
-            if opTok != 0xFFFF_FFFF {
-                return opTok
-            }
+            if opTok != 0xFFFF_FFFF { return opTok }
         }
         let tok: u32 = AstArena.nodeToken(ast, rtNode)
         ((tok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[tok as usize], 0x666C6553, len: 4)) ? ownerToken : tok
@@ -455,9 +474,7 @@ pub struct LlvmObjOps {
     }
 
     /// Resets the active error-channel flag.
-    pub static fun clearError(ir: inout Span<u64>, bst: inout Span<u32>) {
-        LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode(), LlvmTy.voidType(), dst: 0, lhs: 0, rhs: 0, aux: 2)
-    }
+    pub static fun clearError(ir: inout Span<u64>, bst: inout Span<u32>) { LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode(), LlvmTy.voidType(), dst: 0, lhs: 0, rhs: 0, aux: 2) }
 
     /// Loads the scalar `i64` payload from the error channel.
     pub static fun loadError(ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {

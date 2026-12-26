@@ -279,7 +279,7 @@ pub struct VariableGlyphOutline: Sendable {
 
     private static fun applyGvar(_ face: FontFace, glyphID: u32, work: GlyphPointWork, coords: Span<f32>, coordCount: u32)
     spec { effects unsafe } {
-        let buf: u64 = face.rawBuffer()
+        let buf: u64 = face.rawBuffer
         let len: u64 = face.length
         let gvar: u64 = FontTables.optional(buf, len, tag: 0x6776_6172)
         let go: u64 = gvar >> 32
@@ -344,7 +344,7 @@ pub struct VariableGlyphOutline: Sendable {
         _ face: FontFace, glyphID: u32, coords: Span<f32>, axisCount: u32, into dest: VectorOutline
     ) -> bool {
         dest.clear()
-        let buf: u64 = unsafe { face.rawBuffer() }
+        let buf: u64 = unsafe { face.rawBuffer }
         let len: u64 = face.length
         let range: u64 = face.glyphByteRange(glyphID)
         let gOff: u64 = range >> 32

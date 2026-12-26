@@ -32,7 +32,7 @@ pub struct OwnershipStmts {
             let pTypeN: u32 = AstArena.nodeA(ast, pn)
             let isMutable: bool = mode == Wire.paramModeInout() || mode == Wire.paramModeMutatingSelf() || (aux & Wire.paramOwnedFlag()) != 0
             let owner: u32 = mode >= 2 ? state[3] : OwnershipEnv.ownerToken(ast, typeNode: pTypeN, initNode: 0)
-            let f: u32 = (isMutable ? OwnershipEnv.mutableFlag() : 0) | OwnershipEnv.spanFlagFor(src, tokens, typeToken: owner)
+            let f: u32 = (isMutable ? OwnershipEnv.mutableFlag : 0) | OwnershipEnv.spanFlagFor(src, tokens, typeToken: owner)
             OwnershipEnv.push(src, tokens, tok: AstArena.nodeToken(ast, pn), flags: f | OwnershipStmts.linearParamFlags(src, tokens, syms, aux: aux, owner: owner, state), owner: owner, &names, &flags, &owners, &state)
         }
     }
@@ -184,7 +184,7 @@ pub struct OwnershipStmts {
         if isVar && spanF != 0 {
             OwnershipStack.rejectImmutableSpanAlias(src, tokens, ast, extra, bindTok: AstArena.nodeToken(ast, s), initNode: initNode, names, flags, &state)
         }
-        let f: u32 = (isVar ? OwnershipEnv.mutableFlag() : 0) | (isStk ? OwnershipEnv.stackLocalFlag() : 0) | spanF | OwnershipLinear.linearFlagFor(src, tokens, syms, owner: owner, state)
+        let f: u32 = (isVar ? OwnershipEnv.mutableFlag : 0) | (isStk ? OwnershipEnv.stackLocalFlag : 0) | spanF | OwnershipLinear.linearFlagFor(src, tokens, syms, owner: owner, state)
         OwnershipEnv.push(src, tokens, tok: AstArena.nodeToken(ast, s), flags: f, owner: owner, &names, &flags, &owners, &state)
     }
 
@@ -199,7 +199,7 @@ pub struct OwnershipStmts {
         let off = AstArena.nodeB(ast, s) as usize
         for i in 0..count {
             if off +% i < extra.count {
-                OwnershipEnv.push(src, tokens, tok: extra[off +% i], flags: isVar ? OwnershipEnv.mutableFlag() : 0, owner: 0xFFFF_FFFF, &names, &flags, &owners, &state)
+                OwnershipEnv.push(src, tokens, tok: extra[off +% i], flags: isVar ? OwnershipEnv.mutableFlag : 0, owner: 0xFFFF_FFFF, &names, &flags, &owners, &state)
             }
         }
     }
@@ -366,7 +366,7 @@ pub struct OwnershipStmts {
         state[4] = prevLoopFloor
         state[0] = n as u32
         if OwnershipEnv.consumedSince(flags, count: n, before) {
-            OwnershipEnv.failAt(src, tokens, tok: ivar != 0xFFFF_FFFF ? ivar : AstArena.nodeToken(ast, body), code: OwnershipEnv.codeLoopConsume(), &state)
+            OwnershipEnv.failAt(src, tokens, tok: ivar != 0xFFFF_FFFF ? ivar : AstArena.nodeToken(ast, body), code: OwnershipEnv.codeLoopConsume, &state)
         }
     }
 

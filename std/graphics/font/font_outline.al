@@ -104,28 +104,28 @@ pub struct TrueTypeOutline: Sendable {
             return edgeCount
         }
         let at: u64 = range >> 32
-        let buf: u64 = face.rawBuffer()
+        let buf: u64 = face.rawBuffer
         let flen: u64 = face.length
         let nContours: i32 = BigEndian.readI16(buf, flen, at)
         if nContours <= 0 || nContours > 256 {
             return edgeCount
         }
-        let epBuf: u64 = scratch.rawEndPts()
+        let epBuf: u64 = scratch.rawEndPts
         let nPts: u32 = TrueTypeOutline.readEndPts(buf, flen, at: at, nContours: nContours as usize, epBuf: epBuf, maxPts: scratch.maxPoints)
         if nPts == 0 {
             return edgeCount
         }
         var off: u64 = at +% 10 +% ((nContours as u64) *% 2)
         off = off +% 2 +% (BigEndian.readU16(buf, flen, off) as u64)
-        let flBuf: u64 = scratch.rawFlags()
+        let flBuf: u64 = scratch.rawFlags
         off = TrueTypeOutline.decodeFlags(buf: buf, len: flen, startOffset: off, flBuf: flBuf, nPts: nPts)
         off = TrueTypeOutline.decodeAxis(
             buf: buf, len: flen, startOffset: off, flagsBuf: flBuf,
-            outCoords: scratch.rawPtX(), nPts: nPts, shortMask: 2, sameMask: 16
+            outCoords: scratch.rawPtX, nPts: nPts, shortMask: 2, sameMask: 16
         )
         let _end: u64 = TrueTypeOutline.decodeAxis(
             buf: buf, len: flen, startOffset: off, flagsBuf: flBuf,
-            outCoords: scratch.rawPtY(), nPts: nPts, shortMask: 4, sameMask: 32
+            outCoords: scratch.rawPtY, nPts: nPts, shortMask: 4, sameMask: 32
         )
         let eps: *u16 = epBuf
         var count: u32 = edgeCount
@@ -153,7 +153,7 @@ pub struct TrueTypeOutline: Sendable {
         oy: f32
     ) -> u32
     spec { effects unsafe } {
-        let buf: u64 = face.rawBuffer()
+        let buf: u64 = face.rawBuffer
         let flen: u64 = face.length
         var off: u64 = startOffset
         var count: u32 = 0
@@ -199,7 +199,7 @@ pub struct TrueTypeOutline: Sendable {
             return 0
         }
         let at: u64 = range >> 32
-        if BigEndian.readI16(face.rawBuffer(), face.length, at) >= 0 {
+        if BigEndian.readI16(face.rawBuffer, face.length, at) >= 0 {
             return TrueTypeOutline.extractSimple(face, scratch, glyphID: glyphID, edgeCount: 0, scale: scale, ox: ox, oy: oy)
         }
         TrueTypeOutline.extractComposite(face, scratch, startOffset: at +% 10, scale: scale, ox: ox, oy: oy)

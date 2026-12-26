@@ -359,12 +359,12 @@ pub struct SemOctagonPass {
             let w0: u64 = SemInstBuf.readWord0(words, id: idx as u32)
             let w1: u64 = SemInstBuf.readWord1(words, id: idx as u32)
             let op: u8 = SemInstBuf.unpackOp(w0)
-            if (op == SemOp.opLoadSpan() || op == SemOp.opStoreSpan())
+            if (op == SemOp.opLoadSpan || op == SemOp.opStoreSpan)
                 && (SemInstBuf.unpackArg0(w1) == phiID || SemInstBuf.unpackArg1(w1) == phiID) {
-                if SemInstBuf.markFlags(&words, id: idx as u32, addFlags: SemOp.flagBoundsProven()) { stamped +%= 1 }
+                if SemInstBuf.markFlags(&words, id: idx as u32, addFlags: SemOp.flagBoundsProven) { stamped +%= 1 }
             }
             if (idx as u32) == stepID {
-                if SemInstBuf.markFlags(&words, id: stepID, addFlags: SemOp.flagOverflowProven()) { stamped +%= 1 }
+                if SemInstBuf.markFlags(&words, id: stepID, addFlags: SemOp.flagOverflowProven) { stamped +%= 1 }
             }
         }
         stamped
@@ -379,19 +379,19 @@ pub struct SemOctagonPass {
         var totalStamped: u32 = 0
         for i in 0..nInst {
             let w0: u64 = SemInstBuf.readWord0(words, id: i as u32)
-            if SemInstBuf.unpackOp(w0) != SemOp.opPhi() { continue }
+            if SemInstBuf.unpackOp(w0) != SemOp.opPhi { continue }
             let w1: u64 = SemInstBuf.readWord1(words, id: i as u32)
             let initID: u32 = SemInstBuf.unpackArg0(w1)
             let stepID: u32 = SemInstBuf.unpackArg1(w1)
             let initOp: u8 = SemInstBuf.unpackOp(SemInstBuf.readWord0(words, id: initID))
             let stepOp: u8 = SemInstBuf.unpackOp(SemInstBuf.readWord0(words, id: stepID))
-            if initOp != SemOp.opConst() || (stepOp != SemOp.opAddChecked() && stepOp != SemOp.opAddWrap()) { continue }
+            if initOp != SemOp.opConst || (stepOp != SemOp.opAddChecked && stepOp != SemOp.opAddWrap) { continue }
             let initVal = SemInstBuf.unpackArg0(SemInstBuf.readWord1(words, id: initID)) as i64
             let stepRhs: u32 = SemInstBuf.unpackArg1(SemInstBuf.readWord1(words, id: stepID))
-            if SemInstBuf.unpackOp(SemInstBuf.readWord0(words, id: stepRhs)) != SemOp.opConst() { continue }
+            if SemInstBuf.unpackOp(SemInstBuf.readWord0(words, id: stepRhs)) != SemOp.opConst { continue }
             let delta = SemInstBuf.unpackArg0(SemInstBuf.readWord1(words, id: stepRhs)) as i64
             if SemOctagonPass.inferCountedLoop(
-                initVal: initVal, stepVal: delta, maxN: maxN, isWrapping: stepOp == SemOp.opAddWrap(), &hdrDbm, &bodyDbm
+                initVal: initVal, stepVal: delta, maxN: maxN, isWrapping: stepOp == SemOp.opAddWrap, &hdrDbm, &bodyDbm
             ) {
                 totalStamped +%= SemOctagonPass.stampLoopOps(&words, nInst: nInst, phiID: i as u32, stepID: stepID)
             }
@@ -413,17 +413,17 @@ suite "compiler.semir.verify_octagon — ELINA Octagon Widening & Tnum Reduced P
         var words = Span<u64>(stack: 32)
         var cnt = Span<u32>(stack: 1)
         cnt[0] = 0
-        let c0: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: 1, arg0: 0, arg1: 0)
-        let nParam: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opParam(), qualifiers: 0, flags: 0, typeID: 1, arg0: 0, arg1: 0)
-        let phi: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opPhi(), qualifiers: 0, flags: 0, typeID: 1, arg0: c0, arg1: c0)
-        let _cmp: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opIcmp(), qualifiers: 0, flags: SemOp.icmpLt(), typeID: 2, arg0: phi, arg1: nParam)
-        let loadIdx: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opLoadSpan(), qualifiers: 0, flags: 0, typeID: 1, arg0: nParam, arg1: phi)
-        let c1: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: 1, arg0: 1, arg1: 0)
-        let nextI: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opAddChecked(), qualifiers: 0, flags: 0, typeID: 1, arg0: phi, arg1: c1)
+        let c0: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: 1, arg0: 0, arg1: 0)
+        let nParam: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opParam, qualifiers: 0, flags: 0, typeID: 1, arg0: 0, arg1: 0)
+        let phi: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opPhi, qualifiers: 0, flags: 0, typeID: 1, arg0: c0, arg1: c0)
+        let _cmp: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opIcmp, qualifiers: 0, flags: SemOp.icmpLt, typeID: 2, arg0: phi, arg1: nParam)
+        let loadIdx: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opLoadSpan, qualifiers: 0, flags: 0, typeID: 1, arg0: nParam, arg1: phi)
+        let c1: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: 1, arg0: 1, arg1: 0)
+        let nextI: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opAddChecked, qualifiers: 0, flags: 0, typeID: 1, arg0: phi, arg1: c1)
         let _p: bool = SemInstBuf.patchArgs(&words, id: phi, arg0: c0, arg1: nextI)
         expect(SemOctagonPass.promoteLoopBounds(&words, nInst: cnt[0] as usize, maxN: 4096) == 2)
-        expect((SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: loadIdx)) & SemOp.flagBoundsProven()) != 0)
-        expect((SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: nextI)) & SemOp.flagOverflowProven()) != 0)
+        expect((SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: loadIdx)) & SemOp.flagBoundsProven) != 0)
+        expect((SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: nextI)) & SemOp.flagOverflowProven) != 0)
     }
 
     test "enforces FV-C4 wrapping havoc, usize >= 2^62 rejection, inout alias havoc, and Tnum reduced product" {

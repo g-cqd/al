@@ -143,7 +143,7 @@ pub struct DriverDiag {
         let off: u64 = hasT ? (tokenOffset(toks[ti]) as u64) : 0
         let len: u64 = hasT ? (tokenLength(toks[ti]) as u64) : 1
         DriverDiag.emitCoded(
-            diagFlags: diagFlags, level: DiagFmt.sevError(),
+            diagFlags: diagFlags, level: DiagFmt.sevError,
             DiagCodes.errorCode(kind), DiagCodes.errorMessage(kind), DiagCodes.errorHelp(kind),
             path, src, spanInfo: (off << 32) | (len & 0xFFFF_FFFF)
         )
@@ -153,7 +153,7 @@ pub struct DriverDiag {
     pub static fun emitPrePipelineError(diagFlags: u32, _ code: Span<u8>, _ msg: Span<u8>, _ pathStr: Str) {
         if (diagFlags & 3) != DiagFmt.fmtJson() { return }
         let pSl: Span<u8> = unsafe { Span(pathStr as *u8, count: DriverFS.strLength(pathStr)) }
-        DriverDiag.emitCoded(diagFlags: diagFlags, level: DiagFmt.sevError(), code, msg, b"check input path, imports, and @derive/Codable annotations", pSl, b"", spanInfo: 1)
+        DriverDiag.emitCoded(diagFlags: diagFlags, level: DiagFmt.sevError, code, msg, b"check input path, imports, and @derive/Codable annotations", pSl, b"", spanInfo: 1)
     }
 
     /// Emits a rich `file:line:col` diagnostic for a parse error stored in `fileMeta[32_782..32_784]`.
@@ -188,7 +188,7 @@ pub struct DriverDiag {
             kind = (AstArena.tokenMatches(fSrc, tok, b"mut") || AstArena.tokenMatches(fSrc, tok, b"move")) ? 3 : 2
         }
         DriverDiag.emitCoded(
-            diagFlags: diagFlags, level: DiagFmt.sevError(),
+            diagFlags: diagFlags, level: DiagFmt.sevError,
             DiagCodes.errorCode(kind), DiagCodes.errorMessage(kind), DiagCodes.errorHelp(kind),
             pathSl, fSrc, spanInfo: (byteOff << 32) | (spanLen & 0xFFFF_FFFF)
         )
@@ -442,7 +442,7 @@ pub struct DriverDiag {
             let srcMeta: Span<u32> = unsafe { Span(ctx[5] as *u32, count: 8192) }
             let fi0 = order[fileCount -% 1] as usize
             let sOff0 = srcMeta[fi0 *% 2] as usize
-            DriverDiag.emitCoded(diagFlags: diagFlags, level: DiagFmt.sevError(), DiagCodes.errorCode(13), DiagCodes.errorMessage(13), DiagCodes.errorHelp(13), DriverDiag.pathSliceAt(pathPool, pathOffs, fi: fi0), srcPool[sOff0..(sOff0 +% (srcMeta[fi0 *% 2 +% 1] as usize))], spanInfo: 1)
+            DriverDiag.emitCoded(diagFlags: diagFlags, level: DiagFmt.sevError, DiagCodes.errorCode(13), DiagCodes.errorMessage(13), DiagCodes.errorHelp(13), DriverDiag.pathSliceAt(pathPool, pathOffs, fi: fi0), srcPool[sOff0..(sOff0 +% (srcMeta[fi0 *% 2 +% 1] as usize))], spanInfo: 1)
         }
     }
 
@@ -493,6 +493,6 @@ pub struct DriverDiag {
         var mb = Span<u8>(stack: 64)
         let mn: usize = ((mask & 16) != 0 && cc[0] > 12) ? DiagCodes.formatComplexMsg(cc: cc[0], &mb) : 0
         let start: usize = (ruleMsg.count > 0 && ruleMsg[0] == 32) ? 1 : 0
-        DriverDiag.emitCoded(diagFlags: diagFlags, level: DiagFmt.sevWarning(), DiagCodes.lintCode(mask), mn > 0 ? mb[0..mn] : ruleMsg[start..ruleMsg.count], DiagCodes.lintHelp(mask), path, src, spanInfo: sp != 0 ? sp : 1)
+        DriverDiag.emitCoded(diagFlags: diagFlags, level: DiagFmt.sevWarning, DiagCodes.lintCode(mask), mn > 0 ? mb[0..mn] : ruleMsg[start..ruleMsg.count], DiagCodes.lintHelp(mask), path, src, spanInfo: sp != 0 ? sp : 1)
     }
 }

@@ -22,10 +22,10 @@ proven mod compiler.verify.binary_audit
 /// Pure, zero-allocation Mach-O 64-bit & ELF64 post-link binary boundary symbol auditor.
 pub struct BinaryAudit {
     /// Category bitmask constants (`report[3]`).
-    pub static fun catNet() -> u32 spec { effects no_alloc, no_recursion } { 1 }
-    pub static fun catFs() -> u32 spec { effects no_alloc, no_recursion } { 2 }
-    pub static fun catProc() -> u32 spec { effects no_alloc, no_recursion } { 4 }
-    pub static fun catFfi() -> u32 spec { effects no_alloc, no_recursion } { 8 }
+    pub static var catNet: u32 spec { effects no_alloc, no_recursion } { 1 }
+    pub static var catFs: u32 spec { effects no_alloc, no_recursion } { 2 }
+    pub static var catProc: u32 spec { effects no_alloc, no_recursion } { 4 }
+    pub static var catFfi: u32 spec { effects no_alloc, no_recursion } { 8 }
 
     private static fun rdU16(_ buf: Span<u8>, at off: usize) -> u32 spec { effects no_alloc, no_recursion } {
         if off +% 2 > buf.count { return 0 }

@@ -9,21 +9,21 @@ proven mod compiler.pkg.cas_validate
 
 /// Pure zero-allocation archive entry, case-collision, canonical sort, and CAS path validator.
 pub struct CasValidate {
-    pub static fun errOk() -> u32 spec { effects no_alloc, no_recursion } { 0 }
-    pub static fun errEmptyPath() -> u32 spec { effects no_alloc, no_recursion } { 1 }
-    pub static fun errAbsPath() -> u32 spec { effects no_alloc, no_recursion } { 2 }
-    pub static fun errBackslash() -> u32 spec { effects no_alloc, no_recursion } { 3 }
-    pub static fun errCtrlOrUtf8() -> u32 spec { effects no_alloc, no_recursion } { 4 }
-    pub static fun errTraversal() -> u32 spec { effects no_alloc, no_recursion } { 5 }
-    pub static fun errUnsafeType() -> u32 spec { effects no_alloc, no_recursion } { 6 }
-    pub static fun errFileBomb() -> u32 spec { effects no_alloc, no_recursion } { 7 }
-    pub static fun errTotalBomb() -> u32 spec { effects no_alloc, no_recursion } { 8 }
-    pub static fun errCaseCollision() -> u32 spec { effects no_alloc, no_recursion } { 9 }
-    pub static fun errBadHexDigest() -> u32 spec { effects no_alloc, no_recursion } { 10 }
+    pub static var errOk: u32 spec { effects no_alloc, no_recursion } { 0 }
+    pub static var errEmptyPath: u32 spec { effects no_alloc, no_recursion } { 1 }
+    pub static var errAbsPath: u32 spec { effects no_alloc, no_recursion } { 2 }
+    pub static var errBackslash: u32 spec { effects no_alloc, no_recursion } { 3 }
+    pub static var errCtrlOrUtf8: u32 spec { effects no_alloc, no_recursion } { 4 }
+    pub static var errTraversal: u32 spec { effects no_alloc, no_recursion } { 5 }
+    pub static var errUnsafeType: u32 spec { effects no_alloc, no_recursion } { 6 }
+    pub static var errFileBomb: u32 spec { effects no_alloc, no_recursion } { 7 }
+    pub static var errTotalBomb: u32 spec { effects no_alloc, no_recursion } { 8 }
+    pub static var errCaseCollision: u32 spec { effects no_alloc, no_recursion } { 9 }
+    pub static var errBadHexDigest: u32 spec { effects no_alloc, no_recursion } { 10 }
 
-    pub static fun defaultMaxFileBytes() -> u64 spec { effects no_alloc, no_recursion } { 16_777_216 }
-    pub static fun defaultMaxTotalBytes() -> u64 spec { effects no_alloc, no_recursion } { 67_108_864 }
-    pub static fun defaultMaxFileCount() -> u64 spec { effects no_alloc, no_recursion } { 4096 }
+    pub static var defaultMaxFileBytes: u64 spec { effects no_alloc, no_recursion } { 16_777_216 }
+    pub static var defaultMaxTotalBytes: u64 spec { effects no_alloc, no_recursion } { 67_108_864 }
+    pub static var defaultMaxFileCount: u64 spec { effects no_alloc, no_recursion } { 4096 }
 
     private static fun foldAsciiLower(_ b: u8) -> u8
     spec { effects no_alloc, no_recursion } {
@@ -70,15 +70,15 @@ pub struct CasValidate {
         var i: usize = 0
         for i < path.count limit 1024 {
             let b: u8 = path[i]
-            if b == 92 { return CasValidate.errBackslash() }
-            if b < 32 || b == 127 { return CasValidate.errCtrlOrUtf8() }
+            if b == 92 { return CasValidate.errBackslash }
+            if b < 32 || b == 127 { return CasValidate.errCtrlOrUtf8 }
             let slen: usize = CasValidate.utf8SeqLen(b)
             if !CasValidate.isValidUtf8Seq(path, at: i, seqLen: slen) {
-                return CasValidate.errCtrlOrUtf8()
+                return CasValidate.errCtrlOrUtf8
             }
             i +%= slen
         }
-        CasValidate.errOk()
+        CasValidate.errOk
     }
 
     private static fun hasTraversalComponent(_ path: Span<u8>) -> bool
@@ -101,13 +101,13 @@ pub struct CasValidate {
     /// Validates an archive entry path against empty/overlong, absolute/drive, backslash, control/invalid-UTF-8, and `..` traversal.
     pub static fun validatePath(_ path: Span<u8>) -> u32
     spec { effects no_alloc, no_recursion } {
-        if path.count == 0 || path.count > 1024 { return CasValidate.errEmptyPath() }
-        if path[0] == 47 { return CasValidate.errAbsPath() }
-        if path.count >= 2 && path[1] == 58 { return CasValidate.errAbsPath() }
+        if path.count == 0 || path.count > 1024 { return CasValidate.errEmptyPath }
+        if path[0] == 47 { return CasValidate.errAbsPath }
+        if path.count >= 2 && path[1] == 58 { return CasValidate.errAbsPath }
         let byteErr: u32 = CasValidate.validateUtf8AndBytes(path)
         if byteErr != 0 { return byteErr }
-        if CasValidate.hasTraversalComponent(path) { return CasValidate.errTraversal() }
-        CasValidate.errOk()
+        if CasValidate.hasTraversalComponent(path) { return CasValidate.errTraversal }
+        CasValidate.errOk
     }
 
     /// Validates one archive entry `(path, typeFlag, size)` and updates `totals[0]` (bytes) & `totals[1]` (files).
@@ -124,16 +124,16 @@ pub struct CasValidate {
     } {
         let isReg: bool = typeFlag == 0 || typeFlag == 48
         let isDir: bool = typeFlag == 53
-        if !isReg && !isDir { return CasValidate.errUnsafeType() }
-        if isDir && size != 0 { return CasValidate.errUnsafeType() }
+        if !isReg && !isDir { return CasValidate.errUnsafeType }
+        if isDir && size != 0 { return CasValidate.errUnsafeType }
         let pathErr: u32 = CasValidate.validatePath(path)
         if pathErr != 0 { return pathErr }
-        if size > maxFileBytes { return CasValidate.errFileBomb() }
-        if totals[1] >= maxFileCount { return CasValidate.errTotalBomb() }
-        if size > maxTotalBytes || totals[0] > maxTotalBytes -% size { return CasValidate.errTotalBomb() }
+        if size > maxFileBytes { return CasValidate.errFileBomb }
+        if totals[1] >= maxFileCount { return CasValidate.errTotalBomb }
+        if size > maxTotalBytes || totals[0] > maxTotalBytes -% size { return CasValidate.errTotalBomb }
         totals[0] +%= size
         totals[1] +%= 1
-        CasValidate.errOk()
+        CasValidate.errOk
     }
 
     private static fun skipLeadingDotSlash(_ path: Span<u8>) -> usize
@@ -203,16 +203,16 @@ pub struct CasValidate {
         requires seenCount.count >= 1
     } {
         let h: u64 = CasValidate.foldedPathHash(path)
-        if h == 0 { return CasValidate.errEmptyPath() }
+        if h == 0 { return CasValidate.errEmptyPath }
         let cnt: usize = seenCount[0]
-        if cnt > seenHashes.count { return CasValidate.errTotalBomb() }
+        if cnt > seenHashes.count { return CasValidate.errTotalBomb }
         for i in 0..cnt {
-            if seenHashes[i] == h { return CasValidate.errCaseCollision() }
+            if seenHashes[i] == h { return CasValidate.errCaseCollision }
         }
-        if cnt >= seenHashes.count { return CasValidate.errTotalBomb() }
+        if cnt >= seenHashes.count { return CasValidate.errTotalBomb }
         seenHashes[cnt] = h
         seenCount[0] = cnt +% 1
-        CasValidate.errOk()
+        CasValidate.errOk
     }
 
     /// Exact batch APFS/NTFS case-folded & slash-normalized collision check over packed path table `(pool, offs, lens, count)`.
@@ -224,21 +224,21 @@ pub struct CasValidate {
         for i in 0..count {
             let oI = offs[i] as usize
             let lI = lens[i] as usize
-            if oI > pool.count || lI > pool.count - oI { return CasValidate.errEmptyPath() }
+            if oI > pool.count || lI > pool.count - oI { return CasValidate.errEmptyPath }
             let pI: Span<u8> = pool[oI..(oI +% lI)]
             let hI: u64 = CasValidate.foldedPathHash(pI)
-            if hI == 0 { return CasValidate.errEmptyPath() }
+            if hI == 0 { return CasValidate.errEmptyPath }
             for j in (i +% 1)..count {
                 let oJ = offs[j] as usize
                 let lJ = lens[j] as usize
-                if oJ > pool.count || lJ > pool.count - oJ { return CasValidate.errEmptyPath() }
+                if oJ > pool.count || lJ > pool.count - oJ { return CasValidate.errEmptyPath }
                 let pJ: Span<u8> = pool[oJ..(oJ +% lJ)]
                 if CasValidate.foldedPathHash(pJ) == hI && CasValidate.pathsCaseFoldEqual(pI, pJ) {
-                    return CasValidate.errCaseCollision()
+                    return CasValidate.errCaseCollision
                 }
             }
         }
-        CasValidate.errOk()
+        CasValidate.errOk
     }
 
     /// Lexicographical byte comparison over normalized paths (`<0` if `a < b`, `0` if equal, `>0` if `a > b`).
@@ -328,16 +328,16 @@ pub struct CasValidate {
 
 test "CasValidate rejects all 6 adversarial archive attack classes and passes clean normalized CAS trees" {
     var tot = Span<u64>(stack: 2)
-    let mf: u64 = CasValidate.defaultMaxFileBytes()
-    let mt: u64 = CasValidate.defaultMaxTotalBytes()
-    let mc: u64 = CasValidate.defaultMaxFileCount()
+    let mf: u64 = CasValidate.defaultMaxFileBytes
+    let mt: u64 = CasValidate.defaultMaxTotalBytes
+    let mc: u64 = CasValidate.defaultMaxFileCount
 
     // 1. Zip-slip (`..`), absolute path, Windows drive, backslash, and NUL/control bytes
-    expect(CasValidate.validateEntry(b"../../etc/passwd", typeFlag: 48, size: 10, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errTraversal())
-    expect(CasValidate.validateEntry(b"pkg/src/../evil.al", typeFlag: 48, size: 10, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errTraversal())
-    expect(CasValidate.validateEntry(b"/etc/passwd", typeFlag: 48, size: 10, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errAbsPath())
-    expect(CasValidate.validateEntry(b"C:evil.al", typeFlag: 48, size: 10, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errAbsPath())
-    expect(CasValidate.validateEntry(b"pkg\\src\\a.al", typeFlag: 48, size: 10, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errBackslash())
+    expect(CasValidate.validateEntry(b"../../etc/passwd", typeFlag: 48, size: 10, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errTraversal)
+    expect(CasValidate.validateEntry(b"pkg/src/../evil.al", typeFlag: 48, size: 10, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errTraversal)
+    expect(CasValidate.validateEntry(b"/etc/passwd", typeFlag: 48, size: 10, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errAbsPath)
+    expect(CasValidate.validateEntry(b"C:evil.al", typeFlag: 48, size: 10, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errAbsPath)
+    expect(CasValidate.validateEntry(b"pkg\\src\\a.al", typeFlag: 48, size: 10, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errBackslash)
     var badCtrl = Span<u8>(stack: 6)
     badCtrl[0] = 97
     badCtrl[1] = 47
@@ -345,21 +345,21 @@ test "CasValidate rejects all 6 adversarial archive attack classes and passes cl
     badCtrl[3] = 46
     badCtrl[4] = 97
     badCtrl[5] = 108
-    expect(CasValidate.validateEntry(badCtrl, typeFlag: 48, size: 10, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errCtrlOrUtf8())
+    expect(CasValidate.validateEntry(badCtrl, typeFlag: 48, size: 10, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errCtrlOrUtf8)
     badCtrl[2] = 0
-    expect(CasValidate.validateEntry(badCtrl, typeFlag: 48, size: 10, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errCtrlOrUtf8())
+    expect(CasValidate.validateEntry(badCtrl, typeFlag: 48, size: 10, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errCtrlOrUtf8)
     badCtrl[2] = 0xFE
-    expect(CasValidate.validateEntry(badCtrl, typeFlag: 48, size: 10, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errCtrlOrUtf8())
+    expect(CasValidate.validateEntry(badCtrl, typeFlag: 48, size: 10, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errCtrlOrUtf8)
 
     // 2. Symlinks (`'2'`), hardlinks (`'1'`), char/block/FIFO (`'3'..'6'`), and non-empty directory (`'5'`)
-    expect(CasValidate.validateEntry(b"pkg/link.al", typeFlag: 50, size: 0, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errUnsafeType())
-    expect(CasValidate.validateEntry(b"pkg/hard.al", typeFlag: 49, size: 0, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errUnsafeType())
-    expect(CasValidate.validateEntry(b"pkg/fifo", typeFlag: 54, size: 0, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errUnsafeType())
-    expect(CasValidate.validateEntry(b"pkg/dir", typeFlag: 53, size: 12, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errUnsafeType())
+    expect(CasValidate.validateEntry(b"pkg/link.al", typeFlag: 50, size: 0, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errUnsafeType)
+    expect(CasValidate.validateEntry(b"pkg/hard.al", typeFlag: 49, size: 0, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errUnsafeType)
+    expect(CasValidate.validateEntry(b"pkg/fifo", typeFlag: 54, size: 0, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errUnsafeType)
+    expect(CasValidate.validateEntry(b"pkg/dir", typeFlag: 53, size: 12, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errUnsafeType)
 
     // 3. Decompression bombs (single file, cumulative bytes, file count)
-    expect(CasValidate.validateEntry(b"pkg/huge.al", typeFlag: 48, size: mf +% 1, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errFileBomb())
-    expect(CasValidate.validateEntry(b"pkg/a.al", typeFlag: 48, size: 500, maxFileBytes: 1000, maxTotalBytes: 400, maxFileCount: 10, &tot) == CasValidate.errTotalBomb())
+    expect(CasValidate.validateEntry(b"pkg/huge.al", typeFlag: 48, size: mf +% 1, maxFileBytes: mf, maxTotalBytes: mt, maxFileCount: mc, &tot) == CasValidate.errFileBomb)
+    expect(CasValidate.validateEntry(b"pkg/a.al", typeFlag: 48, size: 500, maxFileBytes: 1000, maxTotalBytes: 400, maxFileCount: 10, &tot) == CasValidate.errTotalBomb)
     expect(tot[0] == 0 && tot[1] == 0)
 
     // 4. Clean regular file & directory pass and update totals
@@ -377,7 +377,7 @@ test "CasValidate rejects all 6 adversarial archive attack classes and passes cl
     badLens[0] = 15
     badOffs[1] = 15
     badLens[1] = 15
-    expect(CasValidate.checkCaseFoldedCollision(badPool, badOffs, badLens, count: 2) == CasValidate.errCaseCollision())
+    expect(CasValidate.checkCaseFoldedCollision(badPool, badOffs, badLens, count: 2) == CasValidate.errCaseCollision)
 
     // 6. Clean batch passes collision check & canonical sort orders lexicographically (`al.toml` < `src/a.al` < `src/z.al`)
     let okPool: Span<u8> = b"src/z.alal.tomlsrc/a.al"

@@ -13,10 +13,10 @@ use compiler.semir.verify_pass
 test "SemIR proof-guided LLVM & C11 emitters elide traps when proven and emit traps when unproven" {
     var words = Span<u64>(stack: 64)
     var cnt = Span<u32>(stack: 1)
-    let c10: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 10, arg1: 0)
-    let c20: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 20, arg1: 0)
-    let sum: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opAddChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: c10, arg1: c20)
-    let _ret: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opRet(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: sum, arg1: 0)
+    let c10: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 10, arg1: 0)
+    let c20: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 20, arg1: 0)
+    let sum: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opAddChecked, qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: c10, arg1: c20)
+    let _ret: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opRet, qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: sum, arg1: 0)
 
     // Before SemVerifyPass: unproven opAddChecked MUST emit a runtime trap in both LLVM & C11.
     var irBefore = Span<u64>(stack: 128)
@@ -53,18 +53,18 @@ test "SemIR CT & Apple Silicon M1/M2 DMP auditor rejects unmasked secret load an
     var words = Span<u64>(stack: 64)
     var cnt = Span<u32>(stack: 1)
     let secQ: u8 = SemType.qualSecret()
-    let lenV: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 16, arg1: 0)
-    let secIdx: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opParam(), qualifiers: secQ, flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0)
-    let badLoad: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opLoadSpan(), qualifiers: secQ, flags: 0, typeID: SemType.typeU64(), arg0: lenV, arg1: secIdx)
-    let badStore: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opStoreSpan(), qualifiers: secQ, flags: 0, typeID: SemType.typeU64(), arg0: lenV, arg1: secIdx)
+    let lenV: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 16, arg1: 0)
+    let secIdx: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opParam, qualifiers: secQ, flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0)
+    let badLoad: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opLoadSpan, qualifiers: secQ, flags: 0, typeID: SemType.typeU64(), arg0: lenV, arg1: secIdx)
+    let badStore: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opStoreSpan, qualifiers: secQ, flags: 0, typeID: SemType.typeU64(), arg0: lenV, arg1: secIdx)
 
     var dCodes = Span<u32>(stack: 8)
     var dInsts = Span<u32>(stack: 8)
     let badErrs: usize = SemCtDmpAudit.auditFunction(words, instCount: cnt[0] as usize, &dCodes, &dInsts)
 
     // Promote Blade CT mask on badLoad + DMP-safe flag on badStore -> audit must now report 0 violations.
-    let _m1: bool = SemInstBuf.markFlags(&words, id: badLoad, addFlags: SemOp.flagCtMasked())
-    let _m2: bool = SemInstBuf.markFlags(&words, id: badStore, addFlags: SemOp.flagDmpSafe())
+    let _m1: bool = SemInstBuf.markFlags(&words, id: badLoad, addFlags: SemOp.flagCtMasked)
+    let _m2: bool = SemInstBuf.markFlags(&words, id: badStore, addFlags: SemOp.flagDmpSafe)
     let goodErrs: usize = SemCtDmpAudit.auditFunction(words, instCount: cnt[0] as usize, &dCodes, &dInsts)
 
     expect(badErrs == 2)
@@ -77,10 +77,10 @@ test "SemIR RT-Fix: secret-indexed opStoreSpan caught, unproven opStoreSpan trap
     var words = Span<u64>(stack: 64)
     var cnt = Span<u32>(stack: 1)
     let secQ: u8 = SemType.qualSecret()
-    let secIdx: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opParam(), qualifiers: secQ, flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0)
-    let pubVal: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: 7, arg1: 0)
-    let badSecStore: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opStoreSpan(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: secIdx, arg1: pubVal)
-    let _subUnp: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opSubChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: secIdx, arg1: pubVal)
+    let secIdx: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opParam, qualifiers: secQ, flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0)
+    let pubVal: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: 7, arg1: 0)
+    let badSecStore: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opStoreSpan, qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: secIdx, arg1: pubVal)
+    let _subUnp: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opSubChecked, qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: secIdx, arg1: pubVal)
 
     var dCodes = Span<u32>(stack: 8)
     var dInsts = Span<u32>(stack: 8)
@@ -117,32 +117,32 @@ test "AX-1 R7 & RT-AX-1A HIGH-2: SemCtDmpAudit rejects proof-opt flag on secret 
     var dInsts = Span<u32>(stack: 8)
     cnt[0] = 0
     let secP: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opParam(), qualifiers: SemType.qualSecret(),
+        &words, &cnt, op: SemOp.opParam, qualifiers: SemType.qualSecret(),
         flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0
     )
     let pubC: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opConst(), qualifiers: 0,
+        &words, &cnt, op: SemOp.opConst, qualifiers: 0,
         flags: 0, typeID: SemType.typeU64(), arg0: 1, arg1: 0
     )
     // v2: secret-qualified inst with forged flagNuw
     let _v2: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opAddChecked(), qualifiers: SemType.qualSecret(),
-        flags: SemOp.flagNuw(), typeID: SemType.typeU64(), arg0: pubC, arg1: pubC
+        &words, &cnt, op: SemOp.opAddChecked, qualifiers: SemType.qualSecret(),
+        flags: SemOp.flagNuw, typeID: SemType.typeU64(), arg0: pubC, arg1: pubC
     )
     // v3: public-qualified inst taking SECRET operand secP (no flag on v3 itself)
     let v3: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opAddChecked(), qualifiers: 0,
+        &words, &cnt, op: SemOp.opAddChecked, qualifiers: 0,
         flags: 0, typeID: SemType.typeU64(), arg0: secP, arg1: pubC
     )
     // v4: 2-hop transitively secret inst with forged flagNuw.
     let _v4: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opAddChecked(), qualifiers: 0,
-        flags: SemOp.flagNuw(), typeID: SemType.typeU64(), arg0: v3, arg1: pubC
+        &words, &cnt, op: SemOp.opAddChecked, qualifiers: 0,
+        flags: SemOp.flagNuw, typeID: SemType.typeU64(), arg0: v3, arg1: pubC
     )
     // v5: pure public inst with flagDisjoint (valid in non-CT fn, rejected in CT fn)
     let _v5: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opOr(), qualifiers: 0,
-        flags: SemOp.flagDisjoint(), typeID: SemType.typeU64(), arg0: pubC, arg1: pubC
+        &words, &cnt, op: SemOp.opOr, qualifiers: 0,
+        flags: SemOp.flagDisjoint, typeID: SemType.typeU64(), arg0: pubC, arg1: pubC
     )
     let secErrs: usize = SemCtDmpAudit.auditFunction(words, instCount: 6, &dCodes, &dInsts)
     let ctErrs: usize = SemCtDmpAudit.auditFunctionWithCt(words, instCount: 6, isConstantTimeFn: true, &dCodes, &dInsts)
@@ -157,21 +157,21 @@ test "AX-1 Part B: SemLlvmEmit lowers nuw/nsw/disjoint/exact/nneg/inbounds, elid
     var words = Span<u64>(stack: 64)
     var cnt = Span<u32>(stack: 1)
     cnt[0] = 0
-    let c4: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU32(), arg0: 4, arg1: 0)
-    let c8: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU32(), arg0: 8, arg1: 0)
-    let c2: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU32(), arg0: 2, arg1: 0)
+    let c4: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: SemType.typeU32(), arg0: 4, arg1: 0)
+    let c8: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: SemType.typeU32(), arg0: 8, arg1: 0)
+    let c2: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: SemType.typeU32(), arg0: 2, arg1: 0)
     // v3: add (4 + 8) -> nuw + nsw
-    let _v3: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opAddChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU32(), arg0: c4, arg1: c8)
+    let _v3: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opAddChecked, qualifiers: 0, flags: 0, typeID: SemType.typeU32(), arg0: c4, arg1: c8)
     // v4: or (4 | 8) -> disjoint (bits 2 and 3 don't overlap)
-    let _v4: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opOr(), qualifiers: 0, flags: 0, typeID: SemType.typeU32(), arg0: c4, arg1: c8)
+    let _v4: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opOr, qualifiers: 0, flags: 0, typeID: SemType.typeU32(), arg0: c4, arg1: c8)
     // v5: lshr (8 >> 2) -> exact (low 2 bits of 8 are zero)
-    let _v5: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opLshr(), qualifiers: 0, flags: 0, typeID: SemType.typeU32(), arg0: c8, arg1: c2)
+    let _v5: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opLshr, qualifiers: 0, flags: 0, typeID: SemType.typeU32(), arg0: c8, arg1: c2)
     // v6: udiv (8 / 4) -> flagNonZero (0 traps)
-    let _v6: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opUdiv(), qualifiers: 0, flags: 0, typeID: SemType.typeU32(), arg0: c8, arg1: c4)
+    let _v6: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opUdiv, qualifiers: 0, flags: 0, typeID: SemType.typeU32(), arg0: c8, arg1: c4)
     // v7: zext (4: u32 -> u64) -> nneg
-    let _v7: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opZext(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: c4, arg1: 0)
+    let _v7: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opZext, qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: c4, arg1: 0)
     // v8: loadSpan(len=c8, idx=c4) -> bounds proven (4 < 8) -> gep inbounds.
-    let _v8: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opLoadSpan(), qualifiers: 0, flags: 0, typeID: SemType.typeU32(), arg0: c8, arg1: c4)
+    let _v8: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opLoadSpan, qualifiers: 0, flags: 0, typeID: SemType.typeU32(), arg0: c8, arg1: c4)
 
     var slots = Span<u64>(stack: 64)
     var penLt = Span<u64>(stack: 64)

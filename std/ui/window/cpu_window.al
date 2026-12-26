@@ -166,7 +166,7 @@ pub linear struct CPUWindow {
             return false
         }
         let count: u64 = (fb.width as u64) *% (fb.height as u64)
-        let srcPix: *u32 = fb.rawPixels()
+        let srcPix: *u32 = fb.rawPixels
         var dstPix: *u32 = dst
         unsafe {
             for i in 0..(count as usize) {

@@ -285,8 +285,8 @@ pub struct VectorRasterizer: Sendable {
         _ scratch: GlyphRasterScratch, safeEdges: u32, dstPtr: u64, width: u32, height: u32
     )
     spec { effects unsafe } {
-        let eb: u64 = scratch.rawEdges()
-        let sb: u64 = scratch.rawScan()
+        let eb: u64 = scratch.rawEdges
+        let sb: u64 = scratch.rawScan
         if eb == 0 || sb == 0 {
             return
         }

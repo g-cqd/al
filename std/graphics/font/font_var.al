@@ -50,7 +50,7 @@ pub struct VariationAxis: Sendable {
 pub struct FontVariation: Sendable {
     /// Returns the number of `fvar` variation axes (`0` for static fonts, capped at `16`).
     pub static fun axisCount(_ face: FontFace) -> u32 {
-        let buf: u64 = unsafe { face.rawBuffer() }
+        let buf: u64 = unsafe { face.rawBuffer }
         let len: u64 = face.length
         let fvar: u64 = unsafe { FontTables.optional(buf, len, tag: 0x6676_6172) }
         if fvar == 0 {
@@ -66,7 +66,7 @@ pub struct FontVariation: Sendable {
 
     /// Reads `fvar` variation axis `index` (zeroed sentinel if out of bounds).
     pub static fun axis(_ face: FontFace, index: u32) -> VariationAxis {
-        let buf: u64 = unsafe { face.rawBuffer() }
+        let buf: u64 = unsafe { face.rawBuffer }
         let len: u64 = face.length
         let fvar: u64 = unsafe { FontTables.optional(buf, len, tag: 0x6676_6172) }
         let empty = VariationAxis(tag: 0, minValue: 0.0, defaultValue: 0.0, maxValue: 0.0)
@@ -178,13 +178,13 @@ pub struct FontVariation: Sendable {
         } else if v > ax.defaultValue && ax.maxValue > ax.defaultValue {
             norm = (v - ax.defaultValue) / (ax.maxValue - ax.defaultValue)
         }
-        let mapped: f32 = unsafe { FontVariation.applyAvar(face.rawBuffer(), face.length, axisIndex: axisIndex, normalized: norm) }
+        let mapped: f32 = unsafe { FontVariation.applyAvar(face.rawBuffer, face.length, axisIndex: axisIndex, normalized: norm) }
         FloatMath.clamp(mapped, lower: -1.0, upper: 1.0)
     }
 
     /// Evaluates the `HVAR` horizontal advance-width delta in font design units for `glyphID` at `coords`.
     pub static fun advanceDelta(_ face: FontFace, glyphID: u32, coords: Span<f32>, axisCount: u32) -> f32 {
-        let buf: u64 = unsafe { face.rawBuffer() }
+        let buf: u64 = unsafe { face.rawBuffer }
         let len: u64 = face.length
         let hvar: u64 = unsafe { FontTables.optional(buf, len, tag: 0x4856_4152) }
         if hvar == 0 {
@@ -208,7 +208,7 @@ pub struct FontVariation: Sendable {
 
     /// Evaluates an `MVAR` global typographic metric delta (e.g. `VarAxisTag.mvarXHeight`) at `coords`.
     pub static fun metricDelta(_ face: FontFace, metricTag: u32, coords: Span<f32>, axisCount: u32) -> f32 {
-        let buf: u64 = unsafe { face.rawBuffer() }
+        let buf: u64 = unsafe { face.rawBuffer }
         let len: u64 = face.length
         let mvar: u64 = unsafe { FontTables.optional(buf, len, tag: 0x4D56_4152) }
         if mvar == 0 {

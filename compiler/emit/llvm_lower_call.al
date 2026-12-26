@@ -159,7 +159,9 @@ pub struct LlvmCallLower {
         if st != 0 {
             var pk = Span<u32>(stack: 8)
             let rn: usize = LlvmExprLower.evalRawArgs(src, tokens, ast, extra, syms, lvars, node: node, maxN: 3, &pk, &ir, &bst, &cpool)
-            return LlvmExprEmit.emitSimdMethod(sv: sv, synthTok: st, pk[0..4], pk[4..8], argc: rn, &ir, &bst, &cpool)
+            return sv.ty.id == 51
+                ? LlvmExprP5.emitSimd8Method(sv: sv, synthTok: st, pk[0..4], pk[4..8], argc: rn, &ir, &bst, &cpool)
+                : LlvmExprEmit.emitSimdMethod(sv: sv, synthTok: st, pk[0..4], pk[4..8], argc: rn, &ir, &bst, &cpool)
         }
         LlvmCallLower.tryLowerPrimInstanceCall(src, tokens, ast, extra, syms, lvars, &callMeta, sv: sv, node: node, &ir, &bst, &cpool)
     }

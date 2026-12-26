@@ -68,18 +68,18 @@ pub struct OwnershipLinear {
         (f & OwnershipLinear.linearFlag()) != 0
             && (f & OwnershipLinear.autoReleaseFlag()) == 0
             && (f & OwnershipLinear.borrowedFlag()) == 0
-            && (f & OwnershipEnv.consumedFlag()) == 0
+            && (f & OwnershipEnv.consumedFlag) == 0
     }
 
     /// Consumes binding `b` (already checked as live by the read): a borrowed linear value can't be consumed.
     pub static fun consume(_ src: Span<u8>, _ tokens: Span<u64>, b: u32, tok: u32, flags: inout Span<u32>, state: inout Span<u32>) {
-        if b == OwnershipEnv.notFound() || (b as usize) >= flags.count {
+        if b == OwnershipEnv.notFound || (b as usize) >= flags.count {
             return
         }
         if (flags[b as usize] & OwnershipLinear.borrowedFlag()) != 0 {
-            OwnershipEnv.failAt(src, tokens, tok: tok, code: OwnershipEnv.codeLinearBorrowed(), &state)
+            OwnershipEnv.failAt(src, tokens, tok: tok, code: OwnershipEnv.codeLinearBorrowed, &state)
         }
-        flags[b as usize] = flags[b as usize] | OwnershipEnv.consumedFlag()
+        flags[b as usize] = flags[b as usize] | OwnershipEnv.consumedFlag
     }
 
     /// Consumes `node` ONLY when it is a plain identifier naming an explicitly-consumed (non-auto-released) linear binding.
@@ -89,7 +89,7 @@ pub struct OwnershipLinear {
         }
         let tok: u32 = AstArena.nodeToken(ast, node)
         let b: u32 = OwnershipEnv.find(src, tokens, tok: tok, names, state)
-        if b != OwnershipEnv.notFound() && OwnershipLinear.isOwnedLive(flags[b as usize]) {
+        if b != OwnershipEnv.notFound && OwnershipLinear.isOwnedLive(flags[b as usize]) {
             OwnershipLinear.consume(src, tokens, b: b, tok: tok, &flags, &state)
         }
     }
@@ -101,7 +101,7 @@ pub struct OwnershipLinear {
         }
         let tok: u32 = AstArena.nodeToken(ast, node)
         let b: u32 = OwnershipEnv.find(src, tokens, tok: tok, names, state)
-        if b != OwnershipEnv.notFound() && (flags[b as usize] & OwnershipLinear.linearFlag()) != 0 {
+        if b != OwnershipEnv.notFound && (flags[b as usize] & OwnershipLinear.linearFlag()) != 0 {
             OwnershipLinear.consume(src, tokens, b: b, tok: tok, &flags, &state)
         }
     }
@@ -112,7 +112,7 @@ pub struct OwnershipLinear {
         var i: usize = from
         for i < end limit flags.count {
             if OwnershipLinear.isOwnedLive(flags[i]) {
-                OwnershipEnv.failAt(src, tokens, tok: OwnershipEnv.declToken(flags[i]), code: OwnershipEnv.codeLinearLeak(), &state)
+                OwnershipEnv.failAt(src, tokens, tok: OwnershipEnv.declToken(flags[i]), code: OwnershipEnv.codeLinearLeak, &state)
             }
             i +%= 1
         }
@@ -123,8 +123,8 @@ pub struct OwnershipLinear {
         let n: usize = count <= a.count && count <= b.count ? count : 0
         for i in 0..n {
             let isExplicitLinear: bool = (a[i] & OwnershipLinear.linearFlag()) != 0 && (a[i] & OwnershipLinear.autoReleaseFlag()) == 0
-            if isExplicitLinear && ((a[i] ^ b[i]) & OwnershipEnv.consumedFlag()) != 0 {
-                OwnershipEnv.failAt(src, tokens, tok: OwnershipEnv.declToken(a[i]), code: OwnershipEnv.codeLinearBranches(), &state)
+            if isExplicitLinear && ((a[i] ^ b[i]) & OwnershipEnv.consumedFlag) != 0 {
+                OwnershipEnv.failAt(src, tokens, tok: OwnershipEnv.declToken(a[i]), code: OwnershipEnv.codeLinearBranches, &state)
             }
         }
     }
@@ -132,15 +132,15 @@ pub struct OwnershipLinear {
     /// Rejects a declaration of `tok` that would hide a still-owned linear binding.
     pub static fun rejectShadowing(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32, _ names: Span<u64>, _ flags: Span<u32>, state: inout Span<u32>) {
         let b: u32 = OwnershipEnv.find(src, tokens, tok: tok, names, state)
-        if b != OwnershipEnv.notFound() && OwnershipLinear.isOwnedLive(flags[b as usize]) {
-            OwnershipEnv.failAt(src, tokens, tok: tok, code: OwnershipEnv.codeLinearShadow(), &state)
+        if b != OwnershipEnv.notFound && OwnershipLinear.isOwnedLive(flags[b as usize]) {
+            OwnershipEnv.failAt(src, tokens, tok: tok, code: OwnershipEnv.codeLinearShadow, &state)
         }
     }
 
     /// Rejects `x = v` while the linear `x` still owns a value (it would be dropped without being consumed).
     pub static fun rejectOverwrite(_ src: Span<u8>, _ tokens: Span<u64>, b: u32, tok: u32, _ flags: Span<u32>, state: inout Span<u32>) {
-        if b != OwnershipEnv.notFound() && OwnershipLinear.isOwnedLive(flags[b as usize]) {
-            OwnershipEnv.failAt(src, tokens, tok: tok, code: OwnershipEnv.codeLinearOverwrite(), &state)
+        if b != OwnershipEnv.notFound && OwnershipLinear.isOwnedLive(flags[b as usize]) {
+            OwnershipEnv.failAt(src, tokens, tok: tok, code: OwnershipEnv.codeLinearOverwrite, &state)
         }
     }
 
@@ -174,7 +174,7 @@ pub struct OwnershipLinear {
         }
         let k: u32 = AstArena.nodeKind(ast, blk)
         if k == AstKind.returnStatement() {
-            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, blk), code: OwnershipEnv.codeLinearLeak(), &state)
+            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, blk), code: OwnershipEnv.codeLinearLeak, &state)
             return
         }
         if k == AstKind.block() {
@@ -209,7 +209,7 @@ pub struct OwnershipLinear {
         let isExplicitLin: bool = (f & OwnershipLinear.linearFlag()) != 0 && (f & OwnershipLinear.autoReleaseFlag()) == 0
         let isLin: bool = isExplicitLin || OwnershipLinear.callReturnsLinear(src, tokens, ast, syms, exprNode: exprNode, state)
         if isLin {
-            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, exprNode), code: OwnershipEnv.codeLinearLeak(), &state)
+            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, exprNode), code: OwnershipEnv.codeLinearLeak, &state)
         }
     }
 
@@ -227,14 +227,14 @@ pub struct OwnershipLinear {
                 continue
             }
             let fs: u32 = SemaTable.lookup(syms, symbolCount: state[2], SemaTable.qualHash(src, tokens, ownerToken: ownerTok, nameToken: rawLbl -% 1))
-            let fFlags: u32 = fs != OwnershipEnv.notFound() ? SemaTable.symbolFlags(syms, fs) : 0
-            if fs == OwnershipEnv.notFound() || (fFlags & 0x40) == 0 || (!inOwner && (fFlags & 8) != 0) {
-                OwnershipEnv.failAt(src, tokens, tok: rawLbl -% 1, code: OwnershipEnv.codeStructInit(), &state)
+            let fFlags: u32 = fs != OwnershipEnv.notFound ? SemaTable.symbolFlags(syms, fs) : 0
+            if fs == OwnershipEnv.notFound || (fFlags & 0x40) == 0 || (!inOwner && (fFlags & 8) != 0) {
+                OwnershipEnv.failAt(src, tokens, tok: rawLbl -% 1, code: OwnershipEnv.codeStructInit, &state)
                 return
             }
             let bit: u64 = (1 as u64) << ((SemaTable.symbolParameterCount(syms, fs) & 63) as u64)
             if (seen & bit) != 0 {
-                OwnershipEnv.failAt(src, tokens, tok: rawLbl -% 1, code: OwnershipEnv.codeStructInit(), &state)
+                OwnershipEnv.failAt(src, tokens, tok: rawLbl -% 1, code: OwnershipEnv.codeStructInit, &state)
                 return
             }
             seen |= bit
@@ -251,7 +251,7 @@ pub struct OwnershipLinear {
             return false
         }
         let argSym: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: rawTok +% 2))
-        argSym != OwnershipEnv.notFound() && SemaTable.symbolFlags(syms, argSym) == 0x20
+        argSym != OwnershipEnv.notFound && SemaTable.symbolFlags(syms, argSym) == 0x20
     }
 
     private static fun hasMatchingCustomInit(
@@ -263,7 +263,7 @@ pub struct OwnershipLinear {
         }
         let rawLbl0: u32 = (argc > 0 && off < extra.count) ? AstArena.nodeToken(ast, extra[off]) : 0
         let firstLbl: u32 = rawLbl0 > 0 ? (rawLbl0 -% 1) : 0xFFFF_FFFF
-        SemaTable.lookup(syms, symbolCount: symCount, SemaTable.initMethodHash(src, tokens, ownerToken: ownerTok, pCount: argc as u32, firstLabelTok: firstLbl)) != OwnershipEnv.notFound()
+        SemaTable.lookup(syms, symbolCount: symCount, SemaTable.initMethodHash(src, tokens, ownerToken: ownerTok, pCount: argc as u32, firstLabelTok: firstLbl)) != OwnershipEnv.notFound
     }
 
     private static fun isCollectionConvInit(
@@ -279,7 +279,7 @@ pub struct OwnershipLinear {
 
     private static fun isInsideOwner(_ src: Span<u8>, _ tokens: Span<u64>, isSelf: bool, ownerTok: u32, _ state: Span<u32>) -> bool {
         if isSelf { return true }
-        state.count >= 4 && state[3] != OwnershipEnv.notFound()
+        state.count >= 4 && state[3] != OwnershipEnv.notFound
             && SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: state[3]) == SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerTok)
     }
 
@@ -297,7 +297,7 @@ pub struct OwnershipLinear {
         let dCount = SemaTable.symbolStructDefaultFieldCount(syms, ss) as usize
         let minArgs: usize = dCount <= fCount ? (fCount -% dCount) : 0
         if argc < minArgs || argc > fCount {
-            OwnershipEnv.failAt(src, tokens, tok: rawTok, code: OwnershipEnv.codeStructInit(), &state)
+            OwnershipEnv.failAt(src, tokens, tok: rawTok, code: OwnershipEnv.codeStructInit, &state)
             return
         }
         let inOwner: bool = OwnershipLinear.isInsideOwner(src, tokens, isSelf: isSelf, ownerTok: ownerTok, state)
@@ -311,13 +311,13 @@ pub struct OwnershipLinear {
     ) {
         let rawTok: u32 = AstArena.nodeToken(ast, callee)
         let isSelf: bool = (rawTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[rawTok as usize], 0x666C6553, len: 4)
-        let ownerTok: u32 = (isSelf && state.count >= 4 && state[3] != OwnershipEnv.notFound()) ? state[3] : rawTok
+        let ownerTok: u32 = (isSelf && state.count >= 4 && state[3] != OwnershipEnv.notFound) ? state[3] : rawTok
         let ss: u32 = SemaTable.lookup(syms, symbolCount: state[2], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerTok))
-        if ss == OwnershipEnv.notFound() || SemaTable.symbolFlags(syms, ss) != 0x20 {
+        if ss == OwnershipEnv.notFound || SemaTable.symbolFlags(syms, ss) != 0x20 {
             return
         }
         if OwnershipLinear.isOutputSpanNonScalarCtor(src, tokens, syms, symCount: state[2], rawTok: rawTok) {
-            OwnershipEnv.failAt(src, tokens, tok: rawTok, code: OwnershipEnv.codeStructInit(), &state)
+            OwnershipEnv.failAt(src, tokens, tok: rawTok, code: OwnershipEnv.codeStructInit, &state)
             return
         }
         OwnershipLinear.checkMemberwiseArgs(src, tokens, ast, extra, syms, ss: ss, rawTok: rawTok, ownerTok: ownerTok, isSelf: isSelf, node: node, &state)
@@ -337,7 +337,7 @@ pub struct OwnershipLinear {
         expr: u32, _ names: Span<u64>, _ flags: Span<u32>, state: inout Span<u32>
     ) {
         if OwnershipLinear.isStackBackedExpr(src, tokens, ast, extra, expr: expr, names, flags, state) {
-            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, expr), code: OwnershipEnv.codeLinearLeak(), &state)
+            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, expr), code: OwnershipEnv.codeLinearLeak, &state)
         }
     }
 
@@ -378,7 +378,7 @@ pub struct OwnershipLinear {
             let fts: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: fOwner))
             let badLocal: bool = !isLocal && SemaTable.symbolIsLocalType(syms, fts)
             if badLinear || badLocal {
-                OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, m), code: OwnershipEnv.codeLinearLeak(), &state)
+                OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, m), code: OwnershipEnv.codeLinearLeak, &state)
             }
         }
         state[1]
@@ -409,7 +409,7 @@ pub struct OwnershipLinear {
             }
             let pts: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: pTok))
             if pts != 0xFFFF_FFFF && SemaTable.symbolIsLocalType(syms, pts) {
-                OwnershipEnv.failAt(src, tokens, tok: pTok, code: OwnershipEnv.codeLinearLeak(), &state)
+                OwnershipEnv.failAt(src, tokens, tok: pTok, code: OwnershipEnv.codeLinearLeak, &state)
             }
         }
         state[1]

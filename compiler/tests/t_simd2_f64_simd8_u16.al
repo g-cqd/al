@@ -101,4 +101,11 @@ test "Live surface-syntax Simd2<f64> (<2 x double>) and Simd8<u16> (<8 x i16>) m
     expect(w[0] == 14 && w[7] == 14)
     expect(sum[0] == 15 && sum[7] == 22)
     expect(diff[3] == 14 && prod[5] == 42 && xored[2] == 3)
+
+    // Verify Simd2<f64> & Simd8<u16> method dispatch (.add/.sub/.mul/.div/.and/.or/.xor/.lane) alongside operators (`t676`)
+    let dm: Simd2<f64> = a.mul(c).add(a).sub(c).div(c)
+    expect(dm.lane(0) == 1.25 && dm.lane(1) == 2.75)
+    let sm: Simd8<u16> = m.add(v).sub(v).mul(v).xor(v).xor(v)
+    let sa: Simd8<u16> = m.and(v).or(v)
+    expect(sm.lane(0) == 7 && sm.lane(7) == 56 && sa.lane(0) == 7)
 }

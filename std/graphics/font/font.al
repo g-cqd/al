@@ -51,7 +51,7 @@ pub linear struct FontFace {
 
     /// Parses an `sfnt` font taking exclusive ownership of `data` (unmaps `data` automatically on error).
     pub static fun parse(data: consuming FontData) throws(FontError) -> FontFace {
-        let ptr: u64 = unsafe { data.rawPointer() }
+        let ptr: u64 = unsafe { data.rawPointer }
         let len: u64 = data.byteCount
         let face: FontFace = do {
             try unsafe { FontFace.parseRaw(ptr, length: len, owned: true) }
@@ -141,8 +141,7 @@ pub linear struct FontFace {
     }
 
     /// Returns the raw font buffer address (`effects unsafe`, for outline rasterizers).
-    pub fun rawBuffer() -> u64
-    spec { effects unsafe } { self.buffer }
+    pub var rawBuffer: u64 spec { effects unsafe } { self.buffer }
 
     /// Computes scaled `FontMetrics` in points at `fontSize`.
     pub fun metrics(fontSize: f32) -> FontMetrics {

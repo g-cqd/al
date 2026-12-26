@@ -129,8 +129,7 @@ pub linear struct FontData {
     spec { effects unsafe } { self.pointer }
 
     /// Returns the raw byte pointer (`effects unsafe`, for internal `al.std.ui.*` parsers).
-    pub fun rawPointer() -> u64
-    spec { effects unsafe } { self.pointer }
+    pub var rawPointer: u64 spec { effects unsafe } { self.pointer }
 
     /// Unmaps the font file cleanly, returning all pages to the OS immediately.
     pub consuming fun release() {

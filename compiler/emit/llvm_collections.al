@@ -60,10 +60,100 @@ pub struct LlvmCollections {
         LlvmCollections.callHash(0x5EA9_7BF4_1DE8_E290, ar, at, argc: 0, retTy: LlvmTy.userObject(), &ir, &bst, &cpool)
     }
 
-    /// Calls `Dictionary.set(&slot, k, v)` (coercing `k`, `v` to `i64`).
+    private static fun structSlotWords(_ ir: Span<u64>, instCnt: usize, slotReg: u32, _ bst: Span<u32>, depth: u32) -> usize {
+        var best: usize = 0
+        for k in 0..instCnt {
+            let w0: u64 = ir[k *% 2]
+            if (w0 & 0xFF) == 4 && (((w0 >> 48) & 0xFFFF) as u32) == slotReg {
+                let sw: usize = LlvmCollections.structWordCount(ir, instCnt: instCnt, reg: ((w0 >> 32) & 0xFFFF) as u32, bst, depth: depth +% 1)
+                if sw > best { best = sw }
+            }
+        }
+        best
+    }
+
+    private static fun stepWordCount(_ ir: Span<u64>, k: usize, instCnt: usize, _ bst: Span<u32>, depth: u32) -> usize {
+        let w0: u64 = ir[k *% 2]
+        let op = (w0 & 0xFF) as u32
+        let lhs = ((w0 >> 32) & 0xFFFF) as u32
+        let rhs = ((w0 >> 48) & 0xFFFF) as u32
+        if op == 42 {
+            let fw = (ir[k *% 2 +% 1] +% 1) as usize
+            let pw: usize = LlvmCollections.structWordCount(ir, instCnt: k, reg: lhs, bst, depth: depth +% 1)
+            return fw >= pw ? fw : pw
+        }
+        if op == 3 {
+            let sw: usize = LlvmCollections.structSlotWords(ir, instCnt: instCnt, slotReg: lhs, bst, depth: depth)
+            return sw > 0 ? sw : 1
+        }
+        if op == 40 || op == 23 {
+            let lw: usize = LlvmCollections.structWordCount(ir, instCnt: k, reg: lhs, bst, depth: depth +% 1)
+            let rw: usize = LlvmCollections.structWordCount(ir, instCnt: k, reg: rhs, bst, depth: depth +% 1)
+            return lw >= rw ? lw : rw
+        }
+        op == 41 ? 0 : 1
+    }
+
+    private static fun definesVreg(_ w0: u64, reg: u32) -> bool {
+        let op = (w0 & 0xFF) as u32
+        let isDef: bool = op != 4 && op != 28 && op != 29 && op != 30 && op != 31 && op != 32
+        isDef && (((w0 >> 16) & 0xFFFF) as u32) == reg
+    }
+
+    /// Determines the exact initialized field word count (`1..64`) of an `%al_obj` SSA register without reading `undef` padding.
+    pub static fun structWordCount(_ ir: Span<u64>, instCnt: usize, reg: u32, _ bst: Span<u32>, depth: u32) -> usize {
+        if depth > 12 { return 1 }
+        if reg >= 0x8000 && reg < 0xC000 {
+            let pw: u32 = LlvmObjOps.paramStructWords(bst, paramIdx: reg -% 0x8000)
+            return pw > 0 ? (pw as usize) : 1
+        }
+        var k: usize = instCnt
+        for k > 0 limit 4096 {
+            k -%= 1
+            if LlvmCollections.definesVreg(ir[k *% 2], reg: reg) {
+                return LlvmCollections.stepWordCount(ir, k: k, instCnt: instCnt, bst, depth: depth)
+            }
+        }
+        1
+    }
+
+    /// Lowers a struct value (`%al_obj` or compact `%al_reg1..4`) passed to an erased generic `i64` key parameter
+    /// (`Dictionary<StructKey, V>`, `Set<StructKey>`, `OrderedDictionary<StructKey, V>`, `OrderedSet<StructKey>`):
+    /// 1-word structs pass word 0 directly; multi-word structs emit inline FNV-1a over ONLY initialized words `0..w-1`.
+    pub static fun coerceStructKeyToI64(rawV: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        var objV: LlvmVal = rawV
+        var w: usize = 1
+        if rawV.ty.id >= 45 && rawV.ty.id <= 48 {
+            w = (rawV.ty.id -% 44) as usize
+            objV = LlvmObjOps.unpackCompactToObj(&ir, &bst, rawV)
+        } else {
+            let instCnt = bst[0] as usize
+            let det: usize = LlvmCollections.structWordCount(ir, instCnt: instCnt, reg: rawV.reg, bst, depth: 0)
+            w = det == 0 ? 1 : (det > 64 ? 64 : det)
+        }
+        let w0: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, objV, fieldIndex: 0, fieldType: LlvmTy.i64())
+        if w <= 1 { return w0 }
+        let prime: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1_099_511_628_211)
+        var h: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 14_695_981_039_346_656_037)
+        h = LlvmBuilder.binop(&ir, &bst, LlvmOp.mul(), LlvmBuilder.binop(&ir, &bst, LlvmOp.bitXor(), h, w0), prime)
+        for i in 1..w {
+            let wi: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, objV, fieldIndex: i as u32, fieldType: LlvmTy.i64())
+            h = LlvmBuilder.binop(&ir, &bst, LlvmOp.mul(), LlvmBuilder.binop(&ir, &bst, LlvmOp.bitXor(), h, wi), prime)
+        }
+        h
+    }
+
+    private static fun coerceGenericKey(v: LlvmVal, target: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        if (target.id == 5 || target.id == 15) && (v.ty.id == 13 || (v.ty.id >= 45 && v.ty.id <= 48)) {
+            return LlvmCollections.coerceStructKeyToI64(v, &ir, &bst)
+        }
+        LlvmBuilder.coerce(&ir, &bst, v, to: target)
+    }
+
+    /// Calls `Dictionary.set(&slot, k, v)` (hashing struct keys cleanly into `i64`).
     pub static fun emitDictSet(slotPtr: LlvmVal, k: LlvmVal, v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
-        let kv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, k, to: LlvmTy.i64())
-        let vv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, v, to: LlvmTy.i64())
+        let kv: LlvmVal = LlvmCollections.coerceGenericKey(k, target: LlvmTy.i64(), &ir, &bst)
+        let vv: LlvmVal = LlvmCollections.coerceGenericKey(v, target: LlvmTy.i64(), &ir, &bst)
         var ar = Span<u32>(stack: 3)
         var at = Span<u32>(stack: 3)
         ar[0] = slotPtr.reg
@@ -101,7 +191,7 @@ pub struct LlvmCollections {
         let p0Ty = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, sym, 0))
         let p1Ty = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, sym, 1))
         let recv: LlvmVal = p0Ty.id == 6 ? LlvmObjOps.ensureObjPtr(base, &ir, &bst) : base
-        let iv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, idx, to: p1Ty)
+        let iv: LlvmVal = LlvmCollections.coerceGenericKey(idx, target: p1Ty, &ir, &bst)
         var ar = Span<u32>(stack: 2)
         var at = Span<u32>(stack: 2)
         ar[0] = recv.reg
@@ -123,8 +213,8 @@ pub struct LlvmCollections {
         }
         let p1Ty = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, sym, parameterIndex: 1))
         let p2Ty = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, sym, parameterIndex: 2))
-        let iv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, idx, to: p1Ty)
-        let vv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, val, to: p2Ty)
+        let iv: LlvmVal = LlvmCollections.coerceGenericKey(idx, target: p1Ty, &ir, &bst)
+        let vv: LlvmVal = LlvmCollections.coerceGenericKey(val, target: p2Ty, &ir, &bst)
         var ar = Span<u32>(stack: 3)
         var at = Span<u32>(stack: 3)
         ar[0] = basePtrReg

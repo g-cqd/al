@@ -456,6 +456,7 @@ pub struct LlvmExprEmit2 {
         if tyId == 40 { return LlvmExprP2.synthSimd4F32Token(src, tokens, nameToken: nameToken) }
         if tyId == 22 { return LlvmExprP3.synthSimd2Token(src, tokens, nameToken: nameToken) }
         if tyId == 50 && (nameToken as usize) < tokens.count { return LlvmExprEmit2.synthSimd2F64Method(src, tokens[nameToken as usize]) }
+        if tyId == 51 && (nameToken as usize) < tokens.count { return LlvmExprP5.synthSimd8Method(src, tokens[nameToken as usize]) }
         0
     }
 

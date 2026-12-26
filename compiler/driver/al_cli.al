@@ -431,7 +431,8 @@ pub struct DriverCli {
         let optFlagsAll: u32 = (parsed[1] as u32) | (parsed[0] != 0 ? 2048 : 0)
         var selfBuf = Span<u8>(stack: 4096)
         let selfBin: Str = DriverCli.resolveSelfBin(cArgv, &selfBuf)
-        if modeCode == 8 && DriverCliAux.hasBatchFlag(argc: cArgc, cArgv) { return DriverCliAux.runBatchTest(selfBin, argc: cArgc, cArgv) }
+        let mrc: i32 = modeCode == 8 ? DriverCliAux.trySpecialTestMode(selfBin, argc: cArgc, cArgv) : -1
+        if mrc >= 0 { return mrc }
         if DriverSeal.tryFastHit(t0: t0, modeCode: modeCode, selfBin, parsed[2] as Str, parsed[3] as Str, optFlags: optFlagsAll) { return 0 }
         var preThread = Span<u64>(stack: 1)
         var preBuf = Span<u64>(stack: 128)

@@ -30,7 +30,7 @@ pub struct SemVerifyPass {
         requires words.count <= 2_000_000 && i < 250_000
         ensures result == 1
     } {
-        let flags: u16 = SemOp.flagOverflowProven() | (allowOpt ? optFlags : 0)
+        let flags: u16 = SemOp.flagOverflowProven | (allowOpt ? optFlags : 0)
         let _ok: bool = SemInstBuf.markFlags(&words, id: i as u32, addFlags: flags)
         1
     }
@@ -44,29 +44,29 @@ pub struct SemVerifyPass {
         requires (i * 4) + 4 <= slots.count && (arg0 * 4) + 4 <= slots.count && (arg1 * 4) + 4 <= slots.count
         ensures result <= 1
     } {
-        if op == SemOp.opAddChecked() {
+        if op == SemOp.opAddChecked {
             SemTnum.tnumAdd(&slots, dst: i, a: arg0, b: arg1)
             SemProofFacts.maskSlotToWidth(&slots, at: i, bw: bw)
             if !SemProofFacts.mustBeUnsignedAddNoOverflow(slots, a: arg0, b: arg1, bw: bw) {
                 return 0
             }
-            let opt: u16 = SemOp.flagNuw()
-            | (SemProofFacts.mustBeSignedAddNoOverflow(slots, a: arg0, b: arg1, bw: bw) ? SemOp.flagNsw() : 0)
+            let opt: u16 = SemOp.flagNuw
+            | (SemProofFacts.mustBeSignedAddNoOverflow(slots, a: arg0, b: arg1, bw: bw) ? SemOp.flagNsw : 0)
             return SemVerifyPass.markArithFlags(&words, at: i, allowOpt: allowOpt, optFlags: opt)
         }
-        if op == SemOp.opSubChecked() {
+        if op == SemOp.opSubChecked {
             SemTnum.tnumSub(&slots, dst: i, a: arg0, b: arg1)
             SemProofFacts.maskSlotToWidth(&slots, at: i, bw: bw)
             if !SemProofFacts.mustBeUnsignedSubNoUnderflow(slots, a: arg0, b: arg1, bw: bw) {
                 return 0
             }
-            let opt: u16 = SemOp.flagNuw()
-            | (SemProofFacts.mustBeSignedSubNoOverflow(slots, a: arg0, b: arg1, bw: bw) ? SemOp.flagNsw() : 0)
+            let opt: u16 = SemOp.flagNuw
+            | (SemProofFacts.mustBeSignedSubNoOverflow(slots, a: arg0, b: arg1, bw: bw) ? SemOp.flagNsw : 0)
             return SemVerifyPass.markArithFlags(&words, at: i, allowOpt: allowOpt, optFlags: opt)
         }
-        if op == SemOp.opMulChecked() && SemProofFacts.mustBeUnsignedMulNoOverflow(slots, a: arg0, b: arg1, bw: bw) {
-            let opt: u16 = SemOp.flagNuw()
-            | (SemProofFacts.mustBeSignedMulNoOverflow(slots, a: arg0, b: arg1, bw: bw) ? SemOp.flagNsw() : 0)
+        if op == SemOp.opMulChecked && SemProofFacts.mustBeUnsignedMulNoOverflow(slots, a: arg0, b: arg1, bw: bw) {
+            let opt: u16 = SemOp.flagNuw
+            | (SemProofFacts.mustBeSignedMulNoOverflow(slots, a: arg0, b: arg1, bw: bw) ? SemOp.flagNsw : 0)
             return SemVerifyPass.markArithFlags(&words, at: i, allowOpt: allowOpt, optFlags: opt)
         }
         0
@@ -81,26 +81,26 @@ pub struct SemVerifyPass {
         requires (i * 4) + 4 <= slots.count && (arg0 * 4) + 4 <= slots.count && (arg1 * 4) + 4 <= slots.count
         ensures result <= 1
     } {
-        if op == SemOp.opAddChecked() && SemProofFacts.mustBeSignedAddNoOverflow(slots, a: arg0, b: arg1, bw: bw) {
+        if op == SemOp.opAddChecked && SemProofFacts.mustBeSignedAddNoOverflow(slots, a: arg0, b: arg1, bw: bw) {
             SemTnum.tnumAdd(&slots, dst: i, a: arg0, b: arg1)
             SemProofFacts.maskSlotToWidth(&slots, at: i, bw: bw)
             return SemVerifyPass.markArithFlags(
-                &words, at: i, allowOpt: allowOpt, optFlags: SemOp.flagNsw() | SemOp.flagNuw()
+                &words, at: i, allowOpt: allowOpt, optFlags: SemOp.flagNsw | SemOp.flagNuw
             )
         }
-        if op == SemOp.opSubChecked() && SemProofFacts.mustBeSignedSubNoOverflow(slots, a: arg0, b: arg1, bw: bw) {
+        if op == SemOp.opSubChecked && SemProofFacts.mustBeSignedSubNoOverflow(slots, a: arg0, b: arg1, bw: bw) {
             let uOk: bool = SemProofFacts.mustBeUnsignedSubNoUnderflow(slots, a: arg0, b: arg1, bw: bw)
             if uOk {
                 SemTnum.tnumSub(&slots, dst: i, a: arg0, b: arg1)
                 SemProofFacts.maskSlotToWidth(&slots, at: i, bw: bw)
             }
             return SemVerifyPass.markArithFlags(
-                &words, at: i, allowOpt: allowOpt, optFlags: SemOp.flagNsw() | (uOk ? SemOp.flagNuw() : 0)
+                &words, at: i, allowOpt: allowOpt, optFlags: SemOp.flagNsw | (uOk ? SemOp.flagNuw : 0)
             )
         }
-        if op == SemOp.opMulChecked() && SemProofFacts.mustBeSignedMulNoOverflow(slots, a: arg0, b: arg1, bw: bw) {
+        if op == SemOp.opMulChecked && SemProofFacts.mustBeSignedMulNoOverflow(slots, a: arg0, b: arg1, bw: bw) {
             return SemVerifyPass.markArithFlags(
-                &words, at: i, allowOpt: allowOpt, optFlags: SemOp.flagNsw() | SemOp.flagNuw()
+                &words, at: i, allowOpt: allowOpt, optFlags: SemOp.flagNsw | SemOp.flagNuw
             )
         }
         0
@@ -115,22 +115,22 @@ pub struct SemVerifyPass {
         requires (i * 4) + 4 <= slots.count && (arg0 * 4) + 4 <= slots.count && (arg1 * 4) + 4 <= slots.count
         ensures result <= 1
     } {
-        if op == SemOp.opOr() {
+        if op == SemOp.opOr {
             SemTnum.tnumOr(&slots, dst: i, a: arg0, b: arg1)
             SemProofFacts.maskSlotToWidth(&slots, at: i, bw: bw)
             if allowOpt && SemProofFacts.mustBeDisjoint(slots, a: arg0, b: arg1) {
-                let _ok: bool = SemInstBuf.markFlags(&words, id: i as u32, addFlags: SemOp.flagDisjoint())
+                let _ok: bool = SemInstBuf.markFlags(&words, id: i as u32, addFlags: SemOp.flagDisjoint)
                 return 1
             }
             return 0
         }
-        if op == SemOp.opLshr() && bw > 0 && bw <= 64 {
+        if op == SemOp.opLshr && bw > 0 && bw <= 64 {
             let sLo: u64 = slots[arg1 * 4]
             if sLo == slots[(arg1 * 4) + 1] && sLo < (bw as u64) {
                 SemTnum.tnumLshr(&slots, dst: i, a: arg0, shift: sLo)
                 SemProofFacts.maskSlotToWidth(&slots, at: i, bw: bw)
                 if allowOpt && SemProofFacts.mustBeShiftExact(slots, a: arg0, shiftBits: sLo, bw: bw) {
-                    let _ok: bool = SemInstBuf.markFlags(&words, id: i as u32, addFlags: SemOp.flagExact())
+                    let _ok: bool = SemInstBuf.markFlags(&words, id: i as u32, addFlags: SemOp.flagExact)
                     return 1
                 }
             }
@@ -147,15 +147,15 @@ pub struct SemVerifyPass {
         requires (i * 4) + 4 <= slots.count && (arg0 * 4) + 4 <= slots.count && (arg1 * 4) + 4 <= slots.count
         ensures result <= 1
     } {
-        if op == SemOp.opUdiv() && allowOpt && SemProofFacts.mustBeNonZero(slots, a: arg1) {
-            let _ok: bool = SemInstBuf.markFlags(&words, id: i as u32, addFlags: SemOp.flagNonZero())
+        if op == SemOp.opUdiv && allowOpt && SemProofFacts.mustBeNonZero(slots, a: arg1) {
+            let _ok: bool = SemInstBuf.markFlags(&words, id: i as u32, addFlags: SemOp.flagNonZero)
             return 1
         }
-        if op == SemOp.opZext() {
+        if op == SemOp.opZext {
             let b0: usize = arg0 * 4
             SemTnum.store(&slots, at: i, lo: slots[b0], hi: slots[b0 + 1], value: slots[b0 + 2], mask: slots[b0 + 3])
             if allowOpt && SemProofFacts.mustBeNonNeg(slots, a: arg0, bw: srcBW) {
-                let _ok: bool = SemInstBuf.markFlags(&words, id: i as u32, addFlags: SemOp.flagNneg())
+                let _ok: bool = SemInstBuf.markFlags(&words, id: i as u32, addFlags: SemOp.flagNneg)
                 return 1
             }
         }
@@ -228,7 +228,7 @@ pub struct SemVerifyPass {
         ensures result <= 1
     } {
         if isSecretStore && slots[(valIdx * 4) + 1] < SemVerifyPass.dmpSafeLimit() {
-            let _ok: bool = SemInstBuf.markFlags(&words, id: i as u32, addFlags: SemOp.flagDmpSafe())
+            let _ok: bool = SemInstBuf.markFlags(&words, id: i as u32, addFlags: SemOp.flagDmpSafe)
             return 1
         }
         0
@@ -245,14 +245,14 @@ pub struct SemVerifyPass {
         requires ltRows.count >= 64 && leRows.count >= 64
         ensures result <= 1
     } {
-        if op == SemOp.opLoadSpan() {
+        if op == SemOp.opLoadSpan {
             if SemTnum.mustBeUnsignedLt(slots, a: arg1, b: arg0) || SemPentagon.provesLt(ltRows, leRows, a: arg1, b: arg0) {
-                let _ok: bool = SemInstBuf.markFlags(&words, id: i as u32, addFlags: SemOp.flagBoundsProven())
+                let _ok: bool = SemInstBuf.markFlags(&words, id: i as u32, addFlags: SemOp.flagBoundsProven)
                 return 1
             }
             return 0
         }
-        if op == SemOp.opStoreSpan() {
+        if op == SemOp.opStoreSpan {
             return SemVerifyPass.checkDmpStore(&words, at: i, isSecretStore: tainted, valIdx: arg1, slots)
         }
         0
@@ -278,20 +278,20 @@ pub struct SemVerifyPass {
         let tainted: bool = SemVerifyPass.updateSecretTaint(
             &secBits, at: i, op: op, qual: SemInstBuf.unpackQualifiers(w0), a0: a0, a1: a1
         )
-        if op == SemOp.opConst() {
+        if op == SemOp.opConst {
             SemTnum.storeConst(&slots, at: i, a0 as u64)
             SemProofFacts.maskSlotToWidth(&slots, at: i, bw: bw)
             return 0
         }
         SemTnum.storeUnknown(&slots, at: i)
         SemProofFacts.maskSlotToWidth(&slots, at: i, bw: bw)
-        if op == SemOp.opStoreField() {
+        if op == SemOp.opStoreField {
             return a1 < instCount ? SemVerifyPass.checkDmpStore(&words, at: i, isSecretStore: tainted, valIdx: a1, slots) : 0
         }
-        if op == SemOp.opParam() || a0 >= instCount || (a1 >= instCount && op != SemOp.opZext()) {
+        if op == SemOp.opParam || a0 >= instCount || (a1 >= instCount && op != SemOp.opZext) {
             return 0
         }
-        if op == SemOp.opAddWrap() {
+        if op == SemOp.opAddWrap {
             SemTnum.tnumAdd(&slots, dst: i, a: a0, b: a1)
             SemProofFacts.maskSlotToWidth(&slots, at: i, bw: bw)
             return 0
@@ -353,19 +353,19 @@ pub struct SemVerifyPass {
 
 test "SemVerifyPass promotes proven non-overflowing public const add and blocks promotion in CT mode" {
     var words = Span<u64>(stack: 8)
-    words[0] = SemInstBuf.packWord0(op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU64())
+    words[0] = SemInstBuf.packWord0(op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: SemType.typeU64())
     words[1] = 10
-    words[2] = SemInstBuf.packWord0(op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU64())
+    words[2] = SemInstBuf.packWord0(op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: SemType.typeU64())
     words[3] = 20
-    words[4] = SemInstBuf.packWord0(op: SemOp.opAddChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU64())
+    words[4] = SemInstBuf.packWord0(op: SemOp.opAddChecked, qualifiers: 0, flags: 0, typeID: SemType.typeU64())
     words[5] = SemInstBuf.packWord1(arg0: 0, arg1: 1)
     var slots = Span<u64>(stack: 16)
     var lt = Span<u64>(stack: 64)
     var le = Span<u64>(stack: 64)
     expect(SemVerifyPass.runPass(&words, instCount: 3, &slots, lt, le) >= 1)
-    expect((SemInstBuf.unpackFlags(words[4]) & SemOp.flagNuw()) != 0)
-    words[0] = SemInstBuf.packWord0(op: SemOp.opConst(), qualifiers: SemType.qualSecret(), flags: 0, typeID: SemType.typeU64())
-    words[4] = SemInstBuf.packWord0(op: SemOp.opAddChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU64())
+    expect((SemInstBuf.unpackFlags(words[4]) & SemOp.flagNuw) != 0)
+    words[0] = SemInstBuf.packWord0(op: SemOp.opConst, qualifiers: SemType.qualSecret(), flags: 0, typeID: SemType.typeU64())
+    words[4] = SemInstBuf.packWord0(op: SemOp.opAddChecked, qualifiers: 0, flags: 0, typeID: SemType.typeU64())
     let _ct: u32 = SemVerifyPass.runPassWithCt(&words, instCount: 3, isConstantTimeFn: true, &slots, lt, le)
-    expect((SemInstBuf.unpackFlags(words[4]) & SemOp.flagNuw()) == 0)
+    expect((SemInstBuf.unpackFlags(words[4]) & SemOp.flagNuw) == 0)
 }

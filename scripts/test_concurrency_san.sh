@@ -115,4 +115,9 @@ if ! grep -q "ThreadSanitizer: data race" "$TMP/race.err"; then
 fi
 echo "  ok: TSan caught intentional multi-threaded data race"
 
+echo "[concurrency-san] 4/4: --concurrency=pct deterministic multi-seed PCT scheduler (t620)"
+"$AL" test --auto --concurrency=pct compiler/tests/t_async_let.al >/dev/null
+"$AL" test --auto --pct-seed=42 compiler/tests/t_async_let.al >/dev/null
+echo "  ok: --concurrency=pct (4 schedules) & --pct-seed=42 passed"
+
 echo "[concurrency-san] ALL CHECKS PASSED"

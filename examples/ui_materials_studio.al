@@ -68,7 +68,7 @@ private linear struct StageCache {
                 mp[0] = buf
                 mp[1] = count
             }
-            let src: *u64 = fb.rawPixels()
+            let src: *u64 = fb.rawPixels
             var dst: *u64 = buf
             let words = (count / 2) as usize
             for i in 0..words {
@@ -91,7 +91,7 @@ private linear struct StageCache {
                 return
             }
             let src: *u64 = buf
-            var dst: *u64 = fb.rawPixels()
+            var dst: *u64 = fb.rawPixels
             let words = (((fb.width as u64) *% (fb.height as u64)) / 2) as usize
             for i in 0..words {
                 dst[i] = src[i]
@@ -281,7 +281,7 @@ private fun paintHeaderPills(_ dl: DisplayList, st: StudioState) {
 private fun paintHeaderFast(_ fb: Framebuffer, _ dl: DisplayList, _ atlas: FontAtlas, st: StudioState, sz: Size, scale: f32, opaque: bool) {
     let hdrPxH = FloatMath.clamp(132.0 * scale + 0.5, lower: 1.0, upper: fb.height as f32) as u32
     let bgCol: u32 = opaque ? 0x1112_18FF : 0x0000_0000
-    var pix: *u32 = fb.rawPixels()
+    var pix: *u32 = fb.rawPixels
     let totalHdrPx = ((hdrPxH as u64) *% (fb.width as u64)) as usize
     unsafe { for i in 0..totalHdrPx { pix[i] = bgCol } }
     dl.reset(width: sz.width, height: sz.height)

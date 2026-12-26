@@ -212,11 +212,11 @@ pub struct LlvmRenderNames {
         if mAddr == 0 || bAddr == 0 {
             return
         }
-        let fnMap: Span<u64> = unsafe { Span(mAddr as *u64, count: 8192) }
-        let fnBuf: Span<u8> = unsafe { Span(bAddr as *u8, count: 65_536) }
+        let fnMap: Span<u64> = unsafe { Span(mAddr as *u64, count: 32_768) }
+        let fnBuf: Span<u8> = unsafe { Span(bAddr as *u8, count: 262_144) }
         let key: u64 = (((ownerToken & 0xFFFF) as u64) | ((nameToken as u64) << 16)) | 0x0001_0000_0000_0000
-        var probe: usize = (key as usize) & 4095
-        for _ in 0..4096 {
+        var probe: usize = (key as usize) & 16_383
+        for _ in 0..16_384 {
             let slot: usize = probe *% 2
             let k: u64 = fnMap[slot]
             if k == 0 {
@@ -232,7 +232,7 @@ pub struct LlvmRenderNames {
                 }
                 return
             }
-            probe = (probe +% 1) & 4095
+            probe = (probe +% 1) & 16_383
         }
     }
 

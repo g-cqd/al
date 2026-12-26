@@ -207,12 +207,10 @@ pub struct DriverCapiRt {
         let mmTy: u64 = DriverCapiRtCore.c4(api[13], ct[4], ps.rawPtr as u64, 1, 0)
         let mmFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "Simd16__movemask", fty: mmTy)
         if ct.count >= 44 && ct[43] != 0 {
-            let bmI: u64 = DriverCapiRtCore.c3(api[10], ct[18], "llvm.wasm.bitmask.v16i8" as u64, mmTy)
             ca[0] = DriverCapiRtCore.c2(api[5], mmFn, 0)
-            let _rmw: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], mmTy, bmI, ca.rawPtr as u64, 1, em))
+            let _rmw: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], mmTy, DriverCapiRtCore.c3(api[10], ct[18], "llvm.wasm.bitmask.v16i8" as u64, mmTy), ca.rawPtr as u64, 1, em))
         } else {
-            let mmMsb: u64 = DriverCapiRtCore.c5(api[45], ct[19], 40, DriverCapiRtCore.c2(api[5], mmFn, 0), DriverCapiRtCore.c1(api[25], v16), em)
-            let mmBits: u64 = DriverCapiRtCore.c4(api[76], ct[19], mmMsb, ct[3], em)
+            let mmBits: u64 = DriverCapiRtCore.c4(api[76], ct[19], DriverCapiRtCore.c5(api[45], ct[19], 40, DriverCapiRtCore.c2(api[5], mmFn, 0), DriverCapiRtCore.c1(api[25], v16), em), ct[3], em)
             let _rmm: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c4(api[46], ct[19], mmBits, ct[4], em))
         }
         // Simd16__min(<16 x i8>, <16 x i8>) -> <16 x i8> (unsigned lane-wise min)
@@ -221,12 +219,10 @@ pub struct DriverCapiRt {
         let mnFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "Simd16__min", fty: DriverCapiRtCore.c4(api[13], v16, ps.rawPtr as u64, 2, 0))
         let mnA: u64 = DriverCapiRtCore.c2(api[5], mnFn, 0)
         let mnB: u64 = DriverCapiRtCore.c2(api[5], mnFn, 1)
-        let mnCmp: u64 = DriverCapiRtCore.c5(api[45], ct[19], 36, mnA, mnB, em)
-        let _rmn: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c5(api[61], ct[19], mnCmp, mnA, mnB, em))
+        let _rmn: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c5(api[61], ct[19], DriverCapiRtCore.c5(api[45], ct[19], 36, mnA, mnB, em), mnA, mnB, em))
     }
 
     private static fun emitOneBitCount(_ api: Span<u64>, _ ct: Span<u64>, ity: u64, _ inNm: Str, _ fnNm: Str, withBool: bool) {
-        let em: u64 = ""
         var ps = Span<u64>(stack: 2)
         var ca = Span<u64>(stack: 2)
         ps[0] = ity
@@ -236,18 +232,14 @@ pub struct DriverCapiRt {
         let wFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, fnNm, fty: DriverCapiRtCore.c4(api[13], ity, ps.rawPtr as u64, 1, 0))
         ca[0] = DriverCapiRtCore.c2(api[5], wFn, 0)
         ca[1] = DriverCapiRtCore.c3(api[24], ct[1], 0, 0)
-        let _r: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], inTy, iFn, ca.rawPtr as u64, withBool ? 2 : 1, em))
+        let _r: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], inTy, iFn, ca.rawPtr as u64, withBool ? 2 : 1, "" as u64))
     }
 
     private static fun initBitsIntrinsics(_ api: Span<u64>, _ ct: Span<u64>) {
-        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[4], "llvm.cttz.i32", "Bits__trailingZeros32", withBool: true)
-        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[5], "llvm.cttz.i64", "Bits__trailingZeros64", withBool: true)
-        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[4], "llvm.ctlz.i32", "Bits__leadingZeros32", withBool: true)
-        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[5], "llvm.ctlz.i64", "Bits__leadingZeros64", withBool: true)
-        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[4], "llvm.ctpop.i32", "Bits__popcount32", withBool: false)
-        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[5], "llvm.ctpop.i64", "Bits__popcount64", withBool: false)
-        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[4], "llvm.bswap.i32", "Bits__byteSwap32", withBool: false)
-        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[5], "llvm.bswap.i64", "Bits__byteSwap64", withBool: false)
+        DriverCapiRt.emitOnePair(api, ct, "llvm.cttz.i32", "Bits__trailingZeros32", "llvm.cttz.i64", "Bits__trailingZeros64", isInt: true, withBool: true)
+        DriverCapiRt.emitOnePair(api, ct, "llvm.ctlz.i32", "Bits__leadingZeros32", "llvm.ctlz.i64", "Bits__leadingZeros64", isInt: true, withBool: true)
+        DriverCapiRt.emitOnePair(api, ct, "llvm.ctpop.i32", "Bits__popcount32", "llvm.ctpop.i64", "Bits__popcount64", isInt: true, withBool: false)
+        DriverCapiRt.emitOnePair(api, ct, "llvm.bswap.i32", "Bits__byteSwap32", "llvm.bswap.i64", "Bits__byteSwap64", isInt: true, withBool: false)
         DriverCapiRt.emitOneTernary(api, ct, ty: ct[4], "llvm.fshl.i32", "Bits__rotateLeft32", dupFirst: true)
         DriverCapiRt.emitOneTernary(api, ct, ty: ct[5], "llvm.fshl.i64", "Bits__rotateLeft64", dupFirst: true)
         DriverCapiRt.emitOneTernary(api, ct, ty: ct[4], "llvm.fshr.i32", "Bits__rotateRight32", dupFirst: true)
@@ -255,34 +247,32 @@ pub struct DriverCapiRt {
     }
 
     private static fun emitOneTernary(_ api: Span<u64>, _ ct: Span<u64>, ty: u64, _ intrName: Str, _ fnName: Str, dupFirst: bool) {
-        let em: u64 = ""
-        var ps = Span<u64>(stack: 4)
-        var ca = Span<u64>(stack: 4)
+        var ps = Span<u64>(stack: 3)
+        var ca = Span<u64>(stack: 3)
         ps[0] = ty
         ps[1] = ty
         ps[2] = ty
         let fnTy: u64 = DriverCapiRtCore.c4(api[13], ty, ps.rawPtr as u64, 3, 0)
         let intrFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], intrName as u64, fnTy)
-        let wTy: u64 = dupFirst ? DriverCapiRtCore.c4(api[13], ty, ps.rawPtr as u64, 2, 0) : fnTy
-        let wrapFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, fnName, fty: wTy)
+        let wrapFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, fnName, fty: dupFirst ? DriverCapiRtCore.c4(api[13], ty, ps.rawPtr as u64, 2, 0) : fnTy)
         ca[0] = DriverCapiRtCore.c2(api[5], wrapFn, 0)
         ca[1] = dupFirst ? ca[0] : DriverCapiRtCore.c2(api[5], wrapFn, 1)
         ca[2] = DriverCapiRtCore.c2(api[5], wrapFn, dupFirst ? 1 : 2)
-        let _r: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], fnTy, intrFn, ca.rawPtr as u64, 3, em))
+        let _r: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], fnTy, intrFn, ca.rawPtr as u64, 3, "" as u64))
     }
 
-    private static fun emitOnePair(_ api: Span<u64>, _ ct: Span<u64>, _ f32In: Str, _ f32Fn: Str, _ f64In: Str, _ f64Fn: Str) {
-        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[24], f32In, f32Fn, withBool: false)
-        DriverCapiRt.emitOneBitCount(api, ct, ity: ct[25], f64In, f64Fn, withBool: false)
+    private static fun emitOnePair(_ api: Span<u64>, _ ct: Span<u64>, _ loIn: Str, _ loFn: Str, _ hiIn: Str, _ hiFn: Str, isInt: bool, withBool: bool) {
+        DriverCapiRt.emitOneBitCount(api, ct, ity: isInt ? ct[4] : ct[24], loIn, loFn, withBool: withBool)
+        DriverCapiRt.emitOneBitCount(api, ct, ity: isInt ? ct[5] : ct[25], hiIn, hiFn, withBool: withBool)
     }
 
     private static fun initMathIntrinsics(_ api: Span<u64>, _ ct: Span<u64>) {
-        DriverCapiRt.emitOnePair(api, ct, "llvm.sqrt.f32", "Math__sqrt32", "llvm.sqrt.f64", "Math__sqrt64")
-        DriverCapiRt.emitOnePair(api, ct, "llvm.floor.f32", "Math__floor32", "llvm.floor.f64", "Math__floor64")
-        DriverCapiRt.emitOnePair(api, ct, "llvm.ceil.f32", "Math__ceil32", "llvm.ceil.f64", "Math__ceil64")
-        DriverCapiRt.emitOnePair(api, ct, "llvm.trunc.f32", "Math__trunc32", "llvm.trunc.f64", "Math__trunc64")
-        DriverCapiRt.emitOnePair(api, ct, "llvm.roundeven.f32", "Math__round32", "llvm.roundeven.f64", "Math__round64")
-        DriverCapiRt.emitOnePair(api, ct, "llvm.fabs.f32", "Math__abs32", "llvm.fabs.f64", "Math__abs64")
+        DriverCapiRt.emitOnePair(api, ct, "llvm.sqrt.f32", "Math__sqrt32", "llvm.sqrt.f64", "Math__sqrt64", isInt: false, withBool: false)
+        DriverCapiRt.emitOnePair(api, ct, "llvm.floor.f32", "Math__floor32", "llvm.floor.f64", "Math__floor64", isInt: false, withBool: false)
+        DriverCapiRt.emitOnePair(api, ct, "llvm.ceil.f32", "Math__ceil32", "llvm.ceil.f64", "Math__ceil64", isInt: false, withBool: false)
+        DriverCapiRt.emitOnePair(api, ct, "llvm.trunc.f32", "Math__trunc32", "llvm.trunc.f64", "Math__trunc64", isInt: false, withBool: false)
+        DriverCapiRt.emitOnePair(api, ct, "llvm.roundeven.f32", "Math__round32", "llvm.roundeven.f64", "Math__round64", isInt: false, withBool: false)
+        DriverCapiRt.emitOnePair(api, ct, "llvm.fabs.f32", "Math__abs32", "llvm.fabs.f64", "Math__abs64", isInt: false, withBool: false)
         DriverCapiRt.emitOneTernary(api, ct, ty: ct[24], "llvm.fma.f32", "Math__fma32", dupFirst: false)
         DriverCapiRt.emitOneTernary(api, ct, ty: ct[25], "llvm.fma.f64", "Math__fma64", dupFirst: false)
     }
@@ -325,14 +315,10 @@ pub struct DriverCapiRt {
         ps[0] = v16
         ps[1] = v16
         let eqFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "Simd16__eq_mask", fty: DriverCapiRtCore.c4(api[13], v16, ps.rawPtr as u64, 2, 0))
-        let cmpV: u64 = DriverCapiRtCore.c5(api[45], ct[19], 32, DriverCapiRtCore.c2(api[5], eqFn, 0), DriverCapiRtCore.c2(api[5], eqFn, 1), em)
-        let _req: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c4(api[67], ct[19], cmpV, v16, em))
-        // Simd16__any_nonzero(<16 x i8>) -> i1 & Simd16__all_zero(<16 x i8>) -> i1
-        ps[0] = v16
+        let _req: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c4(api[67], ct[19], DriverCapiRtCore.c5(api[45], ct[19], 32, DriverCapiRtCore.c2(api[5], eqFn, 0), DriverCapiRtCore.c2(api[5], eqFn, 1), em), v16, em))
         for k in 0..2 {
             let fnV: u64 = DriverCapiRtCore.defineInternalFn(api, ct, k == 0 ? "Simd16__any_nonzero" : "Simd16__all_zero", fty: DriverCapiRtCore.c4(api[13], ct[1], ps.rawPtr as u64, 1, 0))
-            let bc: u64 = DriverCapiRtCore.c4(api[76], ct[19], DriverCapiRtCore.c2(api[5], fnV, 0), ct[23], em)
-            let _ra: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c5(api[45], ct[19], k == 0 ? 33 : 32, bc, DriverCapiRtCore.c3(api[24], ct[23], 0, 0), em))
+            let _ra: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c5(api[45], ct[19], k == 0 ? 33 : 32, DriverCapiRtCore.c4(api[76], ct[19], DriverCapiRtCore.c2(api[5], fnV, 0), ct[23], em), DriverCapiRtCore.c3(api[24], ct[23], 0, 0), em))
         }
     }
 
@@ -453,8 +439,23 @@ pub struct DriverCapiRt {
         out[pfx +% n] = 0
     }
 
-    /// Emits a synthetic test runner (`entryName` = `"main"` or `"__al_jit_entry"`) calling `@__al_test_0..totalTests-1`,
-    /// printing test name and failing `expect(...)` line number on failure (zero overhead in non-test builds).
+    /// Emits optional `AL_PCT_SEED` pre-test schedule perturbation (`t620`, zero overhead when unset).
+    private static fun emitPctHook(_ api: Span<u64>, _ ct: Span<u64>, mFn: u64, syTy: u64, _ empty: u64) {
+        var ps = Span<u64>(stack: 1)
+        ps[0] = ct[6]
+        let geTy: u64 = DriverCapiRtCore.c4(api[13], ct[6], ps.rawPtr as u64, 1, 0)
+        ps[0] = DriverCapiRtCore.makeConstStrGlobal(api, ct, ".al_pct", "AL_PCT_SEED", length: 11)
+        let envP: u64 = DriverCapiRtCore.c6(api[57], ct[19], geTy, DriverCapiRt.getOrDeclareFn(api, ct, "getenv", fty: geTy), ps.rawPtr as u64, 1, empty)
+        let bbY: u64 = DriverCapiRtCore.c3(api[4], ct[17], mFn, "pct_y" as u64)
+        let bbR: u64 = DriverCapiRtCore.c3(api[4], ct[17], mFn, "run_t" as u64)
+        let _br: u64 = DriverCapiRtCore.c4(api[54], ct[19], DriverCapiRtCore.c5(api[45], ct[19], 33, envP, DriverCapiRtCore.c1(api[25], ct[6]), empty), bbY, bbR)
+        let _p1: u64 = DriverCapiRtCore.c2(api[3], ct[19], bbY)
+        let _y: u64 = DriverCapiRtCore.c6(api[57], ct[19], syTy, DriverCapiRt.getOrDeclareFn(api, ct, "sched_yield", fty: syTy), 0, 0, empty)
+        let _jb: u64 = DriverCapiRtCore.c2(api[53], ct[19], bbR)
+        let _p2: u64 = DriverCapiRtCore.c2(api[3], ct[19], bbR)
+    }
+
+    /// Emits a synthetic test runner (`entryName` = `"main"` or `"__al_jit_entry"`) calling `@__al_test_0..totalTests-1`.
     pub static fun emitTestMain(_ api: Span<u64>, _ ct: Span<u64>, totalTests: u32, _ entryName: Str) {
         if DriverCapiRtCore.c2(api[11], ct[18], entryName as u64) != 0 { return }
         let empty: u64 = ""
@@ -462,8 +463,10 @@ pub struct DriverCapiRt {
         ps[0] = ct[6]
         let pfTy: u64 = DriverCapiRtCore.c4(api[13], ct[4], ps.rawPtr as u64, 1, 1)
         let pfFn: u64 = DriverCapiRt.getOrDeclareFn(api, ct, "printf", fty: pfTy)
-        let mFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], entryName as u64, DriverCapiRtCore.c4(api[13], ct[4], 0, 0, 0))
+        let syTy: u64 = DriverCapiRtCore.c4(api[13], ct[4], 0, 0, 0)
+        let mFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], entryName as u64, syTy)
         let _p: u64 = DriverCapiRtCore.c2(api[3], ct[19], DriverCapiRtCore.c3(api[4], ct[17], mFn, "entry" as u64))
+        DriverCapiRt.emitPctHook(api, ct, mFn: mFn, syTy: syTy, empty)
         let gp: u64 = DriverCapiRtCore.makeConstStrGlobal(api, ct, ".al_tp", "[PASS] test #%d (%s)\n", length: 21)
         let gf: u64 = DriverCapiRtCore.makeConstStrGlobal(api, ct, ".al_tf", "[FAIL] test #%d (%s)\n", length: 21)
         let gfl: u64 = DriverCapiRtCore.makeConstStrGlobal(api, ct, ".al_tfl", "[FAIL] test #%d (%s, line %d)\n", length: 30)
@@ -478,13 +481,11 @@ pub struct DriverCapiRt {
             if flG != 0 { let _zfl: u64 = DriverCapiRtCore.c3(api[34], ct[19], DriverCapiRtCore.c3(api[24], ct[4], 0, 0), flG) }
             let ok: u64 = DriverCapiRtCore.c6(api[57], ct[19], DriverCapiRtCore.c1(api[12], tfn), tfn, 0, 0, empty)
             pass = DriverCapiRtCore.c4(api[35], ct[19], pass, DriverCapiRtCore.c4(api[46], ct[19], ok, ct[4], empty), empty)
-            let tnStr: u64 = DriverCapiRtCore.makeConstStrGlobal(api, ct, ".al_tn", tname.ptr, length: DriverFS.strLength(tname.ptr) as u64)
             let failLn: u64 = flG != 0 ? DriverCapiRtCore.c4(api[33], ct[19], ct[4], flG, empty) : DriverCapiRtCore.c3(api[24], ct[4], 0, 0)
             let hasLn: u64 = DriverCapiRtCore.c5(api[45], ct[19], 33, failLn, DriverCapiRtCore.c3(api[24], ct[4], 0, 0), empty)
-            let failFmt: u64 = DriverCapiRtCore.c5(api[61], ct[19], hasLn, gfl, gf, empty)
-            ps[0] = DriverCapiRtCore.c5(api[61], ct[19], ok, gp, failFmt, empty)
+            ps[0] = DriverCapiRtCore.c5(api[61], ct[19], ok, gp, DriverCapiRtCore.c5(api[61], ct[19], hasLn, gfl, gf, empty), empty)
             ps[1] = DriverCapiRtCore.c3(api[24], ct[4], t as u64, 0)
-            ps[2] = tnStr
+            ps[2] = DriverCapiRtCore.makeConstStrGlobal(api, ct, ".al_tn", tname.ptr, length: DriverFS.strLength(tname.ptr) as u64)
             ps[3] = failLn
             let _pr: u64 = DriverCapiRtCore.c6(api[57], ct[19], pfTy, pfFn, ps.rawPtr as u64, 4, empty)
         }

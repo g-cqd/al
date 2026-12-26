@@ -69,7 +69,7 @@ struct WindowEvents {
         let gpuBuf: ObjCObject = device.send2UInt("newBufferWithLength:options:", bytes, 0)
         let tex = ObjCObject.fromRaw(
             MetalUIRenderer.buildR8AtlasTexture(
-                gpuBuffer: gpuBuf.rawAddress, pixels: atlas.rawPixels(), width: atlas.width, height: atlas.height
+                gpuBuffer: gpuBuf.rawAddress, pixels: atlas.rawPixels, width: atlas.width, height: atlas.height
             )
         )
         if gpuBuf.isNull || tex.isNull {
@@ -209,7 +209,7 @@ pub linear struct NativeWindow {
         let off: u64 = dirty >> 32
         let len: u64 = dirty & 0xFFFF_FFFF
         unsafe {
-            MetalUIRenderer.syncR8AtlasBuffer(gpuBuffer: gpuBuf, pixels: atlas.rawPixels(), byteCount: len, byteOffset: off)
+            MetalUIRenderer.syncR8AtlasBuffer(gpuBuffer: gpuBuf, pixels: atlas.rawPixels, byteCount: len, byteOffset: off)
             su[15] = ver
         }
     }

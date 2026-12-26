@@ -80,6 +80,14 @@ pub struct DriverCapiRtCore {
         if api.count >= 122 {
             api[121] = DriverCapiRtCore.sym(lib, "LLVMGetNamedGlobal")
         }
+        if api.count >= 123 {
+            api[122] = DriverCapiRtCore.sym(lib, "LLVMGetInlineAsm")
+        }
+    }
+
+    /// Resolves `_LLVMGetInlineAsm` directly from `lib` (BSOTA-11 `IDX-C1` / `t612`, fixing deprecated `LLVMConstInlineAsm`).
+    pub static fun loadGetInlineAsm(_ lib: Str) -> u64 {
+        DriverCapiRtCore.sym(lib, "LLVMGetInlineAsm")
     }
 
     pub static fun loadPart2(_ lib: Str, api: inout Span<u64>) {
@@ -369,6 +377,38 @@ pub struct DriverCapiRtCore {
         ct[55] = DriverCapiRtCore.c3(api[10], modVal, "llvm.lifetime.end.p0" as u64, ltTy)
     }
 
+    /// Emits typed ARM64 / x86_64 inline-assembly runtime primitives (`__al_asm_nop`, `__al_asm_mrs_cntvct`, `__al_asm_add_u64`)
+    /// directly via `LLVMConstInlineAsm` when targeting native code (`ct[43] == 0`, skipped on `wasm32` per `E0414` / `t612`).
+    private static fun initInlineAsmPrimitives(_ api: Span<u64>, ct: Span<u64>) {
+        if (ct.count >= 44 && ct[43] != 0) || api[90] == 0 { return }
+        let em: u64 = ""
+        let isArm: bool = Target.arch == .arm64
+        let vTy: u64 = DriverCapiRtCore.c4(api[13], ct[0], 0, 0, 0)
+        let nopFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "__al_asm_nop", fty: vTy)
+        let nopAsm: u64 = DriverCapiRtCore.c5(api[90], vTy, "nop" as u64, "~{memory}" as u64, 1, 0)
+        let _cn: u64 = DriverCapiRtCore.c6(api[57], ct[19], vTy, nopAsm, 0, 0, em)
+        let _rn: u64 = DriverCapiRtCore.c1(api[56], ct[19])
+        let u0Ty: u64 = DriverCapiRtCore.c4(api[13], ct[5], 0, 0, 0)
+        let mrsFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "__al_asm_mrs_cntvct", fty: u0Ty)
+        let mrsTpl: Str = isArm ? "mrs $0, cntvct_el0" : "rdtsc\nshlq $$32, %rdx\norq %rdx, $0"
+        let mrsCstr: Str = isArm ? "=r,~{memory}" : "={rax},~{rdx},~{memory}"
+        let mrsAsm: u64 = DriverCapiRtCore.c5(api[90], u0Ty, mrsTpl as u64, mrsCstr as u64, 1, 0)
+        let _rm: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], u0Ty, mrsAsm, 0, 0, em))
+        var ps = Span<u64>(stack: 2)
+        ps[0] = ct[5]
+        ps[1] = ct[5]
+        let addTy: u64 = DriverCapiRtCore.c4(api[13], ct[5], ps.rawPtr as u64, 2, 0)
+        let addFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "__al_asm_add_u64", fty: addTy)
+        var ca = Span<u64>(stack: 2)
+        ca[0] = DriverCapiRtCore.c2(api[5], addFn, 0)
+        ca[1] = DriverCapiRtCore.c2(api[5], addFn, 1)
+        let addTpl: Str = isArm ? "add $0, $1, $2" : "leaq ($1,$2), $0"
+        let addAsm: u64 = DriverCapiRtCore.c5(api[90], addTy, addTpl as u64, "=&r,r,r" as u64, 0, 0)
+        let _ra: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], addTy, addAsm, ca.rawPtr as u64, 2, em))
+        let _u0: u64 = nopFn
+        let _u1: u64 = mrsFn
+    }
+
     pub static fun initBaseTypes(_ api: Span<u64>, ctx: u64, modVal: u64, shardMode: u32, ct: inout Span<u64>) {
         ct[0] = DriverCapiRtCore.c1(api[14], ctx)
         ct[1] = DriverCapiRtCore.c1(api[15], ctx)
@@ -429,5 +469,6 @@ pub struct DriverCapiRtCore {
         }
         DriverCapiRtCore.initProfAndInlineMeta(api, ctx: ctx, &ct)
         DriverCapiRtCore.initLifetimeIntrinsics(api, modVal: modVal, &ct)
+        DriverCapiRtCore.initInlineAsmPrimitives(api, ct: ct)
     }
 }

@@ -37,8 +37,7 @@ pub linear struct File: Releasable {
     /// Returns the underlying open POSIX file descriptor integer.
     ///
     /// @returns Host OS file descriptor (`>= 0`).
-    pub fun rawFileDescriptor() -> i32
-    spec { ensures result == self.fd } { self.fd }
+    pub var rawFileDescriptor: i32 spec { ensures result == self.fd } { self.fd }
 
     /// Default safe POSIX file creation mode (`0644` = `rw-r--r--`).
     pub static fun defaultMode() -> u32
@@ -293,7 +292,7 @@ suite "FileSystem Protocol (Linear File + Typed throws(IOError) & InMemoryFileSy
         }
 
         let wf: File = try File.createWrite(path: path)
-        let wfFileDescriptor: i32 = wf.rawFileDescriptor()
+        let wfFileDescriptor: i32 = wf.rawFileDescriptor
         let wrote: i64 = try wf.writeString("al-file-posix", len: 13)
 
         let rf: File = try File.openRead(path: path)

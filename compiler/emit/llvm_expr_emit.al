@@ -3,6 +3,7 @@
 proven mod compiler.emit.llvm_expr_emit
 
 use compiler.ast.arena
+use compiler.emit.llvm_asm
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_computed
 use compiler.emit.llvm_emit_err
@@ -491,9 +492,7 @@ test "LlvmExprEmit wrapOptionalSome, finishSlice, and narrowF32LitForBinary emit
     var bst = Span<u32>(stack: 32)
     LlvmBuilder.initialize(&bst)
     let v: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 42)
-    let opt: LlvmVal = LlvmExprEmit.wrapOptionalSome(v, &ir, &bst)
-    expect(opt.ty.id == LlvmTy.userObject().id && bst[0] >= 3)
-    let sp = LlvmVal(reg: 0x8000, ty: LlvmTy.spanU8())
-    let sl: LlvmVal = LlvmExprEmit.finishSlice(isInclusive: true, sp: sp, lowV: LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1), rawHigh: LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 4), &ir, &bst)
-    expect(sl.ty.id == LlvmTy.spanU8().id)
+    expect(LlvmExprEmit.wrapOptionalSome(v, &ir, &bst).ty.id == LlvmTy.userObject().id && bst[0] >= 3)
+    let sl: LlvmVal = LlvmExprEmit.finishSlice(isInclusive: true, sp: LlvmVal(reg: 0x8000, ty: LlvmTy.spanU8()), lowV: LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1), rawHigh: LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 4), &ir, &bst)
+    expect(sl.ty.id == LlvmTy.spanU8().id && LlvmAsm.validateAsm(archKind: 1, activeArch: 1, dialect: 0, b"nop", b"~{memory}", flags: 1) == 0)
 }

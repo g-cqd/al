@@ -142,13 +142,13 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         String(dataPtr: ptr, byteCount: 0, byteCapacity: initialCapacity)
     }
 
-    /// Returns the UTF-8 byte count (excluding trailing NUL terminator).
-    pub fun count() -> usize {
+    /// UTF-8 byte count (excluding trailing NUL terminator).
+    pub var count: usize {
         self.isInline ? self.inlineLen() : self.byteCount
     }
 
     /// `true` when this [[String]] contains zero UTF-8 bytes.
-    pub var isEmpty: bool { self.count() == 0 }
+    pub var isEmpty: bool { self.count == 0 }
 
     /// Currently available byte capacity (`16` when inline SSO).
     pub var capacity: usize {

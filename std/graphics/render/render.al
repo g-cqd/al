@@ -93,7 +93,7 @@ pub linear struct DisplayList {
     }
 
     /// Raw command buffer address (borrowed; valid until `release()`).
-    pub fun rawBuffer() -> u64 { self.buffer }
+    pub var rawBuffer: u64 { self.buffer }
 
     /// Maximum command capacity.
     pub var capacity: u32 { self.maxCapacity }

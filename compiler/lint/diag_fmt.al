@@ -20,11 +20,11 @@ pub struct DiagFmt {
     pub static fun fmtXcode() -> u32 { 3 }
 
     /// Severity code for fatal/compile error (`0`).
-    pub static fun sevError() -> u32 { 0 }
+    pub static var sevError: u32 { 0 }
     /// Severity code for warning (`1`).
-    pub static fun sevWarning() -> u32 { 1 }
+    pub static var sevWarning: u32 { 1 }
     /// Severity code for informational note (`2`).
-    pub static fun sevNote() -> u32 { 2 }
+    pub static var sevNote: u32 { 2 }
 
     private static fun pushByte(_ b: u8, out: inout Span<u8>, pos: inout Span<usize>)
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
@@ -174,9 +174,9 @@ pub struct DiagFmt {
 
     private static fun pushLevelLabel(level: u32, _ code: Span<u8>, useColor: bool, out: inout Span<u8>, pos: inout Span<usize>)
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 && code.count <= 32 } {
-        if useColor { DiagFmt.pushAnsi(level == DiagFmt.sevWarning() ? b"1;33" : (level == DiagFmt.sevNote() ? b"1;36" : b"1;31"), &out, &pos) }
-        if level == DiagFmt.sevWarning() { DiagFmt.pushBytes(b"warning", &out, &pos) }
-        else if level == DiagFmt.sevNote() { DiagFmt.pushBytes(b"note", &out, &pos) }
+        if useColor { DiagFmt.pushAnsi(level == DiagFmt.sevWarning ? b"1;33" : (level == DiagFmt.sevNote ? b"1;36" : b"1;31"), &out, &pos) }
+        if level == DiagFmt.sevWarning { DiagFmt.pushBytes(b"warning", &out, &pos) }
+        else if level == DiagFmt.sevNote { DiagFmt.pushBytes(b"note", &out, &pos) }
         else { DiagFmt.pushBytes(b"error", &out, &pos) }
         if code.count > 0 {
             DiagFmt.pushByte(91, &out, &pos)
@@ -246,7 +246,7 @@ pub struct DiagFmt {
         let rawCarets: usize = spanLen > 0 ? spanLen : 1
         let carets: usize = rawCarets <= maxCarets ? rawCarets : maxCarets
         if useColor {
-            DiagFmt.pushAnsi(level == DiagFmt.sevWarning() ? b"1;33" : b"1;31", &out, &pos)
+            DiagFmt.pushAnsi(level == DiagFmt.sevWarning ? b"1;33" : b"1;31", &out, &pos)
         }
         DiagFmt.pushRepeat(94, count: carets > 0 ? carets : 1, &out, &pos)
         if useColor {
@@ -467,13 +467,13 @@ test "DiagFmt renders coded E/W diagnostics, multi-span JSON related array, and 
     let msg: Span<u8> = b"unresolved call"
     let help: Span<u8> = b"declare `foo` or import its module"
     var out = Span<u8>(stack: 1024)
-    let nH: usize = DiagFmt.renderCoded(level: DiagFmt.sevError(), b"E0201", msg, help, path, src, byteOff: 52, spanLen: 3, formatMode: DiagFmt.fmtHuman(), useColor: false, &out)
+    let nH: usize = DiagFmt.renderCoded(level: DiagFmt.sevError, b"E0201", msg, help, path, src, byteOff: 52, spanLen: 3, formatMode: DiagFmt.fmtHuman(), useColor: false, &out)
     expect(nH > 80 && out[0] == 101 && out[5] == 91 && out[6] == 69)
-    let nS: usize = DiagFmt.renderCoded(level: DiagFmt.sevError(), b"E0201", msg, help, path, src, byteOff: 52, spanLen: 3, formatMode: DiagFmt.fmtShort(), useColor: false, &out)
+    let nS: usize = DiagFmt.renderCoded(level: DiagFmt.sevError, b"E0201", msg, help, path, src, byteOff: 52, spanLen: 3, formatMode: DiagFmt.fmtShort(), useColor: false, &out)
     expect(nS > 25 && out[0] == 115)
-    let nJ: usize = DiagFmt.renderCoded(level: DiagFmt.sevError(), b"E0201", msg, help, path, src, byteOff: 52, spanLen: 3, formatMode: DiagFmt.fmtJson(), useColor: false, &out)
+    let nJ: usize = DiagFmt.renderCoded(level: DiagFmt.sevError, b"E0201", msg, help, path, src, byteOff: 52, spanLen: 3, formatMode: DiagFmt.fmtJson(), useColor: false, &out)
     expect(nJ > 70 && out[0] == 123 && out[nJ -% 2] == 125)
-    let nX: usize = DiagFmt.renderCoded(level: DiagFmt.sevWarning(), b"W0064", msg, help, path, src, byteOff: 52, spanLen: 3, formatMode: DiagFmt.fmtXcode(), useColor: false, &out)
+    let nX: usize = DiagFmt.renderCoded(level: DiagFmt.sevWarning, b"W0064", msg, help, path, src, byteOff: 52, spanLen: 3, formatMode: DiagFmt.fmtXcode(), useColor: false, &out)
     expect(nX > 25 && out[0] == 115)
     // Multi-span JSON "related": [...] array + CWE-209 CT-safe value redaction
     var loc = Span<u32>(stack: 3)
@@ -484,7 +484,7 @@ test "DiagFmt renders coded E/W diagnostics, multi-span JSON related array, and 
     rel[0] = 3
     rel[1] = 9
     rel[2] = 3
-    let nRel: usize = DiagFmt.renderJsonWithRelated(level: DiagFmt.sevError(), b"E0201", msg, help, path, loc, path, b"first declared here", rel, relCount: 1, &out)
+    let nRel: usize = DiagFmt.renderJsonWithRelated(level: DiagFmt.sevError, b"E0201", msg, help, path, loc, path, b"first declared here", rel, relCount: 1, &out)
     expect(nRel > nJ && out[nRel -% 3] == 93 && out[nRel -% 2] == 125)
     var ctBuf = Span<u8>(stack: 64)
     let nPub: usize = DiagFmt.formatExpectFailure(inCtScope: false, isSecret: false, lhs: 42, rhs: 7, &ctBuf)

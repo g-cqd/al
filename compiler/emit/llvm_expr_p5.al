@@ -160,15 +160,11 @@ pub struct LlvmExprP5 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ callMeta: Span<u32>,
         ir: inout Span<u64>, bst: inout Span<u32>
     ) {
-        if callMeta.count < 18 {
-            return
-        }
+        if callMeta.count < 18 { return }
         for k in 0..(callMeta[9] as usize) {
             var info = Span<u32>(stack: 4)
             let rootPtr: LlvmVal = LlvmExprP4.fieldPlaceRoot(src, tokens, ast, syms, lvars, place: callMeta[10 +% k *% 2], bst, &info)
-            if rootPtr.ty.id != 6 {
-                continue
-            }
+            if rootPtr.ty.id != 6 { continue }
             let fty = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, info[3]))
             let valTy: LlvmTy = (info[2] > 1 && !LlvmTy.isSpan(fty)) ? LlvmTy.userObject() : fty
             let updated: LlvmVal = LlvmBuilder.load(&ir, &bst, LlvmVal(reg: callMeta[11 +% k *% 2], ty: LlvmTy.pointerType()), valTy)
@@ -181,24 +177,16 @@ pub struct LlvmExprP5 {
         rtk != 0 ? LlvmRtHeader.builtinReturnId(src, tokens, rtKind: rtk, mtok: nameToken) : (symbolIndex != 0xFFFF_FFFF ? LlvmTy.fromSema(SemaTable.symbolReturnType(syms, symbolIndex)).id : 5)
     }
     pub static fun isHeapSpanLabel(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, labelTok: u32, argExpr: u32) -> bool {
-        if (labelTok as usize) >= tokens.count {
-            return false
-        }
+        if (labelTok as usize) >= tokens.count { return false }
         let lt: u64 = tokens[labelTok as usize]
-        if AstArena.tokenIsWord(src, lt, 0x70616568, len: 4) {
-            return true
-        }
-        if !AstArena.tokenIsWord(src, lt, 0x7974696361706163, len: 8) {
-            return false
-        }
+        if AstArena.tokenIsWord(src, lt, 0x70616568, len: 4) { return true }
+        if !AstArena.tokenIsWord(src, lt, 0x7974696361706163, len: 8) { return false }
         AstArena.nodeKind(ast, argExpr) != AstKind.intLiteral() || LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, argExpr)) > 4096
     }
 
     pub static fun isStructFieldLabel(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, ownerToken: u32, argWrap: u32) -> bool {
         let rawLbl: u32 = AstArena.nodeToken(ast, argWrap)
-        if rawLbl == 0 {
-            return false
-        }
+        if rawLbl == 0 { return false }
         let fs: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: rawLbl -% 1))
         fs != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, fs) & 0x40) != 0
     }
@@ -333,7 +321,7 @@ pub struct LlvmExprP5 {
     }
 
     pub static fun isLaneDispatch(_ src: Span<u8>, _ tokens: Span<u64>, sv: LlvmVal, symbolIndex: u32, nameToken: u32) -> bool {
-        if (sv.ty.id != 5 && sv.ty.id != 4 && sv.ty.id != 18) || symbolIndex != 0xFFFF_FFFF || (nameToken as usize) >= tokens.count {
+        if (sv.ty.id != 5 && sv.ty.id != 4 && sv.ty.id != 3 && sv.ty.id != 18 && sv.ty.id != 19) || symbolIndex != 0xFFFF_FFFF || (nameToken as usize) >= tokens.count {
             return false
         }
         let tok: u64 = tokens[nameToken as usize]
@@ -346,18 +334,53 @@ pub struct LlvmExprP5 {
         s4 == 0xFFFF_FF1A || s4 == 0xFFFF_FF1B || s4 == 0xFFFF_FF1C
     }
 
+    /// Maps `Simd8<u16>` instance method token (`lane`, `add`, `sub`, `mul`, `and`, `or`, `xor`) to `0xFFFF_FF7A..0xFFFF_FF80`.
+    pub static fun synthSimd8Method(_ src: Span<u8>, _ t: u64) -> u32 {
+        if AstArena.tokenIsWord(src, t, 0x656E616C, len: 4) { return 0xFFFF_FF7A }
+        if AstArena.tokenIsWord(src, t, 0x646461, len: 3) { return 0xFFFF_FF7B }
+        if AstArena.tokenIsWord(src, t, 0x627573, len: 3) { return 0xFFFF_FF7C }
+        if AstArena.tokenIsWord(src, t, 0x6C756D, len: 3) { return 0xFFFF_FF7D }
+        if AstArena.tokenIsWord(src, t, 0x646E61, len: 3) { return 0xFFFF_FF7E }
+        if AstArena.tokenIsWord(src, t, 0x726F, len: 2) { return 0xFFFF_FF7F }
+        AstArena.tokenIsWord(src, t, 0x726F78, len: 3) ? 0xFFFF_FF80 : 0
+    }
+
+    /// Emits `Simd8<u16>` instance method call (`lane`, `add`, `sub`, `mul`, `and`, `or`, `xor`).
+    pub static fun emitSimd8Method(
+        sv: LlvmVal, synthTok: u32, _ rawR: Span<u32>, _ rawT: Span<u32>, argc: usize,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let isLane: bool = synthTok == 0xFFFF_FF7A
+        var ar = Span<u32>(stack: 2)
+        var at = Span<u32>(stack: 2)
+        ar[0] = sv.reg
+        at[0] = sv.ty.id
+        let lim: usize = argc >= 1 ? 1 : 0
+        if lim == 1 {
+            let cv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmVal(reg: rawR[0], ty: LlvmTy.fromIdentifier(rawT[0])), to: isLane ? LlvmTy.i32() : LlvmTy.simd8U16())
+            ar[1] = cv.reg
+            at[1] = cv.ty.id
+        }
+        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: synthTok, ar, at, argc: 1 +% lim, returnType: isLane ? LlvmTy.i16() : LlvmTy.simd8U16())
+    }
+
+    private static fun isSimd2F64BinTok(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> bool {
+        if (nameToken as usize) >= tokens.count { return false }
+        let t: u64 = tokens[nameToken as usize]
+        AstArena.tokenIsWord(src, t, 0x646461, len: 3) || AstArena.tokenIsWord(src, t, 0x627573, len: 3)
+            || AstArena.tokenIsWord(src, t, 0x6C756D, len: 3) || AstArena.tokenIsWord(src, t, 0x766964, len: 3)
+    }
+
     pub static fun wasHandledBySimdDispatch(_ src: Span<u8>, _ tokens: Span<u64>, sv: LlvmVal, nameToken: u32) -> bool {
-        if sv.ty.id == 4 && LlvmExprP3.synthSimd16Token(src, tokens, nameToken: nameToken) == 0xFFFF_FFC3 {
-            return true
-        }
-        if sv.ty.id == 5 && LlvmExprP3.synthSimd16Token(src, tokens, nameToken: nameToken) == 0xFFFF_FFC7 {
-            return true
-        }
+        if sv.ty.id == 4 && LlvmExprP3.synthSimd16Token(src, tokens, nameToken: nameToken) == 0xFFFF_FFC3 { return true }
+        if sv.ty.id == 5 && LlvmExprP3.synthSimd16Token(src, tokens, nameToken: nameToken) == 0xFFFF_FFC7 { return true }
         switch sv.ty.id {
             case 20 { LlvmExprP3.synthSimd16Token(src, tokens, nameToken: nameToken) != 0 || LlvmExprP2.synthSimd4Token(src, tokens, nameToken: nameToken) == 0xFFFF_FFC9 }
             case 21 { LlvmExprP2.synthSimd4Token(src, tokens, nameToken: nameToken) != 0 || LlvmExprP3.synthSimd2Token(src, tokens, nameToken: nameToken) == 0xFFFF_FFAB || LlvmExprP3.synthSimd16Token(src, tokens, nameToken: nameToken) == 0xFFFF_FFC8 }
             case 40 { LlvmExprP2.synthSimd4F32Token(src, tokens, nameToken: nameToken) != 0 }
             case 22 { LlvmExprP3.synthSimd2Token(src, tokens, nameToken: nameToken) != 0 || LlvmExprP5.isSimd4ToSimd2Tok(LlvmExprP2.synthSimd4Token(src, tokens, nameToken: nameToken)) }
+            case 50 { LlvmExprP5.isSimd2F64BinTok(src, tokens, nameToken: nameToken) }
+            case 51 { (nameToken as usize) < tokens.count && LlvmExprP5.synthSimd8Method(src, tokens[nameToken as usize]) != 0 }
             default { false }
         }
     }

@@ -254,7 +254,7 @@ pub struct MetalUIRenderer: Sendable {
             return
         }
         let gpuBase: u64 = ObjCObject.fromRaw(commandGpuBuffer).callUInt64("contents")
-        let sourcePointer: u64 = displayList.rawBuffer()
+        let sourcePointer: u64 = displayList.rawBuffer
         if gpuBase == 0 || sourcePointer == 0 {
             return
         }

@@ -67,13 +67,13 @@ pub struct TcbSatCore {
         assign: inout Span<u8>, trail: inout Span<u32>, tLength: inout Span<u32>,
         decisionLiterals: inout Span<u32>, proof: inout Span<u32>, pLength: inout Span<u32>, depth: usize
     ) -> u32 {
-        if depth > 32 { return TcbVerdict.unknown() }
+        if depth > 32 { return TcbVerdict.unknown }
         if TcbRupCore.unitPropagate(cnf, cnfLength: cnfLength, &assign, &trail, &tLength) != 0 {
             TcbSatCore.recordConflictClause(decisionLiterals, depth: depth, &proof, &pLength)
-            return TcbVerdict.proven()
+            return TcbVerdict.proven
         }
         let pick: usize = TcbSatCore.pickUnassigned(assign, numberVariables: numberVariables)
-        if pick == 0 { return TcbVerdict.refuted() }
+        if pick == 0 { return TcbVerdict.refuted }
 
         let mark: u32 = tLength[0]
         if depth < decisionLiterals.count { decisionLiterals[depth] = (pick as u32) << 1 }
@@ -94,7 +94,7 @@ pub struct TcbSatCore {
         if r2 != 0 { return r2 }
         TcbSatCore.unwind(&assign, trail, &tLength, to: mark)
         TcbSatCore.recordConflictClause(decisionLiterals, depth: depth, &proof, &pLength)
-        TcbVerdict.proven()
+        TcbVerdict.proven
     }
 
     /// Solves `cnf[0..cnfLength)` and writes a complete RUP UNSAT proof trace into `proof[0..pLength[0])`.

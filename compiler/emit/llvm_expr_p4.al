@@ -12,6 +12,7 @@ use compiler.emit.llvm_expr_p3
 use compiler.abi.wire
 use compiler.ast.arena
 use compiler.emit.llvm_builder
+use compiler.emit.llvm_collections
 use compiler.emit.llvm_computed
 use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_ir_ty
@@ -299,6 +300,9 @@ pub struct LlvmExprP4 {
         }
         if target.id == 13 && rawV.ty.id == 6 {
             return LlvmBuilder.load(&ir, &bst, rawV, LlvmTy.userObject())
+        }
+        if (target.id == 5 || target.id == 15) && (rawV.ty.id == 13 || (rawV.ty.id >= 45 && rawV.ty.id <= 48)) {
+            return LlvmCollections.coerceStructKeyToI64(rawV, &ir, &bst)
         }
         LlvmExprP4.coercePtrArg(target: target, rawV: rawV, isMutArg: isMutArg, &ir, &bst, &cpool)
     }

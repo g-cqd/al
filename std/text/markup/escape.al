@@ -66,7 +66,7 @@ pub linear struct MarkupBuffer {
     }
 
     /// Raw backing byte address (`effects unsafe`).
-    pub fun rawBytes() -> u64 spec { effects unsafe } {
+    pub var rawBytes: u64 spec { effects unsafe } {
         self.base == 0 ? 0 : (self.base +% 16)
     }
 

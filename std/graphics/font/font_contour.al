@@ -21,7 +21,7 @@ pub struct ContourFlattener: Sendable {
             return count
         }
         let base: u64 = (count as u64) * 4
-        var eb: *f32 = scratch.rawEdges()
+        var eb: *f32 = scratch.rawEdges
         eb[base] = x0
         eb[base + 1] = y0
         eb[base + 2] = x1
@@ -66,9 +66,9 @@ pub struct ContourFlattener: Sendable {
         if !ContourFlattener.validContourRange(first, last, scratch.maxPoints) {
             return edgeCount
         }
-        let pxBuf: *f32 = scratch.rawPtX()
-        let pyBuf: *f32 = scratch.rawPtY()
-        let flBuf: *u8 = scratch.rawFlags()
+        let pxBuf: *f32 = scratch.rawPtX
+        let pyBuf: *f32 = scratch.rawPtY
+        let flBuf: *u8 = scratch.rawFlags
         let n: u32 = last - first + 1
         let f0 = flBuf[first as u64] as u32
         let x0: f32 = pxBuf[first as u64] * scale + ox

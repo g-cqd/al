@@ -63,8 +63,8 @@ spec {
 } {
     let w0: u64 = SemInstBuf.readWord0(words, id: id)
     let w1: u64 = SemInstBuf.readWord1(words, id: id)
-    let expectedFlags: u16 = SemOp.flagDmpSafe() | SemOp.flagOverflowProven() | SemOp.flagCtMasked()
-    if SemInstBuf.unpackOp(w0) != SemOp.opAddChecked() {
+    let expectedFlags: u16 = SemOp.flagDmpSafe | SemOp.flagOverflowProven | SemOp.flagCtMasked
+    if SemInstBuf.unpackOp(w0) != SemOp.opAddChecked {
         return false
     }
     if SemInstBuf.unpackQualifiers(w0) != SemType.qualSecret() {
@@ -93,10 +93,10 @@ spec {
 
     let began: bool = SemInstBuf.beginBlock(&blocks, blockID: 0, count)
     let v0: u32 = SemInstBuf.append(
-        &words, &count, op: SemOp.opAddChecked(), qualifiers: SemType.qualSecret(),
-        flags: SemOp.flagDmpSafe(), typeID: SemType.typeU64(), arg0: 11, arg1: 22
+        &words, &count, op: SemOp.opAddChecked, qualifiers: SemType.qualSecret(),
+        flags: SemOp.flagDmpSafe, typeID: SemType.typeU64(), arg0: 11, arg1: 22
     )
-    let marked: bool = SemInstBuf.markFlags(&words, id: v0, addFlags: SemOp.flagOverflowProven() | SemOp.flagCtMasked())
+    let marked: bool = SemInstBuf.markFlags(&words, id: v0, addFlags: SemOp.flagOverflowProven | SemOp.flagCtMasked)
 
     asyncHandles[0] = 100
     asyncHandles[1] = 101
@@ -105,7 +105,7 @@ spec {
         &words, &count, asyncHandles, asyncCount: 2, deferFrames, deferCount: 1
     )
     let retID: u32 = SemInstBuf.append(
-        &words, &count, op: SemOp.opRet(), qualifiers: 0, flags: 0,
+        &words, &count, op: SemOp.opRet, qualifiers: 0, flags: 0,
         typeID: SemType.typeVoid(), arg0: v0, arg1: 0
     )
     let sealed: bool = SemInstBuf.endBlock(&blocks, blockID: 0, count)
@@ -121,7 +121,7 @@ spec {
     let secondJoinArg: u32 = SemInstBuf.unpackArg0(SemInstBuf.readWord1(words, id: 2))
     let deferOp: u8 = SemInstBuf.unpackOp(SemInstBuf.readWord0(words, id: 3))
     let blockLen: u32 = SemInstBuf.unpackArg1(blocks[0])
-    firstJoinArg == 101 && secondJoinArg == 100 && deferOp == SemOp.opDeferEdge() && blockLen == 5
+    firstJoinArg == 101 && secondJoinArg == 100 && deferOp == SemOp.opDeferEdge && blockLen == 5
 }
 
 /// Verifies deterministic 128-bit declaration signature/body hashing and sensitivity to IR changes.
@@ -145,7 +145,7 @@ spec {
     var count = Span<u32>(stack: 2)
     count[0] = 0
     let v0: u32 = SemInstBuf.append(
-        &words, &count, op: SemOp.opAddChecked(), qualifiers: 0, flags: 0,
+        &words, &count, op: SemOp.opAddChecked, qualifiers: 0, flags: 0,
         typeID: SemType.typeU64(), arg0: 1, arg1: 2
     )
     var body1 = Span<u64>(stack: 2)
@@ -153,7 +153,7 @@ spec {
     var bodyMut = Span<u64>(stack: 2)
     SemHash.hashBody(sigA, words, startInst: 0, instCount: 1, &body1)
     SemHash.hashBody(sigB, words, startInst: 0, instCount: 1, &body2)
-    let _m: bool = SemInstBuf.markFlags(&words, id: v0, addFlags: SemOp.flagOverflowProven())
+    let _m: bool = SemInstBuf.markFlags(&words, id: v0, addFlags: SemOp.flagOverflowProven)
     SemHash.hashBody(sigA, words, startInst: 0, instCount: 1, &bodyMut)
 
     SemHash.digestsEqual(body1, body2) && !SemHash.digestsEqual(body1, bodyMut)

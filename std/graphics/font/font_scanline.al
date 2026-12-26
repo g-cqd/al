@@ -99,8 +99,8 @@ pub struct TrueTypeRasterizer: Sendable {
             atlasPtr: atlasPtr, edgeCount: edgeCount, maxWidth: scratch.maxWidth,
             atlasWidth: atlasWidth, dstX: dstX, dstY: dstY, width: width, height: height, atlasHeight: atlasHeight
         ) { return }
-        let edges: *f32 = scratch.rawEdges()
-        var scan: *f32 = scratch.rawScan()
+        let edges: *f32 = scratch.rawEdges
+        var scan: *f32 = scratch.rawScan
         var atlas: *u8 = atlasPtr
         let w2: usize = (width as usize) << 1
         let aw64 = atlasWidth as u64
@@ -136,7 +136,7 @@ suite "TrueTypeRasterizer Analytical Scanline Coverage" {
     test "rasterizes a 4x4 filled square contour into R8 atlas with full interior coverage" {
         let sc = GlyphRasterScratch(maxPoints: 256, maxEdges: 512, maxWidth: 64)
         unsafe {
-            var eb: *f32 = sc.rawEdges()
+            var eb: *f32 = sc.rawEdges
             // Edge 0: left side (1,1) -> (1,5) (+winding); Edge 1: right side (5,5) -> (5,1) (-winding)
             eb[0] = 1.0
             eb[1] = 1.0

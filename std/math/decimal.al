@@ -2,7 +2,7 @@
 /// let a = Decimal64(units: 12, fracTicks: 3456)
 /// let b = Decimal64(units: 0, fracTicks: 6544)
 /// let s: Decimal64 = a + b
-/// expect(s.rawTicks() == 130_000)
+/// expect(s.rawTicks == 130_000)
 /// ```
 proven mod al.std.math.decimal
 
@@ -111,11 +111,7 @@ pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendabl
     /// Returns the raw scaled integer tick value.
     ///
     /// @req(FIN-001)
-    pub fun rawTicks() -> i64
-    spec {
-        effects no_alloc, no_recursion
-        ensures result == self.ticks
-    } { self.ticks }
+    pub var rawTicks: i64 spec { effects no_alloc, no_recursion; ensures result == self.ticks } { self.ticks }
 
     /// Exact checked addition; throws `FinanceError.overflow` instead of wrapping.
     ///
@@ -256,7 +252,7 @@ suite "Exact Financial Decimal64 & Double-Entry Ledger Conservation" {
         let d = Decimal64(units: 12, fracTicks: 3456)
         let d2 = Decimal64(units: 0, fracTicks: 6544)
         let decimalSum: Decimal64 = d + d2
-        let s: i64 = try Decimal64.add(d.rawTicks(), 6544)
+        let s: i64 = try Decimal64.add(d.rawTicks, 6544)
         let diff: i64 = try Decimal64.sub(s, 10_000)
         // Banker's rounding (half_even): 1.5 ticks -> 2 (odd tie rounds up), 2.5 -> 2 (even tie stays)
         let tieOdd: u32 = Decimal64.multiplyBasisPointsHalfEven(3, bps: 5_000)

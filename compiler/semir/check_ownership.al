@@ -82,13 +82,13 @@ pub struct SemOwnCheck {
 
     private static fun skipsOperandUseCheck(_ op: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        op == SemOp.opConst() || op == SemOp.opParam() || op == SemOp.opBranch()
-            || op == SemOp.opMove() || op == SemOp.opRelease() || op == SemOp.opDeferEdge() || op == SemOp.opAsyncJoin()
+        op == SemOp.opConst || op == SemOp.opParam || op == SemOp.opBranch
+            || op == SemOp.opMove || op == SemOp.opRelease || op == SemOp.opDeferEdge || op == SemOp.opAsyncJoin
     }
 
     private static fun hasSecondOperand(_ op: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        op != SemOp.opCondBr() && op != SemOp.opRet() && op != SemOp.opThrow()
+        op != SemOp.opCondBr && op != SemOp.opRet && op != SemOp.opThrow
     }
 
     private static fun checkConsumedOperands(
@@ -128,19 +128,19 @@ pub struct SemOwnCheck {
         requires words.count <= 2_000_000 && lim <= (words.count >> 1) && instQual <= 15
         ensures result == 0 || result == 4 || result == 5
     } {
-        if op == SemOp.opRet() {
+        if op == SemOp.opRet {
             let retQ: u8 = SemOwnCheck.readQual(words, lim: lim, id: arg0)
             if (retQ & SemType.qualLocal()) != 0 {
                 return SemOwnCheck.diagLocalEscape()
             }
         }
-        if op == SemOp.opStoreField() {
+        if op == SemOp.opStoreField {
             let valQ: u8 = SemOwnCheck.readQual(words, lim: lim, id: arg1)
             if (valQ & SemType.qualLocal()) != 0 && (instQual & SemType.qualLocal()) == 0 {
                 return SemOwnCheck.diagLocalEscape()
             }
         }
-        if op == SemOp.opAsyncSpawn() {
+        if op == SemOp.opAsyncSpawn {
             let capQ: u8 = SemOwnCheck.readQual(words, lim: lim, id: arg1)
             let forbidden: u8 = SemType.qualLocal() | SemType.qualLinear()
             if (capQ & forbidden) != 0 {
@@ -165,7 +165,7 @@ pub struct SemOwnCheck {
         if target >= lim {
             return 0
         }
-        if op == SemOp.opMove() || op == SemOp.opRelease() {
+        if op == SemOp.opMove || op == SemOp.opRelease {
             if linearState[target] == 2 {
                 return SemOwnCheck.diagDoubleConsume()
             }
@@ -174,7 +174,7 @@ pub struct SemOwnCheck {
             }
             return 0
         }
-        if op == SemOp.opDeferEdge() || op == SemOp.opAsyncJoin() {
+        if op == SemOp.opDeferEdge || op == SemOp.opAsyncJoin {
             if linearState[target] == 1 {
                 linearState[target] = 3
             }
@@ -191,7 +191,7 @@ pub struct SemOwnCheck {
         if !SemOp.isFunctionExit(op) {
             return 0
         }
-        if op == SemOp.opRet() && (arg0 as usize) < lim && linearState[arg0 as usize] == 1 {
+        if op == SemOp.opRet && (arg0 as usize) < lim && linearState[arg0 as usize] == 1 {
             linearState[arg0 as usize] = 2
         }
         SemOwnCheck.hasUnconsumedLinear(linearState, lim: lim) ? SemOwnCheck.diagLinearLeak() : 0
@@ -217,7 +217,7 @@ pub struct SemOwnCheck {
         let arg0: u32 = SemInstBuf.unpackArg0(w1)
         let arg1: u32 = SemInstBuf.unpackArg1(w1)
 
-        if (instQual & SemType.qualLinear()) != 0 && op != SemOp.opMove() && op != SemOp.opRelease() {
+        if (instQual & SemType.qualLinear()) != 0 && op != SemOp.opMove && op != SemOp.opRelease {
             linearState[i] = 1
         }
         let uam: u32 = SemOwnCheck.checkConsumedOperands(linearState, lim: lim, op: op, arg0: arg0, arg1: arg1)
@@ -280,11 +280,11 @@ test "SemOwnCheck allows released linear values and rejects linear leak on retur
     var st = Span<u8>(stack: 4)
     var diag = Span<u32>(stack: 2)
     // Inst 0: linear value; Inst 1: release(0); Inst 2: ret -> clean (0)
-    words[0] = SemInstBuf.packWord0(op: SemOp.opParam(), qualifiers: SemType.qualLinear(), flags: 0, typeID: SemType.typeU64())
+    words[0] = SemInstBuf.packWord0(op: SemOp.opParam, qualifiers: SemType.qualLinear(), flags: 0, typeID: SemType.typeU64())
     words[1] = 0
-    words[2] = SemInstBuf.packWord0(op: SemOp.opRelease(), qualifiers: 0, flags: 0, typeID: SemType.typeVoid())
+    words[2] = SemInstBuf.packWord0(op: SemOp.opRelease, qualifiers: 0, flags: 0, typeID: SemType.typeVoid())
     words[3] = SemInstBuf.packWord1(arg0: 0, arg1: 0)
-    words[4] = SemInstBuf.packWord0(op: SemOp.opRet(), qualifiers: 0, flags: 0, typeID: SemType.typeVoid())
+    words[4] = SemInstBuf.packWord0(op: SemOp.opRet, qualifiers: 0, flags: 0, typeID: SemType.typeVoid())
     words[5] = SemInstBuf.packWord1(arg0: 0xFFFF_FFFF, arg1: 0)
     expect(SemOwnCheck.checkFunction(words, instCount: 3, &st, &diag) == 0)
     // Omit release -> linear leak on ret must be rejected (!= 0)

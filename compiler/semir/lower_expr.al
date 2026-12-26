@@ -146,10 +146,10 @@ pub struct SemExprLower {
         ensures (astOp != 52 && astOp != 53 && astOp != 54 && astOp != 57) ==> result == 0
     } {
         switch astOp {
-            case 52 { SemOp.opAddChecked() }
-            case 53 { SemOp.opSubChecked() }
-            case 54 { SemOp.opMulChecked() }
-            case 57 { SemOp.opAddWrap() }
+            case 52 { SemOp.opAddChecked }
+            case 53 { SemOp.opSubChecked }
+            case 54 { SemOp.opMulChecked }
+            case 57 { SemOp.opAddWrap }
             default { 0 }
         }
     }
@@ -208,14 +208,14 @@ pub struct SemExprLower {
         if kind == SemLowerKind.intLit() {
             let tok: u32 = SemExprLower.readTok(ast, nodeID)
             return SemInstBuf.append(
-                &words, &instCount, op: SemOp.opConst(), qualifiers: 0, flags: 0,
+                &words, &instCount, op: SemOp.opConst, qualifiers: 0, flags: 0,
                 typeID: SemType.typeU64(), arg0: tok, arg1: 0
             )
         }
         if kind == SemLowerKind.boolLit() {
             let bval: u32 = SemExprLower.readAux(ast, nodeID)
             return SemInstBuf.append(
-                &words, &instCount, op: SemOp.opConst(), qualifiers: 0, flags: 0,
+                &words, &instCount, op: SemOp.opConst, qualifiers: 0, flags: 0,
                 typeID: SemType.typeBool(), arg0: bval, arg1: 0
             )
         }
@@ -226,7 +226,7 @@ pub struct SemExprLower {
                 return found
             }
             return SemInstBuf.append(
-                &words, &instCount, op: SemOp.opParam(), qualifiers: 0, flags: 0,
+                &words, &instCount, op: SemOp.opParam, qualifiers: 0, flags: 0,
                 typeID: SemType.typeU64(), arg0: key, arg1: 0
             )
         }
@@ -263,20 +263,20 @@ pub struct SemExprLower {
         }
         if kind == SemLowerKind.index() {
             return SemInstBuf.append(
-                &words, &instCount, op: SemOp.opLoadSpan(), qualifiers: joinedQ, flags: 0,
+                &words, &instCount, op: SemOp.opLoadSpan, qualifiers: joinedQ, flags: 0,
                 typeID: SemType.typeU64(), arg0: lhsVal, arg1: rhsVal
             )
         }
         if kind == SemLowerKind.member() {
             return SemInstBuf.append(
-                &words, &instCount, op: SemOp.opLoadField(), qualifiers: qL, flags: 0,
+                &words, &instCount, op: SemOp.opLoadField, qualifiers: qL, flags: 0,
                 typeID: SemType.typeU64(), arg0: lhsVal, arg1: SemExprLower.readTok(ast, nodeID)
             )
         }
         if kind == SemLowerKind.call() {
             // Propagate callee/argument qualifiers onto opCall so IFC never loses taint across calls.
             return SemInstBuf.append(
-                &words, &instCount, op: SemOp.opCall(), qualifiers: joinedQ, flags: 0,
+                &words, &instCount, op: SemOp.opCall, qualifiers: joinedQ, flags: 0,
                 typeID: SemType.typeU64(), arg0: lhsVal, arg1: SemExprLower.readAux(ast, nodeID)
             )
         }

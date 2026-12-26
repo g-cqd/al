@@ -4,6 +4,7 @@ mod compiler.driver.al_tools
 
 use compiler.ast.arena
 use compiler.driver.al_analyze
+use compiler.driver.al_asm_targets
 use compiler.driver.al_bundle
 use compiler.driver.al_cert
 use compiler.driver.al_dev_tools
@@ -423,7 +424,7 @@ pub struct DriverCliTools {
         rc
     }
 
-    /// Dispatches standalone certification commands (`cert-ct`, `cert-llvm`, `cert-asm`), `import-c`, `bindgen --cmake/--swift`, `--emit-header`, and agent introspection (`map --json`, `show`, `doc --symbols`, `--self-profile --trace`).
+    /// Dispatches standalone certification commands (`cert-ct`, `verify-targets`, `cert-llvm`, `cert-asm`), `import-c`, `bindgen --cmake/--swift`, `--emit-header`, and agent introspection.
     pub static fun tryCertOrPkg(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
         let inRc: i32 = DriverIntrospect.tryIntrospect(t0: t0, argc: argc, argv, cmd)
         if inRc >= 0 { return inRc }
@@ -431,9 +432,11 @@ pub struct DriverCliTools {
         if ibRc >= 0 { return ibRc }
         let ehRc: i32 = DriverCliTools.tryEmitHeaderBuild(t0: t0, argc: argc, argv, cmd)
         if ehRc >= 0 { return ehRc }
-        if argc >= 3 && DriverFS.strEquals(cmd, "cert-ct") {
-            return DriverCliTools.runCertCt(t0: t0, unsafe { UnsafeRawBuffer.argvAt(argv, 2) })
+        if DriverFS.strEquals(cmd, "verify-targets") || DriverFS.strEquals(cmd, "--verify-targets") {
+            let mf: Str = argc >= 3 ? unsafe { UnsafeRawBuffer.argvAt(argv, 2) } : "al.toml"
+            return DriverAsmTargets.runVerifyTargets(t0: t0, mf)
         }
+        if argc >= 3 && DriverFS.strEquals(cmd, "cert-ct") { return DriverCliTools.runCertCt(t0: t0, unsafe { UnsafeRawBuffer.argvAt(argv, 2) }) }
         let projRc: i32 = DriverBundle.tryStandalone(t0: t0, argc: argc, argv, cmd)
         if projRc >= 0 { return projRc }
         let crc: i32 = DriverCert.tryStandalone(t0: t0, argc: argc, argv, cmd)
@@ -474,8 +477,7 @@ pub struct DriverCliTools {
 
     private static fun hasSubstr4(_ buf: Span<u8>, off: usize, len: usize, b0: u8, b1: u8, b2: u8, b3: u8) -> bool {
         if len < 4 || off +% len > buf.count { return false }
-        let lim: usize = len -% 3
-        for i in 0..lim {
+        for i in 0..(len -% 3) {
             if buf[off +% i] == b0 && buf[off +% i +% 1] == b1 && buf[off +% i +% 2] == b2 && buf[off +% i +% 3] == b3 { return true }
         }
         false
@@ -487,9 +489,7 @@ pub struct DriverCliTools {
             let pOff = pathOffs[order[idx] as usize] as usize
             var pLen: usize = 0
             for pOff +% pLen < pathPool.count && pathPool[pOff +% pLen] != 0 limit 512 { pLen +%= 1 }
-            if DriverCliTools.hasSubstr4(pathPool, off: pOff, len: pLen, 47, 111, 98, 106)
-                || DriverCliTools.hasSubstr4(pathPool, off: pOff, len: pLen, 47, 103, 112, 117)
-                || DriverCliTools.hasSubstr4(pathPool, off: pOff, len: pLen, 47, 119, 105, 110) { return 1 }
+            if DriverCliTools.hasSubstr4(pathPool, off: pOff, len: pLen, 47, 111, 98, 106) || DriverCliTools.hasSubstr4(pathPool, off: pOff, len: pLen, 47, 103, 112, 117) || DriverCliTools.hasSubstr4(pathPool, off: pOff, len: pLen, 47, 119, 105, 110) { return 1 }
         }
         0
     }

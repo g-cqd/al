@@ -337,7 +337,7 @@ pub struct AstComputedParser {
     }
 }
 
-test "AstComputedParser detects get/set accessor lists and rejects non-accessor blocks" {
+test "AstComputedParser detects get/set accessor lists, accepts newline-before-spec, and rejects stored fields" {
     let src: Span<u8> = "{ get { 1 } } { 1 }"
     var toks = Span<u64>(stack: 8)
     toks[0] = ((33 as u64) << 56) | ((1 as u64) << 32) | 0
@@ -352,4 +352,33 @@ test "AstComputedParser detects get/set accessor lists and rejects non-accessor 
     expect(AstComputedParser.isAccessorList(src, toks, st))
     st[0] = 6
     expect(!AstComputedParser.isAccessorList(src, toks, st))
+
+    // Verify `pub var x: i32\nspec { ... } { 1 }` is recognized as a computed property (`t674`),
+    // while stored field `pub var x: i32\npub var y: i32` is NOT.
+    let s2: Span<u8> = "pub var x: i32\nspec { } { 1 }"
+    var t2 = Span<u64>(stack: 12)
+    let nlBit: u64 = (1 as u64) << 52
+    t2[0] = ((3 as u64) << 56) | ((3 as u64) << 32) | 0
+    t2[1] = ((12 as u64) << 56) | ((3 as u64) << 32) | 4
+    t2[2] = ((25 as u64) << 56) | ((1 as u64) << 32) | 8
+    t2[3] = ((41 as u64) << 56) | ((1 as u64) << 32) | 9
+    t2[4] = ((25 as u64) << 56) | ((3 as u64) << 32) | 11
+    t2[5] = ((25 as u64) << 56) | nlBit | ((4 as u64) << 32) | 15
+    t2[6] = ((33 as u64) << 56) | ((1 as u64) << 32) | 20
+    t2[7] = ((34 as u64) << 56) | ((1 as u64) << 32) | 22
+    t2[8] = ((33 as u64) << 56) | ((1 as u64) << 32) | 24
+    t2[9] = ((26 as u64) << 56) | ((1 as u64) << 32) | 26
+    t2[10] = ((34 as u64) << 56) | ((1 as u64) << 32) | 28
+    var st2 = Span<u32>(stack: 8)
+    expect(AstFamily1.isComputedVarStart(s2, t2, st2))
+    var ast = Span<u32>(stack: 64)
+    var extra = Span<u32>(stack: 64)
+    var members = Span<u32>(stack: 8)
+    st2[1] = 1
+    let cnt: usize = AstComputedParser.parseInstance(s2, t2, &ast, &extra, &st2, &members, at: 0)
+    expect(cnt == 1 && st2[3] == 0)
+    // Stored field followed by newline + `pub`: must NOT match computed var start
+    t2[5] = ((3 as u64) << 56) | nlBit | ((3 as u64) << 32) | 0
+    st2[0] = 0
+    expect(!AstFamily1.isComputedVarStart(s2, t2, st2))
 }

@@ -98,7 +98,7 @@ pub struct DriverDiagEmit {
                 ? b"add `unsafe` to `spec { effects ... }` or remove the raw pointer/unsafe operation"
                 : b"promote the imported module to `proven mod` or remove this `use` from the proven module")
         DriverDiag.emitCoded(
-            diagFlags: diagFlags, level: DiagFmt.sevError(),
+            diagFlags: diagFlags, level: DiagFmt.sevError,
             DiagCodes.errorCode(errKind), msg, help,
             DriverDiag.pathSliceAt(pathPool, pathOffs, fi: fi), src, spanInfo: spInfo
         )
@@ -163,7 +163,7 @@ pub struct DriverDiagEmit {
         let off: u64 = validT ? (tokenOffset(toks[tokIdx as usize]) as u64) : 0
         let len: u64 = validT ? (tokenLength(toks[tokIdx as usize]) as u64) : 1
         DriverDiag.emitCoded(
-            diagFlags: fileMeta[32_784], level: DiagFmt.sevError(),
+            diagFlags: fileMeta[32_784], level: DiagFmt.sevError,
             LlvmEmitErr.errorCode(code), LlvmEmitErr.errorMessage(code), LlvmEmitErr.errorHelp(code),
             DriverDiag.pathSliceAt(pathPool, pathOffs, fi: fi), src, spanInfo: (off << 32) | (len & 0xFFFF_FFFF)
         )

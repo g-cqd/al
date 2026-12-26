@@ -5,6 +5,7 @@ mod compiler.driver.al_cli_aux
 
 use compiler.checker.check
 use compiler.driver.al1_driver
+use compiler.driver.al_asm_targets
 use compiler.driver.al_diag
 use compiler.driver.al_diag_emit
 use compiler.driver.al_fs
@@ -105,15 +106,15 @@ pub struct DriverCliAux {
     }
 
     pub static fun putFnMapEntry(key: u64, start: u32, len: u32, fnMap: inout Span<u64>) {
-        var probe: usize = (key as usize) & 4095
-        for _ in 0..4096 {
+        var probe: usize = (key as usize) & 16_383
+        for _ in 0..16_384 {
             let slot: usize = probe *% 2
             if fnMap[slot] == 0 || fnMap[slot] == key {
                 fnMap[slot] = key
                 fnMap[slot +% 1] = ((start as u64) << 16) | ((len & 0xFFFF) as u64)
                 return
             }
-            probe = (probe +% 1) & 4095
+            probe = (probe +% 1) & 16_383
         }
     }
 
@@ -230,8 +231,8 @@ pub struct DriverCliAux {
     ) -> i32 {
         var pout = Span<u8>.allocate(count: isC11 ? 2_097_152 : 16)
         var bout = Span<u8>.allocate(count: 16_777_216)
-        var fnMap = Span<u64>.allocate(count: isC11 ? 8 : 8192)
-        var fnBuf = Span<u8>.allocate(count: isC11 ? 8 : 65_536)
+        var fnMap = Span<u64>.allocate(count: isC11 ? 8 : 32_768)
+        var fnBuf = Span<u8>.allocate(count: isC11 ? 8 : 262_144)
         var pcur = Span<u32>(stack: 32)
         var bcur = Span<u32>.allocate(count: 1024)
         defer { bcur.deallocate() }
@@ -326,6 +327,12 @@ pub struct DriverCliAux {
         kind[0] != 0 && DriverPkgCli.consumeOptValueFlag(kind[0] == 1 ? "--target" : "--timeout", val, &optBox)
     }
 
+    /// Dispatches `al test --concurrency=pct` (`t620`) or `al test --batch` (`t622`), returning `-1` for normal test execution.
+    pub static fun trySpecialTestMode(_ selfBin: Str, argc: i32, _ argv: Str) -> i32 {
+        if DriverAsmTargets.hasPctFlag(argc: argc, argv) { return DriverAsmTargets.runPctTest(selfBin, argc: argc, argv) }
+        DriverCliAux.hasBatchFlag(argc: argc, argv) ? DriverCliAux.runBatchTest(selfBin, argc: argc, argv) : -1
+    }
+
     /// Returns `true` when `--batch` appears in `argv[2..argc)`.
     pub static fun hasBatchFlag(argc: i32, _ argv: Str) -> bool {
         let argvPtr = argv as *u64
@@ -363,14 +370,6 @@ pub struct DriverCliAux {
         }
     }
 
-    private static fun printBatchTotal(passed: u32, total: u32, _ suffix: Str) {
-        DriverFS.printStr("al test --batch: ")
-        DriverFS.printU32(passed)
-        DriverFS.printStr("/")
-        DriverFS.printU32(total)
-        DriverFS.printStr(suffix)
-    }
-
     /// Multi-file batched test runner (`al test --batch <f1.al> <f2.al> ...`, `SH-C6`) with automatic per-file fallback on failure/crash.
     pub static fun runBatchTest(_ selfBin: Str, argc: i32, _ argv: Str) -> i32 {
         var flags = Span<u64>(stack: 32)
@@ -391,23 +390,16 @@ pub struct DriverCliAux {
             for k in 0..nFiles { cArgv[2 +% nFlags +% k] = files[k] }
             cArgv[2 +% nFlags +% nFiles] = 0
             if DriverLlvmLink.spawnAndWait(selfBin, cArgv) == 0 {
-                DriverCliAux.printBatchTotal(passed: nFiles as u32, total: nFiles as u32, " files passed (batched)\n")
+                DriverFS.printStr("al test --batch: ")
+                DriverFS.printU32(nFiles as u32)
+                DriverFS.printStr("/")
+                DriverFS.printU32(nFiles as u32)
+                DriverFS.printStr(" files passed (batched)\n")
                 return 0
             }
             DriverFS.printStr("al test --batch: batch failed; falling back to per-file isolation...\n")
         }
-        var passed: u32 = 0
-        for k in 0..nFiles {
-            cArgv[2 +% nFlags] = files[k]
-            cArgv[3 +% nFlags] = 0
-            let ok: bool = DriverLlvmLink.spawnAndWait(selfBin, cArgv) == 0
-            if ok { passed +%= 1 }
-            DriverFS.printStr(ok ? "[BATCH PASS] " : "[BATCH FAIL] ")
-            DriverFS.printStr(files[k] as Str)
-            DriverFS.printStr("\n")
-        }
-        DriverCliAux.printBatchTotal(passed: passed, total: nFiles as u32, " files passed\n")
-        passed == (nFiles as u32) ? 0 : 1
+        DriverAsmTargets.runBatchFallback(selfBin, nFlags: nFlags, files, nFiles: nFiles, &cArgv)
     }
 
     private static fun stepCliArg(

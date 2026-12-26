@@ -284,7 +284,7 @@ pub linear struct FontAtlas {
     private static fun clampDim(_ v: u32) -> u32 { v < 256 ? 256 : (v > 2048 ? 2048 : v) }
 
     private static fun bindSlot(hdr: u64, _ face: consuming FontFace, bufSlot: u64, gposSlot: u64, ownedSlot: u64) {
-        let buf: u64 = unsafe { face.rawBuffer() }
+        let buf: u64 = unsafe { face.rawBuffer }
         let flen: u64 = face.length
         let owned: u64 = face.isOwned ? 1 : 0
         let _moved: u64 = unsafe { face.intoRaw() }
@@ -381,7 +381,7 @@ pub linear struct FontAtlas {
     /// Opaque header pointer (`effects unsafe`).
     pub fun headerAddress() -> u64 spec { effects unsafe } { self.header }
     /// Raw single-channel `R8` pixel buffer pointer (`effects unsafe`).
-    pub fun rawPixels() -> u64 spec { effects unsafe } { self.pixels }
+    pub var rawPixels: u64 spec { effects unsafe } { self.pixels }
     /// Monotonic version counter incremented whenever a new glyph is rasterized.
     pub fun version() -> u64 {
         self.header == 0 ? 0 : unsafe { (self.header as *u64)[7] }

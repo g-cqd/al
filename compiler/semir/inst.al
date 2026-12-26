@@ -11,100 +11,100 @@ use compiler.semir.types
 /// Canonical `SemIR` / `AL-MIR` SSA opcode constants & proof/safety flag bits (`proven`, zero heap alloc).
 pub struct SemOp {
     // Core SSA, memory, call, and control-flow opcodes (1..24, 100% backwards-compatible)
-    pub static fun opConst() -> u8 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
-    pub static fun opParam() -> u8 spec { effects no_alloc, no_recursion; ensures result == 2 } { 2 }
-    pub static fun opAddChecked() -> u8 spec { effects no_alloc, no_recursion; ensures result == 3 } { 3 }
-    pub static fun opAddWrap() -> u8 spec { effects no_alloc, no_recursion; ensures result == 4 } { 4 }
-    pub static fun opSubChecked() -> u8 spec { effects no_alloc, no_recursion; ensures result == 5 } { 5 }
-    pub static fun opMulChecked() -> u8 spec { effects no_alloc, no_recursion; ensures result == 6 } { 6 }
-    pub static fun opLoadSpan() -> u8 spec { effects no_alloc, no_recursion; ensures result == 7 } { 7 }
-    pub static fun opStoreSpan() -> u8 spec { effects no_alloc, no_recursion; ensures result == 8 } { 8 }
-    pub static fun opLoadField() -> u8 spec { effects no_alloc, no_recursion; ensures result == 9 } { 9 }
-    pub static fun opStoreField() -> u8 spec { effects no_alloc, no_recursion; ensures result == 10 } { 10 }
-    pub static fun opMove() -> u8 spec { effects no_alloc, no_recursion; ensures result == 11 } { 11 }
-    pub static fun opRelease() -> u8 spec { effects no_alloc, no_recursion; ensures result == 12 } { 12 }
-    pub static fun opCall() -> u8 spec { effects no_alloc, no_recursion; ensures result == 13 } { 13 }
-    pub static fun opBranch() -> u8 spec { effects no_alloc, no_recursion; ensures result == 14 } { 14 }
-    pub static fun opCondBr() -> u8 spec { effects no_alloc, no_recursion; ensures result == 15 } { 15 }
+    pub static var opConst: u8 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
+    pub static var opParam: u8 spec { effects no_alloc, no_recursion; ensures result == 2 } { 2 }
+    pub static var opAddChecked: u8 spec { effects no_alloc, no_recursion; ensures result == 3 } { 3 }
+    pub static var opAddWrap: u8 spec { effects no_alloc, no_recursion; ensures result == 4 } { 4 }
+    pub static var opSubChecked: u8 spec { effects no_alloc, no_recursion; ensures result == 5 } { 5 }
+    pub static var opMulChecked: u8 spec { effects no_alloc, no_recursion; ensures result == 6 } { 6 }
+    pub static var opLoadSpan: u8 spec { effects no_alloc, no_recursion; ensures result == 7 } { 7 }
+    pub static var opStoreSpan: u8 spec { effects no_alloc, no_recursion; ensures result == 8 } { 8 }
+    pub static var opLoadField: u8 spec { effects no_alloc, no_recursion; ensures result == 9 } { 9 }
+    pub static var opStoreField: u8 spec { effects no_alloc, no_recursion; ensures result == 10 } { 10 }
+    pub static var opMove: u8 spec { effects no_alloc, no_recursion; ensures result == 11 } { 11 }
+    pub static var opRelease: u8 spec { effects no_alloc, no_recursion; ensures result == 12 } { 12 }
+    pub static var opCall: u8 spec { effects no_alloc, no_recursion; ensures result == 13 } { 13 }
+    pub static var opBranch: u8 spec { effects no_alloc, no_recursion; ensures result == 14 } { 14 }
+    pub static var opCondBr: u8 spec { effects no_alloc, no_recursion; ensures result == 15 } { 15 }
     /// Alias of `opCondBr` for CFG+SSA `AL-MIR` readability.
-    pub static fun opCondBranch() -> u8 spec { effects no_alloc, no_recursion; ensures result == 15 } { 15 }
-    pub static fun opRet() -> u8 spec { effects no_alloc, no_recursion; ensures result == 16 } { 16 }
-    pub static fun opThrow() -> u8 spec { effects no_alloc, no_recursion; ensures result == 17 } { 17 }
-    pub static fun opDeferEdge() -> u8 spec { effects no_alloc, no_recursion; ensures result == 18 } { 18 }
-    pub static fun opAsyncSpawn() -> u8 spec { effects no_alloc, no_recursion; ensures result == 19 } { 19 }
-    pub static fun opAsyncJoin() -> u8 spec { effects no_alloc, no_recursion; ensures result == 20 } { 20 }
-    pub static fun opOr() -> u8 spec { effects no_alloc, no_recursion; ensures result == 21 } { 21 }
+    pub static var opCondBranch: u8 spec { effects no_alloc, no_recursion; ensures result == 15 } { 15 }
+    pub static var opRet: u8 spec { effects no_alloc, no_recursion; ensures result == 16 } { 16 }
+    pub static var opThrow: u8 spec { effects no_alloc, no_recursion; ensures result == 17 } { 17 }
+    pub static var opDeferEdge: u8 spec { effects no_alloc, no_recursion; ensures result == 18 } { 18 }
+    pub static var opAsyncSpawn: u8 spec { effects no_alloc, no_recursion; ensures result == 19 } { 19 }
+    pub static var opAsyncJoin: u8 spec { effects no_alloc, no_recursion; ensures result == 20 } { 20 }
+    pub static var opOr: u8 spec { effects no_alloc, no_recursion; ensures result == 21 } { 21 }
     /// Alias of `opOr` for `AL-MIR` bitwise family.
-    pub static fun opBitOr() -> u8 spec { effects no_alloc, no_recursion; ensures result == 21 } { 21 }
-    pub static fun opLshr() -> u8 spec { effects no_alloc, no_recursion; ensures result == 22 } { 22 }
-    pub static fun opUdiv() -> u8 spec { effects no_alloc, no_recursion; ensures result == 23 } { 23 }
-    pub static fun opZext() -> u8 spec { effects no_alloc, no_recursion; ensures result == 24 } { 24 }
+    pub static var opBitOr: u8 spec { effects no_alloc, no_recursion; ensures result == 21 } { 21 }
+    pub static var opLshr: u8 spec { effects no_alloc, no_recursion; ensures result == 22 } { 22 }
+    pub static var opUdiv: u8 spec { effects no_alloc, no_recursion; ensures result == 23 } { 23 }
+    pub static var opZext: u8 spec { effects no_alloc, no_recursion; ensures result == 24 } { 24 }
 
     // Full CFG+SSA AL-MIR extensions (25..40)
     /// SSA merge phi node (`arg0 = incomingA`, `arg1 = incomingB`).
-    pub static fun opPhi() -> u8 spec { effects no_alloc, no_recursion; ensures result == 25 } { 25 }
+    pub static var opPhi: u8 spec { effects no_alloc, no_recursion; ensures result == 25 } { 25 }
     /// Multi-way CFG switch terminator (`arg0 = scrutinee`, `arg1 = armCount`).
-    pub static fun opSwitch() -> u8 spec { effects no_alloc, no_recursion; ensures result == 26 } { 26 }
+    pub static var opSwitch: u8 spec { effects no_alloc, no_recursion; ensures result == 26 } { 26 }
     /// Wrapping subtraction (`-%`).
-    pub static fun opSubWrap() -> u8 spec { effects no_alloc, no_recursion; ensures result == 27 } { 27 }
+    pub static var opSubWrap: u8 spec { effects no_alloc, no_recursion; ensures result == 27 } { 27 }
     /// Wrapping multiplication (`*%`).
-    pub static fun opMulWrap() -> u8 spec { effects no_alloc, no_recursion; ensures result == 28 } { 28 }
+    pub static var opMulWrap: u8 spec { effects no_alloc, no_recursion; ensures result == 28 } { 28 }
     /// Bitwise AND (`&`).
-    pub static fun opBitAnd() -> u8 spec { effects no_alloc, no_recursion; ensures result == 29 } { 29 }
+    pub static var opBitAnd: u8 spec { effects no_alloc, no_recursion; ensures result == 29 } { 29 }
     /// Bitwise XOR (`^`).
-    pub static fun opBitXor() -> u8 spec { effects no_alloc, no_recursion; ensures result == 30 } { 30 }
+    pub static var opBitXor: u8 spec { effects no_alloc, no_recursion; ensures result == 30 } { 30 }
     /// Logical shift left (`<<`).
-    pub static fun opShl() -> u8 spec { effects no_alloc, no_recursion; ensures result == 31 } { 31 }
+    pub static var opShl: u8 spec { effects no_alloc, no_recursion; ensures result == 31 } { 31 }
     /// Integer comparison (`arg0 = lhs`, `arg1 = rhs`; `flags` low bits store predicate `icmp*`).
-    pub static fun opIcmp() -> u8 spec { effects no_alloc, no_recursion; ensures result == 32 } { 32 }
+    pub static var opIcmp: u8 spec { effects no_alloc, no_recursion; ensures result == 32 } { 32 }
     /// Branchless select (`arg0 = cond`, `arg1 = packed/trueVal`).
-    pub static fun opSelect() -> u8 spec { effects no_alloc, no_recursion; ensures result == 33 } { 33 }
+    pub static var opSelect: u8 spec { effects no_alloc, no_recursion; ensures result == 33 } { 33 }
     /// Sub-span slice (`arg0 = baseSpan`, `arg1 = len`).
-    pub static fun opSlice() -> u8 spec { effects no_alloc, no_recursion; ensures result == 34 } { 34 }
+    pub static var opSlice: u8 spec { effects no_alloc, no_recursion; ensures result == 34 } { 34 }
     /// High 64 bits of unsigned 64x64 multiply (`UMULH`).
-    pub static fun opMulhU64() -> u8 spec { effects no_alloc, no_recursion; ensures result == 35 } { 35 }
+    pub static var opMulhU64: u8 spec { effects no_alloc, no_recursion; ensures result == 35 } { 35 }
     /// 64-bit unsigned add-with-carry (`ADCS`).
-    pub static fun opAddcU64() -> u8 spec { effects no_alloc, no_recursion; ensures result == 36 } { 36 }
+    pub static var opAddcU64: u8 spec { effects no_alloc, no_recursion; ensures result == 36 } { 36 }
     /// 128-bit portable SIMD lane operation (`NEON` / `SSE`).
-    pub static fun opSimd16() -> u8 spec { effects no_alloc, no_recursion; ensures result == 37 } { 37 }
+    pub static var opSimd16: u8 spec { effects no_alloc, no_recursion; ensures result == 37 } { 37 }
     /// RC11 / ARMv8 hardware atomic operation.
-    pub static fun opAtomic() -> u8 spec { effects no_alloc, no_recursion; ensures result == 38 } { 38 }
+    pub static var opAtomic: u8 spec { effects no_alloc, no_recursion; ensures result == 38 } { 38 }
     /// Constant-time hardware DIT entry (`MSR DIT, #1`).
-    pub static fun opDitEnter() -> u8 spec { effects no_alloc, no_recursion; ensures result == 39 } { 39 }
+    pub static var opDitEnter: u8 spec { effects no_alloc, no_recursion; ensures result == 39 } { 39 }
     /// Constant-time hardware DIT exit (`MSR DIT, #0`).
-    pub static fun opDitExit() -> u8 spec { effects no_alloc, no_recursion; ensures result == 40 } { 40 }
+    pub static var opDitExit: u8 spec { effects no_alloc, no_recursion; ensures result == 40 } { 40 }
 
     // Integer comparison predicate codes (stored in `flags` for `opIcmp`)
-    pub static fun icmpEq() -> u16 spec { effects no_alloc, no_recursion } { 1 }
-    pub static fun icmpNe() -> u16 spec { effects no_alloc, no_recursion } { 2 }
-    pub static fun icmpLt() -> u16 spec { effects no_alloc, no_recursion } { 3 }
-    pub static fun icmpLe() -> u16 spec { effects no_alloc, no_recursion } { 4 }
-    pub static fun icmpGt() -> u16 spec { effects no_alloc, no_recursion } { 5 }
-    pub static fun icmpGe() -> u16 spec { effects no_alloc, no_recursion } { 6 }
+    pub static var icmpEq: u16 spec { effects no_alloc, no_recursion } { 1 }
+    pub static var icmpNe: u16 spec { effects no_alloc, no_recursion } { 2 }
+    pub static var icmpLt: u16 spec { effects no_alloc, no_recursion } { 3 }
+    pub static var icmpLe: u16 spec { effects no_alloc, no_recursion } { 4 }
+    pub static var icmpGt: u16 spec { effects no_alloc, no_recursion } { 5 }
+    pub static var icmpGe: u16 spec { effects no_alloc, no_recursion } { 6 }
 
     // 16-bit instruction proof/safety flags (bits 0..3: core safety/DMP/CT; bits 4..11: AX-1 proof-guided LLVM opt)
-    pub static fun flagOverflowProven() -> u16 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
-    pub static fun flagBoundsProven() -> u16 spec { effects no_alloc, no_recursion; ensures result == 2 } { 2 }
-    pub static fun flagDmpSafe() -> u16 spec { effects no_alloc, no_recursion; ensures result == 4 } { 4 }
-    pub static fun flagCtMasked() -> u16 spec { effects no_alloc, no_recursion; ensures result == 8 } { 8 }
+    pub static var flagOverflowProven: u16 spec { effects no_alloc, no_recursion; ensures result == 1 } { 1 }
+    pub static var flagBoundsProven: u16 spec { effects no_alloc, no_recursion; ensures result == 2 } { 2 }
+    pub static var flagDmpSafe: u16 spec { effects no_alloc, no_recursion; ensures result == 4 } { 4 }
+    pub static var flagCtMasked: u16 spec { effects no_alloc, no_recursion; ensures result == 8 } { 8 }
     /// Unsigned no-wrap proven (`add nuw` / `sub nuw` / `mul nuw`, bit 4).
-    pub static fun flagNuw() -> u16 spec { effects no_alloc, no_recursion; ensures result == 16 } { 16 }
+    pub static var flagNuw: u16 spec { effects no_alloc, no_recursion; ensures result == 16 } { 16 }
     /// Signed no-wrap proven (`add nsw` / `sub nsw` / `mul nsw`, bit 5).
-    pub static fun flagNsw() -> u16 spec { effects no_alloc, no_recursion; ensures result == 32 } { 32 }
+    pub static var flagNsw: u16 spec { effects no_alloc, no_recursion; ensures result == 32 } { 32 }
     /// Divisor provably non-zero (`!= 0`, elides div/rem-by-zero trap, bit 6).
-    pub static fun flagNonZero() -> u16 spec { effects no_alloc, no_recursion; ensures result == 64 } { 64 }
+    pub static var flagNonZero: u16 spec { effects no_alloc, no_recursion; ensures result == 64 } { 64 }
     /// Exact division / logical right shift proven (`udiv exact` / `lshr exact`, bit 7).
-    pub static fun flagExact() -> u16 spec { effects no_alloc, no_recursion; ensures result == 128 } { 128 }
+    pub static var flagExact: u16 spec { effects no_alloc, no_recursion; ensures result == 128 } { 128 }
     /// Non-negative operand proven (`zext nneg` -> ARM64 `uxtw` addressing fold, bit 8).
-    pub static fun flagNneg() -> u16 spec { effects no_alloc, no_recursion; ensures result == 256 } { 256 }
+    pub static var flagNneg: u16 spec { effects no_alloc, no_recursion; ensures result == 256 } { 256 }
     /// Disjoint bitmasks proven (`or disjoint` -> ARM64 `bfi`/`ubfiz` fold, bit 9).
-    pub static fun flagDisjoint() -> u16 spec { effects no_alloc, no_recursion; ensures result == 512 } { 512 }
+    pub static var flagDisjoint: u16 spec { effects no_alloc, no_recursion; ensures result == 512 } { 512 }
     /// Base pointer / offset provably 16-byte aligned (bit 10 -> operand-bundle `align 16`).
-    pub static fun flagAlign16() -> u16 spec { effects no_alloc, no_recursion; ensures result == 1024 } { 1024 }
+    pub static var flagAlign16: u16 spec { effects no_alloc, no_recursion; ensures result == 1024 } { 1024 }
     /// Result interval strictly finite inside `[-FLT_MAX, +FLT_MAX]` (bit 11 -> `nnan ninf`).
-    pub static fun flagFiniteFloat() -> u16 spec { effects no_alloc, no_recursion; ensures result == 2048 } { 2048 }
+    pub static var flagFiniteFloat: u16 spec { effects no_alloc, no_recursion; ensures result == 2048 } { 2048 }
     /// Bitmask of ALL AX-1 proof-driven LLVM optimization flags (`bits 4..11 == 0x0FF0`).
-    pub static fun flagProofOptMask() -> u16 spec { effects no_alloc, no_recursion; ensures result == 0x0FF0 } { 0x0FF0 }
+    pub static var flagProofOptMask: u16 spec { effects no_alloc, no_recursion; ensures result == 0x0FF0 } { 0x0FF0 }
 
     /// Returns `true` for CFG terminator opcodes (`opBranch`, `opCondBr`, `opRet`, `opThrow`, `opSwitch`).
     pub static fun isTerminator(_ op: u8) -> bool
@@ -308,7 +308,7 @@ pub struct SemInstBuf {
             let idx: usize = asyncCount - 1 - step
             if idx < activeAsyncHandles.count {
                 let id: u32 = SemInstBuf.append(
-                    &words, &countOut, op: SemOp.opAsyncJoin(), qualifiers: 0, flags: 0,
+                    &words, &countOut, op: SemOp.opAsyncJoin, qualifiers: 0, flags: 0,
                     typeID: SemType.typeVoid(), arg0: activeAsyncHandles[idx], arg1: 0
                 )
                 if id != 0xFFFF_FFFF { emitted += 1 }
@@ -318,7 +318,7 @@ pub struct SemInstBuf {
             let idx: usize = deferCount - 1 - step
             if idx < activeDefers.count {
                 let id: u32 = SemInstBuf.append(
-                    &words, &countOut, op: SemOp.opDeferEdge(), qualifiers: 0, flags: 0,
+                    &words, &countOut, op: SemOp.opDeferEdge, qualifiers: 0, flags: 0,
                     typeID: SemType.typeVoid(), arg0: activeDefers[idx], arg1: 0
                 )
                 if id != 0xFFFF_FFFF { emitted += 1 }
@@ -339,19 +339,19 @@ test "SemInstBuf appends AL-MIR CFG/SSA ops, tracks originToks, and emits LIFO e
     df[0] = 3
     let n: usize = SemInstBuf.emitExitEdges(&words, &cnt, ah, asyncCount: 2, df, deferCount: 1)
     expect(n == 3 && cnt[0] == 3)
-    expect(SemInstBuf.unpackOp(words[0]) == SemOp.opAsyncJoin() && SemInstBuf.unpackArg0(words[1]) == 2)
-    expect(SemInstBuf.unpackOp(words[2]) == SemOp.opAsyncJoin() && SemInstBuf.unpackArg0(words[3]) == 1)
-    expect(SemInstBuf.unpackOp(words[4]) == SemOp.opDeferEdge() && SemInstBuf.unpackArg0(words[5]) == 3)
+    expect(SemInstBuf.unpackOp(words[0]) == SemOp.opAsyncJoin && SemInstBuf.unpackArg0(words[1]) == 2)
+    expect(SemInstBuf.unpackOp(words[2]) == SemOp.opAsyncJoin && SemInstBuf.unpackArg0(words[3]) == 1)
+    expect(SemInstBuf.unpackOp(words[4]) == SemOp.opDeferEdge && SemInstBuf.unpackArg0(words[5]) == 3)
 
     // Verify new AL-MIR opcodes + parallel originToks[] + fail-closed overflow
     var orig = Span<u32>(stack: 8)
     var ov = Span<u32>(stack: 1)
     ov[0] = 0
     let phiID: u32 = SemInstBuf.appendWithOrigin(
-        &words, &cnt, &orig, &ov, op: SemOp.opPhi(), qualifiers: 0, flags: 0,
+        &words, &cnt, &orig, &ov, op: SemOp.opPhi, qualifiers: 0, flags: 0,
         typeID: SemType.typeU64(), arg0: 0, arg1: 1, originTok: 99
     )
     expect(phiID == 3 && orig[3] == 99 && ov[0] == 0)
-    expect(SemOp.isTerminator(SemOp.opSwitch()) && SemOp.isWrappingArith(SemOp.opSubWrap()))
-    expect(SemOp.opDitEnter() == 39 && SemOp.opDitExit() == 40)
+    expect(SemOp.isTerminator(SemOp.opSwitch) && SemOp.isWrappingArith(SemOp.opSubWrap))
+    expect(SemOp.opDitEnter == 39 && SemOp.opDitExit == 40)
 }

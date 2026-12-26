@@ -62,7 +62,7 @@ pub linear struct Framebuffer {
         }
     }
     /// Returns the raw backing pixel buffer address.
-    pub fun rawPixels() -> u64 { self.pixels }
+    pub var rawPixels: u64 { self.pixels }
     /// Returns the total pixel count (`width * height`).
     pub fun pixelCount() -> u64 { (self.width as u64) *% (self.height as u64) }
     /// Fills every pixel in the framebuffer with packed RGBA8 color `rgba`.

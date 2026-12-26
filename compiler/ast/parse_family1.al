@@ -189,8 +189,8 @@ pub struct AstFamily1 {
         AstFamily1.findWordToken(src, tokens, from: from, word: 0x65756C615677656E, len: 8)
     }
 
-    /// Returns `true` iff the cursor starts `[pub] [private] var name: T {` (a computed instance property):
-    /// the type must be followed by `{` on the same line, before any `=` or line break.
+    /// Returns `true` iff the cursor starts `[pub] [private] var name: T [spec { ... }] {` (a computed instance property):
+    /// the type must be followed by `{` on the same line, or by `spec {` (optionally after a line break), before any `=`.
     pub static fun isComputedVarStart(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>) -> bool {
         var o: usize = 0
         if tokenKind(AstArena.peek(tokens, st, o)) == 3 {
@@ -202,15 +202,19 @@ pub struct AstFamily1 {
         if tokenKind(AstArena.peek(tokens, st, o)) != 12 || tokenKind(AstArena.peek(tokens, st, o +% 2)) != 41 {
             return false
         }
-        AstFamily1.typeEndsInBrace(tokens, st, from: o +% 3)
+        AstFamily1.typeEndsInBrace(src, tokens, st, from: o +% 3)
     }
 
-    private static fun typeEndsInBrace(_ tokens: Span<u64>, _ st: Span<u32>, from: usize) -> bool {
+    private static fun typeEndsInBrace(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>, from: usize) -> bool {
         for j in 0..64 {
             let t: u64 = AstArena.peek(tokens, st, from +% j)
             let k: u8 = tokenKind(t)
-            if k == 0 || k == 47 || (j > 0 && tokenNewline(t)) {
+            if k == 0 || k == 47 {
                 return false
+            }
+            if j > 0 && tokenNewline(t) {
+                return AstArena.tokenIsWord(src, t, 0x63657073, len: 4)
+                    && tokenKind(AstArena.peek(tokens, st, from +% j +% 1)) == 33
             }
             if k == 33 {
                 return j > 0

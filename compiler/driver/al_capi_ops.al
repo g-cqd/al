@@ -8,6 +8,7 @@ mod compiler.driver.al_capi_ops
 use compiler.driver.al_capi_decl
 use compiler.driver.al_capi_fnmap
 use compiler.driver.al_capi_names
+use compiler.driver.al_capi_rt_core
 
 use compiler.abi.wire
 use compiler.driver.al_capi_objc
@@ -21,12 +22,7 @@ use compiler.verify.diff_graph
 
 /// `al` binary-IR to `LLVMModuleRef` builder (Pass A declarations + Pass B instruction lowering).
 pub struct DriverCapiOps {
-    pub static fun declareFileFns(
-        _ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>,
-        isShard: bool, renameMain: bool
-    ) {
-        DriverCapiDecl.declareFileFns(api, ct, src, toks, bin, isShard: isShard, renameMain: renameMain)
-    }
+    pub static fun declareFileFns(_ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>, isShard: bool, renameMain: bool) { DriverCapiDecl.declareFileFns(api, ct, src, toks, bin, isShard: isShard, renameMain: renameMain) }
 
     private static fun isMmapOrMunmap(_ cname: Span<u8>) -> u32 {
         if cname[0] != 109 { return 0 }
@@ -34,9 +30,7 @@ pub struct DriverCapiOps {
         (cname[1] == 117 && cname[2] == 110 && cname[3] == 109 && cname[4] == 97 && cname[5] == 112 && cname[6] == 0) ? 2 : 0
     }
 
-    private static fun isObjCPrefix(_ name: Span<u8>) -> bool {
-        name.count >= 6 && name[0] == 79 && name[1] == 98 && name[2] == 106 && name[3] == 67 && name[4] == 95 && name[5] == 95
-    }
+    private static fun isObjCPrefix(_ name: Span<u8>) -> bool { name.count >= 6 && name[0] == 79 && name[1] == 98 && name[2] == 106 && name[3] == 67 && name[4] == 95 && name[5] == 95 }
 
     private static fun lookupOrDefineCallee(_ api: Span<u64>, _ ct: Span<u64>, ot: u32, nt: u32, _ cname: Span<u8>) -> u64 {
         if (ot & Wire.calleeTagMask()) == Wire.calleeTag() {
@@ -69,9 +63,33 @@ pub struct DriverCapiOps {
         DriverCapiNames.c6(api[57], b, fnTy, callee, lim > 0 ? args.rawPtr as u64 : 0, lim as u64, em)
     }
 
-    private static fun maybeMarkTrapCc(_ api: Span<u64>, _ ct: Span<u64>, ot: u32, nt: u32, _ cname: Span<u8>, callV: u64) {
-        if ((ot == 0xFFFF_FFDF && nt == 0xFFFF_FF95) || ((ot & Wire.calleeTagMask()) != Wire.calleeTag() && DriverFS.strEquals(cname.ptr, "UnsafeRawBuffer__trap"))) && ct.count >= 44 && ct[43] == 0 && api.count >= 119 && api[118] != 0 {
+    private static fun isFastCcEligible(_ ct: Span<u64>, retTyId: u32, flags: u32) -> bool {
+        let isRegAbi: bool = retTyId >= 44 && retTyId <= 48
+        let isInternal: bool = (flags & 128) != 0 || ((flags & 13) == 1)
+        isRegAbi && isInternal && (ct.count < 44 || ct[43] == 0)
+    }
+
+    private static fun maybeMarkFastCcDef(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, retTyId: u32, flags: u32) {
+        if !DriverCapiOps.isFastCcEligible(ct, retTyId: retTyId, flags: flags) || api.count < 118 || api[117] == 0 || api[105] == 0 { return }
+        if (DriverCapiNames.c1(api[105], fnVal) & 0xFFFF_FFFF) == 8 {
+            let _fc: u64 = DriverCapiNames.c2(api[117], fnVal, 8)
+        }
+    }
+
+    private static fun isTrapCallee(ot: u32, nt: u32, _ cname: Span<u8>) -> bool {
+        (ot == 0xFFFF_FFDF && nt == 0xFFFF_FF95) || ((ot & Wire.calleeTagMask()) != Wire.calleeTag() && DriverFS.strEquals(cname.ptr, "UnsafeRawBuffer__trap"))
+    }
+
+    private static fun maybeMarkCallCc(_ api: Span<u64>, _ ct: Span<u64>, ot: u32, nt: u32, _ cname: Span<u8>, callee: u64, callV: u64) {
+        if (ct.count >= 44 && ct[43] != 0) || api.count < 119 || api[118] == 0 { return }
+        if DriverCapiOps.isTrapCallee(ot: ot, nt: nt, cname) {
             let _cc: u64 = DriverCapiNames.c2(api[118], callV, 14)
+            return
+        }
+        if api[105] == 0 || (DriverCapiNames.c1(api[105], callee) & 0xFFFF_FFFF) != 8 { return }
+        let getCc: u64 = DriverCapiRtCore.sym(unsafe { UnsafeRawBuffer.u64ToPointer(Target.os == .linux ? 0 : 0xFFFF_FFFF_FFFF_FFFE) }, "LLVMGetFunctionCallConv")
+        if getCc != 0 && (DriverCapiNames.c1(getCc, callee) & 0xFFFF_FFFF) == 8 {
+            let _fc: u64 = DriverCapiNames.c2(api[118], callV, 8)
         }
     }
 
@@ -103,23 +121,16 @@ pub struct DriverCapiOps {
             args[0] = DriverCapiNames.c4(api[49], b, args[0], ct[6], em)
         }
         let callV: u64 = DriverCapiNames.c6(api[57], b, fnTy, callee, lim > 0 ? args.rawPtr as u64 : 0, lim as u64, em)
-        DriverCapiOps.maybeMarkTrapCc(api, ct, ot: ot, nt: nt, cname, callV: callV)
+        DriverCapiOps.maybeMarkCallCc(api, ct, ot: ot, nt: nt, cname, callee: callee, callV: callV)
         (mmKind == 1 && retTyId != 6) ? DriverCapiNames.c4(api[48], b, callV, ct[5], em) : callV
     }
 
-    private static fun lowerCallInst(
-        _ api: Span<u64>, ct: inout Span<u64>, _ src: Span<u8>, _ toks: Span<u64>,
-        fnVal: u64, _ vregs: Span<u64>, _ cpool: Span<u32>, cpCnt: usize, off: usize, retTyId: u32
-    ) -> u64 {
-        if off +% 2 >= cpCnt {
-            return 0
-        }
+    private static fun lowerCallInst(_ api: Span<u64>, ct: inout Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, fnVal: u64, _ vregs: Span<u64>, _ cpool: Span<u32>, cpCnt: usize, off: usize, retTyId: u32) -> u64 {
+        if off +% 2 >= cpCnt { return 0 }
         let ot: u32 = cpool[off]
         let nt: u32 = cpool[off +% 1]
         let argc = cpool[off +% 2] as usize
-        if ot == 0xFFFF_FFDE {
-            return DriverCapiOps.lowerIndirectCallInst(api, &ct, fnVal: fnVal, vregs, cpool, off: off, fnReg: nt, argc: argc, retTyId: retTyId)
-        }
+        if ot == 0xFFFF_FFDE { return DriverCapiOps.lowerIndirectCallInst(api, &ct, fnVal: fnVal, vregs, cpool, off: off, fnReg: nt, argc: argc, retTyId: retTyId) }
         DriverCapiOps.lowerDirectCallInst(api, &ct, src, toks, fnVal: fnVal, vregs, cpool, off: off, ot: ot, nt: nt, argc: argc, retTyId: retTyId)
     }
 
@@ -136,16 +147,9 @@ pub struct DriverCapiOps {
     }
 
     private static fun spanElemBytes(_ tyId: u32) -> u64 {
-        if tyId == 27 {
-            return 512
-        }
-        if tyId == 9 || tyId == 24 || tyId == 26 {
-            return 8
-        }
-        if tyId == 8 || tyId == 23 || tyId == 25 {
-            return 4
-        }
-        (tyId == 41 || tyId == 42) ? 2 : 1
+        if tyId == 27 { return 512 }
+        if tyId == 9 || tyId == 24 || tyId == 26 { return 8 }
+        (tyId == 8 || tyId == 23 || tyId == 25) ? 4 : ((tyId == 41 || tyId == 42) ? 2 : 1)
     }
 
     private static fun lowerSpanOps(
@@ -263,10 +267,7 @@ pub struct DriverCapiOps {
         DriverCapiNames.c4(api[33], b, DriverCapiNames.tyOf(ct, ety), ct[15], em)
     }
 
-    private static fun lowerErrOrCtrl(
-        _ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ vregs: Span<u64>, _ bbs: Span<u64>,
-        op: u32, tyId: u32, dst: u32, lhs: u32, rhs: u32, aux: u64
-    ) -> u64 {
+    private static fun lowerErrOrCtrl(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ vregs: Span<u64>, _ bbs: Span<u64>, op: u32, tyId: u32, dst: u32, lhs: u32, rhs: u32, aux: u64) -> u64 {
         let b: u64 = ct[19]
         if op == 28 {
             let _b: u64 = DriverCapiNames.c2(api[53], b, bbs[dst as usize])
@@ -292,10 +293,7 @@ pub struct DriverCapiOps {
             let _z: u64 = DriverCapiNames.c2(api[55], b, DriverCapiNames.c1(api[25], DriverCapiNames.tyOf(ct, tyId)))
             return 0
         }
-        if op == 44 {
-            return DriverCapiOps.lowerErrOp(api, ct, fnVal, vregs, tyId: tyId, lhs: lhs, aux: aux)
-        }
-        0
+        op == 44 ? DriverCapiOps.lowerErrOp(api, ct, fnVal, vregs, tyId: tyId, lhs: lhs, aux: aux) : 0
     }
 
     private static fun patchPhis(
@@ -354,12 +352,8 @@ pub struct DriverCapiOps {
         entryBb
     }
 
-    private static fun isAluOrMemOp(_ op: u32) -> bool {
-        (op >= 1 && op <= 25) || (op >= 47 && op <= 54)
-    }
-    private static fun isErrOrCtrlOp(_ op: u32) -> bool {
-        (op >= 28 && op <= 32) || op == 39 || op == 44
-    }
+    private static fun isAluOrMemOp(_ op: u32) -> bool { (op >= 1 && op <= 25) || (op >= 47 && op <= 54) }
+    private static fun isErrOrCtrlOp(_ op: u32) -> bool { (op >= 28 && op <= 32) || op == 39 || op == 44 }
 
     private static fun lowerFnRefInst(
         _ api: Span<u64>, ct: inout Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, aux: u64
@@ -373,6 +367,8 @@ pub struct DriverCapiOps {
             DriverDiagEmit.printUnresolvedCallee(ct, src, toks, cname, nt: nt)
             DriverCapiFnMap.printDidYouMean(api, ct, cname)
             ct[22] +%= 1
+        } else if api.count >= 118 && api[117] != 0 {
+            let _rst: u64 = DriverCapiNames.c2(api[117], callee, 0)
         }
         callee
     }
@@ -411,9 +407,7 @@ pub struct DriverCapiOps {
     }
 
     private static fun setCurBoundsPlan(ct: inout Span<u64>, _ bPlan: Span<u32>, k: usize) {
-        if ct.count >= 45 {
-            ct[44] = k < bPlan.count ? (bPlan[k] as u64) : 0
-        }
+        if ct.count >= 45 { ct[44] = k < bPlan.count ? (bPlan[k] as u64) : 0 }
     }
 
     private static fun emitOneBody(
@@ -490,6 +484,7 @@ pub struct DriverCapiOps {
                 if fnVal != 0 {
                     if ct.count >= 53 { ct[52] = fname.rawPtr as u64 }
                     DriverLlvmPco.markNoAllocFn(ct, src, toks, nameTok: nameTok, fnVal: fnVal)
+                    DriverCapiOps.maybeMarkFastCcDef(api, ct, fnVal: fnVal, retTyId: ((w0 >> 32) & 0xFF) as u32, flags: flags)
                     DriverCapiOps.emitOneBody(api, &ct, src, toks, bin[(pos +% 5)..bin.count], instCnt: instCnt, cpCnt: cpCnt, fnVal: fnVal, &vregs, &bbs, &cpool, &phis)
                 }
             }

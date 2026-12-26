@@ -408,7 +408,7 @@ pub struct LratStreamChecker: Sendable {
             let lratFile: File = try File.openRead(path: lratPath)
             let res: bool = LratStreamChecker.verifyFds(
                 cnfFd: cnfFd,
-                lratFd: lratFile.rawFileDescriptor(),
+                lratFd: lratFile.rawFileDescriptor,
                 maxBytes: maxBytes
             )
             lratFile.release()
@@ -425,7 +425,7 @@ pub struct LratStreamChecker: Sendable {
         do {
             let cnfFile: File = try File.openRead(path: cnfPath)
             let ok: bool = LratStreamChecker.verifyWithCnf(
-                cnfFd: cnfFile.rawFileDescriptor(), lratPath: lratPath, maxBytes: maxBytes
+                cnfFd: cnfFile.rawFileDescriptor, lratPath: lratPath, maxBytes: maxBytes
             )
             cnfFile.release()
             ok

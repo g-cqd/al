@@ -199,7 +199,7 @@ pub struct AlCertBundle {
         for i in 0..certWords {
             words[i] = AlCertBundle.getU32(buf, at: bodyOff +% (i *% 4))
         }
-        AlCertKernel.verify(words, certLen: certWords) == TcbVerdict.proven()
+        AlCertKernel.verify(words, certLen: certWords) == TcbVerdict.proven
     }
 
     private static fun validateFraming(_ buf: Span<u8>, bufLen: usize) -> bool
@@ -257,7 +257,7 @@ suite "compiler.pkg.alcert_bundle — Composable .alcert v1 Release Proof Bundle
         for i in 0..20 { digests[i] = (i as u64) *% 0x1010_0101 +% 7 }
         // Valid Rule-1 RUP certificate: (x1) /\ (!x1)
         var cert = Span<u32>(stack: 9)
-        cert[0] = AlCertKernel.packHeader(ruleTag: AlCertKernel.ruleRup(), payloadWords: 8)
+        cert[0] = AlCertKernel.packHeader(ruleTag: AlCertKernel.ruleRup, payloadWords: 8)
         cert[1] = 2
         cert[2] = 4
         cert[3] = 1

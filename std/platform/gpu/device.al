@@ -36,7 +36,7 @@ pub linear struct MetalBuffer: Releasable {
 
     /// The underlying Objective-C object pointer (`id<MTLBuffer>`), for calling Metal APIs this module does not wrap.
     /// The value is borrowed: it stays owned by this handle and must not be released by the caller.
-    pub fun rawHandle() -> u64 {
+    pub var rawHandle: u64 {
         self.handle
     }
 
@@ -86,7 +86,7 @@ pub linear struct MetalPipeline: Releasable {
 
     /// The underlying Objective-C object pointer (`id<MTLComputePipelineState>`), for calling Metal APIs this module does not wrap.
     /// The value is borrowed: it stays owned by this handle and must not be released by the caller.
-    pub fun rawHandle() -> u64 {
+    pub var rawHandle: u64 {
         self.handle
     }
 
@@ -142,7 +142,7 @@ pub linear struct MetalQueue: Releasable {
 
     /// The underlying Objective-C object pointer (`id<MTLCommandQueue>`), for calling Metal APIs this module does not wrap.
     /// The value is borrowed: it stays owned by this handle and must not be released by the caller.
-    pub fun rawHandle() -> u64 {
+    pub var rawHandle: u64 {
         self.handle
     }
 
@@ -167,7 +167,7 @@ pub struct MetalDevice {
 
     /// The underlying Objective-C object pointer (`id<MTLDevice>`), for calling Metal APIs this module does not wrap.
     /// The value is borrowed: it stays owned by this handle and must not be released by the caller.
-    pub fun rawHandle() -> u64 {
+    pub var rawHandle: u64 {
         self.handle
     }
 

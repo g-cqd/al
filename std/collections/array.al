@@ -79,9 +79,8 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
         Array<T>(dataPtr: ptr, elementCount: 0, elementCapacity: elemCap | Array<T>.inlineFlag())
     }
 
-    /// Returns the number of elements stored in this `Array<T>` (accessible as both `a.count` and `a.count()` for `emitStringFromArray`/`emitAppendSpread`).
-    pub fun count() -> usize
-    spec { effects no_alloc, no_recursion; ensures result == self.elementCount } { self.elementCount }
+    /// Number of elements stored in this `Array<T>`.
+    pub var count: usize spec { effects no_alloc, no_recursion; ensures result == self.elementCount } { self.elementCount }
 
     /// `true` when this `Array<T>` contains zero elements.
     pub var isEmpty: bool { self.elementCount == 0 }

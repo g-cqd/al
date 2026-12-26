@@ -85,14 +85,14 @@ test "SemIR: iterative AST -> SemIR lowerer builds typed SSA, LIFO defer exit ed
         &words, instCount: total as usize, &absBuf, &penLt, &penLe
     )
     let addFlags: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: 2))
-    let overflowProved: bool = (addFlags & SemOp.flagOverflowProven()) != 0
+    let overflowProved: bool = (addFlags & SemOp.flagOverflowProven) != 0
 
     expect(total == 5)
     expect(lastID == 4)
-    expect(opAdd == SemOp.opAddChecked())
-    expect(opDef == SemOp.opDeferEdge())
+    expect(opAdd == SemOp.opAddChecked)
+    expect(opDef == SemOp.opDeferEdge)
     expect(defArg == 77)
-    expect(opRet == SemOp.opRet())
+    expect(opRet == SemOp.opRet)
     expect(ifcErr == 0)
     expect(promoted >= 1)
     expect(overflowProved)

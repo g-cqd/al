@@ -144,9 +144,9 @@ pub linear struct MarkupDocument {
         self.meta == 0 ? 0 : (unsafe { (self.meta as *u64)[1] } as u32)
     }
     /// Raw source buffer address (`effects unsafe`).
-    pub fun rawSource() -> u64 spec { effects unsafe } { self.source }
+    pub var rawSource: u64 spec { effects unsafe } { self.source }
     /// Raw scratch buffer address (`effects unsafe`).
-    pub fun rawScratch() -> u64 spec { effects unsafe } { self.scratch }
+    pub var rawScratch: u64 spec { effects unsafe } { self.scratch }
     /// Scratch buffer capacity in bytes.
     pub fun scratchCapacity() -> u64 { self.scratchCap }
 

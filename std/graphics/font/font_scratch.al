@@ -77,24 +77,24 @@ pub linear struct GlyphRasterScratch {
         let _p: u64 = self.ptX
     }
     /// Raw decoded X-coordinate buffer (`effects unsafe`).
-    pub fun rawPtX() -> u64 spec { effects unsafe } { self.ptX }
+    pub var rawPtX: u64 spec { effects unsafe } { self.ptX }
     /// Raw decoded Y-coordinate buffer (`effects unsafe`).
-    pub fun rawPtY() -> u64 spec { effects unsafe } { self.ptY }
+    pub var rawPtY: u64 spec { effects unsafe } { self.ptY }
     /// Raw decoded point-flag buffer (`effects unsafe`).
-    pub fun rawFlags() -> u64 spec { effects unsafe } { self.ptFlags }
+    pub var rawFlags: u64 spec { effects unsafe } { self.ptFlags }
     /// Raw contour endpoint index buffer (`effects unsafe`).
-    pub fun rawEndPts() -> u64 spec { effects unsafe } { self.endPts }
+    pub var rawEndPts: u64 spec { effects unsafe } { self.endPts }
     /// Raw flattened edge segment buffer (`effects unsafe`).
-    pub fun rawEdges() -> u64 spec { effects unsafe } { self.edges }
+    pub var rawEdges: u64 spec { effects unsafe } { self.edges }
     /// Raw scanline coverage accumulator buffer (`effects unsafe`).
-    pub fun rawScan() -> u64 spec { effects unsafe } { self.scanCov }
+    pub var rawScan: u64 spec { effects unsafe } { self.scanCov }
 }
 
 suite "GlyphRasterScratch Linear Allocation & Bounds Clamping" {
     test "clamps below-minimum and above-maximum capacities and releases cleanly" {
         let lo = GlyphRasterScratch(maxPoints: 10, maxEdges: 10, maxWidth: 8)
         expect(lo.maxPoints == 256 && lo.maxEdges == 512 && lo.maxWidth == 64)
-        expect(unsafe { lo.rawPtX() } != 0 && unsafe { lo.rawScan() } != 0)
+        expect(unsafe { lo.rawPtX } != 0 && unsafe { lo.rawScan } != 0)
         lo.release()
 
         let hi = GlyphRasterScratch(maxPoints: 99_999, maxEdges: 99_999, maxWidth: 9_999)

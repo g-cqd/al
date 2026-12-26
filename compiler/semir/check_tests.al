@@ -19,11 +19,11 @@ spec {
     // 1. Secret laundering via opRet into public return (retQual = 0) -> diagRetFlow (5)
     cnt[0] = 0
     let s0: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opParam(), qualifiers: SemType.qualSecret(),
+        &words, &cnt, op: SemOp.opParam, qualifiers: SemType.qualSecret(),
         flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0
     )
     let _r0: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opRet(), qualifiers: 0,
+        &words, &cnt, op: SemOp.opRet, qualifiers: 0,
         flags: 0, typeID: SemType.typeU64(), arg0: s0, arg1: 0
     )
     if SemIfcCheck.checkFunction(words, instCount: 2, retQual: 0, &diag) != SemIfcCheck.diagRetFlow() {
@@ -37,11 +37,11 @@ spec {
     // 2. Secret branch (`opCondBr` on secret value) -> diagSecretBranch (1)
     cnt[0] = 0
     let secCond: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opParam(), qualifiers: SemType.qualSecret(),
+        &words, &cnt, op: SemOp.opParam, qualifiers: SemType.qualSecret(),
         flags: 0, typeID: SemType.typeBool(), arg0: 0, arg1: 0
     )
     let _br: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opCondBr(), qualifiers: 0,
+        &words, &cnt, op: SemOp.opCondBr, qualifiers: 0,
         flags: 0, typeID: SemType.typeVoid(), arg0: secCond, arg1: 1
     )
     if SemIfcCheck.checkFunction(words, instCount: 2, retQual: 0, &diag) != SemIfcCheck.diagSecretBranch() {
@@ -51,11 +51,11 @@ spec {
     // 3. Untrusted flow into trusted opCall sink (instQual = 0) -> diagCallFlow (4)
     cnt[0] = 0
     let untArg: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opParam(), qualifiers: SemType.qualUntrusted(),
+        &words, &cnt, op: SemOp.opParam, qualifiers: SemType.qualUntrusted(),
         flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0
     )
     let _c0: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opCall(), qualifiers: 0,
+        &words, &cnt, op: SemOp.opCall, qualifiers: 0,
         flags: 0, typeID: SemType.typeVoid(), arg0: 7, arg1: untArg
     )
     SemIfcCheck.checkFunction(words, instCount: 2, retQual: 0, &diag) == SemIfcCheck.diagCallFlow()
@@ -74,14 +74,14 @@ spec {
     // 1. Use-after-move -> diagUseAfterMove (1)
     cnt[0] = 0
     let lin0: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opParam(), qualifiers: SemType.qualLinear(),
+        &words, &cnt, op: SemOp.opParam, qualifiers: SemType.qualLinear(),
         flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0
     )
     let _m0: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opMove(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: lin0, arg1: 0
+        &words, &cnt, op: SemOp.opMove, qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: lin0, arg1: 0
     )
     let _u0: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opCall(), qualifiers: 0, flags: 0, typeID: SemType.typeVoid(), arg0: 1, arg1: lin0
+        &words, &cnt, op: SemOp.opCall, qualifiers: 0, flags: 0, typeID: SemType.typeVoid(), arg0: 1, arg1: lin0
     )
     if SemOwnCheck.checkFunction(words, instCount: 3, &st, &diag) != SemOwnCheck.diagUseAfterMove() {
         return false
@@ -90,14 +90,14 @@ spec {
     // 2. Double-release -> diagDoubleConsume (2)
     cnt[0] = 0
     let lin1: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opParam(), qualifiers: SemType.qualLinear(),
+        &words, &cnt, op: SemOp.opParam, qualifiers: SemType.qualLinear(),
         flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0
     )
     let _rel1: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opRelease(), qualifiers: 0, flags: 0, typeID: SemType.typeVoid(), arg0: lin1, arg1: 0
+        &words, &cnt, op: SemOp.opRelease, qualifiers: 0, flags: 0, typeID: SemType.typeVoid(), arg0: lin1, arg1: 0
     )
     let _rel2: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opRelease(), qualifiers: 0, flags: 0, typeID: SemType.typeVoid(), arg0: lin1, arg1: 0
+        &words, &cnt, op: SemOp.opRelease, qualifiers: 0, flags: 0, typeID: SemType.typeVoid(), arg0: lin1, arg1: 0
     )
     if SemOwnCheck.checkFunction(words, instCount: 3, &st, &diag) != SemOwnCheck.diagDoubleConsume() {
         return false
@@ -106,24 +106,24 @@ spec {
     // 3. Linear leak at opRet -> diagLinearLeak (3), fixed when opDeferEdge covers it.
     cnt[0] = 0
     let lin2: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opParam(), qualifiers: SemType.qualLinear(),
+        &words, &cnt, op: SemOp.opParam, qualifiers: SemType.qualLinear(),
         flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0
     )
     let c0: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0
+        &words, &cnt, op: SemOp.opConst, qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0
     )
     let _retLeak: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opRet(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: c0, arg1: 0
+        &words, &cnt, op: SemOp.opRet, qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: c0, arg1: 0
     )
     if SemOwnCheck.checkFunction(words, instCount: 3, &st, &diag) != SemOwnCheck.diagLinearLeak() {
         return false
     }
     cnt[0] = 2
     let _def: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opDeferEdge(), qualifiers: 0, flags: 0, typeID: SemType.typeVoid(), arg0: lin2, arg1: 0
+        &words, &cnt, op: SemOp.opDeferEdge, qualifiers: 0, flags: 0, typeID: SemType.typeVoid(), arg0: lin2, arg1: 0
     )
     let _retOk: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opRet(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: c0, arg1: 0
+        &words, &cnt, op: SemOp.opRet, qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: c0, arg1: 0
     )
     SemOwnCheck.checkFunction(words, instCount: 4, &st, &diag) == 0
 }
@@ -141,11 +141,11 @@ spec {
     // 1. Returning a `local` value -> diagLocalEscape (4)
     cnt[0] = 0
     let loc0: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opParam(), qualifiers: SemType.qualLocal(),
+        &words, &cnt, op: SemOp.opParam, qualifiers: SemType.qualLocal(),
         flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0
     )
     let _r: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opRet(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: loc0, arg1: 0
+        &words, &cnt, op: SemOp.opRet, qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: loc0, arg1: 0
     )
     if SemOwnCheck.checkFunction(words, instCount: 2, &st, &diag) != SemOwnCheck.diagLocalEscape() {
         return false
@@ -154,11 +154,11 @@ spec {
     // 2. Capturing `local` value in `opAsyncSpawn` -> diagConcurrentCapture (5)
     cnt[0] = 0
     let loc1: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opParam(), qualifiers: SemType.qualLocal(),
+        &words, &cnt, op: SemOp.opParam, qualifiers: SemType.qualLocal(),
         flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0
     )
     let _sp: u32 = SemInstBuf.append(
-        &words, &cnt, op: SemOp.opAsyncSpawn(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 3, arg1: loc1
+        &words, &cnt, op: SemOp.opAsyncSpawn, qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 3, arg1: loc1
     )
     SemOwnCheck.checkFunction(words, instCount: 2, &st, &diag) == SemOwnCheck.diagConcurrentCapture()
 }
