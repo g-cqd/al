@@ -358,7 +358,9 @@ pub struct DriverCliTools {
         if DriverFS.strEquals(a, "--cmake") || DriverFS.strEquals(a, "--cmake=shared") { return 1 }
         if DriverFS.strEquals(a, "--swift") { return 2 }
         if DriverFS.strEquals(a, "--cmake=static") { return 3 }
-        DriverFS.strEquals(a, "--cmake=thinlto") ? 4 : 0
+        if DriverFS.strEquals(a, "--cmake=thinlto") { return 4 }
+        if DriverFS.strEquals(a, "--wit") { return 5 }
+        DriverFS.strEquals(a, "--js") ? 6 : 0
     }
 
     private static fun parseImportOrBindgenArgs(argc: i32, _ argv: Str, paths: inout Span<u64>, flags: inout Span<u32>) {
@@ -400,9 +402,9 @@ pub struct DriverCliTools {
         if flag == 1 { return BindgenEmit.emitCMakeMode(src, mode: 0, &out, &pos) }
         if flag == 3 { return BindgenEmit.emitCMakeMode(src, mode: 1, &out, &pos) }
         if flag == 4 { return BindgenEmit.emitCMakeMode(src, mode: 2, &out, &pos) }
-        BindgenEmit.emitSwiftBridge(src, &out, &pos)
+        if flag == 5 { return BindgenEmit.emitWitPackage(src, &out, &pos) }
+        flag == 6 ? BindgenEmit.emitJsGlue(src, &out, &pos) : BindgenEmit.emitSwiftBridge(src, &out, &pos)
     }
-
     private static fun tryImportCOrBindgenExt(t0: u64, argc: i32, _ argv: Str, _ cmd: Str) -> i32 {
         let isImportC: bool = DriverFS.strEquals(cmd, "import-c")
         if !isImportC && !DriverFS.strEquals(cmd, "bindgen") { return -1 }
@@ -410,10 +412,8 @@ pub struct DriverCliTools {
         var flags = Span<u32>(stack: 1)
         DriverCliTools.parseImportOrBindgenArgs(argc: argc, argv, &paths, &flags)
         if !isImportC && flags[0] == 0 { return -1 }
-        if paths[0] == 0 {
-            DriverFS.printStr(isImportC ? "usage: al import-c <header.h> [-o out.al] [--mod name]\n" : "usage: al bindgen [--c-header|--python|--cmake[=thinlto|static|shared]|--swift] <file.al> [-o out]\n")
-            return 2
-        }
+        if paths[0] == 0 { DriverFS.printStr(isImportC ? "usage: al import-c <header.h> [-o out.al] [--mod name]\n" : "usage: al bindgen [--c-header|--python|--cmake[=thinlto|static|shared]|--swift|--wit|--js] <file.al> [-o out]\n")
+            return 2 }
         var src = Span<u8>(heap: 524_288)
         let nBytes: usize = DriverFS.readFileInto(paths[0] as Str, &src, at: 0)
         if nBytes == 0xFFFF_FFFF || nBytes == 0 { src.deallocate()

@@ -95,7 +95,7 @@ suite "BSOTA-23: Hybrid 3-Tier equiv(scalar), Faial/WarpDRF, @target(sme) & 352B
         let smeReq: u32 = TargetMask.fromName(b"sme", off: 0, len: 3)
         expect((smeReq & TargetMask.archArm64) != 0 && (smeReq & TargetMask.ptr64) != 0 && (smeReq & TargetMask.featArm64Sme) == 0x2000_0000)
         // Generic arm64 without SME does NOT satisfy @target(sme); arm64 + featArm64Sme DOES!
-        let plainArm64: u32 = TargetMask.fromTargetId(0)
+        let plainArm64: u32 = TargetMask.archArm64 | TargetMask.ptr64 | TargetMask.osMacos
         let m4Sme: u32 = plainArm64 | TargetMask.featArm64Sme
         expect(!TargetMask.satisfies(ctxMask: plainArm64, reqMask: smeReq))
         expect(TargetMask.satisfies(ctxMask: m4Sme, reqMask: smeReq))

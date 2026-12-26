@@ -15,7 +15,7 @@ use compiler.sema.symbols
 use compiler.tpde.wasm32
 use compiler.verify.checker
 
-/// Real compiler-in-WASM entry points (`pg_check_verify`, `pg_lint_source`, `pg_format_source`, `pg_run_source`, `pg_compile_wasm`).
+/// Real compiler-in-WASM entry points (`pg_check_verify`, `pg_lint_source`, `pg_format_source`, `pg_run_source`, `pg_compile_wasm`, `pg_tokenize`).
 pub struct PlaygroundWasm {
     private static fun emitLintRule(_ label: Span<u8>, active: bool, env: inout Span<i64>, out: inout Span<u8>)
     spec { effects no_alloc; requires env.count >= 528 } {
@@ -211,9 +211,17 @@ pub struct PlaygroundWasm {
         let wCnt: usize = LlvmBinEmit.emitModuleBinary(src, toks[0..tn], ast, extra, syms, symbolCount: sc, moduleRoot: root, &bin, &bcur)
         wCnt > 0 ? TpdeWasm32Enc.emitBinStream(src, toks[0..tn], bin, wCnt: wCnt, &out) : 0
     }
+
+    /// Tokenizes `src` using `al`'s real `lexTokenize` + comment/interpolation scanner into packed 8-byte
+    /// syntax-highlight spans `[offset: u32 LE][len: u24 LE | classId: u8]` (`0` on oversized input).
+    @export("pg_tokenize")
+    pub static fun tokenizeSource(_ src: Span<u8>, out: inout Span<u8>) -> usize {
+        if src.count > 1_000_000_000 { return 0 }
+        PlaygroundHighlight.tokenize(src, &out)
+    }
 }
 
-test "PlaygroundWasm compiles, verifies, formats, lints, runs, and emits real .wasm bytecode" {
+test "PlaygroundWasm compiles, verifies, formats, lints, runs, tokenizes, and emits real .wasm bytecode" {
     let prog: Span<u8> = b"proven mod demo\npub fun fact(_ n: i64) -> i64 { if n <= 1 { 1 } else { n *% fact(n -% 1) } }\ntest \"fact(6) == 720\" { expect(fact(6) == 720) }\n"
     var out = Span<u8>(stack: 4096)
     var work = Span<u64>(heap: 40_960)
@@ -221,6 +229,8 @@ test "PlaygroundWasm compiles, verifies, formats, lints, runs, and emits real .w
     expect((rCheck >> 16) == 0 && (rCheck & 0xFFFF) > 20)
     let rRun: u32 = PlaygroundWasm.runSource(prog, &out, &work)
     expect((rRun >> 16) == 0 && (rRun & 0xFFFF) > 20)
+    let tokBytes: usize = PlaygroundWasm.tokenizeSource(prog, &out)
+    expect(tokBytes >= 64 && (tokBytes % 8) == 0)
     let wasmLen: usize = PlaygroundWasm.compileWasm(prog, &out, &work)
     expect(wasmLen > 60 && out[0] == 0x00 && out[1] == 0x61 && out[2] == 0x73 && out[3] == 0x6D)
     let badTest: Span<u8> = b"proven mod bad\ntest \"fails\" { expect(2 +% 2 == 5) }\n"

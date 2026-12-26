@@ -41,13 +41,13 @@ A dense, scannable reference for `al`'s type system, operators, keywords, formal
 
 | Group | Keywords & Contextual Modifiers |
 | --- | --- |
-| Modules & visibility | `mod`, `use`, `pub`, `private`, `local` |
-| Declarations & FFI | `struct`, `linear`, `enum`, `linear enum`, `case`, `protocol`, `associatedtype`, `extend`, `actor`, `global`, `session`, `fun`, `init`, `macro`, `type`, `extern "C"`, `native` |
-| Bindings, projections & ownership | `let`, `var`, `static`, `mutating`, `consuming`, `borrowing`, `inout`, `consume`, `yield`, `yield mut`, `self`, `Self` |
-| Control flow | `if`, `else`, `guard`, `for`, `in`, `while`, `limit`, `switch`, `default`, `return`, `break`, `continue`, `defer`, `on_error` |
+| Modules & visibility | `mod`, `seam mod`, `use`, `import wit`, `pub`, `private`, `local` |
+| Declarations & FFI | `struct`, `linear`, `enum`, `linear enum`, `case`, `protocol`, `sealed protocol`, `associatedtype`, `extend`, `actor`, `global`, `session`, `fun`, `init`, `macro`, `type`, `extern "C"` |
+| Bindings, projections & ownership | `let`, `var`, `static`, `mutating`, `consuming`, `borrowing`, `inout`, `consume`, `&any P`, `inout any P`, `Box<any P>`, `yield`, `yield mut`, `self`, `Self` |
+| Control flow | `if`, `else`, `guard`, `for`, `in`, `while`, `while let`, `limit`, `switch`, `default`, `return`, `break`, `continue`, `defer`, `on_error` |
 | Error handling | `throws`, `throw`, `try`, `do`, `catch` |
 | Concurrency | `async`, `await`, `for await`, `isolated`, `nonisolated`, `concurrent` |
-| Policies & verification | `draft`, `safe`, `proven`, `sealed`, `spec`, `requires`, `ensures`, `invariant`, `effects`, `effects(f)`, `ghost`, `unsafe` |
+| Policies & verification | `draft`, `safe`, `proven`, `sealed`, `seam`, `spec`, `requires`, `ensures`, `invariant`, `equiv(scalar)`, `effects`, `effects(f)`, `ghost`, `unsafe` |
 | Testing & literals | `suite`, `test`, `expect`, `require`, `true`, `false`, `nil`, `as`, `is`, `where` |
 
 ## Compile-Time Attributes, Protocols, Macros & `#assert` (`al expand`)
@@ -63,7 +63,7 @@ Compile-time synthesis uses a **fail-closed `lowerCamelCase` attribute registry*
 | Compile-time `#assert` & `reflect.*` | `#assert(reflect.{policy, effects, layout, typeName, sizeOf, alignOf, hasField, fieldCount, fieldName, caseCount, caseName, isLinear, isActor, isValueType, isSendable, isEquatable, isHashable, isIdentifiable})` | **Shipped:** zero-cost local & cross-module compile-time checks on policies, effects, layouts, field/case names, trait predicates, and `Target.*` |
 | Thread-local storage & KeyPaths | `@threadLocal var`, `\Type.field`, `\.field`, `obj[keyPath: kp]` | **Shipped:** per-thread lazy-initialized TLS and typed read/write KeyPaths |
 | DSLs & dynamic dispatch | `@resultBuilder`, `@dynamicMemberLookup`, `@dynamicCallable` | **Shipped:** `buildBlock`/`buildPartialBlock`/`buildEither`/`buildOptional` (ordered after `@propertyWrapper`) and dynamic member/call lowering |
-| Budgets, wire layouts, FFI, trust boundaries & inlining | `@budget(maxTraps: 0, maxHeapAllocs: 0)`, `@packed(be\|le)`, `@bits(N)`, `@target(...)`, `@export("C")`, `@trustedBoundary("reason")`, `@inline`, `@unroll` | **Shipped:** fail-closed compile-time trap & heap-allocation budgets enforced in `al check`/`al verify`/`al build`, zero-copy big/little-endian packed bitfield wire structs (`@packed(be\|le)` + `@bits(N)`), attribute-form `@target(...)`, C-ABI exports (up to 24 parameters) & `extern "C"` blocks, audited OS/FFI trust boundaries (`al audit --boundaries`), and inline/unroll hints |
+| Budgets, wire layouts, FFI, live seams, trust boundaries & inlining | `@budget(maxTraps: 0, maxHeapAllocs: 0)`, `@packed(be\|le)`, `@bits(N)`, `@target(...)`, `@export("C"\|"wit")`, `@seamState`, `@migrate(V1 -> V2)`, `@trustedBoundary("reason")`, `@inline`, `@unroll` | **Shipped:** fail-closed compile-time trap & heap-allocation budgets, zero-copy big/little-endian packed bitfield wire structs (`@packed(be\|le)` + `@bits(N)`), attribute-form `@target(...)` (including official ARM SME `@target(sme)`), C-ABI & WebAssembly Component Model WIT exports (`@export("C"\|"wit")`) + `extern "C"` blocks + bidirectional WASI Preview 2 `import wit`, live hot-reloadable state & migration lenses (`@seamState`, `@migrate(V1 -> V2)`), audited trust boundaries (`al audit --boundaries`), and inline/unroll hints |
 
 ## Receivers, Parameter Modes & Computed Properties
 
@@ -79,7 +79,7 @@ A member `fun` of a struct, enum, actor, `extend` or protocol receives `self` im
 
 Parameters are borrowed by default. Write the mode after the colon: `_ x: inout T` (exclusive, writable by the callee; the call site says `&x`), `_ x: consuming T` (ownership transfers; the call site says `consume x`), `_ x: borrowing T` (explicit default). Retired `: mut T` and `: move T` parameter syntax is hard-rejected at parse time (`d36f2047`).
 
-Operators and subscripts keep an explicit `self` parameter (`operator fun ==(self, _ other: Self) -> bool`, `subscript(mut self, _ index: usize, _ value: T)`), since they have no implicit receiver.
+Operators keep an explicit `self` parameter (`operator fun ==(self, _ other: Self) -> bool`), while mutating subscripts use `mutating subscript(_ index: usize) -> T`. Existential protocol polymorphism uses explicit 2-word borrowed fat pointers (`&any P` / `inout any P`), explicit heap-owning `Box<any P>`, or closed-world `sealed protocol` tagged dispatch — with a fail-closed **CT-6 existential ban** forbidding dynamic `any P` dispatch inside `effects constant_time` functions.
 
 Computed properties are members without storage: `var area: f32 { self.width * self.height }`, `var side: f32 { get { ... } set { ... } }` (setter receives `newValue` or `set(name)`), or zero-copy borrowing accessors via `yield` / `yield mut` coroutines. A type-level property is `static var count: usize { ... }`, a constant is `static let name: T = value`. A property is read as `x.area` and assigned as `x.side = 2.0`; it is not callable as a method.
 
@@ -90,7 +90,8 @@ Computed properties are members without storage: `var area: f32 { self.width * s
 | Draft | `draft mod name` | Type-checked; relaxed verification for early experiments |
 | Safe *(default)* | `mod name` / `safe mod name` | Memory, linear ownership, and `effects unsafe` isolation enforced |
 | Proven | `proven mod name` | Formal `spec` verification and RUP proof checking via `al verify` |
-| Sealed | `sealed mod name` | Full `proven` proofs + strict cryptographic/security audit surface (`--certify-rup`, `--cert-ct`) |
+| Sealed | `sealed mod name` | Full `proven` proofs + strict cryptographic/security audit surface (`--certify-rup`, `--cert-ct`, `--embed-manifest` 352-byte FIPS-SHA256 `SafetyManifest`) |
+| Seam | `seam mod name` / `proven seam mod name` | Explicit hot-reloadable boundary with `@seamState` schema hashing & `@migrate(V1 -> V2)` transforms (`al dev --hot`), 0-cycle direct-call release collapse (`--freeze`), and opt-in `--keep-seams` + signed `al ctl swap` production DSU |
 
 ## `spec` Clauses & Effect Tags
 
@@ -102,7 +103,9 @@ Computed properties are members without storage: `var area: f32 { self.width * s
 | Default total | *(omitted)* | Pure/total function (`effects total` is redundant and omitted by `al format`) |
 | `unsafe` | `effects unsafe` | Permits typed `*T` pointer dereference, low-level allocators, FFI `native fun`, and unchecked platform bridges |
 | `io.*` | `effects io.stdio`, `io.fs`, `io.net`, `io.clock`, `io.env`, `io.rng`, `io.process`, `io.window`, `io.gpu`, `io.mmap` | Canonical scoped I/O capabilities **transitively enforced** by `al check`/`al verify` (`4685a84e`) and aligned with `al.toml` `[capabilities]` |
-| `constant_time` | `effects constant_time` | Audited for secret-independent control flow and memory access across ARM64 and `x86_64` (`al cert-ct` / `--cert-ct` `PostRaCtCert`, `9/9` `x86_64` crypto fixtures certified) |
+| SIMD/scalar equivalence | `spec { equiv(scalar) }` | Hybrid 3-tier SIMD/scalar equivalence verifier (Tier-1 algebraic lane-wise proof, Tier-2 RUP `QF_BV` SMT proof, Tier-3 differential witness) |
+| GPU data-race & warp proofs | `Faial` + `WarpDRF` Metal `simdgroup` checks | Statically verifies affine MAP data-race freedom, barrier convergence, and `simdgroup` collective active-lane uniformity (`simd_shuffle`/`simd_sum`) |
+| `constant_time` | `effects constant_time` | Audited for secret-independent control flow and memory access across ARM64 and `x86_64` (`al cert-ct` / `--cert-ct` `PostRaCtCert`) with fail-closed **CT-6 existential ban** on `any P` dispatch |
 | Effect polymorphism | `spec { effects(f) }` · `effects(f) \| no_alloc` | Forwards higher-order function parameter effects (`f`) through generic combinators and iterator adapters without duplicating pure vs effectful signatures |
 | `no_alloc` / `no_recursion` | `effects no_alloc, no_recursion` | Prohibits heap allocation or recursive call graphs; linear RAII cleanup on throwing paths (`let x = try ...`) flushes strictly already-initialized bindings (ASan/UBSan + TSan clean) |
 
@@ -115,7 +118,7 @@ Computed properties are members without storage: `var area: f32 { self.width * s
 | `Target.pointerBits` / `Target.pointerWidth` | `64`, `32` | Compile-time pointer width integer constant |
 | `Target.hasNeon`, `Target.hasAvx2`, `Target.hasRvv`, `Target.hasSimd128`, `Target.hasSha512` | `true`, `false` | Compile-time ISA capability predicates narrowed in single-pass `--target all` presence-condition propagation |
 | `Target.isDebug` | `true`, `false` | Compile-time boolean constant |
-| Composable `target(<preds>)` | `fun`, `test`, `extern "C" { ... }`, `native fun` | Single or comma-separated predicates (e.g. `target(darwin)`, `target(posix)`, `target(arm64, macos)`, `target(posix, ptr64)`, `target(riscv64, rvv)`); unknown predicates fail closed at parse time; unguarded cross-target calls or platform FFI boundaries fail closed with **`E0419`** (arch/OS mismatch) or **`E0420`** (`ptr32`/`ptr64` width mismatch) |
+| Composable `@target(<preds>)` | `fun`, `test`, `extern "C" { ... }` | Single or comma-separated predicates (e.g. `@target(darwin)`, `@target(posix)`, `@target(sme)`, `@target(arm64, macos)`, `@target(posix, ptr64)`, `@target(riscv64, rvv)`); unknown predicates fail closed at parse time; unguarded cross-target calls or platform FFI boundaries fail closed with **`E0419`** (arch/OS mismatch) or **`E0420`** (`ptr32`/`ptr64` width mismatch) |
 | Constant selection & multi-target checking | `static let isApple: bool = Target.os != .linux` · default `--target all` (`--target host` opt-in) · `--target a,b` · `al.toml` `[package] targets = [...]` | `if isApple { ... }` folds away untaken branches before codegen; `al check` and `al verify` default to `--target all` (checking all target partitions in one pass with transitive target-mask inference, with `536/536` `100.0%` `std/` modules passing under both `al verify --auto` and `al check --target all --auto`) |
 
 ## Core Compiler Intrinsics & Standard Primitives
@@ -130,6 +133,7 @@ Computed properties are members without storage: `var area: f32 { self.width * s
 | `ObjCRuntime`, `ObjCObject`, `AutoreleaseScope` (`al.std.platform.objc`) | Image- & signature-verified Apple Objective-C bridge (folded out on Linux) |
 | `expect`, `require`, `PbtGen`, `PbtShrink`, `PbtReplay`, `PbtBudget`, `PbtTape` (`al.std.testing.{expect,pbt,pbt_tape}`) | Built-in test assertions, deterministic seeded property generators/shrinkers, zero-alloc Conjecture choice-tape shrinking, replay tokens, and resource budgets |
 | `DiffGraph`, `Octagon` (`al.std.formal.{diff_graph,octagon}`) | Overflow-checked difference-constraint (`x - y <= c`) and sparse `2V`-node Octagon (`±x ± y <= c`) solvers with `O(|witness|)` Farkas replay (`59/59` Z3 5.3.1 verified) |
+| `ByteReader`, `ByteWriter`, `SpanReader`, `OutputSpanWriter`, `StreamOps.copy` (`al.std.io.stream`) | Unified zero-allocation byte streaming built on borrowed `inout any ByteReader` / `inout any ByteWriter` fat pointers + slice-first `Span<u8>` overloads across `std/encoding/` & `std/text/` |
 | `SharSearch`, `JsonBitmaskScanner` (`al.std.core.search`, `al.std.text.json_simd`) | Branchless Shar lower-bound binary search and 64-byte carry-add escape-aware JSON bitmask scanner |
 
 See also: [The al Book](/book/01-get-started/) and [Standard Library API Reference](/api/).

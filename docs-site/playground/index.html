@@ -10,6 +10,10 @@
       --bg: #0d1117; --panel: #161b22; --border: #30363d;
       --fg: #e6edf3; --muted: #8b949e; --accent: #58a6ff;
       --ok: #3fb950; --err: #f85149; --warn: #d29922;
+      --tok-kw: #fc5fa3; --tok-type: #5dd8ff; --tok-fn: #72c7b4;
+      --tok-prop: #a5bef0; --tok-string: #fc6a5d; --tok-num: #d9c878;
+      --tok-attr: #fd9c4f; --tok-comment: #8b949e;
+      --sel-bg: rgba(88, 166, 255, 0.28);
       font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }
     @media (prefers-color-scheme: light) {
@@ -17,12 +21,17 @@
         --bg: #f6f8fa; --panel: #ffffff; --border: #d0d7de;
         --fg: #1f2328; --muted: #57606a; --accent: #0969da;
         --ok: #1a7f37; --err: #cf222e; --warn: #9a6700;
+        --tok-kw: #9b2393; --tok-type: #0f68a0; --tok-fn: #2c666d;
+        --tok-prop: #2e5082; --tok-string: #c41a16; --tok-num: #1c00cf;
+        --tok-attr: #7a4018; --tok-comment: #57606a;
+        --sel-bg: rgba(9, 105, 218, 0.2);
       }
     }
     body { margin: 0; padding: 1.5rem; background: var(--bg); color: var(--fg); }
     .wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 1rem; }
     header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; }
     h1 { margin: 0; font-size: 1.35rem; }
+    .subtitle { color: var(--muted); font-size: 0.88rem; }
     .badge { font-size: 0.78rem; padding: 0.2rem 0.6rem; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
     .toolbar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
     button, select {
@@ -32,13 +41,43 @@
     button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
     .grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 1rem; }
     @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
-    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 0.9rem; display: grid; gap: 0.65rem; align-content: start; }
-    textarea {
-      width: 100%; min-height: 360px; box-sizing: border-box; resize: vertical;
-      background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 6px;
-      padding: 0.75rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88rem; line-height: 1.5;
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 0.9rem; display: grid; gap: 0.65rem; align-content: start; min-width: 0; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+    .card-label { font-weight: 600; }
+    .editor-stage {
+      position: relative; height: 420px; min-height: 280px; resize: vertical; overflow: hidden;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
     }
-    pre { margin: 0; padding: 0.75rem; min-height: 220px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; overflow: auto; font-size: 0.84rem; white-space: pre-wrap; }
+    .editor-stage:focus-within { border-color: var(--accent); outline: 1px solid var(--accent); }
+    .code-hl, .code-input {
+      position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0.75rem;
+      border: 0; box-sizing: border-box; overflow: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88rem; line-height: 1.5; letter-spacing: 0; tab-size: 4;
+      white-space: pre; overflow-wrap: normal; word-break: normal;
+      scrollbar-gutter: stable;
+    }
+    .code-hl { pointer-events: none; background: transparent; color: var(--fg); }
+    .code-hl code { font: inherit; background: transparent; color: inherit; }
+    .code-input {
+      resize: none; background: transparent; color: transparent; -webkit-text-fill-color: transparent;
+      caret-color: var(--fg); outline: none;
+    }
+    .code-input::selection { background: var(--sel-bg); }
+    .tok-kw { color: var(--tok-kw); }
+    .tok-type { color: var(--tok-type); }
+    .tok-fn { color: var(--tok-fn); }
+    .tok-prop { color: var(--tok-prop); }
+    .tok-string { color: var(--tok-string); }
+    .tok-num { color: var(--tok-num); }
+    .tok-attr { color: var(--tok-attr); }
+    .tok-comment { color: var(--tok-comment); font-style: italic; }
+    .out-pre {
+      margin: 0; padding: 0.75rem; min-height: 220px; max-height: 420px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+      overflow: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.84rem; line-height: 1.5; white-space: pre-wrap;
+    }
     .status-ok { color: var(--ok); border-color: var(--ok); }
     .status-err { color: var(--err); border-color: var(--err); }
   </style>
@@ -48,8 +87,8 @@
     <header>
       <div>
         <h1>al Browser Compiler &amp; Verifier Playground</h1>
-        <div style="color:var(--muted);font-size:0.88rem;">
-          Real self-hosted <code>al</code> lexer, parser, SAT/RUP verifier, linter, formatter &amp; AST evaluator compiled to WebAssembly (<code>wasm32</code>). Write and execute arbitrary <code>al</code> code right in your browser.
+        <div class="subtitle">
+          Real self-hosted <code>al</code> lexer, parser, SAT/RUP verifier, linter, formatter, TPDE-WASM backend &amp; AST evaluator compiled to WebAssembly (<code>wasm32</code>). Live syntax highlighting powered by <code>al</code>'s own <code>lexTokenize</code>.
         </div>
       </div>
       <span id="wasm-status" class="badge">Loading al_playground.wasm…</span>
@@ -67,24 +106,30 @@
         <option value="liar">Broken Spec (Caught by SAT/RUP Verifier)</option>
         <option value="lint">Lint Rule Demo (W0032 snake_case)</option>
       </select>
-      <button id="btn-run" class="primary">Run (Tests &amp; main)</button>
-      <button id="btn-wasm">Compile .wasm (TPDE)</button>
-      <button id="btn-verify">Check &amp; Verify</button>
-      <button id="btn-lint">Lint</button>
-      <button id="btn-format">Format</button>
+      <button id="btn-run" type="button" class="primary">Run (Tests &amp; main)</button>
+      <button id="btn-wasm" type="button">Compile .wasm (TPDE)</button>
+      <button id="btn-verify" type="button">Check &amp; Verify</button>
+      <button id="btn-lint" type="button">Lint</button>
+      <button id="btn-format" type="button">Format</button>
     </div>
 
     <div class="grid">
       <div class="card">
-        <label for="editor" style="font-weight:600;">Source (<code>.al</code> — edit freely!)</label>
-        <textarea id="editor" spellcheck="false"></textarea>
+        <div class="card-head">
+          <label for="editor" class="card-label">Source (<code>.al</code> — edit freely!)</label>
+          <span id="hl-badge" class="badge">al lexer</span>
+        </div>
+        <div class="editor-stage">
+          <pre id="editor-hl" class="code-hl" aria-hidden="true"><code id="editor-hl-code"></code></pre>
+          <textarea id="editor" class="code-input" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off"></textarea>
+        </div>
       </div>
       <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div class="card-head">
           <strong id="out-title">Output</strong>
           <span id="out-badge" class="badge">Ready</span>
         </div>
-        <pre id="out-pre">Loading real al compiler in WebAssembly…</pre>
+        <pre id="out-pre" class="out-pre">Loading real al compiler in WebAssembly…</pre>
       </div>
     </div>
   </div>
@@ -101,22 +146,77 @@
       lint: `proven mod app.style_demo\n\npub fun bad_snake_name(_ x: i64) -> i64 {\nx +% 1\n}\n\ntest "runs but triggers W0032 lint" {\n    expect(bad_snake_name(41) == 42)\n}\n`
     };
 
+    const TOK_CLS = ["", "tok-kw", "tok-type", "tok-fn", "tok-prop", "tok-string", "tok-num", "tok-attr", "tok-comment"];
     const editor = document.getElementById("editor");
+    const hlPre = document.getElementById("editor-hl");
+    const hlCode = document.getElementById("editor-hl-code");
     const presetSel = document.getElementById("preset");
     const statusEl = document.getElementById("wasm-status");
     const outTitle = document.getElementById("out-title");
     const outBadge = document.getElementById("out-badge");
     const outPre = document.getElementById("out-pre");
+    const utf8Dec = new TextDecoder();
     let cli = null;
 
+    function syncScroll() {
+      hlPre.scrollTop = editor.scrollTop;
+      hlPre.scrollLeft = editor.scrollLeft;
+    }
+
+    function renderHighlight() {
+      const txt = editor.value;
+      if (!cli) {
+        hlCode.textContent = txt.endsWith("\n") ? txt + " " : txt;
+        syncScroll();
+        return;
+      }
+      const { bytes, spans } = cli.tokenize(txt);
+      const frag = document.createDocumentFragment();
+      let cur = 0;
+      for (let i = 0; i < spans.length; i += 2) {
+        const off = spans[i];
+        const w1 = spans[i + 1];
+        const len = w1 >>> 8;
+        const cls = TOK_CLS[w1 & 0xFF] || "";
+        if (off > cur) frag.appendChild(document.createTextNode(utf8Dec.decode(bytes.subarray(cur, off))));
+        const seg = utf8Dec.decode(bytes.subarray(off, off + len));
+        if (cls) {
+          const sp = document.createElement("span");
+          sp.className = cls;
+          sp.textContent = seg;
+          frag.appendChild(sp);
+        } else {
+          frag.appendChild(document.createTextNode(seg));
+        }
+        cur = off + len;
+      }
+      if (cur < bytes.length) frag.appendChild(document.createTextNode(utf8Dec.decode(bytes.subarray(cur))));
+      if (txt.endsWith("\n")) frag.appendChild(document.createTextNode(" "));
+      hlCode.replaceChildren(frag);
+      syncScroll();
+    }
+
     editor.value = PRESETS.contracts;
+    renderHighlight();
+    editor.addEventListener("input", renderHighlight);
+    editor.addEventListener("scroll", syncScroll);
+    editor.addEventListener("keydown", (e) => {
+      if (e.key === "Tab" && !e.shiftKey) {
+        e.preventDefault();
+        const s = editor.selectionStart, end = editor.selectionEnd;
+        editor.value = editor.value.slice(0, s) + "    " + editor.value.slice(end);
+        editor.selectionStart = editor.selectionEnd = s + 4;
+        renderHighlight();
+      }
+    });
     presetSel.addEventListener("change", () => {
       editor.value = PRESETS[presetSel.value] || PRESETS.contracts;
+      renderHighlight();
       if (cli) runAction("run");
     });
 
     function createCompilerClient(instance, getWitness, resetWitness, setBump, getBump) {
-      const { memory, __heap_base, pg_check_verify, pg_lint_source, pg_format_source, pg_run_source, pg_compile_wasm } = instance.exports;
+      const { memory, __heap_base, pg_check_verify, pg_lint_source, pg_format_source, pg_run_source, pg_compile_wasm, pg_tokenize } = instance.exports;
       const base = typeof __heap_base === "number" ? __heap_base : __heap_base.value;
       const srcOff = (base + 15) & ~15;
       const outOff = srcOff + 32768;
@@ -132,10 +232,15 @@
         const s = enc.encode(txt);
         if (s.length > 32768) throw new Error("Source exceeds 32 KiB playground buffer");
         mem.set(s, srcOff);
-        return { mem, len: s.length };
+        return { mem, bytes: s, len: s.length };
       }
 
       return {
+        tokenize(txt) {
+          const { bytes, len } = writeSrc(txt);
+          const n = pg_tokenize(srcOff, len, outOff, 32768, outLenOff) >>> 0;
+          return { bytes, spans: new Uint32Array(memory.buffer, outOff, n >>> 2).slice() };
+        },
         run(txt) {
           resetWitness();
           const { mem, len } = writeSrc(txt);
@@ -197,6 +302,7 @@
       }
       if (kind === "format") {
         editor.value = cli.format(editor.value);
+        renderHighlight();
         outTitle.textContent = "Format (Real AlFormatter)";
         outBadge.textContent = `Formatted in ${(performance.now() - t0).toFixed(1)} ms`;
         outBadge.className = "badge status-ok";
@@ -252,6 +358,7 @@
         memRef = instance.exports.memory;
         cli = createCompilerClient(instance, () => witness.trim(), () => { witness = ""; }, (v) => { bumpPtr = v; }, () => bumpPtr);
         statusEl.textContent = `Real al Compiler WASM ready (${(bytes.byteLength / 1024).toFixed(0)} KiB)`;
+        renderHighlight();
         runAction("run");
       } catch (err) {
         statusEl.textContent = "WASM load error (serve over HTTP)";

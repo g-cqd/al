@@ -6,17 +6,17 @@ DIR="$ROOT/docs-site/playground"
 AL="${AL_BIN:-$HOME/.local/bin/al}"
 WASM_LD="${WASM_LD:-$(command -v wasm-ld || echo /Users/gc/.swiftly/bin/wasm-ld)}"
 
-"$AL" lint "$DIR/al_playground_eval_fp.al" "$DIR/al_playground_eval_ops.al" "$DIR/al_playground_eval_cls.al" "$DIR/al_playground_eval.al" "$DIR/al_playground_wasm.al"
+"$AL" lint "$DIR/al_playground_hl.al" "$DIR/al_playground_eval_fp.al" "$DIR/al_playground_eval_ops.al" "$DIR/al_playground_eval_cls.al" "$DIR/al_playground_eval.al" "$DIR/al_playground_wasm.al"
 
 # Resolve transitive compiler modules for al_playground_wasm.al (lexer, parser, sema, checker/verifier, linter, formatter)
-# and append al_playground_eval_{fp,ops,cls}.al + al_playground_eval.al + al_playground_wasm.al so all compile as one unit.
+# and append al_playground_hl.al + al_playground_eval_{fp,ops,cls}.al + al_playground_eval.al + al_playground_wasm.al so all compile as one unit.
 DEPS=()
 while IFS= read -r f; do
   if [ "$f" != "docs-site/playground/al_playground_wasm.al" ] && [ "$f" != "$DIR/al_playground_wasm.al" ]; then
     DEPS+=("$f")
   fi
 done < <("$AL" resolve --auto "$DIR/al_playground_wasm.al")
-DEPS+=("$DIR/al_playground_eval_fp.al" "$DIR/al_playground_eval_ops.al" "$DIR/al_playground_eval_cls.al" "$DIR/al_playground_eval.al" "$DIR/al_playground_wasm.al")
+DEPS+=("$DIR/al_playground_hl.al" "$DIR/al_playground_eval_fp.al" "$DIR/al_playground_eval_ops.al" "$DIR/al_playground_eval_cls.al" "$DIR/al_playground_eval.al" "$DIR/al_playground_wasm.al")
 
 "$AL" check "${DEPS[@]}"
 "$AL" verify "${DEPS[@]}"
@@ -31,6 +31,7 @@ DEPS+=("$DIR/al_playground_eval_fp.al" "$DIR/al_playground_eval_ops.al" "$DIR/al
   --export=pg_format_source \
   --export=pg_run_source \
   --export=pg_compile_wasm \
+  --export=pg_tokenize \
   -o "$DIR/al_playground.wasm" "$DIR/al_playground.o"
 rm -f "$DIR/al_playground.o"
 base64 < "$DIR/al_playground.wasm" | tr -d '\n' > "$DIR/al_playground.wasm.b64"
@@ -77,7 +78,7 @@ const bytes = fs.readFileSync(wasmPath);
     }
   });
 
-  const { memory, __heap_base, pg_check_verify, pg_lint_source, pg_format_source, pg_run_source, pg_compile_wasm } = instance.exports;
+  const { memory, __heap_base, pg_check_verify, pg_lint_source, pg_format_source, pg_run_source, pg_compile_wasm, pg_tokenize } = instance.exports;
   memRef = memory;
   const base = typeof __heap_base === "number" ? __heap_base : __heap_base.value;
   const srcOff = (base + 15) & ~15;
@@ -86,6 +87,23 @@ const bytes = fs.readFileSync(wasmPath);
   const outLenOff = (workOff + 40960 * 8 + 15) & ~15;
   const workLenOff = outLenOff + 16;
   bumpPtr = (workLenOff + 64 + 15) & ~15;
+
+  function callTokenize(code) {
+    const mem = new Uint8Array(memory.buffer);
+    const s = enc.encode(code);
+    mem.set(s, srcOff);
+    const nBytes = pg_tokenize(srcOff, s.length, outOff, 32768, outLenOff) >>> 0;
+    const u32 = new Uint32Array(memory.buffer, outOff, nBytes >>> 2);
+    const spans = [];
+    for (let i = 0; i < u32.length; i += 2) {
+      const off = u32[i];
+      const w1 = u32[i + 1];
+      const len = w1 >>> 8;
+      const cls = w1 & 0xFF;
+      spans.push({ off, len, cls, text: dec.decode(s.subarray(off, off + len)) });
+    }
+    return spans;
+  }
 
   function callCompileWasm(code) {
     const savedBump = bumpPtr;
@@ -519,6 +537,60 @@ pub fun fibPlusFact(_ n: i64) -> i64 {
     throw new Error("WASM-in-WASM execution mismatch!");
   }
 
+  // 12. Real-lexer syntax highlighting tokenizer (`pg_tokenize`, `t831`) verifies comments (incl. UTF-8 em-dash & nested /* */),
+  //     @attributes, #macros, keywords, types, functions, properties, numbers, and interpolated strings!
+  const hlSample = `/// Verified — UTF-8 doc comment
+/* nested /* block */ comment */
+@export("score")
+proven fun score(_ x: i64) -> f64
+spec {
+    requires x >= 0
+    ensures result >= 0.0
+} {
+    #assert(true)
+    IO.println("v=\\(x + 42)")
+    let s = Status.ok
+    (x as f64) + 1.5
+}
+`;
+  const spans = callTokenize(hlSample);
+  let lastEnd = 0;
+  for (const sp of spans) {
+    if (sp.off < lastEnd || sp.len <= 0 || sp.cls < 1 || sp.cls > 8) {
+      throw new Error("Invalid/overlapping highlight span: " + JSON.stringify(sp));
+    }
+    lastEnd = sp.off + sp.len;
+  }
+  const hasSpan = (cls, text) => spans.some(sp => sp.cls === cls && sp.text === text);
+  const requiredSpans = [
+    [8, "/// Verified — UTF-8 doc comment"],
+    [8, "/* nested /* block */ comment */"],
+    [7, "@export"],
+    [7, "#assert"],
+    [1, "proven"],
+    [1, "fun"],
+    [1, "spec"],
+    [1, "requires"],
+    [1, "ensures"],
+    [1, "result"],
+    [1, "true"],
+    [2, "i64"],
+    [2, "f64"],
+    [2, "IO"],
+    [2, "Status"],
+    [3, "score"],
+    [3, "println"],
+    [4, "ok"],
+    [5, "\"v="],
+    [6, "42"],
+    [6, "1.5"]
+  ];
+  for (const [cls, text] of requiredSpans) {
+    if (!hasSpan(cls, text)) {
+      throw new Error(`Missing expected pg_tokenize span cls=${cls} text=${JSON.stringify(text)}; got=${JSON.stringify(spans)}`);
+    }
+  }
+
   console.log("REAL_COMPILER_IN_WASM_NODE_V8_PASS:", JSON.stringify({
     wasmBytes: bytes.length,
     verifyLine: cv.text.split("\n")[0],
@@ -528,7 +600,8 @@ pub fun fibPlusFact(_ n: i64) -> i64 {
     floatMathOut: fpRun.text.trim().split("\n"),
     intrinsicsSliceOut: isRun.text.trim().split("\n"),
     closuresOut: clsRun.text.trim().split("\n"),
-    wasmInWasm: { freshWasmBytes: freshWasm.length, fact7: wFact(7n).toString(), fib30: wFib(30n).toString(), gcd: wGcd(1071n, 462n).toString(), fibPlusFact10: wBoth(10n).toString() }
+    wasmInWasm: { freshWasmBytes: freshWasm.length, fact7: wFact(7n).toString(), fib30: wFib(30n).toString(), gcd: wGcd(1071n, 462n).toString(), fibPlusFact10: wBoth(10n).toString() },
+    tokenizeSpans: spans.length
   }));
 })();
 NODE

@@ -67,11 +67,11 @@ al import-c header.h -o bindings.al
 
 ## Highlights
 
-- **Compile-time safety without GC:** Value ownership, linear types, SAT/RUP `spec` verification, and machine-code constant-time certification (`al cert-ct`).
-- **Predictable memory:** Three buffer primitives (`Span<T>`, `OutputSpan<T>`, stack-first `Array<T>`) with zero hidden allocations.
-- **Portable performance:** First-class 128-bit and 256-bit SIMD (`Simd2`, `Simd4`, `Simd8`, `Simd16`), fast `--fast` native compiles, LLVM `-O3`/ThinLTO, and ISO C11 emission (`al emit-c`).
-- **Batteries-included `std/`:** 535 verified (`proven mod`) modules covering collections, constant-time cryptography (including FIPS 204/203 post-quantum), HTTP/QUIC/TLS, JSON/Protobuf/TOML/YAML, OS sandboxing, actors, ML inference, and graphics.
-- **Cross-platform targets:** ARM64 (macOS, iOS, Linux), x86-64 (AVX2/AVX-512/Zen 4/5), x86, RISC-V (`RV64GC` + `RVV 1.0`), WebAssembly (`wasm32`), and Metal AIR.
+- **Compile-time safety without GC:** Value ownership, linear types, open-world borrowed `&any P` / `inout any P` + `Box<any P>` + `sealed protocol` (CT-6 existential ban), SAT/RUP `spec` + `spec { equiv(scalar) }` + `Faial`/`WarpDRF` GPU proofs, machine-code constant-time certification (`al cert-ct`), and 352-byte FIPS-SHA256 `SafetyManifest` (`--embed-manifest`).
+- **Predictable memory & live seams:** Three buffer primitives (`Span<T>`, `OutputSpan<T>`, stack-first `Array<T>`), unified `std/io/stream.al` (`ByteReader`/`ByteWriter`), and first-class `seam mod` + `@seamState` / `@migrate(V1 -> V2)` (`al dev --hot`, 0-cycle `--freeze` release collapse, opt-in `--keep-seams` & signed `al ctl swap` DSU).
+- **Portable performance:** First-class 128-bit/256-bit SIMD (`Simd2/4/8/16`), official ARM SME (`@target(sme)`), `--fast` native compiles, LLVM `-O3`/ThinLTO, and ISO C11 emission (`al emit-c`).
+- **Batteries-included `std/`:** Verified (`proven mod`) modules covering slice-first `Span<u8>` encodings & text, constant-time cryptography (including FIPS 204/203 post-quantum), HTTP/QUIC/TLS, JSON/Protobuf/TOML/YAML, OS sandboxing, actors, ML inference, and graphics.
+- **Cross-platform & Component Model targets:** ARM64 (macOS, iOS, Linux, SME), x86-64 (AVX2/AVX-512/Zen 4/5), x86, RISC-V (`RV64GC` + `RVV 1.0`), WebAssembly Component Model (`@export("wit")`, `import wit`, `al bundle --wasm`), Metal AIR, and `ci-plan/v1` DAG CI (`docs/ci/dag-ci.yml`).
 
 ---
 

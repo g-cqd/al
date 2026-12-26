@@ -176,7 +176,6 @@ if [ "${AL_SELFHOST_SKIP_DUP_STDLIB:-0}" != "1" ]; then
     std/concurrency/parallel.al
     std/concurrency/thread.al
     std/concurrency/worksteal.al
-    std/core/arena.al
     std/core/box.al
     std/core/numeric.al
     std/core/ops.al

@@ -1727,6 +1727,41 @@ else
 fi
 }
 
+run_test_57() {
+    local TMP="$BASE_TMP/t_57"
+    local RES_FILE="$BASE_TMP/res_57.txt"
+    mkdir -p "$TMP"
+# 57. Wave 48–49 Permanent Gate: 2-word `any P` & `std/io/stream`, WIT/JS Component Bindgen, Seam Hot-Reload (`dev --hot`), 3-Tier `equiv`/`Faial`/`WarpDRF`/SME/352B `SafetyManifest`, & `bundle --wasm` (`t832`)
+cat > "$TMP/wit_probe.al" <<'EOF'
+proven mod wit_probe
+@export("wit")
+pub fun addPair(_ a: i32, _ b: i32) -> i32 { a +% b }
+EOF
+local o_ex="" o_wt="" o_sm="" o_eq="" o_st="" o_bw="" o_bj="" o_dh="" o_bh=""
+if o_ex="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_existential_2word_and_sealed.al 2>&1)" \
+    && printf '%s\n' "$o_ex" | grep -q '^al test: 2/2$' \
+    && o_wt="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_wit_component_abi.al 2>&1)" \
+    && printf '%s\n' "$o_wt" | grep -q '^al test: 3/3$' \
+    && o_sm="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_seam_hot_reload.al 2>&1)" \
+    && printf '%s\n' "$o_sm" | grep -q '^al test: 2/2$' \
+    && o_eq="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_equiv_faial_sme_manifest.al 2>&1)" \
+    && printf '%s\n' "$o_eq" | grep -q '^al test: 4/4$' \
+    && o_st="$(cd "$ROOT" && "$AL_BIN" test --auto std/io/stream.al 2>&1)" \
+    && printf '%s\n' "$o_st" | grep -q '^al test: 1/1$' \
+    && o_bw="$(cd "$ROOT" && "$AL_BIN" ffi bindgen --wit "$TMP/wit_probe.al" 2>&1)" \
+    && printf '%s\n' "$o_bw" | grep -q 'package al:' \
+    && o_bj="$(cd "$ROOT" && "$AL_BIN" ffi bindgen --js "$TMP/wit_probe.al" 2>&1)" \
+    && printf '%s\n' "$o_bj" | grep -q 'instantiateAlWasm' \
+    && o_dh="$(cd "$ROOT" && "$AL_BIN" dev --hot --once compiler/tests/t_seam_hot_reload.al 2>&1)" \
+    && printf '%s\n' "$o_dh" | grep -q 'al dev: mode=hot' \
+    && o_bh="$(cd "$ROOT" && "$AL_BIN" bundle --help 2>&1)" \
+    && printf '%s\n' "$o_bh" | grep -q -- '--wasm'; then
+    ok "57. Wave 48-49 gate (2-word any P + stream 1/1, WIT/JS Component CLI + 3/3, seam dev --hot + 2/2, 3-tier equiv/Faial/WarpDRF/SME/352B SafetyManifest 4/4, bundle --wasm) passes"
+else
+    fail "57. Wave 48-49 gate failed: ex=$o_ex wt=$o_wt sm=$o_sm eq=$o_eq st=$o_st bw=$o_bw bj=$o_bj dh=$o_dh bh=$o_bh"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -1811,7 +1846,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -1855,7 +1890,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 56); do
+for tid in $(seq 1 57); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -1873,4 +1908,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 56 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 57 ]]

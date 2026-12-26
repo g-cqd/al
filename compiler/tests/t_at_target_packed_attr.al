@@ -137,7 +137,7 @@ test "SynthCore, Parser, LlvmBinPack, SymbolsTarget & TargetProp support @target
     let beNode: u32 = extra[dOff +% 1]
     let leNode: u32 = extra[dOff +% 2]
     let fTok: u32 = AstArena.nodeToken(ast, fNode)
-    expect(LlvmBinPack.targetPredicatesMatch(okSrc, toks[0..tn], nameToken: fTok, targetCode: 0))
+    expect(LlvmBinPack.targetPredicatesMatch(okSrc, toks[0..tn], nameToken: fTok, targetCode: 0) == (Target.arch == .arm64 && Target.os == .macOS))
     expect(!LlvmBinPack.targetPredicatesMatch(okSrc, toks[0..tn], nameToken: fTok, targetCode: 2))
     expect(TargetProp.funVariantMask(okSrc, toks[0..tn], nameToken: fTok) == (TargetProp.arm64 | TargetProp.osMacos))
     expect(SymbolsTarget.declTargetMask(okSrc, toks[0..tn], nameToken: fTok) != 0)
