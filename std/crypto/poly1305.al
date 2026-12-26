@@ -98,7 +98,7 @@ pub struct Poly1305: Sendable {
     }
 
     /// 4-way parallel SIMD Poly1305 (`Poly1305Neon.feedQuads`, 64 bytes/iter on ARM64/x86-64/WASM) + Radix-2^44 tail.
-    private target(simd) static fun feedFullBlocks(h: inout Span<u64>, _ r: Span<u64>, _ msg: Span<u8>, fullBlocks: usize)
+    private @target(simd) static fun feedFullBlocks(h: inout Span<u64>, _ r: Span<u64>, _ msg: Span<u8>, fullBlocks: usize)
     spec {
         effects no_alloc, no_recursion
         requires h.count >= 3 && r.count >= 5 && fullBlocks <= 62_500_000 && (fullBlocks << 4) <= msg.count
@@ -116,7 +116,7 @@ pub struct Poly1305: Sendable {
     }
 
     /// Portable Radix-2^44 scalar fallback for `feedFullBlocks` on non-NEON targets.
-    private target(scalar) static fun feedFullBlocks(h: inout Span<u64>, _ r: Span<u64>, _ msg: Span<u8>, fullBlocks: usize)
+    private @target(scalar) static fun feedFullBlocks(h: inout Span<u64>, _ r: Span<u64>, _ msg: Span<u8>, fullBlocks: usize)
     spec {
         effects no_alloc, no_recursion
         requires h.count >= 3 && r.count >= 5 && fullBlocks <= 62_500_000 && (fullBlocks << 4) <= msg.count

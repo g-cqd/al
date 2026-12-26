@@ -356,7 +356,7 @@ pub struct LlvmStmtCf {
     private static fun hasUnrollBefore(_ src: Span<u8>, _ tokens: Span<u64>, ivTok: usize) -> bool {
         let loScan: usize = ivTok > 12 ? (ivTok -% 12) : 0
         var p: usize = ivTok
-        for p > loScan limit 12 {
+        while p > loScan limit 12 {
             p -%= 1
             let tk: u8 = tokenKind(tokens[p])
             if tk == 33 || tk == 34 || tk == 40 { return false }

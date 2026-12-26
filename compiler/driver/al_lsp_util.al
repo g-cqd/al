@@ -32,7 +32,7 @@ pub struct DriverLspUtil {
     /// Appends `src[lo..hi)` into `out` with JSON string escaping (`"`, `\`, `\n`, `\t`, `\u00XX`).
     pub static fun putRangeJson(_ src: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) {
         var i: usize = lo
-        for i < hi && i < src.count && pos[0] +% 2 < out.count limit 65_536 {
+        while i < hi && i < src.count && pos[0] +% 2 < out.count limit 65_536 {
             let b: u8 = src[i]
             if b == '"' || b == '\\' {
                 out[pos[0]] = '\\'
@@ -61,14 +61,14 @@ pub struct DriverLspUtil {
             tmp[0] = '0'
             n = 1
         } else {
-            for v > 0 && n < 12 limit 12 {
+            while v > 0 && n < 12 limit 12 {
                 tmp[n] = ('0' as u8) +% ((v % 10) as u8)
                 v = v / 10
                 n +%= 1
             }
         }
         var k: usize = n
-        for k > 0 && pos[0] < out.count limit 12 {
+        while k > 0 && pos[0] < out.count limit 12 {
             k -%= 1
             out[pos[0]] = tmp[k]
             pos[0] +%= 1
@@ -108,7 +108,7 @@ pub struct DriverLspUtil {
     /// Advances past leading spaces and tabs within `s[lo..hi)`.
     pub static fun trimL(_ s: Span<u8>, from lo: usize, to hi: usize) -> usize {
         var i: usize = lo
-        for i < hi && (s[i] == ' ' || s[i] == '\t') limit 256 {
+        while i < hi && (s[i] == ' ' || s[i] == '\t') limit 256 {
             i +%= 1
         }
         i
@@ -117,7 +117,7 @@ pub struct DriverLspUtil {
     /// Returns the index of the next `\n` byte within `s[lo..hi)`, or `hi` if none.
     pub static fun lineEnd(_ s: Span<u8>, from lo: usize, to hi: usize) -> usize {
         var i: usize = lo
-        for i < hi && s[i] != '\n' limit 4096 {
+        while i < hi && s[i] != '\n' limit 4096 {
             i +%= 1
         }
         i
@@ -193,7 +193,7 @@ pub struct DriverLspUtil {
         }
         i = DriverLspUtil.trimL(buf, from: i +% 1, to: len)
         var v: u32 = 0
-        for i < len && buf[i] >= '0' && buf[i] <= '9' limit 12 {
+        while i < len && buf[i] >= '0' && buf[i] <= '9' limit 12 {
             v = v *% 10 +% ((buf[i] -% '0') as u32)
             i +%= 1
         }
@@ -216,7 +216,7 @@ pub struct DriverLspUtil {
         }
         let start: usize = i +% 1
         var e: usize = start
-        for e < len && buf[e] != '"' limit 65_536 {
+        while e < len && buf[e] != '"' limit 65_536 {
             if buf[e] == '\\' && e +% 1 < len {
                 e +%= 2
             } else {
@@ -232,7 +232,7 @@ pub struct DriverLspUtil {
     pub static fun unescapeJsonText(_ buf: Span<u8>, lo: usize, hi: usize, dst: inout Span<u8>) -> usize {
         var i: usize = lo
         var w: usize = 0
-        for i < hi && w < dst.count limit 65_536 {
+        while i < hi && w < dst.count limit 65_536 {
             if buf[i] == '\\' && i +% 1 < hi {
                 switch buf[i +% 1] {
                     case 'n' { dst[w] = '\n' }
@@ -288,7 +288,7 @@ pub struct DriverLspUtil {
         }
         c = DriverLspUtil.trimL(doc, from: c, to: hi)
         var e: usize = c
-        for e < hi && DriverLspUtil.isIdent(doc[e]) limit 128 {
+        while e < hi && DriverLspUtil.isIdent(doc[e]) limit 128 {
             e +%= 1
         }
         if e <= c {
@@ -306,7 +306,7 @@ pub struct DriverLspUtil {
         var i: usize = lineStart
         var col: u32 = 0
         let hi: usize = lineEnd <= doc.count ? lineEnd : doc.count
-        for i < hi && col < targetUtf16 limit 4096 {
+        while i < hi && col < targetUtf16 limit 4096 {
             let b: u8 = doc[i]
             let bStep: usize = b < 0x80 ? 1 : (b >= 0xF0 ? 4 : (b >= 0xE0 ? 3 : (b >= 0xC0 ? 2 : 1)))
             let u16Step: u32 = b >= 0xF0 ? 2 : 1
@@ -326,7 +326,7 @@ pub struct DriverLspUtil {
         var i: usize = lineStart
         var col: u32 = 0
         let hi: usize = bytePos <= doc.count ? bytePos : doc.count
-        for i < hi limit 4096 {
+        while i < hi limit 4096 {
             let b: u8 = doc[i]
             let bStep: usize = b < 0x80 ? 1 : (b >= 0xF0 ? 4 : (b >= 0xE0 ? 3 : (b >= 0xC0 ? 2 : 1)))
             col +%= b >= 0xF0 ? 2 : 1
@@ -339,7 +339,7 @@ pub struct DriverLspUtil {
     pub static fun findWordAtPos(_ doc: Span<u8>, docLen: usize, targetLine: u32, targetChar: u32, outWord: inout Span<usize>) -> bool {
         var cur: usize = 0
         var ln: u32 = 0
-        for cur < docLen && ln < targetLine limit 4096 {
+        while cur < docLen && ln < targetLine limit 4096 {
             let eol: usize = DriverLspUtil.lineEnd(doc, from: cur, to: docLen)
             cur = eol < docLen ? (eol +% 1) : docLen
             ln +%= 1
@@ -350,11 +350,11 @@ pub struct DriverLspUtil {
             return false
         }
         var ws: usize = at
-        for ws > cur && DriverLspUtil.isIdent(doc[ws -% 1]) limit 128 {
+        while ws > cur && DriverLspUtil.isIdent(doc[ws -% 1]) limit 128 {
             ws -%= 1
         }
         var we: usize = at
-        for we < eol && DriverLspUtil.isIdent(doc[we]) limit 128 {
+        while we < eol && DriverLspUtil.isIdent(doc[we]) limit 128 {
             we +%= 1
         }
         outWord[0] = ws
@@ -369,7 +369,7 @@ pub struct DriverLspUtil {
             i +%= 3
         }
         var p: usize = 0
-        for i < hi && p +% 8 < pathBuf.count limit 256 {
+        while i < hi && p +% 8 < pathBuf.count limit 256 {
             let b: u8 = doc[i]
             if b == ' ' || b == '\t' || b == '\r' || b == '/' {
                 break
@@ -393,7 +393,7 @@ pub struct DriverLspUtil {
         var h: u64 = 0xCBF2_9CE4_8422_2325
         var i: usize = lo
         let lim: usize = hi <= src.count ? hi : src.count
-        for i < lim limit 65_536 {
+        while i < lim limit 65_536 {
             h = (h ^ (src[i] as u64)) *% 0x0100_0000_01B3
             i +%= 1
         }
@@ -405,7 +405,7 @@ pub struct DriverLspUtil {
     spec { effects no_alloc, no_recursion } {
         var h: u64 = h0
         var i: usize = lo
-        for i < hi && i < src.count limit 4096 {
+        while i < hi && i < src.count limit 4096 {
             h = (h ^ (src[i] as u64)) *% 0x0100_0000_01B3
             i +%= 1
         }
@@ -419,7 +419,7 @@ pub struct DriverLspUtil {
         let b: u8 = src[i]
         if b == '"' || b == '\'' {
             var e: usize = i +% 1
-            for e < n limit 4096 {
+            while e < n limit 4096 {
                 if src[e] == '\\' && e +% 1 < n { e +%= 2 }
                 else if src[e] == b { return e +% 1 }
                 else { e +%= 1 }
@@ -428,7 +428,7 @@ pub struct DriverLspUtil {
         }
         if DriverLspUtil.isIdent(b) {
             var e: usize = i +% 1
-            for e < n && DriverLspUtil.isIdent(src[e]) limit 256 { e +%= 1 }
+            while e < n && DriverLspUtil.isIdent(src[e]) limit 256 { e +%= 1 }
             return e
         }
         i +% 1

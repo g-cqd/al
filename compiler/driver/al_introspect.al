@@ -15,13 +15,13 @@ use compiler.driver.al_project
 pub struct DriverIntrospect {
     private static fun lineEnd(_ s: Span<u8>, from p0: usize) -> usize spec { effects no_alloc, no_recursion } {
         var i: usize = p0
-        for i < s.count && s[i] != 10 limit 4096 { i +%= 1 }
+        while i < s.count && s[i] != 10 limit 4096 { i +%= 1 }
         i
     }
 
     private static fun skipWs(_ s: Span<u8>, from p0: usize, to hi: usize) -> usize spec { effects no_alloc, no_recursion } {
         var i: usize = p0
-        for i < hi && (s[i] == 32 || s[i] == 9 || s[i] == 13) limit 512 { i +%= 1 }
+        while i < hi && (s[i] == 32 || s[i] == 9 || s[i] == 13) limit 512 { i +%= 1 }
         i
     }
 
@@ -49,7 +49,7 @@ pub struct DriverIntrospect {
     private static fun pushJsonStr(_ s: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
         let end: usize = hi <= s.count ? hi : s.count
         var i: usize = lo
-        for i < end limit 4096 {
+        while i < end limit 4096 {
             let b: u8 = s[i]
             if b == 34 { DriverIntrospect.pushLit(b"\\\"", &out, &pos) }
             else if b == 92 { DriverIntrospect.pushLit(b"\\\\", &out, &pos) }
@@ -85,7 +85,7 @@ pub struct DriverIntrospect {
     private static fun findWord(_ s: Span<u8>, from lo: usize, to hi: usize, _ kw: Span<u8>) -> usize
     spec { effects no_alloc, no_recursion } {
         var i: usize = lo
-        for i < hi limit 512 {
+        while i < hi limit 512 {
             if DriverIntrospect.matchAt(s, at: i, hi: hi, kw) {
                 let lb: bool = i == lo || !DriverIntrospect.isIdent(s[i -% 1])
                 let rb: bool = i +% kw.count >= hi || !DriverIntrospect.isIdent(s[i +% kw.count])
@@ -128,7 +128,7 @@ pub struct DriverIntrospect {
         if kind == 0 { return 0 }
         let ns: usize = DriverIntrospect.skipWs(s, from: kw[0] +% kw[1], to: hi)
         var ne: usize = ns
-        for ne < hi && DriverIntrospect.isIdent(s[ne]) limit 128 { ne +%= 1 }
+        while ne < hi && DriverIntrospect.isIdent(s[ne]) limit 128 { ne +%= 1 }
         if ne <= ns { return 0 }
         outName[0] = ns
         outName[1] = ne
@@ -149,8 +149,8 @@ pub struct DriverIntrospect {
     private static fun sigEnd(_ s: Span<u8>, lo: usize, hi: usize) -> usize
     spec { effects no_alloc, no_recursion } {
         var e: usize = lo
-        for e < hi && s[e] != 123 limit 512 { e +%= 1 }
-        for e > lo && (s[e -% 1] == 32 || s[e -% 1] == 9 || s[e -% 1] == 13) limit 64 { e -%= 1 }
+        while e < hi && s[e] != 123 limit 512 { e +%= 1 }
+        while e > lo && (s[e -% 1] == 32 || s[e -% 1] == 9 || s[e -% 1] == 13) limit 64 { e -%= 1 }
         e
     }
 
@@ -192,7 +192,7 @@ pub struct DriverIntrospect {
         var line: u64 = 1
         var cnt: u32 = 0
         var nr = Span<usize>(stack: 2)
-        for p < src.count limit 65_536 {
+        while p < src.count limit 65_536 {
             let le: usize = DriverIntrospect.lineEnd(src, from: p)
             let lo: usize = DriverIntrospect.skipWs(src, from: p, to: le)
             let isPub: bool = DriverIntrospect.matchAt(src, at: lo, hi: le, b"pub ")
@@ -235,10 +235,10 @@ pub struct DriverIntrospect {
 
     private static fun scanCalleesOnLine(_ src: Span<u8>, lo: usize, hi: usize, line: u64, isJson: bool, cnt: inout Span<u32>, out: inout Span<u8>, pos: inout Span<usize>) spec { effects no_alloc, no_recursion; requires cnt.count >= 1 && pos.count >= 1 } {
         var i: usize = lo
-        for i < hi limit 512 {
+        while i < hi limit 512 {
             if src[i] == 40 && i > lo && DriverIntrospect.isIdent(src[i -% 1]) {
                 var s: usize = i
-                for s > lo && DriverIntrospect.isIdent(src[s -% 1]) limit 64 { s -%= 1 }
+                while s > lo && DriverIntrospect.isIdent(src[s -% 1]) limit 64 { s -%= 1 }
                 if s < i && !DriverIntrospect.matchAt(src, at: s, hi: i, b"if") && !DriverIntrospect.matchAt(src, at: s, hi: i, b"for") {
                     DriverIntrospect.emitItem(b"callee", src, lo: s, hi: i, line: line, isJson: isJson, idx: cnt[0], &out, &pos)
                     cnt[0] +%= 1
@@ -339,7 +339,7 @@ pub struct DriverIntrospect {
         var p: usize = 0
         var line: u64 = 1
         var st = Span<u32>(stack: 3)
-        for p < src.count limit 65_536 {
+        while p < src.count limit 65_536 {
             let le: usize = DriverIntrospect.lineEnd(src, from: p)
             let lo: usize = DriverIntrospect.skipWs(src, from: p, to: le)
             DriverIntrospect.stepShowLine(src, sym, lo: lo, le: le, line: line, mode: mode, isJson: isJson, &st, &out, &pos)
@@ -369,7 +369,7 @@ pub struct DriverIntrospect {
         args[0] = selfBin as u64
         var outI: usize = 1
         var i: i32 = 1
-        for i < argc && outI < 38 limit 36 {
+        while i < argc && outI < 38 limit 36 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if DriverFS.strEquals(a, "--self-profile") { i +%= 1
                 continue }
@@ -391,7 +391,7 @@ pub struct DriverIntrospect {
         var hasProf = false
         var traceOut: Str = ""
         var i: i32 = 2
-        for i < argc limit 32 {
+        while i < argc limit 32 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if DriverFS.strEquals(a, "--self-profile") { hasProf = true }
             else if DriverFS.strEquals(a, "--trace") && i +% 1 < argc { i +%= 1
@@ -429,7 +429,7 @@ pub struct DriverIntrospect {
 
     private static fun parseIntrospectArgs(argc: i32, _ argv: Str, flags: inout Span<u32>, paths: inout Span<u64>) {
         var i: i32 = 2
-        for i < argc limit 32 {
+        while i < argc limit 32 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if DriverFS.strEquals(a, "--json") { flags[0] = 1 }
             else if DriverFS.strEquals(a, "--sig") { flags[1] = 1 }

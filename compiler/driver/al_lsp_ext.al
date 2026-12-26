@@ -43,7 +43,7 @@ pub struct DriverLspExt {
         var pDocLo: usize = 0
         var pDocHi: usize = 0
         var nameR = Span<usize>(stack: 2)
-        for cur < fLen limit 4096 {
+        while cur < fLen limit 4096 {
             let eol: usize = DriverLspUtil.lineEnd(fbuf, from: cur, to: fLen)
             let lo: usize = DriverLspUtil.trimL(fbuf, from: cur, to: eol)
             if DriverLspUtil.starts(fbuf, at: lo, to: eol, "///", len: 3) {
@@ -108,7 +108,7 @@ pub struct DriverLspExt {
         var pathBuf = Span<u8>(stack: 256)
         var fbuf = Span<u8>(heap: 65_536)
         var meta = Span<usize>(stack: 8)
-        for cur < docLen limit 512 {
+        while cur < docLen limit 512 {
             let eol: usize = DriverLspUtil.lineEnd(doc, from: cur, to: docLen)
             let lo: usize = DriverLspUtil.trimL(doc, from: cur, to: eol)
             if DriverLspUtil.starts(doc, at: lo, to: eol, "use ", len: 4) {
@@ -201,7 +201,7 @@ pub struct DriverLspExt {
         var cur: usize = 0
         var cnt: usize = 0
         var nameR = Span<usize>(stack: 2)
-        for cur < docLen && cnt < 48 limit 2048 {
+        while cur < docLen && cnt < 48 limit 2048 {
             let eol: usize = DriverLspUtil.lineEnd(doc, from: cur, to: docLen)
             let lo: usize = DriverLspUtil.trimL(doc, from: cur, to: eol)
             let k: u32 = DriverLspUtil.parseDeclOnLine(doc, lo: lo, hi: eol, isSymbolKind: false, &nameR)
@@ -214,9 +214,9 @@ pub struct DriverLspExt {
         var kws = Span<u8>(stack: 128)
         let kwLen: usize = DriverFS.copyStr("proven struct enum protocol fun spec requires ensures invariant effects Span Array Dictionary expect", &kws, at: 0) -% 1
         var ki: usize = 0
-        for ki < kwLen && cnt < 64 limit 32 {
+        while ki < kwLen && cnt < 64 limit 32 {
             var ke: usize = ki
-            for ke < kwLen && kws[ke] != ' ' limit 32 {
+            while ke < kwLen && kws[ke] != ' ' limit 32 {
                 ke +%= 1
             }
             if ke > ki && DriverLspUtil.hasPrefix(kws, wLo: ki, wHi: ke, doc, pLo: pLo, pHi: pHi) {
@@ -266,10 +266,10 @@ pub struct DriverLspExt {
         var cur: usize = 0
         var ln: u32 = 0
         var edits: usize = 0
-        for cur < docLen && edits < 256 limit 4096 {
+        while cur < docLen && edits < 256 limit 4096 {
             let eol: usize = DriverLspUtil.lineEnd(doc, from: cur, to: docLen)
             var i: usize = cur
-            for i +% wLen <= eol && edits < 256 limit 1024 {
+            while i +% wLen <= eol && edits < 256 limit 1024 {
                 let leftOk: bool = i == cur || !DriverLspUtil.isIdent(doc[i -% 1])
                 let rightOk: bool = i +% wLen == eol || !DriverLspUtil.isIdent(doc[i +% wLen])
                 if leftOk && rightOk && DriverLspUtil.spanEq(doc, lo1: i, hi1: i +% wLen, doc, lo2: wLo, hi2: wHi) {
@@ -315,7 +315,7 @@ pub struct DriverLspExt {
         var cur: usize = 0
         var ln: u32 = 0
         var cnt: usize = 0
-        for cur < docLen && cnt < 32 limit 2048 {
+        while cur < docLen && cnt < 32 limit 2048 {
             let eol: usize = DriverLspUtil.lineEnd(doc, from: cur, to: docLen)
             let lo: usize = DriverLspUtil.trimL(doc, from: cur, to: eol)
             if DriverLspUtil.starts(doc, at: lo, to: eol, "proven mod ", len: 11) {
@@ -382,12 +382,12 @@ pub struct DriverLspExt {
         if i0 +% 1 >= n || src[i0] != '/' { return i0 }
         if src[i0 +% 1] == '/' {
             var i: usize = i0 +% 2
-            for i < n && src[i] != '\n' limit 4096 { i +%= 1 }
+            while i < n && src[i] != '\n' limit 4096 { i +%= 1 }
             return i
         }
         if src[i0 +% 1] == '*' {
             var i: usize = i0 +% 2
-            for i +% 1 < n && !(src[i] == '*' && src[i +% 1] == '/') limit 16_384 { i +%= 1 }
+            while i +% 1 < n && !(src[i] == '*' && src[i +% 1] == '/') limit 16_384 { i +%= 1 }
             return (i +% 1 < n) ? (i +% 2) : n
         }
         i0
@@ -396,7 +396,7 @@ pub struct DriverLspExt {
     private static fun skipTrivia(_ src: Span<u8>, from i0: usize, to n: usize) -> usize
     spec { effects no_alloc, no_recursion } {
         var i: usize = i0
-        for i < n limit 65_536 {
+        while i < n limit 65_536 {
             let b: u8 = src[i]
             if b == ' ' || b == '\t' || b == '\r' || b == '\n' { i +%= 1 }
             else {
@@ -419,7 +419,7 @@ pub struct DriverLspExt {
         var st = Span<u32>(stack: 5)
         let n: usize = src.count
         var i: usize = 0
-        for i < n limit 65_536 {
+        while i < n limit 65_536 {
             i = DriverLspExt.skipTrivia(src, from: i, to: n)
             if i >= n { break }
             let e: usize = DriverLspUtil.scanSemanticTokenEnd(src, from: i, to: n)

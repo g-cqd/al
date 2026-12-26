@@ -29,7 +29,7 @@ extern "C" fun read(_ fd: i32, _ buf: Str, _ count: usize) -> i64
 pub struct DriverLsp {
     private static fun readExactStdin(buf: inout Span<u8>, count: usize) -> bool {
         var got: usize = 0
-        for got < count && got < buf.count limit count +% 1 {
+        while got < count && got < buf.count limit count +% 1 {
             let sl: Span<u8> = buf[got..count]
             let nu = read(0, sl.ptr, sl.count) as u64
             if nu == 0 || nu >= 0x8000_0000_0000_0000 { return false }
@@ -42,7 +42,7 @@ pub struct DriverLsp {
         var contentLen: usize = 0
         for _hdr in 0..16 {
             var n: usize = 0
-            for n < 127 limit 128 {
+            while n < 127 limit 128 {
                 var ch = Span<u8>(stack: 1)
                 if (read(0, ch.ptr, 1) as u64) != 1 { return 0 }
                 if ch[0] == '\n' { break }
@@ -53,7 +53,7 @@ pub struct DriverLsp {
             if DriverLspUtil.starts(line, at: 0, to: n, "Content-Length:", len: 15) {
                 var i: usize = DriverLspUtil.trimL(line, from: 15, to: n)
                 var v: usize = 0
-                for i < n && line[i] >= '0' && line[i] <= '9' limit 16 { v = v *% 10 +% ((line[i] -% '0') as usize)
+                while i < n && line[i] >= '0' && line[i] <= '9' limit 16 { v = v *% 10 +% ((line[i] -% '0') as usize)
                     i +%= 1 }
                 contentLen = v
             }
@@ -283,7 +283,7 @@ pub struct DriverLsp {
         var lineNo: u32 = 0
         var count: u32 = 0
         var nameR = Span<usize>(stack: 2)
-        for cur < docLen && count < 128 limit 4096 {
+        while cur < docLen && count < 128 limit 4096 {
             let eol: usize = DriverLspUtil.lineEnd(doc, from: cur, to: docLen)
             let lo: usize = DriverLspUtil.trimL(doc, from: cur, to: eol)
             let kind: u32 = DriverLspUtil.parseDeclOnLine(doc, lo: lo, hi: eol, isSymbolKind: true, &nameR)
@@ -343,7 +343,7 @@ pub struct DriverLsp {
         var prevDocLo: usize = 0
         var prevDocHi: usize = 0
         var nameR = Span<usize>(stack: 2)
-        for cur < docLen limit 4096 {
+        while cur < docLen limit 4096 {
             let eol: usize = DriverLspUtil.lineEnd(doc, from: cur, to: docLen)
             let lo: usize = DriverLspUtil.trimL(doc, from: cur, to: eol)
             if DriverLspUtil.starts(doc, at: lo, to: eol, "///", len: 3) {
@@ -369,7 +369,7 @@ pub struct DriverLsp {
         var cur: usize = 0
         var ln: u32 = 0
         var nameR = Span<usize>(stack: 2)
-        for cur < docLen limit 4096 {
+        while cur < docLen limit 4096 {
             let eol: usize = DriverLspUtil.lineEnd(doc, from: cur, to: docLen)
             let lo: usize = DriverLspUtil.trimL(doc, from: cur, to: eol)
             if DriverLspUtil.parseDeclOnLine(doc, lo: lo, hi: eol, isSymbolKind: true, &nameR) != 0 && DriverLspUtil.spanEq(doc, lo1: wSpan[0], hi1: wSpan[1], doc, lo2: nameR[0], hi2: nameR[1]) {

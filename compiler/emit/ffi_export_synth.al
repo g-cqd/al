@@ -24,7 +24,7 @@ pub struct FfiExportSynth {
     private static fun isExportAtLineStart(_ src: Span<u8>, at i: usize, base: usize, end: usize) -> bool {
         if src[i] != '@' || !FfiExportSynth.matchAt(src, at: i, hi: end, b"@export(") { return false }
         var k: usize = i
-        for k > base limit 256 {
+        while k > base limit 256 {
             k -%= 1
             if src[k] == '\n' { return true }
             if src[k] != ' ' && src[k] != '\t' { return false }
@@ -73,7 +73,7 @@ pub struct FfiExportSynth {
         var i: usize = lo
         var depth: i32 = 0
         var count: usize = 0
-        for i < hi limit 4096 {
+        while i < hi limit 4096 {
             let d: i32 = FfiExportSynth.delimDelta(src[i])
             if d != 0 { depth = (depth +% d) < 0 ? 0 : (depth +% d) }
             else if src[i] == ',' && depth == 0 && count < 24 {
@@ -261,7 +261,7 @@ pub struct FfiExportSynth {
         let p: usize = FfiExportSynth.skipWs(src, pos0: rp +% 1, hi: bodyBrace)
         if !FfiExportSynth.matchAt(src, at: p, hi: bodyBrace, b"->") { return false }
         var rHi: usize = p +% 2
-        for rHi < bodyBrace && src[rHi] != '{' && src[rHi] != '\n' limit 256 {
+        while rHi < bodyBrace && src[rHi] != '{' && src[rHi] != '\n' limit 256 {
             if FfiExportSynth.matchAt(src, at: rHi, hi: bodyBrace, b"spec") || FfiExportSynth.matchAt(src, at: rHi, hi: bodyBrace, b"throws") { break }
             rHi +%= 1
         }
@@ -356,7 +356,7 @@ pub struct FfiExportSynth {
     private static fun skipBracedBlock(_ src: Span<u8>, openBrace: usize) -> usize {
         var depth: u32 = 1
         var i: usize = openBrace +% 1
-        for i < src.count && depth > 0 limit 4096 {
+        while i < src.count && depth > 0 limit 4096 {
             if src[i] == '{' { depth +%= 1 }
             else if src[i] == '}' { depth -%= 1 }
             i +%= 1
@@ -368,7 +368,7 @@ pub struct FfiExportSynth {
         let b: usize = FfiExportSynth.findByte(src, from: from, hi: src.count, ch: '{')
         if b >= src.count { return src.count }
         var k: usize = b
-        for k > from && (src[k -% 1] == ' ' || src[k -% 1] == '\t' || src[k -% 1] == '\r' || src[k -% 1] == '\n') limit 64 { k -%= 1 }
+        while k > from && (src[k -% 1] == ' ' || src[k -% 1] == '\t' || src[k -% 1] == '\r' || src[k -% 1] == '\n') limit 64 { k -%= 1 }
         if k >= 4 && FfiExportSynth.matchAt(src, at: k -% 4, hi: k, b"spec") {
             let afterSpec: usize = FfiExportSynth.skipBracedBlock(src, openBrace: b)
             return FfiExportSynth.findByte(src, from: afterSpec, hi: src.count, ch: '{')
@@ -378,7 +378,7 @@ pub struct FfiExportSynth {
 
     private static fun signatureHasThrows(_ src: Span<u8>, rp: usize, bodyBrace: usize) -> bool {
         var i: usize = rp +% 1
-        for i +% 6 <= bodyBrace limit 256 {
+        while i +% 6 <= bodyBrace limit 256 {
             if FfiExportSynth.matchAt(src, at: i, hi: bodyBrace, b"throws")
                 && (i == rp +% 1 || !SynthCore.isIdentByte(src[i -% 1]))
                 && (i +% 6 >= bodyBrace || !SynthCore.isIdentByte(src[i +% 6])) { return true }
@@ -466,7 +466,7 @@ pub struct FfiExportSynth {
         var renameBox = Span<usize>(stack: 1)
         var braceDepth: u32 = 0
         var i: usize = 0
-        for i < src.count limit 262_144 {
+        while i < src.count limit 262_144 {
             braceDepth = FfiExportSynth.trackScope(src, at: i, braceDepth: braceDepth, &owner)
             if FfiExportSynth.isExportAtLineStart(src, at: i, base: 0, end: src.count) {
                 i = FfiExportSynth.parseExportHeader(src, atPos: i, ownerLo: braceDepth > 0 ? owner[0] : 0, ownerHi: braceDepth > 0 ? owner[1] : 0, &wrapBuf, &wrapPos, &renameBox)

@@ -108,7 +108,7 @@ pub struct LlvmCollections {
             return pw > 0 ? (pw as usize) : 1
         }
         var k: usize = instCnt
-        for k > 0 limit 4096 {
+        while k > 0 limit 4096 {
             k -%= 1
             if LlvmCollections.definesVreg(ir[k *% 2], reg: reg) {
                 return LlvmCollections.stepWordCount(ir, k: k, instCnt: instCnt, bst, depth: depth)

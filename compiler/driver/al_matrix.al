@@ -86,7 +86,7 @@ pub struct DriverMatrix {
 
     private static fun pushGroupRange(lo: u32, hi: u32, outIds: inout Span<u32>, cnt: inout usize) {
         var t: u32 = lo
-        for t < hi limit 16 {
+        while t < hi limit 16 {
             DriverMatrix.pushUniqueId(t, &outIds, &cnt)
             t +%= 1
         }
@@ -128,8 +128,8 @@ pub struct DriverMatrix {
     private static fun extractTrimmedToken(_ p: *u8, lo0: usize, hi0: usize, tokBuf: inout Span<u8>) -> bool {
         var lo: usize = lo0
         var hi: usize = hi0
-        for lo < hi && p[lo] == ' ' limit 32 { lo +%= 1 }
-        for hi > lo && p[hi -% 1] == ' ' limit 32 { hi -%= 1 }
+        while lo < hi && p[lo] == ' ' limit 32 { lo +%= 1 }
+        while hi > lo && p[hi -% 1] == ' ' limit 32 { hi -%= 1 }
         if lo == hi || hi -% lo >= tokBuf.count { return false }
         for k in 0..(hi -% lo) { tokBuf[k] = p[lo +% k] }
         tokBuf[hi -% lo] = 0
@@ -145,9 +145,9 @@ pub struct DriverMatrix {
         var tokBuf = Span<u8>(stack: 64)
         var cnt: usize = 0
         var pos: usize = 0
-        for pos <= len limit 64 {
+        while pos <= len limit 64 {
             var end: usize = pos
-            for end < len && p[end] != ',' limit 64 { end +%= 1 }
+            while end < len && p[end] != ',' limit 64 { end +%= 1 }
             if !DriverMatrix.extractTrimmedToken(p, lo0: pos, hi0: end, &tokBuf) { return 0 }
             if !DriverMatrix.addTokenOrGroup(tokBuf.ptr, &outIds, &cnt) { return 0 }
             if end >= len { break }
@@ -196,9 +196,9 @@ pub struct DriverMatrix {
             let pLen: usize = DriverFS.strLength(pathEnv)
             let pSpan: Span<u8> = unsafe { Span(pathEnv as *u8, count: pLen) }
             var lo: usize = 0
-            for lo < pLen limit 64 {
+            while lo < pLen limit 64 {
                 var hi: usize = lo
-                for hi < pLen && pSpan[hi] != ':' limit 512 { hi +%= 1 }
+                while hi < pLen && pSpan[hi] != ':' limit 512 { hi +%= 1 }
                 if hi > lo && DriverMatrix.checkToolInDir(pSpan[lo..hi], tool) { return true }
                 lo = hi +% 1
             }
@@ -282,7 +282,7 @@ pub struct DriverMatrix {
         meta[2] = 0
         var i: usize = 2
         let nArgs = argc as usize
-        for i < nArgs limit 1024 {
+        while i < nArgs limit 1024 {
             let arg = argvPtr[i] as Str
             if DriverFS.strEquals(arg, "--emit-matrix") { meta[0] = 1
                 i +%= 1 }
@@ -312,7 +312,7 @@ pub struct DriverMatrix {
         var o: usize = 3
         var i: usize = 2
         let nArgs = argc as usize
-        for i < nArgs limit 1024 {
+        while i < nArgs limit 1024 {
             let arg = argvPtr[i] as Str
             if DriverFS.strEquals(arg, "--auto") { i +%= 1 }
             else if DriverFS.strEquals(arg, "--target") && i +% 1 < nArgs {

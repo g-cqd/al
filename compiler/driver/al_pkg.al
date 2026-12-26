@@ -254,7 +254,7 @@ pub struct DriverPkgCli {
             for idx in 0..(fileCount < 8 ? fileCount : 8) {
                 DriverPkgCli.putStr("; module: ", &smt, &pos)
                 var pi = pathOffs[order[idx] as usize] as usize
-                for pi < pathPool.count && pathPool[pi] != 0 && pos[0] +% 32 < smt.count limit 512 {
+                while pi < pathPool.count && pathPool[pi] != 0 && pos[0] +% 32 < smt.count limit 512 {
                     let b: u8 = pathPool[pi]
                     if b >= 32 && b != '\r' && b != '\n' {
                         smt[pos[0]] = b
@@ -403,7 +403,7 @@ pub struct DriverPkgCli {
 
     private static fun findLinkClose(_ src: Span<u8>, ls: usize) -> usize {
         var le: usize = ls
-        for le +% 1 < src.count && src[le] != '\n' limit 128 {
+        while le +% 1 < src.count && src[le] != '\n' limit 128 {
             if src[le] == ']' && src[le +% 1] == ']' {
                 return le
             }
@@ -415,7 +415,7 @@ pub struct DriverPkgCli {
     private static fun scanDocLinksInFile(_ src: Span<u8>, _ declared: Span<u64>, dCnt: usize, stats: inout Span<u32>) -> u32 {
         var broken: u32 = 0
         var i: usize = 0
-        for i +% 3 < src.count limit 65_536 {
+        while i +% 3 < src.count limit 65_536 {
             if src[i] == '[' && src[i +% 1] == '[' {
                 let ls: usize = i +% 2
                 let le: usize = DriverPkgCli.findLinkClose(src, ls: ls)

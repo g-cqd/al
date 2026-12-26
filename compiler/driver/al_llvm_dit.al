@@ -40,7 +40,7 @@ pub struct DriverLlvmDit {
         if u == 0 {
             return false
         }
-        for u != 0 limit 64 {
+        while u != 0 limit 64 {
             let usr: u64 = DriverCapiRtCore.c1(ops[4], u)
             if !DriverLlvmDit.isCallTo(ops, inst: usr, targetFn: endFn) {
                 return false
@@ -56,7 +56,7 @@ pub struct DriverLlvmDit {
 
     private static fun allUsesAreEnd(_ ops: Span<u64>, tok: u64, endFn: u64) -> bool {
         var u: u64 = DriverCapiRtCore.c1(ops[2], tok)
-        for u != 0 limit 64 {
+        while u != 0 limit 64 {
             if !DriverLlvmDit.isCallTo(ops, inst: DriverCapiRtCore.c1(ops[4], u), targetFn: endFn) {
                 return false
             }
@@ -71,7 +71,7 @@ pub struct DriverLlvmDit {
             return 0
         }
         var inst: u64 = DriverCapiRtCore.c1(ops[14], entryBb)
-        for inst != 0 limit 4096 {
+        while inst != 0 limit 4096 {
             if DriverLlvmDit.isCallTo(ops, inst: inst, targetFn: beginFn) {
                 return inst
             }
@@ -96,7 +96,7 @@ pub struct DriverLlvmDit {
             return true
         }
         var u: u64 = DriverCapiRtCore.c1(ops[2], fnVal)
-        for u != 0 limit 256 {
+        while u != 0 limit 256 {
             let usr: u64 = DriverCapiRtCore.c1(ops[4], u)
             let bb: u64 = usr != 0 ? DriverCapiRtCore.c1(ops[22], usr) : 0
             let callerFn: u64 = bb != 0 ? DriverCapiRtCore.c1(ops[23], bb) : 0
@@ -110,7 +110,7 @@ pub struct DriverLlvmDit {
 
     private static fun hasCtCaller(_ ops: Span<u64>, fnVal: u64, beginFn: u64, endFn: u64) -> bool {
         var u: u64 = DriverCapiRtCore.c1(ops[2], fnVal)
-        for u != 0 limit 256 {
+        while u != 0 limit 256 {
             let usr: u64 = DriverCapiRtCore.c1(ops[4], u)
             let bb: u64 = usr != 0 ? DriverCapiRtCore.c1(ops[22], usr) : 0
             let callerFn: u64 = bb != 0 ? DriverCapiRtCore.c1(ops[23], bb) : 0
@@ -125,7 +125,7 @@ pub struct DriverLlvmDit {
     private static fun pinCtBoundaries(_ ops: Span<u64>, ctx: u64, modVal: u64, beginFn: u64, endFn: u64, pinned: inout Span<u64>) -> usize {
         var count: usize = 0
         var fnVal: u64 = DriverCapiRtCore.c1(ops[9], modVal)
-        for fnVal != 0 limit 16_384 {
+        while fnVal != 0 limit 16_384 {
             // Only pin ROOT CT boundaries (called from non-CT, with NO CT caller) so dual-called CT helpers
             // (e.g., ChaCha20.xorStreamSimd, Poly1305.macAEAD) inline into ChaCha20Poly1305.seal and shed inner DIT!
             if DriverLlvmDit.isCtFn(ops, fnVal: fnVal, beginFn: beginFn, endFn: endFn)
@@ -146,7 +146,7 @@ pub struct DriverLlvmDit {
 
     private static fun eraseDitTok(_ ops: Span<u64>, tok: u64) {
         var u: u64 = DriverCapiRtCore.c1(ops[2], tok)
-        for u != 0 limit 64 {
+        while u != 0 limit 64 {
             let _eu: u64 = DriverCapiRtCore.c1(ops[19], DriverCapiRtCore.c1(ops[4], u))
             u = DriverCapiRtCore.c1(ops[2], tok)
         }
@@ -170,7 +170,7 @@ pub struct DriverLlvmDit {
         if u == 0 {
             return false
         }
-        for u != 0 limit 512 {
+        while u != 0 limit 512 {
             let usr: u64 = DriverCapiRtCore.c1(ops[4], u)
             if !DriverLlvmDit.isCallTo(ops, inst: usr, targetFn: fnVal) {
                 return false
@@ -189,7 +189,7 @@ pub struct DriverLlvmDit {
         var ctFns = Span<u64>(stack: 512)
         var ctCnt: usize = 0
         var fnVal: u64 = DriverCapiRtCore.c1(ops[9], modVal)
-        for fnVal != 0 limit 16_384 {
+        while fnVal != 0 limit 16_384 {
             if DriverLlvmDit.isCtFn(ops, fnVal: fnVal, beginFn: beginFn, endFn: endFn) && ctCnt < ctFns.count {
                 ctFns[ctCnt] = fnVal
                 ctCnt +%= 1
@@ -214,13 +214,13 @@ pub struct DriverLlvmDit {
 
     private static fun stripInnerPairsInFn(_ ops: Span<u64>, fnVal: u64, outerTok: u64, beginFn: u64, endFn: u64) {
         var bb: u64 = DriverCapiRtCore.c1(ops[12], fnVal)
-        for bb != 0 limit 8192 {
+        while bb != 0 limit 8192 {
             var inst: u64 = DriverCapiRtCore.c1(ops[14], bb)
-            for inst != 0 limit 16_384 {
+            while inst != 0 limit 16_384 {
                 var nxt: u64 = DriverCapiRtCore.c1(ops[15], inst)
                 if inst != outerTok && DriverLlvmDit.isCallTo(ops, inst: inst, targetFn: beginFn) && DriverLlvmDit.allUsesAreEnd(ops, tok: inst, endFn: endFn) {
                     var u: u64 = DriverCapiRtCore.c1(ops[2], inst)
-                    for u != 0 limit 64 {
+                    while u != 0 limit 64 {
                         let usr: u64 = DriverCapiRtCore.c1(ops[4], u)
                         if usr == nxt {
                             nxt = DriverCapiRtCore.c1(ops[15], usr)
@@ -240,11 +240,11 @@ pub struct DriverLlvmDit {
     /// into one continuous DIT-protected span (replacing all uses of `t2` with `t1` and erasing `end(t1)` + `begin2`).
     private static fun coalesceAdjacentDitInFn(_ ops: Span<u64>, fnVal: u64, beginFn: u64, endFn: u64) {
         var bb: u64 = DriverCapiRtCore.c1(ops[12], fnVal)
-        for bb != 0 limit 8192 {
+        while bb != 0 limit 8192 {
             var lastEnd: u64 = 0
             var lastTok: u64 = 0
             var inst: u64 = DriverCapiRtCore.c1(ops[14], bb)
-            for inst != 0 limit 16_384 {
+            while inst != 0 limit 16_384 {
                 var nxt: u64 = DriverCapiRtCore.c1(ops[15], inst)
                 if DriverLlvmDit.isCallTo(ops, inst: inst, targetFn: endFn) {
                     lastEnd = inst
@@ -307,9 +307,9 @@ pub struct DriverLlvmDit {
     /// Erases empty `beginTimingSafe()` immediately followed by `endTimingSafe(tok)` (0 instructions inside).
     private static fun stripEmptyDitInFn(_ ops: Span<u64>, fnVal: u64, beginFn: u64, endFn: u64) {
         var bb: u64 = DriverCapiRtCore.c1(ops[12], fnVal)
-        for bb != 0 limit 8192 {
+        while bb != 0 limit 8192 {
             var inst: u64 = DriverCapiRtCore.c1(ops[14], bb)
-            for inst != 0 limit 16_384 {
+            while inst != 0 limit 16_384 {
                 var nxt: u64 = DriverCapiRtCore.c1(ops[15], inst)
                 if DriverLlvmDit.isCallTo(ops, inst: inst, targetFn: beginFn) && nxt != 0
                     && DriverLlvmDit.isCallTo(ops, inst: nxt, targetFn: endFn)
@@ -332,7 +332,7 @@ pub struct DriverLlvmDit {
 
     private static fun stripModuleDit(_ ops: Span<u64>, modVal: u64, beginFn: u64, endFn: u64) {
         var fnVal: u64 = DriverCapiRtCore.c1(ops[9], modVal)
-        for fnVal != 0 limit 16_384 {
+        while fnVal != 0 limit 16_384 {
             if fnVal != beginFn && fnVal != endFn && (DriverCapiRtCore.c1(ops[11], fnVal) & 0xFFFF_FFFF) == 0 {
                 let outerTok: u64 = DriverLlvmDit.findOuterEntryBegin(ops, fnVal: fnVal, beginFn: beginFn)
                 if outerTok != 0 && DriverLlvmDit.isScopedOuterGuard(ops, tok: outerTok, endFn: endFn) {
@@ -442,7 +442,7 @@ pub struct DriverLlvmDit {
             }
         }
         var u: u64 = DriverCapiRtCore.c1(ops[2], outerTok)
-        for u != 0 limit 64 {
+        while u != 0 limit 64 {
             let endCall: u64 = DriverCapiRtCore.c1(ops[4], u)
             let retInst: u64 = DriverCapiRtCore.c1(ops[15], endCall)
             if retInst != 0 && (DriverCapiRtCore.c1(fops[13], retInst) & 0xFFFF_FFFF) == 1 {
@@ -461,7 +461,7 @@ pub struct DriverLlvmDit {
         let bld: u64 = DriverCapiRtCore.c1(fops[8], ctx)
         if bld == 0 { return }
         var fnVal: u64 = DriverCapiRtCore.c1(ops[9], modVal)
-        for fnVal != 0 limit 16_384 {
+        while fnVal != 0 limit 16_384 {
             if fnVal != beginFn && fnVal != endFn && (DriverCapiRtCore.c1(ops[11], fnVal) & 0xFFFF_FFFF) == 0 {
                 let outerTok: u64 = DriverLlvmDit.findOuterEntryBegin(ops, fnVal: fnVal, beginFn: beginFn)
                 if outerTok != 0 && DriverLlvmDit.isScopedOuterGuard(ops, tok: outerTok, endFn: endFn) { DriverLlvmDit.fenceCtFn(ops, fops, ctx: ctx, bld: bld, fnVal: fnVal, outerTok: outerTok) }

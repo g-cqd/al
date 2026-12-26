@@ -136,16 +136,22 @@ pub struct AstModMembers {
         }
     }
 
+    private static fun parseOptYieldReturnType(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, st: inout Span<u32>) -> u32 {
+        if tokenKind(AstArena.cur(tokens, st)) != 72 { return 0 }
+        let _ar: u32 = AstArena.bump(tokens, &st)
+        if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x646C656979, len: 5) {
+            let _yk: u32 = AstArena.bump(tokens, &st)
+            if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x74756D, len: 3) { let _mk: u32 = AstArena.bump(tokens, &st) }
+        }
+        AstExprParser.parseType(src, tokens, &ast, &st)
+    }
+
     private static fun parseOpOrSubscriptBody(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, flags: u32, opCode: u32, tok: u32, recv: u32) -> u32 {
         let pOffset: u32 = AstModFn.parseParameters(src, tokens, &ast, &extra, &st, receiver: recv, allowSelf: recv == 0)
         let pCount: u32 = st[7]
         let tf: u32 = AstModFn.skipThrowsClause(src, tokens, &ast, &st)
         let throwsTypeNode: u32 = st[6]
-        var returnType: u32 = 0
-        if tokenKind(AstArena.cur(tokens, st)) == 72 {
-            let _ar: u32 = AstArena.bump(tokens, &st)
-            returnType = AstExprParser.parseType(src, tokens, &ast, &st)
-        }
+        var returnType: u32 = AstModMembers.parseOptYieldReturnType(src, tokens, &ast, &st)
         var divFlag: u32 = 0
         var specNode: u32 = 0
         if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x63657073, len: 4) {
@@ -154,13 +160,15 @@ pub struct AstModMembers {
             specNode = st[6]
         }
         let body: u32 = tokenKind(AstArena.cur(tokens, st)) == 33 ? AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st) : 0
+        let isMutAddr: bool = opCode == 7 && recv != 0 && pCount == 2 && returnType != 0
+        if isMutAddr { returnType = AstArena.alloc(&ast, &st, kind: AstKind.typeReference, aux: 128, tok: AstArena.nodeToken(ast, returnType), a: returnType, b: 0) }
         let metadataOffset: u32 = st[2]
         AstArena.pushExtra(&extra, &st, pOffset)
         AstArena.pushExtra(&extra, &st, pCount)
         AstArena.pushExtra(&extra, &st, returnType)
         AstArena.pushExtra(&extra, &st, specNode)
         AstArena.pushExtra(&extra, &st, throwsTypeNode)
-        AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration, aux: flags | tf | divFlag | (opCode << 5), tok: tok, a: metadataOffset, b: body)
+        AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration, aux: flags | tf | divFlag | ((isMutAddr ? 0 : opCode) << 5), tok: tok, a: metadataOffset, b: body)
     }
 
     pub static fun parseSubscriptMember(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, flags: u32, selfMode: u32, keywordToken: u32) -> u32 {
@@ -175,16 +183,12 @@ pub struct AstModMembers {
 
     pub static fun parseOperatorMember(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, flags: u32) -> u32 {
         let _opKw: u32 = AstArena.bump(tokens, &st)
-        if tokenKind(AstArena.cur(tokens, st)) != 4 {
-            AstModMembers.skipOperatorMember(src, tokens, &st)
-            return 0
-        }
+        if tokenKind(AstArena.cur(tokens, st)) != 4 { AstModMembers.skipOperatorMember(src, tokens, &st)
+            return 0 }
         let _fk: u32 = AstArena.bump(tokens, &st)
         let opCode: u32 = AstModMembers.operatorSuffixCode(tokenKind(AstArena.cur(tokens, st)))
-        if opCode == 0 {
-            AstModMembers.skipOperatorMember(src, tokens, &st)
-            return 0
-        }
+        if opCode == 0 { AstModMembers.skipOperatorMember(src, tokens, &st)
+            return 0 }
         let opTok: u32 = AstArena.bump(tokens, &st)
         AstModMembers.parseOpOrSubscriptBody(src, tokens, &ast, &extra, &st, flags: flags, opCode: opCode, tok: opTok, recv: 0)
     }

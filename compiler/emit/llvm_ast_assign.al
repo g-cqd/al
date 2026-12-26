@@ -71,7 +71,7 @@ pub struct LlvmAstAssign {
         var totalOff: u32 = 0
         var lastWid: u32 = 1
         var step: usize = depth
-        for step > 0 limit 8 {
+        while step > 0 limit 8 {
             step -%= 1
             let fs: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHashFromPrefix(prefH, src, tokens, nameToken: chain[step]))
             if fs == 0xFFFF_FFFF { return false }
@@ -96,7 +96,7 @@ pub struct LlvmAstAssign {
         var chain = Span<u32>(stack: 8)
         var depth: usize = 0
         var cur: u32 = lhs
-        for AstArena.nodeKind(ast, cur) == AstKind.member && depth < 8 limit 8 {
+        while AstArena.nodeKind(ast, cur) == AstKind.member && depth < 8 limit 8 {
             chain[depth] = AstArena.nodeToken(ast, cur)
             depth +%= 1
             cur = AstArena.nodeA(ast, cur)

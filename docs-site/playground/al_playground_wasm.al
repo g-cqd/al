@@ -1,20 +1,21 @@
-/// Real In-Browser `al` Compiler, Verifier, Linter, Formatter & Arbitrary-Code Evaluator in WebAssembly (`t752`).
+/// Real In-Browser `al` Compiler, Verifier, Linter, Formatter, AST Evaluator & Zero-LLVM `al -> .wasm` Emitter (`t828`).
 ///
 /// Compiles the REAL self-hosted `al` compiler front-end + verifier + linter + formatter + AST interpreter
-/// (`compiler.lexer.lexer`, `compiler.ast.parse_mod`, `compiler.sema.symbols`, `compiler.verify.checker`,
-/// `compiler.lint.linter`, `compiler.lint.formatter`, `docs_site.playground.al_playground_eval`)
-/// directly to standalone WebAssembly via `al build-obj -O2 --target wasm32 --auto`.
+/// + pure-`al` `TpdeWasm32Enc` WebAssembly 1.0 binary emitter directly to standalone WebAssembly via
+/// `al build-obj -O2 --target wasm32 --auto`.
 proven mod al_playground_wasm
 
 use compiler.ast.arena
 use compiler.ast.parse_mod
+use compiler.emit.llvm_bin
 use compiler.lexer.lexer
 use compiler.lint.formatter
 use compiler.lint.linter
 use compiler.sema.symbols
+use compiler.tpde.wasm32
 use compiler.verify.checker
 
-/// Real compiler-in-WASM entry points (`pg_check_verify`, `pg_lint_source`, `pg_format_source`, `pg_run_source`).
+/// Real compiler-in-WASM entry points (`pg_check_verify`, `pg_lint_source`, `pg_format_source`, `pg_run_source`, `pg_compile_wasm`).
 pub struct PlaygroundWasm {
     private static fun emitLintRule(_ label: Span<u8>, active: bool, env: inout Span<i64>, out: inout Span<u8>)
     spec { effects no_alloc; requires env.count >= 528 } {
@@ -186,16 +187,42 @@ pub struct PlaygroundWasm {
         }
         ((summary[1] & 0xFFFF) << 16) | ((env[520] as u32) & 0xFFFF)
     }
+    /// Compiles pure `al` source text directly into a real, spec-compliant WebAssembly 1.0 `.wasm` binary
+    /// inside the browser (WASM compiling `al` -> fresh `.wasm` with ZERO LLVM!), using `work` as scratch!
+    /// Writes `.wasm` bytes into `out` and returns the emitted `.wasm` byte count (`0` on error/unsupported op).
+    @export("pg_compile_wasm")
+    pub static fun compileWasm(_ src: Span<u8>, out: inout Span<u8>, work: inout Span<u64>) -> usize {
+        if work.count < 8192 { return 0 }
+        var toks = Span<u64>(stack: 2048)
+        var scr = Span<u8>(stack: 32)
+        let tn: usize = lexTokenize(src, &toks, &scr)
+        var ast = Span<u32>(stack: 4096)
+        var extra = Span<u32>(stack: 2048)
+        var st = Span<u32>(stack: 12)
+        let root: u32 = AstModParser.parseModule(src, toks[0..tn], &ast, &extra, &st)
+        if st[3] != 0 { return 0 }
+        var syms: Span<u64> = work[0..4096]
+        var bin: Span<u64> = work[4096..8192]
+        for i in 0..4096 { syms[i] = 0 }
+        var symSt = Span<u32>(stack: 4)
+        SemaTable.preRegisterModuleTypes(src, toks[0..tn], ast, extra, moduleRoot: root, fileIdentifier: 0, &syms, &symSt)
+        let sc: u32 = SemaTable.indexModule(src, toks[0..tn], ast, extra, moduleRoot: root, fileIdentifier: 0, &syms, &symSt)
+        var bcur = Span<u32>(stack: 16)
+        let wCnt: usize = LlvmBinEmit.emitModuleBinary(src, toks[0..tn], ast, extra, syms, symbolCount: sc, moduleRoot: root, &bin, &bcur)
+        wCnt > 0 ? TpdeWasm32Enc.emitBinStream(src, toks[0..tn], bin, wCnt: wCnt, &out) : 0
+    }
 }
 
-test "PlaygroundWasm compiles, verifies, formats, lints, and dynamically executes arbitrary al programs" {
+test "PlaygroundWasm compiles, verifies, formats, lints, runs, and emits real .wasm bytecode" {
     let prog: Span<u8> = b"proven mod demo\npub fun fact(_ n: i64) -> i64 { if n <= 1 { 1 } else { n *% fact(n -% 1) } }\ntest \"fact(6) == 720\" { expect(fact(6) == 720) }\n"
-    var out = Span<u8>(stack: 1024)
+    var out = Span<u8>(stack: 4096)
     var work = Span<u64>(heap: 40_960)
     let rCheck: u32 = PlaygroundWasm.checkAndVerify(prog, &out, &work)
     expect((rCheck >> 16) == 0 && (rCheck & 0xFFFF) > 20)
     let rRun: u32 = PlaygroundWasm.runSource(prog, &out, &work)
     expect((rRun >> 16) == 0 && (rRun & 0xFFFF) > 20)
+    let wasmLen: usize = PlaygroundWasm.compileWasm(prog, &out, &work)
+    expect(wasmLen > 60 && out[0] == 0x00 && out[1] == 0x61 && out[2] == 0x73 && out[3] == 0x6D)
     let badTest: Span<u8> = b"proven mod bad\ntest \"fails\" { expect(2 +% 2 == 5) }\n"
     let rFail: u32 = PlaygroundWasm.runSource(badTest, &out, &work)
     expect((rFail >> 16) == 1)

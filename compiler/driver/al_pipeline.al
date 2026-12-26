@@ -17,12 +17,12 @@ use compiler.graph.scc
 pub struct DriverPipeline {
     private static fun trimLo(_ s: Span<u8>, lo: usize, hi: usize) -> usize {
         var i: usize = lo
-        for i < hi && i < s.count && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r') limit 512 { i +%= 1 }
+        while i < hi && i < s.count && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r') limit 512 { i +%= 1 }
         i
     }
     private static fun trimHi(_ s: Span<u8>, lo: usize, hi: usize) -> usize {
         var j: usize = hi <= s.count ? hi : s.count
-        for j > lo && (s[j -% 1] == ' ' || s[j -% 1] == '\t' || s[j -% 1] == '\r') limit 512 { j -%= 1 }
+        while j > lo && (s[j -% 1] == ' ' || s[j -% 1] == '\t' || s[j -% 1] == '\r') limit 512 { j -%= 1 }
         j
     }
     private static fun stripComment(_ s: Span<u8>, lo: usize, hi: usize) -> usize {
@@ -109,7 +109,7 @@ pub struct DriverPipeline {
         if i >= hi || i >= s.count || s[i] != '[' { return }
         i +%= 1
         var q = Span<u32>(stack: 2)
-        for i < hi && i < s.count limit 128 {
+        while i < hi && i < s.count limit 128 {
             i = DriverPipeline.trimLo(s, lo: i, hi: hi)
             if i >= hi || s[i] == ']' { return }
             if s[i] == ',' {
@@ -159,7 +159,7 @@ pub struct DriverPipeline {
     }
     private static fun parseKVLine(_ toml: Span<u8>, lo: usize, hi: usize, _ sec: Span<i32>, meta: inout Span<u32>, rawDeps: inout Span<u32>, pipeSteps: inout Span<u32>, counts: inout Span<u32>) {
         var eq: usize = lo
-        for eq < hi && toml[eq] != '=' limit 256 { eq +%= 1 }
+        while eq < hi && toml[eq] != '=' limit 256 { eq +%= 1 }
         if eq >= hi { return }
         let kHi: usize = DriverPipeline.trimHi(toml, lo: lo, hi: eq)
         let vLo: usize = DriverPipeline.trimLo(toml, lo: eq +% 1, hi: hi)
@@ -177,9 +177,9 @@ pub struct DriverPipeline {
         sec[0] = 0
         sec[1] = -1
         var cur: usize = 0
-        for cur < toml.count limit 4096 {
+        while cur < toml.count limit 4096 {
             var eol: usize = cur
-            for eol < toml.count && toml[eol] != '\n' limit 4096 { eol +%= 1 }
+            while eol < toml.count && toml[eol] != '\n' limit 4096 { eol +%= 1 }
             let cHi: usize = DriverPipeline.stripComment(toml, lo: cur, hi: eol)
             let lo: usize = DriverPipeline.trimLo(toml, lo: cur, hi: cHi)
             let hi: usize = DriverPipeline.trimHi(toml, lo: lo, hi: cHi)
@@ -321,7 +321,7 @@ pub struct DriverPipeline {
         var rev = Span<u8>(stack: 12)
         var x: u32 = v
         var n: usize = 0
-        for n == 0 || (x > 0 && n < 12) limit 12 {
+        while n == 0 || (x > 0 && n < 12) limit 12 {
             let q: u32 = x / 10
             rev[n] = (48 +% (x -% q *% 10)) as u8
             x = q

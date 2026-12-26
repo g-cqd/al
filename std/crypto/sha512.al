@@ -80,7 +80,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
     }
 
     @inline(always)
-    private target(neon) static fun round2Hw(
+    private @target(neon) static fun round2Hw(
         s0: inout Simd2<u64>, s1: inout Simd2<u64>, s2: inout Simd2<u64>, s3: inout Simd2<u64>, wk: Simd2<u64>
     )
     spec { effects no_alloc, no_recursion } {
@@ -95,7 +95,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
     }
 
     @inline(always)
-    private target(neon) static fun sched2Hw(
+    private @target(neon) static fun sched2Hw(
         _ w0: Simd2<u64>, _ w1: Simd2<u64>, _ w4: Simd2<u64>, _ w5: Simd2<u64>, _ w7: Simd2<u64>
     ) -> Simd2<u64>
     spec { effects no_alloc, no_recursion } {
@@ -105,7 +105,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
     /// Compresses a single 128-byte block `block[off..off+128)` into `h[0..8)` using ARMv8.2 hardware SHA-512 instructions (`SHA512H`/`H2`/`SU0`/`SU1`).
     @inline(always)
     @budget(maxTraps: 0, maxHeapAllocs: 0)
-    pub target(neon) static fun compressBlock(h: inout Span<u64>, _ block: Span<u8>, at off: usize, _ k: Span<u64>)
+    pub @target(neon) static fun compressBlock(h: inout Span<u64>, _ block: Span<u8>, at off: usize, _ k: Span<u64>)
     spec {
         effects no_alloc, no_recursion
         requires h.count >= 8 && k.count >= 80 && off <= 1_000_000_000 && off + 128 <= block.count
@@ -210,7 +210,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
     /// Compresses a single 128-byte block `block[off..off+128)` into `h[0..8)` using portable SIMD `Simd2<u64>` message schedule (x86-64/WASM).
     @inline(always)
     @budget(maxTraps: 0, maxHeapAllocs: 0)
-    pub target(simd) static fun compressBlock(h: inout Span<u64>, _ block: Span<u8>, at off: usize, _ k: Span<u64>)
+    pub @target(simd) static fun compressBlock(h: inout Span<u64>, _ block: Span<u8>, at off: usize, _ k: Span<u64>)
     spec {
         effects no_alloc, no_recursion
         requires h.count >= 8 && k.count >= 80 && off <= 1_000_000_000 && off + 128 <= block.count
@@ -270,7 +270,7 @@ pub struct SHA512: CryptographicDigest, Sendable {
 
     /// Portable scalar fallback for `compressBlock` (register-resident `w0..w15`, zero `SIGILL`).
     @budget(maxTraps: 0, maxHeapAllocs: 0)
-    pub target(scalar) static fun compressBlock(h: inout Span<u64>, _ block: Span<u8>, at off: usize, _ k: Span<u64>)
+    pub @target(scalar) static fun compressBlock(h: inout Span<u64>, _ block: Span<u8>, at off: usize, _ k: Span<u64>)
     spec {
         effects no_alloc, no_recursion
         requires h.count >= 8 && k.count >= 80 && off <= 1_000_000_000 && off + 128 <= block.count

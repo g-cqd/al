@@ -17,7 +17,7 @@ pub struct MacroReflect {
         var digits = Span<u8>(stack: 12)
         var dn: usize = 0
         var nc: usize = n0
-        for nc > 0 && dn < 12 limit 12 {
+        while nc > 0 && dn < 12 limit 12 {
             digits[dn] = ('0' as u8) +% ((nc % 10) as u8)
             nc = nc / 10
             dn +%= 1
@@ -68,7 +68,7 @@ pub struct MacroReflect {
 
     private static fun findTypeOpenBrace(_ hay: Span<u8>, _ needle: Span<u8>, nLo: usize, nHi: usize, wantEnum: bool) -> usize {
         var pos: usize = 0
-        for pos < hay.count limit 262_144 {
+        while pos < hay.count limit 262_144 {
             let le: usize = SynthCore.findByte(hay, from: pos, hi: hay.count, ch: '\n')
             let p: usize = SynthCore.skipHorizWs(hay, pos0: pos, hi: le)
             if MacroReflect.lineMatchesType(hay, p: p, le: le, needle, nLo: nLo, nHi: nHi, wantEnum: wantEnum) {
@@ -150,7 +150,7 @@ pub struct MacroReflect {
         var count: usize = 0
         var depth: u32 = 1
         var pos: usize = ob +% 1
-        for pos < hay.count && depth > 0 && count < 32 limit 4096 {
+        while pos < hay.count && depth > 0 && count < 32 limit 4096 {
             let le: usize = SynthCore.findByte(hay, from: pos, hi: hay.count, ch: '\n')
             let p: usize = SynthCore.skipHorizWs(hay, pos0: pos, hi: le)
             if depth == 1 {
@@ -215,7 +215,7 @@ pub struct MacroReflect {
     ) {
         var i: usize = meta[3]
         let tHi: usize = meta[4]
-        for i < tHi limit 4096 {
+        while i < tHi limit 4096 {
             if src[i] == '\\' && i +% 1 < tHi && src[i +% 1] == 'n' {
                 SynthCore.pushByte('\n', &out, &pos)
                 i +%= 2

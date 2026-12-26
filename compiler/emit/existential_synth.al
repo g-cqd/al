@@ -25,7 +25,7 @@ pub struct ExistentialSynth {
         }
         let end: usize = off +% len
         var i: usize = off
-        for i +% 4 < end limit 262_144 {
+        while i +% 4 < end limit 262_144 {
             let b: u8 = src[i]
             if b == '/' && src[i +% 1] == '/' {
                 i = SynthCore.findByte(src, from: i, hi: end, ch: '\n') +% 1
@@ -94,7 +94,7 @@ pub struct ExistentialSynth {
         var count: usize = 0
         var depth: u32 = 1
         var pos: usize = ob +% 1
-        for pos < src.count && depth > 0 && count < 4 limit 1024 {
+        while pos < src.count && depth > 0 && count < 4 limit 1024 {
             let le: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
             if depth == 1 && ExistentialSynth.parseFieldDeclLine(src, pos: pos, le: le, idx: count, &fLo, &fHi, &tLo, &tHi) {
                 count +%= 1
@@ -107,7 +107,7 @@ pub struct ExistentialSynth {
 
     private static fun lineContainsProtoName(_ src: Span<u8>, colon: usize, ob: usize, pLo: usize, pHi: usize) -> bool {
         var i: usize = colon +% 1
-        for i < ob limit 256 {
+        while i < ob limit 256 {
             if SynthCore.isIdentByte(src[i]) {
                 let ne: usize = SynthCore.scanIdentEnd(src, pos0: i, hi: ob)
                 if SynthCore.sliceEq(src, aLo: i, aHi: ne, bLo: pLo, bHi: pHi) {
@@ -136,7 +136,7 @@ pub struct ExistentialSynth {
     ) -> usize {
         var cnt: usize = 0
         var pos: usize = 0
-        for pos < src.count && cnt < 8 limit 262_144 {
+        while pos < src.count && cnt < 8 limit 262_144 {
             let le: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
             var q: usize = SynthCore.skipHorizWs(src, pos0: pos, hi: le)
             if SynthCore.matchAt(src, at: q, hi: le, b"pub ") {
@@ -196,7 +196,7 @@ pub struct ExistentialSynth {
     private static fun emitForwardArgs(_ src: Span<u8>, lp: usize, rp: usize, sBuf: inout Span<u8>, sPos: inout Span<usize>) {
         var p: usize = lp +% 1
         var idx: usize = 0
-        for p < rp limit 16 {
+        while p < rp limit 16 {
             p = SynthCore.skipHorizWs(src, pos0: p, hi: rp)
             if p >= rp {
                 break
@@ -269,7 +269,7 @@ pub struct ExistentialSynth {
     ) {
         var pos: usize = pOb +% 1
         var depth: u32 = 1
-        for pos < src.count && depth > 0 limit 1024 {
+        while pos < src.count && depth > 0 limit 1024 {
             let le: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
             let q: usize = SynthCore.skipHorizWs(src, pos0: pos, hi: le)
             if depth == 1 && SynthCore.matchAt(src, at: q, hi: le, b"fun ") {
@@ -329,7 +329,7 @@ pub struct ExistentialSynth {
 
     private static fun rewriteAnyOccurrences(_ src: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) {
         var i: usize = 0
-        for i < src.count limit 262_144 {
+        while i < src.count limit 262_144 {
             if i +% 1 < src.count && src[i] == '/' && src[i +% 1] == '/' {
                 let le: usize = SynthCore.findByte(src, from: i, hi: src.count, ch: '\n')
                 SynthCore.pushSlice(src, lo: i, hi: le, &out, &pos)
@@ -360,7 +360,7 @@ pub struct ExistentialSynth {
         var seenHi = Span<usize>(stack: 16)
         var seenCnt: usize = 0
         var scanPos: usize = 0
-        for scanPos < universe.count limit 262_144 {
+        while scanPos < universe.count limit 262_144 {
             let le: usize = SynthCore.findByte(universe, from: scanPos, hi: universe.count, ch: '\n')
             var q: usize = SynthCore.skipHorizWs(universe, pos0: scanPos, hi: le)
             if SynthCore.matchAt(universe, at: q, hi: le, b"pub ") {
@@ -387,7 +387,7 @@ pub struct ExistentialSynth {
     private static fun srcMentionsAnyProto(_ src: Span<u8>, _ uni: Span<u8>, pLo: usize, pHi: usize) -> bool {
         let pLen: usize = pHi -% pLo
         var i: usize = 0
-        for i +% 4 +% pLen <= src.count limit 262_144 {
+        while i +% 4 +% pLen <= src.count limit 262_144 {
             if src[i] == 'a' && SynthCore.matchAt(src, at: i, hi: src.count, b"any ") && (i == 0 || !SynthCore.isIdentByte(src[i -% 1])) {
                 let ne: usize = SynthCore.scanIdentEnd(src, pos0: i +% 4, hi: src.count)
                 if ne -% (i +% 4) == pLen && ExistentialSynth.bytesEq(src, aLo: i +% 4, aHi: ne, uni, bLo: pLo, bHi: pHi) {
@@ -418,7 +418,7 @@ pub struct ExistentialSynth {
         var pos = Span<usize>(stack: 1)
         ExistentialSynth.rewriteAnyOccurrences(src, &out, &pos)
         var scanPos: usize = 0
-        for scanPos < src.count limit 65_536 {
+        while scanPos < src.count limit 65_536 {
             let le: usize = SynthCore.findByte(src, from: scanPos, hi: src.count, ch: '\n')
             var q: usize = SynthCore.skipHorizWs(src, pos0: scanPos, hi: le)
             if SynthCore.matchAt(src, at: q, hi: le, b"pub ") {
@@ -444,7 +444,7 @@ pub struct ExistentialSynth {
 
     private static fun hasLocalProtoDecl(_ src: Span<u8>, _ uni: Span<u8>, pLo: usize, pHi: usize) -> bool {
         var pos: usize = 0
-        for pos < src.count limit 65_536 {
+        while pos < src.count limit 65_536 {
             let le: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
             var q: usize = SynthCore.skipHorizWs(src, pos0: pos, hi: le)
             if SynthCore.matchAt(src, at: q, hi: le, b"pub ") {

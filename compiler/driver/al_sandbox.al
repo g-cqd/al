@@ -99,7 +99,7 @@ pub struct DriverSandbox {
         let nArgs = argc as usize
         var outIdx: usize = 0
         var i: usize = 0
-        for i < nArgs limit 1024 {
+        while i < nArgs limit 1024 {
             let arg: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if DriverSandbox.tryEqFlag(arg, &sbCfg) != 0 {
                 i +%= 1

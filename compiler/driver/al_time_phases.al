@@ -114,7 +114,7 @@ pub struct TimePhases {
             tmp[0] = 48
             n = 1
         } else {
-            for v > 0 limit 24 {
+            while v > 0 limit 24 {
                 tmp[n] = (48 +% (v % 10)) as u8
                 v = v / 10
                 n = n +% 1

@@ -134,7 +134,7 @@ pub struct DriverProject {
 
     private static fun skipHorizWs(_ buf: Span<u8>, from: usize, eol: usize) -> usize {
         var p: usize = from
-        for p < eol && (buf[p] == ' ' || buf[p] == '\t') limit 256 { p +%= 1 }
+        while p < eol && (buf[p] == ' ' || buf[p] == '\t') limit 256 { p +%= 1 }
         p
     }
 
@@ -145,7 +145,7 @@ pub struct DriverProject {
         guard p < eol && buf[p] == '"' else { return 0 }
         p +%= 1
         var o: usize = 0
-        for p < eol && buf[p] != '"' && o +% 1 < out.count limit 512 {
+        while p < eol && buf[p] != '"' && o +% 1 < out.count limit 512 {
             out[o] = buf[p]
             o +%= 1
             p +%= 1
@@ -158,9 +158,9 @@ pub struct DriverProject {
     pub static fun extractPackageField(_ buf: Span<u8>, _ key: Span<u8>, out: inout Span<u8>) -> usize {
         var cur: usize = 0
         var inPkg: bool = true
-        for cur < buf.count limit 65_536 {
+        while cur < buf.count limit 65_536 {
             var eol: usize = cur
-            for eol < buf.count && buf[eol] != '\n' limit 4096 { eol +%= 1 }
+            while eol < buf.count && buf[eol] != '\n' limit 4096 { eol +%= 1 }
             let lo: usize = DriverProject.skipHorizWs(buf, from: cur, eol: eol)
             if lo < eol && buf[lo] == '[' {
                 inPkg = DriverProject.matchKeyAt(buf, at: lo, b"[package]")
@@ -176,7 +176,7 @@ pub struct DriverProject {
     private static fun copyBracketedValue(_ buf: Span<u8>, from: usize, out: inout Span<u8>) -> usize {
         var p: usize = from
         var o: usize = 0
-        for p < buf.count && buf[p] != ']' && o +% 1 < out.count limit 512 {
+        while p < buf.count && buf[p] != ']' && o +% 1 < out.count limit 512 {
             out[o] = buf[p]
             o +%= 1
             p +%= 1
@@ -198,9 +198,9 @@ pub struct DriverProject {
     pub static fun extractPackageTargets(_ buf: Span<u8>, out: inout Span<u8>) -> usize {
         var cur: usize = 0
         var inPkg: bool = true
-        for cur < buf.count limit 65_536 {
+        while cur < buf.count limit 65_536 {
             var eol: usize = cur
-            for eol < buf.count && buf[eol] != '\n' limit 4096 { eol +%= 1 }
+            while eol < buf.count && buf[eol] != '\n' limit 4096 { eol +%= 1 }
             let lo: usize = DriverProject.skipHorizWs(buf, from: cur, eol: eol)
             if lo < eol && buf[lo] == '[' {
                 inPkg = DriverProject.matchKeyAt(buf, at: lo, b"[package]")

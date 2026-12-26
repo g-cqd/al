@@ -31,7 +31,7 @@ pub struct CodableSynth {
         if len < 10 || off > src.count || len > src.count -% off { return false }
         let end: usize = off +% len
         var i: usize = off
-        for i +% 8 < end limit 262_144 {
+        while i +% 8 < end limit 262_144 {
             if src[i] == '/' && src[i +% 1] == '/' {
                 i = SynthCore.findByte(src, from: i, hi: end, ch: '\n') +% 1
                 continue
@@ -52,7 +52,7 @@ pub struct CodableSynth {
 
     private static fun hasUseLine(_ src: Span<u8>, _ modPath: Span<u8>) -> bool {
         var lineStart: usize = 0
-        for lineStart < src.count limit 2048 {
+        while lineStart < src.count limit 2048 {
             let le: usize = SynthCore.findByte(src, from: lineStart, hi: src.count, ch: '\n')
             let p: usize = SynthCore.skipHorizWs(src, pos0: lineStart, hi: le)
             if SynthCore.matchAt(src, at: p, hi: le, b"use ") {

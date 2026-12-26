@@ -45,7 +45,7 @@ pub struct DriverCli {
         var sOff: usize = 0
         var i: usize = firstArg
         let nArgs = argc as usize
-        for i < nArgs limit 4160 {
+        while i < nArgs limit 4160 {
             let arg: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if DriverCli.isValueFlag(arg) { i +%= 2
                 continue }

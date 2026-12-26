@@ -36,7 +36,7 @@ pub struct SynthCore {
 
     pub static fun skipWs(_ src: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
-        for i < hi && SynthCore.isWs(src[i]) limit 4096 {
+        while i < hi && SynthCore.isWs(src[i]) limit 4096 {
             i +%= 1
         }
         i
@@ -44,7 +44,7 @@ pub struct SynthCore {
 
     pub static fun skipHorizWs(_ src: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
-        for i < hi && (src[i] == ' ' || src[i] == '\t') limit 256 {
+        while i < hi && (src[i] == ' ' || src[i] == '\t') limit 256 {
             i +%= 1
         }
         i
@@ -52,7 +52,7 @@ pub struct SynthCore {
 
     pub static fun trimEnd(_ src: Span<u8>, lo: usize, hi0: usize) -> usize {
         var hi: usize = hi0
-        for hi > lo && (src[hi -% 1] == ' ' || src[hi -% 1] == '\t' || src[hi -% 1] == '\r') limit 256 {
+        while hi > lo && (src[hi -% 1] == ' ' || src[hi -% 1] == '\t' || src[hi -% 1] == '\r') limit 256 {
             hi -%= 1
         }
         hi
@@ -61,7 +61,7 @@ pub struct SynthCore {
     /// Trims trailing whitespace including `\n` across `[lo, hi0)`.
     pub static fun trimEndAllWs(_ src: Span<u8>, lo: usize, hi0: usize) -> usize {
         var hi: usize = hi0
-        for hi > lo && SynthCore.isWs(src[hi -% 1]) limit 512 {
+        while hi > lo && SynthCore.isWs(src[hi -% 1]) limit 512 {
             hi -%= 1
         }
         hi
@@ -69,7 +69,7 @@ pub struct SynthCore {
 
     pub static fun scanIdentEnd(_ src: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
-        for i < hi && SynthCore.isIdentByte(src[i]) limit 128 {
+        while i < hi && SynthCore.isIdentByte(src[i]) limit 128 {
             i +%= 1
         }
         i
@@ -77,7 +77,7 @@ pub struct SynthCore {
 
     pub static fun findByte(_ src: Span<u8>, from pos0: usize, hi: usize, ch: u8) -> usize {
         var i: usize = pos0
-        for i < hi && src[i] != ch limit 16_384 {
+        while i < hi && src[i] != ch limit 16_384 {
             i +%= 1
         }
         i
@@ -113,7 +113,7 @@ pub struct SynthCore {
 
     pub static fun isAtLineStart(_ src: Span<u8>, idx: usize, off: usize) -> bool {
         var k: usize = idx
-        for k > off limit 64 {
+        while k > off limit 64 {
             k -%= 1
             if src[k] == '\n' {
                 return true
@@ -150,7 +150,7 @@ pub struct SynthCore {
     /// Copies NUL-terminated C string `s` into `out[pos[0]..)` (bounded at 256 bytes).
     pub static fun pushStr(_ s: Str, out: inout Span<u8>, pos: inout Span<usize>) {
         var i: usize = 0
-        for pos[0] < out.count limit 256 {
+        while pos[0] < out.count limit 256 {
             let b: u8 = (s as *u8)[i]
             if b == 0 {
                 break
@@ -185,7 +185,7 @@ pub struct SynthCore {
             SynthCore.pushByte('0', &out, &pos)
             return
         }
-        for nc > 0 && dn < 12 limit 12 {
+        while nc > 0 && dn < 12 limit 12 {
             digits[dn] = ('0' as u8) +% ((nc % 10) as u8)
             nc = nc / 10
             dn +%= 1
@@ -198,7 +198,7 @@ pub struct SynthCore {
     pub static fun findMatchingDelim(_ src: Span<u8>, openIdx: usize, hi: usize, openCh: u8, closeCh: u8) -> usize {
         var d: u32 = 0
         var i: usize = openIdx
-        for i < hi limit 16_384 {
+        while i < hi limit 16_384 {
             if src[i] == openCh {
                 d +%= 1
             } else if src[i] == closeCh {
@@ -253,7 +253,7 @@ pub struct SynthCore {
         _ src: Span<u8>, afterAttr: usize, cOffs: inout Span<u32>, cLens: inout Span<u32>, nC: inout Span<usize>
     ) {
         var j: usize = afterAttr
-        for j +% 7 < src.count limit 128 {
+        while j +% 7 < src.count limit 128 {
             if SynthCore.matchAt(src, at: j, hi: src.count, b"struct ") {
                 let ns: usize = SynthCore.skipWs(src, pos0: j +% 7, hi: src.count)
                 let ne: usize = SynthCore.scanIdentEnd(src, pos0: ns, hi: src.count)
@@ -275,7 +275,7 @@ pub struct SynthCore {
     ) -> usize {
         var nC = Span<usize>(stack: 1)
         var pos: usize = 0
-        for pos < src.count && nC[0] < cOffs.count limit 65_536 {
+        while pos < src.count && nC[0] < cOffs.count limit 65_536 {
             let le: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
             let p: usize = SynthCore.skipHorizWs(src, pos0: pos, hi: le)
             if p < le && src[p] == '@' {
@@ -292,7 +292,7 @@ pub struct SynthCore {
     private static fun collectCustomAttrs(_ src: Span<u8>, cOffs: inout Span<u32>, cLens: inout Span<u32>) -> usize {
         var nC = Span<usize>(stack: 1)
         var pos: usize = 0
-        for pos < src.count limit 65_536 {
+        while pos < src.count limit 65_536 {
             let le: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
             let p: usize = SynthCore.skipHorizWs(src, pos0: pos, hi: le)
             if p < le && src[p] == '@' {
@@ -324,7 +324,7 @@ pub struct SynthCore {
         }
         var p: usize = lp +% 1
         var sawAny = false
-        for p < rp limit 32 {
+        while p < rp limit 32 {
             p = SynthCore.skipHorizWs(src, pos0: p, hi: rp)
             if p >= rp {
                 break
@@ -353,7 +353,7 @@ pub struct SynthCore {
             return true
         }
         var p: usize = i
-        for p > off && (src[p -% 1] == ' ' || src[p -% 1] == '\t') limit 64 {
+        while p > off && (src[p -% 1] == ' ' || src[p -% 1] == '\t') limit 64 {
             p -%= 1
         }
         p >= off +% 2 && src[p -% 2] == '*' && src[p -% 1] == '/'
@@ -361,9 +361,9 @@ pub struct SynthCore {
 
     private static fun skipLeadingBlockComments(_ src: Span<u8>, pos0: usize, hi: usize) -> usize {
         var p: usize = SynthCore.skipHorizWs(src, pos0: pos0, hi: hi)
-        for p +% 1 < hi && src[p] == '/' && src[p +% 1] == '*' limit 16 {
+        while p +% 1 < hi && src[p] == '/' && src[p +% 1] == '*' limit 16 {
             var q: usize = p +% 2
-            for q +% 1 < hi limit 1024 {
+            while q +% 1 < hi limit 1024 {
                 if src[q] == '*' && src[q +% 1] == '/' {
                     q +%= 2
                     break
@@ -393,7 +393,7 @@ pub struct SynthCore {
         let nC: usize = SynthCore.collectCustomAttrs(src, &cOffs, &cLens)
         var pos: usize = 0
         var lineNo: u32 = 1
-        for pos < src.count limit 65_536 {
+        while pos < src.count limit 65_536 {
             let le: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
             let p: usize = SynthCore.skipLeadingBlockComments(src, pos0: pos, hi: le)
             if p < le && src[p] == '@' {

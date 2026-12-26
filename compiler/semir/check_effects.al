@@ -250,6 +250,57 @@ pub struct SemEffectCheck {
         0
     }
 
+    /// Monomorphic `effects(f)` effect-polymorphism forwarding check (`BSOTA-21`, `t823`).
+    ///
+    /// Resolves calling a higher-order function with base effects `calleeBaseMask` and a concrete
+    /// closure argument whose effect mask is `argClosureEffectMask` from a caller declaring
+    /// `callerDeclaredMask` — zero pessimistic `effIndirectConservative()` taint!
+    /// - Passes (`0`) in pure `no_alloc` callers when both callee and closure are pure `no_alloc`.
+    /// - Rejects allocating (`diagNoAllocViolated`), recursive (`diagNoRecursionViolated`),
+    ///   `unsafe` (`diagUndeclaredUnsafe`), or `io.*` (`diagUndeclaredIo`) closures.
+    /// - Preserves strict `constant_time` enforcement: rejects non-CT closures (`diagNonConstantTimeCall`)
+    ///   and CT-forbidden ops (`diagCtForbiddenInScope`).
+    pub static fun resolveForwardedEffects(
+        callerDeclaredMask: u64,
+        calleeBaseMask: u64,
+        argClosureEffectMask: u64
+    ) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result <= 6
+    } {
+        let effectiveActual: u64 = (calleeBaseMask | argClosureEffectMask) & 0xFFFF_FFF8
+        let covErr: u32 = SemEffectCheck.auditCovariantEffects(decl: callerDeclaredMask, actual: effectiveActual)
+        if covErr != 0 {
+            return covErr
+        }
+        if (callerDeclaredMask & SemEffectCheck.effConstantTime()) != 0 {
+            let ctForbiddenBits: u64 = SemEffectCheck.effAlloc() | SemEffectCheck.effNonDet() | SemEffectCheck.effCtForbidden() | 0xFFFF_FF00
+            if (effectiveActual & ctForbiddenBits) != 0 {
+                return SemEffectCheck.diagCtForbiddenInScope
+            }
+            if (argClosureEffectMask & SemEffectCheck.effConstantTime()) == 0 {
+                return SemEffectCheck.diagNonConstantTimeCall
+            }
+        }
+        0
+    }
+
+    /// Joins a monomorphized forwarded higher-order call's exact covariant effect mask into
+    /// `directEffects[callerIdx]` so full CSR fixed-point propagation stays exact without indirect taint.
+    pub static fun applyForwardedCallMask(
+        callerIdx: usize,
+        calleeBaseMask: u64,
+        argClosureEffectMask: u64,
+        directEffects: inout Span<u64>
+    )
+    spec {
+        effects no_alloc, no_recursion
+        requires callerIdx < directEffects.count
+    } {
+        directEffects[callerIdx] = directEffects[callerIdx] | ((calleeBaseMask | argClosureEffectMask) & 0xFFFF_FFF8)
+    }
+
     /// Backwards-compatible CSR call-graph effect checker (`fnCount <= 8_192`, fail-closed `diagCapacityOverflow`).
     /// Preserves all existing callers (`SemPipeline`, `EffectCaps`) while removing the old `fnCount <= 64` cycle cliff.
     pub static fun checkModuleEffects(

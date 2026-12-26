@@ -167,14 +167,14 @@ suite "MetalMlKernels static AL-SEC-05 & live Apple Silicon GPU ML compute" {
         expect(MetalMlKernels.verifyKernelSafety(groupSize: 256))
     }
 
-    target(darwin) serialized throws test "MetalMlKernels live Apple Silicon GPU RMSNorm parity vs CPU" {
+    @target(darwin) serialized throws test "MetalMlKernels live Apple Silicon GPU RMSNorm parity vs CPU" {
         if !MetalMlKernels.supportsLiveMetal() {
             return
         }
         expect(try MetalMlKernels.runVerifiedGpuRmsNorm(rows: 16, hiddenDim: 256))
     }
 
-    target(darwin) serialized throws test "MetalMlKernels live Apple Silicon GPU MatVec parity vs CPU" {
+    @target(darwin) serialized throws test "MetalMlKernels live Apple Silicon GPU MatVec parity vs CPU" {
         if !MetalMlKernels.supportsLiveMetal() {
             return
         }

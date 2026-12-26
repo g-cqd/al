@@ -341,7 +341,7 @@ pub struct DriverLlvmPco {
         let attr: u64 = DriverCapiNames.c3(mkAttr, ctx, kindId, 0)
         var tagged: u32 = 0
         var cur: u64 = DriverCapiNames.c1(firstFn, modVal)
-        for cur != 0 limit 16_384 {
+        while cur != 0 limit 16_384 {
             if (DriverCapiNames.c1(isDecl, cur) & 0xFFFF_FFFF) == 0 {
                 if DriverCapiNames.c4(getStrAttr, cur, 0xFFFF_FFFF, "al-no-alloc" as u64, 11) != 0 {
                     let _a: u64 = DriverCapiNames.c3(addAttr, cur, 0xFFFF_FFFF, attr)
@@ -378,7 +378,7 @@ pub struct DriverLlvmPco {
     private static fun allocaUseSafe(ptrVal: u64, _ syms: Span<u64>, depth: u32) -> bool {
         if depth > 4 { return false }
         var u: u64 = DriverCapiNames.c1(syms[0], ptrVal)
-        for u != 0 limit 256 {
+        while u != 0 limit 256 {
             if !DriverLlvmPco.oneAllocaUserSafe(ptrVal: ptrVal, user: DriverCapiNames.c1(syms[2], u), syms, depth: depth) { return false }
             u = DriverCapiNames.c1(syms[1], u)
         }
@@ -389,7 +389,7 @@ pub struct DriverLlvmPco {
         if depth > 4 { return 0 }
         var stamped: u32 = 0
         var u: u64 = DriverCapiNames.c1(syms[0], ptrVal)
-        for u != 0 limit 256 {
+        while u != 0 limit 256 {
             let user: u64 = DriverCapiNames.c1(syms[2], u)
             let opc: u64 = DriverCapiNames.c1(syms[6], user) & 0xFFFF_FFFF
             if opc == 27 || opc == 28 || opc == 45 {
@@ -424,7 +424,7 @@ pub struct DriverLlvmPco {
         let bb: u64 = DriverCapiNames.c1(syms[10], fnV)
         var ins: u64 = bb != 0 ? DriverCapiNames.c1(syms[11], bb) : 0
         var stamped: u32 = 0
-        for ins != 0 limit 2048 {
+        while ins != 0 limit 2048 {
             let opc: u64 = DriverCapiNames.c1(syms[6], ins) & 0xFFFF_FFFF
             if opc == 26 && DriverLlvmPco.allocaUseSafe(ptrVal: ins, syms, depth: 0) {
                 stamped +%= DriverLlvmPco.stampNoSanitizeUses(ptrVal: ins, syms, mdKind: mdKind, mdNode: emptyMd, depth: 0)
@@ -449,7 +449,7 @@ pub struct DriverLlvmPco {
         let nextFn: u64 = DriverLlvmPco.symLib(lib, "LLVMGetNextFunction")
         var total: u32 = 0
         var fnV: u64 = DriverCapiNames.c1(DriverLlvmPco.symLib(lib, "LLVMGetFirstFunction"), modVal)
-        for fnV != 0 limit 16_384 {
+        while fnV != 0 limit 16_384 {
             if (DriverCapiNames.c1(isDecl, fnV) & 0xFFFF_FFFF) == 0 {
                 total +%= DriverLlvmPco.stampSafeFnAllocas(lib, fnV: fnV, syms, mdKind: mdKind, emptyMd: emptyMd)
             }

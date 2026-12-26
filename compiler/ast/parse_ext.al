@@ -175,7 +175,56 @@ pub struct AstParseExt {
         AstArena.tokenIsWord(src, cur, 0x636E797361, len: 5) ? 0x1000 : 0
     }
 
-    /// Skips a `spec { ... }` block, returning `128` if `div` and `256` if `no_alloc` appear inside `effects`.
+    /// Parses `effects(paramName)` at `st[0]`, storing the parameter identifier token index in `outTokIdx[0]`.
+    pub static fun parseForwardedEffectParam(
+        _ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>, outTokIdx: inout Span<u32>
+    ) -> bool
+    spec { effects no_alloc, no_recursion; requires outTokIdx.count >= 1 } {
+        let cur: u64 = AstArena.cur(tokens, st)
+        if !AstArena.tokenMatches(src, cur, b"effects") { return false }
+        if tokenKind(AstArena.peek(tokens, st, 1)) != 35 { return false }
+        if tokenKind(AstArena.peek(tokens, st, 2)) != 25 { return false }
+        if tokenKind(AstArena.peek(tokens, st, 3)) != 36 { return false }
+        let _ek: u32 = AstArena.bump(tokens, &st)
+        let _lp: u32 = AstArena.bump(tokens, &st)
+        outTokIdx[0] = AstArena.bump(tokens, &st)
+        let _rp: u32 = AstArena.bump(tokens, &st)
+        true
+    }
+
+    /// Scans a `spec { ... }` block for all `effects(paramName)` forwarding clauses, storing each
+    /// parameter identifier token index in `outParamToks` and returning the count (up to `outParamToks.count`).
+    pub static fun scanSpecForwardedParams(
+        _ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>, outParamToks: inout Span<u32>
+    ) -> usize
+    spec { effects no_alloc, no_recursion } {
+        if tokenKind(AstArena.cur(tokens, st)) != 33 { return 0 }
+        let _o: u32 = AstArena.bump(tokens, &st)
+        var depth: u32 = 1
+        var count: usize = 0
+        var tokBox = Span<u32>(stack: 1)
+        while depth > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit tokens.count {
+            let cur: u64 = AstArena.cur(tokens, st)
+            let k: u8 = tokenKind(cur)
+            if k == 33 {
+                depth = depth +% 1
+                let _x0: u32 = AstArena.bump(tokens, &st)
+            } else if k == 34 {
+                depth -%= 1
+                let _x1: u32 = AstArena.bump(tokens, &st)
+            } else if depth == 1 && AstParseExt.parseForwardedEffectParam(src, tokens, &st, &tokBox) {
+                if count < outParamToks.count {
+                    outParamToks[count] = tokBox[0]
+                    count +%= 1
+                }
+            } else {
+                let _x2: u32 = AstArena.bump(tokens, &st)
+            }
+        }
+        count
+    }
+
+    /// Skips a `spec { ... }` block, returning `512` if `div`, `256` if `no_alloc`, and `1024` if `effects(param)` appear.
     pub static fun skipSpecAndScanDiv(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
         if tokenKind(AstArena.cur(tokens, st)) != 33 {
             return 0
@@ -183,22 +232,23 @@ pub struct AstParseExt {
         let _o: u32 = AstArena.bump(tokens, &st)
         var depth: u32 = 1
         var flags: u32 = 0
+        var tokBox = Span<u32>(stack: 1)
         while depth > 0 && tokenKind(AstArena.cur(tokens, st)) != 0 limit tokens.count {
             let cur: u64 = AstArena.cur(tokens, st)
             let k: u8 = tokenKind(cur)
             if k == 33 {
                 depth = depth +% 1
-            }
-            else if k == 34 {
+                let _x0: u32 = AstArena.bump(tokens, &st)
+            } else if k == 34 {
                 depth -%= 1
+                let _x1: u32 = AstArena.bump(tokens, &st)
+            } else if depth == 1 && AstParseExt.parseForwardedEffectParam(src, tokens, &st, &tokBox) {
+                flags |= 1024
+            } else {
+                if AstArena.tokenIsWord(src, cur, 0x766964, len: 3) { flags |= 512 }
+                else if AstArena.tokenIsWord(src, cur, 0x636F6C6C615F6F6E, len: 8) { flags |= 256 }
+                let _x2: u32 = AstArena.bump(tokens, &st)
             }
-            else if AstArena.tokenIsWord(src, cur, 0x766964, len: 3) {
-                flags |= 512
-            }
-            else if AstArena.tokenIsWord(src, cur, 0x636F6C6C615F6F6E, len: 8) {
-                flags |= 256
-            }
-            let _x: u32 = AstArena.bump(tokens, &st)
         }
         flags
     }

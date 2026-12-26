@@ -42,7 +42,7 @@ pub struct DriverInspectCli {
 
     private static fun findLineEnd(_ s: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
-        for i < hi && s[i] != '\n' limit 8192 {
+        while i < hi && s[i] != '\n' limit 8192 {
             i +%= 1
         }
         i
@@ -50,7 +50,7 @@ pub struct DriverInspectCli {
 
     private static fun skipHorizWs(_ s: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
-        for i < hi && (s[i] == ' ' || s[i] == '\t') limit 256 {
+        while i < hi && (s[i] == ' ' || s[i] == '\t') limit 256 {
             i +%= 1
         }
         i
@@ -146,7 +146,7 @@ pub struct DriverInspectCli {
         DriverFS.printStr(path)
         DriverFS.printStr(":\n")
         var pos: usize = 0
-        for pos < src.count limit 32_768 {
+        while pos < src.count limit 32_768 {
             let le: usize = DriverInspectCli.findLineEnd(src, pos0: pos, hi: src.count)
             let p: usize = DriverInspectCli.skipHorizWs(src, pos0: pos, hi: le)
             if showDeps && DriverInspectCli.matchAt(src, at: p, hi: le, b"use ") {
@@ -186,7 +186,7 @@ pub struct DriverInspectCli {
     private static fun parseMapArgs(argc: i32, _ argv: Str, flags: inout Span<u32>) -> Str {
         var target: Str = ""
         var i: i32 = 2
-        for i < argc limit 32 {
+        while i < argc limit 32 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if DriverFS.strEquals(a, "--sig") {
                 flags[0] |= 1
@@ -240,7 +240,7 @@ pub struct DriverInspectCli {
 
     private static fun lineContainsSym(_ src: Span<u8>, pos: usize, le: usize, _ sym: Str, sl: usize) -> bool {
         var k: usize = pos
-        for k +% sl <= le limit 4096 {
+        while k +% sl <= le limit 4096 {
             if DriverInspectCli.matchCStr(src, at: k, hi: le, sym) {
                 let bOk: bool = k == pos || !DriverInspectCli.isIdentByte(src[k -% 1])
                 let aOk: bool = k +% sl >= le || !DriverInspectCli.isIdentByte(src[k +% sl])
@@ -257,7 +257,7 @@ pub struct DriverInspectCli {
         let sl: usize = DriverFS.strLength(sym)
         var pos: usize = 0
         var lineNo: u32 = 1
-        for pos < src.count limit 32_768 {
+        while pos < src.count limit 32_768 {
             let le: usize = DriverInspectCli.findLineEnd(src, pos0: pos, hi: src.count)
             if DriverInspectCli.lineContainsSym(src, pos: pos, le: le, sym, sl: sl) {
                 DriverFS.printStr("  ")
@@ -276,7 +276,7 @@ pub struct DriverInspectCli {
 
     private static fun parseShowArgs(argc: i32, _ argv: Str, paths: inout Span<u64>, flags: inout Span<u32>) {
         var i: i32 = 2
-        for i < argc limit 32 {
+        while i < argc limit 32 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if DriverFS.strEquals(a, "--auto") {
                 flags[0] |= 1
@@ -345,7 +345,7 @@ pub struct DriverInspectCli {
     private static fun parseContextArgs(argc: i32, _ argv: Str, paths: inout Span<u64>, flags: inout Span<u32>) {
         flags[1] = 800
         var i: i32 = 2
-        for i < argc limit 32 {
+        while i < argc limit 32 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if DriverFS.strEquals(a, "--auto") {
                 flags[0] |= 1
@@ -372,7 +372,7 @@ pub struct DriverInspectCli {
         var pos: usize = startPos
         var depth: u32 = 0
         var sawOpen = false
-        for pos < src.count && used[0] < budgetBytes limit 16_384 {
+        while pos < src.count && used[0] < budgetBytes limit 16_384 {
             let le: usize = DriverInspectCli.findLineEnd(src, pos0: pos, hi: src.count)
             let lineLen: usize = le -% pos +% 1
             if used[0] +% lineLen > budgetBytes && sawOpen {
@@ -407,7 +407,7 @@ pub struct DriverInspectCli {
         var pos: usize = 0
         var docStart: usize = 0
         var hasDoc = false
-        for pos < src.count && used[0] < budgetBytes limit 32_768 {
+        while pos < src.count && used[0] < budgetBytes limit 32_768 {
             let le: usize = DriverInspectCli.findLineEnd(src, pos0: pos, hi: src.count)
             let p: usize = DriverInspectCli.skipHorizWs(src, pos0: pos, hi: le)
             if DriverInspectCli.matchAt(src, at: p, hi: le, b"///") {

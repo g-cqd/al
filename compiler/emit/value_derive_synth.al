@@ -158,7 +158,7 @@ pub struct ValueDeriveSynth {
         }
         let end: usize = off +% len
         var i: usize = off
-        for i +% 10 < end limit 262_144 {
+        while i +% 10 < end limit 262_144 {
             if src[i] == '/' && src[i +% 1] == '/' {
                 i = SynthCore.findByte(src, from: i, hi: end, ch: '\n') +% 1
                 continue

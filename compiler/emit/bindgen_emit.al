@@ -26,7 +26,7 @@ pub struct BindgenEmit {
     private static fun pushPackedSlot(_ code: u32, _ tbl: Span<u8>, _ fallback: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) {
         var i: usize = 0
         var idx: u32 = 1
-        for code >= 1 && code <= 14 && i < tbl.count limit 20 {
+        while code >= 1 && code <= 14 && i < tbl.count limit 20 {
             let bar: usize = BindgenEmit.findByte(tbl, from: i, hi: tbl.count, ch: '|')
             if idx == code { BindgenEmit.pushSlice(tbl, lo: i, hi: bar, &out, &pos)
                 return }
@@ -233,7 +233,7 @@ pub struct BindgenEmit {
         var depth: i32 = 0
         var first = true
         let sep: Span<u8> = mode < 5 ? b", " : b""
-        for i < hi limit 4096 {
+        while i < hi limit 4096 {
             let d: i32 = BindgenEmit.delimDelta(s[i])
             if d != 0 {
                 depth = (depth +% d) < 0 ? 0 : (depth +% d)
@@ -262,7 +262,7 @@ pub struct BindgenEmit {
         }
         let rLo: usize = BindgenEmit.skipWs(s, pos0: p +% 2, hi: s.count)
         var rHi: usize = rLo
-        for rHi < s.count && s[rHi] != '{' && s[rHi] != '\n' limit 256 {
+        while rHi < s.count && s[rHi] != '{' && s[rHi] != '\n' limit 256 {
             if BindgenEmit.matchAt(s, at: rHi, hi: s.count, b"spec") || BindgenEmit.matchAt(s, at: rHi, hi: s.count, b"throws") { break }
             rHi +%= 1
         }
@@ -323,7 +323,7 @@ pub struct BindgenEmit {
     private static fun hasAnyExport(_ s: Span<u8>) -> bool {
         if s.count < 10 { return false }
         var i: usize = 0
-        for i + 8 < s.count limit 262_144 {
+        while i + 8 < s.count limit 262_144 {
             let skipped: usize = BindgenLex.skipComment(s, at: i)
             if skipped > i { i = skipped +% 1
                 continue }
@@ -382,7 +382,7 @@ pub struct BindgenEmit {
         var emitted = Span<u32>(stack: 1)
         var braceDepth: u32 = 0
         var i: usize = 0
-        for i < s.count limit 262_144 {
+        while i < s.count limit 262_144 {
             let skipped: usize = BindgenLex.skipComment(s, at: i)
             if skipped > i { i = skipped +% 1
                 continue }

@@ -25,7 +25,7 @@ pub struct ExprSugarSynth {
         }
         let end: usize = off +% len
         var i: usize = off
-        for i +% 3 < end limit 262_144 {
+        while i +% 3 < end limit 262_144 {
             let b: u8 = src[i]
             if b == '/' && src[i +% 1] == '/' {
                 i = SynthCore.findByte(src, from: i, hi: end, ch: '\n') +% 1
@@ -56,7 +56,7 @@ pub struct ExprSugarSynth {
     ) -> usize {
         var count: usize = 0
         var p: usize = lo
-        for p < hi && count < 8 limit 32 {
+        while p < hi && count < 8 limit 32 {
             p = SynthCore.skipHorizWs(src, pos0: p, hi: hi)
             if p >= hi {
                 break
@@ -89,7 +89,7 @@ pub struct ExprSugarSynth {
 
     private static fun findInKeyword(_ src: Span<u8>, from lo: usize, hi: usize) -> usize {
         var i: usize = lo
-        for i +% 2 < hi limit 1024 {
+        while i +% 2 < hi limit 1024 {
             if SynthCore.matchAt(src, at: i, hi: hi, b" in ") || SynthCore.matchAt(src, at: i, hi: hi, b" in\n") {
                 return i
             }
@@ -118,7 +118,7 @@ pub struct ExprSugarSynth {
 
     private static fun srcUsesFunctional(_ src: Span<u8>) -> bool {
         var i: usize = 0
-        for i +% 12 < src.count limit 65_536 {
+        while i +% 12 < src.count limit 65_536 {
             if SynthCore.matchAt(src, at: i, hi: src.count, b"IntTransform") || SynthCore.matchAt(src, at: i, hi: src.count, b"IntPredicate") || SynthCore.matchAt(src, at: i, hi: src.count, b"SpanOps.") {
                 return true
             }
@@ -217,7 +217,7 @@ pub struct ExprSugarSynth {
         out: inout Span<u8>, pos: inout Span<usize>
     ) {
         var i: usize = lo
-        for i < hi limit 8192 {
+        while i < hi limit 8192 {
             var matched = false
             if SynthCore.isIdentByte(src[i]) && (i == lo || (!SynthCore.isIdentByte(src[i -% 1]) && src[i -% 1] != '.')) {
                 let ne: usize = SynthCore.scanIdentEnd(src, pos0: i, hi: hi)
@@ -242,7 +242,7 @@ pub struct ExprSugarSynth {
 
     private static fun isInlineArgClosure(_ src: Span<u8>, lineLo: usize, lb: usize) -> bool {
         var p: usize = lb
-        for p > lineLo limit 64 {
+        while p > lineLo limit 64 {
             p -%= 1
             let b: u8 = src[p]
             if b == ',' || b == '(' {
@@ -301,7 +301,7 @@ pub struct ExprSugarSynth {
 
     private static fun findSubExprStart(_ src: Span<u8>, lo: usize, hi: usize) -> usize {
         var i: usize = lo
-        for i +% 4 < hi limit 4096 {
+        while i +% 4 < hi limit 4096 {
             if src[i] == '(' && (SynthCore.matchAt(src, at: i, hi: hi, b"(switch ") || SynthCore.matchAt(src, at: i, hi: hi, b"(do {")) {
                 return i +% 1
             }
@@ -433,7 +433,7 @@ pub struct ExprSugarSynth {
         var vHi = Span<usize>(stack: 16)
         var vCnt = Span<usize>(stack: 1)
         var lineStart: usize = 0
-        for lineStart < src.count limit 65_536 {
+        while lineStart < src.count limit 65_536 {
             let le: usize = SynthCore.findByte(src, from: lineStart, hi: src.count, ch: '\n')
             lineStart = ExprSugarSynth.expandOneLine(src, lineStart: lineStart, le: le, &idBox, &vLo, &vHi, &vCnt, &out, &pos, &sBuf, &sPos)
         }

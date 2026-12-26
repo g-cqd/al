@@ -60,7 +60,7 @@ pub struct KeyPathTlsSynth {
         let hi: usize = off +% len
         var inStr = false
         var i: usize = off
-        for i < hi limit 262_144 {
+        while i < hi limit 262_144 {
             if KeyPathTlsSynth.isQuoteToggle(src, i: i, off: off) {
                 inStr = !inStr
             } else if !inStr && KeyPathTlsSynth.isCharLitAt(src, i: i, hi: hi) {
@@ -89,7 +89,7 @@ pub struct KeyPathTlsSynth {
     private static fun scanFieldInBody(_ src: Span<u8>, bodyStart: usize, fLo: usize, fLen: usize, outTy: inout Span<u32>) {
         var j: usize = bodyStart
         var depth: u32 = 1
-        for j < src.count && depth > 0 limit 4096 {
+        while j < src.count && depth > 0 limit 4096 {
             if src[j] == '{' {
                 depth +%= 1
             } else if src[j] == '}' {
@@ -97,7 +97,7 @@ pub struct KeyPathTlsSynth {
             } else if depth == 1 && KeyPathTlsSynth.isFieldDeclAt(src, j: j, fLo: fLo, fLen: fLen) {
                 let ts: usize = KeyPathTlsSynth.skipHorizWs(src, pos0: j +% fLen +% 1, hi: src.count)
                 var te: usize = ts
-                for te < src.count && !KeyPathTlsSynth.isTypeStop(src[te]) limit 64 {
+                while te < src.count && !KeyPathTlsSynth.isTypeStop(src[te]) limit 64 {
                     te +%= 1
                 }
                 let teT: usize = KeyPathTlsSynth.trimEnd(src, lo: ts, hi0: te)
@@ -113,7 +113,7 @@ pub struct KeyPathTlsSynth {
         outTy[0] = 0
         outTy[1] = 0
         var i: usize = 0
-        for i +% 7 < src.count limit 65_536 {
+        while i +% 7 < src.count limit 65_536 {
             if KeyPathTlsSynth.matchAt(src, at: i, hi: src.count, b"struct ") {
                 let ns: usize = KeyPathTlsSynth.skipHorizWs(src, pos0: i +% 7, hi: src.count)
                 let ne: usize = KeyPathTlsSynth.scanIdentEnd(src, pos0: ns, hi: src.count)
@@ -309,7 +309,7 @@ pub struct KeyPathTlsSynth {
         var changed = Span<u32>(stack: 1)
         var inStr = false
         var i: usize = 0
-        for i < src.count limit 262_144 {
+        while i < src.count limit 262_144 {
             let b: u8 = src[i]
             if b == '"' && (i == 0 || src[i -% 1] != '\\') {
                 inStr = !inStr

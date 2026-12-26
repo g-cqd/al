@@ -36,7 +36,7 @@ pub struct DriverMlCli {
 
     private static fun parseBindgenArgs(argc: i32, _ argv: Str, paths: inout Span<u64>, flags: inout Span<u32>) {
         var i: i32 = 2
-        for i < argc limit 32 {
+        while i < argc limit 32 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if DriverFS.strEquals(a, "--python") {
                 flags[0] = 1
@@ -288,7 +288,7 @@ pub struct DriverMlCli {
     private static fun parseAuditArgs(argc: i32, _ argv: Str, flags: inout Span<u32>) -> Str {
         var target: Str = ""
         var i: i32 = 2
-        for i < argc limit 32 {
+        while i < argc limit 32 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if DriverFS.strEquals(a, "--boundaries") { flags[0] |= 1 }
             else if DriverFS.strEquals(a, "--json") { flags[0] |= 2 }

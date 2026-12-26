@@ -16,7 +16,7 @@ pub struct GPUKernels: Sendable {
     /// GPUKernels.vectorAddU32(a, b, &out)
     /// out[0] == 7 && out[1] == 15
     /// ```
-    target(scalar)
+    @target(scalar)
     pub static fun vectorAddU32(_ a: Span<u32>, _ b: Span<u32>, out: inout Span<u32>)
     spec {
         requires a.count == b.count
@@ -28,7 +28,7 @@ pub struct GPUKernels: Sendable {
     }
 
     /// Fused multiply-add (`out[i] = a[i] *% scale +% b[i]`).
-    target(scalar)
+    @target(scalar)
     pub static fun fmaU32(_ a: Span<u32>, _ b: Span<u32>, scale: u32, out: inout Span<u32>)
     spec {
         requires a.count == b.count

@@ -26,7 +26,7 @@ pub struct DriverEmitLlvm {
     private static fun putS(_ s: Str, out: inout Span<u8>, pos: inout Span<usize>) {
         let raw = s as *u8
         var i: usize = 0
-        for raw[i] != 0 limit 4096 {
+        while raw[i] != 0 limit 4096 {
             DriverEmitLlvm.putB(raw[i], &out, &pos)
             i +%= 1
         }
@@ -34,7 +34,7 @@ pub struct DriverEmitLlvm {
 
     private static fun putSlice(_ raw: *u8, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) {
         var i: usize = lo
-        for i < hi limit 262_144 {
+        while i < hi limit 262_144 {
             DriverEmitLlvm.putB(raw[i], &out, &pos)
             i +%= 1
         }
@@ -43,7 +43,7 @@ pub struct DriverEmitLlvm {
     private static fun matchAt(_ raw: *u8, at: usize, lim: usize, _ pat: Str) -> bool {
         let p = pat as *u8
         var i: usize = 0
-        for p[i] != 0 limit 64 {
+        while p[i] != 0 limit 64 {
             if at +% i >= lim || raw[at +% i] != p[i] { return false }
             i +%= 1
         }
@@ -52,7 +52,7 @@ pub struct DriverEmitLlvm {
 
     private static fun findInLine(_ raw: *u8, lo: usize, hi: usize, _ pat: Str) -> usize {
         var i: usize = lo
-        for i < hi limit 16_384 {
+        while i < hi limit 16_384 {
             if DriverEmitLlvm.matchAt(raw, at: i, lim: hi, pat) { return i }
             i +%= 1
         }
@@ -100,7 +100,7 @@ pub struct DriverEmitLlvm {
         if i < hi && (raw[i] == '+' || raw[i] == '-') { neg = raw[i] == '-'
             i +%= 1 }
         var exp: i64 = 0
-        for i < hi && raw[i] >= '0' && raw[i] <= '9' limit 8 {
+        while i < hi && raw[i] >= '0' && raw[i] <= '9' limit 8 {
             exp = (exp *% 10) +% ((raw[i] -% '0') as i64)
             i +%= 1
         }
@@ -111,9 +111,9 @@ pub struct DriverEmitLlvm {
     private static fun scalePow10(_ vIn: f64, exp: i64) -> f64 {
         var v: f64 = vIn
         var e: i64 = exp
-        for e > 0 limit 64 { v = v * 10.0
+        while e > 0 limit 64 { v = v * 10.0
             e -%= 1 }
-        for e < 0 limit 64 { v = v / 10.0
+        while e < 0 limit 64 { v = v / 10.0
             e +%= 1 }
         v
     }
@@ -123,7 +123,7 @@ pub struct DriverEmitLlvm {
         var mant: u64 = 0
         var decDigs: u64 = 0
         var seenDot: u64 = 0
-        for i < hi limit 24 {
+        while i < hi limit 24 {
             let b: u8 = raw[i]
             if b == '.' { seenDot = 1 }
             else if b >= '0' && b <= '9' {
@@ -188,7 +188,7 @@ pub struct DriverEmitLlvm {
             return i +% 15 }
         if DriverEmitLlvm.matchAt(raw, at: i, lim: hi, " captures(") {
             var j: usize = i +% 10
-            for j < hi && raw[j] != ')' limit 64 { j +%= 1 }
+            while j < hi && raw[j] != ')' limit 64 { j +%= 1 }
             return j < hi ? (j +% 1) : j
         }
         let fx: usize = DriverEmitLlvm.tryRewriteF0x(raw, i: i, lo: lo, hi: hi, &out, &pos)
@@ -203,7 +203,7 @@ pub struct DriverEmitLlvm {
 
     private static fun rewriteBodyLine(_ raw: *u8, lo: usize, hi: usize, hasFloatTy: bool, out: inout Span<u8>, pos: inout Span<usize>) {
         var i: usize = lo
-        for i < hi limit 16_384 { i = DriverEmitLlvm.stepBodyToken(raw, i: i, lo: lo, hi: hi, hasFloatTy: hasFloatTy, &out, &pos) }
+        while i < hi limit 16_384 { i = DriverEmitLlvm.stepBodyToken(raw, i: i, lo: lo, hi: hi, hasFloatTy: hasFloatTy, &out, &pos) }
     }
 
     private static fun tryRewriteLifetime(_ raw: *u8, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) -> bool {
@@ -259,9 +259,9 @@ pub struct DriverEmitLlvm {
         var i: usize = 0
         var prevLo: usize = 0
         var prevHi: usize = 0
-        for i < rawLen limit 500_000 {
+        while i < rawLen limit 500_000 {
             var eol: usize = i
-            for eol < rawLen && raw[eol] != 10 limit 16_384 { eol +%= 1 }
+            while eol < rawLen && raw[eol] != 10 limit 16_384 { eol +%= 1 }
             let skipLine: bool = isMetalAir && (DriverEmitLlvm.matchAt(raw, at: i, lim: eol, "target triple = ") || DriverEmitLlvm.matchAt(raw, at: i, lim: eol, "target datalayout = "))
             if !skipLine {
                 DriverEmitLlvm.emitNormalizedLine(raw, pLo: prevLo, pHi: prevHi, lo: i, hi: eol, &out, &pos)
@@ -406,7 +406,7 @@ pub struct DriverEmitLlvm {
         let attr: u64 = unsafe { UnsafeRawBuffer.call5(mkStr, ctx, "target-cpu" as u64, 10, cpu as u64, cpuLen as u64) }
         if attr == 0 { return }
         var fnVal: u64 = unsafe { UnsafeRawBuffer.call1(firstFn, modVal) }
-        for fnVal != 0 limit 65_536 {
+        while fnVal != 0 limit 65_536 {
             if (unsafe { UnsafeRawBuffer.call1(isDecl, fnVal) } & 0xFFFF_FFFF) == 0 {
                 let _a: u64 = unsafe { UnsafeRawBuffer.call3(addAttr, fnVal, 0xFFFF_FFFF, attr) }
             }

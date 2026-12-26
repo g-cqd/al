@@ -8,6 +8,7 @@ use al.std.collections.btree
 use al.std.collections.deque
 use al.std.collections.dictionary
 use al.std.collections.heap
+use al.std.collections.iter
 use al.std.collections.ordered_dictionary
 use al.std.collections.ordered_set
 use al.std.collections.output_span

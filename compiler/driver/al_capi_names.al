@@ -107,7 +107,7 @@ pub struct DriverCapiNames {
             rev[0] = 48
             n = 1
         }
-        for v > 0 && n < 12 limit 12 {
+        while v > 0 && n < 12 limit 12 {
             let q: u32 = v / 10
             rev[n] = (48 +% (v -% q *% 10)) as u8
             v = q
@@ -328,7 +328,7 @@ pub struct DriverCapiNames {
         var depth: i32 = 0
         var flags: u32 = 0 // bit0=inType, bit1=hasPtr
         var kind: u32 = 0
-        for i < lim limit 64 {
+        while i < lim limit 64 {
             let tk: u8 = tokenKind(toks[i])
             if depth == 0 && tk == 39 {
                 outNext[0] = i +% 1
@@ -352,7 +352,7 @@ pub struct DriverCapiNames {
         var pi: usize = 0
         var any = false
         var nextBox = Span<usize>(stack: 1)
-        for i < lim && pi < pCnt limit 32 {
+        while i < lim && pi < pCnt limit 32 {
             let sk: u32 = DriverCapiNames.scanOneWasmParam(src, toks, startIdx: i, lim: lim, &nextBox)
             if sk != 0 { pKinds[pi] = sk
                 any = true }
@@ -365,7 +365,7 @@ pub struct DriverCapiNames {
     private static fun findCloseParen(_ toks: Span<u64>, lpIdx: usize) -> usize {
         var rpIdx: usize = lpIdx +% 1
         var depth: u32 = 1
-        for rpIdx < toks.count && depth > 0 limit 256 {
+        while rpIdx < toks.count && depth > 0 limit 256 {
             let tk: u8 = tokenKind(toks[rpIdx])
             if tk == 35 { depth +%= 1 }
             else if tk == 36 { depth -%= 1 }
@@ -478,7 +478,7 @@ pub struct DriverCapiNames {
         if ct.count < 44 || ct[43] == 0 { return }
         var pos: usize = 0
         var fname = Span<u8>(stack: 192)
-        for pos +% 5 <= bin.count limit 4096 {
+        while pos +% 5 <= bin.count limit 4096 {
             let w0: u64 = bin[pos]
             let w1: u64 = bin[pos +% 1]
             let w2: u64 = bin[pos +% 2]

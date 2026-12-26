@@ -30,7 +30,7 @@ pub struct DriverAsmTargets {
 
     private static fun skipWs(_ b: Span<u8>, from i: usize, end: usize) -> usize {
         var p: usize = i
-        for p < end && (b[p] == 32 || b[p] == 9) limit 256 { p +%= 1 }
+        while p < end && (b[p] == 32 || b[p] == 9) limit 256 { p +%= 1 }
         p
     }
 
@@ -45,7 +45,7 @@ pub struct DriverAsmTargets {
         if p >= end || b[p] != 34 { return false }
         let s: usize = p +% 1
         var e: usize = s
-        for e < end && b[e] != 34 limit 512 { e +%= 1 }
+        while e < end && b[e] != 34 limit 512 { e +%= 1 }
         if e >= end { return false }
         outSpan[0] = s as u32
         outSpan[1] = (e -% s) as u32
@@ -91,10 +91,10 @@ pub struct DriverAsmTargets {
 
     private static fun parseKvLine(_ b: Span<u8>, ls: usize, le: usize, base: usize, recs: inout Span<u32>) {
         var eq: usize = ls
-        for eq < le && b[eq] != 61 limit 128 { eq +%= 1 }
+        while eq < le && b[eq] != 61 limit 128 { eq +%= 1 }
         if eq >= le { return }
         var ke: usize = eq
-        for ke > ls && (b[ke -% 1] == 32 || b[ke -% 1] == 9) limit 128 { ke -%= 1 }
+        while ke > ls && (b[ke -% 1] == 32 || b[ke -% 1] == 9) limit 128 { ke -%= 1 }
         DriverAsmTargets.applyAsmField(b, kOff: ls, kLen: ke -% ls, vStart: eq +% 1, end: le, base: base, &recs)
     }
 
@@ -122,9 +122,9 @@ pub struct DriverAsmTargets {
         var cnt: usize = 0
         var inAsm = false
         var pos: usize = 0
-        for pos < toml.count limit 8192 {
+        while pos < toml.count limit 8192 {
             var le: usize = pos
-            for le < toml.count && toml[le] != 10 && toml[le] != 13 limit 1024 { le +%= 1 }
+            while le < toml.count && toml[le] != 10 && toml[le] != 13 limit 1024 { le +%= 1 }
             let ls: usize = DriverAsmTargets.skipWs(toml, from: pos, end: le)
             if ls < le && toml[ls] == 91 {
                 inAsm = DriverAsmTargets.parseAsmHeader(toml, ls: ls, le: le, cnt: cnt, cap: recs.count, &recs)
@@ -388,7 +388,7 @@ pub struct DriverAsmTargets {
             rev[0] = 48
             n = 1
         }
-        for v > 0 && n < 12 limit 12 {
+        while v > 0 && n < 12 limit 12 {
             let q: u32 = v / 10
             rev[n] = (48 +% (v -% q *% 10)) as u8
             v = q

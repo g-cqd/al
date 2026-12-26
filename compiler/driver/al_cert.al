@@ -124,7 +124,7 @@ pub struct DriverCert {
         let n: usize = DriverFS.strLength(ir)
         var defs: u32 = 0
         var i: usize = 0
-        for i +% 7 < n limit 262_144 {
+        while i +% 7 < n limit 262_144 {
             if (ir as *u8)[i] == 'd'
                 && (ir as *u8)[(i +% 1)] == 'e'
                 && (ir as *u8)[(i +% 2)] == 'f'

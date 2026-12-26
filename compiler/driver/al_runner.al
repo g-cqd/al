@@ -169,7 +169,7 @@ pub struct DriverRunner {
         fwdCnt[0] = 0
         var i: usize = 2
         let nArgs = argc as usize
-        for i < nArgs limit 1024 {
+        while i < nArgs limit 1024 {
             let arg = argvPtr[i] as Str
             if (arg as *u8)[0] == '-' {
                 i +%= DriverRunner.parseOneRunnerFlag(argvPtr, i: i, nArgs: nArgs, &cfg, &partCfg, &fwdFlags, &fwdCnt)
@@ -193,7 +193,7 @@ pub struct DriverRunner {
         var hadPos = false
         var i: usize = 2
         let nArgs = argc as usize
-        for i < nArgs limit 1024 {
+        while i < nArgs limit 1024 {
             let arg = argvPtr[i] as Str
             if (DriverRunner.isRunnerValueFlag(arg) || DriverRunner.isForwardedValueFlag(arg) || DriverLlvmOpt.isCliValueFlag(arg)) && i +% 1 < nArgs {
                 i +%= 2
@@ -249,7 +249,7 @@ pub struct DriverRunner {
             digits[0] = '0'
             n = 1
         } else {
-            for v > 0 limit 10 {
+            while v > 0 limit 10 {
                 digits[n] = ('0' +% ((v % 10) as u8)) as u8
                 v = v / 10
                 n +%= 1
@@ -404,8 +404,8 @@ pub struct DriverRunner {
         var counts = Span<u32>(stack: 3)
         var logBuf = Span<u8>(stack: 64)
         var next: usize = 0
-        for next < total || counts[2] > 0 limit 16_384 {
-            for next < total && (counts[2] as usize) < maxJobs limit 32 {
+        while next < total || counts[2] > 0 limit 16_384 {
+            while next < total && (counts[2] as usize) < maxJobs limit 32 {
                 let s: usize = DriverRunner.findFreeSlot(slotPids, maxJobs: maxJobs)
                 if s >= maxJobs { break }
                 let pStr: Str = pathPool[(selectedOffs[next] as usize)..pathPool.count].ptr

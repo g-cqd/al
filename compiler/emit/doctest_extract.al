@@ -30,7 +30,7 @@ pub struct DocTestExtract {
         var digits = Span<u8>(stack: 12)
         var dn: usize = 0
         var nc: usize = n0
-        for nc > 0 && dn < 12 limit 12 {
+        while nc > 0 && dn < 12 limit 12 {
             digits[dn] = ('0' as u8) +% ((nc % 10) as u8)
             nc = nc / 10
             dn +%= 1
@@ -67,7 +67,7 @@ pub struct DocTestExtract {
 
     private static fun skipHorizWs(_ src: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
-        for i < hi && (src[i] == ' ' || src[i] == '\t') limit 256 {
+        while i < hi && (src[i] == ' ' || src[i] == '\t') limit 256 {
             i +%= 1
         }
         i
@@ -75,7 +75,7 @@ pub struct DocTestExtract {
 
     private static fun findLineEnd(_ src: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
-        for i < hi && src[i] != '\n' limit 4096 {
+        while i < hi && src[i] != '\n' limit 4096 {
             i +%= 1
         }
         i
@@ -171,7 +171,7 @@ pub struct DocTestExtract {
         var count = Span<usize>(stack: 1)
         var inBlock = Span<u32>(stack: 1)
         var i: usize = 0
-        for i < src.count limit 65_536 {
+        while i < src.count limit 65_536 {
             let lineEnd: usize = DocTestExtract.findLineEnd(src, pos0: i, hi: src.count)
             let dOff: usize = DocTestExtract.stripDocPrefix(src, lo: i, hi: lineEnd)
             if dOff > lineEnd {

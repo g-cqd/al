@@ -193,7 +193,7 @@ pub struct DriverAnalyze {
             }
             let fToks: Span<u64> = tokPool[tO..(tO +% tC)]
             var pos: usize = 0
-            for pos +% win <= tC limit 4096 {
+            while pos +% win <= tC limit 4096 {
                 let h: u64 = DriverAnalyze.hashTokenKindWindow(fToks, start: pos, win: win)
                 if DriverAnalyze.insertCloneWin(&seen, &seenFile, h: h, fileIdx: fi as u32) {
                     if clones < 20 {

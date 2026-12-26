@@ -229,6 +229,65 @@ spec {
     e3 == SemEffectCheck.diagNoRecursionViolated
 }
 
+/// Verifies monomorphic `effects(f)` effect-polymorphism forwarding in `SemEffectCheck` (`BSOTA-21`, `t823`).
+pub fun testForwardedEffectsPoly() -> bool
+spec {
+    effects no_alloc, no_recursion
+} {
+    let noAlloc: u64 = SemEffectCheck.effNoAlloc()
+    let noRec: u64 = SemEffectCheck.effNoRecursion()
+    let ct: u64 = SemEffectCheck.effConstantTime()
+
+    // 1. Pure `no_alloc` caller + pure higher-order callee + pure closure -> PASS (0)
+    if SemEffectCheck.resolveForwardedEffects(callerDeclaredMask: noAlloc, calleeBaseMask: 0, argClosureEffectMask: 0) != 0 {
+        return false
+    }
+    // 2. Pure `no_alloc` caller + allocating closure -> REJECT diagNoAllocViolated (1)
+    if SemEffectCheck.resolveForwardedEffects(callerDeclaredMask: noAlloc, calleeBaseMask: 0, argClosureEffectMask: SemEffectCheck.effAlloc()) != SemEffectCheck.diagNoAllocViolated {
+        return false
+    }
+    // 3. Pure caller + `io.net` closure -> REJECT diagUndeclaredIo (4)
+    if SemEffectCheck.resolveForwardedEffects(callerDeclaredMask: noAlloc, calleeBaseMask: 0, argClosureEffectMask: SemEffectCheck.effIoCap(2)) != SemEffectCheck.diagUndeclaredIo {
+        return false
+    }
+    // 4. `no_recursion` caller + recursive closure -> REJECT diagNoRecursionViolated (2)
+    if SemEffectCheck.resolveForwardedEffects(callerDeclaredMask: noRec, calleeBaseMask: 0, argClosureEffectMask: SemEffectCheck.effRec()) != SemEffectCheck.diagNoRecursionViolated {
+        return false
+    }
+    // 5. `constant_time` caller + pure CT closure -> PASS (0)
+    if SemEffectCheck.resolveForwardedEffects(callerDeclaredMask: ct, calleeBaseMask: 0, argClosureEffectMask: ct) != 0 {
+        return false
+    }
+    // 6. `constant_time` caller + non-CT closure -> REJECT diagNonConstantTimeCall (5)
+    if SemEffectCheck.resolveForwardedEffects(callerDeclaredMask: ct, calleeBaseMask: 0, argClosureEffectMask: 0) != SemEffectCheck.diagNonConstantTimeCall {
+        return false
+    }
+    // 7. `constant_time` caller + CT-forbidden closure -> REJECT diagCtForbiddenInScope (6)
+    if SemEffectCheck.resolveForwardedEffects(callerDeclaredMask: ct, calleeBaseMask: 0, argClosureEffectMask: ct | SemEffectCheck.effCtForbidden()) != SemEffectCheck.diagCtForbiddenInScope {
+        return false
+    }
+    // 8. Transitive CSR propagation via `applyForwardedCallMask`: root (no_alloc) -> mid -> ho(allocClosure) -> REJECT (1)
+    var rp = Span<u32>(stack: 3)
+    rp[0] = 0
+    rp[1] = 1
+    rp[2] = 1
+    var ci = Span<u32>(stack: 1)
+    ci[0] = 1
+    var decl = Span<u64>(stack: 2)
+    decl[0] = noAlloc
+    decl[1] = 0
+    var dir = Span<u64>(stack: 2)
+    dir[0] = 0
+    dir[1] = 0
+    SemEffectCheck.applyForwardedCallMask(callerIdx: 1, calleeBaseMask: 0, argClosureEffectMask: SemEffectCheck.effAlloc(), &dir)
+    var act = Span<u64>(stack: 2)
+    var indeg = Span<u32>(stack: 2)
+    var vis = Span<u8>(stack: 2)
+    var topo = Span<u32>(stack: 2)
+    var diag = Span<u32>(stack: 2)
+    SemEffectCheck.checkModuleEffects(fnCount: 2, rp, ci, decl, dir, &act, &indeg, &vis, &topo, &diag) == SemEffectCheck.diagNoAllocViolated
+}
+
 test "SemIR IFC: secret laundering, secret branch, and untrusted sink rejection" {
     expect(testIfcChecker())
 }
@@ -243,4 +302,8 @@ test "SemIR Escape & Concurrency: local escape and async mutable/linear capture 
 
 test "SemIR Effects: transitive no_alloc, io<Cap>, and Kahn cycle no_recursion rejection" {
     expect(testTransitiveEffects())
+}
+
+test "SemIR Effects Poly: monomorphic effects(f) forwarding passes pure closures & rejects alloc/IO/non-CT" {
+    expect(testForwardedEffectsPoly())
 }

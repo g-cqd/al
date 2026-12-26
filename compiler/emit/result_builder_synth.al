@@ -13,7 +13,7 @@ pub struct ResultBuilderSynth {
         var depth: u32 = 1
         var i: usize = openBrace +% 1
         var inStr = false
-        for i < hi && depth > 0 limit 65_536 {
+        while i < hi && depth > 0 limit 65_536 {
             let b: u8 = src[i]
             if b == '"' && (i == 0 || src[i -% 1] != '\\') {
                 inStr = !inStr
@@ -61,7 +61,7 @@ pub struct ResultBuilderSynth {
         tLen[slot] = 0
         let pat: Span<u8> = b"buildOptional("
         var i: usize = bodyLo
-        for i +% pat.count < bodyHi limit 4096 {
+        while i +% pat.count < bodyHi limit 4096 {
             if SynthCore.matchAt(src, at: i, hi: bodyHi, pat) {
                 let col: usize = SynthCore.findByte(src, from: i +% pat.count, hi: bodyHi, ch: ':')
                 if col < bodyHi {
@@ -82,7 +82,7 @@ pub struct ResultBuilderSynth {
         bPartial: inout Span<u32>, optOffs: inout Span<u32>, optLens: inout Span<u32>
     ) -> usize {
         var j: usize = start
-        for j +% 7 < src.count limit 64 {
+        while j +% 7 < src.count limit 64 {
             if SynthCore.matchAt(src, at: j, hi: src.count, b"struct ") {
                 let ns: usize = SynthCore.skipWs(src, pos0: j +% 7, hi: src.count)
                 let ne: usize = SynthCore.scanIdentEnd(src, pos0: ns, hi: src.count)
@@ -107,7 +107,7 @@ pub struct ResultBuilderSynth {
     ) -> usize {
         var n: usize = 0
         var i: usize = 0
-        for i < src.count && n < 16 limit 65_536 {
+        while i < src.count && n < 16 limit 65_536 {
             if src[i] == '@' && SynthCore.isAtLineStart(src, idx: i, off: 0)
                 && SynthCore.matchAt(src, at: i, hi: src.count, b"@resultBuilder") {
                 let nextI: usize = ResultBuilderSynth.parseOneBuilder(src, start: i +% 14, slot: n, &bOffs, &bLens, &bPartial, &optOffs, &optLens)
@@ -154,7 +154,7 @@ pub struct ResultBuilderSynth {
         var cur: usize = lo
         var depth: i32 = 0
         var inStr = false
-        for i < hi && n[0] < 32 limit 16_384 {
+        while i < hi && n[0] < 32 limit 16_384 {
             let b: u8 = src[i]
             if b == '"' && (i == 0 || src[i -% 1] != '\\') {
                 inStr = !inStr
@@ -356,7 +356,7 @@ pub struct ResultBuilderSynth {
         var pos = Span<usize>(stack: 1)
         var changed = false
         var i: usize = 0
-        for i < src.count limit 65_536 {
+        while i < src.count limit 65_536 {
             if src[i] == '@' && SynthCore.isAtLineStart(src, idx: i, off: 0) {
                 let nextI: usize = ResultBuilderSynth.tryExpandAnnotatedFn(src, at: i, nB: nB, bOffs, bLens, bPartial, optOffs, optLens, &out, &pos)
                 if nextI > 0 {

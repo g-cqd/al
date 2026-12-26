@@ -296,6 +296,92 @@ pub struct EffectCaps {
         budgetErrs +% (ioErrs != 0 ? 1 : 0)
     }
 
+    private static fun findParamIndexBySpan(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        fnNode: u32, nameLo: usize, nameHi: usize
+    ) -> i32 {
+        let mOff = AstArena.nodeA(ast, fnNode) as usize
+        if mOff +% 1 >= extra.count { return -1 }
+        let pOff = extra[mOff] as usize
+        let pCnt = extra[mOff +% 1] as usize
+        let wantLen: usize = nameHi -% nameLo
+        for pi in 0..pCnt {
+            if pOff +% pi >= extra.count { break }
+            let pTok = AstArena.nodeToken(ast, extra[pOff +% pi]) as usize
+            if pTok < tokens.count && tokenLength(tokens[pTok]) == wantLen {
+                let pStart: usize = tokenOffset(tokens[pTok])
+                if pStart +% wantLen <= src.count && nameHi <= src.count {
+                    var eq = true
+                    for k in 0..wantLen { if src[pStart +% k] != src[nameLo +% k] { eq = false } }
+                    if eq { return pi as i32 }
+                }
+            }
+        }
+        -1
+    }
+
+    private static fun fnHeaderByteRange(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, fnNode: u32, outRange: inout Span<usize>
+    ) -> bool {
+        let fnTok = AstArena.nodeToken(ast, fnNode) as usize
+        let bodyNode: u32 = AstArena.nodeB(ast, fnNode)
+        if fnTok >= tokens.count || bodyNode == 0 { return false }
+        let bodyTok = AstArena.nodeToken(ast, bodyNode) as usize
+        if bodyTok >= tokens.count || bodyTok <= fnTok { return false }
+        let lo: usize = tokenOffset(tokens[fnTok])
+        let hi: usize = tokenOffset(tokens[bodyTok])
+        if hi <= lo || hi > src.count { return false }
+        outRange[0] = lo
+        outRange[1] = hi
+        true
+    }
+
+    /// Extracts all monomorphic `effects(paramName)` forwarded closure parameter indices from `fnNode`'s
+    /// `spec { ... }` header (supports `effects(fn)` and `effects no_alloc, effects(f), effects(g)`).
+    /// Returns the number of resolved parameter indices written into `outParamIndices`.
+    pub static fun forwardedEffectParamsForFn(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        fnNode: u32, outParamIndices: inout Span<u32>
+    ) -> usize {
+        var hdr = Span<usize>(stack: 2)
+        if !EffectCaps.fnHeaderByteRange(src, tokens, ast, fnNode: fnNode, &hdr) { return 0 }
+        let hi: usize = hdr[1]
+        var found: usize = 0
+        var i: usize = hdr[0]
+        while i +% 9 <= hi limit 2048 {
+            if SynthCore.matchAt(src, at: i, hi: hi, b"effects(") {
+                let p0: usize = SynthCore.skipHorizWs(src, pos0: i +% 8, hi: hi)
+                let p1: usize = SynthCore.scanIdentEnd(src, pos0: p0, hi: hi)
+                let rp: usize = SynthCore.skipHorizWs(src, pos0: p1, hi: hi)
+                if p1 > p0 && rp < hi && src[rp] == ')' {
+                    let pIdx: i32 = EffectCaps.findParamIndexBySpan(src, tokens, ast, extra, fnNode: fnNode, nameLo: p0, nameHi: p1)
+                    if pIdx >= 0 && found < outParamIndices.count {
+                        outParamIndices[found] = pIdx as u32
+                        found +%= 1
+                    }
+                    i = rp +% 1
+                    continue
+                }
+            }
+            i +%= 1
+        }
+        found
+    }
+
+    /// Resolves a higher-order call to `calleeFnNode` passing a closure with `argClosureEffectMask`
+    /// from a caller declaring `callerDeclMask`.
+    /// When `calleeFnNode` declares `effects(param)` forwarding, delegates to `SemEffectCheck.resolveForwardedEffects`;
+    /// otherwise falls back conservatively to `SemEffectCheck.effIndirectConservative()`.
+    pub static fun resolveHigherOrderCall(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        callerDeclMask: u64, calleeFnNode: u32, calleeBaseMask: u64, argClosureEffectMask: u64
+    ) -> u32 {
+        var fwd = Span<u32>(stack: 4)
+        let nFwd: usize = EffectCaps.forwardedEffectParamsForFn(src, tokens, ast, extra, fnNode: calleeFnNode, &fwd)
+        let effArg: u64 = nFwd > 0 ? argClosureEffectMask : SemEffectCheck.effIndirectConservative()
+        SemEffectCheck.resolveForwardedEffects(callerDeclaredMask: callerDeclMask, calleeBaseMask: calleeBaseMask, argClosureEffectMask: effArg)
+    }
+
     /// Runs BOTH transitive `effects io.*` capability checking AND static `@budget(...)` enforcement.
     pub static fun auditModuleIoCapsAndBudgets(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,

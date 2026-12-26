@@ -360,7 +360,7 @@ pub linear struct KqueueReactor: Releasable {
     spec { effects io.net, no_alloc, no_recursion } { POSIXNet.closeFileDescriptor(self.kqueueDescriptor) }
 }
 
-target(macos)
+@target(macos)
 test "KqueueReactor accepts and echoes loopback TCP via raw Span<u8> syscalls" {
     var succeeded = false
     do {

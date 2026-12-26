@@ -11,7 +11,7 @@ use compiler.emit.c11_buf
 pub struct C11RtEmit {
     private static fun putString(_ s: Str, out: inout Span<u8>, cur: inout Span<u32>) {
         var i: usize = 0
-        for i < 512 limit 512 {
+        while i < 512 limit 512 {
             let b: u8 = unsafe { UnsafeRawBuffer.stringByte(s, at: i) }
             if b == 0 {
                 break

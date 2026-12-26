@@ -87,6 +87,11 @@ pub struct SemaOverload {
 
     private static fun isDeclStop(_ tk: u8) -> bool { tk == 33 || tk == 34 || tk == 40 || tk == 6 || tk == 7 || tk == 8 }
 
+    private static fun isTargetToken(_ src: Span<u8>, _ tok: u64) -> bool {
+        let tk: u8 = tokenKind(tok)
+        (tk == 25 && AstArena.tokenMatches(src, tok, b"target")) || (tk == 32 && AstArena.tokenMatches(src, tok, b"@target"))
+    }
+
     private static fun hasTargetVariantPrefix(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> bool {
         let hi = nameToken as usize
         let lo: usize = hi > 24 ? (hi -% 24) : 0
@@ -94,7 +99,7 @@ pub struct SemaOverload {
         while i > lo limit 24 {
             i -%= 1
             if SemaOverload.isDeclStop(tokenKind(tokens[i])) { return false }
-            if tokenKind(tokens[i]) == 25 && AstArena.tokenMatches(src, tokens[i], b"target") && i +% 1 < hi && tokenKind(tokens[i +% 1]) == 35 { return true }
+            if SemaOverload.isTargetToken(src, tokens[i]) && i +% 1 < hi && tokenKind(tokens[i +% 1]) == 35 { return true }
         }
         false
     }

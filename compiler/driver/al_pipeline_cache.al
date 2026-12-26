@@ -85,19 +85,19 @@ pub struct DriverPipelineCache {
 
     private static fun trimLo(_ s: Span<u8>, lo: usize, hi: usize) -> usize {
         var i: usize = lo
-        for i < hi && i < s.count && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r') limit 256 { i +%= 1 }
+        while i < hi && i < s.count && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r') limit 256 { i +%= 1 }
         i
     }
 
     private static fun scanLineEnd(_ s: Span<u8>, from cur: usize) -> usize {
         var eol: usize = cur
-        for eol < s.count && s[eol] != '\n' limit 1024 { eol +%= 1 }
+        while eol < s.count && s[eol] != '\n' limit 1024 { eol +%= 1 }
         eol
     }
 
     private static fun findOpenBracketOnLine(_ toml: Span<u8>, from lo: usize, eol: usize, outSpan: inout Span<usize>) -> bool {
         var j: usize = lo +% 6
-        for j < eol && toml[j] != '[' limit 128 { j +%= 1 }
+        while j < eol && toml[j] != '[' limit 128 { j +%= 1 }
         if j >= eol || toml[j] != '[' { return false }
         outSpan[0] = j +% 1
         outSpan[1] = eol
@@ -112,7 +112,7 @@ pub struct DriverPipelineCache {
     private static fun findInputsBracket(_ toml: Span<u8>, from stepOff: usize, outSpan: inout Span<usize>) -> bool {
         var cur: usize = DriverPipelineCache.scanLineEnd(toml, from: stepOff)
         if cur < toml.count { cur +%= 1 }
-        for cur < toml.count limit 256 {
+        while cur < toml.count limit 256 {
             let eol: usize = DriverPipelineCache.scanLineEnd(toml, from: cur)
             let lo: usize = DriverPipelineCache.trimLo(toml, lo: cur, hi: eol)
             if lo < eol && toml[lo] == '[' { return false }
@@ -127,7 +127,7 @@ pub struct DriverPipelineCache {
     private static fun readQuotedInput(_ toml: Span<u8>, from start: usize, hi: usize, pBuf: inout Span<u8>, outLen: inout Span<usize>) -> usize {
         var i: usize = start +% 1
         var pl: usize = 0
-        for i < hi && toml[i] != '"' limit 512 {
+        while i < hi && toml[i] != '"' limit 512 {
             if pl +% 1 < pBuf.count {
                 pBuf[pl] = toml[i]
                 pl +%= 1
@@ -166,7 +166,7 @@ pub struct DriverPipelineCache {
         var plBox = Span<usize>(stack: 1)
         var i: usize = span[0]
         let hi: usize = span[1]
-        for i < hi limit 128 {
+        while i < hi limit 128 {
             i = DriverPipelineCache.trimLo(toml, lo: i, hi: hi)
             if i >= hi || toml[i] == ']' { return }
             if toml[i] == ',' { i +%= 1

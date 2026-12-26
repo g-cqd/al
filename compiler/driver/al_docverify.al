@@ -471,7 +471,7 @@ pub struct DriverDocVerify {
         var mode: u32 = 0
         var target: Str = ""
         var i: i32 = 2
-        for i < argc limit 32 {
+        while i < argc limit 32 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if DriverFS.strEquals(a, "--verify") {
                 mode = 1

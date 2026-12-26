@@ -264,7 +264,7 @@ pub struct C11StmtEmit {
     ) {
         if cur.count < 64 || to <= from { return }
         var i: usize = to
-        for i > from limit 24 {
+        while i > from limit 24 {
             i -%= 1
             let entry: u32 = cur[33 +% i]
             if (entry & 0x8000_0000) != 0 {

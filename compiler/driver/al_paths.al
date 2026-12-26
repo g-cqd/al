@@ -20,7 +20,7 @@ pub struct DriverPaths {
     private static fun strLength(_ text: Str) -> usize {
         let p = text as *u8
         var n: usize = 0
-        for p[n] != 0 limit 4096 {
+        while p[n] != 0 limit 4096 {
             n +%= 1
         }
         n

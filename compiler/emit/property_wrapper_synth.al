@@ -194,7 +194,7 @@ pub struct PropertyWrapperSynth {
     ) {
         var i: usize = lineLo
         var inStr = false
-        for i < lineHi limit 8192 {
+        while i < lineHi limit 8192 {
             let b: u8 = src[i]
             if b == '"' && (i == lineLo || src[i -% 1] != '\\') {
                 inStr = !inStr
@@ -295,7 +295,7 @@ pub struct PropertyWrapperSynth {
         var lm = Span<usize>(stack: 2)
         var st = Span<u32>(stack: 2)
         var lineStart: usize = 0
-        for lineStart < src.count limit 65_536 {
+        while lineStart < src.count limit 65_536 {
             let le: usize = SynthCore.findByte(src, from: lineStart, hi: src.count, ch: '\n')
             let nextLine: usize = le < src.count ? (le +% 1) : src.count
             let p: usize = SynthCore.skipHorizWs(src, pos0: lineStart, hi: le)

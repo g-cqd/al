@@ -23,7 +23,7 @@ pub struct DriverScript {
 
     private static fun putSlice(_ src: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) {
         var i: usize = lo
-        for i < hi && i < src.count && pos[0] < out.count limit 65_536 {
+        while i < hi && i < src.count && pos[0] < out.count limit 65_536 {
             out[pos[0]] = src[i]
             pos[0] +%= 1
             i +%= 1
@@ -38,14 +38,14 @@ pub struct DriverScript {
             tmp[0] = '0'
             n = 1
         } else {
-            for v > 0 && n < 12 limit 12 {
+            while v > 0 && n < 12 limit 12 {
                 tmp[n] = ('0' as u8) +% ((v % 10) as u8)
                 v = v / 10
                 n +%= 1
             }
         }
         var k: usize = n
-        for k > 0 && pos[0] < out.count limit 12 {
+        while k > 0 && pos[0] < out.count limit 12 {
             k -%= 1
             out[pos[0]] = tmp[k]
             pos[0] +%= 1
@@ -94,7 +94,7 @@ pub struct DriverScript {
     private static fun readReplLine(line: inout Span<u8>, eofOut: inout Span<u8>) -> usize {
         var n: usize = 0
         eofOut[0] = 0
-        for n < 4095 limit 4096 {
+        while n < 4095 limit 4096 {
             var ch = Span<u8>(stack: 1)
             if (read(0, ch.ptr, 1) as u64) != 1 {
                 eofOut[0] = 1
@@ -120,9 +120,9 @@ pub struct DriverScript {
         _ src: Span<u8>, start: usize, len: usize, wantUse: bool, out: inout Span<u8>, pos: inout Span<usize>
     ) {
         var cur: usize = start
-        for cur < len limit 2048 {
+        while cur < len limit 2048 {
             var eol: usize = cur
-            for eol < len && src[eol] != '\n' limit 4096 {
+            while eol < len && src[eol] != '\n' limit 4096 {
                 eol = eol +% 1
             }
             let isUse: bool = DriverScript.isUseLine(src, lo: cur, hi: eol)
@@ -144,7 +144,7 @@ pub struct DriverScript {
         var start: usize = 0
         if len >= 2 && src[0] == '#' && src[1] == '!' {
             start = 2
-            for start < len && src[start] != '\n' limit 1024 {
+            while start < len && src[start] != '\n' limit 1024 {
                 start = start +% 1
             }
             if start < len {

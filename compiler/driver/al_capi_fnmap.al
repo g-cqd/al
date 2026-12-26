@@ -60,7 +60,7 @@ pub struct DriverCapiFnMap {
         var h: u64 = 14_695_981_039_346_656_037
         var i: usize = 0
         var seenSep = false
-        for i < fname.count limit 192 {
+        while i < fname.count limit 192 {
             let b: u8 = fname[i]
             if b == 0 {
                 break
@@ -168,7 +168,7 @@ pub struct DriverCapiFnMap {
         if hi == 0 || hi >= toks.count { return true }
         let lo: usize = hi > 32 ? (hi -% 32) : 0
         var i: usize = hi
-        for i > lo limit 32 {
+        while i > lo limit 32 {
             i -%= 1
             let tk: u8 = tokenKind(toks[i])
             if DriverCapiFnMap.isDeclBoundary(tk) { return false }
@@ -266,7 +266,7 @@ pub struct DriverCapiFnMap {
     pub static fun collectRefBloom(_ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>, refBits: inout Span<u64>) {
         var pos: usize = 0
         var cname = Span<u8>(stack: 192)
-        for pos +% 5 <= bin.count limit 4096 {
+        while pos +% 5 <= bin.count limit 4096 {
             let w0: u64 = bin[pos]
             if (w0 & 0xFFFF) != 0xA1F0 { break }
             let w2: u64 = bin[pos +% 2]
@@ -307,7 +307,7 @@ pub struct DriverCapiFnMap {
         var fname = Span<u8>(stack: 192)
         var ptys = Span<u64>(stack: 24)
         var meta = Span<u64>(stack: 9)
-        for pos +% 5 <= bin.count limit 4096 {
+        while pos +% 5 <= bin.count limit 4096 {
             let w0: u64 = bin[pos]
             if (w0 & 0xFFFF) != 0xA1F0 { break }
             let w1: u64 = bin[pos +% 1]
@@ -390,7 +390,7 @@ pub struct DriverCapiFnMap {
 
     private static fun cstrLen(_ s: Span<u8>) -> usize {
         var n: usize = 0
-        for n < s.count && s[n] != 0 limit 192 { n +%= 1 }
+        while n < s.count && s[n] != 0 limit 192 { n +%= 1 }
         n
     }
 
@@ -465,7 +465,7 @@ pub struct DriverCapiFnMap {
         var bestScore: u32 = 99
         var lenBox = Span<u64>(stack: 1)
         var fnV: u64 = DriverCapiNames.c1(api[101], ct[18])
-        for fnV != 0 limit 16_384 {
+        while fnV != 0 limit 16_384 {
             let np: u64 = DriverCapiNames.c2(getName2, fnV, lenBox.rawPtr as u64)
             let cLen = lenBox[0] as usize
             if np != 0 && cLen > 0 && cLen < 190 {

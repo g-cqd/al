@@ -223,7 +223,7 @@ pub struct DriverCache {
         DriverCache.initKPart1(&k)
         DriverCache.initKPart2(&k)
         var off: usize = 0
-        for off +% 64 <= dataLen limit 65536 {
+        while off +% 64 <= dataLen limit 65536 {
             DriverCache.compressBlock(&h, data, at: off, k, &w)
             off +%= 64
         }
@@ -268,16 +268,16 @@ pub struct DriverCache {
 
     private static fun absorbChunk(_ ioBuf: Span<u8>, got: usize, h: inout Span<u32>, tail: inout Span<u8>, st: inout Span<u64>, _ k: Span<u32>, w: inout Span<u32>) {
         var bi: usize = 0
-        for bi < got && st[0] != 0 limit 64 {
+        while bi < got && st[0] != 0 limit 64 {
             DriverCache.absorbByte(ioBuf[bi], &h, &tail, &st, k, &w)
             bi +%= 1
         }
-        for bi +% 64 <= got limit 1024 {
+        while bi +% 64 <= got limit 1024 {
             DriverCache.compressBlock(&h, ioBuf, at: bi, k, &w)
             st[1] +%= 64
             bi +%= 64
         }
-        for bi < got limit 64 {
+        while bi < got limit 64 {
             DriverCache.absorbByte(ioBuf[bi], &h, &tail, &st, k, &w)
             bi +%= 1
         }

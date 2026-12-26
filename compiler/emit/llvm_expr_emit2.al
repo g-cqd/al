@@ -8,6 +8,7 @@ proven mod compiler.emit.llvm_expr_emit2
 use compiler.ast.arena
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_cf_emit
+use compiler.emit.llvm_collections
 use compiler.emit.llvm_computed
 use compiler.emit.llvm_emit_err
 use compiler.emit.llvm_expr_p1
@@ -71,32 +72,18 @@ pub struct LlvmExprEmit2 {
         LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmExprP3.synthHeapToken(isMapped: isMapped, styId: ty.id), ar, at, argc: 1, returnType: ty)
     }
 
-    /// Delegates call-argument expected-owner push (same-file token or cross-module 64-bit prefix) to `LlvmComputedOps`.
-    pub static fun pushCallArgOwner(_ syms: Span<u64>, symIdx: u32, argIdx: usize, saved: inout Span<u32>, bst: inout Span<u32>) {
-        LlvmComputedOps.pushCallArgOwner(syms, symIdx: symIdx, argIdx: argIdx, &saved, &bst)
-    }
-
+    /// Delegates call-argument expected-owner push to `LlvmComputedOps`.
+    pub static fun pushCallArgOwner(_ syms: Span<u64>, symIdx: u32, argIdx: usize, saved: inout Span<u32>, bst: inout Span<u32>) { LlvmComputedOps.pushCallArgOwner(syms, symIdx: symIdx, argIdx: argIdx, &saved, &bst) }
     /// Pushes assignment LHS variable owner token into `bst[21]` for contextual leading-dot sugar.
-    pub static fun pushAssignOwner(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>,
-        lhs: u32, bst: inout Span<u32>
-    ) -> u32 {
+    pub static fun pushAssignOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>, lhs: u32, bst: inout Span<u32>) -> u32 {
         let prev: u32 = bst.count >= 22 ? bst[21] : 0xFFFF_FFFF
-        if bst.count < 22 || AstArena.nodeKind(ast, lhs) != AstKind.ident {
-            return prev
-        }
+        if bst.count < 22 || AstArena.nodeKind(ast, lhs) != AstKind.ident { return prev }
         let ot: u32 = LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, lhs), lvars, bst)
-        if ot != 0xFFFF_FFFF {
-            bst[21] = ot
-        }
+        if ot != 0xFFFF_FFFF { bst[21] = ot }
         prev
     }
-
-    /// Checks `Span(...)` constructor; sets `outMeta` to `[0]` (stack), `[1, isMapped, cntExpr]` (heap/mapped), or `[2, ptrExpr, cntExpr]` (`Span(ptr, count:)`).
-    pub static fun checkSpanCtor(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        node: u32, outMeta: inout Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>
-    ) -> LlvmVal {
+    /// Checks `Span(...)` constructor; sets `outMeta` to `[0]` (stack), `[1, isMapped, cntExpr]` (heap/mapped), or `[2, ptrExpr, cntExpr]`.
+    pub static fun checkSpanCtor(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32, outMeta: inout Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let argOff = AstArena.nodeB(ast, node) as usize
         let aw: u32 = argOff < extra.count ? extra[argOff] : 0
         if AstArena.nodeAux(ast, node) == 2 && argOff +% 1 < extra.count {
@@ -109,24 +96,16 @@ pub struct LlvmExprEmit2 {
         let lblTok: u32 = rawLbl > 0 ? (rawLbl -% 1) : 0xFFFF_FFFF
         let isHeap: bool = LlvmExprP5.isHeapSpanLabel(src, tokens, ast, labelTok: lblTok, argExpr: AstArena.nodeA(ast, aw))
         let isMapped: bool = (lblTok as usize) < tokens.count && AstArena.tokenMatches(src, tokens[lblTok as usize], b"mapped")
-        if !isHeap && !isMapped {
-            outMeta[0] = 0
-            return LlvmObjRender.lowerSpanCtor(src, tokens, ast, extra, node, &ir, &bst)
-        }
+        if !isHeap && !isMapped { outMeta[0] = 0
+            return LlvmObjRender.lowerSpanCtor(src, tokens, ast, extra, node, &ir, &bst) }
         outMeta[0] = 1
         outMeta[1] = isMapped ? 1 : 0
         outMeta[2] = AstArena.nodeA(ast, aw)
         LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
-
     /// Emits inline `Span(ptr, count:)` / `Span<T>(ptr, count:)` from pre-evaluated `(ptrRaw, cntRaw)` via `MK_SPAN`.
-    pub static fun emitSpanFromPtr(
-        _ src: Span<u8>, _ tokens: Span<u64>, etok: u32, ptrRaw: LlvmVal, cntRaw: LlvmVal,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) -> LlvmVal {
-        let ptrV: LlvmVal = LlvmExprP4.coerceRawBufPtr(ptrRaw, &ir, &bst, &cpool)
-        let spanTy: LlvmTy = LlvmExprP4.resolveSpanPtrType(src, tokens, etok: etok, ptrTy: ptrRaw.ty)
-        LlvmExprP4.emitMakeSpan(&ir, &bst, ptrVal: ptrV, countVal: cntRaw, spanTy: spanTy)
+    pub static fun emitSpanFromPtr(_ src: Span<u8>, _ tokens: Span<u64>, etok: u32, ptrRaw: LlvmVal, cntRaw: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
+        LlvmExprP4.emitMakeSpan(&ir, &bst, ptrVal: LlvmExprP4.coerceRawBufPtr(ptrRaw, &ir, &bst, &cpool), countVal: cntRaw, spanTy: LlvmExprP4.resolveSpanPtrType(src, tokens, etok: etok, ptrTy: ptrRaw.ty))
     }
 
     /// Emits `unsafe { ptr[lo..hi] }` / `ptr[lo..=hi]` with range-order & overflow trap guard and typed inline `MK_SPAN`.
@@ -303,34 +282,16 @@ pub struct LlvmExprEmit2 {
         LlvmOp.isCmp(lop) ? LlvmBuilder.icmp(&ir, &bst, lop, l, r) : LlvmBuilder.binop(&ir, &bst, lop, l, r)
     }
 
-    /// Delegates `stringSpanConst` emission to `LlvmCfEmit`.
+    /// Delegates `LlvmCfEmit` literal, control-flow diamond, and tuple packing emitters.
     pub static fun emitStringSpanLit(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, initializeN: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.emitStringSpanLit(src, tokens, ast, initializeN: initializeN, &ir, &bst) }
-
-    /// Delegates string constant atom emission to `LlvmCfEmit`.
     pub static fun emitStringConstAtom(_ ast: Span<u32>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.emitStringConstAtom(ast, node: node, &ir, &bst) }
-
-    /// Delegates character literal atom emission to `LlvmCfEmit`.
     pub static fun emitCharConstAtom(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.emitCharConstAtom(src, tokens, ast, node: node, &ir, &bst) }
-
-    /// Delegates ternary entry emission to `LlvmCfEmit`.
     pub static fun beginTernary(c: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, outLabels: inout Span<u32>) -> u32 { LlvmCfEmit.beginTernary(c, &ir, &bst, &outLabels) }
-
-    /// Delegates ternary join emission to `LlvmCfEmit`.
     pub static fun endTernary(t: LlvmVal, predT: u32, eRaw: LlvmVal, _ labels: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.endTernary(t, predT: predT, eRaw, labels, &ir, &bst) }
-
-    /// Delegates nil-coalesce entry emission to `LlvmCfEmit`.
     pub static fun beginNilCoalesce(lhs: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, outMeta: inout Span<u32>) -> LlvmVal { LlvmCfEmit.beginNilCoalesce(lhs, &ir, &bst, &outMeta) }
-
-    /// Delegates nil-coalesce join emission to `LlvmCfEmit`.
     pub static fun endNilCoalesce(someRaw: LlvmVal, rhsRaw: LlvmVal, _ meta: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.endNilCoalesce(someRaw, rhsRaw, meta, &ir, &bst) }
-
-    /// Delegates short-circuit entry emission to `LlvmCfEmit`.
     pub static fun beginShortCircuit(rawL: LlvmVal, isAnd: bool, ir: inout Span<u64>, bst: inout Span<u32>, outMeta: inout Span<u32>) { LlvmCfEmit.beginShortCircuit(rawL, isAnd: isAnd, &ir, &bst, &outMeta) }
-
-    /// Delegates short-circuit join emission to `LlvmCfEmit`.
     pub static fun endShortCircuit(rawR: LlvmVal, isAnd: bool, _ meta: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.endShortCircuit(rawR, isAnd: isAnd, meta, &ir, &bst) }
-
-    /// Delegates tuple packing emission to `LlvmCfEmit`.
     pub static fun emitTupleObj(_ rawR: Span<u32>, _ rawT: Span<u32>, lim: usize, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal { LlvmCfEmit.emitTupleObj(rawR, rawT, lim: lim, &ir, &bst) }
 
     private static fun checkSpecialCallArgKind(
@@ -346,12 +307,28 @@ pub struct LlvmExprEmit2 {
         (ak == AstKind.call && AstArena.nodeA(ast, argNode) == 0 && LlvmExprP1.isSpanType(expId)) ? expId : 0
     }
 
-    /// Checks `lowerCallArg` pre-evaluation fast paths (scoped enum, mut field, mut ptr, span init).
-    pub static fun preCheckCallArg(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
-        callMeta: inout Span<u32>, argWrap: u32, outKind: inout Span<u32>,
-        ir: inout Span<u64>, bst: inout Span<u32>
+    private static fun tryLowerSpanIdxMutArg(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>,
+        argNode: u32, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
+        let bn: u32 = AstArena.nodeA(ast, argNode)
+        let ixn: u32 = AstArena.nodeB(ast, argNode)
+        if AstArena.nodeKind(ast, bn) != AstKind.ident { return LlvmVal(reg: 0, ty: LlvmTy.voidType) }
+        let si: LlvmVal = LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, bn), lvars, bst)
+        if !LlvmTy.isSpan(si.ty) { return LlvmVal(reg: 0, ty: LlvmTy.voidType) }
+        let sp: LlvmVal = si.reg < 0x10000 ? LlvmBuilder.load(&ir, &bst, LlvmVal(reg: si.reg, ty: LlvmTy.pointerType), si.ty) : LlvmVal(reg: si.reg & 0xFFFF, ty: si.ty)
+        let ik: u32 = AstArena.nodeKind(ast, ixn)
+        var iv = LlvmVal(reg: 0, ty: LlvmTy.voidType)
+        if ik == AstKind.intLiteral { iv = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, ixn))) }
+        else if ik == AstKind.ident {
+            let lv: LlvmVal = LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, ixn), lvars, bst)
+            if lv.ty.id != 0 { iv = lv.reg < 0x10000 ? LlvmBuilder.load(&ir, &bst, LlvmVal(reg: lv.reg, ty: LlvmTy.pointerType), lv.ty) : LlvmVal(reg: lv.reg & 0xFFFF, ty: lv.ty) }
+        }
+        iv.ty.id != 0 ? LlvmBuilder.spanElementPointer(&ir, &bst, sp, iv) : LlvmVal(reg: 0, ty: LlvmTy.voidType)
+    }
+
+    /// Checks `lowerCallArg` pre-evaluation fast paths (scoped enum, mut field, mut ptr, `&span[i]`, span init).
+    pub static fun preCheckCallArg(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, callMeta: inout Span<u32>, argWrap: u32, outKind: inout Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let argNode: u32 = AstArena.nodeA(ast, argWrap)
         let isMutArg: bool = (AstArena.nodeAux(ast, argWrap) & 1) != 0
         let symIdx: u32 = callMeta[0]
@@ -359,72 +336,52 @@ pub struct LlvmExprEmit2 {
         let mtok: u32 = callMeta[2]
         let argIdx = callMeta[3] as usize
         let scopedEnum: LlvmVal = LlvmExprP4.tryLowerScopedEnumArg(src, tokens, ast, syms, symIdx: symIdx, argIdx: argIdx, argNode: argNode, &ir, &bst)
-        if scopedEnum.ty.id != 0 {
-            outKind[0] = 1
-            return scopedEnum
-        }
+        if scopedEnum.ty.id != 0 { outKind[0] = 1
+            return scopedEnum }
         let exp: LlvmTy = LlvmExprP4.expectedArgumentType(src, tokens, syms, symbolIndex: symIdx, rtKind: rtk, mtok: mtok, argumentIndex: argIdx, fallbackIdentifier: 5)
         if exp.id == 6 {
+            if isMutArg && AstArena.nodeKind(ast, argNode) == AstKind.index {
+                let spPtr: LlvmVal = LlvmExprEmit2.tryLowerSpanIdxMutArg(src, tokens, ast, lvars, argNode: argNode, &ir, &bst)
+                if spPtr.ty.id == 6 { outKind[0] = 1
+                    return spPtr }
+            }
             let isNative: bool = rtk != 0 || (symIdx != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, symIdx) & 2) != 0)
             let mp: LlvmVal = LlvmExprP4.tryLowerMutCallArg(src, tokens, ast, syms, lvars, argNode: argNode, isMutArg: isMutArg, isNative: isNative, &callMeta, &ir, &bst)
-            if mp.ty.id == 6 {
-                outKind[0] = 1
-                return mp
-            }
+            if mp.ty.id == 6 { outKind[0] = 1
+                return mp }
         }
         let spKind: u32 = LlvmExprEmit2.checkSpecialCallArgKind(src, tokens, ast, argNode: argNode, expId: exp.id)
-        if spKind != 0 {
-            outKind[0] = 2
+        if spKind != 0 { outKind[0] = 2
             outKind[1] = spKind
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
-        }
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType) }
         outKind[0] = 0
         outKind[1] = exp.id
         LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
-
     /// Resolves `RawBuf` generic call metadata (`outInfo = [gk, ec]`).
-    pub static fun checkRawBufGeneric(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
-        rtk: u32, nameToken: u32, node: u32, outInfo: inout Span<u32>,
-        ir: inout Span<u64>, bst: inout Span<u32>
-    ) -> LlvmVal {
+    pub static fun checkRawBufGeneric(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, rtk: u32, nameToken: u32, node: u32, outInfo: inout Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         outInfo[0] = 0
-        if (rtk != 1 && rtk != 11) || AstArena.nodeToken(ast, node) == 0 {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
-        }
+        if (rtk != 1 && rtk != 11) || AstArena.nodeToken(ast, node) == 0 { return LlvmVal(reg: 0, ty: LlvmTy.voidType) }
         let gk: u32 = LlvmExprP4.rawBufGenericKind(src, tokens, nameToken: nameToken)
-        if gk == 0 {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType)
-        }
+        if gk == 0 { return LlvmVal(reg: 0, ty: LlvmTy.voidType) }
         let ec: u32 = LlvmExprP4.rawBufElemCode(src, tokens, etok: AstArena.nodeToken(ast, node))
         if ec == 99 {
             LlvmEmitErr.record(&bst, code: LlvmEmitErr.unsupportedRawOrAtomic(), tok: AstArena.nodeToken(ast, node))
             outInfo[0] = 1
             return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, 0)
         }
-        if gk == 4 {
-            outInfo[0] = 1
-            return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, LlvmExprP4.rawBufElemBytes(ec))
-        }
+        if gk == 4 { outInfo[0] = 1
+            return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, LlvmExprP4.rawBufElemBytes(ec)) }
         outInfo[0] = 2
         outInfo[1] = gk
         outInfo[2] = ec
         LlvmVal(reg: 0, ty: LlvmTy.voidType)
     }
-
     /// Resolves `Atomic<T>` method metadata on `recvN` (`0` = not atomic, `1` = error, `2` = ready).
-    pub static fun checkAtomicDispatch(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>,
-        ownerToken: u32, nameToken: u32, recvN: u32, outInfo: inout Span<u32>, bst: inout Span<u32>
-    ) -> u32 {
-        if !LlvmExprP3.isAtomicOwner(src, tokens, ownerToken: ownerToken) {
-            return 0
-        }
+    pub static fun checkAtomicDispatch(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>, ownerToken: u32, nameToken: u32, recvN: u32, outInfo: inout Span<u32>, bst: inout Span<u32>) -> u32 {
+        if !LlvmExprP3.isAtomicOwner(src, tokens, ownerToken: ownerToken) { return 0 }
         let astTok: u32 = LlvmExprP2.synthAtomicMethodToken(src, tokens, nameToken: nameToken)
-        if astTok == 0 {
-            return 0
-        }
+        if astTok == 0 { return 0 }
         if AstArena.nodeKind(ast, recvN) != AstKind.ident {
             LlvmEmitErr.record(&bst, code: LlvmEmitErr.unsupportedRawOrAtomic(), tok: AstArena.nodeToken(ast, recvN))
             return 1
@@ -434,7 +391,6 @@ pub struct LlvmExprEmit2 {
         outInfo[2] = LlvmObjOps.lvarIsAtomic32(src, tokens, AstArena.nodeToken(ast, recvN), lvars, bst) ? 1 : 0
         2
     }
-
     /// Computes SIMD instance method synthetic token (`0` if not a SIMD method).
     pub static fun simdMethodSynthTok(_ src: Span<u8>, _ tokens: Span<u64>, tyId: u32, nameToken: u32) -> u32 {
         if tyId == 20 { return LlvmExprP3.synthSimd16Token(src, tokens, nameToken: nameToken) }
@@ -444,7 +400,6 @@ pub struct LlvmExprEmit2 {
         if tyId == 51 && (nameToken as usize) < tokens.count { return LlvmExprP5.synthSimd8Method(src, tokens[nameToken as usize]) }
         tyId >= 50 ? LlvmSimdOps.synthSimdHiMethod(src, tokens, tyId: tyId, nameToken: nameToken) : 0
     }
-
     /// Returns `true` when `node` is a `Simd4<f32>` or `Simd2<f64>` static call (`make`/`splat`/`load`/`loadF16`).
     pub static fun isSimd4F32StaticCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, rtk: u32, node: u32) -> bool {
         if rtk != 8 && rtk != 9 { return false }
@@ -480,5 +435,58 @@ pub struct LlvmExprEmit2 {
         ar[pi] = zv.reg
         at[pi] = zv.ty.id
         true
+    }
+
+    /// Resolves a struct's mutable `yield mut` addressor `Owner.subscript(&self, idx) -> *T` (`0xFFFF_FFFF` if absent).
+    pub static fun lookupYieldAddrSym(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, baseN: u32, _ bst: Span<u32>, outInfo: inout Span<u32>, outKey: inout Span<u64>) -> u32 {
+        if AstArena.nodeKind(ast, baseN) != AstKind.ident { return 0xFFFF_FFFF }
+        let si: LlvmVal = LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, baseN), lvars, bst)
+        if si.ty.id != 13 { return 0xFFFF_FFFF }
+        let pref: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: baseN, depth: 0)
+        if pref == 0 { return 0xFFFF_FFFF }
+        let key: u64 = LlvmCollections.hashSuffix(pref, b"subscript")
+        let sym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], key)
+        let retSema: u32 = sym != 0xFFFF_FFFF ? SemaTable.symbolReturnType(syms, sym) : 0
+        if retSema != 11 && (retSema < 30 || retSema > 39) { return 0xFFFF_FFFF }
+        outInfo[0] = si.reg & 0xFFFF
+        outInfo[1] = retSema
+        outKey[0] = key
+        sym
+    }
+    /// Calls `Owner.subscript(&base, idx) -> *T`, returning the projected element pointer (zero copy, zero alloc).
+    pub static fun callYieldAddr(_ syms: Span<u64>, sym: u32, addrKey: u64, basePtrReg: u32, idx: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
+        let iv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, idx, to: LlvmTy.fromSema(SemaTable.symbolParameterType(syms, sym, 1)))
+        var ar = Span<u32>(stack: 2)
+        var at = Span<u32>(stack: 2)
+        ar[0] = basePtrReg
+        ar[1] = iv.reg
+        at[0] = LlvmTy.pointerType.id
+        at[1] = iv.ty.id
+        LlvmCollections.callHash(addrKey, ar, at, argc: 2, retTy: LlvmTy.fromSema(SemaTable.symbolReturnType(syms, sym)), &ir, &bst, &cpool)
+    }
+    /// Recovers the projected element `LlvmTy` for an addressor `sym` returning `*T`.
+    pub static fun yieldElemTy(_ syms: Span<u64>, sym: u32) -> LlvmTy {
+        let retSema: u32 = SemaTable.symbolReturnType(syms, sym)
+        retSema == 11 ? LlvmTy(id: 13) : LlvmTy.ptrElement(LlvmTy.fromSema(retSema))
+    }
+    /// Emits `yield mut self.field` field-word pointer GEP (`&self.field`) directly inside an addressor body.
+    pub static fun emitYieldFieldPtr(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, placeN: u32, returnType: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        let btok: u32 = AstArena.nodeToken(ast, AstArena.nodeA(ast, placeN))
+        let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst), nameToken: AstArena.nodeToken(ast, placeN)))
+        let fidx: u32 = fs != 0xFFFF_FFFF ? SemaTable.symbolParameterCount(syms, fs) : 0
+        let ep: LlvmVal = LlvmBuilder.ptrElementPointer(&ir, &bst, LlvmVal(reg: LlvmExprP1.lvarFind(src, tokens, btok, lvars, bst).reg & 0xFFFF, ty: LlvmTy(id: 32)), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64, fidx as u64))
+        LlvmVal(reg: ep.reg, ty: returnType)
+    }
+    /// Stores or compound-updates `box[i].field` through an addressor-projected struct pointer `elemPtr`.
+    pub static fun yieldMemberStore(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, lhsNode: u32, elemPtr: LlvmVal, ak: u32, v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) {
+        let basePref: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeA(ast, AstArena.nodeA(ast, lhsNode)), depth: 0)
+        let getSym: u32 = basePref != 0 ? SemaTable.lookup(syms, symbolCount: bst[25], LlvmCollections.hashSuffix(basePref, b"subscript_get")) : 0xFFFF_FFFF
+        let elemPref: u64 = getSym != 0xFFFF_FFFF ? (((SemaTable.symbolNameToken(syms, getSym) as u64) << 32) | (SemaTable.symbolNode(syms, getSym) as u64)) : 0
+        let fs: u32 = elemPref != 0 ? SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHashFromPrefix(elemPref, src, tokens, nameToken: AstArena.nodeToken(ast, lhsNode))) : 0xFFFF_FFFF
+        let fidx: u32 = fs != 0xFFFF_FFFF ? SemaTable.symbolParameterCount(syms, fs) : 0
+        let fty: LlvmTy = fs != 0xFFFF_FFFF ? LlvmTy.fromSema(SemaTable.symbolReturnType(syms, fs)) : LlvmTy.i64
+        let rhsV: LlvmVal = LlvmBuilder.coerce(&ir, &bst, v, to: fty)
+        let nv: LlvmVal = ak == 47 ? rhsV : LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmObjOps.objectPtrGetField(&ir, &bst, ptrV: elemPtr, fieldIndex: fidx, fieldType: fty), rhsV)
+        LlvmObjOps.objectPtrSetField(&ir, &bst, ptrV: elemPtr, fieldIndex: fidx, nv)
     }
 }

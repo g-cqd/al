@@ -182,7 +182,7 @@ pub struct LlvmAsync {
     /// Returns `true` iff the `{ ... }` closure starting at `lbTok` has an explicit parameter list (`{ x, y in ... }`).
     private static fun hasClosureParams(_ tokens: Span<u64>, lbTok: u32) -> bool {
         var j = (lbTok as usize) +% 1
-        for j < tokens.count limit 12 {
+        while j < tokens.count limit 12 {
             let tk: u8 = tokenKind(tokens[j])
             if tk == 20 {
                 return true

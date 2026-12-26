@@ -21,7 +21,7 @@ pub struct CImport {
         if hi <= lo || hi > s.count { return false }
         let wLen: usize = hi -% lo
         var i: usize = 0
-        for i < packed.count limit 512 {
+        while i < packed.count limit 512 {
             let bar: usize = SynthCore.findByte(packed, from: i, hi: packed.count, ch: '|')
             if bar -% i == wLen && SynthCore.matchAt(s, at: lo, hi: hi, packed[i..bar]) { return true }
             i = bar < packed.count ? (bar +% 1) : packed.count
@@ -31,7 +31,7 @@ pub struct CImport {
 
     private static fun skipPreprocLine(_ s: Span<u8>, at i0: usize) -> usize {
         var i: usize = i0
-        for i < s.count limit 65_536 {
+        while i < s.count limit 65_536 {
             if s[i] == '\\' && i +% 1 < s.count && s[i +% 1] == '\n' {
                 i +%= 2
                 continue
@@ -105,7 +105,7 @@ pub struct CImport {
         var st = Span<u32>(stack: 3)
         st[2] = 1
         var i: usize = 0
-        for i < src.count limit 524_288 {
+        while i < src.count limit 524_288 {
             let nextI: usize = CImport.cleanStep(src, at: i, &st, &out, &pos)
             i = nextI > i ? nextI : (i +% 1)
         }
@@ -119,7 +119,7 @@ pub struct CImport {
         let wLen: usize = hi -% lo
         var i: usize = 0
         var idx: u32 = 1
-        for i < tbl.count limit 32 {
+        while i < tbl.count limit 32 {
             let bar: usize = SynthCore.findByte(tbl, from: i, hi: tbl.count, ch: '|')
             if bar -% i == wLen && SynthCore.matchAt(s, at: lo, hi: hi, tbl[i..bar]) {
                 if idx <= 15 { return idx }
@@ -144,7 +144,7 @@ pub struct CImport {
         }
         var i: usize = 0
         var idx: u32 = 1
-        for i < tbl.count limit 20 {
+        while i < tbl.count limit 20 {
             let bar: usize = SynthCore.findByte(tbl, from: i, hi: tbl.count, ch: '|')
             if idx == code {
                 CImport.pushSl(tbl, lo: i, hi: bar, &out, &pos)
@@ -202,7 +202,7 @@ pub struct CImport {
     ) {
         for z in 0..6 { res[z] = 0 }
         var i: usize = lo
-        for i < hi limit 256 {
+        while i < hi limit 256 {
             let b: u8 = clean[i]
             if b == '*' {
                 res[1] +%= 1
@@ -278,7 +278,7 @@ pub struct CImport {
             }
         }
         var nLo: usize = hi
-        for nLo > lo && BindgenLex.isIdentByte(clean[nLo -% 1]) limit 128 { nLo -%= 1 }
+        while nLo > lo && BindgenLex.isIdentByte(clean[nLo -% 1]) limit 128 { nLo -%= 1 }
         let isName: bool = nLo < hi && nLo > lo && !CImport.isTypeWord(clean, lo: nLo, hi: hi, tdMeta, tdCount: tdCount)
         outSp[0] = lo
         outSp[1] = isName ? nLo : hi
@@ -312,7 +312,7 @@ pub struct CImport {
     private static fun emitStructFields(_ clean: Span<u8>, bodyLo: usize, bodyHi: usize, _ tdMeta: Span<usize>, tdCount: usize, out: inout Span<u8>, pos: inout Span<usize>) {
         var i: usize = bodyLo
         var fIdx: usize = 0
-        for i < bodyHi limit 64 {
+        while i < bodyHi limit 64 {
             let semi: usize = SynthCore.findByte(clean, from: i, hi: bodyHi, ch: ';')
             if semi >= bodyHi { break }
             let fLo: usize = SynthCore.skipWs(clean, pos0: i, hi: semi)
@@ -378,7 +378,7 @@ pub struct CImport {
     private static fun findTopStmtEnd(_ clean: Span<u8>, from: usize, len: usize) -> usize {
         var i: usize = from
         var depth: u32 = 0
-        for i < len limit 65_536 {
+        while i < len limit 65_536 {
             let c: u8 = clean[i]
             if c == '{' { depth +%= 1 }
             else if c == '}' && depth > 0 { depth -%= 1 }
@@ -395,7 +395,7 @@ pub struct CImport {
         if pHi <= pLo || CImport.eqW(clean, lo: pLo, hi: pHi, b"void") { return }
         var cur: usize = pLo
         var pIdx: usize = 0
-        for cur < pHi limit 32 {
+        while cur < pHi limit 32 {
             let cm: usize = SynthCore.findByte(clean, from: cur, hi: pHi, ch: ',')
             if pIdx > 0 { CImport.pushS(b", ", &out, &pos) }
             CImport.emitOneCParam(clean, lo: cur, hi: cm, pIdx: pIdx, tdMeta, tdCount: tdCount, &out, &pos)
@@ -413,7 +413,7 @@ pub struct CImport {
         if rp >= hi || SynthCore.findByte(clean, from: lo, hi: lp, ch: '{') < lp || BindgenLex.containsBytes(clean[lp..rp], len: rp -% lp, b"...") { return false }
         var fnHi: usize = SynthCore.trimEndAllWs(clean, lo: lo, hi0: lp)
         var fnLo: usize = fnHi
-        for fnLo > lo && BindgenLex.isIdentByte(clean[fnLo -% 1]) limit 128 { fnLo -%= 1 }
+        while fnLo > lo && BindgenLex.isIdentByte(clean[fnLo -% 1]) limit 128 { fnLo -%= 1 }
         if !BindgenLex.isValidCSym(clean, lo: fnLo, hi: fnHi) { return false }
         var retRes = Span<usize>(stack: 6)
         CImport.parseCType(clean, lo: lo, hi: fnLo, tdMeta, tdCount: tdCount, &retRes)
@@ -444,7 +444,7 @@ pub struct CImport {
         var tdMeta = Span<usize>(stack: 256)
         var tdBox = Span<usize>(stack: 1)
         var i: usize = 0
-        for i < cLen limit 4096 {
+        while i < cLen limit 4096 {
             let lo: usize = SynthCore.skipWs(clean, pos0: i, hi: cLen)
             if lo >= cLen { break }
             let semi: usize = CImport.findTopStmtEnd(clean, from: lo, len: cLen)
@@ -458,7 +458,7 @@ pub struct CImport {
         CImport.pushS(b"pub extern \"C\" {\n", &out, &pos)
         var count: u32 = 0
         i = 0
-        for i < cLen limit 4096 {
+        while i < cLen limit 4096 {
             let lo: usize = SynthCore.skipWs(clean, pos0: i, hi: cLen)
             if lo >= cLen { break }
             let semi: usize = CImport.findTopStmtEnd(clean, from: lo, len: cLen)

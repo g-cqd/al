@@ -20,7 +20,7 @@ use al.std.ml.low_prec_fp
 use al.std.ml.sdot_kernels
 
 /// Multi-target `f32` vector dot product (`target(scalar)` reference spec).
-target(scalar)
+@target(scalar)
 pub fun dotF32(_ a: Span<f32>, _ b: Span<f32>, count: usize) -> f32
 spec {
     effects no_alloc, no_recursion
@@ -36,7 +36,7 @@ spec {
 }
 
 /// WebAssembly SIMD128 4-wide `f32x4` (`mul`+`add`, zero `fmaf` import) specialization of `dotF32`.
-target(wasm_simd)
+@target(wasm_simd)
 pub fun dotF32(_ a: Span<f32>, _ b: Span<f32>, count: usize) -> f32
 spec {
     effects no_alloc, no_recursion
@@ -64,7 +64,7 @@ spec {
 }
 
 /// ARM64 NEON 4-wide `Simd4<f32>.fma` (`FMLA.4S`) specialization of `dotF32`.
-target(neon)
+@target(neon)
 pub fun dotF32(_ a: Span<f32>, _ b: Span<f32>, count: usize) -> f32
 spec {
     effects no_alloc, no_recursion
@@ -87,7 +87,7 @@ spec {
 }
 
 /// x86-64 AVX2 4-wide FMA specialization of `dotF32`.
-target(avx2)
+@target(avx2)
 pub fun dotF32(_ a: Span<f32>, _ b: Span<f32>, count: usize) -> f32
 spec {
     effects no_alloc, no_recursion
@@ -110,7 +110,7 @@ spec {
 }
 
 /// x86-64 AVX-512 specialization of `dotF32` (never banned alongside foreign C/Python/GPU linking).
-target(avx512)
+@target(avx512)
 pub fun dotF32(_ a: Span<f32>, _ b: Span<f32>, count: usize) -> f32
 spec {
     effects no_alloc, no_recursion
@@ -272,7 +272,7 @@ pub struct BlockDequant: Sendable {
     }
 
     @inline(always)
-    private target(wasm_simd) static fun dotQ4BlockF32(_ tmpW: Span<f32>, _ x: Span<f32>, xOff: usize) -> f32
+    private @target(wasm_simd) static fun dotQ4BlockF32(_ tmpW: Span<f32>, _ x: Span<f32>, xOff: usize) -> f32
     spec { effects no_alloc, no_recursion; requires tmpW.count >= 32 && xOff <= 1_000_000_000 && xOff + 32 <= x.count } {
         var v0: Simd4<f32> = Simd4<f32>.load(tmpW, at: 0).mul(Simd4<f32>.load(x, at: xOff))
         var v1: Simd4<f32> = Simd4<f32>.load(tmpW, at: 4).mul(Simd4<f32>.load(x, at: xOff +% 4))
@@ -286,7 +286,7 @@ pub struct BlockDequant: Sendable {
     }
 
     @inline(always)
-    private target(scalar) static fun dotQ4BlockF32(_ tmpW: Span<f32>, _ x: Span<f32>, xOff: usize) -> f32
+    private @target(scalar) static fun dotQ4BlockF32(_ tmpW: Span<f32>, _ x: Span<f32>, xOff: usize) -> f32
     spec { effects no_alloc, no_recursion; requires tmpW.count >= 32 && xOff <= 1_000_000_000 && xOff + 32 <= x.count } {
         var v0: Simd4<f32> = Simd4<f32>.load(tmpW, at: 0).mul(Simd4<f32>.load(x, at: xOff))
         var v1: Simd4<f32> = Simd4<f32>.load(tmpW, at: 4).mul(Simd4<f32>.load(x, at: xOff +% 4))
@@ -300,13 +300,13 @@ pub struct BlockDequant: Sendable {
     }
 
     @inline(always)
-    private target(wasm_simd) static fun f16Scale(_ bits: u16) -> f32
+    private @target(wasm_simd) static fun f16Scale(_ bits: u16) -> f32
     spec { effects no_alloc, no_recursion } {
         LowPrecFp.f16ToF32(bits)
     }
 
     @inline(always)
-    private target(scalar) static fun f16Scale(_ bits: u16) -> f32
+    private @target(scalar) static fun f16Scale(_ bits: u16) -> f32
     spec { effects no_alloc, no_recursion } {
         Math.f16BitsToF32(bits)
     }

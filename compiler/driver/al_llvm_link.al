@@ -461,7 +461,7 @@ pub struct DriverLlvmLink {
         let ctx: u64 = unsafe { UnsafeRawBuffer.call1(getCtx, modVal) }
         let attr: u64 = unsafe { UnsafeRawBuffer.call5(mkAttr, ctx, "target-cpu" as u64, 10, cpu as u64, cpuLen) }
         var cur: u64 = unsafe { UnsafeRawBuffer.call1(firstFn, modVal) }
-        for cur != 0 limit 16_384 {
+        while cur != 0 limit 16_384 {
             if (unsafe { UnsafeRawBuffer.call1(isDecl, cur) } & 0xFFFF_FFFF) == 0 {
                 let _a: u64 = unsafe { UnsafeRawBuffer.call3(addAttr, cur, 0xFFFF_FFFF, attr) }
             }

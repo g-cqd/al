@@ -177,7 +177,7 @@ pub struct DriverDerive {
         let end: usize = off +% len
         var flags: u32 = 0
         var i: usize = off
-        for i < end limit 262_144 {
+        while i < end limit 262_144 {
             let b: u8 = src[i]
             if !DriverDerive.isPreScanTriggerByte(b) {
                 i +%= 1

@@ -137,7 +137,7 @@ pub struct PackedCodecSynth {
         let firstB: u32 = bitOff / 8
         let lastB: u32 = (bitOff +% bw -% 1) / 8
         var b: u32 = firstB
-        for b <= lastB limit 9 {
+        while b <= lastB limit 9 {
             if b > firstB { PackedCodecSynth.putS(" | ", &out, &pos) }
             PackedCodecSynth.emitDecodeChunk(endian: endian, bitOff: bitOff, bw: bw, byteIdx: b, &out, &pos)
             b +%= 1
@@ -242,7 +242,7 @@ pub struct PackedCodecSynth {
         PackedCodecSynth.putU(wireBytes, &out, &pos)
         PackedCodecSynth.putS(" <= out.count && out.count <= 1_000_000_000 } {\n", &out, &pos)
         var b: u32 = 0
-        for b < wireBytes limit 256 {
+        while b < wireBytes limit 256 {
             PackedCodecSynth.emitEncodeByte(src, tokens, ast, endian: endian, byteIdx: b, fc: fc, fNodes, fTys, fOffs, fBits, &out, &pos)
             b +%= 1
         }

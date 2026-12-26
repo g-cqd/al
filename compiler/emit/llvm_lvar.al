@@ -179,7 +179,7 @@ pub struct LlvmLvar {
         let pHash: u64 = AstArena.tokenHash(src, tokens[pTok as usize])
         var depth: u32 = 1
         var i: usize = bStart +% 1
-        for i < tokens.count && depth > 0 limit 16_384 {
+        while i < tokens.count && depth > 0 limit 16_384 {
             let tk: u8 = tokenKind(tokens[i])
             if tk == 33 {
                 depth +%= 1
@@ -325,7 +325,7 @@ pub struct LlvmLvar {
         }
         let h: u64 = AstArena.tokenHash(src, tokens[nameToken as usize])
         var i = bst[5] as usize
-        for i > 0 limit 128 {
+        while i > 0 limit 128 {
             i -%= 1
             let base: usize = i *% 3
             if base +% 2 < lvars.count && lvars[base] == h {
@@ -375,7 +375,7 @@ pub struct LlvmLvar {
         }
         let h: u64 = AstArena.tokenHash(src, tokens[nameToken as usize])
         var i = bst[5] as usize
-        for i > 0 limit 128 {
+        while i > 0 limit 128 {
             i -%= 1
             let base: usize = i *% 3
             if base +% 2 < lvars.count && lvars[base] == h {
@@ -392,7 +392,7 @@ pub struct LlvmLvar {
         }
         let h: u64 = AstArena.tokenHash(src, tokens[nameToken as usize])
         var i = bst[5] as usize
-        for i > 0 limit 128 {
+        while i > 0 limit 128 {
             i -%= 1
             let base: usize = i *% 3
             if base +% 2 < lvars.count && lvars[base] == h {

@@ -22,7 +22,7 @@ pub struct DynamicSynth {
 
     private static fun findLineEnd(_ src: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
-        for i < hi && src[i] != '\n' limit 4096 {
+        while i < hi && src[i] != '\n' limit 4096 {
             i +%= 1
         }
         i
@@ -32,7 +32,7 @@ pub struct DynamicSynth {
         var depth: u32 = 1
         var i: usize = openIdx +% 1
         var inStr = false
-        for i < hi && depth > 0 limit 65_536 {
+        while i < hi && depth > 0 limit 65_536 {
             let b: u8 = src[i]
             if b == '"' && (i == 0 || src[i -% 1] != '\\') {
                 inStr = !inStr
@@ -105,12 +105,12 @@ pub struct DynamicSynth {
         _ src: Span<u8>, start: usize, kindBit: u32, sMeta: inout Span<u32>, sCount: inout Span<usize>
     ) {
         var j: usize = start
-        for j +% 7 < src.count limit 128 {
+        while j +% 7 < src.count limit 128 {
             if DynamicSynth.matchAt(src, at: j, hi: src.count, b"struct ") {
                 let ns: usize = DynamicSynth.skipWs(src, pos0: j +% 7, hi: src.count)
                 let ne: usize = DynamicSynth.scanIdentEnd(src, pos0: ns, hi: src.count)
                 var ob: usize = ne
-                for ob < src.count && src[ob] != '{' limit 128 {
+                while ob < src.count && src[ob] != '{' limit 128 {
                     ob +%= 1
                 }
                 let cb: usize = ob < src.count ? DynamicSynth.findMatchingDelim(src, openIdx: ob, hi: src.count, openCh: '{', closeCh: '}') : ob
@@ -126,7 +126,7 @@ pub struct DynamicSynth {
     private static fun collectDynamicStructs(_ src: Span<u8>, sMeta: inout Span<u32>) -> usize {
         var sCount = Span<usize>(stack: 1)
         var i: usize = 0
-        for i < src.count limit 65_536 {
+        while i < src.count limit 65_536 {
             if src[i] == '@' && DynamicSynth.isAtLineStart(src, idx: i, off: 0) {
                 let isMem: bool = DynamicSynth.matchAt(src, at: i, hi: src.count, b"@dynamicMemberLookup")
                 let isCall: bool = DynamicSynth.matchAt(src, at: i, hi: src.count, b"@dynamicCallable")
@@ -189,7 +189,7 @@ pub struct DynamicSynth {
     private static fun collectVarBindings(_ src: Span<u8>, nS: usize, _ sMeta: Span<u32>, vMeta: inout Span<u32>) -> usize {
         var vCount = Span<usize>(stack: 1)
         var i: usize = 0
-        for i < src.count limit 65_536 {
+        while i < src.count limit 65_536 {
             if (DynamicSynth.matchAt(src, at: i, hi: src.count, b"let ") || DynamicSynth.matchAt(src, at: i, hi: src.count, b"var "))
                 && (i == 0 || !DynamicSynth.isIdentByte(src[i -% 1])) {
                 i = DynamicSynth.tryRecordBinding(src, at: i +% 4, nS: nS, sMeta, &vMeta, &vCount)
@@ -202,7 +202,7 @@ pub struct DynamicSynth {
 
     private static fun isDeclaredMember(_ src: Span<u8>, bLo: usize, bHi: usize, mLo: usize, mLen: usize) -> bool {
         var i: usize = bLo
-        for i +% mLen < bHi limit 4096 {
+        while i +% mLen < bHi limit 4096 {
             if DynamicSynth.matchAt(src, at: i, hi: bHi, src[mLo..(mLo +% mLen)])
                 && (i == bLo || !DynamicSynth.isIdentByte(src[i -% 1])) {
                 let endM: usize = i +% mLen
@@ -316,7 +316,7 @@ pub struct DynamicSynth {
         var changed = Span<u32>(stack: 1)
         var inStr = false
         var i: usize = 0
-        for i < src.count limit 262_144 {
+        while i < src.count limit 262_144 {
             let b: u8 = src[i]
             if b == '"' && (i == 0 || src[i -% 1] != '\\') {
                 inStr = !inStr

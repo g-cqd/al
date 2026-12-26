@@ -23,7 +23,7 @@ pub struct MdDocTest {
 
     private static fun pushSlice(_ s: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) {
         var i: usize = lo
-        for i < hi && i < s.count limit 262_144 {
+        while i < hi && i < s.count limit 262_144 {
             MdDocTest.pushByte(s[i], &out, &pos)
             i +%= 1
         }
@@ -56,7 +56,7 @@ pub struct MdDocTest {
 
     private static fun skipHorizWs(_ s: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
-        for i < hi && (s[i] == ' ' || s[i] == '\t') limit 256 {
+        while i < hi && (s[i] == ' ' || s[i] == '\t') limit 256 {
             i +%= 1
         }
         i
@@ -64,7 +64,7 @@ pub struct MdDocTest {
 
     private static fun findLineEnd(_ s: Span<u8>, pos0: usize, hi: usize) -> usize {
         var i: usize = pos0
-        for i < hi && s[i] != '\n' limit 16_384 {
+        while i < hi && s[i] != '\n' limit 16_384 {
             i +%= 1
         }
         i
@@ -72,7 +72,7 @@ pub struct MdDocTest {
 
     private static fun trimRightWs(_ s: Span<u8>, lo: usize, hi0: usize) -> usize {
         var hi: usize = hi0
-        for hi > lo && (s[hi -% 1] == ' ' || s[hi -% 1] == '\t' || s[hi -% 1] == '\r') limit 256 {
+        while hi > lo && (s[hi -% 1] == ' ' || s[hi -% 1] == '\t' || s[hi -% 1] == '\r') limit 256 {
             hi -%= 1
         }
         hi
@@ -125,7 +125,7 @@ pub struct MdDocTest {
             return
         }
         var p: usize = 0
-        for p < code.count limit 16_384 {
+        while p < code.count limit 16_384 {
             let le: usize = MdDocTest.findLineEnd(code, pos0: p, hi: code.count)
             let lws: usize = MdDocTest.skipHorizWs(code, pos0: p, hi: le)
             let isModLine: bool = MdDocTest.matchAt(code, at: lws, hi: le, b"mod ")
@@ -146,7 +146,7 @@ pub struct MdDocTest {
         }
         let specLo: usize = MdDocTest.skipHorizWs(s, pos0: p +% 16, hi: hi)
         var specHi: usize = specLo
-        for specHi < hi && s[specHi] != ' ' && s[specHi] != '\t' && s[specHi] != '-' && s[specHi] != '\r' limit 512 {
+        while specHi < hi && s[specHi] != ' ' && s[specHi] != '\t' && s[specHi] != '-' && s[specHi] != '\r' limit 512 {
             specHi +%= 1
         }
         if specHi <= specLo {
@@ -176,7 +176,7 @@ pub struct MdDocTest {
         var lineNo: u32 = 1
         var inBlock = false
         var pendSpec = Span<u32>(stack: 2)
-        for pos < src.count limit 131_072 {
+        while pos < src.count limit 131_072 {
             let le: usize = MdDocTest.findLineEnd(src, pos0: pos, hi: src.count)
             let p: usize = MdDocTest.skipHorizWs(src, pos0: pos, hi: le)
             if inBlock {
@@ -212,7 +212,7 @@ pub struct MdDocTest {
 
     private static fun findCloseCodeTag(_ s: Span<u8>, from: usize, hi: usize) -> usize {
         var i: usize = from
-        for i +% 7 <= hi limit 262_144 {
+        while i +% 7 <= hi limit 262_144 {
             if MdDocTest.matchAt(s, at: i, hi: hi, b"</code>") {
                 return i
             }
@@ -229,7 +229,7 @@ pub struct MdDocTest {
         var count: usize = 0
         var i: usize = 0
         var lineNo: u32 = 1
-        for i < src.count && count < bOffs.count limit 524_288 {
+        while i < src.count && count < bOffs.count limit 524_288 {
             if src[i] == '\n' {
                 lineNo +%= 1
                 i +%= 1
@@ -237,7 +237,7 @@ pub struct MdDocTest {
             }
             if src[i] == '<' && MdDocTest.matchAt(src, at: i, hi: src.count, b"<code class=\"lang-al") {
                 var gt: usize = i +% 20
-                for gt < src.count && src[gt] != '>' limit 128 {
+                while gt < src.count && src[gt] != '>' limit 128 {
                     gt +%= 1
                 }
                 if gt < src.count {
@@ -285,9 +285,9 @@ pub struct MdDocTest {
     /// Strips syntax-highlighting `<span ...>` tags and decodes HTML entities from `src[lo..hi]`.
     pub static fun decodeHtmlCode(_ src: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) {
         var i: usize = lo
-        for i < hi && i < src.count limit 262_144 {
+        while i < hi && i < src.count limit 262_144 {
             if src[i] == '<' {
-                for i < hi && src[i] != '>' limit 256 {
+                while i < hi && src[i] != '>' limit 256 {
                     i +%= 1
                 }
                 if i < hi {
@@ -318,7 +318,7 @@ pub struct MdDocTest {
     private static fun computeMinIndent(_ s: Span<u8>, lo: usize, hi: usize) -> usize {
         var minInd: usize = 64
         var pos: usize = lo
-        for pos < hi limit 16_384 {
+        while pos < hi limit 16_384 {
             let le: usize = MdDocTest.findLineEnd(s, pos0: pos, hi: hi)
             let p: usize = MdDocTest.skipHorizWs(s, pos0: pos, hi: le)
             if p < le && !MdDocTest.isRegionLine(s, lo: pos, hi: le, b"// al:region", b"")
@@ -336,7 +336,7 @@ pub struct MdDocTest {
     private static fun emitDedentedRange(_ s: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) {
         let dedent: usize = MdDocTest.computeMinIndent(s, lo: lo, hi: hi)
         var p: usize = lo
-        for p < hi limit 16_384 {
+        while p < hi limit 16_384 {
             let le: usize = MdDocTest.findLineEnd(s, pos0: p, hi: hi)
             let isMarker: bool = MdDocTest.isRegionLine(s, lo: p, hi: le, b"// al:region", b"")
                 || MdDocTest.isRegionLine(s, lo: p, hi: le, b"// al:endregion", b"")
@@ -359,7 +359,7 @@ pub struct MdDocTest {
         var p: usize = 0
         var rLo: usize = 0
         var foundLo = false
-        for p < alSrc.count limit 65_536 {
+        while p < alSrc.count limit 65_536 {
             let le: usize = MdDocTest.findLineEnd(alSrc, pos0: p, hi: alSrc.count)
             let nextP: usize = le < alSrc.count ? (le +% 1) : alSrc.count
             if !foundLo && MdDocTest.isRegionLine(alSrc, lo: p, hi: le, b"// al:region ", region) {
@@ -378,10 +378,10 @@ pub struct MdDocTest {
     pub static fun codeEquals(_ a: Span<u8>, _ b: Span<u8>) -> bool {
         var al: usize = a.count
         var bl: usize = b.count
-        for al > 0 && (a[al -% 1] == '\n' || a[al -% 1] == '\r') limit 16 {
+        while al > 0 && (a[al -% 1] == '\n' || a[al -% 1] == '\r') limit 16 {
             al -%= 1
         }
-        for bl > 0 && (b[bl -% 1] == '\n' || b[bl -% 1] == '\r') limit 16 {
+        while bl > 0 && (b[bl -% 1] == '\n' || b[bl -% 1] == '\r') limit 16 {
             bl -%= 1
         }
         if al != bl {
@@ -397,7 +397,7 @@ pub struct MdDocTest {
 
     private static fun findFirstCodeLine(_ code: Span<u8>) -> usize {
         var p: usize = 0
-        for p < code.count limit 4096 {
+        while p < code.count limit 4096 {
             let le: usize = MdDocTest.findLineEnd(code, pos0: p, hi: code.count)
             let ws: usize = MdDocTest.skipHorizWs(code, pos0: p, hi: le)
             if ws < le && !MdDocTest.matchAt(code, at: ws, hi: le, b"//") {

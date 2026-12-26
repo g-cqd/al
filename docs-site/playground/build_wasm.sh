@@ -30,6 +30,7 @@ DEPS+=("$DIR/al_playground_eval_fp.al" "$DIR/al_playground_eval_ops.al" "$DIR/al
   --export=pg_lint_source \
   --export=pg_format_source \
   --export=pg_run_source \
+  --export=pg_compile_wasm \
   -o "$DIR/al_playground.wasm" "$DIR/al_playground.o"
 rm -f "$DIR/al_playground.o"
 base64 < "$DIR/al_playground.wasm" | tr -d '\n' > "$DIR/al_playground.wasm.b64"
@@ -48,6 +49,7 @@ const bytes = fs.readFileSync(wasmPath);
   const enc = new TextEncoder();
   const dec = new TextDecoder();
 
+  let bumpPtr = 0;
   const instance = await WebAssembly.instantiate(mod, {
     env: {
       write(_fd, ptr, len) {
@@ -57,11 +59,25 @@ const bytes = fs.readFileSync(wasmPath);
           return BigInt(n);
         }
         return 0n;
-      }
+      },
+      calloc(nmemb, size) {
+        if (!memRef) return 0;
+        const need = Number(nmemb) * Number(size);
+        const ptr = (bumpPtr + 15) & ~15;
+        const end = ptr + need;
+        const curBytes = memRef.buffer.byteLength;
+        if (end > curBytes) {
+          memRef.grow(Math.ceil((end - curBytes) / 65536));
+        }
+        new Uint8Array(memRef.buffer, ptr, need).fill(0);
+        bumpPtr = end;
+        return ptr;
+      },
+      free(_ptr) {}
     }
   });
 
-  const { memory, __heap_base, pg_check_verify, pg_lint_source, pg_format_source, pg_run_source } = instance.exports;
+  const { memory, __heap_base, pg_check_verify, pg_lint_source, pg_format_source, pg_run_source, pg_compile_wasm } = instance.exports;
   memRef = memory;
   const base = typeof __heap_base === "number" ? __heap_base : __heap_base.value;
   const srcOff = (base + 15) & ~15;
@@ -69,6 +85,18 @@ const bytes = fs.readFileSync(wasmPath);
   const workOff = (outOff + 32768 + 15) & ~15;
   const outLenOff = (workOff + 40960 * 8 + 15) & ~15;
   const workLenOff = outLenOff + 16;
+  bumpPtr = (workLenOff + 64 + 15) & ~15;
+
+  function callCompileWasm(code) {
+    const savedBump = bumpPtr;
+    const mem = new Uint8Array(memory.buffer);
+    const s = enc.encode(code);
+    mem.set(s, srcOff);
+    const n = pg_compile_wasm(srcOff, s.length, outOff, 32768, outLenOff, workOff, 40960, workLenOff) >>> 0;
+    const out = new Uint8Array(memory.buffer, outOff, n).slice();
+    bumpPtr = savedBump;
+    return out;
+  }
 
   function callCheckVerify(code) {
     witnessLog = "";
@@ -445,6 +473,52 @@ test "capturing closures & higher-order Span transforms run dynamically in WASM"
     throw new Error("Dynamic closures execution failed: " + JSON.stringify(clsRun));
   }
 
+  // 11. REAL WASM-COMPILES-WASM (t828): al_playground.wasm compiles raw user `al` source text directly into
+  //     a fresh WebAssembly 1.0 `.wasm` binary (ZERO LLVM!) and Node.js V8 instantiates & JIT-executes it live!
+  const wasmInWasmProg = `proven mod user_jit_wasm
+
+pub fun fact(_ n: i64) -> i64 {
+    if n <= 1 { 1 } else { n *% fact(n -% 1) }
+}
+
+pub fun fib(_ n: i64) -> i64 {
+    var a: i64 = 0
+    var b: i64 = 1
+    var i: i64 = 0
+    for i < n limit 1000 {
+        let next: i64 = a +% b
+        a = b
+        b = next
+        i +%= 1
+    }
+    a
+}
+
+pub fun gcd(_ a0: i64, _ b0: i64) -> i64 {
+    var a: i64 = a0
+    var b: i64 = b0
+    for b != 0 limit 1000 {
+        let t: i64 = a % b
+        a = b
+        b = t
+    }
+    a
+}
+
+pub fun fibPlusFact(_ n: i64) -> i64 {
+    fib(n) +% fact(n)
+}
+`;
+  const freshWasm = callCompileWasm(wasmInWasmProg);
+  if (freshWasm.length < 150 || !WebAssembly.validate(freshWasm)) {
+    throw new Error("WASM-in-WASM pg_compile_wasm produced invalid binary: len=" + freshWasm.length);
+  }
+  const { instance: freshInst } = await WebAssembly.instantiate(freshWasm);
+  const { fact: wFact, fib: wFib, gcd: wGcd, fibPlusFact: wBoth } = freshInst.exports;
+  if (wFact(7n) !== 5040n || wFib(30n) !== 832040n || wGcd(1071n, 462n) !== 21n || wBoth(10n) !== 3628855n) {
+    throw new Error("WASM-in-WASM execution mismatch!");
+  }
+
   console.log("REAL_COMPILER_IN_WASM_NODE_V8_PASS:", JSON.stringify({
     wasmBytes: bytes.length,
     verifyLine: cv.text.split("\n")[0],
@@ -453,7 +527,8 @@ test "capturing closures & higher-order Span transforms run dynamically in WASM"
     enumWhileLetOut: ewRun.text.trim().split("\n"),
     floatMathOut: fpRun.text.trim().split("\n"),
     intrinsicsSliceOut: isRun.text.trim().split("\n"),
-    closuresOut: clsRun.text.trim().split("\n")
+    closuresOut: clsRun.text.trim().split("\n"),
+    wasmInWasm: { freshWasmBytes: freshWasm.length, fact7: wFact(7n).toString(), fib30: wFib(30n).toString(), gcd: wGcd(1071n, 462n).toString(), fibPlusFact10: wBoth(10n).toString() }
   }));
 })();
 NODE

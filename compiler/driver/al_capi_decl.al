@@ -60,7 +60,7 @@ pub struct DriverCapiDecl {
             rev[0] = 48
             n = 1
         }
-        for v > 0 && n < 12 limit 12 {
+        while v > 0 && n < 12 limit 12 {
             let q: u32 = v / 10
             rev[n] = (48 +% (v -% q *% 10)) as u8
             v = q

@@ -22,7 +22,7 @@ pub struct DriverFS {
     /// Returns byte count of NUL-terminated `Str` (via typed `*u8` indexing).
     pub static fun strLength(_ text: Str) -> usize {
         var n: usize = 0
-        for (text as *u8)[n] != 0 limit 4096 {
+        while (text as *u8)[n] != 0 limit 4096 {
             n +%= 1
         }
         n
@@ -31,7 +31,7 @@ pub struct DriverFS {
     /// Byte-for-byte equality on two NUL-terminated `Str` pointers.
     pub static fun strEquals(_ a: Str, _ b: Str) -> bool {
         var i: usize = 0
-        for i < 4096 limit 4096 {
+        while i < 4096 limit 4096 {
             let ba: u8 = (a as *u8)[i]
             let bb: u8 = (b as *u8)[i]
             if ba != bb {
@@ -48,7 +48,7 @@ pub struct DriverFS {
     /// Writes `byteCount` bytes from `buf` to file descriptor `fd`.
     pub static fun writeAll(fd: i32, _ buf: Span<u8>, byteCount: usize) -> bool {
         var written: usize = 0
-        for written < byteCount limit byteCount +% 1 {
+        while written < byteCount limit byteCount +% 1 {
             let chunk: Span<u8> = buf[written..byteCount]
             let n: i64 = write(fd, chunk.ptr, chunk.count)
             let nu = n as u64
@@ -76,7 +76,7 @@ pub struct DriverFS {
         var rev = Span<u8>(stack: 16)
         var v: u32 = value
         var n: usize = 0
-        for v > 0 && n < 12 limit 12 invariant n <= 12 {
+        while v > 0 && n < 12 limit 12 invariant n <= 12 {
             let q: u32 = v / 10
             rev[n] = (48 +% (v -% q *% 10)) as u8
             v = q
@@ -141,7 +141,7 @@ pub struct DriverFS {
             return 0xFFFF_FFFF
         }
         var total: usize = 0
-        for offset +% total < pool.count limit 65536 {
+        while offset +% total < pool.count limit 65536 {
             let avail: usize = pool.count -% (offset +% total)
             let want: usize = avail > 65536 ? 65536 : avail
             let dst: Span<u8> = pool[(offset +% total)..(offset +% total +% want)]
@@ -273,7 +273,7 @@ pub struct DriverFS {
         }
         let pOff = pathOffs[fileIdx] as usize
         var end: usize = pOff
-        for end < pathPool.count && pathPool[end] != 0 limit 256 {
+        while end < pathPool.count && pathPool[end] != 0 limit 256 {
             end = end +% 1
         }
         let pkgEnd: usize = DriverFS.findSrcDirSlash(pathPool, from: pOff, to: end)
@@ -401,9 +401,9 @@ pub struct DriverFS {
         let ilen = icur[0] as usize
         var p: usize = 0
         var cand = Span<u8>(stack: 256)
-        for p < ilen limit 128 {
+        while p < ilen limit 128 {
             var e: usize = p
-            for e < ilen && impBuf[e] != 10 limit 256 { e +%= 1 }
+            while e < ilen && impBuf[e] != 10 limit 256 { e +%= 1 }
             if e > p {
                 let _cn: usize = DriverFS.copyImportLine(fileIdx: fileIdx, impBuf, start: p, end: e, pathPool, pathOffs, pathHash, stdDir, hasStdDir: hasStdDir, &cand)
                 let depIdx: usize = DriverFS.findOrAddPath(cand.ptr, &pathPool, &pathOffs, &pathHash, &counts)
@@ -465,7 +465,7 @@ pub struct DriverFS {
         var edgeTo = Span<u32>.allocate(count: 32_768)
         var i: usize = 0
         var readOk = true
-        for i < (counts[0] as usize) limit 4096 {
+        while i < (counts[0] as usize) limit 4096 {
             let pOff = pathOffs[i] as usize
             let pSlice: Span<u8> = pathPool[pOff..pathPool.count]
             let sOff = counts[3] as usize

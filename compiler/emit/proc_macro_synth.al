@@ -28,7 +28,7 @@ pub struct ProcMacroSynth {
         var depth: u32 = 1
         var i: usize = openIdx +% 1
         var inStr = false
-        for i < hi && depth > 0 limit 65_536 {
+        while i < hi && depth > 0 limit 65_536 {
             let b: u8 = src[i]
             if b == '"' && (i == 0 || src[i -% 1] != '\\') {
                 inStr = !inStr
@@ -50,7 +50,7 @@ pub struct ProcMacroSynth {
         }
         let le: usize = ProcMacroSynth.findByte(src, from: i +% 6, hi: hi, ch: '\n')
         var j: usize = i +% 6
-        for j +% 6 <= le limit 256 {
+        while j +% 6 <= le limit 256 {
             if ProcMacroSynth.matchAt(src, at: j, hi: le, b"-> Code") {
                 return true
             }
@@ -78,7 +78,7 @@ pub struct ProcMacroSynth {
     private static fun parseParams(_ src: Span<u8>, lo: usize, hi: usize, pOffs: inout Span<u32>, pLens: inout Span<u32>, base: usize) -> usize {
         var n: usize = 0
         var i: usize = lo
-        for i < hi && n < 8 limit 64 {
+        while i < hi && n < 8 limit 64 {
             i = ProcMacroSynth.skipWs(src, pos0: i, hi: hi)
             if i >= hi {
                 break
@@ -127,7 +127,7 @@ pub struct ProcMacroSynth {
     private static fun collectProcMacros(_ src: Span<u8>, mDescs: inout Span<u32>, pOffs: inout Span<u32>, pLens: inout Span<u32>) -> usize {
         var n: usize = 0
         var i: usize = 0
-        for i < src.count && n < 16 limit 65_536 {
+        while i < src.count && n < 16 limit 65_536 {
             if src[i] == 'm' && ProcMacroSynth.isAtLineStart(src, idx: i, off: 0)
                 && ProcMacroSynth.isProcMacroDeclAt(src, at: i, hi: src.count) {
                 let nextI: usize = ProcMacroSynth.parseOneProcMacro(src, at: i, slot: n, &mDescs, &pOffs, &pLens)
@@ -145,7 +145,7 @@ pub struct ProcMacroSynth {
     private static fun parseSmallUsize(_ src: Span<u8>, lo: usize, hi: usize) -> usize {
         var i: usize = ProcMacroSynth.skipWs(src, pos0: lo, hi: hi)
         var v: usize = 0
-        for i < hi && ProcMacroSynth.isDigit(src[i]) limit 10 {
+        while i < hi && ProcMacroSynth.isDigit(src[i]) limit 10 {
             v = v *% 10 +% ((src[i] -% '0') as usize)
             i +%= 1
         }
@@ -187,7 +187,7 @@ pub struct ProcMacroSynth {
         iterIdx: u32, out: inout Span<u8>, pos: inout Span<usize>
     ) {
         var i: usize = tLo
-        for i < tHi limit 4096 {
+        while i < tHi limit 4096 {
             if src[i] == '\\' && i +% 1 < tHi && src[i +% 1] == 'n' {
                 ProcMacroSynth.pushByte('\n', &out, &pos)
                 i +%= 2
@@ -276,7 +276,7 @@ pub struct ProcMacroSynth {
         var i: usize = lo
         var cur: usize = lo
         var depth: i32 = 0
-        for i < hi && n < 8 limit 2048 {
+        while i < hi && n < 8 limit 2048 {
             let d: i32 = ProcMacroSynth.delimDelta(src[i])
             if d != 0 {
                 depth = (depth +% d) < 0 ? 0 : (depth +% d)
@@ -358,7 +358,7 @@ pub struct ProcMacroSynth {
         var aLens = Span<u32>(stack: 8)
         var pos = Span<usize>(stack: 1)
         var i: usize = 0
-        for i < src.count limit 262_144 {
+        while i < src.count limit 262_144 {
             let skipTo: usize = ProcMacroSynth.skipDeclIfInside(pos: i, nM: nM, mDescs)
             if skipTo > 0 {
                 i = skipTo

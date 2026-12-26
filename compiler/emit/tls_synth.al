@@ -172,7 +172,7 @@ pub struct TlsSynth {
     private static fun collectTlsDecls(_ src: Span<u8>, tlsMeta: inout Span<u32>) -> usize {
         var nTls: usize = 0
         var i: usize = 0
-        for i < src.count && nTls < 32 limit 65_536 {
+        while i < src.count && nTls < 32 limit 65_536 {
             let le: usize = TlsSynth.findByte(src, from: i, hi: src.count, ch: '\n')
             if TlsSynth.parseTlsDecl(src, lineLo: i, lineHi: le, &tlsMeta, slot: nTls) {
                 nTls +%= 1
@@ -224,7 +224,7 @@ pub struct TlsSynth {
         var st = Span<usize>(stack: 2)
         var inStr = false
         var i: usize = 0
-        for i < src.count limit 262_144 {
+        while i < src.count limit 262_144 {
             let b: u8 = src[i]
             if b == '"' && (i == 0 || src[i -% 1] != '\\') {
                 inStr = !inStr

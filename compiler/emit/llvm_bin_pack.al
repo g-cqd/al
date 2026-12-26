@@ -210,7 +210,7 @@ pub struct LlvmBinPack {
         if hi == 0 || hi >= tokens.count { return 0xFFFF_FFFF }
         let lo: usize = hi > 48 ? (hi -% 48) : 0
         var i: usize = hi
-        for i > lo limit 48 {
+        while i > lo limit 48 {
             i -%= 1
             let tk: u8 = tokenKind(tokens[i])
             if LlvmBinPack.isDeclBoundaryTok(tk) { return 0xFFFF_FFFF }
@@ -226,7 +226,7 @@ pub struct LlvmBinPack {
     private static fun targetPredsMatchAt(_ src: Span<u8>, _ tokens: Span<u64>, lpIdx: usize, targetCode: u32) -> bool {
         var j: usize = lpIdx +% 1
         var saw = false
-        for j < tokens.count && tokenKind(tokens[j]) != 36 limit 32 {
+        while j < tokens.count && tokenKind(tokens[j]) != 36 limit 32 {
             if tokenKind(tokens[j]) == 39 { j +%= 1
                 continue }
             saw = true
@@ -242,7 +242,7 @@ pub struct LlvmBinPack {
         if hi == 0 || hi >= tokens.count { return false }
         let lo: usize = hi > 32 ? (hi -% 32) : 0
         var i: usize = hi
-        for i > lo limit 32 {
+        while i > lo limit 32 {
             i -%= 1
             if LlvmBinPack.isDeclBoundaryTok(tokenKind(tokens[i])) { return false }
             if LlvmBinPack.isInlineAlwaysAt(src, tokens, i: i, hi: hi) { return true }
@@ -265,7 +265,7 @@ pub struct LlvmBinPack {
         var j: usize = lp +% 1
         var firstCode: u32 = 0
         var count: u32 = 0
-        for j < tokens.count && tokenKind(tokens[j]) != 36 limit 32 {
+        while j < tokens.count && tokenKind(tokens[j]) != 36 limit 32 {
             if tokenKind(tokens[j]) != 39 {
                 let c: u32 = LlvmBinPack.matchTargetArch(src, tokens[j])
                 if count == 0 { firstCode = c }

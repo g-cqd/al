@@ -356,7 +356,7 @@ pub struct ChaCha20: Sendable {
         )
     }
 
-    private target(simd) static fun xorBlocksNeonLoop(
+    private @target(simd) static fun xorBlocksNeonLoop(
         _ key: Span<u8>, counter: u32, _ nonce: Span<u8>, _ input: Span<u8>, len n: usize, out: inout Span<u8>
     ) -> usize
     spec { effects no_alloc, no_recursion; requires key.count >= 32 && nonce.count >= 12 && n <= input.count && n <= out.count && n <= 1_000_000_000; ensures result <= n } {
@@ -374,7 +374,7 @@ pub struct ChaCha20: Sendable {
         off
     }
 
-    private target(neon) static fun xorBlocksNeonLoop(
+    private @target(neon) static fun xorBlocksNeonLoop(
         _ key: Span<u8>, counter: u32, _ nonce: Span<u8>, _ input: Span<u8>, len n: usize, out: inout Span<u8>
     ) -> usize
     spec { effects no_alloc, no_recursion; requires key.count >= 32 && nonce.count >= 12 && n <= input.count && n <= out.count && n <= 1_000_000_000; ensures result <= n } {
@@ -397,7 +397,7 @@ pub struct ChaCha20: Sendable {
         off
     }
 
-    private target(scalar) static fun xorBlocksNeonLoop(
+    private @target(scalar) static fun xorBlocksNeonLoop(
         _ key: Span<u8>, counter: u32, _ nonce: Span<u8>, _ input: Span<u8>, len n: usize, out: inout Span<u8>
     ) -> usize
     spec { effects no_alloc, no_recursion; requires key.count >= 32 && nonce.count >= 12 && n <= input.count && n <= out.count && n <= 1_000_000_000; ensures result <= n } { 0 }

@@ -180,7 +180,7 @@ pub struct DriverCiPlan {
         var flags: u32 = 0
         var i: usize = 3
         let n = argc as usize
-        for i < n limit 64 {
+        while i < n limit 64 {
             let a = argvPtr[i] as Str
             if DriverFS.strEquals(a, "--affected") { flags = flags | 1 }
             else if DriverFS.strEquals(a, "--help") || DriverFS.strEquals(a, "-h") { return 4 }
@@ -280,7 +280,7 @@ pub struct DriverCiPlan {
         var gitDir: Str = ".git"
         var i: usize = 3
         let n = argc as usize
-        for i < n limit 32 {
+        while i < n limit 32 {
             let a = argvPtr[i] as Str
             if DriverFS.strEquals(a, "--dry-run") { dryRun = true }
             else if DriverFS.strEquals(a, "--git-dir") && i +% 1 < n { i +%= 1

@@ -42,7 +42,7 @@ pub struct DriverDiscover {
     private static fun joinPath(_ dir: Str, _ name: Str, out: inout Span<u8>) {
         var pos: usize = DriverFS.copyStr(dir, &out, at: 0)
         if pos > 0 && out[pos -% 1] == 0 { pos -%= 1 }
-        for pos > 1 && out[pos -% 1] == '/' limit 32 { pos -%= 1 }
+        while pos > 1 && out[pos -% 1] == '/' limit 32 { pos -%= 1 }
         if pos > 0 && out[pos -% 1] != '/' && pos +% 2 < out.count { out[pos] = '/'
             pos +%= 1 }
         let _end: usize = DriverFS.copyStr(name, &out, at: pos)
@@ -109,12 +109,12 @@ pub struct DriverDiscover {
     pub static fun sortPaths(_ pathPool: Span<u8>, pathOffs: inout Span<u32>, count: usize) {
         if count <= 1 { return }
         var gap: usize = count / 2
-        for gap > 0 limit 32 {
+        while gap > 0 limit 32 {
             var i: usize = gap
-            for i < count limit 65_536 {
+            while i < count limit 65_536 {
                 let key: u32 = pathOffs[i]
                 var j: usize = i
-                for j >= gap limit 65_536 {
+                while j >= gap limit 65_536 {
                     if DriverDiscover.cmpPathOffs(pathPool, aOff: pathOffs[j -% gap], bOff: key) <= 0 { break }
                     pathOffs[j] = pathOffs[j -% gap]
                     j -%= gap
@@ -139,19 +139,19 @@ pub struct DriverDiscover {
         else { return false }
         if kwEnd >= src.count || (src[kwEnd] != ' ' && src[kwEnd] != '\t') { return false }
         var j: usize = kwEnd +% 1
-        for j < src.count && (src[j] == ' ' || src[j] == '\t') limit 64 { j +%= 1 }
+        while j < src.count && (src[j] == ' ' || src[j] == '\t') limit 64 { j +%= 1 }
         j < src.count && src[j] == '"'
     }
 
     private static fun skipLineComment(_ src: Span<u8>, from start: usize) -> usize {
         var i: usize = start +% 2
-        for i < src.count && src[i] != '\n' limit 65_536 { i +%= 1 }
+        while i < src.count && src[i] != '\n' limit 65_536 { i +%= 1 }
         i
     }
 
     private static fun skipStringLit(_ src: Span<u8>, from start: usize) -> usize {
         var i: usize = start +% 1
-        for i < src.count limit 1_048_576 {
+        while i < src.count limit 1_048_576 {
             if src[i] == '\\' { i +%= 2
                 continue }
             if src[i] == '"' { return i +% 1 }
@@ -168,7 +168,7 @@ pub struct DriverDiscover {
     private static fun skipBlockComment(_ src: Span<u8>, from start: usize) -> usize {
         var i: usize = start +% 2
         var depth: u32 = 1
-        for i < src.count && depth > 0 limit 1_048_576 {
+        while i < src.count && depth > 0 limit 1_048_576 {
             if DriverDiscover.startsWithLit(src, at: i, b"/*") { depth +%= 1
                 i +%= 2 }
             else if DriverDiscover.startsWithLit(src, at: i, b"*/") { depth -%= 1
@@ -190,7 +190,7 @@ pub struct DriverDiscover {
     pub static fun hasTestBlock(_ src: Span<u8>) -> bool {
         var i: usize = 0
         var lineStart = true
-        for i < src.count limit 4_194_304 {
+        while i < src.count limit 4_194_304 {
             let b: u8 = src[i]
             if b == '\n' { lineStart = true
                 i +%= 1
@@ -271,7 +271,7 @@ pub struct DriverDiscover {
         let argvPtr = argv as *u64
         var i: usize = 2
         let nArgs = argc as usize
-        for i < nArgs limit 4160 {
+        while i < nArgs limit 4160 {
             let arg = argvPtr[i] as Str
             if DriverFS.strEquals(arg, "--list") { cfg[0] = 1
                 i +%= 1 }
@@ -293,7 +293,7 @@ pub struct DriverDiscover {
         var hadPos = false
         var i: usize = 2
         let nArgs = argc as usize
-        for i < nArgs limit 4160 {
+        while i < nArgs limit 4160 {
             let arg = argvPtr[i] as Str
             if DriverFS.strEquals(arg, "--partition") || DriverFS.strEquals(arg, "--since") || DriverLlvmOpt.isCliValueFlag(arg) { i +%= 2
                 continue }
@@ -379,7 +379,7 @@ pub struct DriverDiscover {
         var outIdx: usize = 0
         var i: usize = 0
         let nArgs = argc as usize
-        for i < nArgs limit 4160 {
+        while i < nArgs limit 4160 {
             let arg = argvPtr[i] as Str
             if DriverDiscover.hasPrefixStr(arg, "--sandbox") {
                 let take: usize = (DriverFS.strEquals(arg, "--sandbox") && i +% 1 < nArgs) ? 2 : 1
@@ -405,7 +405,7 @@ pub struct DriverDiscover {
         let argvPtr = argv as *u64
         var i: usize = firstArg
         let nArgs = argc as usize
-        for i < nArgs limit 4160 {
+        while i < nArgs limit 4160 {
             let arg = argvPtr[i] as Str
             if DriverLlvmOpt.isCliValueFlag(arg) || DriverFS.strEquals(arg, "--partition") { i +%= 2
                 continue }
@@ -433,7 +433,7 @@ pub struct DriverDiscover {
         var meta = Span<u32>(stack: 3)
         var i: usize = firstArg
         let nArgs = argc as usize
-        for i < nArgs limit 4160 {
+        while i < nArgs limit 4160 {
             let arg = argvPtr[i] as Str
             if DriverLlvmOpt.isCliValueFlag(arg) || DriverFS.strEquals(arg, "--partition") { i +%= 2
                 continue }

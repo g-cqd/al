@@ -160,7 +160,7 @@ pub struct LlvmExprInit {
         if isDict {
             LlvmBuilder.store(&ir, &bst, LlvmCollections.emitDictEmpty(&ir, &bst, &cpool), into: slot, ty: LlvmTy.userObject)
             var i: usize = 0
-            for i +% 1 < cnt limit 256 {
+            while i +% 1 < cnt limit 256 {
                 if off +% i +% 1 >= extra.count {
                     break
                 }

@@ -8,55 +8,43 @@
 /// Strictly C11-seed-safe (`W0207`-clean, zero `al.std.*` imports, zero `pub static let`, zero `Span=[...]`).
 mod compiler.tpde.driver
 
+use compiler.ast.parse_mod
 use compiler.driver.al_fs
+use compiler.emit.llvm_bin
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_builder_core
 use compiler.emit.llvm_ir_ty
+use compiler.lexer.lexer
 use compiler.lexer.token
+use compiler.sema.symbols
 use compiler.tpde.arm64
 use compiler.tpde.jit
 use compiler.tpde.macho
 use compiler.tpde.riscv64
+use compiler.tpde.wasm32
 use compiler.tpde.x86_64
 
 /// Zero-LLVM single-pass ARM64 TPDE lowering & `MAP_JIT` execution driver.
 pub struct DriverTpde {
     private static fun regForVreg(_ vreg: u32, _ regMap: Span<u8>) -> u32
-    spec { effects no_alloc, no_recursion } {
-        if vreg < 256 && (vreg as usize) < regMap.count && regMap[vreg as usize] != 0xFF {
-            return regMap[vreg as usize] as u32
-        }
-        0xFF
-    }
+    spec { effects no_alloc, no_recursion } { (vreg < 256 && (vreg as usize) < regMap.count && regMap[vreg as usize] != 0xFF) ? (regMap[vreg as usize] as u32) : 0xFF }
 
     private static fun allocReg(freeMask: inout Span<u32>) -> u32
     spec { effects no_alloc, no_recursion; requires freeMask.count >= 1 } {
         let m: u32 = freeMask[0] & 0xFFFF
-        if m == 0 { return 0xFF }
         for r in 0..16 {
             let bit: u32 = (1 as u32) << (r as u32)
-            if (m & bit) != 0 {
-                freeMask[0] = freeMask[0] ^ bit
-                return r as u32
-            }
+            if (m & bit) != 0 { freeMask[0] = freeMask[0] ^ bit
+                return r as u32 }
         }
         0xFF
     }
 
     /// Materializes operand `vreg` (inline immediate `0xC000 | val`, direct SSA param `0x8000 | idx`, or mapped GPR).
-    private static fun materializeOperand(
-        vreg: u32, scratchReg: u32, _ regMap: Span<u8>, code: inout Span<u32>, pos: inout Span<usize>
-    ) -> u32
+    private static fun materializeOperand(vreg: u32, scratchReg: u32, _ regMap: Span<u8>, code: inout Span<u32>, pos: inout Span<usize>) -> u32
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        if (vreg & 0xC000) == 0xC000 {
-            let imm = (vreg & 0x3FFF) as u64
-            if !TpdeArm64Enc.emitMovImm64(rd: scratchReg, imm, &code, &pos) { return 0xFF }
-            return scratchReg
-        }
-        if (vreg & 0xC000) == 0x8000 {
-            let pIdx: u32 = vreg & 0x3FFF
-            return pIdx < 8 ? pIdx : 0xFF
-        }
+        if (vreg & 0xC000) == 0xC000 { return TpdeArm64Enc.emitMovImm64(rd: scratchReg, (vreg & 0x3FFF) as u64, &code, &pos) ? scratchReg : 0xFF }
+        if (vreg & 0xC000) == 0x8000 { return (vreg & 0x3FFF) < 8 ? (vreg & 0x3FFF) : 0xFF }
         DriverTpde.regForVreg(vreg, regMap)
     }
 
@@ -425,6 +413,29 @@ pub struct DriverTpde {
                 ? ((res[0] & 0xFF) as i32) : -1
         }
         DriverTpde.emitFastObjFile(t0: t0, archKind: archKind, outPath: outPath, src, tokens, nameTok: meta[1], irSlice, instCnt: instCnt, paramCount: meta[2])
+    }
+
+    /// Compiles raw `al` source text directly into a real WebAssembly 1.0 `.wasm` binary with ZERO LLVM!
+    /// Uses `lexTokenize` -> `AstModParser` -> `SemaTable` -> `LlvmBinEmit` -> `TpdeWasm32Enc.emitBinStream`.
+    pub static fun compileModuleToWasm(_ src: Span<u8>, outWasm: inout Span<u8>) -> usize {
+        var toks = Span<u64>(stack: 2048)
+        var scr = Span<u8>(stack: 32)
+        let tn: usize = lexTokenize(src, &toks, &scr)
+        var ast = Span<u32>(stack: 4096)
+        var extra = Span<u32>(stack: 2048)
+        var st = Span<u32>(stack: 12)
+        let root: u32 = AstModParser.parseModule(src, toks[0..tn], &ast, &extra, &st)
+        if st[3] != 0 { return 0 }
+        var syms = Span<u64>(heap: 4096)
+        defer { syms.deallocate() }
+        var symSt = Span<u32>(stack: 4)
+        SemaTable.preRegisterModuleTypes(src, toks[0..tn], ast, extra, moduleRoot: root, fileIdentifier: 0, &syms, &symSt)
+        let sc: u32 = SemaTable.indexModule(src, toks[0..tn], ast, extra, moduleRoot: root, fileIdentifier: 0, &syms, &symSt)
+        var bin = Span<u64>(heap: 4096)
+        defer { bin.deallocate() }
+        var bcur = Span<u32>(stack: 16)
+        let wCnt: usize = LlvmBinEmit.emitModuleBinary(src, toks[0..tn], ast, extra, syms, symbolCount: sc, moduleRoot: root, &bin, &bcur)
+        wCnt > 0 ? TpdeWasm32Enc.emitBinStream(src, toks[0..tn], bin, wCnt: wCnt, &outWasm) : 0
     }
 }
 

@@ -91,7 +91,7 @@ pub struct DriverPar {
         var h1: u64 = DriverPar.mixB(0x2545_F491_4F6C_DD1D, tgtTag ^ 0xA5A5)
         let stride: usize = syms.count >= 40_960 ? 10 : 4
         var sb: usize = 0
-        for sb +% stride <= syms.count limit 65_536 {
+        while sb +% stride <= syms.count limit 65_536 {
             let key: u64 = syms[sb]
             if key != 0 {
                 let meta: u64 = syms[sb +% 1] & 0xFFFF_FFFF
@@ -268,7 +268,7 @@ pub struct DriverPar {
             weights[mCnt] = w
             orderIdx[mCnt] = u as u32
             var j: usize = mCnt
-            for j > 0 && weights[j] > weights[j -% 1] limit 2048 {
+            while j > 0 && weights[j] > weights[j -% 1] limit 2048 {
                 let tw: u64 = weights[j -% 1]
                 let ti: u32 = orderIdx[j -% 1]
                 weights[j -% 1] = weights[j]

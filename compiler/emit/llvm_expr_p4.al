@@ -169,7 +169,7 @@ pub struct LlvmExprP4 {
     pub static fun countRemainingRequired(ntMask: u32, fromPi: usize, fullP: usize) -> usize {
         var req: usize = 0
         var k: usize = fromPi +% 1
-        for k < fullP && k < 16 limit 16 {
+        while k < fullP && k < 16 limit 16 {
             if (ntMask & (1 << (k as u32))) == 0 {
                 req +%= 1
             }
@@ -185,7 +185,7 @@ pub struct LlvmExprP4 {
         let curH: u32 = SemaTable.symbolDefaultLabelHashWithCount(syms, symCount: symCount, symIdx, pi -% minP)
         if curH == argH { return false }
         var pj: usize = pi +% 1
-        for pj < fullP limit 12 {
+        while pj < fullP limit 12 {
             if SemaTable.symbolDefaultLabelHashWithCount(syms, symCount: symCount, symIdx, pj -% minP) == argH { return true }
             pj +%= 1
         }
@@ -351,7 +351,7 @@ pub struct LlvmExprP4 {
     pub static fun pow10U64(_ e: u32) -> u64 {
         var r: u64 = 1
         var n: u32 = e <= 9 ? e : 9
-        for n > 0 limit 10 {
+        while n > 0 limit 10 {
             r *%= 10
             n -%= 1
         }

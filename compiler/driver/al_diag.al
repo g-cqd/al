@@ -78,7 +78,7 @@ pub struct DriverDiag {
         var fmtMode: u32 = DiagFmt.fmtHuman()
         var colorMode: u32 = 0
         var i: i32 = 2
-        for i < argc limit 2048 {
+        while i < argc limit 2048 {
             let a = argvPtr[i as usize] as Str
             if DriverFS.strEquals(a, "--message-format") && i +% 1 < argc { fmtMode = DriverDiag.parseFormatValue(argvPtr[(i +% 1) as usize] as Str)
                 i +%= 2

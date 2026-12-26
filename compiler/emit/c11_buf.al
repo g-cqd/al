@@ -134,7 +134,7 @@ pub struct C11Buf {
         }
         var started = false
         var div: u32 = 1_000_000_000
-        for div > 0 limit 12 {
+        while div > 0 limit 12 {
             let d: u32 = (v / div) % 10
             if d > 0 || started {
                 if p < out.count {

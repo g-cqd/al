@@ -94,7 +94,7 @@ pub struct DriverAffected {
 
     private static fun skipModQualPrefix(_ src: Span<u8>, from p0: usize, eol: usize) -> usize {
         var p: usize = p0
-        for p < eol && (src[p] == ' ' || src[p] == '\t') limit 64 { p +%= 1 }
+        while p < eol && (src[p] == ' ' || src[p] == '\t') limit 64 { p +%= 1 }
         if p +% 7 < eol && (DriverAffected.sliceEq(src, aOff: p, aLen: 7, b"proven ", bOff: 0, bLen: 7)
             || DriverAffected.sliceEq(src, aOff: p, aLen: 7, b"sealed ", bOff: 0, bLen: 7)) { return p +% 7 }
         (p +% 5 < eol && DriverAffected.sliceEq(src, aOff: p, aLen: 5, b"open ", bOff: 0, bLen: 5)) ? (p +% 5) : p
@@ -103,7 +103,7 @@ pub struct DriverAffected {
     private static fun copyModIdent(_ src: Span<u8>, from p0: usize, eol: usize, out: inout Span<u8>) -> usize {
         var p: usize = p0
         var n: usize = 0
-        for p < eol && src[p] != ' ' && src[p] != '\t' && src[p] != '\r' && src[p] != '/' limit 256 {
+        while p < eol && src[p] != ' ' && src[p] != '\t' && src[p] != '\r' && src[p] != '/' limit 256 {
             if n +% 1 < out.count { out[n] = src[p]
                 n +%= 1 }
             p +%= 1
@@ -113,7 +113,7 @@ pub struct DriverAffected {
 
     private static fun parseModName(_ src: Span<u8>, out: inout Span<u8>) -> usize {
         var i: usize = 0
-        for i < src.count limit 4096 {
+        while i < src.count limit 4096 {
             let eol: usize = DriverAffected.lineEndAt(src, from: i)
             let p: usize = DriverAffected.skipModQualPrefix(src, from: i, eol: eol)
             if p +% 4 < eol && DriverAffected.sliceEq(src, aOff: p, aLen: 4, b"mod ", bOff: 0, bLen: 4) {
@@ -167,7 +167,7 @@ pub struct DriverAffected {
         _ pathPool: Span<u8>, _ pathOffs: Span<u32>, nFiles: usize, _ changedLines: Span<u8>, changedLen: usize, marks: inout Span<u8>
     ) -> bool {
         var pos: usize = 0
-        for pos < changedLen limit 4096 {
+        while pos < changedLen limit 4096 {
             let eol: usize = DriverAffected.lineEndAt(changedLines, from: pos)
             let rawLen: usize = (eol > pos && changedLines[eol -% 1] == '\r') ? (eol -% pos -% 1) : (eol -% pos)
             if rawLen > 0 {
@@ -217,7 +217,7 @@ pub struct DriverAffected {
             let _ic: u32 = driverExtractImports(readBuf[0..nr], &dummyToks, &dummyScr, &impBuf, &icur)
             let ilen = icur[0] as usize
             var p: usize = 0
-            for p < ilen limit 128 {
+            while p < ilen limit 128 {
                 let e: usize = DriverAffected.findByte(impBuf, from: p, eol: ilen, ch: '\n')
                 if e > p {
                     let dep: i32 = DriverAffected.findModuleIdx(modPool, modMeta, nFiles: nFiles, impBuf, iOff: p, iLen: e -% p)
@@ -311,19 +311,19 @@ pub struct DriverAffected {
 
     private static fun lineEndAt(_ s: Span<u8>, from cur: usize) -> usize {
         var eol: usize = cur
-        for eol < s.count && s[eol] != '\n' limit 1024 { eol +%= 1 }
+        while eol < s.count && s[eol] != '\n' limit 1024 { eol +%= 1 }
         eol
     }
 
     private static fun skipWs(_ s: Span<u8>, from cur: usize, eol: usize) -> usize {
         var lo: usize = cur
-        for lo < eol && (s[lo] == ' ' || s[lo] == '\t') limit 64 { lo +%= 1 }
+        while lo < eol && (s[lo] == ' ' || s[lo] == '\t') limit 64 { lo +%= 1 }
         lo
     }
 
     private static fun findByte(_ s: Span<u8>, from i0: usize, eol: usize, ch: u8) -> usize {
         var i: usize = i0
-        for i < eol && s[i] != ch limit 256 { i +%= 1 }
+        while i < eol && s[i] != ch limit 256 { i +%= 1 }
         i
     }
 
@@ -332,7 +332,7 @@ pub struct DriverAffected {
         var cur: usize = DriverAffected.lineEndAt(toml, from: stepOff)
         if cur < toml.count { cur +%= 1 }
         var hasInputs = false
-        for cur < toml.count limit 128 {
+        while cur < toml.count limit 128 {
             let eol: usize = DriverAffected.lineEndAt(toml, from: cur)
             let lo: usize = DriverAffected.skipWs(toml, from: cur, eol: eol)
             if lo < eol && toml[lo] == '[' { break }
@@ -349,7 +349,7 @@ pub struct DriverAffected {
         var i: usize = DriverAffected.findByte(toml, from: lo, eol: eol, ch: '[')
         if i >= eol { return true }
         i +%= 1
-        for i < eol limit 64 {
+        while i < eol limit 64 {
             let q: usize = DriverAffected.findByte(toml, from: i, eol: eol, ch: '"')
             let cl: usize = DriverAffected.findByte(toml, from: i, eol: eol, ch: ']')
             if q >= eol || cl < q { break }
@@ -363,7 +363,7 @@ pub struct DriverAffected {
 
     private static fun anyChangedMatchesPrefix(_ toml: Span<u8>, pOff: usize, pLen: usize, _ changedLines: Span<u8>, changedLen: usize) -> bool {
         var pos: usize = 0
-        for pos < changedLen limit 4096 {
+        while pos < changedLen limit 4096 {
             let eol: usize = DriverAffected.lineEndAt(changedLines, from: pos)
             let rLen: usize = (eol > pos && changedLines[eol -% 1] == '\r') ? (eol -% pos -% 1) : (eol -% pos)
             if rLen > 0 && (DriverAffected.isRootInvalidationPath(changedLines, off0: pos, len0: rLen)

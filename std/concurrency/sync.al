@@ -266,7 +266,7 @@ suite "Lockable, Mutex, LockSpy, Semaphore & Barrier" {
         expect(afterRelease <= 4)
     }
 
-    target(darwin) test "OS Semaphore executes live Darwin dispatch_semaphore wait/try_wait/signal/destroy" {
+    @target(darwin) test "OS Semaphore executes live Darwin dispatch_semaphore wait/try_wait/signal/destroy" {
         var sem = Semaphore(initial: 2, capacity: 2)
         let p1: bool = sem.tryWait()
         let p2: bool = sem.tryWait()

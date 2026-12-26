@@ -107,7 +107,7 @@ pub struct DriverProfileCli {
     ) {
         var pos: usize = 0
         var fnSt = Span<u32>(stack: 5)
-        for pos +% 5 <= bin.count limit 4096 {
+        while pos +% 5 <= bin.count limit 4096 {
             let w0: u64 = bin[pos]
             if (w0 & 0xFFFF) != 0xA1F0 {
                 break
@@ -303,7 +303,7 @@ pub struct DriverProfileCli {
     private static fun parseProfileCmd(argc: i32, _ argv: Str, flags: inout Span<u32>) -> Str {
         var target: Str = ""
         var i: i32 = 2
-        for i < argc limit 32 {
+        while i < argc limit 32 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if DriverFS.strEquals(a, "--static") {
                 flags[0] |= 1
@@ -323,7 +323,7 @@ pub struct DriverProfileCli {
 
     private static fun parseAuditCapsCmd(argc: i32, _ argv: Str, paths: inout Span<u64>, flags: inout Span<u32>) {
         var i: i32 = 2
-        for i < argc limit 32 {
+        while i < argc limit 32 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if DriverFS.strEquals(a, "--caps") && i +% 1 < argc {
                 i +%= 1
@@ -342,7 +342,7 @@ pub struct DriverProfileCli {
             var hasSelfProf = false
             var seedVal: Str = ""
             var i: i32 = 2
-            for i < argc limit 32 {
+            while i < argc limit 32 {
                 let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
                 if DriverFS.strEquals(a, "--self-profile") {
                     hasSelfProf = true
@@ -369,7 +369,7 @@ pub struct DriverProfileCli {
         args[0] = selfBin as u64
         var outI: usize = 1
         var i: i32 = 1
-        for i < argc && outI < 38 limit 36 {
+        while i < argc && outI < 38 limit 36 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if DriverFS.strEquals(a, skipFlag) {
                 i +%= skipArg ? 2 : 1

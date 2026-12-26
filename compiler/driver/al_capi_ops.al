@@ -467,7 +467,7 @@ pub struct DriverCapiOps {
     ) {
         var pos: usize = 0
         var fname = Span<u8>(stack: 192)
-        for pos +% 5 <= bin.count limit 4096 {
+        while pos +% 5 <= bin.count limit 4096 {
             let w0: u64 = bin[pos]
             let w1: u64 = bin[pos +% 1]
             let w2: u64 = bin[pos +% 2]

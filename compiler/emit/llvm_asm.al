@@ -118,7 +118,7 @@ pub struct LlvmAsm {
     spec { effects no_alloc, no_recursion } {
         var maxIdx: u32 = 0
         var i: usize = 0
-        for i < tpl.count limit 1024 {
+        while i < tpl.count limit 1024 {
             let b: u8 = tpl[i]
             if b == 123 {
                 if i +% 2 >= tpl.count || !LlvmAsm.isAsciiDigit(tpl[i +% 1]) || tpl[i +% 2] != 125 { return 0xFFFF }
@@ -173,7 +173,7 @@ pub struct LlvmAsm {
     spec { effects no_alloc, no_recursion } {
         var i: usize = 0
         var p: usize = 0
-        for i < srcTpl.count limit 1024 {
+        while i < srcTpl.count limit 1024 {
             if p >= outTpl.count { break }
             if srcTpl[i] == 123 && i +% 2 < srcTpl.count && srcTpl[i +% 1] >= 48 && srcTpl[i +% 1] <= 57 && srcTpl[i +% 2] == 125 {
                 outTpl[p] = 36

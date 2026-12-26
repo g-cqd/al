@@ -23,7 +23,7 @@ pub struct DriverDevTools {
 
     private static fun putRange(_ src: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) {
         var i: usize = lo
-        for i < hi && i < src.count && pos[0] < out.count limit 4096 {
+        while i < hi && i < src.count && pos[0] < out.count limit 4096 {
             out[pos[0]] = src[i]
             pos[0] +%= 1
             i +%= 1
@@ -32,7 +32,7 @@ pub struct DriverDevTools {
 
     private static fun putHtmlEsc(_ src: Span<u8>, lo: usize, hi: usize, out: inout Span<u8>, pos: inout Span<usize>) {
         var i: usize = lo
-        for i < hi && i < src.count && pos[0] +% 6 < out.count limit 4096 {
+        while i < hi && i < src.count && pos[0] +% 6 < out.count limit 4096 {
             let b: u8 = src[i]
             if b == '<' {
                 DriverDevTools.putBytes("&lt;", &out, &pos)
@@ -53,7 +53,7 @@ pub struct DriverDevTools {
 
     private static fun findLineEnd(_ src: Span<u8>, from lo: usize) -> usize {
         var i: usize = lo
-        for i < src.count && src[i] != '\n' limit 4096 {
+        while i < src.count && src[i] != '\n' limit 4096 {
             i = i +% 1
         }
         i
@@ -61,7 +61,7 @@ pub struct DriverDevTools {
 
     private static fun trimLeft(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize {
         var i: usize = lo
-        for i < hi && (src[i] == ' ' || src[i] == '\t') limit 256 {
+        while i < hi && (src[i] == ' ' || src[i] == '\t') limit 256 {
             i = i +% 1
         }
         i
@@ -94,7 +94,7 @@ pub struct DriverDevTools {
     ) {
         var cur: usize = 0
         var prevDoc = false
-        for cur < src.count limit 2048 {
+        while cur < src.count limit 2048 {
             let eol: usize = DriverDevTools.findLineEnd(src, from: cur)
             let lo: usize = DriverDevTools.trimLeft(src, from: cur, to: eol)
             if DriverDevTools.startsWith(src, at: lo, to: eol, "///", len: 3) {
@@ -372,7 +372,7 @@ pub struct DriverDevTools {
         outPaths[2] = "HEAD~1" as u64
         var flags: u32 = 0
         var i: usize = 2
-        for i < (argc as usize) limit 64 {
+        while i < (argc as usize) limit 64 {
             let a = argvPtr[i] as Str
             let bf: u32 = DriverDevTools.pipelineBoolFlag(a)
             if bf != 0 { flags = flags | bf }

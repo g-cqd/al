@@ -20,7 +20,7 @@ pub struct DriverBundle {
     private static fun appendCStr(_ s: Str, out: inout Span<u8>, pos: inout Span<usize>) {
         let p = s as *u8
         var i: usize = 0
-        for p[i] != 0 limit 4096 {
+        while p[i] != 0 limit 4096 {
             if pos[0] +% 1 < out.count {
                 out[pos[0]] = p[i]
                 pos[0] +%= 1
@@ -33,7 +33,7 @@ pub struct DriverBundle {
     private static fun appendXmlEscaped(_ s: Str, out: inout Span<u8>, pos: inout Span<usize>) {
         let p = s as *u8
         var i: usize = 0
-        for p[i] != 0 limit 512 {
+        while p[i] != 0 limit 512 {
             let b: u8 = p[i]
             if b == '&' { DriverBundle.appendCStr("&amp;", &out, &pos) }
             else if b == '<' { DriverBundle.appendCStr("&lt;", &out, &pos) }
@@ -415,7 +415,7 @@ pub struct DriverBundle {
         var outDir: Str = "dist"
         var entryOverride: Str = ""
         var i: i32 = 2
-        for i < argc limit 64 {
+        while i < argc limit 64 {
             let a = argvPtr[i as usize] as Str
             let k: u32 = DriverBundle.parseBundleKind(a)
             if k > 0 { kind = k }

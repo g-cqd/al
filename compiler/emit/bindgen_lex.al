@@ -24,12 +24,12 @@ pub struct BindgenLex {
     spec { effects no_alloc, no_recursion } {
         if i +% 1 < s.count && s[i] == '/' && s[i +% 1] == '/' {
             var k: usize = i +% 2
-            for k < s.count && s[k] != '\n' limit 16_384 { k +%= 1 }
+            while k < s.count && s[k] != '\n' limit 16_384 { k +%= 1 }
             return k
         }
         if i +% 1 < s.count && s[i] == '/' && s[i +% 1] == '*' {
             var k: usize = i +% 2
-            for k +% 1 < s.count limit 65_536 {
+            while k +% 1 < s.count limit 65_536 {
                 if s[k] == '*' && s[k +% 1] == '/' { return k +% 1 }
                 k +%= 1
             }
@@ -125,7 +125,7 @@ pub struct BindgenLex {
 
     private static fun skipWsAndComments(_ src: Span<u8>, pos0: usize) -> usize {
         var i: usize = pos0
-        for i < src.count limit 65_536 {
+        while i < src.count limit 65_536 {
             let b: u8 = src[i]
             if b == ' ' || b == '\t' || b == '\r' || b == '\n' { i +%= 1
                 continue }
@@ -152,7 +152,7 @@ pub struct BindgenLex {
             return }
         let mLo: usize = SynthCore.skipWs(src, pos0: i +% 4, hi: src.count)
         var mHi: usize = mLo
-        for mHi < src.count && src[mHi] > ' ' && src[mHi] != '/' && src[mHi] != ';' limit 128 { mHi +%= 1 }
+        while mHi < src.count && src[mHi] > ' ' && src[mHi] != '/' && src[mHi] != ';' limit 128 { mHi +%= 1 }
         if mHi <= mLo { BindgenLex.emitGuardFallbackHash(src, &out, &pos)
             return }
         for k in mLo..mHi { SynthCore.pushByte(BindgenLex.upperGuardByte(src[k]), &out, &pos) }
@@ -172,11 +172,11 @@ pub struct BindgenLex {
         var n: usize = 0
         if v == 0 { tmp[0] = '0'
             n = 1 }
-        else { for v > 0 && n < 24 limit 24 { tmp[n] = '0' +% ((v % 10) as u8)
+        else { while v > 0 && n < 24 limit 24 { tmp[n] = '0' +% ((v % 10) as u8)
             v = v / 10
             n +%= 1 } }
         var k: usize = n
-        for k > 0 limit 24 { k -%= 1
+        while k > 0 limit 24 { k -%= 1
             SynthCore.pushByte(tmp[k], &out, &pos) }
     }
 
@@ -185,7 +185,7 @@ pub struct BindgenLex {
         let tbl: Span<u8> = b"uint8_t|int8_t|uint16_t|int16_t|uint32_t|int32_t|uint64_t|int64_t|size_t|ptrdiff_t|float|double|bool|const char *"
         var i: usize = 0
         var idx: u32 = 1
-        for code >= 1 && code <= 14 && i < tbl.count limit 20 {
+        while code >= 1 && code <= 14 && i < tbl.count limit 20 {
             let bar: usize = SynthCore.findByte(tbl, from: i, hi: tbl.count, ch: '|')
             if idx == code { SynthCore.pushSlice(tbl, lo: i, hi: bar, &out, &pos)
                 return }
@@ -229,7 +229,7 @@ pub struct BindgenLex {
         if hi <= lo || hi > nameSrc.count { return 0 }
         var depth: u32 = 0
         var i: usize = 0
-        for i < src.count limit 262_144 {
+        while i < src.count limit 262_144 {
             let sk: usize = BindgenLex.skipComment(src, at: i)
             if sk > i { i = sk +% 1
                 continue }
@@ -250,7 +250,7 @@ pub struct BindgenLex {
         let neg: bool = i < hi && s[i] == '-'
         if neg { i +%= 1 }
         var acc: i64 = 0
-        for i < hi && ((s[i] >= '0' && s[i] <= '9') || s[i] == '_') limit 24 {
+        while i < hi && ((s[i] >= '0' && s[i] <= '9') || s[i] == '_') limit 24 {
             if s[i] != '_' { acc = (acc *% 10) +% ((s[i] -% '0') as i64)
                 ok[0] = 1 }
             i +%= 1
@@ -269,7 +269,7 @@ pub struct BindgenLex {
         if eq < s.count && s[eq] == '=' {
             let vLo: usize = SynthCore.skipWs(s, pos0: eq +% 1, hi: s.count)
             var vHi: usize = vLo
-            for vHi < s.count && s[vHi] != '\n' && s[vHi] != ';' && s[vHi] != ',' && s[vHi] != '}' && s[vHi] != '/' limit 40 { vHi +%= 1 }
+            while vHi < s.count && s[vHi] != '\n' && s[vHi] != ';' && s[vHi] != ',' && s[vHi] != '}' && s[vHi] != '/' limit 40 { vHi +%= 1 }
             let trimmed: usize = SynthCore.trimEndAllWs(s, lo: vLo, hi0: vHi)
             SynthCore.pushSlice(s, lo: vLo, hi: trimmed, &out, &pos)
             var ok = Span<u32>(stack: 1)
@@ -294,7 +294,7 @@ pub struct BindgenLex {
         var nextVal = Span<u64>(stack: 1)
         var first = true
         var i: usize = lb +% 1
-        for i < rb limit 4096 {
+        while i < rb limit 4096 {
             let sk: usize = BindgenLex.skipComment(s, at: i)
             if sk > i { i = sk +% 1
                 continue }
@@ -315,7 +315,7 @@ pub struct BindgenLex {
 
     private static fun findFieldEnd(_ s: Span<u8>, from: usize, rb: usize) -> usize {
         var p: usize = from
-        for p < rb && s[p] != '\n' && s[p] != ';' && s[p] != '=' && s[p] != '{' && s[p] != '/' limit 128 { p +%= 1 }
+        while p < rb && s[p] != '\n' && s[p] != ';' && s[p] != '=' && s[p] != '{' && s[p] != '/' limit 128 { p +%= 1 }
         p
     }
 
@@ -364,7 +364,7 @@ pub struct BindgenLex {
     private static fun emitStructFields(_ src: Span<u8>, lb: usize, rb: usize, isPacked: bool, dryRun: bool, st: inout Span<u64>, out: inout Span<u8>, pos: inout Span<usize>) {
         var i: usize = lb +% 1
         var depth: u32 = 0
-        for i < rb limit 8192 {
+        while i < rb limit 8192 {
             let sk: usize = BindgenLex.skipComment(src, at: i)
             if sk > i { i = sk +% 1
                 continue }
@@ -426,7 +426,7 @@ pub struct BindgenLex {
         var attrMask: u32 = 0
         var depth: u32 = 0
         var i: usize = 0
-        for i < src.count limit 262_144 {
+        while i < src.count limit 262_144 {
             let sk: usize = BindgenLex.skipComment(src, at: i)
             if sk > i { i = sk +% 1
                 continue }
@@ -452,7 +452,7 @@ pub struct BindgenLex {
         var emitted: u32 = 0
         var depth: u32 = 0
         var i: usize = 0
-        for i < src.count limit 262_144 {
+        while i < src.count limit 262_144 {
             let sk: usize = BindgenLex.skipComment(src, at: i)
             if sk > i { i = sk +% 1
                 continue }

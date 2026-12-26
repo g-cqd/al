@@ -10,28 +10,28 @@ proven mod al.std.math.simd
 
 /// Verified dual-body `target(scalar)` + `target(neon)` + `target(avx2)` + `target(avx512)`
 /// 64-bit mixing kernel (proven QF_BV bit-equivalent across all targets).
-target(scalar)
+@target(scalar)
 pub fun mixU64(_ x: u64, _ y: u64) -> u64
 spec { effects no_alloc, no_recursion } {
     (x ^ y) +% (x & y)
 }
 
 /// ARM64 NEON specialization of `mixU64` (proven QF_BV bit-equivalent to `target(scalar)`).
-target(neon)
+@target(neon)
 pub fun mixU64(_ x: u64, _ y: u64) -> u64
 spec { effects no_alloc, no_recursion } {
     (y ^ x) +% (y & x)
 }
 
 /// x86-64 AVX2 specialization of `mixU64` (proven QF_BV bit-equivalent to `target(scalar)`).
-target(avx2)
+@target(avx2)
 pub fun mixU64(_ x: u64, _ y: u64) -> u64
 spec { effects no_alloc, no_recursion } {
     (x & y) +% (x ^ y)
 }
 
 /// x86-64 AVX-512 specialization of `mixU64` (proven QF_BV bit-equivalent to `target(scalar)`).
-target(avx512)
+@target(avx512)
 pub fun mixU64(_ x: u64, _ y: u64) -> u64
 spec { effects no_alloc, no_recursion } {
     (y & x) +% (y ^ x)
@@ -40,7 +40,7 @@ spec { effects no_alloc, no_recursion } {
 /// Dual-body `target(scalar)` + `target(neon)` byte-XOR checksum kernel.
 /// On ARM64, the compiler routes calls to `xorFoldBytes` directly to the 16-byte NEON vector loop;
 /// on targets without NEON, it falls back seamlessly to the scalar loop.
-target(scalar)
+@target(scalar)
 pub fun xorFoldBytes(_ data: Span<u8>) -> u8 {
     var acc: u8 = 0
     var i: usize = 0
@@ -52,7 +52,7 @@ pub fun xorFoldBytes(_ data: Span<u8>) -> u8 {
 }
 
 /// 16-byte NEON-vectorized `Simd16<u8>.xor` body for `xorFoldBytes`.
-target(neon)
+@target(neon)
 pub fun xorFoldBytes(_ data: Span<u8>) -> u8 {
     var vec = Simd16<u8>.splat(0)
     var i: usize = 0

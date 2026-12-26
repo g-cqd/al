@@ -317,7 +317,7 @@ pub struct DriverLlvmOpt {
         let vPtr: u64 = "preserve-sign"
         let attr: u64 = unsafe { UnsafeRawBuffer.call5(mkAttr, ctx, kPtr, 16, vPtr, 13) }
         var cur: u64 = unsafe { UnsafeRawBuffer.call1(firstFn, modVal) }
-        for cur != 0 limit 16_384 {
+        while cur != 0 limit 16_384 {
             if (unsafe { UnsafeRawBuffer.call1(isDecl, cur) } & 0xFFFF_FFFF) == 0 {
                 let _a: u64 = unsafe { UnsafeRawBuffer.call3(addAttr, cur, 0xFFFF_FFFF, attr) }
             }
@@ -341,7 +341,7 @@ pub struct DriverLlvmOpt {
         let ctx: u64 = unsafe { UnsafeRawBuffer.call1(getCtx, modVal) }
         let attr: u64 = unsafe { UnsafeRawBuffer.call3(mkAttr, ctx, kindId, 0) }
         var cur: u64 = unsafe { UnsafeRawBuffer.call1(firstFn, modVal) }
-        for cur != 0 limit 16_384 {
+        while cur != 0 limit 16_384 {
             if (unsafe { UnsafeRawBuffer.call1(isDecl, cur) } & 0xFFFF_FFFF) == 0 {
                 let _a: u64 = unsafe { UnsafeRawBuffer.call3(addAttr, cur, 0xFFFF_FFFF, attr) }
             }
@@ -404,7 +404,7 @@ pub struct DriverLlvmOpt {
         let memK: u64 = unsafe { UnsafeRawBuffer.call2(getKind, "memory" as u64, 6) } & 0xFFFF_FFFF
         let wrK: u64 = unsafe { UnsafeRawBuffer.call2(getKind, "willreturn" as u64, 10) } & 0xFFFF_FFFF
         var cur: u64 = unsafe { UnsafeRawBuffer.call1(firstFn, modVal) }
-        for cur != 0 limit 16_384 {
+        while cur != 0 limit 16_384 {
             if (unsafe { UnsafeRawBuffer.call1(isDecl, cur) } & 0xFFFF_FFFF) == 0 {
                 if memK != 0 { let _r0: u64 = unsafe { UnsafeRawBuffer.call3(rmAttr, cur, 0xFFFF_FFFF, memK) } }
                 if wrK != 0 { let _r1: u64 = unsafe { UnsafeRawBuffer.call3(rmAttr, cur, 0xFFFF_FFFF, wrK) } }
@@ -456,7 +456,7 @@ pub struct DriverLlvmOpt {
         for _pass in 0..3 {
             var removed: u32 = 0
             var cur: u64 = DriverCapiRtCore.c1(api[101], modVal)
-            for cur != 0 limit 16_384 {
+            while cur != 0 limit 16_384 {
                 let nxt: u64 = DriverCapiRtCore.c1(api[102], cur)
                 if DriverCapiRtCore.c1(api[103], cur) == 0 {
                     let isDecl: bool = (DriverCapiRtCore.c1(api[106], cur) & 0xFFFF_FFFF) != 0

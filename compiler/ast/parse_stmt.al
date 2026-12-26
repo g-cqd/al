@@ -372,30 +372,32 @@ pub struct AstStmtParser {
         0
     }
 
+    private static fun isYieldStart(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>, _ t: u64) -> bool {
+        if !AstArena.tokenIsWord(src, t, 0x646C656979, len: 5) { return false }
+        let nx: u64 = AstArena.peek(tokens, st, 1)
+        let nk: u8 = tokenKind(nx)
+        nk != 0 && !tokenNewline(nx) && nk != 47 && nk != 35 && nk != 37 && nk != 41 && nk != 39 && nk != 36 && nk != 34 && nk != 40
+    }
+
     private static fun parseKeywordStatement(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, _ t: u64
     ) -> u32 {
-        if AstArena.tokenIsWord(src, t, 0x6472617567, len: 5) {
-            return AstStmtParser.parseGuardStatement(src, tokens, &ast, &extra, &st)
-        }
-        if AstArena.tokenIsWord(src, t, 0x656C696877, len: 5) {
-            return AstStmtParser.parseWhileStatement(src, tokens, &ast, &extra, &st)
-        }
-        if AstArena.tokenIsWord(src, t, 0x6B61657262, len: 5) {
-            return AstArena.alloc(&ast, &st, kind: AstKind.breakStatement, aux: 0, tok: AstArena.bump(tokens, &st), a: 0, b: 0)
-        }
-        if AstArena.tokenIsWord(src, t, 0x65756E69746E6F63, len: 8) {
-            return AstArena.alloc(&ast, &st, kind: AstKind.continueStatement, aux: 0, tok: AstArena.bump(tokens, &st), a: 0, b: 0)
-        }
+        if AstArena.tokenIsWord(src, t, 0x6472617567, len: 5) { return AstStmtParser.parseGuardStatement(src, tokens, &ast, &extra, &st) }
+        if AstArena.tokenIsWord(src, t, 0x656C696877, len: 5) { return AstStmtParser.parseWhileStatement(src, tokens, &ast, &extra, &st) }
+        if AstArena.tokenIsWord(src, t, 0x6B61657262, len: 5) { return AstArena.alloc(&ast, &st, kind: AstKind.breakStatement, aux: 0, tok: AstArena.bump(tokens, &st), a: 0, b: 0) }
+        if AstArena.tokenIsWord(src, t, 0x65756E69746E6F63, len: 8) { return AstArena.alloc(&ast, &st, kind: AstKind.continueStatement, aux: 0, tok: AstArena.bump(tokens, &st), a: 0, b: 0) }
         if AstArena.tokenIsWord(src, t, 0x776F726874, len: 5) {
             let tt: u32 = AstArena.bump(tokens, &st)
-            let val: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
-            return AstArena.alloc(&ast, &st, kind: AstKind.throwStatement, aux: 0, tok: tt, a: val, b: 0)
+            return AstArena.alloc(&ast, &st, kind: AstKind.throwStatement, aux: 0, tok: tt, a: AstExprParser.parseExpression(src, tokens, &ast, &extra, &st), b: 0)
+        }
+        if AstStmtParser.isYieldStart(src, tokens, st, t) {
+            let yt: u32 = AstArena.bump(tokens, &st)
+            let isMut: bool = AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x74756D, len: 3)
+            if isMut { let _mk: u32 = AstArena.bump(tokens, &st) }
+            return AstArena.alloc(&ast, &st, kind: AstKind.returnStatement, aux: isMut ? 3 : 2, tok: yt, a: AstExprParser.parseExpression(src, tokens, &ast, &extra, &st), b: 0)
         }
         let blkS: u32 = AstStmtParser.parseBlockKeywordStmt(src, tokens, &ast, &extra, &st, t)
-        if blkS != 0 {
-            return blkS
-        }
+        if blkS != 0 { return blkS }
         if AstArena.tokenIsWord(src, t, 0x636E797361, len: 5) && tokenKind(AstArena.peek(tokens, st, 1)) == 11 {
             let _ak: u32 = AstArena.bump(tokens, &st)
             return AstStmtParser.parseLetOrVariable(src, tokens, &ast, &extra, &st, isVariable: false, isAsync: true)

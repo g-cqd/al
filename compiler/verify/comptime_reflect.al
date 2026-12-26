@@ -31,7 +31,7 @@ pub struct ComptimeReflect {
     /// Returns module safety policy rank: `0=.draft`, `1=.safe`, `2=.proven`, `3=.sealed`.
     pub static fun modulePolicyRank(_ src: Span<u8>) -> u64 {
         var pos: usize = 0
-        for pos < src.count limit 65_536 {
+        while pos < src.count limit 65_536 {
             let le: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
             let p: usize = SynthCore.skipHorizWs(src, pos0: pos, hi: le)
             if SynthCore.matchAt(src, at: p, hi: le, b"sealed mod ") { return 3 }
@@ -133,7 +133,7 @@ pub struct ComptimeReflect {
         var fc: usize = 0
         var depth: u32 = 1
         var pos: usize = openBrace +% 1
-        for pos < src.count && depth > 0 limit 8192 {
+        while pos < src.count && depth > 0 limit 8192 {
             let le: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
             if depth == 1 {
                 let info: u32 = ComptimeReflect.parseFieldLineInfo(src, p: SynthCore.skipHorizWs(src, pos0: pos, hi: le), le: le)
@@ -156,9 +156,9 @@ pub struct ComptimeReflect {
     private static fun hasAttrBeforeLine(_ hay: Span<u8>, linePos: usize, _ pat: Span<u8>) -> bool {
         if linePos < pat.count { return false }
         var p: usize = linePos -% 1
-        for p > 0 && (hay[p] == '\n' || hay[p] == '\r' || hay[p] == ' ' || hay[p] == '\t') limit 32 { p -%= 1 }
+        while p > 0 && (hay[p] == '\n' || hay[p] == '\r' || hay[p] == ' ' || hay[p] == '\t') limit 32 { p -%= 1 }
         var ls: usize = p
-        for ls > 0 && hay[ls -% 1] != '\n' limit 128 { ls -%= 1 }
+        while ls > 0 && hay[ls -% 1] != '\n' limit 128 { ls -%= 1 }
         SynthCore.matchAt(hay, at: SynthCore.skipHorizWs(hay, pos0: ls, hi: p +% 1), hi: p +% 1, pat)
     }
 
@@ -187,7 +187,7 @@ pub struct ComptimeReflect {
     pub static fun lookupStructLayoutIn(_ hay: Span<u8>, _ needle: Span<u8>, nameLo: usize, nameHi: usize, out: inout Span<u64>) -> bool {
         var pos: usize = 0
         var fl = Span<u32>(stack: 1)
-        for pos < hay.count limit 262_144 {
+        while pos < hay.count limit 262_144 {
             let le: usize = SynthCore.findByte(hay, from: pos, hi: hay.count, ch: '\n')
             let q: usize = ComptimeReflect.parseStructHeaderFlags(hay, pos: pos, le: le, &fl)
             if SynthCore.matchAt(hay, at: q, hi: le, b"struct ") {
@@ -214,7 +214,7 @@ pub struct ComptimeReflect {
     private static fun parseEffectsLine(_ src: Span<u8>, lo: usize, hi: usize) -> u64 {
         var mask: u64 = 0
         var i: usize = lo
-        for i < hi limit 1024 {
+        while i < hi limit 1024 {
             if SynthCore.matchAt(src, at: i, hi: hi, b"no_alloc") || SynthCore.matchAt(src, at: i, hi: hi, b"noAlloc") { mask |= 1 }
             else if SynthCore.matchAt(src, at: i, hi: hi, b"no_recursion") || SynthCore.matchAt(src, at: i, hi: hi, b"noRecursion") { mask |= 2 }
             else if SynthCore.matchAt(src, at: i, hi: hi, b"constant_time") || SynthCore.matchAt(src, at: i, hi: hi, b"constantTime") { mask |= 4 }
@@ -228,7 +228,7 @@ pub struct ComptimeReflect {
     private static fun scanSpecEffectsAfter(_ src: Span<u8>, from ne: usize) -> u64 {
         let specPos: usize = SynthCore.findByte(src, from: ne, hi: src.count, ch: '{')
         var k: usize = ne
-        for k +% 7 < src.count && k < specPos +% 256 limit 512 {
+        while k +% 7 < src.count && k < specPos +% 256 limit 512 {
             if SynthCore.matchAt(src, at: k, hi: src.count, b"effects ") {
                 let ele: usize = SynthCore.findByte(src, from: k +% 8, hi: src.count, ch: '\n')
                 let ecb: usize = SynthCore.findByte(src, from: k +% 8, hi: ele, ch: '}')
@@ -245,10 +245,10 @@ pub struct ComptimeReflect {
     /// Scans `fun <name>`'s `spec { effects ... }` block in `src`, returning effect mask (`1=noAlloc, 2=noRec, 4=ct, 8=unsafe, 16=io`).
     pub static fun lookupFnEffects(_ src: Span<u8>, nameLo: usize, nameHi: usize, found: inout Span<u32>) -> u64 {
         var pos: usize = 0
-        for pos < src.count limit 65_536 {
+        while pos < src.count limit 65_536 {
             let le: usize = SynthCore.findByte(src, from: pos, hi: src.count, ch: '\n')
             var j: usize = SynthCore.skipHorizWs(src, pos0: pos, hi: le)
-            for j +% 4 < le limit 64 {
+            while j +% 4 < le limit 64 {
                 if SynthCore.matchAt(src, at: j, hi: le, b"fun ") {
                     let ns: usize = SynthCore.skipHorizWs(src, pos0: j +% 4, hi: le)
                     let ne: usize = SynthCore.scanIdentEnd(src, pos0: ns, hi: le)
@@ -458,7 +458,7 @@ pub struct ComptimeReflect {
         var pos = Span<usize>(stack: 1)
         var lineStart: usize = 0
         var lineNo: u32 = 1
-        for lineStart < src.count limit 65_536 {
+        while lineStart < src.count limit 65_536 {
             let le: usize = SynthCore.findByte(src, from: lineStart, hi: src.count, ch: '\n')
             let p: usize = SynthCore.skipHorizWs(src, pos0: lineStart, hi: le)
             if SynthCore.matchAt(src, at: p, hi: le, b"#assert(") {

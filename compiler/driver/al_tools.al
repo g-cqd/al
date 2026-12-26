@@ -50,7 +50,7 @@ pub struct DriverCliTools {
     private static fun pushJsonEscapedCString(_ pool: Span<u8>, off: usize, out: inout Span<u8>, pos: inout Span<usize>) {
         var i: usize = off
         let hex: Span<u8> = b"0123456789abcdef"
-        for i < pool.count && pool[i] != 0 limit 4096 {
+        while i < pool.count && pool[i] != 0 limit 4096 {
             let b: u8 = pool[i]
             if b == '"' { DriverCliTools.pushSlice("\\\"", &out, &pos) }
             else if b == '\\' { DriverCliTools.pushSlice("\\\\", &out, &pos) }
@@ -315,7 +315,7 @@ pub struct DriverCliTools {
         var cLen: usize = 2
         var skipNextOut = false
         var i: i32 = 2
-        for i < argc limit 60 {
+        while i < argc limit 60 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if DriverFS.strEquals(a, "--emit-header") && i +% 1 < argc {
                 outMeta[0] = unsafe { UnsafeRawBuffer.argvAt(argv, (i +% 1) as u64) } as u64
@@ -363,7 +363,7 @@ pub struct DriverCliTools {
 
     private static fun parseImportOrBindgenArgs(argc: i32, _ argv: Str, paths: inout Span<u64>, flags: inout Span<u32>) {
         var i: i32 = 2
-        for i < argc limit 32 {
+        while i < argc limit 32 {
             let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             let bf: u32 = DriverCliTools.parseBindgenModeFlag(a)
             if bf != 0 { flags[0] = bf }
@@ -488,7 +488,7 @@ pub struct DriverCliTools {
         for idx in 0..fileCount {
             let pOff = pathOffs[order[idx] as usize] as usize
             var pLen: usize = 0
-            for pOff +% pLen < pathPool.count && pathPool[pOff +% pLen] != 0 limit 512 { pLen +%= 1 }
+            while pOff +% pLen < pathPool.count && pathPool[pOff +% pLen] != 0 limit 512 { pLen +%= 1 }
             if DriverCliTools.hasSubstr4(pathPool, off: pOff, len: pLen, 47, 111, 98, 106) || DriverCliTools.hasSubstr4(pathPool, off: pOff, len: pLen, 47, 103, 112, 117) || DriverCliTools.hasSubstr4(pathPool, off: pOff, len: pLen, 47, 119, 105, 110) { return 1 }
         }
         0
