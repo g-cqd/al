@@ -16,6 +16,7 @@ proven mod al.std.graphics.font.font
 use al.std.graphics.font.font_io
 use al.std.graphics.font.sfnt_tables
 
+target(posix)
 native fun munmap(_ addr: u64, _ len: usize) -> i32
 
 /// Parsed OpenType / TrueType (`sfnt`) font face (`linear struct` owning its `mmap` backing).
@@ -65,8 +66,13 @@ pub linear struct FontFace {
 
     /// Releases the owned `mmap` backing cleanly (no-op for borrowed internal handles).
     pub consuming fun release() {
+        if Target.arch == .wasm32 {
+            return
+        }
         if self.owned && self.buffer != 0 && self.length > 0 {
-            let _rc: i32 = munmap(self.buffer, self.length as usize)
+            let _rc: i32 = switch Target.os {
+                case .macOS, .iOS, .linux { munmap(self.buffer, self.length as usize) }
+            }
         }
     }
 

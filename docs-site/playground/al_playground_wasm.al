@@ -168,6 +168,7 @@ pub struct PlaygroundWasm {
             PlaygroundEvalOps.putS(b" error(s)) — fix contract or type errors before running\n", &env, &out)
             return ((verifyErrs & 0xFFFF) << 16) | ((env[520] as u32) & 0xFFFF)
         }
+        PlaygroundEvalCls.hydrateClosures(src, toks[0..tn], &ast, &extra, &st)
         var summary = Span<u32>(stack: 5)
         PlaygroundEval.runModule(src, toks[0..tn], ast, extra, root: root, &out, &summary)
         env[520] = summary[4] as i64

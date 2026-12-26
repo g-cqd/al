@@ -333,8 +333,8 @@ pub struct Argon2: Sendable {
         memoryKib: u32, passes: u32, lanes: u32, tagLength: u32, variant: u32, seedOut: inout Span<u8>
     ) {
         let total: usize = 40 + pwd.count + salt.count + secret.count + ad.count
-        if total <= 256 {
-            var stk = Span<u8>(stack: 256)
+        if total <= 512 {
+            var stk = Span<u8>(stack: 512)
             Argon2.packInitialSeed(&stk, pwd, salt, secret, ad, memoryKib: memoryKib, passes: passes, lanes: lanes, tagLength: tagLength, variant: variant)
             Blake2b.hash(stk, count: total, &seedOut, digestLength: 64)
             ConstantTime.wipe(&stk)
@@ -435,8 +435,8 @@ pub struct Argon2: Sendable {
         memoryKib: u32, passes: u32, lanes: u32, variant: u32, threads: u32
     ) -> bool
     spec { effects constant_time } {
-        if expectedTag.count <= 64 {
-            var stk = Span<u8>(stack: 64)
+        if expectedTag.count <= 256 {
+            var stk = Span<u8>(stack: 256)
             var view: Span<u8> = stk[0..expectedTag.count]
             let rc: i32 = Argon2.hash(pwd, salt, secret, ad, memoryKib: memoryKib, passes: passes, lanes: lanes, variant: variant, threads: threads, &view)
             let matches: bool = rc == 0 && ConstantTime.equalBytes(view, expectedTag)
@@ -454,36 +454,40 @@ pub struct Argon2: Sendable {
 
 suite "Timing-Safe RFC 9106 Argon2 (use Blake2b + ConstantTime + NEON+SHA3)" {
     test "Argon2id matches RFC 9106 vector (1T & 4T) and constant-time verify accepts exact / rejects 1-bit flip" {
-        var pwd = Span<u8>(capacity: 32)
-        var salt = Span<u8>(capacity: 16)
-        var sec = Span<u8>(capacity: 8)
-        var ad = Span<u8>(capacity: 12)
+        var pwd = Span<u8>(stack: 32)
+        var salt = Span<u8>(stack: 16)
+        var sec = Span<u8>(stack: 8)
+        var ad = Span<u8>(stack: 12)
         for i in 0..32 { pwd[i] = 1 }
         for i in 0..16 { salt[i] = 2 }
         for i in 0..8 { sec[i] = 3 }
         for i in 0..12 { ad[i] = 4 }
-        var tag1 = Span<u8>(capacity: 32)
-        var tag4 = Span<u8>(capacity: 32)
+        var tag1 = Span<u8>(stack: 32)
+        var tag4 = Span<u8>(stack: 32)
         let rc1: i32 = Argon2.hash(pwd, salt, sec, ad, memoryKib: 32, passes: 3, lanes: 4, variant: 2, threads: 1, &tag1)
         let rc4: i32 = Argon2.hash(pwd, salt, sec, ad, memoryKib: 32, passes: 3, lanes: 4, variant: 2, threads: 4, &tag4)
         let validVersion: bool = Argon2.verify(tag1, pwd, salt, sec, ad, memoryKib: 32, passes: 3, lanes: 4, variant: 2, threads: 4)
         tag4[31] = tag4[31] ^ 1
         let badVersion: bool = Argon2.verify(tag4, pwd, salt, sec, ad, memoryKib: 32, passes: 3, lanes: 4, variant: 2, threads: 4)
-        expect(rc1 == 0 && rc4 == 0 && validVersion && !badVersion)
+        // Wide 128-byte tag exercises stack-first <=256B verify + multi-block variableHashPrefixed
+        var wideTag = Span<u8>(stack: 128)
+        let rcWide: i32 = Argon2.hash(pwd, salt, sec, ad, memoryKib: 32, passes: 1, lanes: 4, variant: 2, threads: 1, &wideTag)
+        let okWide: bool = Argon2.verify(wideTag, pwd, salt, sec, ad, memoryKib: 32, passes: 1, lanes: 4, variant: 2, threads: 1)
+        expect(rc1 == 0 && rc4 == 0 && rcWide == 0 && validVersion && !badVersion && okWide)
         expect(tag1[0] == 0x0D && tag1[1] == 0x64 && tag1[30] == 0xE6 && tag1[31] == 0x59)
     }
 
     test "Argon2d and Argon2i match official RFC 9106 section 5 test vectors bit-for-bit" {
-        var pwd = Span<u8>(capacity: 32)
-        var salt = Span<u8>(capacity: 16)
-        var sec = Span<u8>(capacity: 8)
-        var ad = Span<u8>(capacity: 12)
+        var pwd = Span<u8>(stack: 32)
+        var salt = Span<u8>(stack: 16)
+        var sec = Span<u8>(stack: 8)
+        var ad = Span<u8>(stack: 12)
         for i in 0..32 { pwd[i] = 1 }
         for i in 0..16 { salt[i] = 2 }
         for i in 0..8 { sec[i] = 3 }
         for i in 0..12 { ad[i] = 4 }
-        var tagD = Span<u8>(capacity: 32)
-        var tagI = Span<u8>(capacity: 32)
+        var tagD = Span<u8>(stack: 32)
+        var tagI = Span<u8>(stack: 32)
         let rcd: i32 = Argon2.hash(pwd, salt, sec, ad, memoryKib: 32, passes: 3, lanes: 4, variant: 0, threads: 2, &tagD)
         let rci: i32 = Argon2.hash(pwd, salt, sec, ad, memoryKib: 32, passes: 3, lanes: 4, variant: 1, threads: 2, &tagI)
         expect(rcd == 0 && rci == 0 && tagD[0] == 0x51 && tagD[31] == 0xCB && tagI[0] == 0xC8 && tagI[31] == 0xE8)

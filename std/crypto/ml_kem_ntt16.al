@@ -110,6 +110,29 @@ pub struct MLKEMNtt16: Sendable {
         va -% (qv *% vQ)
     }
 
+    /// 8-lane 256-bit `Simd8<u32>` signed 16-bit Montgomery multiply (`a * b * 2^{-16} mod 3329`) for AVX2/RVV.
+    @inline(always)
+    pub static fun fqmul8(_ va: Simd8<u32>, _ vb: Simd8<u32>) -> Simd8<u32>
+    spec { effects no_alloc, no_recursion } {
+        let vQ = Simd8<u32>.splat(3329)
+        let vQinv = Simd8<u32>.splat(0xFFFF_F301)
+        let vMask16 = Simd8<u32>.splat(0xFFFF)
+        let vSign16 = Simd8<u32>.splat(0x8000)
+        let p: Simd8<u32> = va *% vb
+        let t: Simd8<u32> = (((p *% vQinv) & vMask16) ^ vSign16) -% vSign16
+        let diff: Simd8<u32> = p -% (t *% vQ)
+        ((diff >> 16) ^ vSign16) -% vSign16
+    }
+
+    /// 8-lane 256-bit `Simd8<u32>` signed Barrett reduction modulo `3329` for AVX2/RVV.
+    @inline(always)
+    pub static fun barrett8(_ va: Simd8<u32>) -> Simd8<u32>
+    spec { effects no_alloc, no_recursion } {
+        let v32 = Simd8<u32>.splat(32)
+        let qv: Simd8<u32> = ((((va *% Simd8<u32>.splat(20159)) +% Simd8<u32>.splat(33_554_432)) >> 26) ^ v32) -% v32
+        va -% (qv *% Simd8<u32>.splat(3329))
+    }
+
     /// Canonicalizes signed centered residue `a` into `[0, 3328]` branchlessly using arithmetic sign mask.
     pub static fun toCanonical(_ a: i32) -> u32
     spec { effects constant_time, no_alloc, no_recursion } {
@@ -211,6 +234,20 @@ pub struct MLKEMNtt16: Sendable {
 
     private static fun nttVecBlock(c: inout Span<u32>, start: usize, half: usize, zetaU: u32)
     spec { effects no_alloc, no_recursion; requires c.count >= 256 && start + half * 2 <= 256 } {
+        if (Target.arch == .x86_64 || Target.arch == .riscv64) && half >= 8 {
+            let vz8 = Simd8<u32>.splat(zetaU)
+            var j: usize = start
+            let end: usize = start +% half
+            for j < end limit 16 {
+                let va = Simd8<u32>.load(c, j)
+                let vb = Simd8<u32>.load(c, j +% half)
+                let vt: Simd8<u32> = MLKEMNtt16.fqmul8(vz8, vb)
+                (va -% vt).store(&c, j +% half)
+                (va +% vt).store(&c, j)
+                j +%= 8
+            }
+            return
+        }
         let vz = Simd4<u32>.splat(zetaU)
         var j: usize = start
         let end: usize = start +% half
@@ -259,15 +296,35 @@ pub struct MLKEMNtt16: Sendable {
                 c[j] = (a +% t) as u32
             }
         }
-        for idx in 0..64 {
-            let p: usize = idx *% 4
-            MLKEMNtt16.barrett4(Simd4<u32>.load(c, at: p)).store(&c, at: p)
+        if Target.arch == .x86_64 || Target.arch == .riscv64 {
+            for idx in 0..32 {
+                let p: usize = idx *% 8
+                MLKEMNtt16.barrett8(Simd8<u32>.load(c, p)).store(&c, p)
+            }
+        } else {
+            for idx in 0..64 {
+                let p: usize = idx *% 4
+                MLKEMNtt16.barrett4(Simd4<u32>.load(c, at: p)).store(&c, at: p)
+            }
         }
         MLKEMNtt16.packBack(c, &r)
     }
 
     private static fun invNttVecBlock(c: inout Span<u32>, start: usize, half: usize, zetaU: u32)
     spec { effects no_alloc, no_recursion; requires c.count >= 256 && start + half * 2 <= 256 } {
+        if (Target.arch == .x86_64 || Target.arch == .riscv64) && half >= 8 {
+            let vz8 = Simd8<u32>.splat(zetaU)
+            var j: usize = start
+            let end: usize = start +% half
+            for j < end limit 16 {
+                let va = Simd8<u32>.load(c, j)
+                let vb = Simd8<u32>.load(c, j +% half)
+                MLKEMNtt16.barrett8(va +% vb).store(&c, j)
+                MLKEMNtt16.fqmul8(vz8, vb -% va).store(&c, j +% half)
+                j +%= 8
+            }
+            return
+        }
         let vz = Simd4<u32>.splat(zetaU)
         var j: usize = start
         let end: usize = start +% half
@@ -314,10 +371,18 @@ pub struct MLKEMNtt16: Sendable {
             }
             half = half << 1
         }
-        let vf = Simd4<u32>.splat(1441)
-        for idx in 0..64 {
-            let p: usize = idx *% 4
-            MLKEMNtt16.fqmul4(Simd4<u32>.load(c, at: p), vf).store(&c, at: p)
+        if Target.arch == .x86_64 || Target.arch == .riscv64 {
+            let vf8 = Simd8<u32>.splat(1441)
+            for idx in 0..32 {
+                let p: usize = idx *% 8
+                MLKEMNtt16.fqmul8(Simd8<u32>.load(c, p), vf8).store(&c, p)
+            }
+        } else {
+            let vf = Simd4<u32>.splat(1441)
+            for idx in 0..64 {
+                let p: usize = idx *% 4
+                MLKEMNtt16.fqmul4(Simd4<u32>.load(c, at: p), vf).store(&c, at: p)
+            }
         }
         MLKEMNtt16.packBack(c, &r)
     }
@@ -339,6 +404,15 @@ suite "std.crypto.ml_kem_ntt16 — NEON Signed 16-Bit Montgomery NTT & CT-6 FO R
             let c: i32 = MLKEMNtt16.getCoeff(poly, at: i)
             let unscaled: u32 = MLKEMNtt16.toCanonical(MLKEMNtt16.montgomeryReduce(c))
             if unscaled != orig[i] { allMatch = false }
+        }
+        // Verify 8-lane Simd8<u32> fqmul8 & barrett8 match scalar fqmul & barrettReduce bit-for-bit
+        let va8 = Simd8<u32>.make(0, 1, 0 -% 1, 1441, 0 -% 1044, 3328, 0 -% 3328, 1665)
+        let vb8 = Simd8<u32>.make(1441, 0 -% 1044, 3328, 1628, 0 -% 1517, 1441, 17, 0 -% 1)
+        let vm8: Simd8<u32> = MLKEMNtt16.fqmul8(va8, vb8)
+        let vr8: Simd8<u32> = MLKEMNtt16.barrett8(va8)
+        for lane in 0..8 {
+            if (vm8[lane] as i32) != MLKEMNtt16.fqmul(va8[lane] as i32, vb8[lane] as i32) { allMatch = false }
+            if (vr8[lane] as i32) != MLKEMNtt16.barrettReduce(va8[lane] as i32) { allMatch = false }
         }
         expect(allMatch)
     }

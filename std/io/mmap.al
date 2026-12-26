@@ -13,15 +13,25 @@
 /// ```
 proven mod al.std.io.mmap
 
+target(posix)
 native fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32
+target(posix)
 native fun write(_ fd: i32, _ buf: Span<u8>, _ len: usize) -> i64
+target(posix)
 native fun close(_ fd: i32) -> i32
+target(posix)
 native fun unlink(_ path: Str) -> i32
+target(posix)
 native fun lseek(_ fd: i32, _ offset: i64, _ whence: i32) -> i64
+target(posix)
 native fun mmap(_ addr: u64, _ len: usize, _ prot: i32, _ flags: i32, _ fd: i32, _ offset: i64) -> u64
+target(posix)
 native fun munmap(_ addr: u64, _ len: usize) -> i32
+target(posix)
 native fun madvise(_ addr: u64, _ len: usize, _ advice: i32) -> i32
+target(posix)
 native fun mlock(_ addr: u64, _ len: usize) -> i32
+target(posix)
 native fun munlock(_ addr: u64, _ len: usize) -> i32
 
 /// POSIX / Darwin / Linux memory-mapping, `madvise`, and direct-I/O flag constants.
@@ -73,22 +83,82 @@ pub linear struct MappedWeightFile {
     /// Raw read-only virtual address for explicit FFI / GPU `bytesNoCopy` interop (`0` if unmapped).
     pub var rawAddress: u64 { self.baseAddr }
 
+    private static fun rawOpen(_ path: Str, _ flags: i32, _ mode: u32) -> i32
+    spec { effects io.fs, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { open(path, flags, mode) } }
+    }
+
+    private static fun rawWrite(_ fd: i32, _ buf: Span<u8>, _ len: usize) -> i64
+    spec { effects io.fs, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { write(fd, buf, len) } }
+    }
+
+    private static fun rawClose(_ fd: i32) -> i32
+    spec { effects io.fs, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { close(fd) } }
+    }
+
+    private static fun rawUnlink(_ path: Str) -> i32
+    spec { effects io.fs, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { unlink(path) } }
+    }
+
+    private static fun rawLseek(_ fd: i32, _ offset: i64, _ whence: i32) -> i64
+    spec { effects io.fs, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { lseek(fd, offset, whence) } }
+    }
+
+    private static fun rawMmap(_ len: usize, _ prot: i32, _ flags: i32, _ fd: i32) -> u64
+    spec { effects io.mmap, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return MmapFlags.mapFailed }
+        switch Target.os { case .macOS, .iOS, .linux { mmap(0, len, prot, flags, fd, 0) } }
+    }
+
+    private static fun rawMunmap(_ addr: u64, _ len: usize) -> i32
+    spec { effects io.mmap, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { munmap(addr, len) } }
+    }
+
+    private static fun rawMadvise(_ addr: u64, _ len: usize, _ advice: i32) -> i32
+    spec { effects io.mmap, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { madvise(addr, len, advice) } }
+    }
+
+    private static fun rawMlock(_ addr: u64, _ len: usize) -> i32
+    spec { effects io.mmap, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { mlock(addr, len) } }
+    }
+
+    private static fun rawMunlock(_ addr: u64, _ len: usize) -> i32
+    spec { effects io.mmap, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { munlock(addr, len) } }
+    }
+
     /// Maps `path` read-only and shared (`PROT_READ | MAP_SHARED`), closing the descriptor immediately after `mmap`.
     @trustedBoundary("posix")
     pub static fun openReadOnlyShared(_ path: Str) -> MappedWeightFile
     spec { effects io.fs, io.mmap } {
-        let fd: i32 = open(path, MmapFlags.openReadOnlyFlags, 0)
+        let fd: i32 = MappedWeightFile.rawOpen(path, MmapFlags.openReadOnlyFlags, 0)
         if fd < 0 {
             return MappedWeightFile(baseAddr: 0, byteLen: 0, valid: false)
         }
-        let sz: i64 = lseek(fd, 0, 2)
+        let sz: i64 = MappedWeightFile.rawLseek(fd, 0, 2)
         if sz <= 0 {
-            let _c: i32 = close(fd)
+            let _c: i32 = MappedWeightFile.rawClose(fd)
             return MappedWeightFile(baseAddr: 0, byteLen: 0, valid: false)
         }
         let len = sz as usize
-        let addr: u64 = mmap(0, len, MmapFlags.protRead, MmapFlags.mapShared, fd, 0)
-        let _c: i32 = close(fd)
+        let addr: u64 = MappedWeightFile.rawMmap(len, MmapFlags.protRead, MmapFlags.mapShared, fd)
+        let _c: i32 = MappedWeightFile.rawClose(fd)
         if addr == 0 || addr == MmapFlags.mapFailed {
             return MappedWeightFile(baseAddr: 0, byteLen: 0, valid: false)
         }
@@ -123,7 +193,7 @@ pub linear struct MappedWeightFile {
         }
         let avail: usize = self.byteLen -% offset
         let clamped: usize = count < avail ? count : avail
-        madvise(self.baseAddr +% (offset as u64), clamped, MmapFlags.madvWillNeed) == 0
+        MappedWeightFile.rawMadvise(self.baseAddr +% (offset as u64), clamped, MmapFlags.madvWillNeed) == 0
     }
 
     /// Advises the OS VM subsystem (`MADV_SEQUENTIAL`) for streaming forward scans over the mapping.
@@ -134,7 +204,7 @@ pub linear struct MappedWeightFile {
         }
         let avail: usize = self.byteLen -% offset
         let clamped: usize = count < avail ? count : avail
-        madvise(self.baseAddr +% (offset as u64), clamped, MmapFlags.madvSequential) == 0
+        MappedWeightFile.rawMadvise(self.baseAddr +% (offset as u64), clamped, MmapFlags.madvSequential) == 0
     }
 
     /// Advises the OS VM subsystem (`MADV_DONTNEED`) that clean mapped pages can be reclaimed without swap.
@@ -145,7 +215,7 @@ pub linear struct MappedWeightFile {
         }
         let avail: usize = self.byteLen -% offset
         let clamped: usize = count < avail ? count : avail
-        madvise(self.baseAddr +% (offset as u64), clamped, MmapFlags.madvDontNeed) == 0
+        MappedWeightFile.rawMadvise(self.baseAddr +% (offset as u64), clamped, MmapFlags.madvDontNeed) == 0
     }
 
     /// Pins mapped pages in physical RAM (`mlock`); returns `false` if OS wire limit rejects the lock.
@@ -154,7 +224,7 @@ pub linear struct MappedWeightFile {
         if !self.valid || self.byteLen == 0 {
             return false
         }
-        mlock(self.baseAddr, self.byteLen) == 0
+        MappedWeightFile.rawMlock(self.baseAddr, self.byteLen) == 0
     }
 
     /// Unpins previously locked resident pages (`munlock`).
@@ -163,7 +233,7 @@ pub linear struct MappedWeightFile {
         if !self.valid || self.byteLen == 0 {
             return false
         }
-        munlock(self.baseAddr, self.byteLen) == 0
+        MappedWeightFile.rawMunlock(self.baseAddr, self.byteLen) == 0
     }
 
     /// Consumes and releases the mapping via `munmap(2)` (also releases any resident `mlock`).
@@ -172,25 +242,25 @@ pub linear struct MappedWeightFile {
         if !self.valid {
             return true
         }
-        munmap(self.baseAddr, self.byteLen) == 0
+        MappedWeightFile.rawMunmap(self.baseAddr, self.byteLen) == 0
     }
     /// Helper writing raw bytes to `path` (`O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC`) for fixture/checkpoint creation.
     pub static fun writeRawFile(_ path: Str, _ data: Span<u8>) -> bool
     spec { effects io.fs } {
         let flags: i32 = Target.os == .linux ? (1 | 0x40 | 0x200 | 0x80000) : (1 | 0x200 | 0x400 | 0x01000000)
-        let fd: i32 = open(path, flags, 420)
+        let fd: i32 = MappedWeightFile.rawOpen(path, flags, 420)
         if fd < 0 {
             return false
         }
-        let n: i64 = write(fd, data, data.count)
-        let _c: i32 = close(fd)
+        let n: i64 = MappedWeightFile.rawWrite(fd, data, data.count)
+        let _c: i32 = MappedWeightFile.rawClose(fd)
         n == (data.count as i64)
     }
 
     /// Removes `path` via `unlink(2)`.
     pub static fun removeFile(_ path: Str) -> bool
     spec { effects io.fs } {
-        unlink(path) == 0
+        MappedWeightFile.rawUnlink(path) == 0
     }
 }
 

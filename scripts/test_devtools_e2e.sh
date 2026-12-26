@@ -1632,6 +1632,37 @@ else
 fi
 }
 
+run_test_55() {
+    local TMP="$BASE_TMP/t_55"
+    local RES_FILE="$BASE_TMP/res_55.txt"
+    mkdir -p "$TMP"
+# 55. Wave 39–40 Permanent Gate: `al ci --emit-matrix` (9 rows), `al pipeline --dry-run --json`, 200-file positional `al lint`, `t_cli_many_args`, `t_linear_raii_throws_asan` & `std/net/tcp` (`--sanitize=all`) (`t781`)
+local o_ci="" o_pl="" o_l200="" o_ma="" o_raii="" o_tcp=""
+local std200=()
+while IFS= read -r f; do
+    std200+=("$f")
+done < <(cd "$ROOT" && find std -name '*.al' | sort | head -n 200)
+if o_ci="$(cd "$ROOT" && "$AL_BIN" ci --emit-matrix 2>&1)" \
+    && printf '%s\n' "$o_ci" | grep -q '"arm64-macos"' \
+    && printf '%s\n' "$o_ci" | grep -q '"wasm32-bun"' \
+    && [[ "$(printf '%s\n' "$o_ci" | grep -o '"target":' | wc -l | tr -d ' ')" -eq 9 ]] \
+    && o_pl="$(cd "$ROOT" && "$AL_BIN" pipeline ci --manifest examples/hello-project/al.toml --dry-run --json 2>&1)" \
+    && printf '%s\n' "$o_pl" | grep -q '"status":"ok","steps":3' \
+    && printf '%s\n' "$o_pl" | grep -q '"wave":1,"exclusive":true' \
+    && o_l200="$(cd "$ROOT" && "$AL_BIN" lint "${std200[@]}" 2>&1)" \
+    && printf '%s\n' "$o_l200" | grep -q 'al lint: 200 files | 0 violations' \
+    && o_ma="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_cli_many_args.al 2>&1)" \
+    && printf '%s\n' "$o_ma" | grep -q '^al test: 2/2$' \
+    && o_raii="$(cd "$ROOT" && "$AL_BIN" test --auto --sanitize=all compiler/tests/t_linear_raii_throws_asan.al 2>&1)" \
+    && printf '%s\n' "$o_raii" | grep -q '^al test: 2/2$' \
+    && o_tcp="$(cd "$ROOT" && "$AL_BIN" test --auto --sanitize=all std/net/tcp.al 2>&1)" \
+    && printf '%s\n' "$o_tcp" | grep -q '^al test: 3/3$'; then
+    ok "55. Wave 39-40 gate (ci --emit-matrix 9 rows, pipeline 2-wave JSON, 200-arg lint, t_cli_many_args 2/2, linear RAII throws & std/net/tcp --sanitize=all) passes"
+else
+    fail "55. Wave 39-40 gate failed: ci=$o_ci pl=$o_pl l200=$o_l200 ma=$o_ma raii=$o_raii tcp=$o_tcp"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -1716,7 +1747,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -1760,7 +1791,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 54); do
+for tid in $(seq 1 55); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -1778,4 +1809,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 54 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 55 ]]

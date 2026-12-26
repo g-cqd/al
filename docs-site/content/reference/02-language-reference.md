@@ -100,8 +100,8 @@ Computed properties are members without storage: `var area: f32 { self.width * s
 | Default total | *(omitted)* | Pure/total function (`effects total` is redundant and omitted by `al format`) |
 | `unsafe` | `effects unsafe` | Permits typed `*T` pointer dereference, low-level allocators, FFI `native fun`, and unchecked platform bridges |
 | `io.*` | `effects io.stdio`, `io.fs`, `io.net`, `io.clock`, `io.env`, `io.rng`, `io.process`, `io.window`, `io.gpu`, `io.mmap` | Canonical scoped I/O capabilities **transitively enforced** by `al check`/`al verify` (`4685a84e`) and aligned with `al.toml` `[capabilities]` |
-| `constant_time` | `effects constant_time` | Audited for secret-independent control flow and memory access (`al cert-ct` / `--cert-ct`) |
-| `no_alloc` / `no_recursion` | `effects no_alloc, no_recursion` | Prohibits heap allocation or recursive call graphs |
+| `constant_time` | `effects constant_time` | Audited for secret-independent control flow and memory access across ARM64 and `x86_64` (`al cert-ct` / `--cert-ct` `PostRaCtCert`, `9/9` `x86_64` crypto fixtures certified) |
+| `no_alloc` / `no_recursion` | `effects no_alloc, no_recursion` | Prohibits heap allocation or recursive call graphs; linear RAII cleanup on throwing paths (`let x = try ...`) flushes strictly already-initialized bindings (ASan/UBSan + TSan clean) |
 
 ## Compile-Time `Target` Facts & Composable `target(...)` Modifiers
 

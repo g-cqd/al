@@ -4,7 +4,7 @@
 /// fail-closed division/overflow checks so compile-time `#macro(...)` evaluators can never diverge or escape the sandbox.
 ///
 /// ```al
-/// let prog: Span<u64> = [MacroSandboxVM.opLoadArg(), 0, MacroSandboxVM.opPush(), 2, MacroSandboxVM.opMul(), MacroSandboxVM.opRet()]
+/// let prog: Span<u64> = [MacroSandboxVM.opLoadArg, 0, MacroSandboxVM.opPush, 2, MacroSandboxVM.opMul, MacroSandboxVM.opRet]
 /// let args: Span<i64> = [21]
 /// var out: Span<i64> = [0]
 /// MacroSandboxVM.execute(prog, codeLen: prog.count, args, argCount: 1, maxSteps: 32, &out) && out[0] == 42
@@ -14,37 +14,37 @@ proven mod al.std.meta.macro_vm
 /// Tier-1 deterministic fuel-bounded bytecode VM for `macro name(...) -> Code` compile-time evaluation.
 pub struct MacroSandboxVM: Sendable {
     /// Opcode: push 64-bit integer immediate (`1`).
-    pub static fun opPush() -> u64 { 1 }
+    pub static var opPush: u64 { 1 }
     /// Opcode: load macro argument slot (`2`).
-    pub static fun opLoadArg() -> u64 { 2 }
+    pub static var opLoadArg: u64 { 2 }
     /// Opcode: wrapping add (`3`).
-    pub static fun opAdd() -> u64 { 3 }
+    pub static var opAdd: u64 { 3 }
     /// Opcode: wrapping sub (`4`).
-    pub static fun opSub() -> u64 { 4 }
+    pub static var opSub: u64 { 4 }
     /// Opcode: wrapping mul (`5`).
-    pub static fun opMul() -> u64 { 5 }
+    pub static var opMul: u64 { 5 }
     /// Opcode: checked signed div (`6`).
-    pub static fun opDiv() -> u64 { 6 }
+    pub static var opDiv: u64 { 6 }
     /// Opcode: checked signed rem (`7`).
-    pub static fun opMod() -> u64 { 7 }
+    pub static var opMod: u64 { 7 }
     /// Opcode: equality (`8`, pushes `1` or `0`).
-    pub static fun opEq() -> u64 { 8 }
+    pub static var opEq: u64 { 8 }
     /// Opcode: signed less-than (`9`).
-    pub static fun opLt() -> u64 { 9 }
+    pub static var opLt: u64 { 9 }
     /// Opcode: signed less-or-equal (`10`).
-    pub static fun opLe() -> u64 { 10 }
+    pub static var opLe: u64 { 10 }
     /// Opcode: bitwise AND (`11`).
-    pub static fun opBitAnd() -> u64 { 11 }
+    pub static var opBitAnd: u64 { 11 }
     /// Opcode: bitwise OR (`12`).
-    pub static fun opBitOr() -> u64 { 12 }
+    pub static var opBitOr: u64 { 12 }
     /// Opcode: bitwise XOR (`13`).
-    pub static fun opBitXor() -> u64 { 13 }
+    pub static var opBitXor: u64 { 13 }
     /// Opcode: jump if top-of-stack == 0 (`16`).
-    pub static fun opJz() -> u64 { 16 }
+    pub static var opJz: u64 { 16 }
     /// Opcode: unconditional jump (`17`).
-    pub static fun opJmp() -> u64 { 17 }
+    pub static var opJmp: u64 { 17 }
     /// Opcode: return top-of-stack (`19`).
-    pub static fun opRet() -> u64 { 19 }
+    pub static var opRet: u64 { 19 }
 
     private static fun evalDivMod(isMod: bool, a: i64, b: i64, ok: inout Span<u8>) -> i64 {
         if b == 0 || (a == -9223372036854775807 -% 1 && b == -1) {
@@ -192,23 +192,23 @@ pub struct MacroSandboxVM: Sendable {
 suite "std.meta.macro_vm — Tier-1 Deterministic MacroSandboxVM" {
     test "evaluates polynomial macro bytecode and rejects div-by-zero & fuel bombs" {
         let prog: Span<u64> = [
-            MacroSandboxVM.opLoadArg(), 0,
-            MacroSandboxVM.opLoadArg(), 1,
-            MacroSandboxVM.opAdd(),
-            MacroSandboxVM.opPush(), 2,
-            MacroSandboxVM.opMul(),
-            MacroSandboxVM.opRet()
+            MacroSandboxVM.opLoadArg, 0,
+            MacroSandboxVM.opLoadArg, 1,
+            MacroSandboxVM.opAdd,
+            MacroSandboxVM.opPush, 2,
+            MacroSandboxVM.opMul,
+            MacroSandboxVM.opRet
         ]
         let args: Span<i64> = [15, 6]
         var res: Span<i64> = [0]
         let ok1: bool = MacroSandboxVM.execute(prog, codeLen: prog.count, args, argCount: 2, maxSteps: 64, &res)
-        let bomb: Span<u64> = [MacroSandboxVM.opJmp(), 0]
+        let bomb: Span<u64> = [MacroSandboxVM.opJmp, 0]
         let rejBomb: bool = !MacroSandboxVM.execute(bomb, codeLen: 2, args, argCount: 2, maxSteps: 32, &res)
         let div0: Span<u64> = [
-            MacroSandboxVM.opPush(), 10,
-            MacroSandboxVM.opPush(), 0,
-            MacroSandboxVM.opDiv(),
-            MacroSandboxVM.opRet()
+            MacroSandboxVM.opPush, 10,
+            MacroSandboxVM.opPush, 0,
+            MacroSandboxVM.opDiv,
+            MacroSandboxVM.opRet
         ]
         let rejDiv0: bool = !MacroSandboxVM.execute(div0, codeLen: 6, args, argCount: 2, maxSteps: 32, &res)
         expect(ok1)

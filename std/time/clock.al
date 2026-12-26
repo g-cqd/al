@@ -8,7 +8,9 @@
 proven mod al.std.time.clock
 
 /// Direct POSIX OS time syscalls (zero C wrapper; works on macOS, iOS, and Linux).
+target(posix)
 native fun clock_gettime(_ clockIdentifier: i32, timespec: inout Span<u64>) -> i32
+target(posix)
 native fun time(_ timeLocation: i64) -> i64
 
 /// Monotonic nanosecond clock and zero-allocation RFC 9110 HTTP-date formatter.
@@ -16,9 +18,15 @@ pub struct Clock: Sendable {
     /// Monotonic nanosecond timer (`CLOCK_UPTIME_RAW` = 8 on Darwin, `CLOCK_MONOTONIC` = 1 on Linux).
     pub static fun nowNanoseconds() -> u64
     spec { effects io.clock, no_alloc, no_recursion } {
+        if Target.arch == .wasm32 {
+            return 0
+        }
         var ts = Span<u64>(stack: 2)
         let clockId: i32 = Target.os == .linux ? 1 : 8
-        if clock_gettime(clockId, &ts) != 0 {
+        let rc: i32 = switch Target.os {
+            case .macOS, .iOS, .linux { clock_gettime(clockId, &ts) }
+        }
+        if rc != 0 {
             return 0
         }
         (ts[0] *% 1_000_000_000) +% ts[1]
@@ -27,7 +35,12 @@ pub struct Clock: Sendable {
     /// Current Unix epoch time in whole seconds (`>= 0` on valid systems).
     pub static fun unixSeconds() -> i64
     spec { effects io.clock, no_alloc, no_recursion } {
-        time(0)
+        if Target.arch == .wasm32 {
+            return 0
+        }
+        switch Target.os {
+            case .macOS, .iOS, .linux { time(0) }
+        }
     }
 
     /// Formats a 2-digit decimal number (`00..99`) into `output[offset..offset+2)`.

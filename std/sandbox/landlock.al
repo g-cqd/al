@@ -15,8 +15,11 @@ proven mod al.std.sandbox.landlock
 use al.std.core.endian
 use al.std.sandbox.policy
 
+target(linux)
 native fun syscall(_ nr: i64, _ a1: i64, _ a2: i64, _ a3: i64, _ a4: i64, _ a5: i64) -> i64
+target(posix)
 native fun open(_ path: Span<u8>, _ flags: i32, _ mode: u32) -> i32
+target(posix)
 native fun close(_ fd: i32) -> i32
 
 /// Linux Landlock LSM UAPI constants (universal across aarch64 & x86_64, Linux 5.13–6.12+).
@@ -212,11 +215,32 @@ pub struct Landlock: Sendable {
         Target.arch == .arm64 ? 0x0028_8000 : 0x002A_0000
     }
 
+    private static fun rawSyscall(_ nr: i64, _ a1: i64, _ a2: i64, _ a3: i64, _ a4: i64, _ a5: i64) -> i64
+    spec { effects no_alloc, no_recursion } {
+        if Target.arch == .wasm32 || Target.os != .linux { return -95 }
+        switch Target.os {
+            case .linux { syscall(nr, a1, a2, a3, a4, a5) }
+            default { -95 }
+        }
+    }
+
+    private static fun rawOpen(_ path: Span<u8>, _ flags: i32) -> i32
+    spec { effects no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { open(path, flags, 0) } }
+    }
+
+    private static fun rawClose(_ fd: i32)
+    spec { effects no_alloc, no_recursion } {
+        if Target.arch == .wasm32 { return }
+        let _c: i32 = switch Target.os { case .macOS, .iOS, .linux { close(fd) } }
+    }
+
     /// Probes host Linux kernel Landlock ABI version (`0` on macOS or unsupported kernel; `1..=5` on Linux >= 5.13).
     pub static fun probeAbiVersion() -> u32
     spec { effects no_alloc, no_recursion } {
-        if Target.os != .linux { return 0 }
-        let v: i64 = syscall(LandlockABI.sysCreateRuleset, 0, 0, LandlockABI.createRulesetVersion as i64, 0, 0)
+        if Target.arch == .wasm32 || Target.os != .linux { return 0 }
+        let v: i64 = Landlock.rawSyscall(LandlockABI.sysCreateRuleset, 0, 0, LandlockABI.createRulesetVersion as i64, 0, 0)
         v > 0 ? (v as u32) : 0
     }
 
@@ -233,15 +257,15 @@ pub struct Landlock: Sendable {
             let pOff: usize = SandboxPolicy.rulePathOff(ruleWords, at: i)
             let pLen: usize = SandboxPolicy.rulePathLen(ruleWords, at: i)
             guard pOff < pathPool.count && pOff + pLen < pathPool.count else { return -22 }
-            let fd: i32 = open(pathPool[pOff..(pOff + pLen + 1)], oFlags, 0)
+            let fd: i32 = Landlock.rawOpen(pathPool[pOff..(pOff + pLen + 1)], oFlags)
             if fd < 0 {
                 if policy.mode == SandboxMode.strict { return -2 }
                 continue
             }
             let acc: u64 = LandlockABI.ruleAllowedAccess(kind: SandboxPolicy.ruleKind(ruleWords, at: i), abi: abi)
             LandlockABI.encodePathBeneathAttr(allowedAccess: acc, parentFd: fd, &pbAttr)
-            let ar: i64 = syscall(LandlockABI.sysAddRule, rsFd, LandlockABI.rulePathBeneath as i64, unsafe { pbAttr.ptr as i64 }, 0, 0)
-            let _c2: i32 = close(fd)
+            let ar: i64 = Landlock.rawSyscall(LandlockABI.sysAddRule, rsFd, LandlockABI.rulePathBeneath as i64, unsafe { pbAttr.ptr as i64 }, 0, 0)
+            Landlock.rawClose(fd)
             if ar < 0 { return ar as i32 }
         }
         0
@@ -254,7 +278,7 @@ pub struct Landlock: Sendable {
         var fprog = Span<u8>(stack: 16)
         let _w0: usize = Endian.storeLE16(&fprog, at: 0, nInsns as u16)
         let _w1: usize = Endian.storeLE64(&fprog, at: 8, unsafe { bpf.ptr as u64 })
-        let sr: i64 = syscall(Landlock.sysPrctl(), 22, 2, unsafe { fprog.ptr as i64 }, 0, 0)
+        let sr: i64 = Landlock.rawSyscall(Landlock.sysPrctl(), 22, 2, unsafe { fprog.ptr as i64 }, 0, 0)
         sr < 0 ? (sr as i32) : 0
     }
 
@@ -270,26 +294,26 @@ pub struct Landlock: Sendable {
         requires policy.ruleCount <= 128 && policy.ruleCount * 4 <= ruleWords.count && pathPool.count <= 65_536
     } {
         if policy.mode == SandboxMode.off { return 0 }
-        if Target.os != .linux { return policy.mode == SandboxMode.strict ? -95 : 0 }
+        if Target.arch == .wasm32 || Target.os != .linux { return policy.mode == SandboxMode.strict ? -95 : 0 }
         let abi: u32 = Landlock.probeAbiVersion()
         if abi == 0 { return policy.mode == SandboxMode.strict ? -38 : 0 }
 
         var attr = Span<u8>(stack: 16)
         LandlockABI.encodeRulesetAttr(abi: abi, netMode: policy.netMode, &attr)
-        let rsFd: i64 = syscall(LandlockABI.sysCreateRuleset, unsafe { attr.ptr as i64 }, 16, 0, 0, 0)
+        let rsFd: i64 = Landlock.rawSyscall(LandlockABI.sysCreateRuleset, unsafe { attr.ptr as i64 }, 16, 0, 0, 0)
         if rsFd < 0 { return rsFd as i32 }
         let addRc: i32 = Landlock.attachPathRules(rsFd: rsFd, abi: abi, policy: policy, ruleWords, pathPool)
         if addRc < 0 {
-            let _c: i32 = close(rsFd as i32)
+            Landlock.rawClose(rsFd as i32)
             return addRc
         }
-        let nnp: i64 = syscall(Landlock.sysPrctl(), 38, 1, 0, 0, 0)
+        let nnp: i64 = Landlock.rawSyscall(Landlock.sysPrctl(), 38, 1, 0, 0, 0)
         if nnp < 0 {
-            let _c4: i32 = close(rsFd as i32)
+            Landlock.rawClose(rsFd as i32)
             return nnp as i32
         }
-        let rr: i64 = syscall(LandlockABI.sysRestrictSelf, rsFd, 0, 0, 0, 0)
-        let _c5: i32 = close(rsFd as i32)
+        let rr: i64 = Landlock.rawSyscall(LandlockABI.sysRestrictSelf, rsFd, 0, 0, 0, 0)
+        Landlock.rawClose(rsFd as i32)
         if rr < 0 { return rr as i32 }
         Landlock.installSeccomp(policy: policy)
     }

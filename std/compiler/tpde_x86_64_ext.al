@@ -8,8 +8,8 @@
 ///
 /// ```al
 /// var mir = Span<u32>(stack: 2)
-/// mir[0] = TpdeX64Cert.packMirOp(op: TpdeX64Cert.opAddWrap(), flags: TpdeX64Cert.flagProvenNoOvf(), dst: 0, src1: 7, src2: 0)
-/// mir[1] = TpdeX64Cert.packMirOp(op: TpdeX64Cert.opRet(), flags: 0, dst: 0, src1: 0, src2: 0)
+/// mir[0] = TpdeX64Cert.packMirOp(op: TpdeX64Cert.opAddWrap, flags: TpdeX64Cert.flagProvenNoOvf, dst: 0, src1: 7, src2: 0)
+/// mir[1] = TpdeX64Cert.packMirOp(op: TpdeX64Cert.opRet, flags: 0, dst: 0, src1: 0, src2: 0)
 /// var code = Span<u8>(stack: 16)
 /// var pos = Span<usize>(stack: 1)
 /// var cert = Span<u32>(stack: 32)
@@ -21,25 +21,25 @@ use al.std.compiler.tpde_x86_64
 
 /// Bounded `<= 16`-op trivial-leaf inline expansion planner for x86-64 TPDE (`W0211` CT-safe).
 pub struct TpdeX64InlinePlan: Sendable {
-    pub static fun maxLeafOps() -> u32 spec { effects no_alloc, no_recursion } { 16 }
-    pub static fun maxForceCtOps() -> u32 spec { effects no_alloc, no_recursion } { 64 }
-    pub static fun decisionSkip() -> u32 spec { effects no_alloc, no_recursion } { 0 }
-    pub static fun decisionInline() -> u32 spec { effects no_alloc, no_recursion } { 1 }
-    pub static fun decisionWarnCtCap() -> u32 spec { effects no_alloc, no_recursion } { 2 }
+    pub static var maxLeafOps: u32 spec { effects no_alloc, no_recursion } { 16 }
+    pub static var maxForceCtOps: u32 spec { effects no_alloc, no_recursion } { 64 }
+    pub static var decisionSkip: u32 spec { effects no_alloc, no_recursion } { 0 }
+    pub static var decisionInline: u32 spec { effects no_alloc, no_recursion } { 1 }
+    pub static var decisionWarnCtCap: u32 spec { effects no_alloc, no_recursion } { 2 }
 
     /// Decides whether x86-64 TPDE should inline a callee without breaking `effects constant_time` / `W0211`.
     pub static fun decide(
         calleeOps: u32, hasLoop: bool, hasCall: bool, isInlineAlways: bool, inCtScope: bool, callerBudgetRemaining: u32
     ) -> u32
     spec { effects no_alloc, no_recursion } {
-        if calleeOps == 0 { return TpdeX64InlinePlan.decisionSkip() }
+        if calleeOps == 0 { return TpdeX64InlinePlan.decisionSkip }
         if inCtScope && isInlineAlways {
-            return (!hasLoop && calleeOps <= TpdeX64InlinePlan.maxForceCtOps())
-                ? TpdeX64InlinePlan.decisionInline() : TpdeX64InlinePlan.decisionWarnCtCap()
+            return (!hasLoop && calleeOps <= TpdeX64InlinePlan.maxForceCtOps)
+                ? TpdeX64InlinePlan.decisionInline : TpdeX64InlinePlan.decisionWarnCtCap
         }
-        if hasLoop || hasCall || calleeOps > callerBudgetRemaining { return TpdeX64InlinePlan.decisionSkip() }
-        calleeOps <= TpdeX64InlinePlan.maxLeafOps()
-            ? TpdeX64InlinePlan.decisionInline() : TpdeX64InlinePlan.decisionSkip()
+        if hasLoop || hasCall || calleeOps > callerBudgetRemaining { return TpdeX64InlinePlan.decisionSkip }
+        calleeOps <= TpdeX64InlinePlan.maxLeafOps
+            ? TpdeX64InlinePlan.decisionInline : TpdeX64InlinePlan.decisionSkip
     }
 }
 
@@ -52,37 +52,37 @@ pub struct TpdeX64InlinePlan: Sendable {
 /// - `bits 12..21`: `flags` (`1`=PROVEN_NO_OVF, `2`=SIGNED, `4`=32BIT, `8`=AVX256; or `imm8`/`cond` in bits `0..7`)
 /// - `bits 22..29`: `op` (`1..24`)
 pub struct TpdeX64Cert: Sendable {
-    pub static fun flagProvenNoOvf() -> u32 spec { effects no_alloc, no_recursion } { 1 }
-    pub static fun flagSigned() -> u32 spec { effects no_alloc, no_recursion } { 2 }
-    pub static fun flag32Bit() -> u32 spec { effects no_alloc, no_recursion } { 4 }
-    pub static fun flagAvx256() -> u32 spec { effects no_alloc, no_recursion } { 8 }
+    pub static var flagProvenNoOvf: u32 spec { effects no_alloc, no_recursion } { 1 }
+    pub static var flagSigned: u32 spec { effects no_alloc, no_recursion } { 2 }
+    pub static var flag32Bit: u32 spec { effects no_alloc, no_recursion } { 4 }
+    pub static var flagAvx256: u32 spec { effects no_alloc, no_recursion } { 8 }
 
-    pub static fun opAddWrap() -> u32 spec { effects no_alloc, no_recursion } { 1 }
-    pub static fun opSubWrap() -> u32 spec { effects no_alloc, no_recursion } { 2 }
-    pub static fun opShrByCl() -> u32 spec { effects no_alloc, no_recursion } { 3 }
-    pub static fun opVpaddd() -> u32 spec { effects no_alloc, no_recursion } { 4 }
-    pub static fun opVpxor() -> u32 spec { effects no_alloc, no_recursion } { 5 }
-    pub static fun opVpor() -> u32 spec { effects no_alloc, no_recursion } { 6 }
-    pub static fun opVpand() -> u32 spec { effects no_alloc, no_recursion } { 7 }
-    pub static fun opVpshufb() -> u32 spec { effects no_alloc, no_recursion } { 8 }
-    pub static fun opVpmovmskb() -> u32 spec { effects no_alloc, no_recursion } { 9 }
-    pub static fun opVmovdquLoad() -> u32 spec { effects no_alloc, no_recursion } { 10 }
-    pub static fun opVmovdquStore() -> u32 spec { effects no_alloc, no_recursion } { 11 }
-    pub static fun opVpclmulqdq() -> u32 spec { effects no_alloc, no_recursion } { 12 }
-    pub static fun opVaesenc() -> u32 spec { effects no_alloc, no_recursion } { 13 }
-    pub static fun opVaesenclast() -> u32 spec { effects no_alloc, no_recursion } { 14 }
-    pub static fun opMulx() -> u32 spec { effects no_alloc, no_recursion } { 15 }
-    pub static fun opShrx() -> u32 spec { effects no_alloc, no_recursion } { 16 }
-    pub static fun opShlx() -> u32 spec { effects no_alloc, no_recursion } { 17 }
-    pub static fun opRorx() -> u32 spec { effects no_alloc, no_recursion } { 18 }
-    pub static fun opTzcnt() -> u32 spec { effects no_alloc, no_recursion } { 19 }
-    pub static fun opLzcnt() -> u32 spec { effects no_alloc, no_recursion } { 20 }
-    pub static fun opPopcnt() -> u32 spec { effects no_alloc, no_recursion } { 21 }
-    pub static fun opLockXadd() -> u32 spec { effects no_alloc, no_recursion } { 22 }
-    pub static fun opLockCmpxchg() -> u32 spec { effects no_alloc, no_recursion } { 23 }
-    pub static fun opLfence() -> u32 spec { effects no_alloc, no_recursion } { 24 }
-    pub static fun opCmov() -> u32 spec { effects no_alloc, no_recursion } { 25 }
-    pub static fun opRet() -> u32 spec { effects no_alloc, no_recursion } { 26 }
+    pub static var opAddWrap: u32 spec { effects no_alloc, no_recursion } { 1 }
+    pub static var opSubWrap: u32 spec { effects no_alloc, no_recursion } { 2 }
+    pub static var opShrByCl: u32 spec { effects no_alloc, no_recursion } { 3 }
+    pub static var opVpaddd: u32 spec { effects no_alloc, no_recursion } { 4 }
+    pub static var opVpxor: u32 spec { effects no_alloc, no_recursion } { 5 }
+    pub static var opVpor: u32 spec { effects no_alloc, no_recursion } { 6 }
+    pub static var opVpand: u32 spec { effects no_alloc, no_recursion } { 7 }
+    pub static var opVpshufb: u32 spec { effects no_alloc, no_recursion } { 8 }
+    pub static var opVpmovmskb: u32 spec { effects no_alloc, no_recursion } { 9 }
+    pub static var opVmovdquLoad: u32 spec { effects no_alloc, no_recursion } { 10 }
+    pub static var opVmovdquStore: u32 spec { effects no_alloc, no_recursion } { 11 }
+    pub static var opVpclmulqdq: u32 spec { effects no_alloc, no_recursion } { 12 }
+    pub static var opVaesenc: u32 spec { effects no_alloc, no_recursion } { 13 }
+    pub static var opVaesenclast: u32 spec { effects no_alloc, no_recursion } { 14 }
+    pub static var opMulx: u32 spec { effects no_alloc, no_recursion } { 15 }
+    pub static var opShrx: u32 spec { effects no_alloc, no_recursion } { 16 }
+    pub static var opShlx: u32 spec { effects no_alloc, no_recursion } { 17 }
+    pub static var opRorx: u32 spec { effects no_alloc, no_recursion } { 18 }
+    pub static var opTzcnt: u32 spec { effects no_alloc, no_recursion } { 19 }
+    pub static var opLzcnt: u32 spec { effects no_alloc, no_recursion } { 20 }
+    pub static var opPopcnt: u32 spec { effects no_alloc, no_recursion } { 21 }
+    pub static var opLockXadd: u32 spec { effects no_alloc, no_recursion } { 22 }
+    pub static var opLockCmpxchg: u32 spec { effects no_alloc, no_recursion } { 23 }
+    pub static var opLfence: u32 spec { effects no_alloc, no_recursion } { 24 }
+    pub static var opCmov: u32 spec { effects no_alloc, no_recursion } { 25 }
+    pub static var opRet: u32 spec { effects no_alloc, no_recursion } { 26 }
 
     /// Packs one x86-64 `AL-MIR` instruction descriptor into a single `u32` word.
     pub static fun packMirOp(op: u32, flags: u32, dst: u8, src1: u8, src2: u8) -> u32
@@ -98,12 +98,12 @@ pub struct TpdeX64Cert: Sendable {
         op: u32, flags: u32, dst: u8, src1: u8, src2: u8, code: inout Span<u8>, pos: inout Span<usize>
     ) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        let is64: bool = (flags & TpdeX64Cert.flag32Bit()) == 0
-        let noOvf: bool = (flags & TpdeX64Cert.flagProvenNoOvf()) != 0
-        let is256: bool = (flags & TpdeX64Cert.flagAvx256()) != 0
+        let is64: bool = (flags & TpdeX64Cert.flag32Bit) == 0
+        let noOvf: bool = (flags & TpdeX64Cert.flagProvenNoOvf) != 0
+        let is256: bool = (flags & TpdeX64Cert.flagAvx256) != 0
         if op == 1 { return TpdeX8664.emitAddSub(isSub: false, is64: is64, provenNoOverflow: noOvf, dst: dst, src: src1, &code, &pos) }
         if op == 2 { return TpdeX8664.emitAddSub(isSub: true, is64: is64, provenNoOverflow: noOvf, dst: dst, src: src1, &code, &pos) }
-        if op == 3 { return TpdeX8664.emitShrByCl(isSigned: (flags & TpdeX64Cert.flagSigned()) != 0, is64: is64, dst: dst, &code, &pos) }
+        if op == 3 { return TpdeX8664.emitShrByCl(isSigned: (flags & TpdeX64Cert.flagSigned) != 0, is64: is64, dst: dst, &code, &pos) }
         if op >= 4 && op <= 8 { return TpdeX8664.emitAvx2Alu(op: op -% 4, is256: is256, dst: dst, src1: src1, src2: src2, &code, &pos) }
         if op == 9 { return TpdeX8664.emitVpmovmskb(is256: is256, dstGpr: dst, srcVec: src1, &code, &pos) }
         if op == 10 { return TpdeX8664.emitVmovdqu(isStore: false, is256: is256, vec: dst, baseGpr: src1, &code, &pos) }
@@ -285,25 +285,25 @@ pub struct TpdeX64Cert: Sendable {
 
 suite "std.compiler.tpde_x86_64_ext — x86-64 TPDE Inline Planner & Block-Level AL-MIR <= x86-64 RUP Certifier (t564)" {
     test "trivial-leaf inline planner enforces <=16-op leaf cap and CT W0211 force-inline policy" {
-        expect(TpdeX64InlinePlan.decide(calleeOps: 14, hasLoop: false, hasCall: false, isInlineAlways: false, inCtScope: false, callerBudgetRemaining: 64) == TpdeX64InlinePlan.decisionInline())
-        expect(TpdeX64InlinePlan.decide(calleeOps: 18, hasLoop: false, hasCall: false, isInlineAlways: false, inCtScope: false, callerBudgetRemaining: 64) == TpdeX64InlinePlan.decisionSkip())
-        expect(TpdeX64InlinePlan.decide(calleeOps: 6, hasLoop: true, hasCall: false, isInlineAlways: false, inCtScope: false, callerBudgetRemaining: 64) == TpdeX64InlinePlan.decisionSkip())
-        expect(TpdeX64InlinePlan.decide(calleeOps: 48, hasLoop: false, hasCall: false, isInlineAlways: true, inCtScope: true, callerBudgetRemaining: 64) == TpdeX64InlinePlan.decisionInline())
-        expect(TpdeX64InlinePlan.decide(calleeOps: 72, hasLoop: false, hasCall: false, isInlineAlways: true, inCtScope: true, callerBudgetRemaining: 64) == TpdeX64InlinePlan.decisionWarnCtCap())
+        expect(TpdeX64InlinePlan.decide(calleeOps: 14, hasLoop: false, hasCall: false, isInlineAlways: false, inCtScope: false, callerBudgetRemaining: 64) == TpdeX64InlinePlan.decisionInline)
+        expect(TpdeX64InlinePlan.decide(calleeOps: 18, hasLoop: false, hasCall: false, isInlineAlways: false, inCtScope: false, callerBudgetRemaining: 64) == TpdeX64InlinePlan.decisionSkip)
+        expect(TpdeX64InlinePlan.decide(calleeOps: 6, hasLoop: true, hasCall: false, isInlineAlways: false, inCtScope: false, callerBudgetRemaining: 64) == TpdeX64InlinePlan.decisionSkip)
+        expect(TpdeX64InlinePlan.decide(calleeOps: 48, hasLoop: false, hasCall: false, isInlineAlways: true, inCtScope: true, callerBudgetRemaining: 64) == TpdeX64InlinePlan.decisionInline)
+        expect(TpdeX64InlinePlan.decide(calleeOps: 72, hasLoop: false, hasCall: false, isInlineAlways: true, inCtScope: true, callerBudgetRemaining: 64) == TpdeX64InlinePlan.decisionWarnCtCap)
     }
 
     test "lowerAndCertifyBlock emits verifiable AlCertKernel RUP cert and rejects SAR->SHR, dropped UD2, LFENCE & cert tampers" {
         var mir = Span<u32>(stack: 10)
-        mir[0] = TpdeX64Cert.packMirOp(op: TpdeX64Cert.opLfence(), flags: 0, dst: 0, src1: 0, src2: 0)
-        mir[1] = TpdeX64Cert.packMirOp(op: TpdeX64Cert.opAddWrap(), flags: 0, dst: 0, src1: 7, src2: 0)
-        mir[2] = TpdeX64Cert.packMirOp(op: TpdeX64Cert.opShrByCl(), flags: TpdeX64Cert.flagSigned(), dst: 0, src1: 0, src2: 0)
-        mir[3] = TpdeX64Cert.packMirOp(op: TpdeX64Cert.opVpaddd(), flags: TpdeX64Cert.flagAvx256(), dst: 9, src1: 10, src2: 11)
-        mir[4] = TpdeX64Cert.packMirOp(op: TpdeX64Cert.opVpclmulqdq(), flags: 0x11, dst: 8, src1: 9, src2: 10)
-        mir[5] = TpdeX64Cert.packMirOp(op: TpdeX64Cert.opVaesenc(), flags: 0, dst: 11, src1: 12, src2: 13)
-        mir[6] = TpdeX64Cert.packMirOp(op: TpdeX64Cert.opMulx(), flags: 0, dst: 8, src1: 9, src2: 10)
-        mir[7] = TpdeX64Cert.packMirOp(op: TpdeX64Cert.opLockXadd(), flags: 0, dst: 12, src1: 10, src2: 0)
-        mir[8] = TpdeX64Cert.packMirOp(op: TpdeX64Cert.opCmov(), flags: 0x05, dst: 8, src1: 9, src2: 0)
-        mir[9] = TpdeX64Cert.packMirOp(op: TpdeX64Cert.opRet(), flags: 0, dst: 0, src1: 0, src2: 0)
+        mir[0] = TpdeX64Cert.packMirOp(op: TpdeX64Cert.opLfence, flags: 0, dst: 0, src1: 0, src2: 0)
+        mir[1] = TpdeX64Cert.packMirOp(op: TpdeX64Cert.opAddWrap, flags: 0, dst: 0, src1: 7, src2: 0)
+        mir[2] = TpdeX64Cert.packMirOp(op: TpdeX64Cert.opShrByCl, flags: TpdeX64Cert.flagSigned, dst: 0, src1: 0, src2: 0)
+        mir[3] = TpdeX64Cert.packMirOp(op: TpdeX64Cert.opVpaddd, flags: TpdeX64Cert.flagAvx256, dst: 9, src1: 10, src2: 11)
+        mir[4] = TpdeX64Cert.packMirOp(op: TpdeX64Cert.opVpclmulqdq, flags: 0x11, dst: 8, src1: 9, src2: 10)
+        mir[5] = TpdeX64Cert.packMirOp(op: TpdeX64Cert.opVaesenc, flags: 0, dst: 11, src1: 12, src2: 13)
+        mir[6] = TpdeX64Cert.packMirOp(op: TpdeX64Cert.opMulx, flags: 0, dst: 8, src1: 9, src2: 10)
+        mir[7] = TpdeX64Cert.packMirOp(op: TpdeX64Cert.opLockXadd, flags: 0, dst: 12, src1: 10, src2: 0)
+        mir[8] = TpdeX64Cert.packMirOp(op: TpdeX64Cert.opCmov, flags: 0x05, dst: 8, src1: 9, src2: 0)
+        mir[9] = TpdeX64Cert.packMirOp(op: TpdeX64Cert.opRet, flags: 0, dst: 0, src1: 0, src2: 0)
 
         var code = Span<u8>(stack: 64)
         var pos = Span<usize>(stack: 1)

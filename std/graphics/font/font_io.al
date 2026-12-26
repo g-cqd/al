@@ -7,10 +7,15 @@
 /// ```
 proven mod al.std.graphics.font.font_io
 
+target(posix)
 native fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32
+target(posix)
 native fun lseek(_ fd: i32, _ off: i64, _ whence: i32) -> i64
+target(posix)
 native fun close(_ fd: i32) -> i32
+target(posix)
 native fun mmap(_ addr: u64, _ len: usize, _ prot: i32, _ flags: i32, _ fd: i32, _ off: i64) -> u64
+target(posix)
 native fun munmap(_ addr: u64, _ len: usize) -> i32
 
 /// Typed font parsing and loading errors.
@@ -100,20 +105,45 @@ pub linear struct FontData {
     /// Byte length of the memory-mapped font file.
     pub let byteCount: u64
 
+    private static fun rawOpen(_ path: Str) -> i32 {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { open(path, 0, 0) } }
+    }
+
+    private static fun rawLseek(_ fd: i32) -> i64 {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { lseek(fd, 0, 2) } }
+    }
+
+    private static fun rawClose(_ fd: i32) -> i32 {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { close(fd) } }
+    }
+
+    private static fun rawMmap(_ size: usize, _ fd: i32) -> u64 {
+        if Target.arch == .wasm32 { return 0xFFFF_FFFF_FFFF_FFFF }
+        switch Target.os { case .macOS, .iOS, .linux { mmap(0, size, 1, 2, fd, 0) } }
+    }
+
+    private static fun rawMunmap(_ ptr: u64, _ len: usize) -> i32 {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { munmap(ptr, len) } }
+    }
+
     /// Memory-maps a `.ttf`/`.otf` file read-only (`PROT_READ | MAP_PRIVATE`, capped at 64 MiB).
     pub static fun load(path: Str) throws(FontError) -> FontData {
-        let fd: i32 = open(path, 0, 0)
+        let fd: i32 = FontData.rawOpen(path)
         if fd < 0 {
             throw .ioFailed
         }
         defer {
-            let _c: i32 = close(fd)
+            let _c: i32 = FontData.rawClose(fd)
         }
-        let size: i64 = lseek(fd, 0, 2)
+        let size: i64 = FontData.rawLseek(fd)
         if size <= 12 || size > 67_108_864 {
             throw .ioFailed
         }
-        let mapped: u64 = mmap(0, size as usize, 1, 2, fd, 0)
+        let mapped: u64 = FontData.rawMmap(size as usize, fd)
         if mapped == 0 || mapped == 0xFFFF_FFFF_FFFF_FFFF {
             throw .ioFailed
         }
@@ -134,7 +164,7 @@ pub linear struct FontData {
     /// Unmaps the font file cleanly, returning all pages to the OS immediately.
     pub consuming fun release() {
         if self.pointer != 0 && self.byteCount > 0 {
-            let _rc: i32 = munmap(self.pointer, self.byteCount as usize)
+            let _rc: i32 = FontData.rawMunmap(self.pointer, self.byteCount as usize)
         }
     }
 }

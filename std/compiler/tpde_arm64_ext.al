@@ -9,8 +9,8 @@
 ///
 /// ```al
 /// var mir = Span<u32>(stack: 2)
-/// mir[0] = TpdeCert.packMirOp(op: TpdeCert.opAddWrap(), flags: TpdeCert.flagProvenNoOvf(), rd: 0, rn: 1, rm: 2)
-/// mir[1] = TpdeCert.packMirOp(op: TpdeCert.opRet(), flags: 0, rd: 0, rn: 0, rm: 0)
+/// mir[0] = TpdeCert.packMirOp(op: TpdeCert.opAddWrap, flags: TpdeCert.flagProvenNoOvf, rd: 0, rn: 1, rm: 2)
+/// mir[1] = TpdeCert.packMirOp(op: TpdeCert.opRet, flags: 0, rd: 0, rn: 0, rm: 0)
 /// var code = Span<u32>(stack: 4)
 /// var pos = Span<usize>(stack: 1)
 /// var cert = Span<u32>(stack: 32)
@@ -22,25 +22,25 @@ use al.std.compiler.tpde_arm64
 
 /// Bounded `<= 16`-op trivial-leaf inline expansion planner (`CH-7` / `IS-C8`).
 pub struct TpdeInlinePlan: Sendable {
-    pub static fun maxLeafOps() -> u32 spec { effects no_alloc, no_recursion } { 16 }
-    pub static fun maxForceCtOps() -> u32 spec { effects no_alloc, no_recursion } { 64 }
-    pub static fun decisionSkip() -> u32 spec { effects no_alloc, no_recursion } { 0 }
-    pub static fun decisionInline() -> u32 spec { effects no_alloc, no_recursion } { 1 }
-    pub static fun decisionWarnCtCap() -> u32 spec { effects no_alloc, no_recursion } { 2 }
+    pub static var maxLeafOps: u32 spec { effects no_alloc, no_recursion } { 16 }
+    pub static var maxForceCtOps: u32 spec { effects no_alloc, no_recursion } { 64 }
+    pub static var decisionSkip: u32 spec { effects no_alloc, no_recursion } { 0 }
+    pub static var decisionInline: u32 spec { effects no_alloc, no_recursion } { 1 }
+    pub static var decisionWarnCtCap: u32 spec { effects no_alloc, no_recursion } { 2 }
 
     /// Decides whether TPDE should inline a callee into a caller basic block without breaking `DIT` / `W0211`.
     pub static fun decide(
         calleeOps: u32, hasLoop: bool, hasCall: bool, isInlineAlways: bool, inCtScope: bool, callerBudgetRemaining: u32
     ) -> u32
     spec { effects no_alloc, no_recursion } {
-        if calleeOps == 0 { return TpdeInlinePlan.decisionSkip() }
+        if calleeOps == 0 { return TpdeInlinePlan.decisionSkip }
         if inCtScope && isInlineAlways {
-            return (!hasLoop && calleeOps <= TpdeInlinePlan.maxForceCtOps())
-                ? TpdeInlinePlan.decisionInline() : TpdeInlinePlan.decisionWarnCtCap()
+            return (!hasLoop && calleeOps <= TpdeInlinePlan.maxForceCtOps)
+                ? TpdeInlinePlan.decisionInline : TpdeInlinePlan.decisionWarnCtCap
         }
-        if hasLoop || hasCall || calleeOps > callerBudgetRemaining { return TpdeInlinePlan.decisionSkip() }
-        if calleeOps <= TpdeInlinePlan.maxLeafOps() { return TpdeInlinePlan.decisionInline() }
-        TpdeInlinePlan.decisionSkip()
+        if hasLoop || hasCall || calleeOps > callerBudgetRemaining { return TpdeInlinePlan.decisionSkip }
+        if calleeOps <= TpdeInlinePlan.maxLeafOps { return TpdeInlinePlan.decisionInline }
+        TpdeInlinePlan.decisionSkip
     }
 }
 
@@ -51,30 +51,30 @@ pub struct TpdeInlinePlan: Sendable {
 /// - `bits 5..9`: `rn` (`0..31`)
 /// - `bits 10..14`: `rm` (`0..31`)
 /// - `bits 15..22`: `flags` (`1` = `FLAG_PROVEN_NO_OVF`, `2` = `FLAG_SIGNED`, `4` = `FLAG_32BIT`)
-/// - `bits 23..30`: `op` (`1..18`, see `op*()` constants below)
+/// - `bits 23..30`: `op` (`1..18`, see `op*` constants below)
 pub struct TpdeCert: Sendable {
-    pub static fun flagProvenNoOvf() -> u32 spec { effects no_alloc, no_recursion } { 1 }
-    pub static fun flagSigned() -> u32 spec { effects no_alloc, no_recursion } { 2 }
-    pub static fun flag32Bit() -> u32 spec { effects no_alloc, no_recursion } { 4 }
+    pub static var flagProvenNoOvf: u32 spec { effects no_alloc, no_recursion } { 1 }
+    pub static var flagSigned: u32 spec { effects no_alloc, no_recursion } { 2 }
+    pub static var flag32Bit: u32 spec { effects no_alloc, no_recursion } { 4 }
 
-    pub static fun opAddWrap() -> u32 spec { effects no_alloc, no_recursion } { 1 }
-    pub static fun opSubWrap() -> u32 spec { effects no_alloc, no_recursion } { 2 }
-    pub static fun opShr() -> u32 spec { effects no_alloc, no_recursion } { 3 }
-    pub static fun opMul64() -> u32 spec { effects no_alloc, no_recursion } { 4 }
-    pub static fun opUmulh() -> u32 spec { effects no_alloc, no_recursion } { 5 }
-    pub static fun opSmulh() -> u32 spec { effects no_alloc, no_recursion } { 6 }
-    pub static fun opNeonLd1() -> u32 spec { effects no_alloc, no_recursion } { 7 }
-    pub static fun opNeonSt1() -> u32 spec { effects no_alloc, no_recursion } { 8 }
-    pub static fun opNeonAdd16() -> u32 spec { effects no_alloc, no_recursion } { 9 }
-    pub static fun opNeonEor16() -> u32 spec { effects no_alloc, no_recursion } { 10 }
-    pub static fun opNeonTbl() -> u32 spec { effects no_alloc, no_recursion } { 11 }
-    pub static fun opNeonPmull() -> u32 spec { effects no_alloc, no_recursion } { 12 }
-    pub static fun opLdar() -> u32 spec { effects no_alloc, no_recursion } { 13 }
-    pub static fun opStlr() -> u32 spec { effects no_alloc, no_recursion } { 14 }
-    pub static fun opLdaddal() -> u32 spec { effects no_alloc, no_recursion } { 15 }
-    pub static fun opCasal() -> u32 spec { effects no_alloc, no_recursion } { 16 }
-    pub static fun opMsrDitOn() -> u32 spec { effects no_alloc, no_recursion } { 17 }
-    pub static fun opRet() -> u32 spec { effects no_alloc, no_recursion } { 18 }
+    pub static var opAddWrap: u32 spec { effects no_alloc, no_recursion } { 1 }
+    pub static var opSubWrap: u32 spec { effects no_alloc, no_recursion } { 2 }
+    pub static var opShr: u32 spec { effects no_alloc, no_recursion } { 3 }
+    pub static var opMul64: u32 spec { effects no_alloc, no_recursion } { 4 }
+    pub static var opUmulh: u32 spec { effects no_alloc, no_recursion } { 5 }
+    pub static var opSmulh: u32 spec { effects no_alloc, no_recursion } { 6 }
+    pub static var opNeonLd1: u32 spec { effects no_alloc, no_recursion } { 7 }
+    pub static var opNeonSt1: u32 spec { effects no_alloc, no_recursion } { 8 }
+    pub static var opNeonAdd16: u32 spec { effects no_alloc, no_recursion } { 9 }
+    pub static var opNeonEor16: u32 spec { effects no_alloc, no_recursion } { 10 }
+    pub static var opNeonTbl: u32 spec { effects no_alloc, no_recursion } { 11 }
+    pub static var opNeonPmull: u32 spec { effects no_alloc, no_recursion } { 12 }
+    pub static var opLdar: u32 spec { effects no_alloc, no_recursion } { 13 }
+    pub static var opStlr: u32 spec { effects no_alloc, no_recursion } { 14 }
+    pub static var opLdaddal: u32 spec { effects no_alloc, no_recursion } { 15 }
+    pub static var opCasal: u32 spec { effects no_alloc, no_recursion } { 16 }
+    pub static var opMsrDitOn: u32 spec { effects no_alloc, no_recursion } { 17 }
+    pub static var opRet: u32 spec { effects no_alloc, no_recursion } { 18 }
 
     /// Packs one `AL-MIR` instruction descriptor into a single `u32` word.
     pub static fun packMirOp(op: u32, flags: u32, rd: u32, rn: u32, rm: u32) -> u32
@@ -84,11 +84,11 @@ pub struct TpdeCert: Sendable {
 
     private static fun lowerOneArith(op: u32, flags: u32, rd: u32, rn: u32, rm: u32, code: inout Span<u32>, pos: inout Span<usize>) -> bool
     spec { effects no_alloc, no_recursion; requires pos.count >= 1 } {
-        let is64: bool = (flags & TpdeCert.flag32Bit()) == 0
-        let noOvf: bool = (flags & TpdeCert.flagProvenNoOvf()) != 0
+        let is64: bool = (flags & TpdeCert.flag32Bit) == 0
+        let noOvf: bool = (flags & TpdeCert.flagProvenNoOvf) != 0
         if op == 1 { return TpdeArm64.emitAddSub(isSub: false, is64: is64, provenNoOverflow: noOvf, rd: rd, rn: rn, rm: rm, &code, &pos) }
         if op == 2 { return TpdeArm64.emitAddSub(isSub: true, is64: is64, provenNoOverflow: noOvf, rd: rd, rn: rn, rm: rm, &code, &pos) }
-        if op == 3 { return TpdeArm64.emitShr(isSigned: (flags & TpdeCert.flagSigned()) != 0, is64: is64, rd: rd, rn: rn, rm: rm, &code, &pos) }
+        if op == 3 { return TpdeArm64.emitShr(isSigned: (flags & TpdeCert.flagSigned) != 0, is64: is64, rd: rd, rn: rn, rm: rm, &code, &pos) }
         if op == 4 { return TpdeArm64.emitAlu64(op: 0, rd: rd, rn: rn, rm: rm, &code, &pos) }
         if op == 5 { return TpdeArm64.emitMulh(isSigned: false, rd: rd, rn: rn, rm: rm, &code, &pos) }
         if op == 6 { return TpdeArm64.emitMulh(isSigned: true, rd: rd, rn: rn, rm: rm, &code, &pos) }
@@ -263,23 +263,23 @@ pub struct TpdeCert: Sendable {
 
 suite "std.compiler.tpde_arm64_ext — TPDE Inline Planner & Block-Level AL-MIR <= ARM64 RUP Certification (t545)" {
     test "trivial-leaf inline planner enforces <=16-op leaf cap and CT W0211 force-inline policy" {
-        expect(TpdeInlinePlan.decide(calleeOps: 12, hasLoop: false, hasCall: false, isInlineAlways: false, inCtScope: false, callerBudgetRemaining: 64) == TpdeInlinePlan.decisionInline())
-        expect(TpdeInlinePlan.decide(calleeOps: 20, hasLoop: false, hasCall: false, isInlineAlways: false, inCtScope: false, callerBudgetRemaining: 64) == TpdeInlinePlan.decisionSkip())
-        expect(TpdeInlinePlan.decide(calleeOps: 8, hasLoop: true, hasCall: false, isInlineAlways: false, inCtScope: false, callerBudgetRemaining: 64) == TpdeInlinePlan.decisionSkip())
-        expect(TpdeInlinePlan.decide(calleeOps: 40, hasLoop: false, hasCall: false, isInlineAlways: true, inCtScope: true, callerBudgetRemaining: 64) == TpdeInlinePlan.decisionInline())
-        expect(TpdeInlinePlan.decide(calleeOps: 80, hasLoop: false, hasCall: false, isInlineAlways: true, inCtScope: true, callerBudgetRemaining: 64) == TpdeInlinePlan.decisionWarnCtCap())
+        expect(TpdeInlinePlan.decide(calleeOps: 12, hasLoop: false, hasCall: false, isInlineAlways: false, inCtScope: false, callerBudgetRemaining: 64) == TpdeInlinePlan.decisionInline)
+        expect(TpdeInlinePlan.decide(calleeOps: 20, hasLoop: false, hasCall: false, isInlineAlways: false, inCtScope: false, callerBudgetRemaining: 64) == TpdeInlinePlan.decisionSkip)
+        expect(TpdeInlinePlan.decide(calleeOps: 8, hasLoop: true, hasCall: false, isInlineAlways: false, inCtScope: false, callerBudgetRemaining: 64) == TpdeInlinePlan.decisionSkip)
+        expect(TpdeInlinePlan.decide(calleeOps: 40, hasLoop: false, hasCall: false, isInlineAlways: true, inCtScope: true, callerBudgetRemaining: 64) == TpdeInlinePlan.decisionInline)
+        expect(TpdeInlinePlan.decide(calleeOps: 80, hasLoop: false, hasCall: false, isInlineAlways: true, inCtScope: true, callerBudgetRemaining: 64) == TpdeInlinePlan.decisionWarnCtCap)
     }
 
     test "lowerAndCertifyBlock emits verifiable AlCertKernel RUP certificate and rejects tampered ARM64 words" {
         var mir = Span<u32>(stack: 8)
-        mir[0] = TpdeCert.packMirOp(op: TpdeCert.opMsrDitOn(), flags: 0, rd: 0, rn: 0, rm: 0)
-        mir[1] = TpdeCert.packMirOp(op: TpdeCert.opAddWrap(), flags: TpdeCert.flagProvenNoOvf(), rd: 0, rn: 1, rm: 2)
-        mir[2] = TpdeCert.packMirOp(op: TpdeCert.opAddWrap(), flags: 0, rd: 3, rn: 0, rm: 2)
-        mir[3] = TpdeCert.packMirOp(op: TpdeCert.opUmulh(), flags: 0, rd: 4, rn: 3, rm: 2)
-        mir[4] = TpdeCert.packMirOp(op: TpdeCert.opNeonPmull(), flags: 0, rd: 13, rn: 14, rm: 15)
-        mir[5] = TpdeCert.packMirOp(op: TpdeCert.opLdaddal(), flags: 0, rd: 5, rn: 6, rm: 4)
-        mir[6] = TpdeCert.packMirOp(op: TpdeCert.opShr(), flags: TpdeCert.flagSigned(), rd: 0, rn: 4, rm: 1)
-        mir[7] = TpdeCert.packMirOp(op: TpdeCert.opRet(), flags: 0, rd: 0, rn: 0, rm: 0)
+        mir[0] = TpdeCert.packMirOp(op: TpdeCert.opMsrDitOn, flags: 0, rd: 0, rn: 0, rm: 0)
+        mir[1] = TpdeCert.packMirOp(op: TpdeCert.opAddWrap, flags: TpdeCert.flagProvenNoOvf, rd: 0, rn: 1, rm: 2)
+        mir[2] = TpdeCert.packMirOp(op: TpdeCert.opAddWrap, flags: 0, rd: 3, rn: 0, rm: 2)
+        mir[3] = TpdeCert.packMirOp(op: TpdeCert.opUmulh, flags: 0, rd: 4, rn: 3, rm: 2)
+        mir[4] = TpdeCert.packMirOp(op: TpdeCert.opNeonPmull, flags: 0, rd: 13, rn: 14, rm: 15)
+        mir[5] = TpdeCert.packMirOp(op: TpdeCert.opLdaddal, flags: 0, rd: 5, rn: 6, rm: 4)
+        mir[6] = TpdeCert.packMirOp(op: TpdeCert.opShr, flags: TpdeCert.flagSigned, rd: 0, rn: 4, rm: 1)
+        mir[7] = TpdeCert.packMirOp(op: TpdeCert.opRet, flags: 0, rd: 0, rn: 0, rm: 0)
 
         var code = Span<u32>(stack: 16)
         var pos = Span<usize>(stack: 1)

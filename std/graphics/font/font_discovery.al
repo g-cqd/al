@@ -17,13 +17,21 @@ use al.std.graphics.font.font_name
 use al.std.graphics.font.sfnt_tables
 use al.std.graphics.render.render
 
+target(posix)
 native fun opendir(_ path: u64) -> u64
+target(posix)
 native fun readdir(_ dir: u64) -> u64
+target(posix)
 native fun closedir(_ dir: u64) -> i32
+target(posix)
 native fun getenv(_ name: Str) -> u64
+target(posix)
 native fun openat(_ dirfd: i32, _ path: u64, _ flags: i32, _ mode: u32) -> i32
+target(posix)
 native fun lseek(_ fd: i32, _ off: i64, _ whence: i32) -> i64
+target(posix)
 native fun close(_ fd: i32) -> i32
+target(posix)
 native fun mmap(_ addr: u64, _ len: usize, _ prot: i32, _ flags: i32, _ fd: i32, _ off: i64) -> u64
 
 /// Discovered system TrueType font catalog grouped alphabetically by Typeface family (`linear struct`).
@@ -124,20 +132,53 @@ pub linear struct SystemFontIndex {
         try unsafe { SystemFontIndex.mmapPath(self.strings +% (pOff as u64)) }
     }
 
+    private static fun rawOpenAt(_ pathPtr: u64) -> i32 {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { openat(-2, pathPtr, 4, 0) } }
+    }
+    private static fun rawLseekEnd(_ fd: i32) -> i64 {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { lseek(fd, 0, 2) } }
+    }
+    private static fun rawClose(_ fd: i32) -> i32 {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { close(fd) } }
+    }
+    private static fun rawMmap(_ size: usize, _ fd: i32) -> u64 {
+        if Target.arch == .wasm32 { return 0xFFFF_FFFF_FFFF_FFFF }
+        switch Target.os { case .macOS, .iOS, .linux { mmap(0, size, 1, 2, fd, 0) } }
+    }
+    private static fun rawGetenv(_ name: Str) -> u64 {
+        if Target.arch == .wasm32 { return 0 }
+        switch Target.os { case .macOS, .iOS, .linux { getenv(name) } }
+    }
+    private static fun rawOpendir(_ path: u64) -> u64 {
+        if Target.arch == .wasm32 { return 0 }
+        switch Target.os { case .macOS, .iOS, .linux { opendir(path) } }
+    }
+    private static fun rawReaddir(_ dir: u64) -> u64 {
+        if Target.arch == .wasm32 { return 0 }
+        switch Target.os { case .macOS, .iOS, .linux { readdir(dir) } }
+    }
+    private static fun rawClosedir(_ dir: u64) -> i32 {
+        if Target.arch == .wasm32 { return -1 }
+        switch Target.os { case .macOS, .iOS, .linux { closedir(dir) } }
+    }
+
     private static fun mmapPath(_ pathPtr: u64) throws(FontError) -> FontData
     spec { effects unsafe } {
-        let fd: i32 = openat(-2, pathPtr, 4, 0)
+        let fd: i32 = SystemFontIndex.rawOpenAt(pathPtr)
         if fd < 0 {
             throw .ioFailed
         }
         defer {
-            let _c: i32 = close(fd)
+            let _c: i32 = SystemFontIndex.rawClose(fd)
         }
-        let size: i64 = lseek(fd, 0, 2)
+        let size: i64 = SystemFontIndex.rawLseekEnd(fd)
         if size <= 12 || size > 67_108_864 {
             throw .ioFailed
         }
-        let mapped: u64 = mmap(0, size as usize, 1, 2, fd, 0)
+        let mapped: u64 = SystemFontIndex.rawMmap(size as usize, fd)
         if mapped == 0 || mapped == 0xFFFF_FFFF_FFFF_FFFF {
             throw .ioFailed
         }
@@ -173,7 +214,7 @@ pub linear struct SystemFontIndex {
     }
 
     private fun scanUserHomeFonts() {
-        let home: u64 = getenv("HOME")
+        let home: u64 = SystemFontIndex.rawGetenv("HOME")
         if home == 0 {
             return
         }
@@ -218,12 +259,12 @@ pub linear struct SystemFontIndex {
     }
 
     private fun scanDirRaw(_ dirBuf: u64, len: usize) {
-        let d: u64 = opendir(dirBuf)
+        let d: u64 = SystemFontIndex.rawOpendir(dirBuf)
         if d == 0 {
             return
         }
         defer {
-            let _c: i32 = closedir(d)
+            let _c: i32 = SystemFontIndex.rawClosedir(d)
         }
         let fullBuf: u64 = unsafe { allocateZeroed(512, stride: 1) }
         defer {
@@ -232,7 +273,7 @@ pub linear struct SystemFontIndex {
         let dirP: *u8 = dirBuf
         var fullP: *u8 = fullBuf
         for _ in 0..4096 {
-            let ent: u64 = readdir(d)
+            let ent: u64 = SystemFontIndex.rawReaddir(d)
             if ent == 0 {
                 break
             }

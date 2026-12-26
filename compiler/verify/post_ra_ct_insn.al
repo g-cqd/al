@@ -359,9 +359,7 @@ pub struct PostRaCtInsn {
         2 +% mlen
     }
 
-    private static fun x64GroupImmLen(_ op: u8, regOp: u8) -> usize spec { effects no_alloc, no_recursion } {
-        regOp <= 1 ? (op == 0xF6 ? 1 : (op == 0xF7 ? 4 : 0)) : 0
-    }
+    private static fun x64GroupImmLen(_ op: u8, regOp: u8) -> usize spec { effects no_alloc, no_recursion } { regOp <= 1 ? (op == 0xF6 ? 1 : (op == 0xF7 ? 4 : 0)) : 0 }
     private static fun stepX64F6F7FF(_ code: Span<u8>, p: usize, len: usize, op: u8, vio: inout Span<u32>, stats: inout Span<u32>) -> usize
     spec { effects no_alloc, no_recursion; requires p < len && len <= code.count && vio.count >= 1 && stats.count >= 6 } {
         var sib = Span<u8>(stack: 1)
@@ -446,17 +444,19 @@ pub struct PostRaCtInsn {
         p
     }
 
+    private static fun isVex0fImm8(_ vop: u8) -> bool spec { effects no_alloc, no_recursion } { (vop >= 0x70 && vop <= 0x73) || vop == 0xC2 || (vop >= 0xC4 && vop <= 0xC6) }
     private static fun stepX64Vex(_ code: Span<u8>, p: usize, len: usize, op: u8, vio: inout Span<u32>) -> usize
     spec { effects no_alloc, no_recursion; requires p < len && len <= code.count && vio.count >= 1 } {
-        let hdr: usize = op == 0xC5 ? 3 : 4
+        let hdr: usize = op == 0x62 ? 5 : (op == 0xC5 ? 3 : 4)
         if p +% hdr >= len { return len -% p }
-        let imm: usize = (op == 0xC4 && (code[p +% 1] & 0x1F) == 3) ? 1 : 0
+        let map: u8 = op == 0x62 ? (code[p +% 1] & 3) : (op == 0xC5 ? 1 : (code[p +% 1] & 0x1F))
+        let vop: u8 = code[p +% hdr -% 1]
+        let imm: usize = (map == 3 || (map == 1 && PostRaCtInsn.isVex0fImm8(vop))) ? 1 : 0
         var sib = Span<u8>(stack: 1)
         let mlen: usize = PostRaCtInsn.x64ModrmLen(code, pos: p +% hdr, limitLen: len, &sib)
         if sib[0] != 0 { vio[0] |= PostRaCtInsn.maskSecretMemIndex() }
         hdr +% imm +% mlen
     }
-
     /// Audits raw x86_64 machine-code bytes `code[0..byteLen)` (`DIV`/`IDIV`, bare `BSF`/`BSR`, `Jcc`/`JMP r/m`/`CALL r/m`,
     /// `SYSCALL`/`INT`, secret-indexed SIB memory access, and `LFENCE`).
     pub static fun certifyX64Bytes(_ code: Span<u8>, byteLen: usize, requireBarrier: bool, stats: inout Span<u32>) -> u32
@@ -471,7 +471,7 @@ pub struct PostRaCtInsn {
             p = PostRaCtInsn.scanX64Prefixes(code, p0: p, len: byteLen, &pfx)
             if p >= byteLen { break }
             let op: u8 = code[p]
-            if op == 0xC5 || op == 0xC4 {
+            if op == 0x62 || op == 0xC5 || op == 0xC4 {
                 p +%= PostRaCtInsn.stepX64Vex(code, p: p, len: byteLen, op: op, &vio)
             } else if op == 0x0F && p +% 1 < byteLen {
                 p +%= PostRaCtInsn.stepX64TwoByte(code, p: p, len: byteLen, hasF3: pfx[0] != 0, &vio, &stats)
@@ -483,7 +483,6 @@ pub struct PostRaCtInsn {
         vio[0]
     }
 }
-
 test "PostRaCtInsn v3 catches ARM64 SVC/MSR-DIT/non-ADRP taint clear & x86_64 DIV/BSF/Jcc/SYSCALL" {
     expect(PostRaCtInsn.isDitClearInsn(0xD503_405F) && PostRaCtInsn.isSyscallOrTrap(0xD400_0001))
     var st = Span<u64>(stack: 4)

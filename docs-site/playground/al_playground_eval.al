@@ -22,21 +22,15 @@ pub struct PlaygroundEval {
         if addNl { PlaygroundEvalOps.putB('\n', &env, &out) }
     }
 
-    private static fun bindCallParams(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, fnNode: u32, _ argVals: Span<i64>, lim: usize, env: inout Span<i64>) {
-        let mOff = AstArena.nodeA(ast, fnNode) as usize
-        if mOff +% 1 >= extra.count { return }
-        let pOff = extra[mOff] as usize
-        let pCnt = extra[mOff +% 1] as usize
-        let p0Tok = (pCnt > 0 && pOff < extra.count) ? (AstArena.nodeToken(ast, extra[pOff]) as usize) : tokens.count
-        let skipSelf: usize = (p0Tok < tokens.count && AstArena.tokenMatches(src, tokens[p0Tok], b"self")) ? 1 : 0
-        let avail: usize = pCnt > skipSelf ? (pCnt -% skipSelf) : 0
-        let pLim: usize = avail <= lim ? avail : lim
-        for i in 0..pLim {
-            if pOff +% skipSelf +% i < extra.count {
-                let pt = AstArena.nodeToken(ast, extra[pOff +% skipSelf +% i]) as usize
-                if pt < tokens.count { PlaygroundEvalOps.bindVar(key: AstArena.tokenHash(src, tokens[pt]) as i64, val: argVals[i], &env) }
-            }
-        }
+    private static fun runFrameBlock(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, blk: u32, savedTop: i64, savedBase: i64, env: inout Span<i64>, out: inout Span<u8>) -> i64 {
+        env[517] +%= 1
+        env[519] = 0
+        PlaygroundEval.evalBlock(src, tokens, ast, extra, blk: blk, &env, &out)
+        env[517] -%= 1
+        env[512] = savedTop
+        env[518] = savedBase
+        if env[513] == 1 { env[513] = 0 }
+        env[519]
     }
 
     private static fun invokeFnBody(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, fnNode: u32, selfHandle: i64, _ argVals: Span<i64>, lim: usize, env: inout Span<i64>, out: inout Span<u8>) -> i64 {
@@ -44,15 +38,18 @@ pub struct PlaygroundEval {
         let savedBase: i64 = env[518]
         env[518] = savedTop
         if selfHandle != 0 { PlaygroundEvalOps.bindVar(key: PlaygroundEvalOps.hashBytes(b"self") as i64, val: selfHandle, &env) }
-        PlaygroundEval.bindCallParams(src, tokens, ast, extra, fnNode: fnNode, argVals, lim: lim, &env)
-        env[517] +%= 1
-        env[519] = 0
-        PlaygroundEval.evalBlock(src, tokens, ast, extra, blk: AstArena.nodeB(ast, fnNode), &env, &out)
-        env[517] -%= 1
-        env[512] = savedTop
-        env[518] = savedBase
-        if env[513] == 1 { env[513] = 0 }
-        env[519]
+        PlaygroundEvalCls.bindCallParams(src, tokens, ast, extra, fnNode: fnNode, argVals, lim: lim, &env)
+        PlaygroundEval.runFrameBlock(src, tokens, ast, extra, blk: AstArena.nodeB(ast, fnNode), savedTop: savedTop, savedBase: savedBase, &env, &out)
+    }
+
+    private static fun invokeClosure(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, clsH: i64, _ argVals: Span<i64>, lim: usize, env: inout Span<i64>, out: inout Span<u8>) -> i64 {
+        let blk: u32 = PlaygroundEvalCls.bodyBlockOf(clsH, env)
+        if blk == 0 { return 0 }
+        let savedTop: i64 = env[512]
+        let savedBase: i64 = env[518]
+        env[518] = savedTop
+        PlaygroundEvalCls.bindClosureFrame(clsH, argVals, lim: lim, &env)
+        PlaygroundEval.runFrameBlock(src, tokens, ast, extra, blk: blk, savedTop: savedTop, savedBase: savedBase, &env, &out)
     }
 
     private static fun evalStructCtor(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, structNode: u32, callNode: u32, env: inout Span<i64>, out: inout Span<u8>) -> i64 {
@@ -83,12 +80,6 @@ pub struct PlaygroundEval {
         lim
     }
 
-    private static fun isUpperIdent(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> bool {
-        let ti = AstArena.nodeToken(ast, node) as usize
-        let off: usize = (AstArena.nodeKind(ast, node) == AstKind.ident && ti < tokens.count) ? tokenOffset(tokens[ti]) : src.count
-        off < src.count && src[off] >= 'A' && src[off] <= 'Z'
-    }
-
     private static fun evalStaticCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, callNode: u32, cal: u32, fnHash: u64, env: inout Span<i64>, out: inout Span<u8>) -> i64 {
         var argVals = Span<i64>(stack: 12)
         let lim: usize = PlaygroundEval.evalCallArgs(src, tokens, ast, extra, callNode: callNode, &argVals, &env, &out)
@@ -105,7 +96,7 @@ pub struct PlaygroundEval {
 
     private static fun evalMemberCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, callNode: u32, cal: u32, fnHash: u64, env: inout Span<i64>, out: inout Span<u8>) -> i64 {
         let baseN: u32 = AstArena.nodeA(ast, cal)
-        if PlaygroundEval.isUpperIdent(src, tokens, ast, node: baseN) { return PlaygroundEval.evalStaticCall(src, tokens, ast, extra, callNode: callNode, cal: cal, fnHash: fnHash, &env, &out) }
+        if PlaygroundEvalCls.isUpperIdent(src, tokens, ast, node: baseN) { return PlaygroundEval.evalStaticCall(src, tokens, ast, extra, callNode: callNode, cal: cal, fnHash: fnHash, &env, &out) }
         let recv: i64 = PlaygroundEval.evalExpr(src, tokens, ast, extra, node: baseN, &env, &out)
         let stNode: u32 = PlaygroundEvalOps.structNodeOf(recv, env)
         let mFn: u32 = stNode != 0 ? PlaygroundEvalOps.findFunInStruct(src, tokens, ast, extra, stNode: stNode, fnHash: fnHash) : 0
@@ -123,6 +114,12 @@ pub struct PlaygroundEval {
             return PlaygroundEvalOps.allocSpan(count: cnt, &env)
         }
         let nameH: u64 = AstArena.tokenHash(src, t)
+        let varSl: usize = PlaygroundEvalOps.lookupSlot(key: nameH as i64, env)
+        if varSl != 0xFFFF_FFFF && PlaygroundEvalCls.isClosureHandle(env[256 +% varSl]) {
+            var cArgs = Span<i64>(stack: 12)
+            let cLim: usize = PlaygroundEval.evalCallArgs(src, tokens, ast, extra, callNode: callNode, &cArgs, &env, &out)
+            return PlaygroundEval.invokeClosure(src, tokens, ast, extra, clsH: env[256 +% varSl], cArgs, lim: cLim, &env, &out)
+        }
         let stNode: u32 = PlaygroundEvalOps.findStruct(src, tokens, ast, extra, root: env[516] as u32, nameHash: nameH)
         if stNode != 0 { return PlaygroundEval.evalStructCtor(src, tokens, ast, extra, structNode: stNode, callNode: callNode, &env, &out) }
         let fnNode: u32 = PlaygroundEvalOps.findFunction(src, tokens, ast, extra, root: env[516] as u32, ownerHash: 0, fnHash: nameH)
@@ -223,6 +220,7 @@ pub struct PlaygroundEval {
             return sl != 0xFFFF_FFFF ? env[sl] : 0
         }
         if k == AstKind.sliceExpression { return PlaygroundEval.evalSliceExpr(src, tokens, ast, extra, node: node, &env, &out) }
+        if k == AstKind.closureExpression { return PlaygroundEvalCls.allocClosure(src, tokens, ast, node: node, &env) }
         if k == AstKind.structLiteral { return PlaygroundEval.evalArrayLit(src, tokens, ast, extra, node: node, &env, &out) }
         if k == AstKind.castExpression {
             let iv: i64 = PlaygroundEval.evalExpr(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), &env, &out)
@@ -446,15 +444,8 @@ pub struct PlaygroundEval {
         }
     }
 
-    private static fun resetRun(root: u32, env: inout Span<i64>) {
-        for i in 512..520 { env[i] = 0 }
-        env[514] = 200_000
-        env[516] = root as i64
-        env[523] = 528
-    }
-
     private static fun runOneTest(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ meta: Span<u32>, env: inout Span<i64>, out: inout Span<u8>, summary: inout Span<u32>) {
-        PlaygroundEval.resetRun(root: meta[0], &env)
+        PlaygroundEvalCls.resetRun(root: meta[0], &env)
         PlaygroundEval.evalBlock(src, tokens, ast, extra, blk: AstArena.nodeB(ast, meta[1]), &env, &out)
         let failed: bool = env[515] != 0 || env[513] == 4 || env[514] <= 0
         PlaygroundEvalOps.putS(failed ? b"[FAIL] test #" : b"[PASS] test #", &env, &out)
@@ -484,7 +475,7 @@ pub struct PlaygroundEval {
         }
         let mFn: u32 = PlaygroundEvalOps.findFunction(src, tokens, ast, extra, root: root, ownerHash: 0, fnHash: PlaygroundEvalOps.hashBytes(b"main"))
         if mFn != 0 {
-            PlaygroundEval.resetRun(root: root, &env)
+            PlaygroundEvalCls.resetRun(root: root, &env)
             PlaygroundEval.evalBlock(src, tokens, ast, extra, blk: AstArena.nodeB(ast, mFn), &env, &out)
             summary[2] = 1
             summary[3] = env[519] as u32

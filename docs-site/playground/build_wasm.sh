@@ -6,17 +6,17 @@ DIR="$ROOT/docs-site/playground"
 AL="${AL_BIN:-$HOME/.local/bin/al}"
 WASM_LD="${WASM_LD:-$(command -v wasm-ld || echo /Users/gc/.swiftly/bin/wasm-ld)}"
 
-"$AL" lint "$DIR/al_playground_eval_fp.al" "$DIR/al_playground_eval_ops.al" "$DIR/al_playground_eval.al" "$DIR/al_playground_wasm.al"
+"$AL" lint "$DIR/al_playground_eval_fp.al" "$DIR/al_playground_eval_ops.al" "$DIR/al_playground_eval_cls.al" "$DIR/al_playground_eval.al" "$DIR/al_playground_wasm.al"
 
 # Resolve transitive compiler modules for al_playground_wasm.al (lexer, parser, sema, checker/verifier, linter, formatter)
-# and append al_playground_eval_fp.al + al_playground_eval_ops.al + al_playground_eval.al + al_playground_wasm.al so all compile as one unit.
+# and append al_playground_eval_{fp,ops,cls}.al + al_playground_eval.al + al_playground_wasm.al so all compile as one unit.
 DEPS=()
 while IFS= read -r f; do
   if [ "$f" != "docs-site/playground/al_playground_wasm.al" ] && [ "$f" != "$DIR/al_playground_wasm.al" ]; then
     DEPS+=("$f")
   fi
 done < <("$AL" resolve --auto "$DIR/al_playground_wasm.al")
-DEPS+=("$DIR/al_playground_eval_fp.al" "$DIR/al_playground_eval_ops.al" "$DIR/al_playground_eval.al" "$DIR/al_playground_wasm.al")
+DEPS+=("$DIR/al_playground_eval_fp.al" "$DIR/al_playground_eval_ops.al" "$DIR/al_playground_eval_cls.al" "$DIR/al_playground_eval.al" "$DIR/al_playground_wasm.al")
 
 "$AL" check "${DEPS[@]}"
 "$AL" verify "${DEPS[@]}"
@@ -402,6 +402,49 @@ test "Math.*, Bits.*, and Span sub-slicing xs[1..4] execute dynamically in WASM"
     throw new Error("Dynamic Math/Bits/Slice execution failed: " + JSON.stringify(isRun));
   }
 
+  // 10. Brand-new arbitrary program using value-capturing closures & higher-order Span transform dynamically in WASM!
+  const closuresProg = `proven mod user_closures_hof
+
+pub fun applyTwice(_ x: i64, fn: (i64) -> i64) -> i64 {
+    fn(fn(x))
+}
+
+pub fun mapSum(_ xs: Span<i64>, fn: (i64) -> i64) -> i64 {
+    var acc: i64 = 0
+    for i in 0..xs.count {
+        acc +%= fn(xs[i])
+    }
+    acc
+}
+
+pub fun main() -> i32 {
+    let factor: i64 = 3
+    let bias: i64 = 1
+    let affine = { [factor, bias] (_ x: i64) -> i64 in x *% factor +% bias }
+    let t: i64 = applyTwice(2, fn: affine)
+    let xs: Span<i64> = [1, 2, 3, 4]
+    let ms: i64 = mapSum(xs, fn: { [factor] (_ x: i64) -> i64 in x *% factor })
+    let tr: i64 = applyTwice(3) { x in x +% 1 }
+    IO.println("twice=\\(t) mapSum=\\(ms) trail=\\(tr)")
+    0
+}
+
+test "capturing closures & higher-order Span transforms run dynamically in WASM" {
+    let factor: i64 = 3
+    let bias: i64 = 1
+    let affine = { [factor, bias] (_ x: i64) -> i64 in x *% factor +% bias }
+    expect(affine(5) == 16)
+    expect(applyTwice(2, fn: affine) == 22)
+    let xs: Span<i64> = [1, 2, 3, 4]
+    expect(mapSum(xs, fn: { [factor] (_ x: i64) -> i64 in x *% factor }) == 30)
+    expect(applyTwice(3) { x in x +% 1 } == 5)
+}
+`;
+  const clsRun = callRun(closuresProg);
+  if (clsRun.fails !== 0 || !clsRun.text.includes("[PASS] test #0") || !clsRun.text.includes("twice=22 mapSum=30 trail=5") || !clsRun.text.includes("main() -> 0")) {
+    throw new Error("Dynamic closures execution failed: " + JSON.stringify(clsRun));
+  }
+
   console.log("REAL_COMPILER_IN_WASM_NODE_V8_PASS:", JSON.stringify({
     wasmBytes: bytes.length,
     verifyLine: cv.text.split("\n")[0],
@@ -409,7 +452,8 @@ test "Math.*, Bits.*, and Span sub-slicing xs[1..4] execute dynamically in WASM"
     structSpanOut: ssRun.text.trim().split("\n"),
     enumWhileLetOut: ewRun.text.trim().split("\n"),
     floatMathOut: fpRun.text.trim().split("\n"),
-    intrinsicsSliceOut: isRun.text.trim().split("\n")
+    intrinsicsSliceOut: isRun.text.trim().split("\n"),
+    closuresOut: clsRun.text.trim().split("\n")
   }));
 })();
 NODE

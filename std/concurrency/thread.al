@@ -7,6 +7,7 @@
 proven mod al.std.concurrency.thread
 
 /// POSIX `sysconf(3)` (`_SC_NPROCESSORS_ONLN = 58` on macOS / Apple Silicon).
+target(posix)
 native fun sysconf(_ name: i32) -> i64
 
 /// OS hardware thread topology helpers written directly in `al` via `native` syscalls.
@@ -24,7 +25,12 @@ pub struct Thread: Sendable {
     /// @returns Number of active logical CPU cores (minimum `1`).
     /// @see WorkStealingDeque
     pub static fun onlineCPUs() -> usize {
-        let raw: i64 = sysconf(Thread.sysconfProcessorsOnline())
+        if Target.arch == .wasm32 {
+            return 1
+        }
+        let raw: i64 = switch Target.os {
+            case .macOS, .iOS, .linux { sysconf(Thread.sysconfProcessorsOnline()) }
+        }
         raw > 0 ? (raw as usize) : 1
     }
 }

@@ -45,7 +45,7 @@ cert_ct_entrypoint() {
     fi
 }
 
-echo "=== [1/4] Post-RA CT Machine-Code Sweep (al build-obj -O3 --auto --cert-ct) ==="
+echo "=== [1/5] Post-RA CT Machine-Code Sweep (al build-obj -O3 --auto --cert-ct) ==="
 echo "Binary : $AL_BIN"
 
 ARCH="$(uname -m)"
@@ -154,7 +154,7 @@ else
     echo "  [SKIP] Post-RA CT certifier sweep skipped on unsupported arch: $ARCH"
 fi
 
-echo "=== [2/4] Formal Verification Sweep (al verify --auto across std/crypto/*.al) ==="
+echo "=== [2/5] Formal Verification Sweep (al verify --auto across std/crypto/*.al) ==="
 VERIFIED=0
 for f in std/crypto/*.al; do
     base="$(basename "$f")"
@@ -172,7 +172,7 @@ done
 printf "  [PASS] Verified %d std/crypto/*.al modules with 0 errors\n" "$VERIFIED"
 PASS=$((PASS + 1))
 
-echo "=== [3/4] Wycheproof Adversarial Suite (--check-leaks --sanitize=asan,ubsan) ==="
+echo "=== [3/5] Wycheproof Adversarial Suite (--check-leaks --sanitize=asan,ubsan) ==="
 if [[ -f "$ROOT/al_tests/crypto_adversarial.al" ]]; then
     if "$AL_BIN" test --auto --check-leaks --sanitize=asan,ubsan "$ROOT/al_tests/crypto_adversarial.al"; then
         printf "  [PASS] al_tests/crypto_adversarial.al Wycheproof suite (ASan + UBSan + leak-check)\n"
@@ -186,7 +186,7 @@ else
     FAIL=$((FAIL + 1))
 fi
 
-echo "=== [4/4] Cross-Target Crypto SIMD Codegen (x86_64 SHA-NI + AVX2 Poly1305) ==="
+echo "=== [4/5] Cross-Target Crypto SIMD Codegen (x86_64 SHA-NI + AVX2 Poly1305) ==="
 cat > "$TMP/xarch_crypto.al" <<'AL'
 mod xarch_crypto
 use al.std.crypto.sha256
@@ -229,6 +229,32 @@ else
     printf "  [FAIL] cross-target crypto build-obj failed\n"
     FAIL=$((FAIL + 1))
 fi
+
+echo "=== [5/5] Cross-Target x86_64 Post-RA CT Certification (--target x86_64 -O3 + al cert-ct) ==="
+for xname in siphash_rotl mlkem16_to_canonical mlkem_ring_add_sub mlkem_ring_mul_compress; do
+    xal="$TMP/${xname}.al"
+    xobj="$TMP/${xname}_x64.o"
+    if [[ ! -f "$xal" ]]; then
+        printf "  [FAIL] %-28s missing generated entrypoint %s\n" "${xname}_x64" "$xal"
+        FAIL=$((FAIL + 1))
+        continue
+    fi
+    xrc=0
+    xout=""
+    if "$AL_BIN" build-obj -O3 --target x86_64 --auto "$xal" -o "$xobj" >/dev/null 2>&1; then
+        xout="$("$AL_BIN" cert-ct "$xobj" 2>&1)" || xrc=$?
+    else
+        xrc=1
+        xout="build-obj --target x86_64 failed"
+    fi
+    if [[ "$xrc" -eq 0 ]] && printf '%s' "$xout" | grep -q "CERTIFIED"; then
+        printf "  [PASS] %-28s %s\n" "${xname}_x64" "$(printf '%s' "$xout" | tail -n 1)"
+        PASS=$((PASS + 1))
+    else
+        printf "  [FAIL] %-28s rc=%d %s\n" "${xname}_x64" "$xrc" "$(printf '%s' "$xout" | tail -n 1)"
+        FAIL=$((FAIL + 1))
+    fi
+done
 
 echo "=== Summary: $PASS passed, $FAIL failed ==="
 [[ "$FAIL" -eq 0 ]]
