@@ -1568,6 +1568,70 @@ else
 fi
 }
 
+run_test_52() {
+    local TMP="$BASE_TMP/t_52"
+    local RES_FILE="$BASE_TMP/res_52.txt"
+    mkdir -p "$TMP"
+# 52. Wave 35–36 BSOTA-16: Native Directory Discovery, Parallel Runner (`-j 4`), Matrix JSON & Pipeline DAG (`t751`, `t756`, `t761`)
+local o_lint="" o_list="" o_par="" o_mat="" o_dag=""
+if o_lint="$(cd "$ROOT" && "$AL_BIN" lint compiler/pkg 2>&1)" \
+    && printf '%s\n' "$o_lint" | grep -q '0 violations' \
+    && o_list="$(cd "$ROOT" && "$AL_BIN" test --list --json compiler/pkg 2>&1)" \
+    && printf '%s\n' "$o_list" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert isinstance(d,list) and len(d)>=7 and all("path" in x for x in d)' \
+    && o_par="$(cd "$ROOT" && "$AL_BIN" test -j 4 compiler/pkg 2>&1)" \
+    && printf '%s\n' "$o_par" | grep -q 'al test: 7/7 suites passed, 0 failed' \
+    && o_mat="$(cd "$ROOT" && "$AL_BIN" test --emit-matrix 2>&1)" \
+    && printf '%s\n' "$o_mat" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert isinstance(d.get("include"),list) and len(d["include"])==9' \
+    && o_dag="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_pipeline_dag.al 2>&1)" \
+    && printf '%s\n' "$o_dag" | grep -q '^al test: 4/4$'; then
+    ok "52. BSOTA-16 discovery (al lint/test --list --json/test -j 4 compiler/pkg, --emit-matrix 9 rows, t_pipeline_dag 4/4) passes"
+else
+    fail "52. BSOTA-16 discovery/runner/matrix/pipeline gate failed: lint=$o_lint list=$o_list par=$o_par mat=$o_mat dag=$o_dag"
+fi
+}
+
+run_test_53() {
+    local TMP="$BASE_TMP/t_53"
+    local RES_FILE="$BASE_TMP/res_53.txt"
+    mkdir -p "$TMP"
+# 53. Wave 34–36 BSOTA-17/18: Transitive Target Gating, CSV/TOML Targets, Honest `[SKIP]` & `--strict-targets` Fail-Closed (`t746`, `t747`, `t761`)
+local o_tr="" o_csv="" o_att="" o_sk="" o_st="" rc_st=0
+o_st="$(cd "$ROOT" && "$AL_BIN" test --strict-targets --auto compiler/tests/t_test_target_skip.al 2>&1)" || rc_st=$?
+if o_tr="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_target_transitive.al 2>&1)" \
+    && printf '%s\n' "$o_tr" | grep -q '^al test: 2/2$' \
+    && o_csv="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_target_csv_toml.al 2>&1)" \
+    && printf '%s\n' "$o_csv" | grep -q '^al test: 3/3$' \
+    && o_att="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_target_attr_syntax.al 2>&1)" \
+    && printf '%s\n' "$o_att" | grep -qE '^al test: [1-3]/[1-3]$' \
+    && o_sk="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_test_target_skip.al 2>&1)" \
+    && printf '%s\n' "$o_sk" | grep -q '^al test: 2/2 (1 skipped)$' \
+    && [[ "$rc_st" -ne 0 ]] \
+    && printf '%s\n' "$o_st" | grep -q '^al test: 2/2 (1 skipped)$'; then
+    ok "53. BSOTA-17/18 target gating (transitive 2/2, csv/toml 3/3, attr syntax, honest [SKIP] 2/2 (1 skipped) & --strict-targets fail-closed) passes"
+else
+    fail "53. BSOTA-17/18 target gating gate failed: tr=$o_tr csv=$o_csv att=$o_att sk=$o_sk rc_st=$rc_st st=$o_st"
+fi
+}
+
+run_test_54() {
+    local TMP="$BASE_TMP/t_54"
+    local RES_FILE="$BASE_TMP/res_54.txt"
+    mkdir -p "$TMP"
+# 54. Wave 35–36 IEEE-754 `fneg` Sign-Bit Negation & CT-DIT Generic-CPU Certification (`t761`)
+local o_fn="" o_ct=""
+if o_fn="$(cd "$ROOT" && "$AL_BIN" test --auto compiler/tests/t_ieee754_fneg.al 2>&1)" \
+    && printf '%s\n' "$o_fn" | grep -q '^al test: 3/3$' \
+    && (cd "$ROOT" && "$AL_BIN" emit-llvm compiler/tests/t_ieee754_fneg.al -o "$TMP/fneg.ll" >/dev/null 2>&1) \
+    && grep -q 'fneg float' "$TMP/fneg.ll" \
+    && grep -q 'fneg double' "$TMP/fneg.ll" \
+    && o_ct="$(cd "$ROOT" && "$AL_BIN" build-obj -O3 --auto --cert-ct compiler/tests/t_ct_dit_generic_cpu.al -o "$TMP/ct_dit.o" 2>&1)" \
+    && printf '%s\n' "$o_ct" | grep -q 'CERTIFIED'; then
+    ok "54. IEEE-754 fneg (3/3 + fneg float/double IR) & CT-DIT generic-CPU --cert-ct CERTIFIED pass"
+else
+    fail "54. IEEE-754 fneg / CT-DIT generic-CPU gate failed: fn=$o_fn ct=$o_ct"
+fi
+}
+
 # Exact 1:1 disjoint partition of every *.al and *.md file under $ROOT/std/
 # into leaf subdirectories + direct files in non-leaf subdirectories, so test #26
 # verifies 100% of std/ concurrently inside the same worker pool with zero skips.
@@ -1652,7 +1716,7 @@ for target in "${STD_DOC_HEAVY[@]+"${STD_DOC_HEAVY[@]}"}"; do
     PIDS+=("$!")
 done
 
-SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
+SCHEDULE=(36 19 27 24 31 32 33 34 35 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 28 29 30 22 23 15 16 14 13 12 11 18 17 20 21 25 26 8 9 10 7 5 4 3 2 1 6)
 for tid in "${SCHEDULE[@]}"; do
     wait_for_slot
     ("run_test_${tid}") &
@@ -1696,7 +1760,7 @@ fi
 
 PASS=0
 FAIL=0
-for tid in $(seq 1 51); do
+for tid in $(seq 1 54); do
     rf="$BASE_TMP/res_${tid}.txt"
     if [[ ! -f "$rf" ]]; then
         printf "  [FAIL] %d. worker exited unexpectedly without writing result\n" "$tid"
@@ -1714,4 +1778,4 @@ done
 
 echo ""
 echo "DevTools & CT E2E summary: $PASS passed, $FAIL failed"
-[[ "$FAIL" -eq 0 && "$PASS" -eq 51 ]]
+[[ "$FAIL" -eq 0 && "$PASS" -eq 54 ]]

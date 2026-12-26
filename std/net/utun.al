@@ -10,10 +10,10 @@ use al.std.core.ops
 use al.std.net.posix
 use al.std.text.ascii_num
 
-native fun ioctl(_ fileDescriptor: i32, _ request: u64, arg: inout Span<u8>) -> i32
-native fun getsockopt(_ fileDescriptor: i32, _ level: i32, _ option: i32, value: inout Span<u8>, length: inout Span<u32>) -> i32
-native fun read(_ fileDescriptor: i32, buffer: inout Span<u8>, _ length: usize) -> i64
-native fun write(_ fileDescriptor: i32, _ buffer: Span<u8>, _ length: usize) -> i64
+target(darwin) native fun ioctl(_ fileDescriptor: i32, _ request: u64, arg: inout Span<u8>) -> i32
+target(darwin) native fun getsockopt(_ fileDescriptor: i32, _ level: i32, _ option: i32, value: inout Span<u8>, length: inout Span<u32>) -> i32
+target(darwin) native fun read(_ fileDescriptor: i32, buffer: inout Span<u8>, _ length: usize) -> i64
+target(darwin) native fun write(_ fileDescriptor: i32, _ buffer: Span<u8>, _ length: usize) -> i64
 
 /// Typed error domain for Darwin `utun` kernel control tunnel operations.
 pub enum UtunError {
@@ -99,33 +99,37 @@ pub linear struct UtunDevice: Releasable {
     /// Opens a Darwin `utun` kernel tunnel (`unit == 0` picks the next free `utunN`).
     pub static fun open(unit: u32) throws(UtunError) -> UtunDevice
     spec { effects io.net, no_alloc, no_recursion } {
-        guard Target.os != .linux else { throw .unsupportedPlatform }
-        let fd: i32 = POSIXNet.openSocket(domain: UtunDevice.pfSystem, kind: POSIXNet.sockDatagram, protocolNumber: UtunDevice.sysProtoControl)
-        guard fd >= 0 else { throw .socketFailed }
-        var info = Span<u8>(stack: 100)
-        UtunDevice.encodeCtlInfo(&info)
-        if ioctl(fd, UtunDevice.ctlIocGInfo, &info) != 0 {
-            POSIXNet.closeFileDescriptor(fd)
-            throw .ctlInfoFailed
-        }
-        let ctlId: u32 = Endian.loadLE32(info, at: 0)
-        var sc = Span<u8>(stack: 32)
-        UtunDevice.encodeSockaddrCtl(&sc, ctlId: ctlId, unit: unit)
-        if POSIXNet.connectAddress(fd, sc, length: 32) != 0 {
-            POSIXNet.closeFileDescriptor(fd)
-            throw .connectFailed
-        }
-        var assignedUnit: u32 = unit
-        if assignedUnit == 0 {
-            var nbuf = Span<u8>(stack: 32)
-            var nlen: Span<u32> = [32]
-            if getsockopt(fd, UtunDevice.sysProtoControl, UtunDevice.utunOptIfName, &nbuf, &nlen) == 0 && nlen[0] > 0 {
-                let rawLen = (nlen[0] as usize) <= 32 ? (nlen[0] as usize) : 32
-                let strLen: usize = (rawLen > 0 && nbuf[rawLen -% 1] == 0) ? (rawLen -% 1) : rawLen
-                assignedUnit = UtunDevice.parseUnitFromName(nbuf, length: strLen)
+        switch Target.os {
+            case .macOS, .iOS {
+                let fd: i32 = POSIXNet.openSocket(domain: UtunDevice.pfSystem, kind: POSIXNet.sockDatagram, protocolNumber: UtunDevice.sysProtoControl)
+                guard fd >= 0 else { throw .socketFailed }
+                var info = Span<u8>(stack: 100)
+                UtunDevice.encodeCtlInfo(&info)
+                if ioctl(fd, UtunDevice.ctlIocGInfo, &info) != 0 {
+                    POSIXNet.closeFileDescriptor(fd)
+                    throw .ctlInfoFailed
+                }
+                let ctlId: u32 = Endian.loadLE32(info, at: 0)
+                var sc = Span<u8>(stack: 32)
+                UtunDevice.encodeSockaddrCtl(&sc, ctlId: ctlId, unit: unit)
+                if POSIXNet.connectAddress(fd, sc, length: 32) != 0 {
+                    POSIXNet.closeFileDescriptor(fd)
+                    throw .connectFailed
+                }
+                var assignedUnit: u32 = unit
+                if assignedUnit == 0 {
+                    var nbuf = Span<u8>(stack: 32)
+                    var nlen: Span<u32> = [32]
+                    if getsockopt(fd, UtunDevice.sysProtoControl, UtunDevice.utunOptIfName, &nbuf, &nlen) == 0 && nlen[0] > 0 {
+                        let rawLen = (nlen[0] as usize) <= 32 ? (nlen[0] as usize) : 32
+                        let strLen: usize = (rawLen > 0 && nbuf[rawLen -% 1] == 0) ? (rawLen -% 1) : rawLen
+                        assignedUnit = UtunDevice.parseUnitFromName(nbuf, length: strLen)
+                    }
+                }
+                UtunDevice(fileDescriptor: fd, unitNumber: assignedUnit)
             }
+            default { throw .unsupportedPlatform }
         }
-        UtunDevice(fileDescriptor: fd, unitNumber: assignedUnit)
     }
 
     /// Queries the assigned interface name (e.g. `"utun4"`) into `nameBuf`, NUL-terminating when space allows.
@@ -134,16 +138,21 @@ pub linear struct UtunDevice: Releasable {
         effects io.net, no_alloc, no_recursion
         requires nameBuf.count >= 16
     } {
-        var optLen: Span<u32> = [nameBuf.count as u32]
-        let rc: i32 = getsockopt(self.fileDescriptor, UtunDevice.sysProtoControl, UtunDevice.utunOptIfName, &nameBuf, &optLen)
-        guard rc == 0 && optLen[0] > 0 else { return 0 }
-        let n = optLen[0] as usize
-        let capped: usize = n <= nameBuf.count ? n : nameBuf.count
-        let strLen: usize = (capped > 0 && nameBuf[capped -% 1] == 0) ? (capped -% 1) : capped
-        if strLen < nameBuf.count {
-            nameBuf[strLen] = 0
+        switch Target.os {
+            case .macOS, .iOS {
+                var optLen: Span<u32> = [nameBuf.count as u32]
+                let rc: i32 = getsockopt(self.fileDescriptor, UtunDevice.sysProtoControl, UtunDevice.utunOptIfName, &nameBuf, &optLen)
+                guard rc == 0 && optLen[0] > 0 else { return 0 }
+                let n = optLen[0] as usize
+                let capped: usize = n <= nameBuf.count ? n : nameBuf.count
+                let strLen: usize = (capped > 0 && nameBuf[capped -% 1] == 0) ? (capped -% 1) : capped
+                if strLen < nameBuf.count {
+                    nameBuf[strLen] = 0
+                }
+                strLen
+            }
+            default { 0 }
         }
-        strLen
     }
 
     /// Writes a framed `utun` packet (4-byte big-endian AF header + IP payload) to the tunnel (fails on partial write).
@@ -152,19 +161,24 @@ pub linear struct UtunDevice: Releasable {
         effects io.net, no_alloc, no_recursion
         requires length <= packet.count && length <= 4092
     } {
-        guard length <= packet.count && length <= 4092 else { throw .ioFailed }
-        var frame = Span<u8>(stack: 4096)
-        frame[0] = 0
-        frame[1] = 0
-        frame[2] = 0
-        frame[3] = isIPv6 ? 30 : 2
-        for i in 0..length {
-            frame[4 +% i] = packet[i]
+        switch Target.os {
+            case .macOS, .iOS {
+                guard length <= packet.count && length <= 4092 else { throw .ioFailed }
+                var frame = Span<u8>(stack: 4096)
+                frame[0] = 0
+                frame[1] = 0
+                frame[2] = 0
+                frame[3] = isIPv6 ? 30 : 2
+                for i in 0..length {
+                    frame[4 +% i] = packet[i]
+                }
+                let expected: usize = length +% 4
+                let n: i64 = write(self.fileDescriptor, frame, expected)
+                guard n == (expected as i64) else { throw .ioFailed }
+                length as i64
+            }
+            default { throw .unsupportedPlatform }
         }
-        let expected: usize = length +% 4
-        let n: i64 = write(self.fileDescriptor, frame, expected)
-        guard n == (expected as i64) else { throw .ioFailed }
-        length as i64
     }
 
     /// Reads one IP packet (up to 4092 B) from the `utun` tunnel (stripping the 4-byte AF header) with a `poll(2)` timeout.
@@ -173,20 +187,25 @@ pub linear struct UtunDevice: Releasable {
         effects io.net, no_alloc, no_recursion
         requires outPacket.count >= 1
     } {
-        let ready: i32 = POSIXNet.waitReadable(self.fileDescriptor, timeoutMs: timeoutMs)
-        if ready == 0 {
-            throw .timeout
+        switch Target.os {
+            case .macOS, .iOS {
+                let ready: i32 = POSIXNet.waitReadable(self.fileDescriptor, timeoutMs: timeoutMs)
+                if ready == 0 {
+                    throw .timeout
+                }
+                guard ready > 0 else { throw .ioFailed }
+                var frame = Span<u8>(stack: 4096)
+                let n: i64 = read(self.fileDescriptor, &frame, 4096)
+                guard n > 4 else { throw .ioFailed }
+                let payLen = (n -% 4) as usize
+                let copyLen: usize = payLen <= outPacket.count ? payLen : outPacket.count
+                for i in 0..copyLen {
+                    outPacket[i] = frame[4 +% i]
+                }
+                copyLen as i64
+            }
+            default { throw .unsupportedPlatform }
         }
-        guard ready > 0 else { throw .ioFailed }
-        var frame = Span<u8>(stack: 4096)
-        let n: i64 = read(self.fileDescriptor, &frame, 4096)
-        guard n > 4 else { throw .ioFailed }
-        let payLen = (n -% 4) as usize
-        let copyLen: usize = payLen <= outPacket.count ? payLen : outPacket.count
-        for i in 0..copyLen {
-            outPacket[i] = frame[4 +% i]
-        }
-        copyLen as i64
     }
 
     /// Consumes and closes the `utun` kernel control socket.

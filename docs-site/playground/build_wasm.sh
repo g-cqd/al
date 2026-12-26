@@ -259,11 +259,72 @@ test "user structs, mutating methods, stack Span<i64>, and array literals run dy
     throw new Error("Dynamic struct/Span execution failed: " + JSON.stringify(ssRun));
   }
 
+  // 7. Brand-new arbitrary user program using raw-value enum, switch, Optional/nil/??, if let, guard let, and while let!
+  const enumWhileLetProg = `proven mod user_enum_opt
+
+pub enum Status: u8 {
+    case ok = 1
+    case warn = 2
+    case err = 3
+}
+
+pub fun scoreStatus(_ s: Status) -> i64 {
+    switch s {
+        case .ok { 100 }
+        case .warn, .err { 10 }
+        default { 0 }
+    }
+}
+
+pub fun nextStep(_ n: i64) -> i64? {
+    if n <= 0 { return nil }
+    n
+}
+
+pub fun sumCountdown(_ start: i64) -> i64 {
+    var cur: i64 = start
+    var acc: i64 = 0
+    while let v = nextStep(cur) limit 32 {
+        acc +%= v
+        cur -%= 1
+    }
+    acc
+}
+
+pub fun unwrapOrBonus(_ opt: i64?) -> i64 {
+    guard let x = opt else { return -1 }
+    x +% 5
+}
+
+pub fun main() -> i32 {
+    let sc: i64 = scoreStatus(Status.ok) +% scoreStatus(.err)
+    let sum: i64 = sumCountdown(5)
+    IO.println("statusScore=\\(sc) countdown5=\\(sum)")
+    0
+}
+
+test "raw enums, switch, Optional/nil, if let, guard let, and while let run dynamically in WASM" {
+    expect(Status.ok.rawValue == 1 && Status.err.rawValue == 3)
+    expect(scoreStatus(Status.ok) == 100 && scoreStatus(.warn) == 10 && scoreStatus(.err) == 10)
+    expect(sumCountdown(5) == 15)
+    expect(unwrapOrBonus(nextStep(7)) == 12 && unwrapOrBonus(nextStep(0)) == -1)
+    let fallback: i64 = nextStep(0) ?? 99
+    var hit: i64 = 0
+    if let v = nextStep(4) { hit = v } else { hit = -1 }
+    expect(fallback == 99 && hit == 4)
+}
+`;
+  const ewRun = callRun(enumWhileLetProg);
+  if (ewRun.fails !== 0 || !ewRun.text.includes("[PASS] test #0") || !ewRun.text.includes("statusScore=110 countdown5=15") || !ewRun.text.includes("main() -> 0")) {
+    throw new Error("Dynamic enum/switch/while-let execution failed: " + JSON.stringify(ewRun));
+  }
+
   console.log("REAL_COMPILER_IN_WASM_NODE_V8_PASS:", JSON.stringify({
     wasmBytes: bytes.length,
     verifyLine: cv.text.split("\n")[0],
     runOut: runOk.text.trim().split("\n"),
-    structSpanOut: ssRun.text.trim().split("\n")
+    structSpanOut: ssRun.text.trim().split("\n"),
+    enumWhileLetOut: ewRun.text.trim().split("\n")
   }));
 })();
 NODE

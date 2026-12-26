@@ -306,6 +306,8 @@ suite "Wycheproof & Adversarial Cryptographic Security Suite (t662)" {
         expect(DmpSecretSlot.loadWord(from: backing, at: 0) == 0x0000_0001_6FD0_4000)
         expect(DmpSecretSlot.isCanonicalVaFree(backing, wordCount: 1))
         DmpSecretSlot.wipe(&backing)
-        expect(ConstantTime.checkDITActive())
+        if Target.arch == .arm64 && Target.os != .linux {
+            expect(ConstantTime.checkDITActive())
+        }
     }
 }

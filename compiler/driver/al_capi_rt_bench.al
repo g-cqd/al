@@ -72,8 +72,36 @@ pub struct DriverCapiRtBench {
         let _sf: u64 = DriverCapiRtCore.c6(api[91], ct[19], 1, gs[1], one, 2, 0)
     }
 
+    /// Declares `calloc` with ABI-accurate `size_t` (`i32` on 32-bit `x86`/`wasm32` via internal i64 wrapper, `i64` on 64-bit).
+    pub static fun declareCallocI64(_ api: Span<u64>, _ ct: Span<u64>, is32: bool, outTy: inout Span<u64>) -> u64 {
+        let em: u64 = ""
+        var ps = Span<u64>(stack: 2)
+        ps[0] = ct[5]
+        ps[1] = ct[5]
+        let cal64Ty: u64 = DriverCapiRtCore.c4(api[13], ct[6], ps.rawPtr as u64, 2, 0)
+        outTy[0] = cal64Ty
+        let noAliasK: u64 = DriverCapiRtCore.c2(api[7], "noalias" as u64, 7)
+        if !is32 {
+            let fn64: u64 = DriverCapiRtCore.c3(api[10], ct[18], "calloc" as u64, cal64Ty)
+            let _nw: u64 = DriverCapiRtCore.c3(api[9], fn64, 0xFFFF_FFFF, ct[16])
+            if noAliasK != 0 { let _na: u64 = DriverCapiRtCore.c3(api[9], fn64, 0, DriverCapiRtCore.c3(api[8], ct[17], noAliasK, 0)) }
+            return fn64
+        }
+        ps[0] = ct[4]
+        ps[1] = ct[4]
+        let cal32Ty: u64 = DriverCapiRtCore.c4(api[13], ct[6], ps.rawPtr as u64, 2, 0)
+        let fn32: u64 = DriverCapiRtCore.c3(api[10], ct[18], "calloc" as u64, cal32Ty)
+        let _nw32: u64 = DriverCapiRtCore.c3(api[9], fn32, 0xFFFF_FFFF, ct[16])
+        let wrap: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "__al_calloc_i64", fty: cal64Ty)
+        var ca = Span<u64>(stack: 2)
+        ca[0] = DriverCapiRtCore.c4(api[47], ct[19], DriverCapiRtCore.c2(api[5], wrap, 0), ct[4], em)
+        ca[1] = DriverCapiRtCore.c4(api[47], ct[19], DriverCapiRtCore.c2(api[5], wrap, 1), ct[4], em)
+        let _rw: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c6(api[57], ct[19], cal32Ty, fn32, ca.rawPtr as u64, 2, em))
+        wrap
+    }
+
     /// Emits `__al_str_eq(ptr a, ptr b) -> i1` (`strcmp(a, b) == 0`) & `__al_bytes_eq(ptr a, i64 n1, ptr b, i64 n2) -> i1` (`n1 == n2 && (n1 == 0 || memcmp(a, b, n1) == 0)`).
-    pub static fun initStringEq(_ api: Span<u64>, _ ct: Span<u64>) {
+    pub static fun initStringEq(_ api: Span<u64>, _ ct: Span<u64>, is32: bool) {
         let empty: u64 = ""
         let b: u64 = ct[19]
         var ps = Span<u64>(stack: 4)
@@ -88,9 +116,10 @@ pub struct DriverCapiRtBench {
         let cmp: u64 = DriverCapiRtCore.c6(api[57], b, scTy, scFn, ca.rawPtr as u64, 2, empty)
         let _r1: u64 = DriverCapiRtCore.c2(api[55], b, DriverCapiRtCore.c5(api[45], b, 32, cmp, DriverCapiRtCore.c3(api[24], ct[4], 0, 0), empty))
 
+        let szTy: u64 = is32 ? ct[4] : ct[5]
         ps[0] = ct[6]
         ps[1] = ct[6]
-        ps[2] = ct[5]
+        ps[2] = szTy
         let mcTy: u64 = DriverCapiRtCore.c4(api[13], ct[4], ps.rawPtr as u64, 3, 0)
         let mcFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], "memcmp" as u64, mcTy)
         ps[0] = ct[6]
@@ -114,7 +143,7 @@ pub struct DriverCapiRtBench {
         let _p2: u64 = DriverCapiRtCore.c2(api[3], b, bbCmp)
         ca[0] = aPtr
         ca[1] = bPtr
-        ca[2] = aLen
+        ca[2] = is32 ? DriverCapiRtCore.c4(api[47], b, aLen, ct[4], empty) : aLen
         let mres: u64 = DriverCapiRtCore.c6(api[57], b, mcTy, mcFn, ca.rawPtr as u64, 3, empty)
         let _r2: u64 = DriverCapiRtCore.c2(api[55], b, DriverCapiRtCore.c5(api[45], b, 32, mres, DriverCapiRtCore.c3(api[24], ct[4], 0, 0), empty))
         let _p3: u64 = DriverCapiRtCore.c2(api[3], b, bbFalse)
@@ -125,9 +154,10 @@ pub struct DriverCapiRtBench {
 
     /// Emits `UnsafeRawBuffer__alloc`, `realloc`, and `free` instrumented with live bench allocation counters.
     pub static fun initRawBufAllocAndStride(
-        _ api: Span<u64>, _ ct: Span<u64>, _ bgs: Span<u64>, calTy: u64, calFn: u64, frTy: u64, frFn: u64
+        _ api: Span<u64>, _ ct: Span<u64>, _ bgs: Span<u64>, calTy: u64, calFn: u64, frTy: u64, frFn: u64, is32: bool
     ) {
         let empty: u64 = ""
+        let szTy: u64 = is32 ? ct[4] : ct[5]
         var ps = Span<u64>(stack: 4)
         var ca = Span<u64>(stack: 4)
         ps[0] = ct[5]
@@ -138,13 +168,15 @@ pub struct DriverCapiRtBench {
         let ap: u64 = DriverCapiRtCore.c6(api[57], ct[19], calTy, calFn, ca.rawPtr as u64, 2, empty)
         let _ra: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c4(api[48], ct[19], ap, ct[5], empty))
         ps[0] = ct[6]
-        ps[1] = ct[5]
+        ps[1] = szTy
         let reaCTy: u64 = DriverCapiRtCore.c4(api[13], ct[6], ps.rawPtr as u64, 2, 0)
         let reaCFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], "realloc" as u64, reaCTy)
         ps[0] = ct[5]
+        ps[1] = ct[5]
         let rf: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "UnsafeRawBuffer__realloc", fty: DriverCapiRtCore.c4(api[13], ct[5], ps.rawPtr as u64, 2, 0))
         ca[0] = DriverCapiRtCore.c4(api[49], ct[19], DriverCapiRtCore.c2(api[5], rf, 0), ct[6], empty)
-        ca[1] = DriverCapiRtCore.c2(api[5], rf, 1)
+        let rSz: u64 = DriverCapiRtCore.c2(api[5], rf, 1)
+        ca[1] = is32 ? DriverCapiRtCore.c4(api[47], ct[19], rSz, ct[4], empty) : rSz
         let rp: u64 = DriverCapiRtCore.c6(api[57], ct[19], reaCTy, reaCFn, ca.rawPtr as u64, 2, empty)
         let _rr: u64 = DriverCapiRtCore.c2(api[55], ct[19], DriverCapiRtCore.c4(api[48], ct[19], rp, ct[5], empty))
         let ff: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "UnsafeRawBuffer__free", fty: DriverCapiRtCore.c4(api[13], ct[0], ps.rawPtr as u64, 1, 0))

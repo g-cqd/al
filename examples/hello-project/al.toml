@@ -6,3 +6,17 @@ policy = "proven"
 [dependencies]
 # Capability-sandboxed dependency: math-kit is ONLY allowed `total` effects and must stay `proven`!
 math-kit = { path = "deps/math-kit", min_policy = "proven", allow_effects = ["total"] }
+
+[step.lint]
+cmd = "${AL_BIN:-al} lint examples/hello-project/src/lib.al"
+
+[step.check]
+cmd = "${AL_BIN:-al} check --auto examples/hello-project/src/lib.al"
+
+[step.verify]
+cmd = "${AL_BIN:-al} verify --auto examples/hello-project/src/lib.al"
+depends = ["lint", "check"]
+exclusive = true
+
+[pipeline.ci]
+steps = ["verify"]

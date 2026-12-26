@@ -15,16 +15,16 @@ proven mod al.std.platform.objc.objc_runtime
 use al.std.crypto.obfuscation
 use al.std.platform.objc.objc_object
 
-native fun objc_lookUpClass(_ name: u64) -> u64
-native fun class_getImageName(_ cls: u64) -> u64
-native fun sel_getUid(_ name: u64) -> u64
-native fun class_getInstanceMethod(_ cls: u64, _ sel: u64) -> u64
-native fun class_getClassMethod(_ cls: u64, _ sel: u64) -> u64
-native fun object_getClass(_ obj: u64) -> u64
-native fun method_getTypeEncoding(_ method: u64) -> u64
-native fun method_getNumberOfArguments(_ method: u64) -> u32
-native fun method_getArgumentType(_ method: u64, _ index: u32, _ dst: u64, _ dstLen: u64)
-native fun dlsym(_ handle: u64, _ symbol: u64) -> u64
+target(darwin) native fun objc_lookUpClass(_ name: u64) -> u64
+target(darwin) native fun class_getImageName(_ cls: u64) -> u64
+target(darwin) native fun sel_getUid(_ name: u64) -> u64
+target(darwin) native fun class_getInstanceMethod(_ cls: u64, _ sel: u64) -> u64
+target(darwin) native fun class_getClassMethod(_ cls: u64, _ sel: u64) -> u64
+target(darwin) native fun object_getClass(_ obj: u64) -> u64
+target(darwin) native fun method_getTypeEncoding(_ method: u64) -> u64
+target(darwin) native fun method_getNumberOfArguments(_ method: u64) -> u32
+target(darwin) native fun method_getArgumentType(_ method: u64, _ index: u32, _ dst: u64, _ dstLen: u64)
+target(posix) native fun dlsym(_ handle: u64, _ symbol: u64) -> u64
 
 /// Abysm-grade Objective-C runtime lookup, image provenance, signature verification, and obfuscated FFI.
 pub struct ObjCRuntime: Sendable {
@@ -129,123 +129,129 @@ pub struct ObjCRuntime: Sendable {
 
     /// Resolves an Objective-C class and verifies its defining system framework path (`ObjCImage`).
     pub static fun lookupClass(_ name: Str, image: ObjCImage = .any) -> ObjCClass {
-        if Target.os == .linux {
-            return ObjCClass.missing()
+        switch Target.os {
+            case .macOS, .iOS {
+                let raw: u64 = unsafe { ObjC.cls(name) }
+                if raw == 0 { return ObjCClass.missing() }
+                if !unsafe { ObjCRuntime.imageMatchesSystemFramework(class_getImageName(raw), expected: image) } {
+                    return ObjCClass.missing()
+                }
+                unsafe { ObjCClass.fromRaw(raw) }
+            }
+            default { ObjCClass.missing() }
         }
-        let raw: u64 = unsafe { ObjC.cls(name) }
-        if raw == 0 {
-            return ObjCClass.missing()
-        }
-        if !unsafe { ObjCRuntime.imageMatchesSystemFramework(class_getImageName(raw), expected: image) } {
-            return ObjCClass.missing()
-        }
-        unsafe { ObjCClass.fromRaw(raw) }
     }
 
     /// Resolves an Objective-C class from an obfuscated byte span, wiping plaintext immediately.
     pub static fun lookupClassObfuscated(_ encoded: Span<u8>, key: u64, image: ObjCImage = .any) -> ObjCClass {
-        if Target.os == .linux {
-            return ObjCClass.missing()
+        switch Target.os {
+            case .macOS, .iOS {
+                let secret = DecodedSecret.decode(encoded, key: key)
+                if !secret.isValid { return ObjCClass.missing() }
+                let raw: u64 = objc_lookUpClass(unsafe { secret.cStringAddress })
+                if raw == 0 { return ObjCClass.missing() }
+                if !unsafe { ObjCRuntime.imageMatchesSystemFramework(class_getImageName(raw), expected: image) } {
+                    return ObjCClass.missing()
+                }
+                unsafe { ObjCClass.fromRaw(raw) }
+            }
+            default { ObjCClass.missing() }
         }
-        let secret = DecodedSecret.decode(encoded, key: key)
-        if !secret.isValid {
-            return ObjCClass.missing()
-        }
-        let raw: u64 = objc_lookUpClass(unsafe { secret.cStringAddress })
-        if raw == 0 {
-            return ObjCClass.missing()
-        }
-        if !unsafe { ObjCRuntime.imageMatchesSystemFramework(class_getImageName(raw), expected: image) } {
-            return ObjCClass.missing()
-        }
-        unsafe { ObjCClass.fromRaw(raw) }
     }
 
     /// Resolves a C symbol from an obfuscated span via `dlsym(RTLD_DEFAULT)`, wiping plaintext immediately.
     /// Selects Darwin `RTLD_DEFAULT` (`(void*)-2`) on macOS/iOS and `NULL` (`0`) on Linux at compile time.
     pub static fun resolveObfuscatedSymbol(_ encoded: Span<u8>, key: u64) -> u64 spec { effects unsafe } {
-        let secret = DecodedSecret.decode(encoded, key: key)
-        if !secret.isValid {
-            return 0
-        }
-        let rtldDefault: u64 = switch Target.os {
-            case .macOS { 0xFFFF_FFFF_FFFF_FFFE }
-            case .iOS { 0xFFFF_FFFF_FFFF_FFFE }
+        switch Target.os {
+            case .macOS, .iOS, .linux {
+                let secret = DecodedSecret.decode(encoded, key: key)
+                if !secret.isValid { return 0 }
+                let rtldDefault: u64 = switch Target.os {
+                    case .macOS, .iOS { 0xFFFF_FFFF_FFFF_FFFE }
+                    default { 0 }
+                }
+                dlsym(rtldDefault, secret.cStringAddress)
+            }
             default { 0 }
         }
-        dlsym(rtldDefault, secret.cStringAddress)
     }
 
-    /// Creates an autoreleased `NSString` wrapped in an `ObjCObject` (`effects unsafe`; null on Linux).
+    /// Creates an autoreleased `NSString` wrapped in an `ObjCObject` (`effects unsafe`; null on non-Darwin targets).
     pub static fun nsString(_ text: Str) -> ObjCObject spec { effects unsafe } {
-        if Target.os == .linux {
-            return ObjCObject.null
+        switch Target.os {
+            case .macOS, .iOS { ObjCObject.fromRaw(ObjC.nsstring(text)) }
+            default { ObjCObject.null }
         }
-        ObjCObject.fromRaw(ObjC.nsstring(text))
     }
 
     /// Acquires the system default Metal GPU device (`MTLCreateSystemDefaultDevice`, `effects unsafe`).
     pub static fun metalDevice() -> ObjCObject spec { effects unsafe } {
-        if Target.os == .linux {
-            return ObjCObject.null
+        switch Target.os {
+            case .macOS, .iOS { ObjCObject.fromRaw(ObjC.metalDevice()) }
+            default { ObjCObject.null }
         }
-        ObjCObject.fromRaw(ObjC.metalDevice())
     }
 
-    /// Attaches the synchronous live-resize AppKit window delegate (`effects unsafe`; null on Linux).
+    /// Attaches the synchronous live-resize AppKit window delegate (`effects unsafe`; null on non-Darwin targets).
     pub static fun attachResizeDelegate(_ window: ObjCObject) -> ObjCObject spec { effects unsafe } {
-        if Target.os == .linux || window.isNull {
-            return ObjCObject.null
+        switch Target.os {
+            case .macOS, .iOS {
+                if window.isNull { return ObjCObject.null }
+                ObjCObject.fromRaw(ObjC.attachResizeDelegate(window.rawAddress))
+            }
+            default { ObjCObject.null }
         }
-        ObjCObject.fromRaw(ObjC.attachResizeDelegate(window.rawAddress))
     }
 
     /// Dispatches an AppKit `NSEvent` while invoking `onResize` synchronously during live resize (`effects unsafe`).
     pub static fun sendEventWithResize(_ app: ObjCObject, _ event: ObjCObject, _ onResize: () -> void)
     spec { effects unsafe } {
-        if Target.os == .linux || app.isNull || event.isNull {
-            return
+        switch Target.os {
+            case .macOS, .iOS {
+                if app.isNull || event.isNull { return }
+                ObjC.sendEventWithResize(app.rawAddress, event.rawAddress, onResize)
+            }
+            default {}
         }
-        ObjC.sendEventWithResize(app.rawAddress, event.rawAddress, onResize)
     }
 
-    /// Resolves an Objective-C `SEL` pointer by selector name (`effects unsafe`; `0` on Linux).
+    /// Resolves an Objective-C `SEL` pointer by selector name (`effects unsafe`; `0` on non-Darwin targets).
     pub static fun selector(_ name: Str) -> u64 spec { effects unsafe } {
-        if Target.os == .linux {
-            return 0
+        switch Target.os {
+            case .macOS, .iOS {
+                let _pool = AutoreleaseScope.push()
+                let selObj: u64 = ObjC.nsstring(name)
+                if selObj == 0 { return 0 }
+                let utf8: u64 = ObjC.msg0(selObj, "UTF8String")
+                utf8 == 0 ? 0 : sel_getUid(utf8)
+            }
+            default { 0 }
         }
-        let _pool = AutoreleaseScope.push()
-        let selObj: u64 = ObjC.nsstring(name)
-        if selObj == 0 {
-            return 0
-        }
-        let utf8: u64 = ObjC.msg0(selObj, "UTF8String")
-        if utf8 == 0 {
-            return 0
-        }
-        sel_getUid(utf8)
     }
 
     private static fun resolveMethod(_ cls: u64, selector: Str, isClassMethod: bool) -> u64 spec { effects unsafe } {
-        if Target.os == .linux || cls == 0 {
-            return 0
+        switch Target.os {
+            case .macOS, .iOS {
+                if cls == 0 { return 0 }
+                let sel: u64 = ObjCRuntime.selector(selector)
+                if sel == 0 { return 0 }
+                isClassMethod ? class_getClassMethod(cls, sel) : class_getInstanceMethod(cls, sel)
+            }
+            default { 0 }
         }
-        let sel: u64 = ObjCRuntime.selector(selector)
-        if sel == 0 {
-            return 0
-        }
-        isClassMethod ? class_getClassMethod(cls, sel) : class_getInstanceMethod(cls, sel)
     }
 
     private static fun firstArgEncodingByte(_ method: u64, index: u32) -> u8 spec { effects unsafe } {
-        if Target.os == .linux {
-            return 0
+        switch Target.os {
+            case .macOS, .iOS {
+                var buf = Span<u8>(stack: 32)
+                buf[0] = 0
+                let addr = buf.rawPtr as u64
+                method_getArgumentType(method, index, addr, 32)
+                ObjCRuntime.firstEncodingByte(addr)
+            }
+            default { 0 }
         }
-        var buf = Span<u8>(stack: 32)
-        buf[0] = 0
-        let addr = buf.rawPtr as u64
-        method_getArgumentType(method, index, addr, 32)
-        ObjCRuntime.firstEncodingByte(addr)
     }
 
     /// Abysm live signature & arity verifier: checks selector existence, argument count, return encoding,
@@ -258,67 +264,65 @@ pub struct ObjCRuntime: Sendable {
         expectedReturn: u8,
         arg0Kind: u32 = 0
     ) -> bool spec { effects unsafe } {
-        if Target.os == .linux {
-            return false
+        switch Target.os {
+            case .macOS, .iOS {
+                let method: u64 = ObjCRuntime.resolveMethod(cls, selector: selector, isClassMethod: isClassMethod)
+                if method == 0 || method_getNumberOfArguments(method) != expectedArgs + 2 { return false }
+                if expectedReturn != 0 && ObjCRuntime.firstEncodingByte(method_getTypeEncoding(method)) != expectedReturn {
+                    return false
+                }
+                if arg0Kind == 0 { return true }
+                let a2: u8 = ObjCRuntime.firstArgEncodingByte(method, index: 2)
+                arg0Kind == 1 ? ObjCRuntime.isIntegerScalarEncoding(a2) : (arg0Kind == 2 && a2 == '@')
+            }
+            default { false }
         }
-        let method: u64 = ObjCRuntime.resolveMethod(cls, selector: selector, isClassMethod: isClassMethod)
-        if method == 0 {
-            return false
-        }
-        if method_getNumberOfArguments(method) != expectedArgs + 2 {
-            return false
-        }
-        if expectedReturn != 0 && ObjCRuntime.firstEncodingByte(method_getTypeEncoding(method)) != expectedReturn {
-            return false
-        }
-        if arg0Kind == 0 {
-            return true
-        }
-        let a2: u8 = ObjCRuntime.firstArgEncodingByte(method, index: 2)
-        if arg0Kind == 1 {
-            return ObjCRuntime.isIntegerScalarEncoding(a2)
-        }
-        if arg0Kind == 2 {
-            return a2 == '@'
-        }
-        false
     }
 
     /// Signature-verified 1-integer `void` setter (Abysm guard: verifies return `'v'` AND integer scalar arg).
     pub static fun setUIntIfSupported(_ object: ObjCObject, selector: Str, value: u64) -> bool spec { effects unsafe } {
-        if Target.os == .linux || object.isNull {
-            return false
+        switch Target.os {
+            case .macOS, .iOS {
+                if object.isNull { return false }
+                let cls: u64 = object_getClass(object.rawAddress)
+                if !ObjCRuntime.verifyMethod(cls, selector: selector, isClassMethod: false, expectedArgs: 1, expectedReturn: 'v', arg0Kind: 1) {
+                    return false
+                }
+                object.callVoidUInt(selector, value)
+                true
+            }
+            default { false }
         }
-        let cls: u64 = object_getClass(object.rawAddress)
-        if !ObjCRuntime.verifyMethod(cls, selector: selector, isClassMethod: false, expectedArgs: 1, expectedReturn: 'v', arg0Kind: 1) {
-            return false
-        }
-        object.callVoidUInt(selector, value)
-        true
     }
 
     /// Signature-verified 1-object `void` setter (Abysm guard: verifies return `'v'` AND `'@'` object arg).
     pub static fun setObjectIfSupported(_ object: ObjCObject, selector: Str, value: ObjCObject) -> bool spec { effects unsafe } {
-        if Target.os == .linux || object.isNull {
-            return false
+        switch Target.os {
+            case .macOS, .iOS {
+                if object.isNull { return false }
+                let cls: u64 = object_getClass(object.rawAddress)
+                if !ObjCRuntime.verifyMethod(cls, selector: selector, isClassMethod: false, expectedArgs: 1, expectedReturn: 'v', arg0Kind: 2) {
+                    return false
+                }
+                object.callVoidObject(selector, value)
+                true
+            }
+            default { false }
         }
-        let cls: u64 = object_getClass(object.rawAddress)
-        if !ObjCRuntime.verifyMethod(cls, selector: selector, isClassMethod: false, expectedArgs: 1, expectedReturn: 'v', arg0Kind: 2) {
-            return false
-        }
-        object.callVoidObject(selector, value)
-        true
     }
 
     /// Signature-verified 0-argument class getter returning an `ObjCObject` (`'@'`, `effects unsafe`).
     pub static fun classObjectIfSupported(_ cls: ObjCClass, selector: Str) -> ObjCObject spec { effects unsafe } {
-        if Target.os == .linux || !cls.isValid {
-            return ObjCObject.null
+        switch Target.os {
+            case .macOS, .iOS {
+                if !cls.isValid { return ObjCObject.null }
+                if !ObjCRuntime.verifyMethod(cls.rawAddress, selector: selector, isClassMethod: true, expectedArgs: 0, expectedReturn: '@', arg0Kind: 0) {
+                    return ObjCObject.null
+                }
+                cls.send0(selector)
+            }
+            default { ObjCObject.null }
         }
-        if !ObjCRuntime.verifyMethod(cls.rawAddress, selector: selector, isClassMethod: true, expectedArgs: 0, expectedReturn: '@', arg0Kind: 0) {
-            return ObjCObject.null
-        }
-        cls.send0(selector)
     }
 }
 

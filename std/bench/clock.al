@@ -7,9 +7,9 @@
 /// ```
 proven mod al.std.bench.clock
 
-native fun clock_gettime(_ clockIdentifier: i32, timespec: inout Span<u64>) -> i32
-native fun mach_timebase_info(_ info: inout Span<u32>) -> i32
-native fun pthread_set_qos_class_self_np(_ qosClass: u32, _ relativePriority: i32) -> i32
+target(posix) native fun clock_gettime(_ clockIdentifier: i32, timespec: inout Span<u64>) -> i32
+target(darwin) native fun mach_timebase_info(_ info: inout Span<u32>) -> i32
+target(darwin) native fun pthread_set_qos_class_self_np(_ qosClass: u32, _ relativePriority: i32) -> i32
 
 /// CPU cluster affinity target for heterogeneous silicon (Apple M-series P-cores vs E-cores).
 pub enum CpuCluster: u32 {
@@ -32,33 +32,42 @@ pub struct BenchClock: Sendable {
     /// Reads the raw monotonic clock in nanoseconds (`CLOCK_UPTIME_RAW` on Darwin, `CLOCK_MONOTONIC` on Linux).
     pub static fun nowNanoseconds() -> u64
     spec { effects no_alloc, no_recursion } {
-        var ts = Span<u64>(stack: 2)
-        let clockId: i32 = Target.os == .linux ? 1 : BenchClock.defaultClockId
-        if clock_gettime(clockId, &ts) != 0 {
-            return 0
+        switch Target.os {
+            case .macOS, .iOS, .linux {
+                var ts = Span<u64>(stack: 2)
+                let clockId: i32 = Target.os == .linux ? 1 : BenchClock.defaultClockId
+                if clock_gettime(clockId, &ts) != 0 {
+                    return 0
+                }
+                (ts[0] *% 1_000_000_000) +% ts[1]
+            }
+            default { 0 }
         }
-        (ts[0] *% 1_000_000_000) +% ts[1]
     }
 
-    /// Reads the Darwin `mach_timebase_info` numerator/denominator into `outPair[0..2)` (`[1, 1]` on Linux).
+    /// Reads the Darwin `mach_timebase_info` numerator/denominator into `outPair[0..2)` (`[1, 1]` on non-Darwin targets).
     pub static fun readTimebase(outPair: inout Span<u32>) -> bool
     spec {
         effects no_alloc, no_recursion
         requires outPair.count >= 2
     } {
-        if Target.os == .linux {
-            outPair[0] = 1
-            outPair[1] = 1
-            return true
+        switch Target.os {
+            case .macOS, .iOS {
+                outPair[0] = 1
+                outPair[1] = 1
+                if mach_timebase_info(&outPair) != 0 || outPair[1] == 0 {
+                    outPair[0] = 1
+                    outPair[1] = 1
+                    return false
+                }
+                true
+            }
+            default {
+                outPair[0] = 1
+                outPair[1] = 1
+                true
+            }
         }
-        outPair[0] = 1
-        outPair[1] = 1
-        if mach_timebase_info(&outPair) != 0 || outPair[1] == 0 {
-            outPair[0] = 1
-            outPair[1] = 1
-            return false
-        }
-        true
     }
 
     /// Converts Mach absolute time ticks (e.g. `ri_user_time`, `ri_system_time`) to exact nanoseconds.
@@ -116,14 +125,19 @@ pub struct BenchClock: Sendable {
         marker == 2 ? 0.0 : value
     }
 
-    /// Pins the calling thread to P-cores or E-cores on Darwin (`pthread_set_qos_class_self_np`); no-op on Linux.
+    /// Pins the calling thread to P-cores or E-cores on Darwin (`pthread_set_qos_class_self_np`); no-op on non-Darwin targets.
     pub static fun pinCluster(_ cluster: CpuCluster) -> i32
     spec { effects no_alloc, no_recursion } {
-        if Target.os == .linux || !cluster.isPinned {
-            return 0
+        switch Target.os {
+            case .macOS, .iOS {
+                if !cluster.isPinned {
+                    return 0
+                }
+                let qos: u32 = cluster == CpuCluster.performance ? 33 : 9
+                pthread_set_qos_class_self_np(qos, 0)
+            }
+            default { 0 }
         }
-        let qos: u32 = cluster == CpuCluster.performance ? 33 : 9
-        pthread_set_qos_class_self_np(qos, 0)
     }
 }
 

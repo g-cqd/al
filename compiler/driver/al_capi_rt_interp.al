@@ -23,7 +23,7 @@ pub struct DriverCapiRtInterp {
         g
     }
 
-    private static fun emitNewAndBytes(_ api: Span<u64>, _ ct: Span<u64>, calTy: u64, calFn: u64, outFns: inout Span<u64>) {
+    private static fun emitNewAndBytes(_ api: Span<u64>, _ ct: Span<u64>, calTy: u64, calFn: u64, is32: bool, outFns: inout Span<u64>) {
         let empty: u64 = ""
         let b: u64 = ct[19]
         var ps = Span<u64>(stack: 4)
@@ -38,10 +38,11 @@ pub struct DriverCapiRtInterp {
         let s1: u64 = DriverCapiRtCore.c5(api[52], b, s0, DriverCapiRtCore.c3(api[24], ct[5], 0, 0), 1, empty)
         let _r0: u64 = DriverCapiRtCore.c2(api[55], b, s1)
 
-        // declare ptr @memcpy(ptr, ptr, i64)
+        // declare ptr @memcpy(ptr, ptr, size_t)
+        let szTy: u64 = is32 ? ct[4] : ct[5]
         ps[0] = ct[6]
         ps[1] = ct[6]
-        ps[2] = ct[5]
+        ps[2] = szTy
         let mcTy: u64 = DriverCapiRtCore.c4(api[13], ct[6], ps.rawPtr as u64, 3, 0)
         let mcFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], "memcpy" as u64, mcTy)
 
@@ -69,7 +70,7 @@ pub struct DriverCapiRtInterp {
         let dstAt: u64 = DriverCapiRtCore.c6(api[50], b, ct[2], dstBase, ca.rawPtr as u64, 1, empty)
         ca[0] = dstAt
         ca[1] = srcP
-        ca[2] = take
+        ca[2] = is32 ? DriverCapiRtCore.c4(api[47], b, take, ct[4], empty) : take
         let _mc: u64 = DriverCapiRtCore.c6(api[57], b, mcTy, mcFn, ca.rawPtr as u64, 3, empty)
         let newLen: u64 = DriverCapiRtCore.c4(api[35], b, curLen, take, empty)
         ca[0] = newLen
@@ -82,17 +83,18 @@ pub struct DriverCapiRtInterp {
         outFns[1] = byFn
     }
 
-    private static fun emitScalarFormatters(_ api: Span<u64>, _ ct: Span<u64>, byTy: u64, byFn: u64) {
+    private static fun emitScalarFormatters(_ api: Span<u64>, _ ct: Span<u64>, byTy: u64, byFn: u64, is32: bool) {
         let empty: u64 = ""
         let b: u64 = ct[19]
+        let szTy: u64 = is32 ? ct[4] : ct[5]
         var ps = Span<u64>(stack: 4)
         var ca = Span<u64>(stack: 4)
-        // declare i64 @strlen(ptr) & i32 @snprintf(ptr, i64, ptr, ...)
+        // declare size_t @strlen(ptr) & i32 @snprintf(ptr, size_t, ptr, ...)
         ps[0] = ct[6]
-        let slTy: u64 = DriverCapiRtCore.c4(api[13], ct[5], ps.rawPtr as u64, 1, 0)
+        let slTy: u64 = DriverCapiRtCore.c4(api[13], szTy, ps.rawPtr as u64, 1, 0)
         let slFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], "strlen" as u64, slTy)
         ps[0] = ct[6]
-        ps[1] = ct[5]
+        ps[1] = szTy
         ps[2] = ct[6]
         let snTy: u64 = DriverCapiRtCore.c4(api[13], ct[4], ps.rawPtr as u64, 3, 1)
         let snFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], "snprintf" as u64, snTy)
@@ -102,7 +104,8 @@ pub struct DriverCapiRtInterp {
         ps[1] = ct[6]
         let csFn: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "__al_interp_cstr", fty: DriverCapiRtCore.c4(api[13], ct[7], ps.rawPtr as u64, 2, 0))
         ca[0] = DriverCapiRtCore.c2(api[5], csFn, 1)
-        let cLen: u64 = DriverCapiRtCore.c6(api[57], b, slTy, slFn, ca.rawPtr as u64, 1, empty)
+        let rawLen: u64 = DriverCapiRtCore.c6(api[57], b, slTy, slFn, ca.rawPtr as u64, 1, empty)
+        let cLen: u64 = is32 ? DriverCapiRtCore.c4(api[46], b, rawLen, ct[5], empty) : rawLen
         ca[0] = DriverCapiRtCore.c2(api[5], csFn, 0)
         ca[1] = DriverCapiRtCore.c2(api[5], csFn, 1)
         ca[2] = cLen
@@ -114,10 +117,10 @@ pub struct DriverCapiRtInterp {
         let fmtFx: u64 = DriverCapiRtInterp.makeFmtGlobal(api, ct, ".al_ifmt_fx", "%.*f", len: 4)
         let sTrue: u64 = DriverCapiRtInterp.makeFmtGlobal(api, ct, ".al_ifmt_t", "true", len: 4)
         let sFalse: u64 = DriverCapiRtInterp.makeFmtGlobal(api, ct, ".al_ifmt_fa", "false", len: 5)
-        DriverCapiRtInterp.emitOneSnprintf(api, ct, name: "__al_interp_i64", valTy: ct[5], fmtG: fmtI, snTy: snTy, snFn: snFn, byTy: byTy, byFn: byFn)
-        DriverCapiRtInterp.emitOneSnprintf(api, ct, name: "__al_interp_u64", valTy: ct[5], fmtG: fmtU, snTy: snTy, snFn: snFn, byTy: byTy, byFn: byFn)
-        DriverCapiRtInterp.emitOneSnprintf(api, ct, name: "__al_interp_f64", valTy: ct[25], fmtG: fmtF, snTy: snTy, snFn: snFn, byTy: byTy, byFn: byFn)
-        DriverCapiRtInterp.emitFixedSnprintf(api, ct, fmtG: fmtFx, snTy: snTy, snFn: snFn, byTy: byTy, byFn: byFn)
+        DriverCapiRtInterp.emitOneSnprintf(api, ct, name: "__al_interp_i64", valTy: ct[5], fmtG: fmtI, snTy: snTy, snFn: snFn, byTy: byTy, byFn: byFn, szTy: szTy)
+        DriverCapiRtInterp.emitOneSnprintf(api, ct, name: "__al_interp_u64", valTy: ct[5], fmtG: fmtU, snTy: snTy, snFn: snFn, byTy: byTy, byFn: byFn, szTy: szTy)
+        DriverCapiRtInterp.emitOneSnprintf(api, ct, name: "__al_interp_f64", valTy: ct[25], fmtG: fmtF, snTy: snTy, snFn: snFn, byTy: byTy, byFn: byFn, szTy: szTy)
+        DriverCapiRtInterp.emitFixedSnprintf(api, ct, fmtG: fmtFx, snTy: snTy, snFn: snFn, byTy: byTy, byFn: byFn, szTy: szTy)
 
         // __al_interp_bool(%al_span s, i1 v) -> %al_span
         ps[0] = ct[7]
@@ -132,7 +135,7 @@ pub struct DriverCapiRtInterp {
 
     private static fun emitOneSnprintf(
         _ api: Span<u64>, _ ct: Span<u64>, name: Str, valTy: u64, fmtG: u64,
-        snTy: u64, snFn: u64, byTy: u64, byFn: u64
+        snTy: u64, snFn: u64, byTy: u64, byFn: u64, szTy: u64
     ) {
         let empty: u64 = ""
         let b: u64 = ct[19]
@@ -143,7 +146,7 @@ pub struct DriverCapiRtInterp {
         let f: u64 = DriverCapiRtCore.defineInternalFn(api, ct, name, fty: DriverCapiRtCore.c4(api[13], ct[7], ps.rawPtr as u64, 2, 0))
         let buf: u64 = DriverCapiRtCore.c4(api[32], b, ct[2], DriverCapiRtCore.c3(api[24], ct[5], 64, 0), empty)
         ca[0] = buf
-        ca[1] = DriverCapiRtCore.c3(api[24], ct[5], 64, 0)
+        ca[1] = DriverCapiRtCore.c3(api[24], szTy, 64, 0)
         ca[2] = fmtG
         ca[3] = DriverCapiRtCore.c2(api[5], f, 1)
         let n32: u64 = DriverCapiRtCore.c6(api[57], b, snTy, snFn, ca.rawPtr as u64, 4, empty)
@@ -157,7 +160,7 @@ pub struct DriverCapiRtInterp {
 
     private static fun emitFixedSnprintf(
         _ api: Span<u64>, _ ct: Span<u64>, fmtG: u64,
-        snTy: u64, snFn: u64, byTy: u64, byFn: u64
+        snTy: u64, snFn: u64, byTy: u64, byFn: u64, szTy: u64
     ) {
         let empty: u64 = ""
         let b: u64 = ct[19]
@@ -169,7 +172,7 @@ pub struct DriverCapiRtInterp {
         let f: u64 = DriverCapiRtCore.defineInternalFn(api, ct, "__al_interp_f64_fixed", fty: DriverCapiRtCore.c4(api[13], ct[7], ps.rawPtr as u64, 3, 0))
         let buf: u64 = DriverCapiRtCore.c4(api[32], b, ct[2], DriverCapiRtCore.c3(api[24], ct[5], 64, 0), empty)
         ca[0] = buf
-        ca[1] = DriverCapiRtCore.c3(api[24], ct[5], 64, 0)
+        ca[1] = DriverCapiRtCore.c3(api[24], szTy, 64, 0)
         ca[2] = fmtG
         ca[3] = DriverCapiRtCore.c2(api[5], f, 2)
         ca[4] = DriverCapiRtCore.c2(api[5], f, 1)
@@ -457,10 +460,10 @@ pub struct DriverCapiRtInterp {
     }
 
     /// Initializes all 8 string interpolation runtime helpers + 5 POSIX pthread async & closure helpers + 6 wide-int sat helpers.
-    pub static fun initInterp(_ api: Span<u64>, _ ct: Span<u64>, calTy: u64, calFn: u64, frTy: u64, frFn: u64) {
+    pub static fun initInterp(_ api: Span<u64>, _ ct: Span<u64>, calTy: u64, calFn: u64, frTy: u64, frFn: u64, is32: bool) {
         var fns = Span<u64>(stack: 2)
-        DriverCapiRtInterp.emitNewAndBytes(api, ct, calTy: calTy, calFn: calFn, &fns)
-        DriverCapiRtInterp.emitScalarFormatters(api, ct, byTy: fns[0], byFn: fns[1])
+        DriverCapiRtInterp.emitNewAndBytes(api, ct, calTy: calTy, calFn: calFn, is32: is32, &fns)
+        DriverCapiRtInterp.emitScalarFormatters(api, ct, byTy: fns[0], byFn: fns[1], is32: is32)
         DriverCapiRtInterp.emitAsyncRuntime(api, ct, calTy: calTy, calFn: calFn, frTy: frTy, frFn: frFn)
         DriverCapiRtInterp.emitWideSatRuntime(api, ct)
     }

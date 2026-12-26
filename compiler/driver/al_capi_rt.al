@@ -389,7 +389,7 @@ pub struct DriverCapiRt {
         DriverCapiRtCore.initBaseTypes(api, ctx: ctx, modVal: modVal, shardMode: shardMode & 3, &ct)
         DriverCapiRtBuf.initRawBufCore(api, ct)
         DriverCapiRtBuf.initRawBufExt(api, ct, splitDmp: (shardMode & 128) != 0)
-        DriverCapiRtBuf.initHeapBuf(api, ct, demoteAtomics: (shardMode & 64) != 0)
+        DriverCapiRtBuf.initHeapBuf(api, ct, demoteAtomics: (shardMode & 64) != 0, is32: rawTgt == 2 || rawTgt == 4)
         DriverCapiRt.initCallTrampolines(api, ct)
         let ctTgt: u32 = (rawTgt == 0 && Target.arch == .x86_64) ? 1 : rawTgt
         DriverCapiRt.initConstantTime(api, ct, targetCode: ctTgt)

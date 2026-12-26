@@ -45,6 +45,7 @@ pub struct MetalMlKernels: Sendable {
         requires rows >= 1 && rows <= 256
         requires hiddenDim >= 32 && hiddenDim <= 1024
     } {
+        guard Target.os == .macOS || Target.os == .iOS else { throw .noDevice }
         if !MetalMlKernels.verifyKernelSafety(groupSize: 32) {
             return false
         }
@@ -103,6 +104,7 @@ pub struct MetalMlKernels: Sendable {
         requires rows >= 32 && rows <= 512
         requires cols >= 32 && cols <= 1024
     } {
+        guard Target.os == .macOS || Target.os == .iOS else { throw .noDevice }
         if !MetalMlKernels.verifyKernelSafety(groupSize: 32) {
             return false
         }
@@ -142,6 +144,9 @@ pub struct MetalMlKernels: Sendable {
     }
     /// Returns `true` if this host provides a working Metal compute shader compiler and command queue.
     pub static fun supportsLiveMetal() -> bool {
+        if Target.os != .macOS && Target.os != .iOS {
+            return false
+        }
         do {
             let dev: MetalDevice = try MetalDevice.systemDefault()
             let _queue: MetalQueue = try dev.newQueue()
@@ -162,14 +167,14 @@ suite "MetalMlKernels static AL-SEC-05 & live Apple Silicon GPU ML compute" {
         expect(MetalMlKernels.verifyKernelSafety(groupSize: 256))
     }
 
-    serialized throws test "MetalMlKernels live Apple Silicon GPU RMSNorm parity vs CPU" {
+    target(darwin) serialized throws test "MetalMlKernels live Apple Silicon GPU RMSNorm parity vs CPU" {
         if !MetalMlKernels.supportsLiveMetal() {
             return
         }
         expect(try MetalMlKernels.runVerifiedGpuRmsNorm(rows: 16, hiddenDim: 256))
     }
 
-    serialized throws test "MetalMlKernels live Apple Silicon GPU MatVec parity vs CPU" {
+    target(darwin) serialized throws test "MetalMlKernels live Apple Silicon GPU MatVec parity vs CPU" {
         if !MetalMlKernels.supportsLiveMetal() {
             return
         }

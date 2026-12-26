@@ -358,7 +358,7 @@ pub struct DriverCapiRtBuf {
     private static fun heapBufAllocName(_ k: usize) -> Str { k == 0 ? "HeapBuf__alloc" : (k == 1 ? "HeapBuf__alloc_u32" : (k == 2 ? "HeapBuf__alloc_u64" : "HeapBuf__alloc_obj")) }
     private static fun heapBufAllocStride(_ k: usize) -> u64 { k == 0 ? 1 : (k == 1 ? 4 : (k == 2 ? 8 : 512)) }
 
-    pub static fun initHeapBuf(_ api: Span<u64>, _ ct: Span<u64>, demoteAtomics: bool) {
+    pub static fun initHeapBuf(_ api: Span<u64>, _ ct: Span<u64>, demoteAtomics: bool, is32: bool) {
         let empty: u64 = ""
         var ps = Span<u64>(stack: 4)
         var ca = Span<u64>(stack: 4)
@@ -375,13 +375,9 @@ pub struct DriverCapiRtBuf {
         if nrK != 0 { let _rn: u64 = DriverCapiRtCore.c3(api[9], rbTrap, 0xFFFF_FFFF, DriverCapiRtCore.c3(api[8], ct[17], nrK, 0)) }
         let _tc0: u64 = DriverCapiRtCore.c6(api[57], ct[19], trapTy, trapFn, 0, 0, empty)
         let _ur0: u64 = DriverCapiRtCore.c1(api[72], ct[19])
-        ps[0] = ct[5]
-        ps[1] = ct[5]
-        let calTy: u64 = DriverCapiRtCore.c4(api[13], ct[6], ps.rawPtr as u64, 2, 0)
-        let calFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], "calloc" as u64, calTy)
-        let noAliasK: u64 = DriverCapiRtCore.c2(api[7], "noalias" as u64, 7)
-        let _cnw: u64 = DriverCapiRtCore.c3(api[9], calFn, 0xFFFF_FFFF, ct[16])
-        if noAliasK != 0 { let _cna: u64 = DriverCapiRtCore.c3(api[9], calFn, 0, DriverCapiRtCore.c3(api[8], ct[17], noAliasK, 0)) }
+        var calTyOut = Span<u64>(stack: 1)
+        let calFn: u64 = DriverCapiRtBench.declareCallocI64(api, ct, is32: is32, &calTyOut)
+        let calTy: u64 = calTyOut[0]
         ps[0] = ct[6]
         let frTy: u64 = DriverCapiRtCore.c4(api[13], ct[0], ps.rawPtr as u64, 1, 0)
         let frFn: u64 = DriverCapiRtCore.c3(api[10], ct[18], "free" as u64, frTy)
@@ -413,9 +409,9 @@ pub struct DriverCapiRtBuf {
         ca[0] = DriverCapiRtCore.c4(api[51], ct[19], DriverCapiRtCore.c2(api[5], hfr, 0), 0, empty)
         let _cf: u64 = DriverCapiRtCore.c6(api[57], ct[19], frTy, frFn, ca.rawPtr as u64, 1, empty)
         let _rv: u64 = DriverCapiRtCore.c1(api[56], ct[19])
-        DriverCapiRtBench.initRawBufAllocAndStride(api, ct, bgs, calTy: calTy, calFn: calFn, frTy: frTy, frFn: frFn)
-        DriverCapiRtBench.initStringEq(api, ct)
-        DriverCapiRtInterp.initInterp(api, ct, calTy: calTy, calFn: calFn, frTy: frTy, frFn: frFn)
+        DriverCapiRtBench.initRawBufAllocAndStride(api, ct, bgs, calTy: calTy, calFn: calFn, frTy: frTy, frFn: frFn, is32: is32)
+        DriverCapiRtBench.initStringEq(api, ct, is32: is32)
+        DriverCapiRtInterp.initInterp(api, ct, calTy: calTy, calFn: calFn, frTy: frTy, frFn: frFn, is32: is32)
         DriverCapiRtBuf.initRawBufFloatAndU16(api, ct)
         DriverCapiRtBuf.initRawBufTls(api, ct)
         DriverCapiRtBuf.initAtomicOps(api, ct, demote: demoteAtomics)

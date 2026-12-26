@@ -454,7 +454,7 @@ pub struct DriverCliTools {
             return 2
         }
         var stats = Span<u32>(stack: 6)
-        let mask: u32 = PostRaCtCert.certifyBinary(buf[0..n], secretGprMask: 0xFF, secretVecMask: 0xFF, requireBarrier: true, requireDit: true, &stats)
+        let mask: u32 = PostRaCtCert.certifyBinary(buf[0..n], secretGprMask: 0xFF, secretVecMask: 0xFF, requireBarrier: true, requireDit: Target.os == .macOS, &stats)
         DriverFS.printStr("al cert-ct: ")
         DriverFS.printStr(path)
         DriverFS.printStr(mask == 0 ? " | CERTIFIED (" : " | REJECT mask=")

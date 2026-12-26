@@ -14,6 +14,7 @@ use compiler.parser.cursor
 pub struct PlaygroundEvalOps {
     pub static var structTag: u64 { 0x5A17_0000_0000_0000 }
     pub static var spanTag: u64 { 0x5A18_0000_0000_0000 }
+    pub static var nilSentinel: i64 { 0x5A19_0000_0000_0000 }
     pub static var tagMask: u64 { 0xFFFF_0000_0000_0000 }
 
     /// Appends one byte into `out` using cursor `env[520]`.
@@ -261,6 +262,69 @@ pub struct PlaygroundEvalOps {
         if slot >= env.count { env[513] = 4
             return 0xFFFF_FFFF }
         slot
+    }
+
+    private static fun evalConstIntNode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> i64
+    spec { effects no_alloc, no_recursion } {
+        let k: u32 = AstArena.nodeKind(ast, node)
+        if k == AstKind.intLiteral {
+            let ti = AstArena.nodeToken(ast, node) as usize
+            return ti < tokens.count ? PlaygroundEvalOps.parseIntToken(src, tokens[ti]) : 0
+        }
+        if k == AstKind.unary && AstArena.nodeAux(ast, node) == 53 {
+            let inner: u32 = AstArena.nodeA(ast, node)
+            let ti = AstArena.nodeToken(ast, inner) as usize
+            return ti < tokens.count ? (0 -% PlaygroundEvalOps.parseIntToken(src, tokens[ti])) : 0
+        }
+        0
+    }
+
+    private static fun lookupCaseInEnum(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        enumNode: u32, caseHash: u64, found: inout Span<u32>
+    ) -> i64
+    spec { effects no_alloc, no_recursion; requires found.count >= 1 } {
+        let mOff = AstArena.nodeA(ast, enumNode) as usize
+        let mCnt = AstArena.nodeB(ast, enumNode) as usize
+        var nextVal: i64 = 0
+        for j in 0..mCnt {
+            if mOff +% j >= extra.count { break }
+            let m: u32 = extra[mOff +% j]
+            if AstArena.nodeKind(ast, m) == AstKind.enumCase {
+                let rawE: u32 = AstArena.nodeA(ast, m)
+                let curVal: i64 = rawE != 0 ? PlaygroundEvalOps.evalConstIntNode(src, tokens, ast, node: rawE) : nextVal
+                nextVal = curVal +% 1
+                let ct = AstArena.nodeToken(ast, m) as usize
+                if ct < tokens.count && AstArena.tokenHash(src, tokens[ct]) == caseHash {
+                    found[0] = 1
+                    return curVal
+                }
+            }
+        }
+        0
+    }
+
+    /// Resolves enum case raw value for `EnumName.caseName` (`enumHash != 0`) or leading-dot `.caseName` (`enumHash == 0`).
+    pub static fun lookupEnumCase(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        root: u32, enumHash: u64, caseHash: u64, found: inout Span<u32>
+    ) -> i64
+    spec { effects no_alloc, no_recursion; requires found.count >= 1 } {
+        found[0] = 0
+        let dOff = AstArena.nodeA(ast, root) as usize
+        let dCnt = AstArena.nodeB(ast, root) as usize
+        for i in 0..dCnt {
+            if dOff +% i >= extra.count { break }
+            let d: u32 = extra[dOff +% i]
+            if AstArena.nodeKind(ast, d) == AstKind.enumDeclaration {
+                let et = AstArena.nodeToken(ast, d) as usize
+                if enumHash == 0 || (et < tokens.count && AstArena.tokenHash(src, tokens[et]) == enumHash) {
+                    let v: i64 = PlaygroundEvalOps.lookupCaseInEnum(src, tokens, ast, extra, enumNode: d, caseHash: caseHash, &found)
+                    if found[0] != 0 { return v }
+                }
+            }
+        }
+        0
     }
 
     /// Finds top-level `structDeclaration` matching `nameHash` inside `root`, or `0`.

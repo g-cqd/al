@@ -408,10 +408,11 @@ pub struct DriverCli {
         var selfBuf = Span<u8>(stack: 4096)
         let selfBin: Str = DriverCli.resolveSelfBin(argv, &selfBuf)
         let cmd: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 1) }
-        if DriverFS.strEquals(cmd, "--help") || DriverFS.strEquals(cmd, "-h") { DriverFS.printStr("usage: al <new|init|clean|build|run|test|verify|check|lint|format|bundle|release|doctor|--version|resolve|audit|doc|bindgen|profile|map|show|context|guide|sarif|pkg|expand|mutate|emit-llvm|emit-c|build-obj|bench|bench-suite|repl|-e> [--auto] [--message-format=human|short|json|xcode] [--color=auto|always|never] [-O0..-O3] [-o out] <files...>\n")
+        if DriverFS.strEquals(cmd, "--help") || DriverFS.strEquals(cmd, "-h") { DriverFS.printStr("usage: al <new|init|clean|build|run|test|verify|check|lint|format|bundle|release|doctor|--version|resolve|audit|doc|bindgen|profile|map|show|context|guide|sarif|pkg|pipeline|ci|expand|mutate|emit-llvm|emit-c|build-obj|bench|bench-suite|repl|-e> [--auto] [--message-format=human|short|json|xcode] [--color=auto|always|never] [-O0..-O3] [-o out] <files...>\n")
             return 0 }
         if DriverFS.strEquals(cmd, "bench-suite") { return DriverCliAux.dispatchBenchSuite(argc: argc, argv) }
-        if DriverFS.strEquals(cmd, "lsp") { return DriverDevTools.runLsp() }
+        let devRc: i32 = DriverDevTools.tryRunDevCmd(t0: t0, argc: argc, argv, cmd)
+        if devRc >= 0 { return devRc }
         if DriverFS.strEquals(cmd, "repl") { return DriverScript.runRepl(selfBin) }
         if argc >= 3 && DriverFS.strEquals(cmd, "-e") { return DriverScript.runEval(selfBin, unsafe { UnsafeRawBuffer.argvAt(argv, 2) }) }
         if DriverScript.isAlFilePath(cmd) { return DriverScript.runDirectScript(selfBin, cmd) }
@@ -488,7 +489,7 @@ pub struct DriverCli {
         let cArgv: Str = cleanArgv.ptr
         let standaloneRc: i32 = DriverCli.tryStandaloneMode(t0: t0, argc: cArgc, cArgv)
         if standaloneRc >= 0 { return standaloneRc }
-        if cArgc < 3 { DriverFS.printStr("usage: al <new|init|clean|build|run|test|verify|check|lint|format|bundle|release|doctor|--version|resolve|audit|doc|bindgen|profile|map|show|context|guide|sarif|pkg|expand|mutate|emit-llvm|emit-c|build-obj|bench|bench-suite|repl|-e> [--auto] [--sandbox=strict|auto|off|loopback] [-O0..-O3] [-o out] <files...>\n")
+        if cArgc < 3 { DriverFS.printStr("usage: al <new|init|clean|build|run|test|verify|check|lint|format|bundle|release|doctor|--version|resolve|audit|doc|bindgen|profile|map|show|context|guide|sarif|pkg|pipeline|ci|expand|mutate|emit-llvm|emit-c|build-obj|bench|bench-suite|repl|-e> [--auto] [--sandbox=strict|auto|off|loopback] [-O0..-O3] [-o out] <files...>\n")
             return 1 }
         let modeCode: u32 = DriverCliAux.parseMode(unsafe { UnsafeRawBuffer.argvAt(cArgv, 1) })
         if modeCode == 0 { DriverFS.printStr("al: unknown mode\n") }

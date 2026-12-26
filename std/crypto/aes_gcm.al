@@ -13,6 +13,7 @@
 proven mod al.std.crypto.aes_gcm
 
 use al.std.core.endian
+use al.std.crypto.aes_gcm_scalar
 use al.std.crypto.constant_time
 
 /// Hardware-accelerated constant-time NIST FIPS 197 AES-128 & SP 800-38D AES-128-GCM (`proven`).
@@ -28,112 +29,107 @@ pub struct AES128GCM: Sendable {
         }
     }
 
-    /// Expands a 16-byte AES-128 key into 176 bytes (11 round keys) using zero-table `aese` S-box.
+    /// Expands a 16-byte AES-128 key into 176 bytes (11 round keys) via hardware `aese` on ARM64/x86_64
+    /// or zero-table algebraic scalar fallback on WASM32/RISC-V/x86.
     pub static fun expandKey(_ key16: Span<u8>, rk176: inout Span<u8>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires key16.count >= 16 && rk176.count >= 176
     } {
-        for i in 0..16 {
-            rk176[i] = key16[i]
-        }
-        let zero = Simd16<u8>.splat(0)
-        var tmp = Span<u8>(stack: 16)
-        for round in 0..10 {
-            let prev: usize = round * 16
-            let dst: usize = prev + 16
-            // Place RotWord(prev[12..15]) on the ShiftRows diagonal so `aese(zero)` outputs SubWord(RotWord) in lanes 0..3.
-            let b0: u8 = rk176[prev + 12]
-            let b1: u8 = rk176[prev + 13]
-            let b2: u8 = rk176[prev + 14]
-            let b3: u8 = rk176[prev + 15]
-            let diag = Simd16<u8>.make(b1, 0, 0, 0, 0, b2, 0, 0, 0, 0, b3, 0, 0, 0, 0, b0)
-            let subbed: Simd16<u8> = diag.aese(zero)
-            subbed.store(&tmp, at: 0)
-            rk176[dst + 0] = rk176[prev + 0] ^ tmp[0] ^ AES128GCM.rcon(round)
-            rk176[dst + 1] = rk176[prev + 1] ^ tmp[1]
-            rk176[dst + 2] = rk176[prev + 2] ^ tmp[2]
-            rk176[dst + 3] = rk176[prev + 3] ^ tmp[3]
-            for j in 4..16 {
-                rk176[dst + j] = rk176[prev + j] ^ rk176[dst + j - 4]
+        switch Target.arch {
+            case .arm64, .x86_64 {
+                for i in 0..16 { rk176[i] = key16[i] }
+                let zero = Simd16<u8>.splat(0)
+                var tmp = Span<u8>(stack: 16)
+                for round in 0..10 {
+                    let prev: usize = round * 16
+                    let dst: usize = prev + 16
+                    let diag = Simd16<u8>.make(rk176[prev + 13], 0, 0, 0, 0, rk176[prev + 14], 0, 0, 0, 0, rk176[prev + 15], 0, 0, 0, 0, rk176[prev + 12])
+                    diag.aese(zero).store(&tmp, at: 0)
+                    rk176[dst + 0] = rk176[prev + 0] ^ tmp[0] ^ AES128GCM.rcon(round)
+                    rk176[dst + 1] = rk176[prev + 1] ^ tmp[1]
+                    rk176[dst + 2] = rk176[prev + 2] ^ tmp[2]
+                    rk176[dst + 3] = rk176[prev + 3] ^ tmp[3]
+                    for j in 4..16 { rk176[dst + j] = rk176[prev + j] ^ rk176[dst + j - 4] }
+                }
+                ConstantTime.wipe(&tmp)
             }
+            default { AES128GCMScalar.expandKey(key16, &rk176) }
         }
-        ConstantTime.wipe(&tmp)
     }
 
-    /// Encrypts one 16-byte block under 11 expanded AES-128 round keys via ARMv8.2-A `aese`/`aesmc`.
+    /// Encrypts one 16-byte block under 11 expanded AES-128 round keys via hardware `aese`/`aesmc` on ARM64/x86_64
+    /// or zero-table constant-time scalar fallback on WASM32/RISC-V/x86.
     pub static fun encryptBlock(_ rk176: Span<u8>, _ in16: Span<u8>, out16: inout Span<u8>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires rk176.count >= 176 && in16.count >= 16 && out16.count >= 16
     } {
-        var s = Simd16<u8>.load(in16, at: 0)
-        s = s.aese(Simd16<u8>.load(rk176, at: 0)).aesmc()
-        s = s.aese(Simd16<u8>.load(rk176, at: 16)).aesmc()
-        s = s.aese(Simd16<u8>.load(rk176, at: 32)).aesmc()
-        s = s.aese(Simd16<u8>.load(rk176, at: 48)).aesmc()
-        s = s.aese(Simd16<u8>.load(rk176, at: 64)).aesmc()
-        s = s.aese(Simd16<u8>.load(rk176, at: 80)).aesmc()
-        s = s.aese(Simd16<u8>.load(rk176, at: 96)).aesmc()
-        s = s.aese(Simd16<u8>.load(rk176, at: 112)).aesmc()
-        s = s.aese(Simd16<u8>.load(rk176, at: 128)).aesmc()
-        s = s.aese(Simd16<u8>.load(rk176, at: 144)).xor(Simd16<u8>.load(rk176, at: 160))
-        s.store(&out16, at: 0)
+        switch Target.arch {
+            case .arm64, .x86_64 {
+                var s = Simd16<u8>.load(in16, at: 0)
+                s = s.aese(Simd16<u8>.load(rk176, at: 0)).aesmc()
+                s = s.aese(Simd16<u8>.load(rk176, at: 16)).aesmc()
+                s = s.aese(Simd16<u8>.load(rk176, at: 32)).aesmc()
+                s = s.aese(Simd16<u8>.load(rk176, at: 48)).aesmc()
+                s = s.aese(Simd16<u8>.load(rk176, at: 64)).aesmc()
+                s = s.aese(Simd16<u8>.load(rk176, at: 80)).aesmc()
+                s = s.aese(Simd16<u8>.load(rk176, at: 96)).aesmc()
+                s = s.aese(Simd16<u8>.load(rk176, at: 112)).aesmc()
+                s = s.aese(Simd16<u8>.load(rk176, at: 128)).aesmc()
+                s = s.aese(Simd16<u8>.load(rk176, at: 144)).xor(Simd16<u8>.load(rk176, at: 160))
+                s.store(&out16, at: 0)
+            }
+            default { AES128GCMScalar.encryptBlock(rk176, in16, &out16) }
+        }
     }
 
     private static fun loadBE64(_ b: Span<u8>, at off: usize) -> u64
-    spec {
-        effects no_alloc, no_recursion
-        requires off <= 1_000_000 && off + 8 <= b.count && b.count <= 1_000_000_000
-    } {
+    spec { effects no_alloc, no_recursion; requires off <= 1_000_000 && off + 8 <= b.count && b.count <= 1_000_000_000 } {
         Endian.loadBE64(b, at: off)
     }
 
     private static fun storeBE64(out: inout Span<u8>, at off: usize, _ v: u64)
-    spec {
-        effects no_alloc, no_recursion
-        requires off <= 1_000_000 && off + 8 <= out.count && out.count <= 1_000_000_000
-    } {
+    spec { effects no_alloc, no_recursion; requires off <= 1_000_000 && off + 8 <= out.count && out.count <= 1_000_000_000 } {
         let _end: usize = Endian.storeBE64(&out, at: off, v)
     }
 
     /// Constant-time `GF(2^128)` multiply (`x^128 + x^7 + x^2 + x + 1`, SP 800-38D §6.3) via
-    /// 3-instruction Karatsuba `Simd2<u64>.pmull` (ARMv8 `PMULL`/`PMULL2`) + Gueron–Kounavis shift-XOR reduction.
+    /// 3-instruction Karatsuba `Simd2<u64>.pmull` (ARMv8 `PMULL` / x86-64 `VPCLMULQDQ` / RISC-V `Zbc`) or portable scalar fallback.
     private static fun ghashMul(acc: inout Span<u64>, _ h: Span<u64>)
     spec {
         effects no_alloc, no_recursion
         requires acc.count >= 2 && h.count >= 2
     } {
-        let xHi: u64 = acc[0]
-        let xLo: u64 = acc[1]
-        let hHi: u64 = h[0]
-        let hLo: u64 = h[1]
-        let vx = Simd2<u64>.make(xLo, xHi)
-        let vh = Simd2<u64>.make(hLo, hHi)
-        let loP: Simd2<u64> = vx.pmull(vh)
-        let hiP: Simd2<u64> = vx.pmullHi(vh)
-        let midP = Simd2<u64>.splat(xLo ^ xHi).pmull(Simd2<u64>.splat(hLo ^ hHi))
-        let t0Lo: u64 = loP.lane(0)
-        let t0Hi: u64 = loP.lane(1)
-        let t2Lo: u64 = hiP.lane(0)
-        let t2Hi: u64 = hiP.lane(1)
-        let p0: u64 = t0Lo
-        let p1: u64 = t0Hi ^ midP.lane(0) ^ t0Lo ^ t2Lo
-        let p2: u64 = t2Lo ^ midP.lane(1) ^ t0Hi ^ t2Hi
-        let p3: u64 = t2Hi
-        let s3: u64 = (p3 << 1) | (p2 >> 63)
-        let s2: u64 = (p2 << 1) | (p1 >> 63)
-        let s1: u64 = (p1 << 1) | (p0 >> 63)
-        let s0: u64 = p0 << 1
-        let w1: u64 = s1 ^ (s0 << 63) ^ (s0 << 62) ^ (s0 << 57)
-        let w2: u64 = s2 ^ s0 ^ (s0 >> 1) ^ (s0 >> 2) ^ (s0 >> 7)
-        acc[0] = s3 ^ w1 ^ (w1 >> 1) ^ (w1 >> 2) ^ (w1 >> 7)
-        acc[1] = w2 ^ (w1 << 63) ^ (w1 << 62) ^ (w1 << 57)
+        switch Target.arch {
+            case .arm64, .x86_64 {
+                let xHi: u64 = acc[0]
+                let xLo: u64 = acc[1]
+                let hHi: u64 = h[0]
+                let hLo: u64 = h[1]
+                let vx = Simd2<u64>.make(xLo, xHi)
+                let vh = Simd2<u64>.make(hLo, hHi)
+                let loP: Simd2<u64> = vx.pmull(vh)
+                let hiP: Simd2<u64> = vx.pmullHi(vh)
+                let midP = Simd2<u64>.splat(xLo ^ xHi).pmull(Simd2<u64>.splat(hLo ^ hHi))
+                let p0: u64 = loP.lane(0)
+                let p1: u64 = loP.lane(1) ^ midP.lane(0) ^ p0 ^ hiP.lane(0)
+                let p2: u64 = hiP.lane(0) ^ midP.lane(1) ^ loP.lane(1) ^ hiP.lane(1)
+                let p3: u64 = hiP.lane(1)
+                let s3: u64 = (p3 << 1) | (p2 >> 63)
+                let s2: u64 = (p2 << 1) | (p1 >> 63)
+                let s1: u64 = (p1 << 1) | (p0 >> 63)
+                let s0: u64 = p0 << 1
+                let w1: u64 = s1 ^ (s0 << 63) ^ (s0 << 62) ^ (s0 << 57)
+                let w2: u64 = s2 ^ s0 ^ (s0 >> 1) ^ (s0 >> 2) ^ (s0 >> 7)
+                acc[0] = s3 ^ w1 ^ (w1 >> 1) ^ (w1 >> 2) ^ (w1 >> 7)
+                acc[1] = w2 ^ (w1 << 63) ^ (w1 << 62) ^ (w1 << 57)
+            }
+            default { AES128GCMScalar.ghashMul(&acc, h) }
+        }
     }
 
-    /// 4-way aggregated Karatsuba GHASH step: computes `((acc^X0)*H^4) ^ (X1*H^3) ^ (X2*H^2) ^ (X3*H^1)`
-    /// with ONE shared Gueron–Kounavis reduction per 64 bytes and 4× independent `PMULL` ILP.
-    /// `hPow` holds `[H1_hi, H1_lo, H2_hi, H2_lo, H3_hi, H3_lo, H4_hi, H4_lo]`.
+    /// 4-way aggregated Karatsuba GHASH step on ARM64/x86_64 or 4-block scalar fallback on WASM32/RISC-V/x86.
     private static fun ghashMul4(
         acc: inout Span<u64>, _ hPow: Span<u64>, _ data: Span<u8>, at off: usize
     )
@@ -141,50 +137,44 @@ pub struct AES128GCM: Sendable {
         effects no_alloc, no_recursion
         requires acc.count >= 2 && hPow.count >= 8 && off <= 65_536 && off + 64 <= data.count
     } {
-        let d0 = Simd2<u64>.load(data, at: off).bswap()
-        let d1 = Simd2<u64>.load(data, at: off +% 16).bswap()
-        let d2 = Simd2<u64>.load(data, at: off +% 32).bswap()
-        let d3 = Simd2<u64>.load(data, at: off +% 48).bswap()
-        let x0Hi: u64 = acc[0] ^ d0.lane(0)
-        let x0Lo: u64 = acc[1] ^ d0.lane(1)
-        let x1Hi: u64 = d1.lane(0)
-        let x1Lo: u64 = d1.lane(1)
-        let x2Hi: u64 = d2.lane(0)
-        let x2Lo: u64 = d2.lane(1)
-        let x3Hi: u64 = d3.lane(0)
-        let x3Lo: u64 = d3.lane(1)
-        let vx0 = Simd2<u64>.make(x0Lo, x0Hi)
-        let vh4 = Simd2<u64>.make(hPow[7], hPow[6])
-        let vx1 = Simd2<u64>.make(x1Lo, x1Hi)
-        let vh3 = Simd2<u64>.make(hPow[5], hPow[4])
-        let vx2 = Simd2<u64>.make(x2Lo, x2Hi)
-        let vh2 = Simd2<u64>.make(hPow[3], hPow[2])
-        let vx3 = Simd2<u64>.make(x3Lo, x3Hi)
-        let vh1 = Simd2<u64>.make(hPow[1], hPow[0])
-        // Accumulate 4 independent Karatsuba triples in GF(2)[x] BEFORE reducing.
-        let loSum: Simd2<u64> = vx0.pmull(vh4).xor(vx1.pmull(vh3)).xor(vx2.pmull(vh2)).xor(vx3.pmull(vh1))
-        let hiSum: Simd2<u64> = vx0.pmullHi(vh4).xor(vx1.pmullHi(vh3)).xor(vx2.pmullHi(vh2)).xor(vx3.pmullHi(vh1))
-        let m0 = Simd2<u64>.splat(x0Lo ^ x0Hi).pmull(Simd2<u64>.splat(hPow[7] ^ hPow[6]))
-        let m1 = Simd2<u64>.splat(x1Lo ^ x1Hi).pmull(Simd2<u64>.splat(hPow[5] ^ hPow[4]))
-        let m2 = Simd2<u64>.splat(x2Lo ^ x2Hi).pmull(Simd2<u64>.splat(hPow[3] ^ hPow[2]))
-        let m3 = Simd2<u64>.splat(x3Lo ^ x3Hi).pmull(Simd2<u64>.splat(hPow[1] ^ hPow[0]))
-        let midSum: Simd2<u64> = m0.xor(m1).xor(m2).xor(m3)
-        let t0Lo: u64 = loSum.lane(0)
-        let t0Hi: u64 = loSum.lane(1)
-        let t2Lo: u64 = hiSum.lane(0)
-        let t2Hi: u64 = hiSum.lane(1)
-        let p0: u64 = t0Lo
-        let p1: u64 = t0Hi ^ midSum.lane(0) ^ t0Lo ^ t2Lo
-        let p2: u64 = t2Lo ^ midSum.lane(1) ^ t0Hi ^ t2Hi
-        let p3: u64 = t2Hi
-        let s3: u64 = (p3 << 1) | (p2 >> 63)
-        let s2: u64 = (p2 << 1) | (p1 >> 63)
-        let s1: u64 = (p1 << 1) | (p0 >> 63)
-        let s0: u64 = p0 << 1
-        let w1: u64 = s1 ^ (s0 << 63) ^ (s0 << 62) ^ (s0 << 57)
-        let w2: u64 = s2 ^ s0 ^ (s0 >> 1) ^ (s0 >> 2) ^ (s0 >> 7)
-        acc[0] = s3 ^ w1 ^ (w1 >> 1) ^ (w1 >> 2) ^ (w1 >> 7)
-        acc[1] = w2 ^ (w1 << 63) ^ (w1 << 62) ^ (w1 << 57)
+        switch Target.arch {
+            case .arm64, .x86_64 {
+                let d0 = Simd2<u64>.load(data, at: off).bswap()
+                let d1 = Simd2<u64>.load(data, at: off +% 16).bswap()
+                let d2 = Simd2<u64>.load(data, at: off +% 32).bswap()
+                let d3 = Simd2<u64>.load(data, at: off +% 48).bswap()
+                let x0Hi: u64 = acc[0] ^ d0.lane(0)
+                let x0Lo: u64 = acc[1] ^ d0.lane(1)
+                let vx0 = Simd2<u64>.make(x0Lo, x0Hi)
+                let vh4 = Simd2<u64>.make(hPow[7], hPow[6])
+                let vx1 = Simd2<u64>.make(d1.lane(1), d1.lane(0))
+                let vh3 = Simd2<u64>.make(hPow[5], hPow[4])
+                let vx2 = Simd2<u64>.make(d2.lane(1), d2.lane(0))
+                let vh2 = Simd2<u64>.make(hPow[3], hPow[2])
+                let vx3 = Simd2<u64>.make(d3.lane(1), d3.lane(0))
+                let vh1 = Simd2<u64>.make(hPow[1], hPow[0])
+                let loSum: Simd2<u64> = vx0.pmull(vh4).xor(vx1.pmull(vh3)).xor(vx2.pmull(vh2)).xor(vx3.pmull(vh1))
+                let hiSum: Simd2<u64> = vx0.pmullHi(vh4).xor(vx1.pmullHi(vh3)).xor(vx2.pmullHi(vh2)).xor(vx3.pmullHi(vh1))
+                let m0 = Simd2<u64>.splat(x0Lo ^ x0Hi).pmull(Simd2<u64>.splat(hPow[7] ^ hPow[6]))
+                let m1 = Simd2<u64>.splat(d1.lane(1) ^ d1.lane(0)).pmull(Simd2<u64>.splat(hPow[5] ^ hPow[4]))
+                let m2 = Simd2<u64>.splat(d2.lane(1) ^ d2.lane(0)).pmull(Simd2<u64>.splat(hPow[3] ^ hPow[2]))
+                let m3 = Simd2<u64>.splat(d3.lane(1) ^ d3.lane(0)).pmull(Simd2<u64>.splat(hPow[1] ^ hPow[0]))
+                let midSum: Simd2<u64> = m0.xor(m1).xor(m2).xor(m3)
+                let p0: u64 = loSum.lane(0)
+                let p1: u64 = loSum.lane(1) ^ midSum.lane(0) ^ p0 ^ hiSum.lane(0)
+                let p2: u64 = hiSum.lane(0) ^ midSum.lane(1) ^ loSum.lane(1) ^ hiSum.lane(1)
+                let p3: u64 = hiSum.lane(1)
+                let s3: u64 = (p3 << 1) | (p2 >> 63)
+                let s2: u64 = (p2 << 1) | (p1 >> 63)
+                let s1: u64 = (p1 << 1) | (p0 >> 63)
+                let s0: u64 = p0 << 1
+                let w1: u64 = s1 ^ (s0 << 63) ^ (s0 << 62) ^ (s0 << 57)
+                let w2: u64 = s2 ^ s0 ^ (s0 >> 1) ^ (s0 >> 2) ^ (s0 >> 7)
+                acc[0] = s3 ^ w1 ^ (w1 >> 1) ^ (w1 >> 2) ^ (w1 >> 7)
+                acc[1] = w2 ^ (w1 << 63) ^ (w1 << 62) ^ (w1 << 57)
+            }
+            default { AES128GCMScalar.ghashMul4(&acc, hPow, data, at: off) }
+        }
     }
 
     /// Feeds `data[0..length)` (zero-padded to a 16-byte boundary) into GHASH accumulator `acc[0..1]`.
@@ -232,14 +222,11 @@ pub struct AES128GCM: Sendable {
     } {
         var zeroBlk = Span<u8>(stack: 16)
         var hBytes = Span<u8>(stack: 16)
-        for i in 0..16 {
-            zeroBlk[i] = 0
-        }
+        for i in 0..16 { zeroBlk[i] = 0 }
         AES128GCM.encryptBlock(rk176, zeroBlk, &hBytes)
         var h = Span<u64>(stack: 2)
         h[0] = AES128GCM.loadBE64(hBytes, at: 0)
         h[1] = AES128GCM.loadBE64(hBytes, at: 8)
-        // Precompute H^1, H^2, H^3, H^4 once per message for 4-way aggregated PMULL GHASH.
         var hPow = Span<u64>(stack: 8)
         var cur = Span<u64>(stack: 2)
         hPow[0] = h[0]
@@ -263,12 +250,9 @@ pub struct AES128GCM: Sendable {
         acc[0] = acc[0] ^ ((aadLen as u64) << 3)
         acc[1] = acc[1] ^ ((ctLen as u64) << 3)
         AES128GCM.ghashMul(&acc, h)
-
         var j0 = Span<u8>(stack: 16)
         var s0 = Span<u8>(stack: 16)
-        for i in 0..12 {
-            j0[i] = iv12[i]
-        }
+        for i in 0..12 { j0[i] = iv12[i] }
         j0[12] = 0
         j0[13] = 0
         j0[14] = 0
@@ -284,8 +268,7 @@ pub struct AES128GCM: Sendable {
         ConstantTime.wipe(&acc)
     }
 
-    /// Encrypts 4 independent AES-128 counter blocks in parallel (saturates 4-wide Apple Silicon `AESE`/`AESMC` pipes)
-    /// and XORs directly into `output[off ..< off + 64]`.
+    /// Encrypts 4 independent AES-128 counter blocks in parallel on ARM64/x86_64 or via scalar fallback on WASM32/RISC-V/x86.
     private static fun ctrCrypt4Blocks(
         _ rk176: Span<u8>, _ iv12: Span<u8>, c0: u32,
         _ input: Span<u8>, output: inout Span<u8>, at off: usize
@@ -294,69 +277,74 @@ pub struct AES128GCM: Sendable {
         effects no_alloc, no_recursion
         requires rk176.count >= 176 && iv12.count >= 12 && off <= 65_536 && off + 64 <= input.count && off + 64 <= output.count
     } {
-        let c1: u32 = c0 +% 1
-        let c2: u32 = c0 +% 2
-        let c3: u32 = c0 +% 3
-        let k0 = Simd16<u8>.load(rk176, at: 0)
-        let k1 = Simd16<u8>.load(rk176, at: 16)
-        let k2 = Simd16<u8>.load(rk176, at: 32)
-        let k3 = Simd16<u8>.load(rk176, at: 48)
-        let k4 = Simd16<u8>.load(rk176, at: 64)
-        let k5 = Simd16<u8>.load(rk176, at: 80)
-        let k6 = Simd16<u8>.load(rk176, at: 96)
-        let k7 = Simd16<u8>.load(rk176, at: 112)
-        let k8 = Simd16<u8>.load(rk176, at: 128)
-        let k9 = Simd16<u8>.load(rk176, at: 144)
-        let k10 = Simd16<u8>.load(rk176, at: 160)
-        let ctrBase = Simd16<u8>.make(iv12[0], iv12[1], iv12[2], iv12[3], iv12[4], iv12[5], iv12[6], iv12[7], iv12[8], iv12[9], iv12[10], iv12[11], 0, 0, 0, 0)
-        var s0: Simd16<u8> = ctrBase.xor(Simd16<u8>.make(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ((c0 >> 24) & 0xFF) as u8, ((c0 >> 16) & 0xFF) as u8, ((c0 >> 8) & 0xFF) as u8, (c0 & 0xFF) as u8))
-        var s1: Simd16<u8> = ctrBase.xor(Simd16<u8>.make(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ((c1 >> 24) & 0xFF) as u8, ((c1 >> 16) & 0xFF) as u8, ((c1 >> 8) & 0xFF) as u8, (c1 & 0xFF) as u8))
-        var s2: Simd16<u8> = ctrBase.xor(Simd16<u8>.make(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ((c2 >> 24) & 0xFF) as u8, ((c2 >> 16) & 0xFF) as u8, ((c2 >> 8) & 0xFF) as u8, (c2 & 0xFF) as u8))
-        var s3: Simd16<u8> = ctrBase.xor(Simd16<u8>.make(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ((c3 >> 24) & 0xFF) as u8, ((c3 >> 16) & 0xFF) as u8, ((c3 >> 8) & 0xFF) as u8, (c3 & 0xFF) as u8))
-        s0 = s0.aese(k0).aesmc()
-        s1 = s1.aese(k0).aesmc()
-        s2 = s2.aese(k0).aesmc()
-        s3 = s3.aese(k0).aesmc()
-        s0 = s0.aese(k1).aesmc()
-        s1 = s1.aese(k1).aesmc()
-        s2 = s2.aese(k1).aesmc()
-        s3 = s3.aese(k1).aesmc()
-        s0 = s0.aese(k2).aesmc()
-        s1 = s1.aese(k2).aesmc()
-        s2 = s2.aese(k2).aesmc()
-        s3 = s3.aese(k2).aesmc()
-        s0 = s0.aese(k3).aesmc()
-        s1 = s1.aese(k3).aesmc()
-        s2 = s2.aese(k3).aesmc()
-        s3 = s3.aese(k3).aesmc()
-        s0 = s0.aese(k4).aesmc()
-        s1 = s1.aese(k4).aesmc()
-        s2 = s2.aese(k4).aesmc()
-        s3 = s3.aese(k4).aesmc()
-        s0 = s0.aese(k5).aesmc()
-        s1 = s1.aese(k5).aesmc()
-        s2 = s2.aese(k5).aesmc()
-        s3 = s3.aese(k5).aesmc()
-        s0 = s0.aese(k6).aesmc()
-        s1 = s1.aese(k6).aesmc()
-        s2 = s2.aese(k6).aesmc()
-        s3 = s3.aese(k6).aesmc()
-        s0 = s0.aese(k7).aesmc()
-        s1 = s1.aese(k7).aesmc()
-        s2 = s2.aese(k7).aesmc()
-        s3 = s3.aese(k7).aesmc()
-        s0 = s0.aese(k8).aesmc()
-        s1 = s1.aese(k8).aesmc()
-        s2 = s2.aese(k8).aesmc()
-        s3 = s3.aese(k8).aesmc()
-        s0 = s0.aese(k9).xor(k10)
-        s1 = s1.aese(k9).xor(k10)
-        s2 = s2.aese(k9).xor(k10)
-        s3 = s3.aese(k9).xor(k10)
-        s0.xor(Simd16<u8>.load(input, at: off)).store(&output, at: off)
-        s1.xor(Simd16<u8>.load(input, at: off +% 16)).store(&output, at: off +% 16)
-        s2.xor(Simd16<u8>.load(input, at: off +% 32)).store(&output, at: off +% 32)
-        s3.xor(Simd16<u8>.load(input, at: off +% 48)).store(&output, at: off +% 48)
+        switch Target.arch {
+            case .arm64, .x86_64 {
+                let c1: u32 = c0 +% 1
+                let c2: u32 = c0 +% 2
+                let c3: u32 = c0 +% 3
+                let k0 = Simd16<u8>.load(rk176, at: 0)
+                let k1 = Simd16<u8>.load(rk176, at: 16)
+                let k2 = Simd16<u8>.load(rk176, at: 32)
+                let k3 = Simd16<u8>.load(rk176, at: 48)
+                let k4 = Simd16<u8>.load(rk176, at: 64)
+                let k5 = Simd16<u8>.load(rk176, at: 80)
+                let k6 = Simd16<u8>.load(rk176, at: 96)
+                let k7 = Simd16<u8>.load(rk176, at: 112)
+                let k8 = Simd16<u8>.load(rk176, at: 128)
+                let k9 = Simd16<u8>.load(rk176, at: 144)
+                let k10 = Simd16<u8>.load(rk176, at: 160)
+                let ctrBase = Simd16<u8>.make(iv12[0], iv12[1], iv12[2], iv12[3], iv12[4], iv12[5], iv12[6], iv12[7], iv12[8], iv12[9], iv12[10], iv12[11], 0, 0, 0, 0)
+                var s0: Simd16<u8> = ctrBase.xor(Simd16<u8>.make(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ((c0 >> 24) & 0xFF) as u8, ((c0 >> 16) & 0xFF) as u8, ((c0 >> 8) & 0xFF) as u8, (c0 & 0xFF) as u8))
+                var s1: Simd16<u8> = ctrBase.xor(Simd16<u8>.make(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ((c1 >> 24) & 0xFF) as u8, ((c1 >> 16) & 0xFF) as u8, ((c1 >> 8) & 0xFF) as u8, (c1 & 0xFF) as u8))
+                var s2: Simd16<u8> = ctrBase.xor(Simd16<u8>.make(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ((c2 >> 24) & 0xFF) as u8, ((c2 >> 16) & 0xFF) as u8, ((c2 >> 8) & 0xFF) as u8, (c2 & 0xFF) as u8))
+                var s3: Simd16<u8> = ctrBase.xor(Simd16<u8>.make(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ((c3 >> 24) & 0xFF) as u8, ((c3 >> 16) & 0xFF) as u8, ((c3 >> 8) & 0xFF) as u8, (c3 & 0xFF) as u8))
+                s0 = s0.aese(k0).aesmc()
+                s1 = s1.aese(k0).aesmc()
+                s2 = s2.aese(k0).aesmc()
+                s3 = s3.aese(k0).aesmc()
+                s0 = s0.aese(k1).aesmc()
+                s1 = s1.aese(k1).aesmc()
+                s2 = s2.aese(k1).aesmc()
+                s3 = s3.aese(k1).aesmc()
+                s0 = s0.aese(k2).aesmc()
+                s1 = s1.aese(k2).aesmc()
+                s2 = s2.aese(k2).aesmc()
+                s3 = s3.aese(k2).aesmc()
+                s0 = s0.aese(k3).aesmc()
+                s1 = s1.aese(k3).aesmc()
+                s2 = s2.aese(k3).aesmc()
+                s3 = s3.aese(k3).aesmc()
+                s0 = s0.aese(k4).aesmc()
+                s1 = s1.aese(k4).aesmc()
+                s2 = s2.aese(k4).aesmc()
+                s3 = s3.aese(k4).aesmc()
+                s0 = s0.aese(k5).aesmc()
+                s1 = s1.aese(k5).aesmc()
+                s2 = s2.aese(k5).aesmc()
+                s3 = s3.aese(k5).aesmc()
+                s0 = s0.aese(k6).aesmc()
+                s1 = s1.aese(k6).aesmc()
+                s2 = s2.aese(k6).aesmc()
+                s3 = s3.aese(k6).aesmc()
+                s0 = s0.aese(k7).aesmc()
+                s1 = s1.aese(k7).aesmc()
+                s2 = s2.aese(k7).aesmc()
+                s3 = s3.aese(k7).aesmc()
+                s0 = s0.aese(k8).aesmc()
+                s1 = s1.aese(k8).aesmc()
+                s2 = s2.aese(k8).aesmc()
+                s3 = s3.aese(k8).aesmc()
+                s0 = s0.aese(k9).xor(k10)
+                s1 = s1.aese(k9).xor(k10)
+                s2 = s2.aese(k9).xor(k10)
+                s3 = s3.aese(k9).xor(k10)
+                s0.xor(Simd16<u8>.load(input, at: off)).store(&output, at: off)
+                s1.xor(Simd16<u8>.load(input, at: off +% 16)).store(&output, at: off +% 16)
+                s2.xor(Simd16<u8>.load(input, at: off +% 32)).store(&output, at: off +% 32)
+                s3.xor(Simd16<u8>.load(input, at: off +% 48)).store(&output, at: off +% 48)
+            }
+            default { AES128GCMScalar.ctrCrypt4Blocks(rk176, iv12, c0: c0, input, &output, at: off) }
+        }
     }
 
     private static fun ctrCrypt(_ rk176: Span<u8>, _ iv12: Span<u8>, _ input: Span<u8>, length: usize, output: inout Span<u8>)

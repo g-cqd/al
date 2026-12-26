@@ -112,8 +112,8 @@ Computed properties are members without storage: `var area: f32 { self.width * s
 | `Target.pointerBits` / `Target.pointerWidth` | `64`, `32` | Compile-time pointer width integer constant |
 | `Target.hasNeon`, `Target.hasAvx2`, `Target.hasRvv`, `Target.hasSimd128`, `Target.hasSha512` | `true`, `false` | Compile-time ISA capability predicates narrowed in single-pass `--target all` presence-condition propagation |
 | `Target.isDebug` | `true`, `false` | Compile-time boolean constant |
-| Composable `target(<preds>)` | `fun`, `test`, `extern "C" { ... }`, `native fun` | Single or comma-separated predicates (e.g. `target(arm64, macos)`, `target(posix, ptr64)`, `target(riscv64, rvv)`); unknown predicates fail closed at parse time |
-| Constant selection | `static let isApple: bool = Target.os != .linux` | `if isApple { ... }` folds away untaken branches before codegen; `--target all` checks all reachable target partitions in one pass |
+| Composable `target(<preds>)` | `fun`, `test`, `extern "C" { ... }`, `native fun` | Single or comma-separated predicates (e.g. `target(arm64, macos)`, `target(posix, ptr64)`, `target(riscv64, rvv)`); unknown predicates fail closed at parse time; unguarded cross-target calls fail closed with **`E0419`** (arch/OS mismatch) or **`E0420`** (`ptr32`/`ptr64` width mismatch) |
+| Constant selection & multi-target checking | `static let isApple: bool = Target.os != .linux` · `--target all` · `--target a,b` · `al.toml` `[package] targets = [...]` | `if isApple { ... }` folds away untaken branches before codegen; `--target all` / CSV `--target a,b` / manifest `[package] targets` check all active target partitions in a single pass with transitive target-mask inference |
 
 ## Core Compiler Intrinsics & Standard Primitives
 
