@@ -299,7 +299,43 @@ pub struct DriverLspUtil {
         kind
     }
 
-    /// Locates the identifier spanning `(targetLine, targetChar)` inside `doc[0..docLen)`.
+    /// Converts a UTF-16 code-unit column (`targetUtf16`) on `doc[lineStart..lineEnd)` into its exact UTF-8 byte offset.
+    /// Non-BMP characters (`b >= 0xF0`, e.g. emoji) advance by 4 UTF-8 bytes and 2 UTF-16 code units (surrogate pair).
+    pub static fun utf16ColToByteOffset(_ doc: Span<u8>, lineStart: usize, lineEnd: usize, targetUtf16: u32) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var i: usize = lineStart
+        var col: u32 = 0
+        let hi: usize = lineEnd <= doc.count ? lineEnd : doc.count
+        for i < hi && col < targetUtf16 limit 4096 {
+            let b: u8 = doc[i]
+            let bStep: usize = b < 0x80 ? 1 : (b >= 0xF0 ? 4 : (b >= 0xE0 ? 3 : (b >= 0xC0 ? 2 : 1)))
+            let u16Step: u32 = b >= 0xF0 ? 2 : 1
+            if col +% u16Step > targetUtf16 {
+                break
+            }
+            col +%= u16Step
+            i = (i +% bStep <= hi) ? (i +% bStep) : hi
+        }
+        i
+    }
+
+    /// Converts a UTF-8 byte offset `bytePos` on the line starting at `lineStart` into its exact UTF-16 code-unit column.
+    /// Non-BMP characters (`b >= 0xF0`, e.g. emoji) count as 2 UTF-16 code units (surrogate pair).
+    pub static fun byteOffsetToUtf16Col(_ doc: Span<u8>, lineStart: usize, bytePos: usize) -> u32
+    spec { effects no_alloc, no_recursion } {
+        var i: usize = lineStart
+        var col: u32 = 0
+        let hi: usize = bytePos <= doc.count ? bytePos : doc.count
+        for i < hi limit 4096 {
+            let b: u8 = doc[i]
+            let bStep: usize = b < 0x80 ? 1 : (b >= 0xF0 ? 4 : (b >= 0xE0 ? 3 : (b >= 0xC0 ? 2 : 1)))
+            col +%= b >= 0xF0 ? 2 : 1
+            i = (i +% bStep <= hi) ? (i +% bStep) : hi
+        }
+        col
+    }
+
+    /// Locates the identifier spanning UTF-16 position `(targetLine, targetChar)` inside `doc[0..docLen)`.
     pub static fun findWordAtPos(_ doc: Span<u8>, docLen: usize, targetLine: u32, targetChar: u32, outWord: inout Span<usize>) -> bool {
         var cur: usize = 0
         var ln: u32 = 0
@@ -309,7 +345,7 @@ pub struct DriverLspUtil {
             ln +%= 1
         }
         let eol: usize = DriverLspUtil.lineEnd(doc, from: cur, to: docLen)
-        let at: usize = cur +% (targetChar as usize)
+        let at: usize = DriverLspUtil.utf16ColToByteOffset(doc, lineStart: cur, lineEnd: eol, targetUtf16: targetChar)
         if at >= eol || !DriverLspUtil.isIdent(doc[at]) {
             return false
         }
@@ -351,6 +387,52 @@ pub struct DriverLspUtil {
         pathBuf[p +% 3] = 0
         p +% 3
     }
+    /// Computes a 64-bit FNV-1a digest over `src[lo..hi)`.
+    pub static fun fnvHashRange(_ src: Span<u8>, lo: usize, hi: usize) -> u64
+    spec { effects no_alloc, no_recursion } {
+        var h: u64 = 0xCBF2_9CE4_8422_2325
+        var i: usize = lo
+        let lim: usize = hi <= src.count ? hi : src.count
+        for i < lim limit 65_536 {
+            h = (h ^ (src[i] as u64)) *% 0x0100_0000_01B3
+            i +%= 1
+        }
+        h
+    }
+
+    /// Mixes token bytes `src[lo..hi)` plus a `0xFF` token separator into FNV-1a state `h0`.
+    pub static fun mixTokenHash(h0: u64, _ src: Span<u8>, lo: usize, hi: usize) -> u64
+    spec { effects no_alloc, no_recursion } {
+        var h: u64 = h0
+        var i: usize = lo
+        for i < hi && i < src.count limit 4096 {
+            h = (h ^ (src[i] as u64)) *% 0x0100_0000_01B3
+            i +%= 1
+        }
+        (h ^ 0xFF) *% 0x0100_0000_01B3
+    }
+
+    /// Scans the end offset of a string/char literal, identifier, or single punctuator starting at `i`.
+    pub static fun scanSemanticTokenEnd(_ src: Span<u8>, from i: usize, to n: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        if i >= n { return n }
+        let b: u8 = src[i]
+        if b == '"' || b == '\'' {
+            var e: usize = i +% 1
+            for e < n limit 4096 {
+                if src[e] == '\\' && e +% 1 < n { e +%= 2 }
+                else if src[e] == b { return e +% 1 }
+                else { e +%= 1 }
+            }
+            return n
+        }
+        if DriverLspUtil.isIdent(b) {
+            var e: usize = i +% 1
+            for e < n && DriverLspUtil.isIdent(src[e]) limit 256 { e +%= 1 }
+            return e
+        }
+        i +% 1
+    }
 }
 
 test "DriverLspUtil encodes JSON, extracts fields, locates identifiers, and resolves use paths" {
@@ -370,4 +452,33 @@ test "DriverLspUtil encodes JSON, extracts fields, locates identifiers, and reso
     var pbuf = Span<u8>(stack: 64)
     let pn: usize = DriverLspUtil.resolveUseRelPath(imp, lo: 0, hi: imp.count, &pbuf)
     expect(pn == 14 && pbuf[0] == 's' && pbuf[3] == '/' && pbuf[11] == '.' && pbuf[13] == 'l')
+
+    // AL-BUG-26: UTF-16 code-unit <-> UTF-8 byte offset across 2-byte (`é`), 3-byte (`中`), and 4-byte emoji (`🚀`)
+    // Line: "// " (3) + "é" (2B, 1 u16) + "中" (3B, 1 u16) + "🚀" (4B, 2 u16) + " foo" (4B, 4 u16)
+    var line = Span<u8>(stack: 20)
+    line[0] = '/'
+    line[1] = '/'
+    line[2] = ' '
+    line[3] = 0xC3
+    line[4] = 0xA9
+    line[5] = 0xE4
+    line[6] = 0xB8
+    line[7] = 0xAD
+    line[8] = 0xF0
+    line[9] = 0x9F
+    line[10] = 0x9A
+    line[11] = 0x80
+    line[12] = ' '
+    line[13] = 'f'
+    line[14] = 'o'
+    line[15] = 'o'
+    // Byte 13 ('f') -> UTF-16 col = 3 + 1 + 1 + 2 + 1 = 8
+    expect(DriverLspUtil.byteOffsetToUtf16Col(line, lineStart: 0, bytePos: 13) == 8)
+    expect(DriverLspUtil.byteOffsetToUtf16Col(line, lineStart: 0, bytePos: 16) == 11)
+    expect(DriverLspUtil.utf16ColToByteOffset(line, lineStart: 0, lineEnd: 16, targetUtf16: 8) == 13)
+    // Mid-surrogate-pair (col 6 inside 🚀 at cols 5..7) clamps to byte 8
+    expect(DriverLspUtil.utf16ColToByteOffset(line, lineStart: 0, lineEnd: 16, targetUtf16: 6) == 8)
+    var wSpan = Span<usize>(stack: 2)
+    expect(DriverLspUtil.findWordAtPos(line, docLen: 16, targetLine: 0, targetChar: 9, &wSpan))
+    expect(wSpan[0] == 13 && wSpan[1] == 16)
 }

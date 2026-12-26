@@ -36,6 +36,7 @@ struct DocsHeader: View {
                 SiteNavLink(to: BookIndexPage.self) { "Learn" }
                 SiteNavLink(to: ApiIndexPage.self) { "Standard Library" }
                 SiteNavLink(to: ReferenceIndexPage.self) { "Reference" }
+                SiteNavLink(to: PlaygroundPage.self) { "Playground" }
                 a("GitHub", href: AlSiteURLs.repository)
             }
             .ariaLabel("Primary navigation")
@@ -199,6 +200,11 @@ struct DocsSidebar: View {
                         }
                     }
                     li {
+                        SiteNavLink(to: PlaygroundPage.self, classes: .class(DocsTheme.docsSideLink)) {
+                            "Interactive Playground"
+                        }
+                    }
+                    li {
                         SiteNavLink(to: StyleGuidePage.self, classes: .class(DocsTheme.docsSideLink)) {
                             "Style Guide"
                         }
@@ -217,6 +223,7 @@ struct DocsFooter: View {
                 SiteLink(to: BookIndexPage.self) { "Learn" }
                 SiteLink(to: ApiIndexPage.self) { "Standard Library" }
                 SiteLink(to: ReferenceIndexPage.self) { "Reference" }
+                SiteLink(to: PlaygroundPage.self) { "Playground" }
                 SiteLink(to: StyleGuidePage.self) { "Style Guide" }
                 a("GitHub", href: AlSiteURLs.repository)
             }

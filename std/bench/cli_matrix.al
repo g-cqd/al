@@ -46,7 +46,7 @@ pub struct AlBenchCliMatrix: Sendable {
         if AlBenchCliMatrix.isLabelPrefix(sub, colonPos: colonPos) {
             let lbl: Substring = sub.slice(from: 0, to: colonPos)
             labelLen[0] = lbl.copyInto(&labelOut, at: 0)
-            return unsafe { UnsafeRawBuffer.u64ToPointer((raw as u64) +% (colonPos as u64) +% 1) }
+            return unsafe { (((raw as u64) +% (colonPos as u64) +% 1) as *u8) as Str }
         }
         var sb = StringBuilder(capacity: 32)
         sb += "cmd_\(defaultIdx as u64)"

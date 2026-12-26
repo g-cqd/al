@@ -160,21 +160,24 @@ pub struct SelfHostCheckWalk {
         SelfHostCheckWalk.checkNonIntrinsicCall(src, tokens, ast, extra, syms, meta, &rep)
     }
 
-    private static fun isHeapSpanLabel(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32) -> bool {
+    private static fun isHeapSpanLabel(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32, argc: u32) -> bool {
         let off = AstArena.nodeB(ast, node) as usize
-        if off >= extra.count { return false }
-        let rawLbl: u32 = AstArena.nodeToken(ast, extra[off])
-        if rawLbl == 0 || ((rawLbl -% 1) as usize) >= tokens.count { return false }
-        let lt: u64 = tokens[(rawLbl -% 1) as usize]
-        if AstArena.tokenIsWord(src, lt, 0x70616568, len: 4) || AstArena.tokenIsWord(src, lt, 0x64657070616D, len: 6) { return true }
-        AstArena.tokenIsWord(src, lt, 0x7974696361706163, len: 8)
+        let lim: usize = argc <= 8 ? (argc as usize) : 8
+        for i in 0..lim {
+            if off +% i >= extra.count { break }
+            let rawLbl: u32 = AstArena.nodeToken(ast, extra[off +% i])
+            if rawLbl == 0 || ((rawLbl -% 1) as usize) >= tokens.count { continue }
+            let lt: u64 = tokens[(rawLbl -% 1) as usize]
+            if AstArena.tokenIsWord(src, lt, 0x70616568, len: 4) || AstArena.tokenIsWord(src, lt, 0x64657070616D, len: 6) || AstArena.tokenIsWord(src, lt, 0x7974696361706163, len: 8) { return true }
+        }
+        false
     }
 
     private static fun isHeapAllocSpanCtor(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32, callee: u32, argc: u32) -> bool {
-        if argc == 0 { return false }
         let cTok: u32 = AstArena.nodeToken(ast, callee)
-        (cTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[cTok as usize], 0x6E617053, len: 4)
-            && SelfHostCheckWalk.isHeapSpanLabel(src, tokens, ast, extra, node: node)
+        if argc == 0 || (cTok as usize) >= tokens.count { return false }
+        let ct: u64 = tokens[cTok as usize]
+        (AstArena.tokenIsWord(src, ct, 0x6E617053, len: 4) || AstArena.tokenMatches(src, ct, b"OutputSpan") || AstArena.tokenMatches(src, ct, b"OutputRawSpan")) && SelfHostCheckWalk.isHeapSpanLabel(src, tokens, ast, extra, node: node, argc: argc)
     }
 
     private static fun isHeapAllocMember(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callee: u32) -> bool {
@@ -185,8 +188,7 @@ pub struct SelfHostCheckWalk {
         let bTok: u32 = AstArena.nodeToken(ast, AstArena.nodeA(ast, callee))
         if (bTok as usize) >= tokens.count { return false }
         let bt: u64 = tokens[bTok as usize]
-        (AstArena.tokenIsWord(src, bt, 0x66754270616548, len: 7) || AstArena.tokenIsLongWord(src, bt, 0x6152656661736E55, 0x72656666754277, len: 15))
-            && (AstArena.tokenIsWord(src, t, 0x636F6C6C61, len: 5) || AstArena.tokenIsWord(src, t, 0x70616D6D, len: 4))
+        (AstArena.tokenIsWord(src, bt, 0x66754270616548, len: 7) || AstArena.tokenIsLongWord(src, bt, 0x6152656661736E55, 0x72656666754277, len: 15)) && (AstArena.tokenIsWord(src, t, 0x636F6C6C61, len: 5) || AstArena.tokenIsWord(src, t, 0x70616D6D, len: 4))
     }
 
     pub static fun checkCallNode(

@@ -24,6 +24,7 @@ struct AlDocsSite: Site {
         BookStore.self
         ReferenceStore.self
         StyleGuideStore.self
+        PlaygroundWasmStore.self
     }
 
     @Routes
@@ -51,6 +52,7 @@ struct AlDocsSite: Site {
                     ReferenceDetailPage(document: doc)
                 }
             }
+        PlaygroundPage()
         StyleGuidePage()
         NotFoundPage()
     }

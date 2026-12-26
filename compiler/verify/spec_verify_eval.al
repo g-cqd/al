@@ -57,9 +57,7 @@ pub struct SpecEval {
     }
 
     private static fun tryWrapOrMask(op: u32, lOk: bool, rOk: bool, _ lv: Span<u64>, _ rv: Span<u64>, out: inout Span<u64>) -> bool {
-        if op == 65 && rOk && SpecEval.isMaskConst(rv) {
-            return SpecEval.evalMaskAnd(lOk: lOk, lv, rv, &out)
-        }
+        if op == 65 && rOk && SpecEval.isMaskConst(rv) { return SpecEval.evalMaskAnd(lOk: lOk, lv, rv, &out) }
         (op == 57 || op == 58 || op == 59) && lOk && rOk && SpecEnv.evalWrapOverflow(op: op, lv, rv, &out)
     }
 
@@ -74,12 +72,8 @@ pub struct SpecEval {
         let rhsN: u32 = AstArena.nodeB(ast, node)
         let lOk: bool = SpecEval.evalInterval(src, tokens, ast, extra, env, node: lhsN, depth: depth +% 1, &lv)
         let rOk: bool = SpecEval.evalInterval(src, tokens, ast, extra, env, node: rhsN, depth: depth +% 1, &rv)
-        if SpecEval.tryWrapOrMask(op: op, lOk: lOk, rOk: rOk, lv, rv, &out) {
-            return true
-        }
-        if !lOk || !rOk || (lv[2] & 3) != 0 || (rv[2] & 3) != 0 {
-            return false
-        }
+        if SpecEval.tryWrapOrMask(op: op, lOk: lOk, rOk: rOk, lv, rv, &out) { return true }
+        if !lOk || !rOk || (lv[2] & 3) != 0 || (rv[2] & 3) != 0 { return false }
         let inexact: u64 = SpecEval.depInexactBit(src, tokens, ast, lhsN: lhsN, rhsN: rhsN, lv, rv)
         if SpecEnv.combineAddSub(op: op, aLo: lv[0] as i64, aHi: lv[1] as i64, bLo: rv[0] as i64, bHi: rv[1] as i64, &out)
             || SpecEnv.combineMulDivShift(op: op, aLo: lv[0] as i64, aHi: lv[1] as i64, bLo: rv[0] as i64, bHi: rv[1] as i64, &out) {
@@ -90,9 +84,7 @@ pub struct SpecEval {
     }
 
     private static fun shouldPropagateSignedWrapTernary(_ ast: Span<u32>, node: u32, _ tv: Span<u64>, _ ev: Span<u64>) -> bool {
-        if ((tv[2] & 3) != 3 && (ev[2] & 3) != 3) || (tv[2] & 4) != 0 || (ev[2] & 4) != 0 {
-            return false
-        }
+        if ((tv[2] & 3) != 3 && (ev[2] & 3) != 3) || (tv[2] & 4) != 0 || (ev[2] & 4) != 0 { return false }
         let condN: u32 = AstArena.nodeA(ast, node)
         AstArena.nodeKind(ast, condN) == AstKind.binary() && AstArena.nodeAux(ast, condN) == 45
     }
@@ -102,15 +94,10 @@ pub struct SpecEval {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, node: u32, depth: u32, out: inout Span<u64>
     ) -> bool {
         let pair = AstArena.nodeB(ast, node) as usize
-        if pair +% 1 >= extra.count {
-            return false
-        }
+        if pair +% 1 >= extra.count { return false }
         var tv = Span<u64>(stack: 4)
         var ev = Span<u64>(stack: 4)
-        if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: extra[pair], depth: depth +% 1, &tv)
-            || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: extra[pair +% 1], depth: depth +% 1, &ev) {
-            return false
-        }
+        if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: extra[pair], depth: depth +% 1, &tv) || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: extra[pair +% 1], depth: depth +% 1, &ev) { return false }
         if (tv[2] & 3) != 0 || (ev[2] & 3) != 0 {
             if SpecEval.shouldPropagateSignedWrapTernary(ast, node: node, tv, ev) {
                 out[0] = 0
@@ -126,8 +113,7 @@ pub struct SpecEval {
         let e1 = ev[1] as i64
         out[0] = (t0 < e0 ? t0 : e0) as u64
         out[1] = (t1 > e1 ? t1 : e1) as u64
-        let condIsIndepIdent: bool = AstArena.nodeKind(ast, AstArena.nodeA(ast, node)) == AstKind.ident()
-        out[2] = condIsIndepIdent ? ((tv[2] | ev[2]) & 4) : 4
+        out[2] = AstArena.nodeKind(ast, AstArena.nodeA(ast, node)) == AstKind.ident() ? ((tv[2] | ev[2]) & 4) : 4
         true
     }
 
@@ -137,9 +123,7 @@ pub struct SpecEval {
         var sv = Span<u64>(stack: 4)
         let tyN: u32 = AstArena.nodeB(ast, node)
         let ti = tyN != 0 ? (AstArena.nodeToken(ast, tyN) as usize) : 0xFFFF_FFFF
-        if ti >= tokens.count || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: AstArena.nodeA(ast, node), depth: depth +% 1, &sv) || (sv[2] & 3) != 0 {
-            return false
-        }
+        if ti >= tokens.count || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: AstArena.nodeA(ast, node), depth: depth +% 1, &sv) || (sv[2] & 3) != 0 { return false }
         let tk: u64 = tokens[ti]
         let sLo = sv[0] as i64
         let sHi = sv[1] as i64
@@ -197,15 +181,89 @@ pub struct SpecEval {
         true
     }
 
-    /// Evaluates any supported expression AST node (including prophetic `old(x)`) into `out = [lo, hi, flags]`.
+    /// Tag bit (`0x1_0000`) on `env[b + 3]` marking a `self.<field>` slot, and (`0x2_0000`) marking `havocedByAwait`.
+    pub static var selfFieldTag: u32 { 0x1_0000 }
+    pub static var awaitHavocTag: u32 { 0x2_0000 }
+
+    /// Computes a collision-free key for either an `ident` (`isSelfOut[0]=0`) or `self.<field>` (`isSelfOut[0]=1`).
+    pub static fun varOrSelfKey(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, isSelfOut: inout Span<u8>
+    ) -> u32 {
+        isSelfOut[0] = 0
+        if node == 0 { return 0 }
+        let k: u32 = AstArena.nodeKind(ast, node)
+        if k == AstKind.ident() { return SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, node)) }
+        if k == AstKind.member() {
+            let base: u32 = AstArena.nodeA(ast, node)
+            if base != 0 && AstArena.nodeKind(ast, base) == AstKind.ident() {
+                let bt = AstArena.nodeToken(ast, base) as usize
+                if bt < tokens.count && AstArena.tokenMatches(src, tokens[bt], b"self") {
+                    isSelfOut[0] = 1
+                    return SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, node)) ^ 0x5345_4C46
+                }
+            }
+        }
+        0
+    }
+
+    /// Havocs every cached `self.<field>` binding in `env` across an `await` suspension point (`AL-BUG-16`).
+    pub static fun havocSelfFields(env: inout Span<u64>) {
+        if env.count < 4 { return }
+        let n = env[0] as usize
+        for i in 0..n {
+            let b: usize = 4 +% (i *% 4)
+            if b +% 3 >= env.count { break }
+            if (env[b +% 3] & 0x1_0000) != 0 {
+                env[b +% 1] = 0
+                env[b +% 2] = 0
+                env[b +% 3] = (env[b +% 3] & 0x1_0F00) | 7 | 0x2_0000
+            }
+        }
+    }
+
+    private static fun checkCallArgsAwait(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32, depth: u32
+    ) -> bool {
+        let argOff = AstArena.nodeB(ast, node) as usize
+        let argc = AstArena.nodeAux(ast, node) as usize
+        for i in 0..argc {
+            if argOff +% i < extra.count && SpecEval.exprContainsAwait(src, tokens, ast, extra, node: extra[argOff +% i], depth: depth +% 1) { return true }
+        }
+        false
+    }
+
+    /// Returns `true` iff `node` contains an `await` suspension expression (`AstKind.tryExpression()` with token `"await"`).
+    pub static fun exprContainsAwait(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32, depth: u32
+    ) -> bool {
+        if node == 0 || depth > 12 { return false }
+        let k: u32 = AstArena.nodeKind(ast, node)
+        if k == AstKind.tryExpression() {
+            let tt = AstArena.nodeToken(ast, node) as usize
+            return (tt < tokens.count && AstArena.tokenMatches(src, tokens[tt], b"await"))
+                || SpecEval.exprContainsAwait(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth +% 1)
+        }
+        if k == AstKind.binary() {
+            return SpecEval.exprContainsAwait(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth +% 1)
+                || SpecEval.exprContainsAwait(src, tokens, ast, extra, node: AstArena.nodeB(ast, node), depth: depth +% 1)
+        }
+        if k == AstKind.unary() || k == AstKind.castExpression() || k == AstKind.callArgument() {
+            return SpecEval.exprContainsAwait(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth +% 1)
+        }
+        k == AstKind.call() && SpecEval.checkCallArgsAwait(src, tokens, ast, extra, node: node, depth: depth)
+    }
+
+    /// Evaluates any supported expression AST node (including `self.<field>` and prophetic `old(x)`) into `out = [lo, hi, flags]`.
     pub static fun evalInterval(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, node: u32, depth: u32, out: inout Span<u64>
     ) -> bool {
         if node == 0 || depth > 12 { return false }
         if SpecEnv.evalIntLit(src, tokens, ast, node: node, &out) { return true }
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.ident() {
-            let b: usize = SpecEnv.findVar(env, k: SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, node)))
+        if k == AstKind.ident() || k == AstKind.member() {
+            var isSelf = Span<u8>(stack: 1)
+            let key: u32 = SpecEval.varOrSelfKey(src, tokens, ast, node: node, &isSelf)
+            let b: usize = key != 0 ? SpecEnv.findVar(env, k: key) : 0xFFFF_FFFF
             if b == 0xFFFF_FFFF { return false }
             out[0] = env[b +% 1]
             out[1] = env[b +% 2]
@@ -219,7 +277,6 @@ pub struct SpecEval {
         false
     }
 
-    /// Negates a comparison opcode (`<` <-> `>=`, `<=` <-> `>`, `==` <-> `!=`).
     pub static fun negateCmpOp(_ op: u32) -> u32 {
         switch op {
             case 45 { 51 }
@@ -232,18 +289,12 @@ pub struct SpecEval {
         }
     }
 
-    /// Returns `true` iff `node` is an integer literal or negated integer literal.
     pub static fun isConstNode(_ ast: Span<u32>, node: u32) -> bool {
         let k: u32 = AstArena.nodeKind(ast, node)
-        if k == AstKind.intLiteral() && AstArena.nodeAux(ast, node) == 0 {
-            return true
-        }
-        k == AstKind.unary() && AstArena.nodeAux(ast, node) == 53
-            && AstArena.nodeKind(ast, AstArena.nodeA(ast, node)) == AstKind.intLiteral()
-            && AstArena.nodeAux(ast, AstArena.nodeA(ast, node)) == 0
+        (k == AstKind.intLiteral() && AstArena.nodeAux(ast, node) == 0)
+            || (k == AstKind.unary() && AstArena.nodeAux(ast, node) == 53 && AstArena.nodeKind(ast, AstArena.nodeA(ast, node)) == AstKind.intLiteral() && AstArena.nodeAux(ast, AstArena.nodeA(ast, node)) == 0)
     }
 
-    /// Normalizes a constant-bound comparison so the constant operand is always on the RHS (`norm[1]`).
     pub static fun normalizeConstBound(_ ast: Span<u32>, op: u32, lhsN: u32, rhsN: u32, norm: inout Span<u32>) -> bool {
         if SpecEval.isConstNode(ast, node: rhsN) {
             norm[0] = lhsN
@@ -260,92 +311,52 @@ pub struct SpecEval {
         false
     }
 
-    private static fun checkDisjunctBound(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>,
-        op: u32, lhsN: u32, rhsN: u32
-    ) -> u32 {
+    private static fun checkDisjunctBound(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, op: u32, lhsN: u32, rhsN: u32) -> u32 {
         var norm = Span<u32>(stack: 4)
-        if !SpecEval.normalizeConstBound(ast, op: op, lhsN: lhsN, rhsN: rhsN, &norm) {
-            return 0
-        }
+        if !SpecEval.normalizeConstBound(ast, op: op, lhsN: lhsN, rhsN: rhsN, &norm) { return 0 }
         var lv = Span<u64>(stack: 4)
         var rv = Span<u64>(stack: 4)
-        if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: norm[0], depth: 0, &lv)
-            || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: norm[1], depth: 0, &rv)
-            || (lv[2] & 3) != 0 || (rv[2] & 3) != 0 {
-            return 0
-        }
+        if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: norm[0], depth: 0, &lv) || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: norm[1], depth: 0, &rv) || (lv[2] & 3) != 0 || (rv[2] & 3) != 0 { return 0 }
         let negOp: u32 = SpecEval.negateCmpOp(norm[2])
         (negOp != 0 && RupIntervalCert.certifyBound(op: negOp, xLo: lv[0] as i64, xHi: lv[1] as i64, c: rv[0] as i64)) ? 1 : 0
     }
 
     private static fun hasUncoveredOrGap(opA: u32, opB: u32, cA: i64, cB: i64, xLo: i64, xHi: i64) -> bool {
-        if (opA != 50 && opA != 45) || (opB != 51 && opB != 46) {
-            return false
-        }
+        if (opA != 50 && opA != 45) || (opB != 51 && opB != 46) { return false }
         let gapLo: i64 = opA == 50 ? (cA +% 1) : cA
         let gapHi: i64 = opB == 51 ? (cB -% 1) : cB
         gapLo <= gapHi && xLo <= gapLo && xHi >= gapLo
     }
 
-    private static fun isTwoDisjunctsRefuted(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>,
-        a: u32, b: u32
-    ) -> bool {
-        if AstArena.nodeKind(ast, a) != AstKind.binary() || AstArena.nodeKind(ast, b) != AstKind.binary() {
-            return false
-        }
+    private static fun isTwoDisjunctsRefuted(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, a: u32, b: u32) -> bool {
+        if AstArena.nodeKind(ast, a) != AstKind.binary() || AstArena.nodeKind(ast, b) != AstKind.binary() { return false }
         var na = Span<u32>(stack: 4)
         var nb = Span<u32>(stack: 4)
         if !SpecEval.normalizeConstBound(ast, op: AstArena.nodeAux(ast, a), lhsN: AstArena.nodeA(ast, a), rhsN: AstArena.nodeB(ast, a), &na)
             || !SpecEval.normalizeConstBound(ast, op: AstArena.nodeAux(ast, b), lhsN: AstArena.nodeA(ast, b), rhsN: AstArena.nodeB(ast, b), &nb)
-            || !SpecEval.isSameIdentPair(src, tokens, ast, na[0], nb[0]) {
-            return false
-        }
+            || !SpecEval.isSameIdentPair(src, tokens, ast, na[0], nb[0]) { return false }
         var lv = Span<u64>(stack: 4)
         var ca = Span<u64>(stack: 4)
         var cb = Span<u64>(stack: 4)
-        if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: na[0], depth: 0, &lv)
-            || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: na[1], depth: 0, &ca)
-            || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: nb[1], depth: 0, &cb)
-            || lv[2] != 0 {
-            return false
-        }
+        if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: na[0], depth: 0, &lv) || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: na[1], depth: 0, &ca) || !SpecEval.evalInterval(src, tokens, ast, extra, env, node: nb[1], depth: 0, &cb) || lv[2] != 0 { return false }
         SpecEval.hasUncoveredOrGap(opA: na[2], opB: nb[2], cA: ca[0] as i64, cB: cb[0] as i64, xLo: lv[0] as i64, xHi: lv[1] as i64)
     }
 
-    /// Refutes `A || B` when both disjuncts are individually impossible, or when `A || B` leaves an exact uncovered gap.
-    pub static fun checkDisjunctionRefuted(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>,
-        a: u32, b: u32, depth: u32
-    ) -> u32 {
+    pub static fun checkDisjunctionRefuted(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, a: u32, b: u32, depth: u32) -> u32 {
         let e1: u32 = SpecEval.checkDisjunctImpossible(src, tokens, ast, extra, env, exprN: a, depth: depth)
         let e2: u32 = SpecEval.checkDisjunctImpossible(src, tokens, ast, extra, env, exprN: b, depth: depth)
-        if e1 != 0 && e2 != 0 {
-            return 1
-        }
+        if e1 != 0 && e2 != 0 { return 1 }
         SpecEval.isTwoDisjunctsRefuted(src, tokens, ast, extra, env, a: a, b: b) ? 1 : 0
     }
-    /// Refutes a single disjunct of `A || B` only when the negation is RUP-certified across the entire interval.
-    pub static fun checkDisjunctImpossible(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>,
-        exprN: u32, depth: u32
-    ) -> u32 {
-        guard exprN != 0 && depth <= 8 else {
-            return 0
-        }
+
+    pub static fun checkDisjunctImpossible(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, exprN: u32, depth: u32) -> u32 {
+        guard exprN != 0 && depth <= 8 else { return 0 }
         let k: u32 = AstArena.nodeKind(ast, exprN)
-        if k == AstKind.boolLiteral() {
-            return AstArena.nodeAux(ast, exprN) == 0 ? 1 : 0
-        }
-        guard k == AstKind.binary() else {
-            return 0
-        }
+        if k == AstKind.boolLiteral() { return AstArena.nodeAux(ast, exprN) == 0 ? 1 : 0 }
+        guard k == AstKind.binary() else { return 0 }
         let op: u32 = AstArena.nodeAux(ast, exprN)
         if op == 68 {
-            let e1: u32 = SpecEval.checkDisjunctImpossible(src, tokens, ast, extra, env, exprN: AstArena.nodeA(ast, exprN), depth: depth +% 1)
-            let e2: u32 = SpecEval.checkDisjunctImpossible(src, tokens, ast, extra, env, exprN: AstArena.nodeB(ast, exprN), depth: depth +% 1)
-            return (e1 != 0 && e2 != 0) ? 1 : 0
+            return (SpecEval.checkDisjunctImpossible(src, tokens, ast, extra, env, exprN: AstArena.nodeA(ast, exprN), depth: depth +% 1) != 0 && SpecEval.checkDisjunctImpossible(src, tokens, ast, extra, env, exprN: AstArena.nodeB(ast, exprN), depth: depth +% 1) != 0) ? 1 : 0
         }
         SpecEval.checkDisjunctBound(src, tokens, ast, extra, env, op: op, lhsN: AstArena.nodeA(ast, exprN), rhsN: AstArena.nodeB(ast, exprN))
     }
@@ -363,30 +374,28 @@ pub struct SpecEval {
 
     private static fun applyOneRequireCmp(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, op: u32, lhs: u32, rhs: u32, env: inout Span<u64>) {
         var cval = Span<u64>(stack: 4)
-        var varN: u32 = 0
+        var isSelf = Span<u8>(stack: 1)
+        var k: u32 = 0
         var effOp: u32 = op
-        if AstArena.nodeKind(ast, lhs) == AstKind.ident() && SpecEnv.evalIntLit(src, tokens, ast, node: rhs, &cval) {
-            varN = lhs
-        }
-        else if AstArena.nodeKind(ast, rhs) == AstKind.ident() && SpecEnv.evalIntLit(src, tokens, ast, node: lhs, &cval) {
-            varN = rhs
+        if SpecEnv.evalIntLit(src, tokens, ast, node: rhs, &cval) {
+            k = SpecEval.varOrSelfKey(src, tokens, ast, node: lhs, &isSelf)
+        } else if SpecEnv.evalIntLit(src, tokens, ast, node: lhs, &cval) {
+            k = SpecEval.varOrSelfKey(src, tokens, ast, node: rhs, &isSelf)
             effOp = SpecEval.flipCmpOp(op)
         }
-        if varN == 0 {
-            return
-        }
+        if k == 0 { return }
         let c = cval[0] as i64
-        let k: u32 = SpecEnv.hashTok(src, tokens, AstArena.nodeToken(ast, varN))
         switch effOp {
             case 48 { SpecEnv.narrowVar(&env, k: k, nLo: c, nHi: c, nUb: 0) }
             case 51 { SpecEnv.narrowVar(&env, k: k, nLo: c, nHi: 0, nUb: 2) }
-            case 46 {
-                let maxI64 = 9_223_372_036_854_775_807 as i64
-                if c < maxI64 { SpecEnv.narrowVar(&env, k: k, nLo: c +% 1, nHi: 0, nUb: 2) }
-            }
+            case 46 { if c < (9_223_372_036_854_775_807 as i64) { SpecEnv.narrowVar(&env, k: k, nLo: c +% 1, nHi: 0, nUb: 2) } }
             case 50 { SpecEnv.narrowVar(&env, k: k, nLo: 0, nHi: c, nUb: 1) }
             case 45 { SpecEnv.narrowVar(&env, k: k, nLo: 0, nHi: c -% 1, nUb: 1) }
             default {}
+        }
+        if isSelf[0] != 0 {
+            let sb: usize = SpecEnv.findVar(env, k: k)
+            if sb != 0xFFFF_FFFF && sb +% 3 < env.count { env[sb +% 3] = (env[sb +% 3] | 0x1_0000) & (~(0x2_0000 as u64)) }
         }
     }
 
@@ -466,10 +475,14 @@ test "SpecEval narrows variable bounds and resolves prophetic old(x) pre-state s
     var ov = Span<u64>(stack: 4)
     expect(SpecEval.evalInterval(src, toks, ast, extra, postEnv, node: oldCall, depth: 0, &ov))
     expect((ov[0] as i64) == 10 && (ov[1] as i64) == 19 && ov[2] == 0)
-    // Verify old(x) +% 1 == [11, 20] while post-state x is [11, 20] (exact match with body x = x +% 1)
+    // Verify old(x) +% 10 == [20, 29] and havocSelfFields invalidates cached self.* bindings across await (AL-BUG-16)!
     let c1: u32 = AstArena.alloc(&ast, &st, kind: AstKind.intLiteral(), aux: 0, tok: 1, a: 0, b: 0)
     let addOld: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary(), aux: 57, tok: 0, a: oldCall, b: c1)
     var av = Span<u64>(stack: 4)
-    expect(SpecEval.evalInterval(src, toks, ast, extra, postEnv, node: addOld, depth: 0, &av))
-    expect((av[0] as i64) == 20 && (av[1] as i64) == 29)
+    expect(SpecEval.evalInterval(src, toks, ast, extra, postEnv, node: addOld, depth: 0, &av) && (av[0] as i64) == 20 && (av[1] as i64) == 29)
+    let selfK: u32 = k ^ 0x5345_4C46
+    SpecEval.bindVar(&postEnv, k: selfK, lo: 100, hi: 200, ub: 0x1_0000)
+    SpecEval.havocSelfFields(&postEnv)
+    let sb: usize = SpecEval.findVar(postEnv, k: selfK)
+    expect(sb != 0xFFFF_FFFF && (postEnv[sb +% 3] & 0x2_0000) != 0 && (postEnv[sb +% 3] & 7) == 7)
 }

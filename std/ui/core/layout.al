@@ -43,6 +43,9 @@ pub struct ProposedSize: Sendable {
 
 /// Pure single-pass stack placement helpers (`VStack`, `HStack`) without heap allocation.
 pub struct StackLayout: Sendable {
+    /// Maximum number of children placed in a single stack pass (`65_536`; fail-closed `-1.0` on overflow, zero silent truncation).
+    pub static var maxChildren: usize spec { effects no_alloc, no_recursion; ensures result == 65_536 } { 65_536 }
+
     /// Computes aligned cross-axis origin inside `[origin, origin + container)` for a child of `childSize`.
     pub static fun alignCross(origin: f32, container: f32, childSize: f32, alignment: Alignment) -> f32 {
         let gap: f32 = FloatMath.max(container - childSize, 0.0)
@@ -62,7 +65,15 @@ pub struct StackLayout: Sendable {
         }
     }
 
-    /// Places `childHeights[0..count)` vertically inside `bounds` with `spacing` and cross-axis `alignment`.
+    private static fun fitsBounds(
+        count: usize,
+        _ cw: Span<f32>, _ ch: Span<f32>, _ ox: Span<f32>, _ oy: Span<f32>, _ ow: Span<f32>, _ oh: Span<f32>
+    ) -> bool spec { effects no_alloc, no_recursion } {
+        count <= StackLayout.maxChildren && count <= cw.count && count <= ch.count
+            && count <= ox.count && count <= oy.count && count <= ow.count && count <= oh.count
+    }
+
+    /// Places `childHeights[0..count)` vertically inside `bounds` (`-1.0` fail-closed on `count > maxChildren` or short spans).
     pub static fun placeVStack(
         bounds: Rect,
         spacing: f32,
@@ -76,27 +87,24 @@ pub struct StackLayout: Sendable {
         outHeight: inout Span<f32>
     ) -> f32
     spec { effects no_alloc, no_recursion } {
-        let n: usize = count <= 256 ? count : 256
-        if n > childWidths.count || n > childHeights.count || n > outX.count || n > outY.count
-            || n > outWidth.count || n > outHeight.count
-        {
-            return 0.0
+        if !StackLayout.fitsBounds(count: count, childWidths, childHeights, outX, outY, outWidth, outHeight) {
+            return -1.0
         }
         let gap: f32 = FloatMath.max(FloatMath.sanitize(spacing, fallback: 0.0), 0.0)
         var cursorY: f32 = bounds.y
-        for index in 0..n {
+        for index in 0..count {
             let cw: f32 = StackLayout.crossExtent(container: bounds.width, childSize: childWidths[index], alignment: alignment)
             let ch: f32 = FloatMath.max(FloatMath.sanitize(childHeights[index], fallback: 0.0), 0.0)
             outX[index] = StackLayout.alignCross(origin: bounds.x, container: bounds.width, childSize: cw, alignment: alignment)
             outY[index] = cursorY
             outWidth[index] = cw
             outHeight[index] = ch
-            cursorY = cursorY + ch + (index + 1 < n ? gap : 0.0)
+            cursorY = cursorY + ch + (index + 1 < count ? gap : 0.0)
         }
         cursorY - bounds.y
     }
 
-    /// Places `childWidths[0..count)` horizontally inside `bounds` with `spacing` and cross-axis `alignment`.
+    /// Places `childWidths[0..count)` horizontally inside `bounds` (`-1.0` fail-closed on `count > maxChildren` or short spans).
     pub static fun placeHStack(
         bounds: Rect,
         spacing: f32,
@@ -110,29 +118,26 @@ pub struct StackLayout: Sendable {
         outHeight: inout Span<f32>
     ) -> f32
     spec { effects no_alloc, no_recursion } {
-        let n: usize = count <= 256 ? count : 256
-        if n > childWidths.count || n > childHeights.count || n > outX.count || n > outY.count
-            || n > outWidth.count || n > outHeight.count
-        {
-            return 0.0
+        if !StackLayout.fitsBounds(count: count, childWidths, childHeights, outX, outY, outWidth, outHeight) {
+            return -1.0
         }
         let gap: f32 = FloatMath.max(FloatMath.sanitize(spacing, fallback: 0.0), 0.0)
         var cursorX: f32 = bounds.x
-        for index in 0..n {
+        for index in 0..count {
             let cw: f32 = FloatMath.max(FloatMath.sanitize(childWidths[index], fallback: 0.0), 0.0)
             let ch: f32 = StackLayout.crossExtent(container: bounds.height, childSize: childHeights[index], alignment: alignment)
             outX[index] = cursorX
             outY[index] = StackLayout.alignCross(origin: bounds.y, container: bounds.height, childSize: ch, alignment: alignment)
             outWidth[index] = cw
             outHeight[index] = ch
-            cursorX = cursorX + cw + (index + 1 < n ? gap : 0.0)
+            cursorX = cursorX + cw + (index + 1 < count ? gap : 0.0)
         }
         cursorX - bounds.x
     }
 }
 
 suite "al.std.ui.core.layout single-pass VStack and HStack placement" {
-    test "places centered VStack, trailing HStack, and clamps ProposedSize insets" {
+    test "places centered VStack, trailing HStack, lifts 256-child cap, and fails closed on overflow" {
         var widths = Span<f32>(stack: 3)
         var heights = Span<f32>(stack: 3)
         var outX = Span<f32>(stack: 3)
@@ -173,5 +178,26 @@ suite "al.std.ui.core.layout single-pass VStack and HStack placement" {
         let insetProp: ProposedSize = ProposedSize(width: 100.0, height: 60.0).inset(dx: 10.0, dy: 50.0)
         expect(totalWidth == 370.0 && outX[0] == 0.0 && outY[0] == 80.0 && outX[1] == 110.0 && outY[2] == 60.0)
         expect(insetProp.width == 80.0 && insetProp.height == 0.0 && insetProp.isEmpty)
+
+        // Verify > 256 children (300) place completely without silent truncation AND overflow fails closed (-1.0)
+        var w300 = Span<f32>(stack: 300)
+        var h300 = Span<f32>(stack: 300)
+        var x300 = Span<f32>(stack: 300)
+        var y300 = Span<f32>(stack: 300)
+        var ow300 = Span<f32>(stack: 300)
+        var oh300 = Span<f32>(stack: 300)
+        for i in 0..300 {
+            w300[i] = 40.0
+            h300[i] = 10.0
+        }
+        let hTot: f32 = StackLayout.placeVStack(
+            bounds: Rect(x: 0.0, y: 0.0, width: 100.0, height: 5000.0),
+            spacing: 0.0, alignment: .leading, w300, h300, count: 300, &x300, &y300, &ow300, &oh300
+        )
+        let overflow: f32 = StackLayout.placeVStack(
+            bounds: Rect(x: 0.0, y: 0.0, width: 100.0, height: 5000.0),
+            spacing: 0.0, alignment: .leading, w300, h300, count: StackLayout.maxChildren + 1, &x300, &y300, &ow300, &oh300
+        )
+        expect(hTot == 3000.0 && y300[299] == 2990.0 && overflow == -1.0)
     }
 }

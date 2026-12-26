@@ -41,12 +41,97 @@ pub struct LlvmAstAssign {
         LlvmBuilder.store(&ir, &bst, LlvmObjOps.objectSetRange(&ir, &bst, curObj, fieldIndex: fidx, width: fwid, nv), into: ptrV, ty: LlvmTy.userObject())
     }
 
-    /// Lowers `x.f = v` (direct field or computed property of a local) and `x.a.f = v` (through nested fields).
+    private static fun resolveIndexedElemOwner(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, idxNode: u32
+    ) -> u64 {
+        let baseExpr: u32 = AstArena.nodeA(ast, idxNode)
+        if AstArena.nodeKind(ast, baseExpr) == AstKind.member() {
+            var fInfo = Span<u32>(stack: 4)
+            if LlvmExprP3.resolveNestedFieldChain(src, tokens, ast, syms, lvars, recvN: baseExpr, bst, &fInfo) {
+                let fs: u32 = fInfo[3]
+                let oh: u64 = SemaTable.symbolReturnOwnerHash(syms, fs)
+                if oh != 0 { return oh }
+                if SemaTable.symbolFileIdentifier(syms, fs) == bst[78] {
+                    let fNode: u32 = SemaTable.symbolNode(syms, fs)
+                    let ftn: u32 = fNode != 0 ? AstArena.nodeA(ast, fNode) : 0
+                    let inner: u32 = ftn != 0 ? AstArena.nodeA(ast, ftn) : 0
+                    if inner != 0 { return SemaTable.ownerPrefixHash(src, tokens, ownerToken: AstArena.nodeToken(ast, inner)) }
+                }
+            }
+        }
+        LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: idxNode, depth: 0)
+    }
+
+    private static fun resolveChainFromPrefix(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32,
+        startPref: u64, _ chain: Span<u32>, depth: usize, outInfo: inout Span<u32>
+    ) -> bool {
+        if startPref == 0 || depth == 0 { return false }
+        var prefH: u64 = startPref
+        var totalOff: u32 = 0
+        var lastWid: u32 = 1
+        var step: usize = depth
+        for step > 0 limit 8 {
+            step -%= 1
+            let fs: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHashFromPrefix(prefH, src, tokens, nameToken: chain[step]))
+            if fs == 0xFFFF_FFFF { return false }
+            totalOff +%= SemaTable.symbolParameterCount(syms, fs)
+            lastWid = SemaTable.symbolFieldWordWidth(syms, fs)
+            outInfo[2] = fs
+            if step > 0 {
+                prefH = SemaTable.symbolReturnOwnerHash(syms, fs)
+                if prefH == 0 { return false }
+            }
+        }
+        outInfo[0] = totalOff
+        outInfo[1] = lastWid
+        true
+    }
+
+    /// Lowers `spans[i].field = v`, `spans[i].inner.x += v`, and `s.items[i].field = v` on `Span<Struct>` places (`t691`).
+    private static fun tryLowerIndexedMemberAssign(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
+        lhs: u32, ak: u32, v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> bool {
+        var chain = Span<u32>(stack: 8)
+        var depth: usize = 0
+        var cur: u32 = lhs
+        for AstArena.nodeKind(ast, cur) == AstKind.member() && depth < 8 limit 8 {
+            chain[depth] = AstArena.nodeToken(ast, cur)
+            depth +%= 1
+            cur = AstArena.nodeA(ast, cur)
+        }
+        if depth == 0 || AstArena.nodeKind(ast, cur) != AstKind.index() { return false }
+        let sp: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, cur), &ir, &bst, &cpool)
+        if sp.ty.id != 27 { return false }
+        let elemPref: u64 = LlvmAstAssign.resolveIndexedElemOwner(src, tokens, ast, extra, syms, lvars, bst, idxNode: cur)
+        var info = Span<u32>(stack: 3)
+        if !LlvmAstAssign.resolveChainFromPrefix(src, tokens, syms, symCount: bst[25], startPref: elemPref, chain, depth: depth, &info) {
+            LlvmEmitErr.record(&bst, code: LlvmEmitErr.nonPlaceInout(), tok: AstArena.nodeToken(ast, lhs))
+            return true
+        }
+        let ix: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeB(ast, cur), &ir, &bst, &cpool)
+        let curObj: LlvmVal = LlvmBuilder.loadSpan(&ir, &bst, sp, ix)
+        let fty = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, info[2]))
+        let dstTy: LlvmTy = (info[1] > 1 && !LlvmTy.isSpan(fty)) ? LlvmTy.userObject() : fty
+        let nv: LlvmVal = ak == 47
+            ? LlvmBuilder.coerce(&ir, &bst, v, to: dstTy)
+            : LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmObjOps.objectGetRange(&ir, &bst, curObj, fieldIndex: info[0], width: info[1], fieldType: fty), v)
+        let updated: LlvmVal = LlvmObjOps.objectSetRange(&ir, &bst, curObj, fieldIndex: info[0], width: info[1], nv)
+        LlvmBuilder.storeSpan(&ir, &bst, sp, ix, updated)
+        true
+    }
+
+    /// Lowers `x.f = v` (direct field or computed property), `x.a.f = v`, and `a[i].f = v` / `s.a[i].f = v`.
     pub static fun lowerMemberAssign(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
         lhs: u32, ak: u32, v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) {
         if AstArena.nodeKind(ast, AstArena.nodeA(ast, lhs)) != AstKind.ident() {
+            if LlvmAstAssign.tryLowerIndexedMemberAssign(src, tokens, ast, extra, syms, lvars, lhs: lhs, ak: ak, v: v, &ir, &bst, &cpool) {
+                return
+            }
             if !LlvmExprInit.lowerComputedSetOnPath(src, tokens, ast, extra, syms, lvars, lhs: lhs, ak: ak, v: v, &ir, &bst, &cpool) {
                 LlvmExprLower.lowerNestedFieldAssign(src, tokens, ast, syms, lvars, lhs: lhs, ak: ak, v: v, &ir, &bst)
             }
@@ -106,6 +191,18 @@ pub struct LlvmAstAssign {
         LlvmBuilder.store(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmBuilder.load(&ir, &bst, ptr, v.ty), v), into: ptr, ty: v.ty)
     }
 
+    private static fun emitCollectionSubscriptAssign(
+        _ syms: Span<u64>, ownerPref: u64, ptrReg: u32, ix: LlvmVal, ak: u32, v: LlvmVal,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) {
+        var valToStore: LlvmVal = v
+        if ak != 47 {
+            let curV: LlvmVal = LlvmCollections.emitSubscriptGet(syms, ownerPref: ownerPref, base: LlvmVal(reg: ptrReg, ty: LlvmTy.pointerType()), idx: ix, &ir, &bst, &cpool)
+            valToStore = LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), curV, v)
+        }
+        LlvmCollections.emitSubscriptSet(syms, ownerPref: ownerPref, basePtrReg: ptrReg, idx: ix, val: valToStore, &ir, &bst, &cpool)
+    }
+
     private static fun lowerIndexAssign(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ lvars: Span<u64>, lhs: u32, ak: u32, v: LlvmVal,
@@ -117,11 +214,20 @@ pub struct LlvmAstAssign {
             let si: LlvmVal = LlvmExprLower.lvarFind(src, tokens, AstArena.nodeToken(ast, baseN), lvars, bst)
             if si.ty.id == 13 {
                 let pref: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: baseN, depth: 0)
-                LlvmCollections.emitSubscriptSet(syms, ownerPref: pref, basePtrReg: si.reg & 0xFFFF, idx: ix, val: v, &ir, &bst, &cpool)
+                LlvmAstAssign.emitCollectionSubscriptAssign(syms, ownerPref: pref, ptrReg: si.reg & 0xFFFF, ix: ix, ak: ak, v: v, &ir, &bst, &cpool)
                 return
             }
         }
         let sp: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, baseN, &ir, &bst, &cpool)
+        if sp.ty.id == 13 && AstArena.nodeKind(ast, baseN) == AstKind.member() {
+            let tmpSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
+            LlvmBuilder.store(&ir, &bst, sp, into: tmpSlot, ty: LlvmTy.userObject())
+            let pref: u64 = LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: baseN, depth: 0)
+            LlvmAstAssign.emitCollectionSubscriptAssign(syms, ownerPref: pref, ptrReg: tmpSlot.reg, ix: ix, ak: ak, v: v, &ir, &bst, &cpool)
+            let updated: LlvmVal = LlvmBuilder.load(&ir, &bst, tmpSlot, LlvmTy.userObject())
+            LlvmAstAssign.lowerMemberAssign(src, tokens, ast, extra, syms, lvars, lhs: baseN, ak: 47, v: updated, &ir, &bst, &cpool)
+            return
+        }
         if ak == 47 {
             LlvmBuilder.storeSpan(&ir, &bst, sp, ix, v)
             return

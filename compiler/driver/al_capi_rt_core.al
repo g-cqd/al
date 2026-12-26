@@ -74,15 +74,60 @@ pub struct DriverCapiRtCore {
         api[117] = DriverCapiRtCore.sym(lib, "LLVMSetFunctionCallConv")
         api[118] = DriverCapiRtCore.sym(lib, "LLVMSetInstructionCallConv")
         api[119] = DriverCapiRtCore.sym(lib, "LLVMBuildNSWAdd")
-        if api.count >= 121 {
-            api[120] = DriverCapiRtCore.sym(lib, "LLVMHalfTypeInContext")
+        if api.count >= 121 { api[120] = DriverCapiRtCore.sym(lib, "LLVMHalfTypeInContext") }
+        if api.count >= 122 { api[121] = DriverCapiRtCore.sym(lib, "LLVMGetNamedGlobal") }
+        if api.count >= 123 { api[122] = DriverCapiRtCore.sym(lib, "LLVMGetInlineAsm") }
+        if api.count >= 124 { api[123] = DriverCapiRtCore.sym(lib, "LLVMBuildFreeze") }
+    }
+
+    private static fun symFromHost(_ name: Str) -> u64 {
+        DriverCapiRtCore.sym(unsafe { UnsafeRawBuffer.u64ToPointer(Target.os == .linux ? 0 : 0xFFFF_FFFF_FFFF_FFFE) }, name)
+    }
+
+    /// Emits `LLVMBuildFreeze` on `val` (`AL-SEC-11` / `t683`) so raw-pointer/FFI/uninit `undef`/`poison` cannot trigger UB.
+    pub static fun freezeValue(_ api: Span<u64>, _ ct: Span<u64>, val: u64) -> u64 {
+        if val == 0 { return 0 }
+        let fnAddr: u64 = (api.count >= 124 && api[123] != 0) ? api[123] : DriverCapiRtCore.symFromHost("LLVMBuildFreeze")
+        fnAddr != 0 ? DriverCapiRtCore.c3(fnAddr, ct[19], val, "" as u64) : val
+    }
+
+    /// Freezes a raw-pointer load (`pV` is not a local `alloca`) to neutralize uninit/FFI `undef`/`poison` (`AL-SEC-11`).
+    pub static fun freezeIfRawLoad(_ api: Span<u64>, _ ct: Span<u64>, pV: u64, loadV: u64) -> u64 {
+        if loadV == 0 { return 0 }
+        let isAl: u64 = DriverCapiRtCore.symFromHost("LLVMIsAAllocaInst")
+        (isAl != 0 && DriverCapiRtCore.c1(isAl, pV) != 0) ? loadV : DriverCapiRtCore.freezeValue(api, ct, val: loadV)
+    }
+
+    private static fun isSeenLbl(_ seen: Span<u64>, lbl: u32) -> bool {
+        lbl < 1024 && (seen[(lbl >> 6) as usize] & ((1 as u64) << ((lbl & 63) as u64))) != 0
+    }
+
+    /// Returns `true` iff `bin[0..instCnt)` has any `br` (`op == 28`) or `condBr` (`op == 29`) targeting a previously-emitted label (`op == 30`).
+    pub static fun bodyHasBackEdge(_ bin: Span<u64>, instCnt: usize) -> bool {
+        var seen = Span<u64>(stack: 16)
+        for k in 0..instCnt {
+            let idx: usize = k *% 2
+            if idx >= bin.count { break }
+            let w0: u64 = bin[idx]
+            let op = (w0 & 0xFF) as u32
+            let dst = ((w0 >> 16) & 0xFFFF) as u32
+            if op == 30 && dst < 1024 {
+                seen[(dst >> 6) as usize] = seen[(dst >> 6) as usize] | ((1 as u64) << ((dst & 63) as u64))
+            } else if op == 28 && DriverCapiRtCore.isSeenLbl(seen, lbl: dst) {
+                return true
+            } else if op == 29 && (DriverCapiRtCore.isSeenLbl(seen, lbl: dst) || DriverCapiRtCore.isSeenLbl(seen, lbl: ((w0 >> 48) & 0xFFFF) as u32)) {
+                return true
+            }
         }
-        if api.count >= 122 {
-            api[121] = DriverCapiRtCore.sym(lib, "LLVMGetNamedGlobal")
-        }
-        if api.count >= 123 {
-            api[122] = DriverCapiRtCore.sym(lib, "LLVMGetInlineAsm")
-        }
+        false
+    }
+
+    /// Strips `willreturn` from `fnVal` when `bin[0..instCnt)` contains any backward branch / unbounded loop (`AL-BUG-17` / `t685`).
+    pub static fun guardWillReturn(_ api: Span<u64>, fnVal: u64, _ bin: Span<u64>, instCnt: usize) {
+        if !DriverCapiRtCore.bodyHasBackEdge(bin, instCnt: instCnt) { return }
+        let rmFn: u64 = DriverCapiRtCore.symFromHost("LLVMRemoveEnumAttributeAtIndex")
+        let wrK: u64 = DriverCapiRtCore.c2(api[7], "willreturn" as u64, 10) & 0xFFFF_FFFF
+        if rmFn != 0 && wrK != 0 { let _r: u64 = DriverCapiRtCore.c3(rmFn, fnVal, 0xFFFF_FFFF, wrK) }
     }
 
     /// Resolves `_LLVMGetInlineAsm` directly from `lib` (BSOTA-11 `IDX-C1` / `t612`, fixing deprecated `LLVMConstInlineAsm`).
@@ -210,63 +255,37 @@ pub struct DriverCapiRtCore {
     }
 
     private static fun attachMemAttrs(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, memCls: u32) {
-        if memCls == 0 || ct.count < 43 {
-            return
-        }
-        if ct[38] != 0 {
-            let _ns: u64 = DriverCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, ct[38])
-        }
+        if memCls == 0 || ct.count < 43 { return }
+        if ct[38] != 0 { let _ns: u64 = DriverCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, ct[38]) }
         let memAttr: u64 = memCls == 1 ? ct[39] : ct[40]
-        if memAttr != 0 {
-            let _ma: u64 = DriverCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, memAttr)
-        }
+        if memAttr != 0 { let _ma: u64 = DriverCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, memAttr) }
     }
 
     private static fun attachFnCoreAttrs(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, flags: u32, pLim: usize, p0Ty: u32) {
         let _sa: u64 = DriverCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, ct[16])
-        if (flags & 8) == 0 {
-            let _sw: u64 = DriverCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, ct[20])
-        }
+        if (flags & 8) == 0 { let _sw: u64 = DriverCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, ct[20]) }
         let inlineAttr: u64 = (flags & 64) != 0 ? (ct.count >= 37 ? ct[36] : 0) : ((flags & 32) != 0 && ct.count >= 34 ? ct[33] : 0)
-        if inlineAttr != 0 {
-            let _si: u64 = DriverCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, inlineAttr)
-        }
-        if (flags & 512) != 0 && pLim > 0 && p0Ty == 6 && ct.count >= 38 && ct[37] != 0 {
-            let _sro: u64 = DriverCapiRtCore.c3(api[9], fnVal, 1, ct[37])
-        }
+        if inlineAttr != 0 { let _si: u64 = DriverCapiRtCore.c3(api[9], fnVal, 0xFFFF_FFFF, inlineAttr) }
+        if (flags & 512) != 0 && pLim > 0 && p0Ty == 6 && ct.count >= 38 && ct[37] != 0 { let _sro: u64 = DriverCapiRtCore.c3(api[9], fnVal, 1, ct[37]) }
         DriverCapiRtCore.attachMemAttrs(api, ct, fnVal: fnVal, memCls: (flags >> 10) & 3)
     }
 
     private static fun attachExclInoutAttrs(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, pIdx: u64) {
-        if ct.count < 52 {
-            return
-        }
-        if ct[50] != 0 {
-            let _pna: u64 = DriverCapiRtCore.c3(api[9], fnVal, pIdx, ct[50])
-        }
-        if ct[51] != 0 {
-            let _pnn: u64 = DriverCapiRtCore.c3(api[9], fnVal, pIdx, ct[51])
-        }
+        if ct.count < 52 { return }
+        if ct[50] != 0 { let _pna: u64 = DriverCapiRtCore.c3(api[9], fnVal, pIdx, ct[50]) }
+        if ct[51] != 0 { let _pnn: u64 = DriverCapiRtCore.c3(api[9], fnVal, pIdx, ct[51]) }
     }
 
     private static fun attachOneParamAttr(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, pIdx: u64, rawTid: u32, memCls: u32, retMayCapture: bool) {
         let tid: u32 = rawTid & 0x7F
-        if (rawTid & 0x80) != 0 && tid == 6 {
-            DriverCapiRtCore.attachExclInoutAttrs(api, ct, fnVal: fnVal, pIdx: pIdx)
-        }
+        if (rawTid & 0x80) != 0 && tid == 6 { DriverCapiRtCore.attachExclInoutAttrs(api, ct, fnVal: fnVal, pIdx: pIdx) }
         if DriverCapiRtCore.isScalarNoundef(tid) {
             let _sp: u64 = DriverCapiRtCore.c3(api[9], fnVal, pIdx, ct[21])
             return
         }
-        if tid != 6 || memCls == 0 || ct.count < 42 {
-            return
-        }
-        if ct[37] != 0 {
-            let _pro: u64 = DriverCapiRtCore.c3(api[9], fnVal, pIdx, ct[37])
-        }
-        if !retMayCapture && ct[41] != 0 {
-            let _pnc: u64 = DriverCapiRtCore.c3(api[9], fnVal, pIdx, ct[41])
-        }
+        if tid != 6 || memCls == 0 || ct.count < 42 { return }
+        if ct[37] != 0 { let _pro: u64 = DriverCapiRtCore.c3(api[9], fnVal, pIdx, ct[37]) }
+        if !retMayCapture && ct[41] != 0 { let _pnc: u64 = DriverCapiRtCore.c3(api[9], fnVal, pIdx, ct[41]) }
     }
 
     /// Attaches `nounwind`, conditional `willreturn`, `alwaysinline`/`inlinehint`, `noalias`/`nonnull` (exclusive `inout` ptrs), `readonly`/`captures`, `memory(...)`, and scalar `noundef`.

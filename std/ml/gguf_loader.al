@@ -1,4 +1,4 @@
-/// Verified Zero-Copy On-Disk GGUF v2/v3 Binary Reader (`mod al.std.ml.gguf_loader`).
+/// Verified Zero-Copy On-Disk GGUF v2/v3 Binary Reader (`proven mod al.std.ml.gguf_loader`).
 ///
 /// Parses real `.gguf` metadata KV pairs (`general.alignment`, `*.block_count`, `*.embedding_length`,
 /// `*.attention.head_count`, `*.attention.head_count_kv`, etc.) and tensor descriptor tables with full
@@ -8,7 +8,7 @@
 /// ```al
 /// expect(GgufLoader.ggmlTypeToScheme(12) == 22 && GgufLoader.ggmlTypeToScheme(2) == 10 && GgufLoader.ggmlTypeToScheme(999) == 99)
 /// ```
-mod al.std.ml.gguf_loader
+proven mod al.std.ml.gguf_loader
 
 use al.std.core.endian
 use al.std.io.mmap

@@ -71,6 +71,11 @@ pub struct AccessibilityNode: Sendable {
             default { self.hitID != 0 }
         }
     }
+
+    /// `true` when this node meets the Apple HIG / WCAG minimum `44.0 x 44.0` pt touch hit-target size.
+    pub var meetsTouchTarget: bool {
+        self.frame.width >= 44.0 && self.frame.height >= 44.0
+    }
 }
 
 /// Pre-allocated linear flat SoA semantic tree mirroring a `UIScene` for assistive technologies.
@@ -362,16 +367,78 @@ pub linear struct AccessibilityTree {
         }
         total
     }
+
+    /// Minimum Apple HIG / WCAG 2.1 touch target dimension in logical points (`44.0` pt).
+    pub static var minTouchTargetPt: f32 spec { effects no_alloc, no_recursion } { 44.0 }
+
+    /// Minimum WCAG 2.1 AA contrast ratio for normal text (`4.5:1`).
+    pub static var wcagAANormalContrast: f32 spec { effects no_alloc, no_recursion } { 4.5 }
+
+    /// Minimum WCAG 2.1 AAA contrast ratio for normal text (`7.0:1`).
+    pub static var wcagAAANormalContrast: f32 spec { effects no_alloc, no_recursion } { 7.0 }
+
+    private static fun linearizeSRGB(_ channel8: u32) -> f32
+    spec { effects no_alloc, no_recursion } {
+        let c: f32 = ((channel8 & 0xFF) as f32) / 255.0
+        c <= 0.04045 ? (c / 12.92) : FloatMath.pow((c + 0.055) / 1.055, 2.4)
+    }
+
+    /// Computes WCAG 2.1 relative luminance `L in [0.0, 1.0]` for an `0xRRGGBBAA` sRGB color.
+    pub static fun relativeLuminance(_ rgba: u32) -> f32
+    spec { effects no_alloc, no_recursion } {
+        let r: f32 = AccessibilityTree.linearizeSRGB(rgba >> 24)
+        let g: f32 = AccessibilityTree.linearizeSRGB(rgba >> 16)
+        let b: f32 = AccessibilityTree.linearizeSRGB(rgba >> 8)
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+
+    /// Computes WCAG 2.1 contrast ratio `(L1 + 0.05) / (L2 + 0.05)` in `[1.0, 21.0]` between two `0xRRGGBBAA` colors.
+    pub static fun contrastRatio(foreground fgRGBA: u32, background bgRGBA: u32) -> f32
+    spec { effects no_alloc, no_recursion } {
+        let l1: f32 = AccessibilityTree.relativeLuminance(fgRGBA)
+        let l2: f32 = AccessibilityTree.relativeLuminance(bgRGBA)
+        let hi: f32 = l1 >= l2 ? l1 : l2
+        let lo: f32 = l1 >= l2 ? l2 : l1
+        (hi + 0.05) / (lo + 0.05)
+    }
+
+    /// Returns `true` iff `(fgRGBA, bgRGBA)` meets WCAG 2.1 AA contrast (`>= 4.5` normal, `>= 3.0` large text).
+    pub static fun meetsWCAGAA(foreground fgRGBA: u32, background bgRGBA: u32, largeText: bool = false) -> bool
+    spec { effects no_alloc, no_recursion } {
+        AccessibilityTree.contrastRatio(foreground: fgRGBA, background: bgRGBA) >= (largeText ? 3.0 : 4.5)
+    }
+
+    /// Returns `true` iff `(fgRGBA, bgRGBA)` meets WCAG 2.1 AAA contrast (`>= 7.0` normal, `>= 4.5` large text).
+    pub static fun meetsWCAGAAA(foreground fgRGBA: u32, background bgRGBA: u32, largeText: bool = false) -> bool
+    spec { effects no_alloc, no_recursion } {
+        AccessibilityTree.contrastRatio(foreground: fgRGBA, background: bgRGBA) >= (largeText ? 4.5 : 7.0)
+    }
+
+    /// Counts focusable interactive nodes whose laid-out frame is smaller than `44.0 x 44.0` pt (`AL-BUG-35`).
+    pub fun countUndersizedTargets() -> u32 {
+        let count: u32 = self.nodeCount()
+        if count == 0 || count > 65_536 {
+            return 0
+        }
+        var bad: u32 = 0
+        for rawIdx in 0..(count as usize) {
+            let node: AccessibilityNode = self.nodeAt(rawIdx as u32)
+            if node.isFocusable && !node.meetsTouchTarget && bad < count {
+                bad += 1
+            }
+        }
+        bad
+    }
 }
 
-suite "al.std.ui.dsl.accessibility_tree VoiceOver hit-testing, focus ring & trait inheritance" {
-    test "syncs UIScene roles, skips disabled/hidden nodes in Tab focus ring & hit-tests top element" {
+suite "al.std.ui.dsl.accessibility_tree VoiceOver hit-testing, focus ring, WCAG & 44x44 targets" {
+    test "syncs UIScene roles, skips disabled/hidden nodes, validates WCAG AA/AAA & 44x44 touch targets" {
         let scene = UIScene(capacity: 64)
         let tree = AccessibilityTree(capacity: 64)
         let _built: u32 = renderScene(scene) {
             let _root: View = VStack(spacing: 8.0) {
                 let _title: View = Text("Settings").frame(width: 200.0, height: 28.0)
-                let _btn1: View = Button("Save", id: 101) { return }.frame(width: 140.0, height: 36.0)
+                let _btn1: View = Button("Save", id: 101) { return }.frame(width: 140.0, height: 44.0)
                 let _btnDisabled: View = Button("Locked", id: 102, disabled: true) { return }.frame(width: 140.0, height: 36.0)
                 let _btn2: View = Button("Cancel", id: 103) { return }.frame(width: 140.0, height: 36.0)
             }.padding(12.0)
@@ -388,12 +455,15 @@ suite "al.std.ui.dsl.accessibility_tree VoiceOver hit-testing, focus ring & trai
         let hitIdx: u32 = tree.hitTest(x: n1.frame.x + 8.0, y: n1.frame.y + 8.0)
         let btnCount: u32 = tree.countByRole(.button)
 
-        expect(synced >= 5)
-        expect(n1.hitID == 101)
-        expect(n2.hitID == 103)
-        expect(wrappedFocus == firstFocus)
-        expect(backFocus == secondFocus)
-        expect(hitIdx == firstFocus)
-        expect(btnCount == 3)
+        expect(synced >= 5 && n1.hitID == 101 && n2.hitID == 103 && wrappedFocus == firstFocus)
+        expect(backFocus == secondFocus && hitIdx == firstFocus && btnCount == 3)
+        // btn1 is 140x44 (meets 44x44), btn2 is 140x36 (undersized -> 1), disabled btn ignored
+        expect(n1.meetsTouchTarget && !n2.meetsTouchTarget && tree.countUndersizedTargets() == 1)
+        // WCAG 2.1 contrast: black/white == 21.0 (passes AA & AAA), mid-gray on white fails AA normal
+        let bw: f32 = AccessibilityTree.contrastRatio(foreground: 0x0000_00FF, background: 0xFFFF_FFFF)
+        expect(bw > 20.9 && bw < 21.1)
+        expect(AccessibilityTree.meetsWCAGAA(foreground: 0x0000_00FF, background: 0xFFFF_FFFF))
+        expect(AccessibilityTree.meetsWCAGAAA(foreground: 0x0000_00FF, background: 0xFFFF_FFFF))
+        expect(!AccessibilityTree.meetsWCAGAA(foreground: 0x9999_99FF, background: 0xFFFF_FFFF))
     }
 }

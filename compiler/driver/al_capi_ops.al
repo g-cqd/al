@@ -93,6 +93,12 @@ pub struct DriverCapiOps {
         }
     }
 
+    private static fun finalizeCallResult(_ api: Span<u64>, _ ct: Span<u64>, callee: u64, callV: u64, mmKind: u32, retTyId: u32) -> u64 {
+        let retV: u64 = (mmKind == 1 && retTyId != 6) ? DriverCapiNames.c4(api[48], ct[19], callV, ct[5], "" as u64) : callV
+        let isExtFfi: bool = retTyId != 0 && (DriverCapiNames.c1(api[106], callee) & 0xFFFF_FFFF) != 0
+        isExtFfi ? DriverCapiRtCore.freezeValue(api, ct, val: retV) : retV
+    }
+
     private static fun lowerDirectCallInst(
         _ api: Span<u64>, ct: inout Span<u64>, _ src: Span<u8>, _ toks: Span<u64>,
         fnVal: u64, _ vregs: Span<u64>, _ cpool: Span<u32>, off: usize, ot: u32, nt: u32, argc: usize, retTyId: u32
@@ -122,7 +128,7 @@ pub struct DriverCapiOps {
         }
         let callV: u64 = DriverCapiNames.c6(api[57], b, fnTy, callee, lim > 0 ? args.rawPtr as u64 : 0, lim as u64, em)
         DriverCapiOps.maybeMarkCallCc(api, ct, ot: ot, nt: nt, cname, callee: callee, callV: callV)
-        (mmKind == 1 && retTyId != 6) ? DriverCapiNames.c4(api[48], b, callV, ct[5], em) : callV
+        DriverCapiOps.finalizeCallResult(api, ct, callee: callee, callV: callV, mmKind: mmKind, retTyId: retTyId)
     }
 
     private static fun lowerCallInst(_ api: Span<u64>, ct: inout Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, fnVal: u64, _ vregs: Span<u64>, _ cpool: Span<u32>, cpCnt: usize, off: usize, retTyId: u32) -> u64 {
@@ -344,9 +350,7 @@ pub struct DriverCapiOps {
             }
         }
         for r in 0..=maxDst {
-            if r < vregs.count {
-                vregs[r] = 0
-            }
+            if r < vregs.count { vregs[r] = 0 }
         }
         let _pe: u64 = DriverCapiNames.c2(api[3], ct[19], entryBb)
         entryBb
@@ -485,6 +489,7 @@ pub struct DriverCapiOps {
                     if ct.count >= 53 { ct[52] = fname.rawPtr as u64 }
                     DriverLlvmPco.markNoAllocFn(ct, src, toks, nameTok: nameTok, fnVal: fnVal)
                     DriverCapiOps.maybeMarkFastCcDef(api, ct, fnVal: fnVal, retTyId: ((w0 >> 32) & 0xFF) as u32, flags: flags)
+                    DriverCapiRtCore.guardWillReturn(api, fnVal: fnVal, bin[(pos +% 5)..bin.count], instCnt: instCnt)
                     DriverCapiOps.emitOneBody(api, &ct, src, toks, bin[(pos +% 5)..bin.count], instCnt: instCnt, cpCnt: cpCnt, fnVal: fnVal, &vregs, &bbs, &cpool, &phis)
                 }
             }

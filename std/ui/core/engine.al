@@ -138,17 +138,13 @@ pub struct UISceneLayout: Sendable {
                 visible += 1
             }
             let next: u32 = UISceneStore.loadU32(header, child, UIColumn.nextSibling)
-            if next <= child && next != 0xFFFF_FFFF {
-                break
-            }
+            if next <= child && next != 0xFFFF_FFFF { break }
             child = next
         }
         if kind == UINodeKind.vStack || kind == UINodeKind.card || kind == UINodeKind.scrollView {
             return Size(width: maxCross, height: sumMain)
         }
-        if kind == UINodeKind.hStack {
-            return Size(width: sumMain, height: maxCross)
-        }
+        if kind == UINodeKind.hStack { return Size(width: sumMain, height: maxCross) }
         Size(width: maxW, height: maxH)
     }
 
@@ -163,16 +159,12 @@ pub struct UISceneLayout: Sendable {
                 let fw: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, c, UIColumn.flexWeight))
                 let mainCol: u64 = horizontal ? UIColumn.measuredWidth : UIColumn.measuredHeight
                 let m: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, c, mainCol))
-                if fw > 0.0 {
-                    totalFlex = FloatMath.min(totalFlex + fw, 1_000_000.0)
-                }
+                if fw > 0.0 { totalFlex = FloatMath.min(totalFlex + fw, 1_000_000.0) }
                 fixedSum = UISceneLayout.clampExtent(fixedSum + m + (vis > 0 ? sp : 0.0))
                 vis += 1
             }
             let next: u32 = UISceneStore.loadU32(header, c, UIColumn.nextSibling)
-            if next <= c && next != 0xFFFF_FFFF {
-                break
-            }
+            if next <= c && next != 0xFFFF_FFFF { break }
             c = next
         }
         Size(width: fixedSum, height: totalFlex)
@@ -228,9 +220,7 @@ pub struct UISceneLayout: Sendable {
                 cursor = UISceneLayout.clampExtent(cursor + mainExt + sp)
             }
             let next: u32 = UISceneStore.loadU32(header, c, UIColumn.nextSibling)
-            if next <= c && next != 0xFFFF_FFFF {
-                break
-            }
+            if next <= c && next != 0xFFFF_FFFF { break }
             c = next
         }
     }
@@ -256,9 +246,7 @@ pub struct UISceneLayout: Sendable {
                 UISceneStore.storeF32(header, c, UIColumn.frameHeight, h)
             }
             let next: u32 = UISceneStore.loadU32(header, c, UIColumn.nextSibling)
-            if next <= c && next != 0xFFFF_FFFF {
-                break
-            }
+            if next <= c && next != 0xFFFF_FFFF { break }
             c = next
         }
     }
@@ -325,6 +313,95 @@ pub struct UISceneLayout: Sendable {
         unsafe { ConcentricField.propagateScene(header, count: count, rootW: rw, rootH: rh) }
         count as u32
     }
+
+    /// Word count (`64 x u64` = `512 B`) for `layoutDirty` node dirty-bitsets (tracks up to `4,096` nodes).
+    pub static var dirtyWordCount: usize spec { effects no_alloc, no_recursion; ensures result == 64 } { 64 }
+
+    /// Marks node `idx` dirty in the caller-owned `512 B` (`64 x u64`) `dirtyBits` bitset.
+    pub static fun markDirty(dirtyBits: inout Span<u64>, at idx: u32)
+    spec { effects no_alloc, no_recursion } {
+        let w = (idx >> 6) as usize
+        if w < dirtyBits.count { dirtyBits[w] = dirtyBits[w] | ((1 as u64) << ((idx & 63) as u64)) }
+    }
+
+    /// Returns `true` iff node `idx` is marked dirty in `dirtyBits` (indices beyond `dirtyBits` conservatively read dirty).
+    pub static fun isDirty(_ dirtyBits: Span<u64>, at idx: u32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let w = (idx >> 6) as usize
+        w >= dirtyBits.count ? true : ((dirtyBits[w] >> ((idx & 63) as u64)) & 1) != 0
+    }
+
+    /// Clears all dirty bits in `dirtyBits`.
+    pub static fun clearDirty(dirtyBits: inout Span<u64>)
+    spec { effects no_alloc, no_recursion } {
+        for w in 0..dirtyBits.count { dirtyBits[w] = 0 }
+    }
+
+    private static fun markChildrenDirty(_ header: u64, _ idx: u32, dirtyBits: inout Span<u64>)
+    spec { effects unsafe } {
+        var c: u32 = UISceneStore.loadU32(header, idx, UIColumn.firstChild)
+        for c != 0xFFFF_FFFF limit 65_536 {
+            UISceneLayout.markDirty(&dirtyBits, at: c)
+            let next: u32 = UISceneStore.loadU32(header, c, UIColumn.nextSibling)
+            if next <= c && next != 0xFFFF_FFFF { break }
+            c = next
+        }
+    }
+
+    private static fun measureDirtyBottomUp(_ header: u64, count: usize, dirtyBits: inout Span<u64>)
+    spec { effects unsafe } {
+        for rev in 0..count {
+            let i = (count - 1 - rev) as u32
+            if !UISceneLayout.isDirty(dirtyBits, at: i) { continue }
+            let oldW: f32 = UISceneStore.loadF32(header, i, UIColumn.measuredWidth)
+            let oldH: f32 = UISceneStore.loadF32(header, i, UIColumn.measuredHeight)
+            UISceneLayout.measureNode(header, i)
+            let newW: f32 = UISceneStore.loadF32(header, i, UIColumn.measuredWidth)
+            let newH: f32 = UISceneStore.loadF32(header, i, UIColumn.measuredHeight)
+            if newW != oldW || newH != oldH {
+                let p: u32 = UISceneStore.loadU32(header, i, UIColumn.parent)
+                if p != 0xFFFF_FFFF && p < i { UISceneLayout.markDirty(&dirtyBits, at: p) }
+            }
+        }
+    }
+
+    /// Incremental dirty-bitset layout with size-equality early-cutoff (`AL-BUG-35`):
+    /// skips unchanged subtrees in both bottom-up measure and top-down place/clip, returning the count of re-laid-out nodes.
+    pub static fun layoutDirty(_ scene: UIScene, size: Size, dirtyBits: inout Span<u64>) -> u32 {
+        let header: u64 = unsafe { scene.headerAddress() }
+        let count = scene.nodeCount() as usize
+        if header == 0 || count == 0 { return 0 }
+        let rw: f32 = UISceneLayout.clampExtent(size.width)
+        let rh: f32 = UISceneLayout.clampExtent(size.height)
+        if unsafe { UISceneStore.loadF32(header, 0, UIColumn.frameWidth) } != rw
+            || unsafe { UISceneStore.loadF32(header, 0, UIColumn.frameHeight) } != rh
+        {
+            UISceneLayout.markDirty(&dirtyBits, at: 0)
+        }
+        unsafe { UISceneLayout.measureDirtyBottomUp(header, count: count, &dirtyBits) }
+        if UISceneLayout.isDirty(dirtyBits, at: 0) {
+            unsafe {
+                UISceneStore.storeF32(header, 0, UIColumn.frameX, 0.0)
+                UISceneStore.storeF32(header, 0, UIColumn.frameY, 0.0)
+                UISceneStore.storeF32(header, 0, UIColumn.frameWidth, rw)
+                UISceneStore.storeF32(header, 0, UIColumn.frameHeight, rh)
+            }
+        }
+        var laidOut: u32 = 0
+        for idx in 0..count {
+            let i = idx as u32
+            if !UISceneLayout.isDirty(dirtyBits, at: i) { continue }
+            laidOut +%= 1
+            unsafe { UISceneLayout.computeNodeClip(header, i, rootW: rw, rootH: rh) }
+            if !unsafe { UISceneLayout.isHidden(header, i) } {
+                unsafe { UIScenePlacer.dispatch(header, i) }
+                unsafe { UISceneLayout.markChildrenDirty(header, i, &dirtyBits) }
+            }
+        }
+        if laidOut > 0 { unsafe { ConcentricField.propagateScene(header, count: count, rootW: rw, rootH: rh) } }
+        UISceneLayout.clearDirty(&dirtyBits)
+        laidOut
+    }
 }
 
 /// Internal child-placement dispatcher for `UISceneLayout`.
@@ -346,9 +423,7 @@ pub struct UIScenePlacer: Sendable {
                 cursor = cursor + ch + sp
             }
             let next: u32 = UISceneStore.loadU32(header, c, UIColumn.nextSibling)
-            if next <= c && next != 0xFFFF_FFFF {
-                break
-            }
+            if next <= c && next != 0xFFFF_FFFF { break }
             c = next
         }
     }
@@ -403,5 +478,17 @@ suite "UISceneLayout Stack, Flex & ScrollView Layout Engine" {
         let y1: f32 = unsafe { UISceneStore.loadF32(h, c1, UIColumn.frameY) }
         let y2: f32 = unsafe { UISceneStore.loadF32(h, c2, UIColumn.frameY) }
         expect(y1 == 0.0 && y2 == 40.0)
+
+        // Dirty-bitset early-cutoff: clean scene does 0 work; fixed-size leaf change skips parent/sibling!
+        var dirty = Span<u64>(stack: 64)
+        expect(UISceneLayout.dirtyWordCount == 64)
+        expect(UISceneLayout.layoutDirty(scene, size: Size(width: 200.0, height: 200.0), &dirty) == 0)
+        UISceneLayout.markDirty(&dirty, at: c1)
+        expect(UISceneLayout.layoutDirty(scene, size: Size(width: 200.0, height: 200.0), &dirty) == 1)
+        // Changing c1 height propagates to root and repositions c2 to y = 70.0!
+        unsafe { UISceneStore.storeF32(h, c1, UIColumn.fixedHeight, 60.0) }
+        UISceneLayout.markDirty(&dirty, at: c1)
+        let dirtyCount: u32 = UISceneLayout.layoutDirty(scene, size: Size(width: 200.0, height: 200.0), &dirty)
+        expect(dirtyCount == 3 && unsafe { UISceneStore.loadF32(h, c2, UIColumn.frameY) } == 70.0)
     }
 }

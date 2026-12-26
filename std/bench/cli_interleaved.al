@@ -86,7 +86,7 @@ pub struct AlBenchInterleaved: Sendable {
         }
         if ok {
             labelLen[0] = sub.slice(from: 0, to: colonPos).copyInto(&labelOut, at: 0)
-            return unsafe { UnsafeRawBuffer.u64ToPointer((raw as u64) +% (colonPos as u64) +% 1) }
+            return unsafe { (((raw as u64) +% (colonPos as u64) +% 1) as *u8) as Str }
         }
         var sb = StringBuilder(capacity: 32)
         sb += "cmd_\(defaultIdx as u64)"

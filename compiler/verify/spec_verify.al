@@ -13,8 +13,12 @@ use compiler.verify.spec_verify_eval
 /// Sound interval + real bit-blasted RUP-certified `spec { requires / ensures }` verifier.
 pub struct SpecVerifier {
     private static fun evalLetStmt(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, st: u32, env: inout Span<u64>) -> u32 {
+        let initN: u32 = AstArena.nodeB(ast, st)
+        if SpecEval.exprContainsAwait(src, tokens, ast, extra, node: initN, depth: 0) {
+            SpecEval.havocSelfFields(&env)
+        }
         var tmp = Span<u64>(stack: 4)
-        let ok: bool = SpecEval.evalInterval(src, tokens, ast, extra, env, node: AstArena.nodeB(ast, st), depth: 0, &tmp)
+        let ok: bool = SpecEval.evalInterval(src, tokens, ast, extra, env, node: initN, depth: 0, &tmp)
         let pushed: bool = SpecEval.pushVar(&env, k: SpecEval.hashTok(src, tokens, AstArena.nodeToken(ast, st)), lo: ok ? (tmp[0] as i64) : 0, hi: ok ? (tmp[1] as i64) : 0, ub: ok ? (tmp[2] as u32) : 7)
         pushed ? 0 : 2
     }
@@ -38,19 +42,24 @@ pub struct SpecVerifier {
     }
 
     private static fun evalAssignStmt(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, st: u32, env: inout Span<u64>) -> u32 {
-        let lhs: u32 = AstArena.nodeA(ast, st)
-        guard AstArena.nodeKind(ast, lhs) == AstKind.ident() else {
-            return 2
-        }
+        let rhsN: u32 = AstArena.nodeB(ast, st)
+        if SpecEval.exprContainsAwait(src, tokens, ast, extra, node: rhsN, depth: 0) { SpecEval.havocSelfFields(&env) }
+        var isSelf = Span<u8>(stack: 1)
+        let k: u32 = SpecEval.varOrSelfKey(src, tokens, ast, node: AstArena.nodeA(ast, st), &isSelf)
+        guard k != 0 else { return 2 }
         var rhsV = Span<u64>(stack: 4)
-        let k: u32 = SpecEval.hashTok(src, tokens, AstArena.nodeToken(ast, lhs))
         let aop: u32 = AstArena.nodeAux(ast, st)
-        let rOk: bool = SpecEval.evalInterval(src, tokens, ast, extra, env, node: AstArena.nodeB(ast, st), depth: 0, &rhsV)
+        let rOk: bool = SpecEval.evalInterval(src, tokens, ast, extra, env, node: rhsN, depth: 0, &rhsV)
+        let selfFlag: u32 = isSelf[0] != 0 ? 0x1_0000 : 0
         if aop == 47 {
-            SpecEval.bindVar(&env, k: k, lo: rOk ? (rhsV[0] as i64) : 0, hi: rOk ? (rhsV[1] as i64) : 0, ub: rOk ? (rhsV[2] as u32) : 7)
+            SpecEval.bindVar(&env, k: k, lo: rOk ? (rhsV[0] as i64) : 0, hi: rOk ? (rhsV[1] as i64) : 0, ub: (rOk ? ((rhsV[2] as u32) & 0xFFFF) : 7) | selfFlag)
             return 0
         }
         SpecVerifier.evalCompoundAssign(&env, k: k, binOp: SpecSafety.compoundBinOp(aop), rOk: rOk, rhsV)
+        if selfFlag != 0 {
+            let sb: usize = SpecEval.findVar(env, k: k)
+            if sb != 0xFFFF_FFFF && sb +% 3 < env.count { env[sb +% 3] = (env[sb +% 3] | 0x1_0000) & (~(0x2_0000 as u64)) }
+        }
         0
     }
 
@@ -194,9 +203,7 @@ pub struct SpecVerifier {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, callNode: u32, _ callerEnv: Span<u64>, depth: u32, out: inout Span<u64>
     ) -> bool {
-        if depth > 2 {
-            return false
-        }
+        if depth > 2 { return false }
         var cEnv = Span<u64>(stack: 132)
         let fnBody: u32 = SpecSafety.prepareInlineCalleeEnv(src, tokens, ast, extra, moduleRoot: moduleRoot, callNode: callNode, callerEnv, &cEnv)
         fnBody != 0 && SpecVerifier.evalBodyReturn(src, tokens, ast, extra, blk: fnBody, depth: depth +% 1, &cEnv, &out) == 1
@@ -206,17 +213,24 @@ pub struct SpecVerifier {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         exprN: u32, env: inout Span<u64>, out: inout Span<u64>, hasIn: bool
     ) -> u32 {
-        if AstArena.nodeKind(ast, exprN) == AstKind.ident() {
-            env[1] = SpecEval.hashTok(src, tokens, AstArena.nodeToken(ast, exprN)) as u64
-        }
+        if AstArena.nodeKind(ast, exprN) == AstKind.ident() { env[1] = SpecEval.hashTok(src, tokens, AstArena.nodeToken(ast, exprN)) as u64 }
         var tmp = Span<u64>(stack: 4)
         let ok: bool = SpecEval.evalInterval(src, tokens, ast, extra, env, node: exprN, depth: 0, &tmp)
             || SpecVerifier.evalInlineCalleeReturn(src, tokens, ast, extra, moduleRoot: env[3] as u32, callNode: exprN, env, depth: 0, &tmp)
-        if !ok {
-            return 2
-        }
+        if !ok { return 2 }
         let _m: bool = SpecEval.mergeRet(&out, hasIn: hasIn, tmp)
         1
+    }
+
+    private static fun evalExprStmt(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        exprN: u32, isLast: bool, env: inout Span<u64>, out: inout Span<u64>, hasIn: bool
+    ) -> u32 {
+        if SpecEval.exprContainsAwait(src, tokens, ast, extra, node: exprN, depth: 0) {
+            SpecEval.havocSelfFields(&env)
+            if !isLast { return 0 }
+        }
+        isLast ? SpecVerifier.evalReturnExpr(src, tokens, ast, extra, exprN: exprN, &env, &out, hasIn: hasIn) : 2
     }
 
     /// Soundly evaluates one statement; returns `0` = no return, `1` = merged return into `out`, `2` = unmodeled control flow (sound bailout).
@@ -230,8 +244,12 @@ pub struct SpecVerifier {
             case 14 { depth < 6 ? SpecVerifier.evalIfStmtReturn(src, tokens, ast, extra, st: st, depth: depth, &env, &out, hasIn: hasIn) : 2 }
             case 15 { depth < 6 ? SpecVerifier.evalSwitchStmtReturn(src, tokens, ast, extra, st: st, depth: depth, &env, &out, hasIn: hasIn) : 2 }
             case 17 { depth < 4 ? SpecVerifier.evalForRangeStmt(src, tokens, ast, extra, st: st, depth: depth, &env, &out, hasIn: hasIn) : 2 }
-            case 19 { SpecVerifier.evalReturnExpr(src, tokens, ast, extra, exprN: AstArena.nodeA(ast, st), &env, &out, hasIn: hasIn) }
-            case 22 { isLast ? SpecVerifier.evalReturnExpr(src, tokens, ast, extra, exprN: AstArena.nodeA(ast, st), &env, &out, hasIn: hasIn) : 2 }
+            case 19 {
+                let rv: u32 = AstArena.nodeA(ast, st)
+                if SpecEval.exprContainsAwait(src, tokens, ast, extra, node: rv, depth: 0) { SpecEval.havocSelfFields(&env) }
+                SpecVerifier.evalReturnExpr(src, tokens, ast, extra, exprN: rv, &env, &out, hasIn: hasIn)
+            }
+            case 22 { SpecVerifier.evalExprStmt(src, tokens, ast, extra, exprN: AstArena.nodeA(ast, st), isLast: isLast, &env, &out, hasIn: hasIn) }
             default { 2 }
         }
     }
@@ -266,14 +284,9 @@ pub struct SpecVerifier {
     }
 
     private static fun decideUnprovedBound(op: u32, _ lv: Span<u64>, c: i64) -> u32 {
-        if (lv[2] & 4) == 0 {
-            return 1
-        }
+        if (lv[2] & 4) == 0 { return 1 }
         let negOp: u32 = SpecEval.negateCmpOp(op)
-        if negOp != 0 && RupIntervalCert.certifyBound(op: negOp, xLo: lv[0] as i64, xHi: lv[1] as i64, c: c) {
-            return 1
-        }
-        0
+        (negOp != 0 && RupIntervalCert.certifyBound(op: negOp, xLo: lv[0] as i64, xHi: lv[1] as i64, c: c)) ? 1 : 0
     }
 
     private static fun isIdentityStrictLiar(
@@ -348,19 +361,13 @@ pub struct SpecVerifier {
         var rv = Span<u64>(stack: 4)
         let lOk: bool = SpecEval.evalInterval(src, tokens, ast, extra, env, node: effLhs, depth: 0, &lv)
         let rOk: bool = SpecEval.evalInterval(src, tokens, ast, extra, env, node: effRhs, depth: 0, &rv)
-        if !lOk || !rOk || (rv[2] & 3) != 0 {
-            return 0
-        }
+        if !lOk || !rOk || (rv[2] & 3) != 0 { return 0 }
+        if (lv[2] & 0x2_0000) != 0 { return 1 }
         if (lv[2] & 3) != 0 {
-            if (lv[2] & 4) == 0 && SpecVerifier.isResultIdent(src, tokens, ast, node: effLhs) {
-                return SpecEnv.checkUnboundedRefutation(op: effOp, ub: lv[2], c: rv[0] as i64)
-            }
-            return 0
+            return ((lv[2] & 4) == 0 && SpecVerifier.isResultIdent(src, tokens, ast, node: effLhs)) ? SpecEnv.checkUnboundedRefutation(op: effOp, ub: lv[2], c: rv[0] as i64) : 0
         }
         if RupIntervalCert.certifyBound(op: effOp, xLo: lv[0] as i64, xHi: lv[1] as i64, c: rv[0] as i64) {
-            if rep.count >= 4 {
-                rep[3] +%= 1
-            }
+            if rep.count >= 4 { rep[3] +%= 1 }
             return 0
         }
         SpecVerifier.decideUnprovedBound(op: effOp, lv, c: rv[0] as i64)
@@ -400,15 +407,11 @@ pub struct SpecVerifier {
     ) -> u32 {
         let op: u32 = AstArena.nodeAux(ast, exprN)
         if op == 66 {
-            let e1: u32 = SpecVerifier.checkEnsuresExpr(src, tokens, ast, extra, env, bodyNode: bodyNode, exprN: AstArena.nodeA(ast, exprN), depth: depth +% 1, &rep)
-            return e1 +% SpecVerifier.checkEnsuresExpr(src, tokens, ast, extra, env, bodyNode: bodyNode, exprN: AstArena.nodeB(ast, exprN), depth: depth +% 1, &rep)
+            return SpecVerifier.checkEnsuresExpr(src, tokens, ast, extra, env, bodyNode: bodyNode, exprN: AstArena.nodeA(ast, exprN), depth: depth +% 1, &rep)
+                +% SpecVerifier.checkEnsuresExpr(src, tokens, ast, extra, env, bodyNode: bodyNode, exprN: AstArena.nodeB(ast, exprN), depth: depth +% 1, &rep)
         }
-        if op == 68 {
-            return SpecEval.checkDisjunctionRefuted(src, tokens, ast, extra, env, a: AstArena.nodeA(ast, exprN), b: AstArena.nodeB(ast, exprN), depth: depth +% 1)
-        }
-        if op == 74 && bodyNode != 0 {
-            return SpecVerifier.checkImplicationEnsures(src, tokens, ast, extra, env, bodyNode: bodyNode, hypN: AstArena.nodeA(ast, exprN), concN: AstArena.nodeB(ast, exprN), depth: depth, &rep)
-        }
+        if op == 68 { return SpecEval.checkDisjunctionRefuted(src, tokens, ast, extra, env, a: AstArena.nodeA(ast, exprN), b: AstArena.nodeB(ast, exprN), depth: depth +% 1) }
+        if op == 74 && bodyNode != 0 { return SpecVerifier.checkImplicationEnsures(src, tokens, ast, extra, env, bodyNode: bodyNode, hypN: AstArena.nodeA(ast, exprN), concN: AstArena.nodeB(ast, exprN), depth: depth, &rep) }
         SpecVerifier.checkOneBoundEnsures(src, tokens, ast, extra, env, op: op, lhsN: AstArena.nodeA(ast, exprN), rhsN: AstArena.nodeB(ast, exprN), &rep)
     }
 

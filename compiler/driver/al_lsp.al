@@ -119,9 +119,19 @@ pub struct DriverLsp {
         DriverLspUtil.putBytes("\"}", &out, &pos)
     }
 
+    private static fun emitCleanDiagnostics(_ uriBuf: Span<u8>, uriLen: usize) {
+        var out = Span<u8>(stack: 1024)
+        var pos = Span<usize>(stack: 1)
+        pos[0] = 0
+        DriverLspUtil.putBytes("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"", &out, &pos)
+        DriverLspUtil.putRangeJson(uriBuf, lo: 0, hi: uriLen, &out, &pos)
+        DriverLspUtil.putBytes("\",\"diagnostics\":[]}}", &out, &pos)
+        DriverLspUtil.sendJson(out, len: pos[0])
+    }
+
     private static fun handleDidOpenOrChange(
-        _ buf: Span<u8>, len: usize, docBuf: inout Span<u8>, docLen: inout Span<usize>,
-        uriBuf: inout Span<u8>, uriLen: inout Span<usize>
+        _ buf: Span<u8>, len: usize, isDidChange: bool, docBuf: inout Span<u8>, docLen: inout Span<usize>,
+        uriBuf: inout Span<u8>, uriLen: inout Span<usize>, cache: inout Span<u64>
     ) {
         var uSpan = Span<usize>(stack: 2)
         var tSpan = Span<usize>(stack: 2)
@@ -135,6 +145,14 @@ pub struct DriverLsp {
         let uLen: usize = DriverLspUtil.unescapeJsonText(buf, lo: tSpan[0], hi: tSpan[1], &docBuf)
         docLen[0] = uLen
         let src: Span<u8> = docBuf[0..uLen]
+        var hashes = Span<u64>(stack: 2)
+        DriverLspExt.hashModuleIfaceAndBody(src, &hashes)
+        let uriH: u64 = DriverLspExt.fnvHashRange(uriBuf, lo: 0, hi: uriLen[0])
+        let cutoff: u32 = DriverLspExt.classifyEditCutoff(uriHash: uriH, hIface: hashes[0], hBody: hashes[1], &cache)
+        if isDidChange && cutoff == 2 && cache[3] == 1 {
+            DriverLsp.emitCleanDiagnostics(uriBuf, uriLen: uriLen[0])
+            return
+        }
         let parseErr: bool = DriverLsp.hasSyntaxError(src)
         var cfg = Span<u32>(stack: 16)
         AlStyleLinter.fillDefaultConfig(&cfg)
@@ -142,6 +160,7 @@ pub struct DriverLsp {
         var dLines = Span<u32>(stack: 32)
         var dCodes = Span<u32>(stack: 32)
         let nDiag: usize = AlStyleLinter.lintSource(src, cfg, &dLines, &dCodes)
+        cache[3] = (!parseErr && nDiag == 0) ? 1 : 0
         var out = Span<u8>(stack: 4096)
         var pos = Span<usize>(stack: 1)
         pos[0] = 0
@@ -186,15 +205,24 @@ pub struct DriverLsp {
                 DriverLspUtil.putRangeJson(doc, lo: nameR[0], hi: nameR[1], &out, &pos)
                 DriverLspUtil.putBytes("\",\"kind\":", &out, &pos)
                 DriverLspUtil.putU32(kind, &out, &pos)
+                let selStart: u32 = DriverLspUtil.byteOffsetToUtf16Col(doc, lineStart: cur, bytePos: nameR[0])
+                let selEnd: u32 = DriverLspUtil.byteOffsetToUtf16Col(doc, lineStart: cur, bytePos: nameR[1])
+                let endCol: u32 = DriverLspUtil.byteOffsetToUtf16Col(doc, lineStart: cur, bytePos: eol)
                 DriverLspUtil.putBytes(",\"range\":{\"start\":{\"line\":", &out, &pos)
                 DriverLspUtil.putU32(lineNo, &out, &pos)
                 DriverLspUtil.putBytes(",\"character\":0},\"end\":{\"line\":", &out, &pos)
                 DriverLspUtil.putU32(lineNo, &out, &pos)
-                DriverLspUtil.putBytes(",\"character\":1}},\"selectionRange\":{\"start\":{\"line\":", &out, &pos)
+                DriverLspUtil.putBytes(",\"character\":", &out, &pos)
+                DriverLspUtil.putU32(endCol, &out, &pos)
+                DriverLspUtil.putBytes("}},\"selectionRange\":{\"start\":{\"line\":", &out, &pos)
                 DriverLspUtil.putU32(lineNo, &out, &pos)
-                DriverLspUtil.putBytes(",\"character\":0},\"end\":{\"line\":", &out, &pos)
+                DriverLspUtil.putBytes(",\"character\":", &out, &pos)
+                DriverLspUtil.putU32(selStart, &out, &pos)
+                DriverLspUtil.putBytes("},\"end\":{\"line\":", &out, &pos)
                 DriverLspUtil.putU32(lineNo, &out, &pos)
-                DriverLspUtil.putBytes(",\"character\":1}}}", &out, &pos)
+                DriverLspUtil.putBytes(",\"character\":", &out, &pos)
+                DriverLspUtil.putU32(selEnd, &out, &pos)
+                DriverLspUtil.putBytes("}}}", &out, &pos)
                 count +%= 1
             }
             cur = eol < docLen ? (eol +% 1) : docLen
@@ -278,7 +306,9 @@ pub struct DriverLsp {
             if DriverLspUtil.parseDeclOnLine(doc, lo: lo, hi: eol, isSymbolKind: true, &nameR) != 0
                 && DriverLspUtil.spanEq(doc, lo1: wSpan[0], hi1: wSpan[1], doc, lo2: nameR[0], hi2: nameR[1])
             {
-                DriverLspExt.sendDefinitionResult(id: id, uriBuf, uriLen: uriLen, found: true, defLine: ln, defStartCh: (nameR[0] -% cur) as u32, defEndCh: (nameR[1] -% cur) as u32)
+                let dStart: u32 = DriverLspUtil.byteOffsetToUtf16Col(doc, lineStart: cur, bytePos: nameR[0])
+                let dEnd: u32 = DriverLspUtil.byteOffsetToUtf16Col(doc, lineStart: cur, bytePos: nameR[1])
+                DriverLspExt.sendDefinitionResult(id: id, uriBuf, uriLen: uriLen, found: true, defLine: ln, defStartCh: dStart, defEndCh: dEnd)
                 return
             }
             cur = eol < docLen ? (eol +% 1) : docLen
@@ -358,11 +388,11 @@ pub struct DriverLsp {
 
     private static fun handleMsg(
         _ body: Span<u8>, len: usize, docBuf: inout Span<u8>, docLen: inout Span<usize>,
-        uriBuf: inout Span<u8>, uriLen: inout Span<usize>
+        uriBuf: inout Span<u8>, uriLen: inout Span<usize>, cache: inout Span<u64>
     ) -> bool {
         let id: u32 = DriverLspUtil.extractJsonU32(body, len: len, "\"id\"", klen: 4)
         if DriverLsp.isMethod(body, len: len, "initialize", mLen: 10) {
-            DriverLspUtil.sendIdReply(id: id, "{\"capabilities\":{\"textDocumentSync\":1,\"hoverProvider\":true,\"definitionProvider\":true,\"completionProvider\":{\"triggerCharacters\":[\".\",\":\"]},\"renameProvider\":true,\"codeLensProvider\":{\"resolveProvider\":false},\"documentFormattingProvider\":true,\"documentSymbolProvider\":true},\"serverInfo\":{\"name\":\"al lsp\",\"version\":\"1.3\"}}")
+            DriverLspUtil.sendIdReply(id: id, "{\"capabilities\":{\"positionEncoding\":\"utf-16\",\"textDocumentSync\":1,\"hoverProvider\":true,\"definitionProvider\":true,\"completionProvider\":{\"triggerCharacters\":[\".\",\":\"]},\"renameProvider\":true,\"codeLensProvider\":{\"resolveProvider\":false},\"documentFormattingProvider\":true,\"documentSymbolProvider\":true},\"serverInfo\":{\"name\":\"al lsp\",\"version\":\"1.3\"}}")
             return true
         }
         if DriverLsp.isMethod(body, len: len, "shutdown", mLen: 8) {
@@ -372,10 +402,10 @@ pub struct DriverLsp {
         if DriverLsp.isMethod(body, len: len, "exit", mLen: 4) {
             return false
         }
-        if DriverLsp.isMethod(body, len: len, "textDocument/didOpen", mLen: 20)
-            || DriverLsp.isMethod(body, len: len, "textDocument/didChange", mLen: 22)
-        {
-            DriverLsp.handleDidOpenOrChange(body, len: len, &docBuf, &docLen, &uriBuf, &uriLen)
+        let isOpen: bool = DriverLsp.isMethod(body, len: len, "textDocument/didOpen", mLen: 20)
+        let isChg: bool = !isOpen && DriverLsp.isMethod(body, len: len, "textDocument/didChange", mLen: 22)
+        if isOpen || isChg {
+            DriverLsp.handleDidOpenOrChange(body, len: len, isDidChange: isChg, &docBuf, &docLen, &uriBuf, &uriLen, &cache)
             return true
         }
         DriverLsp.dispatchRequest(id: id, body, len: len, docBuf, docLen: docLen[0], uriBuf, uriLen: uriLen[0])
@@ -389,15 +419,30 @@ pub struct DriverLsp {
         var docLen = Span<usize>(stack: 1)
         var uriBuf = Span<u8>(stack: 512)
         var uriLen = Span<usize>(stack: 1)
+        var cache = Span<u64>(stack: 6)
         for _msg in 0..100_000 {
             let n: usize = DriverLsp.readContentLength()
             if n == 0 || n > body.count || !DriverLsp.readExactStdin(&body, count: n) {
                 return 0
             }
-            if !DriverLsp.handleMsg(body, len: n, &docBuf, &docLen, &uriBuf, &uriLen) {
+            if !DriverLsp.handleMsg(body, len: n, &docBuf, &docLen, &uriBuf, &uriLen, &cache) {
                 return 0
             }
         }
         0
     }
+}
+
+test "DriverLsp UTF-16 emoji positions and H_iface/H_body early-cutoff integration" {
+    var cache = Span<u64>(stack: 6)
+    let uriH: u64 = DriverLspExt.fnvHashRange(b"file:///t.al", lo: 0, hi: 12)
+    let srcA: Span<u8> = b"mod t\npub fun f(_ x: i32) -> i32 { x +% 1 }\n"
+    let srcB: Span<u8> = b"\n// comment\nmod t\n\npub fun f(_ x: i32) -> i32 { x +% 1 }\n\n"
+    var hA = Span<u64>(stack: 2)
+    var hB = Span<u64>(stack: 2)
+    DriverLspExt.hashModuleIfaceAndBody(srcA, &hA)
+    DriverLspExt.hashModuleIfaceAndBody(srcB, &hB)
+    expect(DriverLspExt.classifyEditCutoff(uriHash: uriH, hIface: hA[0], hBody: hA[1], &cache) == 0)
+    expect(DriverLspExt.classifyEditCutoff(uriHash: uriH, hIface: hB[0], hBody: hB[1], &cache) == 2)
+    expect(cache[4] == 1)
 }

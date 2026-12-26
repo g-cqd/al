@@ -53,8 +53,8 @@ pub struct DriverLspExt {
                 && DriverLspUtil.spanEq(doc, lo1: wLo, hi1: wHi, fbuf, lo2: nameR[0], hi2: nameR[1])
             {
                 outMeta[0] = ln
-                outMeta[1] = nameR[0] -% cur
-                outMeta[2] = nameR[1] -% cur
+                outMeta[1] = DriverLspUtil.byteOffsetToUtf16Col(fbuf, lineStart: cur, bytePos: nameR[0]) as usize
+                outMeta[2] = DriverLspUtil.byteOffsetToUtf16Col(fbuf, lineStart: cur, bytePos: nameR[1]) as usize
                 outMeta[3] = lo
                 outMeta[4] = eol
                 outMeta[5] = pDocLo
@@ -273,7 +273,9 @@ pub struct DriverLspExt {
                 let leftOk: bool = i == cur || !DriverLspUtil.isIdent(doc[i -% 1])
                 let rightOk: bool = i +% wLen == eol || !DriverLspUtil.isIdent(doc[i +% wLen])
                 if leftOk && rightOk && DriverLspUtil.spanEq(doc, lo1: i, hi1: i +% wLen, doc, lo2: wLo, hi2: wHi) {
-                    DriverLspExt.emitRenameEdit(ln: ln, startCh: (i -% cur) as u32, endCh: (i +% wLen -% cur) as u32, req, newLo: newLo, newHi: newHi, addComma: edits > 0, &out, &pos)
+                    let sCol: u32 = DriverLspUtil.byteOffsetToUtf16Col(doc, lineStart: cur, bytePos: i)
+                    let eCol: u32 = DriverLspUtil.byteOffsetToUtf16Col(doc, lineStart: cur, bytePos: i +% wLen)
+                    DriverLspExt.emitRenameEdit(ln: ln, startCh: sCol, endCh: eCol, req, newLo: newLo, newHi: newHi, addComma: edits > 0, &out, &pos)
                     edits +%= 1
                     i +%= wLen
                 } else {
@@ -332,9 +334,127 @@ pub struct DriverLspExt {
         DriverLspUtil.putBytes("]}", &out, &pos)
         DriverLspUtil.sendJson(out, len: pos[0])
     }
+
+    /// Delegates 64-bit FNV-1a range hashing to `DriverLspUtil.fnvHashRange`.
+    pub static fun fnvHashRange(_ src: Span<u8>, lo: usize, hi: usize) -> u64
+    spec { effects no_alloc, no_recursion } {
+        DriverLspUtil.fnvHashRange(src, lo: lo, hi: hi)
+    }
+
+    private static fun isKw(_ src: Span<u8>, lo: usize, hi: usize, _ kw: Str, kwLen: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        hi -% lo == kwLen && DriverLspUtil.starts(src, at: lo, to: hi, kw, len: kwLen)
+    }
+
+    private static fun updateIfaceKeywords(_ src: Span<u8>, lo: usize, hi: usize, st: inout Span<u32>)
+    spec { effects no_alloc, no_recursion; requires st.count >= 5 } {
+        if st[3] != 0 { return }
+        if DriverLspExt.isKw(src, lo: lo, hi: hi, "fun", kwLen: 3)
+            || DriverLspExt.isKw(src, lo: lo, hi: hi, "init", kwLen: 4)
+        {
+            st[1] = 1
+        } else if DriverLspExt.isKw(src, lo: lo, hi: hi, "spec", kwLen: 4) {
+            st[2] = 1
+        }
+    }
+
+    private static fun stepBraceOpen(st: inout Span<u32>)
+    spec { effects no_alloc, no_recursion; requires st.count >= 5 } {
+        if st[3] == 0 && st[1] != 0 && st[2] == 0 {
+            st[3] = 1
+            st[4] = st[0]
+            st[1] = 0
+        }
+        st[2] = 0
+        st[0] +%= 1
+    }
+
+    private static fun stepBraceClose(st: inout Span<u32>)
+    spec { effects no_alloc, no_recursion; requires st.count >= 5 } {
+        if st[0] > 0 {
+            st[0] -%= 1
+            if st[3] != 0 && st[0] == st[4] { st[3] = 0 }
+        }
+    }
+
+    private static fun skipComment(_ src: Span<u8>, from i0: usize, to n: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        if i0 +% 1 >= n || src[i0] != '/' { return i0 }
+        if src[i0 +% 1] == '/' {
+            var i: usize = i0 +% 2
+            for i < n && src[i] != '\n' limit 4096 { i +%= 1 }
+            return i
+        }
+        if src[i0 +% 1] == '*' {
+            var i: usize = i0 +% 2
+            for i +% 1 < n && !(src[i] == '*' && src[i +% 1] == '/') limit 16_384 { i +%= 1 }
+            return (i +% 1 < n) ? (i +% 2) : n
+        }
+        i0
+    }
+
+    private static fun skipTrivia(_ src: Span<u8>, from i0: usize, to n: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        var i: usize = i0
+        for i < n limit 65_536 {
+            let b: u8 = src[i]
+            if b == ' ' || b == '\t' || b == '\r' || b == '\n' { i +%= 1 }
+            else {
+                let next: usize = DriverLspExt.skipComment(src, from: i, to: n)
+                if next == i { break }
+                i = next
+            }
+        }
+        i
+    }
+
+    /// Computes span-free `(H_iface, H_body)` hashes into `outHashes[0..2]` (`M-3` early-cutoff).
+    /// Blank lines, whitespace, and comments are excluded from both hashes; function bodies `{ ... }`
+    /// are excluded from `H_iface` (while `spec { ... }` contracts remain part of `H_iface`).
+    pub static fun hashModuleIfaceAndBody(_ src: Span<u8>, outHashes: inout Span<u64>)
+    spec { effects no_alloc, no_recursion; requires outHashes.count >= 2 } {
+        var hIface: u64 = 0xCBF2_9CE4_8422_2325
+        var hBody: u64 = 0xCBF2_9CE4_8422_2325
+        // st: [0]=depth, [1]=pendingFun, [2]=nextBraceSpec, [3]=inFunBody, [4]=funDepth
+        var st = Span<u32>(stack: 5)
+        let n: usize = src.count
+        var i: usize = 0
+        for i < n limit 65_536 {
+            i = DriverLspExt.skipTrivia(src, from: i, to: n)
+            if i >= n { break }
+            let e: usize = DriverLspUtil.scanSemanticTokenEnd(src, from: i, to: n)
+            let oneByte: bool = e -% i == 1
+            DriverLspExt.updateIfaceKeywords(src, lo: i, hi: e, &st)
+            if oneByte && src[i] == '{' { DriverLspExt.stepBraceOpen(&st) }
+            hBody = DriverLspUtil.mixTokenHash(h0: hBody, src, lo: i, hi: e)
+            if st[3] == 0 {
+                hIface = DriverLspUtil.mixTokenHash(h0: hIface, src, lo: i, hi: e)
+            }
+            if oneByte && src[i] == '}' { DriverLspExt.stepBraceClose(&st) }
+            i = e
+        }
+        outHashes[0] = hIface
+        outHashes[1] = hBody
+    }
+
+    /// Classifies an edit against cached `(uriHash, H_iface, H_body)` in `cache[0..6]`:
+    /// `2` = blank-line/comment full early-cutoff (`cache[4] += 1`), `1` = body-only (`cache[5] += 1`), `0` = full.
+    pub static fun classifyEditCutoff(uriHash: u64, hIface: u64, hBody: u64, cache: inout Span<u64>) -> u32
+    spec { effects no_alloc, no_recursion; requires cache.count >= 6 } {
+        let sameUri: bool = cache[0] == uriHash && uriHash != 0
+        var rc: u32 = 0
+        if sameUri && cache[1] == hIface && cache[2] == hBody { cache[4] +%= 1
+            rc = 2 }
+        else if sameUri && cache[1] == hIface { cache[5] +%= 1
+            rc = 1 }
+        cache[0] = uriHash
+        cache[1] = hIface
+        cache[2] = hBody
+        rc
+    }
 }
 
-test "DriverLspExt JSON encoding and cross-file use-path resolver work accurately" {
+test "DriverLspExt JSON encoding, cross-file use-path, and H_iface/H_body early-cutoff cache work accurately" {
     var out = Span<u8>(stack: 128)
     var pos = Span<usize>(stack: 1)
     pos[0] = 0
@@ -349,4 +469,28 @@ test "DriverLspExt JSON encoding and cross-file use-path resolver work accuratel
     var pbuf = Span<u8>(stack: 64)
     let pn: usize = DriverLspExt.resolveUseRelPath(imp, lo: 0, hi: imp.count, &pbuf)
     expect(pn == 14 && pbuf[0] == 115 && pbuf[3] == 47 && pbuf[11] == 46 && pbuf[12] == 97 && pbuf[13] == 108)
+
+    // M-3: H_iface / H_body span-free early-cutoff verification
+    let base: Span<u8> = b"proven mod m\npub fun add(_ a: i32, _ b: i32) -> i32\nspec { requires a >= 0 }\n{ a +% b }\n"
+    let triviaEdit: Span<u8> = b"\n\n// comment only!\nproven mod m\n\n/* block */\npub fun add(_ a: i32, _ b: i32) -> i32\nspec { requires a >= 0 }\n{\n    // inner comment\n    a +% b\n}\n"
+    let bodyEdit: Span<u8> = b"proven mod m\npub fun add(_ a: i32, _ b: i32) -> i32\nspec { requires a >= 0 }\n{ (a +% b) +% 0 }\n"
+    let sigEdit: Span<u8> = b"proven mod m\npub fun add(_ a: i32, _ b: i32) -> i32\nspec { requires a > 0 }\n{ a +% b }\n"
+    var h0 = Span<u64>(stack: 2)
+    var h1 = Span<u64>(stack: 2)
+    var h2 = Span<u64>(stack: 2)
+    var h3 = Span<u64>(stack: 2)
+    DriverLspExt.hashModuleIfaceAndBody(base, &h0)
+    DriverLspExt.hashModuleIfaceAndBody(triviaEdit, &h1)
+    DriverLspExt.hashModuleIfaceAndBody(bodyEdit, &h2)
+    DriverLspExt.hashModuleIfaceAndBody(sigEdit, &h3)
+    expect(h0[0] == h1[0] && h0[1] == h1[1])
+    expect(h0[0] == h2[0] && h0[1] != h2[1])
+    expect(h0[0] != h3[0])
+    var cache = Span<u64>(stack: 6)
+    let uriH: u64 = DriverLspExt.fnvHashRange(b"file:///m.al", lo: 0, hi: 12)
+    expect(DriverLspExt.classifyEditCutoff(uriHash: uriH, hIface: h0[0], hBody: h0[1], &cache) == 0)
+    expect(DriverLspExt.classifyEditCutoff(uriHash: uriH, hIface: h1[0], hBody: h1[1], &cache) == 2)
+    expect(DriverLspExt.classifyEditCutoff(uriHash: uriH, hIface: h2[0], hBody: h2[1], &cache) == 1)
+    expect(DriverLspExt.classifyEditCutoff(uriHash: uriH, hIface: h3[0], hBody: h3[1], &cache) == 0)
+    expect(cache[4] == 1 && cache[5] == 1)
 }

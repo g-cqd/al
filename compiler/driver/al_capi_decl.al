@@ -9,6 +9,7 @@ use compiler.driver.al_capi_fnmap
 use compiler.driver.al_capi_names
 use compiler.driver.al_capi_objc
 use compiler.driver.al_capi_rt
+use compiler.driver.al_capi_rt_core
 use compiler.driver.al_fs
 use compiler.emit.string_decode
 use compiler.parser.cursor
@@ -379,7 +380,8 @@ pub struct DriverCapiDecl {
                 let nn: u64 = DriverCapiNames.c5(api[45], b, 33, pV, DriverCapiNames.c1(api[25], ct[6]), em)
                 DriverCapiDecl.emitUbsanGuard(api, &ct, fnVal: fnVal, &bbs, condOk: nn, kind: 3)
             }
-            return DriverCapiNames.c4(api[33], b, ty, pV, em)
+            let ldV: u64 = DriverCapiNames.c4(api[33], b, ty, pV, em)
+            return DriverCapiRtCore.freezeIfRawLoad(api, ct, pV: pV, loadV: ldV)
         }
         if op == 4 {
             let valV: u64 = DriverCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, safeTy)
