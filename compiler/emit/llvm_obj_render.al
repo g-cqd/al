@@ -211,6 +211,31 @@ pub struct LlvmObjRender {
         LlvmTy.fromIdentifier(id)
     }
 
+    private static fun isExportTok(_ src: Span<u8>, _ tok: u64) -> bool {
+        let off: usize = tokenOffset(tok)
+        off +% 7 <= src.count && src[off] == 64 && src[off +% 1] == 101 && src[off +% 2] == 120 && src[off +% 6] == 116
+    }
+
+    private static fun isExportBefore(_ src: Span<u8>, _ tokens: Span<u64>, nameTok: usize) -> bool {
+        let lo: usize = nameTok > 32 ? (nameTok -% 32) : 0
+        var i: usize = nameTok
+        for i > lo limit 32 {
+            i -%= 1
+            let tk: u8 = tokenKind(tokens[i])
+            if tk == 33 || tk == 34 || tk == 40 || (tk >= 6 && tk <= 8) { return false }
+            if LlvmObjRender.isExportTok(src, tokens[i]) { return true }
+        }
+        false
+    }
+
+    private static fun isInternalDef(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, functionNode: u32, ownerToken: u32) -> bool {
+        if ownerToken != 0xFFFF_FFFF { return true }
+        if (AstArena.nodeAux(ast, functionNode) & 1) != 0 { return false }
+        let nameTok = AstArena.nodeToken(ast, functionNode) as usize
+        if nameTok >= tokens.count || AstArena.tokenIsWord(src, tokens[nameTok], 0x6E69616D, len: 4) { return false }
+        !LlvmObjRender.isExportBefore(src, tokens, nameTok: nameTok)
+    }
+
     /// Emits `define [internal] <ret> @[Owner__]name(<params>) nounwind {\nentry:\n`.
     pub static fun renderFunctionHeader(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -221,7 +246,7 @@ pub struct LlvmObjRender {
         let returnType: LlvmTy = LlvmObjRender.effectiveHeaderReturnType(bst)
         let symbolCount: u32 = bst[25]
         C11Buf.putW(&out, &cur, 0x20656E69666564, len: 7)
-        if ownerToken != 0xFFFF_FFFF {
+        if LlvmObjRender.isInternalDef(src, tokens, ast, functionNode: functionNode, ownerToken: ownerToken) {
             C11Buf.putW(&out, &cur, 0x6C616E7265746E69, len: 8)
             C11Buf.putB(&out, &cur, 32)
         }
